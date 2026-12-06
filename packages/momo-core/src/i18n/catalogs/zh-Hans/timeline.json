@@ -10,5 +10,12 @@
   "timeline.memberPanel.phaseClaimed": "已领取",
   "timeline.memberPanel.phaseWorking": "处理中",
   "timeline.memberPanel.phaseApproval": "需要批准",
-  "timeline.memberPanel.phasePaused": "已暂停"
+  "timeline.memberPanel.phasePaused": "已暂停",
+  "timeline.approvalRole.agentEditor": "目标代理的所有者或管理员",
+  "timeline.approvalRole.workspaceOperator": "工作区运营者（管理员）",
+  "timeline.approvalRole.requestingMember": "发起请求者本人",
+  "timeline.approvalRole.dmParticipant": "卡片中显示的对话参与者",
+  "timeline.approvalRole.onlyCanApprove": "只有{role}可以批准。",
+  "timeline.approvalRole.requiredKnown": "需要{role}批准。此请求仍在等待处理，请通知有权限决定的人。{josa, select, final {} other {}}",
+  "timeline.approvalRole.requiredUnknown": "需要 {role} 角色才能批准。此请求仍在等待处理，请通知有权限决定的人。"
 }

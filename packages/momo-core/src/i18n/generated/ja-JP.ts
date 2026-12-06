@@ -992,6 +992,94 @@ export const catalog: MessageCatalog = {
       "value": "オーナー"
     }
   ],
+  "directory.wake.cooldownMinutes": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "分後にまた起こせます"
+    }
+  ],
+  "directory.wake.cooldownSeconds": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "秒後にまた起こせます"
+    }
+  ],
+  "directory.wake.failureConflict": [
+    {
+      "type": 0,
+      "value": "起こせません。接続がオフになっているか、ドアベルが登録されていません。"
+    }
+  ],
+  "directory.wake.failureForbidden": [
+    {
+      "type": 0,
+      "value": "このエージェントを起こす権限がありません。"
+    }
+  ],
+  "directory.wake.failureNotFound": [
+    {
+      "type": 0,
+      "value": "起こせませんでした。このサーバーでドアベルが使われていないか、起こす権限がない可能性があります。"
+    }
+  ],
+  "directory.wake.failureUnknown": [
+    {
+      "type": 0,
+      "value": "もう一度起こせませんでした。しばらくしてからもう一度お試しください。"
+    }
+  ],
+  "directory.wake.label": [
+    {
+      "type": 0,
+      "value": "もう一度起こす"
+    }
+  ],
+  "directory.wake.limitedHourly": [
+    {
+      "type": 0,
+      "value": "1時間あたりの起動上限に達しました。"
+    }
+  ],
+  "directory.wake.limitedHourlyShort": [
+    {
+      "type": 0,
+      "value": "1時間あたりの起動上限に達しました"
+    }
+  ],
+  "directory.wake.limitedRecent": [
+    {
+      "type": 0,
+      "value": "さきほど起こしました。"
+    }
+  ],
+  "directory.wake.limitedRecentShort": [
+    {
+      "type": 0,
+      "value": "さきほど起こしました"
+    }
+  ],
+  "directory.wake.requestedSentence": [
+    {
+      "type": 0,
+      "value": "起動シグナルを送りました。エージェントが作業を受け取ったかは、まもなくラベルに表示されます。"
+    }
+  ],
+  "directory.wake.wokenLead": [
+    {
+      "type": 0,
+      "value": "起動しました"
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -1101,6 +1189,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "外観設定のセクションへ移動"
+    }
+  ],
+  "settings.invite.roleDetailAdmin": [
+    {
+      "type": 0,
+      "value": "招待とワークスペース設定を管理します。"
+    }
+  ],
+  "settings.invite.roleDetailMember": [
+    {
+      "type": 0,
+      "value": "チャンネルの閲覧と投稿ができます。"
     }
   ],
   "settings.myTheme.adjusted": [
@@ -1684,6 +1784,57 @@ export const catalog: MessageCatalog = {
       "value": "エージェント"
     }
   ],
+  "sidebar.now.awaitingApproval": [
+    {
+      "type": 0,
+      "value": "承認が必要"
+    }
+  ],
+  "sidebar.now.claimed": [
+    {
+      "type": 0,
+      "value": "受け取り済み"
+    }
+  ],
+  "sidebar.now.connectionMaybeOff": [
+    {
+      "type": 0,
+      "value": "接続がオフになっている可能性があります"
+    }
+  ],
+  "sidebar.now.queued": [
+    {
+      "type": 0,
+      "value": "待機中"
+    }
+  ],
+  "sidebar.now.queuedPosition": [
+    {
+      "type": 0,
+      "value": "待機 "
+    },
+    {
+      "type": 2,
+      "value": "position",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "番目"
+    }
+  ],
+  "sidebar.now.stale": [
+    {
+      "type": 0,
+      "value": "接続が切れて更新が止まっています。最後に確認された状態です。"
+    }
+  ],
+  "sidebar.now.uncollected": [
+    {
+      "type": 0,
+      "value": "まだ受け取られていません"
+    }
+  ],
   "timeline.addMember.createdDescriptionPublic": [
     {
       "type": 1,
@@ -1710,6 +1861,76 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "選んだチャンネルの中に、今は接続できないものがあります。一覧をもう一度確認してください。"
+    }
+  ],
+  "timeline.approvalRole.agentEditor": [
+    {
+      "type": 0,
+      "value": "対象エージェントのオーナーまたは管理者"
+    }
+  ],
+  "timeline.approvalRole.dmParticipant": [
+    {
+      "type": 0,
+      "value": "カードに表示された会話の参加者"
+    }
+  ],
+  "timeline.approvalRole.onlyCanApprove": [
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": "のみ承認できます。"
+    }
+  ],
+  "timeline.approvalRole.requestingMember": [
+    {
+      "type": 0,
+      "value": "リクエストした本人"
+    }
+  ],
+  "timeline.approvalRole.requiredKnown": [
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": "の承認が必要です。このリクエストはまだ保留中なので、決定できる人に知らせてください。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.approvalRole.requiredUnknown": [
+    {
+      "type": 0,
+      "value": "承認するには "
+    },
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": " ロールが必要です。このリクエストはまだ保留中なので、決定できる人に知らせてください。"
+    }
+  ],
+  "timeline.approvalRole.workspaceOperator": [
+    {
+      "type": 0,
+      "value": "ワークスペース運営者（管理者）"
     }
   ],
   "timeline.channelLeave.bodyPublicBrowse": [

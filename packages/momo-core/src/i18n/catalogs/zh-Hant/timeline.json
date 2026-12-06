@@ -10,5 +10,12 @@
   "timeline.memberPanel.phaseClaimed": "已領取",
   "timeline.memberPanel.phaseWorking": "處理中",
   "timeline.memberPanel.phaseApproval": "需要核准",
-  "timeline.memberPanel.phasePaused": "已暫停"
+  "timeline.memberPanel.phasePaused": "已暫停",
+  "timeline.approvalRole.agentEditor": "目標代理的擁有者或管理員",
+  "timeline.approvalRole.workspaceOperator": "工作區營運者（管理員）",
+  "timeline.approvalRole.requestingMember": "發起請求者本人",
+  "timeline.approvalRole.dmParticipant": "卡片中顯示的對話參與者",
+  "timeline.approvalRole.onlyCanApprove": "只有{role}可以核准。",
+  "timeline.approvalRole.requiredKnown": "需要{role}核准。此請求仍在等待處理，請通知有權限決定的人。{josa, select, final {} other {}}",
+  "timeline.approvalRole.requiredUnknown": "需要 {role} 角色才能核准。此請求仍在等待處理，請通知有權限決定的人。"
 }

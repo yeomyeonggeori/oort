@@ -4,7 +4,15 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type { Approval, Channel, RosterMember } from "@momo/core/lib/api";
 import { emptySidebarPrefs } from "@momo/core/features/sidebar/sidebarSections";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
@@ -15,6 +23,9 @@ import {
   resetAgentWorking,
   type AgentWorkingSignal,
 } from "@/features/agents/agentWorkingSignal";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 import { Sidebar } from "./Sidebar";
 
 // =============================================================================
@@ -55,7 +66,8 @@ vi.mock("./ProfileCard", () => ({
 }));
 
 vi.mock("./WorkspaceRail", () => ({
-  WorkspaceRail: () => createElement("div", { "data-testid": "workspace-rail" }),
+  WorkspaceRail: () =>
+    createElement("div", { "data-testid": "workspace-rail" }),
 }));
 
 vi.mock("@/app/ShortcutHelpDialog", async (importOriginal) => ({
@@ -121,17 +133,23 @@ const channelsQuery = {
 };
 
 vi.mock("@/features/workspace/useWorkspace", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/features/workspace/useWorkspace")>();
+  const actual =
+    await importOriginal<typeof import("@/features/workspace/useWorkspace")>();
   return {
     ...actual,
     useChannels: () => channelsQuery,
     useDirectory: () => ({ directory, isPending: false, isLoading: false }),
-    useReadStates: () => ({ byChannel: new Map(), isPending: false, error: null }),
+    useReadStates: () => ({
+      byChannel: new Map(),
+      isPending: false,
+      error: null,
+    }),
   };
 });
 
 vi.mock("@momo/core/features/sidebar/api", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@momo/core/features/sidebar/api")>();
+  const actual =
+    await importOriginal<typeof import("@momo/core/features/sidebar/api")>();
   return {
     ...actual,
     fetchSidebarPrefs: async () => emptySidebarPrefs(),
@@ -139,17 +157,26 @@ vi.mock("@momo/core/features/sidebar/api", async (importOriginal) => {
   };
 });
 
-vi.mock("@momo/core/features/settings/notificationRules", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("@momo/core/features/settings/notificationRules")>();
-  return {
-    ...actual,
-    fetchNotificationRules: async () => ({ dnd: false, mentionOverridesMute: false }),
-  };
-});
+vi.mock(
+  "@momo/core/features/settings/notificationRules",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("@momo/core/features/settings/notificationRules")
+      >();
+    return {
+      ...actual,
+      fetchNotificationRules: async () => ({
+        dnd: false,
+        mentionOverridesMute: false,
+      }),
+    };
+  },
+);
 
 vi.mock("@momo/core/features/settings/api", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@momo/core/features/settings/api")>();
+  const actual =
+    await importOriginal<typeof import("@momo/core/features/settings/api")>();
   return {
     ...actual,
     fetchWorkspace: async () => ({
@@ -164,9 +191,13 @@ vi.mock("@momo/core/features/settings/api", async (importOriginal) => {
   };
 });
 
-const reactActEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+const reactActEnvironment = globalThis as typeof globalThis & {
+  IS_REACT_ACT_ENVIRONMENT?: boolean;
+};
 let mountedRoot: Root | null = null;
 let mountedHost: HTMLElement | null = null;
+// 카드의 낱말은 화면 언어 사전에서 와요. 이 시험은 한국어 낱말을 단정하므로 한국어 언어 객체로 감싸요.
+let ko: AppLocale;
 
 function sessionValue(): SessionContextValue {
   return {
@@ -192,44 +223,51 @@ function sessionValue(): SessionContextValue {
 
 async function mountSidebar(ledger: Approval[]): Promise<HTMLElement> {
   // 서버처럼 답한다: `status=pending` 쪽은 결정 대기인 행만 돌려준다.
-  api.fetchApprovals.mockImplementation(async (_workspaceId: string, status: string) =>
-    ledger.filter((approval) => approval.status === status)
+  api.fetchApprovals.mockImplementation(
+    async (_workspaceId: string, status: string) =>
+      ledger.filter((approval) => approval.status === status),
   );
   const host = document.createElement("div");
   document.body.append(host);
   mountedHost = host;
   mountedRoot = createRoot(host);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   await act(async () => {
     mountedRoot?.render(
       createElement(
-        QueryClientProvider,
-        { client },
+        LocaleProvider,
+        { locale: ko },
         createElement(
-          SessionProvider,
-          { value: sessionValue() },
+          QueryClientProvider,
+          { client },
           createElement(
-            ShellNavProvider,
-            {
-              value: {
-                isMobile: false,
-                drawerOpen: false,
-                openDrawer: () => undefined,
-                closeDrawer: () => undefined,
-              },
-            },
+            SessionProvider,
+            { value: sessionValue() },
             createElement(
-              MemoryRouter,
-              { initialEntries: ["/"] },
-              createElement(Sidebar, {
-                onOpenQuickSwitcher: () => undefined,
-                channelPaneCollapsed: false,
-                treeHidden: false,
-              })
-            )
-          )
-        )
-      )
+              ShellNavProvider,
+              {
+                value: {
+                  isMobile: false,
+                  drawerOpen: false,
+                  openDrawer: () => undefined,
+                  closeDrawer: () => undefined,
+                },
+              },
+              createElement(
+                MemoryRouter,
+                { initialEntries: ["/"] },
+                createElement(Sidebar, {
+                  onOpenQuickSwitcher: () => undefined,
+                  channelPaneCollapsed: false,
+                  treeHidden: false,
+                }),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
     await Promise.resolve();
   });
@@ -275,14 +313,19 @@ const eventually = (check: () => void) =>
     check();
   });
 
-const card = (host: HTMLElement) => host.querySelector<HTMLElement>('[data-testid="sidebar-now-card"]');
+const card = (host: HTMLElement) =>
+  host.querySelector<HTMLElement>('[data-testid="sidebar-now-card"]');
 const word = (host: HTMLElement) =>
-  host.querySelector<HTMLElement>('[data-testid="sidebar-now-state"]')?.textContent?.trim();
+  host
+    .querySelector<HTMLElement>('[data-testid="sidebar-now-state"]')
+    ?.textContent?.trim();
 const placeLine = (host: HTMLElement) =>
-  host.querySelector<HTMLElement>('[data-testid="sidebar-now-line"]')?.textContent ?? "";
+  host.querySelector<HTMLElement>('[data-testid="sidebar-now-line"]')
+    ?.textContent ?? "";
 
-beforeAll(() => {
+beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+  ko = await koreanLocale();
 });
 
 beforeEach(() => {
@@ -328,7 +371,11 @@ describe("사이드바 작업 중 카드가 승인 원장을 따른다 (#5125)",
     // 승인 하나는 기다리는 중이고, 하나는 기한이 지났다(서버가 정리하기 전의 몇 초: 서버는 아직 `pending` 이라고 답한다).
     const host = await mountSidebar([
       waitingApproval(),
-      waitingApproval({ id: "ap-302", requestedBy: MEMBER_ID, expiresAtMs: Date.now() - 60_000 }),
+      waitingApproval({
+        id: "ap-302",
+        requestedBy: MEMBER_ID,
+        expiresAtMs: Date.now() - 60_000,
+      }),
     ]);
 
     await eventually(() => {

@@ -748,5 +748,12 @@
   "timeline.approvalDecision.idempotencyConflict": "같은 요청이 다른 결정으로 기록돼 있어요. 다시 눌러 주세요.",
   "timeline.approvalDecision.notFound": "이 승인 요청을 찾지 못했어요. 이미 정리됐을 수 있어요.",
   "timeline.approvalDecision.roleRequired": "이 결정을 내릴 수 있는 역할이 아니에요. 이 요청은 아직 기다리고 있어요.",
-  "timeline.approvalDecision.forbidden": "이 승인을 결정할 권한이 없어요. 채널 멤버인지 확인해 주세요."
+  "timeline.approvalDecision.forbidden": "이 승인을 결정할 권한이 없어요. 채널 멤버인지 확인해 주세요.",
+  "timeline.approvalRole.agentEditor": "대상 에이전트의 소유자 또는 관리자",
+  "timeline.approvalRole.workspaceOperator": "워크스페이스 운영자(관리자)",
+  "timeline.approvalRole.requestingMember": "요청한 본인",
+  "timeline.approvalRole.dmParticipant": "카드에 표시된 대화 참여자",
+  "timeline.approvalRole.onlyCanApprove": "{role}만 승인할 수 있어요.",
+  "timeline.approvalRole.requiredKnown": "{role}{josa, select, final {이} other {가}} 승인해야 해요. 이 요청은 아직 대기 중이니 결정할 수 있는 사람에게 알려 주세요.",
+  "timeline.approvalRole.requiredUnknown": "승인하려면 {role} 역할이 필요해요. 이 요청은 아직 대기 중이니 결정할 수 있는 사람에게 알려 주세요."
 }

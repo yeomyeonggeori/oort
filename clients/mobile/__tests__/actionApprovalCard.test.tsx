@@ -43,6 +43,8 @@ import {COPY_RECEIPT_MS} from '../src/features/conversation/copy';
 import {MESSAGE_PREVIEW_ACTION_NAME} from '../src/features/conversation/ApprovalMessagePreview';
 import {jumpMissedNotice} from '../src/features/conversation/jumpNotice';
 import {MessageRow, type MessageRowActions} from '../src/features/conversation/MessageRow';
+import {createMobileLocaleController} from '../src/i18n/controller';
+import {MobileLocaleProvider} from '../src/i18n/LocaleProvider';
 import PushProvider from '../src/push/PushProvider';
 import {RealtimeProvider} from '../src/realtime/RealtimeProvider';
 import ConversationScreen from '../src/screens/ConversationScreen';
@@ -1873,5 +1875,56 @@ describe('두 클라가 같은 문장을 든다', () => {
       ),
     ) as Record<string, string>;
     expect(ko[found[1]]).toBe(LINK_ONCE_LEAD);
+  });
+});
+
+describe('영어 화면 (#6473): 폰 승인 카드 역할 이름이 영어 사전에서 나오고 한글이 없다', () => {
+  it('결정 권한 줄이 영어로 나오고 한글이 없다', async () => {
+    const enMsg = approvalMessage({
+      approval_id: APPROVAL_ID,
+      status: 'pending',
+      title: 'Create invite link',
+      action_type: 'workspace_action',
+      action: {
+        id: 'invite.create',
+        rows: [{label: 'Role', value: 'Member'}],
+        required_role: 'admin',
+      },
+    });
+    const enDir = makeDirectory([
+      rosterMember(HERMES, {displayName: 'Atlas', handle: 'atlas'}),
+      rosterMember(SELF_ID, {displayName: 'Alex Park', handle: 'alex'}),
+    ]);
+    render(
+      <MobileLocaleProvider
+        createController={() =>
+          createMobileLocaleController({
+            port: {
+              readPreference: () => 'en-US',
+              writePreference: () => {},
+              readDevice: () => ({languages: ['en-US']}),
+            },
+            initializeIntl: () => {},
+          })
+        }>
+        <MessageRow
+          message={enMsg}
+          startsGroup
+          directory={enDir}
+          chips={[]}
+          nowMs={BASE_MS}
+          actions={{
+            myMemberId: SELF_ID,
+            onToggleReaction: async () => {},
+            onEdit: async () => {},
+            onDelete: async () => {},
+          }}
+        />
+      </MobileLocaleProvider>,
+    );
+    const roleRow = await screen.findByTestId('approval-action-role');
+    expect(roleRow).toHaveTextContent('Only Admin can approve this.', {exact: false});
+    const roleText = within(roleRow).getByText('Only Admin can approve this.');
+    expect(String(roleText.props.children)).not.toMatch(/[가-힣]/);
   });
 });

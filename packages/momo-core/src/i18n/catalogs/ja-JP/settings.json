@@ -84,5 +84,7 @@
   "settings.appearance.jumpColor": "カラー",
   "settings.appearance.jumpBackdrop": "背景",
   "settings.appearance.jumpFont": "フォント",
-  "settings.appearance.jumpDisplay": "会話の表示"
+  "settings.appearance.jumpDisplay": "会話の表示",
+  "settings.invite.roleDetailMember": "チャンネルの閲覧と投稿ができます。",
+  "settings.invite.roleDetailAdmin": "招待とワークスペース設定を管理します。"
 }

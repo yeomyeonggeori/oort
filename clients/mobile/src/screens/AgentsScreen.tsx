@@ -353,6 +353,7 @@ function Row({
   onPress: () => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
   // The turn sentence is folded into the ROW's label, not left on the badge.
   // `TapRow` is a `Pressable` with its own `accessibilityLabel`, so its subtree
   // is one accessibility element and nothing inside it is announced separately —
@@ -364,7 +365,7 @@ function Row({
   const aliveText =
     liveness === null || liveness === undefined
       ? null
-      : livenessView(liveness, nowMs).text;
+      : livenessView(liveness, nowMs, formatMessage).text;
   const base = aliveText
     ? `${row.accessibilityLabel}, ${aliveText}`
     : row.accessibilityLabel;

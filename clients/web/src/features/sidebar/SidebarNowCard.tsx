@@ -4,8 +4,8 @@ import {
   isSystemRun,
   isUncollected,
   isUntakenHumanRun,
-  UNCOLLECTED_WORD,
   uncollectedReason,
+  uncollectedWord,
   waitingLead,
 } from "@momo/core/features/agents/runWaiting";
 import {
@@ -13,12 +13,7 @@ import {
   isStaleSignal,
   type AgentWorkingSignal,
 } from "@/features/agents/agentWorkingSignal";
-import {
-  agentLabel,
-  agentTurnBadgeCopy,
-  TURN_STALE_SENTENCE,
-  UNKNOWN_AGENT_NAME,
-} from "@/features/agents/turnCopy";
+import { agentLabel } from "@/features/agents/turnCopy";
 import {
   channelLabelParts,
   memberFor,
@@ -98,9 +93,10 @@ export function SidebarNowCard({
   const turns = openTurns(signals, nowMs);
   if (turns.length === 0) return null;
   const lead = turns[0];
-  const name = memberNameParts(directory, lead.memberId, UNKNOWN_AGENT_NAME);
-  const copy = agentTurnBadgeCopy([lead], (memberId) =>
-    memberNameParts(directory, memberId, UNKNOWN_AGENT_NAME)
+  const name = memberNameParts(
+    directory,
+    lead.memberId,
+    formatMessage("directory.profile.kindAgent")
   );
   const channel = channels.find((c) => uuidEq(c.id, lead.channelId));
   const place = channel
@@ -122,15 +118,25 @@ export function SidebarNowCard({
   const uncollected = lead.state === "queued" && isUncollected(lead.server, nowMs);
   const waitLead =
     lead.state === "queued" && isUntakenHumanRun(lead.server)
-      ? waitingLead(liveness, nowMs, "short")
+      ? waitingLead(liveness, nowMs, "short", formatMessage)
       : undefined;
   // 끊긴 레일(`live` false)에서는 이유 줄을 싣지 않는다: 카드가 이미 「마지막으로 확인된 상태」라고 말하는데 그 위에
   // 「연결이 꺼져 있을 수 있어요」(에이전트의 연결)가 서면 어느 연결인지 가려지지 않고 마지막으로 읽은 판정이 단정처럼
   // 읽힌다(폰 `buildWorkingCard`와 같은 규칙 — design-review #4285 r1 M2·r2 N2).
-  const reason = uncollected && live ? uncollectedReason(liveness) : undefined;
+  const reason = uncollected && live ? uncollectedReason(liveness, formatMessage) : undefined;
   const stateText = uncollected
-    ? UNCOLLECTED_WORD
-    : (copy?.text ?? formatMessage("sidebar.now.working"));
+    ? uncollectedWord(formatMessage)
+    : lead.state === "awaiting_approval"
+      ? formatMessage("sidebar.now.awaitingApproval")
+      : lead.state === "queued"
+        ? lead.server?.phase === "claimed"
+          ? formatMessage("sidebar.now.claimed")
+          : lead.server?.queuePosition !== undefined
+            ? formatMessage("sidebar.now.queuedPosition", {
+                position: lead.server.queuePosition,
+              })
+            : formatMessage("sidebar.now.queued")
+        : formatMessage("sidebar.now.working");
   const accessible = [
     agentLabel(name),
     stateText,
@@ -139,7 +145,7 @@ export function SidebarNowCard({
     waitLead,
     reason,
     more > 0 ? formatMessage("sidebar.now.more", { count: more }) : null,
-    live ? null : TURN_STALE_SENTENCE,
+    live ? null : formatMessage("sidebar.now.stale"),
   ]
     .filter(Boolean)
     .join(", ");

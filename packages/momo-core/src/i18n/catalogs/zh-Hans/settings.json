@@ -84,5 +84,7 @@
   "settings.appearance.jumpColor": "颜色",
   "settings.appearance.jumpBackdrop": "背景",
   "settings.appearance.jumpFont": "字体",
-  "settings.appearance.jumpDisplay": "对话显示"
+  "settings.appearance.jumpDisplay": "对话显示",
+  "settings.invite.roleDetailMember": "可阅读并在频道中发言。",
+  "settings.invite.roleDetailAdmin": "管理邀请和工作区设置。"
 }

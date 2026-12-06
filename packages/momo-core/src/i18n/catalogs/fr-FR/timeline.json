@@ -10,5 +10,12 @@
   "timeline.memberPanel.phaseClaimed": "Pris",
   "timeline.memberPanel.phaseWorking": "En cours",
   "timeline.memberPanel.phaseApproval": "Approbation requise",
-  "timeline.memberPanel.phasePaused": "En pause"
+  "timeline.memberPanel.phasePaused": "En pause",
+  "timeline.approvalRole.agentEditor": "Propriétaire de l'agent ou administrateur",
+  "timeline.approvalRole.workspaceOperator": "Opérateur de l'espace de travail (administrateur)",
+  "timeline.approvalRole.requestingMember": "Personne à l'origine de la demande",
+  "timeline.approvalRole.dmParticipant": "Participant à la conversation sur cette carte",
+  "timeline.approvalRole.onlyCanApprove": "Seul {role} peut approuver cette demande.",
+  "timeline.approvalRole.requiredKnown": "{role} doit approuver cette demande. Elle est toujours en attente ; prévenez une personne habilitée à décider.{josa, select, final {} other {}}",
+  "timeline.approvalRole.requiredUnknown": "Le rôle {role} est requis pour approuver cette demande. Elle est toujours en attente ; prévenez une personne habilitée à décider."
 }

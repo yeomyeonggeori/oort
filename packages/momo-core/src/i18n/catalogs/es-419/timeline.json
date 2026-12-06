@@ -10,5 +10,12 @@
   "timeline.memberPanel.phaseClaimed": "Tomado",
   "timeline.memberPanel.phaseWorking": "Trabajando",
   "timeline.memberPanel.phaseApproval": "Requiere aprobación",
-  "timeline.memberPanel.phasePaused": "En pausa"
+  "timeline.memberPanel.phasePaused": "En pausa",
+  "timeline.approvalRole.agentEditor": "Propietario del agente o administrador",
+  "timeline.approvalRole.workspaceOperator": "Operador del espacio de trabajo (administrador)",
+  "timeline.approvalRole.requestingMember": "Persona solicitante",
+  "timeline.approvalRole.dmParticipant": "Participante de la conversación en esta tarjeta",
+  "timeline.approvalRole.onlyCanApprove": "Solo {role} puede aprobar esto.",
+  "timeline.approvalRole.requiredKnown": "{role} debe aprobar esto. La solicitud sigue pendiente; avisa a alguien que pueda decidir.{josa, select, final {} other {}}",
+  "timeline.approvalRole.requiredUnknown": "Se necesita el rol {role} para aprobar esto. La solicitud sigue pendiente; avisa a alguien que pueda decidir."
 }

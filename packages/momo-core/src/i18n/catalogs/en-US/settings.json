@@ -369,5 +369,7 @@
   "settings.thisMac.ownerRecordFailed": "The registered account could not be saved. Clear this Mac’s registration and register again.",
   "settings.thisMac.unreadableHeadline": "This Mac's work host registration could not be read.",
   "settings.thisMac.unreadableChip": "Unreadable",
-  "settings.thisMac.unreadableDetail": "Turning it on or off and registering again are blocked. To use this Mac, clear its registration and register it again."
+  "settings.thisMac.unreadableDetail": "Turning it on or off and registering again are blocked. To use this Mac, clear its registration and register it again.",
+  "settings.invite.roleDetailMember": "Read and post in channels.",
+  "settings.invite.roleDetailAdmin": "Manage invites and workspace settings."
 }

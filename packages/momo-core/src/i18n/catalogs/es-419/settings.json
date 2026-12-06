@@ -84,5 +84,7 @@
   "settings.appearance.jumpColor": "Colores",
   "settings.appearance.jumpBackdrop": "Fondo",
   "settings.appearance.jumpFont": "Fuente",
-  "settings.appearance.jumpDisplay": "Visualización"
+  "settings.appearance.jumpDisplay": "Visualización",
+  "settings.invite.roleDetailMember": "Lee y escribe en los canales.",
+  "settings.invite.roleDetailAdmin": "Administra las invitaciones y la configuración del espacio de trabajo."
 }

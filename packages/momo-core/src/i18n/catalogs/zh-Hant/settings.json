@@ -84,5 +84,7 @@
   "settings.appearance.jumpColor": "顏色",
   "settings.appearance.jumpBackdrop": "背景",
   "settings.appearance.jumpFont": "字體",
-  "settings.appearance.jumpDisplay": "對話顯示"
+  "settings.appearance.jumpDisplay": "對話顯示",
+  "settings.invite.roleDetailMember": "可閱讀並在頻道中發言。",
+  "settings.invite.roleDetailAdmin": "管理邀請與工作區設定。"
 }

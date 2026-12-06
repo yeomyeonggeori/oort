@@ -18,6 +18,9 @@ import {
   toolErrorText,
   wakeCooldownLabel,
   wakeFailureText,
+  wakeLabel,
+  wakeLimitedText,
+  wakeRequestedSentence,
 } from "./liveness";
 
 const NOW = 1_800_000_000_000;
@@ -213,5 +216,34 @@ describe("생존 라벨 다국어 (#5800): 영어 화면에서 한글이 남지 
     expect(dot.label).toBe("Alive · Idle");
     expect(dot.label).not.toMatch(/[가-힣]/);
     expect(dot.meaning).not.toMatch(/[가-힣]/);
+  });
+
+  it("#6473: 다시 깨우기 단추·접수·쿨다운·한도·거절 문장이 영어 사전에서 나온다", () => {
+    const samples = [
+      wakeLabel(en),
+      wakeRequestedSentence(en),
+      wakeCooldownLabel(NOW + 45_000, NOW, en) ?? "",
+      wakeCooldownLabel(NOW + 180_000, NOW, en) ?? "",
+      wakeLimitedText(45, en),
+      wakeLimitedText(45, en, true),
+      wakeLimitedText(120, en),
+      wakeLimitedText(120, en, true),
+      wakeFailureText(new ApiError(404, "not found"), en),
+      wakeFailureText(new ApiError(409, "conflict"), en),
+      wakeFailureText(new ApiError(403, "forbidden"), en),
+      wakeFailureText(new Error("boom"), en),
+    ];
+    for (const s of samples) {
+      expect(s.length).toBeGreaterThan(0);
+      expect(s).not.toMatch(/[가-힣]/);
+    }
+    expect(wakeLabel(en)).toBe("Wake again");
+    expect(wakeCooldownLabel(NOW + 45_000, NOW, en)).toBe("You can wake it again in 45 seconds");
+    expect(wakeCooldownLabel(NOW + 180_000, NOW, en)).toBe("You can wake it again in 3 minutes");
+    expect(wakeLimitedText(120, en)).toBe("Hourly wake limit reached.");
+    expect(wakeLimitedText(120, en, true)).toBe("Hourly wake limit reached");
+    expect(wakeFailureText(new ApiError(409, "conflict"), en)).toBe(
+      "Can't wake it. The connection is off or no doorbell is registered."
+    );
   });
 });

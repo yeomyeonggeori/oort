@@ -84,5 +84,7 @@
   "settings.appearance.jumpColor": "Couleurs",
   "settings.appearance.jumpBackdrop": "Arrière-plan",
   "settings.appearance.jumpFont": "Police",
-  "settings.appearance.jumpDisplay": "Affichage"
+  "settings.appearance.jumpDisplay": "Affichage",
+  "settings.invite.roleDetailMember": "Lit et écrit dans les canaux.",
+  "settings.invite.roleDetailAdmin": "Gère les invitations et les paramètres de l'espace de travail."
 }

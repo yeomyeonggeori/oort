@@ -253,6 +253,11 @@ export function toolErrorText(code: string | undefined): string | undefined {
 
 export const WAKE_LABEL = "다시 깨우기";
 
+/** 「다시 깨우기」 단추 낱말. 사전 전달이 없으면 한국어 기본 상수. */
+export function wakeLabel(formatMessage?: FormatMessage): string {
+  return formatMessage ? formatMessage("directory.wake.label") : WAKE_LABEL;
+}
+
 /**
  * 깨울 필요가 있는가: 켜진 연결이면 서버가 거절하지 않는다. 이미 응답 중인 에이전트에게는
  * 권하지 않는다(깨우는 한 번 한 번이 소유자의 벤더 사용량을 쓴다, ADR-0200 D4).
@@ -264,42 +269,83 @@ export function canOfferWake(state: AgentLivenessState): boolean {
 /** 한 번 깨운 뒤 다음에 깨울 수 있을 때까지. 서버가 준 때를 쓰고 우리가 세지 않는다. */
 export function wakeCooldownLabel(
   nextAllowedAtMs: number,
-  nowMs: number
+  nowMs: number,
+  formatMessage?: FormatMessage
 ): string | undefined {
   const remaining = Math.ceil((nextAllowedAtMs - nowMs) / 1000);
   if (remaining <= 0) return undefined;
-  if (remaining <= 60) return `${remaining}초 뒤에 다시 깨울 수 있어요`;
+  if (remaining <= 60) {
+    return formatMessage
+      ? formatMessage("directory.wake.cooldownSeconds", { count: remaining })
+      : `${remaining}초 뒤에 다시 깨울 수 있어요`;
+  }
   const minutes = Math.ceil(remaining / 60);
-  return `${minutes}분 뒤에 다시 깨울 수 있어요`;
+  return formatMessage
+    ? formatMessage("directory.wake.cooldownMinutes", { count: minutes })
+    : `${minutes}분 뒤에 다시 깨울 수 있어요`;
 }
 
 export const WAKE_REQUESTED_SENTENCE =
   "깨우는 신호를 보냈어요. 에이전트가 일을 가져가는지는 잠시 뒤 라벨이 알려 줘요.";
 
+/** 깨우기 접수 낭독 문장. 사전 전달이 없으면 한국어 기본 상수. */
+export function wakeRequestedSentence(formatMessage?: FormatMessage): string {
+  return formatMessage
+    ? formatMessage("directory.wake.requestedSentence")
+    : WAKE_REQUESTED_SENTENCE;
+}
+
 /**
  * 429의 이유. 서버는 두 한도(연결당 60초 쿨다운 · 시간당 5회)를 같은 429로 답하고 기다릴
  * 초만 준다. 60초를 넘게 기다려야 하면 쿨다운이 아니라 시간당 한도다.
  */
-export function wakeLimitedText(retryAfterSeconds: number): string {
-  return retryAfterSeconds > 60
-    ? "시간당 깨우기 한도에 닿았어요."
-    : "방금 깨웠어요.";
+export function wakeLimitedText(
+  retryAfterSeconds: number,
+  formatMessage?: FormatMessage,
+  short = false
+): string {
+  if (formatMessage) {
+    if (retryAfterSeconds > 60) {
+      return formatMessage(
+        short ? "directory.wake.limitedHourlyShort" : "directory.wake.limitedHourly"
+      );
+    }
+    return formatMessage(
+      short ? "directory.wake.limitedRecentShort" : "directory.wake.limitedRecent"
+    );
+  }
+  const fallback =
+    retryAfterSeconds > 60
+      ? "시간당 깨우기 한도에 닿았어요."
+      : "방금 깨웠어요.";
+  return short ? fallback.slice(0, -1) : fallback;
 }
 
 /** 깨우기 거절의 문장. 문장은 서버가 아니라 여기서 쓴다(서버는 코드만 준다). */
-export function wakeFailureText(error: unknown): string {
+export function wakeFailureText(
+  error: unknown,
+  formatMessage?: FormatMessage
+): string {
   if (error instanceof ApiError) {
     if (error.status === 404) {
       // 서버는 「도어벨이 꺼져 있다」와 「깨울 권한이 없다」를 같은 404로 답한다(모르는
       // 연결을 탐침하지 못하게). 그래서 두 가능성을 모두 말하고 하나를 단정하지 않는다.
-      return "깨우지 못했어요. 이 서버가 도어벨을 쓰지 않거나, 깨울 권한이 없을 수 있어요.";
+      return formatMessage
+        ? formatMessage("directory.wake.failureNotFound")
+        : "깨우지 못했어요. 이 서버가 도어벨을 쓰지 않거나, 깨울 권한이 없을 수 있어요.";
     }
     if (error.status === 409) {
-      return "깨울 수 없어요. 연결이 꺼져 있거나 도어벨이 등록되어 있지 않아요.";
+      return formatMessage
+        ? formatMessage("directory.wake.failureConflict")
+        : "깨울 수 없어요. 연결이 꺼져 있거나 도어벨이 등록되어 있지 않아요.";
     }
     if (error.status === 403) {
-      return "이 에이전트를 깨울 권한이 없어요.";
+      return formatMessage
+        ? formatMessage("directory.wake.failureForbidden")
+        : "이 에이전트를 깨울 권한이 없어요.";
     }
   }
-  return "다시 깨우지 못했어요. 잠시 뒤에 다시 해 주세요.";
+  return formatMessage
+    ? formatMessage("directory.wake.failureUnknown")
+    : "다시 깨우지 못했어요. 잠시 뒤에 다시 해 주세요.";
 }

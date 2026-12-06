@@ -223,12 +223,32 @@ describe("ChannelMemberPanel (#5800): 공용 목록 줄(StaticListRow) · 영어
     }
   });
 
-  it("로딩 중에는 시트 그릇 안에 공용 스켈레톤 줄(ListRowSkeleton) 4줄이 선다", async () => {
+  it("로딩 중에는 시트 그릇 안에 공용 스켈레톤 줄(ListRowSkeleton) 4줄이 서고 바쁨 상태를 알린다 (#6473)", async () => {
     await mountAndOpen("loading", []);
 
     const skel = document.querySelector<HTMLElement>('[data-testid="channel-member-skeleton"]')!;
     expect(skel).not.toBeNull();
-    expect(skel.querySelector('[data-list-surface="sheet"]')).not.toBeNull();
+    expect(skel.getAttribute("aria-busy")).toBe("true");
+    expect(skel.getAttribute("aria-hidden")).toBeNull();
+    expect(skel.querySelector('[aria-hidden="true"] [data-list-surface="sheet"]')).not.toBeNull();
     expect(skel.querySelectorAll('[data-testid="skeleton-row"]').length).toBe(4);
+  });
+
+  it("사람 줄의 보조기술 읽는 차례가 「요약(.sr-only) → ⋯ 단추」다 (#6473)", async () => {
+    await mountAndOpen("ready");
+
+    const panel = document.querySelector<HTMLElement>('[data-testid="channel-member-panel"]')!;
+    const humanRow = panel.querySelector<HTMLElement>(
+      `[data-testid="channel-member-item"][data-member-id="${AWAY_USER}"]`
+    )!;
+    expect(humanRow).not.toBeNull();
+    const sr = humanRow.querySelector<HTMLElement>(".sr-only");
+    const menuBtn = humanRow.querySelector<HTMLElement>('[data-testid="channel-member-row-menu"]');
+    expect(sr).not.toBeNull();
+    expect(menuBtn).not.toBeNull();
+    // DOM(보조기술) 순서에서 요약 문장이 ⋯ 단추보다 앞에 온다.
+    expect(sr!.compareDocumentPosition(menuBtn!) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(sr!.textContent).toContain("Mina Cho");
+    expect(sr!.textContent ?? "").not.toMatch(/[가-힣]/);
   });
 });
