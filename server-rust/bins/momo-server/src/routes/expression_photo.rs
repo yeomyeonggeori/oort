@@ -67,8 +67,10 @@ use momo_image_model::{
     Photo,
 };
 use momo_settings::{
-    decrypt_chain_entry, decrypt_link, is_unsafe_secret, read_chain, read_link, resolve_link,
-    DecryptedProviderLink, LinkCredential, ProviderConfig, ProviderMode, ProviderSource,
+    decrypt_chain_entry_for_vault, decrypt_link_for_vault, is_unsafe_secret, read_chain, read_link,
+    resolve_link, DecryptedChainEntry, DecryptedProviderLink, LinkCredential, ModelOpenError,
+    ModelVaultConfig, ProviderConfig, ProviderMode, ProviderSource, StoredChainEntry,
+    StoredProviderLink,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -262,6 +264,63 @@ async fn read_team_key(
     state.team_keys.open(state, workspace).await
 }
 
+fn open_photo_team_keys(
+    master: Option<&str>,
+    vault_cfg: &ModelVaultConfig,
+    stored: Option<&StoredProviderLink>,
+    chain: &[StoredChainEntry],
+) -> Result<(Option<DecryptedProviderLink>, Vec<DecryptedChainEntry>), ApiError> {
+    let closed_err = || {
+        ApiError::coded(
+            StatusCode::SERVICE_UNAVAILABLE,
+            crate::routes::provider_link::MODEL_VAULT_CLOSED_CODE,
+            "모델 금고 봉투를 열 수 없어 사진 생성을 진행할 수 없어요.",
+        )
+    };
+    let Some(master) = master else {
+        if stored.is_some_and(|row| !row.is_confirmed_unmigrated())
+            || chain
+                .iter()
+                .any(|entry| entry.enabled && !entry.is_confirmed_unmigrated())
+        {
+            return Err(closed_err());
+        }
+        return Ok((None, Vec::new()));
+    };
+    let reader = vault_cfg
+        .reader(master)
+        .map_err(|error| ApiError::internal("expression_photo.vault_reader", error))?;
+
+    let link = match stored {
+        Some(stored) => match decrypt_link_for_vault(stored, &reader) {
+            Ok(link) => Some(link),
+            Err(ModelOpenError::LegacyUnreadable(_)) => None,
+            Err(ModelOpenError::VaultClosed(error)) => {
+                tracing::error!(%error, "expression_photo: primary model vault envelope closed");
+                return Err(closed_err());
+            }
+        },
+        None => None,
+    };
+
+    let mut decrypted_chain = Vec::new();
+    for entry in chain.iter().filter(|entry| entry.enabled) {
+        match decrypt_chain_entry_for_vault(entry, &reader) {
+            Ok(hop) => decrypted_chain.push(hop),
+            Err(ModelOpenError::LegacyUnreadable(_)) => {}
+            Err(ModelOpenError::VaultClosed(error)) => {
+                tracing::error!(
+                    position = entry.position,
+                    %error,
+                    "expression_photo: backup hop model vault envelope closed"
+                );
+                return Err(closed_err());
+            }
+        }
+    }
+    Ok((link, decrypted_chain))
+}
+
 /// Read and open the team keys, and choose the one the image model is asked with. `Ok(None)` is
 /// 「no image model is connected」: no master key to open anything with, no key, or no key that
 /// reaches OpenAI or Gemini.
@@ -279,18 +338,9 @@ async fn read_sealed_link(
     })
     .await
     .map_err(|error| ApiError::internal("expression_photo.read_key", error))?;
-    // Without the master key nothing sealed can be opened; only the environment trio is left.
-    let link = match (&master, &stored) {
-        (Some(master), Some(stored)) => decrypt_link(stored, master).ok(),
-        _ => None,
-    };
-    let chain: Vec<_> = match &master {
-        Some(master) => chain
-            .iter()
-            .filter_map(|entry| decrypt_chain_entry(entry, master))
-            .collect(),
-        None => Vec::new(),
-    };
+    let vault_cfg = crate::routes::provider_link::effective_model_vault(state);
+    let (link, chain) =
+        open_photo_team_keys(master.as_deref(), &vault_cfg, stored.as_ref(), &chain)?;
     Ok(pick_target(
         &state.image_models,
         key_candidates(&state.settings.env_provider, link.as_ref(), &chain),
@@ -1035,6 +1085,113 @@ mod tests {
             3,
             "`read_team_key` is its definition and the two requests that may open the key \
              (`availability` and `finish`); {rule}"
+        );
+    }
+
+    /// ADR-0228 D4 / #6456 Acceptance #3: a v2 auth failure, unknown format, or
+    /// unknown generation on the primary or enabled backup key MUST fail closed
+    /// with 503 `model_vault_closed` instead of falling back to legacy, env, or backup.
+    #[test]
+    fn photo_team_key_closes_on_v2_error_without_falling_back_to_env_or_backup() {
+        let master = "photo-vault-6456-master";
+        let vault_cfg = ModelVaultConfig {
+            new_envelope_write_enabled: true,
+            installation_id: Some("inst-photo-6456".to_string()),
+            master_key_ref: "master-v1".to_string(),
+            wrap_generation: 1,
+        };
+        let mk = vault_cfg.active_master_key(master).unwrap();
+        let valid_legacy = momo_settings::seal_bearer("sk-legacy-bait", master).unwrap();
+
+        let head_id = Uuid::from_u128(0x8100);
+        let head_binding = momo_settings::ModelVaultBinding {
+            installation_id: "inst-photo-6456".to_string(),
+            purpose: momo_settings::ModelCredentialPurpose::InstanceTeamPrimary,
+            credential_row_id: head_id,
+            provider: "openai".to_string(),
+            allowed_destination: "https://api.openai.com/v1".to_string(),
+            envelope_format: momo_settings::MODEL_ENVELOPE_VERSION_V2,
+            body_generation: 1,
+            scope: momo_settings::ModelCredentialScope::Installation,
+        };
+        let sealed_head = momo_settings::seal_v2("sk-photo-v2-head", &head_binding, &mk).unwrap();
+        let valid_backup = StoredChainEntry {
+            id: Uuid::from_u128(0x8101),
+            position: 1,
+            base_url: "https://api.openai.com/v1".to_string(),
+            bearer_ciphertext: valid_legacy.clone(),
+            mode: "external-hermes".to_string(),
+            enabled: true,
+            provider_format: None,
+            envelope: momo_settings::ModelEnvelopeColumns::legacy_unmigrated(),
+            updated_by_member_id: None,
+            updated_at_ms: 1,
+        };
+
+        // Positive control: valid v2 head opens cleanly.
+        let good_head = StoredProviderLink {
+            credential_id: head_id,
+            base_url: "https://api.openai.com/v1".to_string(),
+            bearer_ciphertext: valid_legacy.clone(),
+            mode: "external-hermes".to_string(),
+            provider_format: Some("openai".to_string()),
+            envelope: sealed_head.clone().into_columns(),
+            updated_by_member_id: None,
+            updated_at_ms: 1,
+        };
+        let (opened_link, _) = open_photo_team_keys(
+            Some(master),
+            &vault_cfg,
+            Some(&good_head),
+            std::slice::from_ref(&valid_backup),
+        )
+        .expect("valid v2 head opens");
+        assert_eq!(opened_link.unwrap().bearer, "sk-photo-v2-head");
+
+        // Tampered v2 head beside valid legacy column + valid backup hop -> 503 model_vault_closed.
+        let mut tampered_bytes = sealed_head.bytes.clone();
+        let last = tampered_bytes.len() - 1;
+        tampered_bytes[last] ^= 0x01;
+        let bad_head = StoredProviderLink {
+            envelope: momo_settings::ModelEnvelopeColumns {
+                envelope_format: momo_settings::MODEL_ENVELOPE_FORMAT_V2,
+                body_generation: Some(1),
+                wrap_generation: Some(1),
+                master_key_ref: Some("master-v1".to_string()),
+                sealed_envelope: Some(tampered_bytes),
+            },
+            ..good_head.clone()
+        };
+        let err = open_photo_team_keys(
+            Some(master),
+            &vault_cfg,
+            Some(&bad_head),
+            std::slice::from_ref(&valid_backup),
+        )
+        .unwrap_err();
+        assert_eq!(err.status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            err.code,
+            Some(crate::routes::provider_link::MODEL_VAULT_CLOSED_CODE)
+        );
+
+        // Unknown format (99) on an enabled backup hop also closes instead of skipping.
+        let bad_hop = StoredChainEntry {
+            envelope: momo_settings::ModelEnvelopeColumns {
+                envelope_format: 99,
+                body_generation: Some(1),
+                wrap_generation: Some(1),
+                master_key_ref: Some("master-v1".to_string()),
+                sealed_envelope: Some(vec![99u8; 120]),
+            },
+            ..valid_backup
+        };
+        let err = open_photo_team_keys(Some(master), &vault_cfg, Some(&good_head), &[bad_hop])
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            err.code,
+            Some(crate::routes::provider_link::MODEL_VAULT_CLOSED_CODE)
         );
     }
 }

@@ -1,5 +1,5 @@
 -- =============================================================================
--- 204_agent_classification.sql — #6470 (ADR-0229 D1-2 · R01 · R02 · 아10,
+-- 205_agent_classification.sql — #6470 (ADR-0229 D1-2 · R01 · R02 · 아10,
 --                                       ADR-0198 증보 3 D8, ADR-0228 D1)
 --
 -- 기존 에이전트 행에 개인 · 팀 분류와 「분류 보류」 상태를 담는 가산 열을 추가하고,
@@ -17,7 +17,7 @@
 -- 불변식:
 --   * `agent`는 001_init.sql의 테넌트 테이블이며 ENABLE + FORCE RLS와
 --     `ws_isolation` 정책을 그대로 유지한다(정책 지문 · NON_TENANT_TABLES 무변경).
---   * `schema_v0.sql`과 기존 migration 001..202는 고치지 않는다.
+--   * `schema_v0.sql`과 기존 migration 001..204는 고치지 않는다.
 --   * `agent_owner_only_final_guard`(089/117)가 감시하는 열(invocation_scope,
 --     owner_human_id, subscription_harness, uses_owner_key)은 수정하지 않는다.
 --   * 주인 불명(owner_human_id IS NULL) 행은 CHECK와 백필 모두에서 personal이
@@ -713,6 +713,6 @@ BEGIN
     PERFORM pg_catalog.set_config('app.workspace_id', v_prior_ws, true);
   END IF;
 
-  RAISE NOTICE '204 agent classification backfill: workspaces=% newly_classified=% pending_marked=%',
+  RAISE NOTICE '205 agent classification backfill: workspaces=% newly_classified=% pending_marked=%',
     v_total_ws, v_classified, v_pending;
 END $$;

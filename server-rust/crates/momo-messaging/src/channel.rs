@@ -748,8 +748,8 @@ pub async fn set_channel_default_in_tx(
     Ok(())
 }
 
-/// Whether a rename failed on the `channel_name_uniq` index (two requests
-/// racing for one name).
+/// Whether a rename or unarchive failed on the `channel_name_uniq` index (two
+/// requests racing for one name).
 pub fn is_channel_name_conflict(error: &DbError) -> bool {
     match error {
         DbError::Sqlx(sqlx::Error::Database(db)) => {
@@ -757,6 +757,308 @@ pub fn is_channel_name_conflict(error: &DbError) -> bool {
         }
         _ => false,
     }
+}
+
+// ---------------------------------------------------------------------------
+// channel archive and unarchive (ADR-0229 D1-8 · R19, ADR-0225, ADR-0224 D6)
+// ---------------------------------------------------------------------------
+
+/// Pure authorization and visibility verdict for channel archive / unarchive
+/// (ADR-0229 R19).
+///
+/// Separated from SQL so every `(workspace_role, channel_kind, actor_channel_role)`
+/// cell is pinned by unit tests without a database, while the query below feeds
+/// the actor's live membership **for the target channel** into this one judgment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChannelArchiveAccess {
+    /// Caller may archive or unarchive this channel.
+    Allowed,
+    /// Caller is outside the channel's visibility boundary (DM, private channel
+    /// the caller does not sit in, or non-member non-admin): answered with the
+    /// same 404 as an unknown channel id so private channel existence never leaks.
+    NotFound,
+    /// Caller is a workspace guest, or a live non-admin member of a visible
+    /// channel: answered 403.
+    Forbidden,
+}
+
+/// Judge archive / unarchive access for an active workspace member (ADR-0229 R19).
+///
+/// * DMs and group DMs are always `NotFound` (indistinguishable from an unknown id).
+/// * Workspace guests are always `Forbidden`, even if a stale channel membership
+///   row still carries `admin` or `owner`.
+/// * Workspace owners and admins (`is_admin`) may act on any public channel and
+///   any private channel they currently sit in; a private channel they do not sit
+///   in is `NotFound` (zero existence difference for people outside the channel).
+/// * Ordinary workspace members may act only when they hold a live `owner` or
+///   `admin` membership **in the target channel**; non-members get `NotFound`,
+///   and live non-admin members get `Forbidden`.
+pub fn judge_channel_archive_access(
+    workspace_role: momo_auth::WorkspaceRole,
+    channel_kind: ChannelKind,
+    actor_channel_role: Option<momo_auth::WorkspaceRole>,
+) -> ChannelArchiveAccess {
+    if channel_kind == ChannelKind::Dm {
+        return ChannelArchiveAccess::NotFound;
+    }
+    if workspace_role == momo_auth::WorkspaceRole::Guest {
+        return ChannelArchiveAccess::Forbidden;
+    }
+    if workspace_role.is_admin() {
+        return match channel_kind {
+            ChannelKind::Public => ChannelArchiveAccess::Allowed,
+            ChannelKind::Private => {
+                if actor_channel_role.is_some() {
+                    ChannelArchiveAccess::Allowed
+                } else {
+                    ChannelArchiveAccess::NotFound
+                }
+            }
+            ChannelKind::Dm => ChannelArchiveAccess::NotFound,
+        };
+    }
+    match actor_channel_role {
+        None => ChannelArchiveAccess::NotFound,
+        Some(role) if role.is_admin() => ChannelArchiveAccess::Allowed,
+        Some(_) => ChannelArchiveAccess::Forbidden,
+    }
+}
+
+/// A channel row locked (`FOR UPDATE`) for archive or unarchive after access
+/// judgment succeeded.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChannelArchiveTarget {
+    pub id: Uuid,
+    pub workspace_id: Uuid,
+    pub kind: ChannelKind,
+    pub name: String,
+    pub archived: bool,
+    pub is_default: bool,
+}
+
+/// Outcome of locking and authorizing a channel for archive / unarchive.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ChannelArchiveLockOutcome {
+    /// Caller is not an active workspace member (403).
+    NotWorkspaceMember,
+    /// Caller is a guest or a non-admin channel member (403).
+    Forbidden,
+    /// Target is unknown, in another workspace, a DM/group DM, or outside
+    /// visibility (404, byte-for-byte identical across all four cases).
+    NotFound,
+    /// Target is locked (`FOR UPDATE OF c`) and authorized.
+    Authorized(ChannelArchiveTarget),
+}
+
+/// Authorize the caller and row-lock the target channel for archive / unarchive
+/// in a single tenant transaction (ADR-0229 R19).
+///
+/// The workspace membership row is locked first (`active_workspace_role_for_update`),
+/// then the channel row (`FOR UPDATE OF c`). Guests are refused before reading
+/// `channel`, so their response never depends on channel existence.
+pub async fn lock_channel_archive_target_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    actor_id: Uuid,
+) -> Result<ChannelArchiveLockOutcome, DbError> {
+    let Some(workspace_role) =
+        momo_auth::active_workspace_role_for_update(conn, workspace_id, actor_id).await?
+    else {
+        return Ok(ChannelArchiveLockOutcome::NotWorkspaceMember);
+    };
+    if workspace_role == momo_auth::WorkspaceRole::Guest {
+        return Ok(ChannelArchiveLockOutcome::Forbidden);
+    }
+
+    let row = sqlx::query(
+        "SELECT c.kind::text AS kind, \
+                c.name, \
+                c.archived_at IS NOT NULL AS archived, \
+                c.is_default, \
+                actor.role::text AS actor_channel_role \
+           FROM channel c \
+           LEFT JOIN membership actor \
+             ON actor.workspace_id = c.workspace_id \
+            AND actor.channel_id = c.id \
+            AND actor.member_id = $3 \
+            AND actor.left_at IS NULL \
+          WHERE c.id = $1 \
+            AND c.workspace_id = $2 \
+            AND c.kind IN ('public', 'private') \
+          FOR UPDATE OF c",
+    )
+    .bind(channel_id)
+    .bind(workspace_id)
+    .bind(actor_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+
+    let Some(row) = row else {
+        return Ok(ChannelArchiveLockOutcome::NotFound);
+    };
+    let kind_label: String = row.try_get("kind").map_err(DbError::from)?;
+    let kind = ChannelKind::from_db_label(&kind_label).ok_or_else(|| {
+        DbError::from(sqlx::Error::Decode(
+            format!("unknown channel_kind '{kind_label}'").into(),
+        ))
+    })?;
+    let actor_channel_role_raw: Option<String> =
+        row.try_get("actor_channel_role").map_err(DbError::from)?;
+    let actor_channel_role = actor_channel_role_raw
+        .as_deref()
+        .and_then(momo_auth::WorkspaceRole::from_db_label);
+
+    match judge_channel_archive_access(workspace_role, kind, actor_channel_role) {
+        ChannelArchiveAccess::Allowed => {
+            let name: Option<String> = row.try_get("name").map_err(DbError::from)?;
+            Ok(ChannelArchiveLockOutcome::Authorized(
+                ChannelArchiveTarget {
+                    id: channel_id,
+                    workspace_id,
+                    kind,
+                    name: name.unwrap_or_default(),
+                    archived: row.try_get("archived").map_err(DbError::from)?,
+                    is_default: row.try_get("is_default").map_err(DbError::from)?,
+                },
+            ))
+        }
+        ChannelArchiveAccess::NotFound => Ok(ChannelArchiveLockOutcome::NotFound),
+        ChannelArchiveAccess::Forbidden => Ok(ChannelArchiveLockOutcome::Forbidden),
+    }
+}
+
+/// Outcome of [`archive_channel_in_tx`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ChannelArchiveOutcome {
+    /// Already archived: nothing written, original `archived_at` preserved, no audit row.
+    AlreadyArchived { name: String },
+    /// Live default channel cannot be archived (ADR-0224 D6).
+    DefaultChannelLocked,
+    /// Newly archived in this transaction (`archived_at = now()`).
+    Archived { name: String },
+}
+
+/// Archive a locked public or private channel (ADR-0229 D1-8 · R19).
+///
+/// Only `channel.archived_at` and `channel.updated_at` are updated. Human and
+/// agent `membership` rows, messages, and channel approvals are left untouched.
+pub async fn archive_channel_in_tx(
+    conn: &mut PgConnection,
+    target: &ChannelArchiveTarget,
+) -> Result<ChannelArchiveOutcome, DbError> {
+    if target.archived {
+        return Ok(ChannelArchiveOutcome::AlreadyArchived {
+            name: target.name.clone(),
+        });
+    }
+    if target.is_default {
+        return Ok(ChannelArchiveOutcome::DefaultChannelLocked);
+    }
+    let updated = sqlx::query(
+        "UPDATE channel \
+            SET archived_at = now(), updated_at = now() \
+          WHERE id = $1 \
+            AND workspace_id = $2 \
+            AND archived_at IS NULL",
+    )
+    .bind(target.id)
+    .bind(target.workspace_id)
+    .execute(&mut *conn)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Ok(ChannelArchiveOutcome::AlreadyArchived {
+            name: target.name.clone(),
+        });
+    }
+    Ok(ChannelArchiveOutcome::Archived {
+        name: target.name.clone(),
+    })
+}
+
+/// Outcome of [`unarchive_channel_in_tx`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ChannelUnarchiveOutcome {
+    /// Channel is not archived: nothing written, no audit row.
+    NotArchived,
+    /// Unarchive with `name` attempts to rename `general` or take `general` as a name (ADR-0225 D10).
+    GeneralLocked,
+    /// Another live non-DM channel already uses the target name.
+    NameConflict,
+    /// Unarchived in this transaction (`archived_at = NULL`, same channel id).
+    Unarchived {
+        previous_name: String,
+        new_name: String,
+    },
+}
+
+/// Unarchive a locked archived public or private channel (ADR-0229 D1-8 · R19).
+///
+/// `requested_name`, when `Some`, must already have passed [`normalize_channel_name`].
+/// If another live non-DM channel holds the target name, returns
+/// [`ChannelUnarchiveOutcome::NameConflict`] without touching either channel.
+/// Two concurrent unarchives racing for the same name hit the `channel_name_uniq`
+/// unique index; the loser fails with SQLSTATE 23505 (recognised by
+/// [`is_channel_name_conflict`]) and rolls back.
+pub async fn unarchive_channel_in_tx(
+    conn: &mut PgConnection,
+    target: &ChannelArchiveTarget,
+    requested_name: Option<&str>,
+) -> Result<ChannelUnarchiveOutcome, DbError> {
+    if !target.archived {
+        return Ok(ChannelUnarchiveOutcome::NotArchived);
+    }
+    let previous_name = target.name.clone();
+    let desired_name = requested_name.unwrap_or(target.name.as_str());
+
+    // ADR-0225 D10: `general` is locked in both directions (leaving it or taking
+    // it), using the same fold as create/rename so legacy spellings stay locked.
+    if let Some(new_name) = requested_name {
+        if fold_channel_name(new_name) == LOCKED_CHANNEL_NAME
+            || fold_channel_name(&previous_name) == LOCKED_CHANNEL_NAME
+        {
+            return Ok(ChannelUnarchiveOutcome::GeneralLocked);
+        }
+    }
+
+    let taken: bool = sqlx::query_scalar(
+        "SELECT EXISTS ( \
+           SELECT 1 FROM channel other \
+            WHERE other.workspace_id = $1 \
+              AND other.kind <> 'dm' \
+              AND other.archived_at IS NULL \
+              AND other.id <> $2 \
+              AND lower(other.name) = lower($3))",
+    )
+    .bind(target.workspace_id)
+    .bind(target.id)
+    .bind(desired_name)
+    .fetch_one(&mut *conn)
+    .await?;
+    if taken {
+        return Ok(ChannelUnarchiveOutcome::NameConflict);
+    }
+
+    let updated = sqlx::query(
+        "UPDATE channel \
+            SET archived_at = NULL, name = $3, updated_at = now() \
+          WHERE id = $1 \
+            AND workspace_id = $2 \
+            AND archived_at IS NOT NULL",
+    )
+    .bind(target.id)
+    .bind(target.workspace_id)
+    .bind(desired_name)
+    .execute(&mut *conn)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Ok(ChannelUnarchiveOutcome::NotArchived);
+    }
+
+    Ok(ChannelUnarchiveOutcome::Unarchived {
+        previous_name,
+        new_name: desired_name.to_string(),
+    })
 }
 
 /// Trim a topic; an empty one is `None`, not `Some("")` — Swift reads a blank
@@ -1684,6 +1986,105 @@ mod tests {
                 Err(ChannelNameRefusal::Hidden),
                 "U+{code:04X} is not on the invisible list"
             );
+        }
+    }
+
+    /// ADR-0229 R19 (#6457): every `(workspace_role, channel_kind, actor_channel_role)`
+    /// cell is pinned. Positive controls (workspace owner/admin on public or joined
+    /// private; workspace member who is channel owner/admin) and negative controls
+    /// (DM always NotFound, outsider on private always NotFound, ordinary member
+    /// Forbidden, guest always Forbidden even with stale channel admin role).
+    #[test]
+    fn channel_archive_access_matrix_pins_every_role_and_visibility_boundary() {
+        use momo_auth::WorkspaceRole as R;
+
+        // DM / group DM is always NotFound regardless of workspace or channel role.
+        for ws_role in [R::Owner, R::Admin, R::Member, R::Guest] {
+            for ch_role in [
+                None,
+                Some(R::Owner),
+                Some(R::Admin),
+                Some(R::Member),
+                Some(R::Guest),
+            ] {
+                assert_eq!(
+                    judge_channel_archive_access(ws_role, ChannelKind::Dm, ch_role),
+                    ChannelArchiveAccess::NotFound,
+                    "DM must look like NotFound for ws={ws_role:?} ch={ch_role:?}"
+                );
+            }
+        }
+
+        // Workspace guest is always Forbidden on public/private, even with a stale
+        // channel owner/admin row.
+        for kind in [ChannelKind::Public, ChannelKind::Private] {
+            for ch_role in [
+                None,
+                Some(R::Owner),
+                Some(R::Admin),
+                Some(R::Member),
+                Some(R::Guest),
+            ] {
+                assert_eq!(
+                    judge_channel_archive_access(R::Guest, kind, ch_role),
+                    ChannelArchiveAccess::Forbidden,
+                    "guest must be Forbidden on {kind:?} even with ch={ch_role:?}"
+                );
+            }
+        }
+
+        // Workspace owner/admin: allowed on any public channel and any joined private
+        // channel; NotFound on a private channel they do not sit in (zero existence leak).
+        for ws_role in [R::Owner, R::Admin] {
+            for ch_role in [
+                None,
+                Some(R::Owner),
+                Some(R::Admin),
+                Some(R::Member),
+                Some(R::Guest),
+            ] {
+                assert_eq!(
+                    judge_channel_archive_access(ws_role, ChannelKind::Public, ch_role),
+                    ChannelArchiveAccess::Allowed,
+                    "ws {ws_role:?} allowed on public channel with ch={ch_role:?}"
+                );
+            }
+            assert_eq!(
+                judge_channel_archive_access(ws_role, ChannelKind::Private, None),
+                ChannelArchiveAccess::NotFound,
+                "ws {ws_role:?} outside private channel must get NotFound"
+            );
+            for ch_role in [Some(R::Owner), Some(R::Admin), Some(R::Member)] {
+                assert_eq!(
+                    judge_channel_archive_access(ws_role, ChannelKind::Private, ch_role),
+                    ChannelArchiveAccess::Allowed,
+                    "ws {ws_role:?} inside private channel allowed with ch={ch_role:?}"
+                );
+            }
+        }
+
+        // Workspace member: allowed ONLY when live channel owner/admin of THIS channel;
+        // NotFound outside the channel; Forbidden as ordinary member/guest inside.
+        for kind in [ChannelKind::Public, ChannelKind::Private] {
+            assert_eq!(
+                judge_channel_archive_access(R::Member, kind, None),
+                ChannelArchiveAccess::NotFound,
+                "non-member on {kind:?} must get NotFound"
+            );
+            for admin_ch in [Some(R::Owner), Some(R::Admin)] {
+                assert_eq!(
+                    judge_channel_archive_access(R::Member, kind, admin_ch),
+                    ChannelArchiveAccess::Allowed,
+                    "channel {admin_ch:?} on {kind:?} must be Allowed"
+                );
+            }
+            for non_admin_ch in [Some(R::Member), Some(R::Guest)] {
+                assert_eq!(
+                    judge_channel_archive_access(R::Member, kind, non_admin_ch),
+                    ChannelArchiveAccess::Forbidden,
+                    "channel {non_admin_ch:?} on {kind:?} must be Forbidden"
+                );
+            }
         }
     }
 }
