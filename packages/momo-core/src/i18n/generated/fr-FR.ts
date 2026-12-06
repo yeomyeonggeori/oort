@@ -1032,6 +1032,66 @@ export const catalog: MessageCatalog = {
       "value": " sont en train d'écrire"
     }
   ],
+  "common.calendar.dateLabel": [
+    {
+      "type": 0,
+      "value": "Date"
+    }
+  ],
+  "common.calendar.galleryDisabled": [
+    {
+      "type": 0,
+      "value": "Désactivé"
+    }
+  ],
+  "common.calendar.galleryError": [
+    {
+      "type": 0,
+      "value": "Bordure d'erreur"
+    }
+  ],
+  "common.calendar.galleryHeading": [
+    {
+      "type": 0,
+      "value": "Calendrier et sélecteur d'heure"
+    }
+  ],
+  "common.calendar.galleryNormal": [
+    {
+      "type": 0,
+      "value": "Par défaut"
+    }
+  ],
+  "common.calendar.galleryNote": [
+    {
+      "type": 0,
+      "value": "Grille de calendrier et liste d'heures par tranches de 30 minutes dessinées par l'application. Les dates et heures hors plage sont estompées et désactivées."
+    }
+  ],
+  "common.calendar.nextMonth": [
+    {
+      "type": 0,
+      "value": "Mois suivant"
+    }
+  ],
+  "common.calendar.prevMonth": [
+    {
+      "type": 0,
+      "value": "Mois précédent"
+    }
+  ],
+  "common.calendar.timeLabel": [
+    {
+      "type": 0,
+      "value": "Heure"
+    }
+  ],
+  "common.calendar.timeList": [
+    {
+      "type": 0,
+      "value": "Liste des heures"
+    }
+  ],
   "connect.phoneSignIn.otherWorkspace": [
     {
       "type": 0,
@@ -1379,6 +1439,148 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Annuler"
+    }
+  ],
+  "myTools.installOnly.geminiDetail": [
+    {
+      "type": 0,
+      "value": "Vérifie uniquement l'installation sur cet ordinateur. Consultez le guide officiel pour utiliser Gemini CLI avec une clé API."
+    }
+  ],
+  "myTools.installOnly.geminiGuide": [
+    {
+      "type": 0,
+      "value": "Ouvrir le guide de clé API"
+    }
+  ],
+  "myTools.installOnly.grokDetail": [
+    {
+      "type": 0,
+      "value": "Vérifie uniquement l'installation sur cet ordinateur. L'état de connexion n'est pas vérifié."
+    }
+  ],
+  "myTools.installOnly.grokGuide": [
+    {
+      "type": 0,
+      "value": "Ouvrir le guide officiel"
+    }
+  ],
+  "myTools.installOnly.openFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d'ouvrir le guide officiel dans le navigateur."
+    }
+  ],
+  "myTools.installOnly.webNote": [
+    {
+      "type": 0,
+      "value": "Vérifiez l'état d'installation dans l'application de bureau."
+    }
+  ],
+  "myTools.rescan.button": [
+    {
+      "type": 0,
+      "value": "Rechercher à nouveau"
+    }
+  ],
+  "myTools.rescan.scanning": [
+    {
+      "type": 0,
+      "value": "Recherche en cours"
+    }
+  ],
+  "myTools.rescan.statusDone": [
+    {
+      "type": 0,
+      "value": "Les quatre outils ont été vérifiés à nouveau."
+    }
+  ],
+  "myTools.rescan.statusReady": [
+    {
+      "type": 0,
+      "value": "Quatre outils vérifiés sur cet ordinateur."
+    }
+  ],
+  "myTools.rescan.statusScanning": [
+    {
+      "type": 0,
+      "value": "Vérification des quatre outils sur cet ordinateur."
+    }
+  ],
+  "myTools.status.checking": [
+    {
+      "type": 0,
+      "value": "Vérification"
+    }
+  ],
+  "myTools.status.installed": [
+    {
+      "type": 0,
+      "value": "Installé"
+    }
+  ],
+  "myTools.status.needsCheck": [
+    {
+      "type": 0,
+      "value": "À vérifier"
+    }
+  ],
+  "myTools.status.notInstalled": [
+    {
+      "type": 0,
+      "value": "Non installé"
+    }
+  ],
+  "myTools.tool.geminiMark": [
+    {
+      "type": 0,
+      "value": "Ge"
+    }
+  ],
+  "myTools.tool.geminiName": [
+    {
+      "type": 0,
+      "value": "Gemini CLI"
+    }
+  ],
+  "myTools.tool.grokMark": [
+    {
+      "type": 0,
+      "value": "G"
+    }
+  ],
+  "myTools.tool.grokName": [
+    {
+      "type": 0,
+      "value": "Grok Build"
+    }
+  ],
+  "scheduled.dialog.presetAria": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "scheduled.dialog.quickPresets": [
+    {
+      "type": 0,
+      "value": "Horaires rapides"
     }
   ],
   "settings.appearance.jumpBackdrop": [

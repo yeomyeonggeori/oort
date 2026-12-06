@@ -1238,6 +1238,16 @@ export const messageKeys = [
   "common.action.reload",
   "common.action.retry",
   "common.action.save",
+  "common.calendar.dateLabel",
+  "common.calendar.galleryDisabled",
+  "common.calendar.galleryError",
+  "common.calendar.galleryHeading",
+  "common.calendar.galleryNormal",
+  "common.calendar.galleryNote",
+  "common.calendar.nextMonth",
+  "common.calendar.prevMonth",
+  "common.calendar.timeLabel",
+  "common.calendar.timeList",
   "common.invitation.received",
   "common.members.count",
   "common.state.checking",
@@ -2449,6 +2459,25 @@ export const messageKeys = [
   "mobile.workPermission.recheck",
   "mobile.workPermission.rechecking",
   "mobile.workPermission.recheckMissed",
+  "myTools.installOnly.geminiDetail",
+  "myTools.installOnly.geminiGuide",
+  "myTools.installOnly.grokDetail",
+  "myTools.installOnly.grokGuide",
+  "myTools.installOnly.openFailed",
+  "myTools.installOnly.webNote",
+  "myTools.rescan.button",
+  "myTools.rescan.scanning",
+  "myTools.rescan.statusDone",
+  "myTools.rescan.statusReady",
+  "myTools.rescan.statusScanning",
+  "myTools.status.checking",
+  "myTools.status.installed",
+  "myTools.status.needsCheck",
+  "myTools.status.notInstalled",
+  "myTools.tool.geminiMark",
+  "myTools.tool.geminiName",
+  "myTools.tool.grokMark",
+  "myTools.tool.grokName",
   "notifications.action.messagePlaceholder",
   "notifications.action.reply",
   "notifications.banner.approvalTitle",
@@ -3324,7 +3353,9 @@ export const messageKeys = [
   "scheduled.dialog.errInvalid",
   "scheduled.dialog.errSoon",
   "scheduled.dialog.offline",
+  "scheduled.dialog.presetAria",
   "scheduled.dialog.preview",
+  "scheduled.dialog.quickPresets",
   "scheduled.dialog.saving",
   "scheduled.dialog.time",
   "scheduled.dialog.title",
@@ -6723,6 +6754,16 @@ export const argumentSpecs = {
   "common.action.reload": {},
   "common.action.retry": {},
   "common.action.save": {},
+  "common.calendar.dateLabel": {},
+  "common.calendar.galleryDisabled": {},
+  "common.calendar.galleryError": {},
+  "common.calendar.galleryHeading": {},
+  "common.calendar.galleryNormal": {},
+  "common.calendar.galleryNote": {},
+  "common.calendar.nextMonth": {},
+  "common.calendar.prevMonth": {},
+  "common.calendar.timeLabel": {},
+  "common.calendar.timeList": {},
   "common.invitation.received": {
     "actorName": "string"
   },
@@ -8386,6 +8427,25 @@ export const argumentSpecs = {
   "mobile.workPermission.recheck": {},
   "mobile.workPermission.rechecking": {},
   "mobile.workPermission.recheckMissed": {},
+  "myTools.installOnly.geminiDetail": {},
+  "myTools.installOnly.geminiGuide": {},
+  "myTools.installOnly.grokDetail": {},
+  "myTools.installOnly.grokGuide": {},
+  "myTools.installOnly.openFailed": {},
+  "myTools.installOnly.webNote": {},
+  "myTools.rescan.button": {},
+  "myTools.rescan.scanning": {},
+  "myTools.rescan.statusDone": {},
+  "myTools.rescan.statusReady": {},
+  "myTools.rescan.statusScanning": {},
+  "myTools.status.checking": {},
+  "myTools.status.installed": {},
+  "myTools.status.needsCheck": {},
+  "myTools.status.notInstalled": {},
+  "myTools.tool.geminiMark": {},
+  "myTools.tool.geminiName": {},
+  "myTools.tool.grokMark": {},
+  "myTools.tool.grokName": {},
   "notifications.action.messagePlaceholder": {},
   "notifications.action.reply": {},
   "notifications.banner.approvalTitle": {
@@ -9478,9 +9538,15 @@ export const argumentSpecs = {
   "scheduled.dialog.errInvalid": {},
   "scheduled.dialog.errSoon": {},
   "scheduled.dialog.offline": {},
+  "scheduled.dialog.presetAria": {
+    "date": "string",
+    "label": "string",
+    "time": "string"
+  },
   "scheduled.dialog.preview": {
     "when": "string"
   },
+  "scheduled.dialog.quickPresets": {},
   "scheduled.dialog.saving": {},
   "scheduled.dialog.time": {},
   "scheduled.dialog.title": {},
@@ -13228,6 +13294,16 @@ export interface MessageArgs {
   "common.action.reload": Record<string, never>;
   "common.action.retry": Record<string, never>;
   "common.action.save": Record<string, never>;
+  "common.calendar.dateLabel": Record<string, never>;
+  "common.calendar.galleryDisabled": Record<string, never>;
+  "common.calendar.galleryError": Record<string, never>;
+  "common.calendar.galleryHeading": Record<string, never>;
+  "common.calendar.galleryNormal": Record<string, never>;
+  "common.calendar.galleryNote": Record<string, never>;
+  "common.calendar.nextMonth": Record<string, never>;
+  "common.calendar.prevMonth": Record<string, never>;
+  "common.calendar.timeLabel": Record<string, never>;
+  "common.calendar.timeList": Record<string, never>;
   "common.invitation.received": { actorName: string };
   "common.members.count": { count: number };
   "common.state.checking": Record<string, never>;
@@ -14439,6 +14515,25 @@ export interface MessageArgs {
   "mobile.workPermission.recheck": Record<string, never>;
   "mobile.workPermission.rechecking": Record<string, never>;
   "mobile.workPermission.recheckMissed": Record<string, never>;
+  "myTools.installOnly.geminiDetail": Record<string, never>;
+  "myTools.installOnly.geminiGuide": Record<string, never>;
+  "myTools.installOnly.grokDetail": Record<string, never>;
+  "myTools.installOnly.grokGuide": Record<string, never>;
+  "myTools.installOnly.openFailed": Record<string, never>;
+  "myTools.installOnly.webNote": Record<string, never>;
+  "myTools.rescan.button": Record<string, never>;
+  "myTools.rescan.scanning": Record<string, never>;
+  "myTools.rescan.statusDone": Record<string, never>;
+  "myTools.rescan.statusReady": Record<string, never>;
+  "myTools.rescan.statusScanning": Record<string, never>;
+  "myTools.status.checking": Record<string, never>;
+  "myTools.status.installed": Record<string, never>;
+  "myTools.status.needsCheck": Record<string, never>;
+  "myTools.status.notInstalled": Record<string, never>;
+  "myTools.tool.geminiMark": Record<string, never>;
+  "myTools.tool.geminiName": Record<string, never>;
+  "myTools.tool.grokMark": Record<string, never>;
+  "myTools.tool.grokName": Record<string, never>;
   "notifications.action.messagePlaceholder": Record<string, never>;
   "notifications.action.reply": Record<string, never>;
   "notifications.banner.approvalTitle": { actor: string };
@@ -15314,7 +15409,9 @@ export interface MessageArgs {
   "scheduled.dialog.errInvalid": Record<string, never>;
   "scheduled.dialog.errSoon": Record<string, never>;
   "scheduled.dialog.offline": Record<string, never>;
+  "scheduled.dialog.presetAria": { date: string; label: string; time: string };
   "scheduled.dialog.preview": { when: string };
+  "scheduled.dialog.quickPresets": Record<string, never>;
   "scheduled.dialog.saving": Record<string, never>;
   "scheduled.dialog.time": Record<string, never>;
   "scheduled.dialog.title": Record<string, never>;
