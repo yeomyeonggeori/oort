@@ -4568,6 +4568,35 @@
   }
 }
 
+/* 채널 멤버 패널의 일하는 에이전트 둘째 층 양보 규칙.
+ * 좁아질 때 ① 핸들(바닥 --spacing-8 = 32px) → ② 단계·요청 글(0까지) → ③ +N 차례로 양보하고,
+ * 작업 낱말·경과 시간·「에이전트 보고」 표지는 끝까지 온전하게 남는다.
+ * 기준은 둘째 층 기둥(`@container`)의 가로 폭이다(1280 창 402px · 390 창 280px · 360 창 250px · 320 창 210px).
+ * - 264px 미만(360·320 창): 단계·요청 글이 있는 줄에서 +N 을 접어(③) 작업 낱말·표지·경과를 지킨다.
+ * - 232px 미만(320 창): 단계 글이 한 글자 조각으로 깨지기 전에 단계 칸과 앞 가운뎃점을 접고(② 완료),
+ *   간격을 1px(--spacing-px)로 좁혀 영문 최장 경과(59 min)에서도 핸들 바닥·작업 낱말·표지·경과가 온전하다. */
+@utility agent-now-more {
+  @container (width < 264px) {
+    display: none;
+  }
+}
+@utility agent-now-stage-collapse {
+  @container (width < 232px) {
+    display: none;
+  }
+}
+@utility agent-now-gap {
+  gap: var(--spacing-1);
+  @container (width < 232px) {
+    gap: var(--spacing-px);
+  }
+}
+@utility agent-now-report-badge {
+  @container (width < 232px) {
+    margin-inline-start: var(--spacing-px);
+  }
+}
+
 /* 작업 패널 기하 (goal WEB-WP1). 문턱은 900px이고, 그것은 이제 덮는 표면 셋
  * (`thread-pane` · `work-pane` · 이 패널)이 **함께 쓰는 하나의 숫자**다.
  * thread-pane만 600px이던 판은 #1421이 실측으로 닫았다 — 세 열이 동시에 서려면

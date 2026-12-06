@@ -258,8 +258,8 @@ async function scenes(): Promise<Record<"처음" | "바뀐 뒤" | "아주 김", 
 const classesOf = (html: string) =>
   [...html.matchAll(/class="([^"]*)"/g)].flatMap((m) => (m[1] ?? "").split(/\s+/)).filter(Boolean);
 
-function page(css: string, panel: string, rootFontPx: number): string {
-  return `<!doctype html><html lang="ko"><head><style>${css}
+function page(css: string, panel: string, rootFontPx: number, lang: "ko" | "en" = "ko"): string {
+  return `<!doctype html><html lang="${lang}"><head><style>${css}
 html { font-size: ${rootFontPx}px; }
 html, body { margin: 0; }
 /* 다이얼로그의 여는 움직임(확대 95% → 100%)이 잰 값에 섞이지 않게 멈춘다: 재는 것은 끝난 자리다. */
@@ -700,6 +700,288 @@ describe("채널 멤버 패널: 읽기가 실패해도 좁은 폭에서 안 움�
       expect(problems).toEqual([]);
     },
     900_000
+  );
+});
+
+// ---- 둘째 층 양보 차례: 긴 핸들 × 단계 글 × 표지 × 경과 × (+N) ---------------------------------------------------
+// 좁아질 때 식별자(@핸들, 바닥 유지) → 단계 글 → +N 차례로 양보하고, 작업 낱말·경과 시간·에이전트 보고 표지는
+// 320·390·넓은 폭(한국어·영어) 어디서도 줄 오른끝 밖으로 밀리거나 글이 잘리지 않는다.
+const LONG_AGENT_PLUS = "00000000-0000-7000-8000-000000000401";
+const LONG_AGENT_TWELVE = "00000000-0000-7000-8000-000000000402";
+const LONG_AGENT_IDLE = "00000000-0000-7000-8000-000000000403";
+const LONG_HUMAN = "00000000-0000-7000-8000-000000000404";
+
+async function longHandlePanelHtml(lang: "ko" | "en"): Promise<string> {
+  const isKo = lang === "ko";
+  const now = Date.now();
+  const members: RosterMember[] = [
+    member(ME, "human", isKo ? "사용자가" : "Member Alpha", "member-alpha", { role: "owner", online: true }),
+    member(LONG_HUMAN, "human", isKo ? "사용자나" : "Member Beta", "very-long-member-workspace-handle-check", {
+      online: true,
+      statusEmoji: "📅",
+      statusText: isKo ? "분기 지표 정리 및 문서 검토 회의 중" : "Reviewing quarterly metrics and docs",
+    }),
+    member(LONG_AGENT_PLUS, "agent", isKo ? "보조봇가" : "Helper Alpha", "workspace-automation-worker-handle-long"),
+    member(LONG_AGENT_TWELVE, "agent", isKo ? "보조봇나" : "Helper Beta", "release-verification-helper-handle-long"),
+    member(LONG_AGENT_IDLE, "agent", isKo ? "보조봇다" : "Helper Gamma", "standby-monitoring-agent-handle-long"),
+  ];
+  const runs: AgentRunProgress[] = [
+    run({
+      agentMemberId: LONG_AGENT_PLUS,
+      latestStage: isKo ? "배포 파이프라인 검증 결과를 정리하는 중" : "Verifying deployment pipeline artifacts",
+      startedAtMs: now - 4 * MIN - 10_000,
+      createdAtMs: now - 5 * MIN,
+    }),
+    run({
+      agentMemberId: LONG_AGENT_PLUS,
+      latestStage: isKo ? "보조 작업 1" : "Secondary task 1",
+      createdAtMs: now - 15 * MIN,
+    }),
+    run({
+      agentMemberId: LONG_AGENT_PLUS,
+      latestStage: isKo ? "보조 작업 2" : "Secondary task 2",
+      createdAtMs: now - 25 * MIN,
+    }),
+    run({
+      agentMemberId: LONG_AGENT_TWELVE,
+      latestStage: isKo ? "빌드 산출물 서명 상태를 확인하는 중" : "Checking build artifact signing status",
+      startedAtMs: now - 12 * MIN - 10_000,
+      createdAtMs: now - 13 * MIN,
+    }),
+  ];
+  api.fetchRoster.mockResolvedValue(members);
+  api.fetchAllActiveAgentRuns.mockResolvedValue({ runs, truncated: false, pages: 1 });
+  api.fetchAgentLiveness.mockImplementation(async (_ws: string, agentId: string) => ({
+    agentMemberId: agentId,
+    state: "alive_idle",
+    lastSignalAtMs: now - 2 * MIN,
+  }));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  client.setQueryData(activeAgentRunsQueryKey(WS), { runs });
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => {
+    root?.render(
+      createElement(
+        QueryClientProvider,
+        { client },
+        createElement(LocaleProvider, {
+          locale: isKo ? korean : english,
+          children: createElement(
+            SessionProvider,
+            { value: session() },
+            createElement(ChannelMemberPanel, {
+              channelId: CH,
+              channelName: "general",
+              members,
+              status: "ready",
+              offline: false,
+              onRetry: () => undefined,
+              onAddMember: () => undefined,
+            })
+          ),
+        })
+      )
+    );
+  });
+  await settle();
+  await act(async () => {
+    document.querySelector<HTMLButtonElement>('[data-testid="channel-member-count"]')!.click();
+  });
+  for (let i = 0; i < 40; i += 1) {
+    await settle(2);
+    const hasRun = document.querySelector('[data-testid="channel-member-now"][data-now="run"]') !== null;
+    const hasLiveness = document.querySelector('[data-testid="channel-member-now"][data-now="liveness"]') !== null;
+    if (hasRun && hasLiveness) break;
+  }
+  const html = document.querySelector<HTMLElement>('[data-testid="channel-member-panel"]')!.outerHTML;
+  act(() => root?.unmount());
+  root = null;
+  host.remove();
+  host = null;
+  return html;
+}
+
+describe("채널 멤버 패널: 좁은 폭과 넓은 폭에서 둘째 층의 핵심 정보가 잘리지 않는다", () => {
+  it.skipIf(ENGINES.length === 0)(
+    "긴 핸들 × 단계 글 × 표지 × 경과 × (+N) 조합에서 320·390·1280(한국어·영어) 모두 줄 오른끝 밖 요소 0이고 작업 낱말·표지·경과가 온전하다",
+    async () => {
+      const panels = {
+        ko: await longHandlePanelHtml("ko"),
+        en: await longHandlePanelHtml("en"),
+      };
+      const css = await compileTokensCss(Object.values(panels).flatMap(classesOf));
+      const playwright = await import("playwright");
+      const problems: string[] = [];
+      const report: string[] = [];
+      const VIEWPORTS = [
+        { name: "320", width: 320 },
+        { name: "390", width: 390 },
+        { name: "1280", width: 1280 },
+      ];
+      for (const engine of ENGINES) {
+        const browser = await playwright[engine].launch();
+        try {
+          for (const lang of ["ko", "en"] as const) {
+            for (const vp of VIEWPORTS) {
+              const ctx = await browser.newContext({ viewport: { width: vp.width, height: 1200 } });
+              try {
+                const p = await ctx.newPage();
+                await p.setContent(page(css, panels[lang], 16, lang));
+                const measured = await p.evaluate(
+                  (ids: { plus: string; twelve: string; idle: string; human: string }) => {
+                    const boxOf = (el: HTMLElement | null, nowRight: number) => {
+                      if (el === null) return null;
+                      const style = getComputedStyle(el);
+                      if (style.display === "none") return { hidden: true, w: 0, h: 0, sw: 0, cw: 0, out: false, text: el.textContent ?? "" };
+                      const r = el.getBoundingClientRect();
+                      return {
+                        hidden: false,
+                        w: Math.round(r.width * 100) / 100,
+                        h: Math.round(r.height * 100) / 100,
+                        sw: el.scrollWidth,
+                        cw: el.clientWidth,
+                        out: r.right > nowRight + 0.5,
+                        text: el.textContent ?? "",
+                      };
+                    };
+                    const inspectRow = (memberId: string) => {
+                      const row = document.querySelector<HTMLElement>(
+                        `[data-testid="channel-member-item"][data-member-id="${memberId}"]`
+                      )!;
+                      const now = row.querySelector<HTMLElement>('[data-testid="channel-member-now"]')!;
+                      const nr = now.getBoundingClientRect();
+                      const handle = now.querySelector<HTMLElement>('[data-testid="channel-member-handle"]');
+                      const firstStatusChild =
+                        [...now.children].find(
+                          (child): child is HTMLElement =>
+                            child instanceof HTMLElement &&
+                            child !== handle &&
+                            child.getAttribute("aria-hidden") !== "true"
+                        ) ?? null;
+                      // 줄 오른끝 밖으로 나간 요소 + 말줄임 없이 내부가 잘린 잎 요소(말줄임 요소는 제외)
+                      const clipped: string[] = [];
+                      for (const el of now.querySelectorAll<HTMLElement>("*")) {
+                        const style = getComputedStyle(el);
+                        if (style.display === "none") continue;
+                        const r = el.getBoundingClientRect();
+                        if (r.width <= 0.01) continue;
+                        if (r.right > nr.right + 0.5) {
+                          clipped.push(`out:${el.textContent ?? ""}(${Math.round((r.right - nr.right) * 10) / 10}px)`);
+                          continue;
+                        }
+                        if (
+                          el.children.length === 0 &&
+                          style.textOverflow !== "ellipsis" &&
+                          el.scrollWidth > el.clientWidth + 0.5
+                        ) {
+                          clipped.push(`trunc:${el.textContent ?? ""}(${el.scrollWidth}>${el.clientWidth})`);
+                        }
+                      }
+                      return {
+                        nowW: Math.round(nr.width * 100) / 100,
+                        nowH: Math.round(nr.height * 100) / 100,
+                        clipped,
+                        handle: boxOf(handle, nr.right),
+                        statusWord: boxOf(firstStatusChild, nr.right),
+                        stage: boxOf(now.querySelector<HTMLElement>('[data-testid="channel-member-stage"]'), nr.right),
+                        badge: boxOf(now.querySelector<HTMLElement>('[data-testid="channel-member-agent-report"]'), nr.right),
+                        elapsed: boxOf(now.querySelector<HTMLElement>('[data-testid="channel-member-elapsed"]'), nr.right),
+                        more: boxOf(now.querySelector<HTMLElement>('[data-testid="channel-member-more"]'), nr.right),
+                        customText: boxOf(now.querySelector<HTMLElement>('[data-testid="custom-status-text"]'), nr.right),
+                      };
+                    };
+                    return {
+                      plus: inspectRow(ids.plus),
+                      twelve: inspectRow(ids.twelve),
+                      idle: inspectRow(ids.idle),
+                      human: inspectRow(ids.human),
+                    };
+                  },
+                  { plus: LONG_AGENT_PLUS, twelve: LONG_AGENT_TWELVE, idle: LONG_AGENT_IDLE, human: LONG_HUMAN }
+                );
+                const at = (who: string) => `${engine} ${lang} ${vp.name} ${who}`;
+                const checkIntact = (
+                  who: string,
+                  label: string,
+                  box: { hidden: boolean; w: number; h: number; sw: number; cw: number; out: boolean; text: string } | null,
+                  maxH?: number
+                ) => {
+                  if (box === null || box.hidden || box.w <= 0) {
+                    problems.push(`${at(who)}: ${label} 누락 또는 숨김`);
+                    return;
+                  }
+                  if (box.out) problems.push(`${at(who)}: ${label}(${box.text}) 줄 오른끝 밖으로 나감`);
+                  if (box.sw > box.cw + 0.5) problems.push(`${at(who)}: ${label}(${box.text}) 잘림(${box.sw}>${box.cw})`);
+                  if (maxH !== undefined && box.h > maxH + 0.5) {
+                    problems.push(`${at(who)}: ${label}(${box.text}) 줄바꿈(h=${box.h} > ${maxH})`);
+                  }
+                };
+
+                for (const [who, m] of Object.entries(measured)) {
+                  if (m.clipped.length > 0) problems.push(`${at(who)}: 잘린 요소 ${m.clipped.join(", ")}`);
+                }
+
+                for (const [who, m] of [
+                  ["working+N", measured.plus],
+                  ["working12", measured.twelve],
+                ] as const) {
+                  if (!m.handle || m.handle.hidden || m.handle.w < 31.5) {
+                    problems.push(`${at(who)}: 핸들 바닥 미달(w=${m.handle?.w ?? 0})`);
+                  }
+                  checkIntact(who, "작업 낱말", m.statusWord);
+                  checkIntact(who, "에이전트 보고 표지", m.badge, m.nowH);
+                  checkIntact(who, "경과 시간", m.elapsed);
+                  if (vp.width === 1280) {
+                    if (!m.stage || m.stage.w <= 0) problems.push(`${at(who)}: 넓은 폭에서 단계 글 없음`);
+                    else if (m.handle && m.handle.w > m.stage.w + 0.5) {
+                      problems.push(`${at(who)}: 넓은 폭에서 핸들(${m.handle.w}) > 단계 글(${m.stage.w})`);
+                    }
+                    if (m.handle && m.handle.w >= m.nowW * 0.4) {
+                      problems.push(`${at(who)}: 넓은 폭에서 핸들이 줄의 40% 이상 차지(${m.handle.w}/${m.nowW})`);
+                    }
+                  }
+                  if (vp.width === 390) {
+                    if (!m.stage || m.stage.w <= 0) problems.push(`${at(who)}: 390에서 단계 글이 0`);
+                    if (who === "working+N") {
+                      if (m.handle && m.stage && m.handle.w > m.stage.w + 0.5) {
+                        problems.push(`${at(who)}: 390에서 핸들(${m.handle.w}) > 단계 글(${m.stage.w})`);
+                      }
+                      checkIntact(who, "+N", m.more);
+                    }
+                  }
+                }
+
+                if (!measured.idle.handle || measured.idle.handle.hidden || measured.idle.handle.w < 31.5) {
+                  problems.push(`${at("idle")}: 핸들 바닥 미달(w=${measured.idle.handle?.w ?? 0})`);
+                }
+                checkIntact("idle", "생존 낱말", measured.idle.statusWord);
+
+                if (!measured.human.handle || measured.human.handle.w <= 0) {
+                  problems.push(`${at("human")}: 핸들 없음`);
+                }
+                if (!measured.human.customText || measured.human.customText.w <= 0) {
+                  problems.push(`${at("human")}: 상태 글 없음`);
+                }
+
+                report.push(
+                  `${engine} ${lang} ${vp.name}(now=${measured.plus.nowW}): +N줄 handle=${measured.plus.handle?.w} stage=${measured.plus.stage?.w} badge=${measured.plus.badge?.w} elapsed=${measured.plus.elapsed?.w} more=${measured.plus.more?.hidden ? "hidden" : measured.plus.more?.w} clipped=${measured.plus.clipped.length} | human clipped=${measured.human.clipped.length}`
+                );
+              } finally {
+                await ctx.close();
+              }
+            }
+          }
+        } finally {
+          await browser.close();
+        }
+      }
+      console.info(`[둘째 층 양보]\n${report.join("\n")}`);
+      if (problems.length > 0) console.info(`[둘째 층 양보 문제 ${problems.length}건]\n${problems.slice(0, 30).join("\n")}`);
+      expect(problems).toEqual([]);
+    },
+    240_000
   );
 });
 
