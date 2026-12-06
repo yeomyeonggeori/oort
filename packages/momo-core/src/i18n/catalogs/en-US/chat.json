@@ -272,5 +272,8 @@
   "chat.shell.emptyCreate": "There aren't any channels yet. Create the first channel to get your team started.",
   "chat.shell.createChannel": "Create channel",
   "chat.shell.empty": "There aren't any channels yet.",
-  "chat.shell.emptyNoPermission": "Only workspace owners or admins can create channels. Ask an admin to create one."
+  "chat.shell.emptyNoPermission": "Only workspace owners or admins can create channels. Ask an admin to create one.",
+  "chat.typing.one": "{name} is typing",
+  "chat.typing.two": "{name} and {second} are typing",
+  "chat.typing.many": "{name} and {count, plural, one {# other} other {# others}} are typing"
 }

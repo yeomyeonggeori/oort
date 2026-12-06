@@ -1,22 +1,27 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { RefreshCw } from "lucide-react";
 import { TOOLS_COPY, PERSONAL_HARNESS_WIRE, myHostView } from "@momo/core/features/ai/harnessCard";
-import type { LocalHarnessId } from "@momo/core/features/hostedAgents/detect";
+import { MY_TOOLS_RESCAN_KEYS, myToolsScanStatusKey } from "@momo/core/features/ai/localTools";
+import {
+  INSTALL_ONLY_TOOL_IDS,
+  LOCAL_HARNESS_IDS,
+} from "@momo/core/features/hostedAgents/detect";
 import { AI_HUB_DESKTOP_APP, AI_HUB_ACCOUNTS_COPY } from "@momo/core/features/ai/aiHubModel";
 import { useSession } from "@/app/session";
 import { Button } from "@/design/ui/button";
 import { useOffline } from "@/features/common/useOffline";
 import { useWorkHosts } from "@/features/settings/workHostsQuery";
-import { useLocalHarnessWatch } from "@/features/welcome/useLocalHarnessWatch";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { IS_TAURI } from "@/lib/env";
 import { rosterQueryKey } from "@/features/workspace/useWorkspace";
 import { MyPersonalKeysSection } from "../MyPersonalKeysSection";
 import { HarnessCard } from "./HarnessCard";
+import { InstallOnlyToolCard } from "./InstallOnlyToolCard";
 import { harnessSessions, type HarnessSessionStore } from "./harnessSessionStore";
 import { createPersonalAgentPort, type PersonalAgentPort } from "./personalAgentPort";
 import type { PersonalRead } from "./PersonalAgentRow";
-
-const TOOLS: readonly LocalHarnessId[] = ["claude", "codex"];
+import { useLocalToolsWatch } from "./useLocalToolsWatch";
 
 /**
  * AI 허브 › 내 도구 (ADR-0198 D3, #3568). 하네스(내 구독 CLI)는 멤버가 아니라 도구다. 카드
@@ -31,10 +36,11 @@ export function MyToolsPane({
   port?: PersonalAgentPort;
 }) {
   const { workspaceId, session } = useSession();
+  const formatMessage = useFormatMessage();
   const offline = useOffline();
   const client = useQueryClient();
   const desktop = IS_TAURI;
-  const watch = useLocalHarnessWatch({ enabled: desktop });
+  const watch = useLocalToolsWatch({ enabled: desktop });
   const hosts = useWorkHosts(workspaceId);
   const snapshot = useSyncExternalStore(sessions.subscribe, sessions.getSnapshot, sessions.getSnapshot);
   const port = portOverride ?? createPersonalAgentPort(workspaceId);
@@ -67,15 +73,52 @@ export function MyToolsPane({
 
   return (
     <div className="flex min-w-0 flex-col gap-6" data-testid="ai-tools-pane" data-desktop={desktop ? "" : undefined}>
-      <div className="flex min-w-0 flex-col gap-1" data-testid="ai-hub-pane-accounts">
-        <h2 className="text-display font-bold text-ink">{TOOLS_COPY.title}</h2>
-        <p className="max-w-2xl break-keep text-body text-ink-muted">
-          {desktop ? TOOLS_COPY.desktopSubtitle : TOOLS_COPY.webSubtitle}
-        </p>
-        {desktop && (
-          <p className="max-w-2xl break-keep text-meta text-ink-muted" data-testid="ai-accounts-login-not-stored">
-            {TOOLS_COPY.loginNotStored}
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3" data-testid="ai-hub-pane-accounts">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <h2 className="text-display font-bold text-ink">{TOOLS_COPY.title}</h2>
+          <p className="max-w-2xl break-keep text-body text-ink-muted">
+            {desktop ? TOOLS_COPY.desktopSubtitle : TOOLS_COPY.webSubtitle}
           </p>
+          {desktop && (
+            <p className="max-w-2xl break-keep text-meta text-ink-muted" data-testid="ai-accounts-login-not-stored">
+              {TOOLS_COPY.loginNotStored}
+            </p>
+          )}
+          {desktop && (
+            <p
+              className="max-w-2xl break-keep text-meta text-ink-muted"
+              role="status"
+              aria-live="polite"
+              data-testid="my-tools-scan-status"
+              data-scan-state={watch.scanState}
+            >
+              {formatMessage(
+                myToolsScanStatusKey({
+                  scanning: watch.scanning,
+                  hasProbes: watch.probes !== null,
+                  rescanned: watch.rescanned,
+                })
+              )}
+            </p>
+          )}
+        </div>
+        {desktop && (
+          <div className="shrink-0">
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              className="tap-target"
+              busy={watch.scanning}
+              onClick={watch.rescanAll}
+              data-testid="my-tools-rescan"
+            >
+              {!watch.scanning && <RefreshCw className="size-3 shrink-0" aria-hidden="true" />}
+              {formatMessage(
+                watch.scanning ? MY_TOOLS_RESCAN_KEYS.scanning : MY_TOOLS_RESCAN_KEYS.button
+              )}
+            </Button>
+          </div>
         )}
       </div>
 
@@ -95,7 +138,7 @@ export function MyToolsPane({
       )}
 
       <ul className="flex min-w-0 flex-col gap-3" aria-label={TOOLS_COPY.title} data-testid="tool-cards">
-        {TOOLS.map((harness) => {
+        {LOCAL_HARNESS_IDS.map((harness) => {
           const wire = PERSONAL_HARNESS_WIRE[harness];
           const agent =
             personal.data?.state === "ok" ? (personal.data.agents.find((a) => a.harness === wire) ?? null) : null;
@@ -115,6 +158,16 @@ export function MyToolsPane({
             </li>
           );
         })}
+        {INSTALL_ONLY_TOOL_IDS.map((tool) => (
+          <li key={tool} className="min-w-0">
+            <InstallOnlyToolCard
+              tool={tool}
+              desktop={desktop}
+              probe={watch.probeOf(tool)}
+              scanning={watch.scanning}
+            />
+          </li>
+        ))}
       </ul>
 
       <MyPersonalKeysSection offline={offline} />

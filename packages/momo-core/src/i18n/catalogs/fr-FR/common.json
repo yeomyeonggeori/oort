@@ -1,1 +1,12 @@
-{}
+{
+  "common.calendar.prevMonth": "Mois précédent",
+  "common.calendar.nextMonth": "Mois suivant",
+  "common.calendar.timeList": "Liste des heures",
+  "common.calendar.dateLabel": "Date",
+  "common.calendar.timeLabel": "Heure",
+  "common.calendar.galleryHeading": "Calendrier et sélecteur d'heure",
+  "common.calendar.galleryNote": "Grille de calendrier et liste d'heures par tranches de 30 minutes dessinées par l'application. Les dates et heures hors plage sont estompées et désactivées.",
+  "common.calendar.galleryNormal": "Par défaut",
+  "common.calendar.galleryError": "Bordure d'erreur",
+  "common.calendar.galleryDisabled": "Désactivé"
+}

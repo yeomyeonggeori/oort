@@ -709,21 +709,26 @@ export const messageKeys = [
   "channels.browse.joinForbidden",
   "channels.browse.joinGeneric",
   "channels.browse.joining",
+  "channels.browse.joiningAria",
   "channels.browse.joinNetwork",
   "channels.browse.joinNetworkFixed",
   "channels.browse.joinNotFound",
+  "channels.browse.joinRetryAria",
   "channels.browse.loadForbidden",
   "channels.browse.loadGeneric",
   "channels.browse.loading",
   "channels.browse.loadMore",
+  "channels.browse.loadMoreRetryAria",
   "channels.browse.loadNetwork",
   "channels.browse.loadNetworkFixed",
+  "channels.browse.loadRetryAria",
   "channels.browse.loadUnsupported",
   "channels.browse.memberCount",
   "channels.browse.memberCountWithTopic",
   "channels.browse.menuCreate",
   "channels.browse.menuLabel",
   "channels.browse.noMatch",
+  "channels.browse.noMatchJoinable",
   "channels.browse.offline",
   "channels.browse.open",
   "channels.browse.openAria",
@@ -732,6 +737,8 @@ export const messageKeys = [
   "channels.browse.retry",
   "channels.browse.searchLabel",
   "channels.browse.searchPlaceholder",
+  "channels.browse.switchBusy",
+  "channels.browse.switchBusyAria",
   "channels.browse.switchForbidden",
   "channels.browse.switchGeneric",
   "channels.browse.switchLabel",
@@ -739,6 +746,7 @@ export const messageKeys = [
   "channels.browse.switchNetworkFixed",
   "channels.browse.switchNotFound",
   "channels.browse.switchNotListable",
+  "channels.browse.switchRetryAria",
   "channels.browse.switchShowAria",
   "channels.browse.title",
   "channels.create.creating",
@@ -856,7 +864,9 @@ export const messageKeys = [
   "channels.preview.loading",
   "channels.preview.loadNetwork",
   "channels.preview.loadNetworkFixed",
+  "channels.preview.loadRetryAria",
   "channels.preview.notFound",
+  "channels.preview.notFoundDetail",
   "channels.preview.openHint",
   "channels.rename.action",
   "channels.rename.aria",
@@ -867,6 +877,7 @@ export const messageKeys = [
   "channels.rename.fieldLabel",
   "channels.rename.forbidden",
   "channels.rename.generalLocked",
+  "channels.rename.generalReserved",
   "channels.rename.generic",
   "channels.rename.network",
   "channels.rename.networkFixed",
@@ -1153,6 +1164,9 @@ export const messageKeys = [
   "chat.timeline.loadFailedDetail",
   "chat.timeline.loading",
   "chat.timeline.start",
+  "chat.typing.many",
+  "chat.typing.one",
+  "chat.typing.two",
   "chat.unfurl.videoLabel",
   "chat.working.body",
   "chat.working.spoken",
@@ -1222,6 +1236,16 @@ export const messageKeys = [
   "common.action.reload",
   "common.action.retry",
   "common.action.save",
+  "common.calendar.dateLabel",
+  "common.calendar.galleryDisabled",
+  "common.calendar.galleryError",
+  "common.calendar.galleryHeading",
+  "common.calendar.galleryNormal",
+  "common.calendar.galleryNote",
+  "common.calendar.nextMonth",
+  "common.calendar.prevMonth",
+  "common.calendar.timeLabel",
+  "common.calendar.timeList",
   "common.invitation.received",
   "common.members.count",
   "common.state.checking",
@@ -2445,6 +2469,25 @@ export const messageKeys = [
   "mobile.workPermission.recheck",
   "mobile.workPermission.rechecking",
   "mobile.workPermission.recheckMissed",
+  "myTools.installOnly.geminiDetail",
+  "myTools.installOnly.geminiGuide",
+  "myTools.installOnly.grokDetail",
+  "myTools.installOnly.grokGuide",
+  "myTools.installOnly.openFailed",
+  "myTools.installOnly.webNote",
+  "myTools.rescan.button",
+  "myTools.rescan.scanning",
+  "myTools.rescan.statusDone",
+  "myTools.rescan.statusReady",
+  "myTools.rescan.statusScanning",
+  "myTools.status.checking",
+  "myTools.status.installed",
+  "myTools.status.needsCheck",
+  "myTools.status.notInstalled",
+  "myTools.tool.geminiMark",
+  "myTools.tool.geminiName",
+  "myTools.tool.grokMark",
+  "myTools.tool.grokName",
   "notifications.action.messagePlaceholder",
   "notifications.action.reply",
   "notifications.banner.approvalTitle",
@@ -3320,7 +3363,9 @@ export const messageKeys = [
   "scheduled.dialog.errInvalid",
   "scheduled.dialog.errSoon",
   "scheduled.dialog.offline",
+  "scheduled.dialog.presetAria",
   "scheduled.dialog.preview",
+  "scheduled.dialog.quickPresets",
   "scheduled.dialog.saving",
   "scheduled.dialog.time",
   "scheduled.dialog.title",
@@ -5933,19 +5978,27 @@ export const argumentSpecs = {
   "channels.browse.joinForbidden": {},
   "channels.browse.joinGeneric": {},
   "channels.browse.joining": {},
+  "channels.browse.joiningAria": {
+    "name": "string"
+  },
   "channels.browse.joinNetwork": {
     "reason": "string"
   },
   "channels.browse.joinNetworkFixed": {},
   "channels.browse.joinNotFound": {},
+  "channels.browse.joinRetryAria": {
+    "name": "string"
+  },
   "channels.browse.loadForbidden": {},
   "channels.browse.loadGeneric": {},
   "channels.browse.loading": {},
   "channels.browse.loadMore": {},
+  "channels.browse.loadMoreRetryAria": {},
   "channels.browse.loadNetwork": {
     "reason": "string"
   },
   "channels.browse.loadNetworkFixed": {},
+  "channels.browse.loadRetryAria": {},
   "channels.browse.loadUnsupported": {},
   "channels.browse.memberCount": {
     "count": "number"
@@ -5959,6 +6012,10 @@ export const argumentSpecs = {
   "channels.browse.noMatch": {
     "query": "string"
   },
+  "channels.browse.noMatchJoinable": {
+    "josa": "string",
+    "query": "string"
+  },
   "channels.browse.offline": {},
   "channels.browse.open": {},
   "channels.browse.openAria": {
@@ -5969,6 +6026,10 @@ export const argumentSpecs = {
   "channels.browse.retry": {},
   "channels.browse.searchLabel": {},
   "channels.browse.searchPlaceholder": {},
+  "channels.browse.switchBusy": {},
+  "channels.browse.switchBusyAria": {
+    "name": "string"
+  },
   "channels.browse.switchForbidden": {},
   "channels.browse.switchGeneric": {},
   "channels.browse.switchLabel": {},
@@ -5978,6 +6039,9 @@ export const argumentSpecs = {
   "channels.browse.switchNetworkFixed": {},
   "channels.browse.switchNotFound": {},
   "channels.browse.switchNotListable": {},
+  "channels.browse.switchRetryAria": {
+    "name": "string"
+  },
   "channels.browse.switchShowAria": {
     "name": "string"
   },
@@ -6139,7 +6203,9 @@ export const argumentSpecs = {
     "reason": "string"
   },
   "channels.preview.loadNetworkFixed": {},
+  "channels.preview.loadRetryAria": {},
   "channels.preview.notFound": {},
+  "channels.preview.notFoundDetail": {},
   "channels.preview.openHint": {},
   "channels.rename.action": {},
   "channels.rename.aria": {
@@ -6152,6 +6218,7 @@ export const argumentSpecs = {
   "channels.rename.fieldLabel": {},
   "channels.rename.forbidden": {},
   "channels.rename.generalLocked": {},
+  "channels.rename.generalReserved": {},
   "channels.rename.generic": {},
   "channels.rename.network": {
     "reason": "string"
@@ -6607,6 +6674,17 @@ export const argumentSpecs = {
   "chat.timeline.loadFailedDetail": {},
   "chat.timeline.loading": {},
   "chat.timeline.start": {},
+  "chat.typing.many": {
+    "count": "number",
+    "name": "string"
+  },
+  "chat.typing.one": {
+    "name": "string"
+  },
+  "chat.typing.two": {
+    "name": "string",
+    "second": "string"
+  },
   "chat.unfurl.videoLabel": {
     "label": "string"
   },
@@ -6700,6 +6778,16 @@ export const argumentSpecs = {
   "common.action.reload": {},
   "common.action.retry": {},
   "common.action.save": {},
+  "common.calendar.dateLabel": {},
+  "common.calendar.galleryDisabled": {},
+  "common.calendar.galleryError": {},
+  "common.calendar.galleryHeading": {},
+  "common.calendar.galleryNormal": {},
+  "common.calendar.galleryNote": {},
+  "common.calendar.nextMonth": {},
+  "common.calendar.prevMonth": {},
+  "common.calendar.timeLabel": {},
+  "common.calendar.timeList": {},
   "common.invitation.received": {
     "actorName": "string"
   },
@@ -8379,6 +8467,25 @@ export const argumentSpecs = {
   "mobile.workPermission.recheck": {},
   "mobile.workPermission.rechecking": {},
   "mobile.workPermission.recheckMissed": {},
+  "myTools.installOnly.geminiDetail": {},
+  "myTools.installOnly.geminiGuide": {},
+  "myTools.installOnly.grokDetail": {},
+  "myTools.installOnly.grokGuide": {},
+  "myTools.installOnly.openFailed": {},
+  "myTools.installOnly.webNote": {},
+  "myTools.rescan.button": {},
+  "myTools.rescan.scanning": {},
+  "myTools.rescan.statusDone": {},
+  "myTools.rescan.statusReady": {},
+  "myTools.rescan.statusScanning": {},
+  "myTools.status.checking": {},
+  "myTools.status.installed": {},
+  "myTools.status.needsCheck": {},
+  "myTools.status.notInstalled": {},
+  "myTools.tool.geminiMark": {},
+  "myTools.tool.geminiName": {},
+  "myTools.tool.grokMark": {},
+  "myTools.tool.grokName": {},
   "notifications.action.messagePlaceholder": {},
   "notifications.action.reply": {},
   "notifications.banner.approvalTitle": {
@@ -9471,9 +9578,15 @@ export const argumentSpecs = {
   "scheduled.dialog.errInvalid": {},
   "scheduled.dialog.errSoon": {},
   "scheduled.dialog.offline": {},
+  "scheduled.dialog.presetAria": {
+    "date": "string",
+    "label": "string",
+    "time": "string"
+  },
   "scheduled.dialog.preview": {
     "when": "string"
   },
+  "scheduled.dialog.quickPresets": {},
   "scheduled.dialog.saving": {},
   "scheduled.dialog.time": {},
   "scheduled.dialog.title": {},
@@ -12717,21 +12830,26 @@ export interface MessageArgs {
   "channels.browse.joinForbidden": Record<string, never>;
   "channels.browse.joinGeneric": Record<string, never>;
   "channels.browse.joining": Record<string, never>;
+  "channels.browse.joiningAria": { name: string };
   "channels.browse.joinNetwork": { reason: string };
   "channels.browse.joinNetworkFixed": Record<string, never>;
   "channels.browse.joinNotFound": Record<string, never>;
+  "channels.browse.joinRetryAria": { name: string };
   "channels.browse.loadForbidden": Record<string, never>;
   "channels.browse.loadGeneric": Record<string, never>;
   "channels.browse.loading": Record<string, never>;
   "channels.browse.loadMore": Record<string, never>;
+  "channels.browse.loadMoreRetryAria": Record<string, never>;
   "channels.browse.loadNetwork": { reason: string };
   "channels.browse.loadNetworkFixed": Record<string, never>;
+  "channels.browse.loadRetryAria": Record<string, never>;
   "channels.browse.loadUnsupported": Record<string, never>;
   "channels.browse.memberCount": { count: number };
   "channels.browse.memberCountWithTopic": { members: string; topic: string };
   "channels.browse.menuCreate": Record<string, never>;
   "channels.browse.menuLabel": Record<string, never>;
   "channels.browse.noMatch": { query: string };
+  "channels.browse.noMatchJoinable": { josa: string; query: string };
   "channels.browse.offline": Record<string, never>;
   "channels.browse.open": Record<string, never>;
   "channels.browse.openAria": { name: string };
@@ -12740,6 +12858,8 @@ export interface MessageArgs {
   "channels.browse.retry": Record<string, never>;
   "channels.browse.searchLabel": Record<string, never>;
   "channels.browse.searchPlaceholder": Record<string, never>;
+  "channels.browse.switchBusy": Record<string, never>;
+  "channels.browse.switchBusyAria": { name: string };
   "channels.browse.switchForbidden": Record<string, never>;
   "channels.browse.switchGeneric": Record<string, never>;
   "channels.browse.switchLabel": Record<string, never>;
@@ -12747,6 +12867,7 @@ export interface MessageArgs {
   "channels.browse.switchNetworkFixed": Record<string, never>;
   "channels.browse.switchNotFound": Record<string, never>;
   "channels.browse.switchNotListable": Record<string, never>;
+  "channels.browse.switchRetryAria": { name: string };
   "channels.browse.switchShowAria": { name: string };
   "channels.browse.title": Record<string, never>;
   "channels.create.creating": Record<string, never>;
@@ -12864,7 +12985,9 @@ export interface MessageArgs {
   "channels.preview.loading": Record<string, never>;
   "channels.preview.loadNetwork": { reason: string };
   "channels.preview.loadNetworkFixed": Record<string, never>;
+  "channels.preview.loadRetryAria": Record<string, never>;
   "channels.preview.notFound": Record<string, never>;
+  "channels.preview.notFoundDetail": Record<string, never>;
   "channels.preview.openHint": Record<string, never>;
   "channels.rename.action": Record<string, never>;
   "channels.rename.aria": { name: string };
@@ -12875,6 +12998,7 @@ export interface MessageArgs {
   "channels.rename.fieldLabel": Record<string, never>;
   "channels.rename.forbidden": Record<string, never>;
   "channels.rename.generalLocked": Record<string, never>;
+  "channels.rename.generalReserved": Record<string, never>;
   "channels.rename.generic": Record<string, never>;
   "channels.rename.network": { reason: string };
   "channels.rename.networkFixed": Record<string, never>;
@@ -13161,6 +13285,9 @@ export interface MessageArgs {
   "chat.timeline.loadFailedDetail": Record<string, never>;
   "chat.timeline.loading": Record<string, never>;
   "chat.timeline.start": Record<string, never>;
+  "chat.typing.many": { count: number; name: string };
+  "chat.typing.one": { name: string };
+  "chat.typing.two": { name: string; second: string };
   "chat.unfurl.videoLabel": { label: string };
   "chat.working.body": Record<string, never>;
   "chat.working.spoken": { name: string };
@@ -13230,6 +13357,16 @@ export interface MessageArgs {
   "common.action.reload": Record<string, never>;
   "common.action.retry": Record<string, never>;
   "common.action.save": Record<string, never>;
+  "common.calendar.dateLabel": Record<string, never>;
+  "common.calendar.galleryDisabled": Record<string, never>;
+  "common.calendar.galleryError": Record<string, never>;
+  "common.calendar.galleryHeading": Record<string, never>;
+  "common.calendar.galleryNormal": Record<string, never>;
+  "common.calendar.galleryNote": Record<string, never>;
+  "common.calendar.nextMonth": Record<string, never>;
+  "common.calendar.prevMonth": Record<string, never>;
+  "common.calendar.timeLabel": Record<string, never>;
+  "common.calendar.timeList": Record<string, never>;
   "common.invitation.received": { actorName: string };
   "common.members.count": { count: number };
   "common.state.checking": Record<string, never>;
@@ -14453,6 +14590,25 @@ export interface MessageArgs {
   "mobile.workPermission.recheck": Record<string, never>;
   "mobile.workPermission.rechecking": Record<string, never>;
   "mobile.workPermission.recheckMissed": Record<string, never>;
+  "myTools.installOnly.geminiDetail": Record<string, never>;
+  "myTools.installOnly.geminiGuide": Record<string, never>;
+  "myTools.installOnly.grokDetail": Record<string, never>;
+  "myTools.installOnly.grokGuide": Record<string, never>;
+  "myTools.installOnly.openFailed": Record<string, never>;
+  "myTools.installOnly.webNote": Record<string, never>;
+  "myTools.rescan.button": Record<string, never>;
+  "myTools.rescan.scanning": Record<string, never>;
+  "myTools.rescan.statusDone": Record<string, never>;
+  "myTools.rescan.statusReady": Record<string, never>;
+  "myTools.rescan.statusScanning": Record<string, never>;
+  "myTools.status.checking": Record<string, never>;
+  "myTools.status.installed": Record<string, never>;
+  "myTools.status.needsCheck": Record<string, never>;
+  "myTools.status.notInstalled": Record<string, never>;
+  "myTools.tool.geminiMark": Record<string, never>;
+  "myTools.tool.geminiName": Record<string, never>;
+  "myTools.tool.grokMark": Record<string, never>;
+  "myTools.tool.grokName": Record<string, never>;
   "notifications.action.messagePlaceholder": Record<string, never>;
   "notifications.action.reply": Record<string, never>;
   "notifications.banner.approvalTitle": { actor: string };
@@ -15328,7 +15484,9 @@ export interface MessageArgs {
   "scheduled.dialog.errInvalid": Record<string, never>;
   "scheduled.dialog.errSoon": Record<string, never>;
   "scheduled.dialog.offline": Record<string, never>;
+  "scheduled.dialog.presetAria": { date: string; label: string; time: string };
   "scheduled.dialog.preview": { when: string };
+  "scheduled.dialog.quickPresets": Record<string, never>;
   "scheduled.dialog.saving": Record<string, never>;
   "scheduled.dialog.time": Record<string, never>;
   "scheduled.dialog.title": Record<string, never>;
