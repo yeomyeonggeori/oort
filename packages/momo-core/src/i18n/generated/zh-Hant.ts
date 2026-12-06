@@ -784,6 +784,12 @@ export const catalog: MessageCatalog = {
       "value": "核准後會取得一次圖片，檢查後登記到團隊素材庫。"
     }
   ],
+  "huddles.bar.connecting": [
+    {
+      "type": 0,
+      "value": "連線中"
+    }
+  ],
   "huddles.control.live": [
     {
       "type": 0,
@@ -800,6 +806,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "無法指定此鍵。它已保留給開始、加入或離開群語音。"
+    }
+  ],
+  "mobile.huddleBand.cancel": [
+    {
+      "type": 0,
+      "value": "取消"
     }
   ],
   "settings.appearance.jumpBackdrop": [

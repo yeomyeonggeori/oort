@@ -776,6 +776,12 @@ export const catalog: MessageCatalog = {
       "value": "承認すると画像を一度取得して確認し、チームライブラリに登録します。"
     }
   ],
+  "huddles.bar.connecting": [
+    {
+      "type": 0,
+      "value": "接続中"
+    }
+  ],
   "huddles.control.live": [
     {
       "type": 0,
@@ -792,6 +798,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "割り当てできません。ハドルの開始・参加・退出のキーです。"
+    }
+  ],
+  "mobile.huddleBand.cancel": [
+    {
+      "type": 0,
+      "value": "キャンセル"
     }
   ],
   "settings.appearance.jumpBackdrop": [

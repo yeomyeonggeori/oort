@@ -16843,18 +16843,6 @@ export const catalog: MessageCatalog = {
       "value": "취소"
     }
   ],
-  "mobile.huddleBand.connectingHint": [
-    {
-      "type": 0,
-      "value": "아직 소리가 없어요. 취소할 수 있어요."
-    }
-  ],
-  "mobile.huddleBand.listenHint": [
-    {
-      "type": 0,
-      "value": "듣기는 돼요. 마이크는 설정에서 허용해요."
-    }
-  ],
   "mobile.huddleBand.lost": [
     {
       "type": 0,
@@ -16884,12 +16872,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "통화 화면 열기"
-    }
-  ],
-  "mobile.huddleBand.reconnectingHint": [
-    {
-      "type": 0,
-      "value": "15초 동안 저절로 다시 붙어요."
     }
   ],
   "mobile.huddleBand.rejoin": [
@@ -16964,12 +16946,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "나가기"
-    }
-  ],
-  "mobile.huddleCall.me": [
-    {
-      "type": 0,
-      "value": "나"
     }
   ],
   "mobile.huddleCall.micOff": [

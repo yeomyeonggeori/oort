@@ -19,6 +19,8 @@ export interface FakeHuddleRuntimeOptions {
   autoConnect?: boolean;
   /** 붙기가 이 오류로 실패한다. */
   connectError?: Error;
+  /** 마이크 켜기/끄기가 이 오류로 실패한다(마이크 실패 안내 장면 · 시험). */
+  muteError?: Error;
 }
 
 export interface FakeHuddleRuntime {
@@ -63,6 +65,7 @@ export function createFakeHuddleRuntime(options: FakeHuddleRuntimeOptions = {}):
           calls.disconnects += 1;
         },
         async setMicrophoneMuted(muted) {
+          if (options.muteError) throw options.muteError;
           calls.muted.push(muted);
           if (!muted) session.microphonePublished = true;
         },

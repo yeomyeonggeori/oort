@@ -2301,12 +2301,9 @@ export const messageKeys = [
   "mobile.convSearch.tooShort",
   "mobile.huddleBand.alone",
   "mobile.huddleBand.cancel",
-  "mobile.huddleBand.connectingHint",
-  "mobile.huddleBand.listenHint",
   "mobile.huddleBand.lost",
   "mobile.huddleBand.meta",
   "mobile.huddleBand.openCall",
-  "mobile.huddleBand.reconnectingHint",
   "mobile.huddleBand.rejoin",
   "mobile.huddleCall.channelTile",
   "mobile.huddleCall.collapse",
@@ -2316,7 +2313,6 @@ export const messageKeys = [
   "mobile.huddleCall.faceSelfSpeaking",
   "mobile.huddleCall.faceSpeaking",
   "mobile.huddleCall.leaveTile",
-  "mobile.huddleCall.me",
   "mobile.huddleCall.micOff",
   "mobile.huddleCall.micTile",
   "mobile.huddleCall.mySound",
@@ -8101,15 +8097,12 @@ export const argumentSpecs = {
     "elapsed": "string"
   },
   "mobile.huddleBand.cancel": {},
-  "mobile.huddleBand.connectingHint": {},
-  "mobile.huddleBand.listenHint": {},
   "mobile.huddleBand.lost": {},
   "mobile.huddleBand.meta": {
     "count": "number",
     "elapsed": "string"
   },
   "mobile.huddleBand.openCall": {},
-  "mobile.huddleBand.reconnectingHint": {},
   "mobile.huddleBand.rejoin": {},
   "mobile.huddleCall.channelTile": {},
   "mobile.huddleCall.collapse": {},
@@ -8129,7 +8122,6 @@ export const argumentSpecs = {
     "name": "string"
   },
   "mobile.huddleCall.leaveTile": {},
-  "mobile.huddleCall.me": {},
   "mobile.huddleCall.micOff": {},
   "mobile.huddleCall.micTile": {},
   "mobile.huddleCall.mySound": {},
@@ -14146,12 +14138,9 @@ export interface MessageArgs {
   "mobile.convSearch.tooShort": Record<string, never>;
   "mobile.huddleBand.alone": { elapsed: string };
   "mobile.huddleBand.cancel": Record<string, never>;
-  "mobile.huddleBand.connectingHint": Record<string, never>;
-  "mobile.huddleBand.listenHint": Record<string, never>;
   "mobile.huddleBand.lost": Record<string, never>;
   "mobile.huddleBand.meta": { count: number; elapsed: string };
   "mobile.huddleBand.openCall": Record<string, never>;
-  "mobile.huddleBand.reconnectingHint": Record<string, never>;
   "mobile.huddleBand.rejoin": Record<string, never>;
   "mobile.huddleCall.channelTile": Record<string, never>;
   "mobile.huddleCall.collapse": Record<string, never>;
@@ -14161,7 +14150,6 @@ export interface MessageArgs {
   "mobile.huddleCall.faceSelfSpeaking": { name: string };
   "mobile.huddleCall.faceSpeaking": { name: string };
   "mobile.huddleCall.leaveTile": Record<string, never>;
-  "mobile.huddleCall.me": Record<string, never>;
   "mobile.huddleCall.micOff": Record<string, never>;
   "mobile.huddleCall.micTile": Record<string, never>;
   "mobile.huddleCall.mySound": Record<string, never>;

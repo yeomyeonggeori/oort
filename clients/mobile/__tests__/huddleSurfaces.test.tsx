@@ -1,14 +1,30 @@
+import {contrast} from '@momo/core/design/color';
+import {MODES, THEME_IDS} from '@momo/core/design/themes';
 import {huddleRecordOf} from '@momo/core/features/huddles/huddleModel';
 import {ApiError, type Huddle, type JoinedHuddle} from '@momo/core/lib/api';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import type {RosterMember} from '@momo/core/lib/api';
-import {act, cleanup, fireEvent, render, renderHook, screen} from '@testing-library/react-native';
-import React from 'react';
+import {act, cleanup, fireEvent, render, renderHook, screen, within} from '@testing-library/react-native';
+import React, {useCallback, useState} from 'react';
+import {Alert, StyleSheet, Text, View} from 'react-native';
 
 import {createFakeHuddleRuntime} from '../measure/huddleFakeRuntime';
-import {RECONNECT_WINDOW_MS} from '../src/features/huddle/callModel';
+import {ScreenHeader} from '../src/design/atoms';
+import {FixedScheme} from '../src/design/theme';
+import {lightPalette, paletteFrom, space} from '../src/design/tokens';
+import {
+  TopBandInsetProvider,
+  TopBandSpacer,
+  TopBandSurfaceScope,
+  useReportHeaderHeight,
+  useTopBandClearance,
+} from '../src/design/topBandInset';
+import {Timeline} from '../src/features/conversation/Timeline';
+import {CONV} from '../src/features/conversation/convDesign';
+import {RECONNECT_WINDOW_MS, bandShownFor} from '../src/features/huddle/callModel';
 import {AudioRouteSheet} from '../src/features/huddle/AudioRouteSheet';
-import {HuddleHost} from '../src/features/huddle/HuddleHost';
+import {BAND} from '../src/features/huddle/HuddleBand';
+import {HuddleHost, huddleBandClearance} from '../src/features/huddle/HuddleHost';
 import {HuddleRecordRow} from '../src/features/huddle/HuddleRecordRow';
 import {
   HuddleCallProvider,
@@ -561,5 +577,400 @@ describe('소리 나갈 곳 시트', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+});
+
+describe('화면 검수 수리 회귀 (B1 · H2 · M1 · M2 · M3 · M4)', () => {
+  afterEach(() => {
+    cleanup();
+    jest.restoreAllMocks();
+  });
+
+  const baseRecord = {
+    kind: 'huddle',
+    v: 1,
+    huddle_id: HUDDLE_ID,
+    started_by: ME,
+    started_at: '2026-12-06T01:00:00Z',
+    ended_at: null,
+    duration_s: null,
+    participant_count: 2,
+    participant_ids: [ME, PEER],
+  };
+  const recordOf = (props: Record<string, unknown>) =>
+    huddleRecordOf({type: 'system', state: 'sent', props})!;
+
+  it('B1 ①: 띠가 선 상태에서 마이크 실패 안내는 띠 바로 아래(가려지지 않는 자리)에 선다', async () => {
+    const fake = createFakeHuddleRuntime({muteError: new Error('denied')});
+    const host = mountHost(CH_B, fake.runtime);
+    await act(async () => {
+      void host.get().startOrJoin(CH_A, huddle(CH_A, 2));
+    });
+    await flush();
+    fireEvent.press(screen.getByTestId('huddle-band-mic'));
+    await flush();
+
+    const bandHost = screen.getByTestId('huddle-band-host');
+    const notice = screen.getByTestId('huddle-notice');
+    const bandStyle = StyleSheet.flatten(bandHost.props.style);
+    const noticeStyle = StyleSheet.flatten(notice.props.style);
+    expect(Number(noticeStyle.top)).toBeGreaterThanOrEqual(Number(bandStyle.top) + BAND.height);
+    expect(Number(noticeStyle.zIndex)).toBeGreaterThan(Number(bandStyle.zIndex));
+  });
+
+  it('B1 ②: 통화 화면이 열린 상태에서 마이크 실패 안내는 통화 화면 안(단추 줄 위)에 선다', async () => {
+    const fake = createFakeHuddleRuntime({muteError: new Error('denied')});
+    const host = mountHost(CH_B, fake.runtime);
+    await act(async () => {
+      void host.get().startOrJoin(CH_A, huddle(CH_A, 2));
+    });
+    await flush();
+    fireEvent.press(screen.getByTestId('huddle-band-open'));
+    await flush();
+    fireEvent.press(screen.getByTestId('huddle-call-mic'));
+    await flush();
+
+    const callScreen = screen.getByTestId('huddle-call-screen');
+    expect(within(callScreen).getByTestId('huddle-notice')).toBeTruthy();
+    expect(screen.getAllByTestId('huddle-notice')).toHaveLength(1);
+  });
+
+  it('H2: 다른 채널 통화 중 카드 「참가」는 「옮길까요?」를 묻고, 취소하면 유지 · 옮기면 이동한다', async () => {
+    const fake = createFakeHuddleRuntime();
+    const HUDDLE_B = 'hhhhhhhh-0000-4000-8000-000000000002';
+    const huddleB: Huddle = {...huddle(CH_B, 2), id: HUDDLE_B};
+    const testApi = api({
+      fetchActiveHuddle: jest.fn(async (_ws, channelId) => (channelId === CH_B ? huddleB : huddle(CH_A, 2))),
+      joinHuddle: jest.fn(async (_ws, id): Promise<JoinedHuddle> => ({
+        huddle: id === HUDDLE_B ? huddleB : huddle(CH_A, 2),
+        livekitUrl: 'wss://call.test',
+        token: 't',
+        expiresAtMs: Date.now() + 600_000,
+        ttlSeconds: 600,
+      })),
+    });
+    const recordB = recordOf({...baseRecord, huddle_id: HUDDLE_B, state: 'live'});
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const box: {value: HuddleCallValue | null} = {value: null};
+    render(
+      <Provider runtime={fake.runtime} testApi={testApi}>
+        <Capture box={box} />
+        <HuddleRecordRow record={recordB} channelId={CH_B} directory={DIRECTORY} />
+      </Provider>,
+    );
+    await flush();
+    await act(async () => {
+      void box.value!.startOrJoin(CH_A, huddle(CH_A, 2));
+    });
+    await flush();
+    expect(box.value!.call?.channelId).toBe(CH_A);
+
+    // 취소(그대로 있기) → 통화 유지
+    fireEvent.press(screen.getByTestId('huddle-record-join'));
+    await flush();
+    expect(alertSpy).toHaveBeenCalledTimes(1);
+    expect(alertSpy.mock.calls[0]?.[0]).toBe('지금 # 채널가 허들에 있어요. 옮길까요?');
+    const buttons1 = alertSpy.mock.calls[0]?.[2] as Array<{text?: string; onPress?: () => void}>;
+    await act(async () => {
+      buttons1.find(b => b.text === '그대로 있기')?.onPress?.();
+    });
+    await flush();
+    expect(box.value!.call?.channelId).toBe(CH_A);
+
+    // 옮기기 → CH_B로 이동
+    fireEvent.press(screen.getByTestId('huddle-record-join'));
+    await flush();
+    expect(alertSpy).toHaveBeenCalledTimes(2);
+    const buttons2 = alertSpy.mock.calls[1]?.[2] as Array<{text?: string; onPress?: () => void}>;
+    await act(async () => {
+      buttons2.find(b => b.text === '옮기기')?.onPress?.();
+    });
+    await flush();
+    expect(box.value!.call?.channelId).toBe(CH_B);
+  });
+
+  it('M4: 연결 중 띠는 설명 문장 대신 「연결 중」과 「취소」를 보여 준다', async () => {
+    const fake = createFakeHuddleRuntime({autoConnect: false});
+    const host = mountHost(CH_B, fake.runtime);
+    await act(async () => {
+      void host.get().startOrJoin(CH_A, huddle(CH_A, 1));
+    });
+    await flush();
+    expect(screen.getByText('# 채널가')).toBeTruthy();
+    expect(screen.getByText('연결 중')).toBeTruthy();
+    expect(screen.getByTestId('huddle-band-cancel')).toBeTruthy();
+    expect(screen.queryByText(/아직 소리가 없어요/)).toBeNull();
+  });
+
+  it('M2 ①: 가득 찬 카드는 「가득 찼어요」를 한 번만 말하고(잠긴 단추), 런타임이 있으면 단추만 잠긴다', async () => {
+    const fake = createFakeHuddleRuntime();
+    const many = Array.from({length: 15}, (_, i) => ({
+      memberId: `aaaaaaaa-0000-4000-8000-0000000005${String(i).padStart(2, '0')}`,
+      displayName: `참가자${i + 1}`,
+      joinedAtMs: 0,
+    }));
+    const live = recordOf({...baseRecord, state: 'live'});
+    render(
+      <Provider runtime={fake.runtime} testApi={api({fetchActiveHuddle: jest.fn(async () => ({...huddle(CH_A), participants: many}))})}>
+        <HuddleRecordRow record={live} channelId={CH_A} directory={DIRECTORY} />
+      </Provider>,
+    );
+    await flush();
+    expect(screen.getAllByText(/가득 찼어요/)).toHaveLength(1);
+    expect(screen.getByTestId('huddle-record-full').props.accessibilityState?.disabled).toBe(true);
+  });
+
+  it('M2 ②: 런타임이 없는 15명 가득 찬 카드는 단추 없이 작은 글에만 「가득 찼어요」를 한 번 말한다', async () => {
+    const many = Array.from({length: 15}, (_, i) => ({
+      memberId: `aaaaaaaa-0000-4000-8000-0000000006${String(i).padStart(2, '0')}`,
+      displayName: `참가자${i + 1}`,
+      joinedAtMs: 0,
+    }));
+    const live = recordOf({...baseRecord, state: 'live'});
+    render(
+      <Provider runtime={productionHuddleRuntime()} testApi={api({fetchActiveHuddle: jest.fn(async () => ({...huddle(CH_A), participants: many}))})}>
+        <HuddleRecordRow record={live} channelId={CH_A} directory={DIRECTORY} />
+      </Provider>,
+    );
+    await flush();
+    expect(screen.getAllByText(/가득 찼어요/)).toHaveLength(1);
+    expect(screen.queryByTestId('huddle-record-full')).toBeNull();
+    expect(screen.queryByTestId('huddle-record-join')).toBeNull();
+  });
+
+  it('M3 ①: 이미 그 통화에 있으면 카드에 「참가 중」을 보여 준다', async () => {
+    const fake = createFakeHuddleRuntime();
+    const live = recordOf({...baseRecord, state: 'live'});
+    const box: {value: HuddleCallValue | null} = {value: null};
+    render(
+      <Provider runtime={fake.runtime} testApi={api()}>
+        <Capture box={box} />
+        <HuddleRecordRow record={live} channelId={CH_A} directory={DIRECTORY} />
+      </Provider>,
+    );
+    await flush();
+    await act(async () => {
+      void box.value!.startOrJoin(CH_A, huddle(CH_A, 2));
+    });
+    await flush();
+    expect(screen.getByTestId('huddle-record-joined')).toBeTruthy();
+    expect(screen.getByText('참가 중')).toBeTruthy();
+  });
+
+  it('M3 ②: 끝난 한 줄은 헤드폰 · 문구 · 얼굴(+N)을 웹과 같은 정보로 보여 준다', () => {
+    const ended = recordOf({...baseRecord, state: 'ended', ended_at: '2026-12-06T01:32:00Z', duration_s: 1920, participant_count: 4});
+    render(<HuddleRecordRow record={ended} channelId={CH_A} directory={DIRECTORY} />);
+    expect(screen.getByTestId('huddle-record-ended-icon')).toBeTruthy();
+    expect(screen.getByTestId('huddle-record-ended-faces')).toBeTruthy();
+    expect(screen.getByText('허들 · 32분 · 참가자 4')).toBeTruthy();
+    expect(screen.getByText('+2')).toBeTruthy();
+  });
+
+  it('M1: 밝은 화면 통화 화면의 단추 원과 「내 소리」 빈 칸이 시트 바탕과 3:1 이상 경계 대비를 가진다', async () => {
+    const fake = createFakeHuddleRuntime();
+    const box: {value: HuddleCallValue | null} = {value: null};
+    render(
+      <FixedScheme scheme="light">
+        <Provider runtime={fake.runtime} testApi={api()}>
+          <Capture box={box} />
+          <HuddleHost openChannelId={CH_B} selfMemberId={ME} directory={DIRECTORY} onOpenChannel={jest.fn()} openSettings={jest.fn()} />
+        </Provider>
+      </FixedScheme>,
+    );
+    await act(async () => {
+      void box.value!.startOrJoin(CH_A, huddle(CH_A, 2));
+    });
+    await flush();
+    fireEvent.press(screen.getByTestId('huddle-band-open'));
+    await flush();
+
+    const micCircle = screen.getByTestId('huddle-call-mic-circle');
+    const micStyle = StyleSheet.flatten(micCircle.props.style);
+    const micBoundary = String(micStyle.borderColor ?? micStyle.backgroundColor);
+    expect(contrast(micBoundary, lightPalette.sheet)).toBeGreaterThanOrEqual(3);
+
+    const track = screen.getByTestId('huddle-call-sound-track');
+    const trackStyle = StyleSheet.flatten(track.props.style);
+    const trackBoundary = String(trackStyle.borderColor ?? trackStyle.backgroundColor);
+    expect(contrast(trackBoundary, lightPalette.sheet)).toBeGreaterThanOrEqual(3);
+
+    // 모든 테마 × 모드에서 시트 위 경계 토큰 대비가 3:1 이상이다.
+    for (const theme of THEME_IDS) {
+      for (const mode of MODES) {
+        const p = paletteFrom(theme, mode);
+        expect(contrast(p.textFaint, p.sheet)).toBeGreaterThanOrEqual(3);
+        expect(contrast(p.danger, p.sheet)).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
+  it('H1 ①: 대화 화면에서 띠가 서면 목록 첫 줄(contentTopInset)이 띠 아래에서 시작하고, 띠가 걷히면 원래 자리로 돌아간다', async () => {
+    const fake = createFakeHuddleRuntime();
+    const box: {value: HuddleCallValue | null} = {value: null};
+
+    function ConvHarness() {
+      const huddleNow = useHuddleCall();
+      box.value = huddleNow;
+      const shown = huddleNow.call !== null && bandShownFor(huddleNow.call, CH_B);
+      const clearance = huddleBandClearance(shown);
+      const noop = useCallback(() => {}, []);
+      return (
+        <TopBandInsetProvider activeSurface="layer:conversation" clearance={clearance} onHeaderHeight={noop}>
+          <TopBandSurfaceScope surfaceId="layer:conversation">
+            <ConvListProbe />
+          </TopBandSurfaceScope>
+          <HuddleHost
+            openChannelId={CH_B}
+            selfMemberId={ME}
+            directory={DIRECTORY}
+            onOpenChannel={jest.fn()}
+            headerHeight={CONV.headHeight}
+          />
+        </TopBandInsetProvider>
+      );
+    }
+
+    function ConvListProbe() {
+      const topClearance = useTopBandClearance();
+      return (
+        <Timeline
+          messages={[
+            {
+              id: 'm1',
+              channelId: CH_B,
+              seq: 1,
+              hlcTs: 1,
+              hlcCount: 0,
+              authorMemberId: ME,
+              type: 'text',
+              body: '목록 첫 줄',
+              state: 'sent',
+              createdAtMs: Date.now() - 60_000,
+            },
+          ]}
+          directory={DIRECTORY}
+          status="ready"
+          myMemberId={ME}
+          nowMs={Date.now()}
+          contentTopInset={CONV.headHeight + topClearance}
+        />
+      );
+    }
+
+    render(
+      <Provider runtime={fake.runtime} testApi={api()}>
+        <ConvHarness />
+      </Provider>,
+    );
+    await flush();
+
+    const listBefore = StyleSheet.flatten(screen.getByTestId('timeline-list').props.contentContainerStyle);
+    expect(listBefore.paddingTop).toBe(CONV.headHeight);
+
+    // 다른 채널(CH_A) 통화 시작 → CH_B 화면에 띠가 서고 목록 첫 줄이 띠 아래에서 시작
+    await act(async () => {
+      void box.value!.startOrJoin(CH_A, huddle(CH_A, 2));
+    });
+    await flush();
+    const bandStyle = StyleSheet.flatten(screen.getByTestId('huddle-band-host').props.style);
+    const listWithBand = StyleSheet.flatten(screen.getByTestId('timeline-list').props.contentContainerStyle);
+    expect(Number(listWithBand.paddingTop)).toBe(CONV.headHeight + huddleBandClearance(true));
+    expect(Number(listWithBand.paddingTop)).toBeGreaterThanOrEqual(Number(bandStyle.top) + BAND.height);
+
+    // 통화 종료 → 띠가 걷히고 원래 자리로 복원
+    await act(async () => {
+      await box.value!.leave();
+    });
+    await flush();
+    expect(screen.queryByTestId('huddle-band-host')).toBeNull();
+    const listAfter = StyleSheet.flatten(screen.getByTestId('timeline-list').props.contentContainerStyle);
+    expect(listAfter.paddingTop).toBe(CONV.headHeight);
+  });
+
+  it('H1 ②: 홈 · 받은함의 측정된 머리 높이에 맞춰 띠가 서고, 띠가 서면 스페이서가 목록 첫 줄을 밀고 걷히면 사라진다', async () => {
+    const fake = createFakeHuddleRuntime();
+    const box: {value: HuddleCallValue | null; setTab?: (tab: 'tab:home' | 'tab:inbox') => void} = {value: null};
+
+    function HomeHeaderProbe() {
+      const onLayout = useReportHeaderHeight(58);
+      return (
+        <>
+          <View onLayout={onLayout} testID="probe-home-header">
+            <Text>홈</Text>
+          </View>
+          <TopBandSpacer />
+        </>
+      );
+    }
+
+    function ShellHarness() {
+      const huddleNow = useHuddleCall();
+      box.value = huddleNow;
+      const [activeSurface, setActiveSurface] = useState<'tab:home' | 'tab:inbox'>('tab:inbox');
+      box.setTab = setActiveSurface;
+      const [headers, setHeaders] = useState<Record<string, number>>({});
+      const onHeaderHeight = useCallback((id: string, h: number) => {
+        setHeaders(prev => (prev[id] === h ? prev : {...prev, [id]: h}));
+      }, []);
+      const shown = huddleNow.call !== null && bandShownFor(huddleNow.call, null);
+      const clearance = huddleBandClearance(shown);
+      return (
+        <TopBandInsetProvider activeSurface={activeSurface} clearance={clearance} onHeaderHeight={onHeaderHeight}>
+          <TopBandSurfaceScope surfaceId="tab:home">
+            <HomeHeaderProbe />
+          </TopBandSurfaceScope>
+          <TopBandSurfaceScope surfaceId="tab:inbox">
+            <ScreenHeader title="받은함" titleTestID="probe-inbox-title" />
+          </TopBandSurfaceScope>
+          <HuddleHost
+            openChannelId={null}
+            selfMemberId={ME}
+            directory={DIRECTORY}
+            onOpenChannel={jest.fn()}
+            headerHeight={headers[activeSurface] ?? CONV.headHeight}
+          />
+        </TopBandInsetProvider>
+      );
+    }
+
+    render(
+      <Provider runtime={fake.runtime} testApi={api()}>
+        <ShellHarness />
+      </Provider>,
+    );
+    await flush();
+
+    // 홈 머리가 큰 글자 등으로 84pt로 측정됐다고 가정
+    fireEvent(screen.getByTestId('probe-home-header'), 'layout', {nativeEvent: {layout: {height: 84}}});
+    await flush();
+
+    // 띠가 없을 때는 스페이서 없음
+    expect(screen.queryByTestId('huddle-band-spacer')).toBeNull();
+
+    // 통화 시작 → 받은함(ScreenHeader 기본 56pt) 바로 아래에 띠가 서고 스페이서가 자리를 차지
+    await act(async () => {
+      void box.value!.startOrJoin(CH_A, huddle(CH_A, 2));
+    });
+    await flush();
+    const inboxBandTop = Number(StyleSheet.flatten(screen.getByTestId('huddle-band-host').props.style).top);
+    expect(inboxBandTop).toBe(56 + space.sm);
+    const spacer = screen.getByTestId('huddle-band-spacer');
+    expect(StyleSheet.flatten(spacer.props.style).height).toBe(huddleBandClearance(true));
+    expect(56 + Number(StyleSheet.flatten(spacer.props.style).height)).toBeGreaterThanOrEqual(inboxBandTop + BAND.height);
+
+    // 홈 탭으로 전환 → 홈의 측정된 머리 높이(84pt) 아래로 띠가 이동
+    await act(async () => {
+      box.setTab?.('tab:home');
+    });
+    await flush();
+    const homeBandTop = Number(StyleSheet.flatten(screen.getByTestId('huddle-band-host').props.style).top);
+    expect(homeBandTop).toBe(84 + space.sm);
+
+    // 통화 종료 → 스페이서 걷힘
+    await act(async () => {
+      await box.value!.leave();
+    });
+    await flush();
+    expect(screen.queryByTestId('huddle-band-spacer')).toBeNull();
   });
 });

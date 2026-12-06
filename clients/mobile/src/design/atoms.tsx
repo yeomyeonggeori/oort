@@ -32,6 +32,7 @@ import {usePalette, useStyles} from './theme';
 import {PULL_FILL} from './pullRefresh';
 import {withLineHeadroom} from './lineHeadroom';
 import type {PullScrollProps} from './refresh';
+import {TopBandSpacer, useReportHeaderHeight} from './topBandInset';
 
 // =============================================================================
 // The shell's shared pieces.
@@ -177,37 +178,41 @@ export function ScreenHeader({
   titleTestID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const onHeaderLayout = useReportHeaderHeight(TOUCH_TARGET + space.md);
   return (
-    <View style={styles.header}>
-      {onBack ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={backLabel}
-          onPress={onBack}
-          hitSlop={8}
-          style={({pressed}) => [styles.backButton, pressed && styles.pressed]}
-          testID="header-back">
-          <Text style={styles.backGlyph}>‹</Text>
-        </Pressable>
-      ) : null}
-      {leading ?? null}
-      <View style={styles.headerText}>
-        <Text
-          accessibilityRole="header"
-          style={styles.headerTitle}
-          numberOfLines={1}
-          ellipsizeMode="tail"
-          testID={titleTestID}>
-          {title}
-        </Text>
-        {subtitle ? (
-          <Text style={styles.headerSubtitle} numberOfLines={1} ellipsizeMode="tail">
-            {subtitle}
-          </Text>
+    <>
+      <View style={styles.header} onLayout={onHeaderLayout}>
+        {onBack ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={backLabel}
+            onPress={onBack}
+            hitSlop={8}
+            style={({pressed}) => [styles.backButton, pressed && styles.pressed]}
+            testID="header-back">
+            <Text style={styles.backGlyph}>‹</Text>
+          </Pressable>
         ) : null}
+        {leading ?? null}
+        <View style={styles.headerText}>
+          <Text
+            accessibilityRole="header"
+            style={styles.headerTitle}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            testID={titleTestID}>
+            {title}
+          </Text>
+          {subtitle ? (
+            <Text style={styles.headerSubtitle} numberOfLines={1} ellipsizeMode="tail">
+              {subtitle}
+            </Text>
+          ) : null}
+        </View>
+        {right ?? null}
       </View>
-      {right ?? null}
-    </View>
+      <TopBandSpacer />
+    </>
   );
 }
 

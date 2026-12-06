@@ -818,6 +818,12 @@ export const catalog: MessageCatalog = {
       "value": "En approuvant, l’image est récupérée une fois, vérifiée, puis enregistrée dans la bibliothèque de l’équipe."
     }
   ],
+  "huddles.bar.connecting": [
+    {
+      "type": 0,
+      "value": "Connexion"
+    }
+  ],
   "huddles.control.live": [
     {
       "type": 0,
@@ -834,6 +840,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Impossible d'attribuer cette touche. Elle est réservée pour démarrer, rejoindre ou quitter un huddle."
+    }
+  ],
+  "mobile.huddleBand.cancel": [
+    {
+      "type": 0,
+      "value": "Annuler"
     }
   ],
   "settings.appearance.jumpBackdrop": [

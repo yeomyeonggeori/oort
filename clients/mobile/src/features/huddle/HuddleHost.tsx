@@ -1,14 +1,14 @@
 import type {Directory} from '@momo/core/features/workspace/directory';
-import React, {useEffect, useRef, useState} from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
+import {StyleSheet, View, type LayoutChangeEvent} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {useStyles} from '../../design/theme';
-import {font, radius, space, type Palette} from '../../design/tokens';
+import {space} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {CONV} from '../conversation/convDesign';
 import {AudioRouteSheet, routeNameKey} from './AudioRouteSheet';
-import {HuddleBand} from './HuddleBand';
+import {BAND, HuddleBand} from './HuddleBand';
 import {HuddleCallScreen} from './HuddleCallScreen';
+import {HuddleNoticeBanner, type HuddleNoticeContent} from './HuddleNoticeBanner';
 import {bandShownFor} from './callModel';
 import {useHuddlePeers, useOptionalHuddleCall} from './huddleCallSession';
 import {openSystemSettings} from './HuddleRoot';
@@ -16,12 +16,27 @@ import {openSystemSettings} from './HuddleRoot';
 /** 알림 줄이 스스로 걷히는 시간. 사람이 읽을 만큼이고, 목록 위에 오래 남아 가리지 않는다. */
 export const NOTICE_MS = 6_000;
 
+/** 띠가 화면 머리 아래에서 차지하는 세로 자리(위 틈 + 띠 높이 + 아래 틈). 띠가 없으면 0. */
+export function huddleBandClearance(shown: boolean, bandHeight: number = BAND.height): number {
+  if (!shown) return 0;
+  return space.sm + Math.max(BAND.height, bandHeight) + space.sm;
+}
+
+/** 띠가 서 있을 때 알림 줄의 시작 y(pt). 띠가 서면 띠 바로 아래, 없으면 띠 자리(머리 아래). */
+export function bandNoticeTop(
+  bandTop: number,
+  showBand: boolean,
+  bandHeight: number = BAND.height,
+): number {
+  return showBand ? bandTop + Math.max(BAND.height, bandHeight) : bandTop;
+}
+
 /**
  * 셸에 하나 서는 허들 표면: 통화 띠 + 통화 화면 + 소리 나갈 곳 시트 + 알림 줄(#2768, 시안 19 U4 · U9-6).
  *
  * 공급자가 없거나 런타임이 없는 판이면 **아무것도 그리지 않는다**(없는 기능은 말하지 않는다). 띠는 통화가 열린 대화가 아닌 곳에서만 선다
- * (그 대화에서는 머리의 칩이 같은 일을 한다, `bandShownFor`). 띠는 머리 줄 바로 아래에 뜬다 — 목록을 밀어내지 않고 위에 뜨는 것이라
- * 머리 아래 첫 줄을 가린다는 점은 2단계가 실제 통화로 한 번 더 재서 정한다(핸드오프 ⑦).
+ * (그 대화에서는 머리의 칩이 같은 일을 한다, `bandShownFor`). 셸이 지금 열린 화면의 측정된 머리 높이(`headerHeight`)를 넘겨 띠가 그 머리
+ * 바로 아래에 서고, 화면 쪽은 `huddleBandClearance`만큼 비켜 서서 첫 줄을 가리지 않는다.
  */
 export function HuddleHost({
   openChannelId,
@@ -30,6 +45,7 @@ export function HuddleHost({
   onOpenChannel,
   openSettings = openSystemSettings,
   headerHeight = CONV.headHeight,
+  onBandHeightChange,
   initialSoundOpen = false,
 }: {
   /** 지금 열린 대화(없으면 홈 · 받은함 같은 곳). */
@@ -38,7 +54,10 @@ export function HuddleHost({
   directory: Directory;
   onOpenChannel: (channelId: string, title: string) => void;
   openSettings?: () => void;
+  /** 지금 열린 화면의 머리 높이(안전 영역 제외 pt). 셸이 측정값을 넘긴다. */
   headerHeight?: number;
+  /** 띠의 실제 높이가 바뀔 때 셸에 알려 목록 비켜 서기 값과 맞춘다. */
+  onBandHeightChange?: (height: number) => void;
   /** 소리 나갈 곳 시트를 처음부터 열어 둔다(캡처 표면의 시작값 — 앱은 늘 닫힌 채 시작한다). */
   initialSoundOpen?: boolean;
 }): React.JSX.Element | null {
@@ -47,6 +66,16 @@ export function HuddleHost({
   const formatMessage = useFormatMessage();
   const insets = useSafeAreaInsets();
   const [soundOpen, setSoundOpen] = useState(initialSoundOpen);
+  const [bandHeight, setBandHeight] = useState<number>(BAND.height);
+
+  const onBandLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      const next = Math.max(BAND.height, Math.ceil(event.nativeEvent.layout.height));
+      setBandHeight(prev => (prev === next ? prev : next));
+      onBandHeightChange?.(next);
+    },
+    [onBandHeightChange],
+  );
 
   const notice = huddle?.notice ?? null;
   const dismissNotice = huddle?.dismissNotice;
@@ -69,19 +98,24 @@ export function HuddleHost({
   const bandTop = insets.top + headerHeight + space.sm;
   const title = call === null ? '' : huddle.channelTitle(call.channelId);
   const showBand = call !== null && !huddle.callOpen && bandShownFor(call, openChannelId);
+  const callScreenOpen = call !== null && callLive && huddle.callOpen;
+  const noticeContent: HuddleNoticeContent | null =
+    notice === null
+      ? null
+      : {
+          text: formatMessage(notice.key),
+          dismissLabel: formatMessage('common.action.close'),
+          onDismiss: huddle.dismissNotice,
+        };
 
   return (
     <>
-      {notice === null ? null : (
-        <NoticeLine
-          top={bandTop}
-          text={formatMessage(notice.key)}
-          dismissLabel={formatMessage('common.action.close')}
-          onDismiss={huddle.dismissNotice}
-        />
-      )}
       {call !== null && showBand ? (
-        <View pointerEvents="box-none" style={[hostStyles.band, {top: bandTop}]} testID="huddle-band-host">
+        <View
+          onLayout={onBandLayout}
+          pointerEvents="box-none"
+          style={[hostStyles.band, {top: bandTop}]}
+          testID="huddle-band-host">
           <HuddleBand
             call={call}
             title={title}
@@ -94,6 +128,12 @@ export function HuddleHost({
           />
         </View>
       ) : null}
+      {noticeContent !== null && !callScreenOpen ? (
+        <HuddleNoticeBanner
+          notice={noticeContent}
+          floatingTop={bandNoticeTop(bandTop, showBand, bandHeight)}
+        />
+      ) : null}
       {call !== null && callLive ? (
         <HuddleCallScreen
           open={huddle.callOpen}
@@ -104,6 +144,7 @@ export function HuddleHost({
           peers={peers}
           routeLabel={formatMessage(routeNameKey(call.route))}
           bandTop={bandTop}
+          notice={callScreenOpen ? noticeContent : null}
           readInputLevel={huddle.readInputLevel}
           onCollapse={() => huddle.setCallOpen(false)}
           onToggleMute={() => void huddle.toggleMicrophone()}
@@ -129,51 +170,3 @@ export function HuddleHost({
 const hostStyles = StyleSheet.create({
   band: {position: 'absolute', left: space.md, right: space.md, zIndex: 10},
 });
-
-function NoticeLine({
-  top,
-  text,
-  dismissLabel,
-  onDismiss,
-}: {
-  top: number;
-  text: string;
-  dismissLabel: string;
-  onDismiss: () => void;
-}): React.JSX.Element {
-  const styles = useStyles(buildStyles);
-  return (
-    <View
-      accessible
-      accessibilityRole="alert"
-      accessibilityLabel={text}
-      accessibilityLiveRegion="polite"
-      accessibilityActions={[{name: 'dismiss', label: dismissLabel}]}
-      onAccessibilityAction={event => {
-        if (event.nativeEvent.actionName === 'dismiss') onDismiss();
-      }}
-      onAccessibilityEscape={onDismiss}
-      onTouchEnd={onDismiss}
-      style={[styles.notice, {top}]}
-      testID="huddle-notice">
-      <Text style={styles.noticeText}>{text}</Text>
-    </View>
-  );
-}
-
-const buildStyles = (color: Palette) =>
-  StyleSheet.create({
-    notice: {
-      position: 'absolute',
-      left: space.md,
-      right: space.md,
-      zIndex: 10,
-      paddingHorizontal: space.md,
-      paddingVertical: space.sm,
-      borderRadius: radius.row,
-      backgroundColor: color.warnSurface,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: color.warnBorder,
-    },
-    noticeText: {fontSize: font.meta, lineHeight: 18, color: color.text},
-  });

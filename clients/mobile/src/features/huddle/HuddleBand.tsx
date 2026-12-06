@@ -70,7 +70,7 @@ export function HuddleBand({
           : '';
   const sub =
     kind === 'connecting'
-      ? formatMessage('mobile.huddleBand.connectingHint')
+      ? stateWord
       : kind === 'lost'
         ? formatMessage('mobile.huddleBand.lost')
         : kind === 'alone'
@@ -244,7 +244,7 @@ const buildStyles = (color: Palette) =>
     circleGlyph: {width: huddleIconSize('headphones18'), height: huddleIconSize('headphones18')},
     text: {flex: 1, minWidth: 0},
     title: {fontSize: font.label, lineHeight: line.label, fontWeight: '600', color: color.text},
-    sub: {fontSize: font.meta, lineHeight: 15, color: color.textMuted, fontVariant: ['tabular-nums']},
+    sub: {fontSize: font.meta, lineHeight: line.meta, color: color.textMuted, fontVariant: ['tabular-nums']},
     actions: {flexDirection: 'row', alignItems: 'center', gap: space.sm},
   });
 

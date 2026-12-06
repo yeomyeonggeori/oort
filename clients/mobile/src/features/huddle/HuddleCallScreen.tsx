@@ -16,13 +16,15 @@ import {EASE_OUT, FLING_OUT} from '../../design/motion';
 import {usePalette, useStyles} from '../../design/theme';
 import {HEAD_MAX_SCALE} from '../../design/atoms';
 import {HuddleRoundButton, PressSurface} from '../../design/huddleParts';
-import {ds2Radius, font, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {circleLook} from '../../design/sheetModel';
+import {ds2Radius, font, line, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useDismissOnEntry} from '../../lib/useDismissOnEntry';
 import {useNow} from '../../lib/useNow';
 import {useReduceMotionRef} from '../../lib/useReduceMotion';
 import {Avatar} from '../conversation/Avatar';
 import {BAND} from './HuddleBand';
+import {HuddleNoticeBanner, type HuddleNoticeContent} from './HuddleNoticeBanner';
 import {
   CALL_CLOSE_MS,
   CALL_OPEN_MS,
@@ -63,6 +65,7 @@ export function HuddleCallScreen({
   peers,
   routeLabel,
   bandTop,
+  notice = null,
   readInputLevel,
   onCollapse,
   onToggleMute,
@@ -81,6 +84,8 @@ export function HuddleCallScreen({
   routeLabel: string;
   /** 띠가 서 있던 자리의 위 끝(화면 위에서 pt) — 여기서 자라 올라온다. */
   bandTop: number;
+  /** 통화 화면이 열린 동안 생긴 안내(마이크 켜기 실패 등) — 단추 줄 바로 위에 선다. */
+  notice?: HuddleNoticeContent | null;
   readInputLevel: () => number;
   onCollapse: () => void;
   onToggleMute: () => void;
@@ -210,7 +215,11 @@ export function HuddleCallScreen({
           label={formatMessage('mobile.huddleCall.mySound')}
         />
 
-        <View style={[styles.controls, {paddingBottom: Math.max(insets.bottom, space.lg)}]}>
+        {notice === null ? null : <HuddleNoticeBanner notice={notice} />}
+
+        <View
+          style={[styles.controls, {paddingBottom: Math.max(insets.bottom, space.lg)}]}
+          testID="huddle-call-controls">
           <Tile
             icon={muted ? 'micOff24' : 'mic24'}
             label={formatMessage('mobile.huddleCall.micTile')}
@@ -325,7 +334,7 @@ function MySound({
       <Text maxFontSizeMultiplier={HEAD_MAX_SCALE} style={styles.meLabel}>
         {label}
       </Text>
-      <View style={styles.track} importantForAccessibility="no">
+      <View style={styles.track} importantForAccessibility="no" testID="huddle-call-sound-track">
         <View style={[styles.fill, {width: `${Math.round(level * 100)}%`}]} />
       </View>
     </View>
@@ -364,7 +373,9 @@ function Tile({
       onPress={onPress}
       style={styles.tile}
       testID={testID}>
-      <View style={[styles.tileCircle, danger || selected ? styles.tileCircleDanger : null]}>
+      <View
+        style={[styles.tileCircle, danger || selected ? styles.tileCircleDanger : null]}
+        testID={`${testID}-circle`}>
         {hash ? (
           <Image source={HOME_ICONS.hash} style={[styles.hashGlyph, {tintColor: ink}]} />
         ) : icon === undefined ? null : (
@@ -398,8 +409,8 @@ const buildStyles = (color: Palette) =>
     header: {flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.md, paddingTop: space.md, paddingBottom: space.xs + 2},
     collapseSpacer: {width: TOUCH_TARGET, height: TOUCH_TARGET},
     headerText: {flex: 1, minWidth: 0, alignItems: 'center'},
-    headerTitle: {fontSize: font.body, lineHeight: 22, fontWeight: '600', color: color.text},
-    headerSub: {fontSize: font.meta, lineHeight: 16, color: color.textMuted, fontVariant: ['tabular-nums']},
+    headerTitle: {fontSize: font.body, lineHeight: line.body, fontWeight: '600', color: color.text},
+    headerSub: {fontSize: font.meta, lineHeight: line.meta, color: color.textMuted, fontVariant: ['tabular-nums']},
     grid: {
       flexDirection: 'row',
       flexWrap: 'wrap',
@@ -415,13 +426,21 @@ const buildStyles = (color: Palette) =>
       borderColor: 'transparent',
       borderRadius: ds2Radius.pill,
     },
-    name: {fontSize: font.label, lineHeight: 17, color: color.text, textAlign: 'center'},
-    state: {fontSize: font.caption, lineHeight: 14, fontWeight: '600'},
+    name: {fontSize: font.label, lineHeight: line.label, color: color.text, textAlign: 'center'},
+    state: {fontSize: font.caption, lineHeight: line.caption, fontWeight: '600'},
     stateSpeaking: {color: color.ok},
     stateMuted: {color: color.textMuted},
     me: {flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg + 2, paddingBottom: space.md},
-    meLabel: {fontSize: font.meta, color: color.textMuted},
-    track: {flex: 1, height: space.xs, borderRadius: ds2Radius.pill, backgroundColor: color.surfaceMuted, overflow: 'hidden'},
+    meLabel: {fontSize: font.meta, lineHeight: line.meta, color: color.textMuted},
+    track: {
+      flex: 1,
+      height: space.sm,
+      borderRadius: ds2Radius.pill,
+      backgroundColor: circleLook(color).fill,
+      borderWidth: 1,
+      borderColor: color.textFaint,
+      overflow: 'hidden',
+    },
     fill: {height: '100%', borderRadius: ds2Radius.pill, backgroundColor: color.text},
     controls: {
       flexDirection: 'row',
@@ -438,10 +457,12 @@ const buildStyles = (color: Palette) =>
       borderRadius: ds2Radius.pill,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: color.surfaceMuted,
+      backgroundColor: circleLook(color).fill,
+      borderWidth: 1,
+      borderColor: color.textFaint,
     },
-    tileCircleDanger: {backgroundColor: color.dangerSurface},
+    tileCircleDanger: {backgroundColor: color.dangerSurface, borderColor: color.danger},
     hashGlyph: {width: HOME_ICON_SIZE.hash, height: HOME_ICON_SIZE.hash},
-    tileLabel: {fontSize: font.meta, color: color.text},
-    tileValue: {fontSize: font.caption, color: color.textMuted},
+    tileLabel: {fontSize: font.meta, lineHeight: line.meta, color: color.text, textAlign: 'center'},
+    tileValue: {fontSize: font.caption, lineHeight: line.caption, color: color.textMuted, textAlign: 'center'},
   });

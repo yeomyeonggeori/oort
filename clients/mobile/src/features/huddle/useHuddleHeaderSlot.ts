@@ -1,5 +1,4 @@
 import {useCallback, useMemo} from 'react';
-import {Alert} from 'react-native';
 import {uuidEq} from '@momo/core/lib/api';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {
@@ -10,18 +9,10 @@ import {
   type HuddleHeaderSlot,
 } from './callModel';
 import {useHuddlePeers, useOptionalHuddleCall} from './huddleCallSession';
+import {alertConfirmSwitch, confirmAndStartOrJoin, type ConfirmSwitch} from './huddleSwitch';
 import {useChannelHuddle} from './useChannelHuddle';
 
-/** 다른 통화 중에 이 대화의 허들 단추를 눌렀을 때 한 번 묻는다(시안 19 U9-6). 기본은 시스템 경고창이다. */
-export type ConfirmSwitch = (ask: {title: string; move: string; stay: string}) => Promise<boolean>;
-
-export const alertConfirmSwitch: ConfirmSwitch = ask =>
-  new Promise<boolean>(resolve => {
-    Alert.alert(ask.title, undefined, [
-      {text: ask.stay, style: 'cancel', onPress: () => resolve(false)},
-      {text: ask.move, onPress: () => resolve(true)},
-    ]);
-  });
+export {alertConfirmSwitch, type ConfirmSwitch} from './huddleSwitch';
 
 /**
  * 대화 머리의 허들 자리(`ConversationHeader`의 `huddle`)가 받을 값을 만든다 — #6423 인계 ⑥의 세 모양(쉬는 중 · 열렸지만 안 들어감 ·
@@ -51,26 +42,21 @@ export function useHuddleHeaderSlot({
   const channel = useChannelHuddle(channelId, {enabled: !agentDm && (huddle?.available ?? false)});
   const active = channel.active;
   const status = channel.status;
-  const startOrJoin = huddle?.startOrJoin;
   const callNow = huddle?.call ?? null;
   const setCallOpen = huddle?.setCallOpen;
   const toggleMicrophone = huddle?.toggleMicrophone;
   const leave = huddle?.leave;
-  const channelTitle = huddle?.channelTitle;
 
   const request = useCallback(async () => {
-    if (!startOrJoin || offline) return;
-    if (callNow !== null && callNow.phase !== 'lost' && !uuidEq(callNow.channelId, channelId)) {
-      const title = channelTitle?.(callNow.channelId) ?? '';
-      const move = await confirmSwitch({
-        title: formatMessage('mobile.huddleSwitch.title', {channel: title}),
-        move: formatMessage('mobile.huddleSwitch.move'),
-        stay: formatMessage('mobile.huddleSwitch.stay'),
-      });
-      if (!move) return;
-    }
-    await startOrJoin(channelId, active);
-  }, [active, callNow, channelId, channelTitle, confirmSwitch, formatMessage, offline, startOrJoin]);
+    if (huddle === null || offline) return;
+    await confirmAndStartOrJoin({
+      huddle,
+      channelId,
+      active,
+      formatMessage,
+      confirmSwitch,
+    });
+  }, [active, channelId, confirmSwitch, formatMessage, huddle, offline]);
 
   return useMemo((): HuddleHeaderSlot | undefined => {
     if (huddle === null || !huddle.available || agentDm) return undefined;

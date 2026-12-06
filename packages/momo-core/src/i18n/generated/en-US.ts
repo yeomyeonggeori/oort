@@ -18975,18 +18975,6 @@ export const catalog: MessageCatalog = {
       "value": "Cancel"
     }
   ],
-  "mobile.huddleBand.connectingHint": [
-    {
-      "type": 0,
-      "value": "No sound yet. You can cancel."
-    }
-  ],
-  "mobile.huddleBand.listenHint": [
-    {
-      "type": 0,
-      "value": "You can listen. Allow the microphone in Settings."
-    }
-  ],
   "mobile.huddleBand.lost": [
     {
       "type": 0,
@@ -19016,12 +19004,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Open call screen"
-    }
-  ],
-  "mobile.huddleBand.reconnectingHint": [
-    {
-      "type": 0,
-      "value": "It reconnects on its own for 15 seconds."
     }
   ],
   "mobile.huddleBand.rejoin": [
@@ -19096,12 +19078,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Leave"
-    }
-  ],
-  "mobile.huddleCall.me": [
-    {
-      "type": 0,
-      "value": "You"
     }
   ],
   "mobile.huddleCall.micOff": [
