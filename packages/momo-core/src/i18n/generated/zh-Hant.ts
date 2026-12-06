@@ -1787,6 +1787,48 @@ export const catalog: MessageCatalog = {
       "value": "工作區的任何正式成員都可以在瀏覽頻道中找到並加入。"
     }
   ],
+  "timeline.memberPanel.headingAgents": [
+    {
+      "type": 0,
+      "value": "代理"
+    }
+  ],
+  "timeline.memberPanel.headingOffline": [
+    {
+      "type": 0,
+      "value": "離線"
+    }
+  ],
+  "timeline.memberPanel.headingOnline": [
+    {
+      "type": 0,
+      "value": "在線"
+    }
+  ],
+  "timeline.memberPanel.headingOtherAgents": [
+    {
+      "type": 0,
+      "value": "其他代理"
+    }
+  ],
+  "timeline.memberPanel.headingPeople": [
+    {
+      "type": 0,
+      "value": "連線狀態未知"
+    }
+  ],
+  "timeline.memberPanel.headingSuspended": [
+    {
+      "type": 0,
+      "value": "已暫停存取"
+    }
+  ],
+  "timeline.memberPanel.headingWorking": [
+    {
+      "type": 0,
+      "value": "處理中的代理"
+    }
+  ],
   "timeline.memberPanel.phaseApproval": [
     {
       "type": 0,

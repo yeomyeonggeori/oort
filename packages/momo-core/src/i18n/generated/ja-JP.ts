@@ -1775,6 +1775,48 @@ export const catalog: MessageCatalog = {
       "value": "ワークスペースの正式メンバーなら誰でも、チャンネル一覧から見つけて参加できます。"
     }
   ],
+  "timeline.memberPanel.headingAgents": [
+    {
+      "type": 0,
+      "value": "エージェント"
+    }
+  ],
+  "timeline.memberPanel.headingOffline": [
+    {
+      "type": 0,
+      "value": "オフライン"
+    }
+  ],
+  "timeline.memberPanel.headingOnline": [
+    {
+      "type": 0,
+      "value": "オンライン"
+    }
+  ],
+  "timeline.memberPanel.headingOtherAgents": [
+    {
+      "type": 0,
+      "value": "その他のエージェント"
+    }
+  ],
+  "timeline.memberPanel.headingPeople": [
+    {
+      "type": 0,
+      "value": "接続状況不明"
+    }
+  ],
+  "timeline.memberPanel.headingSuspended": [
+    {
+      "type": 0,
+      "value": "利用停止"
+    }
+  ],
+  "timeline.memberPanel.headingWorking": [
+    {
+      "type": 0,
+      "value": "作業中のエージェント"
+    }
+  ],
   "timeline.memberPanel.phaseApproval": [
     {
       "type": 0,

@@ -1880,6 +1880,48 @@ export const catalog: MessageCatalog = {
       "value": "Tout membre à part entière de l'espace de travail peut le trouver dans le navigateur de canaux et le rejoindre."
     }
   ],
+  "timeline.memberPanel.headingAgents": [
+    {
+      "type": 0,
+      "value": "Agents"
+    }
+  ],
+  "timeline.memberPanel.headingOffline": [
+    {
+      "type": 0,
+      "value": "Hors ligne"
+    }
+  ],
+  "timeline.memberPanel.headingOnline": [
+    {
+      "type": 0,
+      "value": "En ligne"
+    }
+  ],
+  "timeline.memberPanel.headingOtherAgents": [
+    {
+      "type": 0,
+      "value": "Autres agents"
+    }
+  ],
+  "timeline.memberPanel.headingPeople": [
+    {
+      "type": 0,
+      "value": "Présence inconnue"
+    }
+  ],
+  "timeline.memberPanel.headingSuspended": [
+    {
+      "type": 0,
+      "value": "Accès suspendu"
+    }
+  ],
+  "timeline.memberPanel.headingWorking": [
+    {
+      "type": 0,
+      "value": "Agents en cours"
+    }
+  ],
   "timeline.memberPanel.phaseApproval": [
     {
       "type": 0,

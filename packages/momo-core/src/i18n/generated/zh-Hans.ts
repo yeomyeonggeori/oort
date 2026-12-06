@@ -1787,6 +1787,48 @@ export const catalog: MessageCatalog = {
       "value": "工作区的任何正式成员都可以在浏览频道中找到并加入。"
     }
   ],
+  "timeline.memberPanel.headingAgents": [
+    {
+      "type": 0,
+      "value": "智能体"
+    }
+  ],
+  "timeline.memberPanel.headingOffline": [
+    {
+      "type": 0,
+      "value": "离线"
+    }
+  ],
+  "timeline.memberPanel.headingOnline": [
+    {
+      "type": 0,
+      "value": "在线"
+    }
+  ],
+  "timeline.memberPanel.headingOtherAgents": [
+    {
+      "type": 0,
+      "value": "其他智能体"
+    }
+  ],
+  "timeline.memberPanel.headingPeople": [
+    {
+      "type": 0,
+      "value": "连接状态未知"
+    }
+  ],
+  "timeline.memberPanel.headingSuspended": [
+    {
+      "type": 0,
+      "value": "已暂停访问"
+    }
+  ],
+  "timeline.memberPanel.headingWorking": [
+    {
+      "type": 0,
+      "value": "处理中的智能体"
+    }
+  ],
   "timeline.memberPanel.phaseApproval": [
     {
       "type": 0,

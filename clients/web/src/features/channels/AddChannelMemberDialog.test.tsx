@@ -11,6 +11,7 @@ import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
+import { compileTokensCss } from "@/design/appearance/compileTokensTestKit";
 import { koreanLocale } from "@/testing/koLocale";
 import { AddChannelMemberProvider } from "./AddChannelMemberDialog";
 import { useOpenAddChannelMember } from "./useAddChannelMember";
@@ -258,5 +259,18 @@ describe("AddChannelMemberDialog (#5800): 공용 목록 줄(StaticListRow) · �
     expect(document.querySelector('[data-testid="add-member-agents"] h2')?.textContent).toBe(
       "Agents 1"
     );
+  });
+
+  it("설명 문장은 어절 단위로 줄바꿈하고(break-keep) 긴 채널 이름은 넘치지 않는다(wrap-break-word, #6486)", async () => {
+    await mountAndOpen(ko);
+
+    const desc = document.querySelector<HTMLElement>('[data-testid="add-member-description"]')!;
+    expect(desc).not.toBeNull();
+    expect(desc.className.split(/\s+/)).toContain("break-keep");
+    expect(desc.className.split(/\s+/)).toContain("wrap-break-word");
+
+    const css = await compileTokensCss(desc.className.split(/\s+/).filter(Boolean));
+    expect(css).toContain("word-break: keep-all");
+    expect(css).toContain("overflow-wrap: break-word");
   });
 });
