@@ -276,6 +276,11 @@ pub struct AppState {
     /// references across projections, realtime frames, history/replies reads, and batch resolve
     /// (every requested id gets an empty list), while origin recording and audit rows continue.
     pub message_refs_enabled: bool,
+    /// ADR-0221 (#6454) — the operator's switch for group DM creation and rename
+    /// (`POST …/dms/groups`, `PATCH …/dms/{ch}`). **Off** by default, read once at start-up
+    /// (`MOMO_GROUP_DM_ENABLED=true` opens it); off, neither route is mounted and both answer
+    /// the same 404 as an unknown path. Stays off in production until rate limits land (server-1b).
+    pub group_dm_enabled: bool,
     /// Set by [`scheduler::start`] when the tick **refused** its database role (a superuser or
     /// BYPASSRLS pool). The scheduled-message routes then answer 503 `scheduler_disabled` like an
     /// operator's off switch: a server that will not send a schedule must not accept one
@@ -466,6 +471,7 @@ impl AppState {
             login_by_workspace_name: true,
             attachment_list_enabled: true,
             message_refs_enabled: true,
+            group_dm_enabled: false,
             scheduler_blocked: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             attachment_reclaim_touched: Arc::new(attachment_reclaim::TouchedWorkspaces::default()),
             status_reaction_touched: Arc::new(
@@ -883,6 +889,12 @@ impl AppState {
     /// Set the structured message reference display switch (ADR-0226 D10). Default: on.
     pub fn with_message_refs_enabled(mut self, enabled: bool) -> Self {
         self.message_refs_enabled = enabled;
+        self
+    }
+
+    /// Set the group DM creation and rename switch (ADR-0221, #6454). Default: off.
+    pub fn with_group_dm_enabled(mut self, enabled: bool) -> Self {
+        self.group_dm_enabled = enabled;
         self
     }
 
@@ -2515,6 +2527,24 @@ pub fn build_app(state: AppState) -> Router {
     } else {
         protected
     };
+    // ADR-0221 D2 · D3 (#6454) — group DM create and rename. Human-only twice over
+    // (absent from `required_agent_scope`, `work_host_auth`, and dev-token allow-lists;
+    // `require_human` runs first inside each handler). Mounted only while
+    // `MOMO_GROUP_DM_ENABLED=true` (default off until server-1b rate limits land): off,
+    // both paths are absent from the router and answer the same 404 as an unknown path.
+    let protected = if state.group_dm_enabled {
+        protected
+            .route(
+                "/v1/workspaces/{ws}/dms/groups",
+                post(routes::dms::create_group),
+            )
+            .route(
+                "/v1/workspaces/{ws}/dms/{ch}",
+                patch(routes::dms::rename_group),
+            )
+    } else {
+        protected
+    };
     let protected = protected.route_layer(axum::middleware::from_fn_with_state(
         state.clone(),
         auth::require_principal,
@@ -2859,7 +2889,12 @@ mod tests {
             "test-secret".to_string(),
             "ws://127.0.0.1:8000/connection/websocket".to_string(),
         );
-        let _router = build_app(state);
+        assert!(
+            !state.group_dm_enabled,
+            "group DM routes must default off until server-1b rate limits land"
+        );
+        let _router_off = build_app(state.clone());
+        let _router_on = build_app(state.with_group_dm_enabled(true));
     }
 
     /// #6117: the worker-facing answer is the api's exact runtime value. Changing the shared table or

@@ -1,5 +1,5 @@
 -- =============================================================================
--- 203_model_vault_envelope.sql — #6456 (ADR-0228 D4 금1 ①)
+-- 204_model_vault_envelope.sql — #6456 (ADR-0228 D4 금1 ①)
 --
 -- 모델 키 새 봉투(형식 2) 저장 칸을 기존 세 표에 가산한다:
 --   * provider_link           (039, 설치 전역 기본 팀 키, app.provider_link_admin RLS)

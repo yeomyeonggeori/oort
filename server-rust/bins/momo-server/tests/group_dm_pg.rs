@@ -1,0 +1,2617 @@
+//! #6454 (그1) / ADR-0221 D1~D5 · D8 · D11 · D14 — 그룹 DM 만들기 본체 · 재시도 안전 · 10명 상한.
+//!
+//! 실제 격리 PostgreSQL 18(`momo_app` NOBYPASSRLS 역할 · 두 워크스페이스)에서 #6454 수용 기준
+//! 전체를 검증한다.
+//!
+//! ```text
+//! DATABASE_URL=postgres://momo:momo@127.0.0.1:<port>/momo \
+//!   cargo test --manifest-path server-rust/Cargo.toml -p momo-server \
+//!     --test group_dm_pg -- --ignored --test-threads=1 --nocapture
+//! ```
+//!
+//! | test | revert that makes it red |
+//! |---|---|
+//! | `create_group_dm_recipient_bounds_and_uniform_404_and_agent_refusals` | `validate_group_dm_recipient_count`, `AgentsNotSupportedYet`, or workspace-role guest check removed |
+//! | `create_group_dm_retry_idempotency_concurrency_fingerprint_and_replay_guards` | drop `request_fingerprint` comparison (`group_dm_request_conflict`) or `archived \|\| !actor_live` check (`group_dm_replay_unavailable`) |
+//! | `create_group_dm_mid_tx_failure_leaves_zero_channels_and_memberships` | split create across separate transactions |
+//! | `one_to_one_golden_response_and_concurrent_send_open_deadlock_free` | add `isGroup` to 1:1 `POST …/dms`, mutate 1:1 `dm_key`, or break `channel_seq` lock ordering |
+//! | `member_cap_10_enforced_by_api_and_direct_sql_trigger_concurrent_and_single_statement` | `DROP TRIGGER membership_dm_member_cap_trg ON membership` (all three direct SQL refusals assert SQLSTATE `23514` and trigger message) |
+//! | `human_only_enforced_by_middleware_and_direct_handler_calls` | add `/dms/groups` to `required_agent_scope` or remove `require_human` in `create_group`/`rename_group` |
+//! | `rename_group_dm_validation_precedence_audit_system_line_and_clear` | swap participant check (404) after 1:1 check (400), drop Cc/Cf guard, skip audit/system line, or store raw name in audit detail |
+//! | `empty_group_dm_hidden_from_non_creators_until_first_readable_message` | remove D8 `dm_is_group(c) AND last_readable_seq = 0` predicate from `list_direct_messages` / `list_workspace_channels_within` / `list_read_state_projection` / `judge_targets` |
+//! | `dm_is_group_truth_table_and_is_group_dto_projection` | alter `dm_is_group` prefix or cumulative membership rule, or omit `isGroup` from DM/channel list |
+//! | `group_dm_memory_exclusion_and_count2_branch_alignment_on_shrunk_group` | drop `NOT dm_is_group(c)` from `hosted_connection_channel_ids_before_dm_admission` / `list_hosted_agent_dms_in_tx` / `dm_agent_message_visible` |
+//! | `admin_channel_member_routes_refuse_1to1_and_group_dm_with_404_and_switch_off_contract` | mount group DM routes when `group_dm_enabled == false`, or widen admin channel member routes to `kind = 'dm'` |
+
+mod common;
+
+use std::collections::BTreeSet;
+
+use axum::extract::{Path as AxPath, State as AxState};
+use axum::{Extension, Json};
+use common::{serve_state_with_connect_info, DEFAULT_REALTIME_URL, TEST_JWT_SECRET, TEST_PASSWORD};
+use momo_agent::hosted_dm::{list_hosted_agent_dms_in_tx, load_hosted_dm_connection_in_tx};
+use momo_agent::memory as mem;
+use momo_agent::memory_items::{self as mem_items, NewItem};
+use momo_agent::memory_suggest as mem_suggest;
+use momo_agent::{create_agent_run_in_tx, NewAgentRun, RunTrigger};
+use momo_auth::dev_token::{issue_dev_card_in_tx, DevTool, NewDevCard, DEV_SCOPES, FIXED_POLICY};
+use momo_auth::{Principal, PrincipalKind};
+use momo_db::sqlx;
+use momo_db::{with_tenant_tx, DbError, PgPool};
+use momo_messaging::{send_message_in_tx, NewMessage};
+use momo_push::{judge_targets, PushReason};
+use momo_server::dto::CreateGroupDirectMessageRequest;
+use momo_server::routes::dms as dm_routes;
+use momo_server::AppState;
+use momo_test_support::{
+    ensure_schema_and_roles, momo_app_pool, momo_notifier_pool, momo_worker_pool, superuser_pool,
+    test_lock,
+};
+use reqwest::Method;
+use serde_json::{json, Value};
+use uuid::Uuid;
+
+// ---------------------------------------------------------------------------
+// Test harness
+// ---------------------------------------------------------------------------
+
+struct World {
+    su: PgPool,
+    app: PgPool,
+    state: AppState,
+    base: String,
+    http: reqwest::Client,
+}
+
+#[derive(Clone)]
+struct Person {
+    id: Uuid,
+    token: String,
+}
+
+impl World {
+    async fn boot(group_dm_enabled: bool) -> World {
+        ensure_schema_and_roles();
+        let su = superuser_pool().await;
+        let app = momo_app_pool().await;
+        let state = AppState::new(
+            app.clone(),
+            TEST_JWT_SECRET.to_string(),
+            DEFAULT_REALTIME_URL.to_string(),
+        )
+        .with_group_dm_enabled(group_dm_enabled);
+        let base = serve_state_with_connect_info(state.clone()).await;
+        World {
+            su,
+            app,
+            state,
+            base,
+            http: reqwest::Client::new(),
+        }
+    }
+
+    fn url(&self, path: impl AsRef<str>) -> String {
+        format!("{}{}", self.base, path.as_ref())
+    }
+
+    async fn workspace(&self, hint: &str) -> Uuid {
+        let ws = Uuid::new_v4();
+        sqlx::query("INSERT INTO workspace (id, slug, name) VALUES ($1, $2, $2)")
+            .bind(ws)
+            .bind(format!("{hint}-{ws}"))
+            .execute(&self.su)
+            .await
+            .expect("seed workspace");
+        ws
+    }
+
+    async fn human(&self, ws: Uuid, role: &str, name: &str) -> Person {
+        let id = Uuid::new_v4();
+        let email = format!("{id}@example.test");
+        let handle = format!("u{}", &id.simple().to_string()[..10]);
+        sqlx::query(
+            "INSERT INTO member (id, workspace_id, kind, display_name, handle) \
+             VALUES ($1, $2, 'human', $3, $4)",
+        )
+        .bind(id)
+        .bind(ws)
+        .bind(name)
+        .bind(&handle)
+        .execute(&self.su)
+        .await
+        .expect("seed human member");
+        sqlx::query(
+            "INSERT INTO human (member_id, workspace_id, email, email_verified, password_hash) \
+             VALUES ($1, $2, $3, true, momo_password_hash($4))",
+        )
+        .bind(id)
+        .bind(ws)
+        .bind(&email)
+        .bind(TEST_PASSWORD)
+        .execute(&self.su)
+        .await
+        .expect("seed human auth");
+        sqlx::query(
+            "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+             VALUES ($1, $2, $3::membership_role)",
+        )
+        .bind(ws)
+        .bind(id)
+        .bind(role)
+        .execute(&self.su)
+        .await
+        .expect("seed workspace_membership");
+
+        let token = common::login(&self.http, &self.base, ws, &email).await;
+        Person { id, token }
+    }
+
+    async fn seed_agent(
+        &self,
+        ws: Uuid,
+        owner: Uuid,
+        name: &str,
+        invocation_scope: &str,
+        is_personal: bool,
+        paused: bool,
+    ) -> Uuid {
+        let id = Uuid::new_v4();
+        let handle = format!("ag{}", &id.simple().to_string()[..10]);
+        sqlx::query(
+            "INSERT INTO member (id, workspace_id, kind, display_name, handle) \
+             VALUES ($1, $2, 'agent', $3, $4)",
+        )
+        .bind(id)
+        .bind(ws)
+        .bind(name)
+        .bind(&handle)
+        .execute(&self.su)
+        .await
+        .expect("seed agent member");
+        let subscription_harness: Option<&str> = if invocation_scope == "owner_only" {
+            Some(if is_personal { "claude_code" } else { "codex" })
+        } else {
+            None
+        };
+        sqlx::query(
+            "INSERT INTO agent \
+               (member_id, workspace_id, model, base_url, max_concurrent_runs, max_run_steps, \
+                owner_human_id, invocation_scope, subscription_harness, personal_agent) \
+             VALUES ($1, $2, 'hermes-agent', 'https://gateway.invalid/v1', 2, 50, $3, $4, $5, $6)",
+        )
+        .bind(id)
+        .bind(ws)
+        .bind(owner)
+        .bind(invocation_scope)
+        .bind(subscription_harness)
+        .bind(is_personal)
+        .execute(&self.su)
+        .await
+        .expect("seed agent row");
+        sqlx::query(
+            "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+             VALUES ($1, $2, 'member')",
+        )
+        .bind(ws)
+        .bind(id)
+        .execute(&self.su)
+        .await
+        .expect("seed agent workspace_membership");
+        sqlx::query(
+            "INSERT INTO agent_profile (workspace_id, agent_member_id, updated_by, paused) \
+             VALUES ($1, $2, $3, $4) \
+             ON CONFLICT (agent_member_id) DO UPDATE SET paused = EXCLUDED.paused",
+        )
+        .bind(ws)
+        .bind(id)
+        .bind(owner)
+        .bind(paused)
+        .execute(&self.su)
+        .await
+        .expect("seed agent_profile");
+        id
+    }
+
+    async fn seed_agent_bearer(&self, ws: Uuid, agent_id: Uuid) -> String {
+        let token = format!(
+            "momo_agent_v1.{ws}.{}{}",
+            Uuid::new_v4().simple(),
+            Uuid::new_v4().simple()
+        );
+        sqlx::query(
+            "INSERT INTO token \
+               (workspace_id, kind, actor_member_id, subject_member_id, token_hash, scopes, label) \
+             VALUES ($1, 'agent_bearer', $2, NULL, digest($3::text, 'sha256'), \
+                     ARRAY['messages:write','messages:read']::text[], 'group-dm-test')",
+        )
+        .bind(ws)
+        .bind(agent_id)
+        .bind(&token)
+        .execute(&self.su)
+        .await
+        .expect("seed agent bearer");
+        token
+    }
+
+    async fn seed_work_host(&self, ws: Uuid, owner: Uuid) -> (Uuid, [u8; 32]) {
+        use base64::Engine as _;
+        let host = Uuid::new_v4();
+        let seed: [u8; 32] = [0x42; 32];
+        let public = ed25519_dalek::SigningKey::from_bytes(&seed)
+            .verifying_key()
+            .to_bytes();
+        let pubkey = base64::engine::general_purpose::STANDARD.encode(public);
+        sqlx::query(
+            "INSERT INTO work_host \
+               (id, workspace_id, scope, owner_member_id, type, display_name, public_key, \
+                capabilities, last_seen_at) \
+             VALUES ($1, $2, 'member', $3, 'workd', 'host', $4, '{}'::jsonb, clock_timestamp())",
+        )
+        .bind(host)
+        .bind(ws)
+        .bind(owner)
+        .bind(&pubkey)
+        .execute(&self.su)
+        .await
+        .expect("seed work_host");
+        (host, seed)
+    }
+
+    async fn signed_host_call(
+        &self,
+        method: Method,
+        path: &str,
+        ws: Uuid,
+        host: Uuid,
+        seed: &[u8; 32],
+        body: &[u8],
+    ) -> (u16, String) {
+        let digest = momo_wire::signing::sha256_hex(body);
+        let request_id = Uuid::new_v4();
+        let sent_at_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis() as i64;
+        let payload = momo_wire::signing::request_payload(
+            method.as_str(),
+            path,
+            ws,
+            host,
+            sent_at_ms,
+            &digest,
+            request_id,
+        );
+        let signature = momo_wire::signing::sign_base64(seed, &payload).expect("sign");
+        let resp = self
+            .http
+            .request(method, self.url(path))
+            .header("Authorization", format!("MomoHost {host}"))
+            .header("Content-Type", "application/json")
+            .header("X-Momo-Work-Host-Sent-At", sent_at_ms.to_string())
+            .header("X-Momo-Work-Host-Signature", signature)
+            .header("X-Momo-Work-Host-Request-ID", request_id.to_string())
+            .body(body.to_vec())
+            .send()
+            .await
+            .expect("signed host call");
+        let status = resp.status().as_u16();
+        (status, resp.text().await.unwrap_or_default())
+    }
+
+    async fn seed_dev_token(&self, ws: Uuid, owner: Uuid) -> String {
+        let card = NewDevCard {
+            label: "group-dm-test".to_string(),
+            tool: DevTool::Cli,
+            scopes: DEV_SCOPES.iter().map(|s| s.to_string()).collect(),
+            channel_ids: None,
+            expires_in_days: 7,
+        };
+        let issued = with_tenant_tx(&self.app, ws, move |conn| {
+            Box::pin(async move {
+                issue_dev_card_in_tx(conn, ws, owner, &card, FIXED_POLICY)
+                    .await
+                    .map_err(DbError::from)?
+                    .map_err(|e| DbError::from(sqlx::Error::Protocol(format!("{e:?}"))))
+            })
+        })
+        .await
+        .expect("issue dev token");
+        issued.secret
+    }
+
+    async fn call_raw(
+        &self,
+        method: Method,
+        path: &str,
+        token: Option<&str>,
+        body: Option<Vec<u8>>,
+    ) -> (u16, String) {
+        let mut req = self.http.request(method, self.url(path));
+        if let Some(t) = token {
+            req = req.bearer_auth(t);
+        }
+        if let Some(b) = body {
+            req = req.header("Content-Type", "application/json").body(b);
+        }
+        let resp = req.send().await.expect("http call");
+        let status = resp.status().as_u16();
+        (status, resp.text().await.unwrap_or_default())
+    }
+
+    async fn call_json(
+        &self,
+        method: Method,
+        path: &str,
+        token: &str,
+        body: Option<&Value>,
+    ) -> (u16, Value) {
+        let bytes = body.map(|b| serde_json::to_vec(b).expect("encode json"));
+        let (status, text) = self.call_raw(method, path, Some(token), bytes).await;
+        let json = if text.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_str(&text)
+                .unwrap_or_else(|e| panic!("non-json response ({status}): {text} ({e})"))
+        };
+        (status, json)
+    }
+
+    async fn seed_push_device(&self, ws: Uuid, member: Uuid) -> Uuid {
+        let device = Uuid::new_v4();
+        let token = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO device (id, workspace_id, member_id, platform) \
+             VALUES ($1, $2, $3, 'ios')",
+        )
+        .bind(device)
+        .bind(ws)
+        .bind(member)
+        .execute(&self.su)
+        .await
+        .expect("seed device");
+        sqlx::query(
+            "INSERT INTO push_token (id, workspace_id, device_id, member_id, apns_token, env, topic) \
+             VALUES ($1, $2, $3, $4, $5, 'sandbox', 'com.oort.app')",
+        )
+        .bind(token)
+        .bind(ws)
+        .bind(device)
+        .bind(member)
+        .bind(format!("tok-{}", token.simple()))
+        .execute(&self.su)
+        .await
+        .expect("seed push_token");
+        device
+    }
+
+    async fn dm_count(&self, ws: Uuid) -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM channel WHERE workspace_id = $1 AND kind = 'dm'")
+            .bind(ws)
+            .fetch_one(&self.su)
+            .await
+            .expect("dm count")
+    }
+
+    async fn membership_count(&self, ch: Uuid) -> i64 {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM membership WHERE channel_id = $1 AND left_at IS NULL",
+        )
+        .bind(ch)
+        .fetch_one(&self.su)
+        .await
+        .expect("membership count")
+    }
+
+    async fn approval_count(&self, ws: Uuid) -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM approval WHERE workspace_id = $1")
+            .bind(ws)
+            .fetch_one(&self.su)
+            .await
+            .expect("approval count")
+    }
+}
+
+fn uuid_field(v: &Value, ptr: &str) -> Uuid {
+    Uuid::parse_str(
+        v.pointer(ptr)
+            .and_then(Value::as_str)
+            .unwrap_or_else(|| panic!("missing uuid at {ptr}: {v}")),
+    )
+    .expect("valid uuid")
+}
+
+/// Assert that a `DbError` came specifically from the DM active-member cap
+/// trigger (`SQLSTATE 23514` / `check_violation` + cap message), rather than
+/// any unrelated database error.
+fn assert_dm_member_cap_trigger_error(err: &DbError, context: &str) {
+    let db_err = match err {
+        DbError::Sqlx(sqlx::Error::Database(db_err)) => db_err,
+        other => {
+            panic!("{context}: expected PostgreSQL database error (23514), got {other:?}")
+        }
+    };
+    assert_eq!(
+        db_err.code().as_deref(),
+        Some("23514"),
+        "{context}: expected SQLSTATE 23514 from DM member cap trigger, got code={:?} message={:?}",
+        db_err.code(),
+        db_err.message()
+    );
+    assert!(
+        db_err
+            .message()
+            .contains("dm active member limit exceeded (max 10)"),
+        "{context}: expected DM member cap trigger message, got {:?}",
+        db_err.message()
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 1. Acceptance #1 · #7 · #13 — recipient bounds, uniform 404, agent 400, guest
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB with group_dm migration + bootstrap_roles.sql"]
+async fn create_group_dm_recipient_bounds_and_uniform_404_and_agent_refusals() {
+    let _guard = test_lock().await;
+    let w = World::boot(true).await;
+    let ws = w.workspace("gdm-bounds").await;
+    let ws_other = w.workspace("gdm-other").await;
+
+    let creator = w.human(ws, "member", "만든이").await;
+    let mut peers = Vec::new();
+    for i in 1..=10 {
+        peers.push(w.human(ws, "member", &format!("동료{i}")).await);
+    }
+    let suspended = w.human(ws, "member", "정지됨").await;
+    sqlx::query("UPDATE member SET status = 'suspended' WHERE id = $1")
+        .bind(suspended.id)
+        .execute(&w.su)
+        .await
+        .expect("suspend");
+    let inactive = w.human(ws, "member", "비활성").await;
+    sqlx::query("UPDATE member SET status = 'invited' WHERE id = $1")
+        .bind(inactive.id)
+        .execute(&w.su)
+        .await
+        .expect("mark invited/inactive");
+    let deleted = w.human(ws, "member", "삭제됨").await;
+    sqlx::query("UPDATE member SET deleted_at = now() WHERE id = $1")
+        .bind(deleted.id)
+        .execute(&w.su)
+        .await
+        .expect("delete");
+    let guest = w.human(ws, "guest", "손님").await;
+    let foreign = w.human(ws_other, "member", "다른공간").await;
+
+    let team_agent = w
+        .seed_agent(ws, creator.id, "팀봇", "workspace", false, false)
+        .await;
+    let personal_agent = w
+        .seed_agent(ws, peers[0].id, "개인봇", "owner_only", true, false)
+        .await;
+    let owner_only_agent = w
+        .seed_agent(ws, peers[0].id, "주인전용봇", "owner_only", false, false)
+        .await;
+    let paused_agent = w
+        .seed_agent(ws, creator.id, "멈춘봇", "workspace", false, true)
+        .await;
+
+    let path = format!("/v1/workspaces/{ws}/dms/groups");
+
+    // 1 recipient -> 400; 10 recipients -> 400; 0 recipients -> 400.
+    for (label, ids) in [
+        ("0 recipients", vec![]),
+        ("1 recipient", vec![peers[0].id]),
+        (
+            "10 recipients",
+            peers.iter().map(|p| p.id).collect::<Vec<_>>(),
+        ),
+    ] {
+        let (st, body) = w
+            .call_json(
+                Method::POST,
+                &path,
+                &creator.token,
+                Some(&json!({"memberIds": ids, "clientRequestId": format!("bound-{}", Uuid::new_v4().simple())})),
+            )
+            .await;
+        assert_eq!(st, 400, "{label}: {body}");
+    }
+    assert_eq!(w.dm_count(ws).await, 0);
+
+    // 0 humans (agents only) and any agent id -> uniform 400, 0 rooms / 0 memberships / 0 approvals.
+    let mut agent_bodies = BTreeSet::new();
+    for (label, ids) in [
+        ("0 humans (2 agents)", vec![team_agent, personal_agent]),
+        ("team agent", vec![peers[0].id, team_agent]),
+        ("personal agent", vec![peers[0].id, personal_agent]),
+        ("owner-only agent", vec![peers[0].id, owner_only_agent]),
+        ("paused agent", vec![peers[0].id, paused_agent]),
+    ] {
+        let req_bytes = serde_json::to_vec(&json!({
+            "memberIds": ids,
+            "clientRequestId": format!("ag-{}", Uuid::new_v4().simple()),
+        }))
+        .unwrap();
+        let (st, raw) = w
+            .call_raw(Method::POST, &path, Some(&creator.token), Some(req_bytes))
+            .await;
+        assert_eq!(st, 400, "{label}: {raw}");
+        agent_bodies.insert(raw);
+    }
+    assert_eq!(
+        agent_bodies.len(),
+        1,
+        "all agent rejections must share identical response bytes: {agent_bodies:?}"
+    );
+    assert_eq!(w.dm_count(ws).await, 0);
+    assert_eq!(w.approval_count(ws).await, 0);
+
+    // Self, duplicate, suspended, inactive, deleted, nonexistent, foreign, guest recipient, guest creator
+    // -> identical 404 revealing nothing about which id/pair failed.
+    let mut not_found_bodies = BTreeSet::new();
+    let cases: Vec<(&str, &str, Vec<Uuid>)> = vec![
+        ("self", &creator.token, vec![creator.id, peers[0].id]),
+        ("duplicate", &creator.token, vec![peers[0].id, peers[0].id]),
+        ("suspended", &creator.token, vec![peers[0].id, suspended.id]),
+        ("inactive", &creator.token, vec![peers[0].id, inactive.id]),
+        ("deleted", &creator.token, vec![peers[0].id, deleted.id]),
+        (
+            "nonexistent",
+            &creator.token,
+            vec![peers[0].id, Uuid::new_v4()],
+        ),
+        ("foreign", &creator.token, vec![peers[0].id, foreign.id]),
+        (
+            "guest recipient",
+            &creator.token,
+            vec![peers[0].id, guest.id],
+        ),
+        (
+            "guest creator",
+            &guest.token,
+            vec![peers[0].id, peers[1].id],
+        ),
+    ];
+    for (label, tok, ids) in cases {
+        let req_bytes = serde_json::to_vec(&json!({
+            "memberIds": ids,
+            "clientRequestId": format!("nf-{}", Uuid::new_v4().simple()),
+        }))
+        .unwrap();
+        let (st, raw) = w
+            .call_raw(Method::POST, &path, Some(tok), Some(req_bytes))
+            .await;
+        assert_eq!(st, 404, "{label}: {raw}");
+        assert!(
+            !raw.contains(&guest.id.to_string()) && !raw.contains(&foreign.id.to_string()),
+            "{label}: response must not echo invisible ids: {raw}"
+        );
+        not_found_bodies.insert(raw);
+    }
+    assert_eq!(
+        not_found_bodies.len(),
+        1,
+        "all 404 refusals must be byte-identical: {not_found_bodies:?}"
+    );
+    assert_eq!(w.dm_count(ws).await, 0);
+
+    // L-7 positive control: channel-level membership.role='guest' on a workspace 'member' is NOT a workspace guest.
+    let pub_ch = Uuid::new_v4();
+    sqlx::query("INSERT INTO channel (id, workspace_id, kind, name) VALUES ($1, $2, 'public', 'ch-role-test')")
+        .bind(pub_ch)
+        .bind(ws)
+        .execute(&w.su)
+        .await
+        .expect("pub ch");
+    sqlx::query("INSERT INTO membership (workspace_id, channel_id, member_id, role) VALUES ($1, $2, $3, 'guest')")
+        .bind(ws)
+        .bind(pub_ch)
+        .bind(peers[0].id)
+        .execute(&w.su)
+        .await
+        .expect("channel guest role");
+
+    // 2 recipients -> 201 (3-member group DM).
+    let (st, room3) = w
+        .call_json(
+            Method::POST,
+            &path,
+            &creator.token,
+            Some(&json!({
+                "memberIds": [peers[0].id, peers[1].id],
+                "clientRequestId": "ok-2-recipients",
+            })),
+        )
+        .await;
+    assert_eq!(st, 201, "{room3}");
+    assert_eq!(room3["created"], json!(true));
+    assert_eq!(room3["agentRequests"], json!([]));
+    assert_eq!(room3["channel"]["isGroup"], json!(true));
+    let ch3 = uuid_field(&room3, "/channel/id");
+    assert_eq!(room3["channel"]["dmKey"], json!(format!("group:{ch3}")));
+    assert_eq!(w.membership_count(ch3).await, 3);
+
+    // 9 recipients -> 201 (10-member group DM).
+    let nine: Vec<Uuid> = peers[..9].iter().map(|p| p.id).collect();
+    let (st, room10) = w
+        .call_json(
+            Method::POST,
+            &path,
+            &creator.token,
+            Some(&json!({
+                "memberIds": nine,
+                "name": "열명 방",
+                "clientRequestId": "ok-9-recipients",
+            })),
+        )
+        .await;
+    assert_eq!(st, 201, "{room10}");
+    assert_eq!(room10["created"], json!(true));
+    let ch10 = uuid_field(&room10, "/channel/id");
+    assert_eq!(room10["channel"]["dmKey"], json!(format!("group:{ch10}")));
+    assert_eq!(room10["channel"]["name"], json!("열명 방"));
+    assert_eq!(w.membership_count(ch10).await, 10);
+}
+
+// ---------------------------------------------------------------------------
+// 2. Acceptance #2 — always-new room, idempotent/concurrent retry, 409 guards
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB with group_dm migration + bootstrap_roles.sql"]
+async fn create_group_dm_retry_idempotency_concurrency_fingerprint_and_replay_guards() {
+    let _guard = test_lock().await;
+    let w = World::boot(true).await;
+    let ws = w.workspace("gdm-retry").await;
+    let alice = w.human(ws, "member", "앨리스").await;
+    let bob = w.human(ws, "member", "밥").await;
+    let carol = w.human(ws, "member", "캐롤").await;
+    let dave = w.human(ws, "member", "데이브").await;
+    let path = format!("/v1/workspaces/{ws}/dms/groups");
+
+    // Malformed clientRequestId -> 400.
+    for bad in ["", &"a".repeat(129), "bad space", "bad:id", "한글id"] {
+        let (st, body) = w
+            .call_json(
+                Method::POST,
+                &path,
+                &alice.token,
+                Some(&json!({
+                    "memberIds": [bob.id, carol.id],
+                    "clientRequestId": bad,
+                })),
+            )
+            .await;
+        assert_eq!(st, 400, "bad id {bad:?}: {body}");
+    }
+
+    // Same participant set, two different clientRequestIds -> 2 rooms, room 1 untouched.
+    let (st1, r1) = w
+        .call_json(
+            Method::POST,
+            &path,
+            &alice.token,
+            Some(&json!({
+                "memberIds": [bob.id, carol.id],
+                "name": "첫째 방",
+                "clientRequestId": "req-room-1",
+            })),
+        )
+        .await;
+    assert_eq!(st1, 201, "{r1}");
+    let ch1 = uuid_field(&r1, "/channel/id");
+    let ch1_msgs_before: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM message WHERE channel_id = $1")
+            .bind(ch1)
+            .fetch_one(&w.su)
+            .await
+            .unwrap();
+
+    let (st2, r2) = w
+        .call_json(
+            Method::POST,
+            &path,
+            &alice.token,
+            Some(&json!({
+                "memberIds": [bob.id, carol.id],
+                "name": "둘째 방",
+                "clientRequestId": "req-room-2",
+            })),
+        )
+        .await;
+    assert_eq!(st2, 201, "{r2}");
+    let ch2 = uuid_field(&r2, "/channel/id");
+    assert_ne!(ch1, ch2, "different clientRequestId must create a new room");
+    let ch1_msgs_after: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM message WHERE channel_id = $1")
+            .bind(ch1)
+            .fetch_one(&w.su)
+            .await
+            .unwrap();
+    assert_eq!(ch1_msgs_before, ch1_msgs_after);
+    assert_eq!(w.membership_count(ch1).await, 3);
+
+    // Concurrent 2x retry with identical clientRequestId -> 1 room, one 201 + one 200 created=false.
+    let concurrent_body = json!({
+        "memberIds": [bob.id, carol.id],
+        "name": "동시 방",
+        "clientRequestId": "req-concurrent-1",
+    });
+    let (res_a, res_b) = tokio::join!(
+        w.call_json(Method::POST, &path, &alice.token, Some(&concurrent_body)),
+        w.call_json(Method::POST, &path, &alice.token, Some(&concurrent_body)),
+    );
+    let statuses = BTreeSet::from([res_a.0, res_b.0]);
+    assert_eq!(
+        statuses,
+        BTreeSet::from([200, 201]),
+        "{res_a:?} / {res_b:?}"
+    );
+    let ch_conc = uuid_field(&res_a.1, "/channel/id");
+    assert_eq!(ch_conc, uuid_field(&res_b.1, "/channel/id"));
+    assert_eq!(
+        BTreeSet::from([
+            res_a.1["created"].as_bool().unwrap(),
+            res_b.1["created"].as_bool().unwrap(),
+        ]),
+        BTreeSet::from([false, true])
+    );
+    assert_eq!(w.dm_count(ws).await, 3);
+    assert_eq!(w.approval_count(ws).await, 0);
+
+    // Reordered memberIds + untrimmed/NFD equivalent name -> 200 created=false.
+    let (st_re, r_re) = w
+        .call_json(
+            Method::POST,
+            &path,
+            &alice.token,
+            Some(&json!({
+                "memberIds": [carol.id, bob.id],
+                "name": "  동시 방  ",
+                "clientRequestId": "req-concurrent-1",
+            })),
+        )
+        .await;
+    assert_eq!(st_re, 200, "{r_re}");
+    assert_eq!(r_re["created"], json!(false));
+    assert_eq!(uuid_field(&r_re, "/channel/id"), ch_conc);
+
+    // Same clientRequestId with different recipients OR different name -> 409 (no room info).
+    for (label, diff_body) in [
+        (
+            "different recipients",
+            json!({"memberIds": [bob.id, dave.id], "name": "동시 방", "clientRequestId": "req-concurrent-1"}),
+        ),
+        (
+            "different name",
+            json!({"memberIds": [bob.id, carol.id], "name": "바뀐 이름", "clientRequestId": "req-concurrent-1"}),
+        ),
+        (
+            "name omitted",
+            json!({"memberIds": [bob.id, carol.id], "clientRequestId": "req-concurrent-1"}),
+        ),
+    ] {
+        let (st, raw) = w
+            .call_raw(
+                Method::POST,
+                &path,
+                Some(&alice.token),
+                Some(serde_json::to_vec(&diff_body).unwrap()),
+            )
+            .await;
+        assert_eq!(st, 409, "{label}: {raw}");
+        assert!(
+            !raw.contains(&ch_conc.to_string()) && !raw.contains("동시 방"),
+            "{label}: 409 must not leak room info: {raw}"
+        );
+    }
+
+    // Another participant (carol) leaves -> creator's identical retry STILL returns 200 created=false.
+    sqlx::query("UPDATE membership SET left_at = now() WHERE channel_id = $1 AND member_id = $2")
+        .bind(ch_conc)
+        .bind(carol.id)
+        .execute(&w.su)
+        .await
+        .expect("carol leaves");
+    let (st_after_other_left, r_after) = w
+        .call_json(Method::POST, &path, &alice.token, Some(&concurrent_body))
+        .await;
+    assert_eq!(st_after_other_left, 200, "{r_after}");
+    assert_eq!(r_after["created"], json!(false));
+    assert_eq!(uuid_field(&r_after, "/channel/id"), ch_conc);
+
+    // Creator leaves -> replay returns 409 with NO room info.
+    sqlx::query("UPDATE membership SET left_at = now() WHERE channel_id = $1 AND member_id = $2")
+        .bind(ch_conc)
+        .bind(alice.id)
+        .execute(&w.su)
+        .await
+        .expect("alice leaves");
+    let (st_left, raw_left) = w
+        .call_raw(
+            Method::POST,
+            &path,
+            Some(&alice.token),
+            Some(serde_json::to_vec(&concurrent_body).unwrap()),
+        )
+        .await;
+    assert_eq!(st_left, 409, "{raw_left}");
+    assert!(
+        !raw_left.contains(&ch_conc.to_string())
+            && !raw_left.contains("동시 방")
+            && !raw_left.contains(&bob.id.to_string()),
+        "replay after creator left must leak zero room info: {raw_left}"
+    );
+
+    // Room archived -> replay returns 409 with NO room info.
+    sqlx::query("UPDATE channel SET archived_at = now() WHERE id = $1")
+        .bind(ch1)
+        .execute(&w.su)
+        .await
+        .expect("archive ch1");
+    let (st_arch, raw_arch) = w
+        .call_raw(
+            Method::POST,
+            &path,
+            Some(&alice.token),
+            Some(
+                serde_json::to_vec(&json!({
+                    "memberIds": [bob.id, carol.id],
+                    "name": "첫째 방",
+                    "clientRequestId": "req-room-1",
+                }))
+                .unwrap(),
+            ),
+        )
+        .await;
+    assert_eq!(st_arch, 409, "{raw_arch}");
+    assert!(
+        !raw_arch.contains(&ch1.to_string()) && !raw_arch.contains("첫째 방"),
+        "replay after archive must leak zero room info: {raw_arch}"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 3. Acceptance #3 — mid-transaction forced failure rolls back everything
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB with group_dm migration + bootstrap_roles.sql"]
+async fn create_group_dm_mid_tx_failure_leaves_zero_channels_and_memberships() {
+    let _guard = test_lock().await;
+    let w = World::boot(true).await;
+    let ws = w.workspace("gdm-rollback").await;
+    let alice = w.human(ws, "member", "앨리스").await;
+    let bob = w.human(ws, "member", "밥").await;
+    let carol = w.human(ws, "member", "캐롤").await;
+
+    // Force failure AFTER channel + channel_seq + memberships are inserted, when
+    // the group_created system line is inserted in the same transaction.
+    sqlx::query(
+        "CREATE OR REPLACE FUNCTION public.test_fail_group_created_6454() RETURNS trigger \
+         LANGUAGE plpgsql AS $$ BEGIN \
+           IF NEW.props->>'kind' = 'group_created' THEN \
+             RAISE EXCEPTION 'injected mid-tx failure'; \
+           END IF; \
+           RETURN NEW; \
+         END $$",
+    )
+    .execute(&w.su)
+    .await
+    .expect("create fail fn");
+    sqlx::query(
+        "CREATE TRIGGER test_fail_group_created_trg BEFORE INSERT ON message \
+         FOR EACH ROW EXECUTE FUNCTION public.test_fail_group_created_6454()",
+    )
+    .execute(&w.su)
+    .await
+    .expect("create fail trg");
+
+    let path = format!("/v1/workspaces/{ws}/dms/groups");
+    let body = json!({
+        "memberIds": [bob.id, carol.id],
+        "clientRequestId": "req-mid-tx-fail",
+    });
+    let (st, _) = w
+        .call_json(Method::POST, &path, &alice.token, Some(&body))
+        .await;
+
+    // Clean up injected trigger before assertions so later tests stay clean.
+    sqlx::query("DROP TRIGGER IF EXISTS test_fail_group_created_trg ON message")
+        .execute(&w.su)
+        .await
+        .expect("drop fail trg");
+    sqlx::query("DROP FUNCTION IF EXISTS public.test_fail_group_created_6454()")
+        .execute(&w.su)
+        .await
+        .expect("drop fail fn");
+
+    assert_eq!(st, 500, "injected mid-tx error must answer 500");
+    assert_eq!(w.dm_count(ws).await, 0, "0 channels after rollback");
+    let memberships: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM membership WHERE workspace_id = $1")
+            .bind(ws)
+            .fetch_one(&w.su)
+            .await
+            .unwrap();
+    assert_eq!(memberships, 0, "0 memberships after rollback");
+    let seqs: i64 = sqlx::query_scalar("SELECT count(*) FROM channel_seq WHERE workspace_id = $1")
+        .bind(ws)
+        .fetch_one(&w.su)
+        .await
+        .unwrap();
+    assert_eq!(seqs, 0, "0 channel_seq rows after rollback");
+}
+
+// ---------------------------------------------------------------------------
+// 4. Acceptance #4 — 1:1 golden bytes & concurrent send+open deadlock 0
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB with group_dm migration + bootstrap_roles.sql"]
+async fn one_to_one_golden_response_and_concurrent_send_open_deadlock_free() {
+    let _guard = test_lock().await;
+    let w = World::boot(true).await;
+    let ws = w.workspace("gdm-1to1-golden").await;
+    let alice = w.human(ws, "member", "앨리스").await;
+    let bob = w.human(ws, "member", "밥").await;
+
+    let dms_path = format!("/v1/workspaces/{ws}/dms");
+    let (st1, first) = w
+        .call_json(
+            Method::POST,
+            &dms_path,
+            &alice.token,
+            Some(&json!({"memberId": bob.id})),
+        )
+        .await;
+    assert_eq!(st1, 201, "{first}");
+    assert_eq!(first["created"], json!(true));
+    let ch_obj = first["channel"].as_object().expect("channel obj");
+    let keys: BTreeSet<&str> = ch_obj.keys().map(String::as_str).collect();
+    // Exact pre-ADR-0221 key set for 1:1 POST /dms (`isGroup` omitted).
+    assert_eq!(
+        keys,
+        BTreeSet::from([
+            "browseListed",
+            "createdBy",
+            "dmKey",
+            "id",
+            "isDefault",
+            "kind",
+            "memberIds",
+            "muted",
+            "workspaceId",
+        ]),
+        "1:1 POST /dms keys must match pre-ADR-0221 golden: {first}"
+    );
+    let dm_key = first["channel"]["dmKey"].as_str().expect("dmKey");
+    assert_eq!(dm_key.len(), 64, "plain sha256 hex dm_key: {dm_key}");
+    assert!(!dm_key.starts_with("group:") && !dm_key.starts_with("admitted:"));
+
+    let (st2, reopen) = w
+        .call_json(
+            Method::POST,
+            &dms_path,
+            &alice.token,
+            Some(&json!({"memberId": bob.id})),
+        )
+        .await;
+    assert_eq!(st2, 200, "{reopen}");
+    assert_eq!(reopen["created"], json!(false));
+    assert_eq!(
+        serde_json::to_string(&first["channel"]).unwrap(),
+        serde_json::to_string(&reopen["channel"]).unwrap(),
+        "reopen channel bytes must match initial open byte-for-byte"
+    );
+
+    // Concurrent send + open stress loop: 0 deadlocks (40P01).
+    let dm_id = uuid_field(&first, "/channel/id");
+    let msg_path = format!("/v1/workspaces/{ws}/channels/{dm_id}/messages");
+    for i in 0..20 {
+        let send_body = json!({"body": format!("msg-{i}"), "clientMsgId": Uuid::new_v4()});
+        let open_body = json!({"memberId": alice.id});
+        let send_fut = w.call_json(Method::POST, &msg_path, &alice.token, Some(&send_body));
+        let open_fut = w.call_json(Method::POST, &dms_path, &bob.token, Some(&open_body));
+        let ((st_s, bs), (st_o, bo)) = tokio::join!(send_fut, open_fut);
+        assert_eq!(st_s, 201, "iter {i} send failed (possible deadlock): {bs}");
+        assert_eq!(st_o, 200, "iter {i} open failed (possible deadlock): {bo}");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 5. Acceptance #5 — 10-member cap: API + direct SQL (momo_app), race & 11-row
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB with group_dm migration + bootstrap_roles.sql"]
+async fn member_cap_10_enforced_by_api_and_direct_sql_trigger_concurrent_and_single_statement() {
+    let _guard = test_lock().await;
+    let w = World::boot(true).await;
+    let ws = w.workspace("gdm-cap").await;
+
+    let mut people = Vec::new();
+    for i in 0..12 {
+        people.push(w.human(ws, "member", &format!("사람{i}")).await);
+    }
+
+    // Create a 9-member group DM via API (creator + 8 recipients).
+    let eight: Vec<Uuid> = people[1..9].iter().map(|p| p.id).collect();
+    let (st, body) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/dms/groups"),
+            &people[0].token,
+            Some(&json!({
+                "memberIds": eight,
+                "clientRequestId": "cap-9-room",
+            })),
+        )
+        .await;
+    assert_eq!(st, 201, "{body}");
+    let room = uuid_field(&body, "/channel/id");
+    assert_eq!(w.membership_count(room).await, 9);
+
+    // Concurrent direct SQL (non-bypass momo_app) inserting 2 different members into the 9-member room:
+    // exactly 1 succeeds and 1 fails (trigger locks channel_seq FOR UPDATE).
+    let m9 = people[9].id;
+    let m10 = people[10].id;
+    let ins_one = |member_id: Uuid| {
+        let pool = w.app.clone();
+        async move {
+            with_tenant_tx(&pool, ws, move |conn| {
+                Box::pin(async move {
+                    sqlx::query(
+                        "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+                         VALUES ($1, $2, $3, 'member')",
+                    )
+                    .bind(ws)
+                    .bind(room)
+                    .bind(member_id)
+                    .execute(&mut *conn)
+                    .await?;
+                    Ok(())
+                })
+            })
+            .await
+        }
+    };
+    let (r_a, r_b) = tokio::join!(ins_one(m9), ins_one(m10));
+    let concurrent_err = match (r_a, r_b) {
+        (Ok(()), Err(err)) | (Err(err), Ok(())) => err,
+        other => panic!(
+            "exactly one concurrent insert into a 9-member DM must succeed and the other must fail by cap trigger: {other:?}"
+        ),
+    };
+    assert_dm_member_cap_trigger_error(&concurrent_err, "concurrent 10th/11th seat insert");
+    assert_eq!(w.membership_count(room).await, 10);
+
+    // 11th direct SQL INSERT into the now 10-member DM must fail via cap trigger (23514).
+    let m11 = people[11].id;
+    let eleventh_err = ins_one(m11)
+        .await
+        .expect_err("11th active member direct SQL insert must be rejected by cap trigger");
+    assert_dm_member_cap_trigger_error(&eleventh_err, "11th active member direct SQL insert");
+    assert_eq!(w.membership_count(room).await, 10);
+
+    // Single-statement 11-row insert into a brand-new DM as non-bypass momo_app must fail via cap trigger (23514).
+    let eleven_ids: Vec<Uuid> = people[..11].iter().map(|p| p.id).collect();
+    let dm_before = w.dm_count(ws).await;
+    let single_stmt_res = with_tenant_tx(&w.app, ws, move |conn| {
+        Box::pin(async move {
+            sqlx::query(
+                "WITH ch AS ( \
+                   INSERT INTO channel (id, workspace_id, kind, dm_key) \
+                   SELECT v.id, $1, 'dm'::channel_kind, 'group:' || v.id::text \
+                     FROM (SELECT uuidv7() AS id) v \
+                   RETURNING id, workspace_id \
+                 ) \
+                 INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+                 SELECT ch.workspace_id, ch.id, u.member_id, 'member'::membership_role \
+                   FROM ch \
+                   CROSS JOIN unnest($2::uuid[]) AS u(member_id)",
+            )
+            .bind(ws)
+            .bind(&eleven_ids)
+            .execute(&mut *conn)
+            .await?;
+            Ok(())
+        })
+    })
+    .await;
+    let single_stmt_err = single_stmt_res
+        .expect_err("single-statement 11-row DM insert must be rejected by cap trigger");
+    assert_dm_member_cap_trigger_error(&single_stmt_err, "single-statement 11-row DM insert");
+    assert_eq!(
+        w.dm_count(ws).await,
+        dm_before,
+        "failed 11-row statement must leave 0 new DM rooms"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 6. Acceptance #6 — human-only (middleware allow-list + direct handler call)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB with group_dm migration + bootstrap_roles.sql"]
+async fn human_only_enforced_by_middleware_and_direct_handler_calls() {
+    let _guard = test_lock().await;
+    let w = World::boot(true).await;
+    let ws = w.workspace("gdm-human-only").await;
+    let alice = w.human(ws, "owner", "앨리스").await;
+    let bob = w.human(ws, "member", "밥").await;
+    let carol = w.human(ws, "member", "캐롤").await;
+    let agent = w
+        .seed_agent(ws, alice.id, "봇", "workspace", false, false)
+        .await;
+    let agent_token = w.seed_agent_bearer(ws, agent).await;
+    let (host_id, host_seed) = w.seed_work_host(ws, alice.id).await;
+    let dev_token = w.seed_dev_token(ws, alice.id).await;
+
+    // Create a group DM as human first so we have a real channel id for PATCH.
+    let create_path = format!("/v1/workspaces/{ws}/dms/groups");
+    let (st, created) = w
+        .call_json(
+            Method::POST,
+            &create_path,
+            &alice.token,
+            Some(&json!({
+                "memberIds": [bob.id, carol.id],
+                "clientRequestId": "human-only-seed",
+            })),
+        )
+        .await;
+    assert_eq!(st, 201, "{created}");
+    let ch = uuid_field(&created, "/channel/id");
+    let rename_path = format!("/v1/workspaces/{ws}/dms/{ch}");
+
+    // 1. Agent bearer rejected at middleware (403).
+    let (st_ag_c, _) = w
+        .call_json(
+            Method::POST,
+            &create_path,
+            &agent_token,
+            Some(&json!({"memberIds": [bob.id, carol.id], "clientRequestId": "ag-create"})),
+        )
+        .await;
+    assert_eq!(st_ag_c, 403, "agent bearer create must be 403");
+    let (st_ag_r, _) = w
+        .call_json(
+            Method::PATCH,
+            &rename_path,
+            &agent_token,
+            Some(&json!({"name": "봇이름"})),
+        )
+        .await;
+    assert_eq!(st_ag_r, 403, "agent bearer rename must be 403");
+
+    // 2. Signed work-host rejected at middleware (401/403).
+    let c_bytes = serde_json::to_vec(&json!({
+        "memberIds": [bob.id, carol.id],
+        "clientRequestId": "wh-create",
+    }))
+    .unwrap();
+    let (st_wh_c, _) = w
+        .signed_host_call(
+            Method::POST,
+            &create_path,
+            ws,
+            host_id,
+            &host_seed,
+            &c_bytes,
+        )
+        .await;
+    assert!(
+        matches!(st_wh_c, 401 | 403),
+        "work-host create must be refused: {st_wh_c}"
+    );
+    let r_bytes = serde_json::to_vec(&json!({"name": "호스트이름"})).unwrap();
+    let (st_wh_r, _) = w
+        .signed_host_call(
+            Method::PATCH,
+            &rename_path,
+            ws,
+            host_id,
+            &host_seed,
+            &r_bytes,
+        )
+        .await;
+    assert!(
+        matches!(st_wh_r, 401 | 403),
+        "work-host rename must be refused: {st_wh_r}"
+    );
+
+    // 3. Developer token rejected at middleware (403).
+    let (st_dev_c, _) = w
+        .call_json(
+            Method::POST,
+            &create_path,
+            &dev_token,
+            Some(&json!({"memberIds": [bob.id, carol.id], "clientRequestId": "dev-create"})),
+        )
+        .await;
+    assert_eq!(st_dev_c, 403);
+    let (st_dev_r, _) = w
+        .call_json(
+            Method::PATCH,
+            &rename_path,
+            &dev_token,
+            Some(&json!({"name": "토큰이름"})),
+        )
+        .await;
+    assert_eq!(st_dev_r, 403);
+
+    // 4. Direct handler call bypassing middleware — MUST STILL REFUSE Agent & WorkHost (403).
+    for kind in [PrincipalKind::Agent, PrincipalKind::WorkHost] {
+        let p = Principal {
+            member_id: if kind == PrincipalKind::Agent {
+                agent
+            } else {
+                alice.id
+            },
+            workspace_id: ws,
+            token_id: Some(Uuid::new_v4()),
+            scopes: vec![],
+            kind,
+        };
+        let err_c = dm_routes::create_group(
+            AxState(w.state.clone()),
+            Extension(p.clone()),
+            AxPath(ws.to_string()),
+            Ok(Json(CreateGroupDirectMessageRequest {
+                member_ids: vec![bob.id, carol.id],
+                name: None,
+                client_request_id: "direct-call".to_string(),
+            })),
+        )
+        .await
+        .expect_err("direct handler create_group must reject non-human");
+        assert_eq!(err_c.status.as_u16(), 403);
+
+        let err_r = dm_routes::rename_group(
+            AxState(w.state.clone()),
+            Extension(p),
+            AxPath((ws.to_string(), ch.to_string())),
+            Ok(Json(json!({"name": "우회이름"}))),
+        )
+        .await
+        .expect_err("direct handler rename_group must reject non-human");
+        assert_eq!(err_r.status.as_u16(), 403);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 7. Acceptance #8 — rename validation, precedence (404 before 400), audit & system line
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB with group_dm migration + bootstrap_roles.sql"]
+async fn rename_group_dm_validation_precedence_audit_system_line_and_clear() {
+    let _guard = test_lock().await;
+    let w = World::boot(true).await;
+    let ws = w.workspace("gdm-rename").await;
+    let ws_other = w.workspace("gdm-rename-other").await;
+
+    let admin = w.human(ws, "admin", "관리자").await;
+    let alice = w.human(ws, "member", "앨리스").await;
+    let bob = w.human(ws, "member", "밥").await;
+    let carol = w.human(ws, "member", "캐롤").await;
+    let outsider = w.human(ws, "member", "바깥사람").await;
+    let foreign = w.human(ws_other, "owner", "타공간").await;
+    let agent = w
+        .seed_agent(ws, alice.id, "봇", "workspace", false, false)
+        .await;
+    let agent_token = w.seed_agent_bearer(ws, agent).await;
+
+    // Seed 1:1 DM (alice <-> bob) and group DM (alice, bob, carol).
+    let (_, dm1) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/dms"),
+            &alice.token,
+            Some(&json!({"memberId": bob.id})),
+        )
+        .await;
+    let dm1_id = uuid_field(&dm1, "/channel/id");
+
+    let (st, gdm) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/dms/groups"),
+            &alice.token,
+            Some(&json!({
+                "memberIds": [bob.id, carol.id],
+                "clientRequestId": "rename-seed",
+            })),
+        )
+        .await;
+    assert_eq!(st, 201, "{gdm}");
+    let gdm_id = uuid_field(&gdm, "/channel/id");
+
+    let gdm_path = format!("/v1/workspaces/{ws}/dms/{gdm_id}");
+    let dm1_path = format!("/v1/workspaces/{ws}/dms/{dm1_id}");
+
+    // 61 chars, empty, whitespace-only, control, format -> 400.
+    for bad in [
+        "가".repeat(61),
+        "".to_string(),
+        "   ".to_string(),
+        "줄\n바꿈".to_string(),
+        "방향\u{202E}전환".to_string(),
+    ] {
+        let (st, body) = w
+            .call_json(
+                Method::PATCH,
+                &gdm_path,
+                &alice.token,
+                Some(&json!({"name": bad})),
+            )
+            .await;
+        assert_eq!(st, 400, "bad name {bad:?}: {body}");
+    }
+
+    // Non-participant (outsider & non-participant admin!) on 1:1 DM -> 404 (participant check FIRST!).
+    for (label, tok) in [
+        ("outsider", &outsider.token),
+        ("non-participant admin", &admin.token),
+    ] {
+        let (st1, _) = w
+            .call_json(
+                Method::PATCH,
+                &dm1_path,
+                tok,
+                Some(&json!({"name": "시도"})),
+            )
+            .await;
+        assert_eq!(st1, 404, "{label} on 1:1 must be 404 (not 400)");
+        let (st2, _) = w
+            .call_json(
+                Method::PATCH,
+                &gdm_path,
+                tok,
+                Some(&json!({"name": "시도"})),
+            )
+            .await;
+        assert_eq!(st2, 404, "{label} on group DM must be 404");
+    }
+
+    // Foreign workspace caller -> 403.
+    let (st_f, _) = w
+        .call_json(
+            Method::PATCH,
+            &gdm_path,
+            &foreign.token,
+            Some(&json!({"name": "타공간"})),
+        )
+        .await;
+    assert_eq!(st_f, 403);
+
+    // Active participant on 1:1 DM -> 400.
+    let (st_1to1, _) = w
+        .call_json(
+            Method::PATCH,
+            &dm1_path,
+            &alice.token,
+            Some(&json!({"name": "일대일이름"})),
+        )
+        .await;
+    assert_eq!(st_1to1, 400, "participant renaming 1:1 DM must be 400");
+
+    // Agent -> 403.
+    let (st_ag, _) = w
+        .call_json(
+            Method::PATCH,
+            &gdm_path,
+            &agent_token,
+            Some(&json!({"name": "봇이름"})),
+        )
+        .await;
+    assert_eq!(st_ag, 403);
+
+    // Active non-creator participant (bob) renames -> 200, 1 audit row + 1 system line.
+    let (st_ok, renamed) = w
+        .call_json(
+            Method::PATCH,
+            &gdm_path,
+            &bob.token,
+            Some(&json!({"name": "  출시 준비  "})),
+        )
+        .await;
+    assert_eq!(st_ok, 200, "{renamed}");
+    assert_eq!(renamed["channel"]["name"], json!("출시 준비"));
+    assert_eq!(renamed["channel"]["isGroup"], json!(true));
+
+    let audit_details_1: Vec<Value> = sqlx::query_scalar(
+        "SELECT detail FROM audit_log \
+          WHERE workspace_id = $1 AND action = 'dm.group.renamed' AND target_id = $2 \
+          ORDER BY created_at ASC, id ASC",
+    )
+    .bind(ws)
+    .bind(gdm_id)
+    .fetch_all(&w.su)
+    .await
+    .unwrap();
+    let sys_1: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM message WHERE channel_id = $1 AND type = 'system' AND props->>'kind' = 'renamed'",
+    )
+    .bind(gdm_id)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(audit_details_1.len(), 1);
+    assert_eq!(sys_1, 1);
+    let d1 = &audit_details_1[0];
+    assert_eq!(d1["had_name"], json!(false), "audit detail: {d1}");
+    assert_eq!(d1["old_len"], json!(0), "audit detail: {d1}");
+    assert_eq!(d1["has_name"], json!(true), "audit detail: {d1}");
+    assert_eq!(d1["new_len"], json!(5), "audit detail: {d1}");
+    assert!(
+        d1.get("old").is_none() && d1.get("new").is_none(),
+        "rename audit detail must omit raw name keys: {d1}"
+    );
+    assert!(
+        !d1.to_string().contains("출시 준비"),
+        "rename audit detail must not store raw room name text: {d1}"
+    );
+
+    // Clear with {"name": null} -> name removed, +1 audit, +1 system line.
+    let (st_clr, cleared) = w
+        .call_json(
+            Method::PATCH,
+            &gdm_path,
+            &carol.token,
+            Some(&json!({"name": null})),
+        )
+        .await;
+    assert_eq!(st_clr, 200, "{cleared}");
+    assert!(
+        cleared["channel"].get("name").is_none(),
+        "cleared name must be omitted: {cleared}"
+    );
+    let stored_name: Option<String> = sqlx::query_scalar("SELECT name FROM channel WHERE id = $1")
+        .bind(gdm_id)
+        .fetch_one(&w.su)
+        .await
+        .unwrap();
+    assert!(stored_name.is_none());
+
+    let audit_details_2: Vec<Value> = sqlx::query_scalar(
+        "SELECT detail FROM audit_log \
+          WHERE workspace_id = $1 AND action = 'dm.group.renamed' AND target_id = $2 \
+          ORDER BY created_at ASC, id ASC",
+    )
+    .bind(ws)
+    .bind(gdm_id)
+    .fetch_all(&w.su)
+    .await
+    .unwrap();
+    let sys_2: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM message WHERE channel_id = $1 AND type = 'system' AND props->>'kind' = 'renamed'",
+    )
+    .bind(gdm_id)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(audit_details_2.len(), 2);
+    assert_eq!(sys_2, 2);
+    let d2 = &audit_details_2[1];
+    assert_eq!(d2["had_name"], json!(true), "audit detail: {d2}");
+    assert_eq!(d2["old_len"], json!(5), "audit detail: {d2}");
+    assert_eq!(d2["has_name"], json!(false), "audit detail: {d2}");
+    assert_eq!(d2["new_len"], json!(0), "audit detail: {d2}");
+    assert!(
+        d2.get("old").is_none() && d2.get("new").is_none(),
+        "clear rename audit detail must omit raw name keys: {d2}"
+    );
+    assert!(
+        !d2.to_string().contains("출시 준비"),
+        "clear rename audit detail must not store raw room name text: {d2}"
+    );
+
+    // Departed member -> 404.
+    sqlx::query("UPDATE membership SET left_at = now() WHERE channel_id = $1 AND member_id = $2")
+        .bind(gdm_id)
+        .bind(carol.id)
+        .execute(&w.su)
+        .await
+        .expect("carol leaves");
+    let (st_left, _) = w
+        .call_json(
+            Method::PATCH,
+            &gdm_path,
+            &carol.token,
+            Some(&json!({"name": "나간뒤"})),
+        )
+        .await;
+    assert_eq!(st_left, 404, "departed participant rename must be 404");
+}
+
+// ---------------------------------------------------------------------------
+// 8. Acceptance #9 — D8 empty group DM hidden until first readable message
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB with group_dm migration + bootstrap_roles.sql"]
+async fn empty_group_dm_hidden_from_non_creators_until_first_readable_message() {
+    let _guard = test_lock().await;
+    let w = World::boot(true).await;
+    let notifier = momo_notifier_pool().await;
+    let ws = w.workspace("gdm-d8").await;
+
+    let alice = w.human(ws, "member", "앨리스").await;
+    let bob = w.human(ws, "member", "밥").await;
+    let carol = w.human(ws, "member", "캐롤").await;
+    w.seed_push_device(ws, alice.id).await;
+    w.seed_push_device(ws, bob.id).await;
+    w.seed_push_device(ws, carol.id).await;
+
+    let (st, created) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/dms/groups"),
+            &alice.token,
+            Some(&json!({
+                "memberIds": [bob.id, carol.id],
+                "clientRequestId": "d8-empty-room",
+            })),
+        )
+        .await;
+    assert_eq!(st, 201, "{created}");
+    let ch = uuid_field(&created, "/channel/id");
+
+    // Verify last_readable_seq == 0 after group_created system line.
+    let readable_before: i64 =
+        sqlx::query_scalar("SELECT last_readable_seq FROM channel_seq WHERE channel_id = $1")
+            .bind(ch)
+            .fetch_one(&w.su)
+            .await
+            .unwrap();
+    assert_eq!(readable_before, 0);
+
+    // Creator sees it in GET /dms and GET /read-state.
+    let (_, alice_dms) = w
+        .call_json(
+            Method::GET,
+            &format!("/v1/workspaces/{ws}/dms"),
+            &alice.token,
+            None,
+        )
+        .await;
+    assert!(
+        alice_dms["channels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["id"] == json!(ch.to_string())),
+        "creator must see empty group DM: {alice_dms}"
+    );
+    let (st_alice_rs, alice_rs) = w
+        .call_json(
+            Method::GET,
+            &format!("/v1/workspaces/{ws}/read-state"),
+            &alice.token,
+            None,
+        )
+        .await;
+    assert_eq!(st_alice_rs, 200, "{alice_rs}");
+    assert!(
+        alice_rs["read_states"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["channel_id"] == json!(ch.to_string())),
+        "creator must see empty group DM in GET /read-state: {alice_rs}"
+    );
+
+    // Non-creator (bob) sees 0 in GET /dms, 0 in GET /channels, 0 in GET /read-state, 0 in push, 0 in inbox.
+    let (_, bob_dms_before) = w
+        .call_json(
+            Method::GET,
+            &format!("/v1/workspaces/{ws}/dms"),
+            &bob.token,
+            None,
+        )
+        .await;
+    assert_eq!(
+        bob_dms_before["channels"].as_array().unwrap().len(),
+        0,
+        "bob must not see empty group DM in GET /dms: {bob_dms_before}"
+    );
+    let (_, bob_chs_before) = w
+        .call_json(
+            Method::GET,
+            &format!("/v1/workspaces/{ws}/channels"),
+            &bob.token,
+            None,
+        )
+        .await;
+    assert!(
+        !bob_chs_before["channels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["id"] == json!(ch.to_string())),
+        "bob must not see empty group DM in GET /channels: {bob_chs_before}"
+    );
+    let (st_bob_rs_before, bob_rs_before) = w
+        .call_json(
+            Method::GET,
+            &format!("/v1/workspaces/{ws}/read-state"),
+            &bob.token,
+            None,
+        )
+        .await;
+    assert_eq!(st_bob_rs_before, 200, "{bob_rs_before}");
+    assert!(
+        !bob_rs_before["read_states"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["channel_id"] == json!(ch.to_string())),
+        "bob must not see empty group DM in GET /read-state: {bob_rs_before}"
+    );
+
+    let sys_msg_id: Uuid =
+        sqlx::query_scalar("SELECT id FROM message WHERE channel_id = $1 ORDER BY seq ASC LIMIT 1")
+            .bind(ch)
+            .fetch_one(&w.su)
+            .await
+            .unwrap();
+    let mut nconn = notifier.acquire().await.expect("notifier conn");
+    let push_before = judge_targets(&mut nconn, ws, sys_msg_id)
+        .await
+        .expect("judge_targets system line");
+    assert_eq!(
+        push_before.len(),
+        0,
+        "system-only empty group DM must produce 0 pushes: {push_before:?}"
+    );
+
+    // End-to-end invariant: a system-only empty group DM produces 0 inbox items.
+    // Note: `inbox_item_project_message` already ignores `type = 'system'` rows, so this
+    // check verifies the end-to-end absence of inbox noise rather than independently going
+    // red if the defense-in-depth D8 predicate in `momo_messaging::inbox` is removed.
+    let (_, bob_inbox_before) = w
+        .call_json(
+            Method::GET,
+            &format!("/v1/workspaces/{ws}/inbox"),
+            &bob.token,
+            None,
+        )
+        .await;
+    assert_eq!(
+        bob_inbox_before["items"].as_array().unwrap().len(),
+        0,
+        "empty group DM must produce 0 inbox items: {bob_inbox_before}"
+    );
+
+    // First readable message lands -> bob now gets 1 in DM list, 1 in read-state, 1 in push, 1 in inbox.
+    let (st_msg, sent) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/channels/{ch}/messages"),
+            &alice.token,
+            Some(&json!({"body": "안녕하세요 첫 글이에요", "clientMsgId": Uuid::new_v4()})),
+        )
+        .await;
+    assert_eq!(st_msg, 201, "{sent}");
+    let first_msg_id = uuid_field(&sent, "/id");
+
+    let (_, bob_dms_after) = w
+        .call_json(
+            Method::GET,
+            &format!("/v1/workspaces/{ws}/dms"),
+            &bob.token,
+            None,
+        )
+        .await;
+    assert_eq!(bob_dms_after["channels"].as_array().unwrap().len(), 1);
+    assert_eq!(bob_dms_after["channels"][0]["id"], json!(ch.to_string()));
+    assert_eq!(bob_dms_after["channels"][0]["isGroup"], json!(true));
+
+    let (st_bob_rs_after, bob_rs_after) = w
+        .call_json(
+            Method::GET,
+            &format!("/v1/workspaces/{ws}/read-state"),
+            &bob.token,
+            None,
+        )
+        .await;
+    assert_eq!(st_bob_rs_after, 200, "{bob_rs_after}");
+    assert!(
+        bob_rs_after["read_states"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["channel_id"] == json!(ch.to_string())),
+        "bob must see group DM in GET /read-state after first readable message: {bob_rs_after}"
+    );
+
+    let push_after = judge_targets(&mut nconn, ws, first_msg_id)
+        .await
+        .expect("judge_targets first readable");
+    let bob_pushes: Vec<_> = push_after
+        .iter()
+        .filter(|t| t.member_id == bob.id)
+        .collect();
+    assert_eq!(
+        bob_pushes.len(),
+        1,
+        "bob must receive 1 DM push: {push_after:?}"
+    );
+    assert_eq!(bob_pushes[0].reason, PushReason::Dm);
+
+    let (_, bob_inbox_after) = w
+        .call_json(
+            Method::GET,
+            &format!("/v1/workspaces/{ws}/inbox"),
+            &bob.token,
+            None,
+        )
+        .await;
+    let bob_items = bob_inbox_after["items"].as_array().unwrap();
+    assert_eq!(
+        bob_items.len(),
+        1,
+        "bob must receive 1 inbox item: {bob_inbox_after}"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 9. Acceptance #10 — dm_is_group truth table + isGroup DTO projection
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB with group_dm migration + bootstrap_roles.sql"]
+async fn dm_is_group_truth_table_and_is_group_dto_projection() {
+    let _guard = test_lock().await;
+    let w = World::boot(true).await;
+    let ws = w.workspace("gdm-truth").await;
+    let alice = w.human(ws, "member", "앨리스").await;
+    let bob = w.human(ws, "member", "밥").await;
+    let carol = w.human(ws, "member", "캐롤").await;
+
+    let eval_is_group = |ch: Uuid| {
+        let pool = w.app.clone();
+        async move {
+            with_tenant_tx(&pool, ws, move |conn| {
+                Box::pin(async move {
+                    let v: bool = sqlx::query_scalar(
+                        "SELECT dm_is_group(c) FROM channel c WHERE c.workspace_id = $1 AND c.id = $2",
+                    )
+                    .bind(ws)
+                    .bind(ch)
+                    .fetch_one(&mut *conn)
+                    .await?;
+                    Ok(v)
+                })
+            })
+            .await
+            .expect("eval dm_is_group")
+        }
+    };
+
+    // Public channel -> false.
+    let pub_ch = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO channel (id, workspace_id, kind, name) VALUES ($1, $2, 'public', 'truth-pub')",
+    )
+    .bind(pub_ch)
+    .bind(ws)
+    .execute(&w.su)
+    .await
+    .unwrap();
+    assert!(!eval_is_group(pub_ch).await);
+
+    // 1:1 DM (2 active, plain hash) -> false.
+    let (_, dm1) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/dms"),
+            &alice.token,
+            Some(&json!({"memberId": bob.id})),
+        )
+        .await;
+    let dm1_id = uuid_field(&dm1, "/channel/id");
+    assert!(!eval_is_group(dm1_id).await);
+
+    // Unprefixed DM with 3 active -> true; shrunk to 2 active (left_at) -> STILL true (#6364 parity).
+    let unprefixed = Uuid::new_v4();
+    sqlx::query("INSERT INTO channel (id, workspace_id, kind, dm_key) VALUES ($1, $2, 'dm', $3)")
+        .bind(unprefixed)
+        .bind(ws)
+        .bind(format!("legacy-hash-{}", unprefixed.simple()))
+        .execute(&w.su)
+        .await
+        .unwrap();
+    for m in [alice.id, bob.id, carol.id] {
+        sqlx::query(
+            "INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3)",
+        )
+        .bind(ws)
+        .bind(unprefixed)
+        .bind(m)
+        .execute(&w.su)
+        .await
+        .unwrap();
+    }
+    assert!(
+        eval_is_group(unprefixed).await,
+        "3 active unprefixed DM = true"
+    );
+    sqlx::query("UPDATE membership SET left_at = now() WHERE channel_id = $1 AND member_id = $2")
+        .bind(unprefixed)
+        .bind(carol.id)
+        .execute(&w.su)
+        .await
+        .unwrap();
+    assert!(
+        eval_is_group(unprefixed).await,
+        "unprefixed DM shrunk from 3 to 2 via left_at = true"
+    );
+
+    // group: prefix DM (3 active, then shrunk to 2 via DELETE) -> true in both states.
+    let (_, gdm) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/dms/groups"),
+            &alice.token,
+            Some(&json!({"memberIds": [bob.id, carol.id], "clientRequestId": "truth-group"})),
+        )
+        .await;
+    let gdm_id = uuid_field(&gdm, "/channel/id");
+    assert!(eval_is_group(gdm_id).await);
+    sqlx::query("DELETE FROM membership WHERE channel_id = $1 AND member_id = $2")
+        .bind(gdm_id)
+        .bind(carol.id)
+        .execute(&w.su)
+        .await
+        .unwrap();
+    assert!(eval_is_group(gdm_id).await, "group: shrunk to 2 = true");
+
+    // admitted: prefix DM shrunk to 2 -> true.
+    let adm = Uuid::new_v4();
+    sqlx::query("INSERT INTO channel (id, workspace_id, kind, dm_key) VALUES ($1, $2, 'dm', $3)")
+        .bind(adm)
+        .bind(ws)
+        .bind(format!("admitted:{adm}"))
+        .execute(&w.su)
+        .await
+        .unwrap();
+    for m in [alice.id, bob.id] {
+        sqlx::query(
+            "INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3)",
+        )
+        .bind(ws)
+        .bind(adm)
+        .bind(m)
+        .execute(&w.su)
+        .await
+        .unwrap();
+    }
+    assert!(eval_is_group(adm).await, "admitted: with 2 active = true");
+
+    // DTO projection check across GET /dms and GET /channels.
+    let (_, dms_list) = w
+        .call_json(
+            Method::GET,
+            &format!("/v1/workspaces/{ws}/dms"),
+            &alice.token,
+            None,
+        )
+        .await;
+    let find_flag = |list: &Value, id: Uuid| -> bool {
+        list["channels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"] == json!(id.to_string()))
+            .unwrap_or_else(|| panic!("channel {id} missing from {list}"))["isGroup"]
+            .as_bool()
+            .expect("isGroup boolean")
+    };
+    assert!(!find_flag(&dms_list, dm1_id));
+    assert!(find_flag(&dms_list, gdm_id));
+
+    let (_, ch_list) = w
+        .call_json(
+            Method::GET,
+            &format!("/v1/workspaces/{ws}/channels"),
+            &alice.token,
+            None,
+        )
+        .await;
+    assert!(!find_flag(&ch_list, dm1_id));
+    assert!(find_flag(&ch_list, gdm_id));
+}
+
+// ---------------------------------------------------------------------------
+// 10. Acceptance #11 · #12 — memory exclusion & 3 count=2 branches on shrunk group
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB with group_dm migration + bootstrap_roles.sql"]
+async fn group_dm_memory_exclusion_and_count2_branch_alignment_on_shrunk_group() {
+    let _guard = test_lock().await;
+    let w = World::boot(true).await;
+    let wp = momo_worker_pool().await;
+    let ws = w.workspace("gdm-mem-align").await;
+
+    let alice = w.human(ws, "owner", "앨리스").await;
+    let bob = w.human(ws, "member", "밥").await;
+    let carol = w.human(ws, "member", "캐롤").await;
+    let agent = w
+        .seed_agent(ws, alice.id, "호스트봇", "workspace", false, false)
+        .await;
+
+    // 1. Create a group DM via the new route, seat the agent, and shrink it to 1 human (alice) + 1 agent.
+    let (st, created) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/dms/groups"),
+            &alice.token,
+            Some(&json!({
+                "memberIds": [bob.id, carol.id],
+                "clientRequestId": "mem-shrunk-group",
+            })),
+        )
+        .await;
+    assert_eq!(st, 201, "{created}");
+    let shrunk_group = uuid_field(&created, "/channel/id");
+
+    // Seat agent directly and depart bob & carol -> exact 2 active members (alice + agent), dm_key='group:<id>'.
+    sqlx::query("INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3)")
+        .bind(ws)
+        .bind(shrunk_group)
+        .bind(agent)
+        .execute(&w.su)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE membership SET left_at = now() WHERE channel_id = $1 AND member_id = ANY($2)",
+    )
+    .bind(shrunk_group)
+    .bind(vec![bob.id, carol.id])
+    .execute(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(w.membership_count(shrunk_group).await, 2);
+
+    // 2. Positive control: genuine 1:1 DM between alice and agent.
+    let (_, dm1) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/dms"),
+            &alice.token,
+            Some(&json!({"memberId": agent})),
+        )
+        .await;
+    let one_to_one = uuid_field(&dm1, "/channel/id");
+
+    // Enable team memory workspace switch so mem_channel_eligible tests the group predicate itself.
+    sqlx::query(
+        "INSERT INTO mem_settings (workspace_id, scope, enabled) VALUES ($1, 'workspace', true) \
+         ON CONFLICT (workspace_id) WHERE scope = 'workspace' DO UPDATE SET enabled = true",
+    )
+    .bind(ws)
+    .execute(&w.su)
+    .await
+    .unwrap();
+
+    // Post messages in both rooms.
+    let post = |ch: Uuid, text: &'static str| {
+        let pool = wp.clone();
+        async move {
+            with_tenant_tx(&pool, ws, move |conn| {
+                Box::pin(async move {
+                    send_message_in_tx(conn, ws, NewMessage::text(ch, alice.id, text)).await
+                })
+            })
+            .await
+            .expect("send msg")
+        }
+    };
+    let g_m1 = post(shrunk_group, "그룹 대화 글 하나").await;
+    let g_m2 = post(shrunk_group, "그룹 대화 글 둘").await;
+    let d_m1 = post(one_to_one, "일대일 대화 글 하나").await;
+
+    // --- Acceptance #11: memory eligibility & direct DB write refusal on shrunk_group ---
+    let eligible = |ch: Uuid| {
+        let pool = wp.clone();
+        async move {
+            mem::with_memory_tx(&pool, ws, move |conn| {
+                Box::pin(async move {
+                    let ok: bool = sqlx::query_scalar("SELECT mem_channel_eligible($1)")
+                        .bind(ch)
+                        .fetch_one(&mut *conn)
+                        .await?;
+                    Ok(ok)
+                })
+            })
+            .await
+            .expect("mem_channel_eligible")
+        }
+    };
+    assert!(
+        !eligible(shrunk_group).await,
+        "shrunk group DM must NOT be memory-eligible"
+    );
+    assert!(
+        eligible(one_to_one).await,
+        "positive control: genuine 1:1 agent DM must be memory-eligible"
+    );
+
+    // Verify dm_is_group(c) agrees with mem_channel_eligible on shrunk_group vs 1:1.
+    let eval_is_group = |ch: Uuid| {
+        let pool = w.app.clone();
+        async move {
+            with_tenant_tx(&pool, ws, move |conn| {
+                Box::pin(async move {
+                    let v: bool = sqlx::query_scalar(
+                        "SELECT dm_is_group(c) FROM channel c WHERE c.workspace_id = $1 AND c.id = $2",
+                    )
+                    .bind(ws)
+                    .bind(ch)
+                    .fetch_one(&mut *conn)
+                    .await?;
+                    Ok(v)
+                })
+            })
+            .await
+            .expect("eval dm_is_group")
+        }
+    };
+    assert!(
+        eval_is_group(shrunk_group).await,
+        "dm_is_group(shrunk_group) must agree with memory exclusion (= true)"
+    );
+    assert!(
+        !eval_is_group(one_to_one).await,
+        "dm_is_group(one_to_one) must agree with memory eligibility (= false)"
+    );
+
+    // Direct DB write calls (mem_apply_digest, mem_propose_item, mem_add_item) -> SQLSTATE 55000.
+    let read_at = with_tenant_tx(&wp, ws, |conn| {
+        Box::pin(async move { mem::read_clock(conn).await })
+    })
+    .await
+    .expect("clock");
+    let refs = vec![
+        mem::EvidenceRef {
+            message_id: g_m1.message.id,
+            seq: g_m1.message.seq,
+            edited_at: None,
+        },
+        mem::EvidenceRef {
+            message_id: g_m2.message.id,
+            seq: g_m2.message.seq,
+            edited_at: None,
+        },
+    ];
+    let err_digest = mem::with_memory_tx(&wp, ws, move |conn| {
+        Box::pin(async move {
+            mem::apply_digest(
+                conn,
+                &mem::NewDigest {
+                    channel_id: shrunk_group,
+                    thread_root_id: None,
+                    level: "window",
+                    from_seq: g_m1.message.seq,
+                    to_seq: g_m2.message.seq,
+                    body: "- 거절되어야 할 요약",
+                    source_digest_ids: &[],
+                    model: "sum-model",
+                    model_source: "instance_default",
+                    evidence: &refs,
+                    read_at,
+                },
+            )
+            .await
+        })
+    })
+    .await
+    .expect_err("mem_apply_digest must refuse shrunk group DM");
+    assert_eq!(mem::sqlstate(&err_digest).as_deref(), Some("55000"));
+
+    let run = with_tenant_tx(&wp, ws, move |conn| {
+        Box::pin(async move {
+            create_agent_run_in_tx(
+                conn,
+                ws,
+                NewAgentRun {
+                    channel_id: shrunk_group,
+                    trigger: RunTrigger::Mention {
+                        message_id: g_m1.message.id,
+                        agent_member_id: agent,
+                    },
+                    parent_run_id: None,
+                    max_steps: 4,
+                    depth: 0,
+                    input: json!({"type": "mention"}),
+                },
+            )
+            .await
+        })
+    })
+    .await
+    .expect("create run");
+    let suggestion = mem_suggest::Suggestion {
+        kind: "decision",
+        text: "거절되어야 할 제안".to_string(),
+        subject: Some("주제".to_string()),
+        evidence_seqs: vec![g_m1.message.seq],
+    };
+    let err_prop = mem::with_memory_tx(&wp, ws, move |conn| {
+        Box::pin(async move {
+            mem_suggest::propose(conn, run.id, &suggestion, &[g_m1.message.id]).await
+        })
+    })
+    .await
+    .expect_err("mem_propose_item must refuse shrunk group DM");
+    assert_eq!(mem::sqlstate(&err_prop).as_deref(), Some("55000"));
+
+    // Plant a digest as superuser to verify mem_add_item also refuses on shrunk_group.
+    let planted_digest = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO mem_digest \
+           (id, workspace_id, channel_id, level, from_seq, to_seq, body, model, model_source, \
+            prompt_version) \
+         VALUES ($1, $2, $3, 'window', $4, $5, '- 심은 요약', 'sum-model', 'instance_default', 'v1')",
+    )
+    .bind(planted_digest)
+    .bind(ws)
+    .bind(shrunk_group)
+    .bind(g_m1.message.seq)
+    .bind(g_m2.message.seq)
+    .execute(&w.su)
+    .await
+    .unwrap();
+    let new_item = NewItem {
+        kind: "fact",
+        body: "거절되어야 할 항목".to_string(),
+        subject_key: None,
+        evidence: vec![g_m1.message.id],
+        confidence: 0.9,
+        ephemeral: false,
+    };
+    let err_item = mem::with_memory_tx(&wp, ws, move |conn| {
+        Box::pin(
+            async move { mem_items::add_item(conn, planted_digest, &new_item, "sum-model").await },
+        )
+    })
+    .await
+    .expect_err("mem_add_item must refuse shrunk group DM");
+    assert_eq!(mem::sqlstate(&err_item).as_deref(), Some("55000"));
+
+    // --- Acceptance #11 + #12: serve candidates 0 & align ALL THREE count=2 branches ---
+    // Branch 1: mem_item_audience_ok + mem_serve_candidates (public channel memory asked in shrunk_group vs 1:1).
+    let pub_ch = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO channel (id, workspace_id, kind, name) VALUES ($1, $2, 'public', 'align-pub')",
+    )
+    .bind(pub_ch)
+    .bind(ws)
+    .execute(&w.su)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO channel_seq (channel_id, workspace_id, last_seq) VALUES ($1, $2, 0)")
+        .bind(pub_ch)
+        .bind(ws)
+        .execute(&w.su)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3)")
+        .bind(ws)
+        .bind(pub_ch)
+        .bind(alice.id)
+        .execute(&w.su)
+        .await
+        .unwrap();
+    let pub_msg = post(pub_ch, "공개 채널 기억 원문").await;
+    let pub_refs = vec![mem::EvidenceRef {
+        message_id: pub_msg.message.id,
+        seq: pub_msg.message.seq,
+        edited_at: None,
+    }];
+    let pub_read_at = with_tenant_tx(&wp, ws, |conn| {
+        Box::pin(async move { mem::read_clock(conn).await })
+    })
+    .await
+    .expect("clock");
+    mem::with_memory_tx(&wp, ws, move |conn| {
+        Box::pin(async move {
+            mem::apply_digest(
+                conn,
+                &mem::NewDigest {
+                    channel_id: pub_ch,
+                    thread_root_id: None,
+                    level: "window",
+                    from_seq: pub_msg.message.seq,
+                    to_seq: pub_msg.message.seq,
+                    body: "- 공개 채널 요약",
+                    source_digest_ids: &[],
+                    model: "sum-model",
+                    model_source: "instance_default",
+                    evidence: &pub_refs,
+                    read_at: pub_read_at,
+                },
+            )
+            .await
+        })
+    })
+    .await
+    .expect("apply_digest on public positive control");
+
+    // Memory serving candidates on shrunk_group run -> None (0 candidates); on 1:1 run -> Some.
+    let shrunk_serve = mem::with_memory_tx(&wp, ws, move |conn| {
+        Box::pin(async move { mem::serve_candidates(conn, run.id, None, 12, 3000).await })
+    })
+    .await
+    .expect("mem_serve_candidates shrunk_group");
+    assert!(
+        shrunk_serve.is_none(),
+        "shrunk group DM must yield 0 serving memory candidates: {shrunk_serve:?}"
+    );
+    let one_to_one_run = with_tenant_tx(&wp, ws, move |conn| {
+        Box::pin(async move {
+            create_agent_run_in_tx(
+                conn,
+                ws,
+                NewAgentRun {
+                    channel_id: one_to_one,
+                    trigger: RunTrigger::Mention {
+                        message_id: d_m1.message.id,
+                        agent_member_id: agent,
+                    },
+                    parent_run_id: None,
+                    max_steps: 4,
+                    depth: 0,
+                    input: json!({"type": "mention"}),
+                },
+            )
+            .await
+        })
+    })
+    .await
+    .expect("create 1:1 run");
+    let one_to_one_serve = mem::with_memory_tx(&wp, ws, move |conn| {
+        Box::pin(
+            async move { mem::serve_candidates(conn, one_to_one_run.id, None, 12, 3000).await },
+        )
+    })
+    .await
+    .expect("mem_serve_candidates 1:1");
+    assert!(
+        one_to_one_serve.is_some(),
+        "positive control: genuine 1:1 agent DM yields serving memory candidates"
+    );
+
+    let pub_item = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO mem_item \
+           (id, workspace_id, channel_id, kind, origin, body, space_kind, valid_from, confidence, \
+            content_hash, extractor_version, model, source_count) \
+         VALUES ($1, $2, $3, 'fact', 'extracted', '공개 사실', 'channel', now(), 0.9, $4, 'v1', 'sum-model', 1)",
+    )
+    .bind(pub_item)
+    .bind(ws)
+    .bind(pub_ch)
+    .bind(format!("hash-{}", pub_item.simple()))
+    .execute(&w.su)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO mem_evidence (workspace_id, item_id, channel_id, message_id) \
+         VALUES ($1, $2, $3, $4)",
+    )
+    .bind(ws)
+    .bind(pub_item)
+    .bind(pub_ch)
+    .bind(pub_msg.message.id)
+    .execute(&w.su)
+    .await
+    .unwrap();
+
+    let aud = |answer_ch: Uuid| {
+        let pool = wp.clone();
+        async move {
+            mem::with_memory_tx(&pool, ws, move |conn| {
+                Box::pin(async move {
+                    let ok: bool = sqlx::query_scalar("SELECT mem_item_audience_ok($1, $2, $3)")
+                        .bind(pub_item)
+                        .bind(answer_ch)
+                        .bind(alice.id)
+                        .fetch_one(&mut *conn)
+                        .await?;
+                    Ok(ok)
+                })
+            })
+            .await
+            .expect("mem_item_audience_ok")
+        }
+    };
+    assert!(
+        !aud(shrunk_group).await,
+        "Branch 1 (mem_item_audience_ok): shrunk group DM must NOT behave as 1:1"
+    );
+    assert!(
+        aud(one_to_one).await,
+        "Branch 1 positive control: genuine 1:1 DM passes mem_item_audience_ok"
+    );
+
+    // Branch 2: hosted 1:1 (`hosted_connection_channel_ids` & `list_hosted_agent_dms_in_tx`).
+    // Hosted connections require the dedicated dial-in sentinel shape on `agent`.
+    sqlx::query(
+        "UPDATE agent \
+            SET model = 'hosted-agent', \
+                base_url = 'https://hosted-agent.invalid/disabled', \
+                config = jsonb_build_object('execution_mode', 'hosted_dial_in') \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(ws)
+    .bind(agent)
+    .execute(&w.su)
+    .await
+    .unwrap();
+    let conn_id = Uuid::new_v4();
+    let tok_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO hosted_agent_connection \
+           (id, workspace_id, agent_member_id, status, pairing_consumed_at, detected_at, \
+            detected_by, created_by) \
+         VALUES ($1, $2, $3, 'detected', now(), now(), $4, $4)",
+    )
+    .bind(conn_id)
+    .bind(ws)
+    .bind(agent)
+    .bind(alice.id)
+    .execute(&w.su)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO token \
+           (id, workspace_id, kind, actor_member_id, subject_member_id, token_hash, scopes, \
+            label, credential_class, hosted_connection_id, audience) \
+         VALUES ($1, $2, 'agent_bearer', $3, NULL, digest($4::text, 'sha256'), \
+                 ARRAY['agent:port:connect']::text[], 'hosted-align', 'hosted_active', $5, \
+                 '/v1/mcp/agent-port')",
+    )
+    .bind(tok_id)
+    .bind(ws)
+    .bind(agent)
+    .bind(format!("momo_agent_v1.{ws}.{}", Uuid::new_v4().simple()))
+    .bind(conn_id)
+    .execute(&w.su)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE hosted_agent_connection \
+            SET status = 'active', confirmed_by = $3, confirmed_at = now(), \
+                active_token_id = $4, proved_at = now(), proved_by = $3, \
+                approved_scopes = ARRAY['agent:port:connect']::text[] \
+          WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(ws)
+    .bind(conn_id)
+    .bind(alice.id)
+    .bind(tok_id)
+    .execute(&w.su)
+    .await
+    .unwrap();
+    let (covered_ids, listed_dms) = with_tenant_tx(&w.app, ws, move |conn| {
+        Box::pin(async move {
+            let covered: Vec<Uuid> =
+                sqlx::query_scalar("SELECT hosted_connection_channel_ids($1, $2)")
+                    .bind(ws)
+                    .bind(conn_id)
+                    .fetch_one(&mut *conn)
+                    .await?;
+            let hc = load_hosted_dm_connection_in_tx(&mut *conn, ws, conn_id, false)
+                .await?
+                .expect("hosted conn");
+            let listed = list_hosted_agent_dms_in_tx(&mut *conn, ws, &hc).await?;
+            Ok((covered, listed))
+        })
+    })
+    .await
+    .expect("hosted 1:1 checks");
+    assert!(
+        !covered_ids.contains(&shrunk_group),
+        "Branch 2 (hosted_connection_channel_ids): shrunk group DM must NOT auto-cover as 1:1"
+    );
+    assert!(
+        covered_ids.contains(&one_to_one),
+        "Branch 2 positive control: genuine owner 1:1 DM is covered"
+    );
+    assert!(
+        !listed_dms.iter().any(|d| d.channel_id == shrunk_group),
+        "Branch 2 (list_hosted_agent_dms_in_tx): shrunk group DM must NOT be listed as 1:1"
+    );
+    assert!(
+        listed_dms.iter().any(|d| d.channel_id == one_to_one),
+        "Branch 2 positive control: genuine 1:1 DM is listed"
+    );
+
+    // Branch 3: `dm_agent_message_visible` (no dm_agent_admission row).
+    let visible = |ch: Uuid, msg_id: Uuid, seq: i64| {
+        let pool = w.app.clone();
+        async move {
+            with_tenant_tx(&pool, ws, move |conn| {
+                Box::pin(async move {
+                    let ok: bool = sqlx::query_scalar(
+                        "SELECT dm_agent_message_visible($1, $2, $3, $4, now(), $5)",
+                    )
+                    .bind(ws)
+                    .bind(ch)
+                    .bind(agent)
+                    .bind(msg_id)
+                    .bind(seq)
+                    .fetch_one(&mut *conn)
+                    .await?;
+                    Ok(ok)
+                })
+            })
+            .await
+            .expect("dm_agent_message_visible")
+        }
+    };
+    assert!(
+        !visible(shrunk_group, g_m1.message.id, g_m1.message.seq).await,
+        "Branch 3 (dm_agent_message_visible): shrunk group DM without admission must NOT fall back to 1:1"
+    );
+    assert!(
+        visible(one_to_one, d_m1.message.id, d_m1.message.seq).await,
+        "Branch 3 positive control: genuine 1:1 DM is visible"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 11. Acceptance #14 · #16 — admin channel member routes 404 on DMs + switch off
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB with group_dm migration + bootstrap_roles.sql"]
+async fn admin_channel_member_routes_refuse_1to1_and_group_dm_with_404_and_switch_off_contract() {
+    let _guard = test_lock().await;
+    let w_on = World::boot(true).await;
+    let ws = w_on.workspace("gdm-admin-404").await;
+    let owner = w_on.human(ws, "owner", "주인").await;
+    let bob = w_on.human(ws, "member", "밥").await;
+    let carol = w_on.human(ws, "member", "캐롤").await;
+    let dave = w_on.human(ws, "member", "데이브").await;
+
+    // 1:1 DM + group DM + public channel (positive control).
+    let (_, dm1) = w_on
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/dms"),
+            &owner.token,
+            Some(&json!({"memberId": bob.id})),
+        )
+        .await;
+    let dm1_id = uuid_field(&dm1, "/channel/id");
+
+    let (st_g, gdm) = w_on
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/dms/groups"),
+            &owner.token,
+            Some(&json!({"memberIds": [bob.id, carol.id], "clientRequestId": "admin-404-gdm"})),
+        )
+        .await;
+    assert_eq!(st_g, 201);
+    let gdm_id = uuid_field(&gdm, "/channel/id");
+
+    let (st_pub, pub_body) = w_on
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/channels"),
+            &owner.token,
+            Some(&json!({"kind": "public", "name": "admin-pos-ctrl"})),
+        )
+        .await;
+    assert_eq!(st_pub, 201, "{pub_body}");
+    let pub_id = uuid_field(&pub_body, "/channel/id");
+
+    // Admin add/remove on 1:1 DM and group DM -> 404.
+    for (label, ch_id) in [("1:1 DM", dm1_id), ("group DM", gdm_id)] {
+        let (st_add, b_add) = w_on
+            .call_json(
+                Method::POST,
+                &format!("/v1/workspaces/{ws}/channels/{ch_id}/members"),
+                &owner.token,
+                Some(&json!({"memberId": dave.id, "role": "member"})),
+            )
+            .await;
+        assert_eq!(st_add, 404, "{label} admin add must be 404: {b_add}");
+        let (st_rm, b_rm) = w_on
+            .call_json(
+                Method::DELETE,
+                &format!("/v1/workspaces/{ws}/channels/{ch_id}/members/{}", bob.id),
+                &owner.token,
+                None,
+            )
+            .await;
+        assert_eq!(st_rm, 404, "{label} admin remove must be 404: {b_rm}");
+    }
+    // Positive control: public channel add & remove succeed.
+    let (st_pos_add, _) = w_on
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/channels/{pub_id}/members"),
+            &owner.token,
+            Some(&json!({"memberId": dave.id, "role": "member"})),
+        )
+        .await;
+    assert_eq!(st_pos_add, 200);
+    let (st_pos_rm, _) = w_on
+        .call_json(
+            Method::DELETE,
+            &format!("/v1/workspaces/{ws}/channels/{pub_id}/members/{}", dave.id),
+            &owner.token,
+            None,
+        )
+        .await;
+    assert_eq!(st_pos_rm, 200);
+
+    // Acceptance #16: default server (group_dm_enabled == false) answers identical 404 to unknown path
+    // on both new routes, while 1:1 DM contract works identically.
+    let w_off = World::boot(false).await;
+    let unknown = w_off
+        .call_raw(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/does-not-exist"),
+            Some(&owner.token),
+            Some(b"{}".to_vec()),
+        )
+        .await;
+    assert_eq!(unknown.0, 404);
+
+    let off_create = w_off
+        .call_raw(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/dms/groups"),
+            Some(&owner.token),
+            Some(
+                serde_json::to_vec(&json!({
+                    "memberIds": [bob.id, carol.id],
+                    "clientRequestId": "off-check",
+                }))
+                .unwrap(),
+            ),
+        )
+        .await;
+    assert_eq!(
+        off_create, unknown,
+        "switch-off POST /dms/groups must match unknown path byte-for-byte"
+    );
+
+    let off_rename = w_off
+        .call_raw(
+            Method::PATCH,
+            &format!("/v1/workspaces/{ws}/dms/{gdm_id}"),
+            Some(&owner.token),
+            Some(b"{\"name\":\"off\"}".to_vec()),
+        )
+        .await;
+    assert_eq!(
+        off_rename, unknown,
+        "switch-off PATCH /dms/{{ch}} must match unknown path byte-for-byte"
+    );
+
+    // Existing 1:1 DM open/list still works identically when switch is off.
+    let (st_off_1to1, body_off_1to1) = w_off
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/dms"),
+            &owner.token,
+            Some(&json!({"memberId": dave.id})),
+        )
+        .await;
+    assert_eq!(st_off_1to1, 201, "{body_off_1to1}");
+    assert!(body_off_1to1["channel"].get("isGroup").is_none());
+}

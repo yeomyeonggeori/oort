@@ -912,13 +912,19 @@ mod tests {
     /// 202 is #6397's idempotent deploy-time purge of legacy excluded-DM team-memory rows (ADR-0221 D1,
     /// ADR-0196 증보): deletes accumulated rows in child-to-parent order using the verbatim 199/201
     /// predicate and logs counts only via `RAISE NOTICE`. No DDL, table, trigger, definer or grant.
-    /// 203 is #6456's model vault envelope (ADR-0228 D4): additive envelope columns on the three provider link tables with CHECKs that keep legacy and new-format secrets apart. No new tenant table or RLS policy change.
+    /// 203 is #6454's group DM body (ADR-0221 D1~D5, D8, D11, D14): two nullable `channel` columns
+    /// (`client_request_id`, `request_fingerprint`) with CHECKs and a workspace-scoped partial unique
+    /// index, `dm_is_group` and `dm_active_member_count` (both SECURITY INVOKER), the
+    /// `guard_dm_member_cap` trigger on `membership` (10-seat cap), and three existing non-memory DM
+    /// functions realigned to the same group test. No new tenant table, enum value or RLS policy change;
+    /// the count of existing DMs over the cap is logged via `RAISE NOTICE` only.
+    /// 204 is #6456's model vault envelope (ADR-0228 D4): additive envelope columns on the three provider link tables with CHECKs that keep legacy and new-format secrets apart. No new tenant table or RLS policy change.
     #[test]
-    fn discovers_contiguous_migrations_001_to_203() {
+    fn discovers_contiguous_migrations_001_to_204() {
         let dir = default_migrations_dir();
         let migrations = discover_migrations(&dir).expect("migrations directory readable");
 
-        let expected: Vec<i64> = (1..=203).collect();
+        let expected: Vec<i64> = (1..=204).collect();
         let found: Vec<i64> = migrations
             .iter()
             .map(|migration| migration.version)
@@ -926,7 +932,7 @@ mod tests {
         assert_eq!(
             found,
             expected,
-            "expected contiguous 001..=203 under {}",
+            "expected contiguous 001..=204 under {}",
             dir.display()
         );
         assert!(migrations.first().unwrap().name.starts_with("001_init"));
@@ -934,7 +940,7 @@ mod tests {
             .last()
             .unwrap()
             .name
-            .starts_with("203_model_vault_envelope"));
+            .starts_with("204_model_vault_envelope"));
     }
 
     #[test]

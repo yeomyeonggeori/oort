@@ -128,12 +128,12 @@ pub use agent_avatar::{
     image_attachments_for_messages_in_tx, is_avatar_preset, process_avatar_image,
     purge_stale_staged_avatar_images_in_tx, read_avatar_image_bytes_in_tx, read_avatar_image_in_tx,
     read_current_avatar_image_in_tx, requester_of_run_in_tx, stage_avatar_image_in_tx,
-    staged_image_matches_pin_in_tx, AgentAvatarBytes, AgentAvatarImage, AvatarAttachmentSource,
-    AvatarImageRejected, ProcessedAvatar, RequesterAttachmentUse, AGENT_AVATAR_DECODE_ALLOC_LIMIT,
-    AGENT_AVATAR_IN_MAX_BYTES_ATTACHMENT, AGENT_AVATAR_IN_MAX_BYTES_GENERATED,
-    AGENT_AVATAR_IN_MAX_DIM, AGENT_AVATAR_IN_MAX_PIXELS, AGENT_AVATAR_OUT_MAX_BYTES,
-    AGENT_AVATAR_OUT_MAX_DIM, AGENT_AVATAR_PRESETS, AGENT_AVATAR_SOURCES,
-    AGENT_AVATAR_STAGED_TTL_HOURS,
+    staged_image_matches_pin_in_tx, wallpaper_attachment_allowed_in_tx, AgentAvatarBytes,
+    AgentAvatarImage, AvatarAttachmentSource, AvatarImageRejected, ProcessedAvatar,
+    RequesterAttachmentUse, AGENT_AVATAR_DECODE_ALLOC_LIMIT, AGENT_AVATAR_IN_MAX_BYTES_ATTACHMENT,
+    AGENT_AVATAR_IN_MAX_BYTES_GENERATED, AGENT_AVATAR_IN_MAX_DIM, AGENT_AVATAR_IN_MAX_PIXELS,
+    AGENT_AVATAR_OUT_MAX_BYTES, AGENT_AVATAR_OUT_MAX_DIM, AGENT_AVATAR_PRESETS,
+    AGENT_AVATAR_SOURCES, AGENT_AVATAR_STAGED_TTL_HOURS, WALLPAPER_ATTACHMENT_MAX_BYTES,
 };
 pub use agent_card::{
     apply_agent_card_in_tx, lock_agent_card_in_tx, read_agent_card_in_tx, AgentCard,
@@ -205,10 +205,14 @@ pub use channel_preview::{
 pub use channel_restriction::ChannelRestriction;
 pub use channel_viewing::{touch_channel_viewing_in_tx, ViewingOutcome, VIEWING_MIN_REFRESH_SECS};
 pub use dm::{
-    canonical_participants, dm_lock_key, dm_participant_key, list_direct_messages,
-    lock_direct_message_seq_in_tx, open_direct_message_in_tx, validate_direct_message_target,
-    DirectMessage, DirectMessageTargetInvalid, LockedDirectMessage, OpenedDirectMessage,
-    DM_LIST_LIMIT,
+    canonical_participants, create_group_dm_in_tx, dm_lock_key, dm_participant_key,
+    group_dm_request_fingerprint, list_direct_messages, lock_direct_message_seq_in_tx,
+    normalize_group_dm_name, open_direct_message_in_tx, rename_group_dm_in_tx,
+    validate_client_request_id, validate_direct_message_target, validate_group_dm_recipient_count,
+    CreatedGroupDm, DirectMessage, DirectMessageTargetInvalid, GroupDmSpecInvalid,
+    LockedDirectMessage, OpenedDirectMessage, RenamedGroupDm, DM_LIST_LIMIT,
+    GROUP_DM_CLIENT_REQUEST_ID_MAX_LEN, GROUP_DM_MAX_MEMBERS, GROUP_DM_MAX_RECIPIENTS,
+    GROUP_DM_MIN_RECIPIENTS, GROUP_DM_NAME_MAX_CHARS,
 };
 pub use dm_closure::{close_dm_in_tx, reopen_dm_in_tx, DmClosureOutcome};
 pub use dm_leave::{

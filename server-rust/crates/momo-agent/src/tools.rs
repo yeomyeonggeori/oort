@@ -445,10 +445,23 @@ pub fn catalog_definitions() -> Vec<ToolDefinition> {
         ToolDefinition {
             name: CARD_SUGGEST,
             // The model has to learn three things here: when (a person asked to
-            // connect an AI), that the card does the connecting (so it must
-            // not walk them through settings or ask for a key), and that the
-            // title is not its to write.
-            description: "Show the person who asked you a card they can act on              in place — use `ai.connect` when they ask to connect an AI              subscription or a team API key, `settings.open` (with `args.section`) when they ask where a setting is, and `work.request.open` (with `args.prompt`, and `args.harness` if they named Claude Code or Codex) when they ask you to hand coding work to their own Mac. Put your short answer in `body`;              the card itself is drawn by their app from their own settings, so              do not explain settings steps and never ask for a key, token or              password. The card's title and recipient are set by the server.",
+            // connect an AI, open a setting, hand coding work to their Mac, or
+            // customize how oort looks), that the card does the action on their
+            // own device (so it must not walk them through settings or ask for
+            // a key), and that the title is not its to write.
+            description: "Show the person who asked you a card they can act on \
+             in place — use `ai.connect` when they ask to connect an AI \
+             subscription or a team API key, `settings.open` (with `args.section`) \
+             when they ask where a setting is, `work.request.open` (with `args.prompt`, \
+             and `args.harness` if they named Claude Code or Codex) when they ask you \
+             to hand coding work to their own Mac, or a matching `appearance.*` command \
+             from the schema when they ask to customize how oort looks on their device \
+             or ask what they can customize. Pick values strictly from the schema's \
+             enums (or allowed color format), never invent colors, files, CSS, or URLs. \
+             Put your short answer in `body`; the card itself is drawn by their app \
+             from their own settings, so do not explain settings steps and never ask \
+             for a key, token or password. The card's title and recipient are set by \
+             the server.",
             parameters: card_suggest_parameters(),
         },
         ToolDefinition {
@@ -717,6 +730,36 @@ fn card_command_hint(id: &str) -> &'static str {
         }
         crate::card_suggest::COMMAND_WORK_REQUEST_OPEN => {
             "`work.request.open` opens the person's own work-request sheet with your prompt filled in, for coding work on their own Mac (args: prompt, required; harness: claude or codex, optional). They read it and send it themselves."
+        }
+        crate::card_suggest::COMMAND_APPEARANCE_THEME => {
+            "`appearance.theme` suggests a theme (args: theme, required)."
+        }
+        crate::card_suggest::COMMAND_APPEARANCE_SCHEME => {
+            "`appearance.scheme` suggests a color scheme (args: scheme, required)."
+        }
+        crate::card_suggest::COMMAND_APPEARANCE_ACCENT => {
+            "`appearance.accent` suggests an accent preset (args: accent, required)."
+        }
+        crate::card_suggest::COMMAND_APPEARANCE_DISPLAY => {
+            "`appearance.display` suggests display options (args: at least one of fontSize, density, threadLayout)."
+        }
+        crate::card_suggest::COMMAND_APPEARANCE_WALLPAPER => {
+            "`appearance.wallpaper` suggests a wallpaper id, two-stop linear gradient, or conversation image attachment:<uuid> (args: wallpaper, required)."
+        }
+        crate::card_suggest::COMMAND_APPEARANCE_BUTTON_COLOR => {
+            "`appearance.buttonColor` suggests the primary button fill (args: button=primary, color, both required)."
+        }
+        crate::card_suggest::COMMAND_APPEARANCE_BUTTON_SHAPE => {
+            "`appearance.buttonShape` suggests button shape or radius 0-24 (args: shape or radius, plus clamp only at 0/24)."
+        }
+        crate::card_suggest::COMMAND_APPEARANCE_BUBBLE => {
+            "`appearance.bubble` suggests message bubble styling (args: at least one of bubbleMine, bubbleOther, bubbleCorner)."
+        }
+        crate::card_suggest::COMMAND_APPEARANCE_RESET => {
+            "`appearance.reset` suggests reverting appearance changes (args: target, required)."
+        }
+        crate::card_suggest::COMMAND_APPEARANCE_GUIDE => {
+            "`appearance.guide` shows what can be customized on this device (args: empty)."
         }
         _ => "",
     }
@@ -1950,5 +1993,30 @@ mod tests {
         assert!(whole.contains(COMMAND_WORK_REQUEST_OPEN));
         // It is the same tool the executors and the exemption know by name.
         assert!(is_executable(CARD_SUGGEST));
+    }
+
+    #[test]
+    fn helper_card_suggest_advertises_zero_appearance_commands() {
+        let advertised = crate::team_ai_roles::TeamAiRoles::default().advertised_command_ids();
+        let definition =
+            card_suggest_definition(&advertised).expect("helper still offers work.request.open");
+        let offered: Vec<&str> = definition.parameters["properties"]["commandId"]["enum"]
+            .as_array()
+            .expect("enum")
+            .iter()
+            .map(|v| v.as_str().expect("str"))
+            .collect();
+        assert_eq!(
+            offered,
+            vec![crate::card_suggest::COMMAND_WORK_REQUEST_OPEN]
+        );
+        for id in crate::card_suggest::APPEARANCE_SUGGESTABLE_COMMAND_IDS {
+            assert!(!offered.contains(&id), "helper offered {id}");
+        }
+        // Even if someone passes appearance ids to card_suggest_definition, TEAM_AI_SUGGESTABLE_COMMAND_IDS filters them out.
+        assert!(
+            card_suggest_definition(&crate::card_suggest::APPEARANCE_SUGGESTABLE_COMMAND_IDS)
+                .is_none()
+        );
     }
 }

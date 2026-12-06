@@ -311,6 +311,7 @@ pub async fn list_hosted_agent_dms_in_tx(
              ON m.workspace_id = pm.workspace_id AND m.id = pm.member_id \
             AND m.kind = 'human' AND m.status = 'active' AND m.deleted_at IS NULL \
           WHERE am.workspace_id = $1 AND am.member_id = $2 AND am.left_at IS NULL \
+            AND NOT dm_is_group(c) \
             AND (SELECT count(*) FROM membership x \
                   WHERE x.workspace_id = c.workspace_id AND x.channel_id = c.id \
                     AND x.left_at IS NULL) = 2 \
