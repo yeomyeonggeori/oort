@@ -32,6 +32,8 @@ mod requested_apps_static_guards;
 mod scheduled_message_static_guards;
 #[path = "unit_suite/status_reaction_writers.rs"]
 mod status_reaction_writers;
+#[path = "unit_suite/vault_status_contract.rs"]
+mod vault_status_contract;
 #[path = "unit_suite/work_board_contract.rs"]
 mod work_board_contract;
 #[path = "unit_suite/work_session_share_contract.rs"]
