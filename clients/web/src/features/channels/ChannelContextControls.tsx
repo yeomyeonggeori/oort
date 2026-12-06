@@ -11,9 +11,11 @@ import {
   type MemberPanelGroup,
 } from "@momo/core/features/channels/memberPanel";
 import { canRemoveFromChannel } from "@momo/core/features/channels/memberRemove";
+import type { RailPhase } from "@momo/core/features/agents/activityRail";
 import type { ChannelAgentNow } from "@momo/core/features/agents/channelAgentNow";
 import type { ElapsedParts } from "@momo/core/features/agents/runPhase";
 import { mayActOnLiveness } from "@momo/core/features/agents/liveness";
+import type { PlainMessageKey } from "@momo/core/i18n";
 import {
   statusDotTooltip,
   withOwnConnection,
@@ -46,8 +48,9 @@ import {
   DropdownMenuTrigger,
 } from "@/design/ui/dropdown-menu";
 import { useInlineConfirm } from "@/design/ui/inlineConfirm";
+import { ListGroup, ListRowSkeleton, StaticListRow } from "@/design/ui/list-row";
 import { Avatar } from "@/features/timeline/MessageRow";
-import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
+import { EmptyInvite, InlineBanner } from "@/features/common/States";
 import { channelHeaderControlClass } from "@/features/chat/channelHeaderControl";
 import { cn } from "@/design/lib/cn";
 import { BlockedReason } from "@/features/common/BlockedReason";
@@ -151,7 +154,6 @@ export function ChannelTopicDialog({
 // 줄은 이번에도 눌리지 않는다(프로필 연결은 이 칸 밖이다).
 // =============================================================================
 
-const ROW_CLASS = "flex items-center gap-3 border-b border-line px-4 py-2 last:border-b-0";
 /**
  * 둘째 줄. **높이가 줄 높이 하나로 고정**이다(`h-lh` = 이 줄 글자 역할의 줄 높이): 비어 있어도, 글꼴이 다른 글자(이모지·
  * 한글 대체 글꼴)가 와도, 작은 표지가 섞여도 같은 높이다. 넘친 글은 잘린다(`truncate`·`overflow-hidden`).
@@ -159,9 +161,18 @@ const ROW_CLASS = "flex items-center gap-3 border-b border-line px-4 py-2 last:b
  */
 const NOW_LINE_CLASS = "flex h-lh min-w-0 items-center gap-1 overflow-hidden text-meta text-ink-muted";
 /** 첫 줄(이름·핸들). 같은 이유로 본문 줄 높이 하나로 고정이다. */
-const IDENTITY_LINE_CLASS = "flex h-lh min-w-0 items-baseline gap-2 overflow-hidden text-body";
+const IDENTITY_LINE_CLASS = "flex h-lh min-w-0 flex-1 items-baseline gap-2 overflow-hidden text-body";
 
 type Format = ReturnType<typeof useFormatMessage>;
+
+const PHASE_WORD_KEYS: Readonly<Record<RailPhase, PlainMessageKey>> = {
+  received: "timeline.memberPanel.phaseReceived",
+  woken: "timeline.memberPanel.phaseWoken",
+  claimed: "timeline.memberPanel.phaseClaimed",
+  working: "timeline.memberPanel.phaseWorking",
+  approval: "timeline.memberPanel.phaseApproval",
+  paused: "timeline.memberPanel.phasePaused",
+};
 
 function elapsedText(parts: ElapsedParts, formatMessage: Format): string {
   switch (parts.unit) {
@@ -176,7 +187,7 @@ function elapsedText(parts: ElapsedParts, formatMessage: Format): string {
 
 /** 에이전트 줄의 보조기술 문장 조각(보이는 조각과 같은 사실, 같은 차례). */
 function agentNowSpoken(line: ChannelAgentNow, formatMessage: Format): string[] {
-  const parts = [line.word];
+  const parts = [formatMessage(PHASE_WORD_KEYS[line.phase])];
   if (line.stage !== undefined) {
     parts.push(formatMessage("timeline.memberPanel.stageSpoken", { stage: line.stage }));
   } else if (line.request !== undefined) {
@@ -208,7 +219,7 @@ function AgentNowLine({
       data-stale={stale ? "" : undefined}
     >
       <span className={cn("shrink-0", stale ? undefined : line.needsHuman ? "text-warn" : "text-ink")}>
-        {line.word}
+        {formatMessage(PHASE_WORD_KEYS[line.phase])}
       </span>
       {line.stage !== undefined ? (
         <>
@@ -367,19 +378,25 @@ function HumanMemberRow({
     (part): part is string => part !== undefined && part !== null && part !== ""
   );
   return (
-    <li
-      className={ROW_CLASS}
+    <StaticListRow
       data-testid="channel-member-item"
       data-member-id={member.id}
       data-member-kind={member.kind}
       data-member-group={group}
-    >
-      <AvatarWithPresence member={member}>
-        <Avatar member={member} />
-      </AvatarWithPresence>
-      <span className="@container flex min-w-0 flex-1 flex-col" aria-hidden="true">
-        <RowIdentity member={member} />
-        <span className={NOW_LINE_CLASS} data-testid="channel-member-now" data-now={custom ? "status" : declared ? "presence" : "none"}>
+      stackClassName="@container"
+      stackAriaHidden
+      leading={
+        <AvatarWithPresence member={member}>
+          <Avatar member={member} />
+        </AvatarWithPresence>
+      }
+      title={<RowIdentity member={member} />}
+      subtitle={
+        <span
+          className={NOW_LINE_CLASS}
+          data-testid="channel-member-now"
+          data-now={custom ? "status" : declared ? "presence" : "none"}
+        >
           {custom ? (
             <CustomStatusMark status={custom} className="min-w-0" />
           ) : declared ? (
@@ -388,10 +405,10 @@ function HumanMemberRow({
             </span>
           ) : null}
         </span>
-      </span>
-      <span className="sr-only">{spoken.join(", ")}</span>
-      {onRemove ? <MemberRowMenu member={member} onRemove={onRemove} formatMessage={formatMessage} /> : null}
-    </li>
+      }
+      trailing={onRemove ? <MemberRowMenu member={member} onRemove={onRemove} formatMessage={formatMessage} /> : null}
+      after={<span className="sr-only">{spoken.join(", ")}</span>}
+    />
   );
 }
 
@@ -421,36 +438,38 @@ function AgentMemberRow({
     ...(line !== undefined ? agentNowSpoken(line, formatMessage) : dot !== null ? [dot.label] : []),
   ];
   return (
-    <li
-      className={ROW_CLASS}
+    <StaticListRow
       data-testid="channel-member-item"
       data-member-id={member.id}
       data-member-kind={member.kind}
       data-member-group={group}
-    >
-      <AvatarStatus
-        face={32}
-        tone={dot?.tone ?? null}
-        kind="agent"
-        dotTestId="agent-liveness-dot"
-        data-testid="avatar-with-liveness"
-        data-status-tone={dot?.tone}
-        title={dot ? statusDotTooltip(dot) : undefined}
-      >
-        <Avatar member={member} />
-      </AvatarStatus>
-      <span className="@container flex min-w-0 flex-1 flex-col" aria-hidden="true">
-        <RowIdentity member={member} />
-        {line !== undefined ? (
+      stackClassName="@container"
+      stackAriaHidden
+      leading={
+        <AvatarStatus
+          face={32}
+          tone={dot?.tone ?? null}
+          kind="agent"
+          dotTestId="agent-liveness-dot"
+          data-testid="avatar-with-liveness"
+          data-status-tone={dot?.tone}
+          title={dot ? statusDotTooltip(dot) : undefined}
+        >
+          <Avatar member={member} />
+        </AvatarStatus>
+      }
+      title={<RowIdentity member={member} />}
+      subtitle={
+        line !== undefined ? (
           <AgentNowLine line={line} stale={stale} formatMessage={formatMessage} />
         ) : (
           <span className={NOW_LINE_CLASS} data-testid="channel-member-now" data-now={dot ? "liveness" : "none"}>
             {dot ? <span className="min-w-0 truncate">{dot.label}</span> : null}
           </span>
-        )}
-      </span>
-      <span className="sr-only">{spoken.join(", ")}</span>
-    </li>
+        )
+      }
+      after={<span className="sr-only">{spoken.join(", ")}</span>}
+    />
   );
 }
 
@@ -506,42 +525,38 @@ function ChannelMemberList({
   return (
     <>
       {sections.map((section) => (
-        <section
+        <ListGroup
           key={section.group}
-          className="flex flex-col"
-          data-testid="channel-member-section"
+          surface="sheet"
+          label={formatMessage(memberPanelHeadingKey(section.group, hasWorking), {
+            count: section.members.length,
+          })}
+          testId="channel-member-section"
           data-group={section.group}
         >
-          <h2 className="border-b border-line px-4 py-1 text-meta font-medium text-ink-muted">
-            {formatMessage(memberPanelHeadingKey(section.group, hasWorking), {
-              count: section.members.length,
-            })}
-          </h2>
-          <ul className="flex flex-col">
-            {section.members.map((member) =>
-              member.kind === "agent" ? (
-                <AgentMemberRow
-                  key={member.id}
-                  member={member}
-                  group={section.group}
-                  line={now.lines.get(member.id.toLowerCase())}
-                  stale={now.stale}
-                  mayAct={mayAct}
-                  nowMs={now.nowMs}
-                  formatMessage={formatMessage}
-                />
-              ) : (
-                <HumanMemberRow
-                  key={member.id}
-                  member={member}
-                  group={section.group}
-                  onRemove={canRemoveFromChannel(viewerRole, session.member.id, member) ? onRemove : undefined}
-                  formatMessage={formatMessage}
-                />
-              )
-            )}
-          </ul>
-        </section>
+          {section.members.map((member) =>
+            member.kind === "agent" ? (
+              <AgentMemberRow
+                key={member.id}
+                member={member}
+                group={section.group}
+                line={now.lines.get(member.id.toLowerCase())}
+                stale={now.stale}
+                mayAct={mayAct}
+                nowMs={now.nowMs}
+                formatMessage={formatMessage}
+              />
+            ) : (
+              <HumanMemberRow
+                key={member.id}
+                member={member}
+                group={section.group}
+                onRemove={canRemoveFromChannel(viewerRole, session.member.id, member) ? onRemove : undefined}
+                formatMessage={formatMessage}
+              />
+            )
+          )}
+        </ListGroup>
       ))}
     </>
   );
@@ -584,7 +599,7 @@ function ChannelMemberPanelBody({
     <>
       <div
         ref={listRef}
-        className="min-h-0 flex-1 overflow-y-auto focus-visible:focus-ring"
+        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-3 focus-visible:focus-ring"
         data-testid="channel-member-list"
         // 목록은 길어질 수 있고 줄은 눌리지 않는다: 키보드로 굴릴 수 있게 목록 자체가 초점을 받는다. 다만 열 때의 첫
         // 초점은 이 PR 전처럼 목록 밖의 첫 행동이다(`firstActionFocus`, 검수 M3).
@@ -593,7 +608,16 @@ function ChannelMemberPanelBody({
           : {})}
       >
         {showLoading ? (
-          <Skeleton ready={false} rows={4} className="p-4" />
+          <div aria-hidden="true" data-testid="channel-member-skeleton">
+            <ListGroup
+              label={<span className="inline-block h-2 w-8 rounded-sm bg-surface-hover align-middle" />}
+              surface="sheet"
+            >
+              {Array.from({ length: 4 }, (_, i) => (
+                <ListRowSkeleton key={i} testId="skeleton-row" />
+              ))}
+            </ListGroup>
+          </div>
         ) : showEmpty ? (
           <EmptyInvite
             headline={formatMessage("channels.memberPanel.emptyHeadline")}
