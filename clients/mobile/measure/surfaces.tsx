@@ -27,7 +27,7 @@ import type {ProviderLink} from '@momo/core/features/settings/api';
 import {AiConnectCard, TEAM_QUERY_KEY} from '../src/features/aiConnect/AiConnectCard';
 import {quoteDraftFor, type QuoteBlock as QuoteBlockModel} from '@momo/core/features/timeline/quote';
 import {QuoteDraftBar} from '../src/features/conversation/Quote';
-import {typingSegments} from '@momo/core/features/chat/typing';
+import {PHONE_TYPING_KEYS, typingLineParts} from '@momo/core/features/chat/typing';
 import {
   Composer,
   composerColumnBudget,
@@ -226,6 +226,7 @@ import {AppsTailSurface} from './appsTail';
 import {OortLoaderSurface} from './oortLoader';
 import {ButtonsSurface} from './buttons';
 import {ConnectionStripSurface} from './connectionStrip';
+import {HuddleSurface} from './huddle';
 import {PhotoCardSurface} from './photoCard';
 import {AttachMenuSurface} from './attachMenu';
 import {AvatarApprovalSurface} from './avatarApproval';
@@ -2369,6 +2370,10 @@ export function Surface({name}: {name: string}): React.JSX.Element {
   if (name.startsWith('conn-strip')) {
     return <ConnectionStripSurface which={name.slice('conn-strip'.length).replace(/^-/, '')} />;
   }
+  // #2768: 폰 허들 — 통화 띠 · 통화 화면 · 소리 시트 · 기록 카드 · 홈 미리보기. 실제 부품이 가짜 통화 런타임 위에서 선다.
+  if (name.startsWith('huddle-')) {
+    return <HuddleSurface which={name.slice('huddle-'.length)} />;
+  }
   if (name.startsWith('signed-work-')) {
     return <SignedWorkSurface which={name.slice('signed-work-'.length)} />;
   }
@@ -2512,7 +2517,7 @@ export function Surface({name}: {name: string}): React.JSX.Element {
               H-3 이 주장하는 것은 「줄이 뜨고 질 때 컴포저가 안 움직인다」이고,
               그 주장은 두 장의 높이가 같을 때만 참이다. 한 장으로는 증명이
               안 되므로 두 장이 한 쌍이다. */}
-          <TypingBar segments={[]} />
+          <TypingBar parts={null} />
         </Frame>
       );
     case 'jump-missed':
@@ -2598,16 +2603,41 @@ export function Surface({name}: {name: string}): React.JSX.Element {
       );
     case 'typing-one':
       return (
-        <Frame label="작성 중 · 1인 — 컴포저 위 한 줄">
-          <TypingBar segments={typingSegments(['김민수'])} />
+        <Frame label="작성 중 · 1인 — 맨 아래 바탕 없음 / 올려 읽는 중 작은 유리 알약 (왼쪽 12 · 모서리 10)">
+          <View style={styles.typingStage}>
+            <TypingBar parts={typingLineParts(MEASURE_FORMAT_MESSAGE, ['김민수'], PHONE_TYPING_KEYS)} />
+          </View>
+          <View style={styles.typingStage}>
+            <TypingBar
+              parts={typingLineParts(MEASURE_FORMAT_MESSAGE, ['김민수'], PHONE_TYPING_KEYS)}
+              scrolledUp
+            />
+          </View>
         </Frame>
       );
     case 'typing-many':
       return (
-        <Frame label="작성 중 · 집계 — 임계를 넘으면 수를 말한다">
-          <TypingBar
-            segments={typingSegments(['김민수', '이하늘', '박도윤'])}
-          />
+        <Frame label="작성 중 · 이름 둘 / 외 2명 — 최대 폭 칸 폭−24 유리 알약">
+          <View style={styles.typingStage}>
+            <TypingBar
+              parts={typingLineParts(
+                MEASURE_FORMAT_MESSAGE,
+                ['한지후 플랫폼엔지니어링 리드 겸 인프라 운영 총괄', '오민재'],
+                PHONE_TYPING_KEYS,
+              )}
+              scrolledUp
+            />
+          </View>
+          <View style={styles.typingStage}>
+            <TypingBar
+              parts={typingLineParts(
+                MEASURE_FORMAT_MESSAGE,
+                ['한지후 플랫폼엔지니어링 리드 겸 인프라 운영 총괄', '오민재', '정하린'],
+                PHONE_TYPING_KEYS,
+              )}
+              scrolledUp
+            />
+          </View>
         </Frame>
       );
     case 'markdown':
@@ -4536,8 +4566,9 @@ export function Surface({name}: {name: string}): React.JSX.Element {
                 channelKind="public"
                 myMemberId={SELF}
                 nowMs={NOW + 900_000}
-                // 대화 화면과 같은 꼬리(#4264) — 이 표면의 도크는 작업 중 줄 + 작성 중 줄이라 꼬리 기본 8 이면 제품보다 8 느슨하게 찍힌다.
+                // 대화 화면과 같은 꼬리(#6149) — 목록 꼬리 12 + 「작성 중」 띠는 목록 칸 아래 끝 겹침.
                 tailGap={CONV.conversationTail}
+                bottomOverlay={<TypingBar parts={typingLineParts(MEASURE_FORMAT_MESSAGE, ['박서연'], PHONE_TYPING_KEYS)} />}
               />
             }
             composer={
@@ -4548,7 +4579,6 @@ export function Surface({name}: {name: string}): React.JSX.Element {
                   nowMs={Date.now()}
                   live
                 />
-                <TypingBar segments={typingSegments(['박서연'])} />
                 <Composer recipient="place"
                   channelLabel="배포"
                   directory={ADE_DIRECTORY}
@@ -8195,6 +8225,8 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     pressed: {backgroundColor: rowPressedBackground(color)},
     /** 두 컴포저 사이. 붙여 두면 위아래 테두리가 한 줄로 읽힌다. */
     gap: {height: 24},
+    /** #6149 — 절대 배치 「작성 중」 줄 · 작은 유리 알약을 한 화면에 나란히 찍기 위한 무대. */
+    typingStage: {height: 44, marginTop: space.md},
     // ---- #1422 폰 계측 (#4179: 알약 이전 바 복제 — `probeBar`·`probeSlot`·`probeSend` — 는
     // 걷었다. 폭은 배송되는 입력창을 `measure()` 로 읽는다) -------------------------------
     probe: {paddingBottom: 8},

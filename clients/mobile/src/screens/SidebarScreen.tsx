@@ -51,6 +51,7 @@ import {
 import {GlassSurface} from '../design/glass';
 import {HOME_ICONS, HOME_ICON_SIZE, type HomeIconName} from '../design/icons';
 import {PULL_FILL, usePullRefresh, withPullScroll} from '../design/refresh';
+import {TopBandSpacer, useReportHeaderHeight} from '../design/topBandInset';
 import {type Directory} from '@momo/core/features/workspace/directory';
 import {
   ds2Radius,
@@ -986,9 +987,11 @@ export default function SidebarScreen({
     </>
   );
 
+  const onTopHeaderLayout = useReportHeaderHeight(HOME.topPadTop + HOME.logo);
+
   return (
     <Screen onCanvas={clearance > 0}>
-      <View style={styles.top}>
+      <View style={styles.top} onLayout={onTopHeaderLayout}>
         <WorkspaceLogoSlot logo={heading.logo} />
         <Text
           accessibilityRole="header"
@@ -1007,6 +1010,7 @@ export default function SidebarScreen({
           onPress={() => onOpenSettings?.()}
         />
       </View>
+      <TopBandSpacer />
 
       {/* 고지는 목록 상태와 무관하게 선다 — 알림 탭이 막힌 이유는 목록이 실패했을 때
           가장 필요하다(#2584 M-1, 목록 자리의 오류 상자 제목 `connection.load.channelListTitle` 이 두 곳에서 말한다). */}

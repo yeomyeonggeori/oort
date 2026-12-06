@@ -61,6 +61,7 @@ import {
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {NoticeBlock, Screen} from '../design/atoms';
+import {useReportHeaderHeightValue, useTopBandClearance} from '../design/topBandInset';
 import {AppBackground} from '../design/background/AppBackground';
 import type {
   AiConnectLine,
@@ -121,7 +122,6 @@ import {
 import {channelDraftKey, seedDraft} from '../features/conversation/drafts';
 import {conversationFloor} from '../features/conversation/bubble';
 import {CONV} from '../features/conversation/convDesign';
-import {TYPING_OVERHANG} from '../features/conversation/TypingBar';
 import {TypingLiveBar} from '../features/conversation/TypingLiveBar';
 import {
   markTyping,
@@ -442,6 +442,8 @@ export default function ConversationScreen({
   const [bannerInset, setBannerInset] = useState(0);
   const insets = useSafeAreaInsets();
   const [measuredHeaderHeight, setHeaderHeight] = useState<number>(CONV.headHeight,);
+  useReportHeaderHeightValue(measuredHeaderHeight);
+  const topBandClearance = useTopBandClearance();
   const headerInset = insets.top + measuredHeaderHeight;
   const onHeaderLayout = useCallback((event: LayoutChangeEvent) => {
     setHeaderHeight(event.nativeEvent.layout.height - insets.top);
@@ -2329,6 +2331,19 @@ export default function ConversationScreen({
   const railReserved = isRailReserved({dmAgent, directory, channelId});
   // 대화 틀(목록·컴포저) 위에 불투명한 면이 덮고 있는가 — 결과 목록 면(#5364)이나 스레드 판(#5544). 덮여 있는 동안 틀은 화면 낭독에서 뺀다(아래 `conversation-layout-wrap`).
   const layoutCovered = convSearch.listOpen || thread !== null;
+  // 「작성 중」 띠(#6149): 입력 도크에서 빼 목록 칸 아래 끝에 겹쳐 띄운다.
+  // `useMemo` 로 참조를 고정해 `Timeline` 의 memo 가 풀리지 않게 한다(RN-P2a).
+  const typingOverlay = useMemo(
+    () => (
+      <TypingLiveBar
+        channelId={channelId}
+        myMemberId={member.id}
+        directory={directory}
+        hidden={convSearch.active}
+      />
+    ),
+    [channelId, member.id, directory, convSearch.active],
+  );
 
   return (
     <ChannelAudienceContext.Provider value={channelAudience}>
@@ -2453,12 +2468,13 @@ export default function ConversationScreen({
               onJumpMissed={onJumpMissed}
               onJumpLanded={clearJumpNotice}
               onReaderTookList={onReaderTookList}
-              // 목록 꼬리는 0 이다(#4264): 도크 맨 위의 「작성 중」 예약 줄이 그 자리를 지켜서, 꼬리까지 두면
-              // 마지막 행 → 알약 간격이 같은 공기를 두 번 센다. 근거와 산수는 `CONV.listPillGap`.
+              // 목록 꼬리는 12 이다(#6149): 「작성 중」 줄을 도크에서 빼 목록 칸 아래 끝에 겹쳐 띄우고,
+              // 빈 띠 12pt 를 목록 꼬리로 돌려 마지막 행 → 알약 간격(20pt · 에이전트 대화 36pt)을 지킨다.
               tailGap={CONV.conversationTail}
               headerContent={topNotice}
-              contentTopInset={headerInset}
-              topPillInset={headerInset + bannerInset}
+              bottomOverlay={typingOverlay}
+              contentTopInset={headerInset + topBandClearance}
+              topPillInset={headerInset + bannerInset + topBandClearance}
               // 위 「안읽음으로」·아래 「최신으로」 (#1892). 위 필의 N 은 위의
               // 동결 스냅샷(`unreadCount`) 그대로다 — 구분선과 같은 수.
               jumpPills
@@ -2550,19 +2566,6 @@ export default function ConversationScreen({
               stopOutcome={stopOutcome}
               onOpenActivity={isSurfaceProvided('ade') ? openAde : undefined}
             />
-            {/* ===================================================
-                「작업 중」 **바로 아래** (design-review M-5).
-
-                둘은 같은 질문에 답하는 두 줄이다 — 「지금 누가 무언가 하고
-                있는가」. 그 사이에 중단 영수증과 롱프레스 힌트가 끼면 나란히
-                두는 것만으로 얻으려던 대조(작성 중 ↔ 작업 중)가 끊긴다.
-
-                첫 판이 이 줄을 맨 아래 둔 이유는 「사라지는 것이 아래에 있어야
-                「중단」 버튼이 손가락 밑에서 안 움직인다」였는데, **H-3 이 자리를
-                예약하면서 그 이유가 사라졌다** — 이제 이 줄은 나타나고 사라지며
-                아무것도 밀어내지 않는다. 수리 하나가 다른 수리를 가능하게 한 자리다.
-                =================================================== */}
-            <TypingLiveBar channelId={channelId} myMemberId={member.id} directory={directory} />
             {/* 결과는 컨트롤 밖에서, 줄보다 넓은 자리에 말한다. 「이미 끝났습니다」는
                 실패가 아니라 답이므로 배너가 아니라 영수증과 같은 자리에 선다 —
                 빨간 글씨와 재시도는 이미 이긴 경주를 다시 뛰라는 뜻이 된다. */}
@@ -2634,7 +2637,7 @@ export default function ConversationScreen({
           directory={directory}
           selfMemberId={member.id}
           isDm={isDirectConversation(channel?.kind)}
-          topInset={headerInset}
+          topInset={headerInset + topBandClearance}
           nowMs={nowMs}
           onSearchAll={onOpenSearch}
           recentScope={recentScope}
@@ -2852,8 +2855,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
    */
   stopOutcome: {
     paddingHorizontal: SAFE_GUTTER,
-    // 위의 「작성 중」 줄 상자가 걸친 몫을 받는다(`TypingBar` 의 `TYPING_OVERHANG`) — 안 받으면 두 글줄이 겹친다.
-    paddingTop: TYPING_OVERHANG,
+    paddingTop: space.xs,
     paddingBottom: space.xs,
     fontSize: font.meta,
     color: color.textMuted,

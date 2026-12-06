@@ -4,9 +4,10 @@ import {THREAD_COMPOSER_PLACEHOLDER_KEY} from '@momo/core/features/chat/composer
 import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
 import {createMessageService} from '@momo/core/i18n';
 
-// 계측 하네스는 한국어 문장으로 잰다(문장은 사전에 있다, #6058).
-const THREAD_COMPOSER_PLACEHOLDER = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage(THREAD_COMPOSER_PLACEHOLDER_KEY);
-import {typingSegments} from '@momo/core/features/chat/typing';
+// 계측 하네스는 한국어 문장으로 잰다(문장은 사전에 있다, #6058 · #6149).
+const MEASURE_FORMAT = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage;
+const THREAD_COMPOSER_PLACEHOLDER = MEASURE_FORMAT(THREAD_COMPOSER_PLACEHOLDER_KEY);
+import {PHONE_TYPING_KEYS, typingLineParts} from '@momo/core/features/chat/typing';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import React, {useEffect, useRef, useState} from 'react';
 import {Keyboard, Settings, TextInput, useWindowDimensions, View} from 'react-native';
@@ -38,7 +39,10 @@ import {TypingBar} from '../src/features/conversation/TypingBar';
 //   STATE   empty     빈 알약(쉬는 상태). 이 이슈가 재는 값의 정의다.
 //           typed     한 줄 글 — 성재가 실기에서 본 장면(키보드 열림, 입력 중)
 //           multi     여러 줄 글 — 알약이 자라도 마지막 행이 안 가려지는가
-//           typing    남이 작성 중(「작성 중」 줄이 선 상태)
+//           typing    남이 작성 중(「작성 중」 줄이 선 상태 — 맨 아래 바탕 없음)
+//           typing-two  이름 둘(긴 이름 + 짧은 이름) 작성 중
+//           typing-many 세 명 이상(「외 2명」) 작성 중
+//           scrolled  올려 읽는 중 작은 유리 알약(왼쪽 12 · 모서리 10 · 좌우 안쪽 8 · 최대 폭 칸 폭−24)
 //           offline   도크 형제 줄: 오프라인 한 줄 (#4203)
 //           hint      도크 형제 줄: DM 힌트 (#4203)
 //           tray      도크 형제 줄: 첨부 트레이(권한 거부 줄) (#4203)
@@ -250,7 +254,15 @@ export function DockGapSurface({which}: {which: string}): React.JSX.Element {
     };
   }, [which, keyboard, scheme, window.width, window.height, insets.bottom]);
 
-  const typing = has('typing') ? typingSegments(['이도현']) : typingSegments([]);
+  const typingNames = has('typing-many')
+    ? ['이도현', '김민수', '박도윤']
+    : has('typing-two')
+      ? ['한지후 플랫폼엔지니어링 리드 겸 인프라 운영 총괄', '이도현']
+      : has('typing')
+        ? ['이도현']
+        : [];
+  const typing = typingNames.length > 0 ? typingLineParts(MEASURE_FORMAT, typingNames, PHONE_TYPING_KEYS) : null;
+  const scrolled = has('scrolled');
   // 스레드 패널은 도크에 「작성 중」·「작업 중」 줄을 안 세운다(`ThreadPanel`) — 같은 레이아웃에 목록과 컴포저뿐.
   const thread = has('thread');
 
@@ -277,26 +289,22 @@ export function DockGapSurface({which}: {which: string}): React.JSX.Element {
             myMemberId={SELF}
             nowMs={NOW}
             tailRef={tailRef}
-            // 대화 화면과 같다(`ConversationScreen`): 목록 꼬리는 도크 맨 위 「작성 중」 예약 줄이 대신한다.
+            // 대화 화면과 같다(`ConversationScreen`, #6149): 목록 꼬리 12, 「작성 중」은 목록 칸 아래 끝 왼쪽 12에 겹쳐 뜬다
+            // (올려 읽는 중에는 모서리 10 · 좌우 안쪽 8의 작은 유리 알약, 맨 아래에서는 바탕 없이 글자만).
             // 스레드 패널은 기본 꼬리 그대로다.
             tailGap={thread ? undefined : CONV.conversationTail}
+            bottomOverlay={thread ? undefined : <TypingBar parts={typing} scrolledUp={scrolled} />}
           />
         }
         composer={
           <View ref={dockRef} collapsable={false}>
             {thread ? null : (
-              <>
-                <TurnsActivityRail
-                  turns={has('activity') ? [TURN] : []}
-                  directory={DIRECTORY}
-                  nowMs={NOW}
-                  live
-                />
-                <TypingBar
-                  segments={typing}
-                  label={has('typing') ? '이도현님이 작성 중' : null}
-                />
-              </>
+              <TurnsActivityRail
+                turns={has('activity') ? [TURN] : []}
+                directory={DIRECTORY}
+                nowMs={NOW}
+                live
+              />
             )}
             {/* 대화 화면과 같은 자리: 작성 중 줄 뒤, 컴포저 앞(`ConversationScreen`). 6초 뒤에 스스로 물러나는 타이머는
                 아무것도 안 하는 핸들러로 받아서 캡처 동안 서 있게 한다. */}

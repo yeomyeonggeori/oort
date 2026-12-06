@@ -146,6 +146,20 @@ export const catalog: MessageCatalog = {
       "value": "Adhésion en cours"
     }
   ],
+  "channels.browse.joiningAria": [
+    {
+      "type": 0,
+      "value": "Adhésion à "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " en cours"
+    }
+  ],
   "channels.browse.joinNetwork": [
     {
       "type": 0,
@@ -160,6 +174,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Ce canal n'apparaît plus dans le navigateur de canaux."
+    }
+  ],
+  "channels.browse.joinRetryAria": [
+    {
+      "type": 0,
+      "value": "Réessayer de rejoindre "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "channels.browse.loadForbidden": [
@@ -186,6 +210,12 @@ export const catalog: MessageCatalog = {
       "value": "Charger plus"
     }
   ],
+  "channels.browse.loadMoreRetryAria": [
+    {
+      "type": 0,
+      "value": "Réessayer de charger plus de canaux"
+    }
+  ],
   "channels.browse.loadNetwork": [
     {
       "type": 0,
@@ -194,6 +224,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "reason"
+    }
+  ],
+  "channels.browse.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "Réessayer de charger les canaux"
     }
   ],
   "channels.browse.loadUnsupported": [
@@ -260,6 +296,32 @@ export const catalog: MessageCatalog = {
       "value": " »."
     }
   ],
+  "channels.browse.noMatchJoinable": [
+    {
+      "type": 0,
+      "value": "Aucun canal public que vous pouvez rejoindre ne correspond à « "
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": " »."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "channels.browse.offline": [
     {
       "type": 0,
@@ -312,6 +374,26 @@ export const catalog: MessageCatalog = {
       "value": "Rechercher par nom ou sujet"
     }
   ],
+  "channels.browse.switchBusy": [
+    {
+      "type": 0,
+      "value": "Enregistrement"
+    }
+  ],
+  "channels.browse.switchBusyAria": [
+    {
+      "type": 0,
+      "value": "Enregistrement : afficher "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " dans le navigateur de canaux"
+    }
+  ],
   "channels.browse.switchForbidden": [
     {
       "type": 0,
@@ -350,6 +432,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Seuls les canaux publics peuvent être affichés dans le navigateur."
+    }
+  ],
+  "channels.browse.switchRetryAria": [
+    {
+      "type": 0,
+      "value": "Réessayer d'afficher "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " dans l'explorateur de canaux"
     }
   ],
   "channels.browse.switchShowAria": [
@@ -696,10 +792,22 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "channels.preview.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "Réessayer de charger l'aperçu du canal"
+    }
+  ],
   "channels.preview.notFound": [
     {
       "type": 0,
       "value": "Ce canal est introuvable"
+    }
+  ],
+  "channels.preview.notFoundDetail": [
+    {
+      "type": 0,
+      "value": "Ce canal a peut-être été archivé ou renommé."
     }
   ],
   "channels.preview.openHint": [
@@ -766,6 +874,12 @@ export const catalog: MessageCatalog = {
       "value": "Le nom du canal general ne peut pas être modifié."
     }
   ],
+  "channels.rename.generalReserved": [
+    {
+      "type": 0,
+      "value": "Les autres canaux ne peuvent pas être renommés en general."
+    }
+  ],
   "channels.rename.generic": [
     {
       "type": 0,
@@ -808,6 +922,78 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Renommer le canal"
+    }
+  ],
+  "chat.typing.many": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " et "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " autre"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " autres"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " sont en train d'écrire"
+    }
+  ],
+  "chat.typing.one": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " est en train d'écrire"
+    }
+  ],
+  "chat.typing.two": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " et "
+    },
+    {
+      "type": 1,
+      "value": "second"
+    },
+    {
+      "type": 0,
+      "value": " sont en train d'écrire"
     }
   ],
   "common.calendar.dateLabel": [
@@ -1141,6 +1327,12 @@ export const catalog: MessageCatalog = {
       "value": "En approuvant, l’image est récupérée une fois, vérifiée, puis enregistrée dans la bibliothèque de l’équipe."
     }
   ],
+  "huddles.bar.connecting": [
+    {
+      "type": 0,
+      "value": "Connexion"
+    }
+  ],
   "huddles.control.live": [
     {
       "type": 0,
@@ -1199,6 +1391,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Les raccourcis enregistrés qui entraient en conflit avec ceux du huddle ont été réinitialisés par défaut."
+    }
+  ],
+  "mobile.huddleBand.cancel": [
+    {
+      "type": 0,
+      "value": "Annuler"
     }
   ],
   "scheduled.dialog.presetAria": [
@@ -1662,12 +1860,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Une bande derrière la barre latérale. L’app ajuste la couleur du texte"
-    }
-  ],
-  "settings.myTheme.roleBandPreview": [
-    {
-      "type": 0,
-      "value": "Non visible dans l’aperçu. Elle apparaît dans la barre latérale après l’enregistrement."
     }
   ],
   "settings.myTheme.roleCanvas": [

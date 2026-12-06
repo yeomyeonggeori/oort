@@ -1,1 +1,5 @@
-{}
+{
+  "chat.typing.one": "{name} est en train d'écrire",
+  "chat.typing.two": "{name} et {second} sont en train d'écrire",
+  "chat.typing.many": "{name} et {count, plural, one {# autre} other {# autres}} sont en train d'écrire"
+}

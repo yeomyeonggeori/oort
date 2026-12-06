@@ -171,3 +171,24 @@ describe("격자·스크롤·페이드", () => {
     expect(ruleBody(css, ".theme-gallery-region")).not.toContain("gap:");
   });
 });
+
+describe("견본 사이드바 띠 (#6491)", () => {
+  const previewCard = readFileSync(new URL("../../features/settings/shell/ThemePreviewCard.tsx", import.meta.url), "utf8");
+
+  it("타일 감싸개(.theme-tile-paint)가 띠 변수 셋을 initial로 끊어 루트 띠가 띠 없는 견본에 번지지 않게 한다", () => {
+    const paint = ruleBody(css, ".theme-tile-paint");
+    expect(paint).toContain("--band: initial");
+    expect(paint).toContain("--on-band: initial");
+    expect(paint).toContain("--on-band-muted: initial");
+  });
+
+  it("견본 사이드바 자리는 --band를 1겹 깔고 직계 글자 · 아이콘만 --on-band · --on-band-muted로 묶는다", () => {
+    const sidebar = ruleBody(css, ".theme-preview-sidebar");
+    expect(sidebar).toContain("background-color: var(--band, transparent)");
+    expect(ruleBody(css, ".theme-preview-sidebar > .bg-ink")).toContain("background-color: var(--on-band, var(--ink))");
+    expect(ruleBody(css, ".theme-preview-sidebar > .bg-icon")).toContain("background-color: var(--on-band-muted, var(--icon))");
+    // 선택 행(흰 면 `.bg-surface`) 안의 `.bg-ink-muted`는 띠 글자로 덮지 않는다.
+    expect(css).not.toContain(".theme-preview-sidebar .bg-ink-muted");
+    expect(previewCard).toContain("theme-preview-sidebar");
+  });
+});

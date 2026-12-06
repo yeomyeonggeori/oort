@@ -709,21 +709,26 @@ export const messageKeys = [
   "channels.browse.joinForbidden",
   "channels.browse.joinGeneric",
   "channels.browse.joining",
+  "channels.browse.joiningAria",
   "channels.browse.joinNetwork",
   "channels.browse.joinNetworkFixed",
   "channels.browse.joinNotFound",
+  "channels.browse.joinRetryAria",
   "channels.browse.loadForbidden",
   "channels.browse.loadGeneric",
   "channels.browse.loading",
   "channels.browse.loadMore",
+  "channels.browse.loadMoreRetryAria",
   "channels.browse.loadNetwork",
   "channels.browse.loadNetworkFixed",
+  "channels.browse.loadRetryAria",
   "channels.browse.loadUnsupported",
   "channels.browse.memberCount",
   "channels.browse.memberCountWithTopic",
   "channels.browse.menuCreate",
   "channels.browse.menuLabel",
   "channels.browse.noMatch",
+  "channels.browse.noMatchJoinable",
   "channels.browse.offline",
   "channels.browse.open",
   "channels.browse.openAria",
@@ -732,6 +737,8 @@ export const messageKeys = [
   "channels.browse.retry",
   "channels.browse.searchLabel",
   "channels.browse.searchPlaceholder",
+  "channels.browse.switchBusy",
+  "channels.browse.switchBusyAria",
   "channels.browse.switchForbidden",
   "channels.browse.switchGeneric",
   "channels.browse.switchLabel",
@@ -739,6 +746,7 @@ export const messageKeys = [
   "channels.browse.switchNetworkFixed",
   "channels.browse.switchNotFound",
   "channels.browse.switchNotListable",
+  "channels.browse.switchRetryAria",
   "channels.browse.switchShowAria",
   "channels.browse.title",
   "channels.create.creating",
@@ -856,7 +864,9 @@ export const messageKeys = [
   "channels.preview.loading",
   "channels.preview.loadNetwork",
   "channels.preview.loadNetworkFixed",
+  "channels.preview.loadRetryAria",
   "channels.preview.notFound",
+  "channels.preview.notFoundDetail",
   "channels.preview.openHint",
   "channels.rename.action",
   "channels.rename.aria",
@@ -867,6 +877,7 @@ export const messageKeys = [
   "channels.rename.fieldLabel",
   "channels.rename.forbidden",
   "channels.rename.generalLocked",
+  "channels.rename.generalReserved",
   "channels.rename.generic",
   "channels.rename.network",
   "channels.rename.networkFixed",
@@ -1153,6 +1164,9 @@ export const messageKeys = [
   "chat.timeline.loadFailedDetail",
   "chat.timeline.loading",
   "chat.timeline.start",
+  "chat.typing.many",
+  "chat.typing.one",
+  "chat.typing.two",
   "chat.unfurl.videoLabel",
   "chat.working.body",
   "chat.working.spoken",
@@ -2346,6 +2360,59 @@ export const messageKeys = [
   "mobile.convSearch.searchAllLabel",
   "mobile.convSearch.searching",
   "mobile.convSearch.tooShort",
+  "mobile.huddleBand.alone",
+  "mobile.huddleBand.cancel",
+  "mobile.huddleBand.lost",
+  "mobile.huddleBand.meta",
+  "mobile.huddleBand.openCall",
+  "mobile.huddleBand.rejoin",
+  "mobile.huddleCall.channelTile",
+  "mobile.huddleCall.collapse",
+  "mobile.huddleCall.faceMicOff",
+  "mobile.huddleCall.faceSelf",
+  "mobile.huddleCall.faceSelfMicOff",
+  "mobile.huddleCall.faceSelfSpeaking",
+  "mobile.huddleCall.faceSpeaking",
+  "mobile.huddleCall.leaveTile",
+  "mobile.huddleCall.micOff",
+  "mobile.huddleCall.micTile",
+  "mobile.huddleCall.mySound",
+  "mobile.huddleCall.nameSelf",
+  "mobile.huddleCall.soundA11y",
+  "mobile.huddleCall.soundTile",
+  "mobile.huddleCall.speaking",
+  "mobile.huddleCall.title",
+  "mobile.huddleNotice.full",
+  "mobile.huddleNotice.microphoneBlocked",
+  "mobile.huddlePreview.live",
+  "mobile.huddleRecord.endedMinutes",
+  "mobile.huddleRecord.endedParticipants",
+  "mobile.huddleRecord.endedShort",
+  "mobile.huddleRecord.full",
+  "mobile.huddleRecord.fullMeta",
+  "mobile.huddleRecord.join",
+  "mobile.huddleRecord.liveMeta",
+  "mobile.huddleRecord.liveTitle",
+  "mobile.huddleRoute.bluetooth",
+  "mobile.huddleRoute.bluetoothHint",
+  "mobile.huddleRoute.close",
+  "mobile.huddleRoute.hint",
+  "mobile.huddleRoute.iphone",
+  "mobile.huddleRoute.iphoneHint",
+  "mobile.huddleRoute.speaker",
+  "mobile.huddleRoute.speakerHint",
+  "mobile.huddleRoute.title",
+  "mobile.huddleSlot.entered",
+  "mobile.huddleSlot.joined",
+  "mobile.huddleSlot.joinedConnecting",
+  "mobile.huddleSlot.joinedListenOnly",
+  "mobile.huddleSlot.joinedMuted",
+  "mobile.huddleSlot.joinedReconnecting",
+  "mobile.huddleSlot.open",
+  "mobile.huddleSlot.openFull",
+  "mobile.huddleSwitch.move",
+  "mobile.huddleSwitch.stay",
+  "mobile.huddleSwitch.title",
   "mobile.ios.cameraUsage",
   "mobile.ios.faceIdUsage",
   "mobile.ios.localNetworkUsage",
@@ -3642,7 +3709,6 @@ export const messageKeys = [
   "settings.myTheme.roleAgentHint",
   "settings.myTheme.roleBand",
   "settings.myTheme.roleBandHint",
-  "settings.myTheme.roleBandPreview",
   "settings.myTheme.roleCanvas",
   "settings.myTheme.roleCanvasHint",
   "settings.myTheme.roleDanger",
@@ -5864,19 +5930,27 @@ export const argumentSpecs = {
   "channels.browse.joinForbidden": {},
   "channels.browse.joinGeneric": {},
   "channels.browse.joining": {},
+  "channels.browse.joiningAria": {
+    "name": "string"
+  },
   "channels.browse.joinNetwork": {
     "reason": "string"
   },
   "channels.browse.joinNetworkFixed": {},
   "channels.browse.joinNotFound": {},
+  "channels.browse.joinRetryAria": {
+    "name": "string"
+  },
   "channels.browse.loadForbidden": {},
   "channels.browse.loadGeneric": {},
   "channels.browse.loading": {},
   "channels.browse.loadMore": {},
+  "channels.browse.loadMoreRetryAria": {},
   "channels.browse.loadNetwork": {
     "reason": "string"
   },
   "channels.browse.loadNetworkFixed": {},
+  "channels.browse.loadRetryAria": {},
   "channels.browse.loadUnsupported": {},
   "channels.browse.memberCount": {
     "count": "number"
@@ -5890,6 +5964,10 @@ export const argumentSpecs = {
   "channels.browse.noMatch": {
     "query": "string"
   },
+  "channels.browse.noMatchJoinable": {
+    "josa": "string",
+    "query": "string"
+  },
   "channels.browse.offline": {},
   "channels.browse.open": {},
   "channels.browse.openAria": {
@@ -5900,6 +5978,10 @@ export const argumentSpecs = {
   "channels.browse.retry": {},
   "channels.browse.searchLabel": {},
   "channels.browse.searchPlaceholder": {},
+  "channels.browse.switchBusy": {},
+  "channels.browse.switchBusyAria": {
+    "name": "string"
+  },
   "channels.browse.switchForbidden": {},
   "channels.browse.switchGeneric": {},
   "channels.browse.switchLabel": {},
@@ -5909,6 +5991,9 @@ export const argumentSpecs = {
   "channels.browse.switchNetworkFixed": {},
   "channels.browse.switchNotFound": {},
   "channels.browse.switchNotListable": {},
+  "channels.browse.switchRetryAria": {
+    "name": "string"
+  },
   "channels.browse.switchShowAria": {
     "name": "string"
   },
@@ -6070,7 +6155,9 @@ export const argumentSpecs = {
     "reason": "string"
   },
   "channels.preview.loadNetworkFixed": {},
+  "channels.preview.loadRetryAria": {},
   "channels.preview.notFound": {},
+  "channels.preview.notFoundDetail": {},
   "channels.preview.openHint": {},
   "channels.rename.action": {},
   "channels.rename.aria": {
@@ -6083,6 +6170,7 @@ export const argumentSpecs = {
   "channels.rename.fieldLabel": {},
   "channels.rename.forbidden": {},
   "channels.rename.generalLocked": {},
+  "channels.rename.generalReserved": {},
   "channels.rename.generic": {},
   "channels.rename.network": {
     "reason": "string"
@@ -6538,6 +6626,17 @@ export const argumentSpecs = {
   "chat.timeline.loadFailedDetail": {},
   "chat.timeline.loading": {},
   "chat.timeline.start": {},
+  "chat.typing.many": {
+    "count": "number",
+    "name": "string"
+  },
+  "chat.typing.one": {
+    "name": "string"
+  },
+  "chat.typing.two": {
+    "name": "string",
+    "second": "string"
+  },
   "chat.unfurl.videoLabel": {
     "label": "string"
   },
@@ -8158,6 +8257,106 @@ export const argumentSpecs = {
   },
   "mobile.convSearch.searching": {},
   "mobile.convSearch.tooShort": {},
+  "mobile.huddleBand.alone": {
+    "elapsed": "string"
+  },
+  "mobile.huddleBand.cancel": {},
+  "mobile.huddleBand.lost": {},
+  "mobile.huddleBand.meta": {
+    "count": "number",
+    "elapsed": "string"
+  },
+  "mobile.huddleBand.openCall": {},
+  "mobile.huddleBand.rejoin": {},
+  "mobile.huddleCall.channelTile": {},
+  "mobile.huddleCall.collapse": {},
+  "mobile.huddleCall.faceMicOff": {
+    "name": "string"
+  },
+  "mobile.huddleCall.faceSelf": {
+    "name": "string"
+  },
+  "mobile.huddleCall.faceSelfMicOff": {
+    "name": "string"
+  },
+  "mobile.huddleCall.faceSelfSpeaking": {
+    "name": "string"
+  },
+  "mobile.huddleCall.faceSpeaking": {
+    "name": "string"
+  },
+  "mobile.huddleCall.leaveTile": {},
+  "mobile.huddleCall.micOff": {},
+  "mobile.huddleCall.micTile": {},
+  "mobile.huddleCall.mySound": {},
+  "mobile.huddleCall.nameSelf": {
+    "name": "string"
+  },
+  "mobile.huddleCall.soundA11y": {
+    "route": "string"
+  },
+  "mobile.huddleCall.soundTile": {},
+  "mobile.huddleCall.speaking": {},
+  "mobile.huddleCall.title": {
+    "channel": "string"
+  },
+  "mobile.huddleNotice.full": {},
+  "mobile.huddleNotice.microphoneBlocked": {},
+  "mobile.huddlePreview.live": {
+    "names": "string"
+  },
+  "mobile.huddleRecord.endedMinutes": {
+    "minutes": "number"
+  },
+  "mobile.huddleRecord.endedParticipants": {
+    "count": "number"
+  },
+  "mobile.huddleRecord.endedShort": {},
+  "mobile.huddleRecord.full": {},
+  "mobile.huddleRecord.fullMeta": {
+    "count": "number",
+    "elapsed": "string"
+  },
+  "mobile.huddleRecord.join": {},
+  "mobile.huddleRecord.liveMeta": {
+    "count": "number",
+    "elapsed": "string"
+  },
+  "mobile.huddleRecord.liveTitle": {
+    "name": "string"
+  },
+  "mobile.huddleRoute.bluetooth": {},
+  "mobile.huddleRoute.bluetoothHint": {},
+  "mobile.huddleRoute.close": {},
+  "mobile.huddleRoute.hint": {},
+  "mobile.huddleRoute.iphone": {},
+  "mobile.huddleRoute.iphoneHint": {},
+  "mobile.huddleRoute.speaker": {},
+  "mobile.huddleRoute.speakerHint": {},
+  "mobile.huddleRoute.title": {},
+  "mobile.huddleSlot.entered": {
+    "count": "number"
+  },
+  "mobile.huddleSlot.joined": {
+    "count": "number"
+  },
+  "mobile.huddleSlot.joinedConnecting": {},
+  "mobile.huddleSlot.joinedListenOnly": {},
+  "mobile.huddleSlot.joinedMuted": {
+    "count": "number"
+  },
+  "mobile.huddleSlot.joinedReconnecting": {},
+  "mobile.huddleSlot.open": {
+    "count": "number"
+  },
+  "mobile.huddleSlot.openFull": {
+    "count": "number"
+  },
+  "mobile.huddleSwitch.move": {},
+  "mobile.huddleSwitch.stay": {},
+  "mobile.huddleSwitch.title": {
+    "channel": "string"
+  },
   "mobile.ios.cameraUsage": {},
   "mobile.ios.faceIdUsage": {},
   "mobile.ios.localNetworkUsage": {},
@@ -9890,7 +10089,6 @@ export const argumentSpecs = {
   "settings.myTheme.roleAgentHint": {},
   "settings.myTheme.roleBand": {},
   "settings.myTheme.roleBandHint": {},
-  "settings.myTheme.roleBandPreview": {},
   "settings.myTheme.roleCanvas": {},
   "settings.myTheme.roleCanvasHint": {},
   "settings.myTheme.roleDanger": {},
@@ -12523,21 +12721,26 @@ export interface MessageArgs {
   "channels.browse.joinForbidden": Record<string, never>;
   "channels.browse.joinGeneric": Record<string, never>;
   "channels.browse.joining": Record<string, never>;
+  "channels.browse.joiningAria": { name: string };
   "channels.browse.joinNetwork": { reason: string };
   "channels.browse.joinNetworkFixed": Record<string, never>;
   "channels.browse.joinNotFound": Record<string, never>;
+  "channels.browse.joinRetryAria": { name: string };
   "channels.browse.loadForbidden": Record<string, never>;
   "channels.browse.loadGeneric": Record<string, never>;
   "channels.browse.loading": Record<string, never>;
   "channels.browse.loadMore": Record<string, never>;
+  "channels.browse.loadMoreRetryAria": Record<string, never>;
   "channels.browse.loadNetwork": { reason: string };
   "channels.browse.loadNetworkFixed": Record<string, never>;
+  "channels.browse.loadRetryAria": Record<string, never>;
   "channels.browse.loadUnsupported": Record<string, never>;
   "channels.browse.memberCount": { count: number };
   "channels.browse.memberCountWithTopic": { members: string; topic: string };
   "channels.browse.menuCreate": Record<string, never>;
   "channels.browse.menuLabel": Record<string, never>;
   "channels.browse.noMatch": { query: string };
+  "channels.browse.noMatchJoinable": { josa: string; query: string };
   "channels.browse.offline": Record<string, never>;
   "channels.browse.open": Record<string, never>;
   "channels.browse.openAria": { name: string };
@@ -12546,6 +12749,8 @@ export interface MessageArgs {
   "channels.browse.retry": Record<string, never>;
   "channels.browse.searchLabel": Record<string, never>;
   "channels.browse.searchPlaceholder": Record<string, never>;
+  "channels.browse.switchBusy": Record<string, never>;
+  "channels.browse.switchBusyAria": { name: string };
   "channels.browse.switchForbidden": Record<string, never>;
   "channels.browse.switchGeneric": Record<string, never>;
   "channels.browse.switchLabel": Record<string, never>;
@@ -12553,6 +12758,7 @@ export interface MessageArgs {
   "channels.browse.switchNetworkFixed": Record<string, never>;
   "channels.browse.switchNotFound": Record<string, never>;
   "channels.browse.switchNotListable": Record<string, never>;
+  "channels.browse.switchRetryAria": { name: string };
   "channels.browse.switchShowAria": { name: string };
   "channels.browse.title": Record<string, never>;
   "channels.create.creating": Record<string, never>;
@@ -12670,7 +12876,9 @@ export interface MessageArgs {
   "channels.preview.loading": Record<string, never>;
   "channels.preview.loadNetwork": { reason: string };
   "channels.preview.loadNetworkFixed": Record<string, never>;
+  "channels.preview.loadRetryAria": Record<string, never>;
   "channels.preview.notFound": Record<string, never>;
+  "channels.preview.notFoundDetail": Record<string, never>;
   "channels.preview.openHint": Record<string, never>;
   "channels.rename.action": Record<string, never>;
   "channels.rename.aria": { name: string };
@@ -12681,6 +12889,7 @@ export interface MessageArgs {
   "channels.rename.fieldLabel": Record<string, never>;
   "channels.rename.forbidden": Record<string, never>;
   "channels.rename.generalLocked": Record<string, never>;
+  "channels.rename.generalReserved": Record<string, never>;
   "channels.rename.generic": Record<string, never>;
   "channels.rename.network": { reason: string };
   "channels.rename.networkFixed": Record<string, never>;
@@ -12967,6 +13176,9 @@ export interface MessageArgs {
   "chat.timeline.loadFailedDetail": Record<string, never>;
   "chat.timeline.loading": Record<string, never>;
   "chat.timeline.start": Record<string, never>;
+  "chat.typing.many": { count: number; name: string };
+  "chat.typing.one": { name: string };
+  "chat.typing.two": { name: string; second: string };
   "chat.unfurl.videoLabel": { label: string };
   "chat.working.body": Record<string, never>;
   "chat.working.spoken": { name: string };
@@ -14160,6 +14372,59 @@ export interface MessageArgs {
   "mobile.convSearch.searchAllLabel": { query: string };
   "mobile.convSearch.searching": Record<string, never>;
   "mobile.convSearch.tooShort": Record<string, never>;
+  "mobile.huddleBand.alone": { elapsed: string };
+  "mobile.huddleBand.cancel": Record<string, never>;
+  "mobile.huddleBand.lost": Record<string, never>;
+  "mobile.huddleBand.meta": { count: number; elapsed: string };
+  "mobile.huddleBand.openCall": Record<string, never>;
+  "mobile.huddleBand.rejoin": Record<string, never>;
+  "mobile.huddleCall.channelTile": Record<string, never>;
+  "mobile.huddleCall.collapse": Record<string, never>;
+  "mobile.huddleCall.faceMicOff": { name: string };
+  "mobile.huddleCall.faceSelf": { name: string };
+  "mobile.huddleCall.faceSelfMicOff": { name: string };
+  "mobile.huddleCall.faceSelfSpeaking": { name: string };
+  "mobile.huddleCall.faceSpeaking": { name: string };
+  "mobile.huddleCall.leaveTile": Record<string, never>;
+  "mobile.huddleCall.micOff": Record<string, never>;
+  "mobile.huddleCall.micTile": Record<string, never>;
+  "mobile.huddleCall.mySound": Record<string, never>;
+  "mobile.huddleCall.nameSelf": { name: string };
+  "mobile.huddleCall.soundA11y": { route: string };
+  "mobile.huddleCall.soundTile": Record<string, never>;
+  "mobile.huddleCall.speaking": Record<string, never>;
+  "mobile.huddleCall.title": { channel: string };
+  "mobile.huddleNotice.full": Record<string, never>;
+  "mobile.huddleNotice.microphoneBlocked": Record<string, never>;
+  "mobile.huddlePreview.live": { names: string };
+  "mobile.huddleRecord.endedMinutes": { minutes: number };
+  "mobile.huddleRecord.endedParticipants": { count: number };
+  "mobile.huddleRecord.endedShort": Record<string, never>;
+  "mobile.huddleRecord.full": Record<string, never>;
+  "mobile.huddleRecord.fullMeta": { count: number; elapsed: string };
+  "mobile.huddleRecord.join": Record<string, never>;
+  "mobile.huddleRecord.liveMeta": { count: number; elapsed: string };
+  "mobile.huddleRecord.liveTitle": { name: string };
+  "mobile.huddleRoute.bluetooth": Record<string, never>;
+  "mobile.huddleRoute.bluetoothHint": Record<string, never>;
+  "mobile.huddleRoute.close": Record<string, never>;
+  "mobile.huddleRoute.hint": Record<string, never>;
+  "mobile.huddleRoute.iphone": Record<string, never>;
+  "mobile.huddleRoute.iphoneHint": Record<string, never>;
+  "mobile.huddleRoute.speaker": Record<string, never>;
+  "mobile.huddleRoute.speakerHint": Record<string, never>;
+  "mobile.huddleRoute.title": Record<string, never>;
+  "mobile.huddleSlot.entered": { count: number };
+  "mobile.huddleSlot.joined": { count: number };
+  "mobile.huddleSlot.joinedConnecting": Record<string, never>;
+  "mobile.huddleSlot.joinedListenOnly": Record<string, never>;
+  "mobile.huddleSlot.joinedMuted": { count: number };
+  "mobile.huddleSlot.joinedReconnecting": Record<string, never>;
+  "mobile.huddleSlot.open": { count: number };
+  "mobile.huddleSlot.openFull": { count: number };
+  "mobile.huddleSwitch.move": Record<string, never>;
+  "mobile.huddleSwitch.stay": Record<string, never>;
+  "mobile.huddleSwitch.title": { channel: string };
   "mobile.ios.cameraUsage": Record<string, never>;
   "mobile.ios.faceIdUsage": Record<string, never>;
   "mobile.ios.localNetworkUsage": Record<string, never>;
@@ -15456,7 +15721,6 @@ export interface MessageArgs {
   "settings.myTheme.roleAgentHint": Record<string, never>;
   "settings.myTheme.roleBand": Record<string, never>;
   "settings.myTheme.roleBandHint": Record<string, never>;
-  "settings.myTheme.roleBandPreview": Record<string, never>;
   "settings.myTheme.roleCanvas": Record<string, never>;
   "settings.myTheme.roleCanvasHint": Record<string, never>;
   "settings.myTheme.roleDanger": Record<string, never>;

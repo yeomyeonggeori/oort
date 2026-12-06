@@ -3716,9 +3716,7 @@
 @utility theme-preview-layer {
   grid-area: 1 / 1;
   display: grid;
-  grid-template-columns: 30% 1fr;
-  gap: var(--spacing-2);
-  padding: var(--spacing-2);
+  grid-template-columns: calc(30% + var(--spacing-3)) 1fr;
   min-inline-size: 0;
   color: var(--ink);
 

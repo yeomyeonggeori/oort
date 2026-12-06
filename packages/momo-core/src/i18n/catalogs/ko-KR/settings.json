@@ -214,7 +214,6 @@
   "settings.myTheme.roleDangerHint": "오류 · 지우기",
   "settings.myTheme.roleBand": "사이드바",
   "settings.myTheme.roleBandHint": "사이드바 뒤에 까는 띠. 글자색은 앱이 맞춰요",
-  "settings.myTheme.roleBandPreview": "미리보기에는 보이지 않아요. 저장하면 사이드바에 서요.",
   "settings.myTheme.hexLabel": "{role} 색",
   "settings.myTheme.reset": "처음 값으로",
   "settings.myTheme.resetLabel": "{role} 처음 값으로",
