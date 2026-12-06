@@ -107,6 +107,12 @@ export const REACTION_GLYPH_MAX_SCALE = 1.5;
  * 조각만 남았다(design-review r4 M2). 같은 행의 글자는 끝까지 자란다.
  */
 export const ROW_GLYPH_MAX_SCALE = 1;
+/**
+ * 머리 단추 묶음 안 「열렸지만 안 들어감」 칸의 작은 인원 수(`HeaderActionGroup`, #6423).
+ * 칸 안쪽 초록 바탕이 38pt 로 고정이고 헤드폰 20pt + 간격 2pt 와 나란히 서야 해서 1.6 배(`BAR_CONTROL_MAX_SCALE`)에서는
+ * 큰 글자(AX XXL)에 수가 초록 면 오른쪽 끝에 닿았다 — 1.2 배에서 멈춰 여백을 지킨다.
+ */
+export const HEADER_CELL_COUNT_MAX_SCALE = 1.2;
 
 /** Every tappable thing in this app is at least this tall. */
 const hitStyle = {minHeight: TOUCH_TARGET, justifyContent: 'center'} as const;
