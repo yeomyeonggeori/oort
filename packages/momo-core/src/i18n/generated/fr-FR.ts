@@ -1330,7 +1330,15 @@ export const catalog: MessageCatalog = {
   "huddleSurface.shortcut.resetNotice": [
     {
       "type": 0,
-      "value": "Les raccourcis enregistrés qui entraient en conflit avec ceux du huddle ont été réinitialisés par défaut."
+      "value": "Raccourci réinitialisé par défaut suite à un conflit avec un raccourci du huddle : "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": "."
     }
   ],
   "mobile.huddleBand.cancel": [

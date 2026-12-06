@@ -2,7 +2,7 @@
 
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TERMINAL_APP_BINDINGS } from "@momo/core/features/workbench/keymap";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { AppLocale } from "@/i18n/localeStore";
@@ -13,7 +13,11 @@ import {
   OPEN_QUICK_SWITCHER_SHORTCUT,
   OPEN_SETTINGS_SHORTCUT,
 } from "@/app/keyboardShortcuts";
-import { SHORTCUT_STORAGE_KEY, resetShortcutBindingsForTest } from "@/app/shortcutBindings";
+import {
+  SHORTCUT_HUDDLE_RESET_NOTICE_KEY,
+  SHORTCUT_STORAGE_KEY,
+  resetShortcutBindingsForTest,
+} from "@/app/shortcutBindings";
 import { ShortcutsSection } from "./ShortcutsSection";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -297,6 +301,7 @@ describe("설정 › 단축키 (#3281)", () => {
 
     const banner = host.querySelector('[data-testid="huddle-shortcut-reset-notice"]');
     expect(banner).not.toBeNull();
+    expect(banner?.textContent).toContain("인박스 열기");
     expect(banner?.textContent).toContain("기본 키로 되돌렸어요");
     expect(OPEN_INBOX_SHORTCUT.keycaps).toEqual(["⌘⇧A"]);
 
@@ -311,5 +316,128 @@ describe("설정 › 단축키 (#3281)", () => {
     resetShortcutBindingsForTest();
     const host2 = render(false);
     expect(host2.querySelector('[data-testid="huddle-shortcut-reset-notice"]')).toBeNull();
+  });
+
+  it("허들 단축키(⌘⇧H · ⌘⇧Space)와 겹친 여러 항목이 있으면 바뀐 기능 이름을 모두 안내한다 (#6468)", () => {
+    localStorage.setItem(
+      SHORTCUT_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        bindings: {
+          "open-inbox": { code: "KeyH", shift: true, alt: false },
+          "open-settings": { code: "Space", shift: true, alt: false },
+        },
+      })
+    );
+    resetShortcutBindingsForTest();
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    act(() =>
+      root.render(
+        createElement(LocaleProvider, {
+          locale: ko,
+          children: createElement(ShortcutsSection, { desktop: false, platform: "mac" }),
+        })
+      )
+    );
+    cleanup = () => {
+      act(() => root.unmount());
+      host.remove();
+    };
+
+    const banner = host.querySelector('[data-testid="huddle-shortcut-reset-notice"]');
+    expect(banner).not.toBeNull();
+    expect(banner?.textContent).toContain("인박스 열기");
+    expect(banner?.textContent).toContain("설정 열기");
+  });
+
+  it("두 창 시험: 한 창에서 복귀 안내를 닫으면 이미 열린 다른 창의 안내도 걷힌다 (#6468)", async () => {
+    localStorage.setItem(
+      SHORTCUT_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        bindings: { "open-inbox": { code: "KeyH", shift: true, alt: false } },
+      })
+    );
+
+    // 서로 독립된 메모리 상태를 가진 두 창(모듈 인스턴스 A · B)이 같은 localStorage를 공유한다.
+    vi.resetModules();
+    const windowABindings = await import("@/app/shortcutBindings");
+    const windowALocale = await import("@/i18n/LocaleProvider");
+    const windowASection = await import("./ShortcutsSection");
+
+    vi.resetModules();
+    const windowBBindings = await import("@/app/shortcutBindings");
+    const windowBLocale = await import("@/i18n/LocaleProvider");
+    const windowBSection = await import("./ShortcutsSection");
+
+    const hostA = document.createElement("div");
+    const hostB = document.createElement("div");
+    document.body.append(hostA, hostB);
+    const rootA = createRoot(hostA);
+    const rootB = createRoot(hostB);
+    cleanup = () => {
+      act(() => {
+        rootA.unmount();
+        rootB.unmount();
+      });
+      hostA.remove();
+      hostB.remove();
+      windowABindings.resetShortcutBindingsForTest();
+      windowBBindings.resetShortcutBindingsForTest();
+    };
+
+    act(() => {
+      rootA.render(
+        createElement(windowALocale.LocaleProvider, {
+          locale: ko,
+          children: createElement(windowASection.ShortcutsSection, { desktop: false, platform: "mac" }),
+        })
+      );
+      rootB.render(
+        createElement(windowBLocale.LocaleProvider, {
+          locale: ko,
+          children: createElement(windowBSection.ShortcutsSection, { desktop: false, platform: "mac" }),
+        })
+      );
+    });
+
+    const bannerA = hostA.querySelector('[data-testid="huddle-shortcut-reset-notice"]');
+    const bannerB = hostB.querySelector('[data-testid="huddle-shortcut-reset-notice"]');
+    expect(bannerA?.textContent).toContain("인박스 열기");
+    expect(bannerB?.textContent).toContain("인박스 열기");
+
+    // 무관한 저장소 이벤트로는 다른 창의 안내가 걷히지 않는다.
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key: "oort.unrelated.key",
+          oldValue: "1",
+          newValue: null,
+          storageArea: localStorage,
+        })
+      );
+    });
+    expect(hostB.querySelector('[data-testid="huddle-shortcut-reset-notice"]')).not.toBeNull();
+
+    // 창 A에서 닫기를 누르면 localStorage에서 안내 키가 지워지고, 브라우저가 창 B에 storage 이벤트를 전달한다.
+    const oldValue = localStorage.getItem(SHORTCUT_HUDDLE_RESET_NOTICE_KEY);
+    click(bannerA?.querySelector("button") ?? null);
+    expect(hostA.querySelector('[data-testid="huddle-shortcut-reset-notice"]')).toBeNull();
+    expect(localStorage.getItem(SHORTCUT_HUDDLE_RESET_NOTICE_KEY)).toBeNull();
+
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key: SHORTCUT_HUDDLE_RESET_NOTICE_KEY,
+          oldValue,
+          newValue: null,
+          storageArea: localStorage,
+        })
+      );
+    });
+    expect(hostB.querySelector('[data-testid="huddle-shortcut-reset-notice"]')).toBeNull();
   });
 });

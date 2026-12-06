@@ -324,4 +324,36 @@ describe("#5206 huddleControlShown은 HuddleHeaderControl이 실제로 그리는
       expect(huddleControlShown(controller, offline)).toBe(true);
     }
   });
+
+  it("한 번 준비된 채널(허들 없음)을 다시 읽는 동안(refreshing)에는 시작 단추가 서지 않고 확인 중 표지가 선다 (#6468)", () => {
+    const unmountCurrent = () => {
+      if (mountedRoot) {
+        act(() => mountedRoot?.unmount());
+        mountedRoot = null;
+      }
+      mountedHost?.remove();
+      mountedHost = null;
+    };
+    // 다시 읽는 중(허들 없음): 시작 단추 대신 확인 중 표지(huddle-loading).
+    const refreshingIdle = huddleController({ status: "ready", active: null, refreshing: true });
+    const hostRefreshing = mount(createElement(HuddleHeaderControl, { huddle: refreshingIdle, offline: false }));
+    expect(hostRefreshing.querySelector('[data-testid="huddle-start"]')).toBeNull();
+    expect(hostRefreshing.querySelector('[data-testid="huddle-loading"]')).not.toBeNull();
+    expect(huddleControlShown(refreshingIdle, false)).toBe(true);
+
+    // 대조: 다시 읽기가 끝나면(refreshing=false) 시작 단추가 선다.
+    unmountCurrent();
+    const settledIdle = huddleController({ status: "ready", active: null, refreshing: false });
+    const hostSettled = mount(createElement(HuddleHeaderControl, { huddle: settledIdle, offline: false }));
+    expect(hostSettled.querySelector('[data-testid="huddle-start"]')).not.toBeNull();
+    expect(hostSettled.querySelector('[data-testid="huddle-loading"]')).toBeNull();
+
+    // 대조: 이미 서 있는 허들이 있는 채널의 다시 읽기는 기존 Live 칩 · 참가 알약을 유지한다.
+    unmountCurrent();
+    const refreshingLive = huddleController({ status: "ready", active: activeHuddle(), refreshing: true });
+    const hostLive = mount(createElement(HuddleHeaderControl, { huddle: refreshingLive, offline: false }));
+    expect(hostLive.querySelector('[data-testid="huddle-live"]')).not.toBeNull();
+    expect(hostLive.querySelector('[data-testid="huddle-join"]')).not.toBeNull();
+    expect(hostLive.querySelector('[data-testid="huddle-loading"]')).toBeNull();
+  });
 });

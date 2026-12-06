@@ -15268,7 +15268,15 @@ export const catalog: MessageCatalog = {
   "huddleSurface.shortcut.resetNotice": [
     {
       "type": 0,
-      "value": "허들 단축키와 겹치던 저장된 단축키를 기본 키로 되돌렸어요."
+      "value": "허들 단축키와 겹치던 "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " 단축키를 기본 키로 되돌렸어요."
     }
   ],
   "huddleSurface.sidebar.inCall": [

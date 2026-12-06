@@ -21,6 +21,8 @@ export type { HuddleBusyAction } from "./huddleSession";
 
 export interface HuddleController {
   status: ReturnType<typeof initialHuddleProjection>["status"];
+  /** 준비된 투영을 다시 읽는 중이다(#6468). `active === null`일 때 시작 단추 대신 확인 중 표지를 세운다. */
+  refreshing?: boolean;
   active: Huddle | null;
   joined: boolean;
   muted: boolean;
@@ -179,6 +181,7 @@ export function useHuddle(
       : initialHuddleProjection(channelId);
   return {
     status: currentChannel.status,
+    refreshing: currentChannel.refreshing,
     active: currentChannel.active,
     joined,
     muted: joined ? session.muted : false,

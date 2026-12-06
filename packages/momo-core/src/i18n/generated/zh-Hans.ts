@@ -1221,7 +1221,15 @@ export const catalog: MessageCatalog = {
   "huddleSurface.shortcut.resetNotice": [
     {
       "type": 0,
-      "value": "与群语音快捷键冲突的已保存快捷键已恢复为默认按键。"
+      "value": "与群语音快捷键冲突的"
+    },
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": "已恢复为默认按键。"
     }
   ],
   "mobile.huddleBand.cancel": [

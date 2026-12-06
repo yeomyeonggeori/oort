@@ -1213,7 +1213,15 @@ export const catalog: MessageCatalog = {
   "huddleSurface.shortcut.resetNotice": [
     {
       "type": 0,
-      "value": "ハドルのショートカットと重なっていた保存済みのショートカットを既定のキーに戻しました。"
+      "value": "ハドルのショートカットと重なっていた"
+    },
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": "を既定のキーに戻しました。"
     }
   ],
   "mobile.huddleBand.cancel": [

@@ -2,5 +2,5 @@
   "huddleSurface.record.countFull": "{count, number}人 · 已滿",
   "huddleSurface.shortcut.reservedToggle": "無法指定此鍵。它已保留給開始、加入或離開群語音。",
   "huddleSurface.shortcut.reservedMute": "無法指定此鍵。它已保留給切換群語音麥克風。",
-  "huddleSurface.shortcut.resetNotice": "與群語音快速鍵衝突的已儲存快速鍵已恢復為預設按鍵。"
+  "huddleSurface.shortcut.resetNotice": "與群語音快速鍵衝突的{names}已恢復為預設按鍵。"
 }

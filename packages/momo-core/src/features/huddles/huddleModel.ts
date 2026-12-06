@@ -46,6 +46,8 @@ export interface HuddleProjectionState {
   channelId: string;
   requestId: number;
   status: HuddleLoadStatus;
+  /** 준비된 투영(`ready`)을 유지한 채 뒤에서 다시 읽는 중이다(#6468). `active === null`일 때 시작 단추를 세우지 않는다. */
+  refreshing: boolean;
   active: Huddle | null;
   endedHuddleIds: ReadonlySet<string>;
 }
@@ -66,6 +68,7 @@ export function initialHuddleProjection(
     channelId,
     requestId: 0,
     status: "loading",
+    refreshing: false,
     active: null,
     endedHuddleIds: new Set(),
   };
@@ -88,36 +91,41 @@ export function reduceHuddleProjection(
         channelId: action.channelId,
         requestId: action.requestId,
         status: "loading",
+        refreshing: false,
         active: null,
         endedHuddleIds: new Set(),
       };
-    case "load-started":
+    case "load-started": {
       if (action.requestId < state.requestId) return state;
+      // 한 번 준비된 채널은 active가 null이어도 status를 ready로 지켜 사이드바 표지가 오래된 목록 값으로
+      // 되돌아가지 않게 한다(#6447). 동시에 refreshing=true를 세워, 허들이 없던 채널을 다시 읽는 동안에는
+      // 채널 머리 · 단축키가 「시작」 단추를 세우지 않고 확인 중(loading) 모양을 유지하게 한다(#6468).
+      const nextStatus: HuddleLoadStatus =
+        state.status === "ready" || state.active !== null
+          ? "ready"
+          : "loading";
       return {
         ...state,
         requestId: action.requestId,
-        // 한 번 준비된 채널은 active가 null이어도 다시 읽는 동안 준비된 값을 지킨다(#6447):
-        // loading으로 돌아가면 사이드바 표지가 잠깐 오래된 목록 값(active_huddle)으로 되돌아간다.
-        status:
-          state.status === "ready" || state.active !== null
-            ? "ready"
-            : "loading",
+        status: nextStatus,
+        refreshing: nextStatus === "ready",
       };
+    }
     case "load-succeeded":
       if (action.requestId !== state.requestId) return state;
       if (
         action.huddle &&
         state.endedHuddleIds.has(action.huddle.id.toLowerCase())
       ) {
-        return { ...state, status: "ready", active: null };
+        return { ...state, status: "ready", refreshing: false, active: null };
       }
-      return { ...state, status: "ready", active: action.huddle };
+      return { ...state, status: "ready", refreshing: false, active: action.huddle };
     case "load-unconfigured":
       if (action.requestId !== state.requestId) return state;
-      return { ...state, status: "unconfigured", active: null };
+      return { ...state, status: "unconfigured", refreshing: false, active: null };
     case "load-failed":
       if (action.requestId !== state.requestId) return state;
-      return { ...state, status: "error" };
+      return { ...state, status: "error", refreshing: false };
     case "huddle-ended": {
       const endedHuddleIds = new Set(state.endedHuddleIds);
       endedHuddleIds.add(action.huddleId.toLowerCase());

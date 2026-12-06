@@ -168,10 +168,10 @@ export function HuddleHeaderState({
 }) {
   const huddle = useHuddle(workspaceId, channelId, realtime, offline);
   // 이 투영을 채널 밖 표면(타임라인의 기록 글 카드 · 셸의 단축키와 ⌘K)에 한 번 내놓는다(#2766): 같은 허들을 두 번 읽지 않는다.
-  const { status, active, joined } = huddle;
+  const { status, active, joined, refreshing } = huddle;
   useEffect(() => {
-    publishHuddleChannel({ channelId, status, active, joined, offline });
-  }, [channelId, status, active, joined, offline]);
+    publishHuddleChannel({ channelId, status, active, joined, offline, refreshing: refreshing ?? false });
+  }, [channelId, status, active, joined, offline, refreshing]);
   useEffect(() => () => clearHuddleChannel(channelId), [channelId]);
   return children(huddle);
 }
@@ -209,7 +209,9 @@ export function HuddleHeaderControl({
     );
   }
 
-  if (huddle.status === "loading") {
+  // 한 번 준비된 채널(허들 없음)을 다시 읽는 동안에도 시작 단추 대신 확인 중 표지를 세운다(#6468):
+  // 사이드바는 status="ready"로 빈 표지를 지키고, 머리는 다시 읽기가 끝날 때까지 시작 단추를 숨긴다.
+  if (huddle.status === "loading" || (huddle.status === "ready" && huddle.active === null && huddle.refreshing)) {
     return (
       <p
         className="flex size-control shrink-0 items-center justify-center text-ink-muted"

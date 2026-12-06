@@ -17281,7 +17281,15 @@ export const catalog: MessageCatalog = {
   "huddleSurface.shortcut.resetNotice": [
     {
       "type": 0,
-      "value": "Saved shortcuts that overlapped with huddle shortcuts were reset to their defaults."
+      "value": "Reset "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " to default because of a huddle shortcut overlap."
     }
   ],
   "huddleSurface.sidebar.inCall": [
