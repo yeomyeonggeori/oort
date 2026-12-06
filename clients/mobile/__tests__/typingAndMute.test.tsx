@@ -3,9 +3,9 @@ import {AccessibilityInfo, Animated, Dimensions, StyleSheet} from 'react-native'
 import {act, cleanup, render, renderHook, screen} from '@testing-library/react-native';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {type Channel, setChannelNotificationPref} from '@momo/core/lib/api';
-import {typingLabel, typingVisualSegments} from '@momo/core/features/chat/typing';
+import {PHONE_TYPING_KEYS, typingLineParts} from '@momo/core/features/chat/typing';
 import {CHANNEL_MUTE_FAILURE_KEY} from '@momo/core/features/channels/model';
-import {TypingBar, typingReserve} from '../src/features/conversation/TypingBar';
+import {TypingBar, typingSlotHeight} from '../src/features/conversation/TypingBar';
 import {useChannelRowActions} from '../src/features/sidebar/useChannelRowActions';
 import type {ChannelRowTarget} from '../src/features/sidebar/channelRowActions';
 import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
@@ -23,27 +23,29 @@ jest.mock('@momo/core/lib/api', () => ({
 
 afterEach(() => { cleanup(); jest.restoreAllMocks(); });
 
-it('작성 중은 동작 줄이기에 점을 멈추고 이름·낭독·빈 높이를 유지해요', async () => {
+it('작성 중은 동작 줄이기에 점과 등장 이동을 멈추고 이름·낭독·흐름 0(빈 띠 0)을 유지해요', async () => {
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
   const loop = jest.spyOn(Animated, 'loop');
+  const timing = jest.spyOn(Animated, 'timing');
   const names = ['A', 'B', 'C'];
-  const {rerender} = render(<TypingBar segments={typingVisualSegments(names)} label={typingLabel(names)} />);
+  const {rerender} = render(
+    <TypingBar parts={typingLineParts(koFormat, names, PHONE_TYPING_KEYS)} />,
+  );
   await act(async () => {});
   expect(screen.getByText('A')).toBeTruthy();
-  expect(screen.getByText(' 외 ')).toBeTruthy();
+  expect(screen.getByText(' 외 2명 작성 중')).toBeTruthy();
   expect(screen.getAllByTestId('responding-dot-still', {includeHiddenElements: true})).toHaveLength(3);
   expect(screen.queryAllByTestId('responding-dot-moving', {includeHiddenElements: true})).toHaveLength(0);
   expect(loop).not.toHaveBeenCalled();
-  expect(screen.getByTestId('composer-typing').props.accessibilityLabel).toBe('3명이 작성 중');
-  const shownStyle = screen.getByTestId('composer-typing').props.style;
-  const shownFlat = StyleSheet.flatten(shownStyle);
-  // 흐름 높이 = 칸(글자 배율을 곱한 고정 높이, #5645) + 음수 아래 여백(걸침).
-  expect(Number(shownFlat.height) + Number(shownFlat.marginBottom)).toBe(
-    typingReserve(Dimensions.get('window').fontScale),
-  );
-  rerender(<TypingBar segments={[]} />);
-  const empty = screen.getByTestId('composer-typing', {includeHiddenElements: true});
-  expect(empty.props.style).toEqual(shownStyle);
+  expect(timing).not.toHaveBeenCalled();
+  expect(screen.getByTestId('composer-typing').props.accessibilityLabel).toBe('A 외 2명 작성 중');
+  const shownFlat = StyleSheet.flatten(screen.getByTestId('composer-typing').props.style);
+  // 목록 칸 아래 끝에 겹쳐 뜨는 절대 배치라 흐름 높이는 0이고, 맨 아래 칸 높이는 글줄 1줄이다(#6149).
+  expect(shownFlat.position).toBe('absolute');
+  expect(shownFlat.bottom).toBe(0);
+  expect(Number(shownFlat.height)).toBe(typingSlotHeight(Dimensions.get('window').fontScale));
+  rerender(<TypingBar parts={null} />);
+  expect(screen.queryByTestId('composer-typing', {includeHiddenElements: true})).toBeNull();
   expect(screen.queryByTestId('responding-dots')).toBeNull();
 });
 

@@ -857,6 +857,53 @@ export const catalog: MessageCatalog = {
       "value": "重新命名頻道"
     }
   ],
+  "chat.typing.many": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 與其他"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "人正在輸入"
+    }
+  ],
+  "chat.typing.one": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 正在輸入"
+    }
+  ],
+  "chat.typing.two": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "second"
+    },
+    {
+      "type": 0,
+      "value": " 正在輸入"
+    }
+  ],
   "directory.lifecycle.suspendHint": [
     {
       "type": 0,
@@ -1620,12 +1667,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "側邊欄背後的色帶。文字顏色由應用程式調整"
-    }
-  ],
-  "settings.myTheme.roleBandPreview": [
-    {
-      "type": 0,
-      "value": "預覽中不會顯示。儲存後會顯示在側邊欄。"
     }
   ],
   "settings.myTheme.roleCanvas": [

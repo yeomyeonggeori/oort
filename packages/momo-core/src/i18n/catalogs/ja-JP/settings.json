@@ -47,7 +47,6 @@
   "settings.myTheme.roleDangerHint": "エラー・削除",
   "settings.myTheme.roleBand": "サイドバー",
   "settings.myTheme.roleBandHint": "サイドバーの後ろに敷く帯。文字色はアプリが合わせます",
-  "settings.myTheme.roleBandPreview": "プレビューには表示されません。保存するとサイドバーに表示されます。",
   "settings.myTheme.hexLabel": "{role} の色",
   "settings.myTheme.reset": "最初の値に戻す",
   "settings.myTheme.resetLabel": "{role} を最初の値に戻す",

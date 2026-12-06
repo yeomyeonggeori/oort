@@ -1,1 +1,5 @@
-{}
+{
+  "chat.typing.one": "{name} 正在输入",
+  "chat.typing.two": "{name}、{second} 正在输入",
+  "chat.typing.many": "{name} 和其他{count, number}人正在输入"
+}

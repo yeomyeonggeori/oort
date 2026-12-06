@@ -1003,6 +1003,7 @@ function TimelineInner({
   tailRef,
   tailGap,
   headerContent,
+  bottomOverlay,
   contentTopInset = 0,
   topPillInset = 0,
   metricsRef,
@@ -1241,9 +1242,10 @@ function TimelineInner({
    */
   tailRef?: React.MutableRefObject<View | null>;
   /**
-   * 목록 꼬리(마지막 행 바로 아래 이음매)의 높이 (#4264). 기본은 `space.sm`(8) — 스레드 패널과 계측
-   * 표면의 값이다. 대화 화면은 `CONV.conversationTail`(0)을 준다: 그 도크의 첫 줄(「작성 중」 예약 줄)이 이미
-   * 그 자리를 지켜서, 꼬리까지 두면 마지막 행 → 알약 간격이 같은 공기를 두 번 센다(36 → 20).
+   * 목록 꼬리(마지막 행 바로 아래 이음매)의 높이 (#4264 · #6149). 기본은 `space.sm`(8) — 스레드 패널과 계측
+   * 표면의 값이다. 대화 화면은 `CONV.conversationTail`(12)을 준다: 「작성 중」 줄이 도크에서 빠져 목록 칸
+   * 아래 끝에 겹쳐 뜨므로, 꼬리 12 + 컴포저 위 여백 8 = 20pt(에이전트 대화 + 레일 16 = 36pt)를 지키면서
+   * 아무도 치지 않을 때 목록이 알약 위 8pt 까지 그려진다.
    *
    * 이음매 노드는 높이가 0 이어도 **그대로 서 있다** — `tailRef` 가 답하는 것은 높이가 아니라 위치다.
    */
@@ -1258,6 +1260,11 @@ function TimelineInner({
   topPillInset?: number;
   /** 실제 그려지는 고지·요약. null 인 카드는 목록 안에서 높이를 차지하지 않는다. */
   headerContent?: React.ReactNode;
+  /**
+   * 목록 칸 아래 끝에 겹쳐 띄우는 층(#6149: 「작성 중」 띠). 절대 배치라 목록과 도크의 흐름을
+   * 0pt 도 밀지 않고, `TimelineScrolledUpContext` 로 올려 읽는 중(`!atBottom`) 여부를 받는다.
+   */
+  bottomOverlay?: React.ReactNode;
   /** 떠 있는 머리의 실제 높이 + 위 안전 영역. 스크롤 안쪽 여백이라 목록은 머리 뒤로 흐른다. */
   contentTopInset?: number;
   /**
@@ -4003,44 +4010,40 @@ function TimelineInner({
     </ReduceMotionRefContext.Provider>
   );
 
-  // Surfaces without the pills keep the list as the direct child they always had
+  // Surfaces without the pills or bottom overlay keep the list as the direct child they always had
   // — the harness and the thread panel render exactly what they rendered before.
-  if (!jumpPills) return motionScope;
+  if (!jumpPills && !bottomOverlay) return motionScope;
 
   return (
-    // 필은 목록 **안에** 산다(웹 `relative h-full` 과 같은 자리). 그 줄이 가리키는
+    // 필과 아래 겹침 띠는 목록 **안에** 산다(웹 `relative h-full` 과 같은 자리). 그 줄이 가리키는
     // 곳도, 눌렀을 때 움직이는 것도 이 스크롤러다. 떠 있으므로 목록의 배치는 한
     // 픽셀도 바뀌지 않는다 — `measure/` 의 앵커 이동 두 줄이 그것을 잰다.
     <View style={styles.pillFrame}>
       {motionScope}
-      {/* 진입 베일이 서 있는 동안 목록 자리에 불러오는 화면을 잇는다(#5403) - 같은 문장이라 사람에게는 불러오는 중이 끝나고 목록이 바닥에 앉은 채 나타난다. */}
-      {entryVeiled ? (
-        <View style={styles.entryCover}>
-          <LoadingState label={formatMessage(LOADING_KEY)} testID="timeline-entry-veil" />
-        </View>
-      ) : null}
       {/* 위쪽 필 둘의 자리. 연결 띠가 목록 위에 뜨면 `topPillInset` 만큼 내려 띠 밑에 쌓인다(#4292). 필 둘은 이
           틀의 위 가장자리에서 각자 `top` 을 지므로, 틀을 내리면 둘이 함께 내려간다. 틀은 손을 받지 않는다. */}
-      <View pointerEvents="box-none" style={[styles.topPills, {top: topPillInset}]} testID="timeline-top-pills">
-        {/* 떠 있는 날짜 알약(DS2-4). 위 필(「안 읽은 곳으로」)과 같은 자리라, 그 필이
-            서 있는 동안은 물러난다 — 할 일이 있는 필이 날짜보다 앞선다. */}
-        {dayPillLive && floatingDay !== null && !showJumpUnread ? (
-          <FloatingDayPill atMs={floatingDay.atMs} nowMs={nowMs} />
-        ) : null}
-        {showJumpUnread ? (
-          <JumpPillDock side="top">
-            <JumpPill
-              direction="up"
-              testID="jump-unread"
-              segments={jumpUnreadSegments(unreadJumpCount, formatMessage)}
-              accessibilityLabel={jumpUnreadAccessibilityLabel(unreadJumpCount, formatMessage)}
-              onPress={jumpToUnread}
-            />
-          </JumpPillDock>
-        ) : null}
-      </View>
+      {jumpPills ? (
+        <View pointerEvents="box-none" style={[styles.topPills, {top: topPillInset}]} testID="timeline-top-pills">
+          {/* 떠 있는 날짜 알약(DS2-4). 위 필(「안 읽은 곳으로」)과 같은 자리라, 그 필이
+              서 있는 동안은 물러난다 — 할 일이 있는 필이 날짜보다 앞선다. */}
+          {dayPillLive && floatingDay !== null && !showJumpUnread ? (
+            <FloatingDayPill atMs={floatingDay.atMs} nowMs={nowMs} />
+          ) : null}
+          {showJumpUnread ? (
+            <JumpPillDock side="top">
+              <JumpPill
+                direction="up"
+                testID="jump-unread"
+                segments={jumpUnreadSegments(unreadJumpCount, formatMessage)}
+                accessibilityLabel={jumpUnreadAccessibilityLabel(unreadJumpCount, formatMessage)}
+                onPress={jumpToUnread}
+              />
+            </JumpPillDock>
+          ) : null}
+        </View>
+      ) : null}
       {showJumpLatest ? (
-        <JumpPillDock side="bottom">
+        <JumpPillDock side="bottom" testID="jump-latest-dock">
           <JumpPill
             direction="down"
             newCount={newCount}
@@ -4051,8 +4054,27 @@ function TimelineInner({
           />
         </JumpPillDock>
       ) : null}
+      {bottomOverlay ? (
+        <TimelineScrolledUpContext.Provider value={!atBottom}>
+          {bottomOverlay}
+        </TimelineScrolledUpContext.Provider>
+      ) : null}
+      {/* 진입 베일이 서 있는 동안 목록 자리에 불러오는 화면을 잇는다(#5403) - 같은 문장이라 사람에게는 불러오는 중이 끝나고 목록이 바닥에 앉은 채 나타난다.
+          필 · 아래 겹침 띠보다 뒤에 둬서 진입 로딩 동안 모든 겹침 층을 덮는다. */}
+      {entryVeiled ? (
+        <View style={styles.entryCover}>
+          <LoadingState label={formatMessage(LOADING_KEY)} testID="timeline-entry-veil" />
+        </View>
+      ) : null}
     </View>
   );
+}
+
+/** 목록이 바닥을 떠나 올려 읽는 중인가(`!atBottom`, #6149). `bottomOverlay` 안의 「작성 중」 띠가 읽는다. */
+export const TimelineScrolledUpContext = React.createContext(false);
+
+export function useTimelineScrolledUp(): boolean {
+  return useContext(TimelineScrolledUpContext);
 }
 
 /**

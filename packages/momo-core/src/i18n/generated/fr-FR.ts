@@ -924,6 +924,78 @@ export const catalog: MessageCatalog = {
       "value": "Renommer le canal"
     }
   ],
+  "chat.typing.many": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " et "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " autre"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " autres"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " sont en train d'écrire"
+    }
+  ],
+  "chat.typing.one": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " est en train d'écrire"
+    }
+  ],
+  "chat.typing.two": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " et "
+    },
+    {
+      "type": 1,
+      "value": "second"
+    },
+    {
+      "type": 0,
+      "value": " sont en train d'écrire"
+    }
+  ],
   "directory.lifecycle.suspendHint": [
     {
       "type": 0,
@@ -1700,12 +1772,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Une bande derrière la barre latérale. L’app ajuste la couleur du texte"
-    }
-  ],
-  "settings.myTheme.roleBandPreview": [
-    {
-      "type": 0,
-      "value": "Non visible dans l’aperçu. Elle apparaît dans la barre latérale après l’enregistrement."
     }
   ],
   "settings.myTheme.roleCanvas": [

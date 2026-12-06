@@ -8686,6 +8686,53 @@ export const catalog: MessageCatalog = {
       "value": "대화의 시작입니다."
     }
   ],
+  "chat.typing.many": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 외 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명 작성 중"
+    }
+  ],
+  "chat.typing.one": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 작성 중"
+    }
+  ],
+  "chat.typing.two": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "second"
+    },
+    {
+      "type": 0,
+      "value": " 작성 중"
+    }
+  ],
   "chat.unfurl.videoLabel": [
     {
       "type": 1,
@@ -27838,12 +27885,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "사이드바 뒤에 까는 띠. 글자색은 앱이 맞춰요"
-    }
-  ],
-  "settings.myTheme.roleBandPreview": [
-    {
-      "type": 0,
-      "value": "미리보기에는 보이지 않아요. 저장하면 사이드바에 서요."
     }
   ],
   "settings.myTheme.roleCanvas": [
