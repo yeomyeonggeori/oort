@@ -197,6 +197,11 @@ pub struct WorkerConfig {
     /// default is not an environment variable on purpose: the numbers are estimates to be measured and
     /// amended in the ADR, and a deployment that wants other ones is a deployment that has measured.
     pub hermes_deadlines: HermesDeadlines,
+    /// `OORT_LIVE_KEY_FAILOVER_ENABLED` (ADR-0135 증보 2026-12-02, 아16 #6469) — whether live-reply
+    /// key failover is enabled. **Default off** (`false`); only an exact `"true"` opens it. While
+    /// off (and throughout 아16 before 아17 wires transmission switching), the worker's outbound
+    /// transport path stays identical to pre-#6469 behaviour.
+    pub live_key_failover_enabled: bool,
 }
 
 /// The deadline of the one request to Hermes, by kind.
@@ -888,6 +893,9 @@ impl WorkerConfig {
                 env_raw,
             ),
             hermes_deadlines: HermesDeadlines::default(),
+            live_key_failover_enabled: momo_settings::live_key_failover_switch_on(
+                env(momo_settings::LIVE_KEY_FAILOVER_ENV).as_deref(),
+            ),
         })
     }
 
@@ -933,6 +941,7 @@ impl WorkerConfig {
                 momo_workspace_actions::team_ai_limits::HermesCeiling::NoCeiling,
             hermes: momo_workspace_actions::team_ai_hermes::HermesDeclarations::default(),
             hermes_deadlines: HermesDeadlines::default(),
+            live_key_failover_enabled: false,
         }
     }
 
@@ -1409,6 +1418,27 @@ mod tests {
             Some("tru"),
         ] {
             assert!(!claude_subscription_agents_switch_on(off), "{off:?}");
+        }
+    }
+
+    /// #6469 (아16): live-reply key failover defaults to off and opens only on exact `true`.
+    #[test]
+    fn live_key_failover_switch_defaults_off_and_requires_exact_true() {
+        assert!(!WorkerConfig::for_target("postgres://x").live_key_failover_enabled);
+        assert!(momo_settings::live_key_failover_switch_on(Some("true")));
+        assert!(momo_settings::live_key_failover_switch_on(Some(" true ")));
+        for off in [
+            None,
+            Some(""),
+            Some("false"),
+            Some("1"),
+            Some("TRUE"),
+            Some("yes"),
+        ] {
+            assert!(
+                !momo_settings::live_key_failover_switch_on(off),
+                "{off:?} must keep live key failover off"
+            );
         }
     }
 
