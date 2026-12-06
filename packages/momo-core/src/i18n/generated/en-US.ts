@@ -30229,12 +30229,6 @@ export const catalog: MessageCatalog = {
       "value": "A band behind the sidebar. The app picks its text colors"
     }
   ],
-  "settings.myTheme.roleBandPreview": [
-    {
-      "type": 0,
-      "value": "Not shown in the preview. It appears in the sidebar once you save."
-    }
-  ],
   "settings.myTheme.roleCanvas": [
     {
       "type": 0,

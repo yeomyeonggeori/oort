@@ -1668,12 +1668,6 @@ export const catalog: MessageCatalog = {
       "value": "Una franja detrás de la barra lateral. La app ajusta el color del texto"
     }
   ],
-  "settings.myTheme.roleBandPreview": [
-    {
-      "type": 0,
-      "value": "No se ve en la vista previa. Aparece en la barra lateral al guardar."
-    }
-  ],
   "settings.myTheme.roleCanvas": [
     {
       "type": 0,

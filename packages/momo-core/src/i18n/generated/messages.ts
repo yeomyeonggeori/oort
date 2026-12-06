@@ -3686,7 +3686,6 @@ export const messageKeys = [
   "settings.myTheme.roleAgentHint",
   "settings.myTheme.roleBand",
   "settings.myTheme.roleBandHint",
-  "settings.myTheme.roleBandPreview",
   "settings.myTheme.roleCanvas",
   "settings.myTheme.roleCanvasHint",
   "settings.myTheme.roleDanger",
@@ -10029,7 +10028,6 @@ export const argumentSpecs = {
   "settings.myTheme.roleAgentHint": {},
   "settings.myTheme.roleBand": {},
   "settings.myTheme.roleBandHint": {},
-  "settings.myTheme.roleBandPreview": {},
   "settings.myTheme.roleCanvas": {},
   "settings.myTheme.roleCanvasHint": {},
   "settings.myTheme.roleDanger": {},
@@ -15639,7 +15637,6 @@ export interface MessageArgs {
   "settings.myTheme.roleAgentHint": Record<string, never>;
   "settings.myTheme.roleBand": Record<string, never>;
   "settings.myTheme.roleBandHint": Record<string, never>;
-  "settings.myTheme.roleBandPreview": Record<string, never>;
   "settings.myTheme.roleCanvas": Record<string, never>;
   "settings.myTheme.roleCanvasHint": Record<string, never>;
   "settings.myTheme.roleDanger": Record<string, never>;

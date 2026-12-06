@@ -1660,12 +1660,6 @@ export const catalog: MessageCatalog = {
       "value": "Une bande derrière la barre latérale. L’app ajuste la couleur du texte"
     }
   ],
-  "settings.myTheme.roleBandPreview": [
-    {
-      "type": 0,
-      "value": "Non visible dans l’aperçu. Elle apparaît dans la barre latérale après l’enregistrement."
-    }
-  ],
   "settings.myTheme.roleCanvas": [
     {
       "type": 0,
