@@ -471,17 +471,10 @@ function scanGif(bytes: Uint8Array, keepRanges: number[] | null): InspectAnimate
       }
 
       if (label === 0x01) {
-        // Plain Text Extension: [0x21, 0x01, 0x0C, <12 bytes>, <sub-blocks>, 0x00]
-        if (at + 15 > bytes.length || bytes[at + 2] !== 12) {
-          return reject("malformed-container", "gif");
-        }
-        const nextPos = skipGifSubBlocks(bytes, at + 15, subBlocks, false);
-        if (nextPos === -2) return reject("too-many-chunks", "gif");
-        if (nextPos < 0) return reject("malformed-container", "gif");
-        pendingDelayCs = null;
-        if (keepRanges !== null) pushRange(keepRanges, at, nextPos);
-        at = nextPos;
-        continue;
+        // Plain Text Extension(평문 확장)은 받지 않는다. 어느 브라우저도 그리지 않는 낡은 블록인데, 규격은 앞선 지연
+        // (GCE)이 이 블록에 붙는다고 하고 실제 디코더는 건너뛰어 다음 그림에 붙인다 — 한 바퀴 길이의 셈이 디코더와
+        // 갈리지 않게, 그리고 그 안의 글자가 걷기 뒤에 남지 않게 통째로 거절한다.
+        return reject("malformed-container", "gif");
       }
 
       if (label === 0xff) {

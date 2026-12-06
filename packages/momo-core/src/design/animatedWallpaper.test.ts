@@ -913,6 +913,35 @@ describe("3. 어긋난 컨테이너 · 캔버스 밖 틀 · 길이 속임 · 도
     });
   });
 
+  it("GIF: 평문 확장(그리지 않는 낡은 블록)이 든 파일은 자리와 무관하게 malformed-container로 거절한다", () => {
+    // [0x21, 0x01, 0x0C, <12바이트>, <하위 블록 1개>, 0x00]
+    const plainText = [0x21, 0x01, 0x0c, ...new Array<number>(12).fill(0), 0x01, 0x41, 0x00];
+    const frames = [{ delayCs: 5 }, { delayCs: 5 }];
+    // 대조: 같은 파일에서 평문 확장만 빼면 통과한다.
+    expect(inspectAnimatedWallpaper(buildGif({ width: 16, height: 16, frames })).kind).toBe("animated");
+
+    const placements = [
+      buildGif({ width: 16, height: 16, frames, prefixBlocks: [plainText] }),
+      buildGif({ width: 16, height: 16, frames, betweenBlocks: new Map([[0, [plainText]]]) }),
+      buildGif({ width: 16, height: 16, frames, suffixBlocks: [plainText] }),
+    ];
+    for (const bytes of placements) {
+      const result = inspectAnimatedWallpaper(bytes);
+      expect(result).toMatchObject({ kind: "rejected", reason: "malformed-container" });
+      expect(stripAnimatedWallpaperMetadata(bytes).ok).toBe(false);
+    }
+
+    // 지연(GCE)과 그림 사이에 끼워도 같다 — 긴 지연이 「지연 없음」으로 읽혀 한 바퀴 상한을 지나는 길이 없다.
+    const gceThenPlainText = buildGif({
+      width: 16,
+      height: 16,
+      frames: [{ delayCs: null }, { delayCs: null }],
+      prefixBlocks: [gifGce(0xffff), plainText],
+      betweenBlocks: new Map([[0, [gifGce(0xffff), plainText]]]),
+    });
+    expect(inspectAnimatedWallpaper(gceThenPlainText)).toMatchObject({ kind: "rejected", reason: "malformed-container" });
+  });
+
   it("길이를 속인 덩어리(음수 부호 반전 0x80000000 · 0xFFFFFFFF · 초과 길이 · trailing 바이트)를 모두 거절한다", () => {
     const validWebp = buildAnimatedWebp({ width: 64, height: 64, frames: [{}, {}] });
 
