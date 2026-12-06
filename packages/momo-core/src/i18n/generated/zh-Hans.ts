@@ -751,6 +751,53 @@ export const catalog: MessageCatalog = {
       "value": "重命名频道"
     }
   ],
+  "chat.typing.many": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 和其他"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "人正在输入"
+    }
+  ],
+  "chat.typing.one": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 正在输入"
+    }
+  ],
+  "chat.typing.two": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "second"
+    },
+    {
+      "type": 0,
+      "value": " 正在输入"
+    }
+  ],
   "directory.lifecycle.suspendHint": [
     {
       "type": 0,
