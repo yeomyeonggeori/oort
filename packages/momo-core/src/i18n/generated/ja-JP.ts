@@ -1212,16 +1212,28 @@ export const catalog: MessageCatalog = {
   ],
   "huddleSurface.shortcut.resetNotice": [
     {
-      "type": 0,
-      "value": "ハドルのショートカットと重なっていた"
-    },
-    {
-      "type": 1,
-      "value": "names"
-    },
-    {
-      "type": 0,
-      "value": "を既定のキーに戻しました。"
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ハドルのショートカットと重なっていた"
+            },
+            {
+              "type": 1,
+              "value": "names"
+            },
+            {
+              "type": 0,
+              "value": "を既定のキーに戻しました。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "mobile.huddleBand.cancel": [

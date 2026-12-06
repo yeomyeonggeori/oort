@@ -270,7 +270,7 @@ describe("허들 통화는 채널을 옮겨도 이어진다 (#2764)", () => {
     expect(leaveHuddle).toHaveBeenLastCalledWith(workspaceId, huddleId);
   });
 
-  it("한 번 준비된 채널(허들 없음)을 실시간 신호로 다시 읽는 동안에는 시작 단추가 서지 않는다 (#6468)", async () => {
+  it("한 번 준비된 채널(허들 없음)을 실시간 신호로 다시 읽는 동안에도 같은 시작 단추와 초점을 지키고 누름만 막는다 (#6468)", async () => {
     let onLifecycle: ((frame: HuddleLifecycleFrame) => void) | null = null;
     const realtime = {
       subscribeHuddle: vi.fn((_ws: string, _ch: string, handlers: { onLifecycle: (frame: HuddleLifecycleFrame) => void }) => {
@@ -297,11 +297,16 @@ describe("허들 통화는 채널을 옮겨도 이어진다 (#2764)", () => {
     await act(async () => render(host, channelA, realtime));
     await settle();
 
-    // 첫 조회(허들 없음)가 끝나면 시작 단추가 선다.
-    expect(button(host, "start")).not.toBeNull();
+    // 첫 조회(허들 없음)가 끝나면 시작 단추가 서고 초점을 얻는다.
+    const startBefore = button(host, "start");
+    expect(startBefore).not.toBeNull();
     expect(host.querySelector('[data-testid="huddle-loading"]')).toBeNull();
+    act(() => {
+      startBefore?.focus();
+    });
+    expect(document.activeElement).toBe(startBefore);
 
-    // 다른 사람이 허들을 시작해 huddle_started 신호로 다시 읽기가 시작되면, 응답 전까지 시작 단추가 사라지고 확인 중 표지가 선다.
+    // 다른 사람이 허들을 시작해 huddle_started 신호로 다시 읽기가 시작돼도, 응답 전까지 같은 <button> 요소와 초점을 유지하고 누름만 막는다.
     act(() => {
       onLifecycle?.({
         type: "huddle_started",
@@ -314,15 +319,26 @@ describe("허들 통화는 채널을 옮겨도 이어진다 (#2764)", () => {
         },
       });
     });
-    expect(button(host, "start")).toBeNull();
-    expect(host.querySelector('[data-testid="huddle-loading"]')).not.toBeNull();
+    const startDuring = button(host, "start");
+    expect(startDuring).toBe(startBefore);
+    expect(host.querySelector('[data-testid="huddle-loading"]')).toBeNull();
+    expect(startDuring?.getAttribute("aria-disabled")).toBe("true");
+    expect(startDuring?.getAttribute("aria-busy")).toBe("true");
+    expect(document.activeElement).toBe(startBefore);
 
-    // 다시 읽기가 끝나면 참가 알약으로 전환된다.
+    await act(async () => {
+      startDuring?.click();
+      await Promise.resolve();
+    });
+    expect(startHuddle).not.toHaveBeenCalled();
+
+    // 다시 읽기가 끝나 허들이 실제로 생기면 참가 알약으로 전환된다.
     await act(async () => {
       resolveRefetch(huddle);
       await Promise.resolve();
     });
     expect(host.querySelector('[data-testid="huddle-loading"]')).toBeNull();
+    expect(button(host, "start")).toBeNull();
     expect(button(host, "join")).not.toBeNull();
   });
 });

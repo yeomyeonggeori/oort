@@ -1220,16 +1220,28 @@ export const catalog: MessageCatalog = {
   ],
   "huddleSurface.shortcut.resetNotice": [
     {
-      "type": 0,
-      "value": "與群語音快速鍵衝突的"
-    },
-    {
-      "type": 1,
-      "value": "names"
-    },
-    {
-      "type": 0,
-      "value": "已恢復為預設按鍵。"
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "與群語音快速鍵衝突的"
+            },
+            {
+              "type": 1,
+              "value": "names"
+            },
+            {
+              "type": 0,
+              "value": "已恢復為預設按鍵。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "mobile.huddleBand.cancel": [

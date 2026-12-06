@@ -126,24 +126,31 @@ function HuddleIconButton({
   testId,
   label,
   busy,
+  disabled,
   onClick,
   children,
 }: {
   testId: string;
   label: string;
   busy?: boolean;
+  disabled?: boolean;
   onClick: () => void;
   children: ReactNode;
 }) {
   // 다른 머리 단추와 같은 문법이다(#4591): 같은 클래스 함수(34px 둥근 사각 + 연한 선 + 상태 토큰)와 디자인 시스템
   // 툴팁(아래 방향). 네이티브 `title`은 두지 않는다.
+  const blocked = Boolean(busy || disabled);
   return (
     <Tooltip label={label} side="bottom">
       <button
         type="button"
-        onClick={onClick}
+        onClick={() => {
+          if (blocked) return;
+          onClick();
+        }}
         aria-label={label}
         aria-busy={busy || undefined}
+        aria-disabled={disabled || undefined}
         data-testid={testId}
         className={channelHeaderControlClass()}
       >
@@ -209,12 +216,12 @@ export function HuddleHeaderControl({
     );
   }
 
-  // 한 번 준비된 채널(허들 없음)을 다시 읽는 동안에도 시작 단추 대신 확인 중 표지를 세운다(#6468):
-  // 사이드바는 status="ready"로 빈 표지를 지키고, 머리는 다시 읽기가 끝날 때까지 시작 단추를 숨긴다.
-  if (huddle.status === "loading" || (huddle.status === "ready" && huddle.active === null && huddle.refreshing)) {
+  // 처음 읽기 표지도 시작 단추와 같은 바깥 크기(34px · size-icon-button)와 1px 테두리 자리를 맞춰
+  // 처음 읽기 → 준비 전환에서도 옆 컨트롤이 밀리지 않게 한다(#6468).
+  if (huddle.status === "loading") {
     return (
       <p
-        className="flex size-control shrink-0 items-center justify-center text-ink-muted"
+        className="flex size-icon-button shrink-0 items-center justify-center rounded-md border border-transparent text-ink-muted"
         aria-busy="true"
         data-testid="huddle-loading"
       >
@@ -260,10 +267,13 @@ export function HuddleHeaderControl({
           />
         </>
       ) : (
+        // 준비된 채널(허들 없음)을 다시 읽는 동안에도 같은 34px 테두리 `<button>`과 아이콘 모양을 유지해
+        // 깜빡임 · 2px 자리 밀림 · 키보드 초점 떨어짐을 막고, 누름과 단축키만 조용히 막는다(#6468).
         <HuddleIconButton
           testId="huddle-start"
           label={formatMessage("huddles.control.start")}
-          busy={huddle.busy === "start-or-join"}
+          busy={huddle.busy === "start-or-join" || Boolean(huddle.refreshing)}
+          disabled={Boolean(huddle.refreshing)}
           onClick={() => void huddle.startOrJoin()}
         >
           {huddle.busy === "start-or-join" ? (

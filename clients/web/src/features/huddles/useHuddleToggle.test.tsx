@@ -114,9 +114,12 @@ describe("useHuddleToggle: 할 일 표", () => {
     expect(latest.action).toBeNull();
     open({ offline: true });
     expect(latest.action).toBeNull();
-    // #6468: 한 번 준비된 채널(허들 없음)을 다시 읽는 동안에는 시작 단추가 서지 않으므로 단축키도 막힌다.
+    // #6468: 한 번 준비된 채널(허들 없음)을 다시 읽는 동안에는 시작 단추가 눌리지 않고 단축키도 막힌다.
+    const c = call.value as ReturnType<typeof session>;
     open({ status: "ready", active: null, refreshing: true });
     expect(latest.action).toBeNull();
+    act(() => latest.run());
+    expect(c.startOrJoin).not.toHaveBeenCalled();
     // 이미 허들이 서 있는 채널을 다시 읽는 중에는 참가를 유지한다.
     open({ status: "ready", active: huddle(2), refreshing: true });
     expect(latest.action).toBe("join");

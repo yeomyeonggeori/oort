@@ -325,35 +325,103 @@ describe("#5206 huddleControlShown은 HuddleHeaderControl이 실제로 그리는
     }
   });
 
-  it("한 번 준비된 채널(허들 없음)을 다시 읽는 동안(refreshing)에는 시작 단추가 서지 않고 확인 중 표지가 선다 (#6468)", () => {
-    const unmountCurrent = () => {
-      if (mountedRoot) {
-        act(() => mountedRoot?.unmount());
-        mountedRoot = null;
-      }
-      mountedHost?.remove();
-      mountedHost = null;
+  it("한 번 준비된 채널(허들 없음)을 다시 읽는 동안(refreshing)에도 같은 34px 테두리 버튼 · 자리 · 초점을 지키고 누름만 막는다 (#6468)", () => {
+    const classTokens = (el: Element | null) =>
+      (el?.className ?? "").split(/\s+/).filter(Boolean);
+    const rerender = (huddle: HuddleController) => {
+      act(() => {
+        mountedRoot?.render(
+          createElement(LocaleProvider, {
+            locale: ko,
+            children: createElement(HuddleHeaderControl, { huddle, offline: false }),
+          })
+        );
+      });
     };
-    // 다시 읽는 중(허들 없음): 시작 단추 대신 확인 중 표지(huddle-loading).
-    const refreshingIdle = huddleController({ status: "ready", active: null, refreshing: true });
-    const hostRefreshing = mount(createElement(HuddleHeaderControl, { huddle: refreshingIdle, offline: false }));
-    expect(hostRefreshing.querySelector('[data-testid="huddle-start"]')).toBeNull();
-    expect(hostRefreshing.querySelector('[data-testid="huddle-loading"]')).not.toBeNull();
+
+    // (1) 준비 상태(허들 없음)에서 시작 단추가 서고 초점을 얻는다.
+    const startOrJoin = vi.fn(async () => undefined);
+    const settledIdle = huddleController({
+      status: "ready",
+      active: null,
+      refreshing: false,
+      startOrJoin,
+    });
+    const host = mount(
+      createElement(HuddleHeaderControl, { huddle: settledIdle, offline: false })
+    );
+    const startSettled = host.querySelector<HTMLButtonElement>('[data-testid="huddle-start"]');
+    expect(startSettled).not.toBeNull();
+    expect(startSettled?.tagName).toBe("BUTTON");
+    expect(host.querySelector('[data-testid="huddle-loading"]')).toBeNull();
+    const settledTokens = classTokens(startSettled);
+    expect(settledTokens).toContain("size-icon-button");
+    expect(settledTokens).toContain("rounded-md");
+    expect(settledTokens).toContain("border");
+    expect(settledTokens).toContain("border-line");
+    expect(settledTokens).toContain("contrast-more:border-line-strong");
+
+    act(() => {
+      startSettled?.focus();
+    });
+    expect(document.activeElement).toBe(startSettled);
+
+    // (2) 다시 읽는 중(refreshing=true): 같은 <button> 요소 · 같은 크기/테두리 클래스 · 같은 아이콘을 유지해
+    // 깜빡임과 2px 밀림을 막고, 초점을 유지한 채 누름만 막는다.
+    const refreshingIdle = huddleController({
+      status: "ready",
+      active: null,
+      refreshing: true,
+      startOrJoin,
+    });
+    rerender(refreshingIdle);
+    expect(host.querySelector('[data-testid="huddle-loading"]')).toBeNull();
+    const startRefreshing = host.querySelector<HTMLButtonElement>('[data-testid="huddle-start"]');
+    expect(startRefreshing).toBe(startSettled);
+    expect(startRefreshing?.tagName).toBe("BUTTON");
+    expect(classTokens(startRefreshing)).toEqual(settledTokens);
+    expect(startRefreshing?.querySelector(".spinner-busy")).toBeNull();
+    expect(startRefreshing?.disabled).toBe(false);
+    expect(startRefreshing?.getAttribute("aria-disabled")).toBe("true");
+    expect(startRefreshing?.getAttribute("aria-busy")).toBe("true");
+    expect(document.activeElement).toBe(startSettled);
     expect(huddleControlShown(refreshingIdle, false)).toBe(true);
 
-    // 대조: 다시 읽기가 끝나면(refreshing=false) 시작 단추가 선다.
-    unmountCurrent();
-    const settledIdle = huddleController({ status: "ready", active: null, refreshing: false });
-    const hostSettled = mount(createElement(HuddleHeaderControl, { huddle: settledIdle, offline: false }));
-    expect(hostSettled.querySelector('[data-testid="huddle-start"]')).not.toBeNull();
-    expect(hostSettled.querySelector('[data-testid="huddle-loading"]')).toBeNull();
+    act(() => {
+      startRefreshing?.click();
+    });
+    expect(startOrJoin).not.toHaveBeenCalled();
+
+    // (3) 다시 읽기가 끝나면(refreshing=false) 같은 버튼이 초점을 유지한 채 다시 눌린다.
+    rerender(settledIdle);
+    expect(host.querySelector('[data-testid="huddle-start"]')).toBe(startSettled);
+    expect(startSettled?.getAttribute("aria-disabled")).toBeNull();
+    expect(startSettled?.getAttribute("aria-busy")).toBeNull();
+    expect(document.activeElement).toBe(startSettled);
+    act(() => {
+      startSettled?.click();
+    });
+    expect(startOrJoin).toHaveBeenCalledTimes(1);
 
     // 대조: 이미 서 있는 허들이 있는 채널의 다시 읽기는 기존 Live 칩 · 참가 알약을 유지한다.
-    unmountCurrent();
-    const refreshingLive = huddleController({ status: "ready", active: activeHuddle(), refreshing: true });
-    const hostLive = mount(createElement(HuddleHeaderControl, { huddle: refreshingLive, offline: false }));
-    expect(hostLive.querySelector('[data-testid="huddle-live"]')).not.toBeNull();
-    expect(hostLive.querySelector('[data-testid="huddle-join"]')).not.toBeNull();
-    expect(hostLive.querySelector('[data-testid="huddle-loading"]')).toBeNull();
+    rerender(huddleController({ status: "ready", active: activeHuddle(), refreshing: true }));
+    expect(host.querySelector('[data-testid="huddle-live"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="huddle-join"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="huddle-loading"]')).toBeNull();
+  });
+
+  it("처음 읽기(status === loading) 표지도 시작 단추와 같은 34px 바깥 크기와 테두리 자리를 쓴다 (#6468)", () => {
+    const loadingController = huddleController({ status: "loading", active: null });
+    const host = mount(
+      createElement(HuddleHeaderControl, { huddle: loadingController, offline: false })
+    );
+    const loading = host.querySelector('[data-testid="huddle-loading"]');
+    expect(loading).not.toBeNull();
+    const tokens = (loading?.className ?? "").split(/\s+/).filter(Boolean);
+    expect(tokens).toContain("size-icon-button");
+    expect(tokens).not.toContain("size-control");
+    expect(tokens).toContain("rounded-md");
+    expect(tokens).toContain("border");
+    expect(tokens).toContain("border-transparent");
   });
 });

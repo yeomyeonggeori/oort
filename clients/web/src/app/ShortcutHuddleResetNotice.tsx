@@ -31,7 +31,10 @@ export function ShortcutHuddleResetNotice({
       tone="neutral"
       separator={separator}
       className={className}
-      message={formatMessage("huddleSurface.shortcut.resetNotice", { names })}
+      message={formatMessage("huddleSurface.shortcut.resetNotice", {
+        count: resetIds.length,
+        names,
+      })}
       actionLabel={formatMessage("common.action.close")}
       onAction={dismissHuddleShortcutResetNotice}
       testId="huddle-shortcut-reset-notice"

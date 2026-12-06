@@ -353,6 +353,45 @@ describe("설정 › 단축키 (#3281)", () => {
     expect(banner?.textContent).toContain("설정 열기");
   });
 
+  it("영어 화면 안내는 과거 · 수동 꼴이고 1건(단수) · 2건(복수)을 가른다 (#6468 M-1)", () => {
+    // 1건(단수): was reset to its default because it overlapped a huddle shortcut.
+    localStorage.setItem(
+      SHORTCUT_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        bindings: { "open-inbox": { code: "KeyH", shift: true, alt: false } },
+      })
+    );
+    resetShortcutBindingsForTest();
+    const hostSingle = render(false);
+    const singleText = hostSingle.querySelector('[data-testid="huddle-shortcut-reset-notice"]')?.textContent ?? "";
+    expect(singleText).toContain("인박스 열기 was reset to its default because it overlapped a huddle shortcut.");
+    expect(singleText).not.toMatch(/^Reset\b/);
+
+    cleanup?.();
+    cleanup = null;
+    localStorage.clear();
+
+    // 2건(복수): were reset to their defaults because they overlapped a huddle shortcut.
+    localStorage.setItem(
+      SHORTCUT_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        bindings: {
+          "open-inbox": { code: "KeyH", shift: true, alt: false },
+          "open-settings": { code: "Space", shift: true, alt: false },
+        },
+      })
+    );
+    resetShortcutBindingsForTest();
+    const hostPlural = render(false);
+    const pluralText = hostPlural.querySelector('[data-testid="huddle-shortcut-reset-notice"]')?.textContent ?? "";
+    expect(pluralText).toContain("인박스 열기");
+    expect(pluralText).toContain("설정 열기");
+    expect(pluralText).toContain("were reset to their defaults because they overlapped a huddle shortcut.");
+    expect(pluralText).not.toMatch(/^Reset\b/);
+  });
+
   it("두 창 시험: 한 창에서 복귀 안내를 닫으면 이미 열린 다른 창의 안내도 걷힌다 (#6468)", async () => {
     localStorage.setItem(
       SHORTCUT_STORAGE_KEY,

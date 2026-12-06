@@ -2,5 +2,5 @@
   "huddleSurface.record.countFull": "{count, plural, one {# personne} other {# personnes}} · C'est complet",
   "huddleSurface.shortcut.reservedToggle": "Impossible d'attribuer cette touche. Elle est réservée pour démarrer, rejoindre ou quitter un huddle.",
   "huddleSurface.shortcut.reservedMute": "Impossible d'attribuer cette touche. Elle est réservée pour couper ou activer le micro du huddle.",
-  "huddleSurface.shortcut.resetNotice": "Raccourci réinitialisé par défaut suite à un conflit avec un raccourci du huddle : {names}."
+  "huddleSurface.shortcut.resetNotice": "{count, plural, one {Raccourci réinitialisé par défaut suite à un conflit avec un raccourci du huddle : {names}.} other {Raccourcis réinitialisés par défaut suite à un conflit avec un raccourci du huddle : {names}.}}"
 }

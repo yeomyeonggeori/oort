@@ -21,7 +21,7 @@ export type { HuddleBusyAction } from "./huddleSession";
 
 export interface HuddleController {
   status: ReturnType<typeof initialHuddleProjection>["status"];
-  /** 준비된 투영을 다시 읽는 중이다(#6468). `active === null`일 때 시작 단추 대신 확인 중 표지를 세운다. */
+  /** 준비된 투영을 다시 읽는 중이다(#6468). `active === null`일 때 시작 단추의 자리 · 모양을 지키고 누름 · 단축키만 막는다. */
   refreshing?: boolean;
   active: Huddle | null;
   joined: boolean;
@@ -165,20 +165,33 @@ export function useHuddle(
   const joined = here && session.phase !== "connecting";
   const startOrJoinCall = call.startOrJoin;
   const leaveCall = call.leave;
-  const active = projection.channelId === channelId ? projection.active : null;
+  const currentChannel =
+    projection.channelId === channelId
+      ? projection
+      : initialHuddleProjection(channelId);
   const startOrJoin = useCallback(async () => {
     if (offline) return;
-    await startOrJoinCall(channelId, active);
-  }, [active, channelId, offline, startOrJoinCall]);
+    if (
+      currentChannel.status === "ready" &&
+      currentChannel.active === null &&
+      currentChannel.refreshing
+    ) {
+      return;
+    }
+    await startOrJoinCall(channelId, currentChannel.active);
+  }, [
+    channelId,
+    currentChannel.active,
+    currentChannel.refreshing,
+    currentChannel.status,
+    offline,
+    startOrJoinCall,
+  ]);
   const leave = useCallback(async () => {
     if (!joined) return;
     await leaveCall();
   }, [joined, leaveCall]);
 
-  const currentChannel =
-    projection.channelId === channelId
-      ? projection
-      : initialHuddleProjection(channelId);
   return {
     status: currentChannel.status,
     refreshing: currentChannel.refreshing,

@@ -2,5 +2,5 @@
   "huddleSurface.record.countFull": "{count, number}人 · 已满",
   "huddleSurface.shortcut.reservedToggle": "无法指定此键。它已保留给开始、加入或离开群语音。",
   "huddleSurface.shortcut.reservedMute": "无法指定此键。它已保留给切换群语音麦克风。",
-  "huddleSurface.shortcut.resetNotice": "与群语音快捷键冲突的{names}已恢复为默认按键。"
+  "huddleSurface.shortcut.resetNotice": "{count, plural, other {与群语音快捷键冲突的{names}已恢复为默认按键。}}"
 }
