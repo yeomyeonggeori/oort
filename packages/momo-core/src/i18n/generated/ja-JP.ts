@@ -165,6 +165,16 @@ export const catalog: MessageCatalog = {
       "value": "参加しています"
     }
   ],
+  "channels.browse.joiningAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " に参加しています"
+    }
+  ],
   "channels.browse.joinNetwork": [
     {
       "type": 0,
@@ -179,6 +189,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "このチャンネルはもう一覧にありません。"
+    }
+  ],
+  "channels.browse.joinRetryAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " への参加を再試行"
     }
   ],
   "channels.browse.loadForbidden": [
@@ -205,6 +225,12 @@ export const catalog: MessageCatalog = {
       "value": "さらに読み込む"
     }
   ],
+  "channels.browse.loadMoreRetryAria": [
+    {
+      "type": 0,
+      "value": "さらに読み込みを再試行"
+    }
+  ],
   "channels.browse.loadNetwork": [
     {
       "type": 0,
@@ -213,6 +239,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "reason"
+    }
+  ],
+  "channels.browse.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "チャンネル一覧の読み込みを再試行"
     }
   ],
   "channels.browse.loadUnsupported": [
@@ -260,6 +292,32 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "」に一致する公開チャンネルはありません。"
+    }
+  ],
+  "channels.browse.noMatchJoinable": [
+    {
+      "type": 0,
+      "value": "参加できる公開チャンネルの中に「"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "」に一致するものはありません。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "channels.browse.offline": [
@@ -314,6 +372,22 @@ export const catalog: MessageCatalog = {
       "value": "名前やトピックで検索"
     }
   ],
+  "channels.browse.switchBusy": [
+    {
+      "type": 0,
+      "value": "適用中"
+    }
+  ],
+  "channels.browse.switchBusyAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " のチャンネル一覧への表示を適用中"
+    }
+  ],
   "channels.browse.switchForbidden": [
     {
       "type": 0,
@@ -352,6 +426,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "公開チャンネルのみ一覧に表示できます。"
+    }
+  ],
+  "channels.browse.switchRetryAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " をチャンネル一覧に表示を再試行"
     }
   ],
   "channels.browse.switchShowAria": [
@@ -673,10 +757,22 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "channels.preview.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "チャンネルプレビューの読み込みを再試行"
+    }
+  ],
   "channels.preview.notFound": [
     {
       "type": 0,
       "value": "このチャンネルが見つかりません"
+    }
+  ],
+  "channels.preview.notFoundDetail": [
+    {
+      "type": 0,
+      "value": "チャンネルがアーカイブされたか、名前が変更された可能性があります。"
     }
   ],
   "channels.preview.openHint": [
@@ -743,6 +839,12 @@ export const catalog: MessageCatalog = {
       "value": "general チャンネルの名前は変更できません。"
     }
   ],
+  "channels.rename.generalReserved": [
+    {
+      "type": 0,
+      "value": "他のチャンネルの名前を general に変更することはできません。"
+    }
+  ],
   "channels.rename.generic": [
     {
       "type": 0,
@@ -785,6 +887,53 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "チャンネル名を変更"
+    }
+  ],
+  "chat.typing.many": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ほか"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "名が入力中"
+    }
+  ],
+  "chat.typing.one": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " が入力中"
+    }
+  ],
+  "chat.typing.two": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "second"
+    },
+    {
+      "type": 0,
+      "value": " が入力中"
     }
   ],
   "connect.phoneSignIn.otherWorkspace": [
@@ -1068,6 +1217,12 @@ export const catalog: MessageCatalog = {
       "value": "承認すると画像を一度取得して確認し、チームライブラリに登録します。"
     }
   ],
+  "huddles.bar.connecting": [
+    {
+      "type": 0,
+      "value": "接続中"
+    }
+  ],
   "huddles.control.live": [
     {
       "type": 0,
@@ -1101,6 +1256,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "ハドルのショートカットと重なっていた保存済みのショートカットを既定のキーに戻しました。"
+    }
+  ],
+  "mobile.huddleBand.cancel": [
+    {
+      "type": 0,
+      "value": "キャンセル"
     }
   ],
   "settings.appearance.jumpBackdrop": [
@@ -1536,12 +1697,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "サイドバーの後ろに敷く帯。文字色はアプリが合わせます"
-    }
-  ],
-  "settings.myTheme.roleBandPreview": [
-    {
-      "type": 0,
-      "value": "プレビューには表示されません。保存するとサイドバーに表示されます。"
     }
   ],
   "settings.myTheme.roleCanvas": [

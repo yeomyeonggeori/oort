@@ -1,6 +1,6 @@
 import type {Member, Message, RosterMember} from '@momo/core/lib/api';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
-import {typingSegments} from '@momo/core/features/chat/typing';
+import {PHONE_TYPING_KEYS, typingLineParts} from '@momo/core/features/chat/typing';
 import {QueryClientProvider, QueryClient} from '@tanstack/react-query';
 import {
   act,
@@ -25,15 +25,15 @@ import {AiConnectCard} from '../src/features/aiConnect/AiConnectCard';
 import {Composer} from '../src/features/conversation/Composer';
 import {ConversationLayout} from '../src/features/conversation/ConversationLayout';
 import {CONV} from '../src/features/conversation/convDesign';
+import {jumpLatestDockBottom} from '../src/features/conversation/JumpPill';
 import {Timeline} from '../src/features/conversation/Timeline';
 import {
-  TYPING_OVERHANG,
-  TYPING_RESERVE,
   TypingBar,
-  typingReserve,
+  typingBandHeight,
   typingSlotHeight,
 } from '../src/features/conversation/TypingBar';
 import {markTyping, resetTyping} from '../src/features/conversation/typingSignals';
+import {formatIsolatedKoreanMessage} from '../src/i18n/useFormatMessage';
 import AppShell from '../src/shell/AppShell';
 import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
@@ -295,11 +295,22 @@ const above = (s: Flat) => num(s.marginTop) + num(s.paddingTop) + num(s.borderTo
 const below = (s: Flat) => num(s.marginBottom) + num(s.paddingBottom) + num(s.borderBottomWidth);
 
 /**
- * 「작성 중」 줄이 흐름에서 차지하는 높이. 빈 줄은 칸 높이(`height`, 글자 배율을 곱한 값)가 지키고(H-3, #5645), 아래
- * 여백이 음수면 그만큼 다음 형제가 올라와 걸친다.
+ * 도크 흐름에서 「작성 중」 줄이 차지하는 높이. 이제 도크 밖 목록 칸 아래 끝 절대 배치(#6149)이므로
+ * 도크 안에 노드가 없고(0), 설령 마운트되더라도 절대 배치라 흐름 높이는 0 이다.
  */
-function typingFlowHeight(s: Flat): number {
-  const own = Math.max(num(s.height), num(s.minHeight), num(s.paddingTop) + num(s.paddingBottom));
+function typingDockFlowHeight(): number {
+  const dock = screen.getByTestId('composer-dock');
+  const inDock = dock.findAll(
+    (node: TestNode) => node.props?.testID === 'composer-typing',
+  );
+  if (inDock.length === 0) return 0;
+  const s = flat(inDock[0].props.style);
+  if (s.position === 'absolute') return 0;
+  const own = Math.max(
+    num(s.height),
+    num(s.minHeight),
+    num(s.paddingTop) + num(s.paddingBottom),
+  );
   return num(s.marginTop) + own + num(s.marginBottom);
 }
 
@@ -339,14 +350,19 @@ function gapPieces() {
     dockBefore: above(styleOf('composer-dock')),
     /** 입력창 레일 칸(#4620) — 에이전트가 있는 대화에서만 예약된 칸. 사람만 있는 대화에는 없다(0). */
     rail: screen.queryByTestId('composer-rail', {includeHiddenElements: true}) === null ? 0 : num(styleOf('composer-rail', true).height),
-    /** 「작성 중」 줄 — 쉬는 상태에서도 서 있는 예약 줄. */
-    typing: typingFlowHeight(styleOf('composer-typing', true)),
+    /** 「작성 중」 줄이 도크 흐름에서 먹는 높이 — 목록 칸 아래 끝 절대 배치로 빠졌으므로 0(#6149). */
+    typing: typingDockFlowHeight(),
     /** 컴포저가 자기 위에 늘 비워 두는 여백. */
     composerTop: above(styleOf('composer-root')),
     /** 알약이 자기 위에 더하는 것. 없어야 한다. */
     pillBefore: above(styleOf('composer-pill')),
   };
   return {...pieces, sum: Object.values(pieces).reduce((a, b) => a + b, 0)};
+}
+
+/** 목록 바닥(= conversation-list 아래 끝)에서 입력 알약 위 끝까지의 거리(꼬리 제외). */
+function listBottomToPill(g: ReturnType<typeof gapPieces>): number {
+  return g.listAfter + g.dockBefore + g.rail + g.typing + g.composerTop + g.pillBefore;
 }
 
 type Emitter = {emit: (event: string, payload: unknown) => void};
@@ -357,55 +373,51 @@ const keyboardFrame = (height: number) => ({
   easing: 'keyboard',
 });
 
-describe('마지막 행 아래 → 알약 위 — 대화 화면 (#4264)', () => {
-  it.each([0, 34])('사람만 있는 대화: 글자 배율 1 의 쉬는 상태에서 CONV.listPillGap(Buzz 실측 ≈ 20pt)이다 — 화면이 실제로 세우는 조각들의 합 (하단 인셋 %i)', async inset => {
-    // 20 은 글자 배율 1 의 약속이다(Buzz 대조). 제스트의 기본 창은 배율 2 라 여기서 1 로 못 박는다 — 큰 글자의 값은
-    // 아래 「글자 크기 배율 × 줄 상태」 표가 잰다(#5645).
+describe('마지막 행 아래 → 알약 위 — 대화 화면 (#4264 · #6149)', () => {
+  it.each([0, 34])('사람만 있는 대화: 글자 배율 1 의 쉬는 상태에서 CONV.listPillGap(20pt)이고, 목록이 알약 위 8pt 까지 그려진다 (빈 띠 높이 0, 하단 인셋 %i)', async inset => {
     setFontScale(1);
     await openConversation(inset, ROOM);
     const g = gapPieces();
-    // 합이 목표다. 조각 하나가 바뀌면(꼬리 8 을 되돌림 · 예약 줄에 아래 여백 4 를 되돌림 · 컴포저 위 여백을
-    // 바꿈 · 목록 판/도크 판에 여백(안전 영역 같은 것)을 얹음) 이 줄이 빨개진다.
-    // 사람만 있는 대화다(#4620): 레일 칸이 없으므로 합은 20 그대로이다.
+    // 사람만 있는 대화다: 목록 꼬리 12 + 컴포저 위 여백 8 = 20pt 그대로.
     expect(g.rail).toBe(0);
     expect(g.sum).toBe(CONV.listPillGap);
-    // 이름이 있는 조각의 값도 따로 단정한다 — 합만 맞고 조각이 서로 상쇄한 채 맞는 것을 막는다.
     expect(g.tail).toBe(CONV.conversationTail);
-    expect(g.typing).toBe(TYPING_RESERVE);
+    expect(g.tail).toBe(12);
+    expect(g.typing).toBe(0);
     expect(g.composerTop).toBe(CONV.composerTopAir);
     expect(g.listAfter).toBe(0);
     expect(g.dockBefore).toBe(0);
     expect(g.pillBefore).toBe(0);
+    // 아무도 치지 않을 때 목록 바닥 → 알약 위 8pt(빈 띠 높이 0).
+    expect(listBottomToPill(g)).toBe(8);
+    expect(screen.queryByTestId('composer-typing', {includeHiddenElements: true})).toBeNull();
   });
 
-  it.each([0, 34])('에이전트가 있는 대화: 레일 칸(예약)만큼 더해 CONV.listPillGap + 칸이다 — 칸 밖의 조각은 그대로다 (#4620, 하단 인셋 %i)', async inset => {
+  it.each([0, 34])('에이전트가 있는 대화: 레일 칸(예약)만큼 더해 배율 1에서 36pt(CONV.listPillGap + 레일 칸) 그대로다 (#4620 · #6149, 하단 인셋 %i)', async inset => {
+    setFontScale(1);
     await openConversation(inset, GENERAL);
     const g = gapPieces();
-    const slot = railSlotHeight(currentFontScale());
-    // 제스트 기본 창은 글자 배율 2 다: 「작성 중」 줄도 레일처럼 배율만큼 자란 칸을 잡는다(#5645) — 배율 1 의 12 보다 자란 몫이 더해진다.
-    const typingGrowth = typingReserve(currentFontScale()) - TYPING_RESERVE;
+    const slot = railSlotHeight(1);
     expect(g.rail).toBe(slot);
-    expect(g.sum).toBe(CONV.listPillGap + slot + typingGrowth);
-    // 칸이 더한 것 외의 조각은 사람 대화와 같다(상쇄 없이 이름 붙은 값으로 단정).
+    expect(g.sum).toBe(36);
+    expect(g.sum).toBe(CONV.listPillGap + slot);
     expect(g.tail).toBe(CONV.conversationTail);
-    expect(g.typing).toBe(typingReserve(currentFontScale()));
+    expect(g.typing).toBe(0);
     expect(g.composerTop).toBe(CONV.composerTopAir);
   });
 
-  it('레일 칸은 도크 흐름의 맨 위 한 줄이다 — 에이전트 대화에서 「작성 중」 위에 선다 (#4620)', async () => {
+  it('레일 칸은 도크 흐름의 맨 위 한 줄이다 — 에이전트 대화에서 컴포저 위에 서고, 「작성 중」은 도크에 없다 (#4620 · #6149)', async () => {
     await openConversation(0, GENERAL);
     const inFlow = dockRows().filter(
       node => flat(node.props.style).position !== 'absolute',
     );
-    expect(inFlow.map(node => node.props.testID)).toEqual(['composer-rail', 'composer-typing', 'composer-root']);
+    expect(inFlow.map(node => node.props.testID)).toEqual(['composer-rail', 'composer-root']);
   });
 
   it.each([0, 34])('키보드가 올라와도 내려가도 같은 값이다 — 조각들이 키보드를 모른다 (열림·닫힘 같은 간격, 하단 인셋 %i)', async inset => {
     await openConversation(inset);
     const closed = gapPieces();
-    expect(closed.sum).toBe(
-      CONV.listPillGap + closed.rail + typingReserve(currentFontScale()) - TYPING_RESERVE,
-    );
+    expect(closed.sum).toBe(CONV.listPillGap + closed.rail);
     act(() => {
       emitter().emit('keyboardWillShow', keyboardFrame(336));
     });
@@ -423,47 +435,85 @@ describe('마지막 행 아래 → 알약 위 — 대화 화면 (#4264)', () => 
     expect(gapPieces()).toEqual(closed);
   });
 
-  it.each([0, 34])('코치마크는 마지막 행의 아래 가장자리 위에 선다 — 꼬리가 줄어든 만큼 코치의 아래 여백도 줄었다 (H-1a, 하단 인셋 %i)', async inset => {
+  it.each([0, 34])('코치마크는 마지막 행의 아래 가장자리 위에 선다 — 목록 꼬리 12 와 코치 아래 여백 12 가 같다 (H-1a, 하단 인셋 %i)', async inset => {
     await openConversation(inset);
     const tail = num(styleOf('timeline-tail').height);
     const coachAir = num(styleOf('long-press-hint').paddingBottom);
-    // 코치 아래 끝 = 도크 윗면 − 코치 아래 여백, 도크 윗면 = 마지막 행 상자 아래 + 목록 꼬리. 그래서 코치 아래 끝이 마지막 행
-    // 상자 아래에서 얼마나 떨어졌는가 = 꼬리 − 코치 아래 여백이다. 전에는 8 − 8 = 0 이었다(코치가 마지막 글줄을 덮되 글줄의 아래
-    // 끝보다 아래에서 끝났다). 같은 0 이어야 코치 밑으로 마지막 글줄의 아래 조각이 삐져나오지 않는다 — 꼬리만 줄이고 코치를 8 로
-    // 두면 -8 이 되어 글줄 아래 0.67pt(16 Pro 실측)가 코치 밑에 보인다.
+    expect(tail).toBe(12);
     expect(tail - coachAir).toBe(0);
   });
 
-  it('도크의 쉬는 상태에서 흐름 안의 줄은 (에이전트 대화의 레일 칸 ·) 「작성 중」 예약 줄과 컴포저뿐이다 — 새 상시 줄이 생기면 합을 다시 정해야 한다', async () => {
+  it('도크의 쉬는 상태에서 흐름 안의 줄은 컴포저뿐이다(에이전트 대화는 레일 칸 + 컴포저) — 빈 띠가 없다 (#6149)', async () => {
     await openConversation(0, ROOM);
     const children = dockRows();
-    // 첫 1회 코치마크(`long-press-hint`)처럼 도크 위에 **뜨는** 것은 절대 배치라 흐름의 높이를 안 먹는다 —
-    // 이 단정은 흐름 안의 줄만 센다. 뜨는 것이 흐름에 들어오면(`position` 이 사라지면) 여기가 빨개진다.
     const inFlow = children.filter(node => flat(node.props.style).position !== 'absolute');
-    expect(inFlow.map(node => node.props.testID)).toEqual(['composer-typing', 'composer-root']);
-    // 뜨는 것이 실제로 절대 배치임을 같은 노드에서 읽는다(걸러 낸 것이 빈 껍데기가 아니다).
+    expect(inFlow.map(node => node.props.testID)).toEqual(['composer-root']);
     const floating = children.filter(node => flat(node.props.style).position === 'absolute');
     expect(floating.length).toBeGreaterThan(0);
   });
 
-  it('「작성 중」 줄은 나타나고 사라져도 흐름 높이가 같다 — H-3(남의 박자로 아래가 안 움직인다)이 산다', () => {
-    const {rerender} = render(<TypingBar segments={[]} />);
-    const idle = typingFlowHeight(flat(screen.getByTestId('composer-typing', {includeHiddenElements: true}).props.style));
-    rerender(<TypingBar segments={typingSegments(['김민수'])} />);
-    const shown = typingFlowHeight(flat(screen.getByTestId('composer-typing').props.style));
-    expect(shown).toBe(idle);
-    expect(idle).toBe(typingReserve(currentFontScale()));
+  it('「작성 중」 줄은 나타나고 사라져도 흐름 높이가 0으로 같다 — H-3(남의 박자로 아래가 안 움직인다)이 산다', () => {
+    const {rerender} = render(<TypingBar parts={null} />);
+    expect(screen.queryByTestId('composer-typing', {includeHiddenElements: true})).toBeNull();
+    rerender(
+      <TypingBar parts={typingLineParts(formatIsolatedKoreanMessage, ['김민수'], PHONE_TYPING_KEYS)} />,
+    );
+    const shown = flat(screen.getByTestId('composer-typing').props.style);
+    expect(shown.position).toBe('absolute');
+    expect(shown.bottom).toBe(0);
+    expect(num(shown.height)).toBe(typingSlotHeight(currentFontScale()));
   });
 
-  it('줄 상자가 예약보다 큰 만큼은 컴포저의 위 여백 안에서 끝난다 — 알약에 닿지 않고 후보 시트에 온전히 덮인다', () => {
-    // 걸치는 몫(`TYPING_OVERHANG`)은 컴포저가 늘 비워 두는 위 여백 위에 앉는다. 그 여백보다 크면 줄 상자가
-    // 알약 위로 내려앉는다. 엄격히 작아야 줄 글자 아래에 알약까지 빈 자리가 남는다.
-    //
-    // 후보 시트(`bottom: '100%'`)는 루트의 위 여백을 지나 **내용 상자 윗면**에 선다(시뮬레이터 실측, 16 Pro
-    // `GAP-TYPING+SHEET`: 시트 아래 끝이 알약 위 끝에서 0.7pt(SE 1.0pt) 위). 그래서 걸침이 위 여백보다 작은 한 걸친 줄 상자는 시트
-    // 아래 끝 위에 있고, 시트가 열리면 「작성 중」 줄은 전처럼 온전히 덮인다 — 글자 조각이 시트 밑으로 삐져나오지 않는다.
-    expect(TYPING_OVERHANG).toBeGreaterThan(0);
-    expect(TYPING_OVERHANG).toBeLessThan(CONV.composerTopAir);
+  it('올려 읽을 때 실제 대화 화면에서 유리 띠가 서고 「최신으로」 알약이 띠 한 줄 위에 선다 (#6149)', async () => {
+    setFontScale(1);
+    await openConversation(0, ROOM);
+    // 바닥에서 올려 읽는 상태로 스크롤한다(`!atBottom`).
+    const list = screen.getByTestId('timeline-list');
+    fireEvent(list, 'layout', {nativeEvent: {layout: {width: 390, height: 600}}});
+    fireEvent(list, 'contentSizeChange', 390, 2000);
+    fireEvent.scroll(list, {
+      nativeEvent: {
+        contentOffset: {x: 0, y: 800},
+        contentSize: {width: 390, height: 2000},
+        layoutMeasurement: {width: 390, height: 600},
+      },
+    });
+    // 사람 둘이 친다.
+    act(() => {
+      resetTyping();
+      const now = Date.now();
+      [LONG_TYPIST_A, SHORT_TYPIST].forEach((typist, index) =>
+        markTyping({
+          type: 'ephemeral.typing',
+          v: 1,
+          ts: now + index,
+          payload: {
+            workspace_id: WS,
+            channel_id: ROOM,
+            member_id: typist.id,
+            expires_at: now + 6_000,
+          },
+        }),
+      );
+    });
+    const band = styleOf('composer-typing');
+    expect(num(band.height)).toBe(typingBandHeight(1));
+    expect(num(band.height)).toBe(24);
+    expect(screen.getByTestId('composer-typing-glass', {includeHiddenElements: true})).toBeTruthy();
+    const latestDock = styleOf('jump-latest-dock');
+    expect(num(latestDock.bottom)).toBe(jumpLatestDockBottom(1));
+    expect(num(latestDock.bottom)).toBeGreaterThan(num(band.height));
+
+    // 다시 바닥으로 내려오면 띠 바탕이 사라지고(넓이 0) 높이 16 글자만 남는다.
+    fireEvent.scroll(list, {
+      nativeEvent: {
+        contentOffset: {x: 0, y: 1400},
+        contentSize: {width: 390, height: 2000},
+        layoutMeasurement: {width: 390, height: 600},
+      },
+    });
+    expect(screen.queryByTestId('composer-typing-glass', {includeHiddenElements: true})).toBeNull();
+    expect(num(styleOf('composer-typing').height)).toBe(typingSlotHeight(1));
   });
 
   it('레일 칸은 흐름 안의 고정 높이 상자다 — 위 여백·안쪽 여백 없이 높이 하나가 간격을 지고, 절대 배치가 아니다 (#4620)', () => {
@@ -523,7 +573,8 @@ function showTypists(typists: TypingState['typists']): void {
 
 /** 「작성 중」 칸 안의 글 상자들 — 자기 줄 높이를 가진 글(이름 칸 · 이름 아닌 칸 · 꼬리)마다 그려질 높이. */
 function typingTextBoxes(fontScale: number): number[] {
-  const slot = screen.getByTestId('composer-typing', {includeHiddenElements: true});
+  const slot = screen.queryByTestId('composer-typing', {includeHiddenElements: true});
+  if (slot === null) return [];
   return slot
     .findAll((node: TestNode) => node.type === 'Text' && flat(node.props.style).lineHeight !== undefined)
     .map((node: TestNode) => {
@@ -532,8 +583,8 @@ function typingTextBoxes(fontScale: number): number[] {
     });
 }
 
-describe('「작성 중」 칸은 글자 크기 배율을 따라 미리 잡힌다 — 줄이 서고 져도 대화가 안 움직인다 (#5645)', () => {
-  it.each([0.823, 1, 1.3, AX5_FONT_SCALE])('글자 배율 %p: 줄 없음 · 한 이름 · 두 이름(짧+긴 · 긴+짧 · 긴+긴)에서 칸 높이와 도크 흐름의 합이 같다', async fontScale => {
+describe('「작성 중」 띠는 글자 크기 배율을 따라 자라되 상한 1.6에서 멈추고, 줄이 서고 져도 대화가 0pt 안 움직인다 (#5645 · #6149)', () => {
+  it.each([0.823, 1, 1.3, AX5_FONT_SCALE])('글자 배율 %p: 줄 없음 · 한 이름 · 두 이름(짧+긴 · 긴+짧 · 긴+긴)에서 도크 흐름 합이 0pt 도 안 바뀐다', async fontScale => {
     setFontScale(fontScale);
     await openConversation(0, GENERAL);
     const slotHeight = typingSlotHeight(fontScale);
@@ -541,7 +592,12 @@ describe('「작성 중」 칸은 글자 크기 배율을 따라 미리 잡힌�
     for (const state of TYPING_STATES) {
       showTypists(state.typists);
       const g = gapPieces();
-      const slot = num(styleOf('composer-typing', true).height);
+      const overlay = screen.queryByTestId('composer-typing', {includeHiddenElements: true});
+      const slot = overlay === null ? 0 : num(flat(overlay.props.style).height);
+      if (overlay !== null) {
+        // 띠는 목록 칸 아래 끝 절대 배치라 도크 흐름에 끼지 않는다.
+        expect(flat(overlay.props.style).position).toBe('absolute');
+      }
       rows.push({
         label: state.label,
         slot,
@@ -549,55 +605,37 @@ describe('「작성 중」 칸은 글자 크기 배율을 따라 미리 잡힌�
         sum: g.sum,
         names: screen.queryAllByTestId('composer-typing-name').length,
       });
-      // ② 칸 안의 글 상자가 칸을 넘지 않는다. 줄이 서 있으면 잴 글이 실제로 있다(빈 목록으로 통과하지 않는다).
       const boxes = typingTextBoxes(fontScale);
       if (state.typists.length > 0) expect(boxes.length).toBeGreaterThan(0);
       for (const box of boxes) expect(box).toBeLessThanOrEqual(slotHeight);
-      // 줄이 서 있으면 가장 큰 글 상자가 칸과 **같다**(≤ 만 보면 칸 상한이 글 상한과 갈라져 빈 띠가 늘 서도 초록이다, #5719).
       if (state.typists.length > 0) expect(Math.max(...boxes)).toBeCloseTo(slotHeight, 10);
     }
-    // 신호가 실제로 줄을 바꿨다 — 이름 칸 수가 0 · 1 · 2 · 2 · 2 다(바뀌지 않은 화면을 재고 같다고 하지 않는다).
+    // 신호가 실제로 줄을 바꿨다 — 이름 칸 수가 0 · 1 · 2 · 2 · 2 다.
     expect(rows.map(row => row.names)).toEqual([0, 1, 2, 2, 2]);
-    // ① 줄 상태와 무관하게 한 값이다.
-    for (const row of rows) {
+    // ① 줄이 없을 때는 빈 띠 높이 0, 줄이 서면 글줄 높이, 그리고 어느 상태에서나 도크 흐름 합은 한 값이다(이동 0pt).
+    for (const [index, row] of rows.entries()) {
       expect({label: row.label, slot: row.slot, typing: row.typing, sum: row.sum}).toEqual({
         label: row.label,
-        slot: slotHeight,
-        typing: typingReserve(fontScale),
+        slot: index === 0 ? 0 : slotHeight,
+        typing: 0,
         sum: rows[0].sum,
       });
     }
-    // 그 한 값은 배율 1 의 간격(20 + 레일 칸)에 「작성 중」 칸이 자란 몫만 더한 것이다 — 칸 밖의 조각은 그대로다.
-    // (소수 배율은 더하는 순서에 따라 끝자리가 갈려서 10 자리까지 본다.)
-    expect(rows[0].sum).toBeCloseTo(
-      CONV.listPillGap + railSlotHeight(fontScale) + typingReserve(fontScale) - TYPING_RESERVE,
-      10,
-    );
+    expect(rows[0].sum).toBeCloseTo(CONV.listPillGap + railSlotHeight(fontScale), 10);
   });
 
-  it('칸 높이는 숫자로 못 박혀 있다 — 상한 1.6 · 레일 칸과 같은 식 · 작은 글자에서는 줄어든다 (#5719)', () => {
-    // 구현 함수에서 기대값을 꺼내지 않고 손으로 적은 값이다. 상한을 1.9 로 바꾸면 가장 큰 글자에서 30.4 가 되어 깨진다.
+  it('글줄·유리 띠 높이는 숫자로 못 박혀 있다 — 상한 1.6 · 레일 칸과 같은 식 · 작은 글자에서는 줄어든다 (#5719 · #6149)', () => {
     expect(typingSlotHeight(1)).toBe(16);
     expect(typingSlotHeight(1.3)).toBeCloseTo(20.8, 10);
     expect(typingSlotHeight(1.6)).toBeCloseTo(25.6, 10);
     expect(typingSlotHeight(AX5_FONT_SCALE)).toBeCloseTo(25.6, 10);
-    // 글자 배율 1 미만(작은 글자): 칸이 16 아래로 줄어드는 것이 **뜻한 것**이다. 바로 위 레일 칸(`railSlotHeight`)이 같은 식이라
-    // 두 줄이 함께 줄고, 최소 16 을 지키면 레일과 갈라져 작은 글자에서만 「작업 중」과 「작성 중」 사이가 벌어진다.
     expect(typingSlotHeight(0.823)).toBeCloseTo(13.168, 10);
-    expect(typingReserve(0.823)).toBeCloseTo(13.168 - TYPING_OVERHANG, 10);
+    expect(typingBandHeight(1)).toBe(24);
+    expect(typingBandHeight(1.6)).toBeCloseTo(33.6, 10);
+    expect(typingBandHeight(AX5_FONT_SCALE)).toBeCloseTo(33.6, 10);
     for (const scale of [0.823, 1, 1.3, 1.6, AX5_FONT_SCALE]) {
       expect(typingSlotHeight(scale)).toBe(railSlotHeight(scale));
     }
-  });
-
-  it('줄 상자가 자라도 걸침은 그대로다 — 가장 큰 글자에서도 컴포저 위 여백 안에서 끝난다', () => {
-    // 걸침이 배율을 따라 자라면 AX5 에서 4 × 1.6 = 6.4 → 위 여백 8 에 가까워지고, 상한을 풀면 넘어서 알약 위로 내려앉는다.
-    setFontScale(AX5_FONT_SCALE);
-    render(<TypingBar segments={typingSegments([SHORT_TYPIST.name])} />);
-    const style = flat(screen.getByTestId('composer-typing').props.style);
-    expect(-num(style.marginBottom)).toBe(TYPING_OVERHANG);
-    expect(num(style.height) + num(style.marginBottom)).toBe(typingReserve(AX5_FONT_SCALE));
-    expect(TYPING_OVERHANG).toBeLessThan(CONV.composerTopAir);
   });
 });
 
@@ -620,19 +658,15 @@ describe('마지막 행 아래 → 알약 위 — 목록 꼬리가 사라진 만
   });
 });
 
-describe('「작성 중」 줄이 걸친 몫을 다음 줄이 받는다 (#4264)', () => {
-  it('중단 영수증·개인 호출 알림(`stopOutcome`)은 위 여백 TYPING_OVERHANG 를 진다 — 두 글줄이 겹치지 않는다', () => {
-    // 이 스타일은 화면 파일 안에 비공개로 있어(영수증은 취소 흐름을 거쳐야 서므로 마운트로는 닿기 어렵다) 소스의 스타일
-    // 블록을 읽는다. 블록을 못 찾으면 통과가 아니라 실패다 — 못 찾은 채 초록인 가드는 없는 것과 같다.
+describe('중단 영수증·개인 호출 알림(`stopOutcome`)은 도크에서 레일과 숨을 지킨다 (#6149)', () => {
+  it('stopOutcome 은 위 여백 space.xs 를 지며 음수 걸침에 기대지 않는다', () => {
     const source = fs
       .readFileSync(path.resolve(__dirname, '../src/screens/ConversationScreen.tsx'), 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/(?<!:)\/\/.*$/gm, '');
-    const block = /\n  stopOutcome:\s*\{([\s\S]*?)\n  \},/.exec(source);
+    const block = /\n {2}stopOutcome:\s*\{([\s\S]*?)\n {2}\},/.exec(source);
     expect(block).not.toBeNull();
-    expect(block?.[1]).toMatch(/paddingTop:\s*TYPING_OVERHANG\b/);
-    // 걸침이 0 이 되면 이 단정은 할 일을 잃는다 — 그때 이 시험을 지울 것(양수여야 의미가 있다).
-    expect(TYPING_OVERHANG).toBeGreaterThan(0);
+    expect(block?.[1]).toMatch(/paddingTop:\s*space\.xs\b/);
   });
 });
 

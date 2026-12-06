@@ -161,6 +161,16 @@ export const catalog: MessageCatalog = {
       "value": "正在加入"
     }
   ],
+  "channels.browse.joiningAria": [
+    {
+      "type": 0,
+      "value": "正在加入 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "channels.browse.joinNetwork": [
     {
       "type": 0,
@@ -175,6 +185,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "此频道已不在浏览列表中。"
+    }
+  ],
+  "channels.browse.joinRetryAria": [
+    {
+      "type": 0,
+      "value": "重试加入 "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "channels.browse.loadForbidden": [
@@ -201,6 +221,12 @@ export const catalog: MessageCatalog = {
       "value": "加载更多"
     }
   ],
+  "channels.browse.loadMoreRetryAria": [
+    {
+      "type": 0,
+      "value": "重试加载更多频道"
+    }
+  ],
   "channels.browse.loadNetwork": [
     {
       "type": 0,
@@ -209,6 +235,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "reason"
+    }
+  ],
+  "channels.browse.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "重试加载频道列表"
     }
   ],
   "channels.browse.loadUnsupported": [
@@ -252,6 +284,32 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "”匹配的公开频道。"
+    }
+  ],
+  "channels.browse.noMatchJoinable": [
+    {
+      "type": 0,
+      "value": "在可加入的公开频道中，没有与“"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”匹配的频道。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "channels.browse.offline": [
@@ -306,6 +364,22 @@ export const catalog: MessageCatalog = {
       "value": "按名称或主题搜索"
     }
   ],
+  "channels.browse.switchBusy": [
+    {
+      "type": 0,
+      "value": "正在应用"
+    }
+  ],
+  "channels.browse.switchBusyAria": [
+    {
+      "type": 0,
+      "value": "正在应用：在浏览中显示 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "channels.browse.switchForbidden": [
     {
       "type": 0,
@@ -344,6 +418,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "只有公开频道可以在浏览中显示。"
+    }
+  ],
+  "channels.browse.switchRetryAria": [
+    {
+      "type": 0,
+      "value": "重试将 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 显示在频道浏览中"
     }
   ],
   "channels.browse.switchShowAria": [
@@ -669,10 +757,22 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "channels.preview.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "重试加载频道预览"
+    }
+  ],
   "channels.preview.notFound": [
     {
       "type": 0,
       "value": "找不到此频道"
+    }
+  ],
+  "channels.preview.notFoundDetail": [
+    {
+      "type": 0,
+      "value": "此频道可能已被归档或更改了名称。"
     }
   ],
   "channels.preview.openHint": [
@@ -743,6 +843,12 @@ export const catalog: MessageCatalog = {
       "value": "无法更改 general 频道的名称。"
     }
   ],
+  "channels.rename.generalReserved": [
+    {
+      "type": 0,
+      "value": "不能将其他频道重命名为 general。"
+    }
+  ],
   "channels.rename.generic": [
     {
       "type": 0,
@@ -785,6 +891,53 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "重命名频道"
+    }
+  ],
+  "chat.typing.many": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 和其他"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "人正在输入"
+    }
+  ],
+  "chat.typing.one": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 正在输入"
+    }
+  ],
+  "chat.typing.two": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "second"
+    },
+    {
+      "type": 0,
+      "value": " 正在输入"
     }
   ],
   "connect.phoneSignIn.otherWorkspace": [
@@ -1072,6 +1225,12 @@ export const catalog: MessageCatalog = {
       "value": "批准后会获取一次图片，检查后登记到团队素材库。"
     }
   ],
+  "huddles.bar.connecting": [
+    {
+      "type": 0,
+      "value": "连接中"
+    }
+  ],
   "huddles.control.live": [
     {
       "type": 0,
@@ -1105,6 +1264,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "与群语音快捷键冲突的已保存快捷键已恢复为默认按键。"
+    }
+  ],
+  "mobile.huddleBand.cancel": [
+    {
+      "type": 0,
+      "value": "取消"
     }
   ],
   "settings.appearance.jumpBackdrop": [
@@ -1544,12 +1709,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "侧边栏背后的色带。文字颜色由应用调整"
-    }
-  ],
-  "settings.myTheme.roleBandPreview": [
-    {
-      "type": 0,
-      "value": "预览中不会显示。保存后会显示在侧边栏。"
     }
   ],
   "settings.myTheme.roleCanvas": [

@@ -182,6 +182,16 @@ export const catalog: MessageCatalog = {
       "value": "Uniéndote"
     }
   ],
+  "channels.browse.joiningAria": [
+    {
+      "type": 0,
+      "value": "Uniéndote a "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "channels.browse.joinNetwork": [
     {
       "type": 0,
@@ -196,6 +206,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Este canal ya no aparece al explorar."
+    }
+  ],
+  "channels.browse.joinRetryAria": [
+    {
+      "type": 0,
+      "value": "Reintentar unirse a "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "channels.browse.loadForbidden": [
@@ -222,6 +242,12 @@ export const catalog: MessageCatalog = {
       "value": "Cargar más"
     }
   ],
+  "channels.browse.loadMoreRetryAria": [
+    {
+      "type": 0,
+      "value": "Reintentar cargar más canales"
+    }
+  ],
   "channels.browse.loadNetwork": [
     {
       "type": 0,
@@ -230,6 +256,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "reason"
+    }
+  ],
+  "channels.browse.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "Reintentar cargar los canales"
     }
   ],
   "channels.browse.loadUnsupported": [
@@ -296,6 +328,32 @@ export const catalog: MessageCatalog = {
       "value": "»."
     }
   ],
+  "channels.browse.noMatchJoinable": [
+    {
+      "type": 0,
+      "value": "Ningún canal público al que puedas unirte coincide con «"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "»."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "channels.browse.offline": [
     {
       "type": 0,
@@ -348,6 +406,26 @@ export const catalog: MessageCatalog = {
       "value": "Buscar por nombre o tema"
     }
   ],
+  "channels.browse.switchBusy": [
+    {
+      "type": 0,
+      "value": "Guardando"
+    }
+  ],
+  "channels.browse.switchBusyAria": [
+    {
+      "type": 0,
+      "value": "Guardando: mostrar "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " al explorar"
+    }
+  ],
   "channels.browse.switchForbidden": [
     {
       "type": 0,
@@ -386,6 +464,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Solo los canales públicos pueden mostrarse al explorar."
+    }
+  ],
+  "channels.browse.switchRetryAria": [
+    {
+      "type": 0,
+      "value": "Reintentar mostrar "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " en el explorador de canales"
     }
   ],
   "channels.browse.switchShowAria": [
@@ -740,10 +832,22 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "channels.preview.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "Reintentar cargar la vista previa del canal"
+    }
+  ],
   "channels.preview.notFound": [
     {
       "type": 0,
       "value": "No se encontró este canal"
+    }
+  ],
+  "channels.preview.notFoundDetail": [
+    {
+      "type": 0,
+      "value": "Es posible que el canal se haya archivado o haya cambiado de nombre."
     }
   ],
   "channels.preview.openHint": [
@@ -810,6 +914,12 @@ export const catalog: MessageCatalog = {
       "value": "No se puede cambiar el nombre del canal general."
     }
   ],
+  "channels.rename.generalReserved": [
+    {
+      "type": 0,
+      "value": "No se puede cambiar el nombre de otro canal a general."
+    }
+  ],
   "channels.rename.generic": [
     {
       "type": 0,
@@ -852,6 +962,78 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Cambiar nombre del canal"
+    }
+  ],
+  "chat.typing.many": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " y "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " persona más"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " personas más"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " están escribiendo"
+    }
+  ],
+  "chat.typing.one": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " está escribiendo"
+    }
+  ],
+  "chat.typing.two": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " y "
+    },
+    {
+      "type": 1,
+      "value": "second"
+    },
+    {
+      "type": 0,
+      "value": " están escribiendo"
     }
   ],
   "connect.phoneSignIn.otherWorkspace": [
@@ -1131,6 +1313,12 @@ export const catalog: MessageCatalog = {
       "value": "Al aprobar, la imagen se obtiene una vez, se revisa y se registra en la biblioteca del equipo."
     }
   ],
+  "huddles.bar.connecting": [
+    {
+      "type": 0,
+      "value": "Conectando"
+    }
+  ],
   "huddles.control.live": [
     {
       "type": 0,
@@ -1189,6 +1377,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Los atajos guardados que coincidían con los del huddle volvieron a su combinación predeterminada."
+    }
+  ],
+  "mobile.huddleBand.cancel": [
+    {
+      "type": 0,
+      "value": "Cancelar"
     }
   ],
   "settings.appearance.jumpBackdrop": [
@@ -1624,12 +1818,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Una franja detrás de la barra lateral. La app ajusta el color del texto"
-    }
-  ],
-  "settings.myTheme.roleBandPreview": [
-    {
-      "type": 0,
-      "value": "No se ve en la vista previa. Aparece en la barra lateral al guardar."
     }
   ],
   "settings.myTheme.roleCanvas": [
