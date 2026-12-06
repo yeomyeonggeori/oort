@@ -21,14 +21,14 @@
 //!    invented, no personal billing or migration approval is created, and
 //!    existing member/connection/message/DM/work-item IDs and invocation bounds
 //!    remain untouched.
-//! 4. **Tenant isolation.** [`migrate_workspace_agent_classifications_in_tx`]
-//!    runs inside a normal tenant transaction (`SET LOCAL app.workspace_id`,
-//!    no `BYPASSRLS`) and never touches another workspace's rows.
+//! 4. **Tenant isolation.** Production backfill runs through
+//!    `public.backfill_workspace_agent_classifications(p_workspace_id)` inside a
+//!    tenant-scoped transaction (`SET LOCAL app.workspace_id`, no `SECURITY DEFINER`,
+//!    pinned `search_path`) and never touches another workspace's rows.
 //! 5. **Scope boundary.** This slice records and reads classification only; it
-//!    does not change existing call, edit, or billing authorization decisions.
+//!    does not change existing agent-creation, call, edit, or billing
+//!    authorization decisions.
 
-use momo_db::DbError;
-use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 use crate::subscription::{
@@ -496,57 +496,56 @@ pub struct AgentRegistrationPlan {
     pub metadata: AgentRegistrationMetadata,
 }
 
-/// Why a new agent registration request was refused before writing any row.
+/// Closed 400 error code when `classification: "personal"` is requested on a
+/// workspace-scoped creation route (personal agents must start `owner_only`).
+pub const CODE_PERSONAL_CLASSIFICATION_REQUIRES_OWNER_ONLY: &str =
+    "personal_classification_requires_owner_only";
+
+/// Closed 400 error code when `classification: "team"` is requested on an
+/// `owner_only` subscription-agent creation route.
+pub const CODE_OWNER_ONLY_REQUIRES_PERSONAL_CLASSIFICATION: &str =
+    "owner_only_requires_personal_classification";
+
+/// Why a `POST /v1/workspaces/{ws}/agents` creation request was refused before
+/// writing any row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RegistrationRefusal {
-    /// Team registration requires a workspace owner or admin (R01).
+    /// Creating a workspace server agent requires a workspace owner or admin
+    /// (unchanged pre-#6470 gate, regardless of requested classification).
     WorkspaceAdminRequired,
-    /// Personal registration requires an active non-guest member (R02).
-    NonGuestMemberRequired,
-    /// Nobody — not even a workspace admin — may register a personal agent on
-    /// behalf of another member (R02 · ADR-0198 증보 3 D8).
-    ProxyPersonalRegistrationForbidden,
+    /// `POST /v1/workspaces/{ws}/agents` creates workspace-scoped server agents
+    /// only; `personal` classification requires an owner-only registration route.
+    PersonalRequiresOwnerOnlyRoute,
 }
 
-/// Single pure gate for `POST /v1/workspaces/{ws}/agents` registration (R01 · R02):
+/// Single pure gate for `POST /v1/workspaces/{ws}/agents` (#6470):
 ///
-/// * `Personal`: any active non-guest human (including workspace owner/admin)
-///   for **themselves only** (`requested_owner_human_id` absent or equal to
-///   `actor_member_id`). Guests and proxy registrations for another member are
-///   refused.
-/// * `Team`: workspace owner/admin only; optional `requested_owner_human_id`
-///   becomes the co-managing owner (defaults to the creating admin).
+/// * Preserves the existing workspace owner/admin check for every request
+///   regardless of requested `classification` (non-admin callers always receive
+///   `WorkspaceAdminRequired` -> 403).
+/// * Server agents created here are workspace-scoped (`invocation_scope = 'workspace'`),
+///   so only `Team` is accepted here; `Personal` is refused with
+///   `PersonalRequiresOwnerOnlyRoute` (-> 400 closed code). Personal agents are
+///   registered through the existing owner-only routes (personal alias,
+///   subscription registration, personal key).
 pub fn authorize_agent_registration(
     caller_role: Option<RegistrationCallerRole>,
     actor_member_id: Uuid,
     requested_classification: AgentClassification,
     requested_owner_human_id: Option<Uuid>,
 ) -> Result<AgentRegistrationPlan, RegistrationRefusal> {
+    if !caller_role.is_some_and(RegistrationCallerRole::is_admin) {
+        return Err(RegistrationRefusal::WorkspaceAdminRequired);
+    }
     match requested_classification {
         AgentClassification::Team => {
-            if !caller_role.is_some_and(RegistrationCallerRole::is_admin) {
-                return Err(RegistrationRefusal::WorkspaceAdminRequired);
-            }
             let owner_human_id = requested_owner_human_id.unwrap_or(actor_member_id);
             Ok(AgentRegistrationPlan {
                 owner_human_id,
                 metadata: AgentRegistrationMetadata::team(actor_member_id, Some(owner_human_id)),
             })
         }
-        AgentClassification::Personal => {
-            if !caller_role.is_some_and(RegistrationCallerRole::is_non_guest) {
-                return Err(RegistrationRefusal::NonGuestMemberRequired);
-            }
-            if let Some(requested_owner) = requested_owner_human_id {
-                if requested_owner != actor_member_id {
-                    return Err(RegistrationRefusal::ProxyPersonalRegistrationForbidden);
-                }
-            }
-            Ok(AgentRegistrationPlan {
-                owner_human_id: actor_member_id,
-                metadata: AgentRegistrationMetadata::personal_self(actor_member_id),
-            })
-        }
+        AgentClassification::Personal => Err(RegistrationRefusal::PersonalRequiresOwnerOnlyRoute),
     }
 }
 
@@ -599,9 +598,15 @@ pub enum LegacyClassificationDecision {
     },
 }
 
-/// Pure ADR-0198 증보 3 D8 classifier for legacy agent rows.
+/// Pure ADR-0198 증보 3 D8 reference classifier for legacy agent rows.
 ///
-/// Mirrors the exact SQL predicate in migration `draft_203_agent_classification.sql`.
+/// Production backfill runs solely through the SQL function
+/// `public.backfill_workspace_agent_classifications` installed by the agent
+/// classification migration (`server/Migrations/*_agent_classification.sql`).
+/// Isolated PG conformance tests (`agent_classification_migration_pg.rs`)
+/// execute that SQL function against seeded legacy + pending rows and assert
+/// row-for-row parity with this pure classifier.
+///
 /// Missing or inconsistent evidence always resolves to `Pending` — never
 /// guesses an owner or defaults to `Personal`/`Team`.
 pub fn classify_legacy_agent_row(e: &LegacyAgentEvidence) -> LegacyClassificationDecision {
@@ -755,305 +760,6 @@ pub fn classify_legacy_agent_row(e: &LegacyAgentEvidence) -> LegacyClassificatio
     LegacyClassificationDecision::Pending {
         reason: ClassificationPendingReason::ConflictingSignals,
     }
-}
-
-/// Summary returned by [`migrate_workspace_agent_classifications_in_tx`].
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct WorkspaceClassificationMigrationReport {
-    pub scanned_pending_rows: usize,
-    pub rows_updated: usize,
-    pub classified_personal: usize,
-    pub classified_team: usize,
-    pub held_pending: usize,
-    pub pending_reasons_updated: usize,
-}
-
-/// Idempotent, tenant-scoped migration for one workspace's `pending` agent rows.
-///
-/// Runs inside the caller's tenant transaction (`SET LOCAL app.workspace_id`,
-/// `momo_app` NOBYPASSRLS). Never touches already-classified rows, never alters
-/// member/connection/message/DM/work-item IDs, and never updates a pending row
-/// whose reason is already identical — so a second run reports `rows_updated == 0`.
-pub async fn migrate_workspace_agent_classifications_in_tx(
-    conn: &mut PgConnection,
-    workspace_id: Uuid,
-) -> Result<WorkspaceClassificationMigrationReport, DbError> {
-    let rows = sqlx::query(
-        "SELECT
-            a.member_id,
-            a.workspace_id,
-            a.invocation_scope,
-            a.subscription_harness,
-            a.personal_agent,
-            a.uses_owner_key,
-            (a.subscription_retired_at IS NOT NULL) AS subscription_retired,
-            a.owner_human_id,
-            (
-              a.owner_human_id IS NOT NULL
-              AND EXISTS (
-                SELECT 1 FROM member om
-                 WHERE om.workspace_id = a.workspace_id
-                   AND om.id = a.owner_human_id
-                   AND om.kind = 'human'
-              )
-            ) AS owner_is_workspace_human,
-            a.registered_by_member_id,
-            (
-              a.registered_by_member_id IS NOT NULL
-              AND EXISTS (
-                SELECT 1 FROM workspace_membership wm
-                 WHERE wm.workspace_id = a.workspace_id
-                   AND wm.member_id = a.registered_by_member_id
-                   AND wm.role IN ('owner', 'admin')
-              )
-            ) AS registered_by_is_admin,
-            COALESCE(a.config->>'execution_mode', '') AS execution_mode,
-            COALESCE(a.config->'team_ai' = 'true'::jsonb, false) AS is_team_ai,
-            a.base_url,
-            a.classification_pending_reason AS current_pending_reason,
-            EXISTS (
-              SELECT 1 FROM agent_provider_pin p
-               WHERE p.workspace_id = a.workspace_id
-                 AND p.agent_member_id = a.member_id
-                 AND p.kind = 'operator_env'
-            ) AS has_operator_env_pin,
-            EXISTS (
-              SELECT 1 FROM agent_provider_pin p
-               WHERE p.workspace_id = a.workspace_id
-                 AND p.agent_member_id = a.member_id
-                 AND p.kind = 'team_link'
-            ) AS has_team_link_pin,
-            EXISTS (
-              SELECT 1 FROM agent_card_registration acr
-               WHERE acr.workspace_id = a.workspace_id
-                 AND acr.agent_member_id = a.member_id
-                 AND acr.status = 'confirmed'
-            ) AS has_confirmed_card,
-            (
-              a.owner_human_id IS NOT NULL
-              AND EXISTS (
-                SELECT 1 FROM personal_provider_link ppl
-                 WHERE ppl.workspace_id = a.workspace_id
-                   AND ppl.owner_member_id = a.owner_human_id
-              )
-            ) AS has_matching_personal_key_for_owner,
-            EXISTS (
-              SELECT 1 FROM audit_log al
-               WHERE al.workspace_id = a.workspace_id
-                 AND (al.subject_member_id = a.member_id OR al.target_id = a.member_id)
-                 AND al.action = 'agent.created'
-                 AND al.detail ? 'personal_link_id'
-                 AND COALESCE(al.detail->>'personal_link_id', '') <> ''
-                 AND NOT EXISTS (
-                   SELECT 1 FROM personal_provider_link ppl
-                    WHERE ppl.workspace_id = a.workspace_id
-                      AND ppl.id::text = al.detail->>'personal_link_id'
-                      AND ppl.owner_member_id = a.owner_human_id
-                 )
-            ) AS has_mismatched_recorded_personal_link,
-            (
-              SELECT count(*) FROM hosted_agent_connection hc
-               WHERE hc.workspace_id = a.workspace_id
-                 AND hc.agent_member_id = a.member_id
-            ) AS hosted_connection_count,
-            COALESCE((
-              SELECT EXISTS (
-                SELECT 1 FROM workspace_membership wm
-                 WHERE wm.workspace_id = a.workspace_id
-                   AND wm.member_id = hc.created_by
-                   AND wm.role IN ('owner', 'admin')
-              )
-                FROM hosted_agent_connection hc
-               WHERE hc.workspace_id = a.workspace_id
-                 AND hc.agent_member_id = a.member_id
-               ORDER BY hc.created_at ASC, hc.id ASC
-               LIMIT 1
-            ), false) AS earliest_hosted_creator_is_admin,
-            (
-              a.owner_human_id IS NOT NULL
-              AND EXISTS (
-                SELECT 1 FROM hosted_agent_connection hc
-                 WHERE hc.workspace_id = a.workspace_id
-                   AND hc.agent_member_id = a.member_id
-                   AND hc.created_by IS DISTINCT FROM a.owner_human_id
-              )
-            ) AS any_hosted_created_by_non_owner,
-            (
-              a.owner_human_id IS NOT NULL
-              AND EXISTS (
-                SELECT 1 FROM hosted_agent_connection hc
-                 WHERE hc.workspace_id = a.workspace_id
-                   AND hc.agent_member_id = a.member_id
-                   AND hc.confirmed_by IS NOT NULL
-                   AND hc.confirmed_by IS DISTINCT FROM a.owner_human_id
-              )
-            ) AS any_hosted_confirmed_by_non_owner,
-            (
-              a.owner_human_id IS NOT NULL
-              AND EXISTS (
-                SELECT 1 FROM audit_log al
-                 WHERE al.workspace_id = a.workspace_id
-                   AND (al.subject_member_id = a.member_id OR al.target_id = a.member_id)
-                   AND al.action IN (
-                     'personal_agent.enabled',
-                     'personal_agent.converted',
-                     'subscription_agent.registered',
-                     'hosted_agent.connection.created',
-                     'agent.created'
-                   )
-                   AND al.actor_member_id = a.owner_human_id
-              )
-            ) AS has_self_personal_audit,
-            (
-              a.owner_human_id IS NOT NULL
-              AND EXISTS (
-                SELECT 1 FROM audit_log al
-                 WHERE al.workspace_id = a.workspace_id
-                   AND (al.subject_member_id = a.member_id OR al.target_id = a.member_id)
-                   AND al.action IN (
-                     'personal_agent.enabled',
-                     'personal_agent.converted',
-                     'subscription_agent.registered',
-                     'hosted_agent.connection.created',
-                     'agent.created'
-                   )
-                   AND al.actor_member_id IS NOT NULL
-                   AND al.actor_member_id IS DISTINCT FROM a.owner_human_id
-              )
-            ) AS has_proxy_registration_audit,
-            EXISTS (
-              SELECT 1 FROM audit_log al
-                JOIN workspace_membership wm
-                  ON wm.workspace_id = a.workspace_id
-                 AND wm.member_id = al.actor_member_id
-                 AND wm.role IN ('owner', 'admin')
-               WHERE al.workspace_id = a.workspace_id
-                 AND (al.subject_member_id = a.member_id OR al.target_id = a.member_id)
-                 AND al.action = 'agent.created'
-                 AND COALESCE(al.detail->>'brain', '') <> 'owner_key'
-                 AND COALESCE(al.detail->>'classification', '') <> 'personal'
-            ) AS has_admin_team_create_audit,
-            EXISTS (
-              SELECT 1 FROM audit_log al
-               WHERE al.workspace_id = a.workspace_id
-                 AND (al.subject_member_id = a.member_id OR al.target_id = a.member_id)
-                 AND al.action = 'agent.created'
-                 AND al.actor_member_id IS NOT NULL
-                 AND NOT EXISTS (
-                   SELECT 1 FROM workspace_membership wm
-                    WHERE wm.workspace_id = a.workspace_id
-                      AND wm.member_id = al.actor_member_id
-                      AND wm.role IN ('owner', 'admin')
-                 )
-            ) AS has_non_admin_create_audit
-          FROM agent a
-         WHERE a.workspace_id = $1
-           AND a.classification_status = 'pending'
-         ORDER BY a.member_id
-           FOR UPDATE OF a",
-    )
-    .bind(workspace_id)
-    .fetch_all(&mut *conn)
-    .await?;
-
-    let mut report = WorkspaceClassificationMigrationReport {
-        scanned_pending_rows: rows.len(),
-        ..Default::default()
-    };
-
-    for row in &rows {
-        let current_pending_reason: Option<String> = row.try_get("current_pending_reason")?;
-        let evidence = LegacyAgentEvidence {
-            member_id: row.try_get("member_id")?,
-            workspace_id: row.try_get("workspace_id")?,
-            invocation_scope: row.try_get("invocation_scope")?,
-            subscription_harness: row.try_get("subscription_harness")?,
-            personal_agent: row.try_get("personal_agent")?,
-            uses_owner_key: row.try_get("uses_owner_key")?,
-            subscription_retired: row.try_get("subscription_retired")?,
-            owner_human_id: row.try_get("owner_human_id")?,
-            owner_is_workspace_human: row.try_get("owner_is_workspace_human")?,
-            registered_by_member_id: row.try_get("registered_by_member_id")?,
-            registered_by_is_admin: row.try_get("registered_by_is_admin")?,
-            execution_mode: row.try_get("execution_mode")?,
-            is_team_ai: row.try_get("is_team_ai")?,
-            base_url: row.try_get("base_url")?,
-            has_operator_env_pin: row.try_get("has_operator_env_pin")?,
-            has_team_link_pin: row.try_get("has_team_link_pin")?,
-            has_confirmed_card: row.try_get("has_confirmed_card")?,
-            has_matching_personal_key_for_owner: row
-                .try_get("has_matching_personal_key_for_owner")?,
-            has_mismatched_recorded_personal_link: row
-                .try_get("has_mismatched_recorded_personal_link")?,
-            hosted_connection_count: row.try_get("hosted_connection_count")?,
-            earliest_hosted_creator_is_admin: row.try_get("earliest_hosted_creator_is_admin")?,
-            any_hosted_created_by_non_owner: row.try_get("any_hosted_created_by_non_owner")?,
-            any_hosted_confirmed_by_non_owner: row.try_get("any_hosted_confirmed_by_non_owner")?,
-            has_self_personal_audit: row.try_get("has_self_personal_audit")?,
-            has_proxy_registration_audit: row.try_get("has_proxy_registration_audit")?,
-            has_admin_team_create_audit: row.try_get("has_admin_team_create_audit")?,
-            has_non_admin_create_audit: row.try_get("has_non_admin_create_audit")?,
-        };
-
-        match classify_legacy_agent_row(&evidence) {
-            LegacyClassificationDecision::Classified {
-                classification,
-                source,
-                co_managing_owner_id,
-            } => {
-                let updated = sqlx::query(
-                    "UPDATE agent
-                        SET classification = $3,
-                            classification_status = 'classified',
-                            classification_source = $4,
-                            classification_pending_reason = NULL,
-                            co_managing_owner_id = $5,
-                            classified_at = now()
-                      WHERE workspace_id = $1
-                        AND member_id = $2
-                        AND classification_status = 'pending'",
-                )
-                .bind(workspace_id)
-                .bind(evidence.member_id)
-                .bind(classification.as_str())
-                .bind(source.as_str())
-                .bind(co_managing_owner_id)
-                .execute(&mut *conn)
-                .await?;
-                if updated.rows_affected() == 1 {
-                    report.rows_updated += 1;
-                    match classification {
-                        AgentClassification::Personal => report.classified_personal += 1,
-                        AgentClassification::Team => report.classified_team += 1,
-                    }
-                }
-            }
-            LegacyClassificationDecision::Pending { reason } => {
-                report.held_pending += 1;
-                if current_pending_reason.as_deref() != Some(reason.as_str()) {
-                    let updated = sqlx::query(
-                        "UPDATE agent
-                            SET classification_pending_reason = $3
-                          WHERE workspace_id = $1
-                            AND member_id = $2
-                            AND classification_status = 'pending'
-                            AND classification_pending_reason IS DISTINCT FROM $3",
-                    )
-                    .bind(workspace_id)
-                    .bind(evidence.member_id)
-                    .bind(reason.as_str())
-                    .execute(&mut *conn)
-                    .await?;
-                    if updated.rows_affected() == 1 {
-                        report.rows_updated += 1;
-                        report.pending_reasons_updated += 1;
-                    }
-                }
-            }
-        }
-    }
-
-    Ok(report)
 }
 
 #[cfg(test)]
@@ -1456,28 +1162,13 @@ mod tests {
     }
 
     #[test]
-    fn registration_authorization_enforces_r01_and_r02_matrix() {
+    fn workspace_agent_create_requires_admin_and_refuses_personal_classification() {
         let admin = Uuid::from_u128(1);
         let member = Uuid::from_u128(2);
         let guest = Uuid::from_u128(3);
         let other = Uuid::from_u128(4);
 
-        // Workspace admin registering for self -> Personal.
-        let admin_self = authorize_agent_registration(
-            Some(RegistrationCallerRole::Admin),
-            admin,
-            AgentClassification::Personal,
-            None,
-        )
-        .expect("admin self personal");
-        assert_eq!(admin_self.owner_human_id, admin);
-        assert_eq!(
-            admin_self.metadata.classification,
-            AgentClassification::Personal
-        );
-        assert_eq!(admin_self.metadata.co_managing_owner_id, None);
-
-        // Workspace admin registering for team -> Team (with optional designated owner).
+        // Workspace admin/owner registering for team -> Team (with optional co-managing owner).
         let admin_team = authorize_agent_registration(
             Some(RegistrationCallerRole::Owner),
             admin,
@@ -1492,78 +1183,50 @@ mod tests {
         );
         assert_eq!(admin_team.metadata.co_managing_owner_id, Some(member));
 
-        // Non-guest member registering for self -> Personal.
-        let member_self = authorize_agent_registration(
-            Some(RegistrationCallerRole::Member),
-            member,
-            AgentClassification::Personal,
-            Some(member),
+        let admin_team_default_owner = authorize_agent_registration(
+            Some(RegistrationCallerRole::Admin),
+            admin,
+            AgentClassification::Team,
+            None,
         )
-        .expect("member self personal");
-        assert_eq!(member_self.owner_human_id, member);
+        .expect("admin team default owner");
+        assert_eq!(admin_team_default_owner.owner_human_id, admin);
         assert_eq!(
-            member_self.metadata.classification,
-            AgentClassification::Personal
+            admin_team_default_owner.metadata.co_managing_owner_id,
+            Some(admin)
         );
 
-        // Negative controls:
-        // 1. Guest personal registration -> refused.
-        assert_eq!(
-            authorize_agent_registration(
-                Some(RegistrationCallerRole::Guest),
-                guest,
-                AgentClassification::Personal,
-                None,
-            ),
-            Err(RegistrationRefusal::NonGuestMemberRequired)
-        );
-        // 2. Workspace admin registering personal agent for another member -> refused.
-        assert_eq!(
-            authorize_agent_registration(
-                Some(RegistrationCallerRole::Admin),
-                admin,
-                AgentClassification::Personal,
-                Some(other),
-            ),
-            Err(RegistrationRefusal::ProxyPersonalRegistrationForbidden)
-        );
-        assert_eq!(
-            authorize_agent_registration(
-                Some(RegistrationCallerRole::Owner),
-                admin,
-                AgentClassification::Personal,
-                Some(other),
-            ),
-            Err(RegistrationRefusal::ProxyPersonalRegistrationForbidden)
-        );
-        // 3. Non-admin member or guest registering team agent -> refused.
-        assert_eq!(
-            authorize_agent_registration(
-                Some(RegistrationCallerRole::Member),
-                member,
-                AgentClassification::Team,
-                None,
-            ),
-            Err(RegistrationRefusal::WorkspaceAdminRequired)
-        );
-        assert_eq!(
-            authorize_agent_registration(
-                Some(RegistrationCallerRole::Guest),
-                guest,
-                AgentClassification::Team,
-                None,
-            ),
-            Err(RegistrationRefusal::WorkspaceAdminRequired)
-        );
-        // 4. Non-member -> refused for both.
-        assert_eq!(
-            authorize_agent_registration(None, other, AgentClassification::Personal, None),
-            Err(RegistrationRefusal::NonGuestMemberRequired)
-        );
-        assert_eq!(
-            authorize_agent_registration(None, other, AgentClassification::Team, None),
-            Err(RegistrationRefusal::WorkspaceAdminRequired)
-        );
+        // Admin requesting `personal` on workspace-scoped route -> refused (400 closed code).
+        for role in [RegistrationCallerRole::Owner, RegistrationCallerRole::Admin] {
+            for target_owner in [None, Some(admin), Some(other)] {
+                assert_eq!(
+                    authorize_agent_registration(
+                        Some(role),
+                        admin,
+                        AgentClassification::Personal,
+                        target_owner,
+                    ),
+                    Err(RegistrationRefusal::PersonalRequiresOwnerOnlyRoute),
+                    "{role:?} {target_owner:?}"
+                );
+            }
+        }
+
+        // Non-admin (member, guest, non-member) -> always WorkspaceAdminRequired (403),
+        // regardless of requested classification.
+        for (role, actor) in [
+            (Some(RegistrationCallerRole::Member), member),
+            (Some(RegistrationCallerRole::Guest), guest),
+            (None, other),
+        ] {
+            for classification in AgentClassification::ALL {
+                assert_eq!(
+                    authorize_agent_registration(role, actor, classification, None),
+                    Err(RegistrationRefusal::WorkspaceAdminRequired),
+                    "{role:?} {classification:?}"
+                );
+            }
+        }
     }
 
     #[test]

@@ -7,20 +7,27 @@
 //! |---|---|---|
 //! | `existing_call_edit_and_usage_permission_gates_do_not_branch_on_classification` | #6 (structural) | branch on `classification` inside `owner_only_gate`, `require_profile_editor_in_tx`, or `usage::visible` |
 //! | `classification_parser_does_not_inspect_invocation_scope_or_subscription_login` | #5 (structural) | read `invocation_scope` or `subscription_harness` inside `parse_stored_classification` |
-//! | `six_legacy_kinds_migrate_idempotently_with_zero_second_run_writes_and_stable_ids` (`#[ignore]`) | #1 · #3 | alter any member/connection/message/DM/work-item ID or make the second run update >0 rows |
-//! | `missing_or_mismatched_evidence_stays_pending_with_zero_new_owners_billing_or_approvals_and_same_read` (`#[ignore]`) | #2 · #3 | drop the pending branch and classify rows with missing/mismatched evidence |
-//! | `new_registrations_classify_admin_self_personal_admin_team_and_refuse_guest_or_proxy` (`#[ignore]`) | #4 | allow guest personal registration or admin proxy personal registration |
+//! | `six_legacy_kinds_migrate_idempotently_with_zero_second_run_writes_and_stable_ids` (`#[ignore]`) | #1 · #3 | alter any member/connection/message/DM/work-item ID or make the second SQL backfill run update >0 rows |
+//! | `sql_backfill_matches_rust_classifier_for_six_kinds_and_pending_with_idempotency_and_isolation` (`#[ignore]`) | #1 · #2 · #3 · #8 (H2 · M1) | diverge SQL backfill from `classify_legacy_agent_row`, update >0 rows on 2nd run, alter IDs/`invocation_scope`, touch another workspace, or silently allow NOBYPASSRLS workspace scan |
+//! | `missing_or_mismatched_evidence_stays_pending_with_zero_new_owners_billing_or_approvals_and_same_read` (`#[ignore]`) | #2 · #3 | drop a pending branch in SQL backfill and classify rows with missing/mismatched evidence |
+//! | `new_registrations_preserve_admin_gate_forbid_workspace_personal_and_classify_owner_only_paths` (`#[ignore]`) | #4 (H1 · M3) | open `POST /agents` to non-admins, accept `personal` with workspace scope on `POST /agents` or `POST /hosted-agent-connections`, or misclassify owner-only self registrations |
+//! | `pending_agent_stays_pending_after_operator_subscription_conversion` (`#[ignore]`) | #2 (M2) | let `mark_personal_agent_in_tx` rewrite classification columns on a pending row |
 //! | `changing_invocation_scope_or_subscription_login_keeps_classification_unchanged` (`#[ignore]`) | #5 | compute `classification` from `invocation_scope` or `subscription_harness` |
-//! | `read_responses_add_classification_and_execution_place_without_leaking_owner_to_guests` (`#[ignore]`) | #7 | leak owner name/id on additive fields to a guest viewer |
-//! | `two_workspaces_isolation_migrating_workspace_a_changes_zero_rows_in_workspace_b` (`#[ignore]`) | #8 | drop `workspace_id` scoping or tenant RLS isolation in migration |
+//! | `read_responses_add_classification_and_execution_place_without_leaking_owner_to_guests` (`#[ignore]`) | #7 (M5 · L1) | expose `executionPlace`/`authLocation` to a guest when owner is hidden, or leak owner name/id |
+//! | `two_workspaces_isolation_migrating_workspace_a_changes_zero_rows_in_workspace_b` (`#[ignore]`) | #8 | drop `workspace_id` scoping or tenant RLS isolation in SQL backfill |
 
 mod common;
 
 use common::{login, start_server, TEST_PASSWORD};
 use momo_agent::{
-    load_agent_read_facts_in_tx, migrate_workspace_agent_classifications_in_tx, AgentAuthLocation,
-    AgentClassification, AgentClassificationStatus, AgentExecutionPlace, AgentInvocationScope,
-    COHOSTED_HERMES_BASE_URL,
+    classify_legacy_agent_row, load_agent_read_facts_in_tx,
+    subscription_transition::{run_transition, Transition, Verdict},
+    AgentAuthLocation, AgentClassification, AgentClassificationStatus, AgentExecutionPlace,
+    AgentInvocationScope, LegacyAgentEvidence, LegacyClassificationDecision,
+    CODE_OWNER_ONLY_REQUIRES_PERSONAL_CLASSIFICATION,
+    CODE_PERSONAL_CLASSIFICATION_REQUIRES_OWNER_ONLY, COHOSTED_HERMES_BASE_URL,
+    EXECUTION_MODE_HOSTED_DIAL_IN, EXECUTION_MODE_MEMBER_HOST, INVOCATION_SCOPE_OWNER_ONLY,
+    INVOCATION_SCOPE_WORKSPACE,
 };
 use momo_db::sqlx::{self, Row};
 use momo_db::tenant::with_tenant_tx;
@@ -581,17 +588,15 @@ async fn seed_legacy_six_kinds(su: &PgPool, tag: &str, fp_seed: u8) -> LegacySix
     }
 }
 
-async fn read_classification_row(
-    su: &PgPool,
-    ws: Uuid,
-    agent_id: Uuid,
-) -> (
+type ClassificationRow = (
     Option<String>,
     String,
     Option<String>,
     Option<String>,
     Option<Uuid>,
-) {
+);
+
+async fn read_classification_row(su: &PgPool, ws: Uuid, agent_id: Uuid) -> ClassificationRow {
     sqlx::query_as(
         "SELECT classification, classification_status, classification_source, \
                 classification_pending_reason, co_managing_owner_id \
@@ -604,13 +609,99 @@ async fn read_classification_row(
     .expect("read classification row")
 }
 
+async fn read_invocation_scope(su: &PgPool, ws: Uuid, agent_id: Uuid) -> String {
+    sqlx::query_scalar(
+        "SELECT invocation_scope FROM agent WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(ws)
+    .bind(agent_id)
+    .fetch_one(su)
+    .await
+    .expect("read invocation_scope")
+}
+
+/// Runs the production SQL backfill function (`public.backfill_workspace_agent_classifications`)
+/// inside a normal `momo_app` (NOBYPASSRLS) tenant transaction (`SET LOCAL app.workspace_id`).
+async fn run_sql_backfill(app: &PgPool, ws: Uuid) -> (i64, i64) {
+    with_tenant_tx(app, ws, move |conn| {
+        Box::pin(async move {
+            let counts: (i64, i64) = sqlx::query_as(
+                "SELECT newly_classified, pending_marked \
+                   FROM public.backfill_workspace_agent_classifications($1)",
+            )
+            .bind(ws)
+            .fetch_one(&mut *conn)
+            .await?;
+            Ok(counts)
+        })
+    })
+    .await
+    .expect("run public.backfill_workspace_agent_classifications")
+}
+
+fn expected_row_from_decision(decision: LegacyClassificationDecision) -> ClassificationRow {
+    match decision {
+        LegacyClassificationDecision::Classified {
+            classification,
+            source,
+            co_managing_owner_id,
+        } => (
+            Some(classification.as_str().to_string()),
+            "classified".to_string(),
+            Some(source.as_str().to_string()),
+            None,
+            co_managing_owner_id,
+        ),
+        LegacyClassificationDecision::Pending { reason } => (
+            None,
+            "pending".to_string(),
+            None,
+            Some(reason.as_str().to_string()),
+            None,
+        ),
+    }
+}
+
+fn base_legacy_evidence(ws: Uuid, member_id: Uuid) -> LegacyAgentEvidence {
+    LegacyAgentEvidence {
+        member_id,
+        workspace_id: ws,
+        invocation_scope: INVOCATION_SCOPE_WORKSPACE.to_string(),
+        subscription_harness: None,
+        personal_agent: false,
+        uses_owner_key: false,
+        subscription_retired: false,
+        owner_human_id: None,
+        owner_is_workspace_human: false,
+        registered_by_member_id: None,
+        registered_by_is_admin: false,
+        execution_mode: String::new(),
+        is_team_ai: false,
+        base_url: "https://provider.example/v1".to_string(),
+        has_operator_env_pin: false,
+        has_team_link_pin: false,
+        has_confirmed_card: false,
+        has_matching_personal_key_for_owner: false,
+        has_mismatched_recorded_personal_link: false,
+        hosted_connection_count: 0,
+        earliest_hosted_creator_is_admin: false,
+        any_hosted_created_by_non_owner: false,
+        any_hosted_confirmed_by_non_owner: false,
+        has_self_personal_audit: false,
+        has_proxy_registration_audit: false,
+        has_admin_team_create_audit: false,
+        has_non_admin_create_audit: false,
+    }
+}
+
 // ---------------------------------------------------------------------------
 // PG Conformance Tests (#6470)
 // ---------------------------------------------------------------------------
 
-/// Acceptance #1 · #3: migrating all six synthetic legacy kinds twice leaves
-/// member/connection/message/DM/work-item IDs identical and updates 0 rows on
-/// the second run. Explicit managing human on legacy team registration becomes
+/// Acceptance #1 · #3: migrating all six synthetic legacy kinds twice through
+/// the production SQL backfill function leaves member/connection/message/DM/
+/// work-item IDs and `invocation_scope` identical and updates 0 rows on the
+/// second run. Explicit managing human on legacy team registration becomes
 /// `co_managing_owner_id`.
 #[tokio::test]
 #[ignore = "needs an isolated PostgreSQL 18 (#6470)"]
@@ -620,16 +711,9 @@ async fn six_legacy_kinds_migrate_idempotently_with_zero_second_run_writes_and_s
     let app = role_pool("momo_app", &momo_app_password()).await;
     let f = seed_legacy_six_kinds(&su, "six6470", 0x11).await;
 
-    // First run (momo_app NOBYPASSRLS tenant tx)
-    let first = with_tenant_tx(&app, f.ws, move |conn| {
-        Box::pin(async move { migrate_workspace_agent_classifications_in_tx(conn, f.ws).await })
-    })
-    .await
-    .expect("first migration run");
-    assert_eq!(first.rows_updated, 6, "{first:?}");
-    assert_eq!(first.classified_personal, 3, "{first:?}");
-    assert_eq!(first.classified_team, 3, "{first:?}");
-    assert_eq!(first.held_pending, 0, "{first:?}");
+    // First run (production SQL backfill via momo_app NOBYPASSRLS tenant tx)
+    let (newly_classified, pending_marked) = run_sql_backfill(&app, f.ws).await;
+    assert_eq!((newly_classified, pending_marked), (6, 0));
 
     assert_eq!(
         read_classification_row(&su, f.ws, f.alias_agent).await,
@@ -693,14 +777,11 @@ async fn six_legacy_kinds_migrate_idempotently_with_zero_second_run_writes_and_s
     );
 
     // Second run must update 0 rows.
-    let second = with_tenant_tx(&app, f.ws, move |conn| {
-        Box::pin(async move { migrate_workspace_agent_classifications_in_tx(conn, f.ws).await })
-    })
-    .await
-    .expect("second migration run");
+    let second = run_sql_backfill(&app, f.ws).await;
     assert_eq!(
-        second.rows_updated, 0,
-        "second run must touch 0 rows: {second:?}"
+        second,
+        (0, 0),
+        "second SQL backfill run must touch 0 rows: {second:?}"
     );
 
     // Member, connection, message, DM, and work-item IDs are all preserved verbatim.
@@ -763,6 +844,401 @@ async fn six_legacy_kinds_migrate_idempotently_with_zero_second_run_writes_and_s
         (f.work_item_number, Some(f.team_reg_agent))
     );
     assert_eq!(f.public_channel, f.public_channel);
+}
+
+/// H2 · M1: executes the migration's production SQL backfill function
+/// (`public.backfill_workspace_agent_classifications`) on all six legacy kinds
+/// plus pending samples and verifies:
+/// 1. Every row's SQL outcome matches `classify_legacy_agent_row` on all five
+///    classification columns;
+/// 2. The second execution updates 0 rows;
+/// 3. Member IDs, hosted connection IDs, and `invocation_scope` are unchanged;
+/// 4. A second workspace's rows receive 0 changes;
+/// 5. A NOBYPASSRLS role (`momo_app`) cannot read the cross-workspace list
+///    silently under `row_security = off` (M1) and cannot invoke the backfill
+///    function for a workspace other than its `app.workspace_id`.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#6470)"]
+async fn sql_backfill_matches_rust_classifier_for_six_kinds_and_pending_with_idempotency_and_isolation(
+) {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = role_pool("momo_app", &momo_app_password()).await;
+
+    let f_a = seed_legacy_six_kinds(&su, "sql6470a", 0x61).await;
+    let f_b = seed_legacy_six_kinds(&su, "sql6470b", 0x62).await;
+    let (alice, _) = seed_human(&su, f_a.ws, "member", "앨리스", "alice").await;
+    let (bob, _) = seed_human(&su, f_a.ws, "member", "밥", "bob").await;
+
+    // Pending samples in workspace A (all valid under migration 117/123 CHECKs):
+    // 1. Bare workspace row with no owner and no registration evidence -> MissingEvidence.
+    let pending_orphan = seed_legacy_agent_row(
+        &su,
+        f_a.ws,
+        "sqlorphan",
+        "gpt-4o",
+        "https://provider.example/v1",
+        None,
+        INVOCATION_SCOPE_WORKSPACE,
+        None,
+        false,
+        false,
+        json!({}),
+    )
+    .await;
+    // 2. Owner-only subscription row with no connection and no self-audit -> MissingEvidence.
+    let pending_bare_sub = seed_legacy_agent_row(
+        &su,
+        f_a.ws,
+        "sqlbaresub",
+        "hosted-agent",
+        "https://hosted-agent.invalid/disabled",
+        Some(alice),
+        INVOCATION_SCOPE_OWNER_ONLY,
+        Some("codex"),
+        false,
+        false,
+        json!({"execution_mode": EXECUTION_MODE_HOSTED_DIAL_IN}),
+    )
+    .await;
+    // 3. Assigned-key row owned by alice when only bob holds a personal key -> OwnerMismatch.
+    let _bob_key = seed_personal_key(&su, f_a.ws, bob, f_a.admin, 0x63).await;
+    let pending_key_mismatch = seed_legacy_agent_row(
+        &su,
+        f_a.ws,
+        "sqlbadkey",
+        "gpt-4o",
+        "https://api.openai.com/v1",
+        Some(alice),
+        INVOCATION_SCOPE_OWNER_ONLY,
+        None,
+        false,
+        true,
+        json!({}),
+    )
+    .await;
+    // 4. Owner-only subscription whose connection was created by admin (not owner alice) -> ProxyRegistration.
+    let pending_proxy_sub = seed_legacy_agent_row(
+        &su,
+        f_a.ws,
+        "sqlproxysub",
+        "hosted-agent",
+        "https://hosted-agent.invalid/disabled",
+        Some(alice),
+        INVOCATION_SCOPE_OWNER_ONLY,
+        Some("codex"),
+        false,
+        false,
+        json!({"execution_mode": EXECUTION_MODE_HOSTED_DIAL_IN}),
+    )
+    .await;
+    let proxy_sub_conn = seed_hosted_connection(&su, f_a.ws, pending_proxy_sub, f_a.admin).await;
+    // 5. Personal alias whose audit actor is admin instead of owner bob -> ProxyRegistration.
+    let pending_proxy_alias = seed_legacy_agent_row(
+        &su,
+        f_a.ws,
+        "sqlproxyalias",
+        "hosted-agent",
+        "https://hosted-agent.invalid/disabled",
+        Some(bob),
+        INVOCATION_SCOPE_OWNER_ONLY,
+        Some("claude_code"),
+        true,
+        false,
+        json!({"execution_mode": EXECUTION_MODE_MEMBER_HOST}),
+    )
+    .await;
+    seed_audit(
+        &su,
+        f_a.ws,
+        f_a.admin,
+        pending_proxy_alias,
+        "personal_agent.enabled",
+        json!({}),
+    )
+    .await;
+    // 6. Workspace hosted connection created by plain member alice -> NonAdminTeamEvidence.
+    let pending_non_admin_hosted = seed_legacy_agent_row(
+        &su,
+        f_a.ws,
+        "sqlnonadmext",
+        "hosted-agent",
+        "https://hosted-agent.invalid/disabled",
+        Some(alice),
+        INVOCATION_SCOPE_WORKSPACE,
+        None,
+        false,
+        false,
+        json!({"execution_mode": EXECUTION_MODE_HOSTED_DIAL_IN}),
+    )
+    .await;
+    let non_admin_hosted_conn =
+        seed_hosted_connection(&su, f_a.ws, pending_non_admin_hosted, alice).await;
+    // 7. Workspace row with non-admin agent.created audit only -> NonAdminTeamEvidence.
+    let pending_non_admin_create = seed_legacy_agent_row(
+        &su,
+        f_a.ws,
+        "sqlnonadmcreate",
+        "gpt-4o",
+        "https://provider.example/v1",
+        Some(alice),
+        INVOCATION_SCOPE_WORKSPACE,
+        None,
+        false,
+        false,
+        json!({}),
+    )
+    .await;
+    seed_audit(
+        &su,
+        f_a.ws,
+        alice,
+        pending_non_admin_create,
+        "agent.created",
+        json!({}),
+    )
+    .await;
+
+    // Ground-truth LegacyAgentEvidence for every seeded row in workspace A.
+    let mut e_alias = base_legacy_evidence(f_a.ws, f_a.alias_agent);
+    e_alias.invocation_scope = INVOCATION_SCOPE_OWNER_ONLY.into();
+    e_alias.subscription_harness = Some("claude_code".into());
+    e_alias.personal_agent = true;
+    e_alias.execution_mode = EXECUTION_MODE_MEMBER_HOST.into();
+    e_alias.base_url = "https://hosted-agent.invalid/disabled".into();
+    e_alias.owner_human_id = Some(f_a.member);
+    e_alias.owner_is_workspace_human = true;
+    e_alias.has_self_personal_audit = true;
+
+    let mut e_assigned = base_legacy_evidence(f_a.ws, f_a.assigned_key_agent);
+    e_assigned.invocation_scope = INVOCATION_SCOPE_OWNER_ONLY.into();
+    e_assigned.uses_owner_key = true;
+    e_assigned.base_url = "https://api.openai.com/v1".into();
+    e_assigned.owner_human_id = Some(f_a.member);
+    e_assigned.owner_is_workspace_human = true;
+    e_assigned.has_matching_personal_key_for_owner = true;
+    e_assigned.has_proxy_registration_audit = true;
+
+    let mut e_owner_sub = base_legacy_evidence(f_a.ws, f_a.owner_sub_agent);
+    e_owner_sub.invocation_scope = INVOCATION_SCOPE_OWNER_ONLY.into();
+    e_owner_sub.subscription_harness = Some("codex".into());
+    e_owner_sub.execution_mode = EXECUTION_MODE_HOSTED_DIAL_IN.into();
+    e_owner_sub.base_url = "https://hosted-agent.invalid/disabled".into();
+    e_owner_sub.owner_human_id = Some(f_a.admin);
+    e_owner_sub.owner_is_workspace_human = true;
+    e_owner_sub.hosted_connection_count = 1;
+    e_owner_sub.earliest_hosted_creator_is_admin = true;
+
+    let mut e_team_reg = base_legacy_evidence(f_a.ws, f_a.team_reg_agent);
+    e_team_reg.owner_human_id = Some(f_a.manager);
+    e_team_reg.owner_is_workspace_human = true;
+    e_team_reg.has_admin_team_create_audit = true;
+
+    let mut e_team_hosted = base_legacy_evidence(f_a.ws, f_a.team_hosted_agent);
+    e_team_hosted.execution_mode = EXECUTION_MODE_HOSTED_DIAL_IN.into();
+    e_team_hosted.base_url = "https://hosted-agent.invalid/disabled".into();
+    e_team_hosted.owner_human_id = Some(f_a.admin);
+    e_team_hosted.owner_is_workspace_human = true;
+    e_team_hosted.hosted_connection_count = 1;
+    e_team_hosted.earliest_hosted_creator_is_admin = true;
+
+    let mut e_cohosted = base_legacy_evidence(f_a.ws, f_a.cohosted_agent);
+    e_cohosted.base_url = COHOSTED_HERMES_BASE_URL.into();
+    e_cohosted.has_operator_env_pin = true;
+    e_cohosted.owner_human_id = Some(f_a.admin);
+    e_cohosted.owner_is_workspace_human = true;
+
+    let e_pending_orphan = base_legacy_evidence(f_a.ws, pending_orphan);
+
+    let mut e_pending_bare_sub = base_legacy_evidence(f_a.ws, pending_bare_sub);
+    e_pending_bare_sub.invocation_scope = INVOCATION_SCOPE_OWNER_ONLY.into();
+    e_pending_bare_sub.subscription_harness = Some("codex".into());
+    e_pending_bare_sub.execution_mode = EXECUTION_MODE_HOSTED_DIAL_IN.into();
+    e_pending_bare_sub.owner_human_id = Some(alice);
+    e_pending_bare_sub.owner_is_workspace_human = true;
+
+    let mut e_pending_key_mismatch = base_legacy_evidence(f_a.ws, pending_key_mismatch);
+    e_pending_key_mismatch.invocation_scope = INVOCATION_SCOPE_OWNER_ONLY.into();
+    e_pending_key_mismatch.uses_owner_key = true;
+    e_pending_key_mismatch.owner_human_id = Some(alice);
+    e_pending_key_mismatch.owner_is_workspace_human = true;
+
+    let mut e_pending_proxy_sub = base_legacy_evidence(f_a.ws, pending_proxy_sub);
+    e_pending_proxy_sub.invocation_scope = INVOCATION_SCOPE_OWNER_ONLY.into();
+    e_pending_proxy_sub.subscription_harness = Some("codex".into());
+    e_pending_proxy_sub.execution_mode = EXECUTION_MODE_HOSTED_DIAL_IN.into();
+    e_pending_proxy_sub.owner_human_id = Some(alice);
+    e_pending_proxy_sub.owner_is_workspace_human = true;
+    e_pending_proxy_sub.hosted_connection_count = 1;
+    e_pending_proxy_sub.earliest_hosted_creator_is_admin = true;
+    e_pending_proxy_sub.any_hosted_created_by_non_owner = true;
+
+    let mut e_pending_proxy_alias = base_legacy_evidence(f_a.ws, pending_proxy_alias);
+    e_pending_proxy_alias.invocation_scope = INVOCATION_SCOPE_OWNER_ONLY.into();
+    e_pending_proxy_alias.subscription_harness = Some("claude_code".into());
+    e_pending_proxy_alias.personal_agent = true;
+    e_pending_proxy_alias.execution_mode = EXECUTION_MODE_MEMBER_HOST.into();
+    e_pending_proxy_alias.owner_human_id = Some(bob);
+    e_pending_proxy_alias.owner_is_workspace_human = true;
+    e_pending_proxy_alias.has_proxy_registration_audit = true;
+
+    let mut e_pending_non_admin_hosted = base_legacy_evidence(f_a.ws, pending_non_admin_hosted);
+    e_pending_non_admin_hosted.execution_mode = EXECUTION_MODE_HOSTED_DIAL_IN.into();
+    e_pending_non_admin_hosted.owner_human_id = Some(alice);
+    e_pending_non_admin_hosted.owner_is_workspace_human = true;
+    e_pending_non_admin_hosted.hosted_connection_count = 1;
+    e_pending_non_admin_hosted.earliest_hosted_creator_is_admin = false;
+
+    let mut e_pending_non_admin_create = base_legacy_evidence(f_a.ws, pending_non_admin_create);
+    e_pending_non_admin_create.owner_human_id = Some(alice);
+    e_pending_non_admin_create.owner_is_workspace_human = true;
+    e_pending_non_admin_create.has_non_admin_create_audit = true;
+
+    let all_rows = [
+        ("alias", e_alias),
+        ("assigned_key", e_assigned),
+        ("owner_sub", e_owner_sub),
+        ("team_reg", e_team_reg),
+        ("team_hosted", e_team_hosted),
+        ("cohosted", e_cohosted),
+        ("pending_orphan", e_pending_orphan),
+        ("pending_bare_sub", e_pending_bare_sub),
+        ("pending_key_mismatch", e_pending_key_mismatch),
+        ("pending_proxy_sub", e_pending_proxy_sub),
+        ("pending_proxy_alias", e_pending_proxy_alias),
+        ("pending_non_admin_hosted", e_pending_non_admin_hosted),
+        ("pending_non_admin_create", e_pending_non_admin_create),
+    ];
+
+    // Snapshot member IDs, connection IDs, invocation_scope in A, and all rows in B.
+    let before_scopes_a: Vec<(Uuid, String)> = sqlx::query_as(
+        "SELECT member_id, invocation_scope FROM agent WHERE workspace_id = $1 ORDER BY member_id",
+    )
+    .bind(f_a.ws)
+    .fetch_all(&su)
+    .await
+    .unwrap();
+    let before_conns_a: Vec<(Uuid, Uuid)> = sqlx::query_as(
+        "SELECT id, agent_member_id FROM hosted_agent_connection WHERE workspace_id = $1 ORDER BY id",
+    )
+    .bind(f_a.ws)
+    .fetch_all(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        before_conns_a.len(),
+        4,
+        "4 connections in workspace A ({}, {}, {proxy_sub_conn}, {non_admin_hosted_conn})",
+        f_a.owner_sub_conn,
+        f_a.team_hosted_conn
+    );
+
+    let snapshot_b = || async {
+        sqlx::query_as::<
+            _,
+            (
+                Uuid,
+                Option<String>,
+                String,
+                Option<String>,
+                Option<String>,
+                Option<Uuid>,
+            ),
+        >(
+            "SELECT member_id, classification, classification_status, classification_source, \
+                    classification_pending_reason, co_managing_owner_id \
+               FROM agent WHERE workspace_id = $1 ORDER BY member_id",
+        )
+        .bind(f_b.ws)
+        .fetch_all(&su)
+        .await
+        .unwrap()
+    };
+    let b_before = snapshot_b().await;
+
+    // 1. Run the production SQL backfill function on workspace A.
+    let first = run_sql_backfill(&app, f_a.ws).await;
+    assert_eq!(first, (6, 7), "6 classified + 7 pending marked: {first:?}");
+
+    // 2. Every row's SQL outcome must match `classify_legacy_agent_row`.
+    for (label, evidence) in &all_rows {
+        let expected = expected_row_from_decision(classify_legacy_agent_row(evidence));
+        let actual = read_classification_row(&su, f_a.ws, evidence.member_id).await;
+        assert_eq!(
+            actual, expected,
+            "SQL backfill diverged from classify_legacy_agent_row for `{label}`"
+        );
+    }
+
+    // 3. Second execution updates 0 rows.
+    let second = run_sql_backfill(&app, f_a.ws).await;
+    assert_eq!(
+        second,
+        (0, 0),
+        "second SQL backfill run must update 0 rows: {second:?}"
+    );
+
+    // 4. Member IDs, connection IDs, and invocation_scope are unchanged.
+    let after_scopes_a: Vec<(Uuid, String)> = sqlx::query_as(
+        "SELECT member_id, invocation_scope FROM agent WHERE workspace_id = $1 ORDER BY member_id",
+    )
+    .bind(f_a.ws)
+    .fetch_all(&su)
+    .await
+    .unwrap();
+    let after_conns_a: Vec<(Uuid, Uuid)> = sqlx::query_as(
+        "SELECT id, agent_member_id FROM hosted_agent_connection WHERE workspace_id = $1 ORDER BY id",
+    )
+    .bind(f_a.ws)
+    .fetch_all(&su)
+    .await
+    .unwrap();
+    assert_eq!(before_scopes_a, after_scopes_a);
+    assert_eq!(before_conns_a, after_conns_a);
+
+    // 5. Workspace B rows changed = 0.
+    let b_after = snapshot_b().await;
+    assert_eq!(b_before, b_after);
+
+    // 6. M1: a NOBYPASSRLS role (`momo_app`) fails loudly (SQLSTATE 42501) on
+    //    the 186-pattern workspace list read with `row_security = off`, and the
+    //    SQL backfill function refuses a workspace ID other than `app.workspace_id`.
+    let rls_scan_err = with_tenant_tx(&app, f_a.ws, |conn| {
+        Box::pin(async move {
+            sqlx::query("SELECT pg_catalog.set_config('row_security', 'off', true)")
+                .execute(&mut *conn)
+                .await?;
+            let _ids: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM public.workspace")
+                .fetch_all(&mut *conn)
+                .await?;
+            Ok(())
+        })
+    })
+    .await
+    .expect_err("NOBYPASSRLS role must fail loudly on row_security=off workspace scan");
+    assert!(
+        format!("{rls_scan_err:?}").contains("42501"),
+        "expected SQLSTATE 42501 for NOBYPASSRLS row_security=off scan: {rls_scan_err:?}"
+    );
+
+    let cross_ws_err = with_tenant_tx(&app, f_a.ws, move |conn| {
+        Box::pin(async move {
+            let _res: (i64, i64) = sqlx::query_as(
+                "SELECT newly_classified, pending_marked \
+                   FROM public.backfill_workspace_agent_classifications($1)",
+            )
+            .bind(f_b.ws)
+            .fetch_one(&mut *conn)
+            .await?;
+            Ok(())
+        })
+    })
+    .await
+    .expect_err("backfill function must refuse mismatched app.workspace_id");
+    assert!(
+        format!("{cross_ws_err:?}").contains("42501"),
+        "expected SQLSTATE 42501 for mismatched workspace id: {cross_ws_err:?}"
+    );
 }
 
 /// Acceptance #2 · #3: rows with missing or inconsistent evidence stay pending;
@@ -874,22 +1350,12 @@ async fn missing_or_mismatched_evidence_stays_pending_with_zero_new_owners_billi
             .await
             .unwrap();
 
-    // Run migration twice.
-    let first = with_tenant_tx(&app, ws, move |conn| {
-        Box::pin(async move { migrate_workspace_agent_classifications_in_tx(conn, ws).await })
-    })
-    .await
-    .expect("first migration");
-    assert_eq!(first.classified_personal, 0, "{first:?}");
-    assert_eq!(first.classified_team, 0, "{first:?}");
-    assert_eq!(first.held_pending, 4, "{first:?}");
+    // Run production SQL backfill twice.
+    let first = run_sql_backfill(&app, ws).await;
+    assert_eq!(first, (0, 4), "{first:?}");
 
-    let second = with_tenant_tx(&app, ws, move |conn| {
-        Box::pin(async move { migrate_workspace_agent_classifications_in_tx(conn, ws).await })
-    })
-    .await
-    .expect("second migration");
-    assert_eq!(second.rows_updated, 0, "{second:?}");
+    let second = run_sql_backfill(&app, ws).await;
+    assert_eq!(second, (0, 0), "{second:?}");
 
     // Zero unknown-owner rows classified personal.
     let unknown_personal: i64 = sqlx::query_scalar(
@@ -959,11 +1425,23 @@ async fn missing_or_mismatched_evidence_stays_pending_with_zero_new_owners_billi
     assert_eq!(before_roster, after_roster);
 }
 
-/// Acceptance #4: new registrations record classification accurately and refuse
-/// guest personal registration and admin proxy personal registration with 0 rows.
+/// Acceptance #4 · H1 · M3:
+/// - Existing owner-only self registration paths (personal alias, subscription
+///   register, personal key, owner_only hosted connection) record `personal` +
+///   `owner_only` for a workspace admin registering for self;
+/// - `POST /v1/workspaces/{ws}/agents` keeps its pre-#6470 workspace-admin gate
+///   (non-admin member or guest always gets 403 `"workspace admin required"` + 0
+///   rows for any classification), refuses admin `personal` with 400 closed code
+///   + 0 rows, and accepts admin `team` or omitted as 201 `team`;
+/// - `POST /v1/workspaces/{ws}/hosted-agent-connections` accepts `personal` only
+///   with `owner_only` scope and refuses both `workspace`+`personal` and
+///   `owner_only`+`team` with 400 closed codes + 0 rows;
+/// - Zero new routes can create `classification = 'personal'` with workspace
+///   invocation scope.
 #[tokio::test]
 #[ignore = "needs an isolated PostgreSQL 18 (#6470)"]
-async fn new_registrations_classify_admin_self_personal_admin_team_and_refuse_guest_or_proxy() {
+async fn new_registrations_preserve_admin_gate_forbid_workspace_personal_and_classify_owner_only_paths(
+) {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let app = role_pool("momo_app", &momo_app_password()).await;
@@ -978,6 +1456,7 @@ async fn new_registrations_classify_admin_self_personal_admin_team_and_refuse_gu
     let member_jwt = login(&http, &base, ws, &member_email).await;
     let guest_jwt = login(&http, &base, ws, &guest_email).await;
     let agents_url = format!("{base}/v1/workspaces/{ws}/agents");
+    let hosted_url = format!("{base}/v1/workspaces/{ws}/hosted-agent-connections");
 
     let count_agents = || async {
         sqlx::query_scalar::<_, i64>("SELECT count(*) FROM agent WHERE workspace_id = $1")
@@ -987,25 +1466,21 @@ async fn new_registrations_classify_admin_self_personal_admin_team_and_refuse_gu
             .unwrap()
     };
 
-    // 1. Workspace admin registers for self -> 1 personal row.
-    let resp = http
-        .post(&agents_url)
+    // 1. Acceptance #4 — workspace admin registers for self through each existing
+    //    owner-only path -> `personal` + `owner_only`:
+    // (a) Personal alias (`POST /personal-agents`).
+    let alias_resp = http
+        .post(format!("{base}/v1/workspaces/{ws}/personal-agents"))
         .bearer_auth(&admin_jwt)
-        .json(&json!({
-            "displayName": "관리자 개인 비서",
-            "handle": "admin-personal",
-            "model": "gpt-4o",
-            "baseUrl": "https://api.example/v1",
-            "classification": "personal"
-        }))
+        .json(&json!({"harness": "claude_code", "alias": "admin-alias"}))
         .send()
         .await
         .unwrap();
-    assert_eq!(resp.status().as_u16(), 201);
-    let body: Value = resp.json().await.unwrap();
-    let admin_personal_id = Uuid::parse_str(body["agent"]["id"].as_str().unwrap()).unwrap();
+    assert_eq!(alias_resp.status().as_u16(), 201);
+    let alias_body: Value = alias_resp.json().await.unwrap();
+    let alias_id = Uuid::parse_str(alias_body["agent"]["id"].as_str().unwrap()).unwrap();
     assert_eq!(
-        read_classification_row(&su, ws, admin_personal_id).await,
+        read_classification_row(&su, ws, alias_id).await,
         (
             Some("personal".into()),
             "classified".into(),
@@ -1014,9 +1489,111 @@ async fn new_registrations_classify_admin_self_personal_admin_team_and_refuse_gu
             None,
         )
     );
+    assert_eq!(read_invocation_scope(&su, ws, alias_id).await, "owner_only");
 
-    // 2. Workspace admin registers for team -> 1 team row with designated co-managing owner.
-    let resp = http
+    // (b) Subscription register (`POST /subscription-agents/register`).
+    let sub_resp = http
+        .post(format!(
+            "{base}/v1/workspaces/{ws}/subscription-agents/register"
+        ))
+        .bearer_auth(&admin_jwt)
+        .json(&json!({
+            "harness": "codex",
+            "deviceId": "dev-admin-6470",
+            "deviceLabel": "mac",
+            "displayName": "관리자 구독",
+            "handle": "admin-sub"
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(sub_resp.status().as_u16(), 201);
+    let sub_body: Value = sub_resp.json().await.unwrap();
+    let sub_id = Uuid::parse_str(sub_body["agent"]["id"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        read_classification_row(&su, ws, sub_id).await,
+        (
+            Some("personal".into()),
+            "classified".into(),
+            Some("self_registration".into()),
+            None,
+            None,
+        )
+    );
+    assert_eq!(read_invocation_scope(&su, ws, sub_id).await, "owner_only");
+
+    // (c) Personal API key (`POST /personal-keys/{key}/agent`).
+    let admin_key = seed_personal_key(&su, ws, admin, admin, 0x64).await;
+    let key_resp = http
+        .post(format!(
+            "{base}/v1/workspaces/{ws}/personal-keys/{admin_key}/agent"
+        ))
+        .bearer_auth(&admin_jwt)
+        .json(&json!({
+            "displayName": "관리자 개인 키",
+            "handle": "admin-key-bot",
+            "model": "gpt-4o"
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(key_resp.status().as_u16(), 201);
+    let key_body: Value = key_resp.json().await.unwrap();
+    let key_agent_id = Uuid::parse_str(key_body["agent"]["id"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        read_classification_row(&su, ws, key_agent_id).await,
+        (
+            Some("personal".into()),
+            "classified".into(),
+            Some("self_registration".into()),
+            None,
+            None,
+        )
+    );
+    assert_eq!(
+        read_invocation_scope(&su, ws, key_agent_id).await,
+        "owner_only"
+    );
+
+    // (d) Owner-only hosted connection (`POST /hosted-agent-connections` with `owner_only` + `personal`).
+    let hosted_personal_resp = http
+        .post(&hosted_url)
+        .bearer_auth(&admin_jwt)
+        .json(&json!({
+            "displayName": "관리자 구독 연결",
+            "handle": "admin-hosted-personal",
+            "invocationScope": "owner_only",
+            "subscriptionHarness": "codex",
+            "classification": "personal"
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(hosted_personal_resp.status().as_u16(), 201);
+    let hosted_personal_body: Value = hosted_personal_resp.json().await.unwrap();
+    let hosted_personal_id = Uuid::parse_str(
+        hosted_personal_body["connection"]["agentMemberId"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        read_classification_row(&su, ws, hosted_personal_id).await,
+        (
+            Some("personal".into()),
+            "classified".into(),
+            Some("self_registration".into()),
+            None,
+            None,
+        )
+    );
+    assert_eq!(
+        read_invocation_scope(&su, ws, hosted_personal_id).await,
+        "owner_only"
+    );
+
+    // 2. Workspace admin team registrations (`POST /agents` explicit `team` & omitted default).
+    let team_explicit_resp = http
         .post(&agents_url)
         .bearer_auth(&admin_jwt)
         .json(&json!({
@@ -1030,8 +1607,8 @@ async fn new_registrations_classify_admin_self_personal_admin_team_and_refuse_gu
         .send()
         .await
         .unwrap();
-    assert_eq!(resp.status().as_u16(), 201);
-    let body: Value = resp.json().await.unwrap();
+    assert_eq!(team_explicit_resp.status().as_u16(), 201);
+    let body: Value = team_explicit_resp.json().await.unwrap();
     let team_id = Uuid::parse_str(body["agent"]["id"].as_str().unwrap()).unwrap();
     assert_eq!(
         read_classification_row(&su, ws, team_id).await,
@@ -1044,30 +1621,72 @@ async fn new_registrations_classify_admin_self_personal_admin_team_and_refuse_gu
         )
     );
 
-    // 3. Non-guest member registers for self -> 1 personal row.
-    let resp = http
+    let team_default_resp = http
         .post(&agents_url)
-        .bearer_auth(&member_jwt)
+        .bearer_auth(&admin_jwt)
         .json(&json!({
-            "displayName": "팀원 개인 비서",
-            "handle": "member-personal",
+            "displayName": "기본 팀 에이전트",
+            "handle": "team-default-bot",
             "model": "gpt-4o",
-            "baseUrl": "https://api.example/v1",
-            "classification": "personal"
+            "baseUrl": "https://api.example/v1"
         }))
         .send()
         .await
         .unwrap();
-    assert_eq!(resp.status().as_u16(), 201);
-    let before_refusals = count_agents().await;
-    assert_eq!(before_refusals, 3);
+    assert_eq!(team_default_resp.status().as_u16(), 201);
+    let body: Value = team_default_resp.json().await.unwrap();
+    let team_default_id = Uuid::parse_str(body["agent"]["id"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        read_classification_row(&su, ws, team_default_id).await,
+        (
+            Some("team".into()),
+            "classified".into(),
+            Some("team_registration".into()),
+            None,
+            Some(admin),
+        )
+    );
 
-    // 4. Guest personal registration -> 403, 0 new rows.
-    let guest_resp = http
+    let before_refusals = count_agents().await;
+    assert_eq!(before_refusals, 6);
+
+    // 3. H1: plain member calling `POST /agents` (any classification: personal / team / omitted)
+    //    gets the exact pre-#6470 403 `"workspace admin required"` + 0 rows.
+    for (handle, class_field) in [
+        ("member-personal", Some("personal")),
+        ("member-team", Some("team")),
+        ("member-default", None),
+    ] {
+        let mut payload = json!({
+            "displayName": "팀원 요청",
+            "handle": handle,
+            "model": "gpt-4o",
+            "baseUrl": "https://api.example/v1"
+        });
+        if let Some(c) = class_field {
+            payload["classification"] = json!(c);
+        }
+        let resp = http
+            .post(&agents_url)
+            .bearer_auth(&member_jwt)
+            .json(&payload)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status().as_u16(), 403, "{handle}");
+        let err_body: Value = resp.json().await.unwrap();
+        assert_eq!(
+            err_body["error"]["message"], "workspace admin required",
+            "{handle}: {err_body}"
+        );
+    }
+
+    // 4. Guest personal registration refused with 403 + 0 rows across routes.
+    let guest_agent_resp = http
         .post(&agents_url)
         .bearer_auth(&guest_jwt)
         .json(&json!({
-            "displayName": "게스트 개인",
+            "displayName": "게스트 요청",
             "handle": "guest-personal",
             "model": "gpt-4o",
             "baseUrl": "https://api.example/v1",
@@ -1076,7 +1695,7 @@ async fn new_registrations_classify_admin_self_personal_admin_team_and_refuse_gu
         .send()
         .await
         .unwrap();
-    assert_eq!(guest_resp.status().as_u16(), 403);
+    assert_eq!(guest_agent_resp.status().as_u16(), 403);
 
     let guest_alias_resp = http
         .post(format!("{base}/v1/workspaces/{ws}/personal-agents"))
@@ -1087,45 +1706,251 @@ async fn new_registrations_classify_admin_self_personal_admin_team_and_refuse_gu
         .unwrap();
     assert_eq!(guest_alias_resp.status().as_u16(), 403);
 
-    // 5. Workspace admin registering personal agent for another member -> 403, 0 new rows.
-    let proxy_resp = http
-        .post(&agents_url)
-        .bearer_auth(&admin_jwt)
-        .json(&json!({
-            "displayName": "대리 개인",
-            "handle": "proxy-personal",
+    // 5. H1 + M3: admin sending `classification: personal` to `POST /agents`
+    //    (for self or proxy) gets 400 with closed code + 0 rows.
+    for (handle, target_owner) in [
+        ("admin-server-personal", None),
+        ("proxy-server-personal", Some(member)),
+    ] {
+        let mut payload = json!({
+            "displayName": "서버 개인 거절",
+            "handle": handle,
             "model": "gpt-4o",
             "baseUrl": "https://api.example/v1",
-            "classification": "personal",
-            "ownerHumanId": member
+            "classification": "personal"
+        });
+        if let Some(owner) = target_owner {
+            payload["ownerHumanId"] = json!(owner);
+        }
+        let resp = http
+            .post(&agents_url)
+            .bearer_auth(&admin_jwt)
+            .json(&payload)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status().as_u16(), 400, "{handle}");
+        let err_body: Value = resp.json().await.unwrap();
+        assert_eq!(
+            err_body["error"]["code"], CODE_PERSONAL_CLASSIFICATION_REQUIRES_OWNER_ONLY,
+            "{handle}: {err_body}"
+        );
+    }
+
+    // 6. M3: `POST /hosted-agent-connections` refuses `workspace` + `personal`
+    //    and `owner_only` + `team` with closed 400 codes + 0 rows.
+    let hosted_ws_personal = http
+        .post(&hosted_url)
+        .bearer_auth(&admin_jwt)
+        .json(&json!({
+            "displayName": "공간 개인 거절",
+            "handle": "hosted-ws-personal",
+            "invocationScope": "workspace",
+            "classification": "personal"
         }))
         .send()
         .await
         .unwrap();
-    assert_eq!(proxy_resp.status().as_u16(), 403);
+    assert_eq!(hosted_ws_personal.status().as_u16(), 400);
+    let err_body: Value = hosted_ws_personal.json().await.unwrap();
+    assert_eq!(
+        err_body["error"]["code"],
+        CODE_PERSONAL_CLASSIFICATION_REQUIRES_OWNER_ONLY
+    );
 
-    // 6. Plain member registering a team agent -> 403, 0 new rows.
-    let member_team_resp = http
-        .post(&agents_url)
-        .bearer_auth(&member_jwt)
+    let hosted_owner_team = http
+        .post(&hosted_url)
+        .bearer_auth(&admin_jwt)
         .json(&json!({
-            "displayName": "무권한 팀",
-            "handle": "unauth-team",
-            "model": "gpt-4o",
-            "baseUrl": "https://api.example/v1",
+            "displayName": "주인전용 팀 거절",
+            "handle": "hosted-owner-team",
+            "invocationScope": "owner_only",
+            "subscriptionHarness": "codex",
             "classification": "team"
         }))
         .send()
         .await
         .unwrap();
-    assert_eq!(member_team_resp.status().as_u16(), 403);
+    assert_eq!(hosted_owner_team.status().as_u16(), 400);
+    let err_body: Value = hosted_owner_team.json().await.unwrap();
+    assert_eq!(
+        err_body["error"]["code"],
+        CODE_OWNER_ONLY_REQUIRES_PERSONAL_CLASSIFICATION
+    );
 
     assert_eq!(
         count_agents().await,
         before_refusals,
         "every refused registration must write 0 rows"
     );
-    let _ = admin;
+
+    // Zero new registrations can create `personal` with non-`owner_only` scope.
+    let mismatched_personal: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent \
+          WHERE workspace_id = $1 \
+            AND classification = 'personal' \
+            AND invocation_scope <> 'owner_only'",
+    )
+    .bind(ws)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(mismatched_personal, 0);
+}
+
+/// M2: converting a pending legacy subscription agent through the operator
+/// transition tool (`Transition::Convert` -> `mark_personal_agent_in_tx`) keeps
+/// its classification columns untouched (`pending`, `classification = NULL`,
+/// original `classification_pending_reason`, `classification_source = NULL`,
+/// `classified_at = NULL`), while an already-classified row keeps its recorded
+/// classification provenance.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#6470)"]
+async fn pending_agent_stays_pending_after_operator_subscription_conversion() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = role_pool("momo_app", &momo_app_password()).await;
+    let ws = seed_workspace(&su, "conv6470").await;
+    let (admin, _) = seed_human(&su, ws, "owner", "관리자", "admin").await;
+    let (alice, _) = seed_human(&su, ws, "member", "앨리스", "alice").await;
+
+    // 1. Proxy-registered owner_only subscription agent -> stays `pending` (`proxy_registration`).
+    let pending_sub = seed_legacy_agent_row(
+        &su,
+        ws,
+        "pendconv",
+        "hosted-agent",
+        "https://hosted-agent.invalid/disabled",
+        Some(alice),
+        INVOCATION_SCOPE_OWNER_ONLY,
+        Some("codex"),
+        false,
+        false,
+        json!({"execution_mode": EXECUTION_MODE_HOSTED_DIAL_IN}),
+    )
+    .await;
+    let _proxy_conn = seed_hosted_connection(&su, ws, pending_sub, admin).await;
+
+    // 2. Self-registered owner_only subscription agent (different harness) -> `classified` (`personal`).
+    let classified_sub = seed_legacy_agent_row(
+        &su,
+        ws,
+        "clsconv",
+        "hosted-agent",
+        "https://hosted-agent.invalid/disabled",
+        Some(alice),
+        INVOCATION_SCOPE_OWNER_ONLY,
+        Some("claude_code"),
+        false,
+        false,
+        json!({"execution_mode": EXECUTION_MODE_HOSTED_DIAL_IN}),
+    )
+    .await;
+    let _self_conn = seed_hosted_connection(&su, ws, classified_sub, alice).await;
+
+    // Run SQL backfill first.
+    assert_eq!(run_sql_backfill(&app, ws).await, (1, 1));
+    assert_eq!(
+        read_classification_row(&su, ws, pending_sub).await,
+        (
+            None,
+            "pending".into(),
+            None,
+            Some("proxy_registration".into()),
+            None,
+        )
+    );
+    assert_eq!(
+        read_classification_row(&su, ws, classified_sub).await,
+        (
+            Some("personal".into()),
+            "classified".into(),
+            Some("legacy_owner_subscription".into()),
+            None,
+            None,
+        )
+    );
+
+    let pending_handle: String =
+        sqlx::query_scalar("SELECT handle FROM member WHERE workspace_id = $1 AND id = $2")
+            .bind(ws)
+            .bind(pending_sub)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    let classified_handle: String =
+        sqlx::query_scalar("SELECT handle FROM member WHERE workspace_id = $1 AND id = $2")
+            .bind(ws)
+            .bind(classified_sub)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+
+    // Operator transition tool converts the pending row (`personal_agent = true`).
+    let pending_report = run_transition(
+        &app,
+        ws,
+        Transition::Convert,
+        &pending_handle,
+        true,
+        "operator convert check",
+        "op-host",
+    )
+    .await
+    .expect("run_transition pending")
+    .expect("pending agent found");
+    assert_eq!(pending_report.verdict, Verdict::Proceed);
+    assert!(pending_report.changes.marked);
+
+    // Pending row MUST NOT be promoted to classified `self_registration`.
+    assert_eq!(
+        read_classification_row(&su, ws, pending_sub).await,
+        (
+            None,
+            "pending".into(),
+            None,
+            Some("proxy_registration".into()),
+            None,
+        )
+    );
+    let (personal_flag, reg_by, has_classified_at): (bool, Option<Uuid>, bool) = sqlx::query_as(
+        "SELECT personal_agent, registered_by_member_id, (classified_at IS NOT NULL) \
+           FROM agent WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(ws)
+    .bind(pending_sub)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert!(personal_flag);
+    assert_eq!(reg_by, None);
+    assert!(!has_classified_at);
+
+    // Positive control: already-classified row keeps its recorded classification.
+    let classified_report = run_transition(
+        &app,
+        ws,
+        Transition::Convert,
+        &classified_handle,
+        true,
+        "operator convert classified",
+        "op-host",
+    )
+    .await
+    .expect("run_transition classified")
+    .expect("classified agent found");
+    assert_eq!(classified_report.verdict, Verdict::Proceed);
+    assert!(classified_report.changes.marked);
+    assert_eq!(
+        read_classification_row(&su, ws, classified_sub).await,
+        (
+            Some("personal".into()),
+            "classified".into(),
+            Some("legacy_owner_subscription".into()),
+            None,
+            None,
+        )
+    );
 }
 
 /// Acceptance #5: changing `invocation_scope` in either direction leaves the
@@ -1234,10 +2059,11 @@ async fn changing_invocation_scope_or_subscription_login_keeps_classification_un
     assert_eq!(t.axes.invocation_scope, AgentInvocationScope::OwnerOnly);
 }
 
-/// Acceptance #7: additive `classification`, `classificationStatus`,
-/// `executionPlace`, and `authLocation` appear on roster and hosted-connection
-/// reads; guests sharing a channel with an agent (owner outside guest's roster)
-/// receive 0 owner names or UUIDs in any additive field.
+/// Acceptance #7 · M5 · L1: additive `classification`, `classificationStatus`,
+/// `executionPlace`, and `authLocation` appear on roster reads for non-guest
+/// viewers; for a guest viewer when the owner is not on the guest's roster,
+/// `owner`, `personalAgent`, `hostOnline`, `executionPlace`, and `authLocation`
+/// are all omitted and 0 owner names or UUIDs appear in any field.
 #[tokio::test]
 #[ignore = "needs an isolated PostgreSQL 18 (#6470)"]
 async fn read_responses_add_classification_and_execution_place_without_leaking_owner_to_guests() {
@@ -1246,22 +2072,28 @@ async fn read_responses_add_classification_and_execution_place_without_leaking_o
     let app = role_pool("momo_app", &momo_app_password()).await;
     let f = seed_legacy_six_kinds(&su, "read6470", 0x33).await;
     let (guest, guest_email) = seed_human(&su, f.ws, "guest", "손님", "guest").await;
+    let admin_email: String =
+        sqlx::query_scalar("SELECT email FROM human WHERE workspace_id = $1 AND member_id = $2")
+            .bind(f.ws)
+            .bind(f.admin)
+            .fetch_one(&su)
+            .await
+            .unwrap();
     let guest_room = seed_channel(&su, f.ws, "public", Some("guest-only"), None, f.admin).await;
     join_channel(&su, f.ws, guest_room, guest, "member").await;
     join_channel(&su, f.ws, guest_room, f.alias_agent, "member").await;
     join_channel(&su, f.ws, guest_room, f.cohosted_agent, "member").await;
 
-    with_tenant_tx(&app, f.ws, move |conn| {
-        Box::pin(async move { migrate_workspace_agent_classifications_in_tx(conn, f.ws).await })
-    })
-    .await
-    .expect("migrate");
+    assert_eq!(run_sql_backfill(&app, f.ws).await, (6, 0));
 
     let base = start_server(app).await;
     let http = reqwest::Client::new();
     let guest_jwt = login(&http, &base, f.ws, &guest_email).await;
-    let roster: Value = http
-        .get(format!("{base}/v1/workspaces/{}/roster", f.ws))
+    let admin_jwt = login(&http, &base, f.ws, &admin_email).await;
+    let roster_url = format!("{base}/v1/workspaces/{}/roster", f.ws);
+
+    let guest_roster: Value = http
+        .get(&roster_url)
         .bearer_auth(&guest_jwt)
         .send()
         .await
@@ -1270,42 +2102,66 @@ async fn read_responses_add_classification_and_execution_place_without_leaking_o
         .await
         .unwrap();
 
-    let members = roster["members"].as_array().unwrap();
-    let alias_row = members
+    let guest_members = guest_roster["members"].as_array().unwrap();
+    let alias_row = guest_members
         .iter()
         .find(|m| m["id"] == json!(f.alias_agent.to_string()))
         .expect("alias visible in shared room");
     assert_eq!(alias_row["classification"], "personal");
     assert_eq!(alias_row["classificationStatus"], "classified");
-    assert_eq!(alias_row["executionPlace"], "local_machine");
-    assert_eq!(alias_row["authLocation"], "local_device");
-    assert!(alias_row.get("owner").is_none());
-    assert!(alias_row.get("personalAgent").is_none());
-    for field in [
-        "classification",
-        "classificationStatus",
-        "executionPlace",
-        "authLocation",
-    ] {
-        let text = alias_row[field].to_string();
-        assert!(
-            !text.contains("팀원"),
-            "owner name leaked in {field}: {text}"
-        );
-        assert!(
-            !text.contains(&f.member.to_string()),
-            "owner id leaked in {field}: {text}"
-        );
-    }
+    assert!(alias_row.get("owner").is_none(), "{alias_row}");
+    assert!(alias_row.get("personalAgent").is_none(), "{alias_row}");
+    assert!(alias_row.get("hostOnline").is_none(), "{alias_row}");
+    assert!(
+        alias_row.get("executionPlace").is_none(),
+        "guest must not receive executionPlace when owner is hidden: {alias_row}"
+    );
+    assert!(
+        alias_row.get("authLocation").is_none(),
+        "guest must not receive authLocation when owner is hidden: {alias_row}"
+    );
+    let alias_text = alias_row.to_string();
+    assert!(!alias_text.contains("팀원"), "{alias_text}");
+    assert!(!alias_text.contains(&f.member.to_string()), "{alias_text}");
 
-    let hermes_row = members
+    let guest_hermes = guest_members
         .iter()
         .find(|m| m["id"] == json!(f.cohosted_agent.to_string()))
         .expect("cohosted hermes visible in shared room");
-    assert_eq!(hermes_row["classification"], "team");
-    assert_eq!(hermes_row["classificationStatus"], "classified");
-    assert_eq!(hermes_row["executionPlace"], "same_server");
-    assert_eq!(hermes_row["authLocation"], "hermes");
+    assert_eq!(guest_hermes["classification"], "team");
+    assert_eq!(guest_hermes["classificationStatus"], "classified");
+    assert!(
+        guest_hermes.get("executionPlace").is_none(),
+        "{guest_hermes}"
+    );
+    assert!(guest_hermes.get("authLocation").is_none(), "{guest_hermes}");
+
+    // Non-guest viewer receives all four additive fields including executionPlace/authLocation.
+    let admin_roster: Value = http
+        .get(&roster_url)
+        .bearer_auth(&admin_jwt)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let admin_members = admin_roster["members"].as_array().unwrap();
+    let admin_alias = admin_members
+        .iter()
+        .find(|m| m["id"] == json!(f.alias_agent.to_string()))
+        .expect("alias visible to admin");
+    assert_eq!(admin_alias["executionPlace"], "local_machine");
+    assert_eq!(admin_alias["authLocation"], "local_device");
+
+    let admin_hermes = admin_members
+        .iter()
+        .find(|m| m["id"] == json!(f.cohosted_agent.to_string()))
+        .expect("cohosted hermes visible to admin");
+    assert_eq!(admin_hermes["classification"], "team");
+    assert_eq!(admin_hermes["classificationStatus"], "classified");
+    assert_eq!(admin_hermes["executionPlace"], "same_server");
+    assert_eq!(admin_hermes["authLocation"], "hermes");
     assert_eq!(
         (
             AgentExecutionPlace::SameServer.as_str(),
@@ -1348,12 +2204,8 @@ async fn two_workspaces_isolation_migrating_workspace_a_changes_zero_rows_in_wor
     };
 
     let b_before = snapshot_b().await;
-    let report_a = with_tenant_tx(&app, ws_a.ws, move |conn| {
-        Box::pin(async move { migrate_workspace_agent_classifications_in_tx(conn, ws_a.ws).await })
-    })
-    .await
-    .expect("migrate workspace A");
-    assert_eq!(report_a.rows_updated, 6);
+    let counts_a = run_sql_backfill(&app, ws_a.ws).await;
+    assert_eq!(counts_a, (6, 0));
 
     let b_after = snapshot_b().await;
     assert_eq!(

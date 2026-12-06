@@ -5329,8 +5329,9 @@ pub struct CreateAgentRequest {
     pub config: Option<Value>,
     #[serde(default, alias = "owner_human_id")]
     pub owner_human_id: Option<Uuid>,
-    /// #6470 (ADR-0229 R01 · R02): `"personal"` (any non-guest for self) or
-    /// `"team"` (workspace admin only; default when omitted).
+    /// #6470: `"team"` (workspace admin only; default when omitted). `"personal"`
+    /// is refused with 400 `personal_classification_requires_owner_only` because
+    /// server agents created here are workspace-scoped.
     #[serde(default)]
     pub classification: Option<String>,
     #[serde(default)]
@@ -5664,8 +5665,9 @@ pub struct CreateHostedAgentConnectionRequest {
     /// `"claude_code"` or `"codex"` — which official CLI the owner runs.
     #[serde(default)]
     pub subscription_harness: Option<String>,
-    /// #6470 (ADR-0229 R01 · R02): `"personal"` or `"team"`. Defaults to
-    /// `"personal"` when `invocationScope` is `"owner_only"` and `"team"` otherwise.
+    /// #6470: `"personal"` (only with `invocationScope: "owner_only"`) or
+    /// `"team"` (only with workspace scope; default when omitted). Mismatched
+    /// combinations are refused with 400 closed codes.
     #[serde(default)]
     pub classification: Option<String>,
 }

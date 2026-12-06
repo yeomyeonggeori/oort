@@ -170,24 +170,31 @@ CREATE TRIGGER agent_classification_people_guard
 -- =============================================================================
 -- 기존 행의 공간별 멱등 이관 (ADR-0198 증보 3 D8)
 --
--- 각 공간마다 app.workspace_id를 설정해 FORCE RLS 아래에서 자기 공간 행만 읽고
--- 갱신한다. 이미 classified인 행은 건드리지 않으며, pending 행도 사유가 같으면
+-- 백필 본문을 SECURITY INVOKER + 고정 search_path 함수
+-- `public.backfill_workspace_agent_classifications(uuid)` 한 곳에 두고,
+-- 이 파일의 DO 블록과 격리 PG 시험이 같은 함수를 부른다.
+-- 호출자는 트랜잭션 안에 `app.workspace_id = p_workspace_id`를 미리 설정해야
+-- 하며, FORCE RLS 아래에서 자기 공간 행만 읽고 갱신한다.
+-- 이미 classified인 행은 건드리지 않으며, pending 행도 사유가 같으면
 -- UPDATE하지 않으므로 재실행 시 변경 행은 0개다.
 -- =============================================================================
-DO $$
+CREATE OR REPLACE FUNCTION public.backfill_workspace_agent_classifications(p_workspace_id uuid)
+RETURNS TABLE (newly_classified bigint, pending_marked bigint)
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public
+AS $$
 DECLARE
-  ws_rec        record;
-  v_total_ws    bigint := 0;
-  v_classified  bigint := 0;
-  v_pending     bigint := 0;
-  v_step_rows   bigint := 0;
-  v_step_pend   bigint := 0;
+  v_classified bigint := 0;
+  v_pending    bigint := 0;
 BEGIN
-  FOR ws_rec IN SELECT id FROM public.workspace ORDER BY id LOOP
-    v_total_ws := v_total_ws + 1;
-    PERFORM pg_catalog.set_config('app.workspace_id', ws_rec.id::text, true);
+  IF pg_catalog.current_setting('app.workspace_id', true) IS DISTINCT FROM p_workspace_id::text THEN
+    RAISE EXCEPTION
+      'backfill_workspace_agent_classifications requires app.workspace_id = %',
+      p_workspace_id
+      USING ERRCODE = '42501';
+  END IF;
 
-    WITH evidence AS (
+  WITH evidence AS (
       SELECT
         a.member_id,
         a.workspace_id,
@@ -355,7 +362,7 @@ BEGIN
              )
         ) AS has_non_admin_create_audit
       FROM public.agent a
-     WHERE a.workspace_id = ws_rec.id
+     WHERE a.workspace_id = p_workspace_id
        AND a.classification_status = 'pending'
     ),
     verdicts AS (
@@ -641,7 +648,7 @@ BEGIN
              END,
              classified_at = now()
         FROM verdicts v
-       WHERE a.workspace_id = ws_rec.id
+       WHERE a.workspace_id = p_workspace_id
          AND a.member_id = v.member_id
          AND v.next_status = 'classified'
          AND a.classification_status = 'pending'
@@ -651,7 +658,7 @@ BEGIN
       UPDATE public.agent a
          SET classification_pending_reason = v.next_pending_reason
         FROM verdicts v
-       WHERE a.workspace_id = ws_rec.id
+       WHERE a.workspace_id = p_workspace_id
          AND a.member_id = v.member_id
          AND v.next_status = 'pending'
          AND a.classification_status = 'pending'
@@ -661,11 +668,50 @@ BEGIN
     SELECT
       (SELECT count(*) FROM updated_classified),
       (SELECT count(*) FROM updated_pending)
-      INTO v_step_rows, v_step_pend;
+      INTO v_classified, v_pending;
 
-    v_classified := v_classified + v_step_rows;
-    v_pending := v_pending + v_step_pend;
-  END LOOP;
+  newly_classified := v_classified;
+  pending_marked := v_pending;
+  RETURN NEXT;
+END $$;
+
+-- 공간 목록 읽기 자리만 row_security=off(186 표준): 행 보안을 우회하지 못하는
+-- 역할에서는 FORCE RLS로 인해 조용히 0개로 끝나지 않고 오류로 멈춘다.
+-- 각 공간 행 처리는 원래 row_security 설정 아래에서 공간마다 app.workspace_id를
+-- 설정하고 위 함수를 부른다.
+DO $$
+DECLARE
+  v_prior_rls     text := pg_catalog.current_setting('row_security');
+  v_prior_ws      text := pg_catalog.current_setting('app.workspace_id', true);
+  v_workspace_ids uuid[];
+  v_ws_id         uuid;
+  v_total_ws      bigint := 0;
+  v_classified    bigint := 0;
+  v_pending       bigint := 0;
+  v_step_rows     bigint := 0;
+  v_step_pend     bigint := 0;
+BEGIN
+  PERFORM pg_catalog.set_config('row_security', 'off', true);
+  SELECT COALESCE(pg_catalog.array_agg(w.id ORDER BY w.id), ARRAY[]::uuid[])
+    INTO v_workspace_ids
+    FROM public.workspace w;
+  PERFORM pg_catalog.set_config('row_security', v_prior_rls, true);
+
+  IF pg_catalog.cardinality(v_workspace_ids) > 0 THEN
+    FOREACH v_ws_id IN ARRAY v_workspace_ids LOOP
+      v_total_ws := v_total_ws + 1;
+      PERFORM pg_catalog.set_config('app.workspace_id', v_ws_id::text, true);
+      SELECT b.newly_classified, b.pending_marked
+        INTO v_step_rows, v_step_pend
+        FROM public.backfill_workspace_agent_classifications(v_ws_id) AS b;
+      v_classified := v_classified + v_step_rows;
+      v_pending := v_pending + v_step_pend;
+    END LOOP;
+  END IF;
+
+  IF v_prior_ws IS NOT NULL AND v_prior_ws <> '' THEN
+    PERFORM pg_catalog.set_config('app.workspace_id', v_prior_ws, true);
+  END IF;
 
   RAISE NOTICE '203 agent classification backfill: workspaces=% newly_classified=% pending_marked=%',
     v_total_ws, v_classified, v_pending;

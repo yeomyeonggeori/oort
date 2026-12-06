@@ -147,7 +147,9 @@ fn requested_owner_only(
 
 /// #6470 (ADR-0229 R01 · R02): closed classification for hosted connection
 /// creation. Defaults to `personal` for `owner_only` subscription agents and
-/// `team` otherwise; refuses contradictory `owner_only` + `team`.
+/// `team` otherwise; refuses both contradictory pairs (`owner_only` + `team`,
+/// `workspace` + `personal`) with closed 400 codes so no new agent starts as
+/// `personal` with `workspace` invocation scope.
 fn requested_hosted_classification(
     request: &CreateHostedAgentConnectionRequest,
     owner_only: Option<momo_agent::SubscriptionHarness>,
@@ -164,8 +166,17 @@ fn requested_hosted_classification(
             .ok_or_else(|| ApiError::bad_request("classification must be one of personal, team"))?,
     };
     if owner_only.is_some() && classification == momo_agent::AgentClassification::Team {
-        return Err(ApiError::bad_request(
+        return Err(ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            momo_agent::CODE_OWNER_ONLY_REQUIRES_PERSONAL_CLASSIFICATION,
             "owner_only subscription agent must have personal classification",
+        ));
+    }
+    if owner_only.is_none() && classification == momo_agent::AgentClassification::Personal {
+        return Err(ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            momo_agent::CODE_PERSONAL_CLASSIFICATION_REQUIRES_OWNER_ONLY,
+            "personal classification requires invocationScope owner_only",
         ));
     }
     Ok(classification)
@@ -1408,7 +1419,7 @@ mod tests {
     }
 
     #[test]
-    fn requested_hosted_classification_defaults_by_scope_and_refuses_owner_only_team() {
+    fn requested_hosted_classification_defaults_by_scope_and_refuses_scope_mismatch() {
         let req = |scope: Option<&str>, harness: Option<&str>, class: Option<&str>| {
             CreateHostedAgentConnectionRequest {
                 display_name: "테스트".into(),
@@ -1424,6 +1435,11 @@ mod tests {
             momo_agent::AgentClassification::Team
         );
         assert_eq!(
+            requested_hosted_classification(&req(Some("workspace"), None, Some("team")), None)
+                .expect("explicit team"),
+            momo_agent::AgentClassification::Team
+        );
+        assert_eq!(
             requested_hosted_classification(
                 &req(Some("owner_only"), Some("codex"), None),
                 Some(momo_agent::SubscriptionHarness::Codex),
@@ -1432,18 +1448,34 @@ mod tests {
             momo_agent::AgentClassification::Personal
         );
         assert_eq!(
-            requested_hosted_classification(&req(None, None, Some("personal")), None)
-                .expect("explicit personal"),
-            momo_agent::AgentClassification::Personal
-        );
-        assert_eq!(
             requested_hosted_classification(
-                &req(Some("owner_only"), Some("codex"), Some("team")),
+                &req(Some("owner_only"), Some("codex"), Some("personal")),
                 Some(momo_agent::SubscriptionHarness::Codex),
             )
-            .expect_err("contradictory owner_only + team")
-            .status,
-            StatusCode::BAD_REQUEST
+            .expect("explicit personal for owner_only"),
+            momo_agent::AgentClassification::Personal
+        );
+        // Workspace scope + personal classification is refused with closed 400 code.
+        for scope in [None, Some("workspace")] {
+            let err = requested_hosted_classification(&req(scope, None, Some("personal")), None)
+                .expect_err("workspace + personal must be refused");
+            assert_eq!(err.status, StatusCode::BAD_REQUEST, "{scope:?}");
+            assert_eq!(
+                err.code,
+                Some(momo_agent::CODE_PERSONAL_CLASSIFICATION_REQUIRES_OWNER_ONLY),
+                "{scope:?}"
+            );
+        }
+        // Owner-only scope + team classification is refused with closed 400 code.
+        let owner_only_team = requested_hosted_classification(
+            &req(Some("owner_only"), Some("codex"), Some("team")),
+            Some(momo_agent::SubscriptionHarness::Codex),
+        )
+        .expect_err("contradictory owner_only + team");
+        assert_eq!(owner_only_team.status, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            owner_only_team.code,
+            Some(momo_agent::CODE_OWNER_ONLY_REQUIRES_PERSONAL_CLASSIFICATION)
         );
         assert_eq!(
             requested_hosted_classification(&req(None, None, Some("pending")), None)

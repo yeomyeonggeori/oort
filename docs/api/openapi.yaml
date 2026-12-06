@@ -5130,7 +5130,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/CreateAgentResponse"
         "400":
-          description: Invalid identity, owner, endpoint, config, or credential-shaped input.
+          description: >-
+            Invalid identity, owner, endpoint, config, credential-shaped input,
+            or classification (`classification: personal` returns 400 with code
+            `personal_classification_requires_owner_only` because this route
+            creates workspace-scoped server agents).
           content:
             application/json:
               schema:
@@ -5381,7 +5385,7 @@ paths:
             Cache-Control: {required: true, schema: {type: string, enum: [no-store]}}
             Pragma: {required: true, schema: {type: string, enum: [no-cache]}}
           content: {application/json: {schema: {$ref: "#/components/schemas/CreateHostedAgentConnectionResponse"}}}
-        "400": {description: Invalid closed input, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "400": {description: "Invalid closed input or scope/classification mismatch (`personal` with workspace scope returns `personal_classification_requires_owner_only`; `team` with `owner_only` scope returns `owner_only_requires_personal_classification`)", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {description: Human workspace owner/admin required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "409": {description: Handle already exists, or invocationScope owner_only while subscription agents are disabled on this server (ADR-0193 D6), content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
@@ -21842,8 +21846,7 @@ components:
           type: string
           format: uuid
           description: >-
-            Optional active human owner in this workspace; defaults to the
-            caller. For `classification: personal`, must be omitted or equal
+            Optional active human co-managing owner in this workspace; defaults
             to the caller.
         classification:
           $ref: "#/components/schemas/AgentClassification"

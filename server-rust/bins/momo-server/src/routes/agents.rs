@@ -58,8 +58,9 @@ use momo_agent::{
     load_agent_profile_in_tx, normalized_model, normalized_system_prompt,
     set_agent_model_source_in_tx, set_agent_paused_in_tx, set_agent_thread_reply_wake_in_tx,
     upsert_agent_profile_in_tx, validate_agent_profile, validated_config, AgentClassification,
-    AgentCreation, AgentProfile, AgentProfileSpec, AgentSpecInvalid, ModelSource, NewAgentMember,
-    RegistrationCallerRole, RegistrationRefusal,
+    AgentCreation, AgentProfile, AgentProfileSpec, AgentRegistrationPlan, AgentSpecInvalid,
+    ModelSource, NewAgentMember, RegistrationCallerRole, RegistrationRefusal,
+    CODE_PERSONAL_CLASSIFICATION_REQUIRES_OWNER_ONLY,
 };
 use momo_auth::{is_hosted_agent_activated_in_tx, Principal, HOSTED_CONNECTION_MANAGED_CODE};
 use momo_db::audit::{write_audit, AuditEntry};
@@ -119,8 +120,8 @@ fn parse_model_source(raw: &str) -> Result<ModelSource, ApiError> {
         .ok_or_else(|| ApiError::bad_request("modelSource must be one of agent, instance_default"))
 }
 
-/// #6470 (ADR-0229 R01 · R02): closed registration classification, defaulting
-/// to `team` when omitted to preserve existing admin creation callers.
+/// #6470: closed registration classification, defaulting to `team` when
+/// omitted so existing admin callers keep working unchanged.
 fn parse_requested_classification(raw: Option<&str>) -> Result<AgentClassification, ApiError> {
     match raw {
         None => Ok(AgentClassification::Team),
@@ -143,17 +144,29 @@ fn registration_refusal_error(refusal: RegistrationRefusal) -> ApiError {
         RegistrationRefusal::WorkspaceAdminRequired => {
             ApiError::forbidden("workspace admin required")
         }
-        RegistrationRefusal::NonGuestMemberRequired => ApiError::coded(
-            StatusCode::FORBIDDEN,
-            "personal_agent_guest_forbidden",
-            "non-guest workspace member required to register a personal agent",
-        ),
-        RegistrationRefusal::ProxyPersonalRegistrationForbidden => ApiError::coded(
-            StatusCode::FORBIDDEN,
-            "personal_agent_proxy_registration_forbidden",
-            "cannot register a personal agent on behalf of another member",
+        RegistrationRefusal::PersonalRequiresOwnerOnlyRoute => ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            CODE_PERSONAL_CLASSIFICATION_REQUIRES_OWNER_ONLY,
+            "personal classification requires an owner-only agent registration route",
         ),
     }
+}
+
+/// Preserves the pre-#6470 workspace-admin gate for all callers and refuses
+/// `classification: personal` on this workspace-scoped server-agent route.
+fn authorize_create_request(
+    role: Option<WorkspaceRole>,
+    actor_member_id: Uuid,
+    requested_classification: AgentClassification,
+    requested_owner_human_id: Option<Uuid>,
+) -> Result<AgentRegistrationPlan, ApiError> {
+    authorize_agent_registration(
+        role.map(registration_caller_role),
+        actor_member_id,
+        requested_classification,
+        requested_owner_human_id,
+    )
+    .map_err(registration_refusal_error)
 }
 
 /// Validate a profile body. `omitted_tools` is what an absent `enabledTools`
@@ -236,14 +249,14 @@ pub async fn create(
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 let role = active_workspace_role(conn, workspace_id, actor_member_id).await?;
-                let plan = match authorize_agent_registration(
-                    role.map(registration_caller_role),
+                let plan = match authorize_create_request(
+                    role,
                     actor_member_id,
                     requested_classification,
                     requested_owner_human_id,
                 ) {
                     Ok(plan) => plan,
-                    Err(refusal) => return Ok(Err(registration_refusal_error(refusal))),
+                    Err(error) => return Ok(Err(error)),
                 };
                 if is_handle_banned_in_tx(conn, &handle).await? {
                     return Ok(Err(ApiError::forbidden(
@@ -324,24 +337,19 @@ pub async fn create(
                     }
                 }
 
-                // ADR-0185 D-C (c2): first native team agent that can speak kicks off
-                // the owner. `#general` membership is only the opener speaker; a personal
-                // registration never auto-joins `#general` as the workspace greeter.
+                // ADR-0185 D-C (c2): first native agent that can speak kicks off
+                // the owner. `#general` membership is only the opener speaker.
                 let channel_memberships_created =
-                    if input.registration.classification == AgentClassification::Team {
-                        crate::routes::welcome::enqueue_owner_welcome_kickoff_in_tx(
-                            conn,
-                            workspace_id,
-                            Some(agent.id),
-                            gateway_enabled,
-                            hosted_delivery_enabled,
-                            subscription_agents_enabled,
-                            claude_subscription_agents_enabled,
-                        )
-                        .await?
-                    } else {
-                        0
-                    };
+                    crate::routes::welcome::enqueue_owner_welcome_kickoff_in_tx(
+                        conn,
+                        workspace_id,
+                        Some(agent.id),
+                        gateway_enabled,
+                        hosted_delivery_enabled,
+                        subscription_agents_enabled,
+                        claude_subscription_agents_enabled,
+                    )
+                    .await?;
 
                 write_audit(
                     conn,
@@ -1132,21 +1140,76 @@ mod tests {
     }
 
     #[test]
-    fn registration_refusal_maps_guest_and_proxy_to_403_errors() {
-        let guest_err = registration_refusal_error(RegistrationRefusal::NonGuestMemberRequired);
-        assert_eq!(guest_err.status, StatusCode::FORBIDDEN);
-        assert_eq!(guest_err.code, Some("personal_agent_guest_forbidden"));
+    fn create_agent_authorization_requires_admin_403_for_any_classification_and_refuses_admin_personal_400(
+    ) {
+        let admin = Uuid::from_u128(1);
+        let member = Uuid::from_u128(2);
+        let guest = Uuid::from_u128(3);
 
-        let proxy_err =
-            registration_refusal_error(RegistrationRefusal::ProxyPersonalRegistrationForbidden);
-        assert_eq!(proxy_err.status, StatusCode::FORBIDDEN);
+        // Non-admin callers (member, guest, non-member) always get the existing
+        // 403 regardless of requested classification (omitted/team/personal).
+        for (role, actor) in [
+            (Some(WorkspaceRole::Member), member),
+            (Some(WorkspaceRole::Guest), guest),
+            (None, member),
+        ] {
+            for raw in [None, Some("team"), Some("personal")] {
+                let class = parse_requested_classification(raw).expect("valid closed token");
+                let err = authorize_create_request(role, actor, class, None)
+                    .expect_err("non-admin must be refused");
+                assert_eq!(err.status, StatusCode::FORBIDDEN, "{role:?} {raw:?}");
+                assert_eq!(err.code, None, "{role:?} {raw:?}");
+                assert_eq!(err.message, "workspace admin required", "{role:?} {raw:?}");
+            }
+        }
+
+        // Admin requesting `personal` on this workspace-scoped server-agent route
+        // gets a closed-code 400 (both self and proxy ownerHumanId).
+        for role in [WorkspaceRole::Owner, WorkspaceRole::Admin] {
+            for target_owner in [None, Some(admin), Some(member)] {
+                let err = authorize_create_request(
+                    Some(role),
+                    admin,
+                    AgentClassification::Personal,
+                    target_owner,
+                )
+                .expect_err("server agent route refuses personal");
+                assert_eq!(err.status, StatusCode::BAD_REQUEST, "{role:?}");
+                assert_eq!(
+                    err.code,
+                    Some(CODE_PERSONAL_CLASSIFICATION_REQUIRES_OWNER_ONLY),
+                    "{role:?}"
+                );
+            }
+        }
+
+        // Admin requesting `team` (explicit or omitted default) succeeds.
+        let plan_default = authorize_create_request(
+            Some(WorkspaceRole::Admin),
+            admin,
+            parse_requested_classification(None).expect("default"),
+            None,
+        )
+        .expect("admin default team");
+        assert_eq!(plan_default.owner_human_id, admin);
         assert_eq!(
-            proxy_err.code,
-            Some("personal_agent_proxy_registration_forbidden")
+            plan_default.metadata.classification,
+            AgentClassification::Team
         );
+        assert_eq!(plan_default.metadata.co_managing_owner_id, Some(admin));
 
-        let admin_err = registration_refusal_error(RegistrationRefusal::WorkspaceAdminRequired);
-        assert_eq!(admin_err.status, StatusCode::FORBIDDEN);
-        assert_eq!(admin_err.message, "workspace admin required");
+        let plan_explicit = authorize_create_request(
+            Some(WorkspaceRole::Owner),
+            admin,
+            parse_requested_classification(Some("team")).expect("team"),
+            Some(member),
+        )
+        .expect("owner explicit team");
+        assert_eq!(plan_explicit.owner_human_id, member);
+        assert_eq!(
+            plan_explicit.metadata.classification,
+            AgentClassification::Team
+        );
+        assert_eq!(plan_explicit.metadata.co_managing_owner_id, Some(member));
     }
 }

@@ -247,6 +247,37 @@ fn roster_status_scope(
     }
 }
 
+/// Apply agent read facts and guest-viewer redaction to one roster row.
+///
+/// Security review F2 & #6470 M5: a guest sees only what it shares. Liveness is
+/// never shown to guests, and when the owner is not itself on the guest's
+/// roster, `owner`, `personal_agent`, `execution_place`, and `auth_location`
+/// are all cleared together so hidden owner or execution-place details are not
+/// disclosed through the additive read fields.
+fn apply_agent_roster_facts(
+    dto: &mut RosterMemberDto,
+    facts: &momo_agent::AgentReadFacts,
+    viewer: Uuid,
+    viewer_is_guest: bool,
+    visible_member_ids: &HashSet<Uuid>,
+    claude_enabled: bool,
+) {
+    dto.apply_read_facts(facts, claude_enabled);
+    dto.apply_personal_facts(facts, viewer);
+    if viewer_is_guest {
+        dto.host_online = None;
+        let owner_visible = dto.owner.as_ref().is_some_and(|owner| {
+            Uuid::parse_str(&owner.id).is_ok_and(|id| visible_member_ids.contains(&id))
+        });
+        if !owner_visible {
+            dto.owner = None;
+            dto.personal_agent = None;
+            dto.execution_place = None;
+            dto.auth_location = None;
+        }
+    }
+}
+
 pub async fn roster(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -314,6 +345,7 @@ pub async fn roster(
         .iter()
         .filter(|member| member.kind == MemberKind::Agent && member.status == "active")
         .count();
+    let visible_member_ids: HashSet<Uuid> = members.iter().map(|m| m.id).collect();
     Ok(Json(WorkspaceRosterResponse {
         members: members
             .iter()
@@ -321,21 +353,14 @@ pub async fn roster(
                 let mut dto = roster_dto(member);
                 apply_availability(&mut dto, member, connected.as_ref());
                 if let Some(facts) = facts.iter().find(|f| f.agent_member_id == member.id) {
-                    dto.apply_read_facts(facts, claude_enabled);
-                    dto.apply_personal_facts(facts, viewer);
-                    // Security review F2: a guest sees only what it shares. The
-                    // owner's id and name are shown only when the owner is itself on
-                    // the guest's roster, and liveness is not shown to guests at all.
-                    if viewer_is_guest {
-                        dto.host_online = None;
-                        let owner_visible = dto.owner.as_ref().is_some_and(|owner| {
-                            members.iter().any(|m| m.id.to_string() == owner.id)
-                        });
-                        if !owner_visible {
-                            dto.owner = None;
-                            dto.personal_agent = None;
-                        }
-                    }
+                    apply_agent_roster_facts(
+                        &mut dto,
+                        facts,
+                        viewer,
+                        viewer_is_guest,
+                        &visible_member_ids,
+                        claude_enabled,
+                    );
                 }
                 dto
             })
@@ -631,17 +656,20 @@ mod tests {
         );
     }
 
-    /// #6470 (Acceptance #7): additive classification/execution-place fields
-    /// carry only closed enum tokens and never add an owner's name or UUID to
-    /// a guest-visible roster row.
+    /// #6470 (Acceptance #7 · M5 · L1): exercises the production
+    /// `apply_agent_roster_facts` path directly and asserts that when an agent's
+    /// owner is hidden from a guest viewer, `owner`, `personalAgent`,
+    /// `hostOnline`, `executionPlace`, and `authLocation` are all omitted while
+    /// non-guest viewers (and guests who share a room with the owner) still
+    /// receive `executionPlace` and `authLocation`.
     #[test]
-    fn guest_roster_additive_fields_carry_zero_owner_name_or_id() {
+    fn guest_roster_hides_execution_place_and_auth_location_when_owner_is_not_visible() {
         let owner_id = Uuid::from_u128(0xABCD_1234);
         let owner_name = "비공개주인이름";
         let viewer_guest = Uuid::from_u128(0x9999);
+        let viewer_member = Uuid::from_u128(0x8888);
         let mut agent_row = member(MemberKind::Agent);
         agent_row.owner_human_id = None;
-        let mut dto = roster_dto(&agent_row);
         let facts = momo_agent::AgentReadFacts {
             agent_member_id: agent_row.id,
             brain: momo_agent::AgentBrain::Subscription,
@@ -663,36 +691,69 @@ mod tests {
             },
             co_managing_owner_id: Some(owner_id),
         };
-        dto.apply_read_facts(&facts, true);
-        dto.apply_personal_facts(&facts, viewer_guest);
-        // Mirror the guest-narrowing guard when owner is not on the guest's roster.
-        dto.host_online = None;
-        dto.owner = None;
-        dto.personal_agent = None;
 
-        let wire = serde_json::to_value(&dto).expect("serialize");
+        // 1. Guest whose visible roster does NOT include the owner:
+        //    owner, personalAgent, hostOnline, executionPlace, authLocation are all omitted.
+        let guest_visible_without_owner = HashSet::from([viewer_guest, agent_row.id]);
+        let mut guest_hidden = roster_dto(&agent_row);
+        apply_agent_roster_facts(
+            &mut guest_hidden,
+            &facts,
+            viewer_guest,
+            true,
+            &guest_visible_without_owner,
+            true,
+        );
+        let wire = serde_json::to_value(&guest_hidden).expect("serialize");
         assert_eq!(wire["classification"], "personal");
         assert_eq!(wire["classificationStatus"], "classified");
-        assert_eq!(wire["executionPlace"], "local_machine");
-        assert_eq!(wire["authLocation"], "local_device");
-        for key in [
-            "classification",
-            "classificationStatus",
-            "executionPlace",
-            "authLocation",
-        ] {
-            let text = wire[key].to_string();
-            assert!(
-                !text.contains(owner_name),
-                "owner name leaked in {key}: {text}"
-            );
-            assert!(
-                !text.contains(&owner_id.to_string()),
-                "owner id leaked in {key}: {text}"
-            );
-        }
         assert!(wire.get("owner").is_none(), "{wire}");
         assert!(wire.get("personalAgent").is_none(), "{wire}");
         assert!(wire.get("hostOnline").is_none(), "{wire}");
+        assert!(
+            wire.get("executionPlace").is_none(),
+            "guest without visible owner must not see executionPlace: {wire}"
+        );
+        assert!(
+            wire.get("authLocation").is_none(),
+            "guest without visible owner must not see authLocation: {wire}"
+        );
+        let serialized = wire.to_string();
+        assert!(!serialized.contains(owner_name), "{serialized}");
+        assert!(!serialized.contains(&owner_id.to_string()), "{serialized}");
+
+        // 2. Guest whose visible roster DOES include the owner:
+        //    executionPlace/authLocation stay visible, while hostOnline remains hidden.
+        let guest_visible_with_owner = HashSet::from([viewer_guest, agent_row.id, owner_id]);
+        let mut guest_shared = roster_dto(&agent_row);
+        apply_agent_roster_facts(
+            &mut guest_shared,
+            &facts,
+            viewer_guest,
+            true,
+            &guest_visible_with_owner,
+            true,
+        );
+        let shared_wire = serde_json::to_value(&guest_shared).expect("serialize");
+        assert!(shared_wire.get("owner").is_some(), "{shared_wire}");
+        assert!(shared_wire.get("hostOnline").is_none(), "{shared_wire}");
+        assert_eq!(shared_wire["executionPlace"], "local_machine");
+        assert_eq!(shared_wire["authLocation"], "local_device");
+
+        // 3. Regular workspace member sees all additive read fields.
+        let member_visible = HashSet::from([viewer_member, agent_row.id, owner_id]);
+        let mut member_dto = roster_dto(&agent_row);
+        apply_agent_roster_facts(
+            &mut member_dto,
+            &facts,
+            viewer_member,
+            false,
+            &member_visible,
+            true,
+        );
+        let member_wire = serde_json::to_value(&member_dto).expect("serialize");
+        assert_eq!(member_wire["executionPlace"], "local_machine");
+        assert_eq!(member_wire["authLocation"], "local_device");
+        assert_eq!(member_wire["hostOnline"], true);
     }
 }

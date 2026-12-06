@@ -213,23 +213,22 @@ pub async fn mark_personal_agent_in_tx(
     if attached {
         return Ok(MarkOutcome::ConnectionsRemain);
     }
+    // #6470 M2: never rewrite classification columns here. Newly created
+    // personal aliases already arrive classified as `personal` (`self_registration`)
+    // from `create_agent_identity_in_tx`, classified subscription rows keep
+    // their recorded provenance, and `pending` rows must remain pending until
+    // resolved through explicit human confirmation (ADR-0198 증보 3 D8) —
+    // including when the operator transition tool (`Transition::Convert`)
+    // invokes this helper.
     sqlx::query(
         "UPDATE agent \
             SET personal_agent = true, \
                 personal_disabled_at = NULL, \
-                classification = 'personal', \
-                classification_status = 'classified', \
-                classification_source = COALESCE(classification_source, 'self_registration'), \
-                classification_pending_reason = NULL, \
-                registered_by_member_id = COALESCE(registered_by_member_id, $3), \
-                co_managing_owner_id = NULL, \
-                classified_at = COALESCE(classified_at, now()), \
                 updated_at = now() \
           WHERE workspace_id = $1 AND member_id = $2",
     )
     .bind(workspace_id)
     .bind(agent_member_id)
-    .bind(owner_member_id)
     .execute(&mut *conn)
     .await?;
     Ok(MarkOutcome::Marked)

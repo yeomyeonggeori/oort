@@ -229,16 +229,15 @@ pub use card_suggest::{
     SUGGESTABLE_COMMANDS,
 };
 pub use classification::{
-    authorize_agent_registration, classify_legacy_agent_row,
-    migrate_workspace_agent_classifications_in_tx, parse_stored_classification,
+    authorize_agent_registration, classify_legacy_agent_row, parse_stored_classification,
     pending_guard_allows, resolve_agent_axes, resolve_auth_location, resolve_execution_place,
     AgentAuthLocation, AgentAuthLocationInput, AgentAxisInput, AgentClassification,
     AgentClassificationStatus, AgentExecutionPlace, AgentInvocationScope, AgentReadAxes,
     AgentRegistrationMetadata, AgentRegistrationPlan, ClassificationPendingReason,
     ClassificationSource, LegacyAgentEvidence, LegacyClassificationDecision, PendingBlockedAction,
-    RegistrationCallerRole, RegistrationRefusal, WorkspaceClassificationMigrationReport,
-    COHOSTED_HERMES_BASE_URL, EXECUTION_MODE_DEDICATED_RUNNER, EXECUTION_MODE_HOSTED_DIAL_IN,
-    EXECUTION_MODE_MEMBER_HOST,
+    RegistrationCallerRole, RegistrationRefusal, CODE_OWNER_ONLY_REQUIRES_PERSONAL_CLASSIFICATION,
+    CODE_PERSONAL_CLASSIFICATION_REQUIRES_OWNER_ONLY, COHOSTED_HERMES_BASE_URL,
+    EXECUTION_MODE_DEDICATED_RUNNER, EXECUTION_MODE_HOSTED_DIAL_IN, EXECUTION_MODE_MEMBER_HOST,
 };
 pub use decider::{
     action_required_role, decider_gate, gate_plan, pinned_expression_subject, pinned_target_agent,
