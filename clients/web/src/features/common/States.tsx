@@ -217,6 +217,7 @@ export function InlineBanner({
   items,
   icon,
   actionLabel,
+  actionAriaLabel,
   onAction,
   actionBusy = false,
   actionClassName,
@@ -254,6 +255,8 @@ export function InlineBanner({
    */
   icon?: React.ReactNode;
   actionLabel?: string;
+  /** 보이는 글자(`actionLabel`)만으로 대상이 부족할 때(예: 「다시 시도」) 붙이는 접근 이름. 보이는 글자를 포함해야 한다. */
+  actionAriaLabel?: string;
   onAction?: () => void;
   /**
    * The action is running. `aria-busy` and a changed label, never `disabled`
@@ -353,6 +356,7 @@ export function InlineBanner({
           variant="outline"
           size="sm"
           className={actionClass}
+          aria-label={actionAriaLabel}
           aria-busy={actionBusy || undefined}
           onClick={onAction}
         >

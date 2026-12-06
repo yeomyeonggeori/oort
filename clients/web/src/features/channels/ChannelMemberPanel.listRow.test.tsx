@@ -203,6 +203,15 @@ describe("ChannelMemberPanel (#5800): 공용 목록 줄(StaticListRow) · 영어
     expect(sections.length).toBeGreaterThanOrEqual(4);
     for (const sec of sections) {
       expect(sec.querySelector('[data-list-surface="sheet"]')).not.toBeNull();
+      // #6486 AC1: 묶음 머리글 수가 다른 세 자리처럼 보통 굵기·숫자 글꼴의 별도 칸으로 선다.
+      const heading = sec.querySelector("h2")!;
+      const labelSpan = heading.firstElementChild as HTMLElement;
+      const countSpan = heading.querySelector<HTMLElement>("[data-numeric]");
+      expect(countSpan).not.toBeNull();
+      expect(countSpan!.className).toContain("font-normal");
+      expect(labelSpan.textContent).not.toMatch(/\d/);
+      const itemCount = sec.querySelectorAll('[data-testid="channel-member-item"]').length;
+      expect(countSpan!.textContent).toBe(String(itemCount));
     }
 
     const items = [...panel.querySelectorAll<HTMLElement>('[data-testid="channel-member-item"]')];
@@ -211,6 +220,22 @@ describe("ChannelMemberPanel (#5800): 공용 목록 줄(StaticListRow) · 영어
       expect(item.getAttribute("data-list-row-variant")).toBe("static");
       expect(item.firstElementChild?.tagName).toBe("DIV");
     }
+
+    // #6486 AC2: 사람 줄의 첫 층은 이름·짧은 표식(You), 둘째 층은 @핸들(상태가 없어도 비지 않는다).
+    const meRow = panel.querySelector<HTMLElement>(`[data-testid="channel-member-item"][data-member-id="${ME}"]`)!;
+    expect(meRow.querySelector('[data-testid="channel-member-self"]')?.textContent).toBe("You");
+    expect(meRow.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).toBe("none");
+    expect(meRow.querySelector('[data-testid="channel-member-now"]')?.textContent).toBe("@alex");
+    const offlineRow = panel.querySelector<HTMLElement>(
+      `[data-testid="channel-member-item"][data-member-id="${OFFLINE_USER}"]`
+    )!;
+    const offlineStack = offlineRow.firstElementChild!.children[1]!;
+    expect(offlineStack.children[0]?.textContent).toBe("Sam Lee");
+    expect(offlineStack.children[1]?.textContent).toBe("@sam");
+    const awayRow = panel.querySelector<HTMLElement>(
+      `[data-testid="channel-member-item"][data-member-id="${AWAY_USER}"]`
+    )!;
+    expect(awayRow.querySelector('[data-testid="channel-member-now"]')?.textContent).toBe("@mina·Away");
 
     // 영어 화면에 국면·생존·접속 낱말을 포함해 한글이 0건
     expect(panel.textContent ?? "").not.toMatch(/[가-힣]/);

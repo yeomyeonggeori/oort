@@ -4524,13 +4524,13 @@ export const catalog: MessageCatalog = {
   "auth.signIn.defaultWorkspaceHint": [
     {
       "type": 0,
-      "value": "Leave this blank to connect to the default workspace."
+      "value": "Enter a workspace name or ID. Leave this blank to connect to the default workspace."
     }
   ],
   "auth.signIn.invalidCredentials": [
     {
       "type": 0,
-      "value": "Incorrect email or password."
+      "value": "Your email, password, or workspace doesn't match."
     }
   ],
   "auth.signIn.link": [
@@ -4573,6 +4573,12 @@ export const catalog: MessageCatalog = {
       "value": "Access to this account is suspended. Contact a workspace admin."
     }
   ],
+  "auth.signIn.tooManyAttempts": [
+    {
+      "type": 0,
+      "value": "Too many attempts. Try again in a moment."
+    }
+  ],
   "auth.signIn.unmapped": [
     {
       "type": 0,
@@ -4604,19 +4610,25 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceId": [
     {
       "type": 0,
-      "value": "Workspace ID"
+      "value": "Workspace name or ID"
     }
   ],
   "auth.signIn.workspaceIdFormat": [
     {
       "type": 0,
-      "value": "That isn't a workspace ID. Leave it empty to connect to the default workspace."
+      "value": "That isn't a valid workspace name or ID. Leave it empty to connect to the default workspace."
     }
   ],
   "auth.signIn.workspaceIdOnceNotice": [
     {
       "type": 0,
       "value": "Copy the ID now. You won't be able to see it again after leaving this screen."
+    }
+  ],
+  "auth.signIn.workspacePlaceholder": [
+    {
+      "type": 0,
+      "value": "e.g. my-team or workspace ID"
     }
   ],
   "blocked.addMemberLater.offline": [
@@ -5653,6 +5665,16 @@ export const catalog: MessageCatalog = {
       "value": "Joining"
     }
   ],
+  "channels.browse.joiningAria": [
+    {
+      "type": 0,
+      "value": "Joining "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "channels.browse.joinNetwork": [
     {
       "type": 0,
@@ -5673,6 +5695,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "This channel is no longer in the channel browser."
+    }
+  ],
+  "channels.browse.joinRetryAria": [
+    {
+      "type": 0,
+      "value": "Try again to join "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "channels.browse.loadForbidden": [
@@ -5699,6 +5731,12 @@ export const catalog: MessageCatalog = {
       "value": "Load more"
     }
   ],
+  "channels.browse.loadMoreRetryAria": [
+    {
+      "type": 0,
+      "value": "Try again to load more channels"
+    }
+  ],
   "channels.browse.loadNetwork": [
     {
       "type": 0,
@@ -5713,6 +5751,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Couldn't load the channel list. Check your connection and try again."
+    }
+  ],
+  "channels.browse.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "Try again to load channels"
     }
   ],
   "channels.browse.loadUnsupported": [
@@ -5793,6 +5837,32 @@ export const catalog: MessageCatalog = {
       "value": "”."
     }
   ],
+  "channels.browse.noMatchJoinable": [
+    {
+      "type": 0,
+      "value": "No joinable public channel matches “"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "channels.browse.offline": [
     {
       "type": 0,
@@ -5845,6 +5915,26 @@ export const catalog: MessageCatalog = {
       "value": "Search by name or topic"
     }
   ],
+  "channels.browse.switchBusy": [
+    {
+      "type": 0,
+      "value": "Saving"
+    }
+  ],
+  "channels.browse.switchBusyAria": [
+    {
+      "type": 0,
+      "value": "Saving: show "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " in channel browser"
+    }
+  ],
   "channels.browse.switchForbidden": [
     {
       "type": 0,
@@ -5889,6 +5979,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Only public channels can be shown in the browser."
+    }
+  ],
+  "channels.browse.switchRetryAria": [
+    {
+      "type": 0,
+      "value": "Try again to show "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " in channel browser"
     }
   ],
   "channels.browse.switchShowAria": [
@@ -6827,10 +6931,22 @@ export const catalog: MessageCatalog = {
       "value": "Could not load the channel messages. Check your connection and try again."
     }
   ],
+  "channels.preview.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "Try again to load channel preview"
+    }
+  ],
   "channels.preview.notFound": [
     {
       "type": 0,
       "value": "This channel could not be found"
+    }
+  ],
+  "channels.preview.notFoundDetail": [
+    {
+      "type": 0,
+      "value": "This channel may have been archived or renamed."
     }
   ],
   "channels.preview.openHint": [
@@ -6899,6 +7015,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "The name of the general channel can't be changed."
+    }
+  ],
+  "channels.rename.generalReserved": [
+    {
+      "type": 0,
+      "value": "Other channels can't be renamed to general."
     }
   ],
   "channels.rename.generic": [
@@ -10409,6 +10531,150 @@ export const catalog: MessageCatalog = {
       "value": "Save"
     }
   ],
+  "common.calendar.dateLabel": [
+    {
+      "type": 0,
+      "value": "Date"
+    }
+  ],
+  "common.calendar.galleryDisabled": [
+    {
+      "type": 0,
+      "value": "Disabled"
+    }
+  ],
+  "common.calendar.galleryError": [
+    {
+      "type": 0,
+      "value": "Error border"
+    }
+  ],
+  "common.calendar.galleryHeading": [
+    {
+      "type": 0,
+      "value": "Calendar and time picker"
+    }
+  ],
+  "common.calendar.galleryNormal": [
+    {
+      "type": 0,
+      "value": "Default"
+    }
+  ],
+  "common.calendar.galleryNote": [
+    {
+      "type": 0,
+      "value": "App-drawn calendar grid and 30-minute time list. Dates and times outside the range are dimmed and disabled."
+    }
+  ],
+  "common.calendar.nextMonth": [
+    {
+      "type": 0,
+      "value": "Next month"
+    }
+  ],
+  "common.calendar.prevMonth": [
+    {
+      "type": 0,
+      "value": "Previous month"
+    }
+  ],
+  "common.calendar.timeLabel": [
+    {
+      "type": 0,
+      "value": "Time"
+    }
+  ],
+  "common.calendar.timeList": [
+    {
+      "type": 0,
+      "value": "Time options"
+    }
+  ],
+  "common.galleryTabs.attention": [
+    {
+      "type": 0,
+      "value": "Tab with attention dot"
+    }
+  ],
+  "common.galleryTabs.heading": [
+    {
+      "type": 0,
+      "value": "Underline tabs"
+    }
+  ],
+  "common.galleryTabs.hovered": [
+    {
+      "type": 0,
+      "value": "Hovered tab"
+    }
+  ],
+  "common.galleryTabs.narrow320": [
+    {
+      "type": 0,
+      "value": "Narrow 320"
+    }
+  ],
+  "common.galleryTabs.narrow580": [
+    {
+      "type": 0,
+      "value": "Narrow 580"
+    }
+  ],
+  "common.galleryTabs.navLabel": [
+    {
+      "type": 0,
+      "value": "Admin tabs specimen"
+    }
+  ],
+  "common.galleryTabs.selected": [
+    {
+      "type": 0,
+      "value": "Selected tab"
+    }
+  ],
+  "common.galleryTabs.tabAgents": [
+    {
+      "type": 0,
+      "value": "Agents"
+    }
+  ],
+  "common.galleryTabs.tabExternal": [
+    {
+      "type": 0,
+      "value": "External connections"
+    }
+  ],
+  "common.galleryTabs.tabMemory": [
+    {
+      "type": 0,
+      "value": "Memory"
+    }
+  ],
+  "common.galleryTabs.tabModels": [
+    {
+      "type": 0,
+      "value": "Models and keys"
+    }
+  ],
+  "common.galleryTabs.tabOverview": [
+    {
+      "type": 0,
+      "value": "Overview"
+    }
+  ],
+  "common.galleryTabs.tabPersonal": [
+    {
+      "type": 0,
+      "value": "My tools"
+    }
+  ],
+  "common.galleryTabs.trailing": [
+    {
+      "type": 0,
+      "value": "Trailing tab"
+    }
+  ],
   "common.invitation.received": [
     {
       "type": 1,
@@ -10491,6 +10757,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Sending"
+    }
+  ],
+  "common.tabs.needsAttention": [
+    {
+      "type": 0,
+      "value": "Needs attention"
     }
   ],
   "connect.language.close": [
@@ -10619,6 +10891,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Sign in with your team’s server address."
+    }
+  ],
+  "connect.phoneSignIn.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "Another workspace"
     }
   ],
   "connect.phoneSignIn.requestAddress": [
@@ -20078,6 +20356,120 @@ export const catalog: MessageCatalog = {
       "value": "Checked again, but the signing setting still couldn’t be read."
     }
   ],
+  "myTools.installOnly.geminiDetail": [
+    {
+      "type": 0,
+      "value": "Checks installation on this computer only. See the official guide for using Gemini CLI with an API key."
+    }
+  ],
+  "myTools.installOnly.geminiGuide": [
+    {
+      "type": 0,
+      "value": "Open API key guide"
+    }
+  ],
+  "myTools.installOnly.grokDetail": [
+    {
+      "type": 0,
+      "value": "Checks installation on this computer only. Login status is not checked."
+    }
+  ],
+  "myTools.installOnly.grokGuide": [
+    {
+      "type": 0,
+      "value": "Open official guide"
+    }
+  ],
+  "myTools.installOnly.openFailed": [
+    {
+      "type": 0,
+      "value": "Could not open the official guide in your browser."
+    }
+  ],
+  "myTools.installOnly.webNote": [
+    {
+      "type": 0,
+      "value": "Check installation status in the desktop app."
+    }
+  ],
+  "myTools.rescan.button": [
+    {
+      "type": 0,
+      "value": "Scan again"
+    }
+  ],
+  "myTools.rescan.scanning": [
+    {
+      "type": 0,
+      "value": "Scanning"
+    }
+  ],
+  "myTools.rescan.statusDone": [
+    {
+      "type": 0,
+      "value": "Checked all four tools again."
+    }
+  ],
+  "myTools.rescan.statusReady": [
+    {
+      "type": 0,
+      "value": "Checked four tools on this computer."
+    }
+  ],
+  "myTools.rescan.statusScanning": [
+    {
+      "type": 0,
+      "value": "Checking four tools on this computer."
+    }
+  ],
+  "myTools.status.checking": [
+    {
+      "type": 0,
+      "value": "Checking"
+    }
+  ],
+  "myTools.status.installed": [
+    {
+      "type": 0,
+      "value": "Installed"
+    }
+  ],
+  "myTools.status.needsCheck": [
+    {
+      "type": 0,
+      "value": "Needs check"
+    }
+  ],
+  "myTools.status.notInstalled": [
+    {
+      "type": 0,
+      "value": "Not installed"
+    }
+  ],
+  "myTools.tool.geminiMark": [
+    {
+      "type": 0,
+      "value": "Ge"
+    }
+  ],
+  "myTools.tool.geminiName": [
+    {
+      "type": 0,
+      "value": "Gemini CLI"
+    }
+  ],
+  "myTools.tool.grokMark": [
+    {
+      "type": 0,
+      "value": "G"
+    }
+  ],
+  "myTools.tool.grokName": [
+    {
+      "type": 0,
+      "value": "Grok Build"
+    }
+  ],
   "notifications.action.messagePlaceholder": [
     {
       "type": 0,
@@ -26842,6 +27234,28 @@ export const catalog: MessageCatalog = {
       "value": "You're offline, so this isn't available right now. Try again once you're connected."
     }
   ],
+  "scheduled.dialog.presetAria": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
   "scheduled.dialog.preview": [
     {
       "type": 0,
@@ -26850,6 +27264,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "when"
+    }
+  ],
+  "scheduled.dialog.quickPresets": [
+    {
+      "type": 0,
+      "value": "Quick times"
     }
   ],
   "scheduled.dialog.saving": [
@@ -37267,6 +37687,48 @@ export const catalog: MessageCatalog = {
       "type": 2,
       "value": "count",
       "style": null
+    }
+  ],
+  "timeline.memberPanel.headingAgents": [
+    {
+      "type": 0,
+      "value": "Agents"
+    }
+  ],
+  "timeline.memberPanel.headingOffline": [
+    {
+      "type": 0,
+      "value": "Offline"
+    }
+  ],
+  "timeline.memberPanel.headingOnline": [
+    {
+      "type": 0,
+      "value": "Online"
+    }
+  ],
+  "timeline.memberPanel.headingOtherAgents": [
+    {
+      "type": 0,
+      "value": "Other agents"
+    }
+  ],
+  "timeline.memberPanel.headingPeople": [
+    {
+      "type": 0,
+      "value": "Presence unknown"
+    }
+  ],
+  "timeline.memberPanel.headingSuspended": [
+    {
+      "type": 0,
+      "value": "Access suspended"
+    }
+  ],
+  "timeline.memberPanel.headingWorking": [
+    {
+      "type": 0,
+      "value": "Working agents"
     }
   ],
   "timeline.memberPanel.listLabel": [

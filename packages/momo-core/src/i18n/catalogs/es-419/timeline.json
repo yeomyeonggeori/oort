@@ -10,5 +10,12 @@
   "timeline.memberPanel.phaseClaimed": "Tomado",
   "timeline.memberPanel.phaseWorking": "Trabajando",
   "timeline.memberPanel.phaseApproval": "Requiere aprobación",
-  "timeline.memberPanel.phasePaused": "En pausa"
+  "timeline.memberPanel.phasePaused": "En pausa",
+  "timeline.memberPanel.headingWorking": "Agentes trabajando",
+  "timeline.memberPanel.headingAgents": "Agentes",
+  "timeline.memberPanel.headingOtherAgents": "Otros agentes",
+  "timeline.memberPanel.headingOnline": "En línea",
+  "timeline.memberPanel.headingPeople": "Presencia desconocida",
+  "timeline.memberPanel.headingOffline": "Desconectado",
+  "timeline.memberPanel.headingSuspended": "Acceso suspendido"
 }

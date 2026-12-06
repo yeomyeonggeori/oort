@@ -335,10 +335,15 @@ describe("채널 멤버 패널의 「지금」 (#5686)", () => {
     const byeolbit = rowOf(BYEOLBIT)!;
     expect(byeolbit.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).toBe("liveness");
 
-    // 사람: 상태 글, 자리 비움은 낱말로, 온라인·오프라인은 머리가 말한다(점의 낱말과 같은 「온라인」「오프라인」)
+    // 사람(#6486): 첫 층은 이름·짧은 표식(「나」), 둘째 층은 @핸들(상태가 있으면 @핸들 · 상태 글 또는 자리 비움).
+    // 온라인·오프라인은 머리가 말한다(점의 낱말과 같은 「온라인」「오프라인」).
+    expect(rowOf(ME)!.querySelector('[data-testid="channel-member-self"]')?.textContent).toBe("나");
+    expect(rowOf(ME)!.querySelector('[data-testid="channel-member-now"]')?.textContent).toBe("@dohyun");
+    expect(rowOf(SEOYEON)!.querySelector('[data-testid="channel-member-handle"]')?.textContent).toBe("@seoyeon");
     expect(rowOf(SEOYEON)!.querySelector('[data-testid="custom-status-text"]')?.textContent).toBe("회의 중");
-    expect(rowOf(JUNHO)!.querySelector('[data-testid="channel-member-now"]')?.textContent).toBe("자리 비움");
+    expect(rowOf(JUNHO)!.querySelector('[data-testid="channel-member-now"]')?.textContent).toBe("@junho·자리 비움");
     expect(rowOf(YUNA)!.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).toBe("none");
+    expect(rowOf(YUNA)!.querySelector('[data-testid="channel-member-now"]')?.textContent).toBe("@yuna");
     expect(rowOf(YUNA)!.querySelector(".sr-only")?.textContent).toBe("최유나, @yuna, 오프라인");
   });
 

@@ -371,6 +371,7 @@ const CONTROL_PRIMITIVES = [
   "select.tsx",
   "slider.tsx",
   "switch.tsx",
+  "underline-tabs.tsx",
 ] as const;
 
 /**
@@ -379,6 +380,7 @@ const CONTROL_PRIMITIVES = [
  * 컨테이너라 정당하다"*.)
  */
 const CONTAINER_PRIMITIVES = [
+  "calendar.tsx",
   "card.tsx",
   "confirm-dialog.tsx",
   "context-menu.tsx",

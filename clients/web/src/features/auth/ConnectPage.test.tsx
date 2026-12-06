@@ -714,7 +714,7 @@ describe("D1 로그인 한 화면 (#2809 OB2-3)", () => {
     });
   });
 
-  it("on a rejected sign-in: 당황, the error at the password field with the next step, and the password gone", async () => {
+  it("on a rejected sign-in: 당황, one uniform banner with no per-field red line, and the password gone (#6493)", async () => {
     setServerBase("https://team.example.com");
     login.mockRejectedValue(new ApiError(401, "invalid credentials"));
     const onLoggedIn = vi.fn();
@@ -722,19 +722,20 @@ describe("D1 로그인 한 화면 (#2809 OB2-3)", () => {
     fill("login-email", "jihu@dawn.example");
     fill("login-password", "wrong-horse");
     await submitForm();
-    await vi.waitFor(() => expect(q("login-password-error")).not.toBeNull());
+    await vi.waitFor(() => expect(q("login-error")).not.toBeNull());
     expect(guideExpression()).toBe("flustered");
     expect(guideLine()).toBe("들어가지 못했어요.");
     expect((q("login-password") as HTMLInputElement).value).toBe("");
     expect(focused()).toBe("login-password");
-    const error = q("login-password-error");
-    expect(error?.getAttribute("role")).toBe("alert");
-    expect(error?.textContent).toMatch(/다시 넣고/);
-    expect(q("login-password")?.getAttribute("aria-describedby")).toBe("connect-password-error");
-    expect(q("login-error")).toBeNull();
+    const error = q("login-error");
+    expect(error?.textContent).toBe("이메일, 비밀번호, 워크스페이스 가운데 맞지 않는 것이 있어요.");
+    expect(q("login-email-error")).toBeNull();
+    expect(q("login-password-error")).toBeNull();
+    expect(q("login-email")?.getAttribute("aria-invalid")).toBeNull();
+    expect(q("login-password")?.getAttribute("aria-invalid")).toBeNull();
     expect(onLoggedIn).not.toHaveBeenCalled();
     fill("login-password", "x");
-    expect(q("login-password-error")).toBeNull();
+    expect(q("login-error")).toBeNull();
     expect(guideExpression()).toBe("idle");
   });
 
@@ -807,10 +808,98 @@ describe("D1 로그인 한 화면 (#2809 OB2-3)", () => {
     click("login-workspace-toggle");
     const label = document.querySelector('label[for="connect-workspace"]')?.textContent ?? "";
     const fieldName = label.replace(/\s*\(선택\)\s*$/, "");
-    expect(fieldName).toBe("워크스페이스 ID");
+    expect(fieldName).toBe("워크스페이스 이름 또는 ID");
     expect(guide).toContain(`${fieldName} 칸`);
-    // 그 칸은 슬러그를 받는 칸이라고 말하지 않는다.
+    // 그 칸은 슬러그라는 기술 용어 대신 「이름 또는 ID」를 말한다.
     expect(label).not.toContain("슬러그");
+    const hint = document.querySelector("#connect-workspace-hint")?.textContent ?? "";
+    expect(hint).toContain("워크스페이스 이름 또는 ID");
+  });
+
+  it("shows the exact same 401 sentence for nonexistent name, non-member workspace, and wrong password (#6493)", async () => {
+    setServerBase("https://team.example.com");
+    const seen: string[] = [];
+    const cases: Array<[string, string, string]> = [
+      ["member@example.test", "secret-1", "no-such-team"],
+      ["member@example.test", "secret-1", "other-team"],
+      ["member@example.test", "wrong-pw", "existing-team"],
+    ];
+    mount();
+    click("login-workspace-toggle");
+    for (const [e, p, ws] of cases) {
+      login.mockRejectedValueOnce(new ApiError(401, "invalid credentials"));
+      fill("login-email", e);
+      fill("login-password", p);
+      fill("login-workspace", ws);
+      await submitForm();
+      await vi.waitFor(() => expect(q("login-error")).not.toBeNull());
+      seen.push(q("login-error")?.textContent ?? "");
+      expect(q("login-email")?.getAttribute("aria-invalid")).toBeNull();
+      expect(q("login-password")?.getAttribute("aria-invalid")).toBeNull();
+      expect(q("login-workspace")?.getAttribute("aria-invalid")).toBeNull();
+    }
+    expect(seen).toEqual([
+      "이메일, 비밀번호, 워크스페이스 가운데 맞지 않는 것이 있어요.",
+      "이메일, 비밀번호, 워크스페이스 가운데 맞지 않는 것이 있어요.",
+      "이메일, 비밀번호, 워크스페이스 가운데 맞지 않는 것이 있어요.",
+    ]);
+  });
+
+  it("sends typed workspace names verbatim without trimming/lowercasing, and keeps blank identical (#6493)", async () => {
+    setServerBase("https://team.example.com");
+    mount();
+    fill("login-email", "jihu@dawn.example");
+    fill("login-password", "correct-horse");
+    await submitForm();
+    await vi.waitFor(() => expect(login).toHaveBeenCalledTimes(1));
+    expect(login).toHaveBeenLastCalledWith("jihu@dawn.example", "correct-horse", "");
+
+    login.mockClear();
+    click("login-workspace-toggle");
+    fill("login-workspace", "  My-Team  ");
+    await submitForm();
+    await vi.waitFor(() => expect(login).toHaveBeenCalledTimes(1));
+    expect(login).toHaveBeenLastCalledWith("jihu@dawn.example", "correct-horse", "  My-Team  ");
+  });
+
+  it("does not block name-shaped workspace input, shows name-or-ID 400 copy, and shows 429 rate-limit copy (#6493)", async () => {
+    setServerBase("https://team.example.com");
+    mount();
+    click("login-workspace-toggle");
+    fill("login-email", "jihu@dawn.example");
+    fill("login-password", "correct-horse");
+    fill("login-workspace", "my-team-01");
+
+    login.mockRejectedValueOnce(
+      new ApiError(400, "workspace must be a workspace id (uuid) or a workspace name (lowercase)")
+    );
+    await submitForm();
+    await vi.waitFor(() => expect(q("login-error")).not.toBeNull());
+    expect(login).toHaveBeenCalledWith("jihu@dawn.example", "correct-horse", "my-team-01");
+    const err400 = q("login-error")?.textContent ?? "";
+    expect(err400).toContain("이름 또는 ID 형식");
+    expect(err400).not.toContain("워크스페이스 ID 형식");
+
+    login.mockRejectedValueOnce(new ApiError(429, "too many attempts"));
+    await submitForm();
+    await vi.waitFor(() =>
+      expect(q("login-error")?.textContent).toBe("시도가 너무 많아요. 잠시 뒤에 다시 해 보세요.")
+    );
+  });
+
+  it("sends zero requests and renders no workspace preview while typing in the workspace box (#6493)", () => {
+    setServerBase("https://team.example.com");
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    mount();
+    click("login-workspace-toggle");
+    for (const partial of ["m", "my", "my-", "my-team"]) {
+      fill("login-workspace", partial);
+    }
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(login).not.toHaveBeenCalled();
+    const fieldWrap = document.querySelector("#connect-workspace-field");
+    expect(fieldWrap?.querySelectorAll("img").length ?? 0).toBe(0);
+    fetchSpy.mockRestore();
   });
 });
 

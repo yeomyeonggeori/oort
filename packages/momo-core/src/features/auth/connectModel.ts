@@ -239,7 +239,14 @@ function unmappedMessage(
   return status >= 500 ? { key: "auth.failure.serverError" } : { key: clientError };
 }
 
-/** Sign-in failures. 401 and 403 carry the two answers a person can act on. */
+/**
+ * Sign-in failures (ADR-0227 D9, #6493).
+ *
+ * 401 collapses nonexistent workspace name, non-member workspace, and wrong
+ * password into one sentence (`auth.signIn.invalidCredentials`). 400 for a
+ * malformed workspace shape and 429 for rate limiting each keep their own
+ * sentence without probing workspace existence.
+ */
 export function signInFailureCopy(cause: unknown): ConnectFailure {
   const transport = transportFailure(cause);
   if (transport) return transport;
@@ -251,18 +258,23 @@ export function signInFailureCopy(cause: unknown): ConnectFailure {
       retryable: false,
     };
   }
-  // goal B13 R2 High 1. The server now refuses a `workspace` that was supplied
-  // and is not a workspace id, instead of parsing it, discarding it and signing
-  // the person into the demo workspace without a word. Keyed on the server's
-  // stable English wording — the same technique `joinFailureCopy` uses for 410 —
-  // rather than on the bare 400, because a body-shape rejection is also a 400
-  // and does not deserve this sentence.
+  // goal B13 R2 High 1 & ADR-0227 D9 (#6493). The server refuses a `workspace`
+  // whose shape is neither a workspace name (slug) nor a UUID. Keyed on the
+  // server's stable English wording rather than bare 400, because a body-shape
+  // rejection is also 400 and does not deserve this sentence.
   if (
     failure.status === 400 &&
     failure.message.toLowerCase().includes("workspace")
   ) {
     return {
       message: { key: "auth.signIn.workspaceIdFormat" },
+      suggestSignIn: false,
+      retryable: false,
+    };
+  }
+  if (failure.status === 429) {
+    return {
+      message: { key: "auth.signIn.tooManyAttempts" },
       suggestSignIn: false,
       retryable: false,
     };
