@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type FocusEvent, type MouseEvent } from "react";
-import type { LucideIcon } from "lucide-react";
+import { ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react";
 import { Link } from "react-router-dom";
 import { revealStripItem, useStripFade, useStripWheel } from "@/design/hooks/useStripFade";
 import { cn } from "@/design/lib/cn";
@@ -22,7 +22,8 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 //   초점         `focus-visible:focus-ring` (안쪽 2px 인셋 고리)
 //   챙길 것 점   지름 6px (`size-tab-dot`), 신호색(`bg-signal`) + `sr-only` 낭독 이름
 //   줄 끝 칸     구분선 뒤 아이콘과 함께 서는 탭 하나(개인 전용 영역을 자리로 구분)
-//   좁은 폭      줄바꿈 없이 탭 줄(`underline-tab-strip`)만 가로로 민다.
+//   좁은 폭      줄바꿈 없이 탭 줄(`underline-tab-strip`)만 가로로 밀며, 넘치는 쪽 가장자리에
+//                흐림 띠와 꾸밈용 갈매기(`ChevronLeft`/`ChevronRight`)를 띄운다.
 // =============================================================================
 
 export interface UnderlineTabItem<V extends string = string> {
@@ -62,6 +63,16 @@ const TAB_BASE_CLASS =
 
 const TAB_ACTIVE_CLASS = "border-b-2 border-ink pb-0 font-semibold text-ink";
 const TAB_INACTIVE_CLASS = "border-b-0 pb-marker font-medium text-ink-muted hover:text-ink";
+const OVERFLOW_CHEVRON_CLASS =
+  "pointer-events-none absolute inset-y-0 flex items-center text-ink-muted";
+
+function isKeyboardFocus(target: HTMLElement): boolean {
+  try {
+    return target.matches(":focus-visible");
+  } catch {
+    return false;
+  }
+}
 
 export function UnderlineTabs<V extends string>({
   label,
@@ -84,7 +95,9 @@ export function UnderlineTabs<V extends string>({
   const fadeKey = `${items
     .map((item) => `${item.id}:${item.label}:${item.attention ? 1 : 0}`)
     .join("\x00")}\x00${trailing ? `${trailing.id}:${trailing.label}:${trailing.attention ? 1 : 0}` : ""}`;
-  const { fadeAttr, syncFade } = useStripFade(stripRef, fadeKey);
+  const { fade, fadeAttr, syncFade } = useStripFade(stripRef, fadeKey);
+  const hasStartOverflow = fade === "start" || fade === "both";
+  const hasEndOverflow = fade === "end" || fade === "both";
   useStripWheel(stripRef, undefined, syncFade);
 
   // 고른 탭이 넘친 쪽이나 흐림 띠에 걸려 있으면 처음 그릴 때와 고른 탭이 바뀔 때
@@ -100,7 +113,9 @@ export function UnderlineTabs<V extends string>({
     syncFade();
   }, [activeId, structureKey, syncFade]);
 
-  // 키보드·마우스 모두 탭이 초점을 받으면(`focusin`) 흐림 폭까지 비켜 통째로 보이게 즉시 민다.
+  // 키보드로 옮긴 초점(`:focus-visible`)에서만 흐림·갈매기 폭까지 비켜 통째로 보이게 즉시 민다.
+  // 마우스·터치 누름 초점은 여기서 밀지 않고 클릭이 끝난 뒤 고른 탭(`activeId`) 효과에 맡겨
+  // 첫 클릭이 밀린 옆 탭이나 줄로 새지 않게 한다(B2).
   const handleStripFocus = (event: FocusEvent<HTMLDivElement>) => {
     const strip = stripRef.current;
     if (strip === null) return;
@@ -108,7 +123,7 @@ export function UnderlineTabs<V extends string>({
       event.target instanceof HTMLElement
         ? event.target.closest<HTMLElement>("a[data-underline-tab]")
         : null;
-    if (tab === null || !strip.contains(tab)) return;
+    if (tab === null || !strip.contains(tab) || !isKeyboardFocus(tab)) return;
     if (revealStripItem(strip, tab)) {
       syncFade();
     }
@@ -178,6 +193,24 @@ export function UnderlineTabs<V extends string>({
           </span>
         ) : null}
       </div>
+      {hasStartOverflow ? (
+        <span
+          aria-hidden="true"
+          data-underline-tab-overflow="start"
+          className={cn(OVERFLOW_CHEVRON_CLASS, "left-0")}
+        >
+          <ChevronLeft aria-hidden="true" className="size-4 shrink-0" />
+        </span>
+      ) : null}
+      {hasEndOverflow ? (
+        <span
+          aria-hidden="true"
+          data-underline-tab-overflow="end"
+          className={cn(OVERFLOW_CHEVRON_CLASS, "right-0")}
+        >
+          <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
+        </span>
+      ) : null}
     </nav>
   );
 }

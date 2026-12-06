@@ -264,12 +264,13 @@ describe("가로 스크롤 선언(data-scroll-x)과 가장자리 흐림(data-fad
     expect(strip?.hasAttribute("data-scroll-x")).toBe(true);
   });
 
-  it("넘치지 않으면 data-fade 속성이 없고, 스크롤 위치에 따라 end · both · start로 바뀐다", () => {
+  it("넘치지 않으면 data-fade 속성과 갈매기가 0개이고, 스크롤 위치에 따라 end · both · start와 갈매기가 함께 바뀐다 (H2'')", () => {
     const container = renderTabs({ activeId: "overview", trailing: TRAILING });
     const strip = container.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
 
-    // 기본 jsdom(0/0)에서는 넘침이 없으므로 data-fade 속성 자체가 없다.
+    // 기본 jsdom(0/0)에서는 넘침이 없으므로 data-fade 속성도 갈매기 요소도 없다.
     expect(strip.hasAttribute("data-fade")).toBe(false);
+    expect(container.querySelectorAll("[data-underline-tab-overflow]")).toHaveLength(0);
 
     let scrollLeft = 0;
     let clientWidth = 320;
@@ -290,20 +291,36 @@ describe("가로 스크롤 선언(data-scroll-x)과 가장자리 흐림(data-fad
       strip.dispatchEvent(new Event("scroll"));
     });
     expect(strip.getAttribute("data-fade")).toBe("end");
+    const endChevron = container.querySelector<HTMLElement>('[data-underline-tab-overflow="end"]');
+    expect(endChevron).not.toBeNull();
+    expect(container.querySelector('[data-underline-tab-overflow="start"]')).toBeNull();
+    expect(endChevron?.getAttribute("aria-hidden")).toBe("true");
+    expect(endChevron?.getAttribute("tabindex")).toBeNull();
+    expect(endChevron?.tagName).toBe("SPAN");
+    expect(endChevron?.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["pointer-events-none", "text-ink-muted"])
+    );
+    const endSvg = endChevron?.querySelector("svg");
+    expect(endSvg?.getAttribute("aria-hidden")).toBe("true");
+    expect(endSvg?.getAttribute("class")?.split(/\s+/)).toContain("size-4");
 
     scrollLeft = 60;
     act(() => {
       strip.dispatchEvent(new Event("scroll"));
     });
     expect(strip.getAttribute("data-fade")).toBe("both");
+    expect(container.querySelector('[data-underline-tab-overflow="start"]')).not.toBeNull();
+    expect(container.querySelector('[data-underline-tab-overflow="end"]')).not.toBeNull();
 
     scrollLeft = 120;
     act(() => {
       strip.dispatchEvent(new Event("scroll"));
     });
     expect(strip.getAttribute("data-fade")).toBe("start");
+    expect(container.querySelector('[data-underline-tab-overflow="start"]')).not.toBeNull();
+    expect(container.querySelector('[data-underline-tab-overflow="end"]')).toBeNull();
 
-    // 넓은 그릇이 되면 속성이 다시 사라진다.
+    // 넓은 그릇이 되면 속성과 갈매기가 모두 사라진다.
     clientWidth = 600;
     scrollWidth = 440;
     scrollLeft = 0;
@@ -311,6 +328,7 @@ describe("가로 스크롤 선언(data-scroll-x)과 가장자리 흐림(data-fad
       strip.dispatchEvent(new Event("scroll"));
     });
     expect(strip.hasAttribute("data-fade")).toBe(false);
+    expect(container.querySelectorAll("[data-underline-tab-overflow]")).toHaveLength(0);
   });
 
   it("갤러리 올림 미리보기가 채움뿐 아니라 hover:text-ink 글자 색도 함께 그린다", () => {
@@ -319,7 +337,7 @@ describe("가로 스크롤 선언(data-scroll-x)과 가장자리 흐림(data-fad
     );
   });
 
-  it("초점을 받은 탭은 넘치는 쪽 흐림 폭까지 비켜 통째로 보이게 scrollLeft만 즉시 민다 (B1)", () => {
+  it("키보드 초점(:focus-visible)에서만 넘치는 쪽 흐림 폭까지 비켜 밀고, 마우스 초점에서는 밀지 않는다 (B1 · B2)", () => {
     const container = renderTabs({ activeId: "overview", trailing: TRAILING });
     const strip = container.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
     const links = allTabLinks(container);
@@ -361,6 +379,7 @@ describe("가로 스크롤 선언(data-scroll-x)과 가장자리 흐림(data-fad
         toJSON: () => ({}),
       }) as DOMRect;
 
+    let keyboardFocusVisible = false;
     vi.spyOn(strip, "getBoundingClientRect").mockImplementation(() => makeRect(0, clientWidth));
     for (const link of links) {
       const id = link.getAttribute("data-underline-tab")!;
@@ -368,6 +387,9 @@ describe("가로 스크롤 선언(data-scroll-x)과 가장자리 흐림(data-fad
       vi.spyOn(link, "getBoundingClientRect").mockImplementation(() =>
         makeRect(start - scrollLeft, end - scrollLeft)
       );
+      const origMatches = link.matches.bind(link);
+      link.matches = (selector: string) =>
+        selector === ":focus-visible" ? keyboardFocusVisible : origMatches(selector);
     }
 
     const origGetComputedStyle = window.getComputedStyle.bind(window);
@@ -386,29 +408,79 @@ describe("가로 스크롤 선언(data-scroll-x)과 가장자리 흐림(data-fad
     });
 
     try {
-      // 반쯤 잘린 탭(external, 308..471)에 초점이 서면 끝 흐림 48px까지 비켜 scrollLeft = 471 + 48 - 320 = 199
       const external = container.querySelector<HTMLAnchorElement>('[data-underline-tab="external"]')!;
+      const personal = container.querySelector<HTMLAnchorElement>('[data-underline-tab="personal"]')!;
+      const overview = container.querySelector<HTMLAnchorElement>('[data-underline-tab="overview"]')!;
+
+      // B2: 마우스 누름으로 생긴 초점(:focus-visible=false)에서는 줄을 밀지 않아 첫 클릭이 유지된다
+      keyboardFocusVisible = false;
+      act(() => {
+        external.focus();
+      });
+      expect(scrollLeft).toBe(0);
+
+      // 클릭이 끝나 activeId가 바뀌면 고른 탭 노출 효과가 흐림 밖까지 민다
+      act(() => {
+        root?.render(
+          createElement(
+            MemoryRouter,
+            null,
+            createElement(UnderlineTabs<TabId>, {
+              label: "관리 구획",
+              items: ITEMS,
+              activeId: "external",
+              trailing: TRAILING,
+              testId: "tabs",
+            })
+          )
+        );
+      });
+      expect(scrollLeft).toBe(199);
+
+      // 원래 자리로 돌려놓은 뒤, B1: 키보드 초점(:focus-visible=true)에서는 즉시 민다
+      scrollLeft = 0;
+      act(() => {
+        root?.render(
+          createElement(
+            MemoryRouter,
+            null,
+            createElement(UnderlineTabs<TabId>, {
+              label: "관리 구획",
+              items: ITEMS,
+              activeId: "overview",
+              trailing: TRAILING,
+              testId: "tabs",
+            })
+          )
+        );
+      });
+      expect(scrollLeft).toBe(0);
+
+      keyboardFocusVisible = true;
+      external.blur();
       act(() => {
         external.focus();
       });
       expect(scrollLeft).toBe(199);
       expect(strip.getAttribute("data-fade")).toBe("both");
 
-      // 마지막 탭(personal, 568..680)에 초점이 서면 끝까지 밀어 끝 흐림을 끈다
-      const personal = container.querySelector<HTMLAnchorElement>('[data-underline-tab="personal"]')!;
+      // 마지막 탭(personal, 568..680)에 키보드 초점이 서면 끝까지 밀어 끝 흐림 · 끝 갈매기를 끈다
       act(() => {
         personal.focus();
       });
       expect(scrollLeft).toBe(360);
       expect(strip.getAttribute("data-fade")).toBe("start");
+      expect(container.querySelector('[data-underline-tab-overflow="end"]')).toBeNull();
+      expect(container.querySelector('[data-underline-tab-overflow="start"]')).not.toBeNull();
 
-      // 첫 탭(overview, 0..84)에 초점이 서면 0으로 되밀어 시작 흐림을 끈다
-      const overview = container.querySelector<HTMLAnchorElement>('[data-underline-tab="overview"]')!;
+      // 첫 탭(overview, 0..84)에 키보드 초점이 서면 0으로 되밀어 시작 흐림 · 시작 갈매기를 끈다
       act(() => {
         overview.focus();
       });
       expect(scrollLeft).toBe(0);
       expect(strip.getAttribute("data-fade")).toBe("end");
+      expect(container.querySelector('[data-underline-tab-overflow="start"]')).toBeNull();
+      expect(container.querySelector('[data-underline-tab-overflow="end"]')).not.toBeNull();
     } finally {
       styleSpy.mockRestore();
     }

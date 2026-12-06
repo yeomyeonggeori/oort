@@ -17,18 +17,20 @@ import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTest
 //   (3) 폭 580 한국어 그릇: 탭 6개가 1줄 · 줄바꿈 0.
 //       폭 320 한국어 그릇: 탭 줄의 `scrollWidth > clientWidth` · `data-scroll-x`
 //       선언 있음 · 문서 전체 가로 넘침 0.
-//   (4) 가장자리 흐림(`data-fade`) · 그려진 내용 겹침(H2'):
-//       - 좁은 그릇(한국어 320 · 영어 580 · 영어 320)에서 처음엔 `data-fade="end"`, 끝까지 밀면 `"start"`.
-//       - 넘친 처음 자리에서 흐림 띠 사각형(계산된 `mask-image` 정지점 폭)이 그려진 탭 글자나
-//         구분선 DOM 사각형과 1개 이상 겹친다(흐림 폭을 16px로 되돌리면 영어 580/320에서 빨개짐).
-//       - 넓은 그릇(720)에서는 `data-fade` 속성 없음(흐림 0).
-//       - 그릇 폭이 바뀌면(ResizeObserver) `data-fade`가 자동으로 다시 계산됨.
+//   (4) 가장자리 흐림(`data-fade`) · 넘침 갈매기(H2'') · 그려진 내용 겹침:
+//       - 좁은 그릇(한국어 320 · 영어 580 · 영어 320)에서 처음엔 `data-fade="end"`와 끝 갈매기만
+//         보이고(`visibility`/`opacity`/16×16 크기), 끝까지 밀면 끝 갈매기는 사라지고 시작 갈매기만 남는다.
+//       - 넓은 그릇(720 · 한국어 580)에서는 `data-fade` 속성도 갈매기 요소도 0개다.
+//       - 갈매기 사각형은 고른 탭 · 초점 탭의 글자 상자(및 챙길 것 점)와 겹치지 않는다.
+//       - 기존 기하 겹침(흐림 띠와 그려진 요소 겹침 · `maskFadePx > maxContentGap`) 단정도 유지한다.
+//       - 그릇 폭이 바뀌면(ResizeObserver) `data-fade`와 갈매기가 함께 다시 계산됨.
 //       - 고른 탭이 줄 끝 칸(`personal`)이나 점 있는 탭(`models`)일 때 처음 그릴 때부터
-//         그 탭(점 포함)이 흐림 폭까지 비켜 통째로 보인다.
-//   (5) 키보드 · 초점 노출(B1) · 세로 휠(M2):
-//       - Tab으로 탭마다 닿고, 밝게 · 어둡게 각각 초점 고리 대비 3:1 이상.
+//         그 탭(점 포함)이 흐림·갈매기 밖까지 통째로 보인다.
+//   (5) 키보드 · 초점 노출(B1) · 마우스 첫 클릭(B2) · 세로 휠(M2):
+//       - Tab으로 탭마다 닿고(갈매기는 Tab 정지점 아님), 밝게 · 어둡게 각각 초점 고리 대비 3:1 이상.
 //       - 한국어 320 · 영어 320에서 실제 Tab(및 Shift+Tab)으로 옮겨 갈 때마다 초점 받은 탭의
-//         보이는 폭 = 탭 폭이고 흐림 띠와 겹치지 않는다(양 끝 탭은 그쪽 흐림 꺼짐).
+//         보이는 폭 = 탭 폭이고 흐림 띠·갈매기와 겹치지 않는다(양 끝 탭은 그쪽 흐림·갈매기 꺼짐).
+//       - 좁은 폭에서 흐림 밑에 걸친 탭을 마우스로 한 번 눌러 `aria-current`가 그 탭으로 바뀐다(B2).
 //       - 넘친 줄에서는 세로 휠로 가로 이동하고, 넘치지 않는 줄에서는 가로채지 않는다.
 //   (6) 손가락 기기(`hasTouch: true`): 누르는 자리 높이 44 이상.
 // =============================================================================
@@ -51,6 +53,7 @@ function quotedClassTokens(source: string): string[] {
 }
 
 const HARNESS_ENTRY = `
+import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { User } from "lucide-react";
@@ -90,6 +93,33 @@ const EN_TRAILING: UnderlineTabItem<TabId> = {
 
 const rootEl = document.getElementById("root")!;
 const mode = rootEl.getAttribute("data-mode") ?? "full";
+
+function InteractiveTabs({
+  label,
+  items,
+  trailing,
+  testId,
+}: {
+  label: string;
+  items: readonly UnderlineTabItem<TabId>[];
+  trailing: UnderlineTabItem<TabId>;
+  testId: string;
+}) {
+  const [activeId, setActiveId] = useState<TabId>("overview");
+  return (
+    <UnderlineTabs
+      label={label}
+      items={items}
+      activeId={activeId}
+      trailing={trailing}
+      onSelect={(id, event) => {
+        event.preventDefault();
+        setActiveId(id);
+      }}
+      testId={testId}
+    />
+  );
+}
 
 function Specimen() {
   if (mode === "touch") {
@@ -184,6 +214,22 @@ function Specimen() {
           testId="tabs-en-320-models"
         />
       </div>
+      <div id="frame-ko-320-click">
+        <InteractiveTabs
+          label="관리 구획"
+          items={KO_ITEMS}
+          trailing={KO_TRAILING}
+          testId="tabs-ko-320-click"
+        />
+      </div>
+      <div id="frame-en-320-click">
+        <InteractiveTabs
+          label="Admin tabs"
+          items={EN_ITEMS}
+          trailing={EN_TRAILING}
+          testId="tabs-en-320-click"
+        />
+      </div>
     </MemoryRouter>
   );
 }
@@ -224,7 +270,7 @@ function pageHtml(css: string, scheme: "light" | "dark", mode: "full" | "touch")
   return `<!doctype html><html lang="ko" data-theme="${scheme}"><head><meta charset="utf-8"><style>${css}
 html, body { margin: 0; padding: 0; }
 #frame-580, #frame-en-580, #frame-en-580-end { width: 580px; max-width: 100%; }
-#frame-320, #frame-en-320, #frame-ko-320-end, #frame-en-320-models { width: 320px; max-width: 100%; }
+#frame-320, #frame-en-320, #frame-ko-320-end, #frame-en-320-models, #frame-ko-320-click, #frame-en-320-click { width: 320px; max-width: 100%; }
 #frame-320.wide { width: 720px; }
 #frame-wide { width: 720px; max-width: 100%; }
 </style></head><body class="bg-surface text-ink"><div id="root" data-mode="${mode}"></div></body></html>`;
@@ -258,6 +304,62 @@ function contrastRatio(a: string, b: string): number {
   const la = luminance(parseRgb(a));
   const lb = luminance(parseRgb(b));
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+interface RectBox {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  width: number;
+  height: number;
+}
+
+interface ChevronSnapshot {
+  side: string | null;
+  ariaHidden: string | null;
+  visibility: string;
+  display: string;
+  opacity: number;
+  pointerEvents: string;
+  rect: RectBox;
+  svgWidth: number;
+  svgHeight: number;
+}
+
+function rectsOverlap(a: RectBox, b: RectBox): boolean {
+  return (
+    Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 &&
+    Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5
+  );
+}
+
+function checkChevronVisible(
+  problems: string[],
+  ctxLabel: string,
+  chevron: ChevronSnapshot | undefined,
+  expectedSide: "start" | "end"
+): void {
+  if (!chevron) {
+    problems.push(`${ctxLabel}: 넘침 갈매기(${expectedSide}) 요소가 없다`);
+    return;
+  }
+  if (chevron.ariaHidden !== "true") {
+    problems.push(`${ctxLabel}: 갈매기(${expectedSide}) aria-hidden=${chevron.ariaHidden} ≠ true`);
+  }
+  if (chevron.pointerEvents !== "none") {
+    problems.push(`${ctxLabel}: 갈매기(${expectedSide}) pointer-events=${chevron.pointerEvents} ≠ none`);
+  }
+  if (chevron.visibility !== "visible" || chevron.display === "none" || chevron.opacity < 0.99) {
+    problems.push(
+      `${ctxLabel}: 갈매기(${expectedSide})가 보이지 않는다 visibility=${chevron.visibility} display=${chevron.display} opacity=${chevron.opacity}`
+    );
+  }
+  if (chevron.svgWidth < 15.5 || chevron.svgWidth > 16.5 || chevron.svgHeight < 15.5 || chevron.svgHeight > 16.5) {
+    problems.push(
+      `${ctxLabel}: 갈매기(${expectedSide}) 아이콘 크기 ${chevron.svgWidth}×${chevron.svgHeight} ≠ 16×16`
+    );
+  }
 }
 
 describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
@@ -339,10 +441,48 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                 const dot = frame580.querySelector<HTMLElement>("[data-underline-tab-dot]")!;
                 const dotRect = dot.getBoundingClientRect();
 
+                const readBox = (el: Element | null) => {
+                  if (!el) return null;
+                  const r = el.getBoundingClientRect();
+                  return {
+                    left: r.left,
+                    right: r.right,
+                    top: r.top,
+                    bottom: r.bottom,
+                    width: r.width,
+                    height: r.height,
+                  };
+                };
+
+                const readChevrons = (frame: Element) =>
+                  [...frame.querySelectorAll<HTMLElement>("[data-underline-tab-overflow]")].map((el) => {
+                    const cs = getComputedStyle(el);
+                    const r = el.getBoundingClientRect();
+                    const svg = el.querySelector("svg");
+                    const sr = svg?.getBoundingClientRect();
+                    return {
+                      side: el.getAttribute("data-underline-tab-overflow"),
+                      ariaHidden: el.getAttribute("aria-hidden"),
+                      visibility: cs.visibility,
+                      display: cs.display,
+                      opacity: Number.parseFloat(cs.opacity),
+                      pointerEvents: cs.pointerEvents,
+                      rect: {
+                        left: r.left,
+                        right: r.right,
+                        top: r.top,
+                        bottom: r.bottom,
+                        width: r.width,
+                        height: r.height,
+                      },
+                      svgWidth: sr?.width ?? 0,
+                      svgHeight: sr?.height ?? 0,
+                    };
+                  });
+
                 const readStrip = (frameId: string) => {
-                  const strip = document
-                    .getElementById(frameId)!
-                    .querySelector<HTMLElement>("[data-underline-tab-strip]")!;
+                  const frame = document.getElementById(frameId)!;
+                  const strip = frame.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
                   const cs = getComputedStyle(strip);
                   const maskImage = cs.maskImage || cs.webkitMaskImage || "";
                   const stopMatch = /(\d+(?:\.\d+)?)px/.exec(maskImage);
@@ -398,6 +538,9 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                   const dotRect = dotEl?.getBoundingClientRect() ?? null;
                   const activeEl = strip.querySelector<HTMLElement>('[aria-current="page"]');
                   const activeRect = activeEl?.getBoundingClientRect() ?? null;
+                  const activeLabelRect = readBox(
+                    activeEl?.querySelector("[data-underline-tab-label]") ?? null
+                  );
 
                   return {
                     hasScrollX: strip.hasAttribute("data-scroll-x"),
@@ -413,10 +556,12 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                     stripLeft: stripRect.left,
                     stripRight: stripRect.right,
                     overlappingPainted,
+                    chevrons: readChevrons(frame),
                     dotLeft: dotRect?.left ?? null,
                     dotRight: dotRect?.right ?? null,
                     activeLeft: activeRect?.left ?? null,
                     activeRight: activeRect?.right ?? null,
+                    activeLabelRect,
                   };
                 };
 
@@ -440,8 +585,11 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                     stripRight: stripRect.right,
                     tabLeft: tabRect.left,
                     tabRight: tabRect.right,
+                    labelRect: readBox(tab.querySelector("[data-underline-tab-label]")),
+                    dotBox: readBox(dotEl),
                     dotLeft: dotRect?.left ?? null,
                     dotRight: dotRect?.right ?? null,
+                    chevrons: readChevrons(frame),
                   };
                 };
 
@@ -449,6 +597,7 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                   surfaceBg,
                   rows,
                   dot: { width: dotRect.width, height: dotRect.height },
+                  stripKo580: readStrip("frame-580"),
                   stripWide: readStrip("frame-wide"),
                   strip320: readStrip("frame-320"),
                   stripEn580: readStrip("frame-en-580"),
@@ -510,11 +659,22 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                 problems.push(`${at}: 문서 전체 가로 넘침 ${measured.docOverflow}px`);
               }
 
-              // (2) 가장자리 흐림(data-fade) · 그려진 내용 DOM 겹침(H2'): 넓은 그릇은 속성 없음, 좁은 그릇은 초기 end
-              if (measured.stripWide.hasFade || measured.stripWide.maskImage !== "none") {
-                problems.push(
-                  `${at}: 넓은 그릇(720)에 흐림이 있다 fade=${measured.stripWide.fade} mask=${measured.stripWide.maskImage}`
-                );
+              // (2) 가장자리 흐림(data-fade) · 넘침 갈매기(H2'') · 그려진 내용 DOM 겹침:
+              // 넘치지 않는 폭(720 · 한국어 580)은 흐림도 갈매기도 0개.
+              for (const [label, stripInfo] of [
+                ["넓은 그릇(720)", measured.stripWide],
+                ["한국어 580", measured.stripKo580],
+              ] as const) {
+                if (stripInfo.hasFade || stripInfo.maskImage !== "none") {
+                  problems.push(
+                    `${at} ${label}: 넘치지 않는데 흐림이 있다 fade=${stripInfo.fade} mask=${stripInfo.maskImage}`
+                  );
+                }
+                if (stripInfo.chevrons.length !== 0) {
+                  problems.push(
+                    `${at} ${label}: 넘치지 않는데 갈매기 요소가 ${stripInfo.chevrons.length}개 있다`
+                  );
+                }
               }
               for (const [label, stripInfo] of [
                 ["한국어 320", measured.strip320],
@@ -539,7 +699,24 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                     `${at} ${label}: 흐림 폭(mask=${stripInfo.maskFadePx})과 scroll-padding-inline(${stripInfo.scrollPaddingLeft}) 불일치`
                   );
                 }
-                // H2': 흐림 띠 사각형과 겹치는 그려진 요소(탭 글자 상자나 구분선)가 1개 이상이어야 한다.
+                // H2'' (가): 넘치는 쪽(end)에 갈매기 요소가 보이고(visibility/opacity/16×16), start 갈매기는 0개다.
+                const endChevron = stripInfo.chevrons.find((c) => c.side === "end");
+                const startChevron = stripInfo.chevrons.find((c) => c.side === "start");
+                checkChevronVisible(problems, `${at} ${label} 초기`, endChevron, "end");
+                if (startChevron) {
+                  problems.push(`${at} ${label} 초기: 넘치지 않는 시작 쪽에 갈매기가 있다`);
+                }
+                // H2'' (다): 갈매기 사각형이 초기 고른 탭의 글자 상자와 겹치지 않는다.
+                if (stripInfo.activeLabelRect) {
+                  for (const chevron of stripInfo.chevrons) {
+                    if (rectsOverlap(chevron.rect, stripInfo.activeLabelRect)) {
+                      problems.push(
+                        `${at} ${label} 초기: 갈매기(${chevron.side})가 고른 탭 글자 상자와 겹친다`
+                      );
+                    }
+                  }
+                }
+                // 기하 겹침 흐림 단정 유지: 흐림 띠 사각형과 겹치는 그려진 요소(글자·구분선·아이콘)가 1개 이상.
                 if (stripInfo.overlappingPainted.length < 1) {
                   problems.push(
                     `${at} ${label}: 흐림 띠(${stripInfo.maskFadePx}px)와 겹치는 그려진 요소(글자·구분선·아이콘)가 0개다`
@@ -580,7 +757,7 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                 }
               }
 
-              // 끝까지 밀면 data-fade="start" (한국어 320 · 영어 580 · 영어 320 모두)
+              // 끝까지 밀면 data-fade="start", 끝 갈매기는 사라지고 시작 갈매기가 보인다 (한국어 320 · 영어 580 · 영어 320 모두)
               for (const [label, frameId] of [
                 ["한국어 320", "frame-320"],
                 ["영어 580", "frame-en-580"],
@@ -596,18 +773,51 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                 await page.evaluate(
                   () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
                 );
-                const endFade = await page.evaluate((id) => {
-                  const strip = document
-                    .getElementById(id)!
-                    .querySelector<HTMLElement>("[data-underline-tab-strip]")!;
-                  return strip.getAttribute("data-fade");
+                const endState = await page.evaluate((id) => {
+                  const frame = document.getElementById(id)!;
+                  const strip = frame.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
+                  const chevrons = [
+                    ...frame.querySelectorAll<HTMLElement>("[data-underline-tab-overflow]"),
+                  ].map((el) => {
+                    const cs = getComputedStyle(el);
+                    const r = el.getBoundingClientRect();
+                    const sr = el.querySelector("svg")?.getBoundingClientRect();
+                    return {
+                      side: el.getAttribute("data-underline-tab-overflow"),
+                      ariaHidden: el.getAttribute("aria-hidden"),
+                      visibility: cs.visibility,
+                      display: cs.display,
+                      opacity: Number.parseFloat(cs.opacity),
+                      pointerEvents: cs.pointerEvents,
+                      rect: {
+                        left: r.left,
+                        right: r.right,
+                        top: r.top,
+                        bottom: r.bottom,
+                        width: r.width,
+                        height: r.height,
+                      },
+                      svgWidth: sr?.width ?? 0,
+                      svgHeight: sr?.height ?? 0,
+                    };
+                  });
+                  return { fade: strip.getAttribute("data-fade"), chevrons };
                 }, frameId);
-                if (endFade !== "start") {
-                  problems.push(`${at} ${label}: 끝까지 민 뒤 흐림 기대=start, 실제=${endFade}`);
+                if (endState.fade !== "start") {
+                  problems.push(`${at} ${label}: 끝까지 민 뒤 흐림 기대=start, 실제=${endState.fade}`);
                 }
+                if (endState.chevrons.some((c) => c.side === "end")) {
+                  problems.push(`${at} ${label}: 끝까지 민 뒤 끝 갈매기가 사라지지 않았다`);
+                }
+                checkChevronVisible(
+                  problems,
+                  `${at} ${label} 끝 자리`,
+                  endState.chevrons.find((c) => c.side === "start"),
+                  "start"
+                );
               }
 
-              // 그릇 폭이 커지면(ResizeObserver) 흐림 속성이 사라지고, 좁아지면 다시 end가 선다.
+              // 그릇 폭이 커지면(ResizeObserver) 흐림 속성과 갈매기가 모두 사라지고, 좁아지면 다시 end가 선다.
               await page.evaluate(() => {
                 const frame = document.getElementById("frame-320")!;
                 const strip = frame.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
@@ -617,14 +827,18 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
               await page.evaluate(
                 () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
               );
-              const afterGrow = await page.evaluate(() =>
-                document
-                  .getElementById("frame-320")!
-                  .querySelector<HTMLElement>("[data-underline-tab-strip]")!
-                  .hasAttribute("data-fade")
-              );
-              if (afterGrow) {
-                problems.push(`${at}: 그릇을 720으로 넓힌 뒤 data-fade 속성이 남아 있다`);
+              const afterGrow = await page.evaluate(() => {
+                const frame = document.getElementById("frame-320")!;
+                const strip = frame.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
+                return {
+                  hasFade: strip.hasAttribute("data-fade"),
+                  chevronCount: frame.querySelectorAll("[data-underline-tab-overflow]").length,
+                };
+              });
+              if (afterGrow.hasFade || afterGrow.chevronCount !== 0) {
+                problems.push(
+                  `${at}: 그릇을 720으로 넓힌 뒤 흐림/갈매기가 남아 있다 ${JSON.stringify(afterGrow)}`
+                );
               }
               await page.evaluate(() => {
                 document.getElementById("frame-320")!.classList.remove("wide");
@@ -632,17 +846,21 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
               await page.evaluate(
                 () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
               );
-              const afterShrink = await page.evaluate(() =>
-                document
-                  .getElementById("frame-320")!
-                  .querySelector<HTMLElement>("[data-underline-tab-strip]")!
-                  .getAttribute("data-fade")
-              );
-              if (afterShrink !== "end") {
-                problems.push(`${at}: 그릇을 320으로 다시 줄인 뒤 흐림 기대=end, 실제=${afterShrink}`);
+              const afterShrink = await page.evaluate(() => {
+                const frame = document.getElementById("frame-320")!;
+                const strip = frame.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
+                return {
+                  fade: strip.getAttribute("data-fade"),
+                  endChevronCount: frame.querySelectorAll('[data-underline-tab-overflow="end"]').length,
+                };
+              });
+              if (afterShrink.fade !== "end" || afterShrink.endChevronCount !== 1) {
+                problems.push(
+                  `${at}: 그릇을 320으로 다시 줄인 뒤 흐림/갈매기 기대=end/1, 실제=${JSON.stringify(afterShrink)}`
+                );
               }
 
-              // (3) 고른 탭이 줄 끝 칸이거나 점이 붙은 탭일 때 처음 그릴 때부터 흐림 폭까지 비켜 통째로 보임
+              // (3) 고른 탭이 줄 끝 칸이거나 점이 붙은 탭일 때 처음 그릴 때부터 흐림·갈매기 밖까지 통째로 보임
               for (const [label, fit] of [
                 ["한국어 320 줄 끝 선택", measured.koEndFit],
                 ["영어 580 줄 끝 선택", measured.enEndFit],
@@ -655,8 +873,18 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                 if (fit.fade !== "start") {
                   problems.push(`${at} ${label}: 줄 끝 탭이 선택된 초기 상태 흐림 기대=start, 실제=${fit.fade}`);
                 }
+                if (fit.chevrons.some((c) => c.side === "end")) {
+                  problems.push(`${at} ${label}: 줄 끝 탭이 선택됐는데 끝 갈매기가 남아 있다`);
+                }
+                if (fit.labelRect) {
+                  for (const chevron of fit.chevrons) {
+                    if (rectsOverlap(chevron.rect, fit.labelRect)) {
+                      problems.push(`${at} ${label}: 갈매기(${chevron.side})가 고른 탭 글자 상자와 겹친다`);
+                    }
+                  }
+                }
               }
-              // 영어 320에서 점이 있는 「Models and keys」가 고른 탭일 때 탭과 점 모두 양쪽 흐림 띠 밖이어야 한다.
+              // 영어 320에서 점이 있는 「Models and keys」가 고른 탭일 때 탭과 점 모두 양쪽 흐림·갈매기 밖이어야 한다.
               {
                 const fit = measured.enModelsFit;
                 const startLimit =
@@ -677,6 +905,14 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                   problems.push(
                     `${at} 영어 320 점 탭 선택: 챙길 것 점이 흐림 띠와 겹친다 dot=[${fit.dotLeft}, ${fit.dotRight}] clear=[${startLimit.toFixed(1)}, ${endLimit.toFixed(1)}]`
                   );
+                }
+                for (const chevron of fit.chevrons) {
+                  if (fit.labelRect && rectsOverlap(chevron.rect, fit.labelRect)) {
+                    problems.push(`${at} 영어 320 점 탭 선택: 갈매기(${chevron.side})가 고른 탭 글자 상자와 겹친다`);
+                  }
+                  if (fit.dotBox && rectsOverlap(chevron.rect, fit.dotBox)) {
+                    problems.push(`${at} 영어 320 점 탭 선택: 갈매기(${chevron.side})가 챙길 것 점과 겹친다`);
+                  }
                 }
               }
 
@@ -787,6 +1023,24 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                     const maskFadePx = stopMatch ? Number(stopMatch[1]) : 0;
                     const stripRect = strip.getBoundingClientRect();
                     const tabRect = active.getBoundingClientRect();
+                    const labelEl = active.querySelector<HTMLElement>("[data-underline-tab-label]");
+                    const lr = labelEl?.getBoundingClientRect();
+                    const chevrons = [
+                      ...frame.querySelectorAll<HTMLElement>("[data-underline-tab-overflow]"),
+                    ].map((el) => {
+                      const r = el.getBoundingClientRect();
+                      return {
+                        side: el.getAttribute("data-underline-tab-overflow"),
+                        rect: {
+                          left: r.left,
+                          right: r.right,
+                          top: r.top,
+                          bottom: r.bottom,
+                          width: r.width,
+                          height: r.height,
+                        },
+                      };
+                    });
                     const visibleWidth = Math.max(
                       0,
                       Math.min(tabRect.right, stripRect.right) - Math.max(tabRect.left, stripRect.left)
@@ -802,6 +1056,17 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                       tabRight: tabRect.right,
                       stripLeft: stripRect.left,
                       stripRight: stripRect.right,
+                      labelRect: lr
+                        ? {
+                            left: lr.left,
+                            right: lr.right,
+                            top: lr.top,
+                            bottom: lr.bottom,
+                            width: lr.width,
+                            height: lr.height,
+                          }
+                        : null,
+                      chevrons,
                     };
                   }, frameId);
 
@@ -836,6 +1101,15 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                       `${at} ${label} ${dir} ${expectedId}: 초점 탭이 끝 흐림 띠(${state.maskFadePx}px)와 겹침 tabRight=${state.tabRight.toFixed(1)} fadeStart=${(state.stripRight - state.maskFadePx).toFixed(1)}`
                     );
                   }
+                  if (state.labelRect) {
+                    for (const chevron of state.chevrons) {
+                      if (rectsOverlap(chevron.rect, state.labelRect)) {
+                        problems.push(
+                          `${at} ${label} ${dir} ${expectedId}: 갈매기(${chevron.side})가 초점 탭 글자 상자와 겹침`
+                        );
+                      }
+                    }
+                  }
                 };
 
                 for (const expectedId of tabOrder) {
@@ -846,6 +1120,135 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                 for (const expectedId of reverseOrder) {
                   await page.keyboard.press(shiftTabKey);
                   await checkFocusedTab("Shift+Tab", expectedId);
+                }
+              }
+
+              // (4c) B2: 좁은 폭에서 흐림 밑에 걸친 탭을 마우스로 한 번 눌러 aria-current가 그 탭으로 바뀐다.
+              for (const [label, frameId] of [
+                ["한국어 320 클릭", "frame-ko-320-click"],
+                ["영어 320 클릭", "frame-en-320-click"],
+              ] as const) {
+                await page.evaluate((id) => {
+                  const frame = document.getElementById(id)!;
+                  frame.scrollIntoView({ block: "center" });
+                  const strip = frame.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
+                  strip.scrollLeft = 0;
+                  strip.dispatchEvent(new Event("scroll"));
+                }, frameId);
+                await page.evaluate(
+                  () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+                );
+                const targetInfo = await page.evaluate((id) => {
+                  const frame = document.getElementById(id)!;
+                  const strip = frame.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
+                  const cs = getComputedStyle(strip);
+                  const maskImage = cs.maskImage || cs.webkitMaskImage || "";
+                  const stopMatch = /(\d+(?:\.\d+)?)px/.exec(maskImage);
+                  const maskFadePx = stopMatch ? Number(stopMatch[1]) : 0;
+                  const stripRect = strip.getBoundingClientRect();
+                  const fadeStart = stripRect.right - maskFadePx;
+                  const tabs = [...strip.querySelectorAll<HTMLElement>("a[data-underline-tab]")];
+                  for (const tab of tabs) {
+                    const tabId = tab.getAttribute("data-underline-tab");
+                    if (tabId === "overview") continue;
+                    const r = tab.getBoundingClientRect();
+                    const overlapLeft = Math.max(r.left, fadeStart);
+                    const overlapRight = Math.min(r.right, stripRect.right);
+                    if (overlapRight - overlapLeft >= 12) {
+                      return {
+                        tabId,
+                        clickX: (overlapLeft + overlapRight) / 2,
+                        clickY: r.top + r.height / 2,
+                      };
+                    }
+                  }
+                  return null;
+                }, frameId);
+
+                if (!targetInfo || !targetInfo.tabId) {
+                  problems.push(`${at} ${label}: 흐림 밑에 걸친 클릭 대상 탭을 찾지 못했다`);
+                  continue;
+                }
+                await page.mouse.click(targetInfo.clickX, targetInfo.clickY);
+                await page.evaluate(
+                  () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+                );
+                const afterClick = await page.evaluate((id) => {
+                  const frame = document.getElementById(id)!;
+                  const strip = frame.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
+                  const current = strip.querySelector<HTMLElement>('[aria-current="page"]');
+                  const cs = getComputedStyle(strip);
+                  const maskImage = cs.maskImage || cs.webkitMaskImage || "";
+                  const stopMatch = /(\d+(?:\.\d+)?)px/.exec(maskImage);
+                  const maskFadePx = stopMatch ? Number(stopMatch[1]) : 0;
+                  const stripRect = strip.getBoundingClientRect();
+                  const curRect = current?.getBoundingClientRect() ?? null;
+                  const lr = current?.querySelector<HTMLElement>("[data-underline-tab-label]")?.getBoundingClientRect();
+                  const chevrons = [
+                    ...frame.querySelectorAll<HTMLElement>("[data-underline-tab-overflow]"),
+                  ].map((el) => {
+                    const r = el.getBoundingClientRect();
+                    return {
+                      side: el.getAttribute("data-underline-tab-overflow"),
+                      rect: {
+                        left: r.left,
+                        right: r.right,
+                        top: r.top,
+                        bottom: r.bottom,
+                        width: r.width,
+                        height: r.height,
+                      },
+                    };
+                  });
+                  return {
+                    currentId: current?.getAttribute("data-underline-tab") ?? null,
+                    fade: strip.getAttribute("data-fade"),
+                    maskFadePx,
+                    stripLeft: stripRect.left,
+                    stripRight: stripRect.right,
+                    curLeft: curRect?.left ?? null,
+                    curRight: curRect?.right ?? null,
+                    labelRect: lr
+                      ? {
+                          left: lr.left,
+                          right: lr.right,
+                          top: lr.top,
+                          bottom: lr.bottom,
+                          width: lr.width,
+                          height: lr.height,
+                        }
+                      : null,
+                    chevrons,
+                  };
+                }, frameId);
+
+                if (afterClick.currentId !== targetInfo.tabId) {
+                  problems.push(
+                    `${at} ${label}: 흐림 밑 탭(${targetInfo.tabId}) 한 번 클릭 뒤 aria-current 기대=${targetInfo.tabId}, 실제=${afterClick.currentId}`
+                  );
+                } else if (afterClick.curLeft !== null && afterClick.curRight !== null) {
+                  const startLimit =
+                    afterClick.fade === "start" || afterClick.fade === "both"
+                      ? afterClick.stripLeft + afterClick.maskFadePx
+                      : afterClick.stripLeft;
+                  const endLimit =
+                    afterClick.fade === "end" || afterClick.fade === "both"
+                      ? afterClick.stripRight - afterClick.maskFadePx
+                      : afterClick.stripRight;
+                  if (afterClick.curLeft < startLimit - 0.5 || afterClick.curRight > endLimit + 0.5) {
+                    problems.push(
+                      `${at} ${label}: 클릭으로 고른 탭(${targetInfo.tabId})이 흐림 밖에 서지 않았다 tab=[${afterClick.curLeft.toFixed(1)}, ${afterClick.curRight.toFixed(1)}] clear=[${startLimit.toFixed(1)}, ${endLimit.toFixed(1)}]`
+                    );
+                  }
+                  if (afterClick.labelRect) {
+                    for (const chevron of afterClick.chevrons) {
+                      if (rectsOverlap(chevron.rect, afterClick.labelRect)) {
+                        problems.push(
+                          `${at} ${label}: 클릭으로 고른 탭(${targetInfo.tabId}) 글자 상자가 갈매기(${chevron.side})와 겹친다`
+                        );
+                      }
+                    }
+                  }
                 }
               }
             } finally {

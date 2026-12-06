@@ -177,7 +177,7 @@
 | 초점 | 키보드 초점에서만(`:focus-visible`) 2px 안쪽 고리(밝게 · 어둡게 3:1 이상) | `focus-visible:focus-ring` |
 | 챙길 것 점 | 지름 6 × 6(`--spacing-tab-dot`), 신호색 원(`bg-signal`). 눈에만 보이지 않게 `sr-only` 낭독 이름을 함께 둔다(점을 끄면 이름에서도 빠짐) | `attention` · `attentionLabel` |
 | 줄 끝 칸 | 구분선(`w-px bg-line`) 뒤에 `lucide-react` 아이콘(`size-4`)과 함께 서는 탭 하나(개인 전용 영역을 자리로 구분) | `trailing` |
-| 좁은 폭 | 탭이 한 줄에 다 들어가지 않으면 줄바꿈하지 않고 탭 줄(`underline-tab-strip`, `data-scroll-x`)만 가로로 밀며, 넘치는 쪽 가장자리만 흐린다(`data-fade="start|end|both"`, 폭 `--strip-fade` = `--spacing-8 + --spacing-4` 48px — 탭 사이 가장 긴 빈칸보다 넓어 잘리는 자리와 무관하게 내용에 걸린다). 고른 탭(처음 그릴 때·선택 변경)과 초점을 받은 탭(키보드·마우스 `focusin`)은 흐림 폭까지 비켜 통째로 보이게 즉시 밀고, 넘친 상태에서는 세로 휠로 가로 이동한다(넘치지 않거나 끝에서는 페이지 스크롤 그대로) | `flex-nowrap underline-tab-strip` · `data-scroll-x` · `data-fade` · `useStripWheel` |
+| 좁은 폭 | 탭이 한 줄에 다 들어가지 않으면 줄바꿈하지 않고 탭 줄(`underline-tab-strip`, `data-scroll-x`)만 가로로 민다. 넘침 신호는 넘치는 쪽 가장자리의 **흐림 띠 + 꾸밈용 갈매기**(`ChevronLeft`/`ChevronRight`, 16px, `text-ink-muted`, `aria-hidden`, `pointer-events-none`, 넘칠 때만 표시)다. 흐림 폭 토큰 `--strip-fade`는 탭 줄 `48px`(`--spacing-8 + --spacing-4`) · 첨부 줄(`tray-strip`) `16px`(`--spacing-4`) 두 값을 쓴다. 고른 탭(처음 그릴 때·선택 변경)과 키보드 초점 탭(`:focus-visible`)은 흐림·갈매기 밖까지 통째로 보이게 즉시 밀고(마우스·터치 클릭은 선택이 끝난 뒤 고른 탭 효과에 맡김), 넘친 상태에서는 세로 휠로 가로 이동한다(넘치지 않거나 끝에서는 페이지 스크롤 그대로) | `flex-nowrap underline-tab-strip` · `data-scroll-x` · `data-fade` · `data-underline-tab-overflow` · `useStripWheel` |
 
 ### 접근성
 
