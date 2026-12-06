@@ -1176,11 +1176,13 @@ export default function ConnectScreen({
                   accessibilityRole="button"
                   accessibilityState={{expanded: workspaceOpen}}
                   onPress={() => {
-                    setWorkspaceOpen(open => {
-                      const next = !open;
-                      if (!next) forgetWorkspaceRow();
-                      return next;
-                    });
+                    if (workspaceOpen) {
+                      setWorkspaceOpen(false);
+                      setWorkspace('');
+                      forgetWorkspaceRow();
+                    } else {
+                      setWorkspaceOpen(true);
+                    }
                   }}
                   style={({pressed}) => [
                     styles.workspaceToggle,
@@ -1188,12 +1190,13 @@ export default function ConnectScreen({
                   ]}
                   testID="workspace-toggle">
                   <Sentence style={styles.workspaceToggleText}>
-                    {formatMessage('connect.phoneSignIn.otherWorkspace')}
+                    {formatMessage('auth.signIn.otherWorkspace')}
                   </Sentence>
                 </Pressable>
                 {workspaceOpen ? (
                   <Field
                     label={formatMessage('auth.signIn.workspaceId')}
+                    optional
                     hint={formatMessage('auth.signIn.defaultWorkspaceHint')}
                     onLayout={rowLayout.workspace}
                     labelTestID="workspace-label"
@@ -1203,6 +1206,7 @@ export default function ConnectScreen({
                         fields.current.workspace = node;
                       }}
                       keyboardAppearance={keyboardAppearance}
+                      keyboardType="ascii-capable"
                       style={[styles.input, focusRow === 'workspace' && styles.inputFocus]}
                       value={workspace}
                       onChangeText={setWorkspace}
@@ -1401,6 +1405,7 @@ function Stars(): React.JSX.Element {
 
 function Field({
   label,
+  optional = false,
   hint,
   onLayout,
   labelTestID,
@@ -1408,6 +1413,7 @@ function Field({
   children,
 }: {
   label: string;
+  optional?: boolean;
   hint?: string;
   /** Where this row is, for the keyboard reveal (#2678). */
   onLayout?: (event: LayoutChangeEvent) => void;
@@ -1416,9 +1422,13 @@ function Field({
   children: React.ReactNode;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
   return (
     <View style={styles.field} onLayout={onLayout}>
-      <Sentence style={styles.label} testID={labelTestID}>{label}</Sentence>
+      <Sentence style={styles.label} testID={labelTestID}>
+        {label}
+        {optional ? formatMessage('auth.field.optionalMarker') : null}
+      </Sentence>
       {children}
       {hint ? <Sentence style={styles.fieldHint} testID={hintTestID}>{hint}</Sentence> : null}
     </View>

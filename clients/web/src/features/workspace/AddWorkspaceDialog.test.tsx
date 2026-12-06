@@ -28,7 +28,7 @@ const MEMBER_ID = "00000000-0000-7000-8000-000000000101";
  */
 const NEW_WS_ID = "019FA000-1111-7222-8333-444455556666";
 const NEW_WORKSPACE_ENTRY_GUIDE =
-  "들어가려면 로그아웃한 뒤 로그인 화면에서 「다른 워크스페이스로 로그인」을 열고, 워크스페이스 이름 또는 ID 칸에 이 ID를 붙여 넣어요.";
+  "들어가려면 로그아웃한 뒤 로그인 화면에서 「다른 워크스페이스로 로그인」을 열고, 워크스페이스 영문 이름 칸에 이 ID를 붙여 넣어요.";
 const NEW_WORKSPACE_ID_ONCE_NOTICE =
   "이 화면을 벗어나면 ID를 다시 볼 수 없으니 지금 복사해 두세요.";
 
@@ -270,7 +270,7 @@ describe("워크스페이스 추가 완료 패널 (#4198)", () => {
     await createThroughTheDialog(locale);
 
     expect(q("add-workspace-created-guide")?.textContent).toBe(
-      "To enter, sign out, open “Sign in to another workspace” on the sign-in screen, and paste this ID into the Workspace name or ID field."
+      "To enter, sign out, open “Sign in to another workspace” on the sign-in screen, and paste this ID into the Workspace name field."
     );
     expect(q("add-workspace-created-notice")?.textContent).toBe(
       "Copy the ID now. You won't be able to see it again after leaving this screen."
@@ -318,7 +318,7 @@ describe("워크스페이스 추가 완료 패널 (#4198)", () => {
     // 따로 고정하므로 어느 한쪽만 바뀌면 둘 중 하나가 빨개진다.
     expect(text).toContain("로그아웃한 뒤");
     expect(text).toContain("「다른 워크스페이스로 로그인」");
-    expect(text).toContain("워크스페이스 이름 또는 ID 칸");
+    expect(text).toContain("워크스페이스 영문 이름 칸");
     // 슬러그 로그인(P1-A)이 서버에 들어오기 전까지 슬러그는 로그인 값이 아니다.
     expect(text).not.toContain("그 슬러그로 다시 로그인");
     expect(text).not.toMatch(/슬러그로/);

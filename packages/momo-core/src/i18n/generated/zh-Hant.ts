@@ -2,6 +2,18 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "app.runtimeBadge.desktopTitle": [
+    {
+      "type": 0,
+      "value": "正在 oort 桌面應用程式（Tauri 外殼）中執行"
+    }
+  ],
+  "app.runtimeBadge.webTitle": [
+    {
+      "type": 0,
+      "value": "正在瀏覽器分頁中執行"
+    }
+  ],
   "app.shortcutHelp.resultCount": [
     {
       "type": 2,
@@ -13,16 +25,28 @@ export const catalog: MessageCatalog = {
       "value": " 個快捷鍵"
     }
   ],
+  "auth.field.optionalMarker": [
+    {
+      "type": 0,
+      "value": "（選填）"
+    }
+  ],
   "auth.signIn.defaultWorkspaceHint": [
     {
       "type": 0,
-      "value": "輸入工作區名稱或 ID。留空將連線至預設工作區。"
+      "value": "留空將連線至預設工作區。"
     }
   ],
   "auth.signIn.invalidCredentials": [
     {
       "type": 0,
       "value": "電子郵件、密碼或工作區不相符。"
+    }
+  ],
+  "auth.signIn.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "登入其他工作區"
     }
   ],
   "auth.signIn.tooManyAttempts": [
@@ -34,7 +58,7 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceId": [
     {
       "type": 0,
-      "value": "工作區名稱或 ID"
+      "value": "工作區英文名稱"
     }
   ],
   "auth.signIn.workspaceIdFormat": [
@@ -998,12 +1022,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "時間清單"
-    }
-  ],
-  "connect.phoneSignIn.otherWorkspace": [
-    {
-      "type": 0,
-      "value": "其他工作區"
     }
   ],
   "directory.lifecycle.suspendHint": [

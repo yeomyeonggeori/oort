@@ -10,6 +10,7 @@ import {
   type LoginResponse,
   type Member,
 } from "@momo/core/lib/api";
+import { installCoreHost, resetCoreHost, type SessionPort } from "@momo/core/runtime/host";
 import { NetworkError } from "@momo/core/lib/http";
 import { getServerBase, setServerBase } from "@/lib/serverBase";
 import { applyLogin, clearSession } from "@/lib/session";
@@ -30,6 +31,9 @@ import { releaseSessionRestore, holdSessionRestore, sessionRestoreHeld } from ".
 const FRESH_SIGNUP_SLOT = "oort.freshSignup.v1";
 
 const login = vi.hoisted(() => vi.fn());
+const actualLogin = vi.hoisted(() => ({
+  fn: null as null | typeof import("@momo/core/lib/api").login,
+}));
 const joinWithInvite = vi.hoisted(() => vi.fn());
 const changeMyDisplayName = vi.hoisted(() => vi.fn());
 const fetchRoster = vi.hoisted(() => vi.fn());
@@ -48,6 +52,7 @@ const discoveryMock = vi.hoisted(() =>
 
 vi.mock("@momo/core/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@momo/core/lib/api")>();
+  actualLogin.fn = actual.login;
   return {
     ...actual,
     login: (...args: unknown[]) => login(...args) as Promise<LoginResponse>,
@@ -808,12 +813,16 @@ describe("D1 로그인 한 화면 (#2809 OB2-3)", () => {
     click("login-workspace-toggle");
     const label = document.querySelector('label[for="connect-workspace"]')?.textContent ?? "";
     const fieldName = label.replace(/\s*\(선택\)\s*$/, "");
-    expect(fieldName).toBe("워크스페이스 이름 또는 ID");
+    expect(fieldName).toBe("워크스페이스 영문 이름");
+    expect(label).toBe("워크스페이스 영문 이름 (선택)");
     expect(guide).toContain(`${fieldName} 칸`);
-    // 그 칸은 슬러그라는 기술 용어 대신 「이름 또는 ID」를 말한다.
+    // 그 칸은 슬러그라는 기술 용어 대신 K6 낱말을 쓰고, ID 안내를 자리 표시에 남긴다.
     expect(label).not.toContain("슬러그");
     const hint = document.querySelector("#connect-workspace-hint")?.textContent ?? "";
-    expect(hint).toContain("워크스페이스 이름 또는 ID");
+    expect(hint).toBe("비워 두면 기본 워크스페이스로 연결해요.");
+    expect(q("login-workspace")?.getAttribute("placeholder")).toBe(
+      "예: my-team 또는 워크스페이스 ID"
+    );
   });
 
   it("shows the exact same 401 sentence for nonexistent name, non-member workspace, and wrong password (#6493)", async () => {
@@ -900,6 +909,146 @@ describe("D1 로그인 한 화면 (#2809 OB2-3)", () => {
     const fieldWrap = document.querySelector("#connect-workspace-field");
     expect(fieldWrap?.querySelectorAll("img").length ?? 0).toBe(0);
     fetchSpy.mockRestore();
+  });
+
+  it("focuses the workspace input on workspace-400 (expanding if collapsed) while keeping 401/429/network focus (#6515)", async () => {
+    setServerBase("https://team.example.com");
+    mount();
+    fill("login-email", "jihu@dawn.example");
+    fill("login-password", "correct-horse");
+
+    // 1) 펼친 상태에서 워크스페이스 모양 400 -> 초점은 워크스페이스 칸, 비밀번호 유지.
+    click("login-workspace-toggle");
+    fill("login-workspace", "bad name");
+    login.mockRejectedValueOnce(
+      new ApiError(400, "workspace must be a workspace id (uuid) or a workspace name (lowercase)")
+    );
+    await submitForm();
+    await vi.waitFor(() => expect(q("login-error")).not.toBeNull());
+    expect(document.activeElement).toBe(q("login-workspace"));
+    expect((q("login-password") as HTMLInputElement).value).toBe("correct-horse");
+
+    // 2) 접힌 상태에서 워크스페이스 모양 400 -> 자동으로 펼치고 초점은 워크스페이스 칸.
+    click("login-workspace-toggle");
+    expect(q("login-workspace")).toBeNull();
+    login.mockRejectedValueOnce(
+      new ApiError(400, "workspace must be a workspace id (uuid) or a workspace name (lowercase)")
+    );
+    await submitForm();
+    await vi.waitFor(() => expect(q("login-workspace")).not.toBeNull());
+    expect(q("login-workspace-toggle")?.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(q("login-workspace"));
+
+    // 3) 워크스페이스 문장이 아닌 일반 400 -> 접힌 상태 유지, 초점은 들어가기 단추.
+    click("login-workspace-toggle");
+    expect(q("login-workspace")).toBeNull();
+    login.mockRejectedValueOnce(new ApiError(400, "body shape rejected"));
+    await submitForm();
+    await vi.waitFor(() => expect(q("login-error")).not.toBeNull());
+    expect(q("login-workspace")).toBeNull();
+    expect(document.activeElement).toBe(q("login-submit"));
+
+    // 4) 회귀: 429 · 네트워크는 들어가기 단추, 401은 비밀번호 칸(비밀번호 비움).
+    login.mockRejectedValueOnce(new ApiError(429, "too many attempts"));
+    await submitForm();
+    await vi.waitFor(() =>
+      expect(q("login-error")?.textContent).toBe("시도가 너무 많아요. 잠시 뒤에 다시 해 보세요.")
+    );
+    expect(document.activeElement).toBe(q("login-submit"));
+
+    login.mockRejectedValueOnce(new NetworkError("unreachable", 15_000));
+    await submitForm();
+    await vi.waitFor(() => expect(q("login-error")).not.toBeNull());
+    expect(document.activeElement).toBe(q("login-submit"));
+
+    login.mockRejectedValueOnce(new ApiError(401, "invalid credentials"));
+    await submitForm();
+    await vi.waitFor(() =>
+      expect(q("login-error")?.textContent).toBe(
+        "이메일, 비밀번호, 워크스페이스 가운데 맞지 않는 것이 있어요."
+      )
+    );
+    expect(document.activeElement).toBe(q("login-password"));
+    expect((q("login-password") as HTMLInputElement).value).toBe("");
+  });
+
+  it("clears the workspace value when collapsed so a collapsed login omits the workspace key and re-expanding is blank (#6515)", async () => {
+    setServerBase("https://team.example.com");
+    const fetchMock = vi.fn(
+      async (_input: unknown, _init?: RequestInit) =>
+        new Response(
+          JSON.stringify({
+            accessToken: session.accessToken,
+            refreshToken: session.refreshToken,
+            realtimeWebSocketUrl: session.realtimeWebSocketUrl,
+            member: session.member,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        )
+    );
+    const stubSession: SessionPort = {
+      getAccessToken: () => null,
+      getRefreshToken: () => null,
+      getPersistedSession: () => null,
+      applyLogin: () => {},
+      applyRotation: () => {},
+      markAuthExpired: () => {},
+      clearSession: () => {},
+    };
+    installCoreHost({
+      apiBase: () => "https://team.example.com",
+      absoluteApiBase: () => "https://team.example.com",
+      buildMode: () => "test",
+      session: stubSession,
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    login.mockImplementation((...args: unknown[]) =>
+      actualLogin.fn!(
+        args[0] as string,
+        args[1] as string,
+        args[2] as string | undefined
+      )
+    );
+
+    try {
+      mount();
+      fill("login-email", "jihu@dawn.example");
+      fill("login-password", "correct-horse");
+      click("login-workspace-toggle");
+      fill("login-workspace", "my-team");
+      // 접으면 값이 비워져야 한다.
+      click("login-workspace-toggle");
+      expect(q("login-workspace")).toBeNull();
+
+      await submitForm();
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      const init = fetchMock.mock.calls[0]?.[1] as { body?: string } | undefined;
+      const body = JSON.parse(init?.body ?? "{}") as Record<string, unknown>;
+      expect(body).toEqual({ email: "jihu@dawn.example", password: "correct-horse" });
+      expect("workspace" in body).toBe(false);
+
+      // 다시 펼치면 빈 칸이다.
+      click("login-workspace-toggle");
+      expect((q("login-workspace") as HTMLInputElement).value).toBe("");
+    } finally {
+      resetCoreHost();
+    }
+  });
+
+  it("renders RuntimeBadge title from the dictionary with zero Hangul on English sign-in (#6515)", async () => {
+    setServerBase("https://team.example.com");
+    const enLocale = await createAppLocale(
+      {
+        readPreference: () => "en-US",
+        writePreference: () => undefined,
+        readDevice: () => ({ languages: ["ko-KR"] }),
+      },
+      { applyLang: () => undefined }
+    );
+    mount(vi.fn(), enLocale);
+    const badgeTitle = q("runtime-badge")?.getAttribute("title") ?? "";
+    expect(badgeTitle).toBe("Running in a browser tab");
+    expect(badgeTitle).not.toMatch(/\p{Script=Hangul}/u);
   });
 });
 

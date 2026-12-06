@@ -2,6 +2,18 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "app.runtimeBadge.desktopTitle": [
+    {
+      "type": 0,
+      "value": "Ejecutándose en la app de escritorio de oort (shell Tauri)"
+    }
+  ],
+  "app.runtimeBadge.webTitle": [
+    {
+      "type": 0,
+      "value": "Ejecutándose en una pestaña del navegador"
+    }
+  ],
   "app.shortcutHelp.resultCount": [
     {
       "type": 6,
@@ -34,16 +46,28 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "auth.field.optionalMarker": [
+    {
+      "type": 0,
+      "value": " (opcional)"
+    }
+  ],
   "auth.signIn.defaultWorkspaceHint": [
     {
       "type": 0,
-      "value": "Ingresa el nombre o el ID del espacio de trabajo. Déjalo vacío para conectarte al espacio predeterminado."
+      "value": "Déjalo vacío para conectarte al espacio predeterminado."
     }
   ],
   "auth.signIn.invalidCredentials": [
     {
       "type": 0,
       "value": "El correo, la contraseña o el espacio de trabajo no coinciden."
+    }
+  ],
+  "auth.signIn.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "Iniciar sesión en otro espacio de trabajo"
     }
   ],
   "auth.signIn.tooManyAttempts": [
@@ -55,7 +79,7 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceId": [
     {
       "type": 0,
-      "value": "Nombre o ID del espacio de trabajo"
+      "value": "Nombre del espacio de trabajo"
     }
   ],
   "auth.signIn.workspaceIdFormat": [
@@ -1094,12 +1118,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Opciones de hora"
-    }
-  ],
-  "connect.phoneSignIn.otherWorkspace": [
-    {
-      "type": 0,
-      "value": "Otro espacio de trabajo"
     }
   ],
   "directory.lifecycle.suspendHint": [

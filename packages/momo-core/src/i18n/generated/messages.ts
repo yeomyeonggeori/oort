@@ -11,6 +11,8 @@ export const messageKeys = [
   "activity.empty.mineHeadline",
   "activity.header.description",
   "activity.header.title",
+  "app.runtimeBadge.desktopTitle",
+  "app.runtimeBadge.webTitle",
   "app.shortcutHelp.change",
   "app.shortcutHelp.empty",
   "app.shortcutHelp.reopenHint",
@@ -531,7 +533,6 @@ export const messageKeys = [
   "auth.signIn.invalidCredentials",
   "auth.signIn.link",
   "auth.signIn.otherWorkspace",
-  "auth.signIn.passwordRetry",
   "auth.signIn.submit",
   "auth.signIn.submitting",
   "auth.signIn.suspended",
@@ -1277,7 +1278,6 @@ export const messageKeys = [
   "connect.phoneLinkCard.title",
   "connect.phoneSignIn.backHint",
   "connect.phoneSignIn.line",
-  "connect.phoneSignIn.otherWorkspace",
   "connect.phoneSignIn.requestAddress",
   "connect.phoneSignIn.serverAddress",
   "connect.phoneSignIn.serverHint",
@@ -5031,6 +5031,8 @@ export const argumentSpecs = {
   "activity.empty.mineHeadline": {},
   "activity.header.description": {},
   "activity.header.title": {},
+  "app.runtimeBadge.desktopTitle": {},
+  "app.runtimeBadge.webTitle": {},
   "app.shortcutHelp.change": {},
   "app.shortcutHelp.empty": {},
   "app.shortcutHelp.reopenHint": {
@@ -5763,9 +5765,6 @@ export const argumentSpecs = {
   "auth.signIn.invalidCredentials": {},
   "auth.signIn.link": {},
   "auth.signIn.otherWorkspace": {},
-  "auth.signIn.passwordRetry": {
-    "reason": "string"
-  },
   "auth.signIn.submit": {},
   "auth.signIn.submitting": {},
   "auth.signIn.suspended": {},
@@ -6799,7 +6798,6 @@ export const argumentSpecs = {
   "connect.phoneLinkCard.title": {},
   "connect.phoneSignIn.backHint": {},
   "connect.phoneSignIn.line": {},
-  "connect.phoneSignIn.otherWorkspace": {},
   "connect.phoneSignIn.requestAddress": {
     "address": "string"
   },
@@ -12067,6 +12065,8 @@ export interface MessageArgs {
   "activity.empty.mineHeadline": Record<string, never>;
   "activity.header.description": Record<string, never>;
   "activity.header.title": Record<string, never>;
+  "app.runtimeBadge.desktopTitle": Record<string, never>;
+  "app.runtimeBadge.webTitle": Record<string, never>;
   "app.shortcutHelp.change": Record<string, never>;
   "app.shortcutHelp.empty": Record<string, never>;
   "app.shortcutHelp.reopenHint": { key: string };
@@ -12587,7 +12587,6 @@ export interface MessageArgs {
   "auth.signIn.invalidCredentials": Record<string, never>;
   "auth.signIn.link": Record<string, never>;
   "auth.signIn.otherWorkspace": Record<string, never>;
-  "auth.signIn.passwordRetry": { reason: string };
   "auth.signIn.submit": Record<string, never>;
   "auth.signIn.submitting": Record<string, never>;
   "auth.signIn.suspended": Record<string, never>;
@@ -13333,7 +13332,6 @@ export interface MessageArgs {
   "connect.phoneLinkCard.title": Record<string, never>;
   "connect.phoneSignIn.backHint": Record<string, never>;
   "connect.phoneSignIn.line": Record<string, never>;
-  "connect.phoneSignIn.otherWorkspace": Record<string, never>;
   "connect.phoneSignIn.requestAddress": { address: string };
   "connect.phoneSignIn.serverAddress": Record<string, never>;
   "connect.phoneSignIn.serverHint": Record<string, never>;

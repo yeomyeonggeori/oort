@@ -2,6 +2,18 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "app.runtimeBadge.desktopTitle": [
+    {
+      "type": 0,
+      "value": "oort デスクトップアプリ（Tauri シェル）で実行中"
+    }
+  ],
+  "app.runtimeBadge.webTitle": [
+    {
+      "type": 0,
+      "value": "ブラウザーのタブで実行中"
+    }
+  ],
   "app.shortcutHelp.resultCount": [
     {
       "type": 0,
@@ -17,16 +29,28 @@ export const catalog: MessageCatalog = {
       "value": "件"
     }
   ],
+  "auth.field.optionalMarker": [
+    {
+      "type": 0,
+      "value": " (任意)"
+    }
+  ],
   "auth.signIn.defaultWorkspaceHint": [
     {
       "type": 0,
-      "value": "ワークスペース名またはIDを入力します。空のままにすると既定のワークスペースに接続します。"
+      "value": "空のままにすると既定のワークスペースに接続します。"
     }
   ],
   "auth.signIn.invalidCredentials": [
     {
       "type": 0,
       "value": "メールアドレス、パスワード、またはワークスペースが一致しません。"
+    }
+  ],
+  "auth.signIn.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "別のワークスペースにサインイン"
     }
   ],
   "auth.signIn.tooManyAttempts": [
@@ -38,7 +62,7 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceId": [
     {
       "type": 0,
-      "value": "ワークスペース名またはID"
+      "value": "ワークスペースの英字名"
     }
   ],
   "auth.signIn.workspaceIdFormat": [
@@ -994,12 +1018,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "時刻の一覧"
-    }
-  ],
-  "connect.phoneSignIn.otherWorkspace": [
-    {
-      "type": 0,
-      "value": "別のワークスペース"
     }
   ],
   "directory.lifecycle.suspendHint": [

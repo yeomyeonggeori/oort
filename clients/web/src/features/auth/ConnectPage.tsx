@@ -100,7 +100,7 @@ import { WelcomeStep } from "./WelcomeStep";
 //   D1′ join    (#2810) 링크가 채운 서버·코드 + 이메일 + 새 비밀번호 + 표시 이름
 // 옛 S0·S1(gateway)·S2(account)·S3(profile) 네 화면을 이 셋으로 합쳤다.
 
-type Focus = "entry" | "email" | "password" | "profile-name" | "submit" | "forgot-link";
+type Focus = "entry" | "email" | "password" | "workspace" | "profile-name" | "submit" | "forgot-link";
 
 function subscribeOnline(onChange: () => void): () => void {
   window.addEventListener("online", onChange);
@@ -190,6 +190,7 @@ export function ConnectPage({
   const entryRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
+  const workspaceRef = useRef<HTMLInputElement>(null);
   const profileNameRef = useRef<HTMLInputElement>(null);
   const submitRef = useRef<HTMLButtonElement>(null);
   const forgotRef = useRef<HTMLButtonElement>(null);
@@ -231,6 +232,7 @@ export function ConnectPage({
       entry: entryRef.current,
       email: emailRef.current,
       password: passwordRef.current,
+      workspace: workspaceRef.current,
       "profile-name": profileNameRef.current,
       submit: submitRef.current,
       "forgot-link": forgotRef.current,
@@ -241,7 +243,7 @@ export function ConnectPage({
     // 「바꾸기」·「뒤로」가 앞 서버 주소를 채워 둔 칸: 골라 두면 그대로 붙여 넣기·타자가 그 글을 대신한다(#5785).
     if (pendingFocus === "entry") entryRef.current?.select();
     setPendingFocus(null);
-  }, [pendingFocus, step]);
+  }, [pendingFocus, step, workspaceOpen]);
 
   // 첫 그림의 커서: D0은 입력 칸, D1은 이메일(채워져 있으면 비밀번호), D1′은 이메일.
   useLayoutEffect(() => {
@@ -447,6 +449,14 @@ export function ConnectPage({
         // 비밀번호는 거절된 뒤에 남기지 않는다(#2809). 다시 넣고 들어간다.
         setPassword("");
         focusLater("password");
+      } else if (
+        "key" in copy.message &&
+        copy.message.key === "auth.signIn.workspaceIdFormat"
+      ) {
+        // 워크스페이스 모양 400 문장이 설 때만 고칠 칸으로 초점을 옮긴다(#6515).
+        // 접혀 있었으면 펼쳐서 바로 고칠 수 있게 한다.
+        setWorkspaceOpen(true);
+        focusLater("workspace");
       } else {
         // 서버가 비밀번호를 판정한 게 아니다(응답 없음·연결 실패·서버 오류). 입력은
         // 그대로 두고 커서를 「들어가기」에 둔다. 비밀번호 칸에 포커스 링을 세우면
@@ -706,7 +716,14 @@ export function ConnectPage({
           <div className="flex flex-col gap-2">
             <button
               type="button"
-              onClick={() => setWorkspaceOpen((open) => !open)}
+              onClick={() => {
+                if (workspaceOpen) {
+                  setWorkspaceOpen(false);
+                  setWorkspace("");
+                } else {
+                  setWorkspaceOpen(true);
+                }
+              }}
               aria-expanded={workspaceOpen}
               aria-controls="connect-workspace-field"
               className="tap-target press self-start rounded-sm text-meta text-ink-muted underline underline-offset-4 hover:text-ink focus-visible:focus-ring"
@@ -725,6 +742,7 @@ export function ConnectPage({
                 >
                   <Input
                     id="connect-workspace"
+                    ref={workspaceRef}
                     className={ONBOARDING_FIELD_CLASS}
                     value={workspace}
                     onChange={(e) => {

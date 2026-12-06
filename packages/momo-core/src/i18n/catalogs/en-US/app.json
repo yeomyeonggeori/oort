@@ -3,5 +3,7 @@
   "app.shortcutHelp.empty": "No matching shortcuts",
   "app.shortcutHelp.resultCount": "{count, plural, one {# shortcut} other {# shortcuts}}",
   "app.shortcutHelp.change": "Change shortcuts",
-  "app.shortcutHelp.reopenHint": "Press {key} to open this again"
+  "app.shortcutHelp.reopenHint": "Press {key} to open this again",
+  "app.runtimeBadge.desktopTitle": "Running in the oort desktop app (Tauri shell)",
+  "app.runtimeBadge.webTitle": "Running in a browser tab"
 }

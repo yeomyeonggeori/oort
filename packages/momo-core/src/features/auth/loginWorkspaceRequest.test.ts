@@ -110,22 +110,28 @@ describe("signInFailureCopy (ADR-0227 D9 #6493)", () => {
     expect(throttled.retryable).toBe(false);
   });
 
-  it("ships all seven language catalogs for every #6493 login workspace key", async () => {
+  it("ships all seven language catalogs for every #6493/#6515 login workspace and runtime-badge key and removes dead keys", async () => {
     const locales = ["ko-KR", "en-US", "ja-JP", "zh-Hans", "zh-Hant", "es-419", "fr-FR"] as const;
     const keys: readonly MessageKey[] = [
       "auth.signIn.invalidCredentials",
       "auth.signIn.workspaceIdFormat",
       "auth.signIn.tooManyAttempts",
       "auth.signIn.defaultWorkspaceHint",
+      "auth.signIn.otherWorkspace",
       "auth.signIn.workspaceId",
       "auth.signIn.workspacePlaceholder",
-      "connect.phoneSignIn.otherWorkspace",
+      "auth.field.optionalMarker",
+      "app.runtimeBadge.desktopTitle",
+      "app.runtimeBadge.webTitle",
     ];
     for (const locale of locales) {
       const catalog = await loadMessageCatalog(locale);
       for (const key of keys) {
         expect(catalog[key], `${locale} missing ${key}`).toBeDefined();
       }
+      const raw = catalog as Record<string, unknown>;
+      expect(raw["auth.signIn.passwordRetry"], `${locale} still has dead key`).toBeUndefined();
+      expect(raw["connect.phoneSignIn.otherWorkspace"], `${locale} still has split toggle key`).toBeUndefined();
     }
   });
 });
