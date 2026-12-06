@@ -17,12 +17,19 @@ import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTest
 //   (3) 폭 580 한국어 그릇: 탭 6개가 1줄 · 줄바꿈 0.
 //       폭 320 한국어 그릇: 탭 줄의 `scrollWidth > clientWidth` · `data-scroll-x`
 //       선언 있음 · 문서 전체 가로 넘침 0.
-//   (4) 가장자리 흐림(`data-fade`):
-//       - 좁은 그릇(한국어 320 · 영어 580)에서 처음엔 `data-fade="end"`, 끝까지 밀면 `"start"`.
+//   (4) 가장자리 흐림(`data-fade`) · 그려진 내용 겹침(H2'):
+//       - 좁은 그릇(한국어 320 · 영어 580 · 영어 320)에서 처음엔 `data-fade="end"`, 끝까지 밀면 `"start"`.
+//       - 넘친 처음 자리에서 흐림 띠 사각형(계산된 `mask-image` 정지점 폭)이 그려진 탭 글자나
+//         구분선 DOM 사각형과 1개 이상 겹친다(흐림 폭을 16px로 되돌리면 영어 580/320에서 빨개짐).
 //       - 넓은 그릇(720)에서는 `data-fade` 속성 없음(흐림 0).
 //       - 그릇 폭이 바뀌면(ResizeObserver) `data-fade`가 자동으로 다시 계산됨.
-//       - 고른 탭이 줄 끝 칸(`personal`)일 때 처음 그릴 때부터 그 탭이 그릇 안에 들어와 있음.
-//   (5) 키보드: Tab으로 탭마다 닿고, 밝게 · 어둡게 각각 초점 고리 대비 3:1 이상.
+//       - 고른 탭이 줄 끝 칸(`personal`)이나 점 있는 탭(`models`)일 때 처음 그릴 때부터
+//         그 탭(점 포함)이 흐림 폭까지 비켜 통째로 보인다.
+//   (5) 키보드 · 초점 노출(B1) · 세로 휠(M2):
+//       - Tab으로 탭마다 닿고, 밝게 · 어둡게 각각 초점 고리 대비 3:1 이상.
+//       - 한국어 320 · 영어 320에서 실제 Tab(및 Shift+Tab)으로 옮겨 갈 때마다 초점 받은 탭의
+//         보이는 폭 = 탭 폭이고 흐림 띠와 겹치지 않는다(양 끝 탭은 그쪽 흐림 꺼짐).
+//       - 넘친 줄에서는 세로 휠로 가로 이동하고, 넘치지 않는 줄에서는 가로채지 않는다.
 //   (6) 손가락 기기(`hasTouch: true`): 누르는 자리 높이 44 이상.
 // =============================================================================
 
@@ -112,6 +119,7 @@ function Specimen() {
           testId="tabs-ko-580"
         />
       </div>
+      <button id="before-ko-320" type="button">앞320</button>
       <div id="frame-320">
         <UnderlineTabs
           label="관리 구획"
@@ -139,6 +147,16 @@ function Specimen() {
           testId="tabs-en-580"
         />
       </div>
+      <button id="before-en-320" type="button">Before 320</button>
+      <div id="frame-en-320">
+        <UnderlineTabs
+          label="Admin tabs"
+          items={EN_ITEMS}
+          activeId="overview"
+          trailing={EN_TRAILING}
+          testId="tabs-en-320"
+        />
+      </div>
       <div id="frame-ko-320-end">
         <UnderlineTabs
           label="관리 구획"
@@ -155,6 +173,15 @@ function Specimen() {
           activeId="personal"
           trailing={EN_TRAILING}
           testId="tabs-en-580-end"
+        />
+      </div>
+      <div id="frame-en-320-models">
+        <UnderlineTabs
+          label="Admin tabs"
+          items={EN_ITEMS}
+          activeId="models"
+          trailing={EN_TRAILING}
+          testId="tabs-en-320-models"
         />
       </div>
     </MemoryRouter>
@@ -197,7 +224,7 @@ function pageHtml(css: string, scheme: "light" | "dark", mode: "full" | "touch")
   return `<!doctype html><html lang="ko" data-theme="${scheme}"><head><meta charset="utf-8"><style>${css}
 html, body { margin: 0; padding: 0; }
 #frame-580, #frame-en-580, #frame-en-580-end { width: 580px; max-width: 100%; }
-#frame-320, #frame-ko-320-end { width: 320px; max-width: 100%; }
+#frame-320, #frame-en-320, #frame-ko-320-end, #frame-en-320-models { width: 320px; max-width: 100%; }
 #frame-320.wide { width: 720px; }
 #frame-wide { width: 720px; max-width: 100%; }
 </style></head><body class="bg-surface text-ink"><div id="root" data-mode="${mode}"></div></body></html>`;
@@ -318,30 +345,103 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                     .querySelector<HTMLElement>("[data-underline-tab-strip]")!;
                   const cs = getComputedStyle(strip);
                   const maskImage = cs.maskImage || cs.webkitMaskImage || "";
+                  const stopMatch = /(\d+(?:\.\d+)?)px/.exec(maskImage);
+                  const maskFadePx = stopMatch ? Number(stopMatch[1]) : 0;
+                  const scrollPaddingLeft = Number.parseFloat(cs.scrollPaddingLeft) || 0;
+                  const stripRect = strip.getBoundingClientRect();
+
+                  // 끝 흐림 띠 사각형 [stripRect.right - maskFadePx, stripRect.right]와 겹치는 그려진 요소를 DOM 사각형으로 잰다.
+                  const fadeLeft = stripRect.right - maskFadePx;
+                  const fadeRight = stripRect.right;
+                  const paintedEls = [
+                    ...strip.querySelectorAll<HTMLElement>(
+                      "[data-underline-tab-label], [data-underline-tab-divider], a[data-underline-tab] svg"
+                    ),
+                  ];
+                  const overlappingPainted: Array<{ kind: string; overlap: number }> = [];
+                  for (const el of paintedEls) {
+                    const r = el.getBoundingClientRect();
+                    const overlap = Math.min(r.right, fadeRight) - Math.max(r.left, fadeLeft);
+                    if (overlap > 0.5) {
+                      const kind = el.hasAttribute("data-underline-tab-label")
+                        ? "label"
+                        : el.hasAttribute("data-underline-tab-divider")
+                          ? "divider"
+                          : "icon";
+                      overlappingPainted.push({ kind, overlap });
+                    }
+                  }
+
+                  // 인접한 탭 내용(글자·점·아이콘) 사이 가장 긴 빈칸을 DOM 사각형으로 잰다.
+                  // 구분선(1px)을 사이에 둔 마지막 탭↔줄 끝 탭 간격까지 포함해 흐림 폭이 이를 넘어야
+                  // 어떤 폭에서 잘려도 그려진 내용에 걸린다.
+                  const tabs = [...strip.querySelectorAll<HTMLElement>("a[data-underline-tab]")];
+                  const tabContentBounds = tabs.map((tab) => {
+                    const parts = [
+                      ...tab.querySelectorAll<HTMLElement>(
+                        "[data-underline-tab-label], [data-underline-tab-dot], svg"
+                      ),
+                    ];
+                    const rects = parts.map((p) => p.getBoundingClientRect());
+                    return {
+                      left: Math.min(...rects.map((r) => r.left)),
+                      right: Math.max(...rects.map((r) => r.right)),
+                    };
+                  });
+                  let maxContentGap = 0;
+                  for (let i = 1; i < tabContentBounds.length; i += 1) {
+                    const gap = tabContentBounds[i]!.left - tabContentBounds[i - 1]!.right;
+                    if (gap > maxContentGap) maxContentGap = gap;
+                  }
+
+                  const dotEl = strip.querySelector<HTMLElement>("[data-underline-tab-dot]");
+                  const dotRect = dotEl?.getBoundingClientRect() ?? null;
+                  const activeEl = strip.querySelector<HTMLElement>('[aria-current="page"]');
+                  const activeRect = activeEl?.getBoundingClientRect() ?? null;
+
                   return {
                     hasScrollX: strip.hasAttribute("data-scroll-x"),
                     hasFade: strip.hasAttribute("data-fade"),
                     fade: strip.getAttribute("data-fade"),
                     maskImage,
+                    maskFadePx,
+                    scrollPaddingLeft,
+                    maxContentGap,
                     scrollWidth: strip.scrollWidth,
                     clientWidth: strip.clientWidth,
                     scrollLeft: strip.scrollLeft,
+                    stripLeft: stripRect.left,
+                    stripRight: stripRect.right,
+                    overlappingPainted,
+                    dotLeft: dotRect?.left ?? null,
+                    dotRight: dotRect?.right ?? null,
+                    activeLeft: activeRect?.left ?? null,
+                    activeRight: activeRect?.right ?? null,
                   };
                 };
 
-                const readTrailingFit = (frameId: string) => {
+                const readActiveFit = (frameId: string, tabId: string) => {
                   const frame = document.getElementById(frameId)!;
                   const strip = frame.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
-                  const tab = frame.querySelector<HTMLElement>('[data-underline-tab="personal"]')!;
+                  const tab = frame.querySelector<HTMLElement>(`[data-underline-tab="${tabId}"]`)!;
+                  const cs = getComputedStyle(strip);
+                  const maskImage = cs.maskImage || cs.webkitMaskImage || "";
+                  const stopMatch = /(\d+(?:\.\d+)?)px/.exec(maskImage);
+                  const maskFadePx = stopMatch ? Number(stopMatch[1]) : 0;
                   const stripRect = strip.getBoundingClientRect();
                   const tabRect = tab.getBoundingClientRect();
+                  const dotEl = tab.querySelector<HTMLElement>("[data-underline-tab-dot]");
+                  const dotRect = dotEl?.getBoundingClientRect() ?? null;
                   return {
                     fade: strip.getAttribute("data-fade"),
+                    maskFadePx,
                     scrollLeft: strip.scrollLeft,
                     stripLeft: stripRect.left,
                     stripRight: stripRect.right,
                     tabLeft: tabRect.left,
                     tabRight: tabRect.right,
+                    dotLeft: dotRect?.left ?? null,
+                    dotRight: dotRect?.right ?? null,
                   };
                 };
 
@@ -352,8 +452,10 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                   stripWide: readStrip("frame-wide"),
                   strip320: readStrip("frame-320"),
                   stripEn580: readStrip("frame-en-580"),
-                  koEndFit: readTrailingFit("frame-ko-320-end"),
-                  enEndFit: readTrailingFit("frame-en-580-end"),
+                  stripEn320: readStrip("frame-en-320"),
+                  koEndFit: readActiveFit("frame-ko-320-end", "personal"),
+                  enEndFit: readActiveFit("frame-en-580-end", "personal"),
+                  enModelsFit: readActiveFit("frame-en-320-models", "models"),
                   docOverflow:
                     document.documentElement.scrollWidth - document.documentElement.clientWidth,
                 };
@@ -408,27 +510,81 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                 problems.push(`${at}: 문서 전체 가로 넘침 ${measured.docOverflow}px`);
               }
 
-              // (2) 가장자리 흐림(data-fade): 넓은 그릇은 속성 없음, 좁은 그릇은 초기 end
+              // (2) 가장자리 흐림(data-fade) · 그려진 내용 DOM 겹침(H2'): 넓은 그릇은 속성 없음, 좁은 그릇은 초기 end
               if (measured.stripWide.hasFade || measured.stripWide.maskImage !== "none") {
                 problems.push(
                   `${at}: 넓은 그릇(720)에 흐림이 있다 fade=${measured.stripWide.fade} mask=${measured.stripWide.maskImage}`
                 );
               }
-              if (measured.strip320.fade !== "end" || !measured.strip320.maskImage.includes("linear-gradient")) {
-                problems.push(
-                  `${at}: 한국어 320 초기 흐림 기대=end, 실제 fade=${measured.strip320.fade} mask=${measured.strip320.maskImage}`
-                );
+              for (const [label, stripInfo] of [
+                ["한국어 320", measured.strip320],
+                ["영어 580", measured.stripEn580],
+                ["영어 320", measured.stripEn320],
+              ] as const) {
+                if (!stripInfo.hasScrollX) {
+                  problems.push(`${at} ${label}: data-scroll-x 선언이 없다`);
+                }
+                if (!(stripInfo.scrollWidth > stripInfo.clientWidth)) {
+                  problems.push(
+                    `${at} ${label}: 넘침 기대(scrollWidth=${stripInfo.scrollWidth} > clientWidth=${stripInfo.clientWidth})`
+                  );
+                }
+                if (stripInfo.fade !== "end" || !stripInfo.maskImage.includes("linear-gradient")) {
+                  problems.push(
+                    `${at} ${label}: 초기 흐림 기대=end, 실제 fade=${stripInfo.fade} mask=${stripInfo.maskImage}`
+                  );
+                }
+                if (stripInfo.maskFadePx <= 0 || Math.abs(stripInfo.maskFadePx - stripInfo.scrollPaddingLeft) > 0.5) {
+                  problems.push(
+                    `${at} ${label}: 흐림 폭(mask=${stripInfo.maskFadePx})과 scroll-padding-inline(${stripInfo.scrollPaddingLeft}) 불일치`
+                  );
+                }
+                // H2': 흐림 띠 사각형과 겹치는 그려진 요소(탭 글자 상자나 구분선)가 1개 이상이어야 한다.
+                if (stripInfo.overlappingPainted.length < 1) {
+                  problems.push(
+                    `${at} ${label}: 흐림 띠(${stripInfo.maskFadePx}px)와 겹치는 그려진 요소(글자·구분선·아이콘)가 0개다`
+                  );
+                }
+                if (!stripInfo.overlappingPainted.some((hit) => hit.kind === "label")) {
+                  problems.push(
+                    `${at} ${label}: 흐림 띠(${stripInfo.maskFadePx}px)가 탭 글자 상자에 걸리지 않았다 hits=${JSON.stringify(stripInfo.overlappingPainted)}`
+                  );
+                }
+                if (!(stripInfo.maskFadePx > stripInfo.maxContentGap)) {
+                  problems.push(
+                    `${at} ${label}: 흐림 폭(${stripInfo.maskFadePx}px)이 탭 사이 가장 긴 빈칸(${stripInfo.maxContentGap.toFixed(1)}px)보다 넓지 않다`
+                  );
+                }
+                // 처음 자리의 고른 탭(overview)은 흐림 띠와 겹치지 않아야 한다.
+                if (
+                  stripInfo.activeRight !== null &&
+                  stripInfo.activeRight > stripInfo.stripRight - stripInfo.maskFadePx + 0.5
+                ) {
+                  problems.push(
+                    `${at} ${label}: 초기 고른 탭이 끝 흐림 띠와 겹친다 activeRight=${stripInfo.activeRight} fadeStart=${stripInfo.stripRight - stripInfo.maskFadePx}`
+                  );
+                }
               }
-              if (measured.stripEn580.fade !== "end" || !measured.stripEn580.maskImage.includes("linear-gradient")) {
-                problems.push(
-                  `${at}: 영어 580 초기 흐림 기대=end, 실제 fade=${measured.stripEn580.fade} mask=${measured.stripEn580.maskImage}`
-                );
+              // 한국어 320 · 영어 580 처음 자리에서 「챙길 것」 점은 흐림 띠 밖에 있다.
+              for (const [label, stripInfo] of [
+                ["한국어 320", measured.strip320],
+                ["영어 580", measured.stripEn580],
+              ] as const) {
+                if (
+                  stripInfo.dotRight !== null &&
+                  stripInfo.dotRight > stripInfo.stripRight - stripInfo.maskFadePx + 0.5
+                ) {
+                  problems.push(
+                    `${at} ${label}: 챙길 것 점이 끝 흐림 띠 안에 있다 dotRight=${stripInfo.dotRight} fadeStart=${stripInfo.stripRight - stripInfo.maskFadePx}`
+                  );
+                }
               }
 
-              // 끝까지 밀면 data-fade="start" (한국어 320 · 영어 580 모두)
+              // 끝까지 밀면 data-fade="start" (한국어 320 · 영어 580 · 영어 320 모두)
               for (const [label, frameId] of [
                 ["한국어 320", "frame-320"],
                 ["영어 580", "frame-en-580"],
+                ["영어 320", "frame-en-320"],
               ] as const) {
                 await page.evaluate((id) => {
                   const strip = document
@@ -486,19 +642,83 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                 problems.push(`${at}: 그릇을 320으로 다시 줄인 뒤 흐림 기대=end, 실제=${afterShrink}`);
               }
 
-              // (3) 고른 탭이 줄 끝 칸일 때 처음 그릴 때부터 그 탭이 그릇 안에 들어와 있음
+              // (3) 고른 탭이 줄 끝 칸이거나 점이 붙은 탭일 때 처음 그릴 때부터 흐림 폭까지 비켜 통째로 보임
               for (const [label, fit] of [
                 ["한국어 320 줄 끝 선택", measured.koEndFit],
                 ["영어 580 줄 끝 선택", measured.enEndFit],
               ] as const) {
-                if (fit.tabLeft < fit.stripLeft - 0.5 || fit.tabRight > fit.stripRight + 0.5) {
+                if (fit.tabLeft < fit.stripLeft + fit.maskFadePx - 0.5 || fit.tabRight > fit.stripRight + 0.5) {
                   problems.push(
-                    `${at} ${label}: 고른 줄 끝 탭이 그릇 밖에 있다 tab=[${fit.tabLeft.toFixed(1)}, ${fit.tabRight.toFixed(1)}] strip=[${fit.stripLeft.toFixed(1)}, ${fit.stripRight.toFixed(1)}]`
+                    `${at} ${label}: 고른 줄 끝 탭이 흐림 안이거나 그릇 밖이다 tab=[${fit.tabLeft.toFixed(1)}, ${fit.tabRight.toFixed(1)}] strip=[${fit.stripLeft.toFixed(1)}, ${fit.stripRight.toFixed(1)}] fade=${fit.maskFadePx}`
                   );
                 }
                 if (fit.fade !== "start") {
                   problems.push(`${at} ${label}: 줄 끝 탭이 선택된 초기 상태 흐림 기대=start, 실제=${fit.fade}`);
                 }
+              }
+              // 영어 320에서 점이 있는 「Models and keys」가 고른 탭일 때 탭과 점 모두 양쪽 흐림 띠 밖이어야 한다.
+              {
+                const fit = measured.enModelsFit;
+                const startLimit =
+                  fit.fade === "start" || fit.fade === "both" ? fit.stripLeft + fit.maskFadePx : fit.stripLeft;
+                const endLimit =
+                  fit.fade === "end" || fit.fade === "both" ? fit.stripRight - fit.maskFadePx : fit.stripRight;
+                if (fit.tabLeft < startLimit - 0.5 || fit.tabRight > endLimit + 0.5) {
+                  problems.push(
+                    `${at} 영어 320 점 탭 선택: 고른 탭이 흐림 띠와 겹친다 tab=[${fit.tabLeft.toFixed(1)}, ${fit.tabRight.toFixed(1)}] clear=[${startLimit.toFixed(1)}, ${endLimit.toFixed(1)}] fade=${fit.fade}`
+                  );
+                }
+                if (
+                  fit.dotLeft === null ||
+                  fit.dotRight === null ||
+                  fit.dotLeft < startLimit - 0.5 ||
+                  fit.dotRight > endLimit + 0.5
+                ) {
+                  problems.push(
+                    `${at} 영어 320 점 탭 선택: 챙길 것 점이 흐림 띠와 겹친다 dot=[${fit.dotLeft}, ${fit.dotRight}] clear=[${startLimit.toFixed(1)}, ${endLimit.toFixed(1)}]`
+                  );
+                }
+              }
+
+              // (3b) 세로 휠로 넘친 탭 줄은 가로로 밀고, 넘치지 않는 줄은 가로채지 않는다 (M2)
+              const wheelCheck = await page.evaluate(() => {
+                const narrowStrip = document
+                  .getElementById("frame-en-320")!
+                  .querySelector<HTMLElement>("[data-underline-tab-strip]")!;
+                narrowStrip.scrollLeft = 0;
+                const narrowEvt = new WheelEvent("wheel", {
+                  bubbles: true,
+                  cancelable: true,
+                  deltaY: 60,
+                });
+                narrowStrip.dispatchEvent(narrowEvt);
+
+                const wideStrip = document
+                  .getElementById("frame-wide")!
+                  .querySelector<HTMLElement>("[data-underline-tab-strip]")!;
+                const wideEvt = new WheelEvent("wheel", {
+                  bubbles: true,
+                  cancelable: true,
+                  deltaY: 60,
+                });
+                wideStrip.dispatchEvent(wideEvt);
+
+                return {
+                  narrowPrevented: narrowEvt.defaultPrevented,
+                  narrowScrollLeft: narrowStrip.scrollLeft,
+                  widePrevented: wideEvt.defaultPrevented,
+                  wideScrollLeft: wideStrip.scrollLeft,
+                };
+              });
+              if (!wheelCheck.narrowPrevented || wheelCheck.narrowScrollLeft <= 0) {
+                problems.push(
+                  `${at}: 좁은 탭 줄 세로 휠이 가로 이동하지 않았다 ${JSON.stringify(wheelCheck)}`
+                );
+              }
+              if (wheelCheck.widePrevented || wheelCheck.wideScrollLeft !== 0) {
+                problems.push(
+                  `${at}: 넘치지 않는 넓은 탭 줄이 세로 휠을 가로챘다 ${JSON.stringify(wheelCheck)}`
+                );
               }
 
               // (4) 키보드 Tab으로 탭 6개에 차례로 닿고, 초점 고리 대비 3:1 이상
@@ -529,6 +749,103 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                 const ratio = contrastRatio(focusInfo.outlineColor, measured.surfaceBg);
                 if (ratio < 3) {
                   problems.push(`${at} ${expectedId}: 초점 고리 대비 ${ratio.toFixed(2)}:1 < 3:1`);
+                }
+              }
+
+              // (4b) B1: 한국어 320 · 영어 320에서 실제 Tab(및 Shift+Tab)으로 탭마다 옮겨 가며
+              // 초점 받은 탭의 보이는 폭 = 탭 폭이고 흐림 띠와 겹치지 않음(양 끝 탭은 그쪽 흐림 꺼짐).
+              const tabOrder = ["overview", "agents", "models", "external", "memory", "personal"] as const;
+              const reverseOrder = ["memory", "external", "models", "agents", "overview"] as const;
+              for (const [label, beforeId, frameId] of [
+                ["한국어 320", "before-ko-320", "frame-320"],
+                ["영어 320", "before-en-320", "frame-en-320"],
+              ] as const) {
+                await page.evaluate((id) => {
+                  const strip = document
+                    .getElementById(id)!
+                    .querySelector<HTMLElement>("[data-underline-tab-strip]")!;
+                  strip.scrollLeft = 0;
+                  strip.dispatchEvent(new Event("scroll"));
+                }, frameId);
+                await page.evaluate(
+                  () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+                );
+                await page.locator(`#${beforeId}`).focus();
+
+                const checkFocusedTab = async (dir: string, expectedId: string) => {
+                  await page.evaluate(
+                    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+                  );
+                  const state = await page.evaluate((id) => {
+                    const frame = document.getElementById(id)!;
+                    const strip = frame.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
+                    const active = document.activeElement as HTMLElement | null;
+                    if (!active || !strip.contains(active)) return null;
+                    const cs = getComputedStyle(strip);
+                    const maskImage = cs.maskImage || cs.webkitMaskImage || "";
+                    const stopMatch = /(\d+(?:\.\d+)?)px/.exec(maskImage);
+                    const maskFadePx = stopMatch ? Number(stopMatch[1]) : 0;
+                    const stripRect = strip.getBoundingClientRect();
+                    const tabRect = active.getBoundingClientRect();
+                    const visibleWidth = Math.max(
+                      0,
+                      Math.min(tabRect.right, stripRect.right) - Math.max(tabRect.left, stripRect.left)
+                    );
+                    return {
+                      id: active.getAttribute("data-underline-tab"),
+                      fade: strip.getAttribute("data-fade"),
+                      maskFadePx,
+                      scrollLeft: strip.scrollLeft,
+                      tabWidth: tabRect.width,
+                      visibleWidth,
+                      tabLeft: tabRect.left,
+                      tabRight: tabRect.right,
+                      stripLeft: stripRect.left,
+                      stripRight: stripRect.right,
+                    };
+                  }, frameId);
+
+                  if (!state || state.id !== expectedId) {
+                    problems.push(`${at} ${label} ${dir}: 초점 기대=${expectedId}, 실제=${JSON.stringify(state)}`);
+                    return;
+                  }
+                  if (Math.abs(state.visibleWidth - state.tabWidth) > 0.5) {
+                    problems.push(
+                      `${at} ${label} ${dir} ${expectedId}: 초점 탭 보이는 폭(${state.visibleWidth.toFixed(1)}) ≠ 탭 폭(${state.tabWidth.toFixed(1)}) sl=${state.scrollLeft}`
+                    );
+                  }
+                  if (expectedId === "overview" && state.fade !== "end") {
+                    problems.push(`${at} ${label} ${dir} overview: 첫 탭 초점 때 시작 흐림이 꺼져야 함(기대=end, 실제=${state.fade})`);
+                  }
+                  if (expectedId === "personal" && state.fade !== "start") {
+                    problems.push(`${at} ${label} ${dir} personal: 끝 탭 초점 때 끝 흐림이 꺼져야 함(기대=start, 실제=${state.fade})`);
+                  }
+                  if (
+                    (state.fade === "start" || state.fade === "both") &&
+                    state.tabLeft < state.stripLeft + state.maskFadePx - 0.5
+                  ) {
+                    problems.push(
+                      `${at} ${label} ${dir} ${expectedId}: 초점 탭이 시작 흐림 띠(${state.maskFadePx}px)와 겹침 tabLeft=${state.tabLeft.toFixed(1)} fadeEnd=${(state.stripLeft + state.maskFadePx).toFixed(1)}`
+                    );
+                  }
+                  if (
+                    (state.fade === "end" || state.fade === "both") &&
+                    state.tabRight > state.stripRight - state.maskFadePx + 0.5
+                  ) {
+                    problems.push(
+                      `${at} ${label} ${dir} ${expectedId}: 초점 탭이 끝 흐림 띠(${state.maskFadePx}px)와 겹침 tabRight=${state.tabRight.toFixed(1)} fadeStart=${(state.stripRight - state.maskFadePx).toFixed(1)}`
+                    );
+                  }
+                };
+
+                for (const expectedId of tabOrder) {
+                  await page.keyboard.press(tabKey);
+                  await checkFocusedTab("Tab", expectedId);
+                }
+                const shiftTabKey = `Shift+${tabKey}`;
+                for (const expectedId of reverseOrder) {
+                  await page.keyboard.press(shiftTabKey);
+                  await checkFocusedTab("Shift+Tab", expectedId);
                 }
               }
             } finally {

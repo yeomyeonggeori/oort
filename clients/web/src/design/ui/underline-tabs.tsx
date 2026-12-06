@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef, type MouseEvent } from "react";
+import { useLayoutEffect, useRef, type FocusEvent, type MouseEvent } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Link } from "react-router-dom";
-import { useStripFade } from "@/design/hooks/useStripFade";
+import { revealStripItem, useStripFade, useStripWheel } from "@/design/hooks/useStripFade";
 import { cn } from "@/design/lib/cn";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
@@ -75,34 +75,44 @@ export function UnderlineTabs<V extends string>({
   const formatMessage = useFormatMessage();
   const defaultAttentionLabel = formatMessage("common.tabs.needsAttention");
   const stripRef = useRef<HTMLDivElement>(null);
-  const stripKey = `${items
+  // 탭 구성·이름 키(점 상태 제외): 「챙길 것」 점이 켜지거나 꺼질 때 사용자가 밀어 둔
+  // 스크롤이 고른 탭으로 끌려가지 않게 한다.
+  const structureKey = `${items
+    .map((item) => `${item.id}:${item.label}`)
+    .join("\x00")}\x00${trailing ? `${trailing.id}:${trailing.label}` : ""}`;
+  // 흐림 다시 세기 키(점 상태 포함): 점이 생기거나 사라지면 줄 너비가 바뀌어 흐림을 다시 잰다.
+  const fadeKey = `${items
     .map((item) => `${item.id}:${item.label}:${item.attention ? 1 : 0}`)
-    .join("\0")}\0${trailing ? `${trailing.id}:${trailing.label}:${trailing.attention ? 1 : 0}` : ""}`;
-  const { fadeAttr, syncFade } = useStripFade(stripRef, stripKey);
+    .join("\x00")}\x00${trailing ? `${trailing.id}:${trailing.label}:${trailing.attention ? 1 : 0}` : ""}`;
+  const { fadeAttr, syncFade } = useStripFade(stripRef, fadeKey);
+  useStripWheel(stripRef, undefined, syncFade);
 
-  // 고른 탭이 넘친 쪽에 있으면 처음 그릴 때와 고른 탭이 바뀔 때 즉시 보이는 자리로 민다.
-  // `scrollIntoView` 대신 가로 줄의 `scrollLeft`만 직접 움직여 세로 페이지 스크롤이나
-  // 부드러운 애니메이션(동작 줄이기 설정 포함)을 건드리지 않는다.
+  // 고른 탭이 넘친 쪽이나 흐림 띠에 걸려 있으면 처음 그릴 때와 고른 탭이 바뀔 때
+  // 즉시 흐림 폭까지 비켜 통째로 보이게 민다. `scrollIntoView` 대신 가로 `scrollLeft`만
+  // 직접 움직여 세로 페이지 스크롤이나 부드러운 애니메이션(동작 줄이기 설정 포함)을 건드리지 않는다.
   useLayoutEffect(() => {
     const strip = stripRef.current;
     if (strip === null) return;
     const active = strip.querySelector<HTMLElement>('[aria-current="page"]');
     if (active !== null) {
-      const stripRect = strip.getBoundingClientRect();
-      const activeRect = active.getBoundingClientRect();
-      if (stripRect.width > 0 && activeRect.width > 0) {
-        if (activeRect.left < stripRect.left) {
-          strip.scrollLeft -= Math.ceil(stripRect.left - activeRect.left);
-        } else if (activeRect.right > stripRect.right) {
-          strip.scrollLeft += Math.min(
-            Math.ceil(activeRect.right - stripRect.right),
-            Math.floor(activeRect.left - stripRect.left)
-          );
-        }
-      }
+      revealStripItem(strip, active);
     }
     syncFade();
-  }, [activeId, stripKey, syncFade]);
+  }, [activeId, structureKey, syncFade]);
+
+  // 키보드·마우스 모두 탭이 초점을 받으면(`focusin`) 흐림 폭까지 비켜 통째로 보이게 즉시 민다.
+  const handleStripFocus = (event: FocusEvent<HTMLDivElement>) => {
+    const strip = stripRef.current;
+    if (strip === null) return;
+    const tab =
+      event.target instanceof HTMLElement
+        ? event.target.closest<HTMLElement>("a[data-underline-tab]")
+        : null;
+    if (tab === null || !strip.contains(tab)) return;
+    if (revealStripItem(strip, tab)) {
+      syncFade();
+    }
+  };
 
   const renderTab = (item: UnderlineTabItem<V>, role: "main" | "trailing") => {
     const selected = item.id === activeId;
@@ -120,7 +130,7 @@ export function UnderlineTabs<V extends string>({
         className={cn(TAB_BASE_CLASS, selected ? TAB_ACTIVE_CLASS : TAB_INACTIVE_CLASS)}
       >
         {Icon ? <Icon aria-hidden="true" className="size-4 shrink-0" /> : null}
-        <span>{item.label}</span>
+        <span data-underline-tab-label="">{item.label}</span>
         {item.attention ? (
           <>
             <span
@@ -149,6 +159,7 @@ export function UnderlineTabs<V extends string>({
         data-underline-tab-strip=""
         data-scroll-x=""
         data-fade={fadeAttr}
+        onFocus={handleStripFocus}
         onScroll={syncFade}
         className="underline-tab-strip flex min-w-0 flex-nowrap items-stretch"
       >

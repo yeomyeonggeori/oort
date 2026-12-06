@@ -318,6 +318,230 @@ describe("가로 스크롤 선언(data-scroll-x)과 가장자리 흐림(data-fad
       /\[data-gallery-root\]\s+\.hover\\:text-ink:is\(:hover,\s*\[data-gallery-preview="hover"\]\)/
     );
   });
+
+  it("초점을 받은 탭은 넘치는 쪽 흐림 폭까지 비켜 통째로 보이게 scrollLeft만 즉시 민다 (B1)", () => {
+    const container = renderTabs({ activeId: "overview", trailing: TRAILING });
+    const strip = container.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
+    const links = allTabLinks(container);
+
+    let scrollLeft = 0;
+    const clientWidth = 320;
+    const scrollWidth = 680;
+    Object.defineProperties(strip, {
+      scrollLeft: {
+        configurable: true,
+        get: () => scrollLeft,
+        set: (value: number) => {
+          scrollLeft = value;
+        },
+      },
+      clientWidth: { configurable: true, get: () => clientWidth },
+      scrollWidth: { configurable: true, get: () => scrollWidth },
+    });
+
+    const ranges: Record<string, [number, number]> = {
+      overview: [0, 84],
+      agents: [84, 154],
+      models: [154, 308],
+      external: [308, 471],
+      memory: [471, 551],
+      personal: [568, 680],
+    };
+
+    const makeRect = (left: number, right: number): DOMRect =>
+      ({
+        left,
+        right,
+        top: 0,
+        bottom: 36,
+        width: right - left,
+        height: 36,
+        x: left,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
+    vi.spyOn(strip, "getBoundingClientRect").mockImplementation(() => makeRect(0, clientWidth));
+    for (const link of links) {
+      const id = link.getAttribute("data-underline-tab")!;
+      const [start, end] = ranges[id]!;
+      vi.spyOn(link, "getBoundingClientRect").mockImplementation(() =>
+        makeRect(start - scrollLeft, end - scrollLeft)
+      );
+    }
+
+    const origGetComputedStyle = window.getComputedStyle.bind(window);
+    const styleSpy = vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+      const base = origGetComputedStyle(el, pseudo);
+      if (el === strip) {
+        return new Proxy(base, {
+          get(target, prop) {
+            if (prop === "scrollPaddingLeft") return "48px";
+            const value = Reflect.get(target, prop, target);
+            return typeof value === "function" ? value.bind(target) : value;
+          },
+        });
+      }
+      return base;
+    });
+
+    try {
+      // 반쯤 잘린 탭(external, 308..471)에 초점이 서면 끝 흐림 48px까지 비켜 scrollLeft = 471 + 48 - 320 = 199
+      const external = container.querySelector<HTMLAnchorElement>('[data-underline-tab="external"]')!;
+      act(() => {
+        external.focus();
+      });
+      expect(scrollLeft).toBe(199);
+      expect(strip.getAttribute("data-fade")).toBe("both");
+
+      // 마지막 탭(personal, 568..680)에 초점이 서면 끝까지 밀어 끝 흐림을 끈다
+      const personal = container.querySelector<HTMLAnchorElement>('[data-underline-tab="personal"]')!;
+      act(() => {
+        personal.focus();
+      });
+      expect(scrollLeft).toBe(360);
+      expect(strip.getAttribute("data-fade")).toBe("start");
+
+      // 첫 탭(overview, 0..84)에 초점이 서면 0으로 되밀어 시작 흐림을 끈다
+      const overview = container.querySelector<HTMLAnchorElement>('[data-underline-tab="overview"]')!;
+      act(() => {
+        overview.focus();
+      });
+      expect(scrollLeft).toBe(0);
+      expect(strip.getAttribute("data-fade")).toBe("end");
+    } finally {
+      styleSpy.mockRestore();
+    }
+  });
+
+  it("넘칠 때만 세로 휠로 탭 줄을 가로로 밀고, 넘치지 않거나 끝에서는 가로채지 않는다 (M2)", () => {
+    const container = renderTabs({ activeId: "overview", trailing: TRAILING });
+    const strip = container.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
+
+    let scrollLeft = 0;
+    let clientWidth = 600;
+    const scrollWidth = 520;
+    Object.defineProperties(strip, {
+      scrollLeft: {
+        configurable: true,
+        get: () => scrollLeft,
+        set: (value: number) => {
+          scrollLeft = value;
+        },
+      },
+      clientWidth: { configurable: true, get: () => clientWidth },
+      scrollWidth: { configurable: true, get: () => scrollWidth },
+    });
+
+    const wheel = (init: WheelEventInit) => {
+      const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, ...init });
+      act(() => {
+        strip.dispatchEvent(event);
+      });
+      return event;
+    };
+
+    // 넘치지 않으면 페이지 스크롤 그대로 둔다
+    expect(wheel({ deltaY: 80 }).defaultPrevented).toBe(false);
+    expect(scrollLeft).toBe(0);
+
+    // 좁아져 넘치면 세로 휠을 가로 이동으로 바꾸고 흐림도 갱신한다
+    clientWidth = 320;
+    expect(wheel({ deltaY: 80 }).defaultPrevented).toBe(true);
+    expect(scrollLeft).toBe(80);
+    expect(strip.getAttribute("data-fade")).toBe("both");
+
+    // 가로 제스처 · 핀치(ctrlKey)는 가로채지 않는다
+    expect(wheel({ deltaX: 60, deltaY: 10 }).defaultPrevented).toBe(false);
+    expect(wheel({ deltaY: 60, ctrlKey: true }).defaultPrevented).toBe(false);
+    expect(scrollLeft).toBe(80);
+
+    // 끝에 닿으면 더 이상 가로채지 않는다
+    scrollLeft = 200;
+    expect(wheel({ deltaY: 80 }).defaultPrevented).toBe(false);
+    expect(scrollLeft).toBe(200);
+  });
+
+  it("챙길 것 점이 켜지고 꺼져도 사용자가 밀어 둔 scrollLeft를 고른 탭으로 되돌리지 않되 흐림은 다시 잰다 (L5)", () => {
+    const container = renderTabs({ activeId: "overview", items: ITEMS, trailing: TRAILING });
+    const strip = container.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
+    const overview = container.querySelector<HTMLAnchorElement>('[data-underline-tab="overview"]')!;
+
+    let scrollLeft = 120;
+    let scrollWidth = 520;
+    const clientWidth = 320;
+    Object.defineProperties(strip, {
+      scrollLeft: {
+        configurable: true,
+        get: () => scrollLeft,
+        set: (value: number) => {
+          scrollLeft = value;
+        },
+      },
+      clientWidth: { configurable: true, get: () => clientWidth },
+      scrollWidth: { configurable: true, get: () => scrollWidth },
+    });
+    const makeRect = (left: number, right: number): DOMRect =>
+      ({
+        left,
+        right,
+        top: 0,
+        bottom: 36,
+        width: right - left,
+        height: 36,
+        x: left,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    vi.spyOn(strip, "getBoundingClientRect").mockImplementation(() => makeRect(0, clientWidth));
+    vi.spyOn(overview, "getBoundingClientRect").mockImplementation(() =>
+      makeRect(0 - scrollLeft, 60 - scrollLeft)
+    );
+
+    act(() => {
+      strip.dispatchEvent(new Event("scroll"));
+    });
+    expect(strip.getAttribute("data-fade")).toBe("both");
+
+    // 점을 켠다 → scrollLeft(120)가 고른 탭(overview, 0)으로 끌려가면 안 된다
+    const withDot = ITEMS.map((item) => (item.id === "models" ? { ...item, attention: true } : item));
+    act(() => {
+      root?.render(
+        createElement(
+          MemoryRouter,
+          null,
+          createElement(UnderlineTabs<TabId>, {
+            label: "관리 구획",
+            items: withDot,
+            activeId: "overview",
+            trailing: TRAILING,
+            testId: "tabs",
+          })
+        )
+      );
+    });
+    expect(scrollLeft).toBe(120);
+
+    // 점을 끄면서 줄 너비가 그릇 안으로 줄어든 상황을 모의 → 흐림은 다시 재서 사라지고, scrollLeft는 건드리지 않는다
+    scrollWidth = 300;
+    scrollLeft = 0;
+    act(() => {
+      root?.render(
+        createElement(
+          MemoryRouter,
+          null,
+          createElement(UnderlineTabs<TabId>, {
+            label: "관리 구획",
+            items: ITEMS,
+            activeId: "overview",
+            trailing: TRAILING,
+            testId: "tabs",
+          })
+        )
+      );
+    });
+    expect(strip.hasAttribute("data-fade")).toBe(false);
+  });
 });
 
 describe("컴파일된 CSS 값과 밝게 · 어둡게 초점 대비", () => {
@@ -325,6 +549,7 @@ describe("컴파일된 CSS 값과 밝게 · 어둡게 초점 대비", () => {
     const css = await compileTokensCss([
       "underline-tab-height",
       "underline-tab-strip",
+      "tray-strip",
       "px-3",
       "border-b-2",
       "border-b-0",
@@ -341,10 +566,14 @@ describe("컴파일된 CSS 값과 밝게 · 어둡게 초점 대비", () => {
     expect(TOKENS_CSS).toMatch(/--spacing-tab-dot:\s*6px;/);
     expect(css).toMatch(/\.underline-tab-height[\s\S]*min-block-size:\s*var\(--spacing-tab\)/);
     expect(css).toMatch(/hover:\s*none[\s\S]*min-block-size:\s*var\(--tap-target\)/);
+    expect(css).toMatch(/\.underline-tab-strip[\s\S]*--strip-fade:\s*calc\(var\(--spacing-8\)\s*\+\s*var\(--spacing-4\)\)/);
+    expect(css).toMatch(/\.underline-tab-strip[\s\S]*scroll-padding-inline:\s*var\(--strip-fade\)/);
     expect(css).toMatch(/\.underline-tab-strip[\s\S]*overflow-x:\s*auto/);
-    expect(css).toMatch(/\.underline-tab-strip[\s\S]*\[data-fade="start"\][\s\S]*mask-image:\s*linear-gradient\([^)]*var\(--ink\)\s+var\(--spacing-4\)/);
-    expect(css).toMatch(/\.underline-tab-strip[\s\S]*\[data-fade="end"\][\s\S]*mask-image:\s*linear-gradient\([^)]*var\(--ink\)\s+var\(--spacing-4\)/);
+    expect(css).toMatch(/\.underline-tab-strip[\s\S]*\[data-fade="start"\][\s\S]*mask-image:\s*linear-gradient\([^)]*var\(--ink\)\s+var\(--strip-fade\)/);
+    expect(css).toMatch(/\.underline-tab-strip[\s\S]*\[data-fade="end"\][\s\S]*mask-image:\s*linear-gradient\([^)]*var\(--ink\)\s+var\(--strip-fade\)/);
     expect(css).toMatch(/\.underline-tab-strip[\s\S]*\[data-fade="both"\][\s\S]*mask-image:\s*linear-gradient\(/);
+    // 첨부 줄(tray-strip)의 16px 흐림은 그대로 유지된다.
+    expect(css).toMatch(/\.tray-strip[\s\S]*--strip-fade:\s*var\(--spacing-4\)/);
     expect(css).toMatch(/\.px-3[\s\S]*padding-inline:\s*var\(--spacing-3\)/);
     expect(css).toMatch(/\.border-b-2[\s\S]*border-bottom-width:\s*2px/);
     expect(css).toMatch(/\.border-b-0[\s\S]*border-bottom-width:\s*0px/);

@@ -18,7 +18,7 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
-import { useStripFade } from "@/design/hooks/useStripFade";
+import { useStripFade, useStripWheel } from "@/design/hooks/useStripFade";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -528,26 +528,8 @@ export function AttachmentTray({
     syncFade();
   }, [ids, syncFade]);
 
-  // 마우스 휠(세로)로도 줄이 가로로 밀린다. 가로 휠이 없는 마우스는 스크롤바를 숨긴 이 줄을
-  // 달리 밀 방법이 없다. 더 밀 데가 없으면 가로채지 않는다(휠은 원래 자리로 간다).
-  useEffect(() => {
-    const list = listRef.current;
-    if (list === null) return;
-    const onWheel = (event: WheelEvent) => {
-      if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
-      const max = list.scrollWidth - list.clientWidth;
-      const next = Math.max(
-        0,
-        Math.min(max, list.scrollLeft + event.deltaY * (event.deltaMode === 1 ? 16 : 1))
-      );
-      if (max <= 0 || next === list.scrollLeft) return;
-      list.scrollLeft = next;
-      event.preventDefault();
-    };
-    // React 의 onWheel 은 수동(passive)이라 막지 못한다.
-    list.addEventListener("wheel", onWheel, { passive: false });
-    return () => list.removeEventListener("wheel", onWheel);
-  }, [hasCards]);
+  // 마우스 휠(세로)로도 줄이 가로로 밀린다. 넘치지 않거나 더 밀 데가 없으면 가로채지 않는다.
+  useStripWheel(listRef, hasCards);
 
   const registerNode = useCallback((localId: string, node: HTMLLIElement | null) => {
     if (node === null) nodes.current.delete(localId);
