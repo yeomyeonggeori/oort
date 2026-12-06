@@ -95,8 +95,8 @@ describe("shell layout gate contract", () => {
     ).toBe(true);
 
     const wrongOffsetFixture = tokensCss.replace(
-      "outline-offset: -2px;",
-      "outline-offset: 2px;"
+      /outline-offset:\s*(var\(--focus-ring-offset,\s*)?-2px(\))?;/,
+      "outline-offset: $12px$2;"
     );
     expect(() => parseInsetFocusRingContract(wrongOffsetFixture)).toThrow(
       /must be inset by its width/

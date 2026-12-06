@@ -832,6 +832,42 @@ export const catalog: MessageCatalog = {
       "value": "En llamada"
     }
   ],
+  "huddleSurface.record.countFull": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " persona"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " personas"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " · Está lleno"
+    }
+  ],
   "huddleSurface.shortcut.reservedMute": [
     {
       "type": 0,
@@ -842,6 +878,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "No se puede asignar esta tecla. Está reservada para iniciar, unirse o salir de un huddle."
+    }
+  ],
+  "huddleSurface.shortcut.resetNotice": [
+    {
+      "type": 0,
+      "value": "Los atajos guardados que coincidían con los del huddle volvieron a su combinación predeterminada."
     }
   ],
   "settings.appearance.jumpBackdrop": [

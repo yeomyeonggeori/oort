@@ -32,6 +32,8 @@ export interface ShortcutCombo {
 }
 
 export const SHORTCUT_STORAGE_KEY = "oort.shortcuts.v1";
+/** 허들 단축키 예약과 겹쳐 기본 키로 돌아간 저장 항목을 사용자에게 한 번 알리기 위한 대기 표시(#6447). */
+export const SHORTCUT_HUDDLE_RESET_NOTICE_KEY = "oort.shortcuts.huddleResetNotice.v1";
 const STORAGE_VERSION = 1;
 
 /** 재지정할 수 있는 단축키와 그 기본 조합. 등록표(`keyboardShortcuts.ts`)가 이 표로 키캡을 만든다. */
@@ -308,7 +310,10 @@ export function checkBinding(id: string, combo: ShortcutCombo, ctx: BindingConte
 
 type Overrides = Record<string, ShortcutCombo>;
 
+const EMPTY_RESET_IDS: readonly string[] = [];
+
 let overrides: Overrides | null = null;
+let pendingHuddleResetIds: readonly string[] = EMPTY_RESET_IDS;
 let storageFailed = false;
 let version = 0;
 const listeners = new Set<() => void>();
@@ -327,34 +332,56 @@ export function effectiveCombos(source: Overrides = loaded()): Record<string, Sh
 function parseCombo(value: unknown): ShortcutCombo | null {
   if (typeof value !== "object" || value === null) return null;
   const record = value as Record<string, unknown>;
-  if (typeof record.code !== "string" || !isKnownCode(record.code)) return null;
+  if (typeof record.code !== "string") return null;
   if (typeof record.shift !== "boolean" || typeof record.alt !== "boolean") return null;
-  return { code: record.code, shift: record.shift, alt: record.alt };
+  const combo: ShortcutCombo = { code: record.code, shift: record.shift, alt: record.alt };
+  if (!isKnownCode(record.code) && reservedHuddleKey(combo) === null) return null;
+  return combo;
 }
 
-/**
- * 저장된 원문을 안전한 재지정 표로. 항목마다 걸러서, 한 항목이 깨져도 나머지는 산다.
- * 모르는 id·모르는 키·예약 키·터미널 키·서로 겹치는 항목은 기본 키로 돌아간다.
- */
-export function parseStoredOverrides(
-  raw: string | null,
-  ctx: { desktop: boolean; platform: KeyPlatform } = {
-    desktop: isDesktop(),
-    platform: currentPlatform(),
+function readPendingHuddleResetIds(): readonly string[] {
+  try {
+    if (typeof localStorage === "undefined") return EMPTY_RESET_IDS;
+    const raw = localStorage.getItem(SHORTCUT_HUDDLE_RESET_NOTICE_KEY);
+    if (raw === null) return EMPTY_RESET_IDS;
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return EMPTY_RESET_IDS;
+    const valid = [...new Set(parsed.filter((id): id is string => typeof id === "string" && id in DEFAULT_COMBOS))];
+    return valid.length > 0 ? valid : EMPTY_RESET_IDS;
+  } catch {
+    return EMPTY_RESET_IDS;
   }
-): Overrides {
-  if (raw === null) return {};
+}
+
+function writePendingHuddleResetIds(ids: readonly string[]): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    if (ids.length === 0) {
+      localStorage.removeItem(SHORTCUT_HUDDLE_RESET_NOTICE_KEY);
+    } else {
+      localStorage.setItem(SHORTCUT_HUDDLE_RESET_NOTICE_KEY, JSON.stringify(ids));
+    }
+  } catch {
+    // 저장소가 잠겨 있어도 메모리 안내는 유지하고 던지지 않는다.
+  }
+}
+
+function parseStoredOverridesWithDrops(
+  raw: string | null,
+  ctx: { desktop: boolean; platform: KeyPlatform }
+): { overrides: Overrides; huddleResetIds: string[] } {
+  if (raw === null) return { overrides: {}, huddleResetIds: [] };
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch {
-    return {};
+    return { overrides: {}, huddleResetIds: [] };
   }
-  if (typeof parsed !== "object" || parsed === null) return {};
+  if (typeof parsed !== "object" || parsed === null) return { overrides: {}, huddleResetIds: [] };
   const record = parsed as Record<string, unknown>;
-  if (record.version !== STORAGE_VERSION) return {};
+  if (record.version !== STORAGE_VERSION) return { overrides: {}, huddleResetIds: [] };
   const bindings = record.bindings;
-  if (typeof bindings !== "object" || bindings === null) return {};
+  if (typeof bindings !== "object" || bindings === null) return { overrides: {}, huddleResetIds: [] };
 
   const candidate: Overrides = {};
   for (const id of REBINDABLE_IDS) {
@@ -363,10 +390,15 @@ export function parseStoredOverrides(
     if (sameCombo(combo, DEFAULT_COMBOS[id])) continue;
     candidate[id] = combo;
   }
-  // 단독 검사(예약·터미널): 걸리면 그 항목만 기본으로.
+  const huddleResetIds: string[] = [];
+  // 단독 검사(예약·터미널): 걸리면 그 항목만 기본으로. 허들 예약과 겹쳐 돌아간 항목은 한 번 안내하려고 따로 모은다(#6447).
   for (const id of Object.keys(candidate)) {
-    const solo = checkBinding(id, candidate[id], { ...ctx, effective: DEFAULT_COMBOS });
+    const combo = candidate[id];
+    const solo = checkBinding(id, combo, { ...ctx, effective: DEFAULT_COMBOS });
     if (!solo.ok && (solo.kind === "reserved" || solo.kind === "terminal" || solo.kind === "invalid")) {
+      if (solo.kind === "reserved" && reservedHuddleKey(combo) !== null) {
+        huddleResetIds.push(id);
+      }
       delete candidate[id];
     }
   }
@@ -386,7 +418,21 @@ export function parseStoredOverrides(
     }
     if (!dropped) break;
   }
-  return candidate;
+  return { overrides: candidate, huddleResetIds };
+}
+
+/**
+ * 저장된 원문을 안전한 재지정 표로. 항목마다 걸러서, 한 항목이 깨져도 나머지는 산다.
+ * 모르는 id·모르는 키·예약 키·터미널 키·서로 겹치는 항목은 기본 키로 돌아간다.
+ */
+export function parseStoredOverrides(
+  raw: string | null,
+  ctx: { desktop: boolean; platform: KeyPlatform } = {
+    desktop: isDesktop(),
+    platform: currentPlatform(),
+  }
+): Overrides {
+  return parseStoredOverridesWithDrops(raw, ctx).overrides;
 }
 
 function loaded(): Overrides {
@@ -397,7 +443,21 @@ function loaded(): Overrides {
   } catch {
     raw = null;
   }
-  overrides = parseStoredOverrides(raw);
+  const parsed = parseStoredOverridesWithDrops(raw, {
+    desktop: isDesktop(),
+    platform: currentPlatform(),
+  });
+  overrides = parsed.overrides;
+  const storedPending = readPendingHuddleResetIds();
+  if (parsed.huddleResetIds.length > 0) {
+    const merged = [...new Set([...storedPending, ...parsed.huddleResetIds])];
+    pendingHuddleResetIds = merged;
+    // 허들 예약과 겹친 항목을 저장소에서 바로 걷어내, 안내를 닫은 뒤 다시 열어도 되풀이되지 않게 한다(#6447).
+    persist();
+    writePendingHuddleResetIds(merged);
+  } else {
+    pendingHuddleResetIds = storedPending;
+  }
   return overrides;
 }
 
@@ -499,9 +559,35 @@ export function useShortcutBindingsVersion(): number {
   );
 }
 
+/** 허들 단축키 예약과 겹쳐 기본 키로 돌아간 항목 id 목록. 안내할 것이 없거나 닫았으면 빈 배열. */
+export function getHuddleShortcutResetNotice(): readonly string[] {
+  loaded();
+  return pendingHuddleResetIds;
+}
+
+/** 허들 단축키 충돌로 기본 키 복귀 안내를 닫는다(한 번만 알림). */
+export function dismissHuddleShortcutResetNotice(): void {
+  loaded();
+  if (pendingHuddleResetIds.length === 0) return;
+  pendingHuddleResetIds = EMPTY_RESET_IDS;
+  writePendingHuddleResetIds(EMPTY_RESET_IDS);
+  version += 1;
+  for (const listener of [...listeners]) listener();
+}
+
+/** 허들 단축키 충돌 복귀 안내가 대기 중인지 구독한다. */
+export function useHuddleShortcutResetNotice(): readonly string[] {
+  return useSyncExternalStore(
+    subscribeShortcutBindings,
+    getHuddleShortcutResetNotice,
+    () => EMPTY_RESET_IDS
+  );
+}
+
 /** 시험 전용: 메모리 상태를 비우고 저장소를 다시 읽게 한다. */
 export function resetShortcutBindingsForTest(): void {
   overrides = null;
+  pendingHuddleResetIds = EMPTY_RESET_IDS;
   storageFailed = false;
   version += 1;
   listeners.clear();

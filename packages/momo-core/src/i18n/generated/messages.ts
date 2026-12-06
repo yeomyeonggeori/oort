@@ -2028,6 +2028,7 @@ export const messageKeys = [
   "huddleSurface.chip.summary",
   "huddleSurface.full.sentence",
   "huddleSurface.record.count",
+  "huddleSurface.record.countFull",
   "huddleSurface.record.ended",
   "huddleSurface.record.join",
   "huddleSurface.record.joined",
@@ -2037,6 +2038,7 @@ export const messageKeys = [
   "huddleSurface.record.startedUnknown",
   "huddleSurface.shortcut.reservedMute",
   "huddleSurface.shortcut.reservedToggle",
+  "huddleSurface.shortcut.resetNotice",
   "huddleSurface.sidebar.inCall",
   "huddleSurface.sidebar.joined",
   "inbox.action.loadMore",
@@ -7652,6 +7654,9 @@ export const argumentSpecs = {
   "huddleSurface.record.count": {
     "count": "number"
   },
+  "huddleSurface.record.countFull": {
+    "count": "number"
+  },
   "huddleSurface.record.ended": {
     "count": "number",
     "minutes": "number"
@@ -7668,6 +7673,7 @@ export const argumentSpecs = {
   "huddleSurface.record.startedUnknown": {},
   "huddleSurface.shortcut.reservedMute": {},
   "huddleSurface.shortcut.reservedToggle": {},
+  "huddleSurface.shortcut.resetNotice": {},
   "huddleSurface.sidebar.inCall": {
     "count": "number"
   },
@@ -13712,6 +13718,7 @@ export interface MessageArgs {
   "huddleSurface.chip.summary": { count: number; label: string };
   "huddleSurface.full.sentence": Record<string, never>;
   "huddleSurface.record.count": { count: number };
+  "huddleSurface.record.countFull": { count: number };
   "huddleSurface.record.ended": { count: number; minutes: number };
   "huddleSurface.record.join": Record<string, never>;
   "huddleSurface.record.joined": Record<string, never>;
@@ -13721,6 +13728,7 @@ export interface MessageArgs {
   "huddleSurface.record.startedUnknown": Record<string, never>;
   "huddleSurface.shortcut.reservedMute": Record<string, never>;
   "huddleSurface.shortcut.reservedToggle": Record<string, never>;
+  "huddleSurface.shortcut.resetNotice": Record<string, never>;
   "huddleSurface.sidebar.inCall": { count: number };
   "huddleSurface.sidebar.joined": { count: number };
   "inbox.action.loadMore": Record<string, never>;

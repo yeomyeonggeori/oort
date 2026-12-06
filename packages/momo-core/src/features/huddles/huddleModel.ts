@@ -96,7 +96,12 @@ export function reduceHuddleProjection(
       return {
         ...state,
         requestId: action.requestId,
-        status: state.active ? "ready" : "loading",
+        // 한 번 준비된 채널은 active가 null이어도 다시 읽는 동안 준비된 값을 지킨다(#6447):
+        // loading으로 돌아가면 사이드바 표지가 잠깐 오래된 목록 값(active_huddle)으로 되돌아간다.
+        status:
+          state.status === "ready" || state.active !== null
+            ? "ready"
+            : "loading",
       };
     case "load-succeeded":
       if (action.requestId !== state.requestId) return state;
