@@ -258,6 +258,32 @@ export const catalog: MessageCatalog = {
       "value": "」に一致する公開チャンネルはありません。"
     }
   ],
+  "channels.browse.noMatchJoinable": [
+    {
+      "type": 0,
+      "value": "参加できる公開チャンネルの中に「"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "」に一致するものはありません。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "channels.browse.offline": [
     {
       "type": 0,
@@ -313,7 +339,7 @@ export const catalog: MessageCatalog = {
   "channels.browse.switchBusy": [
     {
       "type": 0,
-      "value": "適用中…"
+      "value": "適用中"
     }
   ],
   "channels.browse.switchBusyAria": [
@@ -323,7 +349,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " をチャンネル一覧に表示しています"
+      "value": " のチャンネル一覧への表示を適用中"
     }
   ],
   "channels.browse.switchForbidden": [
@@ -705,6 +731,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "このチャンネルが見つかりません"
+    }
+  ],
+  "channels.preview.notFoundDetail": [
+    {
+      "type": 0,
+      "value": "チャンネルがアーカイブされたか、名前が変更された可能性があります。"
     }
   ],
   "channels.preview.openHint": [

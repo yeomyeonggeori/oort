@@ -5294,6 +5294,46 @@ export const catalog: MessageCatalog = {
       "value": "」에 맞는 공개 채널이 없어요."
     }
   ],
+  "channels.browse.noMatchJoinable": [
+    {
+      "type": 0,
+      "value": "참여할 수 있는 공개 채널 가운데 「"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "」"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "과"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "와"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 맞는 것은 없어요."
+    }
+  ],
   "channels.browse.offline": [
     {
       "type": 0,
@@ -5349,7 +5389,7 @@ export const catalog: MessageCatalog = {
   "channels.browse.switchBusy": [
     {
       "type": 0,
-      "value": "적용 중…"
+      "value": "적용 중"
     }
   ],
   "channels.browse.switchBusyAria": [
@@ -5359,7 +5399,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 채널을 둘러보기에 보이는 중"
+      "value": " 채널 둘러보기에 보이기 적용 중"
     }
   ],
   "channels.browse.switchForbidden": [
@@ -6264,6 +6304,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이 채널을 찾을 수 없어요"
+    }
+  ],
+  "channels.preview.notFoundDetail": [
+    {
+      "type": 0,
+      "value": "채널이 보관됐거나 이름이 바뀌었을 수 있어요."
     }
   ],
   "channels.preview.openHint": [

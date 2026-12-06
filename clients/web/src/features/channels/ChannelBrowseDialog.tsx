@@ -12,7 +12,7 @@ import {
 } from "react";
 import { useNavigate } from "react-router-dom";
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
-import { Check, Hash, Loader2 } from "lucide-react";
+import { Check, Hash } from "lucide-react";
 import type { Channel } from "@momo/core/lib/api";
 import {
   browseChannels,
@@ -24,6 +24,7 @@ import {
   type ChannelBrowseFailure,
 } from "@momo/core/features/channels/browse";
 import { looseTailIncludes } from "@momo/core/features/channels/nameSearch";
+import { takesFinalForm } from "@momo/core/lib/koreanParticle";
 import { Button } from "@/design/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/design/ui/dialog";
 import { Input } from "@/design/ui/input";
@@ -216,22 +217,21 @@ function BrowseRow({
             </Button>
           </span>
         ) : (
-          // 진행 중은 비활성이 아니라 바쁜 것이다(멤버 추가 창과 같은 규칙): 흐려진 라벨은 「못 한다」로 읽힌다. 겹친 누름은 훅이
-          // 버린다. 오프라인만 진짜 disabled 이고 이유는 목록 맨 위 오프라인 띠가 말한다.
+          // 진행 중은 공용 단추의 `busy` 상태로 말한다(흐려지지 않고 겹친 누름을 버린다). 묶음 바탕(`bg-sheet`) 위에서는 보조 채움이
+          // 묻히므로(밝게 약 1.01) 시트 위 단추 문법(면 + rest 그림자)으로 선다. 오프라인만 진짜 disabled 이고 이유는 목록 맨 위 띠가 말한다.
           <Button
             size="sm"
-            variant="outline"
-            className="shrink-0"
-            disabled={offline}
-            aria-busy={pending || undefined}
+            variant="ghost"
+            className="shrink-0 bg-surface shadow-sm"
+            disabled={offline && !pending}
+            busy={pending}
             aria-label={joinAria}
-            aria-describedby={offline ? offlineNoteId : undefined}
+            aria-describedby={offline && !pending ? offlineNoteId : undefined}
             onClick={() => onJoin(row.id)}
             data-browse-action=""
             data-browse-key={`join:${row.id}`}
             data-testid="channel-browse-join"
           >
-            {pending && <Loader2 aria-hidden="true" className="spinner-busy" />}
             {formatMessage(
               pending ? "channels.browse.joining" : failed ? "channels.browse.retry" : "channels.browse.join"
             )}
@@ -289,18 +289,18 @@ function HiddenRow({
         </span>
         <Button
           size="sm"
-          variant="outline"
-          className="shrink-0"
-          disabled={offline}
-          aria-busy={pending || undefined}
+          variant="ghost"
+          // 묶음 바탕(`bg-sheet`) 위에서는 보조 채움이 묻힌다(밝게 약 1.01): 시트 위 단추 문법(면 + rest 그림자)으로 선다.
+          className="shrink-0 bg-surface shadow-sm"
+          disabled={offline && !pending}
+          busy={pending}
           aria-label={showAria}
-          aria-describedby={offline ? offlineNoteId : undefined}
+          aria-describedby={offline && !pending ? offlineNoteId : undefined}
           onClick={() => onShow(channel.id)}
           data-browse-action=""
           data-browse-key={`show:${channel.id}`}
           data-testid="channel-browse-hidden-show"
         >
-          {pending && <Loader2 aria-hidden="true" className="spinner-busy" />}
           {formatMessage(
             pending ? "channels.browse.switchBusy" : failure !== undefined ? "channels.browse.retry" : "channels.browse.switchLabel"
           )}
@@ -611,6 +611,20 @@ function ChannelBrowsePanel({
                 ))}
               </ListGroup>
             )}
+            {/* 찾기로 관리자 묶음만 남았을 때(시안 11 X3-나): 참여할 수 있는 공개 채널에는 맞는 것이 없다는 한 줄을 묶음 아래에 둔다. */}
+            {rows.length === 0 && hidden.length > 0 && typedQuery !== "" && (
+              <p
+                className="break-keep px-4 text-meta text-ink-muted"
+                data-testid="channel-browse-hidden-only-note"
+              >
+                <span className="break-words">
+                  {formatMessage("channels.browse.noMatchJoinable", {
+                    query: typedQuery,
+                    josa: takesFinalForm(typedQuery) ? "final" : "other",
+                  })}
+                </span>
+              </p>
+            )}
             {query.hasNextPage && (
               <div className="flex flex-col items-start gap-2">
                 {query.isFetchNextPageError && (
@@ -624,7 +638,7 @@ function ChannelBrowsePanel({
                 <Button
                   variant="outline"
                   size="sm"
-                  aria-busy={query.isFetchingNextPage || undefined}
+                  busy={query.isFetchingNextPage}
                   aria-label={query.isFetchNextPageError ? formatMessage("channels.browse.loadMoreRetryAria") : undefined}
                   onClick={() => {
                     if (!query.isFetchingNextPage) void query.fetchNextPage();
@@ -633,7 +647,6 @@ function ChannelBrowsePanel({
                   data-browse-key="more"
                   data-testid="channel-browse-more"
                 >
-                  {query.isFetchingNextPage && <Loader2 aria-hidden="true" className="spinner-busy" />}
                   {formatMessage(query.isFetchNextPageError ? "channels.browse.retry" : "channels.browse.loadMore")}
                 </Button>
               </div>
@@ -701,10 +714,10 @@ function ChannelBrowsePanel({
         />
       </div>
 
-      {/* 높이가 정해진 목록 자리(`h-pane`): 네 상태와 오프라인 띠가 같은 칸을 써서 오프라인이 서고 걷혀도 창 높이가 변하지 않는다(#5959). */}
+      {/* 높이가 정해진 목록 자리(`h-pane`): 오프라인 띠는 맨 위에 `shrink-0`로 남고 본문만 아래 칸에서 굴러 창 높이가 변하지 않고 아래 줄도 가리지 않는다(#5959). */}
       <div
         ref={listRef}
-        className="h-pane overflow-y-auto"
+        className="flex h-pane flex-col overflow-hidden"
         aria-busy={query.isFetching || undefined}
         data-testid="channel-browse-list"
       >
@@ -713,10 +726,13 @@ function ChannelBrowsePanel({
             tone="neutral"
             message={formatMessage("channels.browse.offline")}
             messageId={offlineNoteId}
+            className="shrink-0"
             testId="channel-browse-offline"
           />
         )}
-        {body}
+        <div className="min-h-0 flex-1 overflow-y-auto" data-testid="channel-browse-scroll">
+          {body}
+        </div>
       </div>
 
       <div className="flex items-center justify-end gap-2 border-t border-line p-4">

@@ -10,6 +10,9 @@ import { NetworkError } from "@momo/core/lib/http";
 import type { ChannelPreview } from "@momo/core/features/channels/browse";
 import enChannels from "@momo/core/i18n/catalogs/en-US/channels.json";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
+import type { AppLocale } from "@/i18n/localeStore";
 import { ChannelBrowseProvider } from "./ChannelBrowseDialog";
 import { ChannelRoute } from "./ChannelRoute";
 
@@ -107,7 +110,7 @@ async function mountAt(
   channelId: string,
   list: Channel[] | null,
   ageMs = 0,
-  options: { withBrowseProvider?: boolean } = {}
+  options: { withBrowseProvider?: boolean; locale?: AppLocale } = {}
 ): Promise<void> {
   if (list !== null) client.setQueryData(["channels", WS], list, { updatedAt: Date.now() - ageMs });
   host = document.createElement("div");
@@ -124,10 +127,11 @@ async function mountAt(
   const router = options.withBrowseProvider
     ? createElement(MemoryRouter, { initialEntries: [`/c/${channelId}`] }, body)
     : body;
+  const localized = options.locale ? createElement(LocaleProvider, { locale: options.locale, children: router }) : router;
   const tree: ReactElement = createElement(
     QueryClientProvider,
     { client },
-    createElement(SessionProvider, { value: session }, router)
+    createElement(SessionProvider, { value: session }, localized)
   );
   await act(async () => {
     root?.render(tree);
@@ -229,13 +233,36 @@ describe("공개 채널 미리 보기 — /c/{id} 의 자리", () => {
     expect(document.querySelectorAll("textarea, input, [contenteditable], a[href]").length).toBe(0);
   });
 
-  it("꺼진 · 없는 채널(404)은 구별 없이 「찾을 수 없음」 한 화면이고 참여 단추가 없다", async () => {
+  it("꺼진 · 없는 채널(404)은 구별 없이 「찾을 수 없음」 한 화면(제목 + 까닭 한 줄)이고 참여 단추가 없다", async () => {
     core.previewChannel.mockRejectedValue(new ApiError(404, "channel not found"));
     await mountAt(id(11), [MINE]);
     expect(q("channel-preview")?.getAttribute("data-state")).toBe("gone");
-    expect(q("channel-preview-gone")?.textContent).toBe(EN["channels.preview.notFound"]);
+    const gone = q("channel-preview-gone")!;
+    expect(gone.querySelector("h1")?.textContent).toBe(EN["channels.preview.notFound"]);
+    expect(gone.querySelector("p")?.textContent).toBe(EN["channels.preview.notFoundDetail"]);
+    expect(gone.textContent ?? "").not.toMatch(/[가-힣]/u);
     expect(q("channel-preview-join")).toBeNull();
     expect(q("chat-shell")).toBeNull();
+  });
+
+  it("한국어 「찾을 수 없음」 화면 제목 아래에 까닭 한 줄이 서고, 빈 채널 화면에는 서지 않는다 (#5959 M2)", async () => {
+    const ko = await koreanLocaleForTest();
+    core.previewChannel.mockRejectedValueOnce(new ApiError(404, "channel not found"));
+    await mountAt(id(11), [MINE], 0, { locale: ko });
+    const gone = q("channel-preview-gone")!;
+    expect(gone.querySelector("h1")?.textContent).toBe("이 채널을 찾을 수 없어요");
+    expect(gone.querySelector("p")?.textContent).toBe("채널이 보관됐거나 이름이 바뀌었을 수 있어요.");
+
+    act(() => root?.unmount());
+    root = null;
+    host?.remove();
+    host = null;
+    document.body.innerHTML = "";
+    client.clear();
+
+    core.previewChannel.mockResolvedValueOnce({ ...PREVIEW, messages: [] });
+    await mountAt(id(11), [MINE], 0, { locale: ko });
+    expect(q("channel-preview-empty")?.textContent).not.toContain("채널이 보관됐거나 이름이 바뀌었을 수 있어요.");
   });
 
   it("게스트(403)는 권한 문장이고 다시 시도 · 참여가 없으며, 그 밖의 실패는 다시 시도가 선다", async () => {
@@ -339,6 +366,10 @@ describe("공개 채널 미리 보기 — /c/{id} 의 자리", () => {
     core.listChannels.mockResolvedValue([MINE, JOINED]);
     const join = q("channel-preview-join") as HTMLButtonElement;
     act(() => join.click());
+    expect(join.hasAttribute("data-busy")).toBe(true);
+    expect(join.querySelector("[data-button-busy-spinner]")).not.toBeNull();
+    expect(join.getAttribute("aria-disabled")).toBe("true");
+    expect(join.disabled).toBe(false);
     expect(join.textContent).toBe(EN["channels.browse.joining"]);
     expect(join.getAttribute("aria-label")).toBe(EN["channels.browse.joiningAria"].replace("{name}", "출시-준비"));
     await act(async () => {

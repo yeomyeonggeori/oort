@@ -5825,6 +5825,32 @@ export const catalog: MessageCatalog = {
       "value": "”."
     }
   ],
+  "channels.browse.noMatchJoinable": [
+    {
+      "type": 0,
+      "value": "No joinable public channel matches “"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "channels.browse.offline": [
     {
       "type": 0,
@@ -5880,13 +5906,13 @@ export const catalog: MessageCatalog = {
   "channels.browse.switchBusy": [
     {
       "type": 0,
-      "value": "Saving…"
+      "value": "Saving"
     }
   ],
   "channels.browse.switchBusyAria": [
     {
       "type": 0,
-      "value": "Showing "
+      "value": "Saving: show "
     },
     {
       "type": 1,
@@ -6903,6 +6929,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "This channel could not be found"
+    }
+  ],
+  "channels.preview.notFoundDetail": [
+    {
+      "type": 0,
+      "value": "This channel may have been archived or renamed."
     }
   ],
   "channels.preview.openHint": [

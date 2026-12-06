@@ -9,6 +9,12 @@ import { ApiError, type Channel, type RosterMember } from "@momo/core/lib/api";
 import { NetworkError } from "@momo/core/lib/http";
 import type { BrowseChannel } from "@momo/core/features/channels/browse";
 import enChannels from "@momo/core/i18n/catalogs/en-US/channels.json";
+import esChannels from "@momo/core/i18n/catalogs/es-419/channels.json";
+import frChannels from "@momo/core/i18n/catalogs/fr-FR/channels.json";
+import jaChannels from "@momo/core/i18n/catalogs/ja-JP/channels.json";
+import koChannels from "@momo/core/i18n/catalogs/ko-KR/channels.json";
+import zhHansChannels from "@momo/core/i18n/catalogs/zh-Hans/channels.json";
+import zhHantChannels from "@momo/core/i18n/catalogs/zh-Hant/channels.json";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { rosterQueryKey } from "@/features/workspace/useWorkspace";
 import { FOCUS_MODALITY_ATTRIBUTE, applyFocusModality } from "@/design/focusModality";
@@ -498,9 +504,18 @@ describe("채널 둘러보기 창", () => {
       await mountAndOpen();
       const btn = showButton(21)!;
       act(() => btn.click());
+      // 공용 Button busy 상태: 흐려지지 않고(disabled=false) 돌림 표시와 겹친 누름 방지가 선다.
+      expect(btn.hasAttribute("data-busy")).toBe(true);
+      expect(btn.querySelector("[data-button-busy-spinner]")).not.toBeNull();
       expect(btn.getAttribute("aria-busy")).toBe("true");
+      expect(btn.getAttribute("aria-disabled")).toBe("true");
+      expect(btn.disabled).toBe(false);
       expect(btn.textContent).toBe(EN["channels.browse.switchBusy"]);
       expect(btn.getAttribute("aria-label")).toBe(EN["channels.browse.switchBusyAria"].replace("{name}", "숨은-공개"));
+      expect(btn.getAttribute("aria-label")).toContain(btn.textContent!);
+      // 진행 중 다시 눌러도 요청이 겹쳐 나가지 않는다.
+      act(() => btn.click());
+      expect(core.setChannelBrowseListed).toHaveBeenCalledTimes(1);
       expect((document.querySelector<HTMLButtonElement>('[data-testid="channel-browse-close"]'))?.disabled).toBe(true);
 
       await act(async () => {
@@ -568,15 +583,33 @@ describe("채널 둘러보기 창", () => {
       expect(document.activeElement?.id).toBe("composer-input");
     });
 
-    it("오프라인 띠는 고정 높이 목록 칸(channel-browse-list) 안에 서고 잠긴 단추가 aria-describedby 로 사유를 가리킨다", async () => {
+    it("오프라인 띠는 고정 높이 목록 칸(channel-browse-list) 안 맨 위에 붙고 스크롤 칸과 분리돼 아래 줄을 가리지 않는다 (#5959 M1)", async () => {
       core.offline = true;
       core.browseChannels.mockResolvedValue({ channels: [row(11, "출시-준비")] });
       await mountAndOpen();
-      const list = document.querySelector('[data-testid="channel-browse-list"]')!;
-      const banner = list.querySelector('[data-testid="channel-browse-offline"]');
+      const list = document.querySelector<HTMLElement>('[data-testid="channel-browse-list"]')!;
+      const banner = list.querySelector<HTMLElement>('[data-testid="channel-browse-offline"]')!;
+      const scroll = list.querySelector<HTMLElement>('[data-testid="channel-browse-scroll"]')!;
       expect(banner).not.toBeNull();
+      expect(scroll).not.toBeNull();
+      // 고정 높이 목록 칸 안에서 띠는 맨 위 `shrink-0` 형제, 목록은 아래 `flex-1 overflow-y-auto` 칸에서 구른다.
+      const listClasses = list.className.split(/\s+/);
+      expect(listClasses).toEqual(expect.arrayContaining(["h-pane", "flex", "flex-col"]));
+      const bannerClasses = banner.className.split(/\s+/);
+      expect(bannerClasses).toContain("shrink-0");
+      expect(bannerClasses).not.toContain("absolute");
+      expect(bannerClasses).not.toContain("fixed");
+      const scrollClasses = scroll.className.split(/\s+/);
+      expect(scrollClasses).toEqual(expect.arrayContaining(["min-h-0", "flex-1", "overflow-y-auto"]));
+      // 띠는 스크롤 칸 밖에 있어 스크롤해도 위로 사라지지 않고, 줄은 스크롤 칸 안에 있어 띠가 아래 줄을 덮지 못한다.
+      expect(scroll.contains(banner)).toBe(false);
+      expect(scroll.contains(rowOf(11))).toBe(true);
+      expect(banner.compareDocumentPosition(scroll) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+
       const joinBtn = rowOf(11)!.querySelector<HTMLButtonElement>('[data-testid="channel-browse-join"]')!;
       expect(joinBtn.disabled).toBe(true);
+      // 오프라인 잠김 상태에서도 시트 위 단추 문법을 유지한다.
+      expect(joinBtn.className.split(/\s+/)).toEqual(expect.arrayContaining(["bg-surface", "shadow-sm"]));
       const describedBy = joinBtn.getAttribute("aria-describedby");
       expect(describedBy).toBeTruthy();
       expect(document.getElementById(describedBy!)?.textContent).toBe(EN["channels.browse.offline"]);
@@ -603,9 +636,13 @@ describe("채널 둘러보기 창", () => {
       expect(groupEl?.querySelector('[data-list-surface="sheet"]')).not.toBeNull();
       expect(groupEl?.querySelector("h2")?.textContent).toContain(EN["channels.browse.groupNotJoined"]);
 
-      // 진행 중인 참여 낱말과 접근 이름
+      // 진행 중인 참여 낱말과 접근 이름(공용 Button busy 상태)
       const joinBtn = rowOf(11)!.querySelector<HTMLButtonElement>('[data-testid="channel-browse-join"]')!;
       act(() => joinBtn.click());
+      expect(joinBtn.hasAttribute("data-busy")).toBe(true);
+      expect(joinBtn.querySelector("[data-button-busy-spinner]")).not.toBeNull();
+      expect(joinBtn.getAttribute("aria-disabled")).toBe("true");
+      expect(joinBtn.disabled).toBe(false);
       expect(joinBtn.textContent).toBe(EN["channels.browse.joining"]);
       expect(joinBtn.getAttribute("aria-label")).toBe(EN["channels.browse.joiningAria"].replace("{name}", "출시-준비"));
 
@@ -634,6 +671,97 @@ describe("채널 둘러보기 창", () => {
       const headline = document.querySelector('[data-testid="channel-browse-no-match"]')?.textContent ?? "";
       expect(headline).toContain("「디자인」에 맞는 공개 채널이 없어요.");
       expect(headline).not.toContain("」와 ");
+    });
+
+    it("시트 묶음 안 줄 끝 단추(참여 · 둘러보기에 보이기)는 시트 위 문법(bg-surface + shadow-sm)을 쓰고, 조용한 열기 · 창 발치 닫기는 그대로다 (#5959 H1)", async () => {
+      core.fetchRoster.mockResolvedValue([{ ...SELF, role: "admin" }]);
+      client.setQueryData<Channel[]>(["channels", WS], [
+        { id: id(1), workspaceId: WS, kind: "public", name: "general", muted: false, browseListed: true },
+        { id: id(21), workspaceId: WS, kind: "public", name: "숨은-공개", muted: false, browseListed: false },
+      ]);
+      core.browseChannels.mockResolvedValue({ channels: [row(1, "general", true), row(11, "출시-준비")] });
+      await mountAndOpen();
+
+      const joinBtn = rowOf(11)!.querySelector<HTMLButtonElement>('[data-testid="channel-browse-join"]')!;
+      const showBtn = document.querySelector<HTMLButtonElement>('[data-testid="channel-browse-hidden-show"]')!;
+      const openBtn = rowOf(1)!.querySelector<HTMLButtonElement>('[data-testid="channel-browse-open"]')!;
+      const closeBtn = document.querySelector<HTMLButtonElement>('[data-testid="channel-browse-close"]')!;
+
+      for (const sheetBtn of [joinBtn, showBtn]) {
+        const classes = sheetBtn.className.split(/\s+/);
+        expect(classes).toEqual(expect.arrayContaining(["bg-surface", "shadow-sm"]));
+        expect(classes).not.toContain("bg-surface-muted");
+      }
+      // 조용한 「열기」는 ghost 그대로(채움·그림자 없음).
+      const openClasses = openBtn.className.split(/\s+/);
+      expect(openClasses).not.toContain("bg-surface");
+      expect(openClasses).not.toContain("bg-surface-muted");
+      expect(openClasses).not.toContain("shadow-sm");
+      // 창 발치 「닫기」는 시트 위가 아니므로 건드리지 않는다.
+      expect(closeBtn.className.split(/\s+/)).not.toContain("bg-surface");
+    });
+
+    it("찾기로 관리자 묶음만 남으면 그 묶음 아래 안내 한 줄이 서고(한국어 조사 · 영어 한글 0), 그 밖에는 서지 않는다 (#5959 M2)", async () => {
+      core.fetchRoster.mockResolvedValue([{ ...SELF, role: "admin" }]);
+      client.setQueryData<Channel[]>(["channels", WS], [
+        { id: id(21), workspaceId: WS, kind: "public", name: "숨은-둘", muted: false, browseListed: false },
+        { id: id(22), workspaceId: WS, kind: "public", name: "숨은-하나", muted: false, browseListed: false },
+        { id: id(23), workspaceId: WS, kind: "public", name: "hidden-only", muted: false, browseListed: false },
+      ]);
+      core.browseChannels.mockResolvedValue({ channels: [row(11, "공개-채널")] });
+
+      // 한국어: 검색 전에는 안 서고, 공개 채널이 함께 맞아도 안 서며, 관리자 묶음만 남을 때 묶음 아래에 선다.
+      const ko = await koreanLocaleForTest();
+      await mountAndOpen({ locale: ko });
+      expect(document.querySelector('[data-testid="channel-browse-hidden-only-note"]')).toBeNull();
+
+      act(() => setInput("공개", false));
+      expect(document.querySelector('[data-testid="channel-browse-hidden-only-note"]')).toBeNull();
+
+      act(() => setInput("숨은-둘", false));
+      const hiddenGroup = document.querySelector<HTMLElement>('[data-testid="channel-browse-hidden-group"]')!;
+      const note = document.querySelector<HTMLElement>('[data-testid="channel-browse-hidden-only-note"]')!;
+      expect(note).not.toBeNull();
+      expect(hiddenGroup.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+      expect(note.textContent).toBe("참여할 수 있는 공개 채널 가운데 「숨은-둘」과 맞는 것은 없어요.");
+
+      // 받침 없는 찾는 말은 「와」 조사로 맞춘다.
+      act(() => setInput("숨은-하나", false));
+      expect(document.querySelector('[data-testid="channel-browse-hidden-only-note"]')?.textContent).toBe(
+        "참여할 수 있는 공개 채널 가운데 「숨은-하나」와 맞는 것은 없어요."
+      );
+
+      // 영어 화면: 한글 0.
+      if (root) act(() => root?.unmount());
+      root = null;
+      host?.remove();
+      host = null;
+      document.body.innerHTML = "";
+      await mountAndOpen();
+      act(() => setInput("hidden-only", false));
+      const enNote = document.querySelector('[data-testid="channel-browse-hidden-only-note"]')?.textContent ?? "";
+      expect(enNote).toBe("No joinable public channel matches “hidden-only”.");
+      expect(enNote).not.toMatch(/[가-힣]/u);
+    });
+
+    it("일곱 언어 모두 진행 낱말의 말줄임표가 통일돼 있고 스위치 진행 중 접근 이름이 보이는 글자를 포함한다 (#5959 M4 · 코드 M3)", () => {
+      const catalogs: ReadonlyArray<readonly [string, Record<string, string>]> = [
+        ["en-US", enChannels],
+        ["ko-KR", koChannels],
+        ["ja-JP", jaChannels],
+        ["es-419", esChannels],
+        ["fr-FR", frChannels],
+        ["zh-Hans", zhHansChannels],
+        ["zh-Hant", zhHantChannels],
+      ];
+      for (const [_locale, catalog] of catalogs) {
+        const joining = catalog["channels.browse.joining"];
+        const switchBusy = catalog["channels.browse.switchBusy"];
+        const switchBusyAria = catalog["channels.browse.switchBusyAria"].replace("{name}", "alpha");
+        expect(joining).not.toMatch(/…|\.\.\.$/);
+        expect(switchBusy).not.toMatch(/…|\.\.\.$/);
+        expect(switchBusyAria).toContain(switchBusy);
+      }
     });
   });
 });

@@ -250,6 +250,32 @@ export const catalog: MessageCatalog = {
       "value": "”匹配的公开频道。"
     }
   ],
+  "channels.browse.noMatchJoinable": [
+    {
+      "type": 0,
+      "value": "在可加入的公开频道中，没有与“"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”匹配的频道。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "channels.browse.offline": [
     {
       "type": 0,
@@ -305,21 +331,17 @@ export const catalog: MessageCatalog = {
   "channels.browse.switchBusy": [
     {
       "type": 0,
-      "value": "正在应用…"
+      "value": "正在应用"
     }
   ],
   "channels.browse.switchBusyAria": [
     {
       "type": 0,
-      "value": "正在将 "
+      "value": "正在应用：在浏览中显示 "
     },
     {
       "type": 1,
       "value": "name"
-    },
-    {
-      "type": 0,
-      "value": " 显示在频道浏览中"
     }
   ],
   "channels.browse.switchForbidden": [
@@ -709,6 +731,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "找不到此频道"
+    }
+  ],
+  "channels.preview.notFoundDetail": [
+    {
+      "type": 0,
+      "value": "此频道可能已被归档或更改了名称。"
     }
   ],
   "channels.preview.openHint": [

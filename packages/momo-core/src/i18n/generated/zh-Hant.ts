@@ -250,6 +250,32 @@ export const catalog: MessageCatalog = {
       "value": "」的公開頻道。"
     }
   ],
+  "channels.browse.noMatchJoinable": [
+    {
+      "type": 0,
+      "value": "在可加入的公開頻道中，沒有符合「"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "」的頻道。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "channels.browse.offline": [
     {
       "type": 0,
@@ -305,21 +331,17 @@ export const catalog: MessageCatalog = {
   "channels.browse.switchBusy": [
     {
       "type": 0,
-      "value": "正在套用…"
+      "value": "正在套用"
     }
   ],
   "channels.browse.switchBusyAria": [
     {
       "type": 0,
-      "value": "正在將 "
+      "value": "正在套用：在瀏覽中顯示 "
     },
     {
       "type": 1,
       "value": "name"
-    },
-    {
-      "type": 0,
-      "value": " 顯示在頻道瀏覽中"
     }
   ],
   "channels.browse.switchForbidden": [
@@ -709,6 +731,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "找不到此頻道"
+    }
+  ],
+  "channels.preview.notFoundDetail": [
+    {
+      "type": 0,
+      "value": "此頻道可能已封存或更改了名稱。"
     }
   ],
   "channels.preview.openHint": [

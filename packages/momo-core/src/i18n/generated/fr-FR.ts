@@ -296,6 +296,32 @@ export const catalog: MessageCatalog = {
       "value": " »."
     }
   ],
+  "channels.browse.noMatchJoinable": [
+    {
+      "type": 0,
+      "value": "Aucun canal public que vous pouvez rejoindre ne correspond à « "
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": " »."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "channels.browse.offline": [
     {
       "type": 0,
@@ -351,13 +377,13 @@ export const catalog: MessageCatalog = {
   "channels.browse.switchBusy": [
     {
       "type": 0,
-      "value": "Enregistrement…"
+      "value": "Enregistrement"
     }
   ],
   "channels.browse.switchBusyAria": [
     {
       "type": 0,
-      "value": "Affichage de "
+      "value": "Enregistrement : afficher "
     },
     {
       "type": 1,
@@ -365,7 +391,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " dans l'explorateur de canaux"
+      "value": " dans le navigateur de canaux"
     }
   ],
   "channels.browse.switchForbidden": [
@@ -776,6 +802,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Ce canal est introuvable"
+    }
+  ],
+  "channels.preview.notFoundDetail": [
+    {
+      "type": 0,
+      "value": "Ce canal a peut-être été archivé ou renommé."
     }
   ],
   "channels.preview.openHint": [

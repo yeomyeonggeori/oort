@@ -292,6 +292,32 @@ export const catalog: MessageCatalog = {
       "value": "»."
     }
   ],
+  "channels.browse.noMatchJoinable": [
+    {
+      "type": 0,
+      "value": "Ningún canal público al que puedas unirte coincide con «"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "»."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "channels.browse.offline": [
     {
       "type": 0,
@@ -347,13 +373,13 @@ export const catalog: MessageCatalog = {
   "channels.browse.switchBusy": [
     {
       "type": 0,
-      "value": "Guardando…"
+      "value": "Guardando"
     }
   ],
   "channels.browse.switchBusyAria": [
     {
       "type": 0,
-      "value": "Mostrando "
+      "value": "Guardando: mostrar "
     },
     {
       "type": 1,
@@ -361,7 +387,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " en el explorador de canales"
+      "value": " al explorar"
     }
   ],
   "channels.browse.switchForbidden": [
@@ -780,6 +806,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "No se encontró este canal"
+    }
+  ],
+  "channels.preview.notFoundDetail": [
+    {
+      "type": 0,
+      "value": "Es posible que el canal se haya archivado o haya cambiado de nombre."
     }
   ],
   "channels.preview.openHint": [

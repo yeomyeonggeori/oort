@@ -728,6 +728,7 @@ export const messageKeys = [
   "channels.browse.menuCreate",
   "channels.browse.menuLabel",
   "channels.browse.noMatch",
+  "channels.browse.noMatchJoinable",
   "channels.browse.offline",
   "channels.browse.open",
   "channels.browse.openAria",
@@ -865,6 +866,7 @@ export const messageKeys = [
   "channels.preview.loadNetworkFixed",
   "channels.preview.loadRetryAria",
   "channels.preview.notFound",
+  "channels.preview.notFoundDetail",
   "channels.preview.openHint",
   "channels.rename.action",
   "channels.rename.aria",
@@ -5855,6 +5857,10 @@ export const argumentSpecs = {
   "channels.browse.noMatch": {
     "query": "string"
   },
+  "channels.browse.noMatchJoinable": {
+    "josa": "string",
+    "query": "string"
+  },
   "channels.browse.offline": {},
   "channels.browse.open": {},
   "channels.browse.openAria": {
@@ -6044,6 +6050,7 @@ export const argumentSpecs = {
   "channels.preview.loadNetworkFixed": {},
   "channels.preview.loadRetryAria": {},
   "channels.preview.notFound": {},
+  "channels.preview.notFoundDetail": {},
   "channels.preview.openHint": {},
   "channels.rename.action": {},
   "channels.rename.aria": {
@@ -12448,6 +12455,7 @@ export interface MessageArgs {
   "channels.browse.menuCreate": Record<string, never>;
   "channels.browse.menuLabel": Record<string, never>;
   "channels.browse.noMatch": { query: string };
+  "channels.browse.noMatchJoinable": { josa: string; query: string };
   "channels.browse.offline": Record<string, never>;
   "channels.browse.open": Record<string, never>;
   "channels.browse.openAria": { name: string };
@@ -12585,6 +12593,7 @@ export interface MessageArgs {
   "channels.preview.loadNetworkFixed": Record<string, never>;
   "channels.preview.loadRetryAria": Record<string, never>;
   "channels.preview.notFound": Record<string, never>;
+  "channels.preview.notFoundDetail": Record<string, never>;
   "channels.preview.openHint": Record<string, never>;
   "channels.rename.action": Record<string, never>;
   "channels.rename.aria": { name: string };

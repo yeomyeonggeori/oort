@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Hash, Loader2, Paperclip } from "lucide-react";
+import { Hash, Paperclip } from "lucide-react";
 import type { Channel } from "@momo/core/lib/api";
 import {
   canBrowseChannelsNow,
@@ -252,6 +252,7 @@ export function ChannelPreviewScreen({ channelId, loadingOnly = false }: { chann
       <EmptyInvite
         heading
         headline={formatMessage("channels.preview.notFound")}
+        detail={formatMessage("channels.preview.notFoundDetail")}
         actions={
           canBrowse ? (
             <Button
@@ -387,14 +388,13 @@ export function ChannelPreviewScreen({ channelId, loadingOnly = false }: { chann
           <div className="tap-target flex h-pill shrink-0 items-center">
             {canJoin && (
               <Button
-                disabled={offline}
-                aria-busy={pending || undefined}
+                disabled={offline && !pending}
+                busy={pending}
                 aria-label={joinAria}
-                aria-describedby={offline && joinSentence === null ? offlineNoteId : undefined}
+                aria-describedby={offline && !pending && joinSentence === null ? offlineNoteId : undefined}
                 onClick={() => void join.join(channelId)}
                 data-testid="channel-preview-join"
               >
-                {pending && <Loader2 aria-hidden="true" className="spinner-busy" />}
                 {formatMessage(
                   pending ? "channels.browse.joining" : joinRetry ? "channels.browse.retry" : "channels.browse.join"
                 )}
