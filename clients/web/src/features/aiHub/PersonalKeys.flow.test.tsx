@@ -17,7 +17,11 @@ import {
   revokePersonalKey,
   type PersonalKey,
 } from "@momo/core/features/ai/personalKeys";
+import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 import { AiTeamKeysPane } from "./AiTeamKeysPane";
 import { MyPersonalKeysSection } from "./MyPersonalKeysSection";
 
@@ -111,11 +115,17 @@ function sessionFor(id: string): SessionContextValue {
 }
 
 const actEnv = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+let koLocale: AppLocale;
+let enLocale: AppLocale;
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 let client: QueryClient;
 
-function mount(node: "operator" | "mine", as = ME) {
+function mount(
+  node: "operator" | "mine",
+  as = ME,
+  options: { locale?: AppLocale; memberName?: string; memberHandle?: string } = {}
+) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   host = document.createElement("div");
   document.body.append(host);
@@ -124,12 +134,30 @@ function mount(node: "operator" | "mine", as = ME) {
     node === "operator"
       ? createElement(AiTeamKeysPane, { offline: false, workspaceId: WS, memberId: as })
       : createElement(MyPersonalKeysSection, { offline: false });
+  const baseSession = sessionFor(as);
+  const value: SessionContextValue = options.memberName
+    ? {
+        ...baseSession,
+        session: {
+          ...baseSession.session,
+          member: {
+            ...baseSession.session.member,
+            displayName: options.memberName,
+            handle: options.memberHandle ?? baseSession.session.member.handle,
+          },
+        },
+      }
+    : baseSession;
   act(() => {
     root?.render(
-      createElement(
-        MemoryRouter, null,
-        createElement(QueryClientProvider, { client }, createElement(SessionProvider, { value: sessionFor(as) }, body))
-      )
+      createElement(LocaleProvider, {
+        locale: options.locale ?? koLocale,
+        children: createElement(
+          MemoryRouter,
+          null,
+          createElement(QueryClientProvider, { client }, createElement(SessionProvider, { value }, body))
+        ),
+      })
     );
   });
 }
@@ -154,8 +182,17 @@ async function until(id: string): Promise<HTMLElement> {
 }
 const click = (id: string) => act(() => void fireEvent.click(byId(id) as HTMLElement));
 
-beforeAll(() => {
+beforeAll(async () => {
   actEnv.IS_REACT_ACT_ENVIRONMENT = true;
+  koLocale = await koreanLocale();
+  enLocale = await createAppLocale(
+    {
+      readPreference: () => "en-US",
+      writePreference: () => undefined,
+      readDevice: () => ({ languages: ["en-US"], timeZone: "UTC" }),
+    },
+    { loadCatalog: async () => enCatalog, applyLang: () => undefined }
+  );
   HTMLElement.prototype.scrollIntoView = vi.fn();
 });
 
@@ -450,5 +487,49 @@ describe("멤버: 받은 개인 키", () => {
     await until("ai-personal-revoke-dialog");
     click("ai-personal-revoke-confirm");
     await waitFor(() => expect(revokePersonalKey).toHaveBeenCalledTimes(1));
+  });
+
+  it("영어 화면의 「받은 개인 키」 구역과 대화 상자에 한글이 0자다 (#6519)", async () => {
+    const assertNoHangul = () => {
+      expect(document.body.textContent).not.toMatch(/[가-힣]/);
+      for (const node of document.querySelectorAll("[aria-label], [placeholder], [title]")) {
+        for (const attr of ["aria-label", "placeholder", "title"]) {
+          const val = node.getAttribute(attr);
+          if (val) expect(val, `${attr}=${val}`).not.toMatch(/[가-힣]/);
+        }
+      }
+    };
+
+    vi.mocked(listMyPersonalKeys).mockResolvedValue([
+      key({ label: "Research" }),
+      key({
+        id: "00000000-0000-7000-8000-0000000004a9",
+        format: "openai",
+        status: "revoked",
+        revokedAtMs: 1_790_100_000_000,
+      }),
+    ]);
+    mount("mine", SEOYEON, { locale: enLocale, memberName: "Alex", memberHandle: "alex" });
+    const list = await until("ai-my-personal-keys-list");
+    expect(byId("ai-my-personal-keys")?.textContent).toContain("Personal keys received");
+    expect(list.getAttribute("aria-label")).toBe("Personal keys received");
+    expect(list.textContent).toContain("Active");
+    expect(list.textContent).toContain("Revoked");
+    expect(list.textContent).toContain("Create agent with this key");
+    assertNoHangul();
+
+    // 에이전트 만들기 대화 상자 · 유효성 오류
+    click("ai-my-personal-key-create-agent");
+    await until("ai-my-personal-agent-form");
+    click("ai-my-personal-agent-submit");
+    assertNoHangul();
+    click("ai-my-personal-agent-cancel");
+    await waitFor(() => expect(byId("ai-my-personal-agent-dialog")).toBeNull());
+
+    // 회수 확인 창
+    click("ai-my-personal-key-revoke");
+    const dialog = await until("ai-personal-revoke-dialog");
+    expect(dialog.textContent).toContain("Revoke Alex's Anthropic key?");
+    assertNoHangul();
   });
 });
