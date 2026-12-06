@@ -259,6 +259,7 @@ pub async fn register(
                         handle,
                         Some(harness),
                         Some(&device_id),
+                        momo_agent::AgentClassification::Personal,
                     )
                     .await?
                     {
@@ -305,6 +306,26 @@ pub async fn register(
     let mut connection = dto(registered.connection);
     connection.invocation_scope = Some(momo_agent::INVOCATION_SCOPE_OWNER_ONLY.to_string());
     connection.subscription_harness = Some(harness.as_str().to_string());
+    connection.classification = Some(
+        momo_agent::AgentClassification::Personal
+            .as_str()
+            .to_string(),
+    );
+    connection.classification_status = Some(
+        momo_agent::AgentClassificationStatus::Classified
+            .as_str()
+            .to_string(),
+    );
+    connection.execution_place = Some(
+        momo_agent::AgentExecutionPlace::ExternalConnection
+            .as_str()
+            .to_string(),
+    );
+    connection.auth_location = Some(
+        momo_agent::AgentAuthLocation::LocalDevice
+            .as_str()
+            .to_string(),
+    );
     let (pairing_credential, pairing_expires_at_ms) = match registered.credential {
         Some((credential, expires)) => (Some(credential), Some(expires)),
         None => (None, None),

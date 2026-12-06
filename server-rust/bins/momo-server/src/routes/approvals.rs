@@ -4589,6 +4589,7 @@ async fn execute_agent_invite(
         handle.to_string(),
         None,
         None,
+        momo_agent::AgentClassification::Team,
     )
     .await?
     {

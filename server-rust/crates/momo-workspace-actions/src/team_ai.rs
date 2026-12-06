@@ -287,6 +287,10 @@ pub async fn enable_in_tx(
                     system_prompt: None,
                     config: json!({ TEAM_AI_CONFIG_MARKER: true }),
                     owner_human_id: operator_member_id,
+                    registration: momo_agent::AgentRegistrationMetadata::team(
+                        operator_member_id,
+                        Some(operator_member_id),
+                    ),
                 },
             )
             .await?;
