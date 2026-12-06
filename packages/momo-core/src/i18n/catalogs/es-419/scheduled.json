@@ -8,6 +8,8 @@
   "scheduled.time.dayTime": "{day}, {time}",
   "scheduled.time.ariaSpoken": "{when}, {date}",
   "scheduled.time.ariaDate": "{date}, {time}",
+  "scheduled.dialog.quickPresets": "Horarios rápidos",
+  "scheduled.dialog.presetAria": "{label} {time}, {date}",
   "scheduled.dialog.preview": "Se envía {when}",
   "scheduled.status.scheduled": "Programado para enviarse {when}",
   "scheduled.list.when": "Se envía {when}",

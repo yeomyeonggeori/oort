@@ -8,6 +8,8 @@
   "scheduled.time.dayTime": "{day} {time}",
   "scheduled.time.ariaSpoken": "{when}，{date}",
   "scheduled.time.ariaDate": "{date} {time}",
+  "scheduled.dialog.quickPresets": "快速時間",
+  "scheduled.dialog.presetAria": "{label} {time}，{date}",
   "scheduled.dialog.preview": "將於 {when} 傳送",
   "scheduled.status.scheduled": "已排程於 {when} 傳送",
   "scheduled.list.when": "將於 {when} 傳送",

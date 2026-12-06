@@ -996,6 +996,66 @@ export const catalog: MessageCatalog = {
       "value": " sont en train d'écrire"
     }
   ],
+  "common.calendar.dateLabel": [
+    {
+      "type": 0,
+      "value": "Date"
+    }
+  ],
+  "common.calendar.galleryDisabled": [
+    {
+      "type": 0,
+      "value": "Désactivé"
+    }
+  ],
+  "common.calendar.galleryError": [
+    {
+      "type": 0,
+      "value": "Bordure d'erreur"
+    }
+  ],
+  "common.calendar.galleryHeading": [
+    {
+      "type": 0,
+      "value": "Calendrier et sélecteur d'heure"
+    }
+  ],
+  "common.calendar.galleryNormal": [
+    {
+      "type": 0,
+      "value": "Par défaut"
+    }
+  ],
+  "common.calendar.galleryNote": [
+    {
+      "type": 0,
+      "value": "Grille de calendrier et liste d'heures par tranches de 30 minutes dessinées par l'application. Les dates et heures hors plage sont estompées et désactivées."
+    }
+  ],
+  "common.calendar.nextMonth": [
+    {
+      "type": 0,
+      "value": "Mois suivant"
+    }
+  ],
+  "common.calendar.prevMonth": [
+    {
+      "type": 0,
+      "value": "Mois précédent"
+    }
+  ],
+  "common.calendar.timeLabel": [
+    {
+      "type": 0,
+      "value": "Heure"
+    }
+  ],
+  "common.calendar.timeList": [
+    {
+      "type": 0,
+      "value": "Liste des heures"
+    }
+  ],
   "directory.lifecycle.suspendHint": [
     {
       "type": 0,
@@ -1357,6 +1417,28 @@ export const catalog: MessageCatalog = {
       "value": "when"
     }
   ],
+  "scheduled.dialog.presetAria": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
   "scheduled.dialog.preview": [
     {
       "type": 0,
@@ -1365,6 +1447,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "when"
+    }
+  ],
+  "scheduled.dialog.quickPresets": [
+    {
+      "type": 0,
+      "value": "Horaires rapides"
     }
   ],
   "scheduled.list.soon": [

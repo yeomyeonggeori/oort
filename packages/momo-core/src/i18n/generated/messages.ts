@@ -1236,6 +1236,16 @@ export const messageKeys = [
   "common.action.reload",
   "common.action.retry",
   "common.action.save",
+  "common.calendar.dateLabel",
+  "common.calendar.galleryDisabled",
+  "common.calendar.galleryError",
+  "common.calendar.galleryHeading",
+  "common.calendar.galleryNormal",
+  "common.calendar.galleryNote",
+  "common.calendar.nextMonth",
+  "common.calendar.prevMonth",
+  "common.calendar.timeLabel",
+  "common.calendar.timeList",
   "common.invitation.received",
   "common.members.count",
   "common.state.checking",
@@ -3321,7 +3331,9 @@ export const messageKeys = [
   "scheduled.dialog.errInvalid",
   "scheduled.dialog.errSoon",
   "scheduled.dialog.offline",
+  "scheduled.dialog.presetAria",
   "scheduled.dialog.preview",
+  "scheduled.dialog.quickPresets",
   "scheduled.dialog.saving",
   "scheduled.dialog.time",
   "scheduled.dialog.title",
@@ -6724,6 +6736,16 @@ export const argumentSpecs = {
   "common.action.reload": {},
   "common.action.retry": {},
   "common.action.save": {},
+  "common.calendar.dateLabel": {},
+  "common.calendar.galleryDisabled": {},
+  "common.calendar.galleryError": {},
+  "common.calendar.galleryHeading": {},
+  "common.calendar.galleryNormal": {},
+  "common.calendar.galleryNote": {},
+  "common.calendar.nextMonth": {},
+  "common.calendar.prevMonth": {},
+  "common.calendar.timeLabel": {},
+  "common.calendar.timeList": {},
   "common.invitation.received": {
     "actorName": "string"
   },
@@ -9478,9 +9500,15 @@ export const argumentSpecs = {
   "scheduled.dialog.errInvalid": {},
   "scheduled.dialog.errSoon": {},
   "scheduled.dialog.offline": {},
+  "scheduled.dialog.presetAria": {
+    "date": "string",
+    "label": "string",
+    "time": "string"
+  },
   "scheduled.dialog.preview": {
     "when": "string"
   },
+  "scheduled.dialog.quickPresets": {},
   "scheduled.dialog.saving": {},
   "scheduled.dialog.time": {},
   "scheduled.dialog.title": {},
@@ -13251,6 +13279,16 @@ export interface MessageArgs {
   "common.action.reload": Record<string, never>;
   "common.action.retry": Record<string, never>;
   "common.action.save": Record<string, never>;
+  "common.calendar.dateLabel": Record<string, never>;
+  "common.calendar.galleryDisabled": Record<string, never>;
+  "common.calendar.galleryError": Record<string, never>;
+  "common.calendar.galleryHeading": Record<string, never>;
+  "common.calendar.galleryNormal": Record<string, never>;
+  "common.calendar.galleryNote": Record<string, never>;
+  "common.calendar.nextMonth": Record<string, never>;
+  "common.calendar.prevMonth": Record<string, never>;
+  "common.calendar.timeLabel": Record<string, never>;
+  "common.calendar.timeList": Record<string, never>;
   "common.invitation.received": { actorName: string };
   "common.members.count": { count: number };
   "common.state.checking": Record<string, never>;
@@ -15336,7 +15374,9 @@ export interface MessageArgs {
   "scheduled.dialog.errInvalid": Record<string, never>;
   "scheduled.dialog.errSoon": Record<string, never>;
   "scheduled.dialog.offline": Record<string, never>;
+  "scheduled.dialog.presetAria": { date: string; label: string; time: string };
   "scheduled.dialog.preview": { when: string };
+  "scheduled.dialog.quickPresets": Record<string, never>;
   "scheduled.dialog.saving": Record<string, never>;
   "scheduled.dialog.time": Record<string, never>;
   "scheduled.dialog.title": Record<string, never>;

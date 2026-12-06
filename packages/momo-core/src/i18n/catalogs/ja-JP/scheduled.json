@@ -8,6 +8,8 @@
   "scheduled.time.dayTime": "{day} {time}",
   "scheduled.time.ariaSpoken": "{when}、{date}",
   "scheduled.time.ariaDate": "{date} {time}",
+  "scheduled.dialog.quickPresets": "クイック選択",
+  "scheduled.dialog.presetAria": "{label} {time}、{date}",
   "scheduled.dialog.preview": "{when}に送信します",
   "scheduled.status.scheduled": "{when}に送信予約しました",
   "scheduled.list.when": "{when}に送信します",
