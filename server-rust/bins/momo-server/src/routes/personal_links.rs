@@ -521,6 +521,10 @@ pub async fn create_agent(
                     system_prompt,
                     config: json!({}),
                     owner_human_id: link.owner_member_id,
+                    registration: momo_agent::AgentRegistrationMetadata::personal_assigned_key(
+                        actor,
+                        link.owner_member_id,
+                    ),
                 };
                 let created = create_agent_identity_in_tx(conn, workspace_id, &input).await?;
                 let agent = match created {
