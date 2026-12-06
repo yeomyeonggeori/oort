@@ -655,6 +655,43 @@ mod tests {
             "wallpaper value-shape guide must list the exact APPEARANCE_WALLPAPER_IDS"
         );
         assert!(wallpaper_desc.contains("`attachment:<uuid>`"));
+        // #6543: parse the attachment image MIME list and byte range from the wallpaper guide
+        // and verify they match the server's exact `RequesterAttachmentUse::Wallpaper` bounds.
+        let image_spec = wallpaper_desc
+            .split_once("completed image (")
+            .expect("wallpaper guide specifies completed image format and size bounds")
+            .1
+            .split_once(')')
+            .expect("completed image spec closes");
+        let (mime_part, size_part) = image_spec
+            .0
+            .split_once(';')
+            .expect("completed image spec separates MIME list and byte range with ';'");
+        let listed_mimes: Vec<&str> = mime_part.split(',').map(str::trim).collect();
+        assert_eq!(
+            listed_mimes,
+            momo_messaging::RequesterAttachmentUse::Wallpaper.mimes(),
+            "wallpaper value-shape guide MIME types must match RequesterAttachmentUse::Wallpaper"
+        );
+        let size_range = size_part
+            .trim()
+            .strip_suffix(" bytes")
+            .expect("completed image size spec ends with ` bytes`");
+        let (min_raw, max_raw) = size_range
+            .split_once('-')
+            .expect("completed image size spec uses `<min>-<max> bytes`");
+        let listed_min: i64 = min_raw.parse().expect("min bytes integer");
+        let listed_max: i64 = max_raw.parse().expect("max bytes integer");
+        assert_eq!(
+            listed_min,
+            momo_messaging::RequesterAttachmentUse::Wallpaper.min_bytes(),
+            "wallpaper value-shape guide min bytes must match RequesterAttachmentUse::Wallpaper"
+        );
+        assert_eq!(
+            listed_max,
+            momo_messaging::WALLPAPER_ATTACHMENT_MAX_BYTES,
+            "wallpaper value-shape guide max bytes must match WALLPAPER_ATTACHMENT_MAX_BYTES"
+        );
 
         // Parse the gradient directions from each of the three guides and compare to the server enum.
         let extract_gradient_dirs = |desc: &str| -> Vec<String> {

@@ -4976,6 +4976,16 @@ const CARD_SUGGEST_DOOR_KEYS: [&str; 3] = ["handle", "clientMsgId", "rootId"];
 /// error code alone, and zero messages are written either way.
 const NO_HUMAN_REQUESTER_FAILURE: ToolFailure = ToolFailure::Unavailable;
 
+/// Exhaustive mapping from [`momo_agent::SuggestionRefusal`] onto the hosted door's closed
+/// [`ToolFailure`] set (#6543). No wildcard arm: a new refusal variant fails to compile here
+/// instead of being silently collapsed into `InvalidArguments`.
+fn suggestion_refusal_to_tool_failure(refusal: momo_agent::SuggestionRefusal) -> ToolFailure {
+    match refusal {
+        momo_agent::SuggestionRefusal::InvalidArguments => ToolFailure::InvalidArguments,
+        momo_agent::SuggestionRefusal::NoHumanRequester => NO_HUMAN_REQUESTER_FAILURE,
+    }
+}
+
 /// Suggest a client-command card to the person who asked (ADR-0186 증보
 /// G1~G3).
 ///
@@ -5008,7 +5018,7 @@ async fn card_suggest(
     let client_msg_id = required_uuid(args, "clientMsgId")?;
     let root_id = optional_uuid(args, "rootId")?;
     let suggestion = momo_agent::validate_suggestion(arguments_value, &CARD_SUGGEST_DOOR_KEYS)
-        .map_err(|_| ToolFailure::InvalidArguments)?;
+        .map_err(suggestion_refusal_to_tool_failure)?;
     let secret = state.agent_port.envelope_secret().to_string();
 
     let outcome = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
@@ -5069,11 +5079,9 @@ async fn card_suggest(
                 momo_agent::suggestion_requester_in_tx(conn, caller.workspace_id, handle.run_id)
                     .await?
             else {
-                tracing::info!(
-                    reason = momo_agent::SuggestionRefusal::NoHumanRequester.as_str(),
-                    "oort_card_suggest refused"
-                );
-                return Ok(Err(NO_HUMAN_REQUESTER_FAILURE));
+                let refusal = momo_agent::SuggestionRefusal::NoHumanRequester;
+                tracing::info!(reason = refusal.as_str(), "oort_card_suggest refused");
+                return Ok(Err(suggestion_refusal_to_tool_failure(refusal)));
             };
             let props = match momo_workspace_actions::card_suggest::command_suggest_props_in_tx(
                 conn,
@@ -5086,7 +5094,12 @@ async fn card_suggest(
             .await?
             {
                 Ok(props) => props,
-                Err(_) => return Ok(Err(ToolFailure::InvalidArguments)),
+                Err(refusal) => {
+                    if refusal == momo_agent::SuggestionRefusal::NoHumanRequester {
+                        tracing::info!(reason = refusal.as_str(), "oort_card_suggest refused");
+                    }
+                    return Ok(Err(suggestion_refusal_to_tool_failure(refusal)));
+                }
             };
 
             // `send_thread_notice_in_tx`, not `send_message_in_tx` (#2959 M1):
@@ -5843,6 +5856,35 @@ mod tests {
         assert_eq!(NO_HUMAN_REQUESTER_FAILURE.wire().1, -32004);
     }
 
+    /// #6543: `card_suggest` preserves every `SuggestionRefusal` variant returned by
+    /// `validate_suggestion` and `command_suggest_props_in_tx` via an exhaustive match rather than
+    /// collapsing all errors into `InvalidArguments` with `Err(_)`.
+    #[test]
+    fn suggestion_refusal_preserves_distinct_hosted_tool_failures() {
+        let invalid =
+            suggestion_refusal_to_tool_failure(momo_agent::SuggestionRefusal::InvalidArguments);
+        let no_human =
+            suggestion_refusal_to_tool_failure(momo_agent::SuggestionRefusal::NoHumanRequester);
+        assert_eq!(invalid, ToolFailure::InvalidArguments);
+        assert_eq!(invalid.wire().1, -32602);
+        assert_eq!(no_human, ToolFailure::Unavailable);
+        assert_eq!(no_human.wire().1, -32004);
+        assert_ne!(invalid, no_human);
+
+        let hosted = function_code(
+            include_str!("agent_port_tools.rs"),
+            "async fn card_suggest(",
+        );
+        assert!(
+            hosted.contains("suggestion_refusal_to_tool_failure"),
+            "hosted card_suggest must map SuggestionRefusal exhaustively"
+        );
+        assert!(
+            !hosted.contains("Err(_) =>"),
+            "hosted card_suggest must not collapse shared tx gate refusals with Err(_)"
+        );
+    }
+
     /// ADR-0186 증보 v10 C10-12 8-1 / #6455: the worker door (`validate_suggestion(&args, &[])`)
     /// and the hosted door (`momo_mcp::validate_arguments` + `validate_suggestion(&hosted, &CARD_SUGGEST_DOOR_KEYS)`)
     /// agree on the same appearance inputs: `#AABBCC` normalises to `#aabbcc` on both, and
@@ -5922,14 +5964,18 @@ mod tests {
         }
     }
 
-    /// #6481 (ADR-0174 M6): wallpaper attachment provenance lives in **one** transaction-scoped
-    /// function (`momo_workspace_actions::card_suggest::command_suggest_props_in_tx`), not copied
-    /// door by door.
+    /// #6481, #6543 (ADR-0174 M6): `momo.command_suggest` props assembly and wallpaper provenance
+    /// live in **one** transaction-scoped function
+    /// (`momo_workspace_actions::card_suggest::command_suggest_props_in_tx`), enforced structurally
+    /// by keeping `command_suggest_props` and its `PropsGateProof` token module-private (never
+    /// exported from `momo-agent` or `momo-workspace-actions`, so even import-alias bypasses fail
+    /// to compile — see the `compile_fail` doctests on `command_suggest_props_in_tx`).
     ///
-    /// Any new suggestion door — or the team AI helper once `appearance.wallpaper` is opened to it
-    /// — that assembles `command_suggest_props` / `momo.command_suggest` without going through the
-    /// shared tx gate, or calls `wallpaper_attachment_allowed_in_tx` on its own, turns this guard
-    /// red. The self-sabotage cases below prove the scanner catches all three bypasses.
+    /// As a second layer, this test checks that all three doors (hosted, worker, and team AI
+    /// helper) call `command_suggest_props_in_tx`, that no production source anywhere exports
+    /// `command_suggest_props`, mentions `command_suggest_props` (even in an alias import),
+    /// hand-builds `"momo.command_suggest"` / `COMMAND_SUGGEST_PROPS_KEY`, or calls
+    /// `wallpaper_attachment_allowed_in_tx` outside the shared tx gate.
     #[test]
     fn every_wallpaper_capable_suggestion_door_routes_through_the_shared_tx_gate() {
         fn code_brace_delta(line: &str) -> (i64, i64) {
@@ -6022,41 +6068,46 @@ mod tests {
             out.join("\n")
         }
 
-        fn check_sources(
-            files: &[(String, String)],
-            team_ai_allows_wallpaper: bool,
-        ) -> Vec<String> {
+        fn has_identifier(code: &str, target: &str) -> bool {
+            code.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                .any(|ident| ident == target)
+        }
+
+        fn check_sources(files: &[(String, String)]) -> Vec<String> {
             let mut violations = Vec::new();
             let provenance_owners = [
                 "crates/momo-messaging/src/agent_avatar.rs",
                 "crates/momo-messaging/src/lib.rs",
                 "crates/momo-workspace-actions/src/card_suggest.rs",
             ];
-            let props_owners = [
+            let props_key_owners = [
                 "crates/momo-agent/src/card_suggest.rs",
                 "crates/momo-agent/src/lib.rs",
                 "crates/momo-workspace-actions/src/card_suggest.rs",
             ];
+            let props_assembler_owner = "crates/momo-workspace-actions/src/card_suggest.rs";
             for (rel, text) in files {
                 let code = production_code(text);
-                if code.contains("wallpaper_attachment_allowed_in_tx")
+                if has_identifier(&code, "wallpaper_attachment_allowed_in_tx")
                     && !provenance_owners.contains(&rel.as_str())
                 {
                     violations.push(format!(
-                        "{rel}: calls wallpaper_attachment_allowed_in_tx outside the shared tx gate"
+                        "{rel}: references wallpaper_attachment_allowed_in_tx outside the shared tx gate"
                     ));
                 }
-                let builds_props_directly = code.contains("command_suggest_props(")
-                    || code.contains("COMMAND_SUGGEST_PROPS_KEY")
+                if has_identifier(&code, "command_suggest_props")
+                    && rel.as_str() != props_assembler_owner
+                {
+                    violations.push(format!(
+                        "{rel}: references command_suggest_props outside the shared tx gate"
+                    ));
+                }
+                let builds_props_directly = has_identifier(&code, "COMMAND_SUGGEST_PROPS_KEY")
                     || code.contains("\"momo.command_suggest\"");
-                if builds_props_directly && !props_owners.contains(&rel.as_str()) {
-                    let allowed_helper_without_wallpaper =
-                        rel == "bins/momo-agent-worker/src/team_ai.rs" && !team_ai_allows_wallpaper;
-                    if !allowed_helper_without_wallpaper {
-                        violations.push(format!(
-                            "{rel}: builds command_suggest props without command_suggest_props_in_tx"
-                        ));
-                    }
+                if builds_props_directly && !props_key_owners.contains(&rel.as_str()) {
+                    violations.push(format!(
+                        "{rel}: builds command_suggest props without command_suggest_props_in_tx"
+                    ));
                 }
             }
             violations
@@ -6101,16 +6152,32 @@ mod tests {
             "scanner must read real server-rust sources"
         );
 
-        let team_ai_allows_wallpaper = momo_agent::card_suggest::TEAM_AI_SUGGESTABLE_COMMAND_IDS
-            .contains(&momo_agent::card_suggest::COMMAND_APPEARANCE_WALLPAPER);
-        let violations = check_sources(&files, team_ai_allows_wallpaper);
+        let violations = check_sources(&files);
         assert!(
             violations.is_empty(),
             "suggestion doors must use command_suggest_props_in_tx:\n{}",
             violations.join("\n")
         );
 
-        // The shared tx gate itself actually checks wallpaper provenance before assembling props.
+        // Every existing door (hosted, worker, team AI helper) routes through the shared tx gate.
+        for door_rel in [
+            "bins/momo-server/src/routes/agent_port_tools.rs",
+            "bins/momo-agent-worker/src/tool_exec.rs",
+            "bins/momo-agent-worker/src/team_ai.rs",
+        ] {
+            let door_src = files
+                .iter()
+                .find(|(rel, _)| rel == door_rel)
+                .map(|(_, text)| production_code(text))
+                .unwrap_or_else(|| panic!("{door_rel} exists"));
+            assert!(
+                has_identifier(&door_src, "command_suggest_props_in_tx"),
+                "{door_rel} must call command_suggest_props_in_tx"
+            );
+        }
+
+        // The shared tx gate itself checks wallpaper provenance and keeps the raw props builder
+        // and its proof token module-private (not `pub`).
         let gate_src = files
             .iter()
             .find(|(rel, _)| rel == "crates/momo-workspace-actions/src/card_suggest.rs")
@@ -6118,32 +6185,53 @@ mod tests {
             .expect("shared tx gate exists");
         assert!(gate_src.contains("wallpaper_attachment_id"));
         assert!(gate_src.contains("wallpaper_attachment_allowed_in_tx"));
-        assert!(gate_src.contains("command_suggest_props("));
+        assert!(gate_src.contains("struct PropsGateProof("));
+        assert!(!gate_src.contains("pub struct PropsGateProof"));
+        assert!(gate_src.contains("fn command_suggest_props("));
+        assert!(!gate_src.contains("pub fn command_suggest_props("));
+        assert!(!gate_src.contains("pub(crate) fn command_suggest_props("));
 
-        // Self-sabotage: three bypasses must each turn the scanner red.
+        // Self-sabotage: direct call, aliased import, raw key assembly, and duplicate provenance
+        // check must each turn the scanner red.
         let mut with_new_door = files.clone();
         with_new_door.push((
             "bins/momo-server/src/routes/new_suggest_door.rs".to_string(),
             "pub fn suggest() { let _ = command_suggest_props(&s, r); }".to_string(),
         ));
         assert!(
-            !check_sources(&with_new_door, team_ai_allows_wallpaper).is_empty(),
+            !check_sources(&with_new_door).is_empty(),
             "a new door calling command_suggest_props directly must be caught"
         );
 
+        let mut with_aliased_import = files.clone();
+        with_aliased_import.push((
+            "bins/momo-server/src/routes/aliased_door.rs".to_string(),
+            "use momo_agent::card_suggest::command_suggest_props as build; pub fn suggest() { let _ = build(&s, r); }".to_string(),
+        ));
         assert!(
-            !check_sources(&files, true).is_empty(),
-            "opening appearance.wallpaper to team_ai without switching it to command_suggest_props_in_tx must be caught"
+            !check_sources(&with_aliased_import).is_empty(),
+            "importing command_suggest_props under an alias must be caught"
+        );
+
+        let mut with_raw_key = files.clone();
+        with_raw_key.push((
+            "bins/momo-agent-worker/src/raw_key_door.rs".to_string(),
+            "pub fn suggest() { let _ = serde_json::json!({\"momo.command_suggest\": {}}); }"
+                .to_string(),
+        ));
+        assert!(
+            !check_sources(&with_raw_key).is_empty(),
+            "hand-assembling momo.command_suggest outside the shared tx gate must be caught"
         );
 
         let mut with_duplicate_check = files;
         with_duplicate_check.push((
             "bins/momo-agent-worker/src/duplicate_door.rs".to_string(),
-            "pub async fn check() { let _ = wallpaper_attachment_allowed_in_tx(c, w, r, a, ch, id).await; }".to_string(),
+            "use momo_messaging::wallpaper_attachment_allowed_in_tx as check_wall; pub async fn check() { let _ = check_wall(c, w, r, a, ch, id).await; }".to_string(),
         ));
         assert!(
-            !check_sources(&with_duplicate_check, team_ai_allows_wallpaper).is_empty(),
-            "a door re-implementing wallpaper_attachment_allowed_in_tx on its own must be caught"
+            !check_sources(&with_duplicate_check).is_empty(),
+            "a door importing wallpaper_attachment_allowed_in_tx (even aliased) must be caught"
         );
     }
 

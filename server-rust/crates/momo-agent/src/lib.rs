@@ -223,10 +223,9 @@ pub use approval::{
     DEFAULT_TTL_SECONDS, LISTABLE_STATUSES, RESUME_MODEL, RUN_CANCELLED_DECISION_REASON,
 };
 pub use card_suggest::{
-    command_suggest_props, suggestable_command, suggestable_command_ids,
-    suggestion_requester_in_tx, validate_suggestion, SuggestableCommand, SuggestionRefusal,
-    SuggestionRequester, ValidatedSuggestion, COMMAND_AI_CONNECT, COMMAND_SUGGEST_PROPS_KEY,
-    SUGGESTABLE_COMMANDS,
+    suggestable_command, suggestable_command_ids, suggestion_requester_in_tx, validate_suggestion,
+    SuggestableCommand, SuggestionRefusal, SuggestionRequester, ValidatedSuggestion,
+    COMMAND_AI_CONNECT, COMMAND_SUGGEST_PROPS_KEY, SUGGESTABLE_COMMANDS,
 };
 pub use classification::{
     authorize_agent_registration, classify_legacy_agent_row, parse_stored_classification,
