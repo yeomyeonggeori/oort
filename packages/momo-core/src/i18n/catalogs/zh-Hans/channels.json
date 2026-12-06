@@ -31,6 +31,7 @@
   "channels.rename.submit": "重命名",
   "channels.rename.busy": "正在重命名…",
   "channels.rename.generalLocked": "无法更改 general 频道的名称。",
+  "channels.rename.generalReserved": "不能将其他频道重命名为 general。",
   "channels.rename.notFound": "找不到此频道。",
   "channels.rename.forbidden": "只有所有者和管理员可以重命名频道。",
   "channels.rename.network": "无法重命名。{reason}",
@@ -91,6 +92,13 @@
   "channels.browse.closeAria": "关闭频道浏览",
   "channels.browse.loading": "正在加载频道列表。",
   "channels.browse.joining": "正在加入",
+  "channels.browse.joiningAria": "正在加入 {name}",
+  "channels.browse.joinRetryAria": "重试加入 {name}",
+  "channels.browse.switchBusy": "正在应用…",
+  "channels.browse.switchBusyAria": "正在将 {name} 显示在频道浏览中",
+  "channels.browse.switchRetryAria": "重试将 {name} 显示在频道浏览中",
+  "channels.browse.loadRetryAria": "重试加载频道列表",
+  "channels.browse.loadMoreRetryAria": "重试加载更多频道",
   "channels.browse.emptyAdminDetailPhone": "在网页版或桌面版的频道菜单中打开“在浏览中显示”，现有频道就会出现在这里。",
   "channels.browse.homeRowHint": "用这个名称打开频道浏览。",
   "channels.preview.closeAria": "关闭频道预览",
@@ -103,5 +111,6 @@
   "channels.preview.loadNetwork": "无法加载频道消息。{reason}",
   "channels.preview.loadGeneric": "无法加载频道消息。请稍后再试。",
   "channels.preview.joinBand": "加入后即可发言和回复。",
-  "channels.preview.listAria": "{name} 的最近消息"
+  "channels.preview.listAria": "{name} 的最近消息",
+  "channels.preview.loadRetryAria": "重试加载频道预览"
 }

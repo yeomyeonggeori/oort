@@ -31,6 +31,7 @@
   "channels.rename.submit": "重新命名",
   "channels.rename.busy": "正在重新命名…",
   "channels.rename.generalLocked": "無法變更 general 頻道的名稱。",
+  "channels.rename.generalReserved": "不能將其他頻道重新命名為 general。",
   "channels.rename.notFound": "找不到此頻道。",
   "channels.rename.forbidden": "只有擁有者和管理員可以重新命名頻道。",
   "channels.rename.network": "無法重新命名。{reason}",
@@ -91,6 +92,13 @@
   "channels.browse.closeAria": "關閉頻道瀏覽",
   "channels.browse.loading": "正在載入頻道列表。",
   "channels.browse.joining": "正在加入",
+  "channels.browse.joiningAria": "正在加入 {name}",
+  "channels.browse.joinRetryAria": "重試加入 {name}",
+  "channels.browse.switchBusy": "正在套用…",
+  "channels.browse.switchBusyAria": "正在將 {name} 顯示在頻道瀏覽中",
+  "channels.browse.switchRetryAria": "重試將 {name} 顯示在頻道瀏覽中",
+  "channels.browse.loadRetryAria": "重試載入頻道列表",
+  "channels.browse.loadMoreRetryAria": "重試載入更多頻道",
   "channels.browse.emptyAdminDetailPhone": "在網頁版或桌面版的頻道選單中開啟「在瀏覽中顯示」，現有頻道就會出現在這裡。",
   "channels.browse.homeRowHint": "用這個名稱開啟頻道瀏覽。",
   "channels.preview.closeAria": "關閉頻道預覽",
@@ -103,5 +111,6 @@
   "channels.preview.loadNetwork": "無法載入頻道訊息。{reason}",
   "channels.preview.loadGeneric": "無法載入頻道訊息。請稍後再試。",
   "channels.preview.joinBand": "加入後即可發言與回覆。",
-  "channels.preview.listAria": "{name} 的最近訊息"
+  "channels.preview.listAria": "{name} 的最近訊息",
+  "channels.preview.loadRetryAria": "重試載入頻道預覽"
 }

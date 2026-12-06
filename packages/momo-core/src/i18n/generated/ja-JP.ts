@@ -129,6 +129,16 @@ export const catalog: MessageCatalog = {
       "value": "参加しています"
     }
   ],
+  "channels.browse.joiningAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " に参加しています"
+    }
+  ],
   "channels.browse.joinNetwork": [
     {
       "type": 0,
@@ -143,6 +153,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "このチャンネルはもう一覧にありません。"
+    }
+  ],
+  "channels.browse.joinRetryAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " への参加を再試行"
     }
   ],
   "channels.browse.loadForbidden": [
@@ -169,6 +189,12 @@ export const catalog: MessageCatalog = {
       "value": "さらに読み込む"
     }
   ],
+  "channels.browse.loadMoreRetryAria": [
+    {
+      "type": 0,
+      "value": "さらに読み込みを再試行"
+    }
+  ],
   "channels.browse.loadNetwork": [
     {
       "type": 0,
@@ -177,6 +203,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "reason"
+    }
+  ],
+  "channels.browse.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "チャンネル一覧の読み込みを再試行"
     }
   ],
   "channels.browse.loadUnsupported": [
@@ -278,6 +310,22 @@ export const catalog: MessageCatalog = {
       "value": "名前やトピックで検索"
     }
   ],
+  "channels.browse.switchBusy": [
+    {
+      "type": 0,
+      "value": "適用中…"
+    }
+  ],
+  "channels.browse.switchBusyAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " をチャンネル一覧に表示しています"
+    }
+  ],
   "channels.browse.switchForbidden": [
     {
       "type": 0,
@@ -316,6 +364,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "公開チャンネルのみ一覧に表示できます。"
+    }
+  ],
+  "channels.browse.switchRetryAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " をチャンネル一覧に表示を再試行"
     }
   ],
   "channels.browse.switchShowAria": [
@@ -637,6 +695,12 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "channels.preview.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "チャンネルプレビューの読み込みを再試行"
+    }
+  ],
   "channels.preview.notFound": [
     {
       "type": 0,
@@ -705,6 +769,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "general チャンネルの名前は変更できません。"
+    }
+  ],
+  "channels.rename.generalReserved": [
+    {
+      "type": 0,
+      "value": "他のチャンネルの名前を general に変更することはできません。"
     }
   ],
   "channels.rename.generic": [

@@ -146,6 +146,16 @@ export const catalog: MessageCatalog = {
       "value": "Uniéndote"
     }
   ],
+  "channels.browse.joiningAria": [
+    {
+      "type": 0,
+      "value": "Uniéndote a "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "channels.browse.joinNetwork": [
     {
       "type": 0,
@@ -160,6 +170,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Este canal ya no aparece al explorar."
+    }
+  ],
+  "channels.browse.joinRetryAria": [
+    {
+      "type": 0,
+      "value": "Reintentar unirse a "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "channels.browse.loadForbidden": [
@@ -186,6 +206,12 @@ export const catalog: MessageCatalog = {
       "value": "Cargar más"
     }
   ],
+  "channels.browse.loadMoreRetryAria": [
+    {
+      "type": 0,
+      "value": "Reintentar cargar más canales"
+    }
+  ],
   "channels.browse.loadNetwork": [
     {
       "type": 0,
@@ -194,6 +220,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "reason"
+    }
+  ],
+  "channels.browse.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "Reintentar cargar los canales"
     }
   ],
   "channels.browse.loadUnsupported": [
@@ -312,6 +344,26 @@ export const catalog: MessageCatalog = {
       "value": "Buscar por nombre o tema"
     }
   ],
+  "channels.browse.switchBusy": [
+    {
+      "type": 0,
+      "value": "Guardando…"
+    }
+  ],
+  "channels.browse.switchBusyAria": [
+    {
+      "type": 0,
+      "value": "Mostrando "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " en el explorador de canales"
+    }
+  ],
   "channels.browse.switchForbidden": [
     {
       "type": 0,
@@ -350,6 +402,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Solo los canales públicos pueden mostrarse al explorar."
+    }
+  ],
+  "channels.browse.switchRetryAria": [
+    {
+      "type": 0,
+      "value": "Reintentar mostrar "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " en el explorador de canales"
     }
   ],
   "channels.browse.switchShowAria": [
@@ -704,6 +770,12 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "channels.preview.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "Reintentar cargar la vista previa del canal"
+    }
+  ],
   "channels.preview.notFound": [
     {
       "type": 0,
@@ -772,6 +844,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "No se puede cambiar el nombre del canal general."
+    }
+  ],
+  "channels.rename.generalReserved": [
+    {
+      "type": 0,
+      "value": "No se puede cambiar el nombre de otro canal a general."
     }
   ],
   "channels.rename.generic": [

@@ -12,6 +12,9 @@ import enChannels from "@momo/core/i18n/catalogs/en-US/channels.json";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { rosterQueryKey } from "@/features/workspace/useWorkspace";
 import { FOCUS_MODALITY_ATTRIBUTE, applyFocusModality } from "@/design/focusModality";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
+import type { AppLocale } from "@/i18n/localeStore";
 import { ChannelBrowseProvider } from "./ChannelBrowseDialog";
 import { useOpenChannelBrowse } from "./useChannelBrowse";
 
@@ -28,7 +31,13 @@ const WS = "00000000-0000-7000-8000-000000000001";
 const ME = "00000000-0000-7000-8000-000000000101";
 const id = (n: number) => `00000000-0000-7000-8000-0000000002${String(n).padStart(2, "0")}`;
 
-const core = vi.hoisted(() => ({ browseChannels: vi.fn(), joinChannel: vi.fn(), setChannelBrowseListed: vi.fn(), fetchRoster: vi.fn() }));
+const core = vi.hoisted(() => ({
+  browseChannels: vi.fn(),
+  joinChannel: vi.fn(),
+  setChannelBrowseListed: vi.fn(),
+  fetchRoster: vi.fn(),
+  offline: false,
+}));
 vi.mock("@momo/core/features/channels/browse", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@momo/core/features/channels/browse")>()),
   browseChannels: (...args: unknown[]) => core.browseChannels(...args),
@@ -41,7 +50,7 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => ({
 }));
 vi.mock("@/features/common/useOffline", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/common/useOffline")>()),
-  useOffline: () => false,
+  useOffline: () => core.offline,
 }));
 
 const reactActEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -110,21 +119,28 @@ async function flush(ms = 0) {
   });
 }
 
-async function mountAndOpen(): Promise<void> {
+async function mountAndOpen(options: { locale?: AppLocale; withComposer?: boolean } = {}): Promise<void> {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
+  const inner: ReactElement = createElement(
+    MemoryRouter,
+    { initialEntries: ["/"] },
+    createElement(
+      ChannelBrowseProvider,
+      null,
+      createElement(Opener),
+      createElement(Where),
+      options.withComposer ? createElement("textarea", { id: "composer-input", "data-testid": "composer-input" }) : null
+    )
+  );
   const tree: ReactElement = createElement(
     QueryClientProvider,
     { client },
     createElement(
       SessionProvider,
       { value: session },
-      createElement(
-        MemoryRouter,
-        { initialEntries: ["/"] },
-        createElement(ChannelBrowseProvider, null, createElement(Opener), createElement(Where))
-      )
+      options.locale ? createElement(LocaleProvider, { locale: options.locale, children: inner }) : inner
     )
   );
   await act(async () => {
@@ -160,6 +176,7 @@ beforeEach(() => {
   core.setChannelBrowseListed.mockReset();
   core.fetchRoster.mockReset();
   core.fetchRoster.mockResolvedValue([SELF]);
+  core.offline = false;
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: false,
     media: query,
@@ -348,7 +365,9 @@ describe("채널 둘러보기 창", () => {
       core.browseChannels.mockResolvedValue({ channels: [row(1, "general", true)] });
       await mountAndOpen();
       expect(hiddenIds()).toEqual([id(21), id(22)]);
-      expect(document.querySelector('[data-testid="channel-browse-hidden-group"] h3')?.textContent).toBe(EN_HIDDEN_HEADING);
+      const hiddenGroup = document.querySelector('[data-testid="channel-browse-hidden-group"]');
+      expect(hiddenGroup?.querySelector("h2 span")?.textContent).toBe(EN_HIDDEN_HEADING);
+      expect(hiddenGroup?.querySelector('[data-list-surface="sheet"]')).not.toBeNull();
     });
 
     it("일반 멤버에게는 묶음이 서지 않는다", async () => {
@@ -416,6 +435,205 @@ describe("채널 둘러보기 창", () => {
       const message = document.querySelector('[data-testid="channel-browse-hidden-error"]')?.textContent ?? "";
       expect(message).toBe(EN["channels.browse.switchNetworkFixed"]);
       expect(message).not.toMatch(/[가-힣]/u);
+    });
+
+    it("꺼진 채널 이름을 찾으면 「맞는 공개 채널이 없어요」 대신 좁혀진 관리자 묶음이 보인다 (#5959)", async () => {
+      asAdmin();
+      client.setQueryData<Channel[]>(["channels", WS], mine());
+      core.browseChannels.mockResolvedValue({ channels: [] });
+      await mountAndOpen();
+      act(() => setInput("숨은-둘", false));
+      expect(document.querySelector('[data-testid="channel-browse-no-match"]')).toBeNull();
+      expect(hiddenIds()).toEqual([id(22)]);
+
+      // 관리자 묶음에도 맞는 채널이 없으면 그때 빈 상태가 나온다.
+      act(() => setInput("없는이름", false));
+      expect(document.querySelector('[data-testid="channel-browse-no-match"]')).not.toBeNull();
+    });
+
+    it("「둘러보기에 보이기」로 줄이 사라져도 초점이 이웃 줄 · 찾기 칸으로 옮겨져 ↑↓ 가 계속 든다 (#5959)", async () => {
+      asAdmin();
+      client.setQueryData<Channel[]>(["channels", WS], mine());
+      core.browseChannels.mockResolvedValue({ channels: [row(1, "general", true)] });
+      core.setChannelBrowseListed.mockImplementation(async (_ws: string, channelId: string) => ({
+        ...mine().find((c) => c.id === channelId)!,
+        browseListed: true,
+      }));
+      await mountAndOpen();
+      const firstShow = showButton(21)!;
+      firstShow.focus();
+      expect(document.activeElement).toBe(firstShow);
+
+      await act(async () => {
+        firstShow.click();
+        await Promise.resolve();
+      });
+      await flush();
+      // 21번 줄이 사라지면 이웃(22번) 보이기 단추로 초점이 간다.
+      expect(document.activeElement).toBe(showButton(22));
+      // ↑ 가 그대로 들어 위(general 열기)로 이동한다.
+      act(() => {
+        (document.activeElement as HTMLElement).dispatchEvent(
+          new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })
+        );
+      });
+      expect(document.activeElement?.getAttribute("data-testid")).toBe("channel-browse-open");
+
+      // 마지막 숨은 줄(22번)을 켜면 위 살아있는 action(general 열기)으로 초점이 돌아온다.
+      showButton(22)!.focus();
+      await act(async () => {
+        showButton(22)!.click();
+        await Promise.resolve();
+      });
+      await flush();
+      expect(document.activeElement?.getAttribute("data-testid")).toBe("channel-browse-open");
+    });
+
+    it("스위치 진행 중에는 진행 낱말 · 접근 이름이 서고 닫기가 잠기며, 실패 뒤 다시 시도는 접근 이름이 보이는 글자를 포함한다 (#5959)", async () => {
+      asAdmin();
+      client.setQueryData<Channel[]>(["channels", WS], mine());
+      core.browseChannels.mockResolvedValue({ channels: [row(1, "general", true)] });
+      let rejectSwitch!: (error: unknown) => void;
+      core.setChannelBrowseListed.mockReturnValue(new Promise((_res, rej) => (rejectSwitch = rej)));
+      await mountAndOpen();
+      const btn = showButton(21)!;
+      act(() => btn.click());
+      expect(btn.getAttribute("aria-busy")).toBe("true");
+      expect(btn.textContent).toBe(EN["channels.browse.switchBusy"]);
+      expect(btn.getAttribute("aria-label")).toBe(EN["channels.browse.switchBusyAria"].replace("{name}", "숨은-공개"));
+      expect((document.querySelector<HTMLButtonElement>('[data-testid="channel-browse-close"]'))?.disabled).toBe(true);
+
+      await act(async () => {
+        rejectSwitch(new ApiError(500, "boom"));
+        await Promise.resolve();
+      });
+      await flush();
+      expect(btn.textContent).toBe(EN["channels.browse.retry"]);
+      expect(btn.getAttribute("aria-label")).toBe(EN["channels.browse.switchRetryAria"].replace("{name}", "숨은-공개"));
+      expect((document.querySelector<HTMLButtonElement>('[data-testid="channel-browse-close"]'))?.disabled).toBe(false);
+    });
+  });
+
+  describe("#5959 후속 — 초점 · 오프라인 띠 · 낭독 · 묶음 · 조사", () => {
+    it("참여 404 로 줄 단추가 사라져도 초점이 이웃 줄 → 찾기 칸으로 옮겨져 ↑↓ 가 계속 든다", async () => {
+      core.browseChannels.mockResolvedValue({
+        channels: [row(11, "첫째-채널"), row(12, "둘째-채널"), row(13, "셋째-채널")],
+      });
+      core.joinChannel.mockRejectedValue(new ApiError(404, "channel not found"));
+      await mountAndOpen();
+
+      // 첫째 줄 단추에 초점을 둔 채 404 → 둘째 줄 단추로 초점이 옮겨지고 ↓ 가 셋째 줄로 간다.
+      const firstJoin = rowOf(11)!.querySelector<HTMLButtonElement>('[data-testid="channel-browse-join"]')!;
+      firstJoin.focus();
+      await act(async () => {
+        firstJoin.click();
+        await Promise.resolve();
+      });
+      await flush();
+      expect(document.activeElement).toBe(rowOf(12)!.querySelector('[data-testid="channel-browse-join"]'));
+      act(() => {
+        (document.activeElement as HTMLElement).dispatchEvent(
+          new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })
+        );
+      });
+      expect(document.activeElement).toBe(rowOf(13)!.querySelector('[data-testid="channel-browse-join"]'));
+
+      // 셋째(마지막) 줄 404 → 앞의 둘째 줄로 초점이 옮겨진다.
+      await act(async () => {
+        (document.activeElement as HTMLButtonElement).click();
+        await Promise.resolve();
+      });
+      await flush();
+      expect(document.activeElement).toBe(rowOf(12)!.querySelector('[data-testid="channel-browse-join"]'));
+
+      // 남은 유일한 줄(둘째)도 404 → 찾기 칸으로 초점이 돌아온다.
+      await act(async () => {
+        (document.activeElement as HTMLButtonElement).click();
+        await Promise.resolve();
+      });
+      await flush();
+      expect(document.activeElement).toBe(document.querySelector('[data-testid="channel-browse-search"]'));
+    });
+
+    it("참여에 성공하면 창이 닫히고 새 채널의 입력창(#composer-input)으로 초점이 옮겨진다", async () => {
+      const target = row(11, "출시-준비");
+      core.browseChannels.mockResolvedValue({ channels: [target] });
+      core.joinChannel.mockResolvedValue({ channel: channelOf(target), newlyJoined: true });
+      await mountAndOpen({ withComposer: true });
+      await act(async () => {
+        rowOf(11)?.querySelector<HTMLButtonElement>('[data-testid="channel-browse-join"]')?.click();
+        await Promise.resolve();
+      });
+      await flush(30);
+      expect(document.activeElement?.id).toBe("composer-input");
+    });
+
+    it("오프라인 띠는 고정 높이 목록 칸(channel-browse-list) 안에 서고 잠긴 단추가 aria-describedby 로 사유를 가리킨다", async () => {
+      core.offline = true;
+      core.browseChannels.mockResolvedValue({ channels: [row(11, "출시-준비")] });
+      await mountAndOpen();
+      const list = document.querySelector('[data-testid="channel-browse-list"]')!;
+      const banner = list.querySelector('[data-testid="channel-browse-offline"]');
+      expect(banner).not.toBeNull();
+      const joinBtn = rowOf(11)!.querySelector<HTMLButtonElement>('[data-testid="channel-browse-join"]')!;
+      expect(joinBtn.disabled).toBe(true);
+      const describedBy = joinBtn.getAttribute("aria-describedby");
+      expect(describedBy).toBeTruthy();
+      expect(document.getElementById(describedBy!)?.textContent).toBe(EN["channels.browse.offline"]);
+    });
+
+    it("불러오는 중 낭독 · 진행 중인 참여 낱말 · 다시 시도 접근 이름 · 떠 있는 묶음 문법을 지킨다", async () => {
+      let resolveList!: (value: unknown) => void;
+      core.browseChannels.mockReturnValue(new Promise((resolve) => (resolveList = resolve)));
+      await mountAndOpen();
+      const loading = document.querySelector('[data-testid="channel-browse-loading"]');
+      expect(loading?.getAttribute("role")).toBe("status");
+      expect(loading?.textContent).toContain(EN["channels.browse.loading"]);
+
+      let rejectJoin!: (error: unknown) => void;
+      core.joinChannel.mockReturnValue(new Promise((_res, rej) => (rejectJoin = rej)));
+      await act(async () => {
+        resolveList({ channels: [row(11, "출시-준비")] });
+        await Promise.resolve();
+      });
+      await flush();
+
+      // 떠 있는 표면 묶음 문법(ListGroup surface="sheet")
+      const groupEl = document.querySelector('[data-testid="channel-browse-not-joined"]');
+      expect(groupEl?.querySelector('[data-list-surface="sheet"]')).not.toBeNull();
+      expect(groupEl?.querySelector("h2")?.textContent).toContain(EN["channels.browse.groupNotJoined"]);
+
+      // 진행 중인 참여 낱말과 접근 이름
+      const joinBtn = rowOf(11)!.querySelector<HTMLButtonElement>('[data-testid="channel-browse-join"]')!;
+      act(() => joinBtn.click());
+      expect(joinBtn.textContent).toBe(EN["channels.browse.joining"]);
+      expect(joinBtn.getAttribute("aria-label")).toBe(EN["channels.browse.joiningAria"].replace("{name}", "출시-준비"));
+
+      // 실패 뒤 다시 시도 접근 이름(보이는 글자 포함)
+      await act(async () => {
+        rejectJoin(new ApiError(500, "boom"));
+        await Promise.resolve();
+      });
+      await flush();
+      expect(joinBtn.textContent).toBe(EN["channels.browse.retry"]);
+      expect(joinBtn.getAttribute("aria-label")).toBe(EN["channels.browse.joinRetryAria"].replace("{name}", "출시-준비"));
+    });
+
+    it("목록 읽기 실패의 다시 시도 단추에 문맥 있는 접근 이름이 붙는다", async () => {
+      core.browseChannels.mockRejectedValue(new ApiError(500, "boom"));
+      await mountAndOpen();
+      const retryBtn = document.querySelector<HTMLButtonElement>('[data-testid="channel-browse-error"] button');
+      expect(retryBtn?.getAttribute("aria-label")).toBe(EN["channels.browse.loadRetryAria"]);
+    });
+
+    it("한국어 찾기 없음 문장에 받침을 타는 조사(「와/과」)가 없다", async () => {
+      const ko = await koreanLocaleForTest();
+      core.browseChannels.mockResolvedValue({ channels: [] });
+      await mountAndOpen({ locale: ko });
+      act(() => setInput("디자인", false));
+      const headline = document.querySelector('[data-testid="channel-browse-no-match"]')?.textContent ?? "";
+      expect(headline).toContain("「디자인」에 맞는 공개 채널이 없어요.");
+      expect(headline).not.toContain("」와 ");
     });
   });
 });

@@ -31,6 +31,7 @@
   "channels.rename.submit": "Renommer",
   "channels.rename.busy": "Renommage…",
   "channels.rename.generalLocked": "Le nom du canal general ne peut pas être modifié.",
+  "channels.rename.generalReserved": "Les autres canaux ne peuvent pas être renommés en general.",
   "channels.rename.notFound": "Ce canal est introuvable.",
   "channels.rename.forbidden": "Seuls les propriétaires et les administrateurs peuvent renommer un canal.",
   "channels.rename.network": "Impossible de renommer le canal. {reason}",
@@ -91,6 +92,13 @@
   "channels.browse.closeAria": "Fermer le navigateur de canaux",
   "channels.browse.loading": "Chargement des canaux.",
   "channels.browse.joining": "Adhésion en cours",
+  "channels.browse.joiningAria": "Adhésion à {name} en cours",
+  "channels.browse.joinRetryAria": "Réessayer de rejoindre {name}",
+  "channels.browse.switchBusy": "Enregistrement…",
+  "channels.browse.switchBusyAria": "Affichage de {name} dans l'explorateur de canaux",
+  "channels.browse.switchRetryAria": "Réessayer d'afficher {name} dans l'explorateur de canaux",
+  "channels.browse.loadRetryAria": "Réessayer de charger les canaux",
+  "channels.browse.loadMoreRetryAria": "Réessayer de charger plus de canaux",
   "channels.browse.emptyAdminDetailPhone": "Pour afficher ici un canal existant, activez « Afficher dans le navigateur de canaux » dans son menu, sur le web ou dans l'application de bureau.",
   "channels.browse.homeRowHint": "Ouvre le navigateur de canaux avec ce nom.",
   "channels.preview.closeAria": "Fermer l'aperçu du canal",
@@ -103,5 +111,6 @@
   "channels.preview.loadNetwork": "Impossible de charger les messages du canal. {reason}",
   "channels.preview.loadGeneric": "Impossible de charger les messages du canal. Réessayez dans un instant.",
   "channels.preview.joinBand": "Rejoignez le canal pour écrire et répondre.",
-  "channels.preview.listAria": "Messages récents de {name}"
+  "channels.preview.listAria": "Messages récents de {name}",
+  "channels.preview.loadRetryAria": "Réessayer de charger l'aperçu du canal"
 }

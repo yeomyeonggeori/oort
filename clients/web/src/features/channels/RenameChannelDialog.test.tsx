@@ -154,7 +154,8 @@ describe("거절은 칸 아래 같은 자리에서 말한다", () => {
 
   it.each([
     [new ApiError(409, "general channel name is locked", "general_channel_locked"), "general 채널의 이름은 바꿀 수 없어요."],
-    [new ApiError(409, "channel name already exists"), "같은 이름의 채널이 이미 있습니다. 다른 이름으로 다시 시도하세요."],
+    [new ApiError(409, "channel name already exists"), "같은 이름의 채널이 이미 있어요. 다른 이름으로 다시 시도해 주세요."],
+    [new ApiError(429, "rate limited", undefined, 30), "요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요."],
     [new ApiError(404, "channel not found"), "이 채널을 찾을 수 없어요."],
   ])("%o", async (error, sentence) => {
     api.renameChannel.mockRejectedValue(error);
@@ -162,12 +163,36 @@ describe("거절은 칸 아래 같은 자리에서 말한다", () => {
     await type("design-review");
     await send();
     expect(q("rename-channel-name-error")?.textContent).toBe(sentence);
+    // 거절이 돌아온 뒤에는 초점이 이름 칸으로 돌아온다(#5959).
+    expect(document.activeElement).toBe(input());
     // 창은 열린 채이고 칸에는 친 이름이 그대로 있다.
     expect(closed).toEqual([]);
     expect(input().value).toBe("design-review");
     // 이름을 고치면 그 거절은 걷힌다.
     await type("design-review-2");
     expect(q("rename-channel-name-error")).toBeNull();
+  });
+
+  it("다른 채널을 general 로 바꾸려 해 409 잠금이 오면 다른 채널용 문장으로 말하고 칸에 초점이 돌아온다 (#5959)", async () => {
+    api.renameChannel.mockRejectedValue(new ApiError(409, "general channel name is locked", "general_channel_locked"));
+    await mount();
+    await type("General");
+    await send();
+    expect(q("rename-channel-name-error")?.textContent).toBe("general 이름은 다른 채널에 쓸 수 없어요.");
+    expect(document.activeElement).toBe(input());
+
+    act(() => root?.unmount());
+    root = null;
+    host?.remove();
+    host = null;
+    document.body.innerHTML = "";
+
+    await mount(null);
+    await type("general");
+    await send();
+    expect(q("rename-channel-name-error")?.textContent).toBe(EN["channels.rename.generalReserved"]);
+    expect(q("rename-channel-name-error")?.textContent ?? "").not.toMatch(/[가-힣]/u);
+    expect(document.activeElement).toBe(input());
   });
 });
 

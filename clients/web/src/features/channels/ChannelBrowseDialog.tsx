@@ -2,9 +2,11 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type FocusEvent,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
@@ -25,6 +27,7 @@ import { looseTailIncludes } from "@momo/core/features/channels/nameSearch";
 import { Button } from "@/design/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/design/ui/dialog";
 import { Input } from "@/design/ui/input";
+import { ListGroup } from "@/design/ui/list-row";
 import { cn } from "@/design/lib/cn";
 import { applyKeyboardModality } from "@/design/focusModality";
 import { CHIP_CLASS } from "@/features/common/chip";
@@ -36,6 +39,7 @@ import { useSession } from "@/app/session";
 import {
   ChannelBrowseOpenContext,
   ChannelBrowseOpenStateContext,
+  focusComposerSoon,
   useJoinBrowsedChannel,
   type ChannelBrowseTarget,
 } from "./useChannelBrowse";
@@ -65,8 +69,6 @@ import { channelFailureText } from "./channelFailureText";
 
 /** 서버 거르기를 보내기 전에 쉬는 시간. 확정된 낱말을 이어 칠 때 글자마다 요청이 나가지 않게. */
 const QUERY_SETTLE_MS = 250;
-
-const GROUP_HEADING_CLASS = "border-b border-line px-4 py-1 text-meta font-medium text-ink-muted";
 
 /**
  * 참여하지 않은 줄의 글자 칸은 미리 보기의 문이다(ADR-0224 D5, #5844): 누르면 창을 닫고 `/c/{id}` — 거기서 `ChannelRoute` 가 미리 보기를
@@ -128,6 +130,7 @@ function BrowseRow({
   failure,
   gone,
   offline,
+  offlineNoteId,
   onJoin,
   onOpen,
 }: {
@@ -137,6 +140,7 @@ function BrowseRow({
   /** 참여가 404 로 돌아왔다(그 사이 꺼졌거나 보관됨): 줄은 걷히고 같은 자리에 문장이 선다. */
   gone: boolean;
   offline: boolean;
+  offlineNoteId: string;
   onJoin: (channelId: string) => void;
   onOpen: (channelId: string) => void;
 }) {
@@ -152,10 +156,14 @@ function BrowseRow({
           .join(" · ");
 
   const previewable = !row.isMember && !gone && !failed;
+  const joinAria = formatMessage(
+    pending ? "channels.browse.joiningAria" : failed ? "channels.browse.joinRetryAria" : "channels.browse.joinAria",
+    { name: row.name }
+  );
 
   return (
     <li
-      className="flex flex-col border-b border-line last:border-b-0"
+      className="flex flex-col"
       data-testid="channel-browse-row"
       data-channel-id={row.id}
       data-member={row.isMember ? "" : undefined}
@@ -201,6 +209,7 @@ function BrowseRow({
               aria-label={formatMessage("channels.browse.openAria", { name: row.name })}
               onClick={() => onOpen(row.id)}
               data-browse-action=""
+              data-browse-key={`open:${row.id}`}
               data-testid="channel-browse-open"
             >
               {formatMessage("channels.browse.open")}
@@ -208,20 +217,24 @@ function BrowseRow({
           </span>
         ) : (
           // 진행 중은 비활성이 아니라 바쁜 것이다(멤버 추가 창과 같은 규칙): 흐려진 라벨은 「못 한다」로 읽힌다. 겹친 누름은 훅이
-          // 버린다. 오프라인만 진짜 disabled 이고 이유는 위 띠가 말한다.
+          // 버린다. 오프라인만 진짜 disabled 이고 이유는 목록 맨 위 오프라인 띠가 말한다.
           <Button
             size="sm"
             variant="outline"
             className="shrink-0"
             disabled={offline}
             aria-busy={pending || undefined}
-            aria-label={formatMessage("channels.browse.joinAria", { name: row.name })}
+            aria-label={joinAria}
+            aria-describedby={offline ? offlineNoteId : undefined}
             onClick={() => onJoin(row.id)}
             data-browse-action=""
+            data-browse-key={`join:${row.id}`}
             data-testid="channel-browse-join"
           >
             {pending && <Loader2 aria-hidden="true" className="spinner-busy" />}
-            {formatMessage(failed ? "channels.browse.retry" : "channels.browse.join")}
+            {formatMessage(
+              pending ? "channels.browse.joining" : failed ? "channels.browse.retry" : "channels.browse.join"
+            )}
           </Button>
         )}
       </div>
@@ -235,20 +248,30 @@ function HiddenRow({
   pending,
   failure,
   offline,
+  offlineNoteId,
   onShow,
 }: {
   channel: Channel;
   pending: boolean;
   failure: string | undefined;
   offline: boolean;
+  offlineNoteId: string;
   onShow: (channelId: string) => void;
 }) {
   const locale = useLocaleService();
   const formatMessage = locale.formatMessage;
   const name = channel.name ?? "";
+  const showAria = formatMessage(
+    pending
+      ? "channels.browse.switchBusyAria"
+      : failure !== undefined
+        ? "channels.browse.switchRetryAria"
+        : "channels.browse.switchShowAria",
+    { name }
+  );
   return (
     <li
-      className="flex flex-col border-b border-line last:border-b-0"
+      className="flex flex-col"
       data-testid="channel-browse-hidden-row"
       data-channel-id={channel.id}
     >
@@ -270,13 +293,17 @@ function HiddenRow({
           className="shrink-0"
           disabled={offline}
           aria-busy={pending || undefined}
-          aria-label={formatMessage("channels.browse.switchShowAria", { name })}
+          aria-label={showAria}
+          aria-describedby={offline ? offlineNoteId : undefined}
           onClick={() => onShow(channel.id)}
           data-browse-action=""
+          data-browse-key={`show:${channel.id}`}
           data-testid="channel-browse-hidden-show"
         >
           {pending && <Loader2 aria-hidden="true" className="spinner-busy" />}
-          {formatMessage(failure !== undefined ? "channels.browse.retry" : "channels.browse.switchLabel")}
+          {formatMessage(
+            pending ? "channels.browse.switchBusy" : failure !== undefined ? "channels.browse.retry" : "channels.browse.switchLabel"
+          )}
         </Button>
       </div>
     </li>
@@ -308,6 +335,16 @@ function ChannelBrowsePanel({
 
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const offlineNoteId = useId();
+  // 참여 성공으로 닫을 때는 연 자리(opener)로 초점을 되돌리지 않고 새 채널 입력창으로 넘긴다(#5959).
+  const joinedChannelRef = useRef(false);
+  // 초점이 있던 줄 단추가 참여 404 · 「둘러보기에 보이기」로 DOM에서 사라지면 이웃 단추나 찾기 칸으로 옮긴다(#5959).
+  const focusedActionRef = useRef<{
+    el: HTMLElement;
+    beforeKeys: string[];
+    afterKeys: string[];
+  } | null>(null);
   const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
 
   // 소유자 · 관리자의 「둘러보기에 안 보이는 공개 채널」 묶음(#5843).
@@ -331,7 +368,12 @@ function ChannelBrowsePanel({
     [browseSwitch, locale]
   );
 
-  const { pending, failures, join } = useJoinBrowsedChannel(useCallback(() => onClose(), [onClose]));
+  const { pending, failures, join } = useJoinBrowsedChannel(
+    useCallback(() => {
+      joinedChannelRef.current = true;
+      onClose();
+    }, [onClose])
+  );
 
   // 창이 열려 있는 동안에만 산다(`gcTime: 0`): 열 때마다 다시 읽는다 — 관리자가 방금 켠 채널이 다음에 열 때 보인다.
   const query = useInfiniteQuery({
@@ -404,46 +446,113 @@ function ChannelBrowsePanel({
     stops[next].focus();
   }, []);
 
-  const anyPending = pending.size > 0;
+  const snapshotActionFocus = useCallback((target: HTMLElement) => {
+    const actions = Array.from(
+      listRef.current?.querySelectorAll<HTMLElement>("[data-browse-action]:not([disabled])") ?? []
+    );
+    const at = actions.indexOf(target);
+    if (at === -1) {
+      focusedActionRef.current = null;
+      return;
+    }
+    focusedActionRef.current = {
+      el: target,
+      beforeKeys: actions.slice(0, at).map((el) => el.dataset.browseKey ?? ""),
+      afterKeys: actions.slice(at + 1).map((el) => el.dataset.browseKey ?? ""),
+    };
+  }, []);
+
+  const onFocusCapture = useCallback(
+    (event: FocusEvent<HTMLDivElement>) => {
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        listRef.current?.contains(target) &&
+        target.hasAttribute("data-browse-action")
+      ) {
+        snapshotActionFocus(target);
+        return;
+      }
+      focusedActionRef.current = null;
+    },
+    [snapshotActionFocus]
+  );
+
+  // 줄 단추가 DOM에서 사라졌을 때(참여 404, 「둘러보기에 보이기」 완료) 초점을 이웃 단추나 찾기 칸으로 옮겨 ↑↓가 이어지게 한다(#5959).
+  useLayoutEffect(() => {
+    const tracked = focusedActionRef.current;
+    if (tracked === null) return;
+    if (tracked.el.isConnected) {
+      if (document.activeElement === tracked.el) snapshotActionFocus(tracked.el);
+      return;
+    }
+    const active = document.activeElement;
+    const lost =
+      active === null ||
+      active === document.body ||
+      active === dialogRef.current ||
+      (dialogRef.current !== null && !dialogRef.current.contains(active));
+    focusedActionRef.current = null;
+    if (!lost) return;
+    const live = Array.from(
+      listRef.current?.querySelectorAll<HTMLElement>("[data-browse-action]:not([disabled])") ?? []
+    );
+    const byKey = new Map<string, HTMLElement>();
+    for (const el of live) {
+      const key = el.dataset.browseKey;
+      if (key) byKey.set(key, el);
+    }
+    const next =
+      tracked.afterKeys.map((key) => byKey.get(key)).find((el): el is HTMLElement => el !== undefined) ??
+      [...tracked.beforeKeys].reverse().map((key) => byKey.get(key)).find((el): el is HTMLElement => el !== undefined) ??
+      searchRef.current;
+    next?.focus();
+  });
+
+  const anyPending = pending.size > 0 || browseSwitch.pending.size > 0;
   const typedQuery = typed.trim();
 
   const group = (label: string, testId: string, members: BrowseChannel[]): ReactNode =>
     members.length === 0 ? null : (
-      <section className="flex flex-col" data-testid={testId}>
-        <h3 className={GROUP_HEADING_CLASS}>{label}</h3>
-        <ul className="flex flex-col">
-          {members.map((row) => (
-            <BrowseRow
-              key={row.id}
-              row={row}
-              pending={pending.has(row.id)}
-              failure={failures.get(row.id)}
-              gone={gone.has(row.id)}
-              offline={offline}
-              onJoin={handleJoin}
-              onOpen={handleOpen}
-            />
-          ))}
-        </ul>
-      </section>
+      <ListGroup label={label} count={members.length} surface="sheet" testId={testId}>
+        {members.map((row) => (
+          <BrowseRow
+            key={row.id}
+            row={row}
+            pending={pending.has(row.id)}
+            failure={failures.get(row.id)}
+            gone={gone.has(row.id)}
+            offline={offline}
+            offlineNoteId={offlineNoteId}
+            onJoin={handleJoin}
+            onOpen={handleOpen}
+          />
+        ))}
+      </ListGroup>
     );
 
   let body: ReactNode;
   if (query.isPending) {
-    body = <Skeleton ready={false} rows={5} className="p-4" />;
+    body = (
+      <div role="status" data-testid="channel-browse-loading">
+        <span className="sr-only">{formatMessage("channels.browse.loading")}</span>
+        <Skeleton ready={false} rows={5} className="p-4" />
+      </div>
+    );
   } else if (query.isError && rows.length === 0) {
     const failure = channelBrowseLoadFailure(query.error);
     body = (
       <InlineBanner
         message={channelFailureText(locale, failure)}
         actionLabel={formatMessage("channels.browse.retry")}
+        actionAriaLabel={formatMessage("channels.browse.loadRetryAria")}
         onAction={() => void query.refetch()}
         actionBusy={query.isFetching}
         separator={false}
         testId="channel-browse-error"
       />
     );
-  } else if (rows.length === 0 && typedQuery !== "") {
+  } else if (rows.length === 0 && hidden.length === 0 && typedQuery !== "") {
     body = (
       <EmptyInvite
         headline={formatMessage("channels.browse.noMatch", { query: typedQuery })}
@@ -465,6 +574,7 @@ function ChannelBrowsePanel({
       />
     );
   } else {
+    const hasGroups = notJoined.length > 0 || joined.length > 0 || hidden.length > 0 || query.hasNextPage;
     body = (
       <>
         {/* 참여하지 않은 공개 채널이 없다는 것이 이 창의 빈 상태다(출시 직후 흔하다, ADR-0224 D10). 이미 든 채널은 아래에
@@ -477,48 +587,57 @@ function ChannelBrowsePanel({
             dataAttrs={{ "data-admin": isAdmin ? "true" : "false" }}
           />
         )}
-        {group(formatMessage("channels.browse.groupNotJoined"), "channel-browse-not-joined", notJoined)}
-        {group(formatMessage("channels.browse.groupJoined"), "channel-browse-joined-group", joined)}
-        {hidden.length > 0 && (
-          <section className="flex flex-col" data-testid="channel-browse-hidden-group">
-            <h3 className={GROUP_HEADING_CLASS}>{formatMessage("channels.browse.hiddenGroup")}</h3>
-            <ul className="flex flex-col">
-              {hidden.map((channel) => (
-                <HiddenRow
-                  key={channel.id}
-                  channel={channel}
-                  pending={browseSwitch.pending.has(channel.id)}
-                  failure={switchFailures.get(channel.id)}
-                  offline={offline}
-                  onShow={showInBrowse}
-                />
-              ))}
-            </ul>
-          </section>
-        )}
-        {query.hasNextPage && (
-          <div className="flex flex-col items-start gap-2 px-4 py-3">
-            {query.isFetchNextPageError && (
-              <p className="text-meta text-danger" role="alert" data-testid="channel-browse-more-error">
-                {(() => {
-                  const failure = channelBrowseLoadFailure(query.error);
-                  return channelFailureText(locale, failure);
-                })()}
-              </p>
+        {hasGroups && (
+          <div className="flex flex-col gap-4 px-4 py-3">
+            {group(formatMessage("channels.browse.groupNotJoined"), "channel-browse-not-joined", notJoined)}
+            {group(formatMessage("channels.browse.groupJoined"), "channel-browse-joined-group", joined)}
+            {hidden.length > 0 && (
+              <ListGroup
+                label={formatMessage("channels.browse.hiddenGroup")}
+                count={hidden.length}
+                surface="sheet"
+                testId="channel-browse-hidden-group"
+              >
+                {hidden.map((channel) => (
+                  <HiddenRow
+                    key={channel.id}
+                    channel={channel}
+                    pending={browseSwitch.pending.has(channel.id)}
+                    failure={switchFailures.get(channel.id)}
+                    offline={offline}
+                    offlineNoteId={offlineNoteId}
+                    onShow={showInBrowse}
+                  />
+                ))}
+              </ListGroup>
             )}
-            <Button
-              variant="outline"
-              size="sm"
-              aria-busy={query.isFetchingNextPage || undefined}
-              onClick={() => {
-                if (!query.isFetchingNextPage) void query.fetchNextPage();
-              }}
-              data-browse-action=""
-              data-testid="channel-browse-more"
-            >
-              {query.isFetchingNextPage && <Loader2 aria-hidden="true" className="spinner-busy" />}
-              {formatMessage(query.isFetchNextPageError ? "channels.browse.retry" : "channels.browse.loadMore")}
-            </Button>
+            {query.hasNextPage && (
+              <div className="flex flex-col items-start gap-2">
+                {query.isFetchNextPageError && (
+                  <p className="text-meta text-danger" role="alert" data-testid="channel-browse-more-error">
+                    {(() => {
+                      const failure = channelBrowseLoadFailure(query.error);
+                      return channelFailureText(locale, failure);
+                    })()}
+                  </p>
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  aria-busy={query.isFetchingNextPage || undefined}
+                  aria-label={query.isFetchNextPageError ? formatMessage("channels.browse.loadMoreRetryAria") : undefined}
+                  onClick={() => {
+                    if (!query.isFetchingNextPage) void query.fetchNextPage();
+                  }}
+                  data-browse-action=""
+                  data-browse-key="more"
+                  data-testid="channel-browse-more"
+                >
+                  {query.isFetchingNextPage && <Loader2 aria-hidden="true" className="spinner-busy" />}
+                  {formatMessage(query.isFetchNextPageError ? "channels.browse.retry" : "channels.browse.loadMore")}
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </>
@@ -527,6 +646,7 @@ function ChannelBrowsePanel({
 
   return (
     <DialogContent
+      ref={dialogRef}
       data-testid="channel-browse-dialog"
       opener={target.opener}
       onOpenAutoFocus={(event) => {
@@ -534,7 +654,13 @@ function ChannelBrowsePanel({
         event.preventDefault();
         searchRef.current?.focus();
       }}
-      // 참여가 나가 있는 동안은 닫지 않는다(멤버 추가 창과 같은 규칙): 실패는 그 줄이 말해야 하고, 성공은 그 채널로 데려간다.
+      onCloseAutoFocus={(event) => {
+        // 참여 성공으로 닫을 때는 연 자리(opener)로 돌아가지 않고 새 채널 입력창에 초점을 둔다(#5959).
+        if (!joinedChannelRef.current) return;
+        event.preventDefault();
+        focusComposerSoon();
+      }}
+      // 참여 · 둘러보기 스위치가 나가 있는 동안은 닫지 않는다(멤버 추가 창과 같은 규칙): 실패는 그 줄이 말해야 하고, 성공은 그 채널로 데려간다.
       onEscapeKeyDown={(event) => {
         if (anyPending) event.preventDefault();
       }}
@@ -542,15 +668,12 @@ function ChannelBrowsePanel({
         if (anyPending) event.preventDefault();
       }}
       onKeyDown={onKeyDown}
+      onFocusCapture={onFocusCapture}
     >
       <div className="flex flex-col gap-1 border-b border-line p-4">
         <DialogTitle>{formatMessage("channels.browse.title")}</DialogTitle>
         <DialogDescription>{formatMessage("channels.browse.description")}</DialogDescription>
       </div>
-
-      {offline && (
-        <InlineBanner tone="neutral" message={formatMessage("channels.browse.offline")} testId="channel-browse-offline" />
-      )}
 
       <div className="border-b border-line p-4">
         <Input
@@ -578,13 +701,21 @@ function ChannelBrowsePanel({
         />
       </div>
 
-      {/* 높이가 정해진 목록 자리(`h-pane`): 네 상태가 같은 칸을 쓴다. */}
+      {/* 높이가 정해진 목록 자리(`h-pane`): 네 상태와 오프라인 띠가 같은 칸을 써서 오프라인이 서고 걷혀도 창 높이가 변하지 않는다(#5959). */}
       <div
         ref={listRef}
         className="h-pane overflow-y-auto"
         aria-busy={query.isFetching || undefined}
         data-testid="channel-browse-list"
       >
+        {offline && (
+          <InlineBanner
+            tone="neutral"
+            message={formatMessage("channels.browse.offline")}
+            messageId={offlineNoteId}
+            testId="channel-browse-offline"
+          />
+        )}
         {body}
       </div>
 

@@ -31,6 +31,7 @@
   "channels.rename.submit": "Cambiar",
   "channels.rename.busy": "Cambiando…",
   "channels.rename.generalLocked": "No se puede cambiar el nombre del canal general.",
+  "channels.rename.generalReserved": "No se puede cambiar el nombre de otro canal a general.",
   "channels.rename.notFound": "No se encuentra este canal.",
   "channels.rename.forbidden": "Solo los propietarios y administradores pueden cambiar el nombre de un canal.",
   "channels.rename.network": "No se pudo cambiar el nombre. {reason}",
@@ -91,6 +92,13 @@
   "channels.browse.closeAria": "Cerrar exploración de canales",
   "channels.browse.loading": "Cargando canales.",
   "channels.browse.joining": "Uniéndote",
+  "channels.browse.joiningAria": "Uniéndote a {name}",
+  "channels.browse.joinRetryAria": "Reintentar unirse a {name}",
+  "channels.browse.switchBusy": "Guardando…",
+  "channels.browse.switchBusyAria": "Mostrando {name} en el explorador de canales",
+  "channels.browse.switchRetryAria": "Reintentar mostrar {name} en el explorador de canales",
+  "channels.browse.loadRetryAria": "Reintentar cargar los canales",
+  "channels.browse.loadMoreRetryAria": "Reintentar cargar más canales",
   "channels.browse.emptyAdminDetailPhone": "Para que un canal existente aparezca aquí, activa «Mostrar al explorar» en el menú del canal en la web o en la app de escritorio.",
   "channels.browse.homeRowHint": "Abre la exploración de canales con este nombre.",
   "channels.preview.closeAria": "Cerrar la vista previa del canal",
@@ -103,5 +111,6 @@
   "channels.preview.loadNetwork": "No se pudieron cargar los mensajes del canal. {reason}",
   "channels.preview.loadGeneric": "No se pudieron cargar los mensajes del canal. Inténtalo de nuevo en un momento.",
   "channels.preview.joinBand": "Únete para escribir y responder.",
-  "channels.preview.listAria": "Mensajes recientes de {name}"
+  "channels.preview.listAria": "Mensajes recientes de {name}",
+  "channels.preview.loadRetryAria": "Reintentar cargar la vista previa del canal"
 }

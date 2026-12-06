@@ -125,6 +125,16 @@ export const catalog: MessageCatalog = {
       "value": "正在加入"
     }
   ],
+  "channels.browse.joiningAria": [
+    {
+      "type": 0,
+      "value": "正在加入 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "channels.browse.joinNetwork": [
     {
       "type": 0,
@@ -139,6 +149,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "此頻道已不在瀏覽清單中。"
+    }
+  ],
+  "channels.browse.joinRetryAria": [
+    {
+      "type": 0,
+      "value": "重試加入 "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "channels.browse.loadForbidden": [
@@ -165,6 +185,12 @@ export const catalog: MessageCatalog = {
       "value": "載入更多"
     }
   ],
+  "channels.browse.loadMoreRetryAria": [
+    {
+      "type": 0,
+      "value": "重試載入更多頻道"
+    }
+  ],
   "channels.browse.loadNetwork": [
     {
       "type": 0,
@@ -173,6 +199,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "reason"
+    }
+  ],
+  "channels.browse.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "重試載入頻道列表"
     }
   ],
   "channels.browse.loadUnsupported": [
@@ -270,6 +302,26 @@ export const catalog: MessageCatalog = {
       "value": "依名稱或主題搜尋"
     }
   ],
+  "channels.browse.switchBusy": [
+    {
+      "type": 0,
+      "value": "正在套用…"
+    }
+  ],
+  "channels.browse.switchBusyAria": [
+    {
+      "type": 0,
+      "value": "正在將 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 顯示在頻道瀏覽中"
+    }
+  ],
   "channels.browse.switchForbidden": [
     {
       "type": 0,
@@ -308,6 +360,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "只有公開頻道可以在瀏覽中顯示。"
+    }
+  ],
+  "channels.browse.switchRetryAria": [
+    {
+      "type": 0,
+      "value": "重試將 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 顯示在頻道瀏覽中"
     }
   ],
   "channels.browse.switchShowAria": [
@@ -633,6 +699,12 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "channels.preview.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "重試載入頻道預覽"
+    }
+  ],
   "channels.preview.notFound": [
     {
       "type": 0,
@@ -705,6 +777,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "無法變更 general 頻道的名稱。"
+    }
+  ],
+  "channels.rename.generalReserved": [
+    {
+      "type": 0,
+      "value": "不能將其他頻道重新命名為 general。"
     }
   ],
   "channels.rename.generic": [
