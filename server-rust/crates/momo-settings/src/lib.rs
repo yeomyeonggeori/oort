@@ -76,6 +76,7 @@ pub mod presets;
 pub mod provider;
 pub mod quota;
 pub mod tier;
+pub mod vault_read;
 pub mod workspace;
 pub mod workspace_settings;
 
@@ -90,8 +91,9 @@ pub use chain::{
     RATE_LIMITED_REASON, UNREACHABLE_REASON,
 };
 pub use crypto::{
-    masked_tail, open_bearer, open_domain, seal_bearer, seal_domain, CryptoError,
-    SEALED_BOX_VERSION,
+    classify_sealed_box_header, masked_tail, open_bearer, open_bearer_call_count, open_domain,
+    seal_bearer, seal_domain, thread_open_bearer_call_count, CryptoError, EnvelopeFormatKind,
+    MIN_V1_SEALED_BOX_LEN, SEALED_BOX_VERSION,
 };
 pub use default_ai::{
     delete_default_ai, read_default_ai, sanitized_model_id, upsert_default_ai, DefaultAiRole,
@@ -173,6 +175,13 @@ pub use tier::{
     cloud_acquisition_rejection, load_tier_policy, tier_target_allowed, upsert_tier_policy,
     validated_auto_target, validated_tier_mode, CloudAcquisitionRejected, TierPolicy, TierScope,
     TierSpecInvalid, TierTargetRejected,
+};
+pub use vault_read::{
+    read_installation_vault_team_keys_in_tx, read_self_legacy_assigned_keys_in_tx,
+    read_workspace_legacy_assigned_keys_in_tx, read_workspace_visible_server_team_keys_in_tx,
+    InstallationBackupKeyMeta, InstallationPrimaryKeyMeta, InstallationVaultTeamKeys,
+    SelfLegacyAssignedKeyMeta, WorkspaceLegacyAssignedKeyMeta, WorkspaceServerBackupMeta,
+    WorkspaceServerPrimaryMeta, WorkspaceServerTeamKeys,
 };
 pub use workspace::{
     create_workspace_in_tx, lock_membership_mutation, normalized_workspace_name,

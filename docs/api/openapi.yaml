@@ -4000,6 +4000,53 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/vault/status:
+    get:
+      tags: [agents]
+      operationId: getWorkspaceVaultStatus
+      summary: Read role-scoped vault status without decrypting secrets or making outbound calls.
+      description: >
+        ADR-0228 D5 · 로3 (#6484) and ADR-0229 R35 · R42 · R46. One read-only
+        endpoint served to installation operators, workspace owners/admins, and
+        regular members; the response is narrowed strictly by the caller's
+        server-verified authority. Installation rows (`sections.installation`)
+        appear only for installation operators, workspace rows
+        (`sections.workspace`) appear only for workspace owners/admins of this
+        workspace (never granted by `platform:read` alone), and personal rows
+        (`sections.personal`) include only the caller's own records. Unauthorized
+        sections carry `status: no_permission` with zero rows. Unimplemented
+        future slices carry `status: no_data` with `source: null` and
+        `checkedAtMs: null`, distinct from verified zero-count rows
+        (`status: empty`, which always carry non-null `source` and
+        `checkedAtMs`). Issuance timestamps are never reused as `lastUsedAtMs`.
+        Performs zero envelope decryptions, zero outbound provider HTTP calls,
+        and zero database writes; never returns key plaintext, masked tails, or
+        fingerprints.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: Role-scoped vault status snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VaultStatusResponse"
+        "400":
+          description: Invalid workspace UUID.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Caller is not an active human member of this workspace on a full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/workspaces/{workspaceId}/cloud-boxes:
     post:
       tags: [cloud-box]
@@ -31827,3 +31874,533 @@ components:
         expiresAtMs:
           type: integer
           format: int64
+
+    VaultStatusResponse:
+      type: object
+      description: >
+        Role-scoped read-only vault status snapshot (ADR-0228 D5 · 로3, #6484).
+        Contains references and masked/redacted metadata only; never key
+        plaintext, tails, or fingerprints.
+      additionalProperties: false
+      required: [schema, workspaceId, observedAtMs, viewer, sections]
+      properties:
+        schema:
+          type: string
+          enum: [momo.vault.status.v0]
+        workspaceId:
+          type: string
+          format: uuid
+        observedAtMs:
+          type: integer
+          format: int64
+        viewer:
+          $ref: "#/components/schemas/VaultViewer"
+        sections:
+          $ref: "#/components/schemas/VaultSections"
+
+    VaultViewer:
+      type: object
+      additionalProperties: false
+      required: [memberId, workspaceRole, isInstallationOperator, isWorkspaceAdmin]
+      properties:
+        memberId:
+          type: string
+          format: uuid
+        workspaceRole:
+          type: string
+          enum: [owner, admin, member, guest]
+        isInstallationOperator:
+          type: boolean
+        isWorkspaceAdmin:
+          type: boolean
+
+    VaultSections:
+      type: object
+      additionalProperties: false
+      required: [installation, workspace, personal]
+      properties:
+        installation:
+          $ref: "#/components/schemas/VaultInstallationSection"
+        workspace:
+          $ref: "#/components/schemas/VaultWorkspaceSection"
+        personal:
+          $ref: "#/components/schemas/VaultPersonalSection"
+
+    VaultNoPermissionSection:
+      type: object
+      description: Returned for any scope the caller is not authorized to read; carries zero rows.
+      additionalProperties: false
+      required: [status, source, checkedAtMs, rows]
+      properties:
+        status:
+          type: string
+          enum: [no_permission]
+        source:
+          type: string
+          nullable: true
+        checkedAtMs:
+          type: integer
+          format: int64
+          nullable: true
+        rows:
+          type: array
+          maxItems: 0
+          items:
+            type: object
+
+    VaultInstallationSection:
+      oneOf:
+        - $ref: "#/components/schemas/VaultNoPermissionSection"
+        - $ref: "#/components/schemas/VaultInstallationAllowedSection"
+
+    VaultInstallationAllowedSection:
+      type: object
+      additionalProperties: false
+      required: [status, source, checkedAtMs, rows]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        source:
+          type: string
+          enum: [installation_vault]
+        checkedAtMs:
+          type: integer
+          format: int64
+        rows:
+          type: array
+          items:
+            oneOf:
+              - $ref: "#/components/schemas/VaultRowInstallationServerTeamKeys"
+              - $ref: "#/components/schemas/VaultRowInstallationEnvelopeFormats"
+              - $ref: "#/components/schemas/VaultRowInstallationNoData"
+
+    VaultRowInstallationServerTeamKeys:
+      type: object
+      additionalProperties: false
+      required: [key, scope, status, source, checkedAtMs, value]
+      properties:
+        key:
+          type: string
+          enum: [installation.server_team_keys]
+        scope:
+          type: string
+          enum: [installation]
+        status:
+          type: string
+          enum: [ok, empty]
+        source:
+          type: string
+        checkedAtMs:
+          type: integer
+          format: int64
+        value:
+          $ref: "#/components/schemas/VaultServerTeamKeysValue"
+
+    VaultServerTeamKeysValue:
+      type: object
+      additionalProperties: false
+      required: [primaryCount, backupCount, enabledBackupCount, disabledBackupCount, items]
+      properties:
+        primaryCount:
+          type: integer
+        backupCount:
+          type: integer
+        enabledBackupCount:
+          type: integer
+        disabledBackupCount:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/VaultInstallationTeamKeyItem"
+
+    VaultInstallationTeamKeyItem:
+      type: object
+      additionalProperties: false
+      required: [keyRef, role, position, source, endpointLabel, mode, enabled, state, updatedAtMs]
+      properties:
+        keyRef:
+          type: string
+        role:
+          type: string
+          enum: [primary, backup]
+        position:
+          type: integer
+        source:
+          type: string
+          enum: [provider_link, environment, provider_link_chain]
+        endpointLabel:
+          type: string
+        mode:
+          type: string
+          enum: [local-mock, internal-host-mock, external-hermes]
+        enabled:
+          type: boolean
+        state:
+          type: string
+          enum: [configured, mock, disabled, master_key_missing, unreadable_envelope]
+        updatedAtMs:
+          type: integer
+          format: int64
+          nullable: true
+
+    VaultRowInstallationEnvelopeFormats:
+      type: object
+      additionalProperties: false
+      required: [key, scope, status, source, checkedAtMs, value]
+      properties:
+        key:
+          type: string
+          enum: [installation.envelope_formats]
+        scope:
+          type: string
+          enum: [installation]
+        status:
+          type: string
+          enum: [ok, empty]
+        source:
+          type: string
+        checkedAtMs:
+          type: integer
+          format: int64
+        value:
+          $ref: "#/components/schemas/VaultEnvelopeFormatsValue"
+
+    VaultEnvelopeFormatsValue:
+      type: object
+      additionalProperties: false
+      required: [totalSealed, legacyV1, unknownFormat]
+      properties:
+        totalSealed:
+          type: integer
+        legacyV1:
+          type: integer
+        unknownFormat:
+          type: integer
+
+    VaultRowInstallationNoData:
+      type: object
+      additionalProperties: false
+      required: [key, scope, status, source, checkedAtMs, value]
+      properties:
+        key:
+          type: string
+          enum:
+            - installation.key_generations
+            - installation.reseal_status
+            - installation.last_inspection_and_restore
+        scope:
+          type: string
+          enum: [installation]
+        status:
+          type: string
+          enum: [no_data]
+        source:
+          type: string
+          nullable: true
+        checkedAtMs:
+          type: integer
+          format: int64
+          nullable: true
+        value:
+          type: object
+          nullable: true
+
+    VaultWorkspaceSection:
+      oneOf:
+        - $ref: "#/components/schemas/VaultNoPermissionSection"
+        - $ref: "#/components/schemas/VaultWorkspaceAllowedSection"
+
+    VaultWorkspaceAllowedSection:
+      type: object
+      additionalProperties: false
+      required: [status, source, checkedAtMs, rows]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        source:
+          type: string
+          enum: [workspace_vault]
+        checkedAtMs:
+          type: integer
+          format: int64
+        rows:
+          type: array
+          items:
+            oneOf:
+              - $ref: "#/components/schemas/VaultRowWorkspaceVisibleTeamKeys"
+              - $ref: "#/components/schemas/VaultRowWorkspaceLegacyAssignedKeys"
+              - $ref: "#/components/schemas/VaultRowWorkspaceNoData"
+
+    VaultRowWorkspaceVisibleTeamKeys:
+      type: object
+      additionalProperties: false
+      required: [key, scope, status, source, checkedAtMs, value]
+      properties:
+        key:
+          type: string
+          enum: [workspace.visible_team_keys]
+        scope:
+          type: string
+          enum: [workspace]
+        status:
+          type: string
+          enum: [ok, empty]
+        source:
+          type: string
+        checkedAtMs:
+          type: integer
+          format: int64
+        value:
+          $ref: "#/components/schemas/VaultWorkspaceVisibleTeamKeysValue"
+
+    VaultWorkspaceVisibleTeamKeysValue:
+      type: object
+      additionalProperties: false
+      required: [totalCount, items]
+      properties:
+        totalCount:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/VaultWorkspaceTeamKeyItem"
+
+    VaultWorkspaceTeamKeyItem:
+      type: object
+      additionalProperties: false
+      required: [keyRef, origin, role, endpointLabel]
+      properties:
+        keyRef:
+          type: string
+        origin:
+          type: string
+          enum: [server_config]
+        role:
+          type: string
+          enum: [primary, backup]
+        endpointLabel:
+          type: string
+
+    VaultRowWorkspaceLegacyAssignedKeys:
+      type: object
+      additionalProperties: false
+      required: [key, scope, status, source, checkedAtMs, value]
+      properties:
+        key:
+          type: string
+          enum: [workspace.legacy_assigned_keys]
+        scope:
+          type: string
+          enum: [workspace]
+        status:
+          type: string
+          enum: [ok, empty]
+        source:
+          type: string
+        checkedAtMs:
+          type: integer
+          format: int64
+        value:
+          $ref: "#/components/schemas/VaultWorkspaceLegacyAssignedKeysValue"
+
+    VaultWorkspaceLegacyAssignedKeysValue:
+      type: object
+      additionalProperties: false
+      required: [activeCount, revokedCount, items]
+      properties:
+        activeCount:
+          type: integer
+        revokedCount:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/VaultWorkspaceLegacyAssignedKeyItem"
+
+    VaultWorkspaceLegacyAssignedKeyItem:
+      type: object
+      description: >
+        Assignment and revocation metadata visible to workspace owners/admins
+        (ADR-0229 R42 · R46). Deliberately excludes personal alias, billing
+        account, app name, plaintext, and fingerprint.
+      additionalProperties: false
+      required: [keyRef, ownerMemberId, format, endpointLabel, assignmentStatus, issuedAtMs, revokedAtMs]
+      properties:
+        keyRef:
+          type: string
+        ownerMemberId:
+          type: string
+          format: uuid
+        format:
+          type: string
+          enum: [openai, anthropic]
+        endpointLabel:
+          type: string
+        assignmentStatus:
+          type: string
+          enum: [active, revoked]
+        issuedAtMs:
+          type: integer
+          format: int64
+        revokedAtMs:
+          type: integer
+          format: int64
+          nullable: true
+
+    VaultRowWorkspaceNoData:
+      type: object
+      additionalProperties: false
+      required: [key, scope, status, source, checkedAtMs, value]
+      properties:
+        key:
+          type: string
+          enum:
+            - workspace.owned_team_keys
+            - workspace.key_issuance
+            - workspace.direct_personal_key_suspensions
+        scope:
+          type: string
+          enum: [workspace]
+        status:
+          type: string
+          enum: [no_data]
+        source:
+          type: string
+          nullable: true
+        checkedAtMs:
+          type: integer
+          format: int64
+          nullable: true
+        value:
+          type: object
+          nullable: true
+
+    VaultPersonalSection:
+      type: object
+      additionalProperties: false
+      required: [status, source, checkedAtMs, rows]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        source:
+          type: string
+          enum: [personal_vault]
+        checkedAtMs:
+          type: integer
+          format: int64
+        rows:
+          type: array
+          items:
+            oneOf:
+              - $ref: "#/components/schemas/VaultRowPersonalAssignedKeys"
+              - $ref: "#/components/schemas/VaultRowPersonalNoData"
+
+    VaultRowPersonalAssignedKeys:
+      type: object
+      additionalProperties: false
+      required: [key, scope, status, source, checkedAtMs, value]
+      properties:
+        key:
+          type: string
+          enum: [personal.assigned_keys]
+        scope:
+          type: string
+          enum: [personal]
+        status:
+          type: string
+          enum: [ok, empty]
+        source:
+          type: string
+        checkedAtMs:
+          type: integer
+          format: int64
+        value:
+          $ref: "#/components/schemas/VaultPersonalAssignedKeysValue"
+
+    VaultPersonalAssignedKeysValue:
+      type: object
+      additionalProperties: false
+      required: [activeCount, revokedCount, items]
+      properties:
+        activeCount:
+          type: integer
+        revokedCount:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/VaultPersonalAssignedKeyItem"
+
+    VaultPersonalAssignedKeyItem:
+      type: object
+      description: >
+        Caller's own assigned key status (ADR-0228 D5). Personal alias and
+        billingAccount are returned only here. `lastUsedAtMs` is `null` when no
+        per-key usage record exists and is never derived from `issuedAtMs`.
+      additionalProperties: false
+      required: [keyRef, origin, format, endpointLabel, alias, billingAccount, status, issuedAtMs, revokedAtMs, lastUsedAtMs, checkedAtMs]
+      properties:
+        keyRef:
+          type: string
+        origin:
+          type: string
+          enum: [organization_assigned]
+        format:
+          type: string
+          enum: [openai, anthropic]
+        endpointLabel:
+          type: string
+        alias:
+          type: string
+          nullable: true
+        billingAccount:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [active, revoked]
+        issuedAtMs:
+          type: integer
+          format: int64
+        revokedAtMs:
+          type: integer
+          format: int64
+          nullable: true
+        lastUsedAtMs:
+          type: integer
+          format: int64
+          nullable: true
+        checkedAtMs:
+          type: integer
+          format: int64
+
+    VaultRowPersonalNoData:
+      type: object
+      additionalProperties: false
+      required: [key, scope, status, source, checkedAtMs, value]
+      properties:
+        key:
+          type: string
+          enum:
+            - personal.direct_keys
+            - personal.app_connections
+        scope:
+          type: string
+          enum: [personal]
+        status:
+          type: string
+          enum: [no_data]
+        source:
+          type: string
+          nullable: true
+        checkedAtMs:
+          type: integer
+          format: int64
+          nullable: true
+        value:
+          type: object
+          nullable: true
