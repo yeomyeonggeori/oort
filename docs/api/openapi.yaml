@@ -4594,17 +4594,22 @@ paths:
         left home channel, and another workspace's number all answer the same 404 body.
         Approvals raised in a channel the viewer is not an active member of are redacted
         (#5007). Run references (`runId`, and on retry rows `retry.previousRunId`,
-        `retry.transientReason`, `retry.counted` and `retry.changed` when the previous run is
-        unseen, plus `retry.changed` and `retry.reportedModel` when the new run is unseen) are
-        omitted when the viewer is not an active member of that run's channel (#6406, #6433).
-        Every emitted event, sub-work plan and reported model carries a required closed `origin`;
-        values without an origin are never serialized. Only a person's full app session: an agent
-        bearer and a developer token are refused at the door (403); a signed work host is refused
-        at the door (401). `nextCursor` is server-sealed and bound to `(workspaceId, workItemId)`
-        so raw `agent_run_event.seq` never leaves the DB; on follow-up pages the server re-reads
-        a bounded overlap window (5 s, up to 64 previously emitted row keys) behind the previous
-        page tail and deduplicates already-emitted rows so late cross-table commits in either
-        direction (`agent_run_event` or `work_item_event`) within the window are not missed (#6433).
+        `retry.transientReason`, `retry.counted`, `retry.changed`, `retry.attempt`, and
+        `retry.limitExceeded` when the previous run is unseen, plus `retry.changed` and
+        `retry.reportedModel` when the new run is unseen) are omitted when the viewer is not an
+        active member of that run's channel (#6406, #6433, #6446). Every emitted event, sub-work
+        plan and reported model carries a required closed `origin`; values without an origin are
+        never serialized. Only a person's full app session: an agent bearer and a developer token
+        are refused at the door (403); a signed work host is refused at the door (401).
+        `nextCursor` is server-sealed (max 2993 bytes, rejected before decoding if oversized,
+        #6446) and bound to `(workspaceId, workItemId)` so raw `agent_run_event.seq` never leaves
+        the DB; on follow-up pages the server re-reads a bounded overlap window (5 s, up to 64
+        previously emitted row keys) behind the previous page tail and deduplicates
+        already-emitted rows so late cross-table commits in either direction (`agent_run_event`
+        or `work_item_event`) within the window are not missed (#6433). Each page is ordered
+        chronologically within itself, but a follow-up page may contain late-committed rows with
+        a `createdAtMs` earlier than the previous page's last row; clients combining multiple
+        pages must re-sort by `createdAtMs` when merging (#6446).
       security:
         - bearerAuth: []
       parameters:
@@ -4619,9 +4624,10 @@ paths:
         - name: cursor
           in: query
           required: false
-          description: Opaque `nextCursor` from the previous page.
+          description: Opaque `nextCursor` from the previous page (max 2993 bytes; rejected with 400 before decoding if longer, #6446).
           schema:
             type: string
+            maxLength: 2993
         - name: limit
           in: query
           required: false
@@ -4632,7 +4638,10 @@ paths:
             maximum: 100
       responses:
         "200":
-          description: One chronological page of merged events plus linked sub-work plans.
+          description: >
+            One page of merged events (chronologically ordered within the page; follow-up pages
+            may include late-committed rows earlier than the previous page's tail so clients must
+            re-sort by `createdAtMs` when merging, #6446) plus linked sub-work plans.
           content:
             application/json:
               schema:
@@ -4721,9 +4730,11 @@ paths:
           description: >
             Closed-work-item intermediate agent event refusal (`work_item_closed`, ADR-0222
             증보 2026-12-06) or per-work-item durable event cap reached
-            (`work_item_event_limit_reached`, #6406 · #6433: total cap 500 with non-human cap 400
-            and at least 100 durable slots reserved for human `prompt` rows). Nothing is written
-            and 0 realtime frames are emitted.
+            (`work_item_event_limit_reached`, #6406 · #6433 · #6446: total cap 500 with non-human
+            cap 400 and at least 100 durable slots reserved for human `prompt` rows; no separate
+            reverse-direction floor when humans fill all 500 slots because linked `agent_run_event`
+            terminal rows and trimmed agent intermediate rows do not consume this cap). Nothing is
+            written and 0 realtime frames are emitted.
           content:
             application/json:
               schema:
@@ -21453,13 +21464,12 @@ components:
       type: object
       description: >
         Server-verified ADR-0222 R1 retry facts on a `subwork_retried` action event.
-        `previousRunId`, `transientReason`, `counted` and `changed` are omitted when the viewer
-        is not an active member of the previous run's channel; `changed` and `reportedModel` are
-        also omitted when the viewer is not an active member of the new run's channel (#6406, #6433).
+        `previousRunId`, `transientReason`, `counted`, `changed`, `attempt`, and `limitExceeded`
+        are omitted when the viewer is not an active member of the previous run's channel;
+        `changed` and `reportedModel` are also omitted when the viewer is not an active member of
+        the new run's channel (#6406, #6433, #6446).
       required:
         - trigger
-        - attempt
-        - limitExceeded
         - countReset
       properties:
         previousRunId:
@@ -21597,6 +21607,11 @@ components:
       properties:
         events:
           type: array
+          description: >
+            Merged events ordered chronologically within this page. Because follow-up pages scan a
+            bounded overlap window for late cross-table commits, a follow-up page may contain rows
+            with `createdAtMs` earlier than the previous page's tail; clients combining pages must
+            re-sort by `createdAtMs` on merge (#6446).
           items:
             $ref: "#/components/schemas/WorkItemEvent"
         subworkPlans:
