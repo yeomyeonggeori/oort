@@ -283,8 +283,11 @@ async function measure(p: import("playwright").Page): Promise<Row[]> {
     return [...list.querySelectorAll<HTMLElement>('[data-testid="channel-member-item"]')].map((row) => {
       const rect = row.getBoundingClientRect();
       const now = row.querySelector<HTMLElement>('[data-testid="channel-member-now"]')!;
-      // 묶음의 마지막 줄은 아래 구분선이 없다(`last:border-b-0`): 줄 높이는 구분선을 뺀 칸으로 잰다.
-      const border = Number.parseFloat(getComputedStyle(row).borderBottomWidth) || 0;
+      // 묶음 안의 줄 구분선(`divide-y divide-line`)은 첫 줄 또는 마지막 줄에 없으므로 위·아래 구분선을 뺀 칸으로 잰다.
+      const rowStyle = getComputedStyle(row);
+      const border =
+        (Number.parseFloat(rowStyle.borderTopWidth) || 0) +
+        (Number.parseFloat(rowStyle.borderBottomWidth) || 0);
       return {
         id: row.dataset.memberId ?? "",
         group: row.dataset.memberGroup ?? "",

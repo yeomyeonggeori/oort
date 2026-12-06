@@ -10566,6 +10566,221 @@ export const catalog: MessageCatalog = {
       "value": "에게만 보여요."
     }
   ],
+  "directory.liveness.aliveIdle": [
+    {
+      "type": 0,
+      "value": "살아 있음 · 대기 중"
+    }
+  ],
+  "directory.liveness.error": [
+    {
+      "type": 0,
+      "value": "호출이 거절됨"
+    }
+  ],
+  "directory.liveness.inactive": [
+    {
+      "type": 0,
+      "value": "연결이 꺼져 있어요"
+    }
+  ],
+  "directory.liveness.meaningAliveIdle": [
+    {
+      "type": 0,
+      "value": "살아 있다는 신호는 보내지만 일은 가져가지 않고 있어요. 지금 맡길 일이 없을 수 있어요."
+    }
+  ],
+  "directory.liveness.meaningError": [
+    {
+      "type": 0,
+      "value": "서버가 에이전트의 호출을 거절했어요."
+    }
+  ],
+  "directory.liveness.meaningInactive": [
+    {
+      "type": 0,
+      "value": "이 에이전트의 연결이 꺼져 있어요."
+    }
+  ],
+  "directory.liveness.meaningQuiet": [
+    {
+      "type": 0,
+      "value": "한동안 새 신호가 없어요. 돌아올 수 있어요."
+    }
+  ],
+  "directory.liveness.meaningResponsive": [
+    {
+      "type": 0,
+      "value": "최근에 일을 확인했거나 가져갔다고 서버가 알려 줬어요."
+    }
+  ],
+  "directory.liveness.meaningUnresponsive": [
+    {
+      "type": 0,
+      "value": "오랫동안 아무 신호가 없어요."
+    }
+  ],
+  "directory.liveness.meaningWokenNotCollected": [
+    {
+      "type": 0,
+      "value": "깨우는 신호는 닿았는데 일을 가져가지 않았어요. 다시 깨울 수 있어요."
+    }
+  ],
+  "directory.liveness.meaningWorkWaiting": [
+    {
+      "type": 0,
+      "value": "가져갈 수 있는 일이 오래 기다리는데 아직 아무도 가져가지 않았어요."
+    }
+  ],
+  "directory.liveness.quiet": [
+    {
+      "type": 0,
+      "value": "조용함"
+    }
+  ],
+  "directory.liveness.quietAgo": [
+    {
+      "type": 0,
+      "value": "조용함 · 마지막 응답 "
+    },
+    {
+      "type": 1,
+      "value": "span"
+    },
+    {
+      "type": 0,
+      "value": " 전"
+    }
+  ],
+  "directory.liveness.responsiveAgo": [
+    {
+      "type": 0,
+      "value": "응답함 "
+    },
+    {
+      "type": 1,
+      "value": "span"
+    },
+    {
+      "type": 0,
+      "value": " 전"
+    }
+  ],
+  "directory.liveness.responsiveNow": [
+    {
+      "type": 0,
+      "value": "방금 응답함"
+    }
+  ],
+  "directory.liveness.shortAliveIdle": [
+    {
+      "type": 0,
+      "value": "살아 있음"
+    }
+  ],
+  "directory.liveness.shortError": [
+    {
+      "type": 0,
+      "value": "거절됨"
+    }
+  ],
+  "directory.liveness.shortInactive": [
+    {
+      "type": 0,
+      "value": "꺼짐"
+    }
+  ],
+  "directory.liveness.shortQuiet": [
+    {
+      "type": 0,
+      "value": "조용함"
+    }
+  ],
+  "directory.liveness.shortResponsive": [
+    {
+      "type": 0,
+      "value": "응답함"
+    }
+  ],
+  "directory.liveness.shortUnresponsive": [
+    {
+      "type": 0,
+      "value": "응답 없음"
+    }
+  ],
+  "directory.liveness.shortWokenNotCollected": [
+    {
+      "type": 0,
+      "value": "안 가져감"
+    }
+  ],
+  "directory.liveness.shortWorkWaiting": [
+    {
+      "type": 0,
+      "value": "일이 밀림"
+    }
+  ],
+  "directory.liveness.spanDays": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "일"
+    }
+  ],
+  "directory.liveness.spanHours": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "시간"
+    }
+  ],
+  "directory.liveness.spanMinutes": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "분"
+    }
+  ],
+  "directory.liveness.unresponsive": [
+    {
+      "type": 0,
+      "value": "응답 없음"
+    }
+  ],
+  "directory.liveness.unresponsiveFor": [
+    {
+      "type": 0,
+      "value": "응답 없음 "
+    },
+    {
+      "type": 1,
+      "value": "span"
+    }
+  ],
+  "directory.liveness.wokenNotCollected": [
+    {
+      "type": 0,
+      "value": "깨웠지만 아직 안 가져감"
+    }
+  ],
+  "directory.liveness.workWaiting": [
+    {
+      "type": 0,
+      "value": "일이 기다리는 중"
+    }
+  ],
   "directory.manage.heading": [
     {
       "type": 0,
@@ -11192,6 +11407,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "자기 자신의 역할은 바꿀 수 없습니다."
+    }
+  ],
+  "directory.roleName.admin": [
+    {
+      "type": 0,
+      "value": "관리자"
+    }
+  ],
+  "directory.roleName.guest": [
+    {
+      "type": 0,
+      "value": "게스트"
+    }
+  ],
+  "directory.roleName.member": [
+    {
+      "type": 0,
+      "value": "멤버"
+    }
+  ],
+  "directory.roleName.owner": [
+    {
+      "type": 0,
+      "value": "소유자"
     }
   ],
   "directory.status.deleted": [
@@ -33660,6 +33899,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "다시 불러오기"
+    }
+  ],
+  "timeline.memberPanel.phaseApproval": [
+    {
+      "type": 0,
+      "value": "승인 필요"
+    }
+  ],
+  "timeline.memberPanel.phaseClaimed": [
+    {
+      "type": 0,
+      "value": "가져감"
+    }
+  ],
+  "timeline.memberPanel.phasePaused": [
+    {
+      "type": 0,
+      "value": "일시 정지"
+    }
+  ],
+  "timeline.memberPanel.phaseReceived": [
+    {
+      "type": 0,
+      "value": "받음"
+    }
+  ],
+  "timeline.memberPanel.phaseWoken": [
+    {
+      "type": 0,
+      "value": "깨움"
+    }
+  ],
+  "timeline.memberPanel.phaseWorking": [
+    {
+      "type": 0,
+      "value": "작업 중"
     }
   ],
   "timeline.memberPanel.remove": [

@@ -75,7 +75,7 @@ import {
   DropdownMenuTrigger,
 } from "@/design/ui/dropdown-menu";
 import { Input } from "@/design/ui/input";
-import { ListGroup, ListRow, ListRowSkeleton } from "@/design/ui/list-row";
+import { ListGroup, ListRow, ListRowSkeleton, StaticListRow } from "@/design/ui/list-row";
 import {
   Popover,
   PopoverAnchor,
@@ -394,7 +394,7 @@ function ConfirmSpecimens() {
               tone="destructive"
               warning={t("directory.role.confirmOwnerWarning", {
                 name: galleryMember().displayName,
-                owner: roleKeyLabel("owner"),
+                owner: roleKeyLabel("owner", undefined, t),
               })}
               onConfirm={() => undefined}
               onCancel={() => undefined}
@@ -513,11 +513,29 @@ function ListGallery() {
           </div>
         </Export>
         <Export name="ListRowSkeleton">
-          <div className="flex w-pane-sm flex-col">
+          <div className="flex w-pane-sm flex-col gap-6">
             <ListGroup label={t("memberList.group.people")}>
               <ListRowSkeleton />
               <ListRowSkeleton />
             </ListGroup>
+            <Export name="StaticListRow">
+              <ListGroup label={t("memberList.group.people")} count={1} surface="sheet">
+                <StaticListRow
+                  leading={<Avatar member={peer} />}
+                  title={
+                    <span className="min-w-0 truncate font-semibold text-ink">
+                      {peer.displayName}
+                    </span>
+                  }
+                  subtitle={`@${peer.handle}`}
+                  trailing={
+                    <Button type="button" size="sm" variant="outline">
+                      {t("channels.memberAdd.addAction")}
+                    </Button>
+                  }
+                />
+              </ListGroup>
+            </Export>
           </div>
         </Export>
       </div>
