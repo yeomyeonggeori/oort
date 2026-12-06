@@ -139,6 +139,13 @@ describe("roleLabel", () => {
     expect(roleLabel(member({ id: "g", role: "guest" }), {}, en)).toBe("Guest");
     expect(roleLabel(DEMO, { owner: "Lead" }, en)).toBe("Lead");
   });
+
+  it("shows no role chip for a role value the client does not know, with or without formatMessage (#5800)", () => {
+    // 명부의 role은 파싱에서 네 값으로 걸러지지 않는다. 모르는 값에 사전의 「내용 없음」 문장이 칩으로 서면 안 된다.
+    const unknown = member({ id: "u", role: "auditor" as unknown as RosterMember["role"] });
+    expect(roleLabel(unknown)).toBeNull();
+    expect(roleLabel(unknown, {}, en)).toBeNull();
+  });
 });
 
 describe("roleKeyLabel", () => {

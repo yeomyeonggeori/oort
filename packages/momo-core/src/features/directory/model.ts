@@ -81,7 +81,7 @@ export function roleLabel(
   if (role === undefined) return null;
   return (
     trimmedOverride(labels, role) ??
-    (formatMessage ? formatMessage(ROLE_NAME_KEYS[role]) : DEFAULT_ROLE_LABELS[role]) ??
+    (formatMessage && ROLE_NAME_KEYS[role] ? formatMessage(ROLE_NAME_KEYS[role]) : DEFAULT_ROLE_LABELS[role]) ??
     null
   );
 }
@@ -99,7 +99,7 @@ export function roleKeyLabel(
 ): string {
   return (
     trimmedOverride(labels, role) ??
-    (formatMessage ? formatMessage(ROLE_NAME_KEYS[role]) : DEFAULT_ROLE_LABELS[role])
+    (formatMessage && ROLE_NAME_KEYS[role] ? formatMessage(ROLE_NAME_KEYS[role]) : DEFAULT_ROLE_LABELS[role])
   );
 }
 
