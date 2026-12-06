@@ -19,6 +19,8 @@ let escapeGuardInstalled = false;
  * 닫히지 않아야 한다. Radix `DismissableLayer`는 `ownerDocument` 캡처 단계에서 Esc를 받으므로
  * `<input>`의 React `onKeyDown`에서 막으면 이미 늦다. `window` 캡처 단계에서 먼저 보고
  * 전파만 끊는다(`preventDefault`는 부르지 않아 입력기의 조합 취소는 그대로 돈다).
+ * `stopImmediatePropagation`은 `stopPropagation`을 품으므로 한 줄이면 된다 — 둘을 같이 적으면
+ * 한 줄을 지워도 시험이 안 깨지는 군더더기가 된다.
  *
  * 두 엔진 순서를 모두 덮는다(`composerKeys.ts`와 같은 이유):
  *   - Chromium/Gecko: `keydown(Escape, isComposing=true)` → `compositionend` → `keyup`
@@ -39,14 +41,12 @@ function handleWindowKeyDownCapture(event: KeyboardEvent): void {
     if (state.composing) state.escaped = true;
     state.justComposed = false;
     event.stopImmediatePropagation();
-    event.stopPropagation();
     return;
   }
 
   if (state.justComposed) {
     state.justComposed = false;
     event.stopImmediatePropagation();
-    event.stopPropagation();
   }
 }
 

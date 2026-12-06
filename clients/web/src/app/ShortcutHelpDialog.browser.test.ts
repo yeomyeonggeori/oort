@@ -115,6 +115,16 @@ async function openPage(
   return { page, errors, close: () => context.close() };
 }
 
+async function settleFocus(page: Page, testId: string): Promise<void> {
+  await page
+    .waitForFunction(
+      (id) => document.activeElement?.getAttribute("data-testid") === id,
+      testId,
+      { timeout: 2000 }
+    )
+    .catch(() => undefined);
+}
+
 async function measureDialog(page: Page): Promise<DialogGeometry> {
   return page.getByTestId("shortcut-help-dialog").evaluate((dlg) => {
     const box = dlg.getBoundingClientRect();
@@ -340,6 +350,9 @@ describe("단축키 창 모양 · Esc 초점 · 조합 중 Esc (#6081, #6127)", 
           // 4. 조합이 끝난 뒤 Esc는 창을 닫고 연 단추로 초점을 돌려준다.
           await page.keyboard.press("Escape");
           await page.getByTestId("shortcut-help-dialog").waitFor({ state: "detached" });
+          // Radix는 창이 내려간 뒤 한 틱 늦게 닫힘 자동 초점(onCloseAutoFocus)을 부른다. 「창이 없다」와 「초점이 돌아왔다」는
+          // 같은 순간이 아니므로, 초점이 돌아올 때까지 기다리되 끝내 안 오면 그 자리의 값으로 실패한다.
+          await settleFocus(page, "shortcut-help-trigger");
           const focusAfterTrigger = await page.evaluate(() =>
             document.activeElement?.getAttribute("data-testid")
           );
@@ -354,6 +367,7 @@ describe("단축키 창 모양 · Esc 초점 · 조합 중 Esc (#6081, #6127)", 
           await frames(page, 2);
           await page.keyboard.press("Escape");
           await page.getByTestId("shortcut-help-dialog").waitFor({ state: "detached" });
+          await settleFocus(page, "shortcut-help-other-opener");
           const focusAfterKey = await page.evaluate(() =>
             document.activeElement?.getAttribute("data-testid")
           );
