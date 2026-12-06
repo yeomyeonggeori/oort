@@ -6,32 +6,34 @@
 //! |---|---|---|
 //! | `three_roles_and_two_workspaces_enforce_strict_scope_and_tenant_boundaries` | installation rows only for installation operators; workspace rows only for workspace owners/admins (operator-only gets 0 workspace rows, admin-only gets 0 installation rows); personal rows & aliases only for self; 0 cross-workspace rows/counts; guests, suspended members, agents, dev tokens refused appropriately; `Cache-Control: no-store` on every 200 | drop `is_installation_operator` / `is_workspace_admin` / `owner_member_id = $2` / `workspace_scope` / `FullPersonSession` / `label` exclusion / `no_store` |
 //! | `no_data_no_permission_and_real_zero_are_distinct_on_empty_installation_and_workspace` | `no_data`, `no_permission`, and `empty` (real 0 count) appear as three distinct states; 0 `empty` rows without `source`/`checkedAtMs`; 0 `lastUsedAtMs == issuedAtMs` | collapse `no_data` into `empty`, omit `source`/`checkedAtMs`, or substitute `issuedAtMs` for `lastUsedAtMs` |
-//! | `hundred_http_reads_perform_zero_decryptions_zero_http_zero_db_writes_and_zero_secret_leaks` | 100 consecutive HTTP GET calls across all three roles trigger 0 `open_bearer` calls, 0 `ProviderProbe` calls, 0 DB table mutations, and 0 plaintext/4-char-tail/fingerprint occurrences in responses and server tracing logs (after UUID stripping) | call `decrypt_link`/`open_bearer`, dial `provider_probe`, write an audit/table row, or log/echo secret, masked 4-char tail, or fingerprint |
+//! | `hundred_http_reads_perform_zero_decryptions_zero_http_zero_db_writes_and_zero_secret_leaks` | 100 consecutive HTTP GET calls across all three roles trigger 0 `open_bearer` calls, 0 `ProviderProbe` calls, 0 write transaction IDs (`pg_snapshot_xmax`), 0 per-table DB tuple mutations (measured after server pool shutdown flushes every backend's stats), and 0 plaintext/4-char-tail/fingerprint occurrences in responses and server tracing logs (after UUID stripping) | call `decrypt_link`/`open_bearer`, dial `provider_probe`, write an audit/table row (e.g. `UPDATE token SET last_used_at = now()`), or log/echo secret, masked 4-char tail, or fingerprint |
 //! | `workspace_server_team_keys_definer_catalog_and_column_boundaries` | workspace-admin server-key lookup runs via `momo_vault_private.workspace_visible_server_team_keys()` without `app.provider_link_admin`; `PUBLIC` & non-API roles hold 0 EXECUTE; definer role `momo_vault_ref_definer` is `NOLOGIN NOSUPERUSER NOBYPASSRLS`, cannot SELECT ciphertext/mode/updated_by or disabled backups; non-admin/guest/suspended callers get `42501` | grant `PUBLIC` EXECUTE, widen `momo_vault_ref_definer` column/row grants, remove role check in function, or re-open `app.provider_link_admin` for workspace admins |
 //! | `log_tail_guard_strips_uuids_and_catches_masked_four_char_tails_in_plain_logs` | offline control: `strip_uuid_like_tokens` strips hyphenated and 32-hex UUIDs without blinding 4-char masked-tail detection on plain tracing logs | skip non-JSON tail scan in `assert_no_secrets_or_fingerprints` or corrupt UUID stripping |
+//! | `table_write_diff_reports_per_table_and_per_kind_deltas` | offline control: per-table write diffing names every mutated `schema.table` and its `ins`/`upd`/`del` deltas while ignoring unchanged tables | drop per-table diffing or omit table names / write kinds from failure output |
 
-mod common;
-
+use std::collections::BTreeMap;
 use std::io;
+use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
-use common::serve_state_with_connect_info;
+use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::sqlx::{self, Row};
 use momo_db::PgPool;
 use momo_provider_probe::{ProbeReport, ProbeTarget, ProviderProbe};
 use momo_server::config::{
     AgentGatewayMode, AgentGatewaySettings, AgentPortConfig, SettingsConfig,
 };
-use momo_server::AppState;
+use momo_server::{build_app, AppState};
 use momo_settings::{
     key_fingerprint, open_bearer_call_count, read_workspace_visible_server_team_keys_in_tx,
     seal_bearer,
 };
 use momo_test_support::{
-    apply_bootstrap_roles, ensure_schema_and_roles_pg_env, momo_app_pool_with_max,
-    momo_notifier_pool_with_max, momo_relay_pool_with_max, momo_worker_pool_with_max,
-    superuser_pool,
+    apply_bootstrap_roles, database_url, ensure_schema_and_roles_pg_env, momo_app_password,
+    momo_app_pool_with_max, momo_notifier_pool_with_max, momo_relay_pool_with_max,
+    momo_worker_pool_with_max, superuser_pool, test_lock,
 };
 use serde_json::Value;
 use tracing_subscriber::fmt::MakeWriter;
@@ -94,12 +96,45 @@ impl<'a> MakeWriter<'a> for BufferWriter {
     }
 }
 
+struct TestServer {
+    base: String,
+    pool: PgPool,
+    shutdown: Option<tokio::sync::oneshot::Sender<()>>,
+    task: Option<tokio::task::JoinHandle<()>>,
+}
+
+impl TestServer {
+    fn base(&self) -> &str {
+        &self.base
+    }
+
+    /// Stop accepting requests, wait briefly for the Axum server task to finish,
+    /// and close its database pool so PostgreSQL backends disconnect and flush
+    /// cumulative table statistics synchronously via `pgstat_shutdown_hook`.
+    async fn shutdown(mut self) {
+        if let Some(tx) = self.shutdown.take() {
+            let _ = tx.send(());
+        }
+        if let Some(mut task) = self.task.take() {
+            if tokio::time::timeout(Duration::from_secs(5), &mut task)
+                .await
+                .is_err()
+            {
+                task.abort();
+                let _ = task.await;
+            }
+        }
+        self.pool.close().await;
+    }
+}
+
 async fn start_server(
     pool: PgPool,
     platform_admin_emails: Vec<String>,
     env_provider: momo_settings::ProviderConfig,
     probe: Arc<CountingProbe>,
-) -> String {
+) -> TestServer {
+    let pool_handle = pool.clone();
     let state = AppState::new(
         pool,
         TEST_JWT_SECRET.to_string(),
@@ -126,7 +161,236 @@ async fn start_server(
         subscription_agents_enabled: false,
         ..AgentPortConfig::default()
     });
-    serve_state_with_connect_info(state).await
+    let app = build_app(state);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind momo-server");
+    let address: SocketAddr = listener.local_addr().expect("server address");
+    let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel::<()>();
+    let task = tokio::spawn(async move {
+        let _ = axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .with_graceful_shutdown(async move {
+            let _ = shutdown_rx.await;
+        })
+        .await;
+    });
+    TestServer {
+        base: format!("http://{address}"),
+        pool: pool_handle,
+        shutdown: Some(shutdown_tx),
+        task: Some(task),
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct TableWriteCounts {
+    ins: i64,
+    upd: i64,
+    del: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct TableWriteDelta {
+    table: String,
+    ins: i64,
+    upd: i64,
+    del: i64,
+}
+
+impl TableWriteDelta {
+    fn total(&self) -> i64 {
+        self.ins + self.upd + self.del
+    }
+}
+
+struct DbWriteStatsSnapshot {
+    tables: BTreeMap<String, TableWriteCounts>,
+    autovac_ops: i64,
+}
+
+fn diff_table_writes(
+    before: &BTreeMap<String, TableWriteCounts>,
+    after: &BTreeMap<String, TableWriteCounts>,
+) -> Vec<TableWriteDelta> {
+    let mut diffs = Vec::new();
+    for (table, after_counts) in after {
+        let before_counts = before.get(table).copied().unwrap_or_default();
+        let ins = after_counts.ins - before_counts.ins;
+        let upd = after_counts.upd - before_counts.upd;
+        let del = after_counts.del - before_counts.del;
+        if ins != 0 || upd != 0 || del != 0 {
+            diffs.push(TableWriteDelta {
+                table: table.clone(),
+                ins,
+                upd,
+                del,
+            });
+        }
+    }
+    diffs
+}
+
+fn format_table_write_diffs(diffs: &[TableWriteDelta]) -> String {
+    if diffs.is_empty() {
+        return "none".to_string();
+    }
+    diffs
+        .iter()
+        .map(|d| {
+            format!(
+                "  - {}: ins={:+}, upd={:+}, del={:+} (total={:+})",
+                d.table,
+                d.ins,
+                d.upd,
+                d.del,
+                d.total()
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+async fn named_superuser_pool(max_connections: u32, app_name: &str) -> PgPool {
+    debug_assert!(
+        app_name.len() <= 63,
+        "PostgreSQL application_name is truncated at NAMEDATALEN - 1 (63 bytes)"
+    );
+    let options: PgConnectOptions = database_url()
+        .parse()
+        .expect("DATABASE_URL parses as a postgres connect string");
+    PgPoolOptions::new()
+        .max_connections(max_connections)
+        .connect_with(options.application_name(app_name))
+        .await
+        .expect("connect to conformance DB as superuser")
+}
+
+async fn named_momo_app_pool(max_connections: u32, app_name: &str) -> PgPool {
+    debug_assert!(
+        app_name.len() <= 63,
+        "PostgreSQL application_name is truncated at NAMEDATALEN - 1 (63 bytes)"
+    );
+    let options: PgConnectOptions = database_url()
+        .parse()
+        .expect("DATABASE_URL parses as a postgres connect string");
+    PgPoolOptions::new()
+        .max_connections(max_connections)
+        .connect_with(
+            options
+                .username("momo_app")
+                .password(&momo_app_password())
+                .application_name(app_name),
+        )
+        .await
+        .expect("connect as momo_app")
+}
+
+/// Wait until every backend tagged with `app_name` disappears from `pg_stat_activity`.
+///
+/// PostgreSQL runs `before_shmem_exit(pgstat_shutdown_hook)` (`pgstat_report_stat(true)`)
+/// before `on_shmem_exit(pgstat_beshutdown_hook)` removes the row from `pg_stat_activity`,
+/// so once `count == 0` every pending table stat from those backends is already flushed
+/// into shared memory.
+async fn wait_backends_gone(observer: &PgPool, app_name: &str, timeout: Duration) {
+    let deadline = Instant::now() + timeout;
+    loop {
+        let active: i64 = sqlx::query_scalar(
+            "SELECT count(*)::bigint \
+               FROM pg_stat_activity \
+              WHERE datname = current_database() \
+                AND application_name = $1",
+        )
+        .bind(app_name)
+        .fetch_one(observer)
+        .await
+        .expect("query pg_stat_activity for exiting backends");
+        if active == 0 {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for PostgreSQL backends `{app_name}` to exit and flush stats (still active: {active})"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+async fn active_autovacuum_workers(observer: &PgPool) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*)::bigint \
+           FROM pg_stat_activity \
+          WHERE datname = current_database() \
+            AND backend_type = 'autovacuum worker'",
+    )
+    .fetch_one(observer)
+    .await
+    .expect("query active autovacuum workers")
+}
+
+async fn wait_autovacuum_idle(observer: &PgPool, timeout: Duration) {
+    let deadline = Instant::now() + timeout;
+    loop {
+        let active = active_autovacuum_workers(observer).await;
+        if active == 0 {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for autovacuum worker(s) to finish (still active: {active})"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+/// Read the next unassigned 64-bit transaction ID (`latestCompletedXid + 1`)
+/// without allocating a transaction ID for this query.
+async fn current_next_xid(observer: &PgPool) -> i64 {
+    sqlx::query_scalar("SELECT pg_snapshot_xmax(pg_current_snapshot())::text::bigint")
+        .fetch_one(observer)
+        .await
+        .expect("read pg_snapshot_xmax(pg_current_snapshot())")
+}
+
+/// Clear the single-connection observer's local stats cache and read fresh
+/// per-table tuple write counters plus autovacuum/autoanalyze operation counts.
+async fn snapshot_db_write_stats(observer: &PgPool) -> DbWriteStatsSnapshot {
+    sqlx::query("SELECT pg_stat_clear_snapshot()")
+        .execute(observer)
+        .await
+        .expect("pg_stat_clear_snapshot");
+    let rows: Vec<(String, String, i64, i64, i64)> = sqlx::query_as(
+        "SELECT schemaname::text, \
+                relname::text, \
+                COALESCE(n_tup_ins, 0)::bigint, \
+                COALESCE(n_tup_upd, 0)::bigint, \
+                COALESCE(n_tup_del, 0)::bigint \
+           FROM pg_stat_user_tables \
+          ORDER BY schemaname, relname",
+    )
+    .fetch_all(observer)
+    .await
+    .expect("read pg_stat_user_tables");
+    let mut tables = BTreeMap::new();
+    for (schema, relname, ins, upd, del) in rows {
+        tables.insert(
+            format!("{schema}.{relname}"),
+            TableWriteCounts { ins, upd, del },
+        );
+    }
+    let autovac_ops: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(COALESCE(autovacuum_count, 0) + COALESCE(autoanalyze_count, 0)), 0)::bigint \
+           FROM pg_stat_all_tables",
+    )
+    .fetch_one(observer)
+    .await
+    .expect("read autovacuum/autoanalyze counts");
+    DbWriteStatsSnapshot {
+        tables,
+        autovac_ops,
+    }
 }
 
 async fn insert_workspace(pool: &PgPool, tag: &str) -> Uuid {
@@ -440,6 +704,7 @@ fn assert_no_secrets_or_fingerprints(raw: &str, fingerprints: &[String]) {
 #[tokio::test]
 #[ignore = "needs an isolated PostgreSQL 18 (ADR-0228 로3)"]
 async fn three_roles_and_two_workspaces_enforce_strict_scope_and_tenant_boundaries() {
+    let _lock = test_lock().await;
     ensure_schema_and_roles_pg_env();
     let su = superuser_pool().await;
     let app = momo_app_pool_with_max(16).await;
@@ -604,7 +869,7 @@ async fn three_roles_and_two_workspaces_enforce_strict_scope_and_tenant_boundari
     let probe = Arc::new(CountingProbe {
         calls: AtomicUsize::new(0),
     });
-    let base = start_server(
+    let server = start_server(
         app,
         vec![combined_email.to_ascii_lowercase()],
         momo_settings::ProviderConfig {
@@ -616,6 +881,7 @@ async fn three_roles_and_two_workspaces_enforce_strict_scope_and_tenant_boundari
         probe.clone(),
     )
     .await;
+    let base = server.base().to_string();
     let http = reqwest::Client::new();
 
     // 1. Pure operator (platform:read + Member): installation OK, workspace = 0 rows, personal = own only.
@@ -786,12 +1052,16 @@ async fn three_roles_and_two_workspaces_enforce_strict_scope_and_tenant_boundari
     assert_eq!(unauth.status().as_u16(), 401);
 
     assert_eq!(probe.calls.load(Ordering::SeqCst), 0);
+    drop(http);
+    server.shutdown().await;
     clear_global_provider_tables(&su).await;
+    su.close().await;
 }
 
 #[tokio::test]
 #[ignore = "needs an isolated PostgreSQL 18 (ADR-0228 로3)"]
 async fn no_data_no_permission_and_real_zero_are_distinct_on_empty_installation_and_workspace() {
+    let _lock = test_lock().await;
     ensure_schema_and_roles_pg_env();
     let su = superuser_pool().await;
     let app = momo_app_pool_with_max(16).await;
@@ -814,13 +1084,14 @@ async fn no_data_no_permission_and_real_zero_are_distinct_on_empty_installation_
         calls: AtomicUsize::new(0),
     });
     // Default ProviderConfig carries placeholder bearer -> key_configured() == false -> real 0 keys.
-    let base = start_server(
+    let server = start_server(
         app,
         vec![owner_email.to_ascii_lowercase()],
         momo_settings::ProviderConfig::default(),
         probe,
     )
     .await;
+    let base = server.base().to_string();
     let http = reqwest::Client::new();
 
     let (st, owner_json, owner_raw) = get_vault_status(&http, &base, ws, &owner_jwt).await;
@@ -878,22 +1149,31 @@ async fn no_data_no_permission_and_real_zero_are_distinct_on_empty_installation_
         member_json["sections"]["personal"]["rows"][1]["status"],
         "no_data"
     );
+    drop(http);
+    server.shutdown().await;
+    su.close().await;
 }
 
 #[tokio::test]
 #[ignore = "needs an isolated PostgreSQL 18 (ADR-0228 로3)"]
 async fn hundred_http_reads_perform_zero_decryptions_zero_http_zero_db_writes_and_zero_secret_leaks(
 ) {
+    let _lock = test_lock().await;
     ensure_schema_and_roles_pg_env();
-    let su = superuser_pool().await;
-    let app = momo_app_pool_with_max(16).await;
-    clear_global_provider_tables(&su).await;
 
-    let ws = insert_workspace(&su, "vault-100").await;
+    // Isolate all setup writes on a dedicated tagged pool and close it before
+    // taking the baseline so setup tuple counts are flushed synchronously via
+    // `pgstat_shutdown_hook` and can never bleed into the read window.
+    let setup_app_name = format!("vault_setup_{}", Uuid::new_v4().simple());
+    let setup_su = named_superuser_pool(2, &setup_app_name).await;
+    clear_global_provider_tables(&setup_su).await;
+
+    let ws = insert_workspace(&setup_su, "vault-100").await;
     let owner_email = format!("ops100-{}@vault.test", Uuid::new_v4().simple());
-    let (owner, owner_jwt) = insert_human(&su, ws, "운영자", &owner_email, "owner", &[]).await;
+    let (owner, owner_jwt) =
+        insert_human(&setup_su, ws, "운영자", &owner_email, "owner", &[]).await;
     let (_admin, admin_jwt) = insert_human(
-        &su,
+        &setup_su,
         ws,
         "관리자",
         &format!("adm100-{}@vault.test", Uuid::new_v4().simple()),
@@ -902,7 +1182,7 @@ async fn hundred_http_reads_perform_zero_decryptions_zero_http_zero_db_writes_an
     )
     .await;
     let (member, member_jwt) = insert_human(
-        &su,
+        &setup_su,
         ws,
         "멤버",
         &format!("mem100-{}@vault.test", Uuid::new_v4().simple()),
@@ -918,11 +1198,11 @@ async fn hundred_http_reads_perform_zero_decryptions_zero_http_zero_db_writes_an
     )
     .bind(&sealed_primary)
     .bind(owner)
-    .execute(&su)
+    .execute(&setup_su)
     .await
     .expect("provider_link");
     let (_, fp) = insert_personal_key(
-        &su,
+        &setup_su,
         SeedPersonalKey {
             workspace: ws,
             owner: member,
@@ -935,6 +1215,13 @@ async fn hundred_http_reads_perform_zero_decryptions_zero_http_zero_db_writes_an
         },
     )
     .await;
+    setup_su.close().await;
+
+    // Dedicated single-connection read-only observer pool for snapshots and
+    // backend exit polling.
+    let observer_app_name = format!("vault_obs_{}", Uuid::new_v4().simple());
+    let observer = named_superuser_pool(1, &observer_app_name).await;
+    wait_backends_gone(&observer, &setup_app_name, Duration::from_secs(5)).await;
 
     let probe = Arc::new(CountingProbe {
         calls: AtomicUsize::new(0),
@@ -947,92 +1234,143 @@ async fn hundred_http_reads_perform_zero_decryptions_zero_http_zero_db_writes_an
         .finish();
     let _log_guard = tracing::subscriber::set_default(subscriber);
 
-    let base = start_server(
-        app,
-        vec![owner_email.to_ascii_lowercase()],
-        momo_settings::ProviderConfig {
-            mode: momo_settings::ProviderMode::ExternalHermes,
-            base_url: "https://env.example.test/v1".into(),
-            bearer: ENV_SECRET.into(),
-            allow_local_loopback: false,
-        },
-        probe.clone(),
-    )
-    .await;
-    let http = reqwest::Client::new();
-
-    // Flush pg_stat_user_tables and snapshot write counters + key row states before 100 reads.
-    let _ = sqlx::query("SELECT pg_stat_force_next_flush()")
-        .execute(&su)
-        .await;
-    let writes_before: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(SUM(n_tup_ins + n_tup_upd + n_tup_del), 0)::bigint \
-           FROM pg_stat_user_tables",
-    )
-    .fetch_one(&su)
-    .await
-    .expect("pg_stat_user_tables before");
-    let audit_before: i64 = sqlx::query_scalar("SELECT count(*)::bigint FROM audit_log")
-        .fetch_one(&su)
-        .await
-        .expect("audit_log before");
-    let outbox_before: i64 = sqlx::query_scalar("SELECT count(*)::bigint FROM outbox")
-        .fetch_one(&su)
-        .await
-        .expect("outbox before");
-    let opens_before = open_bearer_call_count();
-
+    // Measure zero DB writes via two independent, flush-independent checks:
+    //   1. `pg_snapshot_xmax(pg_current_snapshot())` delta across the 100 reads
+    //      (catches any write transaction across any connection immediately,
+    //      including rolled-back writes or row locks).
+    //   2. Per-table `pg_stat_user_tables` diff AFTER shutting down the server
+    //      and waiting for every `momo_app` backend to exit `pg_stat_activity`
+    //      (forces synchronous `pgstat_report_stat(true)` on every server
+    //      connection so no write can hide behind delayed stat flushing, and
+    //      identifies the exact schema.table + ins/upd/del counts on failure).
+    //
+    // Autovacuum/autoanalyze never increments `pg_stat_user_tables` write
+    // counters, but can allocate an XID when updating system catalogs. If and
+    // only if user-table diffs are 0 AND an autovacuum/autoanalyze worker ran
+    // during the window, wait for it to finish and re-run the measurement
+    // window (bounded to 3 attempts).
+    const MAX_XID_ATTEMPTS: usize = 3;
     let tokens = [&owner_jwt, &admin_jwt, &member_jwt];
-    for i in 0..100usize {
-        let token = tokens[i % tokens.len()];
-        let (st, json, raw) = get_vault_status(&http, &base, ws, token).await;
-        assert_eq!(st, 200, "iteration {i}: {raw}");
-        assert_state_and_provenance_invariants(&json);
-        assert_no_secrets_or_fingerprints(&raw, std::slice::from_ref(&fp));
-    }
+    let mut measured_clean_xid = false;
 
-    let opens_after = open_bearer_call_count();
-    let _ = sqlx::query("SELECT pg_stat_force_next_flush()")
-        .execute(&su)
+    for attempt in 0..MAX_XID_ATTEMPTS {
+        wait_autovacuum_idle(&observer, Duration::from_secs(5)).await;
+
+        let app_name = format!("vault_app_{attempt}_{}", Uuid::new_v4().simple());
+        let app = named_momo_app_pool(16, &app_name).await;
+        let server = start_server(
+            app,
+            vec![owner_email.to_ascii_lowercase()],
+            momo_settings::ProviderConfig {
+                mode: momo_settings::ProviderMode::ExternalHermes,
+                base_url: "https://env.example.test/v1".into(),
+                bearer: ENV_SECRET.into(),
+                allow_local_loopback: false,
+            },
+            probe.clone(),
+        )
         .await;
-    let writes_after: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(SUM(n_tup_ins + n_tup_upd + n_tup_del), 0)::bigint \
-           FROM pg_stat_user_tables",
-    )
-    .fetch_one(&su)
-    .await
-    .expect("pg_stat_user_tables after");
-    let audit_after: i64 = sqlx::query_scalar("SELECT count(*)::bigint FROM audit_log")
-        .fetch_one(&su)
-        .await
-        .expect("audit_log after");
-    let outbox_after: i64 = sqlx::query_scalar("SELECT count(*)::bigint FROM outbox")
-        .fetch_one(&su)
-        .await
-        .expect("outbox after");
+        let base = server.base().to_string();
+        let http = reqwest::Client::new();
 
-    assert_eq!(
-        opens_after - opens_before,
-        0,
-        "100 vault reads must perform 0 envelope decryptions"
+        let stats_before = snapshot_db_write_stats(&observer).await;
+        let xid_before = current_next_xid(&observer).await;
+        let audit_before: i64 = sqlx::query_scalar("SELECT count(*)::bigint FROM audit_log")
+            .fetch_one(&observer)
+            .await
+            .expect("audit_log before");
+        let outbox_before: i64 = sqlx::query_scalar("SELECT count(*)::bigint FROM outbox")
+            .fetch_one(&observer)
+            .await
+            .expect("outbox before");
+        let opens_before = open_bearer_call_count();
+        let probe_before = probe.calls.load(Ordering::SeqCst);
+
+        for i in 0..100usize {
+            let token = tokens[i % tokens.len()];
+            let (st, json, raw) = get_vault_status(&http, &base, ws, token).await;
+            assert_eq!(st, 200, "iteration {i}: {raw}");
+            assert_state_and_provenance_invariants(&json);
+            assert_no_secrets_or_fingerprints(&raw, std::slice::from_ref(&fp));
+        }
+
+        let opens_after = open_bearer_call_count();
+        let probe_after = probe.calls.load(Ordering::SeqCst);
+        let xid_after = current_next_xid(&observer).await;
+        let autovac_active_now = active_autovacuum_workers(&observer).await;
+
+        // Drop HTTP keep-alive sockets, stop the server, close `momo_app` pool,
+        // and wait until every server backend has exited and flushed its stats.
+        drop(http);
+        server.shutdown().await;
+        wait_backends_gone(&observer, &app_name, Duration::from_secs(5)).await;
+        if autovac_active_now > 0 {
+            wait_autovacuum_idle(&observer, Duration::from_secs(5)).await;
+        }
+
+        let stats_after = snapshot_db_write_stats(&observer).await;
+        let audit_after: i64 = sqlx::query_scalar("SELECT count(*)::bigint FROM audit_log")
+            .fetch_one(&observer)
+            .await
+            .expect("audit_log after");
+        let outbox_after: i64 = sqlx::query_scalar("SELECT count(*)::bigint FROM outbox")
+            .fetch_one(&observer)
+            .await
+            .expect("outbox after");
+
+        let xid_delta = xid_after - xid_before;
+        let table_diffs = diff_table_writes(&stats_before.tables, &stats_after.tables);
+        let total_tuple_writes: i64 = table_diffs.iter().map(TableWriteDelta::total).sum();
+        let formatted_diffs = format_table_write_diffs(&table_diffs);
+        let autovac_delta = stats_after.autovac_ops - stats_before.autovac_ops;
+
+        assert_eq!(
+            opens_after - opens_before,
+            0,
+            "100 vault reads must perform 0 envelope decryptions"
+        );
+        assert_eq!(
+            probe_after - probe_before,
+            0,
+            "100 vault reads must perform 0 outbound provider HTTP calls"
+        );
+        assert!(
+            table_diffs.is_empty(),
+            "100 vault reads must perform 0 database tuple writes \
+             (total={total_tuple_writes:+}, xid_delta={xid_delta:+}); per-table diffs:\n\
+             {formatted_diffs}"
+        );
+        assert_eq!(audit_after - audit_before, 0, "0 audit rows written");
+        assert_eq!(outbox_after - outbox_before, 0, "0 outbox rows written");
+
+        if xid_delta == 0 {
+            measured_clean_xid = true;
+            break;
+        }
+
+        let autovac_interfered = autovac_delta > 0 || autovac_active_now > 0;
+        if autovac_interfered && attempt + 1 < MAX_XID_ATTEMPTS {
+            wait_autovacuum_idle(&observer, Duration::from_secs(5)).await;
+            continue;
+        }
+
+        panic!(
+            "100 vault reads must allocate 0 write transaction IDs \
+             (xid_delta={xid_delta:+}, autovac_delta={autovac_delta:+}, \
+             autovac_active={autovac_active_now}, attempt={}/{MAX_XID_ATTEMPTS}); \
+             per-table diffs:\n{formatted_diffs}",
+            attempt + 1
+        );
+    }
+    assert!(
+        measured_clean_xid,
+        "100 vault reads must complete with xid_delta == 0"
     );
-    assert_eq!(
-        probe.calls.load(Ordering::SeqCst),
-        0,
-        "100 vault reads must perform 0 outbound provider HTTP calls"
-    );
-    assert_eq!(
-        writes_after - writes_before,
-        0,
-        "100 vault reads must perform 0 database tuple writes"
-    );
-    assert_eq!(audit_after - audit_before, 0, "0 audit rows written");
-    assert_eq!(outbox_after - outbox_before, 0, "0 outbox rows written");
 
     let logs = String::from_utf8_lossy(&log_buf.lock().expect("log lock")).to_string();
     assert_no_secrets_or_fingerprints(&logs, std::slice::from_ref(&fp));
 
-    // Self-control (#6517): proving that appending a masked 4-char tail line to `logs`
+    // Self-control: proving that appending a masked 4-char tail line to `logs`
     // immediately turns this log check red.
     let poisoned_logs = format!("{logs}\n2026-12-07T00:00:00Z INFO vault_status tail=****r6w5\n");
     assert!(
@@ -1043,7 +1381,8 @@ async fn hundred_http_reads_perform_zero_decryptions_zero_http_zero_db_writes_an
         "poisoned log containing masked 4-char tail `r6w5` must fail the check"
     );
 
-    clear_global_provider_tables(&su).await;
+    clear_global_provider_tables(&observer).await;
+    observer.close().await;
 }
 
 async fn sqlstate_on_query(pool: &PgPool, sql: &str) -> Option<String> {
@@ -1076,6 +1415,7 @@ async fn probe_as_vault_ref_definer(su: &PgPool, sql: &str) -> Result<i64, Strin
 #[tokio::test]
 #[ignore = "needs an isolated PostgreSQL 18 (ADR-0228 로3 · #6517)"]
 async fn workspace_server_team_keys_definer_catalog_and_column_boundaries() {
+    let _lock = test_lock().await;
     ensure_schema_and_roles_pg_env();
     let su = superuser_pool().await;
     let app = momo_app_pool_with_max(8).await;
@@ -1405,6 +1745,8 @@ async fn workspace_server_team_keys_definer_catalog_and_column_boundaries() {
     );
 
     clear_global_provider_tables(&su).await;
+    su.close().await;
+    app.close().await;
 }
 
 /// Offline control (#6517 Acceptance #2): proves that `assert_no_secrets_or_fingerprints`
@@ -1466,4 +1808,55 @@ fn log_tail_guard_strips_uuids_and_catches_masked_four_char_tails_in_plain_logs(
         std::panic::catch_unwind(|| assert_no_secrets_or_fingerprints(leaked_json, &[])).is_err(),
         "JSON string containing masked 4-char tail `m7x4` must fail loudly"
     );
+}
+
+/// Offline control: per-table write diffing reports every mutated `schema.table`
+/// and each write kind (`ins`, `upd`, `del`) while ignoring unchanged tables.
+#[test]
+fn table_write_diff_reports_per_table_and_per_kind_deltas() {
+    let mut before = BTreeMap::new();
+    before.insert(
+        "public.member".to_string(),
+        TableWriteCounts {
+            ins: 3,
+            upd: 0,
+            del: 0,
+        },
+    );
+    before.insert(
+        "public.token".to_string(),
+        TableWriteCounts {
+            ins: 3,
+            upd: 0,
+            del: 0,
+        },
+    );
+
+    assert!(diff_table_writes(&before, &before).is_empty());
+    assert_eq!(format_table_write_diffs(&[]), "none");
+
+    let mut after = before.clone();
+    after.get_mut("public.token").expect("token").upd = 100;
+    after.insert(
+        "public.audit_log".to_string(),
+        TableWriteCounts {
+            ins: 2,
+            upd: 0,
+            del: 1,
+        },
+    );
+
+    let diffs = diff_table_writes(&before, &after);
+    assert_eq!(diffs.len(), 2);
+    assert_eq!(diffs[0].table, "public.audit_log");
+    assert_eq!((diffs[0].ins, diffs[0].upd, diffs[0].del), (2, 0, 1));
+    assert_eq!(diffs[0].total(), 3);
+    assert_eq!(diffs[1].table, "public.token");
+    assert_eq!((diffs[1].ins, diffs[1].upd, diffs[1].del), (0, 100, 0));
+    assert_eq!(diffs[1].total(), 100);
+
+    let formatted = format_table_write_diffs(&diffs);
+    assert!(formatted.contains("public.audit_log: ins=+2, upd=+0, del=+1 (total=+3)"));
+    assert!(formatted.contains("public.token: ins=+0, upd=+100, del=+0 (total=+100)"));
+    assert!(!formatted.contains("public.member"));
 }
