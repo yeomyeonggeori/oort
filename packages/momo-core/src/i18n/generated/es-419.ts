@@ -1096,6 +1096,96 @@ export const catalog: MessageCatalog = {
       "value": "Opciones de hora"
     }
   ],
+  "common.galleryTabs.attention": [
+    {
+      "type": 0,
+      "value": "Pestaña con punto de aviso"
+    }
+  ],
+  "common.galleryTabs.heading": [
+    {
+      "type": 0,
+      "value": "Pestañas con subrayado"
+    }
+  ],
+  "common.galleryTabs.hovered": [
+    {
+      "type": 0,
+      "value": "Pestaña con cursor"
+    }
+  ],
+  "common.galleryTabs.narrow320": [
+    {
+      "type": 0,
+      "value": "Ancho estrecho 320"
+    }
+  ],
+  "common.galleryTabs.narrow580": [
+    {
+      "type": 0,
+      "value": "Ancho estrecho 580"
+    }
+  ],
+  "common.galleryTabs.navLabel": [
+    {
+      "type": 0,
+      "value": "Muestra de pestañas de administración"
+    }
+  ],
+  "common.galleryTabs.selected": [
+    {
+      "type": 0,
+      "value": "Pestaña seleccionada"
+    }
+  ],
+  "common.galleryTabs.tabAgents": [
+    {
+      "type": 0,
+      "value": "Agentes"
+    }
+  ],
+  "common.galleryTabs.tabExternal": [
+    {
+      "type": 0,
+      "value": "Conexiones externas"
+    }
+  ],
+  "common.galleryTabs.tabMemory": [
+    {
+      "type": 0,
+      "value": "Memoria"
+    }
+  ],
+  "common.galleryTabs.tabModels": [
+    {
+      "type": 0,
+      "value": "Modelos y claves"
+    }
+  ],
+  "common.galleryTabs.tabOverview": [
+    {
+      "type": 0,
+      "value": "Resumen"
+    }
+  ],
+  "common.galleryTabs.tabPersonal": [
+    {
+      "type": 0,
+      "value": "Mis herramientas"
+    }
+  ],
+  "common.galleryTabs.trailing": [
+    {
+      "type": 0,
+      "value": "Pestaña al final"
+    }
+  ],
+  "common.tabs.needsAttention": [
+    {
+      "type": 0,
+      "value": "Requiere atención"
+    }
+  ],
   "connect.phoneSignIn.otherWorkspace": [
     {
       "type": 0,

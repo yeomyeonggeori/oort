@@ -529,6 +529,14 @@
   --spacing-icon-button: 34px;
   --spacing-card: 14px;
 
+  /* 관리 화면 한 줄 밑줄 탭의 기하 (시안 10 H1, ADR-0198 증보 3, #6488).
+   * 탭 높이 36은 리듬 스케일과 컨트롤 사다리(28/32/40) 어느 것도 아니고 입력 그릇
+   * (`--spacing-field`)과 다른 축이라 이름을 따로 둔다. 탭 이름 옆 「챙길 것」 점
+   * 지름 6은 리듬 스케일(4의 배수) 밖이며 온보딩 점(`--spacing-onboarding-dot`)과
+   * 다른 자리라 따로 이름을 준다. 손가락 기기의 44px 하한은 `underline-tab-height`가 진다. */
+  --spacing-tab: 36px;
+  --spacing-tab-dot: 6px;
+
   /* 첫 대화 채널의 코메토 띠 (#2818, ADR-0193 D7). 값은 온보딩 2.0 시안 D5
    * `.kband`에서 그대로 옮겼다: 코메토 52, 띠 버튼 높이 34. 온보딩 머리(72)·
    * 히어로(280)와 다른 자리라 따로 이름을 준다. 34는 --spacing-icon-button과
@@ -2670,6 +2678,7 @@
  * 데이터 속성이라 CSP 와 무관하다. `overscroll-behavior-x: contain` 은 끝까지 민 뒤의 가로
  * 제스처가 뒤로 가기가 되지 않게 한다. */
 @utility tray-strip {
+  --strip-fade: var(--spacing-4);
   overflow-x: auto;
   overflow-y: hidden;
   overscroll-behavior-x: contain;
@@ -2680,19 +2689,19 @@
   }
 
   &[data-fade="start"] {
-    mask-image: linear-gradient(to right, transparent, var(--ink) var(--spacing-4));
+    mask-image: linear-gradient(to right, transparent, var(--ink) var(--strip-fade));
   }
 
   &[data-fade="end"] {
-    mask-image: linear-gradient(to left, transparent, var(--ink) var(--spacing-4));
+    mask-image: linear-gradient(to left, transparent, var(--ink) var(--strip-fade));
   }
 
   &[data-fade="both"] {
     mask-image: linear-gradient(
       to right,
       transparent,
-      var(--ink) var(--spacing-4),
-      var(--ink) calc(100% - var(--spacing-4)),
+      var(--ink) var(--strip-fade),
+      var(--ink) calc(100% - var(--strip-fade)),
       transparent
     );
   }
@@ -3310,6 +3319,56 @@
     align-items: center;
     min-block-size: var(--touch-target);
     min-inline-size: var(--touch-target);
+  }
+}
+
+/* 관리 화면 한 줄 밑줄 탭(시안 10 H1, #6488). 포인터 기기에서는 폭이 580·320으로
+ * 좁아져도 시안 높이 36(`--spacing-tab`)을 지키고, 손가락 기기(`hover: none` ·
+ * `pointer: coarse`)에서만 44(`--tap-target`)까지 자란다. */
+@utility underline-tab-height {
+  min-block-size: var(--spacing-tab);
+
+  @media (hover: none), (pointer: coarse) {
+    min-block-size: var(--tap-target);
+  }
+}
+
+/* 한 줄 밑줄 탭의 가로 스크롤 줄(#6488). 좁은 폭에서 줄바꿈 없이 탭 줄만 가로로 민다.
+ * 스크롤바를 숨기는 대신 `tray-strip`(#5200)과 같은 `--strip-fade` 문법으로 넘치는 쪽
+ * 가장자리만 흐린다(`data-fade="start|end|both"`). 넘치지 않으면 속성을 찍지 않아 흐림이 0이다.
+ * 탭 사이는 좌우 안쪽 여백 12+12(24px), 줄 끝 구분선 둘레는 12+8+1+8+12(41px)가 비므로
+ * 어떤 자리에서 잘려도 그려진 탭 글자나 구분선에 흐림이 걸리도록 기존 간격 토큰의 합
+ * `calc(var(--spacing-8) + var(--spacing-4))`(48px)을 쓴다. `scroll-padding-inline`도 같은
+ * 변수를 읽어 초점·선택 노출이 흐림 폭까지 비켜 서게 맞춘다.
+ * `overscroll-behavior-x: contain`으로 끝까지 민 뒤의 제스처가 뒤로 가기로 새지 않게 한다. */
+@utility underline-tab-strip {
+  --strip-fade: calc(var(--spacing-8) + var(--spacing-4));
+  scroll-padding-inline: var(--strip-fade);
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  &[data-fade="start"] {
+    mask-image: linear-gradient(to right, transparent, var(--ink) var(--strip-fade));
+  }
+
+  &[data-fade="end"] {
+    mask-image: linear-gradient(to left, transparent, var(--ink) var(--strip-fade));
+  }
+
+  &[data-fade="both"] {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      var(--ink) var(--strip-fade),
+      var(--ink) calc(100% - var(--strip-fade)),
+      transparent
+    );
   }
 }
 
