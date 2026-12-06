@@ -61,6 +61,7 @@ import {
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {NoticeBlock, Screen} from '../design/atoms';
+import {useReportHeaderHeightValue, useTopBandClearance} from '../design/topBandInset';
 import {AppBackground} from '../design/background/AppBackground';
 import type {
   AiConnectLine,
@@ -442,6 +443,8 @@ export default function ConversationScreen({
   const [bannerInset, setBannerInset] = useState(0);
   const insets = useSafeAreaInsets();
   const [measuredHeaderHeight, setHeaderHeight] = useState<number>(CONV.headHeight,);
+  useReportHeaderHeightValue(measuredHeaderHeight);
+  const topBandClearance = useTopBandClearance();
   const headerInset = insets.top + measuredHeaderHeight;
   const onHeaderLayout = useCallback((event: LayoutChangeEvent) => {
     setHeaderHeight(event.nativeEvent.layout.height - insets.top);
@@ -2457,8 +2460,8 @@ export default function ConversationScreen({
               // 마지막 행 → 알약 간격이 같은 공기를 두 번 센다. 근거와 산수는 `CONV.listPillGap`.
               tailGap={CONV.conversationTail}
               headerContent={topNotice}
-              contentTopInset={headerInset}
-              topPillInset={headerInset + bannerInset}
+              contentTopInset={headerInset + topBandClearance}
+              topPillInset={headerInset + bannerInset + topBandClearance}
               // 위 「안읽음으로」·아래 「최신으로」 (#1892). 위 필의 N 은 위의
               // 동결 스냅샷(`unreadCount`) 그대로다 — 구분선과 같은 수.
               jumpPills
@@ -2634,7 +2637,7 @@ export default function ConversationScreen({
           directory={directory}
           selfMemberId={member.id}
           isDm={isDirectConversation(channel?.kind)}
-          topInset={headerInset}
+          topInset={headerInset + topBandClearance}
           nowMs={nowMs}
           onSearchAll={onOpenSearch}
           recentScope={recentScope}

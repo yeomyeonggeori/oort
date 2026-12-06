@@ -1030,6 +1030,12 @@ export const catalog: MessageCatalog = {
       "value": "批准后会获取一次图片，检查后登记到团队素材库。"
     }
   ],
+  "huddles.bar.connecting": [
+    {
+      "type": 0,
+      "value": "连接中"
+    }
+  ],
   "huddles.control.live": [
     {
       "type": 0,
@@ -1063,6 +1069,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "与群语音快捷键冲突的已保存快捷键已恢复为默认按键。"
+    }
+  ],
+  "mobile.huddleBand.cancel": [
+    {
+      "type": 0,
+      "value": "取消"
     }
   ],
   "settings.appearance.jumpBackdrop": [

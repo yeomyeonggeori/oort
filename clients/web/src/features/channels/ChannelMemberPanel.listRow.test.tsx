@@ -135,6 +135,16 @@ async function settle() {
   }
 }
 
+/** 따로 불러오는 값(에이전트 생존 낱말)이 화면에 설 때까지 기다린다. 느린 기계에서는 마이크로태스크 몇 번으로
+ * 모자라서, 조건이 설 때까지 짧게 돌며 본다(상한 1초). 조건이 끝내 서지 않으면 그대로 돌아가 단정이 진다. */
+async function settleUntil(done: () => boolean) {
+  for (let i = 0; i < 100 && !done(); i += 1) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+  }
+}
+
 async function mountAndOpen(status: "ready" | "loading" = "ready", members = MEMBERS) {
   const session: SessionContextValue = {
     session: {
@@ -205,6 +215,7 @@ describe("ChannelMemberPanel (#5800): 공용 목록 줄(StaticListRow) · 영어
     // 영어 화면에 국면·생존·접속 낱말을 포함해 한글이 0건
     expect(panel.textContent ?? "").not.toMatch(/[가-힣]/);
     expect(panel.textContent).toContain("Working");
+    await settleUntil(() => (panel.textContent ?? "").includes("Alive · Idle"));
     expect(panel.textContent).toContain("Alive · Idle");
     expect(panel.textContent).toContain("Away");
     for (const sr of panel.querySelectorAll(".sr-only")) {

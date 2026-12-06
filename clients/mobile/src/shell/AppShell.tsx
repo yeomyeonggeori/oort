@@ -1,4 +1,13 @@
 import {ExpressionProvider} from '../features/expressions/ExpressionProvider';
+import {BAND} from '../features/huddle/HuddleBand';
+import {
+  HuddleHost,
+  huddleBandClearance,
+  huddleTopHostShown,
+} from '../features/huddle/HuddleHost';
+import {HuddleRoot} from '../features/huddle/HuddleRoot';
+import {useOptionalHuddleCall} from '../features/huddle/huddleCallSession';
+import {CONV} from '../features/conversation/convDesign';
 import type {Member} from '@momo/core/lib/api';
 import {canCreateChannelNow} from '@momo/core/features/channels/model';
 import {memberFor} from '@momo/core/features/workspace/directory';
@@ -14,6 +23,7 @@ import React, {
 } from 'react';
 import {Animated, StyleSheet, View} from 'react-native';
 import {LiquidGlassAllowed} from '../design/glass';
+import {TopBandInsetProvider, TopBandSurfaceScope} from '../design/topBandInset';
 import {EASE_OUT, TAB_FADE_MS} from '../design/motion';
 import {useReduceMotionRef} from '../lib/useReduceMotion';
 import type {Palette} from '../design/tokens';
@@ -128,7 +138,12 @@ export default function AppShell({member}: {member: Member}): React.JSX.Element 
     <SessionProvider member={member}>
       <PushProvider>
         <RealtimeProvider>
-          <ExpressionProvider><Shell /></ExpressionProvider>
+          <ExpressionProvider>
+            {/* 허들 통화 하나의 수명은 셸이 진다(#2768). 통화 런타임이 없는 판(1단계)에서는 아무것도 그리지 않는다. */}
+            <HuddleRoot>
+              <Shell />
+            </HuddleRoot>
+          </ExpressionProvider>
           {/* iOS 공유 시트가 떠 있는 동안(과 막 걷힌 직후) 뒤 화면으로 새는 터치를 삼킨다 — 시트를 닫는 탭이 시트 뒤의 줄·단추를 누르지 않게(#5207). 평소엔 아무것도 그리지 않는다. */}
           <ShareSheetTouchShield />
           {/* M3 알림 미리 안내(#2820). 권한이 아직 안 물어졌을 때만 셸 위에 선다. */}
@@ -454,7 +469,22 @@ export function Shell({
     if (covered) setCreate(open => (open === 'menu' ? null : open));
   }, [covered]);
 
+  const huddle = useOptionalHuddleCall();
+  const [headerHeights, setHeaderHeights] = useState<Record<string, number>>({});
+  const onSurfaceHeaderHeight = useCallback((surfaceId: string, height: number) => {
+    setHeaderHeights(prev => (prev[surfaceId] === height ? prev : {...prev, [surfaceId]: height}));
+  }, []);
+  const [bandHeight, setBandHeight] = useState<number>(BAND.height);
+  const activeSurface = activeHuddleSurface(nav);
+  const activeHeaderHeight = headerHeights[activeSurface] ?? CONV.headHeight;
+  const bandShown = huddleTopHostShown(huddle, openedChannelId);
+  const bandClearance = huddleBandClearance(bandShown, bandHeight);
+
   return (
+    <TopBandInsetProvider
+      activeSurface={activeSurface}
+      clearance={bandClearance}
+      onHeaderHeight={onSurfaceHeaderHeight}>
     <Canvas>
       {/* Renders nothing. Mounted in the SHELL rather than in either surface
           that reads it (goal RN-T2), because the value of a 작업 중 badge is
@@ -482,43 +512,49 @@ export function Shell({
       <TabBarClearanceProvider>
         <View style={styles.tabBody} {...coveredProps(covered)} testID="shell-tab-body">
           <TabPane active={nav.tab === 'home'}>
-            <SidebarScreen
-              active={nav.tab === 'home'}
-              openChannelId={nav.conversation?.channelId ?? null}
-              onOpenConversation={onOpenConversation}
-              onOpenSearch={onOpenSearch}
-              onOpenAgentList={onOpenAgentList}
-              onOpenChannelBrowse={onOpenChannelBrowse}
-              onOpenWorkList={onOpenWorkList}
-              onOpenSettings={onOpenSettings}
-              onChannelLeft={onChannelLeft}
-              onDmLeftReceipt={setDmLeftReceipt}
-              dmLeftReceipt={dmLeftReceipt}
-              onDismissDmLeftReceipt={dismissDmLeftReceipt}
-              notificationNotice={tapRouting.notice}
-              onDismissNotificationNotice={tapRouting.dismissNotice}
-            />
+            <TopBandSurfaceScope surfaceId="tab:home">
+              <SidebarScreen
+                active={nav.tab === 'home'}
+                openChannelId={nav.conversation?.channelId ?? null}
+                onOpenConversation={onOpenConversation}
+                onOpenSearch={onOpenSearch}
+                onOpenAgentList={onOpenAgentList}
+                onOpenChannelBrowse={onOpenChannelBrowse}
+                onOpenWorkList={onOpenWorkList}
+                onOpenSettings={onOpenSettings}
+                onChannelLeft={onChannelLeft}
+                onDmLeftReceipt={setDmLeftReceipt}
+                dmLeftReceipt={dmLeftReceipt}
+                onDismissDmLeftReceipt={dismissDmLeftReceipt}
+                notificationNotice={tapRouting.notice}
+                onDismissNotificationNotice={tapRouting.dismissNotice}
+              />
+            </TopBandSurfaceScope>
           </TabPane>
           <TabPane active={nav.tab === 'inbox'}>
-            {/* 숨김은 언마운트가 아니다 (goal RN-B4d / #1020). 탭을 여는 것이 마운트가
-                아니므로 react-query 에는 재조회를 걸 계기가 없고, 그래서 승인이
-                도착해도 인박스는 「지금 결정할 일이 없습니다」를 유지했다. 보이게 된
-                그 순간을 화면에 말해 준다. */}
-            <InboxScreen
-              active={nav.tab === 'inbox'}
-              onOpenConversation={onOpenConversation}
-            />
+            <TopBandSurfaceScope surfaceId="tab:inbox">
+              {/* 숨김은 언마운트가 아니다 (goal RN-B4d / #1020). 탭을 여는 것이 마운트가
+                  아니므로 react-query 에는 재조회를 걸 계기가 없고, 그래서 승인이
+                  도착해도 인박스는 「지금 결정할 일이 없습니다」를 유지했다. 보이게 된
+                  그 순간을 화면에 말해 준다. */}
+              <InboxScreen
+                active={nav.tab === 'inbox'}
+                onOpenConversation={onOpenConversation}
+              />
+            </TopBandSurfaceScope>
           </TabPane>
           {visited.current.has('search') ? (
             <TabPane active={nav.tab === 'search'} fadeOnMount>
-              {/* 씨앗이 바뀌면 새로 세운다: 검색 화면은 자기 입력을 들고 있어서,
-                  사이드바가 넘긴 새 검색어는 새 화면으로만 들어간다. */}
-              <SearchScreen
-                key={nav.searchSeed?.seq ?? 0}
-                initialQuery={nav.searchSeed?.initialQuery ?? ''}
-                onOpenResult={onOpenConversation}
-                onClose={onCloseSearch}
-              />
+              <TopBandSurfaceScope surfaceId="tab:search">
+                {/* 씨앗이 바뀌면 새로 세운다: 검색 화면은 자기 입력을 들고 있어서,
+                    사이드바가 넘긴 새 검색어는 새 화면으로만 들어간다. */}
+                <SearchScreen
+                  key={nav.searchSeed?.seq ?? 0}
+                  initialQuery={nav.searchSeed?.initialQuery ?? ''}
+                  onOpenResult={onOpenConversation}
+                  onClose={onCloseSearch}
+                />
+              </TopBandSurfaceScope>
             </TabPane>
           ) : null}
         </View>
@@ -570,14 +606,16 @@ export function Shell({
           style={[styles.overlay, !nav.workList && styles.hidden]}
           onBack={onBack}
           testID="work-list-pane">
-          {/* ADR-0202 D6: 결과 중심 「작업」 한 화면(내 것 / 팀 전체). 옛 팀 보드 판
-              (`TeamBoardScreen`)은 코드로 남는다. */}
-          <WorkJobsScreen
-            active={nav.workList && nav.workSession === null}
-            onOpenConversation={onOpenConversation}
-            onOpenAgentSession={workConsole ? onOpenWorkSession : undefined}
-            onBack={onBack}
-          />
+          <TopBandSurfaceScope surfaceId="layer:workList">
+            {/* ADR-0202 D6: 결과 중심 「작업」 한 화면(내 것 / 팀 전체). 옛 팀 보드 판
+                (`TeamBoardScreen`)은 코드로 남는다. */}
+            <WorkJobsScreen
+              active={nav.workList && nav.workSession === null}
+              onOpenConversation={onOpenConversation}
+              onOpenAgentSession={workConsole ? onOpenWorkSession : undefined}
+              onBack={onBack}
+            />
+          </TopBandSurfaceScope>
         </EdgeSwipeBack>
       ) : null}
 
@@ -589,12 +627,14 @@ export function Shell({
           style={[styles.overlay, !nav.agentList && styles.hidden]}
           onBack={onBack}
           testID="agent-list-pane">
-          <AgentsScreen
-            active={nav.agentList && nav.agent === null && nav.hosted === null}
-            onOpenAgent={onOpenAgent}
-            onOpenHostedList={onOpenHostedList}
-            onBack={onBack}
-          />
+          <TopBandSurfaceScope surfaceId="layer:agentList">
+            <AgentsScreen
+              active={nav.agentList && nav.agent === null && nav.hosted === null}
+              onOpenAgent={onOpenAgent}
+              onOpenHostedList={onOpenHostedList}
+              onBack={onBack}
+            />
+          </TopBandSurfaceScope>
         </EdgeSwipeBack>
       ) : null}
 
@@ -609,12 +649,14 @@ export function Shell({
           style={styles.overlay}
           onBack={onBack}
           testID="agent-detail-pane">
-          <AgentDetailScreen
-            agent={nav.agent}
-            onBack={onBack}
-            onOpenConversation={onOpenConversation}
-            onDelegateWork={onDelegateWork}
-          />
+          <TopBandSurfaceScope surfaceId="layer:agent">
+            <AgentDetailScreen
+              agent={nav.agent}
+              onBack={onBack}
+              onOpenConversation={onOpenConversation}
+              onDelegateWork={onDelegateWork}
+            />
+          </TopBandSurfaceScope>
         </EdgeSwipeBack>
       ) : null}
 
@@ -627,13 +669,15 @@ export function Shell({
           style={styles.overlay}
           onBack={onBack}
           testID="work-detail-pane">
+          <TopBandSurfaceScope surfaceId="layer:workSession">
             <WorkSessionDetailScreen
               active={nav.conversation === null}
               sessionId={nav.workSession.sessionId}
               permissionLanding={nav.workSession.permission}
-            onBack={onBack}
-            onOpenConversation={onOpenConversation}
-          />
+              onBack={onBack}
+              onOpenConversation={onOpenConversation}
+            />
+          </TopBandSurfaceScope>
         </EdgeSwipeBack>
       ) : null}
 
@@ -646,11 +690,13 @@ export function Shell({
           style={styles.overlay}
           onBack={onBack}
           testID="hosted-list-pane">
-          <HostedConnectionsScreen
-            active={nav.hosted.kind === 'list'}
-            onBack={onBack}
-            onOpenConnection={onOpenHostedConnection}
-          />
+          <TopBandSurfaceScope surfaceId="layer:hostedList">
+            <HostedConnectionsScreen
+              active={nav.hosted.kind === 'list'}
+              onBack={onBack}
+              onOpenConnection={onOpenHostedConnection}
+            />
+          </TopBandSurfaceScope>
         </EdgeSwipeBack>
       ) : null}
 
@@ -660,10 +706,12 @@ export function Shell({
           style={styles.overlay}
           onBack={onBack}
           testID="hosted-detail-pane">
-          <HostedConnectionDetailScreen
-            connection={nav.hosted.connection}
-            onBack={onBack}
-          />
+          <TopBandSurfaceScope surfaceId="layer:hostedDetail">
+            <HostedConnectionDetailScreen
+              connection={nav.hosted.connection}
+              onBack={onBack}
+            />
+          </TopBandSurfaceScope>
         </EdgeSwipeBack>
       ) : null}
 
@@ -675,11 +723,13 @@ export function Shell({
           style={styles.overlay}
           onBack={onBack}
           testID="apps-list-pane">
-          <AppsScreen
-            active={nav.apps.kind === 'list'}
-            onBack={onBack}
-            onOpenApp={onOpenApp}
-          />
+          <TopBandSurfaceScope surfaceId="layer:appsList">
+            <AppsScreen
+              active={nav.apps.kind === 'list'}
+              onBack={onBack}
+              onOpenApp={onOpenApp}
+            />
+          </TopBandSurfaceScope>
         </EdgeSwipeBack>
       ) : null}
 
@@ -689,11 +739,13 @@ export function Shell({
           style={styles.overlay}
           onBack={onBack}
           testID="apps-detail-pane">
-          <AppDetailScreen
-            pluginId={nav.apps.pluginId}
-            name={nav.apps.name}
-            onBack={onBack}
-          />
+          <TopBandSurfaceScope surfaceId="layer:appsDetail">
+            <AppDetailScreen
+              pluginId={nav.apps.pluginId}
+              name={nav.apps.name}
+              onBack={onBack}
+            />
+          </TopBandSurfaceScope>
         </EdgeSwipeBack>
       ) : null}
 
@@ -746,26 +798,28 @@ export function Shell({
           style={styles.overlay}
           onBack={onBack}
           testID="conversation-pane">
-          <ConversationScreen
-            channelId={nav.conversation.channelId}
-            title={nav.conversation.title}
-            anchor={nav.conversation.anchor}
-            notification={nav.conversation.notification}
-            onBack={onBack}
-            // ADE 관제 목록의 카드가 자기 채널로 확대되는 길 (이슈 1137). 셸의
-            // 같은 액션이라 뒤로가기는 여전히 한 겹씩 벗겨진다.
-            onOpenConversation={onOpenConversation}
-            onOpenAgent={onOpenAgent}
-            onDelegateWork={onDelegateWork}
-            onAskMac={onAskMacFromConversation}
-            // 대화의 이 길은 개인 에이전트를 부른 직후 그 세션으로 가는 것 하나다(`usePersonalAgentCall`) — 보낸 직후와 같다.
-            onOpenWorkSession={onEnterWorkSession}
-            onOpenWorkList={onOpenWorkList}
-            onOpenSettings={onOpenSettingsFromConversation}
-            // 대화 안 검색의 「모든 대화에서 ›」(#5384): 같은 말로 검색 탭을 연다.
-            onOpenSearch={onOpenSearch}
-            onDmLeftReceipt={setDmLeftReceipt}
-          />
+          <TopBandSurfaceScope surfaceId="layer:conversation">
+            <ConversationScreen
+              channelId={nav.conversation.channelId}
+              title={nav.conversation.title}
+              anchor={nav.conversation.anchor}
+              notification={nav.conversation.notification}
+              onBack={onBack}
+              // ADE 관제 목록의 카드가 자기 채널로 확대되는 길 (이슈 1137). 셸의
+              // 같은 액션이라 뒤로가기는 여전히 한 겹씩 벗겨진다.
+              onOpenConversation={onOpenConversation}
+              onOpenAgent={onOpenAgent}
+              onDelegateWork={onDelegateWork}
+              onAskMac={onAskMacFromConversation}
+              // 대화의 이 길은 개인 에이전트를 부른 직후 그 세션으로 가는 것 하나다(`usePersonalAgentCall`) — 보낸 직후와 같다.
+              onOpenWorkSession={onEnterWorkSession}
+              onOpenWorkList={onOpenWorkList}
+              onOpenSettings={onOpenSettingsFromConversation}
+              // 대화 안 검색의 「모든 대화에서 ›」(#5384): 같은 말로 검색 탭을 연다.
+              onOpenSearch={onOpenSearch}
+              onDmLeftReceipt={setDmLeftReceipt}
+            />
+          </TopBandSurfaceScope>
         </EdgeSwipeBack>
       ) : null}
 
@@ -831,13 +885,38 @@ export function Shell({
           onSubmitted={() => dispatch({type: 'openWorkList'})}
         />
       ) : null}
+      {/* 통화 띠 · 통화 화면 · 소리 나갈 곳 시트(#2768, 시안 19 U4). 허들 공급자가 없거나 런타임이 없으면 아무것도 그리지 않는다. */}
+      <HuddleHost
+        openChannelId={openedChannelId}
+        selfMemberId={member.id}
+        directory={directoryQuery.directory}
+        onOpenChannel={onOpenConversation}
+        headerHeight={activeHeaderHeight}
+        onBandHeightChange={setBandHeight}
+      />
       {/* 업데이트 뒤 처음 열 때 「업데이트 소식」을 한 번 올린다(#4937). 셸이 한가할 때만(층·다른 시트가 없을 때) 선다. */}
       <ReleaseNotesLaunchHost
         idle={!covered && create === null && !ai && !askMac && delegate === null}
         onOpenDetails={onOpenReleaseNotes}
       />
     </Canvas>
+    </TopBandInsetProvider>
   );
+}
+
+/** 셸에서 지금 맨 위에 서 있는 화면의 이름 — 그 화면의 측정된 머리 높이를 통화 띠에 넘긴다(#2768 H1). */
+export function activeHuddleSurface(nav: typeof INITIAL_NAV): string {
+  if (nav.conversation !== null) return 'layer:conversation';
+  if (nav.channelPreview !== null) return 'layer:channelPreview';
+  if (nav.channelBrowse !== null) return 'layer:channelBrowse';
+  if (nav.apps !== null) return nav.apps.kind === 'detail' ? 'layer:appsDetail' : 'layer:appsList';
+  if (nav.hosted !== null) return nav.hosted.kind === 'detail' ? 'layer:hostedDetail' : 'layer:hostedList';
+  if (nav.workSession !== null) return 'layer:workSession';
+  if (nav.agent !== null) return 'layer:agent';
+  if (nav.agentList) return 'layer:agentList';
+  if (nav.workList) return 'layer:workList';
+  if (nav.settings) return 'layer:settings';
+  return `tab:${nav.tab}`;
 }
 
 /**

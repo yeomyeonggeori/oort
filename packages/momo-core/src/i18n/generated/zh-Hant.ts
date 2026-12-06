@@ -1030,6 +1030,12 @@ export const catalog: MessageCatalog = {
       "value": "核准後會取得一次圖片，檢查後登記到團隊素材庫。"
     }
   ],
+  "huddles.bar.connecting": [
+    {
+      "type": 0,
+      "value": "連線中"
+    }
+  ],
   "huddles.control.live": [
     {
       "type": 0,
@@ -1063,6 +1069,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "與群語音快速鍵衝突的已儲存快速鍵已恢復為預設按鍵。"
+    }
+  ],
+  "mobile.huddleBand.cancel": [
+    {
+      "type": 0,
+      "value": "取消"
     }
   ],
   "settings.appearance.jumpBackdrop": [
