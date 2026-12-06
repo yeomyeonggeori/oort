@@ -34,6 +34,42 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "auth.signIn.defaultWorkspaceHint": [
+    {
+      "type": 0,
+      "value": "Saisissez le nom ou l'identifiant de l'espace de travail. Laissez vide pour vous connecter à l'espace par défaut."
+    }
+  ],
+  "auth.signIn.invalidCredentials": [
+    {
+      "type": 0,
+      "value": "L'adresse e-mail, le mot de passe ou l'espace de travail ne correspond pas."
+    }
+  ],
+  "auth.signIn.tooManyAttempts": [
+    {
+      "type": 0,
+      "value": "Trop de tentatives. Réessayez dans un instant."
+    }
+  ],
+  "auth.signIn.workspaceId": [
+    {
+      "type": 0,
+      "value": "Nom ou identifiant de l'espace de travail"
+    }
+  ],
+  "auth.signIn.workspaceIdFormat": [
+    {
+      "type": 0,
+      "value": "Ce n'est pas un nom ni un identifiant d'espace de travail valide. Laissez vide pour vous connecter à l'espace par défaut."
+    }
+  ],
+  "auth.signIn.workspacePlaceholder": [
+    {
+      "type": 0,
+      "value": "Ex. : my-team ou identifiant de l'espace de travail"
+    }
+  ],
   "channels.browse.clearSearch": [
     {
       "type": 0,
@@ -1054,6 +1090,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Liste des heures"
+    }
+  ],
+  "connect.phoneSignIn.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "Autre espace de travail"
     }
   ],
   "directory.lifecycle.suspendHint": [

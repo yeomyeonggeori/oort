@@ -4010,13 +4010,13 @@ export const catalog: MessageCatalog = {
   "auth.signIn.defaultWorkspaceHint": [
     {
       "type": 0,
-      "value": "비워 두면 기본 워크스페이스로 연결합니다."
+      "value": "워크스페이스 이름 또는 ID를 넣어요. 비워 두면 기본 워크스페이스로 연결해요."
     }
   ],
   "auth.signIn.invalidCredentials": [
     {
       "type": 0,
-      "value": "이메일 또는 비밀번호가 맞지 않습니다."
+      "value": "이메일, 비밀번호, 워크스페이스 가운데 맞지 않는 것이 있어요."
     }
   ],
   "auth.signIn.link": [
@@ -4059,6 +4059,12 @@ export const catalog: MessageCatalog = {
       "value": "이 계정은 이용 정지되어 로그인할 수 없습니다. 워크스페이스 관리자에게 문의하세요."
     }
   ],
+  "auth.signIn.tooManyAttempts": [
+    {
+      "type": 0,
+      "value": "시도가 너무 많아요. 잠시 뒤에 다시 해 보세요."
+    }
+  ],
   "auth.signIn.unmapped": [
     {
       "type": 0,
@@ -4090,19 +4096,25 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceId": [
     {
       "type": 0,
-      "value": "워크스페이스 ID"
+      "value": "워크스페이스 이름 또는 ID"
     }
   ],
   "auth.signIn.workspaceIdFormat": [
     {
       "type": 0,
-      "value": "워크스페이스 ID 형식이 아닙니다. 비워 두면 기본 워크스페이스로 연결합니다."
+      "value": "워크스페이스 이름 또는 ID 형식이 아니에요. 비워 두면 기본 워크스페이스로 연결해요."
     }
   ],
   "auth.signIn.workspaceIdOnceNotice": [
     {
       "type": 0,
       "value": "이 화면을 벗어나면 ID를 다시 볼 수 없으니 지금 복사해 두세요."
+    }
+  ],
+  "auth.signIn.workspacePlaceholder": [
+    {
+      "type": 0,
+      "value": "예: my-team 또는 워크스페이스 ID"
     }
   ],
   "blocked.addMemberLater.offline": [
@@ -9464,6 +9476,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "팀 서버 주소로 로그인해요."
+    }
+  ],
+  "connect.phoneSignIn.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "다른 워크스페이스"
     }
   ],
   "connect.phoneSignIn.requestAddress": [

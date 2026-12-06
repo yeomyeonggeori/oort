@@ -13,6 +13,42 @@ export const catalog: MessageCatalog = {
       "value": " 个快捷键"
     }
   ],
+  "auth.signIn.defaultWorkspaceHint": [
+    {
+      "type": 0,
+      "value": "输入工作区名称或 ID。留空将连接到默认工作区。"
+    }
+  ],
+  "auth.signIn.invalidCredentials": [
+    {
+      "type": 0,
+      "value": "邮箱、密码或工作区不匹配。"
+    }
+  ],
+  "auth.signIn.tooManyAttempts": [
+    {
+      "type": 0,
+      "value": "尝试次数过多。请稍后再试。"
+    }
+  ],
+  "auth.signIn.workspaceId": [
+    {
+      "type": 0,
+      "value": "工作区名称或 ID"
+    }
+  ],
+  "auth.signIn.workspaceIdFormat": [
+    {
+      "type": 0,
+      "value": "这不是有效的工作区名称或 ID 格式。留空将连接到默认工作区。"
+    }
+  ],
+  "auth.signIn.workspacePlaceholder": [
+    {
+      "type": 0,
+      "value": "例如：my-team 或工作区 ID"
+    }
+  ],
   "channels.browse.clearSearch": [
     {
       "type": 0,
@@ -962,6 +998,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "时间列表"
+    }
+  ],
+  "connect.phoneSignIn.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "其他工作区"
     }
   ],
   "directory.lifecycle.suspendHint": [

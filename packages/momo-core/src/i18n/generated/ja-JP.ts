@@ -17,6 +17,42 @@ export const catalog: MessageCatalog = {
       "value": "件"
     }
   ],
+  "auth.signIn.defaultWorkspaceHint": [
+    {
+      "type": 0,
+      "value": "ワークスペース名またはIDを入力します。空のままにすると既定のワークスペースに接続します。"
+    }
+  ],
+  "auth.signIn.invalidCredentials": [
+    {
+      "type": 0,
+      "value": "メールアドレス、パスワード、またはワークスペースが一致しません。"
+    }
+  ],
+  "auth.signIn.tooManyAttempts": [
+    {
+      "type": 0,
+      "value": "試行回数が多すぎます。しばらくしてからもう一度お試しください。"
+    }
+  ],
+  "auth.signIn.workspaceId": [
+    {
+      "type": 0,
+      "value": "ワークスペース名またはID"
+    }
+  ],
+  "auth.signIn.workspaceIdFormat": [
+    {
+      "type": 0,
+      "value": "ワークスペース名またはIDの形式ではありません。空のままにすると既定のワークスペースに接続します。"
+    }
+  ],
+  "auth.signIn.workspacePlaceholder": [
+    {
+      "type": 0,
+      "value": "例: my-team またはワークスペースID"
+    }
+  ],
   "channels.browse.clearSearch": [
     {
       "type": 0,
@@ -958,6 +994,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "時刻の一覧"
+    }
+  ],
+  "connect.phoneSignIn.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "別のワークスペース"
     }
   ],
   "directory.lifecycle.suspendHint": [

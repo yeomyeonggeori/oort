@@ -4524,13 +4524,13 @@ export const catalog: MessageCatalog = {
   "auth.signIn.defaultWorkspaceHint": [
     {
       "type": 0,
-      "value": "Leave this blank to connect to the default workspace."
+      "value": "Enter a workspace name or ID. Leave this blank to connect to the default workspace."
     }
   ],
   "auth.signIn.invalidCredentials": [
     {
       "type": 0,
-      "value": "Incorrect email or password."
+      "value": "Your email, password, or workspace doesn't match."
     }
   ],
   "auth.signIn.link": [
@@ -4573,6 +4573,12 @@ export const catalog: MessageCatalog = {
       "value": "Access to this account is suspended. Contact a workspace admin."
     }
   ],
+  "auth.signIn.tooManyAttempts": [
+    {
+      "type": 0,
+      "value": "Too many attempts. Try again in a moment."
+    }
+  ],
   "auth.signIn.unmapped": [
     {
       "type": 0,
@@ -4604,19 +4610,25 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceId": [
     {
       "type": 0,
-      "value": "Workspace ID"
+      "value": "Workspace name or ID"
     }
   ],
   "auth.signIn.workspaceIdFormat": [
     {
       "type": 0,
-      "value": "That isn't a workspace ID. Leave it empty to connect to the default workspace."
+      "value": "That isn't a valid workspace name or ID. Leave it empty to connect to the default workspace."
     }
   ],
   "auth.signIn.workspaceIdOnceNotice": [
     {
       "type": 0,
       "value": "Copy the ID now. You won't be able to see it again after leaving this screen."
+    }
+  ],
+  "auth.signIn.workspacePlaceholder": [
+    {
+      "type": 0,
+      "value": "e.g. my-team or workspace ID"
     }
   ],
   "blocked.addMemberLater.offline": [
@@ -10789,6 +10801,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Sign in with your team’s server address."
+    }
+  ],
+  "connect.phoneSignIn.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "Another workspace"
     }
   ],
   "connect.phoneSignIn.requestAddress": [
