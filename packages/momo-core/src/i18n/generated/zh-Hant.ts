@@ -2,6 +2,12 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "app.shortcutHelp.empty": [
+    {
+      "type": 0,
+      "value": "沒有符合的快捷鍵"
+    }
+  ],
   "app.shortcutHelp.resultCount": [
     {
       "type": 2,

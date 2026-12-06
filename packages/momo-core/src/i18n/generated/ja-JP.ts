@@ -2,6 +2,12 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "app.shortcutHelp.empty": [
+    {
+      "type": 0,
+      "value": "一致するショートカットがありません"
+    }
+  ],
   "app.shortcutHelp.resultCount": [
     {
       "type": 0,
