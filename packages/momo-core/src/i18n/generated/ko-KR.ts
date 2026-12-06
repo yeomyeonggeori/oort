@@ -16552,6 +16552,498 @@ export const catalog: MessageCatalog = {
       "value": "2자 이상 입력하면 찾기 시작해요."
     }
   ],
+  "mobile.huddleBand.alone": [
+    {
+      "type": 1,
+      "value": "elapsed"
+    },
+    {
+      "type": 0,
+      "value": " · 혼자 있어요"
+    }
+  ],
+  "mobile.huddleBand.cancel": [
+    {
+      "type": 0,
+      "value": "취소"
+    }
+  ],
+  "mobile.huddleBand.connectingHint": [
+    {
+      "type": 0,
+      "value": "아직 소리가 없어요. 취소할 수 있어요."
+    }
+  ],
+  "mobile.huddleBand.listenHint": [
+    {
+      "type": 0,
+      "value": "듣기는 돼요. 마이크는 설정에서 허용해요."
+    }
+  ],
+  "mobile.huddleBand.lost": [
+    {
+      "type": 0,
+      "value": "연결이 끊겼어요"
+    }
+  ],
+  "mobile.huddleBand.meta": [
+    {
+      "type": 1,
+      "value": "elapsed"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명"
+    }
+  ],
+  "mobile.huddleBand.openCall": [
+    {
+      "type": 0,
+      "value": "통화 화면 열기"
+    }
+  ],
+  "mobile.huddleBand.reconnectingHint": [
+    {
+      "type": 0,
+      "value": "15초 동안 저절로 다시 붙어요."
+    }
+  ],
+  "mobile.huddleBand.rejoin": [
+    {
+      "type": 0,
+      "value": "다시 참가"
+    }
+  ],
+  "mobile.huddleCall.channelTile": [
+    {
+      "type": 0,
+      "value": "채널 보기"
+    }
+  ],
+  "mobile.huddleCall.collapse": [
+    {
+      "type": 0,
+      "value": "통화 화면 접기"
+    }
+  ],
+  "mobile.huddleCall.faceMicOff": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 마이크 꺼짐"
+    }
+  ],
+  "mobile.huddleCall.faceSelf": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 나"
+    }
+  ],
+  "mobile.huddleCall.faceSelfMicOff": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 나, 마이크 꺼짐"
+    }
+  ],
+  "mobile.huddleCall.faceSelfSpeaking": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 나, 말하는 중"
+    }
+  ],
+  "mobile.huddleCall.faceSpeaking": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 말하는 중"
+    }
+  ],
+  "mobile.huddleCall.leaveTile": [
+    {
+      "type": 0,
+      "value": "나가기"
+    }
+  ],
+  "mobile.huddleCall.me": [
+    {
+      "type": 0,
+      "value": "나"
+    }
+  ],
+  "mobile.huddleCall.micOff": [
+    {
+      "type": 0,
+      "value": "마이크 꺼짐"
+    }
+  ],
+  "mobile.huddleCall.micTile": [
+    {
+      "type": 0,
+      "value": "마이크"
+    }
+  ],
+  "mobile.huddleCall.mySound": [
+    {
+      "type": 0,
+      "value": "내 소리"
+    }
+  ],
+  "mobile.huddleCall.nameSelf": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · 나"
+    }
+  ],
+  "mobile.huddleCall.soundA11y": [
+    {
+      "type": 0,
+      "value": "소리, "
+    },
+    {
+      "type": 1,
+      "value": "route"
+    }
+  ],
+  "mobile.huddleCall.soundTile": [
+    {
+      "type": 0,
+      "value": "소리"
+    }
+  ],
+  "mobile.huddleCall.speaking": [
+    {
+      "type": 0,
+      "value": "말하는 중"
+    }
+  ],
+  "mobile.huddleCall.title": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 허들"
+    }
+  ],
+  "mobile.huddleNotice.full": [
+    {
+      "type": 0,
+      "value": "허들이 가득 찼어요. 15명까지 들어올 수 있어요."
+    }
+  ],
+  "mobile.huddleNotice.microphoneBlocked": [
+    {
+      "type": 0,
+      "value": "마이크를 켜지 못했어요. 설정에서 마이크를 허용한 뒤 다시 켜세요."
+    }
+  ],
+  "mobile.huddlePreview.live": [
+    {
+      "type": 0,
+      "value": "통화 중 · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "mobile.huddleRecord.endedMinutes": [
+    {
+      "type": 0,
+      "value": "허들 · "
+    },
+    {
+      "type": 2,
+      "value": "minutes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "분"
+    }
+  ],
+  "mobile.huddleRecord.endedParticipants": [
+    {
+      "type": 0,
+      "value": "참가자 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "mobile.huddleRecord.endedShort": [
+    {
+      "type": 0,
+      "value": "허들 · 1분 미만"
+    }
+  ],
+  "mobile.huddleRecord.full": [
+    {
+      "type": 0,
+      "value": "가득 찼어요"
+    }
+  ],
+  "mobile.huddleRecord.fullMeta": [
+    {
+      "type": 1,
+      "value": "elapsed"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명 · 가득 찼어요"
+    }
+  ],
+  "mobile.huddleRecord.join": [
+    {
+      "type": 0,
+      "value": "참가"
+    }
+  ],
+  "mobile.huddleRecord.liveMeta": [
+    {
+      "type": 1,
+      "value": "elapsed"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명 참가 중"
+    }
+  ],
+  "mobile.huddleRecord.liveTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님이 허들을 시작했어요"
+    }
+  ],
+  "mobile.huddleRoute.bluetooth": [
+    {
+      "type": 0,
+      "value": "블루투스"
+    }
+  ],
+  "mobile.huddleRoute.bluetoothHint": [
+    {
+      "type": 0,
+      "value": "이어폰 · 기기를 시스템에서 골라요"
+    }
+  ],
+  "mobile.huddleRoute.close": [
+    {
+      "type": 0,
+      "value": "소리 나갈 곳 닫기"
+    }
+  ],
+  "mobile.huddleRoute.hint": [
+    {
+      "type": 0,
+      "value": "통화 중에만 바뀌어요"
+    }
+  ],
+  "mobile.huddleRoute.iphone": [
+    {
+      "type": 0,
+      "value": "iPhone"
+    }
+  ],
+  "mobile.huddleRoute.iphoneHint": [
+    {
+      "type": 0,
+      "value": "귀에 대고 듣기"
+    }
+  ],
+  "mobile.huddleRoute.speaker": [
+    {
+      "type": 0,
+      "value": "스피커"
+    }
+  ],
+  "mobile.huddleRoute.speakerHint": [
+    {
+      "type": 0,
+      "value": "스피커로 크게 듣기"
+    }
+  ],
+  "mobile.huddleRoute.title": [
+    {
+      "type": 0,
+      "value": "소리 나갈 곳"
+    }
+  ],
+  "mobile.huddleSlot.entered": [
+    {
+      "type": 0,
+      "value": "허들에 들어왔어요, "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명"
+    }
+  ],
+  "mobile.huddleSlot.joined": [
+    {
+      "type": 0,
+      "value": "허들, "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명, 마이크 켜짐. 통화 화면 열기"
+    }
+  ],
+  "mobile.huddleSlot.joinedConnecting": [
+    {
+      "type": 0,
+      "value": "허들에 연결하는 중. 통화 화면 열기"
+    }
+  ],
+  "mobile.huddleSlot.joinedListenOnly": [
+    {
+      "type": 0,
+      "value": "허들, 듣기만 해요. 통화 화면 열기"
+    }
+  ],
+  "mobile.huddleSlot.joinedMuted": [
+    {
+      "type": 0,
+      "value": "허들, "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명, 마이크 꺼짐. 통화 화면 열기"
+    }
+  ],
+  "mobile.huddleSlot.joinedReconnecting": [
+    {
+      "type": 0,
+      "value": "허들에 다시 연결하는 중. 통화 화면 열기"
+    }
+  ],
+  "mobile.huddleSlot.open": [
+    {
+      "type": 0,
+      "value": "허들 참가, "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명 통화 중"
+    }
+  ],
+  "mobile.huddleSlot.openFull": [
+    {
+      "type": 0,
+      "value": "허들이 가득 찼어요, "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명 통화 중"
+    }
+  ],
+  "mobile.huddleSwitch.move": [
+    {
+      "type": 0,
+      "value": "옮기기"
+    }
+  ],
+  "mobile.huddleSwitch.stay": [
+    {
+      "type": 0,
+      "value": "그대로 있기"
+    }
+  ],
+  "mobile.huddleSwitch.title": [
+    {
+      "type": 0,
+      "value": "지금 "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 허들에 있어요. 옮길까요?"
+    }
+  ],
   "mobile.ios.cameraUsage": [
     {
       "type": 0,

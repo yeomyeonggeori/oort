@@ -1,6 +1,7 @@
 import type {TimelineItem} from '@momo/core/features/timeline/model';
 import {isRunCancelledNotice} from '@momo/core/features/timeline/runCancelNotice';
 import type {Message} from '@momo/core/lib/api';
+import {huddleRecordFromProps} from '../huddle/callModel';
 
 // =============================================================================
 // 폰 대화가 **시스템 줄로 그리는 행**의 판정과 그 둘레의 묶음 규칙 (#5067).
@@ -16,7 +17,21 @@ import type {Message} from '@momo/core/lib/api';
 export function isSystemLineMessage(
   message: Pick<Message, 'type' | 'props' | 'body'>,
 ): boolean {
-  return isRunCancelledNotice(message) && (message.body ?? '').trim() !== '';
+  return (
+    (isRunCancelledNotice(message) && (message.body ?? '').trim() !== '') ||
+    isHuddleRecordMessage(message)
+  );
+}
+
+/**
+ * 서버가 허들마다 채널에 남기는 기록 글(`type: system` · `props.kind: huddle` v1, ADR-0122 증보 D-H5, #2768)인가. 이 행은 말풍선이 아니라 카드(통화 중) ·
+ * 한 줄(끝남)로 그려지고(`HuddleRecordRow`) 작성자 묶음을 끊는다 — 작성자는 허들을 시작한 사람이지만 그의 말이 아니다. 모르는 종류 · 더 높은 판은 거짓이라
+ * 기존 줄로 그려진다.
+ */
+export function isHuddleRecordMessage(
+  message: Pick<Message, 'type' | 'props'>,
+): boolean {
+  return message.type === 'system' && huddleRecordFromProps(message.props) !== null;
 }
 
 /**

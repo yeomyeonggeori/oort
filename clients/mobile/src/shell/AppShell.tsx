@@ -1,4 +1,6 @@
 import {ExpressionProvider} from '../features/expressions/ExpressionProvider';
+import {HuddleHost} from '../features/huddle/HuddleHost';
+import {HuddleRoot} from '../features/huddle/HuddleRoot';
 import type {Member} from '@momo/core/lib/api';
 import {canCreateChannelNow} from '@momo/core/features/channels/model';
 import {memberFor} from '@momo/core/features/workspace/directory';
@@ -128,7 +130,12 @@ export default function AppShell({member}: {member: Member}): React.JSX.Element 
     <SessionProvider member={member}>
       <PushProvider>
         <RealtimeProvider>
-          <ExpressionProvider><Shell /></ExpressionProvider>
+          <ExpressionProvider>
+            {/* 허들 통화 하나의 수명은 셸이 진다(#2768). 통화 런타임이 없는 판(1단계)에서는 아무것도 그리지 않는다. */}
+            <HuddleRoot>
+              <Shell />
+            </HuddleRoot>
+          </ExpressionProvider>
           {/* iOS 공유 시트가 떠 있는 동안(과 막 걷힌 직후) 뒤 화면으로 새는 터치를 삼킨다 — 시트를 닫는 탭이 시트 뒤의 줄·단추를 누르지 않게(#5207). 평소엔 아무것도 그리지 않는다. */}
           <ShareSheetTouchShield />
           {/* M3 알림 미리 안내(#2820). 권한이 아직 안 물어졌을 때만 셸 위에 선다. */}
@@ -831,6 +838,13 @@ export function Shell({
           onSubmitted={() => dispatch({type: 'openWorkList'})}
         />
       ) : null}
+      {/* 통화 띠 · 통화 화면 · 소리 나갈 곳 시트(#2768, 시안 19 U4). 허들 공급자가 없거나 런타임이 없으면 아무것도 그리지 않는다. */}
+      <HuddleHost
+        openChannelId={nav.conversation?.channelId ?? null}
+        selfMemberId={member.id}
+        directory={directoryQuery.directory}
+        onOpenChannel={onOpenConversation}
+      />
       {/* 업데이트 뒤 처음 열 때 「업데이트 소식」을 한 번 올린다(#4937). 셸이 한가할 때만(층·다른 시트가 없을 때) 선다. */}
       <ReleaseNotesLaunchHost
         idle={!covered && create === null && !ai && !askMac && delegate === null}
