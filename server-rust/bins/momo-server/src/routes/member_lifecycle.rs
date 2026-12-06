@@ -315,6 +315,7 @@ pub async fn remove(
     let actor_id = principal.member_id;
     let via_token = audit_via_token_id(&principal);
     let message_refs_enabled = state.message_refs_enabled;
+    let handoff_notifications_enabled = state.work_item_handoff_notifications_enabled;
 
     let outcome: DbRejectable<MembershipLifecycleResponse> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -359,7 +360,7 @@ pub async fn remove(
                             RevocationCause::Removed,
                         )
                         .await?;
-                        write_audit(
+                        let departure_id = write_audit(
                             conn,
                             &AuditEntry::new(workspace_id, "member.removed")
                                 .by(actor_id)
@@ -377,6 +378,20 @@ pub async fn remove(
                                             applied.revoked.agent_bearers.to_string(),
                                     }),
                                 ),
+                        )
+                        .await?;
+                        // ADR-0222 증보 F1 · ADR-0229 R62 (#6499): record one pending handoff per
+                        // open work item still assigned to the removed member and notify each home
+                        // channel's eligible managers (or post one title-free line if none).
+                        // Ships off by default. Channel leave, suspend, and guest demotion do not
+                        // call this.
+                        super::work_item_handoffs::record_departure_handoffs_in_tx(
+                            conn,
+                            workspace_id,
+                            target_id,
+                            departure_id,
+                            super::work_item_handoffs::DepartureKind::WorkspaceRemoved,
+                            handoff_notifications_enabled,
                         )
                         .await?;
                         Ok(Ok(MembershipLifecycleResponse {

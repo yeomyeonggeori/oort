@@ -321,6 +321,7 @@ pub async fn leave(
     require_human(&principal, "only a human member can leave a workspace")?;
     let member_id = principal.member_id;
     let via_token_id = audit_via_token_id(&principal);
+    let handoff_notifications_enabled = state.work_item_handoff_notifications_enabled;
 
     let outcome: DbRejectable<MembershipLifecycleResponse> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -360,7 +361,7 @@ pub async fn leave(
                 )
                 .await?;
                 terminate_workspace_membership_in_tx(conn, workspace_id, member_id).await?;
-                write_audit(
+                let departure_id = write_audit(
                     conn,
                     &AuditEntry::new(workspace_id, "workspace.left")
                         .by(member_id)
@@ -375,6 +376,18 @@ pub async fn leave(
                                 "agent_credentials_revoked": revoked.agent_bearers.to_string(),
                             }),
                         ),
+                )
+                .await?;
+                // ADR-0222 증보 F1 · ADR-0229 R62 (#6499): record one pending handoff per open
+                // work item still assigned to the departing member and notify each home channel's
+                // eligible managers (or post one title-free line if none). Ships off by default.
+                super::work_item_handoffs::record_departure_handoffs_in_tx(
+                    conn,
+                    workspace_id,
+                    member_id,
+                    departure_id,
+                    super::work_item_handoffs::DepartureKind::WorkspaceLeft,
+                    handoff_notifications_enabled,
                 )
                 .await?;
                 Ok(Ok(MembershipLifecycleResponse {

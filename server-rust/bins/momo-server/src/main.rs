@@ -433,6 +433,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // ADR-0226 D10 (#6366): structured message reference stubs and resolution are on unless an
         // operator sets MOMO_MESSAGE_REFS_ENABLED to anything but `true`; recording continues either way.
         .with_message_refs_enabled(momo_server::config::message_refs_enabled_from_env())
+        // ADR-0229 D3 (#6499): work-item departure handoff notifications ship off and open only
+        // when MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED=true.
+        .with_work_item_handoff_notifications_enabled(
+            momo_server::config::work_item_handoff_notifications_enabled_from_env(),
+        )
         // ADR-0146 개정 (#3022): member-scoped host registration signatures are
         // verified when sent and required only when the operator turned on
         // MOMO_HOST_REGISTER_SIGNATURE_REQUIRED (off until the R1 re-review PASS).

@@ -1138,6 +1138,14 @@ const COPY_TABLES: &[(&str, &str)] = &[
         "ref_message_id holds a message id only; merged event read LEFT JOINs message so below-floor and deleted refs are cleared",
     ),
     (
+        "work_item_handoff",
+        "fallback_message_id holds a title-free system notice message id only; no human DM message body is copied or served through this table (#6499)",
+    ),
+    (
+        "work_item_held_question",
+        "request_message_id points to the approval_request card message sent in the home channel after reassignment; reads go through message under the room policy (#6499)",
+    ),
+    (
         "work_session",
         "work sessions; the session's thread is messages",
     ),

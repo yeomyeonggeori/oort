@@ -74,6 +74,14 @@ async fn handlers_only(principal: Principal, app_session: bool) -> String {
             "/v1/workspaces/{ws}/work-items/{number}/events",
             get(routes::work_item_events::list_events).post(routes::work_item_events::append_event),
         )
+        .route(
+            "/v1/workspaces/{ws}/work-item-handoffs",
+            get(routes::work_item_handoffs::list_handoffs),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-item-handoffs/notifications",
+            get(routes::work_item_handoffs::list_notifications),
+        )
         .layer(Extension(principal));
     let app = if app_session {
         app.layer(Extension(FullPersonSession))
@@ -130,6 +138,16 @@ async fn layer_two_every_handler_refuses_a_non_human_principal_first() {
                 json!({"memberId": "x"}),
             ),
             (Method::GET, format!("{base}/1/events"), json!(null)),
+            (
+                Method::GET,
+                base.replace("/work-items", "/work-item-handoffs"),
+                json!(null),
+            ),
+            (
+                Method::GET,
+                base.replace("/work-items", "/work-item-handoffs/notifications"),
+                json!(null),
+            ),
         ];
         for (method, url, body) in cases {
             let mut request = http.request(method.clone(), &url);
@@ -185,6 +203,16 @@ async fn a_person_without_the_app_session_marker_is_refused_by_every_handler() {
             Method::POST,
             format!("{base}/1/events"),
             json!({"kind": "prompt", "body": "확인해 주세요"}),
+        ),
+        (
+            Method::GET,
+            base.replace("/work-items", "/work-item-handoffs"),
+            json!(null),
+        ),
+        (
+            Method::GET,
+            base.replace("/work-items", "/work-item-handoffs/notifications"),
+            json!(null),
         ),
     ];
     for (method, url, body) in cases {
@@ -329,4 +357,26 @@ async fn agent_cannot_choose_origin_actor_or_prompt_before_any_connection() {
 
     let (status, message) = answer(http.get(format!("{human_base}/1/events"))).await;
     assert_eq!(status, 500, "valid human GET must reach the DB: {message}");
+
+    // #6499: unknown query key on handoffs / notifications is 400 before DB; valid human GET
+    // reaches the dead pool (500).
+    let handoffs_url = human_base.replace("/work-items", "/work-item-handoffs");
+    let notifs_url = format!("{handoffs_url}/notifications");
+    for bad_url in [
+        format!("{handoffs_url}?unknown=1"),
+        format!("{handoffs_url}?status=bogus"),
+        format!("{handoffs_url}?channelId=not-a-uuid"),
+        format!("{notifs_url}?unknown=1"),
+        format!("{notifs_url}?limit=0"),
+    ] {
+        let (status, message) = answer(http.get(&bad_url)).await;
+        assert_eq!(status, 400, "{bad_url}: {message}");
+    }
+    for ok_url in [handoffs_url, notifs_url] {
+        let (status, message) = answer(http.get(&ok_url)).await;
+        assert_eq!(
+            status, 500,
+            "valid human GET must reach DB ({ok_url}): {message}"
+        );
+    }
 }
