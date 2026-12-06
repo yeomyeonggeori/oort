@@ -1,4 +1,4 @@
-# ADR-0122 V-2 local/single-node LiveKit configuration.
+# ADR-0122 local/single-node LiveKit configuration (#2760, 칸 1 / D-H12·D-H14).
 # API credentials are deliberately absent: docker-compose injects them through
 # LIVEKIT_KEYS from MOMO_LIVEKIT_API_KEY/MOMO_LIVEKIT_API_SECRET.
 port: 7880
@@ -6,14 +6,26 @@ port: 7880
 rtc:
   tcp_port: 7881
   port_range_start: 50000
-  port_range_end: 50100
+  port_range_end: 50199
+
+room:
+  max_participants: 15
 
 logging:
   level: info
 
-# TURN is deferred until a public domain and TLS certificate exist. Example:
+# TURN block template (ADR-0122 D-H11·D-H12, #2760).
+# Uncomment when a public TURN domain (DIFFERENT from the signal domain) and
+# TLS termination exist. Standard caddy:2-alpine in caddy.override.yml has no
+# layer4 module; for public 443 signal+TURN/TLS, use the standalone UDP media
+# server installer or front LiveKit with a layer4 TLS proxy (external_tls: true).
+# Never set allow_restricted_peer_cidrs (invariant 11: TURN never relays inward).
 # turn:
 #   enabled: true
 #   domain: turn.example.com
-#   tls_port: 5349
 #   udp_port: 3478
+#   tls_port: 5349
+#   external_tls: true
+#   deny_peer_cidrs:
+#     - 0.0.0.0/8
+#     - 100.64.0.0/10
