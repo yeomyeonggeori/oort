@@ -290,6 +290,9 @@ pub struct HuddleSweepStats {
     /// Settlements put off because a membership change held the workspace's membership lock
     /// (nothing written; retried next tick with the counts kept).
     pub membership_busy: usize,
+    /// Ended huddles whose non-deleted record message could not be updated in place (#6436).
+    /// The huddle still ended so the channel is not wedged.
+    pub record_messages_unclosed: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -394,6 +397,7 @@ impl HuddleSweeper {
                 participants_marked_left = stats.participants_marked_left,
                 huddles_ended = stats.huddles_ended,
                 raced = stats.raced,
+                record_messages_unclosed = stats.record_messages_unclosed,
                 "huddle sweep settled ghost participants"
             );
         }
@@ -466,6 +470,15 @@ impl HuddleSweeper {
                 }
                 if settlement.raced {
                     stats.raced += 1;
+                }
+                if let Some(record_message_id) = settlement.unclosed_record_message_id {
+                    stats.record_messages_unclosed += 1;
+                    tracing::warn!(
+                        huddle_id = %huddle.huddle_id,
+                        workspace_id = %huddle.workspace_id,
+                        record_message_id = %record_message_id,
+                        "huddle sweep ended a huddle without updating its record message"
+                    );
                 }
                 for departure in &departures {
                     self.misses.remove(&MissKey::Participant(

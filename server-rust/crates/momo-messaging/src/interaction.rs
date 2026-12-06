@@ -163,9 +163,9 @@ pub enum InteractionRefused {
     /// included.
     #[error("approval cards are written by the server")]
     ApprovalCardOwned,
-    /// A huddle record message (`props.kind = 'huddle'`, ADR-0122 증보 D-H5) is written at start
-    /// and rewritten in place at end by the server alone. Neither edit path writes it — for
-    /// anyone, the starter who authored it included.
+    /// A huddle record message (`type = 'system'` and `props.kind = 'huddle'`, ADR-0122 증보 D-H5)
+    /// is written at start and rewritten in place at end by the server alone. Neither edit path
+    /// writes it — for anyone, the starter who authored it included.
     #[error("huddle records are written by the server")]
     HuddleRecordOwned,
     #[error("deleted messages cannot receive reactions")]
@@ -221,10 +221,16 @@ impl LockedMessage {
         self.message_type == crate::message::MessageType::ApprovalRequest.as_db_label()
     }
 
-    /// A huddle record message — written at start and rewritten at end by the server alone
-    /// (ADR-0122 증보 D-H5, [`InteractionRefused::HuddleRecordOwned`]).
+    /// A huddle record message — written at start as `type = 'system'` with `props.kind = 'huddle'`
+    /// and rewritten at end by the server alone (ADR-0122 증보 D-H5, #6436,
+    /// [`InteractionRefused::HuddleRecordOwned`]).
+    ///
+    /// Checks both `message_type` and `props_kind`, matching `parseHuddleRecord` in `momo-core`
+    /// and `write_ended_record_in_tx`: a non-system row that happens to carry `props.kind = 'huddle'`
+    /// is not drawn as a huddle record and stays editable by its author.
     pub fn is_huddle_record(&self) -> bool {
-        self.props_kind.as_deref() == Some(crate::huddle::HUDDLE_RECORD_KIND)
+        self.message_type == crate::message::MessageType::System.as_db_label()
+            && self.props_kind.as_deref() == Some(crate::huddle::HUDDLE_RECORD_KIND)
     }
 
     /// Both halves of "deleted", because both are written and either alone is a
@@ -232,6 +238,31 @@ impl LockedMessage {
     /// deletedAt != nil` every time.
     pub fn is_deleted(&self) -> bool {
         self.state == "deleted" || self.deleted_at.is_some()
+    }
+
+    /// Edit / stream-edit refusal order, shared by [`edit_message_in_tx`] and
+    /// [`stream_message_body_in_tx`] so both doors answer identically (#6436):
+    ///
+    /// 1. authorship (`NotAuthorForEdit`, 403) — a non-author learns nothing about the message's
+    ///    kind or tombstone state;
+    /// 2. server-owned body (`ApprovalCardOwned`, then `HuddleRecordOwned`, both 403) — checked
+    ///    before tombstone state so a deleted own approval card or huddle record keeps its
+    ///    ownership refusal;
+    /// 3. tombstone (`EditDeleted`, 400).
+    pub(crate) fn edit_refusal(&self, actor_member_id: Uuid) -> Option<InteractionRefused> {
+        if self.author_member_id != actor_member_id {
+            return Some(InteractionRefused::NotAuthorForEdit);
+        }
+        if self.is_approval_card() {
+            return Some(InteractionRefused::ApprovalCardOwned);
+        }
+        if self.is_huddle_record() {
+            return Some(InteractionRefused::HuddleRecordOwned);
+        }
+        if self.is_deleted() {
+            return Some(InteractionRefused::EditDeleted);
+        }
+        None
     }
 }
 
@@ -593,19 +624,8 @@ pub async fn edit_message_in_tx(
         Ok(locked) => locked,
         Err(refused) => return Ok(Err(refused)),
     };
-    if locked.author_member_id != actor_member_id {
-        return Ok(Err(InteractionRefused::NotAuthorForEdit));
-    }
-    // After the authorship check, like the tombstone rule: a non-author learns nothing about
-    // what kind of message it is from the refusal.
-    if locked.is_approval_card() {
-        return Ok(Err(InteractionRefused::ApprovalCardOwned));
-    }
-    if locked.is_huddle_record() {
-        return Ok(Err(InteractionRefused::HuddleRecordOwned));
-    }
-    if locked.is_deleted() {
-        return Ok(Err(InteractionRefused::EditDeleted));
+    if let Some(refused) = locked.edit_refusal(actor_member_id) {
+        return Ok(Err(refused));
     }
 
     let sql = format!(
@@ -1060,21 +1080,8 @@ pub async fn stream_message_body_in_tx(
         Ok(locked) => locked,
         Err(refused) => return Ok(Err(refused)),
     };
-    // Authorship before state, exactly as the edit path orders it: a non-author
-    // must not learn from the refusal whether the message is a tombstone.
-    if locked.author_member_id != actor_member_id {
-        return Ok(Err(InteractionRefused::NotAuthorForEdit));
-    }
-    // An approval card is not a stream to grow: its body is the server's sentence.
-    if locked.is_approval_card() {
-        return Ok(Err(InteractionRefused::ApprovalCardOwned));
-    }
-    // A huddle record's body is likewise owned by the server (ADR-0122 증보 D-H5).
-    if locked.is_huddle_record() {
-        return Ok(Err(InteractionRefused::HuddleRecordOwned));
-    }
-    if locked.is_deleted() {
-        return Ok(Err(InteractionRefused::EditDeleted));
+    if let Some(refused) = locked.edit_refusal(actor_member_id) {
+        return Ok(Err(refused));
     }
 
     // Read under the lock taken above, so the compare-and-set below cannot
@@ -2317,6 +2324,12 @@ mod tests {
         }
         .is_huddle_record());
         assert!(!LockedMessage {
+            message_type: "text".into(),
+            props_kind: Some("huddle".into()),
+            ..base.clone()
+        }
+        .is_huddle_record());
+        assert!(!LockedMessage {
             message_type: "system".into(),
             props_kind: Some("other".into()),
             ..base.clone()
@@ -2332,6 +2345,69 @@ mod tests {
             ..base
         }
         .is_deleted());
+    }
+
+    /// #6436 — edit refusal order is authorship → server-owned (approval card, huddle record) →
+    /// deleted, shared by both ordinary and streaming edit paths.
+    #[test]
+    fn edit_refusal_order_matches_approval_cards_and_keeps_non_authors_blind() {
+        let author = Uuid::from_u128(5);
+        let stranger = Uuid::from_u128(6);
+        let base = LockedMessage {
+            channel_id: Uuid::from_u128(3),
+            author_member_id: author,
+            seq: 1,
+            state: "sent".into(),
+            deleted_at: None,
+            message_type: "text".into(),
+            props_kind: None,
+        };
+        let deleted_approval = LockedMessage {
+            message_type: "approval_request".into(),
+            state: "deleted".into(),
+            deleted_at: DateTime::from_timestamp_millis(1),
+            ..base.clone()
+        };
+        let deleted_huddle = LockedMessage {
+            message_type: "system".into(),
+            props_kind: Some("huddle".into()),
+            state: "deleted".into(),
+            deleted_at: DateTime::from_timestamp_millis(1),
+            ..base.clone()
+        };
+        let text_with_huddle_kind = LockedMessage {
+            message_type: "text".into(),
+            props_kind: Some("huddle".into()),
+            ..base.clone()
+        };
+        let deleted_text_with_huddle_kind = LockedMessage {
+            state: "deleted".into(),
+            deleted_at: DateTime::from_timestamp_millis(1),
+            ..text_with_huddle_kind.clone()
+        };
+
+        assert_eq!(base.edit_refusal(author), None);
+        assert_eq!(
+            deleted_approval.edit_refusal(stranger),
+            Some(InteractionRefused::NotAuthorForEdit)
+        );
+        assert_eq!(
+            deleted_huddle.edit_refusal(stranger),
+            Some(InteractionRefused::NotAuthorForEdit)
+        );
+        assert_eq!(
+            deleted_approval.edit_refusal(author),
+            Some(InteractionRefused::ApprovalCardOwned)
+        );
+        assert_eq!(
+            deleted_huddle.edit_refusal(author),
+            Some(InteractionRefused::HuddleRecordOwned)
+        );
+        assert_eq!(text_with_huddle_kind.edit_refusal(author), None);
+        assert_eq!(
+            deleted_text_with_huddle_kind.edit_refusal(author),
+            Some(InteractionRefused::EditDeleted)
+        );
     }
 
     /// Each refusal keeps its own sentence: "you may not edit this" and "this is

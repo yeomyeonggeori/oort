@@ -76,10 +76,29 @@ pub const EVENT_BODY_MAX_CHARS: usize = 200;
 /// Short-text limit for an R1 agent-reported model identifier.
 pub const REPORTED_MODEL_MAX_CHARS: usize = 120;
 
-/// Per-work-item cap on durable (non-trimmed) progress events — every row except
+/// Per-work-item total cap on durable (non-trimmed) progress events — every row except
 /// `(origin = 'agent' AND is_intermediate = true)` which is already rolling-trimmed to 200 rows
-/// (#6406). Narrow default chosen for planner confirmation.
+/// (#6406).
 pub const MAX_DURABLE_EVENTS_PER_WORK_ITEM: i64 = 500;
+
+/// Minimum durable slots reserved for human `prompt` rows inside
+/// [`MAX_DURABLE_EVENTS_PER_WORK_ITEM`] so agents or server retry lines cannot starve human
+/// intervention (#6433, ADR-0222 증보 2026-12-06).
+pub const HUMAN_DURABLE_EVENT_RESERVE: i64 = 100;
+
+/// Per-work-item cap on non-human durable rows (`origin <> 'human'`, excluding trimmed
+/// agent+intermediate rows): `500 - 100 = 400` (#6433).
+pub const MAX_NON_HUMAN_DURABLE_EVENTS_PER_WORK_ITEM: i64 =
+    MAX_DURABLE_EVENTS_PER_WORK_ITEM - HUMAN_DURABLE_EVENT_RESERVE;
+
+/// Bounded server-side overlap window for merged pagination so late cross-table commits in either
+/// direction (`agent_run_event` or `work_item_event`) within the window are re-read and
+/// deduplicated rather than skipped (#6433).
+pub const CURSOR_OVERLAP_SECONDS: i64 = 5;
+const CURSOR_OVERLAP_MICROS: i64 = CURSOR_OVERLAP_SECONDS * 1_000_000;
+
+/// Maximum number of previously emitted row keys carried inside a sealed `wle2.` cursor.
+pub const CURSOR_OVERLAP_MAX_SEEN: usize = 64;
 
 /// Closed error codes for 409 refusals on `POST …/work-items/{number}/events` (#6406).
 pub const CODE_WORK_ITEM_CLOSED: &str = "work_item_closed";
@@ -102,9 +121,13 @@ pub const WAITABLE_TRANSIENT_ERROR_CODES: &[&str] = &[
     "upstream_unavailable",
 ];
 
-const CURSOR_DOMAIN: &[u8] = b"oort/work-item-events/cursor/v1";
-const CURSOR_PREFIX: &str = "wle1.";
-const CURSOR_PLAINTEXT_BYTES: usize = 16 + 16 + 8 + 1 + 16 + 8;
+const CURSOR_DOMAIN_V1: &[u8] = b"oort/work-item-events/cursor/v1";
+const CURSOR_DOMAIN_V2: &[u8] = b"oort/work-item-events/cursor/v2";
+const CURSOR_PREFIX: &str = "wle2.";
+const CURSOR_LEGACY_PREFIX: &str = "wle1.";
+const CURSOR_TUPLE_BYTES: usize = 8 + 1 + 16 + 8;
+const CURSOR_V1_PLAINTEXT_BYTES: usize = 16 + 16 + CURSOR_TUPLE_BYTES;
+const CURSOR_V2_HEADER_BYTES: usize = 16 + 16 + CURSOR_TUPLE_BYTES + CURSOR_TUPLE_BYTES + 2;
 
 const BAD_EVENT_BODY_JSON: &str = "body must be {kind, isIntermediate?, body?, runId?, refMessageId?, supersedesSeq?} and nothing else";
 const BAD_EVENT_TEXT: &str =
@@ -207,43 +230,115 @@ pub fn map_run_event_d3(run_event_kind: &str, code: Option<&str>) -> Option<RunE
 }
 
 // ---------------------------------------------------------------------------
-// Sealed pagination cursor (hides global agent_run_event.seq, binds workspace + item)
+// Sealed pagination cursor with bounded overlap window (#6070, #6433)
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct EventsCursor {
-    pub workspace_id: Uuid,
-    pub work_item_id: Uuid,
+/// Strict total-order key of one merged timeline row: `(created_at, source_rank, source_id, seq)`.
+/// `Ord` matches Postgres's `(timestamptz, smallint, uuid, bigint)` ordering byte-for-byte.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) struct EventTuple {
     pub created_at_us: i64,
     /// `0` = `work_item_event`, `1` = `agent_run_event`.
     pub source_rank: i16,
     /// `work_item_id` when `source_rank == 0`, `run_id` when `source_rank == 1`.
     pub source_id: Uuid,
+    /// `>= 1` on real rows; `0` is permitted only on a timestamp-derived overlap floor.
     pub source_seq: i64,
 }
 
-impl EventsCursor {
+impl EventTuple {
     pub(crate) fn created_at(self) -> Option<DateTime<Utc>> {
         DateTime::<Utc>::from_timestamp_micros(self.created_at_us)
     }
+
+    pub(crate) fn from_raw_row(row: &RawMergedRow) -> Self {
+        Self {
+            created_at_us: row.created_at.timestamp_micros(),
+            source_rank: row.source_rank,
+            source_id: row.source_id,
+            source_seq: row.source_seq,
+        }
+    }
 }
 
-pub(crate) fn encode_events_cursor(cursor: EventsCursor, secret: &str) -> Result<String, ApiError> {
-    let rank = u8::try_from(cursor.source_rank)
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct EventsCursor {
+    pub workspace_id: Uuid,
+    pub work_item_id: Uuid,
+    /// Monotonic high-water mark of rows emitted so far.
+    pub high_water: EventTuple,
+    /// Exclusive SQL lower bound `tuple > floor` for the follow-up overlap scan.
+    pub floor: EventTuple,
+    /// Sorted, strictly increasing tuples already emitted strictly after `floor` (and
+    /// `<= high_water`). Never exceeds [`CURSOR_OVERLAP_MAX_SEEN`].
+    pub seen: Vec<EventTuple>,
+}
+
+fn write_tuple(out: &mut Vec<u8>, tuple: EventTuple, allow_zero_seq: bool) -> Result<(), ApiError> {
+    let rank = u8::try_from(tuple.source_rank)
         .ok()
         .filter(|r| *r <= 1)
         .ok_or_else(|| ApiError::bad_request(BAD_CURSOR))?;
-    if cursor.source_seq < 1 || cursor.created_at().is_none() {
+    let min_seq = if allow_zero_seq { 0 } else { 1 };
+    if tuple.source_seq < min_seq || tuple.created_at().is_none() {
         return Err(ApiError::bad_request(BAD_CURSOR));
     }
-    let mut plaintext = Vec::with_capacity(CURSOR_PLAINTEXT_BYTES);
+    out.extend_from_slice(&tuple.created_at_us.to_be_bytes());
+    out.push(rank);
+    out.extend_from_slice(tuple.source_id.as_bytes());
+    out.extend_from_slice(&tuple.source_seq.to_be_bytes());
+    Ok(())
+}
+
+fn read_tuple(bytes: &[u8], allow_zero_seq: bool) -> Result<EventTuple, ApiError> {
+    let invalid = || ApiError::bad_request(BAD_CURSOR);
+    if bytes.len() != CURSOR_TUPLE_BYTES {
+        return Err(invalid());
+    }
+    let created_at_us = i64::from_be_bytes(bytes[0..8].try_into().map_err(|_| invalid())?);
+    let rank = bytes[8];
+    if rank > 1 {
+        return Err(invalid());
+    }
+    let source_id = Uuid::from_slice(&bytes[9..25]).map_err(|_| invalid())?;
+    let source_seq = i64::from_be_bytes(bytes[25..33].try_into().map_err(|_| invalid())?);
+    let min_seq = if allow_zero_seq { 0 } else { 1 };
+    if source_seq < min_seq || DateTime::<Utc>::from_timestamp_micros(created_at_us).is_none() {
+        return Err(invalid());
+    }
+    Ok(EventTuple {
+        created_at_us,
+        source_rank: i16::from(rank),
+        source_id,
+        source_seq,
+    })
+}
+
+pub(crate) fn encode_events_cursor(
+    cursor: &EventsCursor,
+    secret: &str,
+) -> Result<String, ApiError> {
+    if cursor.floor > cursor.high_water || cursor.seen.len() > CURSOR_OVERLAP_MAX_SEEN {
+        return Err(ApiError::bad_request(BAD_CURSOR));
+    }
+    let seen_len =
+        u16::try_from(cursor.seen.len()).map_err(|_| ApiError::bad_request(BAD_CURSOR))?;
+    let mut plaintext =
+        Vec::with_capacity(CURSOR_V2_HEADER_BYTES + cursor.seen.len() * CURSOR_TUPLE_BYTES);
     plaintext.extend_from_slice(cursor.workspace_id.as_bytes());
     plaintext.extend_from_slice(cursor.work_item_id.as_bytes());
-    plaintext.extend_from_slice(&cursor.created_at_us.to_be_bytes());
-    plaintext.push(rank);
-    plaintext.extend_from_slice(cursor.source_id.as_bytes());
-    plaintext.extend_from_slice(&cursor.source_seq.to_be_bytes());
-    let sealed = seal_domain(CURSOR_DOMAIN, &plaintext, secret)
+    write_tuple(&mut plaintext, cursor.high_water, false)?;
+    write_tuple(&mut plaintext, cursor.floor, true)?;
+    plaintext.extend_from_slice(&seen_len.to_be_bytes());
+    let mut prev: Option<EventTuple> = None;
+    for &t in &cursor.seen {
+        if t <= cursor.floor || t > cursor.high_water || prev.is_some_and(|p| t <= p) {
+            return Err(ApiError::bad_request(BAD_CURSOR));
+        }
+        write_tuple(&mut plaintext, t, false)?;
+        prev = Some(t);
+    }
+    let sealed = seal_domain(CURSOR_DOMAIN_V2, &plaintext, secret)
         .map_err(|error| ApiError::internal("work_item_events.encode_cursor", error))?;
     Ok(format!("{CURSOR_PREFIX}{}", URL_SAFE_NO_PAD.encode(sealed)))
 }
@@ -254,10 +349,55 @@ pub(crate) fn decode_events_cursor(
     secret: &str,
 ) -> Result<EventsCursor, ApiError> {
     let invalid = || ApiError::bad_request(BAD_CURSOR);
-    let encoded = raw.strip_prefix(CURSOR_PREFIX).ok_or_else(invalid)?;
+    if let Some(encoded) = raw.strip_prefix(CURSOR_PREFIX) {
+        let sealed = URL_SAFE_NO_PAD.decode(encoded).map_err(|_| invalid())?;
+        let plain = open_domain(CURSOR_DOMAIN_V2, &sealed, secret).map_err(|_| invalid())?;
+        if plain.len() < CURSOR_V2_HEADER_BYTES {
+            return Err(invalid());
+        }
+        let workspace_id = Uuid::from_slice(&plain[0..16]).map_err(|_| invalid())?;
+        if workspace_id != expected_workspace {
+            return Err(invalid());
+        }
+        let work_item_id = Uuid::from_slice(&plain[16..32]).map_err(|_| invalid())?;
+        let high_water = read_tuple(&plain[32..65], false)?;
+        let floor = read_tuple(&plain[65..98], true)?;
+        if floor > high_water {
+            return Err(invalid());
+        }
+        let seen_len = usize::from(u16::from_be_bytes(
+            plain[98..100].try_into().map_err(|_| invalid())?,
+        ));
+        if seen_len > CURSOR_OVERLAP_MAX_SEEN
+            || plain.len() != CURSOR_V2_HEADER_BYTES + seen_len * CURSOR_TUPLE_BYTES
+        {
+            return Err(invalid());
+        }
+        let mut seen = Vec::with_capacity(seen_len);
+        let mut prev: Option<EventTuple> = None;
+        for idx in 0..seen_len {
+            let start = CURSOR_V2_HEADER_BYTES + idx * CURSOR_TUPLE_BYTES;
+            let tuple = read_tuple(&plain[start..start + CURSOR_TUPLE_BYTES], false)?;
+            if tuple <= floor || tuple > high_water || prev.is_some_and(|p| tuple <= p) {
+                return Err(invalid());
+            }
+            seen.push(tuple);
+            prev = Some(tuple);
+        }
+        return Ok(EventsCursor {
+            workspace_id,
+            work_item_id,
+            high_water,
+            floor,
+            seen,
+        });
+    }
+
+    // Rolling-upgrade compatibility: accept legacy `wle1.` cursors as strict `>` (empty overlap).
+    let encoded = raw.strip_prefix(CURSOR_LEGACY_PREFIX).ok_or_else(invalid)?;
     let sealed = URL_SAFE_NO_PAD.decode(encoded).map_err(|_| invalid())?;
-    let plain = open_domain(CURSOR_DOMAIN, &sealed, secret).map_err(|_| invalid())?;
-    if plain.len() != CURSOR_PLAINTEXT_BYTES {
+    let plain = open_domain(CURSOR_DOMAIN_V1, &sealed, secret).map_err(|_| invalid())?;
+    if plain.len() != CURSOR_V1_PLAINTEXT_BYTES {
         return Err(invalid());
     }
     let workspace_id = Uuid::from_slice(&plain[0..16]).map_err(|_| invalid())?;
@@ -265,23 +405,101 @@ pub(crate) fn decode_events_cursor(
         return Err(invalid());
     }
     let work_item_id = Uuid::from_slice(&plain[16..32]).map_err(|_| invalid())?;
-    let created_at_us = i64::from_be_bytes(plain[32..40].try_into().map_err(|_| invalid())?);
-    let rank = plain[40];
-    if rank > 1 {
-        return Err(invalid());
-    }
-    let source_id = Uuid::from_slice(&plain[41..57]).map_err(|_| invalid())?;
-    let source_seq = i64::from_be_bytes(plain[57..65].try_into().map_err(|_| invalid())?);
-    if source_seq < 1 || DateTime::<Utc>::from_timestamp_micros(created_at_us).is_none() {
-        return Err(invalid());
-    }
+    let high_water = read_tuple(&plain[32..65], false)?;
     Ok(EventsCursor {
         workspace_id,
         work_item_id,
-        created_at_us,
-        source_rank: i16::from(rank),
-        source_id,
-        source_seq,
+        high_water,
+        floor: high_water,
+        seen: Vec::new(),
+    })
+}
+
+/// Filter overlap-scanned rows (`tuple > cursor.floor`) by dropping tuples already emitted in
+/// earlier pages (`prev_seen`), returning `(page_rows, has_more)`.
+pub(crate) fn filter_overlap_rows<T, F>(
+    fetched: Vec<T>,
+    prev_seen: &[EventTuple],
+    limit: usize,
+    key_of: F,
+) -> (Vec<T>, bool)
+where
+    F: Fn(&T) -> EventTuple,
+{
+    let seen_set: HashSet<EventTuple> = prev_seen.iter().copied().collect();
+    let mut fresh = Vec::with_capacity(limit.saturating_add(1));
+    for row in fetched {
+        if seen_set.contains(&key_of(&row)) {
+            continue;
+        }
+        fresh.push(row);
+        if fresh.len() > limit {
+            break;
+        }
+    }
+    let more = fresh.len() > limit;
+    fresh.truncate(limit);
+    (fresh, more)
+}
+
+/// Build the follow-up overlap cursor from the previous cursor (if any) and the tuples emitted on
+/// the current page. Preserves the deduplication invariant across arbitrary page boundaries: every
+/// previously emitted row satisfies either `tuple <= next.floor` or `tuple ∈ next.seen`.
+pub(crate) fn advance_overlap_cursor(
+    workspace_id: Uuid,
+    work_item_id: Uuid,
+    prev: Option<&EventsCursor>,
+    emitted_keys: &[EventTuple],
+    overlap_micros: i64,
+    max_seen: usize,
+) -> Option<EventsCursor> {
+    let mut high_water = prev.map(|c| c.high_water);
+    for &k in emitted_keys {
+        high_water = Some(match high_water {
+            Some(cur) => cur.max(k),
+            None => k,
+        });
+    }
+    let high_water = high_water?;
+
+    let window_floor = EventTuple {
+        created_at_us: high_water
+            .created_at_us
+            .saturating_sub(overlap_micros)
+            .max(0),
+        source_rank: 0,
+        source_id: Uuid::nil(),
+        source_seq: 0,
+    };
+    let mut floor = match prev {
+        Some(c) => c.floor.max(window_floor),
+        None => window_floor,
+    };
+    if floor > high_water {
+        floor = high_water;
+    }
+
+    let mut seen: Vec<EventTuple> = Vec::new();
+    if let Some(c) = prev {
+        seen.extend(c.seen.iter().copied().filter(|k| *k > floor));
+    }
+    seen.extend(emitted_keys.iter().copied().filter(|k| *k > floor));
+    seen.sort_unstable();
+    seen.dedup();
+
+    if seen.len() > max_seen {
+        let drop_count = seen.len() - max_seen;
+        let newest_dropped = seen[drop_count - 1];
+        floor = floor.max(newest_dropped);
+        seen.drain(..drop_count);
+    }
+
+    Some(EventsCursor {
+        workspace_id,
+        work_item_id,
+        high_water,
+        floor,
+        seen,
     })
 }
 
@@ -329,12 +547,10 @@ fn parse_retry_dto(raw: Option<Value>) -> Option<WorkItemRetryDto> {
         }
     }
     // Server-verified `changed` may never contain anything outside {"agent", "harness"}.
-    if parsed
-        .changed
-        .iter()
-        .any(|c| c != "agent" && c != "harness")
-    {
-        return None;
+    if let Some(changed) = &parsed.changed {
+        if changed.iter().any(|c| c != "agent" && c != "harness") {
+            return None;
+        }
     }
     if let Some(model) = &parsed.reported_model {
         if model.origin != EventOrigin::Agent || model.value.trim().is_empty() {
@@ -493,36 +709,47 @@ fn run_is_named_to_viewer(run_channel_id: Option<Uuid>, visible_channels: &HashS
     run_channel_id.is_some_and(|ch| visible_channels.contains(&ch))
 }
 
-/// Redact run ids (including `retry_info.previousRunId` and `retry_info.transientReason`) for any
-/// run whose channel the viewer is not an active member of (#6406). Runs before
-/// [`project_merged_row`]; does not touch pagination cursors (native rows key on `work_item_id`).
+/// Redact run ids and unseen-run retry indicators for any run whose channel the viewer is not an
+/// active member of (#6406, #6433).
+///
+/// * If the previous run (`retry_info.previousRunId`) is unseen (or missing/unknown, fail-closed),
+///   omit `previousRunId`, `transientReason`, `counted` (blocks a 1-bit oracle on transient errors)
+///   and `changed` (blocks agent/harness inference on the hidden run).
+/// * If the new run (`row.run_id`) is unseen (or missing/unknown), clear `row.run_id` and omit
+///   `changed` (comparison against the hidden new run) and `reportedModel` (reported for the
+///   hidden new run).
+///
+/// Runs before [`project_merged_row`]; does not touch pagination keys (`source_rank`/`source_id`/
+/// `source_seq`).
 fn redact_unseen_runs(
     rows: &mut [RawMergedRow],
     run_channels: &HashMap<Uuid, Uuid>,
     visible_channels: &HashSet<Uuid>,
 ) {
     for row in rows {
-        if let Some(rid) = row.run_id {
-            if !run_is_named_to_viewer(run_channels.get(&rid).copied(), visible_channels) {
-                row.run_id = None;
-            }
+        let new_run_visible = row.run_id.is_some_and(|rid| {
+            run_is_named_to_viewer(run_channels.get(&rid).copied(), visible_channels)
+        });
+        if row.run_id.is_some() && !new_run_visible {
+            row.run_id = None;
         }
         if let Some(Value::Object(obj)) = row.retry_info.as_mut() {
-            if obj.contains_key("previousRunId") {
-                let prev_visible = obj
-                    .get("previousRunId")
-                    .and_then(Value::as_str)
-                    .and_then(|raw| Uuid::parse_str(raw).ok())
-                    .is_some_and(|prev_id| {
-                        run_is_named_to_viewer(
-                            run_channels.get(&prev_id).copied(),
-                            visible_channels,
-                        )
-                    });
-                if !prev_visible {
-                    obj.remove("previousRunId");
-                    obj.remove("transientReason");
-                }
+            let prev_visible = obj
+                .get("previousRunId")
+                .and_then(Value::as_str)
+                .and_then(|raw| Uuid::parse_str(raw).ok())
+                .is_some_and(|prev_id| {
+                    run_is_named_to_viewer(run_channels.get(&prev_id).copied(), visible_channels)
+                });
+            if !prev_visible {
+                obj.remove("previousRunId");
+                obj.remove("transientReason");
+                obj.remove("counted");
+                obj.remove("changed");
+            }
+            if !new_run_visible {
+                obj.remove("changed");
+                obj.remove("reportedModel");
             }
         }
     }
@@ -614,22 +841,110 @@ struct InsertWorkItemEvent {
     retry_info: Option<Value>,
 }
 
-/// Single write chokepoint for `work_item_event`: inserts one row (DB trigger allocates `seq`,
-/// statement-execution `clock_timestamp()` keeps `created_at` monotonic under overlapping
-/// transactions once the caller holds `FOR UPDATE` on `work_item`), trims agent+intermediate rows
-/// past 200, and emits one thin `work_item.event` frame in the same transaction (intermediate
-/// frames rate-limited to 1 per 2 s per work item).
+/// Durable-row counts on one work item (all rows except rolling-trimmed `agent + is_intermediate`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct DurableEventCounts {
+    pub total_durable: i64,
+    pub human_durable: i64,
+    pub non_human_durable: i64,
+}
+
+/// Pure durable-row cap judgement shared by `append_event_in_tx` and `record_subwork_retry_in_tx`
+/// through [`insert_work_item_event_in_tx`] (#6406, #6433).
 ///
-/// Residual cross-table caveat (#6406): `work_item_event` writes serialize on `work_item` `FOR
-/// UPDATE` and stamp `GREATEST(clock_timestamp(), max(created_at))`, so two overlapping
-/// `work_item_event` transactions never miss a row across merged pagination cursors. Linked
-/// `agent_run_event` rows are written by the lock-free `agent_run_event_append` (migration 128)
-/// with `DEFAULT now()`, so an already-open transaction committing a late `agent_run_event`
-/// with an earlier transaction start timestamp remains a known cross-table boundary.
+/// * Trimmed rows (`origin == Agent && is_intermediate`) never consume or trip the cap.
+/// * Non-human durable rows (`agent` non-intermediate, `server`, `external`) stop at
+///   [`MAX_NON_HUMAN_DURABLE_EVENTS_PER_WORK_ITEM`] (400) or
+///   [`MAX_DURABLE_EVENTS_PER_WORK_ITEM`] (500), always leaving at least
+///   [`HUMAN_DURABLE_EVENT_RESERVE`] (100) slots for human intervention.
+/// * Human `prompt` rows stay allowed while either `total_durable < 500` OR `human_durable < 100`
+///   (protecting pre-existing items where agents already filled 500 durable rows).
+pub(crate) fn durable_event_cap_reached(
+    origin: EventOrigin,
+    is_intermediate: bool,
+    counts: DurableEventCounts,
+) -> bool {
+    if origin == EventOrigin::Agent && is_intermediate {
+        return false;
+    }
+    if origin == EventOrigin::Human {
+        counts.total_durable >= MAX_DURABLE_EVENTS_PER_WORK_ITEM
+            && counts.human_durable >= HUMAN_DURABLE_EVENT_RESERVE
+    } else {
+        counts.non_human_durable >= MAX_NON_HUMAN_DURABLE_EVENTS_PER_WORK_ITEM
+            || counts.total_durable >= MAX_DURABLE_EVENTS_PER_WORK_ITEM
+    }
+}
+
+/// Enforce the per-work-item durable event cap inside the caller's transaction (caller must hold
+/// `FOR UPDATE` on `work_item` so concurrent writers serialize).
+async fn enforce_durable_event_cap_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    work_item_id: Uuid,
+    origin: EventOrigin,
+    is_intermediate: bool,
+) -> DbRejectable<()> {
+    if origin == EventOrigin::Agent && is_intermediate {
+        return Ok(Ok(()));
+    }
+    let row = sqlx::query(
+        "SELECT \
+           count(*) AS total_durable, \
+           count(*) FILTER (WHERE origin = 'human') AS human_durable, \
+           count(*) FILTER (WHERE origin <> 'human') AS non_human_durable \
+         FROM work_item_event \
+         WHERE workspace_id = $1 AND work_item_id = $2 \
+           AND NOT (origin = 'agent' AND is_intermediate)",
+    )
+    .bind(workspace_id)
+    .bind(work_item_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    let counts = DurableEventCounts {
+        total_durable: row.try_get("total_durable")?,
+        human_durable: row.try_get("human_durable")?,
+        non_human_durable: row.try_get("non_human_durable")?,
+    };
+    if durable_event_cap_reached(origin, is_intermediate, counts) {
+        return Ok(Err(ApiError::coded(
+            StatusCode::CONFLICT,
+            CODE_DURABLE_EVENT_LIMIT,
+            DURABLE_EVENT_LIMIT_REACHED,
+        )));
+    }
+    Ok(Ok(()))
+}
+
+/// Single write chokepoint for `work_item_event`: enforces the durable-row cap (shared by HTTP
+/// writes and server helpers such as [`record_subwork_retry_in_tx`]), inserts one row (DB trigger
+/// allocates `seq`, statement-execution `clock_timestamp()` keeps `created_at` monotonic under
+/// overlapping transactions once the caller holds `FOR UPDATE` on `work_item`), trims
+/// agent+intermediate rows past 200, and emits one thin `work_item.event` frame in the same
+/// transaction (intermediate frames rate-limited to 1 per 2 s per work item).
+///
+/// Cross-table pagination (#6406, #6433): `work_item_event` writes serialize on `work_item`
+/// `FOR UPDATE` and stamp `GREATEST(clock_timestamp(), max(created_at))`, while `agent_run_event`
+/// stays lock-free (`DEFAULT now()`, migration 128). Late cross-table commits in either direction
+/// (`agent_run_event` or `work_item_event`) within [`CURSOR_OVERLAP_SECONDS`] (and up to
+/// [`CURSOR_OVERLAP_MAX_SEEN`] emitted keys) are caught and deduplicated by the server-side
+/// overlap cursor on `GET …/events`.
 async fn insert_work_item_event_in_tx(
     conn: &mut PgConnection,
     entry: InsertWorkItemEvent,
-) -> Result<WorkItemEventDto, sqlx::Error> {
+) -> DbRejectable<WorkItemEventDto> {
+    if let Err(err) = enforce_durable_event_cap_in_tx(
+        conn,
+        entry.workspace_id,
+        entry.work_item_id,
+        entry.origin,
+        entry.is_intermediate,
+    )
+    .await?
+    {
+        return Ok(Err(err));
+    }
+
     let should_frame: bool = if entry.is_intermediate {
         let recent_framed: bool = sqlx::query_scalar(
             "SELECT EXISTS ( \
@@ -715,7 +1030,7 @@ async fn insert_work_item_event_in_tx(
     }
 
     let retry = parse_retry_dto(entry.retry_info);
-    Ok(WorkItemEventDto {
+    Ok(Ok(WorkItemEventDto {
         source: "work_item".to_string(),
         seq: Some(seq),
         run_id: entry.run_id.map(|id| id.to_string()),
@@ -737,7 +1052,7 @@ async fn insert_work_item_event_in_tx(
         supersedes_seq: entry.supersedes_seq,
         retry,
         created_at_ms: epoch_ms(created_at),
-    })
+    }))
 }
 
 // ---------------------------------------------------------------------------
@@ -853,8 +1168,8 @@ pub fn judge_retry(obs: &RetryObservation) -> Result<WorkItemRetryDto, ApiError>
     Ok(WorkItemRetryDto {
         previous_run_id: Some(obs.previous_run_id.to_string()),
         trigger: obs.trigger.as_str().to_string(),
-        changed,
-        counted,
+        changed: Some(changed),
+        counted: Some(counted),
         attempt,
         cap,
         limit_exceeded,
@@ -882,7 +1197,9 @@ pub struct RecordSubworkRetryInput {
 ///
 /// Server code reads both `agent_run` rows + their `agent.subscription_harness` and prior retry
 /// events directly from Postgres so callers cannot forge `changed` or `counted`. v1 records even
-/// past the R1 cap (`limitExceeded = true`) without blocking (ADR-0222 R1).
+/// past the R1 retry cap (`limitExceeded = true`) without blocking (ADR-0222 R1), while enforcing
+/// the same per-work-item durable event cap (`409 work_item_event_limit_reached`, 0 rows, 0
+/// realtime frames) via [`insert_work_item_event_in_tx`] (#6433).
 pub async fn record_subwork_retry_in_tx(
     conn: &mut PgConnection,
     input: RecordSubworkRetryInput,
@@ -995,7 +1312,7 @@ pub async fn record_subwork_retry_in_tx(
     };
     let retry_json = serde_json::to_value(&retry_dto).expect("WorkItemRetryDto serializes");
 
-    let event = insert_work_item_event_in_tx(
+    insert_work_item_event_in_tx(
         conn,
         InsertWorkItemEvent {
             workspace_id: input.workspace_id,
@@ -1016,9 +1333,7 @@ pub async fn record_subwork_retry_in_tx(
             retry_info: Some(retry_json),
         },
     )
-    .await?;
-
-    Ok(Ok(event))
+    .await
 }
 
 // ---------------------------------------------------------------------------
@@ -1082,20 +1397,21 @@ async fn list_events_in_tx(
     };
     let work_item_id = item.0;
 
-    if let Some(c) = cursor {
+    if let Some(c) = cursor.as_ref() {
         if c.work_item_id != work_item_id {
             return Ok(Err(ApiError::bad_request(BAD_CURSOR)));
         }
     }
 
-    let (cursor_ts, cursor_rank, cursor_source_id, cursor_seq) = match cursor {
+    let (floor_ts, floor_rank, floor_source_id, floor_seq, fetch_limit) = match cursor.as_ref() {
         Some(c) => (
-            c.created_at(),
-            Some(c.source_rank),
-            Some(c.source_id),
-            Some(c.source_seq),
+            c.floor.created_at(),
+            Some(c.floor.source_rank),
+            Some(c.floor.source_id),
+            Some(c.floor.source_seq),
+            limit + (c.seen.len() as i64) + 1,
         ),
-        None => (None, None, None, None),
+        None => (None, None, None, None, limit + 1),
     };
 
     let sql = "\
@@ -1189,11 +1505,11 @@ async fn list_events_in_tx(
         .bind(work_item_id)
         .bind(viewer)
         .bind(RUN_EVENT_RETENTION_DAYS)
-        .bind(cursor_ts)
-        .bind(cursor_rank)
-        .bind(cursor_source_id)
-        .bind(cursor_seq)
-        .bind(limit + 1)
+        .bind(floor_ts)
+        .bind(floor_rank)
+        .bind(floor_source_id)
+        .bind(floor_seq)
+        .bind(fetch_limit)
         .fetch_all(&mut *conn)
         .await?;
 
@@ -1228,10 +1544,15 @@ async fn list_events_in_tx(
         });
     }
 
-    let more = raw_rows.len() as i64 > limit;
-    raw_rows.truncate(limit as usize);
+    let prev_seen = cursor.as_ref().map(|c| c.seen.as_slice()).unwrap_or(&[]);
+    let (mut raw_rows, more) = filter_overlap_rows(
+        raw_rows,
+        prev_seen,
+        limit as usize,
+        EventTuple::from_raw_row,
+    );
 
-    // Apply #5007 approval redaction and #6406 unseen-run redaction before D3 mapping.
+    // Apply #5007 approval redaction and #6406/#6433 unseen-run redaction before D3 mapping.
     let named_approvals: Vec<Uuid> = raw_rows
         .iter()
         .filter_map(|r| r.ref_approval_id)
@@ -1248,7 +1569,8 @@ async fn list_events_in_tx(
         .collect::<HashSet<_>>()
         .into_iter()
         .collect();
-    if !named_approvals.is_empty() || !named_runs.is_empty() {
+    let has_retry_rows = raw_rows.iter().any(|r| r.retry_info.is_some());
+    if !named_approvals.is_empty() || !named_runs.is_empty() || has_retry_rows {
         let approval_channels = if named_approvals.is_empty() {
             HashMap::new()
         } else {
@@ -1266,31 +1588,33 @@ async fn list_events_in_tx(
             .collect::<HashSet<_>>()
             .into_iter()
             .collect();
-        let visible = visible_channels_in_tx(conn, workspace_id, viewer, &channels).await?;
+        let visible = if channels.is_empty() {
+            HashSet::new()
+        } else {
+            visible_channels_in_tx(conn, workspace_id, viewer, &channels).await?
+        };
         if !named_approvals.is_empty() {
             redact_merged_approvals(&mut raw_rows, &approval_channels, &visible);
         }
-        if !named_runs.is_empty() {
+        if !named_runs.is_empty() || has_retry_rows {
             redact_unseen_runs(&mut raw_rows, &run_channels, &visible);
         }
     }
 
+    let emitted_keys: Vec<EventTuple> = raw_rows.iter().map(EventTuple::from_raw_row).collect();
     let next_cursor = if more {
-        match raw_rows.last() {
-            Some(last) => {
-                let c = EventsCursor {
-                    workspace_id,
-                    work_item_id,
-                    created_at_us: last.created_at.timestamp_micros(),
-                    source_rank: last.source_rank,
-                    source_id: last.source_id,
-                    source_seq: last.source_seq,
-                };
-                match encode_events_cursor(c, secret) {
-                    Ok(token) => Some(token),
-                    Err(err) => return Ok(Err(err)),
-                }
-            }
+        match advance_overlap_cursor(
+            workspace_id,
+            work_item_id,
+            cursor.as_ref(),
+            &emitted_keys,
+            CURSOR_OVERLAP_MICROS,
+            CURSOR_OVERLAP_MAX_SEEN,
+        ) {
+            Some(next) => match encode_events_cursor(&next, secret) {
+                Ok(token) => Some(token),
+                Err(err) => return Ok(Err(err)),
+            },
             None => None,
         }
     } else {
@@ -1642,27 +1966,9 @@ async fn append_event_in_tx(
         }
     }
 
-    // #6406: per-work-item durable event cap (trimmed agent+intermediate rows do not consume it).
-    if !(origin == EventOrigin::Agent && is_intermediate) {
-        let durable_count: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM work_item_event \
-              WHERE workspace_id = $1 AND work_item_id = $2 \
-                AND NOT (origin = 'agent' AND is_intermediate)",
-        )
-        .bind(workspace_id)
-        .bind(work_item_id)
-        .fetch_one(&mut *conn)
-        .await?;
-        if durable_count >= MAX_DURABLE_EVENTS_PER_WORK_ITEM {
-            return Ok(Err(ApiError::coded(
-                StatusCode::CONFLICT,
-                CODE_DURABLE_EVENT_LIMIT,
-                DURABLE_EVENT_LIMIT_REACHED,
-            )));
-        }
-    }
-
-    let event = insert_work_item_event_in_tx(
+    // Durable-row cap (including human reserve, #6406/#6433) is enforced inside the single write
+    // chokepoint `insert_work_item_event_in_tx` under the `work_item` `FOR UPDATE` lock above.
+    insert_work_item_event_in_tx(
         conn,
         InsertWorkItemEvent {
             workspace_id,
@@ -1683,9 +1989,7 @@ async fn append_event_in_tx(
             retry_info: None,
         },
     )
-    .await?;
-
-    Ok(Ok(event))
+    .await
 }
 
 #[cfg(test)]
@@ -1994,23 +2298,35 @@ mod tests {
         );
     }
 
-    /// Sealed cursor round-trips at microsecond precision, never leaks raw seq digits, and fails
-    /// closed on tamper, wrong secret or wrong workspace.
+    /// Sealed overlap cursor (`wle2.`) round-trips at microsecond precision, never leaks raw seq
+    /// digits, fails closed on tamper/wrong secret/wrong workspace/invalid invariants, and stays
+    /// decode-compatible with legacy `wle1.` cursors.
     #[test]
     fn sealed_cursor_hides_raw_seq_and_binds_workspace_and_item() {
         let ws = Uuid::from_u128(0x6070_000a);
         let other_ws = Uuid::from_u128(0x6070_000b);
         let item = Uuid::from_u128(0x6070_000c);
         let run = Uuid::from_u128(0x6070_000d);
-        let cursor = EventsCursor {
-            workspace_id: ws,
-            work_item_id: item,
+        let hw = EventTuple {
             created_at_us: 1_700_000_000_123_456,
             source_rank: 1,
             source_id: run,
             source_seq: 98_765_432_109,
         };
-        let encoded = encode_events_cursor(cursor, "cursor-secret").expect("encode");
+        let floor = EventTuple {
+            created_at_us: hw.created_at_us - CURSOR_OVERLAP_MICROS,
+            source_rank: 0,
+            source_id: Uuid::nil(),
+            source_seq: 0,
+        };
+        let cursor = EventsCursor {
+            workspace_id: ws,
+            work_item_id: item,
+            high_water: hw,
+            floor,
+            seen: vec![hw],
+        };
+        let encoded = encode_events_cursor(&cursor, "cursor-secret").expect("encode");
         assert!(encoded.starts_with(CURSOR_PREFIX));
         assert!(
             !encoded.contains("98765432109"),
@@ -2027,6 +2343,305 @@ mod tests {
         tampered[last] = if tampered[last] == b'A' { b'B' } else { b'A' };
         let tampered = String::from_utf8(tampered).unwrap();
         assert!(decode_events_cursor(&tampered, ws, "cursor-secret").is_err());
+
+        // Invariant checks on encode: floor > high_water or unsorted seen are refused.
+        let mut bad_floor = cursor.clone();
+        bad_floor.floor = EventTuple {
+            created_at_us: hw.created_at_us + 1,
+            source_rank: 0,
+            source_id: Uuid::nil(),
+            source_seq: 0,
+        };
+        assert!(encode_events_cursor(&bad_floor, "cursor-secret").is_err());
+
+        let mut dup_seen = cursor.clone();
+        dup_seen.seen = vec![hw, hw];
+        assert!(encode_events_cursor(&dup_seen, "cursor-secret").is_err());
+
+        // Legacy `wle1.` rolling-upgrade compatibility: decodes with empty overlap (`floor = hw`).
+        let mut legacy_plain = Vec::with_capacity(CURSOR_V1_PLAINTEXT_BYTES);
+        legacy_plain.extend_from_slice(ws.as_bytes());
+        legacy_plain.extend_from_slice(item.as_bytes());
+        write_tuple(&mut legacy_plain, hw, false).unwrap();
+        let legacy_sealed = seal_domain(CURSOR_DOMAIN_V1, &legacy_plain, "cursor-secret").unwrap();
+        let legacy_token = format!(
+            "{CURSOR_LEGACY_PREFIX}{}",
+            URL_SAFE_NO_PAD.encode(legacy_sealed)
+        );
+        let decoded_legacy = decode_events_cursor(&legacy_token, ws, "cursor-secret").unwrap();
+        assert_eq!(decoded_legacy.high_water, hw);
+        assert_eq!(decoded_legacy.floor, hw);
+        assert!(decoded_legacy.seen.is_empty());
+        // Cross-prefix substitution (`wle2.` carrying v1 ciphertext) must fail closed.
+        let swapped = legacy_token.replacen(CURSOR_LEGACY_PREFIX, CURSOR_PREFIX, 1);
+        assert!(decode_events_cursor(&swapped, ws, "cursor-secret").is_err());
+    }
+
+    /// #6433 Acceptance #1 & #3 (unit): non-human durable rows stop at 400 (leaving a 100-row
+    /// human reserve inside the 500 total cap), pre-existing 500-row non-human items still accept
+    /// up to 100 human prompts, and trimmed agent intermediate rows never trip the cap.
+    #[test]
+    fn durable_event_cap_reserves_human_slots_even_when_agents_fill_cap() {
+        // 1. Agent/server fills non-human quota (400): 401st non-human is blocked, human stays open.
+        let at_non_human_cap = DurableEventCounts {
+            total_durable: MAX_NON_HUMAN_DURABLE_EVENTS_PER_WORK_ITEM,
+            human_durable: 0,
+            non_human_durable: MAX_NON_HUMAN_DURABLE_EVENTS_PER_WORK_ITEM,
+        };
+        assert!(durable_event_cap_reached(
+            EventOrigin::Agent,
+            false,
+            at_non_human_cap
+        ));
+        assert!(durable_event_cap_reached(
+            EventOrigin::Server,
+            false,
+            at_non_human_cap
+        ));
+        assert!(durable_event_cap_reached(
+            EventOrigin::External,
+            false,
+            at_non_human_cap
+        ));
+        assert!(!durable_event_cap_reached(
+            EventOrigin::Human,
+            false,
+            at_non_human_cap
+        ));
+        assert!(!durable_event_cap_reached(
+            EventOrigin::Agent,
+            true,
+            at_non_human_cap
+        ));
+
+        // 2. Just below non-human cap (399): non-human still allowed.
+        let below_non_human_cap = DurableEventCounts {
+            total_durable: MAX_NON_HUMAN_DURABLE_EVENTS_PER_WORK_ITEM - 1,
+            human_durable: 0,
+            non_human_durable: MAX_NON_HUMAN_DURABLE_EVENTS_PER_WORK_ITEM - 1,
+        };
+        assert!(!durable_event_cap_reached(
+            EventOrigin::Agent,
+            false,
+            below_non_human_cap
+        ));
+        assert!(!durable_event_cap_reached(
+            EventOrigin::Server,
+            false,
+            below_non_human_cap
+        ));
+
+        // 3. Pre-existing item where agents already filled 500 durable rows (0 human rows):
+        //    non-human stays blocked, human still gets `HUMAN_DURABLE_EVENT_RESERVE` (100) slots,
+        //    and stops once human reaches 100.
+        let legacy_agent_full = DurableEventCounts {
+            total_durable: MAX_DURABLE_EVENTS_PER_WORK_ITEM,
+            human_durable: 0,
+            non_human_durable: MAX_DURABLE_EVENTS_PER_WORK_ITEM,
+        };
+        assert!(durable_event_cap_reached(
+            EventOrigin::Agent,
+            false,
+            legacy_agent_full
+        ));
+        assert!(durable_event_cap_reached(
+            EventOrigin::Server,
+            false,
+            legacy_agent_full
+        ));
+        assert!(!durable_event_cap_reached(
+            EventOrigin::Human,
+            false,
+            legacy_agent_full
+        ));
+        assert!(!durable_event_cap_reached(
+            EventOrigin::Human,
+            false,
+            DurableEventCounts {
+                total_durable: MAX_DURABLE_EVENTS_PER_WORK_ITEM + HUMAN_DURABLE_EVENT_RESERVE - 1,
+                human_durable: HUMAN_DURABLE_EVENT_RESERVE - 1,
+                non_human_durable: MAX_DURABLE_EVENTS_PER_WORK_ITEM,
+            }
+        ));
+        assert!(durable_event_cap_reached(
+            EventOrigin::Human,
+            false,
+            DurableEventCounts {
+                total_durable: MAX_DURABLE_EVENTS_PER_WORK_ITEM + HUMAN_DURABLE_EVENT_RESERVE,
+                human_durable: HUMAN_DURABLE_EVENT_RESERVE,
+                non_human_durable: MAX_DURABLE_EVENTS_PER_WORK_ITEM,
+            }
+        ));
+
+        // 4. Normal total-cap saturation (400 non-human + 100 human = 500, or 500 human = 500):
+        //    both human and non-human stop; agent intermediate remains allowed.
+        for full in [
+            DurableEventCounts {
+                total_durable: MAX_DURABLE_EVENTS_PER_WORK_ITEM,
+                human_durable: HUMAN_DURABLE_EVENT_RESERVE,
+                non_human_durable: MAX_NON_HUMAN_DURABLE_EVENTS_PER_WORK_ITEM,
+            },
+            DurableEventCounts {
+                total_durable: MAX_DURABLE_EVENTS_PER_WORK_ITEM,
+                human_durable: MAX_DURABLE_EVENTS_PER_WORK_ITEM,
+                non_human_durable: 0,
+            },
+        ] {
+            assert!(durable_event_cap_reached(EventOrigin::Human, false, full));
+            assert!(durable_event_cap_reached(EventOrigin::Agent, false, full));
+            assert!(durable_event_cap_reached(EventOrigin::Server, false, full));
+            assert!(!durable_event_cap_reached(EventOrigin::Agent, true, full));
+        }
+    }
+
+    /// #6433 Acceptance #2 (unit): bounded server-side overlap pagination catches late commits in
+    /// BOTH cross-table directions (`agent_run_event` late behind `work_item_event`, and
+    /// `work_item_event` late behind `agent_run_event`), yields 0 missing and 0 duplicate rows on
+    /// static streams across page sizes, and safely advances `floor` when `seen` hits `max_seen`.
+    #[test]
+    fn overlap_cursor_catches_late_commits_in_both_directions_without_duplicates() {
+        let ws = Uuid::from_u128(0x6433_0001);
+        let item = Uuid::from_u128(0x6433_0002);
+        let run = Uuid::from_u128(0x6433_0003);
+        let secret = "overlap-unit-secret";
+        let base_us = 1_730_000_000_000_000i64;
+
+        let mk_key = |offset_ms: i64, rank: i16, seq: i64| EventTuple {
+            created_at_us: base_us + offset_ms * 1_000,
+            source_rank: rank,
+            source_id: if rank == 0 { item } else { run },
+            source_seq: seq,
+        };
+
+        // Helper mimicking SQL `WHERE tuple > floor ORDER BY tuple ASC LIMIT seen.len()+limit+1`.
+        let step = |store: &[EventTuple],
+                    cursor_token: Option<&str>,
+                    limit: usize,
+                    overlap_us: i64,
+                    max_seen: usize| {
+            let decoded =
+                cursor_token.map(|raw| decode_events_cursor(raw, ws, secret).expect("decode"));
+            let mut sorted = store.to_vec();
+            sorted.sort();
+            let (floor, prev_seen, fetch_lim) = match &decoded {
+                Some(c) => (Some(c.floor), c.seen.as_slice(), limit + c.seen.len() + 1),
+                None => (None, &[][..], limit + 1),
+            };
+            let fetched: Vec<EventTuple> = sorted
+                .into_iter()
+                .filter(|k| floor.is_none_or(|f| *k > f))
+                .take(fetch_lim)
+                .collect();
+            let (page, more) = filter_overlap_rows(fetched, prev_seen, limit, |k| *k);
+            let next_token = if more {
+                let next =
+                    advance_overlap_cursor(ws, item, decoded.as_ref(), &page, overlap_us, max_seen)
+                        .expect("next cursor");
+                Some(encode_events_cursor(&next, secret).expect("encode"))
+            } else {
+                None
+            };
+            (page, next_token)
+        };
+
+        // Direction 1: late `agent_run_event` (t+0ms) commits AFTER page 1 issued cursor at
+        // `work_item_event` W1 (t+50ms).
+        let w1 = mk_key(50, 0, 1);
+        let w2 = mk_key(60, 0, 2);
+        let late_run = mk_key(0, 1, 501);
+        let mut store1 = vec![w1, w2];
+        let (p1, c1) = step(
+            &store1,
+            None,
+            1,
+            CURSOR_OVERLAP_MICROS,
+            CURSOR_OVERLAP_MAX_SEEN,
+        );
+        assert_eq!(p1, vec![w1]);
+        store1.push(late_run);
+        let (p2, c2) = step(
+            &store1,
+            c1.as_deref(),
+            1,
+            CURSOR_OVERLAP_MICROS,
+            CURSOR_OVERLAP_MAX_SEEN,
+        );
+        assert_eq!(
+            p2,
+            vec![late_run],
+            "direction 1 must catch late agent_run_event"
+        );
+        let (p3, c3) = step(
+            &store1,
+            c2.as_deref(),
+            1,
+            CURSOR_OVERLAP_MICROS,
+            CURSOR_OVERLAP_MAX_SEEN,
+        );
+        assert_eq!(p3, vec![w2]);
+        assert!(c3.is_none());
+
+        // Direction 2: late `work_item_event` (t+0ms) commits AFTER page 1 issued cursor at
+        // `agent_run_event` R1 (t+50ms).
+        let r1 = mk_key(50, 1, 601);
+        let r2 = mk_key(60, 1, 602);
+        let late_wie = mk_key(0, 0, 1);
+        let mut store2 = vec![r1, r2];
+        let (q1, d1) = step(
+            &store2,
+            None,
+            1,
+            CURSOR_OVERLAP_MICROS,
+            CURSOR_OVERLAP_MAX_SEEN,
+        );
+        assert_eq!(q1, vec![r1]);
+        store2.push(late_wie);
+        let (q2, d2) = step(
+            &store2,
+            d1.as_deref(),
+            1,
+            CURSOR_OVERLAP_MICROS,
+            CURSOR_OVERLAP_MAX_SEEN,
+        );
+        assert_eq!(
+            q2,
+            vec![late_wie],
+            "direction 2 must catch late work_item_event"
+        );
+        let (q3, d3) = step(
+            &store2,
+            d2.as_deref(),
+            1,
+            CURSOR_OVERLAP_MICROS,
+            CURSOR_OVERLAP_MAX_SEEN,
+        );
+        assert_eq!(q3, vec![r2]);
+        assert!(d3.is_none());
+
+        // Static stream with same-microsecond ties + burst exceeding `max_seen = 3`:
+        // must yield exact 0 missing, 0 duplicates across limits 1, 2, 3, 5.
+        let mut burst = Vec::new();
+        for i in 1..=12i64 {
+            burst.push(mk_key((i / 3) * 10, (i % 2) as i16, i));
+        }
+        let mut expected = burst.clone();
+        expected.sort();
+        for lim in [1usize, 2, 3, 5] {
+            let mut collected = Vec::new();
+            let mut cur: Option<String> = None;
+            for _ in 0..30 {
+                let (page, next) = step(&burst, cur.as_deref(), lim, CURSOR_OVERLAP_MICROS, 3);
+                collected.extend(page);
+                cur = next;
+                if cur.is_none() {
+                    break;
+                }
+            }
+            assert_eq!(
+                collected, expected,
+                "limit={lim} with max_seen=3 must be lossless with 0 duplicates"
+            );
+        }
     }
 
     /// ADR-0222 R1 judgement: server-verified `changed` (agent/harness only, never model),
@@ -2052,11 +2667,11 @@ mod tests {
             reported_model: None,
         })
         .unwrap();
-        assert!(auto3.counted);
+        assert_eq!(auto3.counted, Some(true));
         assert_eq!(auto3.attempt, 3);
         assert_eq!(auto3.cap, Some(AUTO_RETRY_CAP));
         assert!(!auto3.limit_exceeded);
-        assert!(auto3.changed.is_empty());
+        assert_eq!(auto3.changed, Some(Vec::new()));
 
         let auto4 = judge_retry(&RetryObservation {
             previous_run_id: prev_run,
@@ -2071,7 +2686,7 @@ mod tests {
             reported_model: None,
         })
         .unwrap();
-        assert!(auto4.counted);
+        assert_eq!(auto4.counted, Some(true));
         assert_eq!(auto4.attempt, 4);
         assert!(auto4.limit_exceeded);
 
@@ -2090,7 +2705,7 @@ mod tests {
                 reported_model: None,
             })
             .unwrap();
-            assert!(!transient.counted, "{reason}");
+            assert_eq!(transient.counted, Some(false), "{reason}");
             assert_eq!(transient.attempt, 3, "{reason}");
             assert!(!transient.limit_exceeded, "{reason}");
             assert_eq!(transient.transient_reason.as_deref(), Some(reason));
@@ -2113,9 +2728,9 @@ mod tests {
         .unwrap();
         assert_eq!(
             orch.changed,
-            vec!["agent".to_string(), "harness".to_string()]
+            Some(vec!["agent".to_string(), "harness".to_string()])
         );
-        assert!(orch.counted);
+        assert_eq!(orch.counted, Some(true));
         assert_eq!(orch.attempt, 7);
         assert_eq!(orch.cap, Some(ORCHESTRATOR_RETRY_CAP));
         assert!(orch.limit_exceeded);
@@ -2141,7 +2756,7 @@ mod tests {
             reported_model: None,
         })
         .unwrap();
-        assert!(!human.counted);
+        assert_eq!(human.counted, Some(false));
         assert!(human.count_reset);
         assert_eq!(human.attempt, 0);
         assert_eq!(human.cap, None);
@@ -2174,8 +2789,9 @@ mod tests {
         assert_eq!(dto.code, None);
     }
 
-    /// #6406 Acceptance #1 (unit): run references (`runId`, plus retry `previousRunId` and
-    /// `transientReason`) are cleared whenever the viewer is not an active member of that run's
+    /// #6406 Acceptance #1 & #6433 Acceptance #4 (unit): run references (`runId`, plus retry
+    /// `previousRunId`, `transientReason`, `counted`, `changed`, and `reportedModel` when the new
+    /// run is unseen) are cleared whenever the viewer is not an active member of that run's
     /// channel (including unknown runs — fail-closed), and preserved for visible channels.
     #[test]
     fn unseen_run_redaction_clears_run_id_previous_run_id_and_transient_reason() {
@@ -2199,6 +2815,7 @@ mod tests {
                 "limitExceeded": false,
                 "countReset": false,
                 "transientReason": reason,
+                "reportedModel": { "value": "claude-sonnet", "origin": "agent" },
             })
         };
 
@@ -2208,23 +2825,35 @@ mod tests {
         hidden_row.code = Some(CODE_SUBWORK_RETRIED.to_string());
         hidden_row.retry_info = Some(retry_payload(run_hidden, "rate_limited"));
 
-        // 2. Mixed: new run in seen_channel, previous run in hidden_channel -> keep runId, clear prev+reason.
-        let mut mixed_row = blank_raw_row(0);
-        mixed_row.run_id = Some(run_seen);
-        mixed_row.code = Some(CODE_SUBWORK_RETRIED.to_string());
-        mixed_row.retry_info = Some(retry_payload(run_hidden, "connection_lost"));
+        // 2. Mixed (prev hidden, new visible): keep runId + reportedModel, clear prev/reason/counted/changed.
+        let mut mixed_prev_hidden = blank_raw_row(0);
+        mixed_prev_hidden.run_id = Some(run_seen);
+        mixed_prev_hidden.code = Some(CODE_SUBWORK_RETRIED.to_string());
+        mixed_prev_hidden.retry_info = Some(retry_payload(run_hidden, "connection_lost"));
 
-        // 3. Unknown run id (not in run_channels) -> fail-closed cleared.
+        // 3. Mixed (prev visible, new hidden): keep prev/reason/counted, clear runId/changed/reportedModel.
+        let mut mixed_new_hidden = blank_raw_row(0);
+        mixed_new_hidden.run_id = Some(run_hidden);
+        mixed_new_hidden.code = Some(CODE_SUBWORK_RETRIED.to_string());
+        mixed_new_hidden.retry_info = Some(retry_payload(run_seen, "rate_limited"));
+
+        // 4. Unknown run id (not in run_channels) -> fail-closed cleared.
         let mut unknown_row = blank_raw_row(0);
         unknown_row.run_id = Some(run_unknown);
 
-        // 4. Positive control: both in seen_channel -> preserved verbatim.
+        // 5. Positive control: both in seen_channel -> preserved verbatim.
         let mut visible_row = blank_raw_row(0);
         visible_row.run_id = Some(run_seen);
         visible_row.code = Some(CODE_SUBWORK_RETRIED.to_string());
         visible_row.retry_info = Some(retry_payload(run_seen, "rate_limited"));
 
-        let mut rows = vec![hidden_row, mixed_row, unknown_row, visible_row];
+        let mut rows = vec![
+            hidden_row,
+            mixed_prev_hidden,
+            mixed_new_hidden,
+            unknown_row,
+            visible_row,
+        ];
         redact_unseen_runs(&mut rows, &run_channels, &visible);
 
         let dto_hidden = project_merged_row(rows.remove(0)).expect("hidden row still projects");
@@ -2232,19 +2861,51 @@ mod tests {
         let retry_hidden = dto_hidden.retry.as_ref().expect("retry kept");
         assert_eq!(retry_hidden.previous_run_id, None);
         assert_eq!(retry_hidden.transient_reason, None);
+        assert_eq!(retry_hidden.counted, None);
+        assert_eq!(retry_hidden.changed, None);
+        assert_eq!(retry_hidden.reported_model, None);
         let wire_hidden = serde_json::to_value(&dto_hidden).unwrap();
         assert!(wire_hidden.get("runId").is_none());
         assert!(wire_hidden["retry"].get("previousRunId").is_none());
         assert!(wire_hidden["retry"].get("transientReason").is_none());
+        assert!(wire_hidden["retry"].get("counted").is_none());
+        assert!(wire_hidden["retry"].get("changed").is_none());
+        assert!(wire_hidden["retry"].get("reportedModel").is_none());
 
-        let dto_mixed = project_merged_row(rows.remove(0)).expect("mixed row projects");
+        let dto_mixed_prev =
+            project_merged_row(rows.remove(0)).expect("mixed prev-hidden row projects");
         assert_eq!(
-            dto_mixed.run_id.as_deref(),
+            dto_mixed_prev.run_id.as_deref(),
             Some(run_seen.to_string().as_str())
         );
-        let retry_mixed = dto_mixed.retry.as_ref().expect("retry kept");
-        assert_eq!(retry_mixed.previous_run_id, None);
-        assert_eq!(retry_mixed.transient_reason, None);
+        let retry_mixed_prev = dto_mixed_prev.retry.as_ref().expect("retry kept");
+        assert_eq!(retry_mixed_prev.previous_run_id, None);
+        assert_eq!(retry_mixed_prev.transient_reason, None);
+        assert_eq!(retry_mixed_prev.counted, None);
+        assert_eq!(retry_mixed_prev.changed, None);
+        assert_eq!(
+            retry_mixed_prev
+                .reported_model
+                .as_ref()
+                .map(|m| m.value.as_str()),
+            Some("claude-sonnet")
+        );
+
+        let dto_mixed_new =
+            project_merged_row(rows.remove(0)).expect("mixed new-hidden row projects");
+        assert_eq!(dto_mixed_new.run_id, None);
+        let retry_mixed_new = dto_mixed_new.retry.as_ref().expect("retry kept");
+        assert_eq!(
+            retry_mixed_new.previous_run_id.as_deref(),
+            Some(run_seen.to_string().as_str())
+        );
+        assert_eq!(
+            retry_mixed_new.transient_reason.as_deref(),
+            Some("rate_limited")
+        );
+        assert_eq!(retry_mixed_new.counted, Some(false));
+        assert_eq!(retry_mixed_new.changed, None);
+        assert_eq!(retry_mixed_new.reported_model, None);
 
         let dto_unknown = project_merged_row(rows.remove(0)).expect("unknown row projects");
         assert_eq!(dto_unknown.run_id, None);
@@ -2262,6 +2923,15 @@ mod tests {
         assert_eq!(
             retry_visible.transient_reason.as_deref(),
             Some("rate_limited")
+        );
+        assert_eq!(retry_visible.counted, Some(false));
+        assert_eq!(retry_visible.changed, Some(vec!["agent".to_string()]));
+        assert_eq!(
+            retry_visible
+                .reported_model
+                .as_ref()
+                .map(|m| m.value.as_str()),
+            Some("claude-sonnet")
         );
     }
 

@@ -8991,10 +8991,14 @@ pub struct WorkItemRetryDto {
     pub previous_run_id: Option<String>,
     /// `auto` | `orchestrator` | `human`.
     pub trigger: String,
-    /// Server-verified changes: subset of `["agent", "harness"]`.
-    pub changed: Vec<String>,
+    /// Server-verified changes: subset of `["agent", "harness"]`. Omitted on read when either the
+    /// previous or new run belongs to a channel unseen by the viewer (#6433).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changed: Option<Vec<String>>,
     /// False when the previous run ended with a waitable transient error (rate limit, disconnect).
-    pub counted: bool,
+    /// Omitted on read when the previous run belongs to a channel unseen by the viewer (#6433).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub counted: Option<bool>,
     pub attempt: i32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cap: Option<i32>,

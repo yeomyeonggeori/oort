@@ -801,14 +801,17 @@ async fn an_approval_card_is_not_rewritten_by_its_author_but_a_text_message_stil
     .expect("the text message is still the author's to write");
 }
 
-/// ADR-0122 증보 D-H5 (#6262): a huddle record message (`props.kind = 'huddle'`) is written at
-/// start and rewritten in place at end by the server alone. Its author — the member who started
-/// the huddle — may neither rewrite its body nor grow it as a stream; a non-author still gets the
-/// authorship refusal without learning the message kind; the same author's text message is edited
-/// and streamed as before.
+/// ADR-0122 증보 D-H5 (#6262, #6436): a huddle record message (`type = 'system'` and
+/// `props.kind = 'huddle'`) is written at start and rewritten in place at end by the server alone.
+/// Its author — the member who started the huddle — may neither rewrite its body nor grow it as a
+/// stream (including after deleting it, matching approval cards' refusal order ahead of
+/// `EditDeleted`); a non-author still gets the authorship refusal without learning the message
+/// kind; a `type = 'text'` message carrying `props.kind = 'huddle'` and an ordinary text message
+/// remain editable and streamable by their author.
 ///
-/// Revert: drop the `is_huddle_record` check from `edit_message_in_tx` or from
-/// `stream_message_body_in_tx` and the matching refusal below becomes an `Ok` that changed the body.
+/// Revert: drop the `is_huddle_record` check (or the `type = 'system'` half of it) or reorder
+/// `EditDeleted` ahead of `HuddleRecordOwned` in `LockedMessage::edit_refusal` and the matching
+/// assertion below fails.
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + momo_app role"]
 async fn a_huddle_record_is_not_rewritten_by_its_author_but_a_text_message_still_is() {
@@ -842,7 +845,19 @@ async fn a_huddle_record_is_not_rewritten_by_its_author_but_a_text_message_still
     .await
     .expect("seed huddle record message");
     let plain = seed_sent_message(&app, ws, ch, starter, "plain text").await;
-    let (record_id, plain_id) = (record.id, plain.id);
+    let text_with_huddle_kind = with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move {
+            let input = NewMessage {
+                message_type: MessageType::Text,
+                props: serde_json::json!({ "kind": "huddle" }),
+                ..NewMessage::text(ch, starter, "text carrying huddle kind")
+            };
+            Ok::<_, DbError>(send_message_in_tx(conn, ws, input).await?.message)
+        })
+    })
+    .await
+    .expect("seed text message with props.kind=huddle");
+    let (record_id, plain_id, text_huddle_id) = (record.id, plain.id, text_with_huddle_kind.id);
     let slice = |rev: i64, is_final: bool| StreamEdit {
         rev,
         is_final,
@@ -929,35 +944,93 @@ async fn a_huddle_record_is_not_rewritten_by_its_author_but_a_text_message_still
     assert_eq!(stranger_edit, InteractionRefused::NotAuthorForEdit);
     assert_eq!(stranger_stream, InteractionRefused::NotAuthorForEdit);
 
-    // Control: the same starter's ordinary text message is still editable and streamable.
+    // Control 1: the same starter's ordinary text message and a `type = 'text'` message carrying
+    // `props.kind = 'huddle'` are both still editable and streamable (#6436).
     with_tenant_tx(&app, ws, move |conn| {
         Box::pin(async move {
-            edit_message_in_tx(
-                conn,
-                ws,
-                plain_id,
-                starter,
-                "plain, revised",
-                EditedFrameRefs::IncludeIfEnabled(true),
-            )
-            .await?
-            .expect("starter edits own text message");
-            stream_message_body_in_tx(
-                conn,
-                ws,
-                plain_id,
-                starter,
-                "plain, streamed",
-                slice(1, true),
-                EditedFrameRefs::IncludeIfEnabled(true),
-            )
-            .await?
-            .expect("starter streams own text message");
+            for (id, revised, streamed) in [
+                (plain_id, "plain, revised", "plain, streamed"),
+                (
+                    text_huddle_id,
+                    "text huddle kind, revised",
+                    "text huddle kind, streamed",
+                ),
+            ] {
+                edit_message_in_tx(
+                    conn,
+                    ws,
+                    id,
+                    starter,
+                    revised,
+                    EditedFrameRefs::IncludeIfEnabled(true),
+                )
+                .await?
+                .expect("starter edits own text message");
+                stream_message_body_in_tx(
+                    conn,
+                    ws,
+                    id,
+                    starter,
+                    streamed,
+                    slice(1, true),
+                    EditedFrameRefs::IncludeIfEnabled(true),
+                )
+                .await?
+                .expect("starter streams own text message");
+            }
             Ok::<_, DbError>(())
         })
     })
     .await
-    .expect("ordinary text message stays editable");
+    .expect("ordinary and non-system text messages stay editable");
+
+    // #6436: deleting the huddle record keeps the refusal order identical to approval cards —
+    // author still gets `HuddleRecordOwned` (ahead of `EditDeleted`), non-author still gets
+    // `NotAuthorForEdit`.
+    let (deleted_edit, deleted_stream, deleted_stranger) = with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move {
+            delete_message_in_tx(conn, ws, record_id, starter)
+                .await?
+                .expect("starter may delete the huddle record");
+            let edit = edit_message_in_tx(
+                conn,
+                ws,
+                record_id,
+                starter,
+                "지운 뒤 고침",
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect_err("deleted huddle record still refused");
+            let stream = stream_message_body_in_tx(
+                conn,
+                ws,
+                record_id,
+                starter,
+                "지운 뒤 스트림",
+                slice(1, true),
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect_err("deleted huddle record still refused on stream");
+            let stranger_refusal = edit_message_in_tx(
+                conn,
+                ws,
+                record_id,
+                stranger,
+                "남이 지운 글 고침",
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect_err("stranger still gets authorship refusal");
+            Ok::<_, DbError>((edit, stream, stranger_refusal))
+        })
+    })
+    .await
+    .expect("deleted huddle record refusals");
+    assert_eq!(deleted_edit, InteractionRefused::HuddleRecordOwned);
+    assert_eq!(deleted_stream, InteractionRefused::HuddleRecordOwned);
+    assert_eq!(deleted_stranger, InteractionRefused::NotAuthorForEdit);
 }
 
 // ---------------------------------------------------------------------------
