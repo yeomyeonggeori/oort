@@ -94,6 +94,38 @@ export const catalog: MessageCatalog = {
       "value": " to open this again"
     }
   ],
+  "app.shortcutHelp.resultCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " shortcut"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " shortcuts"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "app.shortcutHelp.search": [
     {
       "type": 0,

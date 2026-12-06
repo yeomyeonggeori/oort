@@ -144,12 +144,19 @@ function ShortcutHelpBody({
 }) {
   const formatMessage = useFormatMessage();
   const [query, setQuery] = useState("");
+  const [searched, setSearched] = useState(false);
   const groups = matchingGroups(SHORTCUT_HELP_GROUPS, query);
+  const matchCount = groups.reduce((sum, group) => sum + group.shortcuts.length, 0);
   const columns = splitColumns(groups);
   const [reopenBefore = "", reopenAfter = ""] = formatMessage("app.shortcutHelp.reopenHint", {
     key: REOPEN_KEY_MARK,
   }).split(REOPEN_KEY_MARK);
   const searchLabel = formatMessage("app.shortcutHelp.search");
+  const statusText = !searched
+    ? ""
+    : matchCount === 0
+      ? formatMessage("app.shortcutHelp.empty")
+      : formatMessage("app.shortcutHelp.resultCount", { count: matchCount });
 
   return (
     <>
@@ -161,13 +168,18 @@ function ShortcutHelpBody({
             className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted"
           />
           {/* 글 칸에 찾기 역할만 준다: type="search" 는 엔진이 제 색(파랑)의 지우기 X 를 그려 시안 밖 색이 서고,
-              Esc 가 칸 비우기와 창 닫기를 한 번에 한다. 이 창의 Esc 는 닫기 하나다. */}
+              Esc 가 칸 비우기와 창 닫기를 한 번에 한다. 이 창의 Esc 는 조합 중에는 조합 취소(공용 Input 규칙),
+              그 밖에는 닫기 하나다. */}
           <Input
             ref={searchRef}
             type="text"
             role="searchbox"
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              const next = event.target.value;
+              setQuery(next);
+              if (next.trim() !== "") setSearched(true);
+            }}
             aria-label={searchLabel}
             placeholder={searchLabel}
             autoComplete="off"
@@ -177,6 +189,10 @@ function ShortcutHelpBody({
           />
         </div>
       </div>
+      {/* 낭독 전용. 노드가 처음부터 문서에 있어야 내용 바뀜(결과 수 · 0건)이 낭독된다. */}
+      <p className="sr-only" role="status" aria-live="polite" data-testid="shortcut-help-status">
+        {statusText}
+      </p>
 
       <div className="@container min-h-0 flex-1 overflow-y-auto px-4 pb-2 pt-4">
         {groups.length === 0 ? (

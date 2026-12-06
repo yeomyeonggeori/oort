@@ -14,6 +14,7 @@ export const messageKeys = [
   "app.shortcutHelp.change",
   "app.shortcutHelp.empty",
   "app.shortcutHelp.reopenHint",
+  "app.shortcutHelp.resultCount",
   "app.shortcutHelp.search",
   "attachments.action.attach",
   "attachments.action.clearAll",
@@ -4892,6 +4893,9 @@ export const argumentSpecs = {
   "app.shortcutHelp.empty": {},
   "app.shortcutHelp.reopenHint": {
     "key": "string"
+  },
+  "app.shortcutHelp.resultCount": {
+    "count": "number"
   },
   "app.shortcutHelp.search": {},
   "attachments.action.attach": {},
@@ -11698,6 +11702,7 @@ export interface MessageArgs {
   "app.shortcutHelp.change": Record<string, never>;
   "app.shortcutHelp.empty": Record<string, never>;
   "app.shortcutHelp.reopenHint": { key: string };
+  "app.shortcutHelp.resultCount": { count: number };
   "app.shortcutHelp.search": Record<string, never>;
   "attachments.action.attach": Record<string, never>;
   "attachments.action.clearAll": Record<string, never>;
