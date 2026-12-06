@@ -74,51 +74,132 @@ grep -Eq '^ARG ORT_SOURCE=(own-image|upstream)$' "$REPO_ROOT/server-rust/Dockerf
   || fail "Dockerfile must declare ORT_SOURCE with a default of own-image or upstream"
 pass "real Dockerfile: digest pin + ORT_SOURCE default declared"
 
-# 5. Static contract (#6107): ort-payload verifies sha256 of the library and both licence files
-# under `set -e` (with no `set +e` / `set +o errexit` anywhere in the RUN) BEFORE exporting
-# anything to `/out/`. Verification statements must be top-level `producer | sha256sum -c`
-# statements (no `||`, no trailing pipes, no compound wrappers, no quoted strings); raw stages
-# never write `/out/`, and downstream stages only COPY verified `/out/` artifacts from `ort-payload`.
+# 5. Static contract (#6107): allowlist-only verifier for `ort-payload`.
+# Every non-RUN instruction in `ort-payload` must be an allowlisted `ARG` (with the 4 sha256 ARGs
+# pinned to 64 hex chars), and `ort-payload` must contain exactly one `RUN` whose folded statements
+# (split strictly on top-level `;` / newline, keeping `case ... esac` intact) ALL match one of the
+# anchored allowlist regexes derived from `server-rust/Dockerfile`. Any unknown statement, operator
+# (`&&`, `||`, `&`, `!`, extra `|`, subshells, braces, loops, functions, `eval`/`trap`/`exec`/
+# `alias`, `PATH=`/`export PATH`, command-position `$`, backticks, hash reassignments) fails RED
+# with the exact offending statement and reason.
 cat >"$SANDBOX/check_ort_verify_order.py" <<'PY'
-from dataclasses import dataclass
 import re
 import sys
 from pathlib import Path
 
-REQUIRED_RAW_CHECKS = (
-    "/raw/lib/libonnxruntime.so",
-    "/raw/licenses/LICENSE",
-    "/raw/licenses/ThirdPartyNotices.txt",
-)
-REQUIRED_EXPORTS = (
-    "/out/lib/libonnxruntime.so",
-    "/out/licenses/LICENSE",
-    "/out/licenses/ThirdPartyNotices.txt",
+REQUIRED_HASH_ARGS = (
+    "ORT_LIB_SHA256_X64",
+    "ORT_LIB_SHA256_AARCH64",
+    "ORT_LICENSE_SHA256",
+    "ORT_NOTICES_SHA256",
 )
 REQUIRED_RUNTIME_COPIES = ("/out/lib/", "/out/licenses/")
 
-REDIR_OPS = frozenset(("<<-", "<<<", "<<", ">>", "<&", ">&", "<>", ">|", "<", ">"))
-OP_THREE = ("<<-", "<<<", ";;&")
-OP_TWO = ("&&", "||", ";;", ";&", "|&", "<<", ">>", "<&", ">&", "<>", ">|")
-OP_ONE = (";", "|", "&", "(", ")", "<", ">")
 OUT_PATH_RE = re.compile(r"(^|[\s\"'=])/out(/|[\s;\"']|$)")
-HASH_TOKEN_RE = re.compile(
-    r"^(?:\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})|[0-9a-fA-F]{64})$"
+ENV_PATH_RE = re.compile(r"^(?i:ENV)(?:[ \t]+.*)?[ \t]+PATH(?:=|[ \t])")
+
+# Allowlisted non-RUN instructions inside `ort-payload` (server-rust/Dockerfile:174-181).
+ARG_INHERIT_RE = re.compile(r"^(?i:ARG)[ \t]+(ORT_SOURCE|ORT_OWN_IMAGE)$")
+ARG_SHA256_RE = re.compile(
+    r"^(?i:ARG)[ \t]+(ORT_LIB_SHA256_X64|ORT_LIB_SHA256_AARCH64|ORT_LICENSE_SHA256|ORT_NOTICES_SHA256)=[0-9a-f]{64}$"
 )
-ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
-ALLOWED_SHA256SUM_FLAGS = frozenset(("-c", "--check", "--strict", "--status", "-w", "--warn"))
+
+# Allowlisted statement patterns for `ort-payload` RUN (server-rust/Dockerfile:182-198).
+# Each pattern is anchored (^...$), pins exact variable names/paths, and forbids `&&`, `||`,
+# `&`, `!`, redirections (other than `>&2` inside the arch `*)` arm), extra pipes, and expansions.
+_SET_OPT = r"(?:-[eux]+|-o[ \t]+(?:errexit|nounset|xtrace))"
+_SET_E_OPT = r"(?:-[eux]*e[eux]*|-o[ \t]+errexit)"
+_SHA256SUM_EXTRA_FLAG = r"(?:--strict|--status|-w|--warn)"
+_SHA256SUM_CHECK = (
+    r"sha256sum"
+    rf"(?:[ \t]+{_SHA256SUM_EXTRA_FLAG})*"
+    r"[ \t]+(?:-c|--check)"
+    rf"(?:[ \t]+{_SHA256SUM_EXTRA_FLAG})*"
+    r"(?:[ \t]+-)?"
+)
+
+ALLOWLIST_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    # Dockerfile:182 — enable errexit (exact once, must be statement #0)
+    (
+        "set_errexit",
+        re.compile(rf"^set(?:[ \t]+{_SET_OPT})*[ \t]+{_SET_E_OPT}(?:[ \t]+{_SET_OPT})*$"),
+    ),
+    # Dockerfile:183-187 — select pinned arch hash from ARG only (exact once, before verify_lib)
+    (
+        "arch_case",
+        re.compile(
+            r'^case[ \t]+"\$\(uname[ \t]+-m\)"[ \t]+in[ \t\n]+'
+            r'x86_64\)[ \t]+lib_sha="\$\{ORT_LIB_SHA256_X64\}"[ \t]*;;[ \t\n]+'
+            r'aarch64\)[ \t]+lib_sha="\$\{ORT_LIB_SHA256_AARCH64\}"[ \t]*;;[ \t\n]+'
+            r'\*\)[ \t]+echo[ \t]+"no pinned ONNX Runtime for \$\(uname[ \t]+-m\)"[ \t]+>&2[ \t]*;[ \t]*exit[ \t]+1[ \t]*;;[ \t\n]+'
+            r"esac$"
+        ),
+    ),
+    # Dockerfile:188 — verify libonnxruntime.so against lib_sha
+    (
+        "verify_lib",
+        re.compile(
+            rf'^echo[ \t]+"\$\{{lib_sha\}}  /raw/lib/libonnxruntime\.so"[ \t]*\|[ \t]*{_SHA256SUM_CHECK}$'
+        ),
+    ),
+    # Dockerfile:189 — verify LICENSE against ORT_LICENSE_SHA256
+    (
+        "verify_license",
+        re.compile(
+            rf'^echo[ \t]+"\$\{{ORT_LICENSE_SHA256\}}  /raw/licenses/LICENSE"[ \t]*\|[ \t]*{_SHA256SUM_CHECK}$'
+        ),
+    ),
+    # Dockerfile:190 — verify ThirdPartyNotices.txt against ORT_NOTICES_SHA256
+    (
+        "verify_notices",
+        re.compile(
+            rf'^echo[ \t]+"\$\{{ORT_NOTICES_SHA256\}}  /raw/licenses/ThirdPartyNotices\.txt"[ \t]*\|[ \t]*{_SHA256SUM_CHECK}$'
+        ),
+    ),
+    # Dockerfile:191 — export verified libonnxruntime.so to /out/
+    (
+        "export_lib",
+        re.compile(
+            r"^install[ \t]+-Dm755[ \t]+/raw/lib/libonnxruntime\.so[ \t]+/out/lib/libonnxruntime\.so$"
+        ),
+    ),
+    # Dockerfile:192 — export verified LICENSE to /out/
+    (
+        "export_license",
+        re.compile(
+            r"^install[ \t]+-Dm644[ \t]+/raw/licenses/LICENSE[ \t]+/out/licenses/LICENSE$"
+        ),
+    ),
+    # Dockerfile:193 — export verified ThirdPartyNotices.txt to /out/
+    (
+        "export_notices",
+        re.compile(
+            r"^install[ \t]+-Dm644[ \t]+/raw/licenses/ThirdPartyNotices\.txt[ \t]+/out/licenses/ThirdPartyNotices\.txt$"
+        ),
+    ),
+    # Dockerfile:194-197 — log chosen ORT source
+    (
+        "log_source_case",
+        re.compile(
+            r'^case[ \t]+"\$\{ORT_SOURCE\}"[ \t]+in[ \t\n]+'
+            r'upstream\)[ \t]+echo[ \t]+"ort-payload: source=upstream"[ \t]*;;[ \t\n]+'
+            r'\*\)[ \t]+echo[ \t]+"ort-payload: source=\$\{ORT_SOURCE\}@\$\{ORT_OWN_IMAGE##\*@\}"[ \t]*;;[ \t\n]+'
+            r"esac$"
+        ),
+    ),
+    # Dockerfile:198 — list verified /out contents
+    (
+        "list_out",
+        re.compile(r"^ls[ \t]+-lR[ \t]+/out$"),
+    ),
+)
+
+VERIFY_RULES = ("verify_lib", "verify_license", "verify_notices")
+EXPORT_RULES = ("export_lib", "export_license", "export_notices")
 
 
 class ParseError(Exception):
     pass
-
-
-@dataclass(frozen=True)
-class Token:
-    kind: str  # "WORD" or "OP"
-    text: str
-    raw: str
-    unquoted: bool = True
 
 
 def parse_logical_lines(text: str) -> list[str]:
@@ -147,7 +228,11 @@ def parse_stages(logical_lines: list[str]) -> list[tuple[str, str, list[str]]]:
     cur_from = ""
     cur_body: list[str] = []
     for line in logical_lines:
-        m = re.match(r"^FROM\s+(\S+)(?:\s+AS\s+(\S+))?\s*$", line, re.IGNORECASE)
+        m = re.match(
+            r"^FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?\s*$",
+            line,
+            re.IGNORECASE,
+        )
         if m:
             if stages or cur_body:
                 stages.append((cur_name, cur_from, cur_body))
@@ -161,578 +246,163 @@ def parse_stages(logical_lines: list[str]) -> list[tuple[str, str, list[str]]]:
     return stages
 
 
-def _scan_backtick(src: str, start: int) -> tuple[str, int]:
-    i = start + 1
-    n = len(src)
-    while i < n:
-        ch = src[i]
-        if ch == "\\" and i + 1 < n:
-            i += 2
-        elif ch == "`":
-            return src[start : i + 1], i + 1
-        else:
-            i += 1
-    raise ParseError("unclosed backtick command substitution")
+def split_statements(body: str) -> list[str]:
+    """Split a folded RUN body strictly on top-level ';' and '\\n'.
 
-
-def _scan_double_quoted(src: str, start: int) -> tuple[str, int]:
-    """Scan a double-quoted segment starting at the opening quote; return (unquoted_text, next_idx)."""
+    Preserves single/double-quoted text and `case ... esac` blocks intact.
+    Rejects unclosed quotes, dangling backslashes, unbalanced `case`/`esac`,
+    stray `;;` outside `case`, and empty statements before `;`.
+    """
+    stmts: list[str] = []
     buf: list[str] = []
-    i = start + 1
-    n = len(src)
-    while i < n:
-        ch = src[i]
-        if ch == '"':
-            return "".join(buf), i + 1
-        if ch == "\\":
-            if i + 1 >= n:
-                raise ParseError("dangling backslash inside double quote")
-            nxt = src[i + 1]
-            if nxt == "\n":
-                i += 2
-                continue
-            if nxt in '$`"\\':
-                buf.append(nxt)
-            else:
-                buf.append("\\")
-                buf.append(nxt)
-            i += 2
-        elif ch == "$" and i + 1 < n and src[i + 1] == "(":
-            subst, i = _scan_cmd_subst(src, i)
-            buf.append(subst)
-        elif ch == "`":
-            bt, i = _scan_backtick(src, i)
-            buf.append(bt)
-        else:
-            buf.append(ch)
-            i += 1
-    raise ParseError("unclosed double quote")
-
-
-def _scan_cmd_subst(src: str, start: int) -> tuple[str, int]:
-    """Scan balanced $(...) starting at '$'; return (raw_slice, next_idx)."""
-    i = start + 2
-    n = len(src)
-    depth = 1
-    while i < n and depth > 0:
-        ch = src[i]
-        if ch == "'":
-            end = src.find("'", i + 1)
-            if end == -1:
-                raise ParseError("unclosed single quote inside $(...)")
-            i = end + 1
-        elif ch == '"':
-            _, i = _scan_double_quoted(src, i)
-        elif ch == "`":
-            _, i = _scan_backtick(src, i)
-        elif ch == "\\":
-            if i + 1 >= n:
-                raise ParseError("dangling backslash inside $(...)")
-            i += 2
-        elif ch == "$" and i + 1 < n and src[i + 1] == "(":
-            _, i = _scan_cmd_subst(src, i)
-        elif ch == "(":
-            depth += 1
-            i += 1
-        elif ch == ")":
-            depth -= 1
-            i += 1
-        else:
-            i += 1
-    if depth != 0:
-        raise ParseError("unclosed $(...) command substitution")
-    return src[start:i], i
-
-
-def lex_shell(body: str) -> list[Token]:
-    tokens: list[Token] = []
     i = 0
     n = len(body)
+    in_single = False
+    in_double = False
+    case_depth = 0
+
+    def boundary_before(pos: int) -> bool:
+        return pos == 0 or body[pos - 1] in " \t\r\n;"
+
+    def boundary_after(pos: int) -> bool:
+        return pos >= n or body[pos] in " \t\r\n;"
+
     while i < n:
         ch = body[i]
-        if ch in " \t\r":
+
+        if in_single:
+            buf.append(ch)
+            if ch == "'":
+                in_single = False
             i += 1
             continue
-        if ch == "#":
-            nl = body.find("\n", i)
-            if nl == -1:
-                break
-            i = nl
-            continue
-        if ch == "\n":
-            tokens.append(Token("OP", "\n", "\n"))
+
+        if in_double:
+            if ch == "\\":
+                if i + 1 >= n:
+                    raise ParseError("dangling backslash inside double quote")
+                buf.append(body[i : i + 2])
+                i += 2
+                continue
+            buf.append(ch)
+            if ch == '"':
+                in_double = False
             i += 1
             continue
-        if body[i : i + 3] in OP_THREE:
-            op = body[i : i + 3]
-            tokens.append(Token("OP", op, op))
-            i += 3
-            continue
-        if body[i : i + 2] in OP_TWO:
-            op = body[i : i + 2]
-            tokens.append(Token("OP", op, op))
+
+        if ch == "\\":
+            if i + 1 >= n:
+                raise ParseError("dangling backslash in RUN body")
+            buf.append(body[i : i + 2])
             i += 2
             continue
-        if ch in OP_ONE:
-            tokens.append(Token("OP", ch, ch))
+
+        if ch == "'":
+            in_single = True
+            buf.append(ch)
             i += 1
             continue
 
-        start = i
-        buf: list[str] = []
-        unquoted = True
-        while i < n:
-            c = body[i]
-            if c in " \t\r\n;|&()<>":
-                break
-            if c == "'":
-                unquoted = False
-                end = body.find("'", i + 1)
-                if end == -1:
-                    raise ParseError("unclosed single quote")
-                buf.append(body[i + 1 : end])
-                i = end + 1
-            elif c == '"':
-                unquoted = False
-                seg, i = _scan_double_quoted(body, i)
-                buf.append(seg)
-            elif c == "\\":
-                unquoted = False
-                if i + 1 >= n:
-                    raise ParseError("dangling backslash")
-                if body[i + 1] == "\n":
-                    i += 2
-                else:
-                    buf.append(body[i + 1])
-                    i += 2
-            elif c == "$" and i + 1 < n and body[i + 1] == "(":
-                unquoted = False
-                subst, i = _scan_cmd_subst(body, i)
-                buf.append(subst)
-            elif c == "`":
-                unquoted = False
-                bt, i = _scan_backtick(body, i)
-                buf.append(bt)
-            else:
-                buf.append(c)
-                i += 1
-        tokens.append(Token("WORD", "".join(buf), body[start:i], unquoted))
-    return tokens
-
-
-def _check_forbidden_simple_cmd(cmd: str, args: list[str], errors: list[str]) -> None:
-    if cmd in ("eval", "alias", "function"):
-        errors.append(f"ort-payload RUN must not use {cmd}")
-        return
-    if cmd in ("builtin", "command"):
-        idx = 0
-        while idx < len(args) and args[idx].startswith("-") and args[idx] != "--":
-            idx += 1
-        if idx < len(args) and args[idx] == "--":
-            idx += 1
-        if idx < len(args):
-            _check_forbidden_simple_cmd(args[idx], args[idx + 1 :], errors)
-        return
-    if cmd != "set":
-        return
-    idx = 0
-    while idx < len(args):
-        arg = args[idx]
-        if arg in ("--", "-"):
-            break
-        if re.match(r"^\+[A-Za-z]*e[A-Za-z]*$", arg):
-            errors.append(f"ort-payload RUN disables errexit with 'set {arg}'")
-        elif arg == "+o":
-            if idx + 1 < len(args) and args[idx + 1] == "errexit":
-                errors.append("ort-payload RUN disables errexit with 'set +o errexit'")
-            idx += 1
-        elif arg == "+oerrexit":
-            errors.append("ort-payload RUN disables errexit with 'set +oerrexit'")
-        elif arg == "-o":
-            if idx + 1 < len(args) and args[idx + 1] == "noerrexit":
-                errors.append("ort-payload RUN disables errexit with 'set -o noerrexit'")
-            idx += 1
-        elif arg == "-onoerrexit":
-            errors.append("ort-payload RUN disables errexit with 'set -onoerrexit'")
-        idx += 1
-
-
-def parse_top_level_items(
-    tokens: list[Token], errors: list[str]
-) -> list[tuple[list[Token], str, bool]]:
-    """Split shell tokens into top-level list items separated by ';' / '\\n' / '&'.
-
-    Tracks compound nesting (if/while/until/for/case/{ }/( )) and validates balanced
-    structure (closed-world: any imbalance raises ParseError). Also inspects every simple
-    command at every nesting depth for forbidden `set +e` / `set +o errexit` / `eval`.
-    """
-    stack: list[str] = []
-    in_cmd_pos = True
-    expect_for_var = False
-    in_for_in_list = False
-    expect_redir_target = False
-    cur_cmd: str | None = None
-    cur_args: list[str] = []
-    prev_tok: Token | None = None
-
-    cur_item: list[Token] = []
-    cur_has_compound = False
-    items: list[tuple[list[Token], str, bool]] = []
-
-    def flush_cmd() -> None:
-        nonlocal cur_cmd, cur_args
-        if cur_cmd is not None:
-            _check_forbidden_simple_cmd(cur_cmd, cur_args, errors)
-            cur_cmd = None
-            cur_args = []
-
-    for tok in tokens:
-        if not stack and tok.kind == "OP" and tok.text in (";", "\n", "&"):
-            if expect_redir_target:
-                raise ParseError(f"missing redirection target before '{tok.text}'")
-            flush_cmd()
-            if cur_item:
-                items.append((cur_item, tok.text, cur_has_compound))
-                cur_item = []
-                cur_has_compound = False
-            in_cmd_pos = True
-            expect_for_var = False
-            in_for_in_list = False
-            prev_tok = tok
+        if ch == '"':
+            in_double = True
+            buf.append(ch)
+            i += 1
             continue
 
-        cur_item.append(tok)
-
-        if expect_redir_target:
-            if tok.kind != "WORD":
-                raise ParseError(f"expected redirection target, got '{tok.raw}'")
-            expect_redir_target = False
-            prev_tok = tok
+        if body.startswith("case", i) and boundary_before(i) and boundary_after(i + 4):
+            case_depth += 1
+            buf.append("case")
+            i += 4
             continue
 
-        if tok.kind == "OP" and tok.text in REDIR_OPS:
-            expect_redir_target = True
-            prev_tok = tok
+        if body.startswith("esac", i) and boundary_before(i) and boundary_after(i + 4):
+            if case_depth == 0:
+                raise ParseError("unexpected 'esac' outside case block")
+            case_depth -= 1
+            buf.append("esac")
+            i += 4
             continue
 
-        if stack and stack[-1] == "case_word":
-            if tok.kind != "WORD":
-                raise ParseError(f"expected case subject word, got '{tok.raw}'")
-            stack[-1] = "case_in"
-            prev_tok = tok
+        if case_depth == 0 and ch in (";", "\n"):
+            if ch == ";" and i + 1 < n and body[i + 1] == ";":
+                raise ParseError("unexpected ';;' outside case block")
+            stmt = "".join(buf).strip()
+            buf = []
+            if ch == ";" and not stmt:
+                raise ParseError("empty statement before ';'")
+            if stmt:
+                stmts.append(stmt)
+            i += 1
             continue
 
-        if stack and stack[-1] == "case_in":
-            if tok.kind == "OP" and tok.text == "\n":
-                prev_tok = tok
-                continue
-            if tok.kind == "WORD" and tok.unquoted and tok.text == "in":
-                stack[-1] = "case_pat"
-                prev_tok = tok
-                continue
-            raise ParseError(f"expected 'in' in case statement, got '{tok.raw}'")
+        buf.append(ch)
+        i += 1
 
-        if stack and stack[-1] == "case_pat":
-            if tok.kind == "OP" and tok.text in ("(", "|", "\n"):
-                prev_tok = tok
-                continue
-            if tok.kind == "OP" and tok.text == ")":
-                stack[-1] = "case_body"
-                in_cmd_pos = True
-                prev_tok = tok
-                continue
-            if tok.kind == "WORD" and tok.unquoted and tok.text == "esac":
-                stack.pop()
-                in_cmd_pos = False
-                prev_tok = tok
-                continue
-            if tok.kind == "WORD":
-                prev_tok = tok
-                continue
-            raise ParseError(f"unexpected token in case pattern: '{tok.raw}'")
+    if in_single:
+        raise ParseError("unclosed single quote")
+    if in_double:
+        raise ParseError("unclosed double quote")
+    if case_depth != 0:
+        raise ParseError(f"unclosed 'case' block (depth={case_depth})")
 
-        if expect_for_var:
-            if tok.kind != "WORD":
-                raise ParseError(f"expected loop variable after 'for', got '{tok.raw}'")
-            expect_for_var = False
-            in_for_in_list = True
-            prev_tok = tok
-            continue
-
-        if in_for_in_list:
-            if tok.kind == "OP" and tok.text in (";", "\n"):
-                in_for_in_list = False
-                in_cmd_pos = True
-                prev_tok = tok
-                continue
-            if tok.kind == "WORD" and tok.unquoted and tok.text == "do":
-                in_for_in_list = False
-                in_cmd_pos = True
-                prev_tok = tok
-                continue
-            if tok.kind == "WORD":
-                prev_tok = tok
-                continue
-            raise ParseError(f"unexpected token in for header: '{tok.raw}'")
-
-        if tok.kind == "OP":
-            flush_cmd()
-            if tok.text == "(":
-                if prev_tok is not None and prev_tok.kind == "WORD":
-                    errors.append("ort-payload RUN must not define shell functions")
-                stack.append("subshell")
-                cur_has_compound = True
-                in_cmd_pos = True
-            elif tok.text == ")":
-                if not stack or stack[-1] != "subshell":
-                    raise ParseError("unmatched ')'")
-                stack.pop()
-                # Empty `()` after function name places the following body in command position.
-                in_cmd_pos = prev_tok is not None and prev_tok.kind == "OP" and prev_tok.text == "("
-            elif tok.text in (";;", ";&", ";;&"):
-                if not stack or stack[-1] != "case_body":
-                    raise ParseError(f"unexpected '{tok.text}' outside case arm")
-                stack[-1] = "case_pat"
-                in_cmd_pos = False
-            elif tok.text in (";", "\n", "&", "&&", "||", "|", "|&"):
-                in_cmd_pos = True
-            else:
-                raise ParseError(f"unexpected operator '{tok.raw}'")
-            prev_tok = tok
-            continue
-
-        # WORD token
-        if in_cmd_pos and tok.unquoted:
-            w = tok.text
-            if w == "if":
-                flush_cmd()
-                stack.append("if")
-                cur_has_compound = True
-                in_cmd_pos = True
-            elif w in ("then", "else", "elif"):
-                flush_cmd()
-                if not stack or stack[-1] != "if":
-                    raise ParseError(f"unexpected '{w}' outside if")
-                in_cmd_pos = True
-            elif w == "fi":
-                flush_cmd()
-                if not stack or stack[-1] != "if":
-                    raise ParseError("unexpected 'fi' outside if")
-                stack.pop()
-                in_cmd_pos = False
-            elif w in ("while", "until"):
-                flush_cmd()
-                stack.append("loop")
-                cur_has_compound = True
-                in_cmd_pos = True
-            elif w == "for":
-                flush_cmd()
-                stack.append("loop")
-                cur_has_compound = True
-                expect_for_var = True
-                in_cmd_pos = False
-            elif w == "do":
-                flush_cmd()
-                if not stack or stack[-1] != "loop":
-                    raise ParseError("unexpected 'do' outside loop")
-                in_cmd_pos = True
-            elif w == "done":
-                flush_cmd()
-                if not stack or stack[-1] != "loop":
-                    raise ParseError("unexpected 'done' outside loop")
-                stack.pop()
-                in_cmd_pos = False
-            elif w == "case":
-                flush_cmd()
-                stack.append("case_word")
-                cur_has_compound = True
-                in_cmd_pos = False
-            elif w == "esac":
-                flush_cmd()
-                if not stack or stack[-1] not in ("case_pat", "case_body"):
-                    raise ParseError("unexpected 'esac' outside case")
-                stack.pop()
-                in_cmd_pos = False
-            elif w == "{":
-                flush_cmd()
-                stack.append("brace")
-                cur_has_compound = True
-                in_cmd_pos = True
-            elif w == "}":
-                flush_cmd()
-                if not stack or stack[-1] != "brace":
-                    raise ParseError("unexpected '}' outside brace group")
-                stack.pop()
-                in_cmd_pos = False
-            elif w == "!":
-                flush_cmd()
-                in_cmd_pos = True
-            elif ASSIGN_RE.match(w):
-                pass
-            else:
-                cur_cmd = w
-                cur_args = []
-                in_cmd_pos = False
-        elif in_cmd_pos:
-            cur_cmd = tok.text
-            cur_args = []
-            in_cmd_pos = False
-        else:
-            if cur_cmd is not None:
-                cur_args.append(tok.text)
-        prev_tok = tok
-
-    if expect_redir_target:
-        raise ParseError("dangling redirection operator at end of RUN")
-    if stack:
-        raise ParseError(f"unclosed compound shell construct(s): {stack}")
-    flush_cmd()
-    if cur_item:
-        items.append((cur_item, "", cur_has_compound))
-    return items
+    tail = "".join(buf).strip()
+    if tail:
+        stmts.append(tail)
+    return stmts
 
 
-def _split_on_op(tokens: list[Token], op_text: str) -> list[list[Token]]:
-    parts: list[list[Token]] = []
-    cur: list[Token] = []
-    for tok in tokens:
-        if tok.kind == "OP" and tok.text == op_text:
-            parts.append(cur)
-            cur = []
-        else:
-            cur.append(tok)
-    parts.append(cur)
-    return parts
-
-
-def _tokens_touch_out(tokens: list[Token]) -> bool:
-    for tok in tokens:
-        if tok.kind == "WORD" and (
-            OUT_PATH_RE.search(tok.text) or OUT_PATH_RE.search(tok.raw)
-        ):
-            return True
-    return False
-
-
-def _is_set_errexit_stmt(pipeline: list[Token]) -> bool:
-    """True iff pipeline is a single non-piped, non-negated top-level `set` enabling errexit."""
-    if not pipeline or any(t.kind == "OP" for t in pipeline):
-        return False
-    first = pipeline[0]
-    if not (first.kind == "WORD" and first.unquoted and first.text == "set"):
-        return False
-    args = [t.text for t in pipeline[1:]]
-    idx = 0
-    while idx < len(args):
-        arg = args[idx]
-        if arg in ("--", "-"):
-            break
-        if re.match(r"^-[A-Za-z]*e[A-Za-z]*$", arg):
-            return True
-        if arg == "-o" and idx + 1 < len(args) and args[idx + 1] == "errexit":
-            return True
-        if arg == "-oerrexit":
-            return True
-        idx += 1
-    return False
-
-
-def _match_producer_raw_file(stage: list[Token]) -> str | None:
-    """Closed-world check for the hash+path emitter command (first word of statement)."""
-    if not stage or any(t.kind != "WORD" for t in stage):
-        return None
-    cmd_tok = stage[0]
-    if not cmd_tok.unquoted or cmd_tok.text not in ("echo", "printf"):
-        return None
-    args = [t.text for t in stage[1:]]
-    if not args:
-        return None
-
-    if cmd_tok.text == "echo":
-        if args[0].startswith("-"):
-            return None
-        payload = " ".join(args)
-        for raw_file in REQUIRED_RAW_CHECKS:
-            m = re.match(
-                r"^(\S+)\s+(?:\*)?" + re.escape(raw_file) + r"$",
-                payload,
-            )
-            if m and HASH_TOKEN_RE.match(m.group(1)):
-                return raw_file
-        return None
-
-    # printf
-    fmt = args[0]
-    if len(args) == 3 and re.match(r"^%s\s+(?:\*)?%s(?:\\n)?$", fmt):
-        if HASH_TOKEN_RE.match(args[1]) and args[2] in REQUIRED_RAW_CHECKS:
-            return args[2]
-    if len(args) == 2:
-        for raw_file in REQUIRED_RAW_CHECKS:
-            if (
-                re.match(r"^%s\s+(?:\*)?" + re.escape(raw_file) + r"(?:\\n)?$", fmt)
-                and HASH_TOKEN_RE.match(args[1])
-            ):
-                return raw_file
+def match_allowlisted_statement(stmt: str) -> str | None:
+    """Return the matched allowlist rule name, or None if `stmt` is not allowlisted."""
+    for rule_name, pattern in ALLOWLIST_PATTERNS:
+        if pattern.match(stmt):
+            return rule_name
     return None
 
 
-def _is_valid_sha256sum_check_stage(stage: list[Token]) -> bool:
-    """Closed-world check that the final pipeline stage is strictly `sha256sum -c` on stdin."""
-    if not stage or any(t.kind != "WORD" for t in stage):
-        return False
-    cmd_tok = stage[0]
-    if not (cmd_tok.unquoted and cmd_tok.text == "sha256sum"):
-        return False
-    args = [t.text for t in stage[1:]]
-    if not args:
-        return False
-    has_check_flag = False
-    for idx, arg in enumerate(args):
-        if arg == "-":
-            if idx != len(args) - 1:
-                return False
-            continue
-        if arg not in ALLOWED_SHA256SUM_FLAGS:
-            return False
-        if arg in ("-c", "--check"):
-            has_check_flag = True
-    return has_check_flag
-
-
-def _match_verify_pipeline(pipeline: list[Token]) -> str | None:
-    """Return the verified raw_file path iff pipeline is strictly `producer | sha256sum -c`."""
-    if not pipeline:
-        return None
-    if pipeline[0].kind == "WORD" and pipeline[0].unquoted and pipeline[0].text == "!":
-        return None
-    if any(t.kind == "OP" and t.text == "|&" for t in pipeline):
-        return None
-    stages = _split_on_op(pipeline, "|")
-    if len(stages) != 2:
-        return None
-    raw_file = _match_producer_raw_file(stages[0])
-    if raw_file is None:
-        return None
-    if not _is_valid_sha256sum_check_stage(stages[1]):
-        return None
-    return raw_file
-
-
-def _match_export_paths(pipeline: list[Token]) -> list[str]:
-    """Return any REQUIRED_EXPORTS targets written by a top-level install/cp/mv statement."""
-    if not pipeline or any(t.kind == "OP" for t in pipeline):
-        return []
-    cmd_tok = pipeline[0]
-    if not (cmd_tok.unquoted and cmd_tok.text in ("install", "cp", "mv")):
-        return []
-    arg_texts = {t.text for t in pipeline[1:]}
-    return [p for p in REQUIRED_EXPORTS if p in arg_texts]
+def _diagnose_unmatched_statement(stmt: str) -> str:
+    """Human-readable hint for why an already-rejected statement did not match the allowlist."""
+    if "&&" in stmt:
+        return "contains disallowed '&&' list operator (only ';' / newline allowed)"
+    if "||" in stmt:
+        return "contains disallowed '||' operator"
+    if "`" in stmt:
+        return "contains disallowed backtick expansion"
+    if re.search(r"(?:^|[ \t])(?:export[ \t]+)?PATH=", stmt):
+        return "modifies PATH"
+    if re.match(r"^[A-Za-z_][A-Za-z0-9_]*[ \t]*\(\)", stmt) or re.match(
+        r"^function[ \t]+", stmt
+    ):
+        return "defines a shell function"
+    if re.match(r"^![ \t]*", stmt):
+        return "uses disallowed '!' negation"
+    if stmt[:1] in ("(", "{", ")", "}"):
+        return "uses disallowed subshell or grouping construct"
+    if re.match(
+        r"^(?:if|while|for|until|eval|trap|exec|alias)\b",
+        stmt,
+    ):
+        return "uses disallowed shell keyword/builtin"
+    if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", stmt):
+        return "disallowed variable assignment outside arch case"
+    if re.match(r"^[^ \t]*\$", stmt):
+        return "uses variable/command expansion in command position"
+    if re.match(r"^set\b", stmt):
+        return "disallowed 'set' form (only single leading errexit-enabling 'set' is allowed)"
+    if re.search(r"(?<!>)&(?!2\b)", stmt):
+        return "contains disallowed '&' operator"
+    if "|" in stmt:
+        return "disallowed pipeline (only the 3 exact 'echo ... | sha256sum -c' checks are allowed)"
+    return "does not match any allowlisted ort-payload RUN statement form"
 
 
 def check_dockerfile(path: Path) -> list[str]:
     errors: list[str] = []
     stages = parse_stages(parse_logical_lines(path.read_text(encoding="utf-8")))
-    by_name = {name: (src, body) for name, src, body in stages}
+    by_name: dict[str, tuple[str, list[str]]] = {}
+    for name, src, body in stages:
+        if name in by_name:
+            errors.append(f"duplicate stage name: {name}")
+        by_name[name] = (src, body)
 
     for required_stage in ("ort-raw-own-image", "ort-raw-upstream", "ort-payload"):
         if required_stage not in by_name:
@@ -746,118 +416,122 @@ def check_dockerfile(path: Path) -> list[str]:
             f"ort-payload must start FROM ort-raw-${{ORT_SOURCE}}, got FROM {payload_from}"
         )
 
-    # Raw stages must never pre-populate /out/.
+    # Raw stages must never pre-populate /out/ or override PATH via ENV.
     for raw_stage in ("ort-raw-own-image", "ort-raw-upstream"):
         for line in by_name[raw_stage][1]:
             if OUT_PATH_RE.search(line):
                 errors.append(f"{raw_stage} must not write or reference /out: {line}")
+            if ENV_PATH_RE.match(line):
+                errors.append(f"{raw_stage} must not modify PATH via ENV: {line}")
 
-    # Inspect ort-payload: all three sha256sum -c checks must be top-level, unguarded,
-    # final-in-pipeline statements under `set -e` (with no `set +e` / `set +o errexit`
-    # anywhere in the RUN), strictly preceding every /out/ reference and export.
-    verified_runs = 0
+    # Inspect ort-payload: only allowlisted ARG declarations and exactly one allowlisted RUN.
+    seen_hash_args: dict[str, int] = {}
+    run_bodies: list[str] = []
     for line in payload_body:
-        touches_out = bool(OUT_PATH_RE.search(line))
-        if not re.match(r"^RUN\s+", line, re.IGNORECASE):
-            if touches_out:
-                errors.append(f"ort-payload non-RUN instruction touches /out: {line}")
+        if re.match(r"^RUN[ \t]+", line, re.IGNORECASE):
+            run_bodies.append(re.sub(r"^RUN[ \t]+", "", line, flags=re.IGNORECASE))
             continue
+        if ARG_INHERIT_RE.match(line):
+            continue
+        m_hash = ARG_SHA256_RE.match(line)
+        if m_hash:
+            arg_name = m_hash.group(1)
+            seen_hash_args[arg_name] = seen_hash_args.get(arg_name, 0) + 1
+            continue
+        errors.append(f"ort-payload non-RUN instruction rejected (not in allowlist): {line!r}")
 
-        body = re.sub(r"^RUN\s+", "", line, flags=re.IGNORECASE)
-        run_errors: list[str] = []
+    for arg_name in REQUIRED_HASH_ARGS:
+        count = seen_hash_args.get(arg_name, 0)
+        if count != 1:
+            errors.append(
+                f"ort-payload must declare pinned 64-hex ARG {arg_name} exactly once (found {count})"
+            )
+
+    if len(run_bodies) != 1:
+        errors.append(
+            f"ort-payload must contain exactly 1 RUN instruction, found {len(run_bodies)}"
+        )
+    else:
         try:
-            tokens = lex_shell(body)
-            items = parse_top_level_items(tokens, run_errors)
+            stmts = split_statements(run_bodies[0])
         except ParseError as exc:
-            errors.append(f"ort-payload RUN failed closed-world shell parse: {exc}")
-            continue
+            errors.append(f"ort-payload RUN failed closed-world statement split: {exc}")
+            stmts = []
 
-        errors.extend(run_errors)
+        if not stmts and not errors:
+            errors.append("ort-payload RUN has no statements")
 
-        set_e_pos: tuple[int, int] | None = None
-        check_positions: dict[str, tuple[int, int]] = {}
-        out_positions: list[tuple[int, int]] = []
-        export_positions: dict[str, tuple[int, int]] = {}
+        positions: dict[str, list[int]] = {}
+        out_indices: list[int] = []
 
-        for list_idx, (item_tokens, terminator, has_compound) in enumerate(items):
-            if has_compound:
-                if _tokens_touch_out(item_tokens):
-                    out_positions.append((list_idx, 0))
+        for idx, stmt in enumerate(stmts):
+            rule = match_allowlisted_statement(stmt)
+            if rule is None:
+                reason = _diagnose_unmatched_statement(stmt)
+                errors.append(f"ort-payload RUN statement #{idx} rejected ({reason}): {stmt!r}")
                 continue
+            positions.setdefault(rule, []).append(idx)
+            if OUT_PATH_RE.search(stmt):
+                out_indices.append(idx)
 
-            has_or_op = any(t.kind == "OP" and t.text == "||" for t in item_tokens)
-            is_bg = terminator == "&"
-            has_negation = (
-                bool(item_tokens)
-                and item_tokens[0].kind == "WORD"
-                and item_tokens[0].unquoted
-                and item_tokens[0].text == "!"
-            )
-
-            if has_or_op or is_bg or has_negation:
-                if _tokens_touch_out(item_tokens):
-                    out_positions.append((list_idx, 0))
-                continue
-
-            and_parts = _split_on_op(item_tokens, "&&")
-            if any(not part for part in and_parts):
-                errors.append("ort-payload RUN has empty && operand")
-                continue
-
-            for sub_idx, pipeline in enumerate(and_parts):
-                pos = (list_idx, sub_idx)
-                if _tokens_touch_out(pipeline):
-                    out_positions.append(pos)
-                if _is_set_errexit_stmt(pipeline) and set_e_pos is None:
-                    set_e_pos = pos
-                verified_file = _match_verify_pipeline(pipeline)
-                if verified_file is not None and verified_file not in check_positions:
-                    check_positions[verified_file] = pos
-                for exp_path in _match_export_paths(pipeline):
-                    if exp_path not in export_positions:
-                        export_positions[exp_path] = pos
-
-        if not check_positions:
-            if touches_out:
-                errors.append(
-                    f"ort-payload RUN touches /out without valid top-level sha256sum -c: {line}"
-                )
-            continue
-
-        verified_runs += 1
-        missing_checks = [f for f in REQUIRED_RAW_CHECKS if f not in check_positions]
-        if missing_checks:
+        # Multiplicity & ordering invariants over matched allowlist statements.
+        set_pos = positions.get("set_errexit", [])
+        if set_pos != [0]:
             errors.append(
-                f"ort-payload RUN missing valid top-level sha256sum -c for: {missing_checks}"
+                f"ort-payload RUN must have 'set_errexit' exactly once at statement #0 (found at {set_pos})"
             )
 
-        first_check_pos = min(check_positions.values())
-        last_check_pos = max(check_positions.values())
-        if set_e_pos is None or set_e_pos >= first_check_pos:
+        arch_pos = positions.get("arch_case", [])
+        if len(arch_pos) != 1:
             errors.append(
-                "ort-payload RUN must enable top-level `set -e` before sha256sum -c checks"
+                f"ort-payload RUN must have 'arch_case' exactly once (found {len(arch_pos)})"
             )
 
-        if not out_positions:
-            errors.append("ort-payload RUN verifies hashes but never exports to /out")
-        else:
-            first_out_pos = min(out_positions)
-            if first_out_pos <= last_check_pos:
+        for vrule in VERIFY_RULES:
+            vpos = positions.get(vrule, [])
+            if len(vpos) != 1:
                 errors.append(
-                    "ort-payload exports to /out before all three sha256sum -c checks complete"
+                    f"ort-payload RUN must have '{vrule}' exactly once (found {len(vpos)})"
                 )
 
-        for export_path in REQUIRED_EXPORTS:
-            exp_pos = export_positions.get(export_path)
-            if exp_pos is None:
-                errors.append(f"ort-payload RUN missing top-level export to {export_path}")
-            elif exp_pos <= last_check_pos:
+        for erule in EXPORT_RULES:
+            epos = positions.get(erule, [])
+            if len(epos) != 1:
                 errors.append(
-                    f"ort-payload exports {export_path} before sha256sum -c completes"
+                    f"ort-payload RUN must have '{erule}' exactly once (found {len(epos)})"
                 )
 
-    if verified_runs != 1:
-        errors.append(f"expected exactly 1 hash-verifying RUN in ort-payload, found {verified_runs}")
+        for opt_rule in ("log_source_case", "list_out"):
+            opos = positions.get(opt_rule, [])
+            if len(opos) > 1:
+                errors.append(
+                    f"ort-payload RUN may have '{opt_rule}' at most once (found {len(opos)})"
+                )
+
+        if len(arch_pos) == 1 and len(positions.get("verify_lib", [])) == 1:
+            if arch_pos[0] >= positions["verify_lib"][0]:
+                errors.append(
+                    "ort-payload RUN must assign lib_sha in 'arch_case' before 'verify_lib'"
+                )
+
+        if all(len(positions.get(r, [])) == 1 for r in VERIFY_RULES):
+            last_verify_idx = max(positions[r][0] for r in VERIFY_RULES)
+            if set_pos and set_pos[0] >= min(positions[r][0] for r in VERIFY_RULES):
+                errors.append(
+                    "ort-payload RUN must enable 'set -e' before all three sha256sum -c checks"
+                )
+            for erule in EXPORT_RULES:
+                epos = positions.get(erule, [])
+                if len(epos) == 1 and epos[0] <= last_verify_idx:
+                    errors.append(
+                        f"ort-payload RUN runs '{erule}' before all three sha256sum -c checks complete"
+                    )
+            if not out_indices:
+                errors.append("ort-payload RUN verifies hashes but never exports to /out")
+            elif min(out_indices) <= last_verify_idx:
+                errors.append(
+                    "ort-payload RUN touches /out before all three sha256sum -c checks complete"
+                )
 
     # Downstream COPY --from checks: never copy from raw stages or /raw/ inside ort-payload.
     runtime_copied_paths: set[str] = set()
@@ -921,7 +595,7 @@ assert_verify_before_export "$SANDBOX/Dockerfile.padded" \
   || fail "padded Dockerfile copy must still pass verify-before-export"
 pass "padded Dockerfile copy -> GREEN (no line-number pinning)"
 
-# Benign formatting copy (spaces, tabs, extra line continuations, && join) must still pass.
+# Benign formatting copy (spaces, tabs, extra line continuations ONLY — no && join) must pass.
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.reformatted" <<'PY'
 import sys
 from pathlib import Path
@@ -934,7 +608,7 @@ old_block = (
 new_block = (
     '\techo\t"${lib_sha}  /raw/lib/libonnxruntime.so" \\\n'
     '\t\t|\tsha256sum \\\n'
-    '\t\t-c\t&& \\\n'
+    '\t\t-c\t; \\\n'
     '    echo   "${ORT_LICENSE_SHA256}  /raw/licenses/LICENSE"   |   sha256sum   -c ; \\\n'
     '    echo "${ORT_NOTICES_SHA256}  /raw/licenses/ThirdPartyNotices.txt" \\\n'
     '      | sha256sum -c; \\'
@@ -947,6 +621,29 @@ PY
 assert_verify_before_export "$SANDBOX/Dockerfile.reformatted" \
   || fail "whitespace/tab/line-continuation reformatted Dockerfile copy must stay GREEN"
 pass "benign whitespace/tab/line-continuation copy -> GREEN"
+
+# Benign stricter-flags copy (`set -o errexit` and `sha256sum -c --strict`) must stay GREEN.
+python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.strict-flags" <<'PY'
+import sys
+from pathlib import Path
+src = Path(sys.argv[1]).read_text(encoding="utf-8")
+marker = 'FROM ort-raw-${ORT_SOURCE} AS ort-payload'
+idx = src.index(marker)
+head, tail = src[:idx], src[idx:]
+old_set = 'RUN set -eux; \\'
+old_chk = '    echo "${lib_sha}  /raw/lib/libonnxruntime.so" | sha256sum -c; \\'
+assert old_set in tail and old_chk in tail, "strict-flags anchor missing"
+tail = tail.replace(old_set, 'RUN set -o errexit -u -x; \\', 1)
+tail = tail.replace(
+    old_chk,
+    '    echo "${lib_sha}  /raw/lib/libonnxruntime.so" | sha256sum -c --strict; \\',
+    1,
+)
+Path(sys.argv[2]).write_text(head + tail, encoding="utf-8")
+PY
+assert_verify_before_export "$SANDBOX/Dockerfile.strict-flags" \
+  || fail "benign set -o errexit / sha256sum -c --strict copy must stay GREEN"
+pass "benign set -o errexit + sha256sum -c --strict copy -> GREEN"
 
 # Sabotage 1 (RED): move library export BEFORE sha256sum -c inside ort-payload.
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.export-before-verify" <<'PY'
@@ -1259,5 +956,351 @@ if assert_verify_before_export "$SANDBOX/Dockerfile.quoted-string" 2>/dev/null; 
   fail "sabotage (quoted string containing sha256sum -c) passed — check is not load-bearing"
 fi
 pass "sabotage (quoted string containing sha256sum -c) -> RED"
+
+# Sabotage 10a (RED): non-final verify in `&&` list (`verify && next`) swallows failure under set -e.
+python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.and-next" <<'PY'
+import sys
+from pathlib import Path
+src = Path(sys.argv[1]).read_text(encoding="utf-8")
+needle = '    echo "${lib_sha}  /raw/lib/libonnxruntime.so" | sha256sum -c; \\'
+assert needle in src, "sabotage anchor missing"
+Path(sys.argv[2]).write_text(
+    src.replace(
+        needle,
+        '    echo "${lib_sha}  /raw/lib/libonnxruntime.so" | sha256sum -c && \\',
+        1,
+    ),
+    encoding="utf-8",
+)
+PY
+if assert_verify_before_export "$SANDBOX/Dockerfile.and-next" 2>/dev/null; then
+  fail "sabotage (verify && next) passed — check is not load-bearing"
+fi
+pass "sabotage (verify && next) -> RED"
+
+# Sabotage 10b (RED): `verify && true;` swallows failure under set -e.
+python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.and-true" <<'PY'
+import sys
+from pathlib import Path
+src = Path(sys.argv[1]).read_text(encoding="utf-8")
+needle = '    echo "${lib_sha}  /raw/lib/libonnxruntime.so" | sha256sum -c; \\'
+assert needle in src, "sabotage anchor missing"
+Path(sys.argv[2]).write_text(
+    src.replace(
+        needle,
+        '    echo "${lib_sha}  /raw/lib/libonnxruntime.so" | sha256sum -c && true; \\',
+        1,
+    ),
+    encoding="utf-8",
+)
+PY
+if assert_verify_before_export "$SANDBOX/Dockerfile.and-true" 2>/dev/null; then
+  fail "sabotage (verify && true;) passed — check is not load-bearing"
+fi
+pass "sabotage (verify && true;) -> RED"
+
+# Sabotage 11a (RED): variable-expanded errexit disable (`x=e; set +$x;`).
+python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.var-set-plus-x" <<'PY'
+import sys
+from pathlib import Path
+src = Path(sys.argv[1]).read_text(encoding="utf-8")
+marker = 'FROM ort-raw-${ORT_SOURCE} AS ort-payload'
+idx = src.index(marker)
+head, tail = src[:idx], src[idx:]
+assert 'RUN set -eux; \\' in tail, "sabotage anchor missing"
+mut = head + tail.replace('RUN set -eux; \\', 'RUN set -eux; x=e; set +$x; \\', 1)
+assert mut != src
+Path(sys.argv[2]).write_text(mut, encoding="utf-8")
+PY
+if assert_verify_before_export "$SANDBOX/Dockerfile.var-set-plus-x" 2>/dev/null; then
+  fail "sabotage (x=e; set +\$x;) passed — check is not load-bearing"
+fi
+pass "sabotage (x=e; set +\$x;) -> RED"
+
+# Sabotage 11b (RED): command-position variable expansion (`S=set; ${S} +e;`).
+python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.var-cmd-set-plus-e" <<'PY'
+import sys
+from pathlib import Path
+src = Path(sys.argv[1]).read_text(encoding="utf-8")
+marker = 'FROM ort-raw-${ORT_SOURCE} AS ort-payload'
+idx = src.index(marker)
+head, tail = src[:idx], src[idx:]
+assert 'RUN set -eux; \\' in tail, "sabotage anchor missing"
+mut = head + tail.replace('RUN set -eux; \\', 'RUN set -eux; S=set; ${S} +e; \\', 1)
+assert mut != src
+Path(sys.argv[2]).write_text(mut, encoding="utf-8")
+PY
+if assert_verify_before_export "$SANDBOX/Dockerfile.var-cmd-set-plus-e" 2>/dev/null; then
+  fail "sabotage (S=set; \${S} +e;) passed — check is not load-bearing"
+fi
+pass "sabotage (S=set; \${S} +e;) -> RED"
+
+# Sabotage 12a (RED): reassign `lib_sha` to the file's own hash before verify.
+python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.reassign-lib-sha" <<'PY'
+import sys
+from pathlib import Path
+src = Path(sys.argv[1]).read_text(encoding="utf-8")
+needle = '    echo "${lib_sha}  /raw/lib/libonnxruntime.so" | sha256sum -c; \\'
+assert needle in src, "sabotage anchor missing"
+Path(sys.argv[2]).write_text(
+    src.replace(
+        needle,
+        '    lib_sha="$(sha256sum /raw/lib/libonnxruntime.so | cut -c1-64)"; \\\n' + needle,
+        1,
+    ),
+    encoding="utf-8",
+)
+PY
+if assert_verify_before_export "$SANDBOX/Dockerfile.reassign-lib-sha" 2>/dev/null; then
+  fail "sabotage (reassign lib_sha to file's own hash) passed — check is not load-bearing"
+fi
+pass "sabotage (reassign lib_sha to file's own hash) -> RED"
+
+# Sabotage 12b (RED): reassign ARG hash variable `ORT_LICENSE_SHA256` before verify.
+python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.reassign-license-sha" <<'PY'
+import sys
+from pathlib import Path
+src = Path(sys.argv[1]).read_text(encoding="utf-8")
+needle = '    echo "${ORT_LICENSE_SHA256}  /raw/licenses/LICENSE" | sha256sum -c; \\'
+assert needle in src, "sabotage anchor missing"
+Path(sys.argv[2]).write_text(
+    src.replace(
+        needle,
+        '    ORT_LICENSE_SHA256="$(sha256sum /raw/licenses/LICENSE | cut -c1-64)"; \\\n' + needle,
+        1,
+    ),
+    encoding="utf-8",
+)
+PY
+if assert_verify_before_export "$SANDBOX/Dockerfile.reassign-license-sha" 2>/dev/null; then
+  fail "sabotage (reassign ORT_LICENSE_SHA256) passed — check is not load-bearing"
+fi
+pass "sabotage (reassign ORT_LICENSE_SHA256) -> RED"
+
+# Sabotage 13a (RED): prepend fake `sha256sum` directory to PATH inside RUN (`PATH=...`).
+python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.path-override-run" <<'PY'
+import sys
+from pathlib import Path
+src = Path(sys.argv[1]).read_text(encoding="utf-8")
+marker = 'FROM ort-raw-${ORT_SOURCE} AS ort-payload'
+idx = src.index(marker)
+head, tail = src[:idx], src[idx:]
+assert 'RUN set -eux; \\' in tail, "sabotage anchor missing"
+mut = head + tail.replace('RUN set -eux; \\', 'RUN set -eux; PATH="/tmp/fake:$PATH"; \\', 1)
+assert mut != src
+Path(sys.argv[2]).write_text(mut, encoding="utf-8")
+PY
+if assert_verify_before_export "$SANDBOX/Dockerfile.path-override-run" 2>/dev/null; then
+  fail "sabotage (PATH=/tmp/fake:\$PATH in RUN) passed — check is not load-bearing"
+fi
+pass "sabotage (PATH=/tmp/fake:\$PATH in RUN) -> RED"
+
+# Sabotage 13b (RED): `export PATH=...` inside RUN.
+python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.export-path-run" <<'PY'
+import sys
+from pathlib import Path
+src = Path(sys.argv[1]).read_text(encoding="utf-8")
+marker = 'FROM ort-raw-${ORT_SOURCE} AS ort-payload'
+idx = src.index(marker)
+head, tail = src[:idx], src[idx:]
+assert 'RUN set -eux; \\' in tail, "sabotage anchor missing"
+mut = head + tail.replace('RUN set -eux; \\', 'RUN set -eux; export PATH="/tmp/fake:$PATH"; \\', 1)
+assert mut != src
+Path(sys.argv[2]).write_text(mut, encoding="utf-8")
+PY
+if assert_verify_before_export "$SANDBOX/Dockerfile.export-path-run" 2>/dev/null; then
+  fail "sabotage (export PATH=/tmp/fake:\$PATH in RUN) passed — check is not load-bearing"
+fi
+pass "sabotage (export PATH=/tmp/fake:\$PATH in RUN) -> RED"
+
+# Sabotage 13c (RED): `ENV PATH=...` in `ort-payload` stage to shadow `sha256sum`.
+python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.env-path-stage" <<'PY'
+import sys
+from pathlib import Path
+src = Path(sys.argv[1]).read_text(encoding="utf-8")
+marker = 'FROM ort-raw-${ORT_SOURCE} AS ort-payload'
+idx = src.index(marker)
+head, tail = src[:idx], src[idx:]
+anchor = 'RUN set -eux; \\'
+assert anchor in tail, "sabotage anchor missing"
+mut = head + tail.replace(anchor, 'ENV PATH="/tmp/fake:${PATH}"\n' + anchor, 1)
+assert mut != src
+Path(sys.argv[2]).write_text(mut, encoding="utf-8")
+PY
+if assert_verify_before_export "$SANDBOX/Dockerfile.env-path-stage" 2>/dev/null; then
+  fail "sabotage (ENV PATH in ort-payload) passed — check is not load-bearing"
+fi
+pass "sabotage (ENV PATH in ort-payload) -> RED"
+
+# Sabotage 13d (RED): `ENV PATH=...` in `ort-raw-own-image` inherited by `ort-payload`.
+python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.env-path-raw" <<'PY'
+import sys
+from pathlib import Path
+src = Path(sys.argv[1]).read_text(encoding="utf-8")
+anchor = 'FROM ${RUNTIME_IMAGE} AS ort-raw-own-image'
+assert anchor in src, "sabotage anchor missing"
+mut = src.replace(anchor, anchor + '\nENV PATH=/tmp/fake:${PATH}', 1)
+assert mut != src
+Path(sys.argv[2]).write_text(mut, encoding="utf-8")
+PY
+if assert_verify_before_export "$SANDBOX/Dockerfile.env-path-raw" 2>/dev/null; then
+  fail "sabotage (ENV PATH in ort-raw-own-image) passed — check is not load-bearing"
+fi
+pass "sabotage (ENV PATH in ort-raw-own-image) -> RED"
+
+# Sabotage 14a (RED): negate verify pipeline with `!`.
+python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.negated-verify" <<'PY'
+import sys
+from pathlib import Path
+src = Path(sys.argv[1]).read_text(encoding="utf-8")
+needle = '    echo "${lib_sha}  /raw/lib/libonnxruntime.so" | sha256sum -c; \\'
+assert needle in src, "sabotage anchor missing"
+Path(sys.argv[2]).write_text(
+    src.replace(
+        needle,
+        '    ! echo "${lib_sha}  /raw/lib/libonnxruntime.so" | sha256sum -c; \\',
+        1,
+    ),
+    encoding="utf-8",
+)
+PY
+if assert_verify_before_export "$SANDBOX/Dockerfile.negated-verify" 2>/dev/null; then
+  fail "sabotage (! negated verify) passed — check is not load-bearing"
+fi
+pass "sabotage (! negated verify) -> RED"
+
+# Sabotage 14b (RED): background verify with `&`.
+python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.bg-verify" <<'PY'
+import sys
+from pathlib import Path
+src = Path(sys.argv[1]).read_text(encoding="utf-8")
+needle = '    echo "${lib_sha}  /raw/lib/libonnxruntime.so" | sha256sum -c; \\'
+assert needle in src, "sabotage anchor missing"
+Path(sys.argv[2]).write_text(
+    src.replace(
+        needle,
+        '    echo "${lib_sha}  /raw/lib/libonnxruntime.so" | sha256sum -c & \\',
+        1,
+    ),
+    encoding="utf-8",
+)
+PY
+if assert_verify_before_export "$SANDBOX/Dockerfile.bg-verify" 2>/dev/null; then
+  fail "sabotage (background verify &) passed — check is not load-bearing"
+fi
+pass "sabotage (background verify &) -> RED"
+
+# Sabotage 14c (RED): shell function shadowing `sha256sum`.
+python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.func-shadow" <<'PY'
+import sys
+from pathlib import Path
+src = Path(sys.argv[1]).read_text(encoding="utf-8")
+marker = 'FROM ort-raw-${ORT_SOURCE} AS ort-payload'
+idx = src.index(marker)
+head, tail = src[:idx], src[idx:]
+assert 'RUN set -eux; \\' in tail, "sabotage anchor missing"
+mut = head + tail.replace('RUN set -eux; \\', 'RUN set -eux; sha256sum() { return 0; }; \\', 1)
+assert mut != src
+Path(sys.argv[2]).write_text(mut, encoding="utf-8")
+PY
+if assert_verify_before_export "$SANDBOX/Dockerfile.func-shadow" 2>/dev/null; then
+  fail "sabotage (sha256sum() function shadow) passed — check is not load-bearing"
+fi
+pass "sabotage (sha256sum() function shadow) -> RED"
+
+# Sabotage 14d (RED): `eval` inside ort-payload RUN.
+python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.eval-bypass" <<'PY'
+import sys
+from pathlib import Path
+src = Path(sys.argv[1]).read_text(encoding="utf-8")
+marker = 'FROM ort-raw-${ORT_SOURCE} AS ort-payload'
+idx = src.index(marker)
+head, tail = src[:idx], src[idx:]
+assert 'RUN set -eux; \\' in tail, "sabotage anchor missing"
+mut = head + tail.replace('RUN set -eux; \\', "RUN set -eux; eval 'set +e'; \\", 1)
+assert mut != src
+Path(sys.argv[2]).write_text(mut, encoding="utf-8")
+PY
+if assert_verify_before_export "$SANDBOX/Dockerfile.eval-bypass" 2>/dev/null; then
+  fail "sabotage (eval 'set +e') passed — check is not load-bearing"
+fi
+pass "sabotage (eval 'set +e') -> RED"
+
+# Sabotage 14e (RED): backtick command expansion inside ort-payload RUN.
+python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.backtick-bypass" <<'PY'
+import sys
+from pathlib import Path
+src = Path(sys.argv[1]).read_text(encoding="utf-8")
+marker = 'FROM ort-raw-${ORT_SOURCE} AS ort-payload'
+idx = src.index(marker)
+head, tail = src[:idx], src[idx:]
+assert 'RUN set -eux; \\' in tail, "sabotage anchor missing"
+mut = head + tail.replace('RUN set -eux; \\', 'RUN set -eux; `echo set` +e; \\', 1)
+assert mut != src
+Path(sys.argv[2]).write_text(mut, encoding="utf-8")
+PY
+if assert_verify_before_export "$SANDBOX/Dockerfile.backtick-bypass" 2>/dev/null; then
+  fail "sabotage (backtick \`echo set\` +e) passed — check is not load-bearing"
+fi
+pass "sabotage (backtick \`echo set\` +e) -> RED"
+
+# Sabotage 14f (RED): `trap` or `alias` inside ort-payload RUN.
+python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.trap-bypass" <<'PY'
+import sys
+from pathlib import Path
+src = Path(sys.argv[1]).read_text(encoding="utf-8")
+marker = 'FROM ort-raw-${ORT_SOURCE} AS ort-payload'
+idx = src.index(marker)
+head, tail = src[:idx], src[idx:]
+assert 'RUN set -eux; \\' in tail, "sabotage anchor missing"
+mut = head + tail.replace('RUN set -eux; \\', "RUN set -eux; trap 'exit 0' EXIT; \\", 1)
+assert mut != src
+Path(sys.argv[2]).write_text(mut, encoding="utf-8")
+PY
+if assert_verify_before_export "$SANDBOX/Dockerfile.trap-bypass" 2>/dev/null; then
+  fail "sabotage (trap 'exit 0' EXIT) passed — check is not load-bearing"
+fi
+pass "sabotage (trap 'exit 0' EXIT) -> RED"
+
+# Sabotage 14g (RED): `alias sha256sum=true` inside ort-payload RUN.
+python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.alias-bypass" <<'PY'
+import sys
+from pathlib import Path
+src = Path(sys.argv[1]).read_text(encoding="utf-8")
+marker = 'FROM ort-raw-${ORT_SOURCE} AS ort-payload'
+idx = src.index(marker)
+head, tail = src[:idx], src[idx:]
+assert 'RUN set -eux; \\' in tail, "sabotage anchor missing"
+mut = head + tail.replace('RUN set -eux; \\', 'RUN set -eux; alias sha256sum=true; \\', 1)
+assert mut != src
+Path(sys.argv[2]).write_text(mut, encoding="utf-8")
+PY
+if assert_verify_before_export "$SANDBOX/Dockerfile.alias-bypass" 2>/dev/null; then
+  fail "sabotage (alias sha256sum=true) passed — check is not load-bearing"
+fi
+pass "sabotage (alias sha256sum=true) -> RED"
+
+# Sabotage 14h (RED): extra `RUN` in `ort-payload` replacing `/usr/local/bin/sha256sum`.
+python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.extra-run-stage" <<'PY'
+import sys
+from pathlib import Path
+src = Path(sys.argv[1]).read_text(encoding="utf-8")
+marker = 'FROM ort-raw-${ORT_SOURCE} AS ort-payload'
+idx = src.index(marker)
+head, tail = src[:idx], src[idx:]
+anchor = 'RUN set -eux; \\'
+assert anchor in tail, "sabotage anchor missing"
+mut = head + tail.replace(
+    anchor,
+    'RUN ln -sf /bin/true /usr/local/bin/sha256sum\n' + anchor,
+    1,
+)
+assert mut != src
+Path(sys.argv[2]).write_text(mut, encoding="utf-8")
+PY
+if assert_verify_before_export "$SANDBOX/Dockerfile.extra-run-stage" 2>/dev/null; then
+  fail "sabotage (extra RUN shadowing sha256sum in ort-payload) passed — check is not load-bearing"
+fi
+pass "sabotage (extra RUN shadowing sha256sum in ort-payload) -> RED"
 
 echo "[ort-own-image-test] $CASES cases passed"
