@@ -3713,7 +3713,8 @@ async fn narrow_human_tokens_push_action_push_fetch_and_dev_cannot_create_or_ren
     let w = World::boot(true).await;
     let ws = w.workspace("gdm-narrow-tokens").await;
 
-    let alice = w.human(ws, "member", "앨리스").await;
+    // Active owner so a developer token can be issued under FIXED_POLICY before testing door refusals.
+    let alice = w.human(ws, "owner", "앨리스").await;
     let bob = w.human(ws, "member", "밥").await;
     let carol = w.human(ws, "member", "캐롤").await;
 
@@ -3761,6 +3762,13 @@ async fn narrow_human_tokens_push_action_push_fetch_and_dev_cannot_create_or_ren
             )
             .await;
         assert_eq!(st_c, 403, "{label} create_group must be 403: {body_c}");
+        if label == "dev_token" {
+            assert_eq!(
+                body_c["error"]["code"],
+                json!("dev_route_not_allowed"),
+                "dev_token create_group must be refused by the closed door table: {body_c}"
+            );
+        }
 
         let (st_r, body_r) = w
             .call_json(
@@ -3771,6 +3779,13 @@ async fn narrow_human_tokens_push_action_push_fetch_and_dev_cannot_create_or_ren
             )
             .await;
         assert_eq!(st_r, 403, "{label} rename_group must be 403: {body_r}");
+        if label == "dev_token" {
+            assert_eq!(
+                body_r["error"]["code"],
+                json!("dev_route_not_allowed"),
+                "dev_token rename_group must be refused by the closed door table: {body_r}"
+            );
+        }
     }
 
     // Layer 2 (direct handler calls bypassing middleware): `PrincipalKind::Human`

@@ -6994,8 +6994,8 @@ mod tests {
     fn dm_admission_refusal_maps_member_cap_to_409_and_keeps_403_others() {
         use crate::routes::dm_agents::VoteRefusal;
 
-        let approval_id = Uuid::from_u128(0x6485_01);
-        let member_id = Uuid::from_u128(0x6485_02);
+        let approval_id = Uuid::from_u128(0x0064_8501);
+        let member_id = Uuid::from_u128(0x0064_8502);
         let now = Utc::now();
 
         let cap = dm_admission_refusal(approval_id, member_id, VoteRefusal::MemberCap, now);
