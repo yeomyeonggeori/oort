@@ -61,9 +61,7 @@ use crate::dto::{
     PersonalKeyDto, PersonalKeyListResponse,
 };
 use crate::error::ApiError;
-use crate::routes::provider_link::{
-    effective_model_vault, MODEL_VAULT_INSTALLATION_ID_REQUIRED_CODE,
-};
+use crate::routes::provider_link::MODEL_VAULT_INSTALLATION_ID_REQUIRED_CODE;
 use crate::routes::shared::{
     agent_tenant_tx, audit_via_token_id, path_uuid, require_human, settle_db, workspace_scope,
 };
@@ -200,7 +198,7 @@ pub async fn issue(
         },
     }
 
-    let vault_cfg = effective_model_vault(&state);
+    let vault_cfg = state.model_vault.as_ref();
     let sealed_write = if vault_cfg.new_envelope_write_enabled {
         let Some(installation_id) = vault_cfg.installation_id.clone() else {
             return Err(ApiError::coded(
