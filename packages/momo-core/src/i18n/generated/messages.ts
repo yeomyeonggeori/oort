@@ -2456,6 +2456,25 @@ export const messageKeys = [
   "mobile.workPermission.recheck",
   "mobile.workPermission.rechecking",
   "mobile.workPermission.recheckMissed",
+  "myTools.installOnly.geminiDetail",
+  "myTools.installOnly.geminiGuide",
+  "myTools.installOnly.grokDetail",
+  "myTools.installOnly.grokGuide",
+  "myTools.installOnly.openFailed",
+  "myTools.installOnly.webNote",
+  "myTools.rescan.button",
+  "myTools.rescan.scanning",
+  "myTools.rescan.statusDone",
+  "myTools.rescan.statusReady",
+  "myTools.rescan.statusScanning",
+  "myTools.status.checking",
+  "myTools.status.installed",
+  "myTools.status.needsCheck",
+  "myTools.status.notInstalled",
+  "myTools.tool.geminiMark",
+  "myTools.tool.geminiName",
+  "myTools.tool.grokMark",
+  "myTools.tool.grokName",
   "notifications.action.messagePlaceholder",
   "notifications.action.reply",
   "notifications.banner.approvalTitle",
@@ -8402,6 +8421,25 @@ export const argumentSpecs = {
   "mobile.workPermission.recheck": {},
   "mobile.workPermission.rechecking": {},
   "mobile.workPermission.recheckMissed": {},
+  "myTools.installOnly.geminiDetail": {},
+  "myTools.installOnly.geminiGuide": {},
+  "myTools.installOnly.grokDetail": {},
+  "myTools.installOnly.grokGuide": {},
+  "myTools.installOnly.openFailed": {},
+  "myTools.installOnly.webNote": {},
+  "myTools.rescan.button": {},
+  "myTools.rescan.scanning": {},
+  "myTools.rescan.statusDone": {},
+  "myTools.rescan.statusReady": {},
+  "myTools.rescan.statusScanning": {},
+  "myTools.status.checking": {},
+  "myTools.status.installed": {},
+  "myTools.status.needsCheck": {},
+  "myTools.status.notInstalled": {},
+  "myTools.tool.geminiMark": {},
+  "myTools.tool.geminiName": {},
+  "myTools.tool.grokMark": {},
+  "myTools.tool.grokName": {},
   "notifications.action.messagePlaceholder": {},
   "notifications.action.reply": {},
   "notifications.banner.approvalTitle": {
@@ -14468,6 +14506,25 @@ export interface MessageArgs {
   "mobile.workPermission.recheck": Record<string, never>;
   "mobile.workPermission.rechecking": Record<string, never>;
   "mobile.workPermission.recheckMissed": Record<string, never>;
+  "myTools.installOnly.geminiDetail": Record<string, never>;
+  "myTools.installOnly.geminiGuide": Record<string, never>;
+  "myTools.installOnly.grokDetail": Record<string, never>;
+  "myTools.installOnly.grokGuide": Record<string, never>;
+  "myTools.installOnly.openFailed": Record<string, never>;
+  "myTools.installOnly.webNote": Record<string, never>;
+  "myTools.rescan.button": Record<string, never>;
+  "myTools.rescan.scanning": Record<string, never>;
+  "myTools.rescan.statusDone": Record<string, never>;
+  "myTools.rescan.statusReady": Record<string, never>;
+  "myTools.rescan.statusScanning": Record<string, never>;
+  "myTools.status.checking": Record<string, never>;
+  "myTools.status.installed": Record<string, never>;
+  "myTools.status.needsCheck": Record<string, never>;
+  "myTools.status.notInstalled": Record<string, never>;
+  "myTools.tool.geminiMark": Record<string, never>;
+  "myTools.tool.geminiName": Record<string, never>;
+  "myTools.tool.grokMark": Record<string, never>;
+  "myTools.tool.grokName": Record<string, never>;
   "notifications.action.messagePlaceholder": Record<string, never>;
   "notifications.action.reply": Record<string, never>;
   "notifications.banner.approvalTitle": { actor: string };

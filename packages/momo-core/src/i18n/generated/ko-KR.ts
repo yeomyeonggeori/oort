@@ -18055,6 +18055,120 @@ export const catalog: MessageCatalog = {
       "value": "다시 확인했지만 서명 설정을 아직 읽지 못했어요."
     }
   ],
+  "myTools.installOnly.geminiDetail": [
+    {
+      "type": 0,
+      "value": "이 컴퓨터의 설치 여부만 확인해요. Gemini CLI는 API 키로 쓰는 공식 안내를 참고해 주세요."
+    }
+  ],
+  "myTools.installOnly.geminiGuide": [
+    {
+      "type": 0,
+      "value": "API 키 공식 안내 보기"
+    }
+  ],
+  "myTools.installOnly.grokDetail": [
+    {
+      "type": 0,
+      "value": "이 컴퓨터의 설치 여부만 확인해요. 로그인 상태는 검사하지 않아요."
+    }
+  ],
+  "myTools.installOnly.grokGuide": [
+    {
+      "type": 0,
+      "value": "공식 안내 보기"
+    }
+  ],
+  "myTools.installOnly.openFailed": [
+    {
+      "type": 0,
+      "value": "브라우저에서 공식 안내를 열지 못했어요."
+    }
+  ],
+  "myTools.installOnly.webNote": [
+    {
+      "type": 0,
+      "value": "설치 상태는 데스크탑 앱에서 확인해요."
+    }
+  ],
+  "myTools.rescan.button": [
+    {
+      "type": 0,
+      "value": "다시 찾기"
+    }
+  ],
+  "myTools.rescan.scanning": [
+    {
+      "type": 0,
+      "value": "찾는 중"
+    }
+  ],
+  "myTools.rescan.statusDone": [
+    {
+      "type": 0,
+      "value": "도구 네 가지를 다시 확인했어요."
+    }
+  ],
+  "myTools.rescan.statusReady": [
+    {
+      "type": 0,
+      "value": "이 컴퓨터에서 도구 네 가지를 확인했어요."
+    }
+  ],
+  "myTools.rescan.statusScanning": [
+    {
+      "type": 0,
+      "value": "이 컴퓨터의 도구 네 가지를 확인하고 있어요."
+    }
+  ],
+  "myTools.status.checking": [
+    {
+      "type": 0,
+      "value": "확인 중"
+    }
+  ],
+  "myTools.status.installed": [
+    {
+      "type": 0,
+      "value": "설치됨"
+    }
+  ],
+  "myTools.status.needsCheck": [
+    {
+      "type": 0,
+      "value": "확인 필요"
+    }
+  ],
+  "myTools.status.notInstalled": [
+    {
+      "type": 0,
+      "value": "설치 안 됨"
+    }
+  ],
+  "myTools.tool.geminiMark": [
+    {
+      "type": 0,
+      "value": "Ge"
+    }
+  ],
+  "myTools.tool.geminiName": [
+    {
+      "type": 0,
+      "value": "Gemini CLI"
+    }
+  ],
+  "myTools.tool.grokMark": [
+    {
+      "type": 0,
+      "value": "G"
+    }
+  ],
+  "myTools.tool.grokName": [
+    {
+      "type": 0,
+      "value": "Grok Build"
+    }
+  ],
   "notifications.action.messagePlaceholder": [
     {
       "type": 0,
