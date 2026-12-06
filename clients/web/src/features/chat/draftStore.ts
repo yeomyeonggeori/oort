@@ -4,7 +4,7 @@ import { containsSecretKey } from "@momo/core/features/chat/secretKey";
 import { parseFailedSend, serializeFailedSend } from "@momo/core/features/connection/failedSendRecord";
 import type { SendFailureKind } from "@momo/core/features/connection/sendFailure";
 import type { PendingMessage } from "@momo/core/features/timeline/model";
-import { getAccountLedger, getCurrentSlot, subscribeAccountSwitch } from "@/lib/session";
+import { getAccountLedger, getCurrentSlot, subscribeAccountAdded, subscribeAccountSwitch } from "@/lib/session";
 
 // =============================================================================
 // 쓰다 만 글은 채널을 옮겨도 남는다 (U4-f · 진단 H-10).
@@ -859,6 +859,10 @@ function pruneFailedSends(nowMs: number, slot: number = getCurrentSlot()): void 
 subscribeAccountSwitch(() => {
   openDraftChannel = null;
   emitDraftsChanged();
+});
+
+subscribeAccountAdded(({ slot, memberId }) => {
+  openDraftsForSignIn(memberId, slot);
 });
 
 if (typeof window !== "undefined") {

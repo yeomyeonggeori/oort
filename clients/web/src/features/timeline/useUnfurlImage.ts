@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ApiError, fetchUnfurlImage } from "@momo/core/lib/api";
 import { currentAccountKey } from "@/app/queryClient";
 import { subscribeAccountErased } from "@/lib/session";
+import { createSlotEraseGeneration, slotOfAccountKey } from "@/lib/slotEraseGeneration";
 
 // `<img>` cannot carry Authorization, and CSP admits `data:` but not `blob:`.
 // Fetch the server proxy as bytes, then cache the safe display URL. A missing
@@ -83,17 +84,7 @@ export class UnfurlImageCache {
 }
 
 const previews = new UnfurlImageCache();
-const eraseSeqBySlot = new Map<number, number>();
-
-function slotEraseSeq(slot: number): number {
-  return eraseSeqBySlot.get(slot) ?? 0;
-}
-
-function slotOfAccountKey(accountKey: string): number {
-  const colon = accountKey.indexOf(":");
-  const parsed = Number(colon >= 0 ? accountKey.slice(0, colon) : accountKey);
-  return Number.isInteger(parsed) && parsed >= 1 ? parsed : 1;
-}
+const eraseGen = createSlotEraseGeneration();
 
 function cacheKey(accountKey: string, imageUrl: string): string {
   return `${accountKey}|${imageUrl}`;
@@ -134,7 +125,7 @@ const failures = new Map<string, number>();
 // Link unfurl images and failure memory are isolated per account (ADR-0227 D5 · I-5):
 // an erased account's previews and in-flight responses never cross into another account.
 subscribeAccountErased(({ slot }) => {
-  eraseSeqBySlot.set(slot, slotEraseSeq(slot) + 1);
+  eraseGen.bump(slot);
   const prefix = `${slot}:`;
   previews.deleteWhere((key) => key.startsWith(prefix));
   for (const key of [...inflight.keys()]) if (key.startsWith(prefix)) inflight.delete(key);
@@ -209,16 +200,16 @@ export function useUnfurlImage(
     let request = inflight.get(key);
     if (!request) {
       const slot = slotOfAccountKey(accountKey);
-      const startedErase = slotEraseSeq(slot);
+      const startedErase = eraseGen.current(slot);
       request = fetchUnfurlImage(imageUrl)
         .then(readAsDataUrl)
         .then((url) => {
-          if (slotEraseSeq(slot) !== startedErase) throw new Error("unfurl image");
+          if (!eraseGen.isCurrent(slot, startedErase)) throw new Error("unfurl image");
           previews.remember(key, url);
           return url;
         })
         .catch((error: unknown) => {
-          if (slotEraseSeq(slot) === startedErase) {
+          if (eraseGen.isCurrent(slot, startedErase)) {
             rememberFailure(key, error);
           }
           throw error;
@@ -275,5 +266,5 @@ export function resetUnfurlImagesForTest(): void {
   previews.clear();
   inflight.clear();
   failures.clear();
-  eraseSeqBySlot.clear();
+  eraseGen.reset();
 }

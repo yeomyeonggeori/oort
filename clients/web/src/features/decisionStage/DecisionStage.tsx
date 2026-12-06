@@ -158,7 +158,7 @@ export function DecisionStage({ request, open, onClose }: {
     return () => window.clearTimeout(timer);
   }, [open, complete, closeHero]);
 
-  function settled(id: string, outcome: DecisionOutcome, accountKey?: string) {
+  function settled(id: string, outcome: DecisionOutcome, accountKey: string) {
     const target = request.cards.find((candidate) => candidate.id === id);
     if (!target || outcome.kind === "error") return;
     // 상태 없는 성공 응답으로 승인을 추측하지 않고, 기존 영수증만 모델로 돌려요.
