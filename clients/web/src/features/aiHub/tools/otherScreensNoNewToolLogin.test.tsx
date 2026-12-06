@@ -8,6 +8,7 @@ import {
   normalizeLocalToolProbes,
 } from "@momo/core/features/hostedAgents/detect";
 import { AI_CONNECT_ROW_COPY, aiConnectRows, isSubscriptionRow } from "@momo/core/features/onboarding/aiConnect";
+import { HARNESS_LOGIN_METHODS, LOGIN_ACTION_KEYS } from "@momo/core/features/onboarding/harnessLogin";
 import { AddSubscriptionDialog } from "@/features/settings/AddSubscriptionDialog";
 import { HarnessLoginDialog } from "@/features/welcome/harnessLogin/HarnessLoginDialog";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
@@ -100,6 +101,8 @@ describe("다른 화면의 로그인 경계 — 새 두 도구 로그인 단추 
   });
 
   it("로그인 창(HarnessLoginDialog)은 claude · codex만 다루며 새 두 도구의 로그인 단추 · 상태가 0개다", () => {
+    expect(Object.keys(HARNESS_LOGIN_METHODS)).toEqual(["claude", "codex"]);
+    expect(Object.keys(LOGIN_ACTION_KEYS)).toEqual(["claude", "codex"]);
     mount(
       <HarnessLoginDialog
         harness="claude"

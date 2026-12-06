@@ -34,8 +34,11 @@ export function useLocalToolsWatch({ enabled }: { enabled: boolean }): {
   const [rescanned, setRescanned] = useState<boolean>(false);
   const [rechecking, setRechecking] = useState<Partial<Record<LocalHarnessId, boolean>>>({});
   const alive = useRef(true);
-  const scanningRef = useRef(enabled);
-  const generation = useRef(0);
+  const epochRef = useRef(0);
+  const startedSeq = useRef(0);
+  const appliedSeq = useRef(0);
+  const scanInFlight = useRef(0);
+  const recheckInFlight = useRef<Partial<Record<LocalHarnessId, number>>>({});
 
   useEffect(() => {
     alive.current = true;
@@ -44,52 +47,85 @@ export function useLocalToolsWatch({ enabled }: { enabled: boolean }): {
     };
   }, []);
 
+  const applyProbes = useCallback((seq: number, next: LocalToolProbe[]) => {
+    if (seq < appliedSeq.current) return;
+    appliedSeq.current = seq;
+    setProbes(next);
+  }, []);
+
+  const runFullScan = useCallback(
+    (markRescanned: boolean) => {
+      const epoch = epochRef.current;
+      const mine = ++startedSeq.current;
+      scanInFlight.current += 1;
+      setScanning(true);
+      void (async () => {
+        try {
+          const next = await detectLocalTools();
+          if (!alive.current || epochRef.current !== epoch) return;
+          applyProbes(mine, next);
+          if (markRescanned) setRescanned(true);
+        } catch {
+          // detectLocalTools는 내부에서 실패를 잡지만, 거절돼도 바쁨을 반드시 푼다.
+        } finally {
+          if (alive.current && epochRef.current === epoch) {
+            scanInFlight.current = Math.max(0, scanInFlight.current - 1);
+            if (scanInFlight.current === 0) {
+              setScanning(false);
+            }
+          }
+        }
+      })();
+    },
+    [applyProbes]
+  );
+
   useEffect(() => {
     if (!enabled) {
-      scanningRef.current = false;
+      epochRef.current += 1;
+      appliedSeq.current = 0;
+      scanInFlight.current = 0;
+      recheckInFlight.current = {};
       setScanning(false);
+      setRechecking({});
       setProbes(null);
       setRescanned(false);
       return;
     }
-    const mine = ++generation.current;
-    scanningRef.current = true;
-    setScanning(true);
-    void detectLocalTools().then((next) => {
-      if (!alive.current || generation.current !== mine) return;
-      scanningRef.current = false;
-      setProbes(next);
-      setScanning(false);
-    });
-  }, [enabled]);
+    runFullScan(false);
+  }, [enabled, runFullScan]);
 
   const rescanAll = useCallback(() => {
-    if (!enabled || scanningRef.current) return;
-    const mine = ++generation.current;
-    scanningRef.current = true;
-    setScanning(true);
-    void detectLocalTools().then((next) => {
-      if (!alive.current || generation.current !== mine) return;
-      scanningRef.current = false;
-      setProbes(next);
-      setScanning(false);
-      setRescanned(true);
-      setRechecking({});
-    });
-  }, [enabled]);
+    if (!enabled || scanInFlight.current > 0) return;
+    runFullScan(true);
+  }, [enabled, runFullScan]);
 
   const recheck = useCallback(
     (id: LocalHarnessId) => {
       if (!enabled) return;
-      const mine = ++generation.current;
-      setRechecking((prev) => ({ ...prev, [id]: true }));
-      void detectLocalTools().then((next) => {
-        if (!alive.current || generation.current !== mine) return;
-        setProbes(next);
-        setRechecking((prev) => ({ ...prev, [id]: false }));
-      });
+      const epoch = epochRef.current;
+      const mine = ++startedSeq.current;
+      recheckInFlight.current[id] = (recheckInFlight.current[id] ?? 0) + 1;
+      setRechecking((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
+      void (async () => {
+        try {
+          const next = await detectLocalTools();
+          if (!alive.current || epochRef.current !== epoch) return;
+          applyProbes(mine, next);
+        } catch {
+          // detectLocalTools는 내부에서 실패를 잡지만, 거절돼도 바쁨을 반드시 푼다.
+        } finally {
+          if (alive.current && epochRef.current === epoch) {
+            const left = Math.max(0, (recheckInFlight.current[id] ?? 1) - 1);
+            recheckInFlight.current[id] = left;
+            if (left === 0) {
+              setRechecking((prev) => (prev[id] ? { ...prev, [id]: false } : prev));
+            }
+          }
+        }
+      })();
     },
-    [enabled]
+    [enabled, applyProbes]
   );
 
   const pill = useCallback(

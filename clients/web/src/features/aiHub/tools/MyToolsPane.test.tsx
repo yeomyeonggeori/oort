@@ -656,6 +656,7 @@ describe("내 도구 4종 목록과 전체 「다시 찾기」 (#6494)", () => {
     expect(items).toHaveLength(4);
     expect(card("claude")?.getAttribute("data-login")).toBe("connected");
     expect(card("codex")?.getAttribute("data-login")).toBe("not-installed");
+    expect(card("codex")?.textContent).toContain("설치한 뒤 다시 찾아 주세요");
     expect(card("grok")?.getAttribute("data-install")).toBe("installed");
     expect(card("gemini")?.getAttribute("data-install")).toBe("not-installed");
     expect(q("tool-card-grok-install-pill")?.textContent).toBe("설치됨");
@@ -748,5 +749,101 @@ describe("내 도구 4종 목록과 전체 「다시 찾기」 (#6494)", () => {
     expect(cli.spawns).toEqual([]);
     expect(vi.mocked(listWorkHosts).mock.calls.length).toBe(hostsCallsBefore);
     fetchSpy.mockRestore();
+  });
+
+  it("전체 다시 찾기 도중 앞 카드 로그인 완료(재확인)가 겹쳐도 바쁨이 풀리고 최신 값이 남으며 다시 누를 수 있다 (#6494 H1)", async () => {
+    shell.probes = probes("needs_login", "needs_login", { grok: false, gemini: false });
+    const { cli, store, server } = setup();
+    mount({ store, port: server.port });
+    await until(() => q("my-tools-scan-status")?.getAttribute("data-scan-state") === "ready");
+    expect(vi.mocked(detectLocalTools)).toHaveBeenCalledTimes(1);
+
+    // Claude 로그인을 열고 「닫고 계속하기」로 닫는다.
+    click(q("tool-card-claude-login"));
+    await until(() => q("harness-login-dialog"));
+    click(q("harness-login-detach"));
+    await until(() => q("harness-login-dialog") === null);
+    expect(card("claude")?.getAttribute("data-login")).toBe("logging-in");
+
+    // 2번째 호출(전체 다시 찾기)과 3번째 호출(로그인 완료 뒤 카드 재확인)을 따로 붙잡는다.
+    let releaseRescan: (rows: LocalToolProbe[]) => void = () => undefined;
+    let releaseRecheck: (rows: LocalToolProbe[]) => void = () => undefined;
+    vi.mocked(detectLocalTools)
+      .mockImplementationOnce(
+        () =>
+          new Promise<LocalToolProbe[]>((resolve) => {
+            releaseRescan = resolve;
+          })
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<LocalToolProbe[]>((resolve) => {
+            releaseRecheck = resolve;
+          })
+      );
+
+    click(q("my-tools-rescan"));
+    await until(() => q("my-tools-scan-status")?.getAttribute("data-scan-state") === "scanning");
+    expect(q("my-tools-rescan")?.getAttribute("aria-busy")).toBe("true");
+    expect(vi.mocked(detectLocalTools)).toHaveBeenCalledTimes(2);
+
+    // 다시 찾기가 도는 동안 로그인이 끝난다 → 카드가 onRecheck("claude")를 부른다.
+    const latestProbes = probes("logged_in", "logged_in", { grok: true, gemini: true });
+    shell.probes = latestProbes;
+    act(() => cli.exit(0, 0));
+    await until(() => vi.mocked(detectLocalTools).mock.calls.length === 3);
+
+    // 더 늦게 시작한 재확인이 먼저 끝나고, 먼저 시작한 다시 찾기가 낡은 값으로 늦게 끝난다.
+    await act(async () => releaseRecheck(latestProbes));
+    await act(async () => releaseRescan(probes("needs_login", "needs_login", { grok: false, gemini: false })));
+
+    await until(() => q("my-tools-rescan")?.getAttribute("aria-busy") === null);
+    expect(q("my-tools-scan-status")?.getAttribute("data-scan-state")).toBe("rescanned");
+    expect(q("my-tools-rescan")?.textContent).toContain("다시 찾기");
+    expect(card("claude")?.getAttribute("data-login")).toBe("connected");
+    expect(q("tool-card-claude-login-pill")?.textContent).toBe("연결됨");
+    expect(card("codex")?.getAttribute("data-login")).toBe("connected");
+    expect(card("grok")?.getAttribute("data-install")).toBe("installed");
+    expect(card("gemini")?.getAttribute("data-install")).toBe("installed");
+
+    // 끝난 뒤 다시 「다시 찾기」를 누르면 새 스캔 호출이 늘어난다.
+    click(q("my-tools-rescan"));
+    await until(() => vi.mocked(detectLocalTools).mock.calls.length === 4);
+    await until(() => q("my-tools-rescan")?.getAttribute("aria-busy") === null);
+  });
+
+  it("연결 끊기를 끝낸 뒤 탭을 떠났다 돌아와도 카드 알약이 「확인 중」에 멈추지 않고 다시 찾기가 동작한다 (#6494 H1)", async () => {
+    shell.probes = probes("logged_in", "needs_login", { grok: true, gemini: false });
+    const { cli, store, server } = setup();
+    mount({ store, port: server.port });
+    await until(() => card("claude")?.getAttribute("data-login") === "connected");
+
+    // Claude 연결 끊기 완료(보관소에 done 기록이 남는다).
+    click(q("tool-card-claude-disconnect"));
+    click(q("tool-card-claude-disconnect-go"));
+    await until(() => cli.spawns.length === 1);
+    shell.probes = probes("needs_login", "needs_login", { grok: true, gemini: false });
+    act(() => cli.exit(0, 0));
+    await until(() => card("claude")?.getAttribute("data-login") === "disconnected");
+
+    // 다른 탭에 갔다가 「내 도구」로 돌아온다(같은 보관소로 다시 마운트).
+    act(() => root?.unmount());
+    el?.remove();
+    root = null;
+    el = null;
+    mount({ store, port: server.port });
+
+    await until(() => q("my-tools-scan-status")?.getAttribute("data-scan-state") === "ready");
+    expect(q("my-tools-rescan")?.getAttribute("aria-busy")).toBeNull();
+    expect(card("claude")?.getAttribute("data-login")).toBe("disconnected");
+    expect(q("tool-card-claude-login-pill")?.textContent).toBe("연결 안 됨");
+    expect(card("codex")?.getAttribute("data-login")).toBe("reauth");
+    expect(card("grok")?.getAttribute("data-install")).toBe("installed");
+
+    const callsBefore = vi.mocked(detectLocalTools).mock.calls.length;
+    click(q("my-tools-rescan"));
+    await until(() => vi.mocked(detectLocalTools).mock.calls.length === callsBefore + 1);
+    await until(() => q("my-tools-rescan")?.getAttribute("aria-busy") === null);
+    expect(card("claude")?.getAttribute("data-login")).toBe("disconnected");
   });
 });
