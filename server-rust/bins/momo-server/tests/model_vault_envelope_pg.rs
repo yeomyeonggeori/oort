@@ -38,7 +38,7 @@ use momo_settings::{
     EgressPolicy, LegacyOwnerScope, LinkCredential, ModelCredentialPurpose, ModelCredentialScope,
     ModelOpenError, ModelVaultBinding, ModelVaultConfig, ModelVaultMasterKey,
     NewProviderLinkEnvelope, OpenAiOAuthCredential, PinKind, ProviderConfig, ProviderMode,
-    QuarantineReason, ResealProviderLinkEnvelope, MODEL_ENVELOPE_FORMAT_LEGACY,
+    ProviderSource, QuarantineReason, ResealProviderLinkEnvelope, MODEL_ENVELOPE_FORMAT_LEGACY,
     MODEL_ENVELOPE_FORMAT_V2, MODEL_ENVELOPE_VERSION_V2, MODEL_VAULT_INVENTORY_ROLE,
 };
 use momo_test_support::{
@@ -1556,7 +1556,7 @@ async fn seed_turn_fixture(su: &PgPool, tag: &str) -> TurnFixture {
     }
 
     for (agent_id, model, model_source) in [
-        (pinned_agent, "pinned-model", "explicit"),
+        (pinned_agent, "pinned-model", "agent"),
         (default_ai_agent, "hermes-agent", "instance_default"),
     ] {
         sqlx::query(
@@ -1755,7 +1755,10 @@ async fn worker_without_master_key_closes_on_non_legacy_row_and_keeps_legacy_env
         env_provider.clone(),
     );
     let t_empty = worker_empty.resolve_transport().await;
-    assert_eq!(t_empty.endpoint.source, "env");
+    assert_eq!(
+        t_empty.endpoint.source,
+        ProviderSource::Environment.as_str()
+    );
     assert_eq!(t_empty.endpoint.bearer, env_provider.bearer);
 
     // (2) Positive control: confirmed unmigrated legacy v1 row without master key -> env fallback.
@@ -1778,7 +1781,10 @@ async fn worker_without_master_key_closes_on_non_legacy_row_and_keeps_legacy_env
         env_provider.clone(),
     );
     let t_legacy = worker_legacy.resolve_transport().await;
-    assert_eq!(t_legacy.endpoint.source, "env");
+    assert_eq!(
+        t_legacy.endpoint.source,
+        ProviderSource::Environment.as_str()
+    );
     assert_eq!(t_legacy.endpoint.bearer, env_provider.bearer);
 
     // (3) Negative controls: v2 row, unknown format 99, and format-1 corrupt leading byte
@@ -2102,8 +2108,7 @@ async fn pin_and_default_ai_chain_hops_open_valid_v2_and_close_on_v2_errors() {
             env_provider.clone(),
         );
         let pin_run =
-            enqueue_agent_mention(&su, &fx, fx.pinned_agent, "pinned-model", Some("explicit"))
-                .await;
+            enqueue_agent_mention(&su, &fx, fx.pinned_agent, "pinned-model", Some("agent")).await;
         let def_run = enqueue_agent_mention(
             &su,
             &fx,
@@ -2133,7 +2138,7 @@ async fn pin_and_default_ai_chain_hops_open_valid_v2_and_close_on_v2_errors() {
                     .fetch_one(&su)
                     .await
                     .unwrap();
-            assert_eq!(status, "completed");
+            assert_eq!(status, "succeeded");
         }
 
         match worker.resolve_summary_model().await {
@@ -2249,7 +2254,7 @@ async fn pin_and_default_ai_chain_hops_open_valid_v2_and_close_on_v2_errors() {
         if case.head_is_legacy_v1 {
             // Confirmed legacy v1 head lets resolve_transport() reach env_transport(),
             // proving resolve_default_ai_role() itself closes hop 1 with
-            // provider.default_ai.unresolved when master_key is absent.
+            // provider_default_ai.unresolved when master_key is absent.
             let legacy_head_ct = seal_bearer(HEAD_SECRET, MASTER_KEY).unwrap();
             let mut conn = worker_pool.acquire().await.unwrap();
             upsert_link(
@@ -2292,8 +2297,7 @@ async fn pin_and_default_ai_chain_hops_open_valid_v2_and_close_on_v2_errors() {
         );
 
         let pin_run =
-            enqueue_agent_mention(&su, &fx, fx.pinned_agent, "pinned-model", Some("explicit"))
-                .await;
+            enqueue_agent_mention(&su, &fx, fx.pinned_agent, "pinned-model", Some("agent")).await;
         let def_run = enqueue_agent_mention(
             &su,
             &fx,
@@ -2323,7 +2327,7 @@ async fn pin_and_default_ai_chain_hops_open_valid_v2_and_close_on_v2_errors() {
 
         let pin_audit: Option<Value> = sqlx::query_scalar(
             "SELECT detail FROM audit_log \
-              WHERE workspace_id = $1 AND action = 'agent.pin.unresolved' \
+              WHERE workspace_id = $1 AND action = 'agent.provider_pin.unresolved' \
                 AND detail->>'run_id' = $2",
         )
         .bind(fx.workspace)
@@ -2333,7 +2337,7 @@ async fn pin_and_default_ai_chain_hops_open_valid_v2_and_close_on_v2_errors() {
         .unwrap();
         let pin_audit = pin_audit.unwrap_or_else(|| {
             panic!(
-                "{}: expected agent.pin.unresolved audit for run {pin_run}",
+                "{}: expected agent.provider_pin.unresolved audit for run {pin_run}",
                 case.label
             )
         });
@@ -2354,7 +2358,7 @@ async fn pin_and_default_ai_chain_hops_open_valid_v2_and_close_on_v2_errors() {
 
         let def_audit: Option<Value> = sqlx::query_scalar(
             "SELECT detail FROM audit_log \
-              WHERE workspace_id = $1 AND action = 'provider.default_ai.unresolved' \
+              WHERE workspace_id = $1 AND action = 'provider_default_ai.unresolved' \
                 AND detail->>'run_id' = $2",
         )
         .bind(fx.workspace)
@@ -2365,7 +2369,7 @@ async fn pin_and_default_ai_chain_hops_open_valid_v2_and_close_on_v2_errors() {
         if case.worker_master_key.is_some() || case.head_is_legacy_v1 {
             let def_audit = def_audit.unwrap_or_else(|| {
                 panic!(
-                    "{}: expected provider.default_ai.unresolved audit for run {def_run}",
+                    "{}: expected provider_default_ai.unresolved audit for run {def_run}",
                     case.label
                 )
             });
