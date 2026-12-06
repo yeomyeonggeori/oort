@@ -1,3 +1,4 @@
+import type { PlainMessageKey } from "../../i18n/keys";
 import { particleFor } from "../../lib/koreanParticle";
 import type { AiDefaultRowId, AiDefaultsTeamKey } from "../settings/aiDefaults";
 import { teamKeyHost } from "../settings/aiDefaults";
@@ -1017,6 +1018,63 @@ export function aiHubSection(id: AiHubSectionId): AiHubSection {
   return found;
 }
 
+export type AiHubTabId = "overview" | AiHubSectionId;
+export type AiHubTabSlot = "main" | "trailing";
+
+export interface AiHubTabSpec {
+  readonly id: AiHubTabId;
+  /** 이동할 라우트 주소. */
+  readonly path: string;
+  /** 화면에 보이는 탭 이름 사전 키(용어집 낱말과 따로 읽는다, ADR-0198 증보 3). */
+  readonly labelKey: PlainMessageKey;
+  /** 줄 앞쪽 묶음(`main`)인지 오른쪽 끝 개인 전용 칸(`trailing`)인지. */
+  readonly slot: AiHubTabSlot;
+  /** 하위 경로(`/ai/external/...`)까지 이 탭에 묶는가. */
+  readonly matchSubpaths: boolean;
+}
+
+/** AI 화면 한 줄 탭 `<nav>` 랜드마크 이름 사전 키(ADR-0198 증보 3). */
+export const AI_HUB_TABS_NAV_LABEL_KEY: PlainMessageKey = "aiHub.tabs.navLabel";
+
+/**
+ * AI 화면 한 줄 탭 차례와 자리(ADR-0198 증보 3, 시안 10 H1, #6554).
+ * - 앞 네 칸: 개요 · 에이전트 · 모델과 키 · 외부 연결
+ * - 줄 끝 칸: 내 도구(구분선과 사람 아이콘 뒤)
+ * - 여섯째 탭 「기억」은 그 화면을 만드는 칸에서 더한다(갈 곳 없는 탭을 두지 않는다).
+ * - 탭 이름 「모델과 키」는 용어집 낱말(「팀 AI 키」)과 따로 사전 키로 읽는다.
+ */
+export const AI_HUB_TABS: readonly AiHubTabSpec[] = [
+  { id: "overview", path: AI_HUB_PATH, labelKey: "aiHub.tabs.overview", slot: "main", matchSubpaths: false },
+  { id: "agents", path: aiHubSection("agents").path, labelKey: "aiHub.tabs.agents", slot: "main", matchSubpaths: false },
+  { id: "teamKeys", path: aiHubSection("teamKeys").path, labelKey: "aiHub.tabs.modelsAndKeys", slot: "main", matchSubpaths: false },
+  { id: "external", path: aiHubSection("external").path, labelKey: "aiHub.tabs.external", slot: "main", matchSubpaths: true },
+  { id: "accounts", path: aiHubSection("accounts").path, labelKey: "aiHub.tabs.myTools", slot: "trailing", matchSubpaths: false },
+];
+
+/**
+ * 현재 `/ai/*` 경로에서 고른 탭 id를 푼다. React Router의 `<Routes>` 매칭과 같은 규칙이다:
+ * - `matchSubpaths: true`(`external`)는 `/ai/external`과 `/ai/external/...` 모두 매칭한다.
+ * - 나머지 구획 탭은 해당 주소(`/ai/agents` 등)와 끝 슬래시(`/ai/agents/`)만 매칭한다.
+ * - `/ai`, `/ai/`, 그리고 알 수 없는 `/ai/...` 주소는 모두 개요(`overview`)다.
+ */
+export function resolveAiHubTab(pathname: string): AiHubTabId {
+  const normalized = pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
+  for (const tab of AI_HUB_TABS) {
+    if (tab.id === "overview") continue;
+    if (normalized === tab.path) return tab.id;
+    if (tab.matchSubpaths && normalized.startsWith(`${tab.path}/`)) return tab.id;
+  }
+  return "overview";
+}
+
+/**
+ * 「같은 서버의 Hermes」 카드를 표시하는 AI 화면 구획 판정(ADR-0203 증보 2026-12-05, #6554).
+ * 개요(`overview`)와 「모델과 키」(`teamKeys`) 두 곳에만 세운다.
+ */
+export function showsCohostedHermesInAiHubTab(tab: AiHubTabId): boolean {
+  return tab === "overview" || tab === "teamKeys";
+}
+
 /** 옛 입구(설정 섹션 id)가 옮겨 간 허브 구획. 설정 쪽의 한 줄 링크가 쓴다. */
 export const AI_HUB_FROM_SETTINGS: Readonly<Record<string, AiHubSectionId>> = {
   ai: "accounts",
@@ -1026,19 +1084,12 @@ export const AI_HUB_FROM_SETTINGS: Readonly<Record<string, AiHubSectionId>> = {
   events: "external",
 };
 
-/** 허브 화면과 옛 입구의 안내 문구 (플랜 §7). */
+/** 허브 화면과 옛 입구의 안내 문구 (플랜 §7). 한 줄 탭 문구는 `AI_HUB_TABS`·사전 키를 쓴다. */
 export const AI_HUB_NAV_COPY = {
   movedToHub: "AI 화면으로 옮겼어요",
   movedToHubAction: "AI에서 열기",
   agentsPageLine: "설정·권한·비용은 AI 화면에서",
   openAiAction: "AI에서 열기",
-  tabsLabel: "AI 구획",
-  /** 허브의 두 탭 (ADR-0198 D3). 에이전트(동료)와 내 도구(내 구독 CLI). */
-  topTabsLabel: "AI 허브",
-  agentsTab: "에이전트",
-  toolsTab: "내 도구",
-  agentsSubTabsLabel: "에이전트 구획",
-  overviewTab: "개요",
   paneNote: "이 화면은 지금 있는 설정을 그대로 보여줘요. 곧 이 자리에 맞게 다시 짜요.",
 } as const;
 

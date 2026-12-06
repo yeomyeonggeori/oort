@@ -425,18 +425,28 @@ describe("CohostedAgentCard", () => {
 
     it("asks once, then stays quiet after 'later' on a fresh mount; the card stays", async () => {
       api.request.mockImplementation((path: string) => attested(path));
-      mount();
+      mount(false, true);
       await waitFor(() => expect(promptEl()).not.toBeNull());
       expect(promptEl()?.textContent).toContain("같은 서버에서 Hermes를 찾았어요. 연결할까요?");
+      expect(promptEl()?.textContent).toContain("개요");
+      expect(promptEl()?.textContent).toContain("모델과 키");
+      expect(promptEl()?.textContent).not.toContain("맨 위에서");
       await press("ai-cohosted-prompt-later");
       await waitFor(() => expect(promptEl()).toBeNull());
       expect(calls().some((c) => c.startsWith("POST") && c.endsWith("/connect"))).toBe(false);
       act(() => root?.unmount());
       host?.remove();
-      mount();
+      mount(false, true);
       await until("ai-cohosted-found");
       await act(async () => undefined);
       expect(promptEl()).toBeNull();
+    });
+
+    it("explains the new Overview and Models and keys placement in English locale too (#6554)", async () => {
+      api.request.mockImplementation((path: string) => attested(path));
+      mount(false, false);
+      await waitFor(() => expect(promptEl()).not.toBeNull());
+      expect(promptEl()?.textContent).toContain("Overview or Models and keys");
     });
 
     it("does not ask again after Esc, and asks again for another Hermes address", async () => {
