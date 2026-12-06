@@ -104,6 +104,10 @@ pub enum RefreshError {
     /// egress policy refuses. A verdict, never retried.
     #[error("token endpoint egress refused: {0}")]
     EgressDenied(String),
+    /// ADR-0228 D4 (#6456): model vault envelope cannot be sealed or re-sealed
+    /// (symbolic reason only, never secret material). Terminal.
+    #[error("model vault closed: {0}")]
+    VaultClosed(String),
 }
 
 impl RefreshError {
@@ -117,7 +121,8 @@ impl RefreshError {
             RefreshError::Rejected(_)
             | RefreshError::InvalidResponse(_)
             | RefreshError::MissingGrant
-            | RefreshError::EgressDenied(_) => false,
+            | RefreshError::EgressDenied(_)
+            | RefreshError::VaultClosed(_) => false,
         }
     }
 }
@@ -597,6 +602,9 @@ mod tests {
         assert!(!RefreshError::Rejected("invalid_grant".into()).is_retryable());
         assert!(!RefreshError::MissingGrant.is_retryable());
         assert!(!RefreshError::InvalidResponse("x".into()).is_retryable());
+        assert!(
+            !RefreshError::VaultClosed("invalid_binding:installation_id".into()).is_retryable()
+        );
     }
 
     /// The message a person actually reads. It has to name the repair, because

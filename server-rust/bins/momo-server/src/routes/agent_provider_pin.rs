@@ -498,9 +498,12 @@ mod tests {
         // No stored link: position 0 has no label, whatever the env says.
         assert_eq!(current_team_label(0, None, &[]), None);
         let stored = StoredProviderLink {
+            credential_id: Uuid::from_u128(1),
             base_url: "https://team-gw.example/v1".into(),
             bearer_ciphertext: vec![1],
             mode: "external-hermes".into(),
+            provider_format: None,
+            envelope: momo_settings::ModelEnvelopeColumns::legacy_unmigrated(),
             updated_by_member_id: None,
             updated_at_ms: 1,
         };

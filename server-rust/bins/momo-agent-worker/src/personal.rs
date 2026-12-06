@@ -16,7 +16,9 @@
 //!   the caller does not even compute those for this turn (ADR-0135 D1, #2897);
 //! * nothing is cached. A revoke is the next turn's refusal, not "after the TTL".
 
-use momo_settings::{decrypt_personal_link, read_owner_key_for_agent, url_host, LinkCredential};
+use momo_settings::{
+    decrypt_personal_link_for_vault, read_owner_key_for_agent, url_host, LinkCredential,
+};
 use uuid::Uuid;
 
 use crate::provider::{ProviderEndpoint, ProviderWire};
@@ -57,7 +59,18 @@ impl AgentWorker {
             Ok(None) => return OwnerKeyTransport::Unavailable("no active personal key"),
             Err(error) => return OwnerKeyTransport::ReadFailed(error.to_string()),
         };
-        let opened = match decrypt_personal_link(&stored, master_key) {
+        let reader = match self.config.model_vault.reader(master_key) {
+            Ok(reader) => reader,
+            Err(error) => {
+                tracing::warn!(
+                    agent_member_id = %agent_member_id,
+                    error = %error,
+                    "model vault reader unavailable for personal key; refusing the turn"
+                );
+                return OwnerKeyTransport::Unavailable("personal key unusable");
+            }
+        };
+        let opened = match decrypt_personal_link_for_vault(&stored, workspace_id, &reader) {
             Ok(opened) => opened,
             Err(error) => {
                 // The error text names no key material, only why it was refused.
@@ -96,6 +109,7 @@ impl AgentWorker {
                 endpoint,
                 credential: opened.credential,
                 link_updated_at_ms: None,
+                link_vault_meta: None,
             }),
             stored.owner_member_id,
         )

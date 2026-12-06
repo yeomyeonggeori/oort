@@ -150,10 +150,14 @@ use momo_outbox::{
     NOTIFY_CHANNEL,
 };
 use momo_settings::{
-    decrypt_chain_entry, decrypt_link, is_unsafe_secret, read_agent_pin, read_chain,
-    read_default_ai, read_link, redacted_endpoint_label, reseal_link_credential, resolve_link,
-    seal_bearer, DefaultAiRole, LinkCredential, OpenAiOAuthCredential, PinKind, PinModelRoute,
-    PinReadError, ProviderSource, StoredAgentPin,
+    decrypt_chain_entry, decrypt_chain_entry_for_vault, decrypt_link, decrypt_link_for_vault,
+    is_unsafe_secret, read_agent_pin, read_chain, read_default_ai, read_link,
+    redacted_endpoint_label, reseal_link_credential, reseal_link_envelope, resolve_link,
+    seal_bearer, seal_v2, CryptoError, DefaultAiRole, LinkCredential, ModelCredentialPurpose,
+    ModelCredentialScope, ModelOpenError, ModelVaultBinding, ModelVaultConfig,
+    OpenAiOAuthCredential, PinKind, PinModelRoute, PinReadError, ProviderSource,
+    ResealProviderLinkEnvelope, StoredAgentPin, VaultError, MODEL_ENVELOPE_FORMAT_LEGACY,
+    MODEL_ENVELOPE_FORMAT_V2, MODEL_ENVELOPE_VERSION_V2,
 };
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
@@ -373,11 +377,87 @@ struct ProviderLinkCache {
     ttl: Duration,
 }
 
+/// `ProviderEndpoint::source` when a stored non-unmigrated / v2 / unknown-format
+/// model envelope could not be opened. Causes `provider_is_configured` to return
+/// `false` so the worker closes the turn with 0 env fallback (ADR-0228 D4 / #6456).
+pub const VAULT_CLOSED_SOURCE: &str = "vault_closed";
+
 struct CachedLink {
-    /// `None` ⇒ absent / unusable / undecryptable ⇒ use env.
+    /// `None` ⇒ absent / legacy-unusable ⇒ use env (ONLY when `vault_closed` is false).
     resolved: Option<ResolvedLink>,
+    /// True when the stored `provider_link` failed with `ModelOpenError::VaultClosed`:
+    /// MUST NEVER fall back to env while cached.
+    vault_closed: bool,
     updated_at_ms: Option<i64>,
     fetched_at: Instant,
+}
+
+#[derive(Clone)]
+struct LinkVaultMeta {
+    credential_id: Uuid,
+    base_url: String,
+    provider_format: Option<String>,
+    envelope_format: i16,
+    body_generation: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum LinkResealPlan {
+    LegacyV1,
+    EnvelopeV2 {
+        credential_id: Uuid,
+        provider_format: String,
+        base_url: String,
+        installation_id: String,
+        next_body_generation: u32,
+    },
+}
+
+/// Decide the refresh write-back envelope format strictly from the stored row's
+/// current format (ADR-0228 D4 / #6456).
+///
+/// Legacy format-1 rows stay on format 1 regardless of `new_envelope_write_enabled`
+/// so background refresh never becomes the first new write. Already-v2 rows
+/// require exact row-bound metadata and an installation id and close loudly
+/// otherwise rather than fabricating defaults or silently dropping rotated tokens.
+fn plan_link_reseal(
+    meta: Option<&LinkVaultMeta>,
+    vault_cfg: &ModelVaultConfig,
+) -> Result<LinkResealPlan, VaultError> {
+    let Some(meta) = meta else {
+        return Err(VaultError::MalformedEnvelope);
+    };
+    if meta.envelope_format == MODEL_ENVELOPE_FORMAT_LEGACY {
+        return Ok(LinkResealPlan::LegacyV1);
+    }
+    if meta.envelope_format != MODEL_ENVELOPE_FORMAT_V2 {
+        return Err(VaultError::UnknownFormat(meta.envelope_format));
+    }
+    let installation_id = vault_cfg
+        .installation_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or(VaultError::InvalidBinding("installation_id"))?
+        .to_string();
+    let provider_format = meta
+        .provider_format
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or(VaultError::InvalidBinding("provider"))?
+        .to_string();
+    if meta.base_url.trim().is_empty() {
+        return Err(VaultError::InvalidBinding("allowed_destination"));
+    }
+    let next_body_generation = meta.body_generation.unwrap_or(0).saturating_add(1).max(1);
+    Ok(LinkResealPlan::EnvelopeV2 {
+        credential_id: meta.credential_id,
+        provider_format,
+        base_url: meta.base_url.clone(),
+        installation_id,
+        next_body_generation,
+    })
 }
 
 /// The operator's link as this process resolved it: where to call, and what the
@@ -386,6 +466,7 @@ struct CachedLink {
 struct ResolvedLink {
     endpoint: ProviderEndpoint,
     credential: LinkCredential,
+    vault_meta: LinkVaultMeta,
 }
 
 /// Everything one turn needs to authenticate itself — and, for an ADR-0147 OAuth
@@ -401,6 +482,8 @@ pub struct ResolvedTransport {
     /// re-seal writes against. `None` when the credential came from env, which
     /// is also what makes "env links are never written back" structural.
     link_updated_at_ms: Option<i64>,
+    /// Row metadata for v2 re-seal preservation on refresh write-back.
+    link_vault_meta: Option<LinkVaultMeta>,
 }
 
 impl ResolvedTransport {
@@ -2778,15 +2861,16 @@ impl AgentWorker {
                 )
                 .await;
         }
-        self.write_failure_turn(
-            job,
-            payload,
-            run_id,
-            &reason,
-            relogin_message(),
-            PROVIDER_AUTH_FAILED,
-        )
-        .await;
+        let (body, code) = if matches!(error, RefreshError::VaultClosed(_)) {
+            (
+                "모델 금고 봉투를 열거나 다시 봉인할 수 없어 요청을 닫았어요. 운영자에게 모델 키 설정을 확인해 달라고 요청해 주세요.",
+                MODEL_VAULT_CLOSED,
+            )
+        } else {
+            (relogin_message(), PROVIDER_AUTH_FAILED)
+        };
+        self.write_failure_turn(job, payload, run_id, &reason, body, code)
+            .await;
         self.settle_failed(job.id, &format!("token refresh failed: {reason}"))
             .await;
         Settlement::Failed
@@ -2928,18 +3012,7 @@ impl AgentWorker {
     }
 
     fn provider_is_configured(&self, transport: &ResolvedTransport) -> bool {
-        if transport.endpoint.source == ProviderSource::Database.as_str() {
-            // An OAuth link holds a grant, not a bearer: its access token is
-            // empty until the turn's own pre-flight refresh mints one, so the
-            // grant is what makes it a team key (#2897 — this check now gates
-            // every turn, not only the welcome).
-            if transport.is_oauth() {
-                return transport.credential.is_present();
-            }
-            let bearer = transport.endpoint.bearer.trim();
-            return !bearer.is_empty() && !is_unsafe_secret(bearer);
-        }
-        self.config.provider.key_configured()
+        transport_is_configured(transport, &self.config.provider)
     }
 
     async fn prepare_welcome(
@@ -3678,7 +3751,14 @@ impl AgentWorker {
             .config
             .provider_link_master_key
             .as_deref()
-            .and_then(|key| decrypt_chain_entry(entry, key))
+            .and_then(|key| {
+                if entry.is_confirmed_unmigrated() {
+                    decrypt_chain_entry(entry, key)
+                } else {
+                    let reader = self.config.model_vault.reader(key).ok()?;
+                    decrypt_chain_entry_for_vault(entry, &reader).ok()
+                }
+            })
             .filter(|hop| !hop.base_url.trim().is_empty() && !hop.bearer.trim().is_empty());
         let Some(hop) = hop else {
             // A hop whose key will not open is a link that is not there.
@@ -3698,6 +3778,7 @@ impl AgentWorker {
                 credential: LinkCredential::Bearer(hop.bearer),
                 // A hop is never re-sealed by a turn.
                 link_updated_at_ms: None,
+                link_vault_meta: None,
             }),
             model_id: row.model_id,
         }
@@ -3875,7 +3956,14 @@ impl AgentWorker {
                     .config
                     .provider_link_master_key
                     .as_deref()
-                    .and_then(|key| decrypt_chain_entry(entry, key))
+                    .and_then(|key| {
+                        if entry.is_confirmed_unmigrated() {
+                            decrypt_chain_entry(entry, key)
+                        } else {
+                            let reader = self.config.model_vault.reader(key).ok()?;
+                            decrypt_chain_entry_for_vault(entry, &reader).ok()
+                        }
+                    })
                     .filter(|hop| {
                         !hop.base_url.trim().is_empty()
                             && !hop.bearer.trim().is_empty()
@@ -3900,6 +3988,7 @@ impl AgentWorker {
                         credential: LinkCredential::Bearer(hop.bearer),
                         // A hop is never re-sealed by a turn.
                         link_updated_at_ms: None,
+                        link_vault_meta: None,
                     }),
                     None,
                     pin.kind,
@@ -3987,6 +4076,22 @@ impl AgentWorker {
             // them to, and the absent guard makes that structural rather than a
             // rule someone has to remember.
             link_updated_at_ms: None,
+            link_vault_meta: None,
+        }
+    }
+
+    fn vault_closed_transport() -> ResolvedTransport {
+        ResolvedTransport {
+            endpoint: ProviderEndpoint {
+                base_url: String::new(),
+                bearer: String::new(),
+                source: VAULT_CLOSED_SOURCE,
+                wire: ProviderWire::ChatCompletions,
+                account_id: None,
+            },
+            credential: LinkCredential::Bearer(String::new()),
+            link_updated_at_ms: None,
+            link_vault_meta: None,
         }
     }
 
@@ -4017,6 +4122,9 @@ impl AgentWorker {
             let entry = self.link_cache.entry.lock().expect("provider link cache");
             if let Some(cached) = entry.as_ref() {
                 if cached.fetched_at.elapsed() < self.link_cache.ttl {
+                    if cached.vault_closed {
+                        return Self::vault_closed_transport();
+                    }
                     return transport_or_env(
                         cached.resolved.clone(),
                         cached.updated_at_ms,
@@ -4046,7 +4154,7 @@ impl AgentWorker {
         };
 
         let Some(stored) = stored else {
-            self.store_cache(None, None);
+            self.store_cache(None, false, None);
             return env_transport();
         };
 
@@ -4057,17 +4165,46 @@ impl AgentWorker {
             let entry = self.link_cache.entry.lock().expect("provider link cache");
             if let Some(cached) = entry.as_ref() {
                 if cached.updated_at_ms == Some(stored.updated_at_ms) {
+                    let vault_closed = cached.vault_closed;
                     let resolved = cached.resolved.clone();
                     drop(entry);
                     self.touch_cache();
+                    if vault_closed {
+                        return Self::vault_closed_transport();
+                    }
                     return transport_or_env(resolved, Some(stored.updated_at_ms), env_transport);
                 }
             }
         }
 
-        let decrypted = match decrypt_link(&stored, master_key) {
+        let open_result = if stored.is_confirmed_unmigrated() {
+            decrypt_link(&stored, master_key).map_err(|error| match error {
+                CryptoError::BadVersion => ModelOpenError::VaultClosed(VaultError::UnknownFormat(
+                    i16::from(stored.bearer_ciphertext.first().copied().unwrap_or(0)),
+                )),
+                other => ModelOpenError::LegacyUnreadable(other),
+            })
+        } else {
+            match self.config.model_vault.reader(master_key) {
+                Ok(reader) => decrypt_link_for_vault(&stored, &reader),
+                Err(error) => Err(ModelOpenError::VaultClosed(error)),
+            }
+        };
+        let decrypted = match open_result {
             Ok(decrypted) => Some(decrypted),
-            Err(error) => {
+            Err(ModelOpenError::VaultClosed(error)) => {
+                // ADR-0228 D4 / #6456 Acceptance #3: never fall back to legacy
+                // column or env key after v2 auth failure / unknown format /
+                // unknown generation.
+                tracing::warn!(
+                    updated_at_ms = stored.updated_at_ms,
+                    error = %error,
+                    "provider_link model vault envelope closed; refusing env fallback"
+                );
+                self.store_cache(None, true, Some(stored.updated_at_ms));
+                return Self::vault_closed_transport();
+            }
+            Err(ModelOpenError::LegacyUnreadable(error)) => {
                 tracing::warn!(
                     updated_at_ms = stored.updated_at_ms,
                     error = %error,
@@ -4099,10 +4236,20 @@ impl AgentWorker {
                     account_id: credential.account_id().map(str::to_string),
                 },
                 credential,
+                vault_meta: LinkVaultMeta {
+                    credential_id: stored.credential_id,
+                    base_url: stored.base_url.clone(),
+                    provider_format: stored.provider_format.clone(),
+                    envelope_format: stored.envelope.envelope_format,
+                    body_generation: stored
+                        .envelope
+                        .body_generation
+                        .and_then(|v| u32::try_from(v).ok()),
+                },
             }),
             _ => None,
         };
-        self.store_cache(link.clone(), Some(stored.updated_at_ms));
+        self.store_cache(link.clone(), false, Some(stored.updated_at_ms));
         transport_or_env(link, Some(stored.updated_at_ms), env_transport)
     }
 
@@ -4113,15 +4260,24 @@ impl AgentWorker {
                 // Throttle the retry to the TTL cadence so a struggling DB is
                 // not hammered once per job.
                 cached.fetched_at = Instant::now();
+                if cached.vault_closed {
+                    return Self::vault_closed_transport();
+                }
                 transport_or_env(cached.resolved.clone(), cached.updated_at_ms, env_transport)
             }
             None => env_transport(),
         }
     }
 
-    fn store_cache(&self, resolved: Option<ResolvedLink>, updated_at_ms: Option<i64>) {
+    fn store_cache(
+        &self,
+        resolved: Option<ResolvedLink>,
+        vault_closed: bool,
+        updated_at_ms: Option<i64>,
+    ) {
         *self.link_cache.entry.lock().expect("provider link cache") = Some(CachedLink {
             resolved,
+            vault_closed,
             updated_at_ms,
             fetched_at: Instant::now(),
         });
@@ -4151,13 +4307,28 @@ impl AgentWorker {
     /// re-seal then happens *before* the provider call, so a turn that crashes
     /// mid-flight has already durably recorded the rotation; a rotated grant that
     /// existed only in memory is a grant the next process cannot use.
-    async fn refresh_and_reseal(
+    pub async fn refresh_and_reseal(
         &self,
         transport: &mut ResolvedTransport,
     ) -> Result<(), RefreshError> {
         let Some(credential) = transport.oauth() else {
             return Err(RefreshError::MissingGrant);
         };
+        // Fail closed before spending a refresh rotation if a v2 DB row cannot
+        // be re-sealed with its exact row binding and installation id. Legacy
+        // format-1 rows stay on format 1 regardless of the write switch.
+        if transport.link_updated_at_ms.is_some() {
+            if let Err(vault_error) =
+                plan_link_reseal(transport.link_vault_meta.as_ref(), &self.config.model_vault)
+            {
+                tracing::error!(
+                    error = %vault_error,
+                    "provider_link model vault closed before oauth refresh"
+                );
+                self.store_cache(None, true, transport.link_updated_at_ms);
+                return Err(RefreshError::VaultClosed(vault_error.to_string()));
+            }
+        }
         let token_endpoint = credential.token_endpoint_or_default().to_string();
         let client_id = credential.client_id.clone();
         let refresh_token = credential.refresh_token.clone();
@@ -4204,58 +4375,170 @@ impl AgentWorker {
             "oauth access token refreshed"
         );
 
-        self.reseal_link(transport).await;
-        Ok(())
+        self.reseal_link(transport).await
     }
 
     /// Write the refreshed credential back into `provider_link`.
     ///
-    /// Best effort **by design**, and the failure is loud rather than fatal: the
-    /// token in hand is valid, so failing the turn here would deny the user an
-    /// answer the provider already agreed to give. The cost of the failure is
-    /// bounded by [`invalidate_cache`](AgentWorker::invalidate_cache) — the next
-    /// job re-reads the vault, finds the pre-rotation grant, and either refreshes
-    /// again (provider does not rotate) or fails with the re-login message
-    /// (provider rotates). Both are honest; silently keeping an unrecorded token
-    /// is not.
-    async fn reseal_link(&self, transport: &ResolvedTransport) {
+    /// Legacy format-1 rows stay on format 1 (best effort with `envelope_format = 1`
+    /// guard) regardless of `MODEL_VAULT_NEW_ENVELOPE_WRITE_ENABLED` so background
+    /// refresh never becomes the first new write. Already-v2 rows re-seal strictly
+    /// in v2 with exact row-bound column guards; missing installation id, missing
+    /// binding metadata, or a 0-row SQL guard match surfaces loudly as
+    /// [`RefreshError::VaultClosed`] with symbolic logs only.
+    async fn reseal_link(&self, transport: &ResolvedTransport) -> Result<(), RefreshError> {
         let (Some(master_key), Some(expected_updated_at_ms)) = (
             self.config.provider_link_master_key.as_deref(),
             transport.link_updated_at_ms,
         ) else {
-            return;
-        };
-        let sealed = match seal_bearer(&transport.credential.to_sealed_plaintext(), master_key) {
-            Ok(sealed) => sealed,
-            Err(error) => {
-                tracing::error!(error = %error, "refreshed credential could not be sealed");
-                return;
-            }
+            return Ok(());
         };
 
-        let mut conn = match self.pool.acquire().await {
-            Ok(conn) => conn,
-            Err(error) => {
-                tracing::error!(error = %error, "provider_link re-seal could not acquire a connection");
-                return;
+        let plan =
+            match plan_link_reseal(transport.link_vault_meta.as_ref(), &self.config.model_vault) {
+                Ok(plan) => plan,
+                Err(vault_error) => {
+                    tracing::error!(
+                        error = %vault_error,
+                        "provider_link model vault closed on oauth re-seal"
+                    );
+                    self.store_cache(None, true, Some(expected_updated_at_ms));
+                    return Err(RefreshError::VaultClosed(vault_error.to_string()));
+                }
+            };
+
+        match plan {
+            LinkResealPlan::EnvelopeV2 {
+                credential_id,
+                provider_format,
+                base_url,
+                installation_id,
+                next_body_generation,
+            } => {
+                let mut conn = match self.pool.acquire().await {
+                    Ok(conn) => conn,
+                    Err(_) => {
+                        tracing::error!(
+                            reason = "db_acquire_failed",
+                            "provider_link v2 re-seal could not acquire a connection"
+                        );
+                        return Err(RefreshError::VaultClosed("db_acquire_failed".to_string()));
+                    }
+                };
+                let active_key = match self.config.model_vault.active_master_key(master_key) {
+                    Ok(key) => key,
+                    Err(error) => {
+                        tracing::error!(error = %error, "provider_link v2 re-seal key invalid");
+                        self.store_cache(None, true, Some(expected_updated_at_ms));
+                        return Err(RefreshError::VaultClosed(error.to_string()));
+                    }
+                };
+                let binding = ModelVaultBinding {
+                    installation_id,
+                    purpose: ModelCredentialPurpose::InstanceTeamPrimary,
+                    credential_row_id: credential_id,
+                    provider: provider_format.clone(),
+                    allowed_destination: base_url.clone(),
+                    envelope_format: MODEL_ENVELOPE_VERSION_V2,
+                    body_generation: next_body_generation,
+                    scope: ModelCredentialScope::Installation,
+                };
+                let envelope = match seal_v2(
+                    &transport.credential.to_sealed_plaintext(),
+                    &binding,
+                    &active_key,
+                ) {
+                    Ok(envelope) => envelope,
+                    Err(error) => {
+                        tracing::error!(
+                            error = %error,
+                            "refreshed credential could not be sealed (v2)"
+                        );
+                        self.store_cache(None, true, Some(expected_updated_at_ms));
+                        return Err(RefreshError::VaultClosed(error.to_string()));
+                    }
+                };
+                match reseal_link_envelope(
+                    &mut conn,
+                    &ResealProviderLinkEnvelope {
+                        envelope: &envelope,
+                        expected_credential_id: credential_id,
+                        expected_provider_format: &provider_format,
+                        expected_base_url: &base_url,
+                        expected_updated_at_ms,
+                    },
+                )
+                .await
+                {
+                    Ok(stored) => {
+                        tracing::info!(
+                            updated_at_ms = stored.updated_at_ms,
+                            "refreshed oauth credential re-sealed into provider_link (v2)"
+                        );
+                        Ok(())
+                    }
+                    Err(DbError::Sqlx(momo_db::sqlx::Error::RowNotFound)) => {
+                        tracing::error!(
+                            expected_updated_at_ms,
+                            reason = "row_guard_mismatch",
+                            "provider_link v2 re-seal matched 0 rows"
+                        );
+                        self.store_cache(None, true, Some(expected_updated_at_ms));
+                        Err(RefreshError::VaultClosed("reseal_row_mismatch".to_string()))
+                    }
+                    Err(_) => {
+                        tracing::error!(
+                            expected_updated_at_ms,
+                            reason = "db_write_failed",
+                            "provider_link v2 re-seal failed"
+                        );
+                        Err(RefreshError::VaultClosed("reseal_db_failed".to_string()))
+                    }
+                }
             }
-        };
-        match reseal_link_credential(&mut conn, &sealed, expected_updated_at_ms).await {
-            Ok(Some(stored)) => tracing::info!(
-                updated_at_ms = stored.updated_at_ms,
-                "refreshed oauth credential re-sealed into provider_link"
-            ),
-            // The guard did not match: the operator replaced the link while this
-            // turn was in flight. Their write is the newer truth, so this one is
-            // correctly dropped.
-            Ok(None) => tracing::info!(
-                expected_updated_at_ms,
-                "provider_link changed during the turn; refreshed credential not written"
-            ),
-            Err(error) => tracing::error!(
-                error = %error,
-                "provider_link re-seal failed; the rotated grant is not durable"
-            ),
+            LinkResealPlan::LegacyV1 => {
+                let mut conn = match self.pool.acquire().await {
+                    Ok(conn) => conn,
+                    Err(error) => {
+                        tracing::error!(
+                            error = %error,
+                            "provider_link re-seal could not acquire a connection"
+                        );
+                        return Ok(());
+                    }
+                };
+
+                let sealed =
+                    match seal_bearer(&transport.credential.to_sealed_plaintext(), master_key) {
+                        Ok(sealed) => sealed,
+                        Err(error) => {
+                            tracing::error!(
+                                error = %error,
+                                "refreshed credential could not be sealed"
+                            );
+                            return Ok(());
+                        }
+                    };
+
+                match reseal_link_credential(&mut conn, &sealed, expected_updated_at_ms).await {
+                    Ok(Some(stored)) => tracing::info!(
+                        updated_at_ms = stored.updated_at_ms,
+                        "refreshed oauth credential re-sealed into provider_link"
+                    ),
+                    // The guard did not match: the operator replaced the link while this
+                    // turn was in flight. Their write is the newer truth, so this one is
+                    // correctly dropped.
+                    Ok(None) => tracing::info!(
+                        expected_updated_at_ms,
+                        "provider_link changed during the turn; refreshed credential not written"
+                    ),
+                    Err(error) => tracing::error!(
+                        error = %error,
+                        "provider_link re-seal failed; the rotated grant is not durable"
+                    ),
+                }
+                Ok(())
+            }
         }
     }
 
@@ -4393,6 +4676,8 @@ const PROVIDER_FAILED: &str = "provider_failed";
 /// `agent_run.error.code` for a credential the provider would not accept —
 /// ADR-0004 §Rotation names this reason explicitly for 401/403.
 const PROVIDER_AUTH_FAILED: &str = "provider_auth_failed";
+/// ADR-0228 D4 (#6456) — closed model vault envelope error code.
+const MODEL_VAULT_CLOSED: &str = "model_vault_closed";
 /// #2897 — the run's error code (and the job's done reason) when a turn found
 /// no team key. The same word as the #2871 line's `props.reason`.
 const PROVIDER_REQUIRED: &str = "provider_required";
@@ -4546,6 +4831,23 @@ fn is_auth_rejection<T>(result: &Result<T, ProviderError>) -> bool {
     matches!(result, Err(ProviderError::HttpStatus(401 | 403, _)))
 }
 
+fn transport_is_configured(
+    transport: &ResolvedTransport,
+    env_provider: &momo_settings::ProviderConfig,
+) -> bool {
+    if transport.endpoint.source == VAULT_CLOSED_SOURCE {
+        return false;
+    }
+    if transport.endpoint.source == ProviderSource::Database.as_str() {
+        if transport.is_oauth() {
+            return transport.credential.is_present();
+        }
+        let bearer = transport.endpoint.bearer.trim();
+        return !bearer.is_empty() && !is_unsafe_secret(bearer);
+    }
+    env_provider.key_configured()
+}
+
 /// Turn a cached link into a transport, or fall back to env.
 fn transport_or_env(
     resolved: Option<ResolvedLink>,
@@ -4557,6 +4859,7 @@ fn transport_or_env(
             endpoint: link.endpoint,
             credential: link.credential,
             link_updated_at_ms: updated_at_ms,
+            link_vault_meta: Some(link.vault_meta),
         },
         None => env_transport(),
     }
@@ -4965,6 +5268,7 @@ mod tests {
             endpoint: ProviderEndpoint::default(),
             credential: LinkCredential::Bearer("sk-live-abcdefgh".into()),
             link_updated_at_ms: Some(1),
+            link_vault_meta: None,
         };
         assert!(!transport.is_oauth());
         assert!(!transport.needs_refresh(i64::MAX));
@@ -4984,6 +5288,7 @@ mod tests {
             },
             credential: LinkCredential::Bearer("sk".into()),
             link_updated_at_ms: None,
+            link_vault_meta: None,
         };
         assert_eq!(
             transport(ProviderWire::ChatCompletions).wire(),
@@ -5005,6 +5310,7 @@ mod tests {
             endpoint: ProviderEndpoint::default(),
             credential: LinkCredential::OpenAiOAuth(Box::new(credential.clone())),
             link_updated_at_ms: updated_at,
+            link_vault_meta: None,
         };
 
         let fresh_link = transport(&credential, Some(7));
@@ -5097,5 +5403,233 @@ mod tests {
             None,
             "the same words without the marker are the end of a turn that failed"
         );
+    }
+
+    /// ADR-0228 D4 / #6456 Acceptance #3: a `vault_closed` transport MUST NOT be
+    /// treated as configured even when `HERMES_API_KEY` env is configured, so the
+    /// worker closes the turn with 0 env fallback.
+    #[test]
+    fn vault_closed_transport_is_never_configured_even_with_real_env_key() {
+        let env_provider = momo_settings::ProviderConfig {
+            mode: momo_settings::ProviderMode::ExternalHermes,
+            base_url: "https://env.example.com/v1".to_string(),
+            bearer: "sk-real-env-key-must-never-be-used".to_string(),
+            allow_local_loopback: false,
+        };
+        assert!(env_provider.key_configured());
+
+        // Positive control: environment transport IS configured.
+        let env_t = ResolvedTransport {
+            endpoint: ProviderEndpoint {
+                base_url: env_provider.base_url.clone(),
+                bearer: env_provider.bearer.clone(),
+                source: ProviderSource::Environment.as_str(),
+                wire: ProviderWire::ChatCompletions,
+                account_id: None,
+            },
+            credential: LinkCredential::Bearer(env_provider.bearer.clone()),
+            link_updated_at_ms: None,
+            link_vault_meta: None,
+        };
+        assert!(transport_is_configured(&env_t, &env_provider));
+
+        // Negative control: vault_closed transport is NEVER configured (removing the
+        // `VAULT_CLOSED_SOURCE` branch in `transport_is_configured` turns this RED).
+        let closed = AgentWorker::vault_closed_transport();
+        assert!(!transport_is_configured(&closed, &env_provider));
+        assert!(closed.endpoint.bearer.is_empty());
+        assert_eq!(closed.endpoint.source, VAULT_CLOSED_SOURCE);
+    }
+
+    /// ADR-0228 D4 / #6456: OAuth refresh write-back keeps legacy format-1 rows on
+    /// format 1 regardless of the write switch or installation id, while v2 rows
+    /// require exact row-bound metadata and installation id without fabricating defaults.
+    #[test]
+    fn link_reseal_plan_keeps_legacy_rows_on_v1_when_switch_on_and_requires_v2_binding() {
+        let cred_id = Uuid::from_u128(0x6456_0001);
+        let legacy_meta = LinkVaultMeta {
+            credential_id: cred_id,
+            base_url: "https://chatgpt.com/backend-api/codex".to_string(),
+            provider_format: None,
+            envelope_format: MODEL_ENVELOPE_FORMAT_LEGACY,
+            body_generation: None,
+        };
+        let switch_on_with_inst = ModelVaultConfig {
+            new_envelope_write_enabled: true,
+            installation_id: Some("inst-6456".to_string()),
+            ..ModelVaultConfig::default()
+        };
+        let switch_on_without_inst = ModelVaultConfig {
+            new_envelope_write_enabled: true,
+            installation_id: None,
+            ..ModelVaultConfig::default()
+        };
+        assert_eq!(
+            plan_link_reseal(Some(&legacy_meta), &switch_on_with_inst),
+            Ok(LinkResealPlan::LegacyV1)
+        );
+        assert_eq!(
+            plan_link_reseal(Some(&legacy_meta), &switch_on_without_inst),
+            Ok(LinkResealPlan::LegacyV1)
+        );
+
+        let v2_meta = LinkVaultMeta {
+            credential_id: cred_id,
+            base_url: "https://chatgpt.com/backend-api/codex".to_string(),
+            provider_format: Some("openai".to_string()),
+            envelope_format: MODEL_ENVELOPE_FORMAT_V2,
+            body_generation: Some(1),
+        };
+        let switch_off_with_inst = ModelVaultConfig {
+            new_envelope_write_enabled: false,
+            installation_id: Some("inst-6456".to_string()),
+            ..ModelVaultConfig::default()
+        };
+        assert_eq!(
+            plan_link_reseal(Some(&v2_meta), &switch_off_with_inst),
+            Ok(LinkResealPlan::EnvelopeV2 {
+                credential_id: cred_id,
+                provider_format: "openai".to_string(),
+                base_url: "https://chatgpt.com/backend-api/codex".to_string(),
+                installation_id: "inst-6456".to_string(),
+                next_body_generation: 2,
+            })
+        );
+        assert_eq!(
+            plan_link_reseal(Some(&v2_meta), &switch_on_without_inst),
+            Err(VaultError::InvalidBinding("installation_id"))
+        );
+
+        let v2_missing_provider = LinkVaultMeta {
+            provider_format: None,
+            ..v2_meta.clone()
+        };
+        assert_eq!(
+            plan_link_reseal(Some(&v2_missing_provider), &switch_off_with_inst),
+            Err(VaultError::InvalidBinding("provider"))
+        );
+
+        let unknown_fmt = LinkVaultMeta {
+            envelope_format: 99,
+            ..v2_meta
+        };
+        assert_eq!(
+            plan_link_reseal(Some(&unknown_fmt), &switch_off_with_inst),
+            Err(VaultError::UnknownFormat(99))
+        );
+        assert_eq!(
+            plan_link_reseal(None, &switch_off_with_inst),
+            Err(VaultError::MalformedEnvelope)
+        );
+    }
+
+    /// ADR-0228 D4 / #6456: refreshing a v2 OAuth row when the worker has no
+    /// installation id closes before calling the token endpoint and emits
+    /// symbolic logs with zero secret canaries.
+    #[tokio::test]
+    async fn v2_refresh_without_installation_id_closes_before_spending_rotation_and_emits_no_secrets(
+    ) {
+        use std::sync::Mutex;
+        use tracing::field::{Field, Visit};
+        use tracing::instrument::WithSubscriber as _;
+        use tracing::Subscriber;
+
+        const RT_CANARY: &str = "CANARY_RT_6456_NEVER_LOG";
+        const AT_CANARY: &str = "CANARY_AT_6456_NEVER_LOG";
+        const MK_CANARY: &str = "CANARY_MK_6456_WORKER_NEVER_LOG";
+
+        #[derive(Default)]
+        struct Capture(Arc<Mutex<String>>);
+        struct FieldBuf<'a>(&'a mut String);
+        impl Visit for FieldBuf<'_> {
+            fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+                use std::fmt::Write as _;
+                let _ = write!(self.0, "{}={:?} ", field.name(), value);
+            }
+        }
+        impl Subscriber for Capture {
+            fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+                true
+            }
+            fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+                tracing::span::Id::from_u64(1)
+            }
+            fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+            fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+            fn event(&self, event: &tracing::Event<'_>) {
+                let mut guard = self.0.lock().unwrap();
+                event.record(&mut FieldBuf(&mut guard));
+                guard.push('\n');
+            }
+            fn enter(&self, _: &tracing::span::Id) {}
+            fn exit(&self, _: &tracing::span::Id) {}
+        }
+
+        let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://postgres:unused@127.0.0.1:1/unused")
+            .expect("lazy pool");
+        let refresher = Arc::new(oauth::MockTokenRefresher::answering(
+            oauth::RefreshedTokens {
+                access_token: "at-must-not-be-minted".to_string(),
+                refresh_token: Some("rt-must-not-be-rotated".to_string()),
+                expires_in_secs: Some(3600),
+            },
+        ));
+        let mut cfg = WorkerConfig::for_target("postgres://postgres:unused@127.0.0.1:1/unused")
+            .with_model_vault(ModelVaultConfig {
+                new_envelope_write_enabled: true,
+                installation_id: None,
+                ..ModelVaultConfig::default()
+            });
+        cfg.provider_link_master_key = Some(MK_CANARY.to_string());
+        let worker = AgentWorker::with_refresher(
+            pool,
+            Arc::new(provider::MockChatProvider::echo()),
+            Arc::clone(&refresher) as Arc<dyn TokenRefresher>,
+            cfg,
+        );
+
+        let mut oauth_cred = OpenAiOAuthCredential::from_refresh_token(RT_CANARY);
+        oauth_cred.access_token = Some(AT_CANARY.to_string());
+        oauth_cred.expires_at_ms = Some(1);
+        let mut transport = ResolvedTransport {
+            endpoint: ProviderEndpoint {
+                base_url: "https://chatgpt.com/backend-api/codex".to_string(),
+                bearer: AT_CANARY.to_string(),
+                source: ProviderSource::Database.as_str(),
+                wire: ProviderWire::Responses,
+                account_id: None,
+            },
+            credential: LinkCredential::OpenAiOAuth(Box::new(oauth_cred)),
+            link_updated_at_ms: Some(1_700_000_000_000),
+            link_vault_meta: Some(LinkVaultMeta {
+                credential_id: Uuid::from_u128(0x6456_0002),
+                base_url: "https://chatgpt.com/backend-api/codex".to_string(),
+                provider_format: Some("openai".to_string()),
+                envelope_format: MODEL_ENVELOPE_FORMAT_V2,
+                body_generation: Some(1),
+            }),
+        };
+
+        let captured = Arc::new(Mutex::new(String::new()));
+        let subscriber = Capture(Arc::clone(&captured));
+        let err = worker
+            .refresh_and_reseal(&mut transport)
+            .with_subscriber(subscriber)
+            .await
+            .expect_err("v2 refresh without installation_id must fail closed");
+
+        assert!(
+            matches!(err, RefreshError::VaultClosed(_)),
+            "expected VaultClosed, got {err:?}"
+        );
+        assert!(
+            refresher.calls().is_empty(),
+            "token endpoint must not be called when v2 re-seal cannot bind installation_id"
+        );
+        let corpus = format!("{err} {err:?}\n{}", captured.lock().unwrap());
+        for canary in [RT_CANARY, AT_CANARY, MK_CANARY] {
+            assert!(!corpus.contains(canary), "canary `{canary}` leaked");
+        }
     }
 }
