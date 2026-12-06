@@ -52,14 +52,18 @@ function settlement(
   formatMessage: LocaleService["formatMessage"],
   cards: readonly DecisionStageEntry[]
 ): NonNullable<DecisionStageRequest["onSettled"]> {
-  return (id, outcome) => {
+  return (id, outcome, accountKey) => {
     if (outcome.kind === "error") return;
     const card = cards.find((entry) => entry.id === id)?.card;
     // 원래 카드와 같은 결정 영수증. 1회 값은 무대의 state에만 남아요.
-    rememberSettledApproval(card?.approvalId, {
-      status: outcome.status ?? "pending", decidedAtMs: outcome.decidedAtMs,
-      decidedByMemberId: outcome.decidedByMemberId, note: decisionNote(outcome, formatMessage).text,
-    });
+    rememberSettledApproval(
+      card?.approvalId,
+      {
+        status: outcome.status ?? "pending", decidedAtMs: outcome.decidedAtMs,
+        decidedByMemberId: outcome.decidedByMemberId, note: decisionNote(outcome, formatMessage).text,
+      },
+      accountKey
+    );
   };
 }
 
@@ -86,7 +90,7 @@ export function openRunDecisionStage({ formatMessage, runs, member, directory, w
     ?? (opener?.isConnected ? opener.closest<HTMLElement>("[data-message-id]") ?? opener : null);
   const context = approvalBundleContext({}, member, directory);
   const controller = openDecisionStage({ workspaceId, cards: [], context, loading: true, opener, source, onRetry: () => { void load(); },
-    onSettled: (id, outcome) => settlement(formatMessage, entries)(id, outcome) });
+    onSettled: (id, outcome, accountKey) => settlement(formatMessage, entries)(id, outcome, accountKey) });
   const ticket = decisionStageSnapshot()!.ticket;
   let entries: DecisionStageEntry[] = [];
   const current = () => { const snapshot = decisionStageSnapshot(); return snapshot?.ticket === ticket && snapshot.open; };

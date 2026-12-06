@@ -15,7 +15,10 @@ import {ConversationHeader} from '../src/features/conversation/ConversationHeade
 import {connectingScene, realtimeDownScene} from './fixtures/connectionBand';
 import {CONV, composerFloat} from '../src/features/conversation/convDesign';
 import {
-  headerSlotWidth,
+  actionGroupWidth,
+  headerEndWidth,
+  headerLayout,
+  huddleChipWidth,
   pillContainerWidth,
   pillShowsSecondary,
   pillStatusWord,
@@ -181,7 +184,7 @@ describe('머리 — 원형 뒤로 · ⋮ 메뉴 · 허들 자리 · 연결 띠'
     expect(screen.queryByTestId('conversation-huddle')).toBeNull();
     none.unmount();
     const onPress = jest.fn();
-    header({huddle: {label: '허들 시작', onPress, icon: 'kebab'}});
+    header({huddle: {state: 'idle', label: '허들 시작', onPress}});
     fireEvent.press(screen.getByTestId('conversation-huddle'));
     expect(onPress).toHaveBeenCalled();
   });
@@ -310,12 +313,13 @@ describe('머리 — 가운데 이름·상태 알약, 정보 페이지의 문 (#
     });
   });
 
-  describe('가운데 — 양쪽 칸이 같은 폭이다', () => {
+  describe('가운데 — 들어가면 양쪽 칸이 같은 폭, 모자라면 뒤로 칸이 줄어 왼쪽으로 비킨다 (#6423)', () => {
     const widths = () => {
       const start = flatten(screen.getByTestId('conversation-header-start').props.style).width;
       const end = flatten(screen.getByTestId('conversation-header-end').props.style).width;
       return [start, end];
     };
+    const huddle = {state: 'idle' as const, label: '허들 시작', onPress: () => {}};
 
     it('⋮ 만 있으면 두 칸이 원 하나 폭이다', () => {
       pillHeader();
@@ -328,15 +332,23 @@ describe('머리 — 가운데 이름·상태 알약, 정보 페이지의 문 (#
       expect(widths()).toEqual([CONV.circle, CONV.circle]);
     });
 
-    it('허들 자리가 서면 두 칸이 같이 넓어진다 — 뒤로의 칸이 같은 폭을 비워 둔다', () => {
-      pillHeader({huddle: {label: '허들 시작', onPress: () => {}, icon: 'kebab'}});
-      const both = CONV.circle * 2 + CONV.headGap;
-      expect(widths()).toEqual([both, both]);
-      pillHeader({
-        onOpenMenu: undefined,
-        huddle: {label: '허들 시작', onPress: () => {}, icon: 'kebab'},
-      });
+    it('허들 자리가 서면 묶음이 칸 둘(88)이 되고, 이름이 들어가니 뒤로 칸이 같은 폭을 비워 가운데에 선다', () => {
+      pillHeader({huddle});
+      expect(widths()).toEqual([2 * CONV.groupCell, 2 * CONV.groupCell]);
+      // 허들만 있고 ⋮ 가 없으면 칸 하나 = 원 하나다.
+      pillHeader({onOpenMenu: undefined, huddle});
       expect(widths()).toEqual([CONV.circle, CONV.circle]);
+    });
+
+    it('이름이 같은 폭으로 안 들어가면 뒤로 칸은 뒤로 단추만큼만 남는다 — 오른쪽 칸은 그대로', () => {
+      // 폭 320 · 글자 배율 1 · 칸 둘 묶음(88): 양쪽 같은 폭이면 알약 칸이 모자라는 긴 이름.
+      setWindow({width: 320, height: 568, fontScale: 1});
+      pillHeader({huddle, title: 'agent-lab-platform-engineering-oncall'});
+      expect(widths()).toEqual([CONV.circle, 2 * CONV.groupCell]);
+      // 폭 390 에서 짧은 이름은 가운데 규칙 그대로.
+      setWindow({width: 390, height: 844, fontScale: 1});
+      pillHeader({huddle, title: '디자인'});
+      expect(widths()).toEqual([2 * CONV.groupCell, 2 * CONV.groupCell]);
     });
 
     it('가운데 칸이 남는 폭을 다 쓰고 알약은 그 가운데에 선다', () => {
@@ -552,21 +564,82 @@ describe('머리 알약의 한 줄 규칙 — 순수 판정 (#4319)', () => {
       leading: CONV.titleFace,
       windowWidth,
       fontScale,
-      slotWidth: headerSlotWidth({huddle: false, menu: true}),
+      startWidth: CONV.circle,
+      endWidth: CONV.circle,
     });
 
-  it('양쪽 칸의 폭: ⋮ 만 있으면 원 하나, 허들 자리가 더해지면 원 둘 + 간격, 둘 다 없어도 원 하나를 비운다', () => {
-    expect(headerSlotWidth({huddle: false, menu: true})).toBe(CONV.circle);
-    expect(headerSlotWidth({huddle: true, menu: true})).toBe(2 * CONV.circle + CONV.headGap);
-    expect(headerSlotWidth({huddle: true, menu: false})).toBe(CONV.circle);
-    expect(headerSlotWidth({huddle: false, menu: false})).toBe(CONV.circle);
-    // 대화 안 검색의 돋보기(#5364)도 같은 원이다 — ⋮ 옆에 서면 양쪽 칸이 원 둘 폭이 되어 알약이 가운데에 선다.
-    expect(headerSlotWidth({huddle: false, menu: true, search: true})).toBe(2 * CONV.circle + CONV.headGap);
+  it('묶음 가로: 칸 하나는 원(42), 둘 이상은 칸 44 를 이은 알약, 없으면 0 — 오른쪽 칸은 비어도 원 하나를 지킨다', () => {
+    expect(actionGroupWidth(0)).toBe(0);
+    expect(actionGroupWidth(1)).toBe(CONV.circle);
+    expect(actionGroupWidth(2)).toBe(88);
+    expect(actionGroupWidth(3)).toBe(132);
+    expect(headerEndWidth({cells: 0})).toBe(CONV.circle);
+    expect(headerEndWidth({cells: 1})).toBe(CONV.circle);
+    expect(headerEndWidth({cells: 2})).toBe(88);
+    expect(headerEndWidth({cells: 3})).toBe(132);
   });
 
-  it('알약이 쓸 수 있는 가로: 창 폭 − 좌우 여백 − 양쪽 칸 − 칸 사이 간격 둘', () => {
-    expect(pillContainerWidth(393, 42)).toBe(393 - 2 * CONV.headPadX - 2 * 42 - 2 * CONV.headGap);
-    expect(pillContainerWidth(320, 42)).toBeLessThan(pillContainerWidth(393, 42));
+  it('칩이 서면 오른쪽 칸 = 묶음 + 간격 8 + 칩 — 묶음이 없으면 간격도 없다', () => {
+    expect(headerEndWidth({cells: 2, chipWidth: 58})).toBe(88 + 8 + 58);
+    expect(headerEndWidth({cells: 3, chipWidth: 58})).toBe(132 + 8 + 58);
+    expect(headerEndWidth({cells: 0, chipWidth: 58})).toBe(58);
+  });
+
+  it('칩의 가로는 정한 값이다: 좌우 여백 + 헤드폰 20 + 수 + (꺼짐 표지) — 두 자리와 꺼짐 표지가 폭을 키우고, 글자 배율은 1.6 에서 멈춘다', () => {
+    const one = huddleChipWidth({text: '4', micOff: false, fontScale: 1});
+    const two = huddleChipWidth({text: '12', micOff: false, fontScale: 1});
+    const mic = huddleChipWidth({text: '4', micOff: true, fontScale: 1});
+    expect(one).toBeGreaterThanOrEqual(2 * CONV.chipPadX + 20 + CONV.chipInnerGap);
+    expect(two).toBeGreaterThan(one);
+    expect(mic - one).toBe(CONV.chipInnerGap + CONV.chipMicOff);
+    expect(huddleChipWidth({text: '4', micOff: false, fontScale: 3})).toBe(
+      huddleChipWidth({text: '4', micOff: false, fontScale: 1.6}),
+    );
+  });
+
+  describe('이름 알약의 자리 규칙 (#6423, 시안 19 정할 것 28)', () => {
+    const layout = (name: string, endWidth: number, windowWidth = 390, secondary: string | null = null) =>
+      headerLayout({name, secondary, leading: CONV.titleGlyph, windowWidth, fontScale: 1, endWidth});
+
+    it('들어가면 뒤로 칸이 오른쪽 칸과 같은 폭이라 가운데에 선다', () => {
+      for (const end of [CONV.circle, 88]) {
+        expect(layout('디자인', end).startWidth).toBe(end);
+      }
+    });
+
+    it('안 들어가면 뒤로 칸은 뒤로 단추 하나(42)로 줄어 이름 자리가 돌아온다 — 폭 390 · 칩 + 묶음 둘(154)', () => {
+      const end = headerEndWidth({cells: 2, chipWidth: 58});
+      // 짧은 이름도 칩 + 묶음 둘에서는 같은 폭(34)에 못 든다 — 시안 표 그대로 왼쪽으로 비킨다.
+      expect(layout('디자인', end).startWidth).toBe(CONV.circle);
+      expect(layout('agent-lab-platform-engineering-oncall', end).startWidth).toBe(CONV.circle);
+      // 줄어든 만큼 알약 칸이 넓어진다 — 시안 표: 양쪽 같은 폭이면 34, 뒤로만이면 알약이 쓸 수 있는 칸이 146.
+      expect(pillContainerWidth(390, end, end)).toBe(34 + 0 * end);
+      expect(pillContainerWidth(390, CONV.circle, end)).toBe(146 + 0);
+    });
+
+    it('경계는 이름 길이로 단조다 — 한 번 비키면 더 긴 이름이 도로 가운데로 오지 않는다', () => {
+      const end = 132;
+      let moved = false;
+      for (let chars = 1; chars <= 40; chars += 1) {
+        const start = layout('가'.repeat(chars), end).startWidth;
+        if (start === CONV.circle) moved = true;
+        if (moved) expect([chars, start]).toEqual([chars, CONV.circle]);
+      }
+      expect(moved).toBe(true);
+    });
+
+    it('보조 글은 이름이 가운데에 들어갈 때 같이 센다 — 보조 글이 넘치게 하면 비킨 칸에서 다시 묻는다', () => {
+      const end = 88;
+      // 이름 4글자 + 보조 글 「응답함」은 양쪽 88 안(166pt)에 함께 들어간다.
+      expect(layout('가'.repeat(4), end, 390, '응답함')).toEqual({startWidth: end, showSecondary: true});
+      // 이름 6글자는 166pt 안에서 보조 글까지 넣으면 바닥(5글자)에 못 미쳐 보조 글을 숨기고 가운데에 선다.
+      expect(layout('가'.repeat(6), end, 390, '응답함')).toEqual({startWidth: end, showSecondary: false});
+      // 이름 7글자는 양쪽 88(166pt)에 이름 자체도 못 들어 왼쪽(42)으로 비키고, 넓어진 칸(212pt)에서는 보조 글이 다시 선다.
+      expect(layout('가'.repeat(7), end, 390, '응답함')).toEqual({startWidth: CONV.circle, showSecondary: true});
+      // 칩 + 묶음 둘(154): 비킨 칸(146pt)에서도 9글자(바닥 5글자)는 보조 글이 안 서지만, 짧은 이름(4글자)은 선다.
+      expect(layout('가'.repeat(9), 154, 390, '6명')).toEqual({startWidth: CONV.circle, showSecondary: false});
+      expect(layout('가'.repeat(4), 154, 390, '6명')).toEqual({startWidth: CONV.circle, showSecondary: true});
+    });
   });
 
   it('SE(320pt): 이름 4글자까지 상태 낱말이 같이 서고 5글자부터 숨는다 — 경계가 정확히 4↔5 다', () => {
@@ -594,7 +667,8 @@ describe('머리 알약의 한 줄 규칙 — 순수 판정 (#4319)', () => {
         leading: CONV.titleFace,
         windowWidth: 430,
         fontScale: 1,
-        slotWidth: CONV.circle,
+        startWidth: CONV.circle,
+        endWidth: CONV.circle,
       }),
     ).toBe(false);
   });
@@ -612,7 +686,8 @@ describe('머리 알약의 한 줄 규칙 — 순수 판정 (#4319)', () => {
         leading: CONV.titleGlyph,
         windowWidth: 320,
         fontScale: 1,
-        slotWidth: CONV.circle,
+        startWidth: CONV.circle,
+        endWidth: CONV.circle,
       });
     expect(channelShows(40)).toBe(true);
   });

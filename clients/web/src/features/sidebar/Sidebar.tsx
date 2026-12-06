@@ -146,6 +146,7 @@ import {
 } from "./sidebarSectionPreference";
 import { ConnectionCard } from "./ConnectionCard";
 import { HuddleBar } from "@/features/huddles/HuddleBar";
+import { HuddleSidebarGlyph } from "@/features/huddles/HuddleSidebarGlyph";
 import { showsConnectionCard } from "@momo/core/features/connection/screenState";
 import { Button } from "@/design/ui/button";
 import type { DialogFocusTarget } from "@/design/ui/dialog";
@@ -880,6 +881,8 @@ export function Sidebar({
               directory={directoryQuery.directory}
               live={railLive}
             />
+            {/* 통화 중인 채널 · DM의 표지는 안 읽음 알약 앞에 선다(#2766, 시안 19 U2). */}
+            <HuddleSidebarGlyph channel={channel} />
           </>
         }
         testId="channel-item"

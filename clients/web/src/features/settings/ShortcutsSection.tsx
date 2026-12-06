@@ -19,6 +19,7 @@ import {
   type ShortcutCombo,
 } from "@/app/shortcutBindings";
 import { isDesktop } from "@/lib/tauri";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { SettingsRow } from "./shell/SettingsRow";
 import { SettingsSection } from "./shell/SettingsSection";
 import { CardBody } from "./workTierPolicy";
@@ -65,6 +66,7 @@ export function ShortcutsSection({
 }) {
   // 키캡·사용자 지정 표시는 저장소에서 다시 읽는다.
   const version = useShortcutBindingsVersion();
+  const formatMessage = useFormatMessage();
   const [query, setQuery] = useState("");
   const [capturingId, setCapturingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -158,7 +160,7 @@ export function ShortcutsSection({
         setLive(message);
         return;
       }
-      const result = checkBinding(rowId, combo, { desktop, platform, effective, names });
+      const result = checkBinding(rowId, combo, { desktop, platform, effective, names, formatMessage });
       if (result.ok) {
         setBinding(rowId, combo);
         setCapturingId(null);
@@ -174,6 +176,7 @@ export function ShortcutsSection({
           platform,
           effective: { ...effective, [rowId]: combo },
           names,
+          formatMessage,
         });
         if (back.ok) {
           const message = `${result.message} 서로 바꾸거나 다른 키를 고르세요.`;
@@ -192,7 +195,7 @@ export function ShortcutsSection({
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [capturingId, cancelCapture, desktop, platform, names, focusChange]);
+  }, [capturingId, cancelCapture, desktop, platform, names, focusChange, formatMessage]);
 
   useEscapeLayer(capturingId !== null, () => cancelCapture(true, capturingId));
 

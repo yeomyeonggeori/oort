@@ -23,6 +23,9 @@ vi.mock("livekit-client", () => {
     on() {
       return this;
     }
+    off() {
+      return this;
+    }
     connect(...args: unknown[]) {
       return connectMock(...args);
     }

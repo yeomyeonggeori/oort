@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 import { ApiError, fetchUnfurlImage } from "@momo/core/lib/api";
+import { currentAccountKey } from "@/app/queryClient";
+import { subscribeAccountErased } from "@/lib/session";
+import { createSlotEraseGeneration, slotOfAccountKey } from "@/lib/slotEraseGeneration";
 
 // `<img>` cannot carry Authorization, and CSP admits `data:` but not `blob:`.
 // Fetch the server proxy as bytes, then cache the safe display URL. A missing
@@ -66,6 +69,14 @@ export class UnfurlImageCache {
     }
   }
 
+  deleteWhere(predicate: (key: string) => boolean): void {
+    for (const [key, cached] of [...this.previews.entries()]) {
+      if (!predicate(key)) continue;
+      this.previews.delete(key);
+      this.usedBytes -= cached.bytes;
+    }
+  }
+
   clear(): void {
     this.previews.clear();
     this.usedBytes = 0;
@@ -73,6 +84,11 @@ export class UnfurlImageCache {
 }
 
 const previews = new UnfurlImageCache();
+const eraseGen = createSlotEraseGeneration();
+
+function cacheKey(accountKey: string, imageUrl: string): string {
+  return `${accountKey}|${imageUrl}`;
+}
 
 function readAsDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -106,22 +122,32 @@ const FAILURE_MEMORY_LIMIT = 256;
 const REMEMBERED_STATUSES: readonly number[] = [404, 429];
 const failures = new Map<string, number>();
 
-function recentlyFailed(imageUrl: string): boolean {
-  const until = failures.get(imageUrl);
+// Link unfurl images and failure memory are isolated per account (ADR-0227 D5 · I-5):
+// an erased account's previews and in-flight responses never cross into another account.
+subscribeAccountErased(({ slot }) => {
+  eraseGen.bump(slot);
+  const prefix = `${slot}:`;
+  previews.deleteWhere((key) => key.startsWith(prefix));
+  for (const key of [...inflight.keys()]) if (key.startsWith(prefix)) inflight.delete(key);
+  for (const key of [...failures.keys()]) if (key.startsWith(prefix)) failures.delete(key);
+});
+
+function recentlyFailed(key: string): boolean {
+  const until = failures.get(key);
   if (until === undefined) return false;
   if (until > Date.now()) return true;
-  failures.delete(imageUrl);
+  failures.delete(key);
   return false;
 }
 
-function rememberFailure(imageUrl: string, error: unknown): void {
+function rememberFailure(key: string, error: unknown): void {
   if (!(error instanceof ApiError) || !REMEMBERED_STATUSES.includes(error.status)) return;
   const wait =
     error.retryAfterSeconds !== undefined
       ? Math.min(error.retryAfterSeconds * 1000, FAILURE_MEMORY_CEILING_MS)
       : UNFURL_FAILURE_MEMORY_MS;
-  failures.delete(imageUrl);
-  failures.set(imageUrl, Date.now() + wait);
+  failures.delete(key);
+  failures.set(key, Date.now() + wait);
   while (failures.size > FAILURE_MEMORY_LIMIT) {
     const oldest = failures.keys().next();
     if (oldest.done) break;
@@ -129,11 +155,12 @@ function rememberFailure(imageUrl: string, error: unknown): void {
   }
 }
 
-function statusFor(imageUrl: string | undefined): UnfurlImageStatus {
+function statusFor(accountKey: string, imageUrl: string | undefined): UnfurlImageStatus {
   if (!imageUrl) return { kind: "absent" };
-  const cached = previews.peek(imageUrl);
+  const key = cacheKey(accountKey, imageUrl);
+  const cached = previews.peek(key);
   if (cached) return { kind: "ready", dataUrl: cached };
-  if (recentlyFailed(imageUrl)) return FAILED;
+  if (recentlyFailed(key)) return FAILED;
   return { kind: "loading" };
 }
 
@@ -146,41 +173,51 @@ export function useUnfurlImage(
   imageUrl: string | undefined,
   { enabled = true }: { enabled?: boolean } = {}
 ): UnfurlImageStatus {
+  const accountKey = currentAccountKey();
+  const scopedKey = imageUrl ? cacheKey(accountKey, imageUrl) : undefined;
   const [status, setStatus] = useState<UnfurlImageStatus>(() =>
-    statusFor(imageUrl)
+    statusFor(accountKey, imageUrl)
   );
-  const [trackedUrl, setTrackedUrl] = useState(imageUrl);
-  if (imageUrl !== trackedUrl) {
-    setTrackedUrl(imageUrl);
-    setStatus(statusFor(imageUrl));
+  const [trackedKey, setTrackedKey] = useState(scopedKey);
+  if (scopedKey !== trackedKey) {
+    setTrackedKey(scopedKey);
+    setStatus(statusFor(accountKey, imageUrl));
   }
 
   useEffect(() => {
     if (!imageUrl || !enabled) return;
-    const cached = previews.get(imageUrl);
+    const key = cacheKey(accountKey, imageUrl);
+    const cached = previews.get(key);
     if (cached) {
       setStatus({ kind: "ready", dataUrl: cached });
       return;
     }
-    if (recentlyFailed(imageUrl)) {
+    if (recentlyFailed(key)) {
       setStatus(FAILED);
       return;
     }
     let live = true;
-    let request = inflight.get(imageUrl);
+    let request = inflight.get(key);
     if (!request) {
+      const slot = slotOfAccountKey(accountKey);
+      const startedErase = eraseGen.current(slot);
       request = fetchUnfurlImage(imageUrl)
         .then(readAsDataUrl)
         .then((url) => {
-          previews.remember(imageUrl, url);
+          if (!eraseGen.isCurrent(slot, startedErase)) throw new Error("unfurl image");
+          previews.remember(key, url);
           return url;
         })
         .catch((error: unknown) => {
-          rememberFailure(imageUrl, error);
+          if (eraseGen.isCurrent(slot, startedErase)) {
+            rememberFailure(key, error);
+          }
           throw error;
         })
-        .finally(() => inflight.delete(imageUrl));
-      inflight.set(imageUrl, request);
+        .finally(() => {
+          if (inflight.get(key) === request) inflight.delete(key);
+        });
+      inflight.set(key, request);
     }
     request
       .then((url) => {
@@ -192,7 +229,7 @@ export function useUnfurlImage(
     return () => {
       live = false;
     };
-  }, [imageUrl, enabled]);
+  }, [accountKey, imageUrl, enabled]);
 
   return status;
 }
@@ -229,4 +266,5 @@ export function resetUnfurlImagesForTest(): void {
   previews.clear();
   inflight.clear();
   failures.clear();
+  eraseGen.reset();
 }

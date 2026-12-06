@@ -14,6 +14,7 @@ import type { MessageKey } from "@momo/core/i18n";
 import { Button } from "@/design/ui/button";
 import { SegmentedControl } from "@/design/ui/segmented-control";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { currentAccountKey } from "@/app/queryClient";
 import { rememberSettledApproval, useSettledApproval } from "@/features/timeline/settledApprovals";
 import { useExpressions } from "./context";
 import { ExpressionImage } from "./ExpressionImage";
@@ -159,6 +160,7 @@ export function ExpressionSetApprovalCard({ card, set, result }: { card: AgentAp
   async function decide(approve: boolean) {
     if (!store || !card.approvalId || !pending || lock.current || offline) return;
     if (approve && (!choices || stranger)) return;
+    const startedAccountKey = currentAccountKey();
     lock.current = true; setBusy(true); setErrorLine(null);
     // 같은 결정을 다시 누르면 같은 키라 서버가 첫 영수증을 돌려준다. 고른 것이 바뀌면 다른 결정이라 새 키다.
     const pin = approve ? JSON.stringify(choices) : "";
@@ -166,9 +168,9 @@ export function ExpressionSetApprovalCard({ card, set, result }: { card: AgentAp
     try {
       const outcome = await sendSetDecision(expressionDecisionRequest(store.base, card.approvalId, key, approve ? { approve: true, expressionChoices: choices } : { approve: false }));
       if (outcome.kind === Decided.failed) { if (outcome.freshKey) keys.current.delete(pin); setErrorLine(outcome.line); return; }
-      if (outcome.kind === Decided.settled) { rememberSettledApproval(card.approvalId, { status: outcome.status }); return; }
+      if (outcome.kind === Decided.settled) { rememberSettledApproval(card.approvalId, { status: outcome.status }, startedAccountKey); return; }
       if (approve) setLocalResult(expressionSetResultFromReceipt(outcome.receipt));
-      rememberSettledApproval(card.approvalId, { status: approve ? Status.approved : Status.rejected });
+      rememberSettledApproval(card.approvalId, { status: approve ? Status.approved : Status.rejected }, startedAccountKey);
       await store.refresh();
     } finally { lock.current = false; setBusy(false); }
   }

@@ -17,6 +17,7 @@ import type { DialogFocusTarget } from "@/design/ui/dialog";
 import { INLINE_CONFIRM_MS } from "@/design/ui/inlineConfirm";
 import { useShellNav } from "@/app/shellNav";
 import { useMessages } from "@/i18n/useMessages";
+import { getCurrentSlot } from "@/lib/session";
 import { useScheduled } from "@/features/scheduled/useScheduled";
 import { useHoverNone } from "@/features/emoji/useHoverNone";
 import {
@@ -75,6 +76,7 @@ interface OpenedLeave {
 interface PendingSecondPass {
   channelId: string;
   rootIds: string[];
+  slot: number;
 }
 
 function readRowOf(rows: readonly ReadState[] | undefined, channelId: string): ReadState | undefined {
@@ -151,7 +153,7 @@ export function DmLeaveHost({
   useEffect(() => {
     if (secondPass === null) return;
     if (openId !== null && uuidEq(openId, secondPass.channelId)) return;
-    const port = webDmLeaveCleanupPort(client, workspaceId, selfMemberId);
+    const port = webDmLeaveCleanupPort(client, workspaceId, selfMemberId, secondPass.slot);
     port.clearDrafts(secondPass.channelId, secondPass.rootIds);
     port.clearAttachmentTrays(secondPass.channelId, secondPass.rootIds);
     port.forgetFailedSends(secondPass.channelId);
@@ -227,13 +229,23 @@ export function DmLeaveHost({
    * 나가기가 끝난 대화의 뒤처리(성공과 404 가 같이 쓴다): 이웃 줄 잡기 → (영수증) → 정리 → 보던 대화면 `/` → 둘째 정리 → 창 닫기.
    * 404 는 영수증이 없다 - 「이미 나간 것」이라 말할 문장이 없다(M5).
    */
-  const finishLeft = (req: DmLeaveRequest, seenSeq: number, rootIds: string[], withReceipt: boolean) => {
+  const finishLeft = (req: DmLeaveRequest, seenSeq: number, rootIds: string[], withReceipt: boolean, slot: number) => {
+    // 요청이 도는 동안 계정이 바뀌었으면 새 칸의 화면·영수증·주소는 건드리지 않고, 시작한 칸의 사본만 정리한다(#6368).
+    if (getCurrentSlot() !== slot) {
+      runDmLeaveCleanup(webDmLeaveCleanupPort(client, workspaceId, selfMemberId, slot), {
+        channelId: req.channelId,
+        seenSeq,
+        rootIds,
+      });
+      void client.invalidateQueries({ queryKey: ["read-state", workspaceId] });
+      return;
+    }
     // 1. 이웃 줄(지우기 전에).
     const neighborId = navRef.current === null ? null : neighborSidebarChannelRowId(navRef.current, req.channelId);
     // 2. 영수증이 그 줄 자리를 받는다.
     if (withReceipt) showDmLeaveReceipt(workspaceId, req.channelId);
     // 3. 이 기기의 사본 정리(투영 행 → 캐시 → 초안·답글 초안 → 트레이 → 못 보낸 글).
-    runDmLeaveCleanup(webDmLeaveCleanupPort(client, workspaceId, selfMemberId), {
+    runDmLeaveCleanup(webDmLeaveCleanupPort(client, workspaceId, selfMemberId, slot), {
       channelId: req.channelId,
       seenSeq,
       rootIds,
@@ -245,7 +257,7 @@ export function DmLeaveHost({
     const moves = openId !== null && uuidEq(openId, req.channelId) && fromPath !== "/";
     if (openId !== null && uuidEq(openId, req.channelId)) navigate("/");
     // 6. 주소가 바뀐 뒤의 둘째 정리.
-    setSecondPass({ channelId: req.channelId, rootIds });
+    setSecondPass({ channelId: req.channelId, rootIds, slot });
     // 5. 닫는다. 좁은 창에서 머리 ⋮ 로 나갔으면 서랍(목록)을 연다 - 직전 화면이고, 영수증이 서는 자리다(캐럿 복귀에서).
     outcomeRef.current = {
       kind: "left",
@@ -260,12 +272,19 @@ export function DmLeaveHost({
   const confirm = async () => {
     // 예약 목록을 아직 모르거나 다시 눌러도 같은 답인 창은 확정이 잠겨 있다(공용 부품의 잠금과 같은 조건을 한 번 더 막는다).
     if (opened === null || busy || scheduledCount === null || failed === "unavailable") return;
+    const startedSlot = getCurrentSlot();
     const { request: req, seenSeq } = opened;
     // 뿌리 글 후보는 PUT 전에 모은다(#5824 검수 r1 M4).
-    const rootIds = collectDmLeaveRootIds(client, workspaceId, req.channelId, [
-      ...req.rootIds,
-      ...(openTimelineFor(workspaceId, req.channelId)?.messageIds ?? []),
-    ]);
+    const rootIds = collectDmLeaveRootIds(
+      client,
+      workspaceId,
+      req.channelId,
+      [
+        ...req.rootIds,
+        ...(openTimelineFor(workspaceId, req.channelId)?.messageIds ?? []),
+      ],
+      startedSlot
+    );
     const flight = ++flightRef.current;
     setBusy(true);
     setFailed(null);
@@ -274,6 +293,14 @@ export function DmLeaveHost({
     } catch (error) {
       if (flight !== flightRef.current) return;
       const failure = settleDmLeaveFailure(workspaceId, error);
+      if (getCurrentSlot() !== startedSlot) {
+        if (failure === "missing" || failure === "unavailable") {
+          void client.invalidateQueries({ queryKey: ["channels", workspaceId] });
+          void client.invalidateQueries({ queryKey: ["read-state", workspaceId] });
+        }
+        if (failure === "missing") finishLeft(req, seenSeq, rootIds, false, startedSlot);
+        return;
+      }
       if (failure === "absent") noteDmLeaveFolded();
       if (failure === "missing" || failure === "unavailable") {
         void client.invalidateQueries({ queryKey: ["channels", workspaceId] });
@@ -281,7 +308,7 @@ export function DmLeaveHost({
       }
       if (failure === "missing") {
         // 404: 이미 나갔거나 없는 대화다. 다시 눌러도 같은 답이라 「이미 나간 것」으로 보고 창을 닫고 줄을 걷는다(문장 없이).
-        finishLeft(req, seenSeq, rootIds, false);
+        finishLeft(req, seenSeq, rootIds, false, startedSlot);
         return;
       }
       setBusy(false);
@@ -289,7 +316,7 @@ export function DmLeaveHost({
       return;
     }
     if (flight !== flightRef.current) return;
-    finishLeft(req, seenSeq, rootIds, true);
+    finishLeft(req, seenSeq, rootIds, true, startedSlot);
   };
 
   return (

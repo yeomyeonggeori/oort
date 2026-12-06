@@ -16156,10 +16156,10 @@ export const catalog: MessageCatalog = {
       "value": "Offline"
     }
   ],
-  "huddles.bar.openChannel": [
+  "huddles.bar.openPanel": [
     {
       "type": 0,
-      "value": "Go to huddle channel"
+      "value": "Show participants and devices"
     }
   ],
   "huddles.bar.reconnecting": [
@@ -16201,7 +16201,7 @@ export const catalog: MessageCatalog = {
   "huddles.control.live": [
     {
       "type": 0,
-      "value": "Live"
+      "value": "In call"
     }
   ],
   "huddles.control.loadFailed": [
@@ -16353,6 +16353,153 @@ export const catalog: MessageCatalog = {
       "value": "Couldn't turn on the microphone. Allow it in your browser or system settings, then try again."
     }
   ],
+  "huddles.notice.speakerFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't switch where sound plays. Check your system settings."
+    }
+  ],
+  "huddles.panel.input": [
+    {
+      "type": 0,
+      "value": "Input"
+    }
+  ],
+  "huddles.panel.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " joined"
+    }
+  ],
+  "huddles.panel.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " left"
+    }
+  ],
+  "huddles.panel.level": [
+    {
+      "type": 0,
+      "value": "Your sound"
+    }
+  ],
+  "huddles.panel.meta": [
+    {
+      "type": 1,
+      "value": "elapsed"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " person"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " people"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "huddles.panel.micOff": [
+    {
+      "type": 0,
+      "value": "Mic off"
+    }
+  ],
+  "huddles.panel.output": [
+    {
+      "type": 0,
+      "value": "Output"
+    }
+  ],
+  "huddles.panel.outputEmpty": [
+    {
+      "type": 0,
+      "value": "No speaker is connected."
+    }
+  ],
+  "huddles.panel.outputPicker": [
+    {
+      "type": 0,
+      "value": "Choose where sound plays"
+    }
+  ],
+  "huddles.panel.outputUnnamed": [
+    {
+      "type": 0,
+      "value": "Speaker "
+    },
+    {
+      "type": 2,
+      "value": "number",
+      "style": null
+    }
+  ],
+  "huddles.panel.outputUnsupported": [
+    {
+      "type": 0,
+      "value": "This device can't switch where sound plays. It follows your system setting."
+    }
+  ],
+  "huddles.panel.participants": [
+    {
+      "type": 0,
+      "value": "Participants"
+    }
+  ],
+  "huddles.panel.self": [
+    {
+      "type": 0,
+      "value": "You"
+    }
+  ],
+  "huddles.panel.speaking": [
+    {
+      "type": 0,
+      "value": "Speaking"
+    }
+  ],
+  "huddles.panel.title": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " huddle"
+    }
+  ],
   "huddles.participants.many": [
     {
       "type": 1,
@@ -16425,6 +16572,293 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Waiting for participants"
+    }
+  ],
+  "huddleSurface.chip.joined": [
+    {
+      "type": 0,
+      "value": "Joined"
+    }
+  ],
+  "huddleSurface.chip.summary": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " person"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " people"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "huddleSurface.full.sentence": [
+    {
+      "type": 0,
+      "value": "It's full"
+    }
+  ],
+  "huddleSurface.record.count": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " person"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " people"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " in the huddle"
+    }
+  ],
+  "huddleSurface.record.ended": [
+    {
+      "type": 0,
+      "value": "Huddle · "
+    },
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " min"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " min"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " participant"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " participants"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "huddleSurface.record.join": [
+    {
+      "type": 0,
+      "value": "Join"
+    }
+  ],
+  "huddleSurface.record.joined": [
+    {
+      "type": 0,
+      "value": "Joined"
+    }
+  ],
+  "huddleSurface.record.moreFaces": [
+    {
+      "type": 0,
+      "value": "+"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "huddleSurface.record.region": [
+    {
+      "type": 0,
+      "value": "Huddle record"
+    }
+  ],
+  "huddleSurface.record.started": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " started a huddle"
+    }
+  ],
+  "huddleSurface.record.startedUnknown": [
+    {
+      "type": 0,
+      "value": "A huddle started"
+    }
+  ],
+  "huddleSurface.shortcut.reservedMute": [
+    {
+      "type": 0,
+      "value": "Can't assign this key. It's reserved for muting or unmuting the huddle microphone."
+    }
+  ],
+  "huddleSurface.shortcut.reservedToggle": [
+    {
+      "type": 0,
+      "value": "Can't assign this key. It's reserved for starting, joining, or leaving a huddle."
+    }
+  ],
+  "huddleSurface.sidebar.inCall": [
+    {
+      "type": 0,
+      "value": "In a huddle · "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " person"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " people"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "huddleSurface.sidebar.joined": [
+    {
+      "type": 0,
+      "value": "Joined · "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " person"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " people"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "inbox.action.loadMore": [

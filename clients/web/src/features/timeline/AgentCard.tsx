@@ -691,7 +691,7 @@ function ApprovalBody({
                 ? roleRequiredCopy(card.action.requiredRole)
                 : null
             }
-            onSettled={(outcome) => {
+            onSettled={(outcome, accountKey) => {
               // 눌린 버튼은 이 렌더에서 영수증 줄로 바뀌며 사라진다. 초점이 body 로
               // 떨어지지 않게 카드가 받는다(1회 링크가 서면 그 그룹이 다시 가져간다).
               cardRef.current?.focus();
@@ -723,7 +723,7 @@ function ApprovalBody({
               setLocal(next);
               // 1회 값은 저장소에 넘기지 않는다(ADR-0186 D4).
               const { secretOnce: _once, ...receiptOnly } = next;
-              rememberSettledApproval(card.approvalId, receiptOnly);
+              rememberSettledApproval(card.approvalId, receiptOnly, accountKey);
             }}
           />
           </>
@@ -990,7 +990,7 @@ function LoginHandoffBody({
               approve: formatMessage(LOGIN_HANDOFF_DECISION_KEY.resume),
               reject: formatMessage(LOGIN_HANDOFF_DECISION_KEY.stop),
             }}
-            onSettled={(outcome) => {
+            onSettled={(outcome, accountKey) => {
               cardRef.current?.focus();
               const next: {
                 status: ApprovalStatus;
@@ -1006,7 +1006,7 @@ function LoginHandoffBody({
               }
               next.note = decisionNote(outcome, formatMessage).text;
               setLocal(next);
-              rememberSettledApproval(card.approvalId, next);
+              rememberSettledApproval(card.approvalId, next, accountKey);
             }}
           />
         ) : null

@@ -1,8 +1,10 @@
 import { useSyncExternalStore } from "react";
+import { ACCOUNT_SLOTS, rowOf, slotScopedName } from "@momo/core/lib/accountSet";
 import { containsSecretKey } from "@momo/core/features/chat/secretKey";
 import { parseFailedSend, serializeFailedSend } from "@momo/core/features/connection/failedSendRecord";
 import type { SendFailureKind } from "@momo/core/features/connection/sendFailure";
 import type { PendingMessage } from "@momo/core/features/timeline/model";
+import { getAccountLedger, getCurrentSlot, subscribeAccountAdded, subscribeAccountSwitch } from "@/lib/session";
 
 // =============================================================================
 // 쓰다 만 글은 채널을 옮겨도 남는다 (U4-f · 진단 H-10).
@@ -52,7 +54,12 @@ import type { PendingMessage } from "@momo/core/features/timeline/model";
 // 주장을 대화에 넣는 일이다. 초안은 **글**이지 발송 설정이 아니다.
 // =============================================================================
 
-const PREFIX = "momo.draft.v1:";
+const PREFIX_BASE = "momo.draft.v1";
+
+function draftPrefix(slot: number = getCurrentSlot()): string {
+  return `${slotScopedName(PREFIX_BASE, slot)}:`;
+}
+
 /** 이보다 오래된 초안은 읽는 순간 버린다. */
 export const DRAFT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 /** 동시에 들고 있는 초안의 최대 개수. */
@@ -117,11 +124,15 @@ export function useDraftsEpoch(): number {
 // 세운다: 첫 글자에 줄이 서면 그 아래 목록 전체가 한 줄만큼 내려간다. 열린 입력창이 여기 자기 대화를 걸고, 내려가거나 다른
 // 대화로 옮길 때 푼다. 사이드바는 주소(`/c/:id`)를 먼저 보고, 이 값은 주소에 채널이 없는 첫 화면(`/`)을 위한 것이다 —
 // 첫 화면도 첫 채널의 입력창을 연다(`useDraftsPanel`).
-let openDraftChannel: { workspaceId: string; channelId: string } | null = null;
+let openDraftChannel: { slot: number; workspaceId: string; channelId: string } | null = null;
 
 /** 이 입력창이 이 대화를 열어 두었다. 돌려준 함수로 푼다(그사이 다른 입력창이 걸었으면 건드리지 않는다). */
-export function holdOpenDraftChannel(workspaceId: string, channelId: string): () => void {
-  const held = { workspaceId: workspaceId.toLowerCase(), channelId: channelId.toLowerCase() };
+export function holdOpenDraftChannel(
+  workspaceId: string,
+  channelId: string,
+  slot: number = getCurrentSlot()
+): () => void {
+  const held = { slot, workspaceId: workspaceId.toLowerCase(), channelId: channelId.toLowerCase() };
   openDraftChannel = held;
   emitDraftsChanged();
   return () => {
@@ -132,26 +143,47 @@ export function holdOpenDraftChannel(workspaceId: string, channelId: string): ()
 }
 
 /** 이 워크스페이스에서 지금 입력창이 열어 둔 대화(소문자). 없으면 `null`. */
-export function openDraftChannelId(workspaceId: string): string | null {
-  if (openDraftChannel === null || openDraftChannel.workspaceId !== workspaceId.toLowerCase()) return null;
+export function openDraftChannelId(
+  workspaceId: string,
+  slot: number = getCurrentSlot()
+): string | null {
+  if (
+    openDraftChannel === null ||
+    openDraftChannel.slot !== slot ||
+    openDraftChannel.workspaceId !== workspaceId.toLowerCase()
+  ) {
+    return null;
+  }
   return openDraftChannel.channelId;
 }
 
+/** 전환·로그아웃: 열어 둔 대화 표지를 비운다. */
+export function clearOpenDraftChannel(): void {
+  if (openDraftChannel === null) return;
+  openDraftChannel = null;
+  emitDraftsChanged();
+}
+
 /**
- * 초안 하나의 열쇠. 워크스페이스까지 넣는 이유는 채널 id 가 워크스페이스마다
- * 새로 발급되기 때문이 아니라, **같은 기기에서 두 워크스페이스를 오가는 사람**의
- * 초안이 섞이지 않게 하기 위해서다.
+ * 초안 하나의 열쇠. 계정 칸마다 갈라 두어(ADR-0227 D3 · D5 · I-4) 같은 워크스페이스
+ * id 를 쓰는 두 서버에서도 섞이지 않는다. 첫 칸은 앞 판 열쇠 그대로다(I-6).
  */
-export function draftKey(workspaceId: string, channelId: string): string {
-  return `${PREFIX}${workspaceId.toLowerCase()}:${channelId.toLowerCase()}`;
+export function draftKey(
+  workspaceId: string,
+  channelId: string,
+  slot: number = getCurrentSlot()
+): string {
+  return `${draftPrefix(slot)}${workspaceId.toLowerCase()}:${channelId.toLowerCase()}`;
 }
 
 /** 저장 열쇠에서 워크스페이스·채널을 푼다. 형식이 아니면 `null`. */
 export function parseDraftKey(
-  key: string
+  key: string,
+  slot: number = getCurrentSlot()
 ): { workspaceId: string; channelId: string } | null {
-  if (!key.startsWith(PREFIX)) return null;
-  const rest = key.slice(PREFIX.length);
+  const prefix = draftPrefix(slot);
+  if (!key.startsWith(prefix)) return null;
+  const rest = key.slice(prefix.length);
   const colon = rest.indexOf(":");
   if (colon <= 0 || colon === rest.length - 1) return null;
   const workspaceId = rest.slice(0, colon);
@@ -186,17 +218,27 @@ function readRaw(key: string): string | null {
 // `features/expressions/disk/generation.ts`). 이 탭은 열린 순간의 표지를 들고 있고, 표지가 바뀌었으면 쓰지 않는다.
 const SIGN_OUT_MARK_KEY = "momo.drafts.signed-out-mark.v1";
 
-function readSignOutMark(): string | null {
-  return readRaw(SIGN_OUT_MARK_KEY);
+function signOutMarkKey(slot: number): string {
+  return slotScopedName(SIGN_OUT_MARK_KEY, slot);
+}
+
+function readSignOutMark(slot: number): string | null {
+  return readRaw(signOutMarkKey(slot));
 }
 
 /** 이 탭이 로그아웃했다: 공유 표지를 쓰지 못했어도 이 탭은 닫혀 있다(어떤 저장값과도 같지 않은 값). */
 const CLOSED_HERE: unique symbol = Symbol("drafts-closed-here");
-/** 이 탭이 쓰기를 연 순간의 표지(모듈이 뜬 때·로그인한 때). 지금 표지와 다르면 그 뒤 어디선가 로그아웃했다. */
-let openedMark: string | null | typeof CLOSED_HERE = readSignOutMark();
+/** 칸마다 이 탭이 쓰기를 연 순간의 표지(모듈이 뜬 때·로그인한 때). 지금 표지와 다르면 그 뒤 어디선가 그 칸이 로그아웃했다. */
+const openedMarks = new Map<number, string | null | typeof CLOSED_HERE>();
+for (const slot of ACCOUNT_SLOTS) openedMarks.set(slot, readSignOutMark(slot));
 
-function writeRaw(key: string, value: string | null): void {
-  if (value !== null && readSignOutMark() !== openedMark) return;
+function openedMarkFor(slot: number): string | null | typeof CLOSED_HERE {
+  if (!openedMarks.has(slot)) openedMarks.set(slot, readSignOutMark(slot));
+  return openedMarks.get(slot) ?? null;
+}
+
+function writeRaw(key: string, value: string | null, slot: number = getCurrentSlot()): void {
+  if (value !== null && readSignOutMark(slot) !== openedMarkFor(slot)) return;
   try {
     if (typeof localStorage === "undefined") return;
     if (value === null) localStorage.removeItem(key);
@@ -206,13 +248,14 @@ function writeRaw(key: string, value: string | null): void {
   }
 }
 
-function draftKeys(): string[] {
+function draftKeys(slot: number = getCurrentSlot()): string[] {
   try {
     if (typeof localStorage === "undefined") return [];
+    const prefix = draftPrefix(slot);
     const keys: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (key !== null && key.startsWith(PREFIX)) keys.push(key);
+      if (key !== null && key.startsWith(prefix)) keys.push(key);
     }
     return keys;
   } catch {
@@ -220,13 +263,14 @@ function draftKeys(): string[] {
   }
 }
 
-function threadDraftKeys(): string[] {
+function threadDraftKeys(slot: number = getCurrentSlot()): string[] {
   try {
     if (typeof localStorage === "undefined") return [];
+    const prefix = threadDraftPrefix(slot);
     const keys: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (key !== null && key.startsWith(THREAD_PREFIX)) keys.push(key);
+      if (key !== null && key.startsWith(prefix)) keys.push(key);
     }
     return keys;
   } catch {
@@ -251,19 +295,28 @@ function parse(raw: string | null): StoredDraft | null {
   }
 }
 
-// 누구의 초안인가 (#5799). 토큰 만료로 나가면 초안은 남는다 — 같은 사람이 다시 들어와 이어 쓰게. 그래서 초안·답글 초안에 쓴 사람을
-// 적고, 읽을 때 이 탭의 지금 사람과 다르면 돌려주지 않으며, 다른 사람이 로그인하면 그때 앞 사람 것을 지운다(`adoptDraftAuthor`).
-// 보내지 못한 글은 행이 이미 작성자를 든다(`row.authorMemberId`). 작성자를 모르는 값(이 규칙 전에 저장된 것)은 누구의 것으로도 치지
-// 않는다: 로그인·복원 때 지우고, 그 전에도 사람이 든 탭에서는 읽지 않는다 — 한 번의 초안 손실보다 다른 사람에게 보이는 쪽이 크다.
-// 지금 사람은 이 탭이 로그인·복원 때 든 값이다(세션이 끝난 뒤의 마지막 저장도 그 사람의 것으로 적히게).
-let draftAuthor: string | null = null;
+// 누구의 초안인가 (#5799, ADR-0227 D5 · #6368). 토큰 만료로 나가면 초안은 남는다 — 같은 사람이 다시 들어와 이어 쓰게.
+// 그래서 칸마다 초안·답글 초안에 쓴 사람을 적고, 읽을 때 그 칸의 지금 사람과 다르면 돌려주지 않으며, 같은 칸에 다른 사람이
+// 로그인하면 그때 그 칸의 앞 사람 것만 지운다(`adoptDraftAuthor`). 다른 칸의 초안은 건드리지 않는다.
+const draftAuthors = new Map<number, string>();
 
-function writtenBy(author: string | undefined): boolean {
-  return (author ?? null) === draftAuthor;
+function draftAuthorFor(slot: number): string | null {
+  const explicit = draftAuthors.get(slot);
+  if (explicit !== undefined) return explicit;
+  // 콜드 재시작·빠른 계정 전환 직후 복원이 끝나기 전에도, 장부에 정상 로그인("ok")으로 올라간
+  // 칸의 작성자를 바로 알아 자기 초안을 놓치지 않는다. 만료("reauth")·로그아웃(없음)·제거 중은 null.
+  const row = rowOf(getAccountLedger(), slot);
+  if (row && !row.removing && row.state === "ok") return row.memberId.toLowerCase();
+  return null;
 }
 
-function stamped(text: string, atMs: number): StoredDraft {
-  return draftAuthor === null ? { text, atMs } : { text, atMs, author: draftAuthor };
+function writtenBy(author: string | undefined, slot: number): boolean {
+  return (author ?? null) === draftAuthorFor(slot);
+}
+
+function stamped(text: string, atMs: number, slot: number): StoredDraft {
+  const author = draftAuthorFor(slot);
+  return author === null ? { text, atMs } : { text, atMs, author };
 }
 
 /**
@@ -275,17 +328,18 @@ function stamped(text: string, atMs: number): StoredDraft {
 export function readDraft(
   workspaceId: string,
   channelId: string,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  slot: number = getCurrentSlot()
 ): string {
-  const key = draftKey(workspaceId, channelId);
+  const key = draftKey(workspaceId, channelId, slot);
   const draft = parse(readRaw(key));
   if (draft === null) return "";
   if (nowMs - draft.atMs > DRAFT_TTL_MS) {
-    writeRaw(key, null);
+    writeRaw(key, null, slot);
     emitDraftsChanged();
     return "";
   }
-  if (!writtenBy(draft.author)) return "";
+  if (!writtenBy(draft.author, slot)) return "";
   return draft.text;
 }
 
@@ -299,26 +353,31 @@ export function writeDraft(
   workspaceId: string,
   channelId: string,
   text: string,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  slot: number = getCurrentSlot()
 ): void {
-  const key = draftKey(workspaceId, channelId);
+  const key = draftKey(workspaceId, channelId, slot);
   // 키 모양이 든 글은 두지 않는다 (#2942 GC-1, brief §3.4 「비밀값은 draftStore에
   // 가지 않는다」). 초안은 이 기기의 로컬 저장소에 평문으로 남고, 그 글은 컴포저가
   // 어차피 보내지 않는 글이다. 입력마다 쓰는 길과 창을 닫을 때 쓰는 길이 모두
   // 이 함수를 지나므로 문은 여기 하나다.
   if (text === "" || containsSecretKey(text)) {
-    writeRaw(key, null);
+    writeRaw(key, null, slot);
     emitDraftsChanged();
     return;
   }
-  writeRaw(key, JSON.stringify(stamped(text, nowMs)));
-  pruneDrafts(nowMs);
+  writeRaw(key, JSON.stringify(stamped(text, nowMs, slot)), slot);
+  pruneDrafts(nowMs, slot);
   emitDraftsChanged();
 }
 
 /** 보냈다. 화면에서 사라진 글은 저장소에서도 사라진다. */
-export function clearDraft(workspaceId: string, channelId: string): void {
-  writeRaw(draftKey(workspaceId, channelId), null);
+export function clearDraft(
+  workspaceId: string,
+  channelId: string,
+  slot: number = getCurrentSlot()
+): void {
+  writeRaw(draftKey(workspaceId, channelId, slot), null, slot);
   emitDraftsChanged();
 }
 
@@ -344,16 +403,17 @@ export function seedComposerText(
   workspaceId: string,
   channelId: string,
   text: string,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  slot: number = getCurrentSlot()
 ): boolean {
   if (text.trim() === "") return false;
-  const existing = readDraft(workspaceId, channelId, nowMs);
+  const existing = readDraft(workspaceId, channelId, nowMs, slot);
   if (existing.trim() !== "") return false;
-  writeDraft(workspaceId, channelId, text, nowMs);
+  writeDraft(workspaceId, channelId, text, nowMs, slot);
   if (typeof window !== "undefined") {
     window.dispatchEvent(
       new CustomEvent(COMPOSER_SEED_EVENT, {
-        detail: { workspaceId, channelId, text },
+        detail: { workspaceId, channelId, text, slot },
       })
     );
   }
@@ -393,10 +453,18 @@ export function seedThreadComposerText(
 // 초안 목록(`listDrafts`)·사이드바가 이 항목을 채널 초안으로 읽지 않는다.
 // 같은 수명 규칙을 따른다: 비밀 키 모양은 두지 않고, 30일이 지나면 읽을 때 버리고,
 // 보내거나 로그아웃하면 지운다.
-const THREAD_PREFIX = "momo.thread-draft.v1:";
+const THREAD_PREFIX_BASE = "momo.thread-draft.v1";
 
-function threadDraftKey(workspaceId: string, rootId: string): string {
-  return `${THREAD_PREFIX}${workspaceId.toLowerCase()}:${rootId.toLowerCase()}`;
+function threadDraftPrefix(slot: number = getCurrentSlot()): string {
+  return `${slotScopedName(THREAD_PREFIX_BASE, slot)}:`;
+}
+
+export function threadDraftKey(
+  workspaceId: string,
+  rootId: string,
+  slot: number = getCurrentSlot()
+): string {
+  return `${threadDraftPrefix(slot)}${workspaceId.toLowerCase()}:${rootId.toLowerCase()}`;
 }
 
 export function writeThreadDraft(
@@ -405,27 +473,32 @@ export function writeThreadDraft(
   text: string,
   nowMs: number = Date.now(),
   /** 이 답글 초안이 속한 대화. 적어 두면 그 대화에서 나갈 때 찾아 지운다(`threadDraftRootsInChannel`). */
-  channelId?: string
+  channelId?: string,
+  slot: number = getCurrentSlot()
 ): void {
-  const key = threadDraftKey(workspaceId, rootId);
+  const key = threadDraftKey(workspaceId, rootId, slot);
   if (text.trim() === "" || containsSecretKey(text)) {
-    writeRaw(key, null);
+    writeRaw(key, null, slot);
     return;
   }
-  const draft = stamped(text, nowMs);
+  const draft = stamped(text, nowMs, slot);
   if (channelId !== undefined && channelId !== "") draft.channelId = channelId.toLowerCase();
-  writeRaw(key, JSON.stringify(draft));
+  writeRaw(key, JSON.stringify(draft), slot);
 }
 
 /**
  * 이 대화의 답글 초안이 걸린 뿌리 글 id(소문자). 대화를 적어 둔 초안만 찾는다 - 적지 않은 옛 값은 대화를 알 수 없다. 작성자는 보지 않는다:
  * 1:1 대화에서 나갈 때 그 대화의 것을 지우는 데 쓴다(ADR-0177 증보 2026-11-14 D17, #5825).
  */
-export function threadDraftRootsInChannel(workspaceId: string, channelId: string): string[] {
-  const prefix = threadDraftKey(workspaceId, "");
+export function threadDraftRootsInChannel(
+  workspaceId: string,
+  channelId: string,
+  slot: number = getCurrentSlot()
+): string[] {
+  const prefix = threadDraftKey(workspaceId, "", slot);
   const channel = channelId.toLowerCase();
   const roots: string[] = [];
-  for (const key of threadDraftKeys()) {
+  for (const key of threadDraftKeys(slot)) {
     if (!key.startsWith(prefix)) continue;
     const draft = parse(readRaw(key));
     if (draft?.channelId === channel) roots.push(key.slice(prefix.length));
@@ -436,91 +509,124 @@ export function threadDraftRootsInChannel(workspaceId: string, channelId: string
 export function readThreadDraft(
   workspaceId: string,
   rootId: string,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  slot: number = getCurrentSlot()
 ): string {
-  const key = threadDraftKey(workspaceId, rootId);
+  const key = threadDraftKey(workspaceId, rootId, slot);
   const draft = parse(readRaw(key));
   if (draft === null) return "";
   if (nowMs - draft.atMs > DRAFT_TTL_MS) {
-    writeRaw(key, null);
+    writeRaw(key, null, slot);
     return "";
   }
-  if (!writtenBy(draft.author)) return "";
+  if (!writtenBy(draft.author, slot)) return "";
   return draft.text;
 }
 
-export function clearThreadDraft(workspaceId: string, rootId: string): void {
-  writeRaw(threadDraftKey(workspaceId, rootId), null);
+export function clearThreadDraft(
+  workspaceId: string,
+  rootId: string,
+  slot: number = getCurrentSlot()
+): void {
+  writeRaw(threadDraftKey(workspaceId, rootId, slot), null, slot);
+}
+
+/** 한 계정 칸의 초안 · 답글 초안 · 보내지 못한 글만 지운다(ADR-0227 D5 · I-5, #6368). 다른 칸은 그대로다. */
+export function clearSlotDrafts(slot: number, options: { forgetAuthor?: boolean } = {}): void {
+  const floorHead = `${slot}:`;
+  for (const key of [...leftChannelFloors.keys()]) {
+    if (key.startsWith(floorHead)) leftChannelFloors.delete(key);
+  }
+  if (openDraftChannel?.slot === slot) openDraftChannel = null;
+  if (options.forgetAuthor) draftAuthors.delete(slot);
+  for (const key of draftKeys(slot)) writeRaw(key, null, slot);
+  for (const key of threadDraftKeys(slot)) writeRaw(key, null, slot);
+  for (const key of failedSendKeys(slot)) writeRaw(key, null, slot);
+  emitDraftsChanged();
 }
 
 /** 로그아웃. 이 기기에 남은 초안과 보내지 못한 글을 전부 지운다. */
 export function clearAllDrafts(): void {
   leftChannelFloors.clear();
-  for (const key of draftKeys()) writeRaw(key, null);
-  for (const key of threadDraftKeys()) writeRaw(key, null);
-  for (const key of failedSendKeys()) writeRaw(key, null);
+  openDraftChannel = null;
+  for (const slot of ACCOUNT_SLOTS) {
+    for (const key of draftKeys(slot)) writeRaw(key, null, slot);
+    for (const key of threadDraftKeys(slot)) writeRaw(key, null, slot);
+    for (const key of failedSendKeys(slot)) writeRaw(key, null, slot);
+  }
   emitDraftsChanged();
 }
 
 /**
- * 한 계정의 것만(ADR-0227 D5 · I-5, #6176). 이 기기에서 비워진 계정 칸의 워크스페이스 초안 · 답글 초안 · 보내지 못한 글을 지운다.
- * 다른 계정(다른 워크스페이스)의 것은 그대로 둔다. 1단계는 한 서버 안이라 워크스페이스가 곧 계정이다(D1: 한 곳에 계정 하나).
+ * 한 계정의 것만(ADR-0227 D5 · I-5, #6176 · #6368). 그 칸에서 해당 워크스페이스의 초안 · 답글 초안 · 보내지 못한 글을 지운다.
+ * 다른 칸(다른 계정)의 것은 그대로 둔다.
  */
-export function clearWorkspaceDrafts(workspaceId: string): void {
+export function clearWorkspaceDrafts(
+  workspaceId: string,
+  slot: number = getCurrentSlot()
+): void {
   const head = `${workspaceId.toLowerCase()}:`;
+  const floorHead = `${slot}:${head}`;
   const owned = (key: string, prefix: string) => key.slice(prefix.length).startsWith(head);
-  for (const key of draftKeys()) if (owned(key, PREFIX)) writeRaw(key, null);
-  for (const key of threadDraftKeys()) if (owned(key, THREAD_PREFIX)) writeRaw(key, null);
-  for (const key of failedSendKeys()) if (owned(key, FAILED_SEND_PREFIX)) writeRaw(key, null);
-  for (const key of [...leftChannelFloors.keys()]) if (key.startsWith(head)) leftChannelFloors.delete(key);
+  for (const key of draftKeys(slot)) if (owned(key, draftPrefix(slot))) writeRaw(key, null, slot);
+  for (const key of threadDraftKeys(slot)) if (owned(key, threadDraftPrefix(slot))) writeRaw(key, null, slot);
+  for (const key of failedSendKeys(slot)) if (owned(key, failedSendPrefix(slot))) writeRaw(key, null, slot);
+  for (const key of [...leftChannelFloors.keys()]) if (key.startsWith(floorHead)) leftChannelFloors.delete(key);
   emitDraftsChanged();
 }
 
 /**
- * 로그아웃(#5799). 전부 지우고, 다음 로그인까지 이 저장소에 새로 쓰지 않는다 — 내려가는 입력창의 마지막 저장과
- * 늦게 실패한 전송이 지운 자리를 되살리지 못하게.
+ * 로그아웃(#5799 · ADR-0227 D7 · #6368). 해당 칸의 초안을 지우고, 그 칸의 다음 로그인까지 쓰기를 막는다 — 내려가는 입력창의
+ * 마지막 저장과 늦게 실패한 전송이 지운 자리를 되살리지 못하게. 다른 칸의 초안과 쓰기는 그대로다.
  */
-export function closeDraftsForSignOut(): void {
-  // 이 탭은 공유 표지와 상관없이 닫는다: 표지를 못 써도 이 탭의 쓰기는 열린 채로 남지 않는다.
-  openedMark = CLOSED_HERE;
-  // 새 표지: 이 탭과 같은 기기의 다른 탭이 들고 있는 표지가 모두 낡는다. 저장소가 가득 차 못 쓰면 지운 뒤(자리가 난 뒤) 한 번 더.
-  const marked = writeSignOutMark();
-  clearAllDrafts();
-  if (!marked) writeSignOutMark();
+export function closeDraftsForSignOut(slot: number = getCurrentSlot()): void {
+  // 이 탭의 해당 칸은 공유 표지와 상관없이 닫는다: 표지를 못 써도 이 탭의 쓰기는 열린 채로 남지 않는다.
+  openedMarks.set(slot, CLOSED_HERE);
+  // 새 표지: 같은 기기의 다른 탭이 들고 있는 그 칸의 표지가 모두 낡는다. 저장소가 가득 차 못 쓰면 지운 뒤 한 번 더.
+  const marked = writeSignOutMark(slot);
+  clearSlotDrafts(slot, { forgetAuthor: true });
+  if (!marked) writeSignOutMark(slot);
 }
 
-function writeSignOutMark(): boolean {
+function writeSignOutMark(slot: number): boolean {
   try {
-    localStorage.setItem(SIGN_OUT_MARK_KEY, freshMark());
+    localStorage.setItem(signOutMarkKey(slot), freshMark());
     return true;
   } catch {
     return false;
   }
 }
 
-/** 로그인. 이 사람의 초안을 다시 남긴다(지금 표지를 이 탭의 것으로 들고, 이 사람을 이 탭의 작성자로 든다). */
-export function openDraftsForSignIn(memberId: string): void {
-  openedMark = readSignOutMark();
-  adoptDraftAuthor(memberId);
+/** 로그인·복원. 해당 칸의 초안 쓰기를 다시 열고 이 사람을 그 칸의 작성자로 든다(다른 칸은 건드리지 않는다). */
+export function openDraftsForSignIn(
+  memberId: string,
+  slot: number = getCurrentSlot()
+): void {
+  openedMarks.set(slot, readSignOutMark(slot));
+  adoptDraftAuthor(memberId, slot);
 }
 
 /**
- * 이 탭의 작성자를 정한다(로그인·복원). 다른 사람이 쓴 것(작성자를 모르는 값 포함)은 이때 이 기기에서 지운다 — 초안·답글 초안·보내지
- * 못한 글 모두. 같은 사람이면 그대로 남아 이어 쓴다.
+ * 해당 칸의 작성자를 정한다(로그인·복원). **그 칸 안에서만** 다른 사람이 쓴 것(작성자를 모르는 값 포함)을 지운다 — 초안·답글
+ * 초안·보내지 못한 글 모두. 같은 사람이면 그대로 남아 이어 쓰고, 다른 칸의 초안은 절대 지우지 않는다(ADR-0227 I-4, #6368).
  */
-export function adoptDraftAuthor(memberId: string): void {
-  draftAuthor = memberId.toLowerCase();
+export function adoptDraftAuthor(
+  memberId: string,
+  slot: number = getCurrentSlot()
+): void {
+  const author = memberId.toLowerCase();
+  draftAuthors.set(slot, author);
   let removed = false;
-  for (const key of [...draftKeys(), ...threadDraftKeys()]) {
+  for (const key of [...draftKeys(slot), ...threadDraftKeys(slot)]) {
     const draft = parse(readRaw(key));
-    if (draft !== null && writtenBy(draft.author)) continue;
-    writeRaw(key, null);
+    if (draft !== null && writtenBy(draft.author, slot)) continue;
+    writeRaw(key, null, slot);
     removed = true;
   }
-  for (const key of failedSendKeys()) {
+  for (const key of failedSendKeys(slot)) {
     const stored = parseFailedSend(readRaw(key));
-    if (stored !== null && stored.row.authorMemberId.toLowerCase() === draftAuthor) continue;
-    writeRaw(key, null);
+    if (stored !== null && stored.row.authorMemberId.toLowerCase() === author) continue;
+    writeRaw(key, null, slot);
     removed = true;
   }
   if (removed) emitDraftsChanged();
@@ -542,13 +648,16 @@ function freshMark(): string {
  * 저장할 때만 돈다. 읽기는 자기 항목 하나만 판정하므로(위 `readDraft`) 채널을
  * 여는 일이 저장소 전체를 훑는 일이 되지 않는다.
  */
-export function pruneDrafts(nowMs: number = Date.now()): void {
+export function pruneDrafts(
+  nowMs: number = Date.now(),
+  slot: number = getCurrentSlot()
+): void {
   const entries: { key: string; atMs: number }[] = [];
   let removed = false;
-  for (const key of draftKeys()) {
+  for (const key of draftKeys(slot)) {
     const draft = parse(readRaw(key));
     if (draft === null || nowMs - draft.atMs > DRAFT_TTL_MS) {
-      writeRaw(key, null);
+      writeRaw(key, null, slot);
       removed = true;
       continue;
     }
@@ -557,7 +666,7 @@ export function pruneDrafts(nowMs: number = Date.now()): void {
   if (entries.length > MAX_DRAFTS) {
     entries.sort((a, b) => a.atMs - b.atMs);
     for (const entry of entries.slice(0, entries.length - MAX_DRAFTS)) {
-      writeRaw(entry.key, null);
+      writeRaw(entry.key, null, slot);
       removed = true;
     }
   }
@@ -565,19 +674,22 @@ export function pruneDrafts(nowMs: number = Date.now()): void {
 }
 
 /**
- * 이 기기에 살아 있는 초안. 시한이 지난 항목은 세지 않는다. 읽는 함수라
+ * 이 칸에 살아 있는 초안. 시한이 지난 항목은 세지 않는다. 읽는 함수라
  * 저장소를 지우지 않는다(`useSyncExternalStore`의 스냅샷이 부수효과를 내면
  * 구독이 재귀한다). 청소는 `pruneDrafts`와 `readDraft`가 진다.
  */
-export function listDrafts(nowMs: number = Date.now()): DraftRecord[] {
+export function listDrafts(
+  nowMs: number = Date.now(),
+  slot: number = getCurrentSlot()
+): DraftRecord[] {
   const out: DraftRecord[] = [];
-  for (const key of draftKeys()) {
-    const ids = parseDraftKey(key);
+  for (const key of draftKeys(slot)) {
+    const ids = parseDraftKey(key, slot);
     if (ids === null) continue;
     const draft = parse(readRaw(key));
     if (draft === null) continue;
     if (nowMs - draft.atMs > DRAFT_TTL_MS) continue;
-    if (!writtenBy(draft.author)) continue;
+    if (!writtenBy(draft.author, slot)) continue;
     out.push({
       key,
       workspaceId: ids.workspaceId,
@@ -590,13 +702,14 @@ export function listDrafts(nowMs: number = Date.now()): DraftRecord[] {
   return out;
 }
 
-/** 지금 워크스페이스의 초안만. 다른 워크스페이스 글은 섞지 않는다. */
+/** 지금 워크스페이스의 초안만. 다른 워크스페이스·다른 칸의 글은 섞지 않는다. */
 export function listWorkspaceDrafts(
   workspaceId: string,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  slot: number = getCurrentSlot()
 ): DraftRecord[] {
   const needle = workspaceId.toLowerCase();
-  return listDrafts(nowMs).filter((draft) => draft.workspaceId === needle);
+  return listDrafts(nowMs, slot).filter((draft) => draft.workspaceId === needle);
 }
 
 // =============================================================================
@@ -615,21 +728,32 @@ export function listWorkspaceDrafts(
 // 한 열쇠라 쓰기가 서로의 것을 덮지 않는다. 개인 에이전트를 부른 전송(호출 계획이 함수를 든다)은 남기지 않는다.
 // =============================================================================
 
-const FAILED_SEND_PREFIX = "momo.failed-send.v1:";
+const FAILED_SEND_PREFIX_BASE = "momo.failed-send.v1";
+
+function failedSendPrefix(slot: number = getCurrentSlot()): string {
+  return `${slotScopedName(FAILED_SEND_PREFIX_BASE, slot)}:`;
+}
+
 /** 동시에 들고 있는 보내지 못한 글의 최대 개수. */
 export const MAX_FAILED_SENDS = 50;
 
-function failedSendKey(workspaceId: string, channelId: string, clientMsgId: string): string {
-  return `${FAILED_SEND_PREFIX}${workspaceId.toLowerCase()}:${channelId.toLowerCase()}:${clientMsgId.toLowerCase()}`;
+function failedSendKey(
+  workspaceId: string,
+  channelId: string,
+  clientMsgId: string,
+  slot: number = getCurrentSlot()
+): string {
+  return `${failedSendPrefix(slot)}${workspaceId.toLowerCase()}:${channelId.toLowerCase()}:${clientMsgId.toLowerCase()}`;
 }
 
-function failedSendKeys(): string[] {
+function failedSendKeys(slot: number = getCurrentSlot()): string[] {
   try {
     // 저장소가 없는 환경(ReferenceError)이나 막힌 환경은 아래 catch 가 같이 받는다.
+    const prefix = failedSendPrefix(slot);
     const keys: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (key !== null && key.startsWith(FAILED_SEND_PREFIX)) keys.push(key);
+      if (key !== null && key.startsWith(prefix)) keys.push(key);
     }
     return keys;
   } catch {
@@ -640,16 +764,21 @@ function failedSendKeys(): string[] {
 // 나간 대화(1:1 「대화 나가기」, #5825)는 나간 순간 이전의 글을 다시 적지 않는다. 정리(`forgetFailedSends`)가 돈 **뒤에** 보내는 중이던 글의
 // 요청이 늦게 실패하면 그 글이 「못 보낸 글」로 되살아나, 다시 이어진 새 대화에 옛 글이 「서버가 받지 못했어요」로 선다. 이 파일의 쓰기 한 곳에서 막는다:
 // 나간 순간의 시각을 기억해 그 대화의, 그 시각까지 **쓴** 글(`createdAtMs` - 같은 기기 시계)은 적지 않는다. 다시 이어진 뒤에 새로 쓴 글은 그 뒤라
-// 평소처럼 남는다(폰 `failedSends.ts` 와 같은 모양). 로그아웃(`clearAllDrafts`)이 비운다.
+// 평소처럼 남는다(폰 `failedSends.ts` 와 같은 모양). 로그아웃(`clearSlotDrafts`·`clearAllDrafts`)이 비운다.
 const leftChannelFloors = new Map<string, number>();
 
-function leftChannelKey(workspaceId: string, channelId: string): string {
-  return `${workspaceId.toLowerCase()}:${channelId.toLowerCase()}`;
+function leftChannelKey(workspaceId: string, channelId: string, slot: number): string {
+  return `${slot}:${workspaceId.toLowerCase()}:${channelId.toLowerCase()}`;
 }
 
 /** 이 대화에서 나갔다: `atMs` 까지 쓴 글은 이 기기에 못 보낸 글로 적지 않는다. */
-export function blockFailedSendsBefore(workspaceId: string, channelId: string, atMs: number = Date.now()): void {
-  const key = leftChannelKey(workspaceId, channelId);
+export function blockFailedSendsBefore(
+  workspaceId: string,
+  channelId: string,
+  atMs: number = Date.now(),
+  slot: number = getCurrentSlot()
+): void {
+  const key = leftChannelKey(workspaceId, channelId, slot);
   leftChannelFloors.set(key, Math.max(leftChannelFloors.get(key) ?? 0, atMs));
 }
 
@@ -658,24 +787,31 @@ export function rememberFailedSend(
   workspaceId: string,
   row: PendingMessage,
   kind: SendFailureKind | null,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  slot: number = getCurrentSlot()
 ): void {
-  const key = failedSendKey(workspaceId, row.channelId, row.clientMsgId);
+  const key = failedSendKey(workspaceId, row.channelId, row.clientMsgId, slot);
   if (containsSecretKey(row.body)) {
-    writeRaw(key, null);
+    writeRaw(key, null, slot);
     return;
   }
-  // 이 탭의 지금 사람이 쓴 글만 남긴다: 앞 사람의 요청이 다음 사람이 들어온 뒤에 늦게 실패해도 그 글은 이 기기에 남지 않는다.
-  if (draftAuthor !== null && row.authorMemberId.toLowerCase() !== draftAuthor) return;
-  const left = leftChannelFloors.get(leftChannelKey(workspaceId, row.channelId));
+  // 그 칸의 지금 사람이 쓴 글만 남긴다: 앞 사람의 요청이 다음 사람이 들어온 뒤에 늦게 실패해도 그 글은 이 기기에 남지 않는다.
+  const author = draftAuthorFor(slot);
+  if (author !== null && row.authorMemberId.toLowerCase() !== author) return;
+  const left = leftChannelFloors.get(leftChannelKey(workspaceId, row.channelId, slot));
   if (left !== undefined && row.createdAtMs <= left) return;
-  writeRaw(key, serializeFailedSend(row, kind, nowMs));
-  pruneFailedSends(nowMs);
+  writeRaw(key, serializeFailedSend(row, kind, nowMs), slot);
+  pruneFailedSends(nowMs, slot);
 }
 
 /** 이 글은 끝났다(보냈다·지웠다·서버가 이미 받았다). 이 기기에서도 지운다. */
-export function forgetFailedSend(workspaceId: string, channelId: string, clientMsgId: string): void {
-  writeRaw(failedSendKey(workspaceId, channelId, clientMsgId), null);
+export function forgetFailedSend(
+  workspaceId: string,
+  channelId: string,
+  clientMsgId: string,
+  slot: number = getCurrentSlot()
+): void {
+  writeRaw(failedSendKey(workspaceId, channelId, clientMsgId, slot), null, slot);
 }
 
 /**
@@ -686,15 +822,16 @@ export function readFailedSends(
   workspaceId: string,
   channelId: string,
   authorMemberId: string,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  slot: number = getCurrentSlot()
 ): { row: PendingMessage; kind: SendFailureKind | null }[] {
-  const prefix = failedSendKey(workspaceId, channelId, "");
+  const prefix = failedSendKey(workspaceId, channelId, "", slot);
   const out: { row: PendingMessage; kind: SendFailureKind | null }[] = [];
-  for (const key of failedSendKeys()) {
+  for (const key of failedSendKeys(slot)) {
     if (!key.startsWith(prefix)) continue;
     const stored = parseFailedSend(readRaw(key));
     if (stored === null || nowMs - stored.atMs > DRAFT_TTL_MS) {
-      writeRaw(key, null);
+      writeRaw(key, null, slot);
       continue;
     }
     if (stored.row.authorMemberId.toLowerCase() !== authorMemberId.toLowerCase()) continue;
@@ -704,24 +841,37 @@ export function readFailedSends(
   return out;
 }
 
-function pruneFailedSends(nowMs: number): void {
+function pruneFailedSends(nowMs: number, slot: number = getCurrentSlot()): void {
   const entries: { key: string; atMs: number }[] = [];
-  for (const key of failedSendKeys()) {
+  for (const key of failedSendKeys(slot)) {
     const stored = parseFailedSend(readRaw(key));
     if (stored === null || nowMs - stored.atMs > DRAFT_TTL_MS) {
-      writeRaw(key, null);
+      writeRaw(key, null, slot);
       continue;
     }
     entries.push({ key, atMs: stored.atMs });
   }
   if (entries.length <= MAX_FAILED_SENDS) return;
   entries.sort((a, b) => a.atMs - b.atMs);
-  for (const entry of entries.slice(0, entries.length - MAX_FAILED_SENDS)) writeRaw(entry.key, null);
+  for (const entry of entries.slice(0, entries.length - MAX_FAILED_SENDS)) writeRaw(entry.key, null, slot);
 }
+
+subscribeAccountSwitch(() => {
+  openDraftChannel = null;
+  emitDraftsChanged();
+});
+
+subscribeAccountAdded(({ slot, memberId }) => {
+  openDraftsForSignIn(memberId, slot);
+});
 
 if (typeof window !== "undefined") {
   window.addEventListener("storage", (event) => {
-    if (event.key === null || event.key.startsWith(PREFIX)) {
+    if (
+      event.key === null ||
+      event.key.startsWith(`${PREFIX_BASE}:`) ||
+      event.key.startsWith(`${PREFIX_BASE}.slot`)
+    ) {
       emitDraftsChanged();
     }
   });

@@ -19,6 +19,7 @@ import {
 import {
   clearSession,
   getAuthExpired,
+  getCurrentSlot,
   hasPersistedSession,
   replacePersistedMember,
   subscribeSession,
@@ -28,7 +29,6 @@ import {
   subscribeSessionRestoreHold,
 } from "@/features/auth/onboardingSessionHold";
 import {
-  adoptDraftAuthor,
   closeDraftsForSignOut,
   openDraftsForSignIn,
 } from "@/features/chat/draftStore";
@@ -162,13 +162,14 @@ export function useRestoredSession(): SessionLifecycle {
       markBootUnreachableNotice();
     }, BOOT_RESTORE_BUDGET_MS);
 
+    const slotAtStart = getCurrentSlot();
     const signInsAtStart = signIns.current;
     restoreSession()
       .then((restored) => {
         settled = true;
         if (cancelled || signIns.current !== signInsAtStart) return;
-        // 이 탭의 초안 작성자를 복원된 사람으로 든다(#5799). 다른 사람이 남긴 것·작성자를 모르는 것은 이때 지운다.
-        if (restored) adoptDraftAuthor(restored.member.id);
+        // 이 칸의 초안 쓰기를 열고 작성자를 복원된 사람으로 든다(#5799 · #6368). 그 칸 안에서 다른 사람이 남긴 것만 지운다.
+        if (restored) openDraftsForSignIn(restored.member.id, slotAtStart);
         setSession(restored);
         setStatus(restored ? "signed-in" : "anonymous");
         // 응답이 없어 복원하지 못했다면 자격은 그대로 남아 있다(위 `restoreSession`). 죽은 토큰이면 이미 지워졌다.
@@ -201,13 +202,14 @@ export function useRestoredSession(): SessionLifecycle {
   const expired = useSyncExternalStore(subscribeSession, getAuthExpired);
   useEffect(() => {
     if (!expired) return;
+    const slot = getCurrentSlot();
     // 비우면 `authExpired`도 같이 꺼지므로 로그인 화면이 말할 사실은 **비우기 전에** 남긴다(#5221).
     markSessionExpiredNotice();
     clearSession();
     clearApprovalAvatarPreviews(); // 본인 전용 사진: 계정 경계를 넘어 남지 않게.
     clearDownloadHistory(); // 받은 파일의 이름도 다음 사람에게 남지 않게(디스크의 파일은 그대로).
     clearEntryDrafts(); // 알림 클릭이 걷어 간 대화상자의 입력도: 같은 페이지에서 다음 사람이 이어 들어와도 보이지 않게(#5058).
-    clearAllAttachmentTrays(); // 올리던 첨부(메모리)도: 같은 페이지에서 다음 사람이 같은 대화를 열어도 앞 사람의 파일이 보이지 않게(#5799).
+    clearAllAttachmentTrays(slot); // 올리던 첨부(메모리)도: 같은 페이지에서 다음 사람이 같은 대화를 열어도 앞 사람의 파일이 보이지 않게(#5799).
     setSession(null);
     setStatus("anonymous");
   }, [expired]);
@@ -232,7 +234,7 @@ export function useRestoredSession(): SessionLifecycle {
     // came back 401, and bounced the app to the login card mid-run.
     attempted.current = true;
     signIns.current += 1;
-    openDraftsForSignIn(next.member.id); // 로그아웃이 닫은 초안 저장소를 이 사람에게 다시 연다. 다른 사람의 것은 이때 지운다(#5799).
+    openDraftsForSignIn(next.member.id, getCurrentSlot()); // 로그아웃이 닫은 이 칸의 초안 저장소를 이 사람에게 다시 연다. 그 칸의 다른 사람 것만 지운다(#5799 · #6368).
     clearSessionNotices();
     clearApprovalAvatarPreviews();
     setSession(next);
@@ -247,24 +249,23 @@ export function useRestoredSession(): SessionLifecycle {
   }, []);
 
   const signOut = useCallback((options?: SignOutOptions) => {
+    const slot = getCurrentSlot();
     // Fire and forget on purpose: the local wipe inside logout() is synchronous
     // and unconditional, so the user is out of the session before the network
     // call resolves, and a failed revoke cannot pin them inside the app.
     clearDurableForCurrentAccount(); // 세션이 지워지기 전에: 계정 꼬리가 필요하다(#3696).
     clearSessionNotices(); // 직접 나간 사람에게 만료·서버 안내는 맞지 않는다.
-    // 초안도 함께 지운다 (U4-f). 로그아웃은 「이 기기에서 내 흔적을 지운다」이고,
-    // 쓰다 만 글은 보낸 메시지보다 사적이다 — 세션 기록과 같은 저장소에 사는 이상
-    // 같은 순간에 사라져야 한다(`draftStore.ts` 머리말의 비용 항목). 지운 뒤에는 다음 로그인까지 닫는다(#5799):
-    // 열려 있던 입력창은 이 함수가 끝난 **뒤에** 내려가며 마지막 글을 다시 남기려 한다. 세션을 비우기 전에 닫는다.
-    closeDraftsForSignOut();
+    // 초안도 함께 지운다 (U4-f · ADR-0227 D5 · #6368). 이 칸의 쓰다 만 글만 지우고 그 칸의 다음 로그인까지 닫는다(#5799):
+    // 열려 있던 입력창은 이 함수가 끝난 **뒤에** 내려가며 마지막 글을 다시 남기려 한다. 세션을 비우기 전에 닫고, 다른 칸은 건드리지 않는다.
+    closeDraftsForSignOut(slot);
     void logout(options);
-    clearAllFirstMentionRecords();
+    clearAllFirstMentionRecords(slot);
     clearApprovalAvatarPreviews();
     clearDownloadHistory(); // 받은 파일의 이름은 이 기기에서 이 사람의 흔적이다(#4587).
     // 알림 클릭이 걷어 간 대화상자의 입력(`lib/entryDrafts.ts`)도 같은 이유로 지운다 — 메모리에만 있지만, 같은 페이지에서 같은
     // 워크스페이스로 다른 사람이 이어 들어오면 앞 사람의 검색어·상태 문구가 그 사람의 대화상자에 나타난다(#5058).
     clearEntryDrafts();
-    clearAllAttachmentTrays(); // 올리던 첨부도 같은 이유로 비운다(#5799).
+    clearAllAttachmentTrays(slot); // 이 칸의 올리던 첨부만 비운다(#5799 · #6368).
     setSession(null);
     setStatus("anonymous");
   }, []);

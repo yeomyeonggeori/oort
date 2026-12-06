@@ -24,7 +24,9 @@ import {
   verdictForRequestFailure,
   verdictForTransferFailure,
 } from "@momo/core/features/connection/uploadFailure";
+import { FIRST_SLOT } from "@momo/core/lib/accountSet";
 import { deviceOnlineNow } from "@/lib/deviceOnline";
+import { getCurrentSlot } from "@/lib/session";
 import { measureImageFile, type PixelSize } from "./imageDimensions";
 import { putAttachmentBytes, type UploadHandle } from "./uploadTransport";
 
@@ -66,13 +68,15 @@ import { putAttachmentBytes, type UploadHandle } from "./uploadTransport";
 // 판단은 mac이 실패한 업로드에 대해 내린 것과 같다.
 // =============================================================================
 
-/** 한 컴포저를 가리키는 열쇠. 스레드 컴포저는 채널 컴포저와 다른 트레이다. */
+/** 한 컴포저를 가리키는 열쇠. 스레드 컴포저는 채널 컴포저와 다른 트레이다. 첫 칸은 앞 판 열쇠 그대로이고 둘째 칸부터 칸 번호가 붙는다(ADR-0227 D5 · I-4). */
 export function surfaceKey(
   workspaceId: string,
   channelId: string,
-  rootId?: string
+  rootId?: string,
+  slot: number = getCurrentSlot()
 ): string {
-  return `${workspaceId}|${channelId}|${rootId ?? ""}`;
+  const base = `${workspaceId}|${channelId}|${rootId ?? ""}`;
+  return slot === FIRST_SLOT ? base : `slot${slot}|${base}`;
 }
 
 interface Surface {
@@ -182,6 +186,7 @@ async function uploadOne(
       size: draft.sizeBytes,
     });
   } catch (error) {
+    if (!files.has(draft.localId)) return;
     const verdict = verdictForRequestFailure(error, deviceOnlineNow());
     update(key, (list) => failUpload(list, draft.localId, verdict.issue, verdict.cause));
     return;
@@ -193,11 +198,14 @@ async function uploadOne(
     session.uploadUrl,
     file,
     draft.mime,
-    (fraction) => update(key, (list) => progressUpload(list, draft.localId, fraction))
+    (fraction) => {
+      if (files.has(draft.localId)) update(key, (list) => progressUpload(list, draft.localId, fraction));
+    }
   );
   inflight.set(draft.localId, handle);
   const result = await handle.done;
   inflight.delete(draft.localId);
+  if (!files.has(draft.localId)) return;
   // 이어지는 요청(완료 · 크기 선언)은 올리기를 시작한 세션으로만 간다(#5816).
   if (!isCurrentSession(startedAs)) {
     update(key, (list) => failUpload(list, draft.localId, "unavailable"));
@@ -228,16 +236,19 @@ async function uploadOne(
       session.id
     );
   } catch (error) {
+    if (!files.has(draft.localId)) return;
     const verdict = verdictForRequestFailure(error, deviceOnlineNow());
     update(key, (list) => failUpload(list, draft.localId, verdict.issue, verdict.cause));
     return;
   }
+  if (!files.has(draft.localId)) return;
   if (!isCurrentSession(startedAs)) {
     update(key, (list) => failUpload(list, draft.localId, "unavailable"));
     return;
   }
   // 완료 뒤, 「올림」으로 바꾸기 전: 아직 메시지에 안 묶였을 때만 서버가 받는다(위 「사진·GIF 의 가로세로 선언」).
   if (sizing !== null) await declareSize(target, row.id, draft.mime, sizing);
+  if (!files.has(draft.localId)) return;
   update(key, (list) => completeUpload(list, draft.localId, row.id));
 }
 
@@ -363,8 +374,12 @@ export function clearSurface(key: string): void {
  * 한 대화의 트레이를 모두 비운다 - 대화 입력칸과 그 대화의 스레드 입력칸들(ADR-0177 증보 2026-11-14 D17 기기 줄, #5825). 1:1 대화에서
  * 나간 뒤 그 대화의 올리던 파일이 새 대화로 다시 나가지 않게 한다. 열쇠가 (워크스페이스, 채널, 뿌리)라 다른 대화의 트레이는 남는다.
  */
-export function clearChannelSurfaces(workspaceId: string, channelId: string): void {
-  const prefix = surfaceKey(workspaceId, channelId, "");
+export function clearChannelSurfaces(
+  workspaceId: string,
+  channelId: string,
+  slot: number = getCurrentSlot()
+): void {
+  const prefix = surfaceKey(workspaceId, channelId, "", slot);
   for (const key of [...surfaces.keys()]) {
     if (key.toLowerCase().startsWith(prefix.toLowerCase())) clearSurface(key);
   }
@@ -438,15 +453,35 @@ export function dropClaimed(key: string, attachmentIds: readonly string[]): void
   update(key, (list) => list.filter((draft) => !isClaimed(draft)));
 }
 
+function ownsSurfaceKey(key: string, slot: number): boolean {
+  return slot === FIRST_SLOT ? !/^slot[2-9]\|/.test(key) : key.startsWith(`slot${slot}|`);
+}
+
 /**
- * 세션이 끝났다(로그아웃·토큰 만료, #5799). 모든 트레이를 비우고 올리던 것을 멈춘다. 열쇠에 사람이 없어서, 비우지 않으면 같은 페이지에서
- * 다음 사람이 같은 대화를 열 때 앞 사람이 올리던 파일이 보인다(폰은 세션 provider 가 내려갈 때 같은 일을 한다).
+ * 세션이 끝났다(로그아웃·토큰 만료, #5799 · ADR-0227 D5 · #6368). `slot`이 주어지면 그 칸의 트레이만 비우고 올리던 것을 멈춘다
+ * (다른 칸의 첨부 초안은 남긴다). 인자가 없으면 모든 칸의 트레이를 비운다.
  */
-export function clearAllAttachmentTrays(): void {
-  for (const handle of inflight.values()) handle.abort();
-  inflight.clear();
-  files.clear();
-  emit(new Map());
+export function clearAllAttachmentTrays(slot?: number): void {
+  if (slot === undefined) {
+    for (const handle of inflight.values()) handle.abort();
+    inflight.clear();
+    files.clear();
+    emit(new Map());
+    return;
+  }
+  const next = new Map(surfaces);
+  let changed = false;
+  for (const [key, surface] of surfaces) {
+    if (!ownsSurfaceKey(key, slot)) continue;
+    changed = true;
+    next.delete(key);
+    for (const draft of surface.drafts) {
+      inflight.get(draft.localId)?.abort();
+      inflight.delete(draft.localId);
+      files.delete(draft.localId);
+    }
+  }
+  if (changed) emit(next);
 }
 
 /** 테스트 전용 초기화. 모듈 전역이 테스트 사이를 넘어가지 않게 한다. */
