@@ -812,14 +812,15 @@ describe("D1 로그인 한 화면 (#2809 OB2-3)", () => {
 
     click("login-workspace-toggle");
     const label = document.querySelector('label[for="connect-workspace"]')?.textContent ?? "";
-    const fieldName = label.replace(/\s*\(선택\)\s*$/, "");
-    expect(fieldName).toBe("워크스페이스 영문 이름");
-    expect(label).toBe("워크스페이스 영문 이름 (선택)");
-    expect(guide).toContain(`${fieldName} 칸`);
-    // 그 칸은 슬러그라는 기술 용어 대신 K6 낱말을 쓰고, ID 안내를 자리 표시에 남긴다.
+    expect(label).toBe("워크스페이스");
+    expect(label).not.toContain("(선택)");
+    expect(guide).toContain(`${label} 칸`);
+    // 그 칸은 기술 용어 대신 쉬운 낱말을 쓰고, ID 안내를 자리 표시에 남긴다.
     expect(label).not.toContain("슬러그");
     const hint = document.querySelector("#connect-workspace-hint")?.textContent ?? "";
-    expect(hint).toBe("비워 두면 기본 워크스페이스로 연결해요.");
+    expect(hint).toBe(
+      "만들 때 정한 영문 이름이에요. 비워 두면 이 서버의 기본 워크스페이스로 들어가요."
+    );
     expect(q("login-workspace")?.getAttribute("placeholder")).toBe(
       "예: my-team 또는 워크스페이스 ID"
     );

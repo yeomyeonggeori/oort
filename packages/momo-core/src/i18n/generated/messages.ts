@@ -542,6 +542,7 @@ export const messageKeys = [
   "auth.signIn.workspaceId",
   "auth.signIn.workspaceIdFormat",
   "auth.signIn.workspaceIdOnceNotice",
+  "auth.signIn.workspaceNameHint",
   "auth.signIn.workspacePlaceholder",
   "blocked.addMemberLater.offline",
   "blocked.addMemberLater.serverUnreachable",
@@ -5777,6 +5778,9 @@ export const argumentSpecs = {
   "auth.signIn.workspaceId": {},
   "auth.signIn.workspaceIdFormat": {},
   "auth.signIn.workspaceIdOnceNotice": {},
+  "auth.signIn.workspaceNameHint": {
+    "defaultHint": "string"
+  },
   "auth.signIn.workspacePlaceholder": {},
   "blocked.addMemberLater.offline": {},
   "blocked.addMemberLater.serverUnreachable": {},
@@ -12596,6 +12600,7 @@ export interface MessageArgs {
   "auth.signIn.workspaceId": Record<string, never>;
   "auth.signIn.workspaceIdFormat": Record<string, never>;
   "auth.signIn.workspaceIdOnceNotice": Record<string, never>;
+  "auth.signIn.workspaceNameHint": { defaultHint: string };
   "auth.signIn.workspacePlaceholder": Record<string, never>;
   "blocked.addMemberLater.offline": Record<string, never>;
   "blocked.addMemberLater.serverUnreachable": Record<string, never>;

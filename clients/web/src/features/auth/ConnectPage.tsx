@@ -736,8 +736,9 @@ export function ConnectPage({
                 <OnboardingFieldBlock
                   id="connect-workspace"
                   label={formatMessage(LOGIN_WORKSPACE_ID_LABEL_KEY)}
-                  optional
-                  hint={formatMessage("auth.signIn.defaultWorkspaceHint")}
+                  hint={formatMessage("auth.signIn.workspaceNameHint", {
+                    defaultHint: formatMessage("auth.signIn.defaultWorkspaceHint"),
+                  })}
                   hintId="connect-workspace-hint"
                 >
                   <Input

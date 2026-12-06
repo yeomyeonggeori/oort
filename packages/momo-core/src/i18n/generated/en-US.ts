@@ -4536,7 +4536,7 @@ export const catalog: MessageCatalog = {
   "auth.signIn.defaultWorkspaceHint": [
     {
       "type": 0,
-      "value": "Leave this blank to connect to the default workspace."
+      "value": "Leave this blank to sign in to this server's default workspace."
     }
   ],
   "auth.signIn.invalidCredentials": [
@@ -4612,7 +4612,7 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceId": [
     {
       "type": 0,
-      "value": "Workspace name"
+      "value": "Workspace"
     }
   ],
   "auth.signIn.workspaceIdFormat": [
@@ -4625,6 +4625,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Copy the ID now. You won't be able to see it again after leaving this screen."
+    }
+  ],
+  "auth.signIn.workspaceNameHint": [
+    {
+      "type": 0,
+      "value": "The English name set when creating it. "
+    },
+    {
+      "type": 1,
+      "value": "defaultHint"
     }
   ],
   "auth.signIn.workspacePlaceholder": [

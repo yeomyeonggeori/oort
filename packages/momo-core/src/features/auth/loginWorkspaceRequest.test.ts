@@ -117,6 +117,7 @@ describe("signInFailureCopy (ADR-0227 D9 #6493)", () => {
       "auth.signIn.workspaceIdFormat",
       "auth.signIn.tooManyAttempts",
       "auth.signIn.defaultWorkspaceHint",
+      "auth.signIn.workspaceNameHint",
       "auth.signIn.otherWorkspace",
       "auth.signIn.workspaceId",
       "auth.signIn.workspacePlaceholder",
@@ -132,6 +133,24 @@ describe("signInFailureCopy (ADR-0227 D9 #6493)", () => {
       const raw = catalog as Record<string, unknown>;
       expect(raw["auth.signIn.passwordRetry"], `${locale} still has dead key`).toBeUndefined();
       expect(raw["connect.phoneSignIn.otherWorkspace"], `${locale} still has split toggle key`).toBeUndefined();
+
+      const svc = createMessageService({ messageLocale: locale, catalog });
+      const defaultHint = svc.formatMessage("auth.signIn.defaultWorkspaceHint");
+      const webHint = svc.formatMessage("auth.signIn.workspaceNameHint", { defaultHint });
+      expect(webHint.endsWith(defaultHint), `${locale} web hint should end with shared default hint`).toBe(true);
+      expect(webHint.length, `${locale} web hint should include leading name sentence`).toBeGreaterThan(defaultHint.length);
     }
+
+    const ko = createMessageService({
+      messageLocale: "ko-KR",
+      catalog: await loadMessageCatalog("ko-KR"),
+    });
+    expect(ko.formatMessage("auth.signIn.otherWorkspace")).toBe("다른 워크스페이스로 로그인");
+    expect(ko.formatMessage("auth.signIn.workspaceId")).toBe("워크스페이스");
+    const koDefaultHint = ko.formatMessage("auth.signIn.defaultWorkspaceHint");
+    expect(koDefaultHint).toBe("비워 두면 이 서버의 기본 워크스페이스로 들어가요.");
+    expect(ko.formatMessage("auth.signIn.workspaceNameHint", { defaultHint: koDefaultHint })).toBe(
+      "만들 때 정한 영문 이름이에요. 비워 두면 이 서버의 기본 워크스페이스로 들어가요."
+    );
   });
 });

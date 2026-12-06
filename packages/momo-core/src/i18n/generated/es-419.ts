@@ -55,7 +55,7 @@ export const catalog: MessageCatalog = {
   "auth.signIn.defaultWorkspaceHint": [
     {
       "type": 0,
-      "value": "Déjalo vacío para conectarte al espacio predeterminado."
+      "value": "Déjalo vacío para entrar al espacio de trabajo predeterminado de este servidor."
     }
   ],
   "auth.signIn.invalidCredentials": [
@@ -79,13 +79,23 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceId": [
     {
       "type": 0,
-      "value": "Nombre del espacio de trabajo"
+      "value": "Espacio de trabajo"
     }
   ],
   "auth.signIn.workspaceIdFormat": [
     {
       "type": 0,
       "value": "No es un nombre ni un ID de espacio de trabajo válido. Déjalo vacío para conectarte al espacio predeterminado."
+    }
+  ],
+  "auth.signIn.workspaceNameHint": [
+    {
+      "type": 0,
+      "value": "Es el nombre en inglés elegido al crearlo. "
+    },
+    {
+      "type": 1,
+      "value": "defaultHint"
     }
   ],
   "auth.signIn.workspacePlaceholder": [

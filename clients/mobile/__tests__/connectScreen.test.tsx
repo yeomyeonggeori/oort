@@ -523,7 +523,7 @@ describe('other workspace login field (ADR-0227 D9 #6493)', () => {
     fireEvent.changeText(screen.getByTestId('password-input'), 'pw');
   }
 
-  it('starts collapsed with a >=44pt tap target and expands with unclipped AX-safe label and hint matching web copy (#6515)', () => {
+  it('starts collapsed with a >=44pt tap target and expands with unclipped AX-safe label without optional marker and single-sentence default hint (#6515)', () => {
     renderSignInForm();
     const toggle = screen.getByTestId('workspace-toggle');
     expect(toggle.props.accessibilityState).toEqual({expanded: false});
@@ -548,8 +548,10 @@ describe('other workspace login field (ADR-0227 D9 #6493)', () => {
 
     const label = screen.getByTestId('workspace-label');
     const hint = screen.getByTestId('workspace-hint');
-    expect(label).toHaveTextContent('워크스페이스 영문 이름 (선택)');
-    expect(hint).toHaveTextContent('비워 두면 기본 워크스페이스로 연결해요.');
+    expect(label).toHaveTextContent('워크스페이스');
+    expect(label).not.toHaveTextContent('(선택)');
+    expect(hint).toHaveTextContent('비워 두면 이 서버의 기본 워크스페이스로 들어가요.');
+    expect(hint).not.toHaveTextContent('만들 때 정한 영문 이름이에요.');
     for (const textNode of [label, hint]) {
       expect(textNode.props.numberOfLines).toBeUndefined();
       expect(textNode.props.ellipsizeMode).toBeUndefined();
