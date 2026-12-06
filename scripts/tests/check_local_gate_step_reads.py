@@ -362,6 +362,10 @@ EXEMPTIONS: dict[tuple[str, str], str] = {
     ): "Mentioned only in scripts/self_host_env.sh --help text",
     (
         "self-host local-build/published-digest mode contract",
+        "infra/livekit.yaml",
+    ): "Output path written inside isolated fixtures by --huddle; committed infra/livekit.yaml is gated by test_livekit_node_ip.sh",
+    (
+        "self-host local-build/published-digest mode contract",
         "scripts/oort",
     ): "Printed only in scripts/self_host_env.sh operator guidance text",
     (
@@ -384,6 +388,10 @@ EXEMPTIONS: dict[tuple[str, str], str] = {
         "self-host MOMO_BUILD_SHA build-arg/Dockerfile stamp contract (#2258, #6011)",
         "infra/hermes/config.yaml",
     ): "Mentioned only in scripts/self_host_env.sh --help text",
+    (
+        "self-host MOMO_BUILD_SHA build-arg/Dockerfile stamp contract (#2258, #6011)",
+        "infra/livekit.yaml",
+    ): "Only written by scripts/self_host_env.sh --huddle, not exercised by test_self_host_build_sha.sh",
     (
         "self-host MOMO_BUILD_SHA build-arg/Dockerfile stamp contract (#2258, #6011)",
         "infra/railway/railway.json",
@@ -757,6 +765,10 @@ EXEMPTIONS: dict[tuple[str, str], str] = {
         "public edge contract (#2124)",
         "infra/hermes/config.yaml",
     ): "Mentioned only in scripts/self_host_env.sh --help text",
+    (
+        "public edge contract (#2124)",
+        "infra/livekit.yaml",
+    ): "Only written by scripts/self_host_env.sh --huddle, not exercised by test_public_edge.sh",
     (
         "public edge contract (#2124)",
         "infra/railway/railway.json",

@@ -664,10 +664,69 @@ MOMO_UNFURL_ENABLED=1
 
 ## 허들 (음성)
 
+허들은 **기본값 꺼짐**이다(`MOMO_LIVEKIT_API_KEY` · `MOMO_LIVEKIT_API_SECRET` ·
+`MOMO_LIVEKIT_URL`이 비어 있으면 허들 경로는 HTTP 503). compose `huddle`
+프로파일(`livekit` + `huddle-notifier`)은 옵션 하나로 켠다:
+
+```sh
+scripts/self_host_env.sh --local-build --huddle
+```
+
+이미 만든 env 파일의 시크릿을 건드리지 않고 허들만 더하려면
+`scripts/self_host_env.sh --huddle`을 실행한다(`--with-agents`와 함께 쓰면
+`COMPOSE_PROFILES`에 쉼표로 합쳐진다). 이 옵션이 하는 일:
+
+- LiveKit 키 쌍(`MOMO_LIVEKIT_API_KEY`, `MOMO_LIVEKIT_API_SECRET`)을 한 번만
+  생성한다(기존 키는 덮어쓰지 않고, 값은 출력하지 않는다).
+- `MOMO_LIVEKIT_URL`을 쓴다(기본 `ws://127.0.0.1:7880`; 공개 오리진에서
+  클라이언트가 붙을 때는 `MOMO_LIVEKIT_URL=wss://<신호 도메인>`을 넘긴다 —
+  외부 호스트에 평문 `ws://`/`http://`는 ADR-0122 D-H11에 따라 거절된다).
+- `COMPOSE_PROFILES`에 `huddle`을 합친다.
+- `infra/livekit.yaml`에 TURN 블록 템플릿을 보장한다(ADR-0122
+  D-H11·D-H12·D-H14: `room.max_participants: 15`, UDP `50000-50199`,
+  `deny_peer_cidrs: [0.0.0.0/8, 100.64.0.0/10]`,
+  `allow_restricted_peer_cidrs` 금지).
+
 허들 프로파일(`huddle`)을 켤 때 LiveKit이 ICE에 광고하는 IP는
 `MOMO_LIVEKIT_NODE_IP`다. 로컬 브라우저는 `127.0.0.1`(생성 env 기본),
 LAN·원격 클라는 그 호스트의 클라 도달 가능 IP, 미설정은 컨테이너가
 브리지 IP를 자동 감지해 대개 외부에서 도달할 수 없다.
+
+**단일 호스트 공개 443과 닫힌 포트 목록(ADR-0122 D-H12 · D-H17).**
+`infra/rust/caddy.override.yml`의 기본 `caddy:2-alpine` 이미지에는 layer4
+모듈이 없어 443 포트에서 신호 HTTPS와 TURN/TLS를 SNI 이름으로 가를 수 없다.
+공개 호스트에서는 별도 UDP 통화 서버 설치 묶음
+([`infra/livekit-udp/README.md`](../infra/livekit-udp/README.md), 권장 기본 길 —
+서로 다른 신호·TURN 두 도메인과 layer4 Caddy)을 쓰거나, 앞단에 layer4 TLS
+프록시를 두고 `infra/livekit.yaml`의 `external_tls: true`와 서로 다른 두
+도메인을 쓴다. 방화벽은 닫힌 목록(`443/tcp`, `80/tcp`, `7881/tcp`,
+`3478/udp`, `50000-50199/udp`, 관리 SSH)만 연다(`7880`은 루프백 전용).
+
+### Railway에서 허들 켜기 (외부 UDP 통화 서버)
+
+Railway는 바깥에서 들어오는 UDP를 라우팅하지 않는다. 기본 길(ADR-0122 D-H10)은
+팀 스택(`api` · Postgres · Centrifugo · `notifier` · Caddy)을 Railway에 두고,
+LiveKit과 내장 TURN만 운영자 소유의 작은 UDP 서버(Ubuntu LTS)에
+[`infra/livekit-udp/README.md`](../infra/livekit-udp/README.md)로 따로 세운다.
+`--platform railway`와 `--huddle`은 함께 쓸 수 없다(Railway는 compose `livekit`
+서비스를 띄우지 않으므로 생성기가 거절한다).
+
+UDP 통화 서버 설치가 끝난 뒤 출력된 세 값을 Railway의 **`api`와 `notifier`
+서비스 둘 다**에 같은 값으로 넣는다(시크릿은 sealed 변수):
+
+| Railway 변수 | 넣는 곳 | 값 |
+|---|---|---|
+| `MOMO_LIVEKIT_URL` | `api` + `notifier` | 외부 UDP 통화 서버의 `wss://<신호 도메인>`(외부 호스트는 `wss://` 필수, 평문 `ws://`는 부팅 거절) |
+| `MOMO_LIVEKIT_API_KEY` | `api` + `notifier` | UDP 통화 서버에서 만든 API 키 |
+| `MOMO_LIVEKIT_API_SECRET` | `api` + `notifier` (sealed) | UDP 통화 서버에서 만든 API 시크릿 |
+
+Caddy의 `OORT_CSP_CONNECT_SRC`에도 `wss://<신호 도메인>` 오리진을 덧붙인다
+(정확한 오리진만, 와일드카드 금지). 신호 도메인과 TURN 도메인은 서로 다른
+이름이어야 한다(ADR-0122 D-H12). `MOMO_LIVEKIT_*` 세 값은 모두 함께 있어야
+켜지며 하나라도 빠지면 허들은 꺼짐(HTTP 503)이다. 깔끔하게 끄려면 `api`에서
+세 값을 먼저 지우고 스윕으로 활성 허들이 0이 된 뒤 `notifier`에서 지운다.
+Railway 안에서 TCP만으로 LiveKit을 돌리는 길은 아직 실측 전인 둘째 길이다
+(ADR-0122 D-H16).
 
 ## 폰 푸시
 
@@ -951,7 +1010,9 @@ Budgets 이메일, DNS A, `terraform destroy`. 게이트:
 공개 서비스는 Caddy(Railway TLS), api는 내부 — `/v1/centrifugo/*` 전용 403
 (`infra/railway/Caddyfile.railway`). Postgres는 compose와 같은 PG18 + pgvector
 이미지를 볼륨 달린 서비스로 둔다 — Railway Postgres 템플릿에는 pgvector가 없다.
-LiveKit 없음.
+Railway 스택에는 LiveKit이 포함되지 않는다. Railway에서 음성 허들을 켜려면
+[Railway에서 허들 켜기](#railway에서-허들-켜기-외부-udp-통화-서버) 절차대로
+`api`와 `notifier`가 외부 UDP 통화 서버를 가리키게 설정한다.
 
 그 서비스의 `DATABASE_URL`을 조립하고(README) caddy 공개 호스트명이 생긴 뒤,
 같은 생성기가 Railway 변수를 출력한다(파일 없음, compose 스택 발명 없음):

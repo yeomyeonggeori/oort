@@ -4594,17 +4594,22 @@ paths:
         left home channel, and another workspace's number all answer the same 404 body.
         Approvals raised in a channel the viewer is not an active member of are redacted
         (#5007). Run references (`runId`, and on retry rows `retry.previousRunId`,
-        `retry.transientReason`, `retry.counted` and `retry.changed` when the previous run is
-        unseen, plus `retry.changed` and `retry.reportedModel` when the new run is unseen) are
-        omitted when the viewer is not an active member of that run's channel (#6406, #6433).
-        Every emitted event, sub-work plan and reported model carries a required closed `origin`;
-        values without an origin are never serialized. Only a person's full app session: an agent
-        bearer and a developer token are refused at the door (403); a signed work host is refused
-        at the door (401). `nextCursor` is server-sealed and bound to `(workspaceId, workItemId)`
-        so raw `agent_run_event.seq` never leaves the DB; on follow-up pages the server re-reads
-        a bounded overlap window (5 s, up to 64 previously emitted row keys) behind the previous
-        page tail and deduplicates already-emitted rows so late cross-table commits in either
-        direction (`agent_run_event` or `work_item_event`) within the window are not missed (#6433).
+        `retry.transientReason`, `retry.counted`, `retry.changed`, `retry.attempt`, and
+        `retry.limitExceeded` when the previous run is unseen, plus `retry.changed` and
+        `retry.reportedModel` when the new run is unseen) are omitted when the viewer is not an
+        active member of that run's channel (#6406, #6433, #6446). Every emitted event, sub-work
+        plan and reported model carries a required closed `origin`; values without an origin are
+        never serialized. Only a person's full app session: an agent bearer and a developer token
+        are refused at the door (403); a signed work host is refused at the door (401).
+        `nextCursor` is server-sealed (max 2993 bytes, rejected before decoding if oversized,
+        #6446) and bound to `(workspaceId, workItemId)` so raw `agent_run_event.seq` never leaves
+        the DB; on follow-up pages the server re-reads a bounded overlap window (5 s, up to 64
+        previously emitted row keys) behind the previous page tail and deduplicates
+        already-emitted rows so late cross-table commits in either direction (`agent_run_event`
+        or `work_item_event`) within the window are not missed (#6433). Each page is ordered
+        chronologically within itself, but a follow-up page may contain late-committed rows with
+        a `createdAtMs` earlier than the previous page's last row; clients combining multiple
+        pages must re-sort by `createdAtMs` when merging (#6446).
       security:
         - bearerAuth: []
       parameters:
@@ -4619,9 +4624,10 @@ paths:
         - name: cursor
           in: query
           required: false
-          description: Opaque `nextCursor` from the previous page.
+          description: Opaque `nextCursor` from the previous page (max 2993 bytes; rejected with 400 before decoding if longer, #6446).
           schema:
             type: string
+            maxLength: 2993
         - name: limit
           in: query
           required: false
@@ -4632,7 +4638,10 @@ paths:
             maximum: 100
       responses:
         "200":
-          description: One chronological page of merged events plus linked sub-work plans.
+          description: >
+            One page of merged events (chronologically ordered within the page; follow-up pages
+            may include late-committed rows earlier than the previous page's tail so clients must
+            re-sort by `createdAtMs` when merging, #6446) plus linked sub-work plans.
           content:
             application/json:
               schema:
@@ -4720,10 +4729,23 @@ paths:
         "409":
           description: >
             Closed-work-item intermediate agent event refusal (`work_item_closed`, ADR-0222
-            증보 2026-12-06) or per-work-item durable event cap reached
-            (`work_item_event_limit_reached`, #6406 · #6433: total cap 500 with non-human cap 400
-            and at least 100 durable slots reserved for human `prompt` rows). Nothing is written
-            and 0 realtime frames are emitted.
+            증보 2026-12-06), per-work-item durable event cap reached
+            (`work_item_event_limit_reached`, #6406 · #6433 · #6446: total cap 500 with non-human
+            cap 400 and at least 100 durable slots reserved for human `prompt` rows; no separate
+            reverse-direction floor when humans fill all 500 slots because linked `agent_run_event`
+            terminal rows and trimmed agent intermediate rows do not consume this cap), or a
+            retryable write timeout (`work_item_event_lock_timeout` when waiting on the work item
+            row lock exceeded `lock_timeout`, or `work_item_event_statement_timeout` when a write
+            statement exceeded `statement_timeout`; both carry `Retry-After` and are safe to retry,
+            #6463). Nothing is written and 0 realtime frames are emitted.
+          headers:
+            Retry-After:
+              description: >
+                Seconds to wait before trying again; sent only with retryable timeout codes
+                (`work_item_event_lock_timeout` and `work_item_event_statement_timeout`).
+              schema:
+                type: integer
+                minimum: 1
           content:
             application/json:
               schema:
@@ -21453,13 +21475,12 @@ components:
       type: object
       description: >
         Server-verified ADR-0222 R1 retry facts on a `subwork_retried` action event.
-        `previousRunId`, `transientReason`, `counted` and `changed` are omitted when the viewer
-        is not an active member of the previous run's channel; `changed` and `reportedModel` are
-        also omitted when the viewer is not an active member of the new run's channel (#6406, #6433).
+        `previousRunId`, `transientReason`, `counted`, `changed`, `attempt`, and `limitExceeded`
+        are omitted when the viewer is not an active member of the previous run's channel;
+        `changed` and `reportedModel` are also omitted when the viewer is not an active member of
+        the new run's channel (#6406, #6433, #6446).
       required:
         - trigger
-        - attempt
-        - limitExceeded
         - countReset
       properties:
         previousRunId:
@@ -21597,6 +21618,11 @@ components:
       properties:
         events:
           type: array
+          description: >
+            Merged events ordered chronologically within this page. Because follow-up pages scan a
+            bounded overlap window for late cross-table commits, a follow-up page may contain rows
+            with `createdAtMs` earlier than the previous page's tail; clients combining pages must
+            re-sort by `createdAtMs` on merge (#6446).
           items:
             $ref: "#/components/schemas/WorkItemEvent"
         subworkPlans:
@@ -22613,24 +22639,24 @@ components:
       type: string
       description: >
         The closed set of client commands an agent may suggest as a card
-        (ADR-0186 증보 G2) through the Agent Port tool `oort_card_suggest` or
-        the server worker's `card_suggest`. The canonical list is
-        `momo_agent::card_suggest::SUGGESTABLE_COMMANDS`; this enum, both tools'
-        `commandId` enums and that registry are held equal by one Rust test
-        (`routes::actions::the_suggestable_ids_are_one_list_in_four_places`),
+        (ADR-0186 증보 G2 · v10 C10-2) through the Agent Port tool
+        `oort_card_suggest` or the server worker's `card_suggest`. The canonical
+        list is `momo_agent::card_suggest::SUGGESTABLE_COMMANDS`; this enum,
+        both tools' `commandId` enums and that registry are held equal by one
+        Rust test (`routes::actions::the_suggestable_ids_are_one_list_in_four_places`),
         and the TS registry's `agentSuggestable: true` commands are measured
         against this enum by `clients/web/src/app/commandRegistry.test.ts`.
         Every member is a client command (risk `none`): a command that changes
-        server state is a WorkspaceActionId instead. Three members: `ai.connect`,
-        whose `args` are `harness` (`claude | codex | team_key`, no `grok` in v1)
-        and `scope` (`mine | team`), paired `team_key` with `team`;
-        `settings.open` (ADR-0201 v2 H6-4, #3939), whose only `args` key is the
-        required `section`, one of the web settings nav's section ids
+        server state is a WorkspaceActionId instead. Thirteen members:
+        `ai.connect`, whose `args` are `harness` (`claude | codex | team_key`,
+        no `grok` in v1) and `scope` (`mine | team`), paired `team_key` with
+        `team`; `settings.open` (ADR-0201 v2 H6-4, #3939), whose only `args`
+        key is the required `section`, one of the web settings nav's section ids
         (`profile | appearance | notifications | shortcuts | devices | workspace |
         members | memory | usage | code | updates`) plus `plugins`, the legacy id
         the core AI hub model resolves to the AI hub's apps page; the AI hub link
         row `ai` and the other legacy aliases are not values, and a value is
-        never a path); and `work.request.open` (ADR-0201 v3 B8 C1, #4972), which
+        never a path); `work.request.open` (ADR-0201 v3 B8 C1, #4972), which
         opens the person's own 「작업 요청」 sheet already filled in — `args` are
         the required `prompt` (plain text, 1–8,000 UTF-8 bytes, the signed spawn's
         own prompt rule: no control character but line feed and tab, nothing
@@ -22640,14 +22666,106 @@ components:
         tools publish it once with the union of the enums. The person reads the
         prompt in the sheet and sends it themselves — the spawn is a control
         signed by the owner's device key — so the server writes the card's message
-        and no approval and no audit row for it. A client
-        that cannot reach a section shows the message body as text. The message the
-        tool posts carries `props["momo.command_suggest"]` with exactly `v`,
-        `command_id`, `args` (normalised), `for_member_id` (the run's trigger
-        author, set by the server) and `label` (derived by the server from the
-        command and, for `work.request.open`, the `harness` alone — never the
-        prompt) — never connection state or any secret.
-      enum: ["ai.connect", "settings.open", "work.request.open"]
+        and no approval and no audit row for it. A client that cannot reach a
+        section shows the message body as text. The set also holds ten
+        appearance commands (ADR-0186 v10 C10-2,
+        #6455) — nine value-changing commands (`appearance.theme`,
+        `appearance.scheme`, `appearance.accent`, `appearance.display`,
+        `appearance.wallpaper`, `appearance.buttonColor`,
+        `appearance.buttonShape`, `appearance.bubble`, `appearance.reset`) and
+        one guide (`appearance.guide`, empty `args`). The server validates
+        closed enums, six-digit lowercase hex colors (`#rrggbb`), two-stop
+        linear gradients (`linear:#rrggbb:#rrggbb:right|down`), button radius
+        integers (`0..=24` with `clamp` only at `0`/`24`), and conversation
+        image provenance (`attachment:<uuid>`, ADR-0174 M6). The server never
+        stores the person's appearance; changes happen only when the person
+        taps apply on their own device. The message the tool posts carries
+        `props["momo.command_suggest"]` with exactly `v`, `command_id`, `args`
+        (normalised), `for_member_id` (the run's trigger author, set by the
+        server) and `label` (derived by the server from the command and, for
+        `work.request.open`, the `harness` alone — never the prompt) — never
+        connection state, appearance state, or any secret.
+      enum: ["ai.connect", "settings.open", "work.request.open", "appearance.theme", "appearance.scheme", "appearance.accent", "appearance.display", "appearance.wallpaper", "appearance.buttonColor", "appearance.buttonShape", "appearance.bubble", "appearance.reset", "appearance.guide"]
+
+    AppearanceThemeId:
+      type: string
+      description: >
+        Closed theme ids accepted by `appearance.theme` (ADR-0186 v10 C10-2,
+        #6455): 3 first-party themes plus 41 `catalog:<id>` entries (44 total).
+        `user:<id>` references are never accepted. Held equal across server
+        (`momo_agent::card_suggest::APPEARANCE_THEME_IDS`) and core
+        (`packages/momo-core/src/design/appearanceCommandValues.ts`).
+      enum: ["dawnsky", "graphite", "noeul", "catalog:andromeeda", "catalog:ayu-dark", "catalog:catppuccin", "catalog:catppuccin-frappe", "catalog:catppuccin-macchiato", "catalog:dracula", "catalog:dracula-soft", "catalog:everforest", "catalog:github", "catalog:github-dark-dimmed", "catalog:github-default", "catalog:github-high-contrast", "catalog:gruvbox-hard", "catalog:gruvbox-medium", "catalog:gruvbox-soft", "catalog:houston", "catalog:kanagawa", "catalog:kanagawa-dragon", "catalog:laserwave", "catalog:material", "catalog:material-theme-darker", "catalog:material-theme-ocean", "catalog:material-theme-palenight", "catalog:min", "catalog:monokai", "catalog:night-owl", "catalog:nord", "catalog:one", "catalog:plastic", "catalog:poimandres", "catalog:red", "catalog:rose-pine", "catalog:rose-pine-moon", "catalog:snazzy-light", "catalog:solarized", "catalog:synthwave-84", "catalog:tokyo-night", "catalog:vesper", "catalog:vitesse", "catalog:vitesse-black", "catalog:vscode-plus"]
+
+    AppearanceScheme:
+      type: string
+      description: Closed color scheme values for `appearance.scheme` (ADR-0186 v10 C10-2).
+      enum: ["system", "light", "dark"]
+
+    AppearanceAccentId:
+      type: string
+      description: Closed accent preset ids for `appearance.accent` (ADR-0186 v10 C10-2). Custom hex values are refused.
+      enum: ["dawn", "seongun", "hongyeom", "hyeseong", "gamram"]
+
+    AppearanceFontSize:
+      type: string
+      description: Closed font size values for `appearance.display.fontSize` (ADR-0186 v10 C10-2).
+      enum: ["smaller", "default", "larger"]
+
+    AppearanceDensity:
+      type: string
+      description: Closed density values for `appearance.display.density` (ADR-0186 v10 C10-2).
+      enum: ["compact", "comfortable", "spacious"]
+
+    AppearanceThreadLayout:
+      type: string
+      description: Closed thread layout values for `appearance.display.threadLayout` (ADR-0186 v10 C10-2).
+      enum: ["split", "focus"]
+
+    AppearanceWallpaperId:
+      type: string
+      description: >
+        Closed static wallpaper ids for `appearance.wallpaper` (ADR-0186 v10
+        C10-2): `none`, 8 solids, and 6 built-in presets (15 total). Two-stop
+        linear gradients (`linear:#rrggbb:#rrggbb:right|down`) and conversation
+        image references (`attachment:<uuid>`, ADR-0174 M6) are also accepted.
+      enum: ["none", "slate", "rose", "amber", "sage", "sky", "plum", "clay", "ink", "saebyeok", "noeul", "angae", "sup", "bam", "jinju"]
+
+    AppearanceButtonSlot:
+      type: string
+      description: Closed button color slot for `appearance.buttonColor.button` (ADR-0186 v10 C10-2, C10-16).
+      enum: ["primary"]
+
+    AppearanceButtonShape:
+      type: string
+      description: Closed button shape presets for `appearance.buttonShape.shape` (ADR-0186 v10 C10-2, C10-16).
+      enum: ["pill", "rounded", "square"]
+
+    AppearanceButtonRadius:
+      type: integer
+      minimum: 0
+      maximum: 24
+      description: Closed integer range (0..=24) for `appearance.buttonShape.radius` (ADR-0186 v10 C10-2, C10-16).
+
+    AppearanceButtonRadiusClamp:
+      type: string
+      description: Closed clamp indicators for `appearance.buttonShape.clamp` (`min` only with 0, `max` only with 24; ADR-0186 v10 C10-2).
+      enum: ["min", "max"]
+
+    AppearanceBubbleCorner:
+      type: string
+      description: Closed bubble corner presets for `appearance.bubble.bubbleCorner` (ADR-0186 v10 C10-2, C10-18).
+      enum: ["round", "regular", "square"]
+
+    AppearanceGradientDirection:
+      type: string
+      description: Closed linear gradient directions for `linear:#rrggbb:#rrggbb:<dir>` (ADR-0186 v10 C10-2).
+      enum: ["right", "down"]
+
+    AppearanceResetTarget:
+      type: string
+      description: Closed reset targets for `appearance.reset.target` (ADR-0186 v10 C10-2, C10-17).
+      enum: ["all", "last", "agentChanges", "theme", "scheme", "accent", "fontSize", "density", "threadLayout", "wallpaper", "buttonColor", "buttonShape", "bubble", "color", "backdrop", "font", "display"]
 
     WorkspaceAction:
       type: object
