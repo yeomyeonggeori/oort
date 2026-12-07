@@ -127,16 +127,6 @@ pub const MODEL_VAULT_CLOSED_CODE: &str = "model_vault_closed";
 /// Machine error code returned when new-envelope write is ON without `MOMO_INSTANCE_ID`.
 pub const MODEL_VAULT_INSTALLATION_ID_REQUIRED_CODE: &str = "model_vault_installation_id_required";
 
-/// Resolve the effective model vault config for this server state, inheriting
-/// `device_keys.instance_id` when `model_vault.installation_id` was not set separately.
-pub(crate) fn effective_model_vault(state: &AppState) -> ModelVaultConfig {
-    let mut cfg = (*state.model_vault).clone();
-    if cfg.installation_id.is_none() {
-        cfg.installation_id = state.device_keys.instance_id.clone();
-    }
-    cfg
-}
-
 /// Every route in this module needs the AES-GCM master key: without it the
 /// stored ciphertext cannot be opened and a new one cannot be sealed. Answering
 /// 503 is the only honest option — a 200 would have to invent a bearer state.
@@ -335,10 +325,9 @@ fn resolve_cascade(
     stored_link: Option<&StoredProviderLink>,
     stored_chain: &[StoredChainEntry],
 ) -> ResolvedCascade {
-    let vault_cfg = effective_model_vault(state);
     resolve_cascade_with_vault(
         &state.settings.env_provider,
-        &vault_cfg,
+        state.model_vault.as_ref(),
         master_key,
         stored_link,
         stored_chain,
@@ -530,8 +519,8 @@ pub async fn get(
     .await
     .map_err(|error| ApiError::internal("provider_link.get", error))?;
 
-    let vault_cfg = effective_model_vault(&state);
-    let reader = vault_cfg
+    let reader = state
+        .model_vault
         .reader(&key)
         .map_err(|error| ApiError::internal("provider_link.vault_reader", error))?;
     let mut vault_closed = false;
@@ -574,7 +563,7 @@ pub async fn put(
     let mode = resolved_mode(request.mode.as_deref())?;
     let credential_kind = credential.kind_label();
 
-    let vault_cfg = effective_model_vault(&state);
+    let vault_cfg = state.model_vault.as_ref();
     let sealed_write = if vault_cfg.new_envelope_write_enabled {
         let Some(installation_id) = vault_cfg.installation_id.clone() else {
             return Err(ApiError::coded(
@@ -1020,7 +1009,7 @@ pub async fn put_chain(
     // plaintext's lifetime stays as short as possible, and a crypto failure can
     // then be an ordinary 500 instead of something the transaction closure has to
     // smuggle out through its own error type.
-    let vault_cfg = effective_model_vault(&state);
+    let vault_cfg = state.model_vault.as_ref();
     let active_v2 = if vault_cfg.new_envelope_write_enabled {
         let Some(installation_id) = vault_cfg.installation_id.clone() else {
             return Err(ApiError::coded(

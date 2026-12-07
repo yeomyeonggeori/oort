@@ -67,10 +67,10 @@ use momo_image_model::{
     Photo,
 };
 use momo_settings::{
-    decrypt_chain_entry_for_vault, decrypt_link_for_vault, is_unsafe_secret, read_chain, read_link,
-    resolve_link, DecryptedChainEntry, DecryptedProviderLink, LinkCredential, ModelOpenError,
-    ModelVaultConfig, ProviderConfig, ProviderMode, ProviderSource, StoredChainEntry,
-    StoredProviderLink,
+    check_absent_master_key, decrypt_chain_entry_for_vault, decrypt_link_for_vault,
+    is_unsafe_secret, read_chain, read_link, resolve_link, DecryptedChainEntry,
+    DecryptedProviderLink, LinkCredential, ModelOpenError, ModelVaultConfig, ProviderConfig,
+    ProviderMode, ProviderSource, StoredChainEntry, StoredProviderLink,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -278,11 +278,12 @@ fn open_photo_team_keys(
         )
     };
     let Some(master) = master else {
-        if stored.is_some_and(|row| !row.is_confirmed_unmigrated())
-            || chain
-                .iter()
-                .any(|entry| entry.enabled && !entry.is_confirmed_unmigrated())
-        {
+        if stored.is_some_and(|row| {
+            check_absent_master_key(&row.envelope, &row.bearer_ciphertext).is_err()
+        }) || chain.iter().any(|entry| {
+            entry.enabled
+                && check_absent_master_key(&entry.envelope, &entry.bearer_ciphertext).is_err()
+        }) {
             return Err(closed_err());
         }
         return Ok((None, Vec::new()));
@@ -338,9 +339,12 @@ async fn read_sealed_link(
     })
     .await
     .map_err(|error| ApiError::internal("expression_photo.read_key", error))?;
-    let vault_cfg = crate::routes::provider_link::effective_model_vault(state);
-    let (link, chain) =
-        open_photo_team_keys(master.as_deref(), &vault_cfg, stored.as_ref(), &chain)?;
+    let (link, chain) = open_photo_team_keys(
+        master.as_deref(),
+        state.model_vault.as_ref(),
+        stored.as_ref(),
+        &chain,
+    )?;
     Ok(pick_target(
         &state.image_models,
         key_candidates(&state.settings.env_provider, link.as_ref(), &chain),
@@ -1184,13 +1188,54 @@ mod tests {
                 master_key_ref: Some("master-v1".to_string()),
                 sealed_envelope: Some(vec![99u8; 120]),
             },
-            ..valid_backup
+            ..valid_backup.clone()
         };
         let err = open_photo_team_keys(Some(master), &vault_cfg, Some(&good_head), &[bad_hop])
             .unwrap_err();
         assert_eq!(err.status, StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(
             err.code,
+            Some(crate::routes::provider_link::MODEL_VAULT_CLOSED_CODE)
+        );
+
+        // #6476 Acceptance #1: absent master key allows confirmed legacy v1
+        // fallback, but closes with 503 model_vault_closed on any v2 / unknown
+        // format / corrupt leading-byte primary or enabled backup row.
+        let legacy_head = StoredProviderLink {
+            envelope: momo_settings::ModelEnvelopeColumns::legacy_unmigrated(),
+            provider_format: None,
+            ..good_head.clone()
+        };
+        let (no_master_legacy_link, no_master_legacy_chain) = open_photo_team_keys(
+            None,
+            &vault_cfg,
+            Some(&legacy_head),
+            std::slice::from_ref(&valid_backup),
+        )
+        .expect("absent master + confirmed legacy v1 preserves env fallback");
+        assert!(no_master_legacy_link.is_none());
+        assert!(no_master_legacy_chain.is_empty());
+
+        let err_no_master_v2 =
+            open_photo_team_keys(None, &vault_cfg, Some(&good_head), &[]).unwrap_err();
+        assert_eq!(err_no_master_v2.status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            err_no_master_v2.code,
+            Some(crate::routes::provider_link::MODEL_VAULT_CLOSED_CODE)
+        );
+
+        let corrupt_legacy_head = StoredProviderLink {
+            bearer_ciphertext: vec![0x99u8; 40],
+            ..legacy_head
+        };
+        let err_no_master_corrupt =
+            open_photo_team_keys(None, &vault_cfg, Some(&corrupt_legacy_head), &[]).unwrap_err();
+        assert_eq!(
+            err_no_master_corrupt.status,
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+        assert_eq!(
+            err_no_master_corrupt.code,
             Some(crate::routes::provider_link::MODEL_VAULT_CLOSED_CODE)
         );
     }

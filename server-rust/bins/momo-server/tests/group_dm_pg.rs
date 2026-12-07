@@ -22,12 +22,14 @@
 //! | `dm_is_group_truth_table_and_is_group_dto_projection` | alter `dm_is_group` prefix or cumulative membership rule, or omit `isGroup` from DM/channel list |
 //! | `group_dm_memory_exclusion_and_count2_branch_alignment_on_shrunk_group` | drop `NOT dm_is_group(c)` from `hosted_connection_channel_ids_before_dm_admission` / `list_hosted_agent_dms_in_tx` / `dm_agent_message_visible` |
 //! | `admin_channel_member_routes_refuse_1to1_and_group_dm_with_404_and_switch_off_contract` | mount group DM routes when `group_dm_enabled == false`, or widen admin channel member routes to `kind = 'dm'` |
-//! | `empty_group_dm_excluded_from_non_creator_app_badge_until_first_readable_message` (#6485 #1) | remove D8 `dm_is_group(c) AND last_readable_seq = 0` predicate from `momo_push::unread_badge` |
-//! | `empty_group_dm_system_lines_return_zero_search_hits_for_non_creators` (#6485 #2) | remove D8 `dm_is_group(c) AND last_readable_seq = 0` predicate from `momo_messaging::search::SEARCH_FROM` |
+//! | `empty_group_dm_excluded_from_non_creator_app_badge_until_first_readable_message` (#6485 #1) | remove D8 `CASE WHEN ... THEN NOT dm_is_group(c)` predicate from `momo_push::unread_badge` |
+//! | `empty_group_dm_system_lines_return_zero_search_hits_for_non_creators` (#6485 #2) | remove D8 `CASE WHEN ... THEN NOT dm_is_group(c)` predicate from `momo_messaging::search::SEARCH_FROM` |
 //! | `agent_admission_into_10_member_dm_returns_defined_409_with_zero_writes_and_keeps_prior_votes` (#6485 #3) | remove pre-write `dm_room_at_member_cap_in_tx` check in `routes::dm_agents::vote_in_tx` (hits DB trigger -> 500) |
 //! | `legacy_dm_with_three_or_more_cumulative_memberships_blocks_unseated_agent_notice_while_1to1_allows_it` (#6485 #4) | drop `dm_is_group(c)` from `dm_agent_can_speak` or over-broaden it to 1:1 DMs |
 //! | `concurrent_group_dm_renames_stay_serialized_and_do_not_block_channel_key_share` (#6485 #5) | revert `FOR NO KEY UPDATE OF c` to `FOR UPDATE OF c` in `rename_group_dm_in_tx` (blocks on `FOR KEY SHARE`) or drop row lock serialization |
-//! | `narrow_human_tokens_push_action_push_fetch_and_dev_cannot_create_or_rename_group_dm` (#6485 #6) | add group DM routes to dev/push-action/push-fetch tables or remove `FullPersonSession` check in `create_group`/`rename_group` |
+//! | `narrow_human_tokens_push_action_push_fetch_and_dev_cannot_create_or_rename_group_dm` (#6485 #6, #6547 #2) | add group DM routes to dev/push-action/push-fetch tables (door message check goes RED even if Layer 2 still returns 403) or remove `FullPersonSession` check in `create_group`/`rename_group` |
+//! | `concurrent_agent_admissions_hitting_10_member_cap_seat_one_and_refuse_other_with_409` (#6547 #3) | remove pre-write `dm_room_at_member_cap_in_tx` check in `routes::dm_agents::vote_in_tx` (losing concurrent request hits DB trigger -> 500 instead of 409) |
+//! | `search_and_unread_badge_skip_dm_is_group_when_last_readable_seq_nonzero` (#6547 #1) | revert `CASE WHEN COALESCE(cs.last_readable_seq, 0) = 0 ... THEN NOT dm_is_group(c)` back to unguarded `dm_is_group(c) AND ...` (`dm_is_group` call count jumps from 0 / 2 to 50+ / 2000+) |
 
 mod common;
 
@@ -46,7 +48,7 @@ use momo_auth::dev_token::{issue_dev_card_in_tx, DevTool, NewDevCard, DEV_SCOPES
 use momo_auth::{Principal, PrincipalKind};
 use momo_db::sqlx;
 use momo_db::{with_tenant_tx, DbError, PgPool};
-use momo_messaging::{send_message_in_tx, NewMessage};
+use momo_messaging::{search_messages, send_message_in_tx, NewMessage, SearchScope};
 use momo_push::{judge_targets, unread_badge, PushReason};
 use momo_server::auth::FullPersonSession;
 use momo_server::dto::CreateGroupDirectMessageRequest;
@@ -3744,11 +3746,31 @@ async fn narrow_human_tokens_push_action_push_fetch_and_dev_cannot_create_or_ren
         .await;
     let dev_token = w.seed_dev_token(ws, alice.id).await;
 
-    // Layer 1 (HTTP doors): all three narrow human tokens MUST be refused with 403.
-    for (label, tok) in [
-        ("push_action", &push_action),
-        ("push_fetch", &push_fetch),
-        ("dev_token", &dev_token),
+    // Layer 1 (HTTP doors): all three narrow human tokens MUST be refused at their
+    // own closed door table with 403 AND the door's distinct refusal reason — NOT
+    // the Layer 2 handler message (`creating/renaming a group DM requires a human bearer`).
+    const CREATE_HANDLER_MSG: &str = "creating a group DM requires a human bearer";
+    const RENAME_HANDLER_MSG: &str = "renaming a group DM requires a human bearer";
+
+    for (label, tok, expected_door_msg, expected_code) in [
+        (
+            "push_action",
+            &push_action,
+            "push-action token is not allowed for this route",
+            None,
+        ),
+        (
+            "push_fetch",
+            &push_fetch,
+            "push-fetch token is not allowed for this route",
+            None,
+        ),
+        (
+            "dev_token",
+            &dev_token,
+            "developer token is not allowed for this route",
+            Some("dev_route_not_allowed"),
+        ),
     ] {
         let (st_c, body_c) = w
             .call_json(
@@ -3762,11 +3784,21 @@ async fn narrow_human_tokens_push_action_push_fetch_and_dev_cannot_create_or_ren
             )
             .await;
         assert_eq!(st_c, 403, "{label} create_group must be 403: {body_c}");
-        if label == "dev_token" {
+        assert_eq!(
+            body_c["error"]["message"],
+            json!(expected_door_msg),
+            "{label} create_group must be refused at its door with the door reason: {body_c}"
+        );
+        assert_ne!(
+            body_c["error"]["message"],
+            json!(CREATE_HANDLER_MSG),
+            "{label} create_group must not slip past the door into Layer 2: {body_c}"
+        );
+        if let Some(code) = expected_code {
             assert_eq!(
                 body_c["error"]["code"],
-                json!("dev_route_not_allowed"),
-                "dev_token create_group must be refused by the closed door table: {body_c}"
+                json!(code),
+                "{label} create_group must carry closed-door code {code}: {body_c}"
             );
         }
 
@@ -3779,17 +3811,27 @@ async fn narrow_human_tokens_push_action_push_fetch_and_dev_cannot_create_or_ren
             )
             .await;
         assert_eq!(st_r, 403, "{label} rename_group must be 403: {body_r}");
-        if label == "dev_token" {
+        assert_eq!(
+            body_r["error"]["message"],
+            json!(expected_door_msg),
+            "{label} rename_group must be refused at its door with the door reason: {body_r}"
+        );
+        assert_ne!(
+            body_r["error"]["message"],
+            json!(RENAME_HANDLER_MSG),
+            "{label} rename_group must not slip past the door into Layer 2: {body_r}"
+        );
+        if let Some(code) = expected_code {
             assert_eq!(
                 body_r["error"]["code"],
-                json!("dev_route_not_allowed"),
-                "dev_token rename_group must be refused by the closed door table: {body_r}"
+                json!(code),
+                "{label} rename_group must carry closed-door code {code}: {body_r}"
             );
         }
     }
 
     // Layer 2 (direct handler calls bypassing middleware): `PrincipalKind::Human`
-    // WITHOUT `FullPersonSession` MUST STILL be refused with 403.
+    // WITHOUT `FullPersonSession` MUST STILL be refused with 403 and handler reason.
     let human_without_full = Principal {
         member_id: alice.id,
         workspace_id: ws,
@@ -3811,6 +3853,7 @@ async fn narrow_human_tokens_push_action_push_fetch_and_dev_cannot_create_or_ren
     .await
     .expect_err("direct create_group without FullPersonSession must return 403");
     assert_eq!(direct_create_err.status.as_u16(), 403);
+    assert_eq!(direct_create_err.message, CREATE_HANDLER_MSG);
 
     let direct_rename_err = dm_routes::rename_group(
         AxState(w.state.clone()),
@@ -3822,6 +3865,7 @@ async fn narrow_human_tokens_push_action_push_fetch_and_dev_cannot_create_or_ren
     .await
     .expect_err("direct rename_group without FullPersonSession must return 403");
     assert_eq!(direct_rename_err.status.as_u16(), 403);
+    assert_eq!(direct_rename_err.message, RENAME_HANDLER_MSG);
 
     // Nothing was created or renamed by any narrow token.
     assert_eq!(w.dm_count(ws).await, dms_before);
@@ -3844,4 +3888,949 @@ async fn narrow_human_tokens_push_action_push_fetch_and_dev_cannot_create_or_ren
         .await;
     assert_eq!(st_ok, 200, "full human session must succeed: {ok_body}");
     assert_eq!(ok_body["channel"]["name"], json!("정규세션이름"));
+}
+
+// ---------------------------------------------------------------------------
+// 18. #6547 Acceptance #3 — two concurrent final approvals racing for seat #10
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB with group_dm migration + bootstrap_roles.sql"]
+async fn concurrent_agent_admissions_hitting_10_member_cap_seat_one_and_refuse_other_with_409() {
+    let _guard = test_lock().await;
+    let w = World::boot(true).await;
+    let ws = w.workspace("gdm-admit-cap-race").await;
+
+    // 9 humans total: alice + bob + carol + h4..h9 -> 9-member group DM via REST.
+    let alice = w.human(ws, "member", "앨리스").await;
+    let bob = w.human(ws, "member", "밥").await;
+    let carol = w.human(ws, "member", "캐롤").await;
+    let mut others = vec![bob.clone(), carol.clone()];
+    for i in 4..=9 {
+        others.push(w.human(ws, "member", &format!("동시멤버{i}")).await);
+    }
+    let recipient_ids: Vec<Uuid> = others.iter().map(|p| p.id).collect();
+    assert_eq!(recipient_ids.len(), 8);
+
+    let (st_g, gdm) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/dms/groups"),
+            &alice.token,
+            Some(&json!({
+                "memberIds": recipient_ids,
+                "clientRequestId": "admit-cap-race-9-humans",
+            })),
+        )
+        .await;
+    assert_eq!(st_g, 201, "{gdm}");
+    let ch = uuid_field(&gdm, "/channel/id");
+    assert_eq!(w.membership_count(ch).await, 9);
+
+    let agent_a = w
+        .seed_agent(ws, alice.id, "경합봇A", "workspace", false, false)
+        .await;
+    let agent_b = w
+        .seed_agent(ws, alice.id, "경합봇B", "workspace", false, false)
+        .await;
+    let handle_a = w.agent_handle(agent_a).await;
+    let handle_b = w.agent_handle(agent_b).await;
+
+    // Propose both agents while room has 9 members.
+    for (handle, label) in [(&handle_a, "propose a"), (&handle_b, "propose b")] {
+        let (st, body) = w
+            .call_json(
+                Method::POST,
+                &format!("/v1/workspaces/{ws}/channels/{ch}/messages"),
+                &alice.token,
+                Some(&json!({
+                    "body": format!("@{handle} 동시 상한 시험 합류"),
+                    "clientMsgId": Uuid::new_v4(),
+                })),
+            )
+            .await;
+        assert_eq!(st, 201, "{label}: {body}");
+    }
+
+    let adm_a: Uuid = sqlx::query_scalar(
+        "SELECT id FROM dm_agent_admission \
+          WHERE workspace_id = $1 AND channel_id = $2 AND agent_member_id = $3 \
+          ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(ws)
+    .bind(ch)
+    .bind(agent_a)
+    .fetch_one(&w.su)
+    .await
+    .expect("admission a");
+    let adm_b: Uuid = sqlx::query_scalar(
+        "SELECT id FROM dm_agent_admission \
+          WHERE workspace_id = $1 AND channel_id = $2 AND agent_member_id = $3 \
+          ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(ws)
+    .bind(ch)
+    .bind(agent_b)
+    .fetch_one(&w.su)
+    .await
+    .expect("admission b");
+
+    // 7 of 8 approvals land on each admission, leaving two disjoint final voters:
+    // carol holds the final card for adm_a, and bob holds the final card for adm_b.
+    for (adm_id, held_voter_id, label) in [(adm_a, carol.id, "adm_a"), (adm_b, bob.id, "adm_b")] {
+        for person in others.iter().filter(|p| p.id != held_voter_id) {
+            let card: Uuid = sqlx::query_scalar(
+                "SELECT id FROM approval \
+                  WHERE workspace_id = $1 \
+                    AND payload->>'dm_admission_id' = $2 \
+                    AND payload->'action'->'pins'->>'target' = $3",
+            )
+            .bind(ws)
+            .bind(adm_id.to_string())
+            .bind(person.id.to_string())
+            .fetch_one(&w.su)
+            .await
+            .expect("prior voter card");
+            let (st, body) = w
+                .call_json(
+                    Method::POST,
+                    &format!("/v1/workspaces/{ws}/approvals/{card}/decision"),
+                    &person.token,
+                    Some(&json!({
+                        "approvalId": card,
+                        "approve": true,
+                        "clientDecisionId": Uuid::new_v4(),
+                    })),
+                )
+                .await;
+            assert_eq!(st, 200, "{label} prior vote must succeed: {body}");
+            assert_eq!(body["status"], json!("approved"));
+        }
+    }
+    assert_eq!(w.membership_count(ch).await, 9);
+
+    let carol_card_a: Uuid = sqlx::query_scalar(
+        "SELECT id FROM approval \
+          WHERE workspace_id = $1 \
+            AND payload->>'dm_admission_id' = $2 \
+            AND payload->'action'->'pins'->>'target' = $3",
+    )
+    .bind(ws)
+    .bind(adm_a.to_string())
+    .bind(carol.id.to_string())
+    .fetch_one(&w.su)
+    .await
+    .expect("carol final card for adm_a");
+    let bob_card_b: Uuid = sqlx::query_scalar(
+        "SELECT id FROM approval \
+          WHERE workspace_id = $1 \
+            AND payload->>'dm_admission_id' = $2 \
+            AND payload->'action'->'pins'->>'target' = $3",
+    )
+    .bind(ws)
+    .bind(adm_b.to_string())
+    .bind(bob.id.to_string())
+    .fetch_one(&w.su)
+    .await
+    .expect("bob final card for adm_b");
+
+    let run_a: Uuid = sqlx::query_scalar("SELECT run_id FROM approval WHERE id = $1")
+        .bind(carol_card_a)
+        .fetch_one(&w.su)
+        .await
+        .unwrap();
+    let run_b: Uuid = sqlx::query_scalar("SELECT run_id FROM approval WHERE id = $1")
+        .bind(bob_card_b)
+        .fetch_one(&w.su)
+        .await
+        .unwrap();
+
+    // Hold `channel_seq FOR UPDATE` briefly on `w.su` so both HTTP requests clear
+    // auth, lock their own disjoint `approval` rows, and contend head-to-head on
+    // `lock_room` when the gate releases.
+    let mut gate_tx = w.su.begin().await.expect("begin channel_seq gate tx");
+    let locked: Uuid = sqlx::query_scalar(
+        "SELECT channel_id FROM channel_seq \
+          WHERE workspace_id = $1 AND channel_id = $2 FOR UPDATE",
+    )
+    .bind(ws)
+    .bind(ch)
+    .fetch_one(&mut *gate_tx)
+    .await
+    .expect("hold channel_seq gate");
+    assert_eq!(locked, ch);
+
+    let path_a = format!("/v1/workspaces/{ws}/approvals/{carol_card_a}/decision");
+    let path_b = format!("/v1/workspaces/{ws}/approvals/{bob_card_b}/decision");
+    let body_a = json!({
+        "approvalId": carol_card_a,
+        "approve": true,
+        "clientDecisionId": Uuid::new_v4(),
+    });
+    let body_b = json!({
+        "approvalId": bob_card_b,
+        "approve": true,
+        "clientDecisionId": Uuid::new_v4(),
+    });
+
+    let ((st_a, res_a), (st_b, res_b), ()) = tokio::time::timeout(Duration::from_secs(10), async {
+        tokio::join!(
+            w.call_json(Method::POST, &path_a, &carol.token, Some(&body_a)),
+            w.call_json(Method::POST, &path_b, &bob.token, Some(&body_b)),
+            async {
+                tokio::time::sleep(Duration::from_millis(80)).await;
+                gate_tx.rollback().await.expect("release channel_seq gate");
+            }
+        )
+    })
+    .await
+    .expect("concurrent cap race must finish without deadlock");
+
+    // Exactly one request wins seat #10 (200 approved) and the other is refused
+    // cleanly at the cap pre-check (409 action_args_invalid, NEVER 500 trigger error).
+    assert!(
+        (st_a == 200 && st_b == 409) || (st_a == 409 && st_b == 200),
+        "expected exactly one 200 and one 409 (never 500 or double seat): a=({st_a}, {res_a}), b=({st_b}, {res_b})"
+    );
+    assert_eq!(
+        w.membership_count(ch).await,
+        10,
+        "active DM seats must cap at exactly 10"
+    );
+
+    struct RaceSide<'a> {
+        agent: Uuid,
+        adm: Uuid,
+        final_card: Uuid,
+        run: Uuid,
+        voter: &'a Person,
+        res: Value,
+    }
+    let side_a = RaceSide {
+        agent: agent_a,
+        adm: adm_a,
+        final_card: carol_card_a,
+        run: run_a,
+        voter: &carol,
+        res: res_a,
+    };
+    let side_b = RaceSide {
+        agent: agent_b,
+        adm: adm_b,
+        final_card: bob_card_b,
+        run: run_b,
+        voter: &bob,
+        res: res_b,
+    };
+    let (winner, loser) = if st_a == 200 {
+        (side_a, side_b)
+    } else {
+        (side_b, side_a)
+    };
+
+    assert_eq!(winner.res["status"], json!("approved"), "{}", winner.res);
+    assert_eq!(
+        loser.res["status"],
+        json!("action_args_invalid"),
+        "{}",
+        loser.res
+    );
+    assert!(
+        loser.res["decisionReason"]
+            .as_str()
+            .is_some_and(|r| r.contains("max 10")),
+        "losing concurrent request must explain the 10-member cap: {}",
+        loser.res
+    );
+
+    // Winner state: seated, admission granted, final card approved, 1 decision row, run succeeded.
+    let winner_seated: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM membership \
+          WHERE channel_id = $1 AND member_id = $2 AND left_at IS NULL",
+    )
+    .bind(ch)
+    .bind(winner.agent)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(winner_seated, 1, "winning agent must be actively seated");
+    let (win_adm_at, win_rev_at): (
+        Option<chrono::DateTime<chrono::Utc>>,
+        Option<chrono::DateTime<chrono::Utc>>,
+    ) = sqlx::query_as("SELECT admitted_at, revoked_at FROM dm_agent_admission WHERE id = $1")
+        .bind(winner.adm)
+        .fetch_one(&w.su)
+        .await
+        .unwrap();
+    assert!(win_adm_at.is_some() && win_rev_at.is_none());
+    let win_run_status: String =
+        sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id = $1")
+            .bind(winner.run)
+            .fetch_one(&w.su)
+            .await
+            .unwrap();
+    assert_eq!(win_run_status, "succeeded");
+
+    // Loser state: 0 writes, unseated, final card pending, 0 decision rows, all 7 prior votes intact.
+    let loser_seated: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM membership \
+          WHERE channel_id = $1 AND member_id = $2 AND left_at IS NULL",
+    )
+    .bind(ch)
+    .bind(loser.agent)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(loser_seated, 0, "losing agent must not be seated");
+    let loser_decisions: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM approval_decision WHERE approval_id = $1")
+            .bind(loser.final_card)
+            .fetch_one(&w.su)
+            .await
+            .unwrap();
+    assert_eq!(
+        loser_decisions, 0,
+        "losing concurrent request must write 0 approval_decision rows"
+    );
+    let loser_card_status: String =
+        sqlx::query_scalar("SELECT status::text FROM approval WHERE id = $1")
+            .bind(loser.final_card)
+            .fetch_one(&w.su)
+            .await
+            .unwrap();
+    assert_eq!(loser_card_status, "pending");
+    let loser_prior_approved: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM approval \
+          WHERE workspace_id = $1 \
+            AND payload->>'dm_admission_id' = $2 \
+            AND status = 'approved'",
+    )
+    .bind(ws)
+    .bind(loser.adm.to_string())
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(
+        loser_prior_approved, 7,
+        "all 7 prior approvals for the losing admission must stay approved"
+    );
+    let (lose_adm_at, lose_rev_at): (
+        Option<chrono::DateTime<chrono::Utc>>,
+        Option<chrono::DateTime<chrono::Utc>>,
+    ) = sqlx::query_as("SELECT admitted_at, revoked_at FROM dm_agent_admission WHERE id = $1")
+        .bind(loser.adm)
+        .fetch_one(&w.su)
+        .await
+        .unwrap();
+    assert!(lose_adm_at.is_none() && lose_rev_at.is_none());
+    let lose_run_status: String =
+        sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id = $1")
+            .bind(loser.run)
+            .fetch_one(&w.su)
+            .await
+            .unwrap();
+    assert_eq!(lose_run_status, "awaiting_approval");
+
+    // Positive control: once the winning agent is removed (10 -> 9), the losing
+    // voter retries their preserved final card and seats the losing agent.
+    let (st_rm, rm_body) = w
+        .call_json(
+            Method::DELETE,
+            &format!(
+                "/v1/workspaces/{ws}/channels/{ch}/dm-agents/{}",
+                winner.agent
+            ),
+            &alice.token,
+            None,
+        )
+        .await;
+    assert_eq!(st_rm, 200, "remove winning agent: {rm_body}");
+    assert_eq!(w.membership_count(ch).await, 9);
+
+    let (st_retry, retry_body) = w
+        .call_json(
+            Method::POST,
+            &format!(
+                "/v1/workspaces/{ws}/approvals/{}/decision",
+                loser.final_card
+            ),
+            &loser.voter.token,
+            Some(&json!({
+                "approvalId": loser.final_card,
+                "approve": true,
+                "clientDecisionId": Uuid::new_v4(),
+            })),
+        )
+        .await;
+    assert_eq!(
+        st_retry, 200,
+        "retry after winning seat vacates must succeed: {retry_body}"
+    );
+    assert_eq!(retry_body["status"], json!("approved"));
+    assert_eq!(w.membership_count(ch).await, 10);
+    let loser_seated_after: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM membership \
+          WHERE channel_id = $1 AND member_id = $2 AND left_at IS NULL",
+    )
+    .bind(ch)
+    .bind(loser.agent)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(loser_seated_after, 1, "losing agent seated on retry");
+}
+
+// ---------------------------------------------------------------------------
+// 19. #6547 Acceptance #1 — search & unread_badge short-circuit dm_is_group(c)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB with group_dm migration + bootstrap_roles.sql"]
+async fn search_and_unread_badge_skip_dm_is_group_when_last_readable_seq_nonzero() {
+    let _guard = test_lock().await;
+    let w = World::boot(true).await;
+    let notifier = momo_notifier_pool().await;
+    let ws = w.workspace("gdm-short-circuit").await;
+
+    let alice = w.human(ws, "member", "앨리스").await;
+    let bob = w.human(ws, "member", "밥").await;
+    let carol = w.human(ws, "member", "캐롤").await;
+
+    // 1. High-volume readable 1:1 DM (2,000 readable messages -> last_readable_seq = 2000).
+    let (st_dm1, dm1) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/dms"),
+            &alice.token,
+            Some(&json!({"memberId": bob.id})),
+        )
+        .await;
+    assert_eq!(st_dm1, 201, "{dm1}");
+    let dm_active = uuid_field(&dm1, "/channel/id");
+    sqlx::query(
+        "INSERT INTO message \
+           (workspace_id, channel_id, seq, hlc_ts, hlc_count, author_member_id, type, body) \
+         SELECT $1, $2, g, 1765000000000 + g, 0, $3, 'text'::message_type, \
+                '읽을글전용6547 비용표본6547 메시지 ' || g::text \
+           FROM generate_series(1, 2000) AS g",
+    )
+    .bind(ws)
+    .bind(dm_active)
+    .bind(alice.id)
+    .execute(&w.su)
+    .await
+    .expect("seed 2,000 readable messages");
+    sqlx::query(
+        "UPDATE channel_seq SET last_seq = 2000, last_readable_seq = 2000 \
+          WHERE workspace_id = $1 AND channel_id = $2",
+    )
+    .bind(ws)
+    .bind(dm_active)
+    .execute(&w.su)
+    .await
+    .expect("sync dm_active channel_seq");
+
+    // 2. 50 additional active 1:1 DMs (last_readable_seq = 1) to exercise unread_badge cost.
+    for i in 0..50 {
+        let ch_id = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO channel (id, workspace_id, kind, dm_key, created_by) \
+             VALUES ($1, $2, 'dm', $3, $4)",
+        )
+        .bind(ch_id)
+        .bind(ws)
+        .bind(format!("bench-1to1-{i}-{}", ch_id.simple()))
+        .bind(alice.id)
+        .execute(&w.su)
+        .await
+        .expect("seed active 1:1 DM");
+        sqlx::query(
+            "INSERT INTO channel_seq (channel_id, workspace_id, last_seq, last_readable_seq) \
+             VALUES ($1, $2, 1, 1)",
+        )
+        .bind(ch_id)
+        .bind(ws)
+        .execute(&w.su)
+        .await
+        .expect("seed active 1:1 channel_seq");
+        for m in [alice.id, bob.id] {
+            sqlx::query(
+                "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+                 VALUES ($1, $2, $3, 'member')",
+            )
+            .bind(ws)
+            .bind(ch_id)
+            .bind(m)
+            .execute(&w.su)
+            .await
+            .expect("seed active 1:1 membership");
+        }
+    }
+
+    // 3. Empty 1:1 DM (last_readable_seq = 0, dm_is_group = false) -> MUST remain visible.
+    let dm_other_empty = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO channel (id, workspace_id, kind, dm_key, created_by) \
+         VALUES ($1, $2, 'dm', $3, $4)",
+    )
+    .bind(dm_other_empty)
+    .bind(ws)
+    .bind(format!("empty-1to1-{}", dm_other_empty.simple()))
+    .bind(alice.id)
+    .execute(&w.su)
+    .await
+    .expect("seed empty 1:1 DM");
+    sqlx::query(
+        "INSERT INTO channel_seq (channel_id, workspace_id, last_seq, last_readable_seq) \
+         VALUES ($1, $2, 1, 0)",
+    )
+    .bind(dm_other_empty)
+    .bind(ws)
+    .execute(&w.su)
+    .await
+    .expect("seed empty 1:1 seq");
+    for m in [alice.id, bob.id] {
+        sqlx::query(
+            "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+             VALUES ($1, $2, $3, 'member')",
+        )
+        .bind(ws)
+        .bind(dm_other_empty)
+        .bind(m)
+        .execute(&w.su)
+        .await
+        .expect("seed empty 1:1 membership");
+    }
+    sqlx::query(
+        "INSERT INTO message \
+           (workspace_id, channel_id, seq, hlc_ts, hlc_count, author_member_id, type, body) \
+         VALUES ($1, $2, 1, 1765000010001, 0, $3, 'system'::message_type, '비용표본6547-빈일대일')",
+    )
+    .bind(ws)
+    .bind(dm_other_empty)
+    .bind(alice.id)
+    .execute(&w.su)
+    .await
+    .expect("seed empty 1:1 system line");
+
+    // 4. Empty public channel (last_readable_seq = 0, kind = 'public') -> skips dm_is_group, visible.
+    let pub_empty = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO channel (id, workspace_id, kind, name, created_by) \
+         VALUES ($1, $2, 'public', $3, $4)",
+    )
+    .bind(pub_empty)
+    .bind(ws)
+    .bind(format!("empty-pub-{}", pub_empty.simple()))
+    .bind(alice.id)
+    .execute(&w.su)
+    .await
+    .expect("seed empty public channel");
+    sqlx::query(
+        "INSERT INTO channel_seq (channel_id, workspace_id, last_seq, last_readable_seq) \
+         VALUES ($1, $2, 1, 0)",
+    )
+    .bind(pub_empty)
+    .bind(ws)
+    .execute(&w.su)
+    .await
+    .expect("seed empty public seq");
+    for m in [alice.id, bob.id] {
+        sqlx::query(
+            "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+             VALUES ($1, $2, $3, 'member')",
+        )
+        .bind(ws)
+        .bind(pub_empty)
+        .bind(m)
+        .execute(&w.su)
+        .await
+        .expect("seed empty public membership");
+    }
+    sqlx::query(
+        "INSERT INTO message \
+           (workspace_id, channel_id, seq, hlc_ts, hlc_count, author_member_id, type, body) \
+         VALUES ($1, $2, 1, 1765000010002, 0, $3, 'system'::message_type, '비용표본6547-빈공개')",
+    )
+    .bind(ws)
+    .bind(pub_empty)
+    .bind(alice.id)
+    .execute(&w.su)
+    .await
+    .expect("seed empty public system line");
+
+    // 5. Empty group DM created by bob -> skips dm_is_group for bob (creator), visible to bob.
+    let (st_own, gdm_own) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/dms/groups"),
+            &bob.token,
+            Some(&json!({
+                "memberIds": [alice.id, carol.id],
+                "clientRequestId": "sc-bob-own-empty",
+            })),
+        )
+        .await;
+    assert_eq!(st_own, 201, "{gdm_own}");
+    let gdm_own_empty = uuid_field(&gdm_own, "/channel/id");
+    let (st_own_ren, own_ren) = w
+        .call_json(
+            Method::PATCH,
+            &format!("/v1/workspaces/{ws}/dms/{gdm_own_empty}"),
+            &bob.token,
+            Some(&json!({"name": "비용표본6547-내빈그룹"})),
+        )
+        .await;
+    assert_eq!(st_own_ren, 200, "{own_ren}");
+
+    // 6. Empty group DM created by alice -> dm_is_group called for bob -> hidden from bob.
+    let (st_other, gdm_other) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/dms/groups"),
+            &alice.token,
+            Some(&json!({
+                "memberIds": [bob.id, carol.id],
+                "clientRequestId": "sc-alice-other-empty",
+            })),
+        )
+        .await;
+    assert_eq!(st_other, 201, "{gdm_other}");
+    let gdm_other_empty = uuid_field(&gdm_other, "/channel/id");
+    let (st_other_ren, other_ren) = w
+        .call_json(
+            Method::PATCH,
+            &format!("/v1/workspaces/{ws}/dms/{gdm_other_empty}"),
+            &alice.token,
+            Some(&json!({"name": "비용표본6547-타인빈그룹"})),
+        )
+        .await;
+    assert_eq!(st_other_ren, 200, "{other_ren}");
+
+    sqlx::query("ANALYZE message, channel, channel_seq, membership, member, read_state")
+        .execute(&w.su)
+        .await
+        .expect("analyze tables");
+
+    // The per-function counter is this backend's pending statistics, and it is not
+    // cleared when a pooled connection starts its next transaction. Every probe
+    // therefore reads the counter before and after the measured statement inside
+    // one transaction and reports the difference.
+    const DM_IS_GROUP_XACT_CALLS: &str = "SELECT COALESCE(\
+        pg_stat_get_xact_function_calls('public.dm_is_group(public.channel)'::regprocedure), \
+        0)";
+
+    // Measure exact `dm_is_group(public.channel)` calls made by production
+    // `search_messages` and `unread_badge` using transaction-local PG function stats.
+    let measure_search = |member_id: Uuid, query: String, limit: i64| {
+        let su = w.su.clone();
+        async move {
+            let mut tx = su.begin().await.expect("begin search stat tx");
+            sqlx::query("SET LOCAL track_functions = 'all'")
+                .execute(&mut *tx)
+                .await
+                .expect("track_functions");
+            sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+                .bind(ws.to_string())
+                .execute(&mut *tx)
+                .await
+                .expect("set workspace");
+            let base_calls: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+                .fetch_one(&mut *tx)
+                .await
+                .expect("read base xact function calls");
+            let page = search_messages(
+                &mut tx,
+                ws,
+                member_id,
+                SearchScope::Workspace,
+                &query,
+                None,
+                limit,
+            )
+            .await
+            .expect("search_messages");
+            let calls: i64 = sqlx::query_scalar(
+                "SELECT COALESCE(\
+                   pg_stat_get_xact_function_calls('public.dm_is_group(public.channel)'::regprocedure),\
+                   0\
+                 )",
+            )
+            .fetch_one(&mut *tx)
+            .await
+            .expect("read xact function calls");
+            tx.rollback().await.unwrap();
+            (page, calls - base_calls)
+        }
+    };
+
+    let (readable_page, readable_search_calls) =
+        measure_search(bob.id, "읽을글전용6547".to_string(), 50).await;
+    assert_eq!(readable_page.hits.len(), 50);
+    assert!(readable_page.next_cursor.is_some());
+    // The hide predicate reads only the channel and its counter, so the planner may
+    // evaluate it once per room before it ever touches a message row. The bound is
+    // therefore the number of other-created empty DMs (2), never the number of
+    // readable rooms (51) or readable messages (2,000).
+    assert!(
+        readable_search_calls <= 2,
+        "searching 2,000 readable 1:1 DM messages may only invoke dm_is_group on the 2 other-created empty DMs, got {readable_search_calls}"
+    );
+
+    let (mixed_page, mixed_search_calls) =
+        measure_search(bob.id, "비용표본6547".to_string(), 20).await;
+    assert_eq!(mixed_page.hits.len(), 20);
+    assert!(
+        mixed_search_calls <= 2,
+        "mixed search may only invoke dm_is_group on the 2 other-created empty DMs, got {mixed_search_calls}"
+    );
+
+    let measure_badge = |member_id: Uuid| {
+        let su = w.su.clone();
+        async move {
+            let mut tx = su.begin().await.expect("begin badge stat tx");
+            sqlx::query("SET LOCAL track_functions = 'all'")
+                .execute(&mut *tx)
+                .await
+                .expect("track_functions");
+            sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+                .bind(ws.to_string())
+                .execute(&mut *tx)
+                .await
+                .expect("set workspace");
+            let base_calls: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+                .fetch_one(&mut *tx)
+                .await
+                .expect("read base xact function calls");
+            let badge = unread_badge(&mut tx, ws, member_id)
+                .await
+                .expect("unread_badge");
+            let calls: i64 = sqlx::query_scalar(
+                "SELECT COALESCE(\
+                   pg_stat_get_xact_function_calls('public.dm_is_group(public.channel)'::regprocedure),\
+                   0\
+                 )",
+            )
+            .fetch_one(&mut *tx)
+            .await
+            .expect("read xact function calls");
+            tx.rollback().await.unwrap();
+            (badge, calls - base_calls)
+        }
+    };
+
+    // Expected badge for both bob and alice: 2000 (dm_active) + 50 (50 active DMs)
+    // + 1 (dm_other_empty) + 1 (pub_empty) + 2 (own empty group DM) = 2054.
+    let (bob_badge, bob_badge_calls) = measure_badge(bob.id).await;
+    assert_eq!(bob_badge, 2054);
+    assert_eq!(
+        bob_badge_calls, 2,
+        "bob's unread_badge across 55 rooms must call dm_is_group only on dm_other_empty + gdm_other_empty, got {bob_badge_calls}"
+    );
+
+    let (alice_badge, alice_badge_calls) = measure_badge(alice.id).await;
+    assert_eq!(alice_badge, 2054);
+    assert_eq!(
+        alice_badge_calls, 1,
+        "alice's unread_badge across 55 rooms must call dm_is_group only on gdm_own_empty, got {alice_badge_calls}"
+    );
+
+    // End-to-end role checks (momo_app HTTP search + momo_notifier unread_badge):
+    // confirm exact semantic parity across all CASE WHEN branches.
+    let (st_hidden, bob_hidden) = w
+        .search_messages(ws, &bob.token, "비용표본6547-타인빈그룹", None)
+        .await;
+    assert_eq!(st_hidden, 200, "{bob_hidden}");
+    assert_eq!(bob_hidden["hits"].as_array().unwrap().len(), 0);
+
+    let (st_creator, alice_visible) = w
+        .search_messages(ws, &alice.token, "비용표본6547-타인빈그룹", None)
+        .await;
+    assert_eq!(st_creator, 200, "{alice_visible}");
+    assert_eq!(alice_visible["hits"].as_array().unwrap().len(), 1);
+
+    for (label, needle) in [
+        ("empty 1:1 DM stays visible", "비용표본6547-빈일대일"),
+        ("empty public channel stays visible", "비용표본6547-빈공개"),
+        (
+            "creator empty group DM stays visible",
+            "비용표본6547-내빈그룹",
+        ),
+    ] {
+        let (st, res) = w.search_messages(ws, &bob.token, needle, None).await;
+        assert_eq!(st, 200, "{label}: {res}");
+        assert_eq!(
+            res["hits"].as_array().unwrap().len(),
+            1,
+            "{label}: must remain searchable: {res}"
+        );
+    }
+
+    let mut nconn = notifier.acquire().await.expect("notifier conn");
+    assert_eq!(unread_badge(&mut nconn, ws, bob.id).await.unwrap(), 2054);
+    assert_eq!(unread_badge(&mut nconn, ws, alice.id).await.unwrap(), 2054);
+
+    // Before-vs-after EXPLAIN (ANALYZE, BUFFERS) + call-count comparison on the
+    // 2,000-message / 55-room sample (printed with `--nocapture` for the PR record).
+    let explain_search = |predicate: &'static str| {
+        let su = w.su.clone();
+        async move {
+            let mut tx = su.begin().await.expect("begin explain search tx");
+            sqlx::query("SET LOCAL track_functions = 'all'")
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+                .bind(ws.to_string())
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            let base_calls: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+                .fetch_one(&mut *tx)
+                .await
+                .expect("read base xact function calls");
+            let sql = format!(
+                "EXPLAIN (ANALYZE, BUFFERS) \
+                 SELECT m.id FROM message m \
+                  JOIN membership ms \
+                    ON ms.workspace_id = m.workspace_id \
+                   AND ms.channel_id = m.channel_id \
+                   AND ms.member_id = $2 \
+                   AND ms.left_at IS NULL \
+                  JOIN channel c \
+                    ON c.id = m.channel_id \
+                   AND c.workspace_id = m.workspace_id \
+                  LEFT JOIN channel_seq cs \
+                    ON cs.channel_id = c.id \
+                   AND cs.workspace_id = c.workspace_id \
+                  JOIN member caller \
+                    ON caller.id = ms.member_id \
+                   AND caller.workspace_id = m.workspace_id \
+                   AND caller.status = 'active' \
+                   AND caller.deleted_at IS NULL \
+                 WHERE m.workspace_id = $1 \
+                   AND m.deleted_at IS NULL \
+                   AND m.body IS NOT NULL \
+                   AND m.body ILIKE $3 \
+                   AND {predicate} \
+                 ORDER BY m.created_at DESC, m.seq DESC, m.id DESC LIMIT 51"
+            );
+            let plan: Vec<String> = sqlx::query_scalar(&sql)
+                .bind(ws)
+                .bind(bob.id)
+                .bind("%읽을글전용6547%")
+                .fetch_all(&mut *tx)
+                .await
+                .expect("explain search");
+            let calls: i64 = sqlx::query_scalar(
+                "SELECT COALESCE(\
+                   pg_stat_get_xact_function_calls('public.dm_is_group(public.channel)'::regprocedure),\
+                   0\
+                 )",
+            )
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+            tx.rollback().await.unwrap();
+            (plan.join("\n"), calls - base_calls)
+        }
+    };
+
+    let explain_badge = |predicate: &'static str| {
+        let su = w.su.clone();
+        async move {
+            let mut tx = su.begin().await.expect("begin explain badge tx");
+            sqlx::query("SET LOCAL track_functions = 'all'")
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+                .bind(ws.to_string())
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            let base_calls: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+                .fetch_one(&mut *tx)
+                .await
+                .expect("read base xact function calls");
+            let sql = format!(
+                "EXPLAIN (ANALYZE, BUFFERS) \
+                 SELECT COALESCE(SUM(GREATEST( \
+                          COALESCE(cs.last_seq, 0) - COALESCE(rs.last_read_seq, 0), 0 \
+                        )), 0)::bigint \
+                   FROM membership ms \
+                   JOIN channel c \
+                     ON c.id = ms.channel_id \
+                    AND c.workspace_id = $1 \
+                    AND c.archived_at IS NULL \
+                   JOIN channel_seq cs \
+                     ON cs.channel_id = c.id \
+                    AND cs.workspace_id = $1 \
+                   LEFT JOIN read_state rs \
+                     ON rs.channel_id = ms.channel_id \
+                    AND rs.member_id = ms.member_id \
+                    AND rs.workspace_id = $1 \
+                  WHERE ms.workspace_id = $1 \
+                    AND ms.member_id = $2 \
+                    AND ms.left_at IS NULL \
+                    AND {predicate}"
+            );
+            let plan: Vec<String> = sqlx::query_scalar(&sql)
+                .bind(ws)
+                .bind(bob.id)
+                .fetch_all(&mut *tx)
+                .await
+                .expect("explain badge");
+            let calls: i64 = sqlx::query_scalar(
+                "SELECT COALESCE(\
+                   pg_stat_get_xact_function_calls('public.dm_is_group(public.channel)'::regprocedure),\
+                   0\
+                 )",
+            )
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+            tx.rollback().await.unwrap();
+            (plan.join("\n"), calls - base_calls)
+        }
+    };
+
+    const OLD_PREDICATE: &str = "NOT ( \
+        dm_is_group(c) \
+        AND COALESCE(cs.last_readable_seq, 0) = 0 \
+        AND c.created_by IS DISTINCT FROM $2 \
+    )";
+    const NEW_PREDICATE: &str = "CASE \
+        WHEN COALESCE(cs.last_readable_seq, 0) = 0 \
+         AND c.kind = 'dm' \
+         AND c.created_by IS DISTINCT FROM $2 \
+        THEN NOT dm_is_group(c) \
+        ELSE TRUE \
+    END";
+
+    let (search_plan_before, search_calls_before) = explain_search(OLD_PREDICATE).await;
+    let (search_plan_after, search_calls_after) = explain_search(NEW_PREDICATE).await;
+    let (badge_plan_before, badge_calls_before) = explain_badge(OLD_PREDICATE).await;
+    let (badge_plan_after, badge_calls_after) = explain_badge(NEW_PREDICATE).await;
+
+    eprintln!(
+        "\n=== #6547 SEARCH BEFORE (dm_is_group calls = {search_calls_before}) ===\n{search_plan_before}\n\
+         === #6547 SEARCH AFTER (dm_is_group calls = {search_calls_after}) ===\n{search_plan_after}\n\
+         === #6547 UNREAD_BADGE BEFORE (dm_is_group calls = {badge_calls_before}) ===\n{badge_plan_before}\n\
+         === #6547 UNREAD_BADGE AFTER (dm_is_group calls = {badge_calls_after}) ===\n{badge_plan_after}\n"
+    );
+
+    assert!(
+        search_calls_before >= 50,
+        "baseline search predicate should invoke dm_is_group across matching rows, got {search_calls_before}"
+    );
+    assert!(
+        search_calls_after <= 2,
+        "the reordered search predicate may only invoke dm_is_group on the 2 other-created empty DMs, got {search_calls_after}"
+    );
+    assert!(
+        badge_calls_before >= 50,
+        "baseline badge predicate should invoke dm_is_group across all rooms, got {badge_calls_before}"
+    );
+    assert_eq!(badge_calls_after, 2);
 }
