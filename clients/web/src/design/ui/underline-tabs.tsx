@@ -23,7 +23,8 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 //   챙길 것 점   지름 6px (`size-tab-dot`), 신호색(`bg-signal`) + `sr-only` 낭독 이름
 //   줄 끝 칸     구분선 뒤 아이콘과 함께 서는 탭 하나(개인 전용 영역을 자리로 구분)
 //   좁은 폭      줄바꿈 없이 탭 줄(`underline-tab-strip`)만 가로로 밀며, 넘치는 쪽 가장자리에
-//                흐림 띠와 꾸밈용 갈매기(`ChevronLeft`/`ChevronRight`)를 띄운다.
+//                투명 갈매기 구획(16px) + 흐림 띠(24px까지)와 꾸밈 갈매기(`ChevronLeft`/`ChevronRight`)를
+//                띄운다. 갈매기는 눌림 영역 밖(`pointer-events-auto`)에 두어 눌러도 밑의 탭으로 이동하지 않는다.
 // =============================================================================
 
 export interface UnderlineTabItem<V extends string = string> {
@@ -64,7 +65,7 @@ const TAB_BASE_CLASS =
 const TAB_ACTIVE_CLASS = "border-b-2 border-ink pb-0 font-semibold text-ink";
 const TAB_INACTIVE_CLASS = "border-b-0 pb-marker font-medium text-ink-muted hover:text-ink";
 const OVERFLOW_CHEVRON_CLASS =
-  "pointer-events-none absolute inset-y-0 flex items-center text-ink-muted";
+  "pointer-events-auto absolute inset-y-0 z-10 flex w-4 cursor-default select-none items-center justify-center text-ink-muted";
 
 function isKeyboardFocus(target: HTMLElement): boolean {
   try {
@@ -129,6 +130,26 @@ export function UnderlineTabs<V extends string>({
     }
   };
 
+  // 이미 고른 탭이 사용자가 민 스크롤 때문에 흐림 밑에 들어가 있으면, 다시 눌렀을 때
+  // `activeId`가 바뀌지 않아 효과가 다시 돌지 않으므로 여기서 즉시 통째로 보이게 민다(#6528).
+  const handleTabClick = (item: UnderlineTabItem<V>, event: MouseEvent<HTMLAnchorElement>) => {
+    onSelect?.(item.id, event);
+    if (
+      item.id !== activeId ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    const strip = stripRef.current;
+    if (strip === null) return;
+    if (revealStripItem(strip, event.currentTarget)) {
+      syncFade();
+    }
+  };
+
   const renderTab = (item: UnderlineTabItem<V>, role: "main" | "trailing") => {
     const selected = item.id === activeId;
     const attentionText = item.attentionLabel ?? defaultAttentionLabel;
@@ -141,7 +162,7 @@ export function UnderlineTabs<V extends string>({
         data-underline-tab={item.id}
         data-underline-tab-role={role}
         data-testid={item.testId}
-        onClick={onSelect ? (event) => onSelect(item.id, event) : undefined}
+        onClick={(event) => handleTabClick(item, event)}
         className={cn(TAB_BASE_CLASS, selected ? TAB_ACTIVE_CLASS : TAB_INACTIVE_CLASS)}
       >
         {Icon ? <Icon aria-hidden="true" className="size-4 shrink-0" /> : null}
@@ -165,7 +186,7 @@ export function UnderlineTabs<V extends string>({
       aria-label={label}
       data-testid={testId}
       className={cn(
-        "relative min-w-0 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-0 before:h-px before:bg-line",
+        "relative isolate min-w-0 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-0 before:h-px before:bg-line",
         className
       )}
     >
