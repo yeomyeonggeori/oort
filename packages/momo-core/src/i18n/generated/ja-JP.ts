@@ -2462,6 +2462,12 @@ export const catalog: MessageCatalog = {
       "value": "クイック選択"
     }
   ],
+  "scheduled.edit.changeTime": [
+    {
+      "type": 0,
+      "value": "時刻を変更"
+    }
+  ],
   "scheduled.list.soon": [
     {
       "type": 0,
