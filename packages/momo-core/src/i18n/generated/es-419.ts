@@ -2,6 +2,48 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "aiHub.cohosted.promptLaterNote": [
+    {
+      "type": 0,
+      "value": "Puedes conectarlo más tarde desde Resumen o Modelos y claves en AI."
+    }
+  ],
+  "aiHub.tabs.agents": [
+    {
+      "type": 0,
+      "value": "Agentes"
+    }
+  ],
+  "aiHub.tabs.external": [
+    {
+      "type": 0,
+      "value": "Conexiones externas"
+    }
+  ],
+  "aiHub.tabs.modelsAndKeys": [
+    {
+      "type": 0,
+      "value": "Modelos y claves"
+    }
+  ],
+  "aiHub.tabs.myTools": [
+    {
+      "type": 0,
+      "value": "Mis herramientas"
+    }
+  ],
+  "aiHub.tabs.navLabel": [
+    {
+      "type": 0,
+      "value": "Secciones de AI"
+    }
+  ],
+  "aiHub.tabs.overview": [
+    {
+      "type": 0,
+      "value": "Resumen"
+    }
+  ],
   "app.runtimeBadge.desktopTitle": [
     {
       "type": 0,
@@ -2593,28 +2635,6 @@ export const catalog: MessageCatalog = {
       "value": "when"
     }
   ],
-  "scheduled.dialog.presetAria": [
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": " "
-    },
-    {
-      "type": 1,
-      "value": "time"
-    },
-    {
-      "type": 0,
-      "value": ", "
-    },
-    {
-      "type": 1,
-      "value": "date"
-    }
-  ],
   "scheduled.dialog.preview": [
     {
       "type": 0,
@@ -2629,6 +2649,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Horarios rápidos"
+    }
+  ],
+  "scheduled.edit.changeTime": [
+    {
+      "type": 0,
+      "value": "Cambiar hora"
     }
   ],
   "scheduled.list.soon": [
@@ -2765,46 +2791,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "date"
-    }
-  ],
-  "scheduled.time.clock12": [
-    {
-      "type": 1,
-      "value": "hour"
-    },
-    {
-      "type": 0,
-      "value": ":"
-    },
-    {
-      "type": 1,
-      "value": "minute"
-    },
-    {
-      "type": 0,
-      "value": " "
-    },
-    {
-      "type": 5,
-      "value": "meridiem",
-      "options": {
-        "am": {
-          "value": [
-            {
-              "type": 0,
-              "value": "a.m."
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "p.m."
-            }
-          ]
-        }
-      }
     }
   ],
   "scheduled.time.dateShort": [

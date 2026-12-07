@@ -2,6 +2,48 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "aiHub.cohosted.promptLaterNote": [
+    {
+      "type": 0,
+      "value": "若要稍後連線，可在 AI 畫面的「概覽」或「模型與金鑰」中連線。"
+    }
+  ],
+  "aiHub.tabs.agents": [
+    {
+      "type": 0,
+      "value": "代理"
+    }
+  ],
+  "aiHub.tabs.external": [
+    {
+      "type": 0,
+      "value": "外部連線"
+    }
+  ],
+  "aiHub.tabs.modelsAndKeys": [
+    {
+      "type": 0,
+      "value": "模型與金鑰"
+    }
+  ],
+  "aiHub.tabs.myTools": [
+    {
+      "type": 0,
+      "value": "我的工具"
+    }
+  ],
+  "aiHub.tabs.navLabel": [
+    {
+      "type": 0,
+      "value": "AI 分區"
+    }
+  ],
+  "aiHub.tabs.overview": [
+    {
+      "type": 0,
+      "value": "概覽"
+    }
+  ],
   "app.runtimeBadge.desktopTitle": [
     {
       "type": 0,
@@ -2464,28 +2506,6 @@ export const catalog: MessageCatalog = {
       "value": " 排程訊息操作"
     }
   ],
-  "scheduled.dialog.presetAria": [
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": " "
-    },
-    {
-      "type": 1,
-      "value": "time"
-    },
-    {
-      "type": 0,
-      "value": "，"
-    },
-    {
-      "type": 1,
-      "value": "date"
-    }
-  ],
   "scheduled.dialog.preview": [
     {
       "type": 0,
@@ -2504,6 +2524,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "快速時間"
+    }
+  ],
+  "scheduled.edit.changeTime": [
+    {
+      "type": 0,
+      "value": "變更時間"
     }
   ],
   "scheduled.list.soon": [
@@ -2656,42 +2682,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "date"
-    }
-  ],
-  "scheduled.time.clock12": [
-    {
-      "type": 5,
-      "value": "meridiem",
-      "options": {
-        "am": {
-          "value": [
-            {
-              "type": 0,
-              "value": "上午"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "下午"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "type": 1,
-      "value": "hour"
-    },
-    {
-      "type": 0,
-      "value": ":"
-    },
-    {
-      "type": 1,
-      "value": "minute"
     }
   ],
   "scheduled.time.dateShort": [

@@ -1,0 +1,9 @@
+{
+  "aiHub.tabs.navLabel": "AI 分區",
+  "aiHub.tabs.overview": "概覽",
+  "aiHub.tabs.agents": "代理",
+  "aiHub.tabs.modelsAndKeys": "模型與金鑰",
+  "aiHub.tabs.external": "外部連線",
+  "aiHub.tabs.myTools": "我的工具",
+  "aiHub.cohosted.promptLaterNote": "若要稍後連線，可在 AI 畫面的「概覽」或「模型與金鑰」中連線。"
+}

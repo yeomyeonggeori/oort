@@ -11,6 +11,13 @@ export const messageKeys = [
   "activity.empty.mineHeadline",
   "activity.header.description",
   "activity.header.title",
+  "aiHub.cohosted.promptLaterNote",
+  "aiHub.tabs.agents",
+  "aiHub.tabs.external",
+  "aiHub.tabs.modelsAndKeys",
+  "aiHub.tabs.myTools",
+  "aiHub.tabs.navLabel",
+  "aiHub.tabs.overview",
   "app.runtimeBadge.desktopTitle",
   "app.runtimeBadge.webTitle",
   "app.shortcutHelp.change",
@@ -3500,7 +3507,6 @@ export const messageKeys = [
   "scheduled.dialog.errInvalid",
   "scheduled.dialog.errSoon",
   "scheduled.dialog.offline",
-  "scheduled.dialog.presetAria",
   "scheduled.dialog.preview",
   "scheduled.dialog.quickPresets",
   "scheduled.dialog.saving",
@@ -3525,6 +3531,7 @@ export const messageKeys = [
   "scheduled.disabled.unavailableReason",
   "scheduled.dm.conversationLabel",
   "scheduled.edit.attachNote",
+  "scheduled.edit.changeTime",
   "scheduled.edit.commit",
   "scheduled.edit.title",
   "scheduled.empty.action",
@@ -5185,6 +5192,13 @@ export const argumentSpecs = {
   "activity.empty.mineHeadline": {},
   "activity.header.description": {},
   "activity.header.title": {},
+  "aiHub.cohosted.promptLaterNote": {},
+  "aiHub.tabs.agents": {},
+  "aiHub.tabs.external": {},
+  "aiHub.tabs.modelsAndKeys": {},
+  "aiHub.tabs.myTools": {},
+  "aiHub.tabs.navLabel": {},
+  "aiHub.tabs.overview": {},
   "app.runtimeBadge.desktopTitle": {},
   "app.runtimeBadge.webTitle": {},
   "app.shortcutHelp.change": {},
@@ -9863,11 +9877,6 @@ export const argumentSpecs = {
   "scheduled.dialog.errInvalid": {},
   "scheduled.dialog.errSoon": {},
   "scheduled.dialog.offline": {},
-  "scheduled.dialog.presetAria": {
-    "date": "string",
-    "label": "string",
-    "time": "string"
-  },
   "scheduled.dialog.preview": {
     "when": "string"
   },
@@ -9897,6 +9906,7 @@ export const argumentSpecs = {
     "name": "string"
   },
   "scheduled.edit.attachNote": {},
+  "scheduled.edit.changeTime": {},
   "scheduled.edit.commit": {},
   "scheduled.edit.title": {},
   "scheduled.empty.action": {},
@@ -12404,6 +12414,13 @@ export interface MessageArgs {
   "activity.empty.mineHeadline": Record<string, never>;
   "activity.header.description": Record<string, never>;
   "activity.header.title": Record<string, never>;
+  "aiHub.cohosted.promptLaterNote": Record<string, never>;
+  "aiHub.tabs.agents": Record<string, never>;
+  "aiHub.tabs.external": Record<string, never>;
+  "aiHub.tabs.modelsAndKeys": Record<string, never>;
+  "aiHub.tabs.myTools": Record<string, never>;
+  "aiHub.tabs.navLabel": Record<string, never>;
+  "aiHub.tabs.overview": Record<string, never>;
   "app.runtimeBadge.desktopTitle": Record<string, never>;
   "app.runtimeBadge.webTitle": Record<string, never>;
   "app.shortcutHelp.change": Record<string, never>;
@@ -15893,7 +15910,6 @@ export interface MessageArgs {
   "scheduled.dialog.errInvalid": Record<string, never>;
   "scheduled.dialog.errSoon": Record<string, never>;
   "scheduled.dialog.offline": Record<string, never>;
-  "scheduled.dialog.presetAria": { date: string; label: string; time: string };
   "scheduled.dialog.preview": { when: string };
   "scheduled.dialog.quickPresets": Record<string, never>;
   "scheduled.dialog.saving": Record<string, never>;
@@ -15918,6 +15934,7 @@ export interface MessageArgs {
   "scheduled.disabled.unavailableReason": Record<string, never>;
   "scheduled.dm.conversationLabel": { josa: string; name: string };
   "scheduled.edit.attachNote": Record<string, never>;
+  "scheduled.edit.changeTime": Record<string, never>;
   "scheduled.edit.commit": Record<string, never>;
   "scheduled.edit.title": Record<string, never>;
   "scheduled.empty.action": Record<string, never>;

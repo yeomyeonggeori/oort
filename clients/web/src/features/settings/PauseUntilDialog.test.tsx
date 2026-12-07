@@ -1,15 +1,18 @@
 // @vitest-environment jsdom
 
-import { act, createElement, type ComponentProps } from "react";
+import { act, createElement, useState, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { customPauseUntil } from "@momo/core/features/presence/pauseUntil";
+import { formatCalendarTimeSlot } from "@momo/core/lib/calendar";
 import { PauseUntilDialog } from "./PauseUntilDialog";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
-import type { AppLocale } from "@/i18n/localeStore";
+import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
 
 // 한국어 문구를 단정하는 시험이라 한국어 언어 객체로 감싼다(감싸지 않으면 번들된 영어로 그려진다).
 let koLocale: AppLocale;
+let enLocale: AppLocale;
 
 // 시험 시계는 **로컬 시계 생성자**로 만든다. 서버가 아니라 이 기기의 달력으로 세는 계약이라
 // 에폭 상수를 박으면 시간대가 다른 곳에서만 붉어진다(웹 vitest 는 TZ 를 고정하지만 이 시험은
@@ -31,6 +34,14 @@ let mountedHost: HTMLElement | null = null;
 
 beforeAll(async () => {
   koLocale = await koreanLocale();
+  enLocale = await createAppLocale(
+    {
+      readPreference: () => "en-US",
+      writePreference: () => undefined,
+      readDevice: () => ({ languages: ["en-US"], timeZone: "Asia/Seoul" }),
+    },
+    { applyLang: () => undefined }
+  );
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
 });
 
@@ -100,8 +111,11 @@ const q = <T extends HTMLElement>(testId: string) =>
   document.querySelector(`[data-testid="${testId}"]`) as T | null;
 
 const trigger = () => q<HTMLButtonElement>("pause-until-select")!;
-const listbox = () => document.querySelector<HTMLElement>('[role="listbox"]');
-const optionEls = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+const listbox = () =>
+  document.querySelector<HTMLElement>(
+    '[role="listbox"]:not([data-testid="pause-until-custom-time-list"])'
+  );
+const optionEls = () => [...(listbox()?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
 
 function openList() {
   if (listbox()) return;
@@ -327,14 +341,37 @@ describe("PauseUntilDialog 확인", () => {
   });
 });
 
+function pickDay(dateKey: string) {
+  const btn = q<HTMLButtonElement>(`pause-until-custom-day-${dateKey}`)!;
+  act(() => {
+    btn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+}
+
+const koTime = (hour: number, minute: number) =>
+  formatCalendarTimeSlot(
+    hour,
+    minute,
+    koLocale.service.context.formatLocale,
+    koLocale.service.context.hourCycle
+  );
+
 describe("PauseUntilDialog 직접 고르기", () => {
-  it("고르면 한 시간 뒤가 채워진 날짜·시간 칸이 서고, 다른 선택에서는 접힌다", () => {
+  it("고르면 한 시간 뒤가 채워진 달력·시각 부품이 서고, 다른 선택에서는 접힌다", () => {
     mount();
     expect(q("pause-until-custom-date")).toBeNull();
     choose("custom");
-    expect(q<HTMLInputElement>("pause-until-custom-date")!.value).toBe("2026-10-16");
-    expect(q<HTMLInputElement>("pause-until-custom-time")!.value).toBe("22:07");
-    expect(q<HTMLInputElement>("pause-until-custom-date")!.min).toBe("2026-10-16");
+    const dialog = q("pause-until-dialog")!;
+    expect(dialog.querySelectorAll('input[type="date"], input[type="time"]')).toHaveLength(0);
+    expect(dialog.className).toContain("max-w-pane-calendar");
+    expect(dialog.className).toContain("overflow-hidden");
+    expect(q("pause-until-dialog-body")!.className).toContain("overflow-y-auto");
+    expect(q("pause-until-dialog-footer")!.className).toContain("shrink-0");
+    expect(q("pause-until-custom-date")!.getAttribute("data-value")).toBe("2026-10-16");
+    expect(q<HTMLInputElement>("pause-until-custom-time")!.getAttribute("data-value")).toBe("22:07");
+    expect(q<HTMLInputElement>("pause-until-custom-time")!.value).toBe(koTime(22, 7));
+    expect(q<HTMLButtonElement>("pause-until-custom-day-2026-10-15")!.disabled).toBe(true);
+    expect(q<HTMLButtonElement>("pause-until-custom-day-2026-10-16")!.disabled).toBe(false);
     choose("1h");
     expect(q("pause-until-custom-date")).toBeNull();
   });
@@ -342,15 +379,15 @@ describe("PauseUntilDialog 직접 고르기", () => {
   it("자정을 넘는 한 시간 뒤면 날짜도 함께 넘어간다", () => {
     mount({ nowMs: at(16, 23, 30) });
     choose("custom");
-    expect(q<HTMLInputElement>("pause-until-custom-date")!.value).toBe("2026-10-17");
-    expect(q<HTMLInputElement>("pause-until-custom-time")!.value).toBe("00:30");
+    expect(q("pause-until-custom-date")!.getAttribute("data-value")).toBe("2026-10-17");
+    expect(q<HTMLInputElement>("pause-until-custom-time")!.getAttribute("data-value")).toBe("00:30");
   });
 
   it("날짜와 시간을 고쳐 확인하면 그 시각을 올린다", async () => {
     const onConfirm = vi.fn();
     mount({ onConfirm });
     choose("custom");
-    type("pause-until-custom-date", "2026-10-17");
+    pickDay("2026-10-17");
     type("pause-until-custom-time", "21:30");
     await click("pause-until-confirm");
     expect(onConfirm).toHaveBeenCalledWith(at(17, 21, 30));
@@ -361,13 +398,14 @@ describe("PauseUntilDialog 직접 고르기", () => {
     const onConfirm = vi.fn();
     mount({ onConfirm });
     choose("custom");
-    type("pause-until-custom-date", "2026-10-16");
+    pickDay("2026-10-16");
     type("pause-until-custom-time", "21:00");
     await click("pause-until-confirm");
     expect(onConfirm).not.toHaveBeenCalled();
     const alert = q("pause-until-custom-error")!;
     expect(alert.getAttribute("role")).toBe("alert");
     expect(alert.textContent).toBe("지난 시각은 고를 수 없어요. 다른 시각을 고르세요.");
+    expect(q("pause-until-custom-time")!.className).toContain("border-danger");
   });
 
   it("비어 있거나 읽을 수 없는 칸은 확인하라고 말한다", async () => {
@@ -388,6 +426,168 @@ describe("PauseUntilDialog 직접 고르기", () => {
     expect(q("pause-until-custom-error")).not.toBeNull();
     type("pause-until-custom-time", "23:00");
     expect(q("pause-until-custom-error")).toBeNull();
+  });
+
+  it("범위 밖 날(어제)과 시각(오늘 21:00)은 흐리고 고를 수 없다 (#6567)", () => {
+    mount();
+    choose("custom");
+    const yesterday = q<HTMLButtonElement>("pause-until-custom-day-2026-10-15")!;
+    expect(yesterday.disabled).toBe(true);
+    expect(yesterday.className).toContain("disabled:opacity-50");
+    pickDay("2026-10-15");
+    expect(q("pause-until-custom-date")!.getAttribute("data-value")).toBe("2026-10-16");
+    expect(q<HTMLButtonElement>("pause-until-custom-prev-month")!.disabled).toBe(true);
+    expect(q<HTMLButtonElement>("pause-until-custom-time-option-21:00")!.disabled).toBe(true);
+    expect(q<HTMLButtonElement>("pause-until-custom-time-option-21:30")!.disabled).toBe(false);
+  });
+
+  it("전후 같은 입력 표본으로 대조해도 허용 · 오류 문장 · 제출 값이 동일하다 (#6567)", async () => {
+    const samples: ReadonlyArray<{
+      label: string;
+      day: string;
+      time: string;
+      expectedError: string | null;
+    }> = [
+      { label: "빈 시각", day: "2026-10-16", time: "", expectedError: "날짜와 시각을 확인하세요." },
+      { label: "형식 오류", day: "2026-10-16", time: "25:00", expectedError: "날짜와 시각을 확인하세요." },
+      { label: "정확히 지금(<= nowMs)", day: "2026-10-16", time: "21:07", expectedError: "지난 시각은 고를 수 없어요. 다른 시각을 고르세요." },
+      { label: "오늘 분 단위 미래", day: "2026-10-16", time: "22:17", expectedError: null },
+      { label: "미래 날 시각", day: "2026-10-18", time: "08:45", expectedError: null },
+    ];
+
+    for (const sample of samples) {
+      const onConfirm = vi.fn();
+      mount({ onConfirm });
+      choose("custom");
+      pickDay(sample.day);
+      type("pause-until-custom-time", sample.time);
+      await click("pause-until-confirm");
+
+      const expected = customPauseUntil(sample.day, sample.time, FRI_2107);
+      if (sample.expectedError !== null) {
+        expect(expected.ok, sample.label).toBe(false);
+        expect(onConfirm, sample.label).not.toHaveBeenCalled();
+        expect(q("pause-until-custom-error")!.textContent, sample.label).toBe(sample.expectedError);
+      } else {
+        expect(expected.ok, sample.label).toBe(true);
+        if (expected.ok) {
+          expect(onConfirm, sample.label).toHaveBeenCalledWith(expected.atMs);
+        }
+        expect(q("pause-until-custom-error"), sample.label).toBeNull();
+      }
+      unmount();
+    }
+  });
+
+  it("키보드만으로 끝낸다: ← → ↑ ↓ · PageUp / PageDown → Tab 시각 칸 → Tab 확인 단추 → Enter (#6567)", async () => {
+    const onConfirm = vi.fn();
+    mount({ onConfirm });
+    choose("custom");
+
+    const startDay = q<HTMLButtonElement>("pause-until-custom-day-2026-10-16")!;
+    act(() => {
+      startDay.focus();
+    });
+    expect(document.activeElement).toBe(startDay);
+
+    const key = (k: string) =>
+      act(() => {
+        document.activeElement?.dispatchEvent(
+          new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true })
+        );
+      });
+
+    key("ArrowRight");
+    expect(document.activeElement).toBe(q("pause-until-custom-day-2026-10-17"));
+    key("ArrowDown");
+    expect(document.activeElement).toBe(q("pause-until-custom-day-2026-10-24"));
+    key("ArrowUp");
+    expect(document.activeElement).toBe(q("pause-until-custom-day-2026-10-17"));
+    key("PageDown");
+    expect(document.activeElement).toBe(q("pause-until-custom-day-2026-11-17"));
+    key("PageUp");
+    expect(document.activeElement).toBe(q("pause-until-custom-day-2026-10-17"));
+    key("ArrowLeft");
+    expect(document.activeElement).toBe(q("pause-until-custom-day-2026-10-16"));
+    key("ArrowRight");
+    expect(document.activeElement).toBe(q("pause-until-custom-day-2026-10-17"));
+
+    const tabbables = [
+      ...q("pause-until-dialog")!.querySelectorAll<HTMLElement>(
+        'button:not(:disabled):not([tabindex="-1"]), input:not(:disabled):not([tabindex="-1"])'
+      ),
+    ];
+    const fromSelected = tabbables.slice(tabbables.indexOf(document.activeElement as HTMLElement));
+    expect(fromSelected.map((el) => el.getAttribute("data-testid"))).toEqual([
+      "pause-until-custom-day-2026-10-17",
+      "pause-until-custom-time",
+      "pause-until-cancel",
+      "pause-until-confirm",
+    ]);
+
+    const timeEl = q<HTMLInputElement>("pause-until-custom-time")!;
+    act(() => {
+      timeEl.focus();
+    });
+    expect(timeEl.value).toBe("22:07");
+    key("ArrowDown");
+    expect(timeEl.value).toBe("22:30");
+
+    await act(async () => {
+      timeEl.closest("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(onConfirm).toHaveBeenCalledWith(at(17, 22, 30));
+  });
+
+  it("Esc는 상자를 닫고 연 단추로 초점을 돌려준다 (#6567)", async () => {
+    const opener = document.createElement("button");
+    document.body.append(opener);
+
+    function Host() {
+      const [open, setOpen] = useState(true);
+      return createElement(PauseUntilDialog, {
+        ...baseProps({ opener }),
+        open,
+        onOpenChange: setOpen,
+      });
+    }
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    mountedHost = host;
+    mountedRoot = createRoot(host);
+    act(() => {
+      mountedRoot?.render(createElement(LocaleProvider, { locale: koLocale, children: createElement(Host) }));
+    });
+
+    await act(async () => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+      );
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(q("pause-until-dialog")).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  it("영어 화면에서는 달력 · 요일 · 시각 글자가 기기 언어 Intl에서 나온다 (#6567)", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mountedHost = host;
+    mountedRoot = createRoot(host);
+    act(() => {
+      mountedRoot?.render(
+        createElement(LocaleProvider, { locale: enLocale, children: createElement(PauseUntilDialog, baseProps()) })
+      );
+    });
+    choose("custom");
+    const heading = q("pause-until-custom-month-heading")!.textContent ?? "";
+    expect(heading).toContain("October");
+    expect(heading).not.toMatch(/[가-힣]/);
+    expect(q<HTMLInputElement>("pause-until-custom-time")!.value).toBe("10:07 PM");
   });
 });
 
