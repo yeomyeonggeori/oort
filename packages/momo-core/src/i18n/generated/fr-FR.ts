@@ -2641,6 +2641,12 @@ export const catalog: MessageCatalog = {
       "value": "Horaires rapides"
     }
   ],
+  "scheduled.edit.changeTime": [
+    {
+      "type": 0,
+      "value": "Modifier l'heure"
+    }
+  ],
   "scheduled.list.soon": [
     {
       "type": 0,

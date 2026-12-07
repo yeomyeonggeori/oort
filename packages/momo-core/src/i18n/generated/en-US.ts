@@ -28342,6 +28342,12 @@ export const catalog: MessageCatalog = {
       "value": "Attachments can't be changed. To change them, delete this and schedule it again."
     }
   ],
+  "scheduled.edit.changeTime": [
+    {
+      "type": 0,
+      "value": "Change time"
+    }
+  ],
   "scheduled.edit.commit": [
     {
       "type": 0,
@@ -38642,83 +38648,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " min"
-    }
-  ],
-  "timeline.memberPanel.groupAgents": [
-    {
-      "type": 0,
-      "value": "Agents "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupOffline": [
-    {
-      "type": 0,
-      "value": "Offline "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupOnline": [
-    {
-      "type": 0,
-      "value": "Online "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupOtherAgents": [
-    {
-      "type": 0,
-      "value": "Other agents "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupPeople": [
-    {
-      "type": 0,
-      "value": "Presence unknown "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupSuspended": [
-    {
-      "type": 0,
-      "value": "Access suspended "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupWorking": [
-    {
-      "type": 0,
-      "value": "Working agents "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
     }
   ],
   "timeline.memberPanel.headingAgents": [

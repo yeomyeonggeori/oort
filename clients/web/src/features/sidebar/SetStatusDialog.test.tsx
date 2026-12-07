@@ -9,18 +9,21 @@ import {
   CUSTOM_STATUS_PRESETS,
   CUSTOM_STATUS_SAVING_LABEL_KEY,
   CUSTOM_STATUS_TEXT_PLACEHOLDER_KEY,
+  customExpiryAtMs,
   customStatusFailureKey,
 } from "@momo/core/features/presence/customStatus";
+import { formatCalendarTimeSlot } from "@momo/core/lib/calendar";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { SetStatusDialog } from "./SetStatusDialog";
 import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
 import { createMessageCopy } from "@momo/core/testkit";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
-import type { AppLocale } from "@/i18n/localeStore";
+import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
 
 // 한국어 문구를 단정하는 시험이라 한국어 언어 객체로 감싼다(감싸지 않으면 번들된 영어로 그려진다).
 let koLocale: AppLocale;
+let enLocale: AppLocale;
 
 // 낱말은 사전에 있다(#6045). 시험은 한국어 생성물로 풀어 예전과 같은 문장을 그대로 단정한다.
 const koCopy = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
@@ -54,6 +57,14 @@ let mountedHost: HTMLElement | null = null;
 
 beforeAll(async () => {
   koLocale = await koreanLocale();
+  enLocale = await createAppLocale(
+    {
+      readPreference: () => "en-US",
+      writePreference: () => undefined,
+      readDevice: () => ({ languages: ["en-US"], timeZone: "Asia/Seoul" }),
+    },
+    { applyLang: () => undefined }
+  );
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
 });
 
@@ -144,7 +155,11 @@ function BoundDialog({ nowMs = NOW }: { nowMs?: number }) {
   });
 }
 
-function mountDialog(selfMember: RosterMember = rosterMember()): QueryClient {
+function mountDialog(
+  selfMember: RosterMember = rosterMember(),
+  nowMs: number = NOW,
+  locale: AppLocale = koLocale
+): QueryClient {
   const client = new QueryClient({
     defaultOptions: {
       queries: { retry: false, staleTime: Infinity },
@@ -162,10 +177,10 @@ function mountDialog(selfMember: RosterMember = rosterMember()): QueryClient {
     createElement(
       SessionProvider,
       { value: sessionValue() },
-      createElement(BoundDialog)
+      createElement(BoundDialog, { nowMs })
     )
   );
-  act(() => mountedRoot?.render(createElement(LocaleProvider, { locale: koLocale, children: tree })));
+  act(() => mountedRoot?.render(createElement(LocaleProvider, { locale, children: tree })));
   return client;
 }
 
@@ -595,5 +610,283 @@ describe("SetStatusDialog 이모지 칸은 글 칸 안 왼쪽의 팝오버다 (#
         document.querySelector('[data-testid="set-status-text"]')
       )
     );
+  });
+});
+
+const statusAt = (day: number, hour: number, minute = 0) =>
+  new Date(2026, 9, day, hour, minute, 0, 0).getTime();
+const STATUS_NOW = statusAt(22, 14, 30);
+
+function pickStatusDay(dateKey: string) {
+  const button = document.querySelector<HTMLButtonElement>(
+    `[data-testid="set-status-custom-day-${dateKey}"]`
+  )!;
+  act(() => {
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+}
+
+function setStatusTimeInput(value: string) {
+  const input = document.querySelector<HTMLInputElement>('[data-testid="set-status-custom-time"]')!;
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+  act(() => {
+    setter?.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+describe("SetStatusDialog 시각 고르기는 공용 달력 · 30분 시각 목록이다 (#6567)", () => {
+  it("시각 고르기 선택 시 네이티브 date/time은 0개이고 범위 밖 날·시각은 흐리고 고를 수 없다", () => {
+    mountDialog(rosterMember(), STATUS_NOW);
+    chooseExpiry("custom");
+    const dialog = document.querySelector<HTMLElement>('[data-testid="set-status-dialog"]')!;
+    expect(dialog.querySelectorAll('input[type="date"], input[type="time"]')).toHaveLength(0);
+    expect(dialog.className).toContain("max-w-pane-calendar");
+    expect(dialog.className).toContain("overflow-hidden");
+    expect(
+      document.querySelector('[data-testid="set-status-dialog-body"]')?.className
+    ).toContain("overflow-y-auto");
+    expect(
+      document.querySelector('[data-testid="set-status-dialog-footer"]')?.className
+    ).toContain("shrink-0");
+
+    expect(
+      document.querySelector('[data-testid="set-status-custom-date"]')?.getAttribute("data-value")
+    ).toBe("2026-10-22");
+    const timeEl = document.querySelector<HTMLInputElement>('[data-testid="set-status-custom-time"]')!;
+    expect(timeEl.getAttribute("data-value")).toBe("15:30");
+    expect(timeEl.value).toBe(
+      formatCalendarTimeSlot(
+        15,
+        30,
+        koLocale.service.context.formatLocale,
+        koLocale.service.context.hourCycle
+      )
+    );
+
+    const yesterday = document.querySelector<HTMLButtonElement>(
+      '[data-testid="set-status-custom-day-2026-10-21"]'
+    )!;
+    expect(yesterday.disabled).toBe(true);
+    expect(yesterday.className).toContain("disabled:opacity-50");
+    pickStatusDay("2026-10-21");
+    expect(
+      document.querySelector('[data-testid="set-status-custom-date"]')?.getAttribute("data-value")
+    ).toBe("2026-10-22");
+
+    // 상태 만료는 `custom < now`만 거절하므로 14:00은 잠기고 14:30은 열린다.
+    expect(
+      document.querySelector<HTMLButtonElement>('[data-testid="set-status-custom-time-option-14:00"]')!
+        .disabled
+    ).toBe(true);
+    expect(
+      document.querySelector<HTMLButtonElement>('[data-testid="set-status-custom-time-option-14:30"]')!
+        .disabled
+    ).toBe(false);
+  });
+
+  it("전후 같은 입력 표본으로 대조해도 허용 · 오류 문장 · 제출 값이 동일하다", async () => {
+    const samples: ReadonlyArray<{
+      label: string;
+      day: string;
+      time: string;
+      expectedError: string | null;
+    }> = [
+      { label: "빈 시각", day: "2026-10-22", time: "", expectedError: "날짜와 시간을 확인하세요." },
+      { label: "형식 오류", day: "2026-10-22", time: "25:99", expectedError: "날짜와 시간을 확인하세요." },
+      {
+        label: "지난 시각(< now)",
+        day: "2026-10-22",
+        time: "14:00",
+        expectedError: "지난 시각은 고를 수 없습니다. 다른 시각을 고르세요.",
+      },
+      { label: "정확히 지금(=== now 허용)", day: "2026-10-22", time: "14:30", expectedError: null },
+      { label: "분 단위 미래 시각", day: "2026-10-22", time: "16:17", expectedError: null },
+      { label: "미래 날 시각", day: "2026-10-25", time: "09:45", expectedError: null },
+    ];
+
+    for (const sample of samples) {
+      setPresenceStatus.mockClear();
+      mountDialog(rosterMember(), STATUS_NOW);
+      typeText("집중 중");
+      chooseExpiry("custom");
+      pickStatusDay(sample.day);
+      setStatusTimeInput(sample.time);
+      await clickTestId("set-status-save");
+
+      const expectedAtMs = customExpiryAtMs(sample.day, sample.time);
+      if (sample.expectedError !== null) {
+        expect(setPresenceStatus, sample.label).not.toHaveBeenCalled();
+        const alert = document.querySelector<HTMLElement>('[data-testid="set-status-custom-error"]')!;
+        expect(alert.getAttribute("role"), sample.label).toBe("alert");
+        expect(alert.textContent, sample.label).toBe(sample.expectedError);
+        expect(
+          document.querySelector('[data-testid="set-status-custom-time"]')?.className,
+          sample.label
+        ).toContain("border-danger");
+      } else {
+        await vi.waitFor(() => expect(setPresenceStatus, sample.label).toHaveBeenCalledTimes(1));
+        expect(setPresenceStatus, sample.label).toHaveBeenCalledWith(WS, {
+          status: "auto",
+          statusEmoji: null,
+          statusText: "집중 중",
+          statusExpiresAtMs: expectedAtMs,
+        });
+      }
+
+      act(() => mountedRoot?.unmount());
+      mountedRoot = null;
+      mountedHost?.remove();
+      mountedHost = null;
+    }
+  });
+
+  it("키보드만으로 끝낸다: ← → ↑ ↓ · PageUp / PageDown → Tab 시각 칸 → Tab 저장 단추 → Enter", async () => {
+    mountDialog(rosterMember(), STATUS_NOW);
+    typeText("집중 중");
+    chooseExpiry("custom");
+
+    const startDay = document.querySelector<HTMLButtonElement>(
+      '[data-testid="set-status-custom-day-2026-10-22"]'
+    )!;
+    act(() => {
+      startDay.focus();
+    });
+    expect(document.activeElement).toBe(startDay);
+
+    const key = (k: string) =>
+      act(() => {
+        document.activeElement?.dispatchEvent(
+          new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true })
+        );
+      });
+
+    key("ArrowRight");
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-testid="set-status-custom-day-2026-10-23"]')
+    );
+    key("ArrowDown");
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-testid="set-status-custom-day-2026-10-30"]')
+    );
+    key("ArrowUp");
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-testid="set-status-custom-day-2026-10-23"]')
+    );
+    key("PageDown");
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-testid="set-status-custom-day-2026-11-23"]')
+    );
+    key("PageUp");
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-testid="set-status-custom-day-2026-10-23"]')
+    );
+    key("ArrowLeft");
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-testid="set-status-custom-day-2026-10-22"]')
+    );
+    key("ArrowRight");
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-testid="set-status-custom-day-2026-10-23"]')
+    );
+
+    const tabbables = [
+      ...document
+        .querySelector('[data-testid="set-status-dialog"]')!
+        .querySelectorAll<HTMLElement>(
+          'button:not(:disabled):not([tabindex="-1"]), input:not(:disabled):not([tabindex="-1"])'
+        ),
+    ];
+    const fromSelected = tabbables.slice(tabbables.indexOf(document.activeElement as HTMLElement));
+    expect(fromSelected.map((el) => el.getAttribute("data-testid"))).toEqual([
+      "set-status-custom-day-2026-10-23",
+      "set-status-custom-time",
+      "set-status-cancel",
+      "set-status-save",
+    ]);
+
+    const timeEl = document.querySelector<HTMLInputElement>('[data-testid="set-status-custom-time"]')!;
+    act(() => {
+      timeEl.focus();
+    });
+    expect(timeEl.value).toBe("15:30");
+    key("ArrowDown");
+    expect(timeEl.value).toBe("16:00");
+
+    await act(async () => {
+      timeEl.closest("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await vi.waitFor(() => expect(setPresenceStatus).toHaveBeenCalledTimes(1));
+    expect(setPresenceStatus).toHaveBeenCalledWith(WS, {
+      status: "auto",
+      statusEmoji: null,
+      statusText: "집중 중",
+      statusExpiresAtMs: statusAt(23, 16, 0),
+    });
+  });
+
+  it("Esc는 상자를 닫고 연 단추로 초점을 돌려준다", async () => {
+    const opener = document.createElement("button");
+    document.body.append(opener);
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    client.setQueryData(["roster", WS], [rosterMember()]);
+
+    function Host() {
+      const [open, setOpen] = useState(true);
+      return createElement(SetStatusDialog, {
+        open,
+        onOpenChange: setOpen,
+        workspaceId: WS,
+        selfMemberId: MEMBER_ID,
+        selfMember: rosterMember(),
+        opener,
+        nowMs: STATUS_NOW,
+      });
+    }
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    mountedHost = host;
+    mountedRoot = createRoot(host);
+    act(() => {
+      mountedRoot?.render(
+        createElement(
+          LocaleProvider,
+          {
+            locale: koLocale,
+            children: createElement(
+              QueryClientProvider,
+              { client },
+              createElement(SessionProvider, { value: sessionValue() }, createElement(Host))
+            ),
+          }
+        )
+      );
+    });
+
+    await act(async () => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+      );
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(document.querySelector('[data-testid="set-status-dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  it("영어 화면에서는 달력 · 요일 · 시각 글자가 기기 언어 Intl에서 나온다", () => {
+    mountDialog(rosterMember(), STATUS_NOW, enLocale);
+    chooseExpiry("custom");
+    const heading =
+      document.querySelector('[data-testid="set-status-custom-month-heading"]')?.textContent ?? "";
+    expect(heading).toContain("October");
+    expect(heading).not.toMatch(/[가-힣]/);
+    const timeEl = document.querySelector<HTMLInputElement>('[data-testid="set-status-custom-time"]')!;
+    expect(timeEl.value).toBe("3:30 PM");
   });
 });

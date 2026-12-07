@@ -82,6 +82,7 @@
   "scheduled.review.when": "{when}에 보내려던 예약이에요",
   "scheduled.edit.title": "예약한 메시지 고치기",
   "scheduled.edit.attachNote": "첨부는 바꿀 수 없어요. 바꾸려면 지우고 다시 예약해 주세요.",
+  "scheduled.edit.changeTime": "시각 바꾸기",
   "scheduled.edit.commit": "저장하기",
   "scheduled.delete.title": "예약을 지울까요?",
   "scheduled.delete.body": "지우면 이 메시지는 보내지 않아요. 되돌릴 수 없어요.",
