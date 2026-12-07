@@ -82,6 +82,7 @@
   "scheduled.review.when": "It was set to send {when}",
   "scheduled.edit.title": "Edit scheduled message",
   "scheduled.edit.attachNote": "Attachments can't be changed. To change them, delete this and schedule it again.",
+  "scheduled.edit.changeTime": "Change time",
   "scheduled.edit.commit": "Save changes",
   "scheduled.delete.title": "Delete this scheduled message?",
   "scheduled.delete.body": "It won't be sent. This can't be undone.",

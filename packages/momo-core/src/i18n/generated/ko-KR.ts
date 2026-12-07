@@ -25157,6 +25157,12 @@ export const catalog: MessageCatalog = {
       "value": "첨부는 바꿀 수 없어요. 바꾸려면 지우고 다시 예약해 주세요."
     }
   ],
+  "scheduled.edit.changeTime": [
+    {
+      "type": 0,
+      "value": "시각 바꾸기"
+    }
+  ],
   "scheduled.edit.commit": [
     {
       "type": 0,

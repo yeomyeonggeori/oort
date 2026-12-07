@@ -196,6 +196,7 @@ export const SCHEDULED_COPY = {
   edit: {
     title: "scheduled.edit.title",
     attachNote: "scheduled.edit.attachNote",
+    changeTime: "scheduled.edit.changeTime",
     commit: "scheduled.edit.commit",
     saving: "common.state.saving",
   },

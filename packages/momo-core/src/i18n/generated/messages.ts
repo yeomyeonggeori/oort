@@ -3393,6 +3393,7 @@ export const messageKeys = [
   "scheduled.disabled.unavailableReason",
   "scheduled.dm.conversationLabel",
   "scheduled.edit.attachNote",
+  "scheduled.edit.changeTime",
   "scheduled.edit.commit",
   "scheduled.edit.title",
   "scheduled.empty.action",
@@ -9615,6 +9616,7 @@ export const argumentSpecs = {
     "name": "string"
   },
   "scheduled.edit.attachNote": {},
+  "scheduled.edit.changeTime": {},
   "scheduled.edit.commit": {},
   "scheduled.edit.title": {},
   "scheduled.empty.action": {},
@@ -15524,6 +15526,7 @@ export interface MessageArgs {
   "scheduled.disabled.unavailableReason": Record<string, never>;
   "scheduled.dm.conversationLabel": { josa: string; name: string };
   "scheduled.edit.attachNote": Record<string, never>;
+  "scheduled.edit.changeTime": Record<string, never>;
   "scheduled.edit.commit": Record<string, never>;
   "scheduled.edit.title": Record<string, never>;
   "scheduled.empty.action": Record<string, never>;

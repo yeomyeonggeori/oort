@@ -27420,6 +27420,12 @@ export const catalog: MessageCatalog = {
       "value": "Attachments can't be changed. To change them, delete this and schedule it again."
     }
   ],
+  "scheduled.edit.changeTime": [
+    {
+      "type": 0,
+      "value": "Change time"
+    }
+  ],
   "scheduled.edit.commit": [
     {
       "type": 0,

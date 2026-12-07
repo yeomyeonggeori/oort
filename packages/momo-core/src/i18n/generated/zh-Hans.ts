@@ -1602,6 +1602,12 @@ export const catalog: MessageCatalog = {
       "value": "快捷时间"
     }
   ],
+  "scheduled.edit.changeTime": [
+    {
+      "type": 0,
+      "value": "更改时间"
+    }
+  ],
   "scheduled.list.soon": [
     {
       "type": 0,
