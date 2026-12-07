@@ -629,6 +629,14 @@
    * 값이고 `--spacing-action-band`(240)와 숫자만 같다(뜻이 달라 이름을 따로 둔다). 좁은 창에서는 판이 가용 폭에서
    * 멈춘다(`max-w-menu-available`). */
   --spacing-menu-wide: 240px;
+  /* 예약 보내기 메뉴 판과 두 줄 프리셋 행, 막힌 까닭 툴팁, 입력창 위 띠 (시안 7 D5 · D6 · D8, #6586).
+   * 272는 두 줄 프리셋(이름 / 시각 · 날짜)과 앞 아이콘을 말줄임 없이 담는 메뉴 폭이고, 44는 두 줄 항목(text-label 20 +
+   * text-meta 18 + 숨 6)의 높이, 228은 막힌 까닭 툴팁이 판 가장자리까지 뻗지 않도록 어절로 접히는 가로 상한, 36은
+   * 입력창 위 띠(28px 보조 단추 + 위아래 4)의 높이다. 모두 리듬 단계(4의 배수 0~32) 밖의 시안 확정 값이라 이름을 둔다. */
+  --spacing-menu-schedule: 272px;
+  --spacing-menu-two-line: 44px;
+  --spacing-tooltip-reason: 228px;
+  --spacing-composer-banner: 36px;
   --spacing-pane: 320px; /* thread panel, command list */
   --spacing-pane-md: 512px; /* the overlay measure: dialog panel, ⌘K palette */
   /* 달력과 30분 시각 목록을 나란히 싣는 대화 상자 폭 (시안 7 D7 · #6492). 안쪽 24 × 2 = 48과
@@ -3200,6 +3208,15 @@
     left: calc(var(--tooltip-x, 0) * 1px);
     top: calc(var(--tooltip-y, 0) * 1px);
     margin-inline: 0;
+  }
+
+  /* 막힌 까닭 툴팁(#6586, 시안 7 D6 답 가): 면(`--muted-soft`)은 그대로 두고 폭 228 안에서 어절로 줄바꿈한다.
+   * 아래 `[data-capped]`가 뒤에 오므로 판이 228보다 더 좁으면 판 폭으로 한 번 더 줄어든다. */
+  &[data-max-width="reason"] {
+    inline-size: max-content;
+    max-inline-size: var(--spacing-tooltip-reason);
+    white-space: normal;
+    word-break: keep-all;
   }
 
   &[data-capped] {
