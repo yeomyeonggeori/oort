@@ -293,6 +293,12 @@ pub struct AppState {
     /// (`MOMO_GROUP_DM_ENABLED=true` opens it); off, neither route is mounted and both answer
     /// the same 404 as an unknown path. Stays off in production until rate limits land (server-1b).
     pub group_dm_enabled: bool,
+    /// ADR-0196 증보 2026-12-02 「끄기와 복구」 (#6504 기1) — the operator's switch for human
+    /// memory topic reading (`GET …/channels/{ch}/memory/topics`, `GET …/memory/topics`,
+    /// `GET …/memory/topics/{id}`, `GET …/memory/topics/{id}/evidence`). **Off** by default, read
+    /// once at start-up (`MEMORY_TOPIC_READ_ENABLED=true` opens it); off, none of the four routes
+    /// are mounted and all answer the same 404 as an unknown path.
+    pub memory_topic_read_enabled: bool,
     /// Set by [`scheduler::start`] when the tick **refused** its database role (a superuser or
     /// BYPASSRLS pool). The scheduled-message routes then answer 503 `scheduler_disabled` like an
     /// operator's off switch: a server that will not send a schedule must not accept one
@@ -486,6 +492,7 @@ impl AppState {
             work_item_handoff_notifications_enabled: false,
             channel_archive_enabled: false,
             group_dm_enabled: false,
+            memory_topic_read_enabled: false,
             scheduler_blocked: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             attachment_reclaim_touched: Arc::new(attachment_reclaim::TouchedWorkspaces::default()),
             status_reaction_touched: Arc::new(
@@ -922,6 +929,12 @@ impl AppState {
     /// Set the group DM creation and rename switch (ADR-0221, #6454). Default: off.
     pub fn with_group_dm_enabled(mut self, enabled: bool) -> Self {
         self.group_dm_enabled = enabled;
+        self
+    }
+
+    /// Set the human memory topic read switch (ADR-0196 증보 기1, #6504). Default: off.
+    pub fn with_memory_topic_read_enabled(mut self, enabled: bool) -> Self {
+        self.memory_topic_read_enabled = enabled;
         self
     }
 
@@ -2607,6 +2620,31 @@ pub fn build_app(state: AppState) -> Router {
     } else {
         protected
     };
+    // ADR-0196 증보 2026-12-02 기1 (#6504) — human memory topic reads (name, count, summary,
+    // evidence judged in DB first). Human-only twice over (absent from `required_agent_scope`,
+    // `work_host_auth`, and dev-token allow-lists; `require_human` runs inside each handler).
+    // Mounted only while `MEMORY_TOPIC_READ_ENABLED=true` (default off).
+    let protected = if state.memory_topic_read_enabled {
+        protected
+            .route(
+                "/v1/workspaces/{ws}/channels/{ch}/memory/topics",
+                get(routes::memory::list_channel_topics),
+            )
+            .route(
+                "/v1/workspaces/{ws}/memory/topics",
+                get(routes::memory::list_workspace_topics),
+            )
+            .route(
+                "/v1/workspaces/{ws}/memory/topics/{id}",
+                get(routes::memory::get_topic),
+            )
+            .route(
+                "/v1/workspaces/{ws}/memory/topics/{id}/evidence",
+                get(routes::memory::get_topic_evidence),
+            )
+    } else {
+        protected
+    };
     let protected = protected.route_layer(axum::middleware::from_fn_with_state(
         state.clone(),
         auth::require_principal,
@@ -2955,8 +2993,16 @@ mod tests {
             !state.group_dm_enabled,
             "group DM routes must default off until server-1b rate limits land"
         );
+        assert!(
+            !state.memory_topic_read_enabled,
+            "memory topic read routes must default off (ADR-0196 증보)"
+        );
         let _router_off = build_app(state.clone());
-        let _router_on = build_app(state.with_group_dm_enabled(true));
+        let _router_on = build_app(
+            state
+                .with_group_dm_enabled(true)
+                .with_memory_topic_read_enabled(true),
+        );
     }
 
     /// #6117: the worker-facing answer is the api's exact runtime value. Changing the shared table or
