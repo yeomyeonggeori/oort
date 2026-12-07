@@ -817,7 +817,7 @@
     "clients/web/src/features/settings/DevAccessCreateForm.tsx": {"ko": 15, "en": 0},
     "clients/web/src/features/settings/DevAccessReveal.tsx": {"ko": 13, "en": 0},
     "clients/web/src/features/settings/LeaveWorkspaceRow.tsx": {"ko": 6, "en": 0},
-    "clients/web/src/features/settings/PauseUntilDialog.tsx": {"ko": 6, "en": 0},
+    "clients/web/src/features/settings/PauseUntilDialog.tsx": {"ko": 4, "en": 0},
     "clients/web/src/features/settings/WorkspaceSection.tsx": {"ko": 54, "en": 0},
     "clients/web/src/features/settings/appearance/BackdropCard.tsx": {"ko": 0, "en": 0},
     "clients/web/src/features/settings/appearance/DisplayPrefs.tsx": {"ko": 5, "en": 0},

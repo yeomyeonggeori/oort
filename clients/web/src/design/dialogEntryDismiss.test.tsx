@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { dismissTemporarySurfaces } from "@momo/core/features/notifications/entryDismiss";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/design/ui/dialog";
+import { compileTokensCss } from "@/design/appearance/compileTokensTestKit";
 
 // 알림이 새 입구로 들어오면(#4667) 열려 있던 대화상자가 걷힌다. 앱의 대화상자 쉰다섯이 모두 `design/ui/dialog.tsx` 의 이 Root 라 구독은 거기 하나다.
 // (이 시험은 `design/ui/` 가 아니라 `design/` 에 둔다 — 그 디렉터리의 새 파일은 `controlBorders.test.ts`·`designSystem.test.ts` 가 프리미티브로 센다.)
@@ -101,5 +102,49 @@ describe("Dialog — 알림 입구가 걷는다 (#4667)", () => {
     enter();
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(panel()).not.toBeNull();
+  });
+});
+
+describe("DialogDescription — 공용 어절 줄바꿈 (#6527)", () => {
+  it("화면마다 따로 지정하지 않아도 어절 줄바꿈(break-keep)과 긴 토큰 끊기(wrap-break-word)를 함께 갖는다", async () => {
+    mount(
+      createElement(
+        Dialog,
+        { open: true },
+        createElement(
+          DialogContent,
+          null,
+          createElement(DialogTitle, null, "제목"),
+          createElement(DialogDescription, { id: "plain-desc" }, "설명 문장")
+        )
+      )
+    );
+    const desc = document.getElementById("plain-desc")!;
+    expect(desc).not.toBeNull();
+    const tokens = desc.className.split(/\s+/).filter(Boolean);
+    expect(tokens).toContain("break-keep");
+    expect(tokens).toContain("wrap-break-word");
+
+    const css = await compileTokensCss(tokens);
+    expect(css).toContain("word-break: keep-all");
+    expect(css).toContain("overflow-wrap: break-word");
+  });
+
+  it("호출처가 break-keep 을 겹쳐 넘겨도 wrap-break-word 가 지워지지 않는다", () => {
+    mount(
+      createElement(
+        Dialog,
+        { open: true },
+        createElement(
+          DialogContent,
+          null,
+          createElement(DialogTitle, null, "제목"),
+          createElement(DialogDescription, { id: "dup-desc", className: "break-keep" }, "설명")
+        )
+      )
+    );
+    const tokens = document.getElementById("dup-desc")!.className.split(/\s+/);
+    expect(tokens).toContain("break-keep");
+    expect(tokens).toContain("wrap-break-word");
   });
 });
