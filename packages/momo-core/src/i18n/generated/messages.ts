@@ -11,6 +11,13 @@ export const messageKeys = [
   "activity.empty.mineHeadline",
   "activity.header.description",
   "activity.header.title",
+  "aiHub.cohosted.promptLaterNote",
+  "aiHub.tabs.agents",
+  "aiHub.tabs.external",
+  "aiHub.tabs.modelsAndKeys",
+  "aiHub.tabs.myTools",
+  "aiHub.tabs.navLabel",
+  "aiHub.tabs.overview",
   "app.shortcutHelp.change",
   "app.shortcutHelp.empty",
   "app.shortcutHelp.reopenHint",
@@ -5185,6 +5192,13 @@ export const argumentSpecs = {
   "activity.empty.mineHeadline": {},
   "activity.header.description": {},
   "activity.header.title": {},
+  "aiHub.cohosted.promptLaterNote": {},
+  "aiHub.tabs.agents": {},
+  "aiHub.tabs.external": {},
+  "aiHub.tabs.modelsAndKeys": {},
+  "aiHub.tabs.myTools": {},
+  "aiHub.tabs.navLabel": {},
+  "aiHub.tabs.overview": {},
   "app.shortcutHelp.change": {},
   "app.shortcutHelp.empty": {},
   "app.shortcutHelp.reopenHint": {
@@ -12404,6 +12418,13 @@ export interface MessageArgs {
   "activity.empty.mineHeadline": Record<string, never>;
   "activity.header.description": Record<string, never>;
   "activity.header.title": Record<string, never>;
+  "aiHub.cohosted.promptLaterNote": Record<string, never>;
+  "aiHub.tabs.agents": Record<string, never>;
+  "aiHub.tabs.external": Record<string, never>;
+  "aiHub.tabs.modelsAndKeys": Record<string, never>;
+  "aiHub.tabs.myTools": Record<string, never>;
+  "aiHub.tabs.navLabel": Record<string, never>;
+  "aiHub.tabs.overview": Record<string, never>;
   "app.shortcutHelp.change": Record<string, never>;
   "app.shortcutHelp.empty": Record<string, never>;
   "app.shortcutHelp.reopenHint": { key: string };
