@@ -20,9 +20,14 @@ use serde_json::{json, Map, Value};
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
+use crate::classification::{
+    parse_stored_classification, pending_guard_allows, AgentClassification,
+    AgentClassificationStatus, PendingBlockedAction,
+};
 use crate::mention::{effective_system_prompt, max_output_tokens};
 use crate::provisioning::ModelSource;
 use crate::run::{RunTrigger, WelcomeKind};
+use crate::subscription::INVOCATION_SCOPE_OWNER_ONLY;
 
 /// ADR-0181 D8. Orchestrator reviews the copy.
 pub const DEFAULT_WELCOME_PROMPT: &str = "무엇을 만들고 계세요? 하나 가져오시면 같이 시작해요";
@@ -336,6 +341,28 @@ struct WelcomeAgent {
     hosted_newly_active: bool,
     hosted_active_connection_id: Option<Uuid>,
     hosted_channel_approved: bool,
+    is_owner_only: bool,
+    classification: Option<AgentClassification>,
+    classification_status: AgentClassificationStatus,
+}
+
+/// Returns `true` when this welcome candidate may take the opener turn.
+///
+/// An `owner_only` agent bills the owner's personal plan or key, so it stays
+/// ineligible while its classification is `Pending` (or anything other than
+/// `Classified` + `Personal`). Workspace-scoped team and native agents remain
+/// eligible under their existing delivery gates.
+fn welcome_agent_is_deliverable(agent: &WelcomeAgent, hosted_delivery_enabled: bool) -> bool {
+    if agent.is_owner_only
+        && !pending_guard_allows(
+            agent.classification_status,
+            agent.classification,
+            PendingBlockedAction::PersonalBilledExecution,
+        )
+    {
+        return false;
+    }
+    hosted_agent_is_deliverable(agent, hosted_delivery_enabled)
 }
 
 /// Can this welcome candidate be handed the opener? A hosted agent must be deliverable
@@ -369,6 +396,7 @@ async fn load_welcome_agent_in_tx(
 ) -> Result<Option<WelcomeAgent>, DbError> {
     let rows = sqlx::query(
         "SELECT m.id, a.model, a.model_source, a.system_prompt, a.max_run_steps, a.tool_schema, a.config, \
+                a.invocation_scope, a.classification, a.classification_status, \
                 ap.instructions, ap.enabled_tools, ap.version AS profile_version, \
                 EXISTS (SELECT 1 FROM agent_card_registration acr \
                          WHERE acr.workspace_id = m.workspace_id \
@@ -468,6 +496,13 @@ async fn load_welcome_agent_in_tx(
         let base_system_prompt: Option<String> = row.try_get("system_prompt")?;
         let is_external_runtime: bool = row.try_get("is_external_runtime")?;
         let profile_instructions = profile_version.map(|_| instructions.unwrap_or_default());
+        let invocation_scope: String = row.try_get("invocation_scope")?;
+        let stored_classification: Option<String> = row.try_get("classification")?;
+        let stored_classification_status: String = row.try_get("classification_status")?;
+        let (classification, classification_status) = parse_stored_classification(
+            stored_classification.as_deref(),
+            &stored_classification_status,
+        );
         let agent = WelcomeAgent {
             member_id: row.try_get("id")?,
             model: row.try_get("model")?,
@@ -487,8 +522,11 @@ async fn load_welcome_agent_in_tx(
             hosted_newly_active: row.try_get("hosted_newly_active")?,
             hosted_active_connection_id: row.try_get("hosted_active_connection_id")?,
             hosted_channel_approved: row.try_get("hosted_channel_approved")?,
+            is_owner_only: invocation_scope == INVOCATION_SCOPE_OWNER_ONLY,
+            classification,
+            classification_status,
         };
-        if hosted_agent_is_deliverable(&agent, hosted_delivery_enabled) {
+        if welcome_agent_is_deliverable(&agent, hosted_delivery_enabled) {
             return Ok(Some(agent));
         }
         if specified.is_some() {
@@ -600,7 +638,74 @@ mod tests {
             hosted_newly_active: false,
             hosted_active_connection_id: Some(Uuid::from_u128(77)),
             hosted_channel_approved: true,
+            is_owner_only: false,
+            classification: Some(AgentClassification::Team),
+            classification_status: AgentClassificationStatus::Classified,
         }
+    }
+
+    #[test]
+    fn owner_only_welcome_requires_classified_personal_while_team_and_native_stay_eligible() {
+        let pending_owner_only = WelcomeAgent {
+            hosted_newly_active: true,
+            is_owner_only: true,
+            classification: None,
+            classification_status: AgentClassificationStatus::Pending,
+            ..hosted_candidate()
+        };
+        assert!(
+            !welcome_agent_is_deliverable(&pending_owner_only, true),
+            "pending owner_only agent must not be eligible for welcome"
+        );
+
+        let team_classified_owner_only = WelcomeAgent {
+            hosted_newly_active: true,
+            is_owner_only: true,
+            classification: Some(AgentClassification::Team),
+            classification_status: AgentClassificationStatus::Classified,
+            ..hosted_candidate()
+        };
+        assert!(
+            !welcome_agent_is_deliverable(&team_classified_owner_only, true),
+            "non-personal classification on owner_only must not be eligible for welcome"
+        );
+
+        let classified_personal_owner_only = WelcomeAgent {
+            hosted_newly_active: true,
+            is_owner_only: true,
+            classification: Some(AgentClassification::Personal),
+            classification_status: AgentClassificationStatus::Classified,
+            ..hosted_candidate()
+        };
+        assert!(
+            welcome_agent_is_deliverable(&classified_personal_owner_only, true),
+            "classified personal owner_only agent must be eligible for welcome"
+        );
+
+        let pending_team_hosted = WelcomeAgent {
+            hosted_newly_active: true,
+            is_owner_only: false,
+            classification: None,
+            classification_status: AgentClassificationStatus::Pending,
+            ..hosted_candidate()
+        };
+        assert!(
+            welcome_agent_is_deliverable(&pending_team_hosted, true),
+            "workspace-scoped hosted team agent keeps welcome eligibility"
+        );
+
+        let pending_native = WelcomeAgent {
+            is_hosted: false,
+            has_hosted_connection: false,
+            is_owner_only: false,
+            classification: None,
+            classification_status: AgentClassificationStatus::Pending,
+            ..hosted_candidate()
+        };
+        assert!(
+            welcome_agent_is_deliverable(&pending_native, true),
+            "workspace-scoped native agent keeps welcome eligibility"
+        );
     }
 
     /// ADR-0200 증보 3 E5, acceptance 7. The 10-23 incident: no work signal for days and a

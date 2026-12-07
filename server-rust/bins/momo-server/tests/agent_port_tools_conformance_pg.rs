@@ -244,8 +244,10 @@ async fn seed(pool: &PgPool) -> Fixture {
         .await
         .expect("seed agent member");
         sqlx::query(
-            "INSERT INTO agent(member_id, workspace_id, model, base_url, owner_human_id, config) \
-             VALUES($1,$2,'hosted-agent',$3,$4,$5::jsonb)",
+            "INSERT INTO agent(member_id, workspace_id, model, base_url, owner_human_id, config, \
+                               classification, classification_status, classification_source, \
+                               co_managing_owner_id, classified_at) \
+             VALUES($1,$2,'hosted-agent',$3,$4,$5::jsonb,'team','classified',$6,$4,now())",
         )
         .bind(agent)
         .bind(workspace)
@@ -259,6 +261,11 @@ async fn seed(pool: &PgPool) -> Fixture {
             "{\"execution_mode\":\"hosted_dial_in\"}"
         } else {
             "{}"
+        })
+        .bind(if hosted {
+            "legacy_team_hosted"
+        } else {
+            "legacy_team_registration"
         })
         .execute(pool)
         .await
@@ -5040,7 +5047,10 @@ async fn a_subscription_agents_owner_dm_opens_and_nothing_else_can() {
     let base = start_server(app.clone(), true).await;
     let client = reqwest::Client::new();
     sqlx::query(
-        "UPDATE agent SET invocation_scope='owner_only', subscription_harness='claude_code' \
+        "UPDATE agent SET invocation_scope='owner_only', subscription_harness='claude_code', \
+                          classification='personal', classification_status='classified', \
+                          classification_source='legacy_owner_subscription', \
+                          co_managing_owner_id=NULL, classified_at=now() \
           WHERE workspace_id=$1 AND member_id=$2",
     )
     .bind(fixture.workspace)

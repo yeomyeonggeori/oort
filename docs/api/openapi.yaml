@@ -4805,14 +4805,16 @@ paths:
             cap 400 and at least 100 durable slots reserved for human `prompt` rows; no separate
             reverse-direction floor when humans fill all 500 slots because linked `agent_run_event`
             terminal rows and trimmed agent intermediate rows do not consume this cap), or a
-            retryable write timeout (`work_item_event_lock_timeout` when waiting on the work item
-            row lock exceeded `lock_timeout`, or `work_item_event_statement_timeout` when a write
-            statement exceeded `statement_timeout`; both carry `Retry-After` and are safe to retry,
-            #6463). Nothing is written and 0 realtime frames are emitted.
+            retryable write conflict (`work_item_event_lock_timeout` when waiting on any lock inside
+            the write transaction exceeded `lock_timeout` or the write transaction was chosen as a
+            deadlock victim, or `work_item_event_statement_timeout` when a statement inside the
+            write transaction exceeded `statement_timeout` or was canceled; both carry `Retry-After`
+            and are safe to retry, #6463 · #6482). Nothing is written and 0 realtime frames are
+            emitted.
           headers:
             Retry-After:
               description: >
-                Seconds to wait before trying again; sent only with retryable timeout codes
+                Seconds to wait before trying again; sent only with retryable write-conflict codes
                 (`work_item_event_lock_timeout` and `work_item_event_statement_timeout`).
               schema:
                 type: integer
@@ -6579,7 +6581,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: Channel name already exists.
+          description: >
+            A live non-DM channel already holds the same ADR-0225 folded name
+            (no `error.code`), or the folded name is the locked `general`
+            channel (`error.code` `general_channel_locked`, ADR-0225 D10 —
+            archiving `general` does not free the name for another channel).
           content:
             application/json:
               schema:
@@ -6704,8 +6710,9 @@ paths:
         sending the value the channel already has is a 200 and writes nothing.
 
 
-        A name that already belongs to a live channel
-        (case-insensitive, any non-DM kind) is a 409. `general` is locked in both
+        A name that folds (ADR-0225 D3) to an existing live non-DM channel's
+        folded name (including legacy uppercase, padded, fullwidth, or
+        decomposed spellings) is a 409. `general` is locked in both
         directions: renaming it, or renaming another channel to it, is a 409
         with `error.code` `general_channel_locked`. Sending the name the channel
         already has is a 200 and writes nothing. A rename writes the audit
@@ -6876,22 +6883,28 @@ paths:
 
 
         Same full-human-session, role, DM/group-DM and private-channel
-        visibility rules as `archiveChannel`. If no live non-DM channel holds
-        the stored name, omitting the body or `name` restores the channel with
-        its original name. If another live non-DM channel holds the name,
-        calling without a non-conflicting `name` answers 409 with `error.code`
-        `channel_name_conflict` without modifying the live channel. Supplying
-        `name` runs the ADR-0225 channel name normalization and rules and
-        enforces the bidirectional `general` lock: another channel taking
-        `general` always answers 409 `general_channel_locked`; restoring an
-        archived `general` (or legacy uppercase, padded, or fullwidth spelling)
-        with the same folded name `"general"` is allowed through to live-name
-        uniqueness; renaming an archived `general` (or legacy spelling) to
-        another name answers 409 `general_channel_locked` unless another live
-        non-DM channel already holds its stored name or `general`, so archived
-        legacy `general` channels are never trapped. Concurrent unarchives
-        racing for the same name are serialised by the unique index so at most
-        one succeeds. Calling unarchive on a live
+        visibility rules as `archiveChannel` (a private channel auto-archived
+        with zero active members has no seated caller and answers 404 under
+        current ADR-0229 R19). Live-name uniqueness compares ADR-0225 folded
+        names across create, rename, and unarchive (equating legacy uppercase,
+        padded, fullwidth, inner-space, and decomposed spellings). If no live
+        non-DM channel holds the same folded name, omitting the body or `name`
+        restores the channel with its original name. If another live non-DM
+        channel holds the same folded name, calling without a non-conflicting
+        `name` answers 409 with `error.code` `channel_name_conflict` without
+        modifying the live channel. Supplying `name` runs the ADR-0225 channel
+        name normalization and rules and enforces the bidirectional `general`
+        lock: another channel taking `general` always answers 409
+        `general_channel_locked`; restoring an archived `general` (or legacy
+        uppercase, padded, or fullwidth spelling) with the same folded name
+        `"general"` is allowed through to live-name uniqueness; renaming an
+        archived `general` (or legacy spelling) to another name answers 409
+        `general_channel_locked` unless another live non-DM channel already
+        holds a name folding to `general` (plain `"general"` or a live legacy
+        spelling), so archived legacy `general` channels are never trapped.
+        Concurrent create, rename, and unarchive requests racing for the same
+        folded name are serialised per workspace so at most one succeeds.
+        Calling unarchive on a live
         (non-archived) channel answers 409 with `error.code`
         `channel_not_archived` with zero state changes and zero audit rows. Each
         restore writes one audit record `channel.unarchived`
@@ -9361,14 +9374,16 @@ paths:
       operationId: listChannelMemoryTopics
       summary: Permission-checked memory topics of one channel.
       description: >
-        ADR-0196 증보 2026-12-02 기1 (#6504). Mounted only while
+        ADR-0196 증보 2026-12-02 기1 (#6504, #6544). Mounted only while
         `MEMORY_TOPIC_READ_ENABLED=true` (default off; when off, returns 404).
         Human-only. All four topic fields (name/path, count, summary, evidence)
         are judged in PostgreSQL (`mem_read_topics` -> `mem_read_topics_core`)
-        before grouping, counting, ordering, and slicing. Topics with zero
-        visible current items or unverifiable name provenance are omitted.
-        Unreadable, empty, and nonexistent channels answer the same empty
-        `200 {"topics":[]}` with zero hidden/total counts.
+        before grouping, counting, ordering, and slicing. Per-request DB
+        judgment work is bounded; any remainder continues on the next page via
+        an opaque sealed `nextCursor`. Topics with zero visible current items
+        or unverifiable name provenance are omitted. Unreadable, empty, and
+        nonexistent channels answer the same empty `200 {"topics":[]}` with
+        zero hidden/total counts.
       security:
         - bearerAuth: []
       parameters:
@@ -9417,12 +9432,15 @@ paths:
       operationId: listWorkspaceMemoryTopics
       summary: Permission-checked memory topics grouped by readable channel.
       description: >
-        ADR-0196 증보 2026-12-02 기1 (#6504), 10b H14. Mounted only while
+        ADR-0196 증보 2026-12-02 기1 (#6504, #6544), 10b H14. Mounted only while
         `MEMORY_TOPIC_READ_ENABLED=true` (default off; when off, returns 404).
-        Human-only. Returns visible topics judged in PostgreSQL first, grouped
-        by channel in first-seen order; channels with zero visible topics are
-        absent and zero hidden/total counts appear anywhere in the payload or
-        cursor.
+        Human-only. Returns visible topics judged in PostgreSQL first within a
+        bounded per-request judgment cap, grouped by channel in first-seen
+        order; any remainder beyond the cap continues via an opaque sealed
+        `nextCursor` (a page may return an empty `channels` list with
+        `nextCursor` when earlier candidates in a readable channel were hidden).
+        Channels with zero visible topics are absent and zero hidden/total
+        counts appear anywhere in the payload or cursor.
       security:
         - bearerAuth: []
       parameters:
@@ -19991,16 +20009,20 @@ components:
                 (`browseListed` on a channel that is not a live public channel),
                 `channel_not_defaultable` (`isDefault` on one) and
                 `last_default_channel` (it would turn off the last live default
-                channel); ADR-0229 D1-8 · R19 (channel archive/unarchive,
+                channel); ADR-0225 D10 (channel create, `POST
+                …/workspaces/{workspaceId}/channels`): 409
+                `general_channel_locked` (when no live `general` exists, a new
+                channel cannot take the `general` name); ADR-0229 D1-8 · R19
+                (channel archive/unarchive,
                 `POST …/channels/{channelId}/archive`,
                 `POST …/channels/{channelId}/unarchive`): 409
                 `default_channel_not_archivable` (a live default channel cannot
                 be archived), `channel_not_archived` (unarchive target is not
-                archived), `channel_name_conflict` (target or requested name
-                collides with a live channel) and `general_channel_locked`
+                archived), `channel_name_conflict` (target or requested folded
+                name collides with a live channel) and `general_channel_locked`
                 (supplying `name` attempts to take `general` from another
-                channel or rename `general` away when no live channel blocks
-                it); ADR-0215 D2 (#4593, the
+                channel or rename `general` away when no live channel folding to
+                `general` blocks it); ADR-0215 D2 (#4593, the
                 password a person is choosing: `POST /v1/join`, `POST /v1/claim`,
                 `PATCH …/members/me/password`): 400 `password_too_short` (fewer
                 than 10 characters), `password_too_long` (more than 72 bytes of
@@ -24669,11 +24691,13 @@ components:
         value:
           type: string
           minLength: 1
-          maxLength: 32
           description: >
-            One emoji sequence (UTF-8 <= 32 bytes) from the closed code-point
-            classes in ADR-0225 I1 (`docs/api/channel-icon.vectors.json`).
-            Lock-imitating emoji and keycaps are refused.
+            One emoji sequence, 1..=32 UTF-8 bytes (`maxLength` is omitted
+            because OpenAPI 3.0 counts characters rather than UTF-8 bytes, while
+            the server measures UTF-8 byte length <= 32), from the closed
+            code-point classes in ADR-0225 I1
+            (`docs/api/channel-icon.vectors.json`). Lock-imitating emoji and
+            keycaps are refused.
 
     ChannelIconTone:
       type: string

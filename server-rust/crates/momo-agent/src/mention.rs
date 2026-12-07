@@ -180,6 +180,10 @@ pub struct MentionCandidate {
     /// a real member's handle wins (H2-4). Matched by
     /// `momo_messaging::contains_mention_with_aliases`, the one parser.
     pub aliases: Vec<String>,
+    /// Stored classification axes (ADR-0198 증보 3 D8 · #6521): `Pending` rows
+    /// cannot start personal-billed execution.
+    pub classification: Option<crate::classification::AgentClassification>,
+    pub classification_status: crate::classification::AgentClassificationStatus,
 }
 
 /// Read every active agent of the workspace, with its channel membership and
@@ -248,6 +252,7 @@ pub async fn load_mention_candidates_in_tx(
                 ) AS is_external_runtime, \
                 a.invocation_scope, a.subscription_harness, a.owner_human_id, a.uses_owner_key, \
                 a.personal_agent, a.thread_reply_wake, a.connector_owner_human_id, \
+                a.classification, a.classification_status, \
                 (SELECT c.display_name FROM member c \
                   WHERE c.workspace_id = m.workspace_id AND c.id = a.connector_owner_human_id) \
                   AS connector_owner_display_name, \
@@ -330,6 +335,16 @@ pub async fn load_mention_candidates_in_tx(
         // `profileVersion == nil ? nil : (profileInstructions ?? "")`): an agent
         // nobody configured must not inherit an empty instruction section.
         let profile_instructions = profile_version.map(|_| instructions.unwrap_or_default());
+        let stored_classification: Option<String> =
+            row.try_get("classification").map_err(DbError::from)?;
+        let stored_status: String = row
+            .try_get("classification_status")
+            .map_err(DbError::from)?;
+        let (classification, classification_status) =
+            crate::classification::parse_stored_classification(
+                stored_classification.as_deref(),
+                &stored_status,
+            );
         candidates.push(MentionCandidate {
             member_id: row.try_get("id").map_err(DbError::from)?,
             handle: row.try_get("handle").map_err(DbError::from)?,
@@ -371,6 +386,8 @@ pub async fn load_mention_candidates_in_tx(
                 .map_err(DbError::from)?,
             thread_reply_wake: row.try_get("thread_reply_wake").map_err(DbError::from)?,
             aliases: row.try_get("aliases").map_err(DbError::from)?,
+            classification,
+            classification_status,
         });
     }
     Ok(candidates)
@@ -1038,6 +1055,8 @@ mod tests {
             hosted_confirmed_by_owner: false,
             thread_reply_wake: true,
             aliases: Vec::new(),
+            classification: Some(crate::classification::AgentClassification::Team),
+            classification_status: crate::classification::AgentClassificationStatus::Classified,
         }
     }
 

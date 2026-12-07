@@ -678,7 +678,7 @@ mod tests {
         let viewer_guest = Uuid::from_u128(0x9999);
         let viewer_member = Uuid::from_u128(0x8888);
         let mut agent_row = member(MemberKind::Agent);
-        agent_row.owner_human_id = None;
+        agent_row.owner_human_id = Some(owner_id);
         let facts = momo_agent::AgentReadFacts {
             agent_member_id: agent_row.id,
             brain: momo_agent::AgentBrain::Subscription,
@@ -717,6 +717,7 @@ mod tests {
         assert_eq!(wire["classification"], "personal");
         assert_eq!(wire["classificationStatus"], "classified");
         assert!(wire.get("owner").is_none(), "{wire}");
+        assert!(wire.get("ownerHumanId").is_none(), "{wire}");
         assert!(wire.get("personalAgent").is_none(), "{wire}");
         assert!(wire.get("hostOnline").is_none(), "{wire}");
         assert!(
@@ -731,8 +732,9 @@ mod tests {
         assert!(!serialized.contains(owner_name), "{serialized}");
         assert!(!serialized.contains(&owner_id.to_string()), "{serialized}");
 
-        // 2. Guest whose visible roster DOES include the owner:
-        //    executionPlace/authLocation stay visible, while hostOnline remains hidden.
+        // 2. Guest whose visible roster DOES include the owner (#6521 positive control):
+        //    owner, ownerHumanId, personalAgent, executionPlace, and authLocation remain
+        //    visible, while hostOnline remains hidden.
         let guest_visible_with_owner = HashSet::from([viewer_guest, agent_row.id, owner_id]);
         let mut guest_shared = roster_dto(&agent_row);
         apply_agent_roster_facts(
@@ -744,7 +746,21 @@ mod tests {
             true,
         );
         let shared_wire = serde_json::to_value(&guest_shared).expect("serialize");
-        assert!(shared_wire.get("owner").is_some(), "{shared_wire}");
+        assert_eq!(
+            shared_wire["owner"]["id"],
+            owner_id.to_string(),
+            "{shared_wire}"
+        );
+        assert_eq!(
+            shared_wire["owner"]["displayName"], owner_name,
+            "{shared_wire}"
+        );
+        assert_eq!(
+            shared_wire["ownerHumanId"],
+            owner_id.to_string(),
+            "{shared_wire}"
+        );
+        assert!(shared_wire.get("personalAgent").is_some(), "{shared_wire}");
         assert!(shared_wire.get("hostOnline").is_none(), "{shared_wire}");
         assert_eq!(shared_wire["executionPlace"], "local_machine");
         assert_eq!(shared_wire["authLocation"], "local_device");
