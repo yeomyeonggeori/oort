@@ -461,6 +461,7 @@ export function MessageRow({
   const [pickerOpener, setPickerOpener] = useState<HTMLElement | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [remindOpen, setRemindOpen] = useState(false);
+  const [remindOpener, setRemindOpener] = useState<HTMLElement | null>(null);
   const [remindError, setRemindError] = useState<string | null>(null);
   const { workspaceId, session } = useSession();
   const reminderMutations = useReminderMutations(workspaceId);
@@ -701,6 +702,7 @@ export function MessageRow({
       );
     },
     onRemind: () => {
+      setRemindOpener(actionTriggerRef.current ?? rowRef.current);
       setRemindError(null);
       setRemindOpen(true);
     },
@@ -1460,6 +1462,7 @@ export function MessageRow({
               if (!open) setRemindError(null);
             }}
             mode="create"
+            opener={remindOpener}
             preview={previewText}
             pending={reminderMutations.create.isPending}
             error={remindError}

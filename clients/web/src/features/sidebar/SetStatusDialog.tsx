@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Smile, X } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -33,7 +33,15 @@ import {
   visibleCustomStatus,
   type StatusExpiryChoice,
 } from "@momo/core/features/presence/customStatus";
+import {
+  isCalendarDayInRange,
+  parseCalendarDayKey,
+  parseTimeValue,
+  type CalendarRange,
+} from "@momo/core/lib/calendar";
+import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
+import { Calendar, TimePicker } from "@/design/ui/calendar";
 import {
   Dialog,
   DialogContent,
@@ -41,7 +49,6 @@ import {
   DialogTitle,
   type DialogFocusTarget,
 } from "@/design/ui/dialog";
-import { Input } from "@/design/ui/input";
 import { ListboxSelect } from "@/design/ui/listbox-select";
 import { InlineBanner } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
@@ -161,7 +168,6 @@ export function SetStatusDialog({
   const textId = useId();
   const expiryId = useId();
   const expiryLabelId = useId();
-  const dateId = useId();
   const timeId = useId();
   const emojiButtonRef = useRef<HTMLButtonElement>(null);
   const textRef = useRef<HTMLInputElement>(null);
@@ -258,6 +264,15 @@ export function SetStatusDialog({
   });
 
   const busy = mutation.isPending || offline;
+  // `custom < now`만 거절하므로 고를 수 있는 하한은 `clock` 그대로다(같은 시각 허용과 1ms까지 같다).
+  const minAtMs = clock;
+  const range: CalendarRange = { minAtMs };
+  const parsedDay = parseCalendarDayKey(date);
+  const parsedTime = parseTimeValue(time);
+  const canonicalTime = parsedTime?.value ?? time;
+  const dayValid = parsedDay !== null && isCalendarDayInRange(parsedDay, range);
+  const dateInvalid = customError !== null && !dayValid;
+  const timeInvalid = customError !== null && (parsedTime === null || dayValid);
 
   // 알림 클릭이 이 대화상자를 닫을 때 사람이 고친 입력을 맡긴다(#5058). 닫혀 있거나 저장 중이거나 고친 것이 없으면 맡길 것이 없다 —
   // 저장 중에는 대화상자가 스스로 닫히지 않고(`onOpenChange`), 곧 끝나는 일이다.
@@ -279,14 +294,15 @@ export function SetStatusDialog({
     }
   };
 
-  const save = () => {
+  const save = (event?: FormEvent) => {
+    event?.preventDefault();
     if (busy) return;
     const trimmed = clampStatusText(text);
     let expiresAtMs: number | null = null;
     if (expiry === "30m" || expiry === "1h" || expiry === "today") {
       expiresAtMs = statusExpiryAtMs(expiry, nowMs ?? Date.now());
     } else if (expiry === "custom") {
-      const custom = customExpiryAtMs(date, time);
+      const custom = customExpiryAtMs(date, canonicalTime);
       if (custom === null) {
         setCustomError(formatMessage("presence.statusDialog.invalidDateTime"));
         return;
@@ -325,224 +341,264 @@ export function SetStatusDialog({
         <DialogContent
           opener={opener}
           data-testid="set-status-dialog"
-          className="gap-3 p-4"
+          className={cn(
+            "gap-3 overflow-hidden p-4",
+            expiry === "custom" && "max-w-pane-calendar"
+          )}
         >
-          <DialogTitle>{formatMessage(CUSTOM_STATUS_DIALOG_TITLE_KEY)}</DialogTitle>
-          <DialogDescription>{formatMessage(CUSTOM_STATUS_DIALOG_DESCRIPTION_KEY)}</DialogDescription>
-
-          {offline && (
-            <InlineBanner
-              tone="neutral"
-              message={<BlockedReason frame="changeStatus" />}
-              testId="set-status-offline"
-            />
-          )}
-          {failed && (
-            <InlineBanner message={failed} testId="set-status-error" />
-          )}
-
-          <div className="flex min-w-0 flex-col gap-1">
-            <div className="flex items-baseline justify-between gap-2">
-              <label htmlFor={textId} className="text-meta text-ink-muted">
-                {formatMessage("presence.statusDialog.optionalTextLabel", {
-                  label: formatMessage(CUSTOM_STATUS_TEXT_LABEL_KEY),
-                  count: CUSTOM_STATUS_TEXT_MAX,
-                })}
-              </label>
-              {emoji ? (
-                <button
-                  type="button"
-                  disabled={busy}
-                  className="rounded-sm text-meta text-ink-muted press hover:text-ink focus-visible:focus-ring disabled:opacity-50"
-                  data-testid="set-status-emoji-clear"
-                  onClick={() => {
-                    setEmoji("");
-                    textRef.current?.focus();
-                  }}
-                >
-                  {formatMessage(CUSTOM_STATUS_EMOJI_CLEAR_LABEL_KEY)}
-                </button>
-              ) : null}
-            </div>
-            <div
-              ref={fieldRef}
-              className="tap-target flex h-field items-center gap-1 rounded-lg border border-line-strong pl-1 pr-1 has-[:focus-visible]:focus-ring"
-            >
-              <button
-                ref={emojiButtonRef}
-                type="button"
-                disabled={busy}
-                aria-label={formatMessage(CUSTOM_STATUS_EMOJI_LABEL_KEY)}
-                aria-haspopup="dialog"
-                aria-expanded={pickerOpen}
-                data-testid="set-status-emoji"
-                className="flex size-7 shrink-0 items-center justify-center rounded-md text-body press-instant-fill hover:bg-surface-hover active:bg-surface-pressed focus-visible:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
-                onClick={() => setPickerOpen(true)}
-              >
-                {emoji ? (
-                  <span aria-hidden="true">{emoji}</span>
-                ) : (
-                  <Smile aria-hidden="true" className="size-4 text-ink-muted" />
-                )}
-              </button>
-              <input
-                ref={textRef}
-                id={textId}
-                type="text"
-                value={text}
-                maxLength={CUSTOM_STATUS_TEXT_MAX}
-                disabled={busy}
-                placeholder={formatMessage(CUSTOM_STATUS_TEXT_PLACEHOLDER_KEY)}
-                onChange={(event) => setText(event.target.value)}
-                className="h-full min-w-0 flex-1 bg-transparent px-1 text-label text-ink focus-visible:outline-none placeholder:text-ink-muted disabled:cursor-not-allowed disabled:opacity-50"
-                data-testid="set-status-text"
-              />
-              {text !== "" || emoji !== "" ? (
-                <button
-                  type="button"
-                  disabled={busy}
-                  aria-label={formatMessage(CUSTOM_STATUS_FIELD_CLEAR_LABEL_KEY)}
-                  data-testid="set-status-text-clear"
-                  className="flex size-7 shrink-0 items-center justify-center rounded-full text-ink-muted press-instant-fill hover:bg-surface-hover hover:text-ink active:bg-surface-pressed focus-visible:bg-surface-hover disabled:opacity-50"
-                  onClick={() => {
-                    setText("");
-                    setEmoji("");
-                    textRef.current?.focus();
-                  }}
-                >
-                  <X aria-hidden="true" className="size-4" />
-                </button>
-              ) : null}
-            </div>
+          <div className="flex shrink-0 flex-col gap-1">
+            <DialogTitle>{formatMessage(CUSTOM_STATUS_DIALOG_TITLE_KEY)}</DialogTitle>
+            <DialogDescription>{formatMessage(CUSTOM_STATUS_DIALOG_DESCRIPTION_KEY)}</DialogDescription>
           </div>
 
-          {text === "" ? (
+          <form
+            className="flex min-h-0 flex-1 flex-col gap-3"
+            onSubmit={save}
+            noValidate
+          >
             <div
-              className="flex flex-col"
-              role="group"
-              aria-label={formatMessage("presence.statusDialog.presetsLabel")}
-              data-testid="set-status-presets"
+              className="scrollbar-visible flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto"
+              data-testid="set-status-dialog-body"
             >
-              {CUSTOM_STATUS_PRESETS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  disabled={busy}
-                  data-testid={`set-status-preset-${preset.id}`}
-                  className="tap-target flex min-h-control items-center gap-3 rounded-md px-2 text-left text-label text-ink press-instant-fill hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring disabled:cursor-not-allowed disabled:opacity-50"
-                  onClick={() => {
-                    setEmoji(preset.emoji);
-                    setText(formatMessage(preset.labelKey));
-                    setExpiry(preset.expiry);
-                    textRef.current?.focus();
-                  }}
-                >
-                  <span aria-hidden="true" className="w-5 shrink-0 text-center">
-                    {preset.emoji}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate">{formatMessage(preset.labelKey)}</span>
-                  <span className="shrink-0 text-meta text-ink-muted">
-                    {expiryLabel(formatMessage, preset.expiry)}
-                  </span>
-                </button>
-              ))}
-            </div>
-          ) : null}
+              {offline && (
+                <InlineBanner
+                  tone="neutral"
+                  message={<BlockedReason frame="changeStatus" />}
+                  testId="set-status-offline"
+                />
+              )}
+              {failed && (
+                <InlineBanner message={failed} testId="set-status-error" />
+              )}
 
-          <div className="flex min-w-0 flex-col gap-1">
-            <label
-              id={expiryLabelId}
-              htmlFor={expiryId}
-              className="text-meta text-ink-muted"
-            >
-              {formatMessage(CUSTOM_STATUS_EXPIRY_LABEL_KEY)}
-            </label>
-            <ListboxSelect
-              id={expiryId}
-              aria-labelledby={expiryLabelId}
-              value={expiry}
-              disabled={busy}
-              side="top"
-              data-testid="set-status-expiry"
-              placeholder={formatMessage(EXPIRY_PLACEHOLDER_KEY)}
-              options={STATUS_EXPIRY_OPTIONS.map((option) => ({
-                value: option.id,
-                label: formatMessage(option.labelKey),
-              }))}
-              onValueChange={setExpiry}
-            />
-          </div>
-
-          {expiry === "custom" ? (
-            <div className="flex flex-wrap gap-2">
               <div className="flex min-w-0 flex-col gap-1">
-                <label htmlFor={dateId} className="text-meta text-ink-muted">
-                  {formatMessage("presence.statusDialog.dateLabel")}
+                <div className="flex items-baseline justify-between gap-2">
+                  <label htmlFor={textId} className="text-meta text-ink-muted">
+                    {formatMessage("presence.statusDialog.optionalTextLabel", {
+                      label: formatMessage(CUSTOM_STATUS_TEXT_LABEL_KEY),
+                      count: CUSTOM_STATUS_TEXT_MAX,
+                    })}
+                  </label>
+                  {emoji ? (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      className="rounded-sm text-meta text-ink-muted press hover:text-ink focus-visible:focus-ring disabled:opacity-50"
+                      data-testid="set-status-emoji-clear"
+                      onClick={() => {
+                        setEmoji("");
+                        textRef.current?.focus();
+                      }}
+                    >
+                      {formatMessage(CUSTOM_STATUS_EMOJI_CLEAR_LABEL_KEY)}
+                    </button>
+                  ) : null}
+                </div>
+                <div
+                  ref={fieldRef}
+                  className="tap-target flex h-field items-center gap-1 rounded-lg border border-line-strong pl-1 pr-1 has-[:focus-visible]:focus-ring"
+                >
+                  <button
+                    ref={emojiButtonRef}
+                    type="button"
+                    disabled={busy}
+                    aria-label={formatMessage(CUSTOM_STATUS_EMOJI_LABEL_KEY)}
+                    aria-haspopup="dialog"
+                    aria-expanded={pickerOpen}
+                    data-testid="set-status-emoji"
+                    className="flex size-7 shrink-0 items-center justify-center rounded-md text-body press-instant-fill hover:bg-surface-hover active:bg-surface-pressed focus-visible:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
+                    onClick={() => setPickerOpen(true)}
+                  >
+                    {emoji ? (
+                      <span aria-hidden="true">{emoji}</span>
+                    ) : (
+                      <Smile aria-hidden="true" className="size-4 text-ink-muted" />
+                    )}
+                  </button>
+                  <input
+                    ref={textRef}
+                    id={textId}
+                    type="text"
+                    value={text}
+                    maxLength={CUSTOM_STATUS_TEXT_MAX}
+                    disabled={busy}
+                    placeholder={formatMessage(CUSTOM_STATUS_TEXT_PLACEHOLDER_KEY)}
+                    onChange={(event) => setText(event.target.value)}
+                    className="h-full min-w-0 flex-1 bg-transparent px-1 text-label text-ink focus-visible:outline-none placeholder:text-ink-muted disabled:cursor-not-allowed disabled:opacity-50"
+                    data-testid="set-status-text"
+                  />
+                  {text !== "" || emoji !== "" ? (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      aria-label={formatMessage(CUSTOM_STATUS_FIELD_CLEAR_LABEL_KEY)}
+                      data-testid="set-status-text-clear"
+                      className="flex size-7 shrink-0 items-center justify-center rounded-full text-ink-muted press-instant-fill hover:bg-surface-hover hover:text-ink active:bg-surface-pressed focus-visible:bg-surface-hover disabled:opacity-50"
+                      onClick={() => {
+                        setText("");
+                        setEmoji("");
+                        textRef.current?.focus();
+                      }}
+                    >
+                      <X aria-hidden="true" className="size-4" />
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+
+              {text === "" ? (
+                <div
+                  className="flex flex-col"
+                  role="group"
+                  aria-label={formatMessage("presence.statusDialog.presetsLabel")}
+                  data-testid="set-status-presets"
+                >
+                  {CUSTOM_STATUS_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      disabled={busy}
+                      data-testid={`set-status-preset-${preset.id}`}
+                      className="tap-target flex min-h-control items-center gap-3 rounded-md px-2 text-left text-label text-ink press-instant-fill hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring disabled:cursor-not-allowed disabled:opacity-50"
+                      onClick={() => {
+                        setEmoji(preset.emoji);
+                        setText(formatMessage(preset.labelKey));
+                        setExpiry(preset.expiry);
+                        setCustomError(null);
+                        textRef.current?.focus();
+                      }}
+                    >
+                      <span aria-hidden="true" className="w-5 shrink-0 text-center">
+                        {preset.emoji}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate">{formatMessage(preset.labelKey)}</span>
+                      <span className="shrink-0 text-meta text-ink-muted">
+                        {expiryLabel(formatMessage, preset.expiry)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+
+              <div className="flex min-w-0 flex-col gap-1">
+                <label
+                  id={expiryLabelId}
+                  htmlFor={expiryId}
+                  className="text-meta text-ink-muted"
+                >
+                  {formatMessage(CUSTOM_STATUS_EXPIRY_LABEL_KEY)}
                 </label>
-                <Input
-                  id={dateId}
-                  type="date"
-                  value={date}
+                <ListboxSelect
+                  id={expiryId}
+                  aria-labelledby={expiryLabelId}
+                  value={expiry}
                   disabled={busy}
-                  onChange={(event) => setDate(event.target.value)}
-                  data-testid="set-status-custom-date"
+                  side="top"
+                  data-testid="set-status-expiry"
+                  placeholder={formatMessage(EXPIRY_PLACEHOLDER_KEY)}
+                  options={STATUS_EXPIRY_OPTIONS.map((option) => ({
+                    value: option.id,
+                    label: formatMessage(option.labelKey),
+                  }))}
+                  onValueChange={(next) => {
+                    setExpiry(next);
+                    setCustomError(null);
+                  }}
                 />
               </div>
-              <div className="flex min-w-0 flex-col gap-1">
-                <label htmlFor={timeId} className="text-meta text-ink-muted">
-                  {formatMessage("presence.statusDialog.timeLabel")}
-                </label>
-                <Input
-                  id={timeId}
-                  type="time"
-                  value={time}
+
+              {expiry === "custom" ? (
+                <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-start">
+                  <Calendar
+                    value={date}
+                    onValueChange={(nextDate) => {
+                      setDate(nextDate);
+                      setCustomError(null);
+                    }}
+                    minAtMs={minAtMs}
+                    nowMs={clock}
+                    disabled={busy}
+                    invalid={dateInvalid}
+                    gridLabel={formatMessage("presence.statusDialog.dateLabel")}
+                    prevMonthLabel={formatMessage("common.calendar.prevMonth")}
+                    nextMonthLabel={formatMessage("common.calendar.nextMonth")}
+                    testIdPrefix="set-status-custom"
+                    panelTestId="set-status-custom-date"
+                  />
+                  <TimePicker
+                    value={time}
+                    onValueChange={(nextTime) => {
+                      setTime(nextTime);
+                      setCustomError(null);
+                    }}
+                    day={parsedDay}
+                    minAtMs={minAtMs}
+                    nowMs={clock}
+                    disabled={busy}
+                    invalid={timeInvalid}
+                    label={formatMessage("presence.statusDialog.timeLabel")}
+                    listLabel={formatMessage("common.calendar.timeList")}
+                    inputId={timeId}
+                    inputTestId="set-status-custom-time"
+                    listTestId="set-status-custom-time-list"
+                    optionTestIdPrefix="set-status-custom-time-option"
+                    className="min-w-0 flex-1"
+                  />
+                </div>
+              ) : null}
+            </div>
+
+            <div
+              className={cn(
+                "flex shrink-0 flex-col gap-2",
+                expiry === "custom" ? "border-t border-line pt-3" : "pt-1"
+              )}
+              data-testid="set-status-dialog-footer"
+            >
+              {customError ? (
+                <p
+                  className="text-meta text-danger"
+                  role="alert"
+                  data-testid="set-status-custom-error"
+                >
+                  {customError}
+                </p>
+              ) : null}
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  data-testid="set-status-cancel"
+                  onClick={() => onOpenChange(false)}
+                >
+                  {formatMessage(CUSTOM_STATUS_CANCEL_LABEL_KEY)}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy || !canClear}
+                  data-testid="set-status-clear"
+                  onClick={() =>
+                    void commit(
+                      clearCustomStatusWrite(declared),
+                      formatMessage(customStatusClearFailureKey())
+                    )
+                  }
+                >
+                  {formatMessage(CUSTOM_STATUS_CLEAR_LABEL_KEY)}
+                </Button>
+                <Button
+                  type="submit"
                   disabled={busy}
-                  onChange={(event) => setTime(event.target.value)}
-                  data-testid="set-status-custom-time"
-                />
+                  data-testid="set-status-save"
+                >
+                  {mutation.isPending
+                    ? formatMessage(CUSTOM_STATUS_SAVING_LABEL_KEY)
+                    : formatMessage(CUSTOM_STATUS_SAVE_LABEL_KEY)}
+                </Button>
               </div>
             </div>
-          ) : null}
-          {customError ? (
-            <p className="text-meta text-danger" role="alert">
-              {customError}
-            </p>
-          ) : null}
-
-          <div className="flex flex-wrap justify-end gap-2 pt-1">
-            <Button
-              type="button"
-              variant="secondary"
-              data-testid="set-status-cancel"
-              onClick={() => onOpenChange(false)}
-            >
-              {formatMessage(CUSTOM_STATUS_CANCEL_LABEL_KEY)}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={busy || !canClear}
-              data-testid="set-status-clear"
-              onClick={() =>
-                void commit(
-                  clearCustomStatusWrite(declared),
-                  formatMessage(customStatusClearFailureKey())
-                )
-              }
-            >
-              {formatMessage(CUSTOM_STATUS_CLEAR_LABEL_KEY)}
-            </Button>
-            <Button
-              type="button"
-              disabled={busy}
-              data-testid="set-status-save"
-              onClick={save}
-            >
-              {mutation.isPending
-                ? formatMessage(CUSTOM_STATUS_SAVING_LABEL_KEY)
-                : formatMessage(CUSTOM_STATUS_SAVE_LABEL_KEY)}
-            </Button>
-          </div>
+          </form>
         </DialogContent>
       </Dialog>
 
