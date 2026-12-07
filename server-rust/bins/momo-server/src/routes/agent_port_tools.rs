@@ -5969,7 +5969,7 @@ mod tests {
     /// (`momo_workspace_actions::card_suggest::command_suggest_props_in_tx`), enforced structurally
     /// by keeping `command_suggest_props` and its `PropsGateProof` token module-private (never
     /// exported from `momo-agent` or `momo-workspace-actions`, so even import-alias bypasses fail
-    /// to compile — see the `compile_fail` doctests on `command_suggest_props_in_tx`).
+    /// to compile — see the illustrative fences on `command_suggest_props_in_tx`).
     ///
     /// As a second layer, this test checks that all three doors (hosted, worker, and team AI
     /// helper) call `command_suggest_props_in_tx`, that no production source anywhere exports

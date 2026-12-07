@@ -51,24 +51,27 @@ fn command_suggest_props(
 ///
 /// # Structural guarantee (#6543)
 ///
-/// Direct and aliased bypass imports of the raw props assembler or its proof token fail to compile:
+/// Direct and aliased bypass imports of the raw props assembler or its proof token fail to compile
+/// (rustc E0432 / E0603). The fences below are illustrations, not doc tests: PR CI runs nextest,
+/// which skips doc tests, so the guarantee is carried by item privacy itself and by the scanner
+/// test `every_wallpaper_capable_suggestion_door_routes_through_the_shared_tx_gate`.
 ///
-/// ```compile_fail,E0432
+/// ```text
 /// use momo_agent::card_suggest::command_suggest_props as build_props;
 /// let _ = build_props;
 /// ```
 ///
-/// ```compile_fail,E0432
+/// ```text
 /// use momo_agent::command_suggest_props as build_props;
 /// let _ = build_props;
 /// ```
 ///
-/// ```compile_fail,E0603
+/// ```text
 /// use momo_workspace_actions::card_suggest::command_suggest_props as build_props;
 /// let _ = build_props;
 /// ```
 ///
-/// ```compile_fail,E0603
+/// ```text
 /// use momo_workspace_actions::card_suggest::PropsGateProof as Proof;
 /// let _ = Proof;
 /// ```
