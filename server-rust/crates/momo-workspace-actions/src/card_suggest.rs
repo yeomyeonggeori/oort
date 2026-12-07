@@ -1,19 +1,27 @@
-//! Shared transaction-time gate for `momo.command_suggest` cards (#6481, #6543).
+//! Shared transaction-time gate for `momo.command_suggest` cards (#6481, #6543, #6570).
 //!
 //! Every door that posts a suggestion card inside a tenant transaction (hosted Agent Port,
 //! worker tool executor, and the team AI helper) builds its `message.props` through
-//! [`command_suggest_props_in_tx`]. Both the props assembler (`command_suggest_props`) and
-//! its proof token (`PropsGateProof`) are module-private, so no other crate — not even via an
-//! import alias — can construct `momo.command_suggest` props without going through the
+//! [`command_suggest_props_in_tx`]. The envelope constants (`COMMAND_SUGGEST_PROPS_KEY`,
+//! `COMMAND_SUGGEST_VERSION`), the props assembler (`command_suggest_props`), and its proof token
+//! (`PropsGateProof`) are all module-private here, and [`ValidatedSuggestion`]'s fields are private
+//! in `momo-agent`, so no external crate — not even via an import alias or a forged struct literal
+//! — can construct `momo.command_suggest` props without passing validation and the
 //! transaction-scoped precondition checks (ADR-0174 M6).
 
-use momo_agent::card_suggest::{
-    wallpaper_attachment_id, SuggestionRefusal, ValidatedSuggestion, COMMAND_SUGGEST_PROPS_KEY,
-    COMMAND_SUGGEST_VERSION,
-};
+use momo_agent::card_suggest::{wallpaper_attachment_id, SuggestionRefusal, ValidatedSuggestion};
 use momo_db::{DbError, PgConnection};
 use serde_json::{json, Value};
 use uuid::Uuid;
+
+/// The props key of a suggestion card (ADR-0186 부록 D, replaced by G3).
+/// Module-private (#6570) so external crates cannot import it to assemble an envelope outside
+/// [`command_suggest_props_in_tx`].
+const COMMAND_SUGGEST_PROPS_KEY: &str = "momo.command_suggest";
+
+/// `momo.command_suggest.v1`.
+/// Module-private (#6570) alongside [`COMMAND_SUGGEST_PROPS_KEY`].
+const COMMAND_SUGGEST_VERSION: i64 = 1;
 
 /// Unforgeable seal constructed only inside [`command_suggest_props_in_tx`] after every
 /// transaction-scoped precondition succeeds. Module-private so no external caller can mint it.
@@ -34,10 +42,10 @@ fn command_suggest_props(
     json!({
         COMMAND_SUGGEST_PROPS_KEY: {
             "v": COMMAND_SUGGEST_VERSION,
-            "command_id": suggestion.command_id,
-            "args": suggestion.args.clone(),
+            "command_id": suggestion.command_id(),
+            "args": suggestion.args().clone(),
             "for_member_id": for_member_id.to_string(),
-            "label": suggestion.label,
+            "label": suggestion.label(),
         }
     })
 }
@@ -49,11 +57,21 @@ fn command_suggest_props(
 /// attachment reference does not name a completed live image uploaded by `requester_member_id`
 /// or `agent_member_id` in `channel_id`.
 ///
-/// # Structural guarantee (#6543)
+/// # Structural guarantee (#6543, #6570)
 ///
-/// Direct and aliased bypass imports of the raw props assembler or its proof token fail to compile
-/// (rustc E0432 / E0603). The fences below are illustrations, not doc tests: PR CI runs nextest,
-/// which skips doc tests, so the guarantee is carried by item privacy itself and by the scanner
+/// Direct and aliased bypass imports of the raw props assembler, its proof token, or the envelope
+/// constants fail to compile (`E0432` / `E0603`), and forging a [`ValidatedSuggestion`] literal
+/// from another crate fails to compile (`E0451`) because every field is private.
+///
+/// The fences below are `text` illustrations, not `compile_fail` doc tests, for two reasons:
+/// 1. PR CI runs `cargo nextest`, which skips doc tests (and `pr_ci_rust_external_inputs.py`
+///    rejects executable doc fences when `cargo test --doc` is not enabled).
+/// 2. Even when run manually on a **stable** toolchain, `rustdoc`'s `compile_fail,E0xxx`
+///    attribute **ignores the error code** (matching specific error codes in `compile_fail` is
+///    nightly-only) and only checks that compilation failed for *some* reason — an unrelated
+///    syntax, import, or type error would still pass silently.
+///
+/// Real enforcement is therefore carried by Rust's item/field privacy itself and by the scanner
 /// test `every_wallpaper_capable_suggestion_door_routes_through_the_shared_tx_gate`.
 ///
 /// ```text
@@ -74,6 +92,23 @@ fn command_suggest_props(
 /// ```text
 /// use momo_workspace_actions::card_suggest::PropsGateProof as Proof;
 /// let _ = Proof;
+/// ```
+///
+/// ```text
+/// use momo_agent::COMMAND_SUGGEST_PROPS_KEY;
+/// use momo_workspace_actions::card_suggest::{COMMAND_SUGGEST_PROPS_KEY as K, COMMAND_SUGGEST_VERSION as V};
+/// let _ = (COMMAND_SUGGEST_PROPS_KEY, K, V);
+/// ```
+///
+/// ```text
+/// // Fails with E0451 outside `momo-agent`: every field of `ValidatedSuggestion` is private.
+/// let forged = momo_agent::ValidatedSuggestion {
+///     command_id: "appearance.wallpaper",
+///     args: serde_json::json!({"wallpaper": "attachment:00000000-0000-0000-0000-000000000000"}),
+///     label: "배경화면 바꾸기",
+///     body: "fake".to_string(),
+/// };
+/// let _ = forged;
 /// ```
 pub async fn command_suggest_props_in_tx(
     conn: &mut PgConnection,
@@ -372,9 +407,9 @@ mod tests {
                 "body": hostile_body
             }))
             .unwrap_or_else(|e| panic!("{command_id}: {e:?}"));
-            assert_eq!(suggestion.label, expected_label, "{command_id}");
+            assert_eq!(suggestion.label(), expected_label, "{command_id}");
             assert!(
-                suggestion.label.chars().count() <= SUGGESTION_LABEL_MAX_CHARS,
+                suggestion.label().chars().count() <= SUGGESTION_LABEL_MAX_CHARS,
                 "{command_id}"
             );
             let props = command_suggest_props(&suggestion, requester, PropsGateProof(()));
