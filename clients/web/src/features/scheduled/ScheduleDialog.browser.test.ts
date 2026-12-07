@@ -13,12 +13,18 @@ import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTest
 //
 // 지키는 것:
 //   (1) 폭 560 · 안쪽 24 · 달력 테두리 없이 7×36(252) · 날 칸 36×36 · 오늘 안쪽 1px 테두리 1개 ·
-//       고른 날 잉크 채움 1개 · 고른/안 고른 빠른 칩 배경색 차이 · 굵은 결과 문장(600+) · 발치 위 틈 16.
+//       고른 날 잉크 채움 1개 · 고른/안 고른 빠른 칩 배경색 차이 · 굵은 결과 문장(600+) · 발치 위 틈 16 ·
+//       시각 칸 오른쪽 시계 아이콘(16×16).
 //   (2) H1: 실제 Tab으로 돌 때 시각 목록 틀(`role="listbox"`)이 정지점이 되지 않고,
 //       고른 날 → 시각 칸 → 취소 → 예약하기 순이며, 초점 받은 요소마다 앱 초점 고리(2px solid)가 선다.
-//   (3) H2 · M5: 720×600 · 1280×600에서 열린 직후 몸 `scrollTop === 0`, 받는 곳 · 빠른 칩이 가려지지 않고,
-//       고른 시각 줄이 목록의 보이는 범위 안이며 맨 끝 줄이 아니다. 칩 · 시각을 바꿔도 몸은 굴러가지 않는다.
-//   (4) 창 폭 720에서 가로 넘침 0(문서 · 상자 모두) · 두 단추 가려지지 않음 · 밝게/어둡게 모두 성립.
+//   (3) H2 · M5 · #6522: 720×600 · 1280×600에서 열린 직후 몸 `scrollTop === 0`, 받는 곳 · 빠른 칩이 가려지지 않고,
+//       고른 시각 줄의 위·아래가 목록의 **실제 보이는 범위**(몸 아래 끝에 잘리지 않음) 안이며 맨 끝 줄이 아니다.
+//       칩 · 시각을 바꿔도 몸은 굴러가지 않는다.
+//   (4) #6522: 다른 달 날을 마우스로 누르면 넘어간 달의 그 날 단추로 `document.activeElement`가 돌아오고,
+//       포인터가 남은 자리의 엉뚱한 날에는 가리킴 표시가 서지 않는다.
+//   (5) #6522: Tab으로 시각 칸에 들어와 「0001」 또는 「00:01」을 치거나 `fill("00:01")`을 써도
+//       앞 값과 이어 붙지 않고 값이 `00:01`이다.
+//   (6) 창 폭 720에서 가로 넘침 0(문서 · 상자 모두) · 두 단추 가려지지 않음 · 밝게/어둡게 모두 성립.
 // =============================================================================
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -41,6 +47,7 @@ function collectSourceClasses(): string[] {
     "bg-primary",
     "text-on-primary",
     "bg-surface-muted",
+    "bg-surface-hover",
     "text-signal",
     "border",
     "border-line-strong",
@@ -200,9 +207,15 @@ describe("ScheduleDialog 실제 브라우저 계산값 · Tab/고리 · 낮은 �
                 };
                 const primaryBg = probe("bg-primary", "backgroundColor");
                 const surfaceMutedBg = probe("bg-surface-muted", "backgroundColor");
+                const surfaceHoverBg = probe("bg-surface-hover", "backgroundColor");
                 const lineStrongColor = probe("border border-line-strong", "borderTopColor");
                 const signalColor = probe("text-signal", "color");
                 const onPrimaryColor = probe("text-on-primary", "color");
+
+                const timeInput = dialog.querySelector<HTMLInputElement>('[data-testid="schedule-dialog-time"]')!;
+                const timeInputRect = timeInput.getBoundingClientRect();
+                const clockIcon = dialog.querySelector<SVGElement>('[data-time-picker-icon="true"]');
+                const clockRect = clockIcon ? clockIcon.getBoundingClientRect() : null;
 
                 const todayDots = dialog.querySelectorAll("[data-calendar-today-dot]").length;
                 const todayCells = [...dialog.querySelectorAll<HTMLElement>('button[data-calendar-day][aria-current="date"]')];
@@ -243,6 +256,7 @@ describe("ScheduleDialog 실제 브라우저 계산값 · Tab/고리 · 낮은 �
                   inkSelected,
                   primaryBg,
                   surfaceMutedBg,
+                  surfaceHoverBg,
                   activeChipBg,
                   inactiveChipBg,
                   footerPadTop,
@@ -250,6 +264,12 @@ describe("ScheduleDialog 실제 브라우저 계산값 · Tab/고리 · 낮은 �
                   signalColor,
                   onPrimaryColor,
                   initialActiveTestId,
+                  clockIconInsideRight:
+                    clockRect !== null &&
+                    Math.round(clockRect.width) === 16 &&
+                    Math.round(clockRect.height) === 16 &&
+                    clockRect.left > timeInputRect.left + timeInputRect.width / 2 &&
+                    clockRect.right <= timeInputRect.right,
                 };
               });
 
@@ -277,9 +297,10 @@ describe("ScheduleDialog 실제 브라우저 계산값 · Tab/고리 · 낮은 �
               expect(metrics.activeChipBg, `${label} active chip bg-primary`).toBe(metrics.primaryBg);
               expect(metrics.inactiveChipBg, `${label} inactive chip bg-surface-muted`).toBe(metrics.surfaceMutedBg);
               expect(metrics.activeChipBg, `${label} active != inactive chip`).not.toBe(metrics.inactiveChipBg);
-              // 결과 문장 굵기 600+ · 발치 위 틈 16.
+              // 결과 문장 굵기 600+ · 발치 위 틈 16 · 시각 칸 오른쪽 시계 아이콘.
               expect(metrics.resultWeight, `${label} result bold`).toBeGreaterThanOrEqual(600);
               expect(metrics.footerPadTop, `${label} footer pt-4 (16px)`).toBe(16);
+              expect(metrics.clockIconInsideRight, `${label} time input right clock icon`).toBe(true);
 
               // H1: 열림 초점 = 고른 날 → 실제 Tab으로 돌며 목록 틀이 없고 매 초점마다 앱 고리(2px solid)가 섬.
               expect(metrics.initialActiveTestId, `${label} initial focus selected day`).toBe(
@@ -336,6 +357,106 @@ describe("ScheduleDialog 실제 브라우저 계산값 · Tab/고리 · 낮은 �
                 expect(item.outlineWidth, `${label} ${item.testId} outlineWidth`).toBe("2px");
                 expect(item.outlineColor, `${label} ${item.testId} outlineColor`).toBe(expectedColor);
               }
+
+              // #6522 Acceptance 4: Tab으로 시각 칸에 들어와 「0001」 또는 「00:01」을 치거나 `fill()`을 써도
+              // 앞 값(`09:00`)과 이어 붙지 않고 값이 `00:01`이다.
+              // 위 Tab 돌기가 끝난 자리는 엔진마다 달라서(WebKit은 고른 날로 돌아오기 전에 끝난다) 고른 날에서 다시 시작한다.
+              await p.evaluate(() => {
+                document.querySelector<HTMLElement>('[data-testid="schedule-dialog-day-2026-10-23"]')?.focus();
+              });
+              await p.keyboard.press(tabKey);
+              expect(
+                await p.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute("data-testid")),
+                `${label} tabbed into time input for 0001`
+              ).toBe("schedule-dialog-time");
+              await p.keyboard.type("0001");
+              const afterCompact = await p.evaluate(() => {
+                const input = document.querySelector<HTMLInputElement>('[data-testid="schedule-dialog-time"]')!;
+                return { value: input.value, dataValue: input.getAttribute("data-value") };
+              });
+              expect(afterCompact, `${label} typing 0001 after Tab`).toEqual({
+                value: "00:01",
+                dataValue: "00:01",
+              });
+
+              // 다시 09:00으로 되돌린 뒤 고른 날 → Tab → 「00:01」 입력.
+              await p.locator('[data-testid="schedule-dialog-preset-tomorrow"]').click();
+              await p.evaluate(() => {
+                document.querySelector<HTMLElement>('[data-testid="schedule-dialog-day-2026-10-23"]')?.focus();
+              });
+              await p.keyboard.press(tabKey);
+              await p.keyboard.type("00:01");
+              const afterColon = await p.evaluate(() => {
+                const input = document.querySelector<HTMLInputElement>('[data-testid="schedule-dialog-time"]')!;
+                return { value: input.value, dataValue: input.getAttribute("data-value") };
+              });
+              expect(afterColon, `${label} typing 00:01 after Tab`).toEqual({
+                value: "00:01",
+                dataValue: "00:01",
+              });
+
+              // 쉬는 상태(초점 밖)의 시각 칸에 Playwright `fill("00:01")`을 써도 이어 붙지 않는다.
+              await p.locator('[data-testid="schedule-dialog-preset-tomorrow"]').click();
+              await p.evaluate(() => {
+                (document.querySelector<HTMLInputElement>('[data-testid="schedule-dialog-time"]'))?.blur();
+              });
+              await p.evaluate(
+                () => new Promise<void>((r) => requestAnimationFrame(() => r()))
+              );
+              await p.locator('[data-testid="schedule-dialog-time"]').fill("00:01");
+              const afterFill = await p.evaluate(() => {
+                const input = document.querySelector<HTMLInputElement>('[data-testid="schedule-dialog-time"]')!;
+                return { value: input.value, dataValue: input.getAttribute("data-value") };
+              });
+              expect(afterFill, `${label} fill("00:01") from idle`).toEqual({
+                value: "00:01",
+                dataValue: "00:01",
+              });
+
+              // #6522 Acceptance 3: 다른 달 날(11월 화면의 12월 1일)을 마우스로 누르면
+              // 넘어간 달의 그 날 단추로 `document.activeElement`가 돌아오고, 포인터가 남은 자리의
+              // 엉뚱한 날에 가리킴 표시(`bg-surface-hover`)가 서지 않는다.
+              await p.locator('[data-testid="schedule-dialog-next-month"]').click();
+              const outsideTarget = p.locator('[data-testid="schedule-dialog-day-2026-12-01"]');
+              const outsideBox = await outsideTarget.boundingBox();
+              expect(outsideBox, `${label} outside-month button box`).not.toBeNull();
+              const clickX = outsideBox!.x + outsideBox!.width / 2;
+              const clickY = outsideBox!.y + outsideBox!.height / 2;
+              await outsideTarget.click();
+              await p.evaluate(
+                () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())))
+              );
+              const afterOutsideClick = await p.evaluate(
+                ({ x, y }) => {
+                  const active = document.activeElement as HTMLElement | null;
+                  const underPointer = document.elementFromPoint(x, y)?.closest<HTMLElement>("button[data-calendar-day]") ?? null;
+                  return {
+                    activeDay: active?.getAttribute("data-calendar-day") ?? null,
+                    activeTestId: active?.getAttribute("data-testid") ?? null,
+                    underPointerDay: underPointer?.getAttribute("data-calendar-day") ?? null,
+                    underPointerBg: underPointer ? getComputedStyle(underPointer).backgroundColor : null,
+                    suppressHover:
+                      document.querySelector('[data-testid="schedule-dialog-calendar"]')?.getAttribute("data-suppress-hover") ??
+                      null,
+                  };
+                },
+                { x: clickX, y: clickY }
+              );
+              expect(afterOutsideClick.activeDay, `${label} activeElement after outside-month click`).toBe("2026-12-01");
+              expect(afterOutsideClick.activeTestId, `${label} activeElement testid`).toBe("schedule-dialog-day-2026-12-01");
+              expect(afterOutsideClick.suppressHover, `${label} hover suppressed until pointer moves`).toBe("true");
+              if (afterOutsideClick.underPointerDay && afterOutsideClick.underPointerDay !== "2026-12-01") {
+                expect(afterOutsideClick.underPointerBg, `${label} no stray hover on cell under pointer`).not.toBe(
+                  metrics.surfaceHoverBg
+                );
+              }
+              await p.mouse.move(clickX + 12, clickY);
+              const suppressAfterMove = await p.evaluate(
+                () =>
+                  document.querySelector('[data-testid="schedule-dialog-calendar"]')?.getAttribute("data-suppress-hover") ??
+                  null
+              );
+              expect(suppressAfterMove, `${label} hover suppression cleared after pointer move`).toBeNull();
             } finally {
               await ctxWide.close();
             }
@@ -375,6 +496,9 @@ describe("ScheduleDialog 실제 브라우저 계산값 · Tab/고리 · 낮은 �
                   const cancelRect = cancel.getBoundingClientRect();
                   const commitRect = commit.getBoundingClientRect();
 
+                  const visibleListTop = Math.max(lRect.top, bRect.top);
+                  const visibleListBottom = Math.min(lRect.bottom, bRect.bottom);
+
                   return {
                     docOverflowX: document.documentElement.scrollWidth - window.innerWidth,
                     dialogOverflowX: dialog.scrollWidth - dialog.clientWidth,
@@ -386,6 +510,8 @@ describe("ScheduleDialog 실제 브라우저 계산값 · Tab/고리 · 낮은 �
                     optTopInList: oRect.top - lRect.top,
                     optBottomGapInList: lRect.bottom - oRect.bottom,
                     optInsideList: oRect.top >= lRect.top - 0.5 && oRect.bottom <= lRect.bottom + 0.5,
+                    optInsideVisibleList:
+                      oRect.top >= visibleListTop - 0.5 && oRect.bottom <= visibleListBottom + 0.5,
                     cancelVisible: cancelRect.top >= dRect.top && cancelRect.bottom <= Math.min(window.innerHeight, dRect.bottom) + 1,
                     commitVisible: commitRect.top >= dRect.top && commitRect.bottom <= Math.min(window.innerHeight, dRect.bottom) + 1,
                   };
@@ -399,6 +525,7 @@ describe("ScheduleDialog 실제 브라우저 계산값 · Tab/고리 · 낮은 �
                 expect(fit.recipientVisible, `${vpLabel} recipient visible`).toBe(true);
                 expect(fit.presetsVisible, `${vpLabel} presets visible`).toBe(true);
                 expect(fit.optInsideList, `${vpLabel} selected time inside list`).toBe(true);
+                expect(fit.optInsideVisibleList, `${vpLabel} selected time inside visible clipped list`).toBe(true);
                 expect(fit.optTopInList, `${vpLabel} selected time not pinned at top`).toBeGreaterThanOrEqual(24);
                 expect(fit.optBottomGapInList, `${vpLabel} selected time not pinned at bottom`).toBeGreaterThanOrEqual(24);
                 expect(fit.cancelVisible, `${vpLabel} cancel visible`).toBe(true);
