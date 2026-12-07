@@ -295,9 +295,9 @@ pub use memory::{
     upsert_member_settings_in_tx, upsert_workspace_settings_in_tx, DigestListFilter,
     ItemListFilter, ItemStatus, MemDigest, MemEvidence, MemItem, MemItemBrief, MemItemEvent,
     MemItemEvidence, MemItemHit, MemProposal, MemResetCounts, MemResetOutcome, MemServing,
-    MemSettingsRow, MemTopicEvidenceRef, MemTopicRead, ProposalEvidence, ProposalListFilter,
-    TopicListFilter, MEM_DIGEST_LIMIT_DEFAULT, MEM_DIGEST_LIMIT_MAX, MEM_ITEM_KINDS,
-    MEM_ITEM_LIMIT_DEFAULT, MEM_ITEM_LIMIT_MAX, MEM_ITEM_SEARCH_LIMIT_DEFAULT,
+    MemSettingsRow, MemTopicEvidenceRef, MemTopicPage, MemTopicRead, ProposalEvidence,
+    ProposalListFilter, TopicListFilter, MEM_DIGEST_LIMIT_DEFAULT, MEM_DIGEST_LIMIT_MAX,
+    MEM_ITEM_KINDS, MEM_ITEM_LIMIT_DEFAULT, MEM_ITEM_LIMIT_MAX, MEM_ITEM_SEARCH_LIMIT_DEFAULT,
     MEM_ITEM_SEARCH_LIMIT_MAX, MEM_PROPOSAL_LIMIT_DEFAULT, MEM_PROPOSAL_LIMIT_MAX,
     MEM_TOPIC_LIMIT_DEFAULT, MEM_TOPIC_LIMIT_MAX,
 };

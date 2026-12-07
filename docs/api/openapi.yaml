@@ -9340,14 +9340,16 @@ paths:
       operationId: listChannelMemoryTopics
       summary: Permission-checked memory topics of one channel.
       description: >
-        ADR-0196 증보 2026-12-02 기1 (#6504). Mounted only while
+        ADR-0196 증보 2026-12-02 기1 (#6504, #6544). Mounted only while
         `MEMORY_TOPIC_READ_ENABLED=true` (default off; when off, returns 404).
         Human-only. All four topic fields (name/path, count, summary, evidence)
         are judged in PostgreSQL (`mem_read_topics` -> `mem_read_topics_core`)
-        before grouping, counting, ordering, and slicing. Topics with zero
-        visible current items or unverifiable name provenance are omitted.
-        Unreadable, empty, and nonexistent channels answer the same empty
-        `200 {"topics":[]}` with zero hidden/total counts.
+        before grouping, counting, ordering, and slicing. Per-request DB
+        judgment work is bounded; any remainder continues on the next page via
+        an opaque sealed `nextCursor`. Topics with zero visible current items
+        or unverifiable name provenance are omitted. Unreadable, empty, and
+        nonexistent channels answer the same empty `200 {"topics":[]}` with
+        zero hidden/total counts.
       security:
         - bearerAuth: []
       parameters:
@@ -9396,12 +9398,15 @@ paths:
       operationId: listWorkspaceMemoryTopics
       summary: Permission-checked memory topics grouped by readable channel.
       description: >
-        ADR-0196 증보 2026-12-02 기1 (#6504), 10b H14. Mounted only while
+        ADR-0196 증보 2026-12-02 기1 (#6504, #6544), 10b H14. Mounted only while
         `MEMORY_TOPIC_READ_ENABLED=true` (default off; when off, returns 404).
-        Human-only. Returns visible topics judged in PostgreSQL first, grouped
-        by channel in first-seen order; channels with zero visible topics are
-        absent and zero hidden/total counts appear anywhere in the payload or
-        cursor.
+        Human-only. Returns visible topics judged in PostgreSQL first within a
+        bounded per-request judgment cap, grouped by channel in first-seen
+        order; any remainder beyond the cap continues via an opaque sealed
+        `nextCursor` (a page may return an empty `channels` list with
+        `nextCursor` when earlier candidates in a readable channel were hidden).
+        Channels with zero visible topics are absent and zero hidden/total
+        counts appear anywhere in the payload or cursor.
       security:
         - bearerAuth: []
       parameters:
