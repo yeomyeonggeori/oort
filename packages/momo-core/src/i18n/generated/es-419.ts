@@ -1531,8 +1531,44 @@ export const catalog: MessageCatalog = {
   ],
   "huddleSurface.shortcut.resetNotice": [
     {
-      "type": 0,
-      "value": "Los atajos guardados que coincidían con los del huddle volvieron a su combinación predeterminada."
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Se restableció la combinación predeterminada de "
+            },
+            {
+              "type": 1,
+              "value": "names"
+            },
+            {
+              "type": 0,
+              "value": " por coincidir con un atajo del huddle."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Se restablecieron las combinaciones predeterminadas de "
+            },
+            {
+              "type": 1,
+              "value": "names"
+            },
+            {
+              "type": 0,
+              "value": " por coincidir con un atajo del huddle."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "mobile.huddleBand.cancel": [

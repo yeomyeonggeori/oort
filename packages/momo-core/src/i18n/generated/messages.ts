@@ -8078,7 +8078,10 @@ export const argumentSpecs = {
   "huddleSurface.record.startedUnknown": {},
   "huddleSurface.shortcut.reservedMute": {},
   "huddleSurface.shortcut.reservedToggle": {},
-  "huddleSurface.shortcut.resetNotice": {},
+  "huddleSurface.shortcut.resetNotice": {
+    "count": "number",
+    "names": "string"
+  },
   "huddleSurface.sidebar.inCall": {
     "count": "number"
   },
@@ -14519,7 +14522,7 @@ export interface MessageArgs {
   "huddleSurface.record.startedUnknown": Record<string, never>;
   "huddleSurface.shortcut.reservedMute": Record<string, never>;
   "huddleSurface.shortcut.reservedToggle": Record<string, never>;
-  "huddleSurface.shortcut.resetNotice": Record<string, never>;
+  "huddleSurface.shortcut.resetNotice": { count: number; names: string };
   "huddleSurface.sidebar.inCall": { count: number };
   "huddleSurface.sidebar.joined": { count: number };
   "inbox.action.loadMore": Record<string, never>;
