@@ -176,7 +176,7 @@ describe("scheduledPresets: 내일 오전 9:00 and 다음 주 월요일 오전 9
     expect(presets.map((preset) => preset.time)).toEqual(["오전 9:00", "오전 9:00"]);
     expect(presets.map((preset) => preset.date)).toEqual(["10월 23일 (금)", "10월 26일 (월)"]);
     expect(presets[0]?.aria).toBe("내일 오전 9:00, 10월 23일 금요일");
-    expect(presets[1]?.aria).toBe("10월 26일 월요일 오전 9:00");
+    expect(presets[1]?.aria).toBe("다음 주 월요일 오전 9:00, 10월 26일 월요일");
   });
 
   it("hides 다음 주 월요일 on a Sunday: it is the same instant as 내일", () => {
@@ -507,12 +507,26 @@ describe("12-hour and 24-hour consistency, Intl draft clocks, and preset aria pa
     const frSameYear = scheduledPresets(frLocale, NOW);
 
     expect(enSameYear[0]?.aria).toBe("Tomorrow 9:00 AM, Friday, October 23");
-    expect(enSameYear[1]?.aria).toBe("Monday, October 26 at 9:00 AM");
+    expect(enSameYear[1]?.aria).toBe("Next Monday 9:00 AM, Monday, October 26");
     expect(enSameYear[0]?.aria).not.toContain("2026");
     expect(enSameYear[1]?.aria).not.toContain("2026");
 
     expect(frSameYear[0]?.aria).toBe("Demain à 9:00, vendredi 23 octobre");
     expect(frSameYear[0]?.aria).not.toContain("2026");
+
+    // 보이는 이름이 낭독 이름의 첫머리에 있어야 음성 제어가 단추를 찾는다(두 프리셋 모두).
+    const koSameYear = scheduledPresets(koLocale, NOW);
+    for (const preset of enSameYear) {
+      expect(preset.aria.startsWith(enLocale.formatMessage(preset.labelKey))).toBe(true);
+    }
+    for (const preset of frSameYear) {
+      expect(preset.aria.startsWith(frLocale.formatMessage(preset.labelKey))).toBe(true);
+    }
+    for (const preset of koSameYear) {
+      expect(preset.aria.startsWith(koLocale.formatMessage(preset.labelKey))).toBe(true);
+    }
+    expect(enSameYear.length).toBe(2);
+    expect(koSameYear.length).toBe(2);
 
     const newYearsEve = at(2026, 12, 31, 20, 0);
     const enCrossYear = scheduledPresets(enLocale, newYearsEve);

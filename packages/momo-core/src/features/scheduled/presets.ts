@@ -241,17 +241,15 @@ function presetFor(
   const parts = formatScheduledAt(locale, atMs, nowMs);
   const labelKey = id === "tomorrow" ? SCHEDULED_COPY.preset.tomorrow : SCHEDULED_COPY.preset.nextMonday;
   // 보내기 메뉴와 예약 대화 상자 빠른 칩이 같은 낭독 이름을 쓴다(#6539): 같은 해에는 해를 빼고,
-  // 「내일」은 프리셋 라벨의 첫 글자(Tomorrow · Demain · Mañana)를 유지한다.
-  const aria =
-    id === "tomorrow"
-      ? locale.formatMessage(SCHEDULED_COPY.time.ariaSpoken, {
-          when: locale.formatMessage(SCHEDULED_COPY.preset.labelTime, {
-            label: locale.formatMessage(labelKey),
-            time: parts.time,
-          }),
-          date: dateAria(locale, atMs, nowMs),
-        })
-      : parts.aria;
+  // 두 프리셋 모두 보이는 글(「내일 …」·「다음 주 월요일 …」)로 시작한다. 보이는 이름이 낭독 이름
+  // 안에 있어야 음성 제어가 그 단추를 찾는다.
+  const aria = locale.formatMessage(SCHEDULED_COPY.time.ariaSpoken, {
+    when: locale.formatMessage(SCHEDULED_COPY.preset.labelTime, {
+      label: locale.formatMessage(labelKey),
+      time: parts.time,
+    }),
+    date: dateAria(locale, atMs, nowMs),
+  });
   return {
     id,
     labelKey,
