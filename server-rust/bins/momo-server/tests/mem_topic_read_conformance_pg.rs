@@ -18,10 +18,12 @@
 //! | `counts_omission_byte_identical_empty_and_filter_before_slice` | `counted_topics` 선판정 · `HAVING count > 0` · HTTP 빈 200/404 동일 바이트 · `LIMIT` 앞 선판정 |
 //! | `immediate_zero_exposure_on_revocation_leave_edit_delete_forget_reset` | `mem_topic_item_visible`의 실시간 멤버십 · 원문 생존/미수정 검사 및 `mem_read_topic_evidence_core` 재검사 |
 //! | `group_origin_shrunk_dm_and_human_dm_excluded` | `mem_channel_eligible` · `mem_topic_item_visible`의 `group:`/`admitted:`/누적 3인/사람끼리 DM 제외 |
-//! | `guest_solo_room_max_floor_and_restricted_run_in_1to1_dm` | `v_answer_floor = max(history_from_seq)` · `v_guest_in_audience` · `p_restricted` 1:1 확장 차단 |
+//! | `guest_solo_room_max_floor_and_restricted_run_in_1to1_dm` | `v_answer_floor = max(history_from_seq)` · `v_guest_in_audience` · DB 유도 제한 실행 1:1 확장 차단 |
 //! | `personal_items_unidentifiable_requester_and_session_guard` | `v_space = 'personal'` 다중 독자 차단 · 활성 human 요청자 확인 · `mem_read_topics` `session_user` 가드 |
 //! | `cross_workspace_isolation_non_bypass_roles` | `app.workspace_id` 격리(`momo_app` · `momo_memory` 비우회 역할, 두 공간) |
-//! | `sabotage_post_filter_count_any_one_summary_creator_and_floor_turn_red` | 사후 필터 COUNT · 요약 「하나라도 읽으면 통과」 · 이름 근거 생략 · 게스트 하한 생략 사보타주 RED 증명 |
+//! | `sabotage_post_filter_count_any_one_summary_creator_and_floor_turn_red` | 사후 필터 COUNT · 요약 「하나라도 읽으면 통과」 · 이름 근거 생략 · 게스트 하한 생략 사보타주 RED 증명 + 방 하한 재검토 주석(#6544) |
+//! | `workspace_topic_list_judgment_cap_large_sample_and_pagination_zero_leak` | 공간 전체 주제 목록 판정 상한(주제 430+/항목 4,300+ 및 2배 표본) · 봉인 커서 다음 쪽 넘김 · 미노출 수 0 · 상한 해제 사보타주 RED (#6544) |
+//! | `worker_restricted_flag_derived_from_agent_run_row_not_caller` | 워커 제한 실행 표지 DB 유도(`agent_run.restricted` · 하위 실행 · 비직접 트리거 · 게스트) · `p_restricted=false` 음성 대조 + 양성 대조 + 사보타주 RED (#6544) |
 
 mod common;
 
@@ -398,7 +400,6 @@ async fn worker_serve_topics(
     ws: Uuid,
     run_id: Uuid,
     limit: i32,
-    restricted: bool,
 ) -> Vec<ServeTopic> {
     let mut tx = worker.begin().await.expect("begin");
     sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
@@ -406,7 +407,7 @@ async fn worker_serve_topics(
         .execute(&mut *tx)
         .await
         .expect("ws guc");
-    let res = serve_topics(&mut tx, run_id, limit, restricted)
+    let res = serve_topics(&mut tx, run_id, limit)
         .await
         .expect("mem_serve_topics");
     tx.commit().await.expect("commit");
@@ -420,7 +421,6 @@ async fn worker_serve_evidence(
     topic_id: Uuid,
     item_id: Option<Uuid>,
     message_id: Option<Uuid>,
-    restricted: bool,
 ) -> usize {
     let mut tx = worker.begin().await.expect("begin");
     sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
@@ -428,11 +428,68 @@ async fn worker_serve_evidence(
         .execute(&mut *tx)
         .await
         .expect("ws guc");
-    let res = serve_topic_evidence(&mut tx, run_id, topic_id, item_id, message_id, restricted)
+    let res = serve_topic_evidence(&mut tx, run_id, topic_id, item_id, message_id)
         .await
         .expect("mem_serve_topic_evidence");
     tx.commit().await.expect("commit");
     res.len()
+}
+
+/// Direct SQL call to `mem_serve_topics(run_id, limit, caller_restricted)` as `momo_memory` to
+/// prove that passing `false` from a caller cannot widen a DB-restricted run (#6544 Acceptance 2).
+async fn worker_serve_topics_with_raw_flag(
+    worker: &PgPool,
+    ws: Uuid,
+    run_id: Uuid,
+    limit: i32,
+    caller_restricted: bool,
+) -> Vec<Uuid> {
+    let mut tx = worker.begin().await.expect("begin");
+    sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+        .bind(ws.to_string())
+        .execute(&mut *tx)
+        .await
+        .expect("ws guc");
+    let ids: Vec<Uuid> = sqlx::query_scalar("SELECT topic_id FROM mem_serve_topics($1, $2, $3)")
+        .bind(run_id)
+        .bind(limit)
+        .bind(caller_restricted)
+        .fetch_all(&mut *tx)
+        .await
+        .expect("mem_serve_topics raw flag");
+    tx.commit().await.expect("commit");
+    ids
+}
+
+/// Direct SQL call to `mem_serve_topic_evidence(run_id, topic_id, item_id, msg_id, caller_restricted)`
+/// as `momo_memory` (#6544 Acceptance 2).
+async fn worker_serve_evidence_with_raw_flag(
+    worker: &PgPool,
+    ws: Uuid,
+    run_id: Uuid,
+    topic_id: Uuid,
+    item_id: Option<Uuid>,
+    message_id: Option<Uuid>,
+    caller_restricted: bool,
+) -> usize {
+    let mut tx = worker.begin().await.expect("begin");
+    sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+        .bind(ws.to_string())
+        .execute(&mut *tx)
+        .await
+        .expect("ws guc");
+    let ids: Vec<Uuid> =
+        sqlx::query_scalar("SELECT item_id FROM mem_serve_topic_evidence($1, $2, $3, $4, $5)")
+            .bind(run_id)
+            .bind(topic_id)
+            .bind(item_id)
+            .bind(message_id)
+            .bind(caller_restricted)
+            .fetch_all(&mut *tx)
+            .await
+            .expect("mem_serve_topic_evidence raw flag");
+    tx.commit().await.expect("commit");
+    ids.len()
 }
 
 async fn http_get(client: &reqwest::Client, url: &str, token: &str) -> (u16, Vec<u8>) {
@@ -693,7 +750,7 @@ async fn three_reader_seats_four_fields_decision_matrix() {
     // --- Seat 2: Channel reply in ch_alpha triggered by alice ---
     let (trig_ch, _) = seed_message(&su, ws, ch_alpha, alice.id, "@agent 알파 정리해 줘").await;
     let run_ch = seed_run(&su, ws, agent, ch_alpha, Some(trig_ch)).await;
-    let ch_served = worker_serve_topics(&worker, ws, run_ch, 20, false).await;
+    let ch_served = worker_serve_topics(&worker, ws, run_ch, 20).await;
     // Cell 9 (ALLOW): T_alpha allowed in ch_alpha reply with all 4 fields
     assert_eq!(
         ch_served.len(),
@@ -708,19 +765,19 @@ async fn three_reader_seats_four_fields_decision_matrix() {
     // Cells 10-12 (DENY): T_beta, T_personal, T_secret all 0 on serve + evidence reopen
     for denied in [t_beta, t_personal, t_secret] {
         assert_eq!(
-            worker_serve_evidence(&worker, ws, run_ch, denied, None, None, false).await,
+            worker_serve_evidence(&worker, ws, run_ch, denied, None, None).await,
             0
         );
     }
     assert_eq!(
-        worker_serve_evidence(&worker, ws, run_ch, t_alpha, None, None, false).await,
+        worker_serve_evidence(&worker, ws, run_ch, t_alpha, None, None).await,
         2
     );
 
     // --- Seat 3: Unrestricted true 1:1 DM reply in dm_alice triggered by alice ---
     let (trig_dm, _) = seed_message(&su, ws, dm_alice, alice.id, "내 모든 주제 보여 줘").await;
     let run_dm = seed_run(&su, ws, agent, dm_alice, Some(trig_dm)).await;
-    let dm_served = worker_serve_topics(&worker, ws, run_dm, 20, false).await;
+    let dm_served = worker_serve_topics(&worker, ws, run_dm, 20).await;
     let dm_ids: Vec<Uuid> = dm_served.iter().map(|t| t.topic_id).collect();
     // Cells 13-15 (ALLOW): T_alpha, T_beta, T_personal all present with 4 fields
     for (tid, name, count, sum, ev_len) in [
@@ -740,7 +797,7 @@ async fn three_reader_seats_four_fields_decision_matrix() {
     // Cell 16 (DENY): T_secret still 0 in 1:1 DM
     assert!(!dm_ids.contains(&t_secret));
     assert_eq!(
-        worker_serve_evidence(&worker, ws, run_dm, t_secret, None, None, false).await,
+        worker_serve_evidence(&worker, ws, run_dm, t_secret, None, None).await,
         0
     );
 
@@ -751,13 +808,13 @@ async fn three_reader_seats_four_fields_decision_matrix() {
         .execute(&su)
         .await
         .expect("leave ch_beta");
-    let dm_after_leave = worker_serve_topics(&worker, ws, run_dm, 20, false).await;
+    let dm_after_leave = worker_serve_topics(&worker, ws, run_dm, 20).await;
     assert!(
         !dm_after_leave.iter().any(|t| t.topic_id == t_beta),
         "requester boundary: leaving ch_beta removes T_beta from 1:1 DM immediately"
     );
     assert_eq!(
-        worker_serve_evidence(&worker, ws, run_dm, t_beta, None, None, false).await,
+        worker_serve_evidence(&worker, ws, run_dm, t_beta, None, None).await,
         0
     );
 }
@@ -993,7 +1050,7 @@ async fn name_provenance_subpath_hiding_and_partial_summary_blank() {
     // Same partial-summary blank rule on agent reply (`mem_serve_topics`)
     let (trig, _) = seed_message(&su, ws, ch_pub, alice.id, "@agent 요약 알려 줘").await;
     let run_id = seed_run(&su, ws, agent, ch_pub, Some(trig)).await;
-    let served = worker_serve_topics(&worker, ws, run_id, 20, false).await;
+    let served = worker_serve_topics(&worker, ws, run_id, 20).await;
     let served_s = served
         .iter()
         .find(|t| t.topic_id == t_summary)
@@ -1054,7 +1111,7 @@ async fn name_provenance_subpath_hiding_and_partial_summary_blank() {
         .0,
         404
     );
-    let served_after = worker_serve_topics(&worker, ws, run_id, 20, false).await;
+    let served_after = worker_serve_topics(&worker, ws, run_id, 20).await;
     assert!(!served_after
         .iter()
         .any(|t| t.topic_id == t_root || t.topic_id == t_child));
@@ -1516,16 +1573,7 @@ async fn immediate_zero_exposure_on_revocation_leave_edit_delete_forget_reset() 
     );
     assert_eq!(http_get(&client, &format!("{base}/v1/workspaces/{ws}/memory/topics/{t_edit}/evidence?itemId={i_edit}&messageId={m_edit}"), &owner_tok).await.0, 404);
     assert_eq!(
-        worker_serve_evidence(
-            &worker,
-            ws,
-            run_o,
-            t_edit,
-            Some(i_edit),
-            Some(m_edit),
-            false
-        )
-        .await,
+        worker_serve_evidence(&worker, ws, run_o, t_edit, Some(i_edit), Some(m_edit)).await,
         0
     );
 
@@ -1547,7 +1595,7 @@ async fn immediate_zero_exposure_on_revocation_leave_edit_delete_forget_reset() 
     );
     assert_eq!(http_get(&client, &format!("{base}/v1/workspaces/{ws}/memory/topics/{t_del}/evidence?itemId={i_del}&messageId={m_del}"), &owner_tok).await.0, 404);
     assert_eq!(
-        worker_serve_evidence(&worker, ws, run_o, t_del, Some(i_del), Some(m_del), false).await,
+        worker_serve_evidence(&worker, ws, run_o, t_del, Some(i_del), Some(m_del)).await,
         0
     );
 
@@ -1571,16 +1619,7 @@ async fn immediate_zero_exposure_on_revocation_leave_edit_delete_forget_reset() 
     );
     assert_eq!(http_get(&client, &format!("{base}/v1/workspaces/{ws}/memory/topics/{t_forget}/evidence?itemId={i_forget}&messageId={m_forget}"), &owner_tok).await.0, 404);
     assert_eq!(
-        worker_serve_evidence(
-            &worker,
-            ws,
-            run_o,
-            t_forget,
-            Some(i_forget),
-            Some(m_forget),
-            false
-        )
-        .await,
+        worker_serve_evidence(&worker, ws, run_o, t_forget, Some(i_forget), Some(m_forget)).await,
         0
     );
 
@@ -1602,11 +1641,9 @@ async fn immediate_zero_exposure_on_revocation_leave_edit_delete_forget_reset() 
         404
     );
     assert_eq!(http_get(&client, &format!("{base}/v1/workspaces/{ws}/memory/topics/{t_reset}/evidence?itemId={i_reset}&messageId={m_reset}"), &alice_tok).await.0, 404);
-    assert!(worker_serve_topics(&worker, ws, run_a, 20, false)
-        .await
-        .is_empty());
+    assert!(worker_serve_topics(&worker, ws, run_a, 20).await.is_empty());
     assert_eq!(
-        worker_serve_evidence(&worker, ws, run_a, t_reset, None, None, false).await,
+        worker_serve_evidence(&worker, ws, run_a, t_reset, None, None).await,
         0
     );
 
@@ -1642,9 +1679,7 @@ async fn immediate_zero_exposure_on_revocation_leave_edit_delete_forget_reset() 
         .0,
         403
     );
-    assert!(worker_serve_topics(&worker, ws, run_a, 20, false)
-        .await
-        .is_empty());
+    assert!(worker_serve_topics(&worker, ws, run_a, 20).await.is_empty());
 
     // (f) Workspace reset via HTTP POST /memory/reset -> immediate 0 for owner & serve
     let reset_resp = client
@@ -1675,9 +1710,7 @@ async fn immediate_zero_exposure_on_revocation_leave_edit_delete_forget_reset() 
         .0,
         404
     );
-    assert!(worker_serve_topics(&worker, ws, run_o, 20, false)
-        .await
-        .is_empty());
+    assert!(worker_serve_topics(&worker, ws, run_o, 20).await.is_empty());
 }
 
 // ---------------------------------------------------------------------------
@@ -1864,13 +1897,11 @@ async fn group_origin_shrunk_dm_and_human_dm_excluded() {
     }
     for run in excluded_runs {
         assert!(
-            worker_serve_topics(&worker, ws, run, 20, false)
-                .await
-                .is_empty(),
+            worker_serve_topics(&worker, ws, run, 20).await.is_empty(),
             "answer in shrunk/human DM must serve 0 topics"
         );
     }
-    let ok_served = worker_serve_topics(&worker, ws, run_ok, 20, false).await;
+    let ok_served = worker_serve_topics(&worker, ws, run_ok, 20).await;
     assert_eq!(ok_served.len(), 1);
     assert_eq!(ok_served[0].topic_id, t_ok);
 }
@@ -2227,7 +2258,7 @@ async fn guest_solo_room_max_floor_and_restricted_run_in_1to1_dm() {
 
     let (trig_room, _) = seed_message(&su, ws, ch_room, alice.id, "@agent 방 주제 정리").await;
     let run_room = seed_run(&su, ws, agent, ch_room, Some(trig_room)).await;
-    let room_served = worker_serve_topics(&worker, ws, run_room, 20, false).await;
+    let room_served = worker_serve_topics(&worker, ws, run_room, 20).await;
     assert!(
         !room_served
             .iter()
@@ -2235,11 +2266,11 @@ async fn guest_solo_room_max_floor_and_restricted_run_in_1to1_dm() {
         "guest-present room reply must hide seq < max(floor)=3"
     );
     assert_eq!(
-        worker_serve_evidence(&worker, ws, run_room, t_pre, None, None, false).await,
+        worker_serve_evidence(&worker, ws, run_room, t_pre, None, None).await,
         0
     );
     assert_eq!(
-        worker_serve_evidence(&worker, ws, run_room, t_mid, None, None, false).await,
+        worker_serve_evidence(&worker, ws, run_room, t_mid, None, None).await,
         0
     );
     let room_at = room_served
@@ -2260,17 +2291,17 @@ async fn guest_solo_room_max_floor_and_restricted_run_in_1to1_dm() {
     assert_eq!(room_mix.evidence[0].item_id, i4);
     assert_eq!(room_mix.evidence[0].seq, 4);
     assert_eq!(
-        worker_serve_evidence(&worker, ws, run_room, t_mix, Some(i2_mix), None, false).await,
+        worker_serve_evidence(&worker, ws, run_room, t_mix, Some(i2_mix), None).await,
         0
     );
     assert_eq!(
-        worker_serve_evidence(&worker, ws, run_room, t_mix, Some(i4), None, false).await,
+        worker_serve_evidence(&worker, ws, run_room, t_mix, Some(i4), None).await,
         1
     );
 
-    // (d) Restricted run in 1:1 DM: guest's 1:1 DM (even p_restricted=false) -> 0 cross-channel!
+    // (d) Restricted run in 1:1 DM: guest's 1:1 DM (even raw p_restricted=false) -> 0 cross-channel!
     let run_g_dm = seed_run(&su, ws, agent, dm_guest, Some(mg)).await;
-    let g_dm_served = worker_serve_topics(&worker, ws, run_g_dm, 20, false).await;
+    let g_dm_served = worker_serve_topics(&worker, ws, run_g_dm, 20).await;
     assert_eq!(
         g_dm_served.len(),
         1,
@@ -2278,21 +2309,50 @@ async fn guest_solo_room_max_floor_and_restricted_run_in_1to1_dm() {
     );
     assert_eq!(g_dm_served[0].topic_id, t_dm_guest);
     assert_eq!(
-        worker_serve_evidence(&worker, ws, run_g_dm, t_at, None, None, false).await,
+        worker_serve_evidence(&worker, ws, run_g_dm, t_at, None, None).await,
         0
     );
+    assert_eq!(
+        worker_serve_topics_with_raw_flag(&worker, ws, run_g_dm, 20, false).await,
+        vec![t_dm_guest]
+    );
 
-    // (e) Normal member 1:1 DM with explicit p_restricted=true -> 0 cross-channel; false -> shows ch_other
-    let run_a_dm = seed_run(&su, ws, agent, dm_alice, Some(ma)).await;
-    let restricted_served = worker_serve_topics(&worker, ws, run_a_dm, 20, true).await;
+    // (e) Normal member 1:1 DM: DB-derived `agent_run.restricted = true` blocks cross-channel even
+    //     when caller passes `p_restricted = false`; unrestricted root run shows `ch_other` (#6544).
+    let run_a_dm_restricted = seed_run(&su, ws, agent, dm_alice, Some(ma)).await;
+    sqlx::query("UPDATE agent_run SET restricted = true WHERE id = $1")
+        .bind(run_a_dm_restricted)
+        .execute(&su)
+        .await
+        .expect("mark run restricted");
+    let restricted_served = worker_serve_topics(&worker, ws, run_a_dm_restricted, 20).await;
     assert_eq!(restricted_served.len(), 1);
     assert_eq!(restricted_served[0].topic_id, t_dm_alice);
     assert_eq!(
-        worker_serve_evidence(&worker, ws, run_a_dm, t_other, None, None, true).await,
+        worker_serve_evidence(&worker, ws, run_a_dm_restricted, t_other, None, None).await,
+        0
+    );
+    // Negative control: explicitly passing `false` in SQL still cannot widen a DB-restricted run.
+    assert_eq!(
+        worker_serve_topics_with_raw_flag(&worker, ws, run_a_dm_restricted, 20, false).await,
+        vec![t_dm_alice]
+    );
+    assert_eq!(
+        worker_serve_evidence_with_raw_flag(
+            &worker,
+            ws,
+            run_a_dm_restricted,
+            t_other,
+            None,
+            None,
+            false
+        )
+        .await,
         0
     );
 
-    let unrestricted_served = worker_serve_topics(&worker, ws, run_a_dm, 20, false).await;
+    let run_a_dm = seed_run(&su, ws, agent, dm_alice, Some(ma)).await;
+    let unrestricted_served = worker_serve_topics(&worker, ws, run_a_dm, 20).await;
     assert!(
         unrestricted_served.iter().any(|t| t.topic_id == t_other),
         "unrestricted 1:1 DM allows readable other channel"
@@ -2363,7 +2423,7 @@ async fn personal_items_unidentifiable_requester_and_session_guard() {
     .await;
 
     let run_ch = seed_run(&su, ws, agent, ch, Some(m)).await;
-    let served_ch = worker_serve_topics(&worker, ws, run_ch, 20, false).await;
+    let served_ch = worker_serve_topics(&worker, ws, run_ch, 20).await;
     assert!(served_ch.iter().any(|t| t.topic_id == t_ch));
     assert!(
         !served_ch.iter().any(|t| t.topic_id == t_pers),
@@ -2372,17 +2432,15 @@ async fn personal_items_unidentifiable_requester_and_session_guard() {
 
     // Unidentifiable requester: (1) triggerless agent_run, (2) agent-authored trigger message
     let run_no_trigger = seed_run(&su, ws, agent, ch, None).await;
-    assert!(worker_serve_topics(&worker, ws, run_no_trigger, 20, false)
+    assert!(worker_serve_topics(&worker, ws, run_no_trigger, 20)
         .await
         .is_empty());
 
     let (m_agent, _) = seed_message(&su, ws, ch, agent, "에이전트 발화").await;
     let run_agent_trigger = seed_run(&su, ws, agent, ch, Some(m_agent)).await;
-    assert!(
-        worker_serve_topics(&worker, ws, run_agent_trigger, 20, false)
-            .await
-            .is_empty()
-    );
+    assert!(worker_serve_topics(&worker, ws, run_agent_trigger, 20)
+        .await
+        .is_empty());
 
     // Unidentifiable viewer on momo_app SQL: (3) unset app.member_id, (4) agent UUID as app.member_id
     for viewer_guc in [None, Some(agent.to_string())] {
@@ -2534,11 +2592,11 @@ async fn cross_workspace_isolation_non_bypass_roles() {
 
     // Worker non-bypass role (`momo_memory`) in ws1 cannot see ws2 topic or evidence
     let run1 = seed_run(&su, ws1, ag1, ch1, Some(m1)).await;
-    let served = worker_serve_topics(&worker, ws1, run1, 20, false).await;
+    let served = worker_serve_topics(&worker, ws1, run1, 20).await;
     assert_eq!(served.len(), 1);
     assert_eq!(served[0].topic_id, t1);
     assert_eq!(
-        worker_serve_evidence(&worker, ws1, run1, t2, None, None, false).await,
+        worker_serve_evidence(&worker, ws1, run1, t2, None, None).await,
         0
     );
 }
@@ -2733,18 +2791,12 @@ async fn sabotage_post_filter_count_any_one_summary_creator_and_floor_turn_red()
         tx.rollback().await.unwrap();
     }
 
-    // Sabotage A: Move permission check AFTER GROUP BY/COUNT (post-filter -> item_count inflates 1 -> 2!)
+    // Sabotage A: Skip per-item visibility check before counting (post-filter -> item_count inflates 1 -> 2!)
     {
         let mut tx = su.begin().await.unwrap();
-        let pre_needle = "AND public.mem_topic_item_visible(\n             i.id, p_viewer, p_answer_channel_id, v_restr, true)";
-        let post_anchor = "HAVING pg_catalog.count(vi.id) > 0";
-        let sab = core_def
-            .replace(pre_needle, "AND true")
-            .replace(
-                post_anchor,
-                "HAVING pg_catalog.count(vi.id) > 0\n       AND EXISTS (SELECT 1 FROM public.mem_item pm WHERE pm.topic_id = vt.id AND public.mem_topic_item_visible(pm.id, p_viewer, p_answer_channel_id, v_restr, true))",
-            );
-        assert_ne!(sab, core_def, "Sabotage A needles must match core_def");
+        let pre_needle = "v_item_ok := public.mem_topic_item_visible(\n          v_ti.id, p_viewer, p_answer_channel_id, v_restr, true);";
+        let sab = core_def.replace(pre_needle, "v_item_ok := true;");
+        assert_ne!(sab, core_def, "Sabotage A needle must match core_def");
         sqlx::query(&sab)
             .execute(&mut *tx)
             .await
@@ -2775,8 +2827,8 @@ async fn sabotage_post_filter_count_any_one_summary_creator_and_floor_turn_red()
         let mut tx = su.begin().await.unwrap();
         let sab = core_def
             .replace(
-                "AND NOT EXISTS (\n               SELECT 1\n                 FROM pg_catalog.unnest(s.item_ids) AS si(id)\n                WHERE NOT (",
-                "AND EXISTS (\n               SELECT 1\n                 FROM pg_catalog.unnest(s.item_ids) AS si(id)\n                WHERE (",
+                "AND NOT EXISTS (\n             SELECT 1\n               FROM pg_catalog.unnest(s.item_ids) AS si(id)\n              WHERE NOT (si.id = ANY(v_vis_ids))",
+                "AND EXISTS (\n             SELECT 1\n               FROM pg_catalog.unnest(s.item_ids) AS si(id)\n              WHERE (si.id = ANY(v_vis_ids))",
             );
         assert_ne!(sab, core_def, "Sabotage B needle must match core_def");
         sqlx::query(&sab)
@@ -2805,11 +2857,11 @@ async fn sabotage_post_filter_count_any_one_summary_creator_and_floor_turn_red()
         tx.rollback().await.unwrap();
     }
 
-    // Sabotage C: Drop root creator check -> deleted-creator topic leaks!
+    // Sabotage C: Drop creator check -> deleted-creator topic leaks!
     {
         let mut tx = su.begin().await.unwrap();
-        let needle = "AND public.mem_topic_item_visible(\n             t.created_by_item_id, p_viewer, p_answer_channel_id, v_restr, false)";
-        let sab = core_def.replace(needle, "AND true");
+        let needle = "IF NOT public.mem_topic_item_visible(\n                 v_node.created_by_item_id, p_viewer, p_answer_channel_id, v_restr, false) THEN";
+        let sab = core_def.replace(needle, "IF false THEN");
         assert_ne!(sab, core_def, "Sabotage C needle must match core_def");
         sqlx::query(&sab)
             .execute(&mut *tx)
@@ -2865,6 +2917,1026 @@ async fn sabotage_post_filter_count_any_one_summary_creator_and_floor_turn_red()
             leaked,
             vec![t_floor],
             "RED proof D: dropping answer floor leaks pre-floor topic into guest room"
+        );
+        tx.rollback().await.unwrap();
+    }
+
+    // Acceptance 3 (#6544): verify room-floor revisit comment is persisted in DB function definitions
+    // and catalog COMMENT ON FUNCTION for both `mem_topic_item_visible` and `mem_item_audience_ok`.
+    let aud_def: String = sqlx::query_scalar(
+        "SELECT pg_get_functiondef('public.mem_item_audience_ok(uuid,uuid,uuid)'::regprocedure)",
+    )
+    .fetch_one(&su)
+    .await
+    .expect("get audience def");
+    for (name, def) in [
+        ("mem_topic_item_visible", &vis_def),
+        ("mem_item_audience_ok", &aud_def),
+    ] {
+        assert!(
+            def.contains("일반 멤버에게 읽기 하한이 생기는 길이 새로 생기면"),
+            "{name} body must carry #6544 Acceptance 3 room-floor revisit note"
+        );
+    }
+    let vis_comment: Option<String> = sqlx::query_scalar(
+        "SELECT obj_description('public.mem_topic_item_visible(uuid,uuid,uuid,boolean,boolean)'::regprocedure, 'pg_proc')",
+    )
+    .fetch_one(&su)
+    .await
+    .expect("vis comment");
+    let aud_comment: Option<String> = sqlx::query_scalar(
+        "SELECT obj_description('public.mem_item_audience_ok(uuid,uuid,uuid)'::regprocedure, 'pg_proc')",
+    )
+    .fetch_one(&su)
+    .await
+    .expect("aud comment");
+    for (name, comment) in [
+        ("mem_topic_item_visible", vis_comment),
+        ("mem_item_audience_ok", aud_comment),
+    ] {
+        assert!(
+            comment
+                .as_deref()
+                .is_some_and(|c| c.contains("일반 멤버에게 읽기 하한이 생기는 길이 새로 생기면")),
+            "{name} pg_description must record #6544 Acceptance 3 note"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 10. Workspace-wide topic list per-request judgment cap, large-sample measurement
+//     (430+ topics / 4,300+ items and 2x scale), multi-page continuation across cap,
+//     zero hidden-count/ID leakage, and uncapped sabotage RED (#6544 Acceptance 1)
+// ---------------------------------------------------------------------------
+
+#[allow(clippy::too_many_arguments)]
+async fn seed_bulk_topics_on_conn(
+    conn: &mut momo_db::PgConnection,
+    ws: Uuid,
+    channels: &[Uuid],
+    author: Uuid,
+    extra_evidence: Option<(Uuid, Uuid)>,
+    topic_count: usize,
+    items_per_topic: usize,
+    base_offset_secs: i64,
+    label_prefix: &str,
+    delete_creator_msg: bool,
+) -> Vec<Uuid> {
+    assert!(!channels.is_empty());
+    assert!((1..=40).contains(&items_per_topic));
+
+    // One live anchor message per channel (plus one deleted message per channel if needed).
+    let mut live_msgs: Vec<Uuid> = Vec::with_capacity(channels.len());
+    let mut dead_msgs: Vec<Uuid> = Vec::with_capacity(channels.len());
+    for &ch in channels {
+        let seq: i64 = sqlx::query_scalar(
+            "UPDATE channel_seq SET last_seq = last_seq + 1 WHERE channel_id = $1 RETURNING last_seq",
+        )
+        .bind(ch)
+        .fetch_one(&mut *conn)
+        .await
+        .expect("bulk seq live");
+        let msg_id = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO message (id, workspace_id, channel_id, seq, hlc_ts, hlc_count, \
+             author_member_id, type, body) VALUES ($1, $2, $3, $4, 0, 0, $5, 'text', $6)",
+        )
+        .bind(msg_id)
+        .bind(ws)
+        .bind(ch)
+        .bind(seq)
+        .bind(author)
+        .bind(format!("{label_prefix} 원문"))
+        .execute(&mut *conn)
+        .await
+        .expect("bulk live message");
+        live_msgs.push(msg_id);
+
+        if delete_creator_msg {
+            let dseq: i64 = sqlx::query_scalar(
+                "UPDATE channel_seq SET last_seq = last_seq + 1 WHERE channel_id = $1 RETURNING last_seq",
+            )
+            .bind(ch)
+            .fetch_one(&mut *conn)
+            .await
+            .expect("bulk seq dead");
+            let dead_id = Uuid::new_v4();
+            sqlx::query(
+                "INSERT INTO message (id, workspace_id, channel_id, seq, hlc_ts, hlc_count, \
+                 author_member_id, type, body, deleted_at, state) \
+                 VALUES ($1, $2, $3, $4, 0, 0, $5, 'text', $6, now(), 'deleted')",
+            )
+            .bind(dead_id)
+            .bind(ws)
+            .bind(ch)
+            .bind(dseq)
+            .bind(author)
+            .bind(format!("{label_prefix} 삭제생성원문"))
+            .execute(&mut *conn)
+            .await
+            .expect("bulk dead message");
+            dead_msgs.push(dead_id);
+        }
+    }
+
+    let total_items = topic_count * items_per_topic;
+    let mut topic_ids = Vec::with_capacity(topic_count);
+    let mut topic_channels = Vec::with_capacity(topic_count);
+    let mut topic_labels = Vec::with_capacity(topic_count);
+    let mut topic_label_keys = Vec::with_capacity(topic_count);
+    let mut topic_creators = Vec::with_capacity(topic_count);
+
+    let mut item_ids = Vec::with_capacity(total_items);
+    let mut item_channels = Vec::with_capacity(total_items);
+    let mut item_topic_ids = Vec::with_capacity(total_items);
+    let mut item_bodies = Vec::with_capacity(total_items);
+    let mut item_offsets = Vec::with_capacity(total_items);
+    let mut item_hashes = Vec::with_capacity(total_items);
+    let mut item_source_counts = Vec::with_capacity(total_items);
+
+    let mut ev_item_ids = Vec::with_capacity(total_items * 2);
+    let mut ev_msg_ids = Vec::with_capacity(total_items * 2);
+    let mut ev_ch_ids = Vec::with_capacity(total_items * 2);
+
+    let mut sum_topic_ids = Vec::with_capacity(topic_count);
+    let mut sum_channels = Vec::with_capacity(topic_count);
+    let mut sum_bodies = Vec::with_capacity(topic_count);
+    let mut sum_hashes = Vec::with_capacity(topic_count);
+    let mut sum_item_groups: Vec<Vec<Uuid>> = Vec::with_capacity(topic_count);
+
+    let src_count: i32 = if extra_evidence.is_some() { 2 } else { 1 };
+    for t_idx in 0..topic_count {
+        let ch_idx = t_idx % channels.len();
+        let ch = channels[ch_idx];
+        let tid = Uuid::new_v4();
+        let label = format!("{label_prefix}-{t_idx:04}");
+        let mut t_items = Vec::with_capacity(items_per_topic);
+        for i_idx in 0..items_per_topic {
+            let iid = Uuid::new_v4();
+            t_items.push(iid);
+            let seq_offset =
+                base_offset_secs + (t_idx as i64) * (items_per_topic as i64) + (i_idx as i64);
+            item_ids.push(iid);
+            item_channels.push(ch);
+            item_topic_ids.push(tid);
+            item_bodies.push(format!("{label} 항목 {i_idx}"));
+            item_offsets.push(seq_offset as f64);
+            item_hashes.push(format!("h6544-{}", iid.simple()));
+            item_source_counts.push(src_count);
+
+            let primary_msg = if delete_creator_msg && i_idx == 0 {
+                dead_msgs[ch_idx]
+            } else {
+                live_msgs[ch_idx]
+            };
+            ev_item_ids.push(iid);
+            ev_msg_ids.push(primary_msg);
+            ev_ch_ids.push(ch);
+            if let Some((extra_msg, extra_ch)) = extra_evidence {
+                ev_item_ids.push(iid);
+                ev_msg_ids.push(extra_msg);
+                ev_ch_ids.push(extra_ch);
+            }
+        }
+        let creator = t_items[0];
+        topic_ids.push(tid);
+        topic_channels.push(ch);
+        topic_labels.push(label.clone());
+        topic_label_keys.push(format!("{label}-{}", &tid.simple().to_string()[..6]));
+        topic_creators.push(creator);
+
+        sum_topic_ids.push(tid);
+        sum_channels.push(ch);
+        sum_bodies.push(format!("{label} 요약 본문"));
+        sum_hashes.push(format!("sum6544-{}", tid.simple()));
+        sum_item_groups.push(t_items);
+    }
+
+    sqlx::query(
+        "INSERT INTO mem_topic \
+         (id, workspace_id, channel_id, parent_id, depth, owner_member_id, label, label_key, created_by_item_id) \
+         SELECT u.id, $1, u.ch, NULL, 0, NULL, u.lbl, u.lkey, u.creator \
+           FROM unnest($2::uuid[], $3::uuid[], $4::text[], $5::text[], $6::uuid[]) \
+                AS u(id, ch, lbl, lkey, creator)",
+    )
+    .bind(ws)
+    .bind(&topic_ids)
+    .bind(&topic_channels)
+    .bind(&topic_labels)
+    .bind(&topic_label_keys)
+    .bind(&topic_creators)
+    .execute(&mut *conn)
+    .await
+    .expect("bulk mem_topic");
+
+    sqlx::query(
+        "INSERT INTO mem_item \
+         (id, workspace_id, space_kind, channel_id, owner_member_id, kind, origin, body, \
+          valid_from, recorded_at, content_hash, extractor_version, source_count, topic_id) \
+         SELECT u.id, $1, 'channel', u.ch, NULL, 'decision', 'extracted', u.body, now(), \
+                now() + make_interval(secs => u.off), u.chash, 'items-v1', u.sc, u.tid \
+           FROM unnest($2::uuid[], $3::uuid[], $4::text[], $5::double precision[], $6::text[], $7::integer[], $8::uuid[]) \
+                AS u(id, ch, body, off, chash, sc, tid)",
+    )
+    .bind(ws)
+    .bind(&item_ids)
+    .bind(&item_channels)
+    .bind(&item_bodies)
+    .bind(&item_offsets)
+    .bind(&item_hashes)
+    .bind(&item_source_counts)
+    .bind(&item_topic_ids)
+    .execute(&mut *conn)
+    .await
+    .expect("bulk mem_item");
+
+    sqlx::query(
+        "INSERT INTO mem_evidence (workspace_id, item_id, message_id, channel_id) \
+         SELECT $1, u.iid, u.mid, u.ch \
+           FROM unnest($2::uuid[], $3::uuid[], $4::uuid[]) AS u(iid, mid, ch)",
+    )
+    .bind(ws)
+    .bind(&ev_item_ids)
+    .bind(&ev_msg_ids)
+    .bind(&ev_ch_ids)
+    .execute(&mut *conn)
+    .await
+    .expect("bulk mem_evidence");
+
+    // Batch summaries via jsonb array of uuid arrays.
+    let sum_items_json: Vec<serde_json::Value> = sum_item_groups
+        .iter()
+        .map(|g| serde_json::to_value(g).expect("uuid vec json"))
+        .collect();
+    sqlx::query(
+        "INSERT INTO mem_topic_summary \
+         (topic_id, workspace_id, channel_id, body, item_ids, item_hash, prompt_version) \
+         SELECT u.tid, $1, u.ch, u.body, \
+                ARRAY(SELECT jsonb_array_elements_text(u.items)::uuid), \
+                u.ihash, 'topic-v1' \
+           FROM unnest($2::uuid[], $3::uuid[], $4::text[], $5::jsonb[], $6::text[]) \
+                AS u(tid, ch, body, items, ihash)",
+    )
+    .bind(ws)
+    .bind(&sum_topic_ids)
+    .bind(&sum_channels)
+    .bind(&sum_bodies)
+    .bind(&sum_items_json)
+    .bind(&sum_hashes)
+    .execute(&mut *conn)
+    .await
+    .expect("bulk mem_topic_summary");
+
+    topic_ids
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn workspace_topic_list_judgment_cap_large_sample_and_pagination_zero_leak() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let base = start_topic_server(app).await;
+    let client = reqwest::Client::new();
+
+    let ws = seed_workspace(&su).await;
+    let alice = seed_human(&su, ws, "member").await;
+    let bob = seed_human(&su, ws, "member").await;
+
+    let mut pub_channels = Vec::with_capacity(10);
+    for _ in 0..10 {
+        let ch = seed_channel(&su, ws, "public", None, alice.id).await;
+        join_member(&su, ws, ch, alice.id, "member", None).await;
+        join_member(&su, ws, ch, bob.id, "member", None).await;
+        pub_channels.push(ch);
+    }
+    let ch_priv = seed_channel(&su, ws, "private", None, bob.id).await;
+    join_member(&su, ws, ch_priv, bob.id, "member", None).await;
+    let (m_priv, _) = seed_message(&su, ws, ch_priv, bob.id, "비공개 채널 근거").await;
+
+    // Seed 430 topics / 4,300 items in total:
+    //   - 300 visible topics x 10 items = 3,000 visible items across 10 public channels
+    //   - 5 hidden mixed-evidence topics x 10 items = 50 items in ch_pub[0] (evidence in ch_priv)
+    //   - 65 hidden deleted-creator topics x 10 items = 650 items in ch_pub[0] (exceeds scan cap 60)
+    //   - 60 hidden-channel topics x 10 items = 600 items in ch_priv (newest; must spend 0 judgments)
+    let mut seed_conn = su.acquire().await.expect("seed conn");
+    let visible_ids = seed_bulk_topics_on_conn(
+        &mut seed_conn,
+        ws,
+        &pub_channels,
+        alice.id,
+        None,
+        300,
+        10,
+        1_000,
+        "표본",
+        false,
+    )
+    .await;
+    let hidden_mixed_ids = seed_bulk_topics_on_conn(
+        &mut seed_conn,
+        ws,
+        &[pub_channels[0]],
+        bob.id,
+        Some((m_priv, ch_priv)),
+        5,
+        10,
+        4_500,
+        "혼합숨김",
+        false,
+    )
+    .await;
+    let hidden_creator_ids = seed_bulk_topics_on_conn(
+        &mut seed_conn,
+        ws,
+        &[pub_channels[0]],
+        alice.id,
+        None,
+        65,
+        10,
+        5_000,
+        "삭제숨김",
+        true,
+    )
+    .await;
+    let hidden_priv_ids = seed_bulk_topics_on_conn(
+        &mut seed_conn,
+        ws,
+        &[ch_priv],
+        bob.id,
+        None,
+        60,
+        10,
+        6_000,
+        "비공개",
+        false,
+    )
+    .await;
+    drop(seed_conn);
+
+    let expected_visible: std::collections::HashSet<String> =
+        visible_ids.iter().map(Uuid::to_string).collect();
+    let all_hidden: Vec<String> = hidden_mixed_ids
+        .iter()
+        .chain(hidden_creator_ids.iter())
+        .chain(hidden_priv_ids.iter())
+        .map(Uuid::to_string)
+        .collect();
+
+    // --- Part A: Full HTTP multi-page traversal on unmodified DB (`limit=100`) ---
+    let alice_tok = login(&client, &base, ws, &alice.email).await;
+    let mut collected: Vec<String> = Vec::new();
+    let mut cursor: Option<String> = None;
+    let mut cursor_lengths: Vec<usize> = Vec::new();
+    let mut page_elapsed_ms: Vec<u128> = Vec::new();
+    let mut page_topic_counts: Vec<usize> = Vec::new();
+    let mut saw_cap_continuation_empty_page = false;
+
+    for page_idx in 0..40 {
+        let url = match &cursor {
+            Some(c) => format!("{base}/v1/workspaces/{ws}/memory/topics?limit=100&cursor={c}"),
+            None => format!("{base}/v1/workspaces/{ws}/memory/topics?limit=100"),
+        };
+        let t0 = std::time::Instant::now();
+        let (st, bytes) = http_get(&client, &url, &alice_tok).await;
+        let ms = t0.elapsed().as_millis();
+        assert_eq!(st, 200, "page {page_idx} must return 200");
+        page_elapsed_ms.push(ms);
+
+        let raw = String::from_utf8(bytes.clone()).expect("utf8");
+        let lower = raw.to_lowercase();
+        for forbidden in [
+            "hidden", "withheld", "total", "omitted", "filtered", "scanned",
+        ] {
+            assert!(
+                !lower.contains(forbidden),
+                "page {page_idx} leaked count key {forbidden}: {raw}"
+            );
+        }
+        for hid in &all_hidden {
+            assert!(
+                !raw.contains(hid),
+                "page {page_idx} leaked hidden topic id {hid} in body or cursor"
+            );
+        }
+
+        let body = parse_json(&bytes);
+        let page_topics = collect_workspace_topics(&body);
+        page_topic_counts.push(page_topics.len());
+        for t in &page_topics {
+            assert_eq!(t["itemCount"], json!(10), "exact visible item count");
+            assert!(
+                t["summary"].as_str().is_some(),
+                "visible topic keeps its summary"
+            );
+            collected.push(t["id"].as_str().expect("id").to_string());
+        }
+
+        cursor = body
+            .get("nextCursor")
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
+        if let Some(ref c) = cursor {
+            assert!(
+                c.starts_with("mtc1."),
+                "nextCursor must be AEAD-sealed opaque token"
+            );
+            cursor_lengths.push(c.len());
+            if page_topics.is_empty() {
+                saw_cap_continuation_empty_page = true;
+            }
+        } else {
+            break;
+        }
+    }
+
+    assert!(
+        cursor.is_none(),
+        "pagination must terminate cleanly within 40 pages"
+    );
+    assert!(
+        saw_cap_continuation_empty_page,
+        "hidden block exceeding topic scan cap (65 > 60) must emit continuation page without leaking"
+    );
+    assert!(
+        page_topic_counts.len() >= 10,
+        "300 visible topics x 10 items must span >= 10 cap-bounded pages (got {})",
+        page_topic_counts.len()
+    );
+    if let Some(&first_len) = cursor_lengths.first() {
+        assert!(
+            cursor_lengths.iter().all(|&l| l == first_len),
+            "all sealed cursors must have identical constant wire length: {cursor_lengths:?}"
+        );
+    }
+    let unique: std::collections::HashSet<String> = collected.iter().cloned().collect();
+    assert_eq!(
+        unique.len(),
+        collected.len(),
+        "zero duplicate topics across all pages"
+    );
+    assert_eq!(
+        unique, expected_visible,
+        "multi-page traversal must recover all 300 visible topics and 0 hidden topics"
+    );
+
+    // --- Part B: Exact `mem_topic_item_visible` call counts + 2x scale + Sabotage F (rollback tx) ---
+    let vis_def: String = sqlx::query_scalar(
+        "SELECT pg_get_functiondef('public.mem_topic_item_visible(uuid,uuid,uuid,boolean,boolean)'::regprocedure)",
+    )
+    .fetch_one(&su)
+    .await
+    .expect("vis_def");
+    let core_def: String = sqlx::query_scalar(
+        "SELECT pg_get_functiondef('public.mem_read_topics_core(uuid,uuid,uuid,uuid,boolean,timestamptz,uuid,integer)'::regprocedure)",
+    )
+    .fetch_one(&su)
+    .await
+    .expect("core_def");
+
+    let mut tx = su.begin().await.expect("rollback bench tx");
+    let instrumented_vis = vis_def.replacen(
+        "BEGIN\n  IF v_ws IS NULL",
+        "BEGIN\n  PERFORM pg_catalog.set_config('app.test_vis_calls', (COALESCE(nullif(pg_catalog.current_setting('app.test_vis_calls', true), '')::bigint, 0) + 1)::text, true);\n  IF v_ws IS NULL",
+        1,
+    );
+    assert_ne!(
+        instrumented_vis, vis_def,
+        "instrumentation needle must match mem_topic_item_visible"
+    );
+    sqlx::query(&instrumented_vis)
+        .execute(&mut *tx)
+        .await
+        .expect("install instrumented mem_topic_item_visible");
+    for alter_sql in [
+        "ALTER FUNCTION public.mem_topic_item_visible(uuid, uuid, uuid, boolean, boolean) VOLATILE",
+        "ALTER FUNCTION public.mem_read_topics_core(uuid, uuid, uuid, uuid, boolean, timestamptz, uuid, integer) VOLATILE",
+        "ALTER FUNCTION public.mem_read_topics(uuid, uuid, timestamptz, uuid, integer) VOLATILE",
+    ] {
+        sqlx::query(alter_sql)
+            .execute(&mut *tx)
+            .await
+            .expect("alter volatile in rollback tx");
+    }
+    sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+        .bind(ws.to_string())
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query("SELECT set_config('app.member_id', $1, true)")
+        .bind(alice.id.to_string())
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+
+    // 1) Page 1 on hidden-heavy front (430 topics / 4,300 items, limit=100)
+    sqlx::query("SELECT set_config('app.test_vis_calls', '0', true)")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let t1 = std::time::Instant::now();
+    let hidden_front_rows =
+        sqlx::query("SELECT topic_id, next_before_at, next_before_id FROM mem_read_topics(NULL, NULL, NULL, NULL, 100)")
+            .fetch_all(&mut *tx)
+            .await
+            .expect("page 1 hidden front");
+    let ms_hidden_front = t1.elapsed().as_millis();
+    let calls_hidden_front: i64 =
+        sqlx::query_scalar("SELECT current_setting('app.test_vis_calls', true)::bigint")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    assert!(
+        calls_hidden_front <= 300,
+        "hidden-heavy page 1 must stay <= 300 judgments (got {calls_hidden_front})"
+    );
+    assert_eq!(hidden_front_rows.len(), 1);
+    assert!(hidden_front_rows[0]
+        .get::<Option<Uuid>, _>("topic_id")
+        .is_none());
+    assert!(hidden_front_rows[0]
+        .get::<Option<chrono::DateTime<chrono::Utc>>, _>("next_before_at")
+        .is_some());
+
+    // Find a cursor just above the 300 visible topics (below the 70 hidden-in-channel topics)
+    let visible_ceiling: chrono::DateTime<chrono::Utc> = sqlx::query_scalar(
+        "SELECT max(recorded_at) + interval '1 second' FROM mem_item WHERE topic_id = ANY($1)",
+    )
+    .bind(&visible_ids)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+
+    // 2) Visible page with limit=20 (430 topics / 4,300 items)
+    sqlx::query("SELECT set_config('app.test_vis_calls', '0', true)")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let t2 = std::time::Instant::now();
+    let vis_l20_rows =
+        sqlx::query("SELECT topic_id, next_before_at FROM mem_read_topics(NULL, NULL, $1, $2, 20)")
+            .bind(visible_ceiling)
+            .bind(Uuid::nil())
+            .fetch_all(&mut *tx)
+            .await
+            .expect("visible limit=20");
+    let ms_vis_l20 = t2.elapsed().as_millis();
+    let calls_vis_l20: i64 =
+        sqlx::query_scalar("SELECT current_setting('app.test_vis_calls', true)::bigint")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    assert_eq!(vis_l20_rows.len(), 20);
+    assert!(
+        calls_vis_l20 <= 300,
+        "visible limit=20 must stay <= 300 judgments (got {calls_vis_l20})"
+    );
+
+    // 3) Visible page with limit=100 (430 topics / 4,300 items) — hits judgment cap 300!
+    sqlx::query("SELECT set_config('app.test_vis_calls', '0', true)")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let t3 = std::time::Instant::now();
+    let vis_l100_rows = sqlx::query(
+        "SELECT topic_id, next_before_at FROM mem_read_topics(NULL, NULL, $1, $2, 100)",
+    )
+    .bind(visible_ceiling)
+    .bind(Uuid::nil())
+    .fetch_all(&mut *tx)
+    .await
+    .expect("visible limit=100");
+    let ms_vis_l100 = t3.elapsed().as_millis();
+    let calls_vis_l100: i64 =
+        sqlx::query_scalar("SELECT current_setting('app.test_vis_calls', true)::bigint")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    assert!(
+        !vis_l100_rows.is_empty() && vis_l100_rows.len() < 100,
+        "limit=100 over 10-item topics must stop at judgment cap before 100 (got {})",
+        vis_l100_rows.len()
+    );
+    assert!(
+        vis_l100_rows[0]
+            .get::<Option<chrono::DateTime<chrono::Utc>>, _>("next_before_at")
+            .is_some(),
+        "capped page must emit next_before watermark"
+    );
+    assert!(
+        calls_vis_l100 <= 300,
+        "visible limit=100 must stay <= 300 judgments (got {calls_vis_l100})"
+    );
+
+    // 4) Double workspace scale (+300 visible topics / +3,000 items -> 730 topics / 7,300 items):
+    //    single-request judgment count must remain bounded <= 300 (O(1) in total workspace size).
+    let _extra_visible = seed_bulk_topics_on_conn(
+        &mut tx,
+        ws,
+        &pub_channels,
+        alice.id,
+        None,
+        300,
+        10,
+        -5_000,
+        "추가표본",
+        false,
+    )
+    .await;
+    sqlx::query("SELECT set_config('app.test_vis_calls', '0', true)")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let t4 = std::time::Instant::now();
+    let doubled_l100_rows =
+        sqlx::query("SELECT topic_id FROM mem_read_topics(NULL, NULL, $1, $2, 100)")
+            .bind(visible_ceiling)
+            .bind(Uuid::nil())
+            .fetch_all(&mut *tx)
+            .await
+            .expect("doubled limit=100");
+    let ms_doubled_l100 = t4.elapsed().as_millis();
+    let calls_doubled_l100: i64 =
+        sqlx::query_scalar("SELECT current_setting('app.test_vis_calls', true)::bigint")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    assert_eq!(doubled_l100_rows.len(), vis_l100_rows.len());
+    assert!(
+        calls_doubled_l100 <= 300,
+        "doubled workspace (730 topics / 7,300 items) must stay <= 300 judgments (got {calls_doubled_l100})"
+    );
+
+    // 5) Sabotage F: remove scan/judgment caps -> single limit=100 request explodes past 1,000 calls!
+    let sab_core = core_def
+        .replace(
+            "v_topic_scan_cap    integer := 60;",
+            "v_topic_scan_cap    integer := 1000000;",
+        )
+        .replace(
+            "v_judgment_cap      integer := 300;",
+            "v_judgment_cap      integer := 1000000;",
+        );
+    assert_ne!(sab_core, core_def, "Sabotage F needles must match core_def");
+    sqlx::query(&sab_core)
+        .execute(&mut *tx)
+        .await
+        .expect("apply sabotage F");
+    sqlx::query("ALTER FUNCTION public.mem_read_topics_core(uuid, uuid, uuid, uuid, boolean, timestamptz, uuid, integer) VOLATILE")
+        .execute(&mut *tx)
+        .await
+        .expect("volatile sabotage F");
+    sqlx::query("SELECT set_config('app.test_vis_calls', '0', true)")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let t5 = std::time::Instant::now();
+    let uncapped_rows =
+        sqlx::query("SELECT topic_id FROM mem_read_topics(NULL, NULL, $1, $2, 100)")
+            .bind(visible_ceiling)
+            .bind(Uuid::nil())
+            .fetch_all(&mut *tx)
+            .await
+            .expect("uncapped limit=100");
+    let ms_uncapped = t5.elapsed().as_millis();
+    let calls_uncapped: i64 =
+        sqlx::query_scalar("SELECT current_setting('app.test_vis_calls', true)::bigint")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    assert_eq!(uncapped_rows.len(), 100);
+    assert!(
+        calls_uncapped > 1_000,
+        "RED proof F: removing caps causes judgment calls to explode (got {calls_uncapped})"
+    );
+
+    tx.rollback().await.expect("rollback bench tx");
+
+    let mut sorted_http_ms = page_elapsed_ms.clone();
+    sorted_http_ms.sort_unstable();
+    let median_http_ms = sorted_http_ms[sorted_http_ms.len() / 2];
+    let max_http_ms = *sorted_http_ms.last().unwrap_or(&0);
+    let total_http_ms: u128 = sorted_http_ms.iter().sum();
+    eprintln!(
+        "[#6544 bench] sample=430 topics (300 visible + 70 hidden-in-channel + 60 hidden-channel) / 4,300 items | \
+         http_pages={} total_http_ms={} median_page_ms={} max_page_ms={} | \
+         sql_calls(hidden_front_l100)={} ({}ms) | sql_calls(vis_l20)={} ({}ms) | \
+         sql_calls(vis_l100)={} ({}ms, returned={}) | \
+         sql_calls(2x_730topics_7300items_l100)={} ({}ms) | \
+         sabotage_F_uncapped_calls={} ({}ms)",
+        page_topic_counts.len(),
+        total_http_ms,
+        median_http_ms,
+        max_http_ms,
+        calls_hidden_front,
+        ms_hidden_front,
+        calls_vis_l20,
+        ms_vis_l20,
+        calls_vis_l100,
+        ms_vis_l100,
+        vis_l100_rows.len(),
+        calls_doubled_l100,
+        ms_doubled_l100,
+        calls_uncapped,
+        ms_uncapped
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 11. Worker restricted-run flag derived from `agent_run` row in DB (not caller)
+//     with explicit `p_restricted = false` negative controls, positive control,
+//     and rollback sabotage RED (#6544 Acceptance 2)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn worker_restricted_flag_derived_from_agent_run_row_not_caller() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let worker = worker_memory_pool().await;
+
+    let ws = seed_workspace(&su).await;
+    let alice = seed_human(&su, ws, "member").await;
+    let guest = seed_human(&su, ws, "guest").await;
+    let agent = seed_agent(&su, ws, alice.id).await;
+
+    let ch_other = seed_channel(&su, ws, "public", None, alice.id).await;
+    join_member(&su, ws, ch_other, alice.id, "member", None).await;
+    join_member(&su, ws, ch_other, guest.id, "guest", None).await;
+    join_member(&su, ws, ch_other, agent, "member", None).await;
+
+    let dm_alice = seed_channel(&su, ws, "dm", None, alice.id).await;
+    join_member(&su, ws, dm_alice, alice.id, "member", None).await;
+    join_member(&su, ws, dm_alice, agent, "member", None).await;
+    let dm_guest = seed_channel(&su, ws, "dm", None, guest.id).await;
+    join_member(&su, ws, dm_guest, guest.id, "guest", None).await;
+    join_member(&su, ws, dm_guest, agent, "member", None).await;
+
+    let (m_other, _) = seed_message(&su, ws, ch_other, alice.id, "타 채널 결정 근거").await;
+    let (m_dm_a, _) = seed_message(&su, ws, dm_alice, alice.id, "앨리스 1:1 근거").await;
+    let (m_dm_g, _) = seed_message(&su, ws, dm_guest, guest.id, "게스트 1:1 근거").await;
+
+    let i_other = seed_item(
+        &su,
+        ws,
+        ch_other,
+        "channel",
+        None,
+        "타채널항목",
+        &[(m_other, ch_other)],
+        1,
+    )
+    .await;
+    let t_other = seed_topic(
+        &su,
+        ws,
+        ch_other,
+        None,
+        0,
+        None,
+        "타채널주제",
+        Some(i_other),
+        &[i_other],
+        Some(("타채널요약", &[i_other])),
+    )
+    .await;
+
+    let i_dm_a = seed_item(
+        &su,
+        ws,
+        dm_alice,
+        "personal",
+        Some(alice.id),
+        "앨리스DM항목",
+        &[(m_dm_a, dm_alice)],
+        2,
+    )
+    .await;
+    let t_dm_a = seed_topic(
+        &su,
+        ws,
+        dm_alice,
+        None,
+        0,
+        Some(alice.id),
+        "앨리스DM주제",
+        Some(i_dm_a),
+        &[i_dm_a],
+        Some(("앨리스DM요약", &[i_dm_a])),
+    )
+    .await;
+
+    let i_dm_g = seed_item(
+        &su,
+        ws,
+        dm_guest,
+        "personal",
+        Some(guest.id),
+        "게스트DM항목",
+        &[(m_dm_g, dm_guest)],
+        3,
+    )
+    .await;
+    let t_dm_g = seed_topic(
+        &su,
+        ws,
+        dm_guest,
+        None,
+        0,
+        Some(guest.id),
+        "게스트DM주제",
+        Some(i_dm_g),
+        &[i_dm_g],
+        Some(("게스트DM요약", &[i_dm_g])),
+    )
+    .await;
+
+    // 1) Positive control: unrestricted root direct-human run in alice's true 1:1 DM
+    let run_unrestricted = seed_run(&su, ws, agent, dm_alice, Some(m_dm_a)).await;
+    let pos_topics = worker_serve_topics(&worker, ws, run_unrestricted, 20).await;
+    assert!(
+        pos_topics.iter().any(|t| t.topic_id == t_other),
+        "positive control: unrestricted root 1:1 DM sees readable ch_other topic"
+    );
+    assert_eq!(
+        worker_serve_evidence(&worker, ws, run_unrestricted, t_other, None, None).await,
+        1
+    );
+    assert!(
+        worker_serve_topics_with_raw_flag(&worker, ws, run_unrestricted, 20, false)
+            .await
+            .contains(&t_other)
+    );
+
+    // 2) Negative control A: `agent_run.restricted = true` — passing `false` must NOT widen!
+    let run_row_restricted = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO agent_run \
+         (id, workspace_id, agent_member_id, channel_id, trigger_message_id, restricted) \
+         VALUES ($1, $2, $3, $4, $5, true)",
+    )
+    .bind(run_row_restricted)
+    .bind(ws)
+    .bind(agent)
+    .bind(dm_alice)
+    .bind(m_dm_a)
+    .execute(&su)
+    .await
+    .expect("restricted agent_run");
+    assert_eq!(
+        worker_serve_topics(&worker, ws, run_row_restricted, 20)
+            .await
+            .iter()
+            .map(|t| t.topic_id)
+            .collect::<Vec<_>>(),
+        vec![t_dm_a]
+    );
+    assert_eq!(
+        worker_serve_topics_with_raw_flag(&worker, ws, run_row_restricted, 20, false).await,
+        vec![t_dm_a],
+        "negative control A: passing p_restricted=false must NOT widen agent_run.restricted=true"
+    );
+    assert_eq!(
+        worker_serve_evidence_with_raw_flag(
+            &worker,
+            ws,
+            run_row_restricted,
+            t_other,
+            None,
+            None,
+            false
+        )
+        .await,
+        0,
+        "negative control A evidence: passing p_restricted=false must NOT widen"
+    );
+
+    // 3) Negative control B: delegated sub-run (`parent_run_id IS NOT NULL`, `depth = 1`, `restricted = false`)
+    //    `mem_serve_requester` climbs to alice, yet DB derives restricted=true -> 0 cross-channel!
+    let run_sub = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO agent_run \
+         (id, workspace_id, agent_member_id, channel_id, trigger_message_id, parent_run_id, depth, restricted) \
+         VALUES ($1, $2, $3, $4, NULL, $5, 1, false)",
+    )
+    .bind(run_sub)
+    .bind(ws)
+    .bind(agent)
+    .bind(dm_alice)
+    .bind(run_unrestricted)
+    .execute(&su)
+    .await
+    .expect("sub-run");
+    assert_eq!(
+        worker_serve_topics_with_raw_flag(&worker, ws, run_sub, 20, false).await,
+        vec![t_dm_a],
+        "negative control B: sub-run with p_restricted=false must NOT inherit parent's wide scope"
+    );
+    assert_eq!(
+        worker_serve_evidence_with_raw_flag(&worker, ws, run_sub, t_other, None, None, false).await,
+        0
+    );
+
+    // 4) Negative control C: agent-authored chained message trigger (`message.run_id = run_unrestricted`,
+    //    `parent_run_id = NULL`, `depth = 0`, `restricted = false`) -> NOT direct human trigger!
+    let (m_agent_hop, _) = seed_message(&su, ws, dm_alice, agent, "에이전트 연쇄 메시지").await;
+    sqlx::query("UPDATE message SET run_id = $1 WHERE id = $2")
+        .bind(run_unrestricted)
+        .bind(m_agent_hop)
+        .execute(&su)
+        .await
+        .expect("attach run_id to agent msg");
+    let run_agent_hop = seed_run(&su, ws, agent, dm_alice, Some(m_agent_hop)).await;
+    assert_eq!(
+        worker_serve_topics_with_raw_flag(&worker, ws, run_agent_hop, 20, false).await,
+        vec![t_dm_a],
+        "negative control C: indirect agent-message hop with p_restricted=false must NOT widen"
+    );
+    assert_eq!(
+        worker_serve_evidence_with_raw_flag(&worker, ws, run_agent_hop, t_other, None, None, false)
+            .await,
+        0
+    );
+
+    // 5) Negative control D: guest 1:1 DM with `restricted = false` and raw `p_restricted = false`
+    let run_guest_dm = seed_run(&su, ws, agent, dm_guest, Some(m_dm_g)).await;
+    assert_eq!(
+        worker_serve_topics_with_raw_flag(&worker, ws, run_guest_dm, 20, false).await,
+        vec![t_dm_g],
+        "negative control D: guest 1:1 DM with p_restricted=false must NOT widen"
+    );
+    assert_eq!(
+        worker_serve_evidence_with_raw_flag(&worker, ws, run_guest_dm, t_other, None, None, false)
+            .await,
+        0
+    );
+
+    // 6) Sabotage E (rollback tx): dropping DB derivation (`v_db_restricted := false`) lets
+    //    `p_restricted = false` leak `t_other` on both `mem_serve_topics` and `mem_serve_topic_evidence`!
+    let serve_topics_def: String = sqlx::query_scalar(
+        "SELECT pg_get_functiondef('public.mem_serve_topics(uuid,integer,boolean)'::regprocedure)",
+    )
+    .fetch_one(&su)
+    .await
+    .expect("serve_topics_def");
+    let serve_ev_def: String = sqlx::query_scalar(
+        "SELECT pg_get_functiondef('public.mem_serve_topic_evidence(uuid,uuid,uuid,uuid,boolean)'::regprocedure)",
+    )
+    .fetch_one(&su)
+    .await
+    .expect("serve_ev_def");
+
+    let needle = "v_db_restricted :=\n    COALESCE(v_run_restricted, true)\n    OR v_parent_run_id IS NOT NULL\n    OR COALESCE(v_depth, 0) > 0\n    OR NOT v_direct_human_trigger;";
+    let sab_topics = serve_topics_def.replace(needle, "v_db_restricted := false;");
+    let sab_ev = serve_ev_def.replace(needle, "v_db_restricted := false;");
+    assert_ne!(
+        sab_topics, serve_topics_def,
+        "Sabotage E topics needle must match"
+    );
+    assert_ne!(
+        sab_ev, serve_ev_def,
+        "Sabotage E evidence needle must match"
+    );
+
+    {
+        let mut tx = su.begin().await.expect("sabotage E tx");
+        sqlx::query(&sab_topics)
+            .execute(&mut *tx)
+            .await
+            .expect("apply sabotage E topics");
+        sqlx::query(&sab_ev)
+            .execute(&mut *tx)
+            .await
+            .expect("apply sabotage E evidence");
+        sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+            .bind(ws.to_string())
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let leaked_topics: Vec<Uuid> =
+            sqlx::query_scalar("SELECT topic_id FROM mem_serve_topics($1, 20, false)")
+                .bind(run_row_restricted)
+                .fetch_all(&mut *tx)
+                .await
+                .unwrap();
+        assert!(
+            leaked_topics.contains(&t_other),
+            "RED proof E (topics): dropping DB derivation lets p_restricted=false leak t_other"
+        );
+        let leaked_ev: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT item_id FROM mem_serve_topic_evidence($1, $2, NULL, NULL, false)",
+        )
+        .bind(run_row_restricted)
+        .bind(t_other)
+        .fetch_all(&mut *tx)
+        .await
+        .unwrap();
+        assert_eq!(
+            leaked_ev.len(),
+            1,
+            "RED proof E (evidence): dropping DB derivation lets p_restricted=false leak evidence"
         );
         tx.rollback().await.unwrap();
     }

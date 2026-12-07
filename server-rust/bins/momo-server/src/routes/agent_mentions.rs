@@ -367,6 +367,20 @@ pub(crate) async fn route_agent_mentions_in_tx(
                 subscription_notice(&mut *conn, &send, agent, kind).await?;
                 continue;
             }
+            // ADR-0198 증보 3 D8 (#6521) — a `Pending` row cannot start
+            // personal-billed execution; refuse with 0 run/job/inbox writes.
+            DeliveryGate::ClassificationPending => {
+                skip(
+                    &mut *conn,
+                    &send,
+                    &trigger,
+                    agent,
+                    *addressing,
+                    gate.skip_reason(),
+                )
+                .await?;
+                continue;
+            }
             // ADR-0113 증보 2 E3 (#3938) — a person other than the owner called
             // an agent that runs the owner's apps: no job, no inbox row, and one
             // sentence in the agent's name (throttled).
@@ -677,6 +691,9 @@ enum DeliveryGate {
     /// Before every hosted-delivery question, on purpose: a non-owner's call is
     /// refused whatever the delivery state is.
     OwnerOnly(SubscriptionNoticeKind),
+    /// ADR-0198 증보 3 D8 (#6521) — a `Pending` `owner_only` agent cannot start
+    /// personal-billed execution until classification is resolved.
+    ClassificationPending,
     /// ADR-0113 증보 2 E3 (#3938) — the agent runs its owner's connected apps
     /// and a **person** other than the owner called. Refused with the owner's
     /// name in one sentence (throttled like D6), nothing delivered.
@@ -720,6 +737,7 @@ impl DeliveryGate {
                 CLAUDE_SUBSCRIPTION_AGENT_PAUSED
             }
             DeliveryGate::OwnerOnly(_) => SKIP_SUBSCRIPTION_AGENTS_DISABLED,
+            DeliveryGate::ClassificationPending => momo_agent::CODE_CLASSIFICATION_PENDING,
             DeliveryGate::ConnectorOwner(_) | DeliveryGate::ConnectorOwnerNonPerson => {
                 SKIP_CONNECTOR_OWNER_NON_OWNER
             }
@@ -778,6 +796,17 @@ fn delivery_gate(agent: &MentionCandidate, send: &MentionSend<'_>) -> DeliveryGa
             return connector_refusal(send);
         }
         return DeliveryGate::OwnerOnly(kind);
+    }
+    // ADR-0198 증보 3 D8 (#6521): an `owner_only` agent whose classification is
+    // still `Pending` (or not `Personal`) cannot start personal-billed execution.
+    if agent.owner_only.is_some()
+        && !momo_agent::pending_guard_allows(
+            agent.classification_status,
+            agent.classification,
+            momo_agent::PendingBlockedAction::PersonalBilledExecution,
+        )
+    {
+        return DeliveryGate::ClassificationPending;
     }
     // #3948: the caller is the owner (a non-owner was refused above). A 「커넥터
     // 시험」 agent is delivered to only while all three facts still hold.
@@ -1861,7 +1890,35 @@ async fn subscription_notice(
         .await?;
         return Ok(());
     }
-    let sent = send_thread_notice_in_tx(
+    let guest_broadcast_body = match momo_agent::guest_subscription_notice_body(kind) {
+        Some(nameless) => {
+            let has_guest: bool = sqlx::query_scalar(
+                "SELECT EXISTS ( \
+                   SELECT 1 \
+                     FROM membership ms \
+                     JOIN member m \
+                       ON m.workspace_id = ms.workspace_id \
+                      AND m.id = ms.member_id \
+                     LEFT JOIN workspace_membership wm \
+                       ON wm.workspace_id = ms.workspace_id \
+                      AND wm.member_id = ms.member_id \
+                    WHERE ms.workspace_id = $1 \
+                      AND ms.channel_id = $2 \
+                      AND ms.left_at IS NULL \
+                      AND m.status = 'active' \
+                      AND m.deleted_at IS NULL \
+                      AND (ms.role = 'guest' OR wm.role = 'guest') \
+                 )",
+            )
+            .bind(send.workspace_id)
+            .bind(send.channel_id)
+            .fetch_one(&mut *conn)
+            .await?;
+            has_guest.then_some(nameless)
+        }
+        None => None,
+    };
+    let sent = momo_messaging::send_thread_notice_with_broadcast_body_in_tx(
         &mut *conn,
         send.workspace_id,
         NewMessage {
@@ -1882,6 +1939,7 @@ async fn subscription_notice(
             hlc_ts: None,
             hlc_count: None,
         },
+        guest_broadcast_body,
     )
     .await?;
     let mut detail = detail;
@@ -2275,6 +2333,8 @@ mod tests {
             hosted_confirmed_by_owner: false,
             thread_reply_wake: true,
             aliases: Vec::new(),
+            classification: Some(momo_agent::AgentClassification::Team),
+            classification_status: momo_agent::AgentClassificationStatus::Classified,
         }
     }
 
@@ -2489,6 +2549,40 @@ mod tests {
             "hosted_channel_unapproved"
         );
         assert_eq!(DeliveryGate::Paused.skip_reason(), "agent_paused");
+
+        // #6521: owner_only agent with Pending classification is blocked from
+        // personal-billed execution; Classified Personal opens normally.
+        let mut owner_key_pending = base.clone();
+        owner_key_pending.owner_only = Some(momo_agent::OwnerOnlyScope {
+            owner_member_id: human,
+            owner_display_name: "Owner".into(),
+            harness: momo_agent::SubscriptionHarness::Codex,
+            recently_seen: true,
+            reconnectable: false,
+            uses_owner_key: true,
+            personal_agent: false,
+        });
+        owner_key_pending.classification = None;
+        owner_key_pending.classification_status = momo_agent::AgentClassificationStatus::Pending;
+        assert_eq!(
+            delivery_gate(&owner_key_pending, &send),
+            DeliveryGate::ClassificationPending
+        );
+        assert_eq!(
+            DeliveryGate::ClassificationPending.skip_reason(),
+            momo_agent::CODE_CLASSIFICATION_PENDING
+        );
+
+        let mut owner_key_classified = owner_key_pending;
+        owner_key_classified.classification = Some(momo_agent::AgentClassification::Personal);
+        owner_key_classified.classification_status =
+            momo_agent::AgentClassificationStatus::Classified;
+        assert_eq!(
+            delivery_gate(&owner_key_classified, &send),
+            DeliveryGate::Open {
+                hosted_connection_id: None
+            }
+        );
     }
 
     /// What F8 (`GET …/members/me/app-runtimes`, ADR-0113 증보 3) says about one delivery-gate stage.
@@ -2526,6 +2620,7 @@ mod tests {
             }
             DeliveryGate::PersonalAgent(_)
             | DeliveryGate::OwnerOnly(_)
+            | DeliveryGate::ClassificationPending
             | DeliveryGate::ConnectorOwner(_)
             | DeliveryGate::ConnectorOwnerNonPerson => F8View::CannotApply,
         }
