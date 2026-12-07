@@ -150,9 +150,9 @@ use momo_outbox::{
     NOTIFY_CHANNEL,
 };
 use momo_settings::{
-    decrypt_chain_entry, decrypt_chain_entry_for_vault, decrypt_link, decrypt_link_for_vault,
-    is_unsafe_secret, read_agent_pin, read_chain, read_default_ai, read_link,
-    redacted_endpoint_label, reseal_link_credential, reseal_link_envelope, resolve_link,
+    check_absent_master_key, decrypt_chain_entry, decrypt_chain_entry_for_vault, decrypt_link,
+    decrypt_link_for_vault, is_unsafe_secret, read_agent_pin, read_chain, read_default_ai,
+    read_link, redacted_endpoint_label, reseal_link_credential, reseal_link_envelope, resolve_link,
     seal_bearer, seal_v2, CryptoError, DefaultAiRole, LinkCredential, ModelCredentialPurpose,
     ModelCredentialScope, ModelOpenError, ModelVaultBinding, ModelVaultConfig,
     OpenAiOAuthCredential, PinKind, PinModelRoute, PinReadError, ProviderSource,
@@ -3729,7 +3729,10 @@ impl AgentWorker {
         };
         if row.link_position == 0 {
             let now = redacted_endpoint_label(&head.endpoint.base_url);
-            if head.endpoint.base_url.trim().is_empty() || now != row.link_endpoint_label {
+            if head.endpoint.source == VAULT_CLOSED_SOURCE
+                || head.endpoint.base_url.trim().is_empty()
+                || now != row.link_endpoint_label
+            {
                 return unresolved(Some(now));
             }
             return DefaultAiOutcome::Applied {
@@ -4112,12 +4115,6 @@ impl AgentWorker {
     pub async fn resolve_transport(&self) -> ResolvedTransport {
         let env_transport = || self.env_transport();
 
-        let Some(master_key) = self.config.provider_link_master_key.as_deref() else {
-            // No master key ⇒ nothing to open. Backward compatible with
-            // deployments that predate the provider_link GUI.
-            return env_transport();
-        };
-
         {
             let entry = self.link_cache.entry.lock().expect("provider link cache");
             if let Some(cached) = entry.as_ref() {
@@ -4177,25 +4174,38 @@ impl AgentWorker {
             }
         }
 
-        let open_result = if stored.is_confirmed_unmigrated() {
-            decrypt_link(&stored, master_key).map_err(|error| match error {
-                CryptoError::BadVersion => ModelOpenError::VaultClosed(VaultError::UnknownFormat(
-                    i16::from(stored.bearer_ciphertext.first().copied().unwrap_or(0)),
-                )),
-                other => ModelOpenError::LegacyUnreadable(other),
-            })
-        } else {
-            match self.config.model_vault.reader(master_key) {
-                Ok(reader) => decrypt_link_for_vault(&stored, &reader),
+        // ADR-0228 D4 / #6476: when `PROVIDER_LINK_MASTER_KEY` is absent, match
+        // `expression_photo::open_photo_team_keys` — confirmed unmigrated legacy
+        // v1 rows fall back to env, while any non-legacy / v2 / unknown-format
+        // row closes with `VAULT_CLOSED_SOURCE` and 0 env fallback.
+        let open_result = match self.config.provider_link_master_key.as_deref() {
+            None => match check_absent_master_key(&stored.envelope, &stored.bearer_ciphertext) {
+                Ok(()) => Ok(None),
                 Err(error) => Err(ModelOpenError::VaultClosed(error)),
+            },
+            Some(master_key) if stored.is_confirmed_unmigrated() => {
+                decrypt_link(&stored, master_key)
+                    .map(Some)
+                    .map_err(|error| match error {
+                        CryptoError::BadVersion => {
+                            ModelOpenError::VaultClosed(VaultError::UnknownFormat(i16::from(
+                                stored.bearer_ciphertext.first().copied().unwrap_or(0),
+                            )))
+                        }
+                        other => ModelOpenError::LegacyUnreadable(other),
+                    })
             }
+            Some(master_key) => match self.config.model_vault.reader(master_key) {
+                Ok(reader) => decrypt_link_for_vault(&stored, &reader).map(Some),
+                Err(error) => Err(ModelOpenError::VaultClosed(error)),
+            },
         };
         let decrypted = match open_result {
-            Ok(decrypted) => Some(decrypted),
+            Ok(decrypted) => decrypted,
             Err(ModelOpenError::VaultClosed(error)) => {
-                // ADR-0228 D4 / #6456 Acceptance #3: never fall back to legacy
-                // column or env key after v2 auth failure / unknown format /
-                // unknown generation.
+                // ADR-0228 D4 / #6456 Acceptance #3 / #6476 Acceptance #1: never fall
+                // back to legacy column or env key after v2 auth failure, unknown
+                // format, unknown generation, or missing master key on a non-legacy row.
                 tracing::warn!(
                     updated_at_ms = stored.updated_at_ms,
                     error = %error,
@@ -5631,5 +5641,37 @@ mod tests {
         for canary in [RT_CANARY, AT_CANARY, MK_CANARY] {
             assert!(!corpus.contains(canary), "canary `{canary}` leaked");
         }
+    }
+
+    /// #6476 Acceptance #1: when `PROVIDER_LINK_MASTER_KEY` is absent,
+    /// `resolve_transport` MUST read `provider_link` before checking the master
+    /// key and close via `check_absent_master_key` on any non-legacy row
+    /// (same rule as `expression_photo::open_photo_team_keys`), never short-circuiting
+    /// to `env_transport()` ahead of `read_link`.
+    #[test]
+    fn resolve_transport_checks_provider_link_before_absent_master_key_fallback() {
+        let src = include_str!("lib.rs");
+        let start = src
+            .find("pub async fn resolve_transport(&self)")
+            .expect("resolve_transport marker");
+        let end = start
+            + src[start..]
+                .find("fn cached_or_env(")
+                .expect("cached_or_env marker");
+        let body = &src[start..end];
+        let read_pos = body
+            .find("read_link(&mut conn)")
+            .expect("resolve_transport must read provider_link");
+        let master_pos = body
+            .find("provider_link_master_key")
+            .expect("resolve_transport must check provider_link_master_key");
+        let absent_rule_pos = body
+            .find("check_absent_master_key(")
+            .expect("resolve_transport must apply shared check_absent_master_key rule");
+        assert!(
+            read_pos < master_pos && master_pos < absent_rule_pos,
+            "resolve_transport must read provider_link BEFORE inspecting absent master key \
+             and apply check_absent_master_key (read={read_pos}, master={master_pos}, rule={absent_rule_pos})"
+        );
     }
 }
