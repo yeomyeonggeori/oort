@@ -197,57 +197,6 @@ where
     }
 }
 
-/// Tenant transaction that binds `app.provider_link_admin` (`SET LOCAL`) strictly **after**
-/// `check_admin` verifies inside the same transaction (e.g. via `active_workspace_role_for_update`)
-/// that the caller is an active owner/admin of `workspace_id` (#6510 H1).
-///
-/// * When `check_admin` returns `Ok((state, true))`, `app.provider_link_admin` is bound for the
-///   rest of this transaction so server-configured team key references can be resolved and checked.
-/// * When `check_admin` returns `Ok((state, false))`, `app.provider_link_admin` is never set.
-/// * Any `Err` from either closure rolls back the entire transaction cleanly.
-pub async fn with_tenant_tx_conditional_provider_link_read<S, T, E, C, F>(
-    pool: &PgPool,
-    workspace_id: Uuid,
-    check_admin: C,
-    body: F,
-) -> Result<T, E>
-where
-    S: Send,
-    T: Send,
-    E: From<DbError> + Send,
-    C: for<'c> FnOnce(&'c mut PgConnection) -> BoxFuture<'c, Result<(S, bool), E>> + Send,
-    F: for<'c> FnOnce(&'c mut PgConnection, S) -> BoxFuture<'c, Result<T, E>> + Send,
-{
-    let mut tx = pool.begin().await.map_err(DbError::from)?;
-    if let Err(err) = bind_workspace_guc(&mut tx, workspace_id).await {
-        let _ = tx.rollback().await;
-        return Err(E::from(err));
-    }
-    let (state, unlock_team_key_refs) = match check_admin(&mut tx).await {
-        Ok(pair) => pair,
-        Err(err) => {
-            let _ = tx.rollback().await;
-            return Err(err);
-        }
-    };
-    if unlock_team_key_refs {
-        if let Err(err) = bind_admin_guc(&mut tx, "app.provider_link_admin").await {
-            let _ = tx.rollback().await;
-            return Err(E::from(err));
-        }
-    }
-    match body(&mut tx, state).await {
-        Ok(value) => {
-            tx.commit().await.map_err(DbError::from)?;
-            Ok(value)
-        }
-        Err(err) => {
-            let _ = tx.rollback().await;
-            Err(err)
-        }
-    }
-}
-
 /// Operator provider-link transaction (MOMO-572 / ADR-0004 증보 1). Binds both
 /// `app.workspace_id` (for the operator's workspace-scoped audit write) and
 /// `app.provider_link_admin` to unlock the GUC-gated `provider_link` policy.

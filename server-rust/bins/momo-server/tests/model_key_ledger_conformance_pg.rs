@@ -17,8 +17,9 @@
 //! | `ac6_unpriced_rejected_under_each_cap_and_unlimited_personal_records_unknown_cost_not_zero` | coerce missing `model_pricing` to `0`, or allow unpriced call under key/task/workspace cap |
 //! | `ac7_reorder_and_secret_rotation_preserve_key_ref_spend_and_reservations` | key period balance by chain `position` or secret fingerprint instead of `key_ref_id` |
 //! | `ac8_deployed_worker_role_blocked_from_direct_table_writes_and_cross_workspace_mutations` | grant direct INSERT/UPDATE on `model_key_*` to `momo_worker`, or drop workspace/run ownership match in `model_key_ledger_reserve`/`settle` |
-//! | `ac9_limit_write_authorization_and_atomic_audit_rollback_in_two_workspaces` | stop resolving scope/owner from real key tables, split missing vs inaccessible responses, allow workspace admin on another member's personal key or member/install-operator on a team key, or commit limit write when `write_audit` fails |
-//! | `h1_db_limit_binding_guard_and_reserve_owner_check` | drop real-key binding check in `model_key_limit_guard()`, or drop `owner_member_id` check in `model_key_ledger_reserve()` |
+//! | `ac9_limit_write_authorization_and_atomic_audit_rollback_in_two_workspaces` | server-side key resolution, uniform 404 on missing/inaccessible refs, atomic limit+audit rollback, and operator session setting stays off during workspace limit writes |
+//! | `h1_db_limit_binding_guard_and_reserve_owner_check` | `model_key_limit_guard()` enforces real-key binding and `model_key_ledger_reserve()` enforces owner match |
+//! | `team_key_ref_definer_privileges_and_app_role_rls_limit_writes` | `momo_key_ref_definer` holds column-only SELECT (zero secret columns), `model_key_team_ref_exists` is `momo_app`-only (PUBLIC 0), and `momo_app` under FORCE RLS without operator session settings passes real-key writes while refusing invalid references |
 
 mod common;
 
@@ -52,6 +53,27 @@ const USD: i64 = MICRO_USD_PER_USD;
 
 #[test]
 fn bootstrap_roles_and_runtime_roles_share_identical_model_key_ledger_lockdown_block() {
+    let migrations_dir = std::path::Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../server/Migrations"
+    ));
+    let mut ledger_migrations: Vec<_> = std::fs::read_dir(migrations_dir)
+        .expect("read server/Migrations")
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|name| name.ends_with("_model_key_ledger.sql"))
+        })
+        .collect();
+    ledger_migrations.sort();
+    assert_eq!(
+        ledger_migrations.len(),
+        1,
+        "expected exactly one *_model_key_ledger.sql migration"
+    );
+    let migration = std::fs::read_to_string(&ledger_migrations[0]).expect("read ledger migration");
     let dev = include_str!("../../../../infra/rust/sql/bootstrap_roles.sql");
     let runtime = include_str!("../../../../infra/rust/sql/bootstrap_runtime_roles.sql");
     fn extract<'a>(src: &'a str, name: &str) -> &'a str {
@@ -67,10 +89,16 @@ fn bootstrap_roles_and_runtime_roles_share_identical_model_key_ledger_lockdown_b
         &src[start..start + len]
     }
 
+    let mig_block = extract(&migration, "model_key_ledger migration");
+    let dev_block = extract(dev, "bootstrap_roles.sql");
+    let runtime_block = extract(runtime, "bootstrap_runtime_roles.sql");
     assert_eq!(
-        extract(dev, "bootstrap_roles.sql"),
-        extract(runtime, "bootstrap_runtime_roles.sql"),
-        "model-key-ledger-lockdown blocks must stay byte-identical"
+        mig_block, dev_block,
+        "model-key-ledger-lockdown blocks must stay byte-identical between migration and bootstrap_roles.sql"
+    );
+    assert_eq!(
+        dev_block, runtime_block,
+        "model-key-ledger-lockdown blocks must stay byte-identical between bootstrap files"
     );
 }
 
@@ -99,6 +127,11 @@ fn model_key_limits_route_and_ledger_forbid_secrets_fingerprints_and_actual_bala
             "providerBalance",
             "accountBalance",
             "creditBalance",
+            "provider_link_admin",
+            "with_tenant_tx_conditional_provider_link_read",
+            "with_provider_link_admin_tx",
+            "with_provider_link_admin_readonly_tx",
+            "bind_admin_guc",
         ] {
             assert!(
                 !src.contains(forbidden),
@@ -106,14 +139,22 @@ fn model_key_limits_route_and_ledger_forbid_secrets_fingerprints_and_actual_bala
             );
         }
     }
-    assert!(
-        !route_src.contains("require_workspace_operator"),
-        "routes/model_key_limits.rs must never use require_workspace_operator"
-    );
-    assert!(
-        !route_src.contains("require_instance_operator"),
-        "routes/model_key_limits.rs must never use require_instance_operator"
-    );
+    for forbidden in [
+        "require_workspace_operator",
+        "require_instance_operator",
+        "set_config",
+    ] {
+        assert!(
+            !route_src.contains(forbidden),
+            "routes/model_key_limits.rs must never use `{forbidden}`"
+        );
+    }
+    for forbidden in ["FROM provider_link", "FROM provider_link_chain"] {
+        assert!(
+            !ledger_src.contains(forbidden),
+            "momo-settings/src/model_key_ledger.rs must use model_key_team_ref_exists instead of `{forbidden}`"
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -2057,6 +2098,35 @@ async fn ac9_limit_write_authorization_and_atomic_audit_rollback_in_two_workspac
     assert_eq!(rows_after_denied, 0, "denied callers must persist 0 rows");
 
     // 4) Positive controls on the EXACT same key references:
+    //    Verify invariant: `app.provider_link_admin` stays off inside workspace admin/member
+    //    limit-write transactions (checked via a temporary BEFORE trigger on `model_key_limit`).
+    sqlx::query(
+        "CREATE OR REPLACE FUNCTION test_verify_no_operator_guc_on_limit_write() RETURNS trigger \
+         LANGUAGE plpgsql AS $$ BEGIN \
+           IF COALESCE(pg_catalog.current_setting('app.provider_link_admin', true), '') = 'on' THEN \
+             RAISE EXCEPTION 'operator session setting must stay off during workspace limit writes (#6510)'; \
+           END IF; \
+           RETURN NEW; \
+         END $$",
+    )
+    .execute(&su)
+    .await
+    .expect("create no-operator-guc guard trigger fn");
+    sqlx::query(
+        "DROP TRIGGER IF EXISTS test_verify_no_operator_guc_on_limit_write_trg ON model_key_limit",
+    )
+    .execute(&su)
+    .await
+    .expect("drop stale no-operator-guc trigger");
+    sqlx::query(
+        "CREATE TRIGGER test_verify_no_operator_guc_on_limit_write_trg \
+           BEFORE INSERT OR UPDATE ON model_key_limit \
+           FOR EACH ROW EXECUTE FUNCTION test_verify_no_operator_guc_on_limit_write()",
+    )
+    .execute(&su)
+    .await
+    .expect("attach no-operator-guc guard trigger");
+
     //    (a) workspace A admin sets limits on real team keys (chain + primary) -> 200 + audit 1 each.
     let resp_ok = http
         .put(url_for(team_chain_ref))
@@ -2065,7 +2135,43 @@ async fn ac9_limit_write_authorization_and_atomic_audit_rollback_in_two_workspac
         .send()
         .await
         .expect("send allowed team chain PUT");
-    assert_eq!(resp_ok.status(), 200);
+    let resp_primary_ok = http
+        .put(url_for(team_primary_ref))
+        .bearer_auth(&tok_a_admin)
+        .json(&team_payload)
+        .send()
+        .await
+        .expect("send allowed team primary PUT");
+    //    (b) true personal key owner (`fx_a.member`) sets limit on their own personal key -> 200!
+    let resp_owner_ok = http
+        .put(url_for(member_personal_ref))
+        .bearer_auth(&tok_a_member)
+        .json(&json!({
+            "keyScope": "personal",
+            "optionalLimitMicroUsd": 5 * USD,
+            "periodTz": "UTC",
+        }))
+        .send()
+        .await
+        .expect("send allowed personal owner PUT");
+
+    // Clean up temporary trigger immediately before asserting so no state leaks on failure.
+    sqlx::query(
+        "DROP TRIGGER IF EXISTS test_verify_no_operator_guc_on_limit_write_trg ON model_key_limit",
+    )
+    .execute(&su)
+    .await
+    .expect("drop no-operator-guc trigger");
+    sqlx::query("DROP FUNCTION IF EXISTS test_verify_no_operator_guc_on_limit_write()")
+        .execute(&su)
+        .await
+        .expect("drop no-operator-guc trigger fn");
+
+    assert_eq!(
+        resp_ok.status(),
+        200,
+        "workspace admin team chain PUT must succeed with app.provider_link_admin off"
+    );
     let body_text = resp_ok.text().await.expect("response body");
     for forbidden in [
         "remainingBalance",
@@ -2086,28 +2192,17 @@ async fn ac9_limit_write_authorization_and_atomic_audit_rollback_in_two_workspac
     assert_eq!(body["optionalLimitMicroUsd"], 10 * USD);
     assert_eq!(body["periodTz"], "Asia/Seoul");
 
-    let resp_primary_ok = http
-        .put(url_for(team_primary_ref))
-        .bearer_auth(&tok_a_admin)
-        .json(&team_payload)
-        .send()
-        .await
-        .expect("send allowed team primary PUT");
-    assert_eq!(resp_primary_ok.status(), 200);
+    assert_eq!(
+        resp_primary_ok.status(),
+        200,
+        "workspace admin team primary PUT must succeed with app.provider_link_admin off"
+    );
 
-    //    (b) true personal key owner (`fx_a.member`) sets limit on their own personal key -> 200!
-    let resp_owner_ok = http
-        .put(url_for(member_personal_ref))
-        .bearer_auth(&tok_a_member)
-        .json(&json!({
-            "keyScope": "personal",
-            "optionalLimitMicroUsd": 5 * USD,
-            "periodTz": "UTC",
-        }))
-        .send()
-        .await
-        .expect("send allowed personal owner PUT");
-    assert_eq!(resp_owner_ok.status(), 200);
+    assert_eq!(
+        resp_owner_ok.status(),
+        200,
+        "personal key owner PUT must succeed with app.provider_link_admin off"
+    );
     let owner_body: Value = resp_owner_ok.json().await.expect("parse personal PUT JSON");
     assert_eq!(owner_body["keyScope"], "personal");
     assert_eq!(owner_body["ownerMemberId"], fx_a.member.id.to_string());
@@ -2539,5 +2634,434 @@ async fn h1_db_limit_binding_guard_and_reserve_owner_check() {
     assert_eq!(ok_team.outcome, ReserveOutcome::Reserved);
 
     cleanup_team_chain_keys(&su, &[team_chain_ref]).await;
+    cleanup_team_primary_key(&su, team_primary_ref, created_primary).await;
+}
+
+// ---------------------------------------------------------------------------
+// Read-only key-ref definer boundary & app-role (`momo_app`) RLS limit writes
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0147 로18 #6510)"]
+async fn team_key_ref_definer_privileges_and_app_role_rls_limit_writes() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let worker = momo_worker_pool().await;
+    let fx_a = seed_workspace(&su, "refdef-a").await;
+    let fx_b = seed_workspace(&su, "refdef-b").await;
+
+    let (team_primary_ref, created_primary) = seed_team_primary_key(&su).await;
+    let team_chain_ref = seed_team_chain_key(&su, 9961, true).await;
+    let team_disabled_ref = seed_team_chain_key(&su, 9962, false).await;
+    let member_personal_ref = seed_personal_key(&su, fx_a.ws, fx_a.member.id, fx_a.admin.id).await;
+    let foreign_personal_ref = seed_personal_key(&su, fx_b.ws, fx_b.member.id, fx_b.admin.id).await;
+    let nonexistent_ref = Uuid::new_v4();
+
+    // 1) Read-only definer role `momo_key_ref_definer`: NOLOGIN / NOSUPERUSER / NOBYPASSRLS,
+    //    column-only SELECT on `(provider_link: id, credential_id)` and
+    //    `(provider_link_chain: id, enabled)`, zero secret columns, zero writes, zero ledger tables.
+    let role_flags: (bool, bool, bool) = sqlx::query_as(
+        "SELECT rolcanlogin, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'momo_key_ref_definer'",
+    )
+    .fetch_one(&su)
+    .await
+    .expect("read momo_key_ref_definer flags");
+    assert_eq!(
+        role_flags,
+        (false, false, false),
+        "momo_key_ref_definer must be NOLOGIN NOSUPERUSER NOBYPASSRLS"
+    );
+
+    let pl_select_cols: Vec<String> = sqlx::query_scalar(
+        "SELECT column_name::text FROM information_schema.column_privileges \
+          WHERE table_schema = 'public' AND table_name = 'provider_link' \
+            AND grantee = 'momo_key_ref_definer' AND privilege_type = 'SELECT' \
+          ORDER BY 1",
+    )
+    .fetch_all(&su)
+    .await
+    .expect("provider_link column privileges");
+    assert_eq!(
+        pl_select_cols,
+        vec!["credential_id".to_string(), "id".to_string()],
+        "momo_key_ref_definer must hold SELECT only on provider_link(id, credential_id)"
+    );
+
+    let plc_select_cols: Vec<String> = sqlx::query_scalar(
+        "SELECT column_name::text FROM information_schema.column_privileges \
+          WHERE table_schema = 'public' AND table_name = 'provider_link_chain' \
+            AND grantee = 'momo_key_ref_definer' AND privilege_type = 'SELECT' \
+          ORDER BY 1",
+    )
+    .fetch_all(&su)
+    .await
+    .expect("provider_link_chain column privileges");
+    assert_eq!(
+        plc_select_cols,
+        vec!["enabled".to_string(), "id".to_string()],
+        "momo_key_ref_definer must hold SELECT only on provider_link_chain(id, enabled)"
+    );
+
+    // Explicitly verify secret columns and table-level/write privileges are all false.
+    for (table, secret_col) in [
+        ("public.provider_link", "bearer_ciphertext"),
+        ("public.provider_link", "sealed_envelope"),
+        ("public.provider_link", "base_url"),
+        ("public.provider_link_chain", "bearer_ciphertext"),
+        ("public.provider_link_chain", "sealed_envelope"),
+        ("public.provider_link_chain", "base_url"),
+    ] {
+        let can_read: bool = sqlx::query_scalar(
+            "SELECT has_column_privilege('momo_key_ref_definer', $1, $2, 'SELECT')",
+        )
+        .bind(table)
+        .bind(secret_col)
+        .fetch_one(&su)
+        .await
+        .expect("check secret column privilege");
+        assert!(
+            !can_read,
+            "momo_key_ref_definer must NOT hold SELECT on {table}.{secret_col}"
+        );
+    }
+
+    for table in ["public.provider_link", "public.provider_link_chain"] {
+        for priv_name in [
+            "SELECT",
+            "INSERT",
+            "UPDATE",
+            "DELETE",
+            "TRUNCATE",
+            "REFERENCES",
+            "TRIGGER",
+        ] {
+            let has_tbl: bool =
+                sqlx::query_scalar("SELECT has_table_privilege('momo_key_ref_definer', $1, $2)")
+                    .bind(table)
+                    .bind(priv_name)
+                    .fetch_one(&su)
+                    .await
+                    .expect("check definer table privilege");
+            assert!(
+                !has_tbl,
+                "momo_key_ref_definer must NOT hold table-level {priv_name} on {table}"
+            );
+        }
+        for col_priv in ["INSERT", "UPDATE", "REFERENCES"] {
+            let has_col: bool = sqlx::query_scalar(
+                "SELECT has_any_column_privilege('momo_key_ref_definer', $1, $2)",
+            )
+            .bind(table)
+            .bind(col_priv)
+            .fetch_one(&su)
+            .await
+            .expect("check definer write column privilege");
+            assert!(
+                !has_col,
+                "momo_key_ref_definer must NOT hold column-level {col_priv} on {table}"
+            );
+        }
+        // Ledger writer definer stays completely isolated from provider_link*.
+        for col_priv in ["SELECT", "INSERT", "UPDATE"] {
+            let ledger_has: bool = sqlx::query_scalar(
+                "SELECT has_any_column_privilege('momo_key_ledger_definer', $1, $2)",
+            )
+            .bind(table)
+            .bind(col_priv)
+            .fetch_one(&su)
+            .await
+            .expect("check ledger definer provider_link isolation");
+            assert!(
+                !ledger_has,
+                "momo_key_ledger_definer must NOT hold {col_priv} on {table}"
+            );
+        }
+    }
+
+    // Read-only key-ref definer holds zero privileges on the three ledger tables.
+    for ledger_table in [
+        "public.model_key_limit",
+        "public.model_key_period_balance",
+        "public.model_key_attempt",
+    ] {
+        for priv_name in ["SELECT", "INSERT", "UPDATE"] {
+            let has_priv: bool = sqlx::query_scalar(
+                "SELECT has_any_column_privilege('momo_key_ref_definer', $1, $2)",
+            )
+            .bind(ledger_table)
+            .bind(priv_name)
+            .fetch_one(&su)
+            .await
+            .expect("check key-ref definer ledger isolation");
+            assert!(
+                !has_priv,
+                "momo_key_ref_definer must NOT hold {priv_name} on {ledger_table}"
+            );
+        }
+    }
+
+    // 2) `public.model_key_team_ref_exists(uuid, boolean)`: SECURITY DEFINER owned by
+    //    `momo_key_ref_definer`, search_path pinned with `pg_temp` last, PUBLIC EXECUTE = false,
+    //    `momo_app` EXECUTE = true, every other runtime role EXECUTE = false.
+    let fn_sig = "public.model_key_team_ref_exists(uuid, boolean)";
+    let (prosecdef, owner_name, has_pinned_search_path): (bool, String, bool) = sqlx::query_as(
+        "SELECT pr.prosecdef, o.rolname::text, \
+                ('search_path=pg_catalog, public, pg_temp' = ANY(COALESCE(pr.proconfig, '{}'::text[]))) \
+           FROM pg_proc pr JOIN pg_roles o ON o.oid = pr.proowner \
+          WHERE pr.oid = to_regprocedure($1)",
+    )
+    .bind(fn_sig)
+    .fetch_one(&su)
+    .await
+    .expect("inspect model_key_team_ref_exists metadata");
+    assert!(prosecdef, "{fn_sig} must be SECURITY DEFINER");
+    assert_eq!(owner_name, "momo_key_ref_definer");
+    assert!(
+        has_pinned_search_path,
+        "{fn_sig} must pin search_path = pg_catalog, public, pg_temp"
+    );
+
+    let public_exec: bool =
+        sqlx::query_scalar("SELECT has_function_privilege('public', $1, 'EXECUTE')")
+            .bind(fn_sig)
+            .fetch_one(&su)
+            .await
+            .expect("check PUBLIC EXECUTE");
+    assert!(!public_exec, "PUBLIC must NOT execute {fn_sig}");
+
+    let app_exec: bool =
+        sqlx::query_scalar("SELECT has_function_privilege('momo_app', $1, 'EXECUTE')")
+            .bind(fn_sig)
+            .fetch_one(&su)
+            .await
+            .expect("check momo_app EXECUTE");
+    assert!(app_exec, "momo_app must execute {fn_sig}");
+
+    let other_exec_roles: Vec<String> = sqlx::query_scalar(
+        "SELECT rolname::text FROM pg_roles \
+          WHERE rolname IN ('momo_relay', 'momo_worker', 'momo_notifier', \
+                            'momo_platform_admin', 'momo_helper_read', 'momo_memory', \
+                            'momo_key_ledger_worker', 'momo_key_ledger_definer') \
+            AND has_function_privilege(rolname, $1, 'EXECUTE') \
+          ORDER BY 1",
+    )
+    .bind(fn_sig)
+    .fetch_all(&su)
+    .await
+    .expect("check non-app EXECUTE");
+    assert!(
+        other_exec_roles.is_empty(),
+        "only momo_app may execute {fn_sig}; unexpected roles: {other_exec_roles:?}"
+    );
+
+    // Direct call as `momo_worker` must fail with permission denied (42501).
+    let worker_call: Result<bool, _> =
+        sqlx::query_scalar("SELECT public.model_key_team_ref_exists($1, true)")
+            .bind(team_chain_ref)
+            .fetch_one(&worker)
+            .await;
+    assert!(
+        worker_call.is_err(),
+        "momo_worker must not be permitted to execute {fn_sig}"
+    );
+
+    // 3) Under `momo_app` + FORCE RLS in a plain tenant transaction (`app.provider_link_admin`
+    //    OFF), direct SELECT on provider_link* returns 0 rows, `model_key_team_ref_exists`
+    //    returns exact booleans without turning the setting on, and direct writes to
+    //    `model_key_limit` pass for real team/personal keys while rejecting invalid references.
+    let (guc_before, pl_direct, plc_direct, checks, guc_after) =
+        with_tenant_tx(&app, fx_a.ws, move |conn| {
+            Box::pin(async move {
+                let guc_before: String = sqlx::query_scalar(
+                    "SELECT COALESCE(current_setting('app.provider_link_admin', true), '')",
+                )
+                .fetch_one(&mut *conn)
+                .await?;
+                let pl_direct: i64 = sqlx::query_scalar("SELECT count(*) FROM provider_link")
+                    .fetch_one(&mut *conn)
+                    .await?;
+                let plc_direct: i64 =
+                    sqlx::query_scalar("SELECT count(*) FROM provider_link_chain")
+                        .fetch_one(&mut *conn)
+                        .await?;
+                let checks: (bool, bool, bool, bool, bool, bool) = sqlx::query_as(
+                    "SELECT public.model_key_team_ref_exists($1, true), \
+                            public.model_key_team_ref_exists($2, true), \
+                            public.model_key_team_ref_exists($3, true), \
+                            public.model_key_team_ref_exists($3, false), \
+                            public.model_key_team_ref_exists($4, false), \
+                            public.model_key_team_ref_exists($5, false)",
+                )
+                .bind(team_primary_ref)
+                .bind(team_chain_ref)
+                .bind(team_disabled_ref)
+                .bind(member_personal_ref)
+                .bind(nonexistent_ref)
+                .fetch_one(&mut *conn)
+                .await?;
+                let guc_after: String = sqlx::query_scalar(
+                    "SELECT COALESCE(current_setting('app.provider_link_admin', true), '')",
+                )
+                .fetch_one(&mut *conn)
+                .await?;
+                Ok((guc_before, pl_direct, plc_direct, checks, guc_after))
+            })
+        })
+        .await
+        .expect("app-role plain tenant tx checks");
+    assert_eq!(
+        guc_before, "",
+        "operator GUC must be off in plain tenant tx"
+    );
+    assert_eq!(guc_after, "", "definer function must not set operator GUC");
+    assert_eq!(
+        pl_direct, 0,
+        "momo_app sees 0 rows on provider_link without operator GUC"
+    );
+    assert_eq!(
+        plc_direct, 0,
+        "momo_app sees 0 rows on provider_link_chain without operator GUC"
+    );
+    assert_eq!(
+        checks,
+        (true, true, false, true, false, false),
+        "model_key_team_ref_exists(primary/true, chain/true, disabled/true, disabled/false, personal/false, missing/false)"
+    );
+
+    // Invalid direct INSERTs under `momo_app` + FORCE RLS (no operator GUC) must all be rejected.
+    for (label, key_ref, scope, owner) in [
+        ("missing ref as team", nonexistent_ref, "team", None),
+        (
+            "missing ref as personal",
+            nonexistent_ref,
+            "personal",
+            Some(fx_a.member.id),
+        ),
+        (
+            "real team key as personal",
+            team_chain_ref,
+            "personal",
+            Some(fx_a.member.id),
+        ),
+        (
+            "real personal key as team",
+            member_personal_ref,
+            "team",
+            None,
+        ),
+        (
+            "real personal key with wrong owner",
+            member_personal_ref,
+            "personal",
+            Some(fx_a.admin.id),
+        ),
+        (
+            "foreign workspace personal key in ws_a",
+            foreign_personal_ref,
+            "personal",
+            Some(fx_a.member.id),
+        ),
+    ] {
+        let ws_a = fx_a.ws;
+        let actor = fx_a.owner.id;
+        let res = with_tenant_tx(&app, ws_a, move |conn| {
+            Box::pin(async move {
+                sqlx::query(
+                    "INSERT INTO model_key_limit \
+                       (workspace_id, key_ref_id, key_scope, owner_member_id, optional_limit_micro_usd, period_tz, updated_by) \
+                     VALUES ($1, $2, $3, $4, 1000000, 'UTC', $5)",
+                )
+                .bind(ws_a)
+                .bind(key_ref)
+                .bind(scope)
+                .bind(owner)
+                .bind(actor)
+                .execute(&mut *conn)
+                .await?;
+                Ok(())
+            })
+        })
+        .await;
+        assert!(
+            res.is_err(),
+            "momo_app under RLS must reject invalid model_key_limit INSERT for {label}"
+        );
+    }
+
+    let invalid_rows: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM model_key_limit WHERE workspace_id = $1")
+            .bind(fx_a.ws)
+            .fetch_one(&su)
+            .await
+            .expect("count invalid app rows");
+    assert_eq!(
+        invalid_rows, 0,
+        "0 invalid rows may persist after momo_app rejected inserts"
+    );
+
+    // Valid direct INSERT + UPDATE under `momo_app` + FORCE RLS with operator GUC off must succeed.
+    let ws_a = fx_a.ws;
+    let owner_a = fx_a.owner.id;
+    let member_a = fx_a.member.id;
+    let guc_after_writes: String = with_tenant_tx(&app, ws_a, move |conn| {
+        Box::pin(async move {
+            for (key_ref, scope, owner, actor) in [
+                (team_primary_ref, "team", None, owner_a),
+                (team_chain_ref, "team", None, owner_a),
+                (member_personal_ref, "personal", Some(member_a), member_a),
+            ] {
+                sqlx::query(
+                    "INSERT INTO model_key_limit \
+                       (workspace_id, key_ref_id, key_scope, owner_member_id, optional_limit_micro_usd, period_tz, updated_by) \
+                     VALUES ($1, $2, $3, $4, $5, 'UTC', $6)",
+                )
+                .bind(ws_a)
+                .bind(key_ref)
+                .bind(scope)
+                .bind(owner)
+                .bind(5 * USD)
+                .bind(actor)
+                .execute(&mut *conn)
+                .await?;
+            }
+            sqlx::query(
+                "UPDATE model_key_limit \
+                    SET optional_limit_micro_usd = $3, limit_version = limit_version + 1 \
+                  WHERE workspace_id = $1 AND key_ref_id = $2",
+            )
+            .bind(ws_a)
+            .bind(team_chain_ref)
+            .bind(8 * USD)
+            .execute(&mut *conn)
+            .await?;
+            let guc: String = sqlx::query_scalar(
+                "SELECT COALESCE(current_setting('app.provider_link_admin', true), '')",
+            )
+            .fetch_one(&mut *conn)
+            .await?;
+            Ok(guc)
+        })
+    })
+    .await
+    .expect("momo_app valid team + personal limit INSERT/UPDATE under RLS must succeed");
+    assert_eq!(
+        guc_after_writes, "",
+        "operator GUC must remain off after momo_app team limit writes"
+    );
+
+    let valid_rows: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM model_key_limit WHERE workspace_id = $1")
+            .bind(fx_a.ws)
+            .fetch_one(&su)
+            .await
+            .expect("count valid app rows");
+    assert_eq!(
+        valid_rows, 3,
+        "all 3 valid momo_app limit rows (primary team, chain team, personal) must persist"
+    );
+
+    cleanup_team_chain_keys(&su, &[team_chain_ref, team_disabled_ref]).await;
     cleanup_team_primary_key(&su, team_primary_ref, created_primary).await;
 }

@@ -48,11 +48,11 @@ pub const NON_TENANT_TABLES: &[(&str, &str)] = &[
     ),
     (
         "public.provider_link",
-        "instance-wide upstream singleton; RLS keyed on app.provider_link_admin (039)",
+        "instance-wide upstream singleton; RLS keyed on app.provider_link_admin (039) plus read-only column-scoped key-ref definer SELECT (207)",
     ),
     (
         "public.provider_link_chain",
-        "instance-wide upstream cascade; RLS keyed on app.provider_link_admin (042)",
+        "instance-wide upstream cascade; RLS keyed on app.provider_link_admin (042) plus read-only column-scoped key-ref definer SELECT (207)",
     ),
     (
         "public.quota_snapshot",
@@ -161,10 +161,10 @@ pub const NON_TENANT_POLICY_PINS: &[(&str, &str)] = &[
         "public.provider_key_budget",
         "687e90fd8ddfd6fe3ab71d9cb066144b",
     ),
-    ("public.provider_link", "2fd91a3412c17a40f532b50bbcd2f779"),
+    ("public.provider_link", "12021a88e134cdb00b1fd705eb3259bf"),
     (
         "public.provider_link_chain",
-        "e9150e2548eabea4ebb4637c85e6b7da",
+        "8a06853686a75bbf50f4621f4079142c",
     ),
     ("public.quota_snapshot", "20bb5cd78ea0d0c3a24b6240e8731732"),
     ("public.workspace", "e435c9abcb23d0e40611dc8749018dc4"),
@@ -193,6 +193,7 @@ pub const APP_EXECUTABLE_DEFINERS: &[&str] = &[
     "public.mem_search_items(text, integer, uuid, text)",
     "public.mem_summary_provider()",
     "public.mem_topic_summary_ok(uuid)",
+    "public.model_key_team_ref_exists(uuid, boolean)",
 ];
 
 /// `current_setting('app.workspace_id'` as `pg_get_expr` renders it. A bare

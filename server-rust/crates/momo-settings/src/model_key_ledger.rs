@@ -25,7 +25,9 @@
 //!    FORCE RLS. The BYPASSRLS `momo_worker` role has **zero** direct table privileges on the
 //!    ledger tables and calls only the narrow run-bound `SECURITY DEFINER` functions inside
 //!    [`momo_db::with_worker_key_ledger_tx`] (`SET LOCAL ROLE momo_key_ledger_worker` +
-//!    `SET LOCAL app.workspace_id`).
+//!    `SET LOCAL app.workspace_id`). Team key reference checks from workspace transactions run
+//!    inside plain tenant transactions through `public.model_key_team_ref_exists(uuid, boolean)`
+//!    (read-only `momo_key_ref_definer`, column-only SELECT, zero installation-operator GUC).
 //! 6. **No secrets, no fingerprints, no provider-wide "actual balance"**: no type, SQL query,
 //!    error, or audit row here contains raw key material, sealed ciphertext, key fingerprints, or
 //!    a field that can be read as an external/provider-wide remaining balance.
@@ -1078,12 +1080,13 @@ pub async fn read_open_key_period_balance_in_tx(
     ))
 }
 
-/// Resolve `key_ref_id` against this workspace's real key records without reading secret columns.
+/// Resolve `key_ref_id` against this workspace's real key records without reading secret columns
+/// or enabling any installation-operator session setting.
 ///
 /// * Personal keys: `personal_provider_link (workspace_id, id)` -> `(Personal, Some(owner_member_id))`.
 /// * Team keys (queried only when `include_team_keys` is true for verified workspace owners/admins):
-///   `provider_link (id = true, credential_id)` or `provider_link_chain (id, enabled = true)`
-///   -> `(Team, None)`.
+///   `public.model_key_team_ref_exists($1, true)` (narrow read-only SECURITY DEFINER returning only
+///   a boolean) -> `(Team, None)`.
 pub async fn resolve_model_key_ref_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -1108,16 +1111,11 @@ pub async fn resolve_model_key_ref_in_tx(
     }
 
     if include_team_keys {
-        let is_team_key: bool = sqlx::query_scalar(
-            "SELECT EXISTS ( \
-               SELECT 1 FROM provider_link WHERE id = true AND credential_id = $1 \
-             ) OR EXISTS ( \
-               SELECT 1 FROM provider_link_chain WHERE id = $1 AND enabled = true \
-             )",
-        )
-        .bind(key_ref_id)
-        .fetch_one(&mut *conn)
-        .await?;
+        let is_team_key: bool =
+            sqlx::query_scalar("SELECT public.model_key_team_ref_exists($1, true)")
+                .bind(key_ref_id)
+                .fetch_one(&mut *conn)
+                .await?;
         if is_team_key {
             return Ok(Some(ResolvedKeyRef {
                 key_ref_id,
@@ -1153,13 +1151,11 @@ pub async fn list_model_key_limits_with_spend_in_tx(
            FROM model_key_limit l \
           WHERE l.workspace_id = $1 \
             AND ( \
-              ($3::boolean \
-               AND l.key_scope = 'team' \
-               AND l.owner_member_id IS NULL \
-               AND ( \
-                 EXISTS (SELECT 1 FROM provider_link pl WHERE pl.id = true AND pl.credential_id = l.key_ref_id) \
-                 OR EXISTS (SELECT 1 FROM provider_link_chain plc WHERE plc.id = l.key_ref_id AND plc.enabled = true) \
-               )) \
+              (CASE \
+                 WHEN $3::boolean AND l.key_scope = 'team' AND l.owner_member_id IS NULL \
+                 THEN public.model_key_team_ref_exists(l.key_ref_id, true) \
+                 ELSE false \
+               END) \
               OR ( \
                 l.key_scope = 'personal' \
                 AND l.owner_member_id = $2 \

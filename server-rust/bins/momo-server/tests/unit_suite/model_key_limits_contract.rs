@@ -250,6 +250,29 @@ fn both_model_key_limit_operations_are_registered_in_sampled_manifest() {
 
 #[test]
 fn bootstrap_roles_and_runtime_roles_have_identical_model_key_ledger_lockdown_block() {
+    let migrations_dir = std::path::Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../server/Migrations"
+    ));
+    let mut ledger_migrations: Vec<_> = std::fs::read_dir(migrations_dir)
+        .expect("read server/Migrations")
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|name| name.ends_with("_model_key_ledger.sql"))
+        })
+        .collect();
+    ledger_migrations.sort();
+    assert_eq!(
+        ledger_migrations.len(),
+        1,
+        "expected exactly one *_model_key_ledger.sql migration"
+    );
+    let migration_path = &ledger_migrations[0];
+    let migration = std::fs::read_to_string(migration_path)
+        .unwrap_or_else(|e| panic!("read {}: {e}", migration_path.display()));
     let dev = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../../infra/rust/sql/bootstrap_roles.sql"
@@ -261,14 +284,22 @@ fn bootstrap_roles_and_runtime_roles_have_identical_model_key_ledger_lockdown_bl
     ))
     .expect("read bootstrap_runtime_roles.sql");
 
+    let migration_label = migration_path.display().to_string();
+    let migration_block = extract_lockdown_block(&migration, &migration_label);
     let dev_block = extract_lockdown_block(&dev, "bootstrap_roles.sql");
     let runtime_block = extract_lockdown_block(&runtime, "bootstrap_runtime_roles.sql");
+    assert_eq!(
+        migration_block, dev_block,
+        "model-key-ledger-lockdown block drifted between {migration_label} and bootstrap_roles.sql"
+    );
     assert_eq!(
         dev_block, runtime_block,
         "model-key-ledger-lockdown block drifted between bootstrap_roles.sql and bootstrap_runtime_roles.sql"
     );
     assert!(dev_block.contains("momo_key_ledger_worker"));
     assert!(dev_block.contains("momo_key_ledger_definer"));
+    assert!(dev_block.contains("momo_key_ref_definer"));
+    assert!(dev_block.contains("public.model_key_team_ref_exists(uuid, boolean)"));
     assert!(dev_block
         .contains("GRANT momo_key_ledger_worker TO momo_worker WITH INHERIT FALSE, SET TRUE"));
 }

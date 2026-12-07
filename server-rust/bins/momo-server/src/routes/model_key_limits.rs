@@ -19,11 +19,13 @@
 //!    * Personal key: ONLY the active non-guest human owner recorded on the key in `{ws}`.
 //!    * Missing, cross-workspace, and inaccessible references all receive one identical `404`
 //!      response (`model_key_key_not_found`) so existence and scope never leak.
-//! 3. **Single-transaction write + audit.** `PUT` runs inside
-//!    `momo_db::with_tenant_tx_conditional_provider_link_read` with `E = KeyLimitWriteError`,
-//!    binding team-key lookup access ONLY after `active_workspace_role_for_update` confirms an
-//!    active workspace `Owner`/`Admin` and rolling back on ANY failure (including `audit_log`
-//!    insertion failure) so zero limit changes survive without an audit row.
+//! 3. **Plain tenant transactions only — NEVER enables installation-operator session settings.**
+//!    `GET` runs inside `momo_db::with_tenant_tx` and `PUT` runs inside
+//!    `momo_db::with_tenant_tx_prelude` with `E = KeyLimitWriteError`, locking membership via
+//!    `active_workspace_role_for_update` and checking team key existence solely through the narrow
+//!    read-only `SECURITY DEFINER` function `public.model_key_team_ref_exists(uuid, boolean)`.
+//!    Any failure (including `audit_log` insertion failure) rolls back the entire transaction so
+//!    zero limit changes survive without an audit row.
 //! 4. **Zero secrets, zero provider-wide "actual balance".** Responses report only this
 //!    workspace's recorded spend estimates (`scopeNote: "workspace_recorded_estimate_only"`) and
 //!    only for keys the caller is authorized to view.
@@ -34,7 +36,7 @@ use axum::{Extension, Json};
 use momo_auth::{
     active_workspace_role, active_workspace_role_for_update, Principal, WorkspaceRole,
 };
-use momo_db::{with_tenant_tx_conditional_provider_link_read, DbError};
+use momo_db::{with_tenant_tx, with_tenant_tx_prelude, DbError};
 use momo_settings::{
     list_model_key_limits_with_spend_in_tx, set_model_key_limit_with_audit_in_tx, KeyLimitInvalid,
     KeyLimitScope, KeyLimitWriteError, LimitWriteActor, LimitWriteDenied, ModelKeyLimitRecord,
@@ -248,39 +250,28 @@ pub async fn list(
     let member_id = principal.member_id;
 
     let outcome: DbRejectable<Vec<ModelKeyLimitWithSpend>> =
-        with_tenant_tx_conditional_provider_link_read(
-            &state.pool,
-            workspace_id,
-            move |conn| {
-                Box::pin(async move {
-                    let role = active_workspace_role(conn, workspace_id, member_id)
-                        .await
-                        .map_err(DbError::from)?;
-                    let include_team_keys =
-                        matches!(role, Some(WorkspaceRole::Owner | WorkspaceRole::Admin));
-                    Ok((role, include_team_keys))
-                })
-            },
-            move |conn, role| {
-                Box::pin(async move {
-                    let include_team_keys = match role {
-                        Some(WorkspaceRole::Owner | WorkspaceRole::Admin) => true,
-                        Some(WorkspaceRole::Member) => false,
-                        Some(WorkspaceRole::Guest) | None => {
-                            return Ok(Err(map_denied(LimitWriteDenied::ActiveMemberRequired)));
-                        }
-                    };
-                    let rows = list_model_key_limits_with_spend_in_tx(
-                        conn,
-                        workspace_id,
-                        member_id,
-                        include_team_keys,
-                    )
-                    .await?;
-                    Ok(Ok(rows))
-                })
-            },
-        )
+        with_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                let role = active_workspace_role(conn, workspace_id, member_id)
+                    .await
+                    .map_err(DbError::from)?;
+                let include_team_keys = match role {
+                    Some(WorkspaceRole::Owner | WorkspaceRole::Admin) => true,
+                    Some(WorkspaceRole::Member) => false,
+                    Some(WorkspaceRole::Guest) | None => {
+                        return Ok(Err(map_denied(LimitWriteDenied::ActiveMemberRequired)));
+                    }
+                };
+                let rows = list_model_key_limits_with_spend_in_tx(
+                    conn,
+                    workspace_id,
+                    member_id,
+                    include_team_keys,
+                )
+                .await?;
+                Ok(Ok(rows))
+            })
+        })
         .await;
 
     let rows = settle_db("model_key_limits.list", outcome)?;
@@ -340,24 +331,17 @@ pub async fn put(
         period_tz,
     };
 
-    let outcome = with_tenant_tx_conditional_provider_link_read(
+    let outcome = with_tenant_tx_prelude(
         &state.pool,
         workspace_id,
+        |_conn| Box::pin(async move { Ok(()) }),
+        |_conn| Box::pin(async move { Ok(()) }),
         move |conn| {
             Box::pin(async move {
                 let workspace_role =
                     active_workspace_role_for_update(conn, workspace_id, actor_member_id)
                         .await
                         .map_err(DbError::from)?;
-                let unlock_team_key_refs = matches!(
-                    workspace_role,
-                    Some(WorkspaceRole::Owner | WorkspaceRole::Admin)
-                );
-                Ok((workspace_role, unlock_team_key_refs))
-            })
-        },
-        move |conn, workspace_role| {
-            Box::pin(async move {
                 let actor = LimitWriteActor {
                     is_human: true,
                     has_full_person_session: true,
@@ -567,6 +551,12 @@ mod tests {
         for forbidden in [
             "require_workspace_operator",
             "require_instance_operator",
+            "with_tenant_tx_conditional_provider_link_read",
+            "with_provider_link_admin_tx",
+            "with_provider_link_admin_readonly_tx",
+            "provider_link_admin",
+            "bind_admin_guc",
+            "set_config",
             "bearer_ciphertext",
             "open_bearer",
             "seal_bearer",

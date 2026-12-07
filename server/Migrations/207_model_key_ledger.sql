@@ -17,17 +17,22 @@
 --     세 표의 직접 읽기·쓰기 권한을 일절 주지 않아요(model-key-ledger-lockdown 블록).
 --   * 대신 워커는 거래 안에서 `SET LOCAL ROLE momo_key_ledger_worker` + `SET LOCAL app.workspace_id`
 --     후 작업(agent_run)과 시도에 묶인 좁은 SECURITY DEFINER 함수 넷만 호출해요.
---   * 정의자 역할 `momo_key_ledger_definer`는 NOLOGIN NOSUPERUSER NOBYPASSRLS라 FORCE RLS가
+--   * 장부 정의자 역할 `momo_key_ledger_definer`는 NOLOGIN NOSUPERUSER NOBYPASSRLS라 FORCE RLS가
 --     함수 안에서도 그대로 작동하고, 매 쓰기마다 app.workspace_id와 agent_run.workspace_id를 대조해요.
+--   * 팀 키 참조 확인 전용 역할 `momo_key_ref_definer`(NOLOGIN NOSUPERUSER NOBYPASSRLS)는
+--     `provider_link(id, credential_id)`와 `provider_link_chain(id, enabled)`의 열 단위 SELECT만 갖고
+--     비밀 열과 모든 쓰기 권한은 0이에요. `model_key_team_ref_exists(uuid, boolean)`가 불리언만
+--     돌려주며 PUBLIC EXECUTE를 회수하고 `momo_app`에만 EXECUTE를 줘서, 공간 관리자 거래에서
+--     운영자용 세션 값(`app.provider_link_admin`)을 켜지 않아요.
 --   * API 역할 `momo_app`(NOBYPASSRLS)은 `model_key_limit`의 SELECT/INSERT/UPDATE와
---     `model_key_period_balance`·`model_key_attempt`의 SELECT만 갖고, 워커 SECURITY DEFINER 함수의
---     EXECUTE 권한은 갖지 않아요.
+--     `model_key_period_balance`·`model_key_attempt`의 SELECT, 그리고 `model_key_team_ref_exists`의
+--     EXECUTE만 갖고, 워커 SECURITY DEFINER 함수의 EXECUTE 권한은 갖지 않아요.
 --   * 키 원문·암호문·지문 컬럼은 세 표와 함수 어디에도 없어요.
 --
 -- schema_v0.sql 과 기존 migration 은 건드리지 않아요.
 -- =============================================================================
 
--- ── 1. 최소 권한 역할 (정의자 · 워커 호출용; 모두 NOLOGIN NOSUPERUSER NOBYPASSRLS) ──
+-- ── 1. 최소 권한 역할 (정의자 둘 · 워커 호출용; 모두 NOLOGIN NOSUPERUSER NOBYPASSRLS) ──
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_key_ledger_definer') THEN
@@ -36,15 +41,80 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_key_ledger_worker') THEN
     CREATE ROLE momo_key_ledger_worker NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_key_ref_definer') THEN
+    CREATE ROLE momo_key_ref_definer NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+  END IF;
 END $$;
 
 ALTER ROLE momo_key_ledger_definer
   WITH NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 ALTER ROLE momo_key_ledger_worker
   WITH NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+ALTER ROLE momo_key_ref_definer
+  WITH NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 
-REVOKE CREATE ON SCHEMA public FROM momo_key_ledger_definer, momo_key_ledger_worker;
-GRANT USAGE ON SCHEMA public TO momo_key_ledger_definer, momo_key_ledger_worker;
+REVOKE CREATE ON SCHEMA public FROM momo_key_ledger_definer, momo_key_ledger_worker, momo_key_ref_definer;
+GRANT USAGE ON SCHEMA public TO momo_key_ledger_definer, momo_key_ledger_worker, momo_key_ref_definer;
+
+-- ── 1b. 팀 키 참조 존재 확인 전용 정의자 권한 · 좁은 SELECT 정책 · 함수 ───────────
+-- 운영자용 세션 값(app.provider_link_admin)은 설치 운영자 거래에서만 켜요.
+-- 조회 전용 역할 momo_key_ref_definer 는 provider_link(id, credential_id) 와
+-- provider_link_chain(id, enabled) 의 열 단위 SELECT 만 갖고, 비밀 열과 모든 쓰기 권한은 0이에요.
+REVOKE ALL ON TABLE public.provider_link FROM momo_key_ref_definer;
+GRANT SELECT (id, credential_id) ON TABLE public.provider_link TO momo_key_ref_definer;
+DROP POLICY IF EXISTS provider_link_key_ref_read ON public.provider_link;
+CREATE POLICY provider_link_key_ref_read ON public.provider_link
+  FOR SELECT TO momo_key_ref_definer
+  USING (true);
+
+REVOKE ALL ON TABLE public.provider_link_chain FROM momo_key_ref_definer;
+GRANT SELECT (id, enabled) ON TABLE public.provider_link_chain TO momo_key_ref_definer;
+DROP POLICY IF EXISTS provider_link_chain_key_ref_read ON public.provider_link_chain;
+CREATE POLICY provider_link_chain_key_ref_read ON public.provider_link_chain
+  FOR SELECT TO momo_key_ref_definer
+  USING (true);
+
+CREATE OR REPLACE FUNCTION public.model_key_team_ref_exists(
+  p_key_ref_id uuid,
+  p_require_enabled boolean DEFAULT true
+)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+  v_require_enabled boolean := COALESCE(p_require_enabled, true);
+BEGIN
+  IF session_user::text <> 'momo_app'
+     AND NOT COALESCE((SELECT r.rolsuper FROM pg_catalog.pg_roles r WHERE r.rolname = session_user::text), false) THEN
+    RAISE EXCEPTION 'model_key_team_ref_exists: only the API role may check team key references'
+      USING ERRCODE = '42501';
+  END IF;
+  IF p_key_ref_id IS NULL THEN
+    RETURN false;
+  END IF;
+  RETURN EXISTS (
+    SELECT 1
+      FROM public.provider_link pl
+     WHERE pl.id = true
+       AND pl.credential_id = p_key_ref_id
+  ) OR EXISTS (
+    SELECT 1
+      FROM public.provider_link_chain plc
+     WHERE plc.id = p_key_ref_id
+       AND (NOT v_require_enabled OR plc.enabled = true)
+  );
+END $$;
+
+COMMENT ON FUNCTION public.model_key_team_ref_exists(uuid, boolean) IS
+  '#6510: 설치 팀 키 참조(provider_link.credential_id / provider_link_chain.id)의 존재 여부를 불리언으로만 확인해요. 운영자 세션 값을 켜지 않고 비밀 열을 읽지 않아요.';
+
+GRANT CREATE ON SCHEMA public TO momo_key_ref_definer;
+ALTER FUNCTION public.model_key_team_ref_exists(uuid, boolean) OWNER TO momo_key_ref_definer;
+REVOKE CREATE ON SCHEMA public FROM momo_key_ref_definer;
+REVOKE ALL ON FUNCTION public.model_key_team_ref_exists(uuid, boolean) FROM PUBLIC;
 
 -- ── 2. 표 정의 ────────────────────────────────────────────────────────────────
 
@@ -120,23 +190,13 @@ BEGIN
     END IF;
   END IF;
 
-  -- 실제 키 기록 없이는 한도 행이 생길 수 없어요(팀 키 원본·예비 사슬 / 개인 키 표 대조).
+  -- 실제 키 기록 없이는 한도 행이 생길 수 없어요(팀 키는 좁은 조회 정의자 함수, 개인 키는 개인 키 표 대조).
   IF NEW.key_scope = 'team' THEN
     IF NEW.owner_member_id IS NOT NULL THEN
       RAISE EXCEPTION 'model_key_limit team scope must not carry owner_member_id (#6510)'
         USING ERRCODE = 'check_violation';
     END IF;
-    IF NOT (
-      EXISTS (
-        SELECT 1 FROM public.provider_link pl
-         WHERE pl.id = true
-           AND pl.credential_id = NEW.key_ref_id
-      )
-      OR EXISTS (
-        SELECT 1 FROM public.provider_link_chain plc
-         WHERE plc.id = NEW.key_ref_id
-      )
-    ) THEN
+    IF NOT public.model_key_team_ref_exists(NEW.key_ref_id, false) THEN
       RAISE EXCEPTION 'model_key_limit team key_ref_id must reference an existing team key (#6510)'
         USING ERRCODE = 'foreign_key_violation';
     END IF;
@@ -1419,9 +1479,14 @@ ALTER FUNCTION public.model_key_ledger_period_state(
 -- direct cross-tenant writes by the deployed worker role. The worker reaches only the narrow
 -- run-bound SECURITY DEFINER functions via `SET LOCAL ROLE momo_key_ledger_worker` (INHERIT FALSE,
 -- SET TRUE); those functions are owned by the NOBYPASSRLS role `momo_key_ledger_definer`, so FORCE
--- RLS and workspace/run checks still hold inside every statement. `momo_app` holds SELECT/INSERT/UPDATE
--- on model_key_limit and SELECT only on model_key_period_balance and model_key_attempt, and holds no
--- EXECUTE on the worker-only SECURITY DEFINER functions. Idempotent and order-proof.
+-- RLS and workspace/run checks still hold inside every statement. Team key reference existence is
+-- checked without setting `app.provider_link_admin` via `public.model_key_team_ref_exists(uuid, boolean)`,
+-- owned by the separate read-only NOBYPASSRLS role `momo_key_ref_definer` holding column-only SELECT
+-- on `provider_link(id, credential_id)` and `provider_link_chain(id, enabled)` (zero secret columns,
+-- zero writes). `momo_app` holds SELECT/INSERT/UPDATE on model_key_limit, SELECT only on
+-- model_key_period_balance and model_key_attempt, EXECUTE only on `model_key_team_ref_exists` and
+-- `model_key_ledger_period_bounds`, and zero EXECUTE on the worker-only SECURITY DEFINER functions.
+-- Idempotent and order-proof.
 DO $$
 DECLARE
   t text;
@@ -1440,6 +1505,7 @@ DECLARE
     'public.model_key_ledger_period_state(uuid, uuid, text)'
   ];
   bounds_fn text := 'public.model_key_ledger_period_bounds(text, timestamptz)';
+  team_ref_fn text := 'public.model_key_team_ref_exists(uuid, boolean)';
 BEGIN
   IF to_regclass('public.model_key_attempt') IS NULL THEN
     RETURN;
@@ -1471,6 +1537,9 @@ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_key_ledger_definer') THEN
     GRANT USAGE ON SCHEMA public TO momo_key_ledger_definer;
     REVOKE CREATE ON SCHEMA public FROM momo_key_ledger_definer;
+    IF (SELECT rolsuper OR rolbypassrls OR rolcanlogin FROM pg_roles WHERE rolname = 'momo_key_ledger_definer') THEN
+      RAISE EXCEPTION 'momo_key_ledger_definer must be NOLOGIN NOSUPERUSER NOBYPASSRLS';
+    END IF;
     FOREACH t IN ARRAY ARRAY['model_key_limit', 'model_key_period_balance', 'model_key_attempt'] LOOP
       CONTINUE WHEN to_regclass('public.' || t) IS NULL;
       allowed := CASE
@@ -1485,6 +1554,90 @@ BEGIN
       EXECUTE format('REVOKE ALL ON TABLE public.%I FROM momo_key_ledger_definer', t);
       EXECUTE format('GRANT SELECT ON TABLE public.%I TO momo_key_ledger_definer', t);
     END LOOP;
+    FOREACH t IN ARRAY ARRAY['provider_link', 'provider_link_chain'] LOOP
+      CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM momo_key_ledger_definer', t);
+      IF has_any_column_privilege('momo_key_ledger_definer', 'public.' || t, 'SELECT')
+         OR has_any_column_privilege('momo_key_ledger_definer', 'public.' || t, 'INSERT')
+         OR has_any_column_privilege('momo_key_ledger_definer', 'public.' || t, 'UPDATE')
+         OR has_table_privilege('momo_key_ledger_definer', 'public.' || t, 'DELETE')
+         OR has_table_privilege('momo_key_ledger_definer', 'public.' || t, 'TRUNCATE')
+         OR has_table_privilege('momo_key_ledger_definer', 'public.' || t, 'REFERENCES')
+         OR has_table_privilege('momo_key_ledger_definer', 'public.' || t, 'TRIGGER') THEN
+        RAISE EXCEPTION 'momo_key_ledger_definer must not hold any privilege on %', t;
+      END IF;
+    END LOOP;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_key_ref_definer') THEN
+    GRANT USAGE ON SCHEMA public TO momo_key_ref_definer;
+    REVOKE CREATE ON SCHEMA public FROM momo_key_ref_definer;
+    IF (SELECT rolsuper OR rolbypassrls OR rolcanlogin FROM pg_roles WHERE rolname = 'momo_key_ref_definer') THEN
+      RAISE EXCEPTION 'momo_key_ref_definer must be NOLOGIN NOSUPERUSER NOBYPASSRLS';
+    END IF;
+    FOREACH t IN ARRAY ARRAY['model_key_limit', 'model_key_period_balance', 'model_key_attempt', 'agent_run', 'model_pricing', 'personal_provider_link'] LOOP
+      CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM momo_key_ref_definer', t);
+      IF has_any_column_privilege('momo_key_ref_definer', 'public.' || t, 'SELECT')
+         OR has_any_column_privilege('momo_key_ref_definer', 'public.' || t, 'INSERT')
+         OR has_any_column_privilege('momo_key_ref_definer', 'public.' || t, 'UPDATE')
+         OR has_table_privilege('momo_key_ref_definer', 'public.' || t, 'DELETE')
+         OR has_table_privilege('momo_key_ref_definer', 'public.' || t, 'TRUNCATE')
+         OR has_table_privilege('momo_key_ref_definer', 'public.' || t, 'REFERENCES')
+         OR has_table_privilege('momo_key_ref_definer', 'public.' || t, 'TRIGGER') THEN
+        RAISE EXCEPTION 'momo_key_ref_definer must not hold any privilege on %', t;
+      END IF;
+    END LOOP;
+    IF to_regclass('public.provider_link') IS NOT NULL THEN
+      EXECUTE 'REVOKE ALL ON TABLE public.provider_link FROM momo_key_ref_definer';
+      EXECUTE 'GRANT SELECT (id, credential_id) ON TABLE public.provider_link TO momo_key_ref_definer';
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege('momo_key_ref_definer', 'public.provider_link', p) THEN
+          RAISE EXCEPTION 'momo_key_ref_definer must not hold table-level % on provider_link', p;
+        END IF;
+      END LOOP;
+      IF has_any_column_privilege('momo_key_ref_definer', 'public.provider_link', 'INSERT')
+         OR has_any_column_privilege('momo_key_ref_definer', 'public.provider_link', 'UPDATE')
+         OR has_any_column_privilege('momo_key_ref_definer', 'public.provider_link', 'REFERENCES') THEN
+        RAISE EXCEPTION 'momo_key_ref_definer must not hold write/reference column privileges on provider_link';
+      END IF;
+      IF EXISTS (
+        SELECT 1
+          FROM pg_attribute a
+         WHERE a.attrelid = 'public.provider_link'::regclass
+           AND a.attnum > 0
+           AND NOT a.attisdropped
+           AND has_column_privilege('momo_key_ref_definer', a.attrelid, a.attnum, 'SELECT')
+               IS DISTINCT FROM (a.attname IN ('id', 'credential_id'))
+      ) THEN
+        RAISE EXCEPTION 'momo_key_ref_definer must hold SELECT only on provider_link(id, credential_id)';
+      END IF;
+    END IF;
+    IF to_regclass('public.provider_link_chain') IS NOT NULL THEN
+      EXECUTE 'REVOKE ALL ON TABLE public.provider_link_chain FROM momo_key_ref_definer';
+      EXECUTE 'GRANT SELECT (id, enabled) ON TABLE public.provider_link_chain TO momo_key_ref_definer';
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege('momo_key_ref_definer', 'public.provider_link_chain', p) THEN
+          RAISE EXCEPTION 'momo_key_ref_definer must not hold table-level % on provider_link_chain', p;
+        END IF;
+      END LOOP;
+      IF has_any_column_privilege('momo_key_ref_definer', 'public.provider_link_chain', 'INSERT')
+         OR has_any_column_privilege('momo_key_ref_definer', 'public.provider_link_chain', 'UPDATE')
+         OR has_any_column_privilege('momo_key_ref_definer', 'public.provider_link_chain', 'REFERENCES') THEN
+        RAISE EXCEPTION 'momo_key_ref_definer must not hold write/reference column privileges on provider_link_chain';
+      END IF;
+      IF EXISTS (
+        SELECT 1
+          FROM pg_attribute a
+         WHERE a.attrelid = 'public.provider_link_chain'::regclass
+           AND a.attnum > 0
+           AND NOT a.attisdropped
+           AND has_column_privilege('momo_key_ref_definer', a.attrelid, a.attnum, 'SELECT')
+               IS DISTINCT FROM (a.attname IN ('id', 'enabled'))
+      ) THEN
+        RAISE EXCEPTION 'momo_key_ref_definer must hold SELECT only on provider_link_chain(id, enabled)';
+      END IF;
+    END IF;
   END IF;
 
   IF to_regprocedure(bounds_fn) IS NOT NULL THEN
@@ -1499,6 +1652,44 @@ BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_key_ledger_definer') THEN
       EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO momo_key_ledger_definer', bounds_fn);
     END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_key_ref_definer') THEN
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM momo_key_ref_definer', bounds_fn);
+    END IF;
+  END IF;
+
+  IF to_regprocedure(team_ref_fn) IS NOT NULL THEN
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', team_ref_fn);
+    FOREACH r IN ARRAY runtime_roles LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', team_ref_fn, r);
+      IF r = 'momo_app' THEN
+        EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO momo_app', team_ref_fn);
+      END IF;
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_key_ledger_definer') THEN
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM momo_key_ledger_definer', team_ref_fn);
+    END IF;
+    IF has_function_privilege('public', team_ref_fn, 'EXECUTE') THEN
+      RAISE EXCEPTION 'PUBLIC must not execute %', team_ref_fn;
+    END IF;
+    FOREACH r IN ARRAY runtime_roles LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      IF has_function_privilege(r, team_ref_fn, 'EXECUTE') IS DISTINCT FROM (r = 'momo_app') THEN
+        RAISE EXCEPTION 'role % EXECUTE mismatch on %', r, team_ref_fn;
+      END IF;
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_key_ledger_definer')
+       AND has_function_privilege('momo_key_ledger_definer', team_ref_fn, 'EXECUTE') THEN
+      RAISE EXCEPTION 'momo_key_ledger_definer must not execute %', team_ref_fn;
+    END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_proc pr JOIN pg_roles o ON o.oid = pr.proowner
+       WHERE pr.oid = to_regprocedure(team_ref_fn)
+         AND o.rolname = 'momo_key_ref_definer'
+         AND NOT (o.rolsuper OR o.rolbypassrls OR o.rolcanlogin)
+    ) THEN
+      RAISE EXCEPTION '% must be owned by NOLOGIN NOSUPERUSER NOBYPASSRLS role momo_key_ref_definer', team_ref_fn;
+    END IF;
   END IF;
 
   FOREACH f IN ARRAY worker_definers LOOP
@@ -1511,6 +1702,9 @@ BEGIN
         EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO momo_key_ledger_worker', f);
       END IF;
     END LOOP;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_key_ref_definer') THEN
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM momo_key_ref_definer', f);
+    END IF;
     IF has_function_privilege('public', f, 'EXECUTE') THEN
       RAISE EXCEPTION 'PUBLIC must not execute %', f;
     END IF;
@@ -1520,6 +1714,10 @@ BEGIN
         RAISE EXCEPTION 'role % EXECUTE mismatch on %', r, f;
       END IF;
     END LOOP;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_key_ref_definer')
+       AND has_function_privilege('momo_key_ref_definer', f, 'EXECUTE') THEN
+      RAISE EXCEPTION 'momo_key_ref_definer must not execute %', f;
+    END IF;
     IF NOT EXISTS (
       SELECT 1 FROM pg_proc pr JOIN pg_roles o ON o.oid = pr.proowner
        WHERE pr.oid = to_regprocedure(f)
@@ -1540,6 +1738,34 @@ BEGIN
         RAISE EXCEPTION 'runtime role % must not be a member of momo_key_ledger_definer', r;
       END IF;
     END LOOP;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_key_ref_definer') THEN
+      IF pg_has_role('momo_key_ref_definer', 'momo_key_ledger_definer', 'MEMBER') THEN
+        EXECUTE 'REVOKE momo_key_ledger_definer FROM momo_key_ref_definer';
+      END IF;
+      IF pg_has_role('momo_key_ref_definer', 'momo_key_ledger_definer', 'MEMBER') THEN
+        RAISE EXCEPTION 'momo_key_ref_definer must not be a member of momo_key_ledger_definer';
+      END IF;
+    END IF;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_key_ref_definer') THEN
+    FOREACH r IN ARRAY runtime_roles LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      IF pg_has_role(r, 'momo_key_ref_definer', 'MEMBER') THEN
+        EXECUTE format('REVOKE momo_key_ref_definer FROM %I', r);
+      END IF;
+      IF pg_has_role(r, 'momo_key_ref_definer', 'MEMBER') THEN
+        RAISE EXCEPTION 'runtime role % must not be a member of momo_key_ref_definer', r;
+      END IF;
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_key_ledger_definer') THEN
+      IF pg_has_role('momo_key_ledger_definer', 'momo_key_ref_definer', 'MEMBER') THEN
+        EXECUTE 'REVOKE momo_key_ref_definer FROM momo_key_ledger_definer';
+      END IF;
+      IF pg_has_role('momo_key_ledger_definer', 'momo_key_ref_definer', 'MEMBER') THEN
+        RAISE EXCEPTION 'momo_key_ledger_definer must not be a member of momo_key_ref_definer';
+      END IF;
+    END IF;
   END IF;
 
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_key_ledger_worker') THEN
@@ -1557,6 +1783,14 @@ BEGIN
         RAISE EXCEPTION 'runtime role % must not be a member of momo_key_ledger_worker', r;
       END IF;
     END LOOP;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_key_ref_definer') THEN
+      IF pg_has_role('momo_key_ref_definer', 'momo_key_ledger_worker', 'MEMBER') THEN
+        EXECUTE 'REVOKE momo_key_ledger_worker FROM momo_key_ref_definer';
+      END IF;
+      IF pg_has_role('momo_key_ref_definer', 'momo_key_ledger_worker', 'MEMBER') THEN
+        RAISE EXCEPTION 'momo_key_ref_definer must not be a member of momo_key_ledger_worker';
+      END IF;
+    END IF;
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_worker') THEN
       GRANT momo_key_ledger_worker TO momo_worker WITH INHERIT FALSE, SET TRUE;
       IF pg_has_role('momo_worker', 'momo_key_ledger_worker', 'USAGE') THEN

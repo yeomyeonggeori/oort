@@ -2302,6 +2302,107 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
     .fetch_one(&db.su)
     .await
     .expect("expression set table count");
+    // `model-key-ledger-lockdown` (bootstrap_runtime_roles.sql, #6510): the three ledger tables
+    // stay sealed from every BYPASSRLS role and from `momo_key_ref_definer`; `momo_app` holds
+    // SELECT/INSERT/UPDATE on `model_key_limit` and SELECT only on the balance/attempt tables.
+    let model_key_ledger_drift: Vec<String> = sqlx::query_scalar(
+        "SELECT format('%s:%s:%s has=%s', r.rolname, c.relname, p.priv, \
+                       has_table_privilege(r.rolname, c.oid, p.priv)) \
+           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+           CROSS JOIN (SELECT rolname FROM pg_roles WHERE rolname IN ( \
+                       'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', \
+                       'momo_platform_admin', 'momo_helper_read', 'momo_memory', \
+                       'momo_key_ledger_worker', 'momo_key_ref_definer')) AS r \
+           CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) AS p(priv) \
+          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
+            AND c.relname IN ('model_key_limit', 'model_key_period_balance', 'model_key_attempt') \
+            AND has_table_privilege(r.rolname, c.oid, p.priv) \
+                IS DISTINCT FROM ( \
+                  (c.relname = 'model_key_limit' AND r.rolname = 'momo_app' AND p.priv IN ('SELECT', 'INSERT', 'UPDATE')) \
+                  OR (c.relname IN ('model_key_period_balance', 'model_key_attempt') \
+                      AND r.rolname = 'momo_app' AND p.priv = 'SELECT') \
+                ) \
+          ORDER BY 1",
+    )
+    .fetch_all(&db.su)
+    .await
+    .expect("model key ledger privilege scan");
+    let model_key_ledger_tables: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
+            AND c.relname IN ('model_key_limit', 'model_key_period_balance', 'model_key_attempt')",
+    )
+    .fetch_one(&db.su)
+    .await
+    .expect("model key ledger table count");
+    // Read-only key-ref definer (`momo_key_ref_definer`, #6510): zero table-level privileges on
+    // `provider_link` / `provider_link_chain`, column-level SELECT only on `(id, credential_id)`
+    // and `(id, enabled)`, zero privileges on those tables for `momo_key_ledger_definer`, and
+    // `model_key_team_ref_exists(uuid, boolean)` executable by `momo_app` alone (never PUBLIC).
+    let key_ref_definer_table_drift: Vec<String> = sqlx::query_scalar(
+        "SELECT format('%s:%s:%s has=%s', r.rolname, c.relname, p.priv, \
+                       has_table_privilege(r.rolname, c.oid, p.priv)) \
+           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+           CROSS JOIN (SELECT rolname FROM pg_roles WHERE rolname IN ( \
+                       'momo_key_ref_definer', 'momo_key_ledger_definer')) AS r \
+           CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) AS p(priv) \
+          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
+            AND c.relname IN ('provider_link', 'provider_link_chain') \
+            AND has_table_privilege(r.rolname, c.oid, p.priv) \
+          ORDER BY 1",
+    )
+    .fetch_all(&db.su)
+    .await
+    .expect("key ref definer table privilege scan");
+    let key_ref_definer_column_drift: Vec<String> = sqlx::query_scalar(
+        "SELECT format('%s:%s.%s:%s has=%s', r.rolname, c.relname, a.attname, p.priv, \
+                       has_column_privilege(r.rolname, c.oid, a.attnum, p.priv)) \
+           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+           JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped \
+           CROSS JOIN (SELECT rolname FROM pg_roles WHERE rolname IN ( \
+                       'momo_key_ref_definer', 'momo_key_ledger_definer')) AS r \
+           CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('REFERENCES')) AS p(priv) \
+          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
+            AND c.relname IN ('provider_link', 'provider_link_chain') \
+            AND has_column_privilege(r.rolname, c.oid, a.attnum, p.priv) \
+                IS DISTINCT FROM ( \
+                  r.rolname = 'momo_key_ref_definer' AND p.priv = 'SELECT' \
+                  AND ((c.relname = 'provider_link' AND a.attname IN ('id', 'credential_id')) \
+                       OR (c.relname = 'provider_link_chain' AND a.attname IN ('id', 'enabled'))) \
+                ) \
+          ORDER BY 1",
+    )
+    .fetch_all(&db.su)
+    .await
+    .expect("key ref definer column privilege scan");
+    let key_ref_fn_drift: Vec<String> = sqlx::query_scalar(
+        "SELECT format('%s:EXECUTE has=%s', r.rolname, \
+                       has_function_privilege(r.rolname, 'public.model_key_team_ref_exists(uuid, boolean)', 'EXECUTE')) \
+           FROM (SELECT 'public'::text AS rolname \
+                 UNION ALL \
+                 SELECT rolname::text FROM pg_roles WHERE rolname IN ( \
+                   'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', \
+                   'momo_platform_admin', 'momo_helper_read', 'momo_memory', \
+                   'momo_key_ledger_worker', 'momo_key_ledger_definer')) AS r \
+          WHERE has_function_privilege(r.rolname, 'public.model_key_team_ref_exists(uuid, boolean)', 'EXECUTE') \
+                IS DISTINCT FROM (r.rolname = 'momo_app') \
+          ORDER BY 1",
+    )
+    .fetch_all(&db.su)
+    .await
+    .expect("key ref definer function execute scan");
+    let key_ref_definer_role_ok: bool = sqlx::query_scalar(
+        "SELECT EXISTS ( \
+           SELECT 1 FROM pg_proc pr JOIN pg_roles o ON o.oid = pr.proowner \
+            WHERE pr.oid = to_regprocedure('public.model_key_team_ref_exists(uuid, boolean)') \
+              AND pr.prosecdef \
+              AND o.rolname = 'momo_key_ref_definer' \
+              AND NOT (o.rolsuper OR o.rolbypassrls OR o.rolcanlogin) \
+         )",
+    )
+    .fetch_one(&db.su)
+    .await
+    .expect("key ref definer role ownership check");
     db.finish().await;
     assert!(
         missing.is_empty(),
@@ -2396,6 +2497,33 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
         agent_upload_token_drift.is_empty(),
         "agent_upload_token privileges drifted from the lockdown (momo_app alone holds SELECT/INSERT/UPDATE/DELETE): \
          {agent_upload_token_drift:?}"
+    );
+    assert_eq!(
+        model_key_ledger_tables, 3,
+        "the scan must actually see all three model_key_* ledger tables, or it proves nothing"
+    );
+    assert!(
+        model_key_ledger_drift.is_empty(),
+        "model_key_* privileges drifted from the lockdown: {model_key_ledger_drift:?}"
+    );
+    assert!(
+        key_ref_definer_table_drift.is_empty(),
+        "momo_key_ref_definer / momo_key_ledger_definer must hold zero table-level privileges on provider_link*: \
+         {key_ref_definer_table_drift:?}"
+    );
+    assert!(
+        key_ref_definer_column_drift.is_empty(),
+        "momo_key_ref_definer column privileges drifted (SELECT only on provider_link(id, credential_id) and provider_link_chain(id, enabled)): \
+         {key_ref_definer_column_drift:?}"
+    );
+    assert!(
+        key_ref_fn_drift.is_empty(),
+        "model_key_team_ref_exists EXECUTE privileges drifted (momo_app alone, never PUBLIC): \
+         {key_ref_fn_drift:?}"
+    );
+    assert!(
+        key_ref_definer_role_ok,
+        "model_key_team_ref_exists must be SECURITY DEFINER owned by NOLOGIN NOSUPERUSER NOBYPASSRLS momo_key_ref_definer"
     );
 }
 
