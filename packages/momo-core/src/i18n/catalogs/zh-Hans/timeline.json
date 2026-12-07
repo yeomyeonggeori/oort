@@ -11,6 +11,7 @@
   "timeline.memberPanel.phaseWorking": "处理中",
   "timeline.memberPanel.phaseApproval": "需要批准",
   "timeline.memberPanel.phasePaused": "已暂停",
+  "timeline.unread.newLabel": "新消息",
   "timeline.memberPanel.headingWorking": "处理中的智能体",
   "timeline.memberPanel.headingAgents": "智能体",
   "timeline.memberPanel.headingOtherAgents": "其他智能体",

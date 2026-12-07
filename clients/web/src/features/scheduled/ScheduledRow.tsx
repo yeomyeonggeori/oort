@@ -31,7 +31,7 @@ import {
 import { useClipboardCopy } from "@/design/hooks/useClipboardCopy";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { useHoverNone } from "@/features/emoji/useHoverNone";
-import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
 import type { ScheduledPlaceInfo } from "./useScheduled";
 
 // =============================================================================
@@ -92,7 +92,8 @@ export interface ScheduledRowProps {
 }
 
 export function ScheduledRow({ row, place, nowMs, offline, busy, error, onAction }: ScheduledRowProps) {
-  const formatMessage = useFormatMessage();
+  const locale = useLocaleService();
+  const { formatMessage } = locale;
   const actions = rowActions(row, nowMs);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const chosen = useRef<ScheduledActionId | null>(null);
@@ -111,9 +112,9 @@ export function ScheduledRow({ row, place, nowMs, offline, busy, error, onAction
     attachmentsRef === null ? null : formatMessage(attachmentsRef.key, attachmentsRef.values as never);
   const failed = row.status === "failed";
   const lines = failed ? failureLines(row.failureReason, place.errorWord) : null;
-  const name = rowAriaName(formatMessage, row, place.label, nowMs, place.errorWord);
-  const whenRef = rowWhenRef(row, nowMs);
-  const menuName = rowMenuAriaName(formatMessage, row, place.label, nowMs);
+  const name = rowAriaName(locale, row, place.label, nowMs, place.errorWord);
+  const whenRef = rowWhenRef(locale, row, nowMs);
+  const menuName = rowMenuAriaName(locale, row, place.label, nowMs);
 
   // 본문이 아직 없는 행(이벤트로만 안 행)은 복사할 것이 없다.
   const unavailable = (action: ScheduledActionId): boolean =>

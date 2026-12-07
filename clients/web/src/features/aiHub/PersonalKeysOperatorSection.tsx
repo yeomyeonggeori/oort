@@ -16,13 +16,19 @@ import {
   isPersonalKeyForbidden,
   issuePersonalKey,
   listPersonalKeys,
+  PERSONAL_KEY_MINE_KEYS,
+  PERSONAL_KEY_STATUS_KEYS,
   PERSONAL_KEYS_COPY as COPY,
-  personalKeyErrorMessage,
+  personalKeyErrorKey,
+  personalKeyRevokeBody,
+  personalKeyRevokeTitle,
+  personalKeyRevokedAt,
   revokePersonalKey,
   type PersonalKey,
 } from "@momo/core/features/ai/personalKeys";
 import { teamKeyPresets } from "@momo/core/features/settings/teamKeyForm";
 import type { ProviderLink } from "@momo/core/features/settings/api";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
   companyOfKey,
   issuableHolders,
@@ -58,6 +64,7 @@ export function PersonalKeysOperatorSection({
   offline: boolean;
   link: ProviderLink;
 }) {
+  const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const keys = useQuery({
     queryKey: personalKeysQueryKey(workspaceId, "all"),
@@ -91,6 +98,10 @@ export function PersonalKeysOperatorSection({
   const holders = useMemo(() => issuableHolders(roster, list), [roster, list]);
   const presets = teamKeyPresets(link);
   const entry = glossaryEntry("personalKey");
+  const revokeTitleRef = revoking
+    ? personalKeyRevokeTitle(nameOf(revoking.ownerMemberId), companyOfKey(revoking))
+    : null;
+  const revokeBodyRef = revoking ? personalKeyRevokeBody(nameOf(revoking.ownerMemberId)) : null;
 
   return (
     <section aria-labelledby="ai-personal-keys-title" className="flex min-w-0 flex-col" data-testid="ai-personal-keys">
@@ -140,7 +151,7 @@ export function PersonalKeysOperatorSection({
       ) : keys.isError ? (
         <InlineBanner
           message={COPY.loadFailed}
-          actionLabel={COPY.retry}
+          actionLabel={formatMessage(PERSONAL_KEY_MINE_KEYS.retry)}
           onAction={() => void keys.refetch()}
           testId="ai-personal-keys-error"
         />
@@ -176,12 +187,19 @@ export function PersonalKeysOperatorSection({
                     <span className="text-body text-ink">{companyOfKey(key)}</span>
                     {key.label && <span className="break-keep text-meta text-ink-muted [overflow-wrap:anywhere]">{key.label}</span>}
                   </div>
-                  <span className="text-meta text-ink-muted">{keyDate(key.issuedAtMs)}</span>
+                  <span className="text-meta text-ink-muted">{keyDate(key.issuedAtMs, formatMessage)}</span>
                   <div className="flex min-w-0 flex-col items-start gap-1">
-                    <AiPill tone={key.status === "active" ? "ok" : "mute"}>{COPY.status[key.status]}</AiPill>
-                    {key.revokedAtMs !== null && (
-                      <span className="text-timestamp text-ink-muted">{COPY.revokedAt(keyDate(key.revokedAtMs))}</span>
-                    )}
+                    <AiPill tone={key.status === "active" ? "ok" : "mute"}>
+                      {formatMessage(PERSONAL_KEY_STATUS_KEYS[key.status])}
+                    </AiPill>
+                    {key.revokedAtMs !== null && (() => {
+                      const revokedRef = personalKeyRevokedAt(keyDate(key.revokedAtMs, formatMessage));
+                      return (
+                        <span className="text-timestamp text-ink-muted">
+                          {formatMessage(revokedRef.key, revokedRef.values)}
+                        </span>
+                      );
+                    })()}
                   </div>
                   {key.status === "active" ? (
                     <Button
@@ -224,11 +242,11 @@ export function PersonalKeysOperatorSection({
           if (!open) setRevoking(null);
         }}
         opener={revokeOpener}
-        title={revoking ? COPY.revokeDialog.title(nameOf(revoking.ownerMemberId), companyOfKey(revoking)) : ""}
-        body={revoking ? COPY.revokeDialog.body(nameOf(revoking.ownerMemberId)) : ""}
+        title={revokeTitleRef ? formatMessage(revokeTitleRef.key, revokeTitleRef.values) : ""}
+        body={revokeBodyRef ? formatMessage(revokeBodyRef.key, revokeBodyRef.values) : ""}
         busy={revoke.isPending}
         offline={offline}
-        error={revoke.isError ? personalKeyErrorMessage(revoke.error, "revoke") : null}
+        error={revoke.isError ? formatMessage(personalKeyErrorKey(revoke.error, "revoke")) : null}
         onConfirm={() => {
           if (revoking && !revoke.isPending && !offline) revoke.mutate(revoking.id);
         }}
@@ -260,6 +278,7 @@ function IssueDialog(props: IssueDialogProps) {
 }
 
 function IssueForm({ onOpenChange, workspaceId, offline, holders, presets }: IssueDialogProps) {
+  const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const [holder, setHolder] = useState("");
   const [presetId, setPresetId] = useState(presets[0]?.id ?? "");
@@ -461,10 +480,10 @@ function IssueForm({ onOpenChange, workspaceId, offline, holders, presets }: Iss
 
         {issue.isError && (
           <p className="break-keep text-meta text-danger" role="alert" data-testid="ai-personal-issue-error">
-            {personalKeyErrorMessage(issue.error, "issue")} {COPY.form.keyCleared}
+            {formatMessage(personalKeyErrorKey(issue.error, "issue"))} {COPY.form.keyCleared}
           </p>
         )}
-        {offline && <p className="break-keep text-meta text-ink-muted">{COPY.form.offline}</p>}
+        {offline && <p className="break-keep text-meta text-ink-muted">{formatMessage(PERSONAL_KEY_MINE_KEYS.offlineForm)}</p>}
 
         <div className="flex flex-wrap items-center justify-end gap-2">
           <Button

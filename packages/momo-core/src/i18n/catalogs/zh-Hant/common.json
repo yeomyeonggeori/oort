@@ -1,4 +1,9 @@
 {
+  "common.floatingGallery.title": "浮層表面 (膠囊 · 格式列 · 提示快捷鍵晶片)",
+  "common.floatingGallery.summary": "跳轉膠囊與格式列和列工具列共用半透明膠囊材質與細邊框，提示可在名稱旁顯示快捷鍵晶片。",
+  "common.floatingGallery.pillsLabel": "頂部與底部跳轉膠囊",
+  "common.floatingGallery.formatBarLabel": "選取文字格式列與提示快捷鍵晶片",
+  "common.floatingGallery.formatTriggerLabel": "工具列格式按鈕",
   "common.tabs.needsAttention": "需要查看",
   "common.galleryTabs.heading": "底線分頁",
   "common.galleryTabs.navLabel": "管理畫面分頁範例",

@@ -33,7 +33,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function mount(props: { side?: "top" | "bottom"; align?: "center" | "end" } = {}) {
+function mount(props: { side?: "top" | "bottom"; align?: "center" | "end"; shortcut?: readonly string[] } = {}) {
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -221,6 +221,41 @@ describe("공용 툴팁", () => {
     focusVisible(center.button, true);
     act(() => center.button.focus());
     expect(center.tip()?.className).toContain("-translate-x-1/2");
+  });
+
+  it("자판 칩(shortcut)이 붙어도 단추의 낭독 이름은 전후가 같고 kbd 칩만 툴팁 안에 선다 (#6505)", () => {
+    vi.useFakeTimers();
+    const plain = mount();
+    const plainName = plain.button.getAttribute("aria-label");
+    const plainDescribedBy = plain.button.getAttribute("aria-describedby");
+    focusVisible(plain.button, true);
+    act(() => plain.button.focus());
+    expect(plain.tip()?.querySelector("[data-tooltip-shortcut]")).toBeNull();
+    expect(plain.tip()?.querySelectorAll("kbd").length).toBe(0);
+
+    act(() => root?.unmount());
+    document.body.replaceChildren();
+
+    const withChips = mount({ shortcut: ["⌘", "B"] });
+    expect(withChips.button.getAttribute("aria-label")).toBe(plainName);
+    expect(withChips.button.getAttribute("aria-describedby")).toBe(plainDescribedBy);
+    expect(withChips.button.getAttribute("title")).toBeNull();
+    focusVisible(withChips.button, true);
+    act(() => withChips.button.focus());
+    const tip = withChips.tip();
+    expect(tip?.getAttribute("aria-hidden")).toBe("true");
+    const caps = [...(tip?.querySelectorAll("kbd") ?? [])];
+    expect(caps.map((node) => node.textContent)).toEqual(["⌘", "B"]);
+    expect(caps.every((node) => node.className.includes("tooltip-keycap"))).toBe(true);
+    expect(tip?.querySelector("[data-tooltip-shortcut]")).not.toBeNull();
+
+    act(() => root?.unmount());
+    document.body.replaceChildren();
+
+    const emptyChips = mount({ shortcut: [] });
+    focusVisible(emptyChips.button, true);
+    act(() => emptyChips.button.focus());
+    expect(emptyChips.tip()?.querySelector("[data-tooltip-shortcut]")).toBeNull();
   });
 });
 

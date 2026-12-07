@@ -72,7 +72,8 @@
     background-color: var(--pane);
   }
 
-  .timeline-inset:has(> .wallpaper-surface[data-fixed]) .toolbar-float {
+  .timeline-inset:has(> .wallpaper-surface[data-fixed]) .toolbar-float,
+  :root[data-wallpaper-live]:has(.timeline-inset > .wallpaper-surface[data-fixed]) .composer-format-tray.toolbar-float {
     background-color: var(--surface-raised);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;

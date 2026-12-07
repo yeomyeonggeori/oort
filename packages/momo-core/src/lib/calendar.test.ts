@@ -301,8 +301,15 @@ describe("기기 언어 날짜 형식과 의존성 없음", () => {
     expect(formatCalendarTimeSlot(15, 30, "fr-FR", "h23")).toBe("15:30");
 
     expect(parseTimeValue("9:05")).toEqual({ hour: 9, minute: 5, value: "09:05" });
+    expect(parseTimeValue("0001")).toEqual({ hour: 0, minute: 1, value: "00:01" });
+    expect(parseTimeValue("0930")).toEqual({ hour: 9, minute: 30, value: "09:30" });
+    expect(parseTimeValue("2359")).toEqual({ hour: 23, minute: 59, value: "23:59" });
     expect(parseTimeValue("24:00")).toBeNull();
     expect(parseTimeValue("12:60")).toBeNull();
+    expect(parseTimeValue("2400")).toBeNull();
+    expect(parseTimeValue("1260")).toBeNull();
+    expect(parseTimeValue("123")).toBeNull();
+    expect(parseTimeValue("12345")).toBeNull();
   });
 
   it("일곱 언어 모두 기기 언어의 Intl 형식과 정확히 일치한다", () => {

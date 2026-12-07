@@ -1,4 +1,3 @@
-import type { LocaleService } from "../../i18n/context";
 import {
   SCHEDULED_COPY,
   failureLines,
@@ -7,7 +6,7 @@ import {
   type ScheduledPlainKey,
   type ScheduledRef,
 } from "./copy";
-import { formatScheduledAt } from "./presets";
+import { formatScheduledAt, type ScheduledTimeLocale } from "./presets";
 import {
   SCHEDULED_EDIT_LOCK_MS,
   type ScheduledFailureReason,
@@ -222,12 +221,16 @@ export function scheduledRefetchAtMs(row: ScheduledMessage): number | null {
  * 보내지 못한 행은 시각 줄 대신 사유 줄을 쓰므로(`failureLines`) `null`이다.
  * 시각 낱말(「내일 오전 9:00」)은 `formatScheduledAt`이 지은 글을 `when` 값으로 넘긴다.
  */
-export function rowWhenRef(row: ScheduledMessage, nowMs: number): ScheduledRef | null {
+export function rowWhenRef(
+  locale: ScheduledTimeLocale,
+  row: ScheduledMessage,
+  nowMs: number
+): ScheduledRef | null {
   switch (rowPhase(row, nowMs)) {
     case "waiting":
       return {
         key: SCHEDULED_COPY.list.when,
-        values: { when: formatScheduledAt(row.sendAtMs, nowMs).full },
+        values: { when: formatScheduledAt(locale, row.sendAtMs, nowMs).full },
       };
     case "soon":
       return { key: SCHEDULED_COPY.list.soon };
@@ -269,7 +272,7 @@ export function reviewAttachmentsRef(row: ScheduledMessage): ScheduledRef | null
  * 대신 「곧 보내요」·「보내는 중」), 보내지 못함 「{채널}, {미리보기}, {사유}」다(명세 1.7).
  */
 export function rowAriaName(
-  formatMessage: LocaleService["formatMessage"],
+  locale: ScheduledTimeLocale,
   row: ScheduledMessage,
   channelLabel: string,
   nowMs: number,
@@ -280,24 +283,24 @@ export function rowAriaName(
     row.status === "failed"
       ? failureLines(row.failureReason, place).reason
       : rowPhase(row, nowMs) === "waiting"
-        ? { key: SCHEDULED_COPY.list.when, values: { when: formatScheduledAt(row.sendAtMs, nowMs).aria } }
-        : rowWhenRef(row, nowMs);
-  const tail = ref === null ? "" : formatMessage(ref.key, ref.values as never);
+        ? { key: SCHEDULED_COPY.list.when, values: { when: formatScheduledAt(locale, row.sendAtMs, nowMs).aria } }
+        : rowWhenRef(locale, row, nowMs);
+  const tail = ref === null ? "" : locale.formatMessage(ref.key, ref.values as never);
   return preview === ""
-    ? formatMessage("scheduled.row.ariaNoPreview", { channelLabel, tail })
-    : formatMessage("scheduled.row.ariaWithPreview", { channelLabel, preview, tail });
+    ? locale.formatMessage("scheduled.row.ariaNoPreview", { channelLabel, tail })
+    : locale.formatMessage("scheduled.row.ariaWithPreview", { channelLabel, preview, tail });
 }
 
 /** `⋯`의 이름: 행마다 구별되게 채널과 보낼 시각을 싣는다. */
 export function rowMenuAriaName(
-  formatMessage: LocaleService["formatMessage"],
+  locale: ScheduledTimeLocale,
   row: ScheduledMessage,
   channelLabel: string,
   nowMs: number
 ): string {
-  return formatMessage(SCHEDULED_COPY.action.rowMenu, {
+  return locale.formatMessage(SCHEDULED_COPY.action.rowMenu, {
     channelLabel,
-    when: formatScheduledAt(row.sendAtMs, nowMs).aria,
+    when: formatScheduledAt(locale, row.sendAtMs, nowMs).aria,
   });
 }
 
