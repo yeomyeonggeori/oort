@@ -68,6 +68,48 @@ export const catalog: MessageCatalog = {
       "value": "활동"
     }
   ],
+  "aiHub.cohosted.promptLaterNote": [
+    {
+      "type": 0,
+      "value": "나중에 하려면 AI 화면의 개요나 「모델과 키」에서 연결할 수 있어요."
+    }
+  ],
+  "aiHub.tabs.agents": [
+    {
+      "type": 0,
+      "value": "에이전트"
+    }
+  ],
+  "aiHub.tabs.external": [
+    {
+      "type": 0,
+      "value": "외부 연결"
+    }
+  ],
+  "aiHub.tabs.modelsAndKeys": [
+    {
+      "type": 0,
+      "value": "모델과 키"
+    }
+  ],
+  "aiHub.tabs.myTools": [
+    {
+      "type": 0,
+      "value": "내 도구"
+    }
+  ],
+  "aiHub.tabs.navLabel": [
+    {
+      "type": 0,
+      "value": "AI 구획"
+    }
+  ],
+  "aiHub.tabs.overview": [
+    {
+      "type": 0,
+      "value": "개요"
+    }
+  ],
   "app.shortcutHelp.change": [
     {
       "type": 0,
@@ -26029,6 +26071,12 @@ export const catalog: MessageCatalog = {
       "value": "첨부는 바꿀 수 없어요. 바꾸려면 지우고 다시 예약해 주세요."
     }
   ],
+  "scheduled.edit.changeTime": [
+    {
+      "type": 0,
+      "value": "시각 바꾸기"
+    }
+  ],
   "scheduled.edit.commit": [
     {
       "type": 0,
@@ -35719,83 +35767,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "분째"
-    }
-  ],
-  "timeline.memberPanel.groupAgents": [
-    {
-      "type": 0,
-      "value": "에이전트 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupOffline": [
-    {
-      "type": 0,
-      "value": "오프라인 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupOnline": [
-    {
-      "type": 0,
-      "value": "온라인 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupOtherAgents": [
-    {
-      "type": 0,
-      "value": "그 밖의 에이전트 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupPeople": [
-    {
-      "type": 0,
-      "value": "접속 확인 안 됨 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupSuspended": [
-    {
-      "type": 0,
-      "value": "이용 정지됨 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupWorking": [
-    {
-      "type": 0,
-      "value": "일하는 에이전트 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
     }
   ],
   "timeline.memberPanel.headingAgents": [

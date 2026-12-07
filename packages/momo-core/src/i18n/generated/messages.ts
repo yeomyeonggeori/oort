@@ -11,6 +11,13 @@ export const messageKeys = [
   "activity.empty.mineHeadline",
   "activity.header.description",
   "activity.header.title",
+  "aiHub.cohosted.promptLaterNote",
+  "aiHub.tabs.agents",
+  "aiHub.tabs.external",
+  "aiHub.tabs.modelsAndKeys",
+  "aiHub.tabs.myTools",
+  "aiHub.tabs.navLabel",
+  "aiHub.tabs.overview",
   "app.shortcutHelp.change",
   "app.shortcutHelp.empty",
   "app.shortcutHelp.reopenHint",
@@ -3524,6 +3531,7 @@ export const messageKeys = [
   "scheduled.disabled.unavailableReason",
   "scheduled.dm.conversationLabel",
   "scheduled.edit.attachNote",
+  "scheduled.edit.changeTime",
   "scheduled.edit.commit",
   "scheduled.edit.title",
   "scheduled.empty.action",
@@ -4758,13 +4766,6 @@ export const messageKeys = [
   "timeline.memberPanel.elapsedDays",
   "timeline.memberPanel.elapsedHours",
   "timeline.memberPanel.elapsedMinutes",
-  "timeline.memberPanel.groupAgents",
-  "timeline.memberPanel.groupOffline",
-  "timeline.memberPanel.groupOnline",
-  "timeline.memberPanel.groupOtherAgents",
-  "timeline.memberPanel.groupPeople",
-  "timeline.memberPanel.groupSuspended",
-  "timeline.memberPanel.groupWorking",
   "timeline.memberPanel.headingAgents",
   "timeline.memberPanel.headingOffline",
   "timeline.memberPanel.headingOnline",
@@ -5191,6 +5192,13 @@ export const argumentSpecs = {
   "activity.empty.mineHeadline": {},
   "activity.header.description": {},
   "activity.header.title": {},
+  "aiHub.cohosted.promptLaterNote": {},
+  "aiHub.tabs.agents": {},
+  "aiHub.tabs.external": {},
+  "aiHub.tabs.modelsAndKeys": {},
+  "aiHub.tabs.myTools": {},
+  "aiHub.tabs.navLabel": {},
+  "aiHub.tabs.overview": {},
   "app.shortcutHelp.change": {},
   "app.shortcutHelp.empty": {},
   "app.shortcutHelp.reopenHint": {
@@ -9902,6 +9910,7 @@ export const argumentSpecs = {
     "name": "string"
   },
   "scheduled.edit.attachNote": {},
+  "scheduled.edit.changeTime": {},
   "scheduled.edit.commit": {},
   "scheduled.edit.title": {},
   "scheduled.empty.action": {},
@@ -11709,27 +11718,6 @@ export const argumentSpecs = {
   "timeline.memberPanel.elapsedMinutes": {
     "count": "number"
   },
-  "timeline.memberPanel.groupAgents": {
-    "count": "number"
-  },
-  "timeline.memberPanel.groupOffline": {
-    "count": "number"
-  },
-  "timeline.memberPanel.groupOnline": {
-    "count": "number"
-  },
-  "timeline.memberPanel.groupOtherAgents": {
-    "count": "number"
-  },
-  "timeline.memberPanel.groupPeople": {
-    "count": "number"
-  },
-  "timeline.memberPanel.groupSuspended": {
-    "count": "number"
-  },
-  "timeline.memberPanel.groupWorking": {
-    "count": "number"
-  },
   "timeline.memberPanel.headingAgents": {},
   "timeline.memberPanel.headingOffline": {},
   "timeline.memberPanel.headingOnline": {},
@@ -12430,6 +12418,13 @@ export interface MessageArgs {
   "activity.empty.mineHeadline": Record<string, never>;
   "activity.header.description": Record<string, never>;
   "activity.header.title": Record<string, never>;
+  "aiHub.cohosted.promptLaterNote": Record<string, never>;
+  "aiHub.tabs.agents": Record<string, never>;
+  "aiHub.tabs.external": Record<string, never>;
+  "aiHub.tabs.modelsAndKeys": Record<string, never>;
+  "aiHub.tabs.myTools": Record<string, never>;
+  "aiHub.tabs.navLabel": Record<string, never>;
+  "aiHub.tabs.overview": Record<string, never>;
   "app.shortcutHelp.change": Record<string, never>;
   "app.shortcutHelp.empty": Record<string, never>;
   "app.shortcutHelp.reopenHint": { key: string };
@@ -15943,6 +15938,7 @@ export interface MessageArgs {
   "scheduled.disabled.unavailableReason": Record<string, never>;
   "scheduled.dm.conversationLabel": { josa: string; name: string };
   "scheduled.edit.attachNote": Record<string, never>;
+  "scheduled.edit.changeTime": Record<string, never>;
   "scheduled.edit.commit": Record<string, never>;
   "scheduled.edit.title": Record<string, never>;
   "scheduled.empty.action": Record<string, never>;
@@ -17177,13 +17173,6 @@ export interface MessageArgs {
   "timeline.memberPanel.elapsedDays": { count: number };
   "timeline.memberPanel.elapsedHours": { count: number };
   "timeline.memberPanel.elapsedMinutes": { count: number };
-  "timeline.memberPanel.groupAgents": { count: number };
-  "timeline.memberPanel.groupOffline": { count: number };
-  "timeline.memberPanel.groupOnline": { count: number };
-  "timeline.memberPanel.groupOtherAgents": { count: number };
-  "timeline.memberPanel.groupPeople": { count: number };
-  "timeline.memberPanel.groupSuspended": { count: number };
-  "timeline.memberPanel.groupWorking": { count: number };
   "timeline.memberPanel.headingAgents": Record<string, never>;
   "timeline.memberPanel.headingOffline": Record<string, never>;
   "timeline.memberPanel.headingOnline": Record<string, never>;
