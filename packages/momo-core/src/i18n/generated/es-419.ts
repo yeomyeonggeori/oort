@@ -1102,6 +1102,36 @@ export const catalog: MessageCatalog = {
       "value": "Opciones de hora"
     }
   ],
+  "common.floatingGallery.formatBarLabel": [
+    {
+      "type": 0,
+      "value": "Barra de formato de selección y chips de atajo en avisos"
+    }
+  ],
+  "common.floatingGallery.formatTriggerLabel": [
+    {
+      "type": 0,
+      "value": "Botón de formato de la barra de herramientas"
+    }
+  ],
+  "common.floatingGallery.pillsLabel": [
+    {
+      "type": 0,
+      "value": "Píldoras de salto superior e inferior"
+    }
+  ],
+  "common.floatingGallery.summary": [
+    {
+      "type": 0,
+      "value": "Las píldoras de salto y la barra de formato comparten el material translúcido y el borde sutil de la barra de fila, y los avisos pueden mostrar chips de atajo junto al nombre."
+    }
+  ],
+  "common.floatingGallery.title": [
+    {
+      "type": 0,
+      "value": "Superficies flotantes (píldora · barra de formato · chips de atajo)"
+    }
+  ],
   "common.galleryTabs.attention": [
     {
       "type": 0,
@@ -3512,6 +3542,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Trabajando"
+    }
+  ],
+  "timeline.unread.newLabel": [
+    {
+      "type": 0,
+      "value": "Mensajes nuevos"
     }
   ]
 };

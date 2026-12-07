@@ -1002,6 +1002,36 @@ export const catalog: MessageCatalog = {
       "value": "時刻の一覧"
     }
   ],
+  "common.floatingGallery.formatBarLabel": [
+    {
+      "type": 0,
+      "value": "選択書式バーとツールチップのキーチップ"
+    }
+  ],
+  "common.floatingGallery.formatTriggerLabel": [
+    {
+      "type": 0,
+      "value": "ツール行の書式ボタン"
+    }
+  ],
+  "common.floatingGallery.pillsLabel": [
+    {
+      "type": 0,
+      "value": "上下の移動ピル"
+    }
+  ],
+  "common.floatingGallery.summary": [
+    {
+      "type": 0,
+      "value": "移動ピルと書式バーは行ツールバーと同じ半透明ピル素材と淡い枠線を使い、ツールチップは名前の横にショートカットチップを並べます。"
+    }
+  ],
+  "common.floatingGallery.title": [
+    {
+      "type": 0,
+      "value": "フローティング要素 (ピル · 書式バー · ツールチップのキーチップ)"
+    }
+  ],
   "common.galleryTabs.attention": [
     {
       "type": 0,
@@ -3367,6 +3397,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "作業中"
+    }
+  ],
+  "timeline.unread.newLabel": [
+    {
+      "type": 0,
+      "value": "新しいメッセージ"
     }
   ]
 };

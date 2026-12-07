@@ -77,6 +77,15 @@ export const TOOLTIP_SKIP_DELAY_MS = 300;
  * 목록이 한두 프레임 밀렸다 돌아오는 동안에는 서지 않을 만큼이다. 바닥에 닿으면 늦춤 없이 걷는다. */
 export const JUMP_LATEST_SHOW_DELAY_MS = 240;
 
+/** 대화 이동 알약의 사라짐 시간 (#6505, 시안 7 D1). 사다리의 instant 단(`--motion-instant`)과 같은 수다:
+ * `animationend`가 오지 않는 환경의 정리 타이머가 이 상수를 읽는다. 표면은 숫자를 직접 적지 않는다. */
+export const UNREAD_PILL_EXIT_MS = 120;
+
+/** 대화 이동 알약 (#6505, 시안 7 D1). 6px 올라오며 180ms(`--motion-fast`)로 서고 120ms(`--motion-instant`)로 사라진다.
+ * 떠나는 동안 포인터를 통과시킨다. 정지(`motion-reduce`)면 애니메이션 없이 즉시 선다. */
+export const UNREAD_PILL_MOTION =
+  "data-[state=open]:motion-pill-enter data-[state=closed]:motion-pill-exit data-[state=closed]:pointer-events-none motion-reduce:animate-none";
+
 /** 툴팁 나타남. 정지(`motion-reduce`)면 애니메이션 없이 즉시 선다. */
 export const TOOLTIP_MOTION = "motion-tooltip-enter motion-reduce:animate-none";
 

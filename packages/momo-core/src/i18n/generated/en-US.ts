@@ -10591,6 +10591,36 @@ export const catalog: MessageCatalog = {
       "value": "Time options"
     }
   ],
+  "common.floatingGallery.formatBarLabel": [
+    {
+      "type": 0,
+      "value": "Selection format bar and tooltip shortcut chips"
+    }
+  ],
+  "common.floatingGallery.formatTriggerLabel": [
+    {
+      "type": 0,
+      "value": "Toolbar formatting button"
+    }
+  ],
+  "common.floatingGallery.pillsLabel": [
+    {
+      "type": 0,
+      "value": "Top and bottom jump pills"
+    }
+  ],
+  "common.floatingGallery.summary": [
+    {
+      "type": 0,
+      "value": "Jump pills and the selection format bar share the translucent pill material and hairline border of the row toolbar, and tooltips can display keyboard shortcut chips next to the label."
+    }
+  ],
+  "common.floatingGallery.title": [
+    {
+      "type": 0,
+      "value": "Floating surfaces (pill · format bar · tooltip shortcut chips)"
+    }
+  ],
   "common.galleryTabs.attention": [
     {
       "type": 0,
@@ -41074,6 +41104,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " new messages"
+    }
+  ],
+  "timeline.unread.newLabel": [
+    {
+      "type": 0,
+      "value": "New messages"
     }
   ],
   "timeline.workHealth.dwell": [
