@@ -1428,6 +1428,270 @@ export const catalog: MessageCatalog = {
       "value": "取消"
     }
   ],
+  "myTools.card.cancel": [
+    {
+      "type": 0,
+      "value": "取消登入"
+    }
+  ],
+  "myTools.card.checkFailed": [
+    {
+      "type": 0,
+      "value": "官方 CLI 未回應，無法確認登入狀態。"
+    }
+  ],
+  "myTools.card.disconnect": [
+    {
+      "type": 0,
+      "value": "中斷連線"
+    }
+  ],
+  "myTools.card.disconnectConfirm": [
+    {
+      "type": 0,
+      "value": "中斷連線"
+    }
+  ],
+  "myTools.card.disconnectKeep": [
+    {
+      "type": 0,
+      "value": "保持連線"
+    }
+  ],
+  "myTools.card.disconnectWarn": [
+    {
+      "type": 0,
+      "value": "這會從此 Mac 上的官方 CLI 登出。終端機中使用的登入狀態也會一併解除。"
+    }
+  ],
+  "myTools.card.dismiss": [
+    {
+      "type": 0,
+      "value": "關閉"
+    }
+  ],
+  "myTools.card.hostHead": [
+    {
+      "type": 0,
+      "value": "工作主機"
+    }
+  ],
+  "myTools.card.hostRetry": [
+    {
+      "type": 0,
+      "value": "重新載入"
+    }
+  ],
+  "myTools.card.login": [
+    {
+      "type": 0,
+      "value": "登入"
+    }
+  ],
+  "myTools.card.notInstalled": [
+    {
+      "type": 0,
+      "value": "未在這台 Mac 上找到安裝。安裝後請重新尋找。"
+    }
+  ],
+  "myTools.card.open": [
+    {
+      "type": 0,
+      "value": "開啟登入視窗"
+    }
+  ],
+  "myTools.card.registerHost": [
+    {
+      "type": 0,
+      "value": "在設定中註冊此 Mac"
+    }
+  ],
+  "myTools.card.retry": [
+    {
+      "type": 0,
+      "value": "重試"
+    }
+  ],
+  "myTools.card.webLoginNote": [
+    {
+      "type": 0,
+      "value": "請在你的 Mac 上查看登入狀態。"
+    }
+  ],
+  "myTools.disconnect.failedLogout": [
+    {
+      "type": 0,
+      "value": "登出未完成，目前仍處於登入狀態。"
+    }
+  ],
+  "myTools.disconnect.failedSpawn": [
+    {
+      "type": 0,
+      "value": "無法在此應用程式中開始登出。"
+    }
+  ],
+  "myTools.disconnect.failedStillLoggedIn": [
+    {
+      "type": 0,
+      "value": "登出後仍處於登入狀態。"
+    }
+  ],
+  "myTools.disconnect.failedTimeout": [
+    {
+      "type": 0,
+      "value": "登出逾時，已停止。"
+    }
+  ],
+  "myTools.disconnect.failedUnknown": [
+    {
+      "type": 0,
+      "value": "登出後無法確認狀態。"
+    }
+  ],
+  "myTools.disconnect.signingOut": [
+    {
+      "type": 0,
+      "value": "正在登出。"
+    }
+  ],
+  "myTools.disconnect.verifying": [
+    {
+      "type": 0,
+      "value": "正在確認是否已登出。"
+    }
+  ],
+  "myTools.header.cardMeaning": [
+    {
+      "type": 0,
+      "value": "你在 Mac 上登入的 Claude Code、Codex 訂閱與個人 API 金鑰。僅限你本人使用。"
+    }
+  ],
+  "myTools.header.desktopSubtitle": [
+    {
+      "type": 0,
+      "value": "這台電腦上僅供你個人使用的 CLI 工具。支援登入的工具由各家官方 CLI 完成登入。"
+    }
+  ],
+  "myTools.header.loginNotStored": [
+    {
+      "type": 0,
+      "value": "oort 不會查看你的登入資訊。"
+    }
+  ],
+  "myTools.header.title": [
+    {
+      "type": 0,
+      "value": "我的工具"
+    }
+  ],
+  "myTools.header.webSubtitle": [
+    {
+      "type": 0,
+      "value": "你可以在這裡查看 Mac 主機狀態與個人代理。登入請在桌面應用程式中完成。"
+    }
+  ],
+  "myTools.host.checking": [
+    {
+      "type": 0,
+      "value": "正在檢查我的 Mac"
+    }
+  ],
+  "myTools.host.detailOffDesktop": [
+    {
+      "type": 0,
+      "value": "在 Mac 開機之前，無法將工作傳送到這台 Mac。"
+    }
+  ],
+  "myTools.host.detailOffWeb": [
+    {
+      "type": 0,
+      "value": "在 Mac 開機之前，無法傳送工作。"
+    }
+  ],
+  "myTools.host.detailOnDesktop": [
+    {
+      "type": 0,
+      "value": "可以直接將工作傳送到這台 Mac。"
+    }
+  ],
+  "myTools.host.detailOnWeb": [
+    {
+      "type": 0,
+      "value": "你的 Mac 已開機，可以傳送工作。"
+    }
+  ],
+  "myTools.host.detailUnknown": [
+    {
+      "type": 0,
+      "value": "無法從伺服器讀取主機清單。"
+    }
+  ],
+  "myTools.host.detailUnregisteredDesktop": [
+    {
+      "type": 0,
+      "value": "將這台 Mac 註冊為工作主機後，也能從手機傳送工作。"
+    }
+  ],
+  "myTools.host.detailUnregisteredWeb": [
+    {
+      "type": 0,
+      "value": "在桌面應用程式中將 Mac 註冊為工作主機後，即可傳送工作。"
+    }
+  ],
+  "myTools.host.off": [
+    {
+      "type": 0,
+      "value": "我的 Mac 已關機"
+    }
+  ],
+  "myTools.host.on": [
+    {
+      "type": 0,
+      "value": "我的 Mac 已開機"
+    }
+  ],
+  "myTools.host.unknown": [
+    {
+      "type": 0,
+      "value": "無法檢查我的 Mac"
+    }
+  ],
+  "myTools.host.unregistered": [
+    {
+      "type": 0,
+      "value": "未註冊"
+    }
+  ],
+  "myTools.hub.agentsSubTabsLabel": [
+    {
+      "type": 0,
+      "value": "代理分區"
+    }
+  ],
+  "myTools.hub.agentsTab": [
+    {
+      "type": 0,
+      "value": "代理"
+    }
+  ],
+  "myTools.hub.overviewTab": [
+    {
+      "type": 0,
+      "value": "概覽"
+    }
+  ],
+  "myTools.hub.toolsTab": [
+    {
+      "type": 0,
+      "value": "我的工具"
+    }
+  ],
+  "myTools.hub.topTabsLabel": [
+    {
+      "type": 0,
+      "value": "AI 中心"
+    }
+  ],
   "myTools.installOnly.geminiDetail": [
     {
       "type": 0,
@@ -1462,6 +1726,526 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "請在桌面應用程式中查看安裝狀態。"
+    }
+  ],
+  "myTools.login.checking": [
+    {
+      "type": 0,
+      "value": "正在檢查登入狀態。"
+    }
+  ],
+  "myTools.overview.toolChip": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "myTools.personal.aliasHint": [
+    {
+      "type": 0,
+      "value": "2 至 32 個字元，僅限小寫英文字母、數字、_、-。"
+    }
+  ],
+  "myTools.personal.aliasInvalid": [
+    {
+      "type": 0,
+      "value": "請輸入 2 至 32 個字元，僅限小寫英文字母、數字、_、-。"
+    }
+  ],
+  "myTools.personal.aliasLabel": [
+    {
+      "type": 0,
+      "value": "別名"
+    }
+  ],
+  "myTools.personal.badge": [
+    {
+      "type": 0,
+      "value": "個人"
+    }
+  ],
+  "myTools.personal.badgeHint": [
+    {
+      "type": 0,
+      "value": "僅你能呼叫"
+    }
+  ],
+  "myTools.personal.cancel": [
+    {
+      "type": 0,
+      "value": "取消"
+    }
+  ],
+  "myTools.personal.disable": [
+    {
+      "type": 0,
+      "value": "關閉個人代理"
+    }
+  ],
+  "myTools.personal.disconnectKeepsAgent": [
+    {
+      "type": 0,
+      "value": "中斷連線後個人代理仍保持開啟。關閉「作為個人代理使用」即可將已讀對話從清單中整理收起。"
+    }
+  ],
+  "myTools.personal.enable": [
+    {
+      "type": 0,
+      "value": "開啟個人代理"
+    }
+  ],
+  "myTools.personal.enabledHint": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " · 僅你能呼叫"
+    }
+  ],
+  "myTools.personal.errAliasTaken": [
+    {
+      "type": 0,
+      "value": "該別名已被使用，請改用其他別名。"
+    }
+  ],
+  "myTools.personal.errDefault": [
+    {
+      "type": 0,
+      "value": "無法變更個人代理，請稍後再試。"
+    }
+  ],
+  "myTools.personal.errExists": [
+    {
+      "type": 0,
+      "value": "此工具已有個人代理。正在重新整理清單。"
+    }
+  ],
+  "myTools.personal.errNotFound": [
+    {
+      "type": 0,
+      "value": "找不到該個人代理。正在重新整理清單。"
+    }
+  ],
+  "myTools.personal.errSuspended": [
+    {
+      "type": 0,
+      "value": "管理員已停用此個人代理。需由管理員恢復後才能再次開啟。"
+    }
+  ],
+  "myTools.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "無法讀取個人代理狀態。"
+    }
+  ],
+  "myTools.personal.off": [
+    {
+      "type": 0,
+      "value": "已關閉的個人代理"
+    }
+  ],
+  "myTools.personal.offlineHint": [
+    {
+      "type": 0,
+      "value": "目前離線，暫時無法變更。"
+    }
+  ],
+  "myTools.personal.retry": [
+    {
+      "type": 0,
+      "value": "重新載入"
+    }
+  ],
+  "myTools.personal.toggleHint": [
+    {
+      "type": 0,
+      "value": "設定別名後，你可以在任意頻道用 @ 呼叫它，且僅限你本人。僅在你的 Mac 開機時回覆。"
+    }
+  ],
+  "myTools.personal.toggleLabel": [
+    {
+      "type": 0,
+      "value": "作為個人代理使用"
+    }
+  ],
+  "myTools.personal.toolOffKeepsAgent": [
+    {
+      "type": 0,
+      "value": "即使未連線此工具，個人代理仍保持開啟。關閉「作為個人代理使用」即可將已讀對話從清單中整理收起。"
+    }
+  ],
+  "myTools.personal.unavailable": [
+    {
+      "type": 0,
+      "value": "此伺服器尚未支援開啟個人代理。伺服器更新後將開放。"
+    }
+  ],
+  "myTools.personalKey.body": [
+    {
+      "type": 0,
+      "value": "管理員核發給你的 API 金鑰。只有用此金鑰建立的個人代理會使用它回覆，其他人無法呼叫。"
+    }
+  ],
+  "myTools.personalKey.createAgent": [
+    {
+      "type": 0,
+      "value": "使用此金鑰建立代理"
+    }
+  ],
+  "myTools.personalKey.empty": [
+    {
+      "type": 0,
+      "value": "尚未收到個人金鑰。如有需要請向管理員申請。"
+    }
+  ],
+  "myTools.personalKey.hasAgent": [
+    {
+      "type": 0,
+      "value": "代理 @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " 正在使用此金鑰"
+    }
+  ],
+  "myTools.personalKey.hasAgentUnnamed": [
+    {
+      "type": 0,
+      "value": "你的代理正在使用此金鑰"
+    }
+  ],
+  "myTools.personalKey.heading": [
+    {
+      "type": 0,
+      "value": "收到的個人金鑰"
+    }
+  ],
+  "myTools.personalKey.issuedOn": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 收到"
+    }
+  ],
+  "myTools.personalKey.loadFailed": [
+    {
+      "type": 0,
+      "value": "無法載入收到的個人金鑰。"
+    }
+  ],
+  "myTools.personalKey.notMember": [
+    {
+      "type": 0,
+      "value": "僅此工作區的活躍成員可以查看收到的個人金鑰。"
+    }
+  ],
+  "myTools.personalKey.offlineForm": [
+    {
+      "type": 0,
+      "value": "連線中斷，暫時無法操作。"
+    }
+  ],
+  "myTools.personalKey.retry": [
+    {
+      "type": 0,
+      "value": "重試"
+    }
+  ],
+  "myTools.personalKey.revoke": [
+    {
+      "type": 0,
+      "value": "撤銷"
+    }
+  ],
+  "myTools.personalKey.revokedAt": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 撤銷"
+    }
+  ],
+  "myTools.personalKey.scope": [
+    {
+      "type": 0,
+      "value": "僅自己使用"
+    }
+  ],
+  "myTools.personalKey.shortDate": [
+    {
+      "type": 2,
+      "value": "month",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "月"
+    },
+    {
+      "type": 2,
+      "value": "day",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "日"
+    }
+  ],
+  "myTools.personalKey.statusActive": [
+    {
+      "type": 0,
+      "value": "使用中"
+    }
+  ],
+  "myTools.personalKey.statusRevoked": [
+    {
+      "type": 0,
+      "value": "已撤銷"
+    }
+  ],
+  "myTools.personalKeyAgent.body": [
+    {
+      "type": 0,
+      "value": "建立的代理僅你能呼叫。回覆時會使用此金鑰，每人只能建立一個。"
+    }
+  ],
+  "myTools.personalKeyAgent.cancel": [
+    {
+      "type": 0,
+      "value": "取消"
+    }
+  ],
+  "myTools.personalKeyAgent.created": [
+    {
+      "type": 0,
+      "value": "已建立 @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": "。將其加入頻道後即可在該頻道中呼叫。"
+    }
+  ],
+  "myTools.personalKeyAgent.displayName": [
+    {
+      "type": 0,
+      "value": "顯示名稱"
+    }
+  ],
+  "myTools.personalKeyAgent.handle": [
+    {
+      "type": 0,
+      "value": "識別碼"
+    }
+  ],
+  "myTools.personalKeyAgent.handleHint": [
+    {
+      "type": 0,
+      "value": "用於 @ 提及。2 至 32 個字元，僅限小寫英文字母、數字、連字號或底線。"
+    }
+  ],
+  "myTools.personalKeyAgent.handleInvalid": [
+    {
+      "type": 0,
+      "value": "識別碼必須為 2 至 32 個字元，僅限小寫英文字母、數字、連字號或底線。"
+    }
+  ],
+  "myTools.personalKeyAgent.model": [
+    {
+      "type": 0,
+      "value": "模型"
+    }
+  ],
+  "myTools.personalKeyAgent.modelAnthropic": [
+    {
+      "type": 0,
+      "value": "例如：claude-sonnet-5"
+    }
+  ],
+  "myTools.personalKeyAgent.modelHint": [
+    {
+      "type": 0,
+      "value": "此金鑰對應 AI 供應商提供的模型名稱。"
+    }
+  ],
+  "myTools.personalKeyAgent.modelOpenai": [
+    {
+      "type": 0,
+      "value": "例如：gpt-5"
+    }
+  ],
+  "myTools.personalKeyAgent.modelRequired": [
+    {
+      "type": 0,
+      "value": "請輸入模型名稱。"
+    }
+  ],
+  "myTools.personalKeyAgent.nameRequired": [
+    {
+      "type": 0,
+      "value": "請輸入顯示名稱。"
+    }
+  ],
+  "myTools.personalKeyAgent.submit": [
+    {
+      "type": 0,
+      "value": "建立代理"
+    }
+  ],
+  "myTools.personalKeyAgent.submitting": [
+    {
+      "type": 0,
+      "value": "建立中"
+    }
+  ],
+  "myTools.personalKeyAgent.title": [
+    {
+      "type": 0,
+      "value": "使用此金鑰建立代理"
+    }
+  ],
+  "myTools.personalKeyError.agentConflict": [
+    {
+      "type": 0,
+      "value": "目前無法建立代理，識別碼可能已被使用。"
+    }
+  ],
+  "myTools.personalKeyError.agentExists": [
+    {
+      "type": 0,
+      "value": "該成員已有個人金鑰代理，新金鑰將繼續供該代理使用。"
+    }
+  ],
+  "myTools.personalKeyError.alreadyAttached": [
+    {
+      "type": 0,
+      "value": "此金鑰已綁定至其他位置，請核發並輸入新金鑰。"
+    }
+  ],
+  "myTools.personalKeyError.guestForbidden": [
+    {
+      "type": 0,
+      "value": "訪客無法建立代理。"
+    }
+  ],
+  "myTools.personalKeyError.invalidIssue": [
+    {
+      "type": 0,
+      "value": "金鑰或 AI 供應商不符，請確認後重新貼上。"
+    }
+  ],
+  "myTools.personalKeyError.network": [
+    {
+      "type": 0,
+      "value": "請檢查連線後再試。"
+    }
+  ],
+  "myTools.personalKeyError.notConfigured": [
+    {
+      "type": 0,
+      "value": "此伺服器未設定個人金鑰儲存，請通知伺服器管理員。"
+    }
+  ],
+  "myTools.personalKeyError.notFound": [
+    {
+      "type": 0,
+      "value": "找不到此金鑰，可能已被刪除。"
+    }
+  ],
+  "myTools.personalKeyError.operatorOnly": [
+    {
+      "type": 0,
+      "value": "僅管理員可執行此操作。"
+    }
+  ],
+  "myTools.personalKeyError.ownerHasActiveKey": [
+    {
+      "type": 0,
+      "value": "該成員已有使用中的個人金鑰，請先撤銷該金鑰。"
+    }
+  ],
+  "myTools.personalKeyError.requestFailed": [
+    {
+      "type": 0,
+      "value": "無法處理請求，請稍後再試。"
+    }
+  ],
+  "myTools.personalKeyError.revoked": [
+    {
+      "type": 0,
+      "value": "無法使用已撤銷的金鑰建立代理。"
+    }
+  ],
+  "myTools.personalKeyRevoke.body": [
+    {
+      "type": 1,
+      "value": "holder"
+    },
+    {
+      "type": 0,
+      "value": " 的代理將從下一次回覆起停止運作，不會改用團隊金鑰代答。金鑰撤銷後無法復原，如需繼續使用需重新核發。"
+    }
+  ],
+  "myTools.personalKeyRevoke.cancel": [
+    {
+      "type": 0,
+      "value": "取消"
+    }
+  ],
+  "myTools.personalKeyRevoke.confirm": [
+    {
+      "type": 0,
+      "value": "撤銷金鑰"
+    }
+  ],
+  "myTools.personalKeyRevoke.confirming": [
+    {
+      "type": 0,
+      "value": "撤銷中"
+    }
+  ],
+  "myTools.personalKeyRevoke.title": [
+    {
+      "type": 0,
+      "value": "要撤銷 "
+    },
+    {
+      "type": 1,
+      "value": "holder"
+    },
+    {
+      "type": 0,
+      "value": " 的 "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 金鑰嗎？"
     }
   ],
   "myTools.rescan.button": [
@@ -1500,10 +2284,34 @@ export const catalog: MessageCatalog = {
       "value": "檢查中"
     }
   ],
+  "myTools.status.connected": [
+    {
+      "type": 0,
+      "value": "已連線"
+    }
+  ],
+  "myTools.status.disconnected": [
+    {
+      "type": 0,
+      "value": "未連線"
+    }
+  ],
+  "myTools.status.disconnecting": [
+    {
+      "type": 0,
+      "value": "中斷中"
+    }
+  ],
   "myTools.status.installed": [
     {
       "type": 0,
       "value": "已安裝"
+    }
+  ],
+  "myTools.status.loggingIn": [
+    {
+      "type": 0,
+      "value": "登入中"
     }
   ],
   "myTools.status.needsCheck": [
@@ -1516,6 +2324,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "未安裝"
+    }
+  ],
+  "myTools.status.reauth": [
+    {
+      "type": 0,
+      "value": "重新驗證"
     }
   ],
   "myTools.tool.geminiMark": [
@@ -1540,6 +2354,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Grok Build"
+    }
+  ],
+  "myTools.web.getApp": [
+    {
+      "type": 0,
+      "value": "取得桌面應用程式"
+    }
+  ],
+  "myTools.web.openApp": [
+    {
+      "type": 0,
+      "value": "已安裝：開啟 oort 應用程式"
     }
   ],
   "scheduled.action.rowMenu": [

@@ -1428,6 +1428,270 @@ export const catalog: MessageCatalog = {
       "value": "取消"
     }
   ],
+  "myTools.card.cancel": [
+    {
+      "type": 0,
+      "value": "取消登录"
+    }
+  ],
+  "myTools.card.checkFailed": [
+    {
+      "type": 0,
+      "value": "官方 CLI 未响应，无法确认登录状态。"
+    }
+  ],
+  "myTools.card.disconnect": [
+    {
+      "type": 0,
+      "value": "断开连接"
+    }
+  ],
+  "myTools.card.disconnectConfirm": [
+    {
+      "type": 0,
+      "value": "断开连接"
+    }
+  ],
+  "myTools.card.disconnectKeep": [
+    {
+      "type": 0,
+      "value": "保持连接"
+    }
+  ],
+  "myTools.card.disconnectWarn": [
+    {
+      "type": 0,
+      "value": "这将从此 Mac 上的官方 CLI 退出登录。终端里使用的登录状态也会一并解除。"
+    }
+  ],
+  "myTools.card.dismiss": [
+    {
+      "type": 0,
+      "value": "关闭"
+    }
+  ],
+  "myTools.card.hostHead": [
+    {
+      "type": 0,
+      "value": "工作主机"
+    }
+  ],
+  "myTools.card.hostRetry": [
+    {
+      "type": 0,
+      "value": "重新加载"
+    }
+  ],
+  "myTools.card.login": [
+    {
+      "type": 0,
+      "value": "登录"
+    }
+  ],
+  "myTools.card.notInstalled": [
+    {
+      "type": 0,
+      "value": "未在这台 Mac 上找到安装。安装后请重新查找。"
+    }
+  ],
+  "myTools.card.open": [
+    {
+      "type": 0,
+      "value": "打开登录窗口"
+    }
+  ],
+  "myTools.card.registerHost": [
+    {
+      "type": 0,
+      "value": "在设置中注册此 Mac"
+    }
+  ],
+  "myTools.card.retry": [
+    {
+      "type": 0,
+      "value": "重试"
+    }
+  ],
+  "myTools.card.webLoginNote": [
+    {
+      "type": 0,
+      "value": "请在你的 Mac 上查看登录状态。"
+    }
+  ],
+  "myTools.disconnect.failedLogout": [
+    {
+      "type": 0,
+      "value": "退出登录未完成，当前仍处于登录状态。"
+    }
+  ],
+  "myTools.disconnect.failedSpawn": [
+    {
+      "type": 0,
+      "value": "无法在此应用中启动退出登录。"
+    }
+  ],
+  "myTools.disconnect.failedStillLoggedIn": [
+    {
+      "type": 0,
+      "value": "退出登录后仍处于登录状态。"
+    }
+  ],
+  "myTools.disconnect.failedTimeout": [
+    {
+      "type": 0,
+      "value": "退出登录超时，已停止。"
+    }
+  ],
+  "myTools.disconnect.failedUnknown": [
+    {
+      "type": 0,
+      "value": "退出登录后未能确认状态。"
+    }
+  ],
+  "myTools.disconnect.signingOut": [
+    {
+      "type": 0,
+      "value": "正在退出登录。"
+    }
+  ],
+  "myTools.disconnect.verifying": [
+    {
+      "type": 0,
+      "value": "正在确认是否已退出登录。"
+    }
+  ],
+  "myTools.header.cardMeaning": [
+    {
+      "type": 0,
+      "value": "你在 Mac 上登录的 Claude Code、Codex 订阅以及个人 API 密钥。仅你自己使用。"
+    }
+  ],
+  "myTools.header.desktopSubtitle": [
+    {
+      "type": 0,
+      "value": "这台电脑上仅供你个人使用的 CLI 工具。支持登录的工具由各家官方 CLI 完成登录。"
+    }
+  ],
+  "myTools.header.loginNotStored": [
+    {
+      "type": 0,
+      "value": "oort 不会查看你的登录信息。"
+    }
+  ],
+  "myTools.header.title": [
+    {
+      "type": 0,
+      "value": "我的工具"
+    }
+  ],
+  "myTools.header.webSubtitle": [
+    {
+      "type": 0,
+      "value": "你可以在这里查看 Mac 主机状态和个人智能体。登录请在桌面应用中完成。"
+    }
+  ],
+  "myTools.host.checking": [
+    {
+      "type": 0,
+      "value": "正在检查我的 Mac"
+    }
+  ],
+  "myTools.host.detailOffDesktop": [
+    {
+      "type": 0,
+      "value": "在 Mac 开机之前，无法将任务发送到这台 Mac。"
+    }
+  ],
+  "myTools.host.detailOffWeb": [
+    {
+      "type": 0,
+      "value": "在 Mac 开机之前，无法发送任务。"
+    }
+  ],
+  "myTools.host.detailOnDesktop": [
+    {
+      "type": 0,
+      "value": "可以直接将任务发送到这台 Mac。"
+    }
+  ],
+  "myTools.host.detailOnWeb": [
+    {
+      "type": 0,
+      "value": "你的 Mac 在线，可以发送任务。"
+    }
+  ],
+  "myTools.host.detailUnknown": [
+    {
+      "type": 0,
+      "value": "无法从服务器读取主机列表。"
+    }
+  ],
+  "myTools.host.detailUnregisteredDesktop": [
+    {
+      "type": 0,
+      "value": "将这台 Mac 注册为工作主机后，也能从手机发送任务。"
+    }
+  ],
+  "myTools.host.detailUnregisteredWeb": [
+    {
+      "type": 0,
+      "value": "在桌面应用中将 Mac 注册为工作主机后，即可发送任务。"
+    }
+  ],
+  "myTools.host.off": [
+    {
+      "type": 0,
+      "value": "我的 Mac 离线"
+    }
+  ],
+  "myTools.host.on": [
+    {
+      "type": 0,
+      "value": "我的 Mac 在线"
+    }
+  ],
+  "myTools.host.unknown": [
+    {
+      "type": 0,
+      "value": "无法检查我的 Mac"
+    }
+  ],
+  "myTools.host.unregistered": [
+    {
+      "type": 0,
+      "value": "未注册"
+    }
+  ],
+  "myTools.hub.agentsSubTabsLabel": [
+    {
+      "type": 0,
+      "value": "智能体分区"
+    }
+  ],
+  "myTools.hub.agentsTab": [
+    {
+      "type": 0,
+      "value": "智能体"
+    }
+  ],
+  "myTools.hub.overviewTab": [
+    {
+      "type": 0,
+      "value": "概览"
+    }
+  ],
+  "myTools.hub.toolsTab": [
+    {
+      "type": 0,
+      "value": "我的工具"
+    }
+  ],
+  "myTools.hub.topTabsLabel": [
+    {
+      "type": 0,
+      "value": "AI 中心"
+    }
+  ],
   "myTools.installOnly.geminiDetail": [
     {
       "type": 0,
@@ -1462,6 +1726,526 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "请在桌面应用中查看安装状态。"
+    }
+  ],
+  "myTools.login.checking": [
+    {
+      "type": 0,
+      "value": "正在检查登录状态。"
+    }
+  ],
+  "myTools.overview.toolChip": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "myTools.personal.aliasHint": [
+    {
+      "type": 0,
+      "value": "2 至 32 个字符，仅限小写字母、数字、_、-。"
+    }
+  ],
+  "myTools.personal.aliasInvalid": [
+    {
+      "type": 0,
+      "value": "请输入 2 至 32 个字符，仅限小写字母、数字、_、-。"
+    }
+  ],
+  "myTools.personal.aliasLabel": [
+    {
+      "type": 0,
+      "value": "别名"
+    }
+  ],
+  "myTools.personal.badge": [
+    {
+      "type": 0,
+      "value": "个人"
+    }
+  ],
+  "myTools.personal.badgeHint": [
+    {
+      "type": 0,
+      "value": "仅你可以呼叫"
+    }
+  ],
+  "myTools.personal.cancel": [
+    {
+      "type": 0,
+      "value": "取消"
+    }
+  ],
+  "myTools.personal.disable": [
+    {
+      "type": 0,
+      "value": "关闭个人智能体"
+    }
+  ],
+  "myTools.personal.disconnectKeepsAgent": [
+    {
+      "type": 0,
+      "value": "断开连接后个人智能体仍保持开启。关闭「用作个人智能体」即可将已读对话从列表中整理收起。"
+    }
+  ],
+  "myTools.personal.enable": [
+    {
+      "type": 0,
+      "value": "开启个人智能体"
+    }
+  ],
+  "myTools.personal.enabledHint": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " · 仅你可以呼叫"
+    }
+  ],
+  "myTools.personal.errAliasTaken": [
+    {
+      "type": 0,
+      "value": "该别名已被使用，请换一个别名。"
+    }
+  ],
+  "myTools.personal.errDefault": [
+    {
+      "type": 0,
+      "value": "无法更改个人智能体，请稍后重试。"
+    }
+  ],
+  "myTools.personal.errExists": [
+    {
+      "type": 0,
+      "value": "此工具已有个人智能体。正在刷新列表。"
+    }
+  ],
+  "myTools.personal.errNotFound": [
+    {
+      "type": 0,
+      "value": "未找到该个人智能体。正在刷新列表。"
+    }
+  ],
+  "myTools.personal.errSuspended": [
+    {
+      "type": 0,
+      "value": "管理员已停用此个人智能体。需要管理员恢复后才能再次开启。"
+    }
+  ],
+  "myTools.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "无法读取个人智能体状态。"
+    }
+  ],
+  "myTools.personal.off": [
+    {
+      "type": 0,
+      "value": "已关闭的个人智能体"
+    }
+  ],
+  "myTools.personal.offlineHint": [
+    {
+      "type": 0,
+      "value": "当前离线，暂时无法更改。"
+    }
+  ],
+  "myTools.personal.retry": [
+    {
+      "type": 0,
+      "value": "重新加载"
+    }
+  ],
+  "myTools.personal.toggleHint": [
+    {
+      "type": 0,
+      "value": "设置别名后，你可以在任意频道用 @ 呼叫它，且仅限你自己。仅在你的 Mac 在线时回复。"
+    }
+  ],
+  "myTools.personal.toggleLabel": [
+    {
+      "type": 0,
+      "value": "用作个人智能体"
+    }
+  ],
+  "myTools.personal.toolOffKeepsAgent": [
+    {
+      "type": 0,
+      "value": "即使未连接此工具，个人智能体仍保持开启。关闭「用作个人智能体」即可将已读对话从列表中整理收起。"
+    }
+  ],
+  "myTools.personal.unavailable": [
+    {
+      "type": 0,
+      "value": "此服务器暂不支持开启个人智能体。服务器更新后将开放。"
+    }
+  ],
+  "myTools.personalKey.body": [
+    {
+      "type": 0,
+      "value": "管理员发放给你的 API 密钥。只有用此密钥创建的个人智能体会使用它回复，其他人无法呼叫。"
+    }
+  ],
+  "myTools.personalKey.createAgent": [
+    {
+      "type": 0,
+      "value": "使用此密钥创建智能体"
+    }
+  ],
+  "myTools.personalKey.empty": [
+    {
+      "type": 0,
+      "value": "尚未收到个人密钥。如有需要请联系管理员申请。"
+    }
+  ],
+  "myTools.personalKey.hasAgent": [
+    {
+      "type": 0,
+      "value": "智能体 @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " 正在使用此密钥"
+    }
+  ],
+  "myTools.personalKey.hasAgentUnnamed": [
+    {
+      "type": 0,
+      "value": "你的智能体正在使用此密钥"
+    }
+  ],
+  "myTools.personalKey.heading": [
+    {
+      "type": 0,
+      "value": "收到的个人密钥"
+    }
+  ],
+  "myTools.personalKey.issuedOn": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 收到"
+    }
+  ],
+  "myTools.personalKey.loadFailed": [
+    {
+      "type": 0,
+      "value": "无法加载收到的个人密钥。"
+    }
+  ],
+  "myTools.personalKey.notMember": [
+    {
+      "type": 0,
+      "value": "仅此工作区的活跃成员可以查看收到的个人密钥。"
+    }
+  ],
+  "myTools.personalKey.offlineForm": [
+    {
+      "type": 0,
+      "value": "网络连接已断开，暂时无法操作。"
+    }
+  ],
+  "myTools.personalKey.retry": [
+    {
+      "type": 0,
+      "value": "重试"
+    }
+  ],
+  "myTools.personalKey.revoke": [
+    {
+      "type": 0,
+      "value": "撤销"
+    }
+  ],
+  "myTools.personalKey.revokedAt": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 撤销"
+    }
+  ],
+  "myTools.personalKey.scope": [
+    {
+      "type": 0,
+      "value": "仅自己使用"
+    }
+  ],
+  "myTools.personalKey.shortDate": [
+    {
+      "type": 2,
+      "value": "month",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "月"
+    },
+    {
+      "type": 2,
+      "value": "day",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "日"
+    }
+  ],
+  "myTools.personalKey.statusActive": [
+    {
+      "type": 0,
+      "value": "使用中"
+    }
+  ],
+  "myTools.personalKey.statusRevoked": [
+    {
+      "type": 0,
+      "value": "已撤销"
+    }
+  ],
+  "myTools.personalKeyAgent.body": [
+    {
+      "type": 0,
+      "value": "创建的智能体仅你能呼叫。回复时将使用此密钥，每人只能创建一个。"
+    }
+  ],
+  "myTools.personalKeyAgent.cancel": [
+    {
+      "type": 0,
+      "value": "取消"
+    }
+  ],
+  "myTools.personalKeyAgent.created": [
+    {
+      "type": 0,
+      "value": "已创建 @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": "。将其加入频道后即可在频道中呼叫。"
+    }
+  ],
+  "myTools.personalKeyAgent.displayName": [
+    {
+      "type": 0,
+      "value": "显示名称"
+    }
+  ],
+  "myTools.personalKeyAgent.handle": [
+    {
+      "type": 0,
+      "value": "标识"
+    }
+  ],
+  "myTools.personalKeyAgent.handleHint": [
+    {
+      "type": 0,
+      "value": "用于 @ 提及。2 至 32 个字符，仅限小写字母、数字、连字符或下划线。"
+    }
+  ],
+  "myTools.personalKeyAgent.handleInvalid": [
+    {
+      "type": 0,
+      "value": "标识必须为 2 至 32 个字符，仅限小写字母、数字、连字符或下划线。"
+    }
+  ],
+  "myTools.personalKeyAgent.model": [
+    {
+      "type": 0,
+      "value": "模型"
+    }
+  ],
+  "myTools.personalKeyAgent.modelAnthropic": [
+    {
+      "type": 0,
+      "value": "例如：claude-sonnet-5"
+    }
+  ],
+  "myTools.personalKeyAgent.modelHint": [
+    {
+      "type": 0,
+      "value": "此密钥对应 AI 服务商提供的模型名称。"
+    }
+  ],
+  "myTools.personalKeyAgent.modelOpenai": [
+    {
+      "type": 0,
+      "value": "例如：gpt-5"
+    }
+  ],
+  "myTools.personalKeyAgent.modelRequired": [
+    {
+      "type": 0,
+      "value": "请输入模型名称。"
+    }
+  ],
+  "myTools.personalKeyAgent.nameRequired": [
+    {
+      "type": 0,
+      "value": "请输入显示名称。"
+    }
+  ],
+  "myTools.personalKeyAgent.submit": [
+    {
+      "type": 0,
+      "value": "创建智能体"
+    }
+  ],
+  "myTools.personalKeyAgent.submitting": [
+    {
+      "type": 0,
+      "value": "创建中"
+    }
+  ],
+  "myTools.personalKeyAgent.title": [
+    {
+      "type": 0,
+      "value": "使用此密钥创建智能体"
+    }
+  ],
+  "myTools.personalKeyError.agentConflict": [
+    {
+      "type": 0,
+      "value": "暂时无法创建智能体，标识可能已被占用。"
+    }
+  ],
+  "myTools.personalKeyError.agentExists": [
+    {
+      "type": 0,
+      "value": "该成员已有个人密钥智能体，新密钥将继续供该智能体使用。"
+    }
+  ],
+  "myTools.personalKeyError.alreadyAttached": [
+    {
+      "type": 0,
+      "value": "此密钥已绑定到其他位置，请发放并输入新密钥。"
+    }
+  ],
+  "myTools.personalKeyError.guestForbidden": [
+    {
+      "type": 0,
+      "value": "访客无法创建智能体。"
+    }
+  ],
+  "myTools.personalKeyError.invalidIssue": [
+    {
+      "type": 0,
+      "value": "密钥或 AI 服务商不匹配，请确认后重新粘贴。"
+    }
+  ],
+  "myTools.personalKeyError.network": [
+    {
+      "type": 0,
+      "value": "请检查网络连接后重试。"
+    }
+  ],
+  "myTools.personalKeyError.notConfigured": [
+    {
+      "type": 0,
+      "value": "此服务器未配置个人密钥存储，请告知服务器管理员。"
+    }
+  ],
+  "myTools.personalKeyError.notFound": [
+    {
+      "type": 0,
+      "value": "未找到此密钥，可能已被删除。"
+    }
+  ],
+  "myTools.personalKeyError.operatorOnly": [
+    {
+      "type": 0,
+      "value": "仅管理员可执行此操作。"
+    }
+  ],
+  "myTools.personalKeyError.ownerHasActiveKey": [
+    {
+      "type": 0,
+      "value": "该成员已有使用中的个人密钥，请先撤销该密钥。"
+    }
+  ],
+  "myTools.personalKeyError.requestFailed": [
+    {
+      "type": 0,
+      "value": "无法处理请求，请稍后重试。"
+    }
+  ],
+  "myTools.personalKeyError.revoked": [
+    {
+      "type": 0,
+      "value": "无法使用已撤销的密钥创建智能体。"
+    }
+  ],
+  "myTools.personalKeyRevoke.body": [
+    {
+      "type": 1,
+      "value": "holder"
+    },
+    {
+      "type": 0,
+      "value": " 的智能体将从下一次回复起停止工作，不会改用团队密钥代答。密钥撤销后无法恢复，如需继续使用需重新发放。"
+    }
+  ],
+  "myTools.personalKeyRevoke.cancel": [
+    {
+      "type": 0,
+      "value": "取消"
+    }
+  ],
+  "myTools.personalKeyRevoke.confirm": [
+    {
+      "type": 0,
+      "value": "撤销密钥"
+    }
+  ],
+  "myTools.personalKeyRevoke.confirming": [
+    {
+      "type": 0,
+      "value": "撤销中"
+    }
+  ],
+  "myTools.personalKeyRevoke.title": [
+    {
+      "type": 0,
+      "value": "要撤销 "
+    },
+    {
+      "type": 1,
+      "value": "holder"
+    },
+    {
+      "type": 0,
+      "value": " 的 "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 密钥吗？"
     }
   ],
   "myTools.rescan.button": [
@@ -1500,10 +2284,34 @@ export const catalog: MessageCatalog = {
       "value": "检查中"
     }
   ],
+  "myTools.status.connected": [
+    {
+      "type": 0,
+      "value": "已连接"
+    }
+  ],
+  "myTools.status.disconnected": [
+    {
+      "type": 0,
+      "value": "未连接"
+    }
+  ],
+  "myTools.status.disconnecting": [
+    {
+      "type": 0,
+      "value": "断开中"
+    }
+  ],
   "myTools.status.installed": [
     {
       "type": 0,
       "value": "已安装"
+    }
+  ],
+  "myTools.status.loggingIn": [
+    {
+      "type": 0,
+      "value": "登录中"
     }
   ],
   "myTools.status.needsCheck": [
@@ -1516,6 +2324,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "未安装"
+    }
+  ],
+  "myTools.status.reauth": [
+    {
+      "type": 0,
+      "value": "重新验证"
     }
   ],
   "myTools.tool.geminiMark": [
@@ -1540,6 +2354,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Grok Build"
+    }
+  ],
+  "myTools.web.getApp": [
+    {
+      "type": 0,
+      "value": "获取桌面应用"
+    }
+  ],
+  "myTools.web.openApp": [
+    {
+      "type": 0,
+      "value": "已安装：打开 oort 应用"
     }
   ],
   "scheduled.action.rowMenu": [
