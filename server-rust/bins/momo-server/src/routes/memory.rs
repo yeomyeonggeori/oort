@@ -20,6 +20,11 @@
 //! GET    /v1/workspaces/{ws}/memory/items/{id}/events      lifecycle ledger of an item
 //! PATCH  /v1/workspaces/{ws}/memory/items/{id}             edit  (new item supersedes the old)
 //! DELETE /v1/workspaces/{ws}/memory/items/{id}             forget (permanent delete)
+//!
+//! GET    /v1/workspaces/{ws}/channels/{ch}/memory/topics   channel topics (behind MEMORY_TOPIC_READ_ENABLED, #6504)
+//! GET    /v1/workspaces/{ws}/memory/topics                 readable topics grouped by channel (#6504)
+//! GET    /v1/workspaces/{ws}/memory/topics/{id}            one topic (name · count · summary · evidence, #6504)
+//! GET    /v1/workspaces/{ws}/memory/topics/{id}/evidence   re-checked evidence links of a topic (#6504)
 //! ```
 //!
 //! Human only. **The database decides visibility**: each transaction sets
@@ -38,22 +43,26 @@
 //! 404). Every write is audited in the same transaction.
 
 use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use momo_auth::{active_workspace_role, Principal, WorkspaceRole};
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::{DbError, PgConnection, PgPool};
 use momo_messaging::{
     accept_proposal_in_tx, bind_mem_reader_guc, clamp_mem_digest_limit, clamp_mem_item_limit,
-    clamp_mem_proposal_limit, digests_by_ids_in_tx, edit_item_in_tx, event_target_in_tx,
-    evidence_for_digests_in_tx, evidence_for_items_in_tx, forget_item_in_tx, get_digest_in_tx,
-    get_item_in_tx, get_proposal_in_tx, get_serving_in_tx, items_by_ids_in_tx, last_read_seq_in_tx,
-    list_digests_in_tx, list_item_events_in_tx, list_items_in_tx, list_proposals_in_tx,
-    list_settings_in_tx, reject_proposal_in_tx, reset_workspace_in_tx, revert_consolidation_in_tx,
-    search_item_rows_in_tx, summarized_through_seq_in_tx, summary_provider_in_tx,
-    upsert_channel_settings_in_tx, upsert_member_settings_in_tx, upsert_workspace_settings_in_tx,
-    DigestListFilter, ItemListFilter, ItemStatus, MemDigest, MemEvidence, MemItem, MemItemBrief,
-    MemItemEvent, MemItemEvidence, MemProposal, MemResetCounts, MemServing, MemSettingsRow,
-    ProposalListFilter, MEM_ITEM_KINDS,
+    clamp_mem_proposal_limit, clamp_mem_topic_limit, digests_by_ids_in_tx, edit_item_in_tx,
+    event_target_in_tx, evidence_for_digests_in_tx, evidence_for_items_in_tx, forget_item_in_tx,
+    get_digest_in_tx, get_item_in_tx, get_proposal_in_tx, get_serving_in_tx, get_topic_in_tx,
+    items_by_ids_in_tx, last_read_seq_in_tx, list_digests_in_tx, list_item_events_in_tx,
+    list_items_in_tx, list_proposals_in_tx, list_settings_in_tx, list_topics_in_tx,
+    open_topic_evidence_in_tx, reject_proposal_in_tx, reset_workspace_in_tx,
+    revert_consolidation_in_tx, search_item_rows_in_tx, summarized_through_seq_in_tx,
+    summary_provider_in_tx, upsert_channel_settings_in_tx, upsert_member_settings_in_tx,
+    upsert_workspace_settings_in_tx, DigestListFilter, ItemListFilter, ItemStatus, MemDigest,
+    MemEvidence, MemItem, MemItemBrief, MemItemEvent, MemItemEvidence, MemProposal, MemResetCounts,
+    MemServing, MemSettingsRow, MemTopicEvidenceRef, MemTopicRead, ProposalListFilter,
+    TopicListFilter, MEM_ITEM_KINDS,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -2121,6 +2130,364 @@ pub async fn revert_item_event(
     }))
 }
 
+// ---------------------------------------------------------------------------
+// permission-checked memory topic reads (#6504 / ADR-0196 증보 기1)
+// ---------------------------------------------------------------------------
+//
+// All four fields (name/path, count, summary, evidence) are judged inside Postgres
+// (`mem_read_topics` / `mem_read_topic_evidence` -> `mem_read_topics_core` /
+// `mem_read_topic_evidence_core`) BEFORE grouping, counting, ordering, and slicing.
+// Rust performs zero post-filtering, emits zero hidden/total/diff counts, and returns
+// byte-identical empty / 404 answers for hidden vs nonexistent resources.
+//
+// Behind the default-off `MEMORY_TOPIC_READ_ENABLED` switch (`state.memory_topic_read_enabled`):
+// off, the router does not mount these four paths AND each handler returns an empty 404 as a
+// second wall before inspecting the principal or database.
+
+const TOPIC_NOT_FOUND: &str = "memory topic not found";
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TopicEvidenceRefDto {
+    pub item_id: String,
+    pub message_id: String,
+    pub channel_id: String,
+    pub seq: i64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TopicDto {
+    pub id: String,
+    pub channel_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent_id: Option<String>,
+    pub depth: i16,
+    pub name: String,
+    pub path: Vec<String>,
+    pub item_count: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub summary_created_at_ms: Option<i64>,
+    pub latest_item_at_ms: i64,
+    pub evidence: Vec<TopicEvidenceRefDto>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChannelTopicListResponse {
+    pub topics: Vec<TopicDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChannelTopicsGroupDto {
+    pub channel_id: String,
+    pub topics: Vec<TopicDto>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceTopicListResponse {
+    pub channels: Vec<ChannelTopicsGroupDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TopicDetailResponse {
+    pub topic: TopicDto,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TopicEvidenceResponse {
+    pub evidence: Vec<TopicEvidenceRefDto>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListTopicsQuery {
+    #[serde(default)]
+    pub cursor: Option<String>,
+    #[serde(default)]
+    pub limit: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TopicEvidenceQuery {
+    #[serde(default)]
+    pub item_id: Option<String>,
+    #[serde(default)]
+    pub message_id: Option<String>,
+}
+
+fn topic_evidence_dto(ev: &MemTopicEvidenceRef) -> TopicEvidenceRefDto {
+    TopicEvidenceRefDto {
+        item_id: ev.item_id.to_string(),
+        message_id: ev.message_id.to_string(),
+        channel_id: ev.channel_id.to_string(),
+        seq: ev.seq,
+    }
+}
+
+fn topic_dto(topic: &MemTopicRead) -> TopicDto {
+    TopicDto {
+        id: topic.topic_id.to_string(),
+        channel_id: topic.channel_id.to_string(),
+        parent_id: topic.parent_id.map(|id| id.to_string()),
+        depth: topic.depth,
+        name: topic.label.clone(),
+        path: topic.path.clone(),
+        item_count: topic.item_count,
+        summary: topic.summary.clone(),
+        summary_created_at_ms: topic.summary_created_at.map(epoch_ms),
+        latest_item_at_ms: epoch_ms(topic.latest_item_at),
+        evidence: topic.evidence.iter().map(topic_evidence_dto).collect(),
+    }
+}
+
+/// Group already-DB-judged, already-sliced topic rows by `channel_id` in first-seen order.
+/// Performs zero filtering and never emits a channel with zero topics.
+fn group_topics_by_channel(rows: &[MemTopicRead]) -> Vec<ChannelTopicsGroupDto> {
+    let mut groups: Vec<ChannelTopicsGroupDto> = Vec::new();
+    let mut index: std::collections::HashMap<Uuid, usize> = std::collections::HashMap::new();
+    for row in rows {
+        let dto = topic_dto(row);
+        if let Some(&pos) = index.get(&row.channel_id) {
+            groups[pos].topics.push(dto);
+        } else {
+            let pos = groups.len();
+            index.insert(row.channel_id, pos);
+            groups.push(ChannelTopicsGroupDto {
+                channel_id: row.channel_id.to_string(),
+                topics: vec![dto],
+            });
+        }
+    }
+    groups
+}
+
+/// `"<latestItemAtMicros>.<topicId>"` — the last visible topic of the previous page.
+/// Carries zero hidden/total counts.
+fn parse_topic_cursor(raw: &str) -> Result<(chrono::DateTime<chrono::Utc>, Uuid), ApiError> {
+    let invalid = || ApiError::bad_request("invalid memory topic cursor");
+    let (micros, id) = raw.split_once('.').ok_or_else(invalid)?;
+    let at = micros
+        .parse::<i64>()
+        .ok()
+        .and_then(chrono::DateTime::<chrono::Utc>::from_timestamp_micros)
+        .ok_or_else(invalid)?;
+    Ok((at, Uuid::parse_str(id).map_err(|_| invalid())?))
+}
+
+fn topic_cursor(topic: &MemTopicRead) -> String {
+    format!(
+        "{}.{}",
+        topic.latest_item_at.timestamp_micros(),
+        topic.topic_id
+    )
+}
+
+/// `GET /v1/workspaces/{ws}/channels/{ch}/memory/topics` — readable memory topics of one channel.
+///
+/// A channel the caller cannot read, a channel with zero readable topics, and a nonexistent
+/// channel id all answer the exact same empty `200 {"topics":[]}`.
+pub async fn list_channel_topics(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    Path((workspace, channel)): Path<(String, String)>,
+    Query(query): Query<ListTopicsQuery>,
+) -> Result<Response, ApiError> {
+    if !state.memory_topic_read_enabled {
+        return Ok(StatusCode::NOT_FOUND.into_response());
+    }
+    require_human(&principal, HUMAN_ONLY)?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let channel_id = path_uuid(&channel, "invalid channel id")?;
+    let before = match trimmed(&query.cursor) {
+        Some(raw) => Some(parse_topic_cursor(raw)?),
+        None => None,
+    };
+    let requested = query.limit.as_deref().and_then(|raw| raw.parse().ok());
+    let limit = clamp_mem_topic_limit(requested);
+    let member_id = principal.member_id;
+
+    let outcome: DbRejectable<ChannelTopicListResponse> =
+        memory_tenant_tx(&state.pool, workspace_id, member_id, move |conn| {
+            Box::pin(async move {
+                if let Err(rejection) = require_live_human(conn, workspace_id, member_id).await? {
+                    return Ok(Err(rejection));
+                }
+                let mut rows = list_topics_in_tx(
+                    conn,
+                    &TopicListFilter {
+                        channel_id: Some(channel_id),
+                        before,
+                        limit: limit + 1,
+                    },
+                )
+                .await?;
+                let next_cursor = if rows.len() as i64 > limit {
+                    rows.pop();
+                    rows.last().map(topic_cursor)
+                } else {
+                    None
+                };
+                Ok(Ok(ChannelTopicListResponse {
+                    topics: rows.iter().map(topic_dto).collect(),
+                    next_cursor,
+                }))
+            })
+        })
+        .await;
+
+    Ok(Json(settle_mem_read("memory.list_channel_topics", outcome)?).into_response())
+}
+
+/// `GET /v1/workspaces/{ws}/memory/topics` — readable memory topics grouped by channel (10b H14).
+///
+/// Only channels with at least one readable topic appear; hidden or zero-topic channels are absent.
+pub async fn list_workspace_topics(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    Path(workspace): Path<String>,
+    Query(query): Query<ListTopicsQuery>,
+) -> Result<Response, ApiError> {
+    if !state.memory_topic_read_enabled {
+        return Ok(StatusCode::NOT_FOUND.into_response());
+    }
+    require_human(&principal, HUMAN_ONLY)?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let before = match trimmed(&query.cursor) {
+        Some(raw) => Some(parse_topic_cursor(raw)?),
+        None => None,
+    };
+    let requested = query.limit.as_deref().and_then(|raw| raw.parse().ok());
+    let limit = clamp_mem_topic_limit(requested);
+    let member_id = principal.member_id;
+
+    let outcome: DbRejectable<WorkspaceTopicListResponse> =
+        memory_tenant_tx(&state.pool, workspace_id, member_id, move |conn| {
+            Box::pin(async move {
+                if let Err(rejection) = require_live_human(conn, workspace_id, member_id).await? {
+                    return Ok(Err(rejection));
+                }
+                let mut rows = list_topics_in_tx(
+                    conn,
+                    &TopicListFilter {
+                        channel_id: None,
+                        before,
+                        limit: limit + 1,
+                    },
+                )
+                .await?;
+                let next_cursor = if rows.len() as i64 > limit {
+                    rows.pop();
+                    rows.last().map(topic_cursor)
+                } else {
+                    None
+                };
+                Ok(Ok(WorkspaceTopicListResponse {
+                    channels: group_topics_by_channel(&rows),
+                    next_cursor,
+                }))
+            })
+        })
+        .await;
+
+    Ok(Json(settle_mem_read("memory.list_workspace_topics", outcome)?).into_response())
+}
+
+/// `GET /v1/workspaces/{ws}/memory/topics/{id}` — one topic with all four permission-checked fields.
+///
+/// Hidden topics (revoked access, deleted name creator, 0 visible items, guest floor, foreign
+/// workspace) and nonexistent ids answer the exact same 404 byte for byte.
+pub async fn get_topic(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    Path((workspace, topic)): Path<(String, String)>,
+) -> Result<Response, ApiError> {
+    if !state.memory_topic_read_enabled {
+        return Ok(StatusCode::NOT_FOUND.into_response());
+    }
+    require_human(&principal, HUMAN_ONLY)?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let topic_id = path_uuid(&topic, "invalid topic id")?;
+    let member_id = principal.member_id;
+
+    let outcome: DbRejectable<TopicDetailResponse> =
+        memory_tenant_tx(&state.pool, workspace_id, member_id, move |conn| {
+            Box::pin(async move {
+                if let Err(rejection) = require_live_human(conn, workspace_id, member_id).await? {
+                    return Ok(Err(rejection));
+                }
+                let Some(found) = get_topic_in_tx(conn, topic_id).await? else {
+                    return Ok(Err(ApiError::not_found(TOPIC_NOT_FOUND)));
+                };
+                Ok(Ok(TopicDetailResponse {
+                    topic: topic_dto(&found),
+                }))
+            })
+        })
+        .await;
+
+    Ok(Json(settle_mem_read("memory.get_topic", outcome)?).into_response())
+}
+
+/// `GET /v1/workspaces/{ws}/memory/topics/{id}/evidence` — re-check and open live evidence links
+/// for a topic (optionally narrowed to one `itemId` / `messageId` reference).
+///
+/// Re-applies the full DB judgment on every open: revoked access, edited/deleted source message,
+/// forgotten item, or nonexistent topic/reference all answer the exact same 404 byte for byte.
+pub async fn get_topic_evidence(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    Path((workspace, topic)): Path<(String, String)>,
+    Query(query): Query<TopicEvidenceQuery>,
+) -> Result<Response, ApiError> {
+    if !state.memory_topic_read_enabled {
+        return Ok(StatusCode::NOT_FOUND.into_response());
+    }
+    require_human(&principal, HUMAN_ONLY)?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let topic_id = path_uuid(&topic, "invalid topic id")?;
+    let item_id = match trimmed(&query.item_id) {
+        Some(raw) => Some(path_uuid(raw, "invalid item id")?),
+        None => None,
+    };
+    let message_id = match trimmed(&query.message_id) {
+        Some(raw) => Some(path_uuid(raw, "invalid message id")?),
+        None => None,
+    };
+    let member_id = principal.member_id;
+
+    let outcome: DbRejectable<TopicEvidenceResponse> =
+        memory_tenant_tx(&state.pool, workspace_id, member_id, move |conn| {
+            Box::pin(async move {
+                if let Err(rejection) = require_live_human(conn, workspace_id, member_id).await? {
+                    return Ok(Err(rejection));
+                }
+                let evidence =
+                    open_topic_evidence_in_tx(conn, topic_id, item_id, message_id).await?;
+                if evidence.is_empty() {
+                    return Ok(Err(ApiError::not_found(TOPIC_NOT_FOUND)));
+                }
+                Ok(Ok(TopicEvidenceResponse {
+                    evidence: evidence.iter().map(topic_evidence_dto).collect(),
+                }))
+            })
+        })
+        .await;
+
+    Ok(Json(settle_mem_read("memory.get_topic_evidence", outcome)?).into_response())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2299,5 +2666,284 @@ mod tests {
             (guest.name.as_str(), guest.host.as_deref()),
             ("OpenAI", Some("api.openai.com"))
         );
+    }
+
+    // ---- topic reads (#6504) ---------------------------------------------------------
+
+    fn topic_lazy_state(enabled: bool) -> AppState {
+        let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://unused:unused@127.0.0.1:1/unused")
+            .expect("lazy pool never dials");
+        AppState::new(
+            pool,
+            "test-secret".to_string(),
+            "ws://127.0.0.1:8000/connection/websocket".to_string(),
+        )
+        .with_memory_topic_read_enabled(enabled)
+    }
+
+    fn topic_principal(kind: momo_auth::PrincipalKind) -> Principal {
+        Principal {
+            workspace_id: Uuid::from_u128(2),
+            member_id: Uuid::from_u128(3),
+            token_id: Some(Uuid::from_u128(99)),
+            scopes: vec![],
+            kind,
+        }
+    }
+
+    #[test]
+    fn topic_cursor_round_trips_and_rejects_garbage() {
+        let id = Uuid::new_v4();
+        let (at, parsed) = parse_topic_cursor(&format!("1700000000123456.{id}")).unwrap();
+        assert_eq!(parsed, id);
+        assert_eq!(at.timestamp_micros(), 1_700_000_000_123_456);
+        for bad in ["", "1", "x.y", "1700000000123456.not-a-uuid", "..", ".x"] {
+            assert!(parse_topic_cursor(bad).is_err(), "{bad:?} must be refused");
+        }
+    }
+
+    #[tokio::test]
+    async fn topic_handlers_return_empty_404_when_switch_is_off() {
+        let ws = Uuid::from_u128(2).to_string();
+        let ch = Uuid::from_u128(1).to_string();
+        let topic_id = Uuid::from_u128(9).to_string();
+        let state = topic_lazy_state(false);
+        let human = topic_principal(momo_auth::PrincipalKind::Human);
+
+        let r1 = list_channel_topics(
+            State(state.clone()),
+            Extension(human.clone()),
+            Path((ws.clone(), ch)),
+            Query(ListTopicsQuery::default()),
+        )
+        .await
+        .expect("switch off answers 404");
+        assert_eq!(r1.status(), StatusCode::NOT_FOUND);
+
+        let r2 = list_workspace_topics(
+            State(state.clone()),
+            Extension(human.clone()),
+            Path(ws.clone()),
+            Query(ListTopicsQuery::default()),
+        )
+        .await
+        .expect("switch off answers 404");
+        assert_eq!(r2.status(), StatusCode::NOT_FOUND);
+
+        let r3 = get_topic(
+            State(state.clone()),
+            Extension(human.clone()),
+            Path((ws.clone(), topic_id.clone())),
+        )
+        .await
+        .expect("switch off answers 404");
+        assert_eq!(r3.status(), StatusCode::NOT_FOUND);
+
+        let r4 = get_topic_evidence(
+            State(state),
+            Extension(human),
+            Path((ws, topic_id)),
+            Query(TopicEvidenceQuery::default()),
+        )
+        .await
+        .expect("switch off answers 404");
+        assert_eq!(r4.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn topic_handlers_refuse_non_human_principals_with_403() {
+        let ws = Uuid::from_u128(2).to_string();
+        let ch = Uuid::from_u128(1).to_string();
+        let topic_id = Uuid::from_u128(9).to_string();
+        let state = topic_lazy_state(true);
+
+        for kind in [
+            momo_auth::PrincipalKind::Agent,
+            momo_auth::PrincipalKind::WorkHost,
+        ] {
+            let p = topic_principal(kind);
+            let e1 = list_channel_topics(
+                State(state.clone()),
+                Extension(p.clone()),
+                Path((ws.clone(), ch.clone())),
+                Query(ListTopicsQuery::default()),
+            )
+            .await
+            .expect_err("non-human list_channel_topics must fail");
+            assert_eq!(e1.status, StatusCode::FORBIDDEN, "{kind:?}");
+
+            let e2 = list_workspace_topics(
+                State(state.clone()),
+                Extension(p.clone()),
+                Path(ws.clone()),
+                Query(ListTopicsQuery::default()),
+            )
+            .await
+            .expect_err("non-human list_workspace_topics must fail");
+            assert_eq!(e2.status, StatusCode::FORBIDDEN, "{kind:?}");
+
+            let e3 = get_topic(
+                State(state.clone()),
+                Extension(p.clone()),
+                Path((ws.clone(), topic_id.clone())),
+            )
+            .await
+            .expect_err("non-human get_topic must fail");
+            assert_eq!(e3.status, StatusCode::FORBIDDEN, "{kind:?}");
+
+            let e4 = get_topic_evidence(
+                State(state.clone()),
+                Extension(p),
+                Path((ws.clone(), topic_id.clone())),
+                Query(TopicEvidenceQuery::default()),
+            )
+            .await
+            .expect_err("non-human get_topic_evidence must fail");
+            assert_eq!(e4.status, StatusCode::FORBIDDEN, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn topic_routes_are_absent_from_agent_and_work_host_allowlists() {
+        let ws = Uuid::from_u128(2);
+        let ch = Uuid::from_u128(1);
+        let topic = Uuid::from_u128(9);
+        for path in [
+            format!("/v1/workspaces/{ws}/channels/{ch}/memory/topics"),
+            format!("/v1/workspaces/{ws}/memory/topics"),
+            format!("/v1/workspaces/{ws}/memory/topics/{topic}"),
+            format!("/v1/workspaces/{ws}/memory/topics/{topic}/evidence"),
+        ] {
+            assert_eq!(
+                momo_auth::required_agent_scope("GET", &path),
+                None,
+                "{path}"
+            );
+            assert!(
+                !crate::work_host_auth::is_allowed_signed_path(&axum::http::Method::GET, &path),
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
+    fn topic_dtos_carry_no_hidden_or_total_count_keys_and_omit_empty_summary() {
+        let now = chrono::Utc::now();
+        let row = MemTopicRead {
+            topic_id: Uuid::from_u128(10),
+            channel_id: Uuid::from_u128(1),
+            parent_id: None,
+            depth: 0,
+            label: "배포".to_string(),
+            path: vec!["배포".to_string()],
+            item_count: 2,
+            summary: None,
+            summary_created_at: None,
+            latest_item_at: now,
+            evidence: vec![MemTopicEvidenceRef {
+                item_id: Uuid::from_u128(20),
+                message_id: Uuid::from_u128(30),
+                channel_id: Uuid::from_u128(1),
+                seq: 5,
+            }],
+        };
+        let list_val = serde_json::to_value(ChannelTopicListResponse {
+            topics: vec![topic_dto(&row)],
+            next_cursor: None,
+        })
+        .expect("serialize channel list");
+        let ws_val = serde_json::to_value(WorkspaceTopicListResponse {
+            channels: group_topics_by_channel(std::slice::from_ref(&row)),
+            next_cursor: None,
+        })
+        .expect("serialize workspace list");
+        let empty_ch = serde_json::to_string(&ChannelTopicListResponse {
+            topics: vec![],
+            next_cursor: None,
+        })
+        .expect("serialize empty channel");
+        assert_eq!(empty_ch, r#"{"topics":[]}"#);
+        let empty_ws = serde_json::to_string(&WorkspaceTopicListResponse {
+            channels: vec![],
+            next_cursor: None,
+        })
+        .expect("serialize empty workspace");
+        assert_eq!(empty_ws, r#"{"channels":[]}"#);
+
+        let topic_obj = list_val["topics"][0].as_object().expect("topic object");
+        assert!(topic_obj.get("summary").is_none());
+        assert!(topic_obj.get("summaryCreatedAtMs").is_none());
+        for serialized in [list_val.to_string(), ws_val.to_string()] {
+            for forbidden in [
+                "hidden",
+                "withheld",
+                "totalCount",
+                "totalTopics",
+                "totalChannels",
+                "omitted",
+                "filtered",
+            ] {
+                assert!(
+                    !serialized.contains(forbidden),
+                    "forbidden key {forbidden} appeared in {serialized}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn group_topics_by_channel_preserves_order_and_never_emits_empty_channels() {
+        let now = chrono::Utc::now();
+        let ch_a = Uuid::from_u128(101);
+        let ch_b = Uuid::from_u128(102);
+        let mk = |id: u128, ch: Uuid| MemTopicRead {
+            topic_id: Uuid::from_u128(id),
+            channel_id: ch,
+            parent_id: None,
+            depth: 0,
+            label: format!("t{id}"),
+            path: vec![format!("t{id}")],
+            item_count: 1,
+            summary: None,
+            summary_created_at: None,
+            latest_item_at: now,
+            evidence: vec![],
+        };
+        let grouped = group_topics_by_channel(&[mk(1, ch_a), mk(2, ch_b), mk(3, ch_a)]);
+        assert_eq!(grouped.len(), 2);
+        assert_eq!(grouped[0].channel_id, ch_a.to_string());
+        assert_eq!(grouped[0].topics.len(), 2);
+        assert_eq!(grouped[1].channel_id, ch_b.to_string());
+        assert_eq!(grouped[1].topics.len(), 1);
+        assert!(group_topics_by_channel(&[]).is_empty());
+    }
+
+    #[test]
+    fn openapi_declares_memory_topic_routes_and_schemas() {
+        let spec = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../docs/api/openapi.yaml"
+        ))
+        .expect("read docs/api/openapi.yaml");
+        for needle in [
+            "/v1/workspaces/{workspaceId}/channels/{channelId}/memory/topics:",
+            "operationId: listChannelMemoryTopics",
+            "/v1/workspaces/{workspaceId}/memory/topics:",
+            "operationId: listWorkspaceMemoryTopics",
+            "/v1/workspaces/{workspaceId}/memory/topics/{topicId}:",
+            "operationId: getMemoryTopic",
+            "/v1/workspaces/{workspaceId}/memory/topics/{topicId}/evidence:",
+            "operationId: getMemoryTopicEvidence",
+            "MemoryTopicId:",
+            "MemoryTopicEvidenceRef:",
+            "MemoryTopic:",
+            "ChannelMemoryTopicListResponse:",
+            "WorkspaceMemoryTopicListResponse:",
+            "MemoryTopicDetailResponse:",
+            "MemoryTopicEvidenceResponse:",
+        ] {
+            assert!(spec.contains(needle), "openapi.yaml missing {needle}");
+        }
     }
 }
