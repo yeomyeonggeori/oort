@@ -3,5 +3,7 @@
   "app.shortcutHelp.empty": "맞는 단축키가 없어요",
   "app.shortcutHelp.resultCount": "단축키 {count, number}개",
   "app.shortcutHelp.change": "단축키 바꾸기",
-  "app.shortcutHelp.reopenHint": "{key}로 다시 열 수 있어요"
+  "app.shortcutHelp.reopenHint": "{key}로 다시 열 수 있어요",
+  "app.runtimeBadge.desktopTitle": "oort 데스크탑 앱(Tauri 셸)에서 실행 중",
+  "app.runtimeBadge.webTitle": "브라우저 탭에서 실행 중"
 }

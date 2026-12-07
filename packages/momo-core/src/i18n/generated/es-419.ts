@@ -44,6 +44,18 @@ export const catalog: MessageCatalog = {
       "value": "Resumen"
     }
   ],
+  "app.runtimeBadge.desktopTitle": [
+    {
+      "type": 0,
+      "value": "Ejecutándose en la app de escritorio de oort (shell Tauri)"
+    }
+  ],
+  "app.runtimeBadge.webTitle": [
+    {
+      "type": 0,
+      "value": "Ejecutándose en una pestaña del navegador"
+    }
+  ],
   "app.shortcutHelp.empty": [
     {
       "type": 0,
@@ -82,16 +94,28 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "auth.field.optionalMarker": [
+    {
+      "type": 0,
+      "value": " (opcional)"
+    }
+  ],
   "auth.signIn.defaultWorkspaceHint": [
     {
       "type": 0,
-      "value": "Ingresa el nombre o el ID del espacio de trabajo. Déjalo vacío para conectarte al espacio predeterminado."
+      "value": "Déjalo vacío para entrar al espacio de trabajo predeterminado de este servidor."
     }
   ],
   "auth.signIn.invalidCredentials": [
     {
       "type": 0,
       "value": "El correo, la contraseña o el espacio de trabajo no coinciden."
+    }
+  ],
+  "auth.signIn.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "Iniciar sesión en otro espacio de trabajo"
     }
   ],
   "auth.signIn.tooManyAttempts": [
@@ -103,13 +127,23 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceId": [
     {
       "type": 0,
-      "value": "Nombre o ID del espacio de trabajo"
+      "value": "Espacio de trabajo"
     }
   ],
   "auth.signIn.workspaceIdFormat": [
     {
       "type": 0,
       "value": "No es un nombre ni un ID de espacio de trabajo válido. Déjalo vacío para conectarte al espacio predeterminado."
+    }
+  ],
+  "auth.signIn.workspaceNameHint": [
+    {
+      "type": 0,
+      "value": "Es el nombre en inglés elegido al crearlo. "
+    },
+    {
+      "type": 1,
+      "value": "defaultHint"
     }
   ],
   "auth.signIn.workspacePlaceholder": [
@@ -1262,12 +1296,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Requiere atención"
-    }
-  ],
-  "connect.phoneSignIn.otherWorkspace": [
-    {
-      "type": 0,
-      "value": "Otro espacio de trabajo"
     }
   ],
   "directory.lifecycle.suspendHint": [

@@ -1,4 +1,6 @@
 {
   "app.shortcutHelp.empty": "Aucun raccourci correspondant",
-  "app.shortcutHelp.resultCount": "{count, plural, one {# raccourci} other {# raccourcis}}"
+  "app.shortcutHelp.resultCount": "{count, plural, one {# raccourci} other {# raccourcis}}",
+  "app.runtimeBadge.desktopTitle": "Exécuté dans l'application de bureau oort (shell Tauri)",
+  "app.runtimeBadge.webTitle": "Exécuté dans un onglet du navigateur"
 }

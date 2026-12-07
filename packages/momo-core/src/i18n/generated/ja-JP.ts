@@ -44,6 +44,18 @@ export const catalog: MessageCatalog = {
       "value": "概要"
     }
   ],
+  "app.runtimeBadge.desktopTitle": [
+    {
+      "type": 0,
+      "value": "oort デスクトップアプリ（Tauri シェル）で実行中"
+    }
+  ],
+  "app.runtimeBadge.webTitle": [
+    {
+      "type": 0,
+      "value": "ブラウザーのタブで実行中"
+    }
+  ],
   "app.shortcutHelp.empty": [
     {
       "type": 0,
@@ -65,16 +77,28 @@ export const catalog: MessageCatalog = {
       "value": "件"
     }
   ],
+  "auth.field.optionalMarker": [
+    {
+      "type": 0,
+      "value": " (任意)"
+    }
+  ],
   "auth.signIn.defaultWorkspaceHint": [
     {
       "type": 0,
-      "value": "ワークスペース名またはIDを入力します。空のままにすると既定のワークスペースに接続します。"
+      "value": "空のままにすると、このサーバーの既定のワークスペースに入ります。"
     }
   ],
   "auth.signIn.invalidCredentials": [
     {
       "type": 0,
       "value": "メールアドレス、パスワード、またはワークスペースが一致しません。"
+    }
+  ],
+  "auth.signIn.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "別のワークスペースにサインイン"
     }
   ],
   "auth.signIn.tooManyAttempts": [
@@ -86,13 +110,23 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceId": [
     {
       "type": 0,
-      "value": "ワークスペース名またはID"
+      "value": "ワークスペース"
     }
   ],
   "auth.signIn.workspaceIdFormat": [
     {
       "type": 0,
       "value": "ワークスペース名またはIDの形式ではありません。空のままにすると既定のワークスペースに接続します。"
+    }
+  ],
+  "auth.signIn.workspaceNameHint": [
+    {
+      "type": 0,
+      "value": "作成時に決めた英字名です。"
+    },
+    {
+      "type": 1,
+      "value": "defaultHint"
     }
   ],
   "auth.signIn.workspacePlaceholder": [
@@ -1162,12 +1196,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "確認が必要"
-    }
-  ],
-  "connect.phoneSignIn.otherWorkspace": [
-    {
-      "type": 0,
-      "value": "別のワークスペース"
     }
   ],
   "directory.lifecycle.suspendHint": [

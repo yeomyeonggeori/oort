@@ -1,4 +1,6 @@
 {
   "app.shortcutHelp.empty": "一致するショートカットがありません",
-  "app.shortcutHelp.resultCount": "ショートカット {count, number}件"
+  "app.shortcutHelp.resultCount": "ショートカット {count, number}件",
+  "app.runtimeBadge.desktopTitle": "oort デスクトップアプリ（Tauri シェル）で実行中",
+  "app.runtimeBadge.webTitle": "ブラウザーのタブで実行中"
 }

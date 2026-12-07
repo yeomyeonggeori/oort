@@ -110,6 +110,18 @@ export const catalog: MessageCatalog = {
       "value": "개요"
     }
   ],
+  "app.runtimeBadge.desktopTitle": [
+    {
+      "type": 0,
+      "value": "oort 데스크탑 앱(Tauri 셸)에서 실행 중"
+    }
+  ],
+  "app.runtimeBadge.webTitle": [
+    {
+      "type": 0,
+      "value": "브라우저 탭에서 실행 중"
+    }
+  ],
   "app.shortcutHelp.change": [
     {
       "type": 0,
@@ -4052,7 +4064,7 @@ export const catalog: MessageCatalog = {
   "auth.signIn.defaultWorkspaceHint": [
     {
       "type": 0,
-      "value": "워크스페이스 이름 또는 ID를 넣어요. 비워 두면 기본 워크스페이스로 연결해요."
+      "value": "비워 두면 이 서버의 기본 워크스페이스로 들어가요."
     }
   ],
   "auth.signIn.invalidCredentials": [
@@ -4071,16 +4083,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "다른 워크스페이스로 로그인"
-    }
-  ],
-  "auth.signIn.passwordRetry": [
-    {
-      "type": 1,
-      "value": "reason"
-    },
-    {
-      "type": 0,
-      "value": " 비밀번호를 다시 넣고 들어가기를 누르세요."
     }
   ],
   "auth.signIn.submit": [
@@ -4138,7 +4140,7 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceId": [
     {
       "type": 0,
-      "value": "워크스페이스 이름 또는 ID"
+      "value": "워크스페이스"
     }
   ],
   "auth.signIn.workspaceIdFormat": [
@@ -4151,6 +4153,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이 화면을 벗어나면 ID를 다시 볼 수 없으니 지금 복사해 두세요."
+    }
+  ],
+  "auth.signIn.workspaceNameHint": [
+    {
+      "type": 0,
+      "value": "만들 때 정한 영문 이름이에요. "
+    },
+    {
+      "type": 1,
+      "value": "defaultHint"
     }
   ],
   "auth.signIn.workspacePlaceholder": [
@@ -9638,12 +9650,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "팀 서버 주소로 로그인해요."
-    }
-  ],
-  "connect.phoneSignIn.otherWorkspace": [
-    {
-      "type": 0,
-      "value": "다른 워크스페이스"
     }
   ],
   "connect.phoneSignIn.requestAddress": [

@@ -110,6 +110,18 @@ export const catalog: MessageCatalog = {
       "value": "Overview"
     }
   ],
+  "app.runtimeBadge.desktopTitle": [
+    {
+      "type": 0,
+      "value": "Running in the oort desktop app (Tauri shell)"
+    }
+  ],
+  "app.runtimeBadge.webTitle": [
+    {
+      "type": 0,
+      "value": "Running in a browser tab"
+    }
+  ],
   "app.shortcutHelp.change": [
     {
       "type": 0,
@@ -4566,7 +4578,7 @@ export const catalog: MessageCatalog = {
   "auth.signIn.defaultWorkspaceHint": [
     {
       "type": 0,
-      "value": "Enter a workspace name or ID. Leave this blank to connect to the default workspace."
+      "value": "Leave this blank to sign in to this server's default workspace."
     }
   ],
   "auth.signIn.invalidCredentials": [
@@ -4585,16 +4597,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Sign in to another workspace"
-    }
-  ],
-  "auth.signIn.passwordRetry": [
-    {
-      "type": 1,
-      "value": "reason"
-    },
-    {
-      "type": 0,
-      "value": " Enter your password again and select Sign in."
     }
   ],
   "auth.signIn.submit": [
@@ -4652,7 +4654,7 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceId": [
     {
       "type": 0,
-      "value": "Workspace name or ID"
+      "value": "Workspace"
     }
   ],
   "auth.signIn.workspaceIdFormat": [
@@ -4665,6 +4667,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Copy the ID now. You won't be able to see it again after leaving this screen."
+    }
+  ],
+  "auth.signIn.workspaceNameHint": [
+    {
+      "type": 0,
+      "value": "The English name set when creating it. "
+    },
+    {
+      "type": 1,
+      "value": "defaultHint"
     }
   ],
   "auth.signIn.workspacePlaceholder": [
@@ -10963,12 +10975,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Sign in with your team’s server address."
-    }
-  ],
-  "connect.phoneSignIn.otherWorkspace": [
-    {
-      "type": 0,
-      "value": "Another workspace"
     }
   ],
   "connect.phoneSignIn.requestAddress": [
