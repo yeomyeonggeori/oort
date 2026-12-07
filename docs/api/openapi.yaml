@@ -6579,7 +6579,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: Channel name already exists.
+          description: >
+            A live non-DM channel already holds the same ADR-0225 folded name
+            (no `error.code`), or the folded name is the locked `general`
+            channel (`error.code` `general_channel_locked`, ADR-0225 D10 —
+            archiving `general` does not free the name for another channel).
           content:
             application/json:
               schema:
@@ -6704,8 +6708,9 @@ paths:
         sending the value the channel already has is a 200 and writes nothing.
 
 
-        A name that already belongs to a live channel
-        (case-insensitive, any non-DM kind) is a 409. `general` is locked in both
+        A name that folds (ADR-0225 D3) to an existing live non-DM channel's
+        folded name (including legacy uppercase, padded, fullwidth, or
+        decomposed spellings) is a 409. `general` is locked in both
         directions: renaming it, or renaming another channel to it, is a 409
         with `error.code` `general_channel_locked`. Sending the name the channel
         already has is a 200 and writes nothing. A rename writes the audit
@@ -6876,22 +6881,28 @@ paths:
 
 
         Same full-human-session, role, DM/group-DM and private-channel
-        visibility rules as `archiveChannel`. If no live non-DM channel holds
-        the stored name, omitting the body or `name` restores the channel with
-        its original name. If another live non-DM channel holds the name,
-        calling without a non-conflicting `name` answers 409 with `error.code`
-        `channel_name_conflict` without modifying the live channel. Supplying
-        `name` runs the ADR-0225 channel name normalization and rules and
-        enforces the bidirectional `general` lock: another channel taking
-        `general` always answers 409 `general_channel_locked`; restoring an
-        archived `general` (or legacy uppercase, padded, or fullwidth spelling)
-        with the same folded name `"general"` is allowed through to live-name
-        uniqueness; renaming an archived `general` (or legacy spelling) to
-        another name answers 409 `general_channel_locked` unless another live
-        non-DM channel already holds its stored name or `general`, so archived
-        legacy `general` channels are never trapped. Concurrent unarchives
-        racing for the same name are serialised by the unique index so at most
-        one succeeds. Calling unarchive on a live
+        visibility rules as `archiveChannel` (a private channel auto-archived
+        with zero active members has no seated caller and answers 404 under
+        current ADR-0229 R19). Live-name uniqueness compares ADR-0225 folded
+        names across create, rename, and unarchive (equating legacy uppercase,
+        padded, fullwidth, inner-space, and decomposed spellings). If no live
+        non-DM channel holds the same folded name, omitting the body or `name`
+        restores the channel with its original name. If another live non-DM
+        channel holds the same folded name, calling without a non-conflicting
+        `name` answers 409 with `error.code` `channel_name_conflict` without
+        modifying the live channel. Supplying `name` runs the ADR-0225 channel
+        name normalization and rules and enforces the bidirectional `general`
+        lock: another channel taking `general` always answers 409
+        `general_channel_locked`; restoring an archived `general` (or legacy
+        uppercase, padded, or fullwidth spelling) with the same folded name
+        `"general"` is allowed through to live-name uniqueness; renaming an
+        archived `general` (or legacy spelling) to another name answers 409
+        `general_channel_locked` unless another live non-DM channel already
+        holds a name folding to `general` (plain `"general"` or a live legacy
+        spelling), so archived legacy `general` channels are never trapped.
+        Concurrent create, rename, and unarchive requests racing for the same
+        folded name are serialised per workspace so at most one succeeds.
+        Calling unarchive on a live
         (non-archived) channel answers 409 with `error.code`
         `channel_not_archived` with zero state changes and zero audit rows. Each
         restore writes one audit record `channel.unarchived`
@@ -19991,16 +20002,20 @@ components:
                 (`browseListed` on a channel that is not a live public channel),
                 `channel_not_defaultable` (`isDefault` on one) and
                 `last_default_channel` (it would turn off the last live default
-                channel); ADR-0229 D1-8 · R19 (channel archive/unarchive,
+                channel); ADR-0225 D10 (channel create, `POST
+                …/workspaces/{workspaceId}/channels`): 409
+                `general_channel_locked` (when no live `general` exists, a new
+                channel cannot take the `general` name); ADR-0229 D1-8 · R19
+                (channel archive/unarchive,
                 `POST …/channels/{channelId}/archive`,
                 `POST …/channels/{channelId}/unarchive`): 409
                 `default_channel_not_archivable` (a live default channel cannot
                 be archived), `channel_not_archived` (unarchive target is not
-                archived), `channel_name_conflict` (target or requested name
-                collides with a live channel) and `general_channel_locked`
+                archived), `channel_name_conflict` (target or requested folded
+                name collides with a live channel) and `general_channel_locked`
                 (supplying `name` attempts to take `general` from another
-                channel or rename `general` away when no live channel blocks
-                it); ADR-0215 D2 (#4593, the
+                channel or rename `general` away when no live channel folding to
+                `general` blocks it); ADR-0215 D2 (#4593, the
                 password a person is choosing: `POST /v1/join`, `POST /v1/claim`,
                 `PATCH …/members/me/password`): 400 `password_too_short` (fewer
                 than 10 characters), `password_too_long` (more than 72 bytes of
