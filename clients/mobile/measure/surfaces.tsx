@@ -42,12 +42,12 @@ import {
   withLatinWordBreaks,
 } from '../src/features/conversation/Composer';
 import {conversationFloor as conversationFloorColor} from '../src/features/conversation/bubble';
-import {CONV, composerTextColumn} from '../src/features/conversation/convDesign';
+import {composerTextColumn} from '../src/features/conversation/convDesign';
 import {saveDraft} from '../src/features/conversation/drafts';
 import {CLAUDE_SUBSCRIPTION_AGENT_PAUSED} from '@momo/core/features/ai/aiHubModel';
 import {MessageActionSheet} from '../src/features/conversation/MessageActionSheet';
 import {PinListPanel} from '../src/features/conversation/PinListPanel';
-import {TypingBar} from '../src/features/conversation/TypingBar';
+import {conversationTailHeight, TypingBar} from '../src/features/conversation/TypingBar';
 import {MessageBody} from '../src/features/conversation/MessageBody';
 import {MessageEditorSheet} from '../src/features/conversation/MessageEditorSheet';
 import {
@@ -2180,6 +2180,7 @@ function approvalCardMessage(over: Record<string, unknown> = {}): Message {
 
 export function Surface({name}: {name: string}): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const {fontScale} = useWindowDimensions();
   // 이슈 #1112 — 고정 여부만 다른 두 시트. 낱말이 상태를 따라 뒤집히는 것을 한
   // 프레임 안에서 비교하려고 인자를 받는다.
   const pinSheet = (pinned: boolean) => (
@@ -4566,8 +4567,8 @@ export function Surface({name}: {name: string}): React.JSX.Element {
                 channelKind="public"
                 myMemberId={SELF}
                 nowMs={NOW + 900_000}
-                // 대화 화면과 같은 꼬리(#6149) — 목록 꼬리 12 + 「작성 중」 띠는 목록 칸 아래 끝 겹침.
-                tailGap={CONV.conversationTail}
+                // 대화 화면과 같은 꼬리(#6149 · #6506 · #6560) — 배율 1 이하 12, 큰 글자에서는 늘어난 글줄만큼 자란다.
+                tailGap={conversationTailHeight(fontScale)}
                 bottomOverlay={<TypingBar parts={typingLineParts(MEASURE_FORMAT_MESSAGE, ['박서연'], PHONE_TYPING_KEYS)} />}
               />
             }

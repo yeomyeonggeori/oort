@@ -5,8 +5,10 @@ import { resolve } from "node:path";
 import { act, createElement, useState, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { formatCalendarTimeSlot } from "@momo/core/lib/calendar";
+import { scheduleGate } from "@momo/core/features/scheduled/gate";
+import { formatScheduledClock, scheduledPresets, scheduledZoneLine } from "@momo/core/features/scheduled/presets";
 import { ScheduleDialog, type ScheduleDialogProps } from "./ScheduleDialog";
+import { ScheduleSendMenu } from "./ScheduleSendMenu";
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocale } from "@/testing/koLocale";
@@ -35,8 +37,15 @@ const CATALOGS: Record<SupportedLocale, MessageCatalog> = {
   "fr-FR": frCatalog,
 };
 
-function testAppLocale(localeId: SupportedLocale): AppLocale {
-  const context = resolveLocaleContext(localeId, { languages: [localeId], timeZone: "Asia/Seoul" });
+function testAppLocale(
+  localeId: SupportedLocale,
+  hourCycle?: "h11" | "h12" | "h23" | "h24"
+): AppLocale {
+  const context = resolveLocaleContext(localeId, {
+    languages: [localeId],
+    timeZone: "Asia/Seoul",
+    ...(hourCycle === undefined ? {} : { hourCycle }),
+  });
   const service = createLocaleService({ ...context, catalog: CATALOGS[localeId], fallbackCatalog: enCatalog });
   const snapshot = { preference: localeId, context: service.context, status: "ready" as const, hasError: false, needsReload: false };
   return {
@@ -65,7 +74,7 @@ beforeAll(async () => {
 });
 const withKo = (element: ReactElement) => createElement(LocaleProvider, { locale: koLocale, children: element });
 const koTime = (hour: number, minute: number) =>
-  formatCalendarTimeSlot(hour, minute, koLocale.service.context.formatLocale, koLocale.service.context.hourCycle);
+  formatScheduledClock(koLocale.service, hour, minute);
 
 // =============================================================================
 // 시안 7 D7 · #6492 + ADR-0208 부록 B 1.4·1.9(#4215): 「보낼 시각 고르기」 대화상자.
@@ -198,8 +207,9 @@ describe("처음 값 · 구성 · 빠른 시각 칩 · 굵은 결과 문장", ()
     // H4: 빠른 시각 칩 둘 — 고른 칩은 잉크 채움(bg-primary text-on-primary), 안 고른 칩은 보조 채움.
     const tomorrowChip = need("schedule-dialog-preset-tomorrow");
     const nextMondayChip = need("schedule-dialog-preset-next-monday");
-    expect(textOf("schedule-dialog-preset-tomorrow")).toBe(`내일 ${koTime(9, 0)}`);
-    expect(textOf("schedule-dialog-preset-next-monday")).toBe(`다음 주 월요일 ${koTime(9, 0)}`);
+    expect(koTime(9, 0)).toBe("오전 9:00");
+    expect(textOf("schedule-dialog-preset-tomorrow")).toBe("내일 오전 9:00");
+    expect(textOf("schedule-dialog-preset-next-monday")).toBe("다음 주 월요일 오전 9:00");
     expect(tomorrowChip.getAttribute("aria-pressed")).toBe("true");
     expect(tomorrowChip.className).toContain("bg-primary");
     expect(tomorrowChip.className).toContain("text-on-primary");
@@ -677,5 +687,225 @@ describe("일곱 언어 화면의 예약 대화 상자 결과 문장과 코어 �
       .replace(/\/\/.*$/gm, "");
     expect(codeOnly).not.toMatch(/["'`](?:[^"'`]*(?:오전|오후|오늘|내일|모레|월요일|화요일|수요일|목요일|금요일|토요일|일요일)[^"'`]*)["'`]/);
     expect(codeOnly).not.toMatch(/[가-힣]/);
+  });
+});
+
+describe("한 화면 12시간 · 24시간 일치와 빠른 시각 낭독 이름 일치 (#6539)", () => {
+  const MERIDIEM_12H_RE = /오전|오후|\b(?:AM|PM)\b|a\.m\.|p\.m\.|午前|午後|上午|下午|matin|après-midi/i;
+
+  it("기기가 24시간제인 한국어 화면에서 결과 문장 · 빠른 칩 · 시각 칸 · 시각 목록이 모두 24시간제로 일치한다", async () => {
+    const ko24 = testAppLocale("ko-KR", "h23");
+    host = document.createElement("div");
+    document.body.append(host);
+    mountedRoot = createRoot(host);
+    await act(async () => {
+      mountedRoot?.render(
+        createElement(LocaleProvider, { locale: ko24, children: createElement(ScheduleDialog, propsOf()) })
+      );
+    });
+
+    expect((need("schedule-dialog-time") as HTMLInputElement).value).toBe("09:00");
+    expect(textOf("schedule-dialog-time-option-09:00")).toBe("09:00");
+    expect(textOf("schedule-dialog-time-option-15:30")).toBe("15:30");
+    expect(textOf("schedule-dialog-preset-tomorrow")).toBe("내일 09:00");
+    expect(textOf("schedule-dialog-preset-next-monday")).toBe("다음 주 월요일 09:00");
+    expect(textOf("schedule-dialog-result")).toBe("내일 09:00에 보내요");
+    expect(textOf("schedule-dialog-result")).not.toMatch(/오전|오후/);
+
+    await pickDay("2026-10-26");
+    await click("schedule-dialog-time-option-15:30");
+    expect((need("schedule-dialog-time") as HTMLInputElement).value).toBe("15:30");
+    expect(textOf("schedule-dialog-result")).toBe("10월 26일 (월) 15:30에 보내요");
+    expect(textOf("schedule-dialog-result")).not.toMatch(/오전|오후/);
+  });
+
+  it("일곱 언어 × 12시간 · 24시간 설정에서 예약 대화 상자 안의 결과 문장 · 빠른 칩 · 시각 칸 · 시각 목록에 섞임이 0이다", async () => {
+    for (const localeId of supportedLocales) {
+      for (const hourCycle of ["h12", "h23"] as const) {
+        if (mountedRoot) act(() => mountedRoot?.unmount());
+        mountedRoot = null;
+        host?.remove();
+        host = document.createElement("div");
+        document.body.append(host);
+        mountedRoot = createRoot(host);
+
+        const locale = testAppLocale(localeId, hourCycle);
+        const tag = `${localeId} (${hourCycle})`;
+        await act(async () => {
+          mountedRoot?.render(
+            createElement(LocaleProvider, {
+              locale,
+              children: createElement(ScheduleDialog, propsOf({ placeLabel: "#1", preview: "123" })),
+            })
+          );
+        });
+
+        const expected0900 = formatScheduledClock(locale.service, 9, 0);
+        const expected1530 = formatScheduledClock(locale.service, 15, 30);
+
+        const input0900 = (need("schedule-dialog-time") as HTMLInputElement).value;
+        const option0900 = textOf("schedule-dialog-time-option-09:00");
+        const option1530 = textOf("schedule-dialog-time-option-15:30");
+        const chipTomorrow = textOf("schedule-dialog-preset-tomorrow");
+        const chipNextMonday = textOf("schedule-dialog-preset-next-monday");
+        const result0900 = textOf("schedule-dialog-result");
+
+        expect(input0900, `${tag} input 09:00`).toBe(expected0900);
+        expect(option0900, `${tag} list 09:00`).toBe(expected0900);
+        expect(option1530, `${tag} list 15:30`).toBe(expected1530);
+        expect(chipTomorrow, `${tag} tomorrow chip`).toContain(expected0900);
+        expect(chipNextMonday, `${tag} next-monday chip`).toContain(expected0900);
+        expect(result0900, `${tag} initial result`).toContain(expected0900);
+
+        await pickDay("2026-10-26");
+        await click("schedule-dialog-time-option-15:30");
+        const input1530 = (need("schedule-dialog-time") as HTMLInputElement).value;
+        const result1530 = textOf("schedule-dialog-result");
+
+        expect(input1530, `${tag} input 15:30`).toBe(expected1530);
+        expect(result1530, `${tag} changed result`).toContain(expected1530);
+
+        const allPieces = [input0900, option0900, option1530, chipTomorrow, chipNextMonday, result0900, input1530, result1530];
+        if (hourCycle === "h23") {
+          for (const piece of allPieces) {
+            expect(piece, `${tag} 24h must not mix 12h marker: ${piece}`).not.toMatch(MERIDIEM_12H_RE);
+          }
+          expect(option1530, `${tag} 24h list has 15:30`).toContain("15:30");
+          expect(result1530, `${tag} 24h result has 15:30`).toContain("15:30");
+        } else {
+          for (const piece of [option1530, input1530, result1530]) {
+            expect(piece, `${tag} 12h must not show 15:30: ${piece}`).not.toContain("15:30");
+            expect(piece, `${tag} 12h shows 3:30: ${piece}`).toMatch(/0?3:30/);
+          }
+          if (localeId === "ko-KR") {
+            for (const piece of allPieces) {
+              expect(piece, `${tag} ko-KR 12h no AM/PM: ${piece}`).not.toMatch(/\b(?:AM|PM)\b/);
+            }
+          }
+          if (localeId === "fr-FR") {
+            for (const piece of allPieces) {
+              expect(piece, `${tag} fr-FR 12h no hand-written matin/après-midi: ${piece}`).not.toMatch(/matin|après-midi/i);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("같은 빠른 시각의 낭독 이름(aria-label)이 예약 대화 상자 칩과 보내기 메뉴에서 글자째 같다(해 포함 여부 · 첫 글자)", async () => {
+    const scenes = [
+      { name: "same-year", nowMs: NOW, initialAtMs: TOMORROW_9, expectYear: false },
+      {
+        name: "cross-year",
+        nowMs: new Date("2026-12-31T20:00:00+09:00").getTime(),
+        initialAtMs: new Date("2027-01-01T09:00:00+09:00").getTime(),
+        expectYear: true,
+      },
+    ] as const;
+
+    for (const scene of scenes) {
+      for (const localeId of supportedLocales) {
+        for (const hourCycle of ["h12", "h23"] as const) {
+          if (mountedRoot) act(() => mountedRoot?.unmount());
+          mountedRoot = null;
+          host?.remove();
+          document.body.innerHTML = "";
+          host = document.createElement("div");
+          document.body.append(host);
+          mountedRoot = createRoot(host);
+
+          const locale = testAppLocale(localeId, hourCycle);
+          const presets = scheduledPresets(locale.service, scene.nowMs);
+          const zoneRef = scheduledZoneLine(presets[0]?.atMs ?? scene.nowMs);
+          const zoneLine = locale.service.formatMessage(zoneRef.key, zoneRef.values as never);
+
+          // 1) 예약 대화 상자 칩의 aria-label 수집
+          await act(async () => {
+            mountedRoot?.render(
+              createElement(LocaleProvider, {
+                locale,
+                children: createElement(
+                  ScheduleDialog,
+                  propsOf({ nowMs: scene.nowMs, initialAtMs: scene.initialAtMs })
+                ),
+              })
+            );
+          });
+          const dialogArias = presets.map((preset) =>
+            need(`schedule-dialog-preset-${preset.id}`).getAttribute("aria-label")
+          );
+
+          // 2) 보내기 메뉴 항목의 aria-label 수집
+          act(() => mountedRoot?.unmount());
+          mountedRoot = null;
+          host?.remove();
+          document.body.innerHTML = "";
+          host = document.createElement("div");
+          document.body.append(host);
+          mountedRoot = createRoot(host);
+          await act(async () => {
+            mountedRoot?.render(
+              createElement(LocaleProvider, {
+                locale,
+                children: createElement(ScheduleSendMenu, {
+                  gate: scheduleGate({
+                    offered: true,
+                    offline: false,
+                    schedulerDisabled: false,
+                    text: "hello",
+                    attachments: [],
+                    commandDraft: false,
+                    personalCall: false,
+                    quoting: false,
+                    pendingCount: 0,
+                    routingSet: false,
+                  }),
+                  busy: false,
+                  presets,
+                  zoneLine,
+                  onOpen: () => undefined,
+                  onPickPreset: () => undefined,
+                  onPickCustom: () => undefined,
+                  onBlockedPress: () => undefined,
+                  returnFocus: () => undefined,
+                  blockedTitle: null,
+                  testIdPrefix: "composer",
+                }),
+              })
+            );
+          });
+          await act(async () => {
+            need("composer-schedule-trigger").dispatchEvent(
+              new MouseEvent("pointerdown", { bubbles: true, cancelable: true })
+            );
+          });
+          await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+          });
+          const menuArias = presets.map((preset) =>
+            need(`composer-schedule-preset-${preset.id}`).getAttribute("aria-label")
+          );
+
+          const tag = `${scene.name} ${localeId} (${hourCycle})`;
+          expect(dialogArias, `${tag} dialog vs menu aria`).toEqual(menuArias);
+          for (const aria of dialogArias) {
+            expect(aria, `${tag} non-empty`).toBeTruthy();
+            if (scene.expectYear) {
+              expect(aria, `${tag} cross-year includes 2027`).toContain("2027");
+            } else {
+              expect(aria, `${tag} same-year omits 2026`).not.toContain("2026");
+            }
+          }
+          if (scene.name === "same-year" && localeId === "en-US" && hourCycle === "h12") {
+            expect(dialogArias[0]).toBe("Tomorrow 9:00 AM, Friday, October 23");
+            expect(menuArias[0]).toBe("Tomorrow 9:00 AM, Friday, October 23");
+          }
+          if (scene.name === "same-year" && localeId === "fr-FR" && hourCycle === "h23") {
+            expect(dialogArias[0]).toBe("Demain à 9:00, vendredi 23 octobre");
+            expect(menuArias[0]).toBe("Demain à 9:00, vendredi 23 octobre");
+          }
+        }
+      }
+    }
   });
 });

@@ -17,6 +17,7 @@
   "huddles.control.leave": "허들 나가기",
   "huddles.control.busy": "허들 요청 처리 중",
   "huddles.control.checking": "허들 확인 중",
+  "huddles.control.rechecking": "허들 다시 확인 중",
   "huddles.control.join": "허들 참가",
   "huddles.control.start": "허들 시작",
   "huddles.control.loadFailed": "허들 상태를 불러오지 못했습니다.",

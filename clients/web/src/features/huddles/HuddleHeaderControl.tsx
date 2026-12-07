@@ -150,7 +150,7 @@ function HuddleIconButton({
         }}
         aria-label={label}
         aria-busy={busy || undefined}
-        aria-disabled={disabled || undefined}
+        aria-disabled={blocked || undefined}
         data-testid={testId}
         className={channelHeaderControlClass()}
       >
@@ -268,10 +268,15 @@ export function HuddleHeaderControl({
         </>
       ) : (
         // 준비된 채널(허들 없음)을 다시 읽는 동안에도 같은 34px 테두리 `<button>`과 아이콘 모양을 유지해
-        // 깜빡임 · 2px 자리 밀림 · 키보드 초점 떨어짐을 막고, 누름과 단축키만 조용히 막는다(#6468).
+        // 깜빡임 · 2px 자리 밀림 · 키보드 초점 떨어짐을 막고, 누름과 단축키만 조용히 막는다(#6468 · #6545).
+        // 막힌 동안 가리킴 · 눌림 표시는 `aria-disabled` 변형이 끄고, 툴팁 · 낭독이 「허들 다시 확인 중」 까닭을 전한다.
         <HuddleIconButton
           testId="huddle-start"
-          label={formatMessage("huddles.control.start")}
+          label={formatMessage(
+            huddle.refreshing && huddle.busy !== "start-or-join"
+              ? "huddles.control.rechecking"
+              : "huddles.control.start"
+          )}
           busy={huddle.busy === "start-or-join" || Boolean(huddle.refreshing)}
           disabled={Boolean(huddle.refreshing)}
           onClick={() => void huddle.startOrJoin()}

@@ -29,10 +29,10 @@ export function channelHeaderControlClass(options?: {
   wide?: boolean;
 }) {
   return cn(
-    "flex shrink-0 items-center justify-center rounded-md border press focus-visible:focus-ring",
+    "flex shrink-0 items-center justify-center rounded-md border press focus-visible:focus-ring aria-disabled:cursor-default aria-disabled:active:transform-none",
     options?.wide ? "h-icon-button gap-1 px-2 text-meta" : "size-icon-button",
     options?.pressed
-      ? "border-transparent bg-accent-soft text-signal-text active:bg-surface-pressed"
-      : "border-line text-ink-muted hover:bg-surface-hover active:bg-surface-pressed contrast-more:border-line-strong data-[state=open]:bg-surface-hover data-[state=open]:text-ink"
+      ? "border-transparent bg-accent-soft text-signal-text active:bg-surface-pressed aria-disabled:active:bg-accent-soft"
+      : "border-line text-ink-muted hover:bg-surface-hover active:bg-surface-pressed contrast-more:border-line-strong data-[state=open]:bg-surface-hover data-[state=open]:text-ink aria-disabled:hover:bg-transparent aria-disabled:active:bg-transparent"
   );
 }

@@ -1,4 +1,5 @@
 {
   "huddles.bar.connecting": "Connexion",
-  "huddles.control.live": "En appel"
+  "huddles.control.live": "En appel",
+  "huddles.control.rechecking": "Nouvelle vérification du huddle"
 }
