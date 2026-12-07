@@ -92,6 +92,150 @@ if [ "$((profile_t1_count + 1))" != "$profile_total" ]; then
 fi
 echo "platform stamp drift guard: T2={railway}; T1={$(printf '%s' "$profile_t1" | tr '\n' ' ' | sed 's/ $//; s/ /, /g')} = the server's COMPOSE_STAMPS"
 
+# ---------------------------------------------------------------------------
+# #6564 (ADR-0222 F1 · ADR-0229 D3, 수용 기준 1) — 일감 인계 알림 스위치 이름 드리프트 가드.
+#
+# The server reads `WORK_ITEM_HANDOFF_NOTIFICATIONS_ENV` in
+# `server-rust/bins/momo-server/src/config.rs`. Keep the switch name identical
+# across docs/SELF_HOST.md, docs/SELF_HOST.ko.md, infra/rust/docker-compose.rust.yml
+# (`api.environment` passthrough), scripts/self_host_env.sh (commented hint +
+# validation), scripts/lib/oort_doctor.sh (`env.bool.work_item_handoff`), and
+# the server constant, with negative controls proving a misspelled key fails.
+# ---------------------------------------------------------------------------
+HANDOFF_CONFIG_RS="$ROOT/server-rust/bins/momo-server/src/config.rs"
+if [ ! -f "$HANDOFF_CONFIG_RS" ]; then
+  echo "work-item handoff switch drift guard: $HANDOFF_CONFIG_RS is missing" >&2
+  exit 1
+fi
+
+extract_doc_section_switch_name() {
+  local doc_path="$1" heading_prefix="$2"
+  awk -v prefix="$heading_prefix" '
+    substr($0, 1, 3) == "## " {
+      if (in_section) exit
+      if (index($0, prefix) == 1) in_section = 1
+      next
+    }
+    !in_section { next }
+    {
+      if (match($0, /`MOMO_[A-Z0-9_]+`/)) {
+        print substr($0, RSTART + 1, RLENGTH - 2)
+        exit
+      }
+    }
+  ' "$doc_path"
+}
+
+extract_compose_api_env_lines() {
+  local compose_path="$1"
+  awk '
+    $0 == "services:" { in_services = 1; next }
+    !in_services { next }
+    $0 ~ /^[^ #]/ { exit }
+    $0 == "  api:" { in_api = 1; next }
+    in_api && $0 ~ /^  [^ #]/ { exit }
+    in_api && $0 == "    environment:" { in_env = 1; next }
+    in_env {
+      if ($0 ~ /^    [^ #]/) exit
+      line = $0
+      sub(/^[[:space:]]+/, "", line)
+      sub(/[[:space:]]+$/, "", line)
+      if (line != "" && substr(line, 1, 1) != "#") print line
+    }
+  ' "$compose_path"
+}
+
+check_work_item_handoff_switch_contract() {
+  local en_doc="$1" ko_doc="$2" compose_yml="$3" self_host_sh="$4" doctor_sh="$5" config_rs="$6"
+  local const_count server_name en_name ko_name api_env expected_compose_line compose_matches
+
+  const_count="$(grep -Ec '^[[:space:]]*pub const WORK_ITEM_HANDOFF_NOTIFICATIONS_ENV:[[:space:]]*&str[[:space:]]*=' "$config_rs" || true)"
+  if [ "$const_count" != "1" ]; then
+    echo "work-item handoff switch drift guard: expected 1 WORK_ITEM_HANDOFF_NOTIFICATIONS_ENV definition in $config_rs, got $const_count" >&2
+    return 1
+  fi
+  server_name="$(
+    grep -A 1 -E '^[[:space:]]*pub const WORK_ITEM_HANDOFF_NOTIFICATIONS_ENV:[[:space:]]*&str[[:space:]]*=' "$config_rs" \
+      | awk 'match($0, /"MOMO_[A-Z0-9_]+";/) { print substr($0, RSTART + 1, RLENGTH - 3); exit }'
+  )"
+  if [ -z "$server_name" ]; then
+    echo "work-item handoff switch drift guard: could not read WORK_ITEM_HANDOFF_NOTIFICATIONS_ENV literal from $config_rs" >&2
+    return 1
+  fi
+
+  en_name="$(extract_doc_section_switch_name "$en_doc" "## Work-item handoff notifications")"
+  ko_name="$(extract_doc_section_switch_name "$ko_doc" "## 일감 인계 알림")"
+  if [ -z "$en_name" ] || [ "$en_name" != "$server_name" ]; then
+    echo "work-item handoff switch drift guard: $en_doc switch name '$en_name' != server constant '$server_name'" >&2
+    return 1
+  fi
+  if [ -z "$ko_name" ] || [ "$ko_name" != "$server_name" ]; then
+    echo "work-item handoff switch drift guard: $ko_doc switch name '$ko_name' != server constant '$server_name'" >&2
+    return 1
+  fi
+
+  api_env="$(extract_compose_api_env_lines "$compose_yml")"
+  expected_compose_line="${en_name}: \${${en_name}:-}"
+  compose_matches="$(printf '%s\n' "$api_env" | grep -Fxc -- "$expected_compose_line" || true)"
+  if [ "$compose_matches" != "1" ]; then
+    echo "work-item handoff switch drift guard: $compose_yml api.environment must pass exact line '$expected_compose_line' once (got $compose_matches)" >&2
+    return 1
+  fi
+  if printf '%s\n' "$api_env" | grep -Eq '^MOMO_WORK_ITEM_HANDOFF_TYPO:'; then
+    echo "work-item handoff switch drift guard: unexpected typo key in api.environment" >&2
+    return 1
+  fi
+
+  if ! grep -Fq -- "# ${server_name}=true" "$self_host_sh" \
+    || ! grep -Fq -- "env_key_count ${server_name}" "$self_host_sh" \
+    || ! grep -Fq -- "validate_env_scalar ${server_name}" "$self_host_sh"; then
+    echo "work-item handoff switch drift guard: $self_host_sh must document (commented off) and validate '$server_name'" >&2
+    return 1
+  fi
+
+  if ! grep -Fq -- "oort_doctor_check_true_gate env.bool.work_item_handoff ${server_name}" "$doctor_sh"; then
+    echo "work-item handoff switch drift guard: $doctor_sh must inspect '$server_name' with oort_doctor_check_true_gate" >&2
+    return 1
+  fi
+}
+
+check_work_item_handoff_switch_contract \
+  "$ROOT/docs/SELF_HOST.md" \
+  "$ROOT/docs/SELF_HOST.ko.md" \
+  "$ROOT/infra/rust/docker-compose.rust.yml" \
+  "$ROOT/scripts/self_host_env.sh" \
+  "$ROOT/scripts/lib/oort_doctor.sh" \
+  "$HANDOFF_CONFIG_RS"
+
+# Negative controls: a misspelled switch key in compose or docs must fail.
+handoff_typo_compose="$TMP_ROOT/handoff-typo-compose.yml"
+sed 's/MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED/MOMO_WORK_ITEM_HANDOFF_TYPO/g' \
+  "$ROOT/infra/rust/docker-compose.rust.yml" >"$handoff_typo_compose"
+if check_work_item_handoff_switch_contract \
+  "$ROOT/docs/SELF_HOST.md" \
+  "$ROOT/docs/SELF_HOST.ko.md" \
+  "$handoff_typo_compose" \
+  "$ROOT/scripts/self_host_env.sh" \
+  "$ROOT/scripts/lib/oort_doctor.sh" \
+  "$HANDOFF_CONFIG_RS" 2>/dev/null; then
+  echo "work-item handoff switch drift guard: negative control (misspelled compose key) unexpectedly passed" >&2
+  exit 1
+fi
+handoff_typo_doc="$TMP_ROOT/handoff-typo-doc.md"
+sed 's/MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED/MOMO_WORK_ITEM_HANDOFF_TYPO/g' \
+  "$ROOT/docs/SELF_HOST.ko.md" >"$handoff_typo_doc"
+if check_work_item_handoff_switch_contract \
+  "$ROOT/docs/SELF_HOST.md" \
+  "$handoff_typo_doc" \
+  "$ROOT/infra/rust/docker-compose.rust.yml" \
+  "$ROOT/scripts/self_host_env.sh" \
+  "$ROOT/scripts/lib/oort_doctor.sh" \
+  "$HANDOFF_CONFIG_RS" 2>/dev/null; then
+  echo "work-item handoff switch drift guard: negative control (misspelled doc key) unexpectedly passed" >&2
+  exit 1
+fi
+echo "work-item handoff switch drift guard: docs (en/ko) = compose api = self_host_env.sh = oort_doctor.sh = server config.rs (negative controls RED)"
+
 make_fixture() {
   local name="$1"
   local fixture="$TMP_ROOT/$name"

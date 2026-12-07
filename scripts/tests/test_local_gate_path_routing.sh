@@ -151,6 +151,10 @@ PATH_ROUTING_TABLE=(
   "self-host local-build/published-digest mode contract|scripts/self_host_env.sh|$NEGATIVE_DOC"
   "self-host local-build/published-digest mode contract|scripts/tests/test_self_host_stack_collision_docker.sh|$NEGATIVE_DOC"
   "self-host local-build/published-digest mode contract|server-rust/bins/momo-server/src/host_platform.rs|$NEGATIVE_DOC"
+  "self-host local-build/published-digest mode contract|docs/SELF_HOST.md|$NEGATIVE_DOC"
+  "self-host local-build/published-digest mode contract|docs/SELF_HOST.ko.md|$NEGATIVE_DOC"
+  "self-host local-build/published-digest mode contract|scripts/lib/oort_doctor.sh|$NEGATIVE_DOC"
+  "self-host local-build/published-digest mode contract|server-rust/bins/momo-server/src/config.rs|$NEGATIVE_DOC"
   # 23. self-host MOMO_BUILD_SHA
   "self-host MOMO_BUILD_SHA build-arg/Dockerfile stamp contract (#2258, #6011)|server-rust/Dockerfile|$NEGATIVE_DOC"
   "self-host MOMO_BUILD_SHA build-arg/Dockerfile stamp contract (#2258, #6011)|server-rust/docker-entrypoint.sh|$NEGATIVE_DOC"

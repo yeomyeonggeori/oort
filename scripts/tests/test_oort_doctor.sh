@@ -554,12 +554,12 @@ validate_schema "$OUT" || fail "unknown platform JSON schema: $(head -c 400 "$OU
 [ "$(check_field "$OUT" env.platform status)" = "fail" ] || \
   fail "unknown platform env.platform status=$(check_field "$OUT" env.platform status) detail=$(check_field "$OUT" env.platform detail)"
 UNK_COUNT="$(jq -r '.checks[].id' "$OUT" | wc -l | tr -d '[:space:]')"
-[ "$UNK_COUNT" = "37" ] || \
-  fail "unknown platform check id count ${UNK_COUNT} != 37 (env.platform extra on the normal 36)"
+[ "$UNK_COUNT" = "38" ] || \
+  fail "unknown platform check id count ${UNK_COUNT} != 38 (env.platform extra on the normal 37)"
 if grep -F -- "$TOKEN_PG" "$OUT" "$ERR" >/dev/null; then
   fail "unknown platform leaked password"
 fi
-pass "unknown MOMO_SELF_HOST_PLATFORM → exit 1 + JSON env.platform fail; 36 ids"
+pass "unknown MOMO_SELF_HOST_PLATFORM → exit 1 + JSON env.platform fail; 37 ids"
 
 # -----------------------------------------------------------------------------
 # 5. outbox oracle: push_candidate|pending is non-failing without a push relay
@@ -679,12 +679,12 @@ printf '%s' "$SQL_FN" | grep -Eq '^SELECT 1;?$' && \
 T1_IDS="$SANDBOX/t1.ids"
 jq -r '.checks[].id' "$SANDBOX/status.out" | sort >"$T1_IDS"
 # status --json includes the same checks as doctor plus image; ids come from doctor.
-# Normal case is 36 (#2066 added env.webhook_master_keys, #3947 env.github_app_master_key, #4214 stack.scheduler). 37 is not the happy path:
+# Normal case is 37 (#2066 added env.webhook_master_keys, #3947 env.github_app_master_key, #4214 stack.scheduler, #6564 env.bool.work_item_handoff). 38 is not the happy path:
 #   - stack.migrate_files (info) when server/Migrations and /opt/momo/migrations
 #     are both missing (see the missing-dir probe above)
 #   - env.platform (fail) when MOMO_SELF_HOST_PLATFORM is not a platform_profiles row
 T1_COUNT="$(wc -l <"$T1_IDS" | tr -d '[:space:]')"
-[ "$T1_COUNT" = "36" ] || fail "T1 check id count ${T1_COUNT} != 36 (normal case)"
+[ "$T1_COUNT" = "37" ] || fail "T1 check id count ${T1_COUNT} != 37 (normal case)"
 
 # #5623: Docker assigns the postgres host port at `docker run` and the mock
 # binds port 0 below. Both used to be picked here by probing, seconds before the
@@ -952,7 +952,7 @@ validate_schema "$OUT" || fail "T2 doctor JSON schema: $(head -c 400 "$OUT")"
 T2_IDS="$SANDBOX/t2.ids"
 jq -r '.checks[].id' "$OUT" | sort >"$T2_IDS"
 T2_COUNT="$(wc -l <"$T2_IDS" | tr -d '[:space:]')"
-[ "$T2_COUNT" = "36" ] || fail "T2 check id count ${T2_COUNT} != 36 (normal case)"
+[ "$T2_COUNT" = "37" ] || fail "T2 check id count ${T2_COUNT} != 37 (normal case)"
 [ "$T1_COUNT" = "$T2_COUNT" ] || \
   fail "T2 check id count ${T2_COUNT} != T1 ${T1_COUNT}"
 cmp -s "$T1_IDS" "$T2_IDS" || \

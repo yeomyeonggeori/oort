@@ -19,7 +19,6 @@
 //! | `two_workspaces_isolate_handoffs_notifications_and_rls_force` | #10 | `FORCE ROW LEVEL SECURITY`, `ws_isolation`, 또는 `work-item-handoff-lockdown`을 뺌 |
 //! | `concurrent_departure_and_assignment_leave_zero_orphaned_open_work_items` | #6534 #1 (변조 핀) | `lock_member_for_handoff_serialization_in_tx`의 `FOR SHARE`를 뺌 |
 //! | `concurrent_sole_manager_and_assignee_departure_posts_system_fallback_notice` | #6534 #2 · #4 | `eligible_handoff_recipients_in_tx`의 `FOR SHARE`, `ensure_no_admin_notices_for_channels_losing_manager_in_tx`, 또는 시스템 글쓴이를 뺌 |
-//! | `work_item_handoff_switch_name_matches_docs_compose_and_self_host_scripts` (no DB) | #6564 #1 (변조 핀) | `SELF_HOST.md`·`SELF_HOST.ko.md`·`docker-compose.rust.yml`(`api`)·`self_host_env.sh`·`oort_doctor.sh`의 스위치 이름을 한 곳이라도 바꾸거나 뺌 |
 //! | `sole_manager_channel_leave_or_demotion_posts_one_notice_without_deadlock` | #6564 #2 | 채널 나가기·채널 제거·채널/공간 역할 강등의 `ensure_no_admin_notices_after_manager_loss_in_tx` 호출 또는 `L0→L1→L2→L3→L4` 잠금 순서를 뺌 |
 //! | `fallback_notice_savepoint_propagates_lock_timeout_and_skips_missing_seq` | #6564 #3 | `post_no_admin_channel_notice_guarded_in_tx`에서 `retryable_lock_sqlstate` 전파 분기를 뺌 |
 //! | `submit_work_item_question_relocks_when_assignee_changes_concurrently` | #6564 #4 | `submit_work_item_question_in_tx`의 SAVEPOINT 재잠금 루프를 빼고 미잠금 조회로 되돌림 |
@@ -46,7 +45,6 @@ use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::sqlx;
 use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::{with_tenant_tx, PgPool};
-use momo_server::config::WORK_ITEM_HANDOFF_NOTIFICATIONS_ENV;
 use momo_server::routes::work_item_handoffs::{
     ensure_no_admin_notices_after_manager_loss_in_tx, handoff_system_author_member_id,
     is_eligible_work_item_assignee_in_tx, lock_member_for_handoff_serialization_in_tx,
@@ -532,153 +530,6 @@ pub fn leaked_after_test_mod() {
     assert_eq!(
         post_hits[0].0, 10,
         "line number must stay exact across backslash-continued multiline strings"
-    );
-}
-
-/// Extract the `api:` service's `environment:` mapping lines from `docker-compose.rust.yml`.
-fn extract_compose_api_env_lines(compose_yaml: &str) -> Vec<String> {
-    let mut in_services = false;
-    let mut in_api = false;
-    let mut in_env = false;
-    let mut out = Vec::new();
-    for line in compose_yaml.lines() {
-        if line == "services:" {
-            in_services = true;
-            continue;
-        }
-        if !in_services {
-            continue;
-        }
-        if !line.is_empty() && !line.starts_with(' ') && !line.starts_with('#') {
-            break;
-        }
-        if line == "  api:" {
-            in_api = true;
-            continue;
-        }
-        if in_api
-            && line.starts_with("  ")
-            && !line.starts_with("    ")
-            && !line.trim_start().starts_with('#')
-        {
-            break;
-        }
-        if in_api && line == "    environment:" {
-            in_env = true;
-            continue;
-        }
-        if in_env {
-            if line.starts_with("    ")
-                && !line.starts_with("      ")
-                && !line.trim_start().starts_with('#')
-            {
-                break;
-            }
-            let trimmed = line.trim();
-            if !trimmed.is_empty() && !trimmed.starts_with('#') {
-                out.push(trimmed.to_string());
-            }
-        }
-    }
-    out
-}
-
-/// Extract the first backtick-quoted `MOMO_*` switch name from a markdown section heading.
-fn extract_doc_section_switch_name(markdown: &str, heading_prefix: &str) -> Option<String> {
-    let mut in_section = false;
-    for line in markdown.lines() {
-        if line.starts_with("## ") {
-            if in_section {
-                break;
-            }
-            if line.starts_with(heading_prefix) {
-                in_section = true;
-            }
-            continue;
-        }
-        if !in_section {
-            continue;
-        }
-        let mut rest = line;
-        while let Some(start) = rest.find('`') {
-            let after = &rest[start + 1..];
-            let Some(end) = after.find('`') else {
-                break;
-            };
-            let token = &after[..end];
-            if token.starts_with("MOMO_")
-                && token
-                    .bytes()
-                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
-            {
-                return Some(token.to_string());
-            }
-            rest = &after[end + 1..];
-        }
-    }
-    None
-}
-
-/// #6564 Acceptance #1 (no-DB contract pin): the switch name documented in `docs/SELF_HOST.md`
-/// and `docs/SELF_HOST.ko.md` must equal the exact `api.environment` passthrough key in
-/// `infra/rust/docker-compose.rust.yml`, the server constant `WORK_ITEM_HANDOFF_NOTIFICATIONS_ENV`,
-/// `scripts/self_host_env.sh`, and `scripts/lib/oort_doctor.sh`.
-#[test]
-fn work_item_handoff_switch_name_matches_docs_compose_and_self_host_scripts() {
-    let repo_root = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../.."));
-    let expected = WORK_ITEM_HANDOFF_NOTIFICATIONS_ENV;
-
-    let en_doc = std::fs::read_to_string(repo_root.join("docs/SELF_HOST.md"))
-        .expect("read docs/SELF_HOST.md");
-    let ko_doc = std::fs::read_to_string(repo_root.join("docs/SELF_HOST.ko.md"))
-        .expect("read docs/SELF_HOST.ko.md");
-    let en_name = extract_doc_section_switch_name(&en_doc, "## Work-item handoff notifications")
-        .expect("docs/SELF_HOST.md must name the handoff switch");
-    let ko_name = extract_doc_section_switch_name(&ko_doc, "## 일감 인계 알림")
-        .expect("docs/SELF_HOST.ko.md must name the handoff switch");
-    assert_eq!(
-        en_name, expected,
-        "docs/SELF_HOST.md switch name must match server constant"
-    );
-    assert_eq!(
-        ko_name, expected,
-        "docs/SELF_HOST.ko.md switch name must match server constant"
-    );
-
-    let compose = std::fs::read_to_string(repo_root.join("infra/rust/docker-compose.rust.yml"))
-        .expect("read infra/rust/docker-compose.rust.yml");
-    let api_env = extract_compose_api_env_lines(&compose);
-    let expected_compose_line = format!("{en_name}: ${{{en_name}:-}}");
-    assert!(
-        api_env.iter().any(|line| line == &expected_compose_line),
-        "infra/rust/docker-compose.rust.yml `api.environment` must pass `{expected_compose_line}` \
-         (parsed {} api env lines)",
-        api_env.len()
-    );
-
-    let self_host_sh = std::fs::read_to_string(repo_root.join("scripts/self_host_env.sh"))
-        .expect("read scripts/self_host_env.sh");
-    assert!(
-        self_host_sh.contains(&format!("# {expected}=true"))
-            && self_host_sh.contains(&format!("env_key_count {expected}")),
-        "scripts/self_host_env.sh must document (commented off by default) and validate `{expected}`"
-    );
-
-    let doctor_sh = std::fs::read_to_string(repo_root.join("scripts/lib/oort_doctor.sh"))
-        .expect("read scripts/lib/oort_doctor.sh");
-    assert!(
-        doctor_sh.contains(&format!(
-            "oort_doctor_check_true_gate env.bool.work_item_handoff {expected}"
-        )),
-        "scripts/lib/oort_doctor.sh must inspect `{expected}` with oort_doctor_check_true_gate"
-    );
-
-    // Negative control: the compose parser must not accept a misspelled or absent key.
-    assert!(
-        !api_env
-            .iter()
-            .any(|line| line.starts_with("MOMO_WORK_ITEM_HANDOFF_TYPO:")),
-        "parser sanity check"
     );
 }
 
@@ -3854,8 +3705,8 @@ async fn submit_work_item_question_relocks_when_assignee_changes_concurrently() 
     let run_id = Uuid::new_v4();
     let trigger_msg = Uuid::new_v4();
     sqlx::query(
-        "INSERT INTO message (id, workspace_id, channel_id, seq, author_member_id, type, body) \
-         VALUES ($1, $2, $3, 1, $4, 'user', 'trigger')",
+        "INSERT INTO message (id, workspace_id, channel_id, seq, hlc_ts, author_member_id, type, body) \
+         VALUES ($1, $2, $3, 1, 1700000000001, $4, 'text', 'trigger')",
     )
     .bind(trigger_msg)
     .bind(ws)
