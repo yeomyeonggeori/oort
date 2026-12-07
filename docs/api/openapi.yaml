@@ -6640,11 +6640,12 @@ paths:
     patch:
       tags: [channels]
       operationId: updateChannel
-      summary: Rename a channel or switch its browse listing (workspace admin only, humans only).
+      summary: Rename a channel, update its icon, or switch its browse/default flags (workspace admin only, humans only).
       description: >
-        ADR-0225 D10 and ADR-0224 D2·D6. A partial update: only the fields present
-        change. The fields are `name`, `browseListed` and `isDefault`; an unknown field is a
-        400 (never ignored) and a body with no known field is a 400. Both fields
+        ADR-0225 D10, ADR-0225 증보 2026-11-30 (I1-I3), and ADR-0224 D2·D6. A
+        partial update: only the fields present change. The fields are `name`,
+        `browseListed`, `isDefault`, and `icon`; an unknown field is a 400
+        (never ignored) and a body with no known field is a 400. Multiple fields
         in one body are applied in one transaction, and every field is judged
         before anything is written, so a refused body changes nothing. The
         name goes through the same normalisation and rules as `createChannel`.
@@ -6658,8 +6659,26 @@ paths:
         public channel that is not archived and is listed in browse. Every other
         id (a private channel or a public channel with `browseListed` off that
         the caller does not sit in, a channel of another workspace, an unknown
-        id) answers the same 404, for every field. For `name`, a direct
-        message, a group message and an archived channel are that 404 as well.
+        id) answers the same 404, for every field. For `name` and `icon`, a
+        direct message, a group message and an archived channel are that 404 as
+        well.
+
+
+        `icon` (ADR-0225 증보 I1-I3) sets or clears (`null`) the channel icon
+        visible to every member. Allowed on live public and private channels
+        (including `general`); DMs, group DMs, and archived channels return 404.
+        The value is a closed JSON object <= 256 UTF-8 bytes: an emoji sequence
+        (<= 32 UTF-8 bytes from the closed code-point classes; lock-imitating
+        emoji and keycaps refused), a curated icon name from the shared
+        allowlist + one of six theme color roles, or the UUID of a live
+        (`status = 'active'`) workspace expression verified at write time
+        (unknown, cross-workspace, hidden, and deleted expression ids answer
+        the same 400). Vectors and closed tables live in
+        `docs/api/channel-icon.vectors.json`. Changing the icon writes one
+        `channel.icon` audit row (`momo.channel.icon.v1`); sending the stored
+        value returns 200 with no write and no audit row. If a referenced
+        expression is later hidden or deleted, channel responses omit `icon`
+        and the expression image endpoint refuses it.
 
 
         `browseListed` (ADR-0224 D2) shows or hides a live public channel in
@@ -6717,8 +6736,10 @@ paths:
         "400":
           description: >
             Invalid channel id, a body that is not an object, an unknown field,
-            no known field, a `browseListed` or `isDefault` that is not a boolean, or a name the
-            rules refuse (the same two messages as `createChannel`).
+            no known field, a `browseListed` or `isDefault` that is not a boolean,
+            a name the rules refuse (the same two messages as `createChannel`),
+            or an `icon` outside the closed set (including unknown, foreign-workspace,
+            hidden, or deleted expression ids).
           content:
             application/json:
               schema:
@@ -6736,8 +6757,8 @@ paths:
         "404":
           description: >
             Outside the route's reach (see above), or a direct message, group
-            message or archived channel for `name`. The same body as an unknown
-            id.
+            message or archived channel for `name` or `icon`. The same body as
+            an unknown id.
           content:
             application/json:
               schema:
@@ -24618,6 +24639,83 @@ components:
             `GET …/huddles/active` for one channel) for the values.
           allOf:
             - $ref: "#/components/schemas/ChannelActiveHuddle"
+        icon:
+          description: >
+            ADR-0225 증보 2026-11-30 I1·I3 (#6548) — channel icon visible to
+            every member. Omitted when the channel has no icon, on DM channels,
+            or when a referenced workspace expression is hidden or deleted.
+          allOf:
+            - $ref: "#/components/schemas/ChannelIcon"
+
+    ChannelIcon:
+      description: >
+        ADR-0225 증보 2026-11-30 I1 (#6548) — closed channel icon value
+        (UTF-8 JSON <= 256 bytes). Shared vectors, lock-emoji reject list,
+        color roles, and curated icon name allowlist:
+        `docs/api/channel-icon.vectors.json`.
+      oneOf:
+        - $ref: "#/components/schemas/ChannelIconEmoji"
+        - $ref: "#/components/schemas/ChannelIconPreset"
+        - $ref: "#/components/schemas/ChannelIconExpression"
+
+    ChannelIconEmoji:
+      type: object
+      additionalProperties: false
+      required: [kind, value]
+      properties:
+        kind:
+          type: string
+          enum: [emoji]
+        value:
+          type: string
+          minLength: 1
+          maxLength: 32
+          description: >
+            One emoji sequence (UTF-8 <= 32 bytes) from the closed code-point
+            classes in ADR-0225 I1 (`docs/api/channel-icon.vectors.json`).
+            Lock-imitating emoji and keycaps are refused.
+
+    ChannelIconTone:
+      type: string
+      enum: [default, signal, agent, ok, warn, danger]
+      description: >
+        Six theme color roles for curated channel icons (ADR-0225 I1).
+        Arbitrary colors such as `#RRGGBB` are refused.
+
+    ChannelIconPreset:
+      type: object
+      additionalProperties: false
+      required: [kind, name, tone]
+      properties:
+        kind:
+          type: string
+          enum: [icon]
+        name:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: >
+            Curated icon name (`[a-z0-9-]`, <= 40 chars) from the shared
+            allowlist in `docs/api/channel-icon.vectors.json` (lock/shield/key
+            variants excluded; empty until the personal sidebar icon set lands).
+        tone:
+          $ref: "#/components/schemas/ChannelIconTone"
+
+    ChannelIconExpression:
+      type: object
+      additionalProperties: false
+      required: [kind, id]
+      properties:
+        kind:
+          type: string
+          enum: [expression]
+        id:
+          type: string
+          format: uuid
+          description: >
+            Active workspace expression id verified at write time. Hidden or
+            deleted expressions are omitted from channel responses and refused
+            by the expression image endpoint.
 
     ChannelActiveHuddle:
       type: object
@@ -24676,6 +24774,13 @@ components:
         isDefault:
           type: boolean
           description: A default channel (ADR-0224 D6).
+        icon:
+          description: >
+            ADR-0225 증보 2026-11-30 I1·I3 (#6548) — channel icon visible to
+            every member. Omitted when unset or when a referenced workspace
+            expression is hidden or deleted.
+          allOf:
+            - $ref: "#/components/schemas/ChannelIcon"
 
     BrowseChannelsResponse:
       type: object
@@ -26179,6 +26284,18 @@ components:
             (`false`) (ADR-0224 D6). People already in the workspace are not
             added; only people who join afterwards land in it. Independent of
             `browseListed`. The last default channel cannot be turned off.
+        icon:
+          nullable: true
+          description: >-
+            Set the channel icon visible to every member (`ChannelIcon`) or
+            clear it (`null`) (ADR-0225 증보 I1-I3). Live public and private
+            channels only (`general` allowed; DMs, group DMs, and archived
+            channels return 404). Audited as `channel.icon` when changed;
+            sending the stored value returns 200 with no write and no audit row.
+          oneOf:
+            - $ref: "#/components/schemas/ChannelIconEmoji"
+            - $ref: "#/components/schemas/ChannelIconPreset"
+            - $ref: "#/components/schemas/ChannelIconExpression"
 
     UpdateChannelResponse:
       type: object

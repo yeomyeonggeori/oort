@@ -1,7 +1,7 @@
 -- =============================================================================
 -- #6521: 에이전트 분류 이관 후속 잠금 (ADR-0229 D1-2 · R01 · R02, ADR-0198 증보 3 D8)
 --
--- 207_agent_classification_hardening.sql
+-- 209_agent_classification_hardening.sql
 --
 -- 하는 일:
 -- 1. `agent_classification_people_guard()` 트리거를 좁혀 `registered_by_member_id`와
