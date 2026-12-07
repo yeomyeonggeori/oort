@@ -211,12 +211,14 @@ describe("HuddleSidebarGlyph: 실시간 투영 우선순위 (#2766)", () => {
       publishHuddleChannel({
         channelId: CH_OPEN,
         status: state.status,
+        refreshing: state.refreshing,
         active: state.active,
         joined: false,
         offline: false,
       });
     });
     expect(state.status).toBe("ready");
+    expect(state.refreshing).toBe(true);
     expect(el.querySelector('[data-testid="sidebar-huddle"]')).toBeNull();
   });
 });

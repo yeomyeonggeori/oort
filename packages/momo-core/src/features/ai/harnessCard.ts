@@ -1,3 +1,4 @@
+import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
 import type { LocalHarnessId, LocalHarnessProbe } from "../hostedAgents/detect";
 import type { HarnessPill } from "../onboarding/aiConnect";
 
@@ -61,16 +62,16 @@ export function harnessLoginView(input: {
   return disconnect.phase === "done" ? "disconnected" : "reauth";
 }
 
-export const HARNESS_LOGIN_VIEW_LABEL: Record<HarnessLoginView, string> = {
-  connected: "연결됨",
-  reauth: "다시 인증",
-  disconnected: "연결 안 됨",
-  "logging-in": "로그인 중",
-  disconnecting: "연결 끊는 중",
-  checking: "확인 중",
-  unknown: "확인 못 했어요",
-  "not-installed": "설치 안 됨",
-};
+export const HARNESS_LOGIN_VIEW_KEYS = {
+  connected: "myTools.status.connected",
+  reauth: "myTools.status.reauth",
+  disconnected: "myTools.status.disconnected",
+  "logging-in": "myTools.status.loggingIn",
+  disconnecting: "myTools.status.disconnecting",
+  checking: "myTools.status.checking",
+  unknown: "myTools.status.needsCheck",
+  "not-installed": "myTools.status.notInstalled",
+} as const satisfies Record<HarnessLoginView, PlainMessageKey>;
 
 /** 알약 색 갈래 (`AiPillTone`과 같은 낱말). */
 export function harnessLoginTone(view: HarnessLoginView): "ok" | "warn" | "mute" | "run" {
@@ -110,41 +111,41 @@ export function disconnectVerdict(
     : { phase: "done" };
 }
 
-export const DISCONNECT_FAILED_LINE: Record<DisconnectFailure, string> = {
-  "logout-failed": "로그아웃이 끝나지 않았어요. 로그인은 그대로예요.",
-  "still-logged-in": "로그아웃한 뒤에도 아직 로그인돼 있어요.",
-  unknown: "로그아웃 뒤 상태를 확인하지 못했어요.",
-  spawn: "이 앱에서 로그아웃을 시작하지 못했어요.",
-  timeout: "로그아웃이 제때 끝나지 않아 멈췄어요.",
-};
+export const DISCONNECT_FAILED_KEYS = {
+  "logout-failed": "myTools.disconnect.failedLogout",
+  "still-logged-in": "myTools.disconnect.failedStillLoggedIn",
+  unknown: "myTools.disconnect.failedUnknown",
+  spawn: "myTools.disconnect.failedSpawn",
+  timeout: "myTools.disconnect.failedTimeout",
+} as const satisfies Record<DisconnectFailure, PlainMessageKey>;
 
 // ---- 호스트 ---------------------------------------------------------------------
 
 export type HostView = "on" | "off" | "unregistered" | "checking" | "unknown";
 
-export const HOST_VIEW_LABEL: Record<HostView, string> = {
-  on: "내 맥 켜짐",
-  off: "내 맥 꺼짐",
-  unregistered: "미등록",
-  checking: "내 맥 확인 중",
-  unknown: "내 맥 확인 못 했어요",
-};
+export const HOST_VIEW_KEYS = {
+  on: "myTools.host.on",
+  off: "myTools.host.off",
+  unregistered: "myTools.host.unregistered",
+  checking: "myTools.host.checking",
+  unknown: "myTools.host.unknown",
+} as const satisfies Record<HostView, PlainMessageKey>;
 
 /** 호스트 상태 밑의 한 줄. 웹 탭은 그 맥 앞에 있지 않아서 「이 맥」이라 말하지 않는다. */
-export function hostDetail(view: HostView, desktop: boolean): string {
+export function hostDetailKey(view: HostView, desktop: boolean): PlainMessageKey | null {
   switch (view) {
     case "on":
-      return desktop ? "작업을 이 맥으로 바로 시킬 수 있어요." : "내 맥이 켜져 있어서 작업을 시킬 수 있어요.";
+      return desktop ? "myTools.host.detailOnDesktop" : "myTools.host.detailOnWeb";
     case "off":
-      return desktop ? "맥이 켜질 때까지 이 맥으로는 작업을 시킬 수 없어요." : "맥이 켜질 때까지 작업을 시킬 수 없어요.";
+      return desktop ? "myTools.host.detailOffDesktop" : "myTools.host.detailOffWeb";
     case "unregistered":
       return desktop
-        ? "이 맥을 작업 호스트로 등록하면 폰에서도 시킬 수 있어요."
-        : "데스크탑 앱에서 맥을 작업 호스트로 등록하면 작업을 시킬 수 있어요.";
+        ? "myTools.host.detailUnregisteredDesktop"
+        : "myTools.host.detailUnregisteredWeb";
     case "unknown":
-      return "서버에서 호스트 목록을 읽지 못했어요.";
+      return "myTools.host.detailUnknown";
     case "checking":
-      return "";
+      return null;
   }
 }
 
@@ -208,19 +209,19 @@ export function personalAliasValid(alias: string): boolean {
   return PERSONAL_ALIAS_PATTERN.test(alias);
 }
 
-export const PERSONAL_AGENT_COPY = {
-  toggleLabel: "개인 에이전트로 쓰기",
-  toggleHint: "별칭을 붙이면 어느 채널에서든 나만 @로 부를 수 있어요. 내 맥이 켜져 있을 때만 답해요.",
-  aliasLabel: "별칭",
-  aliasHint: "영문 소문자, 숫자, _, - 로 2자에서 32자까지예요.",
-  aliasInvalid: "영문 소문자, 숫자, _, - 로 2자에서 32자까지 적어 주세요.",
-  enable: "개인 에이전트 켜기",
-  disable: "개인 에이전트 끄기",
-  cancel: "취소",
-  badge: "개인",
-  badgeHint: "나만 부를 수 있어요",
-  offlineHint: "오프라인이라 지금은 바꿀 수 없어요.",
-  off: "꺼 둔 개인 에이전트",
+export const PERSONAL_AGENT_KEYS = {
+  toggleLabel: "myTools.personal.toggleLabel",
+  toggleHint: "myTools.personal.toggleHint",
+  aliasLabel: "myTools.personal.aliasLabel",
+  aliasHint: "myTools.personal.aliasHint",
+  aliasInvalid: "myTools.personal.aliasInvalid",
+  enable: "myTools.personal.enable",
+  disable: "myTools.personal.disable",
+  cancel: "myTools.personal.cancel",
+  badge: "myTools.personal.badge",
+  badgeHint: "myTools.personal.badgeHint",
+  offlineHint: "myTools.personal.offlineHint",
+  off: "myTools.personal.off",
   // 「연결 끊기」는 이 맥의 CLI 로그인만 푼다(#4252). 멤버인 개인 에이전트는 스위치 하나로만 꺼지고, 꺼야 대화
   // 목록에서도 정리된다. 두 컨트롤이 한 카드에 있어서 「끊었는데 왜 남아 있나」가 되풀이됐다.
   //
@@ -228,51 +229,58 @@ export const PERSONAL_AGENT_COPY = {
   // 「나간 멤버」가 되고, 다 읽은 대화는 목록에서 정리된다(웹은 「⋯ › 숨긴 대화」로, #4228). 표면마다 정리되는 자리가 달라서
   // 낱말은 「정리돼요」 하나로 둔다. 두 문장은 한 번에 한 가지 일을 말한다(L5:
   // 길면 스위치에 포커스할 때마다 읽힌다). 컨트롤은 이름 그대로 부르고 「이 스위치」 같은 낱말을 새로 만들지 않는다.
-  disconnectKeepsAgent:
-    "연결을 끊어도 개인 에이전트는 켜져 있어요. 「개인 에이전트로 쓰기」를 끄면 다 읽은 대화는 목록에서 정리돼요.",
-  toolOffKeepsAgent:
-    "이 도구에 연결돼 있지 않아도 개인 에이전트는 켜져 있어요. 「개인 에이전트로 쓰기」를 끄면 다 읽은 대화는 목록에서 정리돼요.",
-  unavailable: "이 서버에서는 아직 개인 에이전트를 켤 수 없어요. 서버가 업데이트되면 열려요.",
-  loadFailed: "개인 에이전트 상태를 읽지 못했어요.",
-  retry: "다시 읽기",
-} as const;
+  disconnectKeepsAgent: "myTools.personal.disconnectKeepsAgent",
+  toolOffKeepsAgent: "myTools.personal.toolOffKeepsAgent",
+  unavailable: "myTools.personal.unavailable",
+  loadFailed: "myTools.personal.loadFailed",
+  retry: "myTools.personal.retry",
+} as const satisfies Record<string, PlainMessageKey>;
 
-export function personalAgentErrorLine(code: string | null): string {
+export function personalAgentEnabledHint(label: string): MessageRef<"myTools.personal.enabledHint"> {
+  return { key: "myTools.personal.enabledHint", values: { label } };
+}
+
+export function personalAgentErrorKey(code: string | null): PlainMessageKey {
   switch (code) {
     case "personal_agent_alias_taken":
-      return "이미 쓰는 별칭이에요. 다른 별칭을 적어 주세요.";
+      return "myTools.personal.errAliasTaken";
     case "personal_agent_exists":
-      return "이 도구에는 이미 개인 에이전트가 있어요. 목록을 새로 불러올게요.";
+      return "myTools.personal.errExists";
     case "personal_agent_suspended":
-      return "관리자가 이 개인 에이전트를 정지했어요. 관리자가 풀어야 다시 켤 수 있어요.";
+      return "myTools.personal.errSuspended";
     case "personal_agent_not_found":
-      return "개인 에이전트를 찾지 못했어요. 목록을 새로 불러올게요.";
+      return "myTools.personal.errNotFound";
     default:
-      return "개인 에이전트를 바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.";
+      return "myTools.personal.errDefault";
   }
 }
 
 // ---- 카드 문장 --------------------------------------------------------------------
 
-export const TOOLS_COPY = {
-  title: "내 도구",
-  cardMeaning: "내 맥에 로그인한 Claude Code·Codex 구독과 내 API 키. 나만 써요.",
-  desktopSubtitle: "내 맥에 로그인한 구독 CLI예요. 나만 쓰고, 로그인은 각 회사의 공식 CLI가 해요.",
-  webSubtitle: "내 맥의 호스트 상태와 개인 에이전트를 볼 수 있어요. 로그인은 데스크탑 앱에서 해요.",
-  webLoginNote: "로그인 상태는 내 맥에서 확인해요.",
-  login: "로그인",
-  open: "로그인 창 열기",
-  cancel: "로그인 취소",
-  disconnect: "연결 끊기",
-  disconnectConfirm: "연결 끊기",
-  disconnectKeep: "그대로 두기",
-  disconnectWarn: "이 맥의 공식 CLI에서 로그아웃해요. 터미널에서 쓰던 로그인도 같이 풀려요.",
-  retry: "다시 시도",
-  dismiss: "닫기",
-  registerHost: "설정에서 이 맥 등록하기",
-  notInstalled: "이 맥에서 설치를 찾지 못했어요. 설치한 뒤 다시 찾아 주세요.",
-  checkFailed: "공식 CLI가 답하지 않아 로그인 상태를 모르겠어요.",
-  loginNotStored: "oort는 로그인 정보를 보지 않아요.",
-  hostRetry: "다시 읽기",
-  hostHead: "작업 호스트",
-} as const;
+export const TOOLS_KEYS = {
+  title: "myTools.header.title",
+  cardMeaning: "myTools.header.cardMeaning",
+  desktopSubtitle: "myTools.header.desktopSubtitle",
+  webSubtitle: "myTools.header.webSubtitle",
+  webLoginNote: "myTools.card.webLoginNote",
+  webGetApp: "myTools.web.getApp",
+  webOpenApp: "myTools.web.openApp",
+  login: "myTools.card.login",
+  open: "myTools.card.open",
+  cancel: "myTools.card.cancel",
+  loginChecking: "myTools.login.checking",
+  disconnect: "myTools.card.disconnect",
+  disconnectConfirm: "myTools.card.disconnectConfirm",
+  disconnectKeep: "myTools.card.disconnectKeep",
+  disconnectWarn: "myTools.card.disconnectWarn",
+  disconnectSigningOut: "myTools.disconnect.signingOut",
+  disconnectVerifying: "myTools.disconnect.verifying",
+  retry: "myTools.card.retry",
+  dismiss: "myTools.card.dismiss",
+  registerHost: "myTools.card.registerHost",
+  notInstalled: "myTools.card.notInstalled",
+  checkFailed: "myTools.card.checkFailed",
+  loginNotStored: "myTools.header.loginNotStored",
+  hostRetry: "myTools.card.hostRetry",
+  hostHead: "myTools.card.hostHead",
+} as const satisfies Record<string, PlainMessageKey>;

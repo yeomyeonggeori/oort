@@ -7,12 +7,13 @@ import { waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LocalHarnessProbe, LocalToolProbe } from "@momo/core/features/hostedAgents/detect";
 import { INSTALL_ONLY_TOOL_GUIDE_URL } from "@momo/core/features/ai/localTools";
-import { PERSONAL_AGENT_COPY, type PersonalAgentSummary } from "@momo/core/features/ai/harnessCard";
+import { PERSONAL_AGENT_KEYS, type PersonalAgentSummary } from "@momo/core/features/ai/harnessCard";
+import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
 import { listWorkHosts, type WorkHost } from "@momo/core/features/settings/api";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
-import type { AppLocale } from "@/i18n/localeStore";
-import { koreanLocale } from "@/testing/koLocale";
+import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
+import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
 import type { MirrorFactory, PtyPort } from "@/features/workbench/local/localSessions";
 import { detectLocalTools, openExternalUrl, type PtyExit, type PtySpawnRequest } from "@/lib/tauri";
 import { MyToolsPane } from "./MyToolsPane";
@@ -178,12 +179,13 @@ const probes = (
 
 const act_ = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 let koLocale: AppLocale;
+let enLocale: AppLocale;
 let root: Root | null = null;
 let el: HTMLElement | null = null;
 /** 마지막으로 세운 트리의 쿼리 클라이언트. 어떤 쿼리를 다시 읽게 했는지 잴 때 쓴다. */
 let lastClient: QueryClient | null = null;
 
-function mount(options: { store: HarnessSessionStore; port: PersonalAgentPort }) {
+function mount(options: { store: HarnessSessionStore; port: PersonalAgentPort; locale?: AppLocale }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   lastClient = client;
   el = document.createElement("div");
@@ -191,7 +193,7 @@ function mount(options: { store: HarnessSessionStore; port: PersonalAgentPort })
   root = createRoot(el);
   act(() => {
     root?.render(
-      <LocaleProvider locale={koLocale}>
+      <LocaleProvider locale={options.locale ?? koLocale}>
         <MemoryRouter>
           <QueryClientProvider client={client}>
             <SessionProvider value={session}>
@@ -227,6 +229,14 @@ function type(input: HTMLInputElement, value: string) {
 beforeAll(async () => {
   act_.IS_REACT_ACT_ENVIRONMENT = true;
   koLocale = await koreanLocale();
+  enLocale = await createAppLocale(
+    {
+      readPreference: () => "en-US",
+      writePreference: () => undefined,
+      readDevice: () => ({ languages: ["en-US"], timeZone: "UTC" }),
+    },
+    { loadCatalog: async () => enCatalog, applyLang: () => undefined }
+  );
   window.HTMLElement.prototype.scrollIntoView ??= () => undefined;
 });
 beforeEach(() => {
@@ -460,7 +470,7 @@ describe("연결을 끊어도 개인 에이전트는 켜져 있다 (#4252)", () 
     // 약속은 사이드바에서 보게 될 결과와 같다: 끄면 다 읽은 대화가 목록 끝의 「나간 멤버와의 대화」 줄로 접힌다(design-review M3).
     expect(line?.textContent).toContain("다 읽은 대화는 목록에서 정리돼요");
     // 낱말은 스위치의 이름과 같다(이름이 둘이면 컨트롤도 둘이다).
-    expect(line?.textContent).toContain(`「${PERSONAL_AGENT_COPY.toggleLabel}」를 끄면`);
+    expect(line?.textContent).toContain(`「${koreanFormatMessage(PERSONAL_AGENT_KEYS.toggleLabel)}」를 끄면`);
   });
 
   it("개인 에이전트가 꺼져 있거나 없으면 그 문장은 없다", async () => {
@@ -500,14 +510,17 @@ describe("연결을 끊어도 개인 에이전트는 켜져 있다 (#4252)", () 
   });
 
   it("문장의 낱말은 스위치 이름에서 갈라지지 않는다 (「이 스위치」 같은 새 낱말이 없다)", () => {
-    for (const sentence of [PERSONAL_AGENT_COPY.disconnectKeepsAgent, PERSONAL_AGENT_COPY.toolOffKeepsAgent]) {
-      expect(sentence).toContain(`「${PERSONAL_AGENT_COPY.toggleLabel}」`);
+    const toggleLabel = koreanFormatMessage(PERSONAL_AGENT_KEYS.toggleLabel);
+    for (const key of [PERSONAL_AGENT_KEYS.disconnectKeepsAgent, PERSONAL_AGENT_KEYS.toolOffKeepsAgent]) {
+      const sentence = koreanFormatMessage(key);
+      expect(sentence).toContain(`「${toggleLabel}」`);
       expect(sentence).not.toContain("스위치");
     }
   });
 
   it("두 문장은 짧다 (스위치에 포커스할 때마다 읽히므로 두 문장 안에서 끝난다, design-review L5)", () => {
-    for (const sentence of [PERSONAL_AGENT_COPY.disconnectKeepsAgent, PERSONAL_AGENT_COPY.toolOffKeepsAgent]) {
+    for (const key of [PERSONAL_AGENT_KEYS.disconnectKeepsAgent, PERSONAL_AGENT_KEYS.toolOffKeepsAgent]) {
+      const sentence = koreanFormatMessage(key);
       expect(sentence.length).toBeLessThanOrEqual(80);
       expect(sentence.split(/(?<=요\.)\s/)).toHaveLength(2);
     }
@@ -845,5 +858,108 @@ describe("내 도구 4종 목록과 전체 「다시 찾기」 (#6494)", () => {
     await until(() => vi.mocked(detectLocalTools).mock.calls.length === callsBefore + 1);
     await until(() => q("my-tools-rescan")?.getAttribute("aria-busy") === null);
     expect(card("claude")?.getAttribute("data-login")).toBe("disconnected");
+  });
+});
+
+describe("영어 화면 한글 0자 · 머리글 부제 다듬기 (#6519)", () => {
+  function assertNoHangulInDom(container: HTMLElement) {
+    expect(container.textContent).not.toMatch(/[가-힣]/);
+    for (const node of container.querySelectorAll("[aria-label], [placeholder], [title]")) {
+      for (const attr of ["aria-label", "placeholder", "title"]) {
+        const val = node.getAttribute(attr);
+        if (val) expect(val, `${attr}=${val}`).not.toMatch(/[가-힣]/);
+      }
+    }
+  }
+
+  it("한국어 머리글 부제가 「로그인한 구독 CLI」를 쓰지 않고 네 도구 목록과 맞는 말을 한다", async () => {
+    const { store, server } = setup();
+    mount({ store, port: server.port, locale: koLocale });
+    await until(() => q("my-tools-scan-status")?.getAttribute("data-scan-state") === "ready");
+    const header = q("ai-hub-pane-accounts");
+    expect(header?.textContent).toContain("이 컴퓨터에서 나만 쓰는 CLI 도구예요.");
+    expect(header?.textContent).not.toContain("로그인한 구독 CLI");
+  });
+
+  it("영어 데스크탑 화면(혼합 · 미등록 · 개인 에이전트 · 끊기 확인 · 끊는 중 · 확인 중)에 한글 0자다", async () => {
+    shell.probes = probes("logged_in", "needs_login", { grok: true, gemini: false });
+    vi.mocked(listWorkHosts).mockResolvedValue([]);
+    const { cli, store, server } = setup([
+      {
+        id: "a1",
+        handle: "my-claude",
+        displayName: "my-claude",
+        harness: "claude_code",
+        enabled: true,
+        label: "Personal agent",
+      },
+    ]);
+    mount({ store, port: server.port, locale: enLocale });
+    await until(() => q("my-tools-scan-status")?.getAttribute("data-scan-state") === "ready");
+    await until(() => card("claude")?.getAttribute("data-personal") === "on");
+
+    expect(q("ai-hub-pane-accounts")?.querySelector("h2")?.textContent).toBe("My tools");
+    expect(q("tool-cards")?.getAttribute("aria-label")).toBe("My tools");
+    expect(q("tool-card-claude-login-pill")?.textContent).toBe("Connected");
+    expect(q("tool-card-codex-login-pill")?.textContent).toBe("Sign in again");
+    expect(q("tool-card-claude-host-pill")?.textContent).toBe("Not registered");
+    expect(q("tool-card-claude-personal-badge")?.textContent).toBe("Personal");
+    expect(q("tool-card-grok-install-pill")?.textContent).toBe("Installed");
+    expect(q("tool-card-gemini-install-pill")?.textContent).toBe("Not installed");
+    assertNoHangulInDom(q("ai-tools-pane")!);
+
+    // 끊기 확인 상자 + 끊는 중 두 문장(signing-out · verifying)
+    click(q("tool-card-claude-disconnect"));
+    const confirmBox = await until(() => q("tool-card-claude-disconnect-confirm"));
+    expect(confirmBox.getAttribute("aria-label")).toBe("Disconnect");
+    assertNoHangulInDom(q("ai-tools-pane")!);
+
+    let release: () => void = () => undefined;
+    shell.gate = new Promise<void>((resolve) => (release = resolve));
+    click(q("tool-card-claude-disconnect-go"));
+    await until(() => cli.spawns.length === 1);
+    expect(q("tool-card-claude-disconnecting")?.textContent).toBe("Signing out.");
+    assertNoHangulInDom(q("ai-tools-pane")!);
+
+    shell.probes = probes("needs_login", "needs_login", { grok: true, gemini: false });
+    act(() => cli.exit(0, 0));
+    await until(() => q("tool-card-claude-disconnecting")?.textContent === "Checking that you're signed out.");
+    assertNoHangulInDom(q("ai-tools-pane")!);
+
+    await act(async () => release());
+    await until(() => card("claude")?.getAttribute("data-login") === "disconnected");
+    expect(q("tool-card-claude-login-pill")?.textContent).toBe("Not connected");
+    assertNoHangulInDom(q("ai-tools-pane")!);
+  });
+
+  it("영어 데스크탑 화면(unknown · 미설치 · 호스트 오류 · 웹 모드)에도 한글 0자다", async () => {
+    shell.probes = [
+      { id: "claude", installed: true, auth: "unknown" },
+      { id: "codex", installed: false, auth: "unknown" },
+      { id: "grok", installed: false, auth: "unknown" },
+      { id: "gemini", installed: false, auth: "unknown" },
+    ];
+    vi.mocked(listWorkHosts).mockRejectedValue(new Error("boom"));
+    const { store, server } = setup();
+    mount({ store, port: server.port, locale: enLocale });
+    await until(() => card("claude")?.getAttribute("data-host") === "unknown");
+    expect(q("tool-card-claude-login-pill")?.textContent).toBe("Needs check");
+    expect(q("tool-card-codex-login-pill")?.textContent).toBe("Not installed");
+    expect(q("tool-card-claude-host-pill")?.textContent).toBe("Couldn't check my Mac");
+    assertNoHangulInDom(q("ai-tools-pane")!);
+
+    // 웹 모드
+    act(() => root?.unmount());
+    el?.remove();
+    root = null;
+    el = null;
+    shell.tauri = false;
+    vi.mocked(listWorkHosts).mockResolvedValue([host({ online: false })]);
+    const webCtx = setup();
+    mount({ store: webCtx.store, port: webCtx.server.port, locale: enLocale });
+    await until(() => card("claude")?.getAttribute("data-host") === "off");
+    expect(q("ai-accounts-get-app")?.textContent).toBe("Get the desktop app");
+    expect(q("ai-accounts-open-app")?.textContent).toBe("Already installed: Open the oort app");
+    assertNoHangulInDom(q("ai-tools-pane")!);
   });
 });

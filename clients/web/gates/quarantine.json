@@ -3,10 +3,6 @@
     {
       "name": "gate:timeline-still",
       "reason": "WebKit older(1280/900)에서 알려진 장면 못 만듦(#5662, still-measure.mjs:620-633)과 호스트 부하 문턱(TIMELINE_STILL_LOAD_MAX=12)으로 종료 코드 3(NOT-MEASURED)이 나요."
-    },
-    {
-      "name": "gate:theme-bundle",
-      "reason": "제품이 예산을 넘어요(#6376): 테마 지연 청크 gzip 합 31,887B > 예산 25,600B(25KB). 게이트의 실패 메시지 오류는 고쳤고, 예산 초과는 제품 쪽 판정이 필요해 격리로 남겨요."
     }
   ]
 }

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { createLocaleService, resolveLocaleContext } from "@momo/core/i18n";
 import type { HostedAgentConnection } from "@momo/core/features/hostedAgents/model";
 import type { RosterMember } from "@momo/core/lib/api";
+import { koreanFormatMessage } from "@/testing/koLocale";
 import {
   READ_ABSENT,
   READ_LOADING,
@@ -11,6 +13,10 @@ import {
   loginNudge,
   teamKeysCard,
 } from "./aiHubOverviewModel";
+
+const englishFormatMessage = createLocaleService(
+  resolveLocaleContext("en-US", { languages: ["en-US"] })
+).formatMessage;
 
 const texts = (card: { chips: { text: string }[] }) => card.chips.map((chip) => chip.text);
 
@@ -23,7 +29,7 @@ function conn(agentMemberId: string, extra: Partial<HostedAgentConnection> = {})
 
 describe("내 AI 계정 카드", () => {
   it("웹은 로그인을 데스크탑에서 한다고 말하고 상태 칩을 지어내지 않는다", () => {
-    expect(texts(accountsCard({ kind: "web" }))).toEqual(["로그인은 데스크탑 앱에서 해요"]);
+    expect(texts(accountsCard({ kind: "web" }, koreanFormatMessage))).toEqual(["로그인은 데스크탑 앱에서 해요"]);
     expect(loginNudge({ kind: "web" })).toBe(false);
   });
 
@@ -35,11 +41,11 @@ describe("내 AI 계정 카드", () => {
         { id: "codex" as const, installed: true, auth: "needs_login" as const },
       ],
     };
-    expect(texts(accountsCard(input))).toEqual(["Claude Code 연결됨", "Codex 다시 인증"]);
+    expect(texts(accountsCard(input, koreanFormatMessage))).toEqual(["Claude Code 연결됨", "Codex 다시 인증"]);
     expect(loginNudge(input)).toBe(true);
   });
 
-  it("미설치와 모름은 로그인 필요로 읽지 않는다", () => {
+  it("미설치와 모름은 로그인 필요로 읽지 않고 카드와 같은 낱말(확인 필요)로 말한다 (#6519)", () => {
     const input = {
       kind: "desktop" as const,
       probes: [
@@ -47,12 +53,40 @@ describe("내 AI 계정 카드", () => {
         { id: "codex" as const, installed: true, auth: "unknown" as const },
       ],
     };
-    expect(texts(accountsCard(input))).toEqual(["Claude Code 설치 안 됨", "Codex 확인 못 했어요"]);
+    expect(texts(accountsCard(input, koreanFormatMessage))).toEqual(["Claude Code 설치 안 됨", "Codex 확인 필요"]);
     expect(loginNudge(input)).toBe(false);
   });
 
+  it("영어 화면에서는 내 도구 카드 제목 · 설명 · 상태 칩에 한글이 없다 (#6519)", () => {
+    const mixed = accountsCard(
+      {
+        kind: "desktop",
+        probes: [
+          { id: "claude", installed: true, auth: "logged_in" },
+          { id: "codex", installed: true, auth: "needs_login" },
+        ],
+      },
+      englishFormatMessage
+    );
+    expect(mixed.title).toBe("My tools");
+    expect(mixed.meaning).not.toMatch(/[가-힣]/);
+    expect(texts(mixed)).toEqual(["Claude Code Connected", "Codex Sign in again"]);
+
+    const unknown = accountsCard(
+      {
+        kind: "desktop",
+        probes: [
+          { id: "claude", installed: false, auth: "unknown" },
+          { id: "codex", installed: true, auth: "unknown" },
+        ],
+      },
+      englishFormatMessage
+    );
+    expect(texts(unknown)).toEqual(["Claude Code Not installed", "Codex Needs check"]);
+  });
+
   it("감지 전에는 확인하는 중이라고만 한다", () => {
-    expect(texts(accountsCard({ kind: "desktop", probes: null }))).toEqual(["확인하는 중이에요"]);
+    expect(texts(accountsCard({ kind: "desktop", probes: null }, koreanFormatMessage))).toEqual(["확인하는 중이에요"]);
   });
 });
 

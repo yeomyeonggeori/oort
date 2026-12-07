@@ -69,7 +69,7 @@ import {
 import { cn } from "@/design/lib/cn";
 import { useSession } from "@/app/session";
 import { createPersonalAgentPort, PersonalAgentError } from "@/features/aiHub/tools/personalAgentPort";
-import { PERSONAL_HARNESS_WIRE, personalAgentErrorLine } from "@momo/core/features/ai/harnessCard";
+import { PERSONAL_HARNESS_WIRE, personalAgentErrorKey } from "@momo/core/features/ai/harnessCard";
 import { Button } from "@/design/ui/button";
 import { InlineBanner, Skeleton } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
@@ -744,7 +744,7 @@ export function FirstAgentStage({
         setJoinFailure({ key: PERSONAL_UNAVAILABLE_KEY });
         return;
       }
-      setJoinFailure({ raw: personalAgentErrorLine(code) });
+      setJoinFailure({ key: personalAgentErrorKey(code) });
     }
   };
 
