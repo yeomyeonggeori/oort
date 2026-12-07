@@ -1108,8 +1108,6 @@ export const AI_HUB_OVERVIEW_COPY = {
   chip: {
     ready: "준비됨",
     loginNeeded: "로그인 필요",
-    notInstalled: "설치 안 됨",
-    unknown: "확인 못 했어요",
     checking: "확인하는 중이에요",
     connected: "연결됨",
     notConnected: "아직 없어요",
@@ -1152,8 +1150,6 @@ export const AI_HUB_ACCOUNTS_COPY = {
   noAgent: "아직 에이전트 없음",
   /** 웹: 로그인은 못 하지만 길이 있다(막다른 길 금지). */
   web: {
-    getApp: "데스크탑 앱 받기",
-    openApp: "이미 설치했어요: oort 앱 열기",
     myAgentsHead: "내가 만든 에이전트",
     myAgentsScope: "서버에 있는 것만 보여요",
     myAgentsEmpty: "아직 만든 에이전트가 없어요.",

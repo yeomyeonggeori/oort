@@ -177,6 +177,7 @@
   "timeline.unread.aboveCount": "위쪽의 새 메시지 {count}개 보기",
   "timeline.unread.jumpLatest": "최신 메시지로 이동",
   "timeline.unread.newCount": "새 메시지 {count}개 보기",
+  "timeline.unread.newLabel": "새 메시지",
   "timeline.unfurl.label": "링크 미리보기: {title}, {domain}",
   "timeline.unfurl.video": "동영상",
   "timeline.lightbox.copy": "이미지 복사",

@@ -1,3 +1,4 @@
+import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
 import { ApiError } from "../../lib/api";
 import { settingsRequest, type ProviderFormat } from "../settings/api";
 
@@ -117,6 +118,79 @@ export async function createPersonalKeyAgent(
 // 문구 (한 곳). 용어: 「개인 키 · 나만」(용어집 personalKey).
 // ---------------------------------------------------------------------------
 
+export const PERSONAL_KEY_STATUS_KEYS = {
+  active: "myTools.personalKey.statusActive",
+  revoked: "myTools.personalKey.statusRevoked",
+} as const satisfies Record<PersonalKey["status"], PlainMessageKey>;
+
+export const PERSONAL_KEY_MINE_KEYS = {
+  heading: "myTools.personalKey.heading",
+  scope: "myTools.personalKey.scope",
+  body: "myTools.personalKey.body",
+  empty: "myTools.personalKey.empty",
+  loadFailed: "myTools.personalKey.loadFailed",
+  notMember: "myTools.personalKey.notMember",
+  createAgent: "myTools.personalKey.createAgent",
+  hasAgentUnnamed: "myTools.personalKey.hasAgentUnnamed",
+  revoke: "myTools.personalKey.revoke",
+  retry: "myTools.personalKey.retry",
+  offlineForm: "myTools.personalKey.offlineForm",
+} as const satisfies Record<string, PlainMessageKey>;
+
+export const PERSONAL_KEY_REVOKE_KEYS = {
+  confirm: "myTools.personalKeyRevoke.confirm",
+  confirming: "myTools.personalKeyRevoke.confirming",
+  cancel: "myTools.personalKeyRevoke.cancel",
+} as const satisfies Record<string, PlainMessageKey>;
+
+export const PERSONAL_KEY_AGENT_DIALOG_KEYS = {
+  title: "myTools.personalKeyAgent.title",
+  body: "myTools.personalKeyAgent.body",
+  displayName: "myTools.personalKeyAgent.displayName",
+  handle: "myTools.personalKeyAgent.handle",
+  handleHint: "myTools.personalKeyAgent.handleHint",
+  model: "myTools.personalKeyAgent.model",
+  modelHint: "myTools.personalKeyAgent.modelHint",
+  submit: "myTools.personalKeyAgent.submit",
+  submitting: "myTools.personalKeyAgent.submitting",
+  cancel: "myTools.personalKeyAgent.cancel",
+  handleInvalid: "myTools.personalKeyAgent.handleInvalid",
+  nameRequired: "myTools.personalKeyAgent.nameRequired",
+  modelRequired: "myTools.personalKeyAgent.modelRequired",
+} as const satisfies Record<string, PlainMessageKey>;
+
+export const PERSONAL_KEY_MODEL_PLACEHOLDER_KEYS = {
+  anthropic: "myTools.personalKeyAgent.modelAnthropic",
+  openai: "myTools.personalKeyAgent.modelOpenai",
+} as const satisfies Record<ProviderFormat, PlainMessageKey>;
+
+export function personalKeyIssuedOn(date: string): MessageRef<"myTools.personalKey.issuedOn"> {
+  return { key: "myTools.personalKey.issuedOn", values: { date } };
+}
+
+export function personalKeyRevokedAt(date: string): MessageRef<"myTools.personalKey.revokedAt"> {
+  return { key: "myTools.personalKey.revokedAt", values: { date } };
+}
+
+export function personalKeyHasAgent(handle: string): MessageRef<"myTools.personalKey.hasAgent"> {
+  return { key: "myTools.personalKey.hasAgent", values: { handle } };
+}
+
+export function personalKeyAgentCreated(handle: string): MessageRef<"myTools.personalKeyAgent.created"> {
+  return { key: "myTools.personalKeyAgent.created", values: { handle } };
+}
+
+export function personalKeyRevokeTitle(
+  holder: string,
+  company: string
+): MessageRef<"myTools.personalKeyRevoke.title"> {
+  return { key: "myTools.personalKeyRevoke.title", values: { holder, company } };
+}
+
+export function personalKeyRevokeBody(holder: string): MessageRef<"myTools.personalKeyRevoke.body"> {
+  return { key: "myTools.personalKeyRevoke.body", values: { holder } };
+}
+
 export const PERSONAL_KEYS_COPY = {
   heading: "개인 API 키",
   /** 운영자 구획 머리 옆 한 줄. */
@@ -125,13 +199,10 @@ export const PERSONAL_KEYS_COPY = {
     "사람마다 하나씩 발급해요. 발급받은 사람의 본인 전용 에이전트만 이 키로 대답하고, 팀 키로 대신 대답하지 않아요.",
   issue: "개인 키 발급",
   columns: { holder: "받는 사람", company: "AI 회사", issuedAt: "발급일", status: "상태" },
-  status: { active: "사용 중", revoked: "회수됨" },
-  revokedAt: (date: string) => `${date} 회수`,
   empty: "아직 발급한 개인 키가 없어요. 사람마다 한 개씩 줄 수 있어요.",
   loadFailed: "개인 키를 불러오지 못했어요.",
   /** 서버가 403으로 답했을 때(운영자 판정과 개인 키 권한이 어긋날 때). */
   operatorOnly: "소유자·관리자만 개인 키를 발급하고 회수해요. 지금 계정은 그 권한이 없어요.",
-  retry: "다시 시도",
   holderGone: "나간 멤버",
   revoke: "회수",
   form: {
@@ -153,76 +224,41 @@ export const PERSONAL_KEYS_COPY = {
     holderRequired: "받는 사람을 고르세요.",
     addressFixed: "AI 회사는 발급한 뒤 바꿀 수 없어요. 바꾸려면 회수하고 새로 발급해요.",
     keyCleared: "키는 칸에서 지웠으니 다시 붙여 넣어 주세요.",
-    offline: "연결이 끊겨 지금은 발급할 수 없어요.",
-  },
-  revokeDialog: {
-    title: (holder: string, company: string) => `${holder} 님의 ${company} 키를 회수할까요?`,
-    body: (holder: string) =>
-      `${holder} 님의 에이전트는 다음 대답부터 멈춰요. 팀 키로 대신 대답하지 않아요. 회수한 키는 되살릴 수 없고, 다시 쓰려면 새로 발급해야 해요.`,
-    confirm: "키 회수",
-    confirming: "회수 중",
-    cancel: "취소",
-    offline: "연결이 끊겨 지금은 회수할 수 없어요.",
-  },
-  mine: {
-    heading: "받은 개인 키",
-    scope: "나만 써요",
-    body: "운영자가 나에게 발급한 API 키예요. 이 키로 만든 내 에이전트만 대답하고, 다른 사람은 부를 수 없어요.",
-    empty: "받은 개인 키가 없어요. 필요하면 운영자에게 요청하세요.",
-    loadFailed: "받은 개인 키를 불러오지 못했어요.",
-    notMember: "이 워크스페이스의 활성 멤버만 받은 개인 키를 볼 수 있어요.",
-    createAgent: "이 키로 에이전트 만들기",
-    hasAgent: (handle: string) => `에이전트 @${handle}가 이 키를 써요`,
-    hasAgentUnnamed: "내 에이전트가 이 키를 써요",
-    revoke: "회수",
-    issuedOn: (date: string) => `${date} 받음`,
-  },
-  agentDialog: {
-    title: "이 키로 에이전트 만들기",
-    body: "만든 에이전트는 나만 부를 수 있어요. 답할 때 이 키를 쓰고, 한 사람에 하나만 만들 수 있어요.",
-    displayName: "표시 이름",
-    handle: "핸들",
-    handleHint: "멘션에 쓰는 이름이에요. 영문 소문자, 숫자, 하이픈, 밑줄로 2자 이상 32자 이내.",
-    model: "모델",
-    modelHint: "이 키의 AI 회사가 제공하는 모델 이름이에요.",
-    modelPlaceholder: { anthropic: "예: claude-sonnet-5", openai: "예: gpt-5" },
-    submit: "에이전트 만들기",
-    submitting: "만드는 중",
-    cancel: "취소",
-    created: (handle: string) => `@${handle}를 만들었어요. 채널에 넣으면 그 채널에서 불러요.`,
-    handleInvalid: "핸들은 영문 소문자, 숫자, 하이픈, 밑줄로 2자 이상 32자 이내여야 해요.",
-    nameRequired: "표시 이름을 입력하세요.",
-    modelRequired: "모델 이름을 입력하세요.",
   },
 } as const;
 
-/** 서버 거절 코드를 사람 말로. 모르는 코드는 서버 문장을 그대로. */
-export function personalKeyErrorMessage(error: unknown, action: "issue" | "revoke" | "agent" | "list"): string {
+/** 서버 거절 코드를 사전 키로. 모르는 코드는 서버 문장을 되풀이하지 않고 고정 키로. */
+export function personalKeyErrorKey(
+  error: unknown,
+  action: "issue" | "revoke" | "agent" | "list"
+): PlainMessageKey {
   if (error instanceof ApiError) {
     switch (error.code) {
       case "personal_key_owner_has_active_key":
-        return "이 사람은 이미 사용 중인 개인 키가 있어요. 먼저 그 키를 회수하세요.";
+        return "myTools.personalKeyError.ownerHasActiveKey";
       case "personal_key_already_attached":
-        return "이 키는 이미 다른 곳에 붙어 있어요. 새 키를 발급받아 넣으세요.";
+        return "myTools.personalKeyError.alreadyAttached";
       case "personal_agent_exists":
-        return "이 사람은 이미 개인 키 에이전트가 있어요. 새 키가 그 에이전트를 이어서 써요.";
+        return "myTools.personalKeyError.agentExists";
       case "personal_key_revoked":
-        return "회수된 키로는 에이전트를 만들 수 없어요.";
+        return "myTools.personalKeyError.revoked";
       default:
     }
-    if (error.status === 503) return "이 서버에는 개인 키를 보관할 설정이 없어요. 서버 운영자에게 알려 주세요.";
+    if (error.status === 503) return "myTools.personalKeyError.notConfigured";
     if (error.status === 403) {
-      return action === "agent" ? "이 멤버는 게스트라서 에이전트를 만들 수 없어요." : "운영자만 할 수 있어요.";
+      return action === "agent"
+        ? "myTools.personalKeyError.guestForbidden"
+        : "myTools.personalKeyError.operatorOnly";
     }
-    if (error.status === 404) return "이 키를 찾지 못했어요. 이미 사라졌을 수 있어요.";
-    if (error.status === 409 && action === "agent") return "지금은 에이전트를 만들 수 없어요. 핸들이 이미 쓰이고 있을 수 있어요.";
+    if (error.status === 404) return "myTools.personalKeyError.notFound";
+    if (error.status === 409 && action === "agent") return "myTools.personalKeyError.agentConflict";
     // 서버 문장은 보여 주지 않는다: 어떤 문장도 입력한 값을 되풀이할 수 없게 고정 문구만 쓴다.
     if (error.status === 400 && action === "issue") {
-      return "키나 AI 회사가 맞지 않아요. 키와 AI 회사를 확인하고 다시 붙여 넣어 주세요.";
+      return "myTools.personalKeyError.invalidIssue";
     }
-    return "요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
+    return "myTools.personalKeyError.requestFailed";
   }
-  return "연결을 확인하고 다시 시도하세요.";
+  return "myTools.personalKeyError.network";
 }
 
 /** 서버가 권한 없음(403)으로 답했는가. */

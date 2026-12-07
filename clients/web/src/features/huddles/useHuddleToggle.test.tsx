@@ -104,7 +104,7 @@ describe("useHuddleToggle: 할 일 표", () => {
     expect(latest.action).toBe("join");
   });
 
-  it("서버에 허들이 없거나 · 오프라인이거나 · 아직 못 읽었으면 없다 — 단추가 없는 곳에서 키만 통화를 시작하지 않는다", () => {
+  it("서버에 허들이 없거나 · 오프라인이거나 · 아직 못 읽었거나 · 허들 없는 채널을 다시 읽는 중이면 없다 — 단추가 없는 곳에서 키만 통화를 시작하지 않는다", () => {
     mount();
     open({ status: "unconfigured" });
     expect(latest.action).toBeNull();
@@ -114,6 +114,18 @@ describe("useHuddleToggle: 할 일 표", () => {
     expect(latest.action).toBeNull();
     open({ offline: true });
     expect(latest.action).toBeNull();
+    // #6468: 한 번 준비된 채널(허들 없음)을 다시 읽는 동안에는 시작 단추가 눌리지 않고 단축키도 막힌다.
+    const c = call.value as ReturnType<typeof session>;
+    open({ status: "ready", active: null, refreshing: true });
+    expect(latest.action).toBeNull();
+    act(() => latest.run());
+    expect(c.startOrJoin).not.toHaveBeenCalled();
+    // 이미 허들이 서 있는 채널을 다시 읽는 중에는 참가를 유지한다.
+    open({ status: "ready", active: huddle(2), refreshing: true });
+    expect(latest.action).toBe("join");
+    // 다시 읽기가 끝나면 시작이 다시 열린다.
+    open({ status: "ready", active: null, refreshing: false });
+    expect(latest.action).toBe("start");
   });
 
   it("통화 중이면 어느 채널을 보든 나가기다. 연결 중이면 나가기가 아니라 그만두기를 부른다", () => {
