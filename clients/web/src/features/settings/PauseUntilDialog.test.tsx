@@ -111,8 +111,11 @@ const q = <T extends HTMLElement>(testId: string) =>
   document.querySelector(`[data-testid="${testId}"]`) as T | null;
 
 const trigger = () => q<HTMLButtonElement>("pause-until-select")!;
-const listbox = () => document.querySelector<HTMLElement>('[role="listbox"]');
-const optionEls = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+const listbox = () =>
+  document.querySelector<HTMLElement>(
+    '[role="listbox"]:not([data-testid="pause-until-custom-time-list"])'
+  );
+const optionEls = () => [...(listbox()?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
 
 function openList() {
   if (listbox()) return;

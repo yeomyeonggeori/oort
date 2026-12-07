@@ -13,7 +13,7 @@ import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTest
 // =============================================================================
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const WEB_ROOT = join(HERE, "..", "..", "..");
+const WEB_ROOT = join(HERE, "..", "..");
 
 const NOW = new Date(2026, 9, 22, 14, 30, 0, 0).getTime();
 
@@ -65,6 +65,7 @@ async function buildHarnessJs(): Promise<string> {
     import { createElement, useRef, useState } from "react";
     import { createRoot } from "react-dom/client";
     import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+    import { SessionProvider } from "@/app/session";
     import { LocaleProvider } from "@/i18n/LocaleProvider";
     import { koreanLocale } from "@/testing/koLocale";
     import { RemindDialog } from "@/features/reminders/RemindDialog";
@@ -167,6 +168,26 @@ async function buildHarnessJs(): Promise<string> {
       );
     }
 
+    const SESSION_VALUE = {
+      session: {
+        accessToken: "test-access",
+        refreshToken: "test-refresh",
+        member: {
+          id: MEMBER_ID,
+          workspaceId: WS,
+          kind: "human",
+          displayName: "회원",
+          handle: "member",
+        },
+        realtimeWebSocketUrl: "wss://example.test/connection/websocket",
+      },
+      workspaceId: WS,
+      realtime: null,
+      connStatus: "connected",
+      logout: () => undefined,
+      replaceSessionMember: () => undefined,
+    };
+
     window.__mountDialog = async (kind) => {
       const ko = await koreanLocale();
       const client = new QueryClient({
@@ -183,7 +204,11 @@ async function buildHarnessJs(): Promise<string> {
             children: createElement(
               QueryClientProvider,
               { client },
-              createElement(Harness, { kind })
+              createElement(
+                SessionProvider,
+                { value: SESSION_VALUE },
+                createElement(Harness, { kind })
+              )
             ),
           }
         )
@@ -206,6 +231,7 @@ async function buildHarnessJs(): Promise<string> {
     define: {
       "process.env.NODE_ENV": '"test"',
       "import.meta.env": "{}",
+      "import.meta.url": '"http://localhost/"',
     },
   });
   return result.outputFiles[0]!.text;
@@ -229,11 +255,17 @@ async function openDialog(
   page.on("pageerror", (err) => pageErrors.push(err.message));
   await page.setContent(shellHtml(css, theme));
   await page.addScriptTag({ content: bundleJs });
+  if (pageErrors.length > 0) {
+    throw new Error(`Page error during ${kind} bundle load: ${pageErrors.join("; ")}`);
+  }
   await page.evaluate(
     (k) => (window as unknown as { __mountDialog: (x: DialogKind) => Promise<void> }).__mountDialog(k),
     kind
   );
-  await page.getByTestId("dialog-opener").waitFor({ timeout: 15_000 });
+  if (pageErrors.length > 0) {
+    throw new Error(`Page error during ${kind} mount: ${pageErrors.join("; ")}`);
+  }
+  await page.getByTestId("dialog-opener").waitFor({ timeout: 5_000 });
   await page.getByTestId("dialog-opener").click();
 
   const dialogTestId =
@@ -246,11 +278,15 @@ async function openDialog(
 
   if (kind === "pause") {
     await page.getByTestId("pause-until-select").click();
-    await page.locator('[role="option"][data-value="custom"]').click();
+    const customOpt = page.locator('[role="option"][data-value="custom"]');
+    await customOpt.click();
+    await customOpt.waitFor({ state: "hidden", timeout: 5_000 });
     await page.getByTestId("pause-until-custom-date").waitFor({ timeout: 10_000 });
   } else if (kind === "status") {
     await page.getByTestId("set-status-expiry").click();
-    await page.locator('[role="option"][data-value="custom"]').click();
+    const customOpt = page.locator('[role="option"][data-value="custom"]');
+    await customOpt.click();
+    await customOpt.waitFor({ state: "hidden", timeout: 5_000 });
     await page.getByTestId("set-status-custom-date").waitFor({ timeout: 10_000 });
   }
 
@@ -273,41 +309,63 @@ describe("세 대화 상자 실제 브라우저 계산값 · 높이 600 · 키�
       const bundleJs = await buildHarnessJs();
       const playwright = await import("playwright");
 
+      const expectedSubmitMs: Record<DialogKind, number> = {
+        remind: new Date(2026, 9, 24, 9, 30, 0, 0).getTime(),
+        pause: new Date(2026, 9, 23, 16, 0, 0, 0).getTime(),
+        status: new Date(2026, 9, 23, 16, 0, 0, 0).getTime(),
+      };
+
       const cases: ReadonlyArray<{
         kind: DialogKind;
         dialogId: string;
         calId: string;
         timeId: string;
+        timeListId: string;
         commitId: string;
+        selectTriggerId: string | null;
         startDay: string;
-        nextDay: string;
+        rightDay: string;
+        downDay: string;
+        nextMonthDay: string;
       }> = [
         {
           kind: "remind",
           dialogId: "remind-dialog",
           calId: "remind-custom-date",
           timeId: "remind-custom-time",
+          timeListId: "remind-custom-time-list",
           commitId: "remind-dialog-custom-commit",
+          selectTriggerId: null,
           startDay: "remind-custom-day-2026-10-23",
-          nextDay: "remind-custom-day-2026-10-24",
+          rightDay: "remind-custom-day-2026-10-24",
+          downDay: "remind-custom-day-2026-10-31",
+          nextMonthDay: "remind-custom-day-2026-11-23",
         },
         {
           kind: "pause",
           dialogId: "pause-until-dialog",
           calId: "pause-until-custom-date",
           timeId: "pause-until-custom-time",
+          timeListId: "pause-until-custom-time-list",
           commitId: "pause-until-confirm",
+          selectTriggerId: "pause-until-select",
           startDay: "pause-until-custom-day-2026-10-22",
-          nextDay: "pause-until-custom-day-2026-10-23",
+          rightDay: "pause-until-custom-day-2026-10-23",
+          downDay: "pause-until-custom-day-2026-10-30",
+          nextMonthDay: "pause-until-custom-day-2026-11-22",
         },
         {
           kind: "status",
           dialogId: "set-status-dialog",
           calId: "set-status-custom-date",
           timeId: "set-status-custom-time",
+          timeListId: "set-status-custom-time-list",
           commitId: "set-status-save",
+          selectTriggerId: "set-status-expiry",
           startDay: "set-status-custom-day-2026-10-22",
-          nextDay: "set-status-custom-day-2026-10-23",
+          rightDay: "set-status-custom-day-2026-10-23",
+          downDay: "set-status-custom-day-2026-10-30",
+          nextMonthDay: "set-status-custom-day-2026-11-22",
         },
       ];
 
@@ -364,8 +422,19 @@ describe("세 대화 상자 실제 브라우저 계산값 · 높이 600 · 키�
                 expect(metrics.docOverflowX, `${label} no horizontal overflow`).toBeLessThanOrEqual(1);
 
                 // Esc는 상자를 닫고 연 단추로 초점을 돌려준다.
+                // Radix DialogContent의 onCloseAutoFocus는 unmount의 setTimeout(0)에서 실행되므로
+                // 다음 태스크까지 기다려 실제 복귀 결과를 잰다.
                 await page.keyboard.press("Escape");
                 await page.getByTestId(item.dialogId).waitFor({ state: "hidden", timeout: 5_000 });
+                await page
+                  .waitForFunction(
+                    () =>
+                      (document.activeElement as HTMLElement | null)?.getAttribute("data-testid") ===
+                      "dialog-opener",
+                    null,
+                    { timeout: 1_000 }
+                  )
+                  .catch(() => undefined);
                 const focusedAfterEsc = await page.evaluate(
                   () => (document.activeElement as HTMLElement | null)?.getAttribute("data-testid") ?? null
                 );
@@ -376,36 +445,68 @@ describe("세 대화 상자 실제 브라우저 계산값 · 높이 600 · 키�
                 await page.getByTestId(item.dialogId).waitFor({ timeout: 5_000 });
                 if (item.kind === "pause") {
                   await page.getByTestId("pause-until-select").click();
-                  await page.locator('[role="option"][data-value="custom"]').click();
+                  const customOpt = page.locator('[role="option"][data-value="custom"]');
+                  await customOpt.click();
+                  await customOpt.waitFor({ state: "hidden", timeout: 5_000 });
                 } else if (item.kind === "status") {
                   await page.getByTestId("set-status-text").fill("집중 중");
                   await page.getByTestId("set-status-expiry").click();
-                  await page.locator('[role="option"][data-value="custom"]').click();
+                  const customOpt = page.locator('[role="option"][data-value="custom"]');
+                  await customOpt.click();
+                  await customOpt.waitFor({ state: "hidden", timeout: 5_000 });
+                }
+                if (item.selectTriggerId !== null) {
+                  await page.waitForFunction(
+                    (triggerId) =>
+                      (document.activeElement as HTMLElement | null)?.getAttribute("data-testid") ===
+                      triggerId,
+                    item.selectTriggerId,
+                    { timeout: 5_000 }
+                  );
                 }
 
-                await page.getByTestId(item.startDay).focus();
-                await page.keyboard.press("ArrowRight");
-                const afterArrow = await page.evaluate(
-                  () => (document.activeElement as HTMLElement | null)?.getAttribute("data-testid") ?? null
-                );
-                expect(afterArrow, `${label} ArrowRight moves day`).toBe(item.nextDay);
+                const activeTestId = () =>
+                  page.evaluate(
+                    () =>
+                      (document.activeElement as HTMLElement | null)?.getAttribute("data-testid") ??
+                      null
+                  );
 
+                // 열림 · 선택 직후 자리에서 실제 Tab으로 달력의 고른 날까지 진입한다.
+                let reachedStartDay = (await activeTestId()) === item.startDay;
+                for (let step = 0; step < 12 && !reachedStartDay; step += 1) {
+                  await page.keyboard.press(tabKey);
+                  if ((await activeTestId()) === item.startDay) {
+                    reachedStartDay = true;
+                  }
+                }
+                expect(reachedStartDay, `${label} Tab reaches calendar day`).toBe(true);
+
+                await page.keyboard.press("ArrowRight");
+                expect(await activeTestId(), `${label} ArrowRight moves day`).toBe(item.rightDay);
+                await page.keyboard.press("ArrowDown");
+                expect(await activeTestId(), `${label} ArrowDown moves week`).toBe(item.downDay);
+                await page.keyboard.press("ArrowUp");
+                expect(await activeTestId(), `${label} ArrowUp moves week back`).toBe(item.rightDay);
+                await page.keyboard.press("ArrowLeft");
+                expect(await activeTestId(), `${label} ArrowLeft moves day back`).toBe(item.startDay);
                 await page.keyboard.press("PageDown");
+                expect(await activeTestId(), `${label} PageDown moves month`).toBe(item.nextMonthDay);
                 await page.keyboard.press("PageUp");
+                expect(await activeTestId(), `${label} PageUp moves month back`).toBe(item.startDay);
+                await page.keyboard.press("ArrowRight");
+                expect(await activeTestId(), `${label} ArrowRight picks next day`).toBe(item.rightDay);
+
                 await page.keyboard.press(tabKey);
-                const onTime = await page.evaluate(
-                  () => (document.activeElement as HTMLElement | null)?.getAttribute("data-testid") ?? null
-                );
-                expect(onTime, `${label} Tab reaches time input`).toBe(item.timeId);
+                expect(await activeTestId(), `${label} Tab reaches time input`).toBe(item.timeId);
 
                 await page.keyboard.press("ArrowDown");
-                // 취소(·지우기)를 거쳐 확인 단추로 Tab → Enter.
+                // 30분 시각 목록은 Tab 정지점이 아니며, 취소(·지우기)를 거쳐 확인 단추로 Tab → Enter.
                 let reachedCommit = false;
                 for (let step = 0; step < 5; step += 1) {
                   await page.keyboard.press(tabKey);
-                  const current = await page.evaluate(
-                    () => (document.activeElement as HTMLElement | null)?.getAttribute("data-testid") ?? null
-                  );
+                  const current = await activeTestId();
+                  expect(current, `${label} Tab skips time listbox`).not.toBe(item.timeListId);
                   if (current === item.commitId) {
                     reachedCommit = true;
                     break;
@@ -419,7 +520,16 @@ describe("세 대화 상자 실제 브라우저 계산값 · 높이 600 · 키�
                   (k) => (window as unknown as { __submitted: Record<DialogKind, unknown> }).__submitted[k],
                   item.kind
                 );
-                expect(submittedValue, `${label} keyboard submit value`).not.toBeNull();
+                if (item.kind === "status") {
+                  expect(
+                    (submittedValue as { statusExpiresAtMs?: number } | null)?.statusExpiresAtMs,
+                    `${label} keyboard submit expiresAtMs`
+                  ).toBe(expectedSubmitMs.status);
+                } else {
+                  expect(submittedValue, `${label} keyboard submit value`).toBe(
+                    expectedSubmitMs[item.kind]
+                  );
+                }
               } finally {
                 await ctx.close();
               }
