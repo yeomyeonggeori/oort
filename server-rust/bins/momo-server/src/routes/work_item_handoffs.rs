@@ -77,6 +77,10 @@ pub const HANDOFF_NO_ADMIN_CHANNEL_NOTICE: &str = "담당자가 떠난 일감이
 /// `props.kind` of the fallback channel notice message.
 pub const HANDOFF_NOTICE_PROPS_KIND: &str = "work_item_handoff_notice";
 
+/// Display name of the workspace's dedicated non-login system author for fallback no-admin
+/// channel notices (#6534).
+pub const HANDOFF_SYSTEM_AUTHOR_DISPLAY_NAME: &str = "System";
+
 /// Thin realtime event emitted on each eligible home-channel manager's personal channel
 /// (`user:read-state#<MEMBER>`). Carries IDs only — never title, body, or channel name.
 pub const WORK_ITEM_HANDOFF_NOTIFIED_EVENT: &str = "work_item.handoff_notified";
@@ -91,10 +95,11 @@ pub const DEFAULT_QUESTION_RESPONSE_TTL_SECONDS: i32 = 3_600;
 pub const MIN_QUESTION_RESPONSE_TTL_SECONDS: i32 = 60;
 pub const MAX_QUESTION_RESPONSE_TTL_SECONDS: i32 = 604_800;
 
-/// Namespace UUIDs for deterministic `client_msg_id` generation (UUIDv5).
+/// Namespace UUIDs for deterministic ID generation (UUIDv5).
 const NS_HANDOFF_CHANNEL_NOTICE: Uuid = Uuid::from_u128(0x6499_0001_0000_4000_8000_0000_0000_0001);
 const NS_HELD_QUESTION_CARD: Uuid = Uuid::from_u128(0x6499_0002_0000_4000_8000_0000_0000_0002);
 const NS_DIRECT_QUESTION_CARD: Uuid = Uuid::from_u128(0x6499_0003_0000_4000_8000_0000_0000_0003);
+const NS_HANDOFF_SYSTEM_AUTHOR: Uuid = Uuid::from_u128(0x6534_0001_0000_4000_8000_0000_0000_0001);
 
 /// Why a member departed the workspace and triggered work-item handoff (ADR-0222 F1.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -214,6 +219,16 @@ pub fn handoff_channel_fallback_client_msg_id(
 ) -> Uuid {
     let name = format!("{workspace_id}:{departure_id}:{home_channel_id}");
     Uuid::new_v5(&NS_HANDOFF_CHANNEL_NOTICE, name.as_bytes())
+}
+
+/// Deterministic `member.id` of the workspace's dedicated non-login system author used for
+/// fallback no-admin channel notices (#6534 Acceptance #4).
+///
+/// Created lazily as `member(kind = 'agent', status = 'active')` with no `agent`,
+/// `workspace_membership`, or `membership` row so it cannot sign in, cannot run as an agent,
+/// and never appears on rosters or recipient lists.
+pub fn handoff_system_author_member_id(workspace_id: Uuid) -> Uuid {
+    Uuid::new_v5(&NS_HANDOFF_SYSTEM_AUTHOR, workspace_id.as_bytes())
 }
 
 /// Deterministic `client_msg_id` for a released held E6 question card.
@@ -435,11 +450,9 @@ pub async fn record_departure_handoffs_in_tx(
     .fetch_all(&mut *conn)
     .await?;
 
-    if open_items.is_empty() {
-        return Ok(report);
-    }
-
-    // Cache current home-channel eligible recipients per channel within this transaction.
+    // Cache current home-channel eligible recipients and fallback notices per channel within this
+    // transaction so both this member's own open items and any channels that just lost their last
+    // manager reuse the same lookups and post at most one notice per channel.
     let mut recipients_by_channel: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
     let mut fallback_msg_by_channel: HashMap<Uuid, Option<Uuid>> = HashMap::new();
 
@@ -613,7 +626,6 @@ pub async fn record_departure_handoffs_in_tx(
                     conn,
                     workspace_id,
                     home_channel_id,
-                    departed_member_id,
                     effective_departure_id,
                 )
                 .await?;
@@ -658,20 +670,164 @@ pub async fn record_departure_handoffs_in_tx(
         }
     }
 
+    // #6534 Acceptance #2: if the departing member was notified on an existing pending handoff
+    // whose home channel now has 0 eligible managers left, post the fallback no-admin system line
+    // so notifications never terminate solely on departed managers.
+    ensure_no_admin_notices_for_channels_losing_manager_in_tx(
+        conn,
+        workspace_id,
+        departed_member_id,
+        departure_id,
+        &mut recipients_by_channel,
+        &mut fallback_msg_by_channel,
+        &mut report,
+    )
+    .await?;
+
     Ok(report)
+}
+
+/// When a departing member was previously notified on an open pending handoff whose home channel
+/// now has 0 eligible managers left, post the single title-free system notice in that channel and
+/// attach `fallback_message_id` (#6534 Acceptance #2 · #4).
+async fn ensure_no_admin_notices_for_channels_losing_manager_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    departed_member_id: Uuid,
+    departure_id: Uuid,
+    recipients_by_channel: &mut HashMap<Uuid, Vec<Uuid>>,
+    fallback_msg_by_channel: &mut HashMap<Uuid, Option<Uuid>>,
+    report: &mut DepartureHandoffReport,
+) -> Result<(), DbError> {
+    let affected_handoffs: Vec<(Uuid, Uuid, i64, Uuid)> = sqlx::query_as(
+        "SELECT h.id, h.work_item_id, w.number, h.home_channel_id \
+           FROM work_item_handoff h \
+           JOIN work_item w \
+             ON w.workspace_id = h.workspace_id AND w.id = h.work_item_id \
+           JOIN channel c \
+             ON c.workspace_id = h.workspace_id AND c.id = h.home_channel_id \
+            AND c.archived_at IS NULL \
+          WHERE h.workspace_id = $1 \
+            AND h.status = 'pending' \
+            AND h.fallback_message_id IS NULL \
+            AND w.state = 'open' \
+            AND EXISTS ( \
+                  SELECT 1 FROM work_item_handoff_notification n \
+                   WHERE n.workspace_id = h.workspace_id \
+                     AND n.handoff_id = h.id \
+                     AND n.recipient_member_id = $2 \
+                ) \
+          ORDER BY w.id ASC \
+          FOR UPDATE OF w, h",
+    )
+    .bind(workspace_id)
+    .bind(departed_member_id)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    for (handoff_id, work_item_id, work_item_number, home_channel_id) in affected_handoffs {
+        let recipients = if let Some(cached) = recipients_by_channel.get(&home_channel_id) {
+            cached.clone()
+        } else {
+            let loaded = eligible_handoff_recipients_in_tx(
+                conn,
+                workspace_id,
+                home_channel_id,
+                departed_member_id,
+            )
+            .await?;
+            recipients_by_channel.insert(home_channel_id, loaded.clone());
+            loaded
+        };
+
+        if !recipients.is_empty() {
+            continue;
+        }
+
+        let notice_msg_id = if let Some(cached) = fallback_msg_by_channel.get(&home_channel_id) {
+            *cached
+        } else {
+            let posted = post_no_admin_channel_notice_guarded_in_tx(
+                conn,
+                workspace_id,
+                home_channel_id,
+                departure_id,
+            )
+            .await?;
+            if let Some((_, true)) = posted {
+                report.fallback_notices_posted += 1;
+            }
+            let msg_id = posted.map(|(id, _)| id);
+            fallback_msg_by_channel.insert(home_channel_id, msg_id);
+            msg_id
+        };
+
+        if let Some(msg_id) = notice_msg_id {
+            sqlx::query(
+                "UPDATE work_item_handoff \
+                    SET fallback_message_id = COALESCE(fallback_message_id, $3), \
+                        updated_at = now() \
+                  WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(workspace_id)
+            .bind(handoff_id)
+            .bind(msg_id)
+            .execute(&mut *conn)
+            .await?;
+
+            write_audit(
+                conn,
+                &AuditEntry::new(workspace_id, "work_item.handoff_fallback_posted")
+                    .about(departed_member_id)
+                    .target("work_item", work_item_id)
+                    .with_schema(
+                        "momo.work_item.handoff_fallback_posted.v1",
+                        json!({
+                            "handoff_id": handoff_id.to_string(),
+                            "number": work_item_number,
+                            "home_channel_id": home_channel_id.to_string(),
+                            "departure_id": departure_id.to_string(),
+                            "fallback_message_id": msg_id.to_string(),
+                        }),
+                    ),
+            )
+            .await?;
+        }
+    }
+
+    Ok(())
 }
 
 /// Query candidate recipients for `home_channel_id` and apply [`is_eligible_handoff_recipient`].
 ///
-/// The SQL loads active non-guest humans who are either members of `home_channel_id` or workspace
-/// admins, together with `in_home_channel` (`ms.id IS NOT NULL`) and `home_channel_role`, and
-/// delegates the final channel-membership + role decision to [`is_eligible_handoff_recipient`].
+/// The SQL first locks active `membership` rows in `home_channel_id` (`FOR SHARE`) and then loads
+/// candidate `member` rows (`FOR SHARE OF m`), keeping the same `membership` -> `member` lock
+/// order as `terminate_workspace_membership_in_tx` so concurrent workspace departures and channel
+/// leaves serialize without deadlocks (#6534 Acceptance #2). The final channel-membership + role
+/// decision is still delegated to [`is_eligible_handoff_recipient`].
 pub async fn eligible_handoff_recipients_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     home_channel_id: Uuid,
     departed_member_id: Uuid,
 ) -> Result<Vec<Uuid>, DbError> {
+    // Load-bearing recipient serialization (#6534 Acceptance #2): lock active home-channel
+    // membership rows first so an uncommitted channel leave or workspace departure commits before
+    // candidate selection evaluates the snapshot.
+    let _: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT ms.id \
+           FROM membership ms \
+          WHERE ms.workspace_id = $1 \
+            AND ms.channel_id = $2 \
+            AND ms.left_at IS NULL \
+          ORDER BY ms.id ASC \
+          FOR SHARE",
+    )
+    .bind(workspace_id)
+    .bind(home_channel_id)
+    .fetch_all(&mut *conn)
+    .await?;
+
     let rows = sqlx::query(
         "SELECT m.id, \
                 (m.kind = 'human' AND m.status = 'active' AND m.deleted_at IS NULL) AS is_active_human, \
@@ -691,7 +847,8 @@ pub async fn eligible_handoff_recipients_in_tx(
             AND m.status = 'active' \
             AND m.deleted_at IS NULL \
             AND (ms.id IS NOT NULL OR wm.role IN ('owner', 'admin')) \
-          ORDER BY m.id ASC",
+          ORDER BY m.id ASC \
+          FOR SHARE OF m",
     )
     .bind(workspace_id)
     .bind(home_channel_id)
@@ -754,42 +911,90 @@ async fn emit_handoff_notification_frame_in_tx(
     Ok(())
 }
 
+/// Ensure the workspace's dedicated non-login system author `member` row exists in the current
+/// tenant transaction (#6534 Acceptance #4).
+///
+/// Uses a deterministic UUIDv5 `id` and unique handle `oort-system-<hex>` with `kind = 'agent'`,
+/// `status = 'active'`, and no `agent`, `workspace_membership`, or `membership` row.
+pub async fn ensure_handoff_system_author_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+) -> Result<Uuid, DbError> {
+    let system_member_id = handoff_system_author_member_id(workspace_id);
+    let exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM member WHERE workspace_id = $1 AND id = $2)",
+    )
+    .bind(workspace_id)
+    .bind(system_member_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if exists {
+        return Ok(system_member_id);
+    }
+
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("work-item-handoff-system-author:{workspace_id}"))
+        .execute(&mut *conn)
+        .await?;
+
+    let handle = format!("oort-system-{}", system_member_id.simple());
+    sqlx::query(
+        "INSERT INTO member (id, workspace_id, kind, status, display_name, handle) \
+         VALUES ($1, $2, 'agent', 'active', $3, $4) \
+         ON CONFLICT (id) DO NOTHING",
+    )
+    .bind(system_member_id)
+    .bind(workspace_id)
+    .bind(HANDOFF_SYSTEM_AUTHOR_DISPLAY_NAME)
+    .bind(&handle)
+    .execute(&mut *conn)
+    .await?;
+
+    Ok(system_member_id)
+}
+
 /// Post the single title-free, body-free fallback system notice inside `home_channel_id` when no
-/// eligible home-channel manager exists. Guarded by a SAVEPOINT so departure always completes
-/// even if the channel lacks a `channel_seq` row.
+/// eligible home-channel manager exists. Authored by the workspace's dedicated system author
+/// ([`ensure_handoff_system_author_in_tx`], never the departed member — #6534 Acceptance #4) and
+/// guarded by a SAVEPOINT so departure always completes even if the channel lacks a `channel_seq`
+/// row.
 ///
 /// Returns `Ok(Some((message_id, newly_posted)))` on success, `Ok(None)` if guarded rollback ran.
 async fn post_no_admin_channel_notice_guarded_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     home_channel_id: Uuid,
-    departed_member_id: Uuid,
     departure_id: Uuid,
 ) -> Result<Option<(Uuid, bool)>, DbError> {
     let client_msg_id =
         handoff_channel_fallback_client_msg_id(workspace_id, departure_id, home_channel_id);
     let mut sp = conn.begin().await?;
-    let sent = send_message_in_tx(
-        &mut sp,
-        workspace_id,
-        NewMessage {
-            channel_id: home_channel_id,
-            author_member_id: departed_member_id,
-            message_type: MessageType::System,
-            body: Some(HANDOFF_NO_ADMIN_CHANNEL_NOTICE.to_string()),
-            props: json!({
-                "kind": HANDOFF_NOTICE_PROPS_KIND,
-                "departure_id": departure_id.to_string(),
-            }),
-            root_id: None,
-            reply_to_id: None,
-            client_msg_id: Some(client_msg_id),
-            run_id: None,
-            hlc_ts: None,
-            hlc_count: None,
-        },
-    )
-    .await;
+    let sent = match ensure_handoff_system_author_in_tx(&mut sp, workspace_id).await {
+        Ok(system_author_id) => {
+            send_message_in_tx(
+                &mut sp,
+                workspace_id,
+                NewMessage {
+                    channel_id: home_channel_id,
+                    author_member_id: system_author_id,
+                    message_type: MessageType::System,
+                    body: Some(HANDOFF_NO_ADMIN_CHANNEL_NOTICE.to_string()),
+                    props: json!({
+                        "kind": HANDOFF_NOTICE_PROPS_KIND,
+                        "departure_id": departure_id.to_string(),
+                    }),
+                    root_id: None,
+                    reply_to_id: None,
+                    client_msg_id: Some(client_msg_id),
+                    run_id: None,
+                    hlc_ts: None,
+                    hlc_count: None,
+                },
+            )
+            .await
+        }
+        Err(error) => Err(error),
+    };
     match sent {
         Ok(sent) => {
             sp.commit().await?;
@@ -898,9 +1103,34 @@ pub async fn active_channel_role_in_tx(
     Ok(raw.as_deref().and_then(WorkspaceRole::from_db_label))
 }
 
-/// Whether `member_id` is currently an active, non-guest human member of `home_channel_id`
-/// (ADR-0222 F1.1 · F1.5).
-pub async fn is_eligible_work_item_assignee_in_tx(
+/// Lock a single `member` row `FOR SHARE` so concurrent workspace departure
+/// (`UPDATE member SET status = 'deleted'`) serializes with work-item assignment and creation
+/// (#6534 Acceptance #1).
+///
+/// Callers that also take `work_item FOR UPDATE` MUST call this **before** locking `work_item`
+/// so every path follows the same `member` -> `work_item` -> `work_item_handoff` lock order as
+/// `terminate_workspace_membership_in_tx` + `record_departure_handoffs_in_tx`.
+pub async fn lock_member_for_handoff_serialization_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> Result<(), DbError> {
+    // Load-bearing serialization (#6534 Acceptance #1): removing `FOR SHARE` lets a concurrent
+    // assignment pass against a pre-commit snapshot while departure is uncommitted, leaving an
+    // open work item assigned to a deleted member with 0 pending handoffs.
+    let _: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM member \
+          WHERE workspace_id = $1 AND id = $2 \
+          FOR SHARE",
+    )
+    .bind(workspace_id)
+    .bind(member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+async fn is_eligible_work_item_assignee_unlocked_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     home_channel_id: Uuid,
@@ -926,6 +1156,22 @@ pub async fn is_eligible_work_item_assignee_in_tx(
     .fetch_one(&mut *conn)
     .await?;
     Ok(eligible)
+}
+
+/// Whether `member_id` is currently an active, non-guest human member of `home_channel_id`
+/// (ADR-0222 F1.1 · F1.5 · #6534 Acceptance #1).
+///
+/// Locks `member(member_id)` `FOR SHARE` before evaluating eligibility on a fresh READ COMMITTED
+/// statement snapshot, serializing with concurrent workspace departure.
+pub async fn is_eligible_work_item_assignee_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    home_channel_id: Uuid,
+    member_id: Uuid,
+) -> Result<bool, DbError> {
+    lock_member_for_handoff_serialization_in_tx(conn, workspace_id, member_id).await?;
+    is_eligible_work_item_assignee_unlocked_in_tx(conn, workspace_id, home_channel_id, member_id)
+        .await
 }
 
 /// Load pending handoff summaries for a batch of visible work items (`WorkItemDto.pendingHandoff`).
@@ -1154,6 +1400,28 @@ pub async fn resolve_handoff_and_release_questions_in_tx(
 /// * If the work item has a `pending` departure handoff, the question is held in
 ///   `work_item_held_question` with 0 approvals and 0 messages sent.
 /// * Otherwise, it is dispatched immediately to the current eligible assignee.
+///
+/// # Security preconditions (required before wiring to any HTTP route or agent tool — #6534)
+///
+/// This function is a transaction-layer helper with **no production caller** (guarded by the
+/// static test `submit_work_item_question_has_no_unwired_production_callers` in
+/// `tests/work_item_handoff_pg.rs`). It trusts `input.requested_by` and `input.run_id` as given
+/// and performs **no caller authorization**.
+///
+/// Any future route or agent tool that wires this function MUST verify all of the following inside
+/// the same tenant transaction before calling it, obtain a separate security review, and replace
+/// the static unwired-caller test with positive and negative authorization tests:
+///
+/// 1. **Caller identity bound to `run_id`:** verify that the authenticated caller is the active
+///    agent (with a valid lease / running execution) or authorized requester of `input.run_id` in
+///    `workspace_id`, and derive `input.requested_by` from the verified caller/run rather than
+///    trusting unverified request input.
+/// 2. **Run–work-item binding and home-channel access:** verify that `input.run_id` belongs to
+///    `input.work_item_id` and that the caller has current active access to the work item's
+///    non-archived `home_channel_id` (same channel boundary as work-item reads/writes).
+/// 3. **Channel-wide visibility of question text:** `question_text` is posted as an
+///    `approval_request` message visible to every member of `home_channel_id`; callers must not
+///    place private data from outside that channel's audience into `question_text`.
 pub async fn submit_work_item_question_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -1175,6 +1443,19 @@ pub async fn submit_work_item_question_in_tx(
     let idempotency_key = input.idempotency_key.trim();
     if idempotency_key.is_empty() || idempotency_key.chars().count() > 128 {
         return Ok(Err(WorkItemQuestionRejected::InvalidIdempotencyKey));
+    }
+
+    // Preserve global lock ordering (`member` -> `work_item` -> `work_item_handoff`): lock the
+    // current assignee's `member` row `FOR SHARE` before taking `work_item FOR UPDATE`.
+    let peek_assignee: Option<Uuid> = sqlx::query_scalar(
+        "SELECT assignee_member_id FROM work_item WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace_id)
+    .bind(input.work_item_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some(member_id) = peek_assignee {
+        lock_member_for_handoff_serialization_in_tx(conn, workspace_id, member_id).await?;
     }
 
     let item: Option<(i64, Uuid, String, Uuid)> = sqlx::query_as(
@@ -1246,14 +1527,24 @@ pub async fn submit_work_item_question_in_tx(
         }));
     }
 
-    if !is_eligible_work_item_assignee_in_tx(
-        conn,
-        workspace_id,
-        home_channel_id,
-        assignee_member_id,
-    )
-    .await?
-    {
+    let assignee_eligible = if peek_assignee == Some(assignee_member_id) {
+        is_eligible_work_item_assignee_in_tx(
+            conn,
+            workspace_id,
+            home_channel_id,
+            assignee_member_id,
+        )
+        .await?
+    } else {
+        is_eligible_work_item_assignee_unlocked_in_tx(
+            conn,
+            workspace_id,
+            home_channel_id,
+            assignee_member_id,
+        )
+        .await?
+    };
+    if !assignee_eligible {
         return Ok(Err(WorkItemQuestionRejected::AssigneeIneligible));
     }
 
@@ -1925,5 +2216,21 @@ mod tests {
         let q2 = held_question_card_client_msg_id(ws, ch_a);
         assert_eq!(q1, q2);
         assert_ne!(q1, id1);
+    }
+
+    #[test]
+    fn system_author_id_is_deterministic_per_workspace_and_distinct_across_workspaces() {
+        let ws_a = Uuid::from_u128(200);
+        let ws_b = Uuid::from_u128(201);
+
+        let sys_a1 = handoff_system_author_member_id(ws_a);
+        let sys_a2 = handoff_system_author_member_id(ws_a);
+        let sys_b = handoff_system_author_member_id(ws_b);
+
+        assert_eq!(sys_a1, sys_a2);
+        assert_ne!(sys_a1, sys_b);
+        assert_ne!(sys_a1, ws_a);
+        assert_eq!(sys_a1.get_version_num(), 5);
+        assert_eq!(HANDOFF_SYSTEM_AUTHOR_DISPLAY_NAME, "System");
     }
 }

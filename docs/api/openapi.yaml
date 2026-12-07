@@ -6640,11 +6640,12 @@ paths:
     patch:
       tags: [channels]
       operationId: updateChannel
-      summary: Rename a channel or switch its browse listing (workspace admin only, humans only).
+      summary: Rename a channel, update its icon, or switch its browse/default flags (workspace admin only, humans only).
       description: >
-        ADR-0225 D10 and ADR-0224 D2·D6. A partial update: only the fields present
-        change. The fields are `name`, `browseListed` and `isDefault`; an unknown field is a
-        400 (never ignored) and a body with no known field is a 400. Both fields
+        ADR-0225 D10, ADR-0225 증보 2026-11-30 (I1-I3), and ADR-0224 D2·D6. A
+        partial update: only the fields present change. The fields are `name`,
+        `browseListed`, `isDefault`, and `icon`; an unknown field is a 400
+        (never ignored) and a body with no known field is a 400. Multiple fields
         in one body are applied in one transaction, and every field is judged
         before anything is written, so a refused body changes nothing. The
         name goes through the same normalisation and rules as `createChannel`.
@@ -6658,8 +6659,26 @@ paths:
         public channel that is not archived and is listed in browse. Every other
         id (a private channel or a public channel with `browseListed` off that
         the caller does not sit in, a channel of another workspace, an unknown
-        id) answers the same 404, for every field. For `name`, a direct
-        message, a group message and an archived channel are that 404 as well.
+        id) answers the same 404, for every field. For `name` and `icon`, a
+        direct message, a group message and an archived channel are that 404 as
+        well.
+
+
+        `icon` (ADR-0225 증보 I1-I3) sets or clears (`null`) the channel icon
+        visible to every member. Allowed on live public and private channels
+        (including `general`); DMs, group DMs, and archived channels return 404.
+        The value is a closed JSON object <= 256 UTF-8 bytes: an emoji sequence
+        (<= 32 UTF-8 bytes from the closed code-point classes; lock-imitating
+        emoji and keycaps refused), a curated icon name from the shared
+        allowlist + one of six theme color roles, or the UUID of a live
+        (`status = 'active'`) workspace expression verified at write time
+        (unknown, cross-workspace, hidden, and deleted expression ids answer
+        the same 400). Vectors and closed tables live in
+        `docs/api/channel-icon.vectors.json`. Changing the icon writes one
+        `channel.icon` audit row (`momo.channel.icon.v1`); sending the stored
+        value returns 200 with no write and no audit row. If a referenced
+        expression is later hidden or deleted, channel responses omit `icon`
+        and the expression image endpoint refuses it.
 
 
         `browseListed` (ADR-0224 D2) shows or hides a live public channel in
@@ -6717,8 +6736,10 @@ paths:
         "400":
           description: >
             Invalid channel id, a body that is not an object, an unknown field,
-            no known field, a `browseListed` or `isDefault` that is not a boolean, or a name the
-            rules refuse (the same two messages as `createChannel`).
+            no known field, a `browseListed` or `isDefault` that is not a boolean,
+            a name the rules refuse (the same two messages as `createChannel`),
+            or an `icon` outside the closed set (including unknown, foreign-workspace,
+            hidden, or deleted expression ids).
           content:
             application/json:
               schema:
@@ -6736,8 +6757,8 @@ paths:
         "404":
           description: >
             Outside the route's reach (see above), or a direct message, group
-            message or archived channel for `name`. The same body as an unknown
-            id.
+            message or archived channel for `name` or `icon`. The same body as
+            an unknown id.
           content:
             application/json:
               schema:
@@ -9327,6 +9348,216 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
           description: The change no longer stands, memory is off for the channel, or the content must not come back.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/channels/{channelId}/memory/topics:
+    get:
+      tags: [memory]
+      operationId: listChannelMemoryTopics
+      summary: Permission-checked memory topics of one channel.
+      description: >
+        ADR-0196 증보 2026-12-02 기1 (#6504). Mounted only while
+        `MEMORY_TOPIC_READ_ENABLED=true` (default off; when off, returns 404).
+        Human-only. All four topic fields (name/path, count, summary, evidence)
+        are judged in PostgreSQL (`mem_read_topics` -> `mem_read_topics_core`)
+        before grouping, counting, ordering, and slicing. Topics with zero
+        visible current items or unverifiable name provenance are omitted.
+        Unreadable, empty, and nonexistent channels answer the same empty
+        `200 {"topics":[]}` with zero hidden/total counts.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/ChannelId"
+        - name: cursor
+          in: query
+          description: Opaque `nextCursor` from the previous page.
+          schema: {type: string}
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Visible topics of the channel (possibly empty).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelMemoryTopicListResponse"
+        "400":
+          description: Invalid channel id or cursor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Non-human bearer, inactive membership, or workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Route closed (`MEMORY_TOPIC_READ_ENABLED` is off).
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/memory/topics:
+    get:
+      tags: [memory]
+      operationId: listWorkspaceMemoryTopics
+      summary: Permission-checked memory topics grouped by readable channel.
+      description: >
+        ADR-0196 증보 2026-12-02 기1 (#6504), 10b H14. Mounted only while
+        `MEMORY_TOPIC_READ_ENABLED=true` (default off; when off, returns 404).
+        Human-only. Returns visible topics judged in PostgreSQL first, grouped
+        by channel in first-seen order; channels with zero visible topics are
+        absent and zero hidden/total counts appear anywhere in the payload or
+        cursor.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: cursor
+          in: query
+          description: Opaque `nextCursor` from the previous page.
+          schema: {type: string}
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Visible topics grouped by channel (possibly empty).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceMemoryTopicListResponse"
+        "400":
+          description: Invalid cursor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Non-human bearer, inactive membership, or workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Route closed (`MEMORY_TOPIC_READ_ENABLED` is off).
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/memory/topics/{topicId}:
+    get:
+      tags: [memory]
+      operationId: getMemoryTopic
+      summary: One permission-checked memory topic (name, count, summary, evidence).
+      description: >
+        ADR-0196 증보 2026-12-02 기1 (#6504). Mounted only while
+        `MEMORY_TOPIC_READ_ENABLED=true` (default off). Human-only. Hidden
+        topics (no channel permission, deleted name creator, guest history
+        floor, zero valid items, foreign workspace) and nonexistent topic ids
+        return the exact same 404 byte for byte.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/MemoryTopicId"
+      responses:
+        "200":
+          description: The permission-checked topic.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemoryTopicDetailResponse"
+        "400":
+          description: Invalid topic id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Non-human bearer, inactive membership, or workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Topic not found, hidden by permission/validity, or switch off.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/memory/topics/{topicId}/evidence:
+    get:
+      tags: [memory]
+      operationId: getMemoryTopicEvidence
+      summary: Re-check and open live evidence references of a memory topic.
+      description: >
+        ADR-0196 증보 2026-12-02 기1 (#6504). Mounted only while
+        `MEMORY_TOPIC_READ_ENABLED=true` (default off). Human-only. Re-applies
+        the full DB topic/item/evidence permission and validity judgment on
+        every open; carries message ids, channel ids, item ids, and seq only —
+        never message previews or old text. Hidden, revoked, or nonexistent
+        references return the exact same 404 byte for byte.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/MemoryTopicId"
+        - name: itemId
+          in: query
+          description: Optional memory item UUID to narrow reopened evidence to one item.
+          schema: {type: string, format: uuid}
+        - name: messageId
+          in: query
+          description: Optional source message UUID to verify one specific evidence link.
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Allowed live evidence references.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemoryTopicEvidenceResponse"
+        "400":
+          description: Invalid topic, item, or message id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Non-human bearer, inactive membership, or workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Topic or evidence not found, revoked, hidden, or switch off.
           content:
             application/json:
               schema:
@@ -17686,6 +17917,14 @@ components:
       schema:
         type: string
         format: uuid
+    MemoryTopicId:
+      name: topicId
+      in: path
+      required: true
+      description: UUIDv7 team-memory topic id (ADR-0196 `mem_topic`).
+      schema:
+        type: string
+        format: uuid
     HuddleId:
       name: huddleId
       in: path
@@ -24400,6 +24639,83 @@ components:
             `GET …/huddles/active` for one channel) for the values.
           allOf:
             - $ref: "#/components/schemas/ChannelActiveHuddle"
+        icon:
+          description: >
+            ADR-0225 증보 2026-11-30 I1·I3 (#6548) — channel icon visible to
+            every member. Omitted when the channel has no icon, on DM channels,
+            or when a referenced workspace expression is hidden or deleted.
+          allOf:
+            - $ref: "#/components/schemas/ChannelIcon"
+
+    ChannelIcon:
+      description: >
+        ADR-0225 증보 2026-11-30 I1 (#6548) — closed channel icon value
+        (UTF-8 JSON <= 256 bytes). Shared vectors, lock-emoji reject list,
+        color roles, and curated icon name allowlist:
+        `docs/api/channel-icon.vectors.json`.
+      oneOf:
+        - $ref: "#/components/schemas/ChannelIconEmoji"
+        - $ref: "#/components/schemas/ChannelIconPreset"
+        - $ref: "#/components/schemas/ChannelIconExpression"
+
+    ChannelIconEmoji:
+      type: object
+      additionalProperties: false
+      required: [kind, value]
+      properties:
+        kind:
+          type: string
+          enum: [emoji]
+        value:
+          type: string
+          minLength: 1
+          maxLength: 32
+          description: >
+            One emoji sequence (UTF-8 <= 32 bytes) from the closed code-point
+            classes in ADR-0225 I1 (`docs/api/channel-icon.vectors.json`).
+            Lock-imitating emoji and keycaps are refused.
+
+    ChannelIconTone:
+      type: string
+      enum: [default, signal, agent, ok, warn, danger]
+      description: >
+        Six theme color roles for curated channel icons (ADR-0225 I1).
+        Arbitrary colors such as `#RRGGBB` are refused.
+
+    ChannelIconPreset:
+      type: object
+      additionalProperties: false
+      required: [kind, name, tone]
+      properties:
+        kind:
+          type: string
+          enum: [icon]
+        name:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: >
+            Curated icon name (`[a-z0-9-]`, <= 40 chars) from the shared
+            allowlist in `docs/api/channel-icon.vectors.json` (lock/shield/key
+            variants excluded; empty until the personal sidebar icon set lands).
+        tone:
+          $ref: "#/components/schemas/ChannelIconTone"
+
+    ChannelIconExpression:
+      type: object
+      additionalProperties: false
+      required: [kind, id]
+      properties:
+        kind:
+          type: string
+          enum: [expression]
+        id:
+          type: string
+          format: uuid
+          description: >
+            Active workspace expression id verified at write time. Hidden or
+            deleted expressions are omitted from channel responses and refused
+            by the expression image endpoint.
 
     ChannelActiveHuddle:
       type: object
@@ -24458,6 +24774,13 @@ components:
         isDefault:
           type: boolean
           description: A default channel (ADR-0224 D6).
+        icon:
+          description: >
+            ADR-0225 증보 2026-11-30 I1·I3 (#6548) — channel icon visible to
+            every member. Omitted when unset or when a referenced workspace
+            expression is hidden or deleted.
+          allOf:
+            - $ref: "#/components/schemas/ChannelIcon"
 
     BrowseChannelsResponse:
       type: object
@@ -25569,6 +25892,81 @@ components:
           type: array
           items: {$ref: "#/components/schemas/MemoryEvidenceLink"}
 
+    MemoryTopicEvidenceRef:
+      type: object
+      required: [itemId, messageId, channelId, seq]
+      properties:
+        itemId: {type: string, format: uuid}
+        messageId: {type: string, format: uuid}
+        channelId: {type: string, format: uuid}
+        seq: {type: integer, format: int64}
+
+    MemoryTopic:
+      type: object
+      required: [id, channelId, depth, name, path, itemCount, latestItemAtMs, evidence]
+      properties:
+        id: {type: string, format: uuid}
+        channelId: {type: string, format: uuid}
+        parentId: {type: string, format: uuid}
+        depth: {type: integer, minimum: 0, maximum: 3}
+        name: {type: string}
+        path:
+          type: array
+          items: {type: string}
+        itemCount:
+          type: integer
+          minimum: 1
+          description: Count of currently valid, visible items only; zero-item topics are omitted.
+        summary:
+          type: string
+          description: Present only when every summary source item and all its evidence pass; absent otherwise.
+        summaryCreatedAtMs: {type: integer, format: int64}
+        latestItemAtMs: {type: integer, format: int64}
+        evidence:
+          type: array
+          items: {$ref: "#/components/schemas/MemoryTopicEvidenceRef"}
+
+    ChannelMemoryTopicListResponse:
+      type: object
+      required: [topics]
+      properties:
+        topics:
+          type: array
+          items: {$ref: "#/components/schemas/MemoryTopic"}
+        nextCursor: {type: string, description: Absent on the last page.}
+
+    ChannelMemoryTopicsGroup:
+      type: object
+      required: [channelId, topics]
+      properties:
+        channelId: {type: string, format: uuid}
+        topics:
+          type: array
+          items: {$ref: "#/components/schemas/MemoryTopic"}
+
+    WorkspaceMemoryTopicListResponse:
+      type: object
+      required: [channels]
+      properties:
+        channels:
+          type: array
+          items: {$ref: "#/components/schemas/ChannelMemoryTopicsGroup"}
+        nextCursor: {type: string, description: Absent on the last page.}
+
+    MemoryTopicDetailResponse:
+      type: object
+      required: [topic]
+      properties:
+        topic: {$ref: "#/components/schemas/MemoryTopic"}
+
+    MemoryTopicEvidenceResponse:
+      type: object
+      required: [evidence]
+      properties:
+        evidence:
+          type: array
+          items: {$ref: "#/components/schemas/MemoryTopicEvidenceRef"}
+
     MemoryItemEvent:
       type: object
       required: [id, action, detail, createdAtMs]
@@ -25886,6 +26284,18 @@ components:
             (`false`) (ADR-0224 D6). People already in the workspace are not
             added; only people who join afterwards land in it. Independent of
             `browseListed`. The last default channel cannot be turned off.
+        icon:
+          nullable: true
+          description: >-
+            Set the channel icon visible to every member (`ChannelIcon`) or
+            clear it (`null`) (ADR-0225 증보 I1-I3). Live public and private
+            channels only (`general` allowed; DMs, group DMs, and archived
+            channels return 404). Audited as `channel.icon` when changed;
+            sending the stored value returns 200 with no write and no audit row.
+          oneOf:
+            - $ref: "#/components/schemas/ChannelIconEmoji"
+            - $ref: "#/components/schemas/ChannelIconPreset"
+            - $ref: "#/components/schemas/ChannelIconExpression"
 
     UpdateChannelResponse:
       type: object

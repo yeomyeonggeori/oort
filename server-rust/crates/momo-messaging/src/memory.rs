@@ -1190,6 +1190,43 @@ mod tests {
         assert_eq!(clamp_mem_digest_limit(Some(7)), 7);
         assert_eq!(clamp_mem_digest_limit(Some(10_000)), MEM_DIGEST_LIMIT_MAX);
     }
+
+    #[test]
+    fn topic_limit_clamps_to_default_and_max() {
+        assert_eq!(clamp_mem_topic_limit(None), MEM_TOPIC_LIMIT_DEFAULT);
+        assert_eq!(clamp_mem_topic_limit(Some(0)), MEM_TOPIC_LIMIT_DEFAULT);
+        assert_eq!(clamp_mem_topic_limit(Some(-5)), MEM_TOPIC_LIMIT_DEFAULT);
+        assert_eq!(clamp_mem_topic_limit(Some(12)), 12);
+        assert_eq!(clamp_mem_topic_limit(Some(9_999)), MEM_TOPIC_LIMIT_MAX);
+    }
+
+    #[test]
+    fn topic_evidence_json_roundtrips() {
+        let item_id = Uuid::from_u128(1);
+        let message_id = Uuid::from_u128(2);
+        let channel_id = Uuid::from_u128(3);
+        let val = serde_json::json!([
+            {
+                "itemId": item_id,
+                "messageId": message_id,
+                "channelId": channel_id,
+                "seq": 42
+            }
+        ]);
+        let parsed = parse_topic_evidence_json(val).expect("parse evidence");
+        assert_eq!(
+            parsed,
+            vec![MemTopicEvidenceRef {
+                item_id,
+                message_id,
+                channel_id,
+                seq: 42,
+            }]
+        );
+        assert!(parse_topic_evidence_json(serde_json::json!([]))
+            .expect("empty")
+            .is_empty());
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1254,4 +1291,154 @@ pub async fn summary_provider_in_tx(
         ))
     })
     .transpose()
+}
+
+// ---------------------------------------------------------------------------
+// permission-checked topic reads (#6504 / ADR-0196 증보 기1)
+// ---------------------------------------------------------------------------
+//
+// `mem_topic` and `mem_topic_summary` remain REVOKED from `momo_app` (B-4). Every topic read goes
+// through the SECURITY DEFINER entry points `mem_read_topics` and `mem_read_topic_evidence`, which
+// share `mem_read_topics_core` / `mem_read_topic_evidence_core` with the agent worker's
+// `mem_serve_topics` / `mem_serve_topic_evidence`. Permission, validity, name provenance, count,
+// full-evidence summary, and guest floor are all decided in SQL before grouping, counting,
+// ordering, and slicing. Rust performs zero post-filtering.
+
+pub const MEM_TOPIC_LIMIT_DEFAULT: i64 = 20;
+pub const MEM_TOPIC_LIMIT_MAX: i64 = 100;
+
+pub fn clamp_mem_topic_limit(requested: Option<i64>) -> i64 {
+    match requested {
+        Some(value) if value > 0 => value.min(MEM_TOPIC_LIMIT_MAX),
+        _ => MEM_TOPIC_LIMIT_DEFAULT,
+    }
+}
+
+/// One live evidence reference belonging to an allowed current item of a topic.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemTopicEvidenceRef {
+    pub item_id: Uuid,
+    pub message_id: Uuid,
+    pub channel_id: Uuid,
+    pub seq: i64,
+}
+
+/// One topic row returned by `mem_read_topics`: all four fields (name/path, count, summary,
+/// evidence) already judged in DB.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MemTopicRead {
+    pub topic_id: Uuid,
+    pub channel_id: Uuid,
+    pub parent_id: Option<Uuid>,
+    pub depth: i16,
+    pub label: String,
+    pub path: Vec<String>,
+    pub item_count: i32,
+    pub summary: Option<String>,
+    pub summary_created_at: Option<DateTime<Utc>>,
+    pub latest_item_at: DateTime<Utc>,
+    pub evidence: Vec<MemTopicEvidenceRef>,
+}
+
+/// Selector for `list_topics_in_tx`. Only chooses which page/channel is requested; permission and
+/// validity live strictly inside `mem_read_topics`.
+#[derive(Debug, Clone, Copy)]
+pub struct TopicListFilter {
+    pub channel_id: Option<Uuid>,
+    /// Keyset: strictly older than `(latest_item_at, topic_id)` in `latest_item_at DESC, topic_id DESC`.
+    pub before: Option<(DateTime<Utc>, Uuid)>,
+    pub limit: i64,
+}
+
+fn parse_topic_evidence_json(
+    value: serde_json::Value,
+) -> Result<Vec<MemTopicEvidenceRef>, DbError> {
+    serde_json::from_value(value)
+        .map_err(|error| DbError::from(sqlx::Error::Decode(Box::new(error))))
+}
+
+fn topic_read_from_row(row: &sqlx::postgres::PgRow) -> Result<MemTopicRead, DbError> {
+    let evidence_json: serde_json::Value = row.try_get("evidence")?;
+    Ok(MemTopicRead {
+        topic_id: row.try_get("topic_id")?,
+        channel_id: row.try_get("channel_id")?,
+        parent_id: row.try_get("parent_id")?,
+        depth: row.try_get("depth")?,
+        label: row.try_get("label")?,
+        path: row.try_get("path")?,
+        item_count: row.try_get("item_count")?,
+        summary: row.try_get("summary")?,
+        summary_created_at: row.try_get("summary_created_at")?,
+        latest_item_at: row.try_get("latest_item_at")?,
+        evidence: parse_topic_evidence_json(evidence_json)?,
+    })
+}
+
+const TOPIC_READ_COLS: &str = "topic_id, channel_id, parent_id, depth, label, path, \
+     item_count, summary, summary_created_at, latest_item_at, evidence";
+
+/// List visible topics for the session viewer (`app.member_id`, bound via [`bind_mem_reader_guc`]).
+/// When `channel_id` is `Some`, narrows to that channel; when `None`, returns visible topics across
+/// all channels the viewer may read. Zero-item topics and unverifiable names are omitted in SQL.
+pub async fn list_topics_in_tx(
+    conn: &mut PgConnection,
+    filter: &TopicListFilter,
+) -> Result<Vec<MemTopicRead>, DbError> {
+    let limit = i32::try_from(filter.limit.clamp(1, MEM_TOPIC_LIMIT_MAX + 1))
+        .unwrap_or(MEM_TOPIC_LIMIT_MAX as i32 + 1);
+    let sql = format!("SELECT {TOPIC_READ_COLS} FROM mem_read_topics($1, NULL, $2, $3, $4)");
+    let rows = sqlx::query(&sql)
+        .bind(filter.channel_id)
+        .bind(filter.before.map(|(at, _)| at))
+        .bind(filter.before.map(|(_, id)| id))
+        .bind(limit)
+        .fetch_all(&mut *conn)
+        .await?;
+    rows.iter().map(topic_read_from_row).collect()
+}
+
+/// Read one topic by id for the session viewer. Returns `None` both when the topic does not exist
+/// and when permission/provenance/count hides it (identical empty result).
+pub async fn get_topic_in_tx(
+    conn: &mut PgConnection,
+    topic_id: Uuid,
+) -> Result<Option<MemTopicRead>, DbError> {
+    let sql = format!("SELECT {TOPIC_READ_COLS} FROM mem_read_topics(NULL, $1, NULL, NULL, 1)");
+    let row = sqlx::query(&sql)
+        .bind(topic_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    row.as_ref().map(topic_read_from_row).transpose()
+}
+
+/// Re-check and open live evidence references for a topic (`mem_read_topic_evidence`).
+/// Returns an empty list both when the topic/reference is missing and when permission or validity
+/// has been revoked since a previous read.
+pub async fn open_topic_evidence_in_tx(
+    conn: &mut PgConnection,
+    topic_id: Uuid,
+    item_id: Option<Uuid>,
+    message_id: Option<Uuid>,
+) -> Result<Vec<MemTopicEvidenceRef>, DbError> {
+    let rows = sqlx::query(
+        "SELECT item_id, message_id, channel_id, seq \
+           FROM mem_read_topic_evidence($1, $2, $3)",
+    )
+    .bind(topic_id)
+    .bind(item_id)
+    .bind(message_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    rows.iter()
+        .map(|row| {
+            Ok(MemTopicEvidenceRef {
+                item_id: row.try_get("item_id")?,
+                message_id: row.try_get("message_id")?,
+                channel_id: row.try_get("channel_id")?,
+                seq: row.try_get("seq")?,
+            })
+        })
+        .collect::<Result<_, sqlx::Error>>()
+        .map_err(DbError::from)
 }
