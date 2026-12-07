@@ -30,6 +30,8 @@ import {
   type NativeSyntheticEvent,
   type TextLayoutEventData,
 } from 'react-native';
+import {BUBBLE_LINK_MIN_CONTRAST} from '@momo/core/design/bubble';
+import {contrast} from '@momo/core/design/color';
 import {headroomLineHeight} from '../../design/lineHeadroom';
 import {font, line, PRESSED_OPACITY, radius, space, type Palette} from '../../design/tokens';
 import {useBubbleChoice, usePalette, useStyles} from '../../design/theme';
@@ -230,7 +232,7 @@ const NO_MENTIONS: MentionRendering = {
  */
 /** 말풍선 안 인라인 코드 칩의 채움 — 말풍선 글자색 위 알파 18%(0x2e). */
 const INLINE_CODE_ALPHA_HEX = '2e';
-const BubbleInk = React.createContext<{fg: string; mine: boolean} | null>(null);
+const BubbleInk = React.createContext<{fg: string; bg: string; mine: boolean} | null>(null);
 
 // =============================================================================
 // 측정 seam (#4894) — 말풍선·문단이 **네이티브에서 실제로 받은 틀**을 하네스가 읽는 문.
@@ -316,6 +318,7 @@ function InlineNode({
   mentions: MentionRendering;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const palette = usePalette();
   const ink = useContext(BubbleInk);
   const literal = useExpressionLiteral();
   if (node.kind === 'text') return <ExpressionText text={node.text} />;
@@ -380,7 +383,12 @@ function InlineNode({
       // (`MessageRow` 의 규칙), 링크는 그 문장 안의 낱말로 읽힌다. 누르는 것은
       // `onPress` 가 받는다.
       onPress={() => openLink(literal(node.href))}
-      style={[styles.link, ink?.mine && {color: ink.fg}]}
+      style={[
+        styles.link,
+        ink && (ink.mine || contrast(palette.accentText, ink.bg) < BUBBLE_LINK_MIN_CONTRAST)
+          ? {color: ink.fg}
+          : null,
+      ]}
       testID="message-link">
       <InlineNodes nodes={node.children} mentions={mentions} />
     </Text>
@@ -793,7 +801,7 @@ export function MessageBody({
   const probe = useContext(BubbleProbeContext);
   const {palette, tokens, tone, mine} = useBubbleTone(bubble, muted);
   const ink = useMemo(
-    () => (tone !== null && bubble !== null ? {fg: tone.fg, mine} : null),
+    () => (tone !== null && bubble !== null ? {fg: tone.fg, bg: tone.bg, mine} : null),
     [tone, bubble, mine],
   );
   // 찾은 글자 강조(#5384): 칩 색은 말풍선에서 유도한다(내 말풍선이 신호색이어도 읽힌다). 말풍선이 없는 평면 행은 바탕 위 본문 글자색이 기준이다.

@@ -1,4 +1,11 @@
 import {contrast, fromOklch, mixOklab, toOklch} from '@momo/core/design/color';
+import {
+  BUBBLE_TEXT_MIN_CONTRAST,
+  resolveBubbleMine,
+  resolveBubbleOther,
+  type BubbleMineRejection,
+  type BubbleOtherRejection,
+} from '@momo/core/design/bubble';
 
 import type {Palette} from '../../design/tokens';
 import {CONV} from './convDesign';
@@ -49,12 +56,30 @@ interface BubbleTokens {
 }
 
 /** 말풍선 글자 대비의 바닥 — 본문 AA. */
-export const BUBBLE_MIN_CONTRAST = 4.5;
+export const BUBBLE_MIN_CONTRAST = BUBBLE_TEXT_MIN_CONTRAST;
 
 type BubbleInput = Pick<
   Palette,
   'accent' | 'onAccent' | 'surface' | 'surfacePressed' | 'text' | 'bg' | 'mode' | 'backdrop'
->;
+> & {
+  onPrimary?: string;
+};
+
+export type BubbleMineState =
+  | {kind: 'default'}
+  | {kind: 'custom'; hex: string; adjusted: boolean}
+  | {kind: 'rejected'; hex: string; reason: BubbleMineRejection};
+
+export type BubbleOtherState =
+  | {kind: 'default'}
+  | {kind: 'custom'; hex: string; adjusted: boolean}
+  | {kind: 'rejected'; hex: string; reason: BubbleOtherRejection};
+
+export interface ResolvedBubbleTokens {
+  tokens: BubbleTokens;
+  mineState: BubbleMineState;
+  otherState: BubbleOtherState;
+}
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
@@ -120,20 +145,81 @@ export function failedBubbleFor(
   return tone;
 }
 
-export function bubbleFor(p: BubbleInput, overrides?: BubbleOverrides): BubbleTokens {
+function bubbleInks(p: Pick<BubbleInput, 'text' | 'onAccent' | 'onPrimary'>): [string, ...string[]] {
+  const list: [string, ...string[]] = [p.text];
+  if (p.onPrimary && p.onPrimary !== p.text) list.push(p.onPrimary);
+  if (p.onAccent && !list.includes(p.onAccent)) list.push(p.onAccent);
+  return list;
+}
+
+/**
+ * 말풍선 토큰과 색 판정 상태(보정 · 거절)를 함께 푼다(#6591).
+ *
+ * - `bg`만 있는 덮어쓰기(설정 화면이 저장하는 모양)는 코어 보정 엔진(`resolveBubbleOther` · `resolveBubbleMine`)이
+ *   글자색을 고르고 필요 시 OKLCH 명도를 옮겨 4.5:1과 남 말풍선 구별을 지킨다. 못 맞추면 기본 색으로 물러난다.
+ * - `bg`와 `fg`를 둘 다 명시한 덮어쓰기(기존 수동 테스트 모양)는 기존 `pick` 규칙 그대로 4.5:1만 판정한다.
+ * - 고르지 않은 사람(`overrides`가 비어 있음)은 기본 토큰 그대로다(차이 0).
+ */
+export function resolveBubbleTokens(
+  p: BubbleInput,
+  overrides?: BubbleOverrides,
+): ResolvedBubbleTokens {
   const mineBase = {bg: p.accent, fg: p.onAccent};
   const otherBase = {bg: otherBubbleFill(p), fg: p.text};
+  const floor = conversationFloor(p);
+  const inks = bubbleInks(p);
+
+  let other = otherBase;
+  let otherState: BubbleOtherState = {kind: 'default'};
+  if (overrides?.other?.bg !== undefined && overrides.other.fg === undefined) {
+    const solved = resolveBubbleOther(overrides.other.bg, {floor, inks});
+    if (solved.ok) {
+      other = {bg: solved.bg, fg: solved.fg};
+      otherState = {
+        kind: 'custom',
+        hex: overrides.other.bg,
+        adjusted: solved.adjusted,
+      };
+    } else {
+      otherState = {kind: 'rejected', hex: overrides.other.bg, reason: solved.reason};
+    }
+  } else if (overrides?.other) {
+    other = pick(overrides.other, otherBase);
+  }
+
+  let mine = mineBase;
+  let mineState: BubbleMineState = {kind: 'default'};
+  if (overrides?.mine?.bg !== undefined && overrides.mine.fg === undefined) {
+    const solved = resolveBubbleMine(overrides.mine.bg, {floor, otherBg: other.bg, inks});
+    if (solved.ok) {
+      mine = {bg: solved.bg, fg: solved.fg};
+      mineState = {kind: 'custom', hex: overrides.mine.bg, adjusted: solved.adjusted};
+    } else {
+      mineState = {kind: 'rejected', hex: overrides.mine.bg, reason: solved.reason};
+    }
+  } else if (overrides?.mine) {
+    mine = pick(overrides.mine, mineBase);
+  }
+
   return {
-    mine: pick(overrides?.mine, mineBase),
-    other: pick(overrides?.other, otherBase),
-    radius:
-      overrides?.radius !== undefined && overrides.radius >= 0 && overrides.radius <= 28
-        ? overrides.radius
-        : CONV.bubbleRadius,
-    layout: overrides?.layout === 'row' ? 'row' : 'bubble',
-    padX: CONV.bubblePadX,
-    padY: CONV.bubblePadY,
+    tokens: {
+      mine,
+      other,
+      radius:
+        overrides?.radius !== undefined && overrides.radius >= 0 && overrides.radius <= 28
+          ? overrides.radius
+          : CONV.bubbleRadius,
+      layout: overrides?.layout === 'row' ? 'row' : 'bubble',
+      padX: CONV.bubblePadX,
+      padY: CONV.bubblePadY,
+    },
+    mineState,
+    otherState,
   };
+}
+
+export function bubbleFor(p: BubbleInput, overrides?: BubbleOverrides): BubbleTokens {
+  return resolveBubbleTokens(p, overrides).tokens;
 }
 
 // =============================================================================

@@ -18,6 +18,7 @@ import {
   type BubbleChoice,
   type SignalChoice,
 } from '@momo/core/design/appearance';
+import {sanitizePhoneBubbleChoice} from '@momo/core/design/bubble';
 import {normalizeHex, parseHex} from '@momo/core/design/color';
 import {resolveAppearance, signalKey, type SignalState} from './appearanceState';
 import {useBackgroundA11yFlags} from './background/accessibility';
@@ -407,7 +408,7 @@ export function ThemeProvider({
   const setSignal = useCallback((next: SignalChoice) => update({signal: next}), [update]);
 
   const setBubble = useCallback(
-    (next: BubbleChoice | undefined) => update({bubble: next}),
+    (next: BubbleChoice | undefined) => update({bubble: sanitizePhoneBubbleChoice(next)}),
     [update],
   );
 

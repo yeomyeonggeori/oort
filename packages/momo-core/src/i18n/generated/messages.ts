@@ -3807,6 +3807,38 @@ export const messageKeys = [
   "settings.appearance.wallpaperDescription",
   "settings.appearance.wallpaperPreview",
   "settings.appearance.wallpaperPreviewHint",
+  "settings.bubble.adjustedNotice",
+  "settings.bubble.apply",
+  "settings.bubble.cornerLabel",
+  "settings.bubble.cornerRegular",
+  "settings.bubble.cornerRound",
+  "settings.bubble.cornerSquare",
+  "settings.bubble.followTheme",
+  "settings.bubble.hexPlaceholder",
+  "settings.bubble.mineCustomInputLabel",
+  "settings.bubble.mineCustomInputSelectedLabel",
+  "settings.bubble.mineCustomLabel",
+  "settings.bubble.mineCustomRowTitle",
+  "settings.bubble.mineHint",
+  "settings.bubble.mineLabel",
+  "settings.bubble.otherHint",
+  "settings.bubble.otherLabel",
+  "settings.bubble.otherStandingRejected",
+  "settings.bubble.previewLabel",
+  "settings.bubble.previewMine",
+  "settings.bubble.previewOther",
+  "settings.bubble.rejectInvalidHex",
+  "settings.bubble.rejectNearOther",
+  "settings.bubble.rejectUnreachable",
+  "settings.bubble.reset",
+  "settings.bubble.standingRejected",
+  "settings.bubble.swatchLabel",
+  "settings.bubble.title",
+  "settings.bubble.tokenAgent",
+  "settings.bubble.tokenDanger",
+  "settings.bubble.tokenOk",
+  "settings.bubble.tokenSignal",
+  "settings.bubble.tokenWarn",
   "settings.connection.noServer",
   "settings.connectionLog.cappedToday",
   "settings.connectionLog.clear",
@@ -10379,6 +10411,48 @@ export const argumentSpecs = {
   "settings.appearance.wallpaperDescription": {},
   "settings.appearance.wallpaperPreview": {},
   "settings.appearance.wallpaperPreviewHint": {},
+  "settings.bubble.adjustedNotice": {
+    "input": "string",
+    "used": "string"
+  },
+  "settings.bubble.apply": {},
+  "settings.bubble.cornerLabel": {},
+  "settings.bubble.cornerRegular": {},
+  "settings.bubble.cornerRound": {},
+  "settings.bubble.cornerSquare": {},
+  "settings.bubble.followTheme": {},
+  "settings.bubble.hexPlaceholder": {},
+  "settings.bubble.mineCustomInputLabel": {},
+  "settings.bubble.mineCustomInputSelectedLabel": {},
+  "settings.bubble.mineCustomLabel": {},
+  "settings.bubble.mineCustomRowTitle": {},
+  "settings.bubble.mineHint": {},
+  "settings.bubble.mineLabel": {},
+  "settings.bubble.otherHint": {},
+  "settings.bubble.otherLabel": {},
+  "settings.bubble.otherStandingRejected": {
+    "reason": "string"
+  },
+  "settings.bubble.previewLabel": {},
+  "settings.bubble.previewMine": {},
+  "settings.bubble.previewOther": {},
+  "settings.bubble.rejectInvalidHex": {},
+  "settings.bubble.rejectNearOther": {},
+  "settings.bubble.rejectUnreachable": {},
+  "settings.bubble.reset": {},
+  "settings.bubble.standingRejected": {
+    "reason": "string"
+  },
+  "settings.bubble.swatchLabel": {
+    "group": "string",
+    "name": "string"
+  },
+  "settings.bubble.title": {},
+  "settings.bubble.tokenAgent": {},
+  "settings.bubble.tokenDanger": {},
+  "settings.bubble.tokenOk": {},
+  "settings.bubble.tokenSignal": {},
+  "settings.bubble.tokenWarn": {},
   "settings.connection.noServer": {},
   "settings.connectionLog.cappedToday": {},
   "settings.connectionLog.clear": {},
@@ -16198,6 +16272,38 @@ export interface MessageArgs {
   "settings.appearance.wallpaperDescription": Record<string, never>;
   "settings.appearance.wallpaperPreview": Record<string, never>;
   "settings.appearance.wallpaperPreviewHint": Record<string, never>;
+  "settings.bubble.adjustedNotice": { input: string; used: string };
+  "settings.bubble.apply": Record<string, never>;
+  "settings.bubble.cornerLabel": Record<string, never>;
+  "settings.bubble.cornerRegular": Record<string, never>;
+  "settings.bubble.cornerRound": Record<string, never>;
+  "settings.bubble.cornerSquare": Record<string, never>;
+  "settings.bubble.followTheme": Record<string, never>;
+  "settings.bubble.hexPlaceholder": Record<string, never>;
+  "settings.bubble.mineCustomInputLabel": Record<string, never>;
+  "settings.bubble.mineCustomInputSelectedLabel": Record<string, never>;
+  "settings.bubble.mineCustomLabel": Record<string, never>;
+  "settings.bubble.mineCustomRowTitle": Record<string, never>;
+  "settings.bubble.mineHint": Record<string, never>;
+  "settings.bubble.mineLabel": Record<string, never>;
+  "settings.bubble.otherHint": Record<string, never>;
+  "settings.bubble.otherLabel": Record<string, never>;
+  "settings.bubble.otherStandingRejected": { reason: string };
+  "settings.bubble.previewLabel": Record<string, never>;
+  "settings.bubble.previewMine": Record<string, never>;
+  "settings.bubble.previewOther": Record<string, never>;
+  "settings.bubble.rejectInvalidHex": Record<string, never>;
+  "settings.bubble.rejectNearOther": Record<string, never>;
+  "settings.bubble.rejectUnreachable": Record<string, never>;
+  "settings.bubble.reset": Record<string, never>;
+  "settings.bubble.standingRejected": { reason: string };
+  "settings.bubble.swatchLabel": { group: string; name: string };
+  "settings.bubble.title": Record<string, never>;
+  "settings.bubble.tokenAgent": Record<string, never>;
+  "settings.bubble.tokenDanger": Record<string, never>;
+  "settings.bubble.tokenOk": Record<string, never>;
+  "settings.bubble.tokenSignal": Record<string, never>;
+  "settings.bubble.tokenWarn": Record<string, never>;
   "settings.connection.noServer": Record<string, never>;
   "settings.connectionLog.cappedToday": Record<string, never>;
   "settings.connectionLog.clear": Record<string, never>;
