@@ -955,6 +955,18 @@ What an operator should know:
   (list, banner, sidebar badge) the next time it is open; a push for it is a
   separate decision (ADR-0208 D8).
 
+## Work-item handoff notifications (ADR-0222 F1 · ADR-0229 D3)
+
+`MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED` is **off by default** (only exact
+lowercase `true` turns it on; restart the `api` after changing
+`infra/rust/local.secrets.env`).
+
+- **Departures while the switch is off are not backfilled:** open work items
+  whose assignee left or was removed while the switch was off do **not** get a
+  pending handoff when you turn the switch on later.
+- Turning the switch off stops new departure handoff dispatches while keeping
+  pending handoffs created before it was turned off readable and reassignable.
+
 ## Stop · wipe
 
 The argument bundle from step 3 is long, so from here it is written as one

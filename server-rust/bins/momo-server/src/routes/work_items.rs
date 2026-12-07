@@ -69,8 +69,8 @@ use crate::routes::shared::{
 use crate::routes::work_item_handoffs::{
     active_channel_role_in_tx, close_pending_handoff_on_work_item_close_in_tx,
     is_eligible_work_item_assignee_in_tx, load_pending_handoffs_for_items_in_tx,
-    lock_pending_handoff_for_item_in_tx, may_reassign_work_item,
-    resolve_handoff_and_release_questions_in_tx,
+    lock_member_for_handoff_serialization_in_tx, lock_pending_handoff_for_item_in_tx,
+    may_reassign_work_item, resolve_handoff_and_release_questions_in_tx,
 };
 use crate::AppState;
 
@@ -300,6 +300,13 @@ async fn create_in_tx(
     home_channel_id: Uuid,
     title: String,
 ) -> DbRejectable<ItemRow> {
+    // ---- serialize with concurrent workspace departure of `caller` (#6534 Acceptance #1) ----
+    // Take `FOR SHARE` on the caller's `member` row before reading standing or inserting the new
+    // open work item (whose assignee is `caller`), so a simultaneous leave/removal either commits
+    // first (making `active_workspace_role` below refuse with 403) or waits until this insert
+    // commits (so `record_departure_handoffs_in_tx` sees the item and creates its pending handoff).
+    lock_member_for_handoff_serialization_in_tx(conn, workspace_id, caller).await?;
+
     // ---- refusals first: nothing (not even the counter) is written above this line ----
     // Only an owner, admin or member creates a work item: a workspace guest neither creates nor owns
     // work items (planner decision on #6066 r1 M3), and a caller with no active role (no row, an
@@ -568,6 +575,16 @@ pub async fn set_assignee(
         "work_items.set_assignee",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
+                // Lock ordering (#6534 Acceptance #1): `member(new_assignee) FOR SHARE` ->
+                // `work_item FOR UPDATE` -> `work_item_handoff FOR UPDATE` ->
+                // `work_item_held_question FOR UPDATE`. Taking `FOR SHARE` on `new_assignee`
+                // before `work_item FOR UPDATE` matches `terminate_workspace_membership_in_tx` +
+                // `record_departure_handoffs_in_tx` (avoiding AB-BA deadlock when reassigning an
+                // item already assigned to a departing member) and serializes concurrent departure
+                // with assignment so no open item can end up assigned to a deleted member without
+                // a pending handoff.
+                lock_member_for_handoff_serialization_in_tx(conn, workspace_id, new_assignee)
+                    .await?;
                 let Some(item) =
                     visible_item_in_tx(conn, workspace_id, caller, number, true).await?
                 else {
