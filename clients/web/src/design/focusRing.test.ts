@@ -540,3 +540,29 @@ describe("#2938 ② 포인터 모달리티에서는 링이 서지 않는다", ()
     expect(surface).toMatch(/data-testid="work-control-surface"\s+data-focus-ring="always"/);
   });
 });
+
+describe("목록 묶음 첫 줄·마지막 줄 초점 고리 모서리 (#6486, README §2.14 ②)", () => {
+  it("pane(Card)과 sheet 그릇이 안쪽 반경을 변수로 내고, 첫 줄 위·마지막 줄 아래 단추 모서리가 따른다", async () => {
+    const css = await buildCss(["focus-visible:focus-ring"]);
+    const pane = rulesMatching(css, (s) => s.includes('[data-list-surface="pane"]'))[0];
+    const sheet = rulesMatching(css, (s) => s.includes('[data-list-surface="sheet"]'))[0];
+    const first = rulesMatching(
+      css,
+      (s) => s.includes("[data-list-surface]") && s.includes(":first-child")
+    )[0];
+    const last = rulesMatching(
+      css,
+      (s) => s.includes("[data-list-surface]") && s.includes(":last-child")
+    )[0];
+
+    expect(pane?.body).toMatch(/--list-surface-radius:\s*calc\(var\(--radius-2xl\)\s*-\s*1px\)/);
+    expect(sheet?.body).toMatch(/--list-surface-radius:\s*var\(--radius-lg\)/);
+    expect(first?.selector).toContain("li:first-child > button:first-child");
+    expect(first?.body).toContain("border-top-left-radius: var(--list-surface-radius)");
+    expect(first?.body).toContain("border-top-right-radius: var(--list-surface-radius)");
+    // `after` 문장이 붙은 마지막 줄에서는 button 이 :last-child 가 아니라 아래 모서리를 둥글리지 않는다.
+    expect(last?.selector).toContain("li:last-child > button:last-child");
+    expect(last?.body).toContain("border-bottom-left-radius: var(--list-surface-radius)");
+    expect(last?.body).toContain("border-bottom-right-radius: var(--list-surface-radius)");
+  });
+});

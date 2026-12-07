@@ -1,1 +1,21 @@
-{}
+{
+  "scheduled.menu.zone": "以 {zone} 為準",
+  "scheduled.preset.tomorrow": "明天",
+  "scheduled.preset.nextMonday": "下週一",
+  "scheduled.preset.labelTime": "{label} {time}",
+  "scheduled.time.clock12": "{meridiem, select, am {上午} other {下午}}{hour}:{minute}",
+  "scheduled.time.dateShort": "{date}{weekday}",
+  "scheduled.time.dayTime": "{day} {time}",
+  "scheduled.time.ariaSpoken": "{when}，{date}",
+  "scheduled.time.ariaDate": "{date} {time}",
+  "scheduled.dialog.quickPresets": "快速時間",
+  "scheduled.dialog.presetAria": "{label} {time}，{date}",
+  "scheduled.dialog.preview": "將於 {when} 傳送",
+  "scheduled.status.scheduled": "已排程於 {when} 傳送",
+  "scheduled.list.when": "將於 {when} 傳送",
+  "scheduled.list.soon": "即將傳送",
+  "scheduled.action.rowMenu": "{channelLabel}，{when} 排程訊息操作",
+  "scheduled.review.when": "原定於 {when} 傳送",
+  "scheduled.row.ariaWithPreview": "{channelLabel}，{preview}，{tail}",
+  "scheduled.row.ariaNoPreview": "{channelLabel}，{tail}"
+}

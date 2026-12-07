@@ -1,1 +1,27 @@
-{}
+{
+  "common.tabs.needsAttention": "需要查看",
+  "common.galleryTabs.heading": "底線分頁",
+  "common.galleryTabs.navLabel": "管理畫面分頁範例",
+  "common.galleryTabs.selected": "已選分頁",
+  "common.galleryTabs.hovered": "懸停分頁",
+  "common.galleryTabs.attention": "帶提醒圓點的分頁",
+  "common.galleryTabs.trailing": "列尾分頁",
+  "common.galleryTabs.narrow580": "窄幅 580",
+  "common.galleryTabs.narrow320": "窄幅 320",
+  "common.galleryTabs.tabOverview": "概覽",
+  "common.galleryTabs.tabAgents": "代理",
+  "common.galleryTabs.tabModels": "模型與金鑰",
+  "common.galleryTabs.tabExternal": "外部連線",
+  "common.galleryTabs.tabMemory": "記憶",
+  "common.galleryTabs.tabPersonal": "我的工具",
+  "common.calendar.prevMonth": "上個月",
+  "common.calendar.nextMonth": "下個月",
+  "common.calendar.timeList": "時間清單",
+  "common.calendar.dateLabel": "日期",
+  "common.calendar.timeLabel": "時間",
+  "common.calendar.galleryHeading": "日曆與時間選擇",
+  "common.calendar.galleryNote": "應用程式繪製的日曆格線與30分鐘時間清單。超出範圍的日期與時間會變淡且無法選擇。",
+  "common.calendar.galleryNormal": "預設",
+  "common.calendar.galleryError": "錯誤邊框",
+  "common.calendar.galleryDisabled": "已停用"
+}

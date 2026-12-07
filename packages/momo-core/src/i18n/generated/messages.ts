@@ -535,11 +535,13 @@ export const messageKeys = [
   "auth.signIn.submit",
   "auth.signIn.submitting",
   "auth.signIn.suspended",
+  "auth.signIn.tooManyAttempts",
   "auth.signIn.unmapped",
   "auth.signIn.workspaceEntryGuide",
   "auth.signIn.workspaceId",
   "auth.signIn.workspaceIdFormat",
   "auth.signIn.workspaceIdOnceNotice",
+  "auth.signIn.workspacePlaceholder",
   "blocked.addMemberLater.offline",
   "blocked.addMemberLater.serverUnreachable",
   "blocked.aiKeysLead.offline",
@@ -1236,6 +1238,30 @@ export const messageKeys = [
   "common.action.reload",
   "common.action.retry",
   "common.action.save",
+  "common.calendar.dateLabel",
+  "common.calendar.galleryDisabled",
+  "common.calendar.galleryError",
+  "common.calendar.galleryHeading",
+  "common.calendar.galleryNormal",
+  "common.calendar.galleryNote",
+  "common.calendar.nextMonth",
+  "common.calendar.prevMonth",
+  "common.calendar.timeLabel",
+  "common.calendar.timeList",
+  "common.galleryTabs.attention",
+  "common.galleryTabs.heading",
+  "common.galleryTabs.hovered",
+  "common.galleryTabs.narrow320",
+  "common.galleryTabs.narrow580",
+  "common.galleryTabs.navLabel",
+  "common.galleryTabs.selected",
+  "common.galleryTabs.tabAgents",
+  "common.galleryTabs.tabExternal",
+  "common.galleryTabs.tabMemory",
+  "common.galleryTabs.tabModels",
+  "common.galleryTabs.tabOverview",
+  "common.galleryTabs.tabPersonal",
+  "common.galleryTabs.trailing",
   "common.invitation.received",
   "common.members.count",
   "common.state.checking",
@@ -1245,6 +1271,7 @@ export const messageKeys = [
   "common.state.notConnected",
   "common.state.saving",
   "common.state.sending",
+  "common.tabs.needsAttention",
   "connect.language.close",
   "connect.language.hint",
   "connect.phoneJoin.displayNameHint",
@@ -1265,6 +1292,7 @@ export const messageKeys = [
   "connect.phoneLinkCard.title",
   "connect.phoneSignIn.backHint",
   "connect.phoneSignIn.line",
+  "connect.phoneSignIn.otherWorkspace",
   "connect.phoneSignIn.requestAddress",
   "connect.phoneSignIn.serverAddress",
   "connect.phoneSignIn.serverHint",
@@ -2446,6 +2474,151 @@ export const messageKeys = [
   "mobile.workPermission.recheck",
   "mobile.workPermission.rechecking",
   "mobile.workPermission.recheckMissed",
+  "myTools.card.cancel",
+  "myTools.card.checkFailed",
+  "myTools.card.disconnect",
+  "myTools.card.disconnectConfirm",
+  "myTools.card.disconnectKeep",
+  "myTools.card.disconnectWarn",
+  "myTools.card.dismiss",
+  "myTools.card.hostHead",
+  "myTools.card.hostRetry",
+  "myTools.card.login",
+  "myTools.card.notInstalled",
+  "myTools.card.open",
+  "myTools.card.registerHost",
+  "myTools.card.retry",
+  "myTools.card.webLoginNote",
+  "myTools.disconnect.failedLogout",
+  "myTools.disconnect.failedSpawn",
+  "myTools.disconnect.failedStillLoggedIn",
+  "myTools.disconnect.failedTimeout",
+  "myTools.disconnect.failedUnknown",
+  "myTools.disconnect.signingOut",
+  "myTools.disconnect.verifying",
+  "myTools.header.cardMeaning",
+  "myTools.header.desktopSubtitle",
+  "myTools.header.loginNotStored",
+  "myTools.header.title",
+  "myTools.header.webSubtitle",
+  "myTools.host.checking",
+  "myTools.host.detailOffDesktop",
+  "myTools.host.detailOffWeb",
+  "myTools.host.detailOnDesktop",
+  "myTools.host.detailOnWeb",
+  "myTools.host.detailUnknown",
+  "myTools.host.detailUnregisteredDesktop",
+  "myTools.host.detailUnregisteredWeb",
+  "myTools.host.off",
+  "myTools.host.on",
+  "myTools.host.unknown",
+  "myTools.host.unregistered",
+  "myTools.hub.agentsSubTabsLabel",
+  "myTools.hub.agentsTab",
+  "myTools.hub.overviewTab",
+  "myTools.hub.toolsTab",
+  "myTools.hub.topTabsLabel",
+  "myTools.installOnly.geminiDetail",
+  "myTools.installOnly.geminiGuide",
+  "myTools.installOnly.grokDetail",
+  "myTools.installOnly.grokGuide",
+  "myTools.installOnly.openFailed",
+  "myTools.installOnly.webNote",
+  "myTools.login.checking",
+  "myTools.overview.toolChip",
+  "myTools.personal.aliasHint",
+  "myTools.personal.aliasInvalid",
+  "myTools.personal.aliasLabel",
+  "myTools.personal.badge",
+  "myTools.personal.badgeHint",
+  "myTools.personal.cancel",
+  "myTools.personal.disable",
+  "myTools.personal.disconnectKeepsAgent",
+  "myTools.personal.enable",
+  "myTools.personal.enabledHint",
+  "myTools.personal.errAliasTaken",
+  "myTools.personal.errDefault",
+  "myTools.personal.errExists",
+  "myTools.personal.errNotFound",
+  "myTools.personal.errSuspended",
+  "myTools.personal.loadFailed",
+  "myTools.personal.off",
+  "myTools.personal.offlineHint",
+  "myTools.personal.retry",
+  "myTools.personal.toggleHint",
+  "myTools.personal.toggleLabel",
+  "myTools.personal.toolOffKeepsAgent",
+  "myTools.personal.unavailable",
+  "myTools.personalKey.body",
+  "myTools.personalKey.createAgent",
+  "myTools.personalKey.empty",
+  "myTools.personalKey.hasAgent",
+  "myTools.personalKey.hasAgentUnnamed",
+  "myTools.personalKey.heading",
+  "myTools.personalKey.issuedOn",
+  "myTools.personalKey.loadFailed",
+  "myTools.personalKey.notMember",
+  "myTools.personalKey.offlineForm",
+  "myTools.personalKey.retry",
+  "myTools.personalKey.revoke",
+  "myTools.personalKey.revokedAt",
+  "myTools.personalKey.scope",
+  "myTools.personalKey.shortDate",
+  "myTools.personalKey.statusActive",
+  "myTools.personalKey.statusRevoked",
+  "myTools.personalKeyAgent.body",
+  "myTools.personalKeyAgent.cancel",
+  "myTools.personalKeyAgent.created",
+  "myTools.personalKeyAgent.displayName",
+  "myTools.personalKeyAgent.handle",
+  "myTools.personalKeyAgent.handleHint",
+  "myTools.personalKeyAgent.handleInvalid",
+  "myTools.personalKeyAgent.model",
+  "myTools.personalKeyAgent.modelAnthropic",
+  "myTools.personalKeyAgent.modelHint",
+  "myTools.personalKeyAgent.modelOpenai",
+  "myTools.personalKeyAgent.modelRequired",
+  "myTools.personalKeyAgent.nameRequired",
+  "myTools.personalKeyAgent.submit",
+  "myTools.personalKeyAgent.submitting",
+  "myTools.personalKeyAgent.title",
+  "myTools.personalKeyError.agentConflict",
+  "myTools.personalKeyError.agentExists",
+  "myTools.personalKeyError.alreadyAttached",
+  "myTools.personalKeyError.guestForbidden",
+  "myTools.personalKeyError.invalidIssue",
+  "myTools.personalKeyError.network",
+  "myTools.personalKeyError.notConfigured",
+  "myTools.personalKeyError.notFound",
+  "myTools.personalKeyError.operatorOnly",
+  "myTools.personalKeyError.ownerHasActiveKey",
+  "myTools.personalKeyError.requestFailed",
+  "myTools.personalKeyError.revoked",
+  "myTools.personalKeyRevoke.body",
+  "myTools.personalKeyRevoke.cancel",
+  "myTools.personalKeyRevoke.confirm",
+  "myTools.personalKeyRevoke.confirming",
+  "myTools.personalKeyRevoke.title",
+  "myTools.rescan.button",
+  "myTools.rescan.scanning",
+  "myTools.rescan.statusDone",
+  "myTools.rescan.statusReady",
+  "myTools.rescan.statusScanning",
+  "myTools.status.checking",
+  "myTools.status.connected",
+  "myTools.status.disconnected",
+  "myTools.status.disconnecting",
+  "myTools.status.installed",
+  "myTools.status.loggingIn",
+  "myTools.status.needsCheck",
+  "myTools.status.notInstalled",
+  "myTools.status.reauth",
+  "myTools.tool.geminiMark",
+  "myTools.tool.geminiName",
+  "myTools.tool.grokMark",
+  "myTools.tool.grokName",
+  "myTools.web.getApp",
+  "myTools.web.openApp",
   "notifications.action.messagePlaceholder",
   "notifications.action.reply",
   "notifications.banner.approvalTitle",
@@ -3321,7 +3494,9 @@ export const messageKeys = [
   "scheduled.dialog.errInvalid",
   "scheduled.dialog.errSoon",
   "scheduled.dialog.offline",
+  "scheduled.dialog.presetAria",
   "scheduled.dialog.preview",
+  "scheduled.dialog.quickPresets",
   "scheduled.dialog.saving",
   "scheduled.dialog.time",
   "scheduled.dialog.title",
@@ -3405,6 +3580,7 @@ export const messageKeys = [
   "scheduled.nav.badgeLabel",
   "scheduled.nav.label",
   "scheduled.offline.list",
+  "scheduled.preset.labelTime",
   "scheduled.preset.nextMonday",
   "scheduled.preset.tomorrow",
   "scheduled.review.attachments",
@@ -3417,6 +3593,11 @@ export const messageKeys = [
   "scheduled.secretKey.lead",
   "scheduled.status.scheduled",
   "scheduled.status.sentNow",
+  "scheduled.time.ariaDate",
+  "scheduled.time.ariaSpoken",
+  "scheduled.time.clock12",
+  "scheduled.time.dateShort",
+  "scheduled.time.dayTime",
   "scheduled.trigger.hint",
   "scheduled.trigger.label",
   "search.entry.mentionedClosed",
@@ -4579,6 +4760,13 @@ export const messageKeys = [
   "timeline.memberPanel.groupPeople",
   "timeline.memberPanel.groupSuspended",
   "timeline.memberPanel.groupWorking",
+  "timeline.memberPanel.headingAgents",
+  "timeline.memberPanel.headingOffline",
+  "timeline.memberPanel.headingOnline",
+  "timeline.memberPanel.headingOtherAgents",
+  "timeline.memberPanel.headingPeople",
+  "timeline.memberPanel.headingSuspended",
+  "timeline.memberPanel.headingWorking",
   "timeline.memberPanel.listLabel",
   "timeline.memberPanel.moreRuns",
   "timeline.memberPanel.moreRunsSpoken",
@@ -5735,6 +5923,7 @@ export const argumentSpecs = {
   "auth.signIn.submit": {},
   "auth.signIn.submitting": {},
   "auth.signIn.suspended": {},
+  "auth.signIn.tooManyAttempts": {},
   "auth.signIn.unmapped": {},
   "auth.signIn.workspaceEntryGuide": {
     "otherWorkspaceLabel": "string",
@@ -5743,6 +5932,7 @@ export const argumentSpecs = {
   "auth.signIn.workspaceId": {},
   "auth.signIn.workspaceIdFormat": {},
   "auth.signIn.workspaceIdOnceNotice": {},
+  "auth.signIn.workspacePlaceholder": {},
   "blocked.addMemberLater.offline": {},
   "blocked.addMemberLater.serverUnreachable": {},
   "blocked.aiKeysLead.offline": {},
@@ -6718,6 +6908,30 @@ export const argumentSpecs = {
   "common.action.reload": {},
   "common.action.retry": {},
   "common.action.save": {},
+  "common.calendar.dateLabel": {},
+  "common.calendar.galleryDisabled": {},
+  "common.calendar.galleryError": {},
+  "common.calendar.galleryHeading": {},
+  "common.calendar.galleryNormal": {},
+  "common.calendar.galleryNote": {},
+  "common.calendar.nextMonth": {},
+  "common.calendar.prevMonth": {},
+  "common.calendar.timeLabel": {},
+  "common.calendar.timeList": {},
+  "common.galleryTabs.attention": {},
+  "common.galleryTabs.heading": {},
+  "common.galleryTabs.hovered": {},
+  "common.galleryTabs.narrow320": {},
+  "common.galleryTabs.narrow580": {},
+  "common.galleryTabs.navLabel": {},
+  "common.galleryTabs.selected": {},
+  "common.galleryTabs.tabAgents": {},
+  "common.galleryTabs.tabExternal": {},
+  "common.galleryTabs.tabMemory": {},
+  "common.galleryTabs.tabModels": {},
+  "common.galleryTabs.tabOverview": {},
+  "common.galleryTabs.tabPersonal": {},
+  "common.galleryTabs.trailing": {},
   "common.invitation.received": {
     "actorName": "string"
   },
@@ -6731,6 +6945,7 @@ export const argumentSpecs = {
   "common.state.notConnected": {},
   "common.state.saving": {},
   "common.state.sending": {},
+  "common.tabs.needsAttention": {},
   "connect.language.close": {},
   "connect.language.hint": {},
   "connect.phoneJoin.displayNameHint": {},
@@ -6753,6 +6968,7 @@ export const argumentSpecs = {
   "connect.phoneLinkCard.title": {},
   "connect.phoneSignIn.backHint": {},
   "connect.phoneSignIn.line": {},
+  "connect.phoneSignIn.otherWorkspace": {},
   "connect.phoneSignIn.requestAddress": {
     "address": "string"
   },
@@ -8383,6 +8599,172 @@ export const argumentSpecs = {
   "mobile.workPermission.recheck": {},
   "mobile.workPermission.rechecking": {},
   "mobile.workPermission.recheckMissed": {},
+  "myTools.card.cancel": {},
+  "myTools.card.checkFailed": {},
+  "myTools.card.disconnect": {},
+  "myTools.card.disconnectConfirm": {},
+  "myTools.card.disconnectKeep": {},
+  "myTools.card.disconnectWarn": {},
+  "myTools.card.dismiss": {},
+  "myTools.card.hostHead": {},
+  "myTools.card.hostRetry": {},
+  "myTools.card.login": {},
+  "myTools.card.notInstalled": {},
+  "myTools.card.open": {},
+  "myTools.card.registerHost": {},
+  "myTools.card.retry": {},
+  "myTools.card.webLoginNote": {},
+  "myTools.disconnect.failedLogout": {},
+  "myTools.disconnect.failedSpawn": {},
+  "myTools.disconnect.failedStillLoggedIn": {},
+  "myTools.disconnect.failedTimeout": {},
+  "myTools.disconnect.failedUnknown": {},
+  "myTools.disconnect.signingOut": {},
+  "myTools.disconnect.verifying": {},
+  "myTools.header.cardMeaning": {},
+  "myTools.header.desktopSubtitle": {},
+  "myTools.header.loginNotStored": {},
+  "myTools.header.title": {},
+  "myTools.header.webSubtitle": {},
+  "myTools.host.checking": {},
+  "myTools.host.detailOffDesktop": {},
+  "myTools.host.detailOffWeb": {},
+  "myTools.host.detailOnDesktop": {},
+  "myTools.host.detailOnWeb": {},
+  "myTools.host.detailUnknown": {},
+  "myTools.host.detailUnregisteredDesktop": {},
+  "myTools.host.detailUnregisteredWeb": {},
+  "myTools.host.off": {},
+  "myTools.host.on": {},
+  "myTools.host.unknown": {},
+  "myTools.host.unregistered": {},
+  "myTools.hub.agentsSubTabsLabel": {},
+  "myTools.hub.agentsTab": {},
+  "myTools.hub.overviewTab": {},
+  "myTools.hub.toolsTab": {},
+  "myTools.hub.topTabsLabel": {},
+  "myTools.installOnly.geminiDetail": {},
+  "myTools.installOnly.geminiGuide": {},
+  "myTools.installOnly.grokDetail": {},
+  "myTools.installOnly.grokGuide": {},
+  "myTools.installOnly.openFailed": {},
+  "myTools.installOnly.webNote": {},
+  "myTools.login.checking": {},
+  "myTools.overview.toolChip": {
+    "status": "string",
+    "tool": "string"
+  },
+  "myTools.personal.aliasHint": {},
+  "myTools.personal.aliasInvalid": {},
+  "myTools.personal.aliasLabel": {},
+  "myTools.personal.badge": {},
+  "myTools.personal.badgeHint": {},
+  "myTools.personal.cancel": {},
+  "myTools.personal.disable": {},
+  "myTools.personal.disconnectKeepsAgent": {},
+  "myTools.personal.enable": {},
+  "myTools.personal.enabledHint": {
+    "label": "string"
+  },
+  "myTools.personal.errAliasTaken": {},
+  "myTools.personal.errDefault": {},
+  "myTools.personal.errExists": {},
+  "myTools.personal.errNotFound": {},
+  "myTools.personal.errSuspended": {},
+  "myTools.personal.loadFailed": {},
+  "myTools.personal.off": {},
+  "myTools.personal.offlineHint": {},
+  "myTools.personal.retry": {},
+  "myTools.personal.toggleHint": {},
+  "myTools.personal.toggleLabel": {},
+  "myTools.personal.toolOffKeepsAgent": {},
+  "myTools.personal.unavailable": {},
+  "myTools.personalKey.body": {},
+  "myTools.personalKey.createAgent": {},
+  "myTools.personalKey.empty": {},
+  "myTools.personalKey.hasAgent": {
+    "handle": "string"
+  },
+  "myTools.personalKey.hasAgentUnnamed": {},
+  "myTools.personalKey.heading": {},
+  "myTools.personalKey.issuedOn": {
+    "date": "string"
+  },
+  "myTools.personalKey.loadFailed": {},
+  "myTools.personalKey.notMember": {},
+  "myTools.personalKey.offlineForm": {},
+  "myTools.personalKey.retry": {},
+  "myTools.personalKey.revoke": {},
+  "myTools.personalKey.revokedAt": {
+    "date": "string"
+  },
+  "myTools.personalKey.scope": {},
+  "myTools.personalKey.shortDate": {
+    "day": "number",
+    "month": "number"
+  },
+  "myTools.personalKey.statusActive": {},
+  "myTools.personalKey.statusRevoked": {},
+  "myTools.personalKeyAgent.body": {},
+  "myTools.personalKeyAgent.cancel": {},
+  "myTools.personalKeyAgent.created": {
+    "handle": "string"
+  },
+  "myTools.personalKeyAgent.displayName": {},
+  "myTools.personalKeyAgent.handle": {},
+  "myTools.personalKeyAgent.handleHint": {},
+  "myTools.personalKeyAgent.handleInvalid": {},
+  "myTools.personalKeyAgent.model": {},
+  "myTools.personalKeyAgent.modelAnthropic": {},
+  "myTools.personalKeyAgent.modelHint": {},
+  "myTools.personalKeyAgent.modelOpenai": {},
+  "myTools.personalKeyAgent.modelRequired": {},
+  "myTools.personalKeyAgent.nameRequired": {},
+  "myTools.personalKeyAgent.submit": {},
+  "myTools.personalKeyAgent.submitting": {},
+  "myTools.personalKeyAgent.title": {},
+  "myTools.personalKeyError.agentConflict": {},
+  "myTools.personalKeyError.agentExists": {},
+  "myTools.personalKeyError.alreadyAttached": {},
+  "myTools.personalKeyError.guestForbidden": {},
+  "myTools.personalKeyError.invalidIssue": {},
+  "myTools.personalKeyError.network": {},
+  "myTools.personalKeyError.notConfigured": {},
+  "myTools.personalKeyError.notFound": {},
+  "myTools.personalKeyError.operatorOnly": {},
+  "myTools.personalKeyError.ownerHasActiveKey": {},
+  "myTools.personalKeyError.requestFailed": {},
+  "myTools.personalKeyError.revoked": {},
+  "myTools.personalKeyRevoke.body": {
+    "holder": "string"
+  },
+  "myTools.personalKeyRevoke.cancel": {},
+  "myTools.personalKeyRevoke.confirm": {},
+  "myTools.personalKeyRevoke.confirming": {},
+  "myTools.personalKeyRevoke.title": {
+    "company": "string",
+    "holder": "string"
+  },
+  "myTools.rescan.button": {},
+  "myTools.rescan.scanning": {},
+  "myTools.rescan.statusDone": {},
+  "myTools.rescan.statusReady": {},
+  "myTools.rescan.statusScanning": {},
+  "myTools.status.checking": {},
+  "myTools.status.connected": {},
+  "myTools.status.disconnected": {},
+  "myTools.status.disconnecting": {},
+  "myTools.status.installed": {},
+  "myTools.status.loggingIn": {},
+  "myTools.status.needsCheck": {},
+  "myTools.status.notInstalled": {},
+  "myTools.status.reauth": {},
+  "myTools.tool.geminiMark": {},
+  "myTools.tool.geminiName": {},
+  "myTools.tool.grokMark": {},
+  "myTools.tool.grokName": {},
+  "myTools.web.getApp": {},
+  "myTools.web.openApp": {},
   "notifications.action.messagePlaceholder": {},
   "notifications.action.reply": {},
   "notifications.banner.approvalTitle": {
@@ -9475,9 +9857,15 @@ export const argumentSpecs = {
   "scheduled.dialog.errInvalid": {},
   "scheduled.dialog.errSoon": {},
   "scheduled.dialog.offline": {},
+  "scheduled.dialog.presetAria": {
+    "date": "string",
+    "label": "string",
+    "time": "string"
+  },
   "scheduled.dialog.preview": {
     "when": "string"
   },
+  "scheduled.dialog.quickPresets": {},
   "scheduled.dialog.saving": {},
   "scheduled.dialog.time": {},
   "scheduled.dialog.title": {},
@@ -9588,6 +9976,10 @@ export const argumentSpecs = {
   },
   "scheduled.nav.label": {},
   "scheduled.offline.list": {},
+  "scheduled.preset.labelTime": {
+    "label": "string",
+    "time": "string"
+  },
   "scheduled.preset.nextMonday": {},
   "scheduled.preset.tomorrow": {},
   "scheduled.review.attachments": {
@@ -9614,6 +10006,27 @@ export const argumentSpecs = {
     "when": "string"
   },
   "scheduled.status.sentNow": {},
+  "scheduled.time.ariaDate": {
+    "date": "string",
+    "time": "string"
+  },
+  "scheduled.time.ariaSpoken": {
+    "date": "string",
+    "when": "string"
+  },
+  "scheduled.time.clock12": {
+    "hour": "string",
+    "meridiem": "string",
+    "minute": "string"
+  },
+  "scheduled.time.dateShort": {
+    "date": "string",
+    "weekday": "string"
+  },
+  "scheduled.time.dayTime": {
+    "day": "string",
+    "time": "string"
+  },
   "scheduled.trigger.hint": {},
   "scheduled.trigger.label": {},
   "search.entry.mentionedClosed": {
@@ -11306,6 +11719,13 @@ export const argumentSpecs = {
   "timeline.memberPanel.groupWorking": {
     "count": "number"
   },
+  "timeline.memberPanel.headingAgents": {},
+  "timeline.memberPanel.headingOffline": {},
+  "timeline.memberPanel.headingOnline": {},
+  "timeline.memberPanel.headingOtherAgents": {},
+  "timeline.memberPanel.headingPeople": {},
+  "timeline.memberPanel.headingSuspended": {},
+  "timeline.memberPanel.headingWorking": {},
   "timeline.memberPanel.listLabel": {},
   "timeline.memberPanel.moreRuns": {
     "count": "number"
@@ -12522,11 +12942,13 @@ export interface MessageArgs {
   "auth.signIn.submit": Record<string, never>;
   "auth.signIn.submitting": Record<string, never>;
   "auth.signIn.suspended": Record<string, never>;
+  "auth.signIn.tooManyAttempts": Record<string, never>;
   "auth.signIn.unmapped": Record<string, never>;
   "auth.signIn.workspaceEntryGuide": { otherWorkspaceLabel: string; workspaceIdLabel: string };
   "auth.signIn.workspaceId": Record<string, never>;
   "auth.signIn.workspaceIdFormat": Record<string, never>;
   "auth.signIn.workspaceIdOnceNotice": Record<string, never>;
+  "auth.signIn.workspacePlaceholder": Record<string, never>;
   "blocked.addMemberLater.offline": Record<string, never>;
   "blocked.addMemberLater.serverUnreachable": Record<string, never>;
   "blocked.aiKeysLead.offline": Record<string, never>;
@@ -13223,6 +13645,30 @@ export interface MessageArgs {
   "common.action.reload": Record<string, never>;
   "common.action.retry": Record<string, never>;
   "common.action.save": Record<string, never>;
+  "common.calendar.dateLabel": Record<string, never>;
+  "common.calendar.galleryDisabled": Record<string, never>;
+  "common.calendar.galleryError": Record<string, never>;
+  "common.calendar.galleryHeading": Record<string, never>;
+  "common.calendar.galleryNormal": Record<string, never>;
+  "common.calendar.galleryNote": Record<string, never>;
+  "common.calendar.nextMonth": Record<string, never>;
+  "common.calendar.prevMonth": Record<string, never>;
+  "common.calendar.timeLabel": Record<string, never>;
+  "common.calendar.timeList": Record<string, never>;
+  "common.galleryTabs.attention": Record<string, never>;
+  "common.galleryTabs.heading": Record<string, never>;
+  "common.galleryTabs.hovered": Record<string, never>;
+  "common.galleryTabs.narrow320": Record<string, never>;
+  "common.galleryTabs.narrow580": Record<string, never>;
+  "common.galleryTabs.navLabel": Record<string, never>;
+  "common.galleryTabs.selected": Record<string, never>;
+  "common.galleryTabs.tabAgents": Record<string, never>;
+  "common.galleryTabs.tabExternal": Record<string, never>;
+  "common.galleryTabs.tabMemory": Record<string, never>;
+  "common.galleryTabs.tabModels": Record<string, never>;
+  "common.galleryTabs.tabOverview": Record<string, never>;
+  "common.galleryTabs.tabPersonal": Record<string, never>;
+  "common.galleryTabs.trailing": Record<string, never>;
   "common.invitation.received": { actorName: string };
   "common.members.count": { count: number };
   "common.state.checking": Record<string, never>;
@@ -13232,6 +13678,7 @@ export interface MessageArgs {
   "common.state.notConnected": Record<string, never>;
   "common.state.saving": Record<string, never>;
   "common.state.sending": Record<string, never>;
+  "common.tabs.needsAttention": Record<string, never>;
   "connect.language.close": Record<string, never>;
   "connect.language.hint": Record<string, never>;
   "connect.phoneJoin.displayNameHint": Record<string, never>;
@@ -13252,6 +13699,7 @@ export interface MessageArgs {
   "connect.phoneLinkCard.title": Record<string, never>;
   "connect.phoneSignIn.backHint": Record<string, never>;
   "connect.phoneSignIn.line": Record<string, never>;
+  "connect.phoneSignIn.otherWorkspace": Record<string, never>;
   "connect.phoneSignIn.requestAddress": { address: string };
   "connect.phoneSignIn.serverAddress": Record<string, never>;
   "connect.phoneSignIn.serverHint": Record<string, never>;
@@ -14433,6 +14881,151 @@ export interface MessageArgs {
   "mobile.workPermission.recheck": Record<string, never>;
   "mobile.workPermission.rechecking": Record<string, never>;
   "mobile.workPermission.recheckMissed": Record<string, never>;
+  "myTools.card.cancel": Record<string, never>;
+  "myTools.card.checkFailed": Record<string, never>;
+  "myTools.card.disconnect": Record<string, never>;
+  "myTools.card.disconnectConfirm": Record<string, never>;
+  "myTools.card.disconnectKeep": Record<string, never>;
+  "myTools.card.disconnectWarn": Record<string, never>;
+  "myTools.card.dismiss": Record<string, never>;
+  "myTools.card.hostHead": Record<string, never>;
+  "myTools.card.hostRetry": Record<string, never>;
+  "myTools.card.login": Record<string, never>;
+  "myTools.card.notInstalled": Record<string, never>;
+  "myTools.card.open": Record<string, never>;
+  "myTools.card.registerHost": Record<string, never>;
+  "myTools.card.retry": Record<string, never>;
+  "myTools.card.webLoginNote": Record<string, never>;
+  "myTools.disconnect.failedLogout": Record<string, never>;
+  "myTools.disconnect.failedSpawn": Record<string, never>;
+  "myTools.disconnect.failedStillLoggedIn": Record<string, never>;
+  "myTools.disconnect.failedTimeout": Record<string, never>;
+  "myTools.disconnect.failedUnknown": Record<string, never>;
+  "myTools.disconnect.signingOut": Record<string, never>;
+  "myTools.disconnect.verifying": Record<string, never>;
+  "myTools.header.cardMeaning": Record<string, never>;
+  "myTools.header.desktopSubtitle": Record<string, never>;
+  "myTools.header.loginNotStored": Record<string, never>;
+  "myTools.header.title": Record<string, never>;
+  "myTools.header.webSubtitle": Record<string, never>;
+  "myTools.host.checking": Record<string, never>;
+  "myTools.host.detailOffDesktop": Record<string, never>;
+  "myTools.host.detailOffWeb": Record<string, never>;
+  "myTools.host.detailOnDesktop": Record<string, never>;
+  "myTools.host.detailOnWeb": Record<string, never>;
+  "myTools.host.detailUnknown": Record<string, never>;
+  "myTools.host.detailUnregisteredDesktop": Record<string, never>;
+  "myTools.host.detailUnregisteredWeb": Record<string, never>;
+  "myTools.host.off": Record<string, never>;
+  "myTools.host.on": Record<string, never>;
+  "myTools.host.unknown": Record<string, never>;
+  "myTools.host.unregistered": Record<string, never>;
+  "myTools.hub.agentsSubTabsLabel": Record<string, never>;
+  "myTools.hub.agentsTab": Record<string, never>;
+  "myTools.hub.overviewTab": Record<string, never>;
+  "myTools.hub.toolsTab": Record<string, never>;
+  "myTools.hub.topTabsLabel": Record<string, never>;
+  "myTools.installOnly.geminiDetail": Record<string, never>;
+  "myTools.installOnly.geminiGuide": Record<string, never>;
+  "myTools.installOnly.grokDetail": Record<string, never>;
+  "myTools.installOnly.grokGuide": Record<string, never>;
+  "myTools.installOnly.openFailed": Record<string, never>;
+  "myTools.installOnly.webNote": Record<string, never>;
+  "myTools.login.checking": Record<string, never>;
+  "myTools.overview.toolChip": { status: string; tool: string };
+  "myTools.personal.aliasHint": Record<string, never>;
+  "myTools.personal.aliasInvalid": Record<string, never>;
+  "myTools.personal.aliasLabel": Record<string, never>;
+  "myTools.personal.badge": Record<string, never>;
+  "myTools.personal.badgeHint": Record<string, never>;
+  "myTools.personal.cancel": Record<string, never>;
+  "myTools.personal.disable": Record<string, never>;
+  "myTools.personal.disconnectKeepsAgent": Record<string, never>;
+  "myTools.personal.enable": Record<string, never>;
+  "myTools.personal.enabledHint": { label: string };
+  "myTools.personal.errAliasTaken": Record<string, never>;
+  "myTools.personal.errDefault": Record<string, never>;
+  "myTools.personal.errExists": Record<string, never>;
+  "myTools.personal.errNotFound": Record<string, never>;
+  "myTools.personal.errSuspended": Record<string, never>;
+  "myTools.personal.loadFailed": Record<string, never>;
+  "myTools.personal.off": Record<string, never>;
+  "myTools.personal.offlineHint": Record<string, never>;
+  "myTools.personal.retry": Record<string, never>;
+  "myTools.personal.toggleHint": Record<string, never>;
+  "myTools.personal.toggleLabel": Record<string, never>;
+  "myTools.personal.toolOffKeepsAgent": Record<string, never>;
+  "myTools.personal.unavailable": Record<string, never>;
+  "myTools.personalKey.body": Record<string, never>;
+  "myTools.personalKey.createAgent": Record<string, never>;
+  "myTools.personalKey.empty": Record<string, never>;
+  "myTools.personalKey.hasAgent": { handle: string };
+  "myTools.personalKey.hasAgentUnnamed": Record<string, never>;
+  "myTools.personalKey.heading": Record<string, never>;
+  "myTools.personalKey.issuedOn": { date: string };
+  "myTools.personalKey.loadFailed": Record<string, never>;
+  "myTools.personalKey.notMember": Record<string, never>;
+  "myTools.personalKey.offlineForm": Record<string, never>;
+  "myTools.personalKey.retry": Record<string, never>;
+  "myTools.personalKey.revoke": Record<string, never>;
+  "myTools.personalKey.revokedAt": { date: string };
+  "myTools.personalKey.scope": Record<string, never>;
+  "myTools.personalKey.shortDate": { day: number; month: number };
+  "myTools.personalKey.statusActive": Record<string, never>;
+  "myTools.personalKey.statusRevoked": Record<string, never>;
+  "myTools.personalKeyAgent.body": Record<string, never>;
+  "myTools.personalKeyAgent.cancel": Record<string, never>;
+  "myTools.personalKeyAgent.created": { handle: string };
+  "myTools.personalKeyAgent.displayName": Record<string, never>;
+  "myTools.personalKeyAgent.handle": Record<string, never>;
+  "myTools.personalKeyAgent.handleHint": Record<string, never>;
+  "myTools.personalKeyAgent.handleInvalid": Record<string, never>;
+  "myTools.personalKeyAgent.model": Record<string, never>;
+  "myTools.personalKeyAgent.modelAnthropic": Record<string, never>;
+  "myTools.personalKeyAgent.modelHint": Record<string, never>;
+  "myTools.personalKeyAgent.modelOpenai": Record<string, never>;
+  "myTools.personalKeyAgent.modelRequired": Record<string, never>;
+  "myTools.personalKeyAgent.nameRequired": Record<string, never>;
+  "myTools.personalKeyAgent.submit": Record<string, never>;
+  "myTools.personalKeyAgent.submitting": Record<string, never>;
+  "myTools.personalKeyAgent.title": Record<string, never>;
+  "myTools.personalKeyError.agentConflict": Record<string, never>;
+  "myTools.personalKeyError.agentExists": Record<string, never>;
+  "myTools.personalKeyError.alreadyAttached": Record<string, never>;
+  "myTools.personalKeyError.guestForbidden": Record<string, never>;
+  "myTools.personalKeyError.invalidIssue": Record<string, never>;
+  "myTools.personalKeyError.network": Record<string, never>;
+  "myTools.personalKeyError.notConfigured": Record<string, never>;
+  "myTools.personalKeyError.notFound": Record<string, never>;
+  "myTools.personalKeyError.operatorOnly": Record<string, never>;
+  "myTools.personalKeyError.ownerHasActiveKey": Record<string, never>;
+  "myTools.personalKeyError.requestFailed": Record<string, never>;
+  "myTools.personalKeyError.revoked": Record<string, never>;
+  "myTools.personalKeyRevoke.body": { holder: string };
+  "myTools.personalKeyRevoke.cancel": Record<string, never>;
+  "myTools.personalKeyRevoke.confirm": Record<string, never>;
+  "myTools.personalKeyRevoke.confirming": Record<string, never>;
+  "myTools.personalKeyRevoke.title": { company: string; holder: string };
+  "myTools.rescan.button": Record<string, never>;
+  "myTools.rescan.scanning": Record<string, never>;
+  "myTools.rescan.statusDone": Record<string, never>;
+  "myTools.rescan.statusReady": Record<string, never>;
+  "myTools.rescan.statusScanning": Record<string, never>;
+  "myTools.status.checking": Record<string, never>;
+  "myTools.status.connected": Record<string, never>;
+  "myTools.status.disconnected": Record<string, never>;
+  "myTools.status.disconnecting": Record<string, never>;
+  "myTools.status.installed": Record<string, never>;
+  "myTools.status.loggingIn": Record<string, never>;
+  "myTools.status.needsCheck": Record<string, never>;
+  "myTools.status.notInstalled": Record<string, never>;
+  "myTools.status.reauth": Record<string, never>;
+  "myTools.tool.geminiMark": Record<string, never>;
+  "myTools.tool.geminiName": Record<string, never>;
+  "myTools.tool.grokMark": Record<string, never>;
+  "myTools.tool.grokName": Record<string, never>;
+  "myTools.web.getApp": Record<string, never>;
+  "myTools.web.openApp": Record<string, never>;
   "notifications.action.messagePlaceholder": Record<string, never>;
   "notifications.action.reply": Record<string, never>;
   "notifications.banner.approvalTitle": { actor: string };
@@ -15308,7 +15901,9 @@ export interface MessageArgs {
   "scheduled.dialog.errInvalid": Record<string, never>;
   "scheduled.dialog.errSoon": Record<string, never>;
   "scheduled.dialog.offline": Record<string, never>;
+  "scheduled.dialog.presetAria": { date: string; label: string; time: string };
   "scheduled.dialog.preview": { when: string };
+  "scheduled.dialog.quickPresets": Record<string, never>;
   "scheduled.dialog.saving": Record<string, never>;
   "scheduled.dialog.time": Record<string, never>;
   "scheduled.dialog.title": Record<string, never>;
@@ -15392,6 +15987,7 @@ export interface MessageArgs {
   "scheduled.nav.badgeLabel": { count: number };
   "scheduled.nav.label": Record<string, never>;
   "scheduled.offline.list": Record<string, never>;
+  "scheduled.preset.labelTime": { label: string; time: string };
   "scheduled.preset.nextMonday": Record<string, never>;
   "scheduled.preset.tomorrow": Record<string, never>;
   "scheduled.review.attachments": { count: number; names: string };
@@ -15404,6 +16000,11 @@ export interface MessageArgs {
   "scheduled.secretKey.lead": Record<string, never>;
   "scheduled.status.scheduled": { when: string };
   "scheduled.status.sentNow": Record<string, never>;
+  "scheduled.time.ariaDate": { date: string; time: string };
+  "scheduled.time.ariaSpoken": { date: string; when: string };
+  "scheduled.time.clock12": { hour: string; meridiem: string; minute: string };
+  "scheduled.time.dateShort": { date: string; weekday: string };
+  "scheduled.time.dayTime": { day: string; time: string };
   "scheduled.trigger.hint": Record<string, never>;
   "scheduled.trigger.label": Record<string, never>;
   "search.entry.mentionedClosed": { query: string; search: string };
@@ -16566,6 +17167,13 @@ export interface MessageArgs {
   "timeline.memberPanel.groupPeople": { count: number };
   "timeline.memberPanel.groupSuspended": { count: number };
   "timeline.memberPanel.groupWorking": { count: number };
+  "timeline.memberPanel.headingAgents": Record<string, never>;
+  "timeline.memberPanel.headingOffline": Record<string, never>;
+  "timeline.memberPanel.headingOnline": Record<string, never>;
+  "timeline.memberPanel.headingOtherAgents": Record<string, never>;
+  "timeline.memberPanel.headingPeople": Record<string, never>;
+  "timeline.memberPanel.headingSuspended": Record<string, never>;
+  "timeline.memberPanel.headingWorking": Record<string, never>;
   "timeline.memberPanel.listLabel": Record<string, never>;
   "timeline.memberPanel.moreRuns": { count: number };
   "timeline.memberPanel.moreRunsSpoken": { count: number };

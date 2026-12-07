@@ -1,22 +1,76 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, createElement, useState, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { formatCalendarTimeSlot } from "@momo/core/lib/calendar";
 import { ScheduleDialog, type ScheduleDialogProps } from "./ScheduleDialog";
+import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocale } from "@/testing/koLocale";
+import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
+import { catalog as esCatalog } from "@momo/core/i18n/generated/es-419";
+import { catalog as frCatalog } from "@momo/core/i18n/generated/fr-FR";
+import { catalog as jaCatalog } from "@momo/core/i18n/generated/ja-JP";
+import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
+import { catalog as zhHansCatalog } from "@momo/core/i18n/generated/zh-Hans";
+import { catalog as zhHantCatalog } from "@momo/core/i18n/generated/zh-Hant";
+import {
+  createLocaleService,
+  resolveLocaleContext,
+  supportedLocales,
+  type MessageCatalog,
+  type SupportedLocale,
+} from "@momo/core/i18n";
+
+const CATALOGS: Record<SupportedLocale, MessageCatalog> = {
+  "ko-KR": koCatalog,
+  "en-US": enCatalog,
+  "ja-JP": jaCatalog,
+  "zh-Hans": zhHansCatalog,
+  "zh-Hant": zhHantCatalog,
+  "es-419": esCatalog,
+  "fr-FR": frCatalog,
+};
+
+function testAppLocale(localeId: SupportedLocale): AppLocale {
+  const context = resolveLocaleContext(localeId, { languages: [localeId], timeZone: "Asia/Seoul" });
+  const service = createLocaleService({ ...context, catalog: CATALOGS[localeId], fallbackCatalog: enCatalog });
+  const snapshot = { preference: localeId, context: service.context, status: "ready" as const, hasError: false, needsReload: false };
+  return {
+    service,
+    getSnapshot: () => snapshot,
+    subscribe: () => () => undefined,
+    setPreference: async () => undefined,
+    retry: async () => undefined,
+    refresh: async () => undefined,
+  };
+}
 
 // 화면 문구는 사전에서 나오고 공급자 밖의 화면은 번들된 영어로 물러난다. 한국어 문장을 단정하는 이 시험은 한국어 언어 객체로 감싸 그대로 단정한다(#6058).
-let koLocale: Awaited<ReturnType<typeof koreanLocale>>;
+let koLocale: AppLocale;
+let enLocale: AppLocale;
 beforeAll(async () => {
   koLocale = await koreanLocale();
+  enLocale = await createAppLocale(
+    {
+      readPreference: () => "en-US",
+      writePreference: () => undefined,
+      readDevice: () => ({ languages: ["en-US"], timeZone: "Asia/Seoul" }),
+    },
+    { applyLang: () => undefined }
+  );
 });
 const withKo = (element: ReactElement) => createElement(LocaleProvider, { locale: koLocale, children: element });
+const koTime = (hour: number, minute: number) =>
+  formatCalendarTimeSlot(hour, minute, koLocale.service.context.formatLocale, koLocale.service.context.hourCycle);
 
 // =============================================================================
-// ADR-0208 부록 B 1.4·1.9(#4215): 「보낼 시각 고르기」 대화상자를 호스트 없이 잰다. 입력창(만들기)과 목록 행(바꾸기·
-// 다시 예약)이 같은 컴포넌트를 쓴다.
+// 시안 7 D7 · #6492 + ADR-0208 부록 B 1.4·1.9(#4215): 「보낼 시각 고르기」 대화상자.
+// 앱이 그리는 달력 · 30분 시각 목록 · 빠른 시각 칩 · 굵은 결과 문장 · 키보드 완주 ·
+// 범위 밖 차단 · 오류 위험 테두리 · 서머타임 결과 문장과 기존 불변식을 모두 잰다.
 // =============================================================================
 
 const NOW = new Date("2026-10-22T14:30:00+09:00").getTime();
@@ -30,6 +84,7 @@ beforeAll(() => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
 });
 beforeEach(() => {
+  vi.stubEnv("TZ", "Asia/Seoul");
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
 });
@@ -40,6 +95,7 @@ afterEach(() => {
   host = null;
   document.body.innerHTML = "";
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 function propsOf(over: Partial<ScheduleDialogProps> = {}): ScheduleDialogProps {
@@ -77,13 +133,29 @@ function need(testId: string): HTMLElement {
 }
 const textOf = (testId: string): string => (byId(testId)?.textContent ?? "").replace(/\s+/g, " ").trim();
 
-function setValue(testId: string, value: string) {
-  const el = need(testId) as HTMLInputElement;
+async function click(testId: string) {
+  await act(async () => {
+    need(testId).click();
+  });
+}
+
+async function pickDay(dateKey: string) {
+  await click(`schedule-dialog-day-${dateKey}`);
+}
+
+function setTimeInput(value: string) {
+  const el = need("schedule-dialog-time") as HTMLInputElement;
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
   return act(async () => {
     setter?.call(el, value);
     el.dispatchEvent(new Event("input", { bubbles: true }));
     el.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
+
+async function pressKey(target: Element | null, key: string) {
+  await act(async () => {
+    target?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
   });
 }
 
@@ -93,25 +165,103 @@ async function submit() {
   });
 }
 
-describe("처음 값과 결과 문장", () => {
-  it("만들기: 장소·미리보기·날짜·시간·결과 문장·시간대 줄이 처음 시각으로 선다", async () => {
+describe("처음 값 · 구성 · 빠른 시각 칩 · 굵은 결과 문장", () => {
+  it("만들기: 폭 560 · 안쪽 24 · 날 칸 36 · 오늘 1 · 잉크 채움 1 · 받는 곳 카드 · 빠른 칩 · 굵은 결과 문장", async () => {
     await mount(propsOf());
+    const dialog = need("schedule-dialog");
+    expect(dialog.className).toContain("max-w-pane-calendar");
+    expect(dialog.className).toContain("p-6");
     expect(textOf("schedule-dialog")).toContain("보낼 시각 고르기");
     expect(textOf("schedule-dialog")).toContain("고른 시각에 이 메시지를 보내요. 내 기기가 꺼져 있어도 보내요.");
     expect(textOf("schedule-dialog-place")).toBe("#일반");
     expect(textOf("schedule-dialog-preview")).toBe("내일 회의 전에 자료 올려 둘게요");
-    expect((need("schedule-dialog-date") as HTMLInputElement).value).toBe("2026-10-23");
-    expect((need("schedule-dialog-time") as HTMLInputElement).value).toBe("09:00");
+    expect(need("schedule-dialog-calendar-panel").getAttribute("data-value")).toBe("2026-10-23");
+    expect((need("schedule-dialog-time") as HTMLInputElement).value).toBe(koTime(9, 0));
+    expect(need("schedule-dialog-time").getAttribute("data-value")).toBe("09:00");
+    expect(need("schedule-dialog-time").getAttribute("aria-expanded")).toBeNull();
+    expect(need("schedule-dialog-time-list").getAttribute("tabindex")).toBe("-1");
+
+    // H3: 오늘 안쪽 1px 테두리 1개(점 0개) · 고른 날 잉크 채움 1개 · 날 칸 36.
+    const calendar = need("schedule-dialog-calendar");
+    expect(calendar.getAttribute("role")).toBe("grid");
+    expect(calendar.querySelectorAll("[data-calendar-today-dot]")).toHaveLength(0);
+    const todayCells = [...calendar.querySelectorAll('[aria-current="date"]')];
+    expect(todayCells).toHaveLength(1);
+    expect(todayCells[0]?.className).toContain("inset-ring");
+    expect(todayCells[0]?.className).toContain("inset-ring-line-strong");
+    const selected = [...calendar.querySelectorAll('[aria-selected="true"]')];
+    expect(selected).toHaveLength(1);
+    expect(selected[0]?.getAttribute("data-calendar-day")).toBe("2026-10-23");
+    expect(selected[0]?.className).toContain("bg-primary");
+    expect(selected[0]?.className).toContain("size-calendar-day");
+
+    // H4: 빠른 시각 칩 둘 — 고른 칩은 잉크 채움(bg-primary text-on-primary), 안 고른 칩은 보조 채움.
+    const tomorrowChip = need("schedule-dialog-preset-tomorrow");
+    const nextMondayChip = need("schedule-dialog-preset-next-monday");
+    expect(textOf("schedule-dialog-preset-tomorrow")).toBe(`내일 ${koTime(9, 0)}`);
+    expect(textOf("schedule-dialog-preset-next-monday")).toBe(`다음 주 월요일 ${koTime(9, 0)}`);
+    expect(tomorrowChip.getAttribute("aria-pressed")).toBe("true");
+    expect(tomorrowChip.className).toContain("bg-primary");
+    expect(tomorrowChip.className).toContain("text-on-primary");
+    expect(nextMondayChip.getAttribute("aria-pressed")).toBe("false");
+    expect(nextMondayChip.className).toContain("bg-surface-muted");
+
+    // 굵은 결과 문장과 위 틈 16(pt-4) · 시간대 줄.
+    expect(need("schedule-dialog-footer").className).toContain("pt-4");
+    const result = need("schedule-dialog-result");
     expect(textOf("schedule-dialog-result")).toBe("내일 오전 9:00에 보내요");
+    expect(result.className).toContain("font-semibold");
+    expect(result.getAttribute("aria-live")).toBe("polite");
     expect(textOf("schedule-dialog-zone")).toBe("Asia/Seoul (UTC+9) 기준이에요");
-    expect(need("schedule-dialog-result").getAttribute("aria-live")).toBe("polite");
     expect(textOf("schedule-dialog-commit")).toBe("예약하기");
   });
 
-  it("값을 고치면 결과 문장이 고른 시각을 다시 말한다", async () => {
+  it("영어 화면에서는 빠른 시각 칩의 글과 낭독 이름(aria-label) · 시각 칸이 영어(Intl)로 나온다(M1 · M2)", async () => {
+    host = document.createElement("div");
+    document.body.append(host);
+    mountedRoot = createRoot(host);
+    await act(async () => {
+      mountedRoot?.render(
+        createElement(LocaleProvider, { locale: enLocale, children: createElement(ScheduleDialog, propsOf()) })
+      );
+    });
+
+    const tomorrowChip = need("schedule-dialog-preset-tomorrow");
+    const nextMondayChip = need("schedule-dialog-preset-next-monday");
+    expect(tomorrowChip.textContent?.trim()).toBe("Tomorrow 9:00 AM");
+    expect(nextMondayChip.textContent?.trim()).toBe("Next Monday 9:00 AM");
+    expect(tomorrowChip.getAttribute("aria-label")).toContain("Tomorrow 9:00 AM");
+    expect(tomorrowChip.getAttribute("aria-label")).toContain("October");
+    expect(tomorrowChip.getAttribute("aria-label")).not.toMatch(/[가-힣]/);
+    expect(nextMondayChip.getAttribute("aria-label")).not.toMatch(/[가-힣]/);
+    expect((need("schedule-dialog-time") as HTMLInputElement).value).toBe("9:00 AM");
+  });
+
+  it("빠른 시각 칩을 누르면 달력과 시각 목록, 결과 문장이 함께 바뀌고 일요일에는 둘째 칩이 숨는다", async () => {
     await mount(propsOf());
-    await setValue("schedule-dialog-date", "2026-10-26");
-    await setValue("schedule-dialog-time", "15:30");
+    await click("schedule-dialog-preset-next-monday");
+    expect(need("schedule-dialog-calendar-panel").getAttribute("data-value")).toBe("2026-10-26");
+    expect((need("schedule-dialog-time") as HTMLInputElement).value).toBe(koTime(9, 0));
+    expect(textOf("schedule-dialog-result")).toBe("10월 26일 (월) 오전 9:00에 보내요");
+    expect(need("schedule-dialog-preset-next-monday").getAttribute("aria-pressed")).toBe("true");
+
+    // 일요일(2026-10-25): 내일과 다음 주 월요일이 같은 시각이라 둘째 칩이 없다.
+    act(() => mountedRoot?.unmount());
+    mountedRoot = null;
+    host?.remove();
+    const sunday = new Date("2026-10-25T10:00:00+09:00").getTime();
+    const monday9 = new Date("2026-10-26T09:00:00+09:00").getTime();
+    await mount(propsOf({ nowMs: sunday, initialAtMs: monday9 }));
+    expect(byId("schedule-dialog-preset-tomorrow")).not.toBeNull();
+    expect(byId("schedule-dialog-preset-next-monday")).toBeNull();
+  });
+
+  it("달력 날과 30분 목록에서 값을 고르면 결과 문장이 고른 시각을 다시 말한다", async () => {
+    await mount(propsOf());
+    await pickDay("2026-10-26");
+    await click("schedule-dialog-time-option-15:30");
+    expect((need("schedule-dialog-time") as HTMLInputElement).value).toBe(koTime(15, 30));
+    expect(need("schedule-dialog-time").getAttribute("data-value")).toBe("15:30");
     expect(textOf("schedule-dialog-result")).toBe("10월 26일 (월) 오후 3:30에 보내요");
   });
 
@@ -143,17 +293,17 @@ describe("처음 값과 결과 문장", () => {
   });
 });
 
-describe("확인 (UI 명세 0.5·1.4)", () => {
+describe("범위 밖 차단 · 오류 위험 테두리 · 확인 (시안 7 D7 · UI 명세 0.5·1.4)", () => {
   it("확인하면 고른 시각의 에포크를 올린다", async () => {
     const props = propsOf();
     await mount(props);
-    await setValue("schedule-dialog-date", "2026-10-24");
+    await pickDay("2026-10-24");
     await submit();
     expect(props.onCommit).toHaveBeenCalledTimes(1);
     expect(props.onCommit).toHaveBeenCalledWith(new Date("2026-10-24T09:00:00+09:00").getTime());
   });
 
-  it("마지막 칸에서 Enter로도 제출된다(폼 제출)", async () => {
+  it("마지막 칸(시각 칸)에서 Enter로도 제출된다(폼 제출)", async () => {
     const props = propsOf();
     await mount(props);
     await act(async () => {
@@ -162,40 +312,101 @@ describe("확인 (UI 명세 0.5·1.4)", () => {
     expect(props.onCommit).toHaveBeenCalledWith(TOMORROW_9);
   });
 
-  it("지금보다 1분 안의 시각은 서버를 부르기 전에 말한다", async () => {
-    const props = propsOf();
-    await mount(props);
-    await setValue("schedule-dialog-date", "2026-10-22");
-    await setValue("schedule-dialog-time", "14:30");
-    await submit();
-    expect(textOf("schedule-dialog-error")).toBe("1분 뒤부터 예약할 수 있어요");
-    expect(props.onCommit).not.toHaveBeenCalled();
-    // 값을 고치면 오류 줄이 걷힌다.
-    await setValue("schedule-dialog-time", "15:30");
-    expect(byId("schedule-dialog-error")).toBeNull();
+  it("범위 밖 날(어제 · 121일째)과 시각은 흐리고 고를 수 없다(분기 제거 시 빨강)", async () => {
+    await mount(propsOf());
+    // 어제(2026-10-21)는 비활성이고 눌러도 바뀌지 않는다.
+    const yesterday = need("schedule-dialog-day-2026-10-21") as HTMLButtonElement;
+    expect(yesterday.disabled).toBe(true);
+    expect(yesterday.className).toContain("disabled:opacity-50");
+    await click("schedule-dialog-day-2026-10-21");
+    expect(need("schedule-dialog-calendar-panel").getAttribute("data-value")).toBe("2026-10-23");
+
+    // 2026년 10월에서 이전 달 단추는 비활성이다.
+    expect((need("schedule-dialog-prev-month") as HTMLButtonElement).disabled).toBe(true);
+
+    // 오늘(2026-10-22)을 고르면 14:30 이하는 잠기고 15:00은 열린다.
+    await pickDay("2026-10-22");
+    expect((need("schedule-dialog-time-option-14:30") as HTMLButtonElement).disabled).toBe(true);
+    expect((need("schedule-dialog-time-option-15:00") as HTMLButtonElement).disabled).toBe(false);
+
+    // 120일 뒤 달(2027년 2월)로 4달 넘기기: 2월 19일 허용, 2월 20일 차단, 다음 달 단추 잠김.
+    for (let i = 0; i < 4; i += 1) {
+      await click("schedule-dialog-next-month");
+    }
+    const lastDay = need("schedule-dialog-day-2027-02-19") as HTMLButtonElement;
+    const pastLimitDay = need("schedule-dialog-day-2027-02-20") as HTMLButtonElement;
+    expect(lastDay.disabled).toBe(false);
+    expect(pastLimitDay.disabled).toBe(true);
+    expect((need("schedule-dialog-next-month") as HTMLButtonElement).disabled).toBe(true);
+
+    // 120일째 날(2027-02-19)의 14:30은 열리고 15:00은 잠긴다.
+    await pickDay("2027-02-19");
+    expect((need("schedule-dialog-time-option-14:30") as HTMLButtonElement).disabled).toBe(false);
+    expect((need("schedule-dialog-time-option-15:00") as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("120일을 넘는 시각은 120일 안에서 골라 달라고 말한다", async () => {
+  it("지금보다 1분 안의 시각은 틀린 시각 칸에 위험 테두리와 결과 문장 자리에 role=alert를 세운다", async () => {
     const props = propsOf();
     await mount(props);
-    await setValue("schedule-dialog-date", "2027-04-01");
+    await pickDay("2026-10-22");
+    await setTimeInput("14:30");
+    await submit();
+
+    expect(byId("schedule-dialog-result")).toBeNull();
+    expect(textOf("schedule-dialog-error")).toBe("1분 뒤부터 예약할 수 있어요");
+    expect(need("schedule-dialog-error").getAttribute("role")).toBe("alert");
+    expect(need("schedule-dialog-time").className).toContain("border-danger");
+    expect(need("schedule-dialog-time").getAttribute("aria-invalid")).toBe("true");
+    expect(props.onCommit).not.toHaveBeenCalled();
+
+    // 값을 고치면 오류와 위험 테두리가 걷히고 굵은 결과 문장이 돌아온다.
+    await setTimeInput("15:30");
+    expect(byId("schedule-dialog-error")).toBeNull();
+    expect(need("schedule-dialog-time").className).not.toContain("border-danger");
+    expect(textOf("schedule-dialog-result")).toBe("오늘 오후 3:30에 보내요");
+  });
+
+  it("120일을 넘는 시각(120일째 14:31)은 위험 테두리와 「120일 안에서 골라 주세요」를 말한다", async () => {
+    const props = propsOf();
+    await mount(props);
+    for (let i = 0; i < 4; i += 1) await click("schedule-dialog-next-month");
+    await pickDay("2027-02-19");
+    await setTimeInput("14:31");
     await submit();
     expect(textOf("schedule-dialog-error")).toBe("120일 안에서 골라 주세요");
+    expect(need("schedule-dialog-time").className).toContain("border-danger");
     expect(props.onCommit).not.toHaveBeenCalled();
+
+    // 정확히 120일째 14:30은 통과한다(서버 이하 경계와 동일).
+    await setTimeInput("14:30");
+    await submit();
+    expect(props.onCommit).toHaveBeenCalledWith(new Date("2027-02-19T14:30:00+09:00").getTime());
   });
 
-  it("비어 있거나 없는 날짜는 확인해 달라고 말한다", async () => {
+  it("비어 있거나 잘못된 시각은 확인해 달라고 말하고 시각 칸에 위험 테두리를 세운다", async () => {
     const props = propsOf();
     await mount(props);
-    await setValue("schedule-dialog-date", "");
+    await setTimeInput("");
     await submit();
     expect(textOf("schedule-dialog-error")).toBe("날짜와 시간을 확인해 주세요");
+    expect(need("schedule-dialog-time").className).toContain("border-danger");
     expect(props.onCommit).not.toHaveBeenCalled();
   });
 
-  it("날짜 칸에는 120일 뒤까지만 고를 수 있는 max가 걸려 있다", async () => {
-    await mount(propsOf());
-    expect((need("schedule-dialog-date") as HTMLInputElement).max).toBe("2027-02-19");
+  it("서머타임 시작일(America/New_York 2026-03-08)의 빈 현지 시각(02:30)은 실제로 걸릴 시각(03:30)을 결과 문장으로 말한다", async () => {
+    vi.stubEnv("TZ", "America/New_York");
+    expect(new Date(2026, 0, 15, 12, 0).getTimezoneOffset()).toBe(300);
+    const satNoon = new Date(2026, 2, 7, 12, 0, 0, 0).getTime();
+    const sunNine = new Date(2026, 2, 8, 9, 0, 0, 0).getTime();
+    vi.setSystemTime(satNoon);
+
+    const props = propsOf({ nowMs: satNoon, initialAtMs: sunNine });
+    await mount(props);
+    await setTimeInput("02:30");
+    expect(textOf("schedule-dialog-result")).toBe("내일 오전 3:30에 보내요");
+    expect(textOf("schedule-dialog-zone")).toBe("America/New_York (UTC-4) 기준이에요");
+    await submit();
+    expect(props.onCommit).toHaveBeenCalledWith(Date.UTC(2026, 2, 8, 7, 30, 0));
   });
 });
 
@@ -203,14 +414,13 @@ describe("진행·오류·잠금 (UI 명세 0.5·0.6·1.9)", () => {
   it("요청이 나는 동안: 칸이 잠기고 확인은 「예약 중」(aria-busy), 취소·Esc·바깥 누름은 닫지 않는다", async () => {
     const props = propsOf({ pending: true });
     await mount(props);
-    expect((need("schedule-dialog-date") as HTMLInputElement).disabled).toBe(true);
+    expect((need("schedule-dialog-day-2026-10-23") as HTMLButtonElement).disabled).toBe(true);
     expect((need("schedule-dialog-time") as HTMLInputElement).disabled).toBe(true);
+    expect((need("schedule-dialog-preset-tomorrow") as HTMLButtonElement).disabled).toBe(true);
     expect(textOf("schedule-dialog-commit")).toBe("예약 중");
     expect(need("schedule-dialog-commit").getAttribute("aria-busy")).toBe("true");
     expect((need("schedule-dialog-cancel") as HTMLButtonElement).disabled).toBe(true);
-    await act(async () => {
-      need("schedule-dialog").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
-    });
+    await pressKey(need("schedule-dialog"), "Escape");
     expect(props.onOpenChange).not.toHaveBeenCalled();
     // 확인을 또 눌러도 두 번째 요청이 없다(제출 자체가 잠겨 있다).
     await act(async () => {
@@ -227,14 +437,19 @@ describe("진행·오류·잠금 (UI 명세 0.5·0.6·1.9)", () => {
   it("취소와 Esc는 닫는다", async () => {
     const props = propsOf();
     await mount(props);
-    await act(async () => {
-      need("schedule-dialog-cancel").click();
-    });
+    await click("schedule-dialog-cancel");
     expect(props.onOpenChange).toHaveBeenCalledWith(false);
   });
 
   it("호출부의 오류는 role=alert 줄로 서고 다음 행동 줄도 함께 선다", async () => {
-    await mount(propsOf({ error: { text: { key: "scheduled.disabled.unavailableReason" }, next: { key: "scheduled.disabled.unavailableNext" } } }));
+    await mount(
+      propsOf({
+        error: {
+          text: { key: "scheduled.disabled.unavailableReason" },
+          next: { key: "scheduled.disabled.unavailableNext" },
+        },
+      })
+    );
     expect(need("schedule-dialog-error").getAttribute("role")).toBe("alert");
     expect([...need("schedule-dialog-error").querySelectorAll("p")].map((line) => line.textContent)).toEqual([
       "이 서버에서는 예약을 쓸 수 없어요",
@@ -246,11 +461,19 @@ describe("진행·오류·잠금 (UI 명세 0.5·0.6·1.9)", () => {
     await mount(propsOf({ offline: true, error: { text: { key: "scheduled.errors.otherCreate" } } }));
     expect(textOf("schedule-dialog-error")).toBe("연결이 없어서 지금은 할 수 없어요. 연결되면 다시 눌러 주세요.");
     expect((need("schedule-dialog-commit") as HTMLButtonElement).disabled).toBe(true);
-    expect((need("schedule-dialog-date") as HTMLInputElement).disabled).toBe(true);
+    expect((need("schedule-dialog-day-2026-10-23") as HTMLButtonElement).disabled).toBe(true);
+    expect((need("schedule-dialog-time") as HTMLInputElement).disabled).toBe(true);
   });
 
   it("마감 30초 안으로 잠기면 저장이 잠기고 「곧 보내서 바꿀 수 없어요」를 말한다(오프라인·오류보다 먼저)", async () => {
-    await mount(propsOf({ mode: "change", lock: "tooLate", offline: true, error: { text: { key: "scheduled.errors.otherCreate" } } }));
+    await mount(
+      propsOf({
+        mode: "change",
+        lock: "tooLate",
+        offline: true,
+        error: { text: { key: "scheduled.errors.otherCreate" } },
+      })
+    );
     expect(textOf("schedule-dialog-error")).toBe("곧 보내서 바꿀 수 없어요. 지금 보내거나 지울 수 있어요.");
     expect((need("schedule-dialog-commit") as HTMLButtonElement).disabled).toBe(true);
   });
@@ -268,10 +491,8 @@ describe("진행·오류·잠금 (UI 명세 0.5·0.6·1.9)", () => {
       need("schedule-dialog-time").closest("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     });
     expect(props.onCommit).not.toHaveBeenCalled();
-    // 취소는 눌린다: 닫을 길은 남아 있다.
     expect((need("schedule-dialog-cancel") as HTMLButtonElement).disabled).toBe(false);
-    // 칸도 오프라인과 같이 잠긴다: 눌러도 같은 거절만 돌아오는 화면에서 시각을 고르게 하지 않는다.
-    expect((need("schedule-dialog-date") as HTMLInputElement).disabled).toBe(true);
+    expect((need("schedule-dialog-day-2026-10-23") as HTMLButtonElement).disabled).toBe(true);
     expect((need("schedule-dialog-time") as HTMLInputElement).disabled).toBe(true);
   });
 
@@ -287,7 +508,6 @@ describe("진행·오류·잠금 (UI 명세 0.5·0.6·1.9)", () => {
     act(() => mountedRoot?.unmount());
     mountedRoot = null;
     host?.remove();
-    // 잠금(마감 30초 안)이 가장 먼저 말한다: 서버가 껐고 오프라인이어도 이 행은 곧 나가는 행이다.
     await mount(propsOf({ mode: "change", lock: "tooLate", unavailable: true, offline: true }));
     expect(textOf("schedule-dialog-error")).toBe("곧 보내서 바꿀 수 없어요. 지금 보내거나 지울 수 있어요.");
   });
@@ -308,10 +528,57 @@ describe("진행·오류·잠금 (UI 명세 0.5·0.6·1.9)", () => {
   });
 });
 
-describe("초점", () => {
-  it("열리면 초점은 날짜 칸이다", async () => {
-    await mount(propsOf());
-    expect(document.activeElement).toBe(need("schedule-dialog-date"));
+describe("키보드만으로 끝까지 · 초점 복귀", () => {
+  it("열림(고른 날) → ← → ↑ ↓ · PageUp / PageDown → Tab 순서(시각 칸 · 취소 · 예약하기) → 제출", async () => {
+    const props = propsOf();
+    await mount(props);
+
+    // 1. 열리면 초점은 달력의 고른 날이다.
+    expect(document.activeElement).toBe(need("schedule-dialog-day-2026-10-23"));
+    expect((document.activeElement as HTMLElement).getAttribute("role")).toBe("gridcell");
+    expect((document.activeElement as HTMLElement).getAttribute("aria-selected")).toBe("true");
+    expect((document.activeElement as HTMLElement).getAttribute("aria-label")).toContain("23");
+
+    // 2. 방향키 · PageUp / PageDown 이동.
+    await pressKey(document.activeElement, "ArrowRight");
+    expect(document.activeElement).toBe(need("schedule-dialog-day-2026-10-24"));
+    await pressKey(document.activeElement, "ArrowDown");
+    expect(document.activeElement).toBe(need("schedule-dialog-day-2026-10-31"));
+    await pressKey(document.activeElement, "ArrowUp");
+    expect(document.activeElement).toBe(need("schedule-dialog-day-2026-10-24"));
+    await pressKey(document.activeElement, "PageDown");
+    expect(document.activeElement).toBe(need("schedule-dialog-day-2026-11-24"));
+    await pressKey(document.activeElement, "PageUp");
+    expect(document.activeElement).toBe(need("schedule-dialog-day-2026-10-24"));
+    await pressKey(document.activeElement, "ArrowLeft");
+    expect(document.activeElement).toBe(need("schedule-dialog-day-2026-10-23"));
+    await pressKey(document.activeElement, "ArrowRight");
+    expect(document.activeElement).toBe(need("schedule-dialog-day-2026-10-24"));
+
+    // 3. 달력 고른 날 뒤의 탭 정지점은 30분 목록 48칸을 건너뛰어 시각 칸 → 취소 → 예약하기뿐이다.
+    const tabbables = [
+      ...need("schedule-dialog").querySelectorAll<HTMLElement>(
+        'button:not(:disabled):not([tabindex="-1"]), input:not(:disabled):not([tabindex="-1"])'
+      ),
+    ];
+    const fromSelected = tabbables.slice(tabbables.indexOf(document.activeElement as HTMLElement));
+    expect(fromSelected.map((el) => el.getAttribute("data-testid"))).toEqual([
+      "schedule-dialog-day-2026-10-24",
+      "schedule-dialog-time",
+      "schedule-dialog-cancel",
+      "schedule-dialog-commit",
+    ]);
+
+    // 4. 시각 칸에서 초점을 받으면 24시간 편집 꼴이고 ArrowDown으로 09:30 선택 뒤 제출.
+    const timeEl = need("schedule-dialog-time") as HTMLInputElement;
+    await act(async () => {
+      timeEl.focus();
+    });
+    expect(timeEl.value).toBe("09:00");
+    await pressKey(timeEl, "ArrowDown");
+    expect(timeEl.value).toBe("09:30");
+    await submit();
+    expect(props.onCommit).toHaveBeenCalledWith(new Date("2026-10-24T09:30:00+09:00").getTime());
   });
 
   it("닫히면 초점은 연 단추로 돌아가고, 호출부가 가로채면 그쪽이 이긴다", async () => {
@@ -331,9 +598,7 @@ describe("초점", () => {
     await act(async () => {
       mountedRoot?.render(withKo(createElement(Host)));
     });
-    await act(async () => {
-      need("schedule-dialog-cancel").click();
-    });
+    await pressKey(document.activeElement, "Escape");
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
@@ -351,13 +616,66 @@ describe("초점", () => {
     await act(async () => {
       mountedRoot?.render(withKo(createElement(Host, { onClose })));
     });
-    await act(async () => {
-      need("schedule-dialog-cancel").click();
-    });
+    await click("schedule-dialog-cancel");
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(other);
+  });
+});
+
+describe("일곱 언어 화면의 예약 대화 상자 결과 문장과 코어 원문 검사 (#6511)", () => {
+  const FOREIGN_SCRIPT: Record<SupportedLocale, RegExp> = {
+    "ko-KR": /[A-Za-z\u3040-\u30ff\u4e00-\u9fff]/,
+    "en-US": /[가-힣\u3040-\u30ff\u4e00-\u9fff]/,
+    "ja-JP": /[가-힣A-Za-z]/,
+    "zh-Hans": /[가-힣A-Za-z\u3040-\u30ff]/,
+    "zh-Hant": /[가-힣A-Za-z\u3040-\u30ff]/,
+    "es-419": /[가-힣\u3040-\u30ff\u4e00-\u9fff]|\b(?:AM|PM)\b/,
+    "fr-FR": /[가-힣\u3040-\u30ff\u4e00-\u9fff]|\b(?:AM|PM)\b/,
+  };
+
+  it("영어 화면에서 결과 문장에 한글이 0이고, 일곱 언어 모두 다른 언어 글자가 0이다", async () => {
+    for (const localeId of supportedLocales) {
+      if (mountedRoot) act(() => mountedRoot?.unmount());
+      mountedRoot = null;
+      host?.remove();
+      host = document.createElement("div");
+      document.body.append(host);
+      mountedRoot = createRoot(host);
+      const locale = testAppLocale(localeId);
+      await act(async () => {
+        mountedRoot?.render(
+          createElement(LocaleProvider, {
+            locale,
+            children: createElement(ScheduleDialog, propsOf({ placeLabel: "#1", preview: "123" })),
+          })
+        );
+      });
+      const initialResult = textOf("schedule-dialog-result");
+      if (localeId === "en-US") expect(initialResult).toBe("Sends tomorrow at 9:00 AM");
+      if (localeId === "ko-KR") expect(initialResult).toBe("내일 오전 9:00에 보내요");
+      expect(initialResult, `${localeId} initial: ${initialResult}`).not.toMatch(FOREIGN_SCRIPT[localeId]);
+
+      await pickDay("2026-10-26");
+      await setTimeInput("15:30");
+      const changedResult = textOf("schedule-dialog-result");
+      if (localeId === "en-US") expect(changedResult).toBe("Sends Mon, Oct 26 at 3:30 PM");
+      if (localeId === "ko-KR") expect(changedResult).toBe("10월 26일 (월) 오후 3:30에 보내요");
+      expect(changedResult, `${localeId} changed: ${changedResult}`).not.toMatch(FOREIGN_SCRIPT[localeId]);
+    }
+  });
+
+  it("코어 presets.ts에 손으로 적은 오전·오후·요일·상대 날짜 한글 리터럴이 0개다", () => {
+    const source = readFileSync(
+      resolve(process.cwd(), "../../packages/momo-core/src/features/scheduled/presets.ts"),
+      "utf8"
+    );
+    const codeOnly = source
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/\/\/.*$/gm, "");
+    expect(codeOnly).not.toMatch(/["'`](?:[^"'`]*(?:오전|오후|오늘|내일|모레|월요일|화요일|수요일|목요일|금요일|토요일|일요일)[^"'`]*)["'`]/);
+    expect(codeOnly).not.toMatch(/[가-힣]/);
   });
 });

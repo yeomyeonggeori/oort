@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, createElement, type ReactElement } from "react";
+import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
@@ -13,14 +13,52 @@ import type { ScheduledMessage } from "@momo/core/features/scheduled/types";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { ShellNavProvider } from "@/app/shellNav";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
+import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
+import { catalog as esCatalog } from "@momo/core/i18n/generated/es-419";
+import { catalog as frCatalog } from "@momo/core/i18n/generated/fr-FR";
+import { catalog as jaCatalog } from "@momo/core/i18n/generated/ja-JP";
+import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
+import { catalog as zhHansCatalog } from "@momo/core/i18n/generated/zh-Hans";
+import { catalog as zhHantCatalog } from "@momo/core/i18n/generated/zh-Hant";
+import {
+  createLocaleService,
+  resolveLocaleContext,
+  supportedLocales,
+  type MessageCatalog,
+  type SupportedLocale,
+} from "@momo/core/i18n";
+
+const CATALOGS: Record<SupportedLocale, MessageCatalog> = {
+  "ko-KR": koCatalog,
+  "en-US": enCatalog,
+  "ja-JP": jaCatalog,
+  "zh-Hans": zhHansCatalog,
+  "zh-Hant": zhHantCatalog,
+  "es-419": esCatalog,
+  "fr-FR": frCatalog,
+};
+
+function testAppLocale(localeId: SupportedLocale): AppLocale {
+  const context = resolveLocaleContext(localeId, { languages: [localeId], timeZone: "Asia/Seoul" });
+  const service = createLocaleService({ ...context, catalog: CATALOGS[localeId], fallbackCatalog: enCatalog });
+  const snapshot = { preference: localeId, context: service.context, status: "ready" as const, hasError: false, needsReload: false };
+  return {
+    service,
+    getSnapshot: () => snapshot,
+    subscribe: () => () => undefined,
+    setPreference: async () => undefined,
+    retry: async () => undefined,
+    refresh: async () => undefined,
+  };
+}
 
 // 화면 문구는 사전에서 나오고 공급자 밖의 화면은 번들된 영어로 물러난다. 한국어 문장을 단정하는 이 시험은 한국어 언어 객체로 감싸 그대로 단정한다(#6058).
 let koLocale: Awaited<ReturnType<typeof koreanLocale>>;
 beforeAll(async () => {
   koLocale = await koreanLocale();
 });
-const withKo = (element: ReactElement) => createElement(LocaleProvider, { locale: koLocale, children: element });
 
 // =============================================================================
 // ADR-0208 부록 B 상태 6·7·8(#4215): 「예약됨」 목록 화면.
@@ -176,14 +214,15 @@ function Probe() {
   return null;
 }
 
-async function mount(entry = "/scheduled", realtime: RealtimeHandle | null = null) {
+async function mount(entry = "/scheduled", realtime: RealtimeHandle | null = null, locale: AppLocale = koLocale) {
   host = document.createElement("div");
   document.body.append(host);
   mountedRoot = createRoot(host);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   await act(async () => {
-    mountedRoot?.render(withKo(
-      createElement(
+    mountedRoot?.render(createElement(LocaleProvider, {
+      locale,
+      children: createElement(
         QueryClientProvider,
         { client },
         createElement(
@@ -205,8 +244,8 @@ async function mount(entry = "/scheduled", realtime: RealtimeHandle | null = nul
             )
           )
         )
-      )
-    ));
+      ),
+    }));
   });
   await settle();
 }
@@ -1036,11 +1075,11 @@ describe("시간 바꾸기와 다시 예약", () => {
     await mount();
     await chooseFromMenu(r.id, "change");
     expect(textOf("schedule-dialog")).toContain("보낼 시각 바꾸기");
-    expect((need("schedule-dialog-date") as HTMLInputElement).value).toBe("2026-10-26");
-    expect((need("schedule-dialog-time") as HTMLInputElement).value).toBe("09:00");
+    expect(need("schedule-dialog-calendar-panel").getAttribute("data-value")).toBe("2026-10-26");
+    expect(need("schedule-dialog-time").getAttribute("data-value")).toBe("09:00");
     expect(textOf("schedule-dialog-place")).toBe("#일반");
     expect(need("schedule-dialog-commit").textContent).toBe("변경하기");
-    await setValue("schedule-dialog-date", "2026-10-27");
+    await clickById("schedule-dialog-day-2026-10-27");
     await clickById("schedule-dialog-commit");
     await settle(3);
     const [, rowId, patch] = scheduledApi.updateScheduledMessage.mock.calls[0]!;
@@ -1057,8 +1096,8 @@ describe("시간 바꾸기와 다시 예약", () => {
     await mount();
     await press(need("scheduled-row-rearm"));
     expect(textOf("schedule-dialog")).toContain("다시 예약하기");
-    expect((need("schedule-dialog-date") as HTMLInputElement).value).toBe("2026-10-23");
-    expect((need("schedule-dialog-time") as HTMLInputElement).value).toBe("09:00");
+    expect(need("schedule-dialog-calendar-panel").getAttribute("data-value")).toBe("2026-10-23");
+    expect(need("schedule-dialog-time").getAttribute("data-value")).toBe("09:00");
   });
 
   it("다시 예약이 성공하면 행이 보낼 예정으로 옮겨 가고 초점은 행이 사라질 때와 같은 규칙을 따른다", async () => {
@@ -1084,7 +1123,7 @@ describe("시간 바꾸기와 다시 예약", () => {
     server([r]);
     await mount();
     await chooseFromMenu(r.id, "change");
-    await setValue("schedule-dialog-date", "2026-10-22");
+    await clickById("schedule-dialog-day-2026-10-22");
     await setValue("schedule-dialog-time", "14:30");
     await clickById("schedule-dialog-commit");
     expect(textOf("schedule-dialog-error")).toBe("1분 뒤부터 예약할 수 있어요");
@@ -1530,6 +1569,64 @@ describe("행의 우클릭 메뉴: ⋯와 같은 동작을 포인터의 문으�
       expect(menuLabels()).toEqual(["지금 보내기", "시간 바꾸기", "고치기", "지우기"]);
     } finally {
       window.matchMedia = original;
+    }
+  });
+});
+
+describe("일곱 언어 화면의 예약 목록 시각 글 (#6511)", () => {
+  const FOREIGN_SCRIPT: Record<SupportedLocale, RegExp> = {
+    "ko-KR": /[A-Za-z\u3040-\u30ff\u4e00-\u9fff]/,
+    "en-US": /[가-힣\u3040-\u30ff\u4e00-\u9fff]/,
+    "ja-JP": /[가-힣A-Za-z]/,
+    "zh-Hans": /[가-힣A-Za-z\u3040-\u30ff]/,
+    "zh-Hant": /[가-힣A-Za-z\u3040-\u30ff]/,
+    "es-419": /[가-힣\u3040-\u30ff\u4e00-\u9fff]|\b(?:AM|PM)\b/,
+    "fr-FR": /[가-힣\u3040-\u30ff\u4e00-\u9fff]|\b(?:AM|PM)\b/,
+  };
+
+  it("영어 화면 예약 목록 행의 시각 글·낭독 이름·내용 확인 시각에 한글이 0이고, 일곱 언어 모두 다른 언어 글자가 0이다", async () => {
+    const neutralChannels = [{ id: CH, workspaceId: WS, kind: "public", name: "1", muted: false }] as unknown as Channel[];
+    for (const localeId of supportedLocales) {
+      if (mountedRoot) act(() => mountedRoot?.unmount());
+      mountedRoot = null;
+      host?.remove();
+      host = null;
+      document.body.innerHTML = "";
+
+      api.listChannels.mockResolvedValue(neutralChannels);
+      const tomorrowRow = row({ body: "123", sendAtMs: TOMORROW_9 });
+      const mondayRow = row({ body: "456", sendAtMs: MONDAY_9 });
+      const reviewRow = row({ status: "failed", failureReason: "sessions_ended", body: "789", sendAtMs: TOMORROW_9 });
+      server([tomorrowRow, mondayRow, reviewRow]);
+
+      await mount("/scheduled", null, testAppLocale(localeId));
+
+      const tomorrowWhen = inRow(tomorrowRow.id, "scheduled-row-when").textContent ?? "";
+      const mondayWhen = inRow(mondayRow.id, "scheduled-row-when").textContent ?? "";
+      const tomorrowGroupAria = rowById(tomorrowRow.id).querySelector('[role="group"]')?.getAttribute("aria-label") ?? "";
+      const mondayMenuAria = inRow(mondayRow.id, "scheduled-row-menu").getAttribute("aria-label") ?? "";
+
+      await act(async () => {
+        inRow(reviewRow.id, "scheduled-row-review").click();
+      });
+      await settle(2);
+      const reviewWhen = textOf("scheduled-review-when");
+
+      if (localeId === "en-US") {
+        expect(tomorrowWhen).toBe("Sends tomorrow at 9:00 AM");
+        expect(mondayWhen).toBe("Sends Mon, Oct 26 at 9:00 AM");
+        expect(reviewWhen).toBe("It was set to send tomorrow at 9:00 AM");
+      }
+      if (localeId === "ko-KR") {
+        expect(tomorrowWhen).toBe("내일 오전 9:00에 보내요");
+        expect(mondayWhen).toBe("10월 26일 (월) 오전 9:00에 보내요");
+        expect(reviewWhen).toBe("내일 오전 9:00에 보내려던 예약이에요");
+      }
+
+      for (const value of [tomorrowWhen, mondayWhen, tomorrowGroupAria, mondayMenuAria, reviewWhen]) {
+        expect(value.length, `${localeId}`).toBeGreaterThan(0);
+        expect(value, `${localeId}: ${value}`).not.toMatch(FOREIGN_SCRIPT[localeId]);
+      }
     }
   });
 });
