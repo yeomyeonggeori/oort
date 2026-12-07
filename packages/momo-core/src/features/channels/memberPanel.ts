@@ -1,5 +1,5 @@
 import type { RosterMember } from "../../lib/api";
-import type { MessageKey, PlainMessageKey } from "../../i18n";
+import type { PlainMessageKey } from "../../i18n";
 
 // =============================================================================
 // 채널 멤버 패널의 묶음 (#5686). 디스코드의 멤버 목록처럼 「지금」으로 묶는다:
@@ -93,29 +93,6 @@ export function memberPanelSections<T extends GroupInput>(
     const bucket = buckets.get(group);
     return bucket === undefined ? [] : [{ group, members: bucket }];
   });
-}
-
-export type MemberPanelHeadingKey = Extract<MessageKey, `timeline.memberPanel.group${string}`>;
-
-/** 묶음 머리의 사전 키(값 `count`). 일하는 묶음이 있을 때만 나머지 에이전트를 「그 밖의 에이전트」라 부른다. */
-export function memberPanelHeadingKey(
-  group: MemberPanelGroup,
-  hasWorking: boolean
-): MemberPanelHeadingKey {
-  switch (group) {
-    case "working":
-      return "timeline.memberPanel.groupWorking";
-    case "agents":
-      return hasWorking ? "timeline.memberPanel.groupOtherAgents" : "timeline.memberPanel.groupAgents";
-    case "online":
-      return "timeline.memberPanel.groupOnline";
-    case "people":
-      return "timeline.memberPanel.groupPeople";
-    case "offline":
-      return "timeline.memberPanel.groupOffline";
-    case "suspended":
-      return "timeline.memberPanel.groupSuspended";
-  }
 }
 
 export type MemberPanelHeadingLabelKey = Extract<PlainMessageKey, `timeline.memberPanel.heading${string}`>;

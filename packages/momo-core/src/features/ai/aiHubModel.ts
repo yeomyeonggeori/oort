@@ -1,3 +1,4 @@
+import type { PlainMessageKey } from "../../i18n/keys";
 import { particleFor } from "../../lib/koreanParticle";
 import type { AiDefaultRowId, AiDefaultsTeamKey } from "../settings/aiDefaults";
 import { teamKeyHost } from "../settings/aiDefaults";
@@ -1027,18 +1028,21 @@ export const AI_HUB_FROM_SETTINGS: Readonly<Record<string, AiHubSectionId>> = {
 };
 
 /** 허브 화면과 옛 입구의 안내 문구 (플랜 §7). */
+export const AI_HUB_NAV_KEYS = {
+  /** 허브의 두 탭 (ADR-0198 D3). 에이전트(동료)와 내 도구. */
+  topTabsLabel: "myTools.hub.topTabsLabel",
+  agentsTab: "myTools.hub.agentsTab",
+  toolsTab: "myTools.hub.toolsTab",
+  agentsSubTabsLabel: "myTools.hub.agentsSubTabsLabel",
+  overviewTab: "myTools.hub.overviewTab",
+} as const satisfies Record<string, PlainMessageKey>;
+
 export const AI_HUB_NAV_COPY = {
   movedToHub: "AI 화면으로 옮겼어요",
   movedToHubAction: "AI에서 열기",
   agentsPageLine: "설정·권한·비용은 AI 화면에서",
   openAiAction: "AI에서 열기",
   tabsLabel: "AI 구획",
-  /** 허브의 두 탭 (ADR-0198 D3). 에이전트(동료)와 내 도구(내 구독 CLI). */
-  topTabsLabel: "AI 허브",
-  agentsTab: "에이전트",
-  toolsTab: "내 도구",
-  agentsSubTabsLabel: "에이전트 구획",
-  overviewTab: "개요",
   paneNote: "이 화면은 지금 있는 설정을 그대로 보여줘요. 곧 이 자리에 맞게 다시 짜요.",
 } as const;
 
@@ -1057,8 +1061,6 @@ export const AI_HUB_OVERVIEW_COPY = {
   chip: {
     ready: "준비됨",
     loginNeeded: "로그인 필요",
-    notInstalled: "설치 안 됨",
-    unknown: "확인 못 했어요",
     checking: "확인하는 중이에요",
     connected: "연결됨",
     notConnected: "아직 없어요",
@@ -1101,8 +1103,6 @@ export const AI_HUB_ACCOUNTS_COPY = {
   noAgent: "아직 에이전트 없음",
   /** 웹: 로그인은 못 하지만 길이 있다(막다른 길 금지). */
   web: {
-    getApp: "데스크탑 앱 받기",
-    openApp: "이미 설치했어요: oort 앱 열기",
     myAgentsHead: "내가 만든 에이전트",
     myAgentsScope: "서버에 있는 것만 보여요",
     myAgentsEmpty: "아직 만든 에이전트가 없어요.",

@@ -12,8 +12,23 @@ interface InputCompositionState {
 }
 
 const inputCompositionStates = new WeakMap<HTMLInputElement, InputCompositionState>();
+const escapeEventNow = new WeakMap<KeyboardEvent, number>();
 let mountedInputCount = 0;
 let escapeGuardInstalled = false;
+
+/**
+ * 한 번의 Esc 디스패치에서 층(`escapeLayer`)과 `Input` 가드가 같은 시각을 보게 묶는다(#6526).
+ *
+ * 두 리스너가 각자 `Date.now()`를 읽으면 창 경계(`JUST_COMPOSED_WINDOW_MS - 1` → `JUST_COMPOSED_WINDOW_MS`)에서
+ * 층은 창 안으로 보고 물러나고 `Input`은 창 밖으로 보고 물러나 둘 다 처리하지 않는 틈이 생긴다.
+ */
+function nowForEscapeEvent(event: KeyboardEvent): number {
+  const cached = escapeEventNow.get(event);
+  if (cached !== undefined) return cached;
+  const now = Date.now();
+  escapeEventNow.set(event, now);
+  return now;
+}
 
 /**
  * 공용 `Input`의 조합 중 Esc 가드 (#6127).
@@ -48,7 +63,7 @@ export function inputOwnsComposingEscape(event: KeyboardEvent): boolean {
   return (
     isComposingEvent(event) ||
     state.composing ||
-    isWithinJustComposedWindow(state.compositionEndedAt, Date.now())
+    isWithinJustComposedWindow(state.compositionEndedAt, nowForEscapeEvent(event))
   );
 }
 
@@ -70,7 +85,7 @@ function handleWindowKeyDownCapture(event: KeyboardEvent): void {
     return;
   }
 
-  if (isWithinJustComposedWindow(state.compositionEndedAt, Date.now())) {
+  if (isWithinJustComposedWindow(state.compositionEndedAt, nowForEscapeEvent(event))) {
     state.compositionEndedAt = null;
     event.stopImmediatePropagation();
     return;

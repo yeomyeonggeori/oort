@@ -17,6 +17,8 @@ import type { HuddleLoadStatus } from "@momo/core/features/huddles/huddleModel";
 export interface HuddleChannelSnapshot {
   channelId: string;
   status: HuddleLoadStatus;
+  /** 준비된 투영을 다시 읽는 중이다(#6468). `active === null`일 때 단축키 시작을 막는다. */
+  refreshing?: boolean;
   active: Huddle | null;
   /** 이 채널의 허들에 소리가 붙어 있다. */
   joined: boolean;
@@ -32,6 +34,7 @@ function sameSnapshot(a: HuddleChannelSnapshot | null, b: HuddleChannelSnapshot 
   return (
     a.channelId === b.channelId &&
     a.status === b.status &&
+    (a.refreshing ?? false) === (b.refreshing ?? false) &&
     a.active === b.active &&
     a.joined === b.joined &&
     a.offline === b.offline

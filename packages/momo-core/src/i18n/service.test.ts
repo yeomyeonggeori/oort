@@ -103,4 +103,36 @@ describe('ADR-0213 compiled message service', () => {
     };
     expectTypeOf(checkTypes).toBeFunction();
   });
+
+  it('formats huddleSurface.shortcut.resetNotice with singular/plural agreement across shipped and draft locales (#6468)', async () => {
+    const en = createMessageService({ messageLocale: 'en-US' });
+    expect(en.formatMessage('huddleSurface.shortcut.resetNotice', { count: 1, names: 'Open inbox' }))
+      .toBe('Open inbox was reset to its default because it overlapped a huddle shortcut.');
+    expect(en.formatMessage('huddleSurface.shortcut.resetNotice', { count: 2, names: 'Open settings, Open inbox' }))
+      .toBe('Open settings, Open inbox were reset to their defaults because they overlapped a huddle shortcut.');
+
+    const ko = createMessageService({ messageLocale: 'ko-KR', catalog: await loadMessageCatalog('ko-KR') });
+    expect(ko.formatMessage('huddleSurface.shortcut.resetNotice', { count: 1, names: '인박스 열기' }))
+      .toBe('허들 단축키와 겹치던 인박스 열기 단축키를 기본 키로 되돌렸어요.');
+
+    const es = createMessageService({ messageLocale: 'es-419', catalog: await loadMessageCatalog('es-419') });
+    expect(es.formatMessage('huddleSurface.shortcut.resetNotice', { count: 1, names: 'A' }))
+      .toContain('Se restableció la combinación predeterminada de A');
+    expect(es.formatMessage('huddleSurface.shortcut.resetNotice', { count: 2, names: 'A, B' }))
+      .toContain('Se restablecieron las combinaciones predeterminadas de A, B');
+
+    const fr = createMessageService({ messageLocale: 'fr-FR', catalog: await loadMessageCatalog('fr-FR') });
+    expect(fr.formatMessage('huddleSurface.shortcut.resetNotice', { count: 1, names: 'A' }))
+      .toBe('Raccourci réinitialisé par défaut suite à un conflit avec un raccourci du huddle : A.');
+    expect(fr.formatMessage('huddleSurface.shortcut.resetNotice', { count: 2, names: 'A, B' }))
+      .toBe('Raccourcis réinitialisés par défaut suite à un conflit avec un raccourci du huddle : A, B.');
+
+    for (const locale of ['ja-JP', 'zh-Hans', 'zh-Hant'] as const) {
+      const service = createMessageService({ messageLocale: locale, catalog: await loadMessageCatalog(locale) });
+      const single = service.formatMessage('huddleSurface.shortcut.resetNotice', { count: 1, names: 'A' });
+      const plural = service.formatMessage('huddleSurface.shortcut.resetNotice', { count: 2, names: 'A, B' });
+      expect(single).toContain('A');
+      expect(plural).toContain('A, B');
+    }
+  });
 });

@@ -9291,6 +9291,36 @@ export const catalog: MessageCatalog = {
       "value": "시각 목록"
     }
   ],
+  "common.floatingGallery.formatBarLabel": [
+    {
+      "type": 0,
+      "value": "고른 글 서식 막대와 툴팁 자판 칩"
+    }
+  ],
+  "common.floatingGallery.formatTriggerLabel": [
+    {
+      "type": 0,
+      "value": "도구 줄 서식 단추"
+    }
+  ],
+  "common.floatingGallery.pillsLabel": [
+    {
+      "type": 0,
+      "value": "위 · 아래 이동 알약"
+    }
+  ],
+  "common.floatingGallery.summary": [
+    {
+      "type": 0,
+      "value": "알약과 서식 막대는 줄 도구 막대와 같은 반투명 알약 재료와 옅은 테두리를 쓰고, 툴팁은 이름 옆에 자판 칩을 붙여 보여 줘요."
+    }
+  ],
+  "common.floatingGallery.title": [
+    {
+      "type": 0,
+      "value": "떠 있는 것 (알약 · 서식 막대 · 툴팁 자판 칩)"
+    }
+  ],
   "common.galleryTabs.attention": [
     {
       "type": 0,
@@ -15435,8 +15465,28 @@ export const catalog: MessageCatalog = {
   ],
   "huddleSurface.shortcut.resetNotice": [
     {
-      "type": 0,
-      "value": "허들 단축키와 겹치던 저장된 단축키를 기본 키로 되돌렸어요."
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "허들 단축키와 겹치던 "
+            },
+            {
+              "type": 1,
+              "value": "names"
+            },
+            {
+              "type": 0,
+              "value": " 단축키를 기본 키로 되돌렸어요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "huddleSurface.sidebar.inCall": [
@@ -18163,6 +18213,270 @@ export const catalog: MessageCatalog = {
       "value": "다시 확인했지만 서명 설정을 아직 읽지 못했어요."
     }
   ],
+  "myTools.card.cancel": [
+    {
+      "type": 0,
+      "value": "로그인 취소"
+    }
+  ],
+  "myTools.card.checkFailed": [
+    {
+      "type": 0,
+      "value": "공식 CLI가 답하지 않아 로그인 상태를 모르겠어요."
+    }
+  ],
+  "myTools.card.disconnect": [
+    {
+      "type": 0,
+      "value": "연결 끊기"
+    }
+  ],
+  "myTools.card.disconnectConfirm": [
+    {
+      "type": 0,
+      "value": "연결 끊기"
+    }
+  ],
+  "myTools.card.disconnectKeep": [
+    {
+      "type": 0,
+      "value": "그대로 두기"
+    }
+  ],
+  "myTools.card.disconnectWarn": [
+    {
+      "type": 0,
+      "value": "이 맥의 공식 CLI에서 로그아웃해요. 터미널에서 쓰던 로그인도 같이 풀려요."
+    }
+  ],
+  "myTools.card.dismiss": [
+    {
+      "type": 0,
+      "value": "닫기"
+    }
+  ],
+  "myTools.card.hostHead": [
+    {
+      "type": 0,
+      "value": "작업 호스트"
+    }
+  ],
+  "myTools.card.hostRetry": [
+    {
+      "type": 0,
+      "value": "다시 읽기"
+    }
+  ],
+  "myTools.card.login": [
+    {
+      "type": 0,
+      "value": "로그인"
+    }
+  ],
+  "myTools.card.notInstalled": [
+    {
+      "type": 0,
+      "value": "이 맥에서 설치를 찾지 못했어요. 설치한 뒤 다시 찾아 주세요."
+    }
+  ],
+  "myTools.card.open": [
+    {
+      "type": 0,
+      "value": "로그인 창 열기"
+    }
+  ],
+  "myTools.card.registerHost": [
+    {
+      "type": 0,
+      "value": "설정에서 이 맥 등록하기"
+    }
+  ],
+  "myTools.card.retry": [
+    {
+      "type": 0,
+      "value": "다시 시도"
+    }
+  ],
+  "myTools.card.webLoginNote": [
+    {
+      "type": 0,
+      "value": "로그인 상태는 내 맥에서 확인해요."
+    }
+  ],
+  "myTools.disconnect.failedLogout": [
+    {
+      "type": 0,
+      "value": "로그아웃이 끝나지 않았어요. 로그인은 그대로예요."
+    }
+  ],
+  "myTools.disconnect.failedSpawn": [
+    {
+      "type": 0,
+      "value": "이 앱에서 로그아웃을 시작하지 못했어요."
+    }
+  ],
+  "myTools.disconnect.failedStillLoggedIn": [
+    {
+      "type": 0,
+      "value": "로그아웃한 뒤에도 아직 로그인돼 있어요."
+    }
+  ],
+  "myTools.disconnect.failedTimeout": [
+    {
+      "type": 0,
+      "value": "로그아웃이 제때 끝나지 않아 멈췄어요."
+    }
+  ],
+  "myTools.disconnect.failedUnknown": [
+    {
+      "type": 0,
+      "value": "로그아웃 뒤 상태를 확인하지 못했어요."
+    }
+  ],
+  "myTools.disconnect.signingOut": [
+    {
+      "type": 0,
+      "value": "로그아웃하고 있어요."
+    }
+  ],
+  "myTools.disconnect.verifying": [
+    {
+      "type": 0,
+      "value": "로그인이 풀렸는지 확인하고 있어요."
+    }
+  ],
+  "myTools.header.cardMeaning": [
+    {
+      "type": 0,
+      "value": "내 맥에 로그인한 Claude Code·Codex 구독과 내 API 키. 나만 써요."
+    }
+  ],
+  "myTools.header.desktopSubtitle": [
+    {
+      "type": 0,
+      "value": "이 컴퓨터에서 나만 쓰는 CLI 도구예요. 로그인은 지원하는 도구의 공식 CLI가 해요."
+    }
+  ],
+  "myTools.header.loginNotStored": [
+    {
+      "type": 0,
+      "value": "oort는 로그인 정보를 보지 않아요."
+    }
+  ],
+  "myTools.header.title": [
+    {
+      "type": 0,
+      "value": "내 도구"
+    }
+  ],
+  "myTools.header.webSubtitle": [
+    {
+      "type": 0,
+      "value": "내 맥의 호스트 상태와 개인 에이전트를 볼 수 있어요. 로그인은 데스크탑 앱에서 해요."
+    }
+  ],
+  "myTools.host.checking": [
+    {
+      "type": 0,
+      "value": "내 맥 확인 중"
+    }
+  ],
+  "myTools.host.detailOffDesktop": [
+    {
+      "type": 0,
+      "value": "맥이 켜질 때까지 이 맥으로는 작업을 시킬 수 없어요."
+    }
+  ],
+  "myTools.host.detailOffWeb": [
+    {
+      "type": 0,
+      "value": "맥이 켜질 때까지 작업을 시킬 수 없어요."
+    }
+  ],
+  "myTools.host.detailOnDesktop": [
+    {
+      "type": 0,
+      "value": "작업을 이 맥으로 바로 시킬 수 있어요."
+    }
+  ],
+  "myTools.host.detailOnWeb": [
+    {
+      "type": 0,
+      "value": "내 맥이 켜져 있어서 작업을 시킬 수 있어요."
+    }
+  ],
+  "myTools.host.detailUnknown": [
+    {
+      "type": 0,
+      "value": "서버에서 호스트 목록을 읽지 못했어요."
+    }
+  ],
+  "myTools.host.detailUnregisteredDesktop": [
+    {
+      "type": 0,
+      "value": "이 맥을 작업 호스트로 등록하면 폰에서도 시킬 수 있어요."
+    }
+  ],
+  "myTools.host.detailUnregisteredWeb": [
+    {
+      "type": 0,
+      "value": "데스크탑 앱에서 맥을 작업 호스트로 등록하면 작업을 시킬 수 있어요."
+    }
+  ],
+  "myTools.host.off": [
+    {
+      "type": 0,
+      "value": "내 맥 꺼짐"
+    }
+  ],
+  "myTools.host.on": [
+    {
+      "type": 0,
+      "value": "내 맥 켜짐"
+    }
+  ],
+  "myTools.host.unknown": [
+    {
+      "type": 0,
+      "value": "내 맥 확인 못 했어요"
+    }
+  ],
+  "myTools.host.unregistered": [
+    {
+      "type": 0,
+      "value": "미등록"
+    }
+  ],
+  "myTools.hub.agentsSubTabsLabel": [
+    {
+      "type": 0,
+      "value": "에이전트 구획"
+    }
+  ],
+  "myTools.hub.agentsTab": [
+    {
+      "type": 0,
+      "value": "에이전트"
+    }
+  ],
+  "myTools.hub.overviewTab": [
+    {
+      "type": 0,
+      "value": "개요"
+    }
+  ],
+  "myTools.hub.toolsTab": [
+    {
+      "type": 0,
+      "value": "내 도구"
+    }
+  ],
+  "myTools.hub.topTabsLabel": [
+    {
+      "type": 0,
+      "value": "AI 허브"
+    }
+  ],
   "myTools.installOnly.geminiDetail": [
     {
       "type": 0,
@@ -18197,6 +18511,522 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "설치 상태는 데스크탑 앱에서 확인해요."
+    }
+  ],
+  "myTools.login.checking": [
+    {
+      "type": 0,
+      "value": "로그인을 확인하고 있어요."
+    }
+  ],
+  "myTools.overview.toolChip": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "myTools.personal.aliasHint": [
+    {
+      "type": 0,
+      "value": "영문 소문자, 숫자, _, - 로 2자에서 32자까지예요."
+    }
+  ],
+  "myTools.personal.aliasInvalid": [
+    {
+      "type": 0,
+      "value": "영문 소문자, 숫자, _, - 로 2자에서 32자까지 적어 주세요."
+    }
+  ],
+  "myTools.personal.aliasLabel": [
+    {
+      "type": 0,
+      "value": "별칭"
+    }
+  ],
+  "myTools.personal.badge": [
+    {
+      "type": 0,
+      "value": "개인"
+    }
+  ],
+  "myTools.personal.badgeHint": [
+    {
+      "type": 0,
+      "value": "나만 부를 수 있어요"
+    }
+  ],
+  "myTools.personal.cancel": [
+    {
+      "type": 0,
+      "value": "취소"
+    }
+  ],
+  "myTools.personal.disable": [
+    {
+      "type": 0,
+      "value": "개인 에이전트 끄기"
+    }
+  ],
+  "myTools.personal.disconnectKeepsAgent": [
+    {
+      "type": 0,
+      "value": "연결을 끊어도 개인 에이전트는 켜져 있어요. 「개인 에이전트로 쓰기」를 끄면 다 읽은 대화는 목록에서 정리돼요."
+    }
+  ],
+  "myTools.personal.enable": [
+    {
+      "type": 0,
+      "value": "개인 에이전트 켜기"
+    }
+  ],
+  "myTools.personal.enabledHint": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " 나만 부를 수 있어요"
+    }
+  ],
+  "myTools.personal.errAliasTaken": [
+    {
+      "type": 0,
+      "value": "이미 쓰는 별칭이에요. 다른 별칭을 적어 주세요."
+    }
+  ],
+  "myTools.personal.errDefault": [
+    {
+      "type": 0,
+      "value": "개인 에이전트를 바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요."
+    }
+  ],
+  "myTools.personal.errExists": [
+    {
+      "type": 0,
+      "value": "이 도구에는 이미 개인 에이전트가 있어요. 목록을 새로 불러올게요."
+    }
+  ],
+  "myTools.personal.errNotFound": [
+    {
+      "type": 0,
+      "value": "개인 에이전트를 찾지 못했어요. 목록을 새로 불러올게요."
+    }
+  ],
+  "myTools.personal.errSuspended": [
+    {
+      "type": 0,
+      "value": "관리자가 이 개인 에이전트를 정지했어요. 관리자가 풀어야 다시 켤 수 있어요."
+    }
+  ],
+  "myTools.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "개인 에이전트 상태를 읽지 못했어요."
+    }
+  ],
+  "myTools.personal.off": [
+    {
+      "type": 0,
+      "value": "꺼 둔 개인 에이전트"
+    }
+  ],
+  "myTools.personal.offlineHint": [
+    {
+      "type": 0,
+      "value": "오프라인이라 지금은 바꿀 수 없어요."
+    }
+  ],
+  "myTools.personal.retry": [
+    {
+      "type": 0,
+      "value": "다시 읽기"
+    }
+  ],
+  "myTools.personal.toggleHint": [
+    {
+      "type": 0,
+      "value": "별칭을 붙이면 어느 채널에서든 나만 @로 부를 수 있어요. 내 맥이 켜져 있을 때만 답해요."
+    }
+  ],
+  "myTools.personal.toggleLabel": [
+    {
+      "type": 0,
+      "value": "개인 에이전트로 쓰기"
+    }
+  ],
+  "myTools.personal.toolOffKeepsAgent": [
+    {
+      "type": 0,
+      "value": "이 도구에 연결돼 있지 않아도 개인 에이전트는 켜져 있어요. 「개인 에이전트로 쓰기」를 끄면 다 읽은 대화는 목록에서 정리돼요."
+    }
+  ],
+  "myTools.personal.unavailable": [
+    {
+      "type": 0,
+      "value": "이 서버에서는 아직 개인 에이전트를 켤 수 없어요. 서버가 업데이트되면 열려요."
+    }
+  ],
+  "myTools.personalKey.body": [
+    {
+      "type": 0,
+      "value": "운영자가 나에게 발급한 API 키예요. 이 키로 만든 내 에이전트만 대답하고, 다른 사람은 부를 수 없어요."
+    }
+  ],
+  "myTools.personalKey.createAgent": [
+    {
+      "type": 0,
+      "value": "이 키로 에이전트 만들기"
+    }
+  ],
+  "myTools.personalKey.empty": [
+    {
+      "type": 0,
+      "value": "받은 개인 키가 없어요. 필요하면 운영자에게 요청하세요."
+    }
+  ],
+  "myTools.personalKey.hasAgent": [
+    {
+      "type": 0,
+      "value": "에이전트 @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": "가 이 키를 써요"
+    }
+  ],
+  "myTools.personalKey.hasAgentUnnamed": [
+    {
+      "type": 0,
+      "value": "내 에이전트가 이 키를 써요"
+    }
+  ],
+  "myTools.personalKey.heading": [
+    {
+      "type": 0,
+      "value": "받은 개인 키"
+    }
+  ],
+  "myTools.personalKey.issuedOn": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 받음"
+    }
+  ],
+  "myTools.personalKey.loadFailed": [
+    {
+      "type": 0,
+      "value": "받은 개인 키를 불러오지 못했어요."
+    }
+  ],
+  "myTools.personalKey.notMember": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스의 활성 멤버만 받은 개인 키를 볼 수 있어요."
+    }
+  ],
+  "myTools.personalKey.offlineForm": [
+    {
+      "type": 0,
+      "value": "연결이 끊겨 지금은 발급할 수 없어요."
+    }
+  ],
+  "myTools.personalKey.retry": [
+    {
+      "type": 0,
+      "value": "다시 시도"
+    }
+  ],
+  "myTools.personalKey.revoke": [
+    {
+      "type": 0,
+      "value": "회수"
+    }
+  ],
+  "myTools.personalKey.revokedAt": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 회수"
+    }
+  ],
+  "myTools.personalKey.scope": [
+    {
+      "type": 0,
+      "value": "나만 써요"
+    }
+  ],
+  "myTools.personalKey.shortDate": [
+    {
+      "type": 2,
+      "value": "month",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "월 "
+    },
+    {
+      "type": 2,
+      "value": "day",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "일"
+    }
+  ],
+  "myTools.personalKey.statusActive": [
+    {
+      "type": 0,
+      "value": "사용 중"
+    }
+  ],
+  "myTools.personalKey.statusRevoked": [
+    {
+      "type": 0,
+      "value": "회수됨"
+    }
+  ],
+  "myTools.personalKeyAgent.body": [
+    {
+      "type": 0,
+      "value": "만든 에이전트는 나만 부를 수 있어요. 답할 때 이 키를 쓰고, 한 사람에 하나만 만들 수 있어요."
+    }
+  ],
+  "myTools.personalKeyAgent.cancel": [
+    {
+      "type": 0,
+      "value": "취소"
+    }
+  ],
+  "myTools.personalKeyAgent.created": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": "를 만들었어요. 채널에 넣으면 그 채널에서 불러요."
+    }
+  ],
+  "myTools.personalKeyAgent.displayName": [
+    {
+      "type": 0,
+      "value": "표시 이름"
+    }
+  ],
+  "myTools.personalKeyAgent.handle": [
+    {
+      "type": 0,
+      "value": "핸들"
+    }
+  ],
+  "myTools.personalKeyAgent.handleHint": [
+    {
+      "type": 0,
+      "value": "멘션에 쓰는 이름이에요. 영문 소문자, 숫자, 하이픈, 밑줄로 2자 이상 32자 이내."
+    }
+  ],
+  "myTools.personalKeyAgent.handleInvalid": [
+    {
+      "type": 0,
+      "value": "핸들은 영문 소문자, 숫자, 하이픈, 밑줄로 2자 이상 32자 이내여야 해요."
+    }
+  ],
+  "myTools.personalKeyAgent.model": [
+    {
+      "type": 0,
+      "value": "모델"
+    }
+  ],
+  "myTools.personalKeyAgent.modelAnthropic": [
+    {
+      "type": 0,
+      "value": "예: claude-sonnet-5"
+    }
+  ],
+  "myTools.personalKeyAgent.modelHint": [
+    {
+      "type": 0,
+      "value": "이 키의 AI 회사가 제공하는 모델 이름이에요."
+    }
+  ],
+  "myTools.personalKeyAgent.modelOpenai": [
+    {
+      "type": 0,
+      "value": "예: gpt-5"
+    }
+  ],
+  "myTools.personalKeyAgent.modelRequired": [
+    {
+      "type": 0,
+      "value": "모델 이름을 입력하세요."
+    }
+  ],
+  "myTools.personalKeyAgent.nameRequired": [
+    {
+      "type": 0,
+      "value": "표시 이름을 입력하세요."
+    }
+  ],
+  "myTools.personalKeyAgent.submit": [
+    {
+      "type": 0,
+      "value": "에이전트 만들기"
+    }
+  ],
+  "myTools.personalKeyAgent.submitting": [
+    {
+      "type": 0,
+      "value": "만드는 중"
+    }
+  ],
+  "myTools.personalKeyAgent.title": [
+    {
+      "type": 0,
+      "value": "이 키로 에이전트 만들기"
+    }
+  ],
+  "myTools.personalKeyError.agentConflict": [
+    {
+      "type": 0,
+      "value": "지금은 에이전트를 만들 수 없어요. 핸들이 이미 쓰이고 있을 수 있어요."
+    }
+  ],
+  "myTools.personalKeyError.agentExists": [
+    {
+      "type": 0,
+      "value": "이 사람은 이미 개인 키 에이전트가 있어요. 새 키가 그 에이전트를 이어서 써요."
+    }
+  ],
+  "myTools.personalKeyError.alreadyAttached": [
+    {
+      "type": 0,
+      "value": "이 키는 이미 다른 곳에 붙어 있어요. 새 키를 발급받아 넣으세요."
+    }
+  ],
+  "myTools.personalKeyError.guestForbidden": [
+    {
+      "type": 0,
+      "value": "이 멤버는 게스트라서 에이전트를 만들 수 없어요."
+    }
+  ],
+  "myTools.personalKeyError.invalidIssue": [
+    {
+      "type": 0,
+      "value": "키나 AI 회사가 맞지 않아요. 키와 AI 회사를 확인하고 다시 붙여 넣어 주세요."
+    }
+  ],
+  "myTools.personalKeyError.network": [
+    {
+      "type": 0,
+      "value": "연결을 확인하고 다시 시도하세요."
+    }
+  ],
+  "myTools.personalKeyError.notConfigured": [
+    {
+      "type": 0,
+      "value": "이 서버에는 개인 키를 보관할 설정이 없어요. 서버 운영자에게 알려 주세요."
+    }
+  ],
+  "myTools.personalKeyError.notFound": [
+    {
+      "type": 0,
+      "value": "이 키를 찾지 못했어요. 이미 사라졌을 수 있어요."
+    }
+  ],
+  "myTools.personalKeyError.operatorOnly": [
+    {
+      "type": 0,
+      "value": "운영자만 할 수 있어요."
+    }
+  ],
+  "myTools.personalKeyError.ownerHasActiveKey": [
+    {
+      "type": 0,
+      "value": "이 사람은 이미 사용 중인 개인 키가 있어요. 먼저 그 키를 회수하세요."
+    }
+  ],
+  "myTools.personalKeyError.requestFailed": [
+    {
+      "type": 0,
+      "value": "요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요."
+    }
+  ],
+  "myTools.personalKeyError.revoked": [
+    {
+      "type": 0,
+      "value": "회수된 키로는 에이전트를 만들 수 없어요."
+    }
+  ],
+  "myTools.personalKeyRevoke.body": [
+    {
+      "type": 1,
+      "value": "holder"
+    },
+    {
+      "type": 0,
+      "value": " 님의 에이전트는 다음 대답부터 멈춰요. 팀 키로 대신 대답하지 않아요. 회수한 키는 되살릴 수 없고, 다시 쓰려면 새로 발급해야 해요."
+    }
+  ],
+  "myTools.personalKeyRevoke.cancel": [
+    {
+      "type": 0,
+      "value": "취소"
+    }
+  ],
+  "myTools.personalKeyRevoke.confirm": [
+    {
+      "type": 0,
+      "value": "키 회수"
+    }
+  ],
+  "myTools.personalKeyRevoke.confirming": [
+    {
+      "type": 0,
+      "value": "회수 중"
+    }
+  ],
+  "myTools.personalKeyRevoke.title": [
+    {
+      "type": 1,
+      "value": "holder"
+    },
+    {
+      "type": 0,
+      "value": " 님의 "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 키를 회수할까요?"
     }
   ],
   "myTools.rescan.button": [
@@ -18235,10 +19065,34 @@ export const catalog: MessageCatalog = {
       "value": "확인 중"
     }
   ],
+  "myTools.status.connected": [
+    {
+      "type": 0,
+      "value": "연결됨"
+    }
+  ],
+  "myTools.status.disconnected": [
+    {
+      "type": 0,
+      "value": "연결 안 됨"
+    }
+  ],
+  "myTools.status.disconnecting": [
+    {
+      "type": 0,
+      "value": "연결 끊는 중"
+    }
+  ],
   "myTools.status.installed": [
     {
       "type": 0,
       "value": "설치됨"
+    }
+  ],
+  "myTools.status.loggingIn": [
+    {
+      "type": 0,
+      "value": "로그인 중"
     }
   ],
   "myTools.status.needsCheck": [
@@ -18251,6 +19105,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "설치 안 됨"
+    }
+  ],
+  "myTools.status.reauth": [
+    {
+      "type": 0,
+      "value": "다시 인증"
     }
   ],
   "myTools.tool.geminiMark": [
@@ -18275,6 +19135,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Grok Build"
+    }
+  ],
+  "myTools.web.getApp": [
+    {
+      "type": 0,
+      "value": "데스크탑 앱 받기"
+    }
+  ],
+  "myTools.web.openApp": [
+    {
+      "type": 0,
+      "value": "이미 설치했어요: oort 앱 열기"
     }
   ],
   "notifications.action.messagePlaceholder": [
@@ -34827,83 +35699,6 @@ export const catalog: MessageCatalog = {
       "value": "분째"
     }
   ],
-  "timeline.memberPanel.groupAgents": [
-    {
-      "type": 0,
-      "value": "에이전트 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupOffline": [
-    {
-      "type": 0,
-      "value": "오프라인 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupOnline": [
-    {
-      "type": 0,
-      "value": "온라인 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupOtherAgents": [
-    {
-      "type": 0,
-      "value": "그 밖의 에이전트 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupPeople": [
-    {
-      "type": 0,
-      "value": "접속 확인 안 됨 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupSuspended": [
-    {
-      "type": 0,
-      "value": "이용 정지됨 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupWorking": [
-    {
-      "type": 0,
-      "value": "일하는 에이전트 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
   "timeline.memberPanel.headingAgents": [
     {
       "type": 0,
@@ -36880,6 +37675,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "개 보기"
+    }
+  ],
+  "timeline.unread.newLabel": [
+    {
+      "type": 0,
+      "value": "새 메시지"
     }
   ],
   "timeline.workHealth.dwell": [

@@ -222,4 +222,57 @@ describe("공용 Input 조합 중 Esc 가드 (#6127)", () => {
     fireKey(el, "keydown", { key: "Escape", isComposing: false });
     expect(closeLayer).toHaveBeenCalledOnce();
   });
+
+  it("한 번의 Esc에서 층과 Input이 같은 시각을 읽어 창 경계 1ms 틱에도 둘 다 물러나지 않는다 (#6526)", () => {
+    const closeLayer = vi.fn();
+    const downstream = vi.fn();
+    // 층이 Input보다 먼저 등록돼 window 캡처에서 escapeLayer → Input 순서로 돈다.
+    pushEscapeLayer({ handle: closeLayer });
+
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    act(() =>
+      root!.render(
+        createElement(Input, {
+          id: "test-input",
+          type: "text",
+          role: "searchbox",
+          "aria-label": "찾기",
+        })
+      )
+    );
+
+    const el = input();
+    const t0 = 1_000;
+    const nowSpy = vi.spyOn(Date, "now");
+    try {
+      // compositionend 시점 = t0. (act() 내부 호출과 섞이지 않게 이 구간 전체를 t0로 고정한다.)
+      nowSpy.mockReturnValue(t0);
+      fireComposition(el, "compositionstart");
+      fireComposition(el, "compositionend", "탐");
+
+      // 같은 Esc 이벤트 동안 Date.now()가 첫 호출엔 창 안(WINDOW - 1), 두 번째 호출엔 창 밖(WINDOW)으로
+      // 넘어가도록 둔다. 이벤트 생성 자체의 시계 읽기와 섞이지 않게 이벤트 객체를 먼저 만든다.
+      const escEvent = new KeyboardEvent("keydown", {
+        key: "Escape",
+        isComposing: false,
+        bubbles: true,
+        cancelable: true,
+      });
+      nowSpy.mockReset();
+      nowSpy
+        .mockReturnValueOnce(t0 + JUST_COMPOSED_WINDOW_MS - 1)
+        .mockReturnValue(t0 + JUST_COMPOSED_WINDOW_MS);
+
+      document.addEventListener("keydown", downstream, true);
+      el.dispatchEvent(escEvent);
+      expect(closeLayer).not.toHaveBeenCalled();
+      expect(downstream).not.toHaveBeenCalled();
+      expect(nowSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      document.removeEventListener("keydown", downstream, true);
+      nowSpy.mockRestore();
+    }
+  });
 });

@@ -670,7 +670,12 @@ describe("typingLineParts", () => {
     expect(sentenceOf(["Alice", "Bob", "Carol", "Dave"], PHONE_TYPING_KEYS, en)).toBe("Alice and 3 others are typing");
 
     for (const [locale, format] of ALL_LOCALES) {
-      for (const names of [["Alice"], ["Alice", "Bob"], ["Alice", "Bob", "Carol"]]) {
+      for (const names of [
+        ["Alice"],
+        ["Alice", "Bob"],
+        ["Alice", "Bob", "Carol"],
+        ["Alice", "Bob", "Carol", "Dave"],
+      ]) {
         const parts = typingLineParts(format, names, PHONE_TYPING_KEYS);
         expect(parts, `${locale} (${names.length})`).not.toBeNull();
         expect(parts?.lead.some((piece) => piece.name && piece.text === "Alice")).toBe(true);
@@ -679,6 +684,35 @@ describe("typingLineParts", () => {
         }
       }
     }
+  });
+
+  it("keeps a non-empty predicate tail across all seven locales for 1, 2, and 3+ typists (#6506)", () => {
+    // `typingLineParts`는 마지막 이름 뒤 첫 빈칸까지를 `lead`로 잡고 그 뒤를 `tail`로 둔다.
+    // 번역문에서 이름 뒤 빈칸이 빠지면 서술어 전체가 `lead`로 빨려 들어가 `tail`이 비고, 좁은 폭에서 동사가 잘린다.
+    for (const [locale, format] of ALL_LOCALES) {
+      for (const keys of [PHONE_TYPING_KEYS, WEB_TYPING_KEYS]) {
+        for (const names of [
+          ["Alice"],
+          ["Alice", "Bob"],
+          ["Alice", "Bob", "Carol"],
+          ["Alice", "Bob", "Carol", "Dave"],
+        ]) {
+          const tag = `${locale} ${keys.one} (${names.length})`;
+          const parts = typingLineParts(format, names, keys);
+          expect(parts, tag).not.toBeNull();
+          expect(parts?.tail.trim().length, tag).toBeGreaterThan(0);
+          expect(parts?.tail, tag).not.toContain("Alice");
+          expect(parts?.tail, tag).not.toContain("Bob");
+          if (names.length >= 3) {
+            expect(parts?.tail, tag).toContain(String(names.length - 1));
+          }
+        }
+      }
+    }
+    // 음성 대조: 이름 뒤 빈칸이 빠진 번역문은 실제로 서술어가 `lead`로 빨려 들어가 `tail`이 빈다.
+    const missingSpace = ((_key: string, values?: { name?: string }) =>
+      `${values?.name ?? ""}が入力中`) as unknown as MessageService["formatMessage"];
+    expect(typingLineParts(missingSpace, ["Alice"], PHONE_TYPING_KEYS)?.tail).toBe("");
   });
 
   it("keeps the whole message in lead when a translation omits name slots", () => {

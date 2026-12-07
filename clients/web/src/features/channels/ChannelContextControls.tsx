@@ -110,7 +110,7 @@ export function ChannelTopicDialog({
         <div className="flex min-w-0 flex-col gap-1">
           <DialogTitle>{formatMessage("channels.topic.title")}</DialogTitle>
           <DialogDescription
-            className="whitespace-pre-wrap break-words text-ink"
+            className="whitespace-pre-wrap text-ink"
             data-testid="channel-topic-full"
           >
             {normalized}
@@ -133,19 +133,21 @@ export function ChannelTopicDialog({
 }
 
 // =============================================================================
-// 멤버 줄의 「지금」 (#5686, ADR-0220 P4 ① 한 줄 상태 층 · #6486 사람 줄 §2.14 ①).
+// 멤버 줄의 「지금」 (#5686, ADR-0220 P4 ① 한 줄 상태 층 · #6486/#6527 §2.14 ①).
 //
-//   [얼굴●] grok  @grok
-//           작업 중 · 설계 문서 읽는 중 [에이전트 보고] · 4분째 · +1
+//   [얼굴●] grok
+//           @grok · 작업 중 · 설계 문서 읽는 중 [에이전트 보고] · 4분째 · +1
 //   [얼굴●] 김도현  나
 //           @dohyun · 📅 회의 중
 //
-// 사람: 첫 층은 이름과 짧은 표식(「나」), 둘째 층은 @핸들(상태가 있으면 @핸들 · 상태 글 또는 자리 비움/방해 금지).
-// 상태가 없는 줄에서도 둘째 층에 @핸들이 서서 글이 위로 쏠리지 않는다(#6486). 아바타 모서리 점(접속·자리 비움·방해 금지·
-// 접속 없음, 「사람」 화면과 같은 `AvatarWithPresence`)과 본인이 쓴 상태 글(`useCustomStatusView`: 기한이 지나면 안 보임).
-// 자리 비움·방해 금지만 낱말로도 선다. 보고 있는 채널·입력 중 같은 자동 활동은 싣지 않는다(owner 2026-11-12).
-// 에이전트: 생존 점(DM 줄과 같은 `useDmStatusDot`)과, 이 채널에 안 끝난 run이 있으면 코어 `channelAgentNow`의 한
-// 줄. 없으면 생존 낱말.
+// 사람·에이전트 모두 같은 두 층 문법이다: 첫 층은 이름(사람 내 줄은 「나」), 둘째 층은 @핸들(상태가 있으면 @핸들 · …).
+// 상태가 없는 줄에서도 둘째 층에 @핸들이 서서 글이 위로 쏠리지 않고, 좁은 폭에서 한쪽 핸들만 사라지지 않는다(#6486 · #6527).
+// 사람: 아바타 모서리 점(접속·자리 비움·방해 금지·접속 없음, 「사람」 화면과 같은 `AvatarWithPresence`)과 본인이 쓴 상태 글
+// (`useCustomStatusView`: 기한이 지나면 안 보임). 자리 비움·방해 금지만 낱말로도 선다. 보고 있는 채널·입력 중 같은 자동
+// 활동은 싣지 않는다(owner 2026-11-12).
+// 에이전트: 생존 점(DM 줄과 같은 `useDmStatusDot`)과, 이 채널에 안 끝난 run이 있으면 @핸들 뒤에 코어 `channelAgentNow`의
+// 한 줄. 없으면 @핸들 뒤에 생존 낱말. 좁아질 때는 ① @핸들(바닥 유지·말줄임) → ② 단계·요청 글(말줄임) → ③ +N 접힘 →
+// ④ 단계 글과 「에이전트 보고」 표지 함께 접힘 차례로 양보하고, 작업·생존 낱말과 경과 시간은 어느 폭·글자 크기에서도 온전하다.
 //
 // **줄 높이는 상태와 무관하게 같다.** 두 줄 모두 높이가 자기 글자 역할의 줄 높이 하나로 고정이고(`h-lh`), 둘째 줄은
 // 비어 있어도 선다. 글은 한 줄을 넘지 않는다(`truncate`). 그래서 run이 끝나고, 단계가 바뀌고, 상태 글이 생기거나 지워져도 아래 줄이 밀리지
@@ -161,8 +163,6 @@ export function ChannelTopicDialog({
  * 높이를 글에 맡기면 WebKit은 대체 글꼴의 위아래 여백만큼 줄을 키운다(실측 17.1 → 17.95px, 브라우저 시험).
  */
 const NOW_LINE_CLASS = "flex h-lh min-w-0 items-center gap-1 overflow-hidden text-meta text-ink-muted";
-/** 첫 줄(이름·핸들). 같은 이유로 본문 줄 높이 하나로 고정이다. */
-const IDENTITY_LINE_CLASS = "flex h-lh min-w-0 flex-1 items-baseline gap-2 overflow-hidden text-body";
 
 type Format = ReturnType<typeof useFormatMessage>;
 
@@ -202,15 +202,18 @@ function agentNowSpoken(line: ChannelAgentNow, formatMessage: Format): string[] 
 }
 
 function AgentNowLine({
+  handle,
   line,
   stale,
   formatMessage,
 }: {
+  handle: string;
   line: ChannelAgentNow;
   /** 마지막으로 받은 때의 사실이다(끊김·다시 읽기 실패): 낱말을 확인된 것처럼 칠하지 않는다(레일의 끊긴 줄과 같은 이유). */
   stale: boolean;
   formatMessage: Format;
 }) {
+  const hasDetail = line.stage !== undefined || line.request !== undefined;
   return (
     <span
       className={NOW_LINE_CLASS}
@@ -219,18 +222,33 @@ function AgentNowLine({
       data-phase={line.phase}
       data-stale={stale ? "" : undefined}
     >
-      <span className={cn("shrink-0", stale ? undefined : line.needsHuman ? "text-warn" : "text-ink")}>
+      {/* 첫 층에 이름이 있으므로 작업 줄의 @핸들은 남는 자리만 받는다(상한 1/5, 단계·요청 글보다 먼저 줄되 바닥 3em 유지). */}
+      <span
+        className={cn(
+          "truncate",
+          hasDetail
+            ? handle.length > 3
+              ? "agent-now-handle max-w-1/5 shrink-4"
+              : "shrink-0 whitespace-nowrap"
+            : "min-w-0"
+        )}
+        data-testid="channel-member-handle"
+      >
+        @{handle}
+      </span>
+      <span className="shrink-0" aria-hidden="true">·</span>
+      <span className={cn("shrink-0 whitespace-nowrap", stale ? undefined : line.needsHuman ? "text-warn" : "text-ink")}>
         {formatMessage(PHASE_WORD_KEYS[line.phase])}
       </span>
       {line.stage !== undefined ? (
         <>
-          <span className="shrink-0">·</span>
-          <span className="min-w-0 truncate" data-testid="channel-member-stage">
+          <span className="shrink-0 agent-now-stage-collapse" aria-hidden="true">·</span>
+          <span className="min-w-0 shrink truncate agent-now-stage-collapse" data-testid="channel-member-stage">
             {line.stage}
           </span>
-          {/* 단계는 에이전트가 스스로 알린 글이다(ADR-0200 증보 7 ①): 표지가 곁에 서고 좁은 칸에서도 줄지 않는다. */}
+          {/* 단계는 에이전트가 스스로 알린 글이다(ADR-0200 증보 7 ①): 보일 때는 온전하고, 접힐 때는 단계 글과 함께 접힌다. */}
           <span
-            className="shrink-0 rounded-sm border border-line px-1 text-timestamp"
+            className="shrink-0 whitespace-nowrap rounded-sm border border-line px-1 text-timestamp agent-now-stage-collapse"
             data-testid="channel-member-agent-report"
           >
             {formatMessage("timeline.workRecord.sourceAgent")}
@@ -238,43 +256,29 @@ function AgentNowLine({
         </>
       ) : line.request !== undefined ? (
         <>
-          <span className="shrink-0">·</span>
-          <span className="min-w-0 truncate" data-testid="channel-member-request">
+          <span className="shrink-0 agent-now-request-collapse" aria-hidden="true">·</span>
+          <span className="min-w-0 shrink truncate agent-now-request-collapse" data-testid="channel-member-request">
             {formatMessage("timeline.memberPanel.request", { text: line.request })}
           </span>
         </>
       ) : null}
       {line.elapsed !== undefined && (
         <>
-          <span className="shrink-0">·</span>
-          <span className="shrink-0" data-numeric data-testid="channel-member-elapsed">
+          <span className="shrink-0" aria-hidden="true">·</span>
+          <span className="shrink-0 whitespace-nowrap" data-numeric data-testid="channel-member-elapsed">
             {elapsedText(line.elapsed, formatMessage)}
           </span>
         </>
       )}
       {line.extra > 0 && (
-        <span className="shrink-0" data-numeric data-testid="channel-member-more">
+        <span
+          className={cn("shrink-0 whitespace-nowrap", hasDetail && "agent-now-more")}
+          data-numeric
+          data-testid="channel-member-more"
+        >
           {formatMessage("timeline.memberPanel.moreRuns", { count: line.extra })}
         </span>
       )}
-    </span>
-  );
-}
-
-function RowIdentity({ member }: { member: RosterMember }) {
-  return (
-    <span className={IDENTITY_LINE_CLASS}>
-      <span
-        className={cn(
-          "min-w-0 truncate font-semibold",
-          member.kind === "agent" ? "text-agent" : "text-ink"
-        )}
-      >
-        {member.displayName}
-      </span>
-      {/* 이름이 먼저다: 핸들은 남는 자리만 받고(`flex-1` = 기준 폭 0), 글 칸이 20rem보다 좁으면(폰 폭) 통째로 접는다 —
-          「@…」 같은 조각을 세우지 않는다. 핸들은 낭독 문장에 그대로 있다. */}
-      <span className="min-w-0 flex-1 truncate text-meta text-ink-muted @max-xs:hidden">@{member.handle}</span>
     </span>
   );
 }
@@ -470,7 +474,7 @@ function AgentMemberRow({
       data-member-id={member.id}
       data-member-kind={member.kind}
       data-member-group={group}
-      stackClassName="@container"
+      stackClassName="@container text-meta"
       stackAriaHidden
       leading={
         <AvatarStatus
@@ -485,13 +489,21 @@ function AgentMemberRow({
           <Avatar member={member} />
         </AvatarStatus>
       }
-      title={<RowIdentity member={member} />}
+      title={<span className="min-w-0 truncate font-semibold text-agent">{member.displayName}</span>}
       subtitle={
         line !== undefined ? (
-          <AgentNowLine line={line} stale={stale} formatMessage={formatMessage} />
+          <AgentNowLine handle={member.handle} line={line} stale={stale} formatMessage={formatMessage} />
         ) : (
           <span className={NOW_LINE_CLASS} data-testid="channel-member-now" data-now={dot ? "liveness" : "none"}>
-            {dot ? <span className="min-w-0 truncate">{dot.label}</span> : null}
+            <span className="min-w-0 truncate" data-testid="channel-member-handle">
+              @{member.handle}
+            </span>
+            {dot ? (
+              <>
+                <span className="shrink-0" aria-hidden="true">·</span>
+                <span className="shrink-0 whitespace-nowrap">{dot.label}</span>
+              </>
+            ) : null}
           </span>
         )
       }
