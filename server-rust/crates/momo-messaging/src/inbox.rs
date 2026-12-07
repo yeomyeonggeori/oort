@@ -210,6 +210,12 @@ pub fn make_preview(body: Option<&str>) -> String {
 
 /// The joins + predicate every read of "what this member can see" shares.
 /// `$1` workspace, `$2` member, `$3` show-muted.
+///
+/// A `CASE WHEN` gates `dm_is_group(c)` behind the cheap column checks
+/// (`COALESCE(cs.last_readable_seq, 0) = 0`, `c.kind = 'dm'`,
+/// `c.created_by IS DISTINCT FROM $2`): PostgreSQL guarantees `CASE` does not
+/// evaluate `THEN` when `WHEN` is false, so active rooms and non-DM channels
+/// never invoke `dm_is_group(c)` (#6585).
 const VISIBLE_FROM_WHERE: &str = "\
   FROM inbox_item i \
   JOIN membership ms \
@@ -231,11 +237,13 @@ const VISIBLE_FROM_WHERE: &str = "\
    AND nr.member_id = i.member_id \
  WHERE i.workspace_id = $1 \
    AND i.member_id = $2 \
-   AND NOT ( \
-         dm_is_group(c) \
-         AND COALESCE(cs.last_readable_seq, 0) = 0 \
-         AND c.created_by IS DISTINCT FROM i.member_id \
-       ) \
+   AND CASE \
+         WHEN COALESCE(cs.last_readable_seq, 0) = 0 \
+          AND c.kind = 'dm' \
+          AND c.created_by IS DISTINCT FROM $2 \
+         THEN NOT dm_is_group(c) \
+         ELSE TRUE \
+       END \
    AND ($3 OR NOT ( \
          np.member_id IS NOT NULL \
          AND (np.muted_until IS NULL OR np.muted_until > now()) \
@@ -727,5 +735,40 @@ mod tests {
             .unwrap()
             .ends_with(":inbox:X:read"));
         assert!(payload["data"]["payload"].get("body").is_none());
+    }
+
+    /// #6585 Acceptance #2: `VISIBLE_FROM_WHERE` must gate `dm_is_group(c)` inside
+    /// a `CASE WHEN` whose cheap `COALESCE(cs.last_readable_seq, 0) = 0` check
+    /// runs first, so readable items never pay for `dm_is_group(c)`.
+    #[test]
+    fn inbox_guard_checks_readable_seq_before_dm_is_group() {
+        let case_pos = VISIBLE_FROM_WHERE
+            .find("AND CASE")
+            .expect("VISIBLE_FROM_WHERE must guard dm_is_group(c) with CASE WHEN");
+        let guard = &VISIBLE_FROM_WHERE[case_pos..];
+        let readable_pos = guard
+            .find("WHEN COALESCE(cs.last_readable_seq, 0) = 0")
+            .expect("CASE WHEN must check last_readable_seq = 0 first");
+        let kind_pos = guard
+            .find("AND c.kind = 'dm'")
+            .expect("CASE WHEN must narrow to c.kind = 'dm'");
+        let creator_pos = guard
+            .find("AND c.created_by IS DISTINCT FROM $2")
+            .expect("CASE WHEN must exclude creator before calling dm_is_group(c)");
+        let then_pos = guard
+            .find("THEN NOT dm_is_group(c)")
+            .expect("dm_is_group(c) must sit in the THEN branch");
+        let else_pos = guard
+            .find("ELSE TRUE")
+            .expect("CASE must fall through to ELSE TRUE");
+        assert!(readable_pos < kind_pos);
+        assert!(kind_pos < creator_pos);
+        assert!(creator_pos < then_pos);
+        assert!(then_pos < else_pos);
+        assert_eq!(
+            VISIBLE_FROM_WHERE.matches("dm_is_group").count(),
+            1,
+            "dm_is_group must not appear outside the guarded THEN branch"
+        );
     }
 }

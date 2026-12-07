@@ -1611,7 +1611,7 @@ const CHANNEL_SUMMARY_COLUMNS: &str = "c.id, \
                 c.name, \
                 c.topic, \
                 c.dm_key, \
-                dm_is_group(c) AS is_group, \
+                CASE WHEN c.kind = 'dm' THEN dm_is_group(c) ELSE FALSE END AS is_group, \
                 c.created_by, \
                 CASE WHEN c.archived_at IS NULL THEN NULL \
                      ELSE floor(extract(epoch from c.archived_at) * 1000)::bigint \
@@ -1732,6 +1732,21 @@ pub async fn list_workspace_channels(
     .await
 }
 
+/// ADR-0221 D8 empty-group-DM hide guard for [`list_workspace_channels_within`].
+///
+/// A `CASE WHEN` gates `dm_is_group(c)` behind the cheap column checks
+/// (`COALESCE(cs.last_readable_seq, 0) = 0`, `c.kind = 'dm'`,
+/// `c.created_by IS DISTINCT FROM $2`): PostgreSQL guarantees `CASE` does not
+/// evaluate `THEN` when `WHEN` is false, so non-DM channels, active rooms, and
+/// the creator's own empty rooms never invoke `dm_is_group(c)` (#6585).
+const CHANNEL_LIST_D8_GUARD_SQL: &str = "AND CASE \
+              WHEN COALESCE(cs.last_readable_seq, 0) = 0 \
+               AND c.kind = 'dm' \
+               AND c.created_by IS DISTINCT FROM $2 \
+              THEN NOT dm_is_group(c) \
+              ELSE TRUE \
+            END";
+
 /// [`list_workspace_channels`], narrowed by a developer token's channel restriction
 /// (ADR-0216 D4 · R11, #4660).
 ///
@@ -1771,11 +1786,7 @@ pub async fn list_workspace_channels_within(
             AND cs.channel_id = c.id \
           WHERE c.workspace_id = $1 \
             AND ($3 OR c.archived_at IS NULL) \
-            AND NOT ( \
-              dm_is_group(c) \
-              AND COALESCE(cs.last_readable_seq, 0) = 0 \
-              AND c.created_by IS DISTINCT FROM $2 \
-            ) \
+            {d8_guard} \
           {restriction_sql}ORDER BY CASE c.kind::text \
                      WHEN 'public' THEN 0 \
                      WHEN 'private' THEN 1 \
@@ -1787,6 +1798,7 @@ pub async fn list_workspace_channels_within(
         columns = CHANNEL_SUMMARY_COLUMNS,
         icon = CHANNEL_VISIBLE_ICON_SQL,
         huddle = ACTIVE_HUDDLE_JOIN,
+        d8_guard = CHANNEL_LIST_D8_GUARD_SQL,
     );
     let mut query = sqlx::query(&sql)
         .bind(workspace_id)
@@ -2245,5 +2257,52 @@ mod tests {
             Some("lounge-2"),
             true
         ));
+    }
+
+    /// #6585 Acceptance #2: `CHANNEL_LIST_D8_GUARD_SQL` must gate `dm_is_group(c)`
+    /// inside a `CASE WHEN` whose cheap `COALESCE(cs.last_readable_seq, 0) = 0`
+    /// check runs first, and `CHANNEL_SUMMARY_COLUMNS` must gate `is_group`
+    /// behind `c.kind = 'dm'` so public/private channels never call `dm_is_group(c)`.
+    #[test]
+    fn channel_list_guard_checks_readable_seq_before_dm_is_group() {
+        let case_pos = CHANNEL_LIST_D8_GUARD_SQL
+            .find("AND CASE")
+            .expect("CHANNEL_LIST_D8_GUARD_SQL must guard dm_is_group(c) with CASE WHEN");
+        let guard = &CHANNEL_LIST_D8_GUARD_SQL[case_pos..];
+        let readable_pos = guard
+            .find("WHEN COALESCE(cs.last_readable_seq, 0) = 0")
+            .expect("CASE WHEN must check last_readable_seq = 0 first");
+        let kind_pos = guard
+            .find("AND c.kind = 'dm'")
+            .expect("CASE WHEN must narrow to c.kind = 'dm'");
+        let creator_pos = guard
+            .find("AND c.created_by IS DISTINCT FROM $2")
+            .expect("CASE WHEN must exclude creator before calling dm_is_group(c)");
+        let then_pos = guard
+            .find("THEN NOT dm_is_group(c)")
+            .expect("dm_is_group(c) must sit in the THEN branch");
+        let else_pos = guard
+            .find("ELSE TRUE")
+            .expect("CASE must fall through to ELSE TRUE");
+        assert!(readable_pos < kind_pos);
+        assert!(kind_pos < creator_pos);
+        assert!(creator_pos < then_pos);
+        assert!(then_pos < else_pos);
+        assert_eq!(
+            CHANNEL_LIST_D8_GUARD_SQL.matches("dm_is_group").count(),
+            1,
+            "dm_is_group must not appear outside the guarded THEN branch"
+        );
+
+        assert!(
+            CHANNEL_SUMMARY_COLUMNS
+                .contains("CASE WHEN c.kind = 'dm' THEN dm_is_group(c) ELSE FALSE END AS is_group"),
+            "CHANNEL_SUMMARY_COLUMNS must gate is_group projection behind c.kind = 'dm'"
+        );
+        assert_eq!(
+            CHANNEL_SUMMARY_COLUMNS.matches("dm_is_group").count(),
+            1,
+            "dm_is_group must appear only inside the guarded is_group projection"
+        );
     }
 }
