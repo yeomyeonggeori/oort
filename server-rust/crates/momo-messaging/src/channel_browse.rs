@@ -21,6 +21,7 @@ use momo_db::DbError;
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
+use crate::channel_icon::{decode_channel_icon_column, ChannelIcon, CHANNEL_VISIBLE_ICON_SQL};
 use crate::identity::WorkspaceRole;
 use crate::read_state::update_read_cursor_in_tx;
 
@@ -108,6 +109,9 @@ pub struct BrowsableChannel {
     /// The caller has a live membership in it.
     pub is_member: bool,
     pub is_default: bool,
+    /// ADR-0225 증보 I1·I3 (#6548) — closed channel icon visible to every member,
+    /// omitted when unset or when its referenced team expression is hidden/deleted.
+    pub icon: Option<ChannelIcon>,
     /// The sort key, for the next page's [`BrowseAfter`].
     pub sort_name: String,
 }
@@ -129,6 +133,7 @@ pub async fn list_browsable_channels_in_tx(
                 COALESCE(c.name, '') AS name, \
                 c.topic, \
                 c.is_default, \
+                {icon} AS icon, \
                 lower(COALESCE(c.name, '')) AS sort_name, \
                 ( SELECT count(*) \
                     FROM membership x \
@@ -158,6 +163,7 @@ pub async fn list_browsable_channels_in_tx(
           ORDER BY lower(COALESCE(c.name, '')), c.id \
           LIMIT $6",
         open = CHANNEL_OPEN_TO_PEOPLE_SQL,
+        icon = CHANNEL_VISIBLE_ICON_SQL,
     );
     let rows = sqlx::query(&sql)
         .bind(workspace_id)
@@ -177,6 +183,7 @@ pub async fn list_browsable_channels_in_tx(
                 member_count: row.try_get("member_count")?,
                 is_member: row.try_get("is_member")?,
                 is_default: row.try_get("is_default")?,
+                icon: decode_channel_icon_column(row.try_get("icon")?),
                 sort_name: row.try_get("sort_name")?,
             })
         })

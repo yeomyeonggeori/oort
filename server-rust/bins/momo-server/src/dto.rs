@@ -3038,6 +3038,20 @@ pub struct ChannelDto {
     /// key (`None`), so an absent key means "not read here", never "no huddle".
     #[serde(rename = "active_huddle", skip_serializing_if = "Option::is_none")]
     pub active_huddle: Option<Option<ActiveHuddleDto>>,
+    /// ADR-0225 증보 2026-11-30 I1·I3 (#6548) — closed channel icon visible to
+    /// every member. Omitted when unset or when its referenced team expression
+    /// is no longer active.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<ChannelIconDto>,
+}
+
+/// ADR-0225 증보 2026-11-30 I1 (#6548) — wire shape of a channel icon.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum ChannelIconDto {
+    Emoji { value: String },
+    Icon { name: String, tone: String },
+    Expression { id: String },
 }
 
 /// ADR-0122 증보 D-H6 — `active_huddle` of a channel row.
@@ -3084,6 +3098,10 @@ pub struct BrowseChannelDto {
     pub member_count: i64,
     pub is_member: bool,
     pub is_default: bool,
+    /// ADR-0225 증보 2026-11-30 I1·I3 (#6548) — omitted when unset or when its
+    /// referenced team expression is hidden/deleted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<ChannelIconDto>,
 }
 
 /// ADR-0224 D3 — the browse page. `nextCursor` is omitted on the last page.
