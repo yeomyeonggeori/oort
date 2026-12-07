@@ -20,6 +20,8 @@ mod attachment_media_gates;
 mod attachment_media_image_contract;
 #[path = "unit_suite/channel_archive_gates.rs"]
 mod channel_archive_gates;
+#[path = "unit_suite/channel_icon_contract.rs"]
+mod channel_icon_contract;
 #[path = "unit_suite/dm_closure_gates.rs"]
 mod dm_closure_gates;
 #[path = "unit_suite/dm_leave_gates.rs"]
