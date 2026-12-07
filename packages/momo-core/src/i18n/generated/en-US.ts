@@ -10603,6 +10603,36 @@ export const catalog: MessageCatalog = {
       "value": "Time options"
     }
   ],
+  "common.floatingGallery.formatBarLabel": [
+    {
+      "type": 0,
+      "value": "Selection format bar and tooltip shortcut chips"
+    }
+  ],
+  "common.floatingGallery.formatTriggerLabel": [
+    {
+      "type": 0,
+      "value": "Toolbar formatting button"
+    }
+  ],
+  "common.floatingGallery.pillsLabel": [
+    {
+      "type": 0,
+      "value": "Top and bottom jump pills"
+    }
+  ],
+  "common.floatingGallery.summary": [
+    {
+      "type": 0,
+      "value": "Jump pills and the selection format bar share the translucent pill material and hairline border of the row toolbar, and tooltips can display keyboard shortcut chips next to the label."
+    }
+  ],
+  "common.floatingGallery.title": [
+    {
+      "type": 0,
+      "value": "Floating surfaces (pill · format bar · tooltip shortcut chips)"
+    }
+  ],
   "common.galleryTabs.attention": [
     {
       "type": 0,
@@ -38578,83 +38608,6 @@ export const catalog: MessageCatalog = {
       "value": " min"
     }
   ],
-  "timeline.memberPanel.groupAgents": [
-    {
-      "type": 0,
-      "value": "Agents "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupOffline": [
-    {
-      "type": 0,
-      "value": "Offline "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupOnline": [
-    {
-      "type": 0,
-      "value": "Online "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupOtherAgents": [
-    {
-      "type": 0,
-      "value": "Other agents "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupPeople": [
-    {
-      "type": 0,
-      "value": "Presence unknown "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupSuspended": [
-    {
-      "type": 0,
-      "value": "Access suspended "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupWorking": [
-    {
-      "type": 0,
-      "value": "Working agents "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
   "timeline.memberPanel.headingAgents": [
     {
       "type": 0,
@@ -41080,6 +41033,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " new messages"
+    }
+  ],
+  "timeline.unread.newLabel": [
+    {
+      "type": 0,
+      "value": "New messages"
     }
   ],
   "timeline.workHealth.dwell": [

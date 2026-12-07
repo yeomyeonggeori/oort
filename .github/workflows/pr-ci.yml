@@ -46,8 +46,9 @@
 #
 # 스코프: 여전히 **전체 게이트가 아니다.** DB가 필요한 러스트 conformance
 # 테스트(`*_pg.rs`, 전부 `#[ignore]`)·런타임 검증기·Docker 스택·e2e·웹 e2e
-# 게이트는 `docs/LOCAL_PR_GATE.md`의 로컬 게이트 몫으로 남는다. 웹 게이트 중 하나는
-# 예외다: `gate:channel-header-fit`은 머리를 건드린 PR에서 `header_fit` 잡이 돌린다(#5185).
+# 게이트는 `docs/LOCAL_PR_GATE.md`의 로컬 게이트 몫으로 남는다. 웹 게이트 중 둘은
+# 예외다: `gate:channel-header-fit`은 머리를 건드린 PR에서 `header_fit` 잡이 돌리고(#5185),
+# `gate:theme-bundle`은 테마 경로가 바뀐 PR에서 `node_web` 잡이 프로덕션 빌드와 함께 돌린다(#6529).
 # 남은 휴면 워크플로(release-desktop)는 무접촉이다.
 # (W-S1 #1215: `ci-build`·`release-ios`·`release-macos` 셋은 Swift 클라 3트리와
 #  함께 삭제됐다 — 전부 `workflow_dispatch` 전용이었고 자동 실행 0이었다.)
@@ -89,6 +90,7 @@ jobs:
       node: ${{ steps.filter.outputs.node }}
       policy: ${{ steps.filter.outputs.policy }}
       header_fit: ${{ steps.filter.outputs.header_fit }}
+      theme_bundle: ${{ steps.filter.outputs.theme_bundle }}
     steps:
       - id: filter
         env:
@@ -99,12 +101,13 @@ jobs:
           set -uo pipefail
 
           run_all() {
-            echo "→ rust=true node=true policy=true header_fit=true ($1)"
+            echo "→ rust=true node=true policy=true header_fit=true theme_bundle=true ($1)"
             {
               echo "rust=true"
               echo "node=true"
               echo "policy=true"
               echo "header_fit=true"
+              echo "theme_bundle=true"
             } >> "$GITHUB_OUTPUT"
             exit 0
           }
@@ -288,12 +291,30 @@ jobs:
             '^(clients/web/gates/gate-channel-header-fit\.mjs$|clients/web/gates/preview-guard\.mjs$|clients/web/e2e/advanceOnboarding\.mjs$|clients/web/package\.json$|clients/web/src/features/huddles/huddleRuntimeLoader\.ts$|clients/web/src/features/chat/ChatShell\.tsx$|clients/web/src/features/chat/channelHeaderControl\.ts$|clients/web/src/features/chat/ChannelHeaderMenu\.tsx$|clients/web/src/features/channels/ChannelContextControls\.tsx$|clients/web/src/features/huddles/HuddleHeaderControl\.tsx$|clients/web/src/features/huddles/HuddleMicMenu\.tsx$|clients/web/src/features/work/WorkPlanDock\.tsx$|clients/web/src/features/timeline/PinListMenu\.tsx$|clients/web/src/app/SidebarDrawerToggle\.tsx$|clients/web/src/app/AppShell\.tsx$|clients/web/src/design/ui/tooltip\.tsx$|clients/web/src/design/ui/tooltipFit\.ts$|clients/web/src/design/ui/tooltipGroup\.ts$|clients/web/src/design/tokens\.css$|clients/web/src/design/appearance/density\.css$|clients/web/src/design/appearance/typography-scale\.css$|packages/momo-core/src/features/huddles/huddleModel\.ts$|packages/momo-core/src/features/work/workPlan\.ts$|packages/momo-core/src/features/workspace/directory\.ts$|\.github/workflows/pr-ci\.yml$)' \
             && header_fit=true
 
-          echo "→ rust=$rust node=$node policy=$policy header_fit=$header_fit"
+          # 테마 지연 청크 예산 레인(#6529, #6501 후속) — `node_web` 잡 안의 조건부 프로덕션 빌드 + `gate-theme-bundle.mjs`
+          # 단계를 켠다. 매 웹 PR마다 프로덕션 빌드를 돌리지 않고, 테마 지연 청크(부트 경계·파생 엔진·모양 설정·세팅 카드)와
+          # 점검/빌드 설정을 건드린 PR에서만 돈다:
+          #   · 코어의 테마 엔진·디자인: `packages/momo-core/src/design/`(파생 엔진·카탈로그·색·세팅 파일 모듈 전부).
+          #   · 웹의 테마 구현·부트 경계: `clients/web/src/design/themes/`(`applyDerived`·`derived`·`derivedApplier`·`paint`)와
+          #     `theme.ts`·`themeCache.ts`·`userThemes.ts`·`userThemesWrite.ts`.
+          #   · 웹의 모양 설정·대화 안 세팅 카드: `AppearanceSection.tsx`·`features/settings/appearance/`·
+          #     `features/settings/shell/ThemePreviewCard.tsx`·`features/timeline/ThemeFileCard.tsx`·`ThemeFileCardBody.tsx`.
+          #   · 점검 파일·빌드 설정·이 워크플로: `clients/web/gates/gate-theme-bundle.mjs`·`clients/web/vite.config.ts`·
+          #     `clients/web/package.json`·`.github/workflows/pr-ci.yml`.
+          # 모든 경로가 `node` 레인 안이라 theme_bundle ⊂ node 이다. 그래서 이 출력이 true 인 PR은 반드시 `node_web`이 돌고,
+          # 그 단계가 실패하면 `node_web` → `PR CI gate` 가 빨강이 된다.
+          theme_bundle=false
+          lane_hit \
+            '^(packages/momo-core/src/design/|clients/web/src/design/themes/|clients/web/src/design/theme\.ts$|clients/web/src/design/themeCache\.ts$|clients/web/src/design/userThemes\.ts$|clients/web/src/design/userThemesWrite\.ts$|clients/web/src/features/settings/AppearanceSection\.tsx$|clients/web/src/features/settings/appearance/|clients/web/src/features/settings/shell/ThemePreviewCard\.tsx$|clients/web/src/features/timeline/ThemeFileCard\.tsx$|clients/web/src/features/timeline/ThemeFileCardBody\.tsx$|clients/web/gates/gate-theme-bundle\.mjs$|clients/web/vite\.config\.ts$|clients/web/package\.json$|\.github/workflows/pr-ci\.yml$)' \
+            && theme_bundle=true
+
+          echo "→ rust=$rust node=$node policy=$policy header_fit=$header_fit theme_bundle=$theme_bundle"
           {
             echo "rust=$rust"
             echo "node=$node"
             echo "policy=$policy"
             echo "header_fit=$header_fit"
+            echo "theme_bundle=$theme_bundle"
           } >> "$GITHUB_OUTPUT"
 
   # Every PR gets a topology check, including documentation-only changes. For
@@ -864,6 +885,17 @@ jobs:
         # TZ 정본은 clients/web/vite.config.ts `test.env` (#1267).
         # 러너 env에 다시 박으면 UTC 호스트의 로컬 빨강을 가린다.
         run: npm --prefix clients/web run test
+
+      - name: build + gate:theme-bundle — clients/web (테마 경로 변경 PR)
+        # #6529 (#6501 후속): 브라우저 없이 `dist/` 청크 그래프와 gzip 예산만 잰다.
+        # 위 단계에서 `typecheck`(`tsc -b --noEmit`)를 이미 끝냈고 두 tsconfig 모두 `noEmit: true`라
+        # `tsc -b` 중복 없이 `vite build` 뒤 `gate-theme-bundle.mjs`만 실행한다.
+        # 테마 경로가 바뀐 PR에서만 돌고(`theme_bundle ⊂ node`), 실패하면 `node_web` → `PR CI gate`가 빨강이다.
+        if: needs.changes.outputs.theme_bundle == 'true'
+        working-directory: clients/web
+        run: |
+          ./node_modules/.bin/vite build
+          node gates/gate-theme-bundle.mjs
 
   node_mobile:
     name: TS mobile — 타입체크 + 단위 시험 + Maestro 문법

@@ -1250,6 +1250,11 @@ export const messageKeys = [
   "common.calendar.prevMonth",
   "common.calendar.timeLabel",
   "common.calendar.timeList",
+  "common.floatingGallery.formatBarLabel",
+  "common.floatingGallery.formatTriggerLabel",
+  "common.floatingGallery.pillsLabel",
+  "common.floatingGallery.summary",
+  "common.floatingGallery.title",
   "common.galleryTabs.attention",
   "common.galleryTabs.heading",
   "common.galleryTabs.hovered",
@@ -4754,13 +4759,6 @@ export const messageKeys = [
   "timeline.memberPanel.elapsedDays",
   "timeline.memberPanel.elapsedHours",
   "timeline.memberPanel.elapsedMinutes",
-  "timeline.memberPanel.groupAgents",
-  "timeline.memberPanel.groupOffline",
-  "timeline.memberPanel.groupOnline",
-  "timeline.memberPanel.groupOtherAgents",
-  "timeline.memberPanel.groupPeople",
-  "timeline.memberPanel.groupSuspended",
-  "timeline.memberPanel.groupWorking",
   "timeline.memberPanel.headingAgents",
   "timeline.memberPanel.headingOffline",
   "timeline.memberPanel.headingOnline",
@@ -4989,6 +4987,7 @@ export const messageKeys = [
   "timeline.unread.aboveCount",
   "timeline.unread.jumpLatest",
   "timeline.unread.newCount",
+  "timeline.unread.newLabel",
   "timeline.workHealth.dwell",
   "timeline.workHealth.failedActivities",
   "timeline.workHealth.quiet",
@@ -6921,6 +6920,11 @@ export const argumentSpecs = {
   "common.calendar.prevMonth": {},
   "common.calendar.timeLabel": {},
   "common.calendar.timeList": {},
+  "common.floatingGallery.formatBarLabel": {},
+  "common.floatingGallery.formatTriggerLabel": {},
+  "common.floatingGallery.pillsLabel": {},
+  "common.floatingGallery.summary": {},
+  "common.floatingGallery.title": {},
   "common.galleryTabs.attention": {},
   "common.galleryTabs.heading": {},
   "common.galleryTabs.hovered": {},
@@ -11700,27 +11704,6 @@ export const argumentSpecs = {
   "timeline.memberPanel.elapsedMinutes": {
     "count": "number"
   },
-  "timeline.memberPanel.groupAgents": {
-    "count": "number"
-  },
-  "timeline.memberPanel.groupOffline": {
-    "count": "number"
-  },
-  "timeline.memberPanel.groupOnline": {
-    "count": "number"
-  },
-  "timeline.memberPanel.groupOtherAgents": {
-    "count": "number"
-  },
-  "timeline.memberPanel.groupPeople": {
-    "count": "number"
-  },
-  "timeline.memberPanel.groupSuspended": {
-    "count": "number"
-  },
-  "timeline.memberPanel.groupWorking": {
-    "count": "number"
-  },
   "timeline.memberPanel.headingAgents": {},
   "timeline.memberPanel.headingOffline": {},
   "timeline.memberPanel.headingOnline": {},
@@ -12126,6 +12109,7 @@ export const argumentSpecs = {
   "timeline.unread.newCount": {
     "count": "string"
   },
+  "timeline.unread.newLabel": {},
   "timeline.workHealth.dwell": {
     "minutes": "number"
   },
@@ -13659,6 +13643,11 @@ export interface MessageArgs {
   "common.calendar.prevMonth": Record<string, never>;
   "common.calendar.timeLabel": Record<string, never>;
   "common.calendar.timeList": Record<string, never>;
+  "common.floatingGallery.formatBarLabel": Record<string, never>;
+  "common.floatingGallery.formatTriggerLabel": Record<string, never>;
+  "common.floatingGallery.pillsLabel": Record<string, never>;
+  "common.floatingGallery.summary": Record<string, never>;
+  "common.floatingGallery.title": Record<string, never>;
   "common.galleryTabs.attention": Record<string, never>;
   "common.galleryTabs.heading": Record<string, never>;
   "common.galleryTabs.hovered": Record<string, never>;
@@ -17163,13 +17152,6 @@ export interface MessageArgs {
   "timeline.memberPanel.elapsedDays": { count: number };
   "timeline.memberPanel.elapsedHours": { count: number };
   "timeline.memberPanel.elapsedMinutes": { count: number };
-  "timeline.memberPanel.groupAgents": { count: number };
-  "timeline.memberPanel.groupOffline": { count: number };
-  "timeline.memberPanel.groupOnline": { count: number };
-  "timeline.memberPanel.groupOtherAgents": { count: number };
-  "timeline.memberPanel.groupPeople": { count: number };
-  "timeline.memberPanel.groupSuspended": { count: number };
-  "timeline.memberPanel.groupWorking": { count: number };
   "timeline.memberPanel.headingAgents": Record<string, never>;
   "timeline.memberPanel.headingOffline": Record<string, never>;
   "timeline.memberPanel.headingOnline": Record<string, never>;
@@ -17398,6 +17380,7 @@ export interface MessageArgs {
   "timeline.unread.aboveCount": { count: string };
   "timeline.unread.jumpLatest": Record<string, never>;
   "timeline.unread.newCount": { count: string };
+  "timeline.unread.newLabel": Record<string, never>;
   "timeline.workHealth.dwell": { minutes: number };
   "timeline.workHealth.failedActivities": { count: number };
   "timeline.workHealth.quiet": { minutes: number };

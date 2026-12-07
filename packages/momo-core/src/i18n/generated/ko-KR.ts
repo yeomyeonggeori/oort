@@ -9303,6 +9303,36 @@ export const catalog: MessageCatalog = {
       "value": "시각 목록"
     }
   ],
+  "common.floatingGallery.formatBarLabel": [
+    {
+      "type": 0,
+      "value": "고른 글 서식 막대와 툴팁 자판 칩"
+    }
+  ],
+  "common.floatingGallery.formatTriggerLabel": [
+    {
+      "type": 0,
+      "value": "도구 줄 서식 단추"
+    }
+  ],
+  "common.floatingGallery.pillsLabel": [
+    {
+      "type": 0,
+      "value": "위 · 아래 이동 알약"
+    }
+  ],
+  "common.floatingGallery.summary": [
+    {
+      "type": 0,
+      "value": "알약과 서식 막대는 줄 도구 막대와 같은 반투명 알약 재료와 옅은 테두리를 쓰고, 툴팁은 이름 옆에 자판 칩을 붙여 보여 줘요."
+    }
+  ],
+  "common.floatingGallery.title": [
+    {
+      "type": 0,
+      "value": "떠 있는 것 (알약 · 서식 막대 · 툴팁 자판 칩)"
+    }
+  ],
   "common.galleryTabs.attention": [
     {
       "type": 0,
@@ -35697,83 +35727,6 @@ export const catalog: MessageCatalog = {
       "value": "분째"
     }
   ],
-  "timeline.memberPanel.groupAgents": [
-    {
-      "type": 0,
-      "value": "에이전트 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupOffline": [
-    {
-      "type": 0,
-      "value": "오프라인 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupOnline": [
-    {
-      "type": 0,
-      "value": "온라인 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupOtherAgents": [
-    {
-      "type": 0,
-      "value": "그 밖의 에이전트 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupPeople": [
-    {
-      "type": 0,
-      "value": "접속 확인 안 됨 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupSuspended": [
-    {
-      "type": 0,
-      "value": "이용 정지됨 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupWorking": [
-    {
-      "type": 0,
-      "value": "일하는 에이전트 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
   "timeline.memberPanel.headingAgents": [
     {
       "type": 0,
@@ -37750,6 +37703,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "개 보기"
+    }
+  ],
+  "timeline.unread.newLabel": [
+    {
+      "type": 0,
+      "value": "새 메시지"
     }
   ],
   "timeline.workHealth.dwell": [

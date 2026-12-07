@@ -11,6 +11,7 @@
   "timeline.memberPanel.phaseWorking": "Trabajando",
   "timeline.memberPanel.phaseApproval": "Requiere aprobación",
   "timeline.memberPanel.phasePaused": "En pausa",
+  "timeline.unread.newLabel": "Mensajes nuevos",
   "timeline.memberPanel.headingWorking": "Agentes trabajando",
   "timeline.memberPanel.headingAgents": "Agentes",
   "timeline.memberPanel.headingOtherAgents": "Otros agentes",

@@ -1040,6 +1040,36 @@ export const catalog: MessageCatalog = {
       "value": "時間清單"
     }
   ],
+  "common.floatingGallery.formatBarLabel": [
+    {
+      "type": 0,
+      "value": "選取文字格式列與提示快捷鍵晶片"
+    }
+  ],
+  "common.floatingGallery.formatTriggerLabel": [
+    {
+      "type": 0,
+      "value": "工具列格式按鈕"
+    }
+  ],
+  "common.floatingGallery.pillsLabel": [
+    {
+      "type": 0,
+      "value": "頂部與底部跳轉膠囊"
+    }
+  ],
+  "common.floatingGallery.summary": [
+    {
+      "type": 0,
+      "value": "跳轉膠囊與格式列和列工具列共用半透明膠囊材質與細邊框，提示可在名稱旁顯示快捷鍵晶片。"
+    }
+  ],
+  "common.floatingGallery.title": [
+    {
+      "type": 0,
+      "value": "浮層表面 (膠囊 · 格式列 · 提示快捷鍵晶片)"
+    }
+  ],
   "common.galleryTabs.attention": [
     {
       "type": 0,
@@ -3427,6 +3457,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "處理中"
+    }
+  ],
+  "timeline.unread.newLabel": [
+    {
+      "type": 0,
+      "value": "新訊息"
     }
   ]
 };

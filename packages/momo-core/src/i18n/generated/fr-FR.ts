@@ -1132,6 +1132,36 @@ export const catalog: MessageCatalog = {
       "value": "Liste des heures"
     }
   ],
+  "common.floatingGallery.formatBarLabel": [
+    {
+      "type": 0,
+      "value": "Barre de format de sélection et puces de raccourci"
+    }
+  ],
+  "common.floatingGallery.formatTriggerLabel": [
+    {
+      "type": 0,
+      "value": "Bouton de formatage de la barre d'outils"
+    }
+  ],
+  "common.floatingGallery.pillsLabel": [
+    {
+      "type": 0,
+      "value": "Pilules de saut haut et bas"
+    }
+  ],
+  "common.floatingGallery.summary": [
+    {
+      "type": 0,
+      "value": "Les pilules de saut et la barre de format partagent la surface translucide et la bordure fine de la barre de ligne, et les infobulles peuvent afficher des puces de raccourci à côté du libellé."
+    }
+  ],
+  "common.floatingGallery.title": [
+    {
+      "type": 0,
+      "value": "Surfaces flottantes (pilule · barre de format · puces de raccourci)"
+    }
+  ],
   "common.galleryTabs.attention": [
     {
       "type": 0,
@@ -3532,6 +3562,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "En cours"
+    }
+  ],
+  "timeline.unread.newLabel": [
+    {
+      "type": 0,
+      "value": "Nouveaux messages"
     }
   ]
 };

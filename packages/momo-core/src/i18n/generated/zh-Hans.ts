@@ -1040,6 +1040,36 @@ export const catalog: MessageCatalog = {
       "value": "时间列表"
     }
   ],
+  "common.floatingGallery.formatBarLabel": [
+    {
+      "type": 0,
+      "value": "选中文本格式栏与提示快捷键芯片"
+    }
+  ],
+  "common.floatingGallery.formatTriggerLabel": [
+    {
+      "type": 0,
+      "value": "工具行格式按钮"
+    }
+  ],
+  "common.floatingGallery.pillsLabel": [
+    {
+      "type": 0,
+      "value": "顶部和底部跳转胶囊"
+    }
+  ],
+  "common.floatingGallery.summary": [
+    {
+      "type": 0,
+      "value": "跳转胶囊和格式栏与行工具栏共用半透明胶囊材质和细边框，提示可在名称旁显示快捷键芯片。"
+    }
+  ],
+  "common.floatingGallery.title": [
+    {
+      "type": 0,
+      "value": "浮层表面 (胶囊 · 格式栏 · 提示快捷键芯片)"
+    }
+  ],
   "common.galleryTabs.attention": [
     {
       "type": 0,
@@ -3427,6 +3457,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "处理中"
+    }
+  ],
+  "timeline.unread.newLabel": [
+    {
+      "type": 0,
+      "value": "新消息"
     }
   ]
 };

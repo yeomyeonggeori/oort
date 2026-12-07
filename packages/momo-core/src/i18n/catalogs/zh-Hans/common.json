@@ -1,4 +1,9 @@
 {
+  "common.floatingGallery.title": "浮层表面 (胶囊 · 格式栏 · 提示快捷键芯片)",
+  "common.floatingGallery.summary": "跳转胶囊和格式栏与行工具栏共用半透明胶囊材质和细边框，提示可在名称旁显示快捷键芯片。",
+  "common.floatingGallery.pillsLabel": "顶部和底部跳转胶囊",
+  "common.floatingGallery.formatBarLabel": "选中文本格式栏与提示快捷键芯片",
+  "common.floatingGallery.formatTriggerLabel": "工具行格式按钮",
   "common.tabs.needsAttention": "需要查看",
   "common.galleryTabs.heading": "下划线标签页",
   "common.galleryTabs.navLabel": "管理页面标签示例",

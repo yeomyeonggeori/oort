@@ -2,7 +2,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { MODES } from "@momo/core/design/themes";
+import { contrast } from "@momo/core/design/color";
+import { MODES, THEME_IDS, THEMES } from "@momo/core/design/themes";
 import { WALLPAPER_MIN_WINDOW_PX, WALLPAPER_NON_TEXT_ROLES, WALLPAPER_TEXT_ROLES, WALLPAPER_VARS, WALLPAPER_VAR_ROLES } from "@momo/core/design/wallpaper";
 
 // =============================================================================
@@ -279,6 +280,9 @@ describe("대화 판에 직접 놓이는 색 역할", () => {
             const role = /(?:^|:)!?text-(.+)/.exec(token)?.[1];
             if (!role || nonColors.has(role)) continue;
             if (role === "on-signal" && tokens.includes("bg-signal")) continue;
+            // 자기 잉크 바탕(`bg-primary`) 위에 놓이는 글자(`text-on-primary`, 예: UnreadPill 수 배지)는
+            // 대화 배경화면에 직접 닿지 않으며 `conversationWallpaper.css` `@scope ... to (.bg-primary)` 경계 밖이다.
+            if (role === "on-primary" && tokens.includes("bg-primary")) continue;
             found.add(role);
             if (!allowed.has(role)) unexpected.push(`${file}: ${token}`);
           }
@@ -289,5 +293,14 @@ describe("대화 판에 직접 놓이는 색 역할", () => {
     }
     expect(found.has("ink-muted")).toBe(true);
     expect(unexpected).toEqual([]);
+  });
+
+  it("자기 잉크 바탕(bg-primary) 위 글자(text-on-primary)는 모든 테마·모드에서 대비 4.5:1 이상을 지킨다", () => {
+    for (const theme of THEME_IDS) {
+      for (const mode of MODES) {
+        const { primary, "on-primary": onPrimary } = THEMES[theme][mode].color;
+        expect(contrast(onPrimary, primary), `${theme}/${mode} on-primary on primary`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 });
