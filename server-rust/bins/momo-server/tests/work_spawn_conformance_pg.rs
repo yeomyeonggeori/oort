@@ -725,7 +725,10 @@ impl Stage {
         .expect("agent row");
         if let Some(harness) = harness {
             sqlx::query(
-                "UPDATE agent SET invocation_scope = 'owner_only', subscription_harness = $3 \
+                "UPDATE agent SET invocation_scope = 'owner_only', subscription_harness = $3, \
+                                  classification = 'personal', classification_status = 'classified', \
+                                  classification_source = 'legacy_personal_alias', \
+                                  classified_at = now() \
                   WHERE workspace_id = $1 AND member_id = $2",
             )
             .bind(self.workspace)
@@ -3680,5 +3683,100 @@ async fn a_host_ended_session_with_an_error_tells_the_owner_but_a_kill_or_a_clea
         stop_notices(&s).await.len(),
         1,
         "a requested stop, the host's own stop and a clean end are not failures"
+    );
+}
+
+/// #6521 (Acceptance #2 · ADR-0198 증보 3 D8): a personal agent whose
+/// classification is still `Pending` cannot start a personal-billed signed
+/// spawn — returns 409 `classification_pending` with 0 `work_control`, 0
+/// `human_control_nonce`, and 0 `audit_log` rows written. Flipping the same
+/// agent to `Classified` + `Personal` lets the owner's signed spawn succeed
+/// (positive control). Removing `pending_guard_allows` from
+/// `personal_agent_ok_in_tx` turns this test red.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_pending_classification_personal_agent_cannot_spawn_and_writes_zero_rows() {
+    let _lock = test_lock().await;
+    let s = stage(true).await;
+    s.host_online(s.host, true).await;
+
+    let agent = s.agent(s.person, Some("claude_code")).await;
+    // Reset to `pending` (legacy unclassified state) so the pending guard is exercised.
+    sqlx::query(
+        "UPDATE agent \
+            SET classification = NULL, \
+                classification_status = 'pending', \
+                classification_source = NULL, \
+                classification_pending_reason = 'missing_evidence', \
+                classified_at = NULL \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(s.workspace)
+    .bind(agent)
+    .execute(&s.su)
+    .await
+    .expect("reset agent to pending");
+
+    let before_controls = s.spawn_controls().await;
+    let before_nonces = s.spent_nonces().await;
+    let before_audits = s
+        .count("SELECT count(*) FROM audit_log WHERE workspace_id = $1")
+        .await;
+
+    let mut req = s.req();
+    req.agent = Some(agent);
+    let (status, body, _nonce) = s.spawn(&req).await;
+    assert_eq!(
+        status, 409,
+        "pending personal agent must be refused: {body}"
+    );
+    assert_eq!(
+        body["error"]["code"],
+        json!(momo_agent::CODE_CLASSIFICATION_PENDING),
+        "closed error code must name classification_pending: {body}"
+    );
+    assert_eq!(
+        s.spawn_controls().await,
+        before_controls,
+        "0 work_control rows written on pending refusal"
+    );
+    assert_eq!(
+        s.spent_nonces().await,
+        before_nonces,
+        "0 nonces spent on pending refusal"
+    );
+    assert_eq!(
+        s.count("SELECT count(*) FROM audit_log WHERE workspace_id = $1")
+            .await,
+        before_audits,
+        "0 audit_log rows written on pending refusal"
+    );
+
+    // Positive control: once settled as Classified + Personal, the exact same
+    // owner spawn succeeds and writes 1 work_control row.
+    sqlx::query(
+        "UPDATE agent \
+            SET classification = 'personal', \
+                classification_status = 'classified', \
+                classification_source = 'legacy_personal_alias', \
+                classification_pending_reason = NULL, \
+                classified_at = now() \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(s.workspace)
+    .bind(agent)
+    .execute(&s.su)
+    .await
+    .expect("classify personal agent");
+
+    let (ok_status, ok_body, _ok_nonce) = s.spawn(&req).await;
+    assert_eq!(
+        ok_status, 201,
+        "classified personal agent must be allowed to spawn: {ok_body}"
+    );
+    assert_eq!(
+        s.spawn_controls().await,
+        before_controls + 1,
+        "positive control wrote 1 work_control row"
     );
 }

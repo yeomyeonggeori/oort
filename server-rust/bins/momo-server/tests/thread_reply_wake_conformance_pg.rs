@@ -1171,7 +1171,9 @@ async fn gate_refusals_are_silent() {
     // (c) `owner_only`: a teammate who is not the owner replies in the owner's
     // subscription agent's thread.
     sqlx::query(
-        "UPDATE agent SET invocation_scope='owner_only', subscription_harness='codex' \
+        "UPDATE agent SET invocation_scope='owner_only', subscription_harness='codex', \
+                          classification='personal', classification_status='classified', \
+                          classification_source='self_registration', classified_at=now() \
           WHERE workspace_id=$1 AND member_id=$2",
     )
     .bind(f.workspace)
