@@ -51,6 +51,10 @@ use axum::response::{IntoResponse, Response};
 use momo_auth::{Principal, PrincipalKind};
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::DbError;
+use momo_messaging::{
+    pick_stricter_group_dm_cap, GroupDmCapExceeded, GroupDmCapKind, GroupDmCreationCaps,
+    GROUP_DM_DAILY_WINDOW_SECS, GROUP_DM_HOURLY_WINDOW_SECS,
+};
 use momo_settings::{GuessRefused, PasswordGuessBudget};
 use serde_json::json;
 use uuid::Uuid;
@@ -111,31 +115,64 @@ impl SlidingWindowRateLimiter {
     /// (the refused-credential budget of the runner routes), so an exhausted address no longer
     /// costs a transaction per guess.
     pub fn exhausted(&self, key: &str, limit: u32, window: Duration) -> Option<u64> {
+        self.exhausted_at(key, limit, window, Instant::now())
+    }
+
+    /// [`exhausted`](Self::exhausted) with an injected clock and ceiling rounding matching
+    /// [`check_many_at`](Self::check_many_at) so `Retry-After` is always sufficient.
+    pub(crate) fn exhausted_at(
+        &self,
+        key: &str,
+        limit: u32,
+        window: Duration,
+        now: Instant,
+    ) -> Option<u64> {
         if limit == 0 {
             return None;
         }
-        let now = Instant::now();
         let buckets = match self.buckets.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
         let bucket = buckets.get(key)?;
         let cutoff = now.checked_sub(window);
-        let live: Vec<&Instant> = bucket
+        let mut live: Vec<Instant> = bucket
             .timestamps
             .iter()
-            .filter(|at| cutoff.is_none_or(|cutoff| **at > cutoff))
+            .copied()
+            .filter(|at| cutoff.is_none_or(|cutoff| *at > cutoff))
             .collect();
         if live.len() < limit as usize {
             return None;
         }
-        let oldest = live.iter().min().copied()?;
-        Some(
-            window
-                .saturating_sub(now.duration_since(*oldest))
-                .as_secs()
-                .max(1),
-        )
+        live.sort_unstable();
+        // The `limit`-th newest timestamp is the one that must age out before count < limit.
+        let threshold = live[live.len() - limit as usize];
+        let retry = window
+            .checked_sub(now.saturating_duration_since(threshold))
+            .unwrap_or_default();
+        let retry_seconds = retry
+            .as_secs()
+            .saturating_add(u64::from(retry.subsec_nanos() != 0));
+        Some(retry_seconds.max(1))
+    }
+
+    /// Record one committed event timestamp against `key` using `window` as the map's
+    /// retention window (no cap refusal here — used by limiters that check before a DB
+    /// transaction and record only after the write commits, so replays and rolled-back
+    /// requests never consume a slot).
+    pub(crate) fn record_at(&self, key: &str, window: Duration, now: Instant) {
+        self.sweep_if_needed(window, now);
+        let mut buckets = match self.buckets.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        let cutoff = now.checked_sub(window);
+        let bucket = buckets.entry(key.to_string()).or_default();
+        bucket
+            .timestamps
+            .retain(|stamp| cutoff.is_none_or(|cutoff| *stamp > cutoff));
+        bucket.timestamps.push(now);
     }
 
     /// Count one request against `key`. A `limit` of 0 disables the axis
@@ -1081,6 +1118,12 @@ pub enum MemberWrite {
     /// collapsing (#2767). Budgeted per member ahead of the handler so a refusal leaves zero DB
     /// writes; human, agent, and work-host credentials share the same limit (ADR-0208 D10-b).
     HuddleStart,
+    /// `POST …/dms/groups` (ADR-0221 D2 ⑤, #5390): short-window per-member write budget mounted
+    /// ahead of JSON parsing and Postgres so invalid/replay floods cannot hammer the database.
+    GroupDmCreate,
+    /// `PATCH …/dms/{ch}` (ADR-0221 D2 ⑤ · D3, #5390): short-window per-member write budget on
+    /// group DM renames (each rename writes a channel update, system line, and audit row).
+    GroupDmRename,
 }
 
 impl MemberWrite {
@@ -1102,6 +1145,8 @@ impl MemberWrite {
             MemberWrite::WorkItemCreate => "work_item_create",
             MemberWrite::MessageRefResolve => "message_ref_resolve",
             MemberWrite::HuddleStart => "huddle_start",
+            MemberWrite::GroupDmCreate => "group_dm_create",
+            MemberWrite::GroupDmRename => "group_dm_rename",
         }
     }
 
@@ -1123,6 +1168,8 @@ impl MemberWrite {
             MemberWrite::WorkItemCreate => "write:work_item_create",
             MemberWrite::MessageRefResolve => "read:message_ref_resolve",
             MemberWrite::HuddleStart => "write:huddle_start",
+            MemberWrite::GroupDmCreate => "write:group_dm_create",
+            MemberWrite::GroupDmRename => "write:group_dm_rename",
         }
     }
 }
@@ -1160,6 +1207,8 @@ pub fn member_write_limit(
         (MemberWrite::WorkItemCreate, _) => config.work_item_create_per_member_limit,
         (MemberWrite::MessageRefResolve, _) => config.message_ref_resolve_per_member_limit,
         (MemberWrite::HuddleStart, _) => config.huddle_start_per_member_limit,
+        (MemberWrite::GroupDmCreate, _) => config.group_dm_create_per_member_limit,
+        (MemberWrite::GroupDmRename, _) => config.group_dm_rename_per_member_limit,
     }
 }
 
@@ -1860,6 +1909,223 @@ impl Drop for RefusalAuditSlot {
     }
 }
 
+// ---------------------------------------------------------------------------
+// #5390 — group DM creation front-end limiter & 429 audit (ADR-0221 D2 ①·⑥)
+// ---------------------------------------------------------------------------
+//
+// Dedicated sliding-window maps for the fixed 1-hour (3600s) and 24-hour (86400s)
+// per-creator windows so `RATE_LIMIT_WINDOW_SECONDS` sweeps can never prematurely
+// drop hourly or daily history, plus a dedicated audit-slot map for `rate_limit.exceeded`
+// deduplication across all group DM creation refusals (hourly, daily, DB hard caps,
+// 24-hour recipient pair cap, and concurrent pending-admission rooms cap).
+//
+// Replays (`clientRequestId` hits) neither check nor record here; only committed
+// new creations call [`GroupDmCreateLimiter::record_created`]. Backstopped by DB
+// queries under the per-creator transaction advisory lock in `momo_messaging::dm`.
+
+/// Dedicated in-process front-end for `POST /v1/workspaces/{ws}/dms/groups` (ADR-0221 D2).
+#[derive(Debug, Default)]
+pub struct GroupDmCreateLimiter {
+    hourly: SlidingWindowRateLimiter,
+    daily: SlidingWindowRateLimiter,
+    audit_slots: SlidingWindowRateLimiter,
+}
+
+impl GroupDmCreateLimiter {
+    pub const HOURLY_WINDOW: Duration = Duration::from_secs(GROUP_DM_HOURLY_WINDOW_SECS);
+    pub const DAILY_WINDOW: Duration = Duration::from_secs(GROUP_DM_DAILY_WINDOW_SECS);
+
+    fn key(axis: &str, workspace_id: Uuid, creator_id: Uuid) -> String {
+        format!("gdm:{axis}:{workspace_id}:{creator_id}")
+    }
+
+    /// Read-only front-end check: `Some(exceeded)` if this creator has already
+    /// filled the in-process hourly or daily window. Never consumes a slot.
+    pub(crate) fn check_exhausted(
+        &self,
+        workspace_id: Uuid,
+        creator_id: Uuid,
+        caps: GroupDmCreationCaps,
+    ) -> Option<GroupDmCapExceeded> {
+        self.check_exhausted_at(workspace_id, creator_id, caps, Instant::now())
+    }
+
+    /// [`check_exhausted`](Self::check_exhausted) with an injected clock.
+    pub(crate) fn check_exhausted_at(
+        &self,
+        workspace_id: Uuid,
+        creator_id: Uuid,
+        caps: GroupDmCreationCaps,
+        now: Instant,
+    ) -> Option<GroupDmCapExceeded> {
+        let caps = caps.effective();
+        let hourly_hit = self
+            .hourly
+            .exhausted_at(
+                &Self::key("hour", workspace_id, creator_id),
+                caps.max_per_hour,
+                Self::HOURLY_WINDOW,
+                now,
+            )
+            .map(|retry_after_seconds| GroupDmCapExceeded {
+                kind: GroupDmCapKind::CreatorHourly,
+                limit: caps.max_per_hour,
+                window_seconds: GROUP_DM_HOURLY_WINDOW_SECS,
+                retry_after_seconds,
+            });
+        let daily_hit = self
+            .daily
+            .exhausted_at(
+                &Self::key("day", workspace_id, creator_id),
+                caps.max_per_day,
+                Self::DAILY_WINDOW,
+                now,
+            )
+            .map(|retry_after_seconds| GroupDmCapExceeded {
+                kind: GroupDmCapKind::CreatorDaily,
+                limit: caps.max_per_day,
+                window_seconds: GROUP_DM_DAILY_WINDOW_SECS,
+                retry_after_seconds,
+            });
+        pick_stricter_group_dm_cap(hourly_hit, daily_hit)
+    }
+
+    /// Record one committed new group DM creation into both the 1-hour and 24-hour maps.
+    pub(crate) fn record_created(&self, workspace_id: Uuid, creator_id: Uuid) {
+        self.record_created_at(workspace_id, creator_id, Instant::now());
+    }
+
+    /// [`record_created`](Self::record_created) with an injected clock.
+    pub(crate) fn record_created_at(&self, workspace_id: Uuid, creator_id: Uuid, now: Instant) {
+        self.hourly.record_at(
+            &Self::key("hour", workspace_id, creator_id),
+            Self::HOURLY_WINDOW,
+            now,
+        );
+        self.daily.record_at(
+            &Self::key("day", workspace_id, creator_id),
+            Self::DAILY_WINDOW,
+            now,
+        );
+    }
+}
+
+/// Audit guard for a single group DM 429 refusal slot. Releases the slot on drop
+/// unless [`Self::written`] is called, so a failed or panicked audit write lets
+/// the next refusal retry without turning a 429 into a 500.
+struct GroupDmAuditSlot<'a> {
+    limiter: &'a SlidingWindowRateLimiter,
+    slot: String,
+    at: Instant,
+    written: bool,
+}
+
+impl Drop for GroupDmAuditSlot<'_> {
+    fn drop(&mut self) {
+        if !self.written {
+            self.limiter.forget_at(&self.slot, self.at);
+        }
+    }
+}
+
+async fn audit_group_dm_denial_once<W, Fut>(
+    limiter: &SlidingWindowRateLimiter,
+    slot_key: &str,
+    window: Duration,
+    now: Instant,
+    write: W,
+) -> bool
+where
+    W: FnOnce() -> Fut,
+    Fut: Future<Output = Result<(), DbError>>,
+{
+    if !limiter.check_at(slot_key, 1, window, now).allowed {
+        return false;
+    }
+    let mut guard = GroupDmAuditSlot {
+        limiter,
+        slot: slot_key.to_string(),
+        at: now,
+        written: false,
+    };
+    match write().await {
+        Ok(()) => {
+            guard.written = true;
+            true
+        }
+        Err(error) => {
+            tracing::error!(
+                error = %error,
+                slot_key,
+                "group DM rate limit audit row failed; the 429 stands and the next denial retries"
+            );
+            false
+        }
+    }
+}
+
+/// Record a `rate_limit.exceeded` audit row for a group DM creation refusal
+/// (ADR-0221 D2 ⑥, #5390). Runs in a detached task awaited by the caller so a
+/// client disconnect mid-write never loses the row and an audit error never
+/// converts a 429 into a 500. Bounded to at most 1 row per `(member, surface)`
+/// per `RATE_LIMIT_WINDOW_SECONDS`.
+pub(crate) async fn record_group_dm_denial(
+    state: &AppState,
+    principal: &Principal,
+    exceeded: GroupDmCapExceeded,
+) {
+    let surface = exceeded.kind.audit_surface();
+    tracing::warn!(
+        member_id = %principal.member_id,
+        surface,
+        kind = principal_kind_label(principal.kind),
+        limit = exceeded.limit,
+        window_seconds = exceeded.window_seconds,
+        retry_after_seconds = exceeded.retry_after_seconds,
+        "rate limit exceeded (group dm create)"
+    );
+    let mut entry = AuditEntry::new(principal.workspace_id, MEMBER_WRITE_RATE_LIMIT_ACTION)
+        .by(principal.member_id)
+        .via_token(audit_via_token_id(principal))
+        .with_schema(
+            MEMBER_WRITE_AUDIT_SCHEMA,
+            json!({
+                "scope": "member",
+                "surface": surface,
+                "kind": principal_kind_label(principal.kind),
+                "limit": exceeded.limit,
+                "window_seconds": exceeded.window_seconds,
+            }),
+        );
+    entry.target_type = Some("route".to_string());
+    let slot_key = format!(
+        "audit:gdm:{surface}:{}:{}",
+        principal.workspace_id, principal.member_id
+    );
+    let slot_window = Duration::from_secs(state.rate_limit.config.window_seconds);
+    let rate_limit = state.rate_limit.clone();
+    let pool = state.pool.clone();
+    let workspace_id = principal.workspace_id;
+    let task = tokio::spawn(async move {
+        audit_group_dm_denial_once(
+            &rate_limit.group_dm.audit_slots,
+            &slot_key,
+            slot_window,
+            Instant::now(),
+            move || async move {
+                agent_tenant_tx(&pool, workspace_id, move |conn| {
+                    Box::pin(async move { write_audit(conn, &entry).await.map(|_| ()) })
+                })
+                .await
+            },
+        )
+        .await
+    });
+    if let Err(error) = task.await {
+        tracing::error!(error = %error, "group DM rate limit audit task did not finish");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2168,6 +2434,8 @@ mod tests {
             work_item_create_per_member_limit: 144,
             message_ref_resolve_per_member_limit: 166,
             huddle_start_per_member_limit: 155,
+            group_dm_create_per_member_limit: 177,
+            group_dm_rename_per_member_limit: 188,
             ..RateLimitConfig::default()
         }
     }
@@ -2249,6 +2517,16 @@ mod tests {
                 155,
                 "huddle start holds human, agent, and work-host credentials to one shared limit"
             );
+            assert_eq!(
+                limit(MemberWrite::GroupDmCreate, kind),
+                177,
+                "group dm create budget is its own number"
+            );
+            assert_eq!(
+                limit(MemberWrite::GroupDmRename, kind),
+                188,
+                "group dm rename budget is its own number"
+            );
         }
     }
 
@@ -2272,13 +2550,15 @@ mod tests {
             (MemberWrite::WorkItemCreate, "work_item_create"),
             (MemberWrite::MessageRefResolve, "message_ref_resolve"),
             (MemberWrite::HuddleStart, "huddle_start"),
+            (MemberWrite::GroupDmCreate, "group_dm_create"),
+            (MemberWrite::GroupDmRename, "group_dm_rename"),
         ];
         let mut keys = std::collections::HashSet::new();
         for (surface, label) in surfaces {
             assert_eq!(surface.label(), label);
             assert!(keys.insert(member_write_key(surface, member)));
         }
-        assert_eq!(keys.len(), 14);
+        assert_eq!(keys.len(), 16);
         assert_ne!(
             member_write_key(MemberWrite::MessageSend, member),
             member_write_key(MemberWrite::MessageSend, Uuid::from_u128(8)),
@@ -2615,6 +2895,7 @@ mod tests {
             limiter: SlidingWindowRateLimiter::new(),
             member_writes: SlidingWindowRateLimiter::new(),
             password_guesses: PasswordGuessLimiter::default(),
+            group_dm: GroupDmCreateLimiter::default(),
         })
     }
 
@@ -2814,6 +3095,7 @@ mod tests {
             limiter: SlidingWindowRateLimiter::new(),
             member_writes: SlidingWindowRateLimiter::new(),
             password_guesses: PasswordGuessLimiter::default(),
+            group_dm: GroupDmCreateLimiter::default(),
         }))
     }
 
@@ -3254,6 +3536,7 @@ mod tests {
             limiter: SlidingWindowRateLimiter::new(),
             member_writes: SlidingWindowRateLimiter::new(),
             password_guesses: PasswordGuessLimiter::default(),
+            group_dm: GroupDmCreateLimiter::default(),
         }
     }
 
@@ -3342,5 +3625,232 @@ mod tests {
             RefusalAuditSlot::take_at(&state, operator, start + Duration::from_secs(61)).is_some(),
             "the next window has a row again"
         );
+    }
+
+    // -- #5390 group DM creation front-end limiter & audit slot ----------------
+
+    /// ADR-0221 D2 ①: hourly (3600s) and daily (86400s) windows live in dedicated maps
+    /// independent of `RATE_LIMIT_WINDOW_SECONDS`, isolate creators and workspaces,
+    /// admit again once the oldest timestamp leaves the window, and fail closed on 0.
+    #[test]
+    fn group_dm_limiter_enforces_independent_hourly_and_daily_sliding_windows() {
+        let limiter = GroupDmCreateLimiter::default();
+        let ws_a = Uuid::from_u128(1);
+        let ws_b = Uuid::from_u128(2);
+        let alice = Uuid::from_u128(10);
+        let bob = Uuid::from_u128(11);
+        let caps = GroupDmCreationCaps {
+            max_per_hour: 2,
+            max_per_day: 3,
+            max_pair_per_day: 5,
+            max_pending_admission_rooms: 3,
+        };
+        let t0 = Instant::now();
+
+        // 0/2 hourly, 0/3 daily -> admitted.
+        assert_eq!(limiter.check_exhausted_at(ws_a, alice, caps, t0), None);
+
+        // Two committed creations fill the 1-hour cap (2/2), while daily is 2/3.
+        limiter.record_created_at(ws_a, alice, t0);
+        limiter.record_created_at(ws_a, alice, t0 + Duration::from_secs(10));
+        // Repeated read-only checks (like replays or pre-checks) never consume extra slots.
+        let hit_hour = limiter
+            .check_exhausted_at(ws_a, alice, caps, t0 + Duration::from_secs(20))
+            .expect("3rd creation within 1 hour must be refused by hourly cap");
+        assert_eq!(hit_hour.kind, GroupDmCapKind::CreatorHourly);
+        assert_eq!(hit_hour.limit, 2);
+        assert_eq!(hit_hour.window_seconds, 3600);
+        assert_eq!(hit_hour.retry_after_seconds, 3580);
+
+        // Another creator in the same workspace and the same creator in another workspace stay open.
+        assert_eq!(
+            limiter.check_exhausted_at(ws_a, bob, caps, t0 + Duration::from_secs(20)),
+            None
+        );
+        assert_eq!(
+            limiter.check_exhausted_at(ws_b, alice, caps, t0 + Duration::from_secs(20)),
+            None
+        );
+
+        // After 1h + 1s, the 1st creation aged out of the hourly window (1/2) -> admitted!
+        let t_hour_later = t0 + Duration::from_secs(3601);
+        assert_eq!(
+            limiter.check_exhausted_at(ws_a, alice, caps, t_hour_later),
+            None,
+            "hourly window must slide after 3600s"
+        );
+        // Recording a 3rd creation fills the 24-hour cap (3/3), even though hourly is only 2/2
+        // once the 2nd creation ages out at t0 + 3611s.
+        limiter.record_created_at(ws_a, alice, t_hour_later);
+        let t_after_second_hour = t0 + Duration::from_secs(3611);
+        let hit_day = limiter
+            .check_exhausted_at(ws_a, alice, caps, t_after_second_hour)
+            .expect("4th creation within 24 hours must be refused by daily cap");
+        assert_eq!(hit_day.kind, GroupDmCapKind::CreatorDaily);
+        assert_eq!(hit_day.limit, 3);
+        assert_eq!(hit_day.window_seconds, 86_400);
+        assert_eq!(hit_day.retry_after_seconds, 86_400 - 3611);
+
+        // After 24h + 1s, the oldest creation aged out of the daily window -> admitted again.
+        let t_day_later = t0 + Duration::from_secs(86_401);
+        assert_eq!(
+            limiter.check_exhausted_at(ws_a, alice, caps, t_day_later),
+            None,
+            "daily window must slide after 86400s"
+        );
+
+        // Fail-closed: zero caps fall back to ADR-0221 defaults (20/hour) instead of disabling.
+        let zero_caps = GroupDmCreationCaps {
+            max_per_hour: 0,
+            max_per_day: 0,
+            max_pair_per_day: 0,
+            max_pending_admission_rooms: 0,
+        };
+        let charlie = Uuid::from_u128(12);
+        for _ in 0..20 {
+            assert_eq!(
+                limiter.check_exhausted_at(ws_a, charlie, zero_caps, t0),
+                None
+            );
+            limiter.record_created_at(ws_a, charlie, t0);
+        }
+        let hit_default = limiter
+            .check_exhausted_at(ws_a, charlie, zero_caps, t0)
+            .expect("zero cap must enforce default 20/hour");
+        assert_eq!(hit_default.kind, GroupDmCapKind::CreatorHourly);
+        assert_eq!(hit_default.limit, 20);
+    }
+
+    #[tokio::test]
+    async fn group_dm_audit_slot_deduplicates_per_surface_and_retries_after_failure() {
+        let slots = SlidingWindowRateLimiter::new();
+        let window = Duration::from_secs(60);
+        let t0 = Instant::now();
+        let calls = AtomicUsize::new(0);
+
+        // Failed write releases the slot so the next denial retries.
+        let failed =
+            audit_group_dm_denial_once(&slots, "audit:gdm:hourly:m1", window, t0, || async {
+                calls.fetch_add(1, Ordering::SeqCst);
+                Err(db_failure())
+            })
+            .await;
+        assert!(!failed);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        // Retry succeeds and closes the slot for the window.
+        let written =
+            audit_group_dm_denial_once(&slots, "audit:gdm:hourly:m1", window, t0, || async {
+                calls.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            })
+            .await;
+        assert!(written);
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+
+        // Same surface within window is deduplicated (0 extra writes).
+        let deduped = audit_group_dm_denial_once(
+            &slots,
+            "audit:gdm:hourly:m1",
+            window,
+            t0 + Duration::from_secs(10),
+            || async {
+                calls.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            },
+        )
+        .await;
+        assert!(!deduped);
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+
+        // A different cap surface writes its own audit row immediately.
+        let other_surface = audit_group_dm_denial_once(
+            &slots,
+            "audit:gdm:pair:m1",
+            window,
+            t0 + Duration::from_secs(10),
+            || async {
+                calls.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            },
+        )
+        .await;
+        assert!(other_surface);
+        assert_eq!(calls.load(Ordering::SeqCst), 3);
+
+        // After the window passes, the first surface can write again.
+        let next_window = audit_group_dm_denial_once(
+            &slots,
+            "audit:gdm:hourly:m1",
+            window,
+            t0 + Duration::from_secs(61),
+            || async {
+                calls.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            },
+        )
+        .await;
+        assert!(next_window);
+        assert_eq!(calls.load(Ordering::SeqCst), 4);
+    }
+
+    #[tokio::test]
+    async fn group_dm_member_write_spend_isolates_create_rename_and_members() {
+        let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+            .acquire_timeout(Duration::from_millis(50))
+            .connect_lazy("postgres://unused:unused@127.0.0.1:1/unused")
+            .expect("lazy pool");
+        let state = AppState::new(
+            pool,
+            "group-dm-budget-test-secret".to_string(),
+            "ws://127.0.0.1:8000/connection/websocket".to_string(),
+        )
+        .with_rate_limit(RateLimitConfig {
+            window_seconds: 60,
+            group_dm_create_per_member_limit: 2,
+            group_dm_rename_per_member_limit: 1,
+            ..RateLimitConfig::default()
+        });
+        let principal_of = |member_id: Uuid| Principal {
+            member_id,
+            workspace_id: Uuid::from_u128(1),
+            token_id: Some(Uuid::new_v4()),
+            scopes: Vec::new(),
+            kind: PrincipalKind::Human,
+        };
+        let alice = principal_of(Uuid::new_v4());
+        let bob = principal_of(Uuid::new_v4());
+
+        assert!(
+            spend_member_write(&state, MemberWrite::GroupDmCreate, &alice)
+                .await
+                .is_ok()
+        );
+        assert!(
+            spend_member_write(&state, MemberWrite::GroupDmCreate, &alice)
+                .await
+                .is_ok()
+        );
+        let retry_create = spend_member_write(&state, MemberWrite::GroupDmCreate, &alice)
+            .await
+            .expect_err("3rd create must be refused");
+        assert!((1..=60).contains(&retry_create));
+
+        // Separate surface & separate member stay open.
+        assert!(spend_member_write(&state, MemberWrite::GroupDmCreate, &bob)
+            .await
+            .is_ok());
+        assert!(
+            spend_member_write(&state, MemberWrite::GroupDmRename, &alice)
+                .await
+                .is_ok()
+        );
+        let retry_rename = spend_member_write(&state, MemberWrite::GroupDmRename, &alice)
+            .await
+            .expect_err("2nd rename must be refused");
+        assert!((1..=60).contains(&retry_rename));
+        assert!(spend_member_write(&state, MemberWrite::GroupDmRename, &bob)
+            .await
+            .is_ok());
     }
 }

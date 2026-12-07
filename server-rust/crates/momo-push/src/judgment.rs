@@ -736,6 +736,7 @@ async fn judge_targets_for_source(
                               THEN 'mentionAgent' ELSE 'mentionHuman' END \
                     WHEN (SELECT channel_kind FROM msg) = 'dm' THEN \
                       CASE WHEN nr0.kinds->'dm'->'phone' IS DISTINCT FROM 'false'::jsonb \
+                            AND (SELECT message_type FROM msg) <> 'system' \
                             AND NOT ( \
                               (SELECT is_group_dm FROM msg) \
                               AND (SELECT last_readable_seq FROM msg) = 0 \
@@ -1192,5 +1193,34 @@ mod tests {
         // `workDone` is the `work_complete_push` column, not a cell; the kinds without an arm yet
         // (`keyword`, `channelAll`, `scheduledFailed`) get theirs from the slices that add the arm.
         assert_eq!(named, expected);
+    }
+
+    /// ADR-0221 D12 (#5390): the `dm` push arm filters `message_type = 'system'` so
+    /// group DM lifecycle lines (`group_created`, `member_left`, `renamed`, `agent_invited`)
+    /// and ADR-0217 result lines (`dm_agent_membership` `joined`/`removed`) produce 0 push rows,
+    /// while `approval_request` stays on its own arm above `dm` and is never filtered out.
+    #[test]
+    fn dm_push_arm_filters_only_system_messages_and_keeps_approval_request_arm_ahead() {
+        let sql = statement();
+        let approval_pos = sql
+            .find("WHEN (SELECT message_type FROM msg) = 'approval_request'")
+            .expect("approval_request arm");
+        let dm_pos = sql
+            .find("WHEN (SELECT channel_kind FROM msg) = 'dm' THEN")
+            .expect("dm arm");
+        assert!(
+            approval_pos < dm_pos,
+            "approval_request arm must precede the dm arm so consent cards keep approval pushes"
+        );
+        let dm_end = dm_pos + sql[dm_pos..].find("THEN 'dm' END").expect("dm arm end");
+        let dm_arm = &sql[dm_pos..dm_end];
+        assert!(
+            dm_arm.contains("(SELECT message_type FROM msg) <> 'system'"),
+            "dm arm must exclude message_type = 'system' (ADR-0221 D12): {dm_arm}"
+        );
+        assert!(
+            !dm_arm.contains("approval_request"),
+            "dm arm must not broaden the filter to approval_request: {dm_arm}"
+        );
     }
 }
