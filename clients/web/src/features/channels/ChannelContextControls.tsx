@@ -146,8 +146,8 @@ export function ChannelTopicDialog({
 // (`useCustomStatusView`: 기한이 지나면 안 보임). 자리 비움·방해 금지만 낱말로도 선다. 보고 있는 채널·입력 중 같은 자동
 // 활동은 싣지 않는다(owner 2026-11-12).
 // 에이전트: 생존 점(DM 줄과 같은 `useDmStatusDot`)과, 이 채널에 안 끝난 run이 있으면 @핸들 뒤에 코어 `channelAgentNow`의
-// 한 줄. 없으면 @핸들 뒤에 생존 낱말. 좁아질 때는 ① @핸들(바닥 유지·말줄임) → ② 단계·요청 글(말줄임) → ③ +N 차례로
-// 양보하고, 작업·생존 낱말·경과 시간·「에이전트 보고」 표지는 잘리지 않는다.
+// 한 줄. 없으면 @핸들 뒤에 생존 낱말. 좁아질 때는 ① @핸들(바닥 유지·말줄임) → ② 단계·요청 글(말줄임) → ③ +N 접힘 →
+// ④ 단계 글과 「에이전트 보고」 표지 함께 접힘 차례로 양보하고, 작업·생존 낱말과 경과 시간은 어느 폭·글자 크기에서도 온전하다.
 //
 // **줄 높이는 상태와 무관하게 같다.** 두 줄 모두 높이가 자기 글자 역할의 줄 높이 하나로 고정이고(`h-lh`), 둘째 줄은
 // 비어 있어도 선다. 글은 한 줄을 넘지 않는다(`truncate`). 그래서 run이 끝나고, 단계가 바뀌고, 상태 글이 생기거나 지워져도 아래 줄이 밀리지
@@ -162,8 +162,7 @@ export function ChannelTopicDialog({
  * 한글 대체 글꼴)가 와도, 작은 표지가 섞여도 같은 높이다. 넘친 글은 잘린다(`truncate`·`overflow-hidden`).
  * 높이를 글에 맡기면 WebKit은 대체 글꼴의 위아래 여백만큼 줄을 키운다(실측 17.1 → 17.95px, 브라우저 시험).
  */
-const NOW_LINE_BASE_CLASS = "flex h-lh min-w-0 items-center overflow-hidden text-meta text-ink-muted";
-const NOW_LINE_CLASS = `${NOW_LINE_BASE_CLASS} gap-1`;
+const NOW_LINE_CLASS = "flex h-lh min-w-0 items-center gap-1 overflow-hidden text-meta text-ink-muted";
 
 type Format = ReturnType<typeof useFormatMessage>;
 
@@ -217,19 +216,19 @@ function AgentNowLine({
   const hasDetail = line.stage !== undefined || line.request !== undefined;
   return (
     <span
-      className={cn(NOW_LINE_BASE_CLASS, hasDetail ? "agent-now-gap" : "gap-1")}
+      className={NOW_LINE_CLASS}
       data-testid="channel-member-now"
       data-now="run"
       data-phase={line.phase}
       data-stale={stale ? "" : undefined}
     >
-      {/* 첫 층에 이름이 있으므로 작업 줄의 @핸들은 남는 자리만 받는다(상한 1/5, 단계·요청 글보다 먼저 줄되 바닥 32px 유지). */}
+      {/* 첫 층에 이름이 있으므로 작업 줄의 @핸들은 남는 자리만 받는다(상한 1/5, 단계·요청 글보다 먼저 줄되 바닥 3em 유지). */}
       <span
         className={cn(
           "truncate",
           hasDetail
             ? handle.length > 3
-              ? "min-w-8 max-w-1/5 shrink-4"
+              ? "agent-now-handle max-w-1/5 shrink-4"
               : "shrink-0 whitespace-nowrap"
             : "min-w-0"
         )}
@@ -247,9 +246,9 @@ function AgentNowLine({
           <span className="min-w-0 shrink truncate agent-now-stage-collapse" data-testid="channel-member-stage">
             {line.stage}
           </span>
-          {/* 단계는 에이전트가 스스로 알린 글이다(ADR-0200 증보 7 ①): 표지가 곁에 서고 좁은 칸에서도 줄지 않는다. */}
+          {/* 단계는 에이전트가 스스로 알린 글이다(ADR-0200 증보 7 ①): 보일 때는 온전하고, 접힐 때는 단계 글과 함께 접힌다. */}
           <span
-            className="shrink-0 whitespace-nowrap rounded-sm border border-line px-1 text-timestamp agent-now-report-badge"
+            className="shrink-0 whitespace-nowrap rounded-sm border border-line px-1 text-timestamp agent-now-stage-collapse"
             data-testid="channel-member-agent-report"
           >
             {formatMessage("timeline.workRecord.sourceAgent")}
@@ -257,8 +256,8 @@ function AgentNowLine({
         </>
       ) : line.request !== undefined ? (
         <>
-          <span className="shrink-0" aria-hidden="true">·</span>
-          <span className="min-w-0 shrink truncate" data-testid="channel-member-request">
+          <span className="shrink-0 agent-now-request-collapse" aria-hidden="true">·</span>
+          <span className="min-w-0 shrink truncate agent-now-request-collapse" data-testid="channel-member-request">
             {formatMessage("timeline.memberPanel.request", { text: line.request })}
           </span>
         </>
@@ -475,7 +474,7 @@ function AgentMemberRow({
       data-member-id={member.id}
       data-member-kind={member.kind}
       data-member-group={group}
-      stackClassName="@container"
+      stackClassName="@container text-meta"
       stackAriaHidden
       leading={
         <AvatarStatus
