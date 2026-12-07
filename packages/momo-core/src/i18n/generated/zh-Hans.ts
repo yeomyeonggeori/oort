@@ -56,6 +56,72 @@ export const catalog: MessageCatalog = {
       "value": "正在浏览器标签页中运行"
     }
   ],
+  "app.shortcut.huddleMute": [
+    {
+      "type": 0,
+      "value": "切换群语音麦克风"
+    }
+  ],
+  "app.shortcut.huddleToggle": [
+    {
+      "type": 0,
+      "value": "开始、加入或离开群语音"
+    }
+  ],
+  "app.shortcut.moveUnreadChannel": [
+    {
+      "type": 0,
+      "value": "跳转到上一个或下一个未读频道"
+    }
+  ],
+  "app.shortcut.openInbox": [
+    {
+      "type": 0,
+      "value": "打开收件箱"
+    }
+  ],
+  "app.shortcut.openNewDm": [
+    {
+      "type": 0,
+      "value": "发起新私信"
+    }
+  ],
+  "app.shortcut.openQuickSwitcher": [
+    {
+      "type": 0,
+      "value": "打开搜索与跳转"
+    }
+  ],
+  "app.shortcut.openSettings": [
+    {
+      "type": 0,
+      "value": "打开设置"
+    }
+  ],
+  "app.shortcut.openShortcutHelp": [
+    {
+      "type": 0,
+      "value": "打开快捷键帮助"
+    }
+  ],
+  "app.shortcut.primaryAction": [
+    {
+      "type": 0,
+      "value": "发送或执行主要操作"
+    }
+  ],
+  "app.shortcut.rowActions": [
+    {
+      "type": 0,
+      "value": "移动到消息行的上一个或下一个操作"
+    }
+  ],
+  "app.shortcut.toggleSidebar": [
+    {
+      "type": 0,
+      "value": "展开或收起导航栏"
+    }
+  ],
   "app.shortcutHelp.empty": [
     {
       "type": 0,
@@ -1491,6 +1557,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "通话中"
+    }
+  ],
+  "huddles.control.rechecking": [
+    {
+      "type": 0,
+      "value": "正在重新确认群语音"
     }
   ],
   "huddleSurface.record.countFull": [

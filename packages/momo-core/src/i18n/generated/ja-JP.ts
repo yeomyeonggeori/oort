@@ -56,6 +56,72 @@ export const catalog: MessageCatalog = {
       "value": "ブラウザーのタブで実行中"
     }
   ],
+  "app.shortcut.huddleMute": [
+    {
+      "type": 0,
+      "value": "ハドルのマイクを切り替え"
+    }
+  ],
+  "app.shortcut.huddleToggle": [
+    {
+      "type": 0,
+      "value": "ハドルの開始・参加・退出"
+    }
+  ],
+  "app.shortcut.moveUnreadChannel": [
+    {
+      "type": 0,
+      "value": "前または次の未読チャンネルへ移動"
+    }
+  ],
+  "app.shortcut.openInbox": [
+    {
+      "type": 0,
+      "value": "受信トレイを開く"
+    }
+  ],
+  "app.shortcut.openNewDm": [
+    {
+      "type": 0,
+      "value": "新しいダイレクトメッセージを開始"
+    }
+  ],
+  "app.shortcut.openQuickSwitcher": [
+    {
+      "type": 0,
+      "value": "検索と移動を開く"
+    }
+  ],
+  "app.shortcut.openSettings": [
+    {
+      "type": 0,
+      "value": "設定を開く"
+    }
+  ],
+  "app.shortcut.openShortcutHelp": [
+    {
+      "type": 0,
+      "value": "ショートカットヘルプを開く"
+    }
+  ],
+  "app.shortcut.primaryAction": [
+    {
+      "type": 0,
+      "value": "送信または既定の操作を実行"
+    }
+  ],
+  "app.shortcut.rowActions": [
+    {
+      "type": 0,
+      "value": "メッセージ行の前または次の操作へ移動"
+    }
+  ],
+  "app.shortcut.toggleSidebar": [
+    {
+      "type": 0,
+      "value": "ナビゲーションパネルを開閉"
+    }
+  ],
   "app.shortcutHelp.empty": [
     {
       "type": 0,
@@ -1483,6 +1549,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "通話中"
+    }
+  ],
+  "huddles.control.rechecking": [
+    {
+      "type": 0,
+      "value": "ハドルを再確認中"
     }
   ],
   "huddleSurface.record.countFull": [

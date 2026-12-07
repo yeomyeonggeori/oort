@@ -41,7 +41,17 @@ export interface HeaderAction {
   dim?: boolean;
   /** 요청이 나가 있다. 흐리게 하지 않고 낭독으로만 알린다. */
   busy?: boolean;
+  /** 다시 확인 중 등 잠깐 누름만 막는다(#6545). 자리 · 모양은 유지하고 눌림 면 · 호출만 막는다. */
+  disabled?: boolean;
   iconTestID?: string;
+}
+
+function actionAccessibilityState(action: Pick<HeaderAction, 'busy' | 'disabled'>) {
+  if (action.busy === undefined && action.disabled === undefined) return undefined;
+  return {
+    ...(action.busy !== undefined ? {busy: action.busy} : {}),
+    ...(action.disabled !== undefined ? {disabled: action.disabled} : {}),
+  };
 }
 
 /** 42 원을 44 로 만드는 여유 — 한 변에 1(원 하나일 때). */
@@ -67,10 +77,11 @@ export function HeaderActionGroup({
         accessibilityRole="button"
         accessibilityLabel={only.label}
         accessibilityValue={only.value === undefined ? undefined : {text: only.value}}
-        accessibilityState={only.busy === undefined ? undefined : {busy: only.busy}}
-        onPress={only.onPress}
+        accessibilityState={actionAccessibilityState(only)}
+        disabled={only.disabled}
+        onPress={only.disabled ? undefined : only.onPress}
         hitSlop={CIRCLE_SLOP}
-        style={({pressed}) => [styles.circle, pressed && styles.circlePressed]}
+        style={({pressed}) => [styles.circle, pressed && !only.disabled && styles.circlePressed]}
         testID={only.testID}>
         <GlassSurface radius={HEADER_PARTS.circle / 2} style={StyleSheet.absoluteFill} testID={`${only.testID}-glass`} />
         {only.live !== undefined ? (
@@ -114,14 +125,15 @@ export function HeaderActionGroup({
           accessibilityRole="button"
           accessibilityLabel={action.label}
           accessibilityValue={action.value === undefined ? undefined : {text: action.value}}
-          accessibilityState={action.busy === undefined ? undefined : {busy: action.busy}}
-          onPress={action.onPress}
+          accessibilityState={actionAccessibilityState(action)}
+          disabled={action.disabled}
+          onPress={action.disabled ? undefined : action.onPress}
           style={styles.cell}
           testID={action.testID}>
           {({pressed}) => (
             <>
               {/* 눌림과 초록 바탕은 칸 **안쪽의** 둥근 면이다 — 칸 44 의 가장자리까지 번지지 않는다. */}
-              {pressed || action.live !== undefined ? (
+              {(pressed && !action.disabled) || action.live !== undefined ? (
                 <View
                   pointerEvents="none"
                   style={[styles.cellFill, action.live !== undefined ? styles.cellLive : styles.cellPressed]}

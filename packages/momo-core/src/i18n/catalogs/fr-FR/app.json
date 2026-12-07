@@ -2,5 +2,16 @@
   "app.shortcutHelp.empty": "Aucun raccourci correspondant",
   "app.shortcutHelp.resultCount": "{count, plural, one {# raccourci} other {# raccourcis}}",
   "app.runtimeBadge.desktopTitle": "Exécuté dans l'application de bureau oort (shell Tauri)",
-  "app.runtimeBadge.webTitle": "Exécuté dans un onglet du navigateur"
+  "app.runtimeBadge.webTitle": "Exécuté dans un onglet du navigateur",
+  "app.shortcut.openQuickSwitcher": "Ouvrir la recherche et la navigation",
+  "app.shortcut.openNewDm": "Démarrer un nouveau message direct",
+  "app.shortcut.openSettings": "Ouvrir les paramètres",
+  "app.shortcut.openInbox": "Ouvrir la boîte de réception",
+  "app.shortcut.toggleSidebar": "Afficher ou masquer le panneau de navigation",
+  "app.shortcut.moveUnreadChannel": "Aller au canal non lu précédent ou suivant",
+  "app.shortcut.openShortcutHelp": "Ouvrir l'aide des raccourcis",
+  "app.shortcut.primaryAction": "Envoyer ou exécuter l'action principale",
+  "app.shortcut.huddleToggle": "Démarrer, rejoindre ou quitter le huddle",
+  "app.shortcut.huddleMute": "Couper ou activer le micro du huddle",
+  "app.shortcut.rowActions": "Passer à l'action précédente ou suivante du message"
 }
