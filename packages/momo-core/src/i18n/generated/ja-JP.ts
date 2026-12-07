@@ -2,6 +2,60 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "aiHub.cohosted.promptLaterNote": [
+    {
+      "type": 0,
+      "value": "後で接続する場合は、AI画面の「概要」または「モデルとキー」から接続できます。"
+    }
+  ],
+  "aiHub.tabs.agents": [
+    {
+      "type": 0,
+      "value": "エージェント"
+    }
+  ],
+  "aiHub.tabs.external": [
+    {
+      "type": 0,
+      "value": "外部接続"
+    }
+  ],
+  "aiHub.tabs.modelsAndKeys": [
+    {
+      "type": 0,
+      "value": "モデルとキー"
+    }
+  ],
+  "aiHub.tabs.myTools": [
+    {
+      "type": 0,
+      "value": "マイツール"
+    }
+  ],
+  "aiHub.tabs.navLabel": [
+    {
+      "type": 0,
+      "value": "AI セクション"
+    }
+  ],
+  "aiHub.tabs.overview": [
+    {
+      "type": 0,
+      "value": "概要"
+    }
+  ],
+  "app.runtimeBadge.desktopTitle": [
+    {
+      "type": 0,
+      "value": "oort デスクトップアプリ（Tauri シェル）で実行中"
+    }
+  ],
+  "app.runtimeBadge.webTitle": [
+    {
+      "type": 0,
+      "value": "ブラウザーのタブで実行中"
+    }
+  ],
   "app.shortcut.huddleMute": [
     {
       "type": 0,
@@ -89,16 +143,28 @@ export const catalog: MessageCatalog = {
       "value": "件"
     }
   ],
+  "auth.field.optionalMarker": [
+    {
+      "type": 0,
+      "value": " (任意)"
+    }
+  ],
   "auth.signIn.defaultWorkspaceHint": [
     {
       "type": 0,
-      "value": "ワークスペース名またはIDを入力します。空のままにすると既定のワークスペースに接続します。"
+      "value": "空のままにすると、このサーバーの既定のワークスペースに入ります。"
     }
   ],
   "auth.signIn.invalidCredentials": [
     {
       "type": 0,
       "value": "メールアドレス、パスワード、またはワークスペースが一致しません。"
+    }
+  ],
+  "auth.signIn.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "別のワークスペースにサインイン"
     }
   ],
   "auth.signIn.tooManyAttempts": [
@@ -110,13 +176,23 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceId": [
     {
       "type": 0,
-      "value": "ワークスペース名またはID"
+      "value": "ワークスペース"
     }
   ],
   "auth.signIn.workspaceIdFormat": [
     {
       "type": 0,
       "value": "ワークスペース名またはIDの形式ではありません。空のままにすると既定のワークスペースに接続します。"
+    }
+  ],
+  "auth.signIn.workspaceNameHint": [
+    {
+      "type": 0,
+      "value": "作成時に決めた英字名です。"
+    },
+    {
+      "type": 1,
+      "value": "defaultHint"
     }
   ],
   "auth.signIn.workspacePlaceholder": [
@@ -1068,6 +1144,36 @@ export const catalog: MessageCatalog = {
       "value": "時刻の一覧"
     }
   ],
+  "common.floatingGallery.formatBarLabel": [
+    {
+      "type": 0,
+      "value": "選択書式バーとツールチップのキーチップ"
+    }
+  ],
+  "common.floatingGallery.formatTriggerLabel": [
+    {
+      "type": 0,
+      "value": "ツール行の書式ボタン"
+    }
+  ],
+  "common.floatingGallery.pillsLabel": [
+    {
+      "type": 0,
+      "value": "上下の移動ピル"
+    }
+  ],
+  "common.floatingGallery.summary": [
+    {
+      "type": 0,
+      "value": "移動ピルと書式バーは行ツールバーと同じ半透明ピル素材と淡い枠線を使い、ツールチップは名前の横にショートカットチップを並べます。"
+    }
+  ],
+  "common.floatingGallery.title": [
+    {
+      "type": 0,
+      "value": "フローティング要素 (ピル · 書式バー · ツールチップのキーチップ)"
+    }
+  ],
   "common.galleryTabs.attention": [
     {
       "type": 0,
@@ -1156,12 +1262,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "確認が必要"
-    }
-  ],
-  "connect.phoneSignIn.otherWorkspace": [
-    {
-      "type": 0,
-      "value": "別のワークスペース"
     }
   ],
   "directory.lifecycle.suspendHint": [
@@ -2466,28 +2566,6 @@ export const catalog: MessageCatalog = {
       "value": "の予約メニュー"
     }
   ],
-  "scheduled.dialog.presetAria": [
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": " "
-    },
-    {
-      "type": 1,
-      "value": "time"
-    },
-    {
-      "type": 0,
-      "value": "、"
-    },
-    {
-      "type": 1,
-      "value": "date"
-    }
-  ],
   "scheduled.dialog.preview": [
     {
       "type": 1,
@@ -2502,6 +2580,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "クイック選択"
+    }
+  ],
+  "scheduled.edit.changeTime": [
+    {
+      "type": 0,
+      "value": "時刻を変更"
     }
   ],
   "scheduled.list.soon": [
@@ -2638,42 +2722,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "date"
-    }
-  ],
-  "scheduled.time.clock12": [
-    {
-      "type": 5,
-      "value": "meridiem",
-      "options": {
-        "am": {
-          "value": [
-            {
-              "type": 0,
-              "value": "午前"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "午後"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "type": 1,
-      "value": "hour"
-    },
-    {
-      "type": 0,
-      "value": ":"
-    },
-    {
-      "type": 1,
-      "value": "minute"
     }
   ],
   "scheduled.time.dateShort": [
@@ -3439,6 +3487,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "作業中"
+    }
+  ],
+  "timeline.unread.newLabel": [
+    {
+      "type": 0,
+      "value": "新しいメッセージ"
     }
   ]
 };

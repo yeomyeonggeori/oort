@@ -4,6 +4,8 @@
   "app.shortcutHelp.resultCount": "{count, plural, one {# shortcut} other {# shortcuts}}",
   "app.shortcutHelp.change": "Change shortcuts",
   "app.shortcutHelp.reopenHint": "Press {key} to open this again",
+  "app.runtimeBadge.desktopTitle": "Running in the oort desktop app (Tauri shell)",
+  "app.runtimeBadge.webTitle": "Running in a browser tab",
   "app.shortcut.openQuickSwitcher": "Open search and navigate",
   "app.shortcut.openNewDm": "Start a new direct message",
   "app.shortcut.openSettings": "Open settings",

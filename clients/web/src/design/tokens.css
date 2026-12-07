@@ -629,6 +629,14 @@
    * 값이고 `--spacing-action-band`(240)와 숫자만 같다(뜻이 달라 이름을 따로 둔다). 좁은 창에서는 판이 가용 폭에서
    * 멈춘다(`max-w-menu-available`). */
   --spacing-menu-wide: 240px;
+  /* 예약 보내기 메뉴 판과 두 줄 프리셋 행, 막힌 까닭 툴팁, 입력창 위 띠 (시안 7 D5 · D6 · D8, #6586).
+   * 272는 두 줄 프리셋(이름 / 시각 · 날짜)과 앞 아이콘을 말줄임 없이 담는 메뉴 폭이고, 44는 두 줄 항목(text-label 20 +
+   * text-meta 18 + 숨 6)의 높이, 228은 막힌 까닭 툴팁이 판 가장자리까지 뻗지 않도록 어절로 접히는 가로 상한, 36은
+   * 입력창 위 띠(28px 보조 단추 + 위아래 4)의 높이다. 모두 리듬 단계(4의 배수 0~32) 밖의 시안 확정 값이라 이름을 둔다. */
+  --spacing-menu-schedule: 272px;
+  --spacing-menu-two-line: 44px;
+  --spacing-tooltip-reason: 228px;
+  --spacing-composer-banner: 36px;
   --spacing-pane: 320px; /* thread panel, command list */
   --spacing-pane-md: 512px; /* the overlay measure: dialog panel, ⌘K palette */
   /* 달력과 30분 시각 목록을 나란히 싣는 대화 상자 폭 (시안 7 D7 · #6492). 안쪽 24 × 2 = 48과
@@ -3138,11 +3146,11 @@
   line-height: 1;
 }
 
-/* 줄 도구 막대의 알약 재료 (#4324). 테두리는 `--line`의 70%, 면은 `--surface-raised` 95%
- * (블러가 서면 85% + 4px 블러), 그림자는 `--shadow-sm` 한 단계다. 사이드바 유리(`glass`, #4190)와는
- * 다른 재료다: 유리는 창 뒤 네이티브 층을 비치게 하는 셸 면이고, 이 막대는 본문 판 위에 뜨는
- * 작은 면이라 뒤에 있는 것은 메시지 글자뿐이다. 그래서 `glass`의 22px 블러가 아니라 4px이다. 투명도 줄이기와
- * 고대비에서는 `glass`와 같이 불투명 면으로 물러난다(고대비는 `--line-strong` 테두리). */
+/* 떠 있는 작은 알약(줄 도구 막대 #4324 · 이동 알약 · 고른 글 서식 막대 #6505, 시안 7 D1·D2·D9)의 공용 재료.
+ * 테두리는 `--line`의 70%, 면은 `--surface-raised` 95%(블러가 서면 85% + 4px 블러), 그림자는 `--shadow-sm` 한 단계다.
+ * 사이드바 유리(`glass`, #4190)와는 다른 재료다: 유리는 창 뒤 네이티브 층을 비치게 하는 셸 면이고, 이 알약들은 본문 판 위에
+ * 뜨는 작은 면이라 뒤에 있는 것은 메시지 글자뿐이다. 그래서 `glass`의 22px 블러가 아니라 4px이다. 투명도 줄이기와 고대비에서는
+ * `glass`와 같이 불투명 면으로 물러난다(고대비는 `--line-strong` 테두리). */
 @utility toolbar-float {
   border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
   background-color: color-mix(in srgb, var(--surface-raised) 95%, transparent);
@@ -3202,6 +3210,15 @@
     margin-inline: 0;
   }
 
+  /* 막힌 까닭 툴팁(#6586, 시안 7 D6 답 가): 면(`--muted-soft`)은 그대로 두고 폭 228 안에서 어절로 줄바꿈한다.
+   * 아래 `[data-capped]`가 뒤에 오므로 판이 228보다 더 좁으면 판 폭으로 한 번 더 줄어든다. */
+  &[data-max-width="reason"] {
+    inline-size: max-content;
+    max-inline-size: var(--spacing-tooltip-reason);
+    white-space: normal;
+    word-break: keep-all;
+  }
+
   &[data-capped] {
     inline-size: max-content;
     max-inline-size: calc(var(--tooltip-max) * 1px);
@@ -3210,10 +3227,27 @@
   }
 }
 
+/* 공용 툴팁 안의 자판 단축키 칩(#6505, 시안 7 D2). 툴팁 면(`--muted-soft`) 위에서 갈라지도록
+ * 기본 면(`--surface`)을 깔고, 글자색은 부모 툴팁(`--ink-base`)을 그대로 물려받아 띠 범위 안에서도 대비를 지킨다. */
+@utility tooltip-keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  background-color: var(--surface);
+  padding-inline: var(--spacing-1);
+  padding-block: var(--spacing-px);
+  font-family: var(--font-mono);
+  font-size: var(--text-timestamp);
+  line-height: var(--text-timestamp--line-height);
+  font-weight: 600;
+}
+
 /* 컴포저 선택 서식 트레이 (#1902). 선택 영역 위(여유 없으면 아래)에 고정한다.
  * 좌표는 JS가 --composer-format-left/top/shift 로 넣고, 뷰포트 클램프는
  * composerFormatPosition.ts 가 진다. 인라인 style= 는 CSP/프리플라이트가 막는다.
- * 모션은 없다: prefers-reduced-motion 에서도 같은 즉시 등장.
+ * 나타남은 줄 도구 막대와 같은 `motion-fast-enter`(--motion-fast 180ms 페이드)이고 사라짐은 즉시이며,
+ * prefers-reduced-motion 에서는 `motion-reduce:animate-none`·`--motion-fast: 0ms`로 0ms 즉시 등장한다(#6505, 시안 7 D2·D9).
  *
  * 층은 `--layer-overlay-surface` 다 — 떠 있는 **본문**이 아니라 떠 있는
  * **표면**이기 때문이다 (#2485 R1 B-1). 이 트레이는 `createPortal(…,
@@ -3221,8 +3255,8 @@
  * `<html>` 이고, 900px 미만에서 스레드 판은 `--layer-overlay-scrim` 에 선
  * 오버레이 드로어다. content-float 에 두면 자기 textarea 를 담은 판 **아래**로
  * 내려가 보이지도 눌리지도 않는 채 키보드로만 닿는 role=toolbar 가 된다.
- * 모양도 판 쪽이다: shadow-lg(`--elevation-float`) + border + surface-raised,
- * 즉 팝오버와 같은 떠 있는 표면이고 §2.6 D6 표의 그 줄이 이 트레이의 자리다.
+ * 모양은 줄 도구 막대·이동 알약과 같은 `toolbar-float` 알약이다(#6505, 시안 7 D2·D9):
+ * 완전 알약 · 안쪽 4 · 사이 2 · 단추 32 원 · 테두리 `--line` 70% · `--shadow-sm`.
  * 다른 오버레이와 겹치는 일은 없다: useComposerFormat 의 focusin 감시가
  * 컴포저 셸 밖으로 포커스가 나가는 순간 닫으므로, 다이얼로그·팔레트·시트가
  * 열리면 트레이는 이미 사라진 뒤다. */
@@ -3292,7 +3326,7 @@
   }
 }
 
-/* BF-A2 M-3: 상·하단 점프 필. 포인터는 28px(`h-control-sm`), 손가락은 44px.
+/* BF-A2 M-3 · #6505 D1: 상·하단 이동 알약. 포인터는 32px(`h-control`), 손가락은 44px.
  * 문턱은 `tap-target`의 폭이 아니라 `hover: none` — 이 필은 자기 줄을 갖는
  * 1급 컨트롤이라 `--touch-target`(24)이 아니라 `--tap-target`(44)이다.
  * 폭 600 미만은 위 `tap-target` 유틸이 같은 수를 판다. */
@@ -4624,6 +4658,36 @@
   display: none;
   @media (width >= 512px) {
     display: block;
+  }
+}
+
+/* 채널 멤버 패널의 일하는 에이전트 둘째 층 양보 규칙.
+ * 좁아질 때 ① 핸들(바닥 3em, 말줄임) → ② 단계·요청 글(말줄임) → ③ +N 접힘 → ④ 단계 글과 「에이전트 보고」 표지 함께 접힘
+ * 차례로 양보하고, 작업·생존 낱말과 경과 시간은 어느 폭·글자 크기에서도 온전하다(간격은 4px 유지, 접힌 조각은 화면 낭독에 남는다).
+ * 컨테이너(`@container text-meta`)의 1em = var(--text-meta) = calc(var(--type-rem) * 0.75) 이므로 문턱이 글자 크기 설정
+ * (작게 11.2px · 보통 12px · 크게 12.8px)과 브라우저 글자 확대를 함께 따른다.
+ * - agent-now-handle (3em = 33.6 · 36 · 38.4px): 「@ + 앞 글자 + …」 바닥 유지.
+ * - agent-now-more (width < 24.5em = 274.4 · 294 · 313.6px): ③ +N을 먼저 접어 단계 글 바닥 폭을 지킨다.
+ * - agent-now-stage-collapse (width < 23em = 257.6 · 276 · 294.4px): ④ 단계 글이 반쪽 글자가 되기 전에 앞 가운뎃점·단계 글·
+ *   「에이전트 보고」 표지를 함께 접는다(표지는 단계 글을 꾸미므로 홀로 남지 않는다).
+ * - agent-now-request-collapse (width < 20em = 224 · 240 · 256px): 승인 대기 등 긴 작업 낱말과 두 자릿수 경과가 함께 설 때
+ *   요청 글이 반쪽 글자가 되거나 경과를 밀어내기 전에 앞 가운뎃점과 요청 글을 함께 접는다. */
+@utility agent-now-handle {
+  min-width: 3em;
+}
+@utility agent-now-more {
+  @container (width < 24.5em) {
+    display: none;
+  }
+}
+@utility agent-now-stage-collapse {
+  @container (width < 23em) {
+    display: none;
+  }
+}
+@utility agent-now-request-collapse {
+  @container (width < 20em) {
+    display: none;
   }
 }
 

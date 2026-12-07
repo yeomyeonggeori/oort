@@ -18,7 +18,8 @@ import {Dimensions, Keyboard, StyleSheet, Text, View} from 'react-native';
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
-import {space} from '../src/design/tokens';
+import {BAR_CONTROL_MAX_SCALE} from '../src/design/atoms';
+import {font, line, space} from '../src/design/tokens';
 import {ActivityRailSlot} from '../src/features/agents/ActivityRail';
 import {railSlotHeight} from '../src/features/agents/railClock';
 import {AiConnectCard} from '../src/features/aiConnect/AiConnectCard';
@@ -28,12 +29,15 @@ import {CONV} from '../src/features/conversation/convDesign';
 import {jumpLatestDockBottom} from '../src/features/conversation/JumpPill';
 import {Timeline} from '../src/features/conversation/Timeline';
 import {
+  conversationTailHeight,
   TypingBar,
   typingBandHeight,
   typingSlotHeight,
 } from '../src/features/conversation/TypingBar';
 import {markTyping, resetTyping} from '../src/features/conversation/typingSignals';
 import {formatIsolatedKoreanMessage} from '../src/i18n/useFormatMessage';
+import {SessionProvider} from '../src/session/useSession';
+import {DockGapSurface} from '../measure/dockGap';
 import AppShell from '../src/shell/AppShell';
 import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
@@ -271,6 +275,8 @@ afterEach(() => {
 
 /** 제스트의 기본 창(글자 배율 2 — RN 프리셋의 목). 배율을 바꾼 시험은 끝나면 이것으로 되돌린다. */
 const BASE_WINDOW = Dimensions.get('window');
+/** 가장 큰 값 3.571 은 iOS 「더 큰 텍스트」 최대(AX5)에서 RN 이 주는 배율이다(`RCTAccessibilityManager` 의 표). */
+const AX5_FONT_SCALE = 3.571;
 
 /** 글자 크기 배율을 바꾼다(설정 앱의 「더 큰 텍스트」). 화면은 `useWindowDimensions` 로 읽는다. */
 function setFontScale(fontScale: number): void {
@@ -415,6 +421,7 @@ describe('마지막 행 아래 → 알약 위 — 대화 화면 (#4264 · #6149)
   });
 
   it.each([0, 34])('키보드가 올라와도 내려가도 같은 값이다 — 조각들이 키보드를 모른다 (열림·닫힘 같은 간격, 하단 인셋 %i)', async inset => {
+    setFontScale(1);
     await openConversation(inset);
     const closed = gapPieces();
     expect(closed.sum).toBe(CONV.listPillGap + closed.rail);
@@ -435,13 +442,22 @@ describe('마지막 행 아래 → 알약 위 — 대화 화면 (#4264 · #6149)
     expect(gapPieces()).toEqual(closed);
   });
 
-  it.each([0, 34])('코치마크는 마지막 행의 아래 가장자리 위에 선다 — 목록 꼬리 12 와 코치 아래 여백 12 가 같다 (H-1a, 하단 인셋 %i)', async inset => {
-    await openConversation(inset);
-    const tail = num(styleOf('timeline-tail').height);
-    const coachAir = num(styleOf('long-press-hint').paddingBottom);
-    expect(tail).toBe(12);
-    expect(tail - coachAir).toBe(0);
-  });
+  it.each([
+    [0, 1],
+    [34, 1],
+    [34, AX5_FONT_SCALE],
+  ] as const)(
+    '코치마크는 마지막 행의 아래 가장자리 위에 선다 — 어느 배율에서나 목록 꼬리와 코치 아래 여백이 같다 (H-1a · #6506, 하단 인셋 %i · 배율 %p)',
+    async (inset, scale) => {
+      setFontScale(scale);
+      await openConversation(inset);
+      const tail = num(styleOf('timeline-tail').height);
+      const coachAir = num(styleOf('long-press-hint').paddingBottom);
+      expect(tail).toBeCloseTo(conversationTailHeight(scale), 10);
+      if (scale === 1) expect(tail).toBe(12);
+      expect(tail - coachAir).toBeCloseTo(0, 10);
+    },
+  );
 
   it('도크의 쉬는 상태에서 흐름 안의 줄은 컴포저뿐이다(에이전트 대화는 레일 칸 + 컴포저) — 빈 띠가 없다 (#6149)', async () => {
     await openConversation(0, ROOM);
@@ -539,8 +555,6 @@ describe('마지막 행 아래 → 알약 위 — 대화 화면 (#4264 · #6149)
 //
 // 가장 큰 값 3.571 은 iOS 「더 큰 텍스트」 최대(AX5)에서 RN 이 주는 배율이다(`RCTAccessibilityManager` 의 표).
 
-const AX5_FONT_SCALE = 3.571;
-
 type TypingState = {label: string; typists: readonly {id: string; name: string}[]};
 const TYPING_STATES: readonly TypingState[] = [
   {label: '줄 없음', typists: []},
@@ -583,12 +597,13 @@ function typingTextBoxes(fontScale: number): number[] {
     });
 }
 
-describe('「작성 중」 띠는 글자 크기 배율을 따라 자라되 상한 1.6에서 멈추고, 줄이 서고 져도 대화가 0pt 안 움직인다 (#5645 · #6149)', () => {
-  it.each([0.823, 1, 1.3, AX5_FONT_SCALE])('글자 배율 %p: 줄 없음 · 한 이름 · 두 이름(짧+긴 · 긴+짧 · 긴+긴)에서 도크 흐름 합이 0pt 도 안 바뀐다', async fontScale => {
+describe('「작성 중」 띠는 글자 크기 배율을 따라 자라되 상한 1.6에서 멈추고, 줄이 서고 져도 대화가 0pt 안 움직인다 (#5645 · #6149 · #6506)', () => {
+  it.each([0.823, 1, 1.18, 1.3, 1.6, AX5_FONT_SCALE])('글자 배율 %p: 줄 없음 · 한 이름 · 두 이름(짧+긴 · 긴+짧 · 긴+긴)에서 도크 흐름 합이 0pt 도 안 바뀐다', async fontScale => {
     setFontScale(fontScale);
     await openConversation(0, GENERAL);
     const slotHeight = typingSlotHeight(fontScale);
-    const rows: {label: string; slot: number; typing: number; sum: number; names: number}[] = [];
+    const expectedTail = conversationTailHeight(fontScale);
+    const rows: {label: string; slot: number; tail: number; typing: number; sum: number; names: number}[] = [];
     for (const state of TYPING_STATES) {
       showTypists(state.typists);
       const g = gapPieces();
@@ -601,6 +616,7 @@ describe('「작성 중」 띠는 글자 크기 배율을 따라 자라되 상�
       rows.push({
         label: state.label,
         slot,
+        tail: g.tail,
         typing: g.typing,
         sum: g.sum,
         names: screen.queryAllByTestId('composer-typing-name').length,
@@ -612,19 +628,23 @@ describe('「작성 중」 띠는 글자 크기 배율을 따라 자라되 상�
     }
     // 신호가 실제로 줄을 바꿨다 — 이름 칸 수가 0 · 1 · 2 · 2 · 2 다.
     expect(rows.map(row => row.names)).toEqual([0, 1, 2, 2, 2]);
-    // ① 줄이 없을 때는 빈 띠 높이 0, 줄이 서면 글줄 높이, 그리고 어느 상태에서나 도크 흐름 합은 한 값이다(이동 0pt).
+    // ① 줄이 없을 때는 빈 띠 높이 0, 줄이 서면 글줄 높이, 그리고 어느 상태에서나 목록 꼬리와 도크 흐름 합은 한 값이다(이동 0pt).
     for (const [index, row] of rows.entries()) {
-      expect({label: row.label, slot: row.slot, typing: row.typing, sum: row.sum}).toEqual({
+      expect({label: row.label, slot: row.slot, tail: row.tail, typing: row.typing, sum: row.sum}).toEqual({
         label: row.label,
         slot: index === 0 ? 0 : slotHeight,
+        tail: expectedTail,
         typing: 0,
         sum: rows[0].sum,
       });
     }
-    expect(rows[0].sum).toBeCloseTo(CONV.listPillGap + railSlotHeight(fontScale), 10);
+    expect(rows[0].sum).toBeCloseTo(
+      expectedTail + railSlotHeight(fontScale) + CONV.composerTopAir,
+      10,
+    );
   });
 
-  it('글줄·유리 띠 높이는 숫자로 못 박혀 있다 — 상한 1.6 · 레일 칸과 같은 식 · 작은 글자에서는 줄어든다 (#5719 · #6149)', () => {
+  it('글줄·유리 띠·목록 꼬리 높이는 숫자로 못 박혀 있다 — 배율 1 이하 꼬리 12, 큰 글자에서 글줄 증가분만큼 자라 상한 1.6에서 21.6 (#5719 · #6149 · #6506)', () => {
     expect(typingSlotHeight(1)).toBe(16);
     expect(typingSlotHeight(1.3)).toBeCloseTo(20.8, 10);
     expect(typingSlotHeight(1.6)).toBeCloseTo(25.6, 10);
@@ -633,28 +653,346 @@ describe('「작성 중」 띠는 글자 크기 배율을 따라 자라되 상�
     expect(typingBandHeight(1)).toBe(24);
     expect(typingBandHeight(1.6)).toBeCloseTo(33.6, 10);
     expect(typingBandHeight(AX5_FONT_SCALE)).toBeCloseTo(33.6, 10);
+    expect(conversationTailHeight(0.823)).toBe(12);
+    expect(conversationTailHeight(1)).toBe(12);
+    expect(conversationTailHeight(1.18)).toBeCloseTo(14.88, 10);
+    expect(conversationTailHeight(1.3)).toBeCloseTo(16.8, 10);
+    expect(conversationTailHeight(1.6)).toBeCloseTo(21.6, 10);
+    expect(conversationTailHeight(AX5_FONT_SCALE)).toBeCloseTo(21.6, 10);
     for (const scale of [0.823, 1, 1.3, 1.6, AX5_FONT_SCALE]) {
       expect(typingSlotHeight(scale)).toBe(railSlotHeight(scale));
     }
   });
 });
 
-describe('마지막 행 아래 → 알약 위 — 목록 꼬리가 사라진 만큼 위 여백을 지는 줄 (#4264)', () => {
-  it('AI 카드는 12 를 그대로 지킨다 — 목록 꼬리 8 + 카드 위 4 였다', () => {
+/** 렌더된 마지막 `message-row` 안쪽 콘텐츠 아래 여백(`rowInner.paddingVertical` / `paddingBottom`). */
+function lastRowBottomInset(): number {
+  const rows = screen.getAllByTestId('message-row');
+  const lastRow = rows[rows.length - 1];
+  const inner = lastRow.findAll(
+    (node: TestNode) =>
+      typeof node.type === 'string' &&
+      (num(flat(node.props.style).paddingVertical) > 0 ||
+        num(flat(node.props.style).paddingBottom) > 0),
+  );
+  expect(inner.length).toBeGreaterThan(0);
+  const s = flat(inner[0].props.style);
+  return num(s.paddingBottom) || num(s.paddingVertical);
+}
+
+/** 맨 아래 바탕 없는 글줄에서 실제 그려지는 글자(em-box)의 윗변(목록 바닥 기준). */
+function typingGlyphTopFromListBottom(fontScale: number): number {
+  const slot = screen.getByTestId('composer-typing', {includeHiddenElements: true});
+  const textNodes = slot.findAll(
+    (node: TestNode) => node.type === 'Text' && flat(node.props.style).lineHeight !== undefined,
+  );
+  expect(textNodes.length).toBeGreaterThan(0);
+  return Math.max(
+    ...textNodes.map((node: TestNode) => {
+      const s = flat(node.props.style);
+      const cap =
+        typeof node.props.maxFontSizeMultiplier === 'number'
+          ? node.props.maxFontSizeMultiplier
+          : Infinity;
+      const scale = Math.min(fontScale, cap);
+      const lineH = num(s.lineHeight) * scale;
+      const fontH = num(s.fontSize) * scale;
+      // 세로 중앙 정렬 상자에서 아래 half-leading `(lineH - fontH) / 2` + 글자 높이 `fontH` = `(lineH + fontH) / 2`.
+      return (lineH + fontH) / 2;
+    }),
+  );
+}
+
+describe('큰 글자에서 마지막 행(글 · 사진 · 카드)과 맨 아래 글줄의 겹침 0 · 자리 이동 0 (#6506)', () => {
+  const LAST_ROW_CASES: readonly [string, Message, string | null][] = [
+    [
+      '글 말풍선',
+      restMessage(10) as unknown as Message,
+      null,
+    ],
+    [
+      '사진',
+      {
+        ...restMessage(10),
+        body: '',
+        attachments: [
+          {id: 'photo-a', name: '시안.png', mime: 'image/png', sizeBytes: 48_000},
+        ],
+      } as unknown as Message,
+      null,
+    ],
+    [
+      '카드',
+      {
+        ...restMessage(10),
+        type: 'artifact',
+        body: '이 PR 로 롤백했습니다',
+        props: {
+          artifact_kind: 'pr',
+          title: 'PR #12',
+          url: 'https://github.com/example/repo/pull/12',
+        },
+      } as unknown as Message,
+      'artifact-card',
+    ],
+  ];
+
+  it.each([0.823, 1, 1.18, 1.3, 1.6, AX5_FONT_SCALE])(
+    '글자 배율 %p: 마지막 행(글 · 사진 · 카드) 아래 끝이 글줄 윗변보다 위에 있어 겹침 0이고, 줄이 서고 져도 꼬리 이동 0이다',
+    fontScale => {
+      setFontScale(fontScale);
+      const expectedGlyphTop =
+        ((line.meta + font.meta) / 2) * Math.min(fontScale, BAR_CONTROL_MAX_SCALE);
+
+      for (const [_kind, lastMessage, expectedTestID] of LAST_ROW_CASES) {
+        const client = new QueryClient({
+          defaultOptions: {queries: {retry: false, gcTime: 0}},
+        });
+        const renderTree = (overlay: React.JSX.Element) => (
+          <QueryClientProvider client={client}>
+            <SessionProvider member={SELF}>
+              <Timeline
+                messages={[lastMessage]}
+                directory={DIRECTORY}
+                status="ready"
+                myMemberId={SELF_ID}
+                nowMs={BASE_MS + 10_000}
+                tailGap={conversationTailHeight(fontScale)}
+                bottomOverlay={overlay}
+              />
+            </SessionProvider>
+          </QueryClientProvider>
+        );
+        const view = render(renderTree(<TypingBar parts={null} scrolledUp={false} />));
+        if (expectedTestID !== null) {
+          expect(screen.getByTestId(expectedTestID)).toBeTruthy();
+        }
+        const idleTail = num(styleOf('timeline-tail').height);
+
+        view.rerender(
+          renderTree(
+            <TypingBar
+              parts={typingLineParts(formatIsolatedKoreanMessage, ['이도현'], PHONE_TYPING_KEYS)}
+              scrolledUp={false}
+            />,
+          ),
+        );
+
+        const typingTail = num(styleOf('timeline-tail').height);
+        // 줄이 서고 져도 목록 꼬리(마지막 행 자리)는 0pt 도 안 움직인다.
+        expect(typingTail).toBe(idleTail);
+        // 맨 아래는 바탕 없는 글줄이다.
+        expect(
+          screen.queryByTestId('composer-typing-glass', {includeHiddenElements: true}),
+        ).toBeNull();
+
+        const contentBottomFromList = typingTail + lastRowBottomInset();
+        const glyphTopFromList = typingGlyphTopFromListBottom(fontScale);
+        expect(glyphTopFromList).toBeCloseTo(expectedGlyphTop, 10);
+        const overlap = Math.max(0, glyphTopFromList - contentBottomFromList);
+        expect(overlap).toBe(0);
+        view.unmount();
+        client.clear();
+      }
+    },
+  );
+});
+
+describe('측정 장면 빈칸(`DockGapSurface`) — 사람 대화 20pt · 사진 마지막 행 · 「최신으로」 동시 · 영어 (#6506)', () => {
+  function mockSafeAreaZero() {
+    const safeArea = require('react-native-safe-area-context');
+    jest.spyOn(safeArea, 'useSafeAreaInsets').mockReturnValue({
+      top: 47,
+      left: 0,
+      right: 0,
+      bottom: 34,
+    });
+  }
+
+  function renderDockGap(which: string) {
+    mockSafeAreaZero();
+    queryClient = new QueryClient({
+      defaultOptions: {queries: {retry: false, gcTime: 0}},
+    });
+    return render(
+      <QueryClientProvider client={queryClient}>
+        <SessionProvider member={SELF}>
+          <DockGapSurface which={which} />
+        </SessionProvider>
+      </QueryClientProvider>,
+    );
+  }
+
+  it('`human`: 사람만 있는 대화는 레일 칸이 없고 배율 1에서 마지막 행 → 알약 간격 20pt다', () => {
+    setFontScale(1);
+    renderDockGap('human');
+    expect(screen.queryByTestId('composer-rail', {includeHiddenElements: true})).toBeNull();
+    const tail = num(styleOf('timeline-tail').height);
+    const composerTop = above(styleOf('composer-root'));
+    expect(tail).toBe(12);
+    expect(composerTop).toBe(8);
+    expect(tail + composerTop).toBe(20);
+  });
+
+  it('`human+photo+typing`: 마지막 행이 사진이고 큰 글자(AX5)에서도 맨 아래 글줄과 겹침 0이다', () => {
+    setFontScale(AX5_FONT_SCALE);
+    renderDockGap('human+photo+typing');
+    expect(screen.queryByTestId('composer-rail', {includeHiddenElements: true})).toBeNull();
+    expect(screen.queryByTestId('composer-typing-glass', {includeHiddenElements: true})).toBeNull();
+    const tail = num(styleOf('timeline-tail').height);
+    expect(tail).toBeCloseTo(21.6, 10);
+    const contentBottom = tail + lastRowBottomInset();
+    const glyphTop = typingGlyphTopFromListBottom(AX5_FONT_SCALE);
+    expect(Math.max(0, glyphTop - contentBottom)).toBe(0);
+  });
+
+  it('`scrolled+jump+typing-two`: 유리 알약과 「최신으로」 알약이 한 장면에 서고 간격 8 · 겹침 0이다', () => {
+    setFontScale(1);
+    renderDockGap('scrolled+jump+typing-two');
+    expect(screen.getByTestId('composer-typing-glass', {includeHiddenElements: true})).toBeTruthy();
+    const band = styleOf('composer-typing');
+    const latestDock = styleOf('jump-latest-dock');
+    expect(screen.getByTestId('jump-latest')).toBeTruthy();
+    expect(num(band.height)).toBe(24);
+    expect(num(latestDock.bottom)).toBe(jumpLatestDockBottom(1));
+    expect(num(latestDock.bottom) - num(band.height)).toBe(space.sm);
+  });
+
+  it('`en+human+scrolled+jump+typing-many`: 영어 장면의 「작성 중」 줄과 「최신으로」 알약에 한글이 0글자다', async () => {
+    setFontScale(1);
+    renderDockGap('en+human+scrolled+jump+typing-many');
+    await act(async () => {});
+    const typingLabel = String(screen.getByTestId('composer-typing').props.accessibilityLabel);
+    const jumpLabel = String(screen.getByTestId('jump-latest').props.accessibilityLabel);
+    expect(typingLabel).toBe('Alex and 2 others are typing');
+    expect(typingLabel.match(/\p{Script=Hangul}/gu) ?? []).toHaveLength(0);
+    expect(jumpLabel.match(/\p{Script=Hangul}/gu) ?? []).toHaveLength(0);
+  });
+});
+
+describe('마지막 행 아래 → 알약 위 — 목록 꼬리가 사라진 만큼 위 여백을 지는 줄 (#4264 · #6560)', () => {
+  it('AI 카드는 배율 1에서 12를 지키고, 큰 글자에서는 음수 걸침 없이 늘어난 목록 꼬리(최대 21.6)를 따른다', () => {
     const client = new QueryClient({
       defaultOptions: {queries: {retry: false, gcTime: Infinity}},
     });
-    render(
-      <QueryClientProvider client={client}>
-        <AiConnectCard line={null} offline={false} onClose={() => {}} />
-      </QueryClientProvider>,
+    try {
+      // 1) 배율 1: 목록 꼬리 12 + 카드 위 여백 0 = 12 (`AI_CARD_AIR_ABOVE`).
+      setFontScale(1);
+      const view = render(
+        <QueryClientProvider client={client}>
+          <AiConnectCard line={null} offline={false} onClose={() => {}} />
+        </QueryClientProvider>,
+      );
+      const wrap1x = styleOf('ai-connect-card-wrap');
+      expect(num(wrap1x.paddingTop)).toBe(0);
+      expect(num(wrap1x.marginTop)).toBeGreaterThanOrEqual(0);
+      expect(num(wrap1x.paddingTop) + conversationTailHeight(1)).toBe(AI_CARD_AIR_ABOVE);
+
+      // 2) 큰 글자(1.3 · 1.6 · AX5): 도크가 목록 꼬리 위로 올라타면 큰 글자 「작성 중」 줄을 덮으므로
+      //    카드 위 여백은 0 아래로 내리지 않고 늘어난 꼬리 높이(최대 21.6pt)를 그대로 따른다.
+      for (const [scale, expectedAir] of [
+        [1.3, 16.8],
+        [1.6, 21.6],
+        [AX5_FONT_SCALE, 21.6],
+      ] as const) {
+        setFontScale(scale);
+        view.rerender(
+          <QueryClientProvider client={client}>
+            <AiConnectCard line={null} offline={false} onClose={() => {}} />
+          </QueryClientProvider>,
+        );
+        const wrapLarge = styleOf('ai-connect-card-wrap');
+        expect(num(wrapLarge.paddingTop)).toBe(0);
+        expect(num(wrapLarge.marginTop)).toBeGreaterThanOrEqual(0);
+        expect(num(wrapLarge.paddingTop) + conversationTailHeight(scale)).toBeCloseTo(
+          expectedAir,
+          10,
+        );
+      }
+
+      // 제품 소스도 고정 상수 `CONV.conversationTail` 대신 `conversationTailHeight`를 쓴다.
+      const cardSource = fs
+        .readFileSync(path.resolve(__dirname, '../src/features/aiConnect/AiConnectCard.tsx'), 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/(?<!:)\/\/.*$/gm, '');
+      expect(cardSource).not.toMatch(/\bCONV\.conversationTail\b/);
+      expect(cardSource).toMatch(/\bconversationTailHeight\(/);
+    } finally {
+      client.clear();
+    }
+  });
+});
+
+describe('측정 하네스의 대화 꼬리 높이와 사진 측정 준비물 (#6560)', () => {
+  const MEASURE_DIR = path.resolve(__dirname, '../measure');
+
+  it('측정 하네스(`measure/`)가 대화 꼬리 고정 값(`CONV.conversationTail` · 숫자 리터럴 `tailGap`)을 직접 쓰는 자리가 0이다', () => {
+    const files = fs
+      .readdirSync(MEASURE_DIR)
+      .filter(name => /\.(ts|tsx)$/.test(name))
+      .sort();
+    const fixedConstUses: string[] = [];
+    const literalTailGaps: string[] = [];
+    const tailGapFiles: string[] = [];
+    const missingFnFiles: string[] = [];
+
+    for (const name of files) {
+      const stripped = fs
+        .readFileSync(path.join(MEASURE_DIR, name), 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/(?<!:)\/\/.*$/gm, '');
+      if (/\bCONV\.conversationTail\b/.test(stripped)) {
+        fixedConstUses.push(name);
+      }
+      if (/\btailGap=\{\s*\d/.test(stripped)) {
+        literalTailGaps.push(name);
+      }
+      if (/\btailGap=\{/.test(stripped)) {
+        tailGapFiles.push(name);
+        if (!/\bconversationTailHeight\(/.test(stripped)) {
+          missingFnFiles.push(name);
+        }
+      }
+    }
+
+    expect(fixedConstUses).toEqual([]);
+    expect(literalTailGaps).toEqual([]);
+    expect(missingFnFiles).toEqual([]);
+    expect(tailGapFiles).toEqual([
+      'conversationSearchLive.tsx',
+      'dockGap.tsx',
+      'editLive.tsx',
+      'jumpLatest.tsx',
+      'jumpSeek.tsx',
+      'shareAttachment.tsx',
+      'steady.tsx',
+      'surfaces.tsx',
+      'tapDismiss.tsx',
+    ]);
+  });
+
+  it('사진 장면의 측정 준비물(`measure/photo-stub.mjs`)이 트리에 있고 하네스 주석 · 문서가 실제 파일 이름을 가리킨다', () => {
+    const stubPath = path.join(MEASURE_DIR, 'photo-stub.mjs');
+    expect(fs.existsSync(stubPath)).toBe(true);
+    const stubSource = fs.readFileSync(stubPath, 'utf8');
+    for (const id of ['photo-solo', 'photo-a', 'photo-b', 'photo-c', 'photo-tall', 'photo-wide', 'photo-narrow']) {
+      expect(stubSource).toContain(`'${id}'`);
+    }
+
+    const dockGapDoc = fs.readFileSync(path.join(MEASURE_DIR, 'dockGap.tsx'), 'utf8');
+    const bubbleConvDoc = fs.readFileSync(path.join(MEASURE_DIR, 'bubbleConv.tsx'), 'utf8');
+    const photoViewerDoc = fs.readFileSync(path.join(MEASURE_DIR, 'photoViewer.tsx'), 'utf8');
+    const steadyDoc = fs.readFileSync(path.join(MEASURE_DIR, 'steady.tsx'), 'utf8');
+    const designDoc = fs.readFileSync(
+      path.resolve(__dirname, '../../../docs/design-system/typing-line.md'),
+      'utf8',
     );
-    // 카드가 대화 화면의 도크 맨 위에 서면 마지막 행 바로 아래다. 꼬리를 0 으로 준 만큼 카드가 위 여백을 져야
-    // 카드(테두리가 있는 상자)가 마지막 행에 붙지 않는다.
-    expect(num(styleOf('ai-connect-card-wrap').paddingTop) + CONV.conversationTail).toBe(
-      AI_CARD_AIR_ABOVE,
-    );
-    client.clear();
+
+    expect(dockGapDoc).toContain('measure/photo-stub.mjs');
+    expect(bubbleConvDoc).toContain('measure/photo-stub.mjs');
+    expect(photoViewerDoc).toContain('measure/photo-stub.mjs');
+    expect(steadyDoc).toContain('measure/photo-stub.mjs');
+    expect(designDoc).toContain('clients/mobile/measure/photo-stub.mjs');
   });
 });
 

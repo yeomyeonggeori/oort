@@ -11,6 +11,15 @@ export const messageKeys = [
   "activity.empty.mineHeadline",
   "activity.header.description",
   "activity.header.title",
+  "aiHub.cohosted.promptLaterNote",
+  "aiHub.tabs.agents",
+  "aiHub.tabs.external",
+  "aiHub.tabs.modelsAndKeys",
+  "aiHub.tabs.myTools",
+  "aiHub.tabs.navLabel",
+  "aiHub.tabs.overview",
+  "app.runtimeBadge.desktopTitle",
+  "app.runtimeBadge.webTitle",
   "app.shortcut.huddleMute",
   "app.shortcut.huddleToggle",
   "app.shortcut.moveUnreadChannel",
@@ -542,7 +551,6 @@ export const messageKeys = [
   "auth.signIn.invalidCredentials",
   "auth.signIn.link",
   "auth.signIn.otherWorkspace",
-  "auth.signIn.passwordRetry",
   "auth.signIn.submit",
   "auth.signIn.submitting",
   "auth.signIn.suspended",
@@ -552,6 +560,7 @@ export const messageKeys = [
   "auth.signIn.workspaceId",
   "auth.signIn.workspaceIdFormat",
   "auth.signIn.workspaceIdOnceNotice",
+  "auth.signIn.workspaceNameHint",
   "auth.signIn.workspacePlaceholder",
   "blocked.addMemberLater.offline",
   "blocked.addMemberLater.serverUnreachable",
@@ -1259,6 +1268,11 @@ export const messageKeys = [
   "common.calendar.prevMonth",
   "common.calendar.timeLabel",
   "common.calendar.timeList",
+  "common.floatingGallery.formatBarLabel",
+  "common.floatingGallery.formatTriggerLabel",
+  "common.floatingGallery.pillsLabel",
+  "common.floatingGallery.summary",
+  "common.floatingGallery.title",
   "common.galleryTabs.attention",
   "common.galleryTabs.heading",
   "common.galleryTabs.hovered",
@@ -1303,7 +1317,6 @@ export const messageKeys = [
   "connect.phoneLinkCard.title",
   "connect.phoneSignIn.backHint",
   "connect.phoneSignIn.line",
-  "connect.phoneSignIn.otherWorkspace",
   "connect.phoneSignIn.requestAddress",
   "connect.phoneSignIn.serverAddress",
   "connect.phoneSignIn.serverHint",
@@ -3506,7 +3519,6 @@ export const messageKeys = [
   "scheduled.dialog.errInvalid",
   "scheduled.dialog.errSoon",
   "scheduled.dialog.offline",
-  "scheduled.dialog.presetAria",
   "scheduled.dialog.preview",
   "scheduled.dialog.quickPresets",
   "scheduled.dialog.saving",
@@ -3531,6 +3543,7 @@ export const messageKeys = [
   "scheduled.disabled.unavailableReason",
   "scheduled.dm.conversationLabel",
   "scheduled.edit.attachNote",
+  "scheduled.edit.changeTime",
   "scheduled.edit.commit",
   "scheduled.edit.title",
   "scheduled.empty.action",
@@ -4765,13 +4778,6 @@ export const messageKeys = [
   "timeline.memberPanel.elapsedDays",
   "timeline.memberPanel.elapsedHours",
   "timeline.memberPanel.elapsedMinutes",
-  "timeline.memberPanel.groupAgents",
-  "timeline.memberPanel.groupOffline",
-  "timeline.memberPanel.groupOnline",
-  "timeline.memberPanel.groupOtherAgents",
-  "timeline.memberPanel.groupPeople",
-  "timeline.memberPanel.groupSuspended",
-  "timeline.memberPanel.groupWorking",
   "timeline.memberPanel.headingAgents",
   "timeline.memberPanel.headingOffline",
   "timeline.memberPanel.headingOnline",
@@ -5000,6 +5006,7 @@ export const messageKeys = [
   "timeline.unread.aboveCount",
   "timeline.unread.jumpLatest",
   "timeline.unread.newCount",
+  "timeline.unread.newLabel",
   "timeline.workHealth.dwell",
   "timeline.workHealth.failedActivities",
   "timeline.workHealth.quiet",
@@ -5197,6 +5204,15 @@ export const argumentSpecs = {
   "activity.empty.mineHeadline": {},
   "activity.header.description": {},
   "activity.header.title": {},
+  "aiHub.cohosted.promptLaterNote": {},
+  "aiHub.tabs.agents": {},
+  "aiHub.tabs.external": {},
+  "aiHub.tabs.modelsAndKeys": {},
+  "aiHub.tabs.myTools": {},
+  "aiHub.tabs.navLabel": {},
+  "aiHub.tabs.overview": {},
+  "app.runtimeBadge.desktopTitle": {},
+  "app.runtimeBadge.webTitle": {},
   "app.shortcut.huddleMute": {},
   "app.shortcut.huddleToggle": {},
   "app.shortcut.moveUnreadChannel": {},
@@ -5940,9 +5956,6 @@ export const argumentSpecs = {
   "auth.signIn.invalidCredentials": {},
   "auth.signIn.link": {},
   "auth.signIn.otherWorkspace": {},
-  "auth.signIn.passwordRetry": {
-    "reason": "string"
-  },
   "auth.signIn.submit": {},
   "auth.signIn.submitting": {},
   "auth.signIn.suspended": {},
@@ -5955,6 +5968,9 @@ export const argumentSpecs = {
   "auth.signIn.workspaceId": {},
   "auth.signIn.workspaceIdFormat": {},
   "auth.signIn.workspaceIdOnceNotice": {},
+  "auth.signIn.workspaceNameHint": {
+    "defaultHint": "string"
+  },
   "auth.signIn.workspacePlaceholder": {},
   "blocked.addMemberLater.offline": {},
   "blocked.addMemberLater.serverUnreachable": {},
@@ -6941,6 +6957,11 @@ export const argumentSpecs = {
   "common.calendar.prevMonth": {},
   "common.calendar.timeLabel": {},
   "common.calendar.timeList": {},
+  "common.floatingGallery.formatBarLabel": {},
+  "common.floatingGallery.formatTriggerLabel": {},
+  "common.floatingGallery.pillsLabel": {},
+  "common.floatingGallery.summary": {},
+  "common.floatingGallery.title": {},
   "common.galleryTabs.attention": {},
   "common.galleryTabs.heading": {},
   "common.galleryTabs.hovered": {},
@@ -6991,7 +7012,6 @@ export const argumentSpecs = {
   "connect.phoneLinkCard.title": {},
   "connect.phoneSignIn.backHint": {},
   "connect.phoneSignIn.line": {},
-  "connect.phoneSignIn.otherWorkspace": {},
   "connect.phoneSignIn.requestAddress": {
     "address": "string"
   },
@@ -9881,11 +9901,6 @@ export const argumentSpecs = {
   "scheduled.dialog.errInvalid": {},
   "scheduled.dialog.errSoon": {},
   "scheduled.dialog.offline": {},
-  "scheduled.dialog.presetAria": {
-    "date": "string",
-    "label": "string",
-    "time": "string"
-  },
   "scheduled.dialog.preview": {
     "when": "string"
   },
@@ -9915,6 +9930,7 @@ export const argumentSpecs = {
     "name": "string"
   },
   "scheduled.edit.attachNote": {},
+  "scheduled.edit.changeTime": {},
   "scheduled.edit.commit": {},
   "scheduled.edit.title": {},
   "scheduled.empty.action": {},
@@ -11722,27 +11738,6 @@ export const argumentSpecs = {
   "timeline.memberPanel.elapsedMinutes": {
     "count": "number"
   },
-  "timeline.memberPanel.groupAgents": {
-    "count": "number"
-  },
-  "timeline.memberPanel.groupOffline": {
-    "count": "number"
-  },
-  "timeline.memberPanel.groupOnline": {
-    "count": "number"
-  },
-  "timeline.memberPanel.groupOtherAgents": {
-    "count": "number"
-  },
-  "timeline.memberPanel.groupPeople": {
-    "count": "number"
-  },
-  "timeline.memberPanel.groupSuspended": {
-    "count": "number"
-  },
-  "timeline.memberPanel.groupWorking": {
-    "count": "number"
-  },
   "timeline.memberPanel.headingAgents": {},
   "timeline.memberPanel.headingOffline": {},
   "timeline.memberPanel.headingOnline": {},
@@ -12148,6 +12143,7 @@ export const argumentSpecs = {
   "timeline.unread.newCount": {
     "count": "string"
   },
+  "timeline.unread.newLabel": {},
   "timeline.workHealth.dwell": {
     "minutes": "number"
   },
@@ -12442,6 +12438,15 @@ export interface MessageArgs {
   "activity.empty.mineHeadline": Record<string, never>;
   "activity.header.description": Record<string, never>;
   "activity.header.title": Record<string, never>;
+  "aiHub.cohosted.promptLaterNote": Record<string, never>;
+  "aiHub.tabs.agents": Record<string, never>;
+  "aiHub.tabs.external": Record<string, never>;
+  "aiHub.tabs.modelsAndKeys": Record<string, never>;
+  "aiHub.tabs.myTools": Record<string, never>;
+  "aiHub.tabs.navLabel": Record<string, never>;
+  "aiHub.tabs.overview": Record<string, never>;
+  "app.runtimeBadge.desktopTitle": Record<string, never>;
+  "app.runtimeBadge.webTitle": Record<string, never>;
   "app.shortcut.huddleMute": Record<string, never>;
   "app.shortcut.huddleToggle": Record<string, never>;
   "app.shortcut.moveUnreadChannel": Record<string, never>;
@@ -12973,7 +12978,6 @@ export interface MessageArgs {
   "auth.signIn.invalidCredentials": Record<string, never>;
   "auth.signIn.link": Record<string, never>;
   "auth.signIn.otherWorkspace": Record<string, never>;
-  "auth.signIn.passwordRetry": { reason: string };
   "auth.signIn.submit": Record<string, never>;
   "auth.signIn.submitting": Record<string, never>;
   "auth.signIn.suspended": Record<string, never>;
@@ -12983,6 +12987,7 @@ export interface MessageArgs {
   "auth.signIn.workspaceId": Record<string, never>;
   "auth.signIn.workspaceIdFormat": Record<string, never>;
   "auth.signIn.workspaceIdOnceNotice": Record<string, never>;
+  "auth.signIn.workspaceNameHint": { defaultHint: string };
   "auth.signIn.workspacePlaceholder": Record<string, never>;
   "blocked.addMemberLater.offline": Record<string, never>;
   "blocked.addMemberLater.serverUnreachable": Record<string, never>;
@@ -13690,6 +13695,11 @@ export interface MessageArgs {
   "common.calendar.prevMonth": Record<string, never>;
   "common.calendar.timeLabel": Record<string, never>;
   "common.calendar.timeList": Record<string, never>;
+  "common.floatingGallery.formatBarLabel": Record<string, never>;
+  "common.floatingGallery.formatTriggerLabel": Record<string, never>;
+  "common.floatingGallery.pillsLabel": Record<string, never>;
+  "common.floatingGallery.summary": Record<string, never>;
+  "common.floatingGallery.title": Record<string, never>;
   "common.galleryTabs.attention": Record<string, never>;
   "common.galleryTabs.heading": Record<string, never>;
   "common.galleryTabs.hovered": Record<string, never>;
@@ -13734,7 +13744,6 @@ export interface MessageArgs {
   "connect.phoneLinkCard.title": Record<string, never>;
   "connect.phoneSignIn.backHint": Record<string, never>;
   "connect.phoneSignIn.line": Record<string, never>;
-  "connect.phoneSignIn.otherWorkspace": Record<string, never>;
   "connect.phoneSignIn.requestAddress": { address: string };
   "connect.phoneSignIn.serverAddress": Record<string, never>;
   "connect.phoneSignIn.serverHint": Record<string, never>;
@@ -15937,7 +15946,6 @@ export interface MessageArgs {
   "scheduled.dialog.errInvalid": Record<string, never>;
   "scheduled.dialog.errSoon": Record<string, never>;
   "scheduled.dialog.offline": Record<string, never>;
-  "scheduled.dialog.presetAria": { date: string; label: string; time: string };
   "scheduled.dialog.preview": { when: string };
   "scheduled.dialog.quickPresets": Record<string, never>;
   "scheduled.dialog.saving": Record<string, never>;
@@ -15962,6 +15970,7 @@ export interface MessageArgs {
   "scheduled.disabled.unavailableReason": Record<string, never>;
   "scheduled.dm.conversationLabel": { josa: string; name: string };
   "scheduled.edit.attachNote": Record<string, never>;
+  "scheduled.edit.changeTime": Record<string, never>;
   "scheduled.edit.commit": Record<string, never>;
   "scheduled.edit.title": Record<string, never>;
   "scheduled.empty.action": Record<string, never>;
@@ -17196,13 +17205,6 @@ export interface MessageArgs {
   "timeline.memberPanel.elapsedDays": { count: number };
   "timeline.memberPanel.elapsedHours": { count: number };
   "timeline.memberPanel.elapsedMinutes": { count: number };
-  "timeline.memberPanel.groupAgents": { count: number };
-  "timeline.memberPanel.groupOffline": { count: number };
-  "timeline.memberPanel.groupOnline": { count: number };
-  "timeline.memberPanel.groupOtherAgents": { count: number };
-  "timeline.memberPanel.groupPeople": { count: number };
-  "timeline.memberPanel.groupSuspended": { count: number };
-  "timeline.memberPanel.groupWorking": { count: number };
   "timeline.memberPanel.headingAgents": Record<string, never>;
   "timeline.memberPanel.headingOffline": Record<string, never>;
   "timeline.memberPanel.headingOnline": Record<string, never>;
@@ -17431,6 +17433,7 @@ export interface MessageArgs {
   "timeline.unread.aboveCount": { count: string };
   "timeline.unread.jumpLatest": Record<string, never>;
   "timeline.unread.newCount": { count: string };
+  "timeline.unread.newLabel": Record<string, never>;
   "timeline.workHealth.dwell": { minutes: number };
   "timeline.workHealth.failedActivities": { count: number };
   "timeline.workHealth.quiet": { minutes: number };

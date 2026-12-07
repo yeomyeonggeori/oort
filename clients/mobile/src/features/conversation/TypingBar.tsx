@@ -31,6 +31,7 @@ import {
 } from '../../design/tokens';
 import {useReduceMotion} from '../../lib/useReduceMotion';
 import {RESPONDING_DOTS_WIDTH, RespondingDots} from '../agents/RespondingDots';
+import {CONV} from './convDesign';
 
 // =============================================================================
 // 「작성 중」 — 사람이 지금 무언가 치고 있다 (ADR-0149 · #6149 시안 1 P1 · P2).
@@ -76,6 +77,23 @@ const TYPING_PILL_BORDER = 1;
  */
 export function typingSlotHeight(fontScale: number): number {
   return lineScale.meta * Math.min(fontScale, BAR_CONTROL_MAX_SCALE);
+}
+
+/**
+ * 대화 화면의 목록 꼬리 높이(`Timeline` 의 `tailGap`, #6149 · #6506).
+ *
+ * 글자 배율 1 이하에서는 `CONV.conversationTail`(12pt) 그대로라 사람만 있는 대화의 마지막 행 → 입력 알약
+ * 간격이 20pt(12 + 8, 에이전트 대화 36pt)로 유지된다. 글자 크기를 키우면 맨 아래 바탕 없는 「작성 중」
+ * 글줄(`typingSlotHeight`)이 배율 상한 1.6까지 최대 9.6pt(16 → 25.6) 커지므로, 늘어난 몫만큼 꼬리도
+ * 함께 자라 맨 아래에 앉았을 때 어느 배율에서도 마지막 행(글 · 사진 · 카드)과 글줄의 겹침이 0 이 된다.
+ * 꼬리 높이는 글자 배율의 함수이지 작성 중 여부의 함수가 아니므로, 줄이 서고 져도 입력창 · 마지막 행의
+ * 자리 이동은 0pt 그대로다.
+ */
+export function conversationTailHeight(fontScale: number): number {
+  return (
+    CONV.conversationTail +
+    Math.max(0, typingSlotHeight(fontScale) - typingSlotHeight(1))
+  );
 }
 
 /**
@@ -237,6 +255,14 @@ function TypingGlassPill({
   );
 }
 
+/** 아직 잰 조각이 없을 때 쓰는 빈 사전. */
+const EMPTY_NATURAL: Readonly<Record<string, number>> = {};
+
+interface NaturalWidthCache {
+  scale: number;
+  widths: Readonly<Record<string, number>>;
+}
+
 /**
  * 목록 칸 아래 끝에 겹쳐 뜨는 「작성 중」 한 줄.
  *
@@ -255,32 +281,81 @@ export function TypingBar({
   scrolledUp?: boolean;
   testID?: string;
 }): React.JSX.Element | null {
-  const styles = useStyles(buildStyles);
   const reduceMotion = useReduceMotion();
   const {fontScale} = useWindowDimensions();
-  // 줄 폭과 거울이 잰 조각 폭(#5645). 둘 다 두 이름이 넘칠 때 이름 칸의 몫을 셈하는 데만 쓴다.
+  const effectiveScale = Math.min(fontScale, BAR_CONTROL_MAX_SCALE);
+  // 줄 폭과 거울이 잰 조각 폭(#5645 · #6560). 줄이 진(`parts === null`) 동안에도 간직해
+  // 같은 사람들이 다시 설 때 첫 프레임부터 같은 이름 칸 폭으로 선다(한두 프레임 튐 0).
+  // 글자 배율 상한 안의 배율이 바뀌면 예전 배율의 폭은 쓰지 않는다.
   const [lineWidth, setLineWidth] = useState(0);
-  const [natural, setNatural] = useState<Readonly<Record<string, number>>>({});
-  const active = parts !== null;
-  const wasActiveRef = useRef(false);
+  const [naturalCache, setNaturalCache] = useState<NaturalWidthCache>({
+    scale: effectiveScale,
+    widths: EMPTY_NATURAL,
+  });
+  const natural =
+    naturalCache.scale === effectiveScale ? naturalCache.widths : EMPTY_NATURAL;
+  if (parts === null) return null;
+  return (
+    <TypingBarContent
+      parts={parts}
+      scrolledUp={scrolledUp}
+      reduceMotion={reduceMotion}
+      fontScale={fontScale}
+      effectiveScale={effectiveScale}
+      lineWidth={lineWidth}
+      onLineWidth={setLineWidth}
+      natural={natural}
+      onNaturalCache={setNaturalCache}
+      testID={testID}
+    />
+  );
+}
+
+/**
+ * 실제 그려지는 「작성 중」 줄 본문(#6506).
+ *
+ * 아무도 치지 않으면 언마운트되고 다시 설 때 새로 마운트되므로, 처음 설 때와 다시 설 때 모두
+ * 첫 그림부터 시작 자리(`translateY = TYPING_BAND_ENTER_OFFSET`, 동작 줄이기에서는 `0`)로 선다 —
+ * `useEffect` 안에서 0 → 시작 자리 → 0 으로 한 프레임 튀지 않는다.
+ */
+function TypingBarContent({
+  parts,
+  scrolledUp,
+  reduceMotion,
+  fontScale,
+  effectiveScale,
+  lineWidth,
+  onLineWidth,
+  natural,
+  onNaturalCache,
+  testID,
+}: {
+  parts: TypingLineParts;
+  scrolledUp: boolean;
+  reduceMotion: boolean;
+  fontScale: number;
+  effectiveScale: number;
+  lineWidth: number;
+  onLineWidth: React.Dispatch<React.SetStateAction<number>>;
+  natural: Readonly<Record<string, number>>;
+  onNaturalCache: React.Dispatch<React.SetStateAction<NaturalWidthCache>>;
+  testID: string;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
   const translateY = useRef(
-    new Animated.Value(active && !reduceMotion ? TYPING_BAND_ENTER_OFFSET : 0),
+    new Animated.Value(reduceMotion ? 0 : TYPING_BAND_ENTER_OFFSET),
   ).current;
+  const enteredRef = useRef(false);
 
   useEffect(() => {
-    const entered = active && !wasActiveRef.current;
-    wasActiveRef.current = active;
-    if (!active) {
+    if (reduceMotion) {
+      enteredRef.current = true;
       translateY.stopAnimation();
       translateY.setValue(0);
       return;
     }
-    if (!entered) return;
-    if (reduceMotion) {
-      translateY.setValue(0);
-      return;
-    }
-    translateY.setValue(TYPING_BAND_ENTER_OFFSET);
+    if (enteredRef.current) return;
+    enteredRef.current = true;
     const anim = Animated.timing(translateY, {
       toValue: 0,
       duration: TYPING_BAND_ENTER_MS,
@@ -289,9 +364,7 @@ export function TypingBar({
     });
     anim.start();
     return () => anim.stop();
-  }, [active, reduceMotion, translateY]);
-
-  if (parts === null) return null;
+  }, [reduceMotion, translateY]);
 
   const cells = typingLeadCells(parts.lead);
   const tailText = parts.tail;
@@ -307,19 +380,23 @@ export function TypingBar({
     : null;
   const onLine = (event: LayoutChangeEvent): void => {
     const next = event.nativeEvent.layout.width;
-    setLineWidth(previous => (previous === next ? previous : next));
+    onLineWidth(previous => (previous === next ? previous : next));
   };
   // 잰 폭을 기억한다. 지금 줄에 있는 조각만 남겨 기억이 쌓이지 않는다(이름이 바뀌면 바뀐 조각만 다시 잰다).
   const remember = (key: string, width: number): void =>
-    setNatural(previous => {
-      if (previous[key] === width) return previous;
+    onNaturalCache(previous => {
+      const prevWidths =
+        previous.scale === effectiveScale ? previous.widths : EMPTY_NATURAL;
+      if (previous.scale === effectiveScale && prevWidths[key] === width) {
+        return previous;
+      }
       const next: Record<string, number> = {[key]: width};
       for (const kept of [...keys, tailKey]) {
-        if (kept !== key && previous[kept] !== undefined) {
-          next[kept] = previous[kept];
+        if (kept !== key && prevWidths[kept] !== undefined) {
+          next[kept] = prevWidths[kept];
         }
       }
-      return next;
+      return {scale: effectiveScale, widths: next};
     });
   const nameCellTestID = `${testID}-name`;
   const height = scrolledUp

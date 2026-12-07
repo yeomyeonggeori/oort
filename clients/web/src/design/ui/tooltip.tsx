@@ -46,6 +46,16 @@ export type TooltipAlign = "center" | "end";
 interface TooltipProps {
   /** 비었거나(`undefined`·`""`) 없으면 툴팁은 뜨지 않고 감싸개만 남는다(이유가 있을 때만 이름이 있는 단추: 막힘 사유 등). */
   label: string | undefined;
+  /**
+   * 이름 옆에 붙는 자판 단축키 칩(예: `["⌘", "B"]`, #6505 시안 7 D2).
+   * 툴팁 전체가 시각 보조(`aria-hidden="true"`)라 칩이 붙어도 트리거 단추의 접근 이름(`aria-label`)은 달라지지 않는다.
+   */
+  shortcut?: readonly string[];
+  /**
+   * 툴팁 가로 상한(#6586, 시안 7 D6 답 가). `"reason"`은 면(`--muted-soft`)을 그대로 둔 채 폭 228 안에서
+   * 어절(`keep-all`)로 줄바꿈해 긴 막힌 까닭이 한 줄로 판 가장자리까지 뻗지 않게 한다.
+   */
+  maxWidth?: "reason";
   side?: TooltipSide;
   align?: TooltipAlign;
   /**
@@ -87,6 +97,8 @@ function isKeyboardFocus(target: EventTarget): boolean {
 
 export function Tooltip({
   label,
+  shortcut,
+  maxWidth,
   side = "top",
   align = "center",
   portal = false,
@@ -96,6 +108,8 @@ export function Tooltip({
   children,
 }: TooltipProps) {
   const enabled = label !== undefined && label !== "";
+  const hasShortcut = shortcut !== undefined && shortcut.length > 0;
+  const shortcutKey = hasShortcut ? shortcut.join("\u0000") : "";
   const [open, setOpen] = React.useState(defaultOpen && enabled);
   // 초점이 나가며 닫힌 툴팁이 숨긴 채 남아 있는 한 박자(머리말 「보이는 닫힘은 즉시다」). 보이는지는 `open`만 정한다.
   const [leaving, setLeaving] = React.useState(false);
@@ -150,7 +164,7 @@ export function Tooltip({
     };
     document.addEventListener("scroll", onScroll, true);
     return () => document.removeEventListener("scroll", onScroll, true);
-  }, [open, label, align, side, portal]);
+  }, [open, label, shortcutKey, maxWidth, align, side, portal]);
 
   const clear = React.useCallback(() => {
     if (timer.current !== null) {
@@ -198,13 +212,38 @@ export function Tooltip({
         data-tooltip-leaving={open ? undefined : ""}
         data-side={side}
         data-fixed={fixed ? "" : undefined}
+        data-max-width={maxWidth}
         className={
           fixed
-            ? cn("tooltip-surface text-meta", portal ? "layer-overlay-surface" : "layer-content-float", TOOLTIP_MOTION)
-            : cn(TOOLTIP_CLASS, TOOLTIP_SIDE_CLASS[side], TOOLTIP_MOTION, align === "end" && TOOLTIP_END_CLASS)
+            ? cn(
+                "tooltip-surface text-meta",
+                hasShortcut && "inline-flex items-center gap-2",
+                portal ? "layer-overlay-surface" : "layer-content-float",
+                TOOLTIP_MOTION
+              )
+            : cn(
+                TOOLTIP_CLASS,
+                hasShortcut && "inline-flex items-center gap-2",
+                TOOLTIP_SIDE_CLASS[side],
+                TOOLTIP_MOTION,
+                align === "end" && TOOLTIP_END_CLASS
+              )
         }
       >
-        {label}
+        {hasShortcut ? (
+          <>
+            <span>{label}</span>
+            <span className="inline-flex items-center gap-1" data-tooltip-shortcut="">
+              {shortcut.map((keycap, index) => (
+                <kbd key={`${keycap}-${index}`} className="tooltip-keycap">
+                  {keycap}
+                </kbd>
+              ))}
+            </span>
+          </>
+        ) : (
+          label
+        )}
       </span>
     );
     return fixed ? createPortal(tip, document.body) : tip;

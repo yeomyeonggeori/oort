@@ -2,6 +2,60 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "aiHub.cohosted.promptLaterNote": [
+    {
+      "type": 0,
+      "value": "若要稍後連線，可在 AI 畫面的「概覽」或「模型與金鑰」中連線。"
+    }
+  ],
+  "aiHub.tabs.agents": [
+    {
+      "type": 0,
+      "value": "代理"
+    }
+  ],
+  "aiHub.tabs.external": [
+    {
+      "type": 0,
+      "value": "外部連線"
+    }
+  ],
+  "aiHub.tabs.modelsAndKeys": [
+    {
+      "type": 0,
+      "value": "模型與金鑰"
+    }
+  ],
+  "aiHub.tabs.myTools": [
+    {
+      "type": 0,
+      "value": "我的工具"
+    }
+  ],
+  "aiHub.tabs.navLabel": [
+    {
+      "type": 0,
+      "value": "AI 分區"
+    }
+  ],
+  "aiHub.tabs.overview": [
+    {
+      "type": 0,
+      "value": "概覽"
+    }
+  ],
+  "app.runtimeBadge.desktopTitle": [
+    {
+      "type": 0,
+      "value": "正在 oort 桌面應用程式（Tauri 外殼）中執行"
+    }
+  ],
+  "app.runtimeBadge.webTitle": [
+    {
+      "type": 0,
+      "value": "正在瀏覽器分頁中執行"
+    }
+  ],
   "app.shortcut.huddleMute": [
     {
       "type": 0,
@@ -85,16 +139,28 @@ export const catalog: MessageCatalog = {
       "value": " 個快捷鍵"
     }
   ],
+  "auth.field.optionalMarker": [
+    {
+      "type": 0,
+      "value": "（選填）"
+    }
+  ],
   "auth.signIn.defaultWorkspaceHint": [
     {
       "type": 0,
-      "value": "輸入工作區名稱或 ID。留空將連線至預設工作區。"
+      "value": "留空將進入此伺服器的預設工作區。"
     }
   ],
   "auth.signIn.invalidCredentials": [
     {
       "type": 0,
       "value": "電子郵件、密碼或工作區不相符。"
+    }
+  ],
+  "auth.signIn.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "登入其他工作區"
     }
   ],
   "auth.signIn.tooManyAttempts": [
@@ -106,13 +172,23 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceId": [
     {
       "type": 0,
-      "value": "工作區名稱或 ID"
+      "value": "工作區"
     }
   ],
   "auth.signIn.workspaceIdFormat": [
     {
       "type": 0,
       "value": "這不是有效的工作區名稱或 ID 格式。留空將連線至預設工作區。"
+    }
+  ],
+  "auth.signIn.workspaceNameHint": [
+    {
+      "type": 0,
+      "value": "建立時設定的英文名稱。"
+    },
+    {
+      "type": 1,
+      "value": "defaultHint"
     }
   ],
   "auth.signIn.workspacePlaceholder": [
@@ -1072,6 +1148,36 @@ export const catalog: MessageCatalog = {
       "value": "時間清單"
     }
   ],
+  "common.floatingGallery.formatBarLabel": [
+    {
+      "type": 0,
+      "value": "選取文字格式列與提示快捷鍵晶片"
+    }
+  ],
+  "common.floatingGallery.formatTriggerLabel": [
+    {
+      "type": 0,
+      "value": "工具列格式按鈕"
+    }
+  ],
+  "common.floatingGallery.pillsLabel": [
+    {
+      "type": 0,
+      "value": "頂部與底部跳轉膠囊"
+    }
+  ],
+  "common.floatingGallery.summary": [
+    {
+      "type": 0,
+      "value": "跳轉膠囊與格式列和列工具列共用半透明膠囊材質與細邊框，提示可在名稱旁顯示快捷鍵晶片。"
+    }
+  ],
+  "common.floatingGallery.title": [
+    {
+      "type": 0,
+      "value": "浮層表面 (膠囊 · 格式列 · 提示快捷鍵晶片)"
+    }
+  ],
   "common.galleryTabs.attention": [
     {
       "type": 0,
@@ -1160,12 +1266,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "需要查看"
-    }
-  ],
-  "connect.phoneSignIn.otherWorkspace": [
-    {
-      "type": 0,
-      "value": "其他工作區"
     }
   ],
   "directory.lifecycle.suspendHint": [
@@ -2478,28 +2578,6 @@ export const catalog: MessageCatalog = {
       "value": " 排程訊息操作"
     }
   ],
-  "scheduled.dialog.presetAria": [
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": " "
-    },
-    {
-      "type": 1,
-      "value": "time"
-    },
-    {
-      "type": 0,
-      "value": "，"
-    },
-    {
-      "type": 1,
-      "value": "date"
-    }
-  ],
   "scheduled.dialog.preview": [
     {
       "type": 0,
@@ -2518,6 +2596,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "快速時間"
+    }
+  ],
+  "scheduled.edit.changeTime": [
+    {
+      "type": 0,
+      "value": "變更時間"
     }
   ],
   "scheduled.list.soon": [
@@ -2670,42 +2754,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "date"
-    }
-  ],
-  "scheduled.time.clock12": [
-    {
-      "type": 5,
-      "value": "meridiem",
-      "options": {
-        "am": {
-          "value": [
-            {
-              "type": 0,
-              "value": "上午"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "下午"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "type": 1,
-      "value": "hour"
-    },
-    {
-      "type": 0,
-      "value": ":"
-    },
-    {
-      "type": 1,
-      "value": "minute"
     }
   ],
   "scheduled.time.dateShort": [
@@ -3471,6 +3519,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "處理中"
+    }
+  ],
+  "timeline.unread.newLabel": [
+    {
+      "type": 0,
+      "value": "新訊息"
     }
   ]
 };

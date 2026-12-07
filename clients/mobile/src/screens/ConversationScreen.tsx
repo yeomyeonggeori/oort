@@ -54,6 +54,7 @@ import {
   Keyboard,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
   type LayoutChangeEvent,
   type AppStateStatus,
@@ -122,6 +123,7 @@ import {
 import {channelDraftKey, seedDraft} from '../features/conversation/drafts';
 import {conversationFloor} from '../features/conversation/bubble';
 import {CONV} from '../features/conversation/convDesign';
+import {conversationTailHeight} from '../features/conversation/TypingBar';
 import {TypingLiveBar} from '../features/conversation/TypingLiveBar';
 import {
   markTyping,
@@ -2331,6 +2333,8 @@ export default function ConversationScreen({
   const railReserved = isRailReserved({dmAgent, directory, channelId});
   // 대화 틀(목록·컴포저) 위에 불투명한 면이 덮고 있는가 — 결과 목록 면(#5364)이나 스레드 판(#5544). 덮여 있는 동안 틀은 화면 낭독에서 뺀다(아래 `conversation-layout-wrap`).
   const layoutCovered = convSearch.listOpen || thread !== null;
+  const {fontScale} = useWindowDimensions();
+  const tailGap = conversationTailHeight(fontScale);
   // 「작성 중」 띠(#6149): 입력 도크에서 빼 목록 칸 아래 끝에 겹쳐 띄운다.
   // `useMemo` 로 참조를 고정해 `Timeline` 의 memo 가 풀리지 않게 한다(RN-P2a).
   const typingOverlay = useMemo(
@@ -2468,9 +2472,9 @@ export default function ConversationScreen({
               onJumpMissed={onJumpMissed}
               onJumpLanded={clearJumpNotice}
               onReaderTookList={onReaderTookList}
-              // 목록 꼬리는 12 이다(#6149): 「작성 중」 줄을 도크에서 빼 목록 칸 아래 끝에 겹쳐 띄우고,
-              // 빈 띠 12pt 를 목록 꼬리로 돌려 마지막 행 → 알약 간격(20pt · 에이전트 대화 36pt)을 지킨다.
-              tailGap={CONV.conversationTail}
+              // 목록 꼬리는 배율 1에서 12이고 큰 글자에서는 늘어난 「작성 중」 글줄만큼 자란다(#6149 · #6506).
+              // 빈 띠 12pt 를 목록 꼬리로 돌려 1x 간격(20pt · 에이전트 36pt)을 지키고, 맨 아래에 앉았을 때 큰 글자에서도 마지막 행과 겹침 0 이다.
+              tailGap={tailGap}
               headerContent={topNotice}
               bottomOverlay={typingOverlay}
               contentTopInset={headerInset + topBandClearance}

@@ -2,6 +2,60 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "aiHub.cohosted.promptLaterNote": [
+    {
+      "type": 0,
+      "value": "Vous pourrez le connecter plus tard depuis Aperçu ou Modèles et clés dans AI."
+    }
+  ],
+  "aiHub.tabs.agents": [
+    {
+      "type": 0,
+      "value": "Agents"
+    }
+  ],
+  "aiHub.tabs.external": [
+    {
+      "type": 0,
+      "value": "Connexions externes"
+    }
+  ],
+  "aiHub.tabs.modelsAndKeys": [
+    {
+      "type": 0,
+      "value": "Modèles et clés"
+    }
+  ],
+  "aiHub.tabs.myTools": [
+    {
+      "type": 0,
+      "value": "Mes outils"
+    }
+  ],
+  "aiHub.tabs.navLabel": [
+    {
+      "type": 0,
+      "value": "Sections AI"
+    }
+  ],
+  "aiHub.tabs.overview": [
+    {
+      "type": 0,
+      "value": "Aperçu"
+    }
+  ],
+  "app.runtimeBadge.desktopTitle": [
+    {
+      "type": 0,
+      "value": "Exécuté dans l'application de bureau oort (shell Tauri)"
+    }
+  ],
+  "app.runtimeBadge.webTitle": [
+    {
+      "type": 0,
+      "value": "Exécuté dans un onglet du navigateur"
+    }
+  ],
   "app.shortcut.huddleMute": [
     {
       "type": 0,
@@ -106,16 +160,28 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "auth.field.optionalMarker": [
+    {
+      "type": 0,
+      "value": " (facultatif)"
+    }
+  ],
   "auth.signIn.defaultWorkspaceHint": [
     {
       "type": 0,
-      "value": "Saisissez le nom ou l'identifiant de l'espace de travail. Laissez vide pour vous connecter à l'espace par défaut."
+      "value": "Laissez vide pour accéder à l'espace de travail par défaut de ce serveur."
     }
   ],
   "auth.signIn.invalidCredentials": [
     {
       "type": 0,
       "value": "L'adresse e-mail, le mot de passe ou l'espace de travail ne correspond pas."
+    }
+  ],
+  "auth.signIn.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "Se connecter à un autre espace de travail"
     }
   ],
   "auth.signIn.tooManyAttempts": [
@@ -127,13 +193,23 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceId": [
     {
       "type": 0,
-      "value": "Nom ou identifiant de l'espace de travail"
+      "value": "Espace de travail"
     }
   ],
   "auth.signIn.workspaceIdFormat": [
     {
       "type": 0,
       "value": "Ce n'est pas un nom ni un identifiant d'espace de travail valide. Laissez vide pour vous connecter à l'espace par défaut."
+    }
+  ],
+  "auth.signIn.workspaceNameHint": [
+    {
+      "type": 0,
+      "value": "C'est le nom en anglais défini lors de sa création. "
+    },
+    {
+      "type": 1,
+      "value": "defaultHint"
     }
   ],
   "auth.signIn.workspacePlaceholder": [
@@ -1164,6 +1240,36 @@ export const catalog: MessageCatalog = {
       "value": "Liste des heures"
     }
   ],
+  "common.floatingGallery.formatBarLabel": [
+    {
+      "type": 0,
+      "value": "Barre de format de sélection et puces de raccourci"
+    }
+  ],
+  "common.floatingGallery.formatTriggerLabel": [
+    {
+      "type": 0,
+      "value": "Bouton de formatage de la barre d'outils"
+    }
+  ],
+  "common.floatingGallery.pillsLabel": [
+    {
+      "type": 0,
+      "value": "Pilules de saut haut et bas"
+    }
+  ],
+  "common.floatingGallery.summary": [
+    {
+      "type": 0,
+      "value": "Les pilules de saut et la barre de format partagent la surface translucide et la bordure fine de la barre de ligne, et les infobulles peuvent afficher des puces de raccourci à côté du libellé."
+    }
+  ],
+  "common.floatingGallery.title": [
+    {
+      "type": 0,
+      "value": "Surfaces flottantes (pilule · barre de format · puces de raccourci)"
+    }
+  ],
   "common.galleryTabs.attention": [
     {
       "type": 0,
@@ -1252,12 +1358,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "À vérifier"
-    }
-  ],
-  "connect.phoneSignIn.otherWorkspace": [
-    {
-      "type": 0,
-      "value": "Autre espace de travail"
     }
   ],
   "directory.lifecycle.suspendHint": [
@@ -2603,28 +2703,6 @@ export const catalog: MessageCatalog = {
       "value": "when"
     }
   ],
-  "scheduled.dialog.presetAria": [
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": " "
-    },
-    {
-      "type": 1,
-      "value": "time"
-    },
-    {
-      "type": 0,
-      "value": ", "
-    },
-    {
-      "type": 1,
-      "value": "date"
-    }
-  ],
   "scheduled.dialog.preview": [
     {
       "type": 0,
@@ -2639,6 +2717,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Horaires rapides"
+    }
+  ],
+  "scheduled.edit.changeTime": [
+    {
+      "type": 0,
+      "value": "Modifier l'heure"
     }
   ],
   "scheduled.list.soon": [
@@ -2775,46 +2859,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "date"
-    }
-  ],
-  "scheduled.time.clock12": [
-    {
-      "type": 1,
-      "value": "hour"
-    },
-    {
-      "type": 0,
-      "value": ":"
-    },
-    {
-      "type": 1,
-      "value": "minute"
-    },
-    {
-      "type": 0,
-      "value": " "
-    },
-    {
-      "type": 5,
-      "value": "meridiem",
-      "options": {
-        "am": {
-          "value": [
-            {
-              "type": 0,
-              "value": "matin"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "après-midi"
-            }
-          ]
-        }
-      }
     }
   ],
   "scheduled.time.dateShort": [
@@ -3576,6 +3620,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "En cours"
+    }
+  ],
+  "timeline.unread.newLabel": [
+    {
+      "type": 0,
+      "value": "Nouveaux messages"
     }
   ]
 };

@@ -68,6 +68,60 @@ export const catalog: MessageCatalog = {
       "value": "활동"
     }
   ],
+  "aiHub.cohosted.promptLaterNote": [
+    {
+      "type": 0,
+      "value": "나중에 하려면 AI 화면의 개요나 「모델과 키」에서 연결할 수 있어요."
+    }
+  ],
+  "aiHub.tabs.agents": [
+    {
+      "type": 0,
+      "value": "에이전트"
+    }
+  ],
+  "aiHub.tabs.external": [
+    {
+      "type": 0,
+      "value": "외부 연결"
+    }
+  ],
+  "aiHub.tabs.modelsAndKeys": [
+    {
+      "type": 0,
+      "value": "모델과 키"
+    }
+  ],
+  "aiHub.tabs.myTools": [
+    {
+      "type": 0,
+      "value": "내 도구"
+    }
+  ],
+  "aiHub.tabs.navLabel": [
+    {
+      "type": 0,
+      "value": "AI 구획"
+    }
+  ],
+  "aiHub.tabs.overview": [
+    {
+      "type": 0,
+      "value": "개요"
+    }
+  ],
+  "app.runtimeBadge.desktopTitle": [
+    {
+      "type": 0,
+      "value": "oort 데스크탑 앱(Tauri 셸)에서 실행 중"
+    }
+  ],
+  "app.runtimeBadge.webTitle": [
+    {
+      "type": 0,
+      "value": "브라우저 탭에서 실행 중"
+    }
+  ],
   "app.shortcut.huddleMute": [
     {
       "type": 0,
@@ -4076,7 +4130,7 @@ export const catalog: MessageCatalog = {
   "auth.signIn.defaultWorkspaceHint": [
     {
       "type": 0,
-      "value": "워크스페이스 이름 또는 ID를 넣어요. 비워 두면 기본 워크스페이스로 연결해요."
+      "value": "비워 두면 이 서버의 기본 워크스페이스로 들어가요."
     }
   ],
   "auth.signIn.invalidCredentials": [
@@ -4095,16 +4149,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "다른 워크스페이스로 로그인"
-    }
-  ],
-  "auth.signIn.passwordRetry": [
-    {
-      "type": 1,
-      "value": "reason"
-    },
-    {
-      "type": 0,
-      "value": " 비밀번호를 다시 넣고 들어가기를 누르세요."
     }
   ],
   "auth.signIn.submit": [
@@ -4162,7 +4206,7 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceId": [
     {
       "type": 0,
-      "value": "워크스페이스 이름 또는 ID"
+      "value": "워크스페이스"
     }
   ],
   "auth.signIn.workspaceIdFormat": [
@@ -4175,6 +4219,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이 화면을 벗어나면 ID를 다시 볼 수 없으니 지금 복사해 두세요."
+    }
+  ],
+  "auth.signIn.workspaceNameHint": [
+    {
+      "type": 0,
+      "value": "만들 때 정한 영문 이름이에요. "
+    },
+    {
+      "type": 1,
+      "value": "defaultHint"
     }
   ],
   "auth.signIn.workspacePlaceholder": [
@@ -9357,6 +9411,36 @@ export const catalog: MessageCatalog = {
       "value": "시각 목록"
     }
   ],
+  "common.floatingGallery.formatBarLabel": [
+    {
+      "type": 0,
+      "value": "고른 글 서식 막대와 툴팁 자판 칩"
+    }
+  ],
+  "common.floatingGallery.formatTriggerLabel": [
+    {
+      "type": 0,
+      "value": "도구 줄 서식 단추"
+    }
+  ],
+  "common.floatingGallery.pillsLabel": [
+    {
+      "type": 0,
+      "value": "위 · 아래 이동 알약"
+    }
+  ],
+  "common.floatingGallery.summary": [
+    {
+      "type": 0,
+      "value": "알약과 서식 막대는 줄 도구 막대와 같은 반투명 알약 재료와 옅은 테두리를 쓰고, 툴팁은 이름 옆에 자판 칩을 붙여 보여 줘요."
+    }
+  ],
+  "common.floatingGallery.title": [
+    {
+      "type": 0,
+      "value": "떠 있는 것 (알약 · 서식 막대 · 툴팁 자판 칩)"
+    }
+  ],
   "common.galleryTabs.attention": [
     {
       "type": 0,
@@ -9632,12 +9716,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "팀 서버 주소로 로그인해요."
-    }
-  ],
-  "connect.phoneSignIn.otherWorkspace": [
-    {
-      "type": 0,
-      "value": "다른 워크스페이스"
     }
   ],
   "connect.phoneSignIn.requestAddress": [
@@ -25875,28 +25953,6 @@ export const catalog: MessageCatalog = {
       "value": "연결이 없어서 지금은 할 수 없어요. 연결되면 다시 눌러 주세요."
     }
   ],
-  "scheduled.dialog.presetAria": [
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": " "
-    },
-    {
-      "type": 1,
-      "value": "time"
-    },
-    {
-      "type": 0,
-      "value": ", "
-    },
-    {
-      "type": 1,
-      "value": "date"
-    }
-  ],
   "scheduled.dialog.preview": [
     {
       "type": 1,
@@ -26069,6 +26125,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "첨부는 바꿀 수 없어요. 바꾸려면 지우고 다시 예약해 주세요."
+    }
+  ],
+  "scheduled.edit.changeTime": [
+    {
+      "type": 0,
+      "value": "시각 바꾸기"
     }
   ],
   "scheduled.edit.commit": [
@@ -35763,83 +35825,6 @@ export const catalog: MessageCatalog = {
       "value": "분째"
     }
   ],
-  "timeline.memberPanel.groupAgents": [
-    {
-      "type": 0,
-      "value": "에이전트 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupOffline": [
-    {
-      "type": 0,
-      "value": "오프라인 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupOnline": [
-    {
-      "type": 0,
-      "value": "온라인 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupOtherAgents": [
-    {
-      "type": 0,
-      "value": "그 밖의 에이전트 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupPeople": [
-    {
-      "type": 0,
-      "value": "접속 확인 안 됨 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupSuspended": [
-    {
-      "type": 0,
-      "value": "이용 정지됨 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupWorking": [
-    {
-      "type": 0,
-      "value": "일하는 에이전트 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
   "timeline.memberPanel.headingAgents": [
     {
       "type": 0,
@@ -37816,6 +37801,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "개 보기"
+    }
+  ],
+  "timeline.unread.newLabel": [
+    {
+      "type": 0,
+      "value": "새 메시지"
     }
   ],
   "timeline.workHealth.dwell": [

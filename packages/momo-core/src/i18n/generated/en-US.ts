@@ -68,6 +68,60 @@ export const catalog: MessageCatalog = {
       "value": "Activity"
     }
   ],
+  "aiHub.cohosted.promptLaterNote": [
+    {
+      "type": 0,
+      "value": "You can connect later from Overview or Models and keys in AI."
+    }
+  ],
+  "aiHub.tabs.agents": [
+    {
+      "type": 0,
+      "value": "Agents"
+    }
+  ],
+  "aiHub.tabs.external": [
+    {
+      "type": 0,
+      "value": "External connections"
+    }
+  ],
+  "aiHub.tabs.modelsAndKeys": [
+    {
+      "type": 0,
+      "value": "Models and keys"
+    }
+  ],
+  "aiHub.tabs.myTools": [
+    {
+      "type": 0,
+      "value": "My tools"
+    }
+  ],
+  "aiHub.tabs.navLabel": [
+    {
+      "type": 0,
+      "value": "AI sections"
+    }
+  ],
+  "aiHub.tabs.overview": [
+    {
+      "type": 0,
+      "value": "Overview"
+    }
+  ],
+  "app.runtimeBadge.desktopTitle": [
+    {
+      "type": 0,
+      "value": "Running in the oort desktop app (Tauri shell)"
+    }
+  ],
+  "app.runtimeBadge.webTitle": [
+    {
+      "type": 0,
+      "value": "Running in a browser tab"
+    }
+  ],
   "app.shortcut.huddleMute": [
     {
       "type": 0,
@@ -4590,7 +4644,7 @@ export const catalog: MessageCatalog = {
   "auth.signIn.defaultWorkspaceHint": [
     {
       "type": 0,
-      "value": "Enter a workspace name or ID. Leave this blank to connect to the default workspace."
+      "value": "Leave this blank to sign in to this server's default workspace."
     }
   ],
   "auth.signIn.invalidCredentials": [
@@ -4609,16 +4663,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Sign in to another workspace"
-    }
-  ],
-  "auth.signIn.passwordRetry": [
-    {
-      "type": 1,
-      "value": "reason"
-    },
-    {
-      "type": 0,
-      "value": " Enter your password again and select Sign in."
     }
   ],
   "auth.signIn.submit": [
@@ -4676,7 +4720,7 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceId": [
     {
       "type": 0,
-      "value": "Workspace name or ID"
+      "value": "Workspace"
     }
   ],
   "auth.signIn.workspaceIdFormat": [
@@ -4689,6 +4733,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Copy the ID now. You won't be able to see it again after leaving this screen."
+    }
+  ],
+  "auth.signIn.workspaceNameHint": [
+    {
+      "type": 0,
+      "value": "The English name set when creating it. "
+    },
+    {
+      "type": 1,
+      "value": "defaultHint"
     }
   ],
   "auth.signIn.workspacePlaceholder": [
@@ -10657,6 +10711,36 @@ export const catalog: MessageCatalog = {
       "value": "Time options"
     }
   ],
+  "common.floatingGallery.formatBarLabel": [
+    {
+      "type": 0,
+      "value": "Selection format bar and tooltip shortcut chips"
+    }
+  ],
+  "common.floatingGallery.formatTriggerLabel": [
+    {
+      "type": 0,
+      "value": "Toolbar formatting button"
+    }
+  ],
+  "common.floatingGallery.pillsLabel": [
+    {
+      "type": 0,
+      "value": "Top and bottom jump pills"
+    }
+  ],
+  "common.floatingGallery.summary": [
+    {
+      "type": 0,
+      "value": "Jump pills and the selection format bar share the translucent pill material and hairline border of the row toolbar, and tooltips can display keyboard shortcut chips next to the label."
+    }
+  ],
+  "common.floatingGallery.title": [
+    {
+      "type": 0,
+      "value": "Floating surfaces (pill · format bar · tooltip shortcut chips)"
+    }
+  ],
   "common.galleryTabs.attention": [
     {
       "type": 0,
@@ -10957,12 +11041,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Sign in with your team’s server address."
-    }
-  ],
-  "connect.phoneSignIn.otherWorkspace": [
-    {
-      "type": 0,
-      "value": "Another workspace"
     }
   ],
   "connect.phoneSignIn.requestAddress": [
@@ -28156,28 +28234,6 @@ export const catalog: MessageCatalog = {
       "value": "You're offline, so this isn't available right now. Try again once you're connected."
     }
   ],
-  "scheduled.dialog.presetAria": [
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": " "
-    },
-    {
-      "type": 1,
-      "value": "time"
-    },
-    {
-      "type": 0,
-      "value": ", "
-    },
-    {
-      "type": 1,
-      "value": "date"
-    }
-  ],
   "scheduled.dialog.preview": [
     {
       "type": 0,
@@ -28340,6 +28396,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Attachments can't be changed. To change them, delete this and schedule it again."
+    }
+  ],
+  "scheduled.edit.changeTime": [
+    {
+      "type": 0,
+      "value": "Change time"
     }
   ],
   "scheduled.edit.commit": [
@@ -38644,83 +38706,6 @@ export const catalog: MessageCatalog = {
       "value": " min"
     }
   ],
-  "timeline.memberPanel.groupAgents": [
-    {
-      "type": 0,
-      "value": "Agents "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupOffline": [
-    {
-      "type": 0,
-      "value": "Offline "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupOnline": [
-    {
-      "type": 0,
-      "value": "Online "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupOtherAgents": [
-    {
-      "type": 0,
-      "value": "Other agents "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupPeople": [
-    {
-      "type": 0,
-      "value": "Presence unknown "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupSuspended": [
-    {
-      "type": 0,
-      "value": "Access suspended "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupWorking": [
-    {
-      "type": 0,
-      "value": "Working agents "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
   "timeline.memberPanel.headingAgents": [
     {
       "type": 0,
@@ -41146,6 +41131,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " new messages"
+    }
+  ],
+  "timeline.unread.newLabel": [
+    {
+      "type": 0,
+      "value": "New messages"
     }
   ],
   "timeline.workHealth.dwell": [

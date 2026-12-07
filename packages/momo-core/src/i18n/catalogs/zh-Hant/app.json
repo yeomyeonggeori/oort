@@ -1,6 +1,8 @@
 {
   "app.shortcutHelp.empty": "沒有符合的快捷鍵",
   "app.shortcutHelp.resultCount": "{count, number} 個快捷鍵",
+  "app.runtimeBadge.desktopTitle": "正在 oort 桌面應用程式（Tauri 外殼）中執行",
+  "app.runtimeBadge.webTitle": "正在瀏覽器分頁中執行",
   "app.shortcut.openQuickSwitcher": "開啟搜尋與前往",
   "app.shortcut.openNewDm": "發起新私訊",
   "app.shortcut.openSettings": "開啟設定",

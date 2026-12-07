@@ -76,23 +76,23 @@
 ### 1.1 컴포넌트 지정
 | 자리 | 쓰는 것 | 근거 |
 |---|---|---|
-| 보내기 + 예약 단추 | 기존 보내기(`Composer.tsx:1230-1246`: `size="icon"` 34px 원, `SendHorizontal`, `disabled={!canSend}`)는 **그대로**. 오른쪽에 같은 잉크 채움의 ▾ 반쪽(`ChevronDown` 16px, 폭 24 · 높이 34, 600px 미만에서는 `tap-target`으로 44까지, `tokens.css`)을 붙여 알약 하나로 보이게 한다. 두 반쪽 사이는 1px 틈(`gap-px`), 바깥 모서리만 `rounded-full` | 버튼은 채움 알약(ADR-0189 D6). 스페이싱은 {4,8,12,16,24,32}와 1px 헤어라인뿐. 보내기 반쪽은 기존대로 `disabled`이고 ▾ 반쪽만 `aria-disabled`(이유를 읽혀 주려고) |
-| 메뉴 | `DropdownMenu`(`@/design/ui/dropdown-menu`), `side="top"` `align="end"` | 스킬 §1: 프리미티브 먼저 |
+| 보내기 + 예약 단추 | 공용 `ComposerSend`(`ComposerCard.tsx`, 채널·스레드 동일 부품). 보내기는 잉크 채움 34×34 원(`<Button size="icon">`, 위 화살표 `ArrowUp` 16px, 상태 값 흐림 50% · 가리킴 90% · 누름 98% · `focus-ring-on-primary`, 600px 미만은 `tap-target` 44). 예약 단추는 보내기 **왼쪽**에 따로 서는 조용한 원형 아이콘 단추(`<Button variant="ghost" size="icon">`, 시계 `Clock` 16px, 34×34, 600px 미만 44)이며 두 단추 사이는 4px(`gap-1`). 예약을 끈 서버(404)에서는 시계가 서지 않고 보내기 원만 선다. 예약을 거는 동안(`busy`) 시계 자리에 돌림 표시(`Loader2`, `spinner-busy`)가 서고 보내기는 `disabled` + `aria-busy`로 눌리지 않는다 | 시안 7 D4(#6586). 보내기와 예약이 같은 공용 부품으로 채널·스레드에 일관되게 서며, 스레드 판 320에서도 카드 밖 가로 넘침 0. 막히지 않았을 때도 공용 `Tooltip`이 「예약해서 보내기」를 보이고, 막히면 `aria-disabled="true"`로 초점을 받으며 폭 228 안에서 어절로 줄바꿈하는 툴팁(`data-max-width="reason"`, 면 `--muted-soft` 그대로)과 `aria-describedby`가 이유를 싣는다 |
+| 메뉴 | `DropdownMenu`(`@/design/ui/dropdown-menu`), `side="top"` `align="end"`, 폭 272(`w-menu-schedule`, 좁은 창은 `max-w-menu-available`). 두 줄 프리셋 항목(이름 / 시각 · 날짜, 높이 44 `min-h-menu-two-line`)과 「직접 고르기…」(높이 32)의 줄마다 아이콘 1개(`Sunrise` · `CalendarDays` · `CalendarClock`, 줄 수 = 아이콘 수), 구분선 1개(프리셋과 「직접 고르기…」 사이), 맨 아래 시간대 줄 | 시안 7 D5·D6(#6586). 프리미티브 먼저(스킬 §1) · 아이콘은 앱 정본 `lucide-react`만 사용 |
 | 직접 고르기 | `Dialog` + `Input type="date"`·`type="time"` 두 칸 | `PauseUntilDialog.tsx`·`RemindDialog.tsx`와 같은 문법. `ListboxSelect`는 닫힌 선택 목록이 없어 쓰지 않는다(#4106의 OS 팝업 지적은 선택 목록에 관한 것이다) |
-| 배너 | `InlineBanner`(`@/features/common/States`): `message` + 오른쪽 보조 단추 `actionLabel`(「보기」, `onAction`; `variant="outline"`은 옅은 면의 단추다, `button.tsx:34`). 대기 배너는 `tone="neutral"`(`role="status"`) + `icon`(`Clock`: 눈에 띄어야 하는 배너는 아이콘을 단다는 컴포넌트 주석), 실패 배너는 기본 `tone="error"`(`role="alert"`) | `States.tsx:212-340`. 액션은 문장 속 링크가 아니라 별도 단추다 |
+| 배너 | `ScheduledBanner`가 공용 `InlineBanner`(`@/features/common/States`)의 기본 모양을 바꾸지 않고 호출부 클래스만 덮어쓴다(`separator={false}`, 높이 36 `min-h-composer-banner`, 모서리 14 `rounded-lg`, 카드 위 8 `mb-2`). 채널은 `<form>` 안, 스레드는 `.p-3` 안에 서서 카드와 왼쪽·오른쪽 끝이 같은 세로줄(차이 0px). 대기 띠는 `tone="neutral"`(`role="status"`, 불투명 `--surface-muted`, `Clock`), 실패 띠는 `tone="error"`(`role="alert"`, 옅은 위험 면 `--danger-soft`, `CircleAlert`). 오른쪽 「보기」 단추는 높이 28(`size="sm"`, 흰 면 알약 `bg-surface text-ink shadow-sm`) | 시안 7 D8(#6586), `States.tsx:212-368`. 공용 `InlineBanner`를 쓰는 다른 화면의 전·후 차이 0. 액션은 문장 속 링크가 아니라 별도 단추다 |
 | 사이드바 줄 | `SidebarRow` + `Clock` 아이콘(16px), `DraftsNavItem` 바로 아래, 라우트 `/scheduled`, `testId="nav-scheduled"`. 보낼 예정 또는 보내지 못함이 있을 때만 선다. **보내지 못한 예약이 있으면 잉크 알약에 그 수**(`badgeLabel` 「보내지 못한 예약 N개」). 알약은 `destinationMarks`(`sidebarBadge.ts:64-84`)에 입력을 하나 더해 만들고 시험을 함께 고친다 | 있을 때만 서는 줄의 선례(`SidebarDestinations.tsx:86`, `DraftsNavItem.tsx`). 잉크 알약은 「나에게 직접 필요한 수」(`sidebarBadge.ts:6-12`)이고 보내지 못한 예약은 그 결정이 필요한 일이다. 대기 개수는 달지 않는다(알약의 뜻을 흐리지 않는다). 점은 접혀서 수를 못 그릴 때의 문법이라 쓰지 않는다 |
 | 접힌 레일 | v1에서는 표지가 없다 | `WorkspaceRail`의 목적지는 넷으로 고정이다(`WorkspaceRail.tsx:178-205`) |
-| 목록 화면 | 가운데 영역 한 열, 구획 둘, 행 끝 `⋯` 오버플로 + 컨텍스트 메뉴 | 스킬 §6: 행 동작은 상시 버튼이 아니다(실패 행은 1.8의 명시된 예외) |
+| 목록 화면 | 가운데 영역 한 열, 구획 둘, 행 끝 `⋯` 오버플로 + 컨텍스트 메뉴. 메뉴의 줄마다 아이콘 1개(줄 수 = 아이콘 수: 지금 보내기 `Send` · 시간 바꾸기 `Clock` · 다시 예약 `RotateCcw` · 내용 확인 `Eye` · 고치기 `Pencil` · 내용 복사 `Copy`/`Check` · 지우기 `Trash2`) | 시안 7 D6 답 가(#6586). 스킬 §6: 행 동작은 상시 버튼이 아니다(실패 행은 1.8의 명시된 예외). 아이콘은 앱 정본 `lucide-react`에서만 고른다 |
 | 삭제 확인 | `Dialog` + 파괴 채움 확인 단추(`variant="destructive"`): 메시지 삭제의 `DeleteMessageDialog`(`MessageActions.tsx:696-745`)와 같은 모양 | 이 클라이언트에는 `AlertDialog` 컴포넌트가 없다(`design/ui/`에 없음) |
 | 내용 확인(`sessions_ended`) | `Dialog`: 본문 전체(스크롤 영역) · 첨부 이름 · 채널 · 보내려던 시각 + 푸터 단추 넷(1.8) | 삭제 확인과 같은 `Dialog`. 같은 상태에서 확인 줄로 바뀌는 지우기는 대화상자를 겹치지 않는다 |
 
-**호스트별 차이** (같은 `ScheduleSendMenu` 컴포넌트를 두 입력창이 쓰고 호스트가 `rootId`·`disabledReason`·`onScheduled`를 넘긴다)
+**호스트별 차이** (두 입력창이 같은 `ComposerSend`·`ScheduleSendMenu` 부품을 쓰고 호스트가 `rootId`·`disabledReason`·`onScheduled`를 넘긴다)
 | | 채널 입력창 `Composer.tsx` | 스레드 입력창 `ThreadComposer.tsx` |
 |---|---|---|
-| 보내기 단추 | `<Button type="submit" size="icon">`, 「메시지 보내기」 | 순수 `<button>`, 「답글 보내기」(`:446`) |
-| 인용·`/`·오프라인 훅 | 있다 | 없다(오프라인 훅은 예약을 달 때 연결한다) |
+| 보내기 · 예약 단추 | 공용 `ComposerSend`(시계 + `<Button type="submit" size="icon">` 위 화살표), 「메시지 보내기」 | 공용 `ComposerSend`(시계 + `<Button type="button" size="icon">` 위 화살표), 「답글 보내기」 |
+| 인용·`/`·오프라인 훅 | 있다 | 인용·`/` 없음, 오프라인 훅 연결 |
 | 예약에 싣는 값 | `channelId` | `channelId` + `rootId` |
-| ② 상태줄·이유 | 액션 행의 메타 슬롯(고정 자리, 3초) | 눈에 보이는 줄이 없다. ③ 배너가 확인을 맡고, 안 보이는 늘 붙어 있는 `role="status"` 노드가 읽는다(0.3). 막힌 ▾는 흐리고 `title`·`aria-describedby`가 이유를 싣는다(0.4) |
+| ② 상태줄·이유 | 액션 행의 메타 슬롯(고정 자리, 3초) | 눈에 보이는 줄이 없다. ③ 배너가 확인을 맡고, 안 보이는 늘 붙어 있는 `role="status"` 노드가 읽는다(0.3). 막힌 시계 단추는 흐리고 폭 228 어절 줄바꿈 툴팁과 `aria-describedby`가 이유를 싣는다(0.4) |
 | 비활성 사유(0.4) | 전부 | 명령·인용 행은 해당 없음. 한도·키 글은 메뉴·기존 줄로 말한다 |
 
 ### 1.2 상태 1. 기본
@@ -100,31 +100,40 @@
 +--------------------------------------------------------------------+
 | 내일 회의 전에 자료 올려 둘게요                                        |
 |                                                                    |
-| [@] [:)]                                                 (^)(v)    |
+| [+] [@] [:)] [Aa]                                    (clock) (^)   |
 +--------------------------------------------------------------------+
-   (^) 메시지 보내기 (Enter)      (v) 예약해서 보내기
+   (clock) 예약해서 보내기 (34 원, 조용한 아이콘)   (^) 메시지 보내기 (34 잉크 원, 위 화살표)
 
 보낼 내용이 없을 때
-| [@] [:)]                                                 (^)(v)    |   둘 다 흐림, (v)는 포커스를 받는다
+| [+] [@] [:)] [Aa]                                    (clock) (^)   |   둘 다 흐림, (clock)은 포커스를 받는다
+                       가리킴·초점 툴팁(폭 228 어절 줄바꿈): 보낼 내용을 쓰면 예약할 수 있어요
                        눌렀을 때 메타 슬롯: 보낼 내용을 쓰면 예약할 수 있어요
+
+예약을 거는 동안
+| [+] [@] [:)] [Aa]                                    (spin)  (^)   |   시계 자리에 돌림 표시, (^)는 잠금
 ```
-- (^)는 지금 보낸다(변화 없음). (v)는 메뉴를 연다. Tab 순서는 (^) 다음 (v).
+- `(clock)`은 보내기 왼쪽에 따로 선 34×34 조용한 원형 아이콘 단추다. 막히지 않았을 때도 툴팁 「예약해서 보내기」가 뜬다.
+- `(^)`는 지금 보낸다(34×34 잉크 원 · 위 화살표 · 단추 규격 상태 값 그대로). 보내기를 오른쪽 누르면 같은 예약 메뉴가 열린다.
+- Tab 차례는 **도구 줄 → 시계 → 보내기**다.
+- 예약을 끈 서버(404)에서는 시계가 서지 않고 보내기 원만 선다. 스레드 판 320에서도 시계와 보내기가 카드 밖으로 나가지 않는다(가로 넘침 0).
 
 ### 1.3 상태 2. 메뉴 열림
 ```
-                                 +-----------------------------------------+
-                                 |  내일 오전 9:00            10월 23일 (금) |  <- 첫 항목에 초점
-                                 |  다음 주 월요일 오전 9:00   10월 26일 (월) |  <- 일요일에는 없다
-                                 |-----------------------------------------|
-                                 |  직접 고르기…                             |
-                                 |-----------------------------------------|
-                                 |  Asia/Seoul (UTC+9) 기준이에요             |  <- 안내 줄, 항목이 아니다
-                                 +-----------------------------------------+
-| [@] [:)]                                                 (^)(v*)   |
+                                         +----------------------------------+
+                                         | [sunrise] 내일                    |  <- 첫 항목에 초점 (높이 44)
+                                         |           오전 9:00 · 10월 23일 (금)|
+                                         | [cal]     다음 주 월요일            |  <- 일요일에는 없다 (높이 44)
+                                         |           오전 9:00 · 10월 26일 (월)|
+                                         |----------------------------------|  <- 구분선 1개
+                                         | [clock]   직접 고르기…             |  <- 높이 32
+                                         | Asia/Seoul (UTC+9) 기준이에요      |  <- 맨 아래 시간대 줄, 항목 아님
+                                         +----------------------------------+
+| [+] [@] [:)] [Aa]                                           (clock*) (^)  |
 ```
-- 항목 오른쪽의 날짜는 보조(`text-meta text-ink-muted`)다. 낭독 이름은 요일까지 푼 `aria` 문장이다.
-- 한도(50개) 도달: 세 항목이 흐려지고 한도 문장이 메뉴 맨 위에 선다. **흐린 항목은 `disabled`가 아니라 `aria-disabled`로 두고 `onSelect`에서 `preventDefault`한다**: Radix는 `disabled` 항목을 키보드 이동에서 건너뛴다(`react-menu` `index.mjs:443`). 항목마다 `aria-describedby`로 한도 문장 요소를 가리켜 항목에 닿을 때 문장이 읽히게 한다(메뉴와 함께 생기는 `role="status"`만으로는 낭독이 보장되지 않는다, `States.tsx:228-237`의 같은 방식). 모델 지정이 켜져 있으면 안내 줄 위에 「모델 지정은 예약에 담기지 않아요」가 선다.
-- 프리셋 행은 `preset.*` 이름 + 시각(`time`)이고 오른쪽 날짜는 보조 정보다. 「내일」처럼 말로 쓰는 날도 날짜를 함께 적는다. 문장 속 시각(결과 문장·목록 행·상태줄)은 0.2의 `full`이다.
+- 메뉴 폭은 **272**(`w-menu-schedule`, 좁은 창에서는 가용 폭에서 멈춘다). 두 줄 프리셋 항목(이름 `text-label` / 시각 · 날짜 `text-meta text-ink-muted`) 높이는 **44**, 「직접 고르기…」는 32다.
+- 모든 항목 줄에 아이콘 1개(`Sunrise` · `CalendarDays` · `CalendarClock`)가 서서 **줄 수 = 아이콘 수**다. 구분선은 프리셋과 「직접 고르기…」 사이 **1개**뿐이고, 맨 아래에 시간대 줄이 선다.
+- 낭독 이름은 요일까지 푼 `aria` 문장이다(「내일 오전 9:00, 10월 23일 금요일」).
+- 한도(50개) 도달: 세 항목이 흐려지고 한도 문장이 메뉴 맨 위에 선다. **흐린 항목은 `disabled`가 아니라 `aria-disabled`로 두고 `onSelect`에서 `preventDefault`한다**: Radix는 `disabled` 항목을 키보드 이동에서 건너뛴다(`react-menu` `index.mjs:443`). 항목마다 `aria-describedby`로 한도 문장 요소를 가리켜 항목에 닿을 때 문장이 읽히게 한다(메뉴와 함께 생기는 `role="status"`만으로는 낭독이 보장되지 않는다, `States.tsx:228-237`의 같은 방식). 모델 지정이 켜져 있으면 시간대 줄 위에 「모델 지정은 예약에 담기지 않아요」가 선다.
 - 선택하면 메뉴가 닫히고 예약이 바로 걸린다(프리셋, 0.5의 잠금과 스냅샷). 「직접 고르기…」는 상태 3으로 간다.
 
 ### 1.4 상태 3. 직접 고르기
@@ -168,10 +177,12 @@
 
 ### 1.6 상태 5. 배너 (입력창 위)
 ```
-(a) 대기   [clock] 이 채널에 예약된 메시지 2개                          [보기]
-(b) 스레드 [clock] 이 스레드에 예약된 메시지 1개                        [보기]
-(c) 실패   [!]     예약한 메시지 1개를 보내지 못했어요                    [보기]   (위험 어조)
+(a) 대기   (clock) 이 채널에 예약된 메시지 2개                         [보기]   (--surface-muted, 모서리 14, 높이 36)
+(b) 스레드 (clock) 이 스레드에 예약된 메시지 1개                       [보기]   (--surface-muted, 모서리 14, 높이 36)
+(c) 실패   [!]     예약한 메시지 1개를 보내지 못했어요                   [보기]   (--danger-soft, 위험 어조, 모서리 14, 높이 36)
 ```
+- 자리와 기하(시안 7 D8): 채널은 `<form>` 안, 스레드는 `.p-3` 안에 서서 **카드와 왼쪽·오른쪽 끝이 같은 세로줄(차이 0px)**이고, **카드 위 8px**(`mb-2`), **높이 36**(`min-h-composer-banner`), **모서리 14**(`rounded-lg`), 선 없음(`separator={false}`), 오른쪽 「보기」 단추는 높이 28(`size="sm"`, 흰 면 알약 `bg-surface text-ink shadow-sm`)이다. 공용 `InlineBanner`의 기본 모양은 바꾸지 않는다(다른 화면의 전·후 차이 0).
+- 면: 대기는 불투명 `--surface-muted` + `text-ink`, 실패는 옅은 위험 면 `--danger-soft` + `text-danger`다.
 - `{장소}`는 채널·대화·스레드다(DM이면 「이 대화에 예약된 메시지 2개」). 채널 화면은 그 채널의 것을 센다. 스레드 패널은 그 스레드(`rootId`)의 것만 센다.
 - 실패가 하나라도 있으면 (c) 한 줄만 선다((a) 대신). (a)는 `role="status"`라 개수가 바뀔 때 한 번 읽히고, (c)는 `role="alert"`라 생길 때 읽힌다. 0개면 배너가 사라진다.
 - 「보기」는 목록을 그 채널(스레드면 그 스레드)로 거른 채 연다(`/scheduled?channel=<id>[&thread=<rootId>]`).
@@ -284,9 +295,11 @@
 - 입력창의 이유는 기존 오프라인 줄(합쇼체 `COMPOSER_OFFLINE_COPY`)이 말한다. 그 문구의 톤은 이 PR의 범위 밖이다(0.1).
 
 ### 1.10 키보드와 접근성
-- (v): Enter·Space·ArrowDown으로 열기, ArrowUp/Down 이동, Home/End, Enter 선택, Esc 닫기(초점은 (v)로 복귀). 메뉴가 열리면 초점은 첫 항목이다. 선택하면 입력창으로 초점이 돌아온다. Tab은 Radix가 메뉴 안에서 막는다.
-- 직접 고르기: 초점은 날짜 칸, 마지막 칸에서 Enter로 제출, Esc로 닫으면 연 단추로 돌아간다(`PauseUntilDialog`의 `opener` 선례).
-- 이름: (v) `aria-label="예약해서 보내기"` + `aria-haspopup="menu"` + `aria-expanded`. 행의 이름은 1.7을 따른다.
+- **Tab 차례**: 도구 줄 → 시계 단추 → 보내기 원. 보내기 원을 오른쪽 클릭해도 같은 예약 메뉴가 열린다(막혀 있으면 이유를 말하고, 요청 중이면 열리지 않는다).
+- **시계 단추**: 막히지 않았을 때도 공용 `Tooltip`이 「예약해서 보내기」를 보인다. 막히면 `aria-disabled="true"`로 초점을 받고, 폭 228 안에서 어절(`keep-all`)로 줄바꿈하는 툴팁(`data-max-width="reason"`, 면 `--muted-soft` 그대로)과 `aria-describedby`가 이유를 싣는다. Enter·Space·ArrowDown으로 열기(막혔으면 이유 말하기), ArrowUp/Down 이동, Home/End, Enter 선택, Esc 닫기(초점은 시계 단추로 복귀). 메뉴가 열리면 초점은 첫 항목이다. 선택하면 입력창으로 초점이 돌아온다. Tab은 Radix가 메뉴 안에서 막는다.
+- **예약 진행 중**: 시계 단추 자리에 돌림 표시(`spinner-busy`)가 서고 `aria-busy="true"`이며, 보내기 원은 `disabled` + `aria-busy="true"`로 눌리지 않는다.
+- 직접 고르기: 초점은 날짜 칸, 마지막 칸에서 Enter로 제출, Esc로 닫으면 연 시계 단추로 돌아간다(`PauseUntilDialog`의 `opener` 선례).
+- 이름: 시계 단추 `aria-label="예약해서 보내기"` + `aria-haspopup="menu"` + `aria-expanded`. 행의 이름은 1.7을 따른다.
 - 단축키는 v1에서 두지 않는다(후속 후보: ⌘K 「예약해서 보내기」 명령).
 - 「동작 줄이기」에서 이 클라이언트의 전환은 **0ms**다(`motion.css:174`: 상태는 그대로 도착한다). 색은 토큰만 쓴다(원 hex 0). 600px 미만에서는 44까지 자란다.
 
