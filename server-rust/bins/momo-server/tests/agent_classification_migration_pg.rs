@@ -3043,12 +3043,15 @@ async fn pending_owner_only_agent_skips_welcome_with_zero_writes_until_classifie
     let ws = seed_workspace(&su, "welpend").await;
     let (owner, owner_email) = seed_human(&su, ws, "owner", "주인", "owner").await;
     let general = seed_channel(&su, ws, "public", Some("general"), None, owner).await;
-    sqlx::query("UPDATE channel SET is_default = true WHERE workspace_id = $1 AND id = $2")
-        .bind(ws)
-        .bind(general)
-        .execute(&su)
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE channel SET is_default = true, browse_listed = true \
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(ws)
+    .bind(general)
+    .execute(&su)
+    .await
+    .unwrap();
     join_channel(&su, ws, general, owner, "owner").await;
 
     let state = AppState::new(
