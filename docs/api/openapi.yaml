@@ -4805,14 +4805,16 @@ paths:
             cap 400 and at least 100 durable slots reserved for human `prompt` rows; no separate
             reverse-direction floor when humans fill all 500 slots because linked `agent_run_event`
             terminal rows and trimmed agent intermediate rows do not consume this cap), or a
-            retryable write timeout (`work_item_event_lock_timeout` when waiting on the work item
-            row lock exceeded `lock_timeout`, or `work_item_event_statement_timeout` when a write
-            statement exceeded `statement_timeout`; both carry `Retry-After` and are safe to retry,
-            #6463). Nothing is written and 0 realtime frames are emitted.
+            retryable write conflict (`work_item_event_lock_timeout` when waiting on any lock inside
+            the write transaction exceeded `lock_timeout` or the write transaction was chosen as a
+            deadlock victim, or `work_item_event_statement_timeout` when a statement inside the
+            write transaction exceeded `statement_timeout` or was canceled; both carry `Retry-After`
+            and are safe to retry, #6463 · #6482). Nothing is written and 0 realtime frames are
+            emitted.
           headers:
             Retry-After:
               description: >
-                Seconds to wait before trying again; sent only with retryable timeout codes
+                Seconds to wait before trying again; sent only with retryable write-conflict codes
                 (`work_item_event_lock_timeout` and `work_item_event_statement_timeout`).
               schema:
                 type: integer
