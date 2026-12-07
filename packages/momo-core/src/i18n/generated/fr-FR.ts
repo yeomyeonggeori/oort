@@ -2,6 +2,12 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "app.shortcutHelp.empty": [
+    {
+      "type": 0,
+      "value": "Aucun raccourci correspondant"
+    }
+  ],
   "app.shortcutHelp.resultCount": [
     {
       "type": 6,
@@ -32,6 +38,42 @@ export const catalog: MessageCatalog = {
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "auth.signIn.defaultWorkspaceHint": [
+    {
+      "type": 0,
+      "value": "Saisissez le nom ou l'identifiant de l'espace de travail. Laissez vide pour vous connecter à l'espace par défaut."
+    }
+  ],
+  "auth.signIn.invalidCredentials": [
+    {
+      "type": 0,
+      "value": "L'adresse e-mail, le mot de passe ou l'espace de travail ne correspond pas."
+    }
+  ],
+  "auth.signIn.tooManyAttempts": [
+    {
+      "type": 0,
+      "value": "Trop de tentatives. Réessayez dans un instant."
+    }
+  ],
+  "auth.signIn.workspaceId": [
+    {
+      "type": 0,
+      "value": "Nom ou identifiant de l'espace de travail"
+    }
+  ],
+  "auth.signIn.workspaceIdFormat": [
+    {
+      "type": 0,
+      "value": "Ce n'est pas un nom ni un identifiant d'espace de travail valide. Laissez vide pour vous connecter à l'espace par défaut."
+    }
+  ],
+  "auth.signIn.workspacePlaceholder": [
+    {
+      "type": 0,
+      "value": "Ex. : my-team ou identifiant de l'espace de travail"
     }
   ],
   "channels.browse.clearSearch": [
@@ -1056,6 +1098,102 @@ export const catalog: MessageCatalog = {
       "value": "Liste des heures"
     }
   ],
+  "common.galleryTabs.attention": [
+    {
+      "type": 0,
+      "value": "Onglet avec point d'alerte"
+    }
+  ],
+  "common.galleryTabs.heading": [
+    {
+      "type": 0,
+      "value": "Onglets soulignés"
+    }
+  ],
+  "common.galleryTabs.hovered": [
+    {
+      "type": 0,
+      "value": "Onglet survolé"
+    }
+  ],
+  "common.galleryTabs.narrow320": [
+    {
+      "type": 0,
+      "value": "Largeur étroite 320"
+    }
+  ],
+  "common.galleryTabs.narrow580": [
+    {
+      "type": 0,
+      "value": "Largeur étroite 580"
+    }
+  ],
+  "common.galleryTabs.navLabel": [
+    {
+      "type": 0,
+      "value": "Exemple d'onglets d'administration"
+    }
+  ],
+  "common.galleryTabs.selected": [
+    {
+      "type": 0,
+      "value": "Onglet sélectionné"
+    }
+  ],
+  "common.galleryTabs.tabAgents": [
+    {
+      "type": 0,
+      "value": "Agents"
+    }
+  ],
+  "common.galleryTabs.tabExternal": [
+    {
+      "type": 0,
+      "value": "Connexions externes"
+    }
+  ],
+  "common.galleryTabs.tabMemory": [
+    {
+      "type": 0,
+      "value": "Mémoire"
+    }
+  ],
+  "common.galleryTabs.tabModels": [
+    {
+      "type": 0,
+      "value": "Modèles et clés"
+    }
+  ],
+  "common.galleryTabs.tabOverview": [
+    {
+      "type": 0,
+      "value": "Aperçu"
+    }
+  ],
+  "common.galleryTabs.tabPersonal": [
+    {
+      "type": 0,
+      "value": "Mes outils"
+    }
+  ],
+  "common.galleryTabs.trailing": [
+    {
+      "type": 0,
+      "value": "Onglet de fin"
+    }
+  ],
+  "common.tabs.needsAttention": [
+    {
+      "type": 0,
+      "value": "À vérifier"
+    }
+  ],
+  "connect.phoneSignIn.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "Autre espace de travail"
+    }
+  ],
   "directory.lifecycle.suspendHint": [
     {
       "type": 0,
@@ -1397,6 +1535,120 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Annuler"
+    }
+  ],
+  "myTools.installOnly.geminiDetail": [
+    {
+      "type": 0,
+      "value": "Vérifie uniquement l'installation sur cet ordinateur. Consultez le guide officiel pour utiliser Gemini CLI avec une clé API."
+    }
+  ],
+  "myTools.installOnly.geminiGuide": [
+    {
+      "type": 0,
+      "value": "Ouvrir le guide de clé API"
+    }
+  ],
+  "myTools.installOnly.grokDetail": [
+    {
+      "type": 0,
+      "value": "Vérifie uniquement l'installation sur cet ordinateur. L'état de connexion n'est pas vérifié."
+    }
+  ],
+  "myTools.installOnly.grokGuide": [
+    {
+      "type": 0,
+      "value": "Ouvrir le guide officiel"
+    }
+  ],
+  "myTools.installOnly.openFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d'ouvrir le guide officiel dans le navigateur."
+    }
+  ],
+  "myTools.installOnly.webNote": [
+    {
+      "type": 0,
+      "value": "Vérifiez l'état d'installation dans l'application de bureau."
+    }
+  ],
+  "myTools.rescan.button": [
+    {
+      "type": 0,
+      "value": "Rechercher à nouveau"
+    }
+  ],
+  "myTools.rescan.scanning": [
+    {
+      "type": 0,
+      "value": "Recherche en cours"
+    }
+  ],
+  "myTools.rescan.statusDone": [
+    {
+      "type": 0,
+      "value": "Les quatre outils ont été vérifiés à nouveau."
+    }
+  ],
+  "myTools.rescan.statusReady": [
+    {
+      "type": 0,
+      "value": "Quatre outils vérifiés sur cet ordinateur."
+    }
+  ],
+  "myTools.rescan.statusScanning": [
+    {
+      "type": 0,
+      "value": "Vérification des quatre outils sur cet ordinateur."
+    }
+  ],
+  "myTools.status.checking": [
+    {
+      "type": 0,
+      "value": "Vérification"
+    }
+  ],
+  "myTools.status.installed": [
+    {
+      "type": 0,
+      "value": "Installé"
+    }
+  ],
+  "myTools.status.needsCheck": [
+    {
+      "type": 0,
+      "value": "À vérifier"
+    }
+  ],
+  "myTools.status.notInstalled": [
+    {
+      "type": 0,
+      "value": "Non installé"
+    }
+  ],
+  "myTools.tool.geminiMark": [
+    {
+      "type": 0,
+      "value": "Ge"
+    }
+  ],
+  "myTools.tool.geminiName": [
+    {
+      "type": 0,
+      "value": "Gemini CLI"
+    }
+  ],
+  "myTools.tool.grokMark": [
+    {
+      "type": 0,
+      "value": "G"
+    }
+  ],
+  "myTools.tool.grokName": [
+    {
+      "type": 0,
+      "value": "Grok Build"
     }
   ],
   "scheduled.action.rowMenu": [
@@ -2312,6 +2564,48 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Tout membre à part entière de l'espace de travail peut le trouver dans le navigateur de canaux et le rejoindre."
+    }
+  ],
+  "timeline.memberPanel.headingAgents": [
+    {
+      "type": 0,
+      "value": "Agents"
+    }
+  ],
+  "timeline.memberPanel.headingOffline": [
+    {
+      "type": 0,
+      "value": "Hors ligne"
+    }
+  ],
+  "timeline.memberPanel.headingOnline": [
+    {
+      "type": 0,
+      "value": "En ligne"
+    }
+  ],
+  "timeline.memberPanel.headingOtherAgents": [
+    {
+      "type": 0,
+      "value": "Autres agents"
+    }
+  ],
+  "timeline.memberPanel.headingPeople": [
+    {
+      "type": 0,
+      "value": "Présence inconnue"
+    }
+  ],
+  "timeline.memberPanel.headingSuspended": [
+    {
+      "type": 0,
+      "value": "Accès suspendu"
+    }
+  ],
+  "timeline.memberPanel.headingWorking": [
+    {
+      "type": 0,
+      "value": "Agents en cours"
     }
   ],
   "timeline.memberPanel.phaseApproval": [

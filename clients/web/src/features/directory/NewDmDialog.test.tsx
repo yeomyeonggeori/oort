@@ -414,6 +414,12 @@ describe("새 다이렉트 메시지 모달 (#5800): 검색 ↓ 초점 고리 ·
       });
       expect(document.activeElement).toBe(rows()[0]);
       expect(document.documentElement.getAttribute(FOCUS_MODALITY_ATTRIBUTE)).toBe("keyboard");
+      // #6486 AC3: 새 DM 시트 묶음의 첫 줄·마지막 줄 단추가 모서리 초점 고리 셀렉터 경로와 일치한다.
+      const peopleSurface = document.querySelector<HTMLElement>(
+        '[data-testid="new-dm-people"] [data-list-surface="sheet"]'
+      );
+      expect(peopleSurface?.querySelector(":scope > ul > li:first-child > button:first-child")).toBe(rows()[0]);
+      expect(peopleSurface?.querySelector(":scope > ul > li:last-child > button:last-child")).not.toBeNull();
     } finally {
       stop();
       document.documentElement.removeAttribute(FOCUS_MODALITY_ATTRIBUTE);

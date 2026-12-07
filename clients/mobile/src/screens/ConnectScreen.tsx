@@ -220,8 +220,8 @@ import {
 // rotation failed.
 // =============================================================================
 
-/** The form's rows: the core's four fields and the invite screen's name. */
-type FormRow = ConnectField | 'name';
+/** The form's rows: the core's four fields, the invite screen's name, and the optional workspace. */
+type FormRow = ConnectField | 'name' | 'workspace';
 
 interface Phase {
   busy: boolean;
@@ -264,6 +264,8 @@ export default function ConnectScreen({
   const emailTyped = useRef(false);
   const [email, setEmail] = useState(() => remembered.recall(getServerBase() ?? '') ?? '');
   const [password, setPassword] = useState('');
+  const [workspace, setWorkspace] = useState('');
+  const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [inviteCode, setInviteCode] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [phase, setPhase] = useState<Phase>(IDLE);
@@ -334,6 +336,7 @@ export default function ConnectScreen({
       code: note('code'),
       email: note('email'),
       password: note('password'),
+      workspace: note('workspace'),
       name: note('name'),
       action: note('action'),
     };
@@ -487,7 +490,7 @@ export default function ConnectScreen({
           displayName,
         );
       } else {
-        await login(email.trim(), password);
+        await login(email.trim(), password, workspace);
         // 로그인에 성공한 뒤에만 기억한다(오타는 남기지 않는다). 이 아래는 화면이 내려가는 중에도 한 번 돈다.
         remembered.remember(checked.base, email);
       }
@@ -502,7 +505,7 @@ export default function ConnectScreen({
       // the form follows it instead of leaving the person to find the toggle.
       if (failure.suggestSignIn) setMode('signIn');
     }
-  }, [displayName, email, inviteCode, joining, password, remembered, serverUrl]);
+  }, [displayName, email, inviteCode, joining, password, remembered, serverUrl, workspace]);
 
   // A failure is also SAID, once, when it arrives (#2678 R1) — the web banner is
   // `role="alert"`. On the phone that is `announceForAccessibility`, as in the
@@ -524,12 +527,25 @@ export default function ConnectScreen({
     }
   }, []);
 
+  /** Collapse or leave sign-in: stop revealing the unmounted workspace row. */
+  const forgetWorkspaceRow = useCallback(() => {
+    delete room.current.rows.workspace;
+    if (focusedRef.current === 'workspace') {
+      focusedRef.current = null;
+      setFocusRow(current => (current === 'workspace' ? null : current));
+    }
+  }, []);
+
   /** M-a → M-b (「이미 이 서버 계정이 있나요? 로그인」). */
   const toggleMode = useCallback(() => {
-    setMode(current => (current === 'join' ? 'signIn' : 'join'));
+    setMode(current => {
+      const next = current === 'join' ? 'signIn' : 'join';
+      if (next === 'join') forgetWorkspaceRow();
+      return next;
+    });
     setPhase(IDLE);
     forgetJoinRows();
-  }, [forgetJoinRows]);
+  }, [forgetJoinRows, forgetWorkspaceRow]);
 
   /** M0 → M-b / M-a. */
   const openForm = useCallback(
@@ -538,10 +554,11 @@ export default function ConnectScreen({
       setPhase(IDLE);
       setLinkFailure(null);
       if (next === 'signIn') forgetJoinRows();
+      else forgetWorkspaceRow();
       if (focus) pendingFocus.current = focus;
       setStep('form');
     },
-    [forgetJoinRows],
+    [forgetJoinRows, forgetWorkspaceRow],
   );
 
   /** The form → M0. What was typed stays: coming back should not cost it. */
@@ -1127,10 +1144,14 @@ export default function ConnectScreen({
                 textContentType={passwordAutofillHint(mode)}
                 autoCapitalize="none"
                 accessibilityLabel={formatMessage('auth.field.password')}
-                returnKeyType={joining ? 'next' : 'go'}
+                returnKeyType={joining || workspaceOpen ? 'next' : 'go'}
                 onSubmitEditing={() => {
                   if (joining) {
                     fields.current.name?.focus();
+                    return;
+                  }
+                  if (workspaceOpen) {
+                    fields.current.workspace?.focus();
                     return;
                   }
                   if (canSubmit) void onSubmit();
@@ -1142,14 +1163,66 @@ export default function ConnectScreen({
             </Field>
 
             {joining ? null : (
-              <RememberEmailRow
-                checked={rememberOn}
-                onChange={next => {
-                  // 끄는 순간 저장된 이메일이 전부 지워진다(코어 규칙). 칸에 떠 있는 글자는 로그인 중인 사람의 것이다.
-                  remembered.setEnabled(next);
-                  setRememberOn(next);
-                }}
-              />
+              <>
+                <RememberEmailRow
+                  checked={rememberOn}
+                  onChange={next => {
+                    // 끄는 순간 저장된 이메일이 전부 지워진다(코어 규칙). 칸에 떠 있는 글자는 로그인 중인 사람의 것이다.
+                    remembered.setEnabled(next);
+                    setRememberOn(next);
+                  }}
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{expanded: workspaceOpen}}
+                  onPress={() => {
+                    setWorkspaceOpen(open => {
+                      const next = !open;
+                      if (!next) forgetWorkspaceRow();
+                      return next;
+                    });
+                  }}
+                  style={({pressed}) => [
+                    styles.workspaceToggle,
+                    pressed && styles.reentryPressed,
+                  ]}
+                  testID="workspace-toggle">
+                  <Sentence style={styles.workspaceToggleText}>
+                    {formatMessage('connect.phoneSignIn.otherWorkspace')}
+                  </Sentence>
+                </Pressable>
+                {workspaceOpen ? (
+                  <Field
+                    label={formatMessage('auth.signIn.workspaceId')}
+                    hint={formatMessage('auth.signIn.defaultWorkspaceHint')}
+                    onLayout={rowLayout.workspace}
+                    labelTestID="workspace-label"
+                    hintTestID="workspace-hint">
+                    <TextInput
+                      ref={node => {
+                        fields.current.workspace = node;
+                      }}
+                      keyboardAppearance={keyboardAppearance}
+                      style={[styles.input, focusRow === 'workspace' && styles.inputFocus]}
+                      value={workspace}
+                      onChangeText={setWorkspace}
+                      placeholder={formatMessage('auth.signIn.workspacePlaceholder')}
+                      placeholderTextColor={palette.textMuted}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      autoComplete="off"
+                      accessibilityLabel={formatMessage('auth.signIn.workspaceId')}
+                      returnKeyType="go"
+                      onSubmitEditing={() => {
+                        if (canSubmit) void onSubmit();
+                      }}
+                      onFocus={() => focused('workspace')}
+                      onBlur={() => blurred('workspace')}
+                      testID="workspace-input"
+                    />
+                  </Field>
+                ) : null}
+              </>
             )}
 
             {joining ? (
@@ -1330,20 +1403,24 @@ function Field({
   label,
   hint,
   onLayout,
+  labelTestID,
+  hintTestID,
   children,
 }: {
   label: string;
   hint?: string;
   /** Where this row is, for the keyboard reveal (#2678). */
   onLayout?: (event: LayoutChangeEvent) => void;
+  labelTestID?: string;
+  hintTestID?: string;
   children: React.ReactNode;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   return (
     <View style={styles.field} onLayout={onLayout}>
-      <Text style={styles.label}>{label}</Text>
+      <Sentence style={styles.label} testID={labelTestID}>{label}</Sentence>
       {children}
-      {hint ? <Sentence style={styles.fieldHint}>{hint}</Sentence> : null}
+      {hint ? <Sentence style={styles.fieldHint} testID={hintTestID}>{hint}</Sentence> : null}
     </View>
   );
 }
@@ -1377,6 +1454,19 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   inputFocus: {boxShadow: `0 0 0 2px ${color.surface}, 0 0 0 4px ${color.accent}`},
   hintOk: {fontSize: font.meta, color: color.textMuted},
   hintBad: {fontSize: font.meta, color: color.danger},
+  workspaceToggle: {
+    minHeight: TOUCH_TARGET,
+    minWidth: TOUCH_TARGET,
+    alignSelf: 'flex-start',
+    justifyContent: 'center',
+    paddingVertical: space.xs,
+  },
+  workspaceToggleText: {
+    fontSize: font.label,
+    fontWeight: '600',
+    color: color.textMuted,
+    textDecorationLine: 'underline',
+  },
   reentry: {
     minHeight: TOUCH_TARGET,
     justifyContent: 'center',
