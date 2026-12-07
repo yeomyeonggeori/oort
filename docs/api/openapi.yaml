@@ -24691,11 +24691,13 @@ components:
         value:
           type: string
           minLength: 1
-          maxLength: 32
           description: >
-            One emoji sequence (UTF-8 <= 32 bytes) from the closed code-point
-            classes in ADR-0225 I1 (`docs/api/channel-icon.vectors.json`).
-            Lock-imitating emoji and keycaps are refused.
+            One emoji sequence, 1..=32 UTF-8 bytes (`maxLength` is omitted
+            because OpenAPI 3.0 counts characters rather than UTF-8 bytes, while
+            the server measures UTF-8 byte length <= 32), from the closed
+            code-point classes in ADR-0225 I1
+            (`docs/api/channel-icon.vectors.json`). Lock-imitating emoji and
+            keycaps are refused.
 
     ChannelIconTone:
       type: string
