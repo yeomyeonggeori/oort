@@ -113,25 +113,7 @@ export function focusAfterRemove(ids: readonly string[], removed: string): strin
 
 // ---- 가장자리 흐림 --------------------------------------------------------------
 
-export type StripFade = "none" | "start" | "end" | "both";
-
-/**
- * 어느 쪽이 넘치는가. **넘치는 쪽만** 흐리다: 끝까지 밀었을 때 마지막 카드와 그 X 가 흐려지면 안 된다.
- * 2px 의 오차는 소수점 스크롤이 만드는 가짜 넘침이다.
- */
-export function stripFade(metrics: {
-  scrollLeft: number;
-  clientWidth: number;
-  scrollWidth: number;
-}): StripFade {
-  const slack = 2;
-  const start = metrics.scrollLeft > slack;
-  const end = metrics.scrollLeft + metrics.clientWidth < metrics.scrollWidth - slack;
-  if (start && end) return "both";
-  if (start) return "start";
-  if (end) return "end";
-  return "none";
-}
+export { stripFade, type StripFade } from "@/design/hooks/useStripFade";
 
 // ---- 개수와 알림 ----------------------------------------------------------------
 

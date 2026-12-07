@@ -1,4 +1,5 @@
 {
+  "app.shortcutHelp.empty": "没有匹配的快捷键",
   "app.shortcutHelp.resultCount": "{count, number} 个快捷键",
   "app.runtimeBadge.desktopTitle": "正在 oort 桌面应用（Tauri 外壳）中运行",
   "app.runtimeBadge.webTitle": "正在浏览器标签页中运行"

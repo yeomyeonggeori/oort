@@ -305,6 +305,118 @@ describe("저장과 등록표", () => {
     expect(getHuddleShortcutResetNotice()).toEqual([]);
     expect(localStorage.getItem(SHORTCUT_HUDDLE_RESET_NOTICE_KEY)).toBeNull();
   });
+
+  it("정리 때 저장소 원문에서 허들과 겹친 id만 빼고, 모르는 id · 새로 겹친 항목 · 예약 키 항목은 그대로 남긴다 (#6468)", () => {
+    const unknownCombo = { code: "KeyG", shift: true, alt: false };
+    const newlyConflicting = DEFAULT_COMBOS["open-inbox"]; // open-inbox가 ⌘⇧H에서 기본 키(⌘⇧A)로 돌아오며 새로 겹침
+    const reservedCombo = { code: "KeyQ", shift: false, alt: false };
+    const keptCombo = { code: "KeyY", shift: true, alt: false };
+    localStorage.setItem(
+      SHORTCUT_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        bindings: {
+          "open-inbox": { code: "KeyH", shift: true, alt: false },
+          "future-shortcut": unknownCombo,
+          "open-settings": newlyConflicting,
+          "open-quick-switcher": reservedCombo,
+          "toggle-sidebar": keptCombo,
+        },
+      })
+    );
+    resetShortcutBindingsForTest();
+
+    // 메모리 유효 표에서는 허들 충돌 · 새로 겹친 항목 · 예약 키가 모두 안전하게 기본 키로 폴백한다.
+    expect(effectiveCombos()["open-inbox"]).toEqual(DEFAULT_COMBOS["open-inbox"]);
+    expect(effectiveCombos()["open-settings"]).toEqual(DEFAULT_COMBOS["open-settings"]);
+    expect(effectiveCombos()["open-quick-switcher"]).toEqual(DEFAULT_COMBOS["open-quick-switcher"]);
+    expect(effectiveCombos()["toggle-sidebar"]).toEqual(keptCombo);
+    expect(getHuddleShortcutResetNotice()).toEqual(["open-inbox"]);
+
+    // 저장소 원문에서는 허들과 겹친 open-inbox만 빠지고, 모르는 id · 새로 겹친 항목 · 예약 키 항목은 조용히 지워지지 않는다.
+    expect(JSON.parse(localStorage.getItem(SHORTCUT_STORAGE_KEY) as string)).toEqual({
+      version: 1,
+      bindings: {
+        "future-shortcut": unknownCombo,
+        "open-settings": newlyConflicting,
+        "open-quick-switcher": reservedCombo,
+        "toggle-sidebar": keptCombo,
+      },
+    });
+
+    // 안내를 닫고 다시 읽어도 안내가 재발하지 않고, 남은 저장소 항목도 그대로다.
+    dismissHuddleShortcutResetNotice();
+    resetShortcutBindingsForTest();
+    expect(getHuddleShortcutResetNotice()).toEqual([]);
+    expect(JSON.parse(localStorage.getItem(SHORTCUT_STORAGE_KEY) as string)).toEqual({
+      version: 1,
+      bindings: {
+        "future-shortcut": unknownCombo,
+        "open-settings": newlyConflicting,
+        "open-quick-switcher": reservedCombo,
+        "toggle-sidebar": keptCombo,
+      },
+    });
+  });
+
+  it("다른 창에서 복귀 안내를 닫아 storage 이벤트가 오면 이 창의 안내도 걷히고, 무관한 키는 무시한다 (#6468)", () => {
+    localStorage.setItem(
+      SHORTCUT_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        bindings: { "open-inbox": { code: "KeyH", shift: true, alt: false } },
+      })
+    );
+    resetShortcutBindingsForTest();
+    expect(getHuddleShortcutResetNotice()).toEqual(["open-inbox"]);
+
+    // 음성 대조: 다른 키의 storage 이벤트나 sessionStorage 이벤트로는 안내가 걷히지 않는다.
+    window.dispatchEvent(
+      new StorageEvent("storage", {
+        key: "oort.unrelated.key",
+        oldValue: "1",
+        newValue: null,
+        storageArea: localStorage,
+      })
+    );
+    expect(getHuddleShortcutResetNotice()).toEqual(["open-inbox"]);
+
+    window.dispatchEvent(
+      new StorageEvent("storage", {
+        key: SHORTCUT_HUDDLE_RESET_NOTICE_KEY,
+        oldValue: JSON.stringify(["open-inbox"]),
+        newValue: null,
+        storageArea: sessionStorage,
+      })
+    );
+    expect(getHuddleShortcutResetNotice()).toEqual(["open-inbox"]);
+
+    // 양성 대조: 다른 창이 안내 키를 지우고 storage 이벤트를 받으면 즉시 걷힌다.
+    const oldValue = localStorage.getItem(SHORTCUT_HUDDLE_RESET_NOTICE_KEY);
+    localStorage.removeItem(SHORTCUT_HUDDLE_RESET_NOTICE_KEY);
+    window.dispatchEvent(
+      new StorageEvent("storage", {
+        key: SHORTCUT_HUDDLE_RESET_NOTICE_KEY,
+        oldValue,
+        newValue: null,
+        storageArea: localStorage,
+      })
+    );
+    expect(getHuddleShortcutResetNotice()).toEqual([]);
+
+    // localStorage.clear()에 해당하는 key=null 이벤트도 안내를 걷는다.
+    localStorage.setItem(SHORTCUT_HUDDLE_RESET_NOTICE_KEY, JSON.stringify(["open-settings"]));
+    resetShortcutBindingsForTest();
+    expect(getHuddleShortcutResetNotice()).toEqual(["open-settings"]);
+    localStorage.clear();
+    window.dispatchEvent(
+      new StorageEvent("storage", {
+        key: null,
+        storageArea: localStorage,
+      })
+    );
+    expect(getHuddleShortcutResetNotice()).toEqual([]);
+  });
 });
 
 describe("⌘B 재지정과 터미널(ADR-0190 D5)", () => {

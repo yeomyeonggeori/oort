@@ -14,6 +14,12 @@ export const catalog: MessageCatalog = {
       "value": "ブラウザーのタブで実行中"
     }
   ],
+  "app.shortcutHelp.empty": [
+    {
+      "type": 0,
+      "value": "一致するショートカットがありません"
+    }
+  ],
   "app.shortcutHelp.resultCount": [
     {
       "type": 0,
@@ -1030,6 +1036,96 @@ export const catalog: MessageCatalog = {
       "value": "時刻の一覧"
     }
   ],
+  "common.galleryTabs.attention": [
+    {
+      "type": 0,
+      "value": "通知点付きのタブ"
+    }
+  ],
+  "common.galleryTabs.heading": [
+    {
+      "type": 0,
+      "value": "下線タブ"
+    }
+  ],
+  "common.galleryTabs.hovered": [
+    {
+      "type": 0,
+      "value": "ホバー中のタブ"
+    }
+  ],
+  "common.galleryTabs.narrow320": [
+    {
+      "type": 0,
+      "value": "狭い幅 320"
+    }
+  ],
+  "common.galleryTabs.narrow580": [
+    {
+      "type": 0,
+      "value": "狭い幅 580"
+    }
+  ],
+  "common.galleryTabs.navLabel": [
+    {
+      "type": 0,
+      "value": "管理画面タブの見本"
+    }
+  ],
+  "common.galleryTabs.selected": [
+    {
+      "type": 0,
+      "value": "選択中のタブ"
+    }
+  ],
+  "common.galleryTabs.tabAgents": [
+    {
+      "type": 0,
+      "value": "エージェント"
+    }
+  ],
+  "common.galleryTabs.tabExternal": [
+    {
+      "type": 0,
+      "value": "外部接続"
+    }
+  ],
+  "common.galleryTabs.tabMemory": [
+    {
+      "type": 0,
+      "value": "メモリ"
+    }
+  ],
+  "common.galleryTabs.tabModels": [
+    {
+      "type": 0,
+      "value": "モデルとキー"
+    }
+  ],
+  "common.galleryTabs.tabOverview": [
+    {
+      "type": 0,
+      "value": "概要"
+    }
+  ],
+  "common.galleryTabs.tabPersonal": [
+    {
+      "type": 0,
+      "value": "マイツール"
+    }
+  ],
+  "common.galleryTabs.trailing": [
+    {
+      "type": 0,
+      "value": "行末タブ"
+    }
+  ],
+  "common.tabs.needsAttention": [
+    {
+      "type": 0,
+      "value": "確認が必要"
+    }
+  ],
   "directory.lifecycle.suspendHint": [
     {
       "type": 0,
@@ -1342,14 +1438,298 @@ export const catalog: MessageCatalog = {
   ],
   "huddleSurface.shortcut.resetNotice": [
     {
-      "type": 0,
-      "value": "ハドルのショートカットと重なっていた保存済みのショートカットを既定のキーに戻しました。"
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ハドルのショートカットと重なっていた"
+            },
+            {
+              "type": 1,
+              "value": "names"
+            },
+            {
+              "type": 0,
+              "value": "を既定のキーに戻しました。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "mobile.huddleBand.cancel": [
     {
       "type": 0,
       "value": "キャンセル"
+    }
+  ],
+  "myTools.card.cancel": [
+    {
+      "type": 0,
+      "value": "ログインをキャンセル"
+    }
+  ],
+  "myTools.card.checkFailed": [
+    {
+      "type": 0,
+      "value": "公式CLIが応答しないため、ログイン状態を確認できません。"
+    }
+  ],
+  "myTools.card.disconnect": [
+    {
+      "type": 0,
+      "value": "接続を解除"
+    }
+  ],
+  "myTools.card.disconnectConfirm": [
+    {
+      "type": 0,
+      "value": "接続を解除"
+    }
+  ],
+  "myTools.card.disconnectKeep": [
+    {
+      "type": 0,
+      "value": "そのままにする"
+    }
+  ],
+  "myTools.card.disconnectWarn": [
+    {
+      "type": 0,
+      "value": "このMacの公式CLIからログアウトします。ターミナルで使っていたログインも同時に解除されます。"
+    }
+  ],
+  "myTools.card.dismiss": [
+    {
+      "type": 0,
+      "value": "閉じる"
+    }
+  ],
+  "myTools.card.hostHead": [
+    {
+      "type": 0,
+      "value": "作業ホスト"
+    }
+  ],
+  "myTools.card.hostRetry": [
+    {
+      "type": 0,
+      "value": "再読み込み"
+    }
+  ],
+  "myTools.card.login": [
+    {
+      "type": 0,
+      "value": "ログイン"
+    }
+  ],
+  "myTools.card.notInstalled": [
+    {
+      "type": 0,
+      "value": "このMacでインストールが見つかりませんでした。インストールしてから再スキャンしてください。"
+    }
+  ],
+  "myTools.card.open": [
+    {
+      "type": 0,
+      "value": "ログイン画面を開く"
+    }
+  ],
+  "myTools.card.registerHost": [
+    {
+      "type": 0,
+      "value": "設定でこのMacを登録"
+    }
+  ],
+  "myTools.card.retry": [
+    {
+      "type": 0,
+      "value": "再試行"
+    }
+  ],
+  "myTools.card.webLoginNote": [
+    {
+      "type": 0,
+      "value": "ログイン状態はMacで確認してください。"
+    }
+  ],
+  "myTools.disconnect.failedLogout": [
+    {
+      "type": 0,
+      "value": "ログアウトが完了しませんでした。ログインは維持されています。"
+    }
+  ],
+  "myTools.disconnect.failedSpawn": [
+    {
+      "type": 0,
+      "value": "このアプリからログアウトを開始できませんでした。"
+    }
+  ],
+  "myTools.disconnect.failedStillLoggedIn": [
+    {
+      "type": 0,
+      "value": "ログアウト後もログイン状態が続いています。"
+    }
+  ],
+  "myTools.disconnect.failedTimeout": [
+    {
+      "type": 0,
+      "value": "ログアウトが時間内に完了せず停止しました。"
+    }
+  ],
+  "myTools.disconnect.failedUnknown": [
+    {
+      "type": 0,
+      "value": "ログアウト後の状態を確認できませんでした。"
+    }
+  ],
+  "myTools.disconnect.signingOut": [
+    {
+      "type": 0,
+      "value": "ログアウトしています。"
+    }
+  ],
+  "myTools.disconnect.verifying": [
+    {
+      "type": 0,
+      "value": "ログアウトが完了したか確認しています。"
+    }
+  ],
+  "myTools.header.cardMeaning": [
+    {
+      "type": 0,
+      "value": "このMacでログインしたClaude Code・Codexのサブスクリプションと個人APIキー。自分専用です。"
+    }
+  ],
+  "myTools.header.desktopSubtitle": [
+    {
+      "type": 0,
+      "value": "このコンピューターで自分だけが使うCLIツールです。ログインに対応するツールは各社の公式CLIでサインインします。"
+    }
+  ],
+  "myTools.header.loginNotStored": [
+    {
+      "type": 0,
+      "value": "oortはログイン情報を見ません。"
+    }
+  ],
+  "myTools.header.title": [
+    {
+      "type": 0,
+      "value": "マイツール"
+    }
+  ],
+  "myTools.header.webSubtitle": [
+    {
+      "type": 0,
+      "value": "Macのホスト状態と個人エージェントを確認できます。ログインはデスクトップアプリで行います。"
+    }
+  ],
+  "myTools.host.checking": [
+    {
+      "type": 0,
+      "value": "マイMac確認中"
+    }
+  ],
+  "myTools.host.detailOffDesktop": [
+    {
+      "type": 0,
+      "value": "Macがオンになるまで、このMacへは作業を依頼できません。"
+    }
+  ],
+  "myTools.host.detailOffWeb": [
+    {
+      "type": 0,
+      "value": "Macがオンになるまで作業を依頼できません。"
+    }
+  ],
+  "myTools.host.detailOnDesktop": [
+    {
+      "type": 0,
+      "value": "このMacへ直接作業を依頼できます。"
+    }
+  ],
+  "myTools.host.detailOnWeb": [
+    {
+      "type": 0,
+      "value": "マイMacがオンのため作業を依頼できます。"
+    }
+  ],
+  "myTools.host.detailUnknown": [
+    {
+      "type": 0,
+      "value": "サーバーからホスト一覧を読み込めませんでした。"
+    }
+  ],
+  "myTools.host.detailUnregisteredDesktop": [
+    {
+      "type": 0,
+      "value": "このMacを作業ホストとして登録すると、モバイルからも依頼できます。"
+    }
+  ],
+  "myTools.host.detailUnregisteredWeb": [
+    {
+      "type": 0,
+      "value": "デスクトップアプリでMacを作業ホストとして登録すると作業を依頼できます。"
+    }
+  ],
+  "myTools.host.off": [
+    {
+      "type": 0,
+      "value": "マイMac オフ"
+    }
+  ],
+  "myTools.host.on": [
+    {
+      "type": 0,
+      "value": "マイMac オン"
+    }
+  ],
+  "myTools.host.unknown": [
+    {
+      "type": 0,
+      "value": "マイMac確認失敗"
+    }
+  ],
+  "myTools.host.unregistered": [
+    {
+      "type": 0,
+      "value": "未登録"
+    }
+  ],
+  "myTools.hub.agentsSubTabsLabel": [
+    {
+      "type": 0,
+      "value": "エージェントセクション"
+    }
+  ],
+  "myTools.hub.agentsTab": [
+    {
+      "type": 0,
+      "value": "エージェント"
+    }
+  ],
+  "myTools.hub.overviewTab": [
+    {
+      "type": 0,
+      "value": "概要"
+    }
+  ],
+  "myTools.hub.toolsTab": [
+    {
+      "type": 0,
+      "value": "マイツール"
+    }
+  ],
+  "myTools.hub.topTabsLabel": [
+    {
+      "type": 0,
+      "value": "AI ハブ"
     }
   ],
   "myTools.installOnly.geminiDetail": [
@@ -1388,6 +1768,522 @@ export const catalog: MessageCatalog = {
       "value": "インストール状態はデスクトップアプリで確認してください。"
     }
   ],
+  "myTools.login.checking": [
+    {
+      "type": 0,
+      "value": "ログインを確認しています。"
+    }
+  ],
+  "myTools.overview.toolChip": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "myTools.personal.aliasHint": [
+    {
+      "type": 0,
+      "value": "半角英小文字、数字、_、- で2〜32文字です。"
+    }
+  ],
+  "myTools.personal.aliasInvalid": [
+    {
+      "type": 0,
+      "value": "半角英小文字、数字、_、- で2〜32文字を入力してください。"
+    }
+  ],
+  "myTools.personal.aliasLabel": [
+    {
+      "type": 0,
+      "value": "エイリアス"
+    }
+  ],
+  "myTools.personal.badge": [
+    {
+      "type": 0,
+      "value": "個人"
+    }
+  ],
+  "myTools.personal.badgeHint": [
+    {
+      "type": 0,
+      "value": "自分だけが呼べます"
+    }
+  ],
+  "myTools.personal.cancel": [
+    {
+      "type": 0,
+      "value": "キャンセル"
+    }
+  ],
+  "myTools.personal.disable": [
+    {
+      "type": 0,
+      "value": "個人エージェントをオフにする"
+    }
+  ],
+  "myTools.personal.disconnectKeepsAgent": [
+    {
+      "type": 0,
+      "value": "接続を解除しても個人エージェントはオンのままです。「個人エージェントとして使う」をオフにすると、既読の会話が一覧から整理されます。"
+    }
+  ],
+  "myTools.personal.enable": [
+    {
+      "type": 0,
+      "value": "個人エージェントをオンにする"
+    }
+  ],
+  "myTools.personal.enabledHint": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " · 自分だけが呼べます"
+    }
+  ],
+  "myTools.personal.errAliasTaken": [
+    {
+      "type": 0,
+      "value": "そのエイリアスはすでに使われています。別のエイリアスを入力してください。"
+    }
+  ],
+  "myTools.personal.errDefault": [
+    {
+      "type": 0,
+      "value": "個人エージェントを変更できませんでした。しばらくしてから再試行してください。"
+    }
+  ],
+  "myTools.personal.errExists": [
+    {
+      "type": 0,
+      "value": "このツールにはすでに個人エージェントがあります。一覧を更新します。"
+    }
+  ],
+  "myTools.personal.errNotFound": [
+    {
+      "type": 0,
+      "value": "個人エージェントが見つかりませんでした。一覧を更新します。"
+    }
+  ],
+  "myTools.personal.errSuspended": [
+    {
+      "type": 0,
+      "value": "管理者がこの個人エージェントを停止しました。管理者が解除すると再びオンにできます。"
+    }
+  ],
+  "myTools.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "個人エージェントの状態を読み込めませんでした。"
+    }
+  ],
+  "myTools.personal.off": [
+    {
+      "type": 0,
+      "value": "オフにした個人エージェント"
+    }
+  ],
+  "myTools.personal.offlineHint": [
+    {
+      "type": 0,
+      "value": "オフラインのため今は変更できません。"
+    }
+  ],
+  "myTools.personal.retry": [
+    {
+      "type": 0,
+      "value": "再読み込み"
+    }
+  ],
+  "myTools.personal.toggleHint": [
+    {
+      "type": 0,
+      "value": "エイリアスを付けると、どのチャンネルからでも自分だけが@で呼べます。Macがオンの間だけ返信します。"
+    }
+  ],
+  "myTools.personal.toggleLabel": [
+    {
+      "type": 0,
+      "value": "個人エージェントとして使う"
+    }
+  ],
+  "myTools.personal.toolOffKeepsAgent": [
+    {
+      "type": 0,
+      "value": "このツールが未接続でも個人エージェントはオンのままです。「個人エージェントとして使う」をオフにすると、既読の会話が一覧から整理されます。"
+    }
+  ],
+  "myTools.personal.unavailable": [
+    {
+      "type": 0,
+      "value": "このサーバーではまだ個人エージェントをオンにできません。サーバー更新後に利用できます。"
+    }
+  ],
+  "myTools.personalKey.body": [
+    {
+      "type": 0,
+      "value": "運営者から発行されたAPIキーです。このキーで作った自分のエージェントだけが返信し、他の人は呼べません。"
+    }
+  ],
+  "myTools.personalKey.createAgent": [
+    {
+      "type": 0,
+      "value": "このキーでエージェントを作成"
+    }
+  ],
+  "myTools.personalKey.empty": [
+    {
+      "type": 0,
+      "value": "受け取った個人キーはありません。必要な場合は運営者に依頼してください。"
+    }
+  ],
+  "myTools.personalKey.hasAgent": [
+    {
+      "type": 0,
+      "value": "エージェント @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " がこのキーを使っています"
+    }
+  ],
+  "myTools.personalKey.hasAgentUnnamed": [
+    {
+      "type": 0,
+      "value": "自分のエージェントがこのキーを使っています"
+    }
+  ],
+  "myTools.personalKey.heading": [
+    {
+      "type": 0,
+      "value": "受け取った個人キー"
+    }
+  ],
+  "myTools.personalKey.issuedOn": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 受け取り"
+    }
+  ],
+  "myTools.personalKey.loadFailed": [
+    {
+      "type": 0,
+      "value": "受け取った個人キーを読み込めませんでした。"
+    }
+  ],
+  "myTools.personalKey.notMember": [
+    {
+      "type": 0,
+      "value": "このワークスペースのアクティブメンバーのみ受け取った個人キーを表示できます。"
+    }
+  ],
+  "myTools.personalKey.offlineForm": [
+    {
+      "type": 0,
+      "value": "オフラインのため今は実行できません。"
+    }
+  ],
+  "myTools.personalKey.retry": [
+    {
+      "type": 0,
+      "value": "再試行"
+    }
+  ],
+  "myTools.personalKey.revoke": [
+    {
+      "type": 0,
+      "value": "取り消す"
+    }
+  ],
+  "myTools.personalKey.revokedAt": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 取り消し"
+    }
+  ],
+  "myTools.personalKey.scope": [
+    {
+      "type": 0,
+      "value": "自分専用"
+    }
+  ],
+  "myTools.personalKey.shortDate": [
+    {
+      "type": 2,
+      "value": "month",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "月"
+    },
+    {
+      "type": 2,
+      "value": "day",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "日"
+    }
+  ],
+  "myTools.personalKey.statusActive": [
+    {
+      "type": 0,
+      "value": "使用中"
+    }
+  ],
+  "myTools.personalKey.statusRevoked": [
+    {
+      "type": 0,
+      "value": "取り消し済み"
+    }
+  ],
+  "myTools.personalKeyAgent.body": [
+    {
+      "type": 0,
+      "value": "作成したエージェントは自分だけが呼べます。返信にこのキーを使い、1人につき1つだけ作成できます。"
+    }
+  ],
+  "myTools.personalKeyAgent.cancel": [
+    {
+      "type": 0,
+      "value": "キャンセル"
+    }
+  ],
+  "myTools.personalKeyAgent.created": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " を作成しました。チャンネルに追加するとそこで呼べます。"
+    }
+  ],
+  "myTools.personalKeyAgent.displayName": [
+    {
+      "type": 0,
+      "value": "表示名"
+    }
+  ],
+  "myTools.personalKeyAgent.handle": [
+    {
+      "type": 0,
+      "value": "ハンドル"
+    }
+  ],
+  "myTools.personalKeyAgent.handleHint": [
+    {
+      "type": 0,
+      "value": "メンションに使う名前です。半角英小文字、数字、ハイフン、アンダースコアで2〜32文字。"
+    }
+  ],
+  "myTools.personalKeyAgent.handleInvalid": [
+    {
+      "type": 0,
+      "value": "ハンドルは半角英小文字、数字、ハイフン、アンダースコアで2〜32文字にしてください。"
+    }
+  ],
+  "myTools.personalKeyAgent.model": [
+    {
+      "type": 0,
+      "value": "モデル"
+    }
+  ],
+  "myTools.personalKeyAgent.modelAnthropic": [
+    {
+      "type": 0,
+      "value": "例: claude-sonnet-5"
+    }
+  ],
+  "myTools.personalKeyAgent.modelHint": [
+    {
+      "type": 0,
+      "value": "このキーのAIプロバイダーが提供するモデル名です。"
+    }
+  ],
+  "myTools.personalKeyAgent.modelOpenai": [
+    {
+      "type": 0,
+      "value": "例: gpt-5"
+    }
+  ],
+  "myTools.personalKeyAgent.modelRequired": [
+    {
+      "type": 0,
+      "value": "モデル名を入力してください。"
+    }
+  ],
+  "myTools.personalKeyAgent.nameRequired": [
+    {
+      "type": 0,
+      "value": "表示名を入力してください。"
+    }
+  ],
+  "myTools.personalKeyAgent.submit": [
+    {
+      "type": 0,
+      "value": "エージェントを作成"
+    }
+  ],
+  "myTools.personalKeyAgent.submitting": [
+    {
+      "type": 0,
+      "value": "作成中"
+    }
+  ],
+  "myTools.personalKeyAgent.title": [
+    {
+      "type": 0,
+      "value": "このキーでエージェントを作成"
+    }
+  ],
+  "myTools.personalKeyError.agentConflict": [
+    {
+      "type": 0,
+      "value": "今はエージェントを作成できません。ハンドルがすでに使われている可能性があります。"
+    }
+  ],
+  "myTools.personalKeyError.agentExists": [
+    {
+      "type": 0,
+      "value": "このメンバーにはすでに個人キーエージェントがあります。新しいキーはそのエージェントに引き継がれます。"
+    }
+  ],
+  "myTools.personalKeyError.alreadyAttached": [
+    {
+      "type": 0,
+      "value": "このキーはすでに別の場所で使われています。新しいキーを発行して入力してください。"
+    }
+  ],
+  "myTools.personalKeyError.guestForbidden": [
+    {
+      "type": 0,
+      "value": "ゲストはエージェントを作成できません。"
+    }
+  ],
+  "myTools.personalKeyError.invalidIssue": [
+    {
+      "type": 0,
+      "value": "キーまたはAIプロバイダーが正しくありません。確認してもう一度貼り付けてください。"
+    }
+  ],
+  "myTools.personalKeyError.network": [
+    {
+      "type": 0,
+      "value": "接続を確認して再試行してください。"
+    }
+  ],
+  "myTools.personalKeyError.notConfigured": [
+    {
+      "type": 0,
+      "value": "このサーバーには個人キーを保存する設定がありません。サーバー運営者にお知らせください。"
+    }
+  ],
+  "myTools.personalKeyError.notFound": [
+    {
+      "type": 0,
+      "value": "このキーが見つかりませんでした。すでに削除された可能性があります。"
+    }
+  ],
+  "myTools.personalKeyError.operatorOnly": [
+    {
+      "type": 0,
+      "value": "運営者のみ操作できます。"
+    }
+  ],
+  "myTools.personalKeyError.ownerHasActiveKey": [
+    {
+      "type": 0,
+      "value": "このメンバーにはすでに使用中の個人キーがあります。先にそのキーを取り消してください。"
+    }
+  ],
+  "myTools.personalKeyError.requestFailed": [
+    {
+      "type": 0,
+      "value": "リクエストを処理できませんでした。しばらくしてから再試行してください。"
+    }
+  ],
+  "myTools.personalKeyError.revoked": [
+    {
+      "type": 0,
+      "value": "取り消されたキーではエージェントを作成できません。"
+    }
+  ],
+  "myTools.personalKeyRevoke.body": [
+    {
+      "type": 1,
+      "value": "holder"
+    },
+    {
+      "type": 0,
+      "value": " さんのエージェントは次の返信から停止し、チームキーでの代替返信は行いません。取り消したキーは復元できず、再度使うには新しく発行する必要があります。"
+    }
+  ],
+  "myTools.personalKeyRevoke.cancel": [
+    {
+      "type": 0,
+      "value": "キャンセル"
+    }
+  ],
+  "myTools.personalKeyRevoke.confirm": [
+    {
+      "type": 0,
+      "value": "キーを取り消す"
+    }
+  ],
+  "myTools.personalKeyRevoke.confirming": [
+    {
+      "type": 0,
+      "value": "取り消し中"
+    }
+  ],
+  "myTools.personalKeyRevoke.title": [
+    {
+      "type": 1,
+      "value": "holder"
+    },
+    {
+      "type": 0,
+      "value": " さんの "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " キーを取り消しますか？"
+    }
+  ],
   "myTools.rescan.button": [
     {
       "type": 0,
@@ -1424,10 +2320,34 @@ export const catalog: MessageCatalog = {
       "value": "確認中"
     }
   ],
+  "myTools.status.connected": [
+    {
+      "type": 0,
+      "value": "接続済み"
+    }
+  ],
+  "myTools.status.disconnected": [
+    {
+      "type": 0,
+      "value": "未接続"
+    }
+  ],
+  "myTools.status.disconnecting": [
+    {
+      "type": 0,
+      "value": "解除中"
+    }
+  ],
   "myTools.status.installed": [
     {
       "type": 0,
       "value": "インストール済み"
+    }
+  ],
+  "myTools.status.loggingIn": [
+    {
+      "type": 0,
+      "value": "ログイン中"
     }
   ],
   "myTools.status.needsCheck": [
@@ -1440,6 +2360,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "未インストール"
+    }
+  ],
+  "myTools.status.reauth": [
+    {
+      "type": 0,
+      "value": "再認証"
     }
   ],
   "myTools.tool.geminiMark": [
@@ -1466,6 +2392,36 @@ export const catalog: MessageCatalog = {
       "value": "Grok Build"
     }
   ],
+  "myTools.web.getApp": [
+    {
+      "type": 0,
+      "value": "デスクトップアプリを入手"
+    }
+  ],
+  "myTools.web.openApp": [
+    {
+      "type": 0,
+      "value": "インストール済み: oortアプリを開く"
+    }
+  ],
+  "scheduled.action.rowMenu": [
+    {
+      "type": 1,
+      "value": "channelLabel"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "の予約メニュー"
+    }
+  ],
   "scheduled.dialog.presetAria": [
     {
       "type": 1,
@@ -1488,10 +2444,224 @@ export const catalog: MessageCatalog = {
       "value": "date"
     }
   ],
+  "scheduled.dialog.preview": [
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "に送信します"
+    }
+  ],
   "scheduled.dialog.quickPresets": [
     {
       "type": 0,
       "value": "クイック選択"
+    }
+  ],
+  "scheduled.list.soon": [
+    {
+      "type": 0,
+      "value": "まもなく送信します"
+    }
+  ],
+  "scheduled.list.when": [
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "に送信します"
+    }
+  ],
+  "scheduled.menu.zone": [
+    {
+      "type": 1,
+      "value": "zone"
+    },
+    {
+      "type": 0,
+      "value": " 基準"
+    }
+  ],
+  "scheduled.preset.labelTime": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "scheduled.preset.nextMonday": [
+    {
+      "type": 0,
+      "value": "来週の月曜日"
+    }
+  ],
+  "scheduled.preset.tomorrow": [
+    {
+      "type": 0,
+      "value": "明日"
+    }
+  ],
+  "scheduled.review.when": [
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "に送信予定でした"
+    }
+  ],
+  "scheduled.row.ariaNoPreview": [
+    {
+      "type": 1,
+      "value": "channelLabel"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "tail"
+    }
+  ],
+  "scheduled.row.ariaWithPreview": [
+    {
+      "type": 1,
+      "value": "channelLabel"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "preview"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "tail"
+    }
+  ],
+  "scheduled.status.scheduled": [
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "に送信予約しました"
+    }
+  ],
+  "scheduled.time.ariaDate": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "scheduled.time.ariaSpoken": [
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "scheduled.time.clock12": [
+    {
+      "type": 5,
+      "value": "meridiem",
+      "options": {
+        "am": {
+          "value": [
+            {
+              "type": 0,
+              "value": "午前"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "午後"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": ":"
+    },
+    {
+      "type": 1,
+      "value": "minute"
+    }
+  ],
+  "scheduled.time.dateShort": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "("
+    },
+    {
+      "type": 1,
+      "value": "weekday"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "scheduled.time.dayTime": [
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
     }
   ],
   "settings.appearance.jumpBackdrop": [

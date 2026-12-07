@@ -1,4 +1,5 @@
 {
+  "app.shortcutHelp.empty": "No hay atajos que coincidan",
   "app.shortcutHelp.resultCount": "{count, plural, one {# atajo} other {# atajos}}",
   "app.runtimeBadge.desktopTitle": "Ejecutándose en la app de escritorio de oort (shell Tauri)",
   "app.runtimeBadge.webTitle": "Ejecutándose en una pestaña del navegador"

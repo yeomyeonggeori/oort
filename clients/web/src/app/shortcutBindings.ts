@@ -316,7 +316,46 @@ let overrides: Overrides | null = null;
 let pendingHuddleResetIds: readonly string[] = EMPTY_RESET_IDS;
 let storageFailed = false;
 let version = 0;
+let storageListening = false;
 const listeners = new Set<() => void>();
+
+function sameResetIds(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function emitShortcutBindings(): void {
+  version += 1;
+  for (const listener of [...listeners]) listener();
+}
+
+/** 다른 창에서 허들 단축키 복귀 안내를 닫거나(또는 저장소를 비워) 바꿨을 때 동기화한다(#6468). */
+function onStorage(event: StorageEvent): void {
+  if (
+    event.storageArea !== null &&
+    event.storageArea !== undefined &&
+    typeof localStorage !== "undefined" &&
+    event.storageArea !== localStorage
+  ) {
+    return;
+  }
+  if (event.key !== null && event.key !== SHORTCUT_HUDDLE_RESET_NOTICE_KEY) return;
+  const next = readPendingHuddleResetIds();
+  if (sameResetIds(pendingHuddleResetIds, next)) return;
+  pendingHuddleResetIds = next;
+  emitShortcutBindings();
+}
+
+function ensureStorageListener(): void {
+  if (storageListening || typeof window === "undefined" || typeof window.addEventListener !== "function") {
+    return;
+  }
+  window.addEventListener("storage", onStorage);
+  storageListening = true;
+}
 
 function currentPlatform(): KeyPlatform {
   if (typeof navigator === "undefined") return "other";
@@ -381,7 +420,9 @@ function parseStoredOverridesWithDrops(
   const record = parsed as Record<string, unknown>;
   if (record.version !== STORAGE_VERSION) return { overrides: {}, huddleResetIds: [] };
   const bindings = record.bindings;
-  if (typeof bindings !== "object" || bindings === null) return { overrides: {}, huddleResetIds: [] };
+  if (typeof bindings !== "object" || bindings === null || Array.isArray(bindings)) {
+    return { overrides: {}, huddleResetIds: [] };
+  }
 
   const candidate: Overrides = {};
   for (const id of REBINDABLE_IDS) {
@@ -435,8 +476,51 @@ export function parseStoredOverrides(
   return parseStoredOverridesWithDrops(raw, ctx).overrides;
 }
 
+/**
+ * 저장소 원문에서 허들 예약 키와 겹친 id만 빼고 다시 쓴다(#6468).
+ * 걸러진 유효 표 전체를 덮어쓰면 이 판이 모르는 id · 기본 키 복귀로 새로 겹친 항목 ·
+ * 다른 예약 키 항목까지 조용히 지워지므로, 원문 JSON을 기준으로 `resetIds`만 삭제한다.
+ */
+function pruneStoredHuddleResetIds(raw: string | null, resetIds: readonly string[]): void {
+  if (raw === null || resetIds.length === 0) return;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return;
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return;
+  const record = parsed as Record<string, unknown>;
+  const bindings = record.bindings;
+  if (typeof bindings !== "object" || bindings === null || Array.isArray(bindings)) return;
+
+  const nextBindings: Record<string, unknown> = { ...(bindings as Record<string, unknown>) };
+  let removed = false;
+  for (const id of resetIds) {
+    if (Object.hasOwn(nextBindings, id)) {
+      delete nextBindings[id];
+      removed = true;
+    }
+  }
+  if (!removed) return;
+
+  try {
+    if (typeof localStorage === "undefined") return;
+    const extraRecordKeys = Object.keys(record).filter((key) => key !== "version" && key !== "bindings");
+    if (Object.keys(nextBindings).length === 0 && extraRecordKeys.length === 0) {
+      localStorage.removeItem(SHORTCUT_STORAGE_KEY);
+    } else {
+      localStorage.setItem(SHORTCUT_STORAGE_KEY, JSON.stringify({ ...record, bindings: nextBindings }));
+    }
+    storageFailed = false;
+  } catch {
+    storageFailed = true;
+  }
+}
+
 function loaded(): Overrides {
   if (overrides !== null) return overrides;
+  ensureStorageListener();
   let raw: string | null = null;
   try {
     if (typeof localStorage !== "undefined") raw = localStorage.getItem(SHORTCUT_STORAGE_KEY);
@@ -452,8 +536,8 @@ function loaded(): Overrides {
   if (parsed.huddleResetIds.length > 0) {
     const merged = [...new Set([...storedPending, ...parsed.huddleResetIds])];
     pendingHuddleResetIds = merged;
-    // 허들 예약과 겹친 항목을 저장소에서 바로 걷어내, 안내를 닫은 뒤 다시 열어도 되풀이되지 않게 한다(#6447).
-    persist();
+    // 허들 예약과 겹친 항목만 저장소 원문에서 걷어내, 다른 항목은 보존하면서 안내 재발을 막는다(#6447 · #6468).
+    pruneStoredHuddleResetIds(raw, parsed.huddleResetIds);
     writePendingHuddleResetIds(merged);
   } else {
     pendingHuddleResetIds = storedPending;
@@ -481,9 +565,8 @@ function persist(): void {
 
 function commit(next: Overrides): void {
   overrides = next;
-  version += 1;
   persist();
-  for (const listener of [...listeners]) listener();
+  emitShortcutBindings();
 }
 
 /** 지금 재지정된 조합. 없으면 `undefined`(기본 키). */
@@ -544,6 +627,7 @@ export function resetAllBindings(): void {
 }
 
 function subscribeShortcutBindings(listener: () => void): () => void {
+  ensureStorageListener();
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
@@ -571,8 +655,7 @@ export function dismissHuddleShortcutResetNotice(): void {
   if (pendingHuddleResetIds.length === 0) return;
   pendingHuddleResetIds = EMPTY_RESET_IDS;
   writePendingHuddleResetIds(EMPTY_RESET_IDS);
-  version += 1;
-  for (const listener of [...listeners]) listener();
+  emitShortcutBindings();
 }
 
 /** 허들 단축키 충돌 복귀 안내가 대기 중인지 구독한다. */
@@ -589,6 +672,10 @@ export function resetShortcutBindingsForTest(): void {
   overrides = null;
   pendingHuddleResetIds = EMPTY_RESET_IDS;
   storageFailed = false;
+  if (storageListening && typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+    window.removeEventListener("storage", onStorage);
+    storageListening = false;
+  }
   version += 1;
   listeners.clear();
 }

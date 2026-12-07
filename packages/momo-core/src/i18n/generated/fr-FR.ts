@@ -14,6 +14,12 @@ export const catalog: MessageCatalog = {
       "value": "Exécuté dans un onglet du navigateur"
     }
   ],
+  "app.shortcutHelp.empty": [
+    {
+      "type": 0,
+      "value": "Aucun raccourci correspondant"
+    }
+  ],
   "app.shortcutHelp.resultCount": [
     {
       "type": 6,
@@ -1126,6 +1132,96 @@ export const catalog: MessageCatalog = {
       "value": "Liste des heures"
     }
   ],
+  "common.galleryTabs.attention": [
+    {
+      "type": 0,
+      "value": "Onglet avec point d'alerte"
+    }
+  ],
+  "common.galleryTabs.heading": [
+    {
+      "type": 0,
+      "value": "Onglets soulignés"
+    }
+  ],
+  "common.galleryTabs.hovered": [
+    {
+      "type": 0,
+      "value": "Onglet survolé"
+    }
+  ],
+  "common.galleryTabs.narrow320": [
+    {
+      "type": 0,
+      "value": "Largeur étroite 320"
+    }
+  ],
+  "common.galleryTabs.narrow580": [
+    {
+      "type": 0,
+      "value": "Largeur étroite 580"
+    }
+  ],
+  "common.galleryTabs.navLabel": [
+    {
+      "type": 0,
+      "value": "Exemple d'onglets d'administration"
+    }
+  ],
+  "common.galleryTabs.selected": [
+    {
+      "type": 0,
+      "value": "Onglet sélectionné"
+    }
+  ],
+  "common.galleryTabs.tabAgents": [
+    {
+      "type": 0,
+      "value": "Agents"
+    }
+  ],
+  "common.galleryTabs.tabExternal": [
+    {
+      "type": 0,
+      "value": "Connexions externes"
+    }
+  ],
+  "common.galleryTabs.tabMemory": [
+    {
+      "type": 0,
+      "value": "Mémoire"
+    }
+  ],
+  "common.galleryTabs.tabModels": [
+    {
+      "type": 0,
+      "value": "Modèles et clés"
+    }
+  ],
+  "common.galleryTabs.tabOverview": [
+    {
+      "type": 0,
+      "value": "Aperçu"
+    }
+  ],
+  "common.galleryTabs.tabPersonal": [
+    {
+      "type": 0,
+      "value": "Mes outils"
+    }
+  ],
+  "common.galleryTabs.trailing": [
+    {
+      "type": 0,
+      "value": "Onglet de fin"
+    }
+  ],
+  "common.tabs.needsAttention": [
+    {
+      "type": 0,
+      "value": "À vérifier"
+    }
+  ],
   "directory.lifecycle.suspendHint": [
     {
       "type": 0,
@@ -1459,14 +1555,314 @@ export const catalog: MessageCatalog = {
   ],
   "huddleSurface.shortcut.resetNotice": [
     {
-      "type": 0,
-      "value": "Les raccourcis enregistrés qui entraient en conflit avec ceux du huddle ont été réinitialisés par défaut."
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Raccourci réinitialisé par défaut suite à un conflit avec un raccourci du huddle : "
+            },
+            {
+              "type": 1,
+              "value": "names"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Raccourcis réinitialisés par défaut suite à un conflit avec un raccourci du huddle : "
+            },
+            {
+              "type": 1,
+              "value": "names"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "mobile.huddleBand.cancel": [
     {
       "type": 0,
       "value": "Annuler"
+    }
+  ],
+  "myTools.card.cancel": [
+    {
+      "type": 0,
+      "value": "Annuler la connexion"
+    }
+  ],
+  "myTools.card.checkFailed": [
+    {
+      "type": 0,
+      "value": "Le CLI officiel n'a pas répondu, impossible de vérifier l'état de connexion."
+    }
+  ],
+  "myTools.card.disconnect": [
+    {
+      "type": 0,
+      "value": "Déconnecter"
+    }
+  ],
+  "myTools.card.disconnectConfirm": [
+    {
+      "type": 0,
+      "value": "Déconnecter"
+    }
+  ],
+  "myTools.card.disconnectKeep": [
+    {
+      "type": 0,
+      "value": "Rester connecté"
+    }
+  ],
+  "myTools.card.disconnectWarn": [
+    {
+      "type": 0,
+      "value": "Cela vous déconnecte du CLI officiel sur ce Mac. La connexion utilisée dans le terminal sera également fermée."
+    }
+  ],
+  "myTools.card.dismiss": [
+    {
+      "type": 0,
+      "value": "Fermer"
+    }
+  ],
+  "myTools.card.hostHead": [
+    {
+      "type": 0,
+      "value": "Hôte de travail"
+    }
+  ],
+  "myTools.card.hostRetry": [
+    {
+      "type": 0,
+      "value": "Recharger"
+    }
+  ],
+  "myTools.card.login": [
+    {
+      "type": 0,
+      "value": "Se connecter"
+    }
+  ],
+  "myTools.card.notInstalled": [
+    {
+      "type": 0,
+      "value": "Introuvable sur ce Mac. Installez-le puis recherchez à nouveau."
+    }
+  ],
+  "myTools.card.open": [
+    {
+      "type": 0,
+      "value": "Ouvrir la fenêtre de connexion"
+    }
+  ],
+  "myTools.card.registerHost": [
+    {
+      "type": 0,
+      "value": "Enregistrer ce Mac dans les paramètres"
+    }
+  ],
+  "myTools.card.retry": [
+    {
+      "type": 0,
+      "value": "Réessayer"
+    }
+  ],
+  "myTools.card.webLoginNote": [
+    {
+      "type": 0,
+      "value": "Vérifiez l'état de connexion sur votre Mac."
+    }
+  ],
+  "myTools.disconnect.failedLogout": [
+    {
+      "type": 0,
+      "value": "La déconnexion n'a pas abouti. Vous êtes toujours connecté."
+    }
+  ],
+  "myTools.disconnect.failedSpawn": [
+    {
+      "type": 0,
+      "value": "Impossible de lancer la déconnexion depuis cette application."
+    }
+  ],
+  "myTools.disconnect.failedStillLoggedIn": [
+    {
+      "type": 0,
+      "value": "Vous êtes toujours connecté après la déconnexion."
+    }
+  ],
+  "myTools.disconnect.failedTimeout": [
+    {
+      "type": 0,
+      "value": "La déconnexion a dépassé le délai et a été arrêtée."
+    }
+  ],
+  "myTools.disconnect.failedUnknown": [
+    {
+      "type": 0,
+      "value": "Impossible de vérifier l'état après la déconnexion."
+    }
+  ],
+  "myTools.disconnect.signingOut": [
+    {
+      "type": 0,
+      "value": "Déconnexion en cours."
+    }
+  ],
+  "myTools.disconnect.verifying": [
+    {
+      "type": 0,
+      "value": "Vérification de la déconnexion."
+    }
+  ],
+  "myTools.header.cardMeaning": [
+    {
+      "type": 0,
+      "value": "Vos abonnements Claude Code et Codex sur votre Mac, ainsi que vos clés API personnelles. Réservés à votre usage."
+    }
+  ],
+  "myTools.header.desktopSubtitle": [
+    {
+      "type": 0,
+      "value": "Outils CLI sur cet ordinateur réservés à votre usage. Pour ceux qui prennent en charge la connexion, chaque CLI officiel la gère."
+    }
+  ],
+  "myTools.header.loginNotStored": [
+    {
+      "type": 0,
+      "value": "oort ne voit pas vos identifiants de connexion."
+    }
+  ],
+  "myTools.header.title": [
+    {
+      "type": 0,
+      "value": "Mes outils"
+    }
+  ],
+  "myTools.header.webSubtitle": [
+    {
+      "type": 0,
+      "value": "Consultez l'état de l'hôte de votre Mac et vos agents personnels ici. La connexion se fait dans l'application de bureau."
+    }
+  ],
+  "myTools.host.checking": [
+    {
+      "type": 0,
+      "value": "Vérification de mon Mac"
+    }
+  ],
+  "myTools.host.detailOffDesktop": [
+    {
+      "type": 0,
+      "value": "Vous ne pouvez pas envoyer de tâches à ce Mac tant qu'il n'est pas allumé."
+    }
+  ],
+  "myTools.host.detailOffWeb": [
+    {
+      "type": 0,
+      "value": "Vous ne pouvez pas envoyer de tâches tant que votre Mac n'est pas allumé."
+    }
+  ],
+  "myTools.host.detailOnDesktop": [
+    {
+      "type": 0,
+      "value": "Vous pouvez envoyer des tâches directement à ce Mac."
+    }
+  ],
+  "myTools.host.detailOnWeb": [
+    {
+      "type": 0,
+      "value": "Votre Mac est allumé, vous pouvez lui envoyer des tâches."
+    }
+  ],
+  "myTools.host.detailUnknown": [
+    {
+      "type": 0,
+      "value": "Impossible de charger la liste des hôtes depuis le serveur."
+    }
+  ],
+  "myTools.host.detailUnregisteredDesktop": [
+    {
+      "type": 0,
+      "value": "Enregistrez ce Mac comme hôte de travail pour envoyer aussi des tâches depuis votre téléphone."
+    }
+  ],
+  "myTools.host.detailUnregisteredWeb": [
+    {
+      "type": 0,
+      "value": "Enregistrez votre Mac comme hôte de travail dans l'application de bureau pour lui envoyer des tâches."
+    }
+  ],
+  "myTools.host.off": [
+    {
+      "type": 0,
+      "value": "Mon Mac éteint"
+    }
+  ],
+  "myTools.host.on": [
+    {
+      "type": 0,
+      "value": "Mon Mac allumé"
+    }
+  ],
+  "myTools.host.unknown": [
+    {
+      "type": 0,
+      "value": "Impossible de vérifier mon Mac"
+    }
+  ],
+  "myTools.host.unregistered": [
+    {
+      "type": 0,
+      "value": "Non enregistré"
+    }
+  ],
+  "myTools.hub.agentsSubTabsLabel": [
+    {
+      "type": 0,
+      "value": "Sections des agents"
+    }
+  ],
+  "myTools.hub.agentsTab": [
+    {
+      "type": 0,
+      "value": "Agents"
+    }
+  ],
+  "myTools.hub.overviewTab": [
+    {
+      "type": 0,
+      "value": "Vue d'ensemble"
+    }
+  ],
+  "myTools.hub.toolsTab": [
+    {
+      "type": 0,
+      "value": "Mes outils"
+    }
+  ],
+  "myTools.hub.topTabsLabel": [
+    {
+      "type": 0,
+      "value": "Espace IA"
     }
   ],
   "myTools.installOnly.geminiDetail": [
@@ -1505,6 +1901,526 @@ export const catalog: MessageCatalog = {
       "value": "Vérifiez l'état d'installation dans l'application de bureau."
     }
   ],
+  "myTools.login.checking": [
+    {
+      "type": 0,
+      "value": "Vérification de votre connexion."
+    }
+  ],
+  "myTools.overview.toolChip": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "myTools.personal.aliasHint": [
+    {
+      "type": 0,
+      "value": "De 2 à 32 caractères : lettres minuscules, chiffres, _ ou -."
+    }
+  ],
+  "myTools.personal.aliasInvalid": [
+    {
+      "type": 0,
+      "value": "Saisissez de 2 à 32 caractères : lettres minuscules, chiffres, _ ou -."
+    }
+  ],
+  "myTools.personal.aliasLabel": [
+    {
+      "type": 0,
+      "value": "Alias"
+    }
+  ],
+  "myTools.personal.badge": [
+    {
+      "type": 0,
+      "value": "Personnel"
+    }
+  ],
+  "myTools.personal.badgeHint": [
+    {
+      "type": 0,
+      "value": "Vous seul pouvez l'appeler"
+    }
+  ],
+  "myTools.personal.cancel": [
+    {
+      "type": 0,
+      "value": "Annuler"
+    }
+  ],
+  "myTools.personal.disable": [
+    {
+      "type": 0,
+      "value": "Désactiver l'agent personnel"
+    }
+  ],
+  "myTools.personal.disconnectKeepsAgent": [
+    {
+      "type": 0,
+      "value": "La déconnexion laisse votre agent personnel actif. Désactivez « Utiliser comme agent personnel » pour retirer les discussions lues de votre liste."
+    }
+  ],
+  "myTools.personal.enable": [
+    {
+      "type": 0,
+      "value": "Activer l'agent personnel"
+    }
+  ],
+  "myTools.personal.enabledHint": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " · Vous seul pouvez l'appeler"
+    }
+  ],
+  "myTools.personal.errAliasTaken": [
+    {
+      "type": 0,
+      "value": "Cet alias est déjà utilisé. Choisissez-en un autre."
+    }
+  ],
+  "myTools.personal.errDefault": [
+    {
+      "type": 0,
+      "value": "Impossible de mettre à jour l'agent personnel. Réessayez dans un instant."
+    }
+  ],
+  "myTools.personal.errExists": [
+    {
+      "type": 0,
+      "value": "Cet outil possède déjà un agent personnel. Actualisation de la liste."
+    }
+  ],
+  "myTools.personal.errNotFound": [
+    {
+      "type": 0,
+      "value": "Agent personnel introuvable. Actualisation de la liste."
+    }
+  ],
+  "myTools.personal.errSuspended": [
+    {
+      "type": 0,
+      "value": "Un administrateur a suspendu cet agent personnel. Demandez-lui de le rétablir avant de le réactiver."
+    }
+  ],
+  "myTools.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger l'état de l'agent personnel."
+    }
+  ],
+  "myTools.personal.off": [
+    {
+      "type": 0,
+      "value": "Agent personnel désactivé"
+    }
+  ],
+  "myTools.personal.offlineHint": [
+    {
+      "type": 0,
+      "value": "Vous êtes hors ligne, modification impossible pour le moment."
+    }
+  ],
+  "myTools.personal.retry": [
+    {
+      "type": 0,
+      "value": "Recharger"
+    }
+  ],
+  "myTools.personal.toggleHint": [
+    {
+      "type": 0,
+      "value": "Ajoutez un alias pour que vous seul puissiez l'appeler avec @ dans n'importe quel canal. Il ne répond que lorsque votre Mac est allumé."
+    }
+  ],
+  "myTools.personal.toggleLabel": [
+    {
+      "type": 0,
+      "value": "Utiliser comme agent personnel"
+    }
+  ],
+  "myTools.personal.toolOffKeepsAgent": [
+    {
+      "type": 0,
+      "value": "Votre agent personnel reste actif même lorsque cet outil n'est pas connecté. Désactivez « Utiliser comme agent personnel » pour retirer les discussions lues de votre liste."
+    }
+  ],
+  "myTools.personal.unavailable": [
+    {
+      "type": 0,
+      "value": "Les agents personnels ne peuvent pas encore être activés sur ce serveur. Ce sera disponible après sa mise à jour."
+    }
+  ],
+  "myTools.personalKey.body": [
+    {
+      "type": 0,
+      "value": "Clés API qui vous ont été émises par un opérateur. Seul votre agent personnel créé avec cette clé peut répondre, et personne d'autre ne peut l'appeler."
+    }
+  ],
+  "myTools.personalKey.createAgent": [
+    {
+      "type": 0,
+      "value": "Créer un agent avec cette clé"
+    }
+  ],
+  "myTools.personalKey.empty": [
+    {
+      "type": 0,
+      "value": "Aucune clé personnelle reçue. Demandez-en une à un opérateur si vous en avez besoin."
+    }
+  ],
+  "myTools.personalKey.hasAgent": [
+    {
+      "type": 0,
+      "value": "L'agent @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " utilise cette clé"
+    }
+  ],
+  "myTools.personalKey.hasAgentUnnamed": [
+    {
+      "type": 0,
+      "value": "Votre agent utilise cette clé"
+    }
+  ],
+  "myTools.personalKey.heading": [
+    {
+      "type": 0,
+      "value": "Clés personnelles reçues"
+    }
+  ],
+  "myTools.personalKey.issuedOn": [
+    {
+      "type": 0,
+      "value": "Reçue le "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "myTools.personalKey.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger vos clés personnelles."
+    }
+  ],
+  "myTools.personalKey.notMember": [
+    {
+      "type": 0,
+      "value": "Seuls les membres actifs de cet espace de travail peuvent voir les clés personnelles reçues."
+    }
+  ],
+  "myTools.personalKey.offlineForm": [
+    {
+      "type": 0,
+      "value": "Vous êtes hors ligne, cette action n'est pas disponible pour le moment."
+    }
+  ],
+  "myTools.personalKey.retry": [
+    {
+      "type": 0,
+      "value": "Réessayer"
+    }
+  ],
+  "myTools.personalKey.revoke": [
+    {
+      "type": 0,
+      "value": "Révoquer"
+    }
+  ],
+  "myTools.personalKey.revokedAt": [
+    {
+      "type": 0,
+      "value": "Révoquée le "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "myTools.personalKey.scope": [
+    {
+      "type": 0,
+      "value": "Pour vous uniquement"
+    }
+  ],
+  "myTools.personalKey.shortDate": [
+    {
+      "type": 2,
+      "value": "day",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 2,
+      "value": "month",
+      "style": null
+    }
+  ],
+  "myTools.personalKey.statusActive": [
+    {
+      "type": 0,
+      "value": "Active"
+    }
+  ],
+  "myTools.personalKey.statusRevoked": [
+    {
+      "type": 0,
+      "value": "Révoquée"
+    }
+  ],
+  "myTools.personalKeyAgent.body": [
+    {
+      "type": 0,
+      "value": "Vous seul pouvez appeler cet agent. Il utilise cette clé pour répondre, et chaque personne ne peut en créer qu'un."
+    }
+  ],
+  "myTools.personalKeyAgent.cancel": [
+    {
+      "type": 0,
+      "value": "Annuler"
+    }
+  ],
+  "myTools.personalKeyAgent.created": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " a été créé. Ajoutez-le à un canal pour l'y appeler."
+    }
+  ],
+  "myTools.personalKeyAgent.displayName": [
+    {
+      "type": 0,
+      "value": "Nom affiché"
+    }
+  ],
+  "myTools.personalKeyAgent.handle": [
+    {
+      "type": 0,
+      "value": "Identifiant"
+    }
+  ],
+  "myTools.personalKeyAgent.handleHint": [
+    {
+      "type": 0,
+      "value": "Utilisé pour les mentions @. De 2 à 32 caractères : lettres minuscules, chiffres, tirets ou tirets bas."
+    }
+  ],
+  "myTools.personalKeyAgent.handleInvalid": [
+    {
+      "type": 0,
+      "value": "L'identifiant doit contenir de 2 à 32 caractères : lettres minuscules, chiffres, tirets ou tirets bas."
+    }
+  ],
+  "myTools.personalKeyAgent.model": [
+    {
+      "type": 0,
+      "value": "Modèle"
+    }
+  ],
+  "myTools.personalKeyAgent.modelAnthropic": [
+    {
+      "type": 0,
+      "value": "Ex. : claude-sonnet-5"
+    }
+  ],
+  "myTools.personalKeyAgent.modelHint": [
+    {
+      "type": 0,
+      "value": "Nom du modèle fourni par le fournisseur d'IA de cette clé."
+    }
+  ],
+  "myTools.personalKeyAgent.modelOpenai": [
+    {
+      "type": 0,
+      "value": "Ex. : gpt-5"
+    }
+  ],
+  "myTools.personalKeyAgent.modelRequired": [
+    {
+      "type": 0,
+      "value": "Saisissez un nom de modèle."
+    }
+  ],
+  "myTools.personalKeyAgent.nameRequired": [
+    {
+      "type": 0,
+      "value": "Saisissez un nom affiché."
+    }
+  ],
+  "myTools.personalKeyAgent.submit": [
+    {
+      "type": 0,
+      "value": "Créer l'agent"
+    }
+  ],
+  "myTools.personalKeyAgent.submitting": [
+    {
+      "type": 0,
+      "value": "Création"
+    }
+  ],
+  "myTools.personalKeyAgent.title": [
+    {
+      "type": 0,
+      "value": "Créer un agent avec cette clé"
+    }
+  ],
+  "myTools.personalKeyError.agentConflict": [
+    {
+      "type": 0,
+      "value": "Impossible de créer l'agent pour le moment. L'identifiant est peut-être déjà pris."
+    }
+  ],
+  "myTools.personalKeyError.agentExists": [
+    {
+      "type": 0,
+      "value": "Ce membre a déjà un agent à clé personnelle. La nouvelle clé continuera d'alimenter cet agent."
+    }
+  ],
+  "myTools.personalKeyError.alreadyAttached": [
+    {
+      "type": 0,
+      "value": "Cette clé est déjà associée ailleurs. Émettez et saisissez une nouvelle clé."
+    }
+  ],
+  "myTools.personalKeyError.guestForbidden": [
+    {
+      "type": 0,
+      "value": "Les invités ne peuvent pas créer d'agents."
+    }
+  ],
+  "myTools.personalKeyError.invalidIssue": [
+    {
+      "type": 0,
+      "value": "La clé ou le fournisseur d'IA ne correspond pas. Vérifiez les deux et collez de nouveau la clé."
+    }
+  ],
+  "myTools.personalKeyError.network": [
+    {
+      "type": 0,
+      "value": "Vérifiez votre connexion et réessayez."
+    }
+  ],
+  "myTools.personalKeyError.notConfigured": [
+    {
+      "type": 0,
+      "value": "Ce serveur n'est pas configuré pour stocker des clés personnelles. Informez l'opérateur du serveur."
+    }
+  ],
+  "myTools.personalKeyError.notFound": [
+    {
+      "type": 0,
+      "value": "Clé introuvable. Elle a peut-être déjà été supprimée."
+    }
+  ],
+  "myTools.personalKeyError.operatorOnly": [
+    {
+      "type": 0,
+      "value": "Seuls les opérateurs peuvent effectuer cette action."
+    }
+  ],
+  "myTools.personalKeyError.ownerHasActiveKey": [
+    {
+      "type": 0,
+      "value": "Ce membre a déjà une clé personnelle active. Révoquez-la d'abord."
+    }
+  ],
+  "myTools.personalKeyError.requestFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de traiter la demande. Réessayez dans un instant."
+    }
+  ],
+  "myTools.personalKeyError.revoked": [
+    {
+      "type": 0,
+      "value": "Impossible de créer un agent avec une clé révoquée."
+    }
+  ],
+  "myTools.personalKeyRevoke.body": [
+    {
+      "type": 0,
+      "value": "L'agent de "
+    },
+    {
+      "type": 1,
+      "value": "holder"
+    },
+    {
+      "type": 0,
+      "value": " cessera de répondre au prochain tour et n'utilisera pas la clé d'équipe à la place. Une clé révoquée ne peut pas être restaurée et doit être émise de nouveau."
+    }
+  ],
+  "myTools.personalKeyRevoke.cancel": [
+    {
+      "type": 0,
+      "value": "Annuler"
+    }
+  ],
+  "myTools.personalKeyRevoke.confirm": [
+    {
+      "type": 0,
+      "value": "Révoquer la clé"
+    }
+  ],
+  "myTools.personalKeyRevoke.confirming": [
+    {
+      "type": 0,
+      "value": "Révocation"
+    }
+  ],
+  "myTools.personalKeyRevoke.title": [
+    {
+      "type": 0,
+      "value": "Révoquer la clé "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " de "
+    },
+    {
+      "type": 1,
+      "value": "holder"
+    },
+    {
+      "type": 0,
+      "value": " ?"
+    }
+  ],
   "myTools.rescan.button": [
     {
       "type": 0,
@@ -1541,10 +2457,34 @@ export const catalog: MessageCatalog = {
       "value": "Vérification"
     }
   ],
+  "myTools.status.connected": [
+    {
+      "type": 0,
+      "value": "Connecté"
+    }
+  ],
+  "myTools.status.disconnected": [
+    {
+      "type": 0,
+      "value": "Non connecté"
+    }
+  ],
+  "myTools.status.disconnecting": [
+    {
+      "type": 0,
+      "value": "Déconnexion"
+    }
+  ],
   "myTools.status.installed": [
     {
       "type": 0,
       "value": "Installé"
+    }
+  ],
+  "myTools.status.loggingIn": [
+    {
+      "type": 0,
+      "value": "Connexion"
     }
   ],
   "myTools.status.needsCheck": [
@@ -1557,6 +2497,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Non installé"
+    }
+  ],
+  "myTools.status.reauth": [
+    {
+      "type": 0,
+      "value": "Se reconnecter"
     }
   ],
   "myTools.tool.geminiMark": [
@@ -1583,6 +2529,36 @@ export const catalog: MessageCatalog = {
       "value": "Grok Build"
     }
   ],
+  "myTools.web.getApp": [
+    {
+      "type": 0,
+      "value": "Télécharger l'application de bureau"
+    }
+  ],
+  "myTools.web.openApp": [
+    {
+      "type": 0,
+      "value": "Déjà installée : ouvrir l'application oort"
+    }
+  ],
+  "scheduled.action.rowMenu": [
+    {
+      "type": 0,
+      "value": "Actions du message programmé, "
+    },
+    {
+      "type": 1,
+      "value": "channelLabel"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    }
+  ],
   "scheduled.dialog.presetAria": [
     {
       "type": 1,
@@ -1605,10 +2581,224 @@ export const catalog: MessageCatalog = {
       "value": "date"
     }
   ],
+  "scheduled.dialog.preview": [
+    {
+      "type": 0,
+      "value": "Envoi "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    }
+  ],
   "scheduled.dialog.quickPresets": [
     {
       "type": 0,
       "value": "Horaires rapides"
+    }
+  ],
+  "scheduled.list.soon": [
+    {
+      "type": 0,
+      "value": "Envoi imminent"
+    }
+  ],
+  "scheduled.list.when": [
+    {
+      "type": 0,
+      "value": "Envoi "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    }
+  ],
+  "scheduled.menu.zone": [
+    {
+      "type": 0,
+      "value": "Horaires en "
+    },
+    {
+      "type": 1,
+      "value": "zone"
+    }
+  ],
+  "scheduled.preset.labelTime": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " à "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "scheduled.preset.nextMonday": [
+    {
+      "type": 0,
+      "value": "Lundi prochain"
+    }
+  ],
+  "scheduled.preset.tomorrow": [
+    {
+      "type": 0,
+      "value": "Demain"
+    }
+  ],
+  "scheduled.review.when": [
+    {
+      "type": 0,
+      "value": "Envoi prévu "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    }
+  ],
+  "scheduled.row.ariaNoPreview": [
+    {
+      "type": 1,
+      "value": "channelLabel"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "tail"
+    }
+  ],
+  "scheduled.row.ariaWithPreview": [
+    {
+      "type": 1,
+      "value": "channelLabel"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "preview"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "tail"
+    }
+  ],
+  "scheduled.status.scheduled": [
+    {
+      "type": 0,
+      "value": "Programmé pour "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    }
+  ],
+  "scheduled.time.ariaDate": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " à "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "scheduled.time.ariaSpoken": [
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "scheduled.time.clock12": [
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": ":"
+    },
+    {
+      "type": 1,
+      "value": "minute"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 5,
+      "value": "meridiem",
+      "options": {
+        "am": {
+          "value": [
+            {
+              "type": 0,
+              "value": "matin"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "après-midi"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "scheduled.time.dateShort": [
+    {
+      "type": 1,
+      "value": "weekday"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "scheduled.time.dayTime": [
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " à "
+    },
+    {
+      "type": 1,
+      "value": "time"
     }
   ],
   "settings.appearance.jumpBackdrop": [
