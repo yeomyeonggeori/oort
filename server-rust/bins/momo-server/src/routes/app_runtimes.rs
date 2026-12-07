@@ -340,6 +340,8 @@ mod tests {
             hosted_confirmed_by_owner: false,
             thread_reply_wake: true,
             aliases: Vec::new(),
+            classification: Some(momo_agent::AgentClassification::Team),
+            classification_status: momo_agent::AgentClassificationStatus::Classified,
         }
     }
 

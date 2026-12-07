@@ -282,16 +282,27 @@ const SEARCH_COLS: &str = "m.channel_id AS channel_id, \
      m.seq AS seq, \
      m.author_member_id AS author_member_id, \
      round(extract(epoch FROM m.created_at) * 1000000)::bigint AS created_at_micros, \
-     substring(m.body FROM greatest(strpos(lower(m.body), lower($3)) - 80, 1) \
+     substring(effective.body FROM greatest(strpos(lower(effective.body), lower($3)) - 80, 1) \
                        FOR char_length($3) + 160) AS snippet, \
-     (strpos(lower(m.body), lower($3)) \
-        - greatest(strpos(lower(m.body), lower($3)) - 80, 1))::int AS match_offset";
+     (strpos(lower(effective.body), lower($3)) \
+        - greatest(strpos(lower(effective.body), lower($3)) - 80, 1))::int AS match_offset";
 
 /// The membership-scoped FROM/WHERE both variants share.
 ///
 /// Empty group DMs (`dm_is_group(c)` with `last_readable_seq = 0`) stay hidden
 /// from non-creators just like lists and `read-state` (ADR-0221 D8), so system
 /// lines (`group_created`, `renamed`) do not surface an invisible room in search.
+///
+/// #6521: for a guest caller (workspace guest or channel guest), server-written
+/// `non_owner` / `connector_non_owner` notices project to their nameless copy
+/// before matching and snippet extraction, so searching for a hidden owner's
+/// display name yields 0 hits and snippets carry 0 chars of owner name/id.
+///
+/// A `CASE WHEN` gates `dm_is_group(c)` behind the cheap column checks
+/// (`COALESCE(cs.last_readable_seq, 0) = 0`, `c.kind = 'dm'`,
+/// `c.created_by IS DISTINCT FROM $2`): PostgreSQL guarantees `CASE` does not
+/// evaluate `THEN` when `WHEN` is false, whereas `AND` inside `NOT (...)` can
+/// invoke the non-inlined `SET search_path` function on every matching row.
 const SEARCH_FROM: &str = "FROM message m \
      JOIN membership ms \
        ON ms.workspace_id = m.workspace_id \
@@ -309,15 +320,33 @@ const SEARCH_FROM: &str = "FROM message m \
       AND caller.workspace_id = m.workspace_id \
       AND caller.status = 'active' \
       AND caller.deleted_at IS NULL \
+     LEFT JOIN workspace_membership caller_wm \
+       ON caller_wm.workspace_id = m.workspace_id \
+      AND caller_wm.member_id = $2 \
+     CROSS JOIN LATERAL ( \
+       SELECT CASE \
+                WHEN (COALESCE(caller_wm.role = 'guest', false) OR ms.role = 'guest') \
+                 AND m.props->>'source' = 'server.subscription_agent.notice.v1' \
+                 AND m.props->>'subscription_notice' = 'non_owner' \
+                THEN '개인 에이전트예요. 팀이 함께 부르는 에이전트는 AI 화면에서 만들 수 있어요.' \
+                WHEN (COALESCE(caller_wm.role = 'guest', false) OR ms.role = 'guest') \
+                 AND m.props->>'source' = 'server.subscription_agent.notice.v1' \
+                 AND m.props->>'subscription_notice' = 'connector_non_owner' \
+                THEN '이 에이전트는 주인의 앱 권한으로 움직여서, 주인만 부를 수 있어요.' \
+                ELSE m.body \
+              END AS body \
+     ) effective \
     WHERE m.workspace_id = $1 \
       AND m.deleted_at IS NULL \
       AND m.body IS NOT NULL \
-      AND m.body ILIKE $4 \
-      AND NOT ( \
-        dm_is_group(c) \
-        AND COALESCE(cs.last_readable_seq, 0) = 0 \
-        AND c.created_by IS DISTINCT FROM $2 \
-      )";
+      AND effective.body ILIKE $4 \
+      AND CASE \
+        WHEN COALESCE(cs.last_readable_seq, 0) = 0 \
+         AND c.kind = 'dm' \
+         AND c.created_by IS DISTINCT FROM $2 \
+        THEN NOT dm_is_group(c) \
+        ELSE TRUE \
+      END";
 
 fn decode_hit(row: &sqlx::postgres::PgRow) -> Result<SearchHit, sqlx::Error> {
     Ok(SearchHit {
@@ -596,5 +625,40 @@ mod tests {
         let channel = Uuid::from_u128(42);
         assert_eq!(SearchScope::Workspace.channel_id(), None);
         assert_eq!(SearchScope::Channel(channel).channel_id(), Some(channel));
+    }
+
+    /// #6547 Acceptance #1: `SEARCH_FROM` must gate `dm_is_group(c)` inside a
+    /// `CASE WHEN` whose cheap `COALESCE(cs.last_readable_seq, 0) = 0` check
+    /// runs first, so non-empty channels never pay for `dm_is_group(c)`.
+    #[test]
+    fn empty_group_dm_guard_checks_readable_seq_before_dm_is_group() {
+        let case_pos = SEARCH_FROM
+            .find("AND CASE")
+            .expect("SEARCH_FROM must guard dm_is_group(c) with CASE WHEN");
+        let guard = &SEARCH_FROM[case_pos..];
+        let readable_pos = guard
+            .find("WHEN COALESCE(cs.last_readable_seq, 0) = 0")
+            .expect("CASE WHEN must check last_readable_seq = 0 first");
+        let kind_pos = guard
+            .find("AND c.kind = 'dm'")
+            .expect("CASE WHEN must narrow to c.kind = 'dm'");
+        let creator_pos = guard
+            .find("AND c.created_by IS DISTINCT FROM $2")
+            .expect("CASE WHEN must exclude creator before calling dm_is_group(c)");
+        let then_pos = guard
+            .find("THEN NOT dm_is_group(c)")
+            .expect("dm_is_group(c) must sit in the THEN branch");
+        let else_pos = guard
+            .find("ELSE TRUE")
+            .expect("CASE must fall through to ELSE TRUE");
+        assert!(readable_pos < kind_pos);
+        assert!(kind_pos < creator_pos);
+        assert!(creator_pos < then_pos);
+        assert!(then_pos < else_pos);
+        assert_eq!(
+            SEARCH_FROM.matches("dm_is_group").count(),
+            1,
+            "dm_is_group must not appear outside the guarded THEN branch"
+        );
     }
 }
