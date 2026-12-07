@@ -11,6 +11,7 @@
   "timeline.memberPanel.phaseWorking": "作業中",
   "timeline.memberPanel.phaseApproval": "承認が必要",
   "timeline.memberPanel.phasePaused": "一時停止",
+  "timeline.unread.newLabel": "新しいメッセージ",
   "timeline.approvalRole.agentEditor": "対象エージェントのオーナーまたは管理者",
   "timeline.approvalRole.workspaceOperator": "ワークスペース運営者（管理者）",
   "timeline.approvalRole.requestingMember": "リクエストした本人",

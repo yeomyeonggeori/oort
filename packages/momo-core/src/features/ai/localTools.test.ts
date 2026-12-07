@@ -91,6 +91,10 @@ describe("내 도구 4종 순수 모델 (#6494)", () => {
       expect(Object.keys(catalog).sort()).toEqual(expectedKeys);
       for (const key of expectedKeys) {
         expect(catalog[key]?.trim().length, `${locale}:${key}`).toBeGreaterThan(0);
+        expect(catalog[key], `${locale}:${key} em-dash`).not.toMatch(/[—–]/);
+        if (locale !== "ko-KR") {
+          expect(catalog[key], `${locale}:${key} hangul`).not.toMatch(/[가-힣]/);
+        }
       }
     }
   });

@@ -11,6 +11,7 @@
   "timeline.memberPanel.phaseWorking": "En cours",
   "timeline.memberPanel.phaseApproval": "Approbation requise",
   "timeline.memberPanel.phasePaused": "En pause",
+  "timeline.unread.newLabel": "Nouveaux messages",
   "timeline.approvalRole.agentEditor": "Propriétaire de l'agent ou administrateur",
   "timeline.approvalRole.workspaceOperator": "Opérateur de l'espace de travail (administrateur)",
   "timeline.approvalRole.requestingMember": "Personne à l'origine de la demande",

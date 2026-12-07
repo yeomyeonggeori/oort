@@ -1,8 +1,17 @@
 import React, {useCallback, useEffect, useState} from 'react';
-import {AccessibilityInfo, Image, Pressable, StyleSheet, Text, View} from 'react-native';
+import {
+  AccessibilityInfo,
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import {ds2Radius, font, SAFE_GUTTER, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {CONV_ICONS, CONV_ICON_SIZE} from '../../design/icons';
 import {CONV} from './convDesign';
+import {conversationTailHeight} from './TypingBar';
 import {usePalette, useStyles} from '../../design/theme';
 import {NON_SECRET_KEYS, nonSecretStore} from '../../storage/kv';
 import { useFormatMessage } from '../../i18n/useFormatMessage';
@@ -82,6 +91,7 @@ export function LongPressHint({
 }): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
   const palette = usePalette();
+  const {fontScale} = useWindowDimensions();
   const formatMessage = useFormatMessage();
   const hint = formatMessage(HINT_KEY);
   useEffect(() => {
@@ -111,7 +121,10 @@ export function LongPressHint({
   }, [hint,visible, onDismiss]);
   if (!visible) return null;
   return (
-    <View style={styles.anchor} pointerEvents="box-none" testID="long-press-hint">
+    <View
+      style={[styles.anchor, {paddingBottom: conversationTailHeight(fontScale)}]}
+      pointerEvents="box-none"
+      testID="long-press-hint">
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={formatMessage('chat.longPressHint.dismiss', {

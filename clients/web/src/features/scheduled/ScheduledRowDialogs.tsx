@@ -25,6 +25,7 @@ import {
 import { Input } from "@/design/ui/input";
 import { Skeleton } from "@/features/common/States";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
 
 // Reading this as: edit / confirm dialogs for one scheduled message, opened from the scheduled list,
 // internal team users on web+Tauri, density 7/10, motion 2/10.
@@ -103,7 +104,8 @@ export function ScheduledEditDialog({
   onCloseAutoFocus,
   nowMs,
 }: ScheduledEditDialogProps) {
-  const formatMessage = useFormatMessage();
+  const locale = useLocaleService();
+  const { formatMessage } = locale;
   const bodyId = useId();
   const dateId = useId();
   const timeId = useId();
@@ -259,7 +261,7 @@ export function ScheduledEditDialog({
               </div>
               {chosen !== null && (
                 <p className="text-body text-ink" aria-live="polite" data-numeric data-testid="scheduled-edit-result">
-                  {formatMessage(SCHEDULED_COPY.dialog.preview, { when: formatScheduledAt(chosen, now).full })}
+                  {formatMessage(SCHEDULED_COPY.dialog.preview, { when: formatScheduledAt(locale, chosen, now).full })}
                 </p>
               )}
               {/* 시각을 고르는 자리는 시간대를 늘 적는다(명세 0.2). 칸을 건드리기 전에는 그 행의 시각 기준이다. */}
@@ -399,7 +401,8 @@ export function ScheduledReviewDialog({
   onCloseAutoFocus,
   nowMs,
 }: ScheduledReviewDialogProps) {
-  const formatMessage = useFormatMessage();
+  const locale = useLocaleService();
+  const { formatMessage } = locale;
   const titleRef = useRef<HTMLHeadingElement>(null);
   const deleteRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -488,7 +491,7 @@ export function ScheduledReviewDialog({
           )}
           {row !== undefined && (
             <p className="text-meta text-ink-muted" data-numeric data-testid="scheduled-review-when">
-              {formatMessage(SCHEDULED_COPY.review.when, { when: formatScheduledAt(row.sendAtMs, now).full })}
+              {formatMessage(SCHEDULED_COPY.review.when, { when: formatScheduledAt(locale, row.sendAtMs, now).full })}
             </p>
           )}
         </div>

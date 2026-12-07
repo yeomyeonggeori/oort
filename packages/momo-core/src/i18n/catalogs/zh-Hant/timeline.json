@@ -11,6 +11,7 @@
   "timeline.memberPanel.phaseWorking": "處理中",
   "timeline.memberPanel.phaseApproval": "需要核准",
   "timeline.memberPanel.phasePaused": "已暫停",
+  "timeline.unread.newLabel": "新訊息",
   "timeline.approvalRole.agentEditor": "目標代理的擁有者或管理員",
   "timeline.approvalRole.workspaceOperator": "工作區營運者（管理員）",
   "timeline.approvalRole.requestingMember": "發起請求者本人",
