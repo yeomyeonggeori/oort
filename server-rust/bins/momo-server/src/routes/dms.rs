@@ -109,6 +109,8 @@ fn channel_dto_with_group(channel: &DirectMessage, is_group: Option<bool>) -> Ch
         // ADR-0122 증보 D-H6 is projected on the channel list (DMs included); this surface does
         // not read it and omits the key rather than claim "no huddle".
         active_huddle: None,
+        // DMs never carry a channel icon (ADR-0225 I2); omit the key so DM wire bytes stay unchanged.
+        icon: None,
     }
 }
 
