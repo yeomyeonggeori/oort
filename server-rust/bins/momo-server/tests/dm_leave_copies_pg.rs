@@ -1179,14 +1179,18 @@ const MESSAGE_FUNCTIONS: &[(&str, &str)] = &[
     ("mem_digest_evidence_ok", "team memory"),
     ("mem_digest_live", "team memory"),
     ("mem_edit_item", "team memory"),
+    ("mem_item_audience_ok", "team memory"),
     ("mem_item_guest_authored", "team memory"),
     ("mem_item_live", "team memory"),
     ("mem_item_readable_by", "team memory"),
     ("mem_proposal_evidence_ok", "team memory"),
     ("mem_propose_item", "team memory"),
+    ("mem_read_topic_evidence_core", "team memory"),
+    ("mem_read_topics_core", "team memory"),
     ("mem_serve_candidates", "team memory"),
     ("mem_serve_gate", "team memory"),
     ("mem_serve_requester", "team memory"),
+    ("mem_topic_item_visible", "team memory"),
 ];
 
 #[tokio::test]
