@@ -1760,12 +1760,14 @@ async fn identity_gucs_do_not_outlive_the_transaction() {
 /// Definer functions reserved for `momo_app` (not PUBLIC, no other runtime role): the API entry points
 /// (#3212 reset/notice, #3208 edit/forget, #3169 accept/reject, #3172 revert, #3168 search) and the four
 /// RLS policy helpers the reading role evaluates (#4381, migration 147).
-const API_ONLY: [&str; 12] = [
+const API_ONLY: [&str; 14] = [
     "mem_reset_workspace",
     "mem_summary_provider",
     "mem_edit_item",
     "mem_forget_item",
     "mem_search_items",
+    "mem_read_topics",
+    "mem_read_topic_evidence",
     "mem_accept_proposal",
     "mem_reject_proposal",
     "mem_revert_consolidation",
@@ -2161,6 +2163,11 @@ async fn assert_privilege_matrix(su: &PgPool, when: &str) {
                         | "mem_search_items_fused"
                         | "mem_serve_gate"
                         | "mem_item_embedding_cleanup"
+                        // #6504 (기1): the shared topic-read visibility and query cores take a
+                        // viewer / answer-channel argument and are callable by their owner alone.
+                        | "mem_topic_item_visible"
+                        | "mem_read_topics_core"
+                        | "mem_read_topic_evidence_core"
                 );
             assert_eq!(has, expected, "{when}: {role} EXECUTE {signature}");
         }
@@ -2444,7 +2451,8 @@ fn migration_path() -> PathBuf {
 /// The allow-list self-check is restated by every migration that adds a definer function (101 and 102
 /// are merged and stay untouched, #3191 M-6); the newest one is the one that matches the real state.
 fn worker_migration_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../server/Migrations/110_mem_reset.sql")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../server/Migrations/207_mem_topic_read.sql")
 }
 
 /// M-1 / L-9: the lock block is one text in the two bootstrap files, compared byte for byte (stronger
@@ -2624,7 +2632,7 @@ async fn lock_block_also_locks_views_and_materialized_views() {
 
 /// L-1 / L-9: the SECURITY DEFINER functions owned by mem_definer are exactly this list, by **full signature**
 /// (`regprocedure` text): an overload that sneaks in under an allowed name is a stranger too (#3200 L-9).
-const DEFINER_ALLOW_LIST: [&str; 80] = [
+const DEFINER_ALLOW_LIST: [&str; 87] = [
     "mem_accept_proposal(uuid)",
     "mem_add_item(uuid,text,text,text,uuid[],real,boolean,text,text)",
     "mem_adjust_tokens(bigint)",
@@ -2673,6 +2681,10 @@ const DEFINER_ALLOW_LIST: [&str; 80] = [
     "mem_proposal_decider(uuid)",
     "mem_proposal_evidence_ok(uuid)",
     "mem_propose_item(uuid,text,text,text,uuid[])",
+    "mem_read_topic_evidence(uuid,uuid,uuid)",
+    "mem_read_topic_evidence_core(uuid,uuid,uuid,uuid,uuid,boolean)",
+    "mem_read_topics(uuid,uuid,timestamp with time zone,uuid,integer)",
+    "mem_read_topics_core(uuid,uuid,uuid,uuid,boolean,timestamp with time zone,uuid,integer)",
     "mem_record_serving(uuid,uuid,uuid[],uuid[],integer,integer,integer)",
     "mem_reject_proposal(uuid)",
     "mem_reset_workspace(bigint)",
@@ -2688,6 +2700,8 @@ const DEFINER_ALLOW_LIST: [&str; 80] = [
     "mem_serve_items_fused(uuid,integer,integer,text,text,real,real)",
     "mem_serve_query(uuid)",
     "mem_serve_requester(uuid)",
+    "mem_serve_topic_evidence(uuid,uuid,uuid,uuid,boolean)",
+    "mem_serve_topics(uuid,integer,boolean)",
     "mem_serving_of(uuid)",
     "mem_serving_record_of(uuid)",
     "mem_set_item_embedding(uuid,text,text)",
@@ -2697,6 +2711,7 @@ const DEFINER_ALLOW_LIST: [&str; 80] = [
     "mem_token_budget(bigint)",
     "mem_topic_assign(uuid,uuid,text,integer)",
     "mem_topic_gc(uuid)",
+    "mem_topic_item_visible(uuid,uuid,uuid,boolean,boolean)",
     "mem_topic_leaves(uuid)",
     "mem_topic_revert(uuid)",
     "mem_topic_set_summary(uuid,text,uuid[],text,text)",

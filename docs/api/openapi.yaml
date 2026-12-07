@@ -9345,6 +9345,216 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /v1/workspaces/{workspaceId}/channels/{channelId}/memory/topics:
+    get:
+      tags: [memory]
+      operationId: listChannelMemoryTopics
+      summary: Permission-checked memory topics of one channel.
+      description: >
+        ADR-0196 증보 2026-12-02 기1 (#6504). Mounted only while
+        `MEMORY_TOPIC_READ_ENABLED=true` (default off; when off, returns 404).
+        Human-only. All four topic fields (name/path, count, summary, evidence)
+        are judged in PostgreSQL (`mem_read_topics` -> `mem_read_topics_core`)
+        before grouping, counting, ordering, and slicing. Topics with zero
+        visible current items or unverifiable name provenance are omitted.
+        Unreadable, empty, and nonexistent channels answer the same empty
+        `200 {"topics":[]}` with zero hidden/total counts.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/ChannelId"
+        - name: cursor
+          in: query
+          description: Opaque `nextCursor` from the previous page.
+          schema: {type: string}
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Visible topics of the channel (possibly empty).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelMemoryTopicListResponse"
+        "400":
+          description: Invalid channel id or cursor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Non-human bearer, inactive membership, or workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Route closed (`MEMORY_TOPIC_READ_ENABLED` is off).
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/memory/topics:
+    get:
+      tags: [memory]
+      operationId: listWorkspaceMemoryTopics
+      summary: Permission-checked memory topics grouped by readable channel.
+      description: >
+        ADR-0196 증보 2026-12-02 기1 (#6504), 10b H14. Mounted only while
+        `MEMORY_TOPIC_READ_ENABLED=true` (default off; when off, returns 404).
+        Human-only. Returns visible topics judged in PostgreSQL first, grouped
+        by channel in first-seen order; channels with zero visible topics are
+        absent and zero hidden/total counts appear anywhere in the payload or
+        cursor.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: cursor
+          in: query
+          description: Opaque `nextCursor` from the previous page.
+          schema: {type: string}
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Visible topics grouped by channel (possibly empty).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceMemoryTopicListResponse"
+        "400":
+          description: Invalid cursor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Non-human bearer, inactive membership, or workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Route closed (`MEMORY_TOPIC_READ_ENABLED` is off).
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/memory/topics/{topicId}:
+    get:
+      tags: [memory]
+      operationId: getMemoryTopic
+      summary: One permission-checked memory topic (name, count, summary, evidence).
+      description: >
+        ADR-0196 증보 2026-12-02 기1 (#6504). Mounted only while
+        `MEMORY_TOPIC_READ_ENABLED=true` (default off). Human-only. Hidden
+        topics (no channel permission, deleted name creator, guest history
+        floor, zero valid items, foreign workspace) and nonexistent topic ids
+        return the exact same 404 byte for byte.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/MemoryTopicId"
+      responses:
+        "200":
+          description: The permission-checked topic.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemoryTopicDetailResponse"
+        "400":
+          description: Invalid topic id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Non-human bearer, inactive membership, or workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Topic not found, hidden by permission/validity, or switch off.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/memory/topics/{topicId}/evidence:
+    get:
+      tags: [memory]
+      operationId: getMemoryTopicEvidence
+      summary: Re-check and open live evidence references of a memory topic.
+      description: >
+        ADR-0196 증보 2026-12-02 기1 (#6504). Mounted only while
+        `MEMORY_TOPIC_READ_ENABLED=true` (default off). Human-only. Re-applies
+        the full DB topic/item/evidence permission and validity judgment on
+        every open; carries message ids, channel ids, item ids, and seq only —
+        never message previews or old text. Hidden, revoked, or nonexistent
+        references return the exact same 404 byte for byte.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/MemoryTopicId"
+        - name: itemId
+          in: query
+          description: Optional memory item UUID to narrow reopened evidence to one item.
+          schema: {type: string, format: uuid}
+        - name: messageId
+          in: query
+          description: Optional source message UUID to verify one specific evidence link.
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Allowed live evidence references.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemoryTopicEvidenceResponse"
+        "400":
+          description: Invalid topic, item, or message id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Non-human bearer, inactive membership, or workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Topic or evidence not found, revoked, hidden, or switch off.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /v1/workspaces/{workspaceId}/channels/{channelId}/huddles:
     post:
       tags: [huddles]
@@ -17697,6 +17907,14 @@ components:
       schema:
         type: string
         format: uuid
+    MemoryTopicId:
+      name: topicId
+      in: path
+      required: true
+      description: UUIDv7 team-memory topic id (ADR-0196 `mem_topic`).
+      schema:
+        type: string
+        format: uuid
     HuddleId:
       name: huddleId
       in: path
@@ -25583,6 +25801,81 @@ components:
         evidence:
           type: array
           items: {$ref: "#/components/schemas/MemoryEvidenceLink"}
+
+    MemoryTopicEvidenceRef:
+      type: object
+      required: [itemId, messageId, channelId, seq]
+      properties:
+        itemId: {type: string, format: uuid}
+        messageId: {type: string, format: uuid}
+        channelId: {type: string, format: uuid}
+        seq: {type: integer, format: int64}
+
+    MemoryTopic:
+      type: object
+      required: [id, channelId, depth, name, path, itemCount, latestItemAtMs, evidence]
+      properties:
+        id: {type: string, format: uuid}
+        channelId: {type: string, format: uuid}
+        parentId: {type: string, format: uuid}
+        depth: {type: integer, minimum: 0, maximum: 3}
+        name: {type: string}
+        path:
+          type: array
+          items: {type: string}
+        itemCount:
+          type: integer
+          minimum: 1
+          description: Count of currently valid, visible items only; zero-item topics are omitted.
+        summary:
+          type: string
+          description: Present only when every summary source item and all its evidence pass; absent otherwise.
+        summaryCreatedAtMs: {type: integer, format: int64}
+        latestItemAtMs: {type: integer, format: int64}
+        evidence:
+          type: array
+          items: {$ref: "#/components/schemas/MemoryTopicEvidenceRef"}
+
+    ChannelMemoryTopicListResponse:
+      type: object
+      required: [topics]
+      properties:
+        topics:
+          type: array
+          items: {$ref: "#/components/schemas/MemoryTopic"}
+        nextCursor: {type: string, description: Absent on the last page.}
+
+    ChannelMemoryTopicsGroup:
+      type: object
+      required: [channelId, topics]
+      properties:
+        channelId: {type: string, format: uuid}
+        topics:
+          type: array
+          items: {$ref: "#/components/schemas/MemoryTopic"}
+
+    WorkspaceMemoryTopicListResponse:
+      type: object
+      required: [channels]
+      properties:
+        channels:
+          type: array
+          items: {$ref: "#/components/schemas/ChannelMemoryTopicsGroup"}
+        nextCursor: {type: string, description: Absent on the last page.}
+
+    MemoryTopicDetailResponse:
+      type: object
+      required: [topic]
+      properties:
+        topic: {$ref: "#/components/schemas/MemoryTopic"}
+
+    MemoryTopicEvidenceResponse:
+      type: object
+      required: [evidence]
+      properties:
+        evidence:
+          type: array
+          items: {$ref: "#/components/schemas/MemoryTopicEvidenceRef"}
 
     MemoryItemEvent:
       type: object
