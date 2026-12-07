@@ -357,8 +357,11 @@ describe("입구: 서버에 예약이 있을 때만 선다 (UI 명세 0.4 첫 �
     expect(trigger.getAttribute("aria-label")).toBe("예약해서 보내기");
     expect(trigger.getAttribute("aria-haspopup")).toBe("menu");
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
-    // 보내기와 ▾가 한 알약이다: 보내기는 오른쪽 모서리를 접는다.
-    expect(need("composer-send").className).toContain("rounded-r-none");
+    // 시계 단추는 보내기 원 왼쪽에 따로 선 34 원이고, 보내기도 언제나 완전한 원이다(#6586 시안 7 D4).
+    const send = need("composer-send");
+    expect(send.className).toContain("rounded-full");
+    expect(send.className).not.toContain("rounded-r-none");
+    expect(trigger.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("첫 목록이 404면 ▾도 배너도 서지 않고 보내기는 예전 그대로 원 하나다", async () => {
@@ -878,7 +881,7 @@ describe("메뉴의 키보드와 접근성 (UI 명세 1.10)", () => {
     await type("글");
     await openMenu();
     expect(need("composer-schedule-preset-tomorrow").getAttribute("aria-label")).toBe("내일 오전 9:00, 10월 23일 금요일");
-    expect(need("composer-schedule-preset-next-monday").getAttribute("aria-label")).toBe("10월 26일 월요일 오전 9:00");
+    expect(need("composer-schedule-preset-next-monday").getAttribute("aria-label")).toBe("다음 주 월요일 오전 9:00, 10월 26일 월요일");
   });
 
   it("일요일에는 「다음 주 월요일」이 없다(내일과 같은 시각이라 숨긴다)", async () => {

@@ -33,7 +33,7 @@ const MEMBER_ID = "00000000-0000-7000-8000-000000000101";
 const AGENT_ID = "00000000-0000-7000-8000-000000000201";
 const WS_TOKEN = 1_700_000_000_123;
 const NEW_WORKSPACE_ENTRY_GUIDE =
-  "들어가려면 로그아웃한 뒤 로그인 화면에서 「다른 워크스페이스로 로그인」을 열고, 워크스페이스 이름 또는 ID 칸에 이 ID를 붙여 넣어요.";
+  "들어가려면 로그아웃한 뒤 로그인 화면에서 「다른 워크스페이스로 로그인」을 열고, 워크스페이스 칸에 이 ID를 붙여 넣어요.";
 const NEW_WORKSPACE_ID_ONCE_NOTICE =
   "이 화면을 벗어나면 ID를 다시 볼 수 없으니 지금 복사해 두세요.";
 
@@ -1000,7 +1000,7 @@ describe("새 워크스페이스 완료 카드 (#4198)", () => {
     );
     expect(text).toContain(NEW_WORKSPACE_ENTRY_GUIDE);
     expect(text).toContain("「다른 워크스페이스로 로그인」");
-    expect(text).toContain("워크스페이스 이름 또는 ID 칸");
+    expect(text).toContain("워크스페이스 칸");
     expect(text).not.toContain("그 슬러그로 다시 로그인");
     expect(text).not.toMatch(/슬러그로/);
     expect(text).not.toMatch(/습니다/);

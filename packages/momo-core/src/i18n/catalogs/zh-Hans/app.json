@@ -1,4 +1,17 @@
 {
   "app.shortcutHelp.empty": "没有匹配的快捷键",
-  "app.shortcutHelp.resultCount": "{count, number} 个快捷键"
+  "app.shortcutHelp.resultCount": "{count, number} 个快捷键",
+  "app.runtimeBadge.desktopTitle": "正在 oort 桌面应用（Tauri 外壳）中运行",
+  "app.runtimeBadge.webTitle": "正在浏览器标签页中运行",
+  "app.shortcut.openQuickSwitcher": "打开搜索与跳转",
+  "app.shortcut.openNewDm": "发起新私信",
+  "app.shortcut.openSettings": "打开设置",
+  "app.shortcut.openInbox": "打开收件箱",
+  "app.shortcut.toggleSidebar": "展开或收起导航栏",
+  "app.shortcut.moveUnreadChannel": "跳转到上一个或下一个未读频道",
+  "app.shortcut.openShortcutHelp": "打开快捷键帮助",
+  "app.shortcut.primaryAction": "发送或执行主要操作",
+  "app.shortcut.huddleToggle": "开始、加入或离开群语音",
+  "app.shortcut.huddleMute": "切换群语音麦克风",
+  "app.shortcut.rowActions": "移动到消息行的上一个或下一个操作"
 }

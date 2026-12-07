@@ -1176,11 +1176,13 @@ export default function ConnectScreen({
                   accessibilityRole="button"
                   accessibilityState={{expanded: workspaceOpen}}
                   onPress={() => {
-                    setWorkspaceOpen(open => {
-                      const next = !open;
-                      if (!next) forgetWorkspaceRow();
-                      return next;
-                    });
+                    if (workspaceOpen) {
+                      setWorkspaceOpen(false);
+                      setWorkspace('');
+                      forgetWorkspaceRow();
+                    } else {
+                      setWorkspaceOpen(true);
+                    }
                   }}
                   style={({pressed}) => [
                     styles.workspaceToggle,
@@ -1188,7 +1190,7 @@ export default function ConnectScreen({
                   ]}
                   testID="workspace-toggle">
                   <Sentence style={styles.workspaceToggleText}>
-                    {formatMessage('connect.phoneSignIn.otherWorkspace')}
+                    {formatMessage('auth.signIn.otherWorkspace')}
                   </Sentence>
                 </Pressable>
                 {workspaceOpen ? (
@@ -1203,6 +1205,7 @@ export default function ConnectScreen({
                         fields.current.workspace = node;
                       }}
                       keyboardAppearance={keyboardAppearance}
+                      keyboardType="ascii-capable"
                       style={[styles.input, focusRow === 'workspace' && styles.inputFocus]}
                       value={workspace}
                       onChangeText={setWorkspace}

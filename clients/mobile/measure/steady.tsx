@@ -23,11 +23,11 @@ import {TurnsActivityRail} from '../src/features/agents/ActivityRail';
 import {Composer} from '../src/features/conversation/Composer';
 import {ConversationHeader} from '../src/features/conversation/ConversationHeader';
 import {ConversationLayout} from '../src/features/conversation/ConversationLayout';
-import {CONV} from '../src/features/conversation/convDesign';
 import type {MessageRowActions} from '../src/features/conversation/MessageRow';
 import {PinListPanel} from '../src/features/conversation/PinListPanel';
 import {clearDraft, readDraft, saveDraft} from '../src/features/conversation/drafts';
 import {Timeline, type PillState, type ScrollLogEntry, type TimelineGeometry} from '../src/features/conversation/Timeline';
+import {conversationTailHeight} from '../src/features/conversation/TypingBar';
 import {useTimeline} from '../src/features/conversation/useTimeline';
 import type {ChannelRail} from '../src/realtime/channelRail';
 import {useNow} from '../src/lib/useNow';
@@ -1118,6 +1118,7 @@ function ThoughtSteadyScene({reserve}: {reserve: boolean}): React.JSX.Element {
 const thoughtStyles = StyleSheet.create({list: {flex: 1, justifyContent: 'flex-end'}});
 
 function TimelineSteadySurface({which}: {which: string}): React.JSX.Element {
+  const {fontScale} = useWindowDimensions();
   // `type+nobar` 처럼 `+` 뒤는 옵션이다(#4331).
   const [base = '', ...mods] = which.split('+');
   const inputScene = INPUT_SCENES.includes(base);
@@ -1553,7 +1554,7 @@ function TimelineSteadySurface({which}: {which: string}): React.JSX.Element {
             onRetry={timeline.reload}
             channelId={CHANNEL}
             jumpPills
-            tailGap={CONV.conversationTail}
+            tailGap={conversationTailHeight(fontScale)}
             topPillInset={bannerInset}
             anchorSeq={anchorSeq}
             anchorRef={anchorRef}

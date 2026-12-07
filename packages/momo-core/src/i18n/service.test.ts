@@ -135,4 +135,43 @@ describe('ADR-0213 compiled message service', () => {
       expect(plural).toContain('A, B');
     }
   });
+
+  it('ships huddles.control.rechecking and all 11 app.shortcut.* names across all 7 locales without Hangul leaks (#6545)', async () => {
+    const shortcutKeys = [
+      'app.shortcut.openQuickSwitcher',
+      'app.shortcut.openNewDm',
+      'app.shortcut.openSettings',
+      'app.shortcut.openInbox',
+      'app.shortcut.toggleSidebar',
+      'app.shortcut.moveUnreadChannel',
+      'app.shortcut.openShortcutHelp',
+      'app.shortcut.primaryAction',
+      'app.shortcut.huddleToggle',
+      'app.shortcut.huddleMute',
+      'app.shortcut.rowActions',
+    ] as const;
+
+    const ko = createMessageService({ messageLocale: 'ko-KR', catalog: await loadMessageCatalog('ko-KR') });
+    expect(ko.formatMessage('huddles.control.rechecking')).toBe('허들 다시 확인 중');
+    expect(ko.formatMessage('app.shortcut.openInbox')).toBe('인박스 열기');
+    expect(ko.formatMessage('app.shortcut.openSettings')).toBe('설정 열기');
+
+    const en = createMessageService({ messageLocale: 'en-US' });
+    expect(en.formatMessage('huddles.control.rechecking')).toBe('Checking huddle again');
+    expect(en.formatMessage('app.shortcut.openInbox')).toBe('Open inbox');
+    expect(en.formatMessage('app.shortcut.openSettings')).toBe('Open settings');
+
+    for (const locale of ['en-US', 'ja-JP', 'zh-Hans', 'zh-Hant', 'es-419', 'fr-FR'] as const) {
+      const catalog = await loadMessageCatalog(locale);
+      const service = createMessageService({ messageLocale: locale, catalog });
+      expect(Object.hasOwn(catalog, 'huddles.control.rechecking')).toBe(true);
+      expect(service.formatMessage('huddles.control.rechecking')).not.toMatch(/[가-힣]/);
+      for (const key of shortcutKeys) {
+        expect(Object.hasOwn(catalog, key)).toBe(true);
+        const value = service.formatMessage(key);
+        expect(value.trim().length).toBeGreaterThan(0);
+        expect(value).not.toMatch(/[가-힣]/);
+      }
+    }
+  });
 });

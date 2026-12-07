@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { useLocation, useNavigate } from "react-router-dom";
 import { ArrowRight, CircleHelp, Search } from "lucide-react";
 import { looseTailIncludes } from "@momo/core/features/channels/nameSearch";
+import type { PlainMessageKey } from "@momo/core/i18n";
 import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
 import { OPEN_DIALOG_SELECTOR } from "@/design/ui/escapeLayer";
@@ -86,7 +87,8 @@ const REOPEN_KEY_MARK = "";
  */
 function matchingGroups(
   groups: readonly ShortcutHelpGroup[],
-  query: string
+  query: string,
+  formatMessage: (key: PlainMessageKey) => string
 ): readonly ShortcutHelpGroup[] {
   const tokens = query.trim().toLowerCase().split(/\s+/).filter((token) => token !== "");
   if (tokens.length === 0) return groups;
@@ -94,7 +96,8 @@ function matchingGroups(
     .map((group) => ({
       ...group,
       shortcuts: group.shortcuts.filter((shortcut) => {
-        const hay = [shortcut.description, group.title, ...shortcut.keycaps].join(" ").toLowerCase();
+        const description = formatMessage(shortcut.descriptionKey);
+        const hay = [description, group.title, ...shortcut.keycaps].join(" ").toLowerCase();
         return tokens.every(
           (token, index) =>
             hay.includes(token) || (index === tokens.length - 1 && looseTailIncludes(token, hay))
@@ -145,7 +148,7 @@ function ShortcutHelpBody({
   const formatMessage = useFormatMessage();
   const [query, setQuery] = useState("");
   const [searched, setSearched] = useState(false);
-  const groups = matchingGroups(SHORTCUT_HELP_GROUPS, query);
+  const groups = matchingGroups(SHORTCUT_HELP_GROUPS, query, formatMessage);
   const matchCount = groups.reduce((sum, group) => sum + group.shortcuts.length, 0);
   const columns = splitColumns(groups);
   const [reopenBefore = "", reopenAfter = ""] = formatMessage("app.shortcutHelp.reopenHint", {
@@ -218,7 +221,9 @@ function ShortcutHelpBody({
                           className="flex min-h-control items-center justify-between gap-3 rounded-md px-2 py-1 hover:bg-surface-hover"
                           data-shortcut-id={shortcut.id}
                         >
-                          <dt className="min-w-0 text-label text-ink">{shortcut.description}</dt>
+                          <dt className="min-w-0 text-label text-ink">
+                            {formatMessage(shortcut.descriptionKey)}
+                          </dt>
                           <dd className="flex shrink-0 items-center gap-1">
                             <Keycaps keycaps={shortcut.keycaps} variant="inline" />
                           </dd>

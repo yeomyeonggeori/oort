@@ -384,6 +384,10 @@ describe("#5206 huddleControlShown은 HuddleHeaderControl이 실제로 그리는
     expect(startRefreshing?.disabled).toBe(false);
     expect(startRefreshing?.getAttribute("aria-disabled")).toBe("true");
     expect(startRefreshing?.getAttribute("aria-busy")).toBe("true");
+    expect(startRefreshing?.getAttribute("aria-label")).toBe("허들 다시 확인 중");
+    expect(classTokens(startRefreshing)).toContain("aria-disabled:hover:bg-transparent");
+    expect(classTokens(startRefreshing)).toContain("aria-disabled:active:bg-transparent");
+    expect(classTokens(startRefreshing)).toContain("aria-disabled:active:transform-none");
     expect(document.activeElement).toBe(startSettled);
     expect(huddleControlShown(refreshingIdle, false)).toBe(true);
 
@@ -397,6 +401,7 @@ describe("#5206 huddleControlShown은 HuddleHeaderControl이 실제로 그리는
     expect(host.querySelector('[data-testid="huddle-start"]')).toBe(startSettled);
     expect(startSettled?.getAttribute("aria-disabled")).toBeNull();
     expect(startSettled?.getAttribute("aria-busy")).toBeNull();
+    expect(startSettled?.getAttribute("aria-label")).toBe("허들 시작");
     expect(document.activeElement).toBe(startSettled);
     act(() => {
       startSettled?.click();
