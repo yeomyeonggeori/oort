@@ -2,8 +2,9 @@ import type { RefObject } from "react";
 import { Button } from "@/design/ui/button";
 import { cn } from "@/design/lib/cn";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/design/ui/dialog";
-import { PERSONAL_KEYS_COPY as COPY } from "@momo/core/features/ai/personalKeys";
+import { PERSONAL_KEY_REVOKE_KEYS as KEYS } from "@momo/core/features/ai/personalKeys";
 import { BlockedReason } from "@/features/common/BlockedReason";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 const OFFLINE_ID = "ai-personal-revoke-offline";
 
@@ -32,8 +33,8 @@ export function PersonalKeyRevokeDialog({
   error: string | null;
   onConfirm: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   const locked = busy || offline;
-  const copy = COPY.revokeDialog;
   return (
     <Dialog open={open} onOpenChange={(next) => (busy && !next ? undefined : onOpenChange(next))}>
       {open && (
@@ -66,7 +67,7 @@ export function PersonalKeyRevokeDialog({
               onClick={() => onOpenChange(false)}
               data-testid="ai-personal-revoke-cancel"
             >
-              {copy.cancel}
+              {formatMessage(KEYS.cancel)}
             </Button>
             <Button
               type="button"
@@ -81,7 +82,7 @@ export function PersonalKeyRevokeDialog({
               }}
               data-testid="ai-personal-revoke-confirm"
             >
-              {busy ? copy.confirming : copy.confirm}
+              {formatMessage(busy ? KEYS.confirming : KEYS.confirm)}
             </Button>
           </div>
         </DialogContent>

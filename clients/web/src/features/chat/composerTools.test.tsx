@@ -266,6 +266,9 @@ describe("서식 단추", () => {
   it("글이 비었으면 흐리고(aria-disabled) 눌러도 트레이가 열리지 않는다", async () => {
     const root = await mount();
     const button = root.querySelector('[data-testid="composer-format-trigger"]') as HTMLButtonElement;
+    expect(button.getAttribute("aria-label")).toBe("서식");
+    expect(button.querySelector("svg.lucide-case-sensitive")).not.toBeNull();
+    expect(button.querySelector("svg.lucide-bold")).toBeNull();
     expect(button.getAttribute("aria-disabled")).toBe("true");
     await act(async () => button.click());
     expect(document.querySelector('[data-testid="composer-format-tray"]')).toBeNull();

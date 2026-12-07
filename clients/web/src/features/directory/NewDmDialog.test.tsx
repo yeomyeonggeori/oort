@@ -450,4 +450,17 @@ describe("새 다이렉트 메시지 모달 (#5800): 검색 ↓ 초점 고리 ·
       roster.splice(0, roster.length, ...prev);
     }
   });
+
+  it("새 DM 창 설명은 공용 DialogDescription 으로 어절 줄바꿈(break-keep)과 긴 토큰 끊기(wrap-break-word)를 갖는다 (#6527)", async () => {
+    const h = await mount(ko);
+    await openDialog(h);
+    const dlg = dialog()!;
+    const describedBy = dlg.getAttribute("aria-describedby");
+    expect(describedBy).toBeTruthy();
+    const desc = document.getElementById(describedBy!)!;
+    expect(desc).not.toBeNull();
+    const tokens = desc.className.split(/\s+/);
+    expect(tokens).toContain("break-keep");
+    expect(tokens).toContain("wrap-break-word");
+  });
 });

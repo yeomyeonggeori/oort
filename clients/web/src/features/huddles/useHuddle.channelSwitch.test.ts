@@ -41,6 +41,7 @@ vi.mock("./huddleRuntimeLoader", () => ({
     }),
 }));
 
+import type { HuddleLifecycleFrame, RealtimeHandle } from "@/lib/realtime";
 import { useHuddle } from "./useHuddle";
 import { HuddleSessionProvider, useHuddleSession } from "./huddleSession";
 import { HuddleHeaderBanner, HuddleHeaderControl } from "./HuddleHeaderControl";
@@ -121,8 +122,14 @@ afterAll(() => {
 });
 
 /** 채널 머리 한 장. 채널마다 `key`가 달라 옮길 때 내려갔다 다시 선다(라우트가 머리를 새로 세우는 가장 센 경우). */
-function ChannelHead({ channelId }: { channelId: string }): ReactElement {
-  const state = useHuddle(workspaceId, channelId, null, false);
+function ChannelHead({
+  channelId,
+  realtime = null,
+}: {
+  channelId: string;
+  realtime?: RealtimeHandle | null;
+}): ReactElement {
+  const state = useHuddle(workspaceId, channelId, realtime, false);
   return createElement(
     "div",
     null,
@@ -141,14 +148,14 @@ function CallChannel(): ReactElement {
   );
 }
 
-function render(host: HTMLElement, channelId: string): void {
+function render(host: HTMLElement, channelId: string, realtime: RealtimeHandle | null = null): void {
   mountedRoot?.render(
     createElement(
       HuddleSessionProvider,
-      { workspaceId, realtime: null },
+      { workspaceId, realtime },
       createElement(LocaleProvider, {
         locale: ko,
-        children: createElement(ChannelHead, { key: channelId, channelId }),
+        children: createElement(ChannelHead, { key: channelId, channelId, realtime }),
       }),
       createElement(CallChannel)
     )
@@ -261,5 +268,77 @@ describe("허들 통화는 채널을 옮겨도 이어진다 (#2764)", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(leaveHuddle).toHaveBeenCalledTimes(2);
     expect(leaveHuddle).toHaveBeenLastCalledWith(workspaceId, huddleId);
+  });
+
+  it("한 번 준비된 채널(허들 없음)을 실시간 신호로 다시 읽는 동안에도 같은 시작 단추와 초점을 지키고 누름만 막는다 (#6468)", async () => {
+    let onLifecycle: ((frame: HuddleLifecycleFrame) => void) | null = null;
+    const realtime = {
+      subscribeHuddle: vi.fn((_ws: string, _ch: string, handlers: { onLifecycle: (frame: HuddleLifecycleFrame) => void }) => {
+        onLifecycle = handlers.onLifecycle;
+        return () => {
+          onLifecycle = null;
+        };
+      }),
+    } as unknown as RealtimeHandle;
+
+    let resolveRefetch!: (value: typeof huddle | null) => void;
+    fetchActiveHuddle
+      .mockResolvedValueOnce(null)
+      .mockImplementationOnce(
+        () =>
+          new Promise<typeof huddle | null>((resolve) => {
+            resolveRefetch = resolve;
+          })
+      );
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    mountedRoot = createRoot(host);
+    await act(async () => render(host, channelA, realtime));
+    await settle();
+
+    // 첫 조회(허들 없음)가 끝나면 시작 단추가 서고 초점을 얻는다.
+    const startBefore = button(host, "start");
+    expect(startBefore).not.toBeNull();
+    expect(host.querySelector('[data-testid="huddle-loading"]')).toBeNull();
+    act(() => {
+      startBefore?.focus();
+    });
+    expect(document.activeElement).toBe(startBefore);
+
+    // 다른 사람이 허들을 시작해 huddle_started 신호로 다시 읽기가 시작돼도, 응답 전까지 같은 <button> 요소와 초점을 유지하고 누름만 막는다.
+    act(() => {
+      onLifecycle?.({
+        type: "huddle_started",
+        v: 1,
+        ts: 2,
+        payload: {
+          huddle_id: huddleId,
+          channel_id: channelA,
+          participant_member_ids: [workspaceId],
+        },
+      });
+    });
+    const startDuring = button(host, "start");
+    expect(startDuring).toBe(startBefore);
+    expect(host.querySelector('[data-testid="huddle-loading"]')).toBeNull();
+    expect(startDuring?.getAttribute("aria-disabled")).toBe("true");
+    expect(startDuring?.getAttribute("aria-busy")).toBe("true");
+    expect(document.activeElement).toBe(startBefore);
+
+    await act(async () => {
+      startDuring?.click();
+      await Promise.resolve();
+    });
+    expect(startHuddle).not.toHaveBeenCalled();
+
+    // 다시 읽기가 끝나 허들이 실제로 생기면 참가 알약으로 전환된다.
+    await act(async () => {
+      resolveRefetch(huddle);
+      await Promise.resolve();
+    });
+    expect(host.querySelector('[data-testid="huddle-loading"]')).toBeNull();
+    expect(button(host, "start")).toBeNull();
+    expect(button(host, "join")).not.toBeNull();
   });
 });

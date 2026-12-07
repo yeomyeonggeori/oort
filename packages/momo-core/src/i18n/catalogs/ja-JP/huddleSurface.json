@@ -2,5 +2,5 @@
   "huddleSurface.record.countFull": "{count, number}人 · 満員です",
   "huddleSurface.shortcut.reservedToggle": "割り当てできません。ハドルの開始・参加・退出のキーです。",
   "huddleSurface.shortcut.reservedMute": "割り当てできません。ハドルのマイク切り替えのキーです。",
-  "huddleSurface.shortcut.resetNotice": "ハドルのショートカットと重なっていた保存済みのショートカットを既定のキーに戻しました。"
+  "huddleSurface.shortcut.resetNotice": "{count, plural, other {ハドルのショートカットと重なっていた{names}を既定のキーに戻しました。}}"
 }

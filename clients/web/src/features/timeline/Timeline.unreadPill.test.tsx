@@ -273,7 +273,8 @@ describe("Timeline unread jump pill", () => {
     reportObserved("above");
     const pill = root.querySelector("[data-testid='jump-unread']");
     expect(pill).not.toBeNull();
-    expect(pill?.textContent).toBe("새 메시지 5개 보기");
+    expect(pill?.querySelector("span")?.textContent).toBe("새 메시지");
+    expect(pill?.querySelector("[data-unread-pill-badge]")?.textContent).toBe("5");
     expect(pill?.getAttribute("aria-label")).toBe("위쪽의 새 메시지 5개 보기");
 
     reportObserved("in");
@@ -486,7 +487,8 @@ describe("Timeline unread jump pill", () => {
     reportRange(divider + 2, divider + 8);
     reportObserved("above");
     const pill = root.querySelector("[data-testid='jump-unread']");
-    expect(pill?.textContent).toBe("새 메시지 5개 보기");
+    expect(pill?.querySelector("span")?.textContent).toBe("새 메시지");
+    expect(pill?.querySelector("[data-unread-pill-badge]")?.textContent).toBe("5");
     expect(pill?.getAttribute("aria-label")).toBe("위쪽의 새 메시지 5개 보기");
     expect(pill?.getAttribute("data-new-count")).toBe("5");
   });
@@ -640,5 +642,36 @@ describe("Timeline unread jump pill", () => {
     });
     const landed = root.querySelector("[data-testid='timeline-message'][data-seq='8']");
     expect(document.activeElement).toBe(landed);
+  });
+
+  it("바닥에 닿으면 사라짐(UNREAD_PILL_EXIT_MS) 상태로 접히고, 동작 줄이기에서는 즉시 걷힌다 (#6505)", async () => {
+    const root = mountTimeline({ lastReadSeq: null, unreadCount: 0 });
+    await leaveBottom();
+    expect(root.querySelector("[data-testid='jump-latest']")?.getAttribute("data-state")).toBe("open");
+
+    act(() => {
+      virtuoso.atBottomStateChange?.(true);
+    });
+    expect(root.querySelector("[data-testid='jump-latest']")).toBeNull();
+    const leaving = root.querySelector("[data-pill-leaving='jump-latest']");
+    expect(leaving).not.toBeNull();
+    expect(leaving?.getAttribute("data-state")).toBe("closed");
+
+    await waitReal(160);
+    expect(root.querySelector("[data-pill-leaving='jump-latest']")).toBeNull();
+
+    // 동작 줄이기에서는 사라짐 노드를 남기지 않고 즉시 걷는다.
+    reducedMotion = true;
+    act(() => mountedRoot?.unmount());
+    mountedRoot = null;
+    host?.remove();
+    const reducedRoot = mountTimeline({ lastReadSeq: null, unreadCount: 0 });
+    await leaveBottom();
+    expect(reducedRoot.querySelector("[data-testid='jump-latest']")).not.toBeNull();
+    act(() => {
+      virtuoso.atBottomStateChange?.(true);
+    });
+    expect(reducedRoot.querySelector("[data-testid='jump-latest']")).toBeNull();
+    expect(reducedRoot.querySelector("[data-pill-leaving='jump-latest']")).toBeNull();
   });
 });

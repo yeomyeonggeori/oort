@@ -218,7 +218,7 @@ export const DialogDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Description
     ref={ref}
-    className={cn("text-body text-ink-muted", className)}
+    className={cn("text-body text-ink-muted break-keep wrap-break-word", className)}
     {...props}
   />
 ));
