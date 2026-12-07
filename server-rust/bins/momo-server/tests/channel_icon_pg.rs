@@ -1368,7 +1368,7 @@ async fn two_workspaces_rls_non_member_zero_leak_and_existing_contracts_unchange
         .expect("send message");
     assert_eq!(msg_resp.status(), StatusCode::CREATED);
     let msg_json: Value = msg_resp.json().await.unwrap();
-    let seq = msg_json["message"]["seq"].as_i64().expect("seq");
+    let seq = msg_json["seq"].as_i64().expect("seq");
 
     let read_resp = r
         .http
@@ -1377,7 +1377,7 @@ async fn two_workspaces_rls_non_member_zero_leak_and_existing_contracts_unchange
             r.base, r.ws.id, shared_pub
         ))
         .bearer_auth(&r.member)
-        .json(&json!({"lastReadSeq": seq}))
+        .json(&json!({"last_read_seq": seq}))
         .send()
         .await
         .expect("update read-state");
@@ -1399,7 +1399,7 @@ async fn two_workspaces_rls_non_member_zero_leak_and_existing_contracts_unchange
     let (st_search, search_body) = get_json(
         &r.http,
         &format!(
-            "{}/v1/workspaces/{}/search?q=xyz987&channel={}",
+            "{}/v1/workspaces/{}/search/messages?q=xyz987&channel={}",
             r.base, r.ws.id, shared_pub
         ),
         &r.member,

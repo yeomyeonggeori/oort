@@ -922,12 +922,13 @@ mod tests {
     /// 205 is #6470's agent classification backfill (ADR-0229 D1-2, ADR-0198 증보 3 D8): additive classification columns on `agent` and an idempotent backfill that leaves rows without evidence pending; counts are logged via `RAISE NOTICE` only.
     /// 206 (#6499, ADR-0222 addendum · ADR-0229) adds the work-item handoff tables (pending handoff per
     /// open work item, held question cards) under workspace RLS FORCE.
+    /// 207 (#6548 · ADR-0225 증보 2026-11-30 I1~I3): 채널의 모두에게 보이는 아이콘 열(닫힌 모양 CHECK). 새 테넌트 표 없음.
     #[test]
-    fn discovers_contiguous_migrations_001_to_206() {
+    fn discovers_contiguous_migrations_001_to_207() {
         let dir = default_migrations_dir();
         let migrations = discover_migrations(&dir).expect("migrations directory readable");
 
-        let expected: Vec<i64> = (1..=206).collect();
+        let expected: Vec<i64> = (1..=207).collect();
         let found: Vec<i64> = migrations
             .iter()
             .map(|migration| migration.version)
@@ -935,7 +936,7 @@ mod tests {
         assert_eq!(
             found,
             expected,
-            "expected contiguous 001..=206 under {}",
+            "expected contiguous 001..=207 under {}",
             dir.display()
         );
         assert!(migrations.first().unwrap().name.starts_with("001_init"));
@@ -943,7 +944,7 @@ mod tests {
             .last()
             .unwrap()
             .name
-            .starts_with("206_work_item_handoff"));
+            .starts_with("207_channel_icon"));
     }
 
     #[test]
