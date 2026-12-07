@@ -640,8 +640,79 @@ mod tests {
             "push_fetch matcher positive control"
         );
 
-        // Layer 2: direct handler calls with `PrincipalKind::Human` but NO `FullPersonSession`.
+        // Layer 1b (#6547 Acceptance #2): `auth::verify_narrow_push_token_at_door`
+        // (called by `require_principal` before the DB) MUST refuse signed
+        // `push_action` and `push_fetch` JWTs with 403 AND each door's distinct
+        // refusal reason (NOT the Layer 2 handler message), while still admitting
+        // their own allowed routes (positive controls).
         let state = lazy_state(true);
+        let member_id = Uuid::from_u128(3);
+        let push_action = momo_auth::sign_push_action(member_id, ws_id, "test-secret")
+            .expect("sign push_action")
+            .token;
+        let push_fetch = momo_auth::sign_push_fetch(member_id, ws_id, "test-secret")
+            .expect("sign push_fetch")
+            .token;
+        for (label, token, expected_reason) in [
+            (
+                "push_action",
+                &push_action,
+                "push-action token is not allowed for this route",
+            ),
+            (
+                "push_fetch",
+                &push_fetch,
+                "push-fetch token is not allowed for this route",
+            ),
+        ] {
+            for (method, path, handler_msg) in [
+                ("POST", &create_path, CREATE_HUMAN_ONLY),
+                ("PATCH", &rename_path, RENAME_HUMAN_ONLY),
+            ] {
+                let err = crate::auth::verify_narrow_push_token_at_door(
+                    token,
+                    method,
+                    path,
+                    "test-secret",
+                    true,
+                )
+                .expect_err("narrow push token must be refused at the door");
+                assert_eq!(
+                    err.status,
+                    StatusCode::FORBIDDEN,
+                    "{label} {method} {path}: {err:?}"
+                );
+                assert_eq!(
+                    err.message, expected_reason,
+                    "{label} {method} {path} must carry the door refusal reason"
+                );
+                assert_ne!(
+                    err.message, handler_msg,
+                    "{label} {method} {path} must be refused at the door, not Layer 2"
+                );
+            }
+        }
+        // Positive controls on the real door verifier: allowed routes still pass.
+        let (_, action_kind) = crate::auth::verify_narrow_push_token_at_door(
+            &push_action,
+            "POST",
+            &format!("/v1/workspaces/{ws_id}/approvals/{ch_id}/decision"),
+            "test-secret",
+            false,
+        )
+        .expect("push_action allowed route positive control");
+        assert_eq!(action_kind, crate::auth::NarrowToken::PushAction);
+        let (_, fetch_kind) = crate::auth::verify_narrow_push_token_at_door(
+            &push_fetch,
+            "GET",
+            &format!("/v1/workspaces/{ws_id}/roster"),
+            "test-secret",
+            false,
+        )
+        .expect("push_fetch allowed route positive control");
+        assert_eq!(fetch_kind, crate::auth::NarrowToken::PushFetch);
+
+        // Layer 2: direct handler calls with `PrincipalKind::Human` but NO `FullPersonSession`.
         let create_err = create_group(
             State(state.clone()),
             Extension(principal(PrincipalKind::Human)),
@@ -656,6 +727,7 @@ mod tests {
         .await
         .expect_err("narrow human create_group must be 403 before body validation");
         assert_eq!(create_err.status, StatusCode::FORBIDDEN);
+        assert_eq!(create_err.message, CREATE_HUMAN_ONLY);
 
         let rename_err = rename_group(
             State(state.clone()),
@@ -667,6 +739,7 @@ mod tests {
         .await
         .expect_err("narrow human rename_group must be 403 before body validation");
         assert_eq!(rename_err.status, StatusCode::FORBIDDEN);
+        assert_eq!(rename_err.message, RENAME_HUMAN_ONLY);
 
         // Positive control: the exact same invalid bodies with `FullPersonSession` pass
         // the session gate and reach 400 body validation.
