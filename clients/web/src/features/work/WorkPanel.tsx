@@ -11,6 +11,7 @@
 // ObserverTerminal 을 두 번 마운트하지 않기 위해 ChatShell 이 둘을 XOR 한다.
 // 입력 왕복은 여기도 도크도 없다.
 import { useHumanControlSigning, useResumeWorkSession } from "./signedWork";
+import { isComposingEvent } from "@momo/core/features/chat/composerKeys";
 import { failureMessageText } from "@momo/core/features/auth/failureMessage";
 import { resumeFailureMessage } from "@momo/core/features/auth/signedControl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -964,6 +965,8 @@ export function WorkPanel({
       data-scope={scope}
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
+        if (event.defaultPrevented) return;
+        if (isComposingEvent(event.nativeEvent)) return;
         // Escape steps back one level rather than closing everything: out of the
         // detail to the list, out of the peek to the plain list, then out.
         if (selectedId !== null) {

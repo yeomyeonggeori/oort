@@ -4,7 +4,7 @@ import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
 import { useSession } from "@/app/session";
 import {
   AI_HUB_COPY,
-  AI_HUB_NAV_COPY,
+  AI_HUB_NAV_KEYS,
   AI_HUB_PATH,
   AI_HUB_SECTIONS,
   aiHubSection,
@@ -15,6 +15,7 @@ import { useDirectory } from "@/features/workspace/useWorkspace";
 import { memberFor } from "@momo/core/features/workspace/directory";
 import { useOffline } from "@/features/common/useOffline";
 import { CohostedAgentCard } from "@/features/settings/CohostedAgentCard";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { AiHubOverview } from "./AiHubOverview";
 import { AiAccountsPane } from "./AiAccountsPane";
 import { AiAgentsPane } from "./AiAgentsPane";
@@ -31,6 +32,7 @@ const TAB_CLASS =
  */
 export function AiHubRoute() {
   const { workspaceId, session } = useSession();
+  const formatMessage = useFormatMessage();
   const offline = useOffline();
   const directory = useDirectory(workspaceId);
   const mayCreate = canCreateAgentNow(
@@ -49,14 +51,14 @@ export function AiHubRoute() {
           <SidebarDrawerToggle />
           <h1 className="text-body font-semibold text-ink">{AI_HUB_COPY.name}</h1>
         </div>
-        <nav aria-label={AI_HUB_NAV_COPY.topTabsLabel} className="mt-2 flex min-w-0 flex-wrap gap-2" data-testid="ai-hub-top-tabs">
+        <nav aria-label={formatMessage(AI_HUB_NAV_KEYS.topTabsLabel)} className="mt-2 flex min-w-0 flex-wrap gap-2" data-testid="ai-hub-top-tabs">
           <Link
             to={AI_HUB_PATH}
             className={cn(TAB_CLASS)}
             aria-current={inTools ? undefined : "page"}
             data-testid="ai-hub-top-agents"
           >
-            {AI_HUB_NAV_COPY.agentsTab}
+            {formatMessage(AI_HUB_NAV_KEYS.agentsTab)}
           </Link>
           <Link
             to={toolsPath}
@@ -64,13 +66,13 @@ export function AiHubRoute() {
             aria-current={inTools ? "page" : undefined}
             data-testid="ai-hub-top-tools"
           >
-            {AI_HUB_NAV_COPY.toolsTab}
+            {formatMessage(AI_HUB_NAV_KEYS.toolsTab)}
           </Link>
         </nav>
         {!inTools && (
-          <nav aria-label={AI_HUB_NAV_COPY.agentsSubTabsLabel} className="mt-2 flex min-w-0 flex-wrap gap-2" data-testid="ai-hub-tabs">
+          <nav aria-label={formatMessage(AI_HUB_NAV_KEYS.agentsSubTabsLabel)} className="mt-2 flex min-w-0 flex-wrap gap-2" data-testid="ai-hub-tabs">
             <NavLink to={AI_HUB_PATH} end className={cn(TAB_CLASS)} data-testid="ai-hub-tab-overview">
-              {AI_HUB_NAV_COPY.overviewTab}
+              {formatMessage(AI_HUB_NAV_KEYS.overviewTab)}
             </NavLink>
             {AI_HUB_SECTIONS.filter((section) => section.id !== "accounts").map((section) => (
               <NavLink key={section.id} to={section.path} className={cn(TAB_CLASS)} data-testid={`ai-hub-tab-${section.id}`}>

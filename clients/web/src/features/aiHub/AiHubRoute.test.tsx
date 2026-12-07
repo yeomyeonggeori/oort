@@ -4,6 +4,10 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
+import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
 import { accountsCard, agentsCard, externalCard, teamKeysCard, READ_LOADING } from "./aiHubOverviewModel";
 
 vi.mock("@/app/session", () => ({
@@ -23,7 +27,7 @@ vi.mock("@momo/core/features/workspace/directory", () => ({
 vi.mock("./useAiHubOverview", () => ({
   useAiHubOverview: () => ({
     cards: [
-      accountsCard({ kind: "web" }),
+      accountsCard({ kind: "web" }, koreanFormatMessage),
       teamKeysCard({ state: "denied" }),
       agentsCard({ roster: { state: "ok", value: [] }, connections: READ_LOADING }),
       externalCard({
@@ -50,8 +54,19 @@ vi.mock("./AiTeamKeysPane", () => ({
 }));
 
 const reactActEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-beforeAll(() => {
+let koLocale: AppLocale;
+let enLocale: AppLocale;
+beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+  koLocale = await koreanLocale();
+  enLocale = await createAppLocale(
+    {
+      readPreference: () => "en-US",
+      writePreference: () => undefined,
+      readDevice: () => ({ languages: ["en-US"], timeZone: "UTC" }),
+    },
+    { loadCatalog: async () => enCatalog, applyLang: () => undefined }
+  );
 });
 
 let root: Root | null = null;
@@ -63,18 +78,21 @@ afterEach(() => {
   host = null;
 });
 
-async function mountAt(path: string): Promise<HTMLElement> {
+async function mountAt(path: string, locale: AppLocale = koLocale): Promise<HTMLElement> {
   const { AiHubRoute } = await import("./AiHubRoute");
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   act(() => {
     root?.render(
-      createElement(
-        MemoryRouter,
-        { initialEntries: [path] },
-        createElement(Routes, null, createElement(Route, { path: "ai/*", element: createElement(AiHubRoute) }))
-      )
+      createElement(LocaleProvider, {
+        locale,
+        children: createElement(
+          MemoryRouter,
+          { initialEntries: [path] },
+          createElement(Routes, null, createElement(Route, { path: "ai/*", element: createElement(AiHubRoute) }))
+        ),
+      })
     );
   });
   return host;
@@ -143,5 +161,17 @@ describe("AI 허브 라우트 (AIH-3)", () => {
     const el = await mountAt("/ai");
     expect(el.querySelector("h1")?.textContent).toBe("AI");
     expect(el.textContent).toContain("누가 어떤 AI를 쓰는지, 누가 부를 수 있는지, 비용이 누구 몫인지 한 곳에서 봐요.");
+  });
+
+  it("영어 화면의 「내 도구」 탭과 낭독 이름에 한글이 없다 (#6519)", async () => {
+    const el = await mountAt("/ai/accounts", enLocale);
+    const nav = el.querySelector('[data-testid="ai-hub-top-tabs"]');
+    expect(nav?.getAttribute("aria-label")).toBe("AI hub");
+    const top = [...el.querySelectorAll('[data-testid="ai-hub-top-tabs"] a')].map((a) => a.textContent);
+    expect(top).toEqual(["Agents", "My tools"]);
+    expect(el.textContent).not.toMatch(/[가-힣]/);
+    for (const node of el.querySelectorAll("[aria-label]")) {
+      expect(node.getAttribute("aria-label")).not.toMatch(/[가-힣]/);
+    }
   });
 });

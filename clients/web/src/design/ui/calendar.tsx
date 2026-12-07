@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Check, ChevronLeft, ChevronRight } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Clock } from "lucide-react";
 import {
   addCalendarMonths,
   buildTimeSlots,
@@ -42,11 +42,12 @@ import { useLocaleService } from "@/i18n/useLocaleService";
 //   `LocaleService`의 언어(`formatLocale` · `weekStartsOn` · `hourCycle`)와 `Intl`에서 내며
 //   손으로 적은 달 · 요일 이름은 0개다.
 // - 달력 날 칸은 정사각 36px(`size-calendar-day`)이고, 격자는 테두리 없이 7 × 36 = 252px다.
-//   앞뒤 다른 달의 날은 흐린 숫자(`text-ink-muted opacity-55`)로 보이고 범위 안이면 눌러 그 달로
-//   넘어간다. 오늘은 날 칸 안쪽 1px 테두리(`inset-ring inset-ring-line-strong`) +
-//   `aria-current="date"` 1개, 고른 날은 잉크 채움(`bg-primary text-on-primary`) +
-//   `aria-selected="true"` 1개다(오늘이 고른 날이면 잉크 채움이 이긴다).
-// - 범위 밖(`[minAtMs, maxAtMs]` 바깥) 날과 시각은 흐리고(`disabled:opacity-50`) 고를 수 없다.
+//   앞뒤 다른 달의 고를 수 있는 날은 옅은 글자(`text-ink-muted`, 밝게·어둡게 3:1 이상)로 보이고
+//   누르면 그 달로 넘어가며 초점이 새 달의 같은 날로 따라온다. 오늘은 날 칸 안쪽 1px 테두리
+//   (`inset-ring inset-ring-line-strong`) + `aria-current="date"` 1개, 고른 날은 잉크 채움
+//   (`bg-primary text-on-primary`) + `aria-selected="true"` 1개다(오늘이 고른 날이면 잉크 채움이 이긴다).
+// - 범위 밖(`[minAtMs, maxAtMs]` 바깥) 날과 시각은 `disabled:text-ink-muted disabled:opacity-50`으로
+//   고를 수 있는 다른 달 날보다 더 흐리게 보이며 고를 수 없다.
 // - 키보드: 달력 격자는 로빙 탭인덱스(고른 날 1칸만 `tabIndex=0`)라 Tab 한 번으로 시각 칸으로
 //   넘어간다. 격자 안에서는 ← → ↑ ↓ · PageUp / PageDown · Home / End로 이동하며, 30분 목록
 //   틀(`role="listbox"`)과 항목 모두 `tabIndex=-1`(시각 입력 칸에서 ↑/↓ 이동 또는 클릭)이라
@@ -103,6 +104,8 @@ export const Calendar = React.forwardRef<CalendarHandle, CalendarProps>(
     const monthHeadingId = React.useId();
     const gridRef = React.useRef<HTMLDivElement>(null);
     const pendingFocusKeyRef = React.useRef<string | null>(null);
+    const suppressHoverOriginRef = React.useRef<{ x: number; y: number } | null>(null);
+    const [suppressHover, setSuppressHover] = React.useState(false);
 
     const today = React.useMemo(
       () => calendarDayFromMs(nowMs ?? Date.now()),
@@ -171,7 +174,7 @@ export const Calendar = React.forwardRef<CalendarHandle, CalendarProps>(
       );
       if (button) {
         pendingFocusKeyRef.current = null;
-        button.focus();
+        button.focus({ preventScroll: true });
       }
     }, [value, viewMonth]);
 
@@ -268,7 +271,7 @@ export const Calendar = React.forwardRef<CalendarHandle, CalendarProps>(
         data-testid={id("calendar-panel")}
         className={cn(
           "flex w-fit shrink-0 flex-col gap-2",
-          invalid && "rounded-lg inset-ring inset-ring-danger",
+          invalid && "rounded-lg border border-danger p-2",
           className
         )}
       >
@@ -313,8 +316,22 @@ export const Calendar = React.forwardRef<CalendarHandle, CalendarProps>(
           aria-label={gridLabel}
           aria-describedby={monthHeadingId}
           aria-invalid={invalid || undefined}
+          data-suppress-hover={suppressHover ? "true" : undefined}
           data-testid={id("calendar")}
           className="flex flex-col"
+          onPointerMove={(event) => {
+            if (!suppressHover) return;
+            const origin = suppressHoverOriginRef.current;
+            if (origin === null || event.clientX !== origin.x || event.clientY !== origin.y) {
+              suppressHoverOriginRef.current = null;
+              setSuppressHover(false);
+            }
+          }}
+          onPointerLeave={() => {
+            if (!suppressHover) return;
+            suppressHoverOriginRef.current = null;
+            setSuppressHover(false);
+          }}
         >
           <div role="row" className="grid grid-cols-7">
             {weekdays.map((weekday) => (
@@ -352,21 +369,35 @@ export const Calendar = React.forwardRef<CalendarHandle, CalendarProps>(
                     data-selected={selected ? "true" : undefined}
                     data-outside-month={cell.outsideMonth ? "true" : undefined}
                     data-testid={id(`day-${cell.key}`)}
-                    onClick={() => {
+                    onClick={(event) => {
                       if (cellDisabled) return;
                       if (cell.outsideMonth) {
+                        // 다른 달 날을 누르면 행이 바뀌어 단추가 다시 만들어지므로 새 달의 같은 날로
+                        // 초점을 돌려주고(키보드 이동과 같은 길), 포인터가 남은 자리의 엉뚱한 날에
+                        // 가리킴 표시가 서지 않게 포인터가 움직일 때까지 잠깐 숨긴다(#6522).
+                        pendingFocusKeyRef.current = cell.key;
+                        if (event.detail > 0) {
+                          suppressHoverOriginRef.current = { x: event.clientX, y: event.clientY };
+                          setSuppressHover(true);
+                        }
                         setViewMonth(calendarMonthOf(cell.day));
                       }
                       onValueChange(cell.key);
                     }}
                     onKeyDown={(event) => handleDayKeyDown(event, cell.day)}
                     className={cn(
-                      "relative inline-flex size-calendar-day items-center justify-center rounded-full text-label press focus-visible:focus-ring disabled:pointer-events-none disabled:opacity-50",
+                      "relative inline-flex size-calendar-day items-center justify-center rounded-full text-label press focus-visible:focus-ring disabled:pointer-events-none disabled:text-ink-muted disabled:opacity-50",
                       selected
                         ? "bg-primary font-semibold text-on-primary hover:opacity-90 focus-ring-on-primary"
                         : cell.outsideMonth
-                          ? "text-ink-muted opacity-55 hover:bg-surface-hover active:bg-surface-pressed"
-                          : "text-ink hover:bg-surface-hover active:bg-surface-pressed",
+                          ? cn(
+                              "text-ink-muted active:bg-surface-pressed",
+                              !suppressHover && "hover:bg-surface-hover"
+                            )
+                          : cn(
+                              "text-ink active:bg-surface-pressed",
+                              !suppressHover && "hover:bg-surface-hover"
+                            ),
                       cell.isToday && !selected && "inset-ring inset-ring-line-strong"
                     )}
                   >
@@ -412,6 +443,54 @@ export interface TimePickerProps {
   className?: string;
 }
 
+/**
+ * 목록(`list`) 자체의 높이가 아니라, 스크롤 · 잘림 조상(`schedule-dialog-body` 등)과 창 높이에
+ * 잘린 **실제로 보이는 구간**을 `list` 내용 좌표계(`topOffset`, `height`)로 구한다(#6522).
+ * 낮은 창(높이 600)에서 바깥 몸을 굴리지 않은 채 고른 시각 줄이 잘리지 않게 가운데를 잡는 데 쓴다.
+ */
+function visibleBandInList(list: HTMLElement): { topOffset: number; height: number } {
+  const rect = list.getBoundingClientRect();
+  if (rect.height <= 0) {
+    return { topOffset: 0, height: list.clientHeight };
+  }
+  const scale = list.offsetHeight > 0 ? rect.height / list.offsetHeight : 1;
+  const contentTop = rect.top + list.clientTop * scale;
+  let clipTop = contentTop;
+  let clipBottom = contentTop + list.clientHeight * scale;
+  if (typeof window !== "undefined" && window.innerHeight > 0) {
+    clipTop = Math.max(clipTop, 0);
+    clipBottom = Math.min(clipBottom, window.innerHeight);
+  }
+  let parent = list.parentElement;
+  while (parent && parent !== document.documentElement) {
+    const overflowY = getComputedStyle(parent).overflowY;
+    if (
+      overflowY === "auto" ||
+      overflowY === "scroll" ||
+      overflowY === "hidden" ||
+      overflowY === "clip"
+    ) {
+      const pRect = parent.getBoundingClientRect();
+      if (pRect.height > 0) {
+        const pScale = parent.offsetHeight > 0 ? pRect.height / parent.offsetHeight : 1;
+        const pTop = pRect.top + parent.clientTop * pScale;
+        const pBottom = pTop + parent.clientHeight * pScale;
+        clipTop = Math.max(clipTop, pTop);
+        clipBottom = Math.min(clipBottom, pBottom);
+      }
+    }
+    parent = parent.parentElement;
+  }
+  const visibleHeight = (clipBottom - clipTop) / scale;
+  if (visibleHeight <= 0) {
+    return { topOffset: 0, height: list.clientHeight };
+  }
+  return {
+    topOffset: Math.max(0, (clipTop - contentTop) / scale),
+    height: Math.min(list.clientHeight, visibleHeight),
+  };
+}
+
 export function TimePicker({
   value,
   onValueChange,
@@ -437,6 +516,9 @@ export function TimePicker({
   const resolvedInputId = inputId ?? `${reactId}-input`;
   const listId = `${reactId}-list`;
   const listRef = React.useRef<HTMLDivElement>(null);
+  const inputRef = React.useRef<HTMLInputElement>(null);
+  const focusSnapshotRef = React.useRef<string | null>(null);
+  const pointerFocusPendingRef = React.useRef(false);
   const [inputFocused, setInputFocused] = React.useState(false);
 
   const effectiveDay = React.useMemo(
@@ -483,20 +565,50 @@ export function TimePicker({
 
   const optionId = (slotValue: string) => `${reactId}-opt-${slotValue.replace(":", "-")}`;
 
+  // 초점을 받는 순간 화면 언어 꼴(「오전 9:00」)이 24시간 원값(「09:00」)으로 바뀌면서
+  // 브라우저가 선택을 깨고 커서를 끝으로 민다. 바뀐 직후 동기 전체 선택해 Tab으로 들어와
+  // 바로 치거나 자동 입력(`fill()`)할 때 앞 값과 이어 붙지 않게 한다(#6522).
+  React.useLayoutEffect(() => {
+    if (!inputFocused) {
+      focusSnapshotRef.current = null;
+      return;
+    }
+    const snapshot = focusSnapshotRef.current;
+    if (snapshot === null) return;
+    focusSnapshotRef.current = null;
+    const input = inputRef.current;
+    if (!input || document.activeElement !== input) return;
+    if (input.value === snapshot) {
+      input.select();
+    }
+  }, [inputFocused, displayValue]);
+
   // 바깥 대화 상자 몸(`schedule-dialog-body`)을 굴리지 않고 목록 안에서만 `scrollTop`을 직접 옮긴다.
-  // 고른 시각 줄이 목록 가운데쯤 오도록 맞춰 앞뒤 줄이 함께 보이게 한다(H2 · M5).
+  // 낮은 창(높이 600)에서 목록 아래쪽이 바깥 몸에 잘릴 때도 **실제로 보이는 구간** 가운데쯤으로 맞춰
+  // 고른 시각 줄의 위·아래가 통째로 보이게 한다(H2 · M5 · #6522).
   React.useEffect(() => {
-    const list = listRef.current;
-    if (!list) return;
-    const targetValue =
-      activeSlot?.value ?? slots.find((slot) => !slot.disabled)?.value ?? null;
-    if (targetValue === null) return;
-    const option = list.querySelector<HTMLElement>(`[data-time-slot="${targetValue}"]`);
-    if (!option) return;
-    if (list.clientHeight <= 0 || option.offsetHeight <= 0) return;
-    const centered = option.offsetTop - (list.clientHeight - option.offsetHeight) / 2;
-    const maxScroll = Math.max(0, list.scrollHeight - list.clientHeight);
-    list.scrollTop = Math.max(0, Math.min(maxScroll, Math.round(centered)));
+    const alignSelectedSlot = () => {
+      const list = listRef.current;
+      if (!list) return;
+      const targetValue =
+        activeSlot?.value ?? slots.find((slot) => !slot.disabled)?.value ?? null;
+      if (targetValue === null) return;
+      const option = list.querySelector<HTMLElement>(`[data-time-slot="${targetValue}"]`);
+      if (!option) return;
+      if (list.clientHeight <= 0 || option.offsetHeight <= 0) return;
+      const band = visibleBandInList(list);
+      const targetInVisible =
+        band.height >= option.offsetHeight
+          ? (band.height - option.offsetHeight) / 2
+          : 0;
+      const centered = option.offsetTop - (band.topOffset + targetInVisible);
+      const maxScroll = Math.max(0, list.scrollHeight - list.clientHeight);
+      list.scrollTop = Math.max(0, Math.min(maxScroll, Math.round(centered)));
+    };
+    alignSelectedSlot();
+    if (typeof requestAnimationFrame === "undefined") return;
+    const frameId = requestAnimationFrame(alignSelectedSlot);
+    return () => cancelAnimationFrame(frameId);
   }, [activeSlot?.value, slots]);
 
   const stepSlot = (direction: 1 | -1) => {
@@ -553,30 +665,72 @@ export function TimePicker({
         <label htmlFor={resolvedInputId} className="text-meta font-medium text-ink-muted">
           {label}
         </label>
-        <Input
-          id={resolvedInputId}
-          type="text"
-          inputMode="numeric"
-          aria-controls={listId}
-          aria-invalid={invalid || undefined}
-          value={displayValue}
-          placeholder={resolvedPlaceholder}
-          disabled={disabled}
-          data-numeric
-          data-value={normalizedValue ?? value}
-          data-testid={inputTestId}
-          className={cn(invalid && "border-danger")}
-          onChange={(event) => onValueChange(event.target.value)}
-          onFocus={() => setInputFocused(true)}
-          onBlur={() => {
-            setInputFocused(false);
-            const parsed = parseTimeValue(value);
-            if (parsed !== null && parsed.value !== value) {
-              onValueChange(parsed.value);
-            }
-          }}
-          onKeyDown={handleInputKeyDown}
-        />
+        <div className="relative">
+          <Input
+            ref={inputRef}
+            id={resolvedInputId}
+            type="text"
+            inputMode="numeric"
+            aria-controls={listId}
+            aria-invalid={invalid || undefined}
+            value={displayValue}
+            placeholder={resolvedPlaceholder}
+            disabled={disabled}
+            data-numeric
+            data-value={normalizedValue ?? value}
+            data-testid={inputTestId}
+            className={cn("pl-3 pr-8", invalid && "border-danger")}
+            onPointerDown={() => {
+              if (!inputFocused) {
+                pointerFocusPendingRef.current = true;
+              }
+            }}
+            onMouseUp={(event) => {
+              if (!pointerFocusPendingRef.current) return;
+              pointerFocusPendingRef.current = false;
+              const input = event.currentTarget;
+              const collapsed = input.selectionStart === input.selectionEnd;
+              const alreadyAll =
+                input.selectionStart === 0 && input.selectionEnd === input.value.length;
+              if (collapsed || alreadyAll) {
+                event.preventDefault();
+                input.select();
+              }
+            }}
+            onChange={(event) => {
+              const raw = event.target.value;
+              if (/^\d{4}$/.test(raw)) {
+                const parsed = parseTimeValue(raw);
+                if (parsed !== null) {
+                  onValueChange(parsed.value);
+                  return;
+                }
+              }
+              onValueChange(raw);
+            }}
+            onFocus={() => {
+              focusSnapshotRef.current = value;
+              setInputFocused(true);
+            }}
+            onBlur={() => {
+              pointerFocusPendingRef.current = false;
+              setInputFocused(false);
+              const parsed = parseTimeValue(value);
+              if (parsed !== null && parsed.value !== value) {
+                onValueChange(parsed.value);
+              }
+            }}
+            onKeyDown={handleInputKeyDown}
+          />
+          <Clock
+            aria-hidden="true"
+            data-time-picker-icon="true"
+            className={cn(
+              "pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted",
+              disabled && "opacity-50"
+            )}
+          />
+        </div>
       </div>
 
       <div

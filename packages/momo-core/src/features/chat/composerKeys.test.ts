@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import {
   composerKeyIntent,
   isComposingEvent,
+  isWithinJustComposedWindow,
+  JUST_COMPOSED_WINDOW_MS,
   keyKeepsCompositionGuard,
   messageEditorKeyIntent,
   suggestRowKey,
@@ -339,5 +341,17 @@ describe("isComposingEvent", () => {
     expect(isComposingEvent({ isComposing: false, keyCode: 229 })).toBe(true);
     expect(isComposingEvent({ isComposing: false, keyCode: 13 })).toBe(false);
     expect(isComposingEvent({})).toBe(false);
+  });
+});
+
+describe("isWithinJustComposedWindow (#6474)", () => {
+  it("stays active right after compositionend and expires at JUST_COMPOSED_WINDOW_MS", () => {
+    expect(isWithinJustComposedWindow(null, 1_000)).toBe(false);
+    expect(isWithinJustComposedWindow(1_000, 1_000)).toBe(true);
+    expect(isWithinJustComposedWindow(1_000, 1_000 + JUST_COMPOSED_WINDOW_MS - 1)).toBe(true);
+    expect(isWithinJustComposedWindow(1_000, 1_000 + JUST_COMPOSED_WINDOW_MS)).toBe(false);
+    expect(isWithinJustComposedWindow(1_000, 1_000 + JUST_COMPOSED_WINDOW_MS + 100)).toBe(false);
+    // 시계가 뒤로 뛴 경우에도 표지가 영구히 남지 않는다.
+    expect(isWithinJustComposedWindow(1_000, 999)).toBe(false);
   });
 });

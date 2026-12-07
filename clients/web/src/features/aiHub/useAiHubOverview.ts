@@ -14,6 +14,7 @@ import { webhookListQuery } from "@/features/settings/webhookCredentialScope";
 import { readProbeFixture } from "@/features/settings/aiMyAccountsModel";
 import { useLocalHarnessWatch } from "@/features/welcome/useLocalHarnessWatch";
 import { useDirectory } from "@/features/workspace/useWorkspace";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { IS_TAURI } from "@/lib/env";
 import {
   READ_ABSENT,
@@ -115,6 +116,7 @@ export interface AiHubOverview {
  */
 export function useAiHubOverview(): AiHubOverview {
   const { workspaceId } = useSession();
+  const formatMessage = useFormatMessage();
   const directory = useDirectory(workspaceId);
   const providerLink = useQuery({
     queryKey: ["settings", "provider-link"],
@@ -138,7 +140,7 @@ export function useAiHubOverview(): AiHubOverview {
         : { state: "ok", value: agentMembers(directory.directory.members) };
     const connections = toRead(hosted, (rows) => rows);
     const cards = [
-      accountsCard(accountsInput),
+      accountsCard(accountsInput, formatMessage),
       teamKeysCard(
         toRead(providerLink, (link) => ({ configured: link.configured, format: link.format ?? null }))
       ),

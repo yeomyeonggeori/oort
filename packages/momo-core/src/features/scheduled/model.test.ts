@@ -29,14 +29,44 @@ import {
 } from "./model";
 import type { ScheduledFailureReason, ScheduledMessage } from "./types";
 import type { ErrorPlaceWord, PlaceWord, ScheduledRef } from "./copy";
+import { catalog as enCatalog } from "../../i18n/generated/en-US";
+import { catalog as esCatalog } from "../../i18n/generated/es-419";
+import { catalog as frCatalog } from "../../i18n/generated/fr-FR";
+import { catalog as jaCatalog } from "../../i18n/generated/ja-JP";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
-import { createMessageService } from "../../i18n";
+import { catalog as zhHansCatalog } from "../../i18n/generated/zh-Hans";
+import { catalog as zhHantCatalog } from "../../i18n/generated/zh-Hant";
+import {
+  createLocaleService,
+  resolveLocaleContext,
+  supportedLocales,
+  type MessageCatalog,
+  type SupportedLocale,
+} from "../../i18n";
 import { createMessageCopy } from "../../testkit";
+
+const CATALOGS: Record<SupportedLocale, MessageCatalog> = {
+  "ko-KR": koCatalog,
+  "en-US": enCatalog,
+  "ja-JP": jaCatalog,
+  "zh-Hans": zhHansCatalog,
+  "zh-Hant": zhHantCatalog,
+  "es-419": esCatalog,
+  "fr-FR": frCatalog,
+};
+
+function makeLocale(locale: SupportedLocale) {
+  return createLocaleService({
+    ...resolveLocaleContext(locale, { languages: [locale], timeZone: "Asia/Seoul" }),
+    catalog: CATALOGS[locale],
+    fallbackCatalog: enCatalog,
+  });
+}
 
 // 문장은 사전(`scheduled.json`)에 있고 모델은 키를 돌려준다(#6058). 아래 단정은 예전 한국어 문장 그대로이고, 제품과 같은
 // 한국어 생성물로 키를 풀어 견준다.
 const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
-const { formatMessage } = createMessageService({ messageLocale: "ko-KR", catalog: koCatalog });
+const koLocale = makeLocale("ko-KR");
 const say = (ref: ScheduledRef) => {
   const speak = ko as unknown as (key: string, values?: unknown) => string;
   return ref.values === undefined ? speak(ref.key) : speak(ref.key, ref.values);
@@ -45,7 +75,7 @@ const PLACE: Record<string, PlaceWord> = { 채널: "channel", 대화: "dm", 스�
 const bannerLine = (banner: Parameters<typeof bannerRef>[0], place: keyof typeof PLACE) =>
   say(bannerRef(banner, PLACE[place]));
 const rowWhenLine = (row: ScheduledMessage, nowMs: number) => {
-  const ref = rowWhenRef(row, nowMs);
+  const ref = rowWhenRef(koLocale, row, nowMs);
   return ref === null ? "" : say(ref);
 };
 const actionLabel = (id: Parameters<typeof actionLabelKey>[0]) => ko(actionLabelKey(id));
@@ -58,9 +88,9 @@ const reviewAttachmentsLine = (row: ScheduledMessage) => {
   return ref === null ? null : say(ref);
 };
 const rowAriaName = (row: ScheduledMessage, channelLabel: string, nowMs: number, place: keyof typeof PLACE) =>
-  rowAriaNameWith(formatMessage, row, channelLabel, nowMs, PLACE[place] as ErrorPlaceWord);
+  rowAriaNameWith(koLocale, row, channelLabel, nowMs, PLACE[place] as ErrorPlaceWord);
 const rowMenuAriaName = (row: ScheduledMessage, channelLabel: string, nowMs: number) =>
-  rowMenuAriaNameWith(formatMessage, row, channelLabel, nowMs);
+  rowMenuAriaNameWith(koLocale, row, channelLabel, nowMs);
 const scheduledNavEntry = (rows: Parameters<typeof scheduledNavRefs>[0]) => {
   const entry = scheduledNavRefs(rows);
   return { ...entry, badgeLabel: entry.badgeLabel === null ? null : say(entry.badgeLabel) };
@@ -434,6 +464,42 @@ describe("the words and names of a row", () => {
     expect(rowMenuAriaName(row({ sendAtMs: at(10, 26, 9) }), "일반", NOW)).not.toBe(
       rowMenuAriaName(row({ sendAtMs: TOMORROW_9 }), "일반", NOW)
     );
+  });
+
+  it("formats row time lines and aria names in the active locale with zero foreign script across all seven locales (#6511)", () => {
+    const waiting = row({ sendAtMs: TOMORROW_9, body: "123" });
+    const enLocale = makeLocale("en-US");
+    const enWhenRef = rowWhenRef(enLocale, waiting, NOW);
+    expect(enWhenRef).not.toBeNull();
+    expect(enLocale.formatMessage(enWhenRef!.key, enWhenRef!.values as never)).toBe("Sends tomorrow at 9:00 AM");
+    expect(rowAriaNameWith(enLocale, waiting, "general", NOW, "channel")).toBe(
+      "general, 123, Sends tomorrow at 9:00 AM, Friday, October 23"
+    );
+    expect(rowMenuAriaNameWith(enLocale, waiting, "general", NOW)).toBe(
+      "Scheduled message actions, general, tomorrow at 9:00 AM, Friday, October 23"
+    );
+
+    const forbidden: Record<SupportedLocale, RegExp> = {
+      "ko-KR": /[A-Za-z\u3040-\u30ff\u4e00-\u9fff]/,
+      "en-US": /[가-힣\u3040-\u30ff\u4e00-\u9fff]/,
+      "ja-JP": /[가-힣A-Za-z]/,
+      "zh-Hans": /[가-힣A-Za-z\u3040-\u30ff]/,
+      "zh-Hant": /[가-힣A-Za-z\u3040-\u30ff]/,
+      "es-419": /[가-힣\u3040-\u30ff\u4e00-\u9fff]|\b(?:AM|PM)\b/,
+      "fr-FR": /[가-힣\u3040-\u30ff\u4e00-\u9fff]|\b(?:AM|PM)\b/,
+    };
+
+    for (const localeId of supportedLocales) {
+      const locale = makeLocale(localeId);
+      const ref = rowWhenRef(locale, waiting, NOW);
+      expect(ref).not.toBeNull();
+      const when = locale.formatMessage(ref!.key, ref!.values as never);
+      const aria = rowAriaNameWith(locale, waiting, "#1", NOW, "channel");
+      const menuAria = rowMenuAriaNameWith(locale, waiting, "#1", NOW);
+      for (const text of [when, aria, menuAria]) {
+        expect(text, `${localeId}: ${text}`).not.toMatch(forbidden[localeId]);
+      }
+    }
   });
 });
 

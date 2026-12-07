@@ -1,3 +1,4 @@
+import type { LocaleService } from "@momo/core/i18n";
 import type { LocalHarnessProbe } from "@momo/core/features/hostedAgents/detect";
 import type { HostedAgentConnection } from "@momo/core/features/hostedAgents/model";
 import type { RosterMember } from "@momo/core/lib/api";
@@ -12,7 +13,7 @@ import {
   type AiGlossaryId,
   type AiHubSectionId,
 } from "@momo/core/features/ai/aiHubModel";
-import { HARNESS_LOGIN_VIEW_LABEL, TOOLS_COPY } from "@momo/core/features/ai/harnessCard";
+import { HARNESS_LOGIN_VIEW_KEYS, TOOLS_KEYS } from "@momo/core/features/ai/harnessCard";
 
 // =============================================================================
 // 허브 개요 카드의 상태 문장 (AIH-3, #3393).
@@ -68,11 +69,14 @@ export type AccountsInput =
 
 const HARNESS_BY_PROBE = { claude: "claude_code", codex: "codex" } as const;
 
-export function accountsCard(input: AccountsInput): HubCardView {
+export function accountsCard(
+  input: AccountsInput,
+  formatMessage: LocaleService["formatMessage"]
+): HubCardView {
   const base = {
     ...head("accounts", "myAiAccount"),
-    title: TOOLS_COPY.title,
-    meaning: TOOLS_COPY.cardMeaning,
+    title: formatMessage(TOOLS_KEYS.title),
+    meaning: formatMessage(TOOLS_KEYS.cardMeaning),
     badge: COPY.cardBadge.accounts,
     linkLabel: COPY.openLink.accounts,
   };
@@ -83,11 +87,41 @@ export function accountsCard(input: AccountsInput): HubCardView {
     return { ...base, chips: [{ text: COPY.chip.checking, tone: "neutral" }], note: null };
   }
   const chips = input.probes.map((probe): HubChip => {
-    const name = HARNESS_LABEL[HARNESS_BY_PROBE[probe.id]];
-    if (!probe.installed) return { text: `${name} ${COPY.chip.notInstalled}`, tone: "neutral" };
-    if (probe.auth === "logged_in") return { text: `${name} ${HARNESS_LOGIN_VIEW_LABEL.connected}`, tone: "ok" };
-    if (probe.auth === "needs_login") return { text: `${name} ${HARNESS_LOGIN_VIEW_LABEL.reauth}`, tone: "warn" };
-    return { text: `${name} ${COPY.chip.unknown}`, tone: "neutral" };
+    const tool = HARNESS_LABEL[HARNESS_BY_PROBE[probe.id]];
+    if (!probe.installed) {
+      return {
+        text: formatMessage("myTools.overview.toolChip", {
+          tool,
+          status: formatMessage(HARNESS_LOGIN_VIEW_KEYS["not-installed"]),
+        }),
+        tone: "neutral",
+      };
+    }
+    if (probe.auth === "logged_in") {
+      return {
+        text: formatMessage("myTools.overview.toolChip", {
+          tool,
+          status: formatMessage(HARNESS_LOGIN_VIEW_KEYS.connected),
+        }),
+        tone: "ok",
+      };
+    }
+    if (probe.auth === "needs_login") {
+      return {
+        text: formatMessage("myTools.overview.toolChip", {
+          tool,
+          status: formatMessage(HARNESS_LOGIN_VIEW_KEYS.reauth),
+        }),
+        tone: "warn",
+      };
+    }
+    return {
+      text: formatMessage("myTools.overview.toolChip", {
+        tool,
+        status: formatMessage(HARNESS_LOGIN_VIEW_KEYS.unknown),
+      }),
+      tone: "neutral",
+    };
   });
   return { ...base, chips, note: null };
 }

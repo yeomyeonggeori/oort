@@ -16,6 +16,30 @@ import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocale } from "@/testing/koLocale";
 import { Calendar, TimePicker, type CalendarHandle } from "./ui/calendar";
 
+function hexToRgb(hex: string): readonly [number, number, number] {
+  const clean = hex.slice(1);
+  return [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16),
+  ];
+}
+
+function rgbToHex(r: number, g: number, b: number): string {
+  const toHex = (n: number) => Math.round(n).toString(16).padStart(2, "0");
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+function blendOver(fgHex: string, bgHex: string, alpha: number): string {
+  const fg = hexToRgb(fgHex);
+  const bg = hexToRgb(bgHex);
+  return rgbToHex(
+    fg[0] * alpha + bg[0] * (1 - alpha),
+    fg[1] * alpha + bg[1] * (1 - alpha),
+    fg[2] * alpha + bg[2] * (1 - alpha)
+  );
+}
+
 function srgbChannel(hexPair: string): number {
   const c = parseInt(hexPair, 16) / 255;
   return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
@@ -158,11 +182,14 @@ describe("Calendar · TimePicker 공용 부품 (시안 7 D7 · #6492)", () => {
     expect(selectedCells[0]?.className).toContain("size-calendar-day");
     expect(selectedCells[0]?.getAttribute("aria-label")).toContain("23");
 
-    // M3: 앞뒤 다른 달 날(9/27~9/30)이 흐린 숫자로 표시되고 범위 밖이라 잠긴다.
+    // M3 · #6522: 앞뒤 다른 달 날(9/27~9/30)은 범위 밖이라 잠기고(disabled:opacity-50),
+    // 범위 안의 다른 달 날은 opacity-55 없이 text-ink-muted로 범위 밖 날보다 또렷하다.
     const outsidePrev = grid.querySelector('[data-calendar-day="2026-09-30"]') as HTMLButtonElement;
     expect(outsidePrev.getAttribute("data-outside-month")).toBe("true");
-    expect(outsidePrev.className).toContain("opacity-55");
     expect(outsidePrev.className).toContain("text-ink-muted");
+    expect(outsidePrev.className).toContain("disabled:text-ink-muted");
+    expect(outsidePrev.className).toContain("disabled:opacity-50");
+    expect(outsidePrev.className).not.toContain("opacity-55");
     expect(outsidePrev.disabled).toBe(true);
 
     // 로빙 탭인덱스: 격자 안 tabIndex=0 칸은 고른 날 정확히 1개.
@@ -180,18 +207,63 @@ describe("Calendar · TimePicker 공용 부품 (시안 7 D7 · #6492)", () => {
     expect(todayBtn.className).toContain("bg-primary");
     expect(todayBtn.className).not.toContain("inset-ring-line-strong");
 
-    // M3: 다음 달(11월)로 넘어가서 범위 안의 뒤 다른 달 날(12/1)을 누르면 12월로 넘어가고 선택된다.
+    // M3 · #6522: 다음 달(11월)로 넘어가서 범위 안의 뒤 다른 달 날(12/1)을 누르면
+    // 12월로 넘어가고 선택되며, 단추가 다시 만들어져도 초점이 새 달의 12/1 단추로 돌아온다.
     await act(async () => {
       nextBtn.click();
     });
-    const dec1 = grid.querySelector('[data-calendar-day="2026-12-01"]') as HTMLButtonElement;
-    expect(dec1.getAttribute("data-outside-month")).toBe("true");
-    expect(dec1.disabled).toBe(false);
+    const dec1Before = grid.querySelector('[data-calendar-day="2026-12-01"]') as HTMLButtonElement;
+    expect(dec1Before.getAttribute("data-outside-month")).toBe("true");
+    expect(dec1Before.className).toContain("text-ink-muted");
+    expect(dec1Before.className).not.toContain("opacity-55");
+    expect(dec1Before.disabled).toBe(false);
     await act(async () => {
-      dec1.click();
+      dec1Before.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1, clientX: 210, clientY: 220 })
+      );
     });
     expect(panel.getAttribute("data-value")).toBe("2026-12-01");
     expect(heading.textContent).toContain("12");
+    const dec1After = grid.querySelector('[data-calendar-day="2026-12-01"]') as HTMLButtonElement;
+    expect(dec1After).not.toBe(dec1Before);
+    expect(document.activeElement).toBe(dec1After);
+
+    // #6522: 마우스로 다른 달 날을 누른 직후에는 포인터가 남은 자리의 엉뚱한 날에 가리킴 표시가
+    // 서지 않게 억제하고, 포인터가 실제로 움직이면 다시 푼다.
+    expect(grid.getAttribute("data-suppress-hover")).toBe("true");
+    const dec15 = grid.querySelector('[data-calendar-day="2026-12-15"]') as HTMLButtonElement;
+    expect(dec15.className).not.toContain("hover:bg-surface-hover");
+    await act(async () => {
+      grid.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientX: 210, clientY: 220 }));
+    });
+    expect(grid.getAttribute("data-suppress-hover")).toBe("true");
+    await act(async () => {
+      grid.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientX: 218, clientY: 220 }));
+    });
+    expect(grid.getAttribute("data-suppress-hover")).toBeNull();
+    expect(dec15.className).toContain("hover:bg-surface-hover");
+  });
+
+  it("날짜 오류(invalid) 테두리는 안쪽 여백(p-2)을 두어 가장자리 열 원과 맞닿지 않는다(#6522)", async () => {
+    await mount(
+      createElement(Calendar, {
+        value: "2026-10-23",
+        onValueChange: () => undefined,
+        minAtMs: MIN_AT,
+        maxAtMs: MAX_AT,
+        nowMs: NOW,
+        invalid: true,
+        gridLabel: "날짜",
+        prevMonthLabel: "이전 달",
+        nextMonthLabel: "다음 달",
+        testIdPrefix: "cal-err",
+      })
+    );
+    const panel = document.querySelector('[data-testid="cal-err-calendar-panel"]') as HTMLElement;
+    expect(panel.className).toContain("border");
+    expect(panel.className).toContain("border-danger");
+    expect(panel.className).toContain("p-2");
+    expect(panel.className).not.toContain("inset-ring-danger");
   });
 
   it("범위 밖 날은 흐리고 잠겨 누를 수 없다(분기 제거 시 빨강)", async () => {
@@ -363,15 +435,105 @@ describe("Calendar · TimePicker 공용 부품 (시안 7 D7 · #6492)", () => {
     expect(input.value).toBe(fmt(15, 0));
     expect(input.getAttribute("data-value")).toBe("15:00");
 
-    // 초점을 받으면 24시간 원값(15:00)으로 편집할 수 있고, 잃으면 다시 화면 언어 꼴로 돌아온다.
+    // 초점을 받으면 24시간 원값(15:00)으로 바뀌고 전체 선택되며, 4자리 숫자(0001)도 00:01로 해석된다(#6522).
+    const icon = document.querySelector('[data-time-picker-icon="true"]') as SVGElement | null;
+    expect(icon).not.toBeNull();
+    expect(icon?.getAttribute("aria-hidden")).toBe("true");
+    expect(input.className).toContain("pr-8");
+
     await act(async () => {
       input.focus();
     });
     expect(input.value).toBe("15:00");
+    expect(input.selectionStart).toBe(0);
+    expect(input.selectionEnd).toBe(5);
+
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    await act(async () => {
+      setter?.call(input, "0001");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(input.value).toBe("00:01");
+    expect(input.getAttribute("data-value")).toBe("00:01");
+
+    await act(async () => {
+      setter?.call(input, "15:00");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
     await act(async () => {
       input.blur();
     });
     expect(input.value).toBe(fmt(15, 0));
+  });
+
+  it("낮은 창에서 바깥 스크롤 조상이 시각 목록 아래를 자르면 보이는 구간 가운데로 고른 시각 줄을 맞춘다(#6522)", async () => {
+    const scrollWrapper = document.createElement("div");
+    document.body.append(scrollWrapper);
+    const origGetComputedStyle = window.getComputedStyle.bind(window);
+    const computedSpy = vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+      if (el === scrollWrapper) {
+        return { overflowY: "auto" } as CSSStyleDeclaration;
+      }
+      return origGetComputedStyle(el, pseudo);
+    });
+    Object.defineProperty(scrollWrapper, "clientTop", { value: 0, configurable: true });
+    Object.defineProperty(scrollWrapper, "clientHeight", { value: 293, configurable: true });
+    Object.defineProperty(scrollWrapper, "offsetHeight", { value: 293, configurable: true });
+    scrollWrapper.getBoundingClientRect = () =>
+      ({ top: 173, bottom: 466, left: 0, right: 510, width: 510, height: 293, x: 0, y: 173, toJSON: () => ({}) }) as DOMRect;
+
+    const innerHost = document.createElement("div");
+    scrollWrapper.append(innerHost);
+    mountedRoot = createRoot(innerHost);
+
+    // 1차 마운트 뒤 목록·옵션의 실제 낮은 창(높이 600) 기하를 심고, 시각을 09:00으로 맞춰 재정렬한다.
+    let setTimeExternal: ((next: string) => void) | null = null;
+    function Harness() {
+      const [time, setTime] = useState("08:30");
+      setTimeExternal = setTime;
+      return createElement(TimePicker, {
+        value: time,
+        onValueChange: setTime,
+        day: parseCalendarDayKey("2026-10-23"),
+        minAtMs: MIN_AT,
+        maxAtMs: MAX_AT,
+        nowMs: NOW,
+        label: "시간",
+        listLabel: "시각 목록",
+        inputTestId: "tp-short-input",
+        listTestId: "tp-short-list",
+      });
+    }
+    try {
+      await act(async () => {
+        mountedRoot?.render(createElement(LocaleProvider, { locale: koLocale, children: createElement(Harness) }));
+      });
+
+      const list = scrollWrapper.querySelector('[data-testid="tp-short-list"]') as HTMLElement;
+      const opt0900 = list.querySelector('[data-time-slot="09:00"]') as HTMLElement;
+      Object.defineProperty(list, "clientTop", { value: 1, configurable: true });
+      Object.defineProperty(list, "clientHeight", { value: 218, configurable: true });
+      Object.defineProperty(list, "offsetHeight", { value: 220, configurable: true });
+      Object.defineProperty(list, "scrollHeight", { value: 1580, configurable: true });
+      list.getBoundingClientRect = () =>
+        ({ top: 357, bottom: 577, left: 268, right: 510, width: 242, height: 220, x: 268, y: 357, toJSON: () => ({}) }) as DOMRect;
+      Object.defineProperty(opt0900, "offsetTop", { value: 580, configurable: true });
+      Object.defineProperty(opt0900, "offsetHeight", { value: 32, configurable: true });
+
+      await act(async () => {
+        setTimeExternal?.("09:00");
+      });
+
+      // 목록의 실제 보이는 높이는 466 - 358 = 108px. 고른 줄(32px)의 위·아래가 [0, 108] 안이어야 한다.
+      const visibleHeight = 466 - 358;
+      const optionTopInList = 580 - list.scrollTop;
+      const optionBottomInList = optionTopInList + 32;
+      expect(optionTopInList).toBeGreaterThanOrEqual(24);
+      expect(optionBottomInList).toBeLessThanOrEqual(visibleHeight);
+    } finally {
+      computedSpy.mockRestore();
+      scrollWrapper.remove();
+    }
   });
 });
 
@@ -387,33 +549,67 @@ describe("토큰 컴파일 · 대비 · 장부 · 7개 언어 사전 완결성",
     const built = compiler.build([
       "max-w-pane-calendar",
       "p-6",
+      "p-2",
+      "pr-8",
+      "right-3",
+      "top-1/2",
+      "-translate-y-1/2",
       "size-calendar-day",
       "h-calendar-list",
       "font-semibold",
       "inset-ring",
       "inset-ring-line-strong",
+      "border-danger",
+      "disabled:text-ink-muted",
     ]);
     expect(built).toContain("var(--spacing-pane-calendar)");
     expect(built).toContain("var(--spacing-calendar-day)");
     expect(built).toContain("var(--spacing-calendar-list)");
     expect(built).toContain("var(--spacing-6)");
+    expect(built).toContain("var(--spacing-2)");
+    expect(built).toContain("var(--spacing-8)");
+    expect(built).toContain("var(--spacing-3)");
+    expect(built).toContain("var(--danger)");
     expect(built).toContain("600");
     expect(built).toContain("inset 0 0 0 1px");
     expect(built).toContain("var(--line-strong)");
   });
 
-  it("고른 날 · 고른 빠른 칩 잉크 채움 · 오늘 안쪽 1px 테두리 · 위험 테두리가 밝게·어둡게 모두 기준 대비를 넘는다", () => {
-    const tokens = parseTokenPairs(readFileSync(join(HERE, "tokens.css"), "utf8"));
-    for (const [scheme, idx] of [
-      ["light", 0],
-      ["dark", 1],
-    ] as const) {
-      // H4: 고른 빠른 칩(--primary / --on-primary)과 안 고른 칩(--surface-muted)의 배경색이 다르고 대비 >= 4.5.
-      expect(tokens.primary![idx], `${scheme} active chip != inactive chip`).not.toBe(tokens["surface-muted"]![idx]);
-      expect(wcagContrast(tokens["on-primary"]![idx], tokens.primary![idx]), `${scheme} selected ink / chip`).toBeGreaterThanOrEqual(4.5);
-      // H3: 오늘 안쪽 1px 테두리(--line-strong on --surface) >= 3:1.
-      expect(wcagContrast(tokens["line-strong"]![idx], tokens.surface![idx]), `${scheme} today inset border`).toBeGreaterThanOrEqual(3);
-      expect(wcagContrast(tokens.danger![idx], tokens.surface![idx]), `${scheme} danger border`).toBeGreaterThanOrEqual(3);
+  it("고른 날 · 고른 빠른 칩 잉크 채움 · 오늘 안쪽 1px 테두리 · 위험 테두리 · 다른 달 활성 날 대비가 밝게·어둡게 모두 기준을 넘는다", () => {
+    const paletteFiles = [
+      join(HERE, "tokens.css"),
+      join(HERE, "themes", "palettes", "dawnsky.css"),
+      join(HERE, "themes", "palettes", "graphite.css"),
+      join(HERE, "themes", "palettes", "noeul.css"),
+    ];
+    for (const file of paletteFiles) {
+      const tokens = parseTokenPairs(readFileSync(file, "utf8"));
+      for (const [scheme, idx] of [
+        ["light", 0],
+        ["dark", 1],
+      ] as const) {
+        const tag = `${file.split("/").pop()} ${scheme}`;
+        const surface = tokens.surface![idx];
+        const ink = tokens.ink![idx];
+        const inkMuted = tokens["ink-muted"]![idx];
+        // H4: 고른 빠른 칩(--primary / --on-primary)과 안 고른 칩(--surface-muted)의 배경색이 다르고 대비 >= 4.5.
+        expect(tokens.primary![idx], `${tag} active chip != inactive chip`).not.toBe(tokens["surface-muted"]![idx]);
+        expect(wcagContrast(tokens["on-primary"]![idx], tokens.primary![idx]), `${tag} selected ink / chip`).toBeGreaterThanOrEqual(4.5);
+        // H3: 오늘 안쪽 1px 테두리(--line-strong on --surface) >= 3:1.
+        expect(wcagContrast(tokens["line-strong"]![idx], surface), `${tag} today inset border`).toBeGreaterThanOrEqual(3);
+        expect(wcagContrast(tokens.danger![idx], surface), `${tag} danger border`).toBeGreaterThanOrEqual(3);
+        // #6522 Acceptance 1: 범위 안의 다른 달 날(--ink-muted, 불투명도 1)의 대비가
+        // 범위 밖 날(--ink-muted @ 0.5 및 기존 --ink @ 0.5 모두)보다 높고 3:1 이상이며,
+        // 같은 달 활성 날(--ink)보다는 조용하다.
+        const inMonthActive = wcagContrast(ink, surface);
+        const outsideSelectable = wcagContrast(inkMuted, surface);
+        const outOfRange = wcagContrast(blendOver(inkMuted, surface, 0.5), surface);
+        const legacyDisabled = wcagContrast(blendOver(ink, surface, 0.5), surface);
+        expect(outsideSelectable, `${tag} outside selectable >= 3:1`).toBeGreaterThanOrEqual(3);
+        expect(outsideSelectable, `${tag} outside selectable > out-of-range`).toBeGreaterThan(outOfRange);
+        expect(outsideSelectable, `${tag} outside selectable > legacy ink@0.5`).toBeGreaterThan(legacyDisabled);
+        expect(inMonthActive, `${tag} in-month active > outside selectable`).toBeGreaterThan(outsideSelectable);
+      }
     }
   });
 
