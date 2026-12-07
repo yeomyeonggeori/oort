@@ -440,6 +440,8 @@ export interface TimePickerProps {
   inputTestId?: string;
   listTestId?: string;
   optionTestIdPrefix?: string;
+  /** 시각 표시 포매터. 생략하면 `LocaleService`의 `formatLocale` · `hourCycle` 기준 `formatCalendarTimeSlot`을 쓴다. */
+  formatTime?: (hour: number, minute: number) => string;
   className?: string;
 }
 
@@ -508,6 +510,7 @@ export function TimePicker({
   inputTestId,
   listTestId,
   optionTestIdPrefix,
+  formatTime,
   className,
 }: TimePickerProps) {
   const localeService = useLocaleService();
@@ -543,24 +546,24 @@ export function TimePicker({
     () => slots.find((slot) => slot.value === normalizedValue) ?? null,
     [slots, normalizedValue]
   );
+  const renderTime = React.useCallback(
+    (hour: number, minute: number) =>
+      formatTime
+        ? formatTime(hour, minute)
+        : formatCalendarTimeSlot(hour, minute, formatLocale, hourCycle),
+    [formatTime, formatLocale, hourCycle]
+  );
   const formattedValue = React.useMemo(
     () =>
       parsedValue === null
         ? value
-        : formatCalendarTimeSlot(
-            parsedValue.hour,
-            parsedValue.minute,
-            formatLocale,
-            hourCycle
-          ),
-    [parsedValue, value, formatLocale, hourCycle]
+        : renderTime(parsedValue.hour, parsedValue.minute),
+    [parsedValue, value, renderTime]
   );
   const resolvedPlaceholder = React.useMemo(() => {
     if (placeholder !== undefined) return placeholder;
-    return inputFocused
-      ? "09:00"
-      : formatCalendarTimeSlot(9, 0, formatLocale, hourCycle);
-  }, [placeholder, inputFocused, formatLocale, hourCycle]);
+    return inputFocused ? "09:00" : renderTime(9, 0);
+  }, [placeholder, inputFocused, renderTime]);
   const displayValue = inputFocused ? value : formattedValue;
 
   const optionId = (slotValue: string) => `${reactId}-opt-${slotValue.replace(":", "-")}`;
@@ -748,12 +751,7 @@ export function TimePicker({
         {slots.map((slot) => {
           const isSelected = normalizedValue === slot.value;
           const slotDisabled = disabled || slot.disabled;
-          const slotLabel = formatCalendarTimeSlot(
-            slot.hour,
-            slot.minute,
-            formatLocale,
-            hourCycle
-          );
+          const slotLabel = renderTime(slot.hour, slot.minute);
           return (
             <button
               key={slot.value}

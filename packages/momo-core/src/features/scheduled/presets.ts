@@ -1,4 +1,5 @@
 import type { LocaleService } from "../../i18n/context";
+import { formatCalendarTimeSlot } from "../../lib/calendar";
 import {
   customDueAtMs,
   localDateInputValue,
@@ -58,25 +59,41 @@ function formatIntl(
 }
 
 /**
- * 시각 낱말(명세 0.2). 한국어는 ICU 판에 따라 「AM 9:00」으로 떨어질 수 있어 사전의 12시간제 틀
- * (`scheduled.time.clock12`, 「오전 9:00」·「오후 3:05」)로 고정한다. 그 밖의 언어는 문맥의 시계 방식이
- * 12시간제면 같은 사전 틀을, 24시간제면 `Intl.DateTimeFormat`을 쓴다.
+ * 예약 화면의 단일 시각 표기(12시간 · 24시간, 명세 0.2 · #6539).
+ *
+ * 12시간 · 24시간 선택은 언제나 언어 서비스의 `hourCycle` 하나만 따른다.
+ * - `ko-KR`의 12시간제(`h11` · `h12`)는 Node/ICU 판에 따라 「AM 9:00」으로 떨어질 수 있어
+ *   사전의 `scheduled.time.clock12`(「오전 9:00」 · 「오후 3:05」)를 쓴다.
+ * - `ko-KR`의 24시간제(`h23` · `h24`)와 그 밖의 모든 언어(12시간 · 24시간 모두)는
+ *   `Intl.DateTimeFormat`(`formatCalendarTimeSlot`) 표기를 그대로 쓴다.
+ *
+ * 결과 문장 · 빠른 시각 칩 · 시각 입력 칸 · 30분 시각 목록이 모두 이 함수를 거쳐
+ * 한 화면 안에서 12시간과 24시간 표기가 섞이지 않는다.
  */
-function timeLabel(locale: ScheduledTimeLocale, atMs: number): string {
+export function formatScheduledClock(
+  locale: ScheduledTimeLocale,
+  hour: number,
+  minute: number
+): string {
   const { messageLocale, formatLocale, hourCycle } = locale.context;
-  if (messageLocale === "ko-KR" || hourCycle === "h11" || hourCycle === "h12") {
-    const date = new Date(atMs);
-    const hour = date.getHours();
-    const minute = String(date.getMinutes()).padStart(2, "0");
+  if (messageLocale === "ko-KR" && (hourCycle === "h11" || hourCycle === "h12")) {
     const meridiem = hour < 12 ? "am" : "pm";
-    const hour12 = String(hour % 12 === 0 ? 12 : hour % 12);
+    const hour12 =
+      hourCycle === "h11"
+        ? String(hour % 12)
+        : String(hour % 12 === 0 ? 12 : hour % 12);
     return locale.formatMessage(SCHEDULED_COPY.time.clock12, {
       meridiem,
       hour: hour12,
-      minute,
+      minute: String(minute).padStart(2, "0"),
     });
   }
-  return formatIntl(formatLocale, { hour: "numeric", minute: "2-digit", hourCycle }, atMs);
+  return formatCalendarTimeSlot(hour, minute, formatLocale, hourCycle);
+}
+
+function timeLabel(locale: ScheduledTimeLocale, atMs: number): string {
+  const date = new Date(atMs);
+  return formatScheduledClock(locale, date.getHours(), date.getMinutes());
 }
 
 /** 「10월 26일 (월)」, 다른 해는 「2027년 1월 4일 (월)」. 「오늘·내일」 같은 말이 아닌 날짜 표기다. */
@@ -222,13 +239,26 @@ function presetFor(
   nowMs: number
 ): ScheduledPreset {
   const parts = formatScheduledAt(locale, atMs, nowMs);
+  const labelKey = id === "tomorrow" ? SCHEDULED_COPY.preset.tomorrow : SCHEDULED_COPY.preset.nextMonday;
+  // 보내기 메뉴와 예약 대화 상자 빠른 칩이 같은 낭독 이름을 쓴다(#6539): 같은 해에는 해를 빼고,
+  // 「내일」은 프리셋 라벨의 첫 글자(Tomorrow · Demain · Mañana)를 유지한다.
+  const aria =
+    id === "tomorrow"
+      ? locale.formatMessage(SCHEDULED_COPY.time.ariaSpoken, {
+          when: locale.formatMessage(SCHEDULED_COPY.preset.labelTime, {
+            label: locale.formatMessage(labelKey),
+            time: parts.time,
+          }),
+          date: dateAria(locale, atMs, nowMs),
+        })
+      : parts.aria;
   return {
     id,
-    labelKey: id === "tomorrow" ? SCHEDULED_COPY.preset.tomorrow : SCHEDULED_COPY.preset.nextMonday,
+    labelKey,
     atMs,
     time: parts.time,
     date: formatScheduledDate(locale, atMs, nowMs),
-    aria: parts.aria,
+    aria,
   };
 }
 

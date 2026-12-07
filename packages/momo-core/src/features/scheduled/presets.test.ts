@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   defaultSendAtMs,
   formatScheduledAt,
+  formatScheduledClock,
   formatScheduledDate,
   initialSendAtMs,
   scheduledPresets,
@@ -14,6 +15,7 @@ import {
   validateSendAt,
   type ScheduledTimeLocale,
 } from "./presets";
+import { formatCalendarTimeSlot } from "../../lib/calendar";
 import { SCHEDULED_MAX_LEAD_MS, SCHEDULED_MIN_LEAD_MS } from "./types";
 import { SCHEDULED_COPY, type ScheduledRef } from "./copy";
 import { catalog as enCatalog } from "../../i18n/generated/en-US";
@@ -315,7 +317,7 @@ describe("seven-locale scheduled time formatting (#6511)", () => {
     "zh-Hans": /[가-힣A-Za-z\u3040-\u30ff]/,
     "zh-Hant": /[가-힣A-Za-z\u3040-\u30ff]/,
     "es-419": /[가-힣\u3040-\u30ff\u4e00-\u9fff]|\b(?:AM|PM)\b/,
-    "fr-FR": /[가-힣\u3040-\u30ff\u4e00-\u9fff]|\b(?:AM|PM)\b/,
+    "fr-FR": /[가-힣\u3040-\u30ff\u4e00-\u9fff]/,
   };
 
   it("formats English presets and result sentences with zero Hangul even under a Korean device region", () => {
@@ -395,5 +397,127 @@ describe("seven-locale scheduled time formatting (#6511)", () => {
         }
       }
     }
+  });
+});
+
+describe("12-hour and 24-hour consistency, Intl draft clocks, and preset aria parity (#6539)", () => {
+  const MERIDIEM_12H_RE = /오전|오후|\b(?:AM|PM)\b|a\.m\.|p\.m\.|午前|午後|上午|下午|matin|après-midi/i;
+
+  it("follows locale.context.hourCycle in ko-KR: 24h device uses 09:00/15:30, 12h device uses 오전/오후", () => {
+    const koH23 = makeLocale("ko-KR", ["ko-KR"], "h23");
+    const koH24 = makeLocale("ko-KR", ["ko-KR"], "h24");
+    const koH12 = makeLocale("ko-KR", ["ko-KR"], "h12");
+    const koH11 = makeLocale("ko-KR", ["ko-KR"], "h11");
+
+    expect(formatScheduledClock(koH23, 9, 0)).toBe("09:00");
+    expect(formatScheduledClock(koH23, 15, 30)).toBe("15:30");
+    expect(formatScheduledAt(koH23, at(2026, 10, 23, 9, 0), NOW)).toEqual({
+      day: "내일",
+      time: "09:00",
+      full: "내일 09:00",
+      aria: "내일 09:00, 10월 23일 금요일",
+    });
+    expect(formatScheduledAt(koH23, at(2026, 10, 26, 15, 30), NOW).full).toBe("10월 26일 (월) 15:30");
+    expect(scheduledPresets(koH23, NOW).map((p) => p.time)).toEqual(["09:00", "09:00"]);
+    expect(formatScheduledClock(koH24, 0, 0)).toBe("24:00");
+
+    expect(formatScheduledClock(koH12, 0, 0)).toBe("오전 12:00");
+    expect(formatScheduledClock(koH11, 0, 0)).toBe("오전 0:00");
+    expect(formatScheduledClock(koH12, 9, 0)).toBe("오전 9:00");
+    expect(formatScheduledClock(koH12, 15, 30)).toBe("오후 3:30");
+  });
+
+  it("uses Intl formatting for French and all non-Korean locales across 12h and 24h without hand-written fr-FR matin/après-midi", () => {
+    const nonKorean = supportedLocales.filter((localeId) => localeId !== "ko-KR");
+    const times: ReadonlyArray<readonly [number, number]> = [
+      [0, 0],
+      [9, 0],
+      [15, 5],
+      [21, 30],
+    ];
+    for (const localeId of nonKorean) {
+      for (const hourCycle of ["h11", "h12", "h23", "h24"] as const) {
+        const locale = makeLocale(localeId, [localeId], hourCycle);
+        for (const [hour, minute] of times) {
+          const expected = formatCalendarTimeSlot(hour, minute, locale.context.formatLocale, hourCycle);
+          const actual = formatScheduledClock(locale, hour, minute);
+          expect(actual, `${localeId} ${hourCycle} ${hour}:${minute}`).toBe(expected);
+          if (localeId === "fr-FR") {
+            expect(actual).not.toMatch(/matin|après-midi/i);
+          }
+        }
+      }
+    }
+  });
+
+  it("keeps zero 12h/24h mixing across all seven locales under both h12 and h23", () => {
+    const morning = at(2026, 10, 23, 9, 0);
+    const afternoon = at(2026, 10, 26, 15, 30);
+
+    for (const localeId of supportedLocales) {
+      const h12 = makeLocale(localeId, [localeId], "h12");
+      const h23 = makeLocale(localeId, [localeId], "h23");
+
+      // 24시간제: 12시간 표지 0, 15:30은 24시간 시(15) 포함, 프리셋·결과·시각 함수 일치
+      const atMorning24 = formatScheduledAt(h23, morning, NOW);
+      const atAfternoon24 = formatScheduledAt(h23, afternoon, NOW);
+      const presets24 = scheduledPresets(h23, NOW);
+      expect(atMorning24.time, `${localeId} h23 morning`).toBe(formatScheduledClock(h23, 9, 0));
+      expect(atAfternoon24.time, `${localeId} h23 afternoon`).toBe(formatScheduledClock(h23, 15, 30));
+      expect(presets24.every((p) => p.time === atMorning24.time), `${localeId} h23 presets`).toBe(true);
+      for (const text of [
+        atMorning24.time,
+        atMorning24.full,
+        atMorning24.aria,
+        atAfternoon24.time,
+        atAfternoon24.full,
+        atAfternoon24.aria,
+        ...presets24.flatMap((p) => [p.time, p.aria]),
+      ]) {
+        expect(text, `${localeId} h23 no 12h marker: ${text}`).not.toMatch(MERIDIEM_12H_RE);
+      }
+      expect(atAfternoon24.time, `${localeId} h23 has 15:30`).toContain("15:30");
+
+      // 12시간제: 15:30은 24시간 시(15:30) 0, 3:30 포함, 프리셋·결과·시각 함수 일치
+      const atMorning12 = formatScheduledAt(h12, morning, NOW);
+      const atAfternoon12 = formatScheduledAt(h12, afternoon, NOW);
+      const presets12 = scheduledPresets(h12, NOW);
+      expect(atMorning12.time, `${localeId} h12 morning`).toBe(formatScheduledClock(h12, 9, 0));
+      expect(atAfternoon12.time, `${localeId} h12 afternoon`).toBe(formatScheduledClock(h12, 15, 30));
+      expect(presets12.every((p) => p.time === atMorning12.time), `${localeId} h12 presets`).toBe(true);
+      expect(atAfternoon12.time, `${localeId} h12 no 15:30`).not.toContain("15:30");
+      expect(atAfternoon12.full, `${localeId} h12 full no 15:30`).not.toContain("15:30");
+      expect(atAfternoon12.time, `${localeId} h12 has 3:30`).toMatch(/0?3:30/);
+      if (localeId === "ko-KR") {
+        expect(atMorning12.time).toBe("오전 9:00");
+        expect(atAfternoon12.time).toBe("오후 3:30");
+        expect(atMorning12.time).not.toMatch(/\b(?:AM|PM)\b/);
+      }
+      if (localeId === "fr-FR") {
+        expect(atMorning12.time).not.toMatch(/matin|après-midi/i);
+        expect(atAfternoon12.time).not.toMatch(/matin|après-midi/i);
+      }
+    }
+  });
+
+  it("formats preset aria with consistent year inclusion and leading letter across locales", () => {
+    const enLocale = makeLocale("en-US");
+    const frLocale = makeLocale("fr-FR", ["fr-FR"], "h23");
+    const enSameYear = scheduledPresets(enLocale, NOW);
+    const frSameYear = scheduledPresets(frLocale, NOW);
+
+    expect(enSameYear[0]?.aria).toBe("Tomorrow 9:00 AM, Friday, October 23");
+    expect(enSameYear[1]?.aria).toBe("Monday, October 26 at 9:00 AM");
+    expect(enSameYear[0]?.aria).not.toContain("2026");
+    expect(enSameYear[1]?.aria).not.toContain("2026");
+
+    expect(frSameYear[0]?.aria).toBe("Demain à 9:00, vendredi 23 octobre");
+    expect(frSameYear[0]?.aria).not.toContain("2026");
+
+    const newYearsEve = at(2026, 12, 31, 20, 0);
+    const enCrossYear = scheduledPresets(enLocale, newYearsEve);
+    const koCrossYear = scheduledPresets(koLocale, newYearsEve);
+    expect(enCrossYear[0]?.aria).toBe("Tomorrow 9:00 AM, Friday, January 1, 2027");
+    expect(koCrossYear[0]?.aria).toBe("내일 오전 9:00, 2027년 1월 1일 금요일");
   });
 });
