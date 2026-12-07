@@ -1022,20 +1022,14 @@ async fn judge_targets_for_source(
     Ok(targets)
 }
 
-/// The ADR-0109 badge: the server-owned unread projection summed across every
-/// active channel membership.
+/// The ADR-0109 badge query.
 ///
-/// Deliberately the same `channel_seq`/`read_state` formula as
-/// `GET /read-state` — clients and the notifier never derive unread from a
-/// local message cache, so the number on the app icon and the number in the app
-/// cannot disagree.
-pub async fn unread_badge(
-    conn: &mut PgConnection,
-    workspace_id: Uuid,
-    member_id: Uuid,
-) -> Result<i64, DbError> {
-    let badge: Option<i64> = sqlx::query_scalar(
-        "SELECT COALESCE(SUM(GREATEST( \
+/// A `CASE WHEN` gates `dm_is_group(c)` behind the cheap column checks
+/// (`COALESCE(cs.last_readable_seq, 0) = 0`, `c.kind = 'dm'`,
+/// `c.created_by IS DISTINCT FROM $2`): PostgreSQL guarantees `CASE` does not
+/// evaluate `THEN` when `WHEN` is false, so active rooms with readable messages
+/// never invoke `dm_is_group(c)` (#6547).
+const UNREAD_BADGE_SQL: &str = "SELECT COALESCE(SUM(GREATEST( \
                   COALESCE(cs.last_seq, 0) - COALESCE(rs.last_read_seq, 0), \
                   0 \
                 )), 0)::bigint \
@@ -1054,17 +1048,32 @@ pub async fn unread_badge(
           WHERE ms.workspace_id = $1 \
             AND ms.member_id = $2 \
             AND ms.left_at IS NULL \
-            AND NOT ( \
-              dm_is_group(c) \
-              AND COALESCE(cs.last_readable_seq, 0) = 0 \
-              AND c.created_by IS DISTINCT FROM $2 \
-            )",
-    )
-    .bind(workspace_id)
-    .bind(member_id)
-    .fetch_optional(&mut *conn)
-    .await?
-    .flatten();
+            AND CASE \
+              WHEN COALESCE(cs.last_readable_seq, 0) = 0 \
+               AND c.kind = 'dm' \
+               AND c.created_by IS DISTINCT FROM $2 \
+              THEN NOT dm_is_group(c) \
+              ELSE TRUE \
+            END";
+
+/// The ADR-0109 badge: the server-owned unread projection summed across every
+/// active channel membership.
+///
+/// Deliberately the same `channel_seq`/`read_state` formula as
+/// `GET /read-state` — clients and the notifier never derive unread from a
+/// local message cache, so the number on the app icon and the number in the app
+/// cannot disagree.
+pub async fn unread_badge(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> Result<i64, DbError> {
+    let badge: Option<i64> = sqlx::query_scalar(UNREAD_BADGE_SQL)
+        .bind(workspace_id)
+        .bind(member_id)
+        .fetch_optional(&mut *conn)
+        .await?
+        .flatten();
     Ok(badge.unwrap_or(0))
 }
 
@@ -1192,5 +1201,40 @@ mod tests {
         // `workDone` is the `work_complete_push` column, not a cell; the kinds without an arm yet
         // (`keyword`, `channelAll`, `scheduledFailed`) get theirs from the slices that add the arm.
         assert_eq!(named, expected);
+    }
+
+    /// #6547 Acceptance #1: `UNREAD_BADGE_SQL` must gate `dm_is_group(c)` inside
+    /// a `CASE WHEN` whose cheap `COALESCE(cs.last_readable_seq, 0) = 0` check
+    /// runs first, so active rooms with readable messages never call `dm_is_group(c)`.
+    #[test]
+    fn unread_badge_guard_checks_readable_seq_before_dm_is_group() {
+        let case_pos = UNREAD_BADGE_SQL
+            .find("AND CASE")
+            .expect("UNREAD_BADGE_SQL must guard dm_is_group(c) with CASE WHEN");
+        let guard = &UNREAD_BADGE_SQL[case_pos..];
+        let readable_pos = guard
+            .find("WHEN COALESCE(cs.last_readable_seq, 0) = 0")
+            .expect("CASE WHEN must check last_readable_seq = 0 first");
+        let kind_pos = guard
+            .find("AND c.kind = 'dm'")
+            .expect("CASE WHEN must narrow to c.kind = 'dm'");
+        let creator_pos = guard
+            .find("AND c.created_by IS DISTINCT FROM $2")
+            .expect("CASE WHEN must exclude creator before calling dm_is_group(c)");
+        let then_pos = guard
+            .find("THEN NOT dm_is_group(c)")
+            .expect("dm_is_group(c) must sit in the THEN branch");
+        let else_pos = guard
+            .find("ELSE TRUE")
+            .expect("CASE must fall through to ELSE TRUE");
+        assert!(readable_pos < kind_pos);
+        assert!(kind_pos < creator_pos);
+        assert!(creator_pos < then_pos);
+        assert!(then_pos < else_pos);
+        assert_eq!(
+            UNREAD_BADGE_SQL.matches("dm_is_group").count(),
+            1,
+            "dm_is_group must not appear outside the guarded THEN branch"
+        );
     }
 }
