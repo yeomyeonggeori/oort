@@ -2,6 +2,72 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "app.shortcut.huddleMute": [
+    {
+      "type": 0,
+      "value": "Silenciar o activar el micrófono del huddle"
+    }
+  ],
+  "app.shortcut.huddleToggle": [
+    {
+      "type": 0,
+      "value": "Iniciar, unirse o salir del huddle"
+    }
+  ],
+  "app.shortcut.moveUnreadChannel": [
+    {
+      "type": 0,
+      "value": "Ir al canal sin leer anterior o siguiente"
+    }
+  ],
+  "app.shortcut.openInbox": [
+    {
+      "type": 0,
+      "value": "Abrir bandeja de entrada"
+    }
+  ],
+  "app.shortcut.openNewDm": [
+    {
+      "type": 0,
+      "value": "Iniciar un nuevo mensaje directo"
+    }
+  ],
+  "app.shortcut.openQuickSwitcher": [
+    {
+      "type": 0,
+      "value": "Abrir búsqueda e ir a"
+    }
+  ],
+  "app.shortcut.openSettings": [
+    {
+      "type": 0,
+      "value": "Abrir configuración"
+    }
+  ],
+  "app.shortcut.openShortcutHelp": [
+    {
+      "type": 0,
+      "value": "Abrir ayuda de atajos"
+    }
+  ],
+  "app.shortcut.primaryAction": [
+    {
+      "type": 0,
+      "value": "Enviar o ejecutar la acción principal"
+    }
+  ],
+  "app.shortcut.rowActions": [
+    {
+      "type": 0,
+      "value": "Ir a la acción anterior o siguiente del mensaje"
+    }
+  ],
+  "app.shortcut.toggleSidebar": [
+    {
+      "type": 0,
+      "value": "Mostrar u ocultar el panel de navegación"
+    }
+  ],
   "app.shortcutHelp.empty": [
     {
       "type": 0,
@@ -1479,6 +1545,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "En llamada"
+    }
+  ],
+  "huddles.control.rechecking": [
+    {
+      "type": 0,
+      "value": "Volviendo a comprobar el huddle"
     }
   ],
   "huddleSurface.record.countFull": [

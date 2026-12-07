@@ -13,6 +13,8 @@ export const PROJECTION_REFRESH_MS = 20_000;
 
 export interface ChannelHuddle {
   status: HuddleLoadStatus;
+  /** 준비된 투영을 다시 읽는 중이다(#6545). `active === null`일 때 머리 시작 단추의 자리 · 모양을 지키고 누름만 막는다. */
+  refreshing: boolean;
   /** 서 있는 허들. 없으면 `null`. */
   active: Huddle | null;
   refresh: () => void;
@@ -103,6 +105,7 @@ export function useChannelHuddle(
   const current = projection.channelId === channelId ? projection : initialHuddleProjection(channelId);
   return {
     status: enabled ? current.status : 'unconfigured',
+    refreshing: enabled ? current.refreshing : false,
     active: enabled ? current.active : null,
     refresh,
   };

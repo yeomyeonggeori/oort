@@ -164,6 +164,61 @@ describe('묶음 — 칸 수 · 따로 눌림 · 낭독', () => {
     expect(screen.queryByTestId('conversation-huddle-fill')).toBeNull();
   });
 
+  it('다시 읽는 중(idle + busy/disabled): 같은 자리 · 같은 폭(132) · 같은 모양을 지키고 누름만 막으며 까닭을 낭독한다 (#6545)', () => {
+    const onHuddle = jest.fn();
+    const onSearch = jest.fn();
+    const onMenu = jest.fn();
+    render(
+      header(
+        {
+          state: 'idle',
+          label: '허들 다시 확인 중',
+          busy: true,
+          disabled: true,
+          onPress: onHuddle,
+        },
+        {onOpenSearch: onSearch, onOpenMenu: onMenu},
+      ),
+    );
+    expect(flatten(screen.getByTestId('conversation-header-end').props.style).width).toBe(3 * CONV.groupCell);
+    expect(screen.queryByTestId('conversation-huddle-fill')).toBeNull();
+    expect(screen.queryByTestId('conversation-huddle-count')).toBeNull();
+
+    const huddleBtn = screen.getByTestId('conversation-huddle');
+    expect(huddleBtn.props.accessibilityLabel).toBe('허들 다시 확인 중');
+    expect(huddleBtn.props.accessibilityState).toEqual({busy: true, disabled: true});
+    expect(huddleBtn.props.onPress).toBeUndefined();
+
+    // 눌림을 보내도 허들만 막히고 옆 칸(찾기 · ⋮)은 그대로 눌린다.
+    fireEvent.press(huddleBtn);
+    fireEvent.press(screen.getByTestId('conversation-search'));
+    fireEvent.press(screen.getByTestId('conversation-menu'));
+    expect([onHuddle, onSearch, onMenu].map(f => f.mock.calls.length)).toEqual([0, 1, 1]);
+
+    // 칸 하나(원)에서도 disabled 가 누름을 막고 낭독 상태를 넘긴다.
+    const onSingle = jest.fn();
+    render(
+      <HeaderActionGroup
+        actions={[
+          {
+            key: 'huddle',
+            testID: 'only-refreshing',
+            label: '허들 다시 확인 중',
+            icon: 'headphones',
+            busy: true,
+            disabled: true,
+            onPress: onSingle,
+          },
+        ]}
+      />,
+    );
+    const single = screen.getByTestId('only-refreshing');
+    expect(single.props.accessibilityState).toEqual({busy: true, disabled: true});
+    expect(single.props.onPress).toBeUndefined();
+    fireEvent.press(single);
+    expect(onSingle).not.toHaveBeenCalled();
+  });
+
   it('칸 하나는 원(42)이다 — 따라가기 하나인 스레드 머리', () => {
     render(
       <HeaderActionGroup

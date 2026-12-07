@@ -68,6 +68,72 @@ export const catalog: MessageCatalog = {
       "value": "Activity"
     }
   ],
+  "app.shortcut.huddleMute": [
+    {
+      "type": 0,
+      "value": "Mute or unmute huddle microphone"
+    }
+  ],
+  "app.shortcut.huddleToggle": [
+    {
+      "type": 0,
+      "value": "Start, join, or leave huddle"
+    }
+  ],
+  "app.shortcut.moveUnreadChannel": [
+    {
+      "type": 0,
+      "value": "Go to previous or next unread channel"
+    }
+  ],
+  "app.shortcut.openInbox": [
+    {
+      "type": 0,
+      "value": "Open inbox"
+    }
+  ],
+  "app.shortcut.openNewDm": [
+    {
+      "type": 0,
+      "value": "Start a new direct message"
+    }
+  ],
+  "app.shortcut.openQuickSwitcher": [
+    {
+      "type": 0,
+      "value": "Open search and navigate"
+    }
+  ],
+  "app.shortcut.openSettings": [
+    {
+      "type": 0,
+      "value": "Open settings"
+    }
+  ],
+  "app.shortcut.openShortcutHelp": [
+    {
+      "type": 0,
+      "value": "Open keyboard shortcuts"
+    }
+  ],
+  "app.shortcut.primaryAction": [
+    {
+      "type": 0,
+      "value": "Send or run primary action"
+    }
+  ],
+  "app.shortcut.rowActions": [
+    {
+      "type": 0,
+      "value": "Move to previous or next message action"
+    }
+  ],
+  "app.shortcut.toggleSidebar": [
+    {
+      "type": 0,
+      "value": "Toggle navigation sidebar"
+    }
+  ],
   "app.shortcutHelp.change": [
     {
       "type": 0,
@@ -16841,6 +16907,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Unmute"
+    }
+  ],
+  "huddles.control.rechecking": [
+    {
+      "type": 0,
+      "value": "Checking huddle again"
     }
   ],
   "huddles.control.start": [

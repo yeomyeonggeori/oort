@@ -2,6 +2,72 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "app.shortcut.huddleMute": [
+    {
+      "type": 0,
+      "value": "切換群語音麥克風"
+    }
+  ],
+  "app.shortcut.huddleToggle": [
+    {
+      "type": 0,
+      "value": "開始、加入或離開群語音"
+    }
+  ],
+  "app.shortcut.moveUnreadChannel": [
+    {
+      "type": 0,
+      "value": "前往上一個或下一個未讀頻道"
+    }
+  ],
+  "app.shortcut.openInbox": [
+    {
+      "type": 0,
+      "value": "開啟收件匣"
+    }
+  ],
+  "app.shortcut.openNewDm": [
+    {
+      "type": 0,
+      "value": "發起新私訊"
+    }
+  ],
+  "app.shortcut.openQuickSwitcher": [
+    {
+      "type": 0,
+      "value": "開啟搜尋與前往"
+    }
+  ],
+  "app.shortcut.openSettings": [
+    {
+      "type": 0,
+      "value": "開啟設定"
+    }
+  ],
+  "app.shortcut.openShortcutHelp": [
+    {
+      "type": 0,
+      "value": "開啟快速鍵說明"
+    }
+  ],
+  "app.shortcut.primaryAction": [
+    {
+      "type": 0,
+      "value": "傳送或執行主要動作"
+    }
+  ],
+  "app.shortcut.rowActions": [
+    {
+      "type": 0,
+      "value": "移至訊息列的上一個或下一個動作"
+    }
+  ],
+  "app.shortcut.toggleSidebar": [
+    {
+      "type": 0,
+      "value": "展開或收合導覽列"
+    }
+  ],
   "app.shortcutHelp.empty": [
     {
       "type": 0,
@@ -1391,6 +1457,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "通話中"
+    }
+  ],
+  "huddles.control.rechecking": [
+    {
+      "type": 0,
+      "value": "正在重新確認群語音"
     }
   ],
   "huddleSurface.record.countFull": [

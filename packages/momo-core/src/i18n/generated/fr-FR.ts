@@ -2,6 +2,72 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "app.shortcut.huddleMute": [
+    {
+      "type": 0,
+      "value": "Couper ou activer le micro du huddle"
+    }
+  ],
+  "app.shortcut.huddleToggle": [
+    {
+      "type": 0,
+      "value": "Démarrer, rejoindre ou quitter le huddle"
+    }
+  ],
+  "app.shortcut.moveUnreadChannel": [
+    {
+      "type": 0,
+      "value": "Aller au canal non lu précédent ou suivant"
+    }
+  ],
+  "app.shortcut.openInbox": [
+    {
+      "type": 0,
+      "value": "Ouvrir la boîte de réception"
+    }
+  ],
+  "app.shortcut.openNewDm": [
+    {
+      "type": 0,
+      "value": "Démarrer un nouveau message direct"
+    }
+  ],
+  "app.shortcut.openQuickSwitcher": [
+    {
+      "type": 0,
+      "value": "Ouvrir la recherche et la navigation"
+    }
+  ],
+  "app.shortcut.openSettings": [
+    {
+      "type": 0,
+      "value": "Ouvrir les paramètres"
+    }
+  ],
+  "app.shortcut.openShortcutHelp": [
+    {
+      "type": 0,
+      "value": "Ouvrir l'aide des raccourcis"
+    }
+  ],
+  "app.shortcut.primaryAction": [
+    {
+      "type": 0,
+      "value": "Envoyer ou exécuter l'action principale"
+    }
+  ],
+  "app.shortcut.rowActions": [
+    {
+      "type": 0,
+      "value": "Passer à l'action précédente ou suivante du message"
+    }
+  ],
+  "app.shortcut.toggleSidebar": [
+    {
+      "type": 0,
+      "value": "Afficher ou masquer le panneau de navigation"
+    }
+  ],
   "app.shortcutHelp.empty": [
     {
       "type": 0,
@@ -1475,6 +1541,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "En appel"
+    }
+  ],
+  "huddles.control.rechecking": [
+    {
+      "type": 0,
+      "value": "Nouvelle vérification du huddle"
     }
   ],
   "huddleSurface.record.countFull": [

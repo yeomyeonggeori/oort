@@ -1,4 +1,15 @@
 {
   "app.shortcutHelp.empty": "No hay atajos que coincidan",
-  "app.shortcutHelp.resultCount": "{count, plural, one {# atajo} other {# atajos}}"
+  "app.shortcutHelp.resultCount": "{count, plural, one {# atajo} other {# atajos}}",
+  "app.shortcut.openQuickSwitcher": "Abrir búsqueda e ir a",
+  "app.shortcut.openNewDm": "Iniciar un nuevo mensaje directo",
+  "app.shortcut.openSettings": "Abrir configuración",
+  "app.shortcut.openInbox": "Abrir bandeja de entrada",
+  "app.shortcut.toggleSidebar": "Mostrar u ocultar el panel de navegación",
+  "app.shortcut.moveUnreadChannel": "Ir al canal sin leer anterior o siguiente",
+  "app.shortcut.openShortcutHelp": "Abrir ayuda de atajos",
+  "app.shortcut.primaryAction": "Enviar o ejecutar la acción principal",
+  "app.shortcut.huddleToggle": "Iniciar, unirse o salir del huddle",
+  "app.shortcut.huddleMute": "Silenciar o activar el micrófono del huddle",
+  "app.shortcut.rowActions": "Ir a la acción anterior o siguiente del mensaje"
 }

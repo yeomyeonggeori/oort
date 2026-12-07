@@ -11,6 +11,17 @@ export const messageKeys = [
   "activity.empty.mineHeadline",
   "activity.header.description",
   "activity.header.title",
+  "app.shortcut.huddleMute",
+  "app.shortcut.huddleToggle",
+  "app.shortcut.moveUnreadChannel",
+  "app.shortcut.openInbox",
+  "app.shortcut.openNewDm",
+  "app.shortcut.openQuickSwitcher",
+  "app.shortcut.openSettings",
+  "app.shortcut.openShortcutHelp",
+  "app.shortcut.primaryAction",
+  "app.shortcut.rowActions",
+  "app.shortcut.toggleSidebar",
   "app.shortcutHelp.change",
   "app.shortcutHelp.empty",
   "app.shortcutHelp.reopenHint",
@@ -2060,6 +2071,7 @@ export const messageKeys = [
   "huddles.control.loadFailed",
   "huddles.control.microphoneOff",
   "huddles.control.microphoneOn",
+  "huddles.control.rechecking",
   "huddles.control.start",
   "huddles.error.connection",
   "huddles.error.cspBlocked",
@@ -5185,6 +5197,17 @@ export const argumentSpecs = {
   "activity.empty.mineHeadline": {},
   "activity.header.description": {},
   "activity.header.title": {},
+  "app.shortcut.huddleMute": {},
+  "app.shortcut.huddleToggle": {},
+  "app.shortcut.moveUnreadChannel": {},
+  "app.shortcut.openInbox": {},
+  "app.shortcut.openNewDm": {},
+  "app.shortcut.openQuickSwitcher": {},
+  "app.shortcut.openSettings": {},
+  "app.shortcut.openShortcutHelp": {},
+  "app.shortcut.primaryAction": {},
+  "app.shortcut.rowActions": {},
+  "app.shortcut.toggleSidebar": {},
   "app.shortcutHelp.change": {},
   "app.shortcutHelp.empty": {},
   "app.shortcutHelp.reopenHint": {
@@ -7987,6 +8010,7 @@ export const argumentSpecs = {
   "huddles.control.loadFailed": {},
   "huddles.control.microphoneOff": {},
   "huddles.control.microphoneOn": {},
+  "huddles.control.rechecking": {},
   "huddles.control.start": {},
   "huddles.error.connection": {},
   "huddles.error.cspBlocked": {},
@@ -12418,6 +12442,17 @@ export interface MessageArgs {
   "activity.empty.mineHeadline": Record<string, never>;
   "activity.header.description": Record<string, never>;
   "activity.header.title": Record<string, never>;
+  "app.shortcut.huddleMute": Record<string, never>;
+  "app.shortcut.huddleToggle": Record<string, never>;
+  "app.shortcut.moveUnreadChannel": Record<string, never>;
+  "app.shortcut.openInbox": Record<string, never>;
+  "app.shortcut.openNewDm": Record<string, never>;
+  "app.shortcut.openQuickSwitcher": Record<string, never>;
+  "app.shortcut.openSettings": Record<string, never>;
+  "app.shortcut.openShortcutHelp": Record<string, never>;
+  "app.shortcut.primaryAction": Record<string, never>;
+  "app.shortcut.rowActions": Record<string, never>;
+  "app.shortcut.toggleSidebar": Record<string, never>;
   "app.shortcutHelp.change": Record<string, never>;
   "app.shortcutHelp.empty": Record<string, never>;
   "app.shortcutHelp.reopenHint": { key: string };
@@ -14467,6 +14502,7 @@ export interface MessageArgs {
   "huddles.control.loadFailed": Record<string, never>;
   "huddles.control.microphoneOff": Record<string, never>;
   "huddles.control.microphoneOn": Record<string, never>;
+  "huddles.control.rechecking": Record<string, never>;
   "huddles.control.start": Record<string, never>;
   "huddles.error.connection": Record<string, never>;
   "huddles.error.cspBlocked": Record<string, never>;

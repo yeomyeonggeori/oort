@@ -29,11 +29,20 @@ beforeAll(async () => {
 
 let cleanup: (() => void) | null = null;
 
-function render(desktop: boolean, platform: "mac" | "other" = "mac") {
+function render(
+  desktop: boolean,
+  platform: "mac" | "other" = "mac",
+  locale: AppLocale | null = ko
+) {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
-  act(() => root.render(createElement(ShortcutsSection, { desktop, platform })));
+  const section = createElement(ShortcutsSection, { desktop, platform });
+  act(() =>
+    root.render(
+      locale === null ? section : createElement(LocaleProvider, { locale, children: section })
+    )
+  );
   cleanup = () => {
     act(() => root.unmount());
     host.remove();
@@ -353,7 +362,7 @@ describe("설정 › 단축키 (#3281)", () => {
     expect(banner?.textContent).toContain("설정 열기");
   });
 
-  it("영어 화면 안내는 과거 · 수동 꼴이고 1건(단수) · 2건(복수)을 가른다 (#6468 M-1)", () => {
+  it("영어 화면 안내는 과거 · 수동 꼴이고 단수 · 복수를 가르며 기능 이름에도 한글이 0자다 (#6468 M-1 · #6545)", () => {
     // 1건(단수): was reset to its default because it overlapped a huddle shortcut.
     localStorage.setItem(
       SHORTCUT_STORAGE_KEY,
@@ -363,10 +372,21 @@ describe("설정 › 단축키 (#3281)", () => {
       })
     );
     resetShortcutBindingsForTest();
-    const hostSingle = render(false);
+    const hostSingle = render(false, "mac", null);
     const singleText = hostSingle.querySelector('[data-testid="huddle-shortcut-reset-notice"]')?.textContent ?? "";
-    expect(singleText).toContain("인박스 열기 was reset to its default because it overlapped a huddle shortcut.");
+    expect(singleText).toContain("Open inbox was reset to its default because it overlapped a huddle shortcut.");
     expect(singleText).not.toMatch(/^Reset\b/);
+    expect(singleText).not.toMatch(/[가-힣]/);
+
+    // 설정 › 단축키 목록의 등록 행 이름 11건 모두 영어 화면에서 한글 0자이고 영어 검색이 맞는다.
+    for (const shortcut of REGISTERED_SHORTCUTS) {
+      const row = hostSingle.querySelector(`[data-shortcut-row="${shortcut.id}"]`);
+      const label = row?.querySelector(".settings-row .text-body")?.textContent ?? "";
+      expect(label.trim().length, `${shortcut.id} label`).toBeGreaterThan(0);
+      expect(label, `${shortcut.id} label`).not.toMatch(/[가-힣]/);
+    }
+    setQuery(hostSingle, "Open inbox");
+    expect(rowIds(hostSingle)).toEqual(["open-inbox"]);
 
     cleanup?.();
     cleanup = null;
@@ -384,12 +404,13 @@ describe("설정 › 단축키 (#3281)", () => {
       })
     );
     resetShortcutBindingsForTest();
-    const hostPlural = render(false);
+    const hostPlural = render(false, "mac", null);
     const pluralText = hostPlural.querySelector('[data-testid="huddle-shortcut-reset-notice"]')?.textContent ?? "";
-    expect(pluralText).toContain("인박스 열기");
-    expect(pluralText).toContain("설정 열기");
+    expect(pluralText).toContain("Open inbox");
+    expect(pluralText).toContain("Open settings");
     expect(pluralText).toContain("were reset to their defaults because they overlapped a huddle shortcut.");
     expect(pluralText).not.toMatch(/^Reset\b/);
+    expect(pluralText).not.toMatch(/[가-힣]/);
   });
 
   it("두 창 시험: 한 창에서 복귀 안내를 닫으면 이미 열린 다른 창의 안내도 걷힌다 (#6468)", async () => {

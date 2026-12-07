@@ -68,6 +68,72 @@ export const catalog: MessageCatalog = {
       "value": "활동"
     }
   ],
+  "app.shortcut.huddleMute": [
+    {
+      "type": 0,
+      "value": "허들 마이크 끄고 켜기"
+    }
+  ],
+  "app.shortcut.huddleToggle": [
+    {
+      "type": 0,
+      "value": "허들 시작, 참가, 나가기"
+    }
+  ],
+  "app.shortcut.moveUnreadChannel": [
+    {
+      "type": 0,
+      "value": "이전 또는 다음 안 읽은 채널로 이동"
+    }
+  ],
+  "app.shortcut.openInbox": [
+    {
+      "type": 0,
+      "value": "인박스 열기"
+    }
+  ],
+  "app.shortcut.openNewDm": [
+    {
+      "type": 0,
+      "value": "새 다이렉트 메시지 시작"
+    }
+  ],
+  "app.shortcut.openQuickSwitcher": [
+    {
+      "type": 0,
+      "value": "검색과 이동 열기"
+    }
+  ],
+  "app.shortcut.openSettings": [
+    {
+      "type": 0,
+      "value": "설정 열기"
+    }
+  ],
+  "app.shortcut.openShortcutHelp": [
+    {
+      "type": 0,
+      "value": "단축키 도움말 열기"
+    }
+  ],
+  "app.shortcut.primaryAction": [
+    {
+      "type": 0,
+      "value": "보내기 또는 기본 동작 실행"
+    }
+  ],
+  "app.shortcut.rowActions": [
+    {
+      "type": 0,
+      "value": "메시지 행의 이전 또는 다음 동작으로 이동"
+    }
+  ],
+  "app.shortcut.toggleSidebar": [
+    {
+      "type": 0,
+      "value": "탐색 패널 접고 펴기"
+    }
+  ],
   "app.shortcutHelp.change": [
     {
       "type": 0,
@@ -14991,6 +15057,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "마이크 켜기"
+    }
+  ],
+  "huddles.control.rechecking": [
+    {
+      "type": 0,
+      "value": "허들 다시 확인 중"
     }
   ],
   "huddles.control.start": [

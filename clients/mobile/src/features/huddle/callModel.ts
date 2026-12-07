@@ -213,7 +213,7 @@ interface HuddleHeaderJoinedBase {
  * **머리 연결을 먼저 끝낸 뒤 런타임을 켠다** (안 그러면 통화 열린 대화에 띠도 칩도 0개가 된다).
  */
 export type HuddleHeaderSlot =
-  | {state: 'idle'; label: string; onPress: () => void}
+  | {state: 'idle'; label: string; onPress: () => void; busy?: boolean; disabled?: boolean}
   | {state: 'open'; label: string; onPress: () => void; count: number; value?: string; full?: boolean}
   | (HuddleHeaderJoinedBase & {
       link: 'connected' | 'reconnecting';

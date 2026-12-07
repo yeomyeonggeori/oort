@@ -1,4 +1,15 @@
 {
   "app.shortcutHelp.empty": "沒有符合的快捷鍵",
-  "app.shortcutHelp.resultCount": "{count, number} 個快捷鍵"
+  "app.shortcutHelp.resultCount": "{count, number} 個快捷鍵",
+  "app.shortcut.openQuickSwitcher": "開啟搜尋與前往",
+  "app.shortcut.openNewDm": "發起新私訊",
+  "app.shortcut.openSettings": "開啟設定",
+  "app.shortcut.openInbox": "開啟收件匣",
+  "app.shortcut.toggleSidebar": "展開或收合導覽列",
+  "app.shortcut.moveUnreadChannel": "前往上一個或下一個未讀頻道",
+  "app.shortcut.openShortcutHelp": "開啟快速鍵說明",
+  "app.shortcut.primaryAction": "傳送或執行主要動作",
+  "app.shortcut.huddleToggle": "開始、加入或離開群語音",
+  "app.shortcut.huddleMute": "切換群語音麥克風",
+  "app.shortcut.rowActions": "移至訊息列的上一個或下一個動作"
 }
