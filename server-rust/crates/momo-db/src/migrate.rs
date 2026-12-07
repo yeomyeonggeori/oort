@@ -928,12 +928,13 @@ mod tests {
     /// 209 (#6544): mem topic read follow-up — judgment cap, sealed cursor, DB-derived restricted flag.
     /// 210 (#6521 · ADR-0229 D1-2 · R01 · R02, ADR-0198 증보 3 D8): 사람 자격 트리거 좁히기 · 백필 함수의 함께 관리하는 주인 자격 · 기존 행 정리 · 백필 함수 PUBLIC 실행 회수. 새 테넌트 표 없음.
     /// 211 (#6575 · ADR-0225 증보 2026-11-30 I1 · I3 후속): 채널 아이콘 CHECK를 종류 값과 종류별 키 집합까지 조임. 새 테넌트 표 없음.
+    /// 212 is #6517's workspace-admin vault status read (ADR-0228 D5): a least-privilege definer role with column-level SELECT and one read function; no new tenant table.
     #[test]
-    fn discovers_contiguous_migrations_001_to_211() {
+    fn discovers_contiguous_migrations_001_to_212() {
         let dir = default_migrations_dir();
         let migrations = discover_migrations(&dir).expect("migrations directory readable");
 
-        let expected: Vec<i64> = (1..=211).collect();
+        let expected: Vec<i64> = (1..=212).collect();
         let found: Vec<i64> = migrations
             .iter()
             .map(|migration| migration.version)
@@ -941,7 +942,7 @@ mod tests {
         assert_eq!(
             found,
             expected,
-            "expected contiguous 001..=211 under {}",
+            "expected contiguous 001..=212 under {}",
             dir.display()
         );
         assert!(migrations.first().unwrap().name.starts_with("001_init"));
@@ -949,7 +950,7 @@ mod tests {
             .last()
             .unwrap()
             .name
-            .starts_with("211_channel_icon_check"));
+            .starts_with("212_vault_workspace_server_team_keys"));
     }
 
     #[test]
