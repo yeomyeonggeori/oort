@@ -1591,10 +1591,11 @@ const APPEARANCE_DENSITIES: [&str; 3] = ["compact", "comfortable", "spacious"];
 const APPEARANCE_THREAD_LAYOUTS: [&str; 2] = ["split", "focus"];
 const APPEARANCE_WALLPAPER_VALUE_MAX_BYTES: u64 = 64;
 const APPEARANCE_COLOR_VALUE_MAX_BYTES: u64 = 32;
-// Value-shape guides for the three free-form appearance arguments (#6481). Held equal to
+// Value-shape guides for the three free-form appearance arguments (#6481, #6543). Held equal to
 // `momo_agent::card_suggest` by `routes::actions::the_card_suggest_tool_bounds_what_the_registry_normalises`
-// and checked against server validation by `appearance_value_guides_match_both_schemas_and_server_validation`.
-const APPEARANCE_WALLPAPER_VALUE_GUIDE: &str = "One of the wallpaper ids (none, slate, rose, amber, sage, sky, plum, clay, ink, saebyeok, noeul, angae, sup, bam, jinju), a two-stop gradient `linear:#rrggbb:#rrggbb:right` or `linear:#rrggbb:#rrggbb:down`, or `attachment:<uuid>` referencing an image from the requester or this agent in the same conversation.";
+// and checked against server validation (including wallpaper attachment MIME and byte bounds) by
+// `appearance_value_guides_match_both_schemas_and_server_validation`.
+const APPEARANCE_WALLPAPER_VALUE_GUIDE: &str = "One of the wallpaper ids (none, slate, rose, amber, sage, sky, plum, clay, ink, saebyeok, noeul, angae, sup, bam, jinju), a two-stop gradient `linear:#rrggbb:#rrggbb:right` or `linear:#rrggbb:#rrggbb:down`, or `attachment:<uuid>` referencing a completed image (image/png, image/jpeg, image/webp, image/gif; 1-80000000 bytes) from the requester or this agent in the same conversation.";
 const APPEARANCE_BUTTON_COLOR_VALUE_GUIDE: &str = "`default`, a six-digit hex `#rrggbb`, or a two-stop gradient `linear:#rrggbb:#rrggbb:right` or `linear:#rrggbb:#rrggbb:down`.";
 const APPEARANCE_BUBBLE_MINE_VALUE_GUIDE: &str = "`theme`, a six-digit hex `#rrggbb`, or a two-stop gradient `linear:#rrggbb:#rrggbb:right` or `linear:#rrggbb:#rrggbb:down`.";
 const APPEARANCE_BUTTON_SLOTS: [&str; 1] = ["primary"];
