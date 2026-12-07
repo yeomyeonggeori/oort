@@ -13,13 +13,23 @@ import {
   createPersonalKeyAgent,
   isPersonalKeyForbidden,
   listMyPersonalKeys,
-  PERSONAL_KEYS_COPY as COPY,
+  PERSONAL_KEY_AGENT_DIALOG_KEYS as AGENT_KEYS,
+  PERSONAL_KEY_MINE_KEYS as KEYS,
+  PERSONAL_KEY_MODEL_PLACEHOLDER_KEYS,
+  PERSONAL_KEY_STATUS_KEYS,
   personalAgentDefaults,
   personalAgentHandleValid,
-  personalKeyErrorMessage,
+  personalKeyAgentCreated,
+  personalKeyErrorKey,
+  personalKeyHasAgent,
+  personalKeyIssuedOn,
+  personalKeyRevokeBody,
+  personalKeyRevokeTitle,
+  personalKeyRevokedAt,
   revokePersonalKey,
   type PersonalKey,
 } from "@momo/core/features/ai/personalKeys";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { companyOfKey, keyDate, personalKeysQueryKey, personalKeysQueryPrefix } from "./personalKeysShared";
 import { PersonalKeyRevokeDialog } from "./PersonalKeyRevokeDialog";
 
@@ -32,6 +42,7 @@ import { PersonalKeyRevokeDialog } from "./PersonalKeyRevokeDialog";
 
 export function MyPersonalKeysSection({ offline }: { offline: boolean }) {
   const { workspaceId, session } = useSession();
+  const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const keys = useQuery({
     queryKey: personalKeysQueryKey(workspaceId, "mine"),
@@ -64,93 +75,115 @@ export function MyPersonalKeysSection({ offline }: { offline: boolean }) {
   });
 
   const list = keys.data ?? [];
+  const createdMsg = createdHandle ? personalKeyAgentCreated(createdHandle) : null;
+  const revokeTitleRef = revoking
+    ? personalKeyRevokeTitle(session.member.displayName, companyOfKey(revoking))
+    : null;
+  const revokeBodyRef = revoking ? personalKeyRevokeBody(session.member.displayName) : null;
   return (
     <AiSection labelledBy="ai-my-personal-keys-title" testId="ai-my-personal-keys">
-      <AiSectionHead id="ai-my-personal-keys-title" title={COPY.mine.heading} scope={COPY.mine.scope} />
-      <p className="max-w-2xl break-keep pt-3 text-meta text-ink-muted">{COPY.mine.body}</p>
-      {createdHandle && (
+      <AiSectionHead
+        id="ai-my-personal-keys-title"
+        title={formatMessage(KEYS.heading)}
+        scope={formatMessage(KEYS.scope)}
+      />
+      <p className="max-w-2xl break-keep pt-3 text-meta text-ink-muted">{formatMessage(KEYS.body)}</p>
+      {createdMsg && (
         <p className="break-keep pt-2 text-meta text-ink" role="status" data-testid="ai-my-personal-keys-created">
-          {COPY.agentDialog.created(createdHandle)}
+          {formatMessage(createdMsg.key, createdMsg.values)}
         </p>
       )}
       {keys.isPending ? (
         <Skeleton ready={false} rows={1} className="py-3" />
       ) : keys.isError && isPersonalKeyForbidden(keys.error) ? (
         <p className="break-keep px-2 py-3 text-body text-ink-muted" role="status" data-testid="ai-my-personal-keys-forbidden">
-          {COPY.mine.notMember}
+          {formatMessage(KEYS.notMember)}
         </p>
       ) : keys.isError ? (
         <InlineBanner
-          message={COPY.mine.loadFailed}
-          actionLabel={COPY.retry}
+          message={formatMessage(KEYS.loadFailed)}
+          actionLabel={formatMessage(KEYS.retry)}
           onAction={() => void keys.refetch()}
           testId="ai-my-personal-keys-error"
         />
       ) : list.length === 0 ? (
         <p className="px-2 py-3 text-body text-ink-muted" data-testid="ai-my-personal-keys-empty">
-          {COPY.mine.empty}
+          {formatMessage(KEYS.empty)}
         </p>
       ) : (
-        <ul className="flex min-w-0 flex-col" aria-label={COPY.mine.heading} data-testid="ai-my-personal-keys-list">
-          {list.map((key) => (
-            <li
-              key={key.id}
-              className="flex min-w-0 flex-col gap-2 border-b border-line px-2 py-3"
-              data-testid="ai-my-personal-key-row"
-              data-status={key.status}
-            >
-              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="text-body font-semibold text-ink">{companyOfKey(key)}</span>
-                <AiPill tone={key.status === "active" ? "ok" : "mute"}>{COPY.status[key.status]}</AiPill>
-                <span className="text-meta text-ink-muted">
-                  {key.revokedAtMs !== null
-                    ? COPY.revokedAt(keyDate(key.revokedAtMs))
-                    : COPY.mine.issuedOn(keyDate(key.issuedAtMs))}
-                </span>
-              </div>
-              {key.label && <span className="break-keep text-meta text-ink-muted [overflow-wrap:anywhere]">{key.label}</span>}
-              {key.status === "active" && (
-                <div className="flex flex-wrap items-center gap-2">
-                  {myAgent ? (
-                    <span className="break-keep text-meta text-ink-muted" data-testid="ai-my-personal-key-agent">
-                      {myAgent.handle ? COPY.mine.hasAgent(myAgent.handle) : COPY.mine.hasAgentUnnamed}
-                    </span>
-                  ) : (
+        <ul
+          className="flex min-w-0 flex-col"
+          aria-label={formatMessage(KEYS.heading)}
+          data-testid="ai-my-personal-keys-list"
+        >
+          {list.map((key) => {
+            const dateRef =
+              key.revokedAtMs !== null
+                ? personalKeyRevokedAt(keyDate(key.revokedAtMs, formatMessage))
+                : personalKeyIssuedOn(keyDate(key.issuedAtMs, formatMessage));
+            const agentRef = myAgent?.handle ? personalKeyHasAgent(myAgent.handle) : null;
+            return (
+              <li
+                key={key.id}
+                className="flex min-w-0 flex-col gap-2 border-b border-line px-2 py-3"
+                data-testid="ai-my-personal-key-row"
+                data-status={key.status}
+              >
+                <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="text-body font-semibold text-ink">{companyOfKey(key)}</span>
+                  <AiPill tone={key.status === "active" ? "ok" : "mute"}>
+                    {formatMessage(PERSONAL_KEY_STATUS_KEYS[key.status])}
+                  </AiPill>
+                  <span className="text-meta text-ink-muted">
+                    {formatMessage(dateRef.key, dateRef.values)}
+                  </span>
+                </div>
+                {key.label && <span className="break-keep text-meta text-ink-muted [overflow-wrap:anywhere]">{key.label}</span>}
+                {key.status === "active" && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {myAgent ? (
+                      <span className="break-keep text-meta text-ink-muted" data-testid="ai-my-personal-key-agent">
+                        {agentRef
+                          ? formatMessage(agentRef.key, agentRef.values)
+                          : formatMessage(KEYS.hasAgentUnnamed)}
+                      </span>
+                    ) : (
+                      <Button
+                        type="button"
+                        size="sm"
+                        aria-haspopup="dialog"
+                        className={cn("tap-target", offline && "opacity-50 hover:opacity-50")}
+                        aria-disabled={offline || undefined}
+                        onClick={(event) => {
+                          if (offline) return;
+                          opener.current = event.currentTarget;
+                          setCreating(key);
+                        }}
+                        data-testid="ai-my-personal-key-create-agent"
+                      >
+                        {formatMessage(KEYS.createAgent)}
+                      </Button>
+                    )}
                     <Button
                       type="button"
+                      variant="ghost"
                       size="sm"
                       aria-haspopup="dialog"
-                      className={cn("tap-target", offline && "opacity-50 hover:opacity-50")}
-                      aria-disabled={offline || undefined}
+                      className="tap-target bg-surface text-danger shadow-sm"
                       onClick={(event) => {
-                        if (offline) return;
                         opener.current = event.currentTarget;
-                        setCreating(key);
+                        revoke.reset();
+                        setRevoking(key);
                       }}
-                      data-testid="ai-my-personal-key-create-agent"
+                      data-testid="ai-my-personal-key-revoke"
                     >
-                      {COPY.mine.createAgent}
+                      {formatMessage(KEYS.revoke)}
                     </Button>
-                  )}
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-haspopup="dialog"
-                    className="tap-target bg-surface text-danger shadow-sm"
-                    onClick={(event) => {
-                      opener.current = event.currentTarget;
-                      revoke.reset();
-                      setRevoking(key);
-                    }}
-                    data-testid="ai-my-personal-key-revoke"
-                  >
-                    {COPY.mine.revoke}
-                  </Button>
-                </div>
-              )}
-            </li>
-          ))}
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
 
@@ -181,11 +214,11 @@ export function MyPersonalKeysSection({ offline }: { offline: boolean }) {
           if (!open) setRevoking(null);
         }}
         opener={opener}
-        title={revoking ? COPY.revokeDialog.title(session.member.displayName, companyOfKey(revoking)) : ""}
-        body={revoking ? COPY.revokeDialog.body(session.member.displayName) : ""}
+        title={revokeTitleRef ? formatMessage(revokeTitleRef.key, revokeTitleRef.values) : ""}
+        body={revokeBodyRef ? formatMessage(revokeBodyRef.key, revokeBodyRef.values) : ""}
         busy={revoke.isPending}
         offline={offline}
-        error={revoke.isError ? personalKeyErrorMessage(revoke.error, "revoke") : null}
+        error={revoke.isError ? formatMessage(personalKeyErrorKey(revoke.error, "revoke")) : null}
         onConfirm={() => {
           if (revoking && !revoke.isPending && !offline) revoke.mutate(revoking.id);
         }}
@@ -211,6 +244,7 @@ function AgentForm({
   onClose: () => void;
   onCreated: (handle: string) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const company = companyOfKey(keyRow);
   const initial = personalAgentDefaults({ memberName, memberHandle, company, format: keyRow.format });
@@ -226,7 +260,6 @@ function AgentForm({
       if (!(error instanceof ApiError)) void client.invalidateQueries({ queryKey: personalKeysQueryPrefix(workspaceId) });
     },
   });
-  const copy = COPY.agentDialog;
   const nameBad = displayName.trim() === "";
   const handleBad = !personalAgentHandleValid(handle);
   const modelBad = model.trim() === "";
@@ -242,8 +275,8 @@ function AgentForm({
   return (
     <>
       <div className="flex flex-col gap-1 border-b border-line p-4">
-        <DialogTitle>{copy.title}</DialogTitle>
-        <DialogDescription className="break-keep">{copy.body}</DialogDescription>
+        <DialogTitle>{formatMessage(AGENT_KEYS.title)}</DialogTitle>
+        <DialogDescription className="break-keep">{formatMessage(AGENT_KEYS.body)}</DialogDescription>
       </div>
       <form
         onSubmit={submit}
@@ -253,7 +286,7 @@ function AgentForm({
       >
         <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor="ai-my-personal-agent-name" className="text-meta font-semibold text-ink">
-            {copy.displayName}
+            {formatMessage(AGENT_KEYS.displayName)}
           </label>
           <Input
             id="ai-my-personal-agent-name"
@@ -266,13 +299,13 @@ function AgentForm({
           />
           {attempted && nameBad && (
             <p className="break-keep text-meta text-danger" role="alert">
-              {copy.nameRequired}
+              {formatMessage(AGENT_KEYS.nameRequired)}
             </p>
           )}
         </div>
         <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor="ai-my-personal-agent-handle" className="text-meta font-semibold text-ink">
-            {copy.handle}
+            {formatMessage(AGENT_KEYS.handle)}
           </label>
           <Input
             id="ai-my-personal-agent-handle"
@@ -285,43 +318,43 @@ function AgentForm({
           />
           {attempted && handleBad ? (
             <p className="break-keep text-meta text-danger" role="alert">
-              {copy.handleInvalid}
+              {formatMessage(AGENT_KEYS.handleInvalid)}
             </p>
           ) : (
-            <p className="break-keep text-meta text-ink-muted">{copy.handleHint}</p>
+            <p className="break-keep text-meta text-ink-muted">{formatMessage(AGENT_KEYS.handleHint)}</p>
           )}
         </div>
         <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor="ai-my-personal-agent-model" className="text-meta font-semibold text-ink">
-            {copy.model}
+            {formatMessage(AGENT_KEYS.model)}
           </label>
           <Input
             id="ai-my-personal-agent-model"
             value={model}
             autoComplete="off"
             spellCheck={false}
-            placeholder={copy.modelPlaceholder[keyRow.format]}
+            placeholder={formatMessage(PERSONAL_KEY_MODEL_PLACEHOLDER_KEYS[keyRow.format])}
             onChange={(event) => setModel(event.target.value)}
             aria-invalid={attempted && modelBad ? true : undefined}
             data-testid="ai-my-personal-agent-model"
           />
           {attempted && modelBad ? (
             <p className="break-keep text-meta text-danger" role="alert">
-              {copy.modelRequired}
+              {formatMessage(AGENT_KEYS.modelRequired)}
             </p>
           ) : (
-            <p className="break-keep text-meta text-ink-muted">{copy.modelHint}</p>
+            <p className="break-keep text-meta text-ink-muted">{formatMessage(AGENT_KEYS.modelHint)}</p>
           )}
         </div>
         {create.isError && (
           <p className="break-keep text-meta text-danger" role="alert" data-testid="ai-my-personal-agent-error">
-            {personalKeyErrorMessage(create.error, "agent")}
+            {formatMessage(personalKeyErrorKey(create.error, "agent"))}
           </p>
         )}
-        {offline && <p className="break-keep text-meta text-ink-muted">{COPY.form.offline}</p>}
+        {offline && <p className="break-keep text-meta text-ink-muted">{formatMessage(KEYS.offlineForm)}</p>}
         <div className="flex flex-wrap items-center justify-end gap-2">
           <Button type="button" variant="ghost" size="sm" className="tap-target" onClick={onClose} data-testid="ai-my-personal-agent-cancel">
-            {copy.cancel}
+            {formatMessage(AGENT_KEYS.cancel)}
           </Button>
           <Button
             type="submit"
@@ -331,7 +364,7 @@ function AgentForm({
             aria-busy={create.isPending || undefined}
             data-testid="ai-my-personal-agent-submit"
           >
-            {create.isPending ? copy.submitting : copy.submit}
+            {formatMessage(create.isPending ? AGENT_KEYS.submitting : AGENT_KEYS.submit)}
           </Button>
         </div>
       </form>

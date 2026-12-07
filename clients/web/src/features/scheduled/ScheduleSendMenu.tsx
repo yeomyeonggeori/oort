@@ -202,7 +202,10 @@ export function ScheduleSendMenu({
               }}
             >
               <span className="min-w-0 flex-1 truncate" data-numeric>
-                {formatMessage(preset.labelKey)} {preset.time}
+                {formatMessage(SCHEDULED_COPY.preset.labelTime, {
+                  label: formatMessage(preset.labelKey),
+                  time: preset.time,
+                })}
               </span>
               <span className="shrink-0 text-meta text-ink-muted" data-numeric>
                 {preset.date}

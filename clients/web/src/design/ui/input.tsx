@@ -1,16 +1,34 @@
 import * as React from "react";
-import { isComposingEvent } from "@momo/core/features/chat/composerKeys";
+import {
+  isComposingEvent,
+  isWithinJustComposedWindow,
+} from "@momo/core/features/chat/composerKeys";
 import { cn } from "@/design/lib/cn";
 
 interface InputCompositionState {
   composing: boolean;
-  justComposed: boolean;
+  compositionEndedAt: number | null;
   escaped: boolean;
 }
 
 const inputCompositionStates = new WeakMap<HTMLInputElement, InputCompositionState>();
+const escapeEventNow = new WeakMap<KeyboardEvent, number>();
 let mountedInputCount = 0;
 let escapeGuardInstalled = false;
+
+/**
+ * 한 번의 Esc 디스패치에서 층(`escapeLayer`)과 `Input` 가드가 같은 시각을 보게 묶는다(#6526).
+ *
+ * 두 리스너가 각자 `Date.now()`를 읽으면 창 경계(`JUST_COMPOSED_WINDOW_MS - 1` → `JUST_COMPOSED_WINDOW_MS`)에서
+ * 층은 창 안으로 보고 물러나고 `Input`은 창 밖으로 보고 물러나 둘 다 처리하지 않는 틈이 생긴다.
+ */
+function nowForEscapeEvent(event: KeyboardEvent): number {
+  const cached = escapeEventNow.get(event);
+  if (cached !== undefined) return cached;
+  const now = Date.now();
+  escapeEventNow.set(event, now);
+  return now;
+}
 
 /**
  * 공용 `Input`의 조합 중 Esc 가드 (#6127).
@@ -26,6 +44,29 @@ let escapeGuardInstalled = false;
  *   - Chromium/Gecko: `keydown(Escape, isComposing=true)` → `compositionend` → `keyup`
  *   - WebKit(Tauri WKWebView): `compositionend` → `keydown(Escape, isComposing=false)` → `keyup`
  */
+/**
+ * 지금 Esc 키 이벤트가 공용 `Input`의 IME 조합 취소용인가 (#6474).
+ *
+ * `window` 캡처 리스너가 둘 이상(`escapeLayer` · `Input` 가드) 붙을 때는 등록 순서에
+ * 따라 층 리스너가 먼저 돌 수 있다. 층 리스너가 이 순수 조회 술어를 먼저 물어보면 어느
+ * 쪽이 먼저 등록됐든 결과가 같다: `Input` 가드가 먼저면 전파를 끊고, 층 리스너가 먼저면
+ * 물러난 뒤 `Input` 가드가 표지를 정리하며 전파를 끊는다.
+ */
+export function inputOwnsComposingEscape(event: KeyboardEvent): boolean {
+  if (event.key !== "Escape") return false;
+  const target = event.target;
+  if (typeof HTMLInputElement === "undefined" || !(target instanceof HTMLInputElement)) {
+    return false;
+  }
+  const state = inputCompositionStates.get(target);
+  if (!state) return false;
+  return (
+    isComposingEvent(event) ||
+    state.composing ||
+    isWithinJustComposedWindow(state.compositionEndedAt, nowForEscapeEvent(event))
+  );
+}
+
 function handleWindowKeyDownCapture(event: KeyboardEvent): void {
   const target = event.target;
   if (!(target instanceof HTMLInputElement)) return;
@@ -33,27 +74,30 @@ function handleWindowKeyDownCapture(event: KeyboardEvent): void {
   if (!state) return;
 
   if (event.key !== "Escape") {
-    state.justComposed = false;
+    state.compositionEndedAt = null;
     return;
   }
 
   if (isComposingEvent(event) || state.composing) {
     if (state.composing) state.escaped = true;
-    state.justComposed = false;
+    state.compositionEndedAt = null;
     event.stopImmediatePropagation();
     return;
   }
 
-  if (state.justComposed) {
-    state.justComposed = false;
+  if (isWithinJustComposedWindow(state.compositionEndedAt, nowForEscapeEvent(event))) {
+    state.compositionEndedAt = null;
     event.stopImmediatePropagation();
+    return;
   }
+
+  state.compositionEndedAt = null;
 }
 
 function registerInputCompositionGuard(node: HTMLInputElement): () => void {
   inputCompositionStates.set(node, {
     composing: false,
-    justComposed: false,
+    compositionEndedAt: null,
     escaped: false,
   });
   mountedInputCount += 1;
@@ -124,7 +168,7 @@ export const Input = React.forwardRef<
 
     const clearJustComposed = () => {
       const state = localRef.current ? inputCompositionStates.get(localRef.current) : undefined;
-      if (state) state.justComposed = false;
+      if (state) state.compositionEndedAt = null;
     };
 
     return (
@@ -139,7 +183,7 @@ export const Input = React.forwardRef<
           const state = inputCompositionStates.get(event.currentTarget);
           if (state) {
             state.composing = true;
-            state.justComposed = false;
+            state.compositionEndedAt = null;
             state.escaped = false;
           }
           onCompositionStart?.(event);
@@ -150,9 +194,9 @@ export const Input = React.forwardRef<
             state.composing = false;
             if (state.escaped) {
               state.escaped = false;
-              state.justComposed = false;
+              state.compositionEndedAt = null;
             } else {
-              state.justComposed = true;
+              state.compositionEndedAt = Date.now();
             }
           }
           onCompositionEnd?.(event);
@@ -165,7 +209,7 @@ export const Input = React.forwardRef<
           const state = inputCompositionStates.get(event.currentTarget);
           if (state) {
             state.composing = false;
-            state.justComposed = false;
+            state.compositionEndedAt = null;
             state.escaped = false;
           }
           onBlur?.(event);

@@ -112,6 +112,14 @@ export const SCHEDULED_COPY = {
   preset: {
     tomorrow: "scheduled.preset.tomorrow",
     nextMonday: "scheduled.preset.nextMonday",
+    labelTime: "scheduled.preset.labelTime",
+  },
+  time: {
+    clock12: "scheduled.time.clock12",
+    dateShort: "scheduled.time.dateShort",
+    dayTime: "scheduled.time.dayTime",
+    ariaSpoken: "scheduled.time.ariaSpoken",
+    ariaDate: "scheduled.time.ariaDate",
   },
   dialog: {
     offline: "scheduled.dialog.offline",

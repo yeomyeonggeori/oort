@@ -177,6 +177,7 @@
   "timeline.unread.aboveCount": "View {count} new messages above",
   "timeline.unread.jumpLatest": "Jump to latest message",
   "timeline.unread.newCount": "View {count} new messages",
+  "timeline.unread.newLabel": "New messages",
   "timeline.unfurl.label": "Link preview: {title}, {domain}",
   "timeline.unfurl.video": "Video",
   "timeline.lightbox.copy": "Copy image",

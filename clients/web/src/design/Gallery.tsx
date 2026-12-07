@@ -5,18 +5,24 @@ import {
   useMemo,
   useRef,
   useState,
+  type MouseEvent,
   type ReactNode,
 } from "react";
 import {
   ArrowUp,
+  Bold,
+  Code,
   EllipsisVertical,
   Hash,
+  Italic,
+  Link,
   Moon,
   Pin,
   Search,
   SquareTerminal,
   Sun,
   SunMoon,
+  User,
   Users,
 } from "lucide-react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -97,10 +103,17 @@ import { Tooltip } from "@/design/ui/tooltip";
 import { SegmentedControl } from "@/design/ui/segmented-control";
 import { Slider } from "@/design/ui/slider";
 import { Switch } from "@/design/ui/switch";
+import { UnderlineTabs, type UnderlineTabItem } from "@/design/ui/underline-tabs";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { OpenMemberProfileContext } from "@/features/directory/memberProfileContext";
 import { CHIP_CLASS } from "@/features/common/chip";
 import { channelHeaderControlClass } from "@/features/chat/channelHeaderControl";
+import { ComposerFormatButton } from "@/features/chat/ComposerFormatButton";
+import {
+  COMPOSER_FORMAT_BAR_CLASS,
+  COMPOSER_FORMAT_DIVIDER_CLASS,
+  formatItemClass,
+} from "@/features/chat/ComposerFormatTray";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { SidebarRow } from "@/features/sidebar/SidebarRow";
 import {
@@ -113,6 +126,13 @@ import type { DraftViewItem } from "@/features/drafts/model";
 import { Avatar, MessageRow } from "@/features/timeline/MessageRow";
 import { PendingRow } from "@/features/timeline/PendingRow";
 import { ReactionChips } from "@/features/timeline/ReactionChips";
+import {
+  UnreadPill,
+  jumpLatestAriaLabel,
+  jumpLatestLabel,
+  jumpUnreadAriaLabel,
+  jumpUnreadLabel,
+} from "@/features/timeline/UnreadPill";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { roleKeyLabel } from "@momo/core/features/directory/model";
 import type { Message, RosterMember } from "@momo/core/lib/api";
@@ -1103,6 +1123,132 @@ function CalendarGallery() {
   );
 }
 
+function FloatingSurfaceGallery() {
+  const t = useFormatMessage();
+  return (
+    <section
+      data-testid="floating-surface-gallery"
+      className="flex flex-col gap-4 border-b border-line py-6"
+    >
+      <h2 className="text-title font-medium text-ink">
+        {t("common.floatingGallery.title")}
+      </h2>
+      <p className="text-meta text-ink-muted">
+        {t("common.floatingGallery.summary")}
+      </p>
+
+      <div className="flex flex-col gap-3">
+        <p className="text-meta text-ink-muted">
+          {t("common.floatingGallery.pillsLabel")}
+        </p>
+        <div className="canvas-gradient flex flex-wrap items-center gap-4 rounded-xl p-6">
+          <UnreadPill
+            direction="down"
+            testId="gallery-jump-latest"
+            count={0}
+            label={jumpLatestLabel(t, 0)}
+            accessibleLabel={jumpLatestAriaLabel(t, 0)}
+            onClick={() => undefined}
+          />
+          <UnreadPill
+            direction="down"
+            testId="gallery-jump-latest-count"
+            count={3}
+            label={jumpLatestLabel(t, 3)}
+            accessibleLabel={jumpLatestAriaLabel(t, 3)}
+            onClick={() => undefined}
+          />
+          <UnreadPill
+            direction="up"
+            testId="gallery-jump-unread"
+            count={5}
+            label={jumpUnreadLabel(t, 5)}
+            accessibleLabel={jumpUnreadAriaLabel(t, 5)}
+            onClick={() => undefined}
+          />
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-end gap-6">
+        <div className="flex flex-col gap-2">
+          <p className="text-meta text-ink-muted">
+            {t("common.floatingGallery.formatBarLabel")}
+          </p>
+          <div className="canvas-gradient flex items-center rounded-xl px-6 pb-6 pt-8">
+            <div
+              role="toolbar"
+              aria-label={t("chat.format.selectionToolbar")}
+              data-testid="gallery-format-bar"
+              className={cn("mt-2", COMPOSER_FORMAT_BAR_CLASS)}
+            >
+              <Tooltip label={t("chat.format.bold")} shortcut={["⌘", "B"]} side="top" defaultOpen>
+                <button
+                  type="button"
+                  aria-label={t("chat.format.bold")}
+                  aria-pressed="true"
+                  className={formatItemClass(true, false)}
+                >
+                  <Bold className="size-4" aria-hidden="true" />
+                </button>
+              </Tooltip>
+              <Tooltip label={t("chat.format.italic")} shortcut={["⌘", "I"]} side="top">
+                <button
+                  type="button"
+                  aria-label={t("chat.format.italic")}
+                  aria-pressed="false"
+                  className={formatItemClass(false, false)}
+                >
+                  <Italic className="size-4" aria-hidden="true" />
+                </button>
+              </Tooltip>
+              <Tooltip label={t("chat.format.inlineCode")} side="top">
+                <button
+                  type="button"
+                  aria-label={t("chat.format.inlineCode")}
+                  aria-pressed="false"
+                  className={formatItemClass(false, false)}
+                >
+                  <Code className="size-4" aria-hidden="true" />
+                </button>
+              </Tooltip>
+              <div
+                className={COMPOSER_FORMAT_DIVIDER_CLASS}
+                data-format-divider=""
+                aria-hidden="true"
+              />
+              <Tooltip label={t("chat.format.link")} side="top">
+                <button
+                  type="button"
+                  aria-label={t("chat.format.link")}
+                  aria-pressed="false"
+                  className={formatItemClass(false, false)}
+                >
+                  <Link className="size-4" aria-hidden="true" />
+                </button>
+              </Tooltip>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <p className="text-meta text-ink-muted">
+            {t("common.floatingGallery.formatTriggerLabel")}
+          </p>
+          <div className="flex items-center rounded-xl border border-line bg-surface p-4">
+            <ComposerFormatButton
+              available
+              open={false}
+              hasText
+              onPress={() => undefined}
+              testId="gallery-format-trigger"
+            />
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function GalleryBody() {
   const directory = useMemo(() => makeDirectory([galleryMember()]), []);
   const message = useMemo(() => galleryMessage(), []);
@@ -1644,7 +1790,10 @@ function GalleryBody() {
         </div>
       </section>
 
+      <UnderlineTabsGallery />
       <CalendarGallery />
+
+      <FloatingSurfaceGallery />
 
       <section className="flex flex-col gap-3 py-6">
         <h2 className="text-title font-medium text-ink">NOTES</h2>
@@ -1674,5 +1823,143 @@ export function Gallery() {
         </OpenMemberProfileContext.Provider>
       </SessionProvider>
     </QueryClientProvider>
+  );
+}
+
+type GalleryTabId = "overview" | "agents" | "models" | "external" | "memory" | "personal";
+
+function UnderlineTabsGallery() {
+  const formatMessage = useFormatMessage();
+  const [selectedId, setSelectedId] = useState<GalleryTabId>("overview");
+
+  const baseItems: readonly UnderlineTabItem<GalleryTabId>[] = [
+    { id: "overview", to: "#gallery-tab-overview", label: formatMessage("common.galleryTabs.tabOverview") },
+    { id: "agents", to: "#gallery-tab-agents", label: formatMessage("common.galleryTabs.tabAgents") },
+    { id: "models", to: "#gallery-tab-models", label: formatMessage("common.galleryTabs.tabModels") },
+    { id: "external", to: "#gallery-tab-external", label: formatMessage("common.galleryTabs.tabExternal") },
+    { id: "memory", to: "#gallery-tab-memory", label: formatMessage("common.galleryTabs.tabMemory") },
+  ];
+  const attentionItems: readonly UnderlineTabItem<GalleryTabId>[] = baseItems.map((item) =>
+    item.id === "models" ? { ...item, attention: true } : item
+  );
+  const trailingItem: UnderlineTabItem<GalleryTabId> = {
+    id: "personal",
+    to: "#gallery-tab-personal",
+    label: formatMessage("common.galleryTabs.tabPersonal"),
+    Icon: User,
+  };
+  const navLabel = formatMessage("common.galleryTabs.navLabel");
+
+  const handleSelect = (id: GalleryTabId, event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    setSelectedId(id);
+  };
+  const preventNav = (_id: GalleryTabId, event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+  };
+
+  return (
+    <section
+      className="flex flex-col gap-4 border-b border-line py-6"
+      data-testid="underline-tabs-gallery"
+    >
+      <h2 className="text-title font-medium text-ink">
+        {formatMessage("common.galleryTabs.heading")}
+      </h2>
+
+      <Export name="UnderlineTabs">
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1">
+            <span className="text-meta text-ink-muted">
+              {formatMessage("common.galleryTabs.selected")}
+            </span>
+            <UnderlineTabs
+              label={navLabel}
+              items={baseItems}
+              trailing={trailingItem}
+              activeId={selectedId}
+              onSelect={handleSelect}
+              testId="gallery-underline-tabs-selected"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-meta text-ink-muted">
+              {formatMessage("common.galleryTabs.hovered")}
+            </span>
+            <StampPreview preview="hover" selector='[data-underline-tab="agents"]'>
+              <UnderlineTabs
+                label={navLabel}
+                items={baseItems}
+                trailing={trailingItem}
+                activeId="overview"
+                onSelect={preventNav}
+                testId="gallery-underline-tabs-hovered"
+              />
+            </StampPreview>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-meta text-ink-muted">
+              {formatMessage("common.galleryTabs.attention")}
+            </span>
+            <UnderlineTabs
+              label={navLabel}
+              items={attentionItems}
+              trailing={trailingItem}
+              activeId="overview"
+              onSelect={preventNav}
+              testId="gallery-underline-tabs-attention"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-meta text-ink-muted">
+              {formatMessage("common.galleryTabs.trailing")}
+            </span>
+            <UnderlineTabs
+              label={navLabel}
+              items={baseItems}
+              trailing={trailingItem}
+              activeId="personal"
+              onSelect={preventNav}
+              testId="gallery-underline-tabs-trailing"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-meta text-ink-muted">
+              {formatMessage("common.galleryTabs.narrow580")}
+            </span>
+            <div className="gallery-tab-frame-580 border border-line bg-surface">
+              <UnderlineTabs
+                label={navLabel}
+                items={attentionItems}
+                trailing={trailingItem}
+                activeId="overview"
+                onSelect={preventNav}
+                testId="gallery-underline-tabs-580"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-meta text-ink-muted">
+              {formatMessage("common.galleryTabs.narrow320")}
+            </span>
+            <div className="gallery-tab-frame-320 border border-line bg-surface">
+              <UnderlineTabs
+                label={navLabel}
+                items={attentionItems}
+                trailing={trailingItem}
+                activeId="overview"
+                onSelect={preventNav}
+                testId="gallery-underline-tabs-320"
+              />
+            </div>
+          </div>
+        </div>
+      </Export>
+    </section>
   );
 }

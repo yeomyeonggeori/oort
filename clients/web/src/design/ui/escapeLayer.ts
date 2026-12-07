@@ -1,4 +1,6 @@
 import { useEffect, useRef } from "react";
+import { isComposingEvent } from "@momo/core/features/chat/composerKeys";
+import { inputOwnsComposingEscape } from "./input";
 
 // =============================================================================
 // Esc 는 **가장 위 층**의 것이다 (design-review ADE 2단계 H1 ①).
@@ -179,6 +181,10 @@ export function escapeIsClaimed(event?: object): boolean {
 
 function onKeyDown(event: KeyboardEvent): void {
   if (event.key !== "Escape") return;
+  // 입력기 조합 중(또는 공용 Input의 직후 짧은 창) Esc는 조합 취소용이다.
+  // window 캡처 리스너 등록 순서(층이 Input보다 먼저 열림)에 기대지 않도록
+  // 여기서도 먼저 물어보고 물러난다(#6474).
+  if (isComposingEvent(event) || inputOwnsComposingEscape(event)) return;
   if (dialogIsOpen(event)) return;
   if (!runTopEscapeLayer(false)) return;
   event.stopImmediatePropagation();

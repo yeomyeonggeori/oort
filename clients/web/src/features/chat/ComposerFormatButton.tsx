@@ -1,4 +1,4 @@
-import { Bold } from "lucide-react";
+import { CaseSensitive } from "lucide-react";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { Tooltip } from "@/design/ui/tooltip";
@@ -43,7 +43,7 @@ export function ComposerFormatButton({
           if (hasText) onPress();
         }}
       >
-        <Bold aria-hidden="true" />
+        <CaseSensitive aria-hidden="true" />
       </Button>
     </Tooltip>
   );

@@ -3,7 +3,9 @@
 import { act, createElement, useState, type InputHTMLAttributes } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { JUST_COMPOSED_WINDOW_MS } from "@momo/core/features/chat/composerKeys";
 import { Dialog, DialogContent, DialogTitle } from "./dialog";
+import { pushEscapeLayer, resetEscapeLayers } from "./escapeLayer";
 import { Input } from "./input";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -71,6 +73,8 @@ afterEach(() => {
   host?.remove();
   root = null;
   host = null;
+  resetEscapeLayers();
+  vi.useRealTimers();
 });
 
 describe("공용 Input 조합 중 Esc 가드 (#6127)", () => {
@@ -150,5 +154,125 @@ describe("공용 Input 조합 중 Esc 가드 (#6127)", () => {
 
     fireKey(el, "keydown", { key: "Escape", isComposing: false });
     expect(dialog()).toBeNull();
+  });
+
+  it("조합이 키 입력 없이 끝난 뒤 직후(창 안) Esc는 닫지 않고, 짧은 창이 지나면 첫 Esc가 창을 닫는다 (#6474)", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-07T00:00:00Z"));
+
+    // 1. 조합 직후(짧은 창 안): Esc는 창을 닫지 않는다.
+    mountDialogInput();
+    const first = input();
+    fireComposition(first, "compositionstart");
+    fireComposition(first, "compositionend", "탐");
+    vi.advanceTimersByTime(JUST_COMPOSED_WINDOW_MS - 1);
+    const immediateEsc = fireKey(first, "keydown", { key: "Escape", isComposing: false });
+    expect(immediateEsc.defaultPrevented).toBe(false);
+    expect(dialog()).not.toBeNull();
+
+    // 2. 조합 뒤 짧은 창이 지나면(후보 창 마우스 선택·받아쓰기 등 keyup 없음): 첫 Esc가 바로 창을 닫는다.
+    fireComposition(first, "compositionstart");
+    fireComposition(first, "compositionend", "탐");
+    vi.advanceTimersByTime(JUST_COMPOSED_WINDOW_MS);
+    fireKey(first, "keydown", { key: "Escape", isComposing: false });
+    expect(dialog()).toBeNull();
+  });
+
+  it("층(useEscapeLayer)이 공용 Input보다 먼저 등록돼도 일반 화면 Input의 조합 중·직후 Esc가 층을 닫지 않는다 (#6474)", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-07T00:00:00Z"));
+
+    const closeLayer = vi.fn();
+    // 층이 먼저 열려 escapeLayer의 window 캡처 리스너가 Input보다 먼저 등록된 상황.
+    pushEscapeLayer({ handle: closeLayer });
+
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    act(() =>
+      root!.render(
+        createElement(Input, {
+          id: "test-input",
+          type: "text",
+          role: "searchbox",
+          "aria-label": "찾기",
+        })
+      )
+    );
+
+    const el = input();
+    // Chromium 순서: 조합 중 Esc는 층을 닫지 않는다.
+    fireComposition(el, "compositionstart");
+    fireKey(el, "keydown", { key: "Escape", isComposing: true });
+    expect(closeLayer).not.toHaveBeenCalled();
+    fireComposition(el, "compositionend", "탐");
+    fireKey(el, "keyup", { key: "Escape" });
+
+    // WebKit 순서: compositionend 직후(창 안) Esc도 층을 닫지 않는다.
+    fireComposition(el, "compositionstart");
+    fireComposition(el, "compositionend", "탐");
+    vi.advanceTimersByTime(JUST_COMPOSED_WINDOW_MS - 1);
+    fireKey(el, "keydown", { key: "Escape", isComposing: false });
+    expect(closeLayer).not.toHaveBeenCalled();
+
+    // 조합 뒤 시간이 지난(창 밖) Esc는 keyup이 없어도 첫 Esc로 층을 닫는다.
+    fireComposition(el, "compositionstart");
+    fireComposition(el, "compositionend", "탐");
+    vi.advanceTimersByTime(JUST_COMPOSED_WINDOW_MS);
+    fireKey(el, "keydown", { key: "Escape", isComposing: false });
+    expect(closeLayer).toHaveBeenCalledOnce();
+  });
+
+  it("한 번의 Esc에서 층과 Input이 같은 시각을 읽어 창 경계 1ms 틱에도 둘 다 물러나지 않는다 (#6526)", () => {
+    const closeLayer = vi.fn();
+    const downstream = vi.fn();
+    // 층이 Input보다 먼저 등록돼 window 캡처에서 escapeLayer → Input 순서로 돈다.
+    pushEscapeLayer({ handle: closeLayer });
+
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    act(() =>
+      root!.render(
+        createElement(Input, {
+          id: "test-input",
+          type: "text",
+          role: "searchbox",
+          "aria-label": "찾기",
+        })
+      )
+    );
+
+    const el = input();
+    const t0 = 1_000;
+    const nowSpy = vi.spyOn(Date, "now");
+    try {
+      // compositionend 시점 = t0. (act() 내부 호출과 섞이지 않게 이 구간 전체를 t0로 고정한다.)
+      nowSpy.mockReturnValue(t0);
+      fireComposition(el, "compositionstart");
+      fireComposition(el, "compositionend", "탐");
+
+      // 같은 Esc 이벤트 동안 Date.now()가 첫 호출엔 창 안(WINDOW - 1), 두 번째 호출엔 창 밖(WINDOW)으로
+      // 넘어가도록 둔다. 이벤트 생성 자체의 시계 읽기와 섞이지 않게 이벤트 객체를 먼저 만든다.
+      const escEvent = new KeyboardEvent("keydown", {
+        key: "Escape",
+        isComposing: false,
+        bubbles: true,
+        cancelable: true,
+      });
+      nowSpy.mockReset();
+      nowSpy
+        .mockReturnValueOnce(t0 + JUST_COMPOSED_WINDOW_MS - 1)
+        .mockReturnValue(t0 + JUST_COMPOSED_WINDOW_MS);
+
+      document.addEventListener("keydown", downstream, true);
+      el.dispatchEvent(escEvent);
+      expect(closeLayer).not.toHaveBeenCalled();
+      expect(downstream).not.toHaveBeenCalled();
+      expect(nowSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      document.removeEventListener("keydown", downstream, true);
+      nowSpy.mockRestore();
+    }
   });
 });
