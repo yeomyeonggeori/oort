@@ -76,16 +76,30 @@ pub const CHANNEL_ICON_UNICODE_VERSION: (u64, u64, u64) = (17, 0, 0);
 /// referenced expression is still `status = 'active'` in the same workspace
 /// (backed by the `(workspace_id, id)` primary key and `expression` FORCE RLS).
 /// The expression image endpoint independently enforces `status = 'active'`.
+///
+/// Evaluation order (#6575): PostgreSQL does not guarantee left-to-right
+/// evaluation across `AND`, so the `::uuid` cast is guarded inside nested
+/// `CASE` branches (and again on the cast expression itself) so a single
+/// malformed `expression.id` row can never raise `invalid input syntax for
+/// type uuid` and break channel list / browse reads.
 pub const CHANNEL_VISIBLE_ICON_SQL: &str = "CASE WHEN c.icon IS NULL THEN NULL \
      WHEN c.icon->>'kind' = 'expression' THEN \
-       CASE WHEN (c.icon->>'id') ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' \
-                 AND EXISTS ( \
+       CASE WHEN jsonb_typeof(c.icon->'id') = 'string' \
+                 AND (c.icon->>'id') ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' \
+            THEN CASE WHEN EXISTS ( \
                    SELECT 1 FROM expression e \
                     WHERE e.workspace_id = c.workspace_id \
-                      AND e.id = (c.icon->>'id')::uuid \
+                      AND e.id = ( \
+                        CASE WHEN (c.icon->>'id') ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' \
+                             THEN (c.icon->>'id')::uuid \
+                             ELSE NULL \
+                        END \
+                      ) \
                       AND e.status = 'active' \
                  ) \
-            THEN c.icon \
+                 THEN c.icon \
+                 ELSE NULL \
+            END \
             ELSE NULL \
        END \
      ELSE c.icon \
@@ -611,14 +625,18 @@ pub fn parse_channel_icon_json(raw: &Value) -> Result<ChannelIcon, ChannelIconIn
     Ok(icon)
 }
 
-/// Decode a stored `channel.icon` (`jsonb NULL`) column into `Option<ChannelIcon>`.
+/// Decode and re-validate a stored `channel.icon` (`jsonb NULL`) column through
+/// the exact same closed-set parser used on writes ([`parse_channel_icon_json`]).
 ///
-/// Stored values are trusted as already validated at write time; an unrecognized
-/// stored shape falls back to `None` rather than failing the entire channel list
-/// read (ADR-0225 invariant 5: unknown values render as the default marker).
+/// Any stored value that fails closed-set validation (for example, written
+/// directly to Postgres bypassing the server, carrying SVG/URL/lock emoji, an
+/// unknown field, or an icon name outside the allowlist) is treated as absent
+/// (`None`) on every read path (channel list, browse, PATCH response, and audit
+/// `old` value) rather than leaking out or failing the read (ADR-0225 invariant
+/// 1 & 5, #6575).
 pub fn decode_channel_icon_column(raw: Option<Value>) -> Option<ChannelIcon> {
     let value = raw?;
-    serde_json::from_value::<ChannelIcon>(value).ok()
+    parse_channel_icon_json(&value).ok()
 }
 
 /// Check that `expression_id` is a live (`status = 'active'`) expression in
@@ -661,6 +679,24 @@ pub enum ChannelIconChange {
     Changed { previous: Option<ChannelIcon> },
 }
 
+/// Whether `desired` is already stored as-is on `target`.
+///
+/// Clearing (`desired == None`) is only unchanged when the underlying
+/// `channel.icon` column is already SQL `NULL` (`!icon_column_present`). A
+/// non-NULL corrupt/disallowed stored value decodes to `decoded == None`, so
+/// checking `icon_column_present` ensures a clear request still rewrites the
+/// column to `NULL` instead of reporting `Unchanged` (#6575).
+pub(crate) fn is_channel_icon_unchanged(
+    icon_column_present: bool,
+    decoded: &Option<ChannelIcon>,
+    desired: &Option<ChannelIcon>,
+) -> bool {
+    match desired {
+        None => !icon_column_present,
+        Some(_) => decoded == desired,
+    }
+}
+
 /// Apply a validated `icon` change on a target locked by
 /// [`crate::lock_channel_edit_target_in_tx`].
 ///
@@ -675,7 +711,7 @@ pub async fn set_channel_icon_in_tx(
     if !target.iconable() {
         return Ok(ChannelIconChange::NotEditable);
     }
-    if target.icon == *desired {
+    if is_channel_icon_unchanged(target.icon_column_present, &target.icon, desired) {
         return Ok(ChannelIconChange::Unchanged);
     }
     let json_val: Option<Value> = match desired {
@@ -921,5 +957,224 @@ mod tests {
         assert_eq!(cleared["new"], Value::Null);
         assert_eq!(cleared["kind"], Value::Null);
         assert_eq!(cleared["name"], Value::Null);
+    }
+
+    #[test]
+    fn decode_channel_icon_column_revalidates_stored_values_with_write_rules() {
+        let valid_uuid = Uuid::from_u128(0x0195_0000_0000_7000_8000_0000_0000_0001);
+
+        // Positive controls: closed values accepted on write decode cleanly on read.
+        assert_eq!(
+            decode_channel_icon_column(Some(json!({"kind": "emoji", "value": "\u{1F680}"}))),
+            Some(ChannelIcon::Emoji {
+                value: "\u{1F680}".to_string()
+            })
+        );
+        assert_eq!(
+            decode_channel_icon_column(Some(
+                json!({"kind": "emoji", "value": "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{200D}\u{1F466}"})
+            )),
+            Some(ChannelIcon::Emoji {
+                value: "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{200D}\u{1F466}".to_string()
+            })
+        );
+        assert_eq!(
+            decode_channel_icon_column(Some(
+                json!({"kind": "expression", "id": valid_uuid.to_string()})
+            )),
+            Some(ChannelIcon::Expression { id: valid_uuid })
+        );
+        assert_eq!(decode_channel_icon_column(None), None);
+
+        // Negative controls: every value that plain `serde_json::from_value` would
+        // have leaked (SVG/URL/lock emoji, unknown keys, disallowed icon name,
+        // non-canonical UUID, over-256B, unknown kind) must decode as None.
+        let disallowed = [
+            (
+                "svg in emoji",
+                json!({"kind": "emoji", "value": "<svg onload=alert(1)/>"}),
+            ),
+            ("lock emoji", json!({"kind": "emoji", "value": "\u{1F512}"})),
+            (
+                "lock emoji VS16",
+                json!({"kind": "emoji", "value": "\u{1F512}\u{FE0F}"}),
+            ),
+            (
+                "url in emoji",
+                json!({"kind": "emoji", "value": "https://evil.test/a.png"}),
+            ),
+            (
+                "extra key on emoji",
+                json!({"kind": "emoji", "value": "\u{1F680}", "extra": true}),
+            ),
+            (
+                "over 256B emoji",
+                json!({"kind": "emoji", "value": "a".repeat(260)}),
+            ),
+            (
+                "icon outside allowlist",
+                json!({"kind": "icon", "name": "rocket", "tone": "signal"}),
+            ),
+            (
+                "lock icon name",
+                json!({"kind": "icon", "name": "lock", "tone": "default"}),
+            ),
+            (
+                "path icon name",
+                json!({"kind": "icon", "name": "../lock", "tone": "default"}),
+            ),
+            (
+                "non-hyphenated uuid",
+                json!({"kind": "expression", "id": valid_uuid.simple().to_string()}),
+            ),
+            (
+                "malformed expr id",
+                json!({"kind": "expression", "id": "not-a-uuid"}),
+            ),
+            ("unknown kind", json!({"kind": "svg", "value": "<svg/>"})),
+        ];
+        for (label, raw) in disallowed {
+            assert_eq!(
+                decode_channel_icon_column(Some(raw)),
+                None,
+                "decode_channel_icon_column must treat disallowed stored value as None ({label})"
+            );
+        }
+    }
+
+    #[test]
+    fn malformed_stored_icon_is_not_unchanged_when_clearing() {
+        let emoji = Some(ChannelIcon::Emoji {
+            value: "\u{1F680}".to_string(),
+        });
+        let fire = Some(ChannelIcon::Emoji {
+            value: "\u{1F525}".to_string(),
+        });
+
+        // True SQL NULL cleared with null -> unchanged (0 writes, 0 audits).
+        assert!(is_channel_icon_unchanged(false, &None, &None));
+        // Non-NULL corrupt/disallowed row (`icon_column_present = true`, `decoded = None`)
+        // cleared with null -> MUST write NULL (not unchanged).
+        assert!(!is_channel_icon_unchanged(true, &None, &None));
+        // Non-NULL corrupt row overwritten with a valid icon -> must write.
+        assert!(!is_channel_icon_unchanged(true, &None, &emoji));
+        // Valid stored icon controls.
+        assert!(is_channel_icon_unchanged(true, &emoji, &emoji));
+        assert!(!is_channel_icon_unchanged(true, &emoji, &fire));
+        assert!(!is_channel_icon_unchanged(true, &emoji, &None));
+    }
+
+    #[test]
+    fn parse_channel_icon_json_enforces_256_byte_cap_independently_at_boundary() {
+        // 1) Valid 4-byte emoji + extra key `p`: isolates the 256-byte cap from the
+        //    32-byte emoji cap. At 256 bytes the size check passes and falls through
+        //    to `InvalidFields`; at 257 bytes only the 256-byte cap fires (`TooLarge`).
+        let base_emoji = json!({"kind": "emoji", "value": "\u{1F680}", "p": ""});
+        let base_emoji_len = serde_json::to_vec(&base_emoji).unwrap().len();
+        let at_256_ascii = json!({
+            "kind": "emoji",
+            "value": "\u{1F680}",
+            "p": "x".repeat(CHANNEL_ICON_MAX_BYTES - base_emoji_len),
+        });
+        assert_eq!(
+            serde_json::to_vec(&at_256_ascii).unwrap().len(),
+            CHANNEL_ICON_MAX_BYTES
+        );
+        assert_eq!(
+            parse_channel_icon_json(&at_256_ascii),
+            Err(ChannelIconInvalid::InvalidFields),
+            "256-byte JSON must clear the 256-byte cap before hitting field validation"
+        );
+
+        let at_257_ascii = json!({
+            "kind": "emoji",
+            "value": "\u{1F680}",
+            "p": "x".repeat(CHANNEL_ICON_MAX_BYTES - base_emoji_len + 1),
+        });
+        assert_eq!(
+            serde_json::to_vec(&at_257_ascii).unwrap().len(),
+            CHANNEL_ICON_MAX_BYTES + 1
+        );
+        assert_eq!(
+            parse_channel_icon_json(&at_257_ascii),
+            Err(ChannelIconInvalid::TooLarge),
+            "257-byte JSON with valid emoji value must fail specifically on TooLarge"
+        );
+
+        // 2) Multibyte UTF-8 padding (< 256 chars, > 256 bytes): proves the server
+        //    measures UTF-8 bytes rather than character count.
+        let need_bytes = CHANNEL_ICON_MAX_BYTES - base_emoji_len;
+        let hangul_count = need_bytes / 3;
+        let rem = need_bytes % 3;
+        let pad_256 = format!("{}{}", "\u{AC00}".repeat(hangul_count), "x".repeat(rem));
+        let pad_257 = format!("{pad_256}x");
+        assert!(
+            pad_257.chars().count() < 120,
+            "control: character count stays well below 256"
+        );
+        let at_256_utf8 = json!({"kind": "emoji", "value": "\u{1F680}", "p": pad_256});
+        let at_257_utf8 = json!({"kind": "emoji", "value": "\u{1F680}", "p": pad_257});
+        assert_eq!(
+            serde_json::to_vec(&at_256_utf8).unwrap().len(),
+            CHANNEL_ICON_MAX_BYTES
+        );
+        assert_eq!(
+            serde_json::to_vec(&at_257_utf8).unwrap().len(),
+            CHANNEL_ICON_MAX_BYTES + 1
+        );
+        assert_eq!(
+            parse_channel_icon_json(&at_256_utf8),
+            Err(ChannelIconInvalid::InvalidFields)
+        );
+        assert_eq!(
+            parse_channel_icon_json(&at_257_utf8),
+            Err(ChannelIconInvalid::TooLarge)
+        );
+
+        // 3) Valid kind + valid exact key set (`expression.id`), 256 vs 257 bytes:
+        //    at 256 bytes passes size check and reaches `InvalidExpressionId`; at
+        //    257 bytes stops at `TooLarge`.
+        let base_expr = json!({"kind": "expression", "id": ""});
+        let base_expr_len = serde_json::to_vec(&base_expr).unwrap().len();
+        let expr_256 = json!({
+            "kind": "expression",
+            "id": "a".repeat(CHANNEL_ICON_MAX_BYTES - base_expr_len),
+        });
+        let expr_257 = json!({
+            "kind": "expression",
+            "id": "a".repeat(CHANNEL_ICON_MAX_BYTES - base_expr_len + 1),
+        });
+        assert_eq!(
+            serde_json::to_vec(&expr_256).unwrap().len(),
+            CHANNEL_ICON_MAX_BYTES
+        );
+        assert_eq!(
+            serde_json::to_vec(&expr_257).unwrap().len(),
+            CHANNEL_ICON_MAX_BYTES + 1
+        );
+        assert_eq!(
+            parse_channel_icon_json(&expr_256),
+            Err(ChannelIconInvalid::InvalidExpressionId)
+        );
+        assert_eq!(
+            parse_channel_icon_json(&expr_257),
+            Err(ChannelIconInvalid::TooLarge)
+        );
+    }
+
+    #[test]
+    fn channel_visible_icon_sql_guards_uuid_cast_inside_nested_case() {
+        assert!(
+            !CHANNEL_VISIBLE_ICON_SQL.contains("AND EXISTS"),
+            "CHANNEL_VISIBLE_ICON_SQL must not rely on AND short-circuiting before ::uuid cast"
+        );
+        assert!(
+            CHANNEL_VISIBLE_ICON_SQL.contains("THEN CASE WHEN EXISTS"),
+            "EXISTS subquery must sit inside a nested CASE THEN branch after regex validation"
+        );
+        assert!(
+            CHANNEL_VISIBLE_ICON_SQL.contains("THEN (c.icon->>'id')::uuid"),
+            "the ::uuid cast itself must sit inside a guarded CASE THEN branch"
+        );
     }
 }
