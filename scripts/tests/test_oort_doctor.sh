@@ -199,6 +199,9 @@ verdict="$(jq -r '.summary.verdict' "$OUT")"
 has_check "$OUT" env.bool.doorbell || fail "valid fixture missing env.bool.doorbell"
 [ "$(check_field "$OUT" env.bool.doorbell status)" = "pass" ] || \
   fail "valid doorbell should pass when unset"
+has_check "$OUT" env.bool.work_item_handoff || fail "valid fixture missing env.bool.work_item_handoff"
+[ "$(check_field "$OUT" env.bool.work_item_handoff status)" = "pass" ] || \
+  fail "valid work_item_handoff should pass when unset"
 has_check "$OUT" env.platform_admin_emails || fail "missing env.platform_admin_emails"
 [ "$(check_field "$OUT" env.platform_admin_emails status)" = "pass" ] || \
   fail "valid PLATFORM_ADMIN_EMAILS should pass"
@@ -316,12 +319,27 @@ code="$(run_doctor "$DOORBELL" "$SANDBOX/doorbell-strict.json" "$SANDBOX/doorbel
 [ "$code" = "2" ] || fail "--strict doorbell exit $code (want 2)"
 pass "--strict promotes major to exit 2"
 
-# hosted-delivery / unfurl misspellings from the same overlay
+# hosted-delivery / work-item handoff / unfurl misspellings from the same overlay
 [ "$(check_field "$OUT" env.bool.hosted_delivery status)" = "fail" ] || \
   fail "hosted_delivery True should fail"
+[ "$(check_field "$OUT" env.bool.work_item_handoff status)" = "fail" ] || \
+  fail "work_item_handoff True should fail"
 [ "$(check_field "$OUT" env.bool.unfurl status)" = "fail" ] || \
   fail "unfurl=yes should fail"
-pass "hosted_delivery True and unfurl=yes also fail"
+pass "hosted_delivery True, work_item_handoff True, and unfurl=yes also fail"
+
+# Positive control: lowercase MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED=true passes (#6564)
+HANDOFF_ON="$SANDBOX/handoff-on.env"
+cp "$VALID" "$HANDOFF_ON"
+printf '\nMOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED=true\n' >>"$HANDOFF_ON"
+chmod 600 "$HANDOFF_ON"
+OUT_HO="$SANDBOX/handoff-on.json"
+ERR_HO="$SANDBOX/handoff-on.err"
+code="$(run_doctor "$HANDOFF_ON" "$OUT_HO" "$ERR_HO" --json)"
+[ "$code" = "0" ] || fail "handoff=true doctor exit $code (want 0); stderr=$(cat "$ERR_HO")"
+[ "$(check_field "$OUT_HO" env.bool.work_item_handoff status)" = "pass" ] || \
+  fail "handoff=true status $(check_field "$OUT_HO" env.bool.work_item_handoff status)"
+pass "MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED=true passes env.bool.work_item_handoff"
 
 # -----------------------------------------------------------------------------
 # 3. PLATFORM_ADMIN_EMAILS removed → fail blocker, exit 2

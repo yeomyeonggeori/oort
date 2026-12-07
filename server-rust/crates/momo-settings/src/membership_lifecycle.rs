@@ -664,9 +664,38 @@ pub async fn leave_channel_in_tx(
     channel_id: Uuid,
     member_id: Uuid,
 ) -> Result<Result<ChannelLeaveApplied, MembershipLifecycleError>, DbError> {
-    if let Err(error) = require_active_member(conn, workspace_id, member_id, true).await? {
+    // 1. Refuse before taking the workspace membership lock (module docs).
+    if let Err(error) = require_active_member(conn, workspace_id, member_id, false).await? {
         return Ok(Err(error));
     }
+    let preflight: Option<(Uuid, String)> = sqlx::query_as(
+        "SELECT ms.id, c.kind::text \
+           FROM membership ms \
+           JOIN channel c \
+             ON c.id = ms.channel_id \
+            AND c.workspace_id = ms.workspace_id \
+          WHERE ms.workspace_id = $1 \
+            AND ms.channel_id = $2 \
+            AND ms.member_id = $3 \
+            AND ms.left_at IS NULL \
+            AND c.archived_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .bind(member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((_, preflight_kind)) = preflight else {
+        return Ok(Err(MembershipLifecycleError::ChannelMembershipNotFound));
+    };
+    if preflight_kind == "dm" {
+        return Ok(Err(MembershipLifecycleError::DirectMessageLeaveForbidden));
+    }
+
+    // 2. Serialize with workspace departures, role changes, and channel removals
+    // (`L0: lock_membership_mutation` -> `L1: membership` -> `L2: member`, #6564).
+    lock_membership_mutation(conn, workspace_id).await?;
+
     let row = sqlx::query(
         "SELECT ms.id, c.kind::text \
            FROM membership ms \
@@ -685,6 +714,9 @@ pub async fn leave_channel_in_tx(
     .bind(member_id)
     .fetch_optional(&mut *conn)
     .await?;
+    if let Err(error) = require_active_member(conn, workspace_id, member_id, true).await? {
+        return Ok(Err(error));
+    }
     let Some(row) = row else {
         return Ok(Err(MembershipLifecycleError::ChannelMembershipNotFound));
     };

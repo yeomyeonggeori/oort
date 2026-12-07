@@ -1324,10 +1324,24 @@ pub async fn remove_member(
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let channel_id = path_uuid(&channel, "invalid channel id")?;
     let member_id = path_uuid(&member, "invalid member id")?;
+    let handoff_notifications_enabled = state.work_item_handoff_notifications_enabled;
 
     let outcome: DbRejectable<ChannelMembership> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
+                // 1. Refuse unauthorized callers before taking the workspace membership lock.
+                let Some(role_of_actor) =
+                    active_workspace_role(conn, workspace_id, principal.member_id).await?
+                else {
+                    return Ok(Err(ApiError::forbidden("not a workspace member")));
+                };
+                if !role_of_actor.is_admin() {
+                    return Ok(Err(ApiError::forbidden(
+                        "workspace owner or admin role required",
+                    )));
+                }
+                // 2. Serialize with workspace departures, channel leaves, and role changes (#6564).
+                momo_settings::lock_membership_mutation(conn, workspace_id).await?;
                 let Some(role_of_actor) =
                     active_workspace_role(conn, workspace_id, principal.member_id).await?
                 else {
@@ -1340,7 +1354,18 @@ pub async fn remove_member(
                 }
                 match remove_channel_member_in_tx(conn, workspace_id, channel_id, member_id).await?
                 {
-                    Some(membership) => Ok(Ok(membership)),
+                    Some(membership) => {
+                        super::work_item_handoffs::ensure_no_admin_notices_after_manager_loss_in_tx(
+                            conn,
+                            workspace_id,
+                            member_id,
+                            uuid::Uuid::new_v4(),
+                            Some(channel_id),
+                            handoff_notifications_enabled,
+                        )
+                        .await?;
+                        Ok(Ok(membership))
+                    }
                     None => Ok(Err(ApiError::not_found(
                         "active channel membership not found",
                     ))),
@@ -1349,7 +1374,8 @@ pub async fn remove_member(
         })
         .await;
 
-    let membership = settle_db("channels.remove_member", outcome)?;
+    let membership =
+        super::work_item_handoffs::settle_work_item_db("channels.remove_member", outcome)?;
     Ok(Json(ChannelMembershipResponse {
         membership: membership_dto(&membership),
     }))

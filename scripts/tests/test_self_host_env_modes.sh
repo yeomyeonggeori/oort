@@ -1024,6 +1024,28 @@ if grep -Fxq 'MOMO_HOSTED_DELIVERY_ENABLED=true' "$hosted_sabotage"; then
   exit 1
 fi
 
+# #6564 — work-item handoff notifications switch: ships OFF (commented hint only,
+# not an active key), stays off on re-run, accepts lowercase `true` when opted in,
+# rejects duplicate lines, and matches the compose api passthrough line.
+grep -Fxq '# MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED=true' "$local_fixture/infra/rust/local.secrets.env"
+if grep -q '^MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED=' "$local_fixture/infra/rust/local.secrets.env"; then
+  echo "fresh env unexpectedly enabled MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED" >&2
+  exit 1
+fi
+grep -Eq '^[[:space:]]*MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED:[[:space:]]*\$\{MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED:-\}[[:space:]]*$' \
+  "$local_fixture/infra/rust/docker-compose.rust.yml"
+handoff_optin_fixture="$(make_fixture handoff-optin)"
+run_generator "$handoff_optin_fixture" "$handoff_optin_fixture/init-output" 49398 --local-build
+handoff_optin_env="$handoff_optin_fixture/infra/rust/local.secrets.env"
+printf 'MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED=true\n' >>"$handoff_optin_env"
+run_generator "$handoff_optin_fixture" "$handoff_optin_fixture/rerun-output" 49398 --local-build
+grep -Fxq 'MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED=true' "$handoff_optin_env"
+printf 'MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED=true\n' >>"$handoff_optin_env"
+if run_generator "$handoff_optin_fixture" "$handoff_optin_fixture/dup-output" 49398 --local-build; then
+  echo "duplicate MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED unexpectedly succeeded" >&2
+  exit 1
+fi
+
 # Reject arithmetic expressions before Bash arithmetic or /dev/tcp sees them.
 port_fixture="$(make_fixture malicious-port)"
 port_marker="$port_fixture/arithmetic-executed"

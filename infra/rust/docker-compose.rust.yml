@@ -333,6 +333,11 @@ services:
       # every /cloud-boxes route answers 404 before any database read. `:-` so existing
       # stacks keep it closed without a new required key.
       MOMO_CLOUD_BOX_ENABLED: ${MOMO_CLOUD_BOX_ENABLED:-}
+      # #6499 · #6564 (ADR-0222 F1 · ADR-0229 D3): work-item departure handoff notifications.
+      # OFF by default; only exact lowercase `true` enables new departure handoff dispatches and
+      # no-admin channel fallback notices. `:-` keeps existing stacks off without a new required
+      # key. Read at start-up.
+      MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED: ${MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED:-}
       # ADR-0110: the ONLY authority for the realtime address handed to clients.
       # No default — a wrong guess silently points every client at nothing.
       MOMO_CENTRIFUGO_WS_URL: ${MOMO_CENTRIFUGO_WS_URL:?set MOMO_CENTRIFUGO_WS_URL}
