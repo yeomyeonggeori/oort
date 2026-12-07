@@ -14,6 +14,7 @@
   "scheduled.list.soon": "まもなく送信します",
   "scheduled.action.rowMenu": "{channelLabel}、{when}の予約メニュー",
   "scheduled.review.when": "{when}に送信予定でした",
+  "scheduled.edit.changeTime": "時刻を変更",
   "scheduled.row.ariaWithPreview": "{channelLabel}、{preview}、{tail}",
   "scheduled.row.ariaNoPreview": "{channelLabel}、{tail}"
 }

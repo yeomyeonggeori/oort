@@ -14,6 +14,7 @@
   "scheduled.list.soon": "即将发送",
   "scheduled.action.rowMenu": "{channelLabel}，{when} 定时消息操作",
   "scheduled.review.when": "原定于 {when} 发送",
+  "scheduled.edit.changeTime": "更改时间",
   "scheduled.row.ariaWithPreview": "{channelLabel}，{preview}，{tail}",
   "scheduled.row.ariaNoPreview": "{channelLabel}，{tail}"
 }

@@ -68,6 +68,48 @@ export const catalog: MessageCatalog = {
       "value": "활동"
     }
   ],
+  "aiHub.cohosted.promptLaterNote": [
+    {
+      "type": 0,
+      "value": "나중에 하려면 AI 화면의 개요나 「모델과 키」에서 연결할 수 있어요."
+    }
+  ],
+  "aiHub.tabs.agents": [
+    {
+      "type": 0,
+      "value": "에이전트"
+    }
+  ],
+  "aiHub.tabs.external": [
+    {
+      "type": 0,
+      "value": "외부 연결"
+    }
+  ],
+  "aiHub.tabs.modelsAndKeys": [
+    {
+      "type": 0,
+      "value": "모델과 키"
+    }
+  ],
+  "aiHub.tabs.myTools": [
+    {
+      "type": 0,
+      "value": "내 도구"
+    }
+  ],
+  "aiHub.tabs.navLabel": [
+    {
+      "type": 0,
+      "value": "AI 구획"
+    }
+  ],
+  "aiHub.tabs.overview": [
+    {
+      "type": 0,
+      "value": "개요"
+    }
+  ],
   "app.shortcutHelp.change": [
     {
       "type": 0,
@@ -26005,6 +26047,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "첨부는 바꿀 수 없어요. 바꾸려면 지우고 다시 예약해 주세요."
+    }
+  ],
+  "scheduled.edit.changeTime": [
+    {
+      "type": 0,
+      "value": "시각 바꾸기"
     }
   ],
   "scheduled.edit.commit": [

@@ -14,6 +14,7 @@
   "scheduled.list.soon": "Se enviará pronto",
   "scheduled.action.rowMenu": "Acciones del mensaje programado, {channelLabel}, {when}",
   "scheduled.review.when": "Estaba programado para enviarse {when}",
+  "scheduled.edit.changeTime": "Cambiar hora",
   "scheduled.row.ariaWithPreview": "{channelLabel}, {preview}, {tail}",
   "scheduled.row.ariaNoPreview": "{channelLabel}, {tail}"
 }

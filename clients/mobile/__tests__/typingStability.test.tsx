@@ -1045,6 +1045,104 @@ describe('두 이름이 넘치면 짧은 이름은 온전히 남고 긴 이름�
       10,
     );
   });
+
+  it('같은 사람들이 사라졌다 다시 설 때 첫 프레임부터 같은 이름 칸 폭으로 선다 — 한두 프레임 튐 0 (#6560)', async () => {
+    releaseMotion?.();
+    releaseMotion = null;
+    releaseMotion = await pinReduceMotion(false);
+
+    const readTranslateY = (): number | null => {
+      const node = screen.queryByTestId('composer-typing-motion', {
+        includeHiddenElements: true,
+      });
+      if (node === null) return null;
+      const motionStyle = flatten(node.props.style);
+      const transforms = motionStyle.transform as {
+        translateY?: number | {_value?: number; __getValue?: () => number};
+      }[];
+      const raw = transforms.find(item => item.translateY !== undefined)?.translateY;
+      if (typeof raw === 'number') return raw;
+      if (typeof raw?.__getValue === 'function') return raw.__getValue();
+      return typeof raw?._value === 'number' ? raw._value : null;
+    };
+
+    const snapshots: {widths: unknown[]; translateY: number | null}[] = [];
+    let watching = false;
+    function WidthProbe(): null {
+      // `useLayoutEffect`는 커밋 직후 · `useEffect` · `onLayout` 재발화 전에 돈다 —
+      // 다시 선 첫 프레임의 이름 칸 폭과 `translateY`를 함께 읽는다.
+      useLayoutEffect(() => {
+        if (!watching) return;
+        const cells = screen.queryAllByTestId('composer-typing-name');
+        snapshots.push({
+          widths: cells.map(cell => flatten(cell.props.style).width),
+          translateY: readTranslateY(),
+        });
+      });
+      return null;
+    }
+
+    const view = render(
+      <>
+        <TypingBar parts={koParts([LONG_NAME, SHORT_NAME])} />
+        <WidthProbe />
+      </>,
+    );
+    layLine(390, [W.long + W.comma, W.space, W.short]);
+    const settled = nameCellWidths() as number[];
+    const room = roomFromRenderedLine(390, [W.space]);
+    expect(settled[1]).toBe(W.short);
+    expect(settled[0]).toBeCloseTo(room - W.short, 10);
+
+    // 줄이 사라진다(`parts = null`).
+    watching = true;
+    view.rerender(
+      <>
+        <TypingBar parts={null} />
+        <WidthProbe />
+      </>,
+    );
+    expect(snapshots[snapshots.length - 1]).toEqual({widths: [], translateY: null});
+
+    // 같은 두 사람이 다시 선다 — `onLayout`을 다시 받기 전 첫 프레임부터 같은 명시 폭이 그대로이고,
+    // 동시에 진입 애니메이션 시작 자리(`translateY = TYPING_BAND_ENTER_OFFSET`)도 유지된다(#6506).
+    view.rerender(
+      <>
+        <TypingBar parts={koParts([LONG_NAME, SHORT_NAME])} />
+        <WidthProbe />
+      </>,
+    );
+    const firstFrame = snapshots[snapshots.length - 1];
+    expect(firstFrame.widths).toHaveLength(2);
+    expect(firstFrame.widths[1]).toBe(W.short);
+    expect(firstFrame.widths[0]).toBeCloseTo(room - W.short, 10);
+    expect(firstFrame.translateY).toBe(TYPING_BAND_ENTER_OFFSET);
+  });
+
+  it('줄이 진 동안 글자 배율이 바뀌면 예전 배율에서 잰 이름 칸 폭을 재사용하지 않는다 (#6560)', () => {
+    const initial = Dimensions.get('window');
+    try {
+      act(() => {
+        Dimensions.set({window: {...initial, fontScale: 1}});
+      });
+      const view = render(<TypingBar parts={koParts([LONG_NAME, SHORT_NAME])} />);
+      layLine(390, [W.long + W.comma, W.space, W.short]);
+      expect(nameCellWidths()[1]).toBe(W.short);
+
+      // 줄이 진 뒤 글자 배율이 1 → 1.3으로 커진다.
+      view.rerender(<TypingBar parts={null} />);
+      act(() => {
+        Dimensions.set({window: {...initial, fontScale: 1.3}});
+      });
+      view.rerender(<TypingBar parts={koParts([LONG_NAME, SHORT_NAME])} />);
+      // 예전 배율의 폭을 쓰지 않고 새 배율 측정을 기다린다.
+      expect(nameCellWidths()).toEqual([undefined, undefined]);
+    } finally {
+      act(() => {
+        Dimensions.set({window: initial});
+      });
+    }
+  });
 });
 
 describe('거울은 보이는 칸과 같은 옷으로 그린다 — 굵기·크기 상한이 다르면 잰 폭이 좁아져 이름이 잘린다 (#5719)', () => {

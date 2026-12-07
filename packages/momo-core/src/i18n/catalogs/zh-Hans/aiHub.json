@@ -1,0 +1,9 @@
+{
+  "aiHub.tabs.navLabel": "AI 分区",
+  "aiHub.tabs.overview": "概览",
+  "aiHub.tabs.agents": "智能体",
+  "aiHub.tabs.modelsAndKeys": "模型与密钥",
+  "aiHub.tabs.external": "外部连接",
+  "aiHub.tabs.myTools": "我的工具",
+  "aiHub.cohosted.promptLaterNote": "如需稍后连接，可在 AI 页面的「概览」或「模型与密钥」中连接。"
+}

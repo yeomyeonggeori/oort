@@ -14,6 +14,7 @@
   "scheduled.list.soon": "Envoi imminent",
   "scheduled.action.rowMenu": "Actions du message programmé, {channelLabel}, {when}",
   "scheduled.review.when": "Envoi prévu {when}",
+  "scheduled.edit.changeTime": "Modifier l'heure",
   "scheduled.row.ariaWithPreview": "{channelLabel}, {preview}, {tail}",
   "scheduled.row.ariaNoPreview": "{channelLabel}, {tail}"
 }

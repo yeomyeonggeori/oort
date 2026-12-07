@@ -4,6 +4,7 @@ import { act, createElement, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+  createRowDialogFocusTarget,
   focusRowStation,
   focusRowStationBySeq,
   scheduleFocusRowStationBySeq,
@@ -13,6 +14,7 @@ import {
   normalizeRow,
   useRowRovingFocus,
 } from "./rowFocus";
+import { restoreDialogOpenerFocus } from "@/design/ui/dialog";
 
 function stubFocusVisible(el: HTMLElement, visible: boolean) {
   const proto = HTMLElement.prototype.matches;
@@ -452,5 +454,56 @@ describe("착지 초점에 이어진 ⋯ 넘겨주기 (#5747)", () => {
 
     expect(focus).toHaveBeenCalledTimes(1);
     expect(focus.mock.calls[0]?.[0]).toBeUndefined();
+  });
+});
+
+describe("createRowDialogFocusTarget", () => {
+  it("우선 단추가 살아 있으면 그 단추로 초점을 돌려준다", () => {
+    const row = document.createElement("article");
+    row.tabIndex = 0;
+    const trigger = document.createElement("button");
+    row.append(trigger);
+    document.body.append(row);
+
+    const target = createRowDialogFocusTarget({ current: trigger }, { current: row });
+    expect(target.isConnected).toBe(true);
+    expect(restoreDialogOpenerFocus(target)).toBe(true);
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("우선 단추가 문서에서 떨어졌으면 살아 있는 메시지 줄로 초점을 돌려준다", () => {
+    const row = document.createElement("article");
+    row.tabIndex = 0;
+    const detachedTrigger = document.createElement("button");
+    document.body.append(row);
+
+    const primaryRef: { current: HTMLButtonElement | null } = { current: detachedTrigger };
+    const target = createRowDialogFocusTarget(primaryRef, { current: row });
+    expect(target.isConnected).toBe(true);
+    expect(restoreDialogOpenerFocus(target)).toBe(true);
+    expect(document.activeElement).toBe(row);
+
+    // ref가 null로 비워진 경우도 동일하게 줄로 돌아간다.
+    row.blur();
+    primaryRef.current = null;
+    expect(restoreDialogOpenerFocus(target)).toBe(true);
+    expect(document.activeElement).toBe(row);
+  });
+
+  it("단추와 줄이 모두 문서에서 떨어졌으면 아무것도 하지 않는다", () => {
+    const detachedRow = document.createElement("article");
+    detachedRow.tabIndex = 0;
+    const detachedTrigger = document.createElement("button");
+    const rowFocus = vi.spyOn(detachedRow, "focus");
+    const triggerFocus = vi.spyOn(detachedTrigger, "focus");
+
+    const target = createRowDialogFocusTarget(
+      { current: detachedTrigger },
+      { current: detachedRow }
+    );
+    expect(target.isConnected).toBe(false);
+    expect(restoreDialogOpenerFocus(target)).toBe(false);
+    expect(triggerFocus).not.toHaveBeenCalled();
+    expect(rowFocus).not.toHaveBeenCalled();
   });
 });

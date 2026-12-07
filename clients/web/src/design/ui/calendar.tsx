@@ -79,6 +79,8 @@ export interface CalendarProps {
   className?: string;
   /** `data-testid` 접두사(`<prefix>-calendar` · `<prefix>-day-YYYY-MM-DD` 등). */
   testIdPrefix?: string;
+  /** 바깥 패널 `data-testid`를 직접 정할 때(생략하면 `<testIdPrefix>-calendar-panel`). */
+  panelTestId?: string;
 }
 
 export const Calendar = React.forwardRef<CalendarHandle, CalendarProps>(
@@ -96,6 +98,7 @@ export const Calendar = React.forwardRef<CalendarHandle, CalendarProps>(
       nextMonthLabel,
       className,
       testIdPrefix,
+      panelTestId,
     },
     ref
   ) => {
@@ -268,7 +271,7 @@ export const Calendar = React.forwardRef<CalendarHandle, CalendarProps>(
       <div
         data-value={value}
         data-invalid={invalid ? "true" : undefined}
-        data-testid={id("calendar-panel")}
+        data-testid={panelTestId ?? id("calendar-panel")}
         className={cn(
           "flex w-fit shrink-0 flex-col gap-2",
           invalid && "rounded-lg border border-danger p-2",
