@@ -88,6 +88,35 @@ pub const GROUP_DM_HOURLY_WINDOW_SECS: u64 = 3600;
 /// Window width of the daily and pair group DM creation caps in seconds (24 hours).
 pub const GROUP_DM_DAILY_WINDOW_SECS: u64 = 86_400;
 
+/// Group DM lifecycle system-line `props.kind` values (ADR-0221 D12).
+///
+/// Single source of truth shared between the writers (`create_group_dm_in_tx`,
+/// `rename_group_dm_in_tx`, and follow-up admission/leave writers) and the DM
+/// push judgment filter (`momo-push/src/judgment.rs`).
+pub const DM_SYSTEM_KIND_GROUP_CREATED: &str = "group_created";
+pub const DM_SYSTEM_KIND_MEMBER_LEFT: &str = "member_left";
+pub const DM_SYSTEM_KIND_RENAMED: &str = "renamed";
+pub const DM_SYSTEM_KIND_AGENT_INVITED: &str = "agent_invited";
+
+/// ADR-0221 group DM lifecycle system-line `props.kind` values that record
+/// outcomes and produce 0 DM push rows (ADR-0221 D12).
+pub const GROUP_DM_SILENT_SYSTEM_KINDS: &[&str] = &[
+    DM_SYSTEM_KIND_GROUP_CREATED,
+    DM_SYSTEM_KIND_MEMBER_LEFT,
+    DM_SYSTEM_KIND_RENAMED,
+    DM_SYSTEM_KIND_AGENT_INVITED,
+];
+
+/// ADR-0217 DM agent membership outcome-line `props.kind` and `props.event`
+/// values shared between `routes::dm_agents` and `momo-push` DM judgment.
+pub const DM_SYSTEM_KIND_AGENT_MEMBERSHIP: &str = "dm_agent_membership";
+pub const DM_AGENT_MEMBERSHIP_EVENT_JOINED: &str = "joined";
+pub const DM_AGENT_MEMBERSHIP_EVENT_REMOVED: &str = "removed";
+pub const DM_AGENT_MEMBERSHIP_SILENT_EVENTS: &[&str] = &[
+    DM_AGENT_MEMBERSHIP_EVENT_JOINED,
+    DM_AGENT_MEMBERSHIP_EVENT_REMOVED,
+];
+
 /// A direct-message channel as the DM surface projects it (Swift `ChannelDTO`
 /// built by `DMRoutes`).
 ///
@@ -1253,7 +1282,7 @@ where
             message_type: MessageType::System,
             body: Some(format!("{creator_name}님이 이 대화를 만들었어요")),
             props: json!({
-                "kind": "group_created",
+                "kind": DM_SYSTEM_KIND_GROUP_CREATED,
                 "actor_member_id": actor_member_id,
             }),
             root_id: None,
@@ -1397,7 +1426,7 @@ pub async fn rename_group_dm_in_tx(
             message_type: MessageType::System,
             body: Some(body),
             props: json!({
-                "kind": "renamed",
+                "kind": DM_SYSTEM_KIND_RENAMED,
                 "actor_member_id": actor_member_id,
                 "old_name": previous_name,
                 "new_name": new_name,
@@ -1684,5 +1713,25 @@ mod tests {
             6,
             "every group DM cap kind must emit a distinct rate_limit.exceeded surface"
         );
+    }
+
+    #[test]
+    fn dm_silent_outcome_system_kinds_match_adr0221_d12_contract() {
+        let kinds: BTreeSet<&str> = GROUP_DM_SILENT_SYSTEM_KINDS.iter().copied().collect();
+        assert_eq!(
+            kinds,
+            BTreeSet::from(["group_created", "member_left", "renamed", "agent_invited"]),
+            "GROUP_DM_SILENT_SYSTEM_KINDS must contain exactly the four ADR-0221 D12 lifecycle kinds"
+        );
+        assert_eq!(kinds.len(), GROUP_DM_SILENT_SYSTEM_KINDS.len());
+
+        assert_eq!(DM_SYSTEM_KIND_AGENT_MEMBERSHIP, "dm_agent_membership");
+        let events: BTreeSet<&str> = DM_AGENT_MEMBERSHIP_SILENT_EVENTS.iter().copied().collect();
+        assert_eq!(
+            events,
+            BTreeSet::from(["joined", "removed"]),
+            "DM_AGENT_MEMBERSHIP_SILENT_EVENTS must contain exactly the two ADR-0217 outcome events"
+        );
+        assert_eq!(events.len(), DM_AGENT_MEMBERSHIP_SILENT_EVENTS.len());
     }
 }

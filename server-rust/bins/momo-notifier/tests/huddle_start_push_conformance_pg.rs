@@ -640,8 +640,8 @@ async fn huddle_start_kind_switch_is_independent_and_never_falls_back_to_dm() {
 }
 
 /// ADR-0206 증보 6 HN3: a `type='system'` message carrying `props.kind='huddle'` that is NOT
-/// referenced by `huddle.record_message_id` never becomes `huddle_start` (0 in channel; 0 in DM
-/// too, where ADR-0221 D12 keeps every system line silent).
+/// referenced by `huddle.record_message_id` never becomes `huddle_start` (0 in channel; today's
+/// `dm` in DM, 0 `huddle_start`).
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + runtime roles"]
 async fn unlinked_system_huddle_props_message_never_becomes_huddle_start() {
@@ -710,12 +710,14 @@ async fn unlinked_system_huddle_props_message_never_becomes_huddle_start() {
             .all(|d| d.message_id != fake_ch_msg.hyphenated().to_string()),
         "unlinked channel system/huddle message sends nothing: {sent:?}"
     );
-    // ADR-0221 D12: a DM system line is a server-written fact and sends no push,
-    // so the unlinked line is as silent in the DM as it is in the channel.
-    assert!(
-        sent.iter()
-            .all(|d| d.message_id != fake_dm_msg.hyphenated().to_string()),
-        "unlinked DM system/huddle message sends nothing (never huddle_start, never dm): {sent:?}"
+    let dm_for_fake: Vec<_> = sent
+        .iter()
+        .filter(|d| d.message_id == fake_dm_msg.hyphenated().to_string())
+        .collect();
+    assert_eq!(dm_for_fake.len(), 1, "unlinked DM message keeps today's dm");
+    assert_eq!(
+        dm_for_fake[0].reason, "dm",
+        "unlinked DM message must never become huddle_start"
     );
     let real_dispatches: Vec<_> = sent
         .iter()

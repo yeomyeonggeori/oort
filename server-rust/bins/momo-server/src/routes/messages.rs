@@ -252,7 +252,7 @@ pub(crate) const SERVER_ONLY_PROPS_KINDS: [&str; 17] = [
     "work_control_approval", // the work-spawn approval card (`work_controls.rs`)
     // Lines the clients and the server's readers tell apart by `kind`.
     momo_messaging::invite_link::PROPS_KIND, // the helper's invite-link message (#4965)
-    "dm_agent_membership",                   // DM admission (`dm_agents.rs`, #4792)
+    momo_messaging::DM_SYSTEM_KIND_AGENT_MEMBERSHIP, // DM admission (`dm_agents.rs`, #4792)
     crate::routes::agent_runs::CANCEL_PROPS_KIND, // 「사람이 실행을 중단했어요」
     "agent_paused",                          // `momo_agent::mention::paused_mention_props`
     "work_session",                          // the session card (`momo_t3::card_props`)
@@ -2548,6 +2548,10 @@ mod tests {
                 Value::from(momo_messaging::huddle::HUDDLE_RECORD_KIND),
             ),
             (
+                "dm agent membership line (#4792)",
+                Value::from(momo_messaging::DM_SYSTEM_KIND_AGENT_MEMBERSHIP),
+            ),
+            (
                 "work session stop notice (#5594)",
                 momo_t3::work_notice::WorkNotice::Failed {
                     session_id: id,
@@ -2587,7 +2591,6 @@ mod tests {
         for (file, kind) in [
             ("a2a.rs", "a2a_blocked"),
             ("run_stall_sweep.rs", "agent_run_timed_out"),
-            ("dm_agents.rs", "dm_agent_membership"),
             ("work_sessions.rs", "work_session_idle"),
             ("work_sessions.rs", "work_session_event"),
             ("work_controls.rs", "work_control_approval"),
@@ -2603,6 +2606,10 @@ mod tests {
                 "{file} writes {kind}, which a client could then write too"
             );
         }
+        assert!(
+            worker("dm_agents.rs").contains("DM_SYSTEM_KIND_AGENT_MEMBERSHIP"),
+            "dm_agents.rs must write its kind through DM_SYSTEM_KIND_AGENT_MEMBERSHIP"
+        );
 
         // No writer today, still trusted by readers: the push sorts it as work and its judgment
         // sends it to `owner_member_id` whatever that person's settings say.

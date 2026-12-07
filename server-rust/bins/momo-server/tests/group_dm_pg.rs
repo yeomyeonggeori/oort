@@ -33,7 +33,8 @@
 //! | `group_dm_pending_admission_rooms_cap_blocks_fourth_and_reopens_when_settled` (#5390 D2 ③·⑥) | drop `check_group_dm_pending_admission_rooms_in_tx` or count rows instead of distinct rooms |
 //! | `group_dm_member_write_budgets_enforce_create_and_rename_with_audit_and_zero_writes` (#5390 D2 ⑤·⑥) | remove `.route_layer(member_write(GroupDmCreate))` or `.route_layer(member_write(GroupDmRename))` from `lib.rs` |
 //! | `dm_list_orders_by_latest_readable_activity_and_caps_at_500_dropping_501st_oldest` (#5390 `DM_LIST_LIMIT`) | revert `list_direct_messages` `ORDER BY` back to `c.created_at DESC` or drop `LIMIT 500` |
-//! | `group_dm_system_lines_and_adr0217_result_lines_push_zero_while_approval_cards_and_approvals_pending_stay_live` (#5390 D12) | remove `AND (SELECT message_type FROM msg) <> 'system'` from `judgment.rs` `dm` arm (system lines push > 0 -> RED), or widen filter to `approval_request` (cards & `approvalsPending` break -> RED) |
+//! | `group_dm_system_lines_and_adr0217_result_lines_push_zero_while_approval_cards_and_approvals_pending_stay_live` (#5390 D12) | remove any kind/event from `GROUP_DM_SILENT_SYSTEM_KINDS`/`DM_AGENT_MEMBERSHIP_SILENT_EVENTS` (that system line pushes > 0 -> RED), widen `dm` filter back to all `system` messages (1:1 agent DM timeout/failure lines drop to 0 -> RED), or widen filter to `approval_request` (cards & `approvalsPending` break -> RED) |
+//! | `group_dm_concurrent_distinct_creates_at_cap_boundary_serialize_under_creator_lock` (#5390 D2 ④) | remove `pg_advisory_xact_lock` in `create_group_dm_in_tx` (both distinct requests commit 201 past cap `n` -> RED) |
 
 mod common;
 
@@ -5261,5 +5262,352 @@ async fn group_dm_system_lines_and_adr0217_result_lines_push_zero_while_approval
     assert!(
         carol_pending_ids.contains(&carol_at_approval_id),
         "carol approvalsPending must include @-mention card: {carol_inbox}"
+    );
+
+    // 5. Positive control (ADR-0221 D12 narrowed filter): in a 1:1 human↔agent DM,
+    //    system lines outside the outcome-only list (run stall timeout and run failure
+    //    with no `props.kind`) keep pushing the asking human on the `dm` arm.
+    let (st_dm1, dm1_body) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/dms"),
+            &alice.token,
+            Some(&json!({"memberId": agent})),
+        )
+        .await;
+    assert!(
+        st_dm1 == 200 || st_dm1 == 201,
+        "open 1:1 agent DM failed ({st_dm1}): {dm1_body}"
+    );
+    let dm_1to1 = uuid_field(&dm1_body, "/channel/id");
+
+    let (timeout_msg_id, failure_msg_id) = with_tenant_tx(&w.app, ws, move |conn| {
+        Box::pin(async move {
+            let question = send_message_in_tx(
+                conn,
+                ws,
+                NewMessage {
+                    channel_id: dm_1to1,
+                    author_member_id: alice.id,
+                    message_type: MessageType::Text,
+                    body: Some("상태를 알려 주세요".into()),
+                    props: json!({}),
+                    root_id: None,
+                    reply_to_id: None,
+                    client_msg_id: None,
+                    run_id: None,
+                    hlc_ts: None,
+                    hlc_count: None,
+                },
+            )
+            .await?;
+
+            let run = create_agent_run_in_tx(
+                conn,
+                ws,
+                NewAgentRun {
+                    channel_id: dm_1to1,
+                    trigger: RunTrigger::Mention {
+                        message_id: question.message.id,
+                        agent_member_id: agent,
+                    },
+                    parent_run_id: None,
+                    max_steps: 4,
+                    depth: 0,
+                    input: json!({"type": "mention"}),
+                },
+            )
+            .await?;
+
+            let timeout_line = send_message_in_tx(
+                conn,
+                ws,
+                NewMessage {
+                    channel_id: dm_1to1,
+                    author_member_id: agent,
+                    message_type: MessageType::System,
+                    body: Some("응답 시간이 지나 실행이 끝났어요".into()),
+                    props: json!({
+                        "kind": "agent_run_timed_out",
+                        "code": "lease_abandoned",
+                        "run_id": run.id.to_string(),
+                        momo_agent::PROP_ANSWERS_MESSAGE_ID: question.message.id.to_string(),
+                    }),
+                    root_id: None,
+                    reply_to_id: None,
+                    client_msg_id: Some(Uuid::new_v5(&run.id, b"agent_run_timed_out")),
+                    run_id: Some(run.id),
+                    hlc_ts: None,
+                    hlc_count: None,
+                },
+            )
+            .await?;
+
+            let failure_line = send_message_in_tx(
+                conn,
+                ws,
+                NewMessage {
+                    channel_id: dm_1to1,
+                    author_member_id: agent,
+                    message_type: MessageType::System,
+                    body: Some("실행 중 오류가 발생했어요".into()),
+                    props: json!({
+                        "run_id": run.id.to_string(),
+                        "outcome": "failed",
+                    }),
+                    root_id: None,
+                    reply_to_id: Some(question.message.id),
+                    client_msg_id: None,
+                    run_id: Some(run.id),
+                    hlc_ts: None,
+                    hlc_count: None,
+                },
+            )
+            .await?;
+
+            Ok((timeout_line.message.id, failure_line.message.id))
+        })
+    })
+    .await
+    .expect("seed 1:1 agent DM timeout and failure system lines");
+
+    let timeout_targets = judge_targets(&mut nconn, ws, timeout_msg_id)
+        .await
+        .expect("judge 1:1 agent DM timeout system line");
+    assert_eq!(
+        timeout_targets.len(),
+        1,
+        "1:1 agent DM timeout system line must push the asking human: {timeout_targets:?}"
+    );
+    assert_eq!(timeout_targets[0].member_id, alice.id);
+    assert_eq!(timeout_targets[0].reason, PushReason::Dm);
+
+    let failure_targets = judge_targets(&mut nconn, ws, failure_msg_id)
+        .await
+        .expect("judge 1:1 agent DM failure system line");
+    assert_eq!(
+        failure_targets.len(),
+        1,
+        "1:1 agent DM failure system line (null props.kind) must push the asking human: {failure_targets:?}"
+    );
+    assert_eq!(failure_targets[0].member_id, alice.id);
+    assert_eq!(failure_targets[0].reason, PushReason::Dm);
+}
+
+// ---------------------------------------------------------------------------
+// 24. #5390 — concurrent distinct creates at cap boundary serialize under creator lock
+// ---------------------------------------------------------------------------
+
+/// ADR-0221 D2 ④ (#5390): at cap `n - 1`, two concurrent distinct `clientRequestId`
+/// creations serialize under the per-creator advisory lock so exactly one returns
+/// `201`, the other returns `429`, and total rooms remain `n`.
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB with group_dm migration + bootstrap_roles.sql"]
+async fn group_dm_concurrent_distinct_creates_at_cap_boundary_serialize_under_creator_lock() {
+    let _guard = test_lock().await;
+    let cap_n: usize = 2;
+    let cfg = RateLimitConfig {
+        group_dm_create_per_member_limit: 50,
+        group_dm_create_per_hour_limit: cap_n as u32,
+        group_dm_create_per_day_limit: 50,
+        group_dm_create_pair_per_day_limit: 50,
+        group_dm_max_pending_admission_rooms: 50,
+        ..RateLimitConfig::default()
+    };
+    let w1 = World::boot_with_rate_limit(true, cfg).await;
+    let ws = w1.workspace("gdm-conc-cap").await;
+    let alice = w1.human(ws, "member", "앨리스").await;
+    let bob = w1.human(ws, "member", "밥").await;
+    let carol = w1.human(ws, "member", "캐롤").await;
+    let dave = w1.human(ws, "member", "데이브").await;
+
+    let path = format!("/v1/workspaces/{ws}/dms/groups");
+
+    // Seed `n - 1` rooms on w1 so the creator sits one slot below the hourly cap.
+    let (st_seed, seed_body) = w1
+        .call_json(
+            Method::POST,
+            &path,
+            &alice.token,
+            Some(&json!({
+                "memberIds": [bob.id, carol.id],
+                "clientRequestId": "conc-seed-1",
+            })),
+        )
+        .await;
+    assert_eq!(st_seed, 201, "seed room must succeed: {seed_body}");
+    assert_eq!(w1.dm_count(ws).await, (cap_n - 1) as i64);
+
+    // Boot a fresh instance with an empty in-process limiter so both concurrent
+    // distinct requests enforce the DB hard cap under the creator advisory lock.
+    let w2 = std::sync::Arc::new(w1.restart_with_rate_limit(true, cfg).await);
+    let req_a_id = format!("conc-distinct-a-{ws}");
+    let req_b_id = format!("conc-distinct-b-{ws}");
+    let gate_key = format!("test-hold-5390:{ws}");
+
+    // Hold request A inside its transaction (after cap check, before commit) via
+    // a dedicated advisory lock so request B genuinely overlaps without fixed sleeps.
+    sqlx::query(
+        "CREATE OR REPLACE FUNCTION public.test_hold_group_dm_create_5390() RETURNS trigger \
+         LANGUAGE plpgsql AS $$ BEGIN \
+           IF NEW.client_request_id = 'conc-distinct-a-' || NEW.workspace_id::text THEN \
+             PERFORM pg_advisory_xact_lock( \
+               hashtextextended('test-hold-5390:' || NEW.workspace_id::text, 0) \
+             ); \
+           END IF; \
+           RETURN NEW; \
+         END $$",
+    )
+    .execute(&w2.su)
+    .await
+    .expect("create hold fn");
+    sqlx::query("DROP TRIGGER IF EXISTS test_hold_group_dm_create_5390_trg ON channel")
+        .execute(&w2.su)
+        .await
+        .expect("drop stale hold trg");
+    sqlx::query(
+        "CREATE TRIGGER test_hold_group_dm_create_5390_trg BEFORE INSERT ON channel \
+         FOR EACH ROW EXECUTE FUNCTION public.test_hold_group_dm_create_5390()",
+    )
+    .execute(&w2.su)
+    .await
+    .expect("create hold trg");
+
+    let mut gate_tx = w2.su.begin().await.expect("begin gate tx");
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))")
+        .bind(&gate_key)
+        .execute(&mut *gate_tx)
+        .await
+        .expect("acquire gate lock");
+    let gate_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *gate_tx)
+        .await
+        .expect("read gate pid");
+
+    let req_a_handle = {
+        let w2 = std::sync::Arc::clone(&w2);
+        let path = path.clone();
+        let token = alice.token.clone();
+        let body = json!({
+            "memberIds": [bob.id, dave.id],
+            "clientRequestId": req_a_id,
+        });
+        tokio::spawn(async move {
+            w2.call_json_with_retry_after(Method::POST, &path, &token, Some(&body))
+                .await
+        })
+    };
+
+    let mut req_a_pid: Option<i32> = None;
+    for _ in 0..500 {
+        req_a_pid = sqlx::query_scalar(
+            "SELECT pid FROM pg_stat_activity \
+              WHERE datname = current_database() \
+                AND wait_event_type = 'Lock' \
+                AND wait_event = 'advisory' \
+                AND $1 = ANY(pg_blocking_pids(pid)) \
+              LIMIT 1",
+        )
+        .bind(gate_pid)
+        .fetch_optional(&w2.su)
+        .await
+        .expect("poll req_a gate wait");
+        if req_a_pid.is_some() || req_a_handle.is_finished() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    let req_b_handle = {
+        let w2 = std::sync::Arc::clone(&w2);
+        let path = path.clone();
+        let token = alice.token.clone();
+        let body = json!({
+            "memberIds": [carol.id, dave.id],
+            "clientRequestId": req_b_id,
+        });
+        tokio::spawn(async move {
+            w2.call_json_with_retry_after(Method::POST, &path, &token, Some(&body))
+                .await
+        })
+    };
+
+    let mut saw_creator_lock_wait = false;
+    if let Some(a_pid) = req_a_pid {
+        for _ in 0..500 {
+            let b_waiting: Option<i32> = sqlx::query_scalar(
+                "SELECT pid FROM pg_stat_activity \
+                  WHERE datname = current_database() \
+                    AND wait_event_type = 'Lock' \
+                    AND wait_event = 'advisory' \
+                    AND $1 = ANY(pg_blocking_pids(pid)) \
+                  LIMIT 1",
+            )
+            .bind(a_pid)
+            .fetch_optional(&w2.su)
+            .await
+            .expect("poll req_b creator lock wait");
+            if b_waiting.is_some() {
+                saw_creator_lock_wait = true;
+                break;
+            }
+            if req_b_handle.is_finished() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
+    gate_tx.rollback().await.expect("release gate tx");
+    let res_a = tokio::time::timeout(Duration::from_secs(30), req_a_handle)
+        .await
+        .expect("req_a timed out")
+        .expect("req_a join");
+    let res_b = tokio::time::timeout(Duration::from_secs(30), req_b_handle)
+        .await
+        .expect("req_b timed out")
+        .expect("req_b join");
+
+    sqlx::query("DROP TRIGGER IF EXISTS test_hold_group_dm_create_5390_trg ON channel")
+        .execute(&w2.su)
+        .await
+        .expect("drop hold trg");
+    sqlx::query("DROP FUNCTION IF EXISTS public.test_hold_group_dm_create_5390()")
+        .execute(&w2.su)
+        .await
+        .expect("drop hold fn");
+
+    assert!(
+        req_a_pid.is_some(),
+        "request A must reach channel INSERT while gate lock is held"
+    );
+    assert!(
+        saw_creator_lock_wait,
+        "second distinct create must wait on the creator advisory lock held by request A: a={res_a:?} b={res_b:?}"
+    );
+
+    let mut statuses = vec![res_a.0, res_b.0];
+    statuses.sort_unstable();
+    assert_eq!(
+        statuses,
+        vec![201, 429],
+        "at cap n-1, exactly one distinct concurrent create must return 201 and the other 429: a={res_a:?} b={res_b:?}"
+    );
+    assert_eq!(
+        w2.dm_count(ws).await,
+        cap_n as i64,
+        "room count must stay at cap n={cap_n}"
+    );
+
+    let (rejected_status, retry_after, rejected_body) = if res_a.0 == 429 { res_a } else { res_b };
+    assert_eq!(rejected_status, 429);
+    assert_eq!(
+        rejected_body,
+        json!({"error": {"message": "rate limit exceeded"}})
+    );
+    let retry_after = retry_after.expect("concurrent 429 must carry Retry-After");
+    assert!(
+        (1..=3600).contains(&retry_after),
+        "Retry-After={retry_after}"
     );
 }

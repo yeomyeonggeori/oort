@@ -15541,8 +15541,11 @@ paths:
         creator advisory lock; `RATE_LIMIT_GROUP_DM_CREATE_PER_DAY` default 60 + DB 24-hour
         backstop), per-(creator, recipient) 24-hour pair cap
         (`RATE_LIMIT_GROUP_DM_CREATE_PAIR_PER_DAY` default 5), and concurrent pending-admission
-        rooms cap (`RATE_LIMIT_GROUP_DM_MAX_PENDING_ADMISSION_ROOMS` default 3). Exceeding any
-        cap answers `429` with `Retry-After` and records a `rate_limit.exceeded` audit row.
+        rooms cap (`RATE_LIMIT_GROUP_DM_MAX_PENDING_ADMISSION_ROOMS` default 3). Replays with
+        the same `clientRequestId` still spend the per-member write budget
+        (`RATE_LIMIT_GROUP_DM_CREATE_PER_MEMBER`), while consuming no additional creation-cap
+        budget. Exceeding any cap answers `429` with `Retry-After` and records a
+        `rate_limit.exceeded` audit row.
       security:
         - bearerAuth: []
       parameters:

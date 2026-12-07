@@ -300,7 +300,10 @@ use std::collections::HashMap;
 use momo_agent::actions::{decision_mode, DecisionMode};
 use momo_agent::PROP_ANSWERS_MESSAGE_ID;
 use momo_db::DbError;
-use momo_messaging::{NotificationKind, STREAM_PROPS_KEY};
+use momo_messaging::{
+    NotificationKind, DM_AGENT_MEMBERSHIP_SILENT_EVENTS, DM_SYSTEM_KIND_AGENT_MEMBERSHIP,
+    GROUP_DM_SILENT_SYSTEM_KINDS, STREAM_PROPS_KEY,
+};
 use serde_json::Value;
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
@@ -454,6 +457,7 @@ async fn judge_targets_for_source(
                   m.type::text AS message_type, \
                   COALESCE(m.props->'mention_member_ids', '[]'::jsonb) AS mention_ids, \
                   m.props->>'kind' AS props_kind, \
+                  m.props->>'event' AS props_event, \
                   COALESCE(m.props->'announce' = 'true'::jsonb, false) AS announce, \
                   m.props#>>'{result,status}' AS result_status, \
                   m.props->>'owner_member_id' AS owner_member_id, \
@@ -736,7 +740,16 @@ async fn judge_targets_for_source(
                               THEN 'mentionAgent' ELSE 'mentionHuman' END \
                     WHEN (SELECT channel_kind FROM msg) = 'dm' THEN \
                       CASE WHEN nr0.kinds->'dm'->'phone' IS DISTINCT FROM 'false'::jsonb \
-                            AND (SELECT message_type FROM msg) <> 'system' \
+                            AND NOT ( \
+                              (SELECT message_type FROM msg) = 'system' \
+                              AND ( \
+                                COALESCE((SELECT props_kind FROM msg) = ANY($10::text[]), false) \
+                                OR ( \
+                                  (SELECT props_kind FROM msg) IS NOT DISTINCT FROM $11::text \
+                                  AND COALESCE((SELECT props_event FROM msg) = ANY($12::text[]), false) \
+                                ) \
+                              ) \
+                            ) \
                             AND NOT ( \
                               (SELECT is_group_dm FROM msg) \
                               AND (SELECT last_readable_seq FROM msg) = 0 \
@@ -885,6 +898,9 @@ async fn judge_targets_for_source(
     .bind(approval_settled)
     .bind(channel_id)
     .bind(WORK_PERMISSION_PUSH_WINDOW_SECS)
+    .bind(GROUP_DM_SILENT_SYSTEM_KINDS)
+    .bind(DM_SYSTEM_KIND_AGENT_MEMBERSHIP)
+    .bind(DM_AGENT_MEMBERSHIP_SILENT_EVENTS)
     .fetch_all(&mut *conn)
     .await?;
 
@@ -1195,12 +1211,14 @@ mod tests {
         assert_eq!(named, expected);
     }
 
-    /// ADR-0221 D12 (#5390): the `dm` push arm filters `message_type = 'system'` so
-    /// group DM lifecycle lines (`group_created`, `member_left`, `renamed`, `agent_invited`)
-    /// and ADR-0217 result lines (`dm_agent_membership` `joined`/`removed`) produce 0 push rows,
-    /// while `approval_request` stays on its own arm above `dm` and is never filtered out.
+    /// ADR-0221 D12 (#5390): the `dm` push arm suppresses only the outcome system
+    /// lines named by the shared `momo_messaging` constants (`group_created`,
+    /// `member_left`, `renamed`, `agent_invited`, and `dm_agent_membership` with
+    /// `joined`/`removed`), keeping other DM system lines (such as 1:1 agent run
+    /// timeout/failure lines) on the `dm` arm and keeping `approval_request` ahead.
     #[test]
-    fn dm_push_arm_filters_only_system_messages_and_keeps_approval_request_arm_ahead() {
+    fn dm_push_arm_filters_only_outcome_system_kinds_and_keeps_approval_request_arm_ahead() {
+        const SOURCE: &str = include_str!("judgment.rs");
         let sql = statement();
         let approval_pos = sql
             .find("WHEN (SELECT message_type FROM msg) = 'approval_request'")
@@ -1215,12 +1233,34 @@ mod tests {
         let dm_end = dm_pos + sql[dm_pos..].find("THEN 'dm' END").expect("dm arm end");
         let dm_arm = &sql[dm_pos..dm_end];
         assert!(
-            dm_arm.contains("(SELECT message_type FROM msg) <> 'system'"),
-            "dm arm must exclude message_type = 'system' (ADR-0221 D12): {dm_arm}"
+            !dm_arm.contains("(SELECT message_type FROM msg) <> 'system'"),
+            "dm arm must not blanket-exclude all system messages: {dm_arm}"
+        );
+        assert!(
+            dm_arm.contains("COALESCE((SELECT props_kind FROM msg) = ANY($10::text[]), false)"),
+            "dm arm must suppress only the shared group DM lifecycle kinds ($10): {dm_arm}"
+        );
+        assert!(
+            dm_arm.contains("(SELECT props_kind FROM msg) IS NOT DISTINCT FROM $11::text")
+                && dm_arm
+                    .contains("COALESCE((SELECT props_event FROM msg) = ANY($12::text[]), false)"),
+            "dm arm must suppress only the shared dm_agent_membership outcome events ($11/$12): {dm_arm}"
         );
         assert!(
             !dm_arm.contains("approval_request"),
             "dm arm must not broaden the filter to approval_request: {dm_arm}"
         );
+        assert!(
+            SOURCE.contains(".bind(GROUP_DM_SILENT_SYSTEM_KINDS)")
+                && SOURCE.contains(".bind(DM_SYSTEM_KIND_AGENT_MEMBERSHIP)")
+                && SOURCE.contains(".bind(DM_AGENT_MEMBERSHIP_SILENT_EVENTS)"),
+            "judgment statement must bind the shared silent-system-line constants directly"
+        );
+        assert_eq!(
+            GROUP_DM_SILENT_SYSTEM_KINDS,
+            &["group_created", "member_left", "renamed", "agent_invited"]
+        );
+        assert_eq!(DM_SYSTEM_KIND_AGENT_MEMBERSHIP, "dm_agent_membership");
+        assert_eq!(DM_AGENT_MEMBERSHIP_SILENT_EVENTS, &["joined", "removed"]);
     }
 }
