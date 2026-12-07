@@ -6030,10 +6030,18 @@ async fn a_work_request_open_suggestion_is_a_card_and_moves_no_server_state() {
 ///   workspace, a deleted message's attachment from either the requester or the agent, a missing
 ///   id, a non-image or disallowed image MIME such as `application/pdf` / `image/svg+xml`, an
 ///   oversized image above `WALLPAPER_ATTACHMENT_MAX_BYTES`, and a pending upload) is refused with
-///   the **same** `InvalidArguments` (`-32602` hosted / `invalid_arguments` worker) and zero cards.
-///   Dropping the author, channel, workspace, deleted-message, MIME, or size filter in
-///   `wallpaper_attachment_allowed_in_tx` / `find_requester_attachment_for_in_tx` turns the
-///   corresponding case red on both doors (#6455, #6481, #6543).
+///   the **exact same** character-for-character `InvalidArguments` response body on each door
+///   (`-32602` hosted minus the caller-chosen JSON-RPC `id`, and exact `w_res.output` worker) and
+///   zero cards, preventing any existence oracle via response differences (#6570).
+/// * Dropping the author (`bystander_image`), channel (`other_channel_image`), deleted-message
+///   (`deleted_requester_message_image` / `deleted_agent_message_image`), MIME (`non_image_pdf` /
+///   `disallowed_image_svg`), size (`oversized_image`), or upload-status (`pending_upload`) filter
+///   in `find_requester_attachment_for_in_tx` turns its corresponding case red on both doors.
+///   `other_workspace_image` verifies cross-tenant **defense in depth**: because channel and
+///   member UUIDs are workspace-scoped, another workspace's completed live image is blocked
+///   jointly by PostgreSQL RLS on the hosted (`momo_app`) door and by the explicit
+///   `a.workspace_id = $1`, `a.channel_id = $3`, and `m.author_member_id = $4` predicates on both
+///   doors (dropping `a.workspace_id = $1` alone does not isolate it) (#6455, #6481, #6543, #6570).
 /// * Both doors produce identical normalization (`#AABBCC` → `#aabbcc`) and identical refusal
 ///   (button radius `25`), and write one message only (0 approval rows, 0 audit rows, run status
 ///   unchanged).
@@ -6171,8 +6179,10 @@ async fn appearance_card_suggest_validates_attachment_provenance_and_doors_agree
     )
     .await;
 
-    // #6543: completed live image in another workspace — must be refused on both hosted (RLS)
-    // and worker (BYPASSRLS + explicit workspace_id predicate) doors.
+    // #6543, #6570: completed live image in another workspace — cross-tenant defense-in-depth
+    // negative control. Because channel and member UUIDs are workspace-scoped, this attachment is
+    // blocked jointly by PostgreSQL RLS on hosted (`momo_app`) and by `a.workspace_id = $1`,
+    // `a.channel_id = $3`, and `m.author_member_id = $4` on both hosted and worker (BYPASSRLS).
     let other_workspace = seed(&su).await;
     let other_workspace_msg = seed_message_4385(
         &su,
@@ -6311,6 +6321,17 @@ async fn appearance_card_suggest_validates_attachment_provenance_and_doors_agree
     };
 
     // ---- Negative controls: every disallowed attachment source gets identical InvalidArguments --
+    let hosted_body_without_id = |response: &Value, label: &str| -> String {
+        let mut normalized = response.clone();
+        let object = normalized
+            .as_object_mut()
+            .unwrap_or_else(|| panic!("hosted {label}: JSON-RPC object expected: {response}"));
+        assert!(
+            object.remove("id").is_some(),
+            "hosted {label}: JSON-RPC response must carry request id: {response}"
+        );
+        normalized.to_string()
+    };
     let missing_id = Uuid::new_v4();
     let refused_attachments = [
         ("bystander_image", bystander_img),
@@ -6324,6 +6345,10 @@ async fn appearance_card_suggest_validates_attachment_provenance_and_doors_agree
         ("oversized_image", requester_oversized),
         ("pending_upload", requester_pending),
     ];
+    let mut hosted_refusal_bodies: Vec<(&str, String)> =
+        Vec::with_capacity(refused_attachments.len());
+    let mut worker_refusal_outputs: Vec<(&str, String)> =
+        Vec::with_capacity(refused_attachments.len());
     for (case_name, bad_id) in refused_attachments {
         let wall = format!("attachment:{bad_id}");
         let (status, refused) = call(
@@ -6342,6 +6367,7 @@ async fn appearance_card_suggest_validates_attachment_provenance_and_doors_agree
         .await;
         assert_eq!(status, 400, "hosted {case_name}: {refused}");
         assert_eq!(error_code(&refused), -32602, "hosted {case_name}");
+        hosted_refusal_bodies.push((case_name, hosted_body_without_id(&refused, case_name)));
 
         let w_res = momo_agent_worker::tool_exec::execute(
             &worker,
@@ -6364,6 +6390,39 @@ async fn appearance_card_suggest_validates_attachment_provenance_and_doors_agree
             "worker {case_name}: {}",
             w_res.output
         );
+        worker_refusal_outputs.push((case_name, w_res.output));
+    }
+    // #6570: all 10 attachment negative controls must produce character-for-character identical
+    // response bodies on both doors so a caller cannot infer existence or failure reason.
+    assert_eq!(hosted_refusal_bodies.len(), 10);
+    assert_eq!(worker_refusal_outputs.len(), 10);
+    let expected_hosted_body =
+        json!({"jsonrpc": "2.0", "error": {"code": -32602, "message": "invalid tool arguments"}})
+            .to_string();
+    let expected_worker_output = momo_agent::card_suggest::suggestion_refusal_output(
+        momo_agent::SuggestionRefusal::InvalidArguments,
+    );
+    for (case_name, body) in &hosted_refusal_bodies {
+        assert_eq!(
+            body, &hosted_refusal_bodies[0].1,
+            "hosted {case_name} response body differed from {}",
+            hosted_refusal_bodies[0].0
+        );
+        assert_eq!(
+            body, &expected_hosted_body,
+            "hosted {case_name} carried unexpected error body"
+        );
+    }
+    for (case_name, output) in &worker_refusal_outputs {
+        assert_eq!(
+            output, &worker_refusal_outputs[0].1,
+            "worker {case_name} output differed from {}",
+            worker_refusal_outputs[0].0
+        );
+        assert_eq!(
+            output, &expected_worker_output,
+            "worker {case_name} carried unexpected refusal output"
+        );
     }
 
     // ---- Radius 25 refused on both doors -------------------------------------------------------
@@ -6383,6 +6442,11 @@ async fn appearance_card_suggest_validates_attachment_provenance_and_doors_agree
     .await;
     assert_eq!(status, 400, "{refused_radius}");
     assert_eq!(error_code(&refused_radius), -32602);
+    assert_eq!(
+        hosted_body_without_id(&refused_radius, "radius_25"),
+        hosted_refusal_bodies[0].1,
+        "attachment provenance refusals must be indistinguishable from plain invalid arguments"
+    );
     let w_radius = momo_agent_worker::tool_exec::execute(
         &worker,
         &worker_ctx,
@@ -6400,6 +6464,10 @@ async fn appearance_card_suggest_validates_attachment_provenance_and_doors_agree
     .expect("worker answers");
     assert!(w_radius.is_error);
     assert!(w_radius.output.contains("invalid_arguments"));
+    assert_eq!(
+        w_radius.output, worker_refusal_outputs[0].1,
+        "worker attachment provenance refusals must match plain invalid arguments verbatim"
+    );
     assert!(
         suggestion_rows_2947(&su, fixture.workspace)
             .await

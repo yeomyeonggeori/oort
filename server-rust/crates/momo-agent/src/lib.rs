@@ -225,7 +225,7 @@ pub use approval::{
 pub use card_suggest::{
     suggestable_command, suggestable_command_ids, suggestion_requester_in_tx, validate_suggestion,
     SuggestableCommand, SuggestionRefusal, SuggestionRequester, ValidatedSuggestion,
-    COMMAND_AI_CONNECT, COMMAND_SUGGEST_PROPS_KEY, SUGGESTABLE_COMMANDS,
+    COMMAND_AI_CONNECT, SUGGESTABLE_COMMANDS,
 };
 pub use classification::{
     active_co_managing_owner_in_tx, authorize_agent_registration, classify_legacy_agent_row,
