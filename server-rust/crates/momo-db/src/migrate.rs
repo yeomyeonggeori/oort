@@ -920,12 +920,16 @@ mod tests {
     /// the count of existing DMs over the cap is logged via `RAISE NOTICE` only.
     /// 204 is #6456's model vault envelope (ADR-0228 D4): additive envelope columns on the three provider link tables with CHECKs that keep legacy and new-format secrets apart. No new tenant table or RLS policy change.
     /// 205 is #6470's agent classification backfill (ADR-0229 D1-2, ADR-0198 증보 3 D8): additive classification columns on `agent` and an idempotent backfill that leaves rows without evidence pending; counts are logged via `RAISE NOTICE` only.
+    /// 206 (#6499, ADR-0222 addendum · ADR-0229) adds the work-item handoff tables (pending handoff per
+    /// open work item, held question cards) under workspace RLS FORCE.
+    /// 207 (#6504, ADR-0196 addendum) adds the topic-read decision layer: SECURITY DEFINER functions only
+    /// (owner-only cores plus two momo_app entry points and two worker entry points). No new tenant table.
     #[test]
-    fn discovers_contiguous_migrations_001_to_205() {
+    fn discovers_contiguous_migrations_001_to_207() {
         let dir = default_migrations_dir();
         let migrations = discover_migrations(&dir).expect("migrations directory readable");
 
-        let expected: Vec<i64> = (1..=205).collect();
+        let expected: Vec<i64> = (1..=207).collect();
         let found: Vec<i64> = migrations
             .iter()
             .map(|migration| migration.version)
@@ -933,7 +937,7 @@ mod tests {
         assert_eq!(
             found,
             expected,
-            "expected contiguous 001..=205 under {}",
+            "expected contiguous 001..=207 under {}",
             dir.display()
         );
         assert!(migrations.first().unwrap().name.starts_with("001_init"));
@@ -941,7 +945,7 @@ mod tests {
             .last()
             .unwrap()
             .name
-            .starts_with("205_agent_classification"));
+            .starts_with("207_mem_topic_read"));
     }
 
     #[test]

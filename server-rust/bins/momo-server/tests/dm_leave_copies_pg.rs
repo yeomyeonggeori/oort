@@ -1138,6 +1138,14 @@ const COPY_TABLES: &[(&str, &str)] = &[
         "ref_message_id holds a message id only; merged event read LEFT JOINs message so below-floor and deleted refs are cleared",
     ),
     (
+        "work_item_handoff",
+        "fallback_message_id holds a title-free system notice message id only; no human DM message body is copied or served through this table (#6499)",
+    ),
+    (
+        "work_item_held_question",
+        "request_message_id points to the approval_request card message sent in the home channel after reassignment; reads go through message under the room policy (#6499)",
+    ),
+    (
         "work_session",
         "work sessions; the session's thread is messages",
     ),
@@ -1171,14 +1179,18 @@ const MESSAGE_FUNCTIONS: &[(&str, &str)] = &[
     ("mem_digest_evidence_ok", "team memory"),
     ("mem_digest_live", "team memory"),
     ("mem_edit_item", "team memory"),
+    ("mem_item_audience_ok", "team memory"),
     ("mem_item_guest_authored", "team memory"),
     ("mem_item_live", "team memory"),
     ("mem_item_readable_by", "team memory"),
     ("mem_proposal_evidence_ok", "team memory"),
     ("mem_propose_item", "team memory"),
+    ("mem_read_topic_evidence_core", "team memory"),
+    ("mem_read_topics_core", "team memory"),
     ("mem_serve_candidates", "team memory"),
     ("mem_serve_gate", "team memory"),
     ("mem_serve_requester", "team memory"),
+    ("mem_topic_item_visible", "team memory"),
 ];
 
 #[tokio::test]

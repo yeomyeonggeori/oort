@@ -276,6 +276,11 @@ pub struct AppState {
     /// references across projections, realtime frames, history/replies reads, and batch resolve
     /// (every requested id gets an empty list), while origin recording and audit rows continue.
     pub message_refs_enabled: bool,
+    /// ADR-0229 D3 (#6499) — the operator's switch for work-item departure handoff notifications
+    /// (`MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED`, **off by default**). While off, new
+    /// workspace leaves/removals dispatch 0 handoff notifications or channel notices, while any
+    /// previously created pending handoffs remain readable and reassignable.
+    pub work_item_handoff_notifications_enabled: bool,
     /// ADR-0229 D3 · R19 (#6457) — the operator's switch for channel archive and unarchive
     /// (`MOMO_CHANNEL_ARCHIVE_ENABLED`, default **off**). Off answers 404 before any DB access
     /// while preserving already-archived channels and last-member-leave auto-archive.
@@ -285,6 +290,12 @@ pub struct AppState {
     /// (`MOMO_GROUP_DM_ENABLED=true` opens it); off, neither route is mounted and both answer
     /// the same 404 as an unknown path. Stays off in production until rate limits land (server-1b).
     pub group_dm_enabled: bool,
+    /// ADR-0196 증보 2026-12-02 「끄기와 복구」 (#6504 기1) — the operator's switch for human
+    /// memory topic reading (`GET …/channels/{ch}/memory/topics`, `GET …/memory/topics`,
+    /// `GET …/memory/topics/{id}`, `GET …/memory/topics/{id}/evidence`). **Off** by default, read
+    /// once at start-up (`MEMORY_TOPIC_READ_ENABLED=true` opens it); off, none of the four routes
+    /// are mounted and all answer the same 404 as an unknown path.
+    pub memory_topic_read_enabled: bool,
     /// Set by [`scheduler::start`] when the tick **refused** its database role (a superuser or
     /// BYPASSRLS pool). The scheduled-message routes then answer 503 `scheduler_disabled` like an
     /// operator's off switch: a server that will not send a schedule must not accept one
@@ -475,8 +486,10 @@ impl AppState {
             login_by_workspace_name: true,
             attachment_list_enabled: true,
             message_refs_enabled: true,
+            work_item_handoff_notifications_enabled: false,
             channel_archive_enabled: false,
             group_dm_enabled: false,
+            memory_topic_read_enabled: false,
             scheduler_blocked: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             attachment_reclaim_touched: Arc::new(attachment_reclaim::TouchedWorkspaces::default()),
             status_reaction_touched: Arc::new(
@@ -897,6 +910,12 @@ impl AppState {
         self
     }
 
+    /// Set the work-item departure handoff notification switch (ADR-0229 D3, #6499). Default: off.
+    pub fn with_work_item_handoff_notifications_enabled(mut self, enabled: bool) -> Self {
+        self.work_item_handoff_notifications_enabled = enabled;
+        self
+    }
+
     /// Set the channel archive / unarchive switch (ADR-0229 D3 · R19). Default: off.
     pub fn with_channel_archive_enabled(mut self, enabled: bool) -> Self {
         self.channel_archive_enabled = enabled;
@@ -906,6 +925,12 @@ impl AppState {
     /// Set the group DM creation and rename switch (ADR-0221, #6454). Default: off.
     pub fn with_group_dm_enabled(mut self, enabled: bool) -> Self {
         self.group_dm_enabled = enabled;
+        self
+    }
+
+    /// Set the human memory topic read switch (ADR-0196 증보 기1, #6504). Default: off.
+    pub fn with_memory_topic_read_enabled(mut self, enabled: bool) -> Self {
+        self.memory_topic_read_enabled = enabled;
         self
     }
 
@@ -2181,6 +2206,16 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/work-items/{number}/events",
             get(routes::work_item_events::list_events).post(routes::work_item_events::append_event),
         )
+        // #6499 (ADR-0222 증보 F1 · ADR-0229 R61·R62·R71) — 담당자가 공간을 떠난 열린 일감의 인계 대기와
+        // 홈 채널 관리자 개별 알림 읽기(사람 앱 세션만, 열 때마다 홈 채널 멤버십 재확인).
+        .route(
+            "/v1/workspaces/{ws}/work-item-handoffs",
+            get(routes::work_item_handoffs::list_handoffs),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-item-handoffs/notifications",
+            get(routes::work_item_handoffs::list_notifications),
+        )
         // #3505 (ADR-0197 M2) — 런너 등록·회전·폐기. 인스턴스 운영자만(D2 역할 분리). 런너가 쓰는
         // claim/complete/boxes 는 이 라우터가 아니라 아래 공개 라우터에 있다(런너 자격 하나만 받는다).
         .route(
@@ -2577,6 +2612,31 @@ pub fn build_app(state: AppState) -> Router {
     } else {
         protected
     };
+    // ADR-0196 증보 2026-12-02 기1 (#6504) — human memory topic reads (name, count, summary,
+    // evidence judged in DB first). Human-only twice over (absent from `required_agent_scope`,
+    // `work_host_auth`, and dev-token allow-lists; `require_human` runs inside each handler).
+    // Mounted only while `MEMORY_TOPIC_READ_ENABLED=true` (default off).
+    let protected = if state.memory_topic_read_enabled {
+        protected
+            .route(
+                "/v1/workspaces/{ws}/channels/{ch}/memory/topics",
+                get(routes::memory::list_channel_topics),
+            )
+            .route(
+                "/v1/workspaces/{ws}/memory/topics",
+                get(routes::memory::list_workspace_topics),
+            )
+            .route(
+                "/v1/workspaces/{ws}/memory/topics/{id}",
+                get(routes::memory::get_topic),
+            )
+            .route(
+                "/v1/workspaces/{ws}/memory/topics/{id}/evidence",
+                get(routes::memory::get_topic_evidence),
+            )
+    } else {
+        protected
+    };
     let protected = protected.route_layer(axum::middleware::from_fn_with_state(
         state.clone(),
         auth::require_principal,
@@ -2925,8 +2985,16 @@ mod tests {
             !state.group_dm_enabled,
             "group DM routes must default off until server-1b rate limits land"
         );
+        assert!(
+            !state.memory_topic_read_enabled,
+            "memory topic read routes must default off (ADR-0196 증보)"
+        );
         let _router_off = build_app(state.clone());
-        let _router_on = build_app(state.with_group_dm_enabled(true));
+        let _router_on = build_app(
+            state
+                .with_group_dm_enabled(true)
+                .with_memory_topic_read_enabled(true),
+        );
     }
 
     /// #6117: the worker-facing answer is the api's exact runtime value. Changing the shared table or

@@ -115,6 +115,8 @@ DECLARE
     'mem_serve_items(uuid, integer, integer)',
     'mem_serve_query(uuid)',
     'mem_serve_requester(uuid)',
+    'mem_serve_topic_evidence(uuid, uuid, uuid, uuid, boolean)',
+    'mem_serve_topics(uuid, integer, boolean)',
     'mem_serving_of(uuid)',
     'mem_serving_record_of(uuid)',
     'mem_set_item_embedding(uuid, text, text)',
@@ -406,6 +408,22 @@ BEGIN
     'mem_forget_item(uuid)', 'mem_item_evidence_ok(uuid)', 'mem_proposal_evidence_ok(uuid)',
     'mem_reject_proposal(uuid)', 'mem_revert_consolidation(uuid)',
     'mem_search_items(text,integer,uuid,text)', 'mem_topic_summary_ok(uuid)'
+  ] LOOP
+    IF to_regprocedure('public.' || f) IS NOT NULL THEN
+      EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM PUBLIC', f);
+      EXECUTE format('GRANT EXECUTE ON FUNCTION public.%s TO momo_app', f);
+    END IF;
+  END LOOP;
+END $$;
+
+-- #6504 (기1): the topic-read API entry points are executable by momo_app only, not PUBLIC.
+-- The migration can run before the runtime roles exist, so reassert the grant here.
+DO $$
+DECLARE f text;
+BEGIN
+  FOREACH f IN ARRAY ARRAY[
+    'mem_read_topics(uuid,uuid,timestamptz,uuid,integer)',
+    'mem_read_topic_evidence(uuid,uuid,uuid)'
   ] LOOP
     IF to_regprocedure('public.' || f) IS NOT NULL THEN
       EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM PUBLIC', f);
@@ -1397,5 +1415,41 @@ BEGIN
   END IF;
 END $$;
 -- END work-item-event-lockdown
+
+-- BEGIN work-item-handoff-lockdown (#6499; ADR-0222 F1 · ADR-0229 R61·R62·R71). Identical in
+-- the work_item_handoff migration, infra/rust/sql/bootstrap_roles.sql and
+-- infra/rust/sql/bootstrap_runtime_roles.sql. Only the api (momo_app) reads, creates and updates
+-- these three tables (SELECT, INSERT, UPDATE — no DELETE: handoff history is preserved). All other
+-- runtime roles (including BYPASSRLS roles and SET ROLE targets) hold no privileges.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['work_item_handoff', 'work_item_handoff_notification', 'work_item_held_question'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END work-item-handoff-lockdown
 
 COMMIT;

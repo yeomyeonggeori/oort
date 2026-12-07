@@ -1656,15 +1656,13 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
         .await?
         {
             Ok(status) => status,
-            Err(code) => {
-                return Ok(Ok(refusal(
+            Err(reason) => {
+                return Ok(Ok(dm_admission_refusal(
                     approval.id,
                     input.member_id,
-                    code,
-                    "only the named DM participant may decide an unchanged request",
-                    StatusCode::FORBIDDEN,
+                    reason,
                     now,
-                )))
+                )));
             }
         };
         let decided_by = (status != "expired").then_some(input.member_id);
@@ -1950,6 +1948,25 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
         return role_required_refusal(conn, &approval, &input, now, Some(RequiredRole::Admin))
             .await;
     }
+    // ADR-0222 D4 · F1.5 (#6499): a work-item question card belongs solely to its designated
+    // non-guest human recipient (`action.pins.target`) on both approve and reject halves.
+    if approval.action_type == momo_agent::ACTION_TYPE_QUESTION {
+        let recipient = momo_agent::pinned_target_member(&approval.payload);
+        let caller_role =
+            momo_auth::active_workspace_role(conn, input.workspace_id, input.member_id).await?;
+        let allowed = recipient == Some(input.member_id)
+            && caller_role.is_some_and(|role| role != momo_auth::WorkspaceRole::Guest);
+        if !allowed {
+            return Ok(Ok(refusal(
+                approval.id,
+                input.member_id,
+                "forbidden",
+                "only the question card's recipient can answer it",
+                StatusCode::FORBIDDEN,
+                now,
+            )));
+        }
+    }
     // A rejected proposal's staged avatar image dies with it (the 24-hour sweep on
     // the next avatar proposal is the backstop for the arms that never get here,
     // such as a run cancelled by a person).
@@ -2059,6 +2076,9 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
         .await
         .map_err(control_failure)?
         .ok_or_else(|| protocol_error("linked work control is not pending approval"))?;
+    } else if approval.action_type == momo_agent::ACTION_TYPE_QUESTION {
+        // ADR-0222 D4: answering a question card never executes an action or satisfies an
+        // approval gate; no workspace action or tool resume job is dispatched here.
     } else if input.approve {
         approve_run(
             conn,
@@ -6155,6 +6175,40 @@ fn protocol_error(message: &str) -> momo_db::DbError {
 /// envelope, and that is kept: the mobile client decodes one shape for every
 /// outcome of a tap, so a 409 renders "이미 처리된 요청입니다" instead of falling
 /// into a generic error path.
+fn dm_admission_refusal(
+    approval_id: Uuid,
+    member_id: Uuid,
+    reason: super::dm_agents::VoteRefusal,
+    now: chrono::DateTime<Utc>,
+) -> Decision {
+    match reason {
+        super::dm_agents::VoteRefusal::Forbidden => refusal(
+            approval_id,
+            member_id,
+            "forbidden",
+            "only the named DM participant may decide an unchanged request",
+            StatusCode::FORBIDDEN,
+            now,
+        ),
+        super::dm_agents::VoteRefusal::Invalid => refusal(
+            approval_id,
+            member_id,
+            "args_invalid",
+            "only the named DM participant may decide an unchanged request",
+            StatusCode::FORBIDDEN,
+            now,
+        ),
+        super::dm_agents::VoteRefusal::MemberCap => refusal(
+            approval_id,
+            member_id,
+            "action_args_invalid",
+            "direct message active member limit reached (max 10)",
+            StatusCode::CONFLICT,
+            now,
+        ),
+    }
+}
+
 fn refusal(
     approval_id: Uuid,
     member_id: Uuid,
@@ -6954,5 +7008,44 @@ mod tests {
             ChoiceCard::Other,
             "the id on an approval that is not a workspace action is nothing"
         );
+    }
+
+    /// #6485 Acceptance #3: hitting the 10-member DM cap at agent admission maps
+    /// to a defined 409 `action_args_invalid` receipt (0 writes), while
+    /// authorization/stale-request refusals keep their existing 403 receipts.
+    #[test]
+    fn dm_admission_refusal_maps_member_cap_to_409_and_keeps_403_others() {
+        use crate::routes::dm_agents::VoteRefusal;
+
+        let approval_id = Uuid::from_u128(0x0064_8501);
+        let member_id = Uuid::from_u128(0x0064_8502);
+        let now = Utc::now();
+
+        let cap = dm_admission_refusal(approval_id, member_id, VoteRefusal::MemberCap, now);
+        assert_eq!(cap.status, StatusCode::CONFLICT);
+        assert!(cap.secret_once.is_none());
+        let cap_receipt: ApprovalDecisionReceipt =
+            serde_json::from_value(cap.receipt).expect("cap receipt decodes");
+        assert_eq!(cap_receipt.status, "action_args_invalid");
+        assert!(
+            cap_receipt
+                .decision_reason
+                .as_deref()
+                .is_some_and(|r| r.contains("max 10")),
+            "{:?}",
+            cap_receipt.decision_reason
+        );
+
+        let forbidden = dm_admission_refusal(approval_id, member_id, VoteRefusal::Forbidden, now);
+        assert_eq!(forbidden.status, StatusCode::FORBIDDEN);
+        let forbidden_receipt: ApprovalDecisionReceipt =
+            serde_json::from_value(forbidden.receipt).expect("forbidden receipt decodes");
+        assert_eq!(forbidden_receipt.status, "forbidden");
+
+        let invalid = dm_admission_refusal(approval_id, member_id, VoteRefusal::Invalid, now);
+        assert_eq!(invalid.status, StatusCode::FORBIDDEN);
+        let invalid_receipt: ApprovalDecisionReceipt =
+            serde_json::from_value(invalid.receipt).expect("invalid receipt decodes");
+        assert_eq!(invalid_receipt.status, "args_invalid");
     }
 }

@@ -52,6 +52,7 @@ const SITES: &[Site] = &[
     ("bins/momo-server/src/routes/work_controls.rs", "emit_control_event", 1, &[("ch", "work.control.dispatched"), ("ch", "work.control.acked")]),
     ("bins/momo-server/src/routes/work_hosts.rs", "emit_work_host_notice", 1, &[("user", "work_host.registered"), ("user", "work_host.revoked")]),
     ("bins/momo-server/src/routes/work_item_events.rs", "emit_work_item_event_frame_in_tx", 1, &[("ch", "work_item.event")]),
+    ("bins/momo-server/src/routes/work_item_handoffs.rs", "emit_handoff_notification_frame_in_tx", 1, &[("user", "work_item.handoff_notified")]),
     ("bins/momo-server/src/routes/work_session_share.rs", "share_in_tx", 1, &[("ch", "work.session.share_changed")]),
     ("bins/momo-server/src/routes/work_sessions.rs", "create_in_tx", 1, &[("ch", "work.session.started")]),
     ("bins/momo-server/src/routes/work_sessions.rs", "create_local_in_tx", 1, &[("ch", "work.session.started")]),
