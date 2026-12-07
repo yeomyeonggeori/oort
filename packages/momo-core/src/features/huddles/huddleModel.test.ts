@@ -103,32 +103,41 @@ describe("huddle projection ordering", () => {
   it("keeps ready status across a re-read even when active is null, while error retries still enter loading (#6447)", () => {
     // 준비된 채널이 active=null(또는 huddle-ended 뒤)인 채 다시 읽어도 loading으로 내려가지 않는다.
     let state = initialHuddleProjection(ACTIVE.channelId);
+    expect(state.refreshing).toBe(false);
     state = reduceHuddleProjection(state, { type: "load-started", requestId: 1 });
     expect(state.status).toBe("loading");
+    expect(state.refreshing).toBe(false);
     state = reduceHuddleProjection(state, {
       type: "load-succeeded",
       requestId: 1,
       huddle: null,
     });
     expect(state.status).toBe("ready");
+    expect(state.refreshing).toBe(false);
     expect(state.active).toBeNull();
 
     state = reduceHuddleProjection(state, { type: "load-started", requestId: 2 });
     expect(state.status).toBe("ready");
+    expect(state.refreshing).toBe(true);
     expect(state.active).toBeNull();
 
-    // huddle-ended 뒤의 다시 읽기도 준비된 null을 지킨다.
+    // huddle-ended 뒤의 다시 읽기도 준비된 null을 지키되 refreshing=true를 세운다(#6447 · #6468).
+    state = reduceHuddleProjection(state, { type: "load-succeeded", requestId: 2, huddle: ACTIVE });
+    expect(state.refreshing).toBe(false);
     state = reduceHuddleProjection(state, { type: "huddle-updated", huddle: ACTIVE });
     state = reduceHuddleProjection(state, { type: "huddle-ended", huddleId: ACTIVE.id });
     state = reduceHuddleProjection(state, { type: "load-started", requestId: 3 });
     expect(state.status).toBe("ready");
+    expect(state.refreshing).toBe(true);
     expect(state.active).toBeNull();
 
     // 반면 오류가 난 뒤(active=null) 다시 시도는 loading으로 들어가 회전 표지를 세운다.
     state = reduceHuddleProjection(state, { type: "load-failed", requestId: 3 });
     expect(state.status).toBe("error");
+    expect(state.refreshing).toBe(false);
     state = reduceHuddleProjection(state, { type: "load-started", requestId: 4 });
     expect(state.status).toBe("loading");
+    expect(state.refreshing).toBe(false);
   });
 });
 

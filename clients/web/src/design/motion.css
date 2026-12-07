@@ -257,3 +257,41 @@
     --tooltip-dy: calc(var(--motion-distance-tooltip) * -1);
   }
 }
+
+/* 대화 이동 알약(#6505, 시안 7 D1). 바닥 이탈 240ms(`JUMP_LATEST_SHOW_DELAY_MS`) 뒤 6px 올라오며
+ * `--motion-fast`(180ms)로 서고, 사라짐은 `--motion-instant`(120ms)다. 나타남 fill은 `backwards`다:
+ * 끝난 뒤 transform이 고정되면 `.press:active { transform: scale(0.98) }`를 덮는다.
+ * 동작 줄이기에서는 위 D9 토큰이 두 시간을 0ms로 만든다. */
+:root {
+  --motion-distance-pill: 6px;
+}
+
+@keyframes motion-pill-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--motion-distance-pill));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes motion-pill-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(var(--motion-distance-pill));
+  }
+}
+
+@utility motion-pill-enter {
+  animation: motion-pill-in var(--motion-fast) var(--motion-ease-standard) backwards;
+}
+
+@utility motion-pill-exit {
+  animation: motion-pill-out var(--motion-instant) var(--motion-ease-standard) both;
+}

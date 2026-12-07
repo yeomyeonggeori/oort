@@ -2,5 +2,5 @@
   "huddleSurface.record.countFull": "{count, plural, one {# persona} other {# personas}} · Está lleno",
   "huddleSurface.shortcut.reservedToggle": "No se puede asignar esta tecla. Está reservada para iniciar, unirse o salir de un huddle.",
   "huddleSurface.shortcut.reservedMute": "No se puede asignar esta tecla. Está reservada para silenciar o activar el micrófono del huddle.",
-  "huddleSurface.shortcut.resetNotice": "Los atajos guardados que coincidían con los del huddle volvieron a su combinación predeterminada."
+  "huddleSurface.shortcut.resetNotice": "{count, plural, one {Se restableció la combinación predeterminada de {names} por coincidir con un atajo del huddle.} other {Se restablecieron las combinaciones predeterminadas de {names} por coincidir con un atajo del huddle.}}"
 }
