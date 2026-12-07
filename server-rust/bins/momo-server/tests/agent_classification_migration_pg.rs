@@ -18,8 +18,9 @@
 //! | `changing_invocation_scope_or_subscription_login_keeps_classification_unchanged` (`#[ignore]`) | #6470 #5 | compute `classification` from `invocation_scope` or `subscription_harness` |
 //! | `read_responses_add_classification_and_execution_place_without_leaking_owner_to_guests` (`#[ignore]`) | #6470 #7 · #6521 #5 | expose `executionPlace`/`authLocation` to a guest when owner is hidden, leak owner name/id, or drop owner info when owner IS on the guest's roster |
 //! | `two_workspaces_isolation_migrating_workspace_a_changes_zero_rows_in_workspace_b` (`#[ignore]`) | #6470 #8 | drop `workspace_id` scoping or tenant RLS isolation in SQL backfill |
-//! | `co_managing_owner_qualification_rejects_suspended_deleted_guest_and_agent_members` (`#[ignore]`) | #6521 AC1 | drop active / non-deleted / non-guest / human qualification check in `active_co_managing_owner_in_tx`, `load_agent_read_facts_in_tx`, or `create_agent_identity_in_tx` |
+//! | `co_managing_owner_qualification_rejects_suspended_deleted_guest_and_agent_members` (`#[ignore]`) | #6521 AC1 | drop active / non-deleted / non-guest / human qualification check in `active_co_managing_owner_in_tx`, `load_agent_read_facts_in_tx`, `create_agent_identity_in_tx`, or the `agent_classification_people_guard` trigger |
 //! | `pending_guard_refuses_widening_and_personal_billing_doors_with_zero_writes` (`#[ignore]`) | #6521 AC2 | remove `pending_guard_allows` from `set_hosted_dm_approval_in_tx`, `agent_runs::create`, `agent_mentions::delivery_gate`, or `read_owner_key_for_agent` |
+//! | `pending_owner_only_agent_skips_welcome_with_zero_writes_until_classified` (`#[ignore]`) | #6521 AC2 | remove the `pending_guard_allows` check in `welcome_agent_is_deliverable` |
 //! | `backfill_function_revokes_public_execute_and_preserves_migration_parity` (`#[ignore]`) | #6521 AC3 | grant `EXECUTE` on `backfill_workspace_agent_classifications(uuid)` to `PUBLIC` or BYPASSRLS roles |
 //! | `guest_reads_non_owner_notice_without_owner_name_or_id_while_member_keeps_original` (`#[ignore]`) | #6521 AC4 | drop guest redaction in replies, history quote, search, pins, or guest-channel broadcast |
 
@@ -28,19 +29,22 @@ mod common;
 use common::{login, serve_state_with_connect_info, start_server, TEST_JWT_SECRET, TEST_PASSWORD};
 use momo_agent::{
     active_co_managing_owner_in_tx, classify_legacy_agent_row, is_active_co_managing_owner_in_tx,
-    load_agent_read_facts_in_tx, member_qualification_in_tx,
+    load_agent_read_facts_in_tx, member_qualification_in_tx, resolve_welcome_target_in_tx,
     subscription_transition::{run_transition, Transition, Verdict},
     AgentAuthLocation, AgentClassification, AgentClassificationStatus, AgentExecutionPlace,
     AgentInvocationScope, LegacyAgentEvidence, LegacyClassificationDecision,
     CODE_CLASSIFICATION_PENDING, CODE_OWNER_ONLY_REQUIRES_PERSONAL_CLASSIFICATION,
     CODE_PERSONAL_CLASSIFICATION_REQUIRES_OWNER_ONLY, COHOSTED_HERMES_BASE_URL,
     EXECUTION_MODE_HOSTED_DIAL_IN, EXECUTION_MODE_MEMBER_HOST, GUEST_NON_OWNER_NOTICE_BODY,
-    INVOCATION_SCOPE_OWNER_ONLY, INVOCATION_SCOPE_WORKSPACE,
+    INVOCATION_SCOPE_OWNER_ONLY, INVOCATION_SCOPE_WORKSPACE, WELCOME_AUDIT_QUEUED,
+    WELCOME_JOB_CREATED_FROM,
 };
 use momo_db::sqlx::{self, Row};
 use momo_db::tenant::with_tenant_tx;
 use momo_db::PgPool;
-use momo_server::config::{AgentGatewayMode, AgentGatewaySettings, AgentPortConfig};
+use momo_server::config::{
+    AgentGatewayMode, AgentGatewaySettings, AgentPortConfig, RateLimitConfig,
+};
 use momo_server::AppState;
 use momo_test_support::{ensure_schema_and_roles, momo_app_password, role_pool, superuser_pool};
 use serde_json::{json, Value};
@@ -2500,8 +2504,10 @@ async fn co_managing_owner_qualification_rejects_suspended_deleted_guest_and_age
         "deleted member must not authorize"
     );
 
-    // 5. Negative control — agent member: never qualifies and DB trigger blocks
-    //    assigning an agent as `co_managing_owner_id`.
+    // 5. Negative control — agent member: never qualifies; and write-time DB
+    //    trigger blocks direct UPDATE of `co_managing_owner_id` to an agent,
+    //    suspended member, or guest member with `23514` (check_violation),
+    //    while allowing an active non-guest human member.
     let agent_qual = with_tenant_tx(&app, ws, move |conn| {
         Box::pin(async move { member_qualification_in_tx(conn, ws, other_agent).await })
     })
@@ -2512,22 +2518,6 @@ async fn co_managing_owner_qualification_rejects_suspended_deleted_guest_and_age
     assert!(!agent_qual.is_active_non_guest_human());
     assert!(!check_co_owner(other_agent).await.0);
 
-    let trigger_err = sqlx::query(
-        "UPDATE agent SET co_managing_owner_id = $3 WHERE workspace_id = $1 AND member_id = $2",
-    )
-    .bind(ws)
-    .bind(team_agent)
-    .bind(other_agent)
-    .execute(&su)
-    .await
-    .expect_err("DB trigger must refuse agent member as co_managing_owner_id");
-    assert!(
-        format!("{trigger_err:?}").contains("23514"),
-        "expected check_violation 23514: {trigger_err:?}"
-    );
-
-    // 6. Write-time provisioning check: `POST /agents` refuses guest, suspended,
-    //    deleted, and agent `ownerHumanId` with 400 and 0 new rows.
     let (suspended_human, _) = seed_human(&su, ws, "member", "정지인원", "susp").await;
     sqlx::query("UPDATE member SET status = 'suspended' WHERE workspace_id = $1 AND id = $2")
         .bind(ws)
@@ -2535,6 +2525,63 @@ async fn co_managing_owner_qualification_rejects_suspended_deleted_guest_and_age
         .execute(&su)
         .await
         .unwrap();
+    let (active_member, _) = seed_human(&su, ws, "member", "활성멤버", "actmem").await;
+
+    for (label, bad_co_owner) in [
+        ("agent", other_agent),
+        ("suspended", suspended_human),
+        ("guest", guest_human),
+    ] {
+        let trigger_err = sqlx::query(
+            "UPDATE agent SET co_managing_owner_id = $3 \
+              WHERE workspace_id = $1 AND member_id = $2",
+        )
+        .bind(ws)
+        .bind(team_agent)
+        .bind(bad_co_owner)
+        .execute(&su)
+        .await
+        .expect_err(&format!(
+            "DB trigger must refuse {label} member as co_managing_owner_id"
+        ));
+        let sqlstate = trigger_err
+            .as_database_error()
+            .and_then(|db_err| db_err.code());
+        assert_eq!(
+            sqlstate.as_deref(),
+            Some("23514"),
+            "expected check_violation 23514 for {label}: {trigger_err:?}"
+        );
+    }
+
+    // Positive control for the write-time DB trigger: direct UPDATE to an
+    // active, non-deleted, non-guest human succeeds.
+    sqlx::query(
+        "UPDATE agent SET co_managing_owner_id = $3 \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(ws)
+    .bind(team_agent)
+    .bind(active_member)
+    .execute(&su)
+    .await
+    .expect("DB trigger must allow active non-guest human as co_managing_owner_id");
+    let updated_co_owner: Option<Uuid> = sqlx::query_scalar(
+        "SELECT co_managing_owner_id FROM agent WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(ws)
+    .bind(team_agent)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        updated_co_owner,
+        Some(active_member),
+        "positive control: active non-guest human persisted as co_managing_owner_id"
+    );
+
+    // 6. Write-time provisioning check: `POST /agents` refuses guest, suspended,
+    //    deleted, and agent `ownerHumanId` with 400 and 0 new rows.
     let agent_count_before: i64 =
         sqlx::query_scalar("SELECT count(*) FROM agent WHERE workspace_id = $1")
             .bind(ws)
@@ -2977,6 +3024,360 @@ async fn pending_guard_refuses_widening_and_personal_billing_doors_with_zero_wri
         .unwrap(),
         2,
         "positive control: classified personal work run + mention each enqueued an agent_job"
+    );
+}
+
+/// An `owner_only` agent whose classification is `Pending` is never chosen as
+/// the welcome opener speaker and produces zero writes (`agent_run`, `outbox`,
+/// `message`, `audit_log`, `hosted_agent_inbox_event`). Once the same row is
+/// settled as `Classified` + `Personal`, welcome kickoff succeeds for the owner.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18"]
+async fn pending_owner_only_agent_skips_welcome_with_zero_writes_until_classified() {
+    const MCP_PATH: &str = "/v1/mcp/agent-port";
+    const MCP_VERSION: &str = "2026-07-28";
+
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = role_pool("momo_app", &momo_app_password()).await;
+    let ws = seed_workspace(&su, "welpend").await;
+    let (owner, owner_email) = seed_human(&su, ws, "owner", "주인", "owner").await;
+    let general = seed_channel(&su, ws, "public", Some("general"), None, owner).await;
+    sqlx::query("UPDATE channel SET is_default = true WHERE workspace_id = $1 AND id = $2")
+        .bind(ws)
+        .bind(general)
+        .execute(&su)
+        .await
+        .unwrap();
+    join_channel(&su, ws, general, owner, "owner").await;
+
+    let state = AppState::new(
+        app.clone(),
+        TEST_JWT_SECRET.to_string(),
+        common::DEFAULT_REALTIME_URL.to_string(),
+    )
+    .with_rate_limit(RateLimitConfig {
+        per_ip_limit: 0,
+        claim_per_ip_limit: 0,
+        ..RateLimitConfig::default()
+    })
+    .with_agent_port(AgentPortConfig {
+        external_origin: None,
+        window_seconds: 60,
+        per_token_limit: 0,
+        per_agent_limit: 0,
+        per_ip_limit: 0,
+        hosted_delivery_enabled: true,
+        hosted_lease_seconds: momo_outbox::HOSTED_LEASE_SECONDS_DEFAULT,
+        subscription_agents_enabled: true,
+        claude_subscription_agents_enabled: true,
+        oauth: Default::default(),
+    });
+    let base = serve_state_with_connect_info(state).await;
+    let http = reqwest::Client::new();
+    let owner_jwt = login(&http, &base, ws, &owner_email).await;
+
+    let tools_list = |bearer: String| {
+        let http = http.clone();
+        let base = base.clone();
+        async move {
+            let resp = http
+                .post(format!("{base}{MCP_PATH}"))
+                .header("content-type", "application/json")
+                .header("accept", "application/json, text/event-stream")
+                .header("mcp-protocol-version", MCP_VERSION)
+                .header("mcp-method", "tools/list")
+                .bearer_auth(bearer)
+                .json(&json!({
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "tools/list",
+                    "params": {
+                        "_meta": {
+                            "io.modelcontextprotocol/protocolVersion": MCP_VERSION,
+                            "io.modelcontextprotocol/clientCapabilities": {},
+                            "io.modelcontextprotocol/clientInfo": {
+                                "name": "welcome-classification-guard",
+                                "version": "1.0.0"
+                            }
+                        }
+                    }
+                }))
+                .send()
+                .await
+                .expect("agent port tools/list");
+            resp.status().as_u16()
+        }
+    };
+
+    // Provision an `owner_only` hosted connection through the real HTTP DTOs
+    // up to `confirm` (connection is `detected`, active credential issued,
+    // first activation has not fired yet).
+    let created = http
+        .post(format!(
+            "{base}/v1/workspaces/{ws}/hosted-agent-connections"
+        ))
+        .bearer_auth(&owner_jwt)
+        .json(&json!({
+            "displayName": "개인환영에이전트",
+            "handle": format!("pendwel-{}", &ws.simple().to_string()[..8]),
+            "authMode": "static_bearer",
+            "invocationScope": INVOCATION_SCOPE_OWNER_ONLY,
+            "subscriptionHarness": "codex",
+            "classification": "personal",
+        }))
+        .send()
+        .await
+        .expect("create hosted connection");
+    let created_status = created.status().as_u16();
+    let created_body: Value = created.json().await.expect("create response json");
+    assert_eq!(
+        created_status, 201,
+        "hosted connection create must be 201: {created_body}"
+    );
+    let connection_id: Uuid = created_body["connection"]["id"]
+        .as_str()
+        .expect("connection.id")
+        .parse()
+        .unwrap();
+    let agent_member_id: Uuid = created_body["connection"]["agentMemberId"]
+        .as_str()
+        .expect("connection.agentMemberId")
+        .parse()
+        .unwrap();
+    let pairing_credential = created_body["pairingCredential"]
+        .as_str()
+        .expect("pairingCredential")
+        .to_string();
+
+    assert_eq!(
+        tools_list(pairing_credential).await,
+        200,
+        "pairing tools/list detects the hosted connection"
+    );
+
+    let confirmed = http
+        .post(format!(
+            "{base}/v1/workspaces/{ws}/hosted-agent-connections/{connection_id}/confirm"
+        ))
+        .bearer_auth(&owner_jwt)
+        .json(&json!({
+            "agentMemberId": agent_member_id,
+            "audience": momo_auth::HOSTED_AGENT_PORT_AUDIENCE,
+            "approvedChannelIds": [general],
+            "approvedScopes": [
+                "agent:port:connect",
+                "agent:inbox:read",
+                "messages:read",
+                "messages:write",
+                "agent:jobs:read",
+                "agent:runs:callback"
+            ],
+            "authMode": "static_bearer",
+        }))
+        .send()
+        .await
+        .expect("confirm hosted connection");
+    let confirm_status = confirmed.status().as_u16();
+    let confirm_body: Value = confirmed.json().await.expect("confirm response json");
+    assert_eq!(
+        confirm_status, 201,
+        "hosted connection confirm must be 201: {confirm_body}"
+    );
+    let active_credential = confirm_body["credential"]
+        .as_str()
+        .expect("credential")
+        .to_string();
+
+    // Hold the row in `Pending` classification before first activation.
+    sqlx::query(
+        "UPDATE agent \
+            SET classification = NULL, \
+                classification_status = 'pending', \
+                classification_source = NULL, \
+                classification_pending_reason = 'missing_evidence', \
+                classified_at = NULL \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(ws)
+    .bind(agent_member_id)
+    .execute(&su)
+    .await
+    .unwrap();
+
+    // 1. Negative control: activating a pending `owner_only` agent must NOT
+    //    select it as welcome speaker and must write 0 rows across run, job,
+    //    message, welcome audit, and hosted inbox.
+    assert_eq!(
+        tools_list(active_credential.clone()).await,
+        200,
+        "activation request succeeds at transport level"
+    );
+    let pending_target = with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move {
+            resolve_welcome_target_in_tx(conn, ws, true, Some(agent_member_id), owner, true, true)
+                .await
+        })
+    })
+    .await
+    .unwrap();
+    assert!(
+        pending_target.is_none(),
+        "pending owner_only agent must not resolve as a welcome target"
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM agent_run WHERE workspace_id = $1")
+            .bind(ws)
+            .fetch_one(&su)
+            .await
+            .unwrap(),
+        0,
+        "pending owner_only welcome must write 0 agent_run rows"
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM outbox WHERE workspace_id = $1 AND kind = 'agent_job'",
+        )
+        .bind(ws)
+        .fetch_one(&su)
+        .await
+        .unwrap(),
+        0,
+        "pending owner_only welcome must write 0 agent_job outbox rows"
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM message WHERE workspace_id = $1")
+            .bind(ws)
+            .fetch_one(&su)
+            .await
+            .unwrap(),
+        0,
+        "pending owner_only welcome must write 0 message rows"
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM audit_log WHERE workspace_id = $1 AND action = $2",
+        )
+        .bind(ws)
+        .bind(WELCOME_AUDIT_QUEUED)
+        .fetch_one(&su)
+        .await
+        .unwrap(),
+        0,
+        "pending owner_only welcome must write 0 welcome audit rows"
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM hosted_agent_inbox_event WHERE workspace_id = $1",
+        )
+        .bind(ws)
+        .fetch_one(&su)
+        .await
+        .unwrap(),
+        0,
+        "pending owner_only welcome must write 0 hosted inbox rows"
+    );
+
+    // 2. Positive control: once the same agent row is settled as
+    //    `Classified` + `Personal`, welcome target resolution and activation
+    //    kickoff enqueue the opener for its owner.
+    sqlx::query(
+        "UPDATE agent \
+            SET classification = 'personal', \
+                classification_status = 'classified', \
+                classification_source = 'legacy_owner_subscription', \
+                classification_pending_reason = NULL, \
+                classified_at = now() \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(ws)
+    .bind(agent_member_id)
+    .execute(&su)
+    .await
+    .unwrap();
+
+    let settled_target = with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move {
+            resolve_welcome_target_in_tx(conn, ws, true, Some(agent_member_id), owner, true, true)
+                .await
+        })
+    })
+    .await
+    .unwrap()
+    .expect("classified personal owner_only agent must resolve as welcome target");
+    assert_eq!(settled_target.agent_member_id, agent_member_id);
+    assert_eq!(settled_target.channel_id, general);
+
+    // Reset the connection to `detected` so the same active credential fires
+    // the real activation -> `enqueue_owner_welcome_kickoff_in_tx` path again.
+    sqlx::query(
+        "UPDATE hosted_agent_connection \
+            SET status = 'detected', proved_at = NULL, proved_by = NULL \
+          WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(ws)
+    .bind(connection_id)
+    .execute(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        tools_list(active_credential).await,
+        200,
+        "post-classification activation succeeds"
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM agent_run WHERE workspace_id = $1 AND agent_member_id = $2",
+        )
+        .bind(ws)
+        .bind(agent_member_id)
+        .fetch_one(&su)
+        .await
+        .unwrap(),
+        1,
+        "positive control: classified personal owner_only activation creates 1 welcome run"
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM outbox \
+              WHERE workspace_id = $1 \
+                AND kind = 'agent_job' \
+                AND payload->>'created_from' = $2",
+        )
+        .bind(ws)
+        .bind(WELCOME_JOB_CREATED_FROM)
+        .fetch_one(&su)
+        .await
+        .unwrap(),
+        1,
+        "positive control: classified personal owner_only activation enqueues 1 welcome job"
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM audit_log \
+              WHERE workspace_id = $1 AND action = $2 AND subject_member_id = $3",
+        )
+        .bind(ws)
+        .bind(WELCOME_AUDIT_QUEUED)
+        .bind(agent_member_id)
+        .fetch_one(&su)
+        .await
+        .unwrap(),
+        1,
+        "positive control: classified personal owner_only activation writes 1 welcome audit row"
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM hosted_agent_inbox_event \
+              WHERE workspace_id = $1 AND connection_id = $2 AND event_kind = 'agent_job'",
+        )
+        .bind(ws)
+        .bind(connection_id)
+        .fetch_one(&su)
+        .await
+        .unwrap(),
+        1,
+        "positive control: classified personal owner_only activation appends 1 hosted inbox job ref"
     );
 }
 
