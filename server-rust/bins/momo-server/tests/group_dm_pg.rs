@@ -22,10 +22,17 @@
 //! | `dm_is_group_truth_table_and_is_group_dto_projection` | alter `dm_is_group` prefix or cumulative membership rule, or omit `isGroup` from DM/channel list |
 //! | `group_dm_memory_exclusion_and_count2_branch_alignment_on_shrunk_group` | drop `NOT dm_is_group(c)` from `hosted_connection_channel_ids_before_dm_admission` / `list_hosted_agent_dms_in_tx` / `dm_agent_message_visible` |
 //! | `admin_channel_member_routes_refuse_1to1_and_group_dm_with_404_and_switch_off_contract` | mount group DM routes when `group_dm_enabled == false`, or widen admin channel member routes to `kind = 'dm'` |
+//! | `empty_group_dm_excluded_from_non_creator_app_badge_until_first_readable_message` (#6485 #1) | remove D8 `dm_is_group(c) AND last_readable_seq = 0` predicate from `momo_push::unread_badge` |
+//! | `empty_group_dm_system_lines_return_zero_search_hits_for_non_creators` (#6485 #2) | remove D8 `dm_is_group(c) AND last_readable_seq = 0` predicate from `momo_messaging::search::SEARCH_FROM` |
+//! | `agent_admission_into_10_member_dm_returns_defined_409_with_zero_writes_and_keeps_prior_votes` (#6485 #3) | remove pre-write `dm_room_at_member_cap_in_tx` check in `routes::dm_agents::vote_in_tx` (hits DB trigger -> 500) |
+//! | `legacy_dm_with_three_or_more_cumulative_memberships_blocks_unseated_agent_notice_while_1to1_allows_it` (#6485 #4) | drop `dm_is_group(c)` from `dm_agent_can_speak` or over-broaden it to 1:1 DMs |
+//! | `concurrent_group_dm_renames_stay_serialized_and_do_not_block_channel_key_share` (#6485 #5) | revert `FOR NO KEY UPDATE OF c` to `FOR UPDATE OF c` in `rename_group_dm_in_tx` (blocks on `FOR KEY SHARE`) or drop row lock serialization |
+//! | `narrow_human_tokens_push_action_push_fetch_and_dev_cannot_create_or_rename_group_dm` (#6485 #6) | add group DM routes to dev/push-action/push-fetch tables or remove `FullPersonSession` check in `create_group`/`rename_group` |
 
 mod common;
 
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 use axum::extract::{Path as AxPath, State as AxState};
 use axum::{Extension, Json};
@@ -40,7 +47,8 @@ use momo_auth::{Principal, PrincipalKind};
 use momo_db::sqlx;
 use momo_db::{with_tenant_tx, DbError, PgPool};
 use momo_messaging::{send_message_in_tx, NewMessage};
-use momo_push::{judge_targets, PushReason};
+use momo_push::{judge_targets, unread_badge, PushReason};
+use momo_server::auth::FullPersonSession;
 use momo_server::dto::CreateGroupDirectMessageRequest;
 use momo_server::routes::dms as dm_routes;
 use momo_server::AppState;
@@ -409,6 +417,55 @@ impl World {
             .fetch_one(&self.su)
             .await
             .expect("approval count")
+    }
+
+    async fn agent_handle(&self, agent_id: Uuid) -> String {
+        sqlx::query_scalar("SELECT handle FROM member WHERE id = $1")
+            .bind(agent_id)
+            .fetch_one(&self.su)
+            .await
+            .expect("agent handle")
+    }
+
+    async fn mint_narrow_token(&self, bearer: &str, path: &str) -> String {
+        let resp = self
+            .http
+            .post(self.url(path))
+            .bearer_auth(bearer)
+            .send()
+            .await
+            .expect("mint narrow token");
+        let status = resp.status().as_u16();
+        let body: Value = resp.json().await.expect("mint narrow token json");
+        assert_eq!(status, 200, "mint {path}: {body}");
+        body["token"]
+            .as_str()
+            .expect("narrow token field")
+            .to_string()
+    }
+
+    async fn search_messages(
+        &self,
+        ws: Uuid,
+        token: &str,
+        query: &str,
+        channel: Option<Uuid>,
+    ) -> (u16, Value) {
+        let mut params: Vec<(&str, String)> = vec![("q", query.to_string())];
+        if let Some(ch) = channel {
+            params.push(("channel", ch.to_string()));
+        }
+        let resp = self
+            .http
+            .get(self.url(format!("/v1/workspaces/{ws}/search/messages")))
+            .bearer_auth(token)
+            .query(&params)
+            .send()
+            .await
+            .expect("search messages");
+        let status = resp.status().as_u16();
+        let body: Value = resp.json().await.expect("search messages json");
+        (status, body)
     }
 }
 
@@ -1261,6 +1318,7 @@ async fn human_only_enforced_by_middleware_and_direct_handler_calls() {
         let err_c = dm_routes::create_group(
             AxState(w.state.clone()),
             Extension(p.clone()),
+            Some(Extension(FullPersonSession)),
             AxPath(ws.to_string()),
             Ok(Json(CreateGroupDirectMessageRequest {
                 member_ids: vec![bob.id, carol.id],
@@ -1275,6 +1333,7 @@ async fn human_only_enforced_by_middleware_and_direct_handler_calls() {
         let err_r = dm_routes::rename_group(
             AxState(w.state.clone()),
             Extension(p),
+            Some(Extension(FullPersonSession)),
             AxPath((ws.to_string(), ch.to_string())),
             Ok(Json(json!({"name": "우회이름"}))),
         )
@@ -2614,4 +2673,1175 @@ async fn admin_channel_member_routes_refuse_1to1_and_group_dm_with_404_and_switc
         .await;
     assert_eq!(st_off_1to1, 201, "{body_off_1to1}");
     assert!(body_off_1to1["channel"].get("isGroup").is_none());
+}
+
+// ---------------------------------------------------------------------------
+// 12. #6485 Acceptance #1 — empty group DM excluded from non-creator app badge
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB with group_dm migration + bootstrap_roles.sql"]
+async fn empty_group_dm_excluded_from_non_creator_app_badge_until_first_readable_message() {
+    let _guard = test_lock().await;
+    let w = World::boot(true).await;
+    let notifier = momo_notifier_pool().await;
+    let ws = w.workspace("gdm-badge").await;
+
+    let alice = w.human(ws, "member", "앨리스").await;
+    let bob = w.human(ws, "member", "밥").await;
+    let carol = w.human(ws, "member", "캐롤").await;
+
+    // Baseline: 1 readable message in a 1:1 DM between alice and bob so bob's
+    // starting badge is 1 (proves non-zero unrelated unread stays counted).
+    let (st_dm1, dm1) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/dms"),
+            &alice.token,
+            Some(&json!({"memberId": bob.id})),
+        )
+        .await;
+    assert_eq!(st_dm1, 201, "{dm1}");
+    let dm1_id = uuid_field(&dm1, "/channel/id");
+    let (st_dm1_msg, dm1_msg) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/channels/{dm1_id}/messages"),
+            &alice.token,
+            Some(&json!({"body": "일대일 첫 글", "clientMsgId": Uuid::new_v4()})),
+        )
+        .await;
+    assert_eq!(st_dm1_msg, 201, "{dm1_msg}");
+
+    // Create an empty group DM (system line only -> last_seq = 1, last_readable_seq = 0).
+    let (st_g, gdm) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/dms/groups"),
+            &alice.token,
+            Some(&json!({
+                "memberIds": [bob.id, carol.id],
+                "clientRequestId": "badge-empty-room",
+            })),
+        )
+        .await;
+    assert_eq!(st_g, 201, "{gdm}");
+    let gdm_id = uuid_field(&gdm, "/channel/id");
+
+    // Rename while still empty (adds a second system line -> last_seq = 2, last_readable_seq = 0).
+    let (st_ren, ren) = w
+        .call_json(
+            Method::PATCH,
+            &format!("/v1/workspaces/{ws}/dms/{gdm_id}"),
+            &alice.token,
+            Some(&json!({"name": "빈방배지"})),
+        )
+        .await;
+    assert_eq!(st_ren, 200, "{ren}");
+
+    let (last_seq_before, readable_before): (i64, i64) =
+        sqlx::query_as("SELECT last_seq, last_readable_seq FROM channel_seq WHERE channel_id = $1")
+            .bind(gdm_id)
+            .fetch_one(&w.su)
+            .await
+            .unwrap();
+    assert_eq!((last_seq_before, readable_before), (2, 0));
+
+    let mut nconn = notifier.acquire().await.expect("notifier conn");
+    // Negative controls: empty group DM MUST NOT enter non-creators' app badge.
+    // Removing the D8 predicate from `momo_push::unread_badge` makes bob = 3 and carol = 2 (RED).
+    let bob_badge_before = unread_badge(&mut nconn, ws, bob.id)
+        .await
+        .expect("bob unread_badge before");
+    let carol_badge_before = unread_badge(&mut nconn, ws, carol.id)
+        .await
+        .expect("carol unread_badge before");
+    assert_eq!(
+        bob_badge_before, 1,
+        "bob's app badge must count only the 1:1 DM, never the hidden empty group DM"
+    );
+    assert_eq!(
+        carol_badge_before, 0,
+        "carol's app badge must be 0 while the group DM has no readable messages"
+    );
+
+    // Positive control 1 (creator): creator sees the empty room (matches GET /read-state).
+    let alice_badge_before = unread_badge(&mut nconn, ws, alice.id)
+        .await
+        .expect("alice unread_badge before");
+    assert_eq!(
+        alice_badge_before, 3,
+        "creator's badge includes 1 (1:1 DM) + 2 (empty group DM)"
+    );
+
+    // Positive control 2: first readable message lands -> last_seq = 3, last_readable_seq = 3.
+    let (st_first, first) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/channels/{gdm_id}/messages"),
+            &alice.token,
+            Some(&json!({"body": "첫 읽을 글", "clientMsgId": Uuid::new_v4()})),
+        )
+        .await;
+    assert_eq!(st_first, 201, "{first}");
+
+    let bob_badge_after = unread_badge(&mut nconn, ws, bob.id)
+        .await
+        .expect("bob unread_badge after");
+    let carol_badge_after = unread_badge(&mut nconn, ws, carol.id)
+        .await
+        .expect("carol unread_badge after");
+    assert_eq!(
+        bob_badge_after, 4,
+        "after first readable message, bob's badge includes 1 (1:1) + 3 (group DM)"
+    );
+    assert_eq!(
+        carol_badge_after, 3,
+        "after first readable message, carol's badge includes all 3 seqs in the group DM"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 13. #6485 Acceptance #2 — empty group DM system lines hidden in search
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB with group_dm migration + bootstrap_roles.sql"]
+async fn empty_group_dm_system_lines_return_zero_search_hits_for_non_creators() {
+    let _guard = test_lock().await;
+    let w = World::boot(true).await;
+    let ws = w.workspace("gdm-search").await;
+
+    let alice = w.human(ws, "member", "앨리스").await;
+    let bob = w.human(ws, "member", "밥").await;
+    let carol = w.human(ws, "member", "캐롤").await;
+
+    let (st_g, gdm) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/dms/groups"),
+            &alice.token,
+            Some(&json!({
+                "memberIds": [bob.id, carol.id],
+                "clientRequestId": "search-empty-room",
+            })),
+        )
+        .await;
+    assert_eq!(st_g, 201, "{gdm}");
+    let gdm_id = uuid_field(&gdm, "/channel/id");
+
+    // Add a second system line (`renamed`) with a unique token while still empty.
+    let rename_token = "초안비밀이름6485";
+    let (st_ren, ren) = w
+        .call_json(
+            Method::PATCH,
+            &format!("/v1/workspaces/{ws}/dms/{gdm_id}"),
+            &alice.token,
+            Some(&json!({"name": rename_token})),
+        )
+        .await;
+    assert_eq!(st_ren, 200, "{ren}");
+
+    let readable_before: i64 =
+        sqlx::query_scalar("SELECT last_readable_seq FROM channel_seq WHERE channel_id = $1")
+            .bind(gdm_id)
+            .fetch_one(&w.su)
+            .await
+            .unwrap();
+    assert_eq!(readable_before, 0);
+
+    // Negative controls: non-creator `bob` gets 0 hits for both system lines in
+    // workspace search AND channel-scoped search. Removing the D8 predicate from
+    // `SEARCH_FROM` returns 1 hit here (RED).
+    for (label, needle, scope_ch) in [
+        ("workspace group_created", "이 대화를 만들었어요", None),
+        ("workspace renamed", rename_token, None),
+        ("channel-scoped renamed", rename_token, Some(gdm_id)),
+    ] {
+        let (st, res) = w.search_messages(ws, &bob.token, needle, scope_ch).await;
+        assert_eq!(st, 200, "{label}: {res}");
+        assert_eq!(
+            res["hits"].as_array().unwrap().len(),
+            0,
+            "{label}: non-creator must get 0 search hits from an empty group DM: {res}"
+        );
+    }
+
+    // Positive control 1 (creator): creator finds the system line in her own empty room.
+    let (st_a, alice_res) = w
+        .search_messages(ws, &alice.token, rename_token, None)
+        .await;
+    assert_eq!(st_a, 200, "{alice_res}");
+    let alice_hits = alice_res["hits"].as_array().unwrap();
+    assert_eq!(
+        alice_hits.len(),
+        1,
+        "creator must be able to search her empty group DM: {alice_res}"
+    );
+    assert_eq!(alice_hits[0]["channelId"], json!(gdm_id.to_string()));
+
+    // Positive control 2 (after first readable message): bob now finds both the
+    // first readable message and the system line.
+    let readable_token = "공개첫글토큰6485";
+    let (st_msg, sent) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/channels/{gdm_id}/messages"),
+            &alice.token,
+            Some(&json!({"body": readable_token, "clientMsgId": Uuid::new_v4()})),
+        )
+        .await;
+    assert_eq!(st_msg, 201, "{sent}");
+
+    let (st_b1, bob_after_msg) = w
+        .search_messages(ws, &bob.token, readable_token, None)
+        .await;
+    assert_eq!(st_b1, 200, "{bob_after_msg}");
+    assert_eq!(bob_after_msg["hits"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        bob_after_msg["hits"][0]["channelId"],
+        json!(gdm_id.to_string())
+    );
+
+    let (st_b2, bob_after_sys) = w.search_messages(ws, &bob.token, rename_token, None).await;
+    assert_eq!(st_b2, 200, "{bob_after_sys}");
+    assert_eq!(
+        bob_after_sys["hits"].as_array().unwrap().len(),
+        1,
+        "once visible, prior system line becomes searchable for participants: {bob_after_sys}"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 14. #6485 Acceptance #3 — agent admission into 10-member room refused cleanly
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB with group_dm migration + bootstrap_roles.sql"]
+async fn agent_admission_into_10_member_dm_returns_defined_409_with_zero_writes_and_keeps_prior_votes(
+) {
+    let _guard = test_lock().await;
+    let w = World::boot(true).await;
+    let ws = w.workspace("gdm-admit-cap").await;
+
+    // 9 humans total: alice + bob + carol + h4..h9 -> 9-member group DM via REST.
+    let alice = w.human(ws, "member", "앨리스").await;
+    let bob = w.human(ws, "member", "밥").await;
+    let carol = w.human(ws, "member", "캐롤").await;
+    let mut others = vec![bob.clone(), carol.clone()];
+    for i in 4..=9 {
+        others.push(w.human(ws, "member", &format!("멤버{i}")).await);
+    }
+    let recipient_ids: Vec<Uuid> = others.iter().map(|p| p.id).collect();
+    assert_eq!(recipient_ids.len(), 8);
+
+    let (st_g, gdm) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/dms/groups"),
+            &alice.token,
+            Some(&json!({
+                "memberIds": recipient_ids,
+                "clientRequestId": "admit-cap-9-humans",
+            })),
+        )
+        .await;
+    assert_eq!(st_g, 201, "{gdm}");
+    let ch = uuid_field(&gdm, "/channel/id");
+    assert_eq!(w.membership_count(ch).await, 9);
+
+    // Seed two invocable workspace agents.
+    let agent_a = w
+        .seed_agent(ws, alice.id, "에이전트A", "workspace", false, false)
+        .await;
+    let agent_b = w
+        .seed_agent(ws, alice.id, "에이전트B", "workspace", false, false)
+        .await;
+    let handle_a = w.agent_handle(agent_a).await;
+    let handle_b = w.agent_handle(agent_b).await;
+
+    // Propose agent_a while room has 9 members.
+    let (st_ma, ma) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/channels/{ch}/messages"),
+            &alice.token,
+            Some(&json!({
+                "body": format!("@{handle_a} 합류해 주세요"),
+                "clientMsgId": Uuid::new_v4(),
+            })),
+        )
+        .await;
+    assert_eq!(st_ma, 201, "{ma}");
+    let adm_a: Uuid = sqlx::query_scalar(
+        "SELECT id FROM dm_agent_admission \
+          WHERE workspace_id = $1 AND channel_id = $2 AND agent_member_id = $3 \
+          ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(ws)
+    .bind(ch)
+    .bind(agent_a)
+    .fetch_one(&w.su)
+    .await
+    .expect("admission a");
+
+    // 7 of 8 required humans (everyone except carol) approve agent_a while room is at 9.
+    for person in others.iter().filter(|p| p.id != carol.id) {
+        let card: Uuid = sqlx::query_scalar(
+            "SELECT id FROM approval \
+              WHERE workspace_id = $1 \
+                AND payload->>'dm_admission_id' = $2 \
+                AND payload->'action'->'pins'->>'target' = $3",
+        )
+        .bind(ws)
+        .bind(adm_a.to_string())
+        .bind(person.id.to_string())
+        .fetch_one(&w.su)
+        .await
+        .expect("card for prior voter");
+        let (st, body) = w
+            .call_json(
+                Method::POST,
+                &format!("/v1/workspaces/{ws}/approvals/{card}/decision"),
+                &person.token,
+                Some(&json!({
+                    "approvalId": card,
+                    "approve": true,
+                    "clientDecisionId": Uuid::new_v4(),
+                })),
+            )
+            .await;
+        assert_eq!(st, 200, "prior vote must succeed: {body}");
+        assert_eq!(body["status"], json!("approved"));
+    }
+    let carol_card_a: Uuid = sqlx::query_scalar(
+        "SELECT id FROM approval \
+          WHERE workspace_id = $1 \
+            AND payload->>'dm_admission_id' = $2 \
+            AND payload->'action'->'pins'->>'target' = $3",
+    )
+    .bind(ws)
+    .bind(adm_a.to_string())
+    .bind(carol.id.to_string())
+    .fetch_one(&w.su)
+    .await
+    .expect("carol card for admission a");
+
+    // Now propose and unanimously admit agent_b so the room reaches 10 active members.
+    let (st_mb, mb) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/channels/{ch}/messages"),
+            &alice.token,
+            Some(&json!({
+                "body": format!("@{handle_b} 먼저 합류해 주세요"),
+                "clientMsgId": Uuid::new_v4(),
+            })),
+        )
+        .await;
+    assert_eq!(st_mb, 201, "{mb}");
+    let adm_b: Uuid = sqlx::query_scalar(
+        "SELECT id FROM dm_agent_admission \
+          WHERE workspace_id = $1 AND channel_id = $2 AND agent_member_id = $3 \
+          ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(ws)
+    .bind(ch)
+    .bind(agent_b)
+    .fetch_one(&w.su)
+    .await
+    .expect("admission b");
+    for person in &others {
+        let card: Uuid = sqlx::query_scalar(
+            "SELECT id FROM approval \
+              WHERE workspace_id = $1 \
+                AND payload->>'dm_admission_id' = $2 \
+                AND payload->'action'->'pins'->>'target' = $3",
+        )
+        .bind(ws)
+        .bind(adm_b.to_string())
+        .bind(person.id.to_string())
+        .fetch_one(&w.su)
+        .await
+        .expect("card for admission b");
+        let (st, body) = w
+            .call_json(
+                Method::POST,
+                &format!("/v1/workspaces/{ws}/approvals/{card}/decision"),
+                &person.token,
+                Some(&json!({
+                    "approvalId": card,
+                    "approve": true,
+                    "clientDecisionId": Uuid::new_v4(),
+                })),
+            )
+            .await;
+        assert_eq!(st, 200, "admit agent_b vote must succeed: {body}");
+    }
+    assert_eq!(
+        w.membership_count(ch).await,
+        10,
+        "room now holds 9 humans + agent_b = 10 active seats"
+    );
+
+    // Snapshot every relevant ledger before carol casts the final approval on adm_a.
+    let msg_before: i64 = sqlx::query_scalar("SELECT count(*) FROM message WHERE channel_id = $1")
+        .bind(ch)
+        .fetch_one(&w.su)
+        .await
+        .unwrap();
+    let outbox_before: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM outbox WHERE workspace_id = $1")
+            .bind(ws)
+            .fetch_one(&w.su)
+            .await
+            .unwrap();
+    let audit_before: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE workspace_id = $1")
+            .bind(ws)
+            .fetch_one(&w.su)
+            .await
+            .unwrap();
+    let run_a: Uuid = sqlx::query_scalar("SELECT run_id FROM approval WHERE id = $1")
+        .bind(carol_card_a)
+        .fetch_one(&w.su)
+        .await
+        .unwrap();
+
+    // Carol casts the final vote on adm_a while the room is full (10 members).
+    // MUST answer 409 `action_args_invalid` (NOT 500 DB trigger error), with 0 writes
+    // and all prior approvals intact.
+    let (st_cap, cap_body) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/approvals/{carol_card_a}/decision"),
+            &carol.token,
+            Some(&json!({
+                "approvalId": carol_card_a,
+                "approve": true,
+                "clientDecisionId": Uuid::new_v4(),
+            })),
+        )
+        .await;
+    assert_eq!(
+        st_cap, 409,
+        "seating into a 10-member room must return 409 refusal (never 500): {cap_body}"
+    );
+    assert_eq!(
+        cap_body["status"],
+        json!("action_args_invalid"),
+        "{cap_body}"
+    );
+    assert!(
+        cap_body["decisionReason"]
+            .as_str()
+            .is_some_and(|r| r.contains("max 10")),
+        "decisionReason must explain the 10-member cap: {cap_body}"
+    );
+
+    // 0 rows written across membership, approval_decision, message, outbox, audit_log.
+    assert_eq!(w.membership_count(ch).await, 10);
+    let agent_a_seated: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM membership \
+          WHERE channel_id = $1 AND member_id = $2 AND left_at IS NULL",
+    )
+    .bind(ch)
+    .bind(agent_a)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(agent_a_seated, 0, "agent_a must not be seated");
+    let decision_rows: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM approval_decision WHERE approval_id = $1")
+            .bind(carol_card_a)
+            .fetch_one(&w.su)
+            .await
+            .unwrap();
+    assert_eq!(
+        decision_rows, 0,
+        "no approval_decision row written on cap refusal"
+    );
+    let msg_after: i64 = sqlx::query_scalar("SELECT count(*) FROM message WHERE channel_id = $1")
+        .bind(ch)
+        .fetch_one(&w.su)
+        .await
+        .unwrap();
+    let outbox_after: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM outbox WHERE workspace_id = $1")
+            .bind(ws)
+            .fetch_one(&w.su)
+            .await
+            .unwrap();
+    let audit_after: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE workspace_id = $1")
+            .bind(ws)
+            .fetch_one(&w.su)
+            .await
+            .unwrap();
+    assert_eq!(msg_after, msg_before, "0 messages written");
+    assert_eq!(outbox_after, outbox_before, "0 outbox rows written");
+    assert_eq!(audit_after, audit_before, "0 audit rows written");
+
+    // Prior approval state stays completely intact: 7 approved + 1 pending (carol),
+    // admission still unadmitted/unrevoked, held run still awaiting_approval.
+    let prior_approved: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM approval \
+          WHERE workspace_id = $1 \
+            AND payload->>'dm_admission_id' = $2 \
+            AND status = 'approved'",
+    )
+    .bind(ws)
+    .bind(adm_a.to_string())
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(
+        prior_approved, 7,
+        "all 7 prior approvals must stay approved"
+    );
+    let carol_status: String =
+        sqlx::query_scalar("SELECT status::text FROM approval WHERE id = $1")
+            .bind(carol_card_a)
+            .fetch_one(&w.su)
+            .await
+            .unwrap();
+    assert_eq!(carol_status, "pending", "carol's card must stay pending");
+    let (admitted_at, revoked_at): (
+        Option<chrono::DateTime<chrono::Utc>>,
+        Option<chrono::DateTime<chrono::Utc>>,
+    ) = sqlx::query_as("SELECT admitted_at, revoked_at FROM dm_agent_admission WHERE id = $1")
+        .bind(adm_a)
+        .fetch_one(&w.su)
+        .await
+        .unwrap();
+    assert!(admitted_at.is_none() && revoked_at.is_none());
+    let run_status: String = sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id = $1")
+        .bind(run_a)
+        .fetch_one(&w.su)
+        .await
+        .unwrap();
+    assert_eq!(run_status, "awaiting_approval");
+
+    // Positive control: once agent_b is removed (count drops 10 -> 9), carol's retry
+    // succeeds with 200 OK and seats agent_a using the 7 preserved prior approvals.
+    let (st_rm, rm_body) = w
+        .call_json(
+            Method::DELETE,
+            &format!("/v1/workspaces/{ws}/channels/{ch}/dm-agents/{agent_b}"),
+            &alice.token,
+            None,
+        )
+        .await;
+    assert_eq!(st_rm, 200, "remove agent_b: {rm_body}");
+    assert_eq!(w.membership_count(ch).await, 9);
+
+    let (st_retry, retry_body) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/approvals/{carol_card_a}/decision"),
+            &carol.token,
+            Some(&json!({
+                "approvalId": carol_card_a,
+                "approve": true,
+                "clientDecisionId": Uuid::new_v4(),
+            })),
+        )
+        .await;
+    assert_eq!(
+        st_retry, 200,
+        "retry after seat opens must seat agent_a: {retry_body}"
+    );
+    assert_eq!(retry_body["status"], json!("approved"));
+    assert_eq!(w.membership_count(ch).await, 10);
+    let agent_a_seated_after: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM membership \
+          WHERE channel_id = $1 AND member_id = $2 AND left_at IS NULL",
+    )
+    .bind(ch)
+    .bind(agent_a)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(agent_a_seated_after, 1, "agent_a seated after cap cleared");
+}
+
+// ---------------------------------------------------------------------------
+// 15. #6485 Acceptance #4 — legacy >=3-cumulative DM blocks unseated agent notice
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB with group_dm migration + bootstrap_roles.sql"]
+async fn legacy_dm_with_three_or_more_cumulative_memberships_blocks_unseated_agent_notice_while_1to1_allows_it(
+) {
+    let _guard = test_lock().await;
+    let w = World::boot(true).await;
+    let ws = w.workspace("gdm-legacy-notice").await;
+
+    let alice = w.human(ws, "member", "앨리스").await;
+    let bob = w.human(ws, "member", "밥").await;
+    let carol = w.human(ws, "member", "캐롤").await;
+
+    // Seed alice's personal agent (never seated in any of the three DMs below).
+    let personal_agent = w
+        .seed_agent(ws, alice.id, "앨리스개인봇", "owner_only", true, false)
+        .await;
+    let personal_handle = w.agent_handle(personal_agent).await;
+
+    // 1. Positive control: genuine 1:1 DM (unprefixed dm_key, 2 cumulative memberships).
+    let (st_1to1, dm1) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/dms"),
+            &alice.token,
+            Some(&json!({"memberId": bob.id})),
+        )
+        .await;
+    assert_eq!(st_1to1, 201, "{dm1}");
+    let dm_1to1 = uuid_field(&dm1, "/channel/id");
+
+    // 2. Legacy unprefixed DM with 3 active memberships (no group:/admitted: prefix, no admission row).
+    let legacy_3_active = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO channel (id, workspace_id, kind, dm_key, created_by) \
+         VALUES ($1, $2, 'dm', $3, $4)",
+    )
+    .bind(legacy_3_active)
+    .bind(ws)
+    .bind(format!(
+        "legacy-unprefixed-3-active-{}",
+        legacy_3_active.simple()
+    ))
+    .bind(alice.id)
+    .execute(&w.su)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO channel_seq (channel_id, workspace_id, last_seq) VALUES ($1, $2, 0)")
+        .bind(legacy_3_active)
+        .bind(ws)
+        .execute(&w.su)
+        .await
+        .unwrap();
+    for m in [alice.id, bob.id, carol.id] {
+        sqlx::query(
+            "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+             VALUES ($1, $2, $3, 'member')",
+        )
+        .bind(ws)
+        .bind(legacy_3_active)
+        .bind(m)
+        .execute(&w.su)
+        .await
+        .unwrap();
+    }
+
+    // 3. Legacy unprefixed DM with 2 active + 1 departed = 3 cumulative memberships.
+    let legacy_2_plus_1 = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO channel (id, workspace_id, kind, dm_key, created_by) \
+         VALUES ($1, $2, 'dm', $3, $4)",
+    )
+    .bind(legacy_2_plus_1)
+    .bind(ws)
+    .bind(format!(
+        "legacy-unprefixed-2p1-{}",
+        legacy_2_plus_1.simple()
+    ))
+    .bind(alice.id)
+    .execute(&w.su)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO channel_seq (channel_id, workspace_id, last_seq) VALUES ($1, $2, 0)")
+        .bind(legacy_2_plus_1)
+        .bind(ws)
+        .execute(&w.su)
+        .await
+        .unwrap();
+    for (m, left) in [(alice.id, false), (bob.id, false), (carol.id, true)] {
+        sqlx::query(
+            "INSERT INTO membership (workspace_id, channel_id, member_id, role, left_at) \
+             VALUES ($1, $2, $3, 'member', CASE WHEN $4 THEN now() ELSE NULL END)",
+        )
+        .bind(ws)
+        .bind(legacy_2_plus_1)
+        .bind(m)
+        .bind(left)
+        .execute(&w.su)
+        .await
+        .unwrap();
+    }
+
+    // Both legacy >=3-cumulative DMs are classified as group DMs by `dm_is_group(c)`
+    // (`203_group_dm.sql`), so `dm_agent_can_speak` intentionally blocks unseated agents:
+    // direct INSERT fails with 42501, and REST mention commits the human message (201)
+    // while omitting the unseated personal-agent notice cleanly.
+    for (label, dm_id) in [
+        ("legacy 3-active unprefixed DM", legacy_3_active),
+        ("legacy 2-active + 1-left unprefixed DM", legacy_2_plus_1),
+    ] {
+        let (is_group, can_speak): (bool, bool) = with_tenant_tx(&w.app, ws, move |conn| {
+            Box::pin(async move {
+                let g: bool = sqlx::query_scalar(
+                    "SELECT dm_is_group(c) FROM channel c WHERE c.workspace_id = $1 AND c.id = $2",
+                )
+                .bind(ws)
+                .bind(dm_id)
+                .fetch_one(&mut *conn)
+                .await?;
+                let s: bool = sqlx::query_scalar("SELECT dm_agent_can_speak($1, $2, $3)")
+                    .bind(ws)
+                    .bind(dm_id)
+                    .bind(personal_agent)
+                    .fetch_one(&mut *conn)
+                    .await?;
+                Ok((g, s))
+            })
+        })
+        .await
+        .expect("query dm_is_group / dm_agent_can_speak");
+        assert!(is_group, "{label}: dm_is_group must be true");
+        assert!(
+            !can_speak,
+            "{label}: dm_agent_can_speak must be false for unseated agent"
+        );
+
+        // Direct INSERT by unseated agent is blocked at DB trigger boundary (42501).
+        let insert_err = with_tenant_tx(&w.su, ws, move |conn| {
+            Box::pin(async move {
+                send_message_in_tx(
+                    conn,
+                    ws,
+                    NewMessage::text(dm_id, personal_agent, "unseated notice".to_string()),
+                )
+                .await
+            })
+        })
+        .await
+        .expect_err("unseated agent INSERT in legacy >=3 DM must be blocked");
+        match &insert_err {
+            DbError::Sqlx(sqlx::Error::Database(db_err)) => {
+                assert_eq!(
+                    db_err.code().as_deref(),
+                    Some("42501"),
+                    "{label}: {db_err:?}"
+                );
+                assert!(
+                    db_err
+                        .message()
+                        .contains("agent is not an active DM member"),
+                    "{label}: {db_err:?}"
+                );
+            }
+            other => panic!("{label}: expected 42501 DB error, got {other:?}"),
+        }
+
+        // REST mention by bob: commits bob's message (201), audits skip, posts 0 notices.
+        let (st_send, sent) = w
+            .call_json(
+                Method::POST,
+                &format!("/v1/workspaces/{ws}/channels/{dm_id}/messages"),
+                &bob.token,
+                Some(&json!({
+                    "body": format!("@{personal_handle} 확인해 줘"),
+                    "clientMsgId": Uuid::new_v4(),
+                })),
+            )
+            .await;
+        assert_eq!(st_send, 201, "{label}: human message must commit: {sent}");
+        let sent_id = uuid_field(&sent, "/id");
+        let skip_reason: Option<String> = sqlx::query_scalar(
+            "SELECT detail->>'reason' FROM audit_log \
+              WHERE workspace_id = $1 AND action = 'agent.mention.skipped' \
+                AND target_id = $2 AND subject_member_id = $3 \
+              ORDER BY created_at DESC, id DESC LIMIT 1",
+        )
+        .bind(ws)
+        .bind(sent_id)
+        .bind(personal_agent)
+        .fetch_optional(&w.su)
+        .await
+        .unwrap();
+        assert_eq!(
+            skip_reason.as_deref(),
+            Some("owner_only_non_owner"),
+            "{label}: skip audit must still be recorded"
+        );
+        let notices: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM message WHERE channel_id = $1 AND author_member_id = $2",
+        )
+        .bind(dm_id)
+        .bind(personal_agent)
+        .fetch_one(&w.su)
+        .await
+        .unwrap();
+        assert_eq!(
+            notices, 0,
+            "{label}: unseated personal agent must post 0 notices in legacy >=3 DM"
+        );
+    }
+
+    // Positive control: genuine 1:1 DM (2 cumulative memberships) preserves legacy notice.
+    let (is_group_1to1, can_speak_1to1): (bool, bool) = with_tenant_tx(&w.app, ws, move |conn| {
+        Box::pin(async move {
+            let g: bool = sqlx::query_scalar(
+                "SELECT dm_is_group(c) FROM channel c WHERE c.workspace_id = $1 AND c.id = $2",
+            )
+            .bind(ws)
+            .bind(dm_1to1)
+            .fetch_one(&mut *conn)
+            .await?;
+            let s: bool = sqlx::query_scalar("SELECT dm_agent_can_speak($1, $2, $3)")
+                .bind(ws)
+                .bind(dm_1to1)
+                .bind(personal_agent)
+                .fetch_one(&mut *conn)
+                .await?;
+            Ok((g, s))
+        })
+    })
+    .await
+    .expect("1:1 dm_is_group / dm_agent_can_speak");
+    assert!(!is_group_1to1);
+    assert!(
+        can_speak_1to1,
+        "1:1 DM must still allow legacy personal-agent notice"
+    );
+
+    let (st_1to1_send, sent_1to1) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/channels/{dm_1to1}/messages"),
+            &bob.token,
+            Some(&json!({
+                "body": format!("@{personal_handle} 확인해 줘"),
+                "clientMsgId": Uuid::new_v4(),
+            })),
+        )
+        .await;
+    assert_eq!(st_1to1_send, 201, "{sent_1to1}");
+    let notices_1to1: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM message WHERE channel_id = $1 AND author_member_id = $2",
+    )
+    .bind(dm_1to1)
+    .bind(personal_agent)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(
+        notices_1to1, 1,
+        "1:1 DM positive control: legacy personal-agent notice still enters"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 16. #6485 Acceptance #5 — weaker rename row lock + concurrent rename safety
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB with group_dm migration + bootstrap_roles.sql"]
+async fn concurrent_group_dm_renames_stay_serialized_and_do_not_block_channel_key_share() {
+    let _guard = test_lock().await;
+    let w = World::boot(true).await;
+    let ws = w.workspace("gdm-rename-lock").await;
+
+    let alice = w.human(ws, "member", "앨리스").await;
+    let bob = w.human(ws, "member", "밥").await;
+    let carol = w.human(ws, "member", "캐롤").await;
+
+    let (st_g, gdm) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/dms/groups"),
+            &alice.token,
+            Some(&json!({
+                "memberIds": [bob.id, carol.id],
+                "clientRequestId": "rename-lock-room",
+            })),
+        )
+        .await;
+    assert_eq!(st_g, 201, "{gdm}");
+    let ch = uuid_field(&gdm, "/channel/id");
+    let rename_path = format!("/v1/workspaces/{ws}/dms/{ch}");
+
+    // Part A: hold `FOR KEY SHARE` on `channel` (the lock child-table FK writes take).
+    // With `FOR NO KEY UPDATE OF c`, rename finishes immediately; reverting to
+    // `FOR UPDATE OF c` blocks on this open tx and trips the timeout (RED).
+    let mut key_share_tx = w.app.begin().await.expect("begin key share tx");
+    sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+        .bind(ws.to_string())
+        .execute(&mut *key_share_tx)
+        .await
+        .expect("bind workspace");
+    let locked_id: Uuid = sqlx::query_scalar(
+        "SELECT id FROM channel WHERE workspace_id = $1 AND id = $2 FOR KEY SHARE",
+    )
+    .bind(ws)
+    .bind(ch)
+    .fetch_one(&mut *key_share_tx)
+    .await
+    .expect("acquire FOR KEY SHARE on channel");
+    assert_eq!(locked_id, ch);
+
+    let (st_ks, ks_body) = tokio::time::timeout(
+        Duration::from_secs(3),
+        w.call_json(
+            Method::PATCH,
+            &rename_path,
+            &alice.token,
+            Some(&json!({"name": "키공유비차단"})),
+        ),
+    )
+    .await
+    .expect("rename under FOR NO KEY UPDATE must not block on channel FOR KEY SHARE");
+    assert_eq!(st_ks, 200, "{ks_body}");
+    assert_eq!(ks_body["channel"]["name"], json!("키공유비차단"));
+    key_share_tx.commit().await.expect("release key share tx");
+
+    // Part B: concurrent same-name rename race -> both 200, exactly +1 audit & +1 system line.
+    let (audit_base, sys_base): (i64, i64) = (
+        sqlx::query_scalar(
+            "SELECT count(*) FROM audit_log \
+              WHERE workspace_id = $1 AND action = 'dm.group.renamed' AND target_id = $2",
+        )
+        .bind(ws)
+        .bind(ch)
+        .fetch_one(&w.su)
+        .await
+        .unwrap(),
+        sqlx::query_scalar(
+            "SELECT count(*) FROM message \
+              WHERE channel_id = $1 AND type = 'system' AND props->>'kind' = 'renamed'",
+        )
+        .bind(ch)
+        .fetch_one(&w.su)
+        .await
+        .unwrap(),
+    );
+
+    let same_body = json!({"name": "동시같은이름"});
+    let ((st1, b1), (st2, b2)) = tokio::join!(
+        w.call_json(Method::PATCH, &rename_path, &alice.token, Some(&same_body)),
+        w.call_json(Method::PATCH, &rename_path, &bob.token, Some(&same_body)),
+    );
+    assert_eq!(st1, 200, "{b1}");
+    assert_eq!(st2, 200, "{b2}");
+    assert_eq!(b1["channel"]["name"], json!("동시같은이름"));
+    assert_eq!(b2["channel"]["name"], json!("동시같은이름"));
+
+    let audit_after_same: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_log \
+          WHERE workspace_id = $1 AND action = 'dm.group.renamed' AND target_id = $2",
+    )
+    .bind(ws)
+    .bind(ch)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    let sys_after_same: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM message \
+          WHERE channel_id = $1 AND type = 'system' AND props->>'kind' = 'renamed'",
+    )
+    .bind(ch)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(
+        audit_after_same,
+        audit_base + 1,
+        "serialized same-name race must write exactly 1 audit row"
+    );
+    assert_eq!(
+        sys_after_same,
+        sys_base + 1,
+        "serialized same-name race must write exactly 1 renamed system line"
+    );
+
+    // Part C: concurrent different-name renames + concurrent message send across 10 rounds.
+    let msg_path = format!("/v1/workspaces/{ws}/channels/{ch}/messages");
+    for round in 0..10 {
+        let a_body = json!({"name": format!("알파-{round}")});
+        let b_body = json!({"name": format!("베타-{round}")});
+        let m_body = json!({"body": format!("동시글-{round}"), "clientMsgId": Uuid::new_v4()});
+        let ((sa, ba), (sb, bb), (sm, bm)) = tokio::join!(
+            w.call_json(Method::PATCH, &rename_path, &alice.token, Some(&a_body)),
+            w.call_json(Method::PATCH, &rename_path, &bob.token, Some(&b_body)),
+            w.call_json(Method::POST, &msg_path, &carol.token, Some(&m_body)),
+        );
+        assert_eq!(sa, 200, "round {round} alice rename: {ba}");
+        assert_eq!(sb, 200, "round {round} bob rename: {bb}");
+        assert_eq!(sm, 201, "round {round} carol send: {bm}");
+    }
+
+    // Verify strict serialization chain: every `renamed` system line's `old_name`
+    // matches the previous `new_name`, and the last `new_name` matches `channel.name`.
+    let chain: Vec<(Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT props->>'old_name', props->>'new_name' FROM message \
+          WHERE channel_id = $1 AND type = 'system' AND props->>'kind' = 'renamed' \
+          ORDER BY seq ASC",
+    )
+    .bind(ch)
+    .fetch_all(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(chain.len(), (sys_after_same + 20) as usize);
+    let mut prev: Option<String> = None;
+    for (idx, (old_name, new_name)) in chain.iter().enumerate() {
+        assert_eq!(
+            old_name, &prev,
+            "rename chain broken at step {idx}: expected old_name={prev:?}, got {old_name:?}"
+        );
+        prev = new_name.clone();
+    }
+    let stored_name: Option<String> = sqlx::query_scalar("SELECT name FROM channel WHERE id = $1")
+        .bind(ch)
+        .fetch_one(&w.su)
+        .await
+        .unwrap();
+    assert_eq!(
+        stored_name, prev,
+        "stored channel.name must match the final serialized rename line"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 17. #6485 Acceptance #6 — narrow human tokens refused at doors and handlers
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB with group_dm migration + bootstrap_roles.sql"]
+async fn narrow_human_tokens_push_action_push_fetch_and_dev_cannot_create_or_rename_group_dm() {
+    let _guard = test_lock().await;
+    let w = World::boot(true).await;
+    let ws = w.workspace("gdm-narrow-tokens").await;
+
+    // Active owner so a developer token can be issued under FIXED_POLICY before testing door refusals.
+    let alice = w.human(ws, "owner", "앨리스").await;
+    let bob = w.human(ws, "member", "밥").await;
+    let carol = w.human(ws, "member", "캐롤").await;
+
+    let create_path = format!("/v1/workspaces/{ws}/dms/groups");
+    let (st_seed, seeded) = w
+        .call_json(
+            Method::POST,
+            &create_path,
+            &alice.token,
+            Some(&json!({
+                "memberIds": [bob.id, carol.id],
+                "clientRequestId": "narrow-token-seed",
+            })),
+        )
+        .await;
+    assert_eq!(st_seed, 201, "{seeded}");
+    let ch = uuid_field(&seeded, "/channel/id");
+    let rename_path = format!("/v1/workspaces/{ws}/dms/{ch}");
+    let dms_before = w.dm_count(ws).await;
+
+    // Mint all three narrow human credentials for alice.
+    let push_action = w
+        .mint_narrow_token(&alice.token, "/v1/auth/push-action-token")
+        .await;
+    let push_fetch = w
+        .mint_narrow_token(&alice.token, "/v1/auth/push-fetch-token")
+        .await;
+    let dev_token = w.seed_dev_token(ws, alice.id).await;
+
+    // Layer 1 (HTTP doors): all three narrow human tokens MUST be refused with 403.
+    for (label, tok) in [
+        ("push_action", &push_action),
+        ("push_fetch", &push_fetch),
+        ("dev_token", &dev_token),
+    ] {
+        let (st_c, body_c) = w
+            .call_json(
+                Method::POST,
+                &create_path,
+                tok,
+                Some(&json!({
+                    "memberIds": [bob.id, carol.id],
+                    "clientRequestId": format!("narrow-create-{label}"),
+                })),
+            )
+            .await;
+        assert_eq!(st_c, 403, "{label} create_group must be 403: {body_c}");
+        if label == "dev_token" {
+            assert_eq!(
+                body_c["error"]["code"],
+                json!("dev_route_not_allowed"),
+                "dev_token create_group must be refused by the closed door table: {body_c}"
+            );
+        }
+
+        let (st_r, body_r) = w
+            .call_json(
+                Method::PATCH,
+                &rename_path,
+                tok,
+                Some(&json!({"name": format!("좁은토큰-{label}")})),
+            )
+            .await;
+        assert_eq!(st_r, 403, "{label} rename_group must be 403: {body_r}");
+        if label == "dev_token" {
+            assert_eq!(
+                body_r["error"]["code"],
+                json!("dev_route_not_allowed"),
+                "dev_token rename_group must be refused by the closed door table: {body_r}"
+            );
+        }
+    }
+
+    // Layer 2 (direct handler calls bypassing middleware): `PrincipalKind::Human`
+    // WITHOUT `FullPersonSession` MUST STILL be refused with 403.
+    let human_without_full = Principal {
+        member_id: alice.id,
+        workspace_id: ws,
+        token_id: Some(Uuid::new_v4()),
+        scopes: vec![],
+        kind: PrincipalKind::Human,
+    };
+    let direct_create_err = dm_routes::create_group(
+        AxState(w.state.clone()),
+        Extension(human_without_full.clone()),
+        None,
+        AxPath(ws.to_string()),
+        Ok(Json(CreateGroupDirectMessageRequest {
+            member_ids: vec![bob.id, carol.id],
+            name: Some("직접우회".to_string()),
+            client_request_id: "direct-narrow-create".to_string(),
+        })),
+    )
+    .await
+    .expect_err("direct create_group without FullPersonSession must return 403");
+    assert_eq!(direct_create_err.status.as_u16(), 403);
+
+    let direct_rename_err = dm_routes::rename_group(
+        AxState(w.state.clone()),
+        Extension(human_without_full),
+        None,
+        AxPath((ws.to_string(), ch.to_string())),
+        Ok(Json(json!({"name": "직접우회"}))),
+    )
+    .await
+    .expect_err("direct rename_group without FullPersonSession must return 403");
+    assert_eq!(direct_rename_err.status.as_u16(), 403);
+
+    // Nothing was created or renamed by any narrow token.
+    assert_eq!(w.dm_count(ws).await, dms_before);
+    let stored_before: Option<String> =
+        sqlx::query_scalar("SELECT name FROM channel WHERE id = $1")
+            .bind(ch)
+            .fetch_one(&w.su)
+            .await
+            .unwrap();
+    assert!(stored_before.is_none());
+
+    // Positive control: alice's full app session succeeds on rename (and already succeeded on create).
+    let (st_ok, ok_body) = w
+        .call_json(
+            Method::PATCH,
+            &rename_path,
+            &alice.token,
+            Some(&json!({"name": "정규세션이름"})),
+        )
+        .await;
+    assert_eq!(st_ok, 200, "full human session must succeed: {ok_body}");
+    assert_eq!(ok_body["channel"]["name"], json!("정규세션이름"));
 }

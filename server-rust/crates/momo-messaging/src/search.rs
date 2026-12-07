@@ -289,6 +289,10 @@ const SEARCH_COLS: &str = "m.channel_id AS channel_id, \
 
 /// The membership-scoped FROM/WHERE both variants share.
 ///
+/// Empty group DMs (`dm_is_group(c)` with `last_readable_seq = 0`) stay hidden
+/// from non-creators just like lists and `read-state` (ADR-0221 D8), so system
+/// lines (`group_created`, `renamed`) do not surface an invisible room in search.
+///
 /// #6521: for a guest caller (workspace guest or channel guest), server-written
 /// `non_owner` / `connector_non_owner` notices project to their nameless copy
 /// before matching and snippet extraction, so searching for a hidden owner's
@@ -299,6 +303,12 @@ const SEARCH_FROM: &str = "FROM message m \
       AND ms.channel_id = m.channel_id \
       AND ms.member_id = $2 \
       AND ms.left_at IS NULL \
+     JOIN channel c \
+       ON c.id = m.channel_id \
+      AND c.workspace_id = m.workspace_id \
+     LEFT JOIN channel_seq cs \
+       ON cs.channel_id = c.id \
+      AND cs.workspace_id = c.workspace_id \
      JOIN member caller \
        ON caller.id = ms.member_id \
       AND caller.workspace_id = m.workspace_id \
@@ -323,7 +333,12 @@ const SEARCH_FROM: &str = "FROM message m \
     WHERE m.workspace_id = $1 \
       AND m.deleted_at IS NULL \
       AND m.body IS NOT NULL \
-      AND effective.body ILIKE $4";
+      AND effective.body ILIKE $4 \
+      AND NOT ( \
+        dm_is_group(c) \
+        AND COALESCE(cs.last_readable_seq, 0) = 0 \
+        AND c.created_by IS DISTINCT FROM $2 \
+      )";
 
 fn decode_hit(row: &sqlx::postgres::PgRow) -> Result<SearchHit, sqlx::Error> {
     Ok(SearchHit {

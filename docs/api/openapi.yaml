@@ -6861,10 +6861,16 @@ paths:
         calling without a non-conflicting `name` answers 409 with `error.code`
         `channel_name_conflict` without modifying the live channel. Supplying
         `name` runs the ADR-0225 channel name normalization and rules and
-        enforces the bidirectional `general` lock (both renaming `general` and
-        taking `general` as a new name answer 409 `general_channel_locked`);
-        concurrent unarchives racing for the same name are serialised by the
-        unique index so at most one succeeds. Calling unarchive on a live
+        enforces the bidirectional `general` lock: another channel taking
+        `general` always answers 409 `general_channel_locked`; restoring an
+        archived `general` (or legacy uppercase, padded, or fullwidth spelling)
+        with the same folded name `"general"` is allowed through to live-name
+        uniqueness; renaming an archived `general` (or legacy spelling) to
+        another name answers 409 `general_channel_locked` unless another live
+        non-DM channel already holds its stored name or `general`, so archived
+        legacy `general` channels are never trapped. Concurrent unarchives
+        racing for the same name are serialised by the unique index so at most
+        one succeeds. Calling unarchive on a live
         (non-archived) channel answers 409 with `error.code`
         `channel_not_archived` with zero state changes and zero audit rows. Each
         restore writes one audit record `channel.unarchived`
@@ -6923,8 +6929,9 @@ paths:
           description: >
             Target channel is not archived (`error.code` `channel_not_archived`),
             target or requested name collides with a live channel (`error.code`
-            `channel_name_conflict`), or supplying `name` attempts to rename
-            `general` or take `general` as a new name (`error.code`
+            `channel_name_conflict`), or supplying `name` attempts to take
+            `general` from another channel or rename `general` (or a legacy
+            spelling) away when no live channel blocks it (`error.code`
             `general_channel_locked`).
           content:
             application/json:
@@ -9320,6 +9327,216 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
           description: The change no longer stands, memory is off for the channel, or the content must not come back.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/channels/{channelId}/memory/topics:
+    get:
+      tags: [memory]
+      operationId: listChannelMemoryTopics
+      summary: Permission-checked memory topics of one channel.
+      description: >
+        ADR-0196 증보 2026-12-02 기1 (#6504). Mounted only while
+        `MEMORY_TOPIC_READ_ENABLED=true` (default off; when off, returns 404).
+        Human-only. All four topic fields (name/path, count, summary, evidence)
+        are judged in PostgreSQL (`mem_read_topics` -> `mem_read_topics_core`)
+        before grouping, counting, ordering, and slicing. Topics with zero
+        visible current items or unverifiable name provenance are omitted.
+        Unreadable, empty, and nonexistent channels answer the same empty
+        `200 {"topics":[]}` with zero hidden/total counts.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/ChannelId"
+        - name: cursor
+          in: query
+          description: Opaque `nextCursor` from the previous page.
+          schema: {type: string}
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Visible topics of the channel (possibly empty).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelMemoryTopicListResponse"
+        "400":
+          description: Invalid channel id or cursor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Non-human bearer, inactive membership, or workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Route closed (`MEMORY_TOPIC_READ_ENABLED` is off).
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/memory/topics:
+    get:
+      tags: [memory]
+      operationId: listWorkspaceMemoryTopics
+      summary: Permission-checked memory topics grouped by readable channel.
+      description: >
+        ADR-0196 증보 2026-12-02 기1 (#6504), 10b H14. Mounted only while
+        `MEMORY_TOPIC_READ_ENABLED=true` (default off; when off, returns 404).
+        Human-only. Returns visible topics judged in PostgreSQL first, grouped
+        by channel in first-seen order; channels with zero visible topics are
+        absent and zero hidden/total counts appear anywhere in the payload or
+        cursor.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: cursor
+          in: query
+          description: Opaque `nextCursor` from the previous page.
+          schema: {type: string}
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Visible topics grouped by channel (possibly empty).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceMemoryTopicListResponse"
+        "400":
+          description: Invalid cursor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Non-human bearer, inactive membership, or workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Route closed (`MEMORY_TOPIC_READ_ENABLED` is off).
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/memory/topics/{topicId}:
+    get:
+      tags: [memory]
+      operationId: getMemoryTopic
+      summary: One permission-checked memory topic (name, count, summary, evidence).
+      description: >
+        ADR-0196 증보 2026-12-02 기1 (#6504). Mounted only while
+        `MEMORY_TOPIC_READ_ENABLED=true` (default off). Human-only. Hidden
+        topics (no channel permission, deleted name creator, guest history
+        floor, zero valid items, foreign workspace) and nonexistent topic ids
+        return the exact same 404 byte for byte.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/MemoryTopicId"
+      responses:
+        "200":
+          description: The permission-checked topic.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemoryTopicDetailResponse"
+        "400":
+          description: Invalid topic id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Non-human bearer, inactive membership, or workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Topic not found, hidden by permission/validity, or switch off.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/memory/topics/{topicId}/evidence:
+    get:
+      tags: [memory]
+      operationId: getMemoryTopicEvidence
+      summary: Re-check and open live evidence references of a memory topic.
+      description: >
+        ADR-0196 증보 2026-12-02 기1 (#6504). Mounted only while
+        `MEMORY_TOPIC_READ_ENABLED=true` (default off). Human-only. Re-applies
+        the full DB topic/item/evidence permission and validity judgment on
+        every open; carries message ids, channel ids, item ids, and seq only —
+        never message previews or old text. Hidden, revoked, or nonexistent
+        references return the exact same 404 byte for byte.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/MemoryTopicId"
+        - name: itemId
+          in: query
+          description: Optional memory item UUID to narrow reopened evidence to one item.
+          schema: {type: string, format: uuid}
+        - name: messageId
+          in: query
+          description: Optional source message UUID to verify one specific evidence link.
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Allowed live evidence references.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemoryTopicEvidenceResponse"
+        "400":
+          description: Invalid topic, item, or message id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Non-human bearer, inactive membership, or workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Topic or evidence not found, revoked, hidden, or switch off.
           content:
             application/json:
               schema:
@@ -17679,6 +17896,14 @@ components:
       schema:
         type: string
         format: uuid
+    MemoryTopicId:
+      name: topicId
+      in: path
+      required: true
+      description: UUIDv7 team-memory topic id (ADR-0196 `mem_topic`).
+      schema:
+        type: string
+        format: uuid
     HuddleId:
       name: huddleId
       in: path
@@ -19752,8 +19977,9 @@ components:
                 be archived), `channel_not_archived` (unarchive target is not
                 archived), `channel_name_conflict` (target or requested name
                 collides with a live channel) and `general_channel_locked`
-                (supplying `name` attempts to rename `general` or take `general`
-                as a new name); ADR-0215 D2 (#4593, the
+                (supplying `name` attempts to take `general` from another
+                channel or rename `general` away when no live channel blocks
+                it); ADR-0215 D2 (#4593, the
                 password a person is choosing: `POST /v1/join`, `POST /v1/claim`,
                 `PATCH …/members/me/password`): 400 `password_too_short` (fewer
                 than 10 characters), `password_too_long` (more than 72 bytes of
@@ -23457,6 +23683,11 @@ components:
       description: Closed clamp indicators for `appearance.buttonShape.clamp` (`min` only with 0, `max` only with 24; ADR-0186 v10 C10-2).
       enum: ["min", "max"]
 
+    AppearanceBubbleOther:
+      type: string
+      description: Closed values for `appearance.bubble.bubbleOther` (ADR-0186 v10 C10-2, C10-18, #6481). Raw hex and gradients are refused.
+      enum: ["theme"]
+
     AppearanceBubbleCorner:
       type: string
       description: Closed bubble corner presets for `appearance.bubble.bubbleCorner` (ADR-0186 v10 C10-2, C10-18).
@@ -25555,6 +25786,81 @@ components:
         evidence:
           type: array
           items: {$ref: "#/components/schemas/MemoryEvidenceLink"}
+
+    MemoryTopicEvidenceRef:
+      type: object
+      required: [itemId, messageId, channelId, seq]
+      properties:
+        itemId: {type: string, format: uuid}
+        messageId: {type: string, format: uuid}
+        channelId: {type: string, format: uuid}
+        seq: {type: integer, format: int64}
+
+    MemoryTopic:
+      type: object
+      required: [id, channelId, depth, name, path, itemCount, latestItemAtMs, evidence]
+      properties:
+        id: {type: string, format: uuid}
+        channelId: {type: string, format: uuid}
+        parentId: {type: string, format: uuid}
+        depth: {type: integer, minimum: 0, maximum: 3}
+        name: {type: string}
+        path:
+          type: array
+          items: {type: string}
+        itemCount:
+          type: integer
+          minimum: 1
+          description: Count of currently valid, visible items only; zero-item topics are omitted.
+        summary:
+          type: string
+          description: Present only when every summary source item and all its evidence pass; absent otherwise.
+        summaryCreatedAtMs: {type: integer, format: int64}
+        latestItemAtMs: {type: integer, format: int64}
+        evidence:
+          type: array
+          items: {$ref: "#/components/schemas/MemoryTopicEvidenceRef"}
+
+    ChannelMemoryTopicListResponse:
+      type: object
+      required: [topics]
+      properties:
+        topics:
+          type: array
+          items: {$ref: "#/components/schemas/MemoryTopic"}
+        nextCursor: {type: string, description: Absent on the last page.}
+
+    ChannelMemoryTopicsGroup:
+      type: object
+      required: [channelId, topics]
+      properties:
+        channelId: {type: string, format: uuid}
+        topics:
+          type: array
+          items: {$ref: "#/components/schemas/MemoryTopic"}
+
+    WorkspaceMemoryTopicListResponse:
+      type: object
+      required: [channels]
+      properties:
+        channels:
+          type: array
+          items: {$ref: "#/components/schemas/ChannelMemoryTopicsGroup"}
+        nextCursor: {type: string, description: Absent on the last page.}
+
+    MemoryTopicDetailResponse:
+      type: object
+      required: [topic]
+      properties:
+        topic: {$ref: "#/components/schemas/MemoryTopic"}
+
+    MemoryTopicEvidenceResponse:
+      type: object
+      required: [evidence]
+      properties:
+        evidence:
+          type: array
+          items: {$ref: "#/components/schemas/MemoryTopicEvidenceRef"}
 
     MemoryItemEvent:
       type: object

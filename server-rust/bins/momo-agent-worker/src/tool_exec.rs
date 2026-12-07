@@ -170,9 +170,10 @@ async fn card_suggest(
     call: &ToolCall,
 ) -> Result<ToolResult, DbError> {
     use momo_agent::card_suggest::{
-        command_suggest_props, suggestion_refusal_output, suggestion_requester_in_tx,
-        suggestion_tool_output, validate_suggestion, worker_card_client_msg_id, SuggestionRefusal,
+        suggestion_refusal_output, suggestion_requester_in_tx, suggestion_tool_output,
+        validate_suggestion, worker_card_client_msg_id, SuggestionRefusal,
     };
+    use momo_workspace_actions::card_suggest::command_suggest_props_in_tx;
 
     let suggestion = match validate_suggestion(&call.arguments, &[]) {
         Ok(suggestion) => suggestion,
@@ -197,22 +198,19 @@ async fn card_suggest(
             else {
                 return Ok(Err(SuggestionRefusal::NoHumanRequester));
             };
-            if let Some(attachment_id) =
-                momo_agent::card_suggest::wallpaper_attachment_id(&suggestion)
+            let props = match command_suggest_props_in_tx(
+                conn,
+                workspace_id,
+                channel_id,
+                requester.member_id,
+                agent_member_id,
+                &suggestion,
+            )
+            .await?
             {
-                if !momo_messaging::wallpaper_attachment_allowed_in_tx(
-                    conn,
-                    workspace_id,
-                    requester.member_id,
-                    agent_member_id,
-                    channel_id,
-                    attachment_id,
-                )
-                .await?
-                {
-                    return Ok(Err(SuggestionRefusal::InvalidArguments));
-                }
-            }
+                Ok(props) => props,
+                Err(refusal) => return Ok(Err(refusal)),
+            };
             // #4646 (ADR-0148 증보, ADR-0186 증보 v6 R-c): the chip stands where the run's answer
             // stands, decided in one place (`momo_agent::answer_place_root`): the request's thread,
             // a new thread under the request at a channel's top level, the main flow in a 1:1 DM
@@ -234,7 +232,7 @@ async fn card_suggest(
                     author_member_id: agent_member_id,
                     message_type: MessageType::Text,
                     body: Some(suggestion.body.clone()),
-                    props: command_suggest_props(&suggestion, requester.member_id),
+                    props,
                     root_id,
                     reply_to_id: None,
                     client_msg_id: Some(client_msg_id),

@@ -6330,6 +6330,47 @@ async fn appearance_card_suggest_validates_attachment_provenance_and_doors_agree
     .await;
     assert_eq!(status, 200, "agent attachment: {ok_agent}");
 
+    // #6481: positive controls on the worker door for permitted attachments (requester + agent).
+    let w_req_att = momo_agent_worker::tool_exec::execute(
+        &worker,
+        &worker_ctx,
+        &momo_agent::tools::ToolCall {
+            call_id: "6481-ok-worker-requester-att".to_string(),
+            name: momo_agent::tools::CARD_SUGGEST.to_string(),
+            arguments: json!({
+                "commandId": "appearance.wallpaper",
+                "args": {"wallpaper": format!("attachment:{}", requester_img.to_string().to_uppercase())},
+                "body": "올리신 그림을 배경으로 써 볼까요?"
+            }),
+        },
+    )
+    .await
+    .expect("worker answers");
+    assert!(
+        !w_req_att.is_error,
+        "worker requester attachment: {w_req_att:?}"
+    );
+
+    let w_agent_att = momo_agent_worker::tool_exec::execute(
+        &worker,
+        &worker_ctx,
+        &momo_agent::tools::ToolCall {
+            call_id: "6481-ok-worker-agent-att".to_string(),
+            name: momo_agent::tools::CARD_SUGGEST.to_string(),
+            arguments: json!({
+                "commandId": "appearance.wallpaper",
+                "args": {"wallpaper": format!("attachment:{agent_img}")},
+                "body": "방금 만든 그림을 배경으로 써 볼까요?"
+            }),
+        },
+    )
+    .await
+    .expect("worker answers");
+    assert!(
+        !w_agent_att.is_error,
+        "worker agent attachment: {w_agent_att:?}"
+    );
+
     let (status, ok_hosted_bubble) = call(
         &client,
         &base,
@@ -6364,10 +6405,28 @@ async fn appearance_card_suggest_validates_attachment_provenance_and_doors_agree
     assert!(!w_bubble.is_error, "{w_bubble:?}");
 
     let cards = suggestion_rows_2947(&su, fixture.workspace).await;
-    assert_eq!(cards.len(), 4, "exactly 4 accepted cards");
+    assert_eq!(cards.len(), 6, "exactly 6 accepted cards");
+    // Hosted and worker attachment cards agree and normalise attachment UUID to lowercase.
+    let hosted_req_wall = &cards[0].1["momo.command_suggest"];
+    let worker_req_wall = &cards[2].1["momo.command_suggest"];
+    assert_eq!(hosted_req_wall, worker_req_wall);
+    assert_eq!(
+        worker_req_wall["args"],
+        json!({"wallpaper": format!("attachment:{requester_img}")})
+    );
+    assert_eq!(worker_req_wall["label"], json!("배경화면 바꾸기"));
+    assert_eq!(
+        worker_req_wall["for_member_id"],
+        json!(fixture.human.to_string())
+    );
+    assert_eq!(worker_req_wall.as_object().unwrap().len(), 5);
+    assert_eq!(
+        &cards[1].1["momo.command_suggest"],
+        &cards[3].1["momo.command_suggest"]
+    );
     // Hosted and worker bubble cards have identical normalized props (`#aabbcc`).
-    let hosted_card = &cards[2].1["momo.command_suggest"];
-    let worker_card = &cards[3].1["momo.command_suggest"];
+    let hosted_card = &cards[4].1["momo.command_suggest"];
+    let worker_card = &cards[5].1["momo.command_suggest"];
     assert_eq!(hosted_card, worker_card);
     assert_eq!(hosted_card["args"], json!({"bubbleMine": "#aabbcc"}));
     assert_eq!(hosted_card["label"], json!("말풍선 바꾸기"));

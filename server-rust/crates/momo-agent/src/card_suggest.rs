@@ -307,6 +307,15 @@ pub const APPEARANCE_WALLPAPER_VALUE_MAX_BYTES: usize = 64;
 /// (`linear:#aabbcc:#ddeeff:right` is 28 bytes).
 pub const APPEARANCE_COLOR_VALUE_MAX_BYTES: usize = 32;
 
+/// Shared value-shape guide for `args.wallpaper` (worker and hosted schemas hold this equal; #6481).
+pub const APPEARANCE_WALLPAPER_VALUE_DESCRIPTION: &str = "One of the wallpaper ids (none, slate, rose, amber, sage, sky, plum, clay, ink, saebyeok, noeul, angae, sup, bam, jinju), a two-stop gradient `linear:#rrggbb:#rrggbb:right` or `linear:#rrggbb:#rrggbb:down`, or `attachment:<uuid>` referencing an image from the requester or this agent in the same conversation. Length bounds count UTF-8 bytes, not characters.";
+
+/// Shared value-shape guide for `args.color` (worker and hosted schemas hold this equal; #6481).
+pub const APPEARANCE_BUTTON_COLOR_VALUE_DESCRIPTION: &str = "`default`, a six-digit hex `#rrggbb`, or a two-stop gradient `linear:#rrggbb:#rrggbb:right` or `linear:#rrggbb:#rrggbb:down`. Length bounds count UTF-8 bytes, not characters.";
+
+/// Shared value-shape guide for `args.bubbleMine` (worker and hosted schemas hold this equal; #6481).
+pub const APPEARANCE_BUBBLE_MINE_VALUE_DESCRIPTION: &str = "`theme`, a six-digit hex `#rrggbb`, or a two-stop gradient `linear:#rrggbb:#rrggbb:right` or `linear:#rrggbb:#rrggbb:down`. Length bounds count UTF-8 bytes, not characters.";
+
 /// The worker's system-prompt rule for a connection request (GC-8, #2949).
 ///
 /// The tool description tells a model *what* `card_suggest` does; this block
@@ -915,7 +924,7 @@ fn appearance_wallpaper_args_schema() -> Value {
                 "type": "string",
                 "minLength": 1,
                 "maxLength": APPEARANCE_WALLPAPER_VALUE_MAX_BYTES,
-                "description": "One of the wallpaper ids (none, slate, rose, amber, sage, sky, plum, clay, ink, saebyeok, noeul, angae, sup, bam, jinju), a two-stop gradient `linear:#aabbcc:#ddeeff:right` or `linear:#aabbcc:#ddeeff:down`, or `attachment:<uuid>` referencing an image from the requester or this agent in the same conversation."
+                "description": APPEARANCE_WALLPAPER_VALUE_DESCRIPTION
             }
         },
         "required": ["wallpaper"]
@@ -958,7 +967,7 @@ fn appearance_button_color_args_schema() -> Value {
                 "type": "string",
                 "minLength": 1,
                 "maxLength": APPEARANCE_COLOR_VALUE_MAX_BYTES,
-                "description": "`default`, a six-digit hex `#rrggbb`, or a two-stop gradient `linear:#aabbcc:#ddeeff:right` or `linear:#aabbcc:#ddeeff:down`."
+                "description": APPEARANCE_BUTTON_COLOR_VALUE_DESCRIPTION
             }
         },
         "required": ["button", "color"]
@@ -1061,7 +1070,7 @@ fn appearance_bubble_args_schema() -> Value {
                 "type": "string",
                 "minLength": 1,
                 "maxLength": APPEARANCE_COLOR_VALUE_MAX_BYTES,
-                "description": "`theme`, a six-digit hex `#rrggbb`, or a two-stop gradient `linear:#aabbcc:#ddeeff:right` or `linear:#aabbcc:#ddeeff:down`."
+                "description": APPEARANCE_BUBBLE_MINE_VALUE_DESCRIPTION
             },
             "bubbleOther": {"type": "string", "enum": APPEARANCE_BUBBLE_OTHER_VALUES},
             "bubbleCorner": {"type": "string", "enum": APPEARANCE_BUBBLE_CORNERS}
@@ -2718,6 +2727,33 @@ mod tests {
             ),
             Err(SuggestionRefusal::InvalidArguments)
         );
+        // Three-stop linear gradient is refused everywhere gradients are accepted (#6481).
+        for three_stop in [
+            "linear:#aabbcc:#ddeeff:#112233:right",
+            "linear:#aabbcc:#ddeeff:#112233:down",
+        ] {
+            assert_eq!(
+                appearance(
+                    COMMAND_APPEARANCE_WALLPAPER,
+                    json!({"wallpaper": three_stop})
+                ),
+                Err(SuggestionRefusal::InvalidArguments),
+                "wallpaper {three_stop}"
+            );
+            assert_eq!(
+                appearance(
+                    COMMAND_APPEARANCE_BUTTON_COLOR,
+                    json!({"button": "primary", "color": three_stop})
+                ),
+                Err(SuggestionRefusal::InvalidArguments),
+                "buttonColor {three_stop}"
+            );
+            assert_eq!(
+                appearance(COMMAND_APPEARANCE_BUBBLE, json!({"bubbleMine": three_stop})),
+                Err(SuggestionRefusal::InvalidArguments),
+                "bubbleMine {three_stop}"
+            );
+        }
         // CSS syntax
         assert_eq!(
             appearance(
