@@ -29,7 +29,6 @@ import {
   DialogTitle,
   type DialogFocusTarget,
 } from "@/design/ui/dialog";
-import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useLocaleService } from "@/i18n/useLocaleService";
 
 // Reading this as: confirm dialog for a scheduled send time (mockup 7 D7), opened from the
@@ -121,9 +120,9 @@ export function ScheduleDialog({
   onCloseAutoFocus,
   nowMs,
 }: ScheduleDialogProps) {
-  const formatMessage = useFormatMessage();
-  const localeService = useLocaleService();
-  const { formatLocale, hourCycle } = localeService.context;
+  const locale = useLocaleService();
+  const { formatMessage } = locale;
+  const { formatLocale, hourCycle } = locale.context;
   const timeId = useId();
   const calendarRef = useRef<CalendarHandle>(null);
 
@@ -152,11 +151,11 @@ export function ScheduleDialog({
   const canonicalTime = parsedTime?.value ?? time;
   const atMs = sendAtFromInputs(date, canonicalTime);
 
-  const presets = scheduledPresets(now);
+  const presets = scheduledPresets(locale, now);
   const sentence =
     atMs === null
       ? ""
-      : formatMessage(SCHEDULED_COPY.dialog.preview, { when: formatScheduledAt(atMs, now).full });
+      : formatMessage(SCHEDULED_COPY.dialog.preview, { when: formatScheduledAt(locale, atMs, now).full });
   const zoneRef = scheduledZoneLine(atMs ?? initialAtMs);
   const zone = formatMessage(zoneRef.key, zoneRef.values as never);
   const locked = lock !== "open";
@@ -298,7 +297,10 @@ export function ScheduleDialog({
                     }}
                   >
                     <span data-numeric>
-                      {presetDayLabel} {presetTime}
+                      {formatMessage(SCHEDULED_COPY.preset.labelTime, {
+                        label: presetDayLabel,
+                        time: presetTime,
+                      })}
                     </span>
                   </Button>
                 );

@@ -28006,6 +28006,20 @@ export const catalog: MessageCatalog = {
       "value": "You're offline. You can change scheduled messages once you're connected."
     }
   ],
+  "scheduled.preset.labelTime": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "scheduled.preset.nextMonday": [
     {
       "type": 0,
@@ -28142,6 +28156,102 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Message sent"
+    }
+  ],
+  "scheduled.time.ariaDate": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " at "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "scheduled.time.ariaSpoken": [
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "scheduled.time.clock12": [
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": ":"
+    },
+    {
+      "type": 1,
+      "value": "minute"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 5,
+      "value": "meridiem",
+      "options": {
+        "am": {
+          "value": [
+            {
+              "type": 0,
+              "value": "AM"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "PM"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "scheduled.time.dateShort": [
+    {
+      "type": 1,
+      "value": "weekday"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "scheduled.time.dayTime": [
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " at "
+    },
+    {
+      "type": 1,
+      "value": "time"
     }
   ],
   "scheduled.trigger.hint": [
