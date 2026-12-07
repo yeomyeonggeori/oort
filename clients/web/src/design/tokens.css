@@ -4672,16 +4672,19 @@
 }
 
 /* 채널 멤버 패널의 일하는 에이전트 둘째 층 양보 규칙.
- * 좁아질 때 ① 핸들(바닥 3em, 말줄임) → ② 단계·요청 글(말줄임) → ③ +N 접힘 → ④ 단계 글과 「에이전트 보고」 표지 함께 접힘
- * 차례로 양보하고, 작업·생존 낱말과 경과 시간은 어느 폭·글자 크기에서도 온전하다(간격은 4px 유지, 접힌 조각은 화면 낭독에 남는다).
+ * 좁아질 때 ① 핸들(바닥 3em, 말줄임) → ② 단계·요청 글(말줄임) → ③ +N 접힘 → ④ 핸들(과 그 뒤 가운뎃점) 통째로 접힘 →
+ * ⑤ 단계 글과 「에이전트 보고」 표지 함께 접힘(요청 글은 바닥 아래로 접힘) 차례로 양보하고, 작업·생존 낱말과 경과 시간은
+ * 어느 폭·글자 크기에서도 온전하다(간격은 4px 유지, 접힌 핸들과 조각은 화면 낭독에 남는다).
  * 컨테이너(`@container text-meta`)의 1em = var(--text-meta) = calc(var(--type-rem) * 0.75) 이므로 문턱이 글자 크기 설정
- * (작게 11.2px · 보통 12px · 크게 12.8px)과 브라우저 글자 확대를 함께 따른다.
- * - agent-now-handle (3em = 33.6 · 36 · 38.4px): 「@ + 앞 글자 + …」 바닥 유지.
+ * (작게 11.2px · 보통 12px · 크게 12.8px)과 브라우저 글자 확대(150% = 18px 등)를 함께 따른다.
+ * - agent-now-handle (3em = 33.6 · 36 · 38.4px): ① 「@ + 앞 글자 + …」 바닥 유지.
  * - agent-now-more (width < 24.5em = 274.4 · 294 · 313.6px): ③ +N을 먼저 접어 단계 글 바닥 폭을 지킨다.
- * - agent-now-stage-collapse (width < 23em = 257.6 · 276 · 294.4px): ④ 단계 글이 반쪽 글자가 되기 전에 앞 가운뎃점·단계 글·
- *   「에이전트 보고」 표지를 함께 접는다(표지는 단계 글을 꾸미므로 홀로 남지 않는다).
- * - agent-now-request-collapse (width < 20em = 224 · 240 · 256px): 승인 대기 등 긴 작업 낱말과 두 자릿수 경과가 함께 설 때
- *   요청 글이 반쪽 글자가 되거나 경과를 밀어내기 전에 앞 가운뎃점과 요청 글을 함께 접는다. */
+ * - agent-now-handle-collapse (width < 23.25em = 260.4 · 279 · 297.6px): ④ 단계 글이 접히기 전에 핸들과 그 뒤 가운뎃점을
+ *   통째로 접는다(첫 층에 이름이 있어 누구인지 알 수 있고, 360 보통·크게 · 390 크게 · 1280 150%에서도 단계 글과 표지가 선다).
+ * - agent-now-stage-collapse (width < 19.25em = 215.6 · 231 · 246.4px): ⑤ 핸들을 접고도 단계 글이 바닥(3em) 아래로
+ *   내려가기 전에 앞 가운뎃점·단계 글·「에이전트 보고」 표지를 함께 접는다(표지는 단계 글을 꾸미므로 홀로 남지 않는다).
+ * - agent-now-request-collapse (width < 16.5em = 184.8 · 198 · 211.2px): 승인 대기 등 긴 작업 낱말과 두 자릿수 경과가 함께 설 때
+ *   핸들을 접고도 요청 글이 바닥(3em) 아래로 내려가거나 경과를 밀어내기 전에 앞 가운뎃점과 요청 글을 함께 접는다. */
 @utility agent-now-handle {
   min-width: 3em;
 }
@@ -4690,13 +4693,18 @@
     display: none;
   }
 }
+@utility agent-now-handle-collapse {
+  @container (width < 23.25em) {
+    display: none;
+  }
+}
 @utility agent-now-stage-collapse {
-  @container (width < 23em) {
+  @container (width < 19.25em) {
     display: none;
   }
 }
 @utility agent-now-request-collapse {
-  @container (width < 20em) {
+  @container (width < 16.5em) {
     display: none;
   }
 }
