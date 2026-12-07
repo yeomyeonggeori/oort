@@ -67,6 +67,7 @@ pub mod attachment_reclaim;
 pub mod avatar_reclaim;
 pub mod channel;
 pub mod channel_browse;
+pub mod channel_icon;
 pub mod channel_preview;
 /// ADR-0216 D4 (#4660) — a developer token's channel restriction, as a domain argument.
 pub mod channel_restriction;
@@ -181,26 +182,36 @@ pub use attachment_media::{
 pub use channel::{
     add_channel_member_in_tx, archive_channel_in_tx, channel_summary_in_tx,
     check_channel_default_change_in_tx, clamp_channel_list_limit, create_channel,
-    create_channel_detailed_in_tx, create_channel_in_tx, fold_channel_name,
-    is_channel_name_conflict, judge_channel_archive_access, judge_channel_name,
-    list_workspace_channels, list_workspace_channels_within, lock_channel_archive_target_in_tx,
-    lock_channel_edit_target_in_tx, normalize_channel_kind, normalize_channel_name,
-    normalize_channel_topic, normalize_membership_role, remove_channel_member_in_tx,
-    rename_channel_in_tx, set_channel_browse_listed_in_tx, set_channel_default_in_tx,
-    set_notification_pref_in_tx, unarchive_channel_in_tx, unarchive_hits_general_lock,
-    validate_channel_mute, ActiveHuddleSummary, BrowseListedChange, Channel, ChannelArchiveAccess,
-    ChannelArchiveLockOutcome, ChannelArchiveOutcome, ChannelArchiveTarget, ChannelEditTarget,
-    ChannelKind, ChannelMembership, ChannelMute, ChannelMuteWrite, ChannelNameRefusal,
-    ChannelRenameOutcome, ChannelSpecInvalid, ChannelSummary, ChannelUnarchiveOutcome,
-    CreatedChannel, DefaultChannelCheck, MutedUntilInvalid, NewChannel, RenamedChannel,
-    CHANNEL_LIST_LIMIT_DEFAULT, CHANNEL_LIST_LIMIT_MAX, CHANNEL_MUTE_MAX_DAYS,
-    CHANNEL_NAME_MAX_CHARS, CHANNEL_TOPIC_MAX_CHARS, LOCKED_CHANNEL_NAME,
+    create_channel_detailed_in_tx, create_channel_in_tx, create_hits_general_lock,
+    fold_channel_name, is_channel_name_conflict, judge_channel_archive_access, judge_channel_name,
+    list_workspace_channels, list_workspace_channels_within, live_channel_names_conflict,
+    lock_channel_archive_target_in_tx, lock_channel_edit_target_in_tx, normalize_channel_kind,
+    normalize_channel_name, normalize_channel_topic, normalize_membership_role,
+    remove_channel_member_in_tx, rename_channel_in_tx, set_channel_browse_listed_in_tx,
+    set_channel_default_in_tx, set_notification_pref_in_tx, unarchive_channel_in_tx,
+    unarchive_hits_general_lock, validate_channel_mute, ActiveHuddleSummary, BrowseListedChange,
+    Channel, ChannelArchiveAccess, ChannelArchiveLockOutcome, ChannelArchiveOutcome,
+    ChannelArchiveTarget, ChannelCreateOutcome, ChannelEditTarget, ChannelKind, ChannelMembership,
+    ChannelMute, ChannelMuteWrite, ChannelNameRefusal, ChannelRenameOutcome, ChannelSpecInvalid,
+    ChannelSummary, ChannelUnarchiveOutcome, CreatedChannel, DefaultChannelCheck,
+    MutedUntilInvalid, NewChannel, RenamedChannel, CHANNEL_LIST_LIMIT_DEFAULT,
+    CHANNEL_LIST_LIMIT_MAX, CHANNEL_MUTE_MAX_DAYS, CHANNEL_NAME_MAX_CHARS, CHANNEL_TOPIC_MAX_CHARS,
+    LOCKED_CHANNEL_NAME,
 };
 pub use channel_browse::{
     clamp_browse_limit, judge_browse_person, list_browsable_channels_in_tx,
     self_join_channel_in_tx, BrowsableChannel, BrowseAfter, BrowsePersonRefusal,
     ChannelOpenToPeople, SelfJoin, BROWSE_LIMIT_DEFAULT, BROWSE_LIMIT_MAX,
     CHANNEL_OPEN_TO_PEOPLE_SQL,
+};
+pub use channel_icon::{
+    active_expression_name_in_tx, channel_icon_audit_detail, decode_channel_icon_column,
+    is_extended_pictographic, is_valid_icon_name_syntax, judge_channel_icon_emoji,
+    parse_channel_icon_json, set_channel_icon_in_tx, ChannelIcon, ChannelIconChange,
+    ChannelIconInvalid, ChannelIconTone, EmojiRefusal, CHANNEL_ICON_EMOJI_MAX_BYTES,
+    CHANNEL_ICON_MAX_BYTES, CHANNEL_ICON_NAME_ALLOWLIST, CHANNEL_ICON_NAME_MAX_CHARS,
+    CHANNEL_ICON_TONES, CHANNEL_ICON_UNICODE_VERSION, CHANNEL_VISIBLE_ICON_SQL,
+    LOCK_EMOJI_CODEPOINTS, LOCK_EMOJI_REJECT_LIST,
 };
 pub use channel_preview::{
     begin_preview_snapshot, preview_channel_in_tx, PreviewChannel, PreviewMessage,

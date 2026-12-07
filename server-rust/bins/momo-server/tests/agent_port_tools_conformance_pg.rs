@@ -6016,11 +6016,14 @@ async fn a_work_request_open_suggestion_is_a_card_and_moves_no_server_state() {
 /// * Both permitted attachment sources pass (requester's own completed image in the same
 ///   conversation, and the agent's own completed image bound to its own live message in the
 ///   same conversation).
-/// * Every disallowed attachment source (another person's image, another conversation, a missing
-///   id, a non-image MIME such as `application/pdf`, and a pending upload) is refused with the
-///   **same** `InvalidArguments` (`-32602` hosted / `invalid_arguments` worker) and zero cards.
-///   Dropping the author filter in `wallpaper_attachment_allowed_in_tx` /
-///   `find_requester_attachment_for_in_tx` turns the "another person's attachment" case red.
+/// * Every disallowed attachment source (another person's image, another conversation, another
+///   workspace, a deleted message's attachment from either the requester or the agent, a missing
+///   id, a non-image or disallowed image MIME such as `application/pdf` / `image/svg+xml`, an
+///   oversized image above `WALLPAPER_ATTACHMENT_MAX_BYTES`, and a pending upload) is refused with
+///   the **same** `InvalidArguments` (`-32602` hosted / `invalid_arguments` worker) and zero cards.
+///   Dropping the author, channel, workspace, deleted-message, MIME, or size filter in
+///   `wallpaper_attachment_allowed_in_tx` / `find_requester_attachment_for_in_tx` turns the
+///   corresponding case red on both doors (#6455, #6481, #6543).
 /// * Both doors produce identical normalization (`#AABBCC` → `#aabbcc`) and identical refusal
 ///   (button radius `25`), and write one message only (0 approval rows, 0 audit rows, run status
 ///   unchanged).
@@ -6158,6 +6161,108 @@ async fn appearance_card_suggest_validates_attachment_provenance_and_doors_agree
     )
     .await;
 
+    // #6543: completed live image in another workspace — must be refused on both hosted (RLS)
+    // and worker (BYPASSRLS + explicit workspace_id predicate) doors.
+    let other_workspace = seed(&su).await;
+    let other_workspace_msg = seed_message_4385(
+        &su,
+        other_workspace.workspace,
+        other_workspace.channel,
+        other_workspace.human,
+        "다른 공간 그림",
+    )
+    .await;
+    let other_workspace_img = seed_attachment_4385(
+        &su,
+        other_workspace.workspace,
+        other_workspace.channel,
+        other_workspace.human,
+        Some(other_workspace_msg),
+        "drive-6543-other-ws-png",
+        "image/png",
+        "complete",
+    )
+    .await;
+
+    // #6543: completed images on soft-deleted messages in the same workspace & channel — both
+    // the requester's and the agent's deleted messages must be refused on both doors.
+    let deleted_requester_msg = seed_message_4385(
+        &su,
+        fixture.workspace,
+        fixture.channel,
+        fixture.human,
+        "지워진 요청자 그림",
+    )
+    .await;
+    let deleted_requester_img = seed_attachment_4385(
+        &su,
+        fixture.workspace,
+        fixture.channel,
+        fixture.human,
+        Some(deleted_requester_msg),
+        "drive-6543-deleted-req-png",
+        "image/png",
+        "complete",
+    )
+    .await;
+    sqlx::query("UPDATE message SET state = 'deleted', deleted_at = now() WHERE id = $1")
+        .bind(deleted_requester_msg)
+        .execute(&su)
+        .await
+        .unwrap();
+
+    let deleted_agent_msg = seed_message_4385(
+        &su,
+        fixture.workspace,
+        fixture.channel,
+        fixture.hosted_agent,
+        "지워진 에이전트 그림",
+    )
+    .await;
+    let deleted_agent_img = seed_attachment_4385(
+        &su,
+        fixture.workspace,
+        fixture.channel,
+        fixture.hosted_agent,
+        Some(deleted_agent_msg),
+        "drive-6543-deleted-agent-png",
+        "image/png",
+        "complete",
+    )
+    .await;
+    sqlx::query("UPDATE message SET state = 'deleted', deleted_at = now() WHERE id = $1")
+        .bind(deleted_agent_msg)
+        .execute(&su)
+        .await
+        .unwrap();
+
+    // Disallowed image MIME (`image/svg+xml`) and oversized image (> 80_000_000 bytes).
+    let requester_svg = seed_attachment_4385(
+        &su,
+        fixture.workspace,
+        fixture.channel,
+        fixture.human,
+        Some(requester_msg),
+        "drive-6543-req-svg",
+        "image/svg+xml",
+        "complete",
+    )
+    .await;
+    let requester_oversized = sqlx::query_scalar::<_, Uuid>(
+        "INSERT INTO attachment (workspace_id, channel_id, uploader_member_id, message_id, \
+            drive_file_id, name, mime, size_bytes, status) \
+         VALUES ($1,$2,$3,$4,$5,'huge.png','image/png',$6,'complete') RETURNING id",
+    )
+    .bind(fixture.workspace)
+    .bind(fixture.channel)
+    .bind(fixture.human)
+    .bind(requester_msg)
+    .bind("drive-6543-req-oversized")
+    .bind(momo_messaging::WALLPAPER_ATTACHMENT_MAX_BYTES + 1)
+    .fetch_one(&su)
+    .await
+    .expect("seed oversized attachment");
+
     let (_trigger, run) = mention_2947(&client, &base, &su, &fixture, None).await;
     let (status, claimed) = call(
         &client,
@@ -6200,8 +6305,13 @@ async fn appearance_card_suggest_validates_attachment_provenance_and_doors_agree
     let refused_attachments = [
         ("bystander_image", bystander_img),
         ("other_channel_image", other_channel_img),
+        ("other_workspace_image", other_workspace_img),
+        ("deleted_requester_message_image", deleted_requester_img),
+        ("deleted_agent_message_image", deleted_agent_img),
         ("missing_id", missing_id),
         ("non_image_pdf", requester_pdf),
+        ("disallowed_image_svg", requester_svg),
+        ("oversized_image", requester_oversized),
         ("pending_upload", requester_pending),
     ];
     for (case_name, bad_id) in refused_attachments {

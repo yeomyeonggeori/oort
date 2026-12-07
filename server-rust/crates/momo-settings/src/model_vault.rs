@@ -46,6 +46,7 @@
 //! are never carried in errors, logs, debug representations, responses, or
 //! inventory output.
 
+use std::ffi::OsString;
 use std::fmt;
 
 use aes_gcm::aead::{Aead, KeyInit, Payload};
@@ -72,6 +73,10 @@ pub const MODEL_ENVELOPE_VERSION_V2: u8 = 0x02;
 pub const DEFAULT_MODEL_VAULT_MASTER_KEY_REF: &str = "provider-link-master-v1";
 /// Default wrap generation for the initial master key.
 pub const DEFAULT_MODEL_VAULT_WRAP_GENERATION: u32 = 1;
+/// Designated PostgreSQL operational role permitted to run
+/// [`collect_model_vault_legacy_inventory`] across all tenants without silent
+/// RLS undercounting (ADR-0228 D4 / #6476).
+pub const MODEL_VAULT_INVENTORY_ROLE: &str = "momo_worker";
 
 /// Feature switch controlling new-envelope writes (ADR-0228 「상한과 끄는 값」).
 /// Default OFF (`false`); opens only on exact `"true"`.
@@ -147,6 +152,41 @@ pub enum VaultError {
     InvalidBinding(&'static str),
     #[error("model envelope did not open to valid UTF-8")]
     InvalidUtf8,
+    #[error("model vault legacy inventory requires the designated operational role")]
+    UnauthorizedInventoryRole,
+}
+
+/// Symbolic configuration errors returned when model vault environment
+/// variables are malformed. Messages name environment **keys** only — never values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum ModelVaultConfigError {
+    #[error(
+        "MOMO_INSTANCE_ID must be valid UTF-8, 1..=256 bytes, and contain no control characters"
+    )]
+    InvalidInstallationId,
+    #[error(
+        "MODEL_VAULT_MASTER_KEY_REF must be valid UTF-8, 1..=128 bytes, and contain no control characters"
+    )]
+    InvalidMasterKeyRef,
+    #[error("MODEL_VAULT_WRAP_GENERATION must be a whole number between 1 and 2147483647")]
+    InvalidWrapGeneration,
+}
+
+impl ModelVaultConfigError {
+    /// Static operator-facing message naming only the invalid environment key.
+    pub const fn static_message(self) -> &'static str {
+        match self {
+            ModelVaultConfigError::InvalidInstallationId => {
+                "MOMO_INSTANCE_ID must be valid UTF-8, 1..=256 bytes, and contain no control characters"
+            }
+            ModelVaultConfigError::InvalidMasterKeyRef => {
+                "MODEL_VAULT_MASTER_KEY_REF must be valid UTF-8, 1..=128 bytes, and contain no control characters"
+            }
+            ModelVaultConfigError::InvalidWrapGeneration => {
+                "MODEL_VAULT_WRAP_GENERATION must be a whole number between 1 and 2147483647"
+            }
+        }
+    }
 }
 
 /// Result of attempting to open a stored model credential row.
@@ -340,31 +380,133 @@ impl Default for ModelVaultConfig {
     }
 }
 
+/// Parse `MOMO_INSTANCE_ID` with the single rule shared by `momo-server` and
+/// `momo-agent-worker` (#6476).
+///
+/// Unset (`None`) or empty (`""`, e.g. compose `${MOMO_INSTANCE_ID:-}`) means
+/// `Ok(None)`. Any non-empty invalid value (whitespace-only, control characters,
+/// or > 256 bytes) returns [`ModelVaultConfigError::InvalidInstallationId`]
+/// rather than silently dropping to `None`.
+pub fn parse_installation_id(raw: Option<&str>) -> Result<Option<String>, ModelVaultConfigError> {
+    let Some(raw) = raw else {
+        return Ok(None);
+    };
+    if raw.is_empty() {
+        return Ok(None);
+    }
+    if raw.chars().any(char::is_control) {
+        return Err(ModelVaultConfigError::InvalidInstallationId);
+    }
+    let trimmed = raw.trim();
+    validate_installation_id(trimmed).map_err(|_| ModelVaultConfigError::InvalidInstallationId)?;
+    Ok(Some(trimmed.to_string()))
+}
+
+fn parse_master_key_ref_env(raw: Option<&str>) -> Result<String, ModelVaultConfigError> {
+    let Some(raw) = raw else {
+        return Ok(DEFAULT_MODEL_VAULT_MASTER_KEY_REF.to_string());
+    };
+    if raw.is_empty() {
+        return Ok(DEFAULT_MODEL_VAULT_MASTER_KEY_REF.to_string());
+    }
+    if raw.chars().any(char::is_control) {
+        return Err(ModelVaultConfigError::InvalidMasterKeyRef);
+    }
+    let trimmed = raw.trim();
+    validate_master_key_ref(trimmed).map_err(|_| ModelVaultConfigError::InvalidMasterKeyRef)?;
+    Ok(trimmed.to_string())
+}
+
+fn parse_wrap_generation_env(raw: Option<&str>) -> Result<u32, ModelVaultConfigError> {
+    let Some(raw) = raw else {
+        return Ok(DEFAULT_MODEL_VAULT_WRAP_GENERATION);
+    };
+    if raw.is_empty() {
+        return Ok(DEFAULT_MODEL_VAULT_WRAP_GENERATION);
+    }
+    if raw.chars().any(char::is_control) {
+        return Err(ModelVaultConfigError::InvalidWrapGeneration);
+    }
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || !trimmed.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(ModelVaultConfigError::InvalidWrapGeneration);
+    }
+    let parsed = trimmed
+        .parse::<i32>()
+        .ok()
+        .filter(|&gen| gen >= 1)
+        .ok_or(ModelVaultConfigError::InvalidWrapGeneration)?;
+    Ok(parsed as u32)
+}
+
+fn decode_os_env(
+    raw: Option<OsString>,
+    err: ModelVaultConfigError,
+) -> Result<Option<String>, ModelVaultConfigError> {
+    match raw {
+        None => Ok(None),
+        Some(os) => os.into_string().map(Some).map_err(|_| err),
+    }
+}
+
 impl ModelVaultConfig {
-    pub fn from_env() -> Self {
-        Self::from_lookup(|name| std::env::var(name).ok())
+    /// Parse model vault settings from the process environment (shared single
+    /// source of truth for both `momo-server` and `momo-agent-worker`, #6476).
+    ///
+    /// Invalid or non-UTF-8 `MOMO_INSTANCE_ID`, `MODEL_VAULT_MASTER_KEY_REF`, or
+    /// `MODEL_VAULT_WRAP_GENERATION` values return an explicit error instead of
+    /// silently falling back to defaults.
+    pub fn from_env() -> Result<Self, ModelVaultConfigError> {
+        Self::from_lookup_os(|name| std::env::var_os(name))
     }
 
-    pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Self {
-        let new_envelope_write_enabled =
-            lookup(MODEL_VAULT_NEW_ENVELOPE_WRITE_ENV).is_some_and(|raw| raw.trim() == "true");
-        let installation_id = lookup(MOMO_INSTANCE_ID_ENV)
-            .map(|raw| raw.trim().to_string())
-            .filter(|val| validate_installation_id(val).is_ok());
-        let master_key_ref = lookup(MODEL_VAULT_MASTER_KEY_REF_ENV)
-            .map(|raw| raw.trim().to_string())
-            .filter(|val| validate_master_key_ref(val).is_ok())
-            .unwrap_or_else(|| DEFAULT_MODEL_VAULT_MASTER_KEY_REF.to_string());
-        let wrap_generation = lookup(MODEL_VAULT_WRAP_GENERATION_ENV)
-            .and_then(|raw| raw.trim().parse::<u32>().ok())
-            .filter(|&gen| gen >= 1)
-            .unwrap_or(DEFAULT_MODEL_VAULT_WRAP_GENERATION);
-        ModelVaultConfig {
+    pub fn from_lookup_os(
+        lookup: impl Fn(&str) -> Option<OsString>,
+    ) -> Result<Self, ModelVaultConfigError> {
+        let new_envelope_write_enabled = lookup(MODEL_VAULT_NEW_ENVELOPE_WRITE_ENV)
+            .and_then(|raw| raw.into_string().ok())
+            .is_some_and(|raw| raw.trim() == "true");
+        let installation_raw = decode_os_env(
+            lookup(MOMO_INSTANCE_ID_ENV),
+            ModelVaultConfigError::InvalidInstallationId,
+        )?;
+        let master_key_ref_raw = decode_os_env(
+            lookup(MODEL_VAULT_MASTER_KEY_REF_ENV),
+            ModelVaultConfigError::InvalidMasterKeyRef,
+        )?;
+        let wrap_gen_raw = decode_os_env(
+            lookup(MODEL_VAULT_WRAP_GENERATION_ENV),
+            ModelVaultConfigError::InvalidWrapGeneration,
+        )?;
+        let installation_id = parse_installation_id(installation_raw.as_deref())?;
+        let master_key_ref = parse_master_key_ref_env(master_key_ref_raw.as_deref())?;
+        let wrap_generation = parse_wrap_generation_env(wrap_gen_raw.as_deref())?;
+        Ok(ModelVaultConfig {
             new_envelope_write_enabled,
             installation_id,
             master_key_ref,
             wrap_generation,
+        })
+    }
+
+    pub fn from_lookup(
+        lookup: impl Fn(&str) -> Option<String>,
+    ) -> Result<Self, ModelVaultConfigError> {
+        Self::from_lookup_os(|name| lookup(name).map(OsString::from))
+    }
+
+    /// Validate an already-constructed [`ModelVaultConfig`].
+    pub fn validate(&self) -> Result<(), ModelVaultConfigError> {
+        if let Some(id) = self.installation_id.as_deref() {
+            validate_installation_id(id)
+                .map_err(|_| ModelVaultConfigError::InvalidInstallationId)?;
         }
+        validate_master_key_ref(&self.master_key_ref)
+            .map_err(|_| ModelVaultConfigError::InvalidMasterKeyRef)?;
+        if self.wrap_generation == 0 || i32::try_from(self.wrap_generation).is_err() {
+            return Err(ModelVaultConfigError::InvalidWrapGeneration);
+        }
+        Ok(())
     }
 
     /// Build an active [`ModelVaultMasterKey`] from the process master key string.
@@ -1209,6 +1351,32 @@ pub struct StoredRowBindingInput<'a> {
     pub scope: ModelCredentialScope,
 }
 
+/// Shared fail-closed rule when `PROVIDER_LINK_MASTER_KEY` is absent on a
+/// reader path that otherwise allows legacy env fallback (`expression_photo`
+/// and `momo-agent-worker::resolve_transport`, ADR-0228 D4 / #6476).
+///
+/// * Confirmed unmigrated legacy v1 row (`envelope_format == 1`, v2 columns
+///   `NULL`, and legacy ciphertext version byte `0x01`) -> `Ok(())` (env fallback
+///   stays backward-compatible).
+/// * Any non-unmigrated row (v2, unknown format, partial v2 metadata) or a
+///   format-1 row whose leading ciphertext byte is not `0x01` ->
+///   `Err(VaultError::MissingMasterKey)` / `Err(VaultError::UnknownFormat(_))`
+///   so the caller MUST close instead of falling back to the environment key.
+pub fn check_absent_master_key(
+    columns: &ModelEnvelopeColumns,
+    legacy_ciphertext: &[u8],
+) -> Result<(), VaultError> {
+    if !columns.is_confirmed_unmigrated() {
+        return Err(VaultError::MissingMasterKey);
+    }
+    if let Some(&version_byte) = legacy_ciphertext.first() {
+        if version_byte != SEALED_BOX_VERSION {
+            return Err(VaultError::UnknownFormat(i16::from(version_byte)));
+        }
+    }
+    Ok(())
+}
+
 /// Open a stored model credential row supporting both confirmed-unmigrated
 /// legacy v1 rows and row-bound v2 envelopes.
 ///
@@ -1639,18 +1807,52 @@ type PersonalInventorySqlRow = (
     Option<Vec<u8>>,
 );
 
+/// Verify that the database connection running legacy inventory is the
+/// designated non-superuser `BYPASSRLS` operational role ([`MODEL_VAULT_INVENTORY_ROLE`]).
+///
+/// Ordinary `NOBYPASSRLS` roles (such as `momo_app`) would silently see 0 rows
+/// across `provider_link`, `provider_link_chain`, and `personal_provider_link`
+/// under `FORCE ROW LEVEL SECURITY` and undercount; unrelated runtime roles and
+/// superusers are also rejected so inventory always runs under the designated
+/// operational role (#6476).
+pub fn validate_inventory_role(
+    role_name: &str,
+    rolsuper: bool,
+    rolbypassrls: bool,
+) -> Result<(), VaultError> {
+    if role_name == MODEL_VAULT_INVENTORY_ROLE && !rolsuper && rolbypassrls {
+        Ok(())
+    } else {
+        Err(VaultError::UnauthorizedInventoryRole)
+    }
+}
+
 /// Read and reconcile every model credential row across `provider_link`,
 /// `provider_link_chain`, and `personal_provider_link` from PostgreSQL without
 /// decrypting any secret or modifying any row.
 ///
-/// Requires a connection that can see the three tables (e.g. `momo_worker` or
-/// migration/operator role).
+/// Enforces at entry that `current_user` is [`MODEL_VAULT_INVENTORY_ROLE`]
+/// (`momo_worker`, `NOSUPERUSER BYPASSRLS`), refusing ordinary roles such as
+/// `momo_app` so RLS never causes a silent undercount (#6476).
 pub async fn collect_model_vault_legacy_inventory(
     conn: &mut PgConnection,
     environment: &str,
     allow_local_loopback: bool,
     egress: &EgressPolicy,
 ) -> Result<ModelVaultLegacyInventory, DbError> {
+    let (role_name, rolsuper, rolbypassrls): (String, bool, bool) = sqlx::query_as(
+        "SELECT current_user::text, rolsuper, rolbypassrls \
+           FROM pg_roles \
+          WHERE rolname = current_user",
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    if let Err(err) = validate_inventory_role(&role_name, rolsuper, rolbypassrls) {
+        return Err(DbError::from(sqlx::Error::Protocol(format!(
+            "{err} (expected {MODEL_VAULT_INVENTORY_ROLE} with BYPASSRLS and NOSUPERUSER)"
+        ))));
+    }
+
     let mut rows = Vec::new();
 
     // 1. Primary (`provider_link`, installation-owned) + cross-check `provider_default_ai` pos 0.
@@ -1967,7 +2169,8 @@ mod tests {
         for raw in ["", "   ", "false", "1", "TRUE", "True", "yes", "on"] {
             let cfg = ModelVaultConfig::from_lookup(|k| {
                 (k == MODEL_VAULT_NEW_ENVELOPE_WRITE_ENV).then(|| raw.to_string())
-            });
+            })
+            .expect("switch values never break vault config parsing");
             assert!(
                 !cfg.new_envelope_write_enabled,
                 "`{raw}` must not turn on new envelope writes"
@@ -1977,7 +2180,8 @@ mod tests {
         for raw in ["true", " true ", "\ttrue\n"] {
             let cfg = ModelVaultConfig::from_lookup(|k| {
                 (k == MODEL_VAULT_NEW_ENVELOPE_WRITE_ENV).then(|| raw.to_string())
-            });
+            })
+            .expect("trimmed true parses cleanly");
             assert!(
                 cfg.new_envelope_write_enabled,
                 "`{raw}` must enable new envelope writes after trim"
@@ -1990,11 +2194,265 @@ mod tests {
             MODEL_VAULT_MASTER_KEY_REF_ENV => Some("model-master-k2".to_string()),
             MODEL_VAULT_WRAP_GENERATION_ENV => Some("2".to_string()),
             _ => None,
-        });
+        })
+        .expect("valid explicit config");
         assert!(enabled.new_envelope_write_enabled);
         assert_eq!(enabled.installation_id.as_deref(), Some("inst-6456"));
         assert_eq!(enabled.master_key_ref, "model-master-k2");
         assert_eq!(enabled.wrap_generation, 2);
+    }
+
+    /// #6476 Acceptance #3: invalid `MODEL_VAULT_MASTER_KEY_REF`,
+    /// `MODEL_VAULT_WRAP_GENERATION`, or `MOMO_INSTANCE_ID` MUST return an
+    /// explicit error naming only the key (never silently falling back to defaults
+    /// and never leaking the bad value).
+    #[test]
+    fn invalid_key_ref_wrap_generation_and_installation_id_fail_loudly_without_default_fallback() {
+        // Positive controls: unset or empty string (e.g. compose `${VAR:-}`) keeps defaults.
+        for empty in [None, Some("")] {
+            let cfg = ModelVaultConfig::from_lookup(|_| empty.map(str::to_string))
+                .expect("unset or empty string keeps defaults");
+            assert_eq!(cfg, ModelVaultConfig::default());
+        }
+
+        // Positive controls: trimmed valid values and i32::MAX upper bound.
+        let max_cfg = ModelVaultConfig::from_lookup(|k| match k {
+            MOMO_INSTANCE_ID_ENV => Some("  inst-6476  ".to_string()),
+            MODEL_VAULT_MASTER_KEY_REF_ENV => Some("  master-k3  ".to_string()),
+            MODEL_VAULT_WRAP_GENERATION_ENV => Some(" 2147483647 ".to_string()),
+            _ => None,
+        })
+        .expect("valid trimmed config");
+        assert_eq!(max_cfg.installation_id.as_deref(), Some("inst-6476"));
+        assert_eq!(max_cfg.master_key_ref, "master-k3");
+        assert_eq!(max_cfg.wrap_generation, i32::MAX as u32);
+        assert_eq!(max_cfg.validate(), Ok(()));
+
+        // Negative controls: bad MODEL_VAULT_MASTER_KEY_REF never falls back to default.
+        let oversized_ref = "r".repeat(MAX_MASTER_KEY_REF_BYTES + 1);
+        let canary_ref = "CANARY_BAD_REF\n6476";
+        for bad in [
+            "   ",
+            "\n",
+            "\x00",
+            "bad\nref",
+            "bad\tref",
+            "bad\rref",
+            "bad\x00ref",
+            canary_ref,
+            oversized_ref.as_str(),
+        ] {
+            let err = ModelVaultConfig::from_lookup(|k| {
+                (k == MODEL_VAULT_MASTER_KEY_REF_ENV).then(|| bad.to_string())
+            })
+            .expect_err("invalid MODEL_VAULT_MASTER_KEY_REF must fail");
+            assert_eq!(
+                err,
+                ModelVaultConfigError::InvalidMasterKeyRef,
+                "input={bad:?}"
+            );
+            let msg = err.to_string();
+            assert!(msg.contains(MODEL_VAULT_MASTER_KEY_REF_ENV));
+            assert!(!msg.contains("CANARY_BAD_REF"));
+        }
+
+        // Negative controls: bad MODEL_VAULT_WRAP_GENERATION never falls back to 1.
+        for bad in [
+            "   ",
+            "0",
+            "-1",
+            "+1",
+            "abc",
+            "1.5",
+            "2147483648",
+            "999999999999999999999",
+            "1\n",
+            "CANARY_BAD_GEN",
+        ] {
+            let err = ModelVaultConfig::from_lookup(|k| {
+                (k == MODEL_VAULT_WRAP_GENERATION_ENV).then(|| bad.to_string())
+            })
+            .expect_err("invalid MODEL_VAULT_WRAP_GENERATION must fail");
+            assert_eq!(
+                err,
+                ModelVaultConfigError::InvalidWrapGeneration,
+                "input={bad:?}"
+            );
+            let msg = err.to_string();
+            assert!(msg.contains(MODEL_VAULT_WRAP_GENERATION_ENV));
+            assert!(!msg.contains("CANARY_BAD_GEN"));
+        }
+
+        // Negative controls: bad MOMO_INSTANCE_ID never silently drops to None.
+        let oversized_inst = "i".repeat(MAX_INSTALLATION_ID_BYTES + 1);
+        for bad in [
+            "   ",
+            "\n",
+            "\x00",
+            "inst\nb",
+            "inst\tb",
+            "CANARY_BAD_INST\n6476",
+            oversized_inst.as_str(),
+        ] {
+            let err = ModelVaultConfig::from_lookup(|k| {
+                (k == MOMO_INSTANCE_ID_ENV).then(|| bad.to_string())
+            })
+            .expect_err("invalid MOMO_INSTANCE_ID must fail");
+            assert_eq!(
+                err,
+                ModelVaultConfigError::InvalidInstallationId,
+                "input={bad:?}"
+            );
+            let msg = err.to_string();
+            assert!(msg.contains(MOMO_INSTANCE_ID_ENV));
+            assert!(!msg.contains("CANARY_BAD_INST"));
+        }
+
+        // Non-UTF-8 raw env values are rejected explicitly on unix.
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStringExt as _;
+            let non_utf8 = OsString::from_vec(vec![0xff, 0xfe]);
+            assert_eq!(
+                ModelVaultConfig::from_lookup_os(|k| {
+                    (k == MOMO_INSTANCE_ID_ENV).then(|| non_utf8.clone())
+                }),
+                Err(ModelVaultConfigError::InvalidInstallationId)
+            );
+            assert_eq!(
+                ModelVaultConfig::from_lookup_os(|k| {
+                    (k == MODEL_VAULT_MASTER_KEY_REF_ENV).then(|| non_utf8.clone())
+                }),
+                Err(ModelVaultConfigError::InvalidMasterKeyRef)
+            );
+            assert_eq!(
+                ModelVaultConfig::from_lookup_os(|k| {
+                    (k == MODEL_VAULT_WRAP_GENERATION_ENV).then(|| non_utf8.clone())
+                }),
+                Err(ModelVaultConfigError::InvalidWrapGeneration)
+            );
+        }
+
+        // Direct struct validation catches programmatic misconfiguration.
+        assert_eq!(
+            ModelVaultConfig {
+                wrap_generation: 0,
+                ..ModelVaultConfig::default()
+            }
+            .validate(),
+            Err(ModelVaultConfigError::InvalidWrapGeneration)
+        );
+        assert_eq!(
+            ModelVaultConfig {
+                wrap_generation: (i32::MAX as u32) + 1,
+                ..ModelVaultConfig::default()
+            }
+            .validate(),
+            Err(ModelVaultConfigError::InvalidWrapGeneration)
+        );
+        assert_eq!(
+            ModelVaultConfig {
+                master_key_ref: "bad\nref".to_string(),
+                ..ModelVaultConfig::default()
+            }
+            .validate(),
+            Err(ModelVaultConfigError::InvalidMasterKeyRef)
+        );
+        assert_eq!(
+            ModelVaultConfig {
+                installation_id: Some("bad\nid".to_string()),
+                ..ModelVaultConfig::default()
+            }
+            .validate(),
+            Err(ModelVaultConfigError::InvalidInstallationId)
+        );
+    }
+
+    /// #6476 Acceptance #1: shared absent-master rule used by both photo route
+    /// and worker transport resolution.
+    #[test]
+    fn absent_master_rule_allows_confirmed_legacy_v1_and_closes_non_legacy_or_corrupt() {
+        let valid_v1_ct = seal_bearer("sk-legacy-ok", "master").unwrap();
+
+        // Positive control: confirmed unmigrated legacy v1 box.
+        assert_eq!(
+            check_absent_master_key(&ModelEnvelopeColumns::legacy_unmigrated(), &valid_v1_ct),
+            Ok(())
+        );
+
+        // Negative controls: v2, unknown format 99, partial v2 metadata, corrupt leading byte.
+        let v2_cols = ModelEnvelopeColumns {
+            envelope_format: MODEL_ENVELOPE_FORMAT_V2,
+            body_generation: Some(1),
+            wrap_generation: Some(1),
+            master_key_ref: Some("master-v1".to_string()),
+            sealed_envelope: Some(vec![0x02; 80]),
+        };
+        assert_eq!(
+            check_absent_master_key(&v2_cols, &[]),
+            Err(VaultError::MissingMasterKey)
+        );
+        assert_eq!(
+            check_absent_master_key(&v2_cols, &valid_v1_ct),
+            Err(VaultError::MissingMasterKey)
+        );
+
+        let unknown_fmt = ModelEnvelopeColumns {
+            envelope_format: 99,
+            body_generation: None,
+            wrap_generation: None,
+            master_key_ref: None,
+            sealed_envelope: Some(vec![99u8; 64]),
+        };
+        assert_eq!(
+            check_absent_master_key(&unknown_fmt, &[]),
+            Err(VaultError::MissingMasterKey)
+        );
+
+        let partial_v2 = ModelEnvelopeColumns {
+            envelope_format: MODEL_ENVELOPE_FORMAT_LEGACY,
+            body_generation: Some(1),
+            wrap_generation: None,
+            master_key_ref: None,
+            sealed_envelope: None,
+        };
+        assert_eq!(
+            check_absent_master_key(&partial_v2, &valid_v1_ct),
+            Err(VaultError::MissingMasterKey)
+        );
+
+        assert_eq!(
+            check_absent_master_key(&ModelEnvelopeColumns::legacy_unmigrated(), &[0x99, 0x00]),
+            Err(VaultError::UnknownFormat(0x99))
+        );
+    }
+
+    /// #6476 Acceptance #2: legacy inventory only runs under the designated
+    /// non-superuser BYPASSRLS operational role (`momo_worker`).
+    #[test]
+    fn legacy_inventory_role_gate_accepts_only_designated_operational_role() {
+        // Positive control: momo_worker (NOSUPERUSER BYPASSRLS).
+        assert_eq!(
+            validate_inventory_role(MODEL_VAULT_INVENTORY_ROLE, false, true),
+            Ok(())
+        );
+
+        // Negative controls: ordinary app role, missing BYPASSRLS, superuser, unrelated roles.
+        for (role, superuser, bypass) in [
+            ("momo_app", false, false),
+            ("momo_worker", false, false),
+            ("momo_worker", true, true),
+            ("postgres", true, true),
+            ("momo_relay", false, true),
+            ("momo_notifier", false, true),
+            ("", false, true),
+        ] {
+            assert_eq!(
+                validate_inventory_role(role, superuser, bypass),
+                Err(VaultError::UnauthorizedInventoryRole),
+                "role={role} superuser={superuser} bypass={bypass} must be refused"
+            );
+        }
     }
 
     #[test]

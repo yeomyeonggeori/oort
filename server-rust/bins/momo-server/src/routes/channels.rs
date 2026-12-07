@@ -47,17 +47,19 @@ use axum::{Extension, Json};
 use chrono::SecondsFormat;
 use momo_auth::Principal;
 use momo_messaging::{
-    active_workspace_role, add_channel_member_in_tx, archive_channel_in_tx, channel_summary_in_tx,
+    active_expression_name_in_tx, active_workspace_role, add_channel_member_in_tx,
+    archive_channel_in_tx, channel_icon_audit_detail, channel_summary_in_tx,
     check_channel_default_change_in_tx, clamp_browse_limit, clamp_channel_list_limit,
     create_channel_detailed_in_tx, db_now_in_tx, is_channel_name_conflict, judge_browse_person,
     list_browsable_channels_in_tx, list_workspace_channels_within,
     lock_channel_archive_target_in_tx, lock_channel_edit_target_in_tx, normalize_channel_kind,
     normalize_channel_name, normalize_channel_topic, normalize_membership_role,
-    remove_channel_member_in_tx, rename_channel_in_tx, self_join_channel_in_tx,
-    set_channel_browse_listed_in_tx, set_channel_default_in_tx, set_notification_pref_in_tx,
-    unarchive_channel_in_tx, validate_channel_mute, ActiveHuddleSummary, BrowsableChannel,
-    BrowseAfter, BrowseListedChange, BrowsePersonRefusal, ChannelArchiveLockOutcome,
-    ChannelArchiveOutcome, ChannelMembership, ChannelMute, ChannelRenameOutcome,
+    parse_channel_icon_json, remove_channel_member_in_tx, rename_channel_in_tx,
+    self_join_channel_in_tx, set_channel_browse_listed_in_tx, set_channel_default_in_tx,
+    set_channel_icon_in_tx, set_notification_pref_in_tx, unarchive_channel_in_tx,
+    validate_channel_mute, ActiveHuddleSummary, BrowsableChannel, BrowseAfter, BrowseListedChange,
+    BrowsePersonRefusal, ChannelArchiveLockOutcome, ChannelArchiveOutcome, ChannelCreateOutcome,
+    ChannelIcon, ChannelIconChange, ChannelMembership, ChannelMute, ChannelRenameOutcome,
     ChannelRestriction, ChannelSummary, ChannelUnarchiveOutcome, CreatedChannel,
     DefaultChannelCheck, MutedUntilInvalid, NewChannel, SelfJoin,
 };
@@ -68,7 +70,7 @@ use crate::auth::FullPersonSession;
 use crate::dev_credential::DevCredential;
 use crate::dto::{
     ActiveHuddleDto, AddChannelMemberRequest, BrowseChannelDto, BrowseChannelsQuery,
-    BrowseChannelsResponse, ChannelDto, ChannelJoinResponse, ChannelMembershipDto,
+    BrowseChannelsResponse, ChannelDto, ChannelIconDto, ChannelJoinResponse, ChannelMembershipDto,
     ChannelMembershipResponse, CreateChannelRequest, CreateChannelResponse,
     NotificationPrefResponse, UpdateChannelResponse, UpdateNotificationPrefRequest,
     WorkspaceChannelsResponse,
@@ -107,6 +109,19 @@ impl ChannelListQuery {
     }
 }
 
+fn channel_icon_dto(icon: &ChannelIcon) -> ChannelIconDto {
+    match icon {
+        ChannelIcon::Emoji { value } => ChannelIconDto::Emoji {
+            value: value.clone(),
+        },
+        ChannelIcon::Icon { name, tone } => ChannelIconDto::Icon {
+            name: name.clone(),
+            tone: tone.as_str().to_string(),
+        },
+        ChannelIcon::Expression { id } => ChannelIconDto::Expression { id: id.to_string() },
+    }
+}
+
 fn channel_dto(channel: &ChannelSummary) -> ChannelDto {
     ChannelDto {
         id: channel.id.to_string(),
@@ -133,6 +148,7 @@ fn channel_dto(channel: &ChannelSummary) -> ChannelDto {
         muted: channel.muted,
         muted_until_ms: channel.muted_until_ms,
         active_huddle: Some(channel.active_huddle.as_ref().map(active_huddle_dto)),
+        icon: channel.icon.as_ref().map(channel_icon_dto),
     }
 }
 
@@ -219,9 +235,12 @@ fn membership_dto(membership: &ChannelMembership) -> ChannelMembershipDto {
 ///   2. **403** unless the caller is a workspace owner/admin. Channel creation is
 ///      workspace authority (ADR-0128), not channel authority — a member who can
 ///      post everywhere still cannot mint a room.
-///   3. **409** when a live non-DM channel already carries the name
-///      case-insensitively. The guard is inside the INSERT's `WHERE NOT EXISTS`,
-///      so two concurrent creates cannot both win.
+///   3. **409** when a live non-DM channel already carries the same folded name
+///      (ADR-0225 D3 · D6, plain 409) or when the folded name is the locked
+///      `general` channel (ADR-0225 D10, 409 `general_channel_locked`, so
+///      archiving `general` never frees the name for another channel). A
+///      per-workspace advisory lock plus `channel_name_uniq` ensure two
+///      concurrent creates cannot both win.
 pub async fn create(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -256,16 +275,29 @@ pub async fn create(
                     )));
                 }
                 match create_channel_detailed_in_tx(conn, workspace_id, &spec).await? {
-                    Some(created) => Ok(Ok(created)),
-                    None => Ok(Err(ApiError::new(
+                    ChannelCreateOutcome::Created(created) => Ok(Ok(*created)),
+                    ChannelCreateOutcome::NameTaken => Ok(Err(ApiError::new(
                         StatusCode::CONFLICT,
                         "channel name already exists",
+                    ))),
+                    ChannelCreateOutcome::GeneralLocked => Ok(Err(ApiError::coded(
+                        StatusCode::CONFLICT,
+                        "general_channel_locked",
+                        "the general channel cannot be renamed or taken as a name",
                     ))),
                 }
             })
         })
         .await;
 
+    // Defense in depth: if two requests race at the DB unique index, map 23505 to 409.
+    let outcome = match outcome {
+        Err(error) if is_channel_name_conflict(&error) => Ok(Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "channel name already exists",
+        ))),
+        other => other,
+    };
     let created = settle_db("channels.create", outcome)?;
     Ok((
         StatusCode::CREATED,
@@ -281,8 +313,14 @@ pub async fn create(
 /// and a body with no known key is a 400. A later piece adds its key to
 /// [`KNOWN_CHANNEL_PATCH_FIELDS`], to [`ChannelPatch`] and to the transaction in
 /// [`update`] — judged before the first write, applied after.
-const KNOWN_CHANNEL_PATCH_FIELDS: &[&str] = &["name", "browseListed", "isDefault"];
+const KNOWN_CHANNEL_PATCH_FIELDS: &[&str] = &["name", "browseListed", "isDefault", "icon"];
 
+/// Single 400 error message for every invalid `icon` value (including unknown,
+/// cross-workspace, hidden, or deleted team expression ids — byte-for-byte
+/// identical across all four expression refusals, ADR-0225 I1).
+const CHANNEL_ICON_INVALID: &str = "invalid channel icon";
+
+#[derive(Debug)]
 struct ChannelPatch {
     /// Already folded and judged by the same function the create route uses.
     name: Option<String>,
@@ -290,6 +328,9 @@ struct ChannelPatch {
     browse_listed: Option<bool>,
     /// ADR-0224 D6 — a person joining by invite lands in this channel.
     is_default: Option<bool>,
+    /// ADR-0225 증보 I1·I2 — `None` = omit/leave unchanged, `Some(None)` = clear
+    /// to default marker (`null`), `Some(Some(icon))` = validated closed icon.
+    icon: Option<Option<ChannelIcon>>,
 }
 
 fn parse_channel_patch(body: &serde_json::Value) -> Result<ChannelPatch, ApiError> {
@@ -308,6 +349,7 @@ fn parse_channel_patch(body: &serde_json::Value) -> Result<ChannelPatch, ApiErro
         name: None,
         browse_listed: None,
         is_default: None,
+        icon: None,
     };
     if let Some(raw) = object.get("name") {
         let raw = raw
@@ -330,7 +372,21 @@ fn parse_channel_patch(body: &serde_json::Value) -> Result<ChannelPatch, ApiErro
                 .ok_or_else(|| ApiError::bad_request("isDefault must be a boolean"))?,
         );
     }
-    if patch.name.is_none() && patch.browse_listed.is_none() && patch.is_default.is_none() {
+    if let Some(raw) = object.get("icon") {
+        patch.icon = Some(if raw.is_null() {
+            None
+        } else {
+            Some(
+                parse_channel_icon_json(raw)
+                    .map_err(|_| ApiError::bad_request(CHANNEL_ICON_INVALID))?,
+            )
+        });
+    }
+    if patch.name.is_none()
+        && patch.browse_listed.is_none()
+        && patch.is_default.is_none()
+        && patch.icon.is_none()
+    {
         return Err(ApiError::bad_request("no channel field to update"));
     }
     Ok(patch)
@@ -366,6 +422,14 @@ const CHANNEL_EDIT_NOT_FOUND: &str = "channel not found";
 /// `isDefault` (ADR-0224 D6): 409 `channel_not_defaultable` on a private, DM or
 /// archived channel, 409 `last_default_channel` when it would turn off the
 /// workspace's last live default channel; audit `channel.default`.
+///
+/// `icon` (ADR-0225 증보 2026-11-30 I1·I2·I3): closed channel icon visible to
+/// every member (`emoji`, curated `icon` + theme `tone`, or active workspace
+/// `expression` id), or `null` to clear. Live public and private channels only
+/// (`general` allowed; DMs, group DMs, and archived channels answer the same
+/// 404 as an unknown id). Invalid closed values and unknown/foreign/hidden/
+/// deleted expression ids answer the same 400 (`CHANNEL_ICON_INVALID`) before
+/// any write. Audit `channel.icon` (`momo.channel.icon.v1`).
 pub async fn update(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -405,9 +469,27 @@ pub async fn update(
                 if patch.name.is_some() && !target.renamable() {
                     return Ok(Err(ApiError::not_found(CHANNEL_EDIT_NOT_FOUND)));
                 }
+                if patch.icon.is_some() && !target.iconable() {
+                    return Ok(Err(ApiError::not_found(CHANNEL_EDIT_NOT_FOUND)));
+                }
                 if patch.browse_listed.is_some() && !target.listable() {
                     return Ok(Err(channel_not_listable()));
                 }
+                // ADR-0225 I1 — verify a referenced team expression is alive
+                // (`status = 'active'`) in this workspace before the first write.
+                // Nonexistent, foreign-workspace, hidden, and deleted ids all
+                // return the exact same 400 (`CHANNEL_ICON_INVALID`).
+                let icon_expression_name = match patch.icon.as_ref() {
+                    Some(Some(ChannelIcon::Expression { id })) => {
+                        let Some(name) =
+                            active_expression_name_in_tx(conn, workspace_id, *id).await?
+                        else {
+                            return Ok(Err(ApiError::bad_request(CHANNEL_ICON_INVALID)));
+                        };
+                        Some(name)
+                    }
+                    _ => None,
+                };
                 // The `isDefault` piece is judged here, before any write; its write
                 // comes last. It takes a per-workspace lock after the row lock above.
                 let default_change = match patch.is_default {
@@ -513,6 +595,33 @@ pub async fn update(
                             ),
                     )
                     .await?;
+                }
+                // The `icon` piece (ADR-0225 증보 I1·I2). Same value = 0 writes, 0 audit.
+                if let Some(desired_icon) = patch.icon.as_ref() {
+                    match set_channel_icon_in_tx(conn, &target, desired_icon).await? {
+                        ChannelIconChange::NotEditable => {
+                            return Ok(Err(ApiError::not_found(CHANNEL_EDIT_NOT_FOUND)));
+                        }
+                        ChannelIconChange::Unchanged => {}
+                        ChannelIconChange::Changed { previous } => {
+                            momo_db::audit::write_audit(
+                                conn,
+                                &momo_db::audit::AuditEntry::new(workspace_id, "channel.icon")
+                                    .by(principal.member_id)
+                                    .target("channel", channel_id)
+                                    .via_token(via_token_id)
+                                    .with_schema(
+                                        "momo.channel.icon.v1",
+                                        channel_icon_audit_detail(
+                                            previous.as_ref(),
+                                            desired_icon.as_ref(),
+                                            icon_expression_name.as_deref(),
+                                        ),
+                                    ),
+                            )
+                            .await?;
+                        }
+                    }
                 }
                 // The row the channel list shows, read without the list's membership
                 // join: an admin may edit a channel open to people without sitting in it.
@@ -921,6 +1030,7 @@ fn browse_dto(row: &BrowsableChannel) -> BrowseChannelDto {
         member_count: row.member_count,
         is_member: row.is_member,
         is_default: row.is_default,
+        icon: row.icon.as_ref().map(channel_icon_dto),
     }
 }
 
@@ -1414,6 +1524,7 @@ mod tests {
             muted: false,
             muted_until_ms: None,
             active_huddle: None,
+            icon: None,
         };
         let json = serde_json::to_value(channel_dto(&summary)).expect("serialize");
         assert_eq!(json["kind"], "public");
@@ -1425,6 +1536,10 @@ mod tests {
         assert_eq!(json["isDefault"], true);
         assert!(json.get("topic").is_none(), "null optionals are omitted");
         assert!(json.get("dmKey").is_none());
+        assert!(
+            json.get("icon").is_none(),
+            "unset channel icon omits the key rather than emitting null: {json}"
+        );
         assert!(
             json.get("archivedAtMs").is_none(),
             "the web sidebar filters on `archivedAtMs === undefined`: {json}"
@@ -1457,6 +1572,7 @@ mod tests {
             muted: false,
             muted_until_ms: None,
             active_huddle: None,
+            icon: None,
         };
         let membership = ChannelMembership {
             id: Uuid::from_u128(12),
@@ -1700,6 +1816,7 @@ mod tests {
             muted: true,
             muted_until_ms: Some(1_800_000_000_000),
             active_huddle: None,
+            icon: None,
         };
         let json = serde_json::to_value(channel_dto(&summary)).expect("serialize");
         assert_eq!(json["kind"], "dm");
@@ -1780,5 +1897,105 @@ mod tests {
                 .expect_err("non-full or non-human session must be refused");
             assert_eq!(err.status, StatusCode::FORBIDDEN);
         }
+    }
+
+    #[test]
+    fn channel_patch_parser_accepts_closed_icons_and_null_and_refuses_bad_values() {
+        let valid_uuid = Uuid::from_u128(0x0195_0000_0000_7000_8000_0000_0000_0007);
+
+        let emoji = parse_channel_patch(&serde_json::json!({
+            "icon": {"kind": "emoji", "value": "\u{1F680}"}
+        }))
+        .expect("valid emoji patch");
+        assert_eq!(
+            emoji.icon,
+            Some(Some(ChannelIcon::Emoji {
+                value: "\u{1F680}".to_string()
+            }))
+        );
+
+        let expr = parse_channel_patch(&serde_json::json!({
+            "icon": {"kind": "expression", "id": valid_uuid.to_string()}
+        }))
+        .expect("valid expression patch");
+        assert_eq!(
+            expr.icon,
+            Some(Some(ChannelIcon::Expression { id: valid_uuid }))
+        );
+
+        let clear = parse_channel_patch(&serde_json::json!({"icon": null}))
+            .expect("clearing icon with null");
+        assert_eq!(clear.icon, Some(None));
+
+        for bad in [
+            serde_json::json!({"icon": "<svg/>"}),
+            serde_json::json!({"icon": "https://example.test/icon.png"}),
+            serde_json::json!({"icon": {"kind": "icon", "name": "rocket", "tone": "#FF0000"}}),
+            serde_json::json!({"icon": {"kind": "svg", "value": "<svg/>"}}),
+            serde_json::json!({"icon": {"kind": "emoji", "value": "\u{1F680}", "extra": 1}}),
+            serde_json::json!({"icon": {"kind": "emoji", "value": "a".repeat(260)}}),
+            serde_json::json!({"icon": {"kind": "emoji", "value": "\u{1F680}a"}}),
+            serde_json::json!({"icon": {"kind": "icon", "name": "rocket", "tone": "signal"}}),
+            serde_json::json!({"icon": {"kind": "emoji", "value": "\u{1F512}"}}),
+            serde_json::json!({"icon": {"kind": "emoji", "value": "\u{1F512}\u{FE0F}"}}),
+        ] {
+            let err = parse_channel_patch(&bad).expect_err("must reject invalid icon");
+            assert_eq!(err.status, StatusCode::BAD_REQUEST, "input: {bad}");
+            assert_eq!(err.message, CHANNEL_ICON_INVALID, "input: {bad}");
+        }
+    }
+
+    #[test]
+    fn channel_and_browse_dtos_emit_icon_only_when_present() {
+        let icon = ChannelIcon::Emoji {
+            value: "\u{1F680}".to_string(),
+        };
+        let with_icon = ChannelSummary {
+            id: Uuid::from_u128(1),
+            workspace_id: Uuid::from_u128(2),
+            kind: ChannelKind::Public,
+            name: Some("launch".into()),
+            topic: None,
+            dm_key: None,
+            is_group: false,
+            member_ids: vec![],
+            created_by: None,
+            archived_at_ms: None,
+            browse_listed: true,
+            is_default: false,
+            muted: false,
+            muted_until_ms: None,
+            active_huddle: None,
+            icon: Some(icon.clone()),
+        };
+        let json_ch = serde_json::to_value(channel_dto(&with_icon)).expect("serialize channel");
+        assert_eq!(
+            json_ch["icon"],
+            serde_json::json!({"kind": "emoji", "value": "\u{1F680}"})
+        );
+
+        let browse_with = BrowsableChannel {
+            id: Uuid::from_u128(1),
+            name: "launch".into(),
+            topic: None,
+            member_count: 3,
+            is_member: true,
+            is_default: false,
+            icon: Some(icon),
+            sort_name: "launch".into(),
+        };
+        let json_browse = serde_json::to_value(browse_dto(&browse_with)).expect("serialize browse");
+        assert_eq!(
+            json_browse["icon"],
+            serde_json::json!({"kind": "emoji", "value": "\u{1F680}"})
+        );
+
+        let browse_without = BrowsableChannel {
+            icon: None,
+            ..browse_with
+        };
+        let json_browse_none =
+            serde_json::to_value(browse_dto(&browse_without)).expect("serialize browse");
+        assert!(json_browse_none.get("icon").is_none());
     }
 }
