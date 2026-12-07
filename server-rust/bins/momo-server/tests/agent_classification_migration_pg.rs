@@ -2353,7 +2353,7 @@ async fn co_managing_owner_qualification_rejects_suspended_deleted_guest_and_age
     let app = role_pool("momo_app", &momo_app_password()).await;
     let ws = seed_workspace(&su, "co6521").await;
     let (admin, admin_email) = seed_human(&su, ws, "admin", "관리자", "admin").await;
-    let (co_owner, _) = seed_human(&su, ws, "coowner", "공동주인", "member").await;
+    let (co_owner, _) = seed_human(&su, ws, "member", "공동주인", "member").await;
     let (guest_human, _) = seed_human(&su, ws, "guest", "게스트", "guest").await;
     let other_agent = seed_legacy_agent_row(
         &su,
@@ -2384,15 +2384,25 @@ async fn co_managing_owner_qualification_rejects_suspended_deleted_guest_and_age
             "displayName": "팀봇",
             "handle": "teambot6521",
             "model": "gpt-4o-mini",
+            "baseUrl": "https://api.example/v1",
             "classification": "team",
             "ownerHumanId": co_owner,
         }))
         .send()
         .await
         .unwrap();
-    assert_eq!(created.status().as_u16(), 201);
-    let created_body: Value = created.json().await.unwrap();
-    let team_agent: Uuid = created_body["id"].as_str().unwrap().parse().unwrap();
+    let created_status = created.status().as_u16();
+    let created_text = created.text().await.unwrap();
+    assert_eq!(
+        created_status, 201,
+        "positive control team agent create failed: status={created_status} body={created_text}"
+    );
+    let created_body: Value = serde_json::from_str(&created_text).unwrap();
+    let team_agent: Uuid = created_body["agent"]["id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("missing agent.id in create response: {created_body}"))
+        .parse()
+        .unwrap();
 
     let check_co_owner = |actor: Uuid| {
         let app = app.clone();
@@ -2516,8 +2526,15 @@ async fn co_managing_owner_qualification_rejects_suspended_deleted_guest_and_age
         "expected check_violation 23514: {trigger_err:?}"
     );
 
-    // 6. Write-time provisioning check: `POST /agents` refuses guest, deleted,
-    //    and agent `ownerHumanId` with 400 and 0 new rows.
+    // 6. Write-time provisioning check: `POST /agents` refuses guest, suspended,
+    //    deleted, and agent `ownerHumanId` with 400 and 0 new rows.
+    let (suspended_human, _) = seed_human(&su, ws, "member", "정지인원", "susp").await;
+    sqlx::query("UPDATE member SET status = 'suspended' WHERE workspace_id = $1 AND id = $2")
+        .bind(ws)
+        .bind(suspended_human)
+        .execute(&su)
+        .await
+        .unwrap();
     let agent_count_before: i64 =
         sqlx::query_scalar("SELECT count(*) FROM agent WHERE workspace_id = $1")
             .bind(ws)
@@ -2526,6 +2543,7 @@ async fn co_managing_owner_qualification_rejects_suspended_deleted_guest_and_age
             .unwrap();
     for (label, bad_owner) in [
         ("guest", guest_human),
+        ("suspended", suspended_human),
         ("deleted", co_owner),
         ("agent", other_agent),
     ] {
@@ -2536,16 +2554,18 @@ async fn co_managing_owner_qualification_rejects_suspended_deleted_guest_and_age
                 "displayName": format!("거절-{label}"),
                 "handle": format!("reject-{label}-6521"),
                 "model": "gpt-4o-mini",
+                "baseUrl": "https://api.example/v1",
                 "classification": "team",
                 "ownerHumanId": bad_owner,
             }))
             .send()
             .await
             .unwrap();
+        let status = resp.status().as_u16();
+        let body_text = resp.text().await.unwrap();
         assert_eq!(
-            resp.status().as_u16(),
-            400,
-            "{label} ownerHumanId must be refused at provisioning"
+            status, 400,
+            "{label} ownerHumanId must be refused at provisioning: status={status} body={body_text}"
         );
     }
     let agent_count_after: i64 =
@@ -2573,7 +2593,7 @@ async fn pending_guard_refuses_widening_and_personal_billing_doors_with_zero_wri
     let app = role_pool("momo_app", &momo_app_password()).await;
     let ws = seed_workspace(&su, "pend6521").await;
     let (owner, owner_email) = seed_human(&su, ws, "owner", "주인", "owner").await;
-    let (teammate, _) = seed_human(&su, ws, "mate", "동료", "member").await;
+    let (teammate, _) = seed_human(&su, ws, "member", "동료", "member").await;
     let room = seed_channel(&su, ws, "public", Some("pend-room"), None, owner).await;
     join_channel(&su, ws, room, owner, "owner").await;
     join_channel(&su, ws, room, teammate, "member").await;
@@ -2597,9 +2617,10 @@ async fn pending_guard_refuses_widening_and_personal_billing_doors_with_zero_wri
     let conn_id = Uuid::new_v4();
     sqlx::query(
         "INSERT INTO hosted_agent_connection \
-           (id, workspace_id, agent_member_id, status, created_by, confirmed_by, \
-            pairing_challenge_hash, pairing_challenge_expires_at, detected_at) \
-         VALUES ($1, $2, $3, 'detected', $4, $4, 'hash6521', now() + interval '1 hour', now())",
+           (id, workspace_id, agent_member_id, status, created_by, confirmed_by, confirmed_at, \
+            pairing_challenge_hash, pairing_expires_at, pairing_consumed_at, detected_at, detected_by) \
+         VALUES ($1, $2, $3, 'detected', $4, $4, now(), \
+                 digest('pair-pend6521', 'sha256'), now() + interval '1 hour', now(), now(), $4)",
     )
     .bind(conn_id)
     .bind(ws)
@@ -2689,8 +2710,13 @@ async fn pending_guard_refuses_widening_and_personal_billing_doors_with_zero_wri
         .send()
         .await
         .unwrap();
-    assert_eq!(pending_dm_resp.status().as_u16(), 409);
-    let pending_dm_body: Value = pending_dm_resp.json().await.unwrap();
+    let pending_dm_status = pending_dm_resp.status().as_u16();
+    let pending_dm_text = pending_dm_resp.text().await.unwrap();
+    assert_eq!(
+        pending_dm_status, 409,
+        "pending DM approval must return 409: status={pending_dm_status} body={pending_dm_text}"
+    );
+    let pending_dm_body: Value = serde_json::from_str(&pending_dm_text).unwrap();
     assert_eq!(
         pending_dm_body["error"]["code"],
         json!(CODE_CLASSIFICATION_PENDING),
@@ -2734,7 +2760,12 @@ async fn pending_guard_refuses_widening_and_personal_billing_doors_with_zero_wri
         .send()
         .await
         .unwrap();
-    assert_eq!(ok_dm_resp.status().as_u16(), 200);
+    let ok_dm_status = ok_dm_resp.status().as_u16();
+    let ok_dm_text = ok_dm_resp.text().await.unwrap();
+    assert_eq!(
+        ok_dm_status, 200,
+        "positive control classified team DM approval must return 200: status={ok_dm_status} body={ok_dm_text}"
+    );
 
     // ---- (b) Personal-billed work run: POST .../channels/{ch}/agent-runs ----
     let runs_url = format!("{base}/v1/workspaces/{ws}/channels/{room}/agent-runs");
@@ -2760,14 +2791,24 @@ async fn pending_guard_refuses_widening_and_personal_billing_doors_with_zero_wri
         .post(&runs_url)
         .bearer_auth(&owner_jwt)
         .json(&json!({
-            "agentMemberId": pending_key_agent,
-            "clientRunId": Uuid::new_v4(),
+            "agent_member_id": pending_key_agent,
+            "client_run_id": Uuid::new_v4(),
+            "input": {
+                "type": "work",
+                "title": "보류 가드 확인",
+                "brief": "분류 보류 상태에서 개인 키 작업 요청 거절 확인",
+            },
         }))
         .send()
         .await
         .unwrap();
-    assert_eq!(pending_run_resp.status().as_u16(), 409);
-    let pending_run_body: Value = pending_run_resp.json().await.unwrap();
+    let pending_run_status = pending_run_resp.status().as_u16();
+    let pending_run_text = pending_run_resp.text().await.unwrap();
+    assert_eq!(
+        pending_run_status, 409,
+        "pending work run must return 409: status={pending_run_status} body={pending_run_text}"
+    );
+    let pending_run_body: Value = serde_json::from_str(&pending_run_text).unwrap();
     assert_eq!(
         pending_run_body["error"]["code"],
         json!(CODE_CLASSIFICATION_PENDING),
@@ -2897,16 +2938,22 @@ async fn pending_guard_refuses_widening_and_personal_billing_doors_with_zero_wri
         .post(&runs_url)
         .bearer_auth(&owner_jwt)
         .json(&json!({
-            "agentMemberId": pending_key_agent,
-            "clientRunId": Uuid::new_v4(),
+            "agent_member_id": pending_key_agent,
+            "client_run_id": Uuid::new_v4(),
+            "input": {
+                "type": "work",
+                "title": "확정 개인 키 작업 확인",
+                "brief": "분류 확정 상태에서 개인 키 작업 요청 통과 확인",
+            },
         }))
         .send()
         .await
         .unwrap();
+    let ok_run_status = ok_run_resp.status().as_u16();
+    let ok_run_text = ok_run_resp.text().await.unwrap();
     assert_eq!(
-        ok_run_resp.status().as_u16(),
-        201,
-        "positive control: classified personal agent creates work run"
+        ok_run_status, 201,
+        "positive control: classified personal agent creates work run: status={ok_run_status} body={ok_run_text}"
     );
 
     let ok_mention_resp = http
@@ -3005,7 +3052,7 @@ async fn guest_reads_non_owner_notice_without_owner_name_or_id_while_member_keep
     let ws = seed_workspace(&su, "notice6521").await;
     let secret_owner_name = "숨긴주인이름6521";
     let (owner, _) = seed_human(&su, ws, "owner", secret_owner_name, "owner").await;
-    let (teammate, mate_email) = seed_human(&su, ws, "mate", "팀동료", "member").await;
+    let (teammate, mate_email) = seed_human(&su, ws, "member", "팀동료", "member").await;
     let (guest, guest_email) = seed_human(&su, ws, "guest", "외부손님", "guest").await;
 
     // Channel holds teammate, guest, and the owner's personal agent — NOT the owner.
