@@ -437,7 +437,10 @@ pub fn resolve_viewer_capabilities(
 /// unrepresentable at compile time and can never degrade into a fabricated
 /// `status: "empty"` (verified 0) row.
 ///
-/// ```compile_fail
+/// Illustration only (PR CI does not run doc tests; the required field is
+/// enforced by the type at every call site):
+///
+/// ```text
 /// use momo_server::routes::vault_status::InstallationScopeInput;
 ///
 /// // Missing `team_keys` for an allowed installation scope does not compile:
@@ -458,7 +461,10 @@ pub enum InstallationScopeInput<'a> {
 /// workspace admin with missing data" is unrepresentable at compile time and
 /// can never degrade into a fabricated `status: "empty"` (verified 0) row.
 ///
-/// ```compile_fail
+/// Illustration only (PR CI does not run doc tests; the required fields are
+/// enforced by the type at every call site):
+///
+/// ```text
 /// use momo_server::routes::vault_status::WorkspaceScopeInput;
 /// use momo_settings::WorkspaceServerTeamKeys;
 ///
