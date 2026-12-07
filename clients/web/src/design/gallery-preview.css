@@ -11,9 +11,24 @@
   [data-gallery-root] .hover\:bg-surface-hover:is(:hover, [data-gallery-preview="hover"]) {
     @apply bg-surface-hover;
   }
+  [data-gallery-root] .hover\:text-ink:is(:hover, [data-gallery-preview="hover"]) {
+    @apply text-ink;
+  }
   [data-gallery-root] .hover\:opacity-90:is(:hover, [data-gallery-preview="hover"]) {
     @apply opacity-90;
   }
+}
+
+/* Narrow-width frames for the underline-tabs specimen (#6488). Scoped to
+ * [data-gallery-root] and dropped from production bundles with Gallery.tsx. */
+[data-gallery-root] .gallery-tab-frame-580 {
+  inline-size: 580px;
+  max-inline-size: 100%;
+}
+
+[data-gallery-root] .gallery-tab-frame-320 {
+  inline-size: 320px;
+  max-inline-size: 100%;
 }
 
 [data-gallery-root] .active\:opacity-90:is(:active, [data-gallery-preview="active"]) {

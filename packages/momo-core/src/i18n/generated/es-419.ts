@@ -2,6 +2,12 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "app.shortcutHelp.empty": [
+    {
+      "type": 0,
+      "value": "No hay atajos que coincidan"
+    }
+  ],
   "app.shortcutHelp.resultCount": [
     {
       "type": 6,
@@ -32,6 +38,42 @@ export const catalog: MessageCatalog = {
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "auth.signIn.defaultWorkspaceHint": [
+    {
+      "type": 0,
+      "value": "Ingresa el nombre o el ID del espacio de trabajo. Déjalo vacío para conectarte al espacio predeterminado."
+    }
+  ],
+  "auth.signIn.invalidCredentials": [
+    {
+      "type": 0,
+      "value": "El correo, la contraseña o el espacio de trabajo no coinciden."
+    }
+  ],
+  "auth.signIn.tooManyAttempts": [
+    {
+      "type": 0,
+      "value": "Demasiados intentos. Inténtalo de nuevo en un momento."
+    }
+  ],
+  "auth.signIn.workspaceId": [
+    {
+      "type": 0,
+      "value": "Nombre o ID del espacio de trabajo"
+    }
+  ],
+  "auth.signIn.workspaceIdFormat": [
+    {
+      "type": 0,
+      "value": "No es un nombre ni un ID de espacio de trabajo válido. Déjalo vacío para conectarte al espacio predeterminado."
+    }
+  ],
+  "auth.signIn.workspacePlaceholder": [
+    {
+      "type": 0,
+      "value": "Ej.: my-team o ID del espacio de trabajo"
     }
   ],
   "channels.browse.clearSearch": [
@@ -1058,6 +1100,102 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Opciones de hora"
+    }
+  ],
+  "common.galleryTabs.attention": [
+    {
+      "type": 0,
+      "value": "Pestaña con punto de aviso"
+    }
+  ],
+  "common.galleryTabs.heading": [
+    {
+      "type": 0,
+      "value": "Pestañas con subrayado"
+    }
+  ],
+  "common.galleryTabs.hovered": [
+    {
+      "type": 0,
+      "value": "Pestaña con cursor"
+    }
+  ],
+  "common.galleryTabs.narrow320": [
+    {
+      "type": 0,
+      "value": "Ancho estrecho 320"
+    }
+  ],
+  "common.galleryTabs.narrow580": [
+    {
+      "type": 0,
+      "value": "Ancho estrecho 580"
+    }
+  ],
+  "common.galleryTabs.navLabel": [
+    {
+      "type": 0,
+      "value": "Muestra de pestañas de administración"
+    }
+  ],
+  "common.galleryTabs.selected": [
+    {
+      "type": 0,
+      "value": "Pestaña seleccionada"
+    }
+  ],
+  "common.galleryTabs.tabAgents": [
+    {
+      "type": 0,
+      "value": "Agentes"
+    }
+  ],
+  "common.galleryTabs.tabExternal": [
+    {
+      "type": 0,
+      "value": "Conexiones externas"
+    }
+  ],
+  "common.galleryTabs.tabMemory": [
+    {
+      "type": 0,
+      "value": "Memoria"
+    }
+  ],
+  "common.galleryTabs.tabModels": [
+    {
+      "type": 0,
+      "value": "Modelos y claves"
+    }
+  ],
+  "common.galleryTabs.tabOverview": [
+    {
+      "type": 0,
+      "value": "Resumen"
+    }
+  ],
+  "common.galleryTabs.tabPersonal": [
+    {
+      "type": 0,
+      "value": "Mis herramientas"
+    }
+  ],
+  "common.galleryTabs.trailing": [
+    {
+      "type": 0,
+      "value": "Pestaña al final"
+    }
+  ],
+  "common.tabs.needsAttention": [
+    {
+      "type": 0,
+      "value": "Requiere atención"
+    }
+  ],
+  "connect.phoneSignIn.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "Otro espacio de trabajo"
     }
   ],
   "directory.lifecycle.suspendHint": [
@@ -2343,6 +2481,24 @@ export const catalog: MessageCatalog = {
       "value": "Ya instalada: abrir la app de oort"
     }
   ],
+  "scheduled.action.rowMenu": [
+    {
+      "type": 0,
+      "value": "Acciones del mensaje programado, "
+    },
+    {
+      "type": 1,
+      "value": "channelLabel"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    }
+  ],
   "scheduled.dialog.presetAria": [
     {
       "type": 1,
@@ -2365,10 +2521,224 @@ export const catalog: MessageCatalog = {
       "value": "date"
     }
   ],
+  "scheduled.dialog.preview": [
+    {
+      "type": 0,
+      "value": "Se envía "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    }
+  ],
   "scheduled.dialog.quickPresets": [
     {
       "type": 0,
       "value": "Horarios rápidos"
+    }
+  ],
+  "scheduled.list.soon": [
+    {
+      "type": 0,
+      "value": "Se enviará pronto"
+    }
+  ],
+  "scheduled.list.when": [
+    {
+      "type": 0,
+      "value": "Se envía "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    }
+  ],
+  "scheduled.menu.zone": [
+    {
+      "type": 0,
+      "value": "Horario en "
+    },
+    {
+      "type": 1,
+      "value": "zone"
+    }
+  ],
+  "scheduled.preset.labelTime": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "scheduled.preset.nextMonday": [
+    {
+      "type": 0,
+      "value": "Próximo lunes"
+    }
+  ],
+  "scheduled.preset.tomorrow": [
+    {
+      "type": 0,
+      "value": "Mañana"
+    }
+  ],
+  "scheduled.review.when": [
+    {
+      "type": 0,
+      "value": "Estaba programado para enviarse "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    }
+  ],
+  "scheduled.row.ariaNoPreview": [
+    {
+      "type": 1,
+      "value": "channelLabel"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "tail"
+    }
+  ],
+  "scheduled.row.ariaWithPreview": [
+    {
+      "type": 1,
+      "value": "channelLabel"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "preview"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "tail"
+    }
+  ],
+  "scheduled.status.scheduled": [
+    {
+      "type": 0,
+      "value": "Programado para enviarse "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    }
+  ],
+  "scheduled.time.ariaDate": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "scheduled.time.ariaSpoken": [
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "scheduled.time.clock12": [
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": ":"
+    },
+    {
+      "type": 1,
+      "value": "minute"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 5,
+      "value": "meridiem",
+      "options": {
+        "am": {
+          "value": [
+            {
+              "type": 0,
+              "value": "a.m."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "p.m."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "scheduled.time.dateShort": [
+    {
+      "type": 1,
+      "value": "weekday"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "scheduled.time.dayTime": [
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
     }
   ],
   "settings.appearance.jumpBackdrop": [
@@ -3028,6 +3398,48 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Cualquier miembro completo del espacio de trabajo puede encontrarlo al explorar canales y unirse."
+    }
+  ],
+  "timeline.memberPanel.headingAgents": [
+    {
+      "type": 0,
+      "value": "Agentes"
+    }
+  ],
+  "timeline.memberPanel.headingOffline": [
+    {
+      "type": 0,
+      "value": "Desconectado"
+    }
+  ],
+  "timeline.memberPanel.headingOnline": [
+    {
+      "type": 0,
+      "value": "En línea"
+    }
+  ],
+  "timeline.memberPanel.headingOtherAgents": [
+    {
+      "type": 0,
+      "value": "Otros agentes"
+    }
+  ],
+  "timeline.memberPanel.headingPeople": [
+    {
+      "type": 0,
+      "value": "Presencia desconocida"
+    }
+  ],
+  "timeline.memberPanel.headingSuspended": [
+    {
+      "type": 0,
+      "value": "Acceso suspendido"
+    }
+  ],
+  "timeline.memberPanel.headingWorking": [
+    {
+      "type": 0,
+      "value": "Agentes trabajando"
     }
   ],
   "timeline.memberPanel.phaseApproval": [

@@ -159,4 +159,20 @@ describe('seven-language catalog skeleton (#5589, ADR-0213 §2)', () => {
       expect(format('ja-JP', 1)).toBe('メッセージ1件 · 12,345.5 · 2026年11月9日');
     });
   });
+
+  it('ships app.shortcutHelp.empty in all 7 locale catalogs without en-US fallback (#6474)', async () => {
+    expect(supportedLocales).toHaveLength(7);
+    for (const locale of supportedLocales) {
+      const catalog = await loadMessageCatalog(locale);
+      const diagnostics: MessageDiagnostic[] = [];
+      const service = createMessageService({
+        messageLocale: locale,
+        catalog,
+        onDiagnostic: entry => diagnostics.push(entry),
+      });
+      expect(catalog['app.shortcutHelp.empty'], locale).toBeDefined();
+      expect(service.formatMessage('app.shortcutHelp.empty').trim().length, locale).toBeGreaterThan(0);
+      expect(diagnostics, locale).toEqual([]);
+    }
+  });
 });

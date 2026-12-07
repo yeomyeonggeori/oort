@@ -7,6 +7,20 @@ import {
   sendAtInputs,
   utcOffsetLabel,
 } from "./presets";
+import { catalog as enCatalog } from "../../i18n/generated/en-US";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createLocaleService, resolveLocaleContext } from "../../i18n";
+
+const koLocale = createLocaleService({
+  ...resolveLocaleContext("ko-KR", { languages: ["ko-KR"], timeZone: "Asia/Seoul" }),
+  catalog: koCatalog,
+  fallbackCatalog: enCatalog,
+});
+const enLocale = createLocaleService({
+  ...resolveLocaleContext("en-US", { languages: ["en-US"], timeZone: "America/New_York" }),
+  catalog: enCatalog,
+  fallbackCatalog: enCatalog,
+});
 
 // =============================================================================
 // 서머타임·UTC 오프셋이 다른 시간대의 시험. 시간대를 `vi.stubEnv("TZ", …)`로 바꾼다.
@@ -37,24 +51,25 @@ describe("presets across a daylight-saving change (America/New_York)", () => {
   it("lands tomorrow 09:00 on the spring-forward day at 09:00 local, 20 hours after Saturday noon", () => {
     useZone("America/New_York", 300);
     const saturdayNoon = at(2026, 3, 7, 12, 0);
-    const tomorrow = scheduledPresets(saturdayNoon)[0];
+    const tomorrow = scheduledPresets(koLocale, saturdayNoon)[0];
     // 3월 8일 02:00에 시계가 한 시간 앞으로 간다. 09:00은 이미 EDT(UTC-4)다.
     expect(iso(tomorrow?.atMs)).toBe("2026-03-08T13:00:00.000Z");
     expect((tomorrow?.atMs ?? 0) - saturdayNoon).toBe(20 * 3_600_000);
     expect(tomorrow?.time).toBe("오전 9:00");
+    expect(scheduledPresets(enLocale, saturdayNoon)[0]?.time).toBe("9:00 AM");
   });
 
   it("lands tomorrow 09:00 on the fall-back day at 09:00 local, in the 25-hour day", () => {
     useZone("America/New_York", 300);
     const saturdayEvening = at(2026, 10, 31, 18, 0);
     // 11월 1일 02:00에 시계가 한 시간 뒤로 간다. 09:00은 EST(UTC-5)다.
-    expect(iso(scheduledPresets(saturdayEvening)[0]?.atMs)).toBe("2026-11-01T14:00:00.000Z");
+    expect(iso(scheduledPresets(koLocale, saturdayEvening)[0]?.atMs)).toBe("2026-11-01T14:00:00.000Z");
   });
 
   it("keeps 09:00 local for 다음 주 월요일 when the week crosses the change", () => {
     useZone("America/New_York", 300);
     const thursday = at(2026, 3, 5, 12, 0);
-    const presets = scheduledPresets(thursday);
+    const presets = scheduledPresets(koLocale, thursday);
     expect(presets.map((preset) => iso(preset.atMs))).toEqual([
       "2026-03-06T14:00:00.000Z", // 금요일 09:00 EST
       "2026-03-09T13:00:00.000Z", // 월요일 09:00 EDT
@@ -65,7 +80,7 @@ describe("presets across a daylight-saving change (America/New_York)", () => {
   it("still hides 다음 주 월요일 on the Sunday of the change", () => {
     useZone("America/New_York", 300);
     const springForwardSunday = at(2026, 3, 8, 8, 0);
-    const presets = scheduledPresets(springForwardSunday);
+    const presets = scheduledPresets(koLocale, springForwardSunday);
     expect(presets.map((preset) => preset.id)).toEqual(["tomorrow"]);
     expect(iso(presets[0]?.atMs)).toBe("2026-03-09T13:00:00.000Z");
   });
@@ -73,11 +88,11 @@ describe("presets across a daylight-saving change (America/New_York)", () => {
   it("names 내일 and 모레 by calendar day, not by blocks of 24 hours, across the change", () => {
     useZone("America/New_York", 300);
     // 토 22:00 → 월 00:10은 25시간 10분이지만 이틀 뒤(모레)다. 24시간 몫으로 세면 「내일」이 된다.
-    expect(formatScheduledAt(at(2026, 3, 9, 0, 10), at(2026, 3, 7, 22, 0)).day).toBe("모레");
+    expect(formatScheduledAt(koLocale, at(2026, 3, 9, 0, 10), at(2026, 3, 7, 22, 0)).day).toBe("모레");
     // 일 00:30 → 월 00:10은 22시간 40분이지만 다음 날(내일)이다. 24시간 몫으로 세면 「오늘」이 된다.
-    expect(formatScheduledAt(at(2026, 3, 9, 0, 10), at(2026, 3, 8, 0, 30)).day).toBe("내일");
+    expect(formatScheduledAt(koLocale, at(2026, 3, 9, 0, 10), at(2026, 3, 8, 0, 30)).day).toBe("내일");
     // 토 22:00 → 일 09:00은 10시간 뒤이지만 날짜는 내일이다.
-    expect(formatScheduledAt(at(2026, 3, 8, 9, 0), at(2026, 3, 7, 22, 0)).full).toBe("내일 오전 9:00");
+    expect(formatScheduledAt(koLocale, at(2026, 3, 8, 9, 0), at(2026, 3, 7, 22, 0)).full).toBe("내일 오전 9:00");
   });
 });
 
@@ -88,7 +103,8 @@ describe("a custom time that does not exist or happens twice (America/New_York)"
     // 02:30은 그 날 존재하지 않는다. 결과 문장은 입력한 칸이 아니라 이 값에서 그려야 한다.
     expect(iso(ms ?? undefined)).toBe("2026-03-08T07:30:00.000Z");
     expect(sendAtInputs(ms ?? 0)).toEqual({ date: "2026-03-08", time: "03:30" });
-    expect(formatScheduledAt(ms ?? 0, at(2026, 3, 7, 12, 0)).full).toBe("내일 오전 3:30");
+    expect(formatScheduledAt(koLocale, ms ?? 0, at(2026, 3, 7, 12, 0)).full).toBe("내일 오전 3:30");
+    expect(formatScheduledAt(enLocale, ms ?? 0, at(2026, 3, 7, 12, 0)).full).toBe("tomorrow at 3:30 AM");
   });
 
   it("reads the repeated fall-back hour (01:30) as its first occurrence, deterministically", () => {
@@ -103,7 +119,7 @@ describe("a southern-hemisphere change (Australia/Sydney)", () => {
   it("lands tomorrow 09:00 at AEDT on the Sunday the clocks go forward", () => {
     useZone("Australia/Sydney", -660);
     const saturdayNight = at(2026, 10, 3, 22, 0);
-    expect(iso(scheduledPresets(saturdayNight)[0]?.atMs)).toBe("2026-10-03T22:00:00.000Z");
+    expect(iso(scheduledPresets(koLocale, saturdayNight)[0]?.atMs)).toBe("2026-10-03T22:00:00.000Z");
   });
 });
 

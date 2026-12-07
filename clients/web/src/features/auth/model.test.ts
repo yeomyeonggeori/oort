@@ -446,25 +446,31 @@ describe("failure copy", () => {
 
   it("rewords every sign-in status, including the ones nothing claims", () => {
     expect(msg(signInFailureCopy(new ApiError(401, "invalid credentials")))).toBe(
-      "이메일 또는 비밀번호가 맞지 않습니다."
+      "이메일, 비밀번호, 워크스페이스 가운데 맞지 않는 것이 있어요."
     );
     // A suspended account is not a wrong password, and the next move is a
     // person rather than the keyboard.
     expect(msg(signInFailureCopy(new ApiError(403, "member is suspended")))).toContain(
       "관리자"
     );
+    // Rate-limited sign-in keeps its own wait sentence (ADR-0227 D9 #6493).
+    const rateLimited = signInFailureCopy(new ApiError(429, "too many attempts"));
+    expect(msg(rateLimited)).toBe("시도가 너무 많아요. 잠시 뒤에 다시 해 보세요.");
+    expect(rateLimited.retryable).toBe(false);
   });
 
-  // goal B13 R2 High 1: the server refuses a workspace it cannot parse rather
-  // than silently signing the person into the demo workspace. The refusal has to
-  // arrive in the language of the form, and it has to say what to do instead.
+  // goal B13 R2 High 1 & ADR-0227 D9 (#6493): the server refuses a workspace
+  // whose shape is neither a name nor an ID. The refusal names both shapes and
+  // says how to get past it.
   it("translates the workspace refusal and says how to get past it", () => {
     const copy = signInFailureCopy(
       new ApiError(
         400,
-        "workspace must be a workspace id (uuid), or omitted to use the default workspace"
+        "workspace must be a workspace id (uuid) or a workspace name, or omitted to use the default workspace"
       )
     );
+    expect(msg(copy)).toContain("이름 또는 ID 형식");
+    expect(msg(copy)).not.toContain("워크스페이스 ID 형식");
     expect(msg(copy)).toContain("비워 두면");
     expect(copy.retryable).toBe(false);
     expect(/[a-z]{4,}/.test(msg(copy))).toBe(false);

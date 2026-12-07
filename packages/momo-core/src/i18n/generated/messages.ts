@@ -535,11 +535,13 @@ export const messageKeys = [
   "auth.signIn.submit",
   "auth.signIn.submitting",
   "auth.signIn.suspended",
+  "auth.signIn.tooManyAttempts",
   "auth.signIn.unmapped",
   "auth.signIn.workspaceEntryGuide",
   "auth.signIn.workspaceId",
   "auth.signIn.workspaceIdFormat",
   "auth.signIn.workspaceIdOnceNotice",
+  "auth.signIn.workspacePlaceholder",
   "blocked.addMemberLater.offline",
   "blocked.addMemberLater.serverUnreachable",
   "blocked.aiKeysLead.offline",
@@ -1246,6 +1248,20 @@ export const messageKeys = [
   "common.calendar.prevMonth",
   "common.calendar.timeLabel",
   "common.calendar.timeList",
+  "common.galleryTabs.attention",
+  "common.galleryTabs.heading",
+  "common.galleryTabs.hovered",
+  "common.galleryTabs.narrow320",
+  "common.galleryTabs.narrow580",
+  "common.galleryTabs.navLabel",
+  "common.galleryTabs.selected",
+  "common.galleryTabs.tabAgents",
+  "common.galleryTabs.tabExternal",
+  "common.galleryTabs.tabMemory",
+  "common.galleryTabs.tabModels",
+  "common.galleryTabs.tabOverview",
+  "common.galleryTabs.tabPersonal",
+  "common.galleryTabs.trailing",
   "common.invitation.received",
   "common.members.count",
   "common.state.checking",
@@ -1255,6 +1271,7 @@ export const messageKeys = [
   "common.state.notConnected",
   "common.state.saving",
   "common.state.sending",
+  "common.tabs.needsAttention",
   "connect.language.close",
   "connect.language.hint",
   "connect.phoneJoin.displayNameHint",
@@ -1275,6 +1292,7 @@ export const messageKeys = [
   "connect.phoneLinkCard.title",
   "connect.phoneSignIn.backHint",
   "connect.phoneSignIn.line",
+  "connect.phoneSignIn.otherWorkspace",
   "connect.phoneSignIn.requestAddress",
   "connect.phoneSignIn.serverAddress",
   "connect.phoneSignIn.serverHint",
@@ -3562,6 +3580,7 @@ export const messageKeys = [
   "scheduled.nav.badgeLabel",
   "scheduled.nav.label",
   "scheduled.offline.list",
+  "scheduled.preset.labelTime",
   "scheduled.preset.nextMonday",
   "scheduled.preset.tomorrow",
   "scheduled.review.attachments",
@@ -3574,6 +3593,11 @@ export const messageKeys = [
   "scheduled.secretKey.lead",
   "scheduled.status.scheduled",
   "scheduled.status.sentNow",
+  "scheduled.time.ariaDate",
+  "scheduled.time.ariaSpoken",
+  "scheduled.time.clock12",
+  "scheduled.time.dateShort",
+  "scheduled.time.dayTime",
   "scheduled.trigger.hint",
   "scheduled.trigger.label",
   "search.entry.mentionedClosed",
@@ -4736,6 +4760,13 @@ export const messageKeys = [
   "timeline.memberPanel.groupPeople",
   "timeline.memberPanel.groupSuspended",
   "timeline.memberPanel.groupWorking",
+  "timeline.memberPanel.headingAgents",
+  "timeline.memberPanel.headingOffline",
+  "timeline.memberPanel.headingOnline",
+  "timeline.memberPanel.headingOtherAgents",
+  "timeline.memberPanel.headingPeople",
+  "timeline.memberPanel.headingSuspended",
+  "timeline.memberPanel.headingWorking",
   "timeline.memberPanel.listLabel",
   "timeline.memberPanel.moreRuns",
   "timeline.memberPanel.moreRunsSpoken",
@@ -5892,6 +5923,7 @@ export const argumentSpecs = {
   "auth.signIn.submit": {},
   "auth.signIn.submitting": {},
   "auth.signIn.suspended": {},
+  "auth.signIn.tooManyAttempts": {},
   "auth.signIn.unmapped": {},
   "auth.signIn.workspaceEntryGuide": {
     "otherWorkspaceLabel": "string",
@@ -5900,6 +5932,7 @@ export const argumentSpecs = {
   "auth.signIn.workspaceId": {},
   "auth.signIn.workspaceIdFormat": {},
   "auth.signIn.workspaceIdOnceNotice": {},
+  "auth.signIn.workspacePlaceholder": {},
   "blocked.addMemberLater.offline": {},
   "blocked.addMemberLater.serverUnreachable": {},
   "blocked.aiKeysLead.offline": {},
@@ -6885,6 +6918,20 @@ export const argumentSpecs = {
   "common.calendar.prevMonth": {},
   "common.calendar.timeLabel": {},
   "common.calendar.timeList": {},
+  "common.galleryTabs.attention": {},
+  "common.galleryTabs.heading": {},
+  "common.galleryTabs.hovered": {},
+  "common.galleryTabs.narrow320": {},
+  "common.galleryTabs.narrow580": {},
+  "common.galleryTabs.navLabel": {},
+  "common.galleryTabs.selected": {},
+  "common.galleryTabs.tabAgents": {},
+  "common.galleryTabs.tabExternal": {},
+  "common.galleryTabs.tabMemory": {},
+  "common.galleryTabs.tabModels": {},
+  "common.galleryTabs.tabOverview": {},
+  "common.galleryTabs.tabPersonal": {},
+  "common.galleryTabs.trailing": {},
   "common.invitation.received": {
     "actorName": "string"
   },
@@ -6898,6 +6945,7 @@ export const argumentSpecs = {
   "common.state.notConnected": {},
   "common.state.saving": {},
   "common.state.sending": {},
+  "common.tabs.needsAttention": {},
   "connect.language.close": {},
   "connect.language.hint": {},
   "connect.phoneJoin.displayNameHint": {},
@@ -6920,6 +6968,7 @@ export const argumentSpecs = {
   "connect.phoneLinkCard.title": {},
   "connect.phoneSignIn.backHint": {},
   "connect.phoneSignIn.line": {},
+  "connect.phoneSignIn.otherWorkspace": {},
   "connect.phoneSignIn.requestAddress": {
     "address": "string"
   },
@@ -9924,6 +9973,10 @@ export const argumentSpecs = {
   },
   "scheduled.nav.label": {},
   "scheduled.offline.list": {},
+  "scheduled.preset.labelTime": {
+    "label": "string",
+    "time": "string"
+  },
   "scheduled.preset.nextMonday": {},
   "scheduled.preset.tomorrow": {},
   "scheduled.review.attachments": {
@@ -9950,6 +10003,27 @@ export const argumentSpecs = {
     "when": "string"
   },
   "scheduled.status.sentNow": {},
+  "scheduled.time.ariaDate": {
+    "date": "string",
+    "time": "string"
+  },
+  "scheduled.time.ariaSpoken": {
+    "date": "string",
+    "when": "string"
+  },
+  "scheduled.time.clock12": {
+    "hour": "string",
+    "meridiem": "string",
+    "minute": "string"
+  },
+  "scheduled.time.dateShort": {
+    "date": "string",
+    "weekday": "string"
+  },
+  "scheduled.time.dayTime": {
+    "day": "string",
+    "time": "string"
+  },
   "scheduled.trigger.hint": {},
   "scheduled.trigger.label": {},
   "search.entry.mentionedClosed": {
@@ -11642,6 +11716,13 @@ export const argumentSpecs = {
   "timeline.memberPanel.groupWorking": {
     "count": "number"
   },
+  "timeline.memberPanel.headingAgents": {},
+  "timeline.memberPanel.headingOffline": {},
+  "timeline.memberPanel.headingOnline": {},
+  "timeline.memberPanel.headingOtherAgents": {},
+  "timeline.memberPanel.headingPeople": {},
+  "timeline.memberPanel.headingSuspended": {},
+  "timeline.memberPanel.headingWorking": {},
   "timeline.memberPanel.listLabel": {},
   "timeline.memberPanel.moreRuns": {
     "count": "number"
@@ -12858,11 +12939,13 @@ export interface MessageArgs {
   "auth.signIn.submit": Record<string, never>;
   "auth.signIn.submitting": Record<string, never>;
   "auth.signIn.suspended": Record<string, never>;
+  "auth.signIn.tooManyAttempts": Record<string, never>;
   "auth.signIn.unmapped": Record<string, never>;
   "auth.signIn.workspaceEntryGuide": { otherWorkspaceLabel: string; workspaceIdLabel: string };
   "auth.signIn.workspaceId": Record<string, never>;
   "auth.signIn.workspaceIdFormat": Record<string, never>;
   "auth.signIn.workspaceIdOnceNotice": Record<string, never>;
+  "auth.signIn.workspacePlaceholder": Record<string, never>;
   "blocked.addMemberLater.offline": Record<string, never>;
   "blocked.addMemberLater.serverUnreachable": Record<string, never>;
   "blocked.aiKeysLead.offline": Record<string, never>;
@@ -13569,6 +13652,20 @@ export interface MessageArgs {
   "common.calendar.prevMonth": Record<string, never>;
   "common.calendar.timeLabel": Record<string, never>;
   "common.calendar.timeList": Record<string, never>;
+  "common.galleryTabs.attention": Record<string, never>;
+  "common.galleryTabs.heading": Record<string, never>;
+  "common.galleryTabs.hovered": Record<string, never>;
+  "common.galleryTabs.narrow320": Record<string, never>;
+  "common.galleryTabs.narrow580": Record<string, never>;
+  "common.galleryTabs.navLabel": Record<string, never>;
+  "common.galleryTabs.selected": Record<string, never>;
+  "common.galleryTabs.tabAgents": Record<string, never>;
+  "common.galleryTabs.tabExternal": Record<string, never>;
+  "common.galleryTabs.tabMemory": Record<string, never>;
+  "common.galleryTabs.tabModels": Record<string, never>;
+  "common.galleryTabs.tabOverview": Record<string, never>;
+  "common.galleryTabs.tabPersonal": Record<string, never>;
+  "common.galleryTabs.trailing": Record<string, never>;
   "common.invitation.received": { actorName: string };
   "common.members.count": { count: number };
   "common.state.checking": Record<string, never>;
@@ -13578,6 +13675,7 @@ export interface MessageArgs {
   "common.state.notConnected": Record<string, never>;
   "common.state.saving": Record<string, never>;
   "common.state.sending": Record<string, never>;
+  "common.tabs.needsAttention": Record<string, never>;
   "connect.language.close": Record<string, never>;
   "connect.language.hint": Record<string, never>;
   "connect.phoneJoin.displayNameHint": Record<string, never>;
@@ -13598,6 +13696,7 @@ export interface MessageArgs {
   "connect.phoneLinkCard.title": Record<string, never>;
   "connect.phoneSignIn.backHint": Record<string, never>;
   "connect.phoneSignIn.line": Record<string, never>;
+  "connect.phoneSignIn.otherWorkspace": Record<string, never>;
   "connect.phoneSignIn.requestAddress": { address: string };
   "connect.phoneSignIn.serverAddress": Record<string, never>;
   "connect.phoneSignIn.serverHint": Record<string, never>;
@@ -15885,6 +15984,7 @@ export interface MessageArgs {
   "scheduled.nav.badgeLabel": { count: number };
   "scheduled.nav.label": Record<string, never>;
   "scheduled.offline.list": Record<string, never>;
+  "scheduled.preset.labelTime": { label: string; time: string };
   "scheduled.preset.nextMonday": Record<string, never>;
   "scheduled.preset.tomorrow": Record<string, never>;
   "scheduled.review.attachments": { count: number; names: string };
@@ -15897,6 +15997,11 @@ export interface MessageArgs {
   "scheduled.secretKey.lead": Record<string, never>;
   "scheduled.status.scheduled": { when: string };
   "scheduled.status.sentNow": Record<string, never>;
+  "scheduled.time.ariaDate": { date: string; time: string };
+  "scheduled.time.ariaSpoken": { date: string; when: string };
+  "scheduled.time.clock12": { hour: string; meridiem: string; minute: string };
+  "scheduled.time.dateShort": { date: string; weekday: string };
+  "scheduled.time.dayTime": { day: string; time: string };
   "scheduled.trigger.hint": Record<string, never>;
   "scheduled.trigger.label": Record<string, never>;
   "search.entry.mentionedClosed": { query: string; search: string };
@@ -17059,6 +17164,13 @@ export interface MessageArgs {
   "timeline.memberPanel.groupPeople": { count: number };
   "timeline.memberPanel.groupSuspended": { count: number };
   "timeline.memberPanel.groupWorking": { count: number };
+  "timeline.memberPanel.headingAgents": Record<string, never>;
+  "timeline.memberPanel.headingOffline": Record<string, never>;
+  "timeline.memberPanel.headingOnline": Record<string, never>;
+  "timeline.memberPanel.headingOtherAgents": Record<string, never>;
+  "timeline.memberPanel.headingPeople": Record<string, never>;
+  "timeline.memberPanel.headingSuspended": Record<string, never>;
+  "timeline.memberPanel.headingWorking": Record<string, never>;
   "timeline.memberPanel.listLabel": Record<string, never>;
   "timeline.memberPanel.moreRuns": { count: number };
   "timeline.memberPanel.moreRunsSpoken": { count: number };

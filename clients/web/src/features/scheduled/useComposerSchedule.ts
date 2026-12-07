@@ -23,7 +23,7 @@ import type { ScheduleSendMenuProps } from "./ScheduleSendMenu";
 import { useScheduled, useScheduledPlaces } from "./useScheduled";
 import { useTransientStatus } from "@/features/common/useTransientStatus";
 import { useComposerBlockedLine } from "@/features/common/blockedLines";
-import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
 
 // =============================================================================
 // 입력창의 「예약해서 보내기」 흐름 한 벌 (ADR-0208 D16, UI 명세 0.3·0.4·0.5, #4215).
@@ -108,14 +108,16 @@ interface DialogState {
 const CLOSED_DIALOG: DialogState = { open: false, seedAtMs: 0, error: null };
 
 export function useComposerSchedule(options: ComposerScheduleOptions): ComposerSchedule {
-  const formatMessage = useFormatMessage();
+  const locale = useLocaleService();
+  const { formatMessage } = locale;
   const data = useScheduled();
   const places = useScheduledPlaces();
   const { status, announce } = useTransientStatus();
   // 오프라인으로 막힌 ▾의 설명은 입력창 위 줄과 같은 문장이다(막은 원인을 말한다, #5239).
   const blockedLine = useComposerBlockedLine();
   const [busy, setBusy] = useState(false);
-  const [presets, setPresets] = useState<readonly ScheduledPreset[]>([]);
+  const [presetsNowMs, setPresetsNowMs] = useState<number | null>(null);
+  const presets: readonly ScheduledPreset[] = presetsNowMs === null ? [] : scheduledPresets(locale, presetsNowMs);
   const [dialog, setDialog] = useState<DialogState>(CLOSED_DIALOG);
   const busyRef = useRef(false);
   /** 직접 고르기에서 건 예약이 성공했다: 대화상자가 닫힌 뒤 초점은 연 단추가 아니라 입력창으로 간다. */
@@ -194,7 +196,7 @@ export function useComposerSchedule(options: ComposerScheduleOptions): ComposerS
         if (now.channelId === channelId && now.rootId === rootId) {
           announce(
             formatMessage(SCHEDULED_COPY.status.scheduled, {
-              when: formatScheduledAt(row.sendAtMs, Date.now()).full,
+              when: formatScheduledAt(locale, row.sendAtMs, Date.now()).full,
             })
           );
           // 메뉴에서 고른 예약은 메뉴가 닫히며 입력창으로 돌려준다. 대화상자에서 건 예약은 대화상자가 닫힌 뒤(Radix의
@@ -214,12 +216,12 @@ export function useComposerSchedule(options: ComposerScheduleOptions): ComposerS
         setBusy(false);
       }
     },
-    [announce, data.mutations, formatMessage, openDialog]
+    [announce, data.mutations, formatMessage, locale, openDialog]
   );
 
   const onOpen = useCallback((opener: HTMLElement | null) => {
     openerRef.current = opener;
-    setPresets(scheduledPresets(Date.now()));
+    setPresetsNowMs(Date.now());
   }, []);
 
   const zoneRef = scheduledZoneLine(presets[0]?.atMs ?? Date.now());

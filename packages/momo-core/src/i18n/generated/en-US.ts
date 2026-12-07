@@ -4524,13 +4524,13 @@ export const catalog: MessageCatalog = {
   "auth.signIn.defaultWorkspaceHint": [
     {
       "type": 0,
-      "value": "Leave this blank to connect to the default workspace."
+      "value": "Enter a workspace name or ID. Leave this blank to connect to the default workspace."
     }
   ],
   "auth.signIn.invalidCredentials": [
     {
       "type": 0,
-      "value": "Incorrect email or password."
+      "value": "Your email, password, or workspace doesn't match."
     }
   ],
   "auth.signIn.link": [
@@ -4573,6 +4573,12 @@ export const catalog: MessageCatalog = {
       "value": "Access to this account is suspended. Contact a workspace admin."
     }
   ],
+  "auth.signIn.tooManyAttempts": [
+    {
+      "type": 0,
+      "value": "Too many attempts. Try again in a moment."
+    }
+  ],
   "auth.signIn.unmapped": [
     {
       "type": 0,
@@ -4604,19 +4610,25 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceId": [
     {
       "type": 0,
-      "value": "Workspace ID"
+      "value": "Workspace name or ID"
     }
   ],
   "auth.signIn.workspaceIdFormat": [
     {
       "type": 0,
-      "value": "That isn't a workspace ID. Leave it empty to connect to the default workspace."
+      "value": "That isn't a valid workspace name or ID. Leave it empty to connect to the default workspace."
     }
   ],
   "auth.signIn.workspaceIdOnceNotice": [
     {
       "type": 0,
       "value": "Copy the ID now. You won't be able to see it again after leaving this screen."
+    }
+  ],
+  "auth.signIn.workspacePlaceholder": [
+    {
+      "type": 0,
+      "value": "e.g. my-team or workspace ID"
     }
   ],
   "blocked.addMemberLater.offline": [
@@ -10579,6 +10591,90 @@ export const catalog: MessageCatalog = {
       "value": "Time options"
     }
   ],
+  "common.galleryTabs.attention": [
+    {
+      "type": 0,
+      "value": "Tab with attention dot"
+    }
+  ],
+  "common.galleryTabs.heading": [
+    {
+      "type": 0,
+      "value": "Underline tabs"
+    }
+  ],
+  "common.galleryTabs.hovered": [
+    {
+      "type": 0,
+      "value": "Hovered tab"
+    }
+  ],
+  "common.galleryTabs.narrow320": [
+    {
+      "type": 0,
+      "value": "Narrow 320"
+    }
+  ],
+  "common.galleryTabs.narrow580": [
+    {
+      "type": 0,
+      "value": "Narrow 580"
+    }
+  ],
+  "common.galleryTabs.navLabel": [
+    {
+      "type": 0,
+      "value": "Admin tabs specimen"
+    }
+  ],
+  "common.galleryTabs.selected": [
+    {
+      "type": 0,
+      "value": "Selected tab"
+    }
+  ],
+  "common.galleryTabs.tabAgents": [
+    {
+      "type": 0,
+      "value": "Agents"
+    }
+  ],
+  "common.galleryTabs.tabExternal": [
+    {
+      "type": 0,
+      "value": "External connections"
+    }
+  ],
+  "common.galleryTabs.tabMemory": [
+    {
+      "type": 0,
+      "value": "Memory"
+    }
+  ],
+  "common.galleryTabs.tabModels": [
+    {
+      "type": 0,
+      "value": "Models and keys"
+    }
+  ],
+  "common.galleryTabs.tabOverview": [
+    {
+      "type": 0,
+      "value": "Overview"
+    }
+  ],
+  "common.galleryTabs.tabPersonal": [
+    {
+      "type": 0,
+      "value": "My tools"
+    }
+  ],
+  "common.galleryTabs.trailing": [
+    {
+      "type": 0,
+      "value": "Trailing tab"
+    }
+  ],
   "common.invitation.received": [
     {
       "type": 1,
@@ -10661,6 +10757,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Sending"
+    }
+  ],
+  "common.tabs.needsAttention": [
+    {
+      "type": 0,
+      "value": "Needs attention"
     }
   ],
   "connect.language.close": [
@@ -10789,6 +10891,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Sign in with your team’s server address."
+    }
+  ],
+  "connect.phoneSignIn.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "Another workspace"
     }
   ],
   "connect.phoneSignIn.requestAddress": [
@@ -28720,6 +28828,20 @@ export const catalog: MessageCatalog = {
       "value": "You're offline. You can change scheduled messages once you're connected."
     }
   ],
+  "scheduled.preset.labelTime": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "scheduled.preset.nextMonday": [
     {
       "type": 0,
@@ -28856,6 +28978,102 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Message sent"
+    }
+  ],
+  "scheduled.time.ariaDate": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " at "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "scheduled.time.ariaSpoken": [
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "scheduled.time.clock12": [
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": ":"
+    },
+    {
+      "type": 1,
+      "value": "minute"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 5,
+      "value": "meridiem",
+      "options": {
+        "am": {
+          "value": [
+            {
+              "type": 0,
+              "value": "AM"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "PM"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "scheduled.time.dateShort": [
+    {
+      "type": 1,
+      "value": "weekday"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "scheduled.time.dayTime": [
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " at "
+    },
+    {
+      "type": 1,
+      "value": "time"
     }
   ],
   "scheduled.trigger.hint": [
@@ -38401,6 +38619,48 @@ export const catalog: MessageCatalog = {
       "type": 2,
       "value": "count",
       "style": null
+    }
+  ],
+  "timeline.memberPanel.headingAgents": [
+    {
+      "type": 0,
+      "value": "Agents"
+    }
+  ],
+  "timeline.memberPanel.headingOffline": [
+    {
+      "type": 0,
+      "value": "Offline"
+    }
+  ],
+  "timeline.memberPanel.headingOnline": [
+    {
+      "type": 0,
+      "value": "Online"
+    }
+  ],
+  "timeline.memberPanel.headingOtherAgents": [
+    {
+      "type": 0,
+      "value": "Other agents"
+    }
+  ],
+  "timeline.memberPanel.headingPeople": [
+    {
+      "type": 0,
+      "value": "Presence unknown"
+    }
+  ],
+  "timeline.memberPanel.headingSuspended": [
+    {
+      "type": 0,
+      "value": "Access suspended"
+    }
+  ],
+  "timeline.memberPanel.headingWorking": [
+    {
+      "type": 0,
+      "value": "Working agents"
     }
   ],
   "timeline.memberPanel.listLabel": [

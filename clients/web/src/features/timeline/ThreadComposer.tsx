@@ -14,6 +14,8 @@ import { sendThreadReply, type Channel } from "@momo/core/lib/api";
 import {
   composerKeyIntent,
   isComposingEvent,
+  isWithinJustComposedWindow,
+  keyKeepsCompositionGuard,
   type ComposerKeyIntent,
 } from "@momo/core/features/chat/composerKeys";
 import { InlineBanner } from "@/features/common/States";
@@ -185,7 +187,7 @@ export function ThreadComposer({
     setPicked(null);
     ref.current?.focus();
   };
-  const justComposedRef = useRef(false);
+  const compositionEndedAtRef = useRef<number | null>(null);
   const isMobile = useIsMobileShell();
   const viewer = useSession().session.member;
   // 못 부르는(남의 구독·개인 키) 또는 쉬는(Claude 문의 중) 에이전트를 부르는 글이면 한 줄 (AIH-9).
@@ -590,22 +592,29 @@ export function ThreadComposer({
               }}
               onPaste={drop.onPaste}
               onCompositionStart={() => {
-                justComposedRef.current = false;
+                compositionEndedAtRef.current = null;
               }}
               onCompositionEnd={() => {
-                justComposedRef.current = true;
+                compositionEndedAtRef.current = Date.now();
               }}
               onKeyUp={() => {
-                justComposedRef.current = false;
+                compositionEndedAtRef.current = null;
                 format.onSelect();
               }}
               onBlur={(event) => {
-                justComposedRef.current = false;
+                compositionEndedAtRef.current = null;
                 format.onBlur(event);
               }}
               onKeyDown={(event: KeyboardEvent<HTMLTextAreaElement>) => {
-                if (event.key !== "Enter" && event.key !== "Tab") {
-                  justComposedRef.current = false;
+                if (!keyKeepsCompositionGuard(event.key)) {
+                  compositionEndedAtRef.current = null;
+                }
+                const justComposed = isWithinJustComposedWindow(
+                  compositionEndedAtRef.current,
+                  Date.now()
+                );
+                if (!justComposed) {
+                  compositionEndedAtRef.current = null;
                 }
                 if (format.handleKeyDown(event)) {
                   event.preventDefault();
@@ -622,7 +631,7 @@ export function ThreadComposer({
                   },
                   {
                     mentionsOpen: autocomplete.visible,
-                    justComposed: justComposedRef.current,
+                    justComposed,
                     enterSends: !isMobile,
                     // 입력창 위에 지울 것이 있다: 링크 카드(저절로 떴다) 또는 미리 본 이모티콘(일부러 골랐다). Esc 는 링크 카드 → 이모티콘 차례로 하나씩 치운다.
                     previewOpen: linkPreview.cards.length > 0 || pendingExpression !== null,
