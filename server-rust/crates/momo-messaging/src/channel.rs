@@ -17,6 +17,7 @@ use momo_db::{with_tenant_tx, DbError, PgPool};
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
+use crate::channel_icon::{decode_channel_icon_column, ChannelIcon, CHANNEL_VISIBLE_ICON_SQL};
 use crate::channel_restriction::ChannelRestriction;
 use crate::error::MessagingError;
 
@@ -208,6 +209,8 @@ pub async fn create_channel_detailed_in_tx(
         muted_until_ms: None,
         // Nor started a huddle in it.
         active_huddle: None,
+        // A freshly created channel starts with the default marker.
+        icon: None,
     };
     let creator_membership = decode_channel_membership(&row).map_err(DbError::from)?;
     Ok(Some(CreatedChannel {
@@ -465,8 +468,8 @@ pub struct RenamedChannel {
 }
 
 /// A channel `PATCH …/channels/{ch}` may touch, read and row-locked by
-/// [`lock_channel_edit_target_in_tx`]. Each field piece (`name`, `browseListed`)
-/// judges its own kind rule on this one row.
+/// [`lock_channel_edit_target_in_tx`]. Each field piece (`name`, `browseListed`,
+/// `isDefault`, `icon`) judges its own kind rule on this one row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChannelEditTarget {
     pub id: Uuid,
@@ -477,12 +480,21 @@ pub struct ChannelEditTarget {
     pub archived: bool,
     pub browse_listed: bool,
     pub is_default: bool,
+    /// Raw stored `channel.icon` (not filtered by expression status so clearing
+    /// an icon that points to a later-hidden expression still sees a change).
+    pub icon: Option<ChannelIcon>,
 }
 
 impl ChannelEditTarget {
     /// The `name` piece's rule: a live public or private channel.
     pub fn renamable(&self) -> bool {
         matches!(self.kind, ChannelKind::Public | ChannelKind::Private) && !self.archived
+    }
+
+    /// The `icon` piece's rule (ADR-0225 I2): a live public or private channel
+    /// (`general` included; DMs, group DMs, and archived channels refused).
+    pub fn iconable(&self) -> bool {
+        self.renamable()
     }
 
     /// The `browseListed` piece's rule (ADR-0224 D2): a live public channel.
@@ -513,7 +525,7 @@ pub async fn lock_channel_edit_target_in_tx(
 ) -> Result<Option<ChannelEditTarget>, DbError> {
     let sql = format!(
         "SELECT c.kind::text AS kind, c.name, c.topic, \
-                c.archived_at IS NOT NULL AS archived, c.browse_listed, c.is_default \
+                c.archived_at IS NOT NULL AS archived, c.browse_listed, c.is_default, c.icon \
            FROM channel c \
           WHERE c.id = $1 AND c.workspace_id = $2 \
             AND (EXISTS ( \
@@ -540,6 +552,7 @@ pub async fn lock_channel_edit_target_in_tx(
         ))
     })?;
     let name: Option<String> = row.try_get("name").map_err(DbError::from)?;
+    let raw_icon: Option<serde_json::Value> = row.try_get("icon").map_err(DbError::from)?;
     Ok(Some(ChannelEditTarget {
         id: channel_id,
         workspace_id,
@@ -549,6 +562,7 @@ pub async fn lock_channel_edit_target_in_tx(
         archived: row.try_get("archived").map_err(DbError::from)?,
         browse_listed: row.try_get("browse_listed").map_err(DbError::from)?,
         is_default: row.try_get("is_default").map_err(DbError::from)?,
+        icon: decode_channel_icon_column(raw_icon),
     }))
 }
 
@@ -1536,6 +1550,9 @@ pub struct ChannelSummary {
     /// a live member of the channel — the projection itself is gated, so a caller that answers
     /// a non-member (the PATCH of an admin outside the channel) cannot leak it.
     pub active_huddle: Option<ActiveHuddleSummary>,
+    /// ADR-0225 증보 I1·I3 (#6548) — closed channel icon visible to every member.
+    /// `None` when unset or when a referenced team expression is no longer active.
+    pub icon: Option<ChannelIcon>,
 }
 
 /// ADR-0122 증보 D-H6 — the live-huddle fields of one channel row.
@@ -1581,6 +1598,7 @@ fn decode_channel_summary(row: &sqlx::postgres::PgRow) -> Result<ChannelSummary,
             }),
             None => None,
         },
+        icon: decode_channel_icon_column(row.try_get("icon")?),
     })
 }
 
@@ -1670,8 +1688,9 @@ pub async fn channel_summary_in_tx(
     channel_id: Uuid,
 ) -> Result<Option<ChannelSummary>, DbError> {
     let sql = format!(
-        "SELECT {columns} FROM channel c {huddle} WHERE c.workspace_id = $1 AND c.id = $3",
+        "SELECT {columns}, {icon} AS icon FROM channel c {huddle} WHERE c.workspace_id = $1 AND c.id = $3",
         columns = CHANNEL_SUMMARY_COLUMNS,
+        icon = CHANNEL_VISIBLE_ICON_SQL,
         huddle = ACTIVE_HUDDLE_JOIN,
     );
     let row = sqlx::query(&sql)
@@ -1740,7 +1759,7 @@ pub async fn list_workspace_channels_within(
         ""
     };
     let sql = format!(
-        "SELECT {columns} \
+        "SELECT {columns}, {icon} AS icon \
            FROM channel c \
            {huddle} \
            JOIN membership actor_membership \
@@ -1766,6 +1785,7 @@ pub async fn list_workspace_channels_within(
                    c.id \
           LIMIT $4",
         columns = CHANNEL_SUMMARY_COLUMNS,
+        icon = CHANNEL_VISIBLE_ICON_SQL,
         huddle = ACTIVE_HUDDLE_JOIN,
     );
     let mut query = sqlx::query(&sql)
