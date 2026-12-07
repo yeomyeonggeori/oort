@@ -896,9 +896,12 @@ pub async fn create_group_dm_in_tx(
 /// 1. Active participant of a live DM (`404` otherwise — non-participants and
 ///    departed members never learn whether an id is a 1:1 DM).
 /// 2. Group DM check (`dm_is_group(c)` — `400` if the caller is in a 1:1 DM).
-/// 3. Lock `channel_seq FOR UPDATE` first (same order as send/leave/admission),
-///    then `channel FOR UPDATE`, re-verify, update `channel.name`, and post the
-///    `renamed` system line in the same transaction.
+/// 3. Lock `channel_seq FOR NO KEY UPDATE` first (same order as send/leave/admission),
+///    then `channel FOR NO KEY UPDATE OF c`, re-verify, update `channel.name`, and post
+///    the `renamed` system line in the same transaction. Neither `channel_seq.last_seq`
+///    nor `channel.name`/`updated_at` modifies a key column, so PostgreSQL never upgrades
+///    the lock, concurrent renames/sends/archives stay serialized, and child-table FK
+///    `FOR KEY SHARE` locks are not blocked.
 pub async fn rename_group_dm_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -936,7 +939,7 @@ pub async fn rename_group_dm_in_tx(
     // Lock `channel_seq` first (before `channel`) so concurrent sends cannot deadlock.
     let seq_locked = sqlx::query_scalar::<_, Uuid>(
         "SELECT channel_id FROM channel_seq \
-          WHERE workspace_id = $1 AND channel_id = $2 FOR UPDATE",
+          WHERE workspace_id = $1 AND channel_id = $2 FOR NO KEY UPDATE",
     )
     .bind(workspace_id)
     .bind(channel_id)
@@ -958,7 +961,7 @@ pub async fn rename_group_dm_in_tx(
             AND c.id = $3 \
             AND c.kind = 'dm' \
             AND c.archived_at IS NULL \
-          FOR UPDATE OF c",
+          FOR NO KEY UPDATE OF c",
     )
     .bind(workspace_id)
     .bind(actor_member_id)

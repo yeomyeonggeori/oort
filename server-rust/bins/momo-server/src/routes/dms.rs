@@ -16,9 +16,11 @@
 //!   * **404** — the *target* is not an active member of `{ws}`.
 //!   * **201 / 200** — created now, or already existed.
 //!
-//! Group DM `POST …/dms/groups` and `PATCH …/dms/{ch}` are **human-only twice over**
-//! (absent from agent, work-host, and dev-token allow-lists, and `require_human`
-//! runs first in each handler) and stay off (`404`) unless `MOMO_GROUP_DM_ENABLED=true`.
+//! Group DM `POST …/dms/groups` and `PATCH …/dms/{ch}` require a **full human
+//! app session twice over** (absent from agent, work-host, dev-token, and
+//! push-token allow-lists, and `require_full_human_session` checks both
+//! `PrincipalKind::Human` and `FullPersonSession` first in each handler) and
+//! stay off (`404`) unless `MOMO_GROUP_DM_ENABLED=true`.
 
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
@@ -35,6 +37,7 @@ use momo_messaging::{
 };
 use serde_json::{json, Value};
 
+use crate::auth::FullPersonSession;
 use crate::dto::{
     ChannelDto, CreateGroupDirectMessageRequest, CreateGroupDirectMessageResponse,
     OpenDirectMessageRequest, OpenDirectMessageResponse, UpdateGroupDirectMessageResponse,
@@ -51,6 +54,21 @@ const CREATE_HUMAN_ONLY: &str = "creating a group DM requires a human bearer";
 const RENAME_HUMAN_ONLY: &str = "renaming a group DM requires a human bearer";
 const AUDIT_GROUP_DM_CREATED: &str = "dm.group.created";
 const AUDIT_GROUP_DM_RENAMED: &str = "dm.group.renamed";
+
+/// Second layer behind the closed route tables: refuse non-human principals
+/// and narrow human tokens (`push_action`, `push_fetch`, developer tokens) that
+/// do not carry `FullPersonSession`.
+fn require_full_human_session(
+    principal: &Principal,
+    full_session: Option<Extension<FullPersonSession>>,
+    message: &'static str,
+) -> Result<(), ApiError> {
+    require_human(principal, message)?;
+    if full_session.is_none() {
+        return Err(ApiError::forbidden(message));
+    }
+    Ok(())
+}
 
 /// Swift's 403 wording for a non-member of the workspace.
 fn not_a_workspace_member() -> ApiError {
@@ -90,6 +108,8 @@ fn channel_dto_with_group(channel: &DirectMessage, is_group: Option<bool>) -> Ch
         // ADR-0122 증보 D-H6 is projected on the channel list (DMs included); this surface does
         // not read it and omits the key rather than claim "no huddle".
         active_huddle: None,
+        // DMs never carry a channel icon (ADR-0225 I2); omit the key so DM wire bytes stay unchanged.
+        icon: None,
     }
 }
 
@@ -209,19 +229,20 @@ pub async fn open(
 
 /// `POST /v1/workspaces/{ws}/dms/groups` — create a new group DM (ADR-0221 D2).
 ///
-/// Human-only twice over: absent from agent/work-host/dev-token allow-lists and
-/// `require_human` runs first here. Closed (empty 404) when `group_dm_enabled`
-/// is off.
+/// Full-human-session only twice over: absent from agent/work-host/dev-token/
+/// push-token allow-lists and `require_full_human_session` runs first here.
+/// Closed (empty 404) when `group_dm_enabled` is off.
 pub async fn create_group(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
+    full_session: Option<Extension<FullPersonSession>>,
     Path(workspace): Path<String>,
     body: Result<Json<CreateGroupDirectMessageRequest>, JsonRejection>,
 ) -> Result<Response, ApiError> {
     if !state.group_dm_enabled {
         return Ok(StatusCode::NOT_FOUND.into_response());
     }
-    require_human(&principal, CREATE_HUMAN_ONLY)?;
+    require_full_human_session(&principal, full_session, CREATE_HUMAN_ONLY)?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let Json(request) = body.map_err(|_| ApiError::bad_request("invalid group DM request body"))?;
     validate_client_request_id(&request.client_request_id)
@@ -320,19 +341,21 @@ pub async fn create_group(
 
 /// `PATCH /v1/workspaces/{ws}/dms/{ch}` — rename or clear the name of a group DM (ADR-0221 D3).
 ///
-/// Human-only twice over: absent from agent/work-host/dev-token allow-lists and
-/// `require_human` runs first here. Closed (empty 404) when `group_dm_enabled`
-/// is off. Participant check (404) runs before 1:1 refusal (400).
+/// Full-human-session only twice over: absent from agent/work-host/dev-token/
+/// push-token allow-lists and `require_full_human_session` runs first here.
+/// Closed (empty 404) when `group_dm_enabled` is off. Participant check (404)
+/// runs before 1:1 refusal (400).
 pub async fn rename_group(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
+    full_session: Option<Extension<FullPersonSession>>,
     Path((workspace, channel)): Path<(String, String)>,
     body: Result<Json<Value>, JsonRejection>,
 ) -> Result<Response, ApiError> {
     if !state.group_dm_enabled {
         return Ok(StatusCode::NOT_FOUND.into_response());
     }
-    require_human(&principal, RENAME_HUMAN_ONLY)?;
+    require_full_human_session(&principal, full_session, RENAME_HUMAN_ONLY)?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let channel_id = path_uuid(&channel, "invalid channel id")?;
     let new_name = parse_group_dm_rename_body(body)?;
@@ -509,8 +532,9 @@ mod tests {
 
     /// ADR-0221 D2 · D3 (human-only handler second layer): calling `create_group`
     /// or `rename_group` directly — bypassing the auth middleware allow-list —
-    /// MUST refuse Agent and WorkHost principals with 403 before touching the DB.
-    /// Removing `require_human` in either handler makes this test go red.
+    /// MUST refuse Agent and WorkHost principals with 403 before touching the DB,
+    /// even if a `FullPersonSession` marker were somehow present. Removing
+    /// `require_human` in either handler makes this test go red.
     #[tokio::test]
     async fn direct_handler_calls_refuse_agent_and_work_host_principals() {
         let ws = Uuid::from_u128(2).to_string();
@@ -518,30 +542,159 @@ mod tests {
         let state = lazy_state(true);
 
         for kind in [PrincipalKind::Agent, PrincipalKind::WorkHost] {
-            let create_err = create_group(
-                State(state.clone()),
-                Extension(principal(kind)),
-                Path(ws.clone()),
-                Ok(Json(CreateGroupDirectMessageRequest {
-                    member_ids: vec![Uuid::from_u128(10), Uuid::from_u128(11)],
-                    name: Some("회의".to_string()),
-                    client_request_id: "req-1".to_string(),
-                })),
-            )
-            .await
-            .expect_err("non-human create_group must fail");
-            assert_eq!(create_err.status, StatusCode::FORBIDDEN, "{kind:?}");
+            for full_session in [None, Some(Extension(FullPersonSession))] {
+                let create_err = create_group(
+                    State(state.clone()),
+                    Extension(principal(kind)),
+                    full_session,
+                    Path(ws.clone()),
+                    Ok(Json(CreateGroupDirectMessageRequest {
+                        member_ids: vec![Uuid::from_u128(10), Uuid::from_u128(11)],
+                        name: Some("회의".to_string()),
+                        client_request_id: "req-1".to_string(),
+                    })),
+                )
+                .await
+                .expect_err("non-human create_group must fail");
+                assert_eq!(create_err.status, StatusCode::FORBIDDEN, "{kind:?}");
 
-            let rename_err = rename_group(
-                State(state.clone()),
-                Extension(principal(kind)),
-                Path((ws.clone(), ch.clone())),
-                Ok(Json(json!({"name": "새 이름"}))),
-            )
-            .await
-            .expect_err("non-human rename_group must fail");
-            assert_eq!(rename_err.status, StatusCode::FORBIDDEN, "{kind:?}");
+                let rename_err = rename_group(
+                    State(state.clone()),
+                    Extension(principal(kind)),
+                    full_session,
+                    Path((ws.clone(), ch.clone())),
+                    Ok(Json(json!({"name": "새 이름"}))),
+                )
+                .await
+                .expect_err("non-human rename_group must fail");
+                assert_eq!(rename_err.status, StatusCode::FORBIDDEN, "{kind:?}");
+            }
         }
+    }
+
+    /// #6485 Acceptance #6: narrow human tokens (`push_action`, `push_fetch`,
+    /// developer tokens) authenticate as `PrincipalKind::Human` without
+    /// `FullPersonSession`. Both routes MUST be absent from every narrow door
+    /// table AND both handlers MUST refuse a `Human` principal lacking
+    /// `FullPersonSession` with 403 before touching the DB (removing the
+    /// `full_session.is_none()` check in `require_full_human_session` makes this
+    /// test go red). Positive controls verify both the door matchers and that a
+    /// full human session passes the gate to body validation (400).
+    #[tokio::test]
+    async fn narrow_human_tokens_refused_at_door_tables_and_direct_handlers() {
+        let ws_id = Uuid::from_u128(2);
+        let ch_id = Uuid::from_u128(1);
+        let ws = ws_id.to_string();
+        let ch = ch_id.to_string();
+        let create_path = format!("/v1/workspaces/{ws_id}/dms/groups");
+        let rename_path = format!("/v1/workspaces/{ws_id}/dms/{ch_id}");
+
+        // Layer 1: closed route tables for dev, push_action, and push_fetch tokens.
+        assert_eq!(
+            momo_auth::required_dev_scope("POST", "/v1/workspaces/{ws}/dms/groups"),
+            None
+        );
+        assert_eq!(
+            momo_auth::required_dev_scope("PATCH", "/v1/workspaces/{ws}/dms/{ch}"),
+            None
+        );
+        assert!(!momo_auth::push_action_route_allowed(
+            "POST",
+            &create_path,
+            ws_id
+        ));
+        assert!(!momo_auth::push_action_route_allowed(
+            "PATCH",
+            &rename_path,
+            ws_id
+        ));
+        assert!(!momo_auth::push_fetch_route_allowed(
+            "POST",
+            &create_path,
+            ws_id
+        ));
+        assert!(!momo_auth::push_fetch_route_allowed(
+            "PATCH",
+            &rename_path,
+            ws_id
+        ));
+        // Positive controls on the door matchers so broken matchers cannot pass vacuously.
+        assert!(
+            momo_auth::required_dev_scope("GET", "/v1/workspaces/{ws}/channels").is_some(),
+            "dev table positive control"
+        );
+        assert!(
+            momo_auth::push_action_route_allowed(
+                "POST",
+                &format!("/v1/workspaces/{ws_id}/approvals/{ch_id}/decision"),
+                ws_id,
+            ),
+            "push_action matcher positive control"
+        );
+        assert!(
+            momo_auth::push_fetch_route_allowed(
+                "GET",
+                &format!("/v1/workspaces/{ws_id}/roster"),
+                ws_id,
+            ),
+            "push_fetch matcher positive control"
+        );
+
+        // Layer 2: direct handler calls with `PrincipalKind::Human` but NO `FullPersonSession`.
+        let state = lazy_state(true);
+        let create_err = create_group(
+            State(state.clone()),
+            Extension(principal(PrincipalKind::Human)),
+            None,
+            Path(ws.clone()),
+            Ok(Json(CreateGroupDirectMessageRequest {
+                member_ids: vec![],
+                name: None,
+                client_request_id: String::new(),
+            })),
+        )
+        .await
+        .expect_err("narrow human create_group must be 403 before body validation");
+        assert_eq!(create_err.status, StatusCode::FORBIDDEN);
+
+        let rename_err = rename_group(
+            State(state.clone()),
+            Extension(principal(PrincipalKind::Human)),
+            None,
+            Path((ws.clone(), ch.clone())),
+            Ok(Json(json!({"name": ""}))),
+        )
+        .await
+        .expect_err("narrow human rename_group must be 403 before body validation");
+        assert_eq!(rename_err.status, StatusCode::FORBIDDEN);
+
+        // Positive control: the exact same invalid bodies with `FullPersonSession` pass
+        // the session gate and reach 400 body validation.
+        let create_full_err = create_group(
+            State(state.clone()),
+            Extension(principal(PrincipalKind::Human)),
+            Some(Extension(FullPersonSession)),
+            Path(ws.clone()),
+            Ok(Json(CreateGroupDirectMessageRequest {
+                member_ids: vec![],
+                name: None,
+                client_request_id: String::new(),
+            })),
+        )
+        .await
+        .expect_err("full session passes gate to body validation");
+        assert_eq!(create_full_err.status, StatusCode::BAD_REQUEST);
+
+        let rename_full_err = rename_group(
+            State(state),
+            Extension(principal(PrincipalKind::Human)),
+            Some(Extension(FullPersonSession)),
+            Path((ws, ch)),
+            Ok(Json(json!({"name": ""}))),
+        )
+        .await
+        .expect_err("full session passes gate to body validation");
+        assert_eq!(rename_full_err.status, StatusCode::BAD_REQUEST);
     }
 
     /// Default-off server switch: when `group_dm_enabled == false`, both handlers
@@ -555,6 +708,7 @@ mod tests {
         let create_resp = create_group(
             State(state.clone()),
             Extension(principal(PrincipalKind::Human)),
+            Some(Extension(FullPersonSession)),
             Path(ws.clone()),
             Ok(Json(CreateGroupDirectMessageRequest {
                 member_ids: vec![Uuid::from_u128(10), Uuid::from_u128(11)],
@@ -569,6 +723,7 @@ mod tests {
         let rename_resp = rename_group(
             State(state),
             Extension(principal(PrincipalKind::Human)),
+            Some(Extension(FullPersonSession)),
             Path((ws, ch)),
             Ok(Json(json!({"name": "이름"}))),
         )

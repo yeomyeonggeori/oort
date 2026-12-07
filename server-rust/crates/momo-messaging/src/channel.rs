@@ -17,6 +17,7 @@ use momo_db::{with_tenant_tx, DbError, PgPool};
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
+use crate::channel_icon::{decode_channel_icon_column, ChannelIcon, CHANNEL_VISIBLE_ICON_SQL};
 use crate::channel_restriction::ChannelRestriction;
 use crate::error::MessagingError;
 
@@ -208,6 +209,8 @@ pub async fn create_channel_detailed_in_tx(
         muted_until_ms: None,
         // Nor started a huddle in it.
         active_huddle: None,
+        // A freshly created channel starts with the default marker.
+        icon: None,
     };
     let creator_membership = decode_channel_membership(&row).map_err(DbError::from)?;
     Ok(Some(CreatedChannel {
@@ -465,8 +468,8 @@ pub struct RenamedChannel {
 }
 
 /// A channel `PATCH …/channels/{ch}` may touch, read and row-locked by
-/// [`lock_channel_edit_target_in_tx`]. Each field piece (`name`, `browseListed`)
-/// judges its own kind rule on this one row.
+/// [`lock_channel_edit_target_in_tx`]. Each field piece (`name`, `browseListed`,
+/// `isDefault`, `icon`) judges its own kind rule on this one row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChannelEditTarget {
     pub id: Uuid,
@@ -477,12 +480,21 @@ pub struct ChannelEditTarget {
     pub archived: bool,
     pub browse_listed: bool,
     pub is_default: bool,
+    /// Raw stored `channel.icon` (not filtered by expression status so clearing
+    /// an icon that points to a later-hidden expression still sees a change).
+    pub icon: Option<ChannelIcon>,
 }
 
 impl ChannelEditTarget {
     /// The `name` piece's rule: a live public or private channel.
     pub fn renamable(&self) -> bool {
         matches!(self.kind, ChannelKind::Public | ChannelKind::Private) && !self.archived
+    }
+
+    /// The `icon` piece's rule (ADR-0225 I2): a live public or private channel
+    /// (`general` included; DMs, group DMs, and archived channels refused).
+    pub fn iconable(&self) -> bool {
+        self.renamable()
     }
 
     /// The `browseListed` piece's rule (ADR-0224 D2): a live public channel.
@@ -513,7 +525,7 @@ pub async fn lock_channel_edit_target_in_tx(
 ) -> Result<Option<ChannelEditTarget>, DbError> {
     let sql = format!(
         "SELECT c.kind::text AS kind, c.name, c.topic, \
-                c.archived_at IS NOT NULL AS archived, c.browse_listed, c.is_default \
+                c.archived_at IS NOT NULL AS archived, c.browse_listed, c.is_default, c.icon \
            FROM channel c \
           WHERE c.id = $1 AND c.workspace_id = $2 \
             AND (EXISTS ( \
@@ -540,6 +552,7 @@ pub async fn lock_channel_edit_target_in_tx(
         ))
     })?;
     let name: Option<String> = row.try_get("name").map_err(DbError::from)?;
+    let raw_icon: Option<serde_json::Value> = row.try_get("icon").map_err(DbError::from)?;
     Ok(Some(ChannelEditTarget {
         id: channel_id,
         workspace_id,
@@ -549,6 +562,7 @@ pub async fn lock_channel_edit_target_in_tx(
         archived: row.try_get("archived").map_err(DbError::from)?,
         browse_listed: row.try_get("browse_listed").map_err(DbError::from)?,
         is_default: row.try_get("is_default").map_err(DbError::from)?,
+        icon: decode_channel_icon_column(raw_icon),
     }))
 }
 
@@ -992,6 +1006,41 @@ pub enum ChannelUnarchiveOutcome {
     },
 }
 
+/// Pure decision for the ADR-0225 D10 bidirectional `general` lock during
+/// channel unarchive ([`unarchive_channel_in_tx`]).
+///
+/// * `requested_name == None` never triggers `GeneralLocked` (restoring under
+///   the stored name goes straight to the live-name uniqueness check).
+/// * Another channel (`previous_name` does not fold to `general`) requesting a
+///   name that folds to `general` is **always** `GeneralLocked` (cannot steal
+///   `general`).
+/// * A `general` channel (`previous_name` folds to `general`, including legacy
+///   uppercase / padded / fullwidth spellings) requesting `"general"` (same
+///   folded name) is **allowed** through to the live-name conflict check,
+///   matching `PATCH …/channels/{ch}`'s same-name behavior.
+/// * A `general` channel requesting a **different** (non-`general`) name is
+///   `GeneralLocked` **unless** another live non-DM channel already holds its
+///   stored name or `general` (`other_live_holds_stored_or_general == true`),
+///   so an archived `general` or legacy-spelled `general` is never trapped when
+///   a live `general` (or same-lower live channel) already occupies the name.
+pub fn unarchive_hits_general_lock(
+    previous_name: &str,
+    requested_name: Option<&str>,
+    other_live_holds_stored_or_general: bool,
+) -> bool {
+    let Some(new_name) = requested_name else {
+        return false;
+    };
+    let prev_is_general = fold_channel_name(previous_name) == LOCKED_CHANNEL_NAME;
+    let new_is_general = fold_channel_name(new_name) == LOCKED_CHANNEL_NAME;
+    match (prev_is_general, new_is_general) {
+        (false, true) => true,
+        (true, true) => false,
+        (true, false) => !other_live_holds_stored_or_general,
+        (false, false) => false,
+    }
+}
+
 /// Unarchive a locked archived public or private channel (ADR-0229 D1-8 · R19).
 ///
 /// `requested_name`, when `Some`, must already have passed [`normalize_channel_name`].
@@ -1011,12 +1060,41 @@ pub async fn unarchive_channel_in_tx(
     let previous_name = target.name.clone();
     let desired_name = requested_name.unwrap_or(target.name.as_str());
 
-    // ADR-0225 D10: `general` is locked in both directions (leaving it or taking
-    // it), using the same fold as create/rename so legacy spellings stay locked.
+    // ADR-0225 D10 (#6457 · #6489): bidirectional `general` lock with two edge
+    // cases preserved:
+    //   1. Restoring archived `general` (or a legacy spelling) with the same
+    //      folded name `"general"` is allowed through to live-name uniqueness.
+    //   2. Renaming archived `general` (or a legacy uppercase/padded/fullwidth
+    //      spelling) to another name is unlocked only when another live non-DM
+    //      channel already holds its stored name or `general`, so it is never
+    //      trapped between `channel_name_conflict` and `general_channel_locked`.
     if let Some(new_name) = requested_name {
-        if fold_channel_name(new_name) == LOCKED_CHANNEL_NAME
-            || fold_channel_name(&previous_name) == LOCKED_CHANNEL_NAME
-        {
+        let prev_is_general = fold_channel_name(&previous_name) == LOCKED_CHANNEL_NAME;
+        let new_is_general = fold_channel_name(new_name) == LOCKED_CHANNEL_NAME;
+        let other_live_holds_stored_or_general = if prev_is_general && !new_is_general {
+            sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS ( \
+                   SELECT 1 FROM channel other \
+                    WHERE other.workspace_id = $1 \
+                      AND other.kind <> 'dm' \
+                      AND other.archived_at IS NULL \
+                      AND other.id <> $2 \
+                      AND (lower(other.name) = lower($3) OR lower(other.name) = $4))",
+            )
+            .bind(target.workspace_id)
+            .bind(target.id)
+            .bind(&previous_name)
+            .bind(LOCKED_CHANNEL_NAME)
+            .fetch_one(&mut *conn)
+            .await?
+        } else {
+            false
+        };
+        if unarchive_hits_general_lock(
+            &previous_name,
+            Some(new_name),
+            other_live_holds_stored_or_general,
+        ) {
             return Ok(ChannelUnarchiveOutcome::GeneralLocked);
         }
     }
@@ -1472,6 +1550,9 @@ pub struct ChannelSummary {
     /// a live member of the channel — the projection itself is gated, so a caller that answers
     /// a non-member (the PATCH of an admin outside the channel) cannot leak it.
     pub active_huddle: Option<ActiveHuddleSummary>,
+    /// ADR-0225 증보 I1·I3 (#6548) — closed channel icon visible to every member.
+    /// `None` when unset or when a referenced team expression is no longer active.
+    pub icon: Option<ChannelIcon>,
 }
 
 /// ADR-0122 증보 D-H6 — the live-huddle fields of one channel row.
@@ -1517,6 +1598,7 @@ fn decode_channel_summary(row: &sqlx::postgres::PgRow) -> Result<ChannelSummary,
             }),
             None => None,
         },
+        icon: decode_channel_icon_column(row.try_get("icon")?),
     })
 }
 
@@ -1606,8 +1688,9 @@ pub async fn channel_summary_in_tx(
     channel_id: Uuid,
 ) -> Result<Option<ChannelSummary>, DbError> {
     let sql = format!(
-        "SELECT {columns} FROM channel c {huddle} WHERE c.workspace_id = $1 AND c.id = $3",
+        "SELECT {columns}, {icon} AS icon FROM channel c {huddle} WHERE c.workspace_id = $1 AND c.id = $3",
         columns = CHANNEL_SUMMARY_COLUMNS,
+        icon = CHANNEL_VISIBLE_ICON_SQL,
         huddle = ACTIVE_HUDDLE_JOIN,
     );
     let row = sqlx::query(&sql)
@@ -1676,7 +1759,7 @@ pub async fn list_workspace_channels_within(
         ""
     };
     let sql = format!(
-        "SELECT {columns} \
+        "SELECT {columns}, {icon} AS icon \
            FROM channel c \
            {huddle} \
            JOIN membership actor_membership \
@@ -1702,6 +1785,7 @@ pub async fn list_workspace_channels_within(
                    c.id \
           LIMIT $4",
         columns = CHANNEL_SUMMARY_COLUMNS,
+        icon = CHANNEL_VISIBLE_ICON_SQL,
         huddle = ACTIVE_HUDDLE_JOIN,
     );
     let mut query = sqlx::query(&sql)
@@ -2086,5 +2170,80 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// ADR-0225 D10 · ADR-0229 R19 (#6489): pin both `general` unarchive edge cases
+    /// alongside the bidirectional lock controls without requiring a database.
+    #[test]
+    fn unarchive_general_lock_allows_same_name_and_untraps_conflicting_legacy_spellings() {
+        let general_spellings = [
+            "general",
+            "General",
+            "  general ",
+            "\u{FF47}\u{FF45}\u{FF4E}\u{FF45}\u{FF52}\u{FF41}\u{FF4C}",
+        ];
+
+        for stored in general_spellings {
+            // Omitting `name` never hits the `general` lock.
+            assert!(
+                !unarchive_hits_general_lock(stored, None, false),
+                "stored={stored:?} without name must not hit general lock"
+            );
+            assert!(
+                !unarchive_hits_general_lock(stored, None, true),
+                "stored={stored:?} without name must not hit general lock even with live conflict"
+            );
+
+            // Edge case 1: restoring `general` (or a legacy spelling) with the same
+            // folded name `"general"` passes the lock (live-name uniqueness still applies).
+            for same_req in general_spellings {
+                assert!(
+                    !unarchive_hits_general_lock(stored, Some(same_req), false),
+                    "stored={stored:?} requested={same_req:?} must pass general lock"
+                );
+                assert!(
+                    !unarchive_hits_general_lock(stored, Some(same_req), true),
+                    "stored={stored:?} requested={same_req:?} must pass to conflict check"
+                );
+            }
+
+            // Negative control: when no live channel blocks it, renaming away stays locked.
+            assert!(
+                unarchive_hits_general_lock(stored, Some("general-renamed"), false),
+                "stored={stored:?} renamed away without live conflict must stay locked"
+            );
+
+            // Edge case 2: when another live channel already holds the stored name or
+            // `general`, renaming to a non-`general` name unlocks so the channel is not trapped.
+            assert!(
+                !unarchive_hits_general_lock(stored, Some("general-renamed"), true),
+                "stored={stored:?} renamed away with live conflict must unlock"
+            );
+        }
+
+        // Negative control (Direction 2): another channel taking `general` stays locked
+        // regardless of whether a live `general` exists.
+        for take_req in general_spellings {
+            assert!(
+                unarchive_hits_general_lock("lounge", Some(take_req), false),
+                "lounge taking {take_req:?} must stay locked (other_live=false)"
+            );
+            assert!(
+                unarchive_hits_general_lock("lounge", Some(take_req), true),
+                "lounge taking {take_req:?} must stay locked (other_live=true)"
+            );
+        }
+
+        // Positive control: unrelated channels renaming to unrelated names never hit the lock.
+        assert!(!unarchive_hits_general_lock(
+            "lounge",
+            Some("lounge-2"),
+            false
+        ));
+        assert!(!unarchive_hits_general_lock(
+            "lounge",
+            Some("lounge-2"),
+            true
+        ));
     }
 }

@@ -108,6 +108,8 @@ DECLARE
     'mem_serve_items(uuid, integer, integer)',
     'mem_serve_query(uuid)',
     'mem_serve_requester(uuid)',
+    'mem_serve_topic_evidence(uuid, uuid, uuid, uuid, boolean)',
+    'mem_serve_topics(uuid, integer, boolean)',
     'mem_serving_of(uuid)',
     'mem_serving_record_of(uuid)',
     'mem_set_item_embedding(uuid, text, text)',
@@ -508,6 +510,22 @@ BEGIN
     'mem_forget_item(uuid)', 'mem_item_evidence_ok(uuid)', 'mem_proposal_evidence_ok(uuid)',
     'mem_reject_proposal(uuid)', 'mem_revert_consolidation(uuid)',
     'mem_search_items(text,integer,uuid,text)', 'mem_topic_summary_ok(uuid)'
+  ] LOOP
+    IF to_regprocedure('public.' || f) IS NOT NULL THEN
+      EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM PUBLIC', f);
+      EXECUTE format('GRANT EXECUTE ON FUNCTION public.%s TO momo_app', f);
+    END IF;
+  END LOOP;
+END $$;
+
+-- #6504 (기1): the topic-read API entry points are executable by momo_app only, not PUBLIC.
+-- The migration can run before the runtime roles exist, so reassert the grant here.
+DO $$
+DECLARE f text;
+BEGIN
+  FOREACH f IN ARRAY ARRAY[
+    'mem_read_topics(uuid,uuid,timestamptz,uuid,integer)',
+    'mem_read_topic_evidence(uuid,uuid,uuid)'
   ] LOOP
     IF to_regprocedure('public.' || f) IS NOT NULL THEN
       EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM PUBLIC', f);

@@ -1,5 +1,5 @@
 -- =============================================================================
--- 207_vault_workspace_server_team_keys.sql — #6517 (ADR-0228 D5 · 로3 후속, #6484 보안 검수)
+-- 209_vault_workspace_server_team_keys.sql — #6517 (ADR-0228 D5 · 로3 후속, #6484 보안 검수)
 --
 -- 공간 주인·관리자의 금고 상태 조회(`GET /v1/workspaces/{ws}/vault/status`)가
 -- 설치 전역 팀 키(`provider_link` · `provider_link_chain`)의 참조 열만 읽도록

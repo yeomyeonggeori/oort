@@ -67,6 +67,7 @@ pub mod attachment_reclaim;
 pub mod avatar_reclaim;
 pub mod channel;
 pub mod channel_browse;
+pub mod channel_icon;
 pub mod channel_preview;
 /// ADR-0216 D4 (#4660) — a developer token's channel restriction, as a domain argument.
 pub mod channel_restriction;
@@ -187,8 +188,8 @@ pub use channel::{
     lock_channel_edit_target_in_tx, normalize_channel_kind, normalize_channel_name,
     normalize_channel_topic, normalize_membership_role, remove_channel_member_in_tx,
     rename_channel_in_tx, set_channel_browse_listed_in_tx, set_channel_default_in_tx,
-    set_notification_pref_in_tx, unarchive_channel_in_tx, validate_channel_mute,
-    ActiveHuddleSummary, BrowseListedChange, Channel, ChannelArchiveAccess,
+    set_notification_pref_in_tx, unarchive_channel_in_tx, unarchive_hits_general_lock,
+    validate_channel_mute, ActiveHuddleSummary, BrowseListedChange, Channel, ChannelArchiveAccess,
     ChannelArchiveLockOutcome, ChannelArchiveOutcome, ChannelArchiveTarget, ChannelEditTarget,
     ChannelKind, ChannelMembership, ChannelMute, ChannelMuteWrite, ChannelNameRefusal,
     ChannelRenameOutcome, ChannelSpecInvalid, ChannelSummary, ChannelUnarchiveOutcome,
@@ -201,6 +202,15 @@ pub use channel_browse::{
     self_join_channel_in_tx, BrowsableChannel, BrowseAfter, BrowsePersonRefusal,
     ChannelOpenToPeople, SelfJoin, BROWSE_LIMIT_DEFAULT, BROWSE_LIMIT_MAX,
     CHANNEL_OPEN_TO_PEOPLE_SQL,
+};
+pub use channel_icon::{
+    active_expression_name_in_tx, channel_icon_audit_detail, decode_channel_icon_column,
+    is_extended_pictographic, is_valid_icon_name_syntax, judge_channel_icon_emoji,
+    parse_channel_icon_json, set_channel_icon_in_tx, ChannelIcon, ChannelIconChange,
+    ChannelIconInvalid, ChannelIconTone, EmojiRefusal, CHANNEL_ICON_EMOJI_MAX_BYTES,
+    CHANNEL_ICON_MAX_BYTES, CHANNEL_ICON_NAME_ALLOWLIST, CHANNEL_ICON_NAME_MAX_CHARS,
+    CHANNEL_ICON_TONES, CHANNEL_ICON_UNICODE_VERSION, CHANNEL_VISIBLE_ICON_SQL,
+    LOCK_EMOJI_CODEPOINTS, LOCK_EMOJI_REJECT_LIST,
 };
 pub use channel_preview::{
     begin_preview_snapshot, preview_channel_in_tx, PreviewChannel, PreviewMessage,
@@ -284,19 +294,22 @@ pub use member_rename::{
 };
 pub use memory::{
     accept_proposal_in_tx, bind_mem_reader_guc, clamp_mem_digest_limit, clamp_mem_item_limit,
-    clamp_mem_proposal_limit, digests_by_ids_in_tx, edit_item_in_tx, event_target_in_tx,
-    evidence_for_digests_in_tx, evidence_for_items_in_tx, forget_item_in_tx, get_digest_in_tx,
-    get_item_in_tx, get_proposal_in_tx, get_serving_in_tx, items_by_ids_in_tx, last_read_seq_in_tx,
-    list_digests_in_tx, list_item_events_in_tx, list_items_in_tx, list_proposals_in_tx,
-    list_settings_in_tx, reject_proposal_in_tx, reset_workspace_in_tx, revert_consolidation_in_tx,
-    search_item_rows_in_tx, search_items_in_tx, summarized_through_seq_in_tx,
-    summary_provider_in_tx, upsert_channel_settings_in_tx, upsert_member_settings_in_tx,
-    upsert_workspace_settings_in_tx, DigestListFilter, ItemListFilter, ItemStatus, MemDigest,
-    MemEvidence, MemItem, MemItemBrief, MemItemEvent, MemItemEvidence, MemItemHit, MemProposal,
-    MemResetCounts, MemResetOutcome, MemServing, MemSettingsRow, ProposalEvidence,
-    ProposalListFilter, MEM_DIGEST_LIMIT_DEFAULT, MEM_DIGEST_LIMIT_MAX, MEM_ITEM_KINDS,
+    clamp_mem_proposal_limit, clamp_mem_topic_limit, digests_by_ids_in_tx, edit_item_in_tx,
+    event_target_in_tx, evidence_for_digests_in_tx, evidence_for_items_in_tx, forget_item_in_tx,
+    get_digest_in_tx, get_item_in_tx, get_proposal_in_tx, get_serving_in_tx, get_topic_in_tx,
+    items_by_ids_in_tx, last_read_seq_in_tx, list_digests_in_tx, list_item_events_in_tx,
+    list_items_in_tx, list_proposals_in_tx, list_settings_in_tx, list_topics_in_tx,
+    open_topic_evidence_in_tx, reject_proposal_in_tx, reset_workspace_in_tx,
+    revert_consolidation_in_tx, search_item_rows_in_tx, search_items_in_tx,
+    summarized_through_seq_in_tx, summary_provider_in_tx, upsert_channel_settings_in_tx,
+    upsert_member_settings_in_tx, upsert_workspace_settings_in_tx, DigestListFilter,
+    ItemListFilter, ItemStatus, MemDigest, MemEvidence, MemItem, MemItemBrief, MemItemEvent,
+    MemItemEvidence, MemItemHit, MemProposal, MemResetCounts, MemResetOutcome, MemServing,
+    MemSettingsRow, MemTopicEvidenceRef, MemTopicRead, ProposalEvidence, ProposalListFilter,
+    TopicListFilter, MEM_DIGEST_LIMIT_DEFAULT, MEM_DIGEST_LIMIT_MAX, MEM_ITEM_KINDS,
     MEM_ITEM_LIMIT_DEFAULT, MEM_ITEM_LIMIT_MAX, MEM_ITEM_SEARCH_LIMIT_DEFAULT,
     MEM_ITEM_SEARCH_LIMIT_MAX, MEM_PROPOSAL_LIMIT_DEFAULT, MEM_PROPOSAL_LIMIT_MAX,
+    MEM_TOPIC_LIMIT_DEFAULT, MEM_TOPIC_LIMIT_MAX,
 };
 pub use message::{
     agent_auto_reply_streak_in_tx, agent_context_window_for_member_in_tx,
