@@ -57,9 +57,9 @@ use momo_messaging::{
     set_channel_browse_listed_in_tx, set_channel_default_in_tx, set_notification_pref_in_tx,
     unarchive_channel_in_tx, validate_channel_mute, ActiveHuddleSummary, BrowsableChannel,
     BrowseAfter, BrowseListedChange, BrowsePersonRefusal, ChannelArchiveLockOutcome,
-    ChannelArchiveOutcome, ChannelMembership, ChannelMute, ChannelRenameOutcome,
-    ChannelRestriction, ChannelSummary, ChannelUnarchiveOutcome, CreatedChannel,
-    DefaultChannelCheck, MutedUntilInvalid, NewChannel, SelfJoin,
+    ChannelArchiveOutcome, ChannelCreateOutcome, ChannelMembership, ChannelMute,
+    ChannelRenameOutcome, ChannelRestriction, ChannelSummary, ChannelUnarchiveOutcome,
+    CreatedChannel, DefaultChannelCheck, MutedUntilInvalid, NewChannel, SelfJoin,
 };
 use serde::Deserialize;
 use uuid::Uuid;
@@ -219,9 +219,12 @@ fn membership_dto(membership: &ChannelMembership) -> ChannelMembershipDto {
 ///   2. **403** unless the caller is a workspace owner/admin. Channel creation is
 ///      workspace authority (ADR-0128), not channel authority — a member who can
 ///      post everywhere still cannot mint a room.
-///   3. **409** when a live non-DM channel already carries the name
-///      case-insensitively. The guard is inside the INSERT's `WHERE NOT EXISTS`,
-///      so two concurrent creates cannot both win.
+///   3. **409** when a live non-DM channel already carries the same folded name
+///      (ADR-0225 D3 · D6, plain 409) or when the folded name is the locked
+///      `general` channel (ADR-0225 D10, 409 `general_channel_locked`, so
+///      archiving `general` never frees the name for another channel). A
+///      per-workspace advisory lock plus `channel_name_uniq` ensure two
+///      concurrent creates cannot both win.
 pub async fn create(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -256,16 +259,29 @@ pub async fn create(
                     )));
                 }
                 match create_channel_detailed_in_tx(conn, workspace_id, &spec).await? {
-                    Some(created) => Ok(Ok(created)),
-                    None => Ok(Err(ApiError::new(
+                    ChannelCreateOutcome::Created(created) => Ok(Ok(*created)),
+                    ChannelCreateOutcome::NameTaken => Ok(Err(ApiError::new(
                         StatusCode::CONFLICT,
                         "channel name already exists",
+                    ))),
+                    ChannelCreateOutcome::GeneralLocked => Ok(Err(ApiError::coded(
+                        StatusCode::CONFLICT,
+                        "general_channel_locked",
+                        "the general channel cannot be renamed or taken as a name",
                     ))),
                 }
             })
         })
         .await;
 
+    // Defense in depth: if two requests race at the DB unique index, map 23505 to 409.
+    let outcome = match outcome {
+        Err(error) if is_channel_name_conflict(&error) => Ok(Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "channel name already exists",
+        ))),
+        other => other,
+    };
     let created = settle_db("channels.create", outcome)?;
     Ok((
         StatusCode::CREATED,

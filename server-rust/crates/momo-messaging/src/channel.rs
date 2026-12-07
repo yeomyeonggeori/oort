@@ -105,10 +105,96 @@ fn decode_channel_membership(
     })
 }
 
+/// Outcome of [`create_channel_detailed_in_tx`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ChannelCreateOutcome {
+    /// Another live non-DM channel already holds the same folded name (ADR-0225 D3 · D6).
+    NameTaken,
+    /// Creating a channel whose folded name is `general` is locked (ADR-0225 D10):
+    /// archiving the workspace's `general` channel never frees the slot for another channel.
+    GeneralLocked,
+    /// Channel, `channel_seq`, and creator `owner` membership were inserted atomically.
+    Created(Box<CreatedChannel>),
+}
+
+/// Pure check for live channel-name uniqueness using ADR-0225 D3 folding
+/// ([`fold_channel_name`]).
+///
+/// Shared by create, rename, and unarchive so legacy stored spellings
+/// (uppercase, leading/trailing spaces, fullwidth forms, inner whitespace,
+/// decomposed Hangul) are equated with their folded name and two live non-DM
+/// channels can never share a folded name (#6550).
+pub fn live_channel_names_conflict<S: AsRef<str>>(
+    live_names: impl IntoIterator<Item = S>,
+    candidate: &str,
+) -> bool {
+    let target = fold_channel_name(candidate);
+    live_names
+        .into_iter()
+        .any(|existing| fold_channel_name(existing.as_ref()) == target)
+}
+
+/// Pure decision for the ADR-0225 D10 `general` lock on channel creation
+/// ([`create_channel_detailed_in_tx`] and agent `channel.create`): any
+/// creation request whose folded name is `"general"` is locked so archiving
+/// the workspace's `general` channel never frees the name for another channel.
+pub fn create_hits_general_lock(name: &str) -> bool {
+    fold_channel_name(name) == LOCKED_CHANNEL_NAME
+}
+
+/// Serialize live non-DM channel-name acquisitions (create, rename, unarchive)
+/// within one workspace until commit.
+///
+/// `channel_name_uniq` enforces `lower(name)`, which does not equate legacy
+/// spellings that differ in whitespace, fullwidth characters, or Unicode
+/// composition (for example `"  alpha "` vs `"alpha"` vs `"ａｌｐｈａ"`).
+/// Taking this per-workspace advisory lock after any single-channel row lock
+/// (`FOR UPDATE OF c`) and optional `channel_default` advisory lock keeps the
+/// lock order strictly acyclic while ensuring concurrent writers observe every
+/// previously committed live channel name.
+async fn lock_workspace_channel_names_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+) -> Result<(), DbError> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 6550))")
+        .bind(format!("channel_name:{workspace_id}"))
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// Read every live non-DM channel name in `workspace_id`, optionally excluding
+/// `exclude_channel_id`. Call after [`lock_workspace_channel_names_in_tx`]
+/// when guarding a write.
+async fn live_non_dm_channel_names_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    exclude_channel_id: Option<Uuid>,
+) -> Result<Vec<String>, DbError> {
+    sqlx::query_scalar(
+        "SELECT other.name \
+           FROM channel other \
+          WHERE other.workspace_id = $1 \
+            AND other.kind <> 'dm' \
+            AND other.archived_at IS NULL \
+            AND other.name IS NOT NULL \
+            AND ($2::uuid IS NULL OR other.id <> $2)",
+    )
+    .bind(workspace_id)
+    .bind(exclude_channel_id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(DbError::from)
+}
+
 /// Create a public/private channel + its `channel_seq` row + the creator's
 /// `owner` membership, atomically on `conn` (composable inside a larger tenant
-/// transaction). Returns `Ok(None)` if the `channel_name_uniq` guard rejects the
-/// name (a non-archived channel with the same name already exists).
+/// transaction).
+///
+/// Checks live folded-name uniqueness first ([`ChannelCreateOutcome::NameTaken`]),
+/// then enforces the ADR-0225 D10 `general` lock
+/// ([`ChannelCreateOutcome::GeneralLocked`]) so archiving the workspace's
+/// `general` channel never frees the name for a new channel (#6550).
 ///
 /// The three inserts are one statement on purpose. A channel without its
 /// `channel_seq` row cannot accept a message (the send spine `UPDATE …
@@ -125,7 +211,25 @@ pub async fn create_channel_detailed_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     spec: &NewChannel,
-) -> Result<Option<CreatedChannel>, DbError> {
+) -> Result<ChannelCreateOutcome, DbError> {
+    create_channel_detailed_inner_in_tx(conn, workspace_id, spec, true).await
+}
+
+async fn create_channel_detailed_inner_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    spec: &NewChannel,
+    enforce_general_lock: bool,
+) -> Result<ChannelCreateOutcome, DbError> {
+    lock_workspace_channel_names_in_tx(conn, workspace_id).await?;
+    let live_names = live_non_dm_channel_names_in_tx(conn, workspace_id, None).await?;
+    if live_channel_names_conflict(&live_names, &spec.name) {
+        return Ok(ChannelCreateOutcome::NameTaken);
+    }
+    if enforce_general_lock && create_hits_general_lock(&spec.name) {
+        return Ok(ChannelCreateOutcome::GeneralLocked);
+    }
+
     let row = sqlx::query(
         "WITH inserted_channel AS ( \
            INSERT INTO channel (workspace_id, kind, name, topic, created_by, browse_listed) \
@@ -180,7 +284,9 @@ pub async fn create_channel_detailed_in_tx(
     .fetch_optional(&mut *conn)
     .await?;
 
-    let Some(row) = row else { return Ok(None) };
+    let Some(row) = row else {
+        return Ok(ChannelCreateOutcome::NameTaken);
+    };
     let kind_label: String = row.try_get("kind").map_err(DbError::from)?;
     let kind = ChannelKind::from_db_label(&kind_label).ok_or_else(|| {
         DbError::from(sqlx::Error::Decode(
@@ -210,29 +316,30 @@ pub async fn create_channel_detailed_in_tx(
         active_huddle: None,
     };
     let creator_membership = decode_channel_membership(&row).map_err(DbError::from)?;
-    Ok(Some(CreatedChannel {
+    Ok(ChannelCreateOutcome::Created(Box::new(CreatedChannel {
         channel,
         creator_membership,
-    }))
+    })))
 }
 
-/// [`create_channel_detailed_in_tx`] narrowed to the spine's minimal projection.
-/// Kept so every B1 caller (and its tests) keeps the shape it was written
-/// against; the SQL lives in exactly one place.
+/// Spine-level projection of channel creation used by messaging fixtures and
+/// low-level tests; enforces folded-name uniqueness without the API-level
+/// `general` creation lock so bare test workspaces can seed `#general`.
 pub async fn create_channel_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     spec: &NewChannel,
 ) -> Result<Option<Channel>, DbError> {
-    Ok(create_channel_detailed_in_tx(conn, workspace_id, spec)
-        .await?
-        .map(|created| Channel {
+    match create_channel_detailed_inner_in_tx(conn, workspace_id, spec, false).await? {
+        ChannelCreateOutcome::Created(created) => Ok(Some(Channel {
             id: created.channel.id,
             workspace_id: created.channel.workspace_id,
             kind: created.channel.kind,
             name: created.channel.name,
             topic: created.channel.topic,
-        }))
+        })),
+        ChannelCreateOutcome::NameTaken | ChannelCreateOutcome::GeneralLocked => Ok(None),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -608,19 +715,9 @@ pub async fn rename_channel_in_tx(
     {
         return Ok(ChannelRenameOutcome::GeneralLocked);
     }
-    let taken: bool = sqlx::query_scalar(
-        "SELECT EXISTS ( \
-           SELECT 1 FROM channel other \
-            WHERE other.workspace_id = $1 AND other.kind <> 'dm' \
-              AND other.archived_at IS NULL AND other.id <> $2 \
-              AND lower(other.name) = lower($3))",
-    )
-    .bind(workspace_id)
-    .bind(channel_id)
-    .bind(new_name)
-    .fetch_one(&mut *conn)
-    .await?;
-    if taken {
+    lock_workspace_channel_names_in_tx(conn, workspace_id).await?;
+    let live_names = live_non_dm_channel_names_in_tx(conn, workspace_id, Some(channel_id)).await?;
+    if live_channel_names_conflict(&live_names, new_name) {
         return Ok(ChannelRenameOutcome::NameTaken);
     }
     sqlx::query("UPDATE channel SET name = $3 WHERE id = $1 AND workspace_id = $2")
@@ -1002,13 +1099,15 @@ pub enum ChannelUnarchiveOutcome {
 ///   `general`).
 /// * A `general` channel (`previous_name` folds to `general`, including legacy
 ///   uppercase / padded / fullwidth spellings) requesting `"general"` (same
-///   folded name) is **allowed** through to the live-name conflict check,
-///   matching `PATCH …/channels/{ch}`'s same-name behavior.
+///   folded name) is **allowed** through to the live-name conflict check:
+///   canonical `"general"` matches `PATCH …/channels/{ch}`'s exact same-name
+///   behavior, and legacy spellings can canonicalize to `"general"` on restore.
 /// * A `general` channel requesting a **different** (non-`general`) name is
-///   `GeneralLocked` **unless** another live non-DM channel already holds its
-///   stored name or `general` (`other_live_holds_stored_or_general == true`),
+///   `GeneralLocked` **unless** another live non-DM channel already holds a
+///   name folding to `general` (`other_live_holds_stored_or_general == true`),
 ///   so an archived `general` or legacy-spelled `general` is never trapped when
-///   a live `general` (or same-lower live channel) already occupies the name.
+///   a live `general` (or live legacy-spelled `general`) already occupies the
+///   folded name.
 pub fn unarchive_hits_general_lock(
     previous_name: &str,
     requested_name: Option<&str>,
@@ -1046,60 +1145,29 @@ pub async fn unarchive_channel_in_tx(
     let previous_name = target.name.clone();
     let desired_name = requested_name.unwrap_or(target.name.as_str());
 
-    // ADR-0225 D10 (#6457 · #6489): bidirectional `general` lock with two edge
-    // cases preserved:
+    lock_workspace_channel_names_in_tx(conn, target.workspace_id).await?;
+    let live_names =
+        live_non_dm_channel_names_in_tx(conn, target.workspace_id, Some(target.id)).await?;
+
+    // ADR-0225 D10 (#6457 · #6489 · #6550): bidirectional `general` lock with two
+    // edge cases preserved:
     //   1. Restoring archived `general` (or a legacy spelling) with the same
     //      folded name `"general"` is allowed through to live-name uniqueness.
     //   2. Renaming archived `general` (or a legacy uppercase/padded/fullwidth
     //      spelling) to another name is unlocked only when another live non-DM
-    //      channel already holds its stored name or `general`, so it is never
-    //      trapped between `channel_name_conflict` and `general_channel_locked`.
+    //      channel already holds a name folding to `general` (plain `"general"`
+    //      or any legacy spelling such as `"  general "` / fullwidth
+    //      `ｇｅｎｅｒａｌ`), so it is never trapped between
+    //      `channel_name_conflict` and `general_channel_locked`.
     if let Some(new_name) = requested_name {
-        let prev_is_general = fold_channel_name(&previous_name) == LOCKED_CHANNEL_NAME;
-        let new_is_general = fold_channel_name(new_name) == LOCKED_CHANNEL_NAME;
-        let other_live_holds_stored_or_general = if prev_is_general && !new_is_general {
-            sqlx::query_scalar::<_, bool>(
-                "SELECT EXISTS ( \
-                   SELECT 1 FROM channel other \
-                    WHERE other.workspace_id = $1 \
-                      AND other.kind <> 'dm' \
-                      AND other.archived_at IS NULL \
-                      AND other.id <> $2 \
-                      AND (lower(other.name) = lower($3) OR lower(other.name) = $4))",
-            )
-            .bind(target.workspace_id)
-            .bind(target.id)
-            .bind(&previous_name)
-            .bind(LOCKED_CHANNEL_NAME)
-            .fetch_one(&mut *conn)
-            .await?
-        } else {
-            false
-        };
-        if unarchive_hits_general_lock(
-            &previous_name,
-            Some(new_name),
-            other_live_holds_stored_or_general,
-        ) {
+        let other_live_holds_general =
+            live_channel_names_conflict(&live_names, LOCKED_CHANNEL_NAME);
+        if unarchive_hits_general_lock(&previous_name, Some(new_name), other_live_holds_general) {
             return Ok(ChannelUnarchiveOutcome::GeneralLocked);
         }
     }
 
-    let taken: bool = sqlx::query_scalar(
-        "SELECT EXISTS ( \
-           SELECT 1 FROM channel other \
-            WHERE other.workspace_id = $1 \
-              AND other.kind <> 'dm' \
-              AND other.archived_at IS NULL \
-              AND other.id <> $2 \
-              AND lower(other.name) = lower($3))",
-    )
-    .bind(target.workspace_id)
-    .bind(target.id)
-    .bind(desired_name)
-    .fetch_one(&mut *conn)
-    .await?;
-    if taken {
+    if live_channel_names_conflict(&live_names, desired_name) {
         return Ok(ChannelUnarchiveOutcome::NameConflict);
     }
 
@@ -2225,5 +2293,91 @@ mod tests {
             Some("lounge-2"),
             true
         ));
+    }
+
+    /// ADR-0225 D3 · D6 (#6550): folded live-name collision equates legacy spellings
+    /// (case, leading/trailing spaces, fullwidth, inner space, decomposed Hangul) in
+    /// every direction, including legacy-only `general` spellings.
+    #[test]
+    fn folded_live_channel_name_conflict_equates_legacy_spellings() {
+        let nfd_hangul = "\u{1112}\u{1161}\u{11AB}\u{1100}\u{1173}\u{11AF}";
+        let nfc_hangul = "\u{D55C}\u{AE00}";
+        let fullwidth_alpha = "\u{FF41}\u{FF4C}\u{FF50}\u{FF48}\u{FF41}";
+        let fullwidth_general = "\u{FF47}\u{FF45}\u{FF4E}\u{FF45}\u{FF52}\u{FF41}\u{FF4C}";
+
+        let equivalent_pairs = [
+            ("Alpha", "alpha"),
+            ("  alpha ", "alpha"),
+            ("\u{3000}alpha\u{3000}", "alpha"),
+            (fullwidth_alpha, "alpha"),
+            ("  alpha ", fullwidth_alpha),
+            ("design review", "design-review"),
+            ("디자인\u{3000}리뷰", "디자인-리뷰"),
+            (nfd_hangul, nfc_hangul),
+            ("\u{FF25}\u{0301}quipe", "équipe"),
+            // AC 4: live legacy-only `general` spellings must match `LOCKED_CHANNEL_NAME`.
+            ("  general ", LOCKED_CHANNEL_NAME),
+            (fullwidth_general, LOCKED_CHANNEL_NAME),
+            ("General", LOCKED_CHANNEL_NAME),
+            ("  general ", fullwidth_general),
+        ];
+
+        for (stored, candidate) in equivalent_pairs {
+            assert!(
+                live_channel_names_conflict([stored], candidate),
+                "stored={stored:?} must conflict with candidate={candidate:?}"
+            );
+            assert!(
+                live_channel_names_conflict([candidate], stored),
+                "stored={candidate:?} must conflict with candidate={stored:?}"
+            );
+        }
+
+        // Positive controls: distinct folded names and empty live sets never conflict.
+        assert!(!live_channel_names_conflict(Vec::<String>::new(), "alpha"));
+        for (stored, candidate) in [
+            ("alpha", "alpha-2"),
+            ("  general ", "general-2"),
+            (fullwidth_general, "general-renamed"),
+            ("设计", "設計"),
+        ] {
+            assert!(
+                !live_channel_names_conflict([stored], candidate),
+                "stored={stored:?} must not conflict with distinct candidate={candidate:?}"
+            );
+        }
+    }
+
+    /// ADR-0225 D10 (#6550): channel creation locks every spelling folding to `general`
+    /// while leaving unrelated names and lookalikes (handled by D7) unlocked.
+    #[test]
+    fn create_general_lock_blocks_every_folded_spelling_and_allows_others() {
+        for locked in [
+            "general",
+            "General",
+            "GENERAL",
+            "  general ",
+            "\u{3000}General\u{3000}",
+            "\u{FF47}\u{FF45}\u{FF4E}\u{FF45}\u{FF52}\u{FF41}\u{FF4C}",
+            "\u{FF27}\u{FF45}\u{FF4E}\u{FF45}\u{FF52}\u{FF41}\u{FF4C}",
+        ] {
+            assert!(
+                create_hits_general_lock(locked),
+                "create_hits_general_lock({locked:?}) must be true"
+            );
+        }
+        for allowed in [
+            "general-2",
+            "general_chat",
+            "lounge",
+            "일반",
+            // Cyrillic U+0435 is a distinct script character handled by D7 lookalike guard.
+            "g\u{0435}neral",
+        ] {
+            assert!(
+                !create_hits_general_lock(allowed),
+                "create_hits_general_lock({allowed:?}) must be false"
+            );
+        }
     }
 }

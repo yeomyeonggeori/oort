@@ -473,6 +473,31 @@ async fn post_unarchive(
     call_raw(http, Method::POST, &url, token, body).await
 }
 
+async fn post_create_channel(
+    http: &reqwest::Client,
+    base: &str,
+    ws: Uuid,
+    token: &str,
+    kind: &str,
+    name: &str,
+) -> (StatusCode, String, Value) {
+    let url = format!("{base}/v1/workspaces/{ws}/channels");
+    let body = json!({ "kind": kind, "name": name });
+    call_raw(http, Method::POST, &url, token, Some(&body)).await
+}
+
+async fn patch_channel(
+    http: &reqwest::Client,
+    base: &str,
+    ws: Uuid,
+    ch: Uuid,
+    token: &str,
+    body: &Value,
+) -> (StatusCode, String, Value) {
+    let url = format!("{base}/v1/workspaces/{ws}/channels/{ch}");
+    call_raw(http, Method::PATCH, &url, token, Some(body)).await
+}
+
 async fn channel_state(su: &PgPool, ch: Uuid) -> (String, Option<i64>, i64) {
     sqlx::query_as(
         "SELECT name, \
@@ -1387,8 +1412,9 @@ async fn unarchive_locks_general_in_both_directions() {
     let _guard = test_lock().await;
     let r = boot_rig("general-lock", true).await;
 
-    // Non-default `general` channel: archiving succeeds, then supplying `name` on
-    // unarchive must be refused 409 `general_channel_locked` with 0 writes and 0 audits.
+    // Non-default `general` channel: archiving succeeds, then supplying a different
+    // `name` on unarchive must be refused 409 `general_channel_locked` with 0 writes
+    // and 0 audits.
     let gen_ch = insert_channel(
         &r.su,
         r.ws.id,
@@ -1833,4 +1859,823 @@ async fn unarchive_legacy_general_spellings_are_not_trapped() {
         total_archive_audits(&r.su, r.ws.id).await,
         audits_before_lounge
     );
+}
+
+// ---------------------------------------------------------------------------
+// 11. Zero-member auto-archived private channel stays 404 fail-closed under
+//     current ADR-0229 R19 (#6550 AC 1)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated PostgreSQL 18 (ADR-0229 R19, #6550)"]
+async fn zero_member_auto_archived_private_channel_stays_404_fail_closed_under_r19() {
+    let _guard = test_lock().await;
+    let r = boot_rig("zero-member-priv", true).await;
+
+    let unknown = Uuid::new_v4();
+    let (unk_owner_st, unk_owner_text, _) =
+        post_unarchive(&r.http, &r.base, r.ws.id, unknown, &r.owner, None).await;
+    let (unk_admin_st, unk_admin_text, _) =
+        post_unarchive(&r.http, &r.base, r.ws.id, unknown, &r.admin, None).await;
+    let (unk_ch_admin_st, unk_ch_admin_text, _) =
+        post_unarchive(&r.http, &r.base, r.ws.id, unknown, &r.channel_admin, None).await;
+    assert_eq!(unk_owner_st, StatusCode::NOT_FOUND);
+    assert_eq!(unk_admin_st, StatusCode::NOT_FOUND);
+    assert_eq!(unk_ch_admin_st, StatusCode::NOT_FOUND);
+
+    // Case A: last seated channel owner leaves private channel -> auto-archived with 0 active members.
+    let priv_by_ch_admin = insert_channel(
+        &r.su,
+        r.ws.id,
+        "private",
+        Some("secret-zero-a"),
+        false,
+        r.ws.channel_admin.id,
+    )
+    .await;
+    seed_membership(
+        &r.su,
+        r.ws.id,
+        priv_by_ch_admin,
+        r.ws.channel_admin.id,
+        "owner",
+    )
+    .await;
+    let leave_url_a = format!(
+        "{}/v1/workspaces/{}/channels/{}/members/me",
+        r.base, r.ws.id, priv_by_ch_admin
+    );
+    let (leave_st, _, leave_body) = call_raw(
+        &r.http,
+        Method::DELETE,
+        &leave_url_a,
+        &r.channel_admin,
+        None,
+    )
+    .await;
+    assert_eq!(leave_st, StatusCode::OK, "{leave_body}");
+    assert_eq!(leave_body["archived"], true, "{leave_body}");
+    let after_leave_a = channel_state(&r.su, priv_by_ch_admin).await;
+    assert!(after_leave_a.1.is_some());
+    let active_a: i64 = sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM membership \
+          WHERE workspace_id = $1 AND channel_id = $2 AND left_at IS NULL",
+    )
+    .bind(r.ws.id)
+    .bind(priv_by_ch_admin)
+    .fetch_one(&r.su)
+    .await
+    .expect("count active memberships");
+    assert_eq!(active_a, 0);
+
+    for (label, token, expected_text) in [
+        ("ws-owner outsider", &r.owner, &unk_owner_text),
+        ("ws-admin outsider", &r.admin, &unk_admin_text),
+        ("former channel owner", &r.channel_admin, &unk_ch_admin_text),
+    ] {
+        let (st, text, _) =
+            post_unarchive(&r.http, &r.base, r.ws.id, priv_by_ch_admin, token, None).await;
+        assert_eq!(st, StatusCode::NOT_FOUND, "{label}: {text}");
+        assert_eq!(
+            &text, expected_text,
+            "{label} must get byte-for-byte identical 404 as unknown id"
+        );
+    }
+    assert_eq!(channel_state(&r.su, priv_by_ch_admin).await, after_leave_a);
+    assert_eq!(total_archive_audits(&r.su, r.ws.id).await, 0);
+
+    // Case B: workspace owner is the last member to leave a private channel -> 0 active seats.
+    let priv_by_ws_owner = insert_channel(
+        &r.su,
+        r.ws.id,
+        "private",
+        Some("secret-zero-b"),
+        false,
+        r.ws.owner.id,
+    )
+    .await;
+    seed_membership(&r.su, r.ws.id, priv_by_ws_owner, r.ws.owner.id, "owner").await;
+    let leave_url_b = format!(
+        "{}/v1/workspaces/{}/channels/{}/members/me",
+        r.base, r.ws.id, priv_by_ws_owner
+    );
+    let (leave_st_b, _, leave_body_b) =
+        call_raw(&r.http, Method::DELETE, &leave_url_b, &r.owner, None).await;
+    assert_eq!(leave_st_b, StatusCode::OK, "{leave_body_b}");
+    assert_eq!(leave_body_b["archived"], true, "{leave_body_b}");
+    let after_leave_b = channel_state(&r.su, priv_by_ws_owner).await;
+    assert!(after_leave_b.1.is_some());
+
+    for (label, token, expected_text) in [
+        ("departing ws-owner", &r.owner, &unk_owner_text),
+        ("ws-admin outsider", &r.admin, &unk_admin_text),
+    ] {
+        let (st, text, _) =
+            post_unarchive(&r.http, &r.base, r.ws.id, priv_by_ws_owner, token, None).await;
+        assert_eq!(st, StatusCode::NOT_FOUND, "{label}: {text}");
+        assert_eq!(&text, expected_text, "{label} must match unknown 404");
+    }
+    assert_eq!(channel_state(&r.su, priv_by_ws_owner).await, after_leave_b);
+    assert_eq!(total_archive_audits(&r.su, r.ws.id).await, 0);
+
+    // Positive control: a private channel archived while a member remains seated IS restorable.
+    let priv_seated = insert_channel(
+        &r.su,
+        r.ws.id,
+        "private",
+        Some("secret-seated"),
+        false,
+        r.ws.channel_admin.id,
+    )
+    .await;
+    seed_membership(&r.su, r.ws.id, priv_seated, r.ws.channel_admin.id, "owner").await;
+    let (arch_st, _, arch_body) =
+        post_archive(&r.http, &r.base, r.ws.id, priv_seated, &r.channel_admin).await;
+    assert_eq!(arch_st, StatusCode::OK, "{arch_body}");
+    let (unarch_st, _, unarch_body) = post_unarchive(
+        &r.http,
+        &r.base,
+        r.ws.id,
+        priv_seated,
+        &r.channel_admin,
+        None,
+    )
+    .await;
+    assert_eq!(unarch_st, StatusCode::OK, "{unarch_body}");
+    assert!(unarch_body["channel"].get("archivedAtMs").is_none());
+}
+
+// ---------------------------------------------------------------------------
+// 12. Create, rename, and unarchive share the same folded-name uniqueness
+//     rule across legacy spellings and concurrent racers (#6550 AC 2)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated PostgreSQL 18 (ADR-0225 D3 · D6, #6550)"]
+async fn create_rename_and_unarchive_enforce_same_folded_name_uniqueness_for_legacy_spellings() {
+    let _guard = test_lock().await;
+    let r = boot_rig("folded-uniq", true).await;
+
+    let nfd_hangul = "\u{1112}\u{1161}\u{11AB}\u{1100}\u{1173}\u{11AF}";
+    let nfc_hangul = "\u{D55C}\u{AE00}";
+    let fullwidth_gamma = "\u{FF47}\u{FF41}\u{FF4D}\u{FF4D}\u{FF41}";
+
+    // Seed legacy live channels (uppercase, leading/trailing spaces, fullwidth,
+    // NFD Hangul, inner space) plus a canonical live channel and a rename target.
+    let legacy_upper = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("Alpha"),
+        false,
+        r.ws.owner.id,
+    )
+    .await;
+    let legacy_padded = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("  beta "),
+        false,
+        r.ws.owner.id,
+    )
+    .await;
+    let legacy_fullwidth = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some(fullwidth_gamma),
+        false,
+        r.ws.owner.id,
+    )
+    .await;
+    let legacy_nfd = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some(nfd_hangul),
+        false,
+        r.ws.owner.id,
+    )
+    .await;
+    let legacy_spaced = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("design review"),
+        false,
+        r.ws.owner.id,
+    )
+    .await;
+    let live_canon = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("canon-only"),
+        false,
+        r.ws.owner.id,
+    )
+    .await;
+    let lounge = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("lounge"),
+        false,
+        r.ws.owner.id,
+    )
+    .await;
+    for ch in [
+        legacy_upper,
+        legacy_padded,
+        legacy_fullwidth,
+        legacy_nfd,
+        legacy_spaced,
+        live_canon,
+        lounge,
+    ] {
+        seed_membership(&r.su, r.ws.id, ch, r.ws.owner.id, "owner").await;
+    }
+
+    let live_count_before: i64 = sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM channel \
+          WHERE workspace_id = $1 AND kind <> 'dm' AND archived_at IS NULL",
+    )
+    .bind(r.ws.id)
+    .fetch_one(&r.su)
+    .await
+    .expect("count live");
+    assert_eq!(live_count_before, 7);
+
+    // Part A: Create (`POST /channels`) refuses every name folding to a legacy live channel.
+    for colliding in [
+        "alpha",
+        "beta",
+        "  BETA  ",
+        "gamma",
+        "\u{FF27}\u{FF41}\u{FF4D}\u{FF4D}\u{FF41}",
+        nfc_hangul,
+        nfd_hangul,
+        "design-review",
+        "design\u{3000}review",
+        "canon-only",
+    ] {
+        let (st, _, body) =
+            post_create_channel(&r.http, &r.base, r.ws.id, &r.owner, "public", colliding).await;
+        assert_eq!(
+            st,
+            StatusCode::CONFLICT,
+            "create colliding={colliding:?}: {body}"
+        );
+        assert_eq!(body["error"]["message"], "channel name already exists");
+    }
+    let live_count_after_create_refusals: i64 = sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM channel \
+          WHERE workspace_id = $1 AND kind <> 'dm' AND archived_at IS NULL",
+    )
+    .bind(r.ws.id)
+    .fetch_one(&r.su)
+    .await
+    .expect("count live");
+    assert_eq!(live_count_after_create_refusals, live_count_before);
+
+    // Positive control: a non-colliding create succeeds (201).
+    let (st, _, body) =
+        post_create_channel(&r.http, &r.base, r.ws.id, &r.owner, "public", "fresh-room").await;
+    assert_eq!(st, StatusCode::CREATED, "{body}");
+
+    // Part B: Rename (`PATCH /channels/{ch}`) refuses every name folding to a legacy live channel.
+    let lounge_before = channel_state(&r.su, lounge).await;
+    for colliding in ["alpha", "beta", "gamma", nfc_hangul, "design-review"] {
+        let (st, _, body) = patch_channel(
+            &r.http,
+            &r.base,
+            r.ws.id,
+            lounge,
+            &r.owner,
+            &json!({ "name": colliding }),
+        )
+        .await;
+        assert_eq!(
+            st,
+            StatusCode::CONFLICT,
+            "rename colliding={colliding:?}: {body}"
+        );
+        assert_eq!(body["error"]["message"], "channel name already exists");
+        assert_eq!(channel_state(&r.su, lounge).await, lounge_before);
+    }
+    assert!(audit_rows(&r.su, r.ws.id, "channel.renamed")
+        .await
+        .is_empty());
+
+    // Positive control: canonicalizing `"  beta "` to `"beta"` itself succeeds (excludes self).
+    let (st, _, body) = patch_channel(
+        &r.http,
+        &r.base,
+        r.ws.id,
+        legacy_padded,
+        &r.owner,
+        &json!({ "name": "beta" }),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+    assert_eq!(body["channel"]["name"], "beta");
+
+    // Part C: Unarchive (`POST /channels/{ch}/unarchive`) enforces folded uniqueness
+    // in all directions: archived legacy vs live canonical, archived canonical vs
+    // live legacy, archived legacy vs different live legacy, and legacy `general`.
+    let arch_padded_canon = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("  canon-only "),
+        true,
+        r.ws.owner.id,
+    )
+    .await;
+    let arch_fw_canon = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("\u{FF43}\u{FF41}\u{FF4E}\u{FF4F}\u{FF4E}\u{FF0D}\u{FF4F}\u{FF4E}\u{FF4C}\u{FF59}"),
+        true,
+        r.ws.owner.id,
+    )
+    .await;
+    let arch_canon_gamma =
+        insert_channel(&r.su, r.ws.id, "public", Some("gamma"), true, r.ws.owner.id).await;
+    let arch_padded_gamma = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("  gamma "),
+        true,
+        r.ws.owner.id,
+    )
+    .await;
+    let arch_nfc_hangul = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some(nfc_hangul),
+        true,
+        r.ws.owner.id,
+    )
+    .await;
+    let arch_hyphen_design = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("design-review"),
+        true,
+        r.ws.owner.id,
+    )
+    .await;
+    let live_general = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("general"),
+        false,
+        r.ws.owner.id,
+    )
+    .await;
+    let arch_padded_general = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("  general "),
+        true,
+        r.ws.owner.id,
+    )
+    .await;
+    let arch_fw_general = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("\u{FF47}\u{FF45}\u{FF4E}\u{FF45}\u{FF52}\u{FF41}\u{FF4C}"),
+        true,
+        r.ws.owner.id,
+    )
+    .await;
+
+    let colliding_unarchives = [
+        ("archived padded vs live canonical", arch_padded_canon, None),
+        ("archived fullwidth vs live canonical", arch_fw_canon, None),
+        (
+            "archived canonical vs live fullwidth",
+            arch_canon_gamma,
+            None,
+        ),
+        (
+            "archived padded vs live fullwidth (cross-legacy)",
+            arch_padded_gamma,
+            None,
+        ),
+        ("archived NFC vs live NFD", arch_nfc_hangul, None),
+        (
+            "archived hyphen vs live inner-space",
+            arch_hyphen_design,
+            None,
+        ),
+        (
+            "archived padded general vs live general (omitting name)",
+            arch_padded_general,
+            None,
+        ),
+        (
+            "archived fullwidth general vs live general (omitting name)",
+            arch_fw_general,
+            None,
+        ),
+        (
+            "explicit requested name vs live fullwidth",
+            arch_padded_canon,
+            Some(json!({ "name": "gamma" })),
+        ),
+        (
+            "explicit requested name vs live NFD",
+            arch_padded_canon,
+            Some(json!({ "name": nfc_hangul })),
+        ),
+    ];
+
+    for (label, ch, req_body) in colliding_unarchives {
+        let before = channel_state(&r.su, ch).await;
+        let (st, _, body) =
+            post_unarchive(&r.http, &r.base, r.ws.id, ch, &r.owner, req_body.as_ref()).await;
+        assert_eq!(st, StatusCode::CONFLICT, "{label}: {body}");
+        assert_eq!(body["error"]["code"], "channel_name_conflict", "{label}");
+        assert_eq!(channel_state(&r.su, ch).await, before, "{label}");
+    }
+    assert_eq!(total_archive_audits(&r.su, r.ws.id).await, 0);
+    assert!(channel_state(&r.su, live_general).await.1.is_none());
+
+    // Positive control: restoring with a distinct replacement name succeeds (200).
+    let (st, _, body) = post_unarchive(
+        &r.http,
+        &r.base,
+        r.ws.id,
+        arch_padded_canon,
+        &r.owner,
+        Some(&json!({ "name": "canon-restored-1" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+    assert_eq!(body["channel"]["name"], "canon-restored-1");
+
+    // Part D: Concurrent races between different raw spellings folding to the same name
+    // (using owner and admin so they do not serialize on the same workspace_membership row).
+    let race_a1 = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("  race-a "),
+        true,
+        r.ws.owner.id,
+    )
+    .await;
+    let race_a2 = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("\u{FF52}\u{FF41}\u{FF43}\u{FF45}\u{FF0D}\u{FF41}"),
+        true,
+        r.ws.owner.id,
+    )
+    .await;
+    let ((st_a1, _, body_a1), (st_a2, _, body_a2)) = tokio::join!(
+        post_unarchive(&r.http, &r.base, r.ws.id, race_a1, &r.owner, None),
+        post_unarchive(&r.http, &r.base, r.ws.id, race_a2, &r.admin, None),
+    );
+    let mut a_codes = [st_a1.as_u16(), st_a2.as_u16()];
+    a_codes.sort_unstable();
+    assert_eq!(
+        a_codes,
+        [200, 409],
+        "concurrent legacy unarchives must serialize: {body_a1} / {body_a2}"
+    );
+
+    let race_b = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("  race-b "),
+        true,
+        r.ws.owner.id,
+    )
+    .await;
+    let ((st_b1, _, body_b1), (st_b2, _, body_b2)) = tokio::join!(
+        post_unarchive(&r.http, &r.base, r.ws.id, race_b, &r.owner, None),
+        post_create_channel(&r.http, &r.base, r.ws.id, &r.admin, "public", "race-b"),
+    );
+    let b_ok = usize::from(st_b1 == StatusCode::OK) + usize::from(st_b2 == StatusCode::CREATED);
+    let b_conflict =
+        usize::from(st_b1 == StatusCode::CONFLICT) + usize::from(st_b2 == StatusCode::CONFLICT);
+    assert_eq!(
+        (b_ok, b_conflict),
+        (1, 1),
+        "concurrent legacy unarchive vs create must serialize: {st_b1} {body_b1} / {st_b2} {body_b2}"
+    );
+
+    // Final invariant: across the entire workspace, 0 pairs of live non-DM channels
+    // share a folded name.
+    let all_live_names: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM channel \
+          WHERE workspace_id = $1 AND kind <> 'dm' AND archived_at IS NULL AND name IS NOT NULL",
+    )
+    .bind(r.ws.id)
+    .fetch_all(&r.su)
+    .await
+    .expect("read all live names");
+    let unique_folded: BTreeSet<String> = all_live_names
+        .iter()
+        .map(|name| momo_messaging::fold_channel_name(name))
+        .collect();
+    assert_eq!(
+        unique_folded.len(),
+        all_live_names.len(),
+        "live non-DM channels must have zero duplicate folded names: {all_live_names:?}"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 13. Create path enforces ADR-0225 D10 `general` lock after archiving
+//     original `general` (#6550 AC 3)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated PostgreSQL 18 (ADR-0225 D10, #6550)"]
+async fn create_channel_locks_general_after_archive_so_slot_cannot_be_stolen() {
+    let _guard = test_lock().await;
+    let r = boot_rig("create-general-lock", true).await;
+
+    let gen_ch = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("general"),
+        false,
+        r.ws.owner.id,
+    )
+    .await;
+    seed_membership(&r.su, r.ws.id, gen_ch, r.ws.owner.id, "owner").await;
+    let (arch_st, _, arch_body) = post_archive(&r.http, &r.base, r.ws.id, gen_ch, &r.owner).await;
+    assert_eq!(arch_st, StatusCode::OK, "{arch_body}");
+    let gen_archived_state = channel_state(&r.su, gen_ch).await;
+
+    // Negative controls: after archiving `general`, neither public nor private
+    // `POST /channels` may claim `general` under any folded spelling.
+    for kind in ["public", "private"] {
+        for spelling in [
+            "general",
+            "General",
+            "  GENERAL  ",
+            "\u{FF47}\u{FF45}\u{FF4E}\u{FF45}\u{FF52}\u{FF41}\u{FF4C}",
+        ] {
+            let (st, _, body) =
+                post_create_channel(&r.http, &r.base, r.ws.id, &r.owner, kind, spelling).await;
+            assert_eq!(
+                st,
+                StatusCode::CONFLICT,
+                "kind={kind} spelling={spelling:?}: {body}"
+            );
+            assert_eq!(
+                body["error"]["code"], "general_channel_locked",
+                "kind={kind} spelling={spelling:?}: {body}"
+            );
+        }
+    }
+
+    // Ordinary member still hits 403 before business-rule 409 (auth order preserved).
+    let (member_st, _, member_body) =
+        post_create_channel(&r.http, &r.base, r.ws.id, &r.member, "public", "general").await;
+    assert_eq!(member_st, StatusCode::FORBIDDEN, "{member_body}");
+
+    // Zero new channels were created, and original archived `general` still cannot
+    // be renamed away because no second live `general` could be created.
+    let total_channels: i64 =
+        sqlx::query_scalar("SELECT count(*)::bigint FROM channel WHERE workspace_id = $1")
+            .bind(r.ws.id)
+            .fetch_one(&r.su)
+            .await
+            .expect("count channels");
+    assert_eq!(total_channels, 1);
+
+    let (rename_unarch_st, _, rename_unarch_body) = post_unarchive(
+        &r.http,
+        &r.base,
+        r.ws.id,
+        gen_ch,
+        &r.owner,
+        Some(&json!({ "name": "renamed-bypass" })),
+    )
+    .await;
+    assert_eq!(
+        rename_unarch_st,
+        StatusCode::CONFLICT,
+        "{rename_unarch_body}"
+    );
+    assert_eq!(
+        rename_unarch_body["error"]["code"],
+        "general_channel_locked"
+    );
+    assert_eq!(channel_state(&r.su, gen_ch).await, gen_archived_state);
+
+    // Positive controls: creating a non-`general` channel succeeds, and restoring
+    // the original `general` succeeds.
+    let (other_st, _, other_body) =
+        post_create_channel(&r.http, &r.base, r.ws.id, &r.owner, "public", "general-2").await;
+    assert_eq!(other_st, StatusCode::CREATED, "{other_body}");
+
+    let (restore_st, _, restore_body) =
+        post_unarchive(&r.http, &r.base, r.ws.id, gen_ch, &r.owner, None).await;
+    assert_eq!(restore_st, StatusCode::OK, "{restore_body}");
+    assert_eq!(restore_body["channel"]["id"], gen_ch.to_string());
+    assert_eq!(restore_body["channel"]["name"], "general");
+
+    // While live `general` exists, `POST /channels` keeps the existing plain 409
+    // (no error.code) contract pinned by `channel_rename_pg`.
+    let (dup_st, _, dup_body) =
+        post_create_channel(&r.http, &r.base, r.ws.id, &r.owner, "public", "general").await;
+    assert_eq!(dup_st, StatusCode::CONFLICT, "{dup_body}");
+    assert!(
+        dup_body["error"]["code"].is_null(),
+        "live duplicate create keeps plain 409: {dup_body}"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 14. Unarchive escapes when ONLY the same legacy `general` spelling is live
+//     (no plain `"general"` live — #6550 AC 4)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated PostgreSQL 18 (ADR-0225 D10, ADR-0229 R19, #6550)"]
+async fn unarchive_legacy_general_escapes_when_only_same_legacy_spelling_is_live() {
+    let _guard = test_lock().await;
+
+    // Case 1: ONLY `"  general "` is live (0 live channels with `lower(name) = 'general'`).
+    {
+        let r = boot_rig("legacy-padded-only", true).await;
+        let live_padded = insert_channel(
+            &r.su,
+            r.ws.id,
+            "public",
+            Some("  general "),
+            false,
+            r.ws.owner.id,
+        )
+        .await;
+        let arch_padded = insert_channel(
+            &r.su,
+            r.ws.id,
+            "public",
+            Some("  general "),
+            true,
+            r.ws.owner.id,
+        )
+        .await;
+        seed_membership(&r.su, r.ws.id, live_padded, r.ws.owner.id, "owner").await;
+        seed_membership(&r.su, r.ws.id, arch_padded, r.ws.owner.id, "owner").await;
+
+        let plain_live_count: i64 = sqlx::query_scalar(
+            "SELECT count(*)::bigint FROM channel \
+              WHERE workspace_id = $1 AND kind <> 'dm' AND archived_at IS NULL \
+                AND lower(name) = 'general'",
+        )
+        .bind(r.ws.id)
+        .fetch_one(&r.su)
+        .await
+        .expect("count plain live general");
+        assert_eq!(plain_live_count, 0, "no plain live general may exist");
+
+        let live_before = channel_state(&r.su, live_padded).await;
+        let arch_before = channel_state(&r.su, arch_padded).await;
+
+        // Omitting `name` and passing `"general"` both collide with live `"  general "`.
+        for req in [None, Some(json!({ "name": "general" }))] {
+            let (st, _, body) = post_unarchive(
+                &r.http,
+                &r.base,
+                r.ws.id,
+                arch_padded,
+                &r.owner,
+                req.as_ref(),
+            )
+            .await;
+            assert_eq!(st, StatusCode::CONFLICT, "req={req:?}: {body}");
+            assert_eq!(body["error"]["code"], "channel_name_conflict");
+            assert_eq!(channel_state(&r.su, arch_padded).await, arch_before);
+        }
+
+        // Escaping to a non-`general` name must succeed (200 OK) even with no plain `"general"`.
+        let (st, _, body) = post_unarchive(
+            &r.http,
+            &r.base,
+            r.ws.id,
+            arch_padded,
+            &r.owner,
+            Some(&json!({ "name": "general-padded-only-escape" })),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "{body}");
+        assert_eq!(body["channel"]["id"], arch_padded.to_string());
+        assert_eq!(body["channel"]["name"], "general-padded-only-escape");
+        assert!(body["channel"].get("archivedAtMs").is_none());
+        assert_eq!(channel_state(&r.su, live_padded).await, live_before);
+        let audits = audit_rows(&r.su, r.ws.id, "channel.unarchived").await;
+        assert_eq!(audits.len(), 1);
+        assert_eq!(audits[0].2["old"], "  general ");
+        assert_eq!(audits[0].2["new"], "general-padded-only-escape");
+    }
+
+    // Case 2: ONLY fullwidth `ｇｅｎｅｒａｌ` is live (0 live channels with `lower(name) = 'general'`).
+    {
+        let r = boot_rig("legacy-fw-only", true).await;
+        let fw = "\u{FF47}\u{FF45}\u{FF4E}\u{FF45}\u{FF52}\u{FF41}\u{FF4C}";
+        let live_fw =
+            insert_channel(&r.su, r.ws.id, "public", Some(fw), false, r.ws.owner.id).await;
+        let arch_fw = insert_channel(&r.su, r.ws.id, "public", Some(fw), true, r.ws.owner.id).await;
+        let arch_upper = insert_channel(
+            &r.su,
+            r.ws.id,
+            "public",
+            Some("General"),
+            true,
+            r.ws.owner.id,
+        )
+        .await;
+        let lounge = insert_channel(
+            &r.su,
+            r.ws.id,
+            "public",
+            Some("lounge"),
+            true,
+            r.ws.owner.id,
+        )
+        .await;
+        for ch in [live_fw, arch_fw, arch_upper, lounge] {
+            seed_membership(&r.su, r.ws.id, ch, r.ws.owner.id, "owner").await;
+        }
+
+        let plain_live_count: i64 = sqlx::query_scalar(
+            "SELECT count(*)::bigint FROM channel \
+              WHERE workspace_id = $1 AND kind <> 'dm' AND archived_at IS NULL \
+                AND lower(name) = 'general'",
+        )
+        .bind(r.ws.id)
+        .fetch_one(&r.su)
+        .await
+        .expect("count plain live general");
+        assert_eq!(plain_live_count, 0, "no plain live general may exist");
+
+        let live_before = channel_state(&r.su, live_fw).await;
+
+        // Same legacy spelling without `name` collides.
+        let (st, _, body) =
+            post_unarchive(&r.http, &r.base, r.ws.id, arch_fw, &r.owner, None).await;
+        assert_eq!(st, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["error"]["code"], "channel_name_conflict");
+
+        // Same legacy spelling escapes to a replacement name (200 OK).
+        let (st, _, body) = post_unarchive(
+            &r.http,
+            &r.base,
+            r.ws.id,
+            arch_fw,
+            &r.owner,
+            Some(&json!({ "name": "general-fullwidth-only-escape" })),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "{body}");
+        assert_eq!(body["channel"]["name"], "general-fullwidth-only-escape");
+
+        // Different archived legacy spelling (`"General"`) also escapes instead of trapping.
+        let (st, _, body) = post_unarchive(
+            &r.http,
+            &r.base,
+            r.ws.id,
+            arch_upper,
+            &r.owner,
+            Some(&json!({ "name": "general-cross-legacy-escape" })),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "{body}");
+        assert_eq!(body["channel"]["name"], "general-cross-legacy-escape");
+        assert_eq!(channel_state(&r.su, live_fw).await, live_before);
+
+        // Negative control: unrelated `"lounge"` still cannot take `"general"`.
+        let (st, _, body) = post_unarchive(
+            &r.http,
+            &r.base,
+            r.ws.id,
+            lounge,
+            &r.owner,
+            Some(&json!({ "name": "general" })),
+        )
+        .await;
+        assert_eq!(st, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["error"]["code"], "general_channel_locked");
+    }
 }
