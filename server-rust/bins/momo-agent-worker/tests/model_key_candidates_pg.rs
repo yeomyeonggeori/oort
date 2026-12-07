@@ -247,8 +247,11 @@ async fn seed_workspace(su: &PgPool, tag: &str) -> WorkspaceFixture {
     }
     sqlx::query(
         "INSERT INTO agent (member_id, workspace_id, model, base_url, owner_human_id, \
-                            invocation_scope, uses_owner_key, max_concurrent_runs, max_run_steps) \
-         VALUES ($1, $2, 'gpt-5', 'https://gateway.invalid/v1', $3, 'owner_only', true, 4, 50)",
+                            invocation_scope, uses_owner_key, classification, \
+                            classification_status, classification_source, classified_at, \
+                            max_concurrent_runs, max_run_steps) \
+         VALUES ($1, $2, 'gpt-5', 'https://gateway.invalid/v1', $3, 'owner_only', true, \
+                 'personal', 'classified', 'legacy_assigned_key', now(), 4, 50)",
     )
     .bind(f.personal_agent_id)
     .bind(f.workspace_id)

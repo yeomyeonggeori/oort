@@ -826,6 +826,66 @@ async fn insert_message_in_tx(
     Ok(inserted)
 }
 
+/// Source tag stamped on server-composed subscription / personal-agent notices
+/// (`momo_agent::SUBSCRIPTION_NOTICE_SOURCE`).
+pub const SUBSCRIPTION_NOTICE_SOURCE: &str = "server.subscription_agent.notice.v1";
+
+/// Guest-safe nameless copy for a `non_owner` personal-agent notice (#6521).
+/// Carries 0 chars of owner display name or owner id.
+pub const GUEST_NON_OWNER_NOTICE_BODY: &str =
+    "개인 에이전트예요. 팀이 함께 부르는 에이전트는 AI 화면에서 만들 수 있어요.";
+
+/// Guest-safe nameless copy for a `connector_non_owner` notice (#6521).
+/// Carries 0 chars of owner display name or owner id.
+pub const GUEST_CONNECTOR_NON_OWNER_NOTICE_BODY: &str =
+    "이 에이전트는 주인의 앱 권한으로 움직여서, 주인만 부를 수 있어요.";
+
+/// Returns the guest-safe nameless notice sentence for a server-written
+/// subscription/connector non-owner notice `kind`, or `None` for any other kind.
+pub fn guest_redacted_subscription_notice_body_by_kind(kind: &str) -> Option<&'static str> {
+    match kind {
+        "non_owner" => Some(GUEST_NON_OWNER_NOTICE_BODY),
+        "connector_non_owner" => Some(GUEST_CONNECTOR_NON_OWNER_NOTICE_BODY),
+        _ => None,
+    }
+}
+
+/// If `props` marks a server-written non-owner notice that names an owner in
+/// `message.body`, returns the guest-safe nameless replacement body (#6521).
+pub fn guest_redacted_subscription_notice_body(props: &Value) -> Option<&'static str> {
+    if props.get("source").and_then(Value::as_str) != Some(SUBSCRIPTION_NOTICE_SOURCE) {
+        return None;
+    }
+    props
+        .get("subscription_notice")
+        .and_then(Value::as_str)
+        .and_then(guest_redacted_subscription_notice_body_by_kind)
+}
+
+/// Apply guest-viewer owner-name redaction in place across a history/replies page
+/// (covering both each message's own body and any quoted `reply_to` body).
+/// Deleted tombstones remain untouched (`body = None`).
+pub fn redact_paged_messages_for_guest(messages: &mut [PagedMessage]) {
+    for paged in messages {
+        if paged.message.deleted_at.is_none() && paged.message.state != "deleted" {
+            if let Some(redacted) = guest_redacted_subscription_notice_body(&paged.message.props) {
+                paged.message.body = Some(redacted.to_string());
+            }
+        }
+        if let Some(quoted) = paged.reply_to.as_mut() {
+            if quoted.deleted_at.is_none() && quoted.state != "deleted" {
+                if let Some(redacted) = quoted
+                    .subscription_notice_kind
+                    .as_deref()
+                    .and_then(guest_redacted_subscription_notice_body_by_kind)
+                {
+                    quoted.body = Some(redacted.to_string());
+                }
+            }
+        }
+    }
+}
+
 /// Step 3 (+ the optional B1.2 mention pass): finish a send by enqueuing the
 /// broadcast through the single outbox egress, on the same connection and
 /// therefore inside the same transaction as the insert.
@@ -843,6 +903,7 @@ async fn finish_send_in_tx(
     threads: ThreadPolicy,
     attachments_policy: AttachmentPolicy,
     refs: &[MessageRefStub],
+    broadcast_body_override: Option<&str>,
 ) -> Result<SentMessage, DbError> {
     if deduped {
         // A retry still reports the root's rollup: the caller asked "what is
@@ -953,7 +1014,17 @@ async fn finish_send_in_tx(
     };
 
     // ADR-0216 D8 · ADR-0226 D5 — the payload describes the row, marker and ref stubs included.
-    let payload = stored_broadcast_payload(workspace_id, &message, &attachments, refs);
+    // #6521: when a non-owner notice is posted into a channel with an active guest,
+    // `broadcast_body_override` emits the nameless sentence on the shared channel
+    // realtime stream while Postgres keeps the member sentence for non-guest reads.
+    let payload = match broadcast_body_override {
+        Some(redacted_body) => {
+            let mut broadcast_message = message.clone();
+            broadcast_message.body = Some(redacted_body.to_string());
+            stored_broadcast_payload(workspace_id, &broadcast_message, &attachments, refs)
+        }
+        None => stored_broadcast_payload(workspace_id, &message, &attachments, refs),
+    };
     let outbox_id = emit_outbox(
         &mut *conn,
         workspace_id,
@@ -1035,6 +1106,7 @@ pub async fn send_message_in_tx(
         ThreadPolicy::Skip,
         AttachmentPolicy::Skip,
         &[],
+        None,
     )
     .await
 }
@@ -1068,6 +1140,19 @@ pub async fn send_thread_notice_in_tx(
     workspace_id: Uuid,
     input: NewMessage,
 ) -> Result<SentMessage, DbError> {
+    send_thread_notice_with_broadcast_body_in_tx(conn, workspace_id, input, None).await
+}
+
+/// [`send_thread_notice_in_tx`] with an optional `broadcast_body_override`
+/// emitted in the channel `message.new` outbox payload (#6521: keeps the stored
+/// member sentence in Postgres while preventing guest subscribers on a channel
+/// from receiving an owner display name over realtime).
+pub async fn send_thread_notice_with_broadcast_body_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    input: NewMessage,
+    broadcast_body_override: Option<&str>,
+) -> Result<SentMessage, DbError> {
     let (message, deduped) = insert_message_in_tx(conn, workspace_id, input, None, false)
         .await?
         .into_row()?;
@@ -1080,6 +1165,7 @@ pub async fn send_thread_notice_in_tx(
         ThreadPolicy::Maintain,
         AttachmentPolicy::Skip,
         &[],
+        broadcast_body_override,
     )
     .await
 }
@@ -1140,6 +1226,7 @@ pub async fn send_thread_notice_with_run_pictures_in_tx(
         ThreadPolicy::Maintain,
         AttachmentPolicy::ProjectWithoutMedia,
         &[],
+        None,
     )
     .await?))
 }
@@ -1374,6 +1461,7 @@ where
         ThreadPolicy::Maintain,
         AttachmentPolicy::Project,
         &ref_stubs,
+        None,
     )
     .await?;
 
@@ -1835,6 +1923,10 @@ pub struct QuotedMessage {
     /// depending on which path resolved it. The projection therefore states the
     /// client's predicate in SQL rather than trusting the writers.
     pub props_kind: Option<String>,
+    /// Server-stamped `props->>'subscription_notice'` when `props->>'source'`
+    /// matches [`SUBSCRIPTION_NOTICE_SOURCE`] on a live quoted row (#6521).
+    /// Internal read metadata used for guest redaction; never serialized.
+    pub subscription_notice_kind: Option<String>,
 }
 
 /// The history/replies column list with the rollup join attached. Column names
@@ -1856,7 +1948,12 @@ const PAGED_COLS: &str = "m.id, m.workspace_id, m.channel_id, m.seq, m.hlc_ts, m
            AND jsonb_typeof(q.props->'kind') = 'string' \
            AND (q.props->>'kind') <> '' \
           THEN q.props->>'kind' \
-     END AS quote_props_kind";
+     END AS quote_props_kind, \
+     CASE WHEN q.state::text <> 'deleted' \
+           AND q.deleted_at IS NULL \
+           AND q.props->>'source' = 'server.subscription_agent.notice.v1' \
+          THEN q.props->>'subscription_notice' \
+     END AS quote_subscription_notice_kind";
 
 /// [`PAGED_COLS`] plus the attachment aggregate. A second constant rather than
 /// an extension of the first because `interaction.rs` keeps its own column list
@@ -1915,6 +2012,7 @@ fn decode_quoted(row: &sqlx::postgres::PgRow) -> Result<Option<QuotedMessage>, s
         deleted_at: row.try_get("quote_deleted_at")?,
         quotes_another: row.try_get("quote_quotes_another")?,
         props_kind: row.try_get("quote_props_kind")?,
+        subscription_notice_kind: row.try_get("quote_subscription_notice_kind")?,
     }))
 }
 
@@ -3468,5 +3566,125 @@ mod tests {
             json!(crate::interaction::OPENING_STREAM_REV)
         );
         assert_eq!(opened.props[STREAM_PROPS_KEY]["streaming"], json!(true));
+    }
+
+    #[test]
+    fn guest_redaction_strips_owner_name_from_non_owner_notices_and_quotes() {
+        let owner_name = "비공개주인별명";
+        let now = DateTime::from_timestamp_millis(1_700_000_000_000).expect("ts");
+        let notice_props = json!({
+            "source": SUBSCRIPTION_NOTICE_SOURCE,
+            "subscription_notice": "non_owner",
+            "notice_for_member_id": Uuid::from_u128(9).to_string(),
+        });
+        let connector_props = json!({
+            "source": SUBSCRIPTION_NOTICE_SOURCE,
+            "subscription_notice": "connector_non_owner",
+            "notice_for_member_id": Uuid::from_u128(9).to_string(),
+        });
+        let other_notice_props = json!({
+            "source": SUBSCRIPTION_NOTICE_SOURCE,
+            "subscription_notice": "disabled",
+        });
+
+        assert_eq!(
+            guest_redacted_subscription_notice_body(&notice_props),
+            Some(GUEST_NON_OWNER_NOTICE_BODY)
+        );
+        assert_eq!(
+            guest_redacted_subscription_notice_body(&connector_props),
+            Some(GUEST_CONNECTOR_NON_OWNER_NOTICE_BODY)
+        );
+        assert_eq!(
+            guest_redacted_subscription_notice_body(&other_notice_props),
+            None
+        );
+        assert!(!GUEST_NON_OWNER_NOTICE_BODY.contains(owner_name));
+        assert!(!GUEST_CONNECTOR_NON_OWNER_NOTICE_BODY.contains(owner_name));
+
+        let mut pages = vec![
+            PagedMessage {
+                message: StoredMessage {
+                    id: Uuid::from_u128(1),
+                    workspace_id: Uuid::from_u128(2),
+                    channel_id: Uuid::from_u128(3),
+                    seq: 1,
+                    hlc_ts: 0,
+                    hlc_count: 0,
+                    author_member_id: Uuid::from_u128(4),
+                    message_type: MessageType::Text,
+                    state: "sent".into(),
+                    body: Some(format!(
+                        "{owner_name}의 개인 에이전트예요. 팀이 함께 부르는 에이전트는 AI 화면에서 만들 수 있어요."
+                    )),
+                    props: notice_props,
+                    root_id: None,
+                    reply_to_id: None,
+                    created_at: now,
+                    edited_at: None,
+                    deleted_at: None,
+                    sent_via: None,
+                    also_in_channel: false,
+                },
+                thread: None,
+                reply_to: Some(QuotedMessage {
+                    id: Uuid::from_u128(5),
+                    seq: 0,
+                    author_member_id: Uuid::from_u128(4),
+                    message_type: MessageType::Text,
+                    body: Some(format!(
+                        "{owner_name}의 개인 에이전트예요. 팀이 함께 부르는 에이전트는 AI 화면에서 만들 수 있어요."
+                    )),
+                    state: "sent".into(),
+                    edited_at: None,
+                    deleted_at: None,
+                    quotes_another: false,
+                    props_kind: None,
+                    subscription_notice_kind: Some("non_owner".into()),
+                }),
+                attachments: Vec::new(),
+            },
+            PagedMessage {
+                message: StoredMessage {
+                    id: Uuid::from_u128(6),
+                    workspace_id: Uuid::from_u128(2),
+                    channel_id: Uuid::from_u128(3),
+                    seq: 2,
+                    hlc_ts: 0,
+                    hlc_count: 0,
+                    author_member_id: Uuid::from_u128(7),
+                    message_type: MessageType::Text,
+                    state: "sent".into(),
+                    body: Some("일반 대화는 그대로".into()),
+                    props: json!({}),
+                    root_id: None,
+                    reply_to_id: None,
+                    created_at: now,
+                    edited_at: None,
+                    deleted_at: None,
+                    sent_via: None,
+                    also_in_channel: false,
+                },
+                thread: None,
+                reply_to: None,
+                attachments: Vec::new(),
+            },
+        ];
+
+        redact_paged_messages_for_guest(&mut pages);
+
+        let redacted_body = pages[0].message.body.as_deref().unwrap();
+        assert_eq!(redacted_body, GUEST_NON_OWNER_NOTICE_BODY);
+        assert!(!redacted_body.contains(owner_name));
+
+        let redacted_quote = pages[0].reply_to.as_ref().unwrap().body.as_deref().unwrap();
+        assert_eq!(redacted_quote, GUEST_NON_OWNER_NOTICE_BODY);
+        assert!(!redacted_quote.contains(owner_name));
+
+        assert_eq!(
+            pages[1].message.body.as_deref(),
+            Some("일반 대화는 그대로"),
+            "ordinary messages stay untouched"
+        );
     }
 }

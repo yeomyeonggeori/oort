@@ -564,6 +564,118 @@ if [ "$HUDDLE_ONLY" -eq 1 ]; then
   exit 0
 fi
 
+# ---------------------------------------------------------------------------
+# Compose `MOMO_INSTANCE_ID` parity guard: `api` and `agent-worker` must each
+# declare the exact `MOMO_INSTANCE_ID: ${MOMO_INSTANCE_ID:-}` line under
+# `environment:` so both services share one installation identifier source.
+# ---------------------------------------------------------------------------
+check_compose_instance_id_parity() {
+  local compose_file="$1"
+  python3 - "$compose_file" <<'PY'
+import sys
+
+path = sys.argv[1]
+lines = open(path, encoding="utf-8").read().splitlines()
+expected_line = "      MOMO_INSTANCE_ID: ${MOMO_INSTANCE_ID:-}"
+
+
+def service_env_lines(service: str) -> list[str]:
+    header = f"  {service}:"
+    try:
+        start = lines.index(header)
+    except ValueError as exc:
+        raise SystemExit(f"compose service {service} missing in {path}") from exc
+    in_env = False
+    collected: list[str] = []
+    for line in lines[start + 1 :]:
+        if (line.startswith("  ") and len(line) > 2 and line[2].isalpha()) or (
+            line and line[0].isalpha()
+        ):
+            break
+        if line == "    environment:":
+            in_env = True
+            continue
+        if in_env and line.startswith("    ") and len(line) > 4 and line[4].isalpha():
+            in_env = False
+        if in_env:
+            collected.append(line)
+    return collected
+
+
+errors = []
+for service in ("api", "agent-worker"):
+    matches = [line for line in service_env_lines(service) if line == expected_line]
+    if len(matches) != 1:
+        errors.append(
+            f"{service} must declare `{expected_line}` exactly once under environment (found {len(matches)})"
+        )
+if errors:
+    sys.stderr.write("compose MOMO_INSTANCE_ID parity: " + "; ".join(errors) + "\n")
+    sys.exit(1)
+PY
+}
+
+check_compose_instance_id_parity "$ROOT/infra/rust/docker-compose.rust.yml"
+
+compose_instance_id_sabotage() {
+  local name="$1" service="$2" mode="$3"
+  local broken="$TMP_ROOT/compose-instance-id-sabotage-${name}.yml"
+  python3 - "$ROOT/infra/rust/docker-compose.rust.yml" "$broken" "$service" "$mode" <<'PY'
+import sys
+
+src, dst, target_service, mode = sys.argv[1:5]
+lines = open(src, encoding="utf-8").read().splitlines(keepends=True)
+target_header = f"  {target_service}:"
+expected = "      MOMO_INSTANCE_ID: ${MOMO_INSTANCE_ID:-}"
+
+in_target = False
+in_env = False
+mutated = 0
+out = []
+for line in lines:
+    stripped = line.rstrip("\r\n")
+    if stripped == target_header:
+        in_target = True
+        in_env = False
+        out.append(line)
+        continue
+    if in_target and (
+        (stripped.startswith("  ") and len(stripped) > 2 and stripped[2].isalpha())
+        or (stripped and stripped[0].isalpha())
+    ):
+        in_target = False
+        in_env = False
+    if in_target and stripped == "    environment:":
+        in_env = True
+        out.append(line)
+        continue
+    if in_target and in_env and stripped.startswith("    ") and len(stripped) > 4 and stripped[4].isalpha():
+        in_env = False
+    if in_target and in_env and stripped == expected:
+        mutated += 1
+        if mode == "drop":
+            continue
+        if mode == "drift":
+            out.append("      MOMO_INSTANCE_ID: ${MOMO_INSTANCE_ID:-drift}\n")
+            continue
+        raise SystemExit(f"unknown sabotage mode: {mode}")
+    out.append(line)
+
+if mutated != 1:
+    raise SystemExit(f"sabotage {target_service}/{mode} expected 1 line, touched {mutated}")
+open(dst, "w", encoding="utf-8").writelines(out)
+PY
+  if check_compose_instance_id_parity "$broken" 2>/dev/null; then
+    echo "compose MOMO_INSTANCE_ID parity sabotage '$name' still passed — check is not load-bearing" >&2
+    exit 1
+  fi
+}
+
+compose_instance_id_sabotage api-dropped api drop
+compose_instance_id_sabotage worker-dropped agent-worker drop
+compose_instance_id_sabotage worker-drifted agent-worker drift
+echo "compose MOMO_INSTANCE_ID parity: api and agent-worker declare identical MOMO_INSTANCE_ID: \${MOMO_INSTANCE_ID:-}; 3 sabotages RED"
+
 local_fixture="$(make_fixture local)"
 local_output="$local_fixture/output"
 run_generator "$local_fixture" "$local_output" 49100 --local-build

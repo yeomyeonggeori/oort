@@ -455,19 +455,19 @@ pub fn pack_topics(
 }
 
 /// Read the topics permitted for `run_id`'s answer through `mem_serve_topics` (same DB core as
-/// human topic reads: `mem_read_topics_core`). Runs inside `momo_memory` (`NOBYPASSRLS`) with zero
-/// post-filtering in Rust.
+/// human topic reads: `mem_read_topics_core`). Restricted-run status is derived by the DB from the
+/// `agent_run` row (#6544). Runs inside `momo_memory` (`NOBYPASSRLS`) with zero post-filtering in
+/// Rust.
 pub async fn read_topics(
     pool: &PgPool,
     cfg: &MemoryConfig,
     workspace_id: Uuid,
     run_id: Uuid,
     limit: i32,
-    restricted: bool,
 ) -> Result<Option<mem::ServeTopics>, momo_db::DbError> {
     let (lock_ms, stmt_ms) = tx_bounds(cfg);
     mem::with_memory_tx_bounded(pool, workspace_id, lock_ms, stmt_ms, move |conn| {
-        Box::pin(async move { mem::serve_topics(conn, run_id, limit, restricted).await })
+        Box::pin(async move { mem::serve_topics(conn, run_id, limit).await })
     })
     .await
 }

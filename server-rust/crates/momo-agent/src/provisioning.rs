@@ -404,18 +404,23 @@ pub async fn create_agent_identity_in_tx(
     workspace_id: Uuid,
     input: &NewAgentMember,
 ) -> Result<AgentCreation, DbError> {
-    let owner: Option<i32> = sqlx::query_scalar(
-        "SELECT 1 FROM member \
-          WHERE id = $1 AND workspace_id = $2 AND kind = 'human' \
-            AND status = 'active' AND deleted_at IS NULL \
-          LIMIT 1",
-    )
-    .bind(input.owner_human_id)
-    .bind(workspace_id)
-    .fetch_optional(&mut *conn)
-    .await?;
-    if owner.is_none() {
-        return Ok(AgentCreation::InvalidOwner);
+    // #6521 (ADR-0229 D1-2 · R01 · R02): owner, registrant, and co-managing owner
+    // must each be an active, non-deleted, non-guest human workspace member.
+    let mut required_people = vec![
+        input.owner_human_id,
+        input.registration.registered_by_member_id,
+    ];
+    if let Some(co_owner) = input.registration.co_managing_owner_id {
+        required_people.push(co_owner);
+    }
+    required_people.sort_unstable();
+    required_people.dedup();
+    for person_id in required_people {
+        if !crate::classification::is_active_non_guest_human_in_tx(conn, workspace_id, person_id)
+            .await?
+        {
+            return Ok(AgentCreation::InvalidOwner);
+        }
     }
 
     let agent_id: Option<Uuid> = sqlx::query_scalar(

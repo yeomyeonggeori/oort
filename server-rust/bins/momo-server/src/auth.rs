@@ -715,6 +715,49 @@ pub(crate) async fn authenticate_and_admit_agent_port_credential(
     }
 }
 
+/// #3121 / #3927 — Judge a narrow push JWT (`push_fetch` / `push_action`)
+/// against its closed route list BEFORE the database, returning the door's
+/// distinct 403 reason on refusal.
+pub(crate) fn verify_narrow_push_token_at_door(
+    raw_token: &str,
+    method: &str,
+    path: &str,
+    jwt_secret: &str,
+    push_reply_enabled: bool,
+) -> Result<(Principal, NarrowToken), ApiError> {
+    match verify_app_push_fetch(raw_token, jwt_secret) {
+        Ok(principal) => {
+            if !push_fetch_route_allowed(method, path, principal.workspace_id) {
+                return Err(ApiError::forbidden(
+                    "push-fetch token is not allowed for this route",
+                ));
+            }
+            Ok((principal, NarrowToken::PushFetch))
+        }
+        // Not the extension's token (a different `typ`): the one other
+        // `typ` this spot knows is the lock screen's.
+        Err(AuthError::NotAccessToken) => {
+            let principal = verify_app_push_action(raw_token, jwt_secret)
+                .map_err(|_| ApiError::unauthorized("not an access token"))?;
+            // ADR-0204 증보 7 A7-4 — the reply sits behind the operator's switch,
+            // judged here with the route list so that "off" is the same 403 as
+            // "not on the list", before any query. The decision is never held.
+            let allowed = match push_action_route(method, path, principal.workspace_id) {
+                Some(PushActionRoute::Decision) => true,
+                Some(PushActionRoute::Reply) => push_reply_enabled,
+                None => false,
+            };
+            if !allowed {
+                return Err(ApiError::forbidden(
+                    "push-action token is not allowed for this route",
+                ));
+            }
+            Ok((principal, NarrowToken::PushAction))
+        }
+        Err(_) => Err(ApiError::unauthorized("not an access token")),
+    }
+}
+
 /// Reject the request unless it carries a credential this server accepts.
 pub async fn require_principal(
     State(state): State<AppState>,
@@ -789,39 +832,15 @@ pub async fn require_principal(
         // database, like the agent bearer's: anything off the list is a 403 that
         // never becomes a query.
         Err(AuthError::NotAccessToken) => {
-            match verify_app_push_fetch(&raw_token, &state.jwt_secret) {
-                Ok(principal) => {
-                    if !push_fetch_route_allowed(&method, &path, principal.workspace_id) {
-                        return Err(ApiError::forbidden(
-                            "push-fetch token is not allowed for this route",
-                        ));
-                    }
-                    narrow = Some(NarrowToken::PushFetch);
-                    principal
-                }
-                // Not the extension's token (a different `typ`): the one other
-                // `typ` this spot knows is the lock screen's.
-                Err(AuthError::NotAccessToken) => {
-                    let principal = verify_app_push_action(&raw_token, &state.jwt_secret)
-                        .map_err(|_| ApiError::unauthorized("not an access token"))?;
-                    // ADR-0204 증보 7 A7-4 — the reply sits behind the operator's switch,
-                    // judged here with the route list so that "off" is the same 403 as
-                    // "not on the list", before any query. The decision is never held.
-                    let allowed = match push_action_route(&method, &path, principal.workspace_id) {
-                        Some(PushActionRoute::Decision) => true,
-                        Some(PushActionRoute::Reply) => state.push_reply_enabled,
-                        None => false,
-                    };
-                    if !allowed {
-                        return Err(ApiError::forbidden(
-                            "push-action token is not allowed for this route",
-                        ));
-                    }
-                    narrow = Some(NarrowToken::PushAction);
-                    principal
-                }
-                Err(_) => return Err(ApiError::unauthorized("not an access token")),
-            }
+            let (principal, kind) = verify_narrow_push_token_at_door(
+                &raw_token,
+                &method,
+                &path,
+                &state.jwt_secret,
+                state.push_reply_enabled,
+            )?;
+            narrow = Some(kind);
+            principal
         }
         Err(error) => {
             return Err(match error {
