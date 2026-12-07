@@ -11,6 +11,13 @@ export const messageKeys = [
   "activity.empty.mineHeadline",
   "activity.header.description",
   "activity.header.title",
+  "aiHub.cohosted.promptLaterNote",
+  "aiHub.tabs.agents",
+  "aiHub.tabs.external",
+  "aiHub.tabs.modelsAndKeys",
+  "aiHub.tabs.myTools",
+  "aiHub.tabs.navLabel",
+  "aiHub.tabs.overview",
   "app.shortcutHelp.change",
   "app.shortcutHelp.empty",
   "app.shortcutHelp.reopenHint",
@@ -3524,6 +3531,7 @@ export const messageKeys = [
   "scheduled.disabled.unavailableReason",
   "scheduled.dm.conversationLabel",
   "scheduled.edit.attachNote",
+  "scheduled.edit.changeTime",
   "scheduled.edit.commit",
   "scheduled.edit.title",
   "scheduled.empty.action",
@@ -5184,6 +5192,13 @@ export const argumentSpecs = {
   "activity.empty.mineHeadline": {},
   "activity.header.description": {},
   "activity.header.title": {},
+  "aiHub.cohosted.promptLaterNote": {},
+  "aiHub.tabs.agents": {},
+  "aiHub.tabs.external": {},
+  "aiHub.tabs.modelsAndKeys": {},
+  "aiHub.tabs.myTools": {},
+  "aiHub.tabs.navLabel": {},
+  "aiHub.tabs.overview": {},
   "app.shortcutHelp.change": {},
   "app.shortcutHelp.empty": {},
   "app.shortcutHelp.reopenHint": {
@@ -9895,6 +9910,7 @@ export const argumentSpecs = {
     "name": "string"
   },
   "scheduled.edit.attachNote": {},
+  "scheduled.edit.changeTime": {},
   "scheduled.edit.commit": {},
   "scheduled.edit.title": {},
   "scheduled.empty.action": {},
@@ -12402,6 +12418,13 @@ export interface MessageArgs {
   "activity.empty.mineHeadline": Record<string, never>;
   "activity.header.description": Record<string, never>;
   "activity.header.title": Record<string, never>;
+  "aiHub.cohosted.promptLaterNote": Record<string, never>;
+  "aiHub.tabs.agents": Record<string, never>;
+  "aiHub.tabs.external": Record<string, never>;
+  "aiHub.tabs.modelsAndKeys": Record<string, never>;
+  "aiHub.tabs.myTools": Record<string, never>;
+  "aiHub.tabs.navLabel": Record<string, never>;
+  "aiHub.tabs.overview": Record<string, never>;
   "app.shortcutHelp.change": Record<string, never>;
   "app.shortcutHelp.empty": Record<string, never>;
   "app.shortcutHelp.reopenHint": { key: string };
@@ -15915,6 +15938,7 @@ export interface MessageArgs {
   "scheduled.disabled.unavailableReason": Record<string, never>;
   "scheduled.dm.conversationLabel": { josa: string; name: string };
   "scheduled.edit.attachNote": Record<string, never>;
+  "scheduled.edit.changeTime": Record<string, never>;
   "scheduled.edit.commit": Record<string, never>;
   "scheduled.edit.title": Record<string, never>;
   "scheduled.empty.action": Record<string, never>;
