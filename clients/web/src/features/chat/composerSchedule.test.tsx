@@ -878,7 +878,7 @@ describe("메뉴의 키보드와 접근성 (UI 명세 1.10)", () => {
     await type("글");
     await openMenu();
     expect(need("composer-schedule-preset-tomorrow").getAttribute("aria-label")).toBe("내일 오전 9:00, 10월 23일 금요일");
-    expect(need("composer-schedule-preset-next-monday").getAttribute("aria-label")).toBe("10월 26일 월요일 오전 9:00");
+    expect(need("composer-schedule-preset-next-monday").getAttribute("aria-label")).toBe("다음 주 월요일 오전 9:00, 10월 26일 월요일");
   });
 
   it("일요일에는 「다음 주 월요일」이 없다(내일과 같은 시각이라 숨긴다)", async () => {
