@@ -2436,7 +2436,8 @@ impl DeviceKeySettings {
             Some(raw) => RefreshProofMode::parse(&raw),
         };
         DeviceKeySettings {
-            instance_id: lookup("MOMO_INSTANCE_ID").map(|value| value.trim().to_string()),
+            instance_id: lookup(momo_settings::MOMO_INSTANCE_ID_ENV)
+                .map(|value| value.trim().to_string()),
             host_register_signature_required: lookup("MOMO_HOST_REGISTER_SIGNATURE_REQUIRED")
                 .is_some_and(|value| value.trim() == "true"),
             refresh_reuse_sweep_all_sessions: refresh_reuse_sweep_all_sessions_on(
@@ -3498,8 +3499,18 @@ impl Config {
 
         let (turn, turn_ttl_clamped_from) = turn_policy_from_env();
 
+        // ADR-0228 D4 금1 (#6456, #6476): parse model vault settings (including
+        // the shared `MOMO_INSTANCE_ID` source) strictly so malformed key ref,
+        // wrap generation, or installation id refuses boot instead of silently
+        // falling back to defaults.
+        let model_vault = model_vault_from_env()?;
+
         // ADR-0146 개정 (#3022): a signature requirement nobody can meet.
-        let device_keys = DeviceKeySettings::from_env();
+        // Feed `device_keys.instance_id` from the exact same `MOMO_INSTANCE_ID`
+        // parse as `model_vault` so server and worker share one installation id
+        // source (#6476).
+        let mut device_keys = DeviceKeySettings::from_env();
+        device_keys.instance_id = model_vault.installation_id.clone();
         if let Some(message) = device_keys.boot_error() {
             return Err(ConfigError::InvalidSecurity(message));
         }
@@ -3526,7 +3537,7 @@ impl Config {
             scheduler: SchedulerSettings::from_env(),
             attachment_reclaim: AttachmentReclaimSettings::from_env(),
             device_keys,
-            model_vault: momo_settings::ModelVaultConfig::from_env(),
+            model_vault,
             cloud_box: CloudBoxConfig::from_env(),
             // ADR-0149: never fatal. An instance that was not given the
             // Centrifugo publish credential keeps 휘발 신호 off and answers 503
@@ -3557,6 +3568,20 @@ impl Config {
             turn_ttl_clamped_from,
         })
     }
+}
+
+/// Parse model vault settings from the process environment, surfacing invalid
+/// `MOMO_INSTANCE_ID`, `MODEL_VAULT_MASTER_KEY_REF`, or `MODEL_VAULT_WRAP_GENERATION`
+/// values as boot errors instead of silently defaulting (#6476).
+fn model_vault_from_env() -> Result<momo_settings::ModelVaultConfig, ConfigError> {
+    model_vault_from_lookup_os(|name| std::env::var_os(name))
+}
+
+fn model_vault_from_lookup_os(
+    lookup: impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> Result<momo_settings::ModelVaultConfig, ConfigError> {
+    momo_settings::ModelVaultConfig::from_lookup_os(lookup)
+        .map_err(|err| ConfigError::InvalidSecurity(err.static_message()))
 }
 
 /// Build the api-role pool config. `DATABASE_URL` wins (the same variable the
@@ -5913,6 +5938,39 @@ mod tests {
         assert!(memory_topic_read_gate_open(Some(" true ")));
         for closed in ["", "false", "0", "1", "yes", "True", "TRUE", "on"] {
             assert!(!memory_topic_read_gate_open(Some(closed)), "{closed}");
+        }
+    }
+
+    /// Invalid model vault key ref, wrap generation, or installation id must
+    /// refuse server boot with `ConfigError::InvalidSecurity` instead of
+    /// silently falling back to defaults.
+    #[test]
+    fn model_vault_config_fails_boot_on_invalid_values() {
+        let ok = model_vault_from_lookup_os(|k| match k {
+            momo_settings::MOMO_INSTANCE_ID_ENV => Some("inst-srv-6476".into()),
+            momo_settings::MODEL_VAULT_MASTER_KEY_REF_ENV => Some("vault-key-v2".into()),
+            momo_settings::MODEL_VAULT_WRAP_GENERATION_ENV => Some("2".into()),
+            _ => None,
+        })
+        .expect("valid model vault settings boot");
+        assert_eq!(ok.installation_id.as_deref(), Some("inst-srv-6476"));
+        assert_eq!(ok.master_key_ref, "vault-key-v2");
+        assert_eq!(ok.wrap_generation, 2);
+
+        for (env_key, bad_val) in [
+            (momo_settings::MODEL_VAULT_MASTER_KEY_REF_ENV, "bad\nref"),
+            (momo_settings::MODEL_VAULT_MASTER_KEY_REF_ENV, "   "),
+            (momo_settings::MODEL_VAULT_WRAP_GENERATION_ENV, "0"),
+            (momo_settings::MODEL_VAULT_WRAP_GENERATION_ENV, "not-a-num"),
+            (momo_settings::MOMO_INSTANCE_ID_ENV, "inst\nbad"),
+        ] {
+            let err = model_vault_from_lookup_os(|k| (k == env_key).then(|| bad_val.into()))
+                .expect_err("invalid model vault setting must refuse server boot");
+            let msg = err.to_string();
+            assert!(
+                matches!(err, ConfigError::InvalidSecurity(_)) && msg.contains(env_key),
+                "expected InvalidSecurity naming {env_key}, got {msg}"
+            );
         }
     }
 }

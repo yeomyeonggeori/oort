@@ -124,7 +124,8 @@ use momo_messaging::{
     patch_message_props_in_tx, read_avatar_image_bytes_in_tx, read_avatar_image_in_tx,
     rename_agent_display_name_in_tx, send_thread_notice_in_tx, set_pin_in_tx,
     settle_approval_card_in_tx, staged_image_matches_pin_in_tx, AgentCard, AgentCardPatch,
-    CardStatusPatch, EditedFrameRefs, FieldPatch, MessageType, NewChannel, NewMessage, PinAction,
+    CardStatusPatch, ChannelCreateOutcome, EditedFrameRefs, FieldPatch, MessageType, NewChannel,
+    NewMessage, PinAction,
 };
 use momo_outbox::{emit_outbox, OutboxKind, RESUME_APPROVAL_JOB_METHOD};
 use momo_settings::{
@@ -3655,7 +3656,7 @@ async fn execute_channel_create(
 
     let kind_label = normalize_channel_kind(kind)
         .map_err(|_| protocol_error("channel.create resolved an unknown kind"))?;
-    let Some(created) = create_channel_detailed_in_tx(
+    let created = match create_channel_detailed_in_tx(
         conn,
         input.workspace_id,
         &NewChannel {
@@ -3668,12 +3669,16 @@ async fn execute_channel_create(
         },
     )
     .await?
-    else {
-        // The name was taken between the proposal and this tap (증보 V11): the
-        // proposal is stale, the approval is not consumed.
-        return Ok(Execution::Refused(args_invalid_refusal(
-            approval, input, now,
-        )));
+    {
+        ChannelCreateOutcome::Created(created) => created,
+        ChannelCreateOutcome::NameTaken | ChannelCreateOutcome::GeneralLocked => {
+            // The name was taken between the proposal and this tap (증보 V11) or is
+            // the locked `general` name (ADR-0225 D10): the proposal is stale or
+            // locked, and the approval is not consumed.
+            return Ok(Execution::Refused(args_invalid_refusal(
+                approval, input, now,
+            )));
+        }
     };
     let channel_id = created.channel.id;
 
