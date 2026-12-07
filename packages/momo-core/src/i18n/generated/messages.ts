@@ -1268,6 +1268,22 @@ export const messageKeys = [
   "common.galleryTabs.tabPersonal",
   "common.galleryTabs.trailing",
   "common.invitation.received",
+  "common.listboxGallery.groupedLabel",
+  "common.listboxGallery.groupOne",
+  "common.listboxGallery.groupTwo",
+  "common.listboxGallery.heading",
+  "common.listboxGallery.inlineLabel",
+  "common.listboxGallery.inlineOptionOne",
+  "common.listboxGallery.inlineOptionTwo",
+  "common.listboxGallery.modelFour",
+  "common.listboxGallery.modelOne",
+  "common.listboxGallery.modelThree",
+  "common.listboxGallery.modelTwo",
+  "common.listboxGallery.note",
+  "common.listboxGallery.placeholder",
+  "common.listboxGallery.readOnlyLabel",
+  "common.listboxGallery.readOnlyMutedLabel",
+  "common.listboxGallery.readOnlyMutedText",
   "common.members.count",
   "common.state.checking",
   "common.state.connected",
@@ -6946,6 +6962,22 @@ export const argumentSpecs = {
   "common.invitation.received": {
     "actorName": "string"
   },
+  "common.listboxGallery.groupedLabel": {},
+  "common.listboxGallery.groupOne": {},
+  "common.listboxGallery.groupTwo": {},
+  "common.listboxGallery.heading": {},
+  "common.listboxGallery.inlineLabel": {},
+  "common.listboxGallery.inlineOptionOne": {},
+  "common.listboxGallery.inlineOptionTwo": {},
+  "common.listboxGallery.modelFour": {},
+  "common.listboxGallery.modelOne": {},
+  "common.listboxGallery.modelThree": {},
+  "common.listboxGallery.modelTwo": {},
+  "common.listboxGallery.note": {},
+  "common.listboxGallery.placeholder": {},
+  "common.listboxGallery.readOnlyLabel": {},
+  "common.listboxGallery.readOnlyMutedLabel": {},
+  "common.listboxGallery.readOnlyMutedText": {},
   "common.members.count": {
     "count": "number"
   },
@@ -13687,6 +13719,22 @@ export interface MessageArgs {
   "common.galleryTabs.tabPersonal": Record<string, never>;
   "common.galleryTabs.trailing": Record<string, never>;
   "common.invitation.received": { actorName: string };
+  "common.listboxGallery.groupedLabel": Record<string, never>;
+  "common.listboxGallery.groupOne": Record<string, never>;
+  "common.listboxGallery.groupTwo": Record<string, never>;
+  "common.listboxGallery.heading": Record<string, never>;
+  "common.listboxGallery.inlineLabel": Record<string, never>;
+  "common.listboxGallery.inlineOptionOne": Record<string, never>;
+  "common.listboxGallery.inlineOptionTwo": Record<string, never>;
+  "common.listboxGallery.modelFour": Record<string, never>;
+  "common.listboxGallery.modelOne": Record<string, never>;
+  "common.listboxGallery.modelThree": Record<string, never>;
+  "common.listboxGallery.modelTwo": Record<string, never>;
+  "common.listboxGallery.note": Record<string, never>;
+  "common.listboxGallery.placeholder": Record<string, never>;
+  "common.listboxGallery.readOnlyLabel": Record<string, never>;
+  "common.listboxGallery.readOnlyMutedLabel": Record<string, never>;
+  "common.listboxGallery.readOnlyMutedText": Record<string, never>;
   "common.members.count": { count: number };
   "common.state.checking": Record<string, never>;
   "common.state.connected": Record<string, never>;

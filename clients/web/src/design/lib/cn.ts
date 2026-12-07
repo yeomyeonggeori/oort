@@ -79,6 +79,8 @@ export const NAMED_MEASURES = [
   "work-board-drawer",
   "pane-sm",
   "menu-wide",
+  "select-list-min",
+  "select-list-max",
   "pane",
   "pane-md",
   "pane-calendar",
