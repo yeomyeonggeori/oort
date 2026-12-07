@@ -1534,6 +1534,24 @@ export const catalog: MessageCatalog = {
       "value": "Grok Build"
     }
   ],
+  "scheduled.action.rowMenu": [
+    {
+      "type": 1,
+      "value": "channelLabel"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "の予約メニュー"
+    }
+  ],
   "scheduled.dialog.presetAria": [
     {
       "type": 1,
@@ -1556,10 +1574,224 @@ export const catalog: MessageCatalog = {
       "value": "date"
     }
   ],
+  "scheduled.dialog.preview": [
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "に送信します"
+    }
+  ],
   "scheduled.dialog.quickPresets": [
     {
       "type": 0,
       "value": "クイック選択"
+    }
+  ],
+  "scheduled.list.soon": [
+    {
+      "type": 0,
+      "value": "まもなく送信します"
+    }
+  ],
+  "scheduled.list.when": [
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "に送信します"
+    }
+  ],
+  "scheduled.menu.zone": [
+    {
+      "type": 1,
+      "value": "zone"
+    },
+    {
+      "type": 0,
+      "value": " 基準"
+    }
+  ],
+  "scheduled.preset.labelTime": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "scheduled.preset.nextMonday": [
+    {
+      "type": 0,
+      "value": "来週の月曜日"
+    }
+  ],
+  "scheduled.preset.tomorrow": [
+    {
+      "type": 0,
+      "value": "明日"
+    }
+  ],
+  "scheduled.review.when": [
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "に送信予定でした"
+    }
+  ],
+  "scheduled.row.ariaNoPreview": [
+    {
+      "type": 1,
+      "value": "channelLabel"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "tail"
+    }
+  ],
+  "scheduled.row.ariaWithPreview": [
+    {
+      "type": 1,
+      "value": "channelLabel"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "preview"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "tail"
+    }
+  ],
+  "scheduled.status.scheduled": [
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "に送信予約しました"
+    }
+  ],
+  "scheduled.time.ariaDate": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "scheduled.time.ariaSpoken": [
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "scheduled.time.clock12": [
+    {
+      "type": 5,
+      "value": "meridiem",
+      "options": {
+        "am": {
+          "value": [
+            {
+              "type": 0,
+              "value": "午前"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "午後"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": ":"
+    },
+    {
+      "type": 1,
+      "value": "minute"
+    }
+  ],
+  "scheduled.time.dateShort": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "("
+    },
+    {
+      "type": 1,
+      "value": "weekday"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "scheduled.time.dayTime": [
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
     }
   ],
   "settings.appearance.jumpBackdrop": [

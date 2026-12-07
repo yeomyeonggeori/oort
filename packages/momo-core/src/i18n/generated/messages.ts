@@ -3454,6 +3454,7 @@ export const messageKeys = [
   "scheduled.nav.badgeLabel",
   "scheduled.nav.label",
   "scheduled.offline.list",
+  "scheduled.preset.labelTime",
   "scheduled.preset.nextMonday",
   "scheduled.preset.tomorrow",
   "scheduled.review.attachments",
@@ -3466,6 +3467,11 @@ export const messageKeys = [
   "scheduled.secretKey.lead",
   "scheduled.status.scheduled",
   "scheduled.status.sentNow",
+  "scheduled.time.ariaDate",
+  "scheduled.time.ariaSpoken",
+  "scheduled.time.clock12",
+  "scheduled.time.dateShort",
+  "scheduled.time.dayTime",
   "scheduled.trigger.hint",
   "scheduled.trigger.label",
   "search.entry.mentionedClosed",
@@ -9694,6 +9700,10 @@ export const argumentSpecs = {
   },
   "scheduled.nav.label": {},
   "scheduled.offline.list": {},
+  "scheduled.preset.labelTime": {
+    "label": "string",
+    "time": "string"
+  },
   "scheduled.preset.nextMonday": {},
   "scheduled.preset.tomorrow": {},
   "scheduled.review.attachments": {
@@ -9720,6 +9730,27 @@ export const argumentSpecs = {
     "when": "string"
   },
   "scheduled.status.sentNow": {},
+  "scheduled.time.ariaDate": {
+    "date": "string",
+    "time": "string"
+  },
+  "scheduled.time.ariaSpoken": {
+    "date": "string",
+    "when": "string"
+  },
+  "scheduled.time.clock12": {
+    "hour": "string",
+    "meridiem": "string",
+    "minute": "string"
+  },
+  "scheduled.time.dateShort": {
+    "date": "string",
+    "weekday": "string"
+  },
+  "scheduled.time.dayTime": {
+    "day": "string",
+    "time": "string"
+  },
   "scheduled.trigger.hint": {},
   "scheduled.trigger.label": {},
   "search.entry.mentionedClosed": {
@@ -15554,6 +15585,7 @@ export interface MessageArgs {
   "scheduled.nav.badgeLabel": { count: number };
   "scheduled.nav.label": Record<string, never>;
   "scheduled.offline.list": Record<string, never>;
+  "scheduled.preset.labelTime": { label: string; time: string };
   "scheduled.preset.nextMonday": Record<string, never>;
   "scheduled.preset.tomorrow": Record<string, never>;
   "scheduled.review.attachments": { count: number; names: string };
@@ -15566,6 +15598,11 @@ export interface MessageArgs {
   "scheduled.secretKey.lead": Record<string, never>;
   "scheduled.status.scheduled": { when: string };
   "scheduled.status.sentNow": Record<string, never>;
+  "scheduled.time.ariaDate": { date: string; time: string };
+  "scheduled.time.ariaSpoken": { date: string; when: string };
+  "scheduled.time.clock12": { hour: string; meridiem: string; minute: string };
+  "scheduled.time.dateShort": { date: string; weekday: string };
+  "scheduled.time.dayTime": { day: string; time: string };
   "scheduled.trigger.hint": Record<string, never>;
   "scheduled.trigger.label": Record<string, never>;
   "search.entry.mentionedClosed": { query: string; search: string };

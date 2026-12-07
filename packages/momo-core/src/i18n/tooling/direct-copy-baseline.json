@@ -933,6 +933,7 @@
     "packages/momo-core/src/features/reminders/model.ts": {"ko": 0, "en": 0},
     "packages/momo-core/src/features/reminders/presets.ts": {"ko": 0, "en": 0},
     "packages/momo-core/src/features/scheduled/copy.ts": {"ko": 0, "en": 0},
+    "packages/momo-core/src/features/scheduled/presets.ts": {"ko": 0, "en": 0},
     "packages/momo-core/src/features/search/searchModel.ts": {"ko": 0, "en": 0},
     "packages/momo-core/src/features/settings/agentUsage.ts": {"ko": 10, "en": 0},
     "packages/momo-core/src/features/sidebar/dmVisibility.ts": {"ko": 0, "en": 0},
