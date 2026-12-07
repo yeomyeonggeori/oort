@@ -39,6 +39,7 @@ export function useHuddleToggle(): HuddleToggle {
     } else if (
       open !== null &&
       open.status === "ready" &&
+      !(open.active === null && open.refreshing) &&
       huddleControlShown({ joined: open.joined, status: open.status }, open.offline) &&
       !(open.active !== null && huddleIsFull(open.active.participants.length))
     ) {

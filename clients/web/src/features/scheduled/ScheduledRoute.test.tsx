@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, createElement, type ReactElement } from "react";
+import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
@@ -13,14 +13,52 @@ import type { ScheduledMessage } from "@momo/core/features/scheduled/types";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { ShellNavProvider } from "@/app/shellNav";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
+import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
+import { catalog as esCatalog } from "@momo/core/i18n/generated/es-419";
+import { catalog as frCatalog } from "@momo/core/i18n/generated/fr-FR";
+import { catalog as jaCatalog } from "@momo/core/i18n/generated/ja-JP";
+import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
+import { catalog as zhHansCatalog } from "@momo/core/i18n/generated/zh-Hans";
+import { catalog as zhHantCatalog } from "@momo/core/i18n/generated/zh-Hant";
+import {
+  createLocaleService,
+  resolveLocaleContext,
+  supportedLocales,
+  type MessageCatalog,
+  type SupportedLocale,
+} from "@momo/core/i18n";
+
+const CATALOGS: Record<SupportedLocale, MessageCatalog> = {
+  "ko-KR": koCatalog,
+  "en-US": enCatalog,
+  "ja-JP": jaCatalog,
+  "zh-Hans": zhHansCatalog,
+  "zh-Hant": zhHantCatalog,
+  "es-419": esCatalog,
+  "fr-FR": frCatalog,
+};
+
+function testAppLocale(localeId: SupportedLocale): AppLocale {
+  const context = resolveLocaleContext(localeId, { languages: [localeId], timeZone: "Asia/Seoul" });
+  const service = createLocaleService({ ...context, catalog: CATALOGS[localeId], fallbackCatalog: enCatalog });
+  const snapshot = { preference: localeId, context: service.context, status: "ready" as const, hasError: false, needsReload: false };
+  return {
+    service,
+    getSnapshot: () => snapshot,
+    subscribe: () => () => undefined,
+    setPreference: async () => undefined,
+    retry: async () => undefined,
+    refresh: async () => undefined,
+  };
+}
 
 // 화면 문구는 사전에서 나오고 공급자 밖의 화면은 번들된 영어로 물러난다. 한국어 문장을 단정하는 이 시험은 한국어 언어 객체로 감싸 그대로 단정한다(#6058).
 let koLocale: Awaited<ReturnType<typeof koreanLocale>>;
 beforeAll(async () => {
   koLocale = await koreanLocale();
 });
-const withKo = (element: ReactElement) => createElement(LocaleProvider, { locale: koLocale, children: element });
 
 // =============================================================================
 // ADR-0208 부록 B 상태 6·7·8(#4215): 「예약됨」 목록 화면.
@@ -176,14 +214,15 @@ function Probe() {
   return null;
 }
 
-async function mount(entry = "/scheduled", realtime: RealtimeHandle | null = null) {
+async function mount(entry = "/scheduled", realtime: RealtimeHandle | null = null, locale: AppLocale = koLocale) {
   host = document.createElement("div");
   document.body.append(host);
   mountedRoot = createRoot(host);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   await act(async () => {
-    mountedRoot?.render(withKo(
-      createElement(
+    mountedRoot?.render(createElement(LocaleProvider, {
+      locale,
+      children: createElement(
         QueryClientProvider,
         { client },
         createElement(
@@ -205,8 +244,8 @@ async function mount(entry = "/scheduled", realtime: RealtimeHandle | null = nul
             )
           )
         )
-      )
-    ));
+      ),
+    }));
   });
   await settle();
 }
@@ -887,14 +926,22 @@ describe("고치기 (UI 명세 1.7: 글만 고치면 sendAtMs를 싣지 않는�
     expect(document.activeElement).toBe(inRow(r.id, "scheduled-row-menu"));
   });
 
-  it("시각을 고르는 자리는 칸을 건드리기 전에도 시간대를 적는다(명세 0.2), 결과 문장은 건드린 뒤에만 선다 (design-review #4215 N8)", async () => {
+  it("열었을 때 시각 칸은 접혀 있고 시간대를 적으며, 「시각 바꾸기」를 눌러 펴고 날을 고르면 결과 문장이 갱신된다 (시안 11 X10 · design-review #4215 N8)", async () => {
     const r = row({ sendAtMs: MONDAY_9 });
     server([r]);
     await mount();
     await chooseFromMenu(r.id, "edit");
+    expect(byId("scheduled-edit-calendar-panel")).toBeNull();
+    expect(byId("scheduled-edit-time")).toBeNull();
+    expect(textOf("scheduled-edit-when")).toBe("10월 26일 (월) 오전 9:00에 보내요");
     expect(textOf("scheduled-edit-zone")).toBe("Asia/Seoul (UTC+9) 기준이에요");
     expect(byId("scheduled-edit-result")).toBeNull();
-    await setValue("scheduled-edit-date", "2026-10-27");
+    expect(textOf("scheduled-edit-change-time")).toBe("시각 바꾸기");
+    await clickById("scheduled-edit-change-time");
+    expect(byId("scheduled-edit-calendar-panel")).not.toBeNull();
+    expect(byId("scheduled-edit-time")).not.toBeNull();
+    expect(document.activeElement).toBe(need("scheduled-edit-day-2026-10-26"));
+    await clickById("scheduled-edit-day-2026-10-27");
     expect(textOf("scheduled-edit-zone")).toBe("Asia/Seoul (UTC+9) 기준이에요");
     expect(textOf("scheduled-edit-result")).toBe("10월 27일 (화) 오전 9:00에 보내요");
   });
@@ -919,13 +966,14 @@ describe("고치기 (UI 명세 1.7: 글만 고치면 sendAtMs를 싣지 않는�
     expect((dialog.textContent ?? "").split("첨부는 바꿀 수 없어요").length - 1).toBe(1);
   });
 
-  it("시각 칸을 건드리면 그때만 sendAtMs를 싣고, 시각만 바꾸면 body를 싣지 않는다", async () => {
+  it("시각을 펴서 바꾸면 그때만 sendAtMs를 싣고, 시각만 바꾸면 body를 싣지 않는다", async () => {
     const r = row({ body: "처음 글" });
     server([r]);
     scheduledApi.updateScheduledMessage.mockImplementation(async (_ws: string, _id: string, patch: { sendAtMs?: number }) => ({ ...r, sendAtMs: patch.sendAtMs ?? r.sendAtMs, rev: 1 }));
     await mount();
     await chooseFromMenu(r.id, "edit");
-    await setValue("scheduled-edit-date", "2026-10-24");
+    await clickById("scheduled-edit-change-time");
+    await clickById("scheduled-edit-day-2026-10-24");
     await clickById("scheduled-edit-commit");
     await settle(3);
     const [, , patch] = scheduledApi.updateScheduledMessage.mock.calls[0]!;
@@ -933,11 +981,35 @@ describe("고치기 (UI 명세 1.7: 글만 고치면 sendAtMs를 싣지 않는�
     expect(Object.keys(patch)).not.toContain("body");
   });
 
-  it("아무것도 안 바꾸면 요청 없이 닫힌다", async () => {
+  it("시각을 폈다가 바꾸지 않고 글만 고쳐 저장하면 sendAtMs가 실리지 않는다 (#6578)", async () => {
+    const r = row({ body: "처음 글", sendAtMs: TOMORROW_9 + 15_000 });
+    server([r]);
+    scheduledApi.updateScheduledMessage.mockImplementation(async (_ws: string, _id: string, patch: { body?: string }) => ({ ...r, body: patch.body ?? r.body, rev: 1 }));
+    await mount();
+    await chooseFromMenu(r.id, "edit");
+    await clickById("scheduled-edit-change-time");
+    expect(byId("scheduled-edit-calendar-panel")).not.toBeNull();
+    await setValue("scheduled-edit-body", "글만 고침");
+    await clickById("scheduled-edit-commit");
+    await settle(3);
+    expect(scheduledApi.updateScheduledMessage).toHaveBeenCalledTimes(1);
+    const [, , patch] = scheduledApi.updateScheduledMessage.mock.calls[0]!;
+    expect(patch).toEqual({ body: "글만 고침" });
+    expect(Object.keys(patch)).not.toContain("sendAtMs");
+  });
+
+  it("아무것도 안 바꾸면 요청 없이 닫힌다(시각을 폈다가 안 바꾼 경우도 같다)", async () => {
     const r = row();
     server([r]);
     await mount();
     await chooseFromMenu(r.id, "edit");
+    await clickById("scheduled-edit-commit");
+    await settle(2);
+    expect(scheduledApi.updateScheduledMessage).not.toHaveBeenCalled();
+    expect(byId("scheduled-edit-dialog")).toBeNull();
+
+    await chooseFromMenu(r.id, "edit");
+    await clickById("scheduled-edit-change-time");
     await clickById("scheduled-edit-commit");
     await settle(2);
     expect(scheduledApi.updateScheduledMessage).not.toHaveBeenCalled();
@@ -966,12 +1038,15 @@ describe("고치기 (UI 명세 1.7: 글만 고치면 sendAtMs를 싣지 않는�
     expect(scheduledApi.updateScheduledMessage).toHaveBeenCalledWith(WS, withFile.id, { body: "" });
   });
 
-  it("sessions_ended 행의 고치기에는 시각 칸이 없다(시각을 주면 행이 되살아나 내용 확인을 비켜 간다)", async () => {
+  it("sessions_ended 행의 고치기에는 「시각 바꾸기」와 시각 칸이 없다(시각을 주면 행이 되살아나 내용 확인을 비켜 간다)", async () => {
     const r = row({ status: "failed", failureReason: "sessions_ended", sendAtMs: TOMORROW_9, rev: 2 });
     server([r]);
     scheduledApi.updateScheduledMessage.mockResolvedValue({ ...r, body: "고친 글", rev: 3 });
     await mount();
     await chooseFromMenu(r.id, "edit");
+    expect(byId("scheduled-edit-when-row")).toBeNull();
+    expect(byId("scheduled-edit-change-time")).toBeNull();
+    expect(byId("scheduled-edit-calendar-panel")).toBeNull();
     expect(byId("scheduled-edit-date")).toBeNull();
     expect(byId("scheduled-edit-time")).toBeNull();
     await setValue("scheduled-edit-body", "고친 글");
@@ -980,6 +1055,19 @@ describe("고치기 (UI 명세 1.7: 글만 고치면 sendAtMs를 싣지 않는�
     expect(scheduledApi.updateScheduledMessage).toHaveBeenCalledWith(WS, r.id, { body: "고친 글" });
     // 행은 여전히 내용 확인이 필요한 실패 행이다.
     expect(inRow(r.id, "scheduled-row-review").textContent).toBe("내용 확인");
+  });
+
+  it("시각을 편 뒤 Esc를 한 번 누르면 상자가 닫히고 열었던 ⋯ 단추로 초점이 돌아간다 (#6578)", async () => {
+    const r = row({ sendAtMs: MONDAY_9 });
+    server([r]);
+    await mount();
+    await chooseFromMenu(r.id, "edit");
+    await clickById("scheduled-edit-change-time");
+    expect(document.activeElement).toBe(need("scheduled-edit-day-2026-10-26"));
+    await keydown(need("scheduled-edit-dialog"), "Escape");
+    await settle(3);
+    expect(byId("scheduled-edit-dialog")).toBeNull();
+    expect(document.activeElement).toBe(inRow(r.id, "scheduled-row-menu"));
   });
 
   it("마감 직전의 거절(409 scheduled_too_late)은 대화상자 안의 문장으로 선다", async () => {
@@ -1530,6 +1618,64 @@ describe("행의 우클릭 메뉴: ⋯와 같은 동작을 포인터의 문으�
       expect(menuLabels()).toEqual(["지금 보내기", "시간 바꾸기", "고치기", "지우기"]);
     } finally {
       window.matchMedia = original;
+    }
+  });
+});
+
+describe("일곱 언어 화면의 예약 목록 시각 글 (#6511)", () => {
+  const FOREIGN_SCRIPT: Record<SupportedLocale, RegExp> = {
+    "ko-KR": /[A-Za-z\u3040-\u30ff\u4e00-\u9fff]/,
+    "en-US": /[가-힣\u3040-\u30ff\u4e00-\u9fff]/,
+    "ja-JP": /[가-힣A-Za-z]/,
+    "zh-Hans": /[가-힣A-Za-z\u3040-\u30ff]/,
+    "zh-Hant": /[가-힣A-Za-z\u3040-\u30ff]/,
+    "es-419": /[가-힣\u3040-\u30ff\u4e00-\u9fff]|\b(?:AM|PM)\b/,
+    "fr-FR": /[가-힣\u3040-\u30ff\u4e00-\u9fff]|\b(?:AM|PM)\b/,
+  };
+
+  it("영어 화면 예약 목록 행의 시각 글·낭독 이름·내용 확인 시각에 한글이 0이고, 일곱 언어 모두 다른 언어 글자가 0이다", async () => {
+    const neutralChannels = [{ id: CH, workspaceId: WS, kind: "public", name: "1", muted: false }] as unknown as Channel[];
+    for (const localeId of supportedLocales) {
+      if (mountedRoot) act(() => mountedRoot?.unmount());
+      mountedRoot = null;
+      host?.remove();
+      host = null;
+      document.body.innerHTML = "";
+
+      api.listChannels.mockResolvedValue(neutralChannels);
+      const tomorrowRow = row({ body: "123", sendAtMs: TOMORROW_9 });
+      const mondayRow = row({ body: "456", sendAtMs: MONDAY_9 });
+      const reviewRow = row({ status: "failed", failureReason: "sessions_ended", body: "789", sendAtMs: TOMORROW_9 });
+      server([tomorrowRow, mondayRow, reviewRow]);
+
+      await mount("/scheduled", null, testAppLocale(localeId));
+
+      const tomorrowWhen = inRow(tomorrowRow.id, "scheduled-row-when").textContent ?? "";
+      const mondayWhen = inRow(mondayRow.id, "scheduled-row-when").textContent ?? "";
+      const tomorrowGroupAria = rowById(tomorrowRow.id).querySelector('[role="group"]')?.getAttribute("aria-label") ?? "";
+      const mondayMenuAria = inRow(mondayRow.id, "scheduled-row-menu").getAttribute("aria-label") ?? "";
+
+      await act(async () => {
+        inRow(reviewRow.id, "scheduled-row-review").click();
+      });
+      await settle(2);
+      const reviewWhen = textOf("scheduled-review-when");
+
+      if (localeId === "en-US") {
+        expect(tomorrowWhen).toBe("Sends tomorrow at 9:00 AM");
+        expect(mondayWhen).toBe("Sends Mon, Oct 26 at 9:00 AM");
+        expect(reviewWhen).toBe("It was set to send tomorrow at 9:00 AM");
+      }
+      if (localeId === "ko-KR") {
+        expect(tomorrowWhen).toBe("내일 오전 9:00에 보내요");
+        expect(mondayWhen).toBe("10월 26일 (월) 오전 9:00에 보내요");
+        expect(reviewWhen).toBe("내일 오전 9:00에 보내려던 예약이에요");
+      }
+
+      for (const value of [tomorrowWhen, mondayWhen, tomorrowGroupAria, mondayMenuAria, reviewWhen]) {
+        expect(value.length, `${localeId}`).toBeGreaterThan(0);
+        expect(value, `${localeId}: ${value}`).not.toMatch(FOREIGN_SCRIPT[localeId]);
+      }
     }
   });
 });

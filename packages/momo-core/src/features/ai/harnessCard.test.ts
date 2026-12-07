@@ -1,10 +1,22 @@
 import { describe, expect, it } from "vitest";
+import enJson from "../../i18n/catalogs/en-US/myTools.json";
+import koJson from "../../i18n/catalogs/ko-KR/myTools.json";
+import { MY_TOOLS_UNKNOWN_STATUS_KEY } from "./localTools";
+
+const enCatalog: Readonly<Record<string, string>> = enJson;
+const koCatalog: Readonly<Record<string, string>> = koJson;
 import {
+  DISCONNECT_FAILED_KEYS,
+  HARNESS_LOGIN_VIEW_KEYS,
+  HOST_VIEW_KEYS,
+  PERSONAL_AGENT_KEYS,
+  TOOLS_KEYS,
   disconnectVerdict,
   harnessLoginView,
+  hostDetailKey,
   myHostView,
   normalizePersonalAlias,
-  personalAgentErrorLine,
+  personalAgentErrorKey,
   personalAliasValid,
   type DisconnectProgress,
 } from "./harnessCard";
@@ -103,8 +115,44 @@ describe("개인 에이전트 별칭", () => {
     expect(personalAliasValid("한글")).toBe(false);
     expect(personalAliasValid("Ab")).toBe(false);
   });
-  it("중복 409는 구체 문구", () => {
-    expect(personalAgentErrorLine("personal_agent_alias_taken")).toContain("이미 쓰는 별칭");
-    expect(personalAgentErrorLine(null)).not.toContain("이미 쓰는 별칭");
+  it("중복 409는 구체 문구 키를 돌려주고 한국어 장부에 해당 문구가 있다", () => {
+    const dupKey = personalAgentErrorKey("personal_agent_alias_taken");
+    const fallbackKey = personalAgentErrorKey(null);
+    expect(dupKey).toBe("myTools.personal.errAliasTaken");
+    expect(koCatalog[dupKey]).toContain("이미 쓰는 별칭");
+    expect(koCatalog[fallbackKey]).not.toContain("이미 쓰는 별칭");
+    expect(enCatalog[dupKey]).not.toMatch(/[가-힣]/);
+    expect(enCatalog[fallbackKey]).not.toMatch(/[가-힣]/);
+  });
+});
+
+describe("사전 키 계약 (#6519)", () => {
+  it("로그인 상태 · 호스트 · 끊기 실패 · 카드 문구가 모두 사전 키를 가리키고 unknown은 확인 필요로 통일된다", () => {
+    expect(HARNESS_LOGIN_VIEW_KEYS.unknown).toBe(MY_TOOLS_UNKNOWN_STATUS_KEY);
+    expect(koCatalog[HARNESS_LOGIN_VIEW_KEYS.unknown]).toBe("확인 필요");
+    expect(enCatalog[HARNESS_LOGIN_VIEW_KEYS.unknown]).toBe("Needs check");
+
+    const allKeys = [
+      ...Object.values(HARNESS_LOGIN_VIEW_KEYS),
+      ...Object.values(DISCONNECT_FAILED_KEYS),
+      ...Object.values(HOST_VIEW_KEYS),
+      ...Object.values(PERSONAL_AGENT_KEYS),
+      ...Object.values(TOOLS_KEYS),
+      hostDetailKey("on", true),
+      hostDetailKey("on", false),
+      hostDetailKey("off", true),
+      hostDetailKey("off", false),
+      hostDetailKey("unregistered", true),
+      hostDetailKey("unregistered", false),
+      hostDetailKey("unknown", true),
+    ].filter((key): key is NonNullable<typeof key> => key !== null);
+
+    expect(hostDetailKey("checking", true)).toBeNull();
+    for (const key of allKeys) {
+      expect(koCatalog[key]?.trim().length, `ko:${key}`).toBeGreaterThan(0);
+      expect(enCatalog[key]?.trim().length, `en:${key}`).toBeGreaterThan(0);
+      expect(enCatalog[key], `en:${key}`).not.toMatch(/[가-힣]/);
+    }
+    expect(koCatalog[TOOLS_KEYS.desktopSubtitle]).not.toContain("로그인한 구독 CLI");
   });
 });

@@ -13,7 +13,7 @@
   "huddleSurface.record.region": "허들 기록",
   "huddleSurface.shortcut.reservedToggle": "지정할 수 없습니다. 허들 시작 · 참가 · 나가기 키입니다.",
   "huddleSurface.shortcut.reservedMute": "지정할 수 없습니다. 허들 마이크 끄고 켜기 키입니다.",
-  "huddleSurface.shortcut.resetNotice": "허들 단축키와 겹치던 저장된 단축키를 기본 키로 되돌렸어요.",
+  "huddleSurface.shortcut.resetNotice": "{count, plural, other {허들 단축키와 겹치던 {names} 단축키를 기본 키로 되돌렸어요.}}",
   "huddleSurface.sidebar.inCall": "통화 중 {count, number}명",
   "huddleSurface.sidebar.joined": "참가 중 · {count, number}명"
 }

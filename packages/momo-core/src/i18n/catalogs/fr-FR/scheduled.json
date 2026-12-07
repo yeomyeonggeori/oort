@@ -1,4 +1,22 @@
 {
+  "scheduled.menu.zone": "Horaires en {zone}",
+  "scheduled.preset.tomorrow": "Demain",
+  "scheduled.preset.nextMonday": "Lundi prochain",
+  "scheduled.preset.labelTime": "{label} à {time}",
+  "scheduled.time.clock12": "{hour}:{minute} {meridiem, select, am {matin} other {après-midi}}",
+  "scheduled.time.dateShort": "{weekday} {date}",
+  "scheduled.time.dayTime": "{day} à {time}",
+  "scheduled.time.ariaSpoken": "{when}, {date}",
+  "scheduled.time.ariaDate": "{date} à {time}",
   "scheduled.dialog.quickPresets": "Horaires rapides",
-  "scheduled.dialog.presetAria": "{label} {time}, {date}"
+  "scheduled.dialog.presetAria": "{label} {time}, {date}",
+  "scheduled.dialog.preview": "Envoi {when}",
+  "scheduled.status.scheduled": "Programmé pour {when}",
+  "scheduled.list.when": "Envoi {when}",
+  "scheduled.list.soon": "Envoi imminent",
+  "scheduled.action.rowMenu": "Actions du message programmé, {channelLabel}, {when}",
+  "scheduled.review.when": "Envoi prévu {when}",
+  "scheduled.edit.changeTime": "Modifier l'heure",
+  "scheduled.row.ariaWithPreview": "{channelLabel}, {preview}, {tail}",
+  "scheduled.row.ariaNoPreview": "{channelLabel}, {tail}"
 }

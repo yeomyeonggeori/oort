@@ -13,7 +13,7 @@
   "huddleSurface.record.region": "Huddle record",
   "huddleSurface.shortcut.reservedToggle": "Can't assign this key. It's reserved for starting, joining, or leaving a huddle.",
   "huddleSurface.shortcut.reservedMute": "Can't assign this key. It's reserved for muting or unmuting the huddle microphone.",
-  "huddleSurface.shortcut.resetNotice": "Saved shortcuts that overlapped with huddle shortcuts were reset to their defaults.",
+  "huddleSurface.shortcut.resetNotice": "{count, plural, one {{names} was reset to its default because it overlapped a huddle shortcut.} other {{names} were reset to their defaults because they overlapped a huddle shortcut.}}",
   "huddleSurface.sidebar.inCall": "In a huddle · {count, plural, one {# person} other {# people}}",
   "huddleSurface.sidebar.joined": "Joined · {count, plural, one {# person} other {# people}}"
 }

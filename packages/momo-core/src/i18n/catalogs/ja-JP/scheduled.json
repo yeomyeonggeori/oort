@@ -1,4 +1,22 @@
 {
+  "scheduled.menu.zone": "{zone} 基準",
+  "scheduled.preset.tomorrow": "明日",
+  "scheduled.preset.nextMonday": "来週の月曜日",
+  "scheduled.preset.labelTime": "{label} {time}",
+  "scheduled.time.clock12": "{meridiem, select, am {午前} other {午後}}{hour}:{minute}",
+  "scheduled.time.dateShort": "{date}({weekday})",
+  "scheduled.time.dayTime": "{day} {time}",
+  "scheduled.time.ariaSpoken": "{when}、{date}",
+  "scheduled.time.ariaDate": "{date} {time}",
   "scheduled.dialog.quickPresets": "クイック選択",
-  "scheduled.dialog.presetAria": "{label} {time}、{date}"
+  "scheduled.dialog.presetAria": "{label} {time}、{date}",
+  "scheduled.dialog.preview": "{when}に送信します",
+  "scheduled.status.scheduled": "{when}に送信予約しました",
+  "scheduled.list.when": "{when}に送信します",
+  "scheduled.list.soon": "まもなく送信します",
+  "scheduled.action.rowMenu": "{channelLabel}、{when}の予約メニュー",
+  "scheduled.review.when": "{when}に送信予定でした",
+  "scheduled.edit.changeTime": "時刻を変更",
+  "scheduled.row.ariaWithPreview": "{channelLabel}、{preview}、{tail}",
+  "scheduled.row.ariaNoPreview": "{channelLabel}、{tail}"
 }
