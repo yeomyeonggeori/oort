@@ -237,10 +237,33 @@ describe("ChannelMemberPanel (#5800): 공용 목록 줄(StaticListRow) · 영어
     )!;
     expect(awayRow.querySelector('[data-testid="channel-member-now"]')?.textContent).toBe("@mina·Away");
 
+    // #6527 AC1: 에이전트 줄도 사람 줄과 같은 문법(첫 층 이름, 둘째 층 @핸들 · …)이고 좁은 폭에서 핸들이 숨지 않는다.
+    const workingAgentRow = panel.querySelector<HTMLElement>(
+      `[data-testid="channel-member-item"][data-member-id="${WORKING_AGENT}"]`
+    )!;
+    const workingAgentStack = workingAgentRow.firstElementChild!.children[1]!;
+    expect(workingAgentStack.children[0]?.textContent).toBe("Atlas");
+    expect(workingAgentRow.querySelector('[data-testid="channel-member-handle"]')?.textContent).toBe("@atlas");
+    expect(workingAgentRow.querySelector('[data-testid="channel-member-now"]')?.textContent).toMatch(/^@atlas·Working/);
+
+    const idleAgentRow = panel.querySelector<HTMLElement>(
+      `[data-testid="channel-member-item"][data-member-id="${IDLE_AGENT}"]`
+    )!;
+    const idleAgentStack = idleAgentRow.firstElementChild!.children[1]!;
+    expect(idleAgentStack.children[0]?.textContent).toBe("Hermes");
+    expect(idleAgentRow.querySelector('[data-testid="channel-member-handle"]')?.textContent).toBe("@hermes");
+
+    for (const item of items) {
+      const handleEl = item.querySelector<HTMLElement>('[data-testid="channel-member-handle"]');
+      expect(handleEl).not.toBeNull();
+      expect(handleEl!.className).not.toContain("hidden");
+    }
+
     // 영어 화면에 국면·생존·접속 낱말을 포함해 한글이 0건
     expect(panel.textContent ?? "").not.toMatch(/[가-힣]/);
     expect(panel.textContent).toContain("Working");
     await settleUntil(() => (panel.textContent ?? "").includes("Alive · Idle"));
+    expect(idleAgentRow.querySelector('[data-testid="channel-member-now"]')?.textContent).toBe("@hermes·Alive · Idle");
     expect(panel.textContent).toContain("Alive · Idle");
     expect(panel.textContent).toContain("Away");
     for (const sr of panel.querySelectorAll(".sr-only")) {

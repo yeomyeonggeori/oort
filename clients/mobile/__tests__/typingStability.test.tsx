@@ -13,7 +13,7 @@ import {
 } from './fixtures/darkWorld';
 import fs from 'node:fs';
 import path from 'node:path';
-import React from 'react';
+import React, {useLayoutEffect} from 'react';
 import {
   AccessibilityInfo,
   Animated,
@@ -22,6 +22,7 @@ import {
 } from 'react-native';
 
 import {resetBlurSupportForTests} from '../src/design/glass';
+import {TYPING_BAND_ENTER_OFFSET} from '../src/design/motion';
 import {color, radius, space, TOUCH_TARGET} from '../src/design/tokens';
 import {RESPONDING_DOTS_WIDTH} from '../src/features/agents/RespondingDots';
 import {
@@ -473,6 +474,156 @@ describe('불투명도 애니메이션 0건 · 「동작 줄이기」에서는 �
       )?.translateY;
       const numeric = typeof raw === 'number' ? raw : raw?._value;
       expect(numeric).toBe(0);
+    } finally {
+      timing.mockRestore();
+    }
+  });
+
+  it('처음 설 때와 사라졌다 다시 설 때 모두 첫 프레임부터 시작 자리(translateY = 8)로 선다 — 제자리 → 아래 → 제자리 튐 0 (#6506)', async () => {
+    releaseMotion?.();
+    releaseMotion = null;
+    releaseMotion = await pinReduceMotion(false);
+
+    const readTranslateY = (): number | null => {
+      const node = screen.queryByTestId('composer-typing-motion', {
+        includeHiddenElements: true,
+      });
+      if (node === null) return null;
+      const motionStyle = flatten(node.props.style);
+      const transforms = motionStyle.transform as {
+        translateY?: number | {_value?: number; __getValue?: () => number};
+      }[];
+      const raw = transforms.find(item => item.translateY !== undefined)?.translateY;
+      if (typeof raw === 'number') return raw;
+      if (typeof raw?.__getValue === 'function') return raw.__getValue();
+      return typeof raw?._value === 'number' ? raw._value : null;
+    };
+
+    const commits: (number | null)[] = [];
+    let screenReady = false;
+    function FirstFrameProbe(): null {
+      // `useLayoutEffect`는 커밋 직후 · `useEffect` 실행 전에 돈다 — 첫 프레임의 실제 `translateY`를 본다.
+      useLayoutEffect(() => {
+        if (!screenReady) return;
+        commits.push(readTranslateY());
+      });
+      return null;
+    }
+
+    const completions: (() => void)[] = [];
+    const realTiming = Animated.timing.bind(Animated);
+    const timing = jest
+      .spyOn(Animated, 'timing')
+      .mockImplementation((value, config) => {
+        const cfg = config as {toValue?: unknown; duration?: unknown};
+        if (cfg.toValue === 0 && cfg.duration === 150) {
+          return {
+            start: (callback?: Animated.EndCallback) => {
+              completions.push(() => {
+                (value as Animated.Value).setValue(0);
+                callback?.({finished: true});
+              });
+            },
+            stop: () => {},
+            reset: () => {},
+          } as unknown as Animated.CompositeAnimation;
+        }
+        return realTiming(value, config);
+      });
+
+    try {
+      const view = render(
+        <>
+          <TypingBar parts={null} scrolledUp />
+          <FirstFrameProbe />
+        </>,
+      );
+      screenReady = true;
+      expect(readTranslateY()).toBeNull();
+
+      // 1) 처음 설 때: `useEffect` 실행 전 첫 프레임부터 시작 자리(8).
+      view.rerender(
+        <>
+          <TypingBar parts={koParts(['김민수'])} scrolledUp />
+          <FirstFrameProbe />
+        </>,
+      );
+      expect(commits[commits.length - 1]).toBe(TYPING_BAND_ENTER_OFFSET);
+      expect(completions).toHaveLength(1);
+
+      // 애니메이션이 끝나 제자리(0)에 앉는다.
+      act(() => {
+        completions.shift()?.();
+      });
+      expect(readTranslateY()).toBe(0);
+
+      // 서 있는 채 사람만 바뀌면 제자리(0) 그대로 유지된다.
+      view.rerender(
+        <>
+          <TypingBar parts={koParts(['김민수', '이하늘'])} scrolledUp />
+          <FirstFrameProbe />
+        </>,
+      );
+      expect(commits[commits.length - 1]).toBe(0);
+      expect(completions).toHaveLength(0);
+
+      // 2) 사라졌다가 다시 설 때: 첫 프레임부터 다시 시작 자리(8) — 0 → 8 → 0 튐 없음.
+      view.rerender(
+        <>
+          <TypingBar parts={null} scrolledUp />
+          <FirstFrameProbe />
+        </>,
+      );
+      expect(commits[commits.length - 1]).toBeNull();
+
+      view.rerender(
+        <>
+          <TypingBar parts={koParts(['박도윤'])} scrolledUp />
+          <FirstFrameProbe />
+        </>,
+      );
+      expect(commits[commits.length - 1]).toBe(TYPING_BAND_ENTER_OFFSET);
+      expect(completions).toHaveLength(1);
+      act(() => {
+        completions.shift()?.();
+      });
+      expect(readTranslateY()).toBe(0);
+      view.unmount();
+
+      // 3) 동작 줄이기 ON: 처음 설 때와 다시 설 때 모두 첫 프레임부터 즉시 0.
+      releaseMotion();
+      releaseMotion = null;
+      releaseMotion = await pinReduceMotion(true);
+      commits.length = 0;
+      screenReady = false;
+      const reduced = render(
+        <>
+          <TypingBar parts={null} scrolledUp />
+          <FirstFrameProbe />
+        </>,
+      );
+      screenReady = true;
+      reduced.rerender(
+        <>
+          <TypingBar parts={koParts(['김민수'])} scrolledUp />
+          <FirstFrameProbe />
+        </>,
+      );
+      expect(commits[commits.length - 1]).toBe(0);
+      reduced.rerender(
+        <>
+          <TypingBar parts={null} scrolledUp />
+          <FirstFrameProbe />
+        </>,
+      );
+      reduced.rerender(
+        <>
+          <TypingBar parts={koParts(['박도윤'])} scrolledUp />
+          <FirstFrameProbe />
+        </>,
+      );
+      expect(commits[commits.length - 1]).toBe(0);
+      expect(completions).toHaveLength(0);
     } finally {
       timing.mockRestore();
     }

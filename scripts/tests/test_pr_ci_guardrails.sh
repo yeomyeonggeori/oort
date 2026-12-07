@@ -192,6 +192,10 @@ node_jobs_compliant() {
   grep -Fxq '        run: npm run test --workspace @momo/core' <<<"$node_core" || return 1
   grep -Fxq '        run: npm --prefix clients/web run typecheck' <<<"$node_web" || return 1
   grep -Fxq '        run: npm --prefix clients/web run test' <<<"$node_web" || return 1
+  grep -Fxq "        if: needs.changes.outputs.theme_bundle == 'true'" <<<"$node_web" || return 1
+  grep -Fxq '        working-directory: clients/web' <<<"$node_web" || return 1
+  grep -Fxq '          ./node_modules/.bin/vite build' <<<"$node_web" || return 1
+  grep -Fxq '          node gates/gate-theme-bundle.mjs' <<<"$node_web" || return 1
   grep -Fxq '        run: npm --prefix clients/mobile run typecheck' <<<"$node_mobile" || return 1
   grep -Fxq '        run: npm --prefix clients/mobile run test' <<<"$node_mobile" || return 1
   return 0
@@ -299,6 +303,7 @@ workflow_compliant() {
   grep -Fq 'incomplete or duplicate changed-files response:' <<<"$changes" || return 1
   grep -Fq '(.filename, (.previous_filename // empty))' <<<"$changes" || return 1
   grep -Fq 'scripts/check_npm_licenses\.mjs$' <<<"$changes" || return 1
+  grep -Fxq '      theme_bundle: ${{ steps.filter.outputs.theme_bundle }}' <<<"$changes" || return 1
   # #4696: topology + repo-state check stay in `alignment` (always on); the six
   # gate-script regression fixtures run in the path-selected `policy` job.
   alignment_job_compliant "$alignment" || return 1
@@ -330,6 +335,9 @@ for required in \
   '      GITLEAKS_RESULT: ${{ needs.gitleaks.result }}' \
   'scripts/check_npm_licenses\.mjs$' \
   'run: npm --prefix clients/web run test' \
+  '      theme_bundle: ${{ steps.filter.outputs.theme_bundle }}' \
+  '          ./node_modules/.bin/vite build' \
+  '          node gates/gate-theme-bundle.mjs' \
   'run: npm --prefix clients/mobile run test' \
   'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' \
   'actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444' \
@@ -575,6 +583,11 @@ mutate_in_job node-core-no-test node_core '        run: npm run test --workspace
 mutate_in_job node-web-no-typecheck node_web '        run: npm --prefix clients/web run typecheck'
 mutate_in_job node-web-no-test node_web '        run: npm --prefix clients/web run test'
 mutate_in_job node-web-no-root-install node_web '        run: npm ci'
+mutate_in_job changes-no-theme-bundle-output changes '      theme_bundle: ${{ steps.filter.outputs.theme_bundle }}'
+mutate_in_job node-web-no-theme-bundle-if node_web "        if: needs.changes.outputs.theme_bundle == 'true'"
+mutate_in_job node-web-no-theme-bundle-cwd node_web '        working-directory: clients/web'
+mutate_in_job node-web-no-theme-bundle-build node_web '          ./node_modules/.bin/vite build'
+mutate_in_job node-web-no-theme-bundle-gate node_web '          node gates/gate-theme-bundle.mjs'
 mutate_in_job node-mobile-no-typecheck node_mobile '        run: npm --prefix clients/mobile run typecheck'
 mutate_in_job node-mobile-no-test node_mobile '        run: npm --prefix clients/mobile run test'
 mutate_in_job node-mobile-no-root-install node_mobile '        run: npm ci'
@@ -702,8 +715,9 @@ assert_filter_fixture() {
   local expected_rust="$4"
   local expected_node="$5"
   local expected_policy="${6:-}"
+  local expected_theme_bundle="${7:-}"
   local fixture_dir="$TMP_DIR/fixture-$name"
-  local key actual expected
+  local key actual expected node_actual theme_actual
 
   mkdir -p "$fixture_dir/runner"
   printf '%s\n' "$metadata_json" > "$fixture_dir/metadata.json"
@@ -725,6 +739,7 @@ assert_filter_fixture() {
     fail "$name classifier fixture exited non-zero"
   fi
 
+  node_actual="$(awk -F= '$1 == "node" { value = $2 } END { print value }' "$fixture_dir/output")"
   for key in rust node; do
     actual="$(awk -F= -v key="$key" '$1 == key { value = $2 } END { print value }' "$fixture_dir/output")"
     case "$key" in
@@ -749,6 +764,20 @@ assert_filter_fixture() {
   fi
   if [ -n "$expected_policy" ] && [ "$actual" != "$expected_policy" ]; then
     fail "$name expected policy=$expected_policy, got $actual"
+  fi
+  # #6529: theme_bundle must always be emitted and stay a subset of node (the check
+  # runs as a conditional step inside node_web, so theme_bundle=true with node=false
+  # would silently skip the check).
+  theme_actual="$(awk -F= '$1 == "theme_bundle" { value = $2 } END { print value }' "$fixture_dir/output")"
+  case "$theme_actual" in
+    true|false) ;;
+    *) fail "$name classifier emitted no theme_bundle lane (got ${theme_actual:-<empty>})" ;;
+  esac
+  if [ "$theme_actual" = true ] && [ "$node_actual" != true ]; then
+    fail "$name selected theme_bundle=true without node=true (node_web would be skipped)"
+  fi
+  if [ -n "$expected_theme_bundle" ] && [ "$theme_actual" != "$expected_theme_bundle" ]; then
+    fail "$name expected theme_bundle=$expected_theme_bundle, got $theme_actual"
   fi
   if grep -Eq '^(contract)=' "$fixture_dir/output"; then
     fail "$name classifier still emitted a contract lane"
@@ -991,6 +1020,75 @@ mutant="$(mutated_classifier policy-lane-unknown-state '/^              echo "po
   || fail "policy-lane-unknown-state"
 expect_filter_red "$mutant" mutant-unknown '{"changed_files":2}' '[[{"filename":"docs/only-one.md","status":"modified"}]]' true true true
 
+# --- #6529 (#6501 follow-up): theme_bundle conditional step in node_web ---
+# Positive controls: core theme engine, web theme runtime/appearance/theme-file-card,
+# gate script, Vite/package config, and pr-ci.yml itself all turn theme_bundle on
+# (and are inside node=true). Negative controls: unrelated web/core/mobile/docs/rust
+# changes stay false so ordinary PRs pay 0 extra seconds.
+assert_theme_bundle_lane() { # <changed path> <node> <theme_bundle>
+  assert_filter_fixture "theme-bundle-$(printf '%s' "$1" | tr -c 'A-Za-z0-9\n' '_')" \
+    '{"changed_files":1}' \
+    "$(one_file_pr "$1")" \
+    any "$2" '' "$3"
+}
+for theme_path in \
+  packages/momo-core/src/design/derive.ts \
+  packages/momo-core/src/design/userThemeDerive.ts \
+  packages/momo-core/src/design/themeCatalog.generated.ts \
+  packages/momo-core/src/design/themeFileVerdict.ts \
+  clients/web/src/design/themes/applyDerived.ts \
+  clients/web/src/design/themes/derivedApplier.ts \
+  clients/web/src/design/theme.ts \
+  clients/web/src/design/themeCache.ts \
+  clients/web/src/design/userThemes.ts \
+  clients/web/src/design/userThemesWrite.ts \
+  clients/web/src/features/settings/AppearanceSection.tsx \
+  clients/web/src/features/settings/appearance/ThemeGallery.tsx \
+  clients/web/src/features/settings/appearance/ThisSettingBody.tsx \
+  clients/web/src/features/settings/shell/ThemePreviewCard.tsx \
+  clients/web/src/features/timeline/ThemeFileCard.tsx \
+  clients/web/src/features/timeline/ThemeFileCardBody.tsx \
+  clients/web/gates/gate-theme-bundle.mjs \
+  clients/web/vite.config.ts \
+  clients/web/package.json \
+  .github/workflows/pr-ci.yml; do
+  assert_theme_bundle_lane "$theme_path" true true
+done
+for non_theme_path in \
+  clients/web/src/App.tsx \
+  clients/web/src/features/chat/ChatShell.tsx \
+  clients/web/src/features/settings/SettingsPage.tsx \
+  clients/web/gates/gate-shell-layout.mjs \
+  packages/momo-core/src/lib/api.ts \
+  clients/mobile/src/App.tsx; do
+  assert_theme_bundle_lane "$non_theme_path" true false
+done
+assert_theme_bundle_lane docs/README.md false false
+assert_theme_bundle_lane server-rust/crates/momo-wire/src/lib.rs false false
+# Rename out of a theme path still triggers theme_bundle=true.
+assert_filter_fixture theme-bundle-rename-source \
+  '{"changed_files":1}' \
+  '[[{"filename":"docs/moved.md","previous_filename":"clients/web/src/features/settings/appearance/ThemeTile.tsx","status":"renamed"}]]' \
+  false true false true
+# Uncertain/fallback paths must turn theme_bundle=true (fail-open to running the check).
+assert_filter_fixture theme-bundle-incomplete-pages \
+  '{"changed_files":2}' \
+  '[[{"filename":"docs/only-one.md","status":"modified"}]]' \
+  true true true true
+
+mutant="$(mutated_classifier theme-bundle-lost-core-design 's#packages/momo-core/src/design/|##')" \
+  || fail "theme-bundle-lost-core-design"
+expect_filter_red "$mutant" mutant-theme-core '{"changed_files":1}' "$(one_file_pr packages/momo-core/src/design/derive.ts)" any true '' true
+mutant="$(mutated_classifier theme-bundle-lost-web-appearance 's#|clients/web/src/features/settings/appearance/##')" \
+  || fail "theme-bundle-lost-web-appearance"
+expect_filter_red "$mutant" mutant-theme-appearance '{"changed_files":1}' "$(one_file_pr clients/web/src/features/settings/appearance/ThemeGallery.tsx)" any true '' true
+mutant="$(mutated_classifier theme-bundle-lost-gate 's#|clients/web/gates/gate-theme-bundle\\\.mjs\$##')" \
+  || fail "theme-bundle-lost-gate"
+expect_filter_red "$mutant" mutant-theme-gate '{"changed_files":1}' "$(one_file_pr clients/web/gates/gate-theme-bundle.mjs)" any true '' true
+mutant="$(mutated_classifier theme-bundle-unknown-state '/^              echo "theme_bundle=true"$/d')" \
+  || fail "theme-bundle-unknown-state"
+expect_filter_red "$mutant" mutant-theme-unknown '{"changed_files":2}' '[[{"filename":"docs/only-one.md","status":"modified"}]]' true true true true
+
 # --- #4728: a big PR must not lose a lane, and a classifier fault is never "no match" ---
 # The old lane lines were `printf '%s\n' "$files" | grep -Eq <pattern> && lane=true`.
 # When grep matched an early line and exited, printf (still writing a list larger than
@@ -1012,19 +1110,20 @@ big_pr_pages() { # <file count> <first path, or "" for a PR that matches no lane
 # A fixture that is too small to fill two pipe buffers could not catch the old form.
 [ "$(big_pr_pages 1000 NOTICE | jq -r '.[][].filename' | wc -c | tr -d ' ')" -gt 131072 ] \
   || fail "the 1,000-file fixture no longer exceeds two pipe buffers"
-assert_big_pr() { # <file count> <first path or ""> <rust> <node> <policy>
+assert_big_pr() { # <file count> <first path or ""> <rust> <node> <policy> [theme_bundle]
   assert_filter_fixture "big-$1-$(printf '%s' "${2:-none}" | tr -c 'A-Za-z0-9\n' '_')" \
-    "{\"changed_files\":$1}" "$(big_pr_pages "$1" "$2")" "$3" "$4" "$5"
+    "{\"changed_files\":$1}" "$(big_pr_pages "$1" "$2")" "$3" "$4" "$5" "${6:-}"
 }
 for big_count in 1000 2999; do
-  # The workflow itself matches all three patterns on the very first line.
-  assert_big_pr "$big_count" .github/workflows/pr-ci.yml true true true
+  # The workflow itself matches all patterns on the very first line.
+  assert_big_pr "$big_count" .github/workflows/pr-ci.yml true true true true
   # One lane per row: the first line matches only that lane (policy always includes rust).
-  assert_big_pr "$big_count" NOTICE true false true
-  assert_big_pr "$big_count" clients/web/src/early.ts false true false
-  assert_big_pr "$big_count" AGENTS.md false false true
+  assert_big_pr "$big_count" NOTICE true false true false
+  assert_big_pr "$big_count" clients/web/src/early.ts false true false false
+  assert_big_pr "$big_count" packages/momo-core/src/design/derive.ts false true false true
+  assert_big_pr "$big_count" AGENTS.md false false true false
   # Control: a big PR that matches nothing stays false, so the classifier is not match-all.
-  assert_big_pr "$big_count" '' false false false
+  assert_big_pr "$big_count" '' false false false false
 done
 
 # Sabotage 1: put ONE lane line back into the old pipe form (echo and printf are both
@@ -1057,6 +1156,8 @@ mutant="$(old_form_lane_mutant old-form-node 2)" || fail "old-form-node"
 expect_lane_lost "$mutant" node 1000 clients/web/src/early.ts false true false
 mutant="$(old_form_lane_mutant old-form-policy 3)" || fail "old-form-policy"
 expect_lane_lost "$mutant" policy 1000 AGENTS.md false false true
+mutant="$(old_form_lane_mutant old-form-theme-bundle 5)" || fail "old-form-theme-bundle"
+expect_lane_lost "$mutant" theme_bundle 1000 packages/momo-core/src/design/derive.ts false true false true
 mutant="$(old_form_lane_mutant old-form-rust-3k 1)" || fail "old-form-rust-3k"
 expect_lane_lost "$mutant" rust 2999 .github/workflows/pr-ci.yml true true true
 
@@ -1083,7 +1184,7 @@ assert_step_fails_on_grep_error() { # <classifier script> <name>
     bash -e "$script" > "$fixture_dir/log" 2>&1; then
     fail "$name: the classifier step succeeded although grep failed"
   fi
-  if grep -Eq '^(rust|node|policy)=' "$fixture_dir/output"; then
+  if grep -Eq '^(rust|node|policy|theme_bundle)=' "$fixture_dir/output"; then
     fail "$name: the classifier wrote lane outputs although grep failed"
   fi
 }

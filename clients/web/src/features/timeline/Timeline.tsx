@@ -99,6 +99,7 @@ import { isSystemLineMessage, startGroupAfterSystemLine } from "./systemLineRows
 import { holdScrollPosition, virtualListHold, type ScrollHold } from "./scrollHold";
 import { PLACED_ATTRIBUTE, revealWhenPlaced, type EntryReveal } from "./entryReveal";
 import { JUMP_LATEST_SHOW_DELAY_MS } from "@/design/motion";
+import { usePrefersReducedMotion } from "@/design/hooks/usePrefersReducedMotion";
 import { chipsFor, type ReactionMap } from "@momo/core/features/timeline/reactions";
 import { isPinned, type PinMap } from "@momo/core/features/timeline/pins";
 import {
@@ -129,6 +130,7 @@ import {
   jumpLatestLabel,
   jumpUnreadAriaLabel,
   jumpUnreadLabel,
+  useUnreadPillPresence,
 } from "./UnreadPill";
 
 // =============================================================================
@@ -940,6 +942,10 @@ export function Timeline({
     return () => window.clearTimeout(timer);
   }, [atBottom]);
 
+  const reducedMotion = usePrefersReducedMotion();
+  const topPill = useUnreadPillPresence(showJumpUnread, unreadJumpCount, reducedMotion, epoch);
+  const bottomPill = useUnreadPillPresence(!atBottom && showJumpLatest, newCount, reducedMotion, epoch);
+
   const onScrollerRef = useCallback((node: HTMLElement | Window | null) => {
     setScrollerEl(node instanceof HTMLElement ? node : null);
   }, []);
@@ -1193,19 +1199,21 @@ export function Timeline({
         }}
       />
       </TimelineTailContext.Provider>
-      {showJumpUnread && (
+      {topPill.mounted && (
         <UnreadPillDock side="top">
           <UnreadPill
             direction="up"
             testId="jump-unread"
-            count={unreadJumpCount}
-            label={jumpUnreadLabel(formatMessage, unreadJumpCount)}
-            accessibleLabel={jumpUnreadAriaLabel(formatMessage, unreadJumpCount)}
+            count={topPill.count}
+            label={jumpUnreadLabel(formatMessage, topPill.count)}
+            accessibleLabel={jumpUnreadAriaLabel(formatMessage, topPill.count)}
+            leaving={topPill.leaving}
+            onExited={topPill.onExited}
             onClick={jumpToUnread}
           />
         </UnreadPillDock>
       )}
-      {!atBottom && showJumpLatest && (
+      {bottomPill.mounted && (
         // 컨트롤은 떠 있고 그 아래 타임라인은 계속 눌린다: 감싼 상자는 클릭을
         // 통과시키고 버튼만 받는다. 그러지 않으면 이 줄이 덮은 폭만큼 마지막
         // 메시지가 눌리지 않는 띠가 된다.
@@ -1213,9 +1221,11 @@ export function Timeline({
           <UnreadPill
             direction="down"
             testId="jump-latest"
-            count={newCount}
-            label={jumpLatestLabel(formatMessage, newCount)}
-            accessibleLabel={jumpLatestAriaLabel(formatMessage, newCount)}
+            count={bottomPill.count}
+            label={jumpLatestLabel(formatMessage, bottomPill.count)}
+            accessibleLabel={jumpLatestAriaLabel(formatMessage, bottomPill.count)}
+            leaving={bottomPill.leaving}
+            onExited={bottomPill.onExited}
             onClick={jumpToLatest}
           />
         </UnreadPillDock>

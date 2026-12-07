@@ -87,7 +87,8 @@ function positive(n: number): number {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 }
 
-function capped(n: number): string {
+/** 칩·수 배지 숫자를 `CHIP_COUNT_CAP`(99)에서 멈춘다(99 넘으면 `99+`). */
+export function formatChipCount(n: number): string {
   return n > CHIP_COUNT_CAP ? `${CHIP_COUNT_CAP}+` : String(n);
 }
 
@@ -97,7 +98,7 @@ export function rowEmphasis(input: RowEmphasisInput): RowEmphasis {
   const mention = positive(input.mentionCount);
   const news = unread > 0 || mention > 0;
   // 멘션이 있으면 칩은 하나, 잉크 `@M` 이다. 안 읽은 수는 굵은 이름과 낭독 라벨이 함께 진다 — 칩 둘을 나란히 세우지 않는다.
-  const glyphs = mention > 0 ? `@${capped(mention)}` : capped(unread);
+  const glyphs = mention > 0 ? `@${formatChipCount(mention)}` : formatChipCount(unread);
   const tone = input.muted
     ? CHIP_TONE.muted
     : mention > 0

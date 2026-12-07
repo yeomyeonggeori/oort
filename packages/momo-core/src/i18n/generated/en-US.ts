@@ -10591,6 +10591,36 @@ export const catalog: MessageCatalog = {
       "value": "Time options"
     }
   ],
+  "common.floatingGallery.formatBarLabel": [
+    {
+      "type": 0,
+      "value": "Selection format bar and tooltip shortcut chips"
+    }
+  ],
+  "common.floatingGallery.formatTriggerLabel": [
+    {
+      "type": 0,
+      "value": "Toolbar formatting button"
+    }
+  ],
+  "common.floatingGallery.pillsLabel": [
+    {
+      "type": 0,
+      "value": "Top and bottom jump pills"
+    }
+  ],
+  "common.floatingGallery.summary": [
+    {
+      "type": 0,
+      "value": "Jump pills and the selection format bar share the translucent pill material and hairline border of the row toolbar, and tooltips can display keyboard shortcut chips next to the label."
+    }
+  ],
+  "common.floatingGallery.title": [
+    {
+      "type": 0,
+      "value": "Floating surfaces (pill · format bar · tooltip shortcut chips)"
+    }
+  ],
   "common.galleryTabs.attention": [
     {
       "type": 0,
@@ -17448,8 +17478,36 @@ export const catalog: MessageCatalog = {
   ],
   "huddleSurface.shortcut.resetNotice": [
     {
-      "type": 0,
-      "value": "Saved shortcuts that overlapped with huddle shortcuts were reset to their defaults."
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "names"
+            },
+            {
+              "type": 0,
+              "value": " was reset to its default because it overlapped a huddle shortcut."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "names"
+            },
+            {
+              "type": 0,
+              "value": " were reset to their defaults because they overlapped a huddle shortcut."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "huddleSurface.sidebar.inCall": [
@@ -20356,6 +20414,270 @@ export const catalog: MessageCatalog = {
       "value": "Checked again, but the signing setting still couldn’t be read."
     }
   ],
+  "myTools.card.cancel": [
+    {
+      "type": 0,
+      "value": "Cancel sign-in"
+    }
+  ],
+  "myTools.card.checkFailed": [
+    {
+      "type": 0,
+      "value": "The official CLI didn't respond, so we couldn't check login status."
+    }
+  ],
+  "myTools.card.disconnect": [
+    {
+      "type": 0,
+      "value": "Disconnect"
+    }
+  ],
+  "myTools.card.disconnectConfirm": [
+    {
+      "type": 0,
+      "value": "Disconnect"
+    }
+  ],
+  "myTools.card.disconnectKeep": [
+    {
+      "type": 0,
+      "value": "Keep connected"
+    }
+  ],
+  "myTools.card.disconnectWarn": [
+    {
+      "type": 0,
+      "value": "This signs out of the official CLI on this Mac. Any terminal sign-in will also be signed out."
+    }
+  ],
+  "myTools.card.dismiss": [
+    {
+      "type": 0,
+      "value": "Close"
+    }
+  ],
+  "myTools.card.hostHead": [
+    {
+      "type": 0,
+      "value": "Work host"
+    }
+  ],
+  "myTools.card.hostRetry": [
+    {
+      "type": 0,
+      "value": "Reload"
+    }
+  ],
+  "myTools.card.login": [
+    {
+      "type": 0,
+      "value": "Sign in"
+    }
+  ],
+  "myTools.card.notInstalled": [
+    {
+      "type": 0,
+      "value": "Not found on this Mac. Install it, then scan again."
+    }
+  ],
+  "myTools.card.open": [
+    {
+      "type": 0,
+      "value": "Open sign-in window"
+    }
+  ],
+  "myTools.card.registerHost": [
+    {
+      "type": 0,
+      "value": "Register this Mac in Settings"
+    }
+  ],
+  "myTools.card.retry": [
+    {
+      "type": 0,
+      "value": "Try again"
+    }
+  ],
+  "myTools.card.webLoginNote": [
+    {
+      "type": 0,
+      "value": "Check login status on your Mac."
+    }
+  ],
+  "myTools.disconnect.failedLogout": [
+    {
+      "type": 0,
+      "value": "Sign-out didn't finish. You're still signed in."
+    }
+  ],
+  "myTools.disconnect.failedSpawn": [
+    {
+      "type": 0,
+      "value": "Couldn't start sign-out from this app."
+    }
+  ],
+  "myTools.disconnect.failedStillLoggedIn": [
+    {
+      "type": 0,
+      "value": "You're still signed in after signing out."
+    }
+  ],
+  "myTools.disconnect.failedTimeout": [
+    {
+      "type": 0,
+      "value": "Sign-out timed out and was stopped."
+    }
+  ],
+  "myTools.disconnect.failedUnknown": [
+    {
+      "type": 0,
+      "value": "Couldn't verify your status after signing out."
+    }
+  ],
+  "myTools.disconnect.signingOut": [
+    {
+      "type": 0,
+      "value": "Signing out."
+    }
+  ],
+  "myTools.disconnect.verifying": [
+    {
+      "type": 0,
+      "value": "Checking that you're signed out."
+    }
+  ],
+  "myTools.header.cardMeaning": [
+    {
+      "type": 0,
+      "value": "Your Claude Code and Codex subscriptions on your Mac, plus your personal API keys. Only for you."
+    }
+  ],
+  "myTools.header.desktopSubtitle": [
+    {
+      "type": 0,
+      "value": "CLI tools on this computer, just for you. For tools with login, each vendor's official CLI handles sign-in."
+    }
+  ],
+  "myTools.header.loginNotStored": [
+    {
+      "type": 0,
+      "value": "oort doesn't see your login details."
+    }
+  ],
+  "myTools.header.title": [
+    {
+      "type": 0,
+      "value": "My tools"
+    }
+  ],
+  "myTools.header.webSubtitle": [
+    {
+      "type": 0,
+      "value": "View your Mac host status and personal agents here. Sign in from the desktop app."
+    }
+  ],
+  "myTools.host.checking": [
+    {
+      "type": 0,
+      "value": "Checking my Mac"
+    }
+  ],
+  "myTools.host.detailOffDesktop": [
+    {
+      "type": 0,
+      "value": "You can't send work to this Mac until it's on."
+    }
+  ],
+  "myTools.host.detailOffWeb": [
+    {
+      "type": 0,
+      "value": "You can't send work until your Mac is on."
+    }
+  ],
+  "myTools.host.detailOnDesktop": [
+    {
+      "type": 0,
+      "value": "You can send work directly to this Mac."
+    }
+  ],
+  "myTools.host.detailOnWeb": [
+    {
+      "type": 0,
+      "value": "Your Mac is on, so you can send work to it."
+    }
+  ],
+  "myTools.host.detailUnknown": [
+    {
+      "type": 0,
+      "value": "Couldn't load the host list from the server."
+    }
+  ],
+  "myTools.host.detailUnregisteredDesktop": [
+    {
+      "type": 0,
+      "value": "Register this Mac as a work host to send work from your phone too."
+    }
+  ],
+  "myTools.host.detailUnregisteredWeb": [
+    {
+      "type": 0,
+      "value": "Register your Mac as a work host in the desktop app to send work to it."
+    }
+  ],
+  "myTools.host.off": [
+    {
+      "type": 0,
+      "value": "My Mac off"
+    }
+  ],
+  "myTools.host.on": [
+    {
+      "type": 0,
+      "value": "My Mac on"
+    }
+  ],
+  "myTools.host.unknown": [
+    {
+      "type": 0,
+      "value": "Couldn't check my Mac"
+    }
+  ],
+  "myTools.host.unregistered": [
+    {
+      "type": 0,
+      "value": "Not registered"
+    }
+  ],
+  "myTools.hub.agentsSubTabsLabel": [
+    {
+      "type": 0,
+      "value": "Agent sections"
+    }
+  ],
+  "myTools.hub.agentsTab": [
+    {
+      "type": 0,
+      "value": "Agents"
+    }
+  ],
+  "myTools.hub.overviewTab": [
+    {
+      "type": 0,
+      "value": "Overview"
+    }
+  ],
+  "myTools.hub.toolsTab": [
+    {
+      "type": 0,
+      "value": "My tools"
+    }
+  ],
+  "myTools.hub.topTabsLabel": [
+    {
+      "type": 0,
+      "value": "AI hub"
+    }
+  ],
   "myTools.installOnly.geminiDetail": [
     {
       "type": 0,
@@ -20390,6 +20712,522 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Check installation status in the desktop app."
+    }
+  ],
+  "myTools.login.checking": [
+    {
+      "type": 0,
+      "value": "Checking your sign-in."
+    }
+  ],
+  "myTools.overview.toolChip": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "myTools.personal.aliasHint": [
+    {
+      "type": 0,
+      "value": "2 to 32 characters using lowercase letters, numbers, _, or -."
+    }
+  ],
+  "myTools.personal.aliasInvalid": [
+    {
+      "type": 0,
+      "value": "Enter 2 to 32 characters using lowercase letters, numbers, _, or -."
+    }
+  ],
+  "myTools.personal.aliasLabel": [
+    {
+      "type": 0,
+      "value": "Alias"
+    }
+  ],
+  "myTools.personal.badge": [
+    {
+      "type": 0,
+      "value": "Personal"
+    }
+  ],
+  "myTools.personal.badgeHint": [
+    {
+      "type": 0,
+      "value": "Only you can call it"
+    }
+  ],
+  "myTools.personal.cancel": [
+    {
+      "type": 0,
+      "value": "Cancel"
+    }
+  ],
+  "myTools.personal.disable": [
+    {
+      "type": 0,
+      "value": "Turn off personal agent"
+    }
+  ],
+  "myTools.personal.disconnectKeepsAgent": [
+    {
+      "type": 0,
+      "value": "Disconnecting keeps your personal agent on. Turn off \"Use as personal agent\" to clear read chats from your list."
+    }
+  ],
+  "myTools.personal.enable": [
+    {
+      "type": 0,
+      "value": "Turn on personal agent"
+    }
+  ],
+  "myTools.personal.enabledHint": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " · Only you can call it"
+    }
+  ],
+  "myTools.personal.errAliasTaken": [
+    {
+      "type": 0,
+      "value": "That alias is already in use. Choose another one."
+    }
+  ],
+  "myTools.personal.errDefault": [
+    {
+      "type": 0,
+      "value": "Couldn't update the personal agent. Try again shortly."
+    }
+  ],
+  "myTools.personal.errExists": [
+    {
+      "type": 0,
+      "value": "This tool already has a personal agent. Refreshing the list."
+    }
+  ],
+  "myTools.personal.errNotFound": [
+    {
+      "type": 0,
+      "value": "Couldn't find that personal agent. Refreshing the list."
+    }
+  ],
+  "myTools.personal.errSuspended": [
+    {
+      "type": 0,
+      "value": "An admin suspended this personal agent. Ask an admin to restore it before turning it back on."
+    }
+  ],
+  "myTools.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't load personal agent status."
+    }
+  ],
+  "myTools.personal.off": [
+    {
+      "type": 0,
+      "value": "Personal agent turned off"
+    }
+  ],
+  "myTools.personal.offlineHint": [
+    {
+      "type": 0,
+      "value": "You're offline, so this can't be changed right now."
+    }
+  ],
+  "myTools.personal.retry": [
+    {
+      "type": 0,
+      "value": "Reload"
+    }
+  ],
+  "myTools.personal.toggleHint": [
+    {
+      "type": 0,
+      "value": "Add an alias so only you can call it with @ in any channel. It only answers while your Mac is on."
+    }
+  ],
+  "myTools.personal.toggleLabel": [
+    {
+      "type": 0,
+      "value": "Use as personal agent"
+    }
+  ],
+  "myTools.personal.toolOffKeepsAgent": [
+    {
+      "type": 0,
+      "value": "Your personal agent stays on even when this tool isn't connected. Turn off \"Use as personal agent\" to clear read chats from your list."
+    }
+  ],
+  "myTools.personal.unavailable": [
+    {
+      "type": 0,
+      "value": "Personal agents can't be turned on for this server yet. This opens once the server is updated."
+    }
+  ],
+  "myTools.personalKey.body": [
+    {
+      "type": 0,
+      "value": "API keys issued to you by an operator. Only your personal agent created with this key can reply, and nobody else can call it."
+    }
+  ],
+  "myTools.personalKey.createAgent": [
+    {
+      "type": 0,
+      "value": "Create agent with this key"
+    }
+  ],
+  "myTools.personalKey.empty": [
+    {
+      "type": 0,
+      "value": "No personal keys received yet. Ask an operator if you need one."
+    }
+  ],
+  "myTools.personalKey.hasAgent": [
+    {
+      "type": 0,
+      "value": "Agent @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " uses this key"
+    }
+  ],
+  "myTools.personalKey.hasAgentUnnamed": [
+    {
+      "type": 0,
+      "value": "Your agent uses this key"
+    }
+  ],
+  "myTools.personalKey.heading": [
+    {
+      "type": 0,
+      "value": "Personal keys received"
+    }
+  ],
+  "myTools.personalKey.issuedOn": [
+    {
+      "type": 0,
+      "value": "Received "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "myTools.personalKey.loadFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't load your personal keys."
+    }
+  ],
+  "myTools.personalKey.notMember": [
+    {
+      "type": 0,
+      "value": "Only active members of this workspace can view personal keys received."
+    }
+  ],
+  "myTools.personalKey.offlineForm": [
+    {
+      "type": 0,
+      "value": "You're offline, so this isn't available right now."
+    }
+  ],
+  "myTools.personalKey.retry": [
+    {
+      "type": 0,
+      "value": "Try again"
+    }
+  ],
+  "myTools.personalKey.revoke": [
+    {
+      "type": 0,
+      "value": "Revoke"
+    }
+  ],
+  "myTools.personalKey.revokedAt": [
+    {
+      "type": 0,
+      "value": "Revoked "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "myTools.personalKey.scope": [
+    {
+      "type": 0,
+      "value": "Only for you"
+    }
+  ],
+  "myTools.personalKey.shortDate": [
+    {
+      "type": 2,
+      "value": "month",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 2,
+      "value": "day",
+      "style": null
+    }
+  ],
+  "myTools.personalKey.statusActive": [
+    {
+      "type": 0,
+      "value": "Active"
+    }
+  ],
+  "myTools.personalKey.statusRevoked": [
+    {
+      "type": 0,
+      "value": "Revoked"
+    }
+  ],
+  "myTools.personalKeyAgent.body": [
+    {
+      "type": 0,
+      "value": "Only you can call this agent. It uses this key to reply, and each person can create one."
+    }
+  ],
+  "myTools.personalKeyAgent.cancel": [
+    {
+      "type": 0,
+      "value": "Cancel"
+    }
+  ],
+  "myTools.personalKeyAgent.created": [
+    {
+      "type": 0,
+      "value": "Created @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ". Add it to a channel to call it there."
+    }
+  ],
+  "myTools.personalKeyAgent.displayName": [
+    {
+      "type": 0,
+      "value": "Display name"
+    }
+  ],
+  "myTools.personalKeyAgent.handle": [
+    {
+      "type": 0,
+      "value": "Handle"
+    }
+  ],
+  "myTools.personalKeyAgent.handleHint": [
+    {
+      "type": 0,
+      "value": "Used for @mentions. 2 to 32 characters using lowercase letters, numbers, hyphens, or underscores."
+    }
+  ],
+  "myTools.personalKeyAgent.handleInvalid": [
+    {
+      "type": 0,
+      "value": "Handle must be 2 to 32 characters using lowercase letters, numbers, hyphens, or underscores."
+    }
+  ],
+  "myTools.personalKeyAgent.model": [
+    {
+      "type": 0,
+      "value": "Model"
+    }
+  ],
+  "myTools.personalKeyAgent.modelAnthropic": [
+    {
+      "type": 0,
+      "value": "e.g. claude-sonnet-5"
+    }
+  ],
+  "myTools.personalKeyAgent.modelHint": [
+    {
+      "type": 0,
+      "value": "Model name offered by this key's AI provider."
+    }
+  ],
+  "myTools.personalKeyAgent.modelOpenai": [
+    {
+      "type": 0,
+      "value": "e.g. gpt-5"
+    }
+  ],
+  "myTools.personalKeyAgent.modelRequired": [
+    {
+      "type": 0,
+      "value": "Enter a model name."
+    }
+  ],
+  "myTools.personalKeyAgent.nameRequired": [
+    {
+      "type": 0,
+      "value": "Enter a display name."
+    }
+  ],
+  "myTools.personalKeyAgent.submit": [
+    {
+      "type": 0,
+      "value": "Create agent"
+    }
+  ],
+  "myTools.personalKeyAgent.submitting": [
+    {
+      "type": 0,
+      "value": "Creating"
+    }
+  ],
+  "myTools.personalKeyAgent.title": [
+    {
+      "type": 0,
+      "value": "Create agent with this key"
+    }
+  ],
+  "myTools.personalKeyError.agentConflict": [
+    {
+      "type": 0,
+      "value": "Couldn't create the agent right now. The handle may already be taken."
+    }
+  ],
+  "myTools.personalKeyError.agentExists": [
+    {
+      "type": 0,
+      "value": "This member already has a personal key agent. A new key will keep using that agent."
+    }
+  ],
+  "myTools.personalKeyError.alreadyAttached": [
+    {
+      "type": 0,
+      "value": "This key is already attached elsewhere. Issue and enter a new key."
+    }
+  ],
+  "myTools.personalKeyError.guestForbidden": [
+    {
+      "type": 0,
+      "value": "Guests can't create agents."
+    }
+  ],
+  "myTools.personalKeyError.invalidIssue": [
+    {
+      "type": 0,
+      "value": "The key or AI provider doesn't match. Check both and paste the key again."
+    }
+  ],
+  "myTools.personalKeyError.network": [
+    {
+      "type": 0,
+      "value": "Check your connection and try again."
+    }
+  ],
+  "myTools.personalKeyError.notConfigured": [
+    {
+      "type": 0,
+      "value": "This server isn't configured to store personal keys. Let the server operator know."
+    }
+  ],
+  "myTools.personalKeyError.notFound": [
+    {
+      "type": 0,
+      "value": "Couldn't find this key. It may already be gone."
+    }
+  ],
+  "myTools.personalKeyError.operatorOnly": [
+    {
+      "type": 0,
+      "value": "Only operators can do this."
+    }
+  ],
+  "myTools.personalKeyError.ownerHasActiveKey": [
+    {
+      "type": 0,
+      "value": "This member already has an active personal key. Revoke it first."
+    }
+  ],
+  "myTools.personalKeyError.requestFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't complete the request. Try again shortly."
+    }
+  ],
+  "myTools.personalKeyError.revoked": [
+    {
+      "type": 0,
+      "value": "You can't create an agent with a revoked key."
+    }
+  ],
+  "myTools.personalKeyRevoke.body": [
+    {
+      "type": 1,
+      "value": "holder"
+    },
+    {
+      "type": 0,
+      "value": "'s agent will stop replying on the next turn and won't fall back to the team key. A revoked key can't be restored and must be issued again."
+    }
+  ],
+  "myTools.personalKeyRevoke.cancel": [
+    {
+      "type": 0,
+      "value": "Cancel"
+    }
+  ],
+  "myTools.personalKeyRevoke.confirm": [
+    {
+      "type": 0,
+      "value": "Revoke key"
+    }
+  ],
+  "myTools.personalKeyRevoke.confirming": [
+    {
+      "type": 0,
+      "value": "Revoking"
+    }
+  ],
+  "myTools.personalKeyRevoke.title": [
+    {
+      "type": 0,
+      "value": "Revoke "
+    },
+    {
+      "type": 1,
+      "value": "holder"
+    },
+    {
+      "type": 0,
+      "value": "'s "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " key?"
     }
   ],
   "myTools.rescan.button": [
@@ -20428,10 +21266,34 @@ export const catalog: MessageCatalog = {
       "value": "Checking"
     }
   ],
+  "myTools.status.connected": [
+    {
+      "type": 0,
+      "value": "Connected"
+    }
+  ],
+  "myTools.status.disconnected": [
+    {
+      "type": 0,
+      "value": "Not connected"
+    }
+  ],
+  "myTools.status.disconnecting": [
+    {
+      "type": 0,
+      "value": "Disconnecting"
+    }
+  ],
   "myTools.status.installed": [
     {
       "type": 0,
       "value": "Installed"
+    }
+  ],
+  "myTools.status.loggingIn": [
+    {
+      "type": 0,
+      "value": "Signing in"
     }
   ],
   "myTools.status.needsCheck": [
@@ -20444,6 +21306,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Not installed"
+    }
+  ],
+  "myTools.status.reauth": [
+    {
+      "type": 0,
+      "value": "Sign in again"
     }
   ],
   "myTools.tool.geminiMark": [
@@ -20468,6 +21336,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Grok Build"
+    }
+  ],
+  "myTools.web.getApp": [
+    {
+      "type": 0,
+      "value": "Get the desktop app"
+    }
+  ],
+  "myTools.web.openApp": [
+    {
+      "type": 0,
+      "value": "Already installed: Open the oort app"
     }
   ],
   "notifications.action.messagePlaceholder": [
@@ -37728,83 +38608,6 @@ export const catalog: MessageCatalog = {
       "value": " min"
     }
   ],
-  "timeline.memberPanel.groupAgents": [
-    {
-      "type": 0,
-      "value": "Agents "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupOffline": [
-    {
-      "type": 0,
-      "value": "Offline "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupOnline": [
-    {
-      "type": 0,
-      "value": "Online "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupOtherAgents": [
-    {
-      "type": 0,
-      "value": "Other agents "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupPeople": [
-    {
-      "type": 0,
-      "value": "Presence unknown "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupSuspended": [
-    {
-      "type": 0,
-      "value": "Access suspended "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupWorking": [
-    {
-      "type": 0,
-      "value": "Working agents "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
   "timeline.memberPanel.headingAgents": [
     {
       "type": 0,
@@ -40230,6 +41033,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " new messages"
+    }
+  ],
+  "timeline.unread.newLabel": [
+    {
+      "type": 0,
+      "value": "New messages"
     }
   ],
   "timeline.workHealth.dwell": [

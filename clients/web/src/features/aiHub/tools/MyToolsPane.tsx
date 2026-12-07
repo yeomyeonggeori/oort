@@ -1,13 +1,13 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
-import { TOOLS_COPY, PERSONAL_HARNESS_WIRE, myHostView } from "@momo/core/features/ai/harnessCard";
+import { TOOLS_KEYS, PERSONAL_HARNESS_WIRE, myHostView } from "@momo/core/features/ai/harnessCard";
 import { MY_TOOLS_RESCAN_KEYS, myToolsScanStatusKey } from "@momo/core/features/ai/localTools";
 import {
   INSTALL_ONLY_TOOL_IDS,
   LOCAL_HARNESS_IDS,
 } from "@momo/core/features/hostedAgents/detect";
-import { AI_HUB_DESKTOP_APP, AI_HUB_ACCOUNTS_COPY } from "@momo/core/features/ai/aiHubModel";
+import { AI_HUB_DESKTOP_APP } from "@momo/core/features/ai/aiHubModel";
 import { useSession } from "@/app/session";
 import { Button } from "@/design/ui/button";
 import { useOffline } from "@/features/common/useOffline";
@@ -75,13 +75,13 @@ export function MyToolsPane({
     <div className="flex min-w-0 flex-col gap-6" data-testid="ai-tools-pane" data-desktop={desktop ? "" : undefined}>
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-3" data-testid="ai-hub-pane-accounts">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h2 className="text-display font-bold text-ink">{TOOLS_COPY.title}</h2>
+          <h2 className="text-display font-bold text-ink">{formatMessage(TOOLS_KEYS.title)}</h2>
           <p className="max-w-2xl break-keep text-body text-ink-muted">
-            {desktop ? TOOLS_COPY.desktopSubtitle : TOOLS_COPY.webSubtitle}
+            {formatMessage(desktop ? TOOLS_KEYS.desktopSubtitle : TOOLS_KEYS.webSubtitle)}
           </p>
           {desktop && (
             <p className="max-w-2xl break-keep text-meta text-ink-muted" data-testid="ai-accounts-login-not-stored">
-              {TOOLS_COPY.loginNotStored}
+              {formatMessage(TOOLS_KEYS.loginNotStored)}
             </p>
           )}
           {desktop && (
@@ -126,18 +126,22 @@ export function MyToolsPane({
         <div className="flex flex-wrap items-center gap-2" data-testid="ai-accounts-web-notice">
           <Button asChild size="sm" className="tap-target">
             <a href={AI_HUB_DESKTOP_APP.downloadUrl} target="_blank" rel="noreferrer" data-testid="ai-accounts-get-app">
-              {AI_HUB_ACCOUNTS_COPY.web.getApp}
+              {formatMessage(TOOLS_KEYS.webGetApp)}
             </a>
           </Button>
           <Button asChild size="sm" variant="ghost" className="tap-target">
             <a href={AI_HUB_DESKTOP_APP.openUrl} data-testid="ai-accounts-open-app">
-              {AI_HUB_ACCOUNTS_COPY.web.openApp}
+              {formatMessage(TOOLS_KEYS.webOpenApp)}
             </a>
           </Button>
         </div>
       )}
 
-      <ul className="flex min-w-0 flex-col gap-3" aria-label={TOOLS_COPY.title} data-testid="tool-cards">
+      <ul
+        className="flex min-w-0 flex-col gap-3"
+        aria-label={formatMessage(TOOLS_KEYS.title)}
+        data-testid="tool-cards"
+      >
         {LOCAL_HARNESS_IDS.map((harness) => {
           const wire = PERSONAL_HARNESS_WIRE[harness];
           const agent =
