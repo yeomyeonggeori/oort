@@ -288,12 +288,22 @@ const SEARCH_COLS: &str = "m.channel_id AS channel_id, \
         - greatest(strpos(lower(m.body), lower($3)) - 80, 1))::int AS match_offset";
 
 /// The membership-scoped FROM/WHERE both variants share.
+///
+/// Empty group DMs (`dm_is_group(c)` with `last_readable_seq = 0`) stay hidden
+/// from non-creators just like lists and `read-state` (ADR-0221 D8), so system
+/// lines (`group_created`, `renamed`) do not surface an invisible room in search.
 const SEARCH_FROM: &str = "FROM message m \
      JOIN membership ms \
        ON ms.workspace_id = m.workspace_id \
       AND ms.channel_id = m.channel_id \
       AND ms.member_id = $2 \
       AND ms.left_at IS NULL \
+     JOIN channel c \
+       ON c.id = m.channel_id \
+      AND c.workspace_id = m.workspace_id \
+     LEFT JOIN channel_seq cs \
+       ON cs.channel_id = c.id \
+      AND cs.workspace_id = c.workspace_id \
      JOIN member caller \
        ON caller.id = ms.member_id \
       AND caller.workspace_id = m.workspace_id \
@@ -302,7 +312,12 @@ const SEARCH_FROM: &str = "FROM message m \
     WHERE m.workspace_id = $1 \
       AND m.deleted_at IS NULL \
       AND m.body IS NOT NULL \
-      AND m.body ILIKE $4";
+      AND m.body ILIKE $4 \
+      AND NOT ( \
+        dm_is_group(c) \
+        AND COALESCE(cs.last_readable_seq, 0) = 0 \
+        AND c.created_by IS DISTINCT FROM $2 \
+      )";
 
 fn decode_hit(row: &sqlx::postgres::PgRow) -> Result<SearchHit, sqlx::Error> {
     Ok(SearchHit {

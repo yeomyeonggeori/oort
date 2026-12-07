@@ -1262,6 +1262,18 @@ fn group_dm_gate_open(value: Option<&str>) -> bool {
     value.is_some_and(|value| value.trim() == "true")
 }
 
+/// ADR-0196 증보 2026-12-02 「끄기와 복구」 (#6504 기1) — read the human topic-read switch
+/// (`MEMORY_TOPIC_READ_ENABLED`). **Off by default**: only an exact `true` opens it (unset, blank,
+/// `True`, `1`, `yes`, or anything else keeps it closed). Off means the four topic-read routes are
+/// not mounted and answer the same 404 as an unknown path. Read once at start-up.
+pub fn memory_topic_read_enabled_from_env() -> bool {
+    memory_topic_read_gate_open(env("MEMORY_TOPIC_READ_ENABLED").as_deref())
+}
+
+fn memory_topic_read_gate_open(value: Option<&str>) -> bool {
+    value.is_some_and(|value| value.trim() == "true")
+}
+
 /// ADR-0193 D6 (#2815) — read the subscription-agent kill switch.
 fn subscription_agents_from_env() -> bool {
     subscription_agents_switch_on(env("MOMO_SUBSCRIPTION_AGENTS_ENABLED").as_deref())
@@ -5891,6 +5903,16 @@ mod tests {
         assert!(group_dm_gate_open(Some(" true ")));
         for closed in ["", "false", "0", "1", "yes", "True", "TRUE", "on"] {
             assert!(!group_dm_gate_open(Some(closed)), "{closed}");
+        }
+    }
+
+    #[test]
+    fn the_memory_topic_read_switch_defaults_closed_and_opens_only_on_exact_true() {
+        assert!(!memory_topic_read_gate_open(None));
+        assert!(memory_topic_read_gate_open(Some("true")));
+        assert!(memory_topic_read_gate_open(Some(" true ")));
+        for closed in ["", "false", "0", "1", "yes", "True", "TRUE", "on"] {
+            assert!(!memory_topic_read_gate_open(Some(closed)), "{closed}");
         }
     }
 }

@@ -2553,6 +2553,15 @@ const CONTRACT_WITHOUT_MOUNT: Drift = &[
             ("PATCH", "/v1/workspaces/{}/dms/{}"),
         ],
     ),
+    (
+        "ADR-0196 증보 기1 memory topic read routes (#6504): mounted only while MEMORY_TOPIC_READ_ENABLED=true (default off)",
+        &[
+            ("GET", "/v1/workspaces/{}/channels/{}/memory/topics"),
+            ("GET", "/v1/workspaces/{}/memory/topics"),
+            ("GET", "/v1/workspaces/{}/memory/topics/{}"),
+            ("GET", "/v1/workspaces/{}/memory/topics/{}/evidence"),
+        ],
+    ),
 ];
 
 /// R3 (b), the contract half. The ADR defines the sweep's universe as `openapi.yaml`'s operations
