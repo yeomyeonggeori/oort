@@ -2923,6 +2923,12 @@ export const catalog: MessageCatalog = {
       "value": "Ir a una sección de apariencia"
     }
   ],
+  "settings.font.defaultBadge": [
+    {
+      "type": 0,
+      "value": "Predeterminada"
+    }
+  ],
   "settings.font.enterByName": [
     {
       "type": 0,
@@ -2933,6 +2939,34 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Instaladas en este dispositivo"
+    }
+  ],
+  "settings.font.groupInstalledCount": [
+    {
+      "type": 0,
+      "value": "Instaladas en este dispositivo · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "settings.font.groupInstalledMac": [
+    {
+      "type": 0,
+      "value": "Instaladas en esta Mac"
+    }
+  ],
+  "settings.font.groupInstalledMacCount": [
+    {
+      "type": 0,
+      "value": "Instaladas en esta Mac · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
     }
   ],
   "settings.font.groupKorean": [
@@ -2953,6 +2987,51 @@ export const catalog: MessageCatalog = {
       "value": "Carga las fuentes instaladas abajo para ver toda la lista de este dispositivo."
     }
   ],
+  "settings.font.listDenied": [
+    {
+      "type": 0,
+      "value": "No hay permiso para ver la lista de fuentes. Permítelo en la configuración del sitio del navegador o escribe el nombre."
+    }
+  ],
+  "settings.font.listEmpty": [
+    {
+      "type": 0,
+      "value": "No se encontraron fuentes para cargar. Escribe el nombre."
+    }
+  ],
+  "settings.font.listError": [
+    {
+      "type": 0,
+      "value": "No se pudo cargar la lista de fuentes. Intenta de nuevo o escribe el nombre."
+    }
+  ],
+  "settings.font.listIdleBrowser": [
+    {
+      "type": 0,
+      "value": "Carga las fuentes de este dispositivo para mostrarlas en la lista de arriba. El navegador puede pedir permiso."
+    }
+  ],
+  "settings.font.listLoading": [
+    {
+      "type": 0,
+      "value": "Cargando fuentes instaladas."
+    }
+  ],
+  "settings.font.listReadyBrowser": [
+    {
+      "type": 0,
+      "value": "Se cargaron "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " fuentes instaladas. Elige de la lista de arriba o escribe un nombre."
+    }
+  ],
   "settings.font.listReadyDesktop": [
     {
       "type": 0,
@@ -2966,6 +3045,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " fuentes instaladas en esta Mac. Elige de la lista o escribe un nombre."
+    }
+  ],
+  "settings.font.listRetry": [
+    {
+      "type": 0,
+      "value": "Reintentar"
+    }
+  ],
+  "settings.font.listUnsupported": [
+    {
+      "type": 0,
+      "value": "Este entorno no permite ver las fuentes instaladas. Escribe el nombre de la fuente."
+    }
+  ],
+  "settings.font.manualGuide": [
+    {
+      "type": 0,
+      "value": "Puedes escribir el nombre de una fuente que no esté en la lista. Si no está instalada en este dispositivo, se muestra la fuente del sistema."
     }
   ],
   "settings.font.missingMonoNotice": [
@@ -3014,6 +3111,12 @@ export const catalog: MessageCatalog = {
       "value": "Lista de fuentes de código"
     }
   ],
+  "settings.font.samplePreview": [
+    {
+      "type": 0,
+      "value": "가나다 Aa 123"
+    }
+  ],
   "settings.font.systemDefault": [
     {
       "type": 0,
@@ -3024,6 +3127,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Fuente monoespaciada del sistema (predeterminada)"
+    }
+  ],
+  "settings.font.systemMonoName": [
+    {
+      "type": 0,
+      "value": "Fuente monoespaciada del sistema"
+    }
+  ],
+  "settings.font.systemName": [
+    {
+      "type": 0,
+      "value": "Fuente del sistema"
     }
   ],
   "settings.myTheme.adjusted": [

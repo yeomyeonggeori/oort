@@ -2786,6 +2786,12 @@ export const catalog: MessageCatalog = {
       "value": "外観設定のセクションへ移動"
     }
   ],
+  "settings.font.defaultBadge": [
+    {
+      "type": 0,
+      "value": "デフォルト"
+    }
+  ],
   "settings.font.enterByName": [
     {
       "type": 0,
@@ -2796,6 +2802,34 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "このデバイスにインストール済み"
+    }
+  ],
+  "settings.font.groupInstalledCount": [
+    {
+      "type": 0,
+      "value": "このデバイスにインストール済み · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "settings.font.groupInstalledMac": [
+    {
+      "type": 0,
+      "value": "このMacにインストール済み"
+    }
+  ],
+  "settings.font.groupInstalledMacCount": [
+    {
+      "type": 0,
+      "value": "このMacにインストール済み · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
     }
   ],
   "settings.font.groupKorean": [
@@ -2816,6 +2850,51 @@ export const catalog: MessageCatalog = {
       "value": "下のボタンでインストール済みフォントを読み込むと、このデバイスの一覧を表示できます。"
     }
   ],
+  "settings.font.listDenied": [
+    {
+      "type": 0,
+      "value": "フォント一覧を見る権限がありません。ブラウザのサイト設定で許可するか、名前を直接入力してください。"
+    }
+  ],
+  "settings.font.listEmpty": [
+    {
+      "type": 0,
+      "value": "読み込めるフォントがありません。名前を直接入力してください。"
+    }
+  ],
+  "settings.font.listError": [
+    {
+      "type": 0,
+      "value": "フォント一覧を読み込めませんでした。もう一度試すか、名前を直接入力してください。"
+    }
+  ],
+  "settings.font.listIdleBrowser": [
+    {
+      "type": 0,
+      "value": "このデバイスのフォント一覧を読み込んで上の一覧に表示します。ブラウザが許可を求める場合があります。"
+    }
+  ],
+  "settings.font.listLoading": [
+    {
+      "type": 0,
+      "value": "インストール済みフォントを読み込んでいます。"
+    }
+  ],
+  "settings.font.listReadyBrowser": [
+    {
+      "type": 0,
+      "value": "インストール済みフォント "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 件を読み込みました。上の一覧から選ぶか、名前で入力できます。"
+    }
+  ],
   "settings.font.listReadyDesktop": [
     {
       "type": 0,
@@ -2829,6 +2908,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 件を読み込みました。上の一覧から選ぶか、名前で入力できます。"
+    }
+  ],
+  "settings.font.listRetry": [
+    {
+      "type": 0,
+      "value": "再試行"
+    }
+  ],
+  "settings.font.listUnsupported": [
+    {
+      "type": 0,
+      "value": "この環境ではインストール済みフォント一覧を取得できません。フォント名を直接入力してください。"
+    }
+  ],
+  "settings.font.manualGuide": [
+    {
+      "type": 0,
+      "value": "一覧にないフォントは名前を直接入力できます。このデバイスにない場合はシステムフォントで表示されます。"
     }
   ],
   "settings.font.missingMonoNotice": [
@@ -2877,6 +2974,12 @@ export const catalog: MessageCatalog = {
       "value": "コードフォント一覧"
     }
   ],
+  "settings.font.samplePreview": [
+    {
+      "type": 0,
+      "value": "가나다 Aa 123"
+    }
+  ],
   "settings.font.systemDefault": [
     {
       "type": 0,
@@ -2887,6 +2990,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "システム等幅フォント (デフォルト)"
+    }
+  ],
+  "settings.font.systemMonoName": [
+    {
+      "type": 0,
+      "value": "システム等幅フォント"
+    }
+  ],
+  "settings.font.systemName": [
+    {
+      "type": 0,
+      "value": "システムフォント"
     }
   ],
   "settings.myTheme.adjusted": [

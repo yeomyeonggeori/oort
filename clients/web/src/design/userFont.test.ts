@@ -212,7 +212,7 @@ describe("missing font fallback & availability (#6603)", () => {
 });
 
 describe("buildFontPickerGroups (#6603)", () => {
-  it("puts Korean fonts first, enables installed ones at the top, disables missing ones, and avoids duplicates", () => {
+  it("puts only installed Korean fonts in the first group, drops uninstalled/Windows-only names, and puts remaining installed fonts below", () => {
     const groups = buildFontPickerGroups({
       kind: "sans",
       installedFamilies: [
@@ -225,15 +225,14 @@ describe("buildFontPickerGroups (#6603)", () => {
       ],
     });
 
-    const installedKorean = groups.korean.filter((item) => item.installed).map((item) => item.name);
-    const missingKorean = groups.korean.filter((item) => !item.installed).map((item) => item.name);
-    expect(installedKorean).toEqual(["Apple SD Gothic Neo", "AppleMyungjo", "나눔바른고딕"]);
-    expect(missingKorean).toContain("Pretendard");
-    expect(missingKorean).toContain("Noto Sans KR");
-    // Installed Korean fonts always precede disabled ones in the first group.
-    const firstDisabledIndex = groups.korean.findIndex((item) => !item.installed);
-    const lastInstalledIndex = groups.korean.map((item) => item.installed).lastIndexOf(true);
-    expect(lastInstalledIndex).toBeLessThan(firstDisabledIndex);
+    expect(groups.korean).toEqual([
+      { name: "Apple SD Gothic Neo", installed: true },
+      { name: "AppleMyungjo", installed: true },
+      { name: "나눔바른고딕", installed: true },
+    ]);
+    // Uninstalled recommendations (including Windows-only Malgun Gothic) are not drawn.
+    expect(groups.korean.some((item) => item.name === "Pretendard")).toBe(false);
+    expect(groups.korean.some((item) => item.name === "Malgun Gothic")).toBe(false);
 
     // Second group has only the remaining installed fonts, sorted, with zero duplicates or hidden fonts.
     expect(groups.installed).toEqual([
@@ -242,13 +241,12 @@ describe("buildFontPickerGroups (#6603)", () => {
     ]);
   });
 
-  it("places Korean monospace candidates first for code fonts and moves installed D2Coding to the top", () => {
+  it("places installed Korean monospace candidates first for code fonts and drops absent candidates", () => {
     const groups = buildFontPickerGroups({
       kind: "mono",
       installedFamilies: ["Menlo", "D2Coding", "SF Mono"],
     });
-    expect(groups.korean[0]).toEqual({ name: "D2Coding", installed: true });
-    expect(groups.korean.slice(1).every((item) => !item.installed)).toBe(true);
+    expect(groups.korean).toEqual([{ name: "D2Coding", installed: true }]);
     expect(groups.installed.map((item) => item.name)).toEqual(["Menlo", "SF Mono"]);
   });
 

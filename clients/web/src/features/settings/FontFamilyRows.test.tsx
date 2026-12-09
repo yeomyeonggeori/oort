@@ -10,13 +10,18 @@ import {
   getAppearance,
   reloadAppearanceForTest,
 } from "@/design/theme";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
+import type { AppLocale } from "@/i18n/localeStore";
 
 const actEnv = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+let korean: AppLocale;
 let root: Root | null = null;
 let hostEl: HTMLElement | null = null;
 
-beforeAll(() => {
+beforeAll(async () => {
   actEnv.IS_REACT_ACT_ENVIRONMENT = true;
+  korean = await koreanLocaleForTest();
 });
 beforeEach(() => {
   localStorage.clear();
@@ -37,7 +42,7 @@ function mount(tree: ReactElement): HTMLElement {
   document.body.append(host);
   hostEl = host;
   root = createRoot(host);
-  act(() => root?.render(tree));
+  act(() => root?.render(<LocaleProvider locale={korean}>{tree}</LocaleProvider>));
   return host;
 }
 
@@ -45,6 +50,13 @@ function byId<T extends HTMLElement>(host: HTMLElement, id: string): T {
   const node = host.querySelector<T>(`[data-testid="${id}"]`);
   expect(node, id).not.toBeNull();
   return node!;
+}
+
+function openManualInput(host: HTMLElement, prefix: "font-sans" | "font-mono"): HTMLInputElement {
+  const existing = host.querySelector<HTMLInputElement>(`[data-testid="${prefix}-input"]`);
+  if (existing) return existing;
+  act(() => byId<HTMLButtonElement>(host, `${prefix}-manual-toggle`).click());
+  return byId<HTMLInputElement>(host, `${prefix}-input`);
 }
 
 function type(input: HTMLInputElement, value: string) {
@@ -62,16 +74,17 @@ function submit(host: HTMLElement, id: string) {
 const stored = () => JSON.parse(localStorage.getItem(APPEARANCE_STORAGE_KEY) ?? "{}") as Record<string, unknown>;
 
 describe("FontFamilyRows: 이름 직접 입력", () => {
-  it("starts on the system fonts: empty fields, reset disabled, no custom variable", () => {
+  it("starts on the system fonts: manual fields collapsed, reset disabled, no custom variable", () => {
     const host = mount(createElement(FontFamilyRows));
-    expect(byId<HTMLInputElement>(host, "font-sans-input").value).toBe("");
+    expect(host.querySelector('[data-testid="font-sans-input"]')).toBeNull();
+    expect(openManualInput(host, "font-sans").value).toBe("");
     expect(byId<HTMLButtonElement>(host, "font-reset").disabled).toBe(true);
     expect(document.documentElement.hasAttribute("data-font-sans")).toBe(false);
   });
 
   it("applies a name, stores it, and falls back through var(--font-sans)", () => {
     const host = mount(createElement(FontFamilyRows));
-    type(byId<HTMLInputElement>(host, "font-sans-input"), "Pretendard");
+    type(openManualInput(host, "font-sans"), "Pretendard");
     submit(host, "font-sans-apply");
     expect(getAppearance().fontSans).toBe("Pretendard");
     expect(stored().fontSans).toBe("Pretendard");
@@ -84,7 +97,7 @@ describe("FontFamilyRows: 이름 직접 입력", () => {
 
   it("keeps the two fields independent", () => {
     const host = mount(createElement(FontFamilyRows));
-    type(byId<HTMLInputElement>(host, "font-mono-input"), "D2Coding");
+    type(openManualInput(host, "font-mono"), "D2Coding");
     submit(host, "font-mono-apply");
     expect(getAppearance().fontMono).toBe("D2Coding");
     expect(getAppearance().fontSans).toBeUndefined();
@@ -95,7 +108,8 @@ describe("FontFamilyRows: 이름 직접 입력", () => {
 
   it("refuses an unsafe name with a sentence and leaves the page untouched", () => {
     const host = mount(createElement(FontFamilyRows));
-    type(byId<HTMLInputElement>(host, "font-sans-input"), 'Evil"; } body { x');
+    const input = openManualInput(host, "font-sans");
+    type(input, 'Evil"; } body { x');
     submit(host, "font-sans-apply");
     expect(byId(host, "font-sans-error").textContent).toContain("글꼴 이름에는");
     expect(byId<HTMLInputElement>(host, "font-sans-input").getAttribute("aria-invalid")).toBe("true");
@@ -105,9 +119,9 @@ describe("FontFamilyRows: 이름 직접 입력", () => {
 
   it("resets both fields to the system fonts", () => {
     const host = mount(createElement(FontFamilyRows));
-    type(byId<HTMLInputElement>(host, "font-sans-input"), "Pretendard");
+    type(openManualInput(host, "font-sans"), "Pretendard");
     submit(host, "font-sans-apply");
-    type(byId<HTMLInputElement>(host, "font-mono-input"), "D2Coding");
+    type(openManualInput(host, "font-mono"), "D2Coding");
     submit(host, "font-mono-apply");
     submit(host, "font-reset");
     expect(byId<HTMLInputElement>(host, "font-sans-input").value).toBe("");
@@ -117,7 +131,7 @@ describe("FontFamilyRows: 이름 직접 입력", () => {
     expect(document.documentElement.hasAttribute("data-font-mono")).toBe(false);
   });
 
-  it("restores a saved name into the field on load (v2 record)", () => {
+  it("restores a saved name not in the list with the manual field already expanded (v2 record)", () => {
     localStorage.setItem(
       APPEARANCE_STORAGE_KEY,
       JSON.stringify({
@@ -168,12 +182,14 @@ describe("FontFamilyRows: 설치된 글꼴 목록", () => {
     expect(byId(host, "font-list").textContent).toContain("이 앱에서는 설치된 글꼴 목록을 볼 수 없어요");
   });
 
-  it("loads families into the datalist and applies a picked candidate", async () => {
+  it("loads families into the picker and datalist and updates the browser hint copy", async () => {
     vi.stubGlobal("queryLocalFonts", async () => [{ family: "Menlo" }, { family: "Pretendard" }, { family: "Menlo" }]);
     const host = mount(createElement(FontFamilyRows));
+    expect(byId(host, "font-list").textContent).toContain("위 목록에 보여 줘요");
     await act(async () => byId<HTMLButtonElement>(host, "font-list-load").click());
     expect(byId(host, "font-list").textContent).toContain("설치된 글꼴 2개를 불러왔어요");
-    const input = byId<HTMLInputElement>(host, "font-sans-input");
+    expect(byId(host, "font-list").textContent).toContain("위 목록에서 고르거나");
+    const input = openManualInput(host, "font-sans");
     const options = [...(document.getElementById(input.getAttribute("list") ?? "")?.querySelectorAll("option") ?? [])];
     expect(options.map((o) => o.value)).toEqual(["Menlo", "Pretendard"]);
     type(input, "Pretendard");
@@ -189,7 +205,7 @@ describe("FontFamilyRows: 설치된 글꼴 목록", () => {
     const host = mount(createElement(FontFamilyRows));
     await act(async () => byId<HTMLButtonElement>(host, "font-list-load").click());
     expect(byId(host, "font-list").textContent).toContain("권한이 없어요");
-    expect(byId<HTMLInputElement>(host, "font-sans-input").disabled).toBe(false);
+    expect(openManualInput(host, "font-sans").disabled).toBe(false);
   });
 
   it("tells an unexpected failure apart from a denial", async () => {

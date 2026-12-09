@@ -68,6 +68,153 @@ function optionDisplay(option: ListboxOption): string {
   return option.hint ? `${option.label} · ${option.hint}` : option.label;
 }
 
+const TABBABLE_SELECTOR = [
+  "a[href]",
+  "area[href]",
+  "button:not([disabled])",
+  "input:not([disabled]):not([type='hidden'])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  "iframe",
+  "audio[controls]",
+  "video[controls]",
+  "[contenteditable]:not([contenteditable='false'])",
+  "[tabindex]",
+].join(",");
+
+/**
+ * 활성 옵션 줄이 스크롤 목록 창 안에 서도록 컨테이너 `scrollTop`을 맞춘다(#6603).
+ * CSS transform scale(팝오버 열림 모션)이 걸려 있어도 오차 없이 계산하고,
+ * 레이아웃이 없는 환경(jsdom)에서는 `scrollIntoView`로 폴백한다.
+ */
+export function scrollOptionIntoContainer(
+  container: HTMLElement | null,
+  option: HTMLElement | null,
+  align: "nearest" | "center" = "nearest"
+): void {
+  if (!container || !option) return;
+  const cRect = container.getBoundingClientRect();
+  const oRect = option.getBoundingClientRect();
+  const viewH = container.clientHeight;
+  if (viewH <= 0 || cRect.height <= 0 || oRect.height <= 0) {
+    option.scrollIntoView?.({ block: align });
+    return;
+  }
+  const scaleY = container.offsetHeight > 0 ? cRect.height / container.offsetHeight : 1;
+  const viewTop = cRect.top + container.clientTop * scaleY;
+  const relTop = (oRect.top - viewTop) / scaleY;
+  const optH = oRect.height / scaleY;
+
+  if (align === "center") {
+    container.scrollTop += relTop - (viewH - optH) / 2;
+    return;
+  }
+  if (relTop < 0) {
+    container.scrollTop += relTop;
+  } else if (relTop + optH > viewH) {
+    container.scrollTop += relTop + optH - viewH;
+  }
+}
+
+/**
+ * 포털 팝오버가 열릴 때는 위치·높이 계산(Floating UI)과 첫 페인트 뒤에 활성 줄을
+ * 목록 창 가운데로 맞추고, 이미 열린 상태에서 화살표 등으로 이동할 때는 즉시 따라간다(#6603).
+ */
+export function useRevealActiveOption(
+  open: boolean,
+  active: number,
+  getOptionEl: (index: number) => HTMLElement | null,
+  containerRef: React.RefObject<HTMLElement | null>
+): void {
+  const wasOpenRef = React.useRef(false);
+
+  React.useEffect(() => {
+    if (!open) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (active < 0) return;
+
+    const justOpened = !wasOpenRef.current;
+    wasOpenRef.current = true;
+    const align: "center" | "nearest" = justOpened ? "center" : "nearest";
+    const reveal = () => scrollOptionIntoContainer(containerRef.current, getOptionEl(active), align);
+
+    reveal();
+    if (!justOpened) return;
+
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      reveal();
+      raf2 = requestAnimationFrame(reveal);
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      if (raf2) cancelAnimationFrame(raf2);
+    };
+    // getOptionEl은 호출 측에서 매 렌더 새로 생길 수 있어 open·active 기준으로만 실행한다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, active]);
+}
+
+function isElementVisibleForTab(el: HTMLElement, hasLayout: boolean): boolean {
+  if (el.hidden || el.closest("[hidden], [inert], [aria-hidden='true']")) return false;
+  if (typeof getComputedStyle === "function") {
+    const style = getComputedStyle(el);
+    if (style.display === "none" || style.visibility === "hidden") return false;
+  }
+  if (hasLayout && el.getClientRects().length === 0) return false;
+  return true;
+}
+
+/**
+ * 포털로 떨어진 팝오버 목록에서 Tab / Shift+Tab을 눌렀을 때, 여는 단추의
+ * 다음(+1) 또는 이전(-1) 탭 가능 요소로 초점을 옮긴다(#6603).
+ */
+export function moveFocusAdjacentTo(
+  trigger: HTMLElement | null,
+  direction: 1 | -1,
+  excludeContainer?: HTMLElement | null
+): boolean {
+  if (!trigger || typeof document === "undefined") return false;
+  const scope = trigger.closest<HTMLElement>('[role="dialog"], [aria-modal="true"]') ?? document.body;
+  if (!scope) return false;
+
+  const hasLayout = trigger.getClientRects().length > 0;
+  const raw = [...scope.querySelectorAll<HTMLElement>(TABBABLE_SELECTOR)];
+
+  // 라디오 그룹(같은 name)은 체크된 항목 하나(없으면 첫 항목)만 탭 정지점이다.
+  const checkedRadios = new Map<string, HTMLInputElement>();
+  const firstRadios = new Map<string, HTMLInputElement>();
+  for (const el of raw) {
+    if (excludeContainer?.contains(el)) continue;
+    if (el instanceof HTMLInputElement && el.type === "radio" && el.name) {
+      if (!isElementVisibleForTab(el, hasLayout)) continue;
+      if (!firstRadios.has(el.name)) firstRadios.set(el.name, el);
+      if (el.checked) checkedRadios.set(el.name, el);
+    }
+  }
+
+  const tabbables = raw.filter((el) => {
+    if (el === trigger) return true;
+    if (excludeContainer?.contains(el)) return false;
+    if (el.tabIndex < 0) return false;
+    if (!isElementVisibleForTab(el, hasLayout)) return false;
+    if (el instanceof HTMLInputElement && el.type === "radio" && el.name) {
+      const targetRadio = checkedRadios.get(el.name) ?? firstRadios.get(el.name);
+      return targetRadio === el;
+    }
+    return true;
+  });
+
+  const index = tabbables.indexOf(trigger);
+  if (index < 0) return false;
+  const target = tabbables[index + direction];
+  if (!target) return false;
+  target.focus();
+  return true;
+}
+
 export type ListboxTriggerProps = Omit<
   React.ButtonHTMLAttributes<HTMLButtonElement>,
   "type" | "role" | "children"
@@ -165,7 +312,10 @@ export function ListboxSelect<V extends string = string>({
   const optionId = (index: number) => `${reactId}-opt-${index}`;
   const [open, setOpen] = React.useState(false);
   const [active, setActive] = React.useState(-1);
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
+  const contentRef = React.useRef<HTMLDivElement>(null);
   const listRef = React.useRef<HTMLDivElement>(null);
+  const suppressCloseAutoFocusRef = React.useRef(false);
   const typeahead = React.useRef({ text: "", at: 0 });
   // `aria-disabled` 는 DOM 에 얹히지만 Radix 트리거는 그걸 모른다 — 열기를 우리가 막는다.
   const softDisabled = rest["aria-disabled"] === true || rest["aria-disabled"] === "true";
@@ -192,6 +342,7 @@ export function ListboxSelect<V extends string = string>({
   // 열릴 때 활성 항목: 고른 항목, 없으면 첫 활성 항목.
   const openList = () => {
     if (locked) return;
+    suppressCloseAutoFocusRef.current = false;
     setActive(selectedIndex >= 0 && enabled(selectedIndex) ? selectedIndex : edge(1));
     setOpen(true);
   };
@@ -201,11 +352,12 @@ export function ListboxSelect<V extends string = string>({
     if (disabled) setOpen(false);
   }, [disabled]);
 
-  React.useEffect(() => {
-    if (!open || active < 0) return;
-    document.getElementById(optionId(active))?.scrollIntoView?.({ block: "nearest" });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, active]);
+  useRevealActiveOption(
+    open,
+    active,
+    (index) => document.getElementById(optionId(index)),
+    contentRef
+  );
 
   const onListKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     switch (event.key) {
@@ -230,10 +382,15 @@ export function ListboxSelect<V extends string = string>({
         event.preventDefault();
         choose(active);
         break;
-      case "Tab":
-        // 목록은 탭 순서 밖이다. 닫고 포커스가 단추로 돌아온 뒤 흐름이 이어진다.
+      case "Tab": {
+        // 포털 목록은 문서 끝에 붙어 탭 순서가 끊긴다. 닫고 여는 단추의 앞/뒤 요소로 직접 옮긴다.
+        event.preventDefault();
+        suppressCloseAutoFocusRef.current = true;
+        const direction: 1 | -1 = event.shiftKey ? -1 : 1;
         setOpen(false);
+        moveFocusAdjacentTo(triggerRef.current, direction, contentRef.current);
         break;
+      }
       default:
         if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
           event.preventDefault();
@@ -268,6 +425,7 @@ export function ListboxSelect<V extends string = string>({
       {anchorRef ? <PopoverAnchor virtualRef={anchorRef} /> : null}
       <PopoverTrigger asChild>
         <ListboxTrigger
+          ref={triggerRef}
           {...rest}
           id={id}
           open={open}
@@ -291,6 +449,7 @@ export function ListboxSelect<V extends string = string>({
         />
       </PopoverTrigger>
       <PopoverContent
+        ref={contentRef}
         side={side}
         align={inline ? "end" : "start"}
         sideOffset={4}
@@ -302,7 +461,13 @@ export function ListboxSelect<V extends string = string>({
         onTouchMove={stopWheelEscape}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
-          listRef.current?.focus();
+          listRef.current?.focus({ preventScroll: true });
+        }}
+        onCloseAutoFocus={(event) => {
+          if (suppressCloseAutoFocusRef.current) {
+            suppressCloseAutoFocusRef.current = false;
+            event.preventDefault();
+          }
         }}
       >
         <div

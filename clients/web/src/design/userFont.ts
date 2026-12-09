@@ -321,15 +321,15 @@ export interface FontPickerOption {
 }
 
 export interface FontPickerGroups {
-  /** 첫 묶음: 한글 글꼴(설치된 항목이 위, 미설치 추천 항목이 아래 비활성). */
+  /** 첫 묶음: 이 기기에 설치된 한글 글꼴(추천 순 + 추가 설치 한글 글꼴). 없는 글꼴은 그리지 않는다. */
   korean: FontPickerOption[];
   /** 둘째 묶음: 이 기기에 설치된 나머지 글꼴(가나다·알파벳순, 첫 묶음과 중복 0). */
   installed: FontPickerOption[];
 }
 
 /**
- * 글꼴 고르개 목록의 두 묶음을 만든다(#6603).
- * - 첫 묶음: 한글 글꼴(설치된 한글 글꼴 먼저, 미설치 추천 한글 글꼴은 `installed: false`로 고를 수 없게 표시).
+ * 글꼴 고르개 목록의 두 묶음을 만든다(#6603, 시안 8 C9 ④).
+ * - 첫 묶음: 이 기기에 설치된 한글 글꼴만 담는다(이 기기에 없는 추천 글꼴은 그리지 않는다).
  * - 둘째 묶음: 이 기기에 설치된 나머지 글꼴(중복 없음).
  */
 export function buildFontPickerGroups(params: {
@@ -351,7 +351,6 @@ export function buildFontPickerGroups(params: {
 
   const koreanSeen = new Set<string>();
   const koreanInstalled: FontPickerOption[] = [];
-  const koreanMissing: FontPickerOption[] = [];
 
   for (const candidate of koreanFontCandidates(kind)) {
     const key = normalizeFontKey(candidate);
@@ -362,16 +361,9 @@ export function buildFontPickerGroups(params: {
       const matched = installedByKey.get(key);
       if (matched !== undefined) {
         koreanInstalled.push({ name: matched, installed: true });
-      } else {
-        koreanMissing.push({ name: candidate, installed: false });
       }
-    } else {
-      const status = probe(candidate);
-      if (status === "installed") {
-        koreanInstalled.push({ name: candidate, installed: true });
-      } else {
-        koreanMissing.push({ name: candidate, installed: false });
-      }
+    } else if (probe(candidate) === "installed") {
+      koreanInstalled.push({ name: candidate, installed: true });
     }
   }
 
@@ -403,7 +395,7 @@ export function buildFontPickerGroups(params: {
   }
 
   return {
-    korean: [...koreanInstalled, ...koreanMissing],
+    korean: koreanInstalled,
     installed: restInstalled,
   };
 }

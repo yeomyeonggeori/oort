@@ -225,8 +225,8 @@ export const APPEARANCE_LAYOUT: readonly AppearanceCard[] = [
   {
     card: "font",
     rows: [
-      { item: "fontSans", anchor: "font-sans-input" },
-      { item: "fontMono", anchor: "font-mono-input" },
+      { item: "fontSans", anchor: "font-sans-picker" },
+      { item: "fontMono", anchor: "font-mono-picker" },
       { aid: "load-list", anchor: "font-list" },
       { aid: "preview", anchor: "font-preview-row" },
       { aid: "reset", anchor: "font-reset-row" },

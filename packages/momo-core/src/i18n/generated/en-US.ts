@@ -31332,6 +31332,12 @@ export const catalog: MessageCatalog = {
       "value": "Window hidden"
     }
   ],
+  "settings.font.defaultBadge": [
+    {
+      "type": 0,
+      "value": "Default"
+    }
+  ],
   "settings.font.enterByName": [
     {
       "type": 0,
@@ -31342,6 +31348,34 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Installed on this device"
+    }
+  ],
+  "settings.font.groupInstalledCount": [
+    {
+      "type": 0,
+      "value": "Installed on this device · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "settings.font.groupInstalledMac": [
+    {
+      "type": 0,
+      "value": "Installed on this Mac"
+    }
+  ],
+  "settings.font.groupInstalledMacCount": [
+    {
+      "type": 0,
+      "value": "Installed on this Mac · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
     }
   ],
   "settings.font.groupKorean": [
@@ -31362,6 +31396,51 @@ export const catalog: MessageCatalog = {
       "value": "Load installed fonts below to see every font on this device."
     }
   ],
+  "settings.font.listDenied": [
+    {
+      "type": 0,
+      "value": "Permission to view installed fonts was denied. Allow access in your browser's site settings or enter a font name directly."
+    }
+  ],
+  "settings.font.listEmpty": [
+    {
+      "type": 0,
+      "value": "No installed fonts were found. Enter a font name directly."
+    }
+  ],
+  "settings.font.listError": [
+    {
+      "type": 0,
+      "value": "Couldn't load the font list. Try again or enter a font name directly."
+    }
+  ],
+  "settings.font.listIdleBrowser": [
+    {
+      "type": 0,
+      "value": "Load fonts installed on this device to show them in the list above. Your browser may ask for permission."
+    }
+  ],
+  "settings.font.listLoading": [
+    {
+      "type": 0,
+      "value": "Loading installed fonts."
+    }
+  ],
+  "settings.font.listReadyBrowser": [
+    {
+      "type": 0,
+      "value": "Loaded "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " installed fonts. Pick from the list above or enter a name."
+    }
+  ],
   "settings.font.listReadyDesktop": [
     {
       "type": 0,
@@ -31375,6 +31454,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " fonts installed on this Mac. Pick from the list above or enter a name."
+    }
+  ],
+  "settings.font.listRetry": [
+    {
+      "type": 0,
+      "value": "Try again"
+    }
+  ],
+  "settings.font.listUnsupported": [
+    {
+      "type": 0,
+      "value": "This browser doesn't support reading installed fonts. Enter a font name directly."
+    }
+  ],
+  "settings.font.manualGuide": [
+    {
+      "type": 0,
+      "value": "You can enter a font name not in the list. If it isn't installed on this device, the system font is shown instead."
     }
   ],
   "settings.font.missingMonoNotice": [
@@ -31423,6 +31520,12 @@ export const catalog: MessageCatalog = {
       "value": "Code font list"
     }
   ],
+  "settings.font.samplePreview": [
+    {
+      "type": 0,
+      "value": "가나다 Aa 123"
+    }
+  ],
   "settings.font.systemDefault": [
     {
       "type": 0,
@@ -31433,6 +31536,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "System monospace font (default)"
+    }
+  ],
+  "settings.font.systemMonoName": [
+    {
+      "type": 0,
+      "value": "System monospace font"
+    }
+  ],
+  "settings.font.systemName": [
+    {
+      "type": 0,
+      "value": "System font"
     }
   ],
   "settings.invite.guestInvitesPaused": [

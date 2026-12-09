@@ -11,13 +11,17 @@ import { browserLaunchBlocked } from "@/testing/agentSandbox";
 /**
  * 글꼴 고르기(시안 8 C9 ④, #6603)의 실제 컴포넌트 Chromium 시험.
  *
- * 실제 `FontFamilyRows` · `FontPicker` · `SettingsSection`과 출하 `tokens.css`를
+ * 실제 `FontFamilyRows` · `FontPicker` · `ListboxSelect` · `SettingsSection`과 출하 `tokens.css`를
  * Chromium에 올려 다음을 실측한다:
- * 1. 밝게 · 어둡게에서 목록 열림(한글 첫 묶음 · 설치됨 위 · 미설치 비활성 · 설치 글꼴 아래),
- *    계산된 높이 · 안쪽 여백 · 글자 굵기 · 가로 넘침 0건 · 바깥 네트워크 요청 0건.
- * 2. 저장된 글꼴 이름이 이 기기에 없을 때 `getComputedStyle(document.body).fontFamily`가
- *    시스템 서체(`--font-sans`)로 그려지고 1줄 알림(`font-sans-missing`)이 서는지.
- * 3. 키보드만(ArrowDown · 글자 키 · Enter · Esc)으로 목록을 열어 고르고 닫을 수 있는지.
+ * 1. 밝게 · 어둡게에서 시안 치수(줄 높이 36 · 묶음 머리 12/18 굵기 600 · 왼쪽 체크 자리 ·
+ *    가로 넘침 0 · 바깥 네트워크 요청 0건).
+ * 2. [Blocker 회귀] 긴 목록(220줄)의 끝 쪽 줄을 고른 뒤 마우스 · 키보드로 다시 열었을 때
+ *    활성 줄의 윗변 · 아랫변이 목록 창 안에 서는지(`FontPicker` + 공용 `ListboxSelect`).
+ * 3. [High 회귀] 줄마다 그 글꼴로 견본(「가나다 Aa 123」)이 그려지고, 화면 밖 줄은 지연 적용되며,
+ *    견본 적용 전후 줄 높이 · 폭이 0px 변하는지.
+ * 4. 열린 목록에서 Tab은 닫고 여는 단추 다음 초점 대상으로, Shift+Tab은 앞 초점 대상으로 가는지.
+ * 5. 저장된 글꼴 이름이 이 기기에 없을 때 시스템 서체로 그려지고 1줄 알림과 목록 안
+ *    「이 기기에 없음」 한 줄(opacity 1, 글 색 흐림)이 서는지.
  */
 
 const require_ = createRequire(import.meta.url);
@@ -80,10 +84,13 @@ function quotedClassTokens(source: string, fileName = "source.tsx"): string[] {
 }
 
 const HARNESS_ENTRY = `
+import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { createAppLocale } from "@/i18n/localeStore";
 import { initTheme } from "@/design/theme";
+import { Button } from "@/design/ui/button";
+import { ListboxSelect } from "@/design/ui/listbox-select";
 import { FontFamilyRows } from "./FontFamilyRows";
 import { SettingsSection } from "./shell/SettingsSection";
 
@@ -91,6 +98,45 @@ declare global {
   interface Window {
     __fontHarnessReady?: boolean;
   }
+}
+
+const LONG_LISTBOX_OPTIONS = Array.from({ length: 220 }, (_, i) => ({
+  value: \`item-\${String(i + 1).padStart(3, "0")}\`,
+  label: \`Choice \${String(i + 1).padStart(3, "0")}\`,
+}));
+
+function HarnessApp() {
+  const [sharedVal, setSharedVal] = useState("item-215");
+  return (
+    <div className="mx-auto max-w-pane-lg p-6 flex flex-col gap-4">
+      <div className="flex items-center gap-2">
+        <Button type="button" variant="secondary" size="sm" data-testid="before-picker-btn">
+          이전 단추
+        </Button>
+      </div>
+      <SettingsSection id="font-section" title="글꼴" description="이 기기에 설치된 글꼴을 고르거나 이름으로 적어요.">
+        <FontFamilyRows />
+      </SettingsSection>
+      <div className="flex items-center gap-2">
+        <Button type="button" variant="secondary" size="sm" data-testid="shared-before-btn">
+          공용 앞 단추
+        </Button>
+        <div className="w-pane">
+          <ListboxSelect
+            aria-label="긴 공용 선택"
+            value={sharedVal}
+            placeholder="고르세요"
+            options={LONG_LISTBOX_OPTIONS}
+            onValueChange={setSharedVal}
+            data-testid="shared-long-listbox"
+          />
+        </div>
+        <Button type="button" variant="secondary" size="sm" data-testid="shared-after-btn">
+          공용 뒤 단추
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 async function boot() {
@@ -106,11 +152,7 @@ async function boot() {
   const rootEl = document.getElementById("root")!;
   createRoot(rootEl).render(
     <LocaleProvider locale={locale}>
-      <div className="mx-auto max-w-pane-lg p-6">
-        <SettingsSection id="font-section" title="글꼴" description="이 기기에 설치된 글꼴을 고르거나 이름으로 적어요.">
-          <FontFamilyRows />
-        </SettingsSection>
-      </div>
+      <HarnessApp />
     </LocaleProvider>
   );
   window.__fontHarnessReady = true;
@@ -249,11 +291,19 @@ async function openHarness(
   return { page, requests, errors, close: () => context.close() };
 }
 
+function makeLongFamilies(): string[] {
+  const list = ["Apple SD Gothic Neo", "Arial", "Menlo"];
+  for (let i = 1; i <= 220; i += 1) {
+    list.push(`Sample Font ${String(i).padStart(3, "0")}`);
+  }
+  return list;
+}
+
 describe.skipIf(missing !== null)("FontPicker browser measurement (#6603)", () => {
-  it("renders open grouped picker, measures geometry, navigates by keyboard, and makes zero requests in light and dark", async () => {
+  it("matches spec 8 C9 ④ geometry, renders per-row samples lazily with 0px shift, and makes zero requests in light and dark", async () => {
     for (const scheme of ["light", "dark"] as const) {
       const { page, requests, errors, close } = await openHarness(scheme, {
-        families: ["Apple SD Gothic Neo", "Arial", "Menlo"],
+        families: makeLongFamilies(),
       });
       try {
         await page.locator('[data-testid="font-list-load"]').click();
@@ -263,45 +313,62 @@ describe.skipIf(missing !== null)("FontPicker browser measurement (#6603)", () =
 
         const listbox = page.locator('[data-testid="font-sans-listbox"]');
         await listbox.waitFor({ state: "visible" });
+        // Allow IntersectionObserver & layout frames to settle.
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
         const metrics = await page.evaluate(() => {
           const trig = document.querySelector<HTMLElement>('[data-testid="font-sans-picker"]')!;
           const box = document.querySelector<HTMLElement>('[data-testid="font-sans-listbox"]')!;
           const korean = document.querySelector<HTMLElement>('[data-testid="font-sans-group-korean"]')!;
+          const installed = document.querySelector<HTMLElement>('[data-testid="font-sans-group-installed"]')!;
           const heading = korean.firstElementChild as HTMLElement;
-          const firstOpt = korean.querySelector<HTMLElement>('[role="option"]')!;
-          const trigStyle = getComputedStyle(trig);
+          const sysOpt = korean.querySelector<HTMLElement>('[role="option"][data-value=""]')!;
+          const sampleOpt = korean.querySelector<HTMLElement>('[role="option"][data-value="Apple SD Gothic Neo"]')!;
+          const sampleEl = sampleOpt.querySelector<HTMLElement>("[data-font-sample]")!;
+          const farSampleEl = installed.querySelector<HTMLElement>('[data-font-sample="Sample Font 215"]')!;
           const headStyle = getComputedStyle(heading);
-          const optStyle = getComputedStyle(firstOpt);
+          const optRectBefore = sampleOpt.getBoundingClientRect();
+          const sampleStyle = getComputedStyle(sampleEl);
+          // Compare row dimensions against an option with system font only (no custom font-family applied).
+          const farOpt = farSampleEl.closest<HTMLElement>('[role="option"]')!;
+          const farRect = farOpt.getBoundingClientRect();
           return {
             overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
             triggerHeight: trig.getBoundingClientRect().height,
-            triggerPaddingLeft: trigStyle.paddingLeft,
-            triggerPaddingRight: trigStyle.paddingRight,
+            headingFontSize: headStyle.fontSize,
+            headingLineHeight: headStyle.lineHeight,
             headingFontWeight: headStyle.fontWeight,
-            optionHeight: firstOpt.getBoundingClientRect().height,
-            optionPaddingLeft: optStyle.paddingLeft,
+            installedHeadingText: installed.firstElementChild?.textContent ?? "",
+            sysOptionHeight: sysOpt.getBoundingClientRect().height,
+            sampleOptionHeight: optRectBefore.height,
+            sampleOptionWidth: optRectBefore.width,
+            farOptionHeight: farRect.height,
+            farOptionWidth: farRect.width,
+            sampleFontFamily: sampleStyle.fontFamily,
+            sampleApplied: sampleEl.getAttribute("data-font-sample-applied"),
+            farSampleApplied: farSampleEl.getAttribute("data-font-sample-applied"),
             listboxHeight: box.getBoundingClientRect().height,
           };
         });
 
         expect(metrics.overflowX).toBe(0);
         expect(metrics.triggerHeight).toBeGreaterThanOrEqual(34);
-        expect(metrics.optionHeight).toBeGreaterThanOrEqual(30);
+        // Spec 8 C9 ④: row height 36px, heading 12/18 weight 600, installed group has count.
+        expect(metrics.sysOptionHeight).toBeGreaterThanOrEqual(35);
+        expect(metrics.sysOptionHeight).toBeLessThanOrEqual(37);
+        expect(metrics.sampleOptionHeight).toBeGreaterThanOrEqual(35);
+        expect(metrics.sampleOptionHeight).toBeLessThanOrEqual(37);
+        expect(metrics.sampleOptionHeight - metrics.farOptionHeight).toBe(0);
+        expect(metrics.sampleOptionWidth - metrics.farOptionWidth).toBe(0);
+        expect(metrics.headingFontSize).toBe("12px");
+        expect(metrics.headingLineHeight).toBe("18px");
         expect(Number(metrics.headingFontWeight)).toBeGreaterThanOrEqual(600);
+        expect(metrics.installedHeadingText).toContain("· 222");
+        // Visible row sample applied with its own font; off-screen far row deferred.
+        expect(metrics.sampleApplied).toBe("true");
+        expect(metrics.sampleFontFamily).toContain("Apple SD Gothic Neo");
+        expect(metrics.farSampleApplied).toBeNull();
 
-        // Keyboard: type "m" -> Enter chooses "Menlo"
-        await page.keyboard.press("m");
-        await page.keyboard.press("Enter");
-        await listbox.waitFor({ state: "hidden" });
-        expect(await trigger.getAttribute("data-value")).toBe("Menlo");
-
-        // Reopen and close with Esc without changing value
-        await page.keyboard.press("ArrowDown");
-        await listbox.waitFor({ state: "visible" });
-        await page.keyboard.press("Escape");
-        await listbox.waitFor({ state: "hidden" });
-        expect(await trigger.getAttribute("data-value")).toBe("Menlo");
         expect(requests).toEqual([]);
         expect(errors).toEqual([]);
       } finally {
@@ -310,7 +377,137 @@ describe.skipIf(missing !== null)("FontPicker browser measurement (#6603)", () =
     }
   }, 30_000);
 
-  it("draws system font and shows a one-line notice when the saved font is absent in both light and dark", async () => {
+  it("reveals an active option near the end of a 220-row list inside the scroll viewport on mouse and keyboard reopen (#6603 Blocker)", async () => {
+    const { page, requests, errors, close } = await openHarness("light", {
+      families: makeLongFamilies(),
+      savedFontSans: "Sample Font 215",
+    });
+    try {
+      await page.locator('[data-testid="font-list-load"]').click();
+      const trigger = page.locator('[data-testid="font-sans-picker"]');
+      const listbox = page.locator('[data-testid="font-sans-listbox"]');
+
+      const assertActiveInsideViewport = async (listSelector: string) => {
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        const pos = await page.evaluate((sel) => {
+          const box = document.querySelector<HTMLElement>(sel)!;
+          const scroller = box.parentElement!;
+          const activeId = box.getAttribute("aria-activedescendant");
+          const activeEl = activeId ? document.getElementById(activeId) : null;
+          if (!activeEl) return null;
+          const cRect = scroller.getBoundingClientRect();
+          const viewTop = cRect.top + scroller.clientTop;
+          const viewBottom = viewTop + scroller.clientHeight;
+          const oRect = activeEl.getBoundingClientRect();
+          return {
+            activeValue: activeEl.getAttribute("data-value"),
+            scrollTop: scroller.scrollTop,
+            top: oRect.top,
+            bottom: oRect.bottom,
+            viewTop,
+            viewBottom,
+          };
+        }, listSelector);
+        expect(pos).not.toBeNull();
+        expect(pos!.scrollTop).toBeGreaterThan(0);
+        expect(pos!.top).toBeGreaterThanOrEqual(pos!.viewTop - 1);
+        expect(pos!.bottom).toBeLessThanOrEqual(pos!.viewBottom + 1);
+        return pos!;
+      };
+
+      // 1) Mouse reopen on FontPicker
+      await trigger.click();
+      await listbox.waitFor({ state: "visible" });
+      const mousePos = await assertActiveInsideViewport('[data-testid="font-sans-listbox"]');
+      expect(mousePos.activeValue).toBe("Sample Font 215");
+      await page.keyboard.press("Escape");
+      await listbox.waitFor({ state: "hidden" });
+
+      // 2) Keyboard reopen on FontPicker
+      await trigger.focus();
+      await page.keyboard.press("ArrowDown");
+      await listbox.waitFor({ state: "visible" });
+      const keyPos = await assertActiveInsideViewport('[data-testid="font-sans-listbox"]');
+      expect(keyPos.activeValue).toBe("Sample Font 215");
+      await page.keyboard.press("Escape");
+      await listbox.waitFor({ state: "hidden" });
+
+      // 3) Shared ListboxSelect mouse & keyboard reopen on a 220-row list
+      const sharedTrigger = page.locator('[data-testid="shared-long-listbox"]');
+      await sharedTrigger.click();
+      await page.locator('[role="listbox"]').waitFor({ state: "visible" });
+      const sharedMouse = await assertActiveInsideViewport('[role="listbox"]');
+      expect(sharedMouse.activeValue).toBe("item-215");
+      await page.keyboard.press("Escape");
+      await page.locator('[role="listbox"]').waitFor({ state: "hidden" });
+
+      await sharedTrigger.focus();
+      await page.keyboard.press("ArrowDown");
+      await page.locator('[role="listbox"]').waitFor({ state: "visible" });
+      const sharedKey = await assertActiveInsideViewport('[role="listbox"]');
+      expect(sharedKey.activeValue).toBe("item-215");
+      await page.keyboard.press("Escape");
+
+      expect(requests).toEqual([]);
+      expect(errors).toEqual([]);
+    } finally {
+      await close();
+    }
+  }, 30_000);
+
+  it("moves focus to the next control on Tab and previous control on Shift+Tab instead of dropping to body", async () => {
+    const { page, requests, errors, close } = await openHarness("light", {
+      families: ["Apple SD Gothic Neo", "Arial", "Menlo"],
+    });
+    try {
+      await page.locator('[data-testid="font-list-load"]').click();
+      const trigger = page.locator('[data-testid="font-sans-picker"]');
+      const listbox = page.locator('[data-testid="font-sans-listbox"]');
+
+      // Tab from open FontPicker -> closes and lands on font-sans-manual-toggle
+      await trigger.click();
+      await listbox.waitFor({ state: "visible" });
+      await page.keyboard.press("Tab");
+      await listbox.waitFor({ state: "hidden" });
+      expect(await page.evaluate(() => document.activeElement?.getAttribute("data-testid"))).toBe(
+        "font-sans-manual-toggle"
+      );
+
+      // Shift+Tab from open FontPicker -> closes and lands on before-picker-btn
+      await trigger.click();
+      await listbox.waitFor({ state: "visible" });
+      await page.keyboard.press("Shift+Tab");
+      await listbox.waitFor({ state: "hidden" });
+      expect(await page.evaluate(() => document.activeElement?.getAttribute("data-testid"))).toBe(
+        "before-picker-btn"
+      );
+
+      // Same contract on shared ListboxSelect
+      const sharedTrigger = page.locator('[data-testid="shared-long-listbox"]');
+      await sharedTrigger.click();
+      await page.locator('[role="listbox"]').waitFor({ state: "visible" });
+      await page.keyboard.press("Tab");
+      await page.locator('[role="listbox"]').waitFor({ state: "hidden" });
+      expect(await page.evaluate(() => document.activeElement?.getAttribute("data-testid"))).toBe(
+        "shared-after-btn"
+      );
+
+      await sharedTrigger.click();
+      await page.locator('[role="listbox"]').waitFor({ state: "visible" });
+      await page.keyboard.press("Shift+Tab");
+      await page.locator('[role="listbox"]').waitFor({ state: "hidden" });
+      expect(await page.evaluate(() => document.activeElement?.getAttribute("data-testid"))).toBe(
+        "shared-before-btn"
+      );
+
+      expect(requests).toEqual([]);
+      expect(errors).toEqual([]);
+    } finally {
+      await close();
+    }
+  }, 30_000);
+
+  it("draws system font, shows a one-line notice, and renders a single non-translucent missing row in both light and dark", async () => {
     for (const scheme of ["light", "dark"] as const) {
       const { page, requests, errors, close } = await openHarness(scheme, {
         savedFontSans: "NoSuchFontOnThisMachineXYZ",
@@ -318,21 +515,33 @@ describe.skipIf(missing !== null)("FontPicker browser measurement (#6603)", () =
       try {
         const notice = page.locator('[data-testid="font-sans-missing"]');
         await notice.waitFor({ state: "visible" });
+        await page.locator('[data-testid="font-sans-picker"]').click();
+        await page.locator('[data-testid="font-sans-listbox"]').waitFor({ state: "visible" });
+
         const result = await page.evaluate(() => {
           const root = document.documentElement;
           const bodyFont = getComputedStyle(document.body).fontFamily;
           const noticeEl = document.querySelector<HTMLElement>('[data-testid="font-sans-missing"]')!;
+          const missingRows = [
+            ...document.querySelectorAll<HTMLElement>(
+              '[data-testid="font-sans-listbox"] [role="option"][aria-disabled="true"]'
+            ),
+          ];
           return {
             hasDataFontSans: root.hasAttribute("data-font-sans"),
             bodyFont,
             noticeText: noticeEl.textContent ?? "",
             noticeHeight: noticeEl.getBoundingClientRect().height,
+            missingRowCount: missingRows.length,
+            missingRowOpacity: missingRows[0] ? getComputedStyle(missingRows[0]).opacity : null,
           };
         });
         expect(result.hasDataFontSans).toBe(false);
         expect(result.bodyFont).not.toContain("NoSuchFontOnThisMachineXYZ");
         expect(result.noticeText).toContain("NoSuchFontOnThisMachineXYZ");
         expect(result.noticeHeight).toBeGreaterThan(0);
+        expect(result.missingRowCount).toBe(1);
+        expect(result.missingRowOpacity).toBe("1");
         expect(requests).toEqual([]);
         expect(errors).toEqual([]);
       } finally {

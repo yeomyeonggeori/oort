@@ -2810,6 +2810,12 @@ export const catalog: MessageCatalog = {
       "value": "跳至外觀設定分組"
     }
   ],
+  "settings.font.defaultBadge": [
+    {
+      "type": 0,
+      "value": "預設"
+    }
+  ],
   "settings.font.enterByName": [
     {
       "type": 0,
@@ -2820,6 +2826,34 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "此裝置已安裝的字體"
+    }
+  ],
+  "settings.font.groupInstalledCount": [
+    {
+      "type": 0,
+      "value": "此裝置已安裝的字體 · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "settings.font.groupInstalledMac": [
+    {
+      "type": 0,
+      "value": "這部 Mac 已安裝的字體"
+    }
+  ],
+  "settings.font.groupInstalledMacCount": [
+    {
+      "type": 0,
+      "value": "這部 Mac 已安裝的字體 · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
     }
   ],
   "settings.font.groupKorean": [
@@ -2840,6 +2874,51 @@ export const catalog: MessageCatalog = {
       "value": "在下方載入已安裝的字體後，即可查看此裝置上的全部字體。"
     }
   ],
+  "settings.font.listDenied": [
+    {
+      "type": 0,
+      "value": "沒有檢視已安裝字體清單的權限。請在瀏覽器的網站設定中允許，或直接輸入字體名稱。"
+    }
+  ],
+  "settings.font.listEmpty": [
+    {
+      "type": 0,
+      "value": "找不到可載入的字體。請直接輸入名稱。"
+    }
+  ],
+  "settings.font.listError": [
+    {
+      "type": 0,
+      "value": "無法載入字體清單。請重試或直接輸入字體名稱。"
+    }
+  ],
+  "settings.font.listIdleBrowser": [
+    {
+      "type": 0,
+      "value": "載入此裝置已安裝的字體並顯示在上方清單中。瀏覽器可能會要求權限。"
+    }
+  ],
+  "settings.font.listLoading": [
+    {
+      "type": 0,
+      "value": "正在載入已安裝的字體。"
+    }
+  ],
+  "settings.font.listReadyBrowser": [
+    {
+      "type": 0,
+      "value": "已載入 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 款已安裝的字體。可從上方清單選擇，或以名稱輸入。"
+    }
+  ],
   "settings.font.listReadyDesktop": [
     {
       "type": 0,
@@ -2853,6 +2932,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 款字體。可從上方清單選擇，或以名稱輸入。"
+    }
+  ],
+  "settings.font.listRetry": [
+    {
+      "type": 0,
+      "value": "重試"
+    }
+  ],
+  "settings.font.listUnsupported": [
+    {
+      "type": 0,
+      "value": "此環境不支援讀取已安裝的字體清單。請直接輸入字體名稱。"
+    }
+  ],
+  "settings.font.manualGuide": [
+    {
+      "type": 0,
+      "value": "清單中沒有的字體可直接輸入名稱。如果此裝置未安裝，則會以系統字體顯示。"
     }
   ],
   "settings.font.missingMonoNotice": [
@@ -2901,6 +2998,12 @@ export const catalog: MessageCatalog = {
       "value": "程式碼字體清單"
     }
   ],
+  "settings.font.samplePreview": [
+    {
+      "type": 0,
+      "value": "가나다 Aa 123"
+    }
+  ],
   "settings.font.systemDefault": [
     {
       "type": 0,
@@ -2911,6 +3014,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "系統等寬字體 (預設)"
+    }
+  ],
+  "settings.font.systemMonoName": [
+    {
+      "type": 0,
+      "value": "系統等寬字體"
+    }
+  ],
+  "settings.font.systemName": [
+    {
+      "type": 0,
+      "value": "系統字體"
     }
   ],
   "settings.myTheme.adjusted": [

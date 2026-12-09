@@ -28876,6 +28876,12 @@ export const catalog: MessageCatalog = {
       "value": "창 숨김"
     }
   ],
+  "settings.font.defaultBadge": [
+    {
+      "type": 0,
+      "value": "기본"
+    }
+  ],
   "settings.font.enterByName": [
     {
       "type": 0,
@@ -28886,6 +28892,34 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이 기기에 설치된 글꼴"
+    }
+  ],
+  "settings.font.groupInstalledCount": [
+    {
+      "type": 0,
+      "value": "이 기기에 설치된 글꼴 · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "settings.font.groupInstalledMac": [
+    {
+      "type": 0,
+      "value": "이 맥에 설치된 글꼴"
+    }
+  ],
+  "settings.font.groupInstalledMacCount": [
+    {
+      "type": 0,
+      "value": "이 맥에 설치된 글꼴 · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
     }
   ],
   "settings.font.groupKorean": [
@@ -28906,6 +28940,51 @@ export const catalog: MessageCatalog = {
       "value": "아래에서 설치된 글꼴을 불러오면 이 기기의 전체 목록을 볼 수 있어요."
     }
   ],
+  "settings.font.listDenied": [
+    {
+      "type": 0,
+      "value": "글꼴 목록을 볼 권한이 없어요. 브라우저의 사이트 설정에서 허용하거나, 이름을 직접 입력해 주세요."
+    }
+  ],
+  "settings.font.listEmpty": [
+    {
+      "type": 0,
+      "value": "불러올 수 있는 글꼴이 없어요. 이름을 직접 입력해 주세요."
+    }
+  ],
+  "settings.font.listError": [
+    {
+      "type": 0,
+      "value": "글꼴 목록을 불러오지 못했어요. 다시 시도하거나, 이름을 직접 입력해 주세요."
+    }
+  ],
+  "settings.font.listIdleBrowser": [
+    {
+      "type": 0,
+      "value": "이 기기의 글꼴 목록을 불러와 위 목록에 보여 줘요. 브라우저가 허용을 물을 수 있어요."
+    }
+  ],
+  "settings.font.listLoading": [
+    {
+      "type": 0,
+      "value": "설치된 글꼴을 불러오고 있어요."
+    }
+  ],
+  "settings.font.listReadyBrowser": [
+    {
+      "type": 0,
+      "value": "설치된 글꼴 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개를 불러왔어요. 위 목록에서 고르거나 이름으로 적을 수 있어요."
+    }
+  ],
   "settings.font.listReadyDesktop": [
     {
       "type": 0,
@@ -28919,6 +28998,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "개를 불러왔어요. 위 목록에서 고르거나 이름으로 적을 수 있어요."
+    }
+  ],
+  "settings.font.listRetry": [
+    {
+      "type": 0,
+      "value": "다시 시도"
+    }
+  ],
+  "settings.font.listUnsupported": [
+    {
+      "type": 0,
+      "value": "이 앱에서는 설치된 글꼴 목록을 볼 수 없어요. 글꼴 이름을 직접 입력해 주세요."
+    }
+  ],
+  "settings.font.manualGuide": [
+    {
+      "type": 0,
+      "value": "목록에 없는 글꼴은 이름을 직접 적을 수 있어요. 이 기기에 없는 글꼴이면 시스템 서체로 보여요."
     }
   ],
   "settings.font.missingMonoNotice": [
@@ -28967,6 +29064,12 @@ export const catalog: MessageCatalog = {
       "value": "코드 글꼴 목록"
     }
   ],
+  "settings.font.samplePreview": [
+    {
+      "type": 0,
+      "value": "가나다 Aa 123"
+    }
+  ],
   "settings.font.systemDefault": [
     {
       "type": 0,
@@ -28977,6 +29080,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "시스템 고정폭 서체 (기본)"
+    }
+  ],
+  "settings.font.systemMonoName": [
+    {
+      "type": 0,
+      "value": "시스템 고정폭 서체"
+    }
+  ],
+  "settings.font.systemName": [
+    {
+      "type": 0,
+      "value": "시스템 서체"
     }
   ],
   "settings.invite.guestInvitesPaused": [

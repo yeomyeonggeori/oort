@@ -2919,6 +2919,12 @@ export const catalog: MessageCatalog = {
       "value": "Aller à une section d’apparence"
     }
   ],
+  "settings.font.defaultBadge": [
+    {
+      "type": 0,
+      "value": "Par défaut"
+    }
+  ],
   "settings.font.enterByName": [
     {
       "type": 0,
@@ -2929,6 +2935,34 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Installées sur cet appareil"
+    }
+  ],
+  "settings.font.groupInstalledCount": [
+    {
+      "type": 0,
+      "value": "Installées sur cet appareil · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "settings.font.groupInstalledMac": [
+    {
+      "type": 0,
+      "value": "Installées sur ce Mac"
+    }
+  ],
+  "settings.font.groupInstalledMacCount": [
+    {
+      "type": 0,
+      "value": "Installées sur ce Mac · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
     }
   ],
   "settings.font.groupKorean": [
@@ -2949,6 +2983,47 @@ export const catalog: MessageCatalog = {
       "value": "Chargez les polices installées ci-dessous pour voir toute la liste de cet appareil."
     }
   ],
+  "settings.font.listDenied": [
+    {
+      "type": 0,
+      "value": "Accès à la liste des polices refusé. Autorisez-le dans les paramètres du site de votre navigateur ou saisissez le nom."
+    }
+  ],
+  "settings.font.listEmpty": [
+    {
+      "type": 0,
+      "value": "Aucune police disponible à charger. Saisissez le nom directement."
+    }
+  ],
+  "settings.font.listError": [
+    {
+      "type": 0,
+      "value": "Impossible de charger la liste des polices. Réessayez ou saisissez le nom directement."
+    }
+  ],
+  "settings.font.listIdleBrowser": [
+    {
+      "type": 0,
+      "value": "Chargez les polices de cet appareil pour les afficher dans la liste ci-dessus. Votre navigateur peut demander votre autorisation."
+    }
+  ],
+  "settings.font.listLoading": [
+    {
+      "type": 0,
+      "value": "Chargement des polices installées."
+    }
+  ],
+  "settings.font.listReadyBrowser": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " polices installées chargées. Choisissez dans la liste ci-dessus ou saisissez un nom."
+    }
+  ],
   "settings.font.listReadyDesktop": [
     {
       "type": 2,
@@ -2958,6 +3033,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " polices installées sur ce Mac chargées. Choisissez dans la liste ou saisissez un nom."
+    }
+  ],
+  "settings.font.listRetry": [
+    {
+      "type": 0,
+      "value": "Réessayer"
+    }
+  ],
+  "settings.font.listUnsupported": [
+    {
+      "type": 0,
+      "value": "Cet environnement ne permet pas de lire les polices installées. Saisissez le nom de la police."
+    }
+  ],
+  "settings.font.manualGuide": [
+    {
+      "type": 0,
+      "value": "Vous pouvez saisir le nom d’une police absente de la liste. Si elle n’est pas installée sur cet appareil, la police système s’affiche."
     }
   ],
   "settings.font.missingMonoNotice": [
@@ -3006,6 +3099,12 @@ export const catalog: MessageCatalog = {
       "value": "Liste des polices de code"
     }
   ],
+  "settings.font.samplePreview": [
+    {
+      "type": 0,
+      "value": "가나다 Aa 123"
+    }
+  ],
   "settings.font.systemDefault": [
     {
       "type": 0,
@@ -3016,6 +3115,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Police à chasse fixe du système (par défaut)"
+    }
+  ],
+  "settings.font.systemMonoName": [
+    {
+      "type": 0,
+      "value": "Police à chasse fixe du système"
+    }
+  ],
+  "settings.font.systemName": [
+    {
+      "type": 0,
+      "value": "Police système"
     }
   ],
   "settings.myTheme.adjusted": [
