@@ -470,7 +470,7 @@ pub(crate) async fn vote_in_tx(
         person,
         agent_id,
         &format!("{name}이 들어왔어요 · 이후 대화를 봐요"),
-        "joined",
+        momo_messaging::DM_AGENT_MEMBERSHIP_EVENT_JOINED,
     )
     .await?;
     let trigger: Uuid = row.try_get("trigger_message_id")?;
@@ -520,7 +520,11 @@ async fn system_line(
             author_member_id: author,
             message_type: MessageType::System,
             body: Some(body.into()),
-            props: json!({"kind":"dm_agent_membership", "agent_member_id":agent, "event":event}),
+            props: json!({
+                "kind": momo_messaging::DM_SYSTEM_KIND_AGENT_MEMBERSHIP,
+                "agent_member_id": agent,
+                "event": event,
+            }),
             root_id: None,
             reply_to_id: None,
             client_msg_id: None,
@@ -558,7 +562,7 @@ pub async fn remove(
         if changed == 0 { return Ok(false); }
         sqlx::query("UPDATE membership SET left_at = clock_timestamp() WHERE workspace_id = $1 AND channel_id = $2 AND member_id = $3 AND left_at IS NULL").bind(ws).bind(channel).bind(agent).execute(&mut *conn).await?;
         let name: String = sqlx::query_scalar("SELECT display_name FROM member WHERE workspace_id = $1 AND id = $2").bind(ws).bind(agent).fetch_one(&mut *conn).await?;
-        system_line(conn,ws,channel,principal.member_id,agent,&format!("{name}을 내보냈어요 · 이제 이 대화를 보지 못해요"),"removed").await?;
+        system_line(conn,ws,channel,principal.member_id,agent,&format!("{name}을 내보냈어요 · 이제 이 대화를 보지 못해요"),momo_messaging::DM_AGENT_MEMBERSHIP_EVENT_REMOVED).await?;
         write_audit(conn,&AuditEntry::new(ws,"dm.agent.removed").by(principal.member_id).about(agent).target("channel",channel)).await?;
         Ok(true)
     })).await.map_err(|e| ApiError::internal("dm_agents.remove",e))?;

@@ -208,7 +208,9 @@ tags:
       Operator-only workspace.settings bag (#1800/#1770). Owner/admin. The bag
       is not exposed on GET /v1/workspaces/{workspaceId}; members read
       individual keys through derived projections. role_labels is accepted on
-      PATCH and projected as WorkspaceDto.roleLabels. welcome_agent_member_id
+      PATCH and projected as WorkspaceDto.roleLabels. default_appearance is
+      accepted on PATCH and projected as WorkspaceDto.defaultAppearance (omitted
+      when unset, ADR-0174 W2). welcome_agent_member_id
       and welcome_prompt are accepted on PATCH and projected on WorkspaceDto
       (ADR-0181).
 
@@ -2206,8 +2208,9 @@ paths:
         which must not grow a `settings` field — the bag is an extensible
         store that may later hold keys not every member may read.
         Members read `role_labels` through `WorkspaceDto.roleLabels` on that
-        identity GET, and `welcome_agent_member_id` / `welcome_prompt` through
-        the matching WorkspaceDto fields (ADR-0181).
+        identity GET, `default_appearance` through `WorkspaceDto.defaultAppearance`
+        (omitted when unset, ADR-0174 W2), and `welcome_agent_member_id` /
+        `welcome_prompt` through the matching WorkspaceDto fields (ADR-0181).
 
         `?include=team_ai_limits_status` adds one computed key,
         `team_ai_limits_status` (ADR-0201 증보 v3 B9-4, #4944): the team AI's
@@ -2332,6 +2335,11 @@ paths:
         `team_ai_limits_status` in the response, as on the GET.
         `role_labels` is replaced whole — omit a role key to
         drop that override; `null` deletes the key (client default labels).
+        `default_appearance` (ADR-0174 증보 2026-11-30 W1·W2, #6647) is an
+        object of optional closed string ids (`theme`, `accent`, `wallpaper`,
+        each lowercase `[a-z0-9-]` up to 64 chars; `theme` also accepts
+        `catalog:<id>`). Replaced whole like `role_labels`; `null` or `{}`
+        deletes the key so `WorkspaceDto.defaultAppearance` is omitted.
         Serialized body over 8192 bytes is 413. There is no PUT whole-replace.
       security:
         - bearerAuth: []
@@ -2351,7 +2359,7 @@ paths:
               schema: {$ref: "#/components/schemas/WorkspaceSettings"}
         "400":
           description: >
-            Unknown key, malformed allowed_agent_models, role_labels, welcome_agent_member_id, welcome_prompt,
+            Unknown key, malformed allowed_agent_models, role_labels, default_appearance, welcome_agent_member_id, welcome_prompt,
             team_ai_roles (an unknown bundle, `chat_read`, a non-boolean) or team_ai_limits (`0`, a negative, a
             fraction for a count, a non-number, an unknown field, a non-object), a `team_ai_roles_notice` the server
             cannot read (an unlisted `noticeVersion`, a `via` other than `onboarding`/`settings`, a bundle that
@@ -15462,8 +15470,12 @@ paths:
     get:
       tags: [dms]
       operationId: listDms
-      summary: List the caller's active 1:1 DM channels.
-      description: Newest-created first; at most 500 channels.
+      summary: List the caller's active 1:1 and group DM channels.
+      description: >
+        Ordered newest first by the latest readable message timestamp (falling back to channel
+        creation timestamp when no readable message exists); capped at 500 channels
+        (`DM_LIST_LIMIT`, ADR-0221). Empty group DMs (`last_readable_seq = 0`) are hidden from
+        non-creators.
       security:
         - bearerAuth: []
       parameters:
@@ -15545,12 +15557,25 @@ paths:
         Every call with a fresh `clientRequestId` creates a brand-new group DM room
         (`dmKey = "group:<channelId>"`, total active participants capped at 10). Retrying the
         same `clientRequestId` with an identical request fingerprint returns `200` with
-        `created: false` and no duplicate room/requests; reusing `clientRequestId` with a
-        different recipient set or normalized name returns `409 group_dm_request_conflict`;
-        replaying after the creator left or the room was archived returns `409
-        group_dm_replay_unavailable` without room details. Until server-2 lands, any agent
-        recipient id is uniformly rejected with `400`. Until ADR-0219 `visible_person` lands,
-        all participants must be non-guest workspace members (`404` otherwise).
+        `created: false` and no duplicate room/requests (replays consume no creation-cap budget);
+        reusing `clientRequestId` with a different recipient set or normalized name returns `409
+        group_dm_request_conflict`; replaying after the creator left or the room was archived
+        returns `409 group_dm_replay_unavailable` without room details. Until server-2 lands,
+        any agent recipient id is uniformly rejected with `400`. Until ADR-0219 `visible_person`
+        lands, all participants must be non-guest workspace members (`404` otherwise).
+
+
+        Abuse controls (ADR-0221 D2): guarded by per-member write budget
+        `RATE_LIMIT_GROUP_DM_CREATE_PER_MEMBER` (default 30/window), per-creator hourly/daily
+        caps (`RATE_LIMIT_GROUP_DM_CREATE_PER_HOUR` default 20 + DB 1-hour hard cap under a
+        creator advisory lock; `RATE_LIMIT_GROUP_DM_CREATE_PER_DAY` default 60 + DB 24-hour
+        backstop), per-(creator, recipient) 24-hour pair cap
+        (`RATE_LIMIT_GROUP_DM_CREATE_PAIR_PER_DAY` default 5), and concurrent pending-admission
+        rooms cap (`RATE_LIMIT_GROUP_DM_MAX_PENDING_ADMISSION_ROOMS` default 3). Replays with
+        the same `clientRequestId` still spend the per-member write budget
+        (`RATE_LIMIT_GROUP_DM_CREATE_PER_MEMBER`), while consuming no additional creation-cap
+        budget. Exceeding any cap answers `429` with `Retry-After` and records a
+        `rate_limit.exceeded` audit row.
       security:
         - bearerAuth: []
       parameters:
@@ -15617,7 +15642,8 @@ paths:
         Cc/Cf characters) or clear it with `{"name": null}`. Participant check (`404`) runs
         before the 1:1 refusal (`400`) so non-participants and departed members never learn
         whether an id is a 1:1 DM. Changing the name writes one audit row (`dm.group.renamed`)
-        and one `renamed` system line in the same transaction.
+        and one `renamed` system line in the same transaction. Guarded by per-member write
+        budget `RATE_LIMIT_GROUP_DM_RENAME_PER_MEMBER` (default 30/window, ADR-0221 D2 ⑤).
       security:
         - bearerAuth: []
       parameters:
@@ -18268,7 +18294,11 @@ components:
         `RATE_LIMIT_CHANNEL_EDIT_PER_MEMBER`), default 60; creating a work item
         (`POST …/work-items`, ADR-0222, `RATE_LIMIT_WORK_ITEM_CREATE_PER_MEMBER`),
         default 60; starting a channel huddle (`POST …/channels/{ch}/huddles`,
-        ADR-0208 D10 증보, `RATE_LIMIT_HUDDLE_START_PER_MEMBER`), default 10.
+        ADR-0208 D10 증보, `RATE_LIMIT_HUDDLE_START_PER_MEMBER`), default 10; creating a group DM
+        (`POST …/dms/groups`, ADR-0221 D2 ⑤, `RATE_LIMIT_GROUP_DM_CREATE_PER_MEMBER`), default 30
+        (plus fixed-window hourly/daily/pair/pending-room caps and DB 1-hour hard cap); renaming
+        a group DM (`PATCH …/dms/{ch}`, ADR-0221 D2 ⑤, `RATE_LIMIT_GROUP_DM_RENAME_PER_MEMBER`),
+        default 30.
         Two reads have budgets of their own:
         a conversation's picture and video list (`GET …/channels/{ch}/attachments`, ADR-0151
         amendment 11, `RATE_LIMIT_ATTACHMENT_LIST_PER_MEMBER`), default 120, and batch resolution
@@ -29438,6 +29468,8 @@ components:
           maxItems: 32
         role_labels:
           $ref: "#/components/schemas/RoleLabels"
+        default_appearance:
+          $ref: "#/components/schemas/DefaultAppearance"
         welcome_agent_member_id:
           type: string
           format: uuid
@@ -29542,6 +29574,19 @@ components:
             guest}. Values are non-empty strings, ≤ 48 UTF-8 bytes.
             Whitespace-only is 400. Agent keys are refused. null deletes
             the key (client default labels).
+        default_appearance:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/DefaultAppearance"
+          description: >
+            ADR-0174 증보 2026-11-30 W1·W2 (#6647): workspace default appearance
+            for devices with no local appearance record (`theme`, `accent`,
+            `wallpaper`, all optional). Replaced whole; `null` or `{}` deletes
+            the key (omitted from `WorkspaceDto.defaultAppearance`). Server
+            checks closed keys and id syntax only (≤ 64 chars); unknown keys,
+            `user:` references, `#RRGGBB`, photo kinds, URLs, theme files, and
+            two-stop gradients are 400. Human owner/admin only; not exposed on
+            agent workspace settings actions.
         welcome_agent_member_id:
           nullable: true
           type: string
@@ -29781,12 +29826,39 @@ components:
         member: {type: string, minLength: 1}
         guest: {type: string, minLength: 1}
 
+    DefaultAppearance:
+      type: object
+      description: >
+        ADR-0174 증보 2026-11-30 W1·W2 (#6647): closed set of optional default
+        appearance ids for a workspace. Server validates syntax only; clients
+        resolve catalog membership and fall back per field for unknown ids.
+      additionalProperties: false
+      properties:
+        theme:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: "^(catalog:)?[a-z0-9]+(-[a-z0-9]+)*$"
+          description: First-party theme id or `catalog:<id>`. `user:` references are refused.
+        accent:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+          description: Accent preset id (`dawn` or preset). Custom `#RRGGBB` and gradients are refused.
+        wallpaper:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+          description: Wallpaper id (`none`, solid id, or built-in preset id). Photo kinds (`image`, `photo`, objects, `attachment:`), gradients, and URLs are refused.
+
     WorkspaceDto:
       type: object
       description: >
         GET /v1/workspaces/{workspaceId} workspace object. Identity plus the
-        member-readable roleLabels and welcome projections. The settings bag
-        is never included.
+        member-readable roleLabels, defaultAppearance, and welcome projections.
+        The settings bag is never included.
       required: [id, slug, name, updatedAtMs, roleLabels, welcomePrompt, subscriptionAgentsEnabled]
       properties:
         id: {type: string, format: uuid}
@@ -29802,6 +29874,12 @@ components:
           description: >
             Projection of workspace.settings.role_labels. Empty object when
             the key is absent. Display-only.
+        defaultAppearance:
+          allOf:
+            - $ref: "#/components/schemas/DefaultAppearance"
+          description: >
+            Projection of workspace.settings.default_appearance (ADR-0174 W2).
+            Omitted when unset or empty. Member-readable (including guests).
         welcomeAgentMemberId:
           type: string
           format: uuid

@@ -80,6 +80,7 @@ fn workspace_dto(workspace: &WorkspaceIdentity, subscription_agents_enabled: boo
             .clone()
             .unwrap_or_else(|| momo_agent::DEFAULT_WELCOME_PROMPT.to_string()),
         subscription_agents_enabled,
+        default_appearance: workspace.default_appearance.clone(),
     }
 }
 
@@ -443,6 +444,7 @@ mod tests {
                     role_labels: serde_json::json!({}),
                     welcome_agent_member_id: None,
                     welcome_prompt: None,
+                    default_appearance: None,
                 },
                 false,
             ),
@@ -454,6 +456,11 @@ mod tests {
         assert_eq!(json["workspace"]["updatedAtMs"], 1_700_000_000_123_i64);
         // No avatar → the key is absent, not null (skip_serializing_if).
         assert!(json["workspace"].get("avatarUrl").is_none(), "{json}");
+        // No default appearance → the key is absent, not null (ADR-0174 W2).
+        assert!(
+            json["workspace"].get("defaultAppearance").is_none(),
+            "{json}"
+        );
         assert_eq!(json["workspace"]["roleLabels"], serde_json::json!({}));
         assert_eq!(
             json["workspace"]["welcomeAgentMemberId"],
@@ -486,13 +493,28 @@ mod tests {
                 role_labels: serde_json::json!({"owner": "마스터"}),
                 welcome_agent_member_id: None,
                 welcome_prompt: None,
+                default_appearance: Some(serde_json::json!({
+                    "theme": "catalog:nord",
+                    "accent": "seongun",
+                    "wallpaper": "saebyeok"
+                })),
             },
             true,
         );
-        let url = dto.avatar_url.expect("avatar url present");
+        let url = dto.avatar_url.as_deref().expect("avatar url present");
         assert!(url.starts_with("/v1/workspaces/"), "{url}");
         assert!(url.contains("/avatar/content?v="), "{url}");
         assert!(url.ends_with(&Uuid::from_u128(42).to_string()), "{url}");
         assert_eq!(dto.role_labels, serde_json::json!({"owner": "마스터"}));
+        let serialized = serde_json::to_value(&dto).expect("serialize dto");
+        assert_eq!(
+            serialized["defaultAppearance"],
+            serde_json::json!({
+                "theme": "catalog:nord",
+                "accent": "seongun",
+                "wallpaper": "saebyeok"
+            })
+        );
+        assert!(serialized.get("settings").is_none(), "{serialized}");
     }
 }
