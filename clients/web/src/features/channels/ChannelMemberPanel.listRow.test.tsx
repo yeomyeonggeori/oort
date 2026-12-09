@@ -9,6 +9,7 @@ import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
+import { rosterQueryKey } from "@/features/workspace/useWorkspace";
 import { activeAgentRunsQueryKey } from "./useChannelMemberNow";
 import { ChannelMemberPanel } from "./ChannelContextControls";
 
@@ -94,6 +95,7 @@ beforeAll(async () => {
 beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   api.fetchRoster.mockResolvedValue(MEMBERS);
+  client.setQueryData(rosterQueryKey(WS), MEMBERS);
   const runs: AgentRunProgress[] = [
     {
       id: "run-1",
@@ -131,14 +133,17 @@ async function settle() {
   for (let i = 0; i < 4; i += 1) {
     await act(async () => {
       await Promise.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 0));
     });
   }
 }
 
-/** 따로 불러오는 값(에이전트 생존 낱말)이 화면에 설 때까지 기다린다. 느린 기계에서는 마이크로태스크 몇 번으로
- * 모자라서, 조건이 설 때까지 짧게 돌며 본다(상한 1초). 조건이 끝내 서지 않으면 그대로 돌아가 단정이 진다. */
-async function settleUntil(done: () => boolean) {
-  for (let i = 0; i < 100 && !done(); i += 1) {
+/** 따로 불러오는 값(에이전트 생존 낱말 · 명부 권한 뒤 서는 ⋯ 단추)이 화면에 설 때까지 기다린다.
+ * 느린 기계에서는 마이크로태스크 몇 번으로 모자라서, 조건이 설 때까지 짧게 돌며 본다(상한 3초).
+ * 조건이 끝내 서지 않으면 그대로 돌아가 단정이 진다. */
+async function settleUntil(done: () => boolean, timeoutMs = 3_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (!done() && Date.now() < deadline) {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 10));
     });
@@ -286,10 +291,12 @@ describe("ChannelMemberPanel (#5800): 공용 목록 줄(StaticListRow) · 영어
     await mountAndOpen("ready");
 
     const panel = document.querySelector<HTMLElement>('[data-testid="channel-member-panel"]')!;
+    expect(panel).not.toBeNull();
     const humanRow = panel.querySelector<HTMLElement>(
       `[data-testid="channel-member-item"][data-member-id="${AWAY_USER}"]`
     )!;
     expect(humanRow).not.toBeNull();
+    await settleUntil(() => humanRow.querySelector('[data-testid="channel-member-row-menu"]') !== null);
     const sr = humanRow.querySelector<HTMLElement>(".sr-only");
     const menuBtn = humanRow.querySelector<HTMLElement>('[data-testid="channel-member-row-menu"]');
     expect(sr).not.toBeNull();
