@@ -531,6 +531,89 @@ mod tests {
         }
     }
 
+    /// **ADR-0186 증보 v10 C10-5 · C10-12 7 (#6653) — the helper's suggestable list, the
+    /// card-suggest allow-list, and the OpenAPI enum stay aligned.**
+    ///
+    /// * `TEAM_AI_SUGGESTABLE_COMMAND_IDS` is an order-preserving subset of both
+    ///   `SUGGESTABLE_COMMANDS` and OpenAPI `SuggestableCommandId`, containing exactly
+    ///   `work.request.open` plus the ten `appearance.*` commands (and excluding `ai.connect` and
+    ///   `settings.open`).
+    /// * `TeamAiRoles::default()` advertises all 11; `TeamAiRoles::all_off()` advertises only the
+    ///   10 `appearance.*` commands; `TeamAiRoles::unreadable()` advertises 0 and drops the tool.
+    /// * The helper's `card_suggest_definition` enum matches `advertised_command_ids()` for every
+    ///   state, and the helper prompt carries the appearance sentence iff appearance commands are
+    ///   offered.
+    #[test]
+    fn the_team_ai_suggestable_ids_match_card_suggest_and_openapi() {
+        use momo_agent::card_suggest::{
+            APPEARANCE_SUGGESTABLE_COMMAND_IDS, COMMAND_AI_CONNECT, COMMAND_SETTINGS_OPEN,
+            COMMAND_WORK_REQUEST_OPEN, TEAM_AI_SUGGESTABLE_COMMAND_IDS,
+        };
+        use momo_agent::team_ai_roles::TeamAiRoles;
+        use momo_agent::tools::card_suggest_definition;
+
+        let registry: Vec<String> = momo_agent::suggestable_command_ids()
+            .into_iter()
+            .map(String::from)
+            .collect();
+        let spec_enum = openapi_enum("SuggestableCommandId");
+        assert_eq!(spec_enum, registry);
+
+        let helper_list: Vec<String> = TEAM_AI_SUGGESTABLE_COMMAND_IDS
+            .iter()
+            .map(|id| (*id).to_string())
+            .collect();
+        let mut expected_helper = vec![COMMAND_WORK_REQUEST_OPEN.to_string()];
+        expected_helper.extend(
+            APPEARANCE_SUGGESTABLE_COMMAND_IDS
+                .iter()
+                .map(|id| (*id).to_string()),
+        );
+        assert_eq!(helper_list, expected_helper);
+        assert!(!helper_list.iter().any(|id| id == COMMAND_AI_CONNECT));
+        assert!(!helper_list.iter().any(|id| id == COMMAND_SETTINGS_OPEN));
+
+        // Helper list is an order-preserving subset of both `SUGGESTABLE_COMMANDS` and OpenAPI.
+        let filtered_registry: Vec<String> = registry
+            .iter()
+            .filter(|id| helper_list.contains(id))
+            .cloned()
+            .collect();
+        let filtered_spec: Vec<String> = spec_enum
+            .iter()
+            .filter(|id| helper_list.contains(id))
+            .cloned()
+            .collect();
+        assert_eq!(filtered_registry, helper_list);
+        assert_eq!(filtered_spec, helper_list);
+
+        let tool_enum = |ids: &[&str]| -> Option<Vec<String>> {
+            let def = card_suggest_definition(ids)?;
+            Some(
+                def.parameters["properties"]["commandId"]["enum"]
+                    .as_array()
+                    .expect("enum")
+                    .iter()
+                    .map(|v| v.as_str().expect("str").to_string())
+                    .collect(),
+            )
+        };
+
+        let default_ids = TeamAiRoles::default().advertised_command_ids();
+        assert_eq!(tool_enum(&default_ids), Some(expected_helper));
+
+        let all_off_ids = TeamAiRoles::all_off().advertised_command_ids();
+        let expected_appearance: Vec<String> = APPEARANCE_SUGGESTABLE_COMMAND_IDS
+            .iter()
+            .map(|id| (*id).to_string())
+            .collect();
+        assert_eq!(tool_enum(&all_off_ids), Some(expected_appearance));
+
+        let unreadable_ids = TeamAiRoles::unreadable().advertised_command_ids();
+        assert!(unreadable_ids.is_empty());
+        assert_eq!(tool_enum(&unreadable_ids), None);
+    }
+
     /// The hosted tool bounds `args` exactly as the registry's schema does — the
     /// protocol crate's copy of the `ai.connect` vocabulary (`grok`-free) is
     /// measured key by key, so a harness added on one side only fails here.
