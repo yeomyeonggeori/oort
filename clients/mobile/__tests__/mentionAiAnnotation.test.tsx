@@ -67,20 +67,20 @@ const mineSub = member({
 });
 const otherSub = member({
   handle: 'sj',
-  displayName: '성재의 Claude Code',
+  displayName: '지후의 Claude Code',
   brain: 'subscription',
   callableBy: 'owner_only',
   ownerHumanId: OWNER,
-  owner: {id: OWNER, displayName: '성재'},
+  owner: {id: OWNER, displayName: '지후'},
   hostOnline: false,
 });
 const otherKey = member({
   handle: 'sjkey',
-  displayName: '성재 키',
+  displayName: '지후 키',
   brain: 'personal_key',
   callableBy: 'owner_only',
   ownerHumanId: OWNER,
-  owner: {id: OWNER, displayName: '성재'},
+  owner: {id: OWNER, displayName: '지후'},
 });
 const pausedMine = member({
   handle: 'pm',
@@ -149,8 +149,8 @@ describe('멘션 시트 — 에이전트 행의 보조 줄·칩·잠금', () => 
     expect(lines).toEqual([
       '팀 키 · 누구나',
       '내 구독 · 나만 부를 수 있어요',
-      '성재 님 개인 구독 · 성재 님만 부를 수 있어요 · 맥 꺼짐',
-      '개인 키 · 성재 님만',
+      '지후 님 개인 구독 · 지후 님만 부를 수 있어요 · 맥 꺼짐',
+      '개인 키 · 지후 님만',
       '내 구독 · 나만 부를 수 있어요 · 문의 중',
     ]);
   });
@@ -315,7 +315,7 @@ describe('입력창 위 한 줄 — 답하지 않을 에이전트를 부르는 �
     const notice = screen.getByTestId('composer-agent-notice');
     expect(notice.props.children).toBe(composerAgentNotice([otherSub], VIEWER));
     expect(notice.props.children).toBe(
-      '성재의 Claude Code는 성재 님만 부를 수 있어요. 보내도 답하지 않아요.',
+      '지후의 Claude Code는 지후 님만 부를 수 있어요. 보내도 답하지 않아요.',
     );
   });
 
@@ -425,7 +425,7 @@ describe('후속 (#3459) — 큰 글자에서도 지켜지는 말', () => {
     expect(lines).toEqual([otherSub, pausedMine, teamKey].map(a => mentionAnnotation(a, VIEWER)?.lineStatusFirst));
     // 못 박는 문자열: 꼬리에서 앞으로 옮겼을 뿐 사실은 같다.
     expect(lines).toEqual([
-      '맥 꺼짐 · 성재 님 개인 구독 · 성재 님만 부를 수 있어요',
+      '맥 꺼짐 · 지후 님 개인 구독 · 지후 님만 부를 수 있어요',
       '문의 중 · 내 구독 · 나만 부를 수 있어요',
       '팀 키 · 누구나',
     ]);
@@ -486,7 +486,7 @@ describe('후속 (#3459) — 큰 글자에서도 지켜지는 말', () => {
     expect(notice.props.children).toBe(composerAgentNotice([otherSub], VIEWER, {essentialFirst: true}));
     expect(notice.props.children.startsWith('보내도 답하지 않아요.')).toBe(true);
     // 같은 사실이다: 순서만 다르다.
-    expect(notice.props.children).toContain('성재 님만 부를 수 있어요.');
+    expect(notice.props.children).toContain('지후 님만 부를 수 있어요.');
     // 표준 크기에서는 본래 문장이다.
     large.unmount();
     setWindow({fontScale: 1});

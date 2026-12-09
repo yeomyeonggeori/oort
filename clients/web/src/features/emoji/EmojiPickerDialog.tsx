@@ -34,7 +34,7 @@ import { useHoverNone } from "./useHoverNone";
 // 데이터는 emojibase compact(en)+iamcal shortcode를 빌드타임에 추출한
 // same-origin 번들이다.
 //
-// 32종 고정 어휘와 중앙 Dialog는 2026-08-24 성재 지시로 supersede됐다.
+// 32종 고정 어휘와 중앙 Dialog는 2026-08-24 owner 지시로 supersede됐다.
 // PICKER_EMOJI는 빈 Frequently used의 큐레이션 시드(그리고 UX-HT 슬롯 시드)로
 // 남는다. 포인터는 트리거 기준 anchored popover, 터치(`hover: none`)는 바텀시트.
 //

@@ -18,6 +18,7 @@
 //      그대로 넘기지 않는다: 열거형 낱말만 통과한다.
 // =============================================================================
 
+import type { PlainMessageKey } from "../../i18n/keys";
 import { ApiError } from "../../lib/api";
 import { bool, num, record, str } from "../../lib/wire";
 import { settingsRequest } from "./api";
@@ -230,7 +231,6 @@ export const COHOSTED_COPY = {
   promptTitle: "같은 서버에서 Hermes를 찾았어요. 연결할까요?",
   promptConnect: "연결하기",
   promptLater: "나중에",
-  promptLaterNote: "나중에 하려면 AI 화면 맨 위에서 연결할 수 있어요.",
   connect: "Hermes 연결하기",
   connecting: "연결 중",
   attestNote:
@@ -249,6 +249,9 @@ export const COHOSTED_COPY = {
   toolsetsNone: "Hermes가 위 세 도구를 목록에 올리지 않았어요. 참고용이에요. 꺼졌다는 증명은 아니에요.",
   offline: "연결이 끊긴 동안에는 찾거나 연결할 수 없어요.",
 } as const;
+
+/** 처음 한 번 창에서 「나중에」 안내로 카드 자리를 말하는 사전 키(ADR-0203 증보 2026-12-05, #6554). */
+export const COHOSTED_PROMPT_LATER_NOTE_KEY: PlainMessageKey = "aiHub.cohosted.promptLaterNote";
 
 export function probeLine(state: ProbeState, status: CohostedStatus | null): string | null {
   switch (state) {

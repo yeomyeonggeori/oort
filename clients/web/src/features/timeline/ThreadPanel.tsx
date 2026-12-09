@@ -479,7 +479,7 @@ function ThreadPanelFrame({
         <ThreadSurfaceRoot.Provider value={root.id}>
         {/* 루트에 「답글 N개」를 적지 않는다 (goal RN-U2).
 
-            성재(iOS 실기기): "답글에서 개수 업데이트는 굳이 왜 해? 목록에 나오면
+            owner(iOS 실기기): "답글에서 개수 업데이트는 굳이 왜 해? 목록에 나오면
             몇 개의 reply가 있는지는 자연스러운데, 답글에서 '답글 1개' 이런 식으로
             보이는 건 자연스럽지 않은 거 같아."
 

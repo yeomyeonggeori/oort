@@ -22,12 +22,24 @@
 //        비트를 갱신한다. `ICCP` · `ANIM` · `ANMF`(픽셀 청크 포함)는 보존한다.
 //      · GIF: 주석 확장(`0x21 0xFE`)과 필수 허용 목록(`NETSCAPE2.0` · `ANIMEXTS1.0` ·
 //        `ICCRGBG1012`) 밖의 응용 확장(`0x21 0xFF`, `XMP DataXMP` 등)을 제거한다.
+//        허용된 응용 확장이라도 몸통이 규격에 맞는지 검사한다(`NETSCAPE2.0` · `ANIMEXTS1.0`은
+//        단일 3바이트 반복 하위 블록 `[0x03, 0x01, lo, hi, 0x00]`, `ICCRGBG1012`와 WebP
+//        `ICCP`는 헤더 · 태그 경계가 맞는 ICC 프로필).
 //        색 표 · 그림 서술자 · LZW 픽셀 데이터 · 그래픽 제어 확장(`0x21 0xF9`)은 보존한다.
 //    걷지 못하는 파일이나 걷기 뒤 재검사에 어긋나는 파일은 저장하지 않고 거절한다(fail-closed).
 // 4. 순수 함수다: UI · 플랫폼 API · 네트워크 호출 · 외부 의존이 전혀 없다(`scripts/purity.mjs`).
 //    `inspectAnimatedWallpaper`는 입력 바이트를 복사하지 않고 제자리에서 훑는다.
+//
+// ## 남는 위험 (Residual Risk — 픽셀 데이터 꼬리)
+//
+// 메타데이터 걷기(M3)는 픽셀 데이터를 재인코딩하지 않고 컨테이너의 메타데이터 덩어리만 제거한다.
+// 따라서 GIF LZW 이미지 데이터 안의 EOI(End of Information) 코드 뒤에 덧붙은 꼬리 바이트나,
+// WebP `VP8 ` · `VP8L` · `ALPH` 비트스트림 내부/꼬리에 숨긴 임의 바이트는 걷히지 않고 남을 수 있다.
+// 이 바이트는 이 기기의 IndexedDB에만 머물고 네트워크 전송 · 테마 파일 · 기기 맞추기 경로가 0이며,
+// 브라우저 · 웹뷰의 표준 이미지 디코더만 거친다.
 // =============================================================================
 
+import type { PlainMessageKey } from "../i18n/keys";
 import { PHOTO_MAX_SOURCE_BYTES } from "./wallpaper";
 
 // ---- 형식 · 상한 상수 -----------------------------------------------------------
@@ -64,6 +76,10 @@ export const ANIMATED_WALLPAPER_MAX_GIF_SUB_BLOCKS = 65_536;
 export const ANIMATED_WALLPAPER_MIN_FRAME_DELAY_MS = 11;
 export const ANIMATED_WALLPAPER_CLAMPED_FRAME_DELAY_MS = 100;
 
+/** 허용된 색 프로필(`ICCRGBG1012` · WebP `ICCP`)의 바이트 · 태그 수 상한. */
+export const ANIMATED_WALLPAPER_MAX_ICC_BYTES = 65_536;
+export const ANIMATED_WALLPAPER_MAX_ICC_TAGS = 128;
+
 /** 닫힌 거절 까닭 목록. 화면 조각이 이 값을 사용자 문장으로 바꾼다. */
 export const ANIMATED_WALLPAPER_REJECTION_REASONS = [
   "file-too-large",
@@ -79,6 +95,65 @@ export const ANIMATED_WALLPAPER_REJECTION_REASONS = [
 
 export type AnimatedWallpaperRejectionReason =
   (typeof ANIMATED_WALLPAPER_REJECTION_REASONS)[number];
+
+/** 닫힌 거절 까닭 9종 → 7개 언어 사전 키 매핑. */
+export const ANIMATED_WALLPAPER_REJECTION_COPY_KEYS = {
+  "file-too-large": "settings.appearance.wallpaperRejectFileTooLarge",
+  "dimensions-too-large": "settings.appearance.wallpaperRejectDimensionsTooLarge",
+  "duration-too-long": "settings.appearance.wallpaperRejectDurationTooLong",
+  "too-many-frames": "settings.appearance.wallpaperRejectTooManyFrames",
+  "total-pixels-too-large": "settings.appearance.wallpaperRejectTotalPixelsTooLarge",
+  "frame-out-of-bounds": "settings.appearance.wallpaperRejectFrameOutOfBounds",
+  "too-many-chunks": "settings.appearance.wallpaperRejectTooManyChunks",
+  "malformed-container": "settings.appearance.wallpaperRejectMalformedContainer",
+  "metadata-strip-failed": "settings.appearance.wallpaperRejectMetadataStripFailed",
+} as const satisfies Record<AnimatedWallpaperRejectionReason, PlainMessageKey>;
+
+/** 닫힌 둘 밖(영상 · APNG · SVG · 움직이는 AVIF) 거절 문장 사전 키. */
+export const UNSUPPORTED_WALLPAPER_COPY_KEY =
+  "settings.appearance.wallpaperRejectUnsupported" satisfies PlainMessageKey;
+
+export type UnsupportedWallpaperFormat = "apng" | "svg" | "video" | "animated-avif";
+
+/** 움직이는 배경이 멈춘 첫 장으로 내려가는 까닭(ADR-0174 증보 둘째 M2 · M4). */
+export type WallpaperMotionStopReason =
+  | "flag-off"
+  | "crash-guard"
+  | "reduce-motion"
+  | "user-off"
+  | "low-power"
+  | "hidden";
+
+export interface WallpaperMotionInput {
+  readonly featureOpen: boolean;
+  readonly hasAnimatedOriginal: boolean;
+  readonly crashGuardTripped: boolean;
+  readonly reduceMotion: boolean;
+  readonly animateWallpaper: boolean;
+  readonly lowPower: boolean;
+  readonly windowHidden: boolean;
+}
+
+export interface WallpaperMotionDecision {
+  readonly play: boolean;
+  readonly stopReason: WallpaperMotionStopReason | null;
+}
+
+/**
+ * 움직이는 배경의 재생 여부 판정(ADR-0174 증보 둘째 M2 · M4).
+ * 우선순위: 끄는 상수 > 빠져나갈 길(크래시 가드) > 시스템 「동작 줄이기」 > 사람 스위치 > 저전력 > 창 가려짐.
+ * 어느 하나라도 걸리면 `play: false`이며 화면에는 움직이는 원본이 아닌 멈춘 첫 장만 그린다.
+ */
+export function resolveWallpaperMotion(input: WallpaperMotionInput): WallpaperMotionDecision {
+  if (!input.hasAnimatedOriginal) return { play: false, stopReason: null };
+  if (!input.featureOpen) return { play: false, stopReason: "flag-off" };
+  if (input.crashGuardTripped) return { play: false, stopReason: "crash-guard" };
+  if (input.reduceMotion) return { play: false, stopReason: "reduce-motion" };
+  if (!input.animateWallpaper) return { play: false, stopReason: "user-off" };
+  if (input.lowPower) return { play: false, stopReason: "low-power" };
+  if (input.windowHidden) return { play: false, stopReason: "hidden" };
+  return { play: true, stopReason: null };
+}
 
 // ---- 입출력 타입 ---------------------------------------------------------------
 
@@ -171,6 +246,20 @@ const FOURCC_ANMF = fourCC(0x41, 0x4e, 0x4d, 0x46); // "ANMF"
 const FOURCC_ALPH = fourCC(0x41, 0x4c, 0x50, 0x48); // "ALPH"
 const FOURCC_EXIF = fourCC(0x45, 0x58, 0x49, 0x46); // "EXIF"
 const FOURCC_XMP = fourCC(0x58, 0x4d, 0x50, 0x20); // "XMP "
+const FOURCC_ACSP = fourCC(0x61, 0x63, 0x73, 0x70); // "acsp"
+const FOURCC_RGB = fourCC(0x52, 0x47, 0x42, 0x20); // "RGB "
+const FOURCC_GRAY = fourCC(0x47, 0x52, 0x41, 0x59); // "GRAY"
+const FOURCC_XYZ = fourCC(0x58, 0x59, 0x5a, 0x20); // "XYZ "
+const FOURCC_LAB = fourCC(0x4c, 0x61, 0x62, 0x20); // "Lab "
+const ALLOWED_ICC_CLASSES = new Set<number>([
+  fourCC(0x6d, 0x6e, 0x74, 0x72), // "mntr"
+  fourCC(0x73, 0x63, 0x6e, 0x72), // "scnr"
+  fourCC(0x70, 0x72, 0x74, 0x72), // "prtr"
+  fourCC(0x6c, 0x69, 0x6e, 0x6b), // "link"
+  fourCC(0x73, 0x70, 0x61, 0x63), // "spac"
+  fourCC(0x61, 0x62, 0x73, 0x74), // "abst"
+  fourCC(0x6e, 0x6d, 0x63, 0x6c), // "nmcl"
+]);
 
 const VP8X_FLAG_ICCP = 0x20;
 const VP8X_FLAG_EXIF = 0x08;
@@ -182,11 +271,41 @@ const GIF_APP_NETSCAPE = [0x4e, 0x45, 0x54, 0x53, 0x43, 0x41, 0x50, 0x45, 0x32, 
 const GIF_APP_ANIMEXTS = [0x41, 0x4e, 0x49, 0x4d, 0x45, 0x58, 0x54, 0x53, 0x31, 0x2e, 0x30] as const; // "ANIMEXTS1.0"
 const GIF_APP_ICC = [0x49, 0x43, 0x43, 0x52, 0x47, 0x42, 0x47, 0x31, 0x30, 0x31, 0x32] as const; // "ICCRGBG1012"
 
-const ALLOWED_GIF_APP_IDS: readonly (readonly number[])[] = [
-  GIF_APP_NETSCAPE,
-  GIF_APP_ANIMEXTS,
-  GIF_APP_ICC,
-];
+const FOURCC_FTYP = fourCC(0x66, 0x74, 0x79, 0x70); // "ftyp"
+const FOURCC_AVI = fourCC(0x41, 0x56, 0x49, 0x20); // "AVI "
+const FOURCC_OGGS = fourCC(0x4f, 0x67, 0x67, 0x53); // "OggS"
+const FOURCC_ACTL = fourCC(0x61, 0x63, 0x54, 0x4c); // "acTL"
+const FOURCC_IDAT = fourCC(0x49, 0x44, 0x41, 0x54); // "IDAT"
+const FOURCC_IEND = fourCC(0x49, 0x45, 0x4e, 0x44); // "IEND"
+const FOURCC_AVIS = fourCC(0x61, 0x76, 0x69, 0x73); // "avis"
+const STILL_ISOBMFF_BRANDS = new Set<number>([
+  fourCC(0x68, 0x65, 0x69, 0x63), // "heic"
+  fourCC(0x68, 0x65, 0x69, 0x78), // "heix"
+  fourCC(0x68, 0x65, 0x76, 0x63), // "hevc"
+  fourCC(0x68, 0x65, 0x76, 0x78), // "hevx"
+  fourCC(0x68, 0x65, 0x69, 0x6d), // "heim"
+  fourCC(0x68, 0x65, 0x69, 0x73), // "heis"
+  fourCC(0x6d, 0x69, 0x66, 0x31), // "mif1"
+  fourCC(0x6d, 0x73, 0x66, 0x31), // "msf1"
+  fourCC(0x61, 0x76, 0x69, 0x66), // "avif"
+]);
+const VIDEO_ISOBMFF_BRANDS = new Set<number>([
+  fourCC(0x6d, 0x70, 0x34, 0x31), // "mp41"
+  fourCC(0x6d, 0x70, 0x34, 0x32), // "mp42"
+  fourCC(0x69, 0x73, 0x6f, 0x6d), // "isom"
+  fourCC(0x69, 0x73, 0x6f, 0x32), // "iso2"
+  fourCC(0x69, 0x73, 0x6f, 0x35), // "iso5"
+  fourCC(0x69, 0x73, 0x6f, 0x36), // "iso6"
+  fourCC(0x4d, 0x34, 0x56, 0x20), // "M4V "
+  fourCC(0x71, 0x74, 0x20, 0x20), // "qt  "
+  fourCC(0x61, 0x76, 0x63, 0x31), // "avc1"
+  fourCC(0x66, 0x34, 0x76, 0x20), // "f4v "
+  fourCC(0x64, 0x61, 0x73, 0x68), // "dash"
+  fourCC(0x33, 0x67, 0x70, 0x34), // "3gp4"
+  fourCC(0x33, 0x67, 0x70, 0x35), // "3gp5"
+  fourCC(0x33, 0x67, 0x70, 0x36), // "3gp6"
+  fourCC(0x33, 0x67, 0x32, 0x61), // "3g2a"
+]);
 
 function u16le(bytes: Uint8Array, at: number): number {
   return bytes[at] | (bytes[at + 1] << 8);
@@ -344,11 +463,118 @@ function skipGifSubBlocks(
   return -1;
 }
 
-function isAllowedGifAppExtension(bytes: Uint8Array, idStart: number): boolean {
-  for (const allowed of ALLOWED_GIF_APP_IDS) {
-    if (matchesBytes(bytes, idStart, allowed)) return true;
+/**
+ * ICC 프로필(ICC.1 §7.2) 헤더와 태그 테이블 경계를 순차 읽기로 검증한다(추가 버퍼 할당 0바이트).
+ * 임의 텍스트나 메타데이터를 `ICCRGBG1012` · `ICCP`로 위장해 숨기는 시도를 차단한다.
+ */
+function isValidIccProfileStream(totalLen: number, nextByte: () => number): boolean {
+  if (totalLen < 132 || totalLen > ANIMATED_WALLPAPER_MAX_ICC_BYTES) return false;
+  const readU32be = (): number => {
+    const a = nextByte();
+    const b = nextByte();
+    const c = nextByte();
+    const d = nextByte();
+    if (a < 0 || b < 0 || c < 0 || d < 0) return -1;
+    return (((a << 24) | (b << 16) | (c << 8) | d) >>> 0);
+  };
+  const skip = (count: number): boolean => {
+    for (let i = 0; i < count; i += 1) {
+      if (nextByte() < 0) return false;
+    }
+    return true;
+  };
+
+  const profileSize = readU32be();
+  if (profileSize !== totalLen) return false;
+  if (!skip(8)) return false; // 4..11: preferred CMM + version
+  const profileClass = readU32be(); // 12..15
+  if (!ALLOWED_ICC_CLASSES.has(profileClass)) return false;
+  const colorSpace = readU32be(); // 16..19
+  if (colorSpace !== FOURCC_RGB && colorSpace !== FOURCC_GRAY) return false;
+  const pcs = readU32be(); // 20..23
+  if (pcs !== FOURCC_XYZ && pcs !== FOURCC_LAB) return false;
+  if (!skip(12)) return false; // 24..35: creation datetime
+  const sig = readU32be(); // 36..39: 'acsp'
+  if (sig !== FOURCC_ACSP) return false;
+  if (!skip(88)) return false; // 40..127: rest of 128-byte header
+
+  const tagCount = readU32be(); // 128..131
+  if (tagCount < 1 || tagCount > ANIMATED_WALLPAPER_MAX_ICC_TAGS) return false;
+  const tableEnd = 132 + tagCount * 12;
+  if (tableEnd > totalLen) return false;
+
+  for (let i = 0; i < tagCount; i += 1) {
+    const s0 = nextByte();
+    const s1 = nextByte();
+    const s2 = nextByte();
+    const s3 = nextByte();
+    if (
+      s0 < 0x20 || s0 > 0x7e ||
+      s1 < 0x20 || s1 > 0x7e ||
+      s2 < 0x20 || s2 > 0x7e ||
+      s3 < 0x20 || s3 > 0x7e
+    ) {
+      return false;
+    }
+    const tagOffset = readU32be();
+    const tagSize = readU32be();
+    if (tagOffset < tableEnd || tagSize <= 0 || tagOffset + tagSize > totalLen) {
+      return false;
+    }
   }
-  return false;
+  return true;
+}
+
+function isValidWebpIccChunk(bytes: Uint8Array, start: number, size: number): boolean {
+  let pos = start;
+  const end = start + size;
+  return isValidIccProfileStream(size, () => (pos < end ? bytes[pos++] : -1));
+}
+
+function isValidGifIccSubBlocks(bytes: Uint8Array, subStart: number, subEnd: number): boolean {
+  let totalLen = 0;
+  let scan = subStart;
+  while (scan < subEnd) {
+    const size = bytes[scan++];
+    if (size === 0) break;
+    totalLen += size;
+    if (totalLen > ANIMATED_WALLPAPER_MAX_ICC_BYTES) return false;
+    scan += size;
+  }
+  if (totalLen < 132) return false;
+
+  let blockPos = subStart;
+  let remaining = 0;
+  return isValidIccProfileStream(totalLen, () => {
+    while (remaining === 0) {
+      if (blockPos >= subEnd) return -1;
+      const size = bytes[blockPos++];
+      if (size === 0) return -1;
+      remaining = size;
+    }
+    remaining -= 1;
+    return bytes[blockPos++];
+  });
+}
+
+/** `NETSCAPE2.0` · `ANIMEXTS1.0` 반복 확장의 유일한 유효 몸통: 3바이트 하위 블록 `[0x03, 0x01, lo, hi, 0x00]`. */
+function isValidGifLoopAppBody(bytes: Uint8Array, subStart: number, nextPos: number): boolean {
+  return (
+    nextPos === subStart + 5 &&
+    bytes[subStart] === 3 &&
+    bytes[subStart + 1] === 1 &&
+    bytes[subStart + 4] === 0
+  );
+}
+
+function classifyGifAppExtension(bytes: Uint8Array, idStart: number): "loop" | "icc" | "other" {
+  if (matchesBytes(bytes, idStart, GIF_APP_NETSCAPE) || matchesBytes(bytes, idStart, GIF_APP_ANIMEXTS)) {
+    return "loop";
+  }
+  if (matchesBytes(bytes, idStart, GIF_APP_ICC)) {
+    return "icc";
+  }
+  return "other";
 }
 
 function scanGif(bytes: Uint8Array, keepRanges: number[] | null): InspectAnimatedWallpaperResult {
@@ -375,14 +601,20 @@ function scanGif(bytes: Uint8Array, keepRanges: number[] | null): InspectAnimate
   let pendingDelayCs: number | null = null;
   let hasMetadata = false;
   let sawTrailer = false;
+  // 2장 이상 움직이는 GIF에서만 거절하고 1장 멈춘 GIF는 사진 길로 넘길 컨테이너 엄격 규칙 위반 표지.
+  let animatedOnlyError = false;
   const subBlocks: SubBlockCounter = { count: 0 };
 
   while (at < bytes.length) {
     const introducer = bytes[at];
 
     if (introducer === 0x3b) {
-      // GIF89a §27: 트레일러는 스트림의 마지막 바이트다. 뒤에 붙은 여분 바이트는 거절한다.
-      if (at + 1 !== bytes.length) return reject("malformed-container", "gif");
+      // GIF89a §27: 트레일러는 스트림의 마지막 바이트다. 움직이는 GIF에서 뒤에 붙은 여분 바이트는 거절한다.
+      // 1장 멈춘 GIF는 사진 길이 다시 쓰므로 not-animated로 넘긴다.
+      if (at + 1 !== bytes.length) {
+        if (frameCount === 1) return { kind: "not-animated" };
+        return reject("malformed-container", "gif");
+      }
       if (keepRanges !== null) pushRange(keepRanges, at, at + 1);
       sawTrailer = true;
       break;
@@ -419,10 +651,11 @@ function scanGif(bytes: Uint8Array, keepRanges: number[] | null): InspectAnimate
       durationMs += normalizeFrameDurationMs(rawDelayMs);
       pendingDelayCs = null;
 
-      // 2장 이상이 확정된 시점에 파일 크기 · 치수 · 장 수 상한을 조기에 판정한다.
+      // 2장 이상이 확정된 시점에 구조 위반 · 파일 크기 · 치수 · 장 수 상한을 조기에 판정한다.
       // (1장 정지 GIF는 끝까지 봐서 not-animated로 돌린다. 600장 같은 정상 과다 장 파일은
       // 청크 상한보다 장 수 상한(too-many-frames)이 먼저 서도록 한다.)
       if (frameCount >= 2) {
+        if (animatedOnlyError) return reject("malformed-container", "gif");
         if (bytes.byteLength > ANIMATED_WALLPAPER_MAX_BYTES) {
           return reject("file-too-large", "gif");
         }
@@ -445,14 +678,13 @@ function scanGif(bytes: Uint8Array, keepRanges: number[] | null): InspectAnimate
 
       if (label === 0xf9) {
         // Graphic Control Extension: [0x21, 0xF9, 0x04, packed, delayLo, delayHi, transIdx, 0x00]
-        // GIF89a §23: 한 렌더링 블록 앞에 GCE는 최대 하나다(연속 GCE로 인한 디코더별 지연 해석 차분 차단).
-        if (
-          pendingDelayCs !== null ||
-          at + 8 > bytes.length ||
-          bytes[at + 2] !== 4 ||
-          bytes[at + 7] !== 0
-        ) {
+        if (at + 8 > bytes.length || bytes[at + 2] !== 4 || bytes[at + 7] !== 0) {
           return reject("malformed-container", "gif");
+        }
+        // GIF89a §23: 한 렌더링 블록 앞에 GCE는 최대 하나다(연속 GCE로 인한 디코더별 지연 해석 차분 차단).
+        if (pendingDelayCs !== null) {
+          if (frameCount >= 2) return reject("malformed-container", "gif");
+          animatedOnlyError = true;
         }
         pendingDelayCs = u16le(bytes, at + 4);
         if (keepRanges !== null) pushRange(keepRanges, at, at + 8);
@@ -471,10 +703,19 @@ function scanGif(bytes: Uint8Array, keepRanges: number[] | null): InspectAnimate
       }
 
       if (label === 0x01) {
-        // Plain Text Extension(평문 확장)은 받지 않는다. 어느 브라우저도 그리지 않는 낡은 블록인데, 규격은 앞선 지연
-        // (GCE)이 이 블록에 붙는다고 하고 실제 디코더는 건너뛰어 다음 그림에 붙인다 — 한 바퀴 길이의 셈이 디코더와
-        // 갈리지 않게, 그리고 그 안의 글자가 걷기 뒤에 남지 않게 통째로 거절한다.
-        return reject("malformed-container", "gif");
+        // Plain Text Extension(평문 확장): 2장 이상 움직이는 GIF에서는 지연 해석 차분과 텍스트 잔존을 막으려고
+        // 거절한다. 1장 멈춘 GIF는 문법이 멀쩡하면 사진 길(다시 쓰기)로 넘긴다.
+        if (at + 15 > bytes.length || bytes[at + 2] !== 12) {
+          return reject("malformed-container", "gif");
+        }
+        const nextPos = skipGifSubBlocks(bytes, at + 15, subBlocks, false);
+        if (nextPos === -2) return reject("too-many-chunks", "gif");
+        if (nextPos < 0) return reject("malformed-container", "gif");
+        if (frameCount >= 2) return reject("malformed-container", "gif");
+        animatedOnlyError = true;
+        pendingDelayCs = null;
+        at = nextPos;
+        continue;
       }
 
       if (label === 0xff) {
@@ -486,8 +727,21 @@ function scanGif(bytes: Uint8Array, keepRanges: number[] | null): InspectAnimate
         if (nextPos === -2) return reject("too-many-chunks", "gif");
         if (nextPos < 0) return reject("malformed-container", "gif");
 
-        if (isAllowedGifAppExtension(bytes, at + 3)) {
-          if (keepRanges !== null) pushRange(keepRanges, at, nextPos);
+        const kind = classifyGifAppExtension(bytes, at + 3);
+        if (kind === "loop") {
+          if (!isValidGifLoopAppBody(bytes, at + 14, nextPos)) {
+            if (frameCount >= 2) return reject("malformed-container", "gif");
+            animatedOnlyError = true;
+          } else if (keepRanges !== null) {
+            pushRange(keepRanges, at, nextPos);
+          }
+        } else if (kind === "icc") {
+          if (!isValidGifIccSubBlocks(bytes, at + 14, nextPos)) {
+            if (frameCount >= 2) return reject("malformed-container", "gif");
+            animatedOnlyError = true;
+          } else if (keepRanges !== null) {
+            pushRange(keepRanges, at, nextPos);
+          }
         } else {
           // XMP DataXMP 등 허용 목록 밖 응용 확장은 메타데이터로 보고 걷는다.
           hasMetadata = true;
@@ -504,6 +758,7 @@ function scanGif(bytes: Uint8Array, keepRanges: number[] | null): InspectAnimate
 
   if (!sawTrailer || frameCount === 0) return reject("malformed-container", "gif");
   if (frameCount === 1) return { kind: "not-animated" };
+  if (animatedOnlyError) return reject("malformed-container", "gif");
 
   return checkAnimatedLimits(
     "gif",
@@ -636,16 +891,14 @@ function validateAnmfFrameData(
   return sawBitstream && pos === end ? "ok" : "malformed-container";
 }
 
-function scanStillExtendedWebp(
-  bytes: Uint8Array,
-  vp8xFlags: number,
-  canvasWidth: number,
-  canvasHeight: number
-): InspectAnimatedWallpaperResult {
-  const hasIccpFlag = (vp8xFlags & VP8X_FLAG_ICCP) !== 0;
+/**
+ * Animation 플래그가 꺼진 멈춘 확장 WebP를 훑는다.
+ * 멈춘 사진은 사진 길(디코드 → 캔버스 → JPEG 재인코딩)이 처리하므로, `ANIM`/`ANMF`가 숨어 있거나
+ * 청크가 깨진 경우만 거절하고 ICCP 플래그 · 보조 청크 등 사소한 차이는 `not-animated`로 넘긴다.
+ */
+function scanStillExtendedWebp(bytes: Uint8Array): InspectAnimatedWallpaperResult {
   let at = 30;
   let chunkCount = 1;
-  let sawIccp = false;
   let sawAlph = false;
   let sawBitstream = false;
 
@@ -663,37 +916,31 @@ function scanStillExtendedWebp(
       return reject("malformed-container", "webp");
     }
 
-    if (id === FOURCC_ICCP) {
-      if (sawIccp || sawAlph || sawBitstream || !hasIccpFlag || size === 0) {
-        return reject("malformed-container", "webp");
-      }
-      sawIccp = true;
-    } else if (id === FOURCC_ALPH) {
+    if (id === FOURCC_ANIM || id === FOURCC_ANMF) {
+      // Animation 플래그가 0인데 ANIM/ANMF가 숨어 있는 기만 컨테이너는 거절한다.
+      return reject("malformed-container", "webp");
+    }
+    if (id === FOURCC_ALPH) {
       if (sawAlph || sawBitstream || size === 0) return reject("malformed-container", "webp");
       sawAlph = true;
     } else if (id === FOURCC_VP8) {
       if (sawBitstream) return reject("malformed-container", "webp");
-      if (!matchesVp8Header(bytes, payloadStart, size, canvasWidth, canvasHeight)) {
+      if (!matchesVp8Header(bytes, payloadStart, size, 0, 0)) {
         return reject("malformed-container", "webp");
       }
       sawBitstream = true;
     } else if (id === FOURCC_VP8L) {
       if (sawBitstream || sawAlph) return reject("malformed-container", "webp");
-      if (!matchesVp8lHeader(bytes, payloadStart, size, canvasWidth, canvasHeight)) {
+      if (!matchesVp8lHeader(bytes, payloadStart, size, 0, 0)) {
         return reject("malformed-container", "webp");
       }
       sawBitstream = true;
-    } else if (id === FOURCC_EXIF || id === FOURCC_XMP) {
-      // 정지 확장 WebP의 메타데이터 청크는 구조만 검증하고 넘긴다(멈춘 사진 길에서 다시 쓴다).
-    } else {
-      // Animation 플래그가 0인데 ANIM/ANMF가 오거나 알 수 없는 청크가 오면 어긋난 파일이다.
-      return reject("malformed-container", "webp");
     }
 
     at = payloadStart + paddedSize;
   }
 
-  if (!sawBitstream || (hasIccpFlag && !sawIccp)) return reject("malformed-container", "webp");
+  if (!sawBitstream) return reject("malformed-container", "webp");
   return { kind: "not-animated" };
 }
 
@@ -737,7 +984,7 @@ function scanWebp(bytes: Uint8Array, keepRanges: number[] | null): InspectAnimat
 
   const hasAnimFlag = (vp8xFlags & VP8X_FLAG_ANIM) !== 0;
   if (!hasAnimFlag) {
-    return scanStillExtendedWebp(bytes, vp8xFlags, canvasWidth, canvasHeight);
+    return scanStillExtendedWebp(bytes);
   }
 
   if (bytes.byteLength > PHOTO_MAX_SOURCE_BYTES) return reject("file-too-large", "webp");
@@ -750,6 +997,7 @@ function scanWebp(bytes: Uint8Array, keepRanges: number[] | null): InspectAnimat
   let at = 30;
   const chunks: ChunkCounter = { count: 1 }; // VP8X 포함
   let sawIccp = false;
+  let invalidIccpBody = false;
   let sawAnim = false;
   let frameCount = 0;
   let durationMs = 0;
@@ -772,6 +1020,9 @@ function scanWebp(bytes: Uint8Array, keepRanges: number[] | null): InspectAnimat
     if (id === FOURCC_ICCP) {
       if (sawIccp || sawAnim || frameCount > 0 || !hasIccpFlag || size === 0) {
         return reject("malformed-container", "webp");
+      }
+      if (!isValidWebpIccChunk(bytes, payloadStart, size)) {
+        invalidIccpBody = true;
       }
       sawIccp = true;
       if (keepRanges !== null) pushRange(keepRanges, at, chunkEnd);
@@ -809,6 +1060,7 @@ function scanWebp(bytes: Uint8Array, keepRanges: number[] | null): InspectAnimat
       durationMs += normalizeFrameDurationMs(rawDurationMs);
 
       if (frameCount >= 2) {
+        if (invalidIccpBody) return reject("malformed-container", "webp");
         if (bytes.byteLength > ANIMATED_WALLPAPER_MAX_BYTES) {
           return reject("file-too-large", "webp");
         }
@@ -832,9 +1084,9 @@ function scanWebp(bytes: Uint8Array, keepRanges: number[] | null): InspectAnimat
     at = chunkEnd;
   }
 
-  if (hasIccpFlag && !sawIccp) return reject("malformed-container", "webp");
   if (!sawAnim || frameCount === 0) return reject("malformed-container", "webp");
   if (frameCount === 1) return { kind: "not-animated" };
+  if (invalidIccpBody || (hasIccpFlag && !sawIccp)) return reject("malformed-container", "webp");
 
   return checkAnimatedLimits(
     "webp",
@@ -845,6 +1097,149 @@ function scanWebp(bytes: Uint8Array, keepRanges: number[] | null): InspectAnimat
     durationMs,
     hasMetadata
   );
+}
+
+// ---- 닫힌 둘 밖 형식(APNG · SVG · 영상 · 움직이는 AVIF) 바이트 판정 -------------
+
+function hasPngSignature(bytes: Uint8Array): boolean {
+  return (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  );
+}
+
+function isApngBytes(bytes: Uint8Array): boolean {
+  if (!hasPngSignature(bytes)) return false;
+  let at = 8;
+  let chunks = 0;
+  while (at + 12 <= bytes.length && chunks < ANIMATED_WALLPAPER_MAX_CHUNKS) {
+    chunks += 1;
+    const length = u32be(bytes, at);
+    const type = u32be(bytes, at + 4);
+    const next = at + 12 + length;
+    if (next > bytes.length || next < at + 12) return false;
+    if (type === FOURCC_ACTL) {
+      if (length !== 8) return true;
+      const numFrames = u32be(bytes, at + 8);
+      return numFrames > 1;
+    }
+    if (type === FOURCC_IDAT || type === FOURCC_IEND) return false;
+    at = next;
+  }
+  return false;
+}
+
+function matchesAsciiInsensitive(bytes: Uint8Array, at: number, lowerAscii: string): boolean {
+  if (at + lowerAscii.length > bytes.length) return false;
+  for (let i = 0; i < lowerAscii.length; i += 1) {
+    let b = bytes[at + i];
+    if (b >= 0x41 && b <= 0x5a) b += 0x20;
+    if (b !== lowerAscii.charCodeAt(i)) return false;
+  }
+  return true;
+}
+
+function isSvgBytes(bytes: Uint8Array): boolean {
+  const limit = Math.min(bytes.length, 2048);
+  let at = 0;
+  // UTF-8 BOM 건너뛰기
+  if (limit >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) at = 3;
+  for (let steps = 0; steps < 32 && at < limit; steps += 1) {
+    while (at < limit && (bytes[at] === 0x20 || bytes[at] === 0x09 || bytes[at] === 0x0a || bytes[at] === 0x0d)) {
+      at += 1;
+    }
+    if (at >= limit) return false;
+    if (matchesAsciiInsensitive(bytes, at, "<svg")) {
+      const after = at + 4;
+      if (after === bytes.length) return true;
+      const ch = bytes[after];
+      if (ch === 0x20 || ch === 0x09 || ch === 0x0a || ch === 0x0d || ch === 0x3e || ch === 0x2f) return true;
+      return false;
+    }
+    if (matchesAsciiInsensitive(bytes, at, "<!doctype")) {
+      // `<!DOCTYPE svg`
+      let p = at + 9;
+      while (p < limit && (bytes[p] === 0x20 || bytes[p] === 0x09 || bytes[p] === 0x0a || bytes[p] === 0x0d)) p += 1;
+      if (matchesAsciiInsensitive(bytes, p, "svg")) return true;
+      while (p < limit && bytes[p] !== 0x3e) p += 1;
+      at = p + 1;
+      continue;
+    }
+    if (matchesAsciiInsensitive(bytes, at, "<?")) {
+      let p = at + 2;
+      while (p + 1 < limit && !(bytes[p] === 0x3f && bytes[p + 1] === 0x3e)) p += 1;
+      if (p + 1 >= limit) return false;
+      at = p + 2;
+      continue;
+    }
+    if (matchesAsciiInsensitive(bytes, at, "<!--")) {
+      let p = at + 4;
+      while (p + 2 < limit && !(bytes[p] === 0x2d && bytes[p + 1] === 0x2d && bytes[p + 2] === 0x3e)) p += 1;
+      if (p + 2 >= limit) return false;
+      at = p + 3;
+      continue;
+    }
+    return false;
+  }
+  return false;
+}
+
+function detectIsoBmffUnsupported(bytes: Uint8Array): "video" | "animated-avif" | null {
+  if (bytes.length < 12 || u32be(bytes, 4) !== FOURCC_FTYP) return null;
+  const boxSize = u32be(bytes, 0);
+  const end = Math.min(bytes.length, boxSize >= 12 ? boxSize : bytes.length, 512);
+  let sawStill = false;
+  let sawVideo = false;
+  const major = u32be(bytes, 8);
+  if (major === FOURCC_AVIS) return "animated-avif";
+  if (STILL_ISOBMFF_BRANDS.has(major)) sawStill = true;
+  if (VIDEO_ISOBMFF_BRANDS.has(major)) sawVideo = true;
+  for (let at = 16; at + 4 <= end; at += 4) {
+    const brand = u32be(bytes, at);
+    if (brand === FOURCC_AVIS) return "animated-avif";
+    if (STILL_ISOBMFF_BRANDS.has(brand)) sawStill = true;
+    if (VIDEO_ISOBMFF_BRANDS.has(brand)) sawVideo = true;
+  }
+  if (sawStill) return null;
+  return sawVideo ? "video" : null;
+}
+
+/**
+ * 바이트만으로 배경화면이 받지 않는 형식(APNG · SVG · 영상 · 움직이는 AVIF)을 가른다(ADR-0174 M1).
+ * 일반 멈춘 사진(JPEG · PNG · HEIC · AVIF · 멈춘 GIF/WebP)과 움직이는 GIF/WebP에는 `null`을 돌려준다.
+ * `fileName` · `mimeType`을 전혀 참조하지 않고 예외를 던지지 않는다.
+ */
+export function detectUnsupportedWallpaperBytes(
+  input: AnimatedWallpaperInput
+): UnsupportedWallpaperFormat | null {
+  const bytes = extractBytes(input);
+  if (bytes === null || bytes.length === 0) return null;
+  if (isApngBytes(bytes)) return "apng";
+  if (isSvgBytes(bytes)) return "svg";
+  // WebM / Matroska EBML header: 1A 45 DF A3
+  if (bytes.length >= 4 && bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) {
+    return "video";
+  }
+  // AVI: RIFF....AVI
+  if (bytes.length >= 12 && u32be(bytes, 0) === FOURCC_RIFF && u32be(bytes, 8) === FOURCC_AVI) {
+    return "video";
+  }
+  // Ogg: OggS
+  if (bytes.length >= 4 && u32be(bytes, 0) === FOURCC_OGGS) {
+    return "video";
+  }
+  // FLV: "FLV\x01"
+  if (bytes.length >= 4 && bytes[0] === 0x46 && bytes[1] === 0x4c && bytes[2] === 0x56 && bytes[3] === 0x01) {
+    return "video";
+  }
+  return detectIsoBmffUnsupported(bytes);
 }
 
 // ---- 공개 진입점 ---------------------------------------------------------------

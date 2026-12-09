@@ -28,5 +28,21 @@
   "common.calendar.galleryNote": "Grille de calendrier et liste d'heures par tranches de 30 minutes dessinées par l'application. Les dates et heures hors plage sont estompées et désactivées.",
   "common.calendar.galleryNormal": "Par défaut",
   "common.calendar.galleryError": "Bordure d'erreur",
-  "common.calendar.galleryDisabled": "Désactivé"
+  "common.calendar.galleryDisabled": "Désactivé",
+  "common.listboxGallery.heading": "Spécification du sélecteur (en-têtes de groupe, en ligne, lecture seule)",
+  "common.listboxGallery.note": "Marge droite de 12 px, chevron sans rotation à l'ouverture, largeur de liste entre 240 et 360, en-têtes de groupe et état lecture seule sans bordure.",
+  "common.listboxGallery.groupedLabel": "Groupes par fournisseur",
+  "common.listboxGallery.inlineLabel": "Sélecteur en ligne",
+  "common.listboxGallery.readOnlyLabel": "Valeur en lecture seule",
+  "common.listboxGallery.readOnlyMutedLabel": "Note en lecture seule",
+  "common.listboxGallery.placeholder": "Sélectionner",
+  "common.listboxGallery.readOnlyMutedText": "Seuls les opérateurs peuvent modifier cela",
+  "common.listboxGallery.inlineOptionOne": "Membre",
+  "common.listboxGallery.inlineOptionTwo": "Administrateur",
+  "common.listboxGallery.groupOne": "Anthropic",
+  "common.listboxGallery.groupTwo": "OpenAI Codex",
+  "common.listboxGallery.modelOne": "Claude Sonnet 5.5",
+  "common.listboxGallery.modelTwo": "Claude Opus 5",
+  "common.listboxGallery.modelThree": "GPT-5.5",
+  "common.listboxGallery.modelFour": "GPT-5.4 Codex"
 }

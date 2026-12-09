@@ -146,7 +146,7 @@ export {PHONE_COMPOSER_MAX_ROWS as COMPOSER_MAX_ROWS} from './convDesign';
 //
 // ## The one rule this file exists to keep: `value` is SYNCHRONOUS
 //
-// Spike #837 gate 1, measured on 성재's iPhone 17 (iOS 26.5.1). Five composer
+// Spike #837 gate 1, measured on owner's iPhone 17 (iOS 26.5.1). Five composer
 // shapes were typed by hand with the standard and the 10-key Korean keyboards.
 // Four produced `안녕하세요`. The fifth — identical except that it applied the
 // value one tick late, `setTimeout(() => setValue(next), 0)` — produced
@@ -968,7 +968,7 @@ export function withLatinWordBreaks(text: string): string {
 // 아래 서술 중 상자 글자리(`composerMaxHeight − INPUT_CHROME`)와 줄 수 실측은 **옛 판**이다.
 // 알약이 Buzz 와 같은 40pt 로 떠 글 칸이 214pt 가 되자(402pt 기준) 어떤 안내 문장도 한 줄에 안
 // 들고(일반 215.5 · grok 232.3 · 김인턴 243.2 · hermes 256.0), 옛 문턱에서는 그 접힘이 「든다」였으므로
-// **빈 알약이 두 줄로 자랐다**(72.7pt, Buzz 53.3pt). 성재 결정(2026-10-21, 「40 + 문장 한 줄」):
+// **빈 알약이 두 줄로 자랐다**(72.7pt, Buzz 53.3pt). owner 결정(2026-10-21, 「40 + 문장 한 줄」):
 // 여백은 Buzz 와 같게 두고 문장을 한 줄로 맞춘다 — 한 줄에 안 들면 뒷절(「@로 부르기」)이 이 절의
 // 규칙대로 절 경계에서 빠지고 머리 절만 남는다.
 //
@@ -1075,7 +1075,7 @@ function placeholderCandidates(
 }
 
 /**
- * 안내 문장이 설 수 있는 **줄 수** — 한 줄 (#4179, 성재 결정 2026-10-21 「40 + 문장 한 줄」).
+ * 안내 문장이 설 수 있는 **줄 수** — 한 줄 (#4179, owner 결정 2026-10-21 「40 + 문장 한 줄」).
  *
  * 옛 예산은 상자가 담는 글자리였고(기본 크기 115pt = 5줄) 그래서 문장은 두세 줄로 접혀도 「든다」였다.
  * 알약이 Buzz 와 같은 40pt 로 뜨면서 글 칸이 214pt 가 되자 그 접힘은 빈 알약이 두 줄로 자라는

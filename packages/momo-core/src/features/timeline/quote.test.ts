@@ -329,7 +329,7 @@ const JUNK_KINDS: readonly unknown[] = [12, true, null, {}, ""];
 describe("#1510 — 카드 인용", () => {
   /**
    * **red proof.** `propsKind`를 지우면 이 단정이 「삭제된 메시지」로 빨개진다 —
-   * 그것이 성재가 본 화면이었다.
+   * 그것이 owner가 본 화면이었다.
    */
   it("서버가 푼 인용: 본문 없는 카드는 묘비가 아니라 카드 이름이다", () => {
     const block = quoteBlockFrom(

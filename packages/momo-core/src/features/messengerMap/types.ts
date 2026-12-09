@@ -417,5 +417,13 @@ export interface MessengerMapDiff {
 
 export interface MessengerMapPatternHit {
   readonly kind: "absolute_path" | "secret_prefix" | "email";
+  readonly path: string;
   readonly match: string;
+}
+
+export interface RedactedMessengerMapPatternHit {
+  readonly kind: MessengerMapPatternHit["kind"];
+  readonly path: string;
+  readonly prefix: string;
+  readonly length: number;
 }

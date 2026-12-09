@@ -92,7 +92,7 @@ function host(over: Partial<WorkHost> = {}): WorkHost {
     scope: "member",
     ownerMemberId: ME,
     type: "app",
-    displayName: "성재의 MacBook",
+    displayName: "지후의 MacBook",
     capabilities: {},
     createdAtMs: 0,
     online: true,
@@ -178,7 +178,7 @@ describe("who can call (the roster, read narrowly)", () => {
 describe("where it goes", () => {
   it("takes my own live member host with its question folder, preferring one that is online", () => {
     const off = host({ id: "h-off", online: false, displayName: "꺼진 맥" });
-    expect(pickCallHost([off, host()], ME)).toMatchObject({ hostId: HOST, hostName: "성재의 MacBook", folderId: FOLDER });
+    expect(pickCallHost([off, host()], ME)).toMatchObject({ hostId: HOST, hostName: "지후의 MacBook", folderId: FOLDER });
     expect(pickCallHost([off], ME)).toMatchObject({ hostId: "h-off", online: false });
   });
 
@@ -191,7 +191,7 @@ describe("where it goes", () => {
   });
 
   it("shows 「내 맥 · <기기> · Claude Code」 before sending, and says why when it cannot", () => {
-    expect(previewFor(spec())).toMatchObject({ destination: "내 맥 · 성재의 MacBook · Claude Code", blocked: null, audience: "channel" });
+    expect(previewFor(spec())).toMatchObject({ destination: "내 맥 · 지후의 MacBook · Claude Code", blocked: null, audience: "channel" });
     expect(previewFor(spec({ audience: "dm" })).audience).toBe("dm");
     expect(previewFor(spec({ host: null })).blocked).toEqual(NO_MAC_MESSAGE);
     expect(failureMessageText(formatMessage, NO_MAC_MESSAGE)).toContain("연결된 내 맥을 찾지 못했어요");

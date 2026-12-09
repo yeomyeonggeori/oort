@@ -114,7 +114,11 @@ import { useClipboardCopy } from "@/design/hooks/useClipboardCopy";
 import { messageShareUrl } from "@/features/inbox/anchor";
 import { absoluteApiBase } from "@/lib/serverBase";
 import { useOpenMemberProfile } from "@/features/directory/memberProfileContext";
-import { useHoverToolbarFocusHandoff, useRowRovingFocus } from "./rowFocus";
+import {
+  createRowDialogFocusTarget,
+  useHoverToolbarFocusHandoff,
+  useRowRovingFocus,
+} from "./rowFocus";
 import { useRowClockPlacement } from "./rowClockPlacement";
 import { MessageEditor } from "./MessageEditor";
 import { EditedMark } from "./EditedMark";
@@ -401,7 +405,7 @@ export function MessageRow({
    * 있다"** 를 알리는 유일한 장치이고, 없으면 답글이 달렸다는 사실이 목록 어디에도
    * 남지 않는다.
    *
-   * 스레드 패널에서는 거짓이다 — 성재(iOS 실기기, 같은 제품 판단이므로 웹도 함께
+   * 스레드 패널에서는 거짓이다 — owner(iOS 실기기, 같은 제품 판단이므로 웹도 함께
    * 고친다): "답글에서 개수 업데이트는 굳이 왜 해? 목록에 나오면 몇 개의 reply가
    * 있는지는 자연스러운데, 답글에서 '답글 1개' 이런 식으로 보이는 건 자연스럽지 않은
    * 거 같아." 이미 그 스레드를 열어 둔 사람에게 그 줄이 나르는 정보는 0이다.
@@ -754,6 +758,11 @@ export function MessageRow({
       triggerSeq: message.seq, opener, fallback: () => onOpenThread?.(message) });
   };
   const actionTriggerRef = useRef<HTMLButtonElement | null>(null);
+  // 닫히는 순간에 살아 있는 자리(연 ⋯ 단추 → 떨어졌으면 그 메시지 줄)를 고른다.
+  const remindOpener = useMemo(
+    () => createRowDialogFocusTarget(actionTriggerRef, rowRef),
+    []
+  );
   const onRowKeyDown = useRowRovingFocus(rowRef);
   const selectionWithinRow = useSelectionWithinRow(rowRef);
   const contextMenuYield = useContextMenuYield(rowRef);
@@ -1460,6 +1469,7 @@ export function MessageRow({
               if (!open) setRemindError(null);
             }}
             mode="create"
+            opener={remindOpener}
             preview={previewText}
             pending={reminderMutations.create.isPending}
             error={remindError}

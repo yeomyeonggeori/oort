@@ -52,7 +52,7 @@ import {chipShowsMicOff, chipText, HuddleChipSlot, type HuddleJoined} from '../.
  *             다른 대화 · 홈에서는 `open`/`idle` 을 주고 통화 띠가 말한다(정할 것 26).
  */
 export type HuddleSlot =
-  | {state: 'idle'; label: string; onPress: () => void}
+  | {state: 'idle'; label: string; onPress: () => void; busy?: boolean; disabled?: boolean}
   | {
       state: 'open';
       label: string;
@@ -297,6 +297,8 @@ export function ConversationHeader({
       icon: 'headphones',
       value: huddle.state === 'open' ? huddle.value : undefined,
       live: huddle.state === 'open' ? {count: huddle.count} : undefined,
+      busy: huddle.state === 'idle' ? huddle.busy : undefined,
+      disabled: huddle.state === 'idle' ? huddle.disabled : undefined,
       onPress: huddle.onPress,
     });
   }

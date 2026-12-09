@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MODES, THEMES } from "@momo/core/design/themes";
 import { WALLPAPER_PRESETS, WALLPAPER_SOLIDS, WALLPAPER_VARS, wallpaperTokensOf, wallpaperTreatment } from "@momo/core/design/wallpaper";
 import type { DomTokens } from "./domTokens";
-import { EMPTY_PLAN, planWallpaper, type PlanInput } from "./plan";
+import { EMPTY_PLAN, conversationWallpaperPaint, planWallpaper, type PlanInput } from "./plan";
 
 // 입력 → 계획: 깔아도 되는가, 루트에 무엇을 꽂는가, 배경 요소에 무엇을 칠하는가 (AP-4 #4191).
 
@@ -163,5 +163,89 @@ describe("모드는 지금 모드의 처리를 고른다", () => {
   it("띠 여부는 읽은 값을 그대로 싣는다", () => {
     expect(planWallpaper({ ...base, dom: domOf("noeul") }).hasBand).toBe(true);
     expect(planWallpaper({ ...base, dom: domOf("graphite") }).hasBand).toBe(false);
+  });
+});
+
+describe("움직이는 배경의 그리기 · 멈춤 · 대화 뒤 · 가림 면 불변 (#6628)", () => {
+  const stillUrl = "data:image/jpeg;base64,STILL001";
+  const animUrl = "data:image/gif;base64,ANIM001";
+  const photoRef = { kind: "image" as const, width: 320, height: 240, rev: 11, behindConversation: true as const };
+  const animatedPhoto = {
+    status: "ready" as const,
+    dataUrl: stillUrl,
+    thumb: "data:image/jpeg;base64,THUMB",
+    rev: 11,
+    animatedDataUrl: animUrl,
+    animatedFormat: "gif" as const,
+  };
+  const stillPhoto = {
+    status: "ready" as const,
+    dataUrl: stillUrl,
+    thumb: "data:image/jpeg;base64,THUMB",
+    rev: 11,
+  };
+
+  it("보통 상태에서는 셸 바닥에 원본을 그리고, 대화 판 뒤는 항상 멈춘 첫 장만 그린다", () => {
+    const plan = planWallpaper({ ...base, ref: photoRef, photo: animatedPhoto });
+    expect(plan.isAnimatedPhoto).toBe(true);
+    expect(plan.motion).toEqual({ play: true, stopReason: null });
+    expect(plan.paint).toEqual({
+      backgroundColor: "",
+      backgroundImage: `url("${animUrl}")`,
+      key: "image-anim:11",
+      animated: true,
+    });
+    expect(plan.stillPaint).toEqual({
+      backgroundColor: "",
+      backgroundImage: `url("${stillUrl}")`,
+      key: "image:11",
+    });
+    // 대화 판 뒤는 원본 요소 0 · 멈춘 첫 장 1
+    const conv = conversationWallpaperPaint(plan, false);
+    expect(conv).toEqual(plan.stillPaint);
+    expect(conv?.animated).not.toBe(true);
+    expect(conv?.backgroundImage).toBe(`url("${stillUrl}")`);
+  });
+
+  it.each([
+    ["reduceMotion", { reduceMotion: true }, "reduce-motion"],
+    ["animateWallpaper=false", { animateWallpaper: false }, "user-off"],
+    ["lowPower", { lowPower: true }, "low-power"],
+    ["windowHidden", { windowHidden: true }, "hidden"],
+    ["crashGuardTripped", { crashGuardTripped: true }, "crash-guard"],
+    ["animatedOpen=false", { animatedOpen: false }, "flag-off"],
+  ] as const)("멈춤 조건 %s에서는 원본을 그리지 않고 멈춘 첫 장만 그린다", (_label, flags, expectedReason) => {
+    const plan = planWallpaper({ ...base, ref: photoRef, photo: animatedPhoto, ...flags });
+    expect(plan.decision.live).toBe(true);
+    expect(plan.motion.play).toBe(false);
+    if (flags && "animatedOpen" in flags && flags.animatedOpen === false) {
+      expect(plan.isAnimatedPhoto).toBe(false);
+      expect(plan.motion.stopReason).toBeNull();
+    } else {
+      expect(plan.motion.stopReason).toBe(expectedReason);
+    }
+    expect(plan.paint?.animated).not.toBe(true);
+    expect(plan.paint?.backgroundImage).toBe(`url("${stillUrl}")`);
+    expect(plan.paint?.backgroundImage).not.toContain(animUrl);
+  });
+
+  it("투명도 줄이기 · 대비 높이기에서는 움직이는 배경도 완전히 꺼진다(요소 paint 0)", () => {
+    for (const flags of [{ reduceTransparency: true }, { increaseContrast: true }]) {
+      const plan = planWallpaper({ ...base, ref: photoRef, photo: animatedPhoto, ...flags });
+      expect(plan.decision.live).toBe(false);
+      expect(plan.paint).toBeNull();
+      expect(plan.stillPaint).toBeNull();
+      expect(conversationWallpaperPaint(plan, false)).toBeNull();
+    }
+  });
+
+  it("가림 면(scrim)의 계산된 알파와 루트 변수는 같은 테마 · 모드의 멈춘 사진일 때와 완전히 같다", () => {
+    for (const mode of MODES) {
+      const moving = planWallpaper({ ...base, mode, ref: photoRef, photo: animatedPhoto });
+      const still = planWallpaper({ ...base, mode, ref: photoRef, photo: stillPhoto });
+      expect(moving.treatment?.alpha).toBe(still.treatment?.alpha);
+      expect(moving.paneTreatment?.alpha).toBe(still.paneTreatment?.alpha);
+      expect(moving.vars).toEqual(still.vars);
+    }
   });
 });

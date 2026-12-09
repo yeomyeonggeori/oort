@@ -28,5 +28,21 @@
   "common.calendar.galleryNote": "應用程式繪製的日曆格線與30分鐘時間清單。超出範圍的日期與時間會變淡且無法選擇。",
   "common.calendar.galleryNormal": "預設",
   "common.calendar.galleryError": "錯誤邊框",
-  "common.calendar.galleryDisabled": "已停用"
+  "common.calendar.galleryDisabled": "已停用",
+  "common.listboxGallery.heading": "選擇器規格（分組標題 · 行內 · 唯讀）",
+  "common.listboxGallery.note": "右側內距 12px、展開時箭頭不旋轉、清單寬度 240 至 360、不可選分組標題與無邊框唯讀狀態。",
+  "common.listboxGallery.groupedLabel": "依供應商分組",
+  "common.listboxGallery.inlineLabel": "行內選擇器",
+  "common.listboxGallery.readOnlyLabel": "唯讀值",
+  "common.listboxGallery.readOnlyMutedLabel": "唯讀說明",
+  "common.listboxGallery.placeholder": "請選擇",
+  "common.listboxGallery.readOnlyMutedText": "僅維運人員可變更",
+  "common.listboxGallery.inlineOptionOne": "成員",
+  "common.listboxGallery.inlineOptionTwo": "管理員",
+  "common.listboxGallery.groupOne": "Anthropic",
+  "common.listboxGallery.groupTwo": "OpenAI Codex",
+  "common.listboxGallery.modelOne": "Claude Sonnet 5.5",
+  "common.listboxGallery.modelTwo": "Claude Opus 5",
+  "common.listboxGallery.modelThree": "GPT-5.5",
+  "common.listboxGallery.modelFour": "GPT-5.4 Codex"
 }

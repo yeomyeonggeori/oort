@@ -428,7 +428,7 @@ function ContinuationBlock({
           <TakeoverDisclosure testId="workstream-continue-disclosure" />
           {/* 열기 전에는 이 토글이 블록의 결정이므로 채움이고, 열린 뒤에는
               결정이 호스트 버튼으로 옮겨가므로 ghost로 물러난다. v1은 둘이 같은
-              outline·같은 size라, `호스트 선택 닫기`와 `성재 맥북`이 같은 무게로
+              outline·같은 size라, `호스트 선택 닫기`와 `지후 맥북`이 같은 무게로
               쌓였다(PR 918 R1 M3, skill §8 "default action emphasized"). */}
           <div className="mt-2 flex flex-wrap justify-end gap-2">
             <Button
