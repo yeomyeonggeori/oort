@@ -143,7 +143,7 @@ beforeEach(() => {
   changeMyProfile.mockResolvedValue({
     ...member,
     handle: "jihu",
-    displayName: "성재",
+    displayName: "지후",
   });
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: false,
@@ -225,7 +225,7 @@ function click(testId: string) {
 
 async function submitFilled(host: HTMLElement) {
   fill("onboarding-s1-workspace-name", "새벽");
-  fill("onboarding-s1-display-name", "성재");
+  fill("onboarding-s1-display-name", "지후");
   fill("onboarding-s1-handle", "jihu");
   await act(async () => {
     click("onboarding-s1-submit");
@@ -313,7 +313,7 @@ describe("onboarding S1 우리 팀 이름 (#2332, 겉 #2811)", () => {
     expect(changeMyProfile).toHaveBeenCalledTimes(1);
     expect(changeMyProfile).toHaveBeenCalledWith(WS, {
       handle: "jihu",
-      displayName: "성재",
+      displayName: "지후",
     });
     expect(changeMyHandle).not.toHaveBeenCalled();
     expect(changeMyDisplayName).not.toHaveBeenCalled();
@@ -321,7 +321,7 @@ describe("onboarding S1 우리 팀 이름 (#2332, 겉 #2811)", () => {
     expect(replaceSessionMember).toHaveBeenCalledWith({
       ...member,
       handle: "jihu",
-      displayName: "성재",
+      displayName: "지후",
     });
     expect(
       host.querySelector('[data-testid="onboarding-dots"]')?.getAttribute("data-current")
@@ -372,7 +372,7 @@ describe("onboarding S1 우리 팀 이름 (#2332, 겉 #2811)", () => {
       .mockResolvedValueOnce({
         ...member,
         handle: "jihu2",
-        displayName: "성재",
+        displayName: "지후",
       });
     const host = mountStage({ onComplete: vi.fn() });
     await submitFilled(host);
@@ -582,7 +582,7 @@ describe("onboarding S1 우리 팀 이름 (#2332, 겉 #2811)", () => {
     );
     const host = mountStage();
     fill("onboarding-s1-workspace-name", "새벽");
-    fill("onboarding-s1-display-name", "성재");
+    fill("onboarding-s1-display-name", "지후");
     fill("onboarding-s1-handle", "jihu");
     act(() => {
       click("onboarding-s1-submit");
@@ -669,11 +669,11 @@ describe("onboarding S1 우리 팀 이름 (#2332, 겉 #2811)", () => {
   it("keeps the typed draft across a remount", () => {
     mountStage();
     fill("onboarding-s1-workspace-name", "여명거리");
-    fill("onboarding-s1-display-name", "성재");
+    fill("onboarding-s1-display-name", "지후");
     fill("onboarding-s1-handle", "JiHu");
     expect(readS1Draft()).toEqual({
       workspaceName: "여명거리",
-      displayName: "성재",
+      displayName: "지후",
       handle: "JiHu",
     });
     act(() => mountedRoot?.unmount());
@@ -688,7 +688,7 @@ describe("onboarding S1 우리 팀 이름 (#2332, 겉 #2811)", () => {
       (remounted.querySelector(
         '[data-testid="onboarding-s1-display-name"]'
       ) as HTMLInputElement).value
-    ).toBe("성재");
+    ).toBe("지후");
     expect(
       (remounted.querySelector('[data-testid="onboarding-s1-handle"]') as HTMLInputElement)
         .value

@@ -447,15 +447,17 @@ function optionText(option: Pick<AiDefaultOption, "name" | "source" | "unavailab
   return option.unavailable ? `${base} (${option.unavailable})` : base;
 }
 
-/** 시안 `.sel-box.ro`: 고를 수 없는 칸은 점선 테두리로 값만 보인다. */
+/** 고를 수 없는 칸은 공용 고르개의 읽기 전용 상태(테두리 0 · 화살표 0, 시안 10 H3 · #6590)로 값만 보인다. */
 function ReadOnlyBox({ children }: { children: string }) {
   return (
-    // 잘린 값도 끝까지 읽을 수 있게 전체 글자를 title로 둔다(서버 주소는 길다).
-    <span
-      title={children}
-      className="flex h-control min-w-0 items-center rounded-md border border-dashed border-line px-3 text-meta text-ink-muted"
-    >
-      <span className="truncate">{children}</span>
-    </span>
+    // 잘린 값도 끝까지 읽을 수 있게 공용 고르개의 읽기 전용 공용 Tooltip이 전체 글자를 보여 준다(서버 주소는 길다).
+    <ListboxSelect
+      readOnly
+      value=""
+      options={[]}
+      placeholder={children}
+      onValueChange={() => undefined}
+      className="h-control text-meta"
+    />
   );
 }

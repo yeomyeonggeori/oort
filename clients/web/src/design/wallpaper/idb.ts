@@ -21,10 +21,29 @@
 // 네트워크 호출은 0이다. 이 모듈에는 `fetch`·`XMLHttpRequest`·업로드 경로가 없고, 시험이 소스를 읽어 단정한다.
 // =============================================================================
 
+import {
+  ANIMATED_WALLPAPER_MAX_BYTES,
+  ANIMATED_WALLPAPER_MAX_DURATION_MS,
+  ANIMATED_WALLPAPER_MAX_FRAMES,
+  ANIMATED_WALLPAPER_MAX_LONG_SIDE,
+  type AnimatedWallpaperFormat,
+} from "@momo/core/design/animatedWallpaper";
+
 const WALLPAPER_DB = "momo-appearance";
 const WALLPAPER_STORE = "blobs";
 const WALLPAPER_KEY = "wallpaper";
 const DB_VERSION = 1;
+
+/** 움직이는 배경의 메타데이터 제거 원본(ADR-0174 증보 둘째 M3: 멈춘 첫 장과 한 묶음). */
+export interface StoredAnimatedOriginal {
+  format: AnimatedWallpaperFormat;
+  type: "image/gif" | "image/webp";
+  bytes: ArrayBuffer;
+  width: number;
+  height: number;
+  frameCount: number;
+  durationMs: number;
+}
 
 export interface StoredPhoto {
   v: 1;
@@ -36,6 +55,8 @@ export interface StoredPhoto {
   height: number;
   /** 설정 화면의 작은 미리보기(`data:` URL). 못 만들었으면 `null`. */
   thumb: string | null;
+  /** 움직이는 배경일 때만 함께 저장하는 메타데이터 0 원본. 멈춘 사진이면 없다(가산 스키마). */
+  animated?: StoredAnimatedOriginal;
 }
 
 /** 저장소의 포트. 시험은 메모리 구현으로 바꿔 끼우고, 앱은 아래 IndexedDB 구현을 쓴다. */
@@ -48,10 +69,40 @@ export interface PhotoStore {
   clear(): Promise<void>;
 }
 
-function isStoredPhoto(value: unknown): value is StoredPhoto {
+function isStoredAnimatedOriginal(value: unknown): value is StoredAnimatedOriginal {
   if (value === null || typeof value !== "object") return false;
   const record = value as Record<string, unknown>;
+  const format = record.format;
+  const expectedType = format === "gif" ? "image/gif" : format === "webp" ? "image/webp" : null;
   return (
+    expectedType !== null &&
+    record.type === expectedType &&
+    record.bytes instanceof ArrayBuffer &&
+    record.bytes.byteLength > 0 &&
+    record.bytes.byteLength <= ANIMATED_WALLPAPER_MAX_BYTES &&
+    typeof record.width === "number" &&
+    Number.isInteger(record.width) &&
+    record.width > 0 &&
+    record.width <= ANIMATED_WALLPAPER_MAX_LONG_SIDE &&
+    typeof record.height === "number" &&
+    Number.isInteger(record.height) &&
+    record.height > 0 &&
+    record.height <= ANIMATED_WALLPAPER_MAX_LONG_SIDE &&
+    typeof record.frameCount === "number" &&
+    Number.isInteger(record.frameCount) &&
+    record.frameCount >= 2 &&
+    record.frameCount <= ANIMATED_WALLPAPER_MAX_FRAMES &&
+    typeof record.durationMs === "number" &&
+    Number.isFinite(record.durationMs) &&
+    record.durationMs > 0 &&
+    record.durationMs <= ANIMATED_WALLPAPER_MAX_DURATION_MS
+  );
+}
+
+function normalizeStoredPhoto(value: unknown): StoredPhoto | null {
+  if (value === null || typeof value !== "object") return null;
+  const record = value as Record<string, unknown>;
+  const baseValid =
     record.v === 1 &&
     typeof record.rev === "number" &&
     record.type === "image/jpeg" &&
@@ -59,8 +110,21 @@ function isStoredPhoto(value: unknown): value is StoredPhoto {
     record.bytes.byteLength > 0 &&
     typeof record.width === "number" &&
     typeof record.height === "number" &&
-    (record.thumb === null || typeof record.thumb === "string")
-  );
+    (record.thumb === null || typeof record.thumb === "string");
+  if (!baseValid) return null;
+  const base: StoredPhoto = {
+    v: 1,
+    rev: record.rev as number,
+    type: "image/jpeg",
+    bytes: record.bytes as ArrayBuffer,
+    width: record.width as number,
+    height: record.height as number,
+    thumb: record.thumb as string | null,
+  };
+  if (record.animated !== undefined && isStoredAnimatedOriginal(record.animated)) {
+    base.animated = record.animated;
+  }
+  return base;
 }
 
 function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
@@ -127,7 +191,7 @@ export function indexedDbPhotoStore(factory?: IDBFactory | null): PhotoStore {
         const db = await open();
         const tx = db.transaction(WALLPAPER_STORE, "readonly");
         const value = await requestToPromise(tx.objectStore(WALLPAPER_STORE).get(WALLPAPER_KEY));
-        return isStoredPhoto(value) ? value : null;
+        return normalizeStoredPhoto(value);
       } catch {
         return null;
       }

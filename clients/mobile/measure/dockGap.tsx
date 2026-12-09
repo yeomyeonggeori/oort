@@ -53,7 +53,7 @@ import {usePinnedServerBase} from './stubServerBase';
 //   (라이트: LIGHT-GAP-<STATE>; `-momoGapSink` 는 선택이다 — 없으면 숫자를 보내지 않고 그림만 선다)
 //
 //   STATE   empty     빈 알약(쉬는 상태). 이 이슈가 재는 값의 정의다.
-//           typed     한 줄 글 — 성재가 실기에서 본 장면(키보드 열림, 입력 중)
+//           typed     한 줄 글 — owner가 실기에서 본 장면(키보드 열림, 입력 중)
 //           multi     여러 줄 글 — 알약이 자라도 마지막 행이 안 가려지는가
 //           typing    남이 작성 중(「작성 중」 줄이 선 상태 — 맨 아래 바탕 없음)
 //           typing-two  이름 둘(긴 이름 + 짧은 이름) 작성 중
@@ -157,7 +157,7 @@ function message(seq: number, author: string, body: string, ageSec: number): Mes
   } as Message;
 }
 
-// 성재 실기 캡처(2026-10-23)의 끝 장면: 같은 저자의 연속 행으로 끝난다(마지막 행은 이어지는 행).
+// owner 실기 캡처(2026-10-23)의 끝 장면: 같은 저자의 연속 행으로 끝난다(마지막 행은 이어지는 행).
 const MESSAGES = [
   message(1, PEER, '확인했어요', 300),
   message(2, PEER, '네', 280),

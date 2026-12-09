@@ -19,7 +19,7 @@ import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
 import {useAppUpdateOffer} from '../src/features/appUpdate/useAppUpdateOffer';
 
-// 새 버전 배너가 서는 두 자리(성재 결재 2026-10-16): 홈 맨 위, 프로필 시트의 「내 상태」 위.
+// 새 버전 배너가 서는 두 자리(owner 결재 2026-10-16): 홈 맨 위, 프로필 시트의 「내 상태」 위.
 // 훅은 전역 설정(jest.setup.js)이 기본 null 로 막아 두므로 여기서는 제안을 쥐어 준다.
 jest.mock('../src/features/appUpdate/useAppUpdateOffer', () => ({
   useAppUpdateOffer: jest.fn(),

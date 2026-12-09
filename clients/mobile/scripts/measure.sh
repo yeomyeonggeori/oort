@@ -12,7 +12,7 @@
 #
 # Simulator, deliberately. Spike #837 established that this is the one property
 # where the simulator does NOT lie: the reversed-list numbers came out the same
-# on the simulator and on 성재's iPhone (FlashList 67.3 = 67.3, Legend 92.3 ≈
+# on the simulator and on owner's iPhone (FlashList 67.3 = 67.3, Legend 92.3 ≈
 # 91.3). IME and push are the ones that need a device, and neither is measured
 # here.
 #

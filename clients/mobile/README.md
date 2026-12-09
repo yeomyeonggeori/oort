@@ -269,7 +269,7 @@ above all the shared keychain ACCESS GROUP the NSE will read
   deletes the NSE target that 이행 순서 5 attaches — the same accident that
   killed the Tauri path (#15663). There is no script here that invokes it, and a
   test asserts there never is.
-- **Anything that creates `android/`.** Android is on hold (성재 결정 6). It is
+- **Anything that creates `android/`.** Android is on hold (owner 결정 6). It is
   not cancelled; it resumes after iOS v0 reaches TestFlight, because the
   expensive half is FCM and that chain is still Swift-only.
 - **EAS.** oort already owns fastlane + match + `momo-signing` (D1).

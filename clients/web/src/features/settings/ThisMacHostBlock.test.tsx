@@ -77,7 +77,7 @@ function local(over: Partial<LocalWorkHostStatus> = {}): LocalWorkHostStatus {
       { key: "codex", executable: "codex-acp", found: false },
     ],
     workFolder: "/Users/sj/oort-work",
-    displayNameSuggestion: "성재의 MacBook Pro",
+    displayNameSuggestion: "지후의 MacBook Pro",
     ...over,
   };
 }
@@ -89,7 +89,7 @@ function row(over: Partial<WorkHost> = {}): WorkHost {
     scope: "member",
     ownerMemberId: "m1",
     type: "workd",
-    displayName: "성재 맥북, 집 작업실",
+    displayName: "지후 맥북, 집 작업실",
     publicKey: "PK",
     capabilities: {},
     createdAtMs: 1,
@@ -187,7 +187,7 @@ describe("이 맥 — 네 상태가 서로 다른 문장과 행동을 갖는다"
   it("온라인: 서버 목록의 이름과 끄기", async () => {
     await render(local(), [row()]);
     expect(state()).toBe("online");
-    expect(container.textContent).toContain("성재 맥북, 집 작업실");
+    expect(container.textContent).toContain("지후 맥북, 집 작업실");
     expect(container.textContent).toContain("온라인");
     expect(byTestId("this-mac-stop")).not.toBeNull();
   });
@@ -217,7 +217,7 @@ describe("등록과 해제의 순서", () => {
       {
         serverUrl: ORIGIN,
         workspaceId: WS,
-        displayName: "성재의 MacBook Pro",
+        displayName: "지후의 MacBook Pro",
         accessToken: "access-token-of-sj",
       },
       // The registering account: its slot, generation and identity (ADR-0227 마3-23).

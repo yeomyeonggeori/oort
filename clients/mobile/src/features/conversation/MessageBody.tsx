@@ -30,13 +30,22 @@ import {
   type NativeSyntheticEvent,
   type TextLayoutEventData,
 } from 'react-native';
+import {BUBBLE_LINK_MIN_CONTRAST} from '@momo/core/design/bubble';
+import {contrast} from '@momo/core/design/color';
 import {headroomLineHeight} from '../../design/lineHeadroom';
 import {font, line, PRESSED_OPACITY, radius, space, type Palette} from '../../design/tokens';
-import {useBubbleChoice, usePalette, useStyles} from '../../design/theme';
+import {usePalette, useStyles, useTheme} from '../../design/theme';
 import { useFormatMessage } from '../../i18n/useFormatMessage';
 import type {QuoteBlock as QuoteBlockModel} from '@momo/core/features/timeline/quote';
 import {MatchScope, type SearchMatchSpec} from '../search/MatchedText';
-import {bubbleFor, failedBubbleFor, otherBubbleFill, quoteHeadFor, searchMatchFor} from './bubble';
+import {
+  bubbleFor,
+  failedBubbleFor,
+  inlineCodeFor,
+  otherBubbleFill,
+  quoteHeadFor,
+  searchMatchFor,
+} from './bubble';
 import {COPY_RECEIPT_MS, copyText} from './copy';
 import {QuoteBlock} from './Quote';
 
@@ -228,9 +237,7 @@ const NO_MENTIONS: MentionRendering = {
  * 자기 색을 박고 있어(채움이 바닥 기준으로 정해진 값) 말풍선 채움 위에서 깨진다 — 그 셋만
  * 이 맥락을 읽어 말풍선 잉크로 갈아입는다. 말풍선 밖(`null`)은 예전 그대로다.
  */
-/** 말풍선 안 인라인 코드 칩의 채움 — 말풍선 글자색 위 알파 18%(0x2e). */
-const INLINE_CODE_ALPHA_HEX = '2e';
-const BubbleInk = React.createContext<{fg: string; mine: boolean} | null>(null);
+const BubbleInk = React.createContext<{fg: string; bg: string; mine: boolean} | null>(null);
 
 // =============================================================================
 // 측정 seam (#4894) — 말풍선·문단이 **네이티브에서 실제로 받은 틀**을 하네스가 읽는 문.
@@ -316,6 +323,7 @@ function InlineNode({
   mentions: MentionRendering;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const palette = usePalette();
   const ink = useContext(BubbleInk);
   const literal = useExpressionLiteral();
   if (node.kind === 'text') return <ExpressionText text={node.text} />;
@@ -338,8 +346,8 @@ function InlineNode({
       <Text
         style={[
           styles.inlineCode,
-          // 내 말풍선(신호색 채움) 위에서는 바닥 기준 채움이 안 읽힌다 — 같은 잉크의 옅은 막.
-          ink?.mine && {backgroundColor: ink.fg + INLINE_CODE_ALPHA_HEX},
+          // 말풍선(내·남 모두) 안에서는 글자 대비 4.5:1 이상을 지키는 칩 채움으로 푼다.
+          ink && {backgroundColor: inlineCodeFor(palette, ink, ink.mine)},
         ]}
         testID="message-inline-code">
         {literal(node.text)}
@@ -380,7 +388,12 @@ function InlineNode({
       // (`MessageRow` 의 규칙), 링크는 그 문장 안의 낱말로 읽힌다. 누르는 것은
       // `onPress` 가 받는다.
       onPress={() => openLink(literal(node.href))}
-      style={[styles.link, ink?.mine && {color: ink.fg}]}
+      style={[
+        styles.link,
+        ink && (ink.mine || contrast(palette.accentText, ink.bg) < BUBBLE_LINK_MIN_CONTRAST)
+          ? {color: ink.fg}
+          : null,
+      ]}
       testID="message-link">
       <InlineNodes nodes={node.children} mentions={mentions} />
     </Text>
@@ -636,10 +649,12 @@ export interface QuoteHeadSpec {
  * 보내지 못한 글(`muted`)의 옅은 채움까지 한 곳에서 정하므로, 머리가 말풍선과 다른 색 위에 서는 일이 없다.
  */
 function useBubbleTone(bubble: 'mine' | 'other' | null, muted: boolean) {
-  const palette = usePalette();
-  const bubbleChoice = useBubbleChoice();
+  const {palette, bubble: bubbleChoice, signal} = useTheme();
   // 개인 덮어쓰기(#4383): 줄 보기(`layout: 'row'`)·색·모서리. 대비가 모자란 색은 `bubbleFor` 가 버린다.
-  const tokens = useMemo(() => bubbleFor(palette, bubbleChoice), [palette, bubbleChoice]);
+  const tokens = useMemo(
+    () => bubbleFor(palette, bubbleChoice, signal),
+    [palette, bubbleChoice, signal],
+  );
   const baseTone = bubble !== null && tokens.layout === 'bubble' ? tokens[bubble] : null;
   // 보내지 못한 말풍선(`muted`, #5294 검수 5a M5): 옅기는 채움만 맡고 글자는 그 위에서 4.5:1 을 지키는 잉크다(`failedBubbleFor`). 말풍선 전체에
   // 불투명도 막을 걸면 글자까지 바탕으로 녹아 밝음 2.66:1 · 어두움 3.52:1 이 됐다.
@@ -793,7 +808,7 @@ export function MessageBody({
   const probe = useContext(BubbleProbeContext);
   const {palette, tokens, tone, mine} = useBubbleTone(bubble, muted);
   const ink = useMemo(
-    () => (tone !== null && bubble !== null ? {fg: tone.fg, mine} : null),
+    () => (tone !== null && bubble !== null ? {fg: tone.fg, bg: tone.bg, mine} : null),
     [tone, bubble, mine],
   );
   // 찾은 글자 강조(#5384): 칩 색은 말풍선에서 유도한다(내 말풍선이 신호색이어도 읽힌다). 말풍선이 없는 평면 행은 바탕 위 본문 글자색이 기준이다.

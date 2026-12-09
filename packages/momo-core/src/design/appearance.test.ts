@@ -7,6 +7,7 @@ import {
   appearanceValues,
   changeAppearance,
   hasChosenAppearance,
+  isWallpaperAnimationEnabled,
   MOBILE_APPEARANCE_ENTRY,
   MOBILE_LEGACY_SCHEME_ENTRY,
   ROOT_ATTRIBUTES,
@@ -14,6 +15,7 @@ import {
   WEB_APPEARANCE_ENTRY_V1,
   WEB_LEGACY_SCHEME_ENTRY,
   migrateAppearanceV1,
+  normalizeAnimateWallpaper,
   normalizeAppearance,
   normalizeBubble,
   normalizeGlass,
@@ -486,4 +488,27 @@ it("AP-6 폰은 카탈로그를 재실행해도 보존하고 미지원 사용자
   }
   const state = readMobileAppearance({ current: rec("catalog:github") });
   expect(readMobileAppearance({ current: serializeAppearance(state) })).toEqual(state);
+});
+
+describe("배경 움직이기(animateWallpaper, #6628)", () => {
+  it("기본값(켜짐)은 직렬화에서 빠지고, false만 저장되고 왕복한다", () => {
+    expect(normalizeAnimateWallpaper(undefined)).toBe(true);
+    expect(normalizeAnimateWallpaper(true)).toBe(true);
+    expect(normalizeAnimateWallpaper("off")).toBe(true);
+    expect(normalizeAnimateWallpaper(false)).toBe(false);
+    expect(isWallpaperAnimationEnabled(DEFAULT_APPEARANCE)).toBe(true);
+    expect(serializeAppearance(DEFAULT_APPEARANCE)).not.toContain("animateWallpaper");
+
+    const turnedOff = changeAppearance(DEFAULT_APPEARANCE, { animateWallpaper: false }, "self", 100);
+    expect(turnedOff.animateWallpaper).toBe(false);
+    expect(isWallpaperAnimationEnabled(turnedOff)).toBe(false);
+    const raw = serializeAppearance(turnedOff);
+    expect(raw).toContain('"animateWallpaper":false');
+    expect(parseWebAppearanceV2(raw)?.animateWallpaper).toBe(false);
+
+    const turnedOn = changeAppearance(turnedOff, { animateWallpaper: true }, "self", 200);
+    expect(turnedOn.animateWallpaper).toBeUndefined();
+    expect(isWallpaperAnimationEnabled(turnedOn)).toBe(true);
+    expect(JSON.parse(serializeAppearance(turnedOn))).not.toHaveProperty("animateWallpaper");
+  });
 });

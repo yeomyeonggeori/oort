@@ -147,12 +147,12 @@ export function ConversationPreview({ linkPreview }: { linkPreview: LinkPreviewP
               MESSAGE_AVATAR_SIZE_CLASS
             )}
           >
-            성
+            지
           </span>
         }
       >
         <AuthorLine time="14:14">
-          <span className="truncate text-body font-semibold text-ink">성재</span>
+          <span className="truncate text-body font-semibold text-ink">지후</span>
         </AuthorLine>
         <MessageBody body="이번 주 배포 노트를 올렸어요." />
       </PreviewRow>
@@ -175,7 +175,7 @@ export function ConversationPreview({ linkPreview }: { linkPreview: LinkPreviewP
       >
         <AuthorLine time="14:15">
           <span className="truncate text-body font-semibold text-agent">@kim</span>
-          <span className="truncate text-meta text-ink-muted">· 성재 님이 관리</span>
+          <span className="truncate text-meta text-ink-muted">· 지후 님이 관리</span>
         </AuthorLine>
         <MessageBody body={AGENT_REPLY} />
       </PreviewRow>
@@ -189,12 +189,12 @@ export function ConversationPreview({ linkPreview }: { linkPreview: LinkPreviewP
               MESSAGE_AVATAR_SIZE_CLASS
             )}
           >
-            성
+            지
           </span>
         }
       >
         <AuthorLine time="14:16">
-          <span className="truncate text-body font-semibold text-ink">성재</span>
+          <span className="truncate text-body font-semibold text-ink">지후</span>
         </AuthorLine>
         {/* 링크는 눌리면 안 되는 상자 안이라 진짜 `<a>`가 아니라 링크처럼 보이는 글자다. 글자·줄 높이는 타임라인 본문과 같은 상수다. */}
         <p className={cn("whitespace-pre-wrap", MESSAGE_BODY_CLASS)}>

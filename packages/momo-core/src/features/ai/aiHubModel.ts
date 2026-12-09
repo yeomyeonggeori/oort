@@ -34,7 +34,7 @@ import { teamKeyHost } from "../settings/aiDefaults";
 // ## 소유자를 모를 때
 //
 // 보는 사람이 소유자인지 알 수 없으면(ownerHumanId 또는 viewerHumanId 부재) 「내 구독」
-// 도 「성재 님만」도 말하지 않고 「개인 구독 · 만든 사람만」이라 한다. 소유자 본인에게
+// 도 「지후 님만」도 말하지 않고 「개인 구독 · 만든 사람만」이라 한다. 소유자 본인에게
 // 자물쇠와 「보내도 답하지 않아요」를 보이는 쪽이 훨씬 나쁜 오류라서 비소유자 안내는
 // ownership === "other" 일 때만 만든다.
 // =============================================================================
@@ -821,7 +821,7 @@ export function aiAgentLabels(c: AiAgentClassification): AiAgentLabels {
 // 안내 문구 (보낸 사람에게만 보이는 정적 문구)
 // ---------------------------------------------------------------------------
 
-/** 「성재의 Claude Code는」 처럼 주제 조사를 붙인다. */
+/** 「지후의 Claude Code는」 처럼 주제 조사를 붙인다. */
 function withTopic(name: string): string {
   return `${name}${particleFor(name, "topic")}`;
 }
@@ -1206,7 +1206,7 @@ export interface SubscriptionAgentStatus {
 }
 
 /**
- * Claude 구독 에이전트 대행 보수 모드 (#3397, 성재 2026-10-03). Anthropic 해석 답이 올 때까지
+ * Claude 구독 에이전트 대행 보수 모드 (#3397, owner 2026-10-03). Anthropic 해석 답이 올 때까지
  * oort가 `claude -p`/ACP로 대신 구동하는 @내-claude는 「회색 · 문의 중」이다. 오류가 아니다.
  * 서버가 대행을 명시적으로 켠 값(`claudeDriveEnabled === true`)을 내려줄 때만 풀린다. 값이 없거나
  * 모르면 보수 모드다(AIH-2 전에는 서버 필드가 없다). Codex는 영향이 없다.

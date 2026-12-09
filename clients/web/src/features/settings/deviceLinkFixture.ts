@@ -7,7 +7,7 @@ const TOKEN_TAIL = "WXYZabcdefghijklmnopq";
 export const DEVICE_LINK_FIXTURE_ID = "019f9b10-0000-7000-8000-000000000d01";
 export const DEVICE_LINK_FIXTURE_SAS = "4821";
 export const DEVICE_LINK_FIXTURE_DEVICE_NAME =
-  "성재 iPhone 16 Pro Max, 집 작업실 책상 옆 MagSafe 충전 거치대";
+  "지후 iPhone 16 Pro Max, 집 작업실 책상 옆 MagSafe 충전 거치대";
 
 export function deviceLinkFixtureToken(): string {
   return `${TOKEN_HEAD}${TOKEN_TAIL}`;

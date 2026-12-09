@@ -1318,6 +1318,22 @@ export const messageKeys = [
   "common.galleryTabs.tabPersonal",
   "common.galleryTabs.trailing",
   "common.invitation.received",
+  "common.listboxGallery.groupedLabel",
+  "common.listboxGallery.groupOne",
+  "common.listboxGallery.groupTwo",
+  "common.listboxGallery.heading",
+  "common.listboxGallery.inlineLabel",
+  "common.listboxGallery.inlineOptionOne",
+  "common.listboxGallery.inlineOptionTwo",
+  "common.listboxGallery.modelFour",
+  "common.listboxGallery.modelOne",
+  "common.listboxGallery.modelThree",
+  "common.listboxGallery.modelTwo",
+  "common.listboxGallery.note",
+  "common.listboxGallery.placeholder",
+  "common.listboxGallery.readOnlyLabel",
+  "common.listboxGallery.readOnlyMutedLabel",
+  "common.listboxGallery.readOnlyMutedText",
   "common.members.count",
   "common.state.checking",
   "common.state.connected",
@@ -3854,9 +3870,65 @@ export const messageKeys = [
   "settings.appearance.linkPreviewOffHint",
   "settings.appearance.linkPreviewRich",
   "settings.appearance.linkPreviewRichHint",
+  "settings.appearance.wallpaperAnimatedBadgeLabel",
+  "settings.appearance.wallpaperAnimatedTileLabel",
   "settings.appearance.wallpaperDescription",
+  "settings.appearance.wallpaperMediaGroup",
+  "settings.appearance.wallpaperMediaPrivacy",
+  "settings.appearance.wallpaperMediaPrivacyWithReplace",
+  "settings.appearance.wallpaperMotionCrashGuard",
+  "settings.appearance.wallpaperMotionDescription",
+  "settings.appearance.wallpaperMotionLabel",
+  "settings.appearance.wallpaperMotionLowPower",
+  "settings.appearance.wallpaperMotionReducedMotion",
+  "settings.appearance.wallpaperMotionTurnOff",
+  "settings.appearance.wallpaperPickAnotherMedia",
+  "settings.appearance.wallpaperPickMedia",
   "settings.appearance.wallpaperPreview",
   "settings.appearance.wallpaperPreviewHint",
+  "settings.appearance.wallpaperRejectDimensionsTooLarge",
+  "settings.appearance.wallpaperRejectDurationTooLong",
+  "settings.appearance.wallpaperRejectFileTooLarge",
+  "settings.appearance.wallpaperRejectFrameOutOfBounds",
+  "settings.appearance.wallpaperRejectMalformedContainer",
+  "settings.appearance.wallpaperRejectMetadataStripFailed",
+  "settings.appearance.wallpaperRejectTooManyChunks",
+  "settings.appearance.wallpaperRejectTooManyFrames",
+  "settings.appearance.wallpaperRejectTotalPixelsTooLarge",
+  "settings.appearance.wallpaperRejectUnsupported",
+  "settings.appearance.wallpaperUseAsStill",
+  "settings.bubble.adjustedNotice",
+  "settings.bubble.apply",
+  "settings.bubble.cornerLabel",
+  "settings.bubble.cornerRegular",
+  "settings.bubble.cornerRound",
+  "settings.bubble.cornerSquare",
+  "settings.bubble.followTheme",
+  "settings.bubble.hexPlaceholder",
+  "settings.bubble.mineCustomInputLabel",
+  "settings.bubble.mineCustomInputSelectedLabel",
+  "settings.bubble.mineCustomLabel",
+  "settings.bubble.mineCustomRowTitle",
+  "settings.bubble.mineHint",
+  "settings.bubble.mineLabel",
+  "settings.bubble.otherHint",
+  "settings.bubble.otherLabel",
+  "settings.bubble.otherStandingRejected",
+  "settings.bubble.previewLabel",
+  "settings.bubble.previewMine",
+  "settings.bubble.previewOther",
+  "settings.bubble.rejectInvalidHex",
+  "settings.bubble.rejectNearOther",
+  "settings.bubble.rejectUnreachable",
+  "settings.bubble.reset",
+  "settings.bubble.standingRejected",
+  "settings.bubble.swatchLabel",
+  "settings.bubble.title",
+  "settings.bubble.tokenAgent",
+  "settings.bubble.tokenDanger",
+  "settings.bubble.tokenOk",
+  "settings.bubble.tokenSignal",
+  "settings.bubble.tokenWarn",
   "settings.connection.noServer",
   "settings.connectionLog.cappedToday",
   "settings.connectionLog.clear",
@@ -7044,6 +7116,22 @@ export const argumentSpecs = {
   "common.invitation.received": {
     "actorName": "string"
   },
+  "common.listboxGallery.groupedLabel": {},
+  "common.listboxGallery.groupOne": {},
+  "common.listboxGallery.groupTwo": {},
+  "common.listboxGallery.heading": {},
+  "common.listboxGallery.inlineLabel": {},
+  "common.listboxGallery.inlineOptionOne": {},
+  "common.listboxGallery.inlineOptionTwo": {},
+  "common.listboxGallery.modelFour": {},
+  "common.listboxGallery.modelOne": {},
+  "common.listboxGallery.modelThree": {},
+  "common.listboxGallery.modelTwo": {},
+  "common.listboxGallery.note": {},
+  "common.listboxGallery.placeholder": {},
+  "common.listboxGallery.readOnlyLabel": {},
+  "common.listboxGallery.readOnlyMutedLabel": {},
+  "common.listboxGallery.readOnlyMutedText": {},
   "common.members.count": {
     "count": "number"
   },
@@ -10477,9 +10565,75 @@ export const argumentSpecs = {
   "settings.appearance.linkPreviewOffHint": {},
   "settings.appearance.linkPreviewRich": {},
   "settings.appearance.linkPreviewRichHint": {},
+  "settings.appearance.wallpaperAnimatedBadgeLabel": {},
+  "settings.appearance.wallpaperAnimatedTileLabel": {},
   "settings.appearance.wallpaperDescription": {},
+  "settings.appearance.wallpaperMediaGroup": {},
+  "settings.appearance.wallpaperMediaPrivacy": {},
+  "settings.appearance.wallpaperMediaPrivacyWithReplace": {},
+  "settings.appearance.wallpaperMotionCrashGuard": {},
+  "settings.appearance.wallpaperMotionDescription": {},
+  "settings.appearance.wallpaperMotionLabel": {},
+  "settings.appearance.wallpaperMotionLowPower": {},
+  "settings.appearance.wallpaperMotionReducedMotion": {},
+  "settings.appearance.wallpaperMotionTurnOff": {},
+  "settings.appearance.wallpaperPickAnotherMedia": {},
+  "settings.appearance.wallpaperPickMedia": {},
   "settings.appearance.wallpaperPreview": {},
   "settings.appearance.wallpaperPreviewHint": {},
+  "settings.appearance.wallpaperRejectDimensionsTooLarge": {},
+  "settings.appearance.wallpaperRejectDurationTooLong": {},
+  "settings.appearance.wallpaperRejectFileTooLarge": {},
+  "settings.appearance.wallpaperRejectFrameOutOfBounds": {},
+  "settings.appearance.wallpaperRejectMalformedContainer": {},
+  "settings.appearance.wallpaperRejectMetadataStripFailed": {},
+  "settings.appearance.wallpaperRejectTooManyChunks": {},
+  "settings.appearance.wallpaperRejectTooManyFrames": {},
+  "settings.appearance.wallpaperRejectTotalPixelsTooLarge": {},
+  "settings.appearance.wallpaperRejectUnsupported": {},
+  "settings.appearance.wallpaperUseAsStill": {},
+  "settings.bubble.adjustedNotice": {
+    "input": "string",
+    "used": "string"
+  },
+  "settings.bubble.apply": {},
+  "settings.bubble.cornerLabel": {},
+  "settings.bubble.cornerRegular": {},
+  "settings.bubble.cornerRound": {},
+  "settings.bubble.cornerSquare": {},
+  "settings.bubble.followTheme": {},
+  "settings.bubble.hexPlaceholder": {},
+  "settings.bubble.mineCustomInputLabel": {},
+  "settings.bubble.mineCustomInputSelectedLabel": {},
+  "settings.bubble.mineCustomLabel": {},
+  "settings.bubble.mineCustomRowTitle": {},
+  "settings.bubble.mineHint": {},
+  "settings.bubble.mineLabel": {},
+  "settings.bubble.otherHint": {},
+  "settings.bubble.otherLabel": {},
+  "settings.bubble.otherStandingRejected": {
+    "reason": "string"
+  },
+  "settings.bubble.previewLabel": {},
+  "settings.bubble.previewMine": {},
+  "settings.bubble.previewOther": {},
+  "settings.bubble.rejectInvalidHex": {},
+  "settings.bubble.rejectNearOther": {},
+  "settings.bubble.rejectUnreachable": {},
+  "settings.bubble.reset": {},
+  "settings.bubble.standingRejected": {
+    "reason": "string"
+  },
+  "settings.bubble.swatchLabel": {
+    "group": "string",
+    "name": "string"
+  },
+  "settings.bubble.title": {},
+  "settings.bubble.tokenAgent": {},
+  "settings.bubble.tokenDanger": {},
+  "settings.bubble.tokenOk": {},
+  "settings.bubble.tokenSignal": {},
+  "settings.bubble.tokenWarn": {},
   "settings.connection.noServer": {},
   "settings.connectionLog.cappedToday": {},
   "settings.connectionLog.clear": {},
@@ -13810,6 +13964,22 @@ export interface MessageArgs {
   "common.galleryTabs.tabPersonal": Record<string, never>;
   "common.galleryTabs.trailing": Record<string, never>;
   "common.invitation.received": { actorName: string };
+  "common.listboxGallery.groupedLabel": Record<string, never>;
+  "common.listboxGallery.groupOne": Record<string, never>;
+  "common.listboxGallery.groupTwo": Record<string, never>;
+  "common.listboxGallery.heading": Record<string, never>;
+  "common.listboxGallery.inlineLabel": Record<string, never>;
+  "common.listboxGallery.inlineOptionOne": Record<string, never>;
+  "common.listboxGallery.inlineOptionTwo": Record<string, never>;
+  "common.listboxGallery.modelFour": Record<string, never>;
+  "common.listboxGallery.modelOne": Record<string, never>;
+  "common.listboxGallery.modelThree": Record<string, never>;
+  "common.listboxGallery.modelTwo": Record<string, never>;
+  "common.listboxGallery.note": Record<string, never>;
+  "common.listboxGallery.placeholder": Record<string, never>;
+  "common.listboxGallery.readOnlyLabel": Record<string, never>;
+  "common.listboxGallery.readOnlyMutedLabel": Record<string, never>;
+  "common.listboxGallery.readOnlyMutedText": Record<string, never>;
   "common.members.count": { count: number };
   "common.state.checking": Record<string, never>;
   "common.state.connected": Record<string, never>;
@@ -16346,9 +16516,65 @@ export interface MessageArgs {
   "settings.appearance.linkPreviewOffHint": Record<string, never>;
   "settings.appearance.linkPreviewRich": Record<string, never>;
   "settings.appearance.linkPreviewRichHint": Record<string, never>;
+  "settings.appearance.wallpaperAnimatedBadgeLabel": Record<string, never>;
+  "settings.appearance.wallpaperAnimatedTileLabel": Record<string, never>;
   "settings.appearance.wallpaperDescription": Record<string, never>;
+  "settings.appearance.wallpaperMediaGroup": Record<string, never>;
+  "settings.appearance.wallpaperMediaPrivacy": Record<string, never>;
+  "settings.appearance.wallpaperMediaPrivacyWithReplace": Record<string, never>;
+  "settings.appearance.wallpaperMotionCrashGuard": Record<string, never>;
+  "settings.appearance.wallpaperMotionDescription": Record<string, never>;
+  "settings.appearance.wallpaperMotionLabel": Record<string, never>;
+  "settings.appearance.wallpaperMotionLowPower": Record<string, never>;
+  "settings.appearance.wallpaperMotionReducedMotion": Record<string, never>;
+  "settings.appearance.wallpaperMotionTurnOff": Record<string, never>;
+  "settings.appearance.wallpaperPickAnotherMedia": Record<string, never>;
+  "settings.appearance.wallpaperPickMedia": Record<string, never>;
   "settings.appearance.wallpaperPreview": Record<string, never>;
   "settings.appearance.wallpaperPreviewHint": Record<string, never>;
+  "settings.appearance.wallpaperRejectDimensionsTooLarge": Record<string, never>;
+  "settings.appearance.wallpaperRejectDurationTooLong": Record<string, never>;
+  "settings.appearance.wallpaperRejectFileTooLarge": Record<string, never>;
+  "settings.appearance.wallpaperRejectFrameOutOfBounds": Record<string, never>;
+  "settings.appearance.wallpaperRejectMalformedContainer": Record<string, never>;
+  "settings.appearance.wallpaperRejectMetadataStripFailed": Record<string, never>;
+  "settings.appearance.wallpaperRejectTooManyChunks": Record<string, never>;
+  "settings.appearance.wallpaperRejectTooManyFrames": Record<string, never>;
+  "settings.appearance.wallpaperRejectTotalPixelsTooLarge": Record<string, never>;
+  "settings.appearance.wallpaperRejectUnsupported": Record<string, never>;
+  "settings.appearance.wallpaperUseAsStill": Record<string, never>;
+  "settings.bubble.adjustedNotice": { input: string; used: string };
+  "settings.bubble.apply": Record<string, never>;
+  "settings.bubble.cornerLabel": Record<string, never>;
+  "settings.bubble.cornerRegular": Record<string, never>;
+  "settings.bubble.cornerRound": Record<string, never>;
+  "settings.bubble.cornerSquare": Record<string, never>;
+  "settings.bubble.followTheme": Record<string, never>;
+  "settings.bubble.hexPlaceholder": Record<string, never>;
+  "settings.bubble.mineCustomInputLabel": Record<string, never>;
+  "settings.bubble.mineCustomInputSelectedLabel": Record<string, never>;
+  "settings.bubble.mineCustomLabel": Record<string, never>;
+  "settings.bubble.mineCustomRowTitle": Record<string, never>;
+  "settings.bubble.mineHint": Record<string, never>;
+  "settings.bubble.mineLabel": Record<string, never>;
+  "settings.bubble.otherHint": Record<string, never>;
+  "settings.bubble.otherLabel": Record<string, never>;
+  "settings.bubble.otherStandingRejected": { reason: string };
+  "settings.bubble.previewLabel": Record<string, never>;
+  "settings.bubble.previewMine": Record<string, never>;
+  "settings.bubble.previewOther": Record<string, never>;
+  "settings.bubble.rejectInvalidHex": Record<string, never>;
+  "settings.bubble.rejectNearOther": Record<string, never>;
+  "settings.bubble.rejectUnreachable": Record<string, never>;
+  "settings.bubble.reset": Record<string, never>;
+  "settings.bubble.standingRejected": { reason: string };
+  "settings.bubble.swatchLabel": { group: string; name: string };
+  "settings.bubble.title": Record<string, never>;
+  "settings.bubble.tokenAgent": Record<string, never>;
+  "settings.bubble.tokenDanger": Record<string, never>;
+  "settings.bubble.tokenOk": Record<string, never>;
+  "settings.bubble.tokenSignal": Record<string, never>;
+  "settings.bubble.tokenWarn": Record<string, never>;
   "settings.connection.noServer": Record<string, never>;
   "settings.connectionLog.cappedToday": Record<string, never>;
   "settings.connectionLog.clear": Record<string, never>;

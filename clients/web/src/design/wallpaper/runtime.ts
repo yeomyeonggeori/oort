@@ -1,9 +1,11 @@
 import { useSyncExternalStore } from "react";
-import type { WallpaperRef } from "@momo/core/design/appearance";
+import { isWallpaperAnimationEnabled, type WallpaperRef } from "@momo/core/design/appearance";
 import type { Mode } from "@momo/core/design/themes";
 import { WALLPAPER_MIN_WINDOW_PX, isKnownWallpaper } from "@momo/core/design/wallpaper";
 import { getAppearance, subscribeSystemScheme, subscribeTheme, systemScheme, updateAppearance } from "@/design/theme";
 import { isMacDesktop } from "@/lib/tauri";
+import { ANIMATED_WALLPAPER_OPEN } from "./animatedFlag";
+import { defaultWallpaperCrashGuard, type WallpaperCrashGuard } from "./crashGuard";
 import { readDomTokens } from "./domTokens";
 import { EMPTY_PLAN, planWallpaper, type LayerPaint, type PlanInput, type WallpaperPlan } from "./plan";
 import { wallpaperStore, type PhotoView } from "./store";
@@ -31,11 +33,19 @@ export const LIVE_ATTRIBUTE = "data-wallpaper-live";
  * CSS는 이 속성이 있으면 그 세 자리의 보정을 하지 않는다(`wallpaper.css`). 켜지지 않았으면 찍지 않는다.
  */
 export const BAND_ATTRIBUTE = "data-wallpaper-band";
+/** 배경 요소가 지금 실제로 움직이는 원본(`animated`)인지 멈춘 그림(`still`)인지 표시한다. */
+export const FRAME_ATTRIBUTE = "data-wallpaper-frame";
 
 interface MediaFlag {
   matches(): boolean;
   subscribe(listener: () => void): () => void;
 }
+
+export type ConfirmAnimatedFrame = (
+  dataUrl: string,
+  onPainted: () => void,
+  onError: () => void
+) => () => void;
 
 export interface WallpaperRuntimeDeps {
   root: {
@@ -46,7 +56,10 @@ export interface WallpaperRuntimeDeps {
   };
   /** 루트의 계산된 값. */
   readVar(name: string): string;
-  appearance: { get(): { wallpaper?: WallpaperRef }; subscribe(listener: () => void): () => void };
+  appearance: {
+    get(): { wallpaper?: WallpaperRef; animateWallpaper?: boolean };
+    subscribe(listener: () => void): () => void;
+  };
   /** 참조가 모르는 id를 가리킬 때 「없음」으로 거둔다. */
   clearWallpaper(): void;
   photo: { get(): PhotoView; subscribe(listener: () => void): () => void; ensureLoaded(): void };
@@ -54,6 +67,18 @@ export interface WallpaperRuntimeDeps {
   macDesktop?: boolean;
   reduceTransparency: MediaFlag;
   increaseContrast: MediaFlag;
+  /** 시스템 「동작 줄이기」(`prefers-reduced-motion: reduce`). 주지 않으면 false. */
+  reduceMotion?: MediaFlag;
+  /** 웹뷰가 알려 주는 저전력 · 데이터 절약 신호. 주지 않으면 false. */
+  lowPower?: MediaFlag;
+  /** 창이 가려지거나 뒤로 갔는가(`document.visibilityState === "hidden"`). 주지 않으면 false. */
+  windowHidden?: MediaFlag;
+  /** 움직이는 배경 빠져나갈 길(그리기 시작 표시). 주지 않으면 비활성. */
+  crashGuard?: WallpaperCrashGuard;
+  /** 움직이는 배경 끄는 상수(시험 주입용, 기본 `ANIMATED_WALLPAPER_OPEN`). */
+  animatedOpen?: () => boolean;
+  /** 움직이는 배경 첫 장 디코드 · 페인트 완료 확인 포트. 완료 뒤 빠져나갈 길 표시를 지운다. */
+  confirmAnimatedFrame?: ConfirmAnimatedFrame;
   /** 루트의 색을 바꿀 수 있는 속성이 바뀔 때 부른다. */
   observeRoot(listener: () => void): () => void;
   /**
@@ -69,6 +94,8 @@ interface WallpaperRuntime {
   detach(): void;
   getPlan(): WallpaperPlan;
   subscribe(listener: () => void): () => void;
+  /** 빠져나갈 길 표시를 지우고 상태를 갱신한다(「움직임 끄기」 등). */
+  clearCrashGuard(): void;
 }
 
 /** Keep local photo URLs on painted elements, never in inherited variables. */
@@ -77,14 +104,28 @@ export function paintWallpaper(element: HTMLElement, paint: Pick<LayerPaint, "ba
   element.style.backgroundImage = paint.backgroundImage;
 }
 
+function setLayerFrame(element: HTMLElement, frame: "animated" | "still" | null): void {
+  if (typeof element.setAttribute !== "function" || typeof element.removeAttribute !== "function") return;
+  if (frame === null) element.removeAttribute(FRAME_ATTRIBUTE);
+  else element.setAttribute(FRAME_ATTRIBUTE, frame);
+}
+
 export function createWallpaperRuntime(deps: WallpaperRuntimeDeps): WallpaperRuntime {
   let layer: HTMLElement | null = null;
   let plan: WallpaperPlan = EMPTY_PLAN;
   let signature = "";
   let paintedKey = "";
   let unsubscribe: (() => void)[] = [];
+  let cancelFrameConfirm: (() => void) | null = null;
+  let crashGuardChecked = false;
+  let crashGuardTripped = false;
+  let lastImageRev: number | undefined;
   const appliedVars = new Map<string, string>();
   const listeners = new Set<() => void>();
+
+  function isAnimatedOpen(): boolean {
+    return deps.animatedOpen ? deps.animatedOpen() : ANIMATED_WALLPAPER_OPEN;
+  }
 
   function effectiveMode(): Mode {
     const pinned = deps.root.getAttribute("data-theme");
@@ -92,20 +133,43 @@ export function createWallpaperRuntime(deps: WallpaperRuntimeDeps): WallpaperRun
   }
 
   function inputs(): PlanInput {
+    const appearance = deps.appearance.get();
     return {
-      ref: deps.appearance.get().wallpaper,
+      ref: appearance.wallpaper,
       macDesktop: deps.macDesktop,
       mode: effectiveMode(),
       dom: readDomTokens(deps.readVar),
       reduceTransparency: deps.reduceTransparency.matches(),
       increaseContrast: deps.increaseContrast.matches(),
       photo: deps.photo.get(),
+      animateWallpaper: isWallpaperAnimationEnabled(appearance),
+      reduceMotion: deps.reduceMotion?.matches() ?? false,
+      lowPower: deps.lowPower?.matches() ?? false,
+      windowHidden: deps.windowHidden?.matches() ?? false,
+      crashGuardTripped,
+      animatedOpen: isAnimatedOpen(),
     };
   }
 
   function signatureOf(input: PlanInput): string {
-    const photo = input.photo.status === "ready" ? `ready:${input.photo.rev}` : input.photo.status;
-    return JSON.stringify([input.ref ?? null, input.mode, input.dom, input.reduceTransparency, input.increaseContrast, photo]);
+    const photo =
+      input.photo.status === "ready"
+        ? `ready:${input.photo.rev}:${input.photo.animatedDataUrl ? "anim" : "still"}`
+        : input.photo.status;
+    return JSON.stringify([
+      input.ref ?? null,
+      input.mode,
+      input.dom,
+      input.reduceTransparency,
+      input.increaseContrast,
+      photo,
+      input.animateWallpaper ?? true,
+      input.reduceMotion ?? false,
+      input.lowPower ?? false,
+      input.windowHidden ?? false,
+      input.crashGuardTripped ?? false,
+      input.animatedOpen ?? true,
+    ]);
   }
 
   function setBand(on: boolean): void {
@@ -115,7 +179,14 @@ export function createWallpaperRuntime(deps: WallpaperRuntimeDeps): WallpaperRun
     else if (!on && has) root.removeAttribute(BAND_ATTRIBUTE);
   }
 
-  function apply(next: WallpaperPlan): void {
+  function stopFrameConfirm(): void {
+    if (cancelFrameConfirm !== null) {
+      cancelFrameConfirm();
+      cancelFrameConfirm = null;
+    }
+  }
+
+  function apply(next: WallpaperPlan, photo: PhotoView): void {
     const root = deps.root;
     const live = next.decision.live && next.paint !== null;
     const want: Readonly<Record<string, string>> = live ? next.vars : {};
@@ -133,18 +204,52 @@ export function createWallpaperRuntime(deps: WallpaperRuntimeDeps): WallpaperRun
     if (live && next.paint !== null) {
       // 그림을 먼저 칠하고 속성을 켠다: 요소가 보이는 첫 프레임에 이미 그림이 있다.
       if (layer !== null && paintedKey !== next.paint.key) {
-        paintWallpaper(layer, next.paint);
-        paintedKey = next.paint.key;
+        stopFrameConfirm();
+        if (next.paint.animated === true) {
+          const rev = photo.status === "ready" ? photo.rev : 0;
+          const animatedUrl = photo.status === "ready" ? (photo.animatedDataUrl ?? "") : "";
+          // ADR-0174 M2 빠져나갈 길: 움직이는 원본을 그리기 직전 이 기기에 동기 표시를 남긴다.
+          deps.crashGuard?.markDrawing(rev);
+          paintWallpaper(layer, next.paint);
+          setLayerFrame(layer, "animated");
+          paintedKey = next.paint.key;
+          if (deps.confirmAnimatedFrame && animatedUrl !== "") {
+            const expectedKey = next.paint.key;
+            cancelFrameConfirm = deps.confirmAnimatedFrame(
+              animatedUrl,
+              () => {
+                if (paintedKey === expectedKey) deps.crashGuard?.clear();
+              },
+              () => {
+                if (paintedKey !== expectedKey) return;
+                crashGuardTripped = true;
+                sync();
+              }
+            );
+          } else {
+            // 확인 포트가 없는 가짜 런타임(단위 시험)에서는 별도 취소 없이 동기 표시만 남기고
+            // 포트가 주입된 시험이 첫 장 완료 시점을 직접 검증한다.
+            deps.crashGuard?.clear();
+          }
+        } else {
+          if (!crashGuardTripped) deps.crashGuard?.clear();
+          paintWallpaper(layer, next.paint);
+          setLayerFrame(layer, "still");
+          paintedKey = next.paint.key;
+        }
       }
       if (root.getAttribute(LIVE_ATTRIBUTE) === null) root.setAttribute(LIVE_ATTRIBUTE, "");
       setBand(next.hasBand);
     } else {
       // 속성을 먼저 끄고 그림을 걷는다. 띠 표지는 켜짐보다 먼저 걷는다(켜짐 없이 표지만 남지 않는다).
+      stopFrameConfirm();
+      if (!crashGuardTripped) deps.crashGuard?.clear();
       setBand(false);
       if (root.getAttribute(LIVE_ATTRIBUTE) !== null) root.removeAttribute(LIVE_ATTRIBUTE);
       if (layer !== null && paintedKey !== "") {
         layer.style.backgroundColor = "";
         layer.style.backgroundImage = "";
+        setLayerFrame(layer, null);
         paintedKey = "";
       }
     }
@@ -152,6 +257,19 @@ export function createWallpaperRuntime(deps: WallpaperRuntimeDeps): WallpaperRun
 
   function sync(): void {
     if (layer === null) return;
+    const appearance = deps.appearance.get();
+    const ref = appearance.wallpaper;
+    // 다른 배경으로 바뀌거나 새 사진이 저장되면 이전 배경의 빠져나갈 길 상태를 정리한다.
+    const currentImageRev = ref?.kind === "image" ? ref.rev : undefined;
+    if (
+      crashGuardTripped &&
+      (ref?.kind !== "image" || (lastImageRev !== undefined && currentImageRev !== lastImageRev))
+    ) {
+      crashGuardTripped = false;
+      deps.crashGuard?.clear();
+    }
+    lastImageRev = currentImageRev;
+
     const input = inputs();
     // 모르는 id(다른 버전이 쓴 값)는 「없음」으로 거둔다. 거두면 외양 레코드가 알려서 다시 온다.
     if (input.ref !== undefined && !isKnownWallpaper(input.ref)) {
@@ -164,7 +282,7 @@ export function createWallpaperRuntime(deps: WallpaperRuntimeDeps): WallpaperRun
     if (sig === signature) return;
     signature = sig;
     plan = planWallpaper(input);
-    apply(plan);
+    apply(plan, input.photo);
     for (const listener of [...listeners]) listener();
   }
 
@@ -173,12 +291,22 @@ export function createWallpaperRuntime(deps: WallpaperRuntimeDeps): WallpaperRun
       if (layer !== null) this.detach();
       layer = element;
       signature = "";
+      // 시작 시 한 번 빠져나갈 길 표시를 읽는다: 지난번 시작이 그리기 중 멈췄다면 멈춘 첫 장으로 뜬다.
+      if (!crashGuardChecked) {
+        crashGuardChecked = true;
+        crashGuardTripped = isAnimatedOpen() && (deps.crashGuard?.hasPending() ?? false);
+        const ref = deps.appearance.get().wallpaper;
+        lastImageRev = ref?.kind === "image" ? ref.rev : undefined;
+      }
       unsubscribe = [
         deps.appearance.subscribe(sync),
         deps.photo.subscribe(sync),
         deps.systemScheme.subscribe(sync),
         deps.reduceTransparency.subscribe(sync),
         deps.increaseContrast.subscribe(sync),
+        ...(deps.reduceMotion ? [deps.reduceMotion.subscribe(sync)] : []),
+        ...(deps.lowPower ? [deps.lowPower.subscribe(sync)] : []),
+        ...(deps.windowHidden ? [deps.windowHidden.subscribe(sync)] : []),
         deps.observeRoot(sync),
         ...(deps.onWake ? [deps.onWake(sync)] : []),
       ];
@@ -186,6 +314,7 @@ export function createWallpaperRuntime(deps: WallpaperRuntimeDeps): WallpaperRun
     },
 
     detach() {
+      stopFrameConfirm();
       for (const off of unsubscribe) off();
       unsubscribe = [];
       // 앱 셸이 사라지면(로그아웃) 루트에 아무것도 남기지 않는다.
@@ -197,6 +326,7 @@ export function createWallpaperRuntime(deps: WallpaperRuntimeDeps): WallpaperRun
       if (layer !== null) {
         layer.style.backgroundColor = "";
         layer.style.backgroundImage = "";
+        setLayerFrame(layer, null);
       }
       paintedKey = "";
       layer = null;
@@ -213,6 +343,12 @@ export function createWallpaperRuntime(deps: WallpaperRuntimeDeps): WallpaperRun
         listeners.delete(listener);
       };
     },
+
+    clearCrashGuard() {
+      crashGuardTripped = false;
+      deps.crashGuard?.clear();
+      sync();
+    },
   };
 }
 
@@ -227,6 +363,82 @@ function mediaFlag(query: string): MediaFlag {
       list.addEventListener("change", listener);
       return () => list.removeEventListener("change", listener);
     },
+  };
+}
+
+function lowPowerFlag(): MediaFlag {
+  const reducedData = mediaFlag("(prefers-reduced-data: reduce)");
+  type ConnectionLike = { saveData?: boolean; addEventListener?(t: string, l: () => void): void; removeEventListener?(t: string, l: () => void): void };
+  const conn = (): ConnectionLike | undefined =>
+    typeof navigator !== "undefined" ? (navigator as Navigator & { connection?: ConnectionLike }).connection : undefined;
+  return {
+    matches: () => reducedData.matches() || conn()?.saveData === true,
+    subscribe(listener) {
+      const offMedia = reducedData.subscribe(listener);
+      const connection = conn();
+      if (connection?.addEventListener) {
+        connection.addEventListener("change", listener);
+        return () => {
+          offMedia();
+          connection.removeEventListener?.("change", listener);
+        };
+      }
+      return offMedia;
+    },
+  };
+}
+
+function windowHiddenFlag(): MediaFlag {
+  return {
+    matches: () => typeof document !== "undefined" && document.visibilityState === "hidden",
+    subscribe(listener) {
+      if (typeof document === "undefined") return () => undefined;
+      document.addEventListener("visibilitychange", listener);
+      return () => document.removeEventListener("visibilitychange", listener);
+    },
+  };
+}
+
+function browserConfirmAnimatedFrame(dataUrl: string, onPainted: () => void, onError: () => void): () => void {
+  if (typeof Image === "undefined") {
+    onPainted();
+    return () => undefined;
+  }
+  let cancelled = false;
+  let raf1: number | null = null;
+  let raf2: number | null = null;
+  const finish = () => {
+    if (cancelled) return;
+    if (typeof requestAnimationFrame !== "function") {
+      onPainted();
+      return;
+    }
+    raf1 = requestAnimationFrame(() => {
+      if (cancelled) return;
+      raf2 = requestAnimationFrame(() => {
+        if (!cancelled) onPainted();
+      });
+    });
+  };
+  const img = new Image();
+  img.decoding = "async";
+  img.onload = () => {
+    if (typeof img.decode === "function") {
+      void img.decode().then(finish, finish);
+    } else {
+      finish();
+    }
+  };
+  img.onerror = () => {
+    if (!cancelled) onError();
+  };
+  img.src = dataUrl;
+  return () => {
+    cancelled = true;
+    if (raf1 !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf1);
+    if (raf2 !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf2);
+    img.onload = null;
+    img.onerror = null;
   };
 }
 
@@ -249,6 +461,11 @@ function browserDeps(): WallpaperRuntimeDeps {
     systemScheme: { get: systemScheme, subscribe: subscribeSystemScheme },
     reduceTransparency: mediaFlag("(prefers-reduced-transparency: reduce)"),
     increaseContrast: mediaFlag("(prefers-contrast: more)"),
+    reduceMotion: mediaFlag("(prefers-reduced-motion: reduce)"),
+    lowPower: lowPowerFlag(),
+    windowHidden: windowHiddenFlag(),
+    crashGuard: defaultWallpaperCrashGuard(),
+    confirmAnimatedFrame: browserConfirmAnimatedFrame,
     observeRoot(listener) {
       if (typeof MutationObserver === "undefined") return () => undefined;
       const observer = new MutationObserver(() => listener());
