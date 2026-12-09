@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { IS_TAURI } from "@/lib/env";
 import { appVersion } from "@/lib/tauri";
 
@@ -11,6 +12,7 @@ import { appVersion } from "@/lib/tauri";
  * 설정 (that lives behind the login).
  */
 export function RuntimeBadge() {
+  const formatMessage = useFormatMessage();
   const [version, setVersion] = useState<string | null>(null);
 
   useEffect(() => {
@@ -30,11 +32,9 @@ export function RuntimeBadge() {
       data-testid="runtime-badge"
       data-runtime={IS_TAURI ? "desktop" : "web"}
       className="rounded-sm border border-line px-2 py-1 text-timestamp font-medium text-ink-muted"
-      title={
-        IS_TAURI
-          ? "oort 데스크탑 앱(Tauri 셸)에서 실행 중"
-          : "브라우저 탭에서 실행 중"
-      }
+      title={formatMessage(
+        IS_TAURI ? "app.runtimeBadge.desktopTitle" : "app.runtimeBadge.webTitle"
+      )}
     >
       {label}
     </span>

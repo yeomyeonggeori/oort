@@ -2,6 +2,126 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "aiHub.cohosted.promptLaterNote": [
+    {
+      "type": 0,
+      "value": "若要稍後連線，可在 AI 畫面的「概覽」或「模型與金鑰」中連線。"
+    }
+  ],
+  "aiHub.tabs.agents": [
+    {
+      "type": 0,
+      "value": "代理"
+    }
+  ],
+  "aiHub.tabs.external": [
+    {
+      "type": 0,
+      "value": "外部連線"
+    }
+  ],
+  "aiHub.tabs.modelsAndKeys": [
+    {
+      "type": 0,
+      "value": "模型與金鑰"
+    }
+  ],
+  "aiHub.tabs.myTools": [
+    {
+      "type": 0,
+      "value": "我的工具"
+    }
+  ],
+  "aiHub.tabs.navLabel": [
+    {
+      "type": 0,
+      "value": "AI 分區"
+    }
+  ],
+  "aiHub.tabs.overview": [
+    {
+      "type": 0,
+      "value": "概覽"
+    }
+  ],
+  "app.runtimeBadge.desktopTitle": [
+    {
+      "type": 0,
+      "value": "正在 oort 桌面應用程式（Tauri 外殼）中執行"
+    }
+  ],
+  "app.runtimeBadge.webTitle": [
+    {
+      "type": 0,
+      "value": "正在瀏覽器分頁中執行"
+    }
+  ],
+  "app.shortcut.huddleMute": [
+    {
+      "type": 0,
+      "value": "切換群語音麥克風"
+    }
+  ],
+  "app.shortcut.huddleToggle": [
+    {
+      "type": 0,
+      "value": "開始、加入或離開群語音"
+    }
+  ],
+  "app.shortcut.moveUnreadChannel": [
+    {
+      "type": 0,
+      "value": "前往上一個或下一個未讀頻道"
+    }
+  ],
+  "app.shortcut.openInbox": [
+    {
+      "type": 0,
+      "value": "開啟收件匣"
+    }
+  ],
+  "app.shortcut.openNewDm": [
+    {
+      "type": 0,
+      "value": "發起新私訊"
+    }
+  ],
+  "app.shortcut.openQuickSwitcher": [
+    {
+      "type": 0,
+      "value": "開啟搜尋與前往"
+    }
+  ],
+  "app.shortcut.openSettings": [
+    {
+      "type": 0,
+      "value": "開啟設定"
+    }
+  ],
+  "app.shortcut.openShortcutHelp": [
+    {
+      "type": 0,
+      "value": "開啟快速鍵說明"
+    }
+  ],
+  "app.shortcut.primaryAction": [
+    {
+      "type": 0,
+      "value": "傳送或執行主要動作"
+    }
+  ],
+  "app.shortcut.rowActions": [
+    {
+      "type": 0,
+      "value": "移至訊息列的上一個或下一個動作"
+    }
+  ],
+  "app.shortcut.toggleSidebar": [
+    {
+      "type": 0,
+      "value": "展開或收合導覽列"
+    }
+  ],
   "app.shortcutHelp.empty": [
     {
       "type": 0,
@@ -19,16 +139,28 @@ export const catalog: MessageCatalog = {
       "value": " 個快捷鍵"
     }
   ],
+  "auth.field.optionalMarker": [
+    {
+      "type": 0,
+      "value": "（選填）"
+    }
+  ],
   "auth.signIn.defaultWorkspaceHint": [
     {
       "type": 0,
-      "value": "輸入工作區名稱或 ID。留空將連線至預設工作區。"
+      "value": "留空將進入此伺服器的預設工作區。"
     }
   ],
   "auth.signIn.invalidCredentials": [
     {
       "type": 0,
       "value": "電子郵件、密碼或工作區不相符。"
+    }
+  ],
+  "auth.signIn.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "登入其他工作區"
     }
   ],
   "auth.signIn.tooManyAttempts": [
@@ -40,13 +172,23 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceId": [
     {
       "type": 0,
-      "value": "工作區名稱或 ID"
+      "value": "工作區"
     }
   ],
   "auth.signIn.workspaceIdFormat": [
     {
       "type": 0,
       "value": "這不是有效的工作區名稱或 ID 格式。留空將連線至預設工作區。"
+    }
+  ],
+  "auth.signIn.workspaceNameHint": [
+    {
+      "type": 0,
+      "value": "建立時設定的英文名稱。"
+    },
+    {
+      "type": 1,
+      "value": "defaultHint"
     }
   ],
   "auth.signIn.workspacePlaceholder": [
@@ -1120,16 +1262,106 @@ export const catalog: MessageCatalog = {
       "value": "列尾分頁"
     }
   ],
+  "common.listboxGallery.groupedLabel": [
+    {
+      "type": 0,
+      "value": "依供應商分組"
+    }
+  ],
+  "common.listboxGallery.groupOne": [
+    {
+      "type": 0,
+      "value": "Anthropic"
+    }
+  ],
+  "common.listboxGallery.groupTwo": [
+    {
+      "type": 0,
+      "value": "OpenAI Codex"
+    }
+  ],
+  "common.listboxGallery.heading": [
+    {
+      "type": 0,
+      "value": "選擇器規格（分組標題 · 行內 · 唯讀）"
+    }
+  ],
+  "common.listboxGallery.inlineLabel": [
+    {
+      "type": 0,
+      "value": "行內選擇器"
+    }
+  ],
+  "common.listboxGallery.inlineOptionOne": [
+    {
+      "type": 0,
+      "value": "成員"
+    }
+  ],
+  "common.listboxGallery.inlineOptionTwo": [
+    {
+      "type": 0,
+      "value": "管理員"
+    }
+  ],
+  "common.listboxGallery.modelFour": [
+    {
+      "type": 0,
+      "value": "GPT-5.4 Codex"
+    }
+  ],
+  "common.listboxGallery.modelOne": [
+    {
+      "type": 0,
+      "value": "Claude Sonnet 5.5"
+    }
+  ],
+  "common.listboxGallery.modelThree": [
+    {
+      "type": 0,
+      "value": "GPT-5.5"
+    }
+  ],
+  "common.listboxGallery.modelTwo": [
+    {
+      "type": 0,
+      "value": "Claude Opus 5"
+    }
+  ],
+  "common.listboxGallery.note": [
+    {
+      "type": 0,
+      "value": "右側內距 12px、展開時箭頭不旋轉、清單寬度 240 至 360、不可選分組標題與無邊框唯讀狀態。"
+    }
+  ],
+  "common.listboxGallery.placeholder": [
+    {
+      "type": 0,
+      "value": "請選擇"
+    }
+  ],
+  "common.listboxGallery.readOnlyLabel": [
+    {
+      "type": 0,
+      "value": "唯讀值"
+    }
+  ],
+  "common.listboxGallery.readOnlyMutedLabel": [
+    {
+      "type": 0,
+      "value": "唯讀說明"
+    }
+  ],
+  "common.listboxGallery.readOnlyMutedText": [
+    {
+      "type": 0,
+      "value": "僅維運人員可變更"
+    }
+  ],
   "common.tabs.needsAttention": [
     {
       "type": 0,
       "value": "需要查看"
-    }
-  ],
-  "connect.phoneSignIn.otherWorkspace": [
-    {
-      "type": 0,
-      "value": "其他工作區"
     }
   ],
   "directory.lifecycle.suspendHint": [
@@ -1509,6 +1741,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "通話中"
+    }
+  ],
+  "huddles.control.rechecking": [
+    {
+      "type": 0,
+      "value": "正在重新確認群語音"
     }
   ],
   "huddleSurface.record.countFull": [
@@ -2524,28 +2762,6 @@ export const catalog: MessageCatalog = {
       "value": " 排程訊息操作"
     }
   ],
-  "scheduled.dialog.presetAria": [
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": " "
-    },
-    {
-      "type": 1,
-      "value": "time"
-    },
-    {
-      "type": 0,
-      "value": "，"
-    },
-    {
-      "type": 1,
-      "value": "date"
-    }
-  ],
   "scheduled.dialog.preview": [
     {
       "type": 0,
@@ -2724,42 +2940,6 @@ export const catalog: MessageCatalog = {
       "value": "date"
     }
   ],
-  "scheduled.time.clock12": [
-    {
-      "type": 5,
-      "value": "meridiem",
-      "options": {
-        "am": {
-          "value": [
-            {
-              "type": 0,
-              "value": "上午"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "下午"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "type": 1,
-      "value": "hour"
-    },
-    {
-      "type": 0,
-      "value": ":"
-    },
-    {
-      "type": 1,
-      "value": "minute"
-    }
-  ],
   "scheduled.time.dateShort": [
     {
       "type": 1,
@@ -2812,6 +2992,150 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "跳至外觀設定分組"
+    }
+  ],
+  "settings.appearance.wallpaperAnimatedBadgeLabel": [
+    {
+      "type": 0,
+      "value": "動態圖片"
+    }
+  ],
+  "settings.appearance.wallpaperAnimatedTileLabel": [
+    {
+      "type": 0,
+      "value": "動態圖片"
+    }
+  ],
+  "settings.appearance.wallpaperMediaGroup": [
+    {
+      "type": 0,
+      "value": "我的照片 · 動態圖片"
+    }
+  ],
+  "settings.appearance.wallpaperMediaPrivacy": [
+    {
+      "type": 0,
+      "value": "支援動態 GIF · WebP。僅儲存在此裝置上，不會上傳到伺服器。"
+    }
+  ],
+  "settings.appearance.wallpaperMediaPrivacyWithReplace": [
+    {
+      "type": 0,
+      "value": "支援動態 GIF · WebP。僅儲存在此裝置上，不會上傳到伺服器。選擇其他背景會刪除此裝置上儲存的圖片。"
+    }
+  ],
+  "settings.appearance.wallpaperMotionCrashGuard": [
+    {
+      "type": 0,
+      "value": "上次繪製動態背景時發生中斷，目前顯示靜止首幀。"
+    }
+  ],
+  "settings.appearance.wallpaperMotionDescription": [
+    {
+      "type": 0,
+      "value": "關閉後僅顯示靜止首幀。系統開啟「減少動態效果」或低耗電模式時一律靜止。"
+    }
+  ],
+  "settings.appearance.wallpaperMotionLabel": [
+    {
+      "type": 0,
+      "value": "動態背景"
+    }
+  ],
+  "settings.appearance.wallpaperMotionLowPower": [
+    {
+      "type": 0,
+      "value": "低耗電模式下顯示靜止首幀。"
+    }
+  ],
+  "settings.appearance.wallpaperMotionReducedMotion": [
+    {
+      "type": 0,
+      "value": "由於系統已開啟「減少動態效果」，目前顯示靜止首幀。"
+    }
+  ],
+  "settings.appearance.wallpaperMotionTurnOff": [
+    {
+      "type": 0,
+      "value": "關閉動態"
+    }
+  ],
+  "settings.appearance.wallpaperPickAnotherMedia": [
+    {
+      "type": 0,
+      "value": "選擇其他照片 · 動態圖片"
+    }
+  ],
+  "settings.appearance.wallpaperPickMedia": [
+    {
+      "type": 0,
+      "value": "選擇照片 · 動態圖片"
+    }
+  ],
+  "settings.appearance.wallpaperRejectDimensionsTooLarge": [
+    {
+      "type": 0,
+      "value": "動態圖片最長邊不可超過 1920px。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectDurationTooLong": [
+    {
+      "type": 0,
+      "value": "動態圖片單次循環不可超過 12 秒。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectFileTooLarge": [
+    {
+      "type": 0,
+      "value": "動態圖片大小不可超過 3MB (3,000,000 位元組)。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectFrameOutOfBounds": [
+    {
+      "type": 0,
+      "value": "此動態圖片包含超出畫布範圍的幀，無法用作動態背景。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectMalformedContainer": [
+    {
+      "type": 0,
+      "value": "此檔案格式有誤，無法用作動態背景。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectMetadataStripFailed": [
+    {
+      "type": 0,
+      "value": "無法清除此動態圖片的位置與拍攝中繼資料，無法使用。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectTooManyChunks": [
+    {
+      "type": 0,
+      "value": "此動態圖片檔案結構過於複雜，無法用作動態背景。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectTooManyFrames": [
+    {
+      "type": 0,
+      "value": "動態圖片不可超過 240 幀。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectTotalPixelsTooLarge": [
+    {
+      "type": 0,
+      "value": "動態圖片的總像素數(面積 × 幀數)超過 1 億像素，無法使用。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectUnsupported": [
+    {
+      "type": 0,
+      "value": "不支援將影片或此格式設為背景。請選擇照片或動態 GIF · WebP。"
+    }
+  ],
+  "settings.appearance.wallpaperUseAsStill": [
+    {
+      "type": 0,
+      "value": "用作靜態照片"
     }
   ],
   "settings.invite.roleDetailAdmin": [

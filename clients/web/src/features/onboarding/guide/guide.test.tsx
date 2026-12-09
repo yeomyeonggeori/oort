@@ -76,7 +76,7 @@ it("shows the preparing sample in the gallery locale", () => {
   render(createElement(OnboardingGuideGallery));
   act(() => (q("onboarding-guide-live-preparing") as HTMLButtonElement).click());
   expect(q("onboarding-guide-live")?.querySelector(sample)?.textContent).toBe(
-    "성재의 Claude가 인사하러 오고 있어요."
+    "지후의 Claude가 인사하러 오고 있어요."
   );
 });
 

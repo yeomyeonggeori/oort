@@ -23,6 +23,7 @@ import {ConversationHeader, type HuddleJoined, type HuddleLink, type HuddleSlot}
 //
 //   huddle-off              서버에 허들이 꺼져 있다 — 묶음은 찾기 · ⋮ 둘(U9-1)
 //   huddle-idle             허들이 열려 있지 않다 — 묶음 셋(허들 · 찾기 · ⋮)
+//   huddle-refreshing       허들 없는 대화를 다시 확인 중 — 같은 자리 · 같은 모양 · 누름만 막기(#6545)
 //   huddle-open             열렸지만 안 들어감 — 헤드폰 칸이 초록 바탕 + 작은 수(U9-2)
 //   huddle-joined[-speaking|-muted|-connecting|-reconnecting|-listen]   참가 중 — 칩(U9-3 ~ U9-5)
 //   huddle-joined-long      참가 중 + 긴 채널 이름 — 이름 알약이 왼쪽으로 비킨다(U9-6)
@@ -126,6 +127,9 @@ function HuddleScene({which}: {which: string}): React.JSX.Element {
   let title = '디자인';
   if (kind === 'off') huddle = undefined;
   else if (kind === 'idle') huddle = {state: 'idle', label: '허들 시작', onPress: noop};
+  else if (kind === 'refreshing') {
+    huddle = {state: 'idle', label: '허들 다시 확인 중', busy: true, disabled: true, onPress: noop};
+  }
   else if (kind === 'open') huddle = {state: 'open', label: '허들 참가', value: '3명 통화 중', onPress: noop, count: 3};
   else if (kind.startsWith('demo')) {
     huddle = demoJoined

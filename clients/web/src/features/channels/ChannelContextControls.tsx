@@ -147,7 +147,8 @@ export function ChannelTopicDialog({
 // 활동은 싣지 않는다(owner 2026-11-12).
 // 에이전트: 생존 점(DM 줄과 같은 `useDmStatusDot`)과, 이 채널에 안 끝난 run이 있으면 @핸들 뒤에 코어 `channelAgentNow`의
 // 한 줄. 없으면 @핸들 뒤에 생존 낱말. 좁아질 때는 ① @핸들(바닥 유지·말줄임) → ② 단계·요청 글(말줄임) → ③ +N 접힘 →
-// ④ 단계 글과 「에이전트 보고」 표지 함께 접힘 차례로 양보하고, 작업·생존 낱말과 경과 시간은 어느 폭·글자 크기에서도 온전하다.
+// ④ @핸들(과 그 뒤 가운뎃점) 통째로 접힘 → ⑤ 단계 글과 「에이전트 보고」 표지 함께 접힘 차례로 양보하고, 작업·생존 낱말과
+// 경과 시간은 어느 폭·글자 크기에서도 온전하다(접힌 핸들과 조각은 화면 낭독에 남는다).
 //
 // **줄 높이는 상태와 무관하게 같다.** 두 줄 모두 높이가 자기 글자 역할의 줄 높이 하나로 고정이고(`h-lh`), 둘째 줄은
 // 비어 있어도 선다. 글은 한 줄을 넘지 않는다(`truncate`). 그래서 run이 끝나고, 단계가 바뀌고, 상태 글이 생기거나 지워져도 아래 줄이 밀리지
@@ -222,21 +223,21 @@ function AgentNowLine({
       data-phase={line.phase}
       data-stale={stale ? "" : undefined}
     >
-      {/* 첫 층에 이름이 있으므로 작업 줄의 @핸들은 남는 자리만 받는다(상한 1/5, 단계·요청 글보다 먼저 줄되 바닥 3em 유지). */}
+      {/* 첫 층에 이름이 있으므로 작업 줄의 @핸들은 남는 자리만 받는다(상한 1/5, 바닥 3em 유지 뒤 단계 글보다 먼저 통째로 접힘). */}
       <span
         className={cn(
           "truncate",
           hasDetail
             ? handle.length > 3
-              ? "agent-now-handle max-w-1/5 shrink-4"
-              : "shrink-0 whitespace-nowrap"
+              ? "agent-now-handle max-w-1/5 shrink-4 agent-now-handle-collapse"
+              : "shrink-0 whitespace-nowrap agent-now-handle-collapse"
             : "min-w-0"
         )}
         data-testid="channel-member-handle"
       >
         @{handle}
       </span>
-      <span className="shrink-0" aria-hidden="true">·</span>
+      <span className={cn("shrink-0", hasDetail && "agent-now-handle-collapse")} aria-hidden="true">·</span>
       <span className={cn("shrink-0 whitespace-nowrap", stale ? undefined : line.needsHuman ? "text-warn" : "text-ink")}>
         {formatMessage(PHASE_WORD_KEYS[line.phase])}
       </span>

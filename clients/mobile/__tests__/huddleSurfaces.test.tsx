@@ -38,6 +38,7 @@ import {
   type HuddleCallValue,
 } from '../src/features/huddle/huddleCallSession';
 import {productionHuddleRuntime} from '../src/features/huddle/productionRuntime';
+import {PROJECTION_REFRESH_MS} from '../src/features/huddle/useChannelHuddle';
 import {useHuddleHeaderSlot} from '../src/features/huddle/useHuddleHeaderSlot';
 
 // =============================================================================
@@ -390,6 +391,81 @@ describe('서버가 허들을 안 켰거나 런타임이 없으면 단추 · 띠
   it('허들이 서 있지 않으면 시작이다', async () => {
     const result = await slotWith(api({fetchActiveHuddle: jest.fn(async () => null)}));
     expect(result.current).toMatchObject({state: 'idle', label: '허들 시작'});
+  });
+
+  it('한 번 준비된 대화(허들 없음)를 다시 읽는 동안 같은 idle 자리 · 모양을 지키고 누름만 막으며 까닭을 말한다 (#6545)', async () => {
+    jest.useFakeTimers();
+    try {
+      let resolveRefresh: ((h: Huddle | null) => void) | null = null;
+      let calls = 0;
+      const startHuddle = jest.fn(async (_ws: string, channelId: string) => huddle(channelId, 1));
+      const fetchActiveHuddle = jest.fn(() => {
+        calls += 1;
+        if (calls === 1) return Promise.resolve(null);
+        return new Promise<Huddle | null>(resolve => {
+          resolveRefresh = resolve;
+        });
+      });
+      const result = await slotWith(api({fetchActiveHuddle, startHuddle}));
+      expect(result.current).toMatchObject({state: 'idle', label: '허들 시작'});
+      expect((result.current as {disabled?: boolean}).disabled).toBeUndefined();
+
+      // 주기 재조회 시작: 응답 전 동안에도 undefined로 사라지지 않고 idle 자리를 유지하며 누름만 막는다.
+      await act(async () => {
+        jest.advanceTimersByTime(PROJECTION_REFRESH_MS);
+      });
+      expect(calls).toBe(2);
+      expect(result.current).toMatchObject({
+        state: 'idle',
+        label: '허들 다시 확인 중',
+        busy: true,
+        disabled: true,
+      });
+      await act(async () => {
+        (result.current as {onPress: () => void}).onPress();
+      });
+      await flush();
+      expect(startHuddle).not.toHaveBeenCalled();
+
+      // 재조회가 빈 결과로 끝나면 다시 시작 가능으로 돌아온다.
+      await act(async () => {
+        resolveRefresh?.(null);
+      });
+      await flush();
+      expect(result.current).toMatchObject({state: 'idle', label: '허들 시작'});
+      expect((result.current as {disabled?: boolean}).disabled).toBeUndefined();
+      await act(async () => {
+        (result.current as {onPress: () => void}).onPress();
+      });
+      await flush();
+      expect(startHuddle).toHaveBeenCalledTimes(1);
+    } finally {
+      cleanup();
+      jest.useRealTimers();
+    }
+  });
+
+  it('대조: 이미 허들이 서 있는 대화를 다시 읽는 동안에는 참가(open) 슬롯을 깜빡임 없이 유지한다 (#6545)', async () => {
+    jest.useFakeTimers();
+    try {
+      let calls = 0;
+      const fetchActiveHuddle = jest.fn((_ws: string, channelId: string) => {
+        calls += 1;
+        if (calls === 1) return Promise.resolve(huddle(channelId, 2));
+        return new Promise<Huddle | null>(() => {});
+      });
+      const result = await slotWith(api({fetchActiveHuddle}));
+      expect(result.current).toMatchObject({state: 'open', count: 2, full: false});
+
+      await act(async () => {
+        jest.advanceTimersByTime(PROJECTION_REFRESH_MS);
+      });
+      expect(calls).toBe(2);
+      expect(result.current).toMatchObject({state: 'open', count: 2, full: false});
+    } finally {
+      cleanup();
+      jest.useRealTimers();
+    }
   });
 
   it('허들이 서 있으면 참가(인원)다', async () => {

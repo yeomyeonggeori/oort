@@ -2,7 +2,7 @@ import {makeDirectory} from '@momo/core/features/workspace/directory';
 import type {SearchPhase} from '@momo/core/features/search/searchModel';
 import type {Message, MessageSearchHit, RosterMember} from '@momo/core/lib/api';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Keyboard, StyleSheet, View} from 'react-native';
+import {Keyboard, StyleSheet, useWindowDimensions, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Screen} from '../src/design/atoms';
@@ -24,6 +24,7 @@ import {
 import {ConversationSearchPanel} from '../src/features/conversation/ConversationSearchPanel';
 import {ConversationSearchRow} from '../src/features/conversation/ConversationSearchRow';
 import {Timeline} from '../src/features/conversation/Timeline';
+import {conversationTailHeight} from '../src/features/conversation/TypingBar';
 import type {ConversationSearch} from '../src/features/conversation/useConversationSearch';
 import type {RecentSearch} from '../src/features/search/searchRecents';
 
@@ -209,6 +210,7 @@ function useLiveSearch(onJump: (hit: MessageSearchHit) => void): ConversationSea
 export function ConversationSearchLiveSurface({auto}: {auto?: string}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const insets = useSafeAreaInsets();
+  const {fontScale} = useWindowDimensions();
   const [headerHeight, setHeaderHeight] = useState<number>(CONV.headHeight);
   const [jump, setJump] = useState<{messageId: string; seq: number; token: number} | null>(null);
   const headerInset = insets.top + headerHeight;
@@ -298,7 +300,7 @@ export function ConversationSearchLiveSurface({auto}: {auto?: string}): React.JS
               myMemberId={SELF_ID}
               nowMs={NOW}
               channelId="ch"
-              tailGap={CONV.conversationTail}
+              tailGap={conversationTailHeight(fontScale)}
               contentTopInset={headerInset}
               topPillInset={headerInset}
               jumpTarget={jump ?? undefined}

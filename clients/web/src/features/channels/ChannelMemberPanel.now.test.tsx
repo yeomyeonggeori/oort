@@ -318,8 +318,11 @@ describe("채널 멤버 패널의 「지금」 (#5686)", () => {
     const dalmuri = rowOf(DALMURI)!;
     const dalmuriStack = dalmuri.firstElementChild!.children[1]!;
     expect(dalmuriStack.children[0]?.textContent).toBe("달무리봇");
-    expect(dalmuri.querySelector('[data-testid="channel-member-handle"]')?.textContent).toBe("@dalmuri");
-    expect(dalmuri.querySelector('[data-testid="channel-member-handle"]')?.className).not.toContain("hidden");
+    const dalmuriHandle = dalmuri.querySelector<HTMLElement>('[data-testid="channel-member-handle"]')!;
+    expect(dalmuriHandle.textContent).toBe("@dalmuri");
+    expect(dalmuriHandle.className).not.toContain("hidden");
+    expect(dalmuriHandle.className).toContain("agent-now-handle-collapse");
+    expect(dalmuriHandle.nextElementSibling?.className).toContain("agent-now-handle-collapse");
     expect(dalmuri.querySelector('[data-testid="channel-member-now"]')?.textContent).toBe(
       "@dalmuri·작업 중·설계 문서 읽는 중에이전트 보고·4분째"
     );
@@ -329,19 +332,25 @@ describe("채널 멤버 패널의 「지금」 (#5686)", () => {
     );
 
     const saebyeok = rowOf(SAEBYEOK)!;
-    expect(saebyeok.querySelector('[data-testid="channel-member-handle"]')?.textContent).toBe("@saebyeok");
+    const saebyeokHandle = saebyeok.querySelector<HTMLElement>('[data-testid="channel-member-handle"]')!;
+    expect(saebyeokHandle.textContent).toBe("@saebyeok");
+    expect(saebyeokHandle.className).toContain("agent-now-handle-collapse");
+    expect(saebyeokHandle.nextElementSibling?.className).toContain("agent-now-handle-collapse");
     expect(saebyeok.querySelector('[data-testid="channel-member-request"]')?.textContent).toBe("「배포 준비 체크리스트」");
     expect(saebyeok.querySelector('[data-testid="channel-member-agent-report"]')).toBeNull();
     expect(saebyeok.querySelector(".sr-only")?.textContent).toBe(
       "새벽봇, @saebyeok, 에이전트, 작업 중, 요청: 배포 준비 체크리스트, 2분째"
     );
 
-    // 이 채널에 run이 없는 에이전트는 둘째 층에 「@핸들 · 생존 낱말」(#6527)
+    // 이 채널에 run이 없는 에이전트는 둘째 층에 「@핸들 · 생존 낱말」(#6527)이며 핸들이 접히지 않는다(#6571)
     const byeolbit = rowOf(BYEOLBIT)!;
     const byeolbitStack = byeolbit.firstElementChild!.children[1]!;
     expect(byeolbitStack.children[0]?.textContent).toBe("별빛봇");
     expect(byeolbit.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).toBe("liveness");
-    expect(byeolbit.querySelector('[data-testid="channel-member-handle"]')?.textContent).toBe("@byeolbit");
+    const byeolbitHandle = byeolbit.querySelector<HTMLElement>('[data-testid="channel-member-handle"]')!;
+    expect(byeolbitHandle.textContent).toBe("@byeolbit");
+    expect(byeolbitHandle.className).not.toContain("agent-now-handle-collapse");
+    expect(byeolbitHandle.nextElementSibling?.className).not.toContain("agent-now-handle-collapse");
     expect(byeolbit.querySelector('[data-testid="channel-member-now"]')?.textContent).toMatch(/^@byeolbit·/);
 
     // 사람(#6486): 첫 층은 이름·짧은 표식(「나」), 둘째 층은 @핸들(상태가 있으면 @핸들 · 상태 글 또는 자리 비움).

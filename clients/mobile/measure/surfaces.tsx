@@ -42,12 +42,12 @@ import {
   withLatinWordBreaks,
 } from '../src/features/conversation/Composer';
 import {conversationFloor as conversationFloorColor} from '../src/features/conversation/bubble';
-import {CONV, composerTextColumn} from '../src/features/conversation/convDesign';
+import {composerTextColumn} from '../src/features/conversation/convDesign';
 import {saveDraft} from '../src/features/conversation/drafts';
 import {CLAUDE_SUBSCRIPTION_AGENT_PAUSED} from '@momo/core/features/ai/aiHubModel';
 import {MessageActionSheet} from '../src/features/conversation/MessageActionSheet';
 import {PinListPanel} from '../src/features/conversation/PinListPanel';
-import {TypingBar} from '../src/features/conversation/TypingBar';
+import {conversationTailHeight, TypingBar} from '../src/features/conversation/TypingBar';
 import {MessageBody} from '../src/features/conversation/MessageBody';
 import {MessageEditorSheet} from '../src/features/conversation/MessageEditorSheet';
 import {
@@ -2180,6 +2180,7 @@ function approvalCardMessage(over: Record<string, unknown> = {}): Message {
 
 export function Surface({name}: {name: string}): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const {fontScale} = useWindowDimensions();
   // 이슈 #1112 — 고정 여부만 다른 두 시트. 낱말이 상태를 따라 뒤집히는 것을 한
   // 프레임 안에서 비교하려고 인자를 받는다.
   const pinSheet = (pinned: boolean) => (
@@ -3520,7 +3521,7 @@ export function Surface({name}: {name: string}): React.JSX.Element {
     // 한 쌍이다. 같은 세 줄(앞 줄 · 승인 카드 · 뒷 줄)에서 가운데 줄만 다르다.
     //   arrival  도착 직후 — 「승인 대기」 칩과 승인·거부 컨트롤, 그리고 앰버 틴트(`landed`).
     //   decided  결정 뒤   — 「승인됨」 칩과 영수증, 틴트 없음.
-    // 성재가 본 모순은 「승인됨」 옆에서 앰버가 남은 것이었다. 두 번째 사진에서 그 모순이
+    // owner가 본 모순은 「승인됨」 옆에서 앰버가 남은 것이었다. 두 번째 사진에서 그 모순이
     // 사라졌는지가 논점이라 두 장을 같은 배치로 찍는다. 물러나는 **시간**(이동이 끝난 뒤
     // 1.5초, 불투명도 240ms)은 사진에 나오지 않는다 — `__tests__/landedHighlight.test.tsx`
     // 가 가짜 시계로 잰다. 여기 `landed` 는 목록이 건네는 값을 그대로 건넨 것이다.
@@ -4566,8 +4567,8 @@ export function Surface({name}: {name: string}): React.JSX.Element {
                 channelKind="public"
                 myMemberId={SELF}
                 nowMs={NOW + 900_000}
-                // 대화 화면과 같은 꼬리(#6149) — 목록 꼬리 12 + 「작성 중」 띠는 목록 칸 아래 끝 겹침.
-                tailGap={CONV.conversationTail}
+                // 대화 화면과 같은 꼬리(#6149 · #6506 · #6560) — 배율 1 이하 12, 큰 글자에서는 늘어난 글줄만큼 자란다.
+                tailGap={conversationTailHeight(fontScale)}
                 bottomOverlay={<TypingBar parts={typingLineParts(MEASURE_FORMAT_MESSAGE, ['박서연'], PHONE_TYPING_KEYS)} />}
               />
             }
@@ -5037,7 +5038,7 @@ export function Surface({name}: {name: string}): React.JSX.Element {
       return <Shell initialNav={{...INITIAL_NAV, tab: 'inbox'}} />;
     // #3923: 인박스 맨 위의 멈춤 줄. 진짜 셸의 진짜 인박스이고 서버는 씨앗이다(`seedPause`).
     // `pause` 는 방해 금지에 묶여 일시 중지가 켜진 흔한 모양(기한 있음), `pause-open` 은 기한 없는
-    // 옛 행(성재 계정의 15일), `pause-dnd` 는 일시 중지는 꺼졌는데 상태만 방해 금지인 모양이다.
+    // 옛 행(owner 계정의 15일), `pause-dnd` 는 일시 중지는 꺼졌는데 상태만 방해 금지인 모양이다.
     // `pause-date` 는 기한이 사흘 뒤 아침이라 「10월 20일(화) 오전 9:00까지」처럼 날짜가 붙는 가장 긴 모양
     // (design-review M3), `pause-failure` 는 쓰기가 늦게 실패하는 서버(`seedPause`)다.
     case 'shell-inbox-pause':

@@ -58,7 +58,7 @@ function twoDevices() {
     devices: [
       {
         id: CURRENT_ID,
-        label: "성재 iMac, 집 작업실",
+        label: "지후 iMac, 집 작업실",
         platform: "macos",
         linkedAt: NOW - 86_400_000,
         current: true,
@@ -219,7 +219,7 @@ describe("설정 › 기기 목록", () => {
     expect(rows(host)).toHaveLength(2);
     expect(currentBadges(host)).toHaveLength(1);
     expect(currentBadges(host)[0]?.textContent).toBe("현재 기기");
-    expect(host.textContent).toContain("성재 iMac, 집 작업실");
+    expect(host.textContent).toContain("지후 iMac, 집 작업실");
     expect(host.textContent).toContain(DEVICE_LINK_FIXTURE_DEVICE_NAME);
     expect(host.textContent).toContain("macOS");
     expect(host.textContent).toContain("iOS");

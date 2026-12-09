@@ -1,5 +1,18 @@
 import { useRef, useState, type ComponentType, type ReactNode } from "react";
-import { Hash, Loader2, Lock, MoreHorizontal } from "lucide-react";
+import {
+  Check,
+  Clock,
+  Copy,
+  Eye,
+  Hash,
+  Loader2,
+  Lock,
+  MoreHorizontal,
+  Pencil,
+  RotateCcw,
+  Send,
+  Trash2,
+} from "lucide-react";
 import { SCHEDULED_COPY, failureLines } from "@momo/core/features/scheduled/copy";
 import type { ScheduledErrorLine } from "@momo/core/features/scheduled/errors";
 import { isScheduledStub } from "@momo/core/features/scheduled/events";
@@ -67,6 +80,34 @@ interface RowMenuItemProps {
 type RowMenuItem = ComponentType<RowMenuItemProps>;
 const DropdownItem = DropdownMenuItem as RowMenuItem;
 const ContextItem = ContextMenuItem as RowMenuItem;
+
+/**
+ * 목록 `⋯` · 우클릭 메뉴의 줄마다 서는 아이콘(시안 7 D6 답 가, #6586).
+ * 앱의 정본 아이콘 묶음(lucide-react)에서만 고르고 크기는 16(`size-4`)으로 맞춘다.
+ */
+function actionIcon(action: ScheduledActionId, copied: boolean, dim: boolean) {
+  const className = cn("size-4 shrink-0", dim && "opacity-50");
+  switch (action) {
+    case "sendNow":
+      return <Send className={className} aria-hidden="true" />;
+    case "change":
+      return <Clock className={className} aria-hidden="true" />;
+    case "rearm":
+      return <RotateCcw className={className} aria-hidden="true" />;
+    case "review":
+      return <Eye className={className} aria-hidden="true" />;
+    case "edit":
+      return <Pencil className={className} aria-hidden="true" />;
+    case "copy":
+      return copied ? (
+        <Check className={className} aria-hidden="true" />
+      ) : (
+        <Copy className={className} aria-hidden="true" />
+      );
+    case "delete":
+      return <Trash2 className={className} aria-hidden="true" />;
+  }
+}
 
 /**
  * 행 앞머리. DM은 상대의 아바타(명세 1.7: 「{이름}과의 대화」와 아바타)이고, 나머지는 채널 종류 아이콘이다. 앞머리 칸은 **모든
@@ -190,14 +231,19 @@ export function ScheduledRow({ row, place, nowMs, offline, busy, error, onAction
             chosen.current = action;
           }}
         >
-          {/* 흐린 것은 **낱말**뿐이다. 항목을 통째로 흐리면 둘째 줄(왜 흐린가)이 한 번 더 흐려져 읽히지 않는다
+          {/* 흐린 것은 **아이콘과 낱말**뿐이다. 항목을 통째로 흐리면 둘째 줄(왜 흐린가)이 한 번 더 흐려져 읽히지 않는다
               (`ink-muted`의 50%는 라이트 2.2:1, design-review #4215 M2): 그 줄은 이 항목이 왜 흐린지를 말하는 유일한 문장이다. */}
-          <span className={cn(dim && "opacity-50")}>
-            {action === "copy" && copyBody.copied
-              ? formatMessage("scheduled.action.copied")
-              : formatMessage(actionLabelKey(action))}
-          </span>
-          {lockedReason && <span className="text-meta text-ink-muted">{formatMessage(SCHEDULED_COPY.lock.reason)}</span>}
+          <div className="flex items-center gap-2">
+            {actionIcon(action, copyBody.copied, dim)}
+            <span className={cn(dim && "opacity-50")}>
+              {action === "copy" && copyBody.copied
+                ? formatMessage("scheduled.action.copied")
+                : formatMessage(actionLabelKey(action))}
+            </span>
+          </div>
+          {lockedReason && (
+            <span className="pl-6 text-meta text-ink-muted">{formatMessage(SCHEDULED_COPY.lock.reason)}</span>
+          )}
         </Item>
       );
     });

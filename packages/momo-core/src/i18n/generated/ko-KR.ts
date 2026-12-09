@@ -68,6 +68,126 @@ export const catalog: MessageCatalog = {
       "value": "활동"
     }
   ],
+  "aiHub.cohosted.promptLaterNote": [
+    {
+      "type": 0,
+      "value": "나중에 하려면 AI 화면의 개요나 「모델과 키」에서 연결할 수 있어요."
+    }
+  ],
+  "aiHub.tabs.agents": [
+    {
+      "type": 0,
+      "value": "에이전트"
+    }
+  ],
+  "aiHub.tabs.external": [
+    {
+      "type": 0,
+      "value": "외부 연결"
+    }
+  ],
+  "aiHub.tabs.modelsAndKeys": [
+    {
+      "type": 0,
+      "value": "모델과 키"
+    }
+  ],
+  "aiHub.tabs.myTools": [
+    {
+      "type": 0,
+      "value": "내 도구"
+    }
+  ],
+  "aiHub.tabs.navLabel": [
+    {
+      "type": 0,
+      "value": "AI 구획"
+    }
+  ],
+  "aiHub.tabs.overview": [
+    {
+      "type": 0,
+      "value": "개요"
+    }
+  ],
+  "app.runtimeBadge.desktopTitle": [
+    {
+      "type": 0,
+      "value": "oort 데스크탑 앱(Tauri 셸)에서 실행 중"
+    }
+  ],
+  "app.runtimeBadge.webTitle": [
+    {
+      "type": 0,
+      "value": "브라우저 탭에서 실행 중"
+    }
+  ],
+  "app.shortcut.huddleMute": [
+    {
+      "type": 0,
+      "value": "허들 마이크 끄고 켜기"
+    }
+  ],
+  "app.shortcut.huddleToggle": [
+    {
+      "type": 0,
+      "value": "허들 시작, 참가, 나가기"
+    }
+  ],
+  "app.shortcut.moveUnreadChannel": [
+    {
+      "type": 0,
+      "value": "이전 또는 다음 안 읽은 채널로 이동"
+    }
+  ],
+  "app.shortcut.openInbox": [
+    {
+      "type": 0,
+      "value": "인박스 열기"
+    }
+  ],
+  "app.shortcut.openNewDm": [
+    {
+      "type": 0,
+      "value": "새 다이렉트 메시지 시작"
+    }
+  ],
+  "app.shortcut.openQuickSwitcher": [
+    {
+      "type": 0,
+      "value": "검색과 이동 열기"
+    }
+  ],
+  "app.shortcut.openSettings": [
+    {
+      "type": 0,
+      "value": "설정 열기"
+    }
+  ],
+  "app.shortcut.openShortcutHelp": [
+    {
+      "type": 0,
+      "value": "단축키 도움말 열기"
+    }
+  ],
+  "app.shortcut.primaryAction": [
+    {
+      "type": 0,
+      "value": "보내기 또는 기본 동작 실행"
+    }
+  ],
+  "app.shortcut.rowActions": [
+    {
+      "type": 0,
+      "value": "메시지 행의 이전 또는 다음 동작으로 이동"
+    }
+  ],
+  "app.shortcut.toggleSidebar": [
+    {
+      "type": 0,
+      "value": "탐색 패널 접고 펴기"
+    }
+  ],
   "app.shortcutHelp.change": [
     {
       "type": 0,
@@ -4010,7 +4130,7 @@ export const catalog: MessageCatalog = {
   "auth.signIn.defaultWorkspaceHint": [
     {
       "type": 0,
-      "value": "워크스페이스 이름 또는 ID를 넣어요. 비워 두면 기본 워크스페이스로 연결해요."
+      "value": "비워 두면 이 서버의 기본 워크스페이스로 들어가요."
     }
   ],
   "auth.signIn.invalidCredentials": [
@@ -4029,16 +4149,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "다른 워크스페이스로 로그인"
-    }
-  ],
-  "auth.signIn.passwordRetry": [
-    {
-      "type": 1,
-      "value": "reason"
-    },
-    {
-      "type": 0,
-      "value": " 비밀번호를 다시 넣고 들어가기를 누르세요."
     }
   ],
   "auth.signIn.submit": [
@@ -4096,7 +4206,7 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceId": [
     {
       "type": 0,
-      "value": "워크스페이스 이름 또는 ID"
+      "value": "워크스페이스"
     }
   ],
   "auth.signIn.workspaceIdFormat": [
@@ -4109,6 +4219,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이 화면을 벗어나면 ID를 다시 볼 수 없으니 지금 복사해 두세요."
+    }
+  ],
+  "auth.signIn.workspaceNameHint": [
+    {
+      "type": 0,
+      "value": "만들 때 정한 영문 이름이에요. "
+    },
+    {
+      "type": 1,
+      "value": "defaultHint"
     }
   ],
   "auth.signIn.workspacePlaceholder": [
@@ -9415,6 +9535,102 @@ export const catalog: MessageCatalog = {
       "value": " 님이 초대했어요."
     }
   ],
+  "common.listboxGallery.groupedLabel": [
+    {
+      "type": 0,
+      "value": "공급자 묶음"
+    }
+  ],
+  "common.listboxGallery.groupOne": [
+    {
+      "type": 0,
+      "value": "Anthropic"
+    }
+  ],
+  "common.listboxGallery.groupTwo": [
+    {
+      "type": 0,
+      "value": "OpenAI Codex"
+    }
+  ],
+  "common.listboxGallery.heading": [
+    {
+      "type": 0,
+      "value": "고르개 규격 (묶음 머리 · 줄 안 · 읽기 전용)"
+    }
+  ],
+  "common.listboxGallery.inlineLabel": [
+    {
+      "type": 0,
+      "value": "줄 안 고르개"
+    }
+  ],
+  "common.listboxGallery.inlineOptionOne": [
+    {
+      "type": 0,
+      "value": "구성원"
+    }
+  ],
+  "common.listboxGallery.inlineOptionTwo": [
+    {
+      "type": 0,
+      "value": "관리자"
+    }
+  ],
+  "common.listboxGallery.modelFour": [
+    {
+      "type": 0,
+      "value": "GPT-5.4 Codex"
+    }
+  ],
+  "common.listboxGallery.modelOne": [
+    {
+      "type": 0,
+      "value": "Claude Sonnet 5.5"
+    }
+  ],
+  "common.listboxGallery.modelThree": [
+    {
+      "type": 0,
+      "value": "GPT-5.5"
+    }
+  ],
+  "common.listboxGallery.modelTwo": [
+    {
+      "type": 0,
+      "value": "Claude Opus 5"
+    }
+  ],
+  "common.listboxGallery.note": [
+    {
+      "type": 0,
+      "value": "화살표 안쪽 12 · 열려도 회전 없음 · 목록 폭 240 ~ 360 · 묶음 머리 · 읽기 전용 상태를 한 화면에서 확인해요."
+    }
+  ],
+  "common.listboxGallery.placeholder": [
+    {
+      "type": 0,
+      "value": "선택하세요"
+    }
+  ],
+  "common.listboxGallery.readOnlyLabel": [
+    {
+      "type": 0,
+      "value": "읽기 전용 값"
+    }
+  ],
+  "common.listboxGallery.readOnlyMutedLabel": [
+    {
+      "type": 0,
+      "value": "읽기 전용 안내"
+    }
+  ],
+  "common.listboxGallery.readOnlyMutedText": [
+    {
+      "type": 0,
+      "value": "운영자만 바꿀 수 있어요"
+    }
+  ],
   "common.members.count": [
     {
       "type": 2,
@@ -9596,12 +9812,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "팀 서버 주소로 로그인해요."
-    }
-  ],
-  "connect.phoneSignIn.otherWorkspace": [
-    {
-      "type": 0,
-      "value": "다른 워크스페이스"
     }
   ],
   "connect.phoneSignIn.requestAddress": [
@@ -15111,6 +15321,12 @@ export const catalog: MessageCatalog = {
       "value": "마이크 켜기"
     }
   ],
+  "huddles.control.rechecking": [
+    {
+      "type": 0,
+      "value": "허들 다시 확인 중"
+    }
+  ],
   "huddles.control.start": [
     {
       "type": 0,
@@ -20258,7 +20474,7 @@ export const catalog: MessageCatalog = {
   "onboarding.guideGallery.preparing": [
     {
       "type": 0,
-      "value": "성재의 Claude가 인사하러 오고 있어요."
+      "value": "지후의 Claude가 인사하러 오고 있어요."
     }
   ],
   "onboarding.guideGallery.progress": [
@@ -25921,28 +26137,6 @@ export const catalog: MessageCatalog = {
       "value": "연결이 없어서 지금은 할 수 없어요. 연결되면 다시 눌러 주세요."
     }
   ],
-  "scheduled.dialog.presetAria": [
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": " "
-    },
-    {
-      "type": 1,
-      "value": "time"
-    },
-    {
-      "type": 0,
-      "value": ", "
-    },
-    {
-      "type": 1,
-      "value": "date"
-    }
-  ],
   "scheduled.dialog.preview": [
     {
       "type": 1,
@@ -28718,10 +28912,88 @@ export const catalog: MessageCatalog = {
       "value": "글을 위에, 큰 그림을 아래에 둬요. 제목과 설명은 두 줄까지 보여줘요. 큰 그림이 없는 링크는 작게와 같아요."
     }
   ],
+  "settings.appearance.wallpaperAnimatedBadgeLabel": [
+    {
+      "type": 0,
+      "value": "움직이는 그림"
+    }
+  ],
+  "settings.appearance.wallpaperAnimatedTileLabel": [
+    {
+      "type": 0,
+      "value": "움직이는 그림"
+    }
+  ],
   "settings.appearance.wallpaperDescription": [
     {
       "type": 0,
       "value": "사이드바 뒤와 창 가장자리에 깔려요. 글자가 읽히도록 반투명 면이 한 겹 얹혀요."
+    }
+  ],
+  "settings.appearance.wallpaperMediaGroup": [
+    {
+      "type": 0,
+      "value": "내 사진 · 움직이는 그림"
+    }
+  ],
+  "settings.appearance.wallpaperMediaPrivacy": [
+    {
+      "type": 0,
+      "value": "움직이는 GIF · WebP를 받아요. 이 기기에만 저장되고 서버로는 올라가지 않아요."
+    }
+  ],
+  "settings.appearance.wallpaperMediaPrivacyWithReplace": [
+    {
+      "type": 0,
+      "value": "움직이는 GIF · WebP를 받아요. 이 기기에만 저장되고 서버로는 올라가지 않아요. 다른 배경을 고르면 이 기기에 저장한 그림은 지워져요."
+    }
+  ],
+  "settings.appearance.wallpaperMotionCrashGuard": [
+    {
+      "type": 0,
+      "value": "지난번에 움직이는 배경을 그리다 멈춰서, 지금은 멈춘 첫 장으로 보여요."
+    }
+  ],
+  "settings.appearance.wallpaperMotionDescription": [
+    {
+      "type": 0,
+      "value": "끄면 멈춘 첫 장으로 깔려요. 시스템의 「동작 줄이기」나 저전력 모드에서는 늘 멈춰요."
+    }
+  ],
+  "settings.appearance.wallpaperMotionLabel": [
+    {
+      "type": 0,
+      "value": "배경 움직이기"
+    }
+  ],
+  "settings.appearance.wallpaperMotionLowPower": [
+    {
+      "type": 0,
+      "value": "저전력 모드에서는 멈춘 첫 장으로 보여요."
+    }
+  ],
+  "settings.appearance.wallpaperMotionReducedMotion": [
+    {
+      "type": 0,
+      "value": "시스템의 「동작 줄이기」가 켜져 있어서 멈춘 첫 장으로 보여요."
+    }
+  ],
+  "settings.appearance.wallpaperMotionTurnOff": [
+    {
+      "type": 0,
+      "value": "움직임 끄기"
+    }
+  ],
+  "settings.appearance.wallpaperPickAnotherMedia": [
+    {
+      "type": 0,
+      "value": "다른 사진 · 움직이는 그림 고르기"
+    }
+  ],
+  "settings.appearance.wallpaperPickMedia": [
+    {
+      "type": 0,
+      "value": "사진 · 움직이는 그림 고르기"
     }
   ],
   "settings.appearance.wallpaperPreview": [
@@ -28734,6 +29006,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "고른 그림에 이 테마의 면을 얹은 모습이에요."
+    }
+  ],
+  "settings.appearance.wallpaperRejectDimensionsTooLarge": [
+    {
+      "type": 0,
+      "value": "움직이는 그림은 긴 변이 1920px 이하일 때만 쓸 수 있어요."
+    }
+  ],
+  "settings.appearance.wallpaperRejectDurationTooLong": [
+    {
+      "type": 0,
+      "value": "움직이는 그림은 한 바퀴가 12초 이하일 때만 쓸 수 있어요."
+    }
+  ],
+  "settings.appearance.wallpaperRejectFileTooLarge": [
+    {
+      "type": 0,
+      "value": "움직이는 그림은 3MB(3,000,000바이트)까지 쓸 수 있어요."
+    }
+  ],
+  "settings.appearance.wallpaperRejectFrameOutOfBounds": [
+    {
+      "type": 0,
+      "value": "이 움직이는 그림은 낱장 크기가 어긋나서 움직이는 배경으로 쓸 수 없어요."
+    }
+  ],
+  "settings.appearance.wallpaperRejectMalformedContainer": [
+    {
+      "type": 0,
+      "value": "이 파일은 형식이 어긋나서 움직이는 배경으로 쓸 수 없어요."
+    }
+  ],
+  "settings.appearance.wallpaperRejectMetadataStripFailed": [
+    {
+      "type": 0,
+      "value": "이 움직이는 그림에서 위치와 촬영 정보를 걷지 못해서 쓸 수 없어요."
+    }
+  ],
+  "settings.appearance.wallpaperRejectTooManyChunks": [
+    {
+      "type": 0,
+      "value": "이 움직이는 그림은 파일 구조가 너무 복잡해서 움직이는 배경으로 쓸 수 없어요."
+    }
+  ],
+  "settings.appearance.wallpaperRejectTooManyFrames": [
+    {
+      "type": 0,
+      "value": "움직이는 그림은 240장 이하일 때만 쓸 수 있어요."
+    }
+  ],
+  "settings.appearance.wallpaperRejectTotalPixelsTooLarge": [
+    {
+      "type": 0,
+      "value": "움직이는 그림의 전체 화소(넓이 × 장 수)가 1억 픽셀을 넘어서 쓸 수 없어요."
+    }
+  ],
+  "settings.appearance.wallpaperRejectUnsupported": [
+    {
+      "type": 0,
+      "value": "영상이나 지원하지 않는 형식은 배경으로 쓸 수 없어요. 사진이나 움직이는 GIF · WebP를 골라 주세요."
+    }
+  ],
+  "settings.appearance.wallpaperUseAsStill": [
+    {
+      "type": 0,
+      "value": "멈춘 사진으로 쓰기"
     }
   ],
   "settings.connection.noServer": [

@@ -19,6 +19,8 @@ const WEB_SRC = `${HERE}../../`;
 const REPO = `${WEB_SRC}../../../`;
 
 const MODULES = [
+  "design/wallpaper/animatedFlag.ts",
+  "design/wallpaper/crashGuard.ts",
   "design/wallpaper/idb.ts",
   "design/wallpaper/photo.ts",
   "design/wallpaper/store.ts",
@@ -76,8 +78,10 @@ describe("배경화면 모듈에는 이 기기 밖으로 나갈 길이 없다", 
   });
 
   it("core의 모델도 같다 (네트워크·플랫폼 낱말이 없다)", () => {
-    const file = `${REPO}packages/momo-core/src/design/wallpaper.ts`;
-    expect(violations(readFileSync(file, "utf8"), file)).toEqual([]);
+    for (const rel of ["packages/momo-core/src/design/wallpaper.ts", "packages/momo-core/src/design/animatedWallpaper.ts"]) {
+      const file = `${REPO}${rel}`;
+      expect([rel, violations(readFileSync(file, "utf8"), file)]).toEqual([rel, []]);
+    }
   });
 
   it("자기 점검: 금지된 호출을 심으면 검사기가 잡는다 (실패할 수 있는 가드다)", () => {

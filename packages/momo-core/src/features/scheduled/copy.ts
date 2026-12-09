@@ -130,7 +130,6 @@ export const SCHEDULED_COPY = {
     date: "scheduled.dialog.date",
     time: "scheduled.dialog.time",
     quickPresets: "scheduled.dialog.quickPresets",
-    presetAria: "scheduled.dialog.presetAria",
     preview: "scheduled.dialog.preview",
     commit: "scheduled.dialog.commit",
     commitChange: "scheduled.dialog.commitChange",

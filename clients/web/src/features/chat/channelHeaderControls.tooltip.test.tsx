@@ -203,6 +203,16 @@ const CASES: Case[] = [
       createElement(HuddleHeaderControl, { huddle: huddleController(), offline: false }),
   },
   {
+    name: "허들 다시 확인 중",
+    testId: "huddle-start",
+    label: "허들 다시 확인 중",
+    render: () =>
+      createElement(HuddleHeaderControl, {
+        huddle: huddleController({ refreshing: true }),
+        offline: false,
+      }),
+  },
+  {
     name: "허들 참가 알약",
     testId: "huddle-join",
     label: "허들 참가",
