@@ -85,11 +85,19 @@ export function useMemorySettings(workspaceId: string, enabled = true) {
 
 /** 「팀 고지」: any active human member may read it, guests included (#3212). */
 export function useMemoryNotice(workspaceId: string, enabled = true) {
+  const client = useQueryClient();
+  const queryKey = memoryKeys.notice(workspaceId);
+  const absentCached = serverSaysAbsent(client.getQueryState<MemoryNotice>(queryKey)?.error);
   return useQuery<MemoryNotice>({
-    queryKey: memoryKeys.notice(workspaceId),
+    queryKey,
     queryFn: () => getMemoryNotice(workspaceId),
-    enabled,
+    // A server that answered 404/405/501 has no memory routes; mounting another observer
+    // (e.g. falling back from /ai/memory to Overview) must not retry and flap back to pending.
+    enabled: enabled && !absentCached,
     retry: retryUnlessAbsent,
+    retryOnMount: !absentCached,
+    refetchOnMount: (query) => !serverSaysAbsent(query.state.error),
+    refetchOnWindowFocus: (query) => !serverSaysAbsent(query.state.error),
   });
 }
 
