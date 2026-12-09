@@ -5,8 +5,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@momo/core/lib/api";
-import { chooseListbox, listboxChoices } from "@/design/ui/listboxTestKit";
-import { CohostedModelSection } from "./CohostedModelSection";
+import { chooseListbox, listboxChoices, listboxGroupHeaders, listboxOptions, openListbox } from "@/design/ui/listboxTestKit";
+import { CohostedModelSection, modelPickerLabel } from "./CohostedModelSection";
 
 // #4145 (#4143 화면): 연결된 Hermes의 「모델」 구획. 고르면 PUT 에 provider·model 이 함께 가고, 추린 모델만 기본으로
 // 보이며, 서버가 거절하면 이유를 말하고 화면은 서버의 지금 모양으로 돌아온다. API 는 mock 이다(엔진 PR #4149 계약).
@@ -113,7 +113,7 @@ describe("CohostedModelSection", () => {
     await until("ai-cohosted-model-saved");
     expect(putBodies()).toEqual([{ provider: "openai-codex", model: "gpt-5.5" }]);
     expect(calls().filter((c) => c.startsWith("PUT"))).toEqual([`PUT /v1/workspaces/${WS}/cohosted-agent/model`]);
-    expect(q("ai-cohosted-model-select")?.textContent).toBe("gpt-5.5 · OpenAI Codex");
+    expect(q("ai-cohosted-model-select")?.textContent).toBe("GPT-5.5 · OpenAI Codex");
     expect(q("ai-cohosted-model-saved")?.textContent).toContain("모델을 바꿨어요");
   });
 
@@ -226,5 +226,28 @@ describe("CohostedModelSection", () => {
     expect(anchor?.getAttribute("role")).toBe("group");
     const id = anchor?.getAttribute("aria-labelledby") ?? "";
     expect(document.getElementById(id)?.textContent).toBe("모델");
+  });
+
+  it("groups models under provider headers without repeating provider names per row, formats model labels, and has no underlined toggle button (#6590)", async () => {
+    expect(modelPickerLabel("claude-sonnet-5-5")).toBe("Claude Sonnet 5.5");
+    expect(modelPickerLabel("claude-3-opus")).toBe("Claude 3 Opus");
+    expect(modelPickerLabel("claude-3-5-sonnet-20241022")).toBe("Claude 3.5 Sonnet");
+    expect(modelPickerLabel("gpt-5.5")).toBe("GPT-5.5");
+    expect(modelPickerLabel("gpt-5.4-codex")).toBe("GPT-5.4 Codex");
+    expect(modelPickerLabel("gpt-4o-mini")).toBe("GPT-4o Mini");
+    expect(modelPickerLabel("gemini-2.5-pro")).toBe("Gemini 2.5 Pro");
+    expect(modelPickerLabel("claude-fable-5")).toBe("claude-fable-5");
+
+    mount();
+    const trigger = await until("ai-cohosted-model-select");
+    const toggle = q("ai-cohosted-model-toggle");
+    expect(toggle).not.toBeNull();
+    expect((toggle?.className ?? "").split(/\s+/)).not.toContain("underline");
+
+    openListbox(trigger);
+    expect(listboxGroupHeaders().map((h) => h.textContent)).toEqual(["Anthropic", "OpenAI Codex"]);
+    const rows = listboxOptions().map((o) => o.textContent);
+    expect(rows).toEqual(["Claude Sonnet 5.5", "Claude Opus 5", "Claude Haiku 4.5", "GPT-5.5"]);
+    expect(rows.some((text) => text?.includes("Anthropic") || text?.includes("OpenAI Codex"))).toBe(false);
   });
 });

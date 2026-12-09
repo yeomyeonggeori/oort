@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, type RefObject } from "react";
 import { ROW_ACTIONS_SHORTCUT } from "@/app/keyboardShortcuts";
+import type { DialogFocusTarget } from "@/design/ui/dialog";
 
 // =============================================================================
 // 한 행 = 탭 스톱 하나 (B11 R2 H1).
@@ -343,4 +344,31 @@ export function useHoverToolbarFocusHandoff(
     if (!isKeyboardRowFocus(root)) return;
     handoffRowFocusToPreferred(root);
   }, [ref, toolbarMounted, rowFocused]);
+}
+
+/**
+ * 닫히는 순간에 문서에 붙어 있는 대상을 고르는 초점 대상.
+ * 우선 대상(예: 호버 도구 줄의 ⋯ 단추)이 살아 있으면 그 단추로, 문서에서 떨어졌으면
+ * 보조 대상(그 메시지 줄)으로 초점을 돌려준다. 둘 다 사라졌으면 `isConnected`가 거짓이라
+ * 공용 `restoreDialogOpenerFocus` 계약을 그대로 따른다.
+ */
+export function createRowDialogFocusTarget(
+  primary: { readonly current: DialogFocusTarget | null },
+  fallback: { readonly current: DialogFocusTarget | null }
+): DialogFocusTarget {
+  const resolve = (): DialogFocusTarget | null => {
+    const first = primary.current;
+    if (first?.isConnected) return first;
+    const second = fallback.current;
+    if (second?.isConnected) return second;
+    return null;
+  };
+  return {
+    get isConnected() {
+      return resolve() !== null;
+    },
+    focus(options?: FocusOptions) {
+      resolve()?.focus(options);
+    },
+  };
 }

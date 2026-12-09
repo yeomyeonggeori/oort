@@ -7,7 +7,7 @@
   "format": "ghcr-notice-bundle/v1",
   "generator": "scripts/generate_ghcr_notice_bundle.py",
   "image_files": {
-    "GHCR_THIRD_PARTY_NOTICES.txt": "6e7d2e3684bd284752879b6c0757544d9ca081148418acacf80b5379dd7f1e46",
+    "GHCR_THIRD_PARTY_NOTICES.txt": "d913c44d5db8d61dc385d14ebe3ce9af97ef927ed4297131534b279cca341ad6",
     "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "NOTICE": "8e4a63949329ee9628cf4ef659c4f80eb62506d7cd15fac97a8c76f120be38be",
     "THIRD_PARTY_NOTICES.md": "5956b555463ef5d4f7793e2acc7d67910d20a4cd4d28bb35af799f3d09cfba2b"
@@ -15,7 +15,7 @@
   "inputs": {
     "clarify_sha256": "06d582a72150cf2c0d3604f47640a3eee3cc9e84ad06d41e48adcd413f1affad",
     "clients_web_package_lock_sha256": "5dbaecbe54e0644b1ac71d8717834d7465308f3b0ffc985e6dd23ab0037f2540",
-    "server_rust_cargo_lock_sha256": "ef940191c27f2e9c3d8f8abdb40d79179cd0161b0fce44640dd9482d27b3605c",
+    "server_rust_cargo_lock_sha256": "59881dbb42bf6bd198172994b7de2c5bf1102c92870a570984f30f9cafeabd91",
     "spdx_texts_sha256": {
       "0BSD.txt": "3662a9adfe6feddb077f96dfad3cb30408540a2a3eae5a656b7ff4375e622be0",
       "Apache-2.0.txt": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
@@ -29,8 +29,8 @@
     }
   },
   "outputs": {
-    "bundle_sha256": "6e7d2e3684bd284752879b6c0757544d9ca081148418acacf80b5379dd7f1e46",
-    "sha256_manifest_sha256": "1d44427a3d3cd456432551d0cbd80e6cc50f29b0671194ecd77cf554afc77ea0"
+    "bundle_sha256": "d913c44d5db8d61dc385d14ebe3ce9af97ef927ed4297131534b279cca341ad6",
+    "sha256_manifest_sha256": "dd5eb7283ccbf4c19697eded07f0e3565d071ead568b3565266009f861c48ec8"
   },
   "packages": [
     {
@@ -6047,7 +6047,7 @@
       "repository": "https://github.com/serde-rs/json",
       "source": "package-tree",
       "spdx": "MIT OR Apache-2.0",
-      "version": "1.0.151"
+      "version": "1.0.157"
     },
     {
       "copyright": "copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works",

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronRight, Loader2 } from "lucide-react";
 import {
   COHOSTED_COPY as COPY,
+  COHOSTED_PROMPT_LATER_NOTE_KEY,
   connectCohosted,
   connectErrorMessage,
   fetchCohostedStatus,
@@ -29,7 +30,7 @@ import { LoadFailureNote } from "@/features/common/LoadFailureBox";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 
 import { useFormatMessage } from "@/i18n/useFormatMessage";
-// Reading this as: AI hub (top of every pane) card (instance operator only) for internal team users on
+// Reading this as: AI hub (Overview and Models and keys) card (instance operator only) for internal team users on
 // web+Tauri, density 6/10, motion 1/10.
 
 /** 배포 체크리스트(D6). 앱 안에 문서가 없어 저장소 문서로 간다(WelcomeStep 의 셀프호스트 링크와 같은 방식). */
@@ -309,7 +310,7 @@ function CardBody({
           <DialogContent className="gap-3 p-4" data-testid="ai-cohosted-prompt">
             <DialogTitle className="text-title font-bold break-keep">{COPY.promptTitle}</DialogTitle>
             <DialogDescription className="break-keep text-body text-ink-muted">
-              {COPY.foundDetail} {COPY.promptLaterNote}
+              {COPY.foundDetail} {formatMessage(COHOSTED_PROMPT_LATER_NOTE_KEY)}
             </DialogDescription>
             <div className="flex justify-end gap-2">
               <Button
