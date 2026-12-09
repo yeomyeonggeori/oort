@@ -3,5 +3,18 @@
   "app.shortcutHelp.empty": "No matching shortcuts",
   "app.shortcutHelp.resultCount": "{count, plural, one {# shortcut} other {# shortcuts}}",
   "app.shortcutHelp.change": "Change shortcuts",
-  "app.shortcutHelp.reopenHint": "Press {key} to open this again"
+  "app.shortcutHelp.reopenHint": "Press {key} to open this again",
+  "app.runtimeBadge.desktopTitle": "Running in the oort desktop app (Tauri shell)",
+  "app.runtimeBadge.webTitle": "Running in a browser tab",
+  "app.shortcut.openQuickSwitcher": "Open search and navigate",
+  "app.shortcut.openNewDm": "Start a new direct message",
+  "app.shortcut.openSettings": "Open settings",
+  "app.shortcut.openInbox": "Open inbox",
+  "app.shortcut.toggleSidebar": "Toggle navigation sidebar",
+  "app.shortcut.moveUnreadChannel": "Go to previous or next unread channel",
+  "app.shortcut.openShortcutHelp": "Open keyboard shortcuts",
+  "app.shortcut.primaryAction": "Send or run primary action",
+  "app.shortcut.huddleToggle": "Start, join, or leave huddle",
+  "app.shortcut.huddleMute": "Mute or unmute huddle microphone",
+  "app.shortcut.rowActions": "Move to previous or next message action"
 }

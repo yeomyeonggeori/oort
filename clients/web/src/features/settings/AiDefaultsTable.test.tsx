@@ -59,6 +59,9 @@ describe("기본 AI 표 화면", () => {
       const row = q(`ai-default-${id}`);
       expect(row?.dataset.audience).toBe("team");
       expect(row?.querySelector('[role="combobox"]')).toBeNull();
+      const ro = row?.querySelector<HTMLElement>('[data-readonly="true"]');
+      expect(ro).not.toBeNull();
+      expect((ro?.className ?? "").split(/\s+/).filter((t) => /^border($|-)/.test(t))).toEqual([]);
       expect(row?.textContent).not.toMatch(/Claude|ChatGPT|구독/);
       expect(row?.textContent).toContain("운영자");
     }

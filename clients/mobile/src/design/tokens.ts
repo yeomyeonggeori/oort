@@ -4,7 +4,7 @@
 // These are not a new palette. They are the values `ConnectScreen` already shipped
 // with in goal RN-C2, lifted out of that one file so the four screens this batch
 // adds cannot each invent a slightly different grey. Nothing here is a guess about
-// what the product should look like — that conversation belongs with 성재 and the
+// what the product should look like — that conversation belongs with owner and the
 // design-taste skills, neither of which has an RN dialect yet.
 //
 // Two values below are NOT taste, they are constraints, and they are the reason

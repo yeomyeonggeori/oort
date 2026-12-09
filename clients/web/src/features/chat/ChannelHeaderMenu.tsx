@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { EllipsisVertical } from "lucide-react";
 import { type Channel, type MembershipRole } from "@momo/core/lib/api";
 import { normalizeChannelTopic } from "@momo/core/features/channels/model";
@@ -7,6 +7,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/design/ui/dropdown-menu";
+import { type DialogFocusTarget } from "@/design/ui/dialog";
 import { Tooltip } from "@/design/ui/tooltip";
 import { ChannelTopicDialog } from "@/features/channels/ChannelContextControls";
 import { RenameChannelDialog } from "@/features/channels/RenameChannelDialog";
@@ -90,6 +91,18 @@ export function ChannelHeaderMenu({
   onLeaveDm?: (opener: HTMLElement | null) => void;
 }) {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  // 닫히는 순간의 최신 ⋮ 단추를 읽는다(첫 렌더의 null 스냅샷 방지, #5913).
+  const triggerOpener = useMemo<DialogFocusTarget>(
+    () => ({
+      get isConnected() {
+        return triggerRef.current?.isConnected ?? false;
+      },
+      focus(options?: FocusOptions) {
+        triggerRef.current?.focus(options);
+      },
+    }),
+    []
+  );
   // 메뉴가 넘겨 준 항목. 다이얼로그는 메뉴가 **다 내려간 뒤**에 연다 (#2741).
   //
   // 전에는 같은 손에서 `setOpen(false)`와 `setTopicOpen(true)`를 함께 불렀다.
@@ -190,7 +203,7 @@ export function ChannelHeaderMenu({
         actions={actions}
         title={title}
         testId="channel-leave-confirm"
-        opener={triggerRef.current}
+        opener={triggerOpener}
       />
 
       {/* 열릴 때만 세운다: 닫힌 다이얼로그가 세션·질의 훅을 끌고 다닐 이유가 없다. */}

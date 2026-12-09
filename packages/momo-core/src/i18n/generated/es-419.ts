@@ -2,6 +2,318 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "aiHub.cohosted.promptLaterNote": [
+    {
+      "type": 0,
+      "value": "Puedes conectarlo más tarde desde Resumen o Modelos y claves en AI."
+    }
+  ],
+  "aiHub.memory.actionOpenSettings": [
+    {
+      "type": 0,
+      "value": "Abrir configuración"
+    }
+  ],
+  "aiHub.memory.actionViewMemory": [
+    {
+      "type": 0,
+      "value": "Ver memoria"
+    }
+  ],
+  "aiHub.memory.bannerPickAi": [
+    {
+      "type": 0,
+      "value": "Elegir AI"
+    }
+  ],
+  "aiHub.memory.bannerSummaryUnset": [
+    {
+      "type": 0,
+      "value": "No hay una AI elegida para resúmenes, por lo que no se crean resúmenes nuevos."
+    }
+  ],
+  "aiHub.memory.cardMeaning": [
+    {
+      "type": 0,
+      "value": "Revisa los resúmenes de canales y lo que el equipo decidió recordar."
+    }
+  ],
+  "aiHub.memory.cardOpen": [
+    {
+      "type": 0,
+      "value": "Abrir memoria"
+    }
+  ],
+  "aiHub.memory.chipChecking": [
+    {
+      "type": 0,
+      "value": "Comprobando"
+    }
+  ],
+  "aiHub.memory.chipOff": [
+    {
+      "type": 0,
+      "value": "Desactivada"
+    }
+  ],
+  "aiHub.memory.chipOn": [
+    {
+      "type": 0,
+      "value": "Activada"
+    }
+  ],
+  "aiHub.memory.chipPaused": [
+    {
+      "type": 0,
+      "value": "En pausa"
+    }
+  ],
+  "aiHub.memory.chipReadFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo leer"
+    }
+  ],
+  "aiHub.memory.chipSummaryPaused": [
+    {
+      "type": 0,
+      "value": "Resúmenes en pausa"
+    }
+  ],
+  "aiHub.memory.errorForbidden": [
+    {
+      "type": 0,
+      "value": "Solo las personas del espacio pueden ver el estado de la memoria del equipo."
+    }
+  ],
+  "aiHub.memory.errorLoadFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo cargar el estado de la memoria. Vuelve a intentarlo en unos momentos."
+    }
+  ],
+  "aiHub.memory.errorRetry": [
+    {
+      "type": 0,
+      "value": "Reintentar"
+    }
+  ],
+  "aiHub.memory.offlineCached": [
+    {
+      "type": 0,
+      "value": "Sin conexión. Se muestra el último estado de memoria recibido."
+    }
+  ],
+  "aiHub.memory.statusChipsLabel": [
+    {
+      "type": 0,
+      "value": "Estado de la memoria"
+    }
+  ],
+  "aiHub.memory.subtitle": [
+    {
+      "type": 0,
+      "value": "Consulta el estado actual de la memoria del equipo y abre Memoria o su configuración."
+    }
+  ],
+  "aiHub.memory.summaryAiConfigured": [
+    {
+      "type": 0,
+      "value": "Configurada"
+    }
+  ],
+  "aiHub.memory.summaryAiConfiguredMember": [
+    {
+      "type": 0,
+      "value": "Gestionada por quien opera el servidor"
+    }
+  ],
+  "aiHub.memory.summaryAiLabel": [
+    {
+      "type": 0,
+      "value": "AI usada para resúmenes"
+    }
+  ],
+  "aiHub.memory.summaryAiProviderAndModel": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "model"
+    }
+  ],
+  "aiHub.memory.summaryAiProviderDefaultModel": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " · Modelo predeterminado"
+    }
+  ],
+  "aiHub.memory.summaryAiUnset": [
+    {
+      "type": 0,
+      "value": "Sin configurar"
+    }
+  ],
+  "aiHub.memory.whatChannelSummaries": [
+    {
+      "type": 0,
+      "value": "Resúmenes de conversaciones de canales"
+    }
+  ],
+  "aiHub.memory.whatConfirmedItems": [
+    {
+      "type": 0,
+      "value": "Elementos guardados para recordar"
+    }
+  ],
+  "aiHub.memory.whatControlsInSettings": [
+    {
+      "type": 0,
+      "value": "Activar, pausar o restablecer en Configuración › Memoria"
+    }
+  ],
+  "aiHub.memory.whatDmExcluded": [
+    {
+      "type": 0,
+      "value": "Los mensajes directos entre personas quedan excluidos de forma predeterminada"
+    }
+  ],
+  "aiHub.memory.whatTitle": [
+    {
+      "type": 0,
+      "value": "Qué se recuerda"
+    }
+  ],
+  "aiHub.tabs.agents": [
+    {
+      "type": 0,
+      "value": "Agentes"
+    }
+  ],
+  "aiHub.tabs.external": [
+    {
+      "type": 0,
+      "value": "Conexiones externas"
+    }
+  ],
+  "aiHub.tabs.memory": [
+    {
+      "type": 0,
+      "value": "Memoria"
+    }
+  ],
+  "aiHub.tabs.modelsAndKeys": [
+    {
+      "type": 0,
+      "value": "Modelos y claves"
+    }
+  ],
+  "aiHub.tabs.myTools": [
+    {
+      "type": 0,
+      "value": "Mis herramientas"
+    }
+  ],
+  "aiHub.tabs.navLabel": [
+    {
+      "type": 0,
+      "value": "Secciones de AI"
+    }
+  ],
+  "aiHub.tabs.overview": [
+    {
+      "type": 0,
+      "value": "Resumen"
+    }
+  ],
+  "app.runtimeBadge.desktopTitle": [
+    {
+      "type": 0,
+      "value": "Ejecutándose en la app de escritorio de oort (shell Tauri)"
+    }
+  ],
+  "app.runtimeBadge.webTitle": [
+    {
+      "type": 0,
+      "value": "Ejecutándose en una pestaña del navegador"
+    }
+  ],
+  "app.shortcut.huddleMute": [
+    {
+      "type": 0,
+      "value": "Silenciar o activar el micrófono del huddle"
+    }
+  ],
+  "app.shortcut.huddleToggle": [
+    {
+      "type": 0,
+      "value": "Iniciar, unirse o salir del huddle"
+    }
+  ],
+  "app.shortcut.moveUnreadChannel": [
+    {
+      "type": 0,
+      "value": "Ir al canal sin leer anterior o siguiente"
+    }
+  ],
+  "app.shortcut.openInbox": [
+    {
+      "type": 0,
+      "value": "Abrir bandeja de entrada"
+    }
+  ],
+  "app.shortcut.openNewDm": [
+    {
+      "type": 0,
+      "value": "Iniciar un nuevo mensaje directo"
+    }
+  ],
+  "app.shortcut.openQuickSwitcher": [
+    {
+      "type": 0,
+      "value": "Abrir búsqueda e ir a"
+    }
+  ],
+  "app.shortcut.openSettings": [
+    {
+      "type": 0,
+      "value": "Abrir configuración"
+    }
+  ],
+  "app.shortcut.openShortcutHelp": [
+    {
+      "type": 0,
+      "value": "Abrir ayuda de atajos"
+    }
+  ],
+  "app.shortcut.primaryAction": [
+    {
+      "type": 0,
+      "value": "Enviar o ejecutar la acción principal"
+    }
+  ],
+  "app.shortcut.rowActions": [
+    {
+      "type": 0,
+      "value": "Ir a la acción anterior o siguiente del mensaje"
+    }
+  ],
+  "app.shortcut.toggleSidebar": [
+    {
+      "type": 0,
+      "value": "Mostrar u ocultar el panel de navegación"
+    }
+  ],
   "app.shortcutHelp.empty": [
     {
       "type": 0,
@@ -40,16 +352,28 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "auth.field.optionalMarker": [
+    {
+      "type": 0,
+      "value": " (opcional)"
+    }
+  ],
   "auth.signIn.defaultWorkspaceHint": [
     {
       "type": 0,
-      "value": "Ingresa el nombre o el ID del espacio de trabajo. Déjalo vacío para conectarte al espacio predeterminado."
+      "value": "Déjalo vacío para entrar al espacio de trabajo predeterminado de este servidor."
     }
   ],
   "auth.signIn.invalidCredentials": [
     {
       "type": 0,
       "value": "El correo, la contraseña o el espacio de trabajo no coinciden."
+    }
+  ],
+  "auth.signIn.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "Iniciar sesión en otro espacio de trabajo"
     }
   ],
   "auth.signIn.tooManyAttempts": [
@@ -61,13 +385,23 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceId": [
     {
       "type": 0,
-      "value": "Nombre o ID del espacio de trabajo"
+      "value": "Espacio de trabajo"
     }
   ],
   "auth.signIn.workspaceIdFormat": [
     {
       "type": 0,
       "value": "No es un nombre ni un ID de espacio de trabajo válido. Déjalo vacío para conectarte al espacio predeterminado."
+    }
+  ],
+  "auth.signIn.workspaceNameHint": [
+    {
+      "type": 0,
+      "value": "Es el nombre en inglés elegido al crearlo. "
+    },
+    {
+      "type": 1,
+      "value": "defaultHint"
     }
   ],
   "auth.signIn.workspacePlaceholder": [
@@ -1216,16 +1550,106 @@ export const catalog: MessageCatalog = {
       "value": "Pestaña al final"
     }
   ],
+  "common.listboxGallery.groupedLabel": [
+    {
+      "type": 0,
+      "value": "Grupos por proveedor"
+    }
+  ],
+  "common.listboxGallery.groupOne": [
+    {
+      "type": 0,
+      "value": "Anthropic"
+    }
+  ],
+  "common.listboxGallery.groupTwo": [
+    {
+      "type": 0,
+      "value": "OpenAI Codex"
+    }
+  ],
+  "common.listboxGallery.heading": [
+    {
+      "type": 0,
+      "value": "Especificación de selector (encabezados de grupo, en línea, solo lectura)"
+    }
+  ],
+  "common.listboxGallery.inlineLabel": [
+    {
+      "type": 0,
+      "value": "Selector en línea"
+    }
+  ],
+  "common.listboxGallery.inlineOptionOne": [
+    {
+      "type": 0,
+      "value": "Miembro"
+    }
+  ],
+  "common.listboxGallery.inlineOptionTwo": [
+    {
+      "type": 0,
+      "value": "Administrador"
+    }
+  ],
+  "common.listboxGallery.modelFour": [
+    {
+      "type": 0,
+      "value": "GPT-5.4 Codex"
+    }
+  ],
+  "common.listboxGallery.modelOne": [
+    {
+      "type": 0,
+      "value": "Claude Sonnet 5.5"
+    }
+  ],
+  "common.listboxGallery.modelThree": [
+    {
+      "type": 0,
+      "value": "GPT-5.5"
+    }
+  ],
+  "common.listboxGallery.modelTwo": [
+    {
+      "type": 0,
+      "value": "Claude Opus 5"
+    }
+  ],
+  "common.listboxGallery.note": [
+    {
+      "type": 0,
+      "value": "Margen derecho de 12 px, flecha sin rotación al abrir, ancho de lista entre 240 y 360, encabezados de grupo y estado de solo lectura sin borde."
+    }
+  ],
+  "common.listboxGallery.placeholder": [
+    {
+      "type": 0,
+      "value": "Seleccionar"
+    }
+  ],
+  "common.listboxGallery.readOnlyLabel": [
+    {
+      "type": 0,
+      "value": "Valor de solo lectura"
+    }
+  ],
+  "common.listboxGallery.readOnlyMutedLabel": [
+    {
+      "type": 0,
+      "value": "Aviso de solo lectura"
+    }
+  ],
+  "common.listboxGallery.readOnlyMutedText": [
+    {
+      "type": 0,
+      "value": "Solo los operadores pueden cambiar esto"
+    }
+  ],
   "common.tabs.needsAttention": [
     {
       "type": 0,
       "value": "Requiere atención"
-    }
-  ],
-  "connect.phoneSignIn.otherWorkspace": [
-    {
-      "type": 0,
-      "value": "Otro espacio de trabajo"
     }
   ],
   "directory.lifecycle.suspendHint": [
@@ -1509,6 +1933,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "En llamada"
+    }
+  ],
+  "huddles.control.rechecking": [
+    {
+      "type": 0,
+      "value": "Volviendo a comprobar el huddle"
     }
   ],
   "huddleSurface.record.countFull": [
@@ -2773,26 +3203,180 @@ export const catalog: MessageCatalog = {
       "value": "when"
     }
   ],
-  "scheduled.dialog.presetAria": [
+  "scheduled.banner.action": [
     {
-      "type": 1,
-      "value": "label"
+      "type": 0,
+      "value": "Ver"
+    }
+  ],
+  "scheduled.banner.failed": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "No se pudo enviar "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mensaje programado"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "No se pudieron enviar "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mensajes programados"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "scheduled.banner.failedNarrow": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " programado sin enviar"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " programados sin enviar"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "scheduled.banner.pending": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mensaje programado"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mensajes programados"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     },
     {
       "type": 0,
-      "value": " "
+      "value": " en este "
     },
     {
-      "type": 1,
-      "value": "time"
-    },
+      "type": 5,
+      "value": "place",
+      "options": {
+        "channel": {
+          "value": [
+            {
+              "type": 0,
+              "value": "canal"
+            }
+          ]
+        },
+        "dm": {
+          "value": [
+            {
+              "type": 0,
+              "value": "chat"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "hilo"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "scheduled.banner.pendingNarrow": [
     {
-      "type": 0,
-      "value": ", "
-    },
-    {
-      "type": 1,
-      "value": "date"
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mensaje programado"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mensajes programados"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "scheduled.dialog.preview": [
@@ -2815,6 +3399,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Cambiar hora"
+    }
+  ],
+  "scheduled.empty.bodyWeb": [
+    {
+      "type": 0,
+      "value": "Escribe un mensaje y elige una hora desde el botón de reloj «Programar envío» junto a Enviar"
     }
   ],
   "scheduled.list.soon": [
@@ -2953,46 +3543,6 @@ export const catalog: MessageCatalog = {
       "value": "date"
     }
   ],
-  "scheduled.time.clock12": [
-    {
-      "type": 1,
-      "value": "hour"
-    },
-    {
-      "type": 0,
-      "value": ":"
-    },
-    {
-      "type": 1,
-      "value": "minute"
-    },
-    {
-      "type": 0,
-      "value": " "
-    },
-    {
-      "type": 5,
-      "value": "meridiem",
-      "options": {
-        "am": {
-          "value": [
-            {
-              "type": 0,
-              "value": "a.m."
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "p.m."
-            }
-          ]
-        }
-      }
-    }
-  ],
   "scheduled.time.dateShort": [
     {
       "type": 1,
@@ -3019,6 +3569,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "time"
+    }
+  ],
+  "scheduled.trigger.label": [
+    {
+      "type": 0,
+      "value": "Programar envío"
     }
   ],
   "settings.appearance.jumpBackdrop": [
@@ -3049,6 +3605,374 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Ir a una sección de apariencia"
+    }
+  ],
+  "settings.appearance.wallpaperAnimatedBadgeLabel": [
+    {
+      "type": 0,
+      "value": "Imagen animada"
+    }
+  ],
+  "settings.appearance.wallpaperAnimatedTileLabel": [
+    {
+      "type": 0,
+      "value": "Imagen animada"
+    }
+  ],
+  "settings.appearance.wallpaperMediaGroup": [
+    {
+      "type": 0,
+      "value": "Mis fotos e imágenes animadas"
+    }
+  ],
+  "settings.appearance.wallpaperMediaPrivacy": [
+    {
+      "type": 0,
+      "value": "Acepta GIF y WebP animados. Solo se guarda en este dispositivo y no se sube al servidor."
+    }
+  ],
+  "settings.appearance.wallpaperMediaPrivacyWithReplace": [
+    {
+      "type": 0,
+      "value": "Acepta GIF y WebP animados. Solo se guarda en este dispositivo y no se sube al servidor. Al elegir otro fondo, se elimina la imagen guardada en este dispositivo."
+    }
+  ],
+  "settings.appearance.wallpaperMotionCrashGuard": [
+    {
+      "type": 0,
+      "value": "Se muestra el primer fotograma fijo porque el fondo animado se detuvo la última vez."
+    }
+  ],
+  "settings.appearance.wallpaperMotionDescription": [
+    {
+      "type": 0,
+      "value": "Si lo desactivas, se muestra el primer fotograma fijo. Siempre se detiene con Reducir movimiento o en modo de bajo consumo."
+    }
+  ],
+  "settings.appearance.wallpaperMotionLabel": [
+    {
+      "type": 0,
+      "value": "Animar fondo"
+    }
+  ],
+  "settings.appearance.wallpaperMotionLowPower": [
+    {
+      "type": 0,
+      "value": "Se muestra el primer fotograma fijo en modo de bajo consumo."
+    }
+  ],
+  "settings.appearance.wallpaperMotionReducedMotion": [
+    {
+      "type": 0,
+      "value": "Se muestra el primer fotograma fijo porque Reducir movimiento está activado."
+    }
+  ],
+  "settings.appearance.wallpaperMotionTurnOff": [
+    {
+      "type": 0,
+      "value": "Desactivar animación"
+    }
+  ],
+  "settings.appearance.wallpaperPickAnotherMedia": [
+    {
+      "type": 0,
+      "value": "Elegir otra foto o imagen animada"
+    }
+  ],
+  "settings.appearance.wallpaperPickMedia": [
+    {
+      "type": 0,
+      "value": "Elegir foto o imagen animada"
+    }
+  ],
+  "settings.appearance.wallpaperRejectDimensionsTooLarge": [
+    {
+      "type": 0,
+      "value": "Las imágenes animadas pueden medir hasta 1920 px en su lado más largo."
+    }
+  ],
+  "settings.appearance.wallpaperRejectDurationTooLong": [
+    {
+      "type": 0,
+      "value": "Las imágenes animadas pueden durar hasta 12 segundos por ciclo."
+    }
+  ],
+  "settings.appearance.wallpaperRejectFileTooLarge": [
+    {
+      "type": 0,
+      "value": "Las imágenes animadas pueden pesar hasta 3 MB (3,000,000 bytes)."
+    }
+  ],
+  "settings.appearance.wallpaperRejectFrameOutOfBounds": [
+    {
+      "type": 0,
+      "value": "Esta imagen animada tiene un fotograma fuera del lienzo y no se puede usar."
+    }
+  ],
+  "settings.appearance.wallpaperRejectMalformedContainer": [
+    {
+      "type": 0,
+      "value": "Este archivo tiene un formato no válido y no se puede usar como fondo animado."
+    }
+  ],
+  "settings.appearance.wallpaperRejectMetadataStripFailed": [
+    {
+      "type": 0,
+      "value": "No se pudieron eliminar los metadatos de esta imagen animada, por lo que no se puede usar."
+    }
+  ],
+  "settings.appearance.wallpaperRejectTooManyChunks": [
+    {
+      "type": 0,
+      "value": "Esta imagen animada tiene demasiados bloques de datos para usarse como fondo animado."
+    }
+  ],
+  "settings.appearance.wallpaperRejectTooManyFrames": [
+    {
+      "type": 0,
+      "value": "Las imágenes animadas pueden tener hasta 240 fotogramas."
+    }
+  ],
+  "settings.appearance.wallpaperRejectTotalPixelsTooLarge": [
+    {
+      "type": 0,
+      "value": "Esta imagen animada supera el límite de 100 millones de píxeles totales (área por fotogramas)."
+    }
+  ],
+  "settings.appearance.wallpaperRejectUnsupported": [
+    {
+      "type": 0,
+      "value": "No se pueden usar videos ni formatos no compatibles como fondo. Elige una foto o un GIF o WebP animado."
+    }
+  ],
+  "settings.appearance.wallpaperUseAsStill": [
+    {
+      "type": 0,
+      "value": "Usar como foto fija"
+    }
+  ],
+  "settings.bubble.adjustedNotice": [
+    {
+      "type": 0,
+      "value": "Ajustado por contraste. Se usa "
+    },
+    {
+      "type": 1,
+      "value": "used"
+    },
+    {
+      "type": 0,
+      "value": " en lugar de "
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "settings.bubble.apply": [
+    {
+      "type": 0,
+      "value": "Aplicar"
+    }
+  ],
+  "settings.bubble.cornerLabel": [
+    {
+      "type": 0,
+      "value": "Esquinas"
+    }
+  ],
+  "settings.bubble.cornerRegular": [
+    {
+      "type": 0,
+      "value": "Normales"
+    }
+  ],
+  "settings.bubble.cornerRound": [
+    {
+      "type": 0,
+      "value": "Redondeadas"
+    }
+  ],
+  "settings.bubble.cornerSquare": [
+    {
+      "type": 0,
+      "value": "Rectas"
+    }
+  ],
+  "settings.bubble.followTheme": [
+    {
+      "type": 0,
+      "value": "Seguir el tema"
+    }
+  ],
+  "settings.bubble.hexPlaceholder": [
+    {
+      "type": 0,
+      "value": "#RRGGBB"
+    }
+  ],
+  "settings.bubble.mineCustomInputLabel": [
+    {
+      "type": 0,
+      "value": "Ingresar color para mis burbujas, código hexadecimal de 6 dígitos"
+    }
+  ],
+  "settings.bubble.mineCustomInputSelectedLabel": [
+    {
+      "type": 0,
+      "value": "Ingresar color para mis burbujas, activo, código hexadecimal de 6 dígitos"
+    }
+  ],
+  "settings.bubble.mineCustomLabel": [
+    {
+      "type": 0,
+      "value": "Color personalizado"
+    }
+  ],
+  "settings.bubble.mineCustomRowTitle": [
+    {
+      "type": 0,
+      "value": "Ingresar color"
+    }
+  ],
+  "settings.bubble.mineHint": [
+    {
+      "type": 0,
+      "value": "El primer círculo sigue al tema. La app elige el color de texto más legible."
+    }
+  ],
+  "settings.bubble.mineLabel": [
+    {
+      "type": 0,
+      "value": "Mis burbujas"
+    }
+  ],
+  "settings.bubble.otherHint": [
+    {
+      "type": 0,
+      "value": "Elige entre cinco tonos suaves."
+    }
+  ],
+  "settings.bubble.otherLabel": [
+    {
+      "type": 0,
+      "value": "Otras burbujas"
+    }
+  ],
+  "settings.bubble.otherStandingRejected": [
+    {
+      "type": 0,
+      "value": "No se puede usar el color elegido para otras burbujas con la configuración actual, así que se muestra el predeterminado. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "settings.bubble.previewLabel": [
+    {
+      "type": 0,
+      "value": "Vista previa"
+    }
+  ],
+  "settings.bubble.previewMine": [
+    {
+      "type": 0,
+      "value": "¿La vemos juntos?"
+    }
+  ],
+  "settings.bubble.previewOther": [
+    {
+      "type": 0,
+      "value": "Vi la propuesta."
+    }
+  ],
+  "settings.bubble.rejectInvalidHex": [
+    {
+      "type": 0,
+      "value": "Ingresa un color en formato #RRGGBB."
+    }
+  ],
+  "settings.bubble.rejectNearOther": [
+    {
+      "type": 0,
+      "value": "Es demasiado parecido al color de las otras burbujas para usarlo."
+    }
+  ],
+  "settings.bubble.rejectUnreachable": [
+    {
+      "type": 0,
+      "value": "El texto no resulta legible sobre este color ni ajustando el brillo."
+    }
+  ],
+  "settings.bubble.reset": [
+    {
+      "type": 0,
+      "value": "Restablecer"
+    }
+  ],
+  "settings.bubble.standingRejected": [
+    {
+      "type": 0,
+      "value": "No se puede usar el color elegido con la configuración actual, así que se muestra el predeterminado. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "settings.bubble.swatchLabel": [
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.bubble.title": [
+    {
+      "type": 0,
+      "value": "Burbujas de mensaje"
+    }
+  ],
+  "settings.bubble.tokenAgent": [
+    {
+      "type": 0,
+      "value": "Agente"
+    }
+  ],
+  "settings.bubble.tokenDanger": [
+    {
+      "type": 0,
+      "value": "Peligro"
+    }
+  ],
+  "settings.bubble.tokenOk": [
+    {
+      "type": 0,
+      "value": "Correcto"
+    }
+  ],
+  "settings.bubble.tokenSignal": [
+    {
+      "type": 0,
+      "value": "Acento"
+    }
+  ],
+  "settings.bubble.tokenWarn": [
+    {
+      "type": 0,
+      "value": "Aviso"
     }
   ],
   "settings.myTheme.adjusted": [

@@ -10,7 +10,7 @@ import { unreadFor } from "@momo/core/features/workspace/directory";
 import { closedAtSeqOf, type ClosedDms, type ReadProjectionPhase } from "./sidebarDmClosure";
 
 // =============================================================================
-// 닫은 DM 이 되살아나는 조건: 「사람이 읽을 새 메시지」 (#4142, 성재 2026-10-20 0.1.33 실기:
+// 닫은 DM 이 되살아나는 조건: 「사람이 읽을 새 메시지」 (#4142, owner 2026-10-20 0.1.33 실기:
 // 「나간 멤버랑 Claude Code X로 계속 제거하는데 왜 계속 뜨냐」).
 //
 // ## 원인 (실측)

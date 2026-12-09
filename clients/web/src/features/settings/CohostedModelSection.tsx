@@ -48,6 +48,37 @@ export function loggedInFrom(read: CohostedModelsRead | undefined): ReadonlySet<
 }
 
 /**
+ * 모델 고르개의 이름표 (시안 10 H3 · #6590).
+ * Claude · GPT · Gemini 계열의 모델 id를 하나의 사람 이름 꼴로 맞춘다. 모르는 id는 원문 그대로 둔다.
+ */
+export function modelPickerLabel(id: string): string {
+  const fromCore = modelLabel(id);
+  if (fromCore !== id) return fromCore;
+
+  const claudeLegacy = /^claude-(\d+)(?:-(\d{1,2}))?-(opus|sonnet|haiku)(?:-\d{8})?$/.exec(id);
+  if (claudeLegacy) {
+    const ver = claudeLegacy[2] ? `${claudeLegacy[1]}.${claudeLegacy[2]}` : claudeLegacy[1];
+    const family = `${claudeLegacy[3]![0]!.toUpperCase()}${claudeLegacy[3]!.slice(1)}`;
+    return `Claude ${ver} ${family}`;
+  }
+
+  const gpt = /^gpt-(\d+(?:\.\d+)?[a-z]?)(?:-(codex|mini|nano|pro|turbo|sol))?(?:-\d{4}-\d{2}-\d{2})?$/.exec(id);
+  if (gpt) {
+    const suffix = gpt[2] ? ` ${gpt[2][0]!.toUpperCase()}${gpt[2].slice(1)}` : "";
+    return `GPT-${gpt[1]}${suffix}`;
+  }
+
+  const gemini = /^gemini-(\d+(?:\.\d+)?)-(pro|flash)(?:-(lite))?$/.exec(id);
+  if (gemini) {
+    const tier = `${gemini[2]![0]!.toUpperCase()}${gemini[2]!.slice(1)}`;
+    const lite = gemini[3] ? " Lite" : "";
+    return `Gemini ${gemini[1]} ${tier}${lite}`;
+  }
+
+  return id;
+}
+
+/**
  * 「모델」 구획 (#4145 / ADR-0203 증보 2026-10-20). 연결된 Hermes가 지금 어느 모델로 답하는지 한 줄로 말하고,
  * 로그인된 제공자의 추린 모델에서 바꿀 수 있다. 저장은 고르는 즉시다(`PUT …/cohosted-agent/model`): 서버가 목록을 다시 읽어
  * 확인하므로 화면은 서버가 돌려준 값을 쓴다. 목록 밖 값은 서버가 422 로 막는다.
@@ -159,8 +190,8 @@ function ModelBody({
     () =>
       modelOptions(models, showAll, shown).map((option) => ({
         value: option.value,
-        label: modelLabel(option.model),
-        hint: providerLabel(option.provider),
+        label: modelPickerLabel(option.model),
+        group: providerLabel(option.provider),
       })),
     [models, showAll, shown]
   );
@@ -228,7 +259,7 @@ function ModelBody({
               type="button"
               size="sm"
               variant="ghost"
-              className="tap-target -ml-3 underline underline-offset-4"
+              className="tap-target -ml-3"
               aria-pressed={showAll}
               onClick={() => setShowAll((on) => !on)}
               data-testid="ai-cohosted-model-toggle"

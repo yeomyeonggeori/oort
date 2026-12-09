@@ -64,11 +64,11 @@ const ROSTER = (role: RosterMember["role"]): RosterMember[] => [
   person(ME, "한지후", role),
   person(OTHER, "서연", "member"),
   bot("a1", "김인턴", { brain: "team_key", callableBy: "everyone" }),
-  bot("a2", "성재-codex", { brain: "subscription", callableBy: "owner_only", hostOnline: true, ...owned(ME, "성재") }),
+  bot("a2", "지후-codex", { brain: "subscription", callableBy: "owner_only", hostOnline: true, ...owned(ME, "지후") }),
   bot("a3", "서연-codex", { brain: "subscription", callableBy: "owner_only", hostOnline: false, ...owned(OTHER, "서연") }),
-  bot("a4", "성재-키", { brain: "personal_key", callableBy: "owner_only", ...owned(ME, "성재") }),
-  bot("a5", "성재-claude", {
-    brain: "subscription", callableBy: "owner_only", hostOnline: true, brainUnavailableReason: "claude_subscription_agent_paused", ...owned(ME, "성재"),
+  bot("a4", "지후-키", { brain: "personal_key", callableBy: "owner_only", ...owned(ME, "지후") }),
+  bot("a5", "지후-claude", {
+    brain: "subscription", callableBy: "owner_only", hostOnline: true, brainUnavailableReason: "claude_subscription_agent_paused", ...owned(ME, "지후"),
   }),
   bot("a6", "hermes", { brain: "external", callableBy: "everyone" }),
 ];

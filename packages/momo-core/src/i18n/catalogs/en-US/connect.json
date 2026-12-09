@@ -24,7 +24,6 @@
   "connect.phoneJoin.displayNameHint": "Leave this blank to use the first part of your email as your name.",
   "connect.phoneJoin.joining": "Joining",
   "connect.phoneSignIn.signingIn": "Signing in",
-  "connect.phoneSignIn.otherWorkspace": "Another workspace",
   "connect.phoneJoin.existingAccountLabel": "Already have an account on this server? Sign in",
   "connect.phoneJoin.existingAccountPrompt": "Already have an account on this server? ",
   "connect.phoneJoin.inviteLink": "Join with an invite link",

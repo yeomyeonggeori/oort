@@ -17,6 +17,7 @@
   "huddles.control.leave": "Leave huddle",
   "huddles.control.busy": "Processing huddle request",
   "huddles.control.checking": "Checking huddle",
+  "huddles.control.rechecking": "Checking huddle again",
   "huddles.control.join": "Join huddle",
   "huddles.control.start": "Start huddle",
   "huddles.control.loadFailed": "Couldn't load the huddle status.",

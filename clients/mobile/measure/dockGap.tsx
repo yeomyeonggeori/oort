@@ -53,14 +53,14 @@ import {usePinnedServerBase} from './stubServerBase';
 //   (라이트: LIGHT-GAP-<STATE>; `-momoGapSink` 는 선택이다 — 없으면 숫자를 보내지 않고 그림만 선다)
 //
 //   STATE   empty     빈 알약(쉬는 상태). 이 이슈가 재는 값의 정의다.
-//           typed     한 줄 글 — 성재가 실기에서 본 장면(키보드 열림, 입력 중)
+//           typed     한 줄 글 — owner가 실기에서 본 장면(키보드 열림, 입력 중)
 //           multi     여러 줄 글 — 알약이 자라도 마지막 행이 안 가려지는가
 //           typing    남이 작성 중(「작성 중」 줄이 선 상태 — 맨 아래 바탕 없음)
 //           typing-two  이름 둘(긴 이름 + 짧은 이름) 작성 중
 //           typing-many 세 명 이상(「외 2명」) 작성 중
 //           scrolled  올려 읽는 중 작은 유리 알약(왼쪽 12 · 모서리 10 · 좌우 안쪽 8 · 최대 폭 칸 폭−24)
 //           human     사람만 있는 대화 — 에이전트 레일 칸 없음(배율 1에서 마지막 행 → 알약 20pt, #6506)
-//           photo     마지막 행이 사진인 대화(사진 바이트는 `-momoPhotoStub 127.0.0.1:<포트>`, 기본 18993, #6506)
+//           photo     마지막 행이 사진인 대화(사진 바이트는 `measure/photo-stub.mjs` 가 답한다 — `-momoPhotoStub 127.0.0.1:<포트>`, 기본 18993, #6506 · #6560)
 //           jump      「최신으로」 알약(`JumpPillDock`)을 목록 칸에 함께 세움(「작성 중」 줄과 간격·겹침 0 측정, #6506)
 //           en        영어(`en-US`) 대화와 「작성 중」 줄(한글 0글자 확인, #6506)
 //           offline   도크 형제 줄: 오프라인 한 줄 (#4203)
@@ -157,7 +157,7 @@ function message(seq: number, author: string, body: string, ageSec: number): Mes
   } as Message;
 }
 
-// 성재 실기 캡처(2026-10-23)의 끝 장면: 같은 저자의 연속 행으로 끝난다(마지막 행은 이어지는 행).
+// owner 실기 캡처(2026-10-23)의 끝 장면: 같은 저자의 연속 행으로 끝난다(마지막 행은 이어지는 행).
 const MESSAGES = [
   message(1, PEER, '확인했어요', 300),
   message(2, PEER, '네', 280),

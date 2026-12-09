@@ -91,7 +91,7 @@ const installFailed: UpdateState = {
   update: null,
 };
 
-describe("업데이트 알약: 상태 → UI (성재 결재 2026-10-16)", () => {
+describe("업데이트 알약: 상태 → UI (owner 결재 2026-10-16)", () => {
   it("없을 때는 아무것도 그리지 않는다: 아직 모름·확인 중·최신·확인 실패(오프라인)", () => {
     mount();
     for (const state of [

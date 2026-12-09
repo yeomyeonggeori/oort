@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { inspectAnimatedWallpaper } from "@momo/core/design/animatedWallpaper";
 import type { WallpaperRef } from "@momo/core/design/appearance";
 import type { PhotoPorts } from "@momo/core/design/wallpaper";
 import type { PhotoStore, StoredPhoto } from "./idb";
@@ -243,5 +244,253 @@ describe("로그아웃·세션 경계", () => {
     await loading;
     expect(h.store.getView()).toEqual({ status: "none" });
     expect(h.appearance.wallpaper).toBeUndefined();
+  });
+});
+
+// ---- 움직이는 배경화면 저장 묶음 · 거절 · 끄는 상수 (#6628) -----------------------
+
+function asciiBytes(text: string): number[] {
+  return Array.from(text, (c) => c.charCodeAt(0));
+}
+
+function u16leBytes(n: number): [number, number] {
+  return [n & 0xff, (n >>> 8) & 0xff];
+}
+
+function buildTestAnimatedGif(options: {
+  width?: number;
+  height?: number;
+  frameCount?: number;
+  delayCs?: number;
+  comment?: string;
+  extraPayloadBytes?: number;
+} = {}): Uint8Array {
+  const width = options.width ?? 64;
+  const height = options.height ?? 48;
+  const frameCount = options.frameCount ?? 2;
+  const delayCs = options.delayCs ?? 5;
+  const parts: number[][] = [
+    [...asciiBytes("GIF89a"), ...u16leBytes(width), ...u16leBytes(height), 0x80, 0x00, 0x00],
+    [0x00, 0x00, 0x00, 0xff, 0xff, 0xff],
+    [0x21, 0xff, 0x0b, ...asciiBytes("NETSCAPE2.0"), 0x03, 0x01, 0x00, 0x00, 0x00],
+  ];
+  if (options.comment) {
+    const c = asciiBytes(options.comment);
+    parts.push([0x21, 0xfe, c.length, ...c, 0x00]);
+  }
+  for (let i = 0; i < frameCount; i += 1) {
+    parts.push([0x21, 0xf9, 0x04, 0x00, ...u16leBytes(delayCs), 0x00, 0x00]);
+    parts.push([0x2c, 0, 0, 0, 0, ...u16leBytes(Math.min(width, 10)), ...u16leBytes(Math.min(height, 10)), 0x00, 0x02]);
+    if (i === frameCount - 1 && options.extraPayloadBytes && options.extraPayloadBytes > 0) {
+      let rem = options.extraPayloadBytes;
+      while (rem > 0) {
+        const chunk = Math.min(255, rem);
+        parts.push([chunk, ...new Array<number>(chunk).fill(0x2a)]);
+        rem -= chunk;
+      }
+    } else {
+      parts.push([0x02, 0x44, 0x01]);
+    }
+    parts.push([0x00]);
+  }
+  parts.push([0x3b]);
+  let total = 0;
+  for (const p of parts) total += p.length;
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+}
+
+function animatedHarness(options: { animatedOpen?: () => boolean; wallpaper?: WallpaperRef } = {}) {
+  const photos = new MemoryPhotos();
+  const appearance: { wallpaper?: WallpaperRef } = options.wallpaper ? { wallpaper: options.wallpaper } : {};
+  const dataUrlOfBytes = vi.fn(
+    async (buffer: ArrayBuffer, mimeType = "image/jpeg") => `data:${mimeType};base64,len${buffer.byteLength}`
+  );
+  const ports: PhotoPorts<Uint8Array, string, string> = {
+    async decode() {
+      return { handle: "bitmap", width: 64, height: 48 };
+    },
+    async encode(_h, { longSide }) {
+      return { bytes: `jpeg:${longSide}`, size: 12_000, width: 64, height: 48 };
+    },
+    release() {},
+    now: () => 1_900_000_000_000,
+  };
+  const onWallpaperChanged = vi.fn();
+  const store = createWallpaperStore<Uint8Array, string, string>({
+    photos,
+    ports,
+    bytesOf: async (blob) => bytes(blob.length),
+    dataUrlOf: async (blob) => `data:image/jpeg;base64,${blob.replace(/\W/g, "")}`,
+    dataUrlOfBytes,
+    sourceBytesOf: async (raw) => raw,
+    animatedOpen: options.animatedOpen,
+    onWallpaperChanged,
+    appearance: {
+      get: () => appearance,
+      update: (patch) => {
+        if (patch.wallpaper === undefined) delete appearance.wallpaper;
+        else appearance.wallpaper = patch.wallpaper;
+      },
+    },
+  });
+  return { photos, appearance, store, dataUrlOfBytes, onWallpaperChanged };
+}
+
+describe("움직이는 배경화면 저장 · 거절 · 삭제 · 끄는 상수 (#6628)", () => {
+  it("움직이는 GIF를 고르면 멈춘 첫 장 JPEG와 메타데이터 0 원본을 한 묶음으로 저장하고 외양 레코드에는 참조만 싣는다", async () => {
+    const h = animatedHarness();
+    const dirtyGif = buildTestAnimatedGif({ comment: "GPSLatitude 37.5665" });
+    expect(inspectAnimatedWallpaper(dirtyGif)).toMatchObject({ kind: "animated", hasMetadata: true });
+
+    const result = await h.store.importPhoto(dirtyGif, dirtyGif.byteLength);
+    expect(result).toEqual({ ok: true, animated: true });
+    expect(h.photos.record?.type).toBe("image/jpeg");
+    expect(h.photos.record?.animated?.format).toBe("gif");
+    expect(h.photos.record?.animated?.type).toBe("image/gif");
+
+    // 저장된 움직이는 원본에 메타데이터 덩어리가 0개인지 재검사한다.
+    const storedOriginal = new Uint8Array(h.photos.record!.animated!.bytes);
+    expect(inspectAnimatedWallpaper(storedOriginal)).toMatchObject({
+      kind: "animated",
+      format: "gif",
+      hasMetadata: false,
+      frameCount: 2,
+    });
+    expect(String.fromCharCode(...storedOriginal)).not.toContain("GPSLatitude");
+
+    // 외양 레코드에는 바이트 · 주소가 0이고 참조만 있다.
+    expect(h.appearance.wallpaper).toEqual({ kind: "image", width: 64, height: 48, rev: 1_900_000_000_000 });
+    expect(JSON.stringify(h.appearance)).not.toContain("data:");
+    expect(JSON.stringify(h.appearance)).not.toContain("GIF89a");
+
+    expect(h.store.getView()).toMatchObject({
+      status: "ready",
+      dataUrl: "data:image/jpeg;base64,jpeg64",
+      animatedFormat: "gif",
+      animatedDataUrl: expect.stringMatching(/^data:image\/gif;base64,/),
+    });
+  });
+
+  it("닫힌 둘 밖의 파일(영상 · APNG · SVG · 머리 글자만 흉내 낸 파일)은 거절이고 저장소 변화가 0이다", async () => {
+    const h = animatedHarness({ wallpaper: { kind: "solid", id: "slate" } });
+    const mp4 = Uint8Array.from([0, 0, 0, 24, ...asciiBytes("ftypmp42"), 0, 0, 0, 0, ...asciiBytes("mp42isom")]);
+    const webm = Uint8Array.from([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81, 0x01, ...asciiBytes("webm")]);
+    const apng = Uint8Array.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+      0, 0, 0, 8, ...asciiBytes("acTL"), 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, ...asciiBytes("IEND"), 0xae, 0x42, 0x60, 0x82,
+    ]);
+    const svg = Uint8Array.from(asciiBytes('<svg xmlns="http://www.w3.org/2000/svg"></svg>'));
+    const spoofGif = Uint8Array.from([...asciiBytes("GIF89a"), ...asciiBytes("<svg></svg>")]);
+
+    for (const [label, sample] of [
+      ["MP4", mp4],
+      ["WebM", webm],
+      ["APNG", apng],
+      ["SVG", svg],
+    ] as const) {
+      expect(await h.store.importPhoto(sample, sample.byteLength), label).toEqual({
+        ok: false,
+        reason: "unsupported-format",
+      });
+    }
+    expect(await h.store.importPhoto(spoofGif, spoofGif.byteLength)).toEqual({
+      ok: false,
+      reason: "animated-rejected",
+      rejection: "malformed-container",
+    });
+    expect(h.photos.writes).toBe(0);
+    expect(h.photos.record).toBeNull();
+    expect(h.appearance.wallpaper).toEqual({ kind: "solid", id: "slate" });
+  });
+
+  it("상한 다섯 초과 파일은 저장 전에 닫힌 까닭으로 거절되고, 「멈춘 사진으로 쓰기」를 누를 때만 사진 길로 저장한다", async () => {
+    const h = animatedHarness();
+    const cases: ReadonlyArray<readonly [string, Uint8Array, string]> = [
+      ["3MB 초과", buildTestAnimatedGif({ extraPayloadBytes: 3_000_000 }), "file-too-large"],
+      ["긴 변 1921", buildTestAnimatedGif({ width: 1921, height: 100 }), "dimensions-too-large"],
+      ["12초 초과", buildTestAnimatedGif({ frameCount: 2, delayCs: 601 }), "duration-too-long"],
+      ["241장", buildTestAnimatedGif({ frameCount: 241, delayCs: 2 }), "too-many-frames"],
+      ["1억 픽셀 초과", buildTestAnimatedGif({ width: 1000, height: 1000, frameCount: 101, delayCs: 5 }), "total-pixels-too-large"],
+    ];
+    for (const [label, sample, reason] of cases) {
+      expect(await h.store.importPhoto(sample, sample.byteLength), label).toEqual({
+        ok: false,
+        reason: "animated-rejected",
+        rejection: reason,
+      });
+    }
+    expect(h.photos.writes).toBe(0);
+    expect(h.photos.record).toBeNull();
+
+    // 사용자가 명시적으로 「멈춘 사진으로 쓰기」를 눌렀을 때만 사진 길(JPEG 1장, animated 없음)로 저장된다.
+    const overDim = cases[1][1];
+    expect(await h.store.importStillPhoto(overDim, overDim.byteLength)).toEqual({ ok: true });
+    expect(h.photos.writes).toBe(1);
+    expect(h.photos.record?.type).toBe("image/jpeg");
+    expect(h.photos.record?.animated).toBeUndefined();
+  });
+
+  it("다른 배경을 고르거나 로그아웃하면 멈춘 장과 움직이는 원본 둘 다 저장소에서 지워진다", async () => {
+    const h = animatedHarness();
+    const gif = buildTestAnimatedGif();
+    await h.store.importPhoto(gif, gif.byteLength);
+    expect(h.photos.record?.animated).toBeDefined();
+
+    h.store.choose({ kind: "preset", id: "bam" });
+    await Promise.resolve();
+    expect(h.photos.record).toBeNull();
+    expect(h.store.getView()).toEqual({ status: "none" });
+    expect(h.onWallpaperChanged).toHaveBeenCalled();
+  });
+
+  it("끄는 상수를 닫으면 움직이는 파일이 멈춘 한 장으로 저장되고, 이미 저장된 움직이는 원본은 읽지 않는다", async () => {
+    // 1) 닫힌 상태에서 움직이는 GIF 업로드 → 멈춘 JPEG 한 장만 저장
+    const closed = animatedHarness({ animatedOpen: () => false });
+    const gif = buildTestAnimatedGif();
+    expect(await closed.store.importPhoto(gif, gif.byteLength)).toEqual({ ok: true });
+    expect(closed.photos.record?.type).toBe("image/jpeg");
+    expect(closed.photos.record?.animated).toBeUndefined();
+    expect(closed.store.getView()).toMatchObject({ status: "ready" });
+    expect((closed.store.getView() as { animatedDataUrl?: string }).animatedDataUrl).toBeUndefined();
+
+    // 2) 이미 움직이는 원본이 저장소에 들어 있는 상태에서 닫힌 빌드로 시작 → 원본을 읽지 않는다
+    const loaded = animatedHarness({
+      animatedOpen: () => false,
+      wallpaper: { kind: "image", width: 64, height: 48, rev: 77 },
+    });
+    loaded.photos.record = {
+      v: 1,
+      rev: 77,
+      type: "image/jpeg",
+      bytes: bytes(120),
+      width: 64,
+      height: 48,
+      thumb: "data:image/jpeg;base64,t",
+      animated: {
+        format: "gif",
+        type: "image/gif",
+        bytes: gif.slice().buffer,
+        width: 64,
+        height: 48,
+        frameCount: 2,
+        durationMs: 100,
+      },
+    };
+    await loaded.store.ensureLoaded();
+    expect(loaded.dataUrlOfBytes).toHaveBeenCalledTimes(1);
+    expect(loaded.dataUrlOfBytes).toHaveBeenCalledWith(loaded.photos.record.bytes, "image/jpeg");
+    expect(loaded.store.getView()).toEqual({
+      status: "ready",
+      dataUrl: "data:image/jpeg;base64,len120",
+      thumb: "data:image/jpeg;base64,t",
+      rev: 77,
+    });
   });
 });
