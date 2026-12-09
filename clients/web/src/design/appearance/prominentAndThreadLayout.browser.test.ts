@@ -15,11 +15,14 @@ import { compileTokensCss, ENGINES, TOKENS_PATH } from "./compileTokensTestKit";
 // 1. 선택한 항목 강조(`data-prominent-active`):
 //    - 기본 테마 셋(새벽하늘 · 흑연 · 노을띠) × 밝게 · 어둡게, 내 테마(띠 없음 · 어두운 띠 · 밝은 띠 ·
 //      강조색이 끔 채움과 비슷한 내 테마)에서 사이드바 선택 줄(이름 · 아이콘 · 핸들 · 에이전트 이름),
-//      레일 선택 항목, 설정 목록 선택 줄의 실제 계산값으로 세 불변을 단정한다:
+//      레일 선택 항목, 설정 목록 선택 줄의 실제 계산값으로 채움 · 글자 · 초점 고리 불변을 단정한다:
 //        · 켬 채움 vs 끔 채움 대비 >= 3:1
 //        · 켬 채움 vs 뒤 바탕(띠 또는 사이드바 면) 대비 >= 3:1
 //        · 켬 글자 · 아이콘 vs 켬 채움 대비 >= 4.5:1
-//    - 강조 끔 상태는 이 PR 전(prominent.css 제외 컴파일)과 계산된 색 · 그림자가 완전히 같다.
+//        · 켬 · 끔 모두 Tab으로 섰을 때 초점 고리가 서고, 고리 vs 채움 대비 >= 3:1 및
+//          바깥 테두리(두 겹 인셋 고리는 바깥 채움 띠, 가장자리 고리는 고리 자체) vs 뒤 바탕 대비 >= 3:1,
+//          고리가 서고 질 때 줄과 이웃의 자리 이동 0px
+//    - 강조 끔 상태는 이 PR 전(prominent.css 제외 컴파일)과 계산된 색 · 그림자 · 초점 고리가 완전히 같다.
 // 2. 스레드 배치(`data-thread-layout`):
 //    - 1100 · 900 · 700 세 폭에서 `.thread-pane` · `.work-pane` · `.work-panel-pane`의 자리 값을 잰다.
 //    - `focus`(겹쳐서): 세 폭 모두에서 주 표면 전체를 겹쳐 연다(`position: absolute`, 부모 상자와 일치)
@@ -70,6 +73,7 @@ const PROMINENT_CLASSES = [
   "text-ink",
   "text-ink-muted",
   "text-agent",
+  "focus-visible:focus-ring",
 ];
 
 const LAYOUT_CLASSES = [
@@ -108,17 +112,22 @@ function prominentHtml(css: string, c: ProminentThemeCase, prominent: boolean): 
     .filter(Boolean)
     .join(" ");
   return `<!doctype html><html lang="ko" ${attrs}><head><style>${css}\n${paletteCss}</style></head><body>
+    <button id="focus-start" type="button">시작</button>
     <aside class="sidebar-drawer">
-      <a id="side-row" class="sidebar-row band-surface sidebar-row-selected text-ink">
+      <a id="side-row" href="#general" class="sidebar-row band-surface sidebar-row-selected text-ink focus-visible:focus-ring">
         <span id="side-icon" data-row-icon="">#</span>
         <span id="side-label">일반</span>
         <span id="side-agent" class="text-agent">도우미</span>
         <span id="side-handle" data-row-handle="" class="text-ink-muted">@agent</span>
       </a>
-      <a id="rail-item" class="rail-item band-surface rail-item-selected">대화</a>
+      <a id="side-neighbor" href="#random" class="sidebar-row text-ink focus-visible:focus-ring">
+        <span data-row-icon="">#</span>
+        <span>잡담</span>
+      </a>
+      <a id="rail-item" href="#chat" class="rail-item band-surface rail-item-selected focus-visible:focus-ring">대화</a>
     </aside>
     <nav class="settings-nav">
-      <button id="nav-row" class="sidebar-row sidebar-row-selected text-ink">모양</button>
+      <button id="nav-row" type="button" class="sidebar-row sidebar-row-selected text-ink focus-visible:focus-ring">모양</button>
     </nav>
   </body></html>`;
 }
@@ -209,7 +218,7 @@ const LIGHT_BAND = hexOf([0xe8, 0xdf, 0xd0]);
 const NEAR_SURFACE_SIGNAL = hexOf([0xf4, 0xf0, 0xe8]);
 
 describe.skipIf(ENGINES.length === 0)("선택한 항목 강조 · 스레드 배치 브라우저 실측 (#6602)", () => {
-  it("강조 켬: 기본 테마 셋 + 내 테마(어두운 띠 · 밝은 띠 · 끔 채움과 비슷한 강조색) 모두 채움 대비 >= 3 · 바탕 대비 >= 3 · 글자 대비 >= 4.5", async () => {
+  it("강조 켬 · 끔: 기본 테마 셋 + 내 테마 모두 채움 · 글자 · Tab 초점 고리 대비와 자리 고정(0px)을 지킨다", async () => {
     const css = await compileTokensCss(PROMINENT_CLASSES);
     const baselineCss = await compileBaselineWithout("prominent.css", PROMINENT_CLASSES);
     const cases: ProminentThemeCase[] = [];
@@ -239,19 +248,119 @@ describe.skipIf(ENGINES.length === 0)("선택한 항목 강조 · 스레드 배�
             overrides: { [mode]: { band: mode === "light" ? LIGHT_BAND : hexOf([0x18, 0x22, 0x36]) } },
           },
           mode
+        ),
+        userThemeCase(
+          `myTheme-nearSurfaceSignal/${mode}`,
+          { base: "dawnsky", signal: { custom: NEAR_SURFACE_SIGNAL }, overrides: { [mode]: { band: DARK_BAND } } },
+          mode
         )
       );
     }
-    cases.push(
-      userThemeCase(
-        "myTheme-nearSurfaceSignal/light",
-        { base: "dawnsky", signal: { custom: NEAR_SURFACE_SIGNAL }, overrides: { light: { band: DARK_BAND } } },
-        "light"
-      )
-    );
+
+    interface RingSample {
+      activeId: string;
+      focusVisible: boolean;
+      outlineStyle: string;
+      outlineWidth: string;
+      outlineOffset: string;
+      outlineColor: string;
+      bg: string;
+    }
+
+    const readRectPair = (page: import("playwright").Page) =>
+      page.evaluate(() => {
+        const rect = (id: string) => {
+          const r = document.getElementById(id)!.getBoundingClientRect();
+          return {
+            left: Math.round(r.left * 10) / 10,
+            right: Math.round(r.right * 10) / 10,
+            top: Math.round(r.top * 10) / 10,
+            bottom: Math.round(r.bottom * 10) / 10,
+            width: Math.round(r.width * 10) / 10,
+            height: Math.round(r.height * 10) / 10,
+          };
+        };
+        return { row: rect("side-row"), neighbor: rect("side-neighbor") };
+      });
+
+    const readActiveRing = (page: import("playwright").Page): Promise<RingSample> =>
+      page.evaluate(() => {
+        const el = document.activeElement as HTMLElement | null;
+        if (!el) {
+          return {
+            activeId: "",
+            focusVisible: false,
+            outlineStyle: "",
+            outlineWidth: "",
+            outlineOffset: "",
+            outlineColor: "",
+            bg: "",
+          };
+        }
+        const cs = getComputedStyle(el);
+        return {
+          activeId: el.id,
+          focusVisible: el.matches(":focus-visible"),
+          outlineStyle: cs.outlineStyle,
+          outlineWidth: cs.outlineWidth,
+          outlineOffset: cs.outlineOffset,
+          outlineColor: cs.outlineColor,
+          bg: cs.backgroundColor,
+        };
+      });
+
+    const measureTabRings = async (page: import("playwright").Page, tabKey: string) => {
+      const before = await readRectPair(page);
+      await page.locator("#focus-start").focus();
+      await page.keyboard.press(tabKey);
+      const row = await readActiveRing(page);
+      const focused = await readRectPair(page);
+      await page.keyboard.press(tabKey);
+      const after = await readRectPair(page);
+      await page.keyboard.press(tabKey);
+      const rail = await readActiveRing(page);
+      await page.keyboard.press(tabKey);
+      const nav = await readActiveRing(page);
+      return { before, focused, after, rings: { row, rail, nav } };
+    };
+
+    const assertRingVisible = (
+      sample: RingSample,
+      expectedId: string,
+      backdrops: readonly string[],
+      label: string
+    ) => {
+      expect(sample.activeId, `${label} activeElement`).toBe(expectedId);
+      expect(sample.focusVisible, `${label} :focus-visible`).toBe(true);
+      expect(sample.outlineStyle, `${label} outlineStyle`).toBe("solid");
+      const widthPx = parseFloat(sample.outlineWidth);
+      const offsetPx = parseFloat(sample.outlineOffset);
+      expect(widthPx, `${label} outlineWidth`).toBeGreaterThanOrEqual(2);
+      expect(offsetPx, `${label} outlineOffset`).toBeLessThan(0);
+
+      const ringHex = parseRgbToHex(sample.outlineColor);
+      const fillHex = parseRgbToHex(sample.bg);
+      expect(
+        contrast(ringHex, fillHex),
+        `${label} ring(${ringHex}) vs fill(${fillHex}) >= 3`
+      ).toBeGreaterThanOrEqual(3);
+
+      // 두 겹 인셋 고리(offset -4px, 두께 2px → 바깥 2px 채움 테두리)는 바깥 채움 띠가 뒤 바탕과 닿고,
+      // 가장자리 고리(offset -2px)는 고리 자체가 뒤 바탕과 닿는다. 어느 쪽이든 3:1 이상이어야 한다.
+      const outerRimPx = -offsetPx - widthPx;
+      const outerEdgeHex = outerRimPx >= 2 ? fillHex : ringHex;
+      for (const backdrop of backdrops) {
+        expect(
+          contrast(outerEdgeHex, backdrop),
+          `${label} outer(${outerEdgeHex}, rim=${outerRimPx}px) vs backdrop(${backdrop}) >= 3`
+        ).toBeGreaterThanOrEqual(3);
+      }
+    };
 
     const playwright = await import("playwright");
     for (const engine of ENGINES) {
+      // macOS WebKit은 기본 설정에서 Tab이 링크 · 단추를 건너뛰므로 Option+Tab으로 키보드 초점을 옮긴다.
+      const tabKey = engine === "webkit" ? "Alt+Tab" : "Tab";
       const browser = await playwright[engine].launch();
       try {
         const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
@@ -294,7 +403,15 @@ describe.skipIf(ENGINES.length === 0)("선택한 항목 강조 · 스레드 배�
             const navFg = parseRgbToHex(measured.nav.fg);
             expect(contrast(navFg, navBg), `${engine} ${c.name} settings-nav`).toBeGreaterThanOrEqual(4.5);
 
-            // 강조 끔은 PR 전 기준선과 계산된 값이 완전히 같다.
+            // 켬 + Tab 초점 고리: 채움 · 뒤 바탕 대비 >= 3:1, 고리가 서고 질 때 자리 이동 0px.
+            const onFocus = await measureTabRings(page, tabKey);
+            expect(onFocus.focused, `${engine} ${c.name} on focus shift`).toEqual(onFocus.before);
+            expect(onFocus.after, `${engine} ${c.name} on blur shift`).toEqual(onFocus.before);
+            assertRingVisible(onFocus.rings.row, "side-row", c.backdrops, `${engine} ${c.name} on side-row`);
+            assertRingVisible(onFocus.rings.rail, "rail-item", c.backdrops, `${engine} ${c.name} on rail-item`);
+            assertRingVisible(onFocus.rings.nav, "nav-row", c.backdrops, `${engine} ${c.name} on settings-nav`);
+
+            // 강조 끔은 PR 전 기준선과 계산된 값 · 초점 고리가 완전히 같다.
             await page.setContent(prominentHtml(css, c, false));
             const offActual = await page.evaluate(() => {
               const pick = (id: string) => {
@@ -303,6 +420,13 @@ describe.skipIf(ENGINES.length === 0)("선택한 항목 강조 · 스레드 배�
               };
               return { row: pick("side-row"), rail: pick("rail-item"), nav: pick("nav-row") };
             });
+            const offFocusActual = await measureTabRings(page, tabKey);
+            expect(offFocusActual.focused, `${engine} ${c.name} off focus shift`).toEqual(offFocusActual.before);
+            expect(offFocusActual.after, `${engine} ${c.name} off blur shift`).toEqual(offFocusActual.before);
+            assertRingVisible(offFocusActual.rings.row, "side-row", c.backdrops, `${engine} ${c.name} off side-row`);
+            assertRingVisible(offFocusActual.rings.rail, "rail-item", c.backdrops, `${engine} ${c.name} off rail-item`);
+            assertRingVisible(offFocusActual.rings.nav, "nav-row", c.backdrops, `${engine} ${c.name} off settings-nav`);
+
             await page.setContent(prominentHtml(baselineCss, c, false));
             const offBaseline = await page.evaluate(() => {
               const pick = (id: string) => {
@@ -311,7 +435,10 @@ describe.skipIf(ENGINES.length === 0)("선택한 항목 강조 · 스레드 배�
               };
               return { row: pick("side-row"), rail: pick("rail-item"), nav: pick("nav-row") };
             });
+            const offFocusBaseline = await measureTabRings(page, tabKey);
             expect(offActual, `${engine} ${c.name} off parity`).toEqual(offBaseline);
+            expect(offFocusActual.rings, `${engine} ${c.name} off focus ring parity`).toEqual(offFocusBaseline.rings);
+
             // 눌러도 안 바뀌는 컨트롤 금지(ADR-0189 증보 1): 어느 테마 · 모드 · 띠 유무에서도
             // 켬 채움 vs 끔 채움 대비 >= 3:1, 켬 채움 vs 뒤 바탕(띠 또는 사이드바 면) 대비 >= 3:1을 지킨다.
             for (const [surface, onStyle, offStyle] of [
@@ -340,7 +467,7 @@ describe.skipIf(ENGINES.length === 0)("선택한 항목 강조 · 스레드 배�
         await browser.close();
       }
     }
-  }, 90_000);
+  }, 120_000);
 
   it("스레드 배치: 1100 · 900 · 700 세 폭에서 focus는 모두 겹쳐 열리고 split은 PR 전과 자리 값 차이 0", async () => {
     const css = await compileTokensCss(LAYOUT_CLASSES);

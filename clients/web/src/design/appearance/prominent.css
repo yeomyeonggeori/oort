@@ -18,6 +18,11 @@
  *
  * 안쪽 글자 · 아이콘 · 에이전트 이름 · 핸들(`--ink` · `--ink-muted` · `--icon` · `--agent`)도 같은
  * 전경색으로 묶고, 잉크 알약(`bg-primary text-on-primary`)은 채움과 글자를 뒤집어 가독성을 유지한다.
+ * 키보드 초점 고리(`focus-visible:focus-ring`)도 채움 단추(`focus-ring-on-primary`, tokens.css)와
+ * 같은 두 겹 규칙을 따른다: 고리 색을 채움 위 글자색(`--prominent-fg`)으로 바꾸고 안쪽으로 `-4px`
+ * 당겨 바깥 2px 채움 테두리(뒤 바탕과 >= 3:1)와 안쪽 2px 고리(채움과 >= 4.5:1)가 함께 서게 한다.
+ * 이렇게 하면 강조색 채움 위에서 고리가 채움과 겹쳐 사라지거나(1.00:1), 어둡게 모드의 밝은 채움 위에서
+ * 신호색 고리가 묻히는 문제(1.01~2.39:1)가 같은 규칙으로 닫힌다.
  * 이 파일은 레이어 밖이고 루트 속성 선택자를 쓰므로 `tokens.css`를 고치지 않는다. */
 
 :root[data-prominent-active] :is(.sidebar-row-selected, .rail-item-selected) {
@@ -32,6 +37,8 @@
   --surface-hover: var(--prominent-bg);
   --surface-pressed: var(--prominent-bg);
   --band-mark-edge: var(--prominent-fg);
+  --focus-ring-ink: var(--prominent-fg);
+  --focus-ring-offset: -4px;
   background-color: var(--prominent-bg);
   color: var(--prominent-fg);
   box-shadow: none;
@@ -54,10 +61,12 @@
   --ink: var(--on-primary-base);
   --ink-muted: var(--on-primary-base);
   --surface-pressed: var(--primary-base);
+  --focus-ring-ink: var(--on-primary-base);
 }
 
 :root[data-prominent-active] .sidebar-drawer li:has(> .sidebar-row-selected) [data-testid="dm-close"] {
   --ink: var(--on-band-prominent, var(--band, var(--on-primary-base)));
   --ink-muted: var(--on-band-prominent, var(--band, var(--on-primary-base)));
   --surface-pressed: var(--band-prominent, var(--on-band, var(--primary-base)));
+  --focus-ring-ink: var(--on-band-prominent, var(--band, var(--on-primary-base)));
 }

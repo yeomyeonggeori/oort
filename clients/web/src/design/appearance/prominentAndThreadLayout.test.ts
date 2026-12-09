@@ -37,12 +37,15 @@ describe("prominent.css · thread-layout.css 컴파일 계약", () => {
       "text-ink",
       "text-ink-muted",
       "text-agent",
+      "focus-visible:focus-ring",
     ]);
     expect(css).toMatch(/:root\[data-prominent-active\]\s+:is\(\.sidebar-row-selected,\s*\.rail-item-selected\)/);
     expect(css).toMatch(/:root\[data-prominent-active\]\s+\.sidebar-drawer\s+:is\(\.sidebar-row-selected,\s*\.rail-item-selected\)/);
     expect(css).toMatch(/:root\[data-prominent-active\]\s+\.settings-nav\s+\.sidebar-row-selected/);
     expect(css).toMatch(/--prominent-bg:\s*var\(--band-prominent,\s*var\(--on-band,\s*var\(--primary-base\)\)\)/);
     expect(css).toMatch(/--prominent-fg:\s*var\(--on-band-prominent,\s*var\(--band,\s*var\(--on-primary-base\)\)\)/);
+    expect(css).toMatch(/--focus-ring-ink:\s*var\(--prominent-fg\)/);
+    expect(css).toMatch(/--focus-ring-offset:\s*-4px/);
     // 모든 선언 블록이 `:root[data-prominent-active]` 아래에만 있어, 꺼짐 상태에서는 한 줄도 매칭되지 않는다.
     const stripped = PROMINENT_CSS.replace(/\/\*[\s\S]*?\*\//g, "").replace(/@media[^{]+\{/g, "");
     const selectors = [...stripped.matchAll(/([^{}]+)\{/g)].map((m) => m[1].trim()).filter(Boolean);
@@ -125,6 +128,7 @@ describe("선택한 항목 강조 대비 불변(켬/끔 >= 3 · 켬/바탕 >= 3 
       { label: "내 테마(노을띠 바탕) 라이트", input: { base: "noeul", signal: null, overrides: { light: { ink: hexOf([0x22, 0x1e, 0x19]) } } }, mode: "light", expectBand: true },
       { label: "내 테마(노을띠 바탕) 다크", input: { base: "noeul", signal: null, overrides: { dark: { ink: hexOf([0xf2, 0xee, 0xe7]) } } }, mode: "dark", expectBand: true },
       { label: "내 테마(어두운 띠 + 끔 채움과 비슷한 강조색) 라이트", input: { base: "dawnsky", signal: { custom: nearSurfaceSignal }, overrides: { light: { band: darkBand } } }, mode: "light", expectBand: true },
+      { label: "내 테마(어두운 띠 + 끔 채움과 비슷한 강조색) 다크", input: { base: "dawnsky", signal: { custom: nearSurfaceSignal }, overrides: { dark: { band: darkBand } } }, mode: "dark", expectBand: true },
     ];
 
     for (const c of cases) {
@@ -132,15 +136,17 @@ describe("선택한 항목 강조 대비 불변(켬/끔 >= 3 · 켬/바탕 >= 3 
       expect(result.derived, c.label).not.toBeNull();
       const tokens = result.derived!.tokens;
       expect(contrast(tokens.color.primary, tokens.color.surface), `${c.label} plain on/off`).toBeGreaterThanOrEqual(3);
-      expect(contrast(tokens.color["on-primary"], tokens.color.primary), `${c.label} plain fg`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(tokens.color["on-primary"], tokens.color.primary), `${c.label} plain fg & inner ring`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(tokens.color.signal, tokens.color.surface), `${c.label} off ring vs fill`).toBeGreaterThanOrEqual(3);
 
       if (c.expectBand) {
         expect(tokens.band, `${c.label} band`).not.toBeNull();
         const band = tokens.band!;
         const fill = resolveBandProminent({ band, color: tokens.color });
         expect(contrast(fill.bg, tokens.color.surface), `${c.label} band on/off`).toBeGreaterThanOrEqual(3);
-        expect(contrast(fill.bg, band.band), `${c.label} band on/backdrop`).toBeGreaterThanOrEqual(3);
-        expect(contrast(fill.fg, fill.bg), `${c.label} band fg`).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(fill.bg, band.band), `${c.label} band on/backdrop & outer rim`).toBeGreaterThanOrEqual(3);
+        expect(contrast(fill.fg, fill.bg), `${c.label} band fg & inner ring`).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(tokens.color.signal, band.band), `${c.label} off ring vs band`).toBeGreaterThanOrEqual(3);
       }
     }
   });
