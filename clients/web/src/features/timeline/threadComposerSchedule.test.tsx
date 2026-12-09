@@ -239,8 +239,11 @@ describe("입구와 막힌 이유 (UI 명세 0.4: 스레드 입력창)", () => {
     expect(tooltipTextOf(triggerEl())).toBe("보낼 내용을 쓰면 예약할 수 있어요");
     const reasonId = triggerEl().getAttribute("aria-describedby") ?? "";
     expect(document.getElementById(reasonId)?.textContent).toBe("보낼 내용을 쓰면 예약할 수 있어요");
-    // 보내기와 ▾가 한 알약이다.
-    expect(need("thread-composer-send").className).toContain("rounded-r-none");
+    // 시계 단추는 보내기 원 왼쪽에 따로 선 34 원이고, 보내기도 언제나 완전한 원이다(#6586 시안 7 D4).
+    const send = need("thread-composer-send");
+    expect(send.className).toContain("rounded-full");
+    expect(send.className).not.toContain("rounded-r-none");
+    expect(triggerEl().compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("첫 목록이 404면 ▾도 배너도 없고 보내기는 예전 그대로 원 하나다", async () => {

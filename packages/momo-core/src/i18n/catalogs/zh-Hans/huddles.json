@@ -1,4 +1,5 @@
 {
   "huddles.bar.connecting": "连接中",
-  "huddles.control.live": "通话中"
+  "huddles.control.live": "通话中",
+  "huddles.control.rechecking": "正在重新确认群语音"
 }

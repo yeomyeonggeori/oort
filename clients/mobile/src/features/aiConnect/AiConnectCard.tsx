@@ -60,7 +60,7 @@ import {
   Sentence,
   STACK_PILL_SCALE,
 } from '../../design/atoms';
-import {CONV} from '../conversation/convDesign';
+import {conversationTailHeight} from '../conversation/TypingBar';
 import {useHostedConnections} from '../hostedAgents/queries';
 import {useDirectory} from '../workspace/queries';
 import {useKeyboardShown} from '../../lib/useKeyboardShown';
@@ -292,6 +292,11 @@ export function AiConnectCard({
   const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const palette = usePalette();
+  const {fontScale} = useWindowDimensions();
+  // 위 여백 12 = 목록 꼬리 8 + 카드 위 4 였다(#4264). 대화 목록 꼬리가 배율을 따라
+  // `conversationTailHeight(fontScale)`(1x 12 → 상한 1.6에서 21.6)로 자라므로, 카드 위 여백은
+  // 0 아래로 내리지 않는다(음수 걸침을 주면 큰 글자에서 「작성 중」 글줄·유리 알약을 덮는다, #6560).
+  const topAir = Math.max(0, space.xs + space.sm - conversationTailHeight(fontScale));
   // 머리는 화면 막대처럼 글자 배수 상한을 둔다(design-review #2945 R5-H1): 큰 글씨
   // SE 에서 제목과 표지가 두 줄로 접히면, 자판이 오른 접힘 상태(머리 + 접힌 줄)가
   // 판 위로 넘쳐 머리·닫기가 잘린다. 상한 안에서는 한 줄로 선다.
@@ -346,7 +351,7 @@ export function AiConnectCard({
   );
   return (
     <View
-      style={[styles.wrap, foldForKey && styles.hidden]}
+      style={[styles.wrap, {paddingTop: topAir}, foldForKey && styles.hidden]}
       testID="ai-connect-card-wrap">
       <AiConnectCardShell
         variant="local"
@@ -837,10 +842,9 @@ function buildStyles(color: Palette) {
   // 자리(10→8, 14→12 등)는 PR 「시안과의 차이」 표에 있다.
   return StyleSheet.create({
     // 시안 `.pcomp{left:12px;right:12px}` — 입력창과 같은 가장자리에 선다.
-    // 위 여백 12 = 목록 꼬리 8 + 4 였다. 대화 화면이 꼬리를 줄인 만큼(`CONV.conversationTail`) 이 카드가 진다(#4264).
+    // `paddingTop` 은 렌더 때 `Math.max(0, 12 - conversationTailHeight(fontScale))` 로 얹는다(#4264 · #6560).
     wrap: {
       paddingHorizontal: space.md,
-      paddingTop: space.xs + space.sm - CONV.conversationTail,
       paddingBottom: space.sm,
     },
     card: {

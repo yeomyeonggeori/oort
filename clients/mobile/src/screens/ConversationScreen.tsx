@@ -2473,7 +2473,7 @@ export default function ConversationScreen({
               onJumpLanded={clearJumpNotice}
               onReaderTookList={onReaderTookList}
               // 목록 꼬리는 배율 1에서 12이고 큰 글자에서는 늘어난 「작성 중」 글줄만큼 자란다(#6149 · #6506).
-              // 빈 띠 12pt 를 목록 꼬리로 돌려 1x 간격(20pt · 에이전트 36pt)을 지키고, 큰 글자에서도 마지막 행과 겹침 0 이다.
+              // 빈 띠 12pt 를 목록 꼬리로 돌려 1x 간격(20pt · 에이전트 36pt)을 지키고, 맨 아래에 앉았을 때 큰 글자에서도 마지막 행과 겹침 0 이다.
               tailGap={tailGap}
               headerContent={topNotice}
               bottomOverlay={typingOverlay}

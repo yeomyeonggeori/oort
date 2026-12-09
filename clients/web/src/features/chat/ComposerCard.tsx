@@ -1,10 +1,14 @@
-import type { MouseEvent, ReactNode, RefObject } from "react";
-import { AtSign, SendHorizontal, Smile } from "lucide-react";
+import { useRef, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { ArrowUp, AtSign, Smile } from "lucide-react";
 import { Button } from "@/design/ui/button";
 import { cn } from "@/design/lib/cn";
 import { AttachButton } from "@/features/attachments/AttachmentTray";
 import { ComposerFormatButton } from "@/features/chat/ComposerFormatButton";
-import { ScheduleSendMenu, type ScheduleSendMenuProps } from "@/features/scheduled/ScheduleSendMenu";
+import {
+  ScheduleSendMenu,
+  type ScheduleSendMenuHandle,
+  type ScheduleSendMenuProps,
+} from "@/features/scheduled/ScheduleSendMenu";
 import { Tooltip } from "@/design/ui/tooltip";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
@@ -170,8 +174,9 @@ export function ComposerTools({
 }
 
 /**
- * 보내기 반쪽 + ▾ 반쪽이 알약 하나다(UI 명세 1.1). ▾가 없는 서버에서는 예전 그대로 원 하나다. 보내기 단추는 `Button size="icon"`(34px
- * 원, 잉크 채움)이다. 채널 입력창은 `<form>` 의 제출(`type="submit"`)이고 스레드 입력창은 자기 `submit()` 을 부른다(`type="button"` + `onClick`).
+ * 보내기 왼쪽의 시계 단추(34, 조용한 원) + 잉크 보내기 원(34, 위 화살표)(UI 명세 1.1, 시안 7 D4 #6586).
+ * 예약이 없는 서버에서는 시계 없이 보내기 원 하나만 선다. 보내기 단추는 `Button size="icon"`(34×34 원, 잉크 채움)이다.
+ * Tab 차례는 도구 줄 → 시계 → 보내기이고, 보내기를 오른쪽 누르면 같은 예약 메뉴가 열린다.
  */
 export function ComposerSend({
   testIdPrefix,
@@ -189,7 +194,7 @@ export function ComposerSend({
   type: "submit" | "button";
   onClick?: () => void;
   disabled: boolean;
-  /** 예약 요청이 나는 동안: `aria-busy`. */
+  /** 예약 요청이 나는 동안: 보내기 단추는 `disabled` + `aria-busy`로 잠기고 시계 자리에 돌림 표시가 선다. */
   busy?: boolean;
   /** 막혀도 더 흐리지 않는다(보내는 중에는 그릇이 흐림을 진다). 빈 초안처럼 그릇이 정상인 판에서는 단추 자신이 50%로 흐려진다. */
   settledWhenDisabled?: boolean;
@@ -198,28 +203,40 @@ export function ComposerSend({
   showsSchedule: boolean;
   schedule: ScheduleSendMenuProps;
 }) {
+  const scheduleMenuRef = useRef<ScheduleSendMenuHandle | null>(null);
   return (
-    <div className="flex shrink-0 items-center gap-px">
-      <Tooltip label={title} side="top">
-        <Button
-          type={type}
-          size="icon"
-          className={cn(
-            "tap-target shrink-0",
-            showsSchedule && "rounded-r-none",
-            settledWhenDisabled && "disabled:opacity-100"
-          )}
-          // 오프라인에서는 보낼 수 없다 (진단 H-10). 누르면 실패 행 하나를 만들고 끝나므로, 막고 **왜**를 위 한 줄이 말한다.
-          disabled={disabled}
-          aria-busy={busy || undefined}
-          aria-label={label}
-          data-testid={`${testIdPrefix}-send`}
-          onClick={onClick}
-        >
-          <SendHorizontal />
-        </Button>
-      </Tooltip>
-      <ScheduleSendMenu {...schedule} />
+    <div className="flex shrink-0 items-center gap-1">
+      <ScheduleSendMenu {...schedule} handleRef={scheduleMenuRef} />
+      <span
+        className="inline-flex"
+        onContextMenu={
+          showsSchedule
+            ? (event) => {
+                event.preventDefault();
+                scheduleMenuRef.current?.openFromContext();
+              }
+            : undefined
+        }
+      >
+        <Tooltip label={title} side="top">
+          <Button
+            type={type}
+            size="icon"
+            className={cn(
+              "tap-target shrink-0",
+              settledWhenDisabled && "disabled:opacity-100"
+            )}
+            // 오프라인·예약 요청 중에는 보낼 수 없다(진단 H-10, UI 명세 0.5). 누르면 실패 행을 만들거나 중복되므로 막는다.
+            disabled={disabled || busy}
+            aria-busy={busy || undefined}
+            aria-label={label}
+            data-testid={`${testIdPrefix}-send`}
+            onClick={onClick}
+          >
+            <ArrowUp aria-hidden="true" />
+          </Button>
+        </Tooltip>
+      </span>
     </div>
   );
 }

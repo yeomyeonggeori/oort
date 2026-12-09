@@ -76,10 +76,10 @@ export function ShortcutsSection({
   const swapRef = useRef<HTMLButtonElement | null>(null);
 
   const allRows = useMemo(
-    () => buildShortcutRows(desktop),
+    () => buildShortcutRows(desktop, formatMessage),
     // 키캡·초기화 단추는 재지정이 바뀔 때(version) 다시 읽는다. 값 자체는 저장소에서 온다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [desktop, version]
+    [desktop, formatMessage, version]
   );
   const rows = useMemo(
     () => filterShortcutRows(allRows, query, keycapLabel, platform),
@@ -88,10 +88,12 @@ export function ShortcutsSection({
   const names = useMemo(() => {
     const map: Record<string, string> = {};
     for (const group of SHORTCUT_HELP_GROUPS) {
-      for (const shortcut of group.shortcuts) map[shortcut.id] = shortcut.description;
+      for (const shortcut of group.shortcuts) {
+        map[shortcut.id] = formatMessage(shortcut.descriptionKey);
+      }
     }
     return map;
-  }, []);
+  }, [formatMessage]);
 
   const groups = useMemo(() => {
     const order: { id: string; title: string; rows: ShortcutRow[] }[] = [];

@@ -870,22 +870,129 @@ describe('측정 장면 빈칸(`DockGapSurface`) — 사람 대화 20pt · 사�
   });
 });
 
-describe('마지막 행 아래 → 알약 위 — 목록 꼬리가 사라진 만큼 위 여백을 지는 줄 (#4264)', () => {
-  it('AI 카드는 12 를 그대로 지킨다 — 목록 꼬리 8 + 카드 위 4 였다', () => {
+describe('마지막 행 아래 → 알약 위 — 목록 꼬리가 사라진 만큼 위 여백을 지는 줄 (#4264 · #6560)', () => {
+  it('AI 카드는 배율 1에서 12를 지키고, 큰 글자에서는 음수 걸침 없이 늘어난 목록 꼬리(최대 21.6)를 따른다', () => {
     const client = new QueryClient({
       defaultOptions: {queries: {retry: false, gcTime: Infinity}},
     });
-    render(
-      <QueryClientProvider client={client}>
-        <AiConnectCard line={null} offline={false} onClose={() => {}} />
-      </QueryClientProvider>,
+    try {
+      // 1) 배율 1: 목록 꼬리 12 + 카드 위 여백 0 = 12 (`AI_CARD_AIR_ABOVE`).
+      setFontScale(1);
+      const view = render(
+        <QueryClientProvider client={client}>
+          <AiConnectCard line={null} offline={false} onClose={() => {}} />
+        </QueryClientProvider>,
+      );
+      const wrap1x = styleOf('ai-connect-card-wrap');
+      expect(num(wrap1x.paddingTop)).toBe(0);
+      expect(num(wrap1x.marginTop)).toBeGreaterThanOrEqual(0);
+      expect(num(wrap1x.paddingTop) + conversationTailHeight(1)).toBe(AI_CARD_AIR_ABOVE);
+
+      // 2) 큰 글자(1.3 · 1.6 · AX5): 도크가 목록 꼬리 위로 올라타면 큰 글자 「작성 중」 줄을 덮으므로
+      //    카드 위 여백은 0 아래로 내리지 않고 늘어난 꼬리 높이(최대 21.6pt)를 그대로 따른다.
+      for (const [scale, expectedAir] of [
+        [1.3, 16.8],
+        [1.6, 21.6],
+        [AX5_FONT_SCALE, 21.6],
+      ] as const) {
+        setFontScale(scale);
+        view.rerender(
+          <QueryClientProvider client={client}>
+            <AiConnectCard line={null} offline={false} onClose={() => {}} />
+          </QueryClientProvider>,
+        );
+        const wrapLarge = styleOf('ai-connect-card-wrap');
+        expect(num(wrapLarge.paddingTop)).toBe(0);
+        expect(num(wrapLarge.marginTop)).toBeGreaterThanOrEqual(0);
+        expect(num(wrapLarge.paddingTop) + conversationTailHeight(scale)).toBeCloseTo(
+          expectedAir,
+          10,
+        );
+      }
+
+      // 제품 소스도 고정 상수 `CONV.conversationTail` 대신 `conversationTailHeight`를 쓴다.
+      const cardSource = fs
+        .readFileSync(path.resolve(__dirname, '../src/features/aiConnect/AiConnectCard.tsx'), 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/(?<!:)\/\/.*$/gm, '');
+      expect(cardSource).not.toMatch(/\bCONV\.conversationTail\b/);
+      expect(cardSource).toMatch(/\bconversationTailHeight\(/);
+    } finally {
+      client.clear();
+    }
+  });
+});
+
+describe('측정 하네스의 대화 꼬리 높이와 사진 측정 준비물 (#6560)', () => {
+  const MEASURE_DIR = path.resolve(__dirname, '../measure');
+
+  it('측정 하네스(`measure/`)가 대화 꼬리 고정 값(`CONV.conversationTail` · 숫자 리터럴 `tailGap`)을 직접 쓰는 자리가 0이다', () => {
+    const files = fs
+      .readdirSync(MEASURE_DIR)
+      .filter(name => /\.(ts|tsx)$/.test(name))
+      .sort();
+    const fixedConstUses: string[] = [];
+    const literalTailGaps: string[] = [];
+    const tailGapFiles: string[] = [];
+    const missingFnFiles: string[] = [];
+
+    for (const name of files) {
+      const stripped = fs
+        .readFileSync(path.join(MEASURE_DIR, name), 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/(?<!:)\/\/.*$/gm, '');
+      if (/\bCONV\.conversationTail\b/.test(stripped)) {
+        fixedConstUses.push(name);
+      }
+      if (/\btailGap=\{\s*\d/.test(stripped)) {
+        literalTailGaps.push(name);
+      }
+      if (/\btailGap=\{/.test(stripped)) {
+        tailGapFiles.push(name);
+        if (!/\bconversationTailHeight\(/.test(stripped)) {
+          missingFnFiles.push(name);
+        }
+      }
+    }
+
+    expect(fixedConstUses).toEqual([]);
+    expect(literalTailGaps).toEqual([]);
+    expect(missingFnFiles).toEqual([]);
+    expect(tailGapFiles).toEqual([
+      'conversationSearchLive.tsx',
+      'dockGap.tsx',
+      'editLive.tsx',
+      'jumpLatest.tsx',
+      'jumpSeek.tsx',
+      'shareAttachment.tsx',
+      'steady.tsx',
+      'surfaces.tsx',
+      'tapDismiss.tsx',
+    ]);
+  });
+
+  it('사진 장면의 측정 준비물(`measure/photo-stub.mjs`)이 트리에 있고 하네스 주석 · 문서가 실제 파일 이름을 가리킨다', () => {
+    const stubPath = path.join(MEASURE_DIR, 'photo-stub.mjs');
+    expect(fs.existsSync(stubPath)).toBe(true);
+    const stubSource = fs.readFileSync(stubPath, 'utf8');
+    for (const id of ['photo-solo', 'photo-a', 'photo-b', 'photo-c', 'photo-tall', 'photo-wide', 'photo-narrow']) {
+      expect(stubSource).toContain(`'${id}'`);
+    }
+
+    const dockGapDoc = fs.readFileSync(path.join(MEASURE_DIR, 'dockGap.tsx'), 'utf8');
+    const bubbleConvDoc = fs.readFileSync(path.join(MEASURE_DIR, 'bubbleConv.tsx'), 'utf8');
+    const photoViewerDoc = fs.readFileSync(path.join(MEASURE_DIR, 'photoViewer.tsx'), 'utf8');
+    const steadyDoc = fs.readFileSync(path.join(MEASURE_DIR, 'steady.tsx'), 'utf8');
+    const designDoc = fs.readFileSync(
+      path.resolve(__dirname, '../../../docs/design-system/typing-line.md'),
+      'utf8',
     );
-    // 카드가 대화 화면의 도크 맨 위에 서면 마지막 행 바로 아래다. 꼬리를 0 으로 준 만큼 카드가 위 여백을 져야
-    // 카드(테두리가 있는 상자)가 마지막 행에 붙지 않는다.
-    expect(num(styleOf('ai-connect-card-wrap').paddingTop) + CONV.conversationTail).toBe(
-      AI_CARD_AIR_ABOVE,
-    );
-    client.clear();
+
+    expect(dockGapDoc).toContain('measure/photo-stub.mjs');
+    expect(bubbleConvDoc).toContain('measure/photo-stub.mjs');
+    expect(photoViewerDoc).toContain('measure/photo-stub.mjs');
+    expect(steadyDoc).toContain('measure/photo-stub.mjs');
+    expect(designDoc).toContain('clients/mobile/measure/photo-stub.mjs');
   });
 });
 

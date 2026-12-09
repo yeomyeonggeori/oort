@@ -1048,13 +1048,6 @@ export function Composer({
         live={railLive}
       />
 
-      {/* 예약 배너(ADR-0208, UI 명세 1.6): 입력창 바로 위, 시간으로 사라지지 않는 지속 카드다. */}
-      <ScheduledBanner
-        place={schedule.place}
-        word={schedule.bannerWord}
-        testId="composer-scheduled-banner"
-      />
-
       {/* 폰 폭(<600px)의 3초 줄은 그릇 **위**에 선다(폰 DM 힌트·오프라인 줄과 같은 자리·같은 모양). 액션 행의 메타 슬롯은
           이 폭에서 107px라 「10월 26일 (월) 오전 9:00에 보낼게요」(184px)·막힌 ▾의 이유가 잘리는데, 터치에는 `title`이 없고
           낭독 노드는 눈으로 읽는 사람에게 소용이 없어서 이 줄이 「왜 흐린가」·「언제 나가나」의 유일한 눈에 보이는 답이다.
@@ -1088,6 +1081,14 @@ export function Composer({
         // 레일 칸이 윗 여백을 대신한다(칸 24 + 여백 12가 겹쳐 쌓이지 않는다).
         data-rail={railReserved ? "" : undefined}
       >
+        {/* 예약 띠(ADR-0208, UI 명세 1.6, 시안 7 D8 #6586): 카드와 같은 `<form>` 패딩 그릇 안에 서서 왼쪽·오른쪽 끝이
+            카드와 같은 세로줄(0px)이고, `mb-2`로 카드 위 8px 틈을 둔다. */}
+        <ScheduledBanner
+          place={schedule.place}
+          word={schedule.bannerWord}
+          className="mb-2"
+          testId="composer-scheduled-banner"
+        />
         {secretBlocked && (
           <SecretKeyBlockNotice
             key={secretBlocks}

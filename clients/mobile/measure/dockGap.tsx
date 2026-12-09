@@ -60,7 +60,7 @@ import {usePinnedServerBase} from './stubServerBase';
 //           typing-many 세 명 이상(「외 2명」) 작성 중
 //           scrolled  올려 읽는 중 작은 유리 알약(왼쪽 12 · 모서리 10 · 좌우 안쪽 8 · 최대 폭 칸 폭−24)
 //           human     사람만 있는 대화 — 에이전트 레일 칸 없음(배율 1에서 마지막 행 → 알약 20pt, #6506)
-//           photo     마지막 행이 사진인 대화(사진 바이트는 `-momoPhotoStub 127.0.0.1:<포트>`, 기본 18993, #6506)
+//           photo     마지막 행이 사진인 대화(사진 바이트는 `measure/photo-stub.mjs` 가 답한다 — `-momoPhotoStub 127.0.0.1:<포트>`, 기본 18993, #6506 · #6560)
 //           jump      「최신으로」 알약(`JumpPillDock`)을 목록 칸에 함께 세움(「작성 중」 줄과 간격·겹침 0 측정, #6506)
 //           en        영어(`en-US`) 대화와 「작성 중」 줄(한글 0글자 확인, #6506)
 //           offline   도크 형제 줄: 오프라인 한 줄 (#4203)

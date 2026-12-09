@@ -10,6 +10,7 @@ import {
   HUDDLE_TOGGLE_COMMAND_ID,
   TOGGLE_SIDEBAR_COMMAND_ID,
 } from "@momo/core/features/commands/registry";
+import type { PlainMessageKey } from "@momo/core/i18n";
 import {
   DEFAULT_COMBOS,
   comboKeycap,
@@ -30,6 +31,8 @@ export interface ShortcutEvent {
 export interface KeyboardShortcut {
   id: string;
   description: string;
+  /** 화면 언어를 따르는 행 이름 사전 키(#6545). 설정 › 단축키 · 도움말 · 복귀 안내가 같은 키를 읽는다. */
+  descriptionKey: PlainMessageKey;
   keycaps: readonly string[];
   matches: (event: ShortcutEvent) => boolean;
   /**
@@ -96,6 +99,7 @@ function rebindableShortcut(
 export const OPEN_QUICK_SWITCHER_SHORTCUT: KeyboardShortcut = rebindableShortcut({
   id: "open-quick-switcher",
   description: "검색과 이동 열기",
+  descriptionKey: "app.shortcut.openQuickSwitcher",
   defaultMatches: (event) =>
     commandOrControl(event) && !event.shiftKey && lowerKey(event) === "k",
 });
@@ -103,6 +107,7 @@ export const OPEN_QUICK_SWITCHER_SHORTCUT: KeyboardShortcut = rebindableShortcut
 export const OPEN_NEW_DM_SHORTCUT: KeyboardShortcut = rebindableShortcut({
   id: "open-new-dm",
   description: "새 다이렉트 메시지 시작",
+  descriptionKey: "app.shortcut.openNewDm",
   defaultMatches: (event) =>
     commandOrControl(event) && event.shiftKey === true && lowerKey(event) === "k",
 });
@@ -110,6 +115,7 @@ export const OPEN_NEW_DM_SHORTCUT: KeyboardShortcut = rebindableShortcut({
 export const OPEN_SETTINGS_SHORTCUT: KeyboardShortcut = rebindableShortcut({
   id: "open-settings",
   description: "설정 열기",
+  descriptionKey: "app.shortcut.openSettings",
   paletteCommandId: "nav.settings",
   defaultMatches: (event) => commandOrControl(event) && event.key === ",",
 });
@@ -117,6 +123,7 @@ export const OPEN_SETTINGS_SHORTCUT: KeyboardShortcut = rebindableShortcut({
 export const OPEN_INBOX_SHORTCUT: KeyboardShortcut = rebindableShortcut({
   id: "open-inbox",
   description: "인박스 열기",
+  descriptionKey: "app.shortcut.openInbox",
   paletteCommandId: "nav.inbox",
   defaultMatches: (event) =>
     event.metaKey === true &&
@@ -150,6 +157,7 @@ function matchesDefaultSidebarKey(event: ShortcutEvent): boolean {
 export const TOGGLE_SIDEBAR_SHORTCUT: KeyboardShortcut = rebindableShortcut({
   id: "toggle-sidebar",
   description: "탐색 패널 접고 펴기",
+  descriptionKey: "app.shortcut.toggleSidebar",
   paletteCommandId: TOGGLE_SIDEBAR_COMMAND_ID,
   defaultMatches: matchesDefaultSidebarKey,
 });
@@ -157,6 +165,7 @@ export const TOGGLE_SIDEBAR_SHORTCUT: KeyboardShortcut = rebindableShortcut({
 export const MOVE_UNREAD_CHANNEL_SHORTCUT: KeyboardShortcut = {
   id: "move-unread-channel",
   description: "이전 또는 다음 안 읽은 채널로 이동",
+  descriptionKey: "app.shortcut.moveUnreadChannel",
   keycaps: ["⌥↑", "⌥↓"],
   matches: (event) =>
     event.altKey === true &&
@@ -168,6 +177,7 @@ export const MOVE_UNREAD_CHANNEL_SHORTCUT: KeyboardShortcut = {
 export const PRIMARY_ACTION_SHORTCUT: KeyboardShortcut = {
   id: "primary-action",
   description: "보내기 또는 기본 동작 실행",
+  descriptionKey: "app.shortcut.primaryAction",
   keycaps: ["⌘↵"],
   matches: (event) => commandOrControl(event) && event.key === "Enter",
 };
@@ -175,6 +185,7 @@ export const PRIMARY_ACTION_SHORTCUT: KeyboardShortcut = {
 export const ROW_ACTIONS_SHORTCUT: KeyboardShortcut = {
   id: "row-actions",
   description: "메시지 행의 이전 또는 다음 동작으로 이동",
+  descriptionKey: "app.shortcut.rowActions",
   keycaps: ["←", "→"],
   matches: (event) =>
     event.key === "ArrowLeft" || event.key === "ArrowRight",
@@ -188,6 +199,7 @@ export const ROW_ACTIONS_SHORTCUT: KeyboardShortcut = {
 export const HUDDLE_TOGGLE_SHORTCUT: KeyboardShortcut = {
   id: "huddle-toggle",
   description: "허들 시작, 참가, 나가기",
+  descriptionKey: "app.shortcut.huddleToggle",
   keycaps: ["⌘⇧H"],
   paletteCommandId: HUDDLE_TOGGLE_COMMAND_ID,
   matches: (event) =>
@@ -201,6 +213,7 @@ export const HUDDLE_TOGGLE_SHORTCUT: KeyboardShortcut = {
 export const HUDDLE_MUTE_SHORTCUT: KeyboardShortcut = {
   id: "huddle-mute",
   description: "허들 마이크 끄고 켜기",
+  descriptionKey: "app.shortcut.huddleMute",
   keycaps: ["⌘⇧Space"],
   matches: (event) =>
     commandOrControl(event) &&
@@ -212,6 +225,7 @@ export const HUDDLE_MUTE_SHORTCUT: KeyboardShortcut = {
 export const OPEN_SHORTCUT_HELP_SHORTCUT: KeyboardShortcut = {
   id: "open-shortcut-help",
   description: "단축키 도움말 열기",
+  descriptionKey: "app.shortcut.openShortcutHelp",
   keycaps: ["?"],
   matches: (event) =>
     event.shiftKey === true &&

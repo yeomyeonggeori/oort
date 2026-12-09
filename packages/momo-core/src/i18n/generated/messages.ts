@@ -11,6 +11,26 @@ export const messageKeys = [
   "activity.empty.mineHeadline",
   "activity.header.description",
   "activity.header.title",
+  "aiHub.cohosted.promptLaterNote",
+  "aiHub.tabs.agents",
+  "aiHub.tabs.external",
+  "aiHub.tabs.modelsAndKeys",
+  "aiHub.tabs.myTools",
+  "aiHub.tabs.navLabel",
+  "aiHub.tabs.overview",
+  "app.runtimeBadge.desktopTitle",
+  "app.runtimeBadge.webTitle",
+  "app.shortcut.huddleMute",
+  "app.shortcut.huddleToggle",
+  "app.shortcut.moveUnreadChannel",
+  "app.shortcut.openInbox",
+  "app.shortcut.openNewDm",
+  "app.shortcut.openQuickSwitcher",
+  "app.shortcut.openSettings",
+  "app.shortcut.openShortcutHelp",
+  "app.shortcut.primaryAction",
+  "app.shortcut.rowActions",
+  "app.shortcut.toggleSidebar",
   "app.shortcutHelp.change",
   "app.shortcutHelp.empty",
   "app.shortcutHelp.reopenHint",
@@ -531,7 +551,6 @@ export const messageKeys = [
   "auth.signIn.invalidCredentials",
   "auth.signIn.link",
   "auth.signIn.otherWorkspace",
-  "auth.signIn.passwordRetry",
   "auth.signIn.submit",
   "auth.signIn.submitting",
   "auth.signIn.suspended",
@@ -541,6 +560,7 @@ export const messageKeys = [
   "auth.signIn.workspaceId",
   "auth.signIn.workspaceIdFormat",
   "auth.signIn.workspaceIdOnceNotice",
+  "auth.signIn.workspaceNameHint",
   "auth.signIn.workspacePlaceholder",
   "blocked.addMemberLater.offline",
   "blocked.addMemberLater.serverUnreachable",
@@ -1268,6 +1288,22 @@ export const messageKeys = [
   "common.galleryTabs.tabPersonal",
   "common.galleryTabs.trailing",
   "common.invitation.received",
+  "common.listboxGallery.groupedLabel",
+  "common.listboxGallery.groupOne",
+  "common.listboxGallery.groupTwo",
+  "common.listboxGallery.heading",
+  "common.listboxGallery.inlineLabel",
+  "common.listboxGallery.inlineOptionOne",
+  "common.listboxGallery.inlineOptionTwo",
+  "common.listboxGallery.modelFour",
+  "common.listboxGallery.modelOne",
+  "common.listboxGallery.modelThree",
+  "common.listboxGallery.modelTwo",
+  "common.listboxGallery.note",
+  "common.listboxGallery.placeholder",
+  "common.listboxGallery.readOnlyLabel",
+  "common.listboxGallery.readOnlyMutedLabel",
+  "common.listboxGallery.readOnlyMutedText",
   "common.members.count",
   "common.state.checking",
   "common.state.connected",
@@ -1297,7 +1333,6 @@ export const messageKeys = [
   "connect.phoneLinkCard.title",
   "connect.phoneSignIn.backHint",
   "connect.phoneSignIn.line",
-  "connect.phoneSignIn.otherWorkspace",
   "connect.phoneSignIn.requestAddress",
   "connect.phoneSignIn.serverAddress",
   "connect.phoneSignIn.serverHint",
@@ -2065,6 +2100,7 @@ export const messageKeys = [
   "huddles.control.loadFailed",
   "huddles.control.microphoneOff",
   "huddles.control.microphoneOn",
+  "huddles.control.rechecking",
   "huddles.control.start",
   "huddles.error.connection",
   "huddles.error.cspBlocked",
@@ -3499,7 +3535,6 @@ export const messageKeys = [
   "scheduled.dialog.errInvalid",
   "scheduled.dialog.errSoon",
   "scheduled.dialog.offline",
-  "scheduled.dialog.presetAria",
   "scheduled.dialog.preview",
   "scheduled.dialog.quickPresets",
   "scheduled.dialog.saving",
@@ -5185,6 +5220,26 @@ export const argumentSpecs = {
   "activity.empty.mineHeadline": {},
   "activity.header.description": {},
   "activity.header.title": {},
+  "aiHub.cohosted.promptLaterNote": {},
+  "aiHub.tabs.agents": {},
+  "aiHub.tabs.external": {},
+  "aiHub.tabs.modelsAndKeys": {},
+  "aiHub.tabs.myTools": {},
+  "aiHub.tabs.navLabel": {},
+  "aiHub.tabs.overview": {},
+  "app.runtimeBadge.desktopTitle": {},
+  "app.runtimeBadge.webTitle": {},
+  "app.shortcut.huddleMute": {},
+  "app.shortcut.huddleToggle": {},
+  "app.shortcut.moveUnreadChannel": {},
+  "app.shortcut.openInbox": {},
+  "app.shortcut.openNewDm": {},
+  "app.shortcut.openQuickSwitcher": {},
+  "app.shortcut.openSettings": {},
+  "app.shortcut.openShortcutHelp": {},
+  "app.shortcut.primaryAction": {},
+  "app.shortcut.rowActions": {},
+  "app.shortcut.toggleSidebar": {},
   "app.shortcutHelp.change": {},
   "app.shortcutHelp.empty": {},
   "app.shortcutHelp.reopenHint": {
@@ -5917,9 +5972,6 @@ export const argumentSpecs = {
   "auth.signIn.invalidCredentials": {},
   "auth.signIn.link": {},
   "auth.signIn.otherWorkspace": {},
-  "auth.signIn.passwordRetry": {
-    "reason": "string"
-  },
   "auth.signIn.submit": {},
   "auth.signIn.submitting": {},
   "auth.signIn.suspended": {},
@@ -5932,6 +5984,9 @@ export const argumentSpecs = {
   "auth.signIn.workspaceId": {},
   "auth.signIn.workspaceIdFormat": {},
   "auth.signIn.workspaceIdOnceNotice": {},
+  "auth.signIn.workspaceNameHint": {
+    "defaultHint": "string"
+  },
   "auth.signIn.workspacePlaceholder": {},
   "blocked.addMemberLater.offline": {},
   "blocked.addMemberLater.serverUnreachable": {},
@@ -6940,6 +6995,22 @@ export const argumentSpecs = {
   "common.invitation.received": {
     "actorName": "string"
   },
+  "common.listboxGallery.groupedLabel": {},
+  "common.listboxGallery.groupOne": {},
+  "common.listboxGallery.groupTwo": {},
+  "common.listboxGallery.heading": {},
+  "common.listboxGallery.inlineLabel": {},
+  "common.listboxGallery.inlineOptionOne": {},
+  "common.listboxGallery.inlineOptionTwo": {},
+  "common.listboxGallery.modelFour": {},
+  "common.listboxGallery.modelOne": {},
+  "common.listboxGallery.modelThree": {},
+  "common.listboxGallery.modelTwo": {},
+  "common.listboxGallery.note": {},
+  "common.listboxGallery.placeholder": {},
+  "common.listboxGallery.readOnlyLabel": {},
+  "common.listboxGallery.readOnlyMutedLabel": {},
+  "common.listboxGallery.readOnlyMutedText": {},
   "common.members.count": {
     "count": "number"
   },
@@ -6973,7 +7044,6 @@ export const argumentSpecs = {
   "connect.phoneLinkCard.title": {},
   "connect.phoneSignIn.backHint": {},
   "connect.phoneSignIn.line": {},
-  "connect.phoneSignIn.otherWorkspace": {},
   "connect.phoneSignIn.requestAddress": {
     "address": "string"
   },
@@ -7992,6 +8062,7 @@ export const argumentSpecs = {
   "huddles.control.loadFailed": {},
   "huddles.control.microphoneOff": {},
   "huddles.control.microphoneOn": {},
+  "huddles.control.rechecking": {},
   "huddles.control.start": {},
   "huddles.error.connection": {},
   "huddles.error.cspBlocked": {},
@@ -9862,11 +9933,6 @@ export const argumentSpecs = {
   "scheduled.dialog.errInvalid": {},
   "scheduled.dialog.errSoon": {},
   "scheduled.dialog.offline": {},
-  "scheduled.dialog.presetAria": {
-    "date": "string",
-    "label": "string",
-    "time": "string"
-  },
   "scheduled.dialog.preview": {
     "when": "string"
   },
@@ -12404,6 +12470,26 @@ export interface MessageArgs {
   "activity.empty.mineHeadline": Record<string, never>;
   "activity.header.description": Record<string, never>;
   "activity.header.title": Record<string, never>;
+  "aiHub.cohosted.promptLaterNote": Record<string, never>;
+  "aiHub.tabs.agents": Record<string, never>;
+  "aiHub.tabs.external": Record<string, never>;
+  "aiHub.tabs.modelsAndKeys": Record<string, never>;
+  "aiHub.tabs.myTools": Record<string, never>;
+  "aiHub.tabs.navLabel": Record<string, never>;
+  "aiHub.tabs.overview": Record<string, never>;
+  "app.runtimeBadge.desktopTitle": Record<string, never>;
+  "app.runtimeBadge.webTitle": Record<string, never>;
+  "app.shortcut.huddleMute": Record<string, never>;
+  "app.shortcut.huddleToggle": Record<string, never>;
+  "app.shortcut.moveUnreadChannel": Record<string, never>;
+  "app.shortcut.openInbox": Record<string, never>;
+  "app.shortcut.openNewDm": Record<string, never>;
+  "app.shortcut.openQuickSwitcher": Record<string, never>;
+  "app.shortcut.openSettings": Record<string, never>;
+  "app.shortcut.openShortcutHelp": Record<string, never>;
+  "app.shortcut.primaryAction": Record<string, never>;
+  "app.shortcut.rowActions": Record<string, never>;
+  "app.shortcut.toggleSidebar": Record<string, never>;
   "app.shortcutHelp.change": Record<string, never>;
   "app.shortcutHelp.empty": Record<string, never>;
   "app.shortcutHelp.reopenHint": { key: string };
@@ -12924,7 +13010,6 @@ export interface MessageArgs {
   "auth.signIn.invalidCredentials": Record<string, never>;
   "auth.signIn.link": Record<string, never>;
   "auth.signIn.otherWorkspace": Record<string, never>;
-  "auth.signIn.passwordRetry": { reason: string };
   "auth.signIn.submit": Record<string, never>;
   "auth.signIn.submitting": Record<string, never>;
   "auth.signIn.suspended": Record<string, never>;
@@ -12934,6 +13019,7 @@ export interface MessageArgs {
   "auth.signIn.workspaceId": Record<string, never>;
   "auth.signIn.workspaceIdFormat": Record<string, never>;
   "auth.signIn.workspaceIdOnceNotice": Record<string, never>;
+  "auth.signIn.workspaceNameHint": { defaultHint: string };
   "auth.signIn.workspacePlaceholder": Record<string, never>;
   "blocked.addMemberLater.offline": Record<string, never>;
   "blocked.addMemberLater.serverUnreachable": Record<string, never>;
@@ -13661,6 +13747,22 @@ export interface MessageArgs {
   "common.galleryTabs.tabPersonal": Record<string, never>;
   "common.galleryTabs.trailing": Record<string, never>;
   "common.invitation.received": { actorName: string };
+  "common.listboxGallery.groupedLabel": Record<string, never>;
+  "common.listboxGallery.groupOne": Record<string, never>;
+  "common.listboxGallery.groupTwo": Record<string, never>;
+  "common.listboxGallery.heading": Record<string, never>;
+  "common.listboxGallery.inlineLabel": Record<string, never>;
+  "common.listboxGallery.inlineOptionOne": Record<string, never>;
+  "common.listboxGallery.inlineOptionTwo": Record<string, never>;
+  "common.listboxGallery.modelFour": Record<string, never>;
+  "common.listboxGallery.modelOne": Record<string, never>;
+  "common.listboxGallery.modelThree": Record<string, never>;
+  "common.listboxGallery.modelTwo": Record<string, never>;
+  "common.listboxGallery.note": Record<string, never>;
+  "common.listboxGallery.placeholder": Record<string, never>;
+  "common.listboxGallery.readOnlyLabel": Record<string, never>;
+  "common.listboxGallery.readOnlyMutedLabel": Record<string, never>;
+  "common.listboxGallery.readOnlyMutedText": Record<string, never>;
   "common.members.count": { count: number };
   "common.state.checking": Record<string, never>;
   "common.state.connected": Record<string, never>;
@@ -13690,7 +13792,6 @@ export interface MessageArgs {
   "connect.phoneLinkCard.title": Record<string, never>;
   "connect.phoneSignIn.backHint": Record<string, never>;
   "connect.phoneSignIn.line": Record<string, never>;
-  "connect.phoneSignIn.otherWorkspace": Record<string, never>;
   "connect.phoneSignIn.requestAddress": { address: string };
   "connect.phoneSignIn.serverAddress": Record<string, never>;
   "connect.phoneSignIn.serverHint": Record<string, never>;
@@ -14458,6 +14559,7 @@ export interface MessageArgs {
   "huddles.control.loadFailed": Record<string, never>;
   "huddles.control.microphoneOff": Record<string, never>;
   "huddles.control.microphoneOn": Record<string, never>;
+  "huddles.control.rechecking": Record<string, never>;
   "huddles.control.start": Record<string, never>;
   "huddles.error.connection": Record<string, never>;
   "huddles.error.cspBlocked": Record<string, never>;
@@ -15892,7 +15994,6 @@ export interface MessageArgs {
   "scheduled.dialog.errInvalid": Record<string, never>;
   "scheduled.dialog.errSoon": Record<string, never>;
   "scheduled.dialog.offline": Record<string, never>;
-  "scheduled.dialog.presetAria": { date: string; label: string; time: string };
   "scheduled.dialog.preview": { when: string };
   "scheduled.dialog.quickPresets": Record<string, never>;
   "scheduled.dialog.saving": Record<string, never>;
