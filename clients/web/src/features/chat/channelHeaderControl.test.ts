@@ -70,11 +70,18 @@ describe("channelHeaderControlClass", () => {
     expect(t).not.toContain("border-line-strong");
   });
 
-  it("reserves a named three-digit width for count buttons only on wide headers (#6644)", () => {
+  it("reserves a named three-digit width on wide headers and collapses count buttons to icon size on narrow headers (#6644)", () => {
     const tokensCss = readFileSync(new URL("../../design/tokens.css", import.meta.url), "utf8");
     expect(tokensCss).toMatch(/--spacing-header-count:\s*\d+px;/);
-    expect(tokensCss).toMatch(
-      /@utility channel-head-count-button\s*\{\s*@container channel-head \(inline-size >= 29rem\)\s*\{\s*min-inline-size:\s*var\(--spacing-header-count\);\s*\}\s*\}/
+    const start = tokensCss.indexOf("@utility channel-head-count-button {");
+    expect(start).toBeGreaterThan(-1);
+    const end = tokensCss.indexOf("\n}", start);
+    const utility = tokensCss.slice(start, end);
+    expect(utility).toMatch(
+      /@container channel-head \(inline-size >= 29rem\)\s*\{\s*min-inline-size:\s*var\(--spacing-header-count\);\s*\}/
+    );
+    expect(utility).toMatch(
+      /@container channel-head \(inline-size < 29rem\)[\s\S]*inline-size:\s*var\(--spacing-icon-button\);[\s\S]*padding-inline:\s*0;[\s\S]*gap:\s*0;[\s\S]*&\s*\[data-numeric\]\s*\{\s*display:\s*none;\s*\}/
     );
     const pinSource = readFileSync(new URL("../timeline/PinListMenu.tsx", import.meta.url), "utf8");
     const memberSource = readFileSync(

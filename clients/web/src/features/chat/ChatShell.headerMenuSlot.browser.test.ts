@@ -22,8 +22,10 @@ import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestK
 //   5. 허들 꺼짐 (`/` · `/c/:id`): 허들 미구성(503) 서버에서 허들 슬롯/로딩을 처음부터 잡지 않아 이동 <= 0.5px.
 //   6. 빈 방(`/`): 방이 하나도 없을 때도 예약 슬롯 0개로 이동 <= 0.5px.
 //   7. 세 자리 숫자(`128명 · 고정 100개`): 세 자리까지 폭이 0 → 한 자리 → 두 자리 → 세 자리와 같다(<= 0.5px).
-//   8. 좁은 폭(390 · 320): 예약 폭이 제목 칸을 더 누르지 않고(고정 0개 단추 34px 유지), 320폭 확인 창은
-//      화면 가장자리에서 좌우 여백(>= 15px)을 지킨다.
+//   8. 좁은 머리(390 · 320 · 사이드바가 열린 720, `channel-head < 29rem`): 채널 · 1:1 DM · 그룹 DM에서
+//      숫자 응답을 늦췄다 풀어도 터미널 · 고정 · 멤버 · 허들 · ⋮의 왼쪽 가장자리 이동 <= 0.5px,
+//      고정 · 멤버 단추 폭이 다른 아이콘 단추(34px)와 같고 숫자는 화면에 그리지 않으며 낭독 이름에 수가 남는다.
+//      320폭 확인 창은 화면 가장자리에서 좌우 여백(>= 15px)을 지킨다.
 // =============================================================================
 
 const WS = "00000000-0000-7000-8000-000000000001";
@@ -1097,72 +1099,272 @@ describe.skipIf(ENGINES.length === 0)(
       console.info(`[#6644 머리 단추 프레임 이동 실측]\n${summary.join("\n")}`);
     }, 240_000);
 
-    it("좁은 폭(390 · 320)에서 예약 폭 때문에 제목 칸이 더 눌리지 않고, 320폭 확인 창이 화면 가장자리에 붙지 않는다 (#6644)", async () => {
+    it("좁은 머리(390 · 320 · 사이드바 열린 720)에서도 채널 · DM · 그룹 DM 이동 0.5px 이하, 고정 · 멤버 단추 34px 아이콘만 + 낭독 수 유지, 320 확인 창 여백을 지킨다 (#6644)", async () => {
       const lines: string[] = [];
+      const scenarios: Array<{
+        kind: "channel" | "dm" | "group-dm";
+        label: string;
+        fixture: FixtureState;
+      }> = [
+        {
+          kind: "channel",
+          label: "채널",
+          fixture: {
+            channels: [PUBLIC_CHANNEL, DM_ONE_TO_ONE],
+            rosterCount: 13,
+            pinCount: 2,
+            huddleEnabled: true,
+          },
+        },
+        {
+          kind: "dm",
+          label: "1:1 DM",
+          fixture: {
+            channels: [DM_ONE_TO_ONE],
+            rosterCount: 2,
+            pinCount: 2,
+            huddleEnabled: true,
+          },
+        },
+        {
+          kind: "group-dm",
+          label: "그룹 DM",
+          fixture: {
+            channels: [DM_GROUP],
+            rosterCount: 3,
+            pinCount: 2,
+            huddleEnabled: true,
+          },
+        },
+      ];
+
       for (const rig of rigs) {
-        for (const width of [390, 320]) {
-          const { context, gates } = await setupContext(
-            rig,
-            {
-              channels: [PUBLIC_CHANNEL],
-              rosterCount: 5,
-              pinCount: 0,
-              huddleEnabled: true,
-            },
-            { width, height: 800 }
-          );
+        for (const scenario of scenarios) {
+          const { context, gates } = await setupContext(rig, scenario.fixture);
           try {
-            const page = await preparePage(context);
+            // 1회 진입해 세션과 이 방 종류의 기기 기억을 세운다.
+            const seedPage = await preparePage(context);
             try {
-              await signIn(page);
-              await page.getByTestId("channel-title-menu").waitFor({ state: "visible" });
-              await page.locator('[data-testid="channel-member-count"][data-roster-status="ready"]').waitFor({
-                state: "visible",
-              });
-              await waitFrames(page, 4);
-
-              const measured = await page.evaluate(() => {
-                const pin = document.querySelector('[data-testid="open-pin-list"]')!.getBoundingClientRect();
-                const members = document.querySelector('[data-testid="channel-member-count"]')!.getBoundingClientRect();
-                const title = document.querySelector(".channel-head-body")!.getBoundingClientRect();
-                return {
-                  pinWidth: Math.round(pin.width * 100) / 100,
-                  membersWidth: Math.round(members.width * 100) / 100,
-                  titleWidth: Math.round(title.width * 100) / 100,
-                };
-              });
-              // 좁은 머리(< 29rem)에서는 세 자리 예약 폭(66px)이 걸리지 않아 고정 0개 단추가 34px 그대로이고 제목이 더 눌리지 않는다.
-              expect(
-                measured.pinWidth,
-                `${rig.engine} ${width}폭 고정 0개 단추 폭 (예약 미적용 34px)`
-              ).toBeLessThanOrEqual(35);
-              expect(
-                measured.membersWidth,
-                `${rig.engine} ${width}폭 멤버 5명 단추 폭 (세 자리 예약 미적용)`
-              ).toBeLessThan(58);
-              lines.push(
-                `${rig.engine} ${width}px: title=${measured.titleWidth}px, pin=${measured.pinWidth}px, members=${measured.membersWidth}px`
-              );
-
-              if (width === 320) {
-                // 320폭에서 확인 창(role="alertdialog")이 좌우 16px 여백을 지켜 모서리가 잘리지 않는다.
-                await page.getByTestId("channel-title-menu").click();
-                await page.getByTestId("channel-leave").waitFor({ state: "visible" });
-                await page.getByTestId("channel-leave").click();
-                await page.getByTestId("channel-leave-confirm").waitFor({ state: "visible" });
-                const dialogBox = await page.getByTestId("channel-leave-confirm").boundingBox();
-                expect(dialogBox).not.toBeNull();
-                expect(dialogBox!.x, `${rig.engine} 320폭 확인 창 왼쪽 여백`).toBeGreaterThanOrEqual(15);
-                expect(
-                  320 - (dialogBox!.x + dialogBox!.width),
-                  `${rig.engine} 320폭 확인 창 오른쪽 여백`
-                ).toBeGreaterThanOrEqual(15);
-                lines.push(
-                  `${rig.engine} 320px confirm-dialog: x=${Math.round(dialogBox!.x)}px, w=${Math.round(dialogBox!.width)}px`
-                );
+              await signIn(seedPage);
+              if (scenario.kind === "channel") {
+                await seedPage
+                  .locator('[data-testid="channel-member-count"][data-roster-status="ready"]')
+                  .waitFor({ state: "visible" });
+              } else {
+                await seedPage.getByTestId("open-pin-list").waitFor({ state: "visible" });
               }
+              await seedPage.getByTestId("huddle-start").waitFor({ state: "visible" });
+              await waitFrames(seedPage, 3);
             } finally {
-              await page.close();
+              await seedPage.close();
+            }
+
+            for (const width of [390, 320, 720]) {
+              const page = await preparePage(context);
+              try {
+                await page.setViewportSize({ width, height: 800 });
+                gates.channels = deferred();
+                gates.roster = deferred();
+                gates.pins = deferred();
+                gates.huddle = deferred();
+                const beforeHosts = gates.workHostsAnswered;
+
+                await page.goto(origin, { waitUntil: "domcontentloaded" });
+                await page.evaluate(() => {
+                  (window as unknown as { __headerTrack: HeaderTrackHandle }).__headerTrack.start();
+                });
+                await page.getByTestId("open-terminal-dock").waitFor({ state: "visible" });
+                await expect.poll(() => gates.workHostsAnswered).toBeGreaterThan(beforeHosts);
+                await waitFrames(page, 4);
+
+                gates.channels!.release();
+                gates.channels = null;
+                if (scenario.kind === "group-dm") {
+                  await page.getByTestId("open-pin-list").waitFor({ state: "visible" });
+                } else {
+                  await page.getByTestId("channel-title-menu").waitFor({ state: "visible" });
+                }
+                await waitFrames(page, 3);
+
+                gates.pins!.release();
+                gates.pins = null;
+                await page.locator('[data-testid="open-pin-list"][data-pin-count="2"]').waitFor({
+                  state: "visible",
+                });
+                await waitFrames(page, 3);
+
+                gates.roster!.release();
+                gates.roster = null;
+                if (scenario.kind === "channel") {
+                  await page
+                    .locator('[data-testid="channel-member-count"][data-roster-status="ready"]')
+                    .waitFor({ state: "visible" });
+                }
+                await waitFrames(page, 3);
+
+                gates.huddle!.release();
+                gates.huddle = null;
+                await page.getByTestId("huddle-start").waitFor({ state: "visible" });
+                await waitFrames(page, 6);
+
+                const frames = await page.evaluate(() =>
+                  (window as unknown as { __headerTrack: HeaderTrackHandle }).__headerTrack.stop()
+                );
+
+                const expectedTracks: Record<string, TrackStat> = {
+                  terminal: measureTrack(frames, ["open-terminal-dock"]),
+                  pin: measureTrack(frames, ["open-pin-list-slot", "open-pin-list"]),
+                  huddle: measureTrack(frames, ["huddle-control-slot", "huddle-loading", "huddle-start"]),
+                };
+                if (scenario.kind === "channel") {
+                  expectedTracks.members = measureTrack(frames, [
+                    "channel-member-count-slot",
+                    "channel-member-count",
+                  ]);
+                } else {
+                  expect(
+                    measureTrack(frames, ["channel-member-count-slot", "channel-member-count"]).count,
+                    `${rig.engine} ${width}px ${scenario.label} 멤버 슬롯 0프레임`
+                  ).toBe(0);
+                }
+                if (scenario.kind !== "group-dm") {
+                  expectedTracks.menu = measureTrack(frames, ["channel-title-menu-slot", "channel-title-menu"]);
+                } else {
+                  expect(
+                    measureTrack(frames, ["channel-title-menu-slot", "channel-title-menu"]).count,
+                    `${rig.engine} ${width}px ${scenario.label} ⋮ 슬롯 0프레임`
+                  ).toBe(0);
+                }
+
+                for (const [name, stat] of Object.entries(expectedTracks)) {
+                  expect(stat.count, `${rig.engine} ${width}px ${scenario.label} ${name} 프레임`).toBeGreaterThanOrEqual(
+                    8
+                  );
+                  expect(
+                    stat.shift,
+                    `${rig.engine} ${width}px ${scenario.label} ${name} x 이동: ${stat.first}→${stat.last} (Δ${stat.shift}px)`
+                  ).toBeLessThanOrEqual(MAX_SHIFT_PX);
+                }
+                expect(
+                  expectedTracks.pin!.widthShift,
+                  `${rig.engine} ${width}px ${scenario.label} 고정 단추 폭 변화`
+                ).toBeLessThanOrEqual(MAX_SHIFT_PX);
+                if (expectedTracks.members) {
+                  expect(
+                    expectedTracks.members.widthShift,
+                    `${rig.engine} ${width}px ${scenario.label} 멤버 단추 폭 변화`
+                  ).toBeLessThanOrEqual(MAX_SHIFT_PX);
+                }
+
+                const measured = await page.evaluate(() => {
+                  const round = (n: number) => Math.round(n * 100) / 100;
+                  const header = document.querySelector('[data-testid="channel-header"]')!.getBoundingClientRect();
+                  const title = document.querySelector(".channel-head-body")!.getBoundingClientRect();
+                  const terminal = document.querySelector('[data-testid="open-terminal-dock"]')!.getBoundingClientRect();
+                  const pinEl = document.querySelector<HTMLElement>('[data-testid="open-pin-list"]')!;
+                  const pinRect = pinEl.getBoundingClientRect();
+                  const pinNum = pinEl.querySelector<HTMLElement>("[data-numeric]");
+                  const membersEl = document.querySelector<HTMLElement>('[data-testid="channel-member-count"]');
+                  const membersRect = membersEl?.getBoundingClientRect() ?? null;
+                  const membersNum = membersEl?.querySelector<HTMLElement>("[data-numeric]") ?? null;
+                  return {
+                    headerLeft: round(header.left),
+                    headerWidth: round(header.width),
+                    titleWidth: round(title.width),
+                    terminalWidth: round(terminal.width),
+                    pinWidth: round(pinRect.width),
+                    pinAriaLabel: pinEl.getAttribute("aria-label") ?? "",
+                    pinNumericExists: pinNum !== null,
+                    pinNumericDisplay: pinNum ? getComputedStyle(pinNum).display : null,
+                    pinNumericRects: pinNum ? pinNum.getClientRects().length : 0,
+                    membersWidth: membersRect ? round(membersRect.width) : null,
+                    membersAriaLabel: membersEl?.getAttribute("aria-label") ?? null,
+                    membersNumericExists: membersNum !== null,
+                    membersNumericDisplay: membersNum ? getComputedStyle(membersNum).display : null,
+                    membersNumericRects: membersNum ? membersNum.getClientRects().length : 0,
+                  };
+                });
+
+                // 좁은 머리(29rem = 464px 미만)인지 못 박는다. 720에서는 사이드바가 열려 머리 폭이 464px 미만이다.
+                expect(measured.headerWidth, `${rig.engine} ${width}px 머리 컨테이너 폭 < 29rem`).toBeLessThan(464);
+                if (width === 720) {
+                  expect(measured.headerLeft, `${rig.engine} 720px 사이드바 열림`).toBeGreaterThanOrEqual(200);
+                }
+                // 좁은 머리에서는 고정 · 멤버 단추가 다른 아이콘 단추(34px 정사각)와 같은 폭이고 숫자를 그리지 않는다.
+                expect(
+                  Math.abs(measured.pinWidth - measured.terminalWidth),
+                  `${rig.engine} ${width}px ${scenario.label} 고정 단추 폭(${measured.pinWidth}) == 아이콘 단추(${measured.terminalWidth})`
+                ).toBeLessThanOrEqual(MAX_SHIFT_PX);
+                expect(measured.pinNumericExists, `${rig.engine} ${width}px ${scenario.label} 고정 숫자 노드`).toBe(
+                  true
+                );
+                expect(
+                  measured.pinNumericDisplay,
+                  `${rig.engine} ${width}px ${scenario.label} 좁은 머리 고정 숫자 미표시`
+                ).toBe("none");
+                expect(
+                  measured.pinNumericRects,
+                  `${rig.engine} ${width}px ${scenario.label} 좁은 머리 고정 숫자 상자 0`
+                ).toBe(0);
+                expect(
+                  measured.pinAriaLabel,
+                  `${rig.engine} ${width}px ${scenario.label} 고정 낭독 이름에 수(2) 포함`
+                ).toContain("2");
+
+                if (scenario.kind === "channel") {
+                  expect(
+                    Math.abs(measured.membersWidth! - measured.terminalWidth),
+                    `${rig.engine} ${width}px ${scenario.label} 멤버 단추 폭(${measured.membersWidth}) == 아이콘 단추(${measured.terminalWidth})`
+                  ).toBeLessThanOrEqual(MAX_SHIFT_PX);
+                  expect(
+                    measured.membersNumericExists,
+                    `${rig.engine} ${width}px ${scenario.label} 멤버 숫자 노드`
+                  ).toBe(true);
+                  expect(
+                    measured.membersNumericDisplay,
+                    `${rig.engine} ${width}px ${scenario.label} 좁은 머리 멤버 숫자 미표시`
+                  ).toBe("none");
+                  expect(
+                    measured.membersNumericRects,
+                    `${rig.engine} ${width}px ${scenario.label} 좁은 머리 멤버 숫자 상자 0`
+                  ).toBe(0);
+                  expect(
+                    measured.membersAriaLabel,
+                    `${rig.engine} ${width}px ${scenario.label} 멤버 낭독 이름에 수(13) 포함`
+                  ).toContain("13");
+                }
+
+                lines.push(
+                  `${rig.engine} ${width}px [${scenario.label}]: head=${measured.headerWidth}px, title=${measured.titleWidth}px, term=${measured.terminalWidth}px(Δ${expectedTracks.terminal!.shift}px), pin=${measured.pinWidth}px(Δ${expectedTracks.pin!.shift}px)${
+                    expectedTracks.members
+                      ? `, members=${measured.membersWidth}px(Δ${expectedTracks.members.shift}px)`
+                      : ""
+                  }, huddle Δ${expectedTracks.huddle!.shift}px${
+                    expectedTracks.menu ? `, ⋮ Δ${expectedTracks.menu.shift}px` : ""
+                  }`
+                );
+
+                if (scenario.kind === "channel" && width === 320) {
+                  // 320폭에서 확인 창(role="alertdialog")이 좌우 16px 여백을 지켜 모서리가 잘리지 않는다.
+                  await page.getByTestId("channel-title-menu").click();
+                  await page.getByTestId("channel-leave").waitFor({ state: "visible" });
+                  await page.getByTestId("channel-leave").click();
+                  await page.getByTestId("channel-leave-confirm").waitFor({ state: "visible" });
+                  const dialogBox = await page.getByTestId("channel-leave-confirm").boundingBox();
+                  expect(dialogBox).not.toBeNull();
+                  expect(dialogBox!.x, `${rig.engine} 320폭 확인 창 왼쪽 여백`).toBeGreaterThanOrEqual(15);
+                  expect(
+                    320 - (dialogBox!.x + dialogBox!.width),
+                    `${rig.engine} 320폭 확인 창 오른쪽 여백`
+                  ).toBeGreaterThanOrEqual(15);
+                  lines.push(
+                    `${rig.engine} 320px confirm-dialog: x=${Math.round(dialogBox!.x)}px, w=${Math.round(dialogBox!.width)}px`
+                  );
+                }
+              } finally {
+                releaseAll(gates);
+                await page.close();
+              }
             }
           } finally {
             releaseAll(gates);
@@ -1170,7 +1372,7 @@ describe.skipIf(ENGINES.length === 0)(
           }
         }
       }
-      console.info(`[#6644 좁은 폭 실측]\n${lines.join("\n")}`);
-    }, 180_000);
+      console.info(`[#6644 좁은 머리 실측]\n${lines.join("\n")}`);
+    }, 240_000);
   }
 );

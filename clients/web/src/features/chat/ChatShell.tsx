@@ -209,7 +209,7 @@ function HeaderIconSlot({ testId }: { testId: string }) {
   );
 }
 
-/** 채널 목록이 오기 전 고정 글 단추(넓은 창 세 자리 예약 · 좁은 창 34px)의 자리를 미리 잡는다(#6644). */
+/** 채널 목록이 오기 전 고정 글 단추(넓은 머리 세 자리 예약 · 좁은 머리 34px 아이콘만)의 자리를 미리 잡는다(#6644). */
 function HeaderPinSlot() {
   return (
     <span
@@ -220,7 +220,7 @@ function HeaderPinSlot() {
   );
 }
 
-/** 채널 목록이 오기 전 멤버 수 단추(넓은 창 세 자리 예약 · 좁은 창 아이콘+한 자리)의 폭을 미리 잡는다(#5913 · #6644). */
+/** 채널 목록이 오기 전 멤버 수 단추(넓은 머리 세 자리 예약 · 좁은 머리 34px 아이콘만)의 폭을 미리 잡는다(#5913 · #6644). */
 function HeaderMemberCountSlot() {
   return (
     <span
@@ -1254,6 +1254,7 @@ export function ChatShell() {
   // `ChatShell` 을 마운트하므로, `channelId !== null && channel === null && isLoading` 분기는 두지 않는다.
   const reservingIndexHeader =
     stressCount === 0 && channelId === null && channelsQuery.isLoading;
+  // 첫 방문처럼 방 종류 기억이 없으면 단추 수가 가장 많은 channel을 가정한다(가장 큰 자리를 잡는 안전한 쪽, #6644).
   const reservedRoomKind: HeaderReserveRoomKind =
     readHeaderRoomKindHint(workspaceId) ?? "channel";
   const reservedHuddleAvailable =
