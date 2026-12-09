@@ -330,6 +330,12 @@ oort_doctor_check_env() {
     if [ "$key" = "GITHUB_APP_MASTER_KEY" ]; then
       continue
     fi
+    # ADR-0146 / ADR-0228 D4 / #6552: generated on new installs and backfilled
+    # by `--ensure-managed-keys`; existing env files without it still boot while
+    # new-envelope write and signed controls stay off.
+    if [ "$key" = "MOMO_INSTANCE_ID" ]; then
+      continue
+    fi
     if ! oort_doctor_has "$key"; then
       missing="${missing} ${key}"
     fi

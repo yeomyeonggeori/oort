@@ -14,6 +14,7 @@ mod common;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use common::{serve_state, DEFAULT_REALTIME_URL, TEST_JWT_SECRET, TEST_PASSWORD};
@@ -60,6 +61,12 @@ struct Fixture {
 }
 
 async fn clear_model_vault_tables(su: &PgPool) {
+    // Ensure `momo_worker` can read `provider_link` even if an earlier test
+    // panicked while exercising the first-read DB error window (#6552).
+    sqlx::query("GRANT SELECT ON TABLE provider_link TO momo_worker")
+        .execute(su)
+        .await
+        .expect("restore momo_worker SELECT on provider_link");
     sqlx::query(
         "UPDATE outbox SET status = 'done', processed_at = now() \
           WHERE kind = 'agent_job' AND status IN ('pending', 'processing')",
@@ -1789,6 +1796,47 @@ async fn worker_without_master_key_closes_on_non_legacy_row_and_keeps_legacy_env
     );
     assert_eq!(t_legacy.endpoint.bearer, env_provider.bearer);
 
+    // #6552 Acceptance #4: positive-control real turn on confirmed unmigrated
+    // legacy v1 row without master key MUST invoke the env provider once and
+    // settle `agent_run.status = 'succeeded'`. Use a fresh cold worker so the
+    // turn itself performs the first DB read too.
+    let provider_legacy_turn = Arc::new(MockChatProvider::echo());
+    let worker_legacy_turn = build_worker_with_provider(
+        worker_pool.clone(),
+        Arc::clone(&provider_legacy_turn),
+        None,
+        vault_cfg.clone(),
+        env_provider.clone(),
+    );
+    let legacy_run_id = enqueue_agent_mention(
+        &su,
+        &fx,
+        fx.default_ai_agent,
+        "hermes-agent",
+        Some("instance_default"),
+    )
+    .await;
+    let legacy_stats = drain_worker_jobs(&worker_legacy_turn).await;
+    assert_eq!(
+        legacy_stats.answered, 1,
+        "unmigrated legacy v1 row without master key must answer via env provider"
+    );
+    let legacy_calls = provider_legacy_turn.calls();
+    assert_eq!(
+        legacy_calls.len(),
+        1,
+        "unmigrated legacy v1 row + real turn must call env provider exactly once: {legacy_calls:?}"
+    );
+    assert_eq!(legacy_calls[0].base_url, env_provider.base_url);
+    assert_eq!(legacy_calls[0].bearer, env_provider.bearer);
+    let legacy_run_status: String =
+        sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id = $1")
+            .bind(legacy_run_id)
+            .fetch_one(&su)
+            .await
+            .expect("legacy positive turn agent_run status");
+    assert_eq!(legacy_run_status, "succeeded");
+
     // (3) Negative controls: v2 row, unknown format 99, and format-1 corrupt leading byte
     //     MUST all close (`VAULT_CLOSED_SOURCE`) with 0 env fallback and 0 model calls.
     let cred_id = Uuid::new_v4();
@@ -2389,6 +2437,300 @@ async fn pin_and_default_ai_chain_hops_open_valid_v2_and_close_on_v2_errors() {
             case.label
         );
     }
+
+    clear_model_vault_tables(&su).await;
+}
+
+/// #6552 Acceptance #1: when `provider_link` cannot be read from Postgres on
+/// the worker's first (cold) read, the worker MUST fail closed
+/// (`VAULT_CLOSED_SOURCE`, 0 provider calls, `agent_run.status = 'failed'`)
+/// instead of falling back to the env key — identically with or without
+/// `PROVIDER_LINK_MASTER_KEY` — and recover cleanly once DB access returns.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + #6456 migration applied"]
+async fn worker_first_db_read_error_closes_without_env_fallback() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let worker_pool = momo_worker_pool().await;
+    clear_model_vault_tables(&su).await;
+    let fx = seed_turn_fixture(&su, "cold-db-err").await;
+
+    const DB_PRIMARY_URL: &str = "https://db-primary-6552.example.com/v1";
+    const DB_PRIMARY_SECRET: &str = "sk-db-primary-6552-real";
+
+    let env_provider = ProviderConfig {
+        mode: ProviderMode::ExternalHermes,
+        base_url: "https://env-6552-must-not-run.example.com/v1".to_string(),
+        bearer: "sk-env-6552-must-not-run".to_string(),
+        allow_local_loopback: false,
+    };
+    let vault_cfg = ModelVaultConfig {
+        new_envelope_write_enabled: false,
+        installation_id: Some(INSTALLATION_ID.to_string()),
+        master_key_ref: MASTER_KEY_REF.to_string(),
+        wrap_generation: 1,
+    };
+
+    let cred_id = Uuid::new_v4();
+    let mk = vault_cfg.active_master_key(MASTER_KEY).unwrap();
+    let binding = ModelVaultBinding {
+        installation_id: INSTALLATION_ID.to_string(),
+        purpose: ModelCredentialPurpose::InstanceTeamPrimary,
+        credential_row_id: cred_id,
+        provider: "openai".to_string(),
+        allowed_destination: DB_PRIMARY_URL.to_string(),
+        envelope_format: MODEL_ENVELOPE_VERSION_V2,
+        body_generation: 1,
+        scope: ModelCredentialScope::Installation,
+    };
+    let v2_env = seal_v2(DB_PRIMARY_SECRET, &binding, &mk).unwrap();
+    {
+        let mut conn = worker_pool.acquire().await.expect("worker conn");
+        upsert_link_envelope(
+            &mut conn,
+            &NewProviderLinkEnvelope {
+                credential_id: cred_id,
+                base_url: DB_PRIMARY_URL,
+                mode: "external-hermes",
+                provider_format: "openai",
+                envelope: &v2_env,
+                updated_by: fx.human,
+            },
+        )
+        .await
+        .expect("seed valid v2 primary");
+    }
+
+    // Revoke SELECT on `provider_link` only so every other turn table
+    // (`outbox`, `agent`, `agent_run`, `agent_provider_pin`) works while
+    // `read_link(&mut conn)` inside `resolve_transport()` hits a real PG 42501 error.
+    sqlx::query("REVOKE SELECT ON TABLE provider_link FROM momo_worker")
+        .execute(&su)
+        .await
+        .expect("revoke SELECT on provider_link");
+
+    let provider_with_mk = Arc::new(MockChatProvider::echo());
+    let worker_with_mk = build_worker_with_provider(
+        worker_pool.clone(),
+        Arc::clone(&provider_with_mk),
+        Some(MASTER_KEY),
+        vault_cfg.clone(),
+        env_provider.clone(),
+    );
+    let provider_without_mk = Arc::new(MockChatProvider::echo());
+    let worker_without_mk = build_worker_with_provider(
+        worker_pool.clone(),
+        Arc::clone(&provider_without_mk),
+        None,
+        vault_cfg.clone(),
+        env_provider.clone(),
+    );
+
+    let run_with_mk = enqueue_agent_mention(
+        &su,
+        &fx,
+        fx.default_ai_agent,
+        "hermes-agent",
+        Some("instance_default"),
+    )
+    .await;
+    let _ = drain_worker_jobs(&worker_with_mk).await;
+    let t_with_mk = worker_with_mk.resolve_transport().await;
+
+    let run_without_mk = enqueue_agent_mention(
+        &su,
+        &fx,
+        fx.default_ai_agent,
+        "hermes-agent",
+        Some("instance_default"),
+    )
+    .await;
+    let _ = drain_worker_jobs(&worker_without_mk).await;
+    let t_without_mk = worker_without_mk.resolve_transport().await;
+
+    // Restore privileges immediately BEFORE assertions so a failure can never
+    // leave `momo_worker` without SELECT on `provider_link`.
+    sqlx::query("GRANT SELECT ON TABLE provider_link TO momo_worker")
+        .execute(&su)
+        .await
+        .expect("restore SELECT on provider_link");
+
+    for (label, transport, provider, run_id) in [
+        ("with_master_key", t_with_mk, &provider_with_mk, run_with_mk),
+        (
+            "without_master_key",
+            t_without_mk,
+            &provider_without_mk,
+            run_without_mk,
+        ),
+    ] {
+        assert_eq!(
+            transport.endpoint.source, VAULT_CLOSED_SOURCE,
+            "{label}: first DB read error must close instead of using env"
+        );
+        assert!(transport.endpoint.bearer.is_empty(), "{label}");
+        assert!(
+            provider.calls().is_empty(),
+            "{label}: provider must be called 0 times when first DB read fails: {:?}",
+            provider.calls()
+        );
+        let status: String = sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id = $1")
+            .bind(run_id)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+        assert_eq!(status, "failed", "{label}: run must settle failed");
+    }
+
+    // Positive recovery control: after SELECT returns, the SAME worker (whose
+    // cache remained empty on cold DB error) opens the v2 row and answers once.
+    let recovery_run = enqueue_agent_mention(
+        &su,
+        &fx,
+        fx.default_ai_agent,
+        "hermes-agent",
+        Some("instance_default"),
+    )
+    .await;
+    let recovery_stats = drain_worker_jobs(&worker_with_mk).await;
+    assert_eq!(recovery_stats.answered, 1);
+    let recovery_calls = provider_with_mk.calls();
+    assert_eq!(recovery_calls.len(), 1);
+    assert_eq!(recovery_calls[0].base_url, DB_PRIMARY_URL);
+    assert_eq!(recovery_calls[0].bearer, DB_PRIMARY_SECRET);
+    let recovery_status: String =
+        sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id = $1")
+            .bind(recovery_run)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    assert_eq!(recovery_status, "succeeded");
+
+    clear_model_vault_tables(&su).await;
+}
+
+/// #6552 Acceptance #3: cached open and closed `provider_link` decisions expire
+/// after `max_decision_age` and force a fresh evaluation even when `updated_at`
+/// in Postgres is unchanged.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + #6456 migration applied"]
+async fn worker_link_cache_decision_expires_with_unchanged_updated_at() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let worker_pool = momo_worker_pool().await;
+    clear_model_vault_tables(&su).await;
+    let fx = seed_turn_fixture(&su, "cache-ttl").await;
+
+    const CACHE_URL: &str = "https://cache-6552.example.com/v1";
+    const CACHE_SECRET: &str = "sk-cache-6552-valid";
+
+    let env_provider = ProviderConfig {
+        mode: ProviderMode::ExternalHermes,
+        base_url: "https://env-cache-6552.example.com/v1".to_string(),
+        bearer: "sk-env-cache-6552".to_string(),
+        allow_local_loopback: false,
+    };
+    let vault_cfg = ModelVaultConfig {
+        new_envelope_write_enabled: false,
+        installation_id: Some(INSTALLATION_ID.to_string()),
+        master_key_ref: MASTER_KEY_REF.to_string(),
+        wrap_generation: 1,
+    };
+
+    let cred_id = Uuid::new_v4();
+    let mk = vault_cfg.active_master_key(MASTER_KEY).unwrap();
+    let binding = ModelVaultBinding {
+        installation_id: INSTALLATION_ID.to_string(),
+        purpose: ModelCredentialPurpose::InstanceTeamPrimary,
+        credential_row_id: cred_id,
+        provider: "openai".to_string(),
+        allowed_destination: CACHE_URL.to_string(),
+        envelope_format: MODEL_ENVELOPE_VERSION_V2,
+        body_generation: 1,
+        scope: ModelCredentialScope::Installation,
+    };
+    let valid_v2 = seal_v2(CACHE_SECRET, &binding, &mk).unwrap();
+    let mut tampered_bytes = valid_v2.bytes.clone();
+    let last = tampered_bytes.len() - 1;
+    tampered_bytes[last] ^= 0x01;
+
+    let initial_updated_at_ms = {
+        let mut conn = worker_pool.acquire().await.expect("worker conn");
+        upsert_link_envelope(
+            &mut conn,
+            &NewProviderLinkEnvelope {
+                credential_id: cred_id,
+                base_url: CACHE_URL,
+                mode: "external-hermes",
+                provider_format: "openai",
+                envelope: &valid_v2,
+                updated_by: fx.human,
+            },
+        )
+        .await
+        .expect("seed valid v2 primary")
+        .updated_at_ms
+    };
+
+    let worker = build_worker_with_provider(
+        worker_pool.clone(),
+        Arc::new(MockChatProvider::echo()),
+        Some(MASTER_KEY),
+        vault_cfg,
+        env_provider,
+    )
+    .with_link_cache_timings(Duration::from_millis(25), Duration::from_millis(80));
+
+    // (1) Open decision cached.
+    let open = worker.resolve_transport().await;
+    assert_eq!(open.endpoint.source, ProviderSource::Database.as_str());
+    assert_eq!(open.endpoint.bearer, CACHE_SECRET);
+
+    // (2) Corrupt `sealed_envelope` in-place while keeping `updated_at` identical.
+    sqlx::query("UPDATE provider_link SET sealed_envelope = $1 WHERE id = true")
+        .bind(&tampered_bytes)
+        .execute(&su)
+        .await
+        .expect("tamper sealed_envelope without changing updated_at");
+    let ts_after_tamper: i64 = sqlx::query_scalar(
+        "SELECT floor(extract(epoch from updated_at) * 1000)::bigint FROM provider_link WHERE id = true",
+    )
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(ts_after_tamper, initial_updated_at_ms);
+
+    // After max_decision_age (80 ms), worker MUST re-evaluate and close despite identical updated_at.
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let closed = worker.resolve_transport().await;
+    assert_eq!(
+        closed.endpoint.source, VAULT_CLOSED_SOURCE,
+        "expired open decision must re-evaluate and close even with identical updated_at"
+    );
+    assert!(closed.endpoint.bearer.is_empty());
+
+    // (3) Repair `sealed_envelope` in-place while keeping `updated_at` identical.
+    sqlx::query("UPDATE provider_link SET sealed_envelope = $1 WHERE id = true")
+        .bind(&valid_v2.bytes)
+        .execute(&su)
+        .await
+        .expect("repair sealed_envelope without changing updated_at");
+
+    // Immediately within TTL (< 25 ms): closed decision is still served from cache.
+    let still_closed = worker.resolve_transport().await;
+    assert_eq!(still_closed.endpoint.source, VAULT_CLOSED_SOURCE);
+
+    // After max_decision_age (80 ms): worker MUST re-evaluate closed decision and re-open.
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let reopened = worker.resolve_transport().await;
+    assert_eq!(
+        reopened.endpoint.source,
+        ProviderSource::Database.as_str(),
+        "expired closed decision must re-evaluate and open even with identical updated_at"
+    );
+    assert_eq!(reopened.endpoint.bearer, CACHE_SECRET);
 
     clear_model_vault_tables(&su).await;
 }
