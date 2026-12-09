@@ -211,14 +211,26 @@ describe("채널 멤버 내보내기 확인 단계의 빈 자리 (#5913 M1)", ()
                 const panel = document.querySelector('[data-testid="channel-member-panel"]')!.getBoundingClientRect();
                 const stage = document.querySelector('[data-testid="channel-member-remove-stage"]')!.getBoundingClientRect();
                 const confirm = document.querySelector('[data-testid="channel-member-remove-stage-confirm"]')!.getBoundingClientRect();
+                // 그리는 차례: 흐려진 목록(opacity < 1)은 제 겹침 맥락을 만들어 흐름 위에 그려지므로, 단계가 그 위에
+                // 서는지 누름 판정으로 잰다. 목록의 누름 막이(inert · pointer-events-none)를 걷어야 그리는 차례가 드러난다.
+                const stageEl = document.querySelector('[data-testid="channel-member-remove-stage"]')!;
+                for (const el of Array.from(document.querySelectorAll("[inert]"))) el.removeAttribute("inert");
+                for (const el of Array.from(document.querySelectorAll(".pointer-events-none"))) {
+                  el.classList.remove("pointer-events-none");
+                }
+                const hit = document.elementFromPoint(stage.left + stage.width / 2, stage.top + stage.height / 2);
                 return {
                   panelHeight: Math.round(panel.height * 100) / 100,
                   stageHeight: Math.round(stage.height * 100) / 100,
                   belowButton: Math.round((stage.bottom - confirm.bottom) * 100) / 100,
+                  stageOnTop: hit !== null && stageEl.contains(hit),
                 };
               });
               if (Math.abs(measured.panelHeight - listHeight) > 0.5) {
                 problems.push(`${engine} ${width}: 패널 높이 ${listHeight} → ${measured.panelHeight}`);
+              }
+              if (!measured.stageOnTop) {
+                problems.push(`${engine} ${width}: 확인 단계가 흐려진 목록 아래에 그려짐`);
               }
               if (measured.belowButton > 20) {
                 problems.push(`${engine} ${width}: 단추 아래 빈 자리 ${measured.belowButton}px (> 20px)`);

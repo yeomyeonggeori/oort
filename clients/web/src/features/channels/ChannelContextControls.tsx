@@ -890,7 +890,7 @@ function ChannelMemberPanelFrame({
       {removing !== null ? (
         <ConfirmStage
           testId="channel-member-remove-stage"
-          className="col-start-1 row-start-1 z-10 max-h-full self-start border-b border-line bg-surface-raised shadow-sm"
+          className="relative col-start-1 row-start-1 max-h-full self-start border-b border-line bg-surface-raised shadow-sm"
           tone="destructive"
           subject={
             <div className="flex min-w-0 items-center gap-2" data-testid="channel-member-remove-subject">
