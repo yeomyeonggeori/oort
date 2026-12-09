@@ -13,9 +13,16 @@
 // - 순수 모듈이다: 플랫폼/UI/문구 문자열 없이 값과 판정만 둔다(문구는 i18n 사전 키).
 // =============================================================================
 
-import { normalizeBubble, type BubbleChoice } from "./appearance";
+import { normalizeBubble, type BubbleChoice, type SignalChoice } from "./appearance";
 import { contrast, fromOklch, normalizeHex, oklabDistance, parseHex, toOklch } from "./color";
-import { NON_TEXT_MIN_CONTRAST, TEXT_MIN_CONTRAST } from "./themes";
+import { SIGNAL_PRESET_IDS, resolvePreset, resolveSignal } from "./signal";
+import {
+  MODES,
+  NON_TEXT_MIN_CONTRAST,
+  TEXT_MIN_CONTRAST,
+  THEME_IDS,
+  THEMES,
+} from "./themes";
 
 /** 말풍선 글자 대비 하한 — 본문 AA(4.5:1, ADR-0186 v10 C10-18). */
 export const BUBBLE_TEXT_MIN_CONTRAST = TEXT_MIN_CONTRAST;
@@ -75,35 +82,165 @@ export const BUBBLE_OTHER_TOKEN_IDS = ["agent", "ok", "warn", "signal"] as const
 export type BubbleOtherTokenId = (typeof BUBBLE_OTHER_TOKEN_IDS)[number];
 export type BubbleOtherTokenColors = Readonly<Record<BubbleOtherTokenId, string>>;
 
+const OTHER_TOKEN_ROLE: Readonly<
+  Record<BubbleOtherTokenId, "agent-soft" | "ok-soft" | "warn-soft" | "signal-soft">
+> = {
+  agent: "agent-soft",
+  ok: "ok-soft",
+  warn: "warn-soft",
+  signal: "signal-soft",
+};
+
+let mineTokenIndexCache: ReadonlyMap<string, BubbleMineTokenId> | null = null;
+let otherTokenIndexCache: ReadonlyMap<string, BubbleOtherTokenId> | null = null;
+const customSignalSoftCache = new Map<string, ReadonlySet<string>>();
+
+function mineTokenIndex(): ReadonlyMap<string, BubbleMineTokenId> {
+  if (mineTokenIndexCache) return mineTokenIndexCache;
+  const map = new Map<string, BubbleMineTokenId>();
+  for (const theme of THEME_IDS) {
+    for (const mode of MODES) {
+      const c = THEMES[theme][mode].color;
+      for (const id of BUBBLE_MINE_TOKEN_IDS) {
+        const hex = normalizeHex(c[id]);
+        if (!map.has(hex)) map.set(hex, id);
+      }
+    }
+  }
+  mineTokenIndexCache = map;
+  return map;
+}
+
+function otherTokenIndex(): ReadonlyMap<string, BubbleOtherTokenId> {
+  if (otherTokenIndexCache) return otherTokenIndexCache;
+  const map = new Map<string, BubbleOtherTokenId>();
+  for (const theme of THEME_IDS) {
+    for (const mode of MODES) {
+      const c = THEMES[theme][mode].color;
+      for (const id of BUBBLE_OTHER_TOKEN_IDS) {
+        const hex = normalizeHex(c[OTHER_TOKEN_ROLE[id]]);
+        if (!map.has(hex)) map.set(hex, id);
+      }
+    }
+  }
+  for (const preset of SIGNAL_PRESET_IDS) {
+    for (const theme of THEME_IDS) {
+      for (const mode of MODES) {
+        const solved = resolvePreset(preset, theme, mode);
+        if (solved.ok) {
+          const hex = normalizeHex(solved.values["signal-soft"]);
+          if (!map.has(hex)) map.set(hex, "signal");
+        }
+      }
+    }
+  }
+  otherTokenIndexCache = map;
+  return map;
+}
+
+function customSignalSoftHexes(custom: string): ReadonlySet<string> {
+  if (!parseHex(custom)) return new Set();
+  const key = normalizeHex(custom);
+  const cached = customSignalSoftCache.get(key);
+  if (cached) return cached;
+  const set = new Set<string>();
+  for (const theme of THEME_IDS) {
+    for (const mode of MODES) {
+      const solved = resolveSignal(key, theme, mode);
+      if (solved.ok) set.add(normalizeHex(solved.values["signal-soft"]));
+    }
+  }
+  if (customSignalSoftCache.size >= 32) customSignalSoftCache.clear();
+  customSignalSoftCache.set(key, set);
+  return set;
+}
+
+export interface BubbleMineTokenMatchOptions {
+  /** 지금 팔레트의 내 말풍선 토큰 색(카탈로그·배경 보정 등 표 밖 현재 값을 먼저 대조). */
+  current?: Partial<BubbleMineTokenColors>;
+}
+
+export interface BubbleOtherTokenMatchOptions {
+  /** 지금 팔레트의 남 말풍선 옅은 면 토큰 색. */
+  current?: Partial<BubbleOtherTokenColors>;
+  /** 직접 고른 강조색이 있으면 양 모드 `signal-soft`를 함께 계산해 대조한다. */
+  signal?: SignalChoice;
+}
+
 /**
- * 저장된 내 말풍선 hex가 지금 테마·모드의 어느 토큰 색과 같은지 찾는다.
- * 일치하는 토큰이 없으면 `null`(⑥ 직접 고른 색 칸에 고름 표시가 선다).
+ * 저장된 말풍선 hex가 **어느 테마 · 모드든** 토큰 칸(내 ②~⑤ · 남 ②~⑤)의 값과 같으면
+ * 그 토큰 id를 돌려준다. 일치하는 토큰이 없으면 `null`(직접 고른 색).
+ *
+ * 1. 지금 팔레트(`current`)를 먼저 대조한다.
+ * 2. 코어 테마 표(`THEMES`)의 세 테마 × 두 모드 전 조합을 훑는다.
+ * 3. 남 말풍선 강조색 옅은 면(`signal`)은 프리셋 전 조합과 직접 고른 강조색의 두 모드 값까지 함께 계산한다.
  */
-export function matchBubbleMineToken(
+export function matchBubbleToken(
+  side: "mine",
   hex: string | undefined,
-  tokens: BubbleMineTokenColors
-): BubbleMineTokenId | null {
+  options?: BubbleMineTokenMatchOptions
+): BubbleMineTokenId | null;
+export function matchBubbleToken(
+  side: "other",
+  hex: string | undefined,
+  options?: BubbleOtherTokenMatchOptions
+): BubbleOtherTokenId | null;
+export function matchBubbleToken(
+  side: "mine" | "other",
+  hex: string | undefined,
+  options?: BubbleMineTokenMatchOptions & BubbleOtherTokenMatchOptions
+): BubbleMineTokenId | BubbleOtherTokenId | null {
   if (!hex || !parseHex(hex)) return null;
   const target = normalizeHex(hex);
-  for (const id of BUBBLE_MINE_TOKEN_IDS) {
-    if (parseHex(tokens[id]) && normalizeHex(tokens[id]) === target) return id;
+
+  if (side === "mine") {
+    const current = options?.current as Partial<BubbleMineTokenColors> | undefined;
+    if (current) {
+      for (const id of BUBBLE_MINE_TOKEN_IDS) {
+        const value = current[id];
+        if (value && parseHex(value) && normalizeHex(value) === target) return id;
+      }
+    }
+    return mineTokenIndex().get(target) ?? null;
+  }
+
+  const current = options?.current as Partial<BubbleOtherTokenColors> | undefined;
+  if (current) {
+    for (const id of BUBBLE_OTHER_TOKEN_IDS) {
+      const value = current[id];
+      if (value && parseHex(value) && normalizeHex(value) === target) return id;
+    }
+  }
+  const indexed = otherTokenIndex().get(target);
+  if (indexed) return indexed;
+
+  const signal = options?.signal;
+  if (signal && "custom" in signal && customSignalSoftHexes(signal.custom).has(target)) {
+    return "signal";
   }
   return null;
 }
 
 /**
- * 저장된 남 말풍선 hex가 지금 테마·모드의 어느 옅은 면 토큰 색과 같은지 찾는다.
+ * 저장된 내 말풍선 hex가 어느 테마 · 모드의 토큰 색과 같으면 그 토큰 id를 돌려준다.
+ * 일치하는 토큰이 없으면 `null`(⑥ 직접 고른 색 칸에 고름 표시가 선다).
+ */
+export function matchBubbleMineToken(
+  hex: string | undefined,
+  tokens?: Partial<BubbleMineTokenColors>
+): BubbleMineTokenId | null {
+  return matchBubbleToken("mine", hex, { current: tokens });
+}
+
+/**
+ * 저장된 남 말풍선 hex가 어느 테마 · 모드의 옅은 면 토큰 색과 같으면 그 토큰 id를 돌려준다.
  */
 export function matchBubbleOtherToken(
   hex: string | undefined,
-  tokens: BubbleOtherTokenColors
+  tokens?: Partial<BubbleOtherTokenColors>,
+  signal?: SignalChoice
 ): BubbleOtherTokenId | null {
-  if (!hex || !parseHex(hex)) return null;
-  const target = normalizeHex(hex);
-  for (const id of BUBBLE_OTHER_TOKEN_IDS) {
-    if (parseHex(tokens[id]) && normalizeHex(tokens[id]) === target) return id;
-  }
-  return null;
+  return matchBubbleToken("other", hex, { current: tokens, signal });
 }
 
 // ---- 대비 판정 · 명도 보정 · 거절 --------------------------------------------

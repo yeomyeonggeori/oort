@@ -18,6 +18,7 @@ import {
   isBubbleCornerRadius,
   matchBubbleMineToken,
   matchBubbleOtherToken,
+  matchBubbleToken,
   patchBubbleCorner,
   patchBubbleMine,
   patchBubbleOther,
@@ -30,6 +31,7 @@ import {
   type BubbleOtherTokenColors,
 } from "./bubble";
 import { contrast, fromOklch, oklabDistance, toOklab, toOklch } from "./color";
+import { SIGNAL_PRESET_IDS, resolvePreset, resolveSignal } from "./signal";
 import { MODES, THEME_IDS, THEMES, type Mode, type ThemeId } from "./themes";
 import { DEFAULT_APPEARANCE, changeAppearance, serializeAppearance } from "./appearance";
 
@@ -304,21 +306,88 @@ describe("bubble — 테마 토큰 색(내 ②~⑤ · 남 ②~⑤) 전수 검증
     expect(bad).toEqual([]);
   });
 
-  it("저장된 hex가 지금 테마·모드의 토큰 색과 같으면 그 칸에, 다르면 null(⑥ 직접 고른 색)로 풀린다", () => {
+  it("어느 테마 · 모드에서 저장한 토큰 hex든 다른 모드 · 테마에서도 같은 토큰 id로 풀리고, 그 밖의 hex만 null이다", () => {
+    for (const srcTheme of THEME_IDS) {
+      for (const srcMode of MODES) {
+        const src = themeBubbleContext(srcTheme, srcMode);
+        for (const dstTheme of THEME_IDS) {
+          for (const dstMode of MODES) {
+            const dst = themeBubbleContext(dstTheme, dstMode);
+            for (const id of BUBBLE_MINE_TOKEN_IDS) {
+              const savedHex = src.mineTokens[id].toUpperCase();
+              expect(matchBubbleToken("mine", savedHex, { current: dst.mineTokens })).toBe(id);
+              expect(matchBubbleMineToken(savedHex.toLowerCase(), dst.mineTokens)).toBe(id);
+            }
+            for (const id of BUBBLE_OTHER_TOKEN_IDS) {
+              const savedHex = src.otherTokens[id].toUpperCase();
+              expect(matchBubbleToken("other", savedHex, { current: dst.otherTokens })).toBe(id);
+              expect(matchBubbleOtherToken(savedHex.toLowerCase(), dst.otherTokens)).toBe(id);
+            }
+          }
+        }
+      }
+    }
+
     const light = themeBubbleContext("dawnsky", "light");
-    const dark = themeBubbleContext("dawnsky", "dark");
-
-    for (const id of BUBBLE_MINE_TOKEN_IDS) {
-      expect(matchBubbleMineToken(light.mineTokens[id].toLowerCase(), light.mineTokens)).toBe(id);
-      // 다른 모드로 옮기면 토큰 hex가 달라져 직접 고른 색(null)으로 분류된다.
-      expect(matchBubbleMineToken(light.mineTokens[id], dark.mineTokens)).toBeNull();
-    }
+    expect(matchBubbleToken("mine", "#7A4FA0", { current: light.mineTokens })).toBeNull();
     expect(matchBubbleMineToken("#7A4FA0", light.mineTokens)).toBeNull();
+    expect(matchBubbleToken("other", "#7A4FA0", { current: light.otherTokens })).toBeNull();
+    expect(matchBubbleOtherToken("#7A4FA0", light.otherTokens)).toBeNull();
+  });
 
-    for (const id of BUBBLE_OTHER_TOKEN_IDS) {
-      expect(matchBubbleOtherToken(light.otherTokens[id].toLowerCase(), light.otherTokens)).toBe(id);
-      expect(matchBubbleOtherToken(light.otherTokens[id], dark.otherTokens)).toBeNull();
+  it("강조색 프리셋과 직접 고른 강조색의 강조색 옅은 면(signal)도 모드 · 테마가 바뀌어도 signal 토큰으로 풀린다", () => {
+    // 프리셋 강조색의 signal-soft는 어느 모드·테마로 옮겨도 signal로 읽힌다.
+    for (const preset of SIGNAL_PRESET_IDS) {
+      const lightRes = resolvePreset(preset, "dawnsky", "light");
+      expect(lightRes.ok).toBe(true);
+      if (!lightRes.ok) continue;
+      const darkCtx = themeBubbleContext("graphite", "dark");
+      expect(
+        matchBubbleToken("other", lightRes.values["signal-soft"], {
+          current: darkCtx.otherTokens,
+          signal: { preset },
+        })
+      ).toBe("signal");
+      expect(matchBubbleOtherToken(lightRes.values["signal-soft"], darkCtx.otherTokens)).toBe("signal");
     }
+
+    // 직접 고른 강조색의 signal-soft는 두 모드 값을 함께 계산해 signal로 읽는다.
+    const customSignal = { custom: "#7A4FA0" } as const;
+    const lightCustom = resolveSignal(customSignal.custom, "dawnsky", "light");
+    const darkCustom = resolveSignal(customSignal.custom, "dawnsky", "dark");
+    expect(lightCustom.ok).toBe(true);
+    expect(darkCustom.ok).toBe(true);
+    if (!lightCustom.ok || !darkCustom.ok) return;
+
+    const darkTokens: BubbleOtherTokenColors = {
+      ...themeBubbleContext("dawnsky", "dark").otherTokens,
+      signal: darkCustom.values["signal-soft"],
+    };
+    const lightTokens: BubbleOtherTokenColors = {
+      ...themeBubbleContext("dawnsky", "light").otherTokens,
+      signal: lightCustom.values["signal-soft"],
+    };
+    expect(
+      matchBubbleToken("other", lightCustom.values["signal-soft"], {
+        current: darkTokens,
+        signal: customSignal,
+      })
+    ).toBe("signal");
+    expect(
+      matchBubbleOtherToken(darkCustom.values["signal-soft"], lightTokens, customSignal)
+    ).toBe("signal");
+
+    // 다른 테마로 바꿔도 같은 직접 고른 강조색의 옅은 면이면 signal로 풀린다.
+    const graphiteDark = resolveSignal(customSignal.custom, "graphite", "dark");
+    expect(graphiteDark.ok).toBe(true);
+    if (!graphiteDark.ok) return;
+    const graphiteDarkTokens: BubbleOtherTokenColors = {
+      ...themeBubbleContext("graphite", "dark").otherTokens,
+      signal: graphiteDark.values["signal-soft"],
+    };
+    expect(
+      matchBubbleOtherToken(lightCustom.values["signal-soft"], graphiteDarkTokens, customSignal)
+    ).toBe("signal");
   });
 });
 

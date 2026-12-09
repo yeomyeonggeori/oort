@@ -17,10 +17,14 @@ import {ThemeControl} from '../src/design/ThemeControl';
 import {DS2_COMBOS} from '../src/design/ds2Tokens';
 import {FixedScheme, ThemeProvider, useTheme} from '../src/design/theme';
 import {paletteFrom, space, TOUCH_TARGET} from '../src/design/tokens';
+import {resolveSignal} from '@momo/core/design/signal';
 import {
   bubbleFor,
   conversationFloor,
+  inlineCodeEffectiveBg,
+  inlineCodeFor,
   otherBubbleFill,
+  quoteHeadFor,
   resolveBubbleTokens,
 } from '../src/features/conversation/bubble';
 import {CONV} from '../src/features/conversation/convDesign';
@@ -327,12 +331,49 @@ describe('A3 · A4 — 모서리 셋(22 · 18 · 8)만 저장 · 「처음 값�
   });
 });
 
-describe('C6 시안 계약 — 테마 토큰 칸 · 모드 전환 시 ⑥ 이동 · 도움말', () => {
-  it('지금 테마 토큰 색을 고르면 그 칸에 고름 표시가 서고, 모드를 바꾸면 ⑥ 직접 고른 색 칸으로 옮겨 간다', () => {
+describe('C6 시안 계약 — 테마 토큰 칸 · 모드/테마 전환 시 토큰 유지 · 전 조합 대비', () => {
+  it('밝게에서 내 ② · 남 ②를 고른 뒤 어둡게나 다른 테마로 바꿔도 지금 팔레트의 ② 색으로 그리고 ② 칸이 고른 상태(낭독 포함)로 남는다', () => {
     const light = paletteFrom('dawnsky', 'light');
+    const dark = paletteFrom('dawnsky', 'dark');
+    const graphiteDark = paletteFrom('graphite', 'dark');
+
+    function ThemeSwitcher(): React.JSX.Element {
+      const {setTheme} = useTheme();
+      return (
+        <Pressable testID="switch-theme-graphite" onPress={() => setTheme('graphite')}>
+          <Text>흑연</Text>
+        </Pressable>
+      );
+    }
+
     render(
       <ThemeProvider>
+        <ThemeSwitcher />
         <ThemeControl />
+        <MessageRow
+          message={message({
+            id: 'm-mine',
+            authorMemberId: SELF,
+            body: '내 말풍선 `npm test` [링크](https://example.com)',
+          })}
+          startsGroup
+          directory={DIRECTORY}
+          chips={[]}
+          nowMs={BASE_MS}
+          actions={ACTIONS}
+        />
+        <MessageRow
+          message={message({
+            id: 'm-other',
+            authorMemberId: OTHER,
+            body: '남 말풍선 `npm test` [링크](https://example.com)',
+          })}
+          startsGroup
+          directory={DIRECTORY}
+          chips={[]}
+          nowMs={BASE_MS}
+          actions={ACTIONS}
+        />
       </ThemeProvider>,
     );
 
@@ -344,21 +385,201 @@ describe('C6 시안 계약 — 테마 토큰 칸 · 모드 전환 시 ⑥ 이동
       '옅은 색 다섯 가운데 골라요.',
     );
 
-    // 라이트에서 ② 에이전트 토큰 선택 → 저장 값은 라이트 agent hex, 고름 표시는 ② 칸.
+    // 라이트에서 내 ② · 남 ② 선택 → 저장 값은 라이트 hex, 고름 표시는 둘 다 ② 칸.
     fireEvent.press(screen.getByTestId('appearance-bubble-mine-agent'));
+    fireEvent.press(screen.getByTestId('appearance-bubble-other-agent'));
     expect(saved().bubble?.mine?.bg).toBe(light.agent.toUpperCase());
+    expect(saved().bubble?.other?.bg).toBe(light.agentSurface.toUpperCase());
     expect(screen.getByTestId('appearance-bubble-mine-agent').props.accessibilityState?.selected).toBe(true);
     expect(screen.getByTestId('appearance-bubble-mine-agent-ring')).toBeTruthy();
     expect(screen.getByTestId('appearance-bubble-mine-custom-swatch').props.accessibilityState?.selected).toBe(false);
+    expect(screen.getByTestId('appearance-bubble-other-agent').props.accessibilityState?.selected).toBe(true);
+    expect(screen.getByTestId('appearance-bubble-other-agent-ring')).toBeTruthy();
 
-    // 다크로 전환 → 저장 값은 그대로지만 다크 agent hex와 다르므로 고름 표시가 ⑥ 직접 고른 색 칸에 선다.
+    // 어둡게로 전환 → 저장 값은 그대로지만, 그려진 바탕은 어둡게의 ② 토큰 색이고 ② 칸이 고른 상태(낭독 포함)로 남는다.
     fireEvent.press(screen.getByTestId('theme-dark'));
-    expect(screen.getByTestId('appearance-bubble-mine-agent').props.accessibilityState?.selected).toBe(false);
-    expect(screen.getByTestId('appearance-bubble-mine-custom-swatch').props.accessibilityState?.selected).toBe(true);
-    expect(screen.getByTestId('appearance-bubble-mine-custom-swatch-ring')).toBeTruthy();
-    expect(screen.getByTestId('appearance-bubble-mine-custom-row-detail')).toHaveTextContent(
-      light.agent.toUpperCase(),
+    expect(saved().bubble?.mine?.bg).toBe(light.agent.toUpperCase());
+    expect(saved().bubble?.other?.bg).toBe(light.agentSurface.toUpperCase());
+
+    const assertFollowing = (expected: ReturnType<typeof paletteFrom>) => {
+      const mineSwatch = screen.getByTestId('appearance-bubble-mine-agent');
+      const otherSwatch = screen.getByTestId('appearance-bubble-other-agent');
+      expect(mineSwatch.props.accessibilityRole).toBe('radio');
+      expect(mineSwatch.props.accessibilityState?.selected).toBe(true);
+      expect(mineSwatch.props.accessibilityLabel).toContain('에이전트');
+      expect(screen.getByTestId('appearance-bubble-mine-agent-ring')).toBeTruthy();
+      expect(screen.getByTestId('appearance-bubble-mine-custom-swatch').props.accessibilityState?.selected).toBe(false);
+      expect(screen.queryByTestId('appearance-bubble-mine-custom-row-detail')).toBeNull();
+
+      expect(otherSwatch.props.accessibilityRole).toBe('radio');
+      expect(otherSwatch.props.accessibilityState?.selected).toBe(true);
+      expect(otherSwatch.props.accessibilityLabel).toContain('에이전트');
+      expect(screen.getByTestId('appearance-bubble-other-agent-ring')).toBeTruthy();
+
+      const previewMine = flat(screen.getByTestId('appearance-bubble-preview-mine').props.style);
+      const previewOther = flat(screen.getByTestId('appearance-bubble-preview-other').props.style);
+      expect(String(previewMine.backgroundColor).toLowerCase()).toBe(expected.agent.toLowerCase());
+      expect(String(previewOther.backgroundColor).toLowerCase()).toBe(expected.agentSurface.toLowerCase());
+
+      const rowBubbles = screen.getAllByTestId('message-bubble');
+      const mineRowBg = String(flat(rowBubbles[0].props.style).backgroundColor);
+      const otherRowBg = String(flat(rowBubbles[1].props.style).backgroundColor);
+      expect(mineRowBg.toLowerCase()).toBe(expected.agent.toLowerCase());
+      expect(otherRowBg.toLowerCase()).toBe(expected.agentSurface.toLowerCase());
+
+      // 내·남 말풍선 안 인라인 코드 칩도 글자 대비 4.5:1 이상.
+      const codes = screen.getAllByTestId('message-inline-code');
+      const mineTone = bubbleFor(expected, saved().bubble).mine;
+      const otherTone = bubbleFor(expected, saved().bubble).other;
+      const mineCodeBg = inlineCodeEffectiveBg(String(flat(codes[0].props.style).backgroundColor), mineRowBg);
+      const otherCodeBg = inlineCodeEffectiveBg(String(flat(codes[1].props.style).backgroundColor), otherRowBg);
+      expect(contrast(mineTone.fg, mineCodeBg)).toBeGreaterThanOrEqual(BUBBLE_TEXT_MIN_CONTRAST);
+      expect(contrast(otherTone.fg, otherCodeBg)).toBeGreaterThanOrEqual(BUBBLE_TEXT_MIN_CONTRAST);
+    };
+
+    assertFollowing(dark);
+
+    // 흑연 테마로 전환 → 흑연 어둡게의 ② 토큰 색으로 바뀌고 ② 칸이 고른 상태로 남는다.
+    fireEvent.press(screen.getByTestId('switch-theme-graphite'));
+    assertFollowing(graphiteDark);
+  });
+
+  it('강조색을 직접 고른 뒤 남 ⑤(강조색)를 선택하고 어둡게로 바꿔도 ⑤ 칸이 남고 어둡게 강조색 옅은 면으로 그린다', () => {
+    const customHex = '#7A4FA0';
+    const lightSignal = resolveSignal(customHex, 'dawnsky', 'light');
+    const darkSignal = resolveSignal(customHex, 'dawnsky', 'dark');
+    expect(lightSignal.ok).toBe(true);
+    expect(darkSignal.ok).toBe(true);
+    if (!lightSignal.ok || !darkSignal.ok) return;
+
+    render(
+      <ThemeProvider>
+        <ThemeControl />
+      </ThemeProvider>,
     );
+
+    fireEvent.changeText(screen.getByTestId('appearance-signal-input'), customHex);
+    fireEvent.press(screen.getByTestId('appearance-signal-apply'));
+    fireEvent.press(screen.getByTestId('appearance-bubble-other-signal'));
+    expect(saved().bubble?.other?.bg).toBe(lightSignal.values['signal-soft'].toUpperCase());
+    expect(screen.getByTestId('appearance-bubble-other-signal').props.accessibilityState?.selected).toBe(true);
+
+    fireEvent.press(screen.getByTestId('theme-dark'));
+    expect(screen.getByTestId('appearance-bubble-other-signal').props.accessibilityState?.selected).toBe(true);
+    expect(screen.getByTestId('appearance-bubble-other-signal-ring')).toBeTruthy();
+    const previewOther = flat(screen.getByTestId('appearance-bubble-preview-other').props.style);
+    expect(String(previewOther.backgroundColor).toLowerCase()).toBe(
+      darkSignal.values['signal-soft'].toLowerCase(),
+    );
+  });
+
+  it('전 조합(세 테마 × 두 모드 × 내·남 토큰 칸)에서 본문 · 링크 · 멘션 · 인라인 코드 · 인용 줄 대비가 기준을 모두 지킨다', () => {
+    const failures: string[] = [];
+    let checked = 0;
+
+    for (const [theme, mode] of DS2_COMBOS) {
+      const palette = paletteFrom(theme, mode);
+      const otherMode = mode === 'light' ? 'dark' : 'light';
+      const oppositePalette = paletteFrom(theme, otherMode);
+
+      const mineCases: [string, string | undefined, string][] = [
+        ['default', undefined, palette.accent],
+        ['agent', oppositePalette.agent, palette.agent],
+        ['ok', oppositePalette.ok, palette.ok],
+        ['warn', oppositePalette.warn, palette.warn],
+        ['danger', oppositePalette.danger, palette.danger],
+      ];
+
+      const otherCases: [string, string | undefined, string][] = [
+        ['default', undefined, otherBubbleFill(palette)],
+        ['agent', oppositePalette.agentSurface, palette.agentSurface],
+        ['ok', oppositePalette.okSurface, palette.okSurface],
+        ['warn', oppositePalette.warnSurface, palette.warnSurface],
+        ['signal', oppositePalette.accentSurface, palette.accentSurface],
+      ];
+
+      // 멘션 칩 자체 대비(일반 멘션 · 내 멘션).
+      if (contrast(palette.accentText, palette.accentSurface) < BUBBLE_TEXT_MIN_CONTRAST) {
+        failures.push(`${theme}/${mode} mention`);
+      }
+      if (contrast(palette.onAccent, palette.accent) < BUBBLE_TEXT_MIN_CONTRAST) {
+        failures.push(`${theme}/${mode} self-mention`);
+      }
+
+      for (const [slot, savedHex, expectedBg] of mineCases) {
+        checked += 1;
+        const resolved = resolveBubbleTokens(palette, savedHex ? {mine: {bg: savedHex}} : undefined);
+        const tone = resolved.tokens.mine;
+        if (tone.bg.toLowerCase() !== expectedBg.toLowerCase()) {
+          failures.push(`${theme}/${mode}/mine:${slot} bg=${tone.bg}!=${expectedBg}`);
+        }
+        if (contrast(tone.fg, tone.bg) < BUBBLE_TEXT_MIN_CONTRAST) {
+          failures.push(`${theme}/${mode}/mine:${slot} body`);
+        }
+        // 내 말풍선 링크는 ink.fg를 쓴다.
+        if (contrast(tone.fg, tone.bg) < BUBBLE_LINK_MIN_CONTRAST) {
+          failures.push(`${theme}/${mode}/mine:${slot} link`);
+        }
+        // 인라인 코드(알파 합성을 반영한 실제 바탕 위 대비).
+        const chipBg = inlineCodeFor(palette, tone, true);
+        const effBg = inlineCodeEffectiveBg(chipBg, tone.bg);
+        if (contrast(tone.fg, effBg) < BUBBLE_TEXT_MIN_CONTRAST) {
+          failures.push(`${theme}/${mode}/mine:${slot} inlineCode=${contrast(tone.fg, effBg).toFixed(2)}`);
+        }
+        // 인용 머리.
+        const qh = quoteHeadFor(palette, tone, true);
+        if (
+          contrast(qh.label, qh.fill) < BUBBLE_TEXT_MIN_CONTRAST ||
+          contrast(qh.excerpt, qh.fill) < BUBBLE_TEXT_MIN_CONTRAST
+        ) {
+          failures.push(`${theme}/${mode}/mine:${slot} quote`);
+        }
+      }
+
+      for (const [slot, savedHex, expectedBg] of otherCases) {
+        checked += 1;
+        const resolved = resolveBubbleTokens(palette, savedHex ? {other: {bg: savedHex}} : undefined);
+        const tone = resolved.tokens.other;
+        if (tone.bg.toLowerCase() !== expectedBg.toLowerCase()) {
+          failures.push(`${theme}/${mode}/other:${slot} bg=${tone.bg}!=${expectedBg}`);
+        }
+        if (contrast(tone.fg, tone.bg) < BUBBLE_TEXT_MIN_CONTRAST) {
+          failures.push(`${theme}/${mode}/other:${slot} body`);
+        }
+        // 남 말풍선 링크는 accentText가 3:1 미만이면 ink.fg로 물러난다.
+        const linkFg =
+          contrast(palette.accentText, tone.bg) < BUBBLE_LINK_MIN_CONTRAST ? tone.fg : palette.accentText;
+        if (contrast(linkFg, tone.bg) < BUBBLE_LINK_MIN_CONTRAST) {
+          failures.push(`${theme}/${mode}/other:${slot} link`);
+        }
+        // 인라인 코드.
+        const chipBg = inlineCodeFor(palette, tone, false);
+        const effBg = inlineCodeEffectiveBg(chipBg, tone.bg);
+        if (contrast(tone.fg, effBg) < BUBBLE_TEXT_MIN_CONTRAST) {
+          failures.push(`${theme}/${mode}/other:${slot} inlineCode=${contrast(tone.fg, effBg).toFixed(2)}`);
+        }
+        // 인용 머리.
+        const qh = quoteHeadFor(palette, tone, false);
+        if (
+          contrast(qh.label, qh.fill) < BUBBLE_TEXT_MIN_CONTRAST ||
+          contrast(qh.excerpt, qh.fill) < BUBBLE_TEXT_MIN_CONTRAST
+        ) {
+          failures.push(`${theme}/${mode}/other:${slot} quote`);
+        }
+      }
+    }
+
+    // 토큰 밖 임의 밝은 색이 어두운 남 말풍선에 들어와도 인라인 코드 대비는 4.5:1 이상을 지킨다.
+    const graphiteDark = paletteFrom('graphite', 'dark');
+    const arbitrary = resolveBubbleTokens(graphiteDark, {other: {bg: '#E8F0FE'}}).tokens.other;
+    const arbitraryCode = inlineCodeEffectiveBg(
+      inlineCodeFor(graphiteDark, arbitrary, false),
+      arbitrary.bg,
+    );
+    expect(contrast(arbitrary.fg, arbitraryCode)).toBeGreaterThanOrEqual(BUBBLE_TEXT_MIN_CONTRAST);
+
+    expect(checked).toBe(60);
+    expect(failures).toEqual([]);
   });
 });
 

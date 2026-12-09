@@ -170,11 +170,11 @@ export function BubbleControl(): React.JSX.Element {
   const formatMessage = useFormatMessage();
   const {fontScale} = useWindowDimensions();
   const stackWide = fontScale >= STACK_PILL_SCALE;
-  const {bubble, setBubble} = useTheme();
+  const {bubble, setBubble, signal} = useTheme();
 
   const resolved = useMemo(
-    () => resolveBubbleTokens(palette, bubble),
-    [palette, bubble],
+    () => resolveBubbleTokens(palette, bubble, signal),
+    [palette, bubble, signal],
   );
   const {tokens, mineState, otherState} = resolved;
   const floor = conversationFloor(palette);
@@ -207,7 +207,7 @@ export function BubbleControl(): React.JSX.Element {
   const otherHex = bubble?.other?.bg;
   const mineToken = matchBubbleMineToken(mineHex, mineTokens);
   const mineCustomSelected = mineHex !== undefined && mineToken === null;
-  const otherToken = matchBubbleOtherToken(otherHex, otherTokens);
+  const otherToken = matchBubbleOtherToken(otherHex, otherTokens, signal);
   const cornerId = bubbleCornerIdForRadius(bubble?.radius);
   const hasCustom = hasCustomBubbleStyle(bubble);
 
