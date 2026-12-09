@@ -1262,6 +1262,102 @@ export const catalog: MessageCatalog = {
       "value": "列尾分頁"
     }
   ],
+  "common.listboxGallery.groupedLabel": [
+    {
+      "type": 0,
+      "value": "依供應商分組"
+    }
+  ],
+  "common.listboxGallery.groupOne": [
+    {
+      "type": 0,
+      "value": "Anthropic"
+    }
+  ],
+  "common.listboxGallery.groupTwo": [
+    {
+      "type": 0,
+      "value": "OpenAI Codex"
+    }
+  ],
+  "common.listboxGallery.heading": [
+    {
+      "type": 0,
+      "value": "選擇器規格（分組標題 · 行內 · 唯讀）"
+    }
+  ],
+  "common.listboxGallery.inlineLabel": [
+    {
+      "type": 0,
+      "value": "行內選擇器"
+    }
+  ],
+  "common.listboxGallery.inlineOptionOne": [
+    {
+      "type": 0,
+      "value": "成員"
+    }
+  ],
+  "common.listboxGallery.inlineOptionTwo": [
+    {
+      "type": 0,
+      "value": "管理員"
+    }
+  ],
+  "common.listboxGallery.modelFour": [
+    {
+      "type": 0,
+      "value": "GPT-5.4 Codex"
+    }
+  ],
+  "common.listboxGallery.modelOne": [
+    {
+      "type": 0,
+      "value": "Claude Sonnet 5.5"
+    }
+  ],
+  "common.listboxGallery.modelThree": [
+    {
+      "type": 0,
+      "value": "GPT-5.5"
+    }
+  ],
+  "common.listboxGallery.modelTwo": [
+    {
+      "type": 0,
+      "value": "Claude Opus 5"
+    }
+  ],
+  "common.listboxGallery.note": [
+    {
+      "type": 0,
+      "value": "右側內距 12px、展開時箭頭不旋轉、清單寬度 240 至 360、不可選分組標題與無邊框唯讀狀態。"
+    }
+  ],
+  "common.listboxGallery.placeholder": [
+    {
+      "type": 0,
+      "value": "請選擇"
+    }
+  ],
+  "common.listboxGallery.readOnlyLabel": [
+    {
+      "type": 0,
+      "value": "唯讀值"
+    }
+  ],
+  "common.listboxGallery.readOnlyMutedLabel": [
+    {
+      "type": 0,
+      "value": "唯讀說明"
+    }
+  ],
+  "common.listboxGallery.readOnlyMutedText": [
+    {
+      "type": 0,
+      "value": "僅維運人員可變更"
+    }
+  ],
   "common.tabs.needsAttention": [
     {
       "type": 0,

@@ -43,12 +43,13 @@ const { createHash } = await nodeModule<{
     update(data: string, encoding: "utf8"): { digest(encoding: "hex"): string };
   };
 }>("node:crypto");
-const { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = await nodeModule<{
+const { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } = await nodeModule<{
   existsSync(path: string): boolean;
   mkdirSync(path: string, options?: { recursive?: boolean }): void;
   mkdtempSync(prefix: string): string;
   readFileSync(path: string, encoding: "utf8"): string;
   rmSync(path: string, options: { recursive: boolean; force: boolean }): void;
+  symlinkSync(target: string, path: string): void;
   writeFileSync(path: string, data: string, encoding: "utf8"): void;
 }>("node:fs");
 const { tmpdir } = await nodeModule<{ tmpdir(): string }>("node:os");
@@ -1011,10 +1012,437 @@ describe("H2: strict extraction (zero silent drops, zero raw enum leaks) and ind
   });
 });
 
-describe("#6634 follow-up: redacted gate validation failures, expanded path/angle/root & object-key scan", () => {
-  // Build synthetic secrets by concatenation so static secret scanners never flag test source.
-  const glue = (...parts: string[]): string => parts.join("");
+// 훑기 시험의 가짜 값은 조각을 이어 붙여 만든다 — 소스에 키 꼴 글자가 통째로 서지 않게(저장소 비밀 값 훑기와 부딪치지 않게).
+const glue = (...parts: string[]): string => parts.join("");
 
+describe("#6464 follow-up: scoped symbol check, CLI suspicious scan, symlink containment, and TS arrow-type counter", () => {
+  it("rejects source symbols that appear only in comments, outside the container, or in another container", () => {
+    const readRepoFile = (relPath: string): string => readFileSync(join(REPO_ROOT, relPath), "utf8");
+    const withOverrides = (overrides: Record<string, string>) => (relPath: string) =>
+      Object.prototype.hasOwnProperty.call(overrides, relPath) ? overrides[relPath] : readRepoFile(relPath);
+
+    const replaceFirstSource = (file: string, symbol: string): MessengerMapDocument => ({
+      ...COMMITTED_MAP,
+      entries: COMMITTED_MAP.entries.map((entry, idx) =>
+        idx === 0 ? { ...entry, sources: [{ file, symbol }] } : entry
+      ),
+    });
+
+    // 1. Rust comment-only symbol inside ACTIONS container must fail
+    const actionsFile = extractor.REGISTRY_FILES.serverActions;
+    const actionsOrig = readRepoFile(actionsFile);
+    const actionsWithComment = actionsOrig.replace(
+      "pub const ACTIONS: &[WorkspaceAction] = &[",
+      'pub const ACTIONS: &[WorkspaceAction] = &[\n    // WorkspaceAction { id: "phantom.comment.action" },'
+    );
+    expect(actionsWithComment).not.toBe(actionsOrig);
+    const rustCommentCheck = extractor.verifySourcesExistInFiles(
+      replaceFirstSource(actionsFile, "ACTIONS:phantom.comment.action"),
+      withOverrides({ [actionsFile]: actionsWithComment })
+    );
+    expect(rustCommentCheck.ok).toBe(false);
+
+    // 2. Rust const declared outside ACTIONS (host.session.open is declared at top of actions.rs but not in ACTIONS)
+    expect(actionsOrig).toContain('pub const ACTION_HOST_SESSION_OPEN: &str = "host.session.open";');
+    const rustOutsideCheck = extractor.verifySourcesExistInFiles(
+      replaceFirstSource(actionsFile, "ACTIONS:host.session.open"),
+      readRepoFile
+    );
+    expect(rustOutsideCheck.ok).toBe(false);
+
+    // 3. Rust symbol living in DECLARED_NOT_EXECUTABLE must not pass under ACTIONS
+    const rustWrongContainerCheck = extractor.verifySourcesExistInFiles(
+      replaceFirstSource(actionsFile, "ACTIONS:webhook.create"),
+      readRepoFile
+    );
+    expect(rustWrongContainerCheck.ok).toBe(false);
+
+    // 4. TS CUSTOMIZE_MAP comment-only key and nested property key must fail
+    const customizeFile = extractor.REGISTRY_FILES.customizeMap;
+    const customizeOrig = readRepoFile(customizeFile);
+    const customizeWithComment = customizeOrig.replace(
+      "export const CUSTOMIZE_MAP = {",
+      'export const CUSTOMIZE_MAP = {\n  // phantomKey: { status: "live" },'
+    );
+    const customizeCommentCheck = extractor.verifySourcesExistInFiles(
+      replaceFirstSource(customizeFile, "CUSTOMIZE_MAP.phantomKey"),
+      withOverrides({ [customizeFile]: customizeWithComment })
+    );
+    expect(customizeCommentCheck.ok).toBe(false);
+
+    const customizeNestedKeyCheck = extractor.verifySourcesExistInFiles(
+      replaceFirstSource(customizeFile, "CUSTOMIZE_MAP.kind"),
+      readRepoFile
+    );
+    expect(customizeNestedKeyCheck.ok).toBe(false);
+
+    // 5. TS STATIC_COMMANDS comment-only member must fail
+    const commandsFile = extractor.REGISTRY_FILES.commandsRegistry;
+    const commandsOrig = readRepoFile(commandsFile);
+    const commandsWithComment = commandsOrig.replace(
+      "const STATIC_COMMANDS: readonly StaticCommand[] = [",
+      'const STATIC_COMMANDS: readonly StaticCommand[] = [\n  // { id: "nav.phantom.comment" },'
+    );
+    const commandsCommentCheck = extractor.verifySourcesExistInFiles(
+      replaceFirstSource(commandsFile, "STATIC_COMMANDS:nav.phantom.comment"),
+      withOverrides({ [commandsFile]: commandsWithComment })
+    );
+    expect(commandsCommentCheck.ok).toBe(false);
+
+    // 6. TS SETTINGS_SECTIONS member commented out inside array (while const updatesRow still exists outside) must fail
+    const settingsFile = extractor.REGISTRY_FILES.settingsNav;
+    const settingsOrig = readRepoFile(settingsFile);
+    const settingsCommentedRow = settingsOrig.replace("  updatesRow,\n", "  // updatesRow,\n");
+    expect(settingsCommentedRow).not.toBe(settingsOrig);
+    const settingsCheck = extractor.verifySourcesExistInFiles(
+      COMMITTED_MAP,
+      withOverrides({ [settingsFile]: settingsCommentedRow })
+    );
+    expect(settingsCheck.ok).toBe(false);
+    expect(settingsCheck.issues.some((msg) => msg.includes("updates"))).toBe(true);
+
+    // 7. TS AI_HUB_SECTIONS entry commented out (while "accounts" still appears in AI_HUB_FROM_SETTINGS) must fail
+    const aiHubFile = extractor.REGISTRY_FILES.aiHubModel;
+    const aiHubOrig = readRepoFile(aiHubFile);
+    const aiHubAccountsLine =
+      '  { id: "accounts", path: "/ai/accounts", glossaryId: "myAiAccount", keywords: ["구독", "로그인", "claude", "codex", "api 키"] },';
+    expect(aiHubOrig).toContain(aiHubAccountsLine);
+    const aiHubCommented = aiHubOrig.replace(aiHubAccountsLine, `  // ${aiHubAccountsLine.trim()}`);
+    const aiHubCheck = extractor.verifySourcesExistInFiles(
+      COMMITTED_MAP,
+      withOverrides({ [aiHubFile]: aiHubCommented })
+    );
+    expect(aiHubCheck.ok).toBe(false);
+    expect(aiHubCheck.issues.some((msg) => msg.includes("accounts"))).toBe(true);
+
+    // 8. Standalone const symbol surviving only in a comment must fail
+    const notifFile = extractor.REGISTRY_FILES.notificationPrefs;
+    const notifOrig = readRepoFile(notifFile);
+    const notifCommented = notifOrig.replace(
+      "export const PHONE_DELAY_OPTIONS = [0, 60, 300] as const;",
+      "// export const PHONE_DELAY_OPTIONS = [0, 60, 300] as const;\nexport const OTHER_DELAY_OPTIONS = [0, 60, 300] as const;"
+    );
+    const notifCheck = extractor.verifySourcesExistInFiles(
+      COMMITTED_MAP,
+      withOverrides({ [notifFile]: notifCommented })
+    );
+    expect(notifCheck.ok).toBe(false);
+    expect(notifCheck.issues.some((msg) => msg.includes("PHONE_DELAY_OPTIONS"))).toBe(true);
+  });
+
+  it("fails map generation when a grounded symbol survives only inside a comment", () => {
+    // 1. Moving nav.ai.${section.id} into a comment inside STATIC_COMMANDS must fail generateMessengerMap
+    const commandsFile = extractor.REGISTRY_FILES.commandsRegistry;
+    const commandsOrig = readFileSync(join(REPO_ROOT, commandsFile), "utf8");
+    const targetIdLine = "      id: `nav.ai.${section.id}`,";
+    expect(commandsOrig).toContain(targetIdLine);
+    const commentedId = commandsOrig.replace(
+      targetIdLine,
+      "      // id: `nav.ai.${section.id}`,\n      id: `nav.moved.${section.id}`,"
+    );
+    expect(() =>
+      extractor.generateMessengerMap({
+        repoRoot: REPO_ROOT,
+        fileOverrides: { [commandsFile]: commentedId },
+      })
+    ).toThrow(/Source symbol verification failed/);
+
+    // 2. Commenting out PHONE_DELAY_OPTIONS declaration must fail generateMessengerMap
+    const notifFile = extractor.REGISTRY_FILES.notificationPrefs;
+    const notifOrig = readFileSync(join(REPO_ROOT, notifFile), "utf8");
+    const commentedConst = notifOrig.replace(
+      "export const PHONE_DELAY_OPTIONS = [0, 60, 300] as const;",
+      "// export const PHONE_DELAY_OPTIONS = [0, 60, 300] as const;"
+    );
+    expect(() =>
+      extractor.generateMessengerMap({
+        repoRoot: REPO_ROOT,
+        fileOverrides: { [notifFile]: commentedConst },
+      })
+    ).toThrow(/PHONE_DELAY_OPTIONS/);
+  });
+
+  it("runs suspicious pattern scan in gate:messenger-map (--check) and catches injected absolute paths, secrets, and emails", () => {
+    // Positive control: clean committed map reports suspiciousPatterns: 0
+    const cleanCli = spawnSync("node", [CLI_PATH, "--check"], {
+      cwd: join(REPO_ROOT, "packages/momo-core"),
+      encoding: "utf8",
+    });
+    expect(cleanCli.status, cleanCli.stderr).toBe(0);
+    expect(JSON.parse(cleanCli.stdout).suspiciousPatterns).toBe(0);
+
+    // Negative control 1: CLI --check must reject a map file containing suspicious patterns
+    // and MUST redact matched values on stderr (kind + field path + 3-char prefix + length only).
+    const tmpDir = mkdtempSync(join(tmpdir(), "oort-map-suspicious-"));
+    try {
+      const fakePath = "/Users/sample/private/photo.png";
+      const fakeSecret = glue("sk-li", "ve-98", "76543", "210ab", "cdef");
+      const fakeEmail = "sample@example.com";
+      const fakeIdSecret = glue("sk-li", "ve-id", "leak0", "01122", "3344");
+      const contaminatedPath = join(tmpDir, "contaminated.json");
+      const contaminatedDoc: MessengerMapDocument = {
+        ...COMMITTED_MAP,
+        entries: COMMITTED_MAP.entries.map((entry, idx) => {
+          if (idx === 0) return { ...entry, summary: fakePath };
+          if (idx === 1) return { ...entry, summary: `token ${fakeSecret}` };
+          if (idx === 2) return { ...entry, summary: `contact ${fakeEmail}` };
+          if (idx === 3) return { ...entry, id: fakeIdSecret };
+          return entry;
+        }),
+      };
+      writeFileSync(contaminatedPath, `${JSON.stringify(contaminatedDoc, null, 2)}\n`, "utf8");
+
+      const contaminatedCli = spawnSync("node", [CLI_PATH, "--check", "--out", contaminatedPath], {
+        cwd: join(REPO_ROOT, "packages/momo-core"),
+        encoding: "utf8",
+      });
+      expect(contaminatedCli.status).toBe(1);
+      expect(contaminatedCli.stderr).toContain("suspicious pattern scan FAILED");
+      expect(contaminatedCli.stderr).toContain(
+        `[absolute_path] entries[0](${COMMITTED_MAP.entries[0].id}).summary: /Us… (${fakePath.length}자)`
+      );
+      expect(contaminatedCli.stderr).toContain(
+        `[secret_prefix] entries[1](${COMMITTED_MAP.entries[1].id}).summary: sk-… (${fakeSecret.length}자)`
+      );
+      expect(contaminatedCli.stderr).toContain(
+        `[email] entries[2](${COMMITTED_MAP.entries[2].id}).summary: sam… (${fakeEmail.length}자)`
+      );
+      expect(contaminatedCli.stderr).toContain(
+        `[secret_prefix] entries[3].id: sk-… (${fakeIdSecret.length}자)`
+      );
+
+      // Raw values must never appear in CI/CLI stderr logs
+      expect(contaminatedCli.stderr).not.toContain(fakePath);
+      expect(contaminatedCli.stderr).not.toContain("private/photo.png");
+      expect(contaminatedCli.stderr).not.toContain(fakeSecret);
+      expect(contaminatedCli.stderr).not.toContain("9876543210abcdef");
+      expect(contaminatedCli.stderr).not.toContain(fakeEmail);
+      expect(contaminatedCli.stderr).not.toContain("example.com");
+      expect(contaminatedCli.stderr).not.toContain(fakeIdSecret);
+      expect(contaminatedCli.stderr).not.toContain("idleak0011223344");
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+
+    // Unit check for short matches: redaction never echoes the full matched string
+    expect(
+      redactPatternHit({ kind: "absolute_path", path: "entries[0].summary", match: "~/" })
+    ).toEqual({ kind: "absolute_path", path: "entries[0].summary", prefix: "~", length: 2 });
+    expect(
+      redactPatternHit({ kind: "absolute_path", path: "entries[0].summary", match: "~/a" })
+    ).toEqual({ kind: "absolute_path", path: "entries[0].summary", prefix: "~/", length: 3 });
+
+    // Negative control 2: generator itself exposes suspicious pattern hits with paths
+    const commandsFile = extractor.REGISTRY_FILES.commandsRegistry;
+    const commandsOrig = readFileSync(join(REPO_ROOT, commandsFile), "utf8");
+    const pollutedCommands = commandsOrig.replace(
+      'title: "인박스",',
+      `title: "인박스 /Users/sample/key ${glue("sk-li", "ve-98", "76543", "210ab", "cdef")} sample@example.com",`
+    );
+    const polluted = extractor.generateMessengerMap({
+      repoRoot: REPO_ROOT,
+      fileOverrides: { [commandsFile]: pollutedCommands },
+    });
+    expect(new Set(polluted.suspiciousPatterns.map((h) => h.kind))).toEqual(
+      new Set(["absolute_path", "secret_prefix", "email"])
+    );
+    expect(polluted.suspiciousPatterns.every((h) => h.path.length > 0)).toBe(true);
+  });
+
+  it("catches expanded path/UNC/token/JWT patterns while avoiding false positives on benign paths and real map output", () => {
+    // Negative control 1: real generated and committed maps produce 0 hits under expanded patterns
+    expect(scanForSuspiciousPatterns(COMMITTED_MAP)).toEqual([]);
+    const generated = extractor.generateMessengerMap({ repoRoot: REPO_ROOT });
+    expect(generated.suspiciousPatterns).toEqual([]);
+
+    const withSummary = (summary: string): MessengerMapDocument => ({
+      ...COMMITTED_MAP,
+      entries: COMMITTED_MAP.entries.map((entry, idx) =>
+        idx === 0 ? { ...entry, summary } : entry
+      ),
+    });
+
+    // Positive controls: one sample per pattern family
+    const positiveCases: readonly {
+      readonly label: string;
+      readonly sample: string;
+      readonly kind: "absolute_path" | "secret_prefix" | "email";
+    }[] = [
+      { label: "home shorthand", sample: "open ~/.ssh/id_ed25519", kind: "absolute_path" },
+      { label: "home shorthand after =", sample: "path=~/Documents/notes.md", kind: "absolute_path" },
+      { label: "macOS /private/", sample: "cached at /private/var/folders/demo/file", kind: "absolute_path" },
+      { label: "macOS /Volumes/", sample: "backup /Volumes/Archive/dump.sql", kind: "absolute_path" },
+      { label: "Unix /opt/", sample: "tool /opt/local/bin/runner", kind: "absolute_path" },
+      { label: "Unix /root/", sample: "env /root/.env", kind: "absolute_path" },
+      { label: "Windows drive path", sample: "file C:\\Users\\sample\\secret.txt", kind: "absolute_path" },
+      { label: "UNC host share", sample: "copy \\\\fileserver\\share\\plan.xlsx", kind: "absolute_path" },
+      { label: "UNC IP share", sample: "\\\\192.0.2.10\\public\\notes.txt", kind: "absolute_path" },
+      { label: "GitHub server token ghs_", sample: glue("token", " ghs_", "12345", "67890", "abcde", "f1234"), kind: "secret_prefix" },
+      { label: "GitHub user token ghu_", sample: glue("token", " ghu_", "12345", "67890", "abcde", "f1234"), kind: "secret_prefix" },
+      { label: "GitHub refresh token ghr_", sample: glue("token", " ghr_", "12345", "67890", "abcde", "f1234"), kind: "secret_prefix" },
+      { label: "GitLab PAT glpat-", sample: glue("token", " glpa", "t-abc", "def12", "34567", "890"), kind: "secret_prefix" },
+      { label: "Slack app token xapp-", sample: glue("token", " xapp", "-1-A0", "12345", "6789-", "98765", "43210"), kind: "secret_prefix" },
+      {
+        label: "JWT eyJ...",
+        sample: glue("eyJhb", "GciOi", "JIUzI", "1NiIs", "InR5c", "CI6Ik", "pXVCJ", "9.eyJ", "zdWIi", "OiJzY", "W1wbG", "UifQ.", "sig12", "34567", "890_-"),
+        kind: "secret_prefix",
+      },
+      { label: "Stripe live key sk_live_", sample: glue("key s", "k_liv", "e_123", "45678", "90abc", "def"), kind: "secret_prefix" },
+      { label: "AWS STS key ASIA", sample: glue("aws A", "SIA12", "34567", "890AB", "CDEF"), kind: "secret_prefix" },
+      { label: "npm token", sample: glue("npm_1", "23456", "7890a", "bcdef", "12345", "67890"), kind: "secret_prefix" },
+      { label: "PEM private key header", sample: glue("-----", "BEGIN", " RSA ", "PRIVA", "TE KE", "Y----", "-"), kind: "secret_prefix" },
+      { label: "email address", sample: "contact support+test@example.com", kind: "email" },
+    ];
+
+    for (const tc of positiveCases) {
+      const hits = scanForSuspiciousPatterns(withSummary(tc.sample));
+      expect(hits.length, `${tc.label}: expected hit for "${tc.sample}"`).toBeGreaterThan(0);
+      expect(hits[0]?.kind, tc.label).toBe(tc.kind);
+      expect(hits[0]?.path, tc.label).toBe(`entries[0](${COMMITTED_MAP.entries[0].id}).summary`);
+    }
+
+    // Negative controls: benign API routes, URLs, ranges, regexes, and word endings must not trigger
+    const benignSamples = [
+      "/api/v1/Users/x",
+      "/api/v1/private/channels",
+      "/api/v1/opt/settings",
+      "/api/v1/root/tree",
+      "https://example.com/Users/profile",
+      "https://example.com/home/feed",
+      "https://example.com/private/docs",
+      "commands/home/open",
+      "a/~/b",
+      "1~5분 간격으로 알림을 묶어요",
+      "@로 부르는 AI 멤버",
+      "desk-1234567890",
+      "^[\\p{L}\\p{M}\\p{N} ._+&-]+$",
+    ];
+
+    for (const benign of benignSamples) {
+      expect(scanForSuspiciousPatterns(withSummary(benign)), `benign: ${benign}`).toEqual([]);
+    }
+  });
+
+  it("rejects permission matrix paths escaping repository root via symlinks while allowing in-repo paths", () => {
+    const scratch = mkdtempSync(join(tmpdir(), "oort-map-symlink-"));
+    try {
+      const fakeRepo = join(scratch, "repo");
+      const outsideDir = join(scratch, "outside");
+      const inRepoPermDir = join(fakeRepo, "docs/permissions");
+      mkdirSync(inRepoPermDir, { recursive: true });
+      mkdirSync(outsideDir, { recursive: true });
+
+      const validMatrixJson = JSON.stringify({
+        schemaVersion: 1,
+        rows: [
+          {
+            id: "perm.ping",
+            toolName: "oort_ping",
+            roles: ["owner", "admin"],
+            target: "workspace",
+            approvalCondition: "none_read_only",
+            verified: true,
+          },
+        ],
+      });
+
+      const inRepoMatrixPath = join(inRepoPermDir, "valid-matrix.json");
+      const outsideMatrixPath = join(outsideDir, "outside-matrix.json");
+      writeFileSync(inRepoMatrixPath, validMatrixJson, "utf8");
+      writeFileSync(outsideMatrixPath, validMatrixJson, "utf8");
+
+      // Symlinks escaping fakeRepo
+      symlinkSync(outsideMatrixPath, join(inRepoPermDir, "escape-abs.json"));
+      symlinkSync("../../../outside/outside-matrix.json", join(inRepoPermDir, "escape-rel.json"));
+      symlinkSync(outsideDir, join(fakeRepo, "docs/linked-outside"));
+      symlinkSync(join(outsideDir, "does-not-exist.json"), join(inRepoPermDir, "dangling-escape.json"));
+
+      // Symlink staying inside fakeRepo (positive control)
+      symlinkSync("./valid-matrix.json", join(inRepoPermDir, "in-repo-alias.json"));
+
+      const allRegistryOverrides: Record<string, string> = {};
+      for (const relPath of Object.values(extractor.REGISTRY_FILES)) {
+        allRegistryOverrides[relPath] = readFileSync(join(REPO_ROOT, relPath), "utf8");
+      }
+
+      // Negative controls: every symlink escaping repository root must be rejected
+      for (const badPath of [
+        "docs/permissions/escape-abs.json",
+        "docs/permissions/escape-rel.json",
+        "docs/linked-outside/outside-matrix.json",
+        "docs/linked-outside/nonexistent.json",
+        "docs/permissions/dangling-escape.json",
+      ]) {
+        expect(
+          () =>
+            extractor.generateMessengerMap({
+              repoRoot: fakeRepo,
+              fileOverrides: allRegistryOverrides,
+              permissionMatrixPath: badPath,
+            }),
+          badPath
+        ).toThrow(/inside repository root/);
+      }
+
+      // Positive control 1: real in-repo file succeeds and loads tools
+      const directInRepo = extractor.generateMessengerMap({
+        repoRoot: fakeRepo,
+        fileOverrides: allRegistryOverrides,
+        permissionMatrixPath: "docs/permissions/valid-matrix.json",
+      });
+      expect(directInRepo.validation.ok).toBe(true);
+      expect(directInRepo.document.categories).toContain("tools");
+
+      // Positive control 2: in-repo symlink pointing to in-repo file succeeds
+      const symlinkInRepo = extractor.generateMessengerMap({
+        repoRoot: fakeRepo,
+        fileOverrides: allRegistryOverrides,
+        permissionMatrixPath: "docs/permissions/in-repo-alias.json",
+      });
+      expect(symlinkInRepo.validation.ok).toBe(true);
+      expect(symlinkInRepo.document.categories).toContain("tools");
+
+      // Positive control 3: nonexistent in-repo path (not a symlink escape) cleanly omits tools
+      const missingInRepo = extractor.generateMessengerMap({
+        repoRoot: fakeRepo,
+        fileOverrides: allRegistryOverrides,
+        permissionMatrixPath: "docs/permissions/not-created-yet.json",
+      });
+      expect(missingInRepo.validation.ok).toBe(true);
+      expect(missingInRepo.document.categories).not.toContain("tools");
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
+  it("counts TypeScript array elements accurately when type annotations contain arrow function types", () => {
+    const fnArraySrc = `
+      export const CALLBACKS: readonly ((x: number) => string)[] = [
+        (x) => String(x),
+        (x) => \`n=\${x}\`,
+        (x) => (x > 0 ? "pos" : "non-pos"),
+      ];
+    `;
+    expect(extractor.countTsArrayElementsIndependent(fnArraySrc, "CALLBACKS")).toBe(3);
+
+    const genericObjectArrowSrc = `
+      export const HANDLERS: Array<{ run: (ctx: { a: number }) => boolean; onDone?: () => void }> = [
+        { run: () => true },
+        { run: () => false, onDone: () => {} },
+      ];
+    `;
+    expect(extractor.countTsArrayElementsIndependent(genericObjectArrowSrc, "HANDLERS")).toBe(2);
+
+    const nestedGenericArrowSrc = `
+      const NESTED: readonly { cb: (m: Map<string, () => Promise<boolean>>) => () => void }[] = [
+        { cb: () => () => {} },
+      ];
+    `;
+    expect(extractor.countTsArrayElementsIndependent(nestedGenericArrowSrc, "NESTED")).toBe(1);
+  });
+});
+
+describe("#6634 follow-up: redacted gate validation failures, expanded path/angle/root & object-key scan", () => {
   it("redacts generated map validation failures (unsafe_path) in real CLI stderr without leaking raw paths", () => {
     const tmpDir = mkdtempSync(join(tmpdir(), "oort-map-val-gen-"));
     try {
@@ -1223,11 +1651,31 @@ describe("#6634 follow-up: redacted gate validation failures, expanded path/angl
 
     // Short values always leave at least one character hidden
     expect(
-      redactPatternHit({ kind: "absolute_path", path: "entries[0].summary", match: "~/" })
-    ).toEqual({ kind: "absolute_path", path: "entries[0].summary", prefix: "~", length: 2 });
+      redactValidationIssue({
+        code: "missing_source",
+        path: "commands/client/nav.inbox",
+        actual: "ab",
+        location: "entries[0].sources[0]",
+      })
+    ).toEqual({
+      code: "missing_source",
+      path: "entries[0](commands/client/nav.inbox).sources[0]",
+      prefix: "a",
+      length: 2,
+    });
     expect(
-      redactPatternHit({ kind: "absolute_path", path: "entries[0].summary", match: "~/a" })
-    ).toEqual({ kind: "absolute_path", path: "entries[0].summary", prefix: "~/", length: 3 });
+      redactValidationIssue({
+        code: "missing_source",
+        path: "commands/client/nav.inbox",
+        actual: "abc",
+        location: "entries[0].sources[0]",
+      })
+    ).toEqual({
+      code: "missing_source",
+      path: "entries[0](commands/client/nav.inbox).sources[0]",
+      prefix: "ab",
+      length: 3,
+    });
 
     // Diff redaction keeps safe map paths readable while redacting unsafe or secret-bearing paths
     const redactedDiff = redactMessengerMapDiff({
@@ -1260,11 +1708,6 @@ describe("#6634 follow-up: redacted gate validation failures, expanded path/angl
   });
 
   it("catches file:// URIs, angle-bracketed paths, expanded FHS/macOS roots, and suspicious object keys while keeping benign paths clean", () => {
-    // Negative control 1: real committed and freshly generated maps produce 0 hits
-    expect(scanForSuspiciousPatterns(COMMITTED_MAP)).toEqual([]);
-    const generated = extractor.generateMessengerMap({ repoRoot: REPO_ROOT });
-    expect(generated.suspiciousPatterns).toEqual([]);
-
     const withSummary = (summary: string): MessengerMapDocument => ({
       ...COMMITTED_MAP,
       entries: COMMITTED_MAP.entries.map((entry, idx) =>
@@ -1272,7 +1715,7 @@ describe("#6634 follow-up: redacted gate validation failures, expanded path/angl
       ),
     });
 
-    // Positive controls: file://, angle brackets, expanded roots, and existing path/secret/email families
+    // Positive controls: file://, angle brackets, and expanded FHS/macOS roots
     const positiveCases: readonly {
       readonly label: string;
       readonly sample: string;
@@ -1300,11 +1743,6 @@ describe("#6634 follow-up: redacted gate validation failures, expanded path/angl
       { label: "macOS /Applications/", sample: "app /Applications/Oort.app/Contents", kind: "absolute_path" },
       { label: "macOS /Library/", sample: "support /Library/Application/Oort", kind: "absolute_path" },
       { label: "macOS /System/", sample: "sys /System/Library/CoreServices", kind: "absolute_path" },
-      { label: "home shorthand", sample: "open ~/.ssh/id_ed25519", kind: "absolute_path" },
-      { label: "UNC host share", sample: "copy \\\\fileserver\\share\\plan.xlsx", kind: "absolute_path" },
-      { label: "JWT eyJ...", sample: glue("eyJhb", "GciOi", "JIUzI", "1NiIs", "InR5c", "CI6Ik", "pXVCJ", "9.eyJ", "zdWIi", "OiJzY", "W1wbG", "UifQ.", "sig12", "34567", "890_-"), kind: "secret_prefix" },
-      { label: "PEM private key header", sample: glue("-----", "BEGIN", " RSA ", "PRIVA", "TE KE", "Y----", "-"), kind: "secret_prefix" },
-      { label: "email address", sample: "contact support+test@example.com", kind: "email" },
     ];
 
     for (const tc of positiveCases) {
@@ -1340,17 +1778,12 @@ describe("#6634 follow-up: redacted gate validation failures, expanded path/angl
       expect(hit.path).not.toContain("/Users/sample/key-path.txt");
     }
 
-    // Negative controls: benign API routes, URLs, HTML closing tags, and normal map strings must produce 0 hits
+    // Negative controls: benign API routes, URLs, HTML closing tags, and FHS-named subpaths must produce 0 hits
     const benignSamples = [
-      "/api/v1/Users/x",
       "/api/v1/usr/local",
       "/api/v1/run/jobs",
       "/api/v1/dev/tools",
       "/api/v1/lib/core",
-      "/api/v1/private/channels",
-      "/api/v1/opt/settings",
-      "/api/v1/root/tree",
-      "https://example.com/Users/profile",
       "https://example.com/usr/bin/tool",
       "https://example.com/Library/docs",
       "https://example.com/Applications/list",
@@ -1359,14 +1792,8 @@ describe("#6634 follow-up: redacted gate validation failures, expanded path/angl
       "<https://example.com/Users/profile>",
       "</etc>",
       "<div>normal text</div>",
-      "commands/home/open",
       "commands/usr/open",
       "screens/bin/list",
-      "a/~/b",
-      "1~5분 간격으로 알림을 묶어요",
-      "@로 부르는 AI 멤버",
-      "desk-1234567890",
-      "^[\\p{L}\\p{M}\\p{N} ._+&-]+$",
     ];
 
     for (const benign of benignSamples) {
