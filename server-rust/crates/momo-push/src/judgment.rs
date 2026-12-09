@@ -298,7 +298,7 @@ use crate::approvers::{ApprovalCard, CardAudience};
 use crate::dispatch::{category_for, PushCategory, PushReason};
 
 /// A work turn must have run at least this long (ms) to earn a 「작업 끝남」 push
-/// (성재 2026-10-02: 「1분 이상」; ADR-0120 부록 A). Measured per turn at the
+/// (최소 1분 이상 실행된 턴에만 완료 푸시 발송; ADR-0120 부록 A). Measured per turn at the
 /// idle transition and stamped on the card as `props.ran_ms`.
 pub const WORK_COMPLETE_MIN_RAN_MS: i64 = 60_000;
 

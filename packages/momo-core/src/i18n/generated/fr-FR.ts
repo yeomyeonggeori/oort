@@ -8,6 +8,98 @@ export const catalog: MessageCatalog = {
       "value": "Vous pourrez le connecter plus tard depuis Aperçu ou Modèles et clés dans AI."
     }
   ],
+  "aiHub.hero.agentBrainPair": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "brain"
+    }
+  ],
+  "aiHub.hero.answeringTitle": [
+    {
+      "type": 0,
+      "value": "Agents qui répondent"
+    }
+  ],
+  "aiHub.hero.brainExternal": [
+    {
+      "type": 0,
+      "value": "Externe"
+    }
+  ],
+  "aiHub.hero.brainPersonalKey": [
+    {
+      "type": 0,
+      "value": "Clé personnelle"
+    }
+  ],
+  "aiHub.hero.brainSubscription": [
+    {
+      "type": 0,
+      "value": "Abonnement personnel"
+    }
+  ],
+  "aiHub.hero.brainTeamKey": [
+    {
+      "type": 0,
+      "value": "Clé AI d'équipe"
+    }
+  ],
+  "aiHub.hero.cohostedSubtitle": [
+    {
+      "type": 0,
+      "value": "Exécuté sur ce serveur · Partagé avec l'équipe"
+    }
+  ],
+  "aiHub.hero.modelHelp": [
+    {
+      "type": 0,
+      "value": "Le changement s'applique dès la réponse suivante."
+    }
+  ],
+  "aiHub.hero.modelSelectLabel": [
+    {
+      "type": 0,
+      "value": "Choisir le modèle de réponse"
+    }
+  ],
+  "aiHub.hero.noAgents": [
+    {
+      "type": 0,
+      "value": "Aucun agent ne répond pour le moment."
+    }
+  ],
+  "aiHub.hero.openDm": [
+    {
+      "type": 0,
+      "value": "Ouvrir le chat"
+    }
+  ],
+  "aiHub.hero.operatorDecides": [
+    {
+      "type": 0,
+      "value": "L'opérateur choisit le modèle utilisé pour répondre."
+    }
+  ],
+  "aiHub.hero.otherAgents": [
+    {
+      "type": 0,
+      "value": "Autres agents"
+    }
+  ],
+  "aiHub.hero.viewAgent": [
+    {
+      "type": 0,
+      "value": "Voir l'agent"
+    }
+  ],
   "aiHub.memory.actionOpenSettings": [
     {
       "type": 0,
@@ -192,6 +284,254 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Ce qui est mémorisé"
+    }
+  ],
+  "aiHub.overview.agentsDescription": [
+    {
+      "type": 0,
+      "value": "Membres AI que vous pouvez appeler avec @."
+    }
+  ],
+  "aiHub.overview.callableEveryone": [
+    {
+      "type": 0,
+      "value": "Tout le monde peut appeler "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.overview.callableOnePerson": [
+    {
+      "type": 0,
+      "value": "Une seule personne "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.overview.chipChecking": [
+    {
+      "type": 0,
+      "value": "Vérification"
+    }
+  ],
+  "aiHub.overview.chipDesktopOnly": [
+    {
+      "type": 0,
+      "value": "Connectez-vous dans l'app de bureau"
+    }
+  ],
+  "aiHub.overview.chipKindUnknown": [
+    {
+      "type": 0,
+      "value": "AI inconnue "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.overview.chipNotConnected": [
+    {
+      "type": 0,
+      "value": "Pas encore configuré"
+    }
+  ],
+  "aiHub.overview.chipReadFailed": [
+    {
+      "type": 0,
+      "value": "Lecture impossible"
+    }
+  ],
+  "aiHub.overview.countItems": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " élément"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " éléments"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "aiHub.overview.countPeople": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agent"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agents"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "aiHub.overview.createAgent": [
+    {
+      "type": 0,
+      "value": "Créer un agent"
+    }
+  ],
+  "aiHub.overview.externalAgents": [
+    {
+      "type": 0,
+      "value": "Connexions d'agents externes"
+    }
+  ],
+  "aiHub.overview.externalApps": [
+    {
+      "type": 0,
+      "value": "Apps"
+    }
+  ],
+  "aiHub.overview.externalChipCount": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.overview.externalChipStatus": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "aiHub.overview.externalDescription": [
+    {
+      "type": 0,
+      "value": "Connexions entre oort et les outils externes."
+    }
+  ],
+  "aiHub.overview.externalIncoming": [
+    {
+      "type": 0,
+      "value": "Adresses entrantes"
+    }
+  ],
+  "aiHub.overview.externalOutgoing": [
+    {
+      "type": 0,
+      "value": "Alertes sortantes"
+    }
+  ],
+  "aiHub.overview.modelsDescription": [
+    {
+      "type": 0,
+      "value": "Clés API partagées de l'équipe et choix de l'AI par usage."
+    }
+  ],
+  "aiHub.overview.nudgeAction": [
+    {
+      "type": 0,
+      "value": "Ouvrir Mes outils"
+    }
+  ],
+  "aiHub.overview.nudgeDetail": [
+    {
+      "type": 0,
+      "value": "Reconnectez-vous pour utiliser votre abonnement Claude Code ou Codex."
+    }
+  ],
+  "aiHub.overview.nudgeTitle": [
+    {
+      "type": 0,
+      "value": "Connexion requise dans Mes outils."
+    }
+  ],
+  "aiHub.overview.open": [
+    {
+      "type": 0,
+      "value": "Ouvrir"
+    }
+  ],
+  "aiHub.overview.openSection": [
+    {
+      "type": 0,
+      "value": "Ouvrir "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "aiHub.overview.personalOnly": [
+    {
+      "type": 0,
+      "value": "Pour moi seul"
+    }
+  ],
+  "aiHub.overview.statusListLabel": [
+    {
+      "type": 0,
+      "value": "État de "
+    },
+    {
+      "type": 1,
+      "value": "title"
     }
   ],
   "aiHub.tabs.agents": [
@@ -1462,6 +1802,120 @@ export const catalog: MessageCatalog = {
       "value": "Surfaces flottantes (pilule · barre de format · puces de raccourci)"
     }
   ],
+  "common.galleryAdmin.cardHeadAction": [
+    {
+      "type": 0,
+      "value": "Ouvrir"
+    }
+  ],
+  "common.galleryAdmin.cardHeadCount": [
+    {
+      "type": 0,
+      "value": "3 éléments"
+    }
+  ],
+  "common.galleryAdmin.cardHeadLabel": [
+    {
+      "type": 0,
+      "value": "En-tête de carte"
+    }
+  ],
+  "common.galleryAdmin.cardHeadSampleTitle": [
+    {
+      "type": 0,
+      "value": "Section d'équipe"
+    }
+  ],
+  "common.galleryAdmin.heading": [
+    {
+      "type": 0,
+      "value": "Composants d'administration"
+    }
+  ],
+  "common.galleryAdmin.noticeBandLabel": [
+    {
+      "type": 0,
+      "value": "Bandeau d'avis (dans carte)"
+    }
+  ],
+  "common.galleryAdmin.noticeNeutralAction": [
+    {
+      "type": 0,
+      "value": "Détails"
+    }
+  ],
+  "common.galleryAdmin.noticeNeutralDetail": [
+    {
+      "type": 0,
+      "value": "Les tâches en cours se terminent normalement."
+    }
+  ],
+  "common.galleryAdmin.noticeNeutralMessage": [
+    {
+      "type": 0,
+      "value": "Les modifications s'appliquent dès la requête suivante."
+    }
+  ],
+  "common.galleryAdmin.noticeWarnAction": [
+    {
+      "type": 0,
+      "value": "Vérifier"
+    }
+  ],
+  "common.galleryAdmin.noticeWarnDetail": [
+    {
+      "type": 0,
+      "value": "Reconnectez-vous pour reprendre aussitôt."
+    }
+  ],
+  "common.galleryAdmin.noticeWarnMessage": [
+    {
+      "type": 0,
+      "value": "Vérifiez à nouveau cette connexion."
+    }
+  ],
+  "common.galleryAdmin.permissionLabel": [
+    {
+      "type": 0,
+      "value": "Indicateur de permission (deux libellés)"
+    }
+  ],
+  "common.galleryAdmin.statusChipLabel": [
+    {
+      "type": 0,
+      "value": "Puce d'état (cinq tons)"
+    }
+  ],
+  "common.galleryAdmin.toneAgent": [
+    {
+      "type": 0,
+      "value": "Pour moi seul"
+    }
+  ],
+  "common.galleryAdmin.toneDanger": [
+    {
+      "type": 0,
+      "value": "Déconnecté"
+    }
+  ],
+  "common.galleryAdmin.toneNeutral": [
+    {
+      "type": 0,
+      "value": "Neutre"
+    }
+  ],
+  "common.galleryAdmin.toneOk": [
+    {
+      "type": 0,
+      "value": "Connecté"
+    }
+  ],
+  "common.galleryAdmin.toneWarn": [
+    {
+      "type": 0,
+      "value": "À vérifier"
+    }
+  ],
   "common.galleryTabs.attention": [
     {
       "type": 0,
@@ -1640,6 +2094,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Seuls les opérateurs peuvent modifier cela"
+    }
+  ],
+  "common.permission.operatorOnly": [
+    {
+      "type": 0,
+      "value": "Seul l'opérateur peut modifier cela"
+    }
+  ],
+  "common.permission.workspaceAdminOnly": [
+    {
+      "type": 0,
+      "value": "Seuls les propriétaires et administrateurs peuvent modifier cela"
     }
   ],
   "common.tabs.needsAttention": [
@@ -3593,6 +4059,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Aller à une section d’apparence"
+    }
+  ],
+  "settings.appearance.prominentActiveHint": [
+    {
+      "type": 0,
+      "value": "Remplit la ligne sélectionnée de la barre latérale et du rail avec une couleur contrastée pour la faire ressortir."
+    }
+  ],
+  "settings.appearance.prominentActiveLabel": [
+    {
+      "type": 0,
+      "value": "Mettre en valeur l’élément sélectionné"
+    }
+  ],
+  "settings.appearance.threadLayoutFocus": [
+    {
+      "type": 0,
+      "value": "Superposé"
+    }
+  ],
+  "settings.appearance.threadLayoutHint": [
+    {
+      "type": 0,
+      "value": "Choisissez si les fils et volets de travail s’ouvrent à côté de la conversation ou par-dessus. Côte à côte se superpose automatiquement dans les fenêtres étroites."
+    }
+  ],
+  "settings.appearance.threadLayoutLabel": [
+    {
+      "type": 0,
+      "value": "Disposition des fils"
+    }
+  ],
+  "settings.appearance.threadLayoutSplit": [
+    {
+      "type": 0,
+      "value": "Côte à côte"
     }
   ],
   "settings.appearance.wallpaperAnimatedBadgeLabel": [

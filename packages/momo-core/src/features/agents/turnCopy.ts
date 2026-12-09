@@ -143,7 +143,7 @@ export function activitySuffix(line: AgentActivityLine, nowMs?: number): string 
     return `${particleFor(line.name.name)} 승인을 기다립니다`;
   }
   if (isRespondingLine(line)) {
-    return `${particleFor(line.name.name)} 답하는 중`; // design-preflight-allow: owner가 #4020에서 정한 문장(「grok이 답하는 중…」). 「명사 + 중」 규칙은 진행 라벨 자리용이고 이것은 주어가 있는 문장 조각이다.
+    return `${particleFor(line.name.name)} 답하는 중`; // design-preflight-allow: #4020에서 정한 진행 문장. 「명사 + 중」 규칙은 진행 라벨 자리용이고 이것은 주어가 있는 문장 조각이다.
   }
   // 사람이 부른 요청을 아무도 가져가지 않은 채 N분이 넘었다(`runWaiting`, #4285). 「대기 n번째」는
   // 곧 가져간다는 말로 읽힌다. 시계가 없는 호출(접근성 이름 등)은 기존 말 그대로다.

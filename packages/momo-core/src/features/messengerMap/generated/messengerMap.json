@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "88523669cdaac4961ae017217d9e1e8246561eb9faec4f3c458aa450d4238698",
+  "revision": "a1c7969a1b33e1a6e54c1a7498534ea4d8098c34f8bb5559ff3e49814196162b",
   "categories": [
     "commands",
     "settings",
@@ -58,7 +58,7 @@
     }
   ],
   "toc": {
-    "revision": "88523669cdaac4961ae017217d9e1e8246561eb9faec4f3c458aa450d4238698",
+    "revision": "a1c7969a1b33e1a6e54c1a7498534ea4d8098c34f8bb5559ff3e49814196162b",
     "categories": [
       {
         "category": "commands",
@@ -78,7 +78,7 @@
     ]
   },
   "index": {
-    "revision": "88523669cdaac4961ae017217d9e1e8246561eb9faec4f3c458aa450d4238698",
+    "revision": "a1c7969a1b33e1a6e54c1a7498534ea4d8098c34f8bb5559ff3e49814196162b",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -1654,11 +1654,12 @@
         "path": "settings/customize/prominentActive",
         "category": "settings",
         "title": "prominentActive",
-        "summary": "appearance / toggle / reserved",
-        "status": "reserved",
-        "available": false,
+        "summary": "appearance / toggle / live",
+        "status": "live",
+        "available": true,
         "keywords": [
           "appearance",
+          "color",
           "prominentActive",
           "settings",
           "toggle"
@@ -1741,12 +1742,13 @@
         "path": "settings/customize/threadLayout",
         "category": "settings",
         "title": "threadLayout",
-        "summary": "appearance / choice / reserved",
-        "status": "reserved",
-        "available": false,
+        "summary": "appearance / choice / live",
+        "status": "live",
+        "available": true,
         "keywords": [
           "appearance",
           "choice",
+          "display",
           "focus",
           "settings",
           "split",
@@ -4752,9 +4754,9 @@
       "category": "settings",
       "id": "prominentActive",
       "title": "prominentActive",
-      "summary": "appearance / toggle / reserved",
-      "status": "reserved",
-      "available": false,
+      "summary": "appearance / toggle / live",
+      "status": "live",
+      "available": true,
       "sources": [
         {
           "file": "packages/momo-core/src/design/customizeMap.ts",
@@ -4764,8 +4766,10 @@
       "details": {
         "origin": "customize_map",
         "section": "appearance",
-        "card": null,
-        "anchors": [],
+        "card": "color",
+        "anchors": [
+          "prominent-active-row"
+        ],
         "shape": {
           "kind": "toggle",
           "options": [
@@ -4774,12 +4778,12 @@
           ]
         },
         "scope": {
-          "me": "planned",
+          "me": "live",
           "teamDefault": "none",
           "share": "planned"
         },
         "agent": "planned",
-        "reservedIssue": 4193
+        "reservedIssue": null
       }
     },
     {
@@ -5002,9 +5006,9 @@
       "category": "settings",
       "id": "threadLayout",
       "title": "threadLayout",
-      "summary": "appearance / choice / reserved",
-      "status": "reserved",
-      "available": false,
+      "summary": "appearance / choice / live",
+      "status": "live",
+      "available": true,
       "sources": [
         {
           "file": "packages/momo-core/src/design/customizeMap.ts",
@@ -5014,8 +5018,10 @@
       "details": {
         "origin": "customize_map",
         "section": "appearance",
-        "card": null,
-        "anchors": [],
+        "card": "display",
+        "anchors": [
+          "thread-layout-row"
+        ],
         "shape": {
           "kind": "choice",
           "options": [
@@ -5024,12 +5030,12 @@
           ]
         },
         "scope": {
-          "me": "planned",
+          "me": "live",
           "teamDefault": "none",
           "share": "planned"
         },
         "agent": "planned",
-        "reservedIssue": 4193
+        "reservedIssue": null
       }
     },
     {

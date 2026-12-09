@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { followedRepliesForBadge, type FollowedRepliesBadgeInput } from "./model";
 
-// #5660 (owner 2026-11-11 「켜줘」): 따라가는 스레드에 남이 단 답글도 맥의 메뉴 막대 점·독 배지를 켠다. 수는 서버 읽음 투영의 채널 줄 값
+// #5660: 따라가는 스레드에 남이 단 답글도 맥의 메뉴 막대 점·독 배지를 켠다. 수는 서버 읽음 투영의 채널 줄 값
 // (`followedUnreadReplyCount`, 서버 #5667) 그대로이고, 규칙은 DM 몫과 같다(ADR-0124 D2·D4-A). 멘션과의 겹침은 채널 줄로는 정확히 뺄 수 없어
 // 덜 세는 쪽(`max(답글 − 멘션, 0)`)으로 뺀다.
 

@@ -12,6 +12,20 @@ export const messageKeys = [
   "activity.header.description",
   "activity.header.title",
   "aiHub.cohosted.promptLaterNote",
+  "aiHub.hero.agentBrainPair",
+  "aiHub.hero.answeringTitle",
+  "aiHub.hero.brainExternal",
+  "aiHub.hero.brainPersonalKey",
+  "aiHub.hero.brainSubscription",
+  "aiHub.hero.brainTeamKey",
+  "aiHub.hero.cohostedSubtitle",
+  "aiHub.hero.modelHelp",
+  "aiHub.hero.modelSelectLabel",
+  "aiHub.hero.noAgents",
+  "aiHub.hero.openDm",
+  "aiHub.hero.operatorDecides",
+  "aiHub.hero.otherAgents",
+  "aiHub.hero.viewAgent",
   "aiHub.memory.actionOpenSettings",
   "aiHub.memory.actionViewMemory",
   "aiHub.memory.bannerPickAi",
@@ -41,6 +55,32 @@ export const messageKeys = [
   "aiHub.memory.whatControlsInSettings",
   "aiHub.memory.whatDmExcluded",
   "aiHub.memory.whatTitle",
+  "aiHub.overview.agentsDescription",
+  "aiHub.overview.callableEveryone",
+  "aiHub.overview.callableOnePerson",
+  "aiHub.overview.chipChecking",
+  "aiHub.overview.chipDesktopOnly",
+  "aiHub.overview.chipKindUnknown",
+  "aiHub.overview.chipNotConnected",
+  "aiHub.overview.chipReadFailed",
+  "aiHub.overview.countItems",
+  "aiHub.overview.countPeople",
+  "aiHub.overview.createAgent",
+  "aiHub.overview.externalAgents",
+  "aiHub.overview.externalApps",
+  "aiHub.overview.externalChipCount",
+  "aiHub.overview.externalChipStatus",
+  "aiHub.overview.externalDescription",
+  "aiHub.overview.externalIncoming",
+  "aiHub.overview.externalOutgoing",
+  "aiHub.overview.modelsDescription",
+  "aiHub.overview.nudgeAction",
+  "aiHub.overview.nudgeDetail",
+  "aiHub.overview.nudgeTitle",
+  "aiHub.overview.open",
+  "aiHub.overview.openSection",
+  "aiHub.overview.personalOnly",
+  "aiHub.overview.statusListLabel",
   "aiHub.tabs.agents",
   "aiHub.tabs.external",
   "aiHub.tabs.memory",
@@ -1301,6 +1341,25 @@ export const messageKeys = [
   "common.floatingGallery.pillsLabel",
   "common.floatingGallery.summary",
   "common.floatingGallery.title",
+  "common.galleryAdmin.cardHeadAction",
+  "common.galleryAdmin.cardHeadCount",
+  "common.galleryAdmin.cardHeadLabel",
+  "common.galleryAdmin.cardHeadSampleTitle",
+  "common.galleryAdmin.heading",
+  "common.galleryAdmin.noticeBandLabel",
+  "common.galleryAdmin.noticeNeutralAction",
+  "common.galleryAdmin.noticeNeutralDetail",
+  "common.galleryAdmin.noticeNeutralMessage",
+  "common.galleryAdmin.noticeWarnAction",
+  "common.galleryAdmin.noticeWarnDetail",
+  "common.galleryAdmin.noticeWarnMessage",
+  "common.galleryAdmin.permissionLabel",
+  "common.galleryAdmin.statusChipLabel",
+  "common.galleryAdmin.toneAgent",
+  "common.galleryAdmin.toneDanger",
+  "common.galleryAdmin.toneNeutral",
+  "common.galleryAdmin.toneOk",
+  "common.galleryAdmin.toneWarn",
   "common.galleryTabs.attention",
   "common.galleryTabs.heading",
   "common.galleryTabs.hovered",
@@ -1333,6 +1392,8 @@ export const messageKeys = [
   "common.listboxGallery.readOnlyMutedLabel",
   "common.listboxGallery.readOnlyMutedText",
   "common.members.count",
+  "common.permission.operatorOnly",
+  "common.permission.workspaceAdminOnly",
   "common.state.checking",
   "common.state.connected",
   "common.state.creating",
@@ -3902,6 +3963,12 @@ export const messageKeys = [
   "settings.appearance.linkPreviewOffHint",
   "settings.appearance.linkPreviewRich",
   "settings.appearance.linkPreviewRichHint",
+  "settings.appearance.prominentActiveHint",
+  "settings.appearance.prominentActiveLabel",
+  "settings.appearance.threadLayoutFocus",
+  "settings.appearance.threadLayoutHint",
+  "settings.appearance.threadLayoutLabel",
+  "settings.appearance.threadLayoutSplit",
   "settings.appearance.wallpaperAnimatedBadgeLabel",
   "settings.appearance.wallpaperAnimatedTileLabel",
   "settings.appearance.wallpaperDescription",
@@ -5339,6 +5406,23 @@ export const argumentSpecs = {
   "activity.header.description": {},
   "activity.header.title": {},
   "aiHub.cohosted.promptLaterNote": {},
+  "aiHub.hero.agentBrainPair": {
+    "brain": "string",
+    "name": "string"
+  },
+  "aiHub.hero.answeringTitle": {},
+  "aiHub.hero.brainExternal": {},
+  "aiHub.hero.brainPersonalKey": {},
+  "aiHub.hero.brainSubscription": {},
+  "aiHub.hero.brainTeamKey": {},
+  "aiHub.hero.cohostedSubtitle": {},
+  "aiHub.hero.modelHelp": {},
+  "aiHub.hero.modelSelectLabel": {},
+  "aiHub.hero.noAgents": {},
+  "aiHub.hero.openDm": {},
+  "aiHub.hero.operatorDecides": {},
+  "aiHub.hero.otherAgents": {},
+  "aiHub.hero.viewAgent": {},
   "aiHub.memory.actionOpenSettings": {},
   "aiHub.memory.actionViewMemory": {},
   "aiHub.memory.bannerPickAi": {},
@@ -5373,6 +5457,52 @@ export const argumentSpecs = {
   "aiHub.memory.whatControlsInSettings": {},
   "aiHub.memory.whatDmExcluded": {},
   "aiHub.memory.whatTitle": {},
+  "aiHub.overview.agentsDescription": {},
+  "aiHub.overview.callableEveryone": {
+    "count": "number"
+  },
+  "aiHub.overview.callableOnePerson": {
+    "count": "number"
+  },
+  "aiHub.overview.chipChecking": {},
+  "aiHub.overview.chipDesktopOnly": {},
+  "aiHub.overview.chipKindUnknown": {
+    "count": "number"
+  },
+  "aiHub.overview.chipNotConnected": {},
+  "aiHub.overview.chipReadFailed": {},
+  "aiHub.overview.countItems": {
+    "count": "number"
+  },
+  "aiHub.overview.countPeople": {
+    "count": "number"
+  },
+  "aiHub.overview.createAgent": {},
+  "aiHub.overview.externalAgents": {},
+  "aiHub.overview.externalApps": {},
+  "aiHub.overview.externalChipCount": {
+    "count": "number",
+    "name": "string"
+  },
+  "aiHub.overview.externalChipStatus": {
+    "name": "string",
+    "status": "string"
+  },
+  "aiHub.overview.externalDescription": {},
+  "aiHub.overview.externalIncoming": {},
+  "aiHub.overview.externalOutgoing": {},
+  "aiHub.overview.modelsDescription": {},
+  "aiHub.overview.nudgeAction": {},
+  "aiHub.overview.nudgeDetail": {},
+  "aiHub.overview.nudgeTitle": {},
+  "aiHub.overview.open": {},
+  "aiHub.overview.openSection": {
+    "title": "string"
+  },
+  "aiHub.overview.personalOnly": {},
+  "aiHub.overview.statusListLabel": {
+    "title": "string"
+  },
   "aiHub.tabs.agents": {},
   "aiHub.tabs.external": {},
   "aiHub.tabs.memory": {},
@@ -7129,6 +7259,25 @@ export const argumentSpecs = {
   "common.floatingGallery.pillsLabel": {},
   "common.floatingGallery.summary": {},
   "common.floatingGallery.title": {},
+  "common.galleryAdmin.cardHeadAction": {},
+  "common.galleryAdmin.cardHeadCount": {},
+  "common.galleryAdmin.cardHeadLabel": {},
+  "common.galleryAdmin.cardHeadSampleTitle": {},
+  "common.galleryAdmin.heading": {},
+  "common.galleryAdmin.noticeBandLabel": {},
+  "common.galleryAdmin.noticeNeutralAction": {},
+  "common.galleryAdmin.noticeNeutralDetail": {},
+  "common.galleryAdmin.noticeNeutralMessage": {},
+  "common.galleryAdmin.noticeWarnAction": {},
+  "common.galleryAdmin.noticeWarnDetail": {},
+  "common.galleryAdmin.noticeWarnMessage": {},
+  "common.galleryAdmin.permissionLabel": {},
+  "common.galleryAdmin.statusChipLabel": {},
+  "common.galleryAdmin.toneAgent": {},
+  "common.galleryAdmin.toneDanger": {},
+  "common.galleryAdmin.toneNeutral": {},
+  "common.galleryAdmin.toneOk": {},
+  "common.galleryAdmin.toneWarn": {},
   "common.galleryTabs.attention": {},
   "common.galleryTabs.heading": {},
   "common.galleryTabs.hovered": {},
@@ -7165,6 +7314,8 @@ export const argumentSpecs = {
   "common.members.count": {
     "count": "number"
   },
+  "common.permission.operatorOnly": {},
+  "common.permission.workspaceAdminOnly": {},
   "common.state.checking": {},
   "common.state.connected": {},
   "common.state.creating": {},
@@ -10640,6 +10791,12 @@ export const argumentSpecs = {
   "settings.appearance.linkPreviewOffHint": {},
   "settings.appearance.linkPreviewRich": {},
   "settings.appearance.linkPreviewRichHint": {},
+  "settings.appearance.prominentActiveHint": {},
+  "settings.appearance.prominentActiveLabel": {},
+  "settings.appearance.threadLayoutFocus": {},
+  "settings.appearance.threadLayoutHint": {},
+  "settings.appearance.threadLayoutLabel": {},
+  "settings.appearance.threadLayoutSplit": {},
   "settings.appearance.wallpaperAnimatedBadgeLabel": {},
   "settings.appearance.wallpaperAnimatedTileLabel": {},
   "settings.appearance.wallpaperDescription": {},
@@ -12733,6 +12890,20 @@ export interface MessageArgs {
   "activity.header.description": Record<string, never>;
   "activity.header.title": Record<string, never>;
   "aiHub.cohosted.promptLaterNote": Record<string, never>;
+  "aiHub.hero.agentBrainPair": { brain: string; name: string };
+  "aiHub.hero.answeringTitle": Record<string, never>;
+  "aiHub.hero.brainExternal": Record<string, never>;
+  "aiHub.hero.brainPersonalKey": Record<string, never>;
+  "aiHub.hero.brainSubscription": Record<string, never>;
+  "aiHub.hero.brainTeamKey": Record<string, never>;
+  "aiHub.hero.cohostedSubtitle": Record<string, never>;
+  "aiHub.hero.modelHelp": Record<string, never>;
+  "aiHub.hero.modelSelectLabel": Record<string, never>;
+  "aiHub.hero.noAgents": Record<string, never>;
+  "aiHub.hero.openDm": Record<string, never>;
+  "aiHub.hero.operatorDecides": Record<string, never>;
+  "aiHub.hero.otherAgents": Record<string, never>;
+  "aiHub.hero.viewAgent": Record<string, never>;
   "aiHub.memory.actionOpenSettings": Record<string, never>;
   "aiHub.memory.actionViewMemory": Record<string, never>;
   "aiHub.memory.bannerPickAi": Record<string, never>;
@@ -12762,6 +12933,32 @@ export interface MessageArgs {
   "aiHub.memory.whatControlsInSettings": Record<string, never>;
   "aiHub.memory.whatDmExcluded": Record<string, never>;
   "aiHub.memory.whatTitle": Record<string, never>;
+  "aiHub.overview.agentsDescription": Record<string, never>;
+  "aiHub.overview.callableEveryone": { count: number };
+  "aiHub.overview.callableOnePerson": { count: number };
+  "aiHub.overview.chipChecking": Record<string, never>;
+  "aiHub.overview.chipDesktopOnly": Record<string, never>;
+  "aiHub.overview.chipKindUnknown": { count: number };
+  "aiHub.overview.chipNotConnected": Record<string, never>;
+  "aiHub.overview.chipReadFailed": Record<string, never>;
+  "aiHub.overview.countItems": { count: number };
+  "aiHub.overview.countPeople": { count: number };
+  "aiHub.overview.createAgent": Record<string, never>;
+  "aiHub.overview.externalAgents": Record<string, never>;
+  "aiHub.overview.externalApps": Record<string, never>;
+  "aiHub.overview.externalChipCount": { count: number; name: string };
+  "aiHub.overview.externalChipStatus": { name: string; status: string };
+  "aiHub.overview.externalDescription": Record<string, never>;
+  "aiHub.overview.externalIncoming": Record<string, never>;
+  "aiHub.overview.externalOutgoing": Record<string, never>;
+  "aiHub.overview.modelsDescription": Record<string, never>;
+  "aiHub.overview.nudgeAction": Record<string, never>;
+  "aiHub.overview.nudgeDetail": Record<string, never>;
+  "aiHub.overview.nudgeTitle": Record<string, never>;
+  "aiHub.overview.open": Record<string, never>;
+  "aiHub.overview.openSection": { title: string };
+  "aiHub.overview.personalOnly": Record<string, never>;
+  "aiHub.overview.statusListLabel": { title: string };
   "aiHub.tabs.agents": Record<string, never>;
   "aiHub.tabs.external": Record<string, never>;
   "aiHub.tabs.memory": Record<string, never>;
@@ -14022,6 +14219,25 @@ export interface MessageArgs {
   "common.floatingGallery.pillsLabel": Record<string, never>;
   "common.floatingGallery.summary": Record<string, never>;
   "common.floatingGallery.title": Record<string, never>;
+  "common.galleryAdmin.cardHeadAction": Record<string, never>;
+  "common.galleryAdmin.cardHeadCount": Record<string, never>;
+  "common.galleryAdmin.cardHeadLabel": Record<string, never>;
+  "common.galleryAdmin.cardHeadSampleTitle": Record<string, never>;
+  "common.galleryAdmin.heading": Record<string, never>;
+  "common.galleryAdmin.noticeBandLabel": Record<string, never>;
+  "common.galleryAdmin.noticeNeutralAction": Record<string, never>;
+  "common.galleryAdmin.noticeNeutralDetail": Record<string, never>;
+  "common.galleryAdmin.noticeNeutralMessage": Record<string, never>;
+  "common.galleryAdmin.noticeWarnAction": Record<string, never>;
+  "common.galleryAdmin.noticeWarnDetail": Record<string, never>;
+  "common.galleryAdmin.noticeWarnMessage": Record<string, never>;
+  "common.galleryAdmin.permissionLabel": Record<string, never>;
+  "common.galleryAdmin.statusChipLabel": Record<string, never>;
+  "common.galleryAdmin.toneAgent": Record<string, never>;
+  "common.galleryAdmin.toneDanger": Record<string, never>;
+  "common.galleryAdmin.toneNeutral": Record<string, never>;
+  "common.galleryAdmin.toneOk": Record<string, never>;
+  "common.galleryAdmin.toneWarn": Record<string, never>;
   "common.galleryTabs.attention": Record<string, never>;
   "common.galleryTabs.heading": Record<string, never>;
   "common.galleryTabs.hovered": Record<string, never>;
@@ -14054,6 +14270,8 @@ export interface MessageArgs {
   "common.listboxGallery.readOnlyMutedLabel": Record<string, never>;
   "common.listboxGallery.readOnlyMutedText": Record<string, never>;
   "common.members.count": { count: number };
+  "common.permission.operatorOnly": Record<string, never>;
+  "common.permission.workspaceAdminOnly": Record<string, never>;
   "common.state.checking": Record<string, never>;
   "common.state.connected": Record<string, never>;
   "common.state.creating": Record<string, never>;
@@ -16623,6 +16841,12 @@ export interface MessageArgs {
   "settings.appearance.linkPreviewOffHint": Record<string, never>;
   "settings.appearance.linkPreviewRich": Record<string, never>;
   "settings.appearance.linkPreviewRichHint": Record<string, never>;
+  "settings.appearance.prominentActiveHint": Record<string, never>;
+  "settings.appearance.prominentActiveLabel": Record<string, never>;
+  "settings.appearance.threadLayoutFocus": Record<string, never>;
+  "settings.appearance.threadLayoutHint": Record<string, never>;
+  "settings.appearance.threadLayoutLabel": Record<string, never>;
+  "settings.appearance.threadLayoutSplit": Record<string, never>;
   "settings.appearance.wallpaperAnimatedBadgeLabel": Record<string, never>;
   "settings.appearance.wallpaperAnimatedTileLabel": Record<string, never>;
   "settings.appearance.wallpaperDescription": Record<string, never>;

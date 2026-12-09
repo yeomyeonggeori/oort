@@ -1785,7 +1785,7 @@ async fn i14_the_helper_raises_no_admin_link_and_a_card_that_says_admin_is_refus
     assert_eq!(roles, vec!["member".to_string()]);
 }
 
-/// r1 default numbers (planner default; owner 「기본값을 짧게」, the owner can flip it): a link the helper
+/// r1 default numbers (short default, configurable by the owner): a link the helper
 /// makes without numbers is **1 use for 1 day**. The default is written into the card — the rows the
 /// approver reads, the stored arguments and the invite row all say the same numbers — and a number
 /// the model did name is never changed (the controls: 5 uses and 7 days stay 5 and 7).

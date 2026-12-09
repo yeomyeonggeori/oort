@@ -52,7 +52,7 @@ pub const WEBHOOK_SECRET_OVERLAP_HOURS: i64 = 24;
 pub const MANIFEST_STATE_TTL_SECONDS: i64 = 3600;
 
 /// `default_permissions` of the registration manifest — ADR-0205 D6, fixed by
-/// the owner's decision 「이슈·PR·체크+코드 읽기」. **Read only, five lines.**
+/// the fixed read-only scope (issues, PRs, checks, and code read). **Read only, five lines.**
 /// `contents: read` is what lets the App receive `push` and `release` events;
 /// it is also why a key leak is worse than it was without it, which is why
 /// phase 1 never opens the PEM.

@@ -6,7 +6,7 @@ import {useSyncExternalStore} from 'react';
 import {NON_SECRET_KEYS, nonSecretStore} from '../../storage/kv';
 
 // =============================================================================
-// 「이모티콘 추천」 켜기·끄기 - 폰 (#5493, 웹 `suggestSetting.ts` 의 짝, owner 2026-11-07 「설정에서 다 끌 수도 있어요」). 입력창 위의 추천 줄(`useExpressionSuggest`)을 통째로 끄는
+// 「이모티콘 추천」 켜기·끄기 - 폰 (#5493, 웹 `suggestSetting.ts` 의 짝 — 설정에서 전체 추천을 끌 수 있음). 입력창 위의 추천 줄(`useExpressionSuggest`)을 통째로 끄는
 // 사람의 선택이다.
 //
 // 값의 모양과 읽는 법은 코어(`suggestSetting.ts`)가 갖는다: 기본은 켜짐이고 끈 것으로 분명히 적힌 값만 끔이다. 이 파일은 폰의 저장소(MMKV)에 읽고 쓰는 일과 바뀌었다는 소식만 한다.

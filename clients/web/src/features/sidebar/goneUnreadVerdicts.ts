@@ -26,7 +26,7 @@ import { closedAtSeqOf, dmHiddenByClosure, type ClosedDms } from "./sidebarDmClo
 // 나간 멤버 DM 의 안 읽음이 「사람이 읽을 것」인지 (#4252, 이슈 AC 「안 읽은 사람 메시지가 있으면 보인다」).
 //
 // 읽음 투영의 안 읽은 수는 기계 메시지(작업 상태·영수증)도 센다. 꺼 둔 에이전트의 DM 은 끈 직후 그런 줄이 안 읽음으로 쌓여
-// 있어서 숫자만 보면 「추방했는데 왜 자꾸 떠요」가 그대로다. 서버 계약을 건드리지 않는 길은 `dmRevival.ts` 와 같다: 안 읽음이
+// 있어서 숫자만 보면 나간 멤버의 DM이 기계 메시지 때문에 계속 다시 올라온다. 서버 계약을 건드리지 않는 길은 `dmRevival.ts` 와 같다: 안 읽음이
 // 있는 후보(`goneUnreadProbeAfterSeq`)만 안 읽은 쪽을 **한 번**, 서버가 한 쪽에 줄 수 있는 최대(200건, `GONE_UNREAD_PAGE_LIMIT`)까지
 // 읽어 `pageHasHumanMessage` 로 가른다. 쿼리 키가 안 읽음의 범위(`after`·`latestSeq`)를 품어서 그 범위가 바뀔 때만 다시 읽는다
 // (폴링 아님). 대상은 안 읽음이 있는 나간 멤버 DM 뿐이라 많지 않다. 안 읽은 기계 메시지가 200건 이상이면 뒤를 몰라 보이는 쪽으로

@@ -21,6 +21,7 @@
 // =============================================================================
 
 import { normalizeHex } from "./color";
+import { resolveBandProminent } from "./prominent";
 import { SIGNAL_PRESET_IDS, SIGNAL_ROLES, resolvePreset } from "./signal";
 import {
   BAND_ROLES,
@@ -61,6 +62,10 @@ export function renderPaletteCss(theme: ThemeId): string {
   CANVAS_STOPS.forEach((stop, i) => lines.push(`  --${stop}: ${lightDark(light.canvas[i], dark.canvas[i])};`));
   if (light.band && dark.band) {
     for (const role of BAND_ROLES) lines.push(`  --${role}: ${lightDark(light.band[role], dark.band[role])};`);
+    const lp = resolveBandProminent({ band: light.band, color: light.color });
+    const dp = resolveBandProminent({ band: dark.band, color: dark.color });
+    lines.push(`  --band-prominent: ${lightDark(lp.bg, dp.bg)};`);
+    lines.push(`  --on-band-prominent: ${lightDark(lp.fg, dp.fg)};`);
   }
   for (const role of COLOR_ROLES) lines.push(`  --${role}: ${lightDark(light.color[role], dark.color[role])};`);
   for (const role of DERIVED_ROLES) lines.push(`  --${role}: ${lightDark(light.derived[role], dark.derived[role])};`);
@@ -76,6 +81,12 @@ export function renderPaletteCss(theme: ThemeId): string {
     }
     lines.push("", `:root[data-palette="${theme}"][data-signal="${preset}"] {`);
     for (const role of SIGNAL_ROLES) lines.push(`  --${role}: ${lightDark(l.values[role], d.values[role])};`);
+    if (light.band && dark.band) {
+      const lp = resolveBandProminent({ band: light.band, color: { ...light.color, ...l.values } });
+      const dp = resolveBandProminent({ band: dark.band, color: { ...dark.color, ...d.values } });
+      lines.push(`  --band-prominent: ${lightDark(lp.bg, dp.bg)};`);
+      lines.push(`  --on-band-prominent: ${lightDark(lp.fg, dp.fg)};`);
+    }
     lines.push("}");
   }
   return lines.join("\n") + "\n";

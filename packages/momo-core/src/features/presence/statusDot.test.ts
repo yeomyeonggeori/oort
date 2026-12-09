@@ -25,7 +25,7 @@ const NOW = 1_800_000_000_000;
 
 describe("에이전트 생존 판정 → 점 (대응표)", () => {
   // 이 표가 PR 본문의 대응표다. 톤은 `livenessView` 가 정하고(서버 판정을 다시 판정하지 않는다), 점은 그것을 옮긴다.
-  // Buzz식(소유자 결정 2026-10-17 「Buzz식: 초록=살아 있음, 회색 고리=꺼짐」): 채운 초록 = 살아 있음(응답함·살아 있음·대기),
+  // Buzz식 점 규칙(2026-10-17 결정): 채운 초록 = 살아 있음(응답함·살아 있음·대기),
   // 속 빈 고리 = 꺼짐(조용함·꺼짐). warn 은 다시 깨울 수 있는 사람(owner/admin)에게만 채운 주황이고 그 밖의 멤버에게는
   // 속 빈 고리로 내려간다.
   const TABLE: ReadonlyArray<
@@ -70,7 +70,7 @@ describe("에이전트 생존 판정 → 점 (대응표)", () => {
     expect(statusDotTooltip(dot)).toBe(`${view.text}. ${view.meaning}`);
   });
 
-  it("응답함과 살아 있음·대기는 같은 초록이다 — 소유자 결정 2026-10-17 「Buzz식: 초록=살아 있음, 회색 고리=꺼짐」", () => {
+  it("응답함과 살아 있음·대기는 같은 초록이다 — Buzz식 점 규칙(초록은 살아 있음, 회색 고리는 꺼짐)", () => {
     for (const mayAct of [true, false]) {
       expect(agentLivenessDot({ state: "responsive" }, NOW, mayAct).tone).toBe("ok");
       expect(agentLivenessDot({ state: "alive_idle" }, NOW, mayAct).tone).toBe("ok");
@@ -80,7 +80,7 @@ describe("에이전트 생존 판정 → 점 (대응표)", () => {
     expect(agentLivenessDot({ state: "responsive" }, NOW, true).label).not.toBe("살아 있음 · 대기 중");
   });
 
-  it("**살아 있음과 꺼짐은 다른 점이다** — 낱말이 없는 자리에서 한 점이 되면 「꺼져 있다는 거야?」에 답하지 못한다 (design-review H1)", () => {
+  it("**살아 있음과 꺼짐은 다른 점이다** — 낱말이 없는 자리에서도 점 모양만으로 활성·비활성 여부를 구분할 수 있어야 한다 (design-review H1)", () => {
     for (const mayAct of [true, false]) {
       const alive = agentLivenessDot({ state: "alive_idle" }, NOW, mayAct);
       const off = agentLivenessDot({ state: "inactive" }, NOW, mayAct);

@@ -1,11 +1,25 @@
-/* 자리표시 (AP-1a #4186): 이 조각은 AP-2b(#4193)가 채운다. 지금은 비어 있다.
+/* 스레드 배치 (AP-2b #4193 · #6602, 시안 8 C9 ③, ADR-0186 증보 v10 C10-2 · ADR-0189 증보 3 D8).
  *
- * 대상: 스레드 배치(`data-thread-layout`)
- * 건드릴 것: 스레드·작업 패널을 옆에 열지 겹쳐 열지
+ * 대상: 루트 `data-thread-layout` (`split` · `focus`).
+ *   - `split`(나란히, 기본): 이 파일에 규칙이 없다. `tokens.css`의 원래 규칙(900px 이상 나란히 ·
+ *     900px 미만 자동 겹침)이 그대로 작동해 이 PR 전과 계산된 값이 같다.
+ *   - `focus`(겹쳐서): 창 폭과 무관하게 스레드 패널(`.thread-pane`) · 작업 세션 판(`.work-pane`) ·
+ *     에이전트 작업 패널(`.work-panel-pane`)이 주 표면 전체를 덮어 겹쳐 열린다.
+ *     이미 전체 폭으로 겹쳐 있으므로 「패널 넓게 보기」 단추(`.pane-wide-toggle`)는 900px 미만과
+ *     같이 숨겨 눌러도 안 바뀌는 컨트롤을 남기지 않는다(ADR-0189 증보 1).
  *
- * 규칙은 속성 선택자로 쓴다(예: `:root[data-thread-layout="focus"] .thread-pane { ... }`). 루트 속성 선택자는 `@utility`·단일 클래스
- * 규칙보다 특이도가 높아 소스 순서와 무관하게 이기므로, `@import`가 맨 위라는 사실 때문에
- * `tokens.css`를 고칠 필요가 없다. 어느 속성에 무엇이 찍히는지는
- * `packages/momo-core/src/design/rootStamp.ts`의 표가, 바닥 층 변수는 `tokens.css`의
- * `app-shell`이 정한다. 컨트롤은 이 규칙이 실제로 화면을 바꾸는 PR에서만 공개한다.
- */
+ * 이 파일은 레이어 밖이고 루트 속성 선택자를 쓰므로 `@utility`(`thread-pane` · `work-pane` ·
+ * `work-panel-pane` · `pane-wide-toggle`)보다 소스 순서와 무관하게 이겨 `tokens.css`를 고치지 않는다.
+ * 덮인 표면의 `inert` 동기화는 `ChatShell.tsx` · `AppShell.tsx`가, 터미널 전체 폭 안내는
+ * `ObserverTerminal.tsx`가 같은 외양 값(`threadLayout === "focus"`)을 읽어 맞춘다. */
+
+:root[data-thread-layout="focus"] :is(.thread-pane, .work-pane, .work-panel-pane) {
+  position: absolute;
+  inset: 0;
+  inline-size: auto;
+  z-index: var(--layer-overlay-scrim);
+}
+
+:root[data-thread-layout="focus"] .pane-wide-toggle {
+  display: none;
+}

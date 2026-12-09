@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { BAND_PROMINENT_VARS, resolveBandProminent } from "./prominent";
 import { SIGNAL_PRESET_IDS, SIGNAL_ROLES, resolvePreset } from "./signal";
 import { BAND_ROLES, CANVAS_STOPS, COLOR_ROLES, DERIVED_ROLES, THEME_IDS, THEMES } from "./themes";
 import { PALETTE_FILES, renderPaletteCss } from "./themesCss";
@@ -16,6 +17,7 @@ describe("웹 테마 CSS 생성기", () => {
     }
     const band = THEMES[theme].light.band !== null;
     for (const role of BAND_ROLES) expect([role, css.includes(`  --${role}: `)]).toEqual([role, band]);
+    for (const name of BAND_PROMINENT_VARS) expect([name, css.includes(`  ${name}: `)]).toEqual([name, band]);
   });
 
   it.each(THEME_IDS)("%s: 원천 값이 그 자리에 들어간다", (theme) => {
@@ -96,6 +98,10 @@ function expectedFor(theme: (typeof THEME_IDS)[number]): Declared {
   CANVAS_STOPS.forEach((stop, i) => main.set(stop, [norm(light.canvas[i]), norm(dark.canvas[i])]));
   if (light.band && dark.band) {
     for (const r of BAND_ROLES) main.set(r, [norm(light.band[r]), norm(dark.band[r])]);
+    const lp = resolveBandProminent({ band: light.band, color: light.color });
+    const dp = resolveBandProminent({ band: dark.band, color: dark.color });
+    main.set("band-prominent", [norm(lp.bg), norm(dp.bg)]);
+    main.set("on-band-prominent", [norm(lp.fg), norm(dp.fg)]);
   }
   for (const r of COLOR_ROLES) main.set(r, [norm(light.color[r]), norm(dark.color[r])]);
   for (const r of DERIVED_ROLES) main.set(r, [norm(light.derived[r]), norm(dark.derived[r])]);
@@ -108,6 +114,12 @@ function expectedFor(theme: (typeof THEME_IDS)[number]): Declared {
     if (!l.ok || !d.ok) throw new Error(`preset ${preset} rejected on ${theme}`);
     const vars = new Map<string, [string, string]>();
     for (const r of SIGNAL_ROLES) vars.set(r, [norm(l.values[r]), norm(d.values[r])]);
+    if (light.band && dark.band) {
+      const lp = resolveBandProminent({ band: light.band, color: { ...light.color, ...l.values } });
+      const dp = resolveBandProminent({ band: dark.band, color: { ...dark.color, ...d.values } });
+      vars.set("band-prominent", [norm(lp.bg), norm(dp.bg)]);
+      vars.set("on-band-prominent", [norm(lp.fg), norm(dp.fg)]);
+    }
     out.set(`:root[data-palette="${theme}"][data-signal="${preset}"]`, vars);
   }
   return out;
@@ -124,9 +136,9 @@ describe("생성 CSS 전 값 = core 원천 (#2735 R1 M1)", () => {
 
   it("세 테마를 합쳐 선언 수가 원천에서 센 수와 같다", () => {
     const total = THEME_IDS.reduce((n, t) => n + flatten(parseCss(renderPaletteCss(t))).length, 0);
-    // 주 블록: 정지점 3 + 색 22 + 표 밖 5 + 유리·스크림 2 = 32, 노을띠는 띠 3 더
-    // 프리셋 블록: 4 × 신호 4 = 16 (테마마다)
-    expect(total).toBe(3 * (32 + 16) + 3);
+    // 주 블록: 정지점 3 + 색 22 + 표 밖 5 + 유리·스크림 2 = 32, 노을띠는 띠 3 + 띠 강조 2 더
+    // 프리셋 블록: 4 × 신호 4 = 16 (테마마다), 노을띠는 프리셋마다 띠 강조 2 더(4 × 2 = 8)
+    expect(total).toBe(3 * (32 + 16) + 5 + 8);
   });
 
   it("파서가 조용히 비지 않는다", () => {
