@@ -137,7 +137,8 @@ BEGIN
   SELECT string_agg(v.relname, ', ' ORDER BY v.relname)
     INTO missing
     FROM (VALUES ('workspace'), ('member'), ('channel'), ('membership'), ('message'),
-                 ('invite_code'), ('work_session')) AS v(relname)
+                 ('invite_code'), ('work_session'),
+                 ('agent_channel_read_grant'), ('agent_channel_read_migration')) AS v(relname)
     LEFT JOIN pg_class c ON c.relname = v.relname
    WHERE c.oid IS NULL
       OR NOT c.relrowsecurity

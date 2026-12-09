@@ -479,9 +479,11 @@ mod tests {
     fn a_signed_host_cannot_browse_or_join_channels() {
         let ws = Uuid::from_u128(1);
         let channel = Uuid::from_u128(2);
+        let agent = Uuid::from_u128(3);
         for path in [
             format!("/v1/workspaces/{ws}/channels/browse"),
             format!("/v1/workspaces/{ws}/channels/{channel}/members/me"),
+            format!("/v1/workspaces/{ws}/channels/{channel}/agents/{agent}/read-grant"),
         ] {
             for method in [
                 Method::GET,

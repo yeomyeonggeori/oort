@@ -3670,6 +3670,59 @@ pub struct AddChannelMemberRequest {
     pub member_id: Uuid,
     #[serde(default)]
     pub role: Option<String>,
+    /// Optional initial channel read tier when adding a team agent directly
+    /// (ADR-0229 R30, #6646): `mention_thread` | `since_approved` | `history`.
+    /// Omitted keeps legacy membership-only add behavior (0 grant rows).
+    #[serde(default, alias = "read_tier")]
+    pub read_tier: Option<String>,
+}
+
+/// Persisted channel read-grant row (`agent_channel_read_grant`, ADR-0229 D3 ·
+/// R24 · R30 · R31, #6646).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChannelReadGrantDto {
+    pub id: String,
+    pub workspace_id: String,
+    pub channel_id: String,
+    pub agent_member_id: String,
+    pub tier: String,
+    pub grant_source: String,
+    pub approved_by_member_id: Option<String>,
+    pub approved_at_ms: i64,
+    pub revoked_by_member_id: Option<String>,
+    pub revoked_at_ms: Option<i64>,
+}
+
+/// `GET /v1/workspaces/{ws}/channels/{ch}/agents/{agent}/read-grant` response (#6646).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChannelReadGrantResponse {
+    pub channel_id: String,
+    pub agent_member_id: String,
+    pub effective_tier: String,
+    pub grant: Option<ChannelReadGrantDto>,
+    pub last_revoked_at_ms: Option<i64>,
+}
+
+/// `PATCH /v1/workspaces/{ws}/channels/{ch}/agents/{agent}/read-grant` request
+/// (downgrade only, ADR-0229 R24, #6646).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DowngradeChannelReadGrantRequest {
+    pub tier: String,
+}
+
+/// `PATCH /v1/workspaces/{ws}/channels/{ch}/agents/{agent}/read-grant` response (#6646).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DowngradeChannelReadGrantResponse {
+    pub channel_id: String,
+    pub agent_member_id: String,
+    pub previous_tier: String,
+    pub effective_tier: String,
+    pub changed: bool,
+    pub grant: Option<ChannelReadGrantDto>,
 }
 
 /// Swift `ChannelMembershipResponse` (`DTOs.swift:553-555`) — the body of both
@@ -3677,8 +3730,11 @@ pub struct AddChannelMemberRequest {
 /// `leftAtMs`) rather than an empty 204, so a client can render "removed at …"
 /// without a re-read.
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ChannelMembershipResponse {
     pub membership: ChannelMembershipDto,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read_grant: Option<ChannelReadGrantDto>,
 }
 
 // ---------------------------------------------------------------------------
