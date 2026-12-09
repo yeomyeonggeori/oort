@@ -1,4 +1,17 @@
 {
   "app.shortcutHelp.empty": "一致するショートカットがありません",
-  "app.shortcutHelp.resultCount": "ショートカット {count, number}件"
+  "app.shortcutHelp.resultCount": "ショートカット {count, number}件",
+  "app.runtimeBadge.desktopTitle": "oort デスクトップアプリ（Tauri シェル）で実行中",
+  "app.runtimeBadge.webTitle": "ブラウザーのタブで実行中",
+  "app.shortcut.openQuickSwitcher": "検索と移動を開く",
+  "app.shortcut.openNewDm": "新しいダイレクトメッセージを開始",
+  "app.shortcut.openSettings": "設定を開く",
+  "app.shortcut.openInbox": "受信トレイを開く",
+  "app.shortcut.toggleSidebar": "ナビゲーションパネルを開閉",
+  "app.shortcut.moveUnreadChannel": "前または次の未読チャンネルへ移動",
+  "app.shortcut.openShortcutHelp": "ショートカットヘルプを開く",
+  "app.shortcut.primaryAction": "送信または既定の操作を実行",
+  "app.shortcut.huddleToggle": "ハドルの開始・参加・退出",
+  "app.shortcut.huddleMute": "ハドルのマイクを切り替え",
+  "app.shortcut.rowActions": "メッセージ行の前または次の操作へ移動"
 }

@@ -99,6 +99,8 @@ const RAW_Z_ALLOWLIST: Record<string, string> = {
     "sticky section header; scoped by `isolate` on the session scrollport",
   "features/timeline/ArtifactCard.tsx":
     "sticky filename so the next file does not paint over it; scoped by `isolate` on the <details>",
+  "design/ui/underline-tabs.tsx":
+    "overflow chevron above the edge fade; scoped by `isolate` on the tab strip",
 };
 
 function codeOnly(source: string): string {

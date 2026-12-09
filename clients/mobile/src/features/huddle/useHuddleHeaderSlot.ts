@@ -42,6 +42,7 @@ export function useHuddleHeaderSlot({
   const channel = useChannelHuddle(channelId, {enabled: !agentDm && (huddle?.available ?? false)});
   const active = channel.active;
   const status = channel.status;
+  const refreshing = channel.refreshing;
   const callNow = huddle?.call ?? null;
   const setCallOpen = huddle?.setCallOpen;
   const toggleMicrophone = huddle?.toggleMicrophone;
@@ -49,6 +50,7 @@ export function useHuddleHeaderSlot({
 
   const request = useCallback(async () => {
     if (huddle === null || offline) return;
+    if (status === 'ready' && active === null && refreshing) return;
     await confirmAndStartOrJoin({
       huddle,
       channelId,
@@ -56,7 +58,7 @@ export function useHuddleHeaderSlot({
       formatMessage,
       confirmSwitch,
     });
-  }, [active, channelId, confirmSwitch, formatMessage, huddle, offline]);
+  }, [active, channelId, confirmSwitch, formatMessage, huddle, offline, refreshing, status]);
 
   return useMemo((): HuddleHeaderSlot | undefined => {
     if (huddle === null || !huddle.available || agentDm) return undefined;
@@ -108,10 +110,21 @@ export function useHuddleHeaderSlot({
         },
       };
     }
+    if (refreshing) {
+      // 한 번 준비된 대화(허들 없음)를 다시 읽는 동안에도 같은 자리 · 같은 헤드폰 모양을 유지하고
+      // 누름만 막는다(웹 #6468 · #6545와 같은 규칙). 낭독은 「허들 다시 확인 중」 까닭을 전한다.
+      return {
+        state: 'idle',
+        label: formatMessage('huddles.control.rechecking'),
+        busy: true,
+        disabled: true,
+        onPress: () => {},
+      };
+    }
     return {
       state: 'idle',
       label: formatMessage('huddles.control.start'),
       onPress: () => void request(),
     };
-  }, [active, agentDm, callNow, channelId, formatMessage, huddle, leave, offline, peers, request, selfMemberId, setCallOpen, status, toggleMicrophone]);
+  }, [active, agentDm, callNow, channelId, formatMessage, huddle, leave, offline, peers, refreshing, request, selfMemberId, setCallOpen, status, toggleMicrophone]);
 }

@@ -629,6 +629,14 @@
    * 값이고 `--spacing-action-band`(240)와 숫자만 같다(뜻이 달라 이름을 따로 둔다). 좁은 창에서는 판이 가용 폭에서
    * 멈춘다(`max-w-menu-available`). */
   --spacing-menu-wide: 240px;
+  /* 예약 보내기 메뉴 판과 두 줄 프리셋 행, 막힌 까닭 툴팁, 입력창 위 띠 (시안 7 D5 · D6 · D8, #6586).
+   * 272는 두 줄 프리셋(이름 / 시각 · 날짜)과 앞 아이콘을 말줄임 없이 담는 메뉴 폭이고, 44는 두 줄 항목(text-label 20 +
+   * text-meta 18 + 숨 6)의 높이, 228은 막힌 까닭 툴팁이 판 가장자리까지 뻗지 않도록 어절로 접히는 가로 상한, 36은
+   * 입력창 위 띠(28px 보조 단추 + 위아래 4)의 높이다. 모두 리듬 단계(4의 배수 0~32) 밖의 시안 확정 값이라 이름을 둔다. */
+  --spacing-menu-schedule: 272px;
+  --spacing-menu-two-line: 44px;
+  --spacing-tooltip-reason: 228px;
+  --spacing-composer-banner: 36px;
   --spacing-pane: 320px; /* thread panel, command list */
   --spacing-pane-md: 512px; /* the overlay measure: dialog panel, ⌘K palette */
   /* 달력과 30분 시각 목록을 나란히 싣는 대화 상자 폭 (시안 7 D7 · #6492). 안쪽 24 × 2 = 48과
@@ -3202,6 +3210,15 @@
     margin-inline: 0;
   }
 
+  /* 막힌 까닭 툴팁(#6586, 시안 7 D6 답 가): 면(`--muted-soft`)은 그대로 두고 폭 228 안에서 어절로 줄바꿈한다.
+   * 아래 `[data-capped]`가 뒤에 오므로 판이 228보다 더 좁으면 판 폭으로 한 번 더 줄어든다. */
+  &[data-max-width="reason"] {
+    inline-size: max-content;
+    max-inline-size: var(--spacing-tooltip-reason);
+    white-space: normal;
+    word-break: keep-all;
+  }
+
   &[data-capped] {
     inline-size: max-content;
     max-inline-size: calc(var(--tooltip-max) * 1px);
@@ -3350,16 +3367,18 @@
   }
 }
 
-/* 한 줄 밑줄 탭의 가로 스크롤 줄(#6488). 좁은 폭에서 줄바꿈 없이 탭 줄만 가로로 민다.
+/* 한 줄 밑줄 탭의 가로 스크롤 줄(#6488 · #6528). 좁은 폭에서 줄바꿈 없이 탭 줄만 가로로 민다.
  * 스크롤바를 숨기는 대신 `tray-strip`(#5200)과 같은 `--strip-fade` 문법으로 넘치는 쪽
  * 가장자리만 흐린다(`data-fade="start|end|both"`). 넘치지 않으면 속성을 찍지 않아 흐림이 0이다.
- * 탭 사이는 좌우 안쪽 여백 12+12(24px), 줄 끝 구분선 둘레는 12+8+1+8+12(41px)가 비므로
- * 어떤 자리에서 잘려도 그려진 탭 글자나 구분선에 흐림이 걸리도록 기존 간격 토큰의 합
- * `calc(var(--spacing-8) + var(--spacing-4))`(48px)을 쓴다. `scroll-padding-inline`도 같은
- * 변수를 읽어 초점·선택 노출이 흐림 폭까지 비켜 서게 맞춘다.
+ * 넘치는 쪽 끝 16px(`--strip-chevron: var(--spacing-4)`)은 꾸밈 갈매기(`w-4`) 자리로 완전 투명하게
+ * 비워 뒤로 잘린 글자 조각이 비치지 않게 하고, 그 안쪽 8px(`--strip-fade: var(--spacing-6)` 24px까지)
+ * 을 부드럽게 흐린다. 갈매기가 넘침 신호를 맡으므로 흐림 폭을 24px로 줄여 좁은 폭(320) 처음 자리의
+ * 「챙길 것」 점 같은 상태 표시를 옅게 만들지 않는다. `scroll-padding-inline`도 `--strip-fade`를
+ * 읽어 초점·선택 노출이 갈매기와 흐림 폭 밖까지 비켜 서게 맞춘다.
  * `overscroll-behavior-x: contain`으로 끝까지 민 뒤의 제스처가 뒤로 가기로 새지 않게 한다. */
 @utility underline-tab-strip {
-  --strip-fade: calc(var(--spacing-8) + var(--spacing-4));
+  --strip-chevron: var(--spacing-4);
+  --strip-fade: var(--spacing-6);
   scroll-padding-inline: var(--strip-fade);
   overflow-x: auto;
   overflow-y: hidden;
@@ -3371,20 +3390,28 @@
   }
 
   &[data-fade="start"] {
-    mask-image: linear-gradient(to right, transparent, var(--ink) var(--strip-fade));
+    mask-image: linear-gradient(
+      to right,
+      transparent var(--strip-chevron),
+      var(--ink) var(--strip-fade)
+    );
   }
 
   &[data-fade="end"] {
-    mask-image: linear-gradient(to left, transparent, var(--ink) var(--strip-fade));
+    mask-image: linear-gradient(
+      to left,
+      transparent var(--strip-chevron),
+      var(--ink) var(--strip-fade)
+    );
   }
 
   &[data-fade="both"] {
     mask-image: linear-gradient(
       to right,
-      transparent,
+      transparent var(--strip-chevron),
       var(--ink) var(--strip-fade),
       var(--ink) calc(100% - var(--strip-fade)),
-      transparent
+      transparent calc(100% - var(--strip-chevron))
     );
   }
 }
@@ -4645,16 +4672,19 @@
 }
 
 /* 채널 멤버 패널의 일하는 에이전트 둘째 층 양보 규칙.
- * 좁아질 때 ① 핸들(바닥 3em, 말줄임) → ② 단계·요청 글(말줄임) → ③ +N 접힘 → ④ 단계 글과 「에이전트 보고」 표지 함께 접힘
- * 차례로 양보하고, 작업·생존 낱말과 경과 시간은 어느 폭·글자 크기에서도 온전하다(간격은 4px 유지, 접힌 조각은 화면 낭독에 남는다).
+ * 좁아질 때 ① 핸들(바닥 3em, 말줄임) → ② 단계·요청 글(말줄임) → ③ +N 접힘 → ④ 핸들(과 그 뒤 가운뎃점) 통째로 접힘 →
+ * ⑤ 단계 글과 「에이전트 보고」 표지 함께 접힘(요청 글은 바닥 아래로 접힘) 차례로 양보하고, 작업·생존 낱말과 경과 시간은
+ * 어느 폭·글자 크기에서도 온전하다(간격은 4px 유지, 접힌 핸들과 조각은 화면 낭독에 남는다).
  * 컨테이너(`@container text-meta`)의 1em = var(--text-meta) = calc(var(--type-rem) * 0.75) 이므로 문턱이 글자 크기 설정
- * (작게 11.2px · 보통 12px · 크게 12.8px)과 브라우저 글자 확대를 함께 따른다.
- * - agent-now-handle (3em = 33.6 · 36 · 38.4px): 「@ + 앞 글자 + …」 바닥 유지.
+ * (작게 11.2px · 보통 12px · 크게 12.8px)과 브라우저 글자 확대(150% = 18px 등)를 함께 따른다.
+ * - agent-now-handle (3em = 33.6 · 36 · 38.4px): ① 「@ + 앞 글자 + …」 바닥 유지.
  * - agent-now-more (width < 24.5em = 274.4 · 294 · 313.6px): ③ +N을 먼저 접어 단계 글 바닥 폭을 지킨다.
- * - agent-now-stage-collapse (width < 23em = 257.6 · 276 · 294.4px): ④ 단계 글이 반쪽 글자가 되기 전에 앞 가운뎃점·단계 글·
- *   「에이전트 보고」 표지를 함께 접는다(표지는 단계 글을 꾸미므로 홀로 남지 않는다).
- * - agent-now-request-collapse (width < 20em = 224 · 240 · 256px): 승인 대기 등 긴 작업 낱말과 두 자릿수 경과가 함께 설 때
- *   요청 글이 반쪽 글자가 되거나 경과를 밀어내기 전에 앞 가운뎃점과 요청 글을 함께 접는다. */
+ * - agent-now-handle-collapse (width < 23.25em = 260.4 · 279 · 297.6px): ④ 단계 글이 접히기 전에 핸들과 그 뒤 가운뎃점을
+ *   통째로 접는다(첫 층에 이름이 있어 누구인지 알 수 있고, 360 보통·크게 · 390 크게 · 1280 150%에서도 단계 글과 표지가 선다).
+ * - agent-now-stage-collapse (width < 19.25em = 215.6 · 231 · 246.4px): ⑤ 핸들을 접고도 단계 글이 바닥(3em) 아래로
+ *   내려가기 전에 앞 가운뎃점·단계 글·「에이전트 보고」 표지를 함께 접는다(표지는 단계 글을 꾸미므로 홀로 남지 않는다).
+ * - agent-now-request-collapse (width < 16.5em = 184.8 · 198 · 211.2px): 승인 대기 등 긴 작업 낱말과 두 자릿수 경과가 함께 설 때
+ *   핸들을 접고도 요청 글이 바닥(3em) 아래로 내려가거나 경과를 밀어내기 전에 앞 가운뎃점과 요청 글을 함께 접는다. */
 @utility agent-now-handle {
   min-width: 3em;
 }
@@ -4663,13 +4693,18 @@
     display: none;
   }
 }
+@utility agent-now-handle-collapse {
+  @container (width < 23.25em) {
+    display: none;
+  }
+}
 @utility agent-now-stage-collapse {
-  @container (width < 23em) {
+  @container (width < 19.25em) {
     display: none;
   }
 }
 @utility agent-now-request-collapse {
-  @container (width < 20em) {
+  @container (width < 16.5em) {
     display: none;
   }
 }

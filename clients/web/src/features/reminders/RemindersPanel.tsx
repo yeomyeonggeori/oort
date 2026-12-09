@@ -1,4 +1,4 @@
-import { useMemo, useState, type FocusEvent } from "react";
+import { useMemo, useRef, useState, type FocusEvent } from "react";
 import { Link } from "react-router-dom";
 import { Bell, MoreHorizontal, Trash2 } from "lucide-react";
 import { uuidEq } from "@momo/core/lib/api";
@@ -10,6 +10,7 @@ import {
   DialogContent,
   DialogDescription,
   DialogTitle,
+  type DialogFocusTarget,
 } from "@/design/ui/dialog";
 import {
   DropdownMenu,
@@ -80,6 +81,7 @@ export function RemindersPanel() {
   const { directory } = useDirectory(workspaceId);
   const offline = useOffline();
   const [snoozeTarget, setSnoozeTarget] = useState<MessageReminder | null>(null);
+  const [snoozeOpener, setSnoozeOpener] = useState<DialogFocusTarget | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<MessageReminder | null>(null);
   const [completeTarget, setCompleteTarget] = useState<MessageReminder | null>(
     null
@@ -181,8 +183,9 @@ export function RemindersPanel() {
                   setCompleteTarget(reminder);
                 }}
                 onSnoozePreset={(id) => snoozePreset(reminder, id)}
-                onSnoozeCustom={() => {
+                onSnoozeCustom={(opener) => {
                   setActionErrorKey(null);
+                  setSnoozeOpener(opener);
                   setSnoozeTarget(reminder);
                 }}
                 onDelete={() => {
@@ -201,6 +204,7 @@ export function RemindersPanel() {
               }
             }}
             mode="snooze"
+            opener={snoozeOpener}
             preview={snoozeTarget ? reminderPreviewText(formatMessage, snoozeTarget) : undefined}
             pending={mutations.snooze.isPending}
             error={actionError}
@@ -346,11 +350,12 @@ function ReminderRow({
   pending: boolean;
   onComplete: () => void;
   onSnoozePreset: (id: ReminderPresetId) => void;
-  onSnoozeCustom: () => void;
+  onSnoozeCustom: (opener: DialogFocusTarget | null) => void;
   onDelete: () => void;
 }) {
   const formatMessage = useFormatMessage();
   const menuLabel = formatMessage("reminders.row.menu");
+  const snoozeTriggerRef = useRef<HTMLButtonElement>(null);
   const hoverNone = useHoverNone();
   const [hovered, setHovered] = useState(false);
   const [focusWithin, setFocusWithin] = useState(false);
@@ -495,6 +500,7 @@ function ReminderRow({
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
+              ref={snoozeTriggerRef}
               size="sm"
               variant="ghost"
               className="tap-target"
@@ -517,7 +523,7 @@ function ReminderRow({
             <DropdownMenuSeparator />
             <DropdownMenuItem
               data-testid="reminder-snooze-custom"
-              onSelect={onSnoozeCustom}
+              onSelect={() => onSnoozeCustom(snoozeTriggerRef.current)}
             >
               {formatMessage(REMINDER_CUSTOM_KEY)}
             </DropdownMenuItem>

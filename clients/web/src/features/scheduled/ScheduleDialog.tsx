@@ -1,8 +1,9 @@
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useCallback, useId, useRef, useState, type FormEvent } from "react";
 import { SCHEDULED_COPY, type ScheduledPlainKey, type ScheduledRef } from "@momo/core/features/scheduled/copy";
 import type { ScheduledErrorLine } from "@momo/core/features/scheduled/errors";
 import {
   formatScheduledAt,
+  formatScheduledClock,
   scheduledPresets,
   scheduledZoneLine,
   sendAtFromInputs,
@@ -12,9 +13,6 @@ import {
 } from "@momo/core/features/scheduled/presets";
 import { SCHEDULED_MAX_LEAD_MS, SCHEDULED_MIN_LEAD_MS } from "@momo/core/features/scheduled/types";
 import {
-  calendarInstantParts,
-  formatCalendarDayAria,
-  formatCalendarTimeSlot,
   isCalendarDayInRange,
   parseCalendarDayKey,
   parseTimeValue,
@@ -122,7 +120,12 @@ export function ScheduleDialog({
 }: ScheduleDialogProps) {
   const locale = useLocaleService();
   const { formatMessage } = locale;
-  const { formatLocale, hourCycle } = locale.context;
+  const localeContext = locale.context;
+  const formatClock = useCallback(
+    (hour: number, minute: number) =>
+      formatScheduledClock({ context: localeContext, formatMessage }, hour, minute),
+    [localeContext, formatMessage]
+  );
   const timeId = useId();
   const calendarRef = useRef<CalendarHandle>(null);
 
@@ -265,19 +268,7 @@ export function ScheduleDialog({
             >
               {presets.map((preset) => {
                 const active = atMs !== null && atMs === preset.atMs;
-                const parts = calendarInstantParts(preset.atMs);
-                const presetTime = formatCalendarTimeSlot(
-                  parts.hour,
-                  parts.minute,
-                  formatLocale,
-                  hourCycle
-                );
                 const presetDayLabel = formatMessage(preset.labelKey);
-                const presetAria = formatMessage(SCHEDULED_COPY.dialog.presetAria, {
-                  label: presetDayLabel,
-                  time: presetTime,
-                  date: formatCalendarDayAria(parts, formatLocale),
-                });
                 return (
                   <Button
                     key={preset.id}
@@ -286,7 +277,7 @@ export function ScheduleDialog({
                     variant={active ? "default" : "secondary"}
                     disabled={fieldsDisabled}
                     aria-pressed={active}
-                    aria-label={presetAria}
+                    aria-label={preset.aria}
                     data-active={active ? "true" : undefined}
                     data-testid={`schedule-dialog-preset-${preset.id}`}
                     onClick={() => {
@@ -299,7 +290,7 @@ export function ScheduleDialog({
                     <span data-numeric>
                       {formatMessage(SCHEDULED_COPY.preset.labelTime, {
                         label: presetDayLabel,
-                        time: presetTime,
+                        time: preset.time,
                       })}
                     </span>
                   </Button>
@@ -343,6 +334,7 @@ export function ScheduleDialog({
                 inputTestId="schedule-dialog-time"
                 listTestId="schedule-dialog-time-list"
                 optionTestIdPrefix="schedule-dialog-time-option"
+                formatTime={formatClock}
                 className="min-w-0 flex-1"
               />
             </div>

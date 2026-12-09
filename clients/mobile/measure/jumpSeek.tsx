@@ -3,18 +3,18 @@ import type {PendingMessage} from '@momo/core/features/timeline/model';
 import type {ReactionMap} from '@momo/core/features/timeline/reactions';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import React, {useEffect, useRef, useState} from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import {NoticeBlock, Screen} from '../src/design/atoms';
 import {space} from '../src/design/tokens';
 import {jumpMissedNotice} from '../src/features/conversation/jumpNotice';
 import {Composer} from '../src/features/conversation/Composer';
 import {ConversationHeader} from '../src/features/conversation/ConversationHeader';
 import {ConversationLayout} from '../src/features/conversation/ConversationLayout';
-import {CONV} from '../src/features/conversation/convDesign';
 import {clearDraft} from '../src/features/conversation/drafts';
 import {JumpSeekLine} from '../src/features/conversation/JumpSeekLine';
 import type {MessageRowActions} from '../src/features/conversation/MessageRow';
 import {Timeline} from '../src/features/conversation/Timeline';
+import {conversationTailHeight} from '../src/features/conversation/TypingBar';
 
 // =============================================================================
 // 불러온 범위 밖 점프의 캡처 표면 (#5383). 실제 `Timeline`·`JumpSeekLine`·`Composer` 를 대화 화면과 같은 순서로 세운다. 서버·레일이 없다.
@@ -119,6 +119,7 @@ const probeStyles = StyleSheet.create({
 });
 
 export function JumpSeekSurface({which}: {which: string}): React.JSX.Element {
+  const {fontScale} = useWindowDimensions();
   // `-d<ms>`: 쪽이 합쳐진 뒤 **다른 커밋에서** 점프를 다시 거는 간격(없으면 같은 커밋). 먼 거리에서 두 커밋을 나누면 앉는지 보는 실험 손잡이.
   const delayMatch = /-d(\d+)$/.exec(which);
   const jumpDelay = delayMatch === null ? null : Number(delayMatch[1]);
@@ -215,7 +216,7 @@ export function JumpSeekSurface({which}: {which: string}): React.JSX.Element {
             pending={NO_PENDING}
             reactions={NO_REACTIONS}
             reachedStart={false}
-            tailGap={CONV.conversationTail}
+            tailGap={conversationTailHeight(fontScale)}
             jumpPills
             jumpTarget={jump}
             anchorSeq={room.target}
