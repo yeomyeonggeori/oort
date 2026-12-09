@@ -1,16 +1,19 @@
+import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { cn } from "@/design/lib/cn";
+import { Bot, ChevronRight, KeyRound, Plug, Sparkles, Terminal } from "lucide-react";
 import { Button } from "@/design/ui/button";
-import {
-  AI_HUB_COPY,
-  AI_HUB_OVERVIEW_COPY,
-  aiHubSection,
-} from "@momo/core/features/ai/aiHubModel";
-import { CHIP_CLASS } from "@/features/common/chip";
+import { Card } from "@/design/ui/card";
+import { CardHead } from "@/design/ui/card-head";
+import { PermissionIndicator } from "@/design/ui/permission-indicator";
+import { StatusChip, type StatusChipTone } from "@/design/ui/status-chip";
+import type { AiHubSectionId } from "@momo/core/features/ai/aiHubModel";
+import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { InlineBanner } from "@/features/common/States";
-import type { ChipTone, HubCardView } from "./aiHubOverviewModel";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+import type { ChipTone, HubCardView, RespondingAgentItem } from "./aiHubOverviewModel";
 import { useAiHubOverview } from "./useAiHubOverview";
 
+/** `AiExternalPane`이 함께 쓰는 칩 톤 표. 개요는 공용 `StatusChip` 한 꼴을 쓴다. */
 export const HUB_CHIP_TONE: Record<ChipTone, string> = {
   ok: "bg-ok-soft text-ok",
   warn: "bg-warn-soft text-warn",
@@ -18,80 +21,211 @@ export const HUB_CHIP_TONE: Record<ChipTone, string> = {
   neutral: "bg-muted-soft text-ink-muted",
 };
 
-function Card({ card }: { card: HubCardView }) {
+function statusTone(tone: ChipTone): StatusChipTone {
+  if (tone === "ok" || tone === "warn") return tone;
+  return "neutral";
+}
+
+function sectionIcon(id: AiHubSectionId): ReactNode {
+  switch (id) {
+    case "agents":
+      return <Bot aria-hidden="true" />;
+    case "teamKeys":
+      return <KeyRound aria-hidden="true" />;
+    case "external":
+      return <Plug aria-hidden="true" />;
+    case "accounts":
+      return <Terminal aria-hidden="true" />;
+  }
+}
+
+function MemberHeroCard({
+  agents,
+  count,
+}: {
+  agents: readonly RespondingAgentItem[];
+  count: number | null;
+}) {
+  const formatMessage = useFormatMessage();
+  const headingId = "ai-hub-hero-member-title";
+  const countText =
+    count !== null ? formatMessage("aiHub.overview.countPeople", { count }) : null;
+  return (
+    <Card
+      aria-labelledby={headingId}
+      data-testid="ai-hub-hero-member"
+      className="flex min-w-0 flex-col gap-admin-card-gap p-card"
+    >
+      <CardHead
+        icon={<Sparkles aria-hidden="true" />}
+        title={formatMessage("aiHub.hero.answeringTitle")}
+        titleId={headingId}
+        count={countText}
+      />
+      {agents.length > 0 ? (
+        <div
+          className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 text-label text-ink"
+          data-testid="ai-hub-hero-agents"
+        >
+          {agents.map((item) => (
+            <span key={item.member.id} className="inline-flex min-w-0 items-center gap-2">
+              <MemberAvatar member={item.member} size="sm" />
+              <span className="truncate">{item.label}</span>
+            </span>
+          ))}
+        </div>
+      ) : (
+        <p className="text-meta text-ink-muted">{formatMessage("aiHub.hero.noAgents")}</p>
+      )}
+      <p className="break-keep text-meta text-ink-muted" data-testid="ai-hub-hero-operator-note">
+        {formatMessage("aiHub.hero.operatorDecides")}
+      </p>
+    </Card>
+  );
+}
+
+function SectionCard({ card }: { card: HubCardView }) {
+  const formatMessage = useFormatMessage();
   const headingId = `ai-hub-card-${card.id}`;
   return (
-    <section
+    <Card
       aria-labelledby={headingId}
       data-testid={`ai-hub-card-${card.id}`}
-      className="flex min-w-0 flex-col gap-2 border-t border-line pt-4"
+      className="flex min-w-0 flex-col gap-admin-card-gap p-card"
     >
-      <div className="flex min-w-0 items-baseline justify-between gap-3">
-        <h2 id={headingId} className="text-title font-semibold text-ink">
-          {card.title}
-        </h2>
-        {card.badge ? (
-          <span className="shrink-0 text-meta text-ink-muted" data-numeric>
-            {card.badge}
-          </span>
-        ) : null}
-      </div>
-      <p className="break-keep text-body text-ink-muted">{card.meaning}</p>
+      <CardHead
+        icon={sectionIcon(card.id)}
+        title={card.title}
+        titleId={headingId}
+        count={card.badge}
+      />
+      <p className="break-keep text-label text-ink-muted">{card.meaning}</p>
       {card.chips.length > 0 ? (
-        <ul className="flex flex-wrap gap-2" aria-label={`${card.title} 상태`}>
+        <ul
+          className="flex flex-wrap items-center gap-2"
+          aria-label={formatMessage("aiHub.overview.statusListLabel", { title: card.title })}
+        >
           {card.chips.map((chip) => (
-            <li
-              key={chip.text}
-              className={cn(CHIP_CLASS, HUB_CHIP_TONE[chip.tone])}
-              data-numeric
-            >
-              {chip.text}
+            <li key={chip.text} className="inline-flex">
+              <StatusChip tone={statusTone(chip.tone)} numeric>
+                {chip.text}
+              </StatusChip>
             </li>
           ))}
         </ul>
       ) : null}
-      {card.note ? <p className="break-keep text-meta text-ink-muted">{card.note}</p> : null}
-      <Link
-        to={card.to}
-        data-testid={`ai-hub-open-${card.id}`}
-        className="self-start text-body font-semibold text-ink underline underline-offset-4 press focus-visible:focus-ring"
-      >
-        {card.linkLabel}
-      </Link>
-    </section>
+      {card.permission ? (
+        <div className="flex items-center">
+          <PermissionIndicator
+            scope={card.permission}
+            testId={`ai-hub-permission-${card.id}`}
+          />
+        </div>
+      ) : null}
+      <div className="mt-auto flex items-center justify-end">
+        <Button asChild size="sm" variant="ghost" data-testid={`ai-hub-open-${card.id}`}>
+          <Link to={card.to}>
+            {card.linkLabel}
+            <ChevronRight aria-hidden="true" />
+          </Link>
+        </Button>
+      </div>
+    </Card>
   );
 }
 
-export function AiHubOverview({ mayCreateAgent }: { mayCreateAgent: boolean }) {
-  const overview = useAiHubOverview();
+function PersonalToolsRow({
+  card,
+  nudge,
+}: {
+  card: HubCardView;
+  nudge: boolean;
+}) {
+  const formatMessage = useFormatMessage();
   const navigate = useNavigate();
-  const accounts = aiHubSection("accounts");
+  const headingId = `ai-hub-card-${card.id}`;
   return (
-    <div className="flex min-w-0 flex-col gap-6" data-testid="ai-hub-overview">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <p className="max-w-2xl break-keep text-body text-ink-muted">{AI_HUB_COPY.subtitle}</p>
-        {mayCreateAgent ? (
-          <Button asChild size="sm" data-testid="ai-hub-create-agent">
-            <Link to={`${aiHubSection("agents").path}?create=1`}>{AI_HUB_OVERVIEW_COPY.createAgent}</Link>
+    <Card
+      aria-labelledby={headingId}
+      data-testid={`ai-hub-card-${card.id}`}
+      className="flex min-w-0 flex-col gap-admin-card-gap p-card"
+    >
+      <CardHead
+        icon={sectionIcon(card.id)}
+        iconTone="agent"
+        title={card.title}
+        titleId={headingId}
+        chip={
+          card.badge ? (
+            <StatusChip tone="agent" testId="ai-hub-personal-chip">
+              {card.badge}
+            </StatusChip>
+          ) : null
+        }
+        trailing={
+          <Button asChild size="sm" variant="ghost" data-testid={`ai-hub-open-${card.id}`}>
+            <Link to={card.to}>
+              {card.linkLabel}
+              <ChevronRight aria-hidden="true" />
+            </Link>
           </Button>
-        ) : null}
-      </div>
-      <div className="grid min-w-0 gap-x-8 gap-y-6 md:grid-cols-2">
-        {overview.cards.map((card) => (
-          <Card key={card.id} card={card} />
-        ))}
-      </div>
-      {overview.nudge ? (
+        }
+      />
+      <p className="break-keep text-label text-ink-muted">{card.meaning}</p>
+      {card.chips.length > 0 ? (
+        <ul
+          className="flex flex-wrap items-center gap-2"
+          aria-label={formatMessage("aiHub.overview.statusListLabel", { title: card.title })}
+        >
+          {card.chips.map((chip) => (
+            <li key={chip.text} className="inline-flex">
+              <StatusChip tone={statusTone(chip.tone)} numeric>
+                {chip.text}
+              </StatusChip>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {nudge ? (
         <InlineBanner
-          tone="neutral"
-          message={AI_HUB_OVERVIEW_COPY.nextAction.loginNeeded}
-          actionLabel={AI_HUB_OVERVIEW_COPY.nextAction.goAccounts}
+          variant="band"
+          tone="warn"
+          message={formatMessage("aiHub.overview.nudgeTitle")}
+          detail={formatMessage("aiHub.overview.nudgeDetail")}
+          actionLabel={formatMessage("aiHub.overview.nudgeAction")}
           onAction={() => {
-            navigate(accounts.path);
+            navigate(card.to);
           }}
           testId="ai-hub-nudge"
         />
       ) : null}
+    </Card>
+  );
+}
+
+export function AiHubOverview() {
+  const overview = useAiHubOverview();
+  const gridCards =
+    overview.gridCards ?? overview.cards.filter((card) => card.id !== "accounts");
+  const accounts =
+    overview.accounts ?? overview.cards.find((card) => card.id === "accounts") ?? null;
+  return (
+    <div className="flex min-w-0 flex-col gap-4" data-testid="ai-hub-overview">
+      {overview.showMemberHero ? (
+        <MemberHeroCard
+          agents={overview.answeringAgents ?? []}
+          count={overview.answeringCount ?? null}
+        />
+      ) : null}
+      <div
+        className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2"
+        data-testid="ai-hub-section-grid"
+      >
+        {gridCards.map((card) => (
+          <SectionCard key={card.id} card={card} />
+        ))}
+      </div>
+      {accounts ? <PersonalToolsRow card={accounts} nudge={overview.nudge} /> : null}
     </div>
   );
 }

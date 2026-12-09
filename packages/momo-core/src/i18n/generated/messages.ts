@@ -12,6 +12,34 @@ export const messageKeys = [
   "activity.header.description",
   "activity.header.title",
   "aiHub.cohosted.promptLaterNote",
+  "aiHub.hero.agentBrainPair",
+  "aiHub.hero.answeringTitle",
+  "aiHub.hero.brainExternal",
+  "aiHub.hero.brainPersonalKey",
+  "aiHub.hero.brainSubscription",
+  "aiHub.hero.brainTeamKey",
+  "aiHub.hero.cohostedSubtitle",
+  "aiHub.hero.modelHelp",
+  "aiHub.hero.modelSelectLabel",
+  "aiHub.hero.noAgents",
+  "aiHub.hero.openDm",
+  "aiHub.hero.operatorDecides",
+  "aiHub.hero.otherAgents",
+  "aiHub.hero.viewAgent",
+  "aiHub.overview.agentsDescription",
+  "aiHub.overview.callableEveryone",
+  "aiHub.overview.callableOnePerson",
+  "aiHub.overview.countItems",
+  "aiHub.overview.countPeople",
+  "aiHub.overview.createAgent",
+  "aiHub.overview.externalDescription",
+  "aiHub.overview.modelsDescription",
+  "aiHub.overview.nudgeAction",
+  "aiHub.overview.nudgeDetail",
+  "aiHub.overview.nudgeTitle",
+  "aiHub.overview.open",
+  "aiHub.overview.personalOnly",
+  "aiHub.overview.statusListLabel",
   "aiHub.tabs.agents",
   "aiHub.tabs.external",
   "aiHub.tabs.modelsAndKeys",
@@ -1273,6 +1301,25 @@ export const messageKeys = [
   "common.floatingGallery.pillsLabel",
   "common.floatingGallery.summary",
   "common.floatingGallery.title",
+  "common.galleryAdmin.cardHeadAction",
+  "common.galleryAdmin.cardHeadCount",
+  "common.galleryAdmin.cardHeadLabel",
+  "common.galleryAdmin.cardHeadSampleTitle",
+  "common.galleryAdmin.heading",
+  "common.galleryAdmin.noticeBandLabel",
+  "common.galleryAdmin.noticeNeutralAction",
+  "common.galleryAdmin.noticeNeutralDetail",
+  "common.galleryAdmin.noticeNeutralMessage",
+  "common.galleryAdmin.noticeWarnAction",
+  "common.galleryAdmin.noticeWarnDetail",
+  "common.galleryAdmin.noticeWarnMessage",
+  "common.galleryAdmin.permissionLabel",
+  "common.galleryAdmin.statusChipLabel",
+  "common.galleryAdmin.toneAgent",
+  "common.galleryAdmin.toneDanger",
+  "common.galleryAdmin.toneNeutral",
+  "common.galleryAdmin.toneOk",
+  "common.galleryAdmin.toneWarn",
   "common.galleryTabs.attention",
   "common.galleryTabs.heading",
   "common.galleryTabs.hovered",
@@ -1289,6 +1336,8 @@ export const messageKeys = [
   "common.galleryTabs.trailing",
   "common.invitation.received",
   "common.members.count",
+  "common.permission.operatorOnly",
+  "common.permission.workspaceAdminOnly",
   "common.state.checking",
   "common.state.connected",
   "common.state.creating",
@@ -5205,6 +5254,47 @@ export const argumentSpecs = {
   "activity.header.description": {},
   "activity.header.title": {},
   "aiHub.cohosted.promptLaterNote": {},
+  "aiHub.hero.agentBrainPair": {
+    "brain": "string",
+    "name": "string"
+  },
+  "aiHub.hero.answeringTitle": {},
+  "aiHub.hero.brainExternal": {},
+  "aiHub.hero.brainPersonalKey": {},
+  "aiHub.hero.brainSubscription": {},
+  "aiHub.hero.brainTeamKey": {},
+  "aiHub.hero.cohostedSubtitle": {},
+  "aiHub.hero.modelHelp": {},
+  "aiHub.hero.modelSelectLabel": {},
+  "aiHub.hero.noAgents": {},
+  "aiHub.hero.openDm": {},
+  "aiHub.hero.operatorDecides": {},
+  "aiHub.hero.otherAgents": {},
+  "aiHub.hero.viewAgent": {},
+  "aiHub.overview.agentsDescription": {},
+  "aiHub.overview.callableEveryone": {
+    "count": "number"
+  },
+  "aiHub.overview.callableOnePerson": {
+    "count": "number"
+  },
+  "aiHub.overview.countItems": {
+    "count": "number"
+  },
+  "aiHub.overview.countPeople": {
+    "count": "number"
+  },
+  "aiHub.overview.createAgent": {},
+  "aiHub.overview.externalDescription": {},
+  "aiHub.overview.modelsDescription": {},
+  "aiHub.overview.nudgeAction": {},
+  "aiHub.overview.nudgeDetail": {},
+  "aiHub.overview.nudgeTitle": {},
+  "aiHub.overview.open": {},
+  "aiHub.overview.personalOnly": {},
+  "aiHub.overview.statusListLabel": {
+    "title": "string"
+  },
   "aiHub.tabs.agents": {},
   "aiHub.tabs.external": {},
   "aiHub.tabs.modelsAndKeys": {},
@@ -6962,6 +7052,25 @@ export const argumentSpecs = {
   "common.floatingGallery.pillsLabel": {},
   "common.floatingGallery.summary": {},
   "common.floatingGallery.title": {},
+  "common.galleryAdmin.cardHeadAction": {},
+  "common.galleryAdmin.cardHeadCount": {},
+  "common.galleryAdmin.cardHeadLabel": {},
+  "common.galleryAdmin.cardHeadSampleTitle": {},
+  "common.galleryAdmin.heading": {},
+  "common.galleryAdmin.noticeBandLabel": {},
+  "common.galleryAdmin.noticeNeutralAction": {},
+  "common.galleryAdmin.noticeNeutralDetail": {},
+  "common.galleryAdmin.noticeNeutralMessage": {},
+  "common.galleryAdmin.noticeWarnAction": {},
+  "common.galleryAdmin.noticeWarnDetail": {},
+  "common.galleryAdmin.noticeWarnMessage": {},
+  "common.galleryAdmin.permissionLabel": {},
+  "common.galleryAdmin.statusChipLabel": {},
+  "common.galleryAdmin.toneAgent": {},
+  "common.galleryAdmin.toneDanger": {},
+  "common.galleryAdmin.toneNeutral": {},
+  "common.galleryAdmin.toneOk": {},
+  "common.galleryAdmin.toneWarn": {},
   "common.galleryTabs.attention": {},
   "common.galleryTabs.heading": {},
   "common.galleryTabs.hovered": {},
@@ -6982,6 +7091,8 @@ export const argumentSpecs = {
   "common.members.count": {
     "count": "number"
   },
+  "common.permission.operatorOnly": {},
+  "common.permission.workspaceAdminOnly": {},
   "common.state.checking": {},
   "common.state.connected": {},
   "common.state.creating": {},
@@ -12439,6 +12550,34 @@ export interface MessageArgs {
   "activity.header.description": Record<string, never>;
   "activity.header.title": Record<string, never>;
   "aiHub.cohosted.promptLaterNote": Record<string, never>;
+  "aiHub.hero.agentBrainPair": { brain: string; name: string };
+  "aiHub.hero.answeringTitle": Record<string, never>;
+  "aiHub.hero.brainExternal": Record<string, never>;
+  "aiHub.hero.brainPersonalKey": Record<string, never>;
+  "aiHub.hero.brainSubscription": Record<string, never>;
+  "aiHub.hero.brainTeamKey": Record<string, never>;
+  "aiHub.hero.cohostedSubtitle": Record<string, never>;
+  "aiHub.hero.modelHelp": Record<string, never>;
+  "aiHub.hero.modelSelectLabel": Record<string, never>;
+  "aiHub.hero.noAgents": Record<string, never>;
+  "aiHub.hero.openDm": Record<string, never>;
+  "aiHub.hero.operatorDecides": Record<string, never>;
+  "aiHub.hero.otherAgents": Record<string, never>;
+  "aiHub.hero.viewAgent": Record<string, never>;
+  "aiHub.overview.agentsDescription": Record<string, never>;
+  "aiHub.overview.callableEveryone": { count: number };
+  "aiHub.overview.callableOnePerson": { count: number };
+  "aiHub.overview.countItems": { count: number };
+  "aiHub.overview.countPeople": { count: number };
+  "aiHub.overview.createAgent": Record<string, never>;
+  "aiHub.overview.externalDescription": Record<string, never>;
+  "aiHub.overview.modelsDescription": Record<string, never>;
+  "aiHub.overview.nudgeAction": Record<string, never>;
+  "aiHub.overview.nudgeDetail": Record<string, never>;
+  "aiHub.overview.nudgeTitle": Record<string, never>;
+  "aiHub.overview.open": Record<string, never>;
+  "aiHub.overview.personalOnly": Record<string, never>;
+  "aiHub.overview.statusListLabel": { title: string };
   "aiHub.tabs.agents": Record<string, never>;
   "aiHub.tabs.external": Record<string, never>;
   "aiHub.tabs.modelsAndKeys": Record<string, never>;
@@ -13700,6 +13839,25 @@ export interface MessageArgs {
   "common.floatingGallery.pillsLabel": Record<string, never>;
   "common.floatingGallery.summary": Record<string, never>;
   "common.floatingGallery.title": Record<string, never>;
+  "common.galleryAdmin.cardHeadAction": Record<string, never>;
+  "common.galleryAdmin.cardHeadCount": Record<string, never>;
+  "common.galleryAdmin.cardHeadLabel": Record<string, never>;
+  "common.galleryAdmin.cardHeadSampleTitle": Record<string, never>;
+  "common.galleryAdmin.heading": Record<string, never>;
+  "common.galleryAdmin.noticeBandLabel": Record<string, never>;
+  "common.galleryAdmin.noticeNeutralAction": Record<string, never>;
+  "common.galleryAdmin.noticeNeutralDetail": Record<string, never>;
+  "common.galleryAdmin.noticeNeutralMessage": Record<string, never>;
+  "common.galleryAdmin.noticeWarnAction": Record<string, never>;
+  "common.galleryAdmin.noticeWarnDetail": Record<string, never>;
+  "common.galleryAdmin.noticeWarnMessage": Record<string, never>;
+  "common.galleryAdmin.permissionLabel": Record<string, never>;
+  "common.galleryAdmin.statusChipLabel": Record<string, never>;
+  "common.galleryAdmin.toneAgent": Record<string, never>;
+  "common.galleryAdmin.toneDanger": Record<string, never>;
+  "common.galleryAdmin.toneNeutral": Record<string, never>;
+  "common.galleryAdmin.toneOk": Record<string, never>;
+  "common.galleryAdmin.toneWarn": Record<string, never>;
   "common.galleryTabs.attention": Record<string, never>;
   "common.galleryTabs.heading": Record<string, never>;
   "common.galleryTabs.hovered": Record<string, never>;
@@ -13716,6 +13874,8 @@ export interface MessageArgs {
   "common.galleryTabs.trailing": Record<string, never>;
   "common.invitation.received": { actorName: string };
   "common.members.count": { count: number };
+  "common.permission.operatorOnly": Record<string, never>;
+  "common.permission.workspaceAdminOnly": Record<string, never>;
   "common.state.checking": Record<string, never>;
   "common.state.connected": Record<string, never>;
   "common.state.creating": Record<string, never>;

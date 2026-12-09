@@ -1,5 +1,6 @@
-import { User } from "lucide-react";
-import { Route, Routes, useLocation } from "react-router-dom";
+import { Plus, User } from "lucide-react";
+import { Link, Route, Routes, useLocation } from "react-router-dom";
+import { Button } from "@/design/ui/button";
 import { UnderlineTabs, type UnderlineTabItem } from "@/design/ui/underline-tabs";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
 import { useSession } from "@/app/session";
@@ -7,6 +8,7 @@ import {
   AI_HUB_COPY,
   AI_HUB_TABS,
   AI_HUB_TABS_NAV_LABEL_KEY,
+  aiHubSection,
   resolveAiHubTab,
   showsCohostedHermesInAiHubTab,
   type AiHubTabId,
@@ -24,7 +26,8 @@ import { AiExternalPane } from "./AiExternalPane";
 import { AiTeamKeysPane } from "./AiTeamKeysPane";
 
 /**
- * 「AI」 허브 (AIH-3, #3393; 한 줄 밑줄 탭 · Hermes 카드 자리는 ADR-0198 증보 3 · ADR-0203 증보 2026-12-05, #6554).
+ * 「AI」 허브 (AIH-3, #3393; 한 줄 밑줄 탭 · Hermes 카드 자리는 ADR-0198 증보 3 · ADR-0203 증보 2026-12-05, #6554;
+ * 바탕 · 머리와 개요 다시 그리기는 시안 10 H2 · H9, #6625).
  *
  * 탭은 한 줄(`UnderlineTabs`): 개요 · 에이전트 · 모델과 키 · 외부 연결 ┊ 내 도구(오른쪽 끝, 구분선과 사람 아이콘).
  * 주소(`/ai`, `/ai/accounts`, `/ai/team-keys`, `/ai/agents`, `/ai/external/*`)는 그대로 유지한다.
@@ -59,35 +62,62 @@ export function AiHubRoute() {
       }
     : undefined;
   return (
-    <div className="flex min-w-0 flex-1 flex-col" data-testid="ai-hub-route">
-      <header className="flex min-w-0 flex-col pt-2">
-        <div className="flex min-w-0 items-center gap-2 px-4 pb-1">
-          <SidebarDrawerToggle />
-          <h1 className="text-body font-semibold text-ink">{AI_HUB_COPY.name}</h1>
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-sheet" data-testid="ai-hub-route">
+      <header
+        data-testid="ai-hub-header"
+        className="admin-head-edge flex min-w-0 shrink-0 flex-col gap-admin-head-gap border-b-0 bg-pane px-admin-body pt-3"
+      >
+        <div
+          data-testid="ai-hub-title-row"
+          className="flex min-h-control-sm min-w-0 items-center justify-between gap-2"
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <SidebarDrawerToggle />
+            <h1 className="truncate text-title font-semibold text-ink">{AI_HUB_COPY.name}</h1>
+          </div>
+          {mayCreate ? (
+            <Button asChild size="sm" className="shrink-0" data-testid="ai-hub-create-agent">
+              <Link to={`${aiHubSection("agents").path}?create=1`}>
+                <Plus aria-hidden="true" />
+                {formatMessage("aiHub.overview.createAgent")}
+              </Link>
+            </Button>
+          ) : null}
         </div>
         <UnderlineTabs
           label={formatMessage(AI_HUB_TABS_NAV_LABEL_KEY)}
           items={mainTabs}
           trailing={trailingTab}
           activeId={activeTab}
-          className="px-4"
           testId="ai-hub-tabs"
         />
       </header>
-      <div className="flex min-w-0 flex-1 flex-col gap-6 overflow-y-auto p-4 sm:p-6">
-        {/* 같은 서버의 Hermes(ADR-0203 증보 2026-12-05, #6554): 개요 머리와 「모델과 키」 두 곳에만 세운다.
-            운영자가 아니거나 서버에 선언이 없으면 아무것도 그리지 않는다. 처음 한 번 창도 여기서 뜬다. */}
-        {showsCohostedHermesInAiHubTab(activeTab) ? (
-          <CohostedAgentCard offline={offline} workspaceId={workspaceId} />
-        ) : null}
-        <Routes>
-          <Route index element={<AiHubOverview mayCreateAgent={mayCreate} />} />
-          <Route path="accounts" element={<AiAccountsPane />} />
-          <Route path="team-keys" element={<AiTeamKeysPane {...pane} />} />
-          <Route path="agents" element={<AiAgentsPane />} />
-          <Route path="external/*" element={<AiExternalPane {...pane} />} />
-          <Route path="*" element={<AiHubOverview mayCreateAgent={mayCreate} />} />
-        </Routes>
+      <div
+        data-testid="ai-hub-body"
+        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-sheet p-admin-body"
+      >
+        <div
+          data-testid="ai-hub-content"
+          className="mx-auto flex w-full max-w-admin-max min-w-0 flex-col gap-4"
+        >
+          {/* 같은 서버의 Hermes(ADR-0203 증보 2026-12-05, #6554): 개요 머리와 「모델과 키」 두 곳에만 세운다.
+              운영자가 아니거나 서버에 선언이 없으면 아무것도 그리지 않는다. 처음 한 번 창도 여기서 뜬다. */}
+          {showsCohostedHermesInAiHubTab(activeTab) ? (
+            <CohostedAgentCard
+              variant={activeTab === "overview" ? "overview" : "default"}
+              offline={offline}
+              workspaceId={workspaceId}
+            />
+          ) : null}
+          <Routes>
+            <Route index element={<AiHubOverview />} />
+            <Route path="accounts" element={<AiAccountsPane />} />
+            <Route path="team-keys" element={<AiTeamKeysPane {...pane} />} />
+            <Route path="agents" element={<AiAgentsPane />} />
+            <Route path="external/*" element={<AiExternalPane {...pane} />} />
+            <Route path="*" element={<AiHubOverview />} />
+          </Routes>
+        </div>
       </div>
     </div>
   );
