@@ -979,7 +979,10 @@ export function ChannelMemberPanel({
           aria-label={label}
           data-testid="channel-member-count"
           data-roster-status={status}
-          className={channelHeaderControlClass({ wide: true })}
+          className={cn(
+            channelHeaderControlClass({ wide: true }),
+            "channel-head-count-button"
+          )}
         >
           <Users className="size-4" aria-hidden="true" />
           {status === "ready" ? (

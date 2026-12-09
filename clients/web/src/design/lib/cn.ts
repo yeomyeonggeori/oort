@@ -131,6 +131,7 @@ export const NAMED_MEASURES = [
   "pill-inline",
   "field",
   "icon-button",
+  "header-count",
   "card",
   "tab",
   "tab-dot",
