@@ -213,7 +213,16 @@ export function DmLeaveHost({
         requestAnimationFrame(() => {
           const landed =
             outcome.neighborId !== null && focusSidebarChannelRow(document, outcome.neighborId) && document.activeElement !== document.body;
-          if (!landed) focusMainLanding();
+          if (landed) return;
+          // 좁은 화면 서랍이 열린 채 남았으면(다른 대화를 나가 이웃이 없음) 본문이 `inert` 라 서랍 안 닫기 단추로 보낸다(#5913).
+          if (shellNavRef.current.isMobile && shellNavRef.current.drawerOpen) {
+            const drawerClose = document.querySelector<HTMLElement>('[data-testid="sidebar-drawer-close"]');
+            if (drawerClose !== null) {
+              drawerClose.focus({ preventScroll: true });
+              if (document.activeElement === drawerClose) return;
+            }
+          }
+          focusMainLanding();
         });
       },
     }),

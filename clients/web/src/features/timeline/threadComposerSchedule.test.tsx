@@ -318,7 +318,7 @@ describe("예약 흐름: 스레드 답글 (ADR-0208 D1, UI 명세 0.5)", () => {
     expect(readThreadDraft(WS, ROOT)).toBe("");
     expect(textOf("thread-composer-status")).toBe("내일 오전 9:00에 보낼게요");
     expect(byId("thread-composer-status-line")).toBeNull();
-    expect(textOf("thread-composer-scheduled-banner")).toContain("이 스레드에 예약된 메시지 1개");
+    expect(textOf("thread-composer-scheduled-banner")).toContain("예약된 메시지 1개");
     expect(sent).toBe(0);
     expect(document.activeElement).toBe(inputEl());
   });
@@ -330,7 +330,7 @@ describe("예약 흐름: 스레드 답글 (ADR-0208 D1, UI 명세 0.5)", () => {
       scheduledRow({ id: "00000000-0000-7000-8000-0000000004a3", rootId: undefined }),
     ]);
     await mount();
-    expect(textOf("thread-composer-scheduled-banner")).toContain("이 스레드에 예약된 메시지 1개");
+    expect(textOf("thread-composer-scheduled-banner")).toContain("예약된 메시지 1개");
   });
 
   it("스레드 배너는 입력 틀에 닿지 않는다: 아래 여백 8px을 둔다(채널 입력창의 배너는 틀 위의 자기 띠라 필요 없다) (design-review #4215 M3)", async () => {
@@ -345,7 +345,7 @@ describe("예약 흐름: 스레드 답글 (ADR-0208 D1, UI 명세 0.5)", () => {
     ]);
     await mount();
     const banner = need("thread-composer-scheduled-banner");
-    expect(banner.textContent).toContain("예약한 메시지 1개를 보내지 못했어요");
+    expect(banner.textContent).toContain("예약 1개를 보내지 못했어요");
     expect(banner.getAttribute("role")).toBe("alert");
     await act(async () => {
       banner.querySelector("button")?.click();

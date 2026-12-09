@@ -26,7 +26,7 @@ const ROOT_ID = "00000000-0000-7000-8000-00000000d001";
 const PHONE_ID = "00000000-0000-7000-8000-00000000d002";
 const MAC_KEY = "Al5MJdwsIiT7groXgUDS9kC6VMwSS1QutnuZEZlbxi5S";
 const PHONE_KEY = "A2sX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKW";
-const PHONE_LABEL = "성재의 iPhone 16 Pro";
+const PHONE_LABEL = "지후의 iPhone 16 Pro";
 
 const desktop = vi.hoisted(() => ({
   isDesktop: vi.fn(() => true),

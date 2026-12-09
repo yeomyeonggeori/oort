@@ -1067,8 +1067,8 @@ async function joinFromLink(options: { name?: string; locale?: AppLocale } = {})
 describe("D1′ 초대 수락 한 화면 (#2810 OB2-4)", () => {
   it("needs exactly one input screen when a link opened it", async () => {
     const watch = watchInputScreens();
-    const onLoggedIn = await joinFromLink({ name: "성재" });
-    changeMyDisplayName.mockResolvedValue({ ...session.member, displayName: "성재" });
+    const onLoggedIn = await joinFromLink({ name: "지후" });
+    changeMyDisplayName.mockResolvedValue({ ...session.member, displayName: "지후" });
     await vi.waitFor(() => expect(onLoggedIn).toHaveBeenCalledTimes(1));
     watch.stop();
     expect(watch.seen).toEqual(["join"]);
@@ -1091,12 +1091,12 @@ describe("D1′ 초대 수락 한 화면 (#2810 OB2-4)", () => {
   });
 
   it("joins, saves the name, and lands with the renamed member", async () => {
-    changeMyDisplayName.mockResolvedValue({ ...session.member, displayName: "성재" });
-    const onLoggedIn = await joinFromLink({ name: "성재" });
+    changeMyDisplayName.mockResolvedValue({ ...session.member, displayName: "지후" });
+    const onLoggedIn = await joinFromLink({ name: "지후" });
     await vi.waitFor(() => expect(onLoggedIn).toHaveBeenCalledTimes(1));
     expect(joinWithInvite).toHaveBeenCalledWith(CODE, "jihu@dawn.example", "new-pass");
-    expect(changeMyDisplayName).toHaveBeenCalledWith(session.member.workspaceId, "성재");
-    expect(onLoggedIn.mock.calls[0]?.[0].member.displayName).toBe("성재");
+    expect(changeMyDisplayName).toHaveBeenCalledWith(session.member.workspaceId, "지후");
+    expect(onLoggedIn.mock.calls[0]?.[0].member.displayName).toBe("지후");
   });
 
   it("joins without a PATCH when the name is left empty", async () => {
@@ -1120,10 +1120,10 @@ describe("D1′ 초대 수락 한 화면 (#2810 OB2-4)", () => {
     let patchedAfter = -1;
     changeMyDisplayName.mockImplementation(async () => {
       patchedAfter = writes.length;
-      return { ...session.member, displayName: "성재" };
+      return { ...session.member, displayName: "지후" };
     });
     try {
-      const onLoggedIn = await joinFromLink({ name: "성재" });
+      const onLoggedIn = await joinFromLink({ name: "지후" });
       await vi.waitFor(() => expect(onLoggedIn).toHaveBeenCalledTimes(1));
       expect(writes).toHaveLength(1);
       expect(patchedAfter).toBe(1);
@@ -1174,7 +1174,7 @@ describe("D1′ 초대 수락 한 화면 (#2810 OB2-4)", () => {
 
   it("does not block the join on a name-save failure, and says where to change it", async () => {
     changeMyDisplayName.mockRejectedValue(new ApiError(500, "engine boom"));
-    const onLoggedIn = await joinFromLink({ name: "성재" });
+    const onLoggedIn = await joinFromLink({ name: "지후" });
     await vi.waitFor(() => expect(q("onboarding-profile-banner")).not.toBeNull());
     expect(q("onboarding-profile-banner")?.textContent).toContain(
       "설정 › 프로필에서 언제든 바꿀 수 있어요"
@@ -1193,7 +1193,7 @@ describe("D1′ 초대 수락 한 화면 (#2810 OB2-4)", () => {
 
   it("re-arms the save when the name is edited after a failure", async () => {
     changeMyDisplayName.mockRejectedValueOnce(new ApiError(500, "engine boom"));
-    const onLoggedIn = await joinFromLink({ name: "성재" });
+    const onLoggedIn = await joinFromLink({ name: "지후" });
     await vi.waitFor(() => expect(q("onboarding-profile-banner")).not.toBeNull());
     changeMyDisplayName.mockResolvedValue({ ...session.member, displayName: "한지후2" });
     fill("onboarding-profile-name", "한지후2");
@@ -1207,9 +1207,9 @@ describe("D1′ 초대 수락 한 화면 (#2810 OB2-4)", () => {
 
   it("다시 시도 re-sends the current name", async () => {
     changeMyDisplayName.mockRejectedValueOnce(new ApiError(500, "engine boom"));
-    const onLoggedIn = await joinFromLink({ name: "성재" });
+    const onLoggedIn = await joinFromLink({ name: "지후" });
     await vi.waitFor(() => expect(q("onboarding-profile-banner")).not.toBeNull());
-    changeMyDisplayName.mockResolvedValue({ ...session.member, displayName: "성재" });
+    changeMyDisplayName.mockResolvedValue({ ...session.member, displayName: "지후" });
     const retry = q("onboarding-profile-banner")?.querySelector("button") as HTMLButtonElement;
     await act(async () => retry.click());
     await vi.waitFor(() => expect(onLoggedIn).toHaveBeenCalledTimes(1));
@@ -1321,7 +1321,7 @@ describe("D1′ 초대 수락 한 화면 (#2810 OB2-4)", () => {
 
   it("says it is saving the name, not joining, while a name retry runs", async () => {
     changeMyDisplayName.mockRejectedValueOnce(new ApiError(500, "engine boom"));
-    await joinFromLink({ name: "성재" });
+    await joinFromLink({ name: "지후" });
     await vi.waitFor(() => expect(q("onboarding-profile-banner")).not.toBeNull());
     changeMyDisplayName.mockImplementation(() => new Promise(() => undefined));
     const retry = q("onboarding-profile-banner")?.querySelector("button") as HTMLButtonElement;
@@ -1349,9 +1349,9 @@ describe("join session hold (BZ-6b, kept through the merge)", () => {
   });
 
   it("releases the hold once when the name is saved", async () => {
-    changeMyDisplayName.mockResolvedValue({ ...session.member, displayName: "성재" });
+    changeMyDisplayName.mockResolvedValue({ ...session.member, displayName: "지후" });
     releaseSessionRestoreMock.mockClear();
-    const onLoggedIn = await joinFromLink({ name: "성재" });
+    const onLoggedIn = await joinFromLink({ name: "지후" });
     await vi.waitFor(() => expect(onLoggedIn).toHaveBeenCalledTimes(1));
     expect(releaseSessionRestoreMock).toHaveBeenCalledTimes(1);
     expect(sessionRestoreHeld()).toBe(false);
@@ -1359,7 +1359,7 @@ describe("join session hold (BZ-6b, kept through the merge)", () => {
 
   it("holds through a name-save failure and releases once on 계속", async () => {
     changeMyDisplayName.mockRejectedValue(new ApiError(500, "engine boom"));
-    await joinFromLink({ name: "성재" });
+    await joinFromLink({ name: "지후" });
     await vi.waitFor(() => expect(q("onboarding-profile-banner")).not.toBeNull());
     expect(sessionRestoreHeld()).toBe(true);
     releaseSessionRestoreMock.mockClear();
@@ -1370,7 +1370,7 @@ describe("join session hold (BZ-6b, kept through the merge)", () => {
 
   it("releases the hold once on unmount mid-flow", async () => {
     changeMyDisplayName.mockRejectedValue(new ApiError(500, "engine boom"));
-    await joinFromLink({ name: "성재" });
+    await joinFromLink({ name: "지후" });
     await vi.waitFor(() => expect(q("onboarding-profile-banner")).not.toBeNull());
     releaseSessionRestoreMock.mockClear();
     act(() => {
@@ -1398,7 +1398,7 @@ describe("join session hold (BZ-6b, kept through the merge)", () => {
     mountGate();
     fill("login-email", "jihu@dawn.example");
     fill("login-password", "new-pass");
-    fill("onboarding-profile-name", "성재");
+    fill("onboarding-profile-name", "지후");
     await submitForm();
     await vi.waitFor(() => expect(q("onboarding-profile-banner")).not.toBeNull());
     expect(q("onboarding-join")).not.toBeNull();

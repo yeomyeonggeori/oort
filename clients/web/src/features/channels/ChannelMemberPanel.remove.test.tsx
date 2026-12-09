@@ -397,8 +397,23 @@ describe("확인 단계 → 서버 → 줄과 영수증 (#5778)", () => {
     await openStageFor(HANEUL);
     // 서면 초점이 안전한 쪽(취소)에 있다(§3.4).
     expect(document.activeElement).toBe(byId("channel-member-remove-stage-cancel"));
+    // 단계가 서 있는 동안 뒤 목록은 `invisible` 빈 칸 대신 흐리게 남고 `inert`·`aria-hidden` 으로 잠긴다(#5913 M1).
+    const frame = byId("channel-member-frame")!;
+    const behind = frame.firstElementChild as HTMLElement;
+    const stage = byId("channel-member-remove-stage")!;
+    expect(behind.hasAttribute("inert")).toBe(true);
+    expect(behind.getAttribute("aria-hidden")).toBe("true");
+    expect(behind.className).not.toContain("invisible");
+    expect(behind.className).toContain("opacity-30");
+    expect(behind.className).toContain("pointer-events-none");
+    // 단계는 칸 전체를 빈 여백으로 늘이지 않고 내용 높이(`self-start`)로 선다.
+    expect(stage.className).toContain("self-start");
+    expect(stage.className).toContain("bg-surface-raised");
+
     await press(byId("channel-member-remove-stage-cancel")!);
     expect(byId("channel-member-remove-stage")).toBeNull();
+    expect(behind.hasAttribute("inert")).toBe(false);
+    expect(behind.getAttribute("aria-hidden")).toBeNull();
     expect(rowOf(HANEUL)).not.toBeNull();
     expect(document.activeElement).toBe(rowOf(HANEUL)!.querySelector('[data-testid="channel-member-row-menu"]'));
     expect(api.removeChannelMember).not.toHaveBeenCalled();

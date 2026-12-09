@@ -145,7 +145,9 @@ export const SCHEDULED_COPY = {
   },
   banner: {
     pending: "scheduled.banner.pending",
+    pendingNarrow: "scheduled.banner.pendingNarrow",
     failed: "scheduled.banner.failed",
+    failedNarrow: "scheduled.banner.failedNarrow",
     action: "scheduled.banner.action",
   },
   nav: {

@@ -1,4 +1,5 @@
 {
+  "scheduled.trigger.label": "Programar envío",
   "scheduled.menu.zone": "Horario en {zone}",
   "scheduled.preset.tomorrow": "Mañana",
   "scheduled.preset.nextMonday": "Próximo lunes",
@@ -10,11 +11,17 @@
   "scheduled.dialog.quickPresets": "Horarios rápidos",
   "scheduled.dialog.preview": "Se envía {when}",
   "scheduled.status.scheduled": "Programado para enviarse {when}",
+  "scheduled.banner.pending": "{count, plural, one {# mensaje programado} other {# mensajes programados}} en este {place, select, channel {canal} dm {chat} other {hilo}}",
+  "scheduled.banner.pendingNarrow": "{count, plural, one {# mensaje programado} other {# mensajes programados}}",
+  "scheduled.banner.failed": "{count, plural, one {No se pudo enviar # mensaje programado} other {No se pudieron enviar # mensajes programados}}",
+  "scheduled.banner.failedNarrow": "{count, plural, one {# programado sin enviar} other {# programados sin enviar}}",
+  "scheduled.banner.action": "Ver",
   "scheduled.list.when": "Se envía {when}",
   "scheduled.list.soon": "Se enviará pronto",
   "scheduled.action.rowMenu": "Acciones del mensaje programado, {channelLabel}, {when}",
   "scheduled.review.when": "Estaba programado para enviarse {when}",
   "scheduled.edit.changeTime": "Cambiar hora",
+  "scheduled.empty.bodyWeb": "Escribe un mensaje y elige una hora desde el botón de reloj «Programar envío» junto a Enviar",
   "scheduled.row.ariaWithPreview": "{channelLabel}, {preview}, {tail}",
   "scheduled.row.ariaNoPreview": "{channelLabel}, {tail}"
 }

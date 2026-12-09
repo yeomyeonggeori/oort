@@ -90,7 +90,7 @@ const HOST = {
   scope: 'member',
   ownerMemberId: SELF_ID,
   type: 'workd',
-  displayName: '성재의 MacBook',
+  displayName: '지후의 MacBook',
   capabilities: {},
   createdAtMs: 1,
   lastSeenAtMs: 1000,
