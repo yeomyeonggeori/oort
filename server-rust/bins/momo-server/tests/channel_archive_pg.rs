@@ -13,6 +13,7 @@
 mod common;
 
 use std::collections::BTreeSet;
+use std::time::{Duration, Instant};
 
 use common::{serve_state, DEFAULT_REALTIME_URL, TEST_JWT_SECRET, TEST_PASSWORD};
 use momo_db::sqlx;
@@ -1832,5 +1833,287 @@ async fn unarchive_legacy_general_spellings_are_not_trapped() {
     assert_eq!(
         total_archive_audits(&r.su, r.ws.id).await,
         audits_before_lounge
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 7. Unlocked preflight before workspace membership lock (L0) (#6564)
+// ---------------------------------------------------------------------------
+
+async fn wait_for_advisory_lock_waiter<T>(
+    su: &PgPool,
+    holder_pid: i32,
+    task: &tokio::task::JoinHandle<T>,
+) -> (Vec<String>, bool) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        if task.is_finished() {
+            return (Vec::new(), true);
+        }
+        let queries: Vec<String> = sqlx::query_scalar(
+            "SELECT COALESCE(a.query, '') \
+               FROM pg_stat_activity a \
+              WHERE a.datname = current_database() \
+                AND a.wait_event_type = 'Lock' \
+                AND a.pid <> $1 \
+                AND $1 = ANY(pg_blocking_pids(a.pid))",
+        )
+        .bind(holder_pid)
+        .fetch_all(su)
+        .await
+        .expect("read pg_stat_activity lock waiters");
+        if queries.iter().any(|q| q.contains("pg_advisory_xact_lock")) {
+            return (queries, false);
+        }
+        if Instant::now() >= deadline {
+            return (queries, false);
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+/// #6564 regression: unauthorized callers and missing / DM / invisible targets must be
+/// rejected by the unlocked preflight *without* waiting on the workspace membership lock
+/// (`L0`), while an authorized channel admin queues behind `L0` and succeeds once it releases.
+#[tokio::test]
+#[ignore = "needs isolated PostgreSQL 18 (ADR-0229 R19, #6564)"]
+async fn archive_and_unarchive_reject_unauthorized_without_waiting_on_membership_lock() {
+    let _guard = test_lock().await;
+    let r = boot_rig("preflight-no-lock", true).await;
+
+    let pub_live = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("preflight-pub-live"),
+        false,
+        r.ws.owner.id,
+    )
+    .await;
+    let pub_archived = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("preflight-pub-archived"),
+        true,
+        r.ws.owner.id,
+    )
+    .await;
+    let priv_unseen = insert_channel(
+        &r.su,
+        r.ws.id,
+        "private",
+        Some("preflight-priv-unseen"),
+        false,
+        r.ws.owner.id,
+    )
+    .await;
+    let priv_unseen_archived = insert_channel(
+        &r.su,
+        r.ws.id,
+        "private",
+        Some("preflight-priv-unseen-archived"),
+        true,
+        r.ws.owner.id,
+    )
+    .await;
+    let dm_ch = insert_channel(&r.su, r.ws.id, "dm", None, false, r.ws.owner.id).await;
+    let unknown_ch = Uuid::new_v4();
+
+    for ch in [pub_live, pub_archived] {
+        seed_membership(&r.su, r.ws.id, ch, r.ws.owner.id, "owner").await;
+        seed_membership(&r.su, r.ws.id, ch, r.ws.channel_admin.id, "admin").await;
+        seed_membership(&r.su, r.ws.id, ch, r.ws.member.id, "member").await;
+    }
+    for ch in [priv_unseen, priv_unseen_archived] {
+        seed_membership(&r.su, r.ws.id, ch, r.ws.owner.id, "owner").await;
+    }
+    seed_membership(&r.su, r.ws.id, dm_ch, r.ws.owner.id, "member").await;
+    seed_membership(&r.su, r.ws.id, dm_ch, r.ws.member.id, "member").await;
+
+    // Hold L0 exclusively in another open transaction (plus FOR UPDATE on the invisible
+    // private channels so even row-level blocking would surface).
+    let mut lock_holder = r.su.begin().await.expect("begin L0 holder tx");
+    let holder_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *lock_holder)
+        .await
+        .expect("read L0 holder pid");
+    momo_settings::lock_membership_mutation(&mut lock_holder, r.ws.id)
+        .await
+        .expect("hold workspace membership lock exclusively");
+    sqlx::query("SELECT id FROM channel WHERE id = ANY($1) ORDER BY id FOR UPDATE")
+        .bind(&[priv_unseen, priv_unseen_archived][..])
+        .fetch_all(&mut *lock_holder)
+        .await
+        .expect("row-lock unseen private channels inside holder tx");
+
+    let no_wait_limit = Duration::from_secs(2);
+
+    // 1. Negative controls: while L0 is held, non-admin members get 403 without waiting,
+    //    and unknown / DM / invisible private channels get identical 404 without waiting.
+    let (st, _, body) = tokio::time::timeout(
+        no_wait_limit,
+        post_archive(&r.http, &r.base, r.ws.id, pub_live, &r.member),
+    )
+    .await
+    .expect("ordinary member archive must return 403 without waiting on L0");
+    assert_eq!(st, StatusCode::FORBIDDEN, "{body}");
+
+    let (st, _, body) = tokio::time::timeout(
+        no_wait_limit,
+        post_unarchive(&r.http, &r.base, r.ws.id, pub_archived, &r.member, None),
+    )
+    .await
+    .expect("ordinary member unarchive must return 403 without waiting on L0");
+    assert_eq!(st, StatusCode::FORBIDDEN, "{body}");
+
+    let (st, unknown_arch_text, body) = tokio::time::timeout(
+        no_wait_limit,
+        post_archive(&r.http, &r.base, r.ws.id, unknown_ch, &r.member),
+    )
+    .await
+    .expect("unknown channel archive must return 404 without waiting on L0");
+    assert_eq!(st, StatusCode::NOT_FOUND, "{body}");
+
+    let (st, unknown_unarch_text, body) = tokio::time::timeout(
+        no_wait_limit,
+        post_unarchive(&r.http, &r.base, r.ws.id, unknown_ch, &r.member, None),
+    )
+    .await
+    .expect("unknown channel unarchive must return 404 without waiting on L0");
+    assert_eq!(st, StatusCode::NOT_FOUND, "{body}");
+
+    for (label, token, ch_arch, ch_unarch) in [
+        ("member-dm", &r.member, dm_ch, dm_ch),
+        (
+            "member-unseen-private",
+            &r.member,
+            priv_unseen,
+            priv_unseen_archived,
+        ),
+        (
+            "ws-admin-unseen-private",
+            &r.admin,
+            priv_unseen,
+            priv_unseen_archived,
+        ),
+    ] {
+        let (st, text, body) = tokio::time::timeout(
+            no_wait_limit,
+            post_archive(&r.http, &r.base, r.ws.id, ch_arch, token),
+        )
+        .await
+        .unwrap_or_else(|_| panic!("{label} archive must return 404 without waiting on L0"));
+        assert_eq!(st, StatusCode::NOT_FOUND, "{label} archive: {body}");
+        assert_eq!(
+            text, unknown_arch_text,
+            "{label} archive 404 body must match unknown id"
+        );
+
+        let (st, text, body) = tokio::time::timeout(
+            no_wait_limit,
+            post_unarchive(&r.http, &r.base, r.ws.id, ch_unarch, token, None),
+        )
+        .await
+        .unwrap_or_else(|_| panic!("{label} unarchive must return 404 without waiting on L0"));
+        assert_eq!(st, StatusCode::NOT_FOUND, "{label} unarchive: {body}");
+        assert_eq!(
+            text, unknown_unarch_text,
+            "{label} unarchive 404 body must match unknown id"
+        );
+    }
+
+    let holder_alive: i32 = sqlx::query_scalar("SELECT 1")
+        .fetch_one(&mut *lock_holder)
+        .await
+        .expect("L0 holder tx must remain open while all negative controls returned");
+    assert_eq!(holder_alive, 1);
+    assert!(channel_state(&r.su, pub_live).await.1.is_none());
+    assert!(channel_state(&r.su, pub_archived).await.1.is_some());
+    assert_eq!(total_archive_audits(&r.su, r.ws.id).await, 0);
+
+    // 2. Positive control (archive): a channel admin queues behind L0 and succeeds once released.
+    let ws_id = r.ws.id;
+    let http_a = r.http.clone();
+    let base_a = r.base.clone();
+    let tok_a = r.channel_admin.clone();
+    let archive_task =
+        tokio::spawn(async move { post_archive(&http_a, &base_a, ws_id, pub_live, &tok_a).await });
+    let (wait_queries, finished_early) =
+        wait_for_advisory_lock_waiter(&r.su, holder_pid, &archive_task).await;
+    lock_holder
+        .rollback()
+        .await
+        .expect("release L0 holder after observing channel admin archive queued");
+    let (arch_status, _, arch_body) = archive_task.await.expect("join archive task");
+    assert!(
+        !finished_early,
+        "channel admin archive finished before L0 was released: status={arch_status}, body={arch_body}"
+    );
+    assert!(
+        wait_queries
+            .iter()
+            .any(|q| q.contains("pg_advisory_xact_lock")),
+        "expected channel admin archive to wait on L0 behind holder_pid={holder_pid}, saw {wait_queries:?}"
+    );
+    assert_eq!(
+        arch_status,
+        StatusCode::OK,
+        "channel admin archive must succeed once L0 is released: {arch_body}"
+    );
+    assert!(
+        arch_body["channel"]["archivedAtMs"].is_i64(),
+        "archived channel response must include archivedAtMs: {arch_body}"
+    );
+    assert!(
+        channel_state(&r.su, pub_live).await.1.is_some(),
+        "pub_live must be archived in DB after release"
+    );
+
+    // 3. Positive control (unarchive): a channel admin queues behind L0 and succeeds once released.
+    let mut lock_holder2 = r.su.begin().await.expect("begin second L0 holder tx");
+    let holder2_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *lock_holder2)
+        .await
+        .expect("read second L0 holder pid");
+    momo_settings::lock_membership_mutation(&mut lock_holder2, r.ws.id)
+        .await
+        .expect("hold workspace membership lock exclusively for unarchive");
+
+    let http_u = r.http.clone();
+    let base_u = r.base.clone();
+    let tok_u = r.channel_admin.clone();
+    let unarchive_task = tokio::spawn(async move {
+        post_unarchive(&http_u, &base_u, ws_id, pub_archived, &tok_u, None).await
+    });
+    let (wait2_queries, finished2_early) =
+        wait_for_advisory_lock_waiter(&r.su, holder2_pid, &unarchive_task).await;
+    lock_holder2
+        .rollback()
+        .await
+        .expect("release second L0 holder after observing channel admin unarchive queued");
+    let (unarch_status, _, unarch_body) = unarchive_task.await.expect("join unarchive task");
+    assert!(
+        !finished2_early,
+        "channel admin unarchive finished before L0 was released: status={unarch_status}, body={unarch_body}"
+    );
+    assert!(
+        wait2_queries
+            .iter()
+            .any(|q| q.contains("pg_advisory_xact_lock")),
+        "expected channel admin unarchive to wait on L0 behind holder2_pid={holder2_pid}, saw {wait2_queries:?}"
+    );
+    assert_eq!(
+        unarch_status,
+        StatusCode::OK,
+        "channel admin unarchive must succeed once L0 is released: {unarch_body}"
+    );
+    assert!(
+        unarch_body["channel"].get("archivedAtMs").is_none(),
+        "unarchived channel response must omit archivedAtMs: {unarch_body}"
+    );
+    assert!(
+        channel_state(&r.su, pub_archived).await.1.is_none(),
+        "pub_archived must be live in DB after release"
     );
 }

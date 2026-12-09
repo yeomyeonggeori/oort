@@ -850,44 +850,38 @@ pub enum ChannelArchiveLockOutcome {
     Authorized(ChannelArchiveTarget),
 }
 
-/// Authorize the caller and row-lock the target channel for archive / unarchive
-/// in a single tenant transaction (ADR-0229 R19).
+/// Read and judge channel archive / unarchive access for `actor_id` on `channel_id`.
 ///
-/// Lock order: unlocked preflight rejects non-members and guests without
-/// queueing, then workspace-scoped `lock_membership_mutation` (`L0`), then the
-/// actor's workspace membership and member rows (`active_workspace_role_for_update`:
-/// `FOR UPDATE OF wm`, `FOR NO KEY UPDATE OF m`), then the channel row
-/// (`FOR UPDATE OF c`). Taking `L0` first serializes channel archive/unarchive
-/// with membership lifecycle mutations (including channel leave, which holds
-/// `channel` before locking candidate `member` rows). Guests are refused before
-/// reading `channel`, so their response never depends on channel existence.
-pub async fn lock_channel_archive_target_in_tx(
+/// When `for_update` is `false`, performs an unlocked read used as a preflight gate
+/// before taking `L0` (`lock_membership_mutation`) so unauthorized callers and
+/// missing / DM / invisible targets are refused without queueing or locking rows.
+/// When `for_update` is `true`, locks the actor's workspace membership (`FOR UPDATE OF wm`)
+/// and member (`FOR NO KEY UPDATE OF m`) rows and the target channel (`FOR UPDATE OF c`)
+/// under `L0` to produce the authoritative judgment.
+///
+/// Both passes share [`judge_channel_archive_access`] and refuse workspace guests before
+/// reading `channel`, so refusal status and body never diverge and never leak existence.
+async fn judge_channel_archive_target_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     channel_id: Uuid,
     actor_id: Uuid,
+    for_update: bool,
 ) -> Result<ChannelArchiveLockOutcome, DbError> {
-    let Some(preflight_role) =
-        momo_auth::active_workspace_role(conn, workspace_id, actor_id).await?
-    else {
-        return Ok(ChannelArchiveLockOutcome::NotWorkspaceMember);
-    };
-    if preflight_role == momo_auth::WorkspaceRole::Guest {
-        return Ok(ChannelArchiveLockOutcome::Forbidden);
-    }
-
-    momo_settings::lock_membership_mutation(conn, workspace_id).await?;
-
-    let Some(workspace_role) =
+    let workspace_role = if for_update {
         momo_auth::active_workspace_role_for_update(conn, workspace_id, actor_id).await?
-    else {
+    } else {
+        momo_auth::active_workspace_role(conn, workspace_id, actor_id).await?
+    };
+    let Some(workspace_role) = workspace_role else {
         return Ok(ChannelArchiveLockOutcome::NotWorkspaceMember);
     };
     if workspace_role == momo_auth::WorkspaceRole::Guest {
         return Ok(ChannelArchiveLockOutcome::Forbidden);
     }
 
-    let row = sqlx::query(
+    let lock_clause = if for_update { " FOR UPDATE OF c" } else { "" };
+    let query = format!(
         "SELECT c.kind::text AS kind, \
                 c.name, \
                 c.archived_at IS NOT NULL AS archived, \
@@ -901,14 +895,14 @@ pub async fn lock_channel_archive_target_in_tx(
             AND actor.left_at IS NULL \
           WHERE c.id = $1 \
             AND c.workspace_id = $2 \
-            AND c.kind IN ('public', 'private') \
-          FOR UPDATE OF c",
-    )
-    .bind(channel_id)
-    .bind(workspace_id)
-    .bind(actor_id)
-    .fetch_optional(&mut *conn)
-    .await?;
+            AND c.kind IN ('public', 'private'){lock_clause}"
+    );
+    let row = sqlx::query(&query)
+        .bind(channel_id)
+        .bind(workspace_id)
+        .bind(actor_id)
+        .fetch_optional(&mut *conn)
+        .await?;
 
     let Some(row) = row else {
         return Ok(ChannelArchiveLockOutcome::NotFound);
@@ -942,6 +936,37 @@ pub async fn lock_channel_archive_target_in_tx(
         ChannelArchiveAccess::NotFound => Ok(ChannelArchiveLockOutcome::NotFound),
         ChannelArchiveAccess::Forbidden => Ok(ChannelArchiveLockOutcome::Forbidden),
     }
+}
+
+/// Authorize the caller and row-lock the target channel for archive / unarchive
+/// in a single tenant transaction (ADR-0229 R19).
+///
+/// Lock order: unlocked preflight (`judge_channel_archive_target_in_tx(..., false)`)
+/// rejects non-members, guests, non-admin members, and missing / DM / invisible
+/// channels without queueing on `L0` or locking any row; only authorized callers
+/// proceed to workspace-scoped `lock_membership_mutation` (`L0`), then authoritative
+/// re-judgment and row locks (`active_workspace_role_for_update`: `FOR UPDATE OF wm`,
+/// `FOR NO KEY UPDATE OF m`, then `FOR UPDATE OF c`). Taking `L0` before any row
+/// lock serializes channel archive/unarchive with membership lifecycle mutations
+/// (including channel leave, which holds `channel` before locking candidate `member`
+/// rows). Guests are refused before reading `channel`, so their response never
+/// depends on channel existence.
+pub async fn lock_channel_archive_target_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    actor_id: Uuid,
+) -> Result<ChannelArchiveLockOutcome, DbError> {
+    match judge_channel_archive_target_in_tx(conn, workspace_id, channel_id, actor_id, false)
+        .await?
+    {
+        ChannelArchiveLockOutcome::Authorized(_) => {}
+        preflight_refused => return Ok(preflight_refused),
+    }
+
+    momo_settings::lock_membership_mutation(conn, workspace_id).await?;
+
+    judge_channel_archive_target_in_tx(conn, workspace_id, channel_id, actor_id, true).await
 }
 
 /// Outcome of [`archive_channel_in_tx`].
