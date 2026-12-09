@@ -103,7 +103,7 @@ const HOSTS = [
     scope: 'member',
     ownerMemberId: SELF_ID,
     type: 'app',
-    displayName: '성재 맥북',
+    displayName: '지후 맥북',
     capabilities: {},
     createdAtMs: 0,
     online: true,

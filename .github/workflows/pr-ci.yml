@@ -291,21 +291,24 @@ jobs:
             '^(clients/web/gates/gate-channel-header-fit\.mjs$|clients/web/gates/preview-guard\.mjs$|clients/web/e2e/advanceOnboarding\.mjs$|clients/web/package\.json$|clients/web/src/features/huddles/huddleRuntimeLoader\.ts$|clients/web/src/features/chat/ChatShell\.tsx$|clients/web/src/features/chat/channelHeaderControl\.ts$|clients/web/src/features/chat/ChannelHeaderMenu\.tsx$|clients/web/src/features/channels/ChannelContextControls\.tsx$|clients/web/src/features/huddles/HuddleHeaderControl\.tsx$|clients/web/src/features/huddles/HuddleMicMenu\.tsx$|clients/web/src/features/work/WorkPlanDock\.tsx$|clients/web/src/features/timeline/PinListMenu\.tsx$|clients/web/src/app/SidebarDrawerToggle\.tsx$|clients/web/src/app/AppShell\.tsx$|clients/web/src/design/ui/tooltip\.tsx$|clients/web/src/design/ui/tooltipFit\.ts$|clients/web/src/design/ui/tooltipGroup\.ts$|clients/web/src/design/tokens\.css$|clients/web/src/design/appearance/density\.css$|clients/web/src/design/appearance/typography-scale\.css$|packages/momo-core/src/features/huddles/huddleModel\.ts$|packages/momo-core/src/features/work/workPlan\.ts$|packages/momo-core/src/features/workspace/directory\.ts$|\.github/workflows/pr-ci\.yml$)' \
             && header_fit=true
 
-          # 테마 지연 청크 예산 레인(#6529, #6501 후속) — `node_web` 잡 안의 조건부 프로덕션 빌드 + `gate-theme-bundle.mjs`
-          # 단계를 켠다. 매 웹 PR마다 프로덕션 빌드를 돌리지 않고, 테마 지연 청크(부트 경계·파생 엔진·모양 설정·세팅 카드)와
-          # 점검/빌드 설정을 건드린 PR에서만 돈다:
+          # 테마 지연 청크 예산 레인(#6529, #6501 후속; #6572 보강) — `node_web` 잡 안의 조건부 프로덕션 빌드 + `gate-theme-bundle.mjs`
+          # 단계를 켠다. 매 웹 PR마다 프로덕션 빌드를 돌리지 않고, 테마 지연 청크(부트 경계·파생 엔진·모양 설정·세팅 카드),
+          # 웹 진입 파일·잠금 파일, 점검/빌드 설정을 건드린 PR에서만 돈다:
           #   · 코어의 테마 엔진·디자인: `packages/momo-core/src/design/`(파생 엔진·카탈로그·색·세팅 파일 모듈 전부).
-          #   · 웹의 테마 구현·부트 경계: `clients/web/src/design/themes/`(`applyDerived`·`derived`·`derivedApplier`·`paint`)와
-          #     `theme.ts`·`themeCache.ts`·`userThemes.ts`·`userThemesWrite.ts`.
+          #   · 웹의 테마 구현·부트 경계·진입 파일: `clients/web/src/design/themes/`(`applyDerived`·`derived`·`derivedApplier`·`paint`)와
+          #     `theme.ts`·`themeCache.ts`·`userThemes.ts`·`userThemesWrite.ts`·`clients/web/src/main.tsx`.
           #   · 웹의 모양 설정·대화 안 세팅 카드: `AppearanceSection.tsx`·`features/settings/appearance/`·
           #     `features/settings/shell/ThemePreviewCard.tsx`·`features/timeline/ThemeFileCard.tsx`·`ThemeFileCardBody.tsx`.
-          #   · 점검 파일·빌드 설정·이 워크플로: `clients/web/gates/gate-theme-bundle.mjs`·`clients/web/vite.config.ts`·
-          #     `clients/web/package.json`·`.github/workflows/pr-ci.yml`.
+          #   · 점검 파일·빌드/의존성 설정·이 워크플로: `clients/web/gates/gate-theme-bundle.mjs`·`clients/web/vite.config.ts`·
+          #     `clients/web/package.json`·`clients/web/package-lock.json`·`.github/workflows/pr-ci.yml`.
+          #   · 일부러 뺀 것(경계): 위 목록 밖의 일반 웹 소스(대화·사이드바 컴포넌트 등)가 테마 엔진을 정적으로 가져오게
+          #     바뀌는 드문 경우는, 모든 웹 PR에 프로덕션 빌드를 물리면 무관한 PR 추가 시간 0 원칙이 깨지므로 목록에 넣지 않는다.
+          #     그 길은 매일 도는 야간 점검(`.github/workflows/web-nightly.yml`의 `gate:nightly` → `gate:theme-bundle`)이 받친다.
           # 모든 경로가 `node` 레인 안이라 theme_bundle ⊂ node 이다. 그래서 이 출력이 true 인 PR은 반드시 `node_web`이 돌고,
           # 그 단계가 실패하면 `node_web` → `PR CI gate` 가 빨강이 된다.
           theme_bundle=false
           lane_hit \
-            '^(packages/momo-core/src/design/|clients/web/src/design/themes/|clients/web/src/design/theme\.ts$|clients/web/src/design/themeCache\.ts$|clients/web/src/design/userThemes\.ts$|clients/web/src/design/userThemesWrite\.ts$|clients/web/src/features/settings/AppearanceSection\.tsx$|clients/web/src/features/settings/appearance/|clients/web/src/features/settings/shell/ThemePreviewCard\.tsx$|clients/web/src/features/timeline/ThemeFileCard\.tsx$|clients/web/src/features/timeline/ThemeFileCardBody\.tsx$|clients/web/gates/gate-theme-bundle\.mjs$|clients/web/vite\.config\.ts$|clients/web/package\.json$|\.github/workflows/pr-ci\.yml$)' \
+            '^(packages/momo-core/src/design/|clients/web/src/design/themes/|clients/web/src/design/theme\.ts$|clients/web/src/design/themeCache\.ts$|clients/web/src/design/userThemes\.ts$|clients/web/src/design/userThemesWrite\.ts$|clients/web/src/main\.tsx$|clients/web/src/features/settings/AppearanceSection\.tsx$|clients/web/src/features/settings/appearance/|clients/web/src/features/settings/shell/ThemePreviewCard\.tsx$|clients/web/src/features/timeline/ThemeFileCard\.tsx$|clients/web/src/features/timeline/ThemeFileCardBody\.tsx$|clients/web/gates/gate-theme-bundle\.mjs$|clients/web/vite\.config\.ts$|clients/web/package\.json$|clients/web/package-lock\.json$|\.github/workflows/pr-ci\.yml$)' \
             && theme_bundle=true
 
           echo "→ rust=$rust node=$node policy=$policy header_fit=$header_fit theme_bundle=$theme_bundle"

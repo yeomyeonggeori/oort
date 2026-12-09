@@ -336,7 +336,7 @@
    * 왜 dvh로 부족한가: iOS 사파리의 하단 툴바는 레이아웃 뷰포트를 줄이지 않는다.
    * 844px 화면에서 `100dvh`도 `height: 100%`도 844px을 답하는데 실제로 보이는 것은
    * 744px이고, 나머지 100px은 주소 줄이 덮는다. 셸의 마지막 줄인 컴포저가 정확히
-   * 그 100px 안에 들어가 가려졌다(성재 iPhone 실캡처 2026-08-02 22:54). 가상
+   * 그 100px 안에 들어가 가려졌다(owner iPhone 실캡처 2026-08-02 22:54). 가상
    * 키보드가 올라오면 같은 일이 300px 규모로 한 번 더 일어난다 —
    * `interactive-widget=resizes-content`(index.html)는 크로미움만 읽는다. */
   --app-viewport-height: 100dvh;
@@ -629,6 +629,12 @@
    * 값이고 `--spacing-action-band`(240)와 숫자만 같다(뜻이 달라 이름을 따로 둔다). 좁은 창에서는 판이 가용 폭에서
    * 멈춘다(`max-w-menu-available`). */
   --spacing-menu-wide: 240px;
+  /* 고르개(`ListboxSelect`) 열린 목록 판의 폭 바닥 · 천장 (시안 10 H3 · #6590).
+   * 단추가 좁아도(215px 등) 항목 글과 선택 표식이 비좁지 않게 바닥 240을 지키고,
+   * 넓은 폼 단추(480px+)에서도 시선이 한 줄 끝에 걸리지 않게 천장 360에서 멈춘다.
+   * 좁은 창에서는 `listbox-panel-width`가 가용 폭 안에서 멈춘다. */
+  --spacing-select-list-min: 240px;
+  --spacing-select-list-max: 360px;
   /* 예약 보내기 메뉴 판과 두 줄 프리셋 행, 막힌 까닭 툴팁, 입력창 위 띠 (시안 7 D5 · D6 · D8, #6586).
    * 272는 두 줄 프리셋(이름 / 시각 · 날짜)과 앞 아이콘을 말줄임 없이 담는 메뉴 폭이고, 44는 두 줄 항목(text-label 20 +
    * text-meta 18 + 숨 6)의 높이, 228은 막힌 까닭 툴팁이 판 가장자리까지 뻗지 않도록 어절로 접히는 가로 상한, 36은
@@ -1294,7 +1300,7 @@
 }
 
 /* =============================================================================
- * 포인터 모달리티에서는 링이 서지 않는다 (#2938 ②, 성재 0.1.12 실사용).
+ * 포인터 모달리티에서는 링이 서지 않는다 (#2938 ②, owner 0.1.12 실사용).
  *
  * `:focus-visible` 은 「키보드로 왔는가」를 다 가르지 못한다. 두 엔진(Chromium·
  * WebKit, 데스크탑 셸은 WKWebView)은 포커스가 있는 채로 **아무 키**나 눌리면 그
@@ -1337,7 +1343,7 @@
 /* `data-focus-ring="always"`: 캐럿이 있는 곳이 곧 **키가 가는 곳**이라 어떻게
  * 잡았든 보여야 하는 표면(원격 조작 화면, DisplayController design-review H-2). */
 
-/* 포인터로 연 행 메뉴는 열림 윤곽을 그리지 않는다 (#3963, 성재 2026-10-16 「우클릭하면 보더가
+/* 포인터로 연 행 메뉴는 열림 윤곽을 그리지 않는다 (#3963, owner 2026-10-16 「우클릭하면 보더가
  * 표시되는 것」). 사이드바 행의 우클릭 메뉴 트리거(`SidebarRowContextMenu`)는 열려 있는 동안
  * 인셋 1px 윤곽(`data-[state=open]:outline`)을 입는다 - design-review #1937 N-4 가 세운, **키보드로
  * 연 메뉴가 어느 행의 것인지 말하는 유일한 표식**이다. 포인터로 연 메뉴에는 그 이유가 없다(사람이
@@ -1767,7 +1773,7 @@
   }
 
   /* 폰 (B6). 240px 열은 390px 화면의 62%를 남기고, 그 남은 150px 안에 채널
-   * 제목·타임라인·컴포저가 전부 들어가야 했다(성재 iPhone 실캡처). 그래서 이
+   * 제목·타임라인·컴포저가 전부 들어가야 했다(owner iPhone 실캡처). 그래서 이
    * 폭에서는 사이드바가 행을 나눠 갖지 않는다: 격자는 한 열이 되고 사이드바는
    * 그 위를 덮는 서랍이 된다(sidebar-drawer). 셸이 창이라는 계약은 그대로다 —
    * `overflow: clip`이 닫힌 서랍을 잘라내므로 가로 스크롤은 생기지 않는다. */
@@ -2110,7 +2116,7 @@
 @utility sidebar-list-cue {
   @media (height <= 780px) {
     /* #3574: 예전 그늘은 ::after 로 잉크 9%의 **칠한 띠**를 목록 아래에 얹었고, 낮은 창에서 그
-     * 띠가 「채널」 머리 위에 떠 있는 회색 구분 블록으로 읽혔다(성재 2026-10-07, 데스크탑 0.1.18).
+     * 띠가 「채널」 머리 위에 떠 있는 회색 구분 블록으로 읽혔다(owner 2026-10-07, 데스크탑 0.1.18).
      * 이제 단서는 칠하지 않는다: 열의 아래 16px을 마스크로 투명하게 녹여 「더 있다」를 말하고,
      * 같은 16px을 끝 여백으로 채워 끝까지 스크롤하면 마지막 줄이 녹는 구간 위에 온전히 선다.
      * 마스크는 알파만 읽으므로 색 토큰이 아무 색이어도 같다. 바탕이 그라데이션이어도 이음매가 없다. */
@@ -3312,6 +3318,24 @@
   max-block-size: min(
     var(--spacing-pane-md),
     var(--radix-popover-content-available-height, var(--spacing-pane-md))
+  );
+}
+
+/* 고르개(`ListboxSelect`) 열린 목록 판의 폭 계산 (시안 10 H3 · #6590).
+ * 바닥 240(`--spacing-select-list-min`) · 천장 360(`--spacing-select-list-max`) 사이에서
+ * 단추 폭과 항목 내용에 맞춰 자라고, 좁은 창에서는 Radix 가용 폭 안에서 멈춘다. */
+@utility listbox-panel-width {
+  min-inline-size: min(
+    clamp(
+      var(--spacing-select-list-min),
+      var(--radix-popover-trigger-width, var(--spacing-select-list-min)),
+      var(--spacing-select-list-max)
+    ),
+    var(--radix-popover-content-available-width, var(--spacing-select-list-max))
+  );
+  max-inline-size: min(
+    var(--spacing-select-list-max),
+    var(--radix-popover-content-available-width, var(--spacing-select-list-max))
   );
 }
 
@@ -7038,7 +7062,7 @@
    * 하나도 없으므로 flex/grid 자식의 **자동 최소 크기**(`min-width: auto`, 즉
    * min-content)를 자기 폭만큼 밀어올리고, 그 자식은 390px 화면에서 1171px이 된다
    * (실측: 타임라인 스크롤러 +781px). 결과는 좌우로 끌리는 채널 표면 —
-   * 아바타와 왼쪽 여백이 화면 밖으로 밀려 나간 성재 실캡처의 그 화면이다.
+   * 아바타와 왼쪽 여백이 화면 밖으로 밀려 나간 owner 실캡처의 그 화면이다.
    *
    * `overflow-wrap: break-word`로는 이것을 막을 수 없다. break-word는 **줄을 그릴
    * 때** 넘칠 낱말을 쪼개지만 min-content 계산에는 참여하지 않아서, 상자가 이미
@@ -7133,7 +7157,7 @@
   @media (width < 600px) {
     /* `height: 100%`는 iOS 사파리에서 **주소창이 접힌** 큰 뷰포트를 가리킨다.
      * 그래서 셸의 마지막 줄(컴포저)이 주소창 뒤로 들어가 잘렸다. B6은 이것을
-     * `100dvh`로 바꿨는데, 그것으로도 부족하다는 것이 성재 실캡처에서 드러났다:
+     * `100dvh`로 바꿨는데, 그것으로도 부족하다는 것이 owner 실캡처에서 드러났다:
      * 사파리의 하단 툴바가 서 있는 동안에도 `100dvh`는 844px을 답하고 실제로
      * 보이는 것은 744px이라, 컴포저는 여전히 88px만큼 툴바 뒤에 있었다(실측).
      *
@@ -7171,7 +7195,7 @@
    * base`이고, 입력 칸이 다는 역할 클래스(`text-body`의 `font-size:
    * var(--text-body)`)는 `@layer utilities`에 있어서, 뒤 레이어가 특정도와
    * 무관하게 이긴다. 폰의 로그인 칸·claim 칸·컴포저가 전부 14px였다(WebKit
-   * iPhone 프로필 실측). 성재가 owner claim을 폰으로 하다 만난 확대가 이것이다.
+   * iPhone 프로필 실측). owner가 owner claim을 폰으로 하다 만난 확대가 이것이다.
    *
    * 그래서 크기를 덮어쓰지 않고 **역할을 다시 묶는다**. 입력 칸 안에서는
    * 바닥보다 작은 역할(timestamp·meta·code·label·body)이 바닥을 답한다. `text-body`는

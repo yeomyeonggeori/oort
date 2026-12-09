@@ -43,5 +43,21 @@
   "common.calendar.galleryNote": "App-drawn calendar grid and 30-minute time list. Dates and times outside the range are dimmed and disabled.",
   "common.calendar.galleryNormal": "Default",
   "common.calendar.galleryError": "Error border",
-  "common.calendar.galleryDisabled": "Disabled"
+  "common.calendar.galleryDisabled": "Disabled",
+  "common.listboxGallery.heading": "ListboxSelect spec (Group headers, inline, read-only)",
+  "common.listboxGallery.note": "12px right inset, no chevron rotation when open, list width 240 to 360, non-selectable group headers, and borderless read-only state.",
+  "common.listboxGallery.groupedLabel": "Provider groups",
+  "common.listboxGallery.inlineLabel": "Inline select",
+  "common.listboxGallery.readOnlyLabel": "Read-only value",
+  "common.listboxGallery.readOnlyMutedLabel": "Read-only notice",
+  "common.listboxGallery.placeholder": "Select",
+  "common.listboxGallery.readOnlyMutedText": "Only operators can change this",
+  "common.listboxGallery.inlineOptionOne": "Member",
+  "common.listboxGallery.inlineOptionTwo": "Admin",
+  "common.listboxGallery.groupOne": "Anthropic",
+  "common.listboxGallery.groupTwo": "OpenAI Codex",
+  "common.listboxGallery.modelOne": "Claude Sonnet 5.5",
+  "common.listboxGallery.modelTwo": "Claude Opus 5",
+  "common.listboxGallery.modelThree": "GPT-5.5",
+  "common.listboxGallery.modelFour": "GPT-5.4 Codex"
 }

@@ -15,6 +15,8 @@ import {
   DEFAULT_REPO_ROOT,
   compareMessengerMaps,
   generateMessengerMap,
+  redactPatternHit,
+  scanForSuspiciousPatterns,
 } from "./lib/messengerMapExtractor.mjs";
 
 const CORE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -43,6 +45,19 @@ if (!result.validation.ok) {
   process.exit(1);
 }
 
+function reportSuspiciousPatterns(header, hits) {
+  console.error(header);
+  for (const hit of hits) {
+    const redacted = redactPatternHit(hit);
+    console.error(`  [${redacted.kind}] ${redacted.path}: ${redacted.prefix}… (${redacted.length}자)`);
+  }
+}
+
+if (result.suspiciousPatterns.length > 0) {
+  reportSuspiciousPatterns("Messenger map suspicious pattern scan FAILED:", result.suspiciousPatterns);
+  process.exit(1);
+}
+
 if (isStdout) {
   process.stdout.write(result.json);
 } else if (isCheck) {
@@ -52,10 +67,17 @@ if (isStdout) {
   } else {
     const committedRaw = readFileSync(outPath, "utf8");
     const committedDoc = JSON.parse(committedRaw);
+    const committedSuspicious = scanForSuspiciousPatterns(committedDoc);
     const diff = compareMessengerMaps(result.document, committedDoc);
     const exactBytes = committedRaw === result.json;
 
-    if (!diff.ok || !exactBytes) {
+    if (committedSuspicious.length > 0) {
+      reportSuspiciousPatterns(
+        "Committed messenger map suspicious pattern scan FAILED:",
+        committedSuspicious
+      );
+      process.exitCode = 1;
+    } else if (!diff.ok || !exactBytes) {
       console.error("Messenger map DRIFT detected; run `npm run generate:messenger-map --workspace @momo/core`");
       console.error(JSON.stringify({ exactBytes, diff }, null, 2));
       process.exitCode = 1;
@@ -68,6 +90,7 @@ if (isStdout) {
             categories: result.document.categories,
             entries: result.document.entries.length,
             unresolvedSources: result.document.unresolvedSources.length,
+            suspiciousPatterns: 0,
           },
           null,
           2

@@ -9535,6 +9535,102 @@ export const catalog: MessageCatalog = {
       "value": " 님이 초대했어요."
     }
   ],
+  "common.listboxGallery.groupedLabel": [
+    {
+      "type": 0,
+      "value": "공급자 묶음"
+    }
+  ],
+  "common.listboxGallery.groupOne": [
+    {
+      "type": 0,
+      "value": "Anthropic"
+    }
+  ],
+  "common.listboxGallery.groupTwo": [
+    {
+      "type": 0,
+      "value": "OpenAI Codex"
+    }
+  ],
+  "common.listboxGallery.heading": [
+    {
+      "type": 0,
+      "value": "고르개 규격 (묶음 머리 · 줄 안 · 읽기 전용)"
+    }
+  ],
+  "common.listboxGallery.inlineLabel": [
+    {
+      "type": 0,
+      "value": "줄 안 고르개"
+    }
+  ],
+  "common.listboxGallery.inlineOptionOne": [
+    {
+      "type": 0,
+      "value": "구성원"
+    }
+  ],
+  "common.listboxGallery.inlineOptionTwo": [
+    {
+      "type": 0,
+      "value": "관리자"
+    }
+  ],
+  "common.listboxGallery.modelFour": [
+    {
+      "type": 0,
+      "value": "GPT-5.4 Codex"
+    }
+  ],
+  "common.listboxGallery.modelOne": [
+    {
+      "type": 0,
+      "value": "Claude Sonnet 5.5"
+    }
+  ],
+  "common.listboxGallery.modelThree": [
+    {
+      "type": 0,
+      "value": "GPT-5.5"
+    }
+  ],
+  "common.listboxGallery.modelTwo": [
+    {
+      "type": 0,
+      "value": "Claude Opus 5"
+    }
+  ],
+  "common.listboxGallery.note": [
+    {
+      "type": 0,
+      "value": "화살표 안쪽 12 · 열려도 회전 없음 · 목록 폭 240 ~ 360 · 묶음 머리 · 읽기 전용 상태를 한 화면에서 확인해요."
+    }
+  ],
+  "common.listboxGallery.placeholder": [
+    {
+      "type": 0,
+      "value": "선택하세요"
+    }
+  ],
+  "common.listboxGallery.readOnlyLabel": [
+    {
+      "type": 0,
+      "value": "읽기 전용 값"
+    }
+  ],
+  "common.listboxGallery.readOnlyMutedLabel": [
+    {
+      "type": 0,
+      "value": "읽기 전용 안내"
+    }
+  ],
+  "common.listboxGallery.readOnlyMutedText": [
+    {
+      "type": 0,
+      "value": "운영자만 바꿀 수 있어요"
+    }
+  ],
   "common.members.count": [
     {
       "type": 2,
@@ -20290,7 +20386,7 @@ export const catalog: MessageCatalog = {
   "onboarding.guideGallery.preparing": [
     {
       "type": 0,
-      "value": "성재의 Claude가 인사하러 오고 있어요."
+      "value": "지후의 Claude가 인사하러 오고 있어요."
     }
   ],
   "onboarding.guideGallery.progress": [
