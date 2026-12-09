@@ -10,6 +10,11 @@ export function listboxOptions(): HTMLElement[] {
   return [...document.querySelectorAll<HTMLElement>('[role="option"]')];
 }
 
+/** 열린 목록의 묶음 머리 요소들(고를 수 없음, 시안 10 H3 · #6590). */
+export function listboxGroupHeaders(): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>("[data-listbox-group-header]")];
+}
+
 export function openListbox(trigger: HTMLElement | null): void {
   if (!trigger) throw new Error("listbox trigger is missing");
   if (listbox()) return;
