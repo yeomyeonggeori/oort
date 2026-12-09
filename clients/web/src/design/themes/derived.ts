@@ -170,12 +170,28 @@ function lookAttempts(state: LookState): UserTheme[] | null {
   ];
 }
 
-/** 첫 파티 한 모드 위의 띠(없거나 서지 못하면 `null`). */
-function firstPartyBandTokens(state: LookState, mode: Mode): BandTokens | null {
+/** 첫 파티 한 모드 위의 띠 변수와 토큰(없거나 서지 못하면 `null`). */
+function firstPartyBandResolved(
+  state: LookState,
+  mode: Mode
+): { readonly tokens: BandTokens; readonly vars: Readonly<Record<string, string>> } | null {
   const band = state.overrides?.[mode]?.band;
   if (!band || !isThemeId(state.theme)) return null;
   const result = safely(() => firstPartyBand(firstPartyTokens(state.theme as ThemeId, mode, state.signal), mode, band));
-  return result?.ok ? { band: result.band, "on-band": result.vars["--on-band"], "on-band-muted": result.vars["--on-band-muted"] } : null;
+  if (!result?.ok) return null;
+  return {
+    tokens: {
+      band: result.band,
+      "on-band": result.vars["--on-band"],
+      "on-band-muted": result.vars["--on-band-muted"],
+    },
+    vars: result.vars,
+  };
+}
+
+/** 첫 파티 한 모드 위의 띠(없거나 서지 못하면 `null`). */
+function firstPartyBandTokens(state: LookState, mode: Mode): BandTokens | null {
+  return firstPartyBandResolved(state, mode)?.tokens ?? null;
 }
 
 /**
@@ -197,13 +213,13 @@ export function lookVarsFor(state: LookState, mode: Mode): LookVars | null {
     return out ? { ...out, cacheVars: out.vars, bands: {} } : null;
   }
   if (!state.overrides?.light && !state.overrides?.dark) return null;
-  const band = firstPartyBandTokens(state, mode);
+  const band = firstPartyBandResolved(state, mode);
   return {
-    vars: band ? { "--band": band.band, "--on-band": band["on-band"], "--on-band-muted": band["on-band-muted"] } : {},
+    vars: band ? band.vars : {},
     pinned: null,
     canvas: {},
     cacheVars: null,
-    bands: band ? { [mode]: band } : {},
+    bands: band ? { [mode]: band.tokens } : {},
   };
 }
 

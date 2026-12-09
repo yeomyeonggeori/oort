@@ -15,6 +15,10 @@ import {
   reduceHuddleProjection,
 } from "@momo/core/features/huddles/huddleModel";
 import type { PlainMessageKey } from "@momo/core/i18n";
+import {
+  readHeaderHuddleHint,
+  writeHeaderHuddleHint,
+} from "@/features/chat/headerReserveStore";
 import { useHuddleSession, type HuddleBusyAction } from "./huddleSession";
 
 export type { HuddleBusyAction } from "./huddleSession";
@@ -57,8 +61,14 @@ export function useHuddle(
   const call = useHuddleSession();
   const [projection, dispatch] = useReducer(
     reduceHuddleProjection,
-    channelId,
-    initialHuddleProjection
+    { workspaceId, channelId },
+    ({ workspaceId: ws, channelId: ch }) => {
+      const base = initialHuddleProjection(ch);
+      // 이 서버에서 허들이 꺼져 있음을 이미 확인했으면 첫 프레임부터 `huddle-loading`(34px)을 세우지 않는다(#6644).
+      return readHeaderHuddleHint(ws) === "unconfigured"
+        ? { ...base, status: "unconfigured" as const }
+        : base;
+    }
   );
   const requestIdRef = useRef(0);
   const mountedRef = useRef(true);
@@ -66,9 +76,13 @@ export function useHuddle(
   const refresh = useCallback(() => {
     const requestId = ++requestIdRef.current;
     dispatch({ type: "load-started", requestId });
+    if (readHeaderHuddleHint(workspaceId) === "unconfigured") {
+      dispatch({ type: "load-unconfigured", requestId });
+    }
     void fetchActiveHuddle(workspaceId, channelId)
       .then((huddle) => {
         if (!mountedRef.current) return;
+        writeHeaderHuddleHint(workspaceId, "available");
         dispatch({ type: "load-succeeded", requestId, huddle });
       })
       .catch((error: unknown) => {
@@ -77,6 +91,7 @@ export function useHuddle(
           error instanceof ApiError &&
           isHuddleUnsupportedStatus(error.status)
         ) {
+          writeHeaderHuddleHint(workspaceId, "unconfigured");
           dispatch({ type: "load-unconfigured", requestId });
         } else {
           dispatch({ type: "load-failed", requestId });
@@ -104,20 +119,26 @@ export function useHuddle(
     mountedRef.current = true;
     const requestId = ++requestIdRef.current;
     dispatch({ type: "channel", channelId, requestId });
+    if (readHeaderHuddleHint(workspaceId) === "unconfigured") {
+      dispatch({ type: "load-unconfigured", requestId });
+    }
     void fetchActiveHuddle(workspaceId, channelId)
       .then((huddle) => {
         if (mountedRef.current) {
+          writeHeaderHuddleHint(workspaceId, "available");
           dispatch({ type: "load-succeeded", requestId, huddle });
         }
       })
       .catch((error: unknown) => {
         if (!mountedRef.current) return;
+        const unsupported =
+          error instanceof ApiError &&
+          isHuddleUnsupportedStatus(error.status);
+        if (unsupported) {
+          writeHeaderHuddleHint(workspaceId, "unconfigured");
+        }
         dispatch({
-          type:
-            error instanceof ApiError &&
-            isHuddleUnsupportedStatus(error.status)
-              ? "load-unconfigured"
-              : "load-failed",
+          type: unsupported ? "load-unconfigured" : "load-failed",
           requestId,
         });
       });
@@ -135,6 +156,7 @@ export function useHuddle(
         if (event.type === "refresh") {
           refresh();
         } else if (event.type === "unconfigured") {
+          writeHeaderHuddleHint(workspaceId, "unconfigured");
           const requestId = ++requestIdRef.current;
           dispatch({ type: "load-started", requestId });
           dispatch({ type: "load-unconfigured", requestId });
@@ -142,7 +164,7 @@ export function useHuddle(
           dispatch(event);
         }
       }),
-    [channelId, refresh, subscribeProjection]
+    [channelId, refresh, subscribeProjection, workspaceId]
   );
 
   useEffect(() => {
@@ -168,7 +190,9 @@ export function useHuddle(
   const currentChannel =
     projection.channelId === channelId
       ? projection
-      : initialHuddleProjection(channelId);
+      : readHeaderHuddleHint(workspaceId) === "unconfigured"
+        ? { ...initialHuddleProjection(channelId), status: "unconfigured" as const }
+        : initialHuddleProjection(channelId);
   const startOrJoin = useCallback(async () => {
     if (offline) return;
     if (

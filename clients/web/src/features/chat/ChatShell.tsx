@@ -1,5 +1,13 @@
+import { useAppearance } from "@/design/theme";
 import { ConversationWallpaper } from "@/design/wallpaper/WallpaperSurface";
 import { DmAgentsMenu } from "./DmAgentsMenu";
+import { removableDmAgents } from "@momo/core/features/agents/dmAdmission";
+import {
+  readHeaderHuddleHint,
+  readHeaderRoomKindHint,
+  writeHeaderRoomKindHint,
+  type HeaderReserveRoomKind,
+} from "./headerReserveStore";
 import { dmLeaveMode, dmLeaveOffered, higherHistoryFloor } from "@momo/core/features/channels/dmLeave";
 import { idKey } from "@momo/core/features/workspace/directory";
 import { readProjectionPhase } from "@momo/core/features/sidebar/goneDm";
@@ -202,13 +210,24 @@ function HeaderIconSlot({ testId }: { testId: string }) {
   );
 }
 
-/** 채널 목록이 오기 전 멤버 수 단추(아이콘 + 한 자리 수)의 폭을 미리 잡는다(#5913). */
+/** 채널 목록이 오기 전 고정 글 단추(넓은 머리 세 자리 예약 · 좁은 머리 34px 아이콘만)의 자리를 미리 잡는다(#6644). */
+function HeaderPinSlot() {
+  return (
+    <span
+      aria-hidden="true"
+      data-testid="open-pin-list-slot"
+      className="flex size-icon-button channel-head-count-button shrink-0 items-center justify-center rounded-md border border-transparent"
+    />
+  );
+}
+
+/** 채널 목록이 오기 전 멤버 수 단추(넓은 머리 세 자리 예약 · 좁은 머리 34px 아이콘만)의 폭을 미리 잡는다(#5913 · #6644). */
 function HeaderMemberCountSlot() {
   return (
     <span
       aria-hidden="true"
       data-testid="channel-member-count-slot"
-      className="flex h-icon-button shrink-0 items-center justify-center gap-1 rounded-md border border-transparent px-2 text-meta"
+      className="flex h-icon-button channel-head-count-button shrink-0 items-center justify-center gap-1 rounded-md border border-transparent px-2 text-meta"
     >
       <span className="size-4 shrink-0" />
       <span className="invisible" data-numeric>
@@ -283,14 +302,12 @@ export function ChatShell() {
     // 여는 쪽으로는 틀리지 않는다.
     prefs: undefined,
   });
-  const rawChannelId =
-    params.channelId ??
-    indexFallbackChannelId({
-      channels: channelsQuery.groups.channels,
-      dms: channelsQuery.groups.dms,
-      shown: (id) => dmVisibility.verdictOf(id).state === "shown",
-    }) ??
-    null;
+  const indexFallbackId = indexFallbackChannelId({
+    channels: channelsQuery.groups.channels,
+    dms: channelsQuery.groups.dms,
+    shown: (id) => dmVisibility.verdictOf(id).state === "shown",
+  });
+  const rawChannelId = params.channelId ?? indexFallbackId ?? null;
 
   const channel = useMemo(
     () =>
@@ -1049,9 +1066,11 @@ export function ChatShell() {
   // `drawerWidth`가 두 절 **밖**에 있는 것이 그 사실의 모양이다: 무엇이 덮느냐는
   // 절마다 다르지만 덮는 폭은 하나다. 절 안에 두 번 적으면 다음 사람이 한쪽만
   // 옮길 수 있고, 그것이 이 티켓이 고친 결함이다.
+  const { threadLayout } = useAppearance();
+  const focusOverlay = threadLayout === "focus";
   const covered =
     !workPanelOpen &&
-    drawerWidth &&
+    (drawerWidth || focusOverlay) &&
     ((workOpen && !thread && stressCount === 0) ||
       (thread !== null && channelId !== null));
   useEffect(() => {
@@ -1232,12 +1251,73 @@ export function ChatShell() {
   const headerMenuForDm = stressCount === 0 && channel?.kind === "dm" && isOneToOneDm(channel, session.member.id);
 
   // `/` 첫 진입에서 채널 목록이 오기 전(`channelId === null && channelsQuery.isLoading`)에도
-  // 채널 머리의 오른쪽 단추 묶음(고정 + 멤버 수 + 허들 + ⋮) 폭을 예약해, 목록이 도착하며 첫 채널이
-  // 정해지는 프레임에 왼쪽의 터미널 도크 같은 단추가 밀리지 않게 한다(#5913).
+  // 이 기기가 마지막으로 확인한 첫 방의 종류(채널 · 1:1 DM · 그룹 DM · 빈 방)와 서버 허들 유무에 맞춰
+  // 머리 오른쪽 단추 묶음 폭을 예약한다(#5913 · #6644). 새 서버 요청은 없다.
   // `/c/:id` 는 목록 도착 전 `ChannelRoute` 가 `ChannelPreviewScreen`(골격)만 세우고 목록이 온 뒤에야
   // `ChatShell` 을 마운트하므로, `channelId !== null && channel === null && isLoading` 분기는 두지 않는다.
   const reservingIndexHeader =
     stressCount === 0 && channelId === null && channelsQuery.isLoading;
+  // 첫 방문처럼 방 종류 기억이 없으면 단추 수가 가장 많은 channel을 가정한다(가장 큰 자리를 잡는 안전한 쪽, #6644).
+  const reservedRoomKind: HeaderReserveRoomKind =
+    readHeaderRoomKindHint(workspaceId) ?? "channel";
+  const reservedHuddleAvailable =
+    readHeaderHuddleHint(workspaceId) !== "unconfigured";
+  const reservePin = reservingIndexHeader && reservedRoomKind !== "empty";
+  const reserveMembers = reservingIndexHeader && reservedRoomKind === "channel";
+  const reserveHuddle =
+    reservingIndexHeader &&
+    reservedRoomKind !== "empty" &&
+    !offline &&
+    reservedHuddleAvailable;
+  const reserveMenu =
+    reservingIndexHeader &&
+    (reservedRoomKind === "channel" || reservedRoomKind === "dm");
+
+  // 목록이 정착하면 `/`에서 열릴 첫 방의 종류를 기기에 기억해 다음 `/` 콜드 진입의 예약에 쓴다(#6644).
+  useEffect(() => {
+    if (stressCount > 0 || channelsQuery.isLoading || channelsQuery.isError) return;
+    if (indexFallbackId !== null) {
+      const target =
+        [...channelsQuery.groups.channels, ...channelsQuery.groups.dms].find((c) =>
+          uuidEq(c.id, indexFallbackId)
+        ) ?? null;
+      if (!target) return;
+      if (target.kind !== "dm") {
+        writeHeaderRoomKindHint(workspaceId, "channel");
+        return;
+      }
+      if (isOneToOneDm(target, session.member.id)) {
+        writeHeaderRoomKindHint(workspaceId, "dm");
+        return;
+      }
+      if (target.dmKey?.startsWith("admitted:")) {
+        if (!rosterReady) return;
+        writeHeaderRoomKindHint(
+          workspaceId,
+          removableDmAgents(target, directory).length > 0 ? "dm" : "group-dm"
+        );
+        return;
+      }
+      writeHeaderRoomKindHint(workspaceId, "group-dm");
+      return;
+    }
+    if (
+      channelsQuery.groups.channels.length === 0 &&
+      (channelsQuery.groups.dms.length === 0 || rosterReady)
+    ) {
+      writeHeaderRoomKindHint(workspaceId, "empty");
+    }
+  }, [
+    stressCount,
+    channelsQuery.isLoading,
+    channelsQuery.isError,
+    channelsQuery.groups,
+    indexFallbackId,
+    workspaceId,
+    session.member.id,
+    rosterReady,
+    directory,
+  ]);
 
   // 멤버 수 · 허들 · ⋮ (컨트롤 묶음의 끝). **⋮는 혼자 한 줄에 서지 않는다** (#5206): 컨트롤 묶음이 줄을 바꿀 때(판이 좁은 600대)
   // 맨 끝의 ⋮가 혼자 셋째 줄에 서지 않게, ⋮를 바로 앞 컨트롤과 줄바꿈 한 덩어리(`flex-nowrap`)로 묶는다. 앞 컨트롤은 허들 컨트롤이고,
@@ -1258,12 +1338,12 @@ export function ChatShell() {
             openAddMember({ id: channel.id, name: channel.name ?? label })
           }
         />
-      ) : reservingIndexHeader ? (
+      ) : reserveMembers ? (
         <HeaderMemberCountSlot />
       ) : null;
     const huddleControl = huddle ? (
       <HuddleHeaderControl huddle={huddle} offline={offline} />
-    ) : reservingIndexHeader && !offline ? (
+    ) : reserveHuddle ? (
       <HeaderIconSlot testId="huddle-control-slot" />
     ) : null;
     const menu =
@@ -1290,10 +1370,9 @@ export function ChatShell() {
               : undefined
           }
         />
-      ) : reservingIndexHeader ? (
+      ) : reserveMenu ? (
         <HeaderIconSlot testId="channel-title-menu-slot" />
       ) : null;
-    const reserveHuddle = reservingIndexHeader && !offline;
     return (huddle && huddleControlShown(huddle, offline)) || reserveHuddle ? (
       <>
         {members}
@@ -1524,8 +1603,8 @@ export function ChatShell() {
                 onJump={(messageId, seq) => onJumpToMessage(messageId, seq)}
                 onRetry={timeline.reloadPins}
               />
-            ) : reservingIndexHeader ? (
-              <HeaderIconSlot testId="open-pin-list-slot" />
+            ) : reservePin ? (
+              <HeaderPinSlot />
             ) : null}
             {stressCount === 0 && channel?.kind === "dm" && <DmAgentsMenu workspaceId={workspaceId} channel={channel} directory={directory} onChanged={() => Promise.all([channelsQuery.refetch(), directoryQuery.refetch()])} />}
             {renderControlsEnd(huddle)}
