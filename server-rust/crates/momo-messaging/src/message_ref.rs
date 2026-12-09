@@ -339,6 +339,7 @@ visible_message AS NOT MATERIALIZED ( \
          m.type::text AS message_type, \
          m.state::text AS state, \
          m.body, \
+         m.props, \
          m.created_at, \
          m.deleted_at, \
          (vc.is_ws_guest OR vc.is_channel_guest) AS viewer_is_guest \
@@ -410,7 +411,17 @@ SELECT r.message_id, \
          WHEN r.kind = 'message' AND tm.id IS NOT NULL \
           AND tm.state <> 'deleted' AND tm.deleted_at IS NULL \
           AND tm.message_type = 'text' \
-         THEN tm.body \
+         THEN CASE \
+                WHEN vs.viewer_is_guest \
+                 AND tm.props->>'source' = 'server.subscription_agent.notice.v1' \
+                 AND tm.props->>'subscription_notice' = 'non_owner' \
+                THEN '개인 에이전트예요. 팀이 함께 부르는 에이전트는 AI 화면에서 만들 수 있어요.' \
+                WHEN vs.viewer_is_guest \
+                 AND tm.props->>'source' = 'server.subscription_agent.notice.v1' \
+                 AND tm.props->>'subscription_notice' = 'connector_non_owner' \
+                THEN '이 에이전트는 주인의 앱 권한으로 움직여서, 주인만 부를 수 있어요.' \
+                ELSE tm.body \
+              END \
          ELSE NULL \
        END AS target_body, \
        CASE \

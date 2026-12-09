@@ -17,9 +17,9 @@ use momo_messaging::name_guard::{
     validated_agent_status_emoji, validated_agent_status_text, validated_agent_tagline, RosterName,
 };
 use momo_messaging::{
-    load_roster_names_in_tx, lock_display_name_namespace_in_tx, normalize_channel_kind,
-    normalize_channel_name, normalize_channel_topic, read_agent_card_in_tx, AgentCard, FieldPatch,
-    PinAction,
+    create_hits_general_lock, load_roster_names_in_tx, lock_display_name_namespace_in_tx,
+    normalize_channel_kind, normalize_channel_name, normalize_channel_topic, read_agent_card_in_tx,
+    AgentCard, FieldPatch, PinAction,
 };
 use momo_settings::{
     is_valid_handle, merge_workspace_settings, normalized_invite_role, read_workspace_settings,
@@ -775,6 +775,12 @@ pub fn channel_create_args(args: &Value) -> Result<ValidatedActionArgs, ActionRe
         optional_string(object, "name")?.ok_or_else(|| ActionRejection::new("name is required"))?;
     let name = normalize_channel_name(raw_name)
         .map_err(|invalid| ActionRejection::new(invalid.to_string()))?;
+    // ADR-0225 D10 (#6550): archiving `general` never frees the name for a new channel.
+    if create_hits_general_lock(&name) {
+        return Err(ActionRejection::new(
+            "the general channel cannot be renamed or taken as a name",
+        ));
+    }
     // Private unless the proposal says otherwise, and `dm` is not a kind here.
     let kind_raw = optional_string(object, "kind")?;
     if let Some(kind) = kind_raw {
@@ -4976,6 +4982,35 @@ mod tests {
             long_domain.as_str(),
         ] {
             assert!(!plausible_egress_domain(bad), "{bad:?}");
+        }
+    }
+
+    /// ADR-0225 D10 (#6550): an agent cannot propose `channel.create` for `general`
+    /// under any folded spelling, while ordinary names and D7 lookalikes still pass
+    /// the pure argument check.
+    #[test]
+    fn channel_create_args_locks_every_folded_general_spelling_and_allows_others() {
+        for locked in [
+            "general",
+            "General",
+            "  GENERAL  ",
+            "\u{FF47}\u{FF45}\u{FF4E}\u{FF45}\u{FF52}\u{FF41}\u{FF4C}",
+        ] {
+            for kind in [None, Some("public"), Some("private")] {
+                let mut payload = json!({ "name": locked });
+                if let Some(kind) = kind {
+                    payload["kind"] = json!(kind);
+                }
+                let err = channel_create_args(&payload)
+                    .expect_err("general channel.create proposal must be refused");
+                assert_eq!(err.status, 400, "{payload}");
+            }
+        }
+        for allowed in ["general-2", "lounge", "g\u{0435}neral"] {
+            assert!(
+                channel_create_args(&json!({ "name": allowed })).is_ok(),
+                "{allowed:?} should pass pure channel.create validation"
+            );
         }
     }
 }

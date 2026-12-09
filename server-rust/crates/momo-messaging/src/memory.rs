@@ -1341,12 +1341,25 @@ pub struct MemTopicRead {
     pub evidence: Vec<MemTopicEvidenceRef>,
 }
 
+/// One permission-checked page returned by `mem_read_topics` (#6544).
+///
+/// `topics` contains only visible topics evaluated within the DB's per-request judgment cap;
+/// `next_before` carries the continuation watermark whenever more candidate rows remain (either
+/// because `limit` was reached or because the per-request judgment cap stopped early, even when
+/// `topics` is empty). The HTTP layer seals `next_before` into an opaque AEAD cursor so hidden
+/// topic ids, timestamps, and counts are never exposed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MemTopicPage {
+    pub topics: Vec<MemTopicRead>,
+    pub next_before: Option<(DateTime<Utc>, Uuid)>,
+}
+
 /// Selector for `list_topics_in_tx`. Only chooses which page/channel is requested; permission and
 /// validity live strictly inside `mem_read_topics`.
 #[derive(Debug, Clone, Copy)]
 pub struct TopicListFilter {
     pub channel_id: Option<Uuid>,
-    /// Keyset: strictly older than `(latest_item_at, topic_id)` in `latest_item_at DESC, topic_id DESC`.
+    /// Keyset / continuation watermark strictly older than `(at, id)`.
     pub before: Option<(DateTime<Utc>, Uuid)>,
     pub limit: i64,
 }
@@ -1378,16 +1391,22 @@ fn topic_read_from_row(row: &sqlx::postgres::PgRow) -> Result<MemTopicRead, DbEr
 const TOPIC_READ_COLS: &str = "topic_id, channel_id, parent_id, depth, label, path, \
      item_count, summary, summary_created_at, latest_item_at, evidence";
 
+const TOPIC_PAGE_COLS: &str = "topic_id, channel_id, parent_id, depth, label, path, \
+     item_count, summary, summary_created_at, latest_item_at, evidence, \
+     next_before_at, next_before_id";
+
 /// List visible topics for the session viewer (`app.member_id`, bound via [`bind_mem_reader_guc`]).
 /// When `channel_id` is `Some`, narrows to that channel; when `None`, returns visible topics across
-/// all channels the viewer may read. Zero-item topics and unverifiable names are omitted in SQL.
+/// all channels the viewer may read. Zero-item topics and unverifiable names are omitted in SQL,
+/// and per-request judgment work is bounded inside `mem_read_topics_core` (#6544) with any
+/// remainder passed via `next_before`.
 pub async fn list_topics_in_tx(
     conn: &mut PgConnection,
     filter: &TopicListFilter,
-) -> Result<Vec<MemTopicRead>, DbError> {
-    let limit = i32::try_from(filter.limit.clamp(1, MEM_TOPIC_LIMIT_MAX + 1))
-        .unwrap_or(MEM_TOPIC_LIMIT_MAX as i32 + 1);
-    let sql = format!("SELECT {TOPIC_READ_COLS} FROM mem_read_topics($1, NULL, $2, $3, $4)");
+) -> Result<MemTopicPage, DbError> {
+    let limit = i32::try_from(filter.limit.clamp(1, MEM_TOPIC_LIMIT_MAX))
+        .unwrap_or(MEM_TOPIC_LIMIT_MAX as i32);
+    let sql = format!("SELECT {TOPIC_PAGE_COLS} FROM mem_read_topics($1, NULL, $2, $3, $4)");
     let rows = sqlx::query(&sql)
         .bind(filter.channel_id)
         .bind(filter.before.map(|(at, _)| at))
@@ -1395,7 +1414,25 @@ pub async fn list_topics_in_tx(
         .bind(limit)
         .fetch_all(&mut *conn)
         .await?;
-    rows.iter().map(topic_read_from_row).collect()
+    let next_before = match rows.first() {
+        Some(row) => {
+            let at: Option<DateTime<Utc>> = row.try_get("next_before_at")?;
+            let id: Option<Uuid> = row.try_get("next_before_id")?;
+            at.zip(id)
+        }
+        None => None,
+    };
+    let mut topics = Vec::with_capacity(rows.len());
+    for row in &rows {
+        let maybe_id: Option<Uuid> = row.try_get("topic_id")?;
+        if maybe_id.is_some() {
+            topics.push(topic_read_from_row(row)?);
+        }
+    }
+    Ok(MemTopicPage {
+        topics,
+        next_before,
+    })
 }
 
 /// Read one topic by id for the session viewer. Returns `None` both when the topic does not exist

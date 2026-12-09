@@ -26,7 +26,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use momo_auth::{Principal, PrincipalKind};
-use momo_messaging::{CHANNEL_ICON_TONES, LOCK_EMOJI_REJECT_LIST};
+use momo_messaging::{CHANNEL_ICON_EMOJI_MAX_BYTES, CHANNEL_ICON_TONES, LOCK_EMOJI_REJECT_LIST};
 use momo_server::dto::{BrowseChannelDto, ChannelDto, ChannelIconDto};
 use momo_server::{routes, AppState};
 use serde_json::{json, Value};
@@ -304,6 +304,24 @@ fn openapi_channel_icon_schemas_match_wire_dtos_and_shared_vectors() {
     assert_eq!(
         property_names(&spec, "ChannelIconExpression"),
         vec!["kind", "id"]
+    );
+
+    // ChannelIconEmoji.value is capped in UTF-8 bytes (<= 32 UTF-8 bytes), not
+    // JSON Schema characters, so `maxLength` must stay absent and the byte limit
+    // must be stated explicitly (#6575).
+    let emoji_block = schema_block(&spec, "ChannelIconEmoji");
+    assert!(
+        !emoji_block.contains("maxLength:"),
+        "ChannelIconEmoji.value must not use character-counted maxLength:\n{emoji_block}"
+    );
+    assert!(
+        emoji_block.contains("minLength: 1"),
+        "ChannelIconEmoji.value must keep minLength: 1:\n{emoji_block}"
+    );
+    let expected_byte_cap = format!("{CHANNEL_ICON_EMOJI_MAX_BYTES} UTF-8 bytes");
+    assert!(
+        emoji_block.contains(&expected_byte_cap),
+        "ChannelIconEmoji.value must state `{expected_byte_cap}`:\n{emoji_block}"
     );
 
     // Tone enum in OpenAPI must match CHANNEL_ICON_TONES exactly.

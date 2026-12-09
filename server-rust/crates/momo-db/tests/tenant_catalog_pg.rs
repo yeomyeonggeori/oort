@@ -249,6 +249,64 @@ async fn the_real_database_momo_app_executes_only_the_listed_security_definers()
     );
 }
 
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pgvector/pg18 DB"]
+async fn the_real_database_locks_down_agent_classification_backfill_function() {
+    let _guard = lock().await;
+    let pool = pool().await;
+    let sig = "public.backfill_workspace_agent_classifications(uuid)";
+    let exists: bool = sqlx::query_scalar("SELECT to_regprocedure($1) IS NOT NULL")
+        .bind(sig)
+        .fetch_one(&pool)
+        .await
+        .expect("check backfill function exists");
+    assert!(exists, "{sig} must exist in catalog");
+
+    let public_can_execute: bool =
+        sqlx::query_scalar("SELECT has_function_privilege('public', $1::regprocedure, 'EXECUTE')")
+            .bind(sig)
+            .fetch_one(&pool)
+            .await
+            .expect("check PUBLIC execute privilege");
+    assert!(
+        !public_can_execute,
+        "PUBLIC must not hold EXECUTE on {sig} (#6521)"
+    );
+
+    for role in [
+        "momo_app",
+        "momo_relay",
+        "momo_worker",
+        "momo_notifier",
+        "momo_platform_admin",
+        "momo_helper_read",
+        "momo_memory",
+    ] {
+        let role_exists: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)")
+                .bind(role)
+                .fetch_one(&pool)
+                .await
+                .expect("check role existence");
+        if !role_exists {
+            continue;
+        }
+        let can_execute: bool =
+            sqlx::query_scalar("SELECT has_function_privilege($1, $2::regprocedure, 'EXECUTE')")
+                .bind(role)
+                .bind(sig)
+                .fetch_one(&pool)
+                .await
+                .expect("check role execute privilege");
+        assert_eq!(
+            can_execute,
+            role == APP_ROLE,
+            "role {role} EXECUTE mismatch on {sig}: expected {}, got {can_execute}",
+            role == APP_ROLE
+        );
+    }
+}
+
 // ------------------------------------------------------- negative controls ---
 
 const GOOD_TABLE: &str =

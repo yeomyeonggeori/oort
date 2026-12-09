@@ -250,7 +250,9 @@ async fn seed_with_harness(pool: &PgPool, harness: &str) -> Fixture {
     .expect("agent row");
     // The one transition migration 089 allows: workspace → owner_only.
     sqlx::query(
-        "UPDATE agent SET invocation_scope='owner_only', subscription_harness=$3 \
+        "UPDATE agent SET invocation_scope='owner_only', subscription_harness=$3, \
+                          classification='personal', classification_status='classified', \
+                          classification_source='legacy_owner_subscription', classified_at=now() \
          WHERE workspace_id=$1 AND member_id=$2",
     )
     .bind(workspace)
@@ -917,7 +919,9 @@ async fn an_owner_call_before_the_connection_is_live_says_the_future_sentence_on
     .await
     .unwrap();
     sqlx::query(
-        "UPDATE agent SET invocation_scope='owner_only', subscription_harness='claude_code' \
+        "UPDATE agent SET invocation_scope='owner_only', subscription_harness='claude_code', \
+                          classification='personal', classification_status='classified', \
+                          classification_source='legacy_owner_subscription', classified_at=now() \
          WHERE workspace_id=$1 AND member_id=$2",
     )
     .bind(f.workspace)

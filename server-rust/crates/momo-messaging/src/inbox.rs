@@ -318,11 +318,16 @@ pub async fn list_inbox_within_in_tx(
         "SELECT i.id, i.kind, i.reasons, i.channel_id, i.message_id, i.seq, \
                 i.actor_member_id, i.created_at, i.read_at, \
                 c.kind::text AS channel_kind, c.name AS channel_name, \
-                m.author_member_id AS msg_author, m.body AS msg_body, \
+                m.author_member_id AS msg_author, m.body AS msg_body, m.props AS msg_props, \
                 (m.deleted_at IS NOT NULL OR m.state::text = 'deleted') AS msg_deleted, \
                 m.root_id AS msg_root_id, \
-                q.id AS q_id, q.author_member_id AS q_author, q.body AS q_body, \
-                (q.deleted_at IS NOT NULL OR q.state::text = 'deleted') AS q_deleted \
+                q.id AS q_id, q.author_member_id AS q_author, q.body AS q_body, q.props AS q_props, \
+                (q.deleted_at IS NOT NULL OR q.state::text = 'deleted') AS q_deleted, \
+                (ms.role = 'guest' OR EXISTS ( \
+                  SELECT 1 FROM workspace_membership wm \
+                   WHERE wm.workspace_id = i.workspace_id \
+                     AND wm.member_id = $2 AND wm.role = 'guest' \
+                )) AS viewer_is_guest \
          {VISIBLE_FROM_WHERE} \
            AND {filter_sql} \
            AND ($4::timestamptz IS NULL OR (i.created_at, i.id) < ($4, $5)){restriction_sql} \
@@ -346,19 +351,38 @@ pub async fn list_inbox_within_in_tx(
     let has_more = rows.len() as i64 > limit;
     let mut items = Vec::with_capacity(rows.len().min(limit as usize));
     for row in rows.iter().take(limit as usize) {
+        let viewer_is_guest: bool = row.try_get("viewer_is_guest")?;
         let msg_deleted: bool = row.try_get("msg_deleted")?;
+        let msg_props: Value = row.try_get("msg_props")?;
         let body: Option<String> = row.try_get("msg_body")?;
+        let effective_body = if viewer_is_guest {
+            crate::message::guest_redacted_subscription_notice_body(&msg_props)
+                .map(str::to_string)
+                .or(body)
+        } else {
+            body
+        };
         let quoted = match row.try_get::<Option<Uuid>, _>("q_id")? {
             Some(id) => {
                 let deleted: bool = row.try_get("q_deleted")?;
+                let q_props: Option<Value> = row.try_get("q_props")?;
                 let body: Option<String> = row.try_get("q_body")?;
+                let effective_q_body = if viewer_is_guest {
+                    q_props
+                        .as_ref()
+                        .and_then(crate::message::guest_redacted_subscription_notice_body)
+                        .map(str::to_string)
+                        .or(body)
+                } else {
+                    body
+                };
                 Some(InboxQuoted {
                     id,
                     author_member_id: row.try_get("q_author")?,
                     preview: if deleted {
                         String::new()
                     } else {
-                        make_preview(body.as_deref())
+                        make_preview(effective_q_body.as_deref())
                     },
                     deleted,
                 })
@@ -381,7 +405,7 @@ pub async fn list_inbox_within_in_tx(
                 preview: if msg_deleted {
                     String::new()
                 } else {
-                    make_preview(body.as_deref())
+                    make_preview(effective_body.as_deref())
                 },
                 deleted: msg_deleted,
             },
