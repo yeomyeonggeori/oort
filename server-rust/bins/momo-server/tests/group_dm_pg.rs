@@ -18,7 +18,7 @@
 //! | `member_cap_10_enforced_by_api_and_direct_sql_trigger_concurrent_and_single_statement` | `DROP TRIGGER membership_dm_member_cap_trg ON membership` (all three direct SQL refusals assert SQLSTATE `23514` and trigger message) |
 //! | `human_only_enforced_by_middleware_and_direct_handler_calls` | add `/dms/groups` to `required_agent_scope` or remove `require_human` in `create_group`/`rename_group` |
 //! | `rename_group_dm_validation_precedence_audit_system_line_and_clear` | swap participant check (404) after 1:1 check (400), drop Cc/Cf guard, skip audit/system line, or store raw name in audit detail |
-//! | `empty_group_dm_hidden_from_non_creators_until_first_readable_message` | remove D8 `dm_is_group(c) AND last_readable_seq = 0` predicate from `list_direct_messages` / `list_workspace_channels_within` / `list_read_state_projection` / `judge_targets` |
+//! | `empty_group_dm_hidden_from_non_creators_until_first_readable_message` | remove D8 `CASE WHEN ... THEN NOT dm_is_group(c)` predicate from `list_direct_messages` / `list_workspace_channels_within` / `list_read_state_projection` / `judge_targets` |
 //! | `dm_is_group_truth_table_and_is_group_dto_projection` | alter `dm_is_group` prefix or cumulative membership rule, or omit `isGroup` from DM/channel list |
 //! | `group_dm_memory_exclusion_and_count2_branch_alignment_on_shrunk_group` | drop `NOT dm_is_group(c)` from `hosted_connection_channel_ids_before_dm_admission` / `list_hosted_agent_dms_in_tx` / `dm_agent_message_visible` |
 //! | `admin_channel_member_routes_refuse_1to1_and_group_dm_with_404_and_switch_off_contract` | mount group DM routes when `group_dm_enabled == false`, or widen admin channel member routes to `kind = 'dm'` |
@@ -28,8 +28,9 @@
 //! | `legacy_dm_with_three_or_more_cumulative_memberships_blocks_unseated_agent_notice_while_1to1_allows_it` (#6485 #4) | drop `dm_is_group(c)` from `dm_agent_can_speak` or over-broaden it to 1:1 DMs |
 //! | `concurrent_group_dm_renames_stay_serialized_and_do_not_block_channel_key_share` (#6485 #5) | revert `FOR NO KEY UPDATE OF c` to `FOR UPDATE OF c` in `rename_group_dm_in_tx` (blocks on `FOR KEY SHARE`) or drop row lock serialization |
 //! | `narrow_human_tokens_push_action_push_fetch_and_dev_cannot_create_or_rename_group_dm` (#6485 #6, #6547 #2) | add group DM routes to dev/push-action/push-fetch tables (door message check goes RED even if Layer 2 still returns 403) or remove `FullPersonSession` check in `create_group`/`rename_group` |
-//! | `concurrent_agent_admissions_hitting_10_member_cap_seat_one_and_refuse_other_with_409` (#6547 #3) | remove pre-write `dm_room_at_member_cap_in_tx` check in `routes::dm_agents::vote_in_tx` (losing concurrent request hits DB trigger -> 500 instead of 409) |
+//! | `concurrent_agent_admissions_hitting_10_member_cap_seat_one_and_refuse_other_with_409` (#6547 #3, #6585 #1) | remove `lock_room` in `routes::dm_agents::vote_in_tx` (waiters skip `channel_seq` and hit trigger -> 500) or remove `dm_room_at_member_cap_in_tx` (losing request hits DB trigger -> 500 instead of 409) |
 //! | `search_and_unread_badge_skip_dm_is_group_when_last_readable_seq_nonzero` (#6547 #1) | revert `CASE WHEN COALESCE(cs.last_readable_seq, 0) = 0 ... THEN NOT dm_is_group(c)` back to unguarded `dm_is_group(c) AND ...` (`dm_is_group` call count jumps from 0 / 2 to 50+ / 2000+) |
+//! | `inbox_read_state_dm_and_channel_lists_skip_dm_is_group_outside_empty_other_dms` (#6585 #2) | revert `CASE WHEN ... THEN NOT dm_is_group(c)` in `inbox.rs` / `read_state.rs` / `dm.rs` / `channel.rs` (call counts jump across all rooms/items) or drop the hide guard / `c.kind = 'dm'` projection guard |
 //! | `group_dm_rate_limit_windows_replay_zero_cost_and_restart_db_hard_cap` (#5390 D2 ①·④·⑥) | drop `GroupDmCreateLimiter` hourly/daily front-end, drop `check_group_dm_db_window_caps_in_tx` (post-restart DB 1h/24h cap), consume budget on `clientRequestId` replay, or drop `rate_limit.exceeded` audit |
 //! | `group_dm_pair_24h_cap_survives_restart_and_leave_while_other_pairs_stay_open` (#5390 D2 ②·⑥) | drop `check_group_dm_pair_cap_in_tx` or filter out departed/archived memberships from the 24h pair count |
 //! | `group_dm_pending_admission_rooms_cap_blocks_fourth_and_reopens_when_settled` (#5390 D2 ③·⑥) | drop `check_group_dm_pending_admission_rooms_in_tx` or count rows instead of distinct rooms |
@@ -56,7 +57,9 @@ use momo_auth::{Principal, PrincipalKind};
 use momo_db::sqlx;
 use momo_db::{with_tenant_tx, DbError, PgPool};
 use momo_messaging::{
-    search_messages, send_message_in_tx, MessageType, NewMessage, SearchScope, DM_LIST_LIMIT,
+    inbox_unread_count_in_tx, list_direct_messages, list_inbox_in_tx, list_read_state_projection,
+    list_workspace_channels, list_workspace_channels_within, search_messages, send_message_in_tx,
+    ChannelRestriction, InboxFilter, MessageType, NewMessage, SearchScope, DM_LIST_LIMIT,
 };
 use momo_push::{judge_targets, unread_badge, PushReason};
 use momo_server::auth::FullPersonSession;
@@ -4129,10 +4132,16 @@ async fn concurrent_agent_admissions_hitting_10_member_cap_seat_one_and_refuse_o
         .await
         .unwrap();
 
-    // Hold `channel_seq FOR UPDATE` briefly on `w.su` so both HTTP requests clear
-    // auth, lock their own disjoint `approval` rows, and contend head-to-head on
-    // `lock_room` when the gate releases.
+    // Hold `channel_seq FOR UPDATE` on `w.su` so both HTTP requests clear auth,
+    // lock their own disjoint `approval` rows, and contend head-to-head on
+    // `lock_room`. Record `gate_pid` so we observe BOTH waiters queued behind
+    // this exact lock in `pg_stat_activity` before releasing it — never a fixed
+    // sleep that a sequential execution or a missing `lock_room` could slip past.
     let mut gate_tx = w.su.begin().await.expect("begin channel_seq gate tx");
+    let gate_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *gate_tx)
+        .await
+        .expect("read gate backend pid");
     let locked: Uuid = sqlx::query_scalar(
         "SELECT channel_id FROM channel_seq \
           WHERE workspace_id = $1 AND channel_id = $2 FOR UPDATE",
@@ -4144,8 +4153,12 @@ async fn concurrent_agent_admissions_hitting_10_member_cap_seat_one_and_refuse_o
     .expect("hold channel_seq gate");
     assert_eq!(locked, ch);
 
-    let path_a = format!("/v1/workspaces/{ws}/approvals/{carol_card_a}/decision");
-    let path_b = format!("/v1/workspaces/{ws}/approvals/{bob_card_b}/decision");
+    let url_a = w.url(format!(
+        "/v1/workspaces/{ws}/approvals/{carol_card_a}/decision"
+    ));
+    let url_b = w.url(format!(
+        "/v1/workspaces/{ws}/approvals/{bob_card_b}/decision"
+    ));
     let body_a = json!({
         "approvalId": carol_card_a,
         "approve": true,
@@ -4157,18 +4170,110 @@ async fn concurrent_agent_admissions_hitting_10_member_cap_seat_one_and_refuse_o
         "clientDecisionId": Uuid::new_v4(),
     });
 
-    let ((st_a, res_a), (st_b, res_b), ()) = tokio::time::timeout(Duration::from_secs(10), async {
-        tokio::join!(
-            w.call_json(Method::POST, &path_a, &carol.token, Some(&body_a)),
-            w.call_json(Method::POST, &path_b, &bob.token, Some(&body_b)),
-            async {
-                tokio::time::sleep(Duration::from_millis(80)).await;
-                gate_tx.rollback().await.expect("release channel_seq gate");
-            }
+    let http_a = w.http.clone();
+    let http_b = w.http.clone();
+    let tok_a = carol.token.clone();
+    let tok_b = bob.token.clone();
+
+    let req_a = tokio::spawn(async move {
+        let resp = http_a
+            .post(&url_a)
+            .bearer_auth(&tok_a)
+            .json(&body_a)
+            .send()
+            .await
+            .expect("send concurrent approval a");
+        let status = resp.status().as_u16();
+        let text = resp.text().await.unwrap_or_default();
+        let val = serde_json::from_str(&text).unwrap_or_else(|_| json!({ "raw": text }));
+        (status, val)
+    });
+    let req_b = tokio::spawn(async move {
+        let resp = http_b
+            .post(&url_b)
+            .bearer_auth(&tok_b)
+            .json(&body_b)
+            .send()
+            .await
+            .expect("send concurrent approval b");
+        let status = resp.status().as_u16();
+        let text = resp.text().await.unwrap_or_default();
+        let val = serde_json::from_str(&text).unwrap_or_else(|_| json!({ "raw": text }));
+        (status, val)
+    });
+
+    // Follow the blocking chain recursively from `gate_pid`: on a row-level
+    // `FOR UPDATE` contention, waiter #1 holds the tuple lock and waits on
+    // `gate_pid`'s transactionid, while waiter #2 waits on waiter #1's tuple
+    // lock (`B -> A -> gate_pid`). A plain 1-hop `pg_blocking_pids` query only
+    // sees waiter #1; the recursive query observes both queued requests.
+    let wait_deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let mut waiter_queries: Vec<String> = Vec::new();
+    let mut finished_early = false;
+    loop {
+        if req_a.is_finished() || req_b.is_finished() {
+            finished_early = true;
+            break;
+        }
+        let queries: Vec<String> = sqlx::query_scalar(
+            "WITH RECURSIVE blocked(pid, query) AS ( \
+               SELECT a.pid, COALESCE(a.query, '') \
+                 FROM pg_stat_activity a \
+                WHERE a.datname = current_database() \
+                  AND a.wait_event_type = 'Lock' \
+                  AND a.pid <> $1 \
+                  AND $1 = ANY(pg_blocking_pids(a.pid)) \
+               UNION \
+               SELECT a.pid, COALESCE(a.query, '') \
+                 FROM pg_stat_activity a \
+                 JOIN blocked b ON b.pid = ANY(pg_blocking_pids(a.pid)) \
+                WHERE a.datname = current_database() \
+                  AND a.wait_event_type = 'Lock' \
+                  AND a.pid <> $1 \
+             ) \
+             SELECT query FROM blocked",
         )
+        .bind(gate_pid)
+        .fetch_all(&w.su)
+        .await
+        .expect("read pg_stat_activity lock waiters");
+        if queries.len() >= 2 {
+            waiter_queries = queries;
+            break;
+        }
+        if std::time::Instant::now() >= wait_deadline {
+            waiter_queries = queries;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    // Always release the gate before assertions so a failing test never leaks
+    // an uncommitted row lock onto subsequent tests.
+    gate_tx.rollback().await.expect("release channel_seq gate");
+
+    let ((st_a, res_a), (st_b, res_b)) = tokio::time::timeout(Duration::from_secs(10), async {
+        let a = req_a.await.expect("join concurrent approval a");
+        let b = req_b.await.expect("join concurrent approval b");
+        (a, b)
     })
     .await
     .expect("concurrent cap race must finish without deadlock");
+
+    assert!(
+        !finished_early,
+        "at least one concurrent approval finished before channel_seq gate was released (did not queue on lock_room): a=({st_a}, {res_a}), b=({st_b}, {res_b})"
+    );
+    assert_eq!(
+        waiter_queries.len(),
+        2,
+        "expected both concurrent approval requests to queue on gate_pid={gate_pid} before release, saw {} ({waiter_queries:?}); a=({st_a}, {res_a}), b=({st_b}, {res_b})",
+        waiter_queries.len()
+    );
+    assert!(
+        waiter_queries.iter().all(|q| q.contains("channel_seq")),
+        "expected both queued waiters to be blocked in lock_room (channel_seq), not a later write/trigger: {waiter_queries:?}; a=({st_a}, {res_a}), b=({st_b}, {res_b})"
+    );
 
     // Exactly one request wins seat #10 (200 approved) and the other is refused
     // cleanly at the cap pre-check (409 action_args_invalid, NEVER 500 trigger error).
@@ -5088,12 +5193,808 @@ async fn search_and_unread_badge_skip_dm_is_group_when_last_readable_seq_nonzero
     assert_eq!(bob_extra_hidden["hits"].as_array().unwrap().len(), 0);
 }
 
+// ---------------------------------------------------------------------------
+// 20. #6585 Acceptance #2 — inbox, read-state, DM list & channel list
+//     short-circuit dm_is_group(c) outside other-created empty DMs
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB with group_dm migration + bootstrap_roles.sql"]
+async fn inbox_read_state_dm_and_channel_lists_skip_dm_is_group_outside_empty_other_dms() {
+    let _guard = test_lock().await;
+    let w = World::boot(true).await;
+    let ws = w.workspace("gdm-lists-short-circuit").await;
+
+    let alice = w.human(ws, "member", "앨리스").await;
+    let bob = w.human(ws, "member", "밥").await;
+    let carol = w.human(ws, "member", "캐롤").await;
+
+    // 1. High-volume readable 1:1 DM: 200 text messages from alice -> 200
+    //    inbox_item rows projected for bob, last_readable_seq = 200.
+    let (st_dm1, dm1) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/dms"),
+            &alice.token,
+            Some(&json!({"memberId": bob.id})),
+        )
+        .await;
+    assert_eq!(st_dm1, 201, "{dm1}");
+    let dm_active = uuid_field(&dm1, "/channel/id");
+    sqlx::query(
+        "INSERT INTO message \
+           (workspace_id, channel_id, seq, hlc_ts, hlc_count, author_member_id, type, body) \
+         SELECT $1, $2, g, 1765100000000 + g, 0, $3, 'text'::message_type, \
+                '목록비용표본6585 메시지 ' || g::text \
+           FROM generate_series(1, 200) AS g",
+    )
+    .bind(ws)
+    .bind(dm_active)
+    .bind(alice.id)
+    .execute(&w.su)
+    .await
+    .expect("seed 200 readable DM messages");
+    sqlx::query(
+        "UPDATE channel_seq SET last_seq = 200, last_readable_seq = 200 \
+          WHERE workspace_id = $1 AND channel_id = $2",
+    )
+    .bind(ws)
+    .bind(dm_active)
+    .execute(&w.su)
+    .await
+    .expect("sync dm_active channel_seq");
+
+    // 2. 50 additional active 1:1 DMs, each with 20 readable text messages
+    //    (1,000 more inbox items; total 1,200 across 51 rooms). By pigeonhole,
+    //    even a LIMIT 1001 unread scan in any order touches at least 42 distinct
+    //    rooms, guaranteeing OLD_PRED invokes dm_is_group >= 40 times regardless
+    //    of join order while NEW_PRED invokes it 0 times.
+    for i in 0..50i64 {
+        let ch_id = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO channel (id, workspace_id, kind, dm_key, created_by) \
+             VALUES ($1, $2, 'dm', $3, $4)",
+        )
+        .bind(ch_id)
+        .bind(ws)
+        .bind(format!("bench6585-1to1-{i}-{}", ch_id.simple()))
+        .bind(alice.id)
+        .execute(&w.su)
+        .await
+        .expect("seed active 1:1 DM");
+        sqlx::query(
+            "INSERT INTO channel_seq (channel_id, workspace_id, last_seq, last_readable_seq) \
+             VALUES ($1, $2, 20, 20)",
+        )
+        .bind(ch_id)
+        .bind(ws)
+        .execute(&w.su)
+        .await
+        .expect("seed active 1:1 seq");
+        for m in [alice.id, bob.id] {
+            sqlx::query(
+                "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+                 VALUES ($1, $2, $3, 'member')",
+            )
+            .bind(ws)
+            .bind(ch_id)
+            .bind(m)
+            .execute(&w.su)
+            .await
+            .expect("seed active 1:1 membership");
+        }
+        sqlx::query(
+            "INSERT INTO message \
+               (workspace_id, channel_id, seq, hlc_ts, hlc_count, author_member_id, type, body) \
+             SELECT $1, $2, g, $3 + g, 0, $4, 'text'::message_type, $5 || '-' || g::text \
+               FROM generate_series(1, 20) AS g",
+        )
+        .bind(ws)
+        .bind(ch_id)
+        .bind(1765100005000i64 + i * 100)
+        .bind(alice.id)
+        .bind(format!("목록비용표본6585-추가DM-{i}"))
+        .execute(&w.su)
+        .await
+        .expect("seed active 1:1 inbox messages");
+    }
+
+    let seeded_inbox_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM inbox_item WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(ws)
+    .bind(bob.id)
+    .fetch_one(&w.su)
+    .await
+    .expect("count seeded inbox items");
+    assert_eq!(
+        seeded_inbox_count, 1200,
+        "200 + 50*20 readable DM messages should project 1,200 inbox items for bob"
+    );
+
+    // 3. 20 active public channels (last_readable_seq = 1) to verify channel
+    //    list skips dm_is_group(c) for non-DM channels in both WHERE and SELECT.
+    let mut public_ids = Vec::with_capacity(21);
+    for i in 0..20 {
+        let ch_id = Uuid::new_v4();
+        public_ids.push(ch_id);
+        sqlx::query(
+            "INSERT INTO channel (id, workspace_id, kind, name, created_by) \
+             VALUES ($1, $2, 'public', $3, $4)",
+        )
+        .bind(ch_id)
+        .bind(ws)
+        .bind(format!("bench6585-pub-{i}-{}", ch_id.simple()))
+        .bind(alice.id)
+        .execute(&w.su)
+        .await
+        .expect("seed active public channel");
+        sqlx::query(
+            "INSERT INTO channel_seq (channel_id, workspace_id, last_seq, last_readable_seq) \
+             VALUES ($1, $2, 1, 1)",
+        )
+        .bind(ch_id)
+        .bind(ws)
+        .execute(&w.su)
+        .await
+        .expect("seed active public seq");
+        for m in [alice.id, bob.id] {
+            sqlx::query(
+                "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+                 VALUES ($1, $2, $3, 'member')",
+            )
+            .bind(ws)
+            .bind(ch_id)
+            .bind(m)
+            .execute(&w.su)
+            .await
+            .expect("seed active public membership");
+        }
+    }
+
+    // 4. Empty 1:1 DM created by alice (last_readable_seq = 0, dm_is_group = false) -> visible.
+    let dm_other_empty = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO channel (id, workspace_id, kind, dm_key, created_by) \
+         VALUES ($1, $2, 'dm', $3, $4)",
+    )
+    .bind(dm_other_empty)
+    .bind(ws)
+    .bind(format!("empty6585-1to1-{}", dm_other_empty.simple()))
+    .bind(alice.id)
+    .execute(&w.su)
+    .await
+    .expect("seed empty 1:1 DM");
+    sqlx::query(
+        "INSERT INTO channel_seq (channel_id, workspace_id, last_seq, last_readable_seq) \
+         VALUES ($1, $2, 1, 0)",
+    )
+    .bind(dm_other_empty)
+    .bind(ws)
+    .execute(&w.su)
+    .await
+    .expect("seed empty 1:1 seq");
+    for m in [alice.id, bob.id] {
+        sqlx::query(
+            "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+             VALUES ($1, $2, $3, 'member')",
+        )
+        .bind(ws)
+        .bind(dm_other_empty)
+        .bind(m)
+        .execute(&w.su)
+        .await
+        .expect("seed empty 1:1 membership");
+    }
+    sqlx::query(
+        "INSERT INTO message \
+           (workspace_id, channel_id, seq, hlc_ts, hlc_count, author_member_id, type, body) \
+         VALUES ($1, $2, 1, 1765100010001, 0, $3, 'system'::message_type, '목록비용표본6585-빈일대일')",
+    )
+    .bind(ws)
+    .bind(dm_other_empty)
+    .bind(alice.id)
+    .execute(&w.su)
+    .await
+    .expect("seed empty 1:1 system line");
+
+    // 5. Empty public channel created by alice (last_readable_seq = 0, kind = 'public') -> visible.
+    let pub_empty = Uuid::new_v4();
+    public_ids.push(pub_empty);
+    sqlx::query(
+        "INSERT INTO channel (id, workspace_id, kind, name, created_by) \
+         VALUES ($1, $2, 'public', $3, $4)",
+    )
+    .bind(pub_empty)
+    .bind(ws)
+    .bind(format!("empty6585-pub-{}", pub_empty.simple()))
+    .bind(alice.id)
+    .execute(&w.su)
+    .await
+    .expect("seed empty public channel");
+    sqlx::query(
+        "INSERT INTO channel_seq (channel_id, workspace_id, last_seq, last_readable_seq) \
+         VALUES ($1, $2, 1, 0)",
+    )
+    .bind(pub_empty)
+    .bind(ws)
+    .execute(&w.su)
+    .await
+    .expect("seed empty public seq");
+    for m in [alice.id, bob.id] {
+        sqlx::query(
+            "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+             VALUES ($1, $2, $3, 'member')",
+        )
+        .bind(ws)
+        .bind(pub_empty)
+        .bind(m)
+        .execute(&w.su)
+        .await
+        .expect("seed empty public membership");
+    }
+
+    // 6. Empty group DM created by bob -> visible to bob (creator), hidden from alice.
+    let (st_own, gdm_own) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/dms/groups"),
+            &bob.token,
+            Some(&json!({
+                "memberIds": [alice.id, carol.id],
+                "clientRequestId": "sc6585-bob-own-empty",
+            })),
+        )
+        .await;
+    assert_eq!(st_own, 201, "{gdm_own}");
+    let gdm_own_empty = uuid_field(&gdm_own, "/channel/id");
+
+    // 7. Empty group DM created by alice -> hidden from bob, visible to alice (creator).
+    let (st_other, gdm_other) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/dms/groups"),
+            &alice.token,
+            Some(&json!({
+                "memberIds": [bob.id, carol.id],
+                "clientRequestId": "sc6585-alice-other-empty",
+            })),
+        )
+        .await;
+    assert_eq!(st_other, 201, "{gdm_other}");
+    let gdm_other_empty = uuid_field(&gdm_other, "/channel/id");
+
+    sqlx::query(
+        "ANALYZE message, channel, channel_seq, membership, member, read_state, inbox_item",
+    )
+    .execute(&w.su)
+    .await
+    .expect("analyze tables");
+
+    // Total sample: 75 rooms (21 public + 54 DMs), 1,200 readable inbox items for bob.
+    // Visible to bob: 74 rooms (21 public + 53 DMs; gdm_other_empty hidden);
+    //   bob's other-created empty DMs = 2 (dm_other_empty + gdm_other_empty).
+    // Visible to alice: 74 rooms (21 public + 53 DMs; gdm_own_empty hidden);
+    //   alice's other-created empty DMs = 1 (gdm_own_empty).
+    //
+    // Always read pg_stat_get_xact_function_calls BEFORE and AFTER the measured
+    // statement inside the same transaction and assert on `after - base`.
+    const DM_IS_GROUP_XACT_CALLS: &str = "SELECT COALESCE(\
+        pg_stat_get_xact_function_calls('public.dm_is_group(public.channel)'::regprocedure), \
+        0)";
+
+    // --- (a) Inbox: list_inbox_in_tx + inbox_unread_count_in_tx ---
+    let (bob_inbox_page, bob_inbox_calls) = {
+        let mut tx = w.su.begin().await.expect("begin inbox tx");
+        sqlx::query("SET LOCAL track_functions = 'all'")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+            .bind(ws.to_string())
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let base: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        let page = list_inbox_in_tx(&mut tx, ws, bob.id, InboxFilter::All, None, 50, true)
+            .await
+            .expect("list_inbox_in_tx");
+        let after: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        tx.rollback().await.unwrap();
+        (page, after - base)
+    };
+    assert_eq!(bob_inbox_page.items.len(), 50);
+    assert!(bob_inbox_page.next_cursor.is_some());
+    assert_eq!(bob_inbox_page.unread_count, 1000);
+    assert_eq!(
+        bob_inbox_calls, 0,
+        "list_inbox_in_tx across 1,200 readable DM inbox items must call dm_is_group 0 times, got {bob_inbox_calls}"
+    );
+
+    let (bob_inbox_unread, bob_inbox_unread_calls) = {
+        let mut tx = w.su.begin().await.expect("begin inbox unread tx");
+        sqlx::query("SET LOCAL track_functions = 'all'")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+            .bind(ws.to_string())
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let base: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        let count = inbox_unread_count_in_tx(&mut tx, ws, bob.id, true)
+            .await
+            .expect("inbox_unread_count_in_tx");
+        let after: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        tx.rollback().await.unwrap();
+        (count, after - base)
+    };
+    assert_eq!(bob_inbox_unread, 1000);
+    assert_eq!(
+        bob_inbox_unread_calls, 0,
+        "inbox_unread_count_in_tx across 1,200 readable items must call dm_is_group 0 times, got {bob_inbox_unread_calls}"
+    );
+
+    // --- (b) Read state: list_read_state_projection ---
+    let measure_read_state = |member_id: Uuid| {
+        let su = w.su.clone();
+        async move {
+            let mut tx = su.begin().await.expect("begin read_state tx");
+            sqlx::query("SET LOCAL track_functions = 'all'")
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+                .bind(ws.to_string())
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            let base: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap();
+            let rows = list_read_state_projection(&mut tx, ws, member_id)
+                .await
+                .expect("list_read_state_projection");
+            let after: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap();
+            tx.rollback().await.unwrap();
+            (rows, after - base)
+        }
+    };
+
+    let (bob_rs, bob_rs_calls) = measure_read_state(bob.id).await;
+    assert_eq!(bob_rs.len(), 74);
+    assert!(bob_rs.iter().any(|r| r.state.channel_id == dm_other_empty));
+    assert!(bob_rs.iter().any(|r| r.state.channel_id == pub_empty));
+    assert!(bob_rs.iter().any(|r| r.state.channel_id == gdm_own_empty));
+    assert!(!bob_rs.iter().any(|r| r.state.channel_id == gdm_other_empty));
+    assert_eq!(
+        bob_rs_calls, 2,
+        "bob's list_read_state_projection across 75 rooms must call dm_is_group only on dm_other_empty + gdm_other_empty (2), got {bob_rs_calls}"
+    );
+
+    let (alice_rs, alice_rs_calls) = measure_read_state(alice.id).await;
+    assert_eq!(alice_rs.len(), 74);
+    assert!(alice_rs
+        .iter()
+        .any(|r| r.state.channel_id == dm_other_empty));
+    assert!(alice_rs.iter().any(|r| r.state.channel_id == pub_empty));
+    assert!(alice_rs
+        .iter()
+        .any(|r| r.state.channel_id == gdm_other_empty));
+    assert!(!alice_rs.iter().any(|r| r.state.channel_id == gdm_own_empty));
+    assert_eq!(
+        alice_rs_calls, 1,
+        "alice's list_read_state_projection across 75 rooms must call dm_is_group only on gdm_own_empty (1), got {alice_rs_calls}"
+    );
+
+    // --- (c) DM list: list_direct_messages ---
+    // Returned DMs (53) each evaluate `SELECT dm_is_group(c) AS is_group` once
+    // for the DTO projection, while the WHERE hide predicate evaluates
+    // `dm_is_group(c)` only on other-created empty DMs (2 for bob, 1 for alice).
+    // Before this change, WHERE evaluated all 54 DMs (53 + 54 = 107 calls).
+    let measure_dm_list = |member_id: Uuid| {
+        let su = w.su.clone();
+        async move {
+            let mut tx = su.begin().await.expect("begin dm_list tx");
+            sqlx::query("SET LOCAL track_functions = 'all'")
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+                .bind(ws.to_string())
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            let base: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap();
+            let dms = list_direct_messages(&mut tx, ws, member_id)
+                .await
+                .expect("list_direct_messages");
+            let after: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap();
+            tx.rollback().await.unwrap();
+            (dms, after - base)
+        }
+    };
+
+    let (bob_dms, bob_dm_calls) = measure_dm_list(bob.id).await;
+    assert_eq!(bob_dms.len(), 53);
+    assert!(bob_dms
+        .iter()
+        .any(|d| d.id == dm_other_empty && !d.is_group));
+    assert!(bob_dms.iter().any(|d| d.id == gdm_own_empty && d.is_group));
+    assert!(!bob_dms.iter().any(|d| d.id == gdm_other_empty));
+    assert_eq!(
+        bob_dm_calls,
+        53 + 2,
+        "bob's list_direct_messages must call dm_is_group 53 (SELECT is_group) + 2 (WHERE other empty DMs) = 55 times, got {bob_dm_calls}"
+    );
+
+    let (alice_dms, alice_dm_calls) = measure_dm_list(alice.id).await;
+    assert_eq!(alice_dms.len(), 53);
+    assert!(alice_dms
+        .iter()
+        .any(|d| d.id == dm_other_empty && !d.is_group));
+    assert!(alice_dms
+        .iter()
+        .any(|d| d.id == gdm_other_empty && d.is_group));
+    assert!(!alice_dms.iter().any(|d| d.id == gdm_own_empty));
+    assert_eq!(
+        alice_dm_calls,
+        53 + 1,
+        "alice's list_direct_messages must call dm_is_group 53 (SELECT is_group) + 1 (WHERE gdm_own_empty) = 54 times, got {alice_dm_calls}"
+    );
+
+    // --- (d) Channel list: list_workspace_channels & list_workspace_channels_within ---
+    // Public channels (21) never call dm_is_group(c) in WHERE or SELECT.
+    // Visible DMs (53) evaluate SELECT is_group once each, plus WHERE only on
+    // other-created empty DMs (2 for bob -> 55, 1 for alice -> 54).
+    let measure_channel_list = |member_id: Uuid| {
+        let su = w.su.clone();
+        async move {
+            let mut tx = su.begin().await.expect("begin channel_list tx");
+            sqlx::query("SET LOCAL track_functions = 'all'")
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+                .bind(ws.to_string())
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            let base: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap();
+            let chs = list_workspace_channels(&mut tx, ws, member_id, false, 500)
+                .await
+                .expect("list_workspace_channels");
+            let after: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap();
+            tx.rollback().await.unwrap();
+            (chs, after - base)
+        }
+    };
+
+    let (bob_chs, bob_ch_calls) = measure_channel_list(bob.id).await;
+    assert_eq!(bob_chs.len(), 74);
+    assert!(bob_chs.iter().any(|c| c.id == pub_empty && !c.is_group));
+    assert!(bob_chs
+        .iter()
+        .any(|c| c.id == dm_other_empty && !c.is_group));
+    assert!(bob_chs.iter().any(|c| c.id == gdm_own_empty && c.is_group));
+    assert!(!bob_chs.iter().any(|c| c.id == gdm_other_empty));
+    assert_eq!(
+        bob_ch_calls,
+        53 + 2,
+        "bob's list_workspace_channels across 21 public + 54 DMs must call dm_is_group 53 (DM SELECT) + 2 (WHERE other empty DMs) = 55 times, got {bob_ch_calls}"
+    );
+
+    let (alice_chs, alice_ch_calls) = measure_channel_list(alice.id).await;
+    assert_eq!(alice_chs.len(), 74);
+    assert!(alice_chs.iter().any(|c| c.id == pub_empty && !c.is_group));
+    assert!(alice_chs
+        .iter()
+        .any(|c| c.id == dm_other_empty && !c.is_group));
+    assert!(alice_chs
+        .iter()
+        .any(|c| c.id == gdm_other_empty && c.is_group));
+    assert!(!alice_chs.iter().any(|c| c.id == gdm_own_empty));
+    assert_eq!(
+        alice_ch_calls,
+        53 + 1,
+        "alice's list_workspace_channels across 21 public + 54 DMs must call dm_is_group 53 (DM SELECT) + 1 (WHERE gdm_own_empty) = 54 times, got {alice_ch_calls}"
+    );
+
+    // Public-only slice via `list_workspace_channels_within`: 0 calls total.
+    let (bob_pub_chs, bob_pub_calls) = {
+        let mut tx = w.su.begin().await.expect("begin public channel_list tx");
+        sqlx::query("SET LOCAL track_functions = 'all'")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+            .bind(ws.to_string())
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let base: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        let chs = list_workspace_channels_within(
+            &mut tx,
+            ws,
+            bob.id,
+            false,
+            500,
+            ChannelRestriction::from_channel_ids(Some(&public_ids)),
+        )
+        .await
+        .expect("list_workspace_channels_within public only");
+        let after: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        tx.rollback().await.unwrap();
+        (chs, after - base)
+    };
+    assert_eq!(bob_pub_chs.len(), 21);
+    assert!(bob_pub_chs.iter().all(|c| !c.is_group));
+    assert_eq!(
+        bob_pub_calls, 0,
+        "public-only channel list must invoke dm_is_group 0 times, got {bob_pub_calls}"
+    );
+
+    // --- (e) Baseline (OLD) vs reordered (NEW) call counts on the same sample ---
+    const OLD_PRED: &str = "NOT ( \
+        dm_is_group(c) \
+        AND COALESCE(cs.last_readable_seq, 0) = 0 \
+        AND c.created_by IS DISTINCT FROM $2 \
+    )";
+    const NEW_PRED: &str = "CASE \
+        WHEN COALESCE(cs.last_readable_seq, 0) = 0 \
+         AND c.kind = 'dm' \
+         AND c.created_by IS DISTINCT FROM $2 \
+        THEN NOT dm_is_group(c) \
+        ELSE TRUE \
+    END";
+
+    let measure_sql_calls = |sql: String| {
+        let su = w.su.clone();
+        async move {
+            let mut tx = su.begin().await.expect("begin baseline compare tx");
+            sqlx::query("SET LOCAL track_functions = 'all'")
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+                .bind(ws.to_string())
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            let base: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap();
+            let plan: Vec<String> = sqlx::query_scalar(&sql)
+                .bind(ws)
+                .bind(bob.id)
+                .fetch_all(&mut *tx)
+                .await
+                .expect("explain query");
+            let after: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap();
+            tx.rollback().await.unwrap();
+            (plan.join("\n"), after - base)
+        }
+    };
+
+    let inbox_sql = |pred: &str| {
+        format!(
+            "EXPLAIN (ANALYZE, BUFFERS) \
+             SELECT count(*) FROM ( \
+               SELECT 1 FROM inbox_item i \
+                 JOIN membership ms ON ms.channel_id = i.channel_id \
+                  AND ms.member_id = i.member_id AND ms.left_at IS NULL \
+                 JOIN channel c ON c.id = i.channel_id \
+                 LEFT JOIN channel_seq cs ON cs.workspace_id = c.workspace_id AND cs.channel_id = c.id \
+                 JOIN message m ON m.id = i.message_id \
+                WHERE i.workspace_id = $1 AND i.member_id = $2 \
+                  AND {pred} \
+                  AND i.read_at IS NULL \
+                LIMIT 1001 \
+             ) capped"
+        )
+    };
+    let rs_sql = |pred: &str| {
+        format!(
+            "EXPLAIN (ANALYZE, BUFFERS) \
+             SELECT c.id FROM membership ms \
+               JOIN channel c ON c.id = ms.channel_id AND c.workspace_id = $1 AND c.archived_at IS NULL \
+               JOIN channel_seq cs ON cs.channel_id = c.id AND cs.workspace_id = $1 \
+              WHERE ms.member_id = $2 AND ms.left_at IS NULL AND {pred} \
+              ORDER BY ms.joined_at, c.id"
+        )
+    };
+    let dm_sql = |pred: &str| {
+        format!(
+            "EXPLAIN (ANALYZE, BUFFERS) \
+             SELECT c.id, dm_is_group(c) AS is_group FROM channel c \
+               JOIN membership actor_membership ON actor_membership.channel_id = c.id \
+                AND actor_membership.member_id = $2 AND actor_membership.left_at IS NULL \
+               LEFT JOIN channel_seq cs ON cs.workspace_id = c.workspace_id AND cs.channel_id = c.id \
+              WHERE c.workspace_id = $1 AND c.kind = 'dm' AND c.archived_at IS NULL AND {pred} \
+              ORDER BY c.created_at DESC, c.id LIMIT 500"
+        )
+    };
+    let ch_sql = |proj: &str, pred: &str| {
+        format!(
+            "EXPLAIN (ANALYZE, BUFFERS) \
+             SELECT c.id, {proj} AS is_group FROM channel c \
+               JOIN membership actor_membership ON actor_membership.channel_id = c.id \
+                AND actor_membership.member_id = $2 AND actor_membership.left_at IS NULL \
+               LEFT JOIN channel_seq cs ON cs.workspace_id = c.workspace_id AND cs.channel_id = c.id \
+              WHERE c.workspace_id = $1 AND c.archived_at IS NULL AND {pred} \
+              ORDER BY CASE c.kind::text WHEN 'public' THEN 0 WHEN 'private' THEN 1 ELSE 2 END, \
+                       lower(COALESCE(c.name, '')), c.id LIMIT 500"
+        )
+    };
+
+    let (inbox_plan_before, inbox_calls_before) = measure_sql_calls(inbox_sql(OLD_PRED)).await;
+    let (inbox_plan_after, inbox_calls_after) = measure_sql_calls(inbox_sql(NEW_PRED)).await;
+    let (rs_plan_before, rs_calls_before) = measure_sql_calls(rs_sql(OLD_PRED)).await;
+    let (rs_plan_after, rs_calls_after) = measure_sql_calls(rs_sql(NEW_PRED)).await;
+    let (dm_plan_before, dm_calls_before) = measure_sql_calls(dm_sql(OLD_PRED)).await;
+    let (dm_plan_after, dm_calls_after) = measure_sql_calls(dm_sql(NEW_PRED)).await;
+    let (ch_plan_before, ch_calls_before) =
+        measure_sql_calls(ch_sql("dm_is_group(c)", OLD_PRED)).await;
+    let (ch_plan_after, ch_calls_after) = measure_sql_calls(ch_sql(
+        "CASE WHEN c.kind = 'dm' THEN dm_is_group(c) ELSE FALSE END",
+        NEW_PRED,
+    ))
+    .await;
+
+    eprintln!(
+        "\n=== #6585 INBOX BEFORE (dm_is_group calls = {inbox_calls_before}) ===\n{inbox_plan_before}\n\
+         === #6585 INBOX AFTER (dm_is_group calls = {inbox_calls_after}) ===\n{inbox_plan_after}\n\
+         === #6585 READ_STATE BEFORE (dm_is_group calls = {rs_calls_before}) ===\n{rs_plan_before}\n\
+         === #6585 READ_STATE AFTER (dm_is_group calls = {rs_calls_after}) ===\n{rs_plan_after}\n\
+         === #6585 DM_LIST BEFORE (dm_is_group calls = {dm_calls_before}) ===\n{dm_plan_before}\n\
+         === #6585 DM_LIST AFTER (dm_is_group calls = {dm_calls_after}) ===\n{dm_plan_after}\n\
+         === #6585 CHANNEL_LIST BEFORE (dm_is_group calls = {ch_calls_before}) ===\n{ch_plan_before}\n\
+         === #6585 CHANNEL_LIST AFTER (dm_is_group calls = {ch_calls_after}) ===\n{ch_plan_after}\n"
+    );
+
+    assert!(
+        inbox_calls_before >= 40,
+        "baseline inbox unread query across 51 readable DMs should invoke dm_is_group at least 40 times, got {inbox_calls_before}"
+    );
+    assert_eq!(inbox_calls_after, 0);
+    assert!(
+        rs_calls_before >= 75,
+        "baseline read_state query should invoke dm_is_group across all 75 rooms, got {rs_calls_before}"
+    );
+    assert_eq!(rs_calls_after, 2);
+    assert!(
+        dm_calls_before >= 107,
+        "baseline dm_list query should invoke dm_is_group in both WHERE (54) and SELECT (53), got {dm_calls_before}"
+    );
+    assert_eq!(dm_calls_after, 55);
+    assert!(
+        ch_calls_before >= 149,
+        "baseline channel_list query should invoke dm_is_group across all 75 rooms in WHERE and 74 in SELECT, got {ch_calls_before}"
+    );
+    assert_eq!(ch_calls_after, 55);
+
+    // --- (f) Defense-in-depth inbox hide check (positive & negative control) ---
+    // Seed one inbox item in dm_other_empty (1:1, MUST remain visible) and one
+    // in gdm_other_empty (other-created group DM, MUST stay hidden when
+    // last_readable_seq = 0) so dropping or widening the inbox CASE guard goes red.
+    for (ch_id, hlc, label) in [
+        (dm_other_empty, 1765100090001i64, "빈일대일-받은함표본"),
+        (gdm_other_empty, 1765100090002i64, "타인빈그룹-받은함표본"),
+    ] {
+        sqlx::query(
+            "INSERT INTO message \
+               (workspace_id, channel_id, seq, hlc_ts, hlc_count, author_member_id, type, body, created_at) \
+             VALUES ($1, $2, 2, $3, 0, $4, 'text'::message_type, $5, clock_timestamp())",
+        )
+        .bind(ws)
+        .bind(ch_id)
+        .bind(hlc)
+        .bind(alice.id)
+        .bind(label)
+        .execute(&w.su)
+        .await
+        .expect("seed defense-in-depth inbox message");
+        sqlx::query(
+            "UPDATE channel_seq SET last_seq = 2, last_readable_seq = 0 \
+              WHERE workspace_id = $1 AND channel_id = $2",
+        )
+        .bind(ws)
+        .bind(ch_id)
+        .execute(&w.su)
+        .await
+        .expect("hold last_readable_seq = 0 for defense-in-depth inbox check");
+    }
+
+    let (defense_page, defense_calls) = {
+        let mut tx = w.su.begin().await.expect("begin inbox defense tx");
+        sqlx::query("SET LOCAL track_functions = 'all'")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+            .bind(ws.to_string())
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let base: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        let page = list_inbox_in_tx(&mut tx, ws, bob.id, InboxFilter::All, None, 10, true)
+            .await
+            .expect("list_inbox_in_tx defense-in-depth");
+        let after: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        tx.rollback().await.unwrap();
+        (page, after - base)
+    };
+    assert!(
+        defense_page
+            .items
+            .iter()
+            .any(|item| item.channel.id == dm_other_empty),
+        "empty 1:1 DM inbox item must remain visible (positive control)"
+    );
+    assert!(
+        !defense_page
+            .items
+            .iter()
+            .any(|item| item.channel.id == gdm_other_empty),
+        "empty other-created group DM inbox item must stay hidden (negative control)"
+    );
+    assert!(
+        (2..=4).contains(&defense_calls),
+        "defense-in-depth list_inbox_in_tx may call dm_is_group only on the 2 empty other DMs across items + unread_count (2..=4), got {defense_calls}"
+    );
+}
+
 // ===========================================================================
 // #5390 (서버-1b) / ADR-0221 D2 속도 제한 · D12 푸시 필터 · DM_LIST_LIMIT
 // ===========================================================================
 
 // ---------------------------------------------------------------------------
-// 20. #5390 — hourly/daily windows, replay zero cost, restart DB hard cap
+// 21. #5390 — hourly/daily windows, replay zero cost, restart DB hard cap
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
@@ -5363,7 +6264,7 @@ async fn group_dm_rate_limit_windows_replay_zero_cost_and_restart_db_hard_cap() 
 }
 
 // ---------------------------------------------------------------------------
-// 21. #5390 — 24h (creator, recipient) pair cap
+// 22. #5390 — 24h (creator, recipient) pair cap
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
@@ -5506,7 +6407,7 @@ async fn group_dm_pair_24h_cap_survives_restart_and_leave_while_other_pairs_stay
 }
 
 // ---------------------------------------------------------------------------
-// 22. #5390 — concurrent rooms with pending agent admission requests cap
+// 23. #5390 — concurrent rooms with pending agent admission requests cap
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
@@ -5710,7 +6611,7 @@ async fn group_dm_pending_admission_rooms_cap_blocks_fourth_and_reopens_when_set
 }
 
 // ---------------------------------------------------------------------------
-// 23. #5390 — per-member write budgets on create & rename + 429 audit
+// 24. #5390 — per-member write budgets on create & rename + 429 audit
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
@@ -5876,7 +6777,7 @@ async fn group_dm_member_write_budgets_enforce_create_and_rename_with_audit_and_
 }
 
 // ---------------------------------------------------------------------------
-// 24. #5390 — DM_LIST_LIMIT (500) + latest readable activity ordering
+// 25. #5390 — DM_LIST_LIMIT (500) + latest readable activity ordering
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
@@ -6011,7 +6912,7 @@ async fn dm_list_orders_by_latest_readable_activity_and_caps_at_500_dropping_501
 }
 
 // ---------------------------------------------------------------------------
-// 25. #5390 — D12 system-line push filter & approval_request / approvalsPending
+// 26. #5390 — D12 system-line push filter & approval_request / approvalsPending
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
@@ -6555,7 +7456,7 @@ async fn group_dm_system_lines_and_adr0217_result_lines_push_zero_while_approval
 }
 
 // ---------------------------------------------------------------------------
-// 26. #5390 — concurrent distinct creates at cap boundary serialize under creator lock
+// 27. #5390 — concurrent distinct creates at cap boundary serialize under creator lock
 // ---------------------------------------------------------------------------
 
 /// ADR-0221 D2 ④ (#5390): at cap `n - 1`, two concurrent distinct `clientRequestId`

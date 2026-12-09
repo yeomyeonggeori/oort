@@ -133,7 +133,7 @@ const PATHS: &[(&str, &str, &str, usize, Class, &str)] = &[
     ("crates/momo-messaging/src/attachment_reclaim.rs", "workspaces_sql", "attachment", 1, Machine, "reclaim sweeper"),
     ("crates/momo-messaging/src/channel_preview.rs", "preview_channel_in_tx", "attachment", 1, Floor, "the same statement joins message"),
     ("crates/momo-messaging/src/channel_preview.rs", "preview_channel_in_tx", "message", 1, Floor, "channel preview route (human only, open public channels)"),
-    ("crates/momo-messaging/src/dm.rs", "list_direct_messages", "message", 1, Floor, "DM list orders by latest readable message timestamp (ADR-0221 #5390); requester floor hides below-floor timestamps"),
+    ("crates/momo-messaging/src/dm.rs", "LIST_DIRECT_MESSAGES_SQL", "message", 1, Floor, "DM list orders by latest readable message timestamp (ADR-0221 #5390); requester floor hides below-floor timestamps"),
     ("crates/momo-messaging/src/hosted_inbox.rs", "append_message_reference_in_tx", "message", 1, Machine, "hosted agent inbox"),
     ("crates/momo-messaging/src/hosted_inbox.rs", "list_hosted_inbox_in_tx", "message", 1, Machine, "hosted agent inbox"),
     ("crates/momo-messaging/src/huddle.rs", "write_ended_record_in_tx", "message", 2, Write, "the huddle end rewrites its own record message by the id the huddle row holds and checks whether a missed one was deleted (ADR-0122 D-H5), with the requester's floor and agent read boundary set aside for these statements only; nothing is returned to a person"),
