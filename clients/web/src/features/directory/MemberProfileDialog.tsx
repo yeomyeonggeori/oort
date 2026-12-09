@@ -85,7 +85,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // mention) for internal team users on web+Tauri, density 6/10, motion 2/10.
 
 // =============================================================================
-// 멤버 프로필 창 (#5780, owner 2026-11-13 QA 12·13 「UI가 너무 올드한데」).
+// 멤버 프로필 창 (#5780 — 구형 키-값 표 레이아웃을 공용 프로필 카드 문법으로 개편).
 //
 // 폰 프로필 시트(`clients/mobile/src/features/directory/MemberProfileSheet.tsx`, `phone-sheets.md` §5)와 같은 차례다:
 //

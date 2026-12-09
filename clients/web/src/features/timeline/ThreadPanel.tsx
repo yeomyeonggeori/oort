@@ -340,7 +340,7 @@ function ThreadPanelFrame({
   replyIds.current = new Set(allReplies.map((message) => message.id.toLowerCase()));
   const replies = presentableRows(allReplies);
   // 생각 줄(#4761)의 24px 자리는 **이 스레드에 run이 하나라도 있을 때만** 선다. run이 없는 평범한 스레드에서도 자리가 늘
-  // 서면 내 루트 아래에 빈 줄이 생긴다(#4878, owner 10-31 「루트 아래 빈 공간이 크다」). 요청 스레드·에이전트가 답한
+  // 서면 내 루트 아래에 불필요한 빈 공간이 생긴다(#4878). 요청 스레드·에이전트가 답한
   // 스레드는 run이 있으므로 예전과 같다. 스레드에서 처음 에이전트를 부르는 답글은 run이 생기는 순간 줄이 서고 그때
   // 자리가 한 번 생긴다(예약은 두 번째 요청부터).
   const threadHasRuns = [root, ...replies].some((message) => (runStatusFor(message)?.length ?? 0) > 0);

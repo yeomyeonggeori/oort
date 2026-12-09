@@ -80,7 +80,7 @@ describe("에이전트 생존 판정 → 점 (대응표)", () => {
     expect(agentLivenessDot({ state: "responsive" }, NOW, true).label).not.toBe("살아 있음 · 대기 중");
   });
 
-  it("**살아 있음과 꺼짐은 다른 점이다** — 낱말이 없는 자리에서 한 점이 되면 「꺼져 있다는 거야?」에 답하지 못한다 (design-review H1)", () => {
+  it("**살아 있음과 꺼짐은 다른 점이다** — 낱말이 없는 자리에서도 점 모양만으로 활성·비활성 여부를 구분할 수 있어야 한다 (design-review H1)", () => {
     for (const mayAct of [true, false]) {
       const alive = agentLivenessDot({ state: "alive_idle" }, NOW, mayAct);
       const off = agentLivenessDot({ state: "inactive" }, NOW, mayAct);

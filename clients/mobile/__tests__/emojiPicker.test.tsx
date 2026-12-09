@@ -102,7 +102,7 @@ it('searches Korean, selects the global skin tone, and shares frequency on reope
   expect(screen.getByText('👋🏽')).toBeTruthy();
 });
 
-// #5330 owner 11-05 「자꾸 불러오는중이 뜨는데」: 기본 탭(표준 그림 문자 격자)은 탭을 옮겼다 돌아올 때와 시트를 다시 열 때마다 새로 서고,
+// #5330 (이미 적재한 표준 목록에서 로딩 화면이 반복 노출되던 결함): 기본 탭(표준 그림 문자 격자)은 탭을 옮겼다 돌아올 때와 시트를 다시 열 때마다 새로 서고,
 // 새로 설 때마다 목록 상태가 `null` 이라 한 번은 「불러오는 중이에요」를 그렸다. 앱에 실린 파일이라 기다릴 것이 없다.
 it('shows the grid on the very first frame once the list was read — no loading notice on reopen or on returning to the tab (#5330)', async () => {
   picker();

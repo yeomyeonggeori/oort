@@ -50,7 +50,7 @@ import {CONV} from '../conversation/convDesign';
 
 /**
  * 입력창 첨부 미리보기 (#5325). **알약 안**, 글 줄 위에 선다 — 사진은 작은 썸네일 한 줄(많으면 가로로 민다), 파일·실패는 같은 줄의 칩이다.
- * 옛 판은 알약 **밖**(입력창 위 도크 줄, 아래 머리카락 선)이라 owner 가 「입력창을 눌러도 입력창 안에는 없다」고 보았다.
+ * 옛 판은 알약 **밖**(입력창 위 도크 줄, 아래 머리카락 선)에 분리돼 있어 입력창 안의 초안 일부로 읽히지 않았다.
  * `inset` 은 알약 안쪽 좌우 여백 — 글 칸의 글자 왼쪽에 맞춘다(Composer 가 `INPUT_TEXT_LEFT` 를 건넨다). 모르면 도크 가장자리(8).
  */
 export function AttachmentTray({
@@ -548,7 +548,7 @@ const buildStyles = (color: Palette) =>
       borderRadius: radius.sm,
     },
     removeLabel: {fontSize: font.title, color: color.textMuted},
-    // 썸네일 모서리의 ×: 작은 원(`REMOVE_FACE`) + hitSlop 으로 44pt 를 채운다(#5325, 옛 28pt 면은 owner 가 「너무 크다」). 터치에는 호버가 없어 늘 보인다.
+    // 썸네일 모서리의 ×: 작은 원(`REMOVE_FACE`) + hitSlop 으로 44pt 를 채운다(#5325, 옛 28pt 시각 면을 축소). 터치에는 호버가 없어 늘 보인다.
     removeOnThumb: {
       position: 'absolute',
       top: space.xs,

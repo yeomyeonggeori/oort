@@ -205,7 +205,7 @@ pub const TOOL_INBOX_READ: &str = "oort_inbox_read";
 pub const TOOL_CONVERSATION_READ: &str = "oort_conversation_read";
 pub const TOOL_MESSAGE_POST: &str = "oort_message_post";
 pub const TOOL_JOBS_CLAIM: &str = "oort_jobs_claim";
-/// ADR-0162 증보 4 (#3831, 성재 결재 「둘 다 (추천)」 2026-10-14) — claim one job, send the
+/// ADR-0162 증보 4 (#3831, 시작 보고와 최근 대화 읽기를 수령 호출에 통합) — claim one job, send the
 /// start report and read the recent conversation in ONE call. Opened by `agent:jobs:read`
 /// like the claim; the start report additionally needs `agent:runs:callback` and the
 /// conversation additionally needs `messages:read` (both re-proved inside the call).

@@ -498,7 +498,7 @@ pub fn effective_system_prompt(
 ///
 /// ## The unconfigured case (SRV-B3, 2026-08-04)
 ///
-/// 성재's review: *"루나 모델 피커에 luna가 없다(sol만)"*. Traced to this
+/// Model picker omitted the agent's own configured default model (showing only fallback). Traced to this
 /// function and to nothing else. The web picker intersects its candidate list
 /// with this answer (`modelOptions`, `packages/momo-core/.../routingModel.ts`),
 /// and the send path gates on the same answer

@@ -12,8 +12,8 @@ import {Animated, Easing, Keyboard} from 'react-native';
 //
 // ## Why this returns an `Animated.Value` and not just a number
 //
-// 성재, iPhone 17 / iOS 26.5.1: "채팅창을 누르면 올라오긴 하는데, 키보드보다
-// 늦게 올라오는 딜레이가 있어." The composer arrived, but late — and the first
+// On iOS, tapping the composer caused it to lift noticeably behind the
+// keyboard. The composer arrived, but late — and the first
 // version of this hook had already done the obvious thing (`keyboardWillShow`
 // plus `LayoutAnimation`), so the obvious thing was not the answer.
 //
@@ -30,7 +30,7 @@ import {Animated, Easing, Keyboard} from 'react-native';
 //
 // Every arrow is work, and iOS has been sliding the keyboard since before the
 // first one. The composer could not be on time; it could only be consistently a
-// couple of frames behind, which is precisely what a person sees as "늦게".
+// couple of frames behind, which is precisely the visible lift lag.
 //
 // An `Animated.Value` removes that queue. `Animated.timing(...).start()` runs
 // the instant the listener fires, and an animated style on an `Animated.View`
@@ -41,7 +41,7 @@ import {Animated, Easing, Keyboard} from 'react-native';
 // The number is still returned as state as well, because the safe-area decision
 // is a boolean about where things ended up and does not need to be frame-exact.
 //
-// ## 성재 said it again: "1 여전히 느려." The above was true and not enough.
+// ## Residual JS-thread lag: moving the start was true and not enough.
 //
 // The first fix moved the START out of the render queue. It left the animation
 // itself on the JS thread, and that is the half a person feels on a real phone,
@@ -60,7 +60,7 @@ import {Animated, Easing, Keyboard} from 'react-native';
 // keyboard therefore cost fifteen JS callbacks and five commits, every one of
 // which queues behind whatever the JS thread is already doing. A busy thread
 // does not make this animation slower and smoother; it makes it **stutter and
-// arrive late**, which is what "여전히 느려" describes.
+// arrive late**, causing the residual lag when the JS thread is busy.
 //
 // **The reason it could not use the native driver was the property, not the
 // animation.** `paddingBottom` is a layout prop: it feeds Yoga, so it cannot be

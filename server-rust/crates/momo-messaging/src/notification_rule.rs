@@ -23,7 +23,7 @@
 //! never by a sweeper: an expired pause reads as "off" and delivers.
 //!
 //! Declared DND (`member.presence_status='dnd'`) is bundled with the pause
-//! (성재 2026-09-27 「묶어」). [`engage_presence_dnd_bundle_in_tx`] and
+//! (ADR-0124 증보 2 — 방해 금지와 알림 일시 중지를 함께 전환). [`engage_presence_dnd_bundle_in_tx`] and
 //! [`release_presence_dnd_bundle_in_tx`] are called ONLY from
 //! `presence::set_declared_presence_in_tx`, inside the same transaction that
 //! updates the member row and emits the presence broadcasts. The pre-bundle
