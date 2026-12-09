@@ -287,49 +287,79 @@ const SEARCH_COLS: &str = "m.channel_id AS channel_id, \
      (strpos(lower(effective.body), lower($3)) \
         - greatest(strpos(lower(effective.body), lower($3)) - 80, 1))::int AS match_offset";
 
-/// The membership-scoped FROM/WHERE both variants share.
+/// The membership-scoped visible channel CTE shared by both cursored and
+/// un-cursored search queries.
 ///
 /// Empty group DMs (`dm_is_group(c)` with `last_readable_seq = 0`) stay hidden
 /// from non-creators just like lists and `read-state` (ADR-0221 D8), so system
 /// lines (`group_created`, `renamed`) do not surface an invisible room in search.
 ///
+/// Why this sits inside a `MATERIALIZED` CTE with a `LATERAL (... LIMIT 1)` probe:
+///   * `ms.workspace_id = $1 AND ms.member_id = $2 AND ms.left_at IS NULL` runs
+///     first, and the `LATERAL` probe pins `c.workspace_id = $1` and
+///     `cs.workspace_id = $1` before evaluating the hide predicate, so neither
+///     other workspaces nor non-member channels can reach `dm_is_group(c)`.
+///   * `LIMIT 1` prevents PostgreSQL from pulling up the `LATERAL` probe, and
+///     `AS MATERIALIZED` prevents flattening the room filter into the `message`
+///     join; without that fence, table growth in other workspaces can flip the
+///     plan so `message` joins `channel` / `channel_seq` before
+///     `effective.body ILIKE $4` (which depends on `LEFT JOIN workspace_membership`)
+///     and invokes `dm_is_group(c)` once per system message row instead of at
+///     most once per empty DM room.
+///   * A `CASE WHEN` gates `dm_is_group(c)` behind the cheap column checks
+///     (`COALESCE(cs.last_readable_seq, 0) = 0`, `c.kind = 'dm'`,
+///     `c.created_by IS DISTINCT FROM $2`): PostgreSQL guarantees `CASE` does
+///     not evaluate `THEN` when `WHEN` is false, whereas `AND` inside `NOT (...)`
+///     can invoke the non-inlined `SET search_path` function on every room.
+const SEARCH_VISIBLE_CHANNELS_HEAD: &str = "WITH visible_channels AS MATERIALIZED ( \
+     SELECT ms.channel_id, ms.role AS membership_role \
+       FROM membership ms \
+       JOIN member caller \
+         ON caller.id = ms.member_id \
+        AND caller.workspace_id = $1 \
+        AND caller.status = 'active' \
+        AND caller.deleted_at IS NULL \
+       JOIN LATERAL ( \
+         SELECT c.id \
+           FROM channel c \
+           LEFT JOIN channel_seq cs \
+             ON cs.channel_id = c.id \
+            AND cs.workspace_id = $1 \
+          WHERE c.id = ms.channel_id \
+            AND c.workspace_id = $1 \
+            AND CASE \
+              WHEN COALESCE(cs.last_readable_seq, 0) = 0 \
+               AND c.kind = 'dm' \
+               AND c.created_by IS DISTINCT FROM $2 \
+              THEN NOT dm_is_group(c) \
+              ELSE TRUE \
+            END \
+          LIMIT 1 \
+       ) visible_ch ON TRUE \
+      WHERE ms.workspace_id = $1 \
+        AND ms.member_id = $2 \
+        AND ms.left_at IS NULL";
+
+/// The message-matching FROM/WHERE both variants share (joining the
+/// already-filtered `visible_channels` CTE).
+///
 /// #6521: for a guest caller (workspace guest or channel guest), server-written
 /// `non_owner` / `connector_non_owner` notices project to their nameless copy
 /// before matching and snippet extraction, so searching for a hidden owner's
 /// display name yields 0 hits and snippets carry 0 chars of owner name/id.
-///
-/// A `CASE WHEN` gates `dm_is_group(c)` behind the cheap column checks
-/// (`COALESCE(cs.last_readable_seq, 0) = 0`, `c.kind = 'dm'`,
-/// `c.created_by IS DISTINCT FROM $2`): PostgreSQL guarantees `CASE` does not
-/// evaluate `THEN` when `WHEN` is false, whereas `AND` inside `NOT (...)` can
-/// invoke the non-inlined `SET search_path` function on every matching row.
 const SEARCH_FROM: &str = "FROM message m \
-     JOIN membership ms \
-       ON ms.workspace_id = m.workspace_id \
-      AND ms.channel_id = m.channel_id \
-      AND ms.member_id = $2 \
-      AND ms.left_at IS NULL \
-     JOIN channel c \
-       ON c.id = m.channel_id \
-      AND c.workspace_id = m.workspace_id \
-     LEFT JOIN channel_seq cs \
-       ON cs.channel_id = c.id \
-      AND cs.workspace_id = c.workspace_id \
-     JOIN member caller \
-       ON caller.id = ms.member_id \
-      AND caller.workspace_id = m.workspace_id \
-      AND caller.status = 'active' \
-      AND caller.deleted_at IS NULL \
+     JOIN visible_channels vc \
+       ON vc.channel_id = m.channel_id \
      LEFT JOIN workspace_membership caller_wm \
-       ON caller_wm.workspace_id = m.workspace_id \
+       ON caller_wm.workspace_id = $1 \
       AND caller_wm.member_id = $2 \
      CROSS JOIN LATERAL ( \
        SELECT CASE \
-                WHEN (COALESCE(caller_wm.role = 'guest', false) OR ms.role = 'guest') \
+                WHEN (COALESCE(caller_wm.role = 'guest', false) OR vc.membership_role = 'guest') \
                  AND m.props->>'source' = 'server.subscription_agent.notice.v1' \
                  AND m.props->>'subscription_notice' = 'non_owner' \
                 THEN '개인 에이전트예요. 팀이 함께 부르는 에이전트는 AI 화면에서 만들 수 있어요.' \
-                WHEN (COALESCE(caller_wm.role = 'guest', false) OR ms.role = 'guest') \
+                WHEN (COALESCE(caller_wm.role = 'guest', false) OR vc.membership_role = 'guest') \
                  AND m.props->>'source' = 'server.subscription_agent.notice.v1' \
                  AND m.props->>'subscription_notice' = 'connector_non_owner' \
                 THEN '이 에이전트는 주인의 앱 권한으로 움직여서, 주인만 부를 수 있어요.' \
@@ -339,14 +369,32 @@ const SEARCH_FROM: &str = "FROM message m \
     WHERE m.workspace_id = $1 \
       AND m.deleted_at IS NULL \
       AND m.body IS NOT NULL \
-      AND effective.body ILIKE $4 \
-      AND CASE \
-        WHEN COALESCE(cs.last_readable_seq, 0) = 0 \
-         AND c.kind = 'dm' \
-         AND c.created_by IS DISTINCT FROM $2 \
-        THEN NOT dm_is_group(c) \
-        ELSE TRUE \
-      END";
+      AND effective.body ILIKE $4";
+
+fn build_search_sql(scope: SearchScope, has_cursor: bool) -> String {
+    let order = "ORDER BY m.created_at DESC, m.seq DESC, m.id DESC LIMIT $5";
+    // The channel predicate is *appended* to both the visible-channel CTE and
+    // the message WHERE so the cursor keeps the parameter slots ($6-$8) it has
+    // always had and both variants bind in one straight $1..$n order. An
+    // `($n IS NULL OR m.channel_id = $n)` predicate bound in every request would
+    // read tidier and plan worse — the workspace scope would carry a channel
+    // comparison it never needs.
+    let (cte_scope, msg_scope) = match (scope, has_cursor) {
+        (SearchScope::Workspace, _) => ("", ""),
+        (SearchScope::Channel(_), false) => (" AND ms.channel_id = $6", " AND m.channel_id = $6"),
+        (SearchScope::Channel(_), true) => (" AND ms.channel_id = $9", " AND m.channel_id = $9"),
+    };
+    let cursor_clause = if has_cursor {
+        " AND (m.created_at, m.seq, m.id) < ( \
+            to_timestamp($6::double precision / 1000000.0), $7, $8)"
+    } else {
+        ""
+    };
+    format!(
+        "{SEARCH_VISIBLE_CHANNELS_HEAD}{cte_scope}) \
+         SELECT {SEARCH_COLS} {SEARCH_FROM}{cursor_clause}{msg_scope} {order}"
+    )
+}
 
 fn decode_hit(row: &sqlx::postgres::PgRow) -> Result<SearchHit, sqlx::Error> {
     Ok(SearchHit {
@@ -377,22 +425,10 @@ pub async fn search_messages(
     limit: i64,
 ) -> Result<SearchPage, DbError> {
     let pattern = literal_like_pattern(query);
-    let order = "ORDER BY m.created_at DESC, m.seq DESC, m.id DESC LIMIT $5";
-    // The channel predicate is *appended* to whichever WHERE the variant already
-    // built, so the cursor keeps the parameter slots ($6-$8) it has always had
-    // and both variants bind in one straight $1..$n order. An
-    // `($n IS NULL OR m.channel_id = $n)` predicate bound in every request would
-    // read tidier and plan worse — the workspace scope would carry a channel
-    // comparison it never needs.
-    let scope_clause = match (scope, cursor.is_some()) {
-        (SearchScope::Workspace, _) => "",
-        (SearchScope::Channel(_), false) => " AND m.channel_id = $6",
-        (SearchScope::Channel(_), true) => " AND m.channel_id = $9",
-    };
+    let sql = build_search_sql(scope, cursor.is_some());
 
     let rows = match cursor {
         None => {
-            let sql = format!("SELECT {SEARCH_COLS} {SEARCH_FROM}{scope_clause} {order}");
             let mut statement = sqlx::query(&sql)
                 .bind(workspace_id)
                 .bind(member_id)
@@ -405,12 +441,6 @@ pub async fn search_messages(
             statement.fetch_all(&mut *conn).await?
         }
         Some(cursor) => {
-            let sql = format!(
-                "SELECT {SEARCH_COLS} {SEARCH_FROM} \
-                   AND (m.created_at, m.seq, m.id) < ( \
-                         to_timestamp($6::double precision / 1000000.0), $7, $8)\
-                 {scope_clause} {order}"
-            );
             let mut statement = sqlx::query(&sql)
                 .bind(workspace_id)
                 .bind(member_id)
@@ -627,15 +657,30 @@ mod tests {
         assert_eq!(SearchScope::Channel(channel).channel_id(), Some(channel));
     }
 
-    /// #6547 Acceptance #1: `SEARCH_FROM` must gate `dm_is_group(c)` inside a
-    /// `CASE WHEN` whose cheap `COALESCE(cs.last_readable_seq, 0) = 0` check
-    /// runs first, so non-empty channels never pay for `dm_is_group(c)`.
+    /// #6547 Acceptance #1 + room-level fence: the assembled search SQL must
+    /// evaluate `dm_is_group(c)` inside a `MATERIALIZED` per-room CTE behind
+    /// workspace/membership filters and a `CASE WHEN` whose cheap
+    /// `COALESCE(cs.last_readable_seq, 0) = 0` check runs first, so non-empty
+    /// rooms never pay for `dm_is_group(c)` and empty rooms pay at most once
+    /// per room regardless of how many system messages or other-workspace rows
+    /// exist.
     #[test]
     fn empty_group_dm_guard_checks_readable_seq_before_dm_is_group() {
-        let case_pos = SEARCH_FROM
+        let sql = build_search_sql(SearchScope::Workspace, false);
+        let cte_pos = sql
+            .find("WITH visible_channels AS MATERIALIZED")
+            .expect("search SQL must isolate per-room visibility inside a MATERIALIZED CTE");
+        let lateral_pos = sql
+            .find("JOIN LATERAL")
+            .expect("visible_channels must probe channel/channel_seq per membership via LATERAL");
+        let ws_pin_pos = sql[lateral_pos..]
+            .find("AND c.workspace_id = $1")
+            .map(|p| lateral_pos + p)
+            .expect("LATERAL probe must explicitly pin c.workspace_id = $1");
+        let case_pos = sql
             .find("AND CASE")
-            .expect("SEARCH_FROM must guard dm_is_group(c) with CASE WHEN");
-        let guard = &SEARCH_FROM[case_pos..];
+            .expect("search SQL must guard dm_is_group(c) with CASE WHEN");
+        let guard = &sql[case_pos..];
         let readable_pos = guard
             .find("WHEN COALESCE(cs.last_readable_seq, 0) = 0")
             .expect("CASE WHEN must check last_readable_seq = 0 first");
@@ -651,14 +696,38 @@ mod tests {
         let else_pos = guard
             .find("ELSE TRUE")
             .expect("CASE must fall through to ELSE TRUE");
+        let limit_pos = guard
+            .find("LIMIT 1")
+            .expect("LATERAL probe must keep LIMIT 1 to prevent subquery pull-up");
+        let msg_from_pos = sql
+            .find("FROM message m")
+            .expect("outer query must read FROM message m after visible_channels");
+        assert!(cte_pos < lateral_pos);
+        assert!(lateral_pos < ws_pin_pos);
+        assert!(ws_pin_pos < case_pos);
         assert!(readable_pos < kind_pos);
         assert!(kind_pos < creator_pos);
         assert!(creator_pos < then_pos);
         assert!(then_pos < else_pos);
+        assert!(else_pos < limit_pos);
+        assert!(case_pos + limit_pos < msg_from_pos);
         assert_eq!(
-            SEARCH_FROM.matches("dm_is_group").count(),
+            sql.matches("dm_is_group").count(),
             1,
             "dm_is_group must not appear outside the guarded THEN branch"
         );
+        assert_eq!(
+            SEARCH_FROM.matches("dm_is_group").count(),
+            0,
+            "dm_is_group must stay inside visible_channels, never in the message join"
+        );
+
+        let scoped = build_search_sql(SearchScope::Channel(Uuid::from_u128(1)), false);
+        assert!(scoped.contains("AND ms.channel_id = $6)"));
+        assert!(scoped.contains("AND m.channel_id = $6 ORDER BY"));
+
+        let scoped_cursored = build_search_sql(SearchScope::Channel(Uuid::from_u128(1)), true);
+        assert!(scoped_cursored.contains("AND ms.channel_id = $9)"));
+        assert!(scoped_cursored.contains("AND m.channel_id = $9 ORDER BY"));
     }
 }

@@ -75,6 +75,47 @@ pub const GROUP_DM_MAX_MEMBERS: usize = 10;
 pub const GROUP_DM_NAME_MAX_CHARS: usize = 60;
 /// Maximum ASCII bytes in a group DM `clientRequestId` (ADR-0221 D2).
 pub const GROUP_DM_CLIENT_REQUEST_ID_MAX_LEN: usize = 128;
+/// Default group DM creation cap per creator per 1-hour window (ADR-0221 D2 ①·④).
+pub const GROUP_DM_DEFAULT_MAX_PER_HOUR: u32 = 20;
+/// Default group DM creation cap per creator per 24-hour window (ADR-0221 D2 ①).
+pub const GROUP_DM_DEFAULT_MAX_PER_DAY: u32 = 60;
+/// Default group DM creation cap per (creator, recipient) pair per 24 hours (ADR-0221 D2 ②).
+pub const GROUP_DM_DEFAULT_MAX_PAIR_PER_DAY: u32 = 5;
+/// Default cap on distinct live DM rooms with pending agent admission requests per creator (ADR-0221 D2 ③).
+pub const GROUP_DM_DEFAULT_MAX_PENDING_ADMISSION_ROOMS: u32 = 3;
+/// Window width of the hourly group DM creation cap in seconds (1 hour).
+pub const GROUP_DM_HOURLY_WINDOW_SECS: u64 = 3600;
+/// Window width of the daily and pair group DM creation caps in seconds (24 hours).
+pub const GROUP_DM_DAILY_WINDOW_SECS: u64 = 86_400;
+
+/// Group DM lifecycle system-line `props.kind` values (ADR-0221 D12).
+///
+/// Single source of truth shared between the writers (`create_group_dm_in_tx`,
+/// `rename_group_dm_in_tx`, and follow-up admission/leave writers) and the DM
+/// push judgment filter (`momo-push/src/judgment.rs`).
+pub const DM_SYSTEM_KIND_GROUP_CREATED: &str = "group_created";
+pub const DM_SYSTEM_KIND_MEMBER_LEFT: &str = "member_left";
+pub const DM_SYSTEM_KIND_RENAMED: &str = "renamed";
+pub const DM_SYSTEM_KIND_AGENT_INVITED: &str = "agent_invited";
+
+/// ADR-0221 group DM lifecycle system-line `props.kind` values that record
+/// outcomes and produce 0 DM push rows (ADR-0221 D12).
+pub const GROUP_DM_SILENT_SYSTEM_KINDS: &[&str] = &[
+    DM_SYSTEM_KIND_GROUP_CREATED,
+    DM_SYSTEM_KIND_MEMBER_LEFT,
+    DM_SYSTEM_KIND_RENAMED,
+    DM_SYSTEM_KIND_AGENT_INVITED,
+];
+
+/// ADR-0217 DM agent membership outcome-line `props.kind` and `props.event`
+/// values shared between `routes::dm_agents` and `momo-push` DM judgment.
+pub const DM_SYSTEM_KIND_AGENT_MEMBERSHIP: &str = "dm_agent_membership";
+pub const DM_AGENT_MEMBERSHIP_EVENT_JOINED: &str = "joined";
+pub const DM_AGENT_MEMBERSHIP_EVENT_REMOVED: &str = "removed";
+pub const DM_AGENT_MEMBERSHIP_SILENT_EVENTS: &[&str] = &[
+    DM_AGENT_MEMBERSHIP_EVENT_JOINED,
+    DM_AGENT_MEMBERSHIP_EVENT_REMOVED,
+];
 
 /// A direct-message channel as the DM surface projects it (Swift `ChannelDTO`
 /// built by `DMRoutes`).
@@ -410,6 +451,11 @@ pub async fn lock_direct_message_seq_in_tx(
 /// column checks (`COALESCE(cs.last_readable_seq, 0) = 0`, `c.kind = 'dm'`,
 /// `c.created_by IS DISTINCT FROM $2`) so active DMs and the creator's own
 /// empty DMs skip the `WHERE`-side `dm_is_group(c)` call (#6585).
+///
+/// Ordered by recent readable activity first (falling back to room creation
+/// timestamp when no readable message exists) and capped at [`DM_LIST_LIMIT`]
+/// (500) so newer inactive rooms cannot push older active conversations past
+/// the list cap (ADR-0221 두 명 가정 표, #5390).
 const LIST_DIRECT_MESSAGES_SQL: &str = "SELECT c.id, \
                 c.workspace_id, \
                 c.kind::text AS kind, \
@@ -446,6 +492,11 @@ const LIST_DIRECT_MESSAGES_SQL: &str = "SELECT c.id, \
            LEFT JOIN channel_seq cs \
              ON cs.workspace_id = c.workspace_id \
             AND cs.channel_id = c.id \
+           LEFT JOIN message last_readable \
+             ON last_readable.workspace_id = c.workspace_id \
+            AND last_readable.channel_id = c.id \
+            AND cs.last_readable_seq > 0 \
+            AND last_readable.seq = cs.last_readable_seq \
           WHERE c.workspace_id = $1 \
             AND c.kind = 'dm' \
             AND c.archived_at IS NULL \
@@ -456,13 +507,17 @@ const LIST_DIRECT_MESSAGES_SQL: &str = "SELECT c.id, \
               THEN NOT dm_is_group(c) \
               ELSE TRUE \
             END \
-          ORDER BY c.created_at DESC, c.id \
+          ORDER BY COALESCE(last_readable.created_at, c.created_at) DESC, \
+                   c.created_at DESC, \
+                   c.id \
           LIMIT $3";
 
-/// The caller's live DM channels, newest first (Swift `fetchDirectMessages`).
+/// The caller's live DM channels, ordered by recent readable activity first
+/// (falling back to room creation timestamp when no readable message exists).
 ///
 /// Archived DMs are omitted; `member_ids` lists the participants who have not
-/// left. Capped at [`DM_LIST_LIMIT`] like Swift.
+/// left. Capped at [`DM_LIST_LIMIT`] (500) so newer inactive rooms cannot push
+/// older active conversations past the list cap (ADR-0221 두 명 가정 표, #5390).
 pub async fn list_direct_messages(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -499,6 +554,122 @@ pub enum GroupDmSpecInvalid {
     NameForbiddenChars,
 }
 
+/// Abuse-control caps enforced on new group DM creations (ADR-0221 D2 ①~④, #5390).
+///
+/// Any zero field falls back to its ADR-0221 default (fail-closed) via [`Self::effective`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GroupDmCreationCaps {
+    /// Max new group DMs per creator per 1 hour (in-process front-end + DB hard cap, default 20).
+    pub max_per_hour: u32,
+    /// Max new group DMs per creator per 24 hours (in-process front-end + DB backstop, default 60).
+    pub max_per_day: u32,
+    /// Max new group DMs per (creator, recipient) pair per 24 hours (DB-backed, default 5).
+    pub max_pair_per_day: u32,
+    /// Max distinct live DM rooms in which the creator currently has a pending
+    /// `dm_agent_admission` request (DB-backed, default 3).
+    pub max_pending_admission_rooms: u32,
+}
+
+impl Default for GroupDmCreationCaps {
+    fn default() -> Self {
+        Self {
+            max_per_hour: GROUP_DM_DEFAULT_MAX_PER_HOUR,
+            max_per_day: GROUP_DM_DEFAULT_MAX_PER_DAY,
+            max_pair_per_day: GROUP_DM_DEFAULT_MAX_PAIR_PER_DAY,
+            max_pending_admission_rooms: GROUP_DM_DEFAULT_MAX_PENDING_ADMISSION_ROOMS,
+        }
+    }
+}
+
+impl GroupDmCreationCaps {
+    /// Normalize zero fields to their fail-closed ADR-0221 defaults.
+    pub fn effective(self) -> Self {
+        let defaults = Self::default();
+        Self {
+            max_per_hour: if self.max_per_hour == 0 {
+                defaults.max_per_hour
+            } else {
+                self.max_per_hour
+            },
+            max_per_day: if self.max_per_day == 0 {
+                defaults.max_per_day
+            } else {
+                self.max_per_day
+            },
+            max_pair_per_day: if self.max_pair_per_day == 0 {
+                defaults.max_pair_per_day
+            } else {
+                self.max_pair_per_day
+            },
+            max_pending_admission_rooms: if self.max_pending_admission_rooms == 0 {
+                defaults.max_pending_admission_rooms
+            } else {
+                self.max_pending_admission_rooms
+            },
+        }
+    }
+}
+
+/// Which group DM creation cap refused the request (ADR-0221 D2, #5390).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupDmCapKind {
+    /// In-process creator 1-hour sliding window front-end (D2 ①).
+    CreatorHourly,
+    /// In-process creator 24-hour sliding window front-end (D2 ①).
+    CreatorDaily,
+    /// DB-backed 1-hour creator hard cap (D2 ④, restart/replica-safe).
+    DbHourly,
+    /// DB-backed 24-hour creator backstop (D2 ①·④, restart/replica-safe).
+    DbDaily,
+    /// DB-backed 24-hour (creator, recipient) pair cap (D2 ②).
+    PairDaily,
+    /// DB-backed concurrent pending-admission rooms cap (D2 ③).
+    PendingAdmissionRooms,
+}
+
+impl GroupDmCapKind {
+    /// Stable `detail.surface` label for `rate_limit.exceeded` audit rows.
+    pub const fn audit_surface(self) -> &'static str {
+        match self {
+            Self::CreatorHourly => "group_dm_create_hourly",
+            Self::CreatorDaily => "group_dm_create_daily",
+            Self::DbHourly => "group_dm_create_db_hourly",
+            Self::DbDaily => "group_dm_create_db_daily",
+            Self::PairDaily => "group_dm_create_pair_daily",
+            Self::PendingAdmissionRooms => "group_dm_create_pending_rooms",
+        }
+    }
+}
+
+/// Details of a group DM creation rate-limit refusal (429 + `Retry-After` + audit).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GroupDmCapExceeded {
+    pub kind: GroupDmCapKind,
+    pub limit: u32,
+    pub window_seconds: u64,
+    pub retry_after_seconds: u64,
+}
+
+/// Pick whichever refusal has the longer `Retry-After` so retrying after the
+/// advertised delay does not immediately hit a second exhausted window.
+pub fn pick_stricter_group_dm_cap(
+    first: Option<GroupDmCapExceeded>,
+    second: Option<GroupDmCapExceeded>,
+) -> Option<GroupDmCapExceeded> {
+    match (first, second) {
+        (Some(a), Some(b)) => {
+            if b.retry_after_seconds > a.retry_after_seconds {
+                Some(b)
+            } else {
+                Some(a)
+            }
+        }
+        (Some(a), None) => Some(a),
+        (None, Some(b)) => Some(b),
+        (None, None) => None,
+    }
+}
+
 /// Outcome of [`create_group_dm_in_tx`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CreatedGroupDm {
@@ -516,6 +687,8 @@ pub enum CreatedGroupDm {
     AgentsNotSupportedYet,
     /// No human recipient present (`400`).
     NoHumanRecipient,
+    /// A group DM abuse-control limit refused creating a new room (`429`, zero writes).
+    RateLimited(GroupDmCapExceeded),
 }
 
 /// Outcome of [`rename_group_dm_in_tx`].
@@ -628,16 +801,204 @@ pub fn group_dm_request_fingerprint(member_ids: &[Uuid], normalized_name: Option
     hex
 }
 
-fn group_dm_request_lock_key(
-    workspace_id: Uuid,
-    actor_member_id: Uuid,
-    client_request_id: &str,
-) -> String {
+fn group_dm_creator_lock_key(workspace_id: Uuid, actor_member_id: Uuid) -> String {
     format!(
-        "group-dm-req:{}:{}:{client_request_id}",
+        "group-dm-create:{}:{}",
         workspace_id.to_string().to_lowercase(),
         actor_member_id.to_string().to_lowercase(),
     )
+}
+
+/// DB-backed 1-hour hard cap and 24-hour backstop on group DM creations by one
+/// creator in one workspace (ADR-0221 D2 ①·④, #5390).
+///
+/// Must run under the creator's transaction advisory lock (`group-dm-create:{ws}:{actor}`).
+/// Counts every group DM created via `POST …/dms/groups` (`client_request_id IS NOT NULL`),
+/// including rooms later archived or converted to `admitted:`, so leaving/archiving
+/// cannot reset the cap.
+async fn check_group_dm_db_window_caps_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    actor_member_id: Uuid,
+    caps: GroupDmCreationCaps,
+) -> Result<Option<GroupDmCapExceeded>, DbError> {
+    let hour_offset = i64::from(caps.max_per_hour.saturating_sub(1));
+    let day_offset = i64::from(caps.max_per_day.saturating_sub(1));
+    let row = sqlx::query(
+        "WITH recent AS ( \
+           SELECT c.created_at \
+             FROM channel c \
+            WHERE c.workspace_id = $1 \
+              AND c.kind = 'dm' \
+              AND c.created_by = $2 \
+              AND c.client_request_id IS NOT NULL \
+              AND c.created_at >= now() - interval '24 hours' \
+         ), \
+         hourly AS ( \
+           SELECT created_at \
+             FROM recent \
+            WHERE created_at >= now() - interval '1 hour' \
+            ORDER BY created_at DESC \
+         ), \
+         daily AS ( \
+           SELECT created_at \
+             FROM recent \
+            ORDER BY created_at DESC \
+         ) \
+         SELECT \
+           (SELECT count(*)::bigint FROM hourly) AS hour_count, \
+           (SELECT GREATEST(1, CEIL(EXTRACT(EPOCH FROM (created_at + interval '1 hour' - now()))))::bigint \
+              FROM hourly OFFSET $3 LIMIT 1) AS hour_retry_after, \
+           (SELECT count(*)::bigint FROM daily) AS day_count, \
+           (SELECT GREATEST(1, CEIL(EXTRACT(EPOCH FROM (created_at + interval '24 hours' - now()))))::bigint \
+              FROM daily OFFSET $4 LIMIT 1) AS day_retry_after",
+    )
+    .bind(workspace_id)
+    .bind(actor_member_id)
+    .bind(hour_offset)
+    .bind(day_offset)
+    .fetch_one(&mut *conn)
+    .await?;
+
+    let hour_count: i64 = row.try_get("hour_count")?;
+    let hour_retry_after: Option<i64> = row.try_get("hour_retry_after")?;
+    let day_count: i64 = row.try_get("day_count")?;
+    let day_retry_after: Option<i64> = row.try_get("day_retry_after")?;
+
+    let hour_hit = (hour_count >= i64::from(caps.max_per_hour)).then(|| GroupDmCapExceeded {
+        kind: GroupDmCapKind::DbHourly,
+        limit: caps.max_per_hour,
+        window_seconds: GROUP_DM_HOURLY_WINDOW_SECS,
+        retry_after_seconds: hour_retry_after
+            .unwrap_or(GROUP_DM_HOURLY_WINDOW_SECS as i64)
+            .clamp(1, GROUP_DM_HOURLY_WINDOW_SECS as i64) as u64,
+    });
+    let day_hit = (day_count >= i64::from(caps.max_per_day)).then(|| GroupDmCapExceeded {
+        kind: GroupDmCapKind::DbDaily,
+        limit: caps.max_per_day,
+        window_seconds: GROUP_DM_DAILY_WINDOW_SECS,
+        retry_after_seconds: day_retry_after
+            .unwrap_or(GROUP_DM_DAILY_WINDOW_SECS as i64)
+            .clamp(1, GROUP_DM_DAILY_WINDOW_SECS as i64) as u64,
+    });
+    Ok(pick_stricter_group_dm_cap(hour_hit, day_hit))
+}
+
+/// DB-backed cap on distinct live DM rooms where `actor_member_id` currently has
+/// a pending `dm_agent_admission` request (ADR-0221 D2 ③, #5390).
+///
+/// Matches `routes::dm_agents::propose_in_tx`'s pending-request definition and
+/// filters on `requested_by = actor_member_id` so another member's pending
+/// request in an old room cannot DoS this creator.
+async fn check_group_dm_pending_admission_rooms_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    actor_member_id: Uuid,
+    max_pending_rooms: u32,
+) -> Result<Option<GroupDmCapExceeded>, DbError> {
+    let offset = i64::from(max_pending_rooms.saturating_sub(1));
+    let row = sqlx::query(
+        "WITH pending_rooms AS ( \
+           SELECT d.channel_id, \
+                  MAX(d.expires_at) AS room_expires_at \
+             FROM dm_agent_admission d \
+             JOIN channel c \
+               ON c.workspace_id = d.workspace_id \
+              AND c.id = d.channel_id \
+              AND c.kind = 'dm' \
+              AND c.archived_at IS NULL \
+            WHERE d.workspace_id = $1 \
+              AND d.requested_by = $2 \
+              AND d.admitted_at IS NULL \
+              AND d.revoked_at IS NULL \
+              AND d.expires_at > now() \
+              AND NOT EXISTS ( \
+                SELECT 1 FROM approval a \
+                 WHERE a.workspace_id = d.workspace_id \
+                   AND a.channel_id = d.channel_id \
+                   AND a.payload->>'dm_admission_id' = d.id::text \
+                   AND a.status IN ('rejected', 'expired', 'cancelled') \
+              ) \
+            GROUP BY d.channel_id \
+         ), \
+         ordered AS ( \
+           SELECT room_expires_at \
+             FROM pending_rooms \
+            ORDER BY room_expires_at DESC \
+         ) \
+         SELECT \
+           (SELECT count(*)::bigint FROM ordered) AS room_count, \
+           (SELECT GREATEST(1, CEIL(EXTRACT(EPOCH FROM (room_expires_at - now()))))::bigint \
+              FROM ordered OFFSET $3 LIMIT 1) AS retry_after",
+    )
+    .bind(workspace_id)
+    .bind(actor_member_id)
+    .bind(offset)
+    .fetch_one(&mut *conn)
+    .await?;
+
+    let room_count: i64 = row.try_get("room_count")?;
+    let retry_after: Option<i64> = row.try_get("retry_after")?;
+    if room_count >= i64::from(max_pending_rooms) {
+        return Ok(Some(GroupDmCapExceeded {
+            kind: GroupDmCapKind::PendingAdmissionRooms,
+            limit: max_pending_rooms,
+            window_seconds: 0,
+            retry_after_seconds: retry_after.unwrap_or(60).max(1) as u64,
+        }));
+    }
+    Ok(None)
+}
+
+/// DB-backed 24-hour cap per `(creator, recipient)` pair (ADR-0221 D2 ②, #5390).
+///
+/// Counts all group DMs created by `actor_member_id` in the last 24 hours that
+/// include any recipient in `recipient_ids`, regardless of whether that recipient
+/// later left or the room was archived (so leaving spam rooms never resets the cap).
+async fn check_group_dm_pair_cap_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    actor_member_id: Uuid,
+    recipient_ids: &[Uuid],
+    max_pair_per_day: u32,
+) -> Result<Option<GroupDmCapExceeded>, DbError> {
+    let limit = i64::from(max_pair_per_day);
+    let retry_after: Option<i64> = sqlx::query_scalar(
+        "WITH pair_rows AS ( \
+           SELECT m.member_id, \
+                  c.created_at, \
+                  row_number() OVER (PARTITION BY m.member_id ORDER BY c.created_at DESC) AS rn, \
+                  count(*) OVER (PARTITION BY m.member_id) AS cnt \
+             FROM channel c \
+             JOIN membership m \
+               ON m.workspace_id = c.workspace_id \
+              AND m.channel_id = c.id \
+            WHERE c.workspace_id = $1 \
+              AND c.kind = 'dm' \
+              AND c.created_by = $2 \
+              AND c.client_request_id IS NOT NULL \
+              AND c.created_at >= now() - interval '24 hours' \
+              AND m.member_id = ANY($3::uuid[]) \
+         ) \
+         SELECT MAX(GREATEST(1, CEIL(EXTRACT(EPOCH FROM (created_at + interval '24 hours' - now())))))::bigint \
+                AS retry_after \
+           FROM pair_rows \
+          WHERE cnt >= $4 \
+            AND rn = $4",
+    )
+    .bind(workspace_id)
+    .bind(actor_member_id)
+    .bind(recipient_ids)
+    .bind(limit)
+    .fetch_one(&mut *conn)
+    .await?;
+
+    Ok(retry_after.map(|secs| GroupDmCapExceeded {
+        kind: GroupDmCapKind::PairDaily,
+        limit: max_pair_per_day,
+        window_seconds: GROUP_DM_DAILY_WINDOW_SECS,
+        retry_after_seconds: secs.clamp(1, GROUP_DM_DAILY_WINDOW_SECS as i64) as u64,
+    }))
 }
 
 async fn load_direct_message_in_tx(
@@ -690,13 +1051,19 @@ async fn load_direct_message_in_tx(
 }
 
 /// Create a new group DM or replay an identical retry by `client_request_id`
-/// in one tenant transaction (ADR-0221 D1~D5 · D8 · D11).
+/// in one tenant transaction (ADR-0221 D1~D5 · D8 · D11, #6454 · #5390).
 ///
 /// The caller must already have validated `recipient_ids` count (2..=9),
 /// `client_request_id` format, and `normalized_name` (D3), and confirmed
 /// the caller is an active human principal with `actor_role`.
+///
+/// `check_in_process_caps` runs **after** the creator advisory lock and replay
+/// lookup miss so idempotent `clientRequestId` retries neither check nor consume
+/// creation limits, while new creations are stopped by the in-process front-end
+/// before the DB count/recipient queries and backed by DB hard caps under the
+/// same advisory lock.
 #[allow(clippy::too_many_arguments)]
-pub async fn create_group_dm_in_tx(
+pub async fn create_group_dm_in_tx<F>(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     actor_member_id: Uuid,
@@ -704,19 +1071,28 @@ pub async fn create_group_dm_in_tx(
     recipient_ids: &[Uuid],
     normalized_name: Option<&str>,
     client_request_id: &str,
-) -> Result<CreatedGroupDm, DbError> {
+    caps: GroupDmCreationCaps,
+    check_in_process_caps: F,
+) -> Result<CreatedGroupDm, DbError>
+where
+    F: FnOnce() -> Option<GroupDmCapExceeded>,
+{
+    let caps = caps.effective();
     let fingerprint = group_dm_request_fingerprint(recipient_ids, normalized_name);
 
-    // Serialize retries for the same (workspace, creator, clientRequestId) so
-    // two concurrent retries produce one room and one `created=false` replay.
-    let lock_key = group_dm_request_lock_key(workspace_id, actor_member_id, client_request_id);
+    // Serialize all group DM creations and retries for `(workspace, creator)`
+    // (same pattern as ADR-0208 `lock_member_schedules_in_tx`): concurrent
+    // identical retries produce one room + one `created=false` replay, and
+    // concurrent distinct creates cannot race past the DB hard caps.
+    let lock_key = group_dm_creator_lock_key(workspace_id, actor_member_id);
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))")
         .bind(&lock_key)
         .execute(&mut *conn)
         .await?;
 
     // Check replay FIRST: a valid retry after another member left still returns
-    // 200 (the stored fingerprint is compared, not current membership).
+    // 200 (the stored fingerprint is compared, not current membership) and
+    // consumes 0 rate-limit budget even when the creator is currently at cap.
     let existing = sqlx::query(
         "SELECT c.id, \
                 c.request_fingerprint, \
@@ -762,6 +1138,31 @@ pub async fn create_group_dm_in_tx(
     // creator and every human recipient must be non-guest by workspace role.
     if actor_role == WorkspaceRole::Guest {
         return Ok(CreatedGroupDm::RecipientNotFound);
+    }
+
+    // D2 ①: in-process hourly/daily front-end (runs only for non-replay attempts).
+    if let Some(exceeded) = check_in_process_caps() {
+        return Ok(CreatedGroupDm::RateLimited(exceeded));
+    }
+
+    // D2 ④ (and ① daily backstop): DB-backed 1h hard cap + 24h backstop under
+    // the creator advisory lock — survives restarts and multi-replica deploys.
+    if let Some(exceeded) =
+        check_group_dm_db_window_caps_in_tx(&mut *conn, workspace_id, actor_member_id, caps).await?
+    {
+        return Ok(CreatedGroupDm::RateLimited(exceeded));
+    }
+
+    // D2 ③: concurrent rooms with pending agent admission requests per creator.
+    if let Some(exceeded) = check_group_dm_pending_admission_rooms_in_tx(
+        &mut *conn,
+        workspace_id,
+        actor_member_id,
+        caps.max_pending_admission_rooms,
+    )
+    .await?
+    {
+        return Ok(CreatedGroupDm::RateLimited(exceeded));
     }
 
     // Self or duplicate recipient ids answer the same uniform 404 as unknown/inactive ids.
@@ -818,6 +1219,20 @@ pub async fn create_group_dm_in_tx(
     }
     if human_count == 0 {
         return Ok(CreatedGroupDm::NoHumanRecipient);
+    }
+
+    // D2 ②: 24-hour cap per (creator, recipient) pair — runs on validated
+    // deduplicated recipients under the creator advisory lock.
+    if let Some(exceeded) = check_group_dm_pair_cap_in_tx(
+        &mut *conn,
+        workspace_id,
+        actor_member_id,
+        &recipient_vec,
+        caps.max_pair_per_day,
+    )
+    .await?
+    {
+        return Ok(CreatedGroupDm::RateLimited(exceeded));
     }
 
     // Create channel with `dm_key = 'group:' || id::text` from birth.
@@ -880,7 +1295,7 @@ pub async fn create_group_dm_in_tx(
             message_type: MessageType::System,
             body: Some(format!("{creator_name}님이 이 대화를 만들었어요")),
             props: json!({
-                "kind": "group_created",
+                "kind": DM_SYSTEM_KIND_GROUP_CREATED,
                 "actor_member_id": actor_member_id,
             }),
             root_id: None,
@@ -1024,7 +1439,7 @@ pub async fn rename_group_dm_in_tx(
             message_type: MessageType::System,
             body: Some(body),
             props: json!({
-                "kind": "renamed",
+                "kind": DM_SYSTEM_KIND_RENAMED,
                 "actor_member_id": actor_member_id,
                 "old_name": previous_name,
                 "new_name": new_name,
@@ -1220,6 +1635,117 @@ mod tests {
             group_dm_request_fingerprint(&[a, b], None),
             "present vs absent name changes the fingerprint"
         );
+    }
+
+    #[test]
+    fn group_dm_creation_caps_defaults_and_zero_fallback_are_fail_closed() {
+        let defaults = GroupDmCreationCaps::default();
+        assert_eq!(defaults.max_per_hour, 20);
+        assert_eq!(defaults.max_per_day, 60);
+        assert_eq!(defaults.max_pair_per_day, 5);
+        assert_eq!(defaults.max_pending_admission_rooms, 3);
+
+        let zeroed = GroupDmCreationCaps {
+            max_per_hour: 0,
+            max_per_day: 0,
+            max_pair_per_day: 0,
+            max_pending_admission_rooms: 0,
+        };
+        assert_eq!(
+            zeroed.effective(),
+            defaults,
+            "zero caps must fall back to ADR-0221 defaults rather than unbounding creation"
+        );
+
+        let custom = GroupDmCreationCaps {
+            max_per_hour: 4,
+            max_per_day: 12,
+            max_pair_per_day: 2,
+            max_pending_admission_rooms: 1,
+        };
+        assert_eq!(custom.effective(), custom);
+    }
+
+    #[test]
+    fn group_dm_creator_lock_key_namespaces_workspace_and_creator() {
+        let ws_a = Uuid::from_u128(1);
+        let ws_b = Uuid::from_u128(2);
+        let alice = Uuid::from_u128(10);
+        let bob = Uuid::from_u128(11);
+        assert_ne!(
+            group_dm_creator_lock_key(ws_a, alice),
+            group_dm_creator_lock_key(ws_b, alice),
+            "different workspaces must not share a creator advisory lock"
+        );
+        assert_ne!(
+            group_dm_creator_lock_key(ws_a, alice),
+            group_dm_creator_lock_key(ws_a, bob),
+            "different creators must not serialize against each other"
+        );
+    }
+
+    #[test]
+    fn group_dm_cap_picker_prefers_longer_retry_after_and_audit_surfaces_are_distinct() {
+        let hourly = GroupDmCapExceeded {
+            kind: GroupDmCapKind::DbHourly,
+            limit: 20,
+            window_seconds: GROUP_DM_HOURLY_WINDOW_SECS,
+            retry_after_seconds: 1200,
+        };
+        let daily = GroupDmCapExceeded {
+            kind: GroupDmCapKind::DbDaily,
+            limit: 60,
+            window_seconds: GROUP_DM_DAILY_WINDOW_SECS,
+            retry_after_seconds: 40_000,
+        };
+        assert_eq!(
+            pick_stricter_group_dm_cap(Some(hourly), Some(daily)),
+            Some(daily)
+        );
+        assert_eq!(
+            pick_stricter_group_dm_cap(Some(daily), Some(hourly)),
+            Some(daily)
+        );
+        assert_eq!(pick_stricter_group_dm_cap(Some(hourly), None), Some(hourly));
+        assert_eq!(pick_stricter_group_dm_cap(None, Some(daily)), Some(daily));
+        assert_eq!(pick_stricter_group_dm_cap(None, None), None);
+
+        let surfaces: BTreeSet<&str> = [
+            GroupDmCapKind::CreatorHourly,
+            GroupDmCapKind::CreatorDaily,
+            GroupDmCapKind::DbHourly,
+            GroupDmCapKind::DbDaily,
+            GroupDmCapKind::PairDaily,
+            GroupDmCapKind::PendingAdmissionRooms,
+        ]
+        .into_iter()
+        .map(GroupDmCapKind::audit_surface)
+        .collect();
+        assert_eq!(
+            surfaces.len(),
+            6,
+            "every group DM cap kind must emit a distinct rate_limit.exceeded surface"
+        );
+    }
+
+    #[test]
+    fn dm_silent_outcome_system_kinds_match_adr0221_d12_contract() {
+        let kinds: BTreeSet<&str> = GROUP_DM_SILENT_SYSTEM_KINDS.iter().copied().collect();
+        assert_eq!(
+            kinds,
+            BTreeSet::from(["group_created", "member_left", "renamed", "agent_invited"]),
+            "GROUP_DM_SILENT_SYSTEM_KINDS must contain exactly the four ADR-0221 D12 lifecycle kinds"
+        );
+        assert_eq!(kinds.len(), GROUP_DM_SILENT_SYSTEM_KINDS.len());
+
+        assert_eq!(DM_SYSTEM_KIND_AGENT_MEMBERSHIP, "dm_agent_membership");
+        let events: BTreeSet<&str> = DM_AGENT_MEMBERSHIP_SILENT_EVENTS.iter().copied().collect();
+        assert_eq!(
+            events,
+            BTreeSet::from(["joined", "removed"]),
+            "DM_AGENT_MEMBERSHIP_SILENT_EVENTS must contain exactly the two ADR-0217 outcome events"
+        );
+        assert_eq!(events.len(), DM_AGENT_MEMBERSHIP_SILENT_EVENTS.len());
     }
 
     /// #6585 Acceptance #2: `LIST_DIRECT_MESSAGES_SQL`'s WHERE hide predicate
