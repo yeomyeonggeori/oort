@@ -1727,12 +1727,91 @@ mod tests {
             json!({"welcome_agent_member_id": Uuid::new_v4()}),
             json!({"welcome_prompt": "snake"}),
             json!({"welcomePrompt": "ok", "allowedAgentModels": ["x"]}),
+            json!({"defaultAppearance": {"theme": "graphite"}}),
+            json!({"default_appearance": {"theme": "graphite"}}),
+            json!({"defaultAppearance": Value::Null}),
+            json!({"welcomePrompt": "ok", "defaultAppearance": {"theme": "catalog:nord"}}),
             json!([]),
         ] {
             let error = validated_action_args(settings(), &refused, NOW_MS)
                 .expect_err(&format!("{refused} must be refused"));
             assert_eq!(error.status, 400, "{refused}");
         }
+    }
+
+    /// ADR-0174 증보 2026-11-30 W2 (#6647): `default_appearance` / `defaultAppearance` never
+    /// appears in the agent action registry, MCP tool schema, or OpenAPI `WorkspaceActionId`
+    /// arguments, while OpenAPI adds `DefaultAppearance` and optional `WorkspaceDto.defaultAppearance`
+    /// without altering existing required fields.
+    #[test]
+    fn default_appearance_is_absent_from_agent_action_surfaces_and_additive_in_openapi() {
+        let action = settings();
+        let action_schema = action.args_schema().to_string();
+        assert!(
+            !action_schema.contains("defaultAppearance")
+                && !action_schema.contains("default_appearance"),
+            "action registry schema must not expose default appearance: {action_schema}"
+        );
+
+        let propose = momo_mcp::TOOL_CATALOG
+            .iter()
+            .find(|tool| tool.name == momo_mcp::TOOL_ACTION_PROPOSE)
+            .expect("the propose tool is in the catalog");
+        let mcp_branch = propose.input_schema()["properties"]["args"]["oneOf"]
+            .as_array()
+            .expect("oneOf")
+            .iter()
+            .find(|branch| branch["title"] == "workspace.settings.update")
+            .expect("workspace.settings.update branch")
+            .to_string();
+        assert!(
+            !mcp_branch.contains("defaultAppearance") && !mcp_branch.contains("default_appearance"),
+            "MCP tool branch must not expose default appearance: {mcp_branch}"
+        );
+
+        let spec = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../docs/api/openapi.yaml"
+        ))
+        .expect("read docs/api/openapi.yaml");
+
+        // WorkspaceActionId section must carry zero mentions of default appearance.
+        let action_id_start = spec
+            .find("\n    WorkspaceActionId:\n")
+            .expect("WorkspaceActionId schema");
+        let action_id_end = spec[action_id_start + 1..]
+            .find("\n    InitiativeActionId:\n")
+            .expect("InitiativeActionId schema")
+            + action_id_start
+            + 1;
+        let action_id_block = &spec[action_id_start..action_id_end];
+        assert!(
+            !action_id_block.contains("defaultAppearance")
+                && !action_id_block.contains("default_appearance"),
+            "OpenAPI WorkspaceActionId must not mention default appearance"
+        );
+
+        // Additive OpenAPI contracts exist and existing WorkspaceDto required fields stay intact.
+        assert!(spec.contains("\n    DefaultAppearance:\n"));
+        let dto_start = spec
+            .find("\n    WorkspaceDto:\n")
+            .expect("WorkspaceDto schema");
+        let dto_end = spec[dto_start + 1..]
+            .find("\n    WorkspaceResponse:\n")
+            .expect("WorkspaceResponse schema")
+            + dto_start
+            + 1;
+        let dto_block = &spec[dto_start..dto_end];
+        assert!(
+            dto_block.contains(
+                "required: [id, slug, name, updatedAtMs, roleLabels, welcomePrompt, subscriptionAgentsEnabled]"
+            ),
+            "existing WorkspaceDto required fields must stay unchanged"
+        );
+        assert!(
+            dto_block.contains("\n        defaultAppearance:\n"),
+            "WorkspaceDto must add optional defaultAppearance"
+        );
     }
 
     /// A multi-line prompt is fine, and a value cannot dress itself as structure on
