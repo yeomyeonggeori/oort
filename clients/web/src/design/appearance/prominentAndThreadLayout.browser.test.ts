@@ -4,7 +4,8 @@ import { compile } from "tailwindcss";
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 import { contrast } from "@momo/core/design/color";
-import { MODES, THEME_SOURCE, type Mode, type ThemeId } from "@momo/core/design/themes";
+import { resolveBandProminent } from "@momo/core/design/prominent";
+import { MODES, THEME_IDS, THEME_SOURCE, type Mode, type ThemeId } from "@momo/core/design/themes";
 import { deriveUserThemeMode } from "@momo/core/design/userThemeDerive";
 import { compileTokensCss, ENGINES, TOKENS_PATH } from "./compileTokensTestKit";
 
@@ -12,9 +13,12 @@ import { compileTokensCss, ENGINES, TOKENS_PATH } from "./compileTokensTestKit";
 // #6602 (시안 8 C9 ② ③ · AP-2b #4193) 실제 브라우저 계산값 시험.
 //
 // 1. 선택한 항목 강조(`data-prominent-active`):
-//    - 기본 테마(새벽하늘 · 노을띠)와 내 테마(띠 없음 · 어두운 띠 · 밝은 띠) 각각의 밝게 · 어둡게에서
-//      사이드바 선택 줄(이름 · 아이콘 · 핸들 · 에이전트 이름), 레일 선택 항목, 설정 목록 선택 줄의
-//      실제 계산된 채움과 글자색 대비가 4.5:1 이상임을 단정한다.
+//    - 기본 테마 셋(새벽하늘 · 흑연 · 노을띠) × 밝게 · 어둡게, 내 테마(띠 없음 · 어두운 띠 · 밝은 띠 ·
+//      강조색이 끔 채움과 비슷한 내 테마)에서 사이드바 선택 줄(이름 · 아이콘 · 핸들 · 에이전트 이름),
+//      레일 선택 항목, 설정 목록 선택 줄의 실제 계산값으로 세 불변을 단정한다:
+//        · 켬 채움 vs 끔 채움 대비 >= 3:1
+//        · 켬 채움 vs 뒤 바탕(띠 또는 사이드바 면) 대비 >= 3:1
+//        · 켬 글자 · 아이콘 vs 켬 채움 대비 >= 4.5:1
 //    - 강조 끔 상태는 이 PR 전(prominent.css 제외 컴파일)과 계산된 색 · 그림자가 완전히 같다.
 // 2. 스레드 배치(`data-thread-layout`):
 //    - 1100 · 900 · 700 세 폭에서 `.thread-pane` · `.work-pane` · `.work-panel-pane`의 자리 값을 잰다.
@@ -90,6 +94,7 @@ interface ProminentThemeCase {
   mode: Mode;
   palette?: ThemeId;
   rootVars?: string;
+  backdrops: readonly string[];
 }
 
 function prominentHtml(css: string, c: ProminentThemeCase, prominent: boolean): string {
@@ -157,10 +162,11 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; }
 </body></html>`;
 }
 
-function userThemeRootVars(
+function userThemeCase(
+  name: string,
   input: Parameters<typeof deriveUserThemeMode>[0],
   mode: Mode
-): string {
+): ProminentThemeCase {
   const derived = deriveUserThemeMode(input, mode).derived!;
   const t = derived.tokens;
   const parts = [
@@ -171,6 +177,8 @@ function userThemeRootVars(
     `--agent: ${t.color.agent}`,
     `--primary: ${t.color.primary}`,
     `--on-primary: ${t.color["on-primary"]}`,
+    `--signal: ${t.color.signal}`,
+    `--on-signal: ${t.color["on-signal"]}`,
     `--primary-base: ${t.color.primary}`,
     `--on-primary-base: ${t.color["on-primary"]}`,
     `--ink-base: ${t.color.ink}`,
@@ -179,55 +187,68 @@ function userThemeRootVars(
     `--agent-base: ${t.color.agent}`,
   ];
   if (t.band) {
+    const prominent = resolveBandProminent({ band: t.band, color: t.color });
     parts.push(
       `--band: ${t.band.band}`,
       `--on-band: ${t.band["on-band"]}`,
-      `--on-band-muted: ${t.band["on-band-muted"]}`
+      `--on-band-muted: ${t.band["on-band-muted"]}`,
+      `--band-prominent: ${prominent.bg}`,
+      `--on-band-prominent: ${prominent.fg}`
     );
   }
-  return parts.join("; ");
+  return {
+    name,
+    mode,
+    rootVars: parts.join("; "),
+    backdrops: t.band ? [t.band.band] : [t.color.sheet, ...t.canvas],
+  };
 }
 
 const DARK_BAND = hexOf([0x14, 0x1b, 0x2b]);
 const LIGHT_BAND = hexOf([0xe8, 0xdf, 0xd0]);
+const NEAR_SURFACE_SIGNAL = hexOf([0xf4, 0xf0, 0xe8]);
 
 describe.skipIf(ENGINES.length === 0)("선택한 항목 강조 · 스레드 배치 브라우저 실측 (#6602)", () => {
-  it("강조 켬: 기본 테마(새벽하늘 · 노을띠)와 내 테마(띠 없음 · 어두운 띠 · 밝은 띠) 밝게 · 어둡게 모두 대비 4.5:1 이상", async () => {
+  it("강조 켬: 기본 테마 셋 + 내 테마(어두운 띠 · 밝은 띠 · 끔 채움과 비슷한 강조색) 모두 채움 대비 >= 3 · 바탕 대비 >= 3 · 글자 대비 >= 4.5", async () => {
     const css = await compileTokensCss(PROMINENT_CLASSES);
     const baselineCss = await compileBaselineWithout("prominent.css", PROMINENT_CLASSES);
     const cases: ProminentThemeCase[] = [];
 
     for (const mode of MODES) {
+      for (const palette of THEME_IDS) {
+        const src = THEME_SOURCE[palette][mode];
+        cases.push({
+          name: `${palette}/${mode}`,
+          mode,
+          palette,
+          backdrops: src.band ? [src.band.band] : [src.color.sheet, ...src.canvas],
+        });
+      }
       cases.push(
-        { name: `dawnsky/${mode}`, mode, palette: "dawnsky" },
-        { name: `noeul/${mode}`, mode, palette: "noeul" },
-        {
-          name: `myTheme-plain/${mode}`,
-          mode,
-          rootVars: userThemeRootVars({ base: "dawnsky", signal: null, overrides: {} }, mode),
-        },
-        {
-          name: `myTheme-darkBand/${mode}`,
-          mode,
-          rootVars: userThemeRootVars(
-            { base: "dawnsky", signal: null, overrides: { [mode]: { band: DARK_BAND } } },
-            mode
-          ),
-        },
-        {
-          name: `myTheme-altBand/${mode}`,
-          mode,
-          rootVars: userThemeRootVars(
-            {
-              base: "graphite",
-              signal: null,
-              overrides: { [mode]: { band: mode === "light" ? LIGHT_BAND : hexOf([0x18, 0x22, 0x36]) } },
-            },
-            mode
-          ),
-        }
+        userThemeCase(`myTheme-plain/${mode}`, { base: "dawnsky", signal: null, overrides: {} }, mode),
+        userThemeCase(
+          `myTheme-darkBand/${mode}`,
+          { base: "dawnsky", signal: null, overrides: { [mode]: { band: DARK_BAND } } },
+          mode
+        ),
+        userThemeCase(
+          `myTheme-altBand/${mode}`,
+          {
+            base: "graphite",
+            signal: null,
+            overrides: { [mode]: { band: mode === "light" ? LIGHT_BAND : hexOf([0x18, 0x22, 0x36]) } },
+          },
+          mode
+        )
       );
     }
+    cases.push(
+      userThemeCase(
+        "myTheme-nearSurfaceSignal/light",
+        { base: "dawnsky", signal: { custom: NEAR_SURFACE_SIGNAL }, overrides: { light: { band: DARK_BAND } } },
+        "light"
+      )
+    );
 
     const playwright = await import("playwright");
     for (const engine of ENGINES) {
@@ -291,33 +312,27 @@ describe.skipIf(ENGINES.length === 0)("선택한 항목 강조 · 스레드 배�
               return { row: pick("side-row"), rail: pick("rail-item"), nav: pick("nav-row") };
             });
             expect(offActual, `${engine} ${c.name} off parity`).toEqual(offBaseline);
-            // 눌러도 안 바뀌는 컨트롤 금지(ADR-0189 증보 1): 띠가 어두운 밝게 테마에서는
-            // 켬 채움(`--on-band`)이 평소 선택 줄(`--surface`)과 같을 수 있으므로,
-            // 채움 한 값이 아니라 (채움, 글자색, 그림자) 묶음으로 견줘 셋 중 하나라도 다름을 단정한다.
-            const styleTuple = (s: { bg: string; fg: string; shadow: string }) => ({
-              bg: parseRgbToHex(s.bg),
-              fg: parseRgbToHex(s.fg),
-              shadow: s.shadow,
-            });
+            // 눌러도 안 바뀌는 컨트롤 금지(ADR-0189 증보 1): 어느 테마 · 모드 · 띠 유무에서도
+            // 켬 채움 vs 끔 채움 대비 >= 3:1, 켬 채움 vs 뒤 바탕(띠 또는 사이드바 면) 대비 >= 3:1을 지킨다.
             for (const [surface, onStyle, offStyle] of [
               ["side-row", measured.row, offActual.row],
               ["rail-item", measured.rail, offActual.rail],
               ["settings-nav", measured.nav, offActual.nav],
             ] as const) {
+              const onBg = parseRgbToHex(onStyle.bg);
+              const offBg = parseRgbToHex(offStyle.bg);
               expect(
-                styleTuple(onStyle),
-                `${engine} ${c.name} ${surface} on != off (bg, fg, shadow)`
-              ).not.toEqual(styleTuple(offStyle));
+                contrast(onBg, offBg),
+                `${engine} ${c.name} ${surface} on(${onBg}) vs off(${offBg}) >= 3`
+              ).toBeGreaterThanOrEqual(3);
+              for (const backdrop of c.backdrops) {
+                expect(
+                  contrast(onBg, backdrop),
+                  `${engine} ${c.name} ${surface} on(${onBg}) vs backdrop(${backdrop}) >= 3`
+                ).toBeGreaterThanOrEqual(3);
+              }
             }
           }
-
-          // 노을띠 라이트(어두운 띠): 띠 위 채움이 띠 색과도 4.5:1 이상으로 갈린다.
-          const noeulLight = THEME_SOURCE.noeul.light;
-          await page.setContent(prominentHtml(css, { name: "noeul/light", mode: "light", palette: "noeul" }, true));
-          const noeulBg = parseRgbToHex(
-            await page.evaluate(() => getComputedStyle(document.getElementById("side-row")!).backgroundColor)
-          );
-          expect(contrast(noeulBg, noeulLight.band!.band)).toBeGreaterThanOrEqual(4.5);
         } finally {
           await ctx.close();
         }

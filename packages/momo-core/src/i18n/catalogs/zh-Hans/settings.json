@@ -86,7 +86,7 @@
   "settings.appearance.jumpFont": "字体",
   "settings.appearance.jumpDisplay": "对话显示",
   "settings.appearance.prominentActiveLabel": "突出显示已选项目",
-  "settings.appearance.prominentActiveHint": "用主色填充已选的侧边栏行和导航栏项目，使其更醒目。",
+  "settings.appearance.prominentActiveHint": "用高对比度颜色填充已选的侧边栏行和导航栏项目，使其更醒目。",
   "settings.appearance.threadLayoutLabel": "话题布局",
   "settings.appearance.threadLayoutHint": "选择话题和工作面板在对话旁并排打开还是覆盖打开。选择并排时，窗口较窄也会自动覆盖打开。",
   "settings.appearance.threadLayoutSplit": "并排",

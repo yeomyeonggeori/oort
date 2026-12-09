@@ -86,7 +86,7 @@
   "settings.appearance.jumpFont": "Police",
   "settings.appearance.jumpDisplay": "Affichage",
   "settings.appearance.prominentActiveLabel": "Mettre en valeur l’élément sélectionné",
-  "settings.appearance.prominentActiveHint": "Remplit la ligne sélectionnée de la barre latérale et du rail avec la couleur principale pour la faire ressortir.",
+  "settings.appearance.prominentActiveHint": "Remplit la ligne sélectionnée de la barre latérale et du rail avec une couleur contrastée pour la faire ressortir.",
   "settings.appearance.threadLayoutLabel": "Disposition des fils",
   "settings.appearance.threadLayoutHint": "Choisissez si les fils et volets de travail s’ouvrent à côté de la conversation ou par-dessus. Côte à côte se superpose automatiquement dans les fenêtres étroites.",
   "settings.appearance.threadLayoutSplit": "Côte à côte",

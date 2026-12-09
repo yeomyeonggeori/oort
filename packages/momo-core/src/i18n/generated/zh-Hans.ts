@@ -2723,7 +2723,7 @@ export const catalog: MessageCatalog = {
   "settings.appearance.prominentActiveHint": [
     {
       "type": 0,
-      "value": "用主色填充已选的侧边栏行和导航栏项目，使其更醒目。"
+      "value": "用高对比度颜色填充已选的侧边栏行和导航栏项目，使其更醒目。"
     }
   ],
   "settings.appearance.prominentActiveLabel": [

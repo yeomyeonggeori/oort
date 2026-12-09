@@ -5,15 +5,16 @@
  *   - 켜짐: 선택한 사이드바 줄(`.sidebar-row-selected`) · 레일 항목(`.rail-item-selected`)이
  *     주 색 채움과 그 위 글자색이 된다.
  *
- * ## 띠 색이 있는 사이드바 위 대비 (4.5:1 이상)
+ * ## 띠 색이 있는 사이드바 위 대비 (켬/끔 >= 3:1 · 켬/바탕 >= 3:1 · 글자 >= 4.5:1)
  *
  * `tokens.css`는 `.sidebar-drawer` · `.settings-nav`에서 `--primary`를 `--on-band`, `--on-primary`를
  * `--band`로 다시 묶는다. 그런데 선택 줄은 평소에 흰 면(`--surface`)이라 `band-surface`로
  * `--primary`를 루트 값(`--primary-base`)으로 되돌려 놓았다.
- * 어두운 띠(노을띠 라이트 등) 위에서 `--primary-base`(어두운 잉크)를 칠하면 띠에 묻히므로,
- * 띠 위 영역(`.sidebar-drawer`와 600px 이상 `.settings-nav`)에서는 다시 `var(--on-band, var(--primary-base))`
- * 채움과 `var(--band, var(--on-primary-base))` 글자로 묶는다. 띠가 없는 테마는 뒤 값(`--primary-base` ·
- * `--on-primary-base`)으로 떨어지므로 어느 테마 · 모드 · 띠 조합에서도 채움 위 글자 대비가 4.5:1 이상이다.
+ * 어두운 띠 · 밝게(노을띠 밝게, 어두운 띠 내 테마 밝게)에서 단순히 `--on-band`를 채우면 끔 상태의
+ * `--surface`와 같거나 거의 같아 구별되지 않으므로, 코어(`prominent.ts`)가 세 불변을 모두 채우는 첫
+ * 후보(`--on-band` → 강조색 `--signal` → `--primary` → 명도 보정)를 `--band-prominent` · `--on-band-prominent`로
+ * 풀어 꽂는다. 띠 위 영역(`.sidebar-drawer`와 600px 이상 `.settings-nav`)에서는 이 두 변수를 먼저 읽고,
+ * 띠가 없는 테마는 뒤 값(`--primary-base` · `--on-primary-base`)으로 떨어진다.
  *
  * 안쪽 글자 · 아이콘 · 에이전트 이름 · 핸들(`--ink` · `--ink-muted` · `--icon` · `--agent`)도 같은
  * 전경색으로 묶고, 잉크 알약(`bg-primary text-on-primary`)은 채움과 글자를 뒤집어 가독성을 유지한다.
@@ -37,14 +38,14 @@
 }
 
 :root[data-prominent-active] .sidebar-drawer :is(.sidebar-row-selected, .rail-item-selected) {
-  --prominent-bg: var(--on-band, var(--primary-base));
-  --prominent-fg: var(--band, var(--on-primary-base));
+  --prominent-bg: var(--band-prominent, var(--on-band, var(--primary-base)));
+  --prominent-fg: var(--on-band-prominent, var(--band, var(--on-primary-base)));
 }
 
 @media (width >= 600px) {
   :root[data-prominent-active] .settings-nav .sidebar-row-selected {
-    --prominent-bg: var(--on-band, var(--primary-base));
-    --prominent-fg: var(--band, var(--on-primary-base));
+    --prominent-bg: var(--band-prominent, var(--on-band, var(--primary-base)));
+    --prominent-fg: var(--on-band-prominent, var(--band, var(--on-primary-base)));
   }
 }
 
@@ -56,7 +57,7 @@
 }
 
 :root[data-prominent-active] .sidebar-drawer li:has(> .sidebar-row-selected) [data-testid="dm-close"] {
-  --ink: var(--band, var(--on-primary-base));
-  --ink-muted: var(--band, var(--on-primary-base));
-  --surface-pressed: var(--on-band, var(--primary-base));
+  --ink: var(--on-band-prominent, var(--band, var(--on-primary-base)));
+  --ink-muted: var(--on-band-prominent, var(--band, var(--on-primary-base)));
+  --surface-pressed: var(--band-prominent, var(--on-band, var(--primary-base)));
 }

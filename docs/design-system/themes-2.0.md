@@ -572,7 +572,7 @@ Buzz의 30–90%는 왼쪽 열을 어기므로 옮기지 않는다. 오른쪽 �
 |---|---|---|---|---|
 | 글자 크기 | 작게·기본·크게 = 메시지 본문 14·15·16px(±0.1) | `fontSize` | 루트 `data-font-size` → `--type-scale` → `--type-rem` → `--text-*`. 다른 글자 역할도 비례하고 브라우저 줌과 직교한다. 터치 입력 칸의 `--field-text-floor`(16px)는 변하지 않는다 | AP-2a |
 | 대화 밀도 | 촘촘하게·편하게·여유롭게 | `density` | 루트 `data-density`. 값은 §5의 표이고 AP-2a가 대화 표면에서 읽어 옮긴다 | AP-2a |
-| 선택한 항목 강조 | 켬·끔 | `prominentActive` | 루트 `data-prominent-active`. 선택 행이 `--primary` 채움과 `--on-primary` 글자(4.5:1, 띠 위 사이드바에서도). 띠 위에서는 채움이 띠 위 글자색(`--on-band`)이라, 띠가 어두운 테마에서는 평소 선택 줄(흰 면)과 채움이 같고 글자색만 띠 색(`--band`)으로 바뀐다 | AP-2b |
+| 선택한 항목 강조 | 켬·끔 | `prominentActive` | 루트 `data-prominent-active`. 띠 없는 자리에서는 `--primary` 채움과 `--on-primary` 글자를 쓴다. 띠 위에서는 코어(`prominent.ts`)가 켬 채움·끔 채움 대비 3:1 이상, 켬 채움·띠 바탕 대비 3:1 이상, 채움 위 글자 대비 4.5:1 이상을 모두 채우는 첫 후보(`--on-band` → 강조색 `--signal` → `--primary` → 명도 보정)를 `--band-prominent`·`--on-band-prominent`로 풀어 꽂는다 | AP-2b |
 | 스레드 배치 | 옆에 열기(`split`)·겹쳐 열기(`focus`) | `threadLayout` | 루트 `data-thread-layout`. `focus`는 폭과 무관하게 겹쳐 열린다. `split`은 현행(900px 미만에서 자동 겹침)이고 행 설명이 그 사실을 말한다 | AP-2b |
 
 - 컨트롤은 소비자와 같은 PR에서만 공개한다(S0 핸드오프 R4). 눌러도 안 바뀌는 컨트롤은 한 번도 나가지 않는다.

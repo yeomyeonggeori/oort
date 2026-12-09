@@ -28627,7 +28627,7 @@ export const catalog: MessageCatalog = {
   "settings.appearance.prominentActiveHint": [
     {
       "type": 0,
-      "value": "선택한 사이드바 줄과 레일 항목을 진한 색으로 채워 또렷하게 보여줘요."
+      "value": "선택한 사이드바 줄과 레일 항목을 바탕과 대비되는 색으로 채워 보여줘요."
     }
   ],
   "settings.appearance.prominentActiveLabel": [

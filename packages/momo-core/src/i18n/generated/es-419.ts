@@ -2840,7 +2840,7 @@ export const catalog: MessageCatalog = {
   "settings.appearance.prominentActiveHint": [
     {
       "type": 0,
-      "value": "Rellena la fila seleccionada de la barra lateral y el riel con el color principal para que destaque."
+      "value": "Rellena la fila seleccionada de la barra lateral y el riel con un color de alto contraste para que destaque."
     }
   ],
   "settings.appearance.prominentActiveLabel": [

@@ -2699,7 +2699,7 @@ export const catalog: MessageCatalog = {
   "settings.appearance.prominentActiveHint": [
     {
       "type": 0,
-      "value": "選択中のサイドバーの行とレール項目を濃い色で塗り、はっきり見せます。"
+      "value": "選択中のサイドバーの行とレール項目を背景と対比の強い色で塗り、はっきり見せます。"
     }
   ],
   "settings.appearance.prominentActiveLabel": [

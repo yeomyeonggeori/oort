@@ -2836,7 +2836,7 @@ export const catalog: MessageCatalog = {
   "settings.appearance.prominentActiveHint": [
     {
       "type": 0,
-      "value": "Remplit la ligne sélectionnée de la barre latérale et du rail avec la couleur principale pour la faire ressortir."
+      "value": "Remplit la ligne sélectionnée de la barre latérale et du rail avec une couleur contrastée pour la faire ressortir."
     }
   ],
   "settings.appearance.prominentActiveLabel": [

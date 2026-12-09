@@ -34,7 +34,7 @@
   "settings.appearance.jumpFont": "글꼴",
   "settings.appearance.jumpDisplay": "대화 표시",
   "settings.appearance.prominentActiveLabel": "선택한 항목 강조",
-  "settings.appearance.prominentActiveHint": "선택한 사이드바 줄과 레일 항목을 진한 색으로 채워 또렷하게 보여줘요.",
+  "settings.appearance.prominentActiveHint": "선택한 사이드바 줄과 레일 항목을 바탕과 대비되는 색으로 채워 보여줘요.",
   "settings.appearance.threadLayoutLabel": "스레드 배치",
   "settings.appearance.threadLayoutHint": "스레드와 작업 판을 대화 옆에 나란히 열지, 대화 위에 겹쳐 열지 골라요. 나란히를 골라도 창이 좁으면 저절로 겹쳐 열려요.",
   "settings.appearance.threadLayoutSplit": "나란히",

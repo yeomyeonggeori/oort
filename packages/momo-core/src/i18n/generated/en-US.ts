@@ -31061,7 +31061,7 @@ export const catalog: MessageCatalog = {
   "settings.appearance.prominentActiveHint": [
     {
       "type": 0,
-      "value": "Fills the selected sidebar row and rail item with the primary color so it stands out."
+      "value": "Fills the selected sidebar row and rail item with a high-contrast color so it stands out."
     }
   ],
   "settings.appearance.prominentActiveLabel": [
