@@ -2765,7 +2765,7 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " mensaje sin enviar"
+              "value": " programado sin enviar"
             }
           ]
         },
@@ -2776,7 +2776,7 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " mensajes sin enviar"
+              "value": " programados sin enviar"
             }
           ]
         }

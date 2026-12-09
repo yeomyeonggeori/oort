@@ -14,7 +14,7 @@
   "scheduled.banner.pending": "{count, plural, one {# message programmé} other {# messages programmés}} dans {place, select, channel {ce canal} dm {cette discussion} other {ce fil}}",
   "scheduled.banner.pendingNarrow": "{count, plural, one {# message programmé} other {# messages programmés}}",
   "scheduled.banner.failed": "{count, plural, one {# message programmé non envoyé} other {# messages programmés non envoyés}}",
-  "scheduled.banner.failedNarrow": "{count, plural, one {# message non envoyé} other {# messages non envoyés}}",
+  "scheduled.banner.failedNarrow": "{count, plural, one {# programmé non envoyé} other {# programmés non envoyés}}",
   "scheduled.banner.action": "Voir",
   "scheduled.list.when": "Envoi {when}",
   "scheduled.list.soon": "Envoi imminent",

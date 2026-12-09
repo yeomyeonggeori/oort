@@ -49,7 +49,7 @@
   "scheduled.banner.pending": "{count, plural, one {# scheduled message} other {# scheduled messages}} in this {place, select, channel {channel} dm {conversation} other {thread}}",
   "scheduled.banner.pendingNarrow": "{count, plural, one {# scheduled message} other {# scheduled messages}}",
   "scheduled.banner.failed": "{count, plural, one {# scheduled message} other {# scheduled messages}} couldn't be sent",
-  "scheduled.banner.failedNarrow": "{count, plural, one {# message not sent} other {# messages not sent}}",
+  "scheduled.banner.failedNarrow": "{count, plural, one {# scheduled send failed} other {# scheduled sends failed}}",
   "scheduled.banner.action": "View",
   "scheduled.nav.label": "Scheduled",
   "scheduled.nav.badgeLabel": "{count, plural, one {# scheduled message} other {# scheduled messages}} not sent",

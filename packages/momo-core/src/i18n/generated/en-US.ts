@@ -28090,7 +28090,7 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " message not sent"
+              "value": " scheduled send failed"
             }
           ]
         },
@@ -28101,7 +28101,7 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " messages not sent"
+              "value": " scheduled sends failed"
             }
           ]
         }
