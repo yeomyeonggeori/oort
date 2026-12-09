@@ -6892,13 +6892,17 @@ paths:
         restores the channel with its original name. If another live non-DM
         channel holds the same folded name, calling without a non-conflicting
         `name` answers 409 with `error.code` `channel_name_conflict` without
-        modifying the live channel. Supplying `name` runs the ADR-0225 channel
-        name normalization and rules and enforces the bidirectional `general`
-        lock: another channel taking `general` always answers 409
-        `general_channel_locked`; restoring an archived `general` (or legacy
-        uppercase, padded, or fullwidth spelling) with the same folded name
-        `"general"` is allowed through to live-name uniqueness; renaming an
-        archived `general` (or legacy spelling) to another name answers 409
+        modifying the live channel. Both omitting and supplying `name` enforce
+        the bidirectional `general` lock (supplying `name` also runs ADR-0225
+        normalization): another channel taking `general` always answers 409
+        `general_channel_locked`; when canonical `"general"` is archived and no
+        live `general` exists, restoring a different archived channel with a
+        legacy spelling folding to `"general"` answers 409
+        `general_channel_locked` whether `name` is omitted or supplied;
+        restoring archived canonical `"general"` (or a legacy spelling when no
+        canonical `"general"` exists) with the same folded name `"general"` is
+        allowed through to live-name uniqueness; renaming an archived `general`
+        (or legacy spelling) to another name answers 409
         `general_channel_locked` unless another live non-DM channel already
         holds a name folding to `general` (plain `"general"` or a live legacy
         spelling), so archived legacy `general` channels are never trapped.

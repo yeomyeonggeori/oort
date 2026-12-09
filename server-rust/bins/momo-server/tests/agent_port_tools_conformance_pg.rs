@@ -34411,6 +34411,131 @@ async fn archived_rooms_other_workspaces_and_distinct_names_are_not_lookalikes_5
         .is_empty());
 }
 
+/// **ADR-0225 D7 · D10 (#6594) — archived `general` stays guarded against agent look-alikes.**
+/// Archiving the workspace's `general` channel (canonical or legacy spelling) never lets an
+/// agent raise an approval card for a `general` look-alike such as `g\u0435neral`; the
+/// proposal is refused before any card exists (same post-archive `general` lock stance as
+/// human create), while unrelated names and look-alikes of other archived channels still pass.
+///
+/// | revert that makes it red |
+/// |---|
+/// | drop `proposed_channel_name_looks_like_general` from `lookalike_channel_in_tx` |
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn a_lookalike_of_archived_general_is_refused_before_approval_card_6594() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fixture = seed(&su).await;
+    let base = start_server(app.clone(), true).await;
+    let client = reqwest::Client::new();
+    let s = Uuid::new_v4().simple().to_string()[..8].to_string();
+
+    // Seed archived `general` (agent is NOT a member) plus an ordinary archived channel.
+    let archived_general =
+        named_channel_5830(&su, fixture.workspace, "public", "general", &[], true).await;
+    let archived_other = format!("archive-{s}");
+    named_channel_5830(&su, fixture.workspace, "public", &archived_other, &[], true).await;
+
+    let approvals_before = approval_count_5830(&su, fixture.workspace).await;
+    let (status, malformed) = try_propose_action_3706(
+        &client,
+        &base,
+        &su,
+        &fixture,
+        "channel.create",
+        json!({"name": "not.a.name"}),
+    )
+    .await;
+    assert_eq!(status, 400, "{malformed}");
+
+    // Negative controls: `general` look-alikes and exact `general` are refused before card creation.
+    let lookalike_one = lookalike_5830("general");
+    let lookalike_two = "gen\u{435}r\u{430}l".to_string();
+    for candidate in [&lookalike_one, &lookalike_two] {
+        let (status, refused) = try_propose_action_3706(
+            &client,
+            &base,
+            &su,
+            &fixture,
+            "channel.create",
+            json!({"name": candidate}),
+        )
+        .await;
+        assert_eq!(status, 400, "{candidate:?}: {refused}");
+        assert_eq!(error_code(&refused), error_code(&malformed), "{refused}");
+        assert!(!refused.to_string().contains("general"), "{refused}");
+    }
+    let (exact_status, exact_refused) = try_propose_action_3706(
+        &client,
+        &base,
+        &su,
+        &fixture,
+        "channel.create",
+        json!({"name": "general"}),
+    )
+    .await;
+    assert_eq!(exact_status, 400, "{exact_refused}");
+    assert_eq!(
+        approval_count_5830(&su, fixture.workspace).await,
+        approvals_before,
+        "no approval card may be raised for archived general or its look-alikes"
+    );
+
+    let rows = lookalike_refusals_5830(&su, fixture.workspace).await;
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    for (actor, subject, detail) in &rows {
+        assert_eq!(*actor, Some(fixture.hosted_agent));
+        assert_eq!(*subject, Some(fixture.hosted_agent));
+        assert_eq!(detail["schema"], json!("momo.action.refused.v1"));
+        assert_eq!(detail["action_id"], json!("channel.create"));
+        assert_eq!(detail["stage"], json!("proposal"));
+        assert_eq!(detail["approval_id"], Value::Null);
+        assert_eq!(
+            detail["similar_channel_id"],
+            json!(archived_general.to_string())
+        );
+        assert!(!detail.to_string().contains("general"), "{detail}");
+    }
+
+    // Human create path also keeps `general` locked after archive.
+    let (human_status, human_body) =
+        rest_create_channel_5830(&client, &base, &fixture, "general").await;
+    assert_eq!(human_status, 409, "{human_body}");
+    assert_eq!(human_body["error"]["code"], json!("general_channel_locked"));
+
+    // Positive controls: distinct names and look-alikes of other archived channels pass.
+    for allowed in [format!("general-{s}"), lookalike_5830(&archived_other)] {
+        let (status, proposed) = try_propose_action_3706(
+            &client,
+            &base,
+            &su,
+            &fixture,
+            "channel.create",
+            json!({"name": allowed}),
+        )
+        .await;
+        assert_eq!(status, 200, "{allowed}: {proposed}");
+        let (status, _h, approved) = decide_as(
+            &client,
+            &base,
+            fixture.workspace,
+            &fixture.human_jwt,
+            proposed_approval_3706(&proposed),
+            true,
+            Uuid::new_v4(),
+        )
+        .await;
+        assert_eq!(status, 200, "{allowed}: {approved}");
+        assert!(
+            channel_row_3706(&su, fixture.workspace, &allowed)
+                .await
+                .is_some(),
+            "{allowed} was made"
+        );
+    }
+}
+
 /// **ADR-0225 D7 (#5830) — a private channel the agent has left.** Seen from the
 /// proposal, a private channel is the proposer's only while its membership is live:
 /// a look-alike of one it has left is answered like a clean name (the refusal would
