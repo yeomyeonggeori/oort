@@ -15,6 +15,7 @@ import {
   DEFAULT_REPO_ROOT,
   compareMessengerMaps,
   generateMessengerMap,
+  redactPatternHit,
   scanForSuspiciousPatterns,
 } from "./lib/messengerMapExtractor.mjs";
 
@@ -44,11 +45,16 @@ if (!result.validation.ok) {
   process.exit(1);
 }
 
-if (result.suspiciousPatterns.length > 0) {
-  console.error("Messenger map suspicious pattern scan FAILED:");
-  for (const hit of result.suspiciousPatterns) {
-    console.error(`  [${hit.kind}] ${hit.match}`);
+function reportSuspiciousPatterns(header, hits) {
+  console.error(header);
+  for (const hit of hits) {
+    const redacted = redactPatternHit(hit);
+    console.error(`  [${redacted.kind}] ${redacted.path}: ${redacted.prefix}… (${redacted.length}자)`);
   }
+}
+
+if (result.suspiciousPatterns.length > 0) {
+  reportSuspiciousPatterns("Messenger map suspicious pattern scan FAILED:", result.suspiciousPatterns);
   process.exit(1);
 }
 
@@ -66,10 +72,10 @@ if (isStdout) {
     const exactBytes = committedRaw === result.json;
 
     if (committedSuspicious.length > 0) {
-      console.error("Committed messenger map suspicious pattern scan FAILED:");
-      for (const hit of committedSuspicious) {
-        console.error(`  [${hit.kind}] ${hit.match}`);
-      }
+      reportSuspiciousPatterns(
+        "Committed messenger map suspicious pattern scan FAILED:",
+        committedSuspicious
+      );
       process.exitCode = 1;
     } else if (!diff.ok || !exactBytes) {
       console.error("Messenger map DRIFT detected; run `npm run generate:messenger-map --workspace @momo/core`");
