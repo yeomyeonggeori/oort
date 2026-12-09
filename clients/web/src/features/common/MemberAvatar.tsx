@@ -18,6 +18,7 @@ const SIZE_CLASS = {
   sm: "size-6 text-meta",
   md: "size-8 text-meta",
   lg: "size-control-lg text-label",
+  xl: "size-admin-hero-avatar text-title",
 } as const;
 
 export type MemberAvatarSize = keyof typeof SIZE_CLASS;
@@ -46,7 +47,11 @@ export function MemberAvatar({
       className={cn(
         "flex shrink-0 items-center justify-center overflow-hidden font-semibold",
         SIZE_CLASS[size],
-        identity.kind === "agent" ? "rounded-sm" : "rounded-full",
+        identity.kind === "agent"
+          ? size === "xl"
+            ? "rounded-lg"
+            : "rounded-sm"
+          : "rounded-full",
         avatarSurfaceClass(identity.kind, member?.id, imageSrc !== null),
         className
       )}

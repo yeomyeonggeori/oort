@@ -19,7 +19,9 @@ import {
 } from "@momo/core/features/settings/cohostedModels";
 import { Button } from "@/design/ui/button";
 import { ListboxSelect } from "@/design/ui/listbox-select";
+import { PermissionIndicator } from "@/design/ui/permission-indicator";
 import { InlineBanner } from "@/features/common/States";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { AiLineRow } from "./aiAccountsParts";
 
 // Reading this as: AI hub › 같은 서버의 Hermes › 모델 (instance operator only) for internal team users on
@@ -86,12 +88,55 @@ export function modelPickerLabel(id: string): string {
  * 보임은 서버 답이다: 운영자가 아니면(403) 아무것도 그리지 않는다.
  * `invite` 는 방금 연결한 직후다: 제목 대신 「어떤 모델로 쓸까요?」 를 묻는다.
  */
-export const CohostedModelSection = forwardRef<HTMLDivElement, { workspaceId: string; offline: boolean; invite: boolean }>(
-  function CohostedModelSection({ workspaceId, offline, invite }, ref) {
+export const CohostedModelSection = forwardRef<
+  HTMLDivElement,
+  { workspaceId: string; offline: boolean; invite: boolean; variant?: "default" | "overview" }
+>(function CohostedModelSection({ workspaceId, offline, invite, variant = "default" }, ref) {
     const models = useCohostedModels(workspaceId);
     const read = models.data;
     // 이 서버에서 보이지 않는 구획(운영자 아님·길 없음)은 초점을 받을 빈 상자도 남기지 않는다.
     if (read?.kind === "hidden") return null;
+    if (variant === "overview") {
+      return (
+        <div
+          ref={ref}
+          tabIndex={-1}
+          role="group"
+          className="focus-visible:focus-ring"
+          data-testid="ai-cohosted-model-anchor"
+        >
+          {models.isPending ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="border-t border-line pt-3 text-meta text-ink-muted"
+              data-testid="ai-cohosted-model-loading"
+            >
+              {COPY.loading}
+            </div>
+          ) : models.isError || read?.kind === "unknown" ? (
+            <div className="border-t border-line pt-3">
+              <InlineBanner
+                variant="band"
+                tone="warn"
+                message={modelsLoadErrorMessage(read?.kind === "unknown" ? read.code : null)}
+                actionLabel={COPY.retry}
+                onAction={() => void models.refetch()}
+                testId="ai-cohosted-model-error"
+              />
+            </div>
+          ) : read?.kind === "ready" ? (
+            <ModelBody
+              workspaceId={workspaceId}
+              models={read.models}
+              offline={offline}
+              invite={invite}
+              variant="overview"
+            />
+          ) : null}
+        </div>
+      );
+    }
     return (
       <div
         ref={ref}
@@ -117,7 +162,7 @@ export const CohostedModelSection = forwardRef<HTMLDivElement, { workspaceId: st
             />
           </Shell>
         ) : read?.kind === "ready" ? (
-          <ModelBody workspaceId={workspaceId} models={read.models} offline={offline} invite={invite} />
+          <ModelBody workspaceId={workspaceId} models={read.models} offline={offline} invite={invite} variant="default" />
         ) : null}
       </div>
     );
@@ -140,12 +185,15 @@ function ModelBody({
   models,
   offline,
   invite,
+  variant = "default",
 }: {
   workspaceId: string;
   models: CohostedModels;
   offline: boolean;
   invite: boolean;
+  variant?: "default" | "overview";
 }) {
+  const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const [showAll, setShowAll] = useState(false);
   const [savedOn, setSavedOn] = useState(false);
@@ -199,12 +247,104 @@ function ModelBody({
   const locked = offline || save.isPending;
 
   if (models.providers.length === 0) {
+    if (variant === "overview") {
+      return (
+        <div
+          className="border-t border-line pt-3 text-meta text-ink-muted"
+          data-testid="ai-cohosted-model-none"
+        >
+          {COPY.noneLoggedIn}
+        </div>
+      );
+    }
     return (
       <Shell invite={invite}>
         <AiLineRow last testId="ai-cohosted-model-none">
           <span className="text-meta text-ink-muted">{COPY.noneLoggedIn}</span>
         </AiLineRow>
       </Shell>
+    );
+  }
+
+  if (variant === "overview") {
+    return (
+      <div
+        className="flex min-w-0 flex-col gap-2 border-t border-line pt-3"
+        data-testid="ai-cohosted-model"
+      >
+        {/* 시안 10 H2 (#6625): 개요 머리 카드의 모델 고르개 앞에는 보이는 라벨을 두지 않는다. */}
+        <div
+          className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2"
+          data-testid="ai-cohosted-model-current"
+        >
+          <div className="min-w-0 grow basis-pane-sm sm:max-w-sm sm:flex-none">
+            <ListboxSelect
+              aria-label={formatMessage("aiHub.hero.modelSelectLabel")}
+              data-testid="ai-cohosted-model-select"
+              value={shown ? modelValue(shown) : ""}
+              placeholder={COPY.placeholder}
+              options={options}
+              disabled={locked}
+              onValueChange={(next) => {
+                const choice = splitModelValue(next);
+                if (choice === null || locked) return;
+                if (current && current.provider === choice.provider && current.model === choice.model) return;
+                setSavedOn(false);
+                save.mutate(choice);
+              }}
+            />
+          </div>
+          <PermissionIndicator scope="operator" testId="ai-cohosted-model-permission" />
+          {(hidden || showAll) && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-pressed={showAll}
+              onClick={() => setShowAll((on) => !on)}
+              data-testid="ai-cohosted-model-toggle"
+            >
+              {showAll ? COPY.showFeatured : COPY.showAll}
+            </Button>
+          )}
+          <span
+            role="status"
+            className="flex min-h-6 min-w-0 items-center text-meta"
+            data-testid="ai-cohosted-model-status"
+          >
+            {save.isPending ? (
+              <span className="flex items-center gap-2 text-ink-muted" data-testid="ai-cohosted-model-saving">
+                <Loader2 aria-hidden="true" className="spinner-busy size-4" />
+                {COPY.saving}
+              </span>
+            ) : savedOn ? (
+              <span className="flex items-center gap-2 font-semibold text-ok" data-testid="ai-cohosted-model-saved">
+                <Check aria-hidden="true" className="size-4 shrink-0" />
+                {COPY.saved}
+              </span>
+            ) : null}
+          </span>
+        </div>
+        {save.isError && (
+          <InlineBanner
+            variant="band"
+            tone="warn"
+            message={modelSaveErrorMessage(save.error)}
+            testId="ai-cohosted-model-save-error"
+          />
+        )}
+        {offline && (
+          <InlineBanner
+            variant="band"
+            tone="neutral"
+            message={COPY.offline}
+            testId="ai-cohosted-model-offline"
+          />
+        )}
+        <p className="text-meta text-ink-muted" data-testid="ai-cohosted-model-help">
+          {formatMessage("aiHub.hero.modelHelp")}
+        </p>
+      </div>
     );
   }
 
