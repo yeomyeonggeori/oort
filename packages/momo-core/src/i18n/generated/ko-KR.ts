@@ -20567,6 +20567,20 @@ export const catalog: MessageCatalog = {
       "value": "구독은 이 컴퓨터에 남아요. 서버로 보내지 않아요."
     }
   ],
+  "onboarding.localAgent.rowActionAria": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "action"
+    }
+  ],
   "onboarding.localAgent.serverBlockedDetail": [
     {
       "type": 0,

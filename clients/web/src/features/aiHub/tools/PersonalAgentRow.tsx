@@ -10,6 +10,7 @@ import {
   personalAliasValid,
   type PersonalAgentSummary,
 } from "@momo/core/features/ai/harnessCard";
+import { LOCAL_AGENT_STAGE_KEYS } from "@momo/core/features/onboarding/localAgentStage";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
@@ -17,8 +18,8 @@ import { Switch } from "@/design/ui/switch";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { PersonalAgentError, type PersonalAgentPort } from "./personalAgentPort";
 
-/** 한 하네스의 개인 에이전트 읽기 값. 서버에 라우트가 없으면 `unavailable`, 못 읽으면 `error`. */
-export type PersonalRead = "loading" | "unavailable" | "error" | "ok";
+/** 한 하네스의 개인 에이전트 읽기 값. 서버에 라우트가 없으면 `unavailable`, 권한이 부족하면 `forbidden`, 못 읽으면 `error`. */
+export type PersonalRead = "loading" | "unavailable" | "forbidden" | "error" | "ok";
 
 export interface PersonalAgentRowProps {
   harness: LocalHarnessId;
@@ -113,24 +114,33 @@ export function PersonalAgentRow({ harness, read, agent, port, onChanged, offlin
         <div className="flex min-w-0 flex-1 flex-col">
           <span
             id={labelId}
-            className={cn("break-keep text-body", read === "unavailable" ? "text-ink-muted" : "text-ink")}
+            className={cn(
+              "break-keep text-body",
+              read === "unavailable" || read === "forbidden" ? "text-ink-muted" : "text-ink"
+            )}
           >
             {formatMessage(KEYS.toggleLabel)}
           </span>
-          <span id={hintId} className="break-keep text-meta text-ink-muted">
+          <span
+            id={hintId}
+            role={read === "error" ? "alert" : undefined}
+            className="break-keep text-meta text-ink-muted"
+          >
             {read === "unavailable"
               ? formatMessage(KEYS.unavailable)
-              : read === "error"
-                ? formatMessage(KEYS.loadFailed)
-                : offline
-                  ? formatMessage(KEYS.offlineHint)
-                  : on
-                    ? toolOff
-                      ? formatMessage(KEYS.toolOffKeepsAgent)
-                      : enabledHintText()
-                    : agent
-                      ? formatMessage(KEYS.off)
-                      : formatMessage(KEYS.toggleHint)}
+              : read === "forbidden"
+                ? formatMessage(LOCAL_AGENT_STAGE_KEYS.forbiddenTitle)
+                : read === "error"
+                  ? formatMessage(KEYS.loadFailed)
+                  : offline
+                    ? formatMessage(KEYS.offlineHint)
+                    : on
+                      ? toolOff
+                        ? formatMessage(KEYS.toolOffKeepsAgent)
+                        : enabledHintText()
+                      : agent
+                        ? formatMessage(KEYS.off)
+                        : formatMessage(KEYS.toggleHint)}
           </span>
         </div>
         {read === "ok" || read === "loading" ? (

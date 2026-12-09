@@ -2679,6 +2679,20 @@ export const catalog: MessageCatalog = {
       "value": "Votre abonnement reste sur cet ordinateur. Il n’est jamais envoyé au serveur."
     }
   ],
+  "onboarding.localAgent.rowActionAria": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " : "
+    },
+    {
+      "type": 1,
+      "value": "action"
+    }
+  ],
   "onboarding.localAgent.serverBlockedDetail": [
     {
       "type": 0,

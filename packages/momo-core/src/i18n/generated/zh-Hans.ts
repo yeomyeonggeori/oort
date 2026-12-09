@@ -2558,6 +2558,20 @@ export const catalog: MessageCatalog = {
       "value": "订阅仅保留在本机，不会发送到服务器。"
     }
   ],
+  "onboarding.localAgent.rowActionAria": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "action"
+    }
+  ],
   "onboarding.localAgent.serverBlockedDetail": [
     {
       "type": 0,

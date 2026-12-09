@@ -295,6 +295,7 @@
   "onboarding.localAgent.actionConnect": "연결",
   "onboarding.localAgent.actionInstallGuide": "설치 안내",
   "onboarding.localAgent.actionRecheck": "다시 확인",
+  "onboarding.localAgent.rowActionAria": "{tool} {action}",
   "onboarding.localAgent.emptyHint": "도구를 설치한 뒤 다시 찾아 주세요.",
   "onboarding.localAgent.privacyNote": "구독은 이 컴퓨터에 남아요. 서버로 보내지 않아요.",
   "onboarding.localAgent.loginHelp": "로그인을 누르면 도구의 로그인 창이 열려요. 앱은 로그인 토큰을 읽지 않아요.",

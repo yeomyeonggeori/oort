@@ -540,7 +540,6 @@ describe("첫 실행 「내 컴퓨터의 에이전트」 (시안 12 L1 · #6616)
       firstRun.unmount();
 
       // 다음 실행에서도 건너뜀 기억 때문에 이 단계가 다시 막아서지 않는다.
-      // (firstAgentStore.ts에서 `marker === "skipped"` 분기를 지우면 아래 두 단정이 빨개진다.)
       markFirstAgentPending(WS);
       expect(firstAgentIsPending(WS)).toBe(false);
       expect(decideFirstRunForSession({ workspaceId: WS })).toBe("app");
@@ -833,6 +832,9 @@ describe("첫 실행 「내 컴퓨터의 에이전트」 (시안 12 L1 · #6616)
     expect(tokensCss).toMatch(/\.local-agent-row\s*\{[^}]*min-block-size:\s*52px;[^}]*padding:\s*8px 14px;/s);
     expect(tokensCss).toMatch(/\.local-agent-chip\s*\{[^}]*block-size:\s*20px;[^}]*border-radius:\s*var\(--radius-md\);[^}]*font-size:\s*var\(--text-meta\);[^}]*font-weight:\s*500;/s);
     expect(tokensCss).toMatch(/\.local-agent-note\s*\{[^}]*padding:\s*10px 12px;[^}]*border-radius:\s*var\(--radius-lg\);[^}]*background-color:\s*var\(--surface-muted\);/s);
+    expect(tokensCss).toMatch(
+      /@media\s*\(width\s*<\s*600px\)\s*\{[\s\S]*\.local-agent-row-main\s*\{[^}]*min-inline-size:\s*var\(--spacing-theme-tile-min\);/
+    );
 
     const stageSrc = readFileSync(
       resolve(process.cwd(), "src/features/welcome/FirstAgentStage.tsx"),
@@ -846,5 +848,142 @@ describe("첫 실행 「내 컴퓨터의 에이전트」 (시안 12 L1 · #6616)
     expect(aliasSrc).not.toContain("<svg");
     expect(stageSrc).not.toContain("invoke(");
     expect(aliasSrc).not.toContain("invoke(");
+  });
+
+  it("별칭 창을 취소 · Esc로 닫으면 원래 연결 단추로, 확인으로 연결을 마치면 연결된 줄로 초점이 이동한다", async () => {
+    personalPort.enable.mockImplementation(async (harness, alias) => ({
+      id: "agent-codex-1",
+      handle: alias,
+      displayName: alias,
+      harness,
+      enabled: true,
+      label: "내 Codex",
+    }));
+    const { unmount } = mountStage({ role: "owner" });
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-action-codex"]') !== null,
+      "codex connect button ready"
+    );
+
+    // 1) 취소 단추로 닫기 -> 원래 「연결」 단추로 복귀
+    const connectBtn = document.querySelector<HTMLButtonElement>('[data-testid="local-agent-action-codex"]');
+    if (!connectBtn) throw new Error("missing codex connect button");
+    act(() => {
+      connectBtn.focus();
+      connectBtn.click();
+    });
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-alias-dialog"]') !== null,
+      "alias open for cancel"
+    );
+    act(() => {
+      document.querySelector<HTMLButtonElement>('[data-testid="local-agent-alias-cancel"]')?.click();
+    });
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-alias-dialog"]') === null,
+      "alias closed after cancel"
+    );
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-testid="local-agent-action-codex"]')
+    );
+
+    // 2) Esc 키로 닫기 -> 원래 「연결」 단추로 복귀
+    act(() => {
+      document.querySelector<HTMLButtonElement>('[data-testid="local-agent-action-codex"]')?.click();
+    });
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-alias-dialog"]') !== null,
+      "alias open for escape"
+    );
+    act(() => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+      );
+    });
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-alias-dialog"]') === null,
+      "alias closed after escape"
+    );
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-testid="local-agent-action-codex"]')
+    );
+
+    // 3) 확인으로 연결 마치기 -> 연결 단추가 사라져도 BODY로 떨어지지 않고 연결된 줄로 이동
+    act(() => {
+      document.querySelector<HTMLButtonElement>('[data-testid="local-agent-action-codex"]')?.click();
+    });
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-alias-dialog"]') !== null,
+      "alias open for confirm"
+    );
+    act(() => {
+      document.querySelector<HTMLButtonElement>('[data-testid="local-agent-alias-confirm"]')?.click();
+    });
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-alias-dialog"]') === null,
+      "alias closed after confirm"
+    );
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-action-codex"]') === null,
+      "connect button removed"
+    );
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-testid="local-agent-tool-codex"]')
+    );
+    unmount();
+  });
+
+  it("줄 끝 단추의 낭독 이름에 도구 이름이 붙어 한 장면에서 서로 겹치지 않는다(보이는 글자는 그대로)", async () => {
+    // 1) 혼합 장면 (로그인 · 연결 · 공식 안내 · API 키 공식 안내)
+    const mixed = mountStage({ role: "owner" });
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-state-tools"]') !== null,
+      "mixed scene ready"
+    );
+    const mixedButtons = [
+      ...document.querySelectorAll<HTMLButtonElement>(".local-agent-row-action button"),
+    ];
+    expect(mixedButtons).toHaveLength(4);
+    expect(mixedButtons.map((btn) => btn.textContent?.trim())).toEqual([
+      "로그인",
+      "연결",
+      "공식 안내 보기",
+      "API 키 공식 안내 보기",
+    ]);
+    const mixedAria = mixedButtons.map((btn) => btn.getAttribute("aria-label") ?? "");
+    expect(mixedAria).toEqual([
+      "Claude Code 로그인",
+      "Codex 연결",
+      "Grok Build 공식 안내 보기",
+      "Gemini CLI API 키 공식 안내 보기",
+    ]);
+    expect(new Set(mixedAria).size).toBe(mixedAria.length);
+    mixed.unmount();
+
+    // 2) 설치 0개 장면 (앞 두 줄 보이는 글자가 모두 「설치 안내」여도 낭독 이름은 서로 다르다)
+    vi.mocked(detectLocalTools).mockResolvedValue(PROBES_EMPTY);
+    const empty = mountStage({ role: "owner" });
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-state-empty"]') !== null,
+      "empty scene ready"
+    );
+    const emptyButtons = [
+      ...document.querySelectorAll<HTMLButtonElement>(".local-agent-row-action button"),
+    ];
+    expect(emptyButtons).toHaveLength(4);
+    expect(emptyButtons[0]?.textContent?.trim()).toBe("설치 안내");
+    expect(emptyButtons[1]?.textContent?.trim()).toBe("설치 안내");
+    const emptyAria = emptyButtons.map((btn) => btn.getAttribute("aria-label") ?? "");
+    expect(emptyAria).toEqual([
+      "Claude Code 설치 안내",
+      "Codex 설치 안내",
+      "Grok Build 공식 안내 보기",
+      "Gemini CLI API 키 공식 안내 보기",
+    ]);
+    expect(new Set(emptyAria).size).toBe(emptyAria.length);
+    empty.unmount();
   });
 });

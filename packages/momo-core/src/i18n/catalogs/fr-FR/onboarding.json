@@ -11,6 +11,7 @@
   "onboarding.localAgent.actionConnect": "Connecter",
   "onboarding.localAgent.actionInstallGuide": "Guide d’installation",
   "onboarding.localAgent.actionRecheck": "Revérifier",
+  "onboarding.localAgent.rowActionAria": "{tool} : {action}",
   "onboarding.localAgent.emptyHint": "Installez un outil puis relancez la recherche.",
   "onboarding.localAgent.privacyNote": "Votre abonnement reste sur cet ordinateur. Il n’est jamais envoyé au serveur.",
   "onboarding.localAgent.loginHelp": "Cliquer sur Connexion ouvre la fenêtre de connexion de l’outil. L’application ne lit pas les jetons de connexion.",

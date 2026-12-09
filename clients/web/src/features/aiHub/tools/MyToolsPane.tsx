@@ -71,7 +71,7 @@ export function MyToolsPane({
   const personalRead = (): PersonalRead => {
     if (personal.isPending) return "loading";
     if (personal.isError) return "error";
-    return personal.data.state === "forbidden" ? "unavailable" : personal.data.state;
+    return personal.data.state;
   };
 
   return (

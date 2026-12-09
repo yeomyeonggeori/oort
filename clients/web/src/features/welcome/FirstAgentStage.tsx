@@ -38,6 +38,7 @@ import {
   LOCAL_AGENT_STAGE_KEYS,
   installOnlyChipTone,
   localAgentHarnessRow,
+  localAgentRowActionAria,
   memberCanConnectPersonalAgent,
   resolveLocalAgentStageView,
   type LocalAgentStageView,
@@ -199,6 +200,14 @@ export function FirstAgentStage({
   const [guideOpenFailed, setGuideOpenFailed] = useState(false);
 
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const rowRefs = useRef<Partial<Record<LocalHarnessId, HTMLLIElement | null>>>({});
+  const actionRefs = useRef<Partial<Record<LocalHarnessId, HTMLButtonElement | null>>>({});
+  const continueButtonRef = useRef<HTMLButtonElement>(null);
+  const aliasReturnRef = useRef<
+    | { kind: "opener"; harness: LocalHarnessId; element: HTMLButtonElement | null }
+    | { kind: "connected"; harness: LocalHarnessId }
+    | null
+  >(null);
 
   const { directory } = useDirectory(workspaceId);
   const { groups } = useChannels(workspaceId);
@@ -260,6 +269,31 @@ export function FirstAgentStage({
     headingRef.current?.focus();
   }, [view]);
 
+  const prevAliasForRef = useRef<LocalHarnessId | null>(aliasFor);
+  useEffect(() => {
+    const prev = prevAliasForRef.current;
+    prevAliasForRef.current = aliasFor;
+    if (prev === null || aliasFor !== null) return;
+    const intent = aliasReturnRef.current;
+    aliasReturnRef.current = null;
+    if (intent === null) return;
+    if (intent.kind === "connected") {
+      const row = rowRefs.current[intent.harness];
+      if (row?.isConnected) {
+        row.focus();
+      } else {
+        continueButtonRef.current?.focus();
+      }
+      return;
+    }
+    const opener = intent.element?.isConnected
+      ? intent.element
+      : actionRefs.current[intent.harness];
+    if (opener?.isConnected) {
+      opener.focus();
+    }
+  }, [aliasFor]);
+
   const welcomeChannel = useMemo(() => {
     return (
       groups.channels.find((channel) =>
@@ -294,6 +328,7 @@ export function FirstAgentStage({
 
   const handleAliasConnected = useCallback(
     (harness: LocalHarnessId, agent: PersonalAgentSummary) => {
+      aliasReturnRef.current = { kind: "connected", harness };
       setConnectedByHarness((prev) => ({ ...prev, [harness]: agent }));
       setLastConnected(agent);
       void queryClient.invalidateQueries({ queryKey: personalKey });
@@ -380,6 +415,7 @@ export function FirstAgentStage({
               type="button"
               variant="ghost"
               size="sm"
+              className="tap-target"
               data-testid="ai-connect-reentry-back"
               onPointerDown={(event) => event.stopPropagation()}
               onClick={closeReentry}
@@ -444,8 +480,10 @@ export function FirstAgentStage({
                     {formatMessage(emptyStateCopy.detailKey)}
                   </p>
                   <Button
+                    ref={continueButtonRef}
                     type="button"
                     size="sm"
+                    className="tap-target"
                     onClick={handleContinue}
                     data-testid="first-agent-continue"
                   >
@@ -531,10 +569,20 @@ export function FirstAgentStage({
                         "values" in row.status && row.status.values !== undefined
                           ? formatMessage(row.status.key, row.status.values)
                           : formatMessage(row.status.key);
+                      const actionLabel =
+                        row.actionKey !== null ? formatMessage(row.actionKey) : null;
+                      const actionAria =
+                        actionLabel !== null
+                          ? localAgentRowActionAria(HARNESS_LABEL[id], actionLabel)
+                          : null;
                       return (
                         <li
                           key={id}
-                          className="local-agent-row"
+                          ref={(node) => {
+                            rowRefs.current[id] = node;
+                          }}
+                          tabIndex={-1}
+                          className="local-agent-row focus-visible:focus-ring"
                           data-testid={`local-agent-tool-${id}`}
                           data-row-state={row.state}
                         >
@@ -551,14 +599,18 @@ export function FirstAgentStage({
                               {statusText}
                             </span>
                           </div>
-                          {row.action !== null && row.actionKey !== null && (
+                          {row.action !== null && actionLabel !== null && actionAria !== null && (
                             <div className="local-agent-row-action">
                               <Button
+                                ref={(node) => {
+                                  actionRefs.current[id] = node;
+                                }}
                                 type="button"
                                 variant="secondary"
                                 size="sm"
                                 disabled={row.action === "connect" && offline}
-                                onClick={() => {
+                                aria-label={formatMessage(actionAria.key, actionAria.values)}
+                                onClick={(event) => {
                                   if (row.action === "install") {
                                     void handleOpenGuide(HARNESS_INSTALL_URL[id]);
                                   } else if (row.action === "login") {
@@ -566,6 +618,11 @@ export function FirstAgentStage({
                                   } else if (row.action === "recheck") {
                                     watch.recheck(id);
                                   } else if (row.action === "connect") {
+                                    aliasReturnRef.current = {
+                                      kind: "opener",
+                                      harness: id,
+                                      element: event.currentTarget,
+                                    };
                                     setAliasFor(id);
                                   }
                                 }}
@@ -575,7 +632,7 @@ export function FirstAgentStage({
                                   row.action === "install" ? HARNESS_INSTALL_URL[id] : undefined
                                 }
                               >
-                                {formatMessage(row.actionKey)}
+                                {actionLabel}
                               </Button>
                             </div>
                           )}
@@ -586,6 +643,9 @@ export function FirstAgentStage({
                     {INSTALL_ONLY_TOOL_IDS.map((id) => {
                       const spec = INSTALL_ONLY_TOOL_SPECS[id];
                       const installView = installOnlyToolView(watch.probeOf(id), watch.scanning);
+                      const toolName = formatMessage(spec.nameKey);
+                      const guideLabel = formatMessage(spec.guideLabelKey);
+                      const guideAria = localAgentRowActionAria(toolName, guideLabel);
                       return (
                         <li
                           key={id}
@@ -597,9 +657,7 @@ export function FirstAgentStage({
                             <SquareTerminal className="size-4" aria-hidden="true" />
                           </span>
                           <div className="local-agent-row-main">
-                            <span className="local-agent-row-name">
-                              {formatMessage(spec.nameKey)}
-                            </span>
+                            <span className="local-agent-row-name">{toolName}</span>
                             <span
                               className="local-agent-chip"
                               data-tone={installOnlyChipTone(installView)}
@@ -619,11 +677,12 @@ export function FirstAgentStage({
                               type="button"
                               variant="secondary"
                               size="sm"
+                              aria-label={formatMessage(guideAria.key, guideAria.values)}
                               onClick={() => void handleOpenGuide(spec.guideUrl)}
                               data-testid={`local-agent-guide-${id}`}
                               data-guide-url={spec.guideUrl}
                             >
-                              {formatMessage(spec.guideLabelKey)}
+                              {guideLabel}
                             </Button>
                           </div>
                         </li>
@@ -664,6 +723,7 @@ export function FirstAgentStage({
                     type="button"
                     variant="ghost"
                     size="sm"
+                    className="tap-target"
                     onClick={handleSkip}
                     data-testid="first-agent-skip"
                   >
@@ -672,8 +732,10 @@ export function FirstAgentStage({
                     )}
                   </Button>
                   <Button
+                    ref={continueButtonRef}
                     type="button"
                     size="sm"
+                    className="tap-target"
                     onClick={handleContinue}
                     data-testid="first-agent-continue"
                   >
@@ -703,8 +765,14 @@ export function FirstAgentStage({
         onConnected={(agent) => {
           if (aliasFor !== null) handleAliasConnected(aliasFor, agent);
         }}
-        onServerBlocked={() => setServerRefused(true)}
-        onForbidden={() => setForbiddenRefused(true)}
+        onServerBlocked={() => {
+          aliasReturnRef.current = null;
+          setServerRefused(true);
+        }}
+        onForbidden={() => {
+          aliasReturnRef.current = null;
+          setForbiddenRefused(true);
+        }}
       />
     </OnboardingFrame>
   );

@@ -13,6 +13,7 @@ import {
   isPersonalAgentServerBlockedError,
   localAgentAliasDialogTitle,
   localAgentHarnessRow,
+  localAgentRowActionAria,
   memberCanConnectPersonalAgent,
   resolveLocalAgentStageView,
 } from "./localAgentStage";
@@ -201,6 +202,10 @@ describe("첫 실행 내 컴퓨터의 에이전트 순수 모델 (#6616)", () =>
     expect(localAgentAliasDialogTitle("Codex")).toEqual({
       key: "onboarding.localAgent.aliasDialogTitle",
       values: { cli: "Codex" },
+    });
+    expect(localAgentRowActionAria("Claude Code", "로그인")).toEqual({
+      key: "onboarding.localAgent.rowActionAria",
+      values: { tool: "Claude Code", action: "로그인" },
     });
   });
 

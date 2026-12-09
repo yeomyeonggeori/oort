@@ -186,6 +186,9 @@ function AliasDialogBody({
         event.preventDefault();
         inputRef.current?.focus();
       }}
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+      }}
     >
       <form
         className="flex min-w-0 flex-col gap-4 p-6"

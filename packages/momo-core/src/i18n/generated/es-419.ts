@@ -2683,6 +2683,20 @@ export const catalog: MessageCatalog = {
       "value": "Tu suscripción se queda en esta computadora. No se envía al servidor."
     }
   ],
+  "onboarding.localAgent.rowActionAria": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "action"
+    }
+  ],
   "onboarding.localAgent.serverBlockedDetail": [
     {
       "type": 0,

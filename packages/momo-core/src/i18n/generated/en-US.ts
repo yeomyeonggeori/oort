@@ -22808,6 +22808,20 @@ export const catalog: MessageCatalog = {
       "value": "Your subscription stays on this computer. It is never sent to the server."
     }
   ],
+  "onboarding.localAgent.rowActionAria": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "action"
+    }
+  ],
   "onboarding.localAgent.serverBlockedDetail": [
     {
       "type": 0,

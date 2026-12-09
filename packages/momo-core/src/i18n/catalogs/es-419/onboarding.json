@@ -11,6 +11,7 @@
   "onboarding.localAgent.actionConnect": "Conectar",
   "onboarding.localAgent.actionInstallGuide": "Guía de instalación",
   "onboarding.localAgent.actionRecheck": "Volver a comprobar",
+  "onboarding.localAgent.rowActionAria": "{tool}: {action}",
   "onboarding.localAgent.emptyHint": "Instala una herramienta y vuelve a buscar.",
   "onboarding.localAgent.privacyNote": "Tu suscripción se queda en esta computadora. No se envía al servidor.",
   "onboarding.localAgent.loginHelp": "Al pulsar Iniciar sesión se abre la ventana de inicio de sesión de la herramienta. La aplicación no lee tokens de sesión.",

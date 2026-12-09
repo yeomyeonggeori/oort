@@ -295,6 +295,7 @@
   "onboarding.localAgent.actionConnect": "Connect",
   "onboarding.localAgent.actionInstallGuide": "Install guide",
   "onboarding.localAgent.actionRecheck": "Check again",
+  "onboarding.localAgent.rowActionAria": "{tool}: {action}",
   "onboarding.localAgent.emptyHint": "Install a tool, then scan again.",
   "onboarding.localAgent.privacyNote": "Your subscription stays on this computer. It is never sent to the server.",
   "onboarding.localAgent.loginHelp": "Clicking Sign in opens the tool’s own sign-in window. This app does not read sign-in tokens.",

@@ -11,6 +11,7 @@
   "onboarding.localAgent.actionConnect": "连接",
   "onboarding.localAgent.actionInstallGuide": "安装指南",
   "onboarding.localAgent.actionRecheck": "重新检查",
+  "onboarding.localAgent.rowActionAria": "{tool} {action}",
   "onboarding.localAgent.emptyHint": "请先安装工具，再重新扫描。",
   "onboarding.localAgent.privacyNote": "订阅仅保留在本机，不会发送到服务器。",
   "onboarding.localAgent.loginHelp": "点击登录后会打开工具自身的登录窗口。应用不会读取登录令牌。",

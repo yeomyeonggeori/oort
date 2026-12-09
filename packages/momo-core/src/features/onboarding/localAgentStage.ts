@@ -187,6 +187,16 @@ export function localAgentAliasDialogTitle(
   };
 }
 
+export function localAgentRowActionAria(
+  tool: string,
+  action: string
+): MessageRef<"onboarding.localAgent.rowActionAria"> {
+  return {
+    key: "onboarding.localAgent.rowActionAria",
+    values: { tool, action },
+  };
+}
+
 export const LOCAL_AGENT_STAGE_KEYS = {
   eyebrow: "onboarding.localAgent.eyebrow",
   reentryEyebrow: "myTools.header.title",

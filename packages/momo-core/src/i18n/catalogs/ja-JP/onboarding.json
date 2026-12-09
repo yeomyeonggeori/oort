@@ -11,6 +11,7 @@
   "onboarding.localAgent.actionConnect": "接続",
   "onboarding.localAgent.actionInstallGuide": "インストールガイド",
   "onboarding.localAgent.actionRecheck": "再確認",
+  "onboarding.localAgent.rowActionAria": "{tool} {action}",
   "onboarding.localAgent.emptyHint": "ツールをインストールしてから再スキャンしてください。",
   "onboarding.localAgent.privacyNote": "サブスクリプションはこのコンピューターに残ります。サーバーには送信しません。",
   "onboarding.localAgent.loginHelp": "ログインを押すとツールのログイン画面が開きます。アプリはログイントークンを読み取りません。",

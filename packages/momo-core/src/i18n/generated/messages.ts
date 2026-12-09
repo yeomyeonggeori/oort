@@ -2839,6 +2839,7 @@ export const messageKeys = [
   "onboarding.localAgent.loginHelp",
   "onboarding.localAgent.offlineNote",
   "onboarding.localAgent.privacyNote",
+  "onboarding.localAgent.rowActionAria",
   "onboarding.localAgent.serverBlockedDetail",
   "onboarding.localAgent.serverBlockedTitle",
   "onboarding.localAgent.skip",
@@ -9050,6 +9051,10 @@ export const argumentSpecs = {
   "onboarding.localAgent.loginHelp": {},
   "onboarding.localAgent.offlineNote": {},
   "onboarding.localAgent.privacyNote": {},
+  "onboarding.localAgent.rowActionAria": {
+    "action": "string",
+    "tool": "string"
+  },
   "onboarding.localAgent.serverBlockedDetail": {},
   "onboarding.localAgent.serverBlockedTitle": {},
   "onboarding.localAgent.skip": {},
@@ -15294,6 +15299,7 @@ export interface MessageArgs {
   "onboarding.localAgent.loginHelp": Record<string, never>;
   "onboarding.localAgent.offlineNote": Record<string, never>;
   "onboarding.localAgent.privacyNote": Record<string, never>;
+  "onboarding.localAgent.rowActionAria": { action: string; tool: string };
   "onboarding.localAgent.serverBlockedDetail": Record<string, never>;
   "onboarding.localAgent.serverBlockedTitle": Record<string, never>;
   "onboarding.localAgent.skip": Record<string, never>;
