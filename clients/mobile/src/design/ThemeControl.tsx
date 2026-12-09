@@ -17,6 +17,7 @@ import {
 } from '@momo/core/design/signal';
 import {contrast} from '@momo/core/design/color';
 import {OutlineButton, Sentence} from './atoms';
+import {BubbleControl} from './BubbleControl';
 import {
   BACKGROUND_FALLBACK_COPY,
   NO_BACKGROUND,
@@ -112,6 +113,7 @@ export function ThemeControl({
       <ThemeGroup />
       <SignalGroup />
       <BackgroundGroup photoPorts={photoPorts} />
+      <BubbleControl />
     </View>
   );
 }

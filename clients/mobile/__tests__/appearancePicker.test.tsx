@@ -288,7 +288,10 @@ describe('직접 입력의 상태 표현 (design-review M-2·M-3·M-4)', () => {
     const card = style('appearance-signal-custom-group-card');
     expect(card.borderRadius).toBe(ds2Radius.card);
     expect(card.borderColor).toBeDefined();
-    const label = () => StyleSheet.flatten(screen.getByText('직접 입력').props.style) ?? {};
+    const label = () =>
+      StyleSheet.flatten(
+        within(screen.getByTestId('appearance-signal-custom')).getByText('직접 입력').props.style,
+      ) ?? {};
     const plain = label();
     type('#3A6BD8');
     const used = label();
