@@ -9,6 +9,7 @@ import { resetWakeCooldowns } from "@/features/agents/wakeCooldownStore";
 import { resetWorkLogs } from "@/features/agents/workLogStore";
 import { clearAllAttachmentTrays } from "@/features/attachments/draftStore";
 import { clearOpenDraftChannel, closeDraftsForSignOut } from "@/features/chat/draftStore";
+import { forgetHeaderReserveHints } from "@/features/chat/headerReserveStore";
 import { resetTyping } from "@/features/chat/typingStore";
 import { forgetDownloadsForSlot } from "@/features/downloads/downloadsStore";
 import { forgetExpressionLocalState } from "@/features/expressions/ExpressionStore";
@@ -93,6 +94,7 @@ function installAccountDataEraser(): void {
       forgetFirstMentionRecords(slot, workspaceId);
       forgetExpressionLocalState(slot, workspaceId, memberId);
       forgetDmClosureCache(slot, workspaceId);
+      forgetHeaderReserveHints(slot, workspaceId);
       forgetReminderWatermark(slot, workspaceId);
       forgetFirstAgentStore(slot, workspaceId);
       forgetPhoneLinkCard(slot, workspaceId);

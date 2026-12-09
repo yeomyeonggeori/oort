@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { channelHeaderControlClass } from "./channelHeaderControl";
 
@@ -67,5 +68,27 @@ describe("channelHeaderControlClass", () => {
     expect(t).toContain("border-transparent");
     expect(t).not.toContain("border-line");
     expect(t).not.toContain("border-line-strong");
+  });
+
+  it("reserves a named three-digit width on wide headers and collapses count buttons to icon size on narrow headers (#6644)", () => {
+    const tokensCss = readFileSync(new URL("../../design/tokens.css", import.meta.url), "utf8");
+    expect(tokensCss).toMatch(/--spacing-header-count:\s*\d+px;/);
+    const start = tokensCss.indexOf("@utility channel-head-count-button {");
+    expect(start).toBeGreaterThan(-1);
+    const end = tokensCss.indexOf("\n}", start);
+    const utility = tokensCss.slice(start, end);
+    expect(utility).toMatch(
+      /@container channel-head \(inline-size >= 29rem\)\s*\{\s*min-inline-size:\s*var\(--spacing-header-count\);\s*\}/
+    );
+    expect(utility).toMatch(
+      /@container channel-head \(inline-size < 29rem\)[\s\S]*inline-size:\s*var\(--spacing-icon-button\);[\s\S]*padding-inline:\s*0;[\s\S]*gap:\s*0;[\s\S]*&\s*\[data-numeric\]\s*\{\s*display:\s*none;\s*\}/
+    );
+    const pinSource = readFileSync(new URL("../timeline/PinListMenu.tsx", import.meta.url), "utf8");
+    const memberSource = readFileSync(
+      new URL("../channels/ChannelContextControls.tsx", import.meta.url),
+      "utf8"
+    );
+    expect(pinSource).toContain("channel-head-count-button");
+    expect(memberSource).toContain("channel-head-count-button");
   });
 });
