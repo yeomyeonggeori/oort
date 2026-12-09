@@ -3942,6 +3942,24 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "workspace.switch.reauthAction": [
+    {
+      "type": 0,
+      "value": "Iniciar sesión de nuevo"
+    }
+  ],
+  "workspace.switch.reauthReplaceBlocked": [
+    {
+      "type": 0,
+      "value": "Ya hay otra cuenta iniciada en este espacio de trabajo. Inicia sesión con la cuenta original."
+    }
+  ],
+  "workspace.switch.reauthSlotsFull": [
+    {
+      "type": 0,
+      "value": "Este dispositivo admite hasta 9 espacios de trabajo con sesión iniciada."
+    }
+  ],
   "workspace.switch.retry": [
     {
       "type": 0,

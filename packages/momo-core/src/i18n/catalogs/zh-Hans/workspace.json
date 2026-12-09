@@ -8,5 +8,8 @@
   "workspace.switch.failedUnreachable": "无法连接到{name}，已返回上一个工作区。请检查网络后重试。",
   "workspace.switch.failedReauth": "{name}需要重新登录，已返回上一个工作区。",
   "workspace.switch.retry": "重试",
+  "workspace.switch.reauthAction": "重新登录",
+  "workspace.switch.reauthReplaceBlocked": "此工作区已使用其他账号登录。请使用原账号重新登录。",
+  "workspace.switch.reauthSlotsFull": "此设备最多只能登录 9 个工作区。",
   "workspace.switch.dismiss": "关闭"
 }

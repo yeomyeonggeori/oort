@@ -3934,6 +3934,24 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "workspace.switch.reauthAction": [
+    {
+      "type": 0,
+      "value": "Se reconnecter"
+    }
+  ],
+  "workspace.switch.reauthReplaceBlocked": [
+    {
+      "type": 0,
+      "value": "Un autre compte est déjà connecté à cet espace de travail. Connectez-vous avec le compte d'origine."
+    }
+  ],
+  "workspace.switch.reauthSlotsFull": [
+    {
+      "type": 0,
+      "value": "Cet appareil peut enregistrer jusqu'à 9 espaces de travail connectés."
+    }
+  ],
   "workspace.switch.retry": [
     {
       "type": 0,

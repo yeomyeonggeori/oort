@@ -85,5 +85,8 @@
   "workspace.switch.failedUnreachable": "{name}에 연결하지 못해 이전 워크스페이스로 돌아왔어요. 네트워크를 확인하고 다시 시도하세요.",
   "workspace.switch.failedReauth": "{name} 계정은 다시 로그인이 필요해요. 이전 워크스페이스로 돌아왔어요.",
   "workspace.switch.retry": "다시 시도",
+  "workspace.switch.reauthAction": "다시 로그인",
+  "workspace.switch.reauthReplaceBlocked": "이 워크스페이스에 다른 계정으로 이미 로그인돼 있어요. 기존 계정으로 다시 로그인하세요.",
+  "workspace.switch.reauthSlotsFull": "이 기기에는 최대 9개의 워크스페이스만 로그인할 수 있어요.",
   "workspace.switch.dismiss": "닫기"
 }

@@ -1142,6 +1142,7 @@ function announceSwitched(fromSlot: number, toSlot: number): void {
 export interface AccountAddedEvent {
   readonly slot: number;
   readonly memberId: string;
+  readonly session: LoginResponse;
 }
 const addedListeners = new Set<(event: AccountAddedEvent) => void>();
 
@@ -1152,8 +1153,8 @@ export function subscribeAccountAdded(listener: (event: AccountAddedEvent) => vo
   };
 }
 
-function announceAdded(slot: number, memberId: string): void {
-  const event: AccountAddedEvent = { slot, memberId };
+function announceAdded(slot: number, memberId: string, session: LoginResponse): void {
+  const event: AccountAddedEvent = { slot, memberId, session };
   for (const listener of addedListeners) {
     try {
       listener(event);
@@ -1730,7 +1731,8 @@ export async function addAccount(credentials: {
   if (!readLedger()) reconcileWith(firstSlotProbe());
   const ledger = readLedger();
   admitAccountOrigin(ledger, absolute);
-  if (freeSlot(ledger) === null) return { kind: "full" };
+  const hasReauthSlot = ledger?.rows.some((row) => !row.removing && row.state === "reauth") ?? false;
+  if (freeSlot(ledger) === null && !hasReauthSlot) return { kind: "full" };
   const response = await authenticate(credentials.email, credentials.password, credentials.workspace, base);
   const origin = originOfBase(absolute);
   // Choose and reserve in one step (I-5): the reserved line is marked
@@ -1802,7 +1804,7 @@ export async function addAccount(credentials: {
   }
   const after = readLedger();
   if (after) writeLedger({ ...after, lastSlot: slot });
-  announceAdded(slot, response.member.id);
+  announceAdded(slot, response.member.id, response);
   return recovers ? { kind: "existing", slot } : { kind: "added", slot };
 }
 

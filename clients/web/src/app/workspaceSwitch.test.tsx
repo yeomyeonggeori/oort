@@ -20,7 +20,9 @@ import type { LoginResponse, Member } from "@momo/core/lib/api";
 
 const mocks = vi.hoisted(() => ({
   restoreImpl: null as (() => Promise<LoginResponse | null>) | null,
+  listChannelsImpl: null as ((workspaceId: string) => Promise<unknown[]>) | null,
   restoreCalls: 0,
+  listChannelsCalls: 0,
   realtimeDisposed: [] as string[],
 }));
 
@@ -33,13 +35,22 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => {
       if (mocks.restoreImpl) return mocks.restoreImpl();
       return Promise.resolve(null);
     },
+    listChannels: (workspaceId: string) => {
+      mocks.listChannelsCalls += 1;
+      if (mocks.listChannelsImpl) return mocks.listChannelsImpl(workspaceId);
+      return Promise.resolve([]);
+    },
     logout: vi.fn(async () => undefined),
   };
 });
 
-vi.mock("@/features/updates/store", () => ({
-  startUpdateWatch: () => () => undefined,
-}));
+vi.mock("@/features/updates/store", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/features/updates/store")>();
+  return {
+    ...actual,
+    startUpdateWatch: () => () => undefined,
+  };
+});
 vi.mock("@/features/updates/localWorkSource", () => ({
   localWorkSource: () => false,
 }));
@@ -97,6 +108,7 @@ vi.mock("@/app/AppShell", async () => {
   const { WorkspaceRail } = await import("@/features/sidebar/WorkspaceRail");
   const { WorkspaceSwitchErrorBanner } = await import("@/app/WorkspaceSwitchingScreen");
   const {
+    beginWorkspaceReauth,
     dismissWorkspaceSwitchError,
     requestWorkspaceSwitch,
     useWorkspaceSwitch,
@@ -161,6 +173,14 @@ vi.mock("@/app/AppShell", async () => {
                   fromSession: session,
                 })
               }
+              onReauth={() =>
+                beginWorkspaceReauth({
+                  targetSlot: switchError.targetSlot,
+                  targetLabel: switchError.targetLabel,
+                  fromSlot: getCurrentSlot(),
+                  fromSession: session,
+                })
+              }
               onDismiss={dismissWorkspaceSwitchError}
             />
           )}
@@ -188,6 +208,7 @@ import {
 } from "@/app/workspaceSwitch";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { AppLocale } from "@/i18n/localeStore";
+import { setServerBase } from "@/lib/serverBase";
 import * as sessionMod from "@/lib/session";
 import { koreanLocale } from "@/testing/koLocale";
 
@@ -250,7 +271,7 @@ beforeAll(async () => {
 async function seedThreeAccounts() {
   localStorage.clear();
   sessionStorage.clear();
-  localStorage.setItem("momo.web.server.v1", SERVER);
+  setServerBase(SERVER);
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -312,7 +333,9 @@ async function mountOnSlot1() {
 beforeEach(async () => {
   vi.useRealTimers();
   mocks.restoreImpl = null;
+  mocks.listChannelsImpl = null;
   mocks.restoreCalls = 0;
+  mocks.listChannelsCalls = 0;
   mocks.realtimeDisposed = [];
   window.location.hash = "#/c/ch-alpha-1";
   resetWorkspaceSwitchForTest();
@@ -374,6 +397,8 @@ describe("Acceptance #4 — 전환 직후 첫 프레임부터 앞 워크스페�
     await act(async () => {
       gate.resolve(SESSION_2);
       await gate.promise;
+      await Promise.resolve();
+      await Promise.resolve();
       await Promise.resolve();
       await Promise.resolve();
     });
@@ -465,13 +490,91 @@ describe("Acceptance #5 — 20초 초과 안내 · 실패 복귀 · 전환 중 �
       await Promise.resolve();
       await Promise.resolve();
       await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
     });
     expect(sessionMod.getCurrentSlot()).toBe(2);
     expect(host!.querySelector('[data-testid="active-app-shell"]')?.getAttribute("data-workspace-id")).toBe(WS2);
     expect(host!.querySelector('[data-testid="workspace-switch-error"]')).toBeNull();
   });
 
-  it("목적지 계정의 로그인이 만료(reauth)돼 실패해도 로그인 화면으로 튕기지 않고 앞 워크스페이스로 돌아온다", async () => {
+  it("⑥(토큰 복원)이 끝난 뒤 ⑦(첫 내용 응답)까지 전환 중이 이어져 전체 20초 초과 시 안내가 서고 끝나면 사라진다", async () => {
+    vi.useFakeTimers();
+    await mountOnSlot1();
+
+    const refreshGate = deferred<LoginResponse | null>();
+    const channelsGate = deferred<unknown[]>();
+    mocks.restoreImpl = () => refreshGate.promise;
+    mocks.listChannelsImpl = () => channelsGate.promise;
+
+    await act(async () => {
+      host!.querySelector<HTMLButtonElement>('[data-workspace-slot="2"]')!.click();
+    });
+    expect(host!.querySelector('[data-testid="workspace-switching"]')).not.toBeNull();
+
+    // 12초 시점에 ⑥(토큰 복원)은 끝나지만 ⑦(채널 목록)은 아직 응답 전이다
+    await act(async () => {
+      vi.advanceTimersByTime(12_000);
+      refreshGate.resolve(SESSION_2);
+      await refreshGate.promise;
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(host!.querySelector('[data-testid="workspace-switching"]')).not.toBeNull();
+    expect(host!.querySelector('[data-testid="active-app-shell"]')).toBeNull();
+    expect(host!.querySelector('[data-testid="workspace-switch-slow-notice"]')).toBeNull();
+    expect(mocks.listChannelsCalls).toBe(1);
+
+    // 합 20초(추가 8초) 도달 시 느림 안내가 선다
+    await act(async () => {
+      vi.advanceTimersByTime(8_000);
+    });
+    const slowBanner = host!.querySelector('[data-testid="workspace-switch-slow-notice"]');
+    expect(slowBanner).not.toBeNull();
+    expect(slowBanner!.textContent).toContain("전환이 평소보다 오래 걸리고 있어요");
+
+    // 24초(추가 4초) 시점에 ⑦이 응답하면 안내와 뼈대가 사라지고 2번 워크스페이스가 열린다
+    await act(async () => {
+      vi.advanceTimersByTime(4_000);
+      channelsGate.resolve([]);
+      await channelsGate.promise;
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(host!.querySelector('[data-testid="workspace-switch-slow-notice"]')).toBeNull();
+    expect(host!.querySelector('[data-testid="workspace-switching"]')).toBeNull();
+    expect(host!.querySelector('[data-testid="active-app-shell"]')?.getAttribute("data-workspace-id")).toBe(WS2);
+  });
+
+  it("⑦(첫 내용 응답)이 실패해도 ⑥이 성공했으므로 새 워크스페이스에 남는다(앞 워크스페이스로 되돌리지 않음)", async () => {
+    await mountOnSlot1();
+    mocks.restoreImpl = async () => SESSION_2;
+    mocks.listChannelsImpl = async () => {
+      throw new Error("channels failed");
+    };
+
+    await act(async () => {
+      host!.querySelector<HTMLButtonElement>('[data-workspace-slot="2"]')!.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(sessionMod.getCurrentSlot()).toBe(2);
+    expect(host!.querySelector('[data-testid="workspace-switching"]')).toBeNull();
+    expect(host!.querySelector('[data-testid="active-app-shell"]')?.getAttribute("data-workspace-id")).toBe(WS2);
+    expect(host!.querySelector('[data-testid="workspace-switch-error"]')).toBeNull();
+  });
+
+  it("목적지 계정의 로그인이 만료(reauth)돼 실패해도 앞 워크스페이스로 돌아오고, 「다시 로그인」으로 복구하면 평상 상태로 열린다", async () => {
+    const { createWebRememberedLogin } = await import("@/features/auth/rememberedLogin");
+    const remembered = createWebRememberedLogin({ defaultEnabled: true });
+    remembered.setEnabled(true);
+    remembered.remember(SERVER, "beta@example.test");
+
     await mountOnSlot1();
     mocks.restoreImpl = async () => {
       // 코어의 401 거절 경로와 동일하게 타깃 칸을 만료 표시 후 정리해 reauth로 남긴다
@@ -491,8 +594,12 @@ describe("Acceptance #5 — 20초 초과 안내 · 실패 복귀 · 전환 중 �
     expect(host!.querySelector('[data-testid="active-app-shell"]')?.getAttribute("data-workspace-id")).toBe(WS1);
     const errorBanner = host!.querySelector('[data-testid="workspace-switch-error"]');
     expect(errorBanner).not.toBeNull();
+    expect(errorBanner!.className).not.toContain("border-danger");
+    expect(errorBanner!.className).not.toContain("text-danger");
+    expect(errorBanner!.className).toContain("border-line");
     expect(errorBanner!.textContent).toContain("베타엔지니어링 계정은 다시 로그인이 필요해요");
     expect(host!.querySelector('[data-testid="workspace-switch-retry"]')).toBeNull();
+    expect(host!.querySelector('[data-testid="workspace-switch-reauth"]')?.textContent).toBe("다시 로그인");
     // 2번 타일은 reauth 상태로 남고, 닫기 버튼으로 배너를 걷을 수 있다
     expect(host!.querySelector('[data-workspace-slot="2"]')?.getAttribute("data-account-state")).toBe("reauth");
 
@@ -506,9 +613,57 @@ describe("Acceptance #5 — 20초 초과 안내 · 실패 복귀 · 전환 중 �
       host!.querySelector<HTMLButtonElement>('[data-workspace-slot="2"]')!.click();
     });
     expect(sessionMod.getCurrentSlot()).toBe(1);
-    expect(host!.querySelector('[data-testid="workspace-switch-error"]')?.textContent).toContain(
-      "베타엔지니어링 계정은 다시 로그인이 필요해요"
-    );
+    const reauthButton = host!.querySelector<HTMLButtonElement>('[data-testid="workspace-switch-reauth"]');
+    expect(reauthButton).not.toBeNull();
+
+    // 「다시 로그인」을 누르면 기존 로그인 화면(ConnectPage)이 서버 주소 · 기억된 이메일 · 워크스페이스 ID만 채워 열린다(비밀번호 비움)
+    await act(async () => {
+      reauthButton!.click();
+    });
+    expect(host!.querySelector('[data-testid="onboarding-sign-in"]')).not.toBeNull();
+    expect(host!.querySelector('[data-testid="connect-server-chip-host"]')?.textContent).toBe("oort.example.test");
+    expect(host!.querySelector('[data-testid="connect-server-change"]')).toBeNull();
+    const emailInput = host!.querySelector<HTMLInputElement>('[data-testid="login-email"]')!;
+    const passwordInput = host!.querySelector<HTMLInputElement>('[data-testid="login-password"]')!;
+    const workspaceInput = host!.querySelector<HTMLInputElement>('[data-testid="login-workspace"]')!;
+    expect(emailInput.value).toBe("beta@example.test");
+    expect(passwordInput.value).toBe("");
+    expect(workspaceInput.value).toBe(WS2);
+
+    // 「뒤로」를 누르면 앞 워크스페이스(1번)가 그대로 유지된다
+    await act(async () => {
+      host!.querySelector<HTMLButtonElement>('[data-testid="onboarding-back"]')!.click();
+    });
+    expect(sessionMod.getCurrentSlot()).toBe(1);
+    expect(host!.querySelector('[data-testid="active-app-shell"]')?.getAttribute("data-workspace-id")).toBe(WS1);
+
+    // 다시 「다시 로그인」으로 들어가 비밀번호를 입력해 로그인하면 2번 타일이 ok로 돌아오고 2번 워크스페이스가 열린다
+    await act(async () => {
+      host!.querySelector<HTMLButtonElement>('[data-workspace-slot="2"]')!.click();
+    });
+    await act(async () => {
+      host!.querySelector<HTMLButtonElement>('[data-testid="workspace-switch-reauth"]')!.click();
+    });
+    const pw = host!.querySelector<HTMLInputElement>('[data-testid="login-password"]')!;
+    const nativeSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      nativeSetter.call(pw, "pw-reauth");
+      pw.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      host!.querySelector<HTMLButtonElement>('[data-testid="login-submit"]')!.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(sessionMod.getCurrentSlot()).toBe(2);
+    expect(host!.querySelector('[data-testid="active-app-shell"]')?.getAttribute("data-workspace-id")).toBe(WS2);
+    const recoveredTile = host!.querySelector<HTMLButtonElement>('[data-workspace-slot="2"]');
+    expect(recoveredTile?.getAttribute("data-account-state")).toBe("ok");
+    expect(recoveredTile?.getAttribute("aria-current")).toBe("true");
+    expect(recoveredTile?.className).not.toContain("border-dashed");
   });
 
   it("전환 중 다른 타일(3번)을 누르면 마지막 선택이 이기고, 3번도 실패하면 최초 출발 칸(1번)으로 돌아온다", async () => {

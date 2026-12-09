@@ -5235,6 +5235,9 @@ export const messageKeys = [
   "workspace.switch.failedUnreachable",
   "workspace.switch.loading",
   "workspace.switch.loadingNamed",
+  "workspace.switch.reauthAction",
+  "workspace.switch.reauthReplaceBlocked",
+  "workspace.switch.reauthSlotsFull",
   "workspace.switch.retry",
   "workspace.switch.returnPrevious",
   "workspace.switch.slow"
@@ -12531,6 +12534,9 @@ export const argumentSpecs = {
   "workspace.switch.loadingNamed": {
     "name": "string"
   },
+  "workspace.switch.reauthAction": {},
+  "workspace.switch.reauthReplaceBlocked": {},
+  "workspace.switch.reauthSlotsFull": {},
   "workspace.switch.retry": {},
   "workspace.switch.returnPrevious": {},
   "workspace.switch.slow": {}
@@ -17772,6 +17778,9 @@ export interface MessageArgs {
   "workspace.switch.failedUnreachable": { name: string };
   "workspace.switch.loading": Record<string, never>;
   "workspace.switch.loadingNamed": { name: string };
+  "workspace.switch.reauthAction": Record<string, never>;
+  "workspace.switch.reauthReplaceBlocked": Record<string, never>;
+  "workspace.switch.reauthSlotsFull": Record<string, never>;
   "workspace.switch.retry": Record<string, never>;
   "workspace.switch.returnPrevious": Record<string, never>;
   "workspace.switch.slow": Record<string, never>;

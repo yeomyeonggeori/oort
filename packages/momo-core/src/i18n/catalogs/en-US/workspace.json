@@ -85,5 +85,8 @@
   "workspace.switch.failedUnreachable": "Couldn't reach {name}, so you were returned to the previous workspace. Check your connection and try again.",
   "workspace.switch.failedReauth": "{name} requires signing in again. You were returned to the previous workspace.",
   "workspace.switch.retry": "Try again",
+  "workspace.switch.reauthAction": "Sign in again",
+  "workspace.switch.reauthReplaceBlocked": "Another account is already signed in to this workspace. Sign in with the original account.",
+  "workspace.switch.reauthSlotsFull": "This device can hold up to 9 signed-in workspaces.",
   "workspace.switch.dismiss": "Dismiss"
 }

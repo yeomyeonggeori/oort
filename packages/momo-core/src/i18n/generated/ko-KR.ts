@@ -39502,6 +39502,24 @@ export const catalog: MessageCatalog = {
       "value": " 워크스페이스로 옮기고 있어요"
     }
   ],
+  "workspace.switch.reauthAction": [
+    {
+      "type": 0,
+      "value": "다시 로그인"
+    }
+  ],
+  "workspace.switch.reauthReplaceBlocked": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스에 다른 계정으로 이미 로그인돼 있어요. 기존 계정으로 다시 로그인하세요."
+    }
+  ],
+  "workspace.switch.reauthSlotsFull": [
+    {
+      "type": 0,
+      "value": "이 기기에는 최대 9개의 워크스페이스만 로그인할 수 있어요."
+    }
+  ],
   "workspace.switch.retry": [
     {
       "type": 0,

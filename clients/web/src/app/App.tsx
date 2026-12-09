@@ -31,6 +31,8 @@ import { RestoringScreen } from "@/app/RestoringScreen";
 import { WorkspaceSwitchingScreen } from "@/app/WorkspaceSwitchingScreen";
 import {
   cancelSlowWorkspaceSwitch,
+  cancelWorkspaceReauth,
+  completeWorkspaceReauth,
   useWorkspaceSwitch,
 } from "@/app/workspaceSwitch";
 import { Skeleton } from "@/features/common/States";
@@ -278,6 +280,22 @@ export function App() {
         targetLabel={workspaceSwitch.targetLabel}
         slow={workspaceSwitch.slow}
         onReturnPrevious={cancelSlowWorkspaceSwitch}
+      />
+    );
+  }
+
+  if (workspaceSwitch.phase === "reauth") {
+    // ADR-0227 D7 · D8: 만료(reauth) 타일의 「다시 로그인」은 기존 로그인 화면(ConnectPage)으로
+    // 연결해 계정 더하기(addAccount) 흐름으로 그 칸을 복구한다. 지금 계정은 성공 전까지 그대로다(I-8).
+    return (
+      <ConnectPage
+        onLoggedIn={signIn}
+        reauth={{
+          serverBase: workspaceSwitch.serverBase,
+          workspaceId: workspaceSwitch.workspaceId,
+          onCancel: cancelWorkspaceReauth,
+          onCompleted: completeWorkspaceReauth,
+        }}
       />
     );
   }

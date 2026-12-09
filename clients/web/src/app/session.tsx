@@ -9,7 +9,10 @@ import {
   useSyncExternalStore,
 } from "react";
 import { BOOT_RESTORE_BUDGET_MS } from "@/app/boot";
+import { currentQueryClient } from "@/app/queryClient";
+import { rowOf } from "@momo/core/lib/accountSet";
 import {
+  listChannels,
   logout,
   restoreSession,
   type LoginResponse,
@@ -19,12 +22,14 @@ import {
 import {
   clearSession,
   ensureSlotStoreReady,
+  getAccountLedger,
   getAuthExpired,
   getCurrentSlot,
   hasPersistedSession,
   replacePersistedMember,
   subscribeSession,
 } from "@/lib/session";
+import { channelsQueryKey } from "@/features/workspace/useWorkspace";
 import {
   clearRevertSession,
   completeWorkspaceSwitch,
@@ -152,7 +157,8 @@ export function useRestoredSession(): SessionLifecycle {
   const signIns = useRef(0);
 
   // 워크스페이스 전환 중(ADR-0227 D4 · #6657): 부팅 2.5초 예산 대신 새 칸의 접근 토큰
-  // 복원을 기다린다. 성공하면 새 워크스페이스를 열고, 실패하면 앞 워크스페이스로 되돌린다.
+  // 복원(⑥)과 첫 내용(⑦ 레일 아래 채널 목록) 응답까지 기다린다. ⑥이 실패하면 앞 워크스페이스로
+  // 되돌리고, ⑦이 실패하면 새 워크스페이스에 남아 기존 연결 · 불러오기 실패 표시를 쓴다.
   const switchRequestId =
     switchState.phase === "switching" ? switchState.requestId : null;
   const switchTargetSlot =
@@ -165,26 +171,47 @@ export function useRestoredSession(): SessionLifecycle {
     setSession(null);
     setStatus("restoring");
     void (async () => {
+      let restored: LoginResponse | null = null;
       try {
         await ensureSlotStoreReady(switchTargetSlot);
         if (cancelled || !isCurrentSwitchRequest(switchRequestId)) return;
-        const restored = await restoreSession();
+        restored = await restoreSession();
         if (cancelled || !isCurrentSwitchRequest(switchRequestId)) return;
-        if (restored) {
-          openDraftsForSignIn(restored.member.id, switchTargetSlot);
-          clearSessionNotices();
-          clearApprovalAvatarPreviews();
-          completeWorkspaceSwitch(switchRequestId);
-          setSession(restored);
-          setStatus("signed-in");
-        } else {
+        if (!restored) {
           failWorkspaceSwitch(switchRequestId);
+          return;
         }
       } catch {
         if (!cancelled && isCurrentSwitchRequest(switchRequestId)) {
           failWorkspaceSwitch(switchRequestId);
         }
+        return;
       }
+
+      try {
+        await currentQueryClient().fetchQuery({
+          queryKey: channelsQueryKey(restored.member.workspaceId),
+          queryFn: () => listChannels(restored!.member.workspaceId),
+          retry: false,
+        });
+      } catch {
+        if (cancelled || !isCurrentSwitchRequest(switchRequestId)) return;
+        if (
+          getAuthExpired() ||
+          rowOf(getAccountLedger(), switchTargetSlot)?.state === "reauth"
+        ) {
+          failWorkspaceSwitch(switchRequestId, "reauth");
+          return;
+        }
+      }
+      if (cancelled || !isCurrentSwitchRequest(switchRequestId)) return;
+
+      openDraftsForSignIn(restored.member.id, switchTargetSlot);
+      clearSessionNotices();
+      clearApprovalAvatarPreviews();
+      completeWorkspaceSwitch(switchRequestId);
+      setSession(restored);
+      setStatus("signed-in");
     })();
     return () => {
       cancelled = true;

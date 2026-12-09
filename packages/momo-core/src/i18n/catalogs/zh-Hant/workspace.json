@@ -8,5 +8,8 @@
   "workspace.switch.failedUnreachable": "無法連線至{name}，已返回上一個工作區。請檢查網路後重試。",
   "workspace.switch.failedReauth": "{name}需要重新登入，已返回上一個工作區。",
   "workspace.switch.retry": "重試",
+  "workspace.switch.reauthAction": "重新登入",
+  "workspace.switch.reauthReplaceBlocked": "此工作區已使用其他帳號登入。請使用原帳號重新登入。",
+  "workspace.switch.reauthSlotsFull": "此裝置最多只能登入 9 個工作區。",
   "workspace.switch.dismiss": "關閉"
 }

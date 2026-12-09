@@ -3833,6 +3833,24 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "workspace.switch.reauthAction": [
+    {
+      "type": 0,
+      "value": "重新登录"
+    }
+  ],
+  "workspace.switch.reauthReplaceBlocked": [
+    {
+      "type": 0,
+      "value": "此工作区已使用其他账号登录。请使用原账号重新登录。"
+    }
+  ],
+  "workspace.switch.reauthSlotsFull": [
+    {
+      "type": 0,
+      "value": "此设备最多只能登录 9 个工作区。"
+    }
+  ],
   "workspace.switch.retry": [
     {
       "type": 0,

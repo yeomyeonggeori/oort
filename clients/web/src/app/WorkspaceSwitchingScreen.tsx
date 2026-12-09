@@ -119,16 +119,19 @@ export function WorkspaceSwitchingScreen({
 }
 
 /**
- * 전환 실패 뒤 앞 워크스페이스로 돌아왔을 때 본문 판 맨 위에 세우는 인라인 오류 배너
+ * 전환 실패 뒤 앞 워크스페이스로 돌아왔을 때 본문 판 맨 위에 세우는 인라인 안내 배너
  * (Acceptance #5 · ADR-0227 D4: 토스트 금지, 무엇이 일어났는지 + 다음 행동).
+ * 되돌아온 상태이므로 위험 색 대신 중립 · 주의 톤의 기존 토큰을 쓴다.
  */
 export function WorkspaceSwitchErrorBanner({
   error,
   onRetry,
+  onReauth,
   onDismiss,
 }: {
   error: WorkspaceSwitchError;
   onRetry: () => void;
+  onReauth?: () => void;
   onDismiss: () => void;
 }) {
   const formatMessage = useFormatMessage();
@@ -143,10 +146,10 @@ export function WorkspaceSwitchErrorBanner({
     <div
       role="alert"
       data-testid="workspace-switch-error"
-      className="flex items-start justify-between gap-3 border-b border-danger px-4 py-2 text-body text-danger break-keep"
+      className="flex items-start justify-between gap-3 border-b border-line bg-surface-hover px-4 py-2 text-body text-ink break-keep"
     >
       <div className="flex min-w-0 flex-1 items-start gap-2">
-        <AlertCircle className="mt-px size-4 shrink-0" aria-hidden="true" />
+        <AlertCircle className="mt-px size-4 shrink-0 text-warn" aria-hidden="true" />
         <span className="min-w-0 break-words">{message}</span>
       </div>
       <div className="flex shrink-0 items-center gap-2">
@@ -155,10 +158,23 @@ export function WorkspaceSwitchErrorBanner({
             type="button"
             variant="secondary"
             size="sm"
+            className="band-surface bg-surface shadow-sm"
             data-testid="workspace-switch-retry"
             onClick={onRetry}
           >
             {formatMessage("workspace.switch.retry")}
+          </Button>
+        )}
+        {error.reason === "reauth" && onReauth && (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="band-surface bg-surface shadow-sm"
+            data-testid="workspace-switch-reauth"
+            onClick={onReauth}
+          >
+            {formatMessage("workspace.switch.reauthAction")}
           </Button>
         )}
         <Button

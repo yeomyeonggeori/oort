@@ -42955,6 +42955,24 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "workspace.switch.reauthAction": [
+    {
+      "type": 0,
+      "value": "Sign in again"
+    }
+  ],
+  "workspace.switch.reauthReplaceBlocked": [
+    {
+      "type": 0,
+      "value": "Another account is already signed in to this workspace. Sign in with the original account."
+    }
+  ],
+  "workspace.switch.reauthSlotsFull": [
+    {
+      "type": 0,
+      "value": "This device can hold up to 9 signed-in workspaces."
+    }
+  ],
   "workspace.switch.retry": [
     {
       "type": 0,

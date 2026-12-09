@@ -8,5 +8,8 @@
   "workspace.switch.failedUnreachable": "{name}に接続できなかったため、前のワークスペースに戻りました。接続を確認してもう一度お試しください。",
   "workspace.switch.failedReauth": "{name}は再ログインが必要なため、前のワークスペースに戻りました。",
   "workspace.switch.retry": "もう一度試す",
+  "workspace.switch.reauthAction": "再ログイン",
+  "workspace.switch.reauthReplaceBlocked": "このワークスペースには別のアカウントでログインしています。元のアカウントで再ログインしてください。",
+  "workspace.switch.reauthSlotsFull": "この端末では最大9つのワークスペースまでログインできます。",
   "workspace.switch.dismiss": "閉じる"
 }

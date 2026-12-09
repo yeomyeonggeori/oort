@@ -35,6 +35,7 @@ import {
   requiresServerUrl,
   setServerBase,
 } from "@/lib/serverBase";
+import { addAccount, type AddAccountResult } from "@/lib/session";
 import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
 import { LanguageChip } from "@/i18n/LanguageChip";
@@ -128,16 +129,29 @@ function pageHost(): string {
   return typeof window === "undefined" ? "" : window.location.host;
 }
 
+export interface ConnectPageReauth {
+  readonly serverBase: string;
+  readonly workspaceId: string;
+  readonly onCancel: () => void;
+  readonly onCompleted: (
+    result: Extract<AddAccountResult, { kind: "added" | "existing" }>
+  ) => void;
+}
+
 export function ConnectPage({
   onLoggedIn,
+  reauth,
 }: {
   onLoggedIn: (session: LoginResponse) => void;
+  reauth?: ConnectPageReauth;
 }) {
   const formatMessage = useFormatMessage();
   const requiresServer = requiresServerUrl();
   const reducedMotion = usePrefersReducedMotion();
   const initialStep = useRef<OnboardingStep | null>(null);
-  if (initialStep.current === null) initialStep.current = readInitialStep();
+  if (initialStep.current === null) {
+    initialStep.current = reauth ? "sign-in" : readInitialStep();
+  }
   const [step, setStep] = useState<OnboardingStep>(initialStep.current);
   const [direction, setDirection] =
     useState<OnboardingTransitionDirection>("forward");
@@ -146,7 +160,7 @@ export function ConnectPage({
 
   // 이 화면이 향하는 서버. "" = 이 페이지를 낸 서버(웹 같은 출처).
   const [serverUrl, setServerUrl] = useState(
-    () => getServerBase() ?? API_BASE_DEFAULT
+    () => reauth?.serverBase ?? getServerBase() ?? API_BASE_DEFAULT
   );
   const [entry, setEntry] = useState("");
   const [entryError, setEntryError] = useState<FailureMessage | null>(null);
@@ -157,15 +171,20 @@ export function ConnectPage({
   const [rememberOn, setRememberOn] = useState(() => remembered.isEnabled());
   const initialEmail = useRef<string | null>(null);
   if (initialEmail.current === null) {
-    initialEmail.current =
-      DEV_EMAIL !== "" ? DEV_EMAIL : (remembered.recall(absoluteApiBase()) ?? "");
+    initialEmail.current = reauth
+      ? (remembered.recall(reauth.serverBase) ?? "")
+      : DEV_EMAIL !== ""
+        ? DEV_EMAIL
+        : (remembered.recall(absoluteApiBase()) ?? "");
   }
   // 사람이 이 칸에 글자를 친 적이 있는가. 있으면 서버를 바꿔도 그 글자가 이긴다.
   const emailTyped = useRef(false);
   const [email, setEmail] = useState(initialEmail.current);
-  const [password, setPassword] = useState(DEV_PASSWORD);
-  const [workspace, setWorkspace] = useState(CONFIGURED_WORKSPACE);
-  const [workspaceOpen, setWorkspaceOpen] = useState(CONFIGURED_WORKSPACE !== "");
+  const [password, setPassword] = useState(() => (reauth ? "" : DEV_PASSWORD));
+  const [workspace, setWorkspace] = useState(() => reauth?.workspaceId ?? CONFIGURED_WORKSPACE);
+  const [workspaceOpen, setWorkspaceOpen] = useState(
+    () => Boolean(reauth) || CONFIGURED_WORKSPACE !== ""
+  );
   const [inviteCode, setInviteCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<ConnectFailure | null>(null);
@@ -315,7 +334,7 @@ export function ConnectPage({
   // 링크가 오면 다시 적용한다. 링크는 D0을 건너뛴다(ADR-0193 D7). 마운트 때의 링크는 첫 그림 전에 적용한다(#5785):
   // 로그인 화면은 처음부터 그 서버·걸음·초점으로 서고, 그 뒤로는 사람(또는 새 링크)만 그것을 바꾼다.
   useLayoutEffect(() => {
-    if (!prefill) return;
+    if (reauth || !prefill) return;
     if (prefill.inviteCode !== "") {
       const base = prefill.serverUrl || getServerBase() || "";
       if (base === "" && requiresServer) {
@@ -433,6 +452,33 @@ export function ConnectPage({
     submitLockRef.current = true;
     setBusy(true);
     try {
+      if (reauth) {
+        const result = await addAccount({
+          email,
+          password,
+          workspace,
+          server: reauth.serverBase,
+        });
+        if (result.kind === "added" || result.kind === "existing") {
+          remembered.remember(reauth.serverBase, email);
+          reauth.onCompleted(result);
+          return;
+        }
+        if (!mountedRef.current) return;
+        setPassword("");
+        setFailure({
+          message: {
+            key:
+              result.kind === "replace-needs-confirmation"
+                ? "workspace.switch.reauthReplaceBlocked"
+                : "workspace.switch.reauthSlotsFull",
+          },
+          suggestSignIn: false,
+          retryable: false,
+        });
+        focusLater("password");
+        return;
+      }
       const session = await login(email, password, workspace);
       // 화면이 이미 내려갔다면(뒤로·다른 링크) 늦은 응답은 상태를 건드리지 않는다.
       if (!mountedRef.current) return;
@@ -590,7 +636,7 @@ export function ConnectPage({
   const notices = (
     <>
       <UpdateNotice />
-      {TEST_PREFILL_ACTIVE && (
+      {!reauth && TEST_PREFILL_ACTIVE && (
         <InlineBanner
           tone="neutral"
           icon={<FlaskConical className="size-4" aria-hidden />}
@@ -642,7 +688,11 @@ export function ConnectPage({
     <OnboardingColumn testId="onboarding-sign-in">
       <div data-onboarding-screen="sign-in" className="contents">
         <KomettoGuide as="h1" expression={guide.expression} line={guide.line} detail={guide.detail} />
-        <ServerChip base={chipBase} onChange={() => backToWelcome()} changeDisabled={busy} />
+        <ServerChip
+          base={chipBase}
+          onChange={reauth ? undefined : () => backToWelcome()}
+          changeDisabled={busy}
+        />
         {notices}
         <form onSubmit={onSignInSubmit} className="flex flex-col gap-4" noValidate>
           <OnboardingFieldBlock
@@ -991,7 +1041,11 @@ export function ConnectPage({
               disabled={busy || profileBusy}
               onPointerDown={(event) => event.stopPropagation()}
               onClick={() =>
-                recoveryOpen ? closeRecovery() : backToWelcome({ keepInvite: true })
+                recoveryOpen
+                  ? closeRecovery()
+                  : reauth
+                    ? reauth.onCancel()
+                    : backToWelcome({ keepInvite: true })
               }
             >
               <ArrowLeft aria-hidden="true" />

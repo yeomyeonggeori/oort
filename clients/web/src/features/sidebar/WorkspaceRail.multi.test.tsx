@@ -272,6 +272,14 @@ describe("Acceptance #3 — 타일 아홉 개 · 화살표/Enter 이동 · aria-
     fireEvent.keyDown(tile(9), { key: "Enter" });
     expect(onSelectSlot).toHaveBeenCalledTimes(1);
     expect(onSelectSlot).toHaveBeenCalledWith(9, "운영본부", true);
+
+    // 비포인터 활성화(Space 등 detail === 0인 click)도 키보드 활성화로 본다
+    fireEvent.click(tile(9), { detail: 0 });
+    expect(onSelectSlot).toHaveBeenLastCalledWith(9, "운영본부", true);
+
+    // 포인터 클릭(detail >= 1)은 viaKeyboard === false
+    fireEvent.click(tile(9), { detail: 1 });
+    expect(onSelectSlot).toHaveBeenLastCalledWith(9, "운영본부", false);
   });
 
   it("목록 DOM 바깥(포털)에서 올라온 화살표 키는 레일 초점을 빼앗지 않는다", () => {

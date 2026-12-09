@@ -5,6 +5,7 @@ import { currentQueryClient } from "@/app/queryClient";
 import {
   getAccountLedger,
   getCurrentSlot,
+  subscribeAccountAdded,
   subscribeAccountErased,
   switchAccount,
 } from "@/lib/session";
@@ -49,6 +50,17 @@ export type WorkspaceSwitchState =
       readonly targetSlot: number;
       readonly targetLabel: string;
       readonly slow: boolean;
+      readonly error: null;
+      readonly revertSeq: number;
+    }
+  | {
+      readonly phase: "reauth";
+      readonly fromSlot: number;
+      readonly fromSession: LoginResponse;
+      readonly targetSlot: number;
+      readonly targetLabel: string;
+      readonly serverBase: string;
+      readonly workspaceId: string;
       readonly error: null;
       readonly revertSeq: number;
     };
@@ -308,9 +320,71 @@ export function failWorkspaceSwitch(
 export function cancelSlowWorkspaceSwitch(): void {
   if (state.phase !== "switching") return;
   const { fromSlot, fromSession } = state;
+  void currentQueryClient().cancelQueries();
   nextRequestId += 1;
   pendingFocusSlot = null;
   revertToOrigin(fromSlot, fromSession, null);
+}
+
+/**
+ * 만료(reauth) 안내 배너에서 「다시 로그인」을 눌러 기존 로그인 화면(계정 더하기 흐름)을 연다.
+ * 지금 계정의 토큰 · 주소 · 캐시는 로그인 성공 전까지 건드리지 않는다(ADR-0227 I-8 · D7).
+ */
+export function beginWorkspaceReauth(input: {
+  readonly targetSlot: number;
+  readonly targetLabel: string;
+  readonly fromSlot?: number;
+  readonly fromSession: LoginResponse;
+}): boolean {
+  const row = rowOf(getAccountLedger(), input.targetSlot);
+  if (!row || row.removing) return false;
+  clearSlowTimer();
+  const fromSlot = input.fromSlot ?? getCurrentSlot();
+  state = {
+    phase: "reauth",
+    fromSlot,
+    fromSession: input.fromSession,
+    targetSlot: input.targetSlot,
+    targetLabel: input.targetLabel,
+    serverBase: row.base ?? row.origin,
+    workspaceId: row.workspaceId,
+    error: null,
+    revertSeq,
+  };
+  notify();
+  return true;
+}
+
+/** 재로그인 화면에서 「뒤로」를 눌러 앞 워크스페이스로 돌아온다. */
+export function cancelWorkspaceReauth(): void {
+  if (state.phase !== "reauth") return;
+  const { fromSlot, fromSession } = state;
+  if (getCurrentSlot() !== fromSlot) {
+    revertToOrigin(fromSlot, fromSession, null);
+    return;
+  }
+  state = { phase: "idle", error: null, revertSeq };
+  notify();
+}
+
+/**
+ * `addAccount`가 이미 정상(`ok`)인 칸으로 바로 전환한 경우(예: 만료 타일 대신 기존 칸 계정으로
+ * 로그인)에 재로그인 화면을 닫고 전환을 마무리한다.
+ */
+export function completeWorkspaceReauth(result: {
+  readonly kind: "added" | "existing";
+  readonly slot: number;
+}): void {
+  if (state.phase !== "reauth") return;
+  const { fromSlot, fromSession } = state;
+  if (result.slot === fromSlot) {
+    revertToOrigin(fromSlot, fromSession, null);
+    return;
+  }
+  pendingRevert = null;
+  resetWorkspaceScopedHash();
+  state = { phase: "idle", error: null, revertSeq };
+  notify();
 }
 
 /** 전환 실패 배너를 닫는다. */
@@ -320,11 +394,22 @@ export function dismissWorkspaceSwitchError(): void {
   notify();
 }
 
+// 재로그인(addAccount)으로 새 토큰이 채택되면 리마운트된 App이 추가 회전 없이 바로 열린다.
+subscribeAccountAdded(({ slot, session }) => {
+  if (state.phase !== "reauth") return;
+  clearSlowTimer();
+  pendingRevert = { slot, session };
+  revertSeq += 1;
+  resetWorkspaceScopedHash();
+  state = { phase: "idle", error: null, revertSeq };
+  notify();
+});
+
 // 지워진 칸의 복귀 세션은 즉시 버린다(ADR-0227 I-5).
 subscribeAccountErased(({ slot }) => {
   if (pendingRevert?.slot === slot) pendingRevert = null;
   if (pendingFocusSlot === slot) pendingFocusSlot = null;
-  if (state.phase === "switching" && state.fromSlot === slot) {
+  if ((state.phase === "switching" || state.phase === "reauth") && state.fromSlot === slot) {
     clearSlowTimer();
     nextRequestId += 1;
     state = { phase: "idle", error: null, revertSeq };

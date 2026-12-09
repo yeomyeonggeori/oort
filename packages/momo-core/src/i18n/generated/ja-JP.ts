@@ -3797,6 +3797,24 @@ export const catalog: MessageCatalog = {
       "value": "に切り替え中"
     }
   ],
+  "workspace.switch.reauthAction": [
+    {
+      "type": 0,
+      "value": "再ログイン"
+    }
+  ],
+  "workspace.switch.reauthReplaceBlocked": [
+    {
+      "type": 0,
+      "value": "このワークスペースには別のアカウントでログインしています。元のアカウントで再ログインしてください。"
+    }
+  ],
+  "workspace.switch.reauthSlotsFull": [
+    {
+      "type": 0,
+      "value": "この端末では最大9つのワークスペースまでログインできます。"
+    }
+  ],
   "workspace.switch.retry": [
     {
       "type": 0,

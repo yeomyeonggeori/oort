@@ -124,6 +124,10 @@ async function openSeededApp(
     colorScheme: "light" | "dark";
     reducedMotion?: "reduce" | "no-preference";
     holdSlot2Refresh?: Promise<void>;
+    delaySlot2RefreshMs?: number;
+    delaySlot2ChannelsMs?: number;
+    reauthSlots?: number[];
+    rememberedEmail?: string;
   }
 ): Promise<{ context: BrowserContext; page: Page }> {
   const context = await rig.browser.newContext({
@@ -135,16 +139,41 @@ async function openSeededApp(
   });
 
   const seeds = ACCOUNT_SEEDS.slice(0, options.count);
+  const reauthSet = new Set(options.reauthSlots ?? []);
+  const waitMs = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
   await context.route("**/v1/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const path = url.pathname;
+    if (path === "/v1/auth/login") {
+      const body = (request.postDataJSON() as { workspace?: string } | null) ?? {};
+      const targetWorkspace = (body.workspace ?? "").toLowerCase();
+      const seed =
+        seeds.find(
+          (s) => s.workspaceId.toLowerCase() === targetWorkspace || s.slug.toLowerCase() === targetWorkspace
+        ) ?? seeds[0]!;
+      return json(route, {
+        accessToken: `at-${seed.slot}`,
+        refreshToken: `rt-${seed.slot}`,
+        realtimeWebSocketUrl: "ws://fixture.invalid/connection/websocket",
+        member: {
+          id: seed.memberId,
+          workspaceId: seed.workspaceId,
+          kind: "human",
+          displayName: seed.displayName,
+          handle: seed.handle,
+        },
+      });
+    }
     if (path === "/v1/auth/refresh") {
       const body = (request.postDataJSON() as { refreshToken?: string; refresh_token?: string } | null) ?? {};
       const token = body.refreshToken ?? body.refresh_token ?? "";
       const seed = seeds.find((s) => token === `rt-${s.slot}`) ?? seeds[0]!;
       if (seed.slot === 2 && options.holdSlot2Refresh) {
         await options.holdSlot2Refresh;
+      }
+      if (seed.slot === 2 && options.delaySlot2RefreshMs) {
+        await waitMs(options.delaySlot2RefreshMs);
       }
       return json(route, { accessToken: `at-${seed.slot}`, refreshToken: `rt-${seed.slot}` });
     }
@@ -176,6 +205,9 @@ async function openSeededApp(
         });
       }
       if (path === `/v1/workspaces/${seed.workspaceId}/channels`) {
+        if (seed.slot === 2 && options.delaySlot2ChannelsMs) {
+          await waitMs(options.delaySlot2ChannelsMs);
+        }
         return json(route, {
           channels: [{ id: seed.channelId, workspaceId: seed.workspaceId, kind: "public", name: "general", muted: false }],
         });
@@ -238,11 +270,30 @@ async function openSeededApp(
   page.setDefaultTimeout(60_000);
   await page.addInitScript({ content: FAKE_SOCKET });
   await page.addInitScript(
-    ({ server, list, scheme }: { server: string; list: typeof ACCOUNT_SEEDS; scheme: string }) => {
+    ({
+      server,
+      list,
+      scheme,
+      reauthSlots,
+      rememberedEmail,
+    }: {
+      server: string;
+      list: typeof ACCOUNT_SEEDS;
+      scheme: string;
+      reauthSlots: number[];
+      rememberedEmail?: string;
+    }) => {
       try {
         if (sessionStorage.getItem("fixture.seeded")) return;
         localStorage.setItem("momo.web.server.v1", server);
         localStorage.setItem("momo.theme.v1", scheme);
+        if (rememberedEmail) {
+          localStorage.setItem(
+            "momo.web.login.remembered.v1",
+            JSON.stringify({ v: 1, enabled: true, entries: [[server, rememberedEmail]] })
+          );
+        }
+        const reauth = new Set(reauthSlots);
         const rows = list.map((item) => ({
           slot: item.slot,
           generation: `gen-${item.slot}`,
@@ -252,13 +303,14 @@ async function openSeededApp(
           memberId: item.memberId,
           workspaceName: item.wsName,
           addedAtMs: 1_760_000_000_000 + item.slot,
-          state: "ok",
+          state: reauth.has(item.slot) ? "reauth" : "ok",
         }));
         localStorage.setItem(
           "momo.accounts.ledger.v1",
           JSON.stringify({ version: 1, rows, lastSlot: 1 })
         );
         for (const item of list) {
+          if (reauth.has(item.slot)) continue;
           const key = item.slot === 1 ? "momo.web.session.v1" : `momo.web.session.v1.slot${item.slot}`;
           localStorage.setItem(
             key,
@@ -281,7 +333,13 @@ async function openSeededApp(
         /* ignore */
       }
     },
-    { server: origin, list: seeds, scheme: options.colorScheme }
+    {
+      server: origin,
+      list: seeds,
+      scheme: options.colorScheme,
+      reauthSlots: [...reauthSet],
+      rememberedEmail: options.rememberedEmail,
+    }
   );
 
   const pageErrors: string[] = [];
@@ -534,6 +592,146 @@ describe("실제 브라우저 — 시안 5 K1 레일 다중 타일 · 계산값 
         expect(afterText, `${rig.engine}: 전환 완료 뒤 앞 초안 0건`).not.toContain(draftText);
       } finally {
         releaseSlot2();
+        await context.close();
+      }
+    }
+  }, 240_000);
+
+  it("화살표 · Space로 전환해도 완료 뒤 초점이 새 현재 타일에 돌아온다", async () => {
+    if (rigs.length === 0) return;
+    for (const rig of rigs) {
+      const { context, page } = await openSeededApp(rig, {
+        count: 2,
+        viewport: { width: 1280, height: 800 },
+        colorScheme: "light",
+      });
+      try {
+        await page.locator('[data-testid="timeline-message"]').first().waitFor({ state: "visible", timeout: 30_000 });
+        const tile1 = page.locator('[data-workspace-slot="1"]');
+        await tile1.focus();
+        await page.keyboard.press("ArrowDown");
+        await expect
+          .poll(
+            () => page.evaluate(() => document.activeElement?.getAttribute("data-workspace-slot") ?? null),
+            { timeout: 10_000, message: `${rig.engine}: Space 전 2번 타일 초점` }
+          )
+          .toBe("2");
+        await page.keyboard.press("Space");
+        await page.locator('[data-testid="timeline-message"]', { hasText: ACCOUNT_SEEDS[1]!.message }).waitFor({
+          state: "visible",
+          timeout: 30_000,
+        });
+        await expect
+          .poll(
+            () => page.evaluate(() => document.activeElement?.getAttribute("data-workspace-slot") ?? null),
+            { timeout: 15_000, message: `${rig.engine}: Space 전환 뒤 2번 타일 초점 복귀` }
+          )
+          .toBe("2");
+      } finally {
+        await context.close();
+      }
+    }
+  }, 240_000);
+
+  it("실제 지연(토큰 12초 + 첫 내용 12초 = 24초)에서 20초 지점에 안내가 서고 전환이 끝나면 사라진다", async () => {
+    if (rigs.length === 0) return;
+    for (const rig of rigs) {
+      const { context, page } = await openSeededApp(rig, {
+        count: 2,
+        viewport: { width: 1280, height: 800 },
+        colorScheme: "light",
+        delaySlot2RefreshMs: 12_000,
+        delaySlot2ChannelsMs: 12_000,
+      });
+      try {
+        await page.locator('[data-testid="timeline-message"]').first().waitFor({ state: "visible", timeout: 30_000 });
+        const startedAt = Date.now();
+        await page.locator('[data-workspace-slot="2"]').click();
+
+        await page.getByTestId("workspace-switching").waitFor({ state: "visible", timeout: 15_000 });
+        expect(
+          await page.getByTestId("workspace-switch-slow-notice").count(),
+          `${rig.engine}: 전환 직후 20초 안내 미표시`
+        ).toBe(0);
+
+        // ⑥(12초) 완료 뒤 ⑦(12초) 진행 중 합 20초 지점에 느림 안내가 선다
+        await page.getByTestId("workspace-switch-slow-notice").waitFor({ state: "visible", timeout: 30_000 });
+        const elapsedAtNotice = Date.now() - startedAt;
+        expect(elapsedAtNotice, `${rig.engine}: 20초 안내 출현 시각`).toBeGreaterThanOrEqual(18_500);
+        const noticeText = await page.getByTestId("workspace-switch-slow-notice").textContent();
+        expect(noticeText, `${rig.engine}: 20초 안내 문장`).toContain("전환이 평소보다 오래 걸리고 있어요");
+
+        // ⑦(채널 목록) 응답이 끝나면 느림 안내와 뼈대가 사라지고 2번 워크스페이스가 열린다
+        await page.getByTestId("workspace-switch-slow-notice").waitFor({ state: "detached", timeout: 30_000 });
+        await page.locator('[data-testid="timeline-message"]', { hasText: ACCOUNT_SEEDS[1]!.message }).waitFor({
+          state: "visible",
+          timeout: 30_000,
+        });
+        await expect
+          .poll(
+            () =>
+              page.evaluate(
+                () =>
+                  document
+                    .querySelector('[data-testid="workspace-current"]')
+                    ?.getAttribute("data-workspace-slot") ?? null
+              ),
+            { timeout: 15_000, message: `${rig.engine}: 느린 전환 완료 뒤 2번 타일` }
+          )
+          .toBe("2");
+      } finally {
+        await context.close();
+      }
+    }
+  }, 300_000);
+
+  it("세션이 끝난 타일을 누르면 「다시 로그인」 단추로 기존 로그인 화면을 열어 복구하고 평상 타일로 연다", async () => {
+    if (rigs.length === 0) return;
+    for (const rig of rigs) {
+      const { context, page } = await openSeededApp(rig, {
+        count: 2,
+        viewport: { width: 1280, height: 800 },
+        colorScheme: "light",
+        reauthSlots: [2],
+        rememberedEmail: "member2@example.test",
+      });
+      try {
+        await page.locator('[data-testid="timeline-message"]').first().waitFor({ state: "visible", timeout: 30_000 });
+        const tile2 = page.locator('[data-workspace-slot="2"]');
+        expect(await tile2.getAttribute("data-account-state")).toBe("reauth");
+        await tile2.click();
+
+        const banner = page.getByTestId("workspace-switch-error");
+        await banner.waitFor({ state: "visible", timeout: 15_000 });
+        const reauthBtn = page.getByTestId("workspace-switch-reauth");
+        await reauthBtn.waitFor({ state: "visible", timeout: 15_000 });
+        await reauthBtn.click();
+
+        await page.getByTestId("onboarding-sign-in").waitFor({ state: "visible", timeout: 15_000 });
+        expect(await page.getByTestId("login-email").inputValue()).toBe("member2@example.test");
+        expect(await page.getByTestId("login-password").inputValue()).toBe("");
+        expect(await page.getByTestId("login-workspace").inputValue()).toBe(ACCOUNT_SEEDS[1]!.workspaceId);
+
+        await page.getByTestId("login-password").fill("fixture-password");
+        await page.getByTestId("login-submit").click();
+
+        await page.locator('[data-testid="timeline-message"]', { hasText: ACCOUNT_SEEDS[1]!.message }).waitFor({
+          state: "visible",
+          timeout: 30_000,
+        });
+        await expect
+          .poll(
+            () =>
+              page.evaluate(() => {
+                const el = document.querySelector('[data-workspace-slot="2"]');
+                return el
+                  ? { state: el.getAttribute("data-account-state"), current: el.getAttribute("aria-current") }
+                  : null;
+              }),
+            { timeout: 15_000, message: `${rig.engine}: 재로그인 완료 뒤 2번 타일 평상 상태` }
+          )
+          .toEqual({ state: "ok", current: "true" });
+      } finally {
         await context.close();
       }
     }

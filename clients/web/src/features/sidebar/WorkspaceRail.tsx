@@ -115,7 +115,7 @@ export function WorkspaceRail({
     setFocusedSlot(activeTileSlot);
   }, [activeTileSlot]);
 
-  // 키보드 Enter로 전환이 끝난 뒤 새로 열린 워크스페이스의 현재 타일에 초점을 돌려준다.
+  // 키보드(Enter · Space 등 비포인터 활성화)로 전환이 끝난 뒤 새로 열린 워크스페이스의 현재 타일에 초점을 돌려준다.
   useEffect(() => {
     if (!isMultiTile || switchingSlot !== null) return;
     const focusTarget = takePendingRailFocusSlot(currentSlot);
@@ -180,7 +180,9 @@ export function WorkspaceRail({
                         : `workspace-tile-${item.slot}`
                     }
                     onFocus={() => setFocusedSlot(item.slot)}
-                    onClick={() => onSelectSlot?.(item.slot, item.name, false)}
+                    onClick={(event) =>
+                      onSelectSlot?.(item.slot, item.name, event.detail === 0)
+                    }
                     onKeyDown={(event) => {
                       if (event.key === "Enter") {
                         event.preventDefault();

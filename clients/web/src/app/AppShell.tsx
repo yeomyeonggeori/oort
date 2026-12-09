@@ -27,6 +27,7 @@ import { RenderErrorBoundary } from "@/features/common/RenderErrorBoundary";
 import { ConnectionBanner } from "@/features/common/ConnectionBanner";
 import { WorkspaceSwitchErrorBanner } from "@/app/WorkspaceSwitchingScreen";
 import {
+  beginWorkspaceReauth,
   dismissWorkspaceSwitchError,
   requestWorkspaceSwitch,
   useWorkspaceSwitch,
@@ -478,6 +479,14 @@ export function AppShell({
                   error={switchError}
                   onRetry={() =>
                     requestWorkspaceSwitch({
+                      targetSlot: switchError.targetSlot,
+                      targetLabel: switchError.targetLabel,
+                      fromSlot: getCurrentSlot(),
+                      fromSession: session,
+                    })
+                  }
+                  onReauth={() =>
+                    beginWorkspaceReauth({
                       targetSlot: switchError.targetSlot,
                       targetLabel: switchError.targetLabel,
                       fromSlot: getCurrentSlot(),
