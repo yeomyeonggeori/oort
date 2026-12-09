@@ -26,7 +26,9 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use momo_auth::{Principal, PrincipalKind};
-use momo_messaging::{CHANNEL_ICON_EMOJI_MAX_BYTES, CHANNEL_ICON_TONES, LOCK_EMOJI_REJECT_LIST};
+use momo_messaging::{
+    ALLOWED_TAG_FLAGS, CHANNEL_ICON_EMOJI_MAX_BYTES, CHANNEL_ICON_TONES, LOCK_EMOJI_REJECT_LIST,
+};
 use momo_server::dto::{BrowseChannelDto, ChannelDto, ChannelIconDto};
 use momo_server::{routes, AppState};
 use serde_json::{json, Value};
@@ -192,14 +194,42 @@ async fn channel_update_refuses_non_human_principals_before_db() {
     );
 
     let clear_err = routes::channels::update(
-        State(state),
+        State(state.clone()),
         Extension(principal(PrincipalKind::Human)),
-        Path((ws, ch)),
+        Path((ws.clone(), ch.clone())),
         Json(json!({"icon": null})),
     )
     .await
     .expect_err("null icon passes pre-DB gates and reaches dead pool");
     assert_eq!(clear_err.status, StatusCode::INTERNAL_SERVER_ERROR);
+
+    // Positive controls (#6599): the three allowed tag flags (England, Scotland,
+    // Wales) and non-lookalike neighbor emojis clear all pre-DB validation gates
+    // and reach the dead pool (500).
+    for (label, emoji) in [
+        ("England tag flag", ALLOWED_TAG_FLAGS[0]),
+        ("Scotland tag flag", ALLOWED_TAG_FLAGS[1]),
+        ("Wales tag flag", ALLOWED_TAG_FLAGS[2]),
+        ("neighbor bell", "\u{1F514}"),
+        ("neighbor clamp VS16", "\u{1F5DC}\u{FE0F}"),
+        ("neighbor hammer-wrench VS16", "\u{1F6E0}\u{FE0F}"),
+    ] {
+        let ok_err = routes::channels::update(
+            State(state.clone()),
+            Extension(principal(PrincipalKind::Human)),
+            Path((ws.clone(), ch.clone())),
+            Json(json!({"icon": {"kind": "emoji", "value": emoji}})),
+        )
+        .await
+        .expect_err(&format!(
+            "{label} must pass pre-DB gates and reach dead pool"
+        ));
+        assert_eq!(
+            ok_err.status,
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "{label} must not be rejected before DB"
+        );
+    }
 }
 
 #[tokio::test]
@@ -250,10 +280,52 @@ async fn channel_update_returns_400_for_every_closed_set_violation_and_lock_emoj
     ];
     for lock in LOCK_EMOJI_REJECT_LIST {
         cases.push((
-            "lock emoji",
+            "lock/key/shield lookalike emoji",
             json!({"icon": {"kind": "emoji", "value": lock}}),
         ));
     }
+    cases.extend([
+        (
+            "ZWJ key",
+            json!({"icon": {"kind": "emoji", "value": "\u{1F680}\u{200D}\u{1F511}"}}),
+        ),
+        (
+            "ZWJ old key VS16",
+            json!({"icon": {"kind": "emoji", "value": "\u{1F680}\u{200D}\u{1F5DD}\u{FE0F}"}}),
+        ),
+        (
+            "ZWJ shield VS16",
+            json!({"icon": {"kind": "emoji", "value": "\u{1F680}\u{200D}\u{1F6E1}\u{FE0F}"}}),
+        ),
+        (
+            "non-RGI tag flag uscali",
+            json!({"icon": {"kind": "emoji", "value": "\u{1F3F4}\u{E0075}\u{E0073}\u{E0063}\u{E0061}\u{E006C}\u{E0069}\u{E007F}"}}),
+        ),
+        (
+            "non-RGI tag flag ustx",
+            json!({"icon": {"kind": "emoji", "value": "\u{1F3F4}\u{E0075}\u{E0073}\u{E0074}\u{E0078}\u{E007F}"}}),
+        ),
+        (
+            "uppercase tag flag GBENG",
+            json!({"icon": {"kind": "emoji", "value": "\u{1F3F4}\u{E0047}\u{E0042}\u{E0045}\u{E004E}\u{E0047}\u{E007F}"}}),
+        ),
+        (
+            "space tag flag gb eng",
+            json!({"icon": {"kind": "emoji", "value": "\u{1F3F4}\u{E0067}\u{E0062}\u{E0020}\u{E0065}\u{E006E}\u{E0067}\u{E007F}"}}),
+        ),
+        (
+            "space-only tag flag",
+            json!({"icon": {"kind": "emoji", "value": "\u{1F3F4}\u{E0020}\u{E007F}"}}),
+        ),
+        (
+            "punctuation tag flag gb!en",
+            json!({"icon": {"kind": "emoji", "value": "\u{1F3F4}\u{E0067}\u{E0062}\u{E0021}\u{E0065}\u{E006E}\u{E007F}"}}),
+        ),
+        (
+            "allowed tag flag + trailing VS16",
+            json!({"icon": {"kind": "emoji", "value": "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}\u{FE0F}"}}),
+        ),
+    ]);
 
     for (label, body) in cases {
         let err = routes::channels::update(
@@ -273,6 +345,12 @@ async fn channel_update_returns_400_for_every_closed_set_violation_and_lock_emoj
             err.message, "invalid channel icon",
             "{label} must answer the uniform 400 message"
         );
+        assert_eq!(
+            err.code, None,
+            "{label} must not leak a rule-specific error code"
+        );
+        assert_eq!(err.retry_after_seconds, None);
+        assert_eq!(err.claim_kind, None);
     }
 }
 
