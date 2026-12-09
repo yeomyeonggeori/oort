@@ -116,7 +116,7 @@ const OAUTH_LINK = {
   endpointLabel: "ChatGPT",
   credentialKind: "oauth-openai",
   credentialMeta: {
-    accountLabel: "성재 개인",
+    accountLabel: "지후 개인",
     accessTokenPresent: true,
     accessTokenExpiresAtMs: 1_790_000_000_000,
     notice: "개인 구독으로 동작하는 내부용 연결이에요.",

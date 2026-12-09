@@ -71,7 +71,7 @@ export interface SettingsSectionMeta {
   scope?: SettingsScope;
   /**
    * `false` 면 칩을 눈에는 그리지 않고 낭독(sr-only)으로만 말한다. 프로필의 「이 워크스페이스에서
-   * 보여요」는 화면에서 군더더기라(성재 0.1.32 실기, #4109) 눈에서 뺐고, 보조기술 사용자에게는
+   * 보여요」는 화면에서 군더더기라(owner 0.1.32 실기, #4109) 눈에서 뺐고, 보조기술 사용자에게는
    * 범위가 계속 읽힌다. 값(`scope`)은 그대로 있어 「모든 행은 범위를 가진다」 계약이 유지된다.
    */
   scopeVisible?: boolean;

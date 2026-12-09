@@ -39,7 +39,7 @@ function member(id: string, kind: "human" | "agent", displayName: string): Roste
 }
 
 const agent = member(AGENT, "agent", "Claude Code");
-const directory = makeDirectory([member(OWNER, "human", "성재"), agent]);
+const directory = makeDirectory([member(OWNER, "human", "지후"), agent]);
 
 let root: Root;
 let host: HTMLDivElement;
@@ -80,7 +80,7 @@ describe("useDmDeliveryHint", () => {
     });
     await settle();
     expect(seen[0]).toBeNull();
-    expect(seen.at(-1)).toBe("성재님이 이 대화를 열어야 Claude Code가 답해요");
+    expect(seen.at(-1)).toBe("지후님이 이 대화를 열어야 Claude Code가 답해요");
     expect(seen.some((hint) => hint?.includes("바로 말하면"))).toBe(false);
   });
 

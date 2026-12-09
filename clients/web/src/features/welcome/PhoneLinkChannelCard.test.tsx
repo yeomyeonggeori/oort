@@ -366,7 +366,7 @@ describe("PhoneLinkChannelCard", () => {
       expect(document.activeElement).toBe(composer);
       getDeviceLink.mockResolvedValue({
         status: "consumed",
-        device: { id: "d1", name: "성재 iPhone" },
+        device: { id: "d1", name: "지후 iPhone" },
       });
       await act(async () => {
         await vi.advanceTimersByTimeAsync(2_500);
@@ -434,7 +434,7 @@ describe("PhoneLinkChannelCard", () => {
     markPhoneLinkCardPending(WS);
     getDeviceLink.mockResolvedValue({
       status: "consumed",
-      device: { id: "d1", name: "성재 iPhone" },
+      device: { id: "d1", name: "지후 iPhone" },
     });
     mount();
     click("phone-link-card-create");

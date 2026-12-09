@@ -62,7 +62,7 @@ export const DEFAULT_DESKTOP_NOTIFICATION_KINDS: DesktopNotificationKinds = {
   // 기본 켬(#4890, owner 10-31): 「참여한 스레드의 새 답글」. 따라가는 스레드만이라 그 자체가 선택이다.
   "thread-reply": true,
   reminder: true,
-  // 기본 켬: 승인·응답 필요·멘션·내 작업 끝남. 기본 끔: 새 DM(성재 결정 2026-10-02).
+  // 기본 켬: 승인·응답 필요·멘션·내 작업 끝남. 기본 끔: 새 DM(owner 결정 2026-10-02).
   "pane-waiting": true,
   "work-mine-done": true,
   dm: false,

@@ -125,7 +125,7 @@ describe("CohostedModelSection", () => {
     await act(async () => q("ai-cohosted-model-toggle")?.click());
     const all = listboxChoices(q("ai-cohosted-model-select")).map((c) => c.value.split("\u0000")[1]);
     expect(all).toContain("claude-3-opus");
-    // 성재 결정(2026-10-21, #4161): 모델 차단 목록이 없다. 로그인된 제공자의 모델은 Fable 까지 전부 「전체 보기」에 든다.
+    // owner 결정(2026-10-21, #4161): 모델 차단 목록이 없다. 로그인된 제공자의 모델은 Fable 까지 전부 「전체 보기」에 든다.
     expect(all).toContain("claude-fable-5");
     expect(all).toEqual(MODELS.providers.flatMap((p) => p.models.map((m) => m.id)));
     expect(q("ai-cohosted-model-toggle")?.textContent).toBe("추천만 보기");

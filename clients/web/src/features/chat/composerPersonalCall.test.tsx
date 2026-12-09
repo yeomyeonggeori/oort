@@ -62,7 +62,7 @@ const HOSTS: WorkHost[] = [
     scope: "member",
     ownerMemberId: ME,
     type: "app",
-    displayName: "성재의 MacBook",
+    displayName: "지후의 MacBook",
     capabilities: {},
     createdAtMs: 0,
     online: true,
@@ -184,7 +184,7 @@ describe("composer: calling my personal agent (#3653)", () => {
     expect(root.querySelector("[data-testid='composer-call-preview']")).toBeNull();
     await type(root, "@my-claude 빌드를 봐 줘");
     expect(root.querySelector("[data-testid='composer-call-destination']")?.textContent).toBe(
-      "내 맥 · 성재의 MacBook · Claude Code"
+      "내 맥 · 지후의 MacBook · Claude Code"
     );
     await submit(root);
     expect(sends).toHaveLength(1);

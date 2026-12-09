@@ -184,7 +184,7 @@ describe("buildOAuthLinkBody", () => {
   it("sends an oauth object and no bearer key, within the server's closed world", () => {
     const built = buildOAuthLinkBody({
       baseUrl: CHATGPT_OAUTH_BASE_URL,
-      accountLabel: "성재 개인 ChatGPT 구독",
+      accountLabel: "지후 개인 ChatGPT 구독",
       grant: parsed(AUTH_JSON),
     });
     expect(built.ok).toBe(true);
@@ -198,7 +198,7 @@ describe("buildOAuthLinkBody", () => {
         refreshToken: "test-refresh-token-not-a-credential",
         accessToken: "test-access-token-not-a-credential",
         accountId: "acct-01996f2a-7c3d-4f11-9a20-3d6f0c9b41ee",
-        accountLabel: "성재 개인 ChatGPT 구독",
+        accountLabel: "지후 개인 ChatGPT 구독",
       },
     });
 
@@ -266,7 +266,7 @@ describe("buildOAuthLinkBody", () => {
   ])("주소 오류: %s", (_name, baseUrl, message) => {
     const built = buildOAuthLinkBody({
       baseUrl,
-      accountLabel: "성재 개인 ChatGPT 구독",
+      accountLabel: "지후 개인 ChatGPT 구독",
       grant: parsed(AUTH_JSON),
     });
     expect(built.ok).toBe(false);
@@ -310,7 +310,7 @@ describe("비밀 재노출 금지", () => {
       credentialMeta: {
         attribution: "personal-subscription",
         usageScope: "internal-only",
-        accountLabel: "성재 개인 ChatGPT 구독",
+        accountLabel: "지후 개인 ChatGPT 구독",
         notice: "개인 계정 귀속 · 내부용",
         accessTokenPresent: true,
         accessTokenExpiresAtMs: 1_785_000_000_000,

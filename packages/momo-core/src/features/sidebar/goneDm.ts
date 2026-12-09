@@ -3,7 +3,7 @@ import { composedUnreadCount, type UnreadCountInput } from "../readState/model";
 import type { MessageRef } from "../../i18n/keys";
 
 // =============================================================================
-// 나간 멤버와의 대화는 사이드바에서 기본으로 접어 둔다 (#4252, 성재 2026-10-20·22:
+// 나간 멤버와의 대화는 사이드바에서 기본으로 접어 둔다 (#4252, owner 2026-10-20·22:
 // 「나간 멤버랑 Claude Code X로 계속 제거하는데 왜 계속 뜨냐」).
 //
 // ## 사실

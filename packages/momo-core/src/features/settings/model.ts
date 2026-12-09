@@ -115,9 +115,9 @@ export function workHostStatus(host: {
  *
  * The registry re-registers a host as a NEW row every time it pairs, so three
  * live rows can carry the identical `displayName` (the momowebqa ledger has
- * exactly that: "성재 iMac, 집 작업실" three times). A name is therefore not a
+ * exactly that: "지후 iMac, 집 작업실" three times). A name is therefore not a
  * discriminator, in the row and least of all in an accessible name, where three
- * buttons called "성재 iMac, 집 작업실 호스트 ID 복사" are three indistinguishable
+ * buttons called "지후 iMac, 집 작업실 호스트 ID 복사" are three indistinguishable
  * stops in the tab order. UUIDv7 ids share their prefix (time-ordered) and
  * differ in the tail, so the tail is what identifies a row.
  */

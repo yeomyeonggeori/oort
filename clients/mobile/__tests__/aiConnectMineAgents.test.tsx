@@ -70,11 +70,11 @@ function textOf(testId: string): string {
 
 describe('폰 내 계정 절 — 내 구독으로 쓰는 에이전트 (AIH-4)', () => {
   it('로그인은 맥이라고 말하고, Claude 에이전트는 문의 중이며 부를 수 있다고 하지 않는다', () => {
-    ready([agent('a1', '성재-claude', ME), agent('a2', '서연-codex', 'other')], [conn('a1', 'claude_code'), conn('a2', 'codex')]);
+    ready([agent('a1', '지후-claude', ME), agent('a2', '서연-codex', 'other')], [conn('a1', 'claude_code'), conn('a2', 'codex')]);
     card();
     expect(screen.getByText(AI_HUB_COPY.phoneAccountsNotice)).toBeTruthy();
     const text = textOf('ai-connect-card-mine-claude_code');
-    expect(text).toContain('에이전트 @성재-claude');
+    expect(text).toContain('에이전트 @지후-claude');
     expect(text).toContain('문의 중');
     expect(text).not.toMatch(/연결됨|부를 수 있|나만 부름|켜짐/);
     // 남의 Codex 에이전트는 내 줄에 오르지 않는다.
@@ -82,10 +82,10 @@ describe('폰 내 계정 절 — 내 구독으로 쓰는 에이전트 (AIH-4)', 
   });
 
   it('Codex 에이전트는 나만 부름이다', () => {
-    ready([agent('a3', '성재-codex', ME)], [conn('a3', 'codex')]);
+    ready([agent('a3', '지후-codex', ME)], [conn('a3', 'codex')]);
     card();
     const text = textOf('ai-connect-card-mine-codex');
-    expect(text).toContain('에이전트 @성재-codex');
+    expect(text).toContain('에이전트 @지후-codex');
     expect(text).toContain('나만 부름');
   });
 

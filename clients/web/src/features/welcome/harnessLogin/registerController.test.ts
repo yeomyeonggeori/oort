@@ -70,7 +70,7 @@ describe("확인 단계는 건너뛸 수 없다", () => {
   it("이름 문제가 있으면 submit도 서버를 부르지 않고 확인 단계에 남는다", async () => {
     const { d, calls } = deps();
     const c = createRegisterController("claude", "kim-claude", d);
-    c.setHandle("성재 봇");
+    c.setHandle("지후 봇");
     await c.submit();
     expect(c.getState().step.step).toBe("confirm");
     expect((c.getState().step as { problem?: string }).problem).toBeTruthy();

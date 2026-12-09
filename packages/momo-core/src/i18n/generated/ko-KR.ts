@@ -20386,7 +20386,7 @@ export const catalog: MessageCatalog = {
   "onboarding.guideGallery.preparing": [
     {
       "type": 0,
-      "value": "성재의 Claude가 인사하러 오고 있어요."
+      "value": "지후의 Claude가 인사하러 오고 있어요."
     }
   ],
   "onboarding.guideGallery.progress": [
