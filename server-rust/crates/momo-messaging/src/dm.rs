@@ -404,17 +404,13 @@ pub async fn lock_direct_message_seq_in_tx(
     Ok(Some(LockedDirectMessage { channel_id, open }))
 }
 
-/// The caller's live DM channels, newest first (Swift `fetchDirectMessages`).
+/// The `list_direct_messages` query.
 ///
-/// Archived DMs are omitted; `member_ids` lists the participants who have not
-/// left. Capped at [`DM_LIST_LIMIT`] like Swift.
-pub async fn list_direct_messages(
-    conn: &mut PgConnection,
-    workspace_id: Uuid,
-    member_id: Uuid,
-) -> Result<Vec<DirectMessage>, DbError> {
-    let rows = sqlx::query(
-        "SELECT c.id, \
+/// A `CASE WHEN` gates the D8 hide check's `dm_is_group(c)` behind the cheap
+/// column checks (`COALESCE(cs.last_readable_seq, 0) = 0`, `c.kind = 'dm'`,
+/// `c.created_by IS DISTINCT FROM $2`) so active DMs and the creator's own
+/// empty DMs skip the `WHERE`-side `dm_is_group(c)` call (#6585).
+const LIST_DIRECT_MESSAGES_SQL: &str = "SELECT c.id, \
                 c.workspace_id, \
                 c.kind::text AS kind, \
                 c.name, \
@@ -453,19 +449,31 @@ pub async fn list_direct_messages(
           WHERE c.workspace_id = $1 \
             AND c.kind = 'dm' \
             AND c.archived_at IS NULL \
-            AND NOT ( \
-              dm_is_group(c) \
-              AND COALESCE(cs.last_readable_seq, 0) = 0 \
-              AND c.created_by IS DISTINCT FROM $2 \
-            ) \
+            AND CASE \
+              WHEN COALESCE(cs.last_readable_seq, 0) = 0 \
+               AND c.kind = 'dm' \
+               AND c.created_by IS DISTINCT FROM $2 \
+              THEN NOT dm_is_group(c) \
+              ELSE TRUE \
+            END \
           ORDER BY c.created_at DESC, c.id \
-          LIMIT $3",
-    )
-    .bind(workspace_id)
-    .bind(member_id)
-    .bind(DM_LIST_LIMIT)
-    .fetch_all(&mut *conn)
-    .await?;
+          LIMIT $3";
+
+/// The caller's live DM channels, newest first (Swift `fetchDirectMessages`).
+///
+/// Archived DMs are omitted; `member_ids` lists the participants who have not
+/// left. Capped at [`DM_LIST_LIMIT`] like Swift.
+pub async fn list_direct_messages(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> Result<Vec<DirectMessage>, DbError> {
+    let rows = sqlx::query(LIST_DIRECT_MESSAGES_SQL)
+        .bind(workspace_id)
+        .bind(member_id)
+        .bind(DM_LIST_LIMIT)
+        .fetch_all(&mut *conn)
+        .await?;
     rows.iter()
         .map(decode_direct_message)
         .collect::<Result<_, _>>()
@@ -1211,6 +1219,45 @@ mod tests {
             fp1,
             group_dm_request_fingerprint(&[a, b], None),
             "present vs absent name changes the fingerprint"
+        );
+    }
+
+    /// #6585 Acceptance #2: `LIST_DIRECT_MESSAGES_SQL`'s WHERE hide predicate
+    /// must gate `dm_is_group(c)` inside a `CASE WHEN` whose cheap
+    /// `COALESCE(cs.last_readable_seq, 0) = 0` check runs first.
+    #[test]
+    fn dm_list_guard_checks_readable_seq_before_dm_is_group() {
+        let where_pos = LIST_DIRECT_MESSAGES_SQL
+            .find("WHERE c.workspace_id = $1")
+            .expect("LIST_DIRECT_MESSAGES_SQL must have outer WHERE clause");
+        let where_clause = &LIST_DIRECT_MESSAGES_SQL[where_pos..];
+        let case_pos = where_clause
+            .find("AND CASE")
+            .expect("LIST_DIRECT_MESSAGES_SQL WHERE must guard dm_is_group(c) with CASE WHEN");
+        let guard = &where_clause[case_pos..];
+        let readable_pos = guard
+            .find("WHEN COALESCE(cs.last_readable_seq, 0) = 0")
+            .expect("CASE WHEN must check last_readable_seq = 0 first");
+        let kind_pos = guard
+            .find("AND c.kind = 'dm'")
+            .expect("CASE WHEN must narrow to c.kind = 'dm'");
+        let creator_pos = guard
+            .find("AND c.created_by IS DISTINCT FROM $2")
+            .expect("CASE WHEN must exclude creator before calling dm_is_group(c)");
+        let then_pos = guard
+            .find("THEN NOT dm_is_group(c)")
+            .expect("dm_is_group(c) must sit in the THEN branch");
+        let else_pos = guard
+            .find("ELSE TRUE")
+            .expect("CASE must fall through to ELSE TRUE");
+        assert!(readable_pos < kind_pos);
+        assert!(kind_pos < creator_pos);
+        assert!(creator_pos < then_pos);
+        assert!(then_pos < else_pos);
+        assert_eq!(
+            where_clause.matches("dm_is_group").count(),
+            1,
+            "dm_is_group must not appear outside the guarded THEN branch in WHERE"
         );
     }
 }
