@@ -19,6 +19,7 @@ import {
   AI_EXTERNAL_ROWS,
   AI_EXTERNAL_SUBSECTIONS,
   aiExternalRowFromSettings,
+  AI_HUB_MEMORY_PATH,
   AI_HUB_NAV_COPY,
   AI_HUB_OVERVIEW_COPY,
   AI_HUB_SECTIONS,
@@ -26,6 +27,7 @@ import {
   AI_HUB_TABS_NAV_LABEL_KEY,
   LEGACY_TERM_MAP,
   aiAgentLabels,
+  aiHubTabs,
   classifyAiAgent,
   defaultAgentName,
   findLegacyTerms,
@@ -772,7 +774,7 @@ describe("외부 연결 줄 (AIH-8)", () => {
   });
 });
 
-describe("한 줄 탭과 Hermes 카드 자리 (ADR-0198 증보 3 · ADR-0203 증보, #6554)", () => {
+describe("한 줄 탭과 Hermes 카드 자리 (ADR-0198 증보 3 · ADR-0203 증보)", () => {
   const AI_HUB_CATALOGS: Readonly<Record<string, Record<string, string>>> = {
     "ko-KR": koAiHubCatalog,
     "en-US": enAiHubCatalog,
@@ -783,12 +785,13 @@ describe("한 줄 탭과 Hermes 카드 자리 (ADR-0198 증보 3 · ADR-0203 증
     "fr-FR": frAiHubCatalog,
   };
 
-  it("탭은 다섯 칸(개요 · 에이전트 · 모델과 키 · 외부 연결 ┊ 내 도구)이고 갈 곳 없는 기억 탭은 없다", () => {
+  it("탭은 여섯 칸(개요 · 에이전트 · 모델과 키 · 외부 연결 · 기억 ┊ 내 도구)이고 팀 기억이 없으면 다섯 칸으로 접힌다", () => {
     expect(AI_HUB_TABS.map((tab) => [tab.id, tab.path, tab.slot])).toEqual([
       ["overview", "/ai", "main"],
       ["agents", "/ai/agents", "main"],
       ["teamKeys", "/ai/team-keys", "main"],
       ["external", "/ai/external", "main"],
+      ["memory", AI_HUB_MEMORY_PATH, "main"],
       ["accounts", "/ai/accounts", "trailing"],
     ]);
     expect(AI_HUB_TABS.map((tab) => AI_HUB_CATALOGS["ko-KR"]![tab.labelKey])).toEqual([
@@ -796,10 +799,17 @@ describe("한 줄 탭과 Hermes 카드 자리 (ADR-0198 증보 3 · ADR-0203 증
       "에이전트",
       "모델과 키",
       "외부 연결",
+      "기억",
       "내 도구",
     ]);
     expect(AI_HUB_TABS.filter((tab) => AI_HUB_CATALOGS["ko-KR"]![tab.labelKey] === "에이전트")).toHaveLength(1);
-    expect(AI_HUB_TABS.some((tab) => tab.path === "/ai/memory")).toBe(false);
+    expect(aiHubTabs({ memoryProvided: false }).map((tab) => tab.id)).toEqual([
+      "overview",
+      "agents",
+      "teamKeys",
+      "external",
+      "accounts",
+    ]);
     // 탭 이름 「모델과 키」는 용어집 낱말 「팀 AI 키」와 따로 읽는다.
     expect(AI_HUB_CATALOGS["ko-KR"]![AI_HUB_TABS.find((t) => t.id === "teamKeys")!.labelKey]).toBe("모델과 키");
     expect(glossaryEntry("teamAiKey").term).toBe("팀 AI 키");
@@ -821,7 +831,7 @@ describe("한 줄 탭과 Hermes 카드 자리 (ADR-0198 증보 3 · ADR-0203 증
     }
   });
 
-  it("현재 경로를 탭 id로 풀고 알 수 없는 /ai/… 주소는 개요로 떨어뜨린다", () => {
+  it("현재 경로를 탭 id로 풀고 알 수 없는 /ai/… 주소나 미제공 환경의 /ai/memory는 개요로 떨어뜨린다", () => {
     expect(resolveAiHubTab("/ai")).toBe("overview");
     expect(resolveAiHubTab("/ai/")).toBe("overview");
     expect(resolveAiHubTab("/ai/agents")).toBe("agents");
@@ -831,19 +841,25 @@ describe("한 줄 탭과 Hermes 카드 자리 (ADR-0198 증보 3 · ADR-0203 증
     expect(resolveAiHubTab("/ai/external")).toBe("external");
     expect(resolveAiHubTab("/ai/external/apps")).toBe("external");
     expect(resolveAiHubTab("/ai/external/incoming")).toBe("external");
+    expect(resolveAiHubTab("/ai/memory")).toBe("memory");
+    expect(resolveAiHubTab("/ai/memory/")).toBe("memory");
+    expect(resolveAiHubTab("/ai/memory", { memoryProvided: false })).toBe("overview");
+    expect(resolveAiHubTab("/ai/memory/", { memoryProvided: false })).toBe("overview");
     expect(resolveAiHubTab("/ai/accounts")).toBe("accounts");
     expect(resolveAiHubTab("/ai/accounts/")).toBe("accounts");
     // 알 수 없는 주소와 잘못된 하위 주소는 React Router `*`와 같게 개요로 떨어진다.
     expect(resolveAiHubTab("/ai/unknown")).toBe("overview");
+    expect(resolveAiHubTab("/ai/memory/extra")).toBe("overview");
     expect(resolveAiHubTab("/ai/accounts/extra")).toBe("overview");
     expect(resolveAiHubTab("/ai/external-extra")).toBe("overview");
   });
 
-  it("같은 서버 Hermes 카드는 개요와 모델과 키 두 곳에만 세운다", () => {
+  it("같은 서버 Hermes 카드는 개요와 모델과 키 두 곳에만 세우고 기억 탭에는 세우지 않는다", () => {
     expect(showsCohostedHermesInAiHubTab("overview")).toBe(true);
     expect(showsCohostedHermesInAiHubTab("teamKeys")).toBe(true);
     expect(showsCohostedHermesInAiHubTab("agents")).toBe(false);
     expect(showsCohostedHermesInAiHubTab("external")).toBe(false);
+    expect(showsCohostedHermesInAiHubTab("memory")).toBe(false);
     expect(showsCohostedHermesInAiHubTab("accounts")).toBe(false);
   });
 });

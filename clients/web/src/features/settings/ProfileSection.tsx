@@ -30,7 +30,7 @@ import { BlockedReason } from "@/features/common/BlockedReason";
 // Design Read: settings / Profile for internal team users on web+Tauri,
 // density 7/10, motion 2/10.
 //
-// 프로필과 계정은 한 페이지다(#3578 S2, 성재 결재 2026-10-07): 히어로(얼굴·이름·사진),
+// 프로필과 계정은 한 페이지다(#3578 S2, owner 결재 2026-10-07): 히어로(얼굴·이름·사진),
 // 프로필 폼 카드, 계정 정보 카드, 로그인 카드, 맨 아래 워크스페이스 나가기 위험 행.
 // 옛 「계정」 페이지(`?section=account`)는 이 페이지의 별칭이다(`settingsNav`).
 //

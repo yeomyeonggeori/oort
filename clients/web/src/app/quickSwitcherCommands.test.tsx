@@ -951,7 +951,7 @@ vi.mock("@/features/directory/useNewDm", () => ({
 
 // #4111: 「ai」를 치면 걸러져야 한다. 앞 판은 줄의 값에 id·별칭을 통째로 싣고 cmdk의
 // 부분수열 점수를 써서 `nav.inbox`·`nav.activity`·`nav.settings`까지 남았다
-// (성재 0.1.32: 「필터가 아니라 아래로 이동만 했다」).
+// (owner 0.1.32: 「필터가 아니라 아래로 이동만 했다」).
 describe("⌘K 걸러내기 (#4111)", () => {
   async function typeQuery(query: string): Promise<void> {
     const input = document.querySelector<HTMLInputElement>("[cmdk-input]")!;

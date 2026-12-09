@@ -344,7 +344,7 @@ export function SidebarRowContextMenu({
           // `tokens.contrast.test.ts` 의 `describe("행 메뉴 열림 표식")` 이 이
           // 파일의 클래스에서 토큰을 읽어 잰다.
           //
-          // ## 이 윤곽은 키보드로 연 메뉴만의 것이다 (#3963, 성재 2026-10-16)
+          // ## 이 윤곽은 키보드로 연 메뉴만의 것이다 (#3963, owner 2026-10-16)
           //
           // 「우클릭하면 보더가 표시된다」- 이 윤곽이 그 보더였다. 실측(Chromium·WebKit,
           // `scripts/capture-3963.mjs`): 우클릭 직후 열린 트리거의 outline 이 `solid 1px`,

@@ -37,7 +37,10 @@ export const SCHEDULED_BANNER_PENDING_CLASS = "bg-surface-muted text-ink";
 /** 실패 띠 면: 옅은 위험 면 `--danger-soft`. */
 export const SCHEDULED_BANNER_FAILED_CLASS = "bg-danger-soft text-danger";
 
-/** 띠 위 「보기」 단추(높이 28): `--surface-muted` 위에서 묻히지 않도록 흰 면 알약으로 띄운다. */
+/**
+ * 띠 위 「보기」 단추(높이 28, `Button size="sm"` 알약): `--surface-muted` / `--danger-soft` 위에서 묻히지 않도록
+ * 카드 면(`--surface`) 알약으로 띄운다(밝게는 종이 면 + 쉼 그림자 · 어둡게는 카드 면 + 안쪽 1px 하이라이트 `shadow-sm`).
+ */
 export const SCHEDULED_BANNER_ACTION_CLASS =
   "bg-surface text-ink hover:bg-surface-hover shadow-sm";
 
@@ -45,6 +48,8 @@ interface BannerProps {
   place: ScheduledBannerPlace;
   word: PlaceWord;
   testId: string;
+  /** 폭 320 스레드 판처럼 좁은 자리에서는 짧은 문구 키로 일곱 언어 모두 한 줄·높이 36을 지킨다(#6598). */
+  narrow?: boolean;
   /** 호스트가 정하는 바깥 여백. 카드 바로 위 8px(`mb-2`)을 호출부가 넘긴다. */
   className?: string;
 }
@@ -53,6 +58,7 @@ function BannerBody({
   place,
   word,
   testId,
+  narrow = false,
   className,
   onOpen,
 }: BannerProps & { onOpen?: () => void }) {
@@ -62,7 +68,7 @@ function BannerBody({
   const banner = scheduledBanner(rows, place);
   if (banner === null) return null;
   const failed = banner.tone === "failed";
-  const bannerText = bannerRef(banner, word);
+  const bannerText = bannerRef(banner, word, narrow ? { narrow: true } : undefined);
   return (
     <InlineBanner
       tone={failed ? "error" : "neutral"}

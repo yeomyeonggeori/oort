@@ -35,7 +35,7 @@ import type { SecretOnce } from "@momo/core/features/approvals/secretOnce";
 // The rules it carries:
 //   - one idempotency key per (row, direction), reused across retries, dropped
 //     only on an idempotency conflict so the retry mints a fresh one;
-//   - **한 번 누르면 결정된다** (#3819, 성재 2026-10-14: 「승인을 누르면 그냥
+//   - **한 번 누르면 결정된다** (#3819, owner 2026-10-14: 「승인을 누르면 그냥
 //     승인이 되게 해줘 또 확정 같은 거 누르지 않아도 되게」). 이 파일이 오래
 //     지키던 2단(승인/거부가 무장하고 두 번째 누름이 확정)은 걷혔다. 실수 방지는
 //     눌리기 **전에** 카드가 보여 주는 사실 — 영향(되돌릴 수 있는가), 결정 권한,

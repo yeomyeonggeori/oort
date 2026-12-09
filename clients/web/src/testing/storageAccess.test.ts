@@ -43,6 +43,7 @@ const TABLE: Readonly<Record<string, { kind: Kind; what: string; erased?: Erased
   "web:design/themeCache.ts": { kind: "device", what: "테마 캐시" },
   "web:design/userThemes.ts": { kind: "device", what: "내 테마 목록 — 이 기기에만 저장(ADR-0174 D3)" },
   "web:design/tabLock.ts": { kind: "device", what: "내 테마 쓰기의 탭 사이 잠금" },
+  "web:design/wallpaper/crashGuard.ts": { kind: "device", what: "움직이는 배경 그리기 시작 표시(빠져나갈 길, ADR-0174 증보 둘째 M2)" },
   "web:design/wallpaper/idb.ts": { kind: "device", what: "배경 사진 — ADR-0227 D5는 기기 것, 지금 코드는 로그아웃 때 지움(ADR-0189 증보 3 D4)" },
   "web:features/chat/sendHint.ts": { kind: "device", what: "보내기 키 손버릇" },
   "web:features/common/connectionDiag.ts": { kind: "device", what: "연결 진단 기록" },
