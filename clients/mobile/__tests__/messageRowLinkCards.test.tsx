@@ -14,6 +14,7 @@ import {Linking, Share} from 'react-native';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
+import {CONFIRM_ARM_MS} from '../src/design/sheetParts';
 import {setLinkPreviewPreference} from '../src/features/conversation/linkPreviewPreference';
 import {
   MessageRow,
@@ -243,8 +244,21 @@ describe('길게 누르면 링크 시트 — 복사 · 공유', () => {
 
 describe('작성자의 「미리보기 지우기」 — 확인 창 뒤에 모두에게서', () => {
   const mine = () => message({authorMemberId: SELF});
+  async function armedPress(testID: string) {
+    const faked = typeof (setTimeout as unknown as {clock?: unknown}).clock !== 'undefined';
+    if (faked) {
+      act(() => {
+        jest.advanceTimersByTime(CONFIRM_ARM_MS + 40);
+      });
+    } else {
+      await act(async () => {
+        await new Promise<void>(resolve => setTimeout(resolve, CONFIRM_ARM_MS + 40));
+      });
+    }
+    fireEvent.press(screen.getByTestId(testID));
+  }
 
-  it('지우기 행 → 확인 단계(모두에게서 지워진다고 말한다) → 확인하면 그 메시지로 지운다', async () => {
+  it('지우기 행 → 확인 단계(모두에게서 지워진다고 말한다) → 서자마자의 누름은 무시하고 500ms 뒤 확인하면 지운다 (#5913)', async () => {
     const onRemoveUnfurls = jest.fn(async () => {});
     render(row({message: mine(), actions: actions({onRemoveUnfurls})}));
     await openLinkSheet();
@@ -253,9 +267,12 @@ describe('작성자의 「미리보기 지우기」 — 확인 창 뒤에 모두
       '링크 미리보기를 지울까요?',
     );
     expect(screen.getByTestId('link-remove-step-detail').props.children).toMatch(/모두에게서/);
-    // 확인 전에는 아무것도 지우지 않았다.
+    // 확인 전·서자마자 누름은 아무것도 지우지 않는다(음성 대조).
     expect(onRemoveUnfurls).not.toHaveBeenCalled();
     fireEvent.press(screen.getByTestId('link-remove-confirm'));
+    expect(onRemoveUnfurls).not.toHaveBeenCalled();
+    // 읽을 시간(CONFIRM_ARM_MS) 뒤에는 받는다(양성 대조).
+    await armedPress('link-remove-confirm');
     await waitFor(() => expect(onRemoveUnfurls).toHaveBeenCalledTimes(1));
     expect(onRemoveUnfurls).toHaveBeenCalledWith(expect.objectContaining({id: 'msg-1'}));
     await waitFor(() => expect(screen.queryByTestId('link-action-sheet')).toBeNull());
@@ -278,7 +295,7 @@ describe('작성자의 「미리보기 지우기」 — 확인 창 뒤에 모두
     render(row({message: mine(), actions: actions({onRemoveUnfurls})}));
     await openLinkSheet();
     fireEvent.press(screen.getByTestId('link-sheet-remove'));
-    fireEvent.press(screen.getByTestId('link-remove-confirm'));
+    await armedPress('link-remove-confirm');
     await waitFor(() =>
       expect(screen.getByTestId('link-remove-error')).toHaveTextContent(
         '링크 미리보기를 지우지 못했어요. 연결을 확인하고 다시 해 보세요.',

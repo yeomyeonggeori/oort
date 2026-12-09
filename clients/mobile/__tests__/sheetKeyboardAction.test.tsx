@@ -36,6 +36,7 @@ import {
   usePageSheetClose,
   usePageSheetHandoff,
 } from '../src/design/PageSheet';
+import {CONFIRM_ARM_MS} from '../src/design/sheetParts';
 import {SheetHeader} from '../src/design/SheetChrome';
 import {sheetFrame, sheetTop, type SheetHeight} from '../src/design/sheetModel';
 import {
@@ -1276,11 +1277,17 @@ describe('메시지 행동 시트: 고르면 곧 닫히는 행동은 슬라이�
     expect(handlers.onDelete).not.toHaveBeenCalled();
   });
 
-  it('확인의 「지우기」는 바로 부른다 - 왕복 중 시트가 「지우는 중…」을 말해야 하므로 닫는 길로 보내지 않는다', async () => {
+  it('확인의 「지우기」는 500ms 가드 뒤에 바로 부른다 - 왕복 중 시트가 「지우는 중…」을 말해야 하므로 닫는 길로 보내지 않는다 (#5913)', async () => {
     const calls: string[] = [];
     const {handlers, ui} = messageSheet(calls);
     await mount(ui, false);
     fireEvent.press(screen.getByTestId('sheet-delete'));
+    // 서자마자 눌린 확정은 무시된다(음성 대조).
+    fireEvent.press(screen.getByTestId('delete-confirm-button'));
+    expect(handlers.onDelete).not.toHaveBeenCalled();
+    await act(async () => {
+      await new Promise<void>(resolve => setTimeout(resolve, CONFIRM_ARM_MS + 40));
+    });
     fireEvent.press(screen.getByTestId('delete-confirm-button'));
     expect(handlers.onDelete).toHaveBeenCalledTimes(1);
     expect(handlers.onClose).not.toHaveBeenCalled();
