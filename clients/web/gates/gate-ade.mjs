@@ -251,7 +251,7 @@ const workHosts = [
     scope: "member",
     ownerMemberId: memberId,
     type: "app",
-    displayName: "성재 맥북",
+    displayName: "지후 맥북",
     capabilities: { "work.spawn": true },
     createdAtMs: 0,
     online: true,

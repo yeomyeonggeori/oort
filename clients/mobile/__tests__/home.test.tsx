@@ -930,7 +930,7 @@ describe('홈 — 섹션 메뉴(⋯)는 문이다', () => {
 });
 
 describe('홈 — 「작업 중」 카드', () => {
-  it('작업 중인 에이전트가 없으면 「작업」 머리도 「에이전트 부르기」 줄도 없다 (성재 2026-10-16)', async () => {
+  it('작업 중인 에이전트가 없으면 「작업」 머리도 「에이전트 부르기」 줄도 없다 (owner 2026-10-16)', async () => {
     await mountHome();
     expect(screen.queryByTestId('home-working-card')).toBeNull();
     expect(screen.queryByTestId('home-agents-idle')).toBeNull();

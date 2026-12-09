@@ -58,11 +58,11 @@ const ROSTER = (role: RosterMember["role"]): RosterMember[] => [
   person(ME, "한지후", role),
   person(OTHER, "서연", "member"),
   bot("a1", "김인턴", { brain: "team_key", callableBy: "everyone" }),
-  bot("a2", "성재-codex", { brain: "subscription", callableBy: "owner_only", hostOnline: true, ...owned(ME, "성재") }),
+  bot("a2", "지후-codex", { brain: "subscription", callableBy: "owner_only", hostOnline: true, ...owned(ME, "지후") }),
   bot("a3", "서연-codex", { brain: "subscription", callableBy: "owner_only", hostOnline: false, ...owned(OTHER, "서연") }),
-  bot("a4", "성재-키", { brain: "personal_key", callableBy: "owner_only", ...owned(ME, "성재") }),
-  bot("a5", "성재-claude", {
-    brain: "subscription", callableBy: "owner_only", hostOnline: true, brainUnavailableReason: "claude_subscription_agent_paused", ...owned(ME, "성재"),
+  bot("a4", "지후-키", { brain: "personal_key", callableBy: "owner_only", ...owned(ME, "지후") }),
+  bot("a5", "지후-claude", {
+    brain: "subscription", callableBy: "owner_only", hostOnline: true, brainUnavailableReason: "claude_subscription_agent_paused", ...owned(ME, "지후"),
   }),
   bot("a6", "hermes", { brain: "external", callableBy: "everyone" }),
 ];
@@ -141,27 +141,27 @@ describe("표", () => {
     expect(heads).toEqual(["에이전트", "쓰는 AI", "부를 수 있는 사람", "비용", "상태"]);
     expect(document.querySelectorAll("tbody tr")).toHaveLength(6);
     expect([cell("brain", "김인턴"), cell("callable", "김인턴"), cell("cost", "김인턴")]).toEqual(["팀 AI 키", "누구나", "팀"]);
-    expect([cell("brain", "성재-codex"), cell("callable", "성재-codex"), cell("status", "성재-codex")]).toEqual(["내 구독", "나만", "내 맥 켜짐"]);
+    expect([cell("brain", "지후-codex"), cell("callable", "지후-codex"), cell("status", "지후-codex")]).toEqual(["내 구독", "나만", "내 맥 켜짐"]);
     expect([cell("brain", "hermes"), cell("cost", "hermes")]).toEqual(["외부 (직접 운영)", "외부 운영자"]);
   });
 
   it("개인 키는 「개인 키 · 나만」이지 구독이 아니다", async () => {
     mount();
     await until("ai-agents-table");
-    expect(cell("brain", "성재-키")).toBe("개인 키");
-    expect(cell("callable", "성재-키")).toBe("나만");
-    expect(cell("cost", "성재-키")).toBe("개인 키");
-    expect(cell("brain", "성재-키")).not.toContain("구독");
+    expect(cell("brain", "지후-키")).toBe("개인 키");
+    expect(cell("callable", "지후-키")).toBe("나만");
+    expect(cell("cost", "지후-키")).toBe("개인 키");
+    expect(cell("brain", "지후-키")).not.toContain("구독");
   });
 
   it("Claude 구독 대행이 꺼진 에이전트는 「문의 중」 + 설명이고 맥 켜짐을 말하지 않는다", async () => {
     mount();
     await until("ai-agents-table");
-    const status = cell("status", "성재-claude") ?? "";
+    const status = cell("status", "지후-claude") ?? "";
     expect(status).toContain("문의 중");
     expect(status).toContain("Anthropic 약관 확인 전까지");
     expect(status).not.toContain("맥 켜짐");
-    expect(q("ai-agent-status-성재-claude")?.querySelector("[data-tone='mute']")?.textContent).toBe("문의 중");
+    expect(q("ai-agent-status-지후-claude")?.querySelector("[data-tone='mute']")?.textContent).toBe("문의 중");
   });
 
   it("남의 구독은 잠금으로 표시하고 스크린리더에도 「내가 부를 수 없어요」를 읽어 준다", async () => {
@@ -172,7 +172,7 @@ describe("표", () => {
     expect(q("ai-agent-callable-서연-codex")?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
     expect(cell("status", "서연-codex")).toContain("맥 꺼짐");
     expect(cell("status", "서연-codex")).toContain("팀 키로 대신하지 않아요");
-    expect(q("ai-agent-row-성재-codex")?.getAttribute("data-locked")).toBeNull();
+    expect(q("ai-agent-row-지후-codex")?.getAttribute("data-locked")).toBeNull();
   });
 
   it("행 머리가 th scope=row 이고 표에 이름이 있다 (보조기기)", async () => {
@@ -190,8 +190,8 @@ describe("표 다듬기 (디자인 검수)", () => {
     mount();
     await until("ai-agents-table");
     const tone = (handle: string) => q(`ai-agent-callable-${handle}`)?.querySelector("[data-tone]")?.getAttribute("data-tone");
-    expect(tone("성재-codex")).toBe("mute");
-    expect(tone("성재-키")).toBe("mute");
+    expect(tone("지후-codex")).toBe("mute");
+    expect(tone("지후-키")).toBe("mute");
     expect(tone("서연-codex")).toBe("warn");
     expect(tone("김인턴")).toBe("mute");
     // 맥 꺼짐은 호박색 그대로.
@@ -201,7 +201,7 @@ describe("표 다듬기 (디자인 검수)", () => {
   it("이름이 /agents?agent=<id> 링크라 눌러 그 에이전트를 연다", async () => {
     mount();
     await until("ai-agents-table");
-    expect(q("ai-agent-link-성재-codex")?.getAttribute("href")).toBe("/agents?agent=a2");
+    expect(q("ai-agent-link-지후-codex")?.getAttribute("href")).toBe("/agents?agent=a2");
   });
 
   it("가로로 넘칠 때만 스크롤 영역이 키보드 정차점이다", async () => {

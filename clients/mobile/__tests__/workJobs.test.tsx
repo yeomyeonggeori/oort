@@ -299,7 +299,7 @@ describe('홈 「모두 보기」 (ADR-0202 D6)', () => {
 
   afterEach(() => resetAgentWorking());
 
-  it('도는 턴이 없으면 「에이전트 작업」 머리도 「모두 보기」도 서지 않는다 (성재 2026-10-16: 상시 떠 있는 줄이 아니다)', async () => {
+  it('도는 턴이 없으면 「에이전트 작업」 머리도 「모두 보기」도 서지 않는다 (owner 2026-10-16: 상시 떠 있는 줄이 아니다)', async () => {
     installFetch();
     renderHome(() => {});
     await waitFor(() => expect(screen.getByText('agent-lab')).toBeTruthy());

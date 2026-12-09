@@ -221,7 +221,7 @@ import {
 // properly instead of inheriting either result: see `measure/`.
 // =============================================================================
 
-// ## Following the tail is TWO rules, not one (성재, iPhone 17)
+// ## Following the tail is TWO rules, not one (owner, iPhone 17)
 //
 // "채팅을 입력하면 채팅창 아래로 떠서 스크롤을 해야 내가 친 채팅이 나와."
 //
@@ -248,7 +248,7 @@ import {
 //
 // ## …and one `scrollToEnd` is not enough to honour it (goal RN-P3)
 //
-// 성재 kept seeing the defect from MID-history while it behaved near the tail.
+// owner kept seeing the defect from MID-history while it behaved near the tail.
 // That split is the clue, and the reason is in `VirtualizedList` rather than
 // here. Two facts, read out of `@react-native/virtualized-lists@0.86.2`:
 //
@@ -296,7 +296,7 @@ import {
 
 // ## A conversation shorter than the screen has to sit at the BOTTOM (goal RN-U1)
 //
-// 성재, iPhone 17: "스레드에서도 뭔가 채팅을 하면 위에 숨겨져 있어서 채팅 닫아야
+// owner, iPhone 17: "스레드에서도 뭔가 채팅을 하면 위에 숨겨져 있어서 채팅 닫아야
 // 보이더라."
 //
 // The ticket read this as the RN-P3 defect reaching a surface the fix had missed,
@@ -915,7 +915,7 @@ interface JumpTravel {
 // =============================================================================
 // ## 이 목록이 다시 그려지는 값 (goal RN-P2a / #997)
 //
-// 성재, iPhone 17 릴리스 빌드: "스크롤 버벅임". 원인은 스크롤 자체가 아니라 **그
+// owner, iPhone 17 릴리스 빌드: "스크롤 버벅임". 원인은 스크롤 자체가 아니라 **그
 // 옆에서 도는 렌더**였고, RN 0.86.2 의 목록 3층이 전부 `PureComponent` 인데도
 // 그 셋이 모두 무력화돼 있었다:
 //
@@ -1145,7 +1145,7 @@ function TimelineInner({
    * 채널에서는 참이다. 그 줄은 **"여기 스레드가 있다"를 알리는 유일한 장치**이고,
    * 그것이 없으면 답글이 달렸다는 사실이 목록 어디에도 남지 않는다.
    *
-   * 스레드 패널에서는 거짓이다 — 성재: "답글에서 개수 업데이트는 굳이 왜 해? 목록에
+   * 스레드 패널에서는 거짓이다 — owner: "답글에서 개수 업데이트는 굳이 왜 해? 목록에
    * 나오면 몇 개의 reply가 있는지는 자연스러운데, 답글에서 '답글 1개' 이런 식으로
    * 보이는 건 자연스럽지 않은 거 같아." 이미 그 스레드 안에 있는 사람에게 그 줄이
    * 나르는 정보는 0이고, 답글을 달 때마다 숫자가 오르는 것은 산만하다.
@@ -2003,7 +2003,7 @@ function TimelineInner({
       if (Date.now() < scrollPinUntilRef.current) return;
       // ## 창이 좁아진 것도 사람이 움직인 것이 아니다 (goal RN-P2b / #998)
       //
-      // 성재, iPhone 17: *"채팅치면 채팅바에 내 최근 채팅이 가려진다."*
+      // owner, iPhone 17: *"채팅치면 채팅바에 내 최근 채팅이 가려진다."*
       //
       // 컴포저는 고정 높이가 아니다 — 두 줄째로 넘어가는 글자, `@` 가 여는 멘션
       // 목록(최대 180pt), 턴이 열리며 서는 활동 줄. 전부 아래에서 위로 자라고,
@@ -2308,7 +2308,7 @@ function TimelineInner({
   // 끝까지 데려가는 일 하나 (goal RN-P3 · RN-B4a/#1025)
   //
   // 아래 루프는 원래 **전송**만을 위한 것이었다. #1025 가 밝힌 것은 **진입**이 같은
-  // 물리에 걸려 있다는 사실이다 — 성재: *"채널에 진입을 하면 제일 하단으로 이동해야
+  // 물리에 걸려 있다는 사실이다 — owner: *"채널에 진입을 하면 제일 하단으로 이동해야
   // 하는데, 왜 자꾸 상단 어중간한 부분에서 진입되는 거야?"*
   //
   // 진입 시점의 리스트는 첫 배치(기본 10행)만 측정돼 있고, 헤더에 적어 둔 대로
@@ -3583,7 +3583,7 @@ function TimelineInner({
       landingMessage !== null ? landingMessage.id : jumpTarget.messageId;
     // 도착했을 때 **이미 결정된** 승인 카드는 틴트를 입지 않는다 (#3921). 틴트는 앰버,
     // 이 폰에서 「사람이 할 일이 남아 있다」를 맡는 색이다 — 「승인됨」 칩 옆에서 그 색이
-    // 서면 끝난 일이 안 끝난 것처럼 읽힌다(성재가 본 그 모순). 세웠다가 곧바로 거두는 길
+    // 서면 끝난 일이 안 끝난 것처럼 읽힌다(owner가 본 그 모순). 세웠다가 곧바로 거두는 길
     // (아래 결정 효과)도 있지만 그러면 한 커밋 동안 틴트가 켜졌다 녹는다. 처음부터 세우지
     // 않는다. 카드가 어디서 결정됐는지는 묻지 않는다 — 이 기기든 다른 기기든 같은 말이다.
     const alreadyDecided =
@@ -3958,7 +3958,7 @@ function TimelineInner({
       ListFooterComponent={listFooter}
       // ## Putting the keyboard away (goal RN-U1 결함 1)
       //
-      // 성재: "채팅창은 여는 건 성공했는데, 그냥 다시 닫을 때는 어떻게 해야 해?"
+      // owner: "채팅창은 여는 건 성공했는데, 그냥 다시 닫을 때는 어떻게 해야 해?"
       //
       // This was `interactive`, and `interactive` cannot work in THIS layout. It
       // dismisses when a drag reaches the keyboard and drags it down — but since

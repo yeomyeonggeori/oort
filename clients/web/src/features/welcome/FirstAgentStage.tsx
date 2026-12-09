@@ -597,7 +597,7 @@ export function FirstAgentStage({
     setJoinPending(true);
     setStep("connect");
     // 같은 CLI를 다시 고르면 새 에이전트를 만들지 않고 그 연결의 값만 다시 받는다
-    // ([다른 AI 고르기] 뒤 두 번째 「성재의 Claude」가 생기지 않게, design-review M4).
+    // ([다른 AI 고르기] 뒤 두 번째 「지후의 Claude」가 생기지 않게, design-review M4).
     const previous = lastJoinRef.current[id];
     if (previous) {
       setJoin({ harness: id, agentDisplayName: previous.agentDisplayName, plan: null });

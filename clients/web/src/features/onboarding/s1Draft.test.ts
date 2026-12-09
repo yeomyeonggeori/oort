@@ -24,7 +24,7 @@ describe("resolveS1Seeds (H-R3-1)", () => {
     const seeds = resolveS1Seeds({
       draft: {
         workspaceName: "새벽 팀",
-        displayName: "성재",
+        displayName: "지후",
         handle: "jihu",
       },
       workspaceName: "여명거리",
@@ -35,7 +35,7 @@ describe("resolveS1Seeds (H-R3-1)", () => {
     });
     expect(seeds).toEqual({
       workspaceName: "새벽 팀",
-      displayName: "성재",
+      displayName: "지후",
       handle: "jihu",
     });
   });
@@ -44,7 +44,7 @@ describe("resolveS1Seeds (H-R3-1)", () => {
     const seeds = resolveS1Seeds({
       draft: {
         workspaceName: "여명거리",
-        displayName: "성재",
+        displayName: "지후",
         handle: "jihu",
       },
       workspaceName: "새벽 팀",

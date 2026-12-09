@@ -15,7 +15,7 @@ import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/design
 // 않는다. macOS 에서는 회색 반투명 메뉴가 뜨는데, 이 앱의 메뉴·팝오버(`--surface-raised`,
 // `--line`, `shadow-lg`, `POPOVER_MOTION`)와 한 제품으로 읽히지 않는다. 방해 금지·알림
 // 일시 중지의 「기한」은 사람이 하루에도 몇 번 여는 자리라 그 어긋남이 눈에 띈다
-// (성재 0.1.32 실기, 2026-10-20).
+// (owner 0.1.32 실기, 2026-10-20).
 //
 // 그렇다고 `Select` 를 없애지 않는다: 모델·노력 수준처럼 항목이 많고 타이프어헤드가
 // 중요한 칸은 OS 팝업이 여전히 낫다. 이 칸은 **항목이 열 개 안쪽인 짧은 목록**용이다.

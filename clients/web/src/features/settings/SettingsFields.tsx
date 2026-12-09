@@ -482,7 +482,7 @@ const SELECT_FIELD_PLACEHOLDER = "선택하세요";
  * day. Width belongs to the panel, the value does not.
  *
  * App-drawn `ListboxSelect` (#4126): the native popup is painted by the OS and
- * reads as a different product next to the app's own menus (성재 0.1.32 실기).
+ * reads as a different product next to the app's own menus (owner 0.1.32 실기).
  * The visible label names both the field and its list (`aria-labelledby`); an
  * explicit `ariaLabel` replaces it when the visible label repeats across scopes.
  */
@@ -660,7 +660,7 @@ export function CopyButton({
    *
    * It has to be something that is actually unique per row: a display name is
    * not, because the work host registry writes a NEW row on every pairing and
-   * the live workspace holds three rows called "성재 iMac, 집 작업실". Callers
+   * the live workspace holds three rows called "지후 iMac, 집 작업실". Callers
    * pass the discriminator with the name (see `workHostIdTail`).
    */
   subject?: string;

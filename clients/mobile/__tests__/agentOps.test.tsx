@@ -228,7 +228,7 @@ const WORK_HOSTS = [
     scope: 'member',
     ownerMemberId: SELF_ID,
     type: 'app',
-    displayName: '성재의 맥',
+    displayName: '지후의 맥',
     publicKey: 'k',
     capabilities: {},
     createdAtMs: 0,
@@ -572,7 +572,7 @@ describe('a row says what state the agent is in', () => {
   });
 });
 
-describe('폰 에이전트 상세 (성재 2026-10-16)', () => {
+describe('폰 에이전트 상세 (owner 2026-10-16)', () => {
   const THREE_CHANNELS = () => [
     {id: 'ch-agent-lab', workspaceId: WS, kind: 'public', name: 'agent-lab', muted: false},
     {id: 'ch-general', workspaceId: WS, kind: 'public', name: 'general', muted: false},

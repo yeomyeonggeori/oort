@@ -114,7 +114,7 @@ describe("publish date", () => {
   });
 });
 
-describe("업데이트 알약 (성재 결재 2026-10-16)", () => {
+describe("업데이트 알약 (owner 결재 2026-10-16)", () => {
   const installFailed: UpdateState = {
     kind: "failed",
     phase: "install",
