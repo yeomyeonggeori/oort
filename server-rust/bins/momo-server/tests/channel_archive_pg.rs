@@ -13,6 +13,7 @@
 mod common;
 
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 use common::{serve_state, DEFAULT_REALTIME_URL, TEST_JWT_SECRET, TEST_PASSWORD};
 use momo_db::sqlx;
@@ -2678,4 +2679,471 @@ async fn unarchive_legacy_general_escapes_when_only_same_legacy_spelling_is_live
         assert_eq!(st, StatusCode::CONFLICT, "{body}");
         assert_eq!(body["error"]["code"], "general_channel_locked");
     }
+}
+
+// ---------------------------------------------------------------------------
+// 15. Unarchiving a legacy-spelled `general` channel WITHOUT `name` enforces
+//     the same `general` lock as supplying `name` when canonical `"general"`
+//     is archived (#6594 AC 2)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated PostgreSQL 18 (ADR-0225 D10, ADR-0229 R19, #6594)"]
+async fn unarchive_legacy_general_without_name_respects_general_lock_when_canonical_general_is_archived(
+) {
+    let _guard = test_lock().await;
+    let r = boot_rig("legacy-general-no-name", true).await;
+
+    // Seed canonical `"general"` and archive it so no live `general` exists.
+    let gen_ch = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("general"),
+        false,
+        r.ws.owner.id,
+    )
+    .await;
+    seed_membership(&r.su, r.ws.id, gen_ch, r.ws.owner.id, "owner").await;
+    let (arch_st, _, arch_body) = post_archive(&r.http, &r.base, r.ws.id, gen_ch, &r.owner).await;
+    assert_eq!(arch_st, StatusCode::OK, "{arch_body}");
+    let gen_archived_state = channel_state(&r.su, gen_ch).await;
+
+    // Seed other archived channels with legacy spellings folding to `"general"`,
+    // plus an unrelated archived channel as a positive control.
+    let legacy_upper = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("General"),
+        true,
+        r.ws.owner.id,
+    )
+    .await;
+    let legacy_padded = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("  general "),
+        true,
+        r.ws.owner.id,
+    )
+    .await;
+    let legacy_fw = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("\u{FF47}\u{FF45}\u{FF4E}\u{FF45}\u{FF52}\u{FF41}\u{FF4C}"),
+        true,
+        r.ws.owner.id,
+    )
+    .await;
+    let lounge = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("lounge"),
+        true,
+        r.ws.owner.id,
+    )
+    .await;
+    for ch in [legacy_upper, legacy_padded, legacy_fw, lounge] {
+        seed_membership(&r.su, r.ws.id, ch, r.ws.owner.id, "owner").await;
+    }
+
+    let audits_before = total_archive_audits(&r.su, r.ws.id).await;
+
+    // Negative controls: while canonical `"general"` is archived, restoring ANY
+    // legacy-spelled `general` channel WITHOUT `name` (`None`) or WITH `name: "general"`
+    // or WITH another name must return 409 `general_channel_locked` (0 writes, 0 audits).
+    for (label, ch) in [
+        ("uppercase General", legacy_upper),
+        ("padded general", legacy_padded),
+        ("fullwidth general", legacy_fw),
+    ] {
+        let before = channel_state(&r.su, ch).await;
+        for (req_label, body_opt) in [
+            ("omitting name", None),
+            ("name=general", Some(json!({ "name": "general" }))),
+            ("other name", Some(json!({ "name": "escape-too-early" }))),
+        ] {
+            let (st, _, body) =
+                post_unarchive(&r.http, &r.base, r.ws.id, ch, &r.owner, body_opt.as_ref()).await;
+            assert_eq!(st, StatusCode::CONFLICT, "{label} ({req_label}): {body}");
+            assert_eq!(
+                body["error"]["code"], "general_channel_locked",
+                "{label} ({req_label}): {body}"
+            );
+            assert_eq!(
+                channel_state(&r.su, ch).await,
+                before,
+                "{label} ({req_label})"
+            );
+        }
+    }
+    assert_eq!(total_archive_audits(&r.su, r.ws.id).await, audits_before);
+    assert_eq!(channel_state(&r.su, gen_ch).await, gen_archived_state);
+
+    // Positive control 1: an unrelated archived channel restores without `name` (200 OK).
+    let (lounge_st, _, lounge_body) =
+        post_unarchive(&r.http, &r.base, r.ws.id, lounge, &r.owner, None).await;
+    assert_eq!(lounge_st, StatusCode::OK, "{lounge_body}");
+    assert_eq!(lounge_body["channel"]["name"], "lounge");
+
+    // Positive control 2: canonical `"general"` itself restores without `name` (200 OK).
+    let (gen_st, _, gen_body) =
+        post_unarchive(&r.http, &r.base, r.ws.id, gen_ch, &r.owner, None).await;
+    assert_eq!(gen_st, StatusCode::OK, "{gen_body}");
+    assert_eq!(gen_body["channel"]["id"], gen_ch.to_string());
+    assert_eq!(gen_body["channel"]["name"], "general");
+
+    // Once canonical `"general"` is live again, legacy archived channels see
+    // `channel_name_conflict` without `name` and can escape to a distinct name (200 OK).
+    for (ch, escape_name) in [
+        (legacy_upper, "legacy-upper-after-restore"),
+        (legacy_padded, "legacy-padded-after-restore"),
+        (legacy_fw, "legacy-fw-after-restore"),
+    ] {
+        let (st_conflict, _, body_conflict) =
+            post_unarchive(&r.http, &r.base, r.ws.id, ch, &r.owner, None).await;
+        assert_eq!(st_conflict, StatusCode::CONFLICT, "{body_conflict}");
+        assert_eq!(body_conflict["error"]["code"], "channel_name_conflict");
+
+        let (st_ok, _, body_ok) = post_unarchive(
+            &r.http,
+            &r.base,
+            r.ws.id,
+            ch,
+            &r.owner,
+            Some(&json!({ "name": escape_name })),
+        )
+        .await;
+        assert_eq!(st_ok, StatusCode::OK, "{body_ok}");
+        assert_eq!(body_ok["channel"]["name"], escape_name);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 16. Deterministic proof that the per-workspace advisory lock serializes
+//     concurrent legacy-spelling unarchive / create / rename writes (#6594 AC 4)
+// ---------------------------------------------------------------------------
+
+async fn begin_tenant_tx(
+    pool: &PgPool,
+    workspace_id: Uuid,
+) -> sqlx::Transaction<'static, sqlx::Postgres> {
+    let mut tx = pool.begin().await.expect("begin tenant tx");
+    sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+        .bind(workspace_id.to_string())
+        .execute(&mut *tx)
+        .await
+        .expect("set app.workspace_id");
+    tx
+}
+
+#[tokio::test]
+#[ignore = "needs isolated PostgreSQL 18 (ADR-0225 D3 · D6, #6594 AC 4)"]
+async fn workspace_channel_name_advisory_lock_serializes_concurrent_legacy_unarchives_and_creates()
+{
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let ws_a = seed_workspace(&su, "advisory-lock-a").await;
+    let ws_b = seed_workspace(&su, "advisory-lock-b").await;
+
+    // Part 1: concurrent `unarchive` vs `unarchive` on two archived legacy spellings
+    // with distinct `lower(name)` (`"  lock-a "` vs fullwidth `ｌｏｃｋ－ａ`) that
+    // `channel_name_uniq` alone cannot equate.
+    let ch_a1 = insert_channel(
+        &su,
+        ws_a.id,
+        "public",
+        Some("  lock-a "),
+        true,
+        ws_a.owner.id,
+    )
+    .await;
+    let ch_a2 = insert_channel(
+        &su,
+        ws_a.id,
+        "public",
+        Some("\u{FF4C}\u{FF4F}\u{FF43}\u{FF4B}\u{FF0D}\u{FF41}"),
+        true,
+        ws_a.owner.id,
+    )
+    .await;
+
+    let mut tx1 = begin_tenant_tx(&app, ws_a.id).await;
+    let momo_messaging::ChannelArchiveLockOutcome::Authorized(target1) =
+        momo_messaging::lock_channel_archive_target_in_tx(&mut tx1, ws_a.id, ch_a1, ws_a.owner.id)
+            .await
+            .expect("lock target1")
+    else {
+        panic!("owner must be authorized for public channel ch_a1");
+    };
+    let out1 = momo_messaging::unarchive_channel_in_tx(&mut tx1, &target1, None)
+        .await
+        .expect("unarchive target1");
+    assert!(
+        matches!(
+            out1,
+            momo_messaging::ChannelUnarchiveOutcome::Unarchived { .. }
+        ),
+        "tx1 must unarchive ch_a1: {out1:?}"
+    );
+
+    // tx2 uses a different actor (`ws_a.admin`) and a different channel (`ch_a2`) so it
+    // does NOT serialize on `workspace_membership` or `channel` row locks — ONLY on
+    // `lock_workspace_channel_names_in_tx`.
+    let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
+    let app_p1 = app.clone();
+    let ws_a_id = ws_a.id;
+    let admin_id = ws_a.admin.id;
+    let tx2_handle = tokio::spawn(async move {
+        let mut tx2 = begin_tenant_tx(&app_p1, ws_a_id).await;
+        let momo_messaging::ChannelArchiveLockOutcome::Authorized(target2) =
+            momo_messaging::lock_channel_archive_target_in_tx(&mut tx2, ws_a_id, ch_a2, admin_id)
+                .await
+                .expect("lock target2")
+        else {
+            panic!("admin must be authorized for public channel ch_a2");
+        };
+        let _ = ready_tx.send(());
+        let out2 = momo_messaging::unarchive_channel_in_tx(&mut tx2, &target2, None)
+            .await
+            .expect("unarchive target2");
+        tx2.commit().await.expect("commit tx2");
+        out2
+    });
+
+    ready_rx
+        .await
+        .expect("tx2 passed row locks and entered unarchive_channel_in_tx");
+    tokio::time::sleep(Duration::from_millis(120)).await;
+    let p1_finished_while_tx1_open = tx2_handle.is_finished();
+    tx1.commit().await.expect("commit tx1");
+    let out2 = tokio::time::timeout(Duration::from_secs(5), tx2_handle)
+        .await
+        .expect("tx2 completes after tx1 commits")
+        .expect("tx2 join");
+
+    assert!(
+        !p1_finished_while_tx1_open,
+        "Part 1: tx2 must block on workspace channel-name advisory lock while tx1 is uncommitted"
+    );
+    assert_eq!(
+        out2,
+        momo_messaging::ChannelUnarchiveOutcome::NameConflict,
+        "Part 1: tx2 must see tx1's committed legacy unarchive and return NameConflict"
+    );
+
+    // Part 2: concurrent `unarchive` (`"  lock-b "`) vs `create` (`"lock-b"`).
+    let ch_b = insert_channel(
+        &su,
+        ws_a.id,
+        "public",
+        Some("  lock-b "),
+        true,
+        ws_a.owner.id,
+    )
+    .await;
+    let mut tx1 = begin_tenant_tx(&app, ws_a.id).await;
+    let momo_messaging::ChannelArchiveLockOutcome::Authorized(target_b) =
+        momo_messaging::lock_channel_archive_target_in_tx(&mut tx1, ws_a.id, ch_b, ws_a.owner.id)
+            .await
+            .expect("lock target_b")
+    else {
+        panic!("owner must be authorized for ch_b");
+    };
+    let out_b1 = momo_messaging::unarchive_channel_in_tx(&mut tx1, &target_b, None)
+        .await
+        .expect("unarchive ch_b");
+    assert!(matches!(
+        out_b1,
+        momo_messaging::ChannelUnarchiveOutcome::Unarchived { .. }
+    ));
+
+    let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
+    let app_p2 = app.clone();
+    let tx2_handle = tokio::spawn(async move {
+        let mut tx2 = begin_tenant_tx(&app_p2, ws_a_id).await;
+        let _ = ready_tx.send(());
+        let out2 = momo_messaging::create_channel_detailed_in_tx(
+            &mut tx2,
+            ws_a_id,
+            &momo_messaging::NewChannel {
+                kind: momo_messaging::ChannelKind::Public,
+                name: "lock-b".to_string(),
+                topic: None,
+                created_by: admin_id,
+            },
+        )
+        .await
+        .expect("create lock-b");
+        tx2.commit().await.expect("commit tx2 create");
+        out2
+    });
+
+    ready_rx.await.expect("tx2 entered create");
+    tokio::time::sleep(Duration::from_millis(120)).await;
+    let p2_finished_while_tx1_open = tx2_handle.is_finished();
+    tx1.commit().await.expect("commit tx1 part 2");
+    let out_b2 = tokio::time::timeout(Duration::from_secs(5), tx2_handle)
+        .await
+        .expect("tx2 create completes after tx1 commits")
+        .expect("tx2 create join");
+
+    assert!(
+        !p2_finished_while_tx1_open,
+        "Part 2: concurrent create must block on workspace advisory lock while legacy unarchive is uncommitted"
+    );
+    assert_eq!(
+        out_b2,
+        momo_messaging::ChannelCreateOutcome::NameTaken,
+        "Part 2: concurrent create must return NameTaken after legacy unarchive commits"
+    );
+
+    // Part 3: concurrent `rename` (`"lounge-lock"` -> `"lock-c"`) vs `unarchive` (`"  lock-c "`).
+    let lounge_lock = insert_channel(
+        &su,
+        ws_a.id,
+        "public",
+        Some("lounge-lock"),
+        false,
+        ws_a.owner.id,
+    )
+    .await;
+    seed_membership(&su, ws_a.id, lounge_lock, ws_a.owner.id, "owner").await;
+    let ch_c = insert_channel(
+        &su,
+        ws_a.id,
+        "public",
+        Some("  lock-c "),
+        true,
+        ws_a.owner.id,
+    )
+    .await;
+
+    let mut tx1 = begin_tenant_tx(&app, ws_a.id).await;
+    let edit_target = momo_messaging::lock_channel_edit_target_in_tx(
+        &mut tx1,
+        ws_a.id,
+        lounge_lock,
+        ws_a.owner.id,
+    )
+    .await
+    .expect("lock edit target")
+    .expect("lounge_lock editable");
+    let out_c1 = momo_messaging::rename_channel_in_tx(&mut tx1, &edit_target, "lock-c")
+        .await
+        .expect("rename lounge-lock");
+    assert!(matches!(
+        out_c1,
+        momo_messaging::ChannelRenameOutcome::Renamed { .. }
+    ));
+
+    let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
+    let app_p3 = app.clone();
+    let tx2_handle = tokio::spawn(async move {
+        let mut tx2 = begin_tenant_tx(&app_p3, ws_a_id).await;
+        let momo_messaging::ChannelArchiveLockOutcome::Authorized(target_c) =
+            momo_messaging::lock_channel_archive_target_in_tx(&mut tx2, ws_a_id, ch_c, admin_id)
+                .await
+                .expect("lock target_c")
+        else {
+            panic!("admin must be authorized for ch_c");
+        };
+        let _ = ready_tx.send(());
+        let out2 = momo_messaging::unarchive_channel_in_tx(&mut tx2, &target_c, None)
+            .await
+            .expect("unarchive ch_c");
+        tx2.commit().await.expect("commit tx2 part 3");
+        out2
+    });
+
+    ready_rx.await.expect("tx2 passed row locks for ch_c");
+    tokio::time::sleep(Duration::from_millis(120)).await;
+    let p3_finished_while_tx1_open = tx2_handle.is_finished();
+    tx1.commit().await.expect("commit tx1 part 3");
+    let out_c2 = tokio::time::timeout(Duration::from_secs(5), tx2_handle)
+        .await
+        .expect("tx2 unarchive completes after rename commits")
+        .expect("tx2 part 3 join");
+
+    assert!(
+        !p3_finished_while_tx1_open,
+        "Part 3: concurrent legacy unarchive must block on workspace advisory lock while rename is uncommitted"
+    );
+    assert_eq!(
+        out_c2,
+        momo_messaging::ChannelUnarchiveOutcome::NameConflict,
+        "Part 3: concurrent legacy unarchive must return NameConflict after rename commits"
+    );
+
+    // Part 4 (positive control): another workspace is NOT blocked while ws_a holds its lock.
+    let mut tx_ws_a = begin_tenant_tx(&app, ws_a.id).await;
+    let out_a = momo_messaging::create_channel_detailed_in_tx(
+        &mut tx_ws_a,
+        ws_a.id,
+        &momo_messaging::NewChannel {
+            kind: momo_messaging::ChannelKind::Public,
+            name: "lock-d".to_string(),
+            topic: None,
+            created_by: ws_a.owner.id,
+        },
+    )
+    .await
+    .expect("create lock-d in ws_a");
+    assert!(matches!(
+        out_a,
+        momo_messaging::ChannelCreateOutcome::Created(_)
+    ));
+
+    let app_b = app.clone();
+    let ws_b_id = ws_b.id;
+    let ws_b_owner = ws_b.owner.id;
+    let out_b = tokio::time::timeout(Duration::from_secs(2), async move {
+        let mut tx_b = begin_tenant_tx(&app_b, ws_b_id).await;
+        let out = momo_messaging::create_channel_detailed_in_tx(
+            &mut tx_b,
+            ws_b_id,
+            &momo_messaging::NewChannel {
+                kind: momo_messaging::ChannelKind::Public,
+                name: "lock-d".to_string(),
+                topic: None,
+                created_by: ws_b_owner,
+            },
+        )
+        .await
+        .expect("create lock-d in ws_b");
+        tx_b.commit().await.expect("commit tx_b");
+        out
+    })
+    .await
+    .expect("workspace B must not block on workspace A's advisory lock");
+    assert!(matches!(
+        out_b,
+        momo_messaging::ChannelCreateOutcome::Created(_)
+    ));
+    tx_ws_a.commit().await.expect("commit tx_ws_a");
+
+    // Final invariant: zero duplicate folded live channel names in workspace A.
+    let live_names: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM channel \
+          WHERE workspace_id = $1 AND kind <> 'dm' AND archived_at IS NULL AND name IS NOT NULL",
+    )
+    .bind(ws_a.id)
+    .fetch_all(&su)
+    .await
+    .expect("read ws_a live names");
+    let unique_folded: BTreeSet<String> = live_names
+        .iter()
+        .map(|name| momo_messaging::fold_channel_name(name))
+        .collect();
+    assert_eq!(
+        unique_folded.len(),
+        live_names.len(),
+        "ws_a live non-DM channels must have zero duplicate folded names: {live_names:?}"
+    );
 }

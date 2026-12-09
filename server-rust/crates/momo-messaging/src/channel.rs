@@ -167,6 +167,25 @@ async fn lock_workspace_channel_names_in_tx(
 /// Read every live non-DM channel name in `workspace_id`, optionally excluding
 /// `exclude_channel_id`. Call after [`lock_workspace_channel_names_in_tx`]
 /// when guarding a write.
+///
+/// Why folding stays in Rust rather than a PostgreSQL generated column or
+/// expression index (#6594 AC 3):
+///
+/// 1. ADR-0225 D3 requires language-independent Unicode full lowercasing
+///    (context-sensitive final sigma `ΟΔΟΣ` → `οδος`, 1-to-2 expansion
+///    `İstanbul` → `i\u0307stanbul`, Kelvin sign `K` → `k`) plus preserving
+///    German `ß` (`straße` ≠ `strasse`). PostgreSQL `lower(text)` depends on
+///    DB/column collation (`C` leaves non-ASCII unchanged; glibc `C.UTF-8`
+///    `towlower` is 1:1 and context-free; PG 18 `pg_unicode_fast` `lower()`
+///    uses simple 1:1 mapping while `casefold()` folds `ß` → `ss`), and ICU
+///    collation versions are not guaranteed across self-host/CI/hosted PG 18
+///    builds without index rebuilds.
+/// 2. ADR-0225 D6 explicitly keeps `channel.name` and `channel_name_uniq`
+///    without a schema migration; the query predicate matches the partial
+///    index `channel_name_uniq (workspace_id, lower(name)) WHERE kind <> 'dm'
+///    AND archived_at IS NULL`, runs only on rare admin DDL writes (create,
+///    rename, unarchive), and reads only one short `text` column per live
+///    non-DM channel in the single workspace.
 async fn live_non_dm_channel_names_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -184,6 +203,34 @@ async fn live_non_dm_channel_names_in_tx(
     .bind(workspace_id)
     .bind(exclude_channel_id)
     .fetch_all(&mut *conn)
+    .await
+    .map_err(DbError::from)
+}
+
+/// Whether another archived non-DM channel in `workspace_id` already holds the
+/// canonical `"general"` name (`name = 'general'`). Call after
+/// [`lock_workspace_channel_names_in_tx`] so concurrent unarchives and archives
+/// serialize.
+async fn other_archived_canonical_general_exists_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    exclude_channel_id: Uuid,
+) -> Result<bool, DbError> {
+    sqlx::query_scalar(
+        "SELECT EXISTS ( \
+            SELECT 1 \
+              FROM channel other \
+             WHERE other.workspace_id = $1 \
+               AND other.kind <> 'dm' \
+               AND other.archived_at IS NOT NULL \
+               AND other.id <> $2 \
+               AND other.name = $3 \
+         )",
+    )
+    .bind(workspace_id)
+    .bind(exclude_channel_id)
+    .bind(LOCKED_CHANNEL_NAME)
+    .fetch_one(&mut *conn)
     .await
     .map_err(DbError::from)
 }
@@ -1106,36 +1153,50 @@ pub enum ChannelUnarchiveOutcome {
 /// Pure decision for the ADR-0225 D10 bidirectional `general` lock during
 /// channel unarchive ([`unarchive_channel_in_tx`]).
 ///
-/// * `requested_name == None` never triggers `GeneralLocked` (restoring under
-///   the stored name goes straight to the live-name uniqueness check).
+/// Both omitting `name` (`requested_name == None`, where `desired_name =
+/// previous_name`) and supplying `name` (`requested_name == Some(new_name)`)
+/// go through the exact same decision (#6594):
+///
 /// * Another channel (`previous_name` does not fold to `general`) requesting a
 ///   name that folds to `general` is **always** `GeneralLocked` (cannot steal
 ///   `general`).
-/// * A `general` channel (`previous_name` folds to `general`, including legacy
-///   uppercase / padded / fullwidth spellings) requesting `"general"` (same
-///   folded name) is **allowed** through to the live-name conflict check:
-///   canonical `"general"` matches `PATCH …/channels/{ch}`'s exact same-name
-///   behavior, and legacy spellings can canonicalize to `"general"` on restore.
-/// * A `general` channel requesting a **different** (non-`general`) name is
-///   `GeneralLocked` **unless** another live non-DM channel already holds a
-///   name folding to `general` (`other_live_holds_stored_or_general == true`),
-///   so an archived `general` or legacy-spelled `general` is never trapped when
-///   a live `general` (or live legacy-spelled `general`) already occupies the
-///   folded name.
+/// * Restoring under a name folding to `general` (`prev_is_general &&
+///   desired_is_general`, whether `name` is omitted or supplied):
+///   - If another **live** non-DM channel already holds a name folding to
+///     `general` (`other_live_holds_general == true`), defer to live
+///     `NameConflict`.
+///   - If this channel is a **legacy non-canonical spelling**
+///     (`previous_name != "general"`, such as `"General"`, `"  general "`, or
+///     fullwidth `ｇｅｎｅｒａｌ`) and another archived non-DM channel holds
+///     canonical `"general"` (`other_archived_holds_canonical_general == true`),
+///     return `GeneralLocked` so the legacy channel cannot steal the archived
+///     `"general"` slot (and then unlock renaming `"general"` away), whether
+///     `name` is omitted or supplied.
+///   - Otherwise (canonical `"general"` itself, or a legacy spelling when no
+///     canonical `"general"` exists), allow through to live-name uniqueness.
+/// * A `general` channel (canonical or legacy spelling) requesting a
+///   **different** (non-`general`) name is `GeneralLocked` **unless** another
+///   live non-DM channel already holds a name folding to `general`
+///   (`other_live_holds_general == true`), so an archived `general` or
+///   legacy-spelled `general` is never trapped when a live `general` (or live
+///   legacy-spelled `general`) already occupies the folded name.
 pub fn unarchive_hits_general_lock(
     previous_name: &str,
     requested_name: Option<&str>,
-    other_live_holds_stored_or_general: bool,
+    other_live_holds_general: bool,
+    other_archived_holds_canonical_general: bool,
 ) -> bool {
-    let Some(new_name) = requested_name else {
-        return false;
-    };
+    let desired_name = requested_name.unwrap_or(previous_name);
     let prev_is_general = fold_channel_name(previous_name) == LOCKED_CHANNEL_NAME;
-    let new_is_general = fold_channel_name(new_name) == LOCKED_CHANNEL_NAME;
-    match (prev_is_general, new_is_general) {
+    let desired_is_general = fold_channel_name(desired_name) == LOCKED_CHANNEL_NAME;
+    match (prev_is_general, desired_is_general) {
         (false, true) => true,
-        (true, true) => false,
-        (true, false) => !other_live_holds_stored_or_general,
+        (true, true) => {
+            !other_live_holds_general
+                && previous_name != LOCKED_CHANNEL_NAME
+                && other_archived_holds_canonical_general
+        }
+        (true, false) => !other_live_holds_general,
         (false, false) => false,
     }
 }
@@ -1163,22 +1224,34 @@ pub async fn unarchive_channel_in_tx(
     let live_names =
         live_non_dm_channel_names_in_tx(conn, target.workspace_id, Some(target.id)).await?;
 
-    // ADR-0225 D10 (#6457 · #6489 · #6550): bidirectional `general` lock with two
-    // edge cases preserved:
-    //   1. Restoring archived `general` (or a legacy spelling) with the same
-    //      folded name `"general"` is allowed through to live-name uniqueness.
-    //   2. Renaming archived `general` (or a legacy uppercase/padded/fullwidth
-    //      spelling) to another name is unlocked only when another live non-DM
-    //      channel already holds a name folding to `general` (plain `"general"`
-    //      or any legacy spelling such as `"  general "` / fullwidth
-    //      `ｇｅｎｅｒａｌ`), so it is never trapped between
+    // ADR-0225 D10 (#6457 · #6489 · #6550 · #6594): bidirectional `general` lock
+    // evaluated identically whether `name` is omitted or supplied:
+    //   1. Restoring archived canonical `"general"` (without `name` or with the
+    //      same folded name `"general"`) is allowed through to live-name uniqueness.
+    //   2. Restoring another archived channel whose legacy spelling folds to
+    //      `"general"` while canonical `"general"` is archived (and no live
+    //      `general` exists) is locked whether `name` is omitted or `"general"`,
+    //      so it cannot steal the archived `"general"` slot.
+    //   3. Renaming archived `general` (or a legacy spelling) to another name is
+    //      unlocked only when another live non-DM channel already holds a name
+    //      folding to `general`, so it is never trapped between
     //      `channel_name_conflict` and `general_channel_locked`.
-    if let Some(new_name) = requested_name {
-        let other_live_holds_general =
-            live_channel_names_conflict(&live_names, LOCKED_CHANNEL_NAME);
-        if unarchive_hits_general_lock(&previous_name, Some(new_name), other_live_holds_general) {
-            return Ok(ChannelUnarchiveOutcome::GeneralLocked);
-        }
+    let other_live_holds_general = live_channel_names_conflict(&live_names, LOCKED_CHANNEL_NAME);
+    let other_archived_holds_canonical_general = if !other_live_holds_general
+        && previous_name != LOCKED_CHANNEL_NAME
+        && fold_channel_name(&previous_name) == LOCKED_CHANNEL_NAME
+    {
+        other_archived_canonical_general_exists_in_tx(conn, target.workspace_id, target.id).await?
+    } else {
+        false
+    };
+    if unarchive_hits_general_lock(
+        &previous_name,
+        requested_name,
+        other_live_holds_general,
+        other_archived_holds_canonical_general,
+    ) {
+        return Ok(ChannelUnarchiveOutcome::GeneralLocked);
     }
 
     if live_channel_names_conflict(&live_names, desired_name) {
@@ -2240,8 +2313,9 @@ mod tests {
         }
     }
 
-    /// ADR-0225 D10 · ADR-0229 R19 (#6489): pin both `general` unarchive edge cases
-    /// alongside the bidirectional lock controls without requiring a database.
+    /// ADR-0225 D10 · ADR-0229 R19 (#6489 · #6594): pin both `general` unarchive
+    /// edge cases, the bidirectional lock controls, and the no-name legacy `general`
+    /// lock when canonical `"general"` is archived, without requiring a database.
     #[test]
     fn unarchive_general_lock_allows_same_name_and_untraps_conflicting_legacy_spellings() {
         let general_spellings = [
@@ -2252,67 +2326,124 @@ mod tests {
         ];
 
         for stored in general_spellings {
-            // Omitting `name` never hits the `general` lock.
+            // When no other archived canonical `"general"` exists:
+            // omitting `name` never hits the `general` lock.
             assert!(
-                !unarchive_hits_general_lock(stored, None, false),
-                "stored={stored:?} without name must not hit general lock"
+                !unarchive_hits_general_lock(stored, None, false, false),
+                "stored={stored:?} without name must not hit general lock when no archived canonical general exists"
             );
             assert!(
-                !unarchive_hits_general_lock(stored, None, true),
-                "stored={stored:?} without name must not hit general lock even with live conflict"
+                !unarchive_hits_general_lock(stored, None, true, false),
+                "stored={stored:?} without name must not hit general lock with live conflict"
             );
 
-            // Edge case 1: restoring `general` (or a legacy spelling) with the same
-            // folded name `"general"` passes the lock (live-name uniqueness still applies).
+            // Edge case 1: restoring `general` (or a legacy spelling when no archived
+            // canonical `general` exists) with the same folded name passes the lock.
             for same_req in general_spellings {
                 assert!(
-                    !unarchive_hits_general_lock(stored, Some(same_req), false),
+                    !unarchive_hits_general_lock(stored, Some(same_req), false, false),
                     "stored={stored:?} requested={same_req:?} must pass general lock"
                 );
                 assert!(
-                    !unarchive_hits_general_lock(stored, Some(same_req), true),
+                    !unarchive_hits_general_lock(stored, Some(same_req), true, false),
                     "stored={stored:?} requested={same_req:?} must pass to conflict check"
                 );
             }
 
             // Negative control: when no live channel blocks it, renaming away stays locked.
             assert!(
-                unarchive_hits_general_lock(stored, Some("general-renamed"), false),
+                unarchive_hits_general_lock(stored, Some("general-renamed"), false, false),
                 "stored={stored:?} renamed away without live conflict must stay locked"
+            );
+            assert!(
+                unarchive_hits_general_lock(stored, Some("general-renamed"), false, true),
+                "stored={stored:?} renamed away while archived canonical general exists must stay locked"
             );
 
             // Edge case 2: when another live channel already holds the stored name or
             // `general`, renaming to a non-`general` name unlocks so the channel is not trapped.
             assert!(
-                !unarchive_hits_general_lock(stored, Some("general-renamed"), true),
+                !unarchive_hits_general_lock(stored, Some("general-renamed"), true, false),
                 "stored={stored:?} renamed away with live conflict must unlock"
+            );
+            assert!(
+                !unarchive_hits_general_lock(stored, Some("general-renamed"), true, true),
+                "stored={stored:?} renamed away with live conflict must unlock even if another archived general exists"
+            );
+        }
+
+        // #6594 AC 2: when another archived channel holds canonical `"general"` and no
+        // live `general` exists, restoring a legacy-spelled channel WITHOUT `name` or
+        // WITH `name: "general"` both hit `GeneralLocked` (identical judgment), while
+        // restoring canonical `"general"` itself stays allowed and live conflicts still
+        // defer to `NameConflict`.
+        assert!(
+            !unarchive_hits_general_lock("general", None, false, true),
+            "canonical general without name stays allowed"
+        );
+        assert!(
+            !unarchive_hits_general_lock("general", Some("general"), false, true),
+            "canonical general with same name stays allowed"
+        );
+        for legacy in [
+            "General",
+            "  general ",
+            "\u{FF47}\u{FF45}\u{FF4E}\u{FF45}\u{FF52}\u{FF41}\u{FF4C}",
+        ] {
+            assert!(
+                unarchive_hits_general_lock(legacy, None, false, true),
+                "legacy={legacy:?} without name must hit general lock while canonical general is archived"
+            );
+            assert!(
+                unarchive_hits_general_lock(legacy, Some("general"), false, true),
+                "legacy={legacy:?} with name=general must hit general lock while canonical general is archived"
+            );
+            assert!(
+                !unarchive_hits_general_lock(legacy, None, true, true),
+                "legacy={legacy:?} without name defers to live NameConflict when general is live"
+            );
+            assert!(
+                !unarchive_hits_general_lock(legacy, Some("general"), true, true),
+                "legacy={legacy:?} with name=general defers to live NameConflict when general is live"
             );
         }
 
         // Negative control (Direction 2): another channel taking `general` stays locked
-        // regardless of whether a live `general` exists.
+        // regardless of whether a live or archived `general` exists.
         for take_req in general_spellings {
-            assert!(
-                unarchive_hits_general_lock("lounge", Some(take_req), false),
-                "lounge taking {take_req:?} must stay locked (other_live=false)"
-            );
-            assert!(
-                unarchive_hits_general_lock("lounge", Some(take_req), true),
-                "lounge taking {take_req:?} must stay locked (other_live=true)"
-            );
+            for other_live in [false, true] {
+                for other_archived in [false, true] {
+                    assert!(
+                        unarchive_hits_general_lock(
+                            "lounge",
+                            Some(take_req),
+                            other_live,
+                            other_archived
+                        ),
+                        "lounge taking {take_req:?} must stay locked (live={other_live}, archived={other_archived})"
+                    );
+                }
+            }
         }
 
-        // Positive control: unrelated channels renaming to unrelated names never hit the lock.
-        assert!(!unarchive_hits_general_lock(
-            "lounge",
-            Some("lounge-2"),
-            false
-        ));
-        assert!(!unarchive_hits_general_lock(
-            "lounge",
-            Some("lounge-2"),
-            true
-        ));
+        // Positive control: unrelated channels restoring without `name` or renaming to
+        // unrelated names never hit the lock.
+        for other_live in [false, true] {
+            for other_archived in [false, true] {
+                assert!(!unarchive_hits_general_lock(
+                    "lounge",
+                    None,
+                    other_live,
+                    other_archived
+                ));
+                assert!(!unarchive_hits_general_lock(
+                    "lounge",
+                    Some("lounge-2"),
+                    other_live,
+                    other_archived
+                ));
+            }
+        }
     }
 
     /// ADR-0225 D3 · D6 (#6550): folded live-name collision equates legacy spellings
