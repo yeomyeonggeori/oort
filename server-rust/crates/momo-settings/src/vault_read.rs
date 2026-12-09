@@ -210,60 +210,82 @@ pub async fn read_installation_vault_team_keys_in_tx(
     Ok(InstallationVaultTeamKeys { primary, backups })
 }
 
-type WorkspacePrimaryRow = (String, i64);
-type WorkspaceBackupRow = (Uuid, i32, String, i64);
+type WorkspaceVisibleServerKeyRow = (String, Option<Uuid>, i32, String, i64);
 
-/// Read only the server-configured team key references visible to a workspace
-/// owner/admin. Never reads ciphertext columns, mode, `updated_by`, or disabled hops.
-///
-/// Call only after verifying workspace owner/admin authority in a plain tenant
-/// transaction, inside [`momo_db::with_provider_link_admin_readonly_tx`].
-pub async fn read_workspace_visible_server_team_keys_in_tx(
-    conn: &mut PgConnection,
+fn parse_workspace_visible_server_team_key_rows(
+    rows: Vec<WorkspaceVisibleServerKeyRow>,
 ) -> Result<WorkspaceServerTeamKeys, DbError> {
-    let primary_row: Option<WorkspacePrimaryRow> = sqlx::query_as(
-        "SELECT base_url, \
-                floor(extract(epoch from updated_at) * 1000)::bigint \
-           FROM provider_link \
-          WHERE id = true \
-          LIMIT 1",
-    )
-    .fetch_optional(&mut *conn)
-    .await?;
+    let mut primary: Option<WorkspaceServerPrimaryMeta> = None;
+    let mut enabled_backups = Vec::new();
 
-    let backup_rows: Vec<WorkspaceBackupRow> = sqlx::query_as(
-        "SELECT id, \
-                position, \
-                base_url, \
-                floor(extract(epoch from updated_at) * 1000)::bigint \
-           FROM provider_link_chain \
-          WHERE enabled = true \
-          ORDER BY position ASC",
-    )
-    .fetch_all(&mut *conn)
-    .await?;
-
-    let primary = primary_row.map(|(base_url, updated_at_ms)| WorkspaceServerPrimaryMeta {
-        endpoint_label: redacted_endpoint_label(&base_url),
-        updated_at_ms,
-    });
-
-    let enabled_backups = backup_rows
-        .into_iter()
-        .map(
-            |(id, position, base_url, updated_at_ms)| WorkspaceServerBackupMeta {
-                id,
-                position,
-                endpoint_label: redacted_endpoint_label(&base_url),
-                updated_at_ms,
-            },
-        )
-        .collect();
+    for (entry_kind, backup_id, hop_position, base_url, updated_at_ms) in rows {
+        match entry_kind.as_str() {
+            "primary" => {
+                if primary.is_some() {
+                    return Err(DbError::Sqlx(sqlx::Error::Decode(
+                        "workspace_visible_server_team_keys returned duplicate primary rows".into(),
+                    )));
+                }
+                primary = Some(WorkspaceServerPrimaryMeta {
+                    endpoint_label: redacted_endpoint_label(&base_url),
+                    updated_at_ms,
+                });
+            }
+            "backup" => {
+                let id = backup_id.ok_or_else(|| {
+                    DbError::Sqlx(sqlx::Error::Decode(
+                        "workspace_visible_server_team_keys returned backup row without backup_id"
+                            .into(),
+                    ))
+                })?;
+                enabled_backups.push(WorkspaceServerBackupMeta {
+                    id,
+                    position: hop_position,
+                    endpoint_label: redacted_endpoint_label(&base_url),
+                    updated_at_ms,
+                });
+            }
+            other => {
+                return Err(DbError::Sqlx(sqlx::Error::Decode(
+                    format!(
+                        "workspace_visible_server_team_keys returned unexpected entry_kind `{other}`"
+                    )
+                    .into(),
+                )));
+            }
+        }
+    }
 
     Ok(WorkspaceServerTeamKeys {
         primary,
         enabled_backups,
     })
+}
+
+/// Read only the server-configured team key references visible to a workspace
+/// owner/admin via the least-privilege `SECURITY DEFINER` function
+/// `momo_vault_private.workspace_visible_server_team_keys()` (#6517).
+///
+/// The definer role (`momo_vault_ref_definer`, `NOLOGIN NOSUPERUSER NOBYPASSRLS`)
+/// holds column-level `SELECT` only on reference columns (`base_url`, `updated_at`,
+/// `id`, `position`, `enabled`) and row-level policies exposing only the singleton
+/// primary and `enabled = true` backups. Ciphertext (`bearer_ciphertext`,
+/// `sealed_envelope`), `mode`, `updated_by`, and disabled backup hops are closed
+/// at the PostgreSQL privilege/RLS layer.
+///
+/// Runs inside a plain `READ ONLY` tenant transaction (`app.workspace_id` and
+/// `app.requester_member_id` bound); never sets `app.provider_link_admin`.
+pub async fn read_workspace_visible_server_team_keys_in_tx(
+    conn: &mut PgConnection,
+) -> Result<WorkspaceServerTeamKeys, DbError> {
+    let rows: Vec<WorkspaceVisibleServerKeyRow> = sqlx::query_as(
+        "SELECT entry_kind, backup_id, hop_position, base_url, updated_at_ms \
+           FROM momo_vault_private.workspace_visible_server_team_keys()",
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+
+    parse_workspace_visible_server_team_key_rows(rows)
 }
 
 type WorkspaceLegacyKeyRow = (Uuid, Uuid, String, String, i64, Option<i64>);
@@ -477,21 +499,32 @@ mod tests {
                 "vault_read.rs must not contain `{forbidden}`"
             );
         }
-        // Check each SQL reader individually so column-level boundaries cannot erode.
+        // Workspace-admin server-key reader must call the narrowed SECURITY DEFINER
+        // function and never query `provider_link` / `provider_link_chain` directly.
+        // Fails red if `read_workspace_visible_server_team_keys_in_tx` reverts to
+        // direct table SELECTs or references any sealed/installation-only column.
         let ws_server = fn_region(
             &src,
             "pub async fn read_workspace_visible_server_team_keys_in_tx",
             "type WorkspaceLegacyKeyRow",
         );
-        for forbidden in ["bearer_ciphertext", "mode", "updated_by", "key_fingerprint"] {
+        for forbidden in [
+            "FROM provider_link",
+            "FROM provider_link_chain",
+            "bearer_ciphertext",
+            "sealed_envelope",
+            "mode",
+            "updated_by",
+            "key_fingerprint",
+        ] {
             assert!(
                 !ws_server.contains(forbidden),
                 "workspace server-key query must not reference `{forbidden}`"
             );
         }
         assert!(
-            ws_server.contains("WHERE enabled = true"),
-            "workspace server-key query must filter out disabled backup hops"
+            ws_server.contains("FROM momo_vault_private.workspace_visible_server_team_keys()"),
+            "workspace server-key query must read through momo_vault_private.workspace_visible_server_team_keys()"
         );
 
         let ws_legacy_sql = fn_region(
@@ -520,6 +553,88 @@ mod tests {
         assert!(
             self_legacy_sql.contains("AND owner_member_id = $2"),
             "self legacy assigned-key SQL must bind owner_member_id = $2"
+        );
+    }
+
+    #[test]
+    fn workspace_definer_row_parser_maps_primary_and_backups_and_redacts_urls() {
+        let backup_id = Uuid::from_u128(0x7001);
+        let parsed = parse_workspace_visible_server_team_key_rows(vec![
+            (
+                "primary".to_string(),
+                None,
+                0,
+                "https://user:secret-pass@api.openai.com/v1?api_key=leak#frag".to_string(),
+                1000,
+            ),
+            (
+                "backup".to_string(),
+                Some(backup_id),
+                1,
+                "https://api.anthropic.com/v1?token=hide".to_string(),
+                2000,
+            ),
+        ])
+        .expect("valid primary and backup rows");
+
+        assert_eq!(
+            parsed.primary,
+            Some(WorkspaceServerPrimaryMeta {
+                endpoint_label: "https://api.openai.com/v1".into(),
+                updated_at_ms: 1000,
+            })
+        );
+        assert_eq!(parsed.enabled_backups.len(), 1);
+        assert_eq!(parsed.enabled_backups[0].id, backup_id);
+        assert_eq!(parsed.enabled_backups[0].position, 1);
+        assert_eq!(
+            parsed.enabled_backups[0].endpoint_label,
+            "https://api.anthropic.com/v1"
+        );
+        assert_eq!(parsed.enabled_backups[0].updated_at_ms, 2000);
+
+        // Fail closed on unexpected entry kinds, missing backup_id, or duplicate primary.
+        assert!(
+            parse_workspace_visible_server_team_key_rows(vec![(
+                "disabled_backup".to_string(),
+                Some(backup_id),
+                2,
+                "https://disabled.example.test/v1".to_string(),
+                3000,
+            )])
+            .is_err(),
+            "unexpected entry_kind must fail closed"
+        );
+        assert!(
+            parse_workspace_visible_server_team_key_rows(vec![(
+                "backup".to_string(),
+                None,
+                1,
+                "https://api.anthropic.com/v1".to_string(),
+                2000,
+            )])
+            .is_err(),
+            "backup row without backup_id must fail closed"
+        );
+        assert!(
+            parse_workspace_visible_server_team_key_rows(vec![
+                (
+                    "primary".to_string(),
+                    None,
+                    0,
+                    "https://a.example.test/v1".to_string(),
+                    1000,
+                ),
+                (
+                    "primary".to_string(),
+                    None,
+                    0,
+                    "https://b.example.test/v1".to_string(),
+                    2000,
+                ),
+            ])
+            .is_err(),
+            "duplicate primary rows must fail closed"
         );
     }
 }

@@ -48,12 +48,6 @@ use serde_json::{json, Map, Value};
 use sqlx::Row;
 use uuid::Uuid;
 
-/// The props key of a suggestion card (ADR-0186 부록 D, replaced by G3).
-pub const COMMAND_SUGGEST_PROPS_KEY: &str = "momo.command_suggest";
-
-/// `momo.command_suggest.v1`.
-pub const COMMAND_SUGGEST_VERSION: i64 = 1;
-
 /// `ai.connect` — the connect card (GC-2's client command, kind `client`).
 pub const COMMAND_AI_CONNECT: &str = "ai.connect";
 
@@ -1213,15 +1207,42 @@ fn merge_shared_enum_property(name: &str, existing: &mut Value, other: &Value) {
 }
 
 /// A suggestion that passed every rule, in the only shape props are built from.
+///
+/// Every field is private (#6570) so crates outside `momo-agent` cannot forge a
+/// `ValidatedSuggestion` literal without passing through [`validate_suggestion`] or
+/// [`validate_suggestion_among`]; attempting to construct one from another crate fails to compile
+/// (`E0451`). External callers read the validated values through the accessor methods below.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValidatedSuggestion {
-    pub command_id: &'static str,
+    command_id: &'static str,
     /// Normalised — never the agent's object copied through.
-    pub args: Value,
+    args: Value,
     /// Derived from `(command_id, args)`.
-    pub label: &'static str,
+    label: &'static str,
     /// The agent's own answer text, which the message carries as its body.
-    pub body: String,
+    body: String,
+}
+
+impl ValidatedSuggestion {
+    /// The allow-listed command id (from [`SUGGESTABLE_COMMANDS`]).
+    pub fn command_id(&self) -> &'static str {
+        self.command_id
+    }
+
+    /// The normalised argument object produced by the command's normaliser.
+    pub fn args(&self) -> &Value {
+        &self.args
+    }
+
+    /// The static table-derived card label (never an agent-supplied string).
+    pub fn label(&self) -> &'static str {
+        self.label
+    }
+
+    /// The agent's validated answer text, carried as the message body.
+    pub fn body(&self) -> &str {
+        &self.body
+    }
 }
 
 /// Validate a suggestion's three agent-facing fields.
@@ -2801,5 +2822,19 @@ mod tests {
                 "directive must not enumerate {id}"
             );
         }
+    }
+
+    #[test]
+    fn validated_suggestion_accessors_expose_normalized_fields() {
+        let suggestion = suggest(json!({
+            "commandId": COMMAND_APPEARANCE_BUBBLE,
+            "args": {"bubbleMine": "#AABBCC"},
+            "body": "말풍선 색을 바꿔 볼까요?"
+        }))
+        .expect("accepted");
+        assert_eq!(suggestion.command_id(), COMMAND_APPEARANCE_BUBBLE);
+        assert_eq!(suggestion.args(), &json!({"bubbleMine": "#aabbcc"}));
+        assert_eq!(suggestion.label(), "말풍선 바꾸기");
+        assert_eq!(suggestion.body(), "말풍선 색을 바꿔 볼까요?");
     }
 }

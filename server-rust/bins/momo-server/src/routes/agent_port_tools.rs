@@ -5094,12 +5094,10 @@ async fn card_suggest(
             .await?
             {
                 Ok(props) => props,
-                Err(refusal) => {
-                    if refusal == momo_agent::SuggestionRefusal::NoHumanRequester {
-                        tracing::info!(reason = refusal.as_str(), "oort_card_suggest refused");
-                    }
-                    return Ok(Err(suggestion_refusal_to_tool_failure(refusal)));
-                }
+                // `NoHumanRequester` is already checked and logged at `suggestion_requester_in_tx`
+                // above; keep exhaustive mapping through `suggestion_refusal_to_tool_failure` so
+                // any future refusal variant stays distinct on the wire (#6543, #6570).
+                Err(refusal) => return Ok(Err(suggestion_refusal_to_tool_failure(refusal))),
             };
 
             // `send_thread_notice_in_tx`, not `send_message_in_tx` (#2959 M1):
@@ -5113,7 +5111,7 @@ async fn card_suggest(
                     channel_id,
                     author_member_id: caller.agent_member_id,
                     message_type: MessageType::Text,
-                    body: Some(suggestion.body.clone()),
+                    body: Some(suggestion.body().to_string()),
                     props,
                     root_id,
                     reply_to_id: None,
@@ -5920,7 +5918,7 @@ mod tests {
         // Accepted & normalized identically on both doors.
         let (w_bubble, h_bubble) = run_both("appearance.bubble", json!({"bubbleMine": "#AABBCC"}));
         assert_eq!(w_bubble, h_bubble);
-        assert_eq!(w_bubble.unwrap().args, json!({"bubbleMine": "#aabbcc"}));
+        assert_eq!(w_bubble.unwrap().args(), &json!({"bubbleMine": "#aabbcc"}));
 
         let (w_grad, h_grad) = run_both(
             "appearance.buttonColor",
@@ -5928,8 +5926,8 @@ mod tests {
         );
         assert_eq!(w_grad, h_grad);
         assert_eq!(
-            w_grad.unwrap().args,
-            json!({"button": "primary", "color": "linear:#aabbcc:#ddeeff:right"})
+            w_grad.unwrap().args(),
+            &json!({"button": "primary", "color": "linear:#aabbcc:#ddeeff:right"})
         );
 
         let (w_zero, h_zero) = run_both(
@@ -5937,11 +5935,14 @@ mod tests {
             json!({"radius": 0, "clamp": "min"}),
         );
         assert_eq!(w_zero, h_zero);
-        assert_eq!(w_zero.unwrap().args, json!({"radius": 0, "clamp": "min"}));
+        assert_eq!(
+            w_zero.unwrap().args(),
+            &json!({"radius": 0, "clamp": "min"})
+        );
 
         let (w_guide, h_guide) = run_both("appearance.guide", json!({}));
         assert_eq!(w_guide, h_guide);
-        assert_eq!(w_guide.unwrap().args, json!({}));
+        assert_eq!(w_guide.unwrap().args(), &json!({}));
 
         // Refused identically on both doors.
         for (command_id, bad_args) in [
@@ -5964,150 +5965,519 @@ mod tests {
         }
     }
 
-    /// #6481, #6543 (ADR-0174 M6): `momo.command_suggest` props assembly and wallpaper provenance
-    /// live in **one** transaction-scoped function
+    /// #6481, #6543, #6570 (ADR-0174 M6): `momo.command_suggest` props assembly and wallpaper
+    /// provenance live in **one** transaction-scoped function
     /// (`momo_workspace_actions::card_suggest::command_suggest_props_in_tx`), enforced structurally
-    /// by keeping `command_suggest_props` and its `PropsGateProof` token module-private (never
-    /// exported from `momo-agent` or `momo-workspace-actions`, so even import-alias bypasses fail
-    /// to compile — see the illustrative fences on `command_suggest_props_in_tx`).
+    /// by keeping `COMMAND_SUGGEST_PROPS_KEY`, `COMMAND_SUGGEST_VERSION`, `command_suggest_props`,
+    /// and `PropsGateProof` module-private inside `momo-workspace-actions`, and by keeping every
+    /// field of `ValidatedSuggestion` private inside `momo-agent`.
     ///
-    /// As a second layer, this test checks that all three doors (hosted, worker, and team AI
-    /// helper) call `command_suggest_props_in_tx`, that no production source anywhere exports
-    /// `command_suggest_props`, mentions `command_suggest_props` (even in an alias import),
-    /// hand-builds `"momo.command_suggest"` / `COMMAND_SUGGEST_PROPS_KEY`, or calls
-    /// `wallpaper_attachment_allowed_in_tx` outside the shared tx gate.
+    /// As a second layer, this test tokenizes every production Rust source under `server-rust/` and
+    /// checks:
+    /// 1. all three doors (hosted, worker, and team AI helper) call `command_suggest_props_in_tx`;
+    /// 2. no production source outside `crates/momo-workspace-actions/src/card_suggest.rs` mentions
+    ///    `command_suggest_props`, `PropsGateProof`, `COMMAND_SUGGEST_PROPS_KEY`,
+    ///    `COMMAND_SUGGEST_VERSION`, or any string literal assembling `momo.command_suggest` (or
+    ///    split `command_suggest` key fragments), or calls `wallpaper_attachment_allowed_in_tx`;
+    /// 3. the key-owning file itself (`crates/momo-workspace-actions/src/card_suggest.rs`) is NOT
+    ///    blanket-exempted — its **only** visible (`pub` / `pub(...)`) item is
+    ///    `command_suggest_props_in_tx`, so adding a differently named public props assembler or
+    ///    widening the envelope constants turns this test red;
+    /// 4. `ValidatedSuggestion` keeps every struct field private (zero `pub` tokens inside its
+    ///    struct definition) and is constructed only once in `momo-agent/src/card_suggest.rs`.
     #[test]
     fn every_wallpaper_capable_suggestion_door_routes_through_the_shared_tx_gate() {
-        fn code_brace_delta(line: &str) -> (i64, i64) {
-            let bytes = line.as_bytes();
+        #[derive(Debug, Clone, PartialEq, Eq)]
+        enum Tok {
+            Ident(String),
+            Str(String),
+            Punct(char),
+        }
+
+        fn tokenize_rust(src: &str) -> Vec<Tok> {
+            let bytes = src.as_bytes();
+            let mut out = Vec::new();
             let mut i = 0;
-            let mut opens = 0i64;
-            let mut closes = 0i64;
             while i < bytes.len() {
                 match bytes[i] {
-                    b'/' if bytes.get(i + 1) == Some(&b'/') => break,
-                    b'"' => {
-                        i += 1;
-                        while i < bytes.len() {
-                            if bytes[i] == b'\\' {
+                    b' ' | b'\t' | b'\r' | b'\n' => i += 1,
+                    // Line comment.
+                    b'/' if bytes.get(i + 1) == Some(&b'/') => {
+                        i += 2;
+                        while i < bytes.len() && bytes[i] != b'\n' {
+                            i += 1;
+                        }
+                    }
+                    // Nested block comment.
+                    b'/' if bytes.get(i + 1) == Some(&b'*') => {
+                        i += 2;
+                        let mut depth = 1usize;
+                        while i < bytes.len() && depth > 0 {
+                            if bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'*') {
+                                depth += 1;
                                 i += 2;
-                            } else if bytes[i] == b'"' {
-                                i += 1;
-                                break;
+                            } else if bytes[i] == b'*' && bytes.get(i + 1) == Some(&b'/') {
+                                depth -= 1;
+                                i += 2;
                             } else {
                                 i += 1;
                             }
                         }
                     }
+                    // Raw string (`r"..."`, `r#"..."#`) or raw byte string (`br"..."`, `br#"..."#`)
+                    // or raw identifier (`r#ident`).
+                    b'r' | b'b'
+                        if {
+                            let mut j = i;
+                            if bytes[j] == b'b' {
+                                j += 1;
+                            }
+                            if bytes.get(j) == Some(&b'r') {
+                                j += 1;
+                                let start_hashes = j;
+                                while bytes.get(j) == Some(&b'#') {
+                                    j += 1;
+                                }
+                                bytes.get(j) == Some(&b'"')
+                                    || (bytes[i] == b'r'
+                                        && j == start_hashes + 1
+                                        && bytes
+                                            .get(j)
+                                            .is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_'))
+                            } else {
+                                bytes[i] == b'b' && bytes.get(j) == Some(&b'"')
+                            }
+                        } =>
+                    {
+                        if bytes[i] == b'b' && bytes.get(i + 1) == Some(&b'"') {
+                            // Byte string `b"..."`.
+                            i += 2;
+                            let mut content = String::new();
+                            while i < bytes.len() {
+                                if bytes[i] == b'\\' {
+                                    if let Some(&esc) = bytes.get(i + 1) {
+                                        content.push(match esc {
+                                            b'n' => '\n',
+                                            b'r' => '\r',
+                                            b't' => '\t',
+                                            b'0' => '\0',
+                                            other => other as char,
+                                        });
+                                        i += 2;
+                                    } else {
+                                        i += 1;
+                                    }
+                                } else if bytes[i] == b'"' {
+                                    i += 1;
+                                    break;
+                                } else {
+                                    content.push(bytes[i] as char);
+                                    i += 1;
+                                }
+                            }
+                            out.push(Tok::Str(content));
+                        } else {
+                            let is_byte = bytes[i] == b'b';
+                            let mut j = if is_byte { i + 2 } else { i + 1 };
+                            let mut hashes = 0usize;
+                            while bytes.get(j) == Some(&b'#') {
+                                hashes += 1;
+                                j += 1;
+                            }
+                            if bytes.get(j) == Some(&b'"') {
+                                // Raw string literal.
+                                j += 1;
+                                let content_start = j;
+                                let mut content_end = bytes.len();
+                                while j < bytes.len() {
+                                    if bytes[j] == b'"' {
+                                        let mut matched = 0usize;
+                                        while matched < hashes
+                                            && bytes.get(j + 1 + matched) == Some(&b'#')
+                                        {
+                                            matched += 1;
+                                        }
+                                        if matched == hashes {
+                                            content_end = j;
+                                            j += 1 + hashes;
+                                            break;
+                                        }
+                                    }
+                                    j += 1;
+                                }
+                                out.push(Tok::Str(src[content_start..content_end].to_string()));
+                                i = j;
+                            } else {
+                                // Raw identifier `r#ident`.
+                                let start = j;
+                                while j < bytes.len()
+                                    && (bytes[j].is_ascii_alphanumeric() || bytes[j] == b'_')
+                                {
+                                    j += 1;
+                                }
+                                out.push(Tok::Ident(src[start..j].to_string()));
+                                i = j;
+                            }
+                        }
+                    }
+                    // Byte char literal `b'...'`.
+                    b'b' if bytes.get(i + 1) == Some(&b'\'') => {
+                        i += 2;
+                        if bytes.get(i) == Some(&b'\\') {
+                            i += 2;
+                        }
+                        while i < bytes.len() && bytes[i] != b'\'' {
+                            i += 1;
+                        }
+                        if i < bytes.len() {
+                            i += 1;
+                        }
+                    }
+                    // Regular string literal `"..."`.
+                    b'"' => {
+                        i += 1;
+                        let mut content = String::new();
+                        while i < bytes.len() {
+                            if bytes[i] == b'\\' {
+                                if let Some(&esc) = bytes.get(i + 1) {
+                                    content.push(match esc {
+                                        b'n' => '\n',
+                                        b'r' => '\r',
+                                        b't' => '\t',
+                                        b'0' => '\0',
+                                        other => other as char,
+                                    });
+                                    i += 2;
+                                } else {
+                                    i += 1;
+                                }
+                            } else if bytes[i] == b'"' {
+                                i += 1;
+                                break;
+                            } else {
+                                let ch = src[i..].chars().next().unwrap();
+                                content.push(ch);
+                                i += ch.len_utf8();
+                            }
+                        }
+                        out.push(Tok::Str(content));
+                    }
+                    // Char literal `'a'` / `'\n'` / `'\''` vs lifetime `'a`.
                     b'\'' => {
                         if bytes.get(i + 1) == Some(&b'\\') {
-                            i += 2;
+                            i = (i + 3).min(bytes.len());
                             while i < bytes.len() && bytes[i] != b'\'' {
                                 i += 1;
                             }
-                            i += 1;
-                        } else if bytes.get(i + 2) == Some(&b'\'') {
-                            i += 3;
+                            if i < bytes.len() {
+                                i += 1;
+                            }
                         } else {
+                            let mut chars = src[i + 1..].char_indices();
+                            if let (Some((_, _)), Some((after_ch, '\''))) =
+                                (chars.next(), chars.next())
+                            {
+                                i = i + 1 + after_ch + 1;
+                            } else {
+                                // Lifetime `'ident` — skip quote + ident so it isn't mistaken for an ident.
+                                i += 1;
+                                while i < bytes.len()
+                                    && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_')
+                                {
+                                    i += 1;
+                                }
+                            }
+                        }
+                    }
+                    c if c.is_ascii_alphabetic() || c == b'_' => {
+                        let start = i;
+                        while i < bytes.len()
+                            && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_')
+                        {
                             i += 1;
                         }
+                        out.push(Tok::Ident(src[start..i].to_string()));
                     }
-                    b'{' => {
-                        opens += 1;
-                        i += 1;
-                    }
-                    b'}' => {
-                        closes += 1;
-                        i += 1;
-                    }
-                    _ => i += 1,
-                }
-            }
-            (opens, closes)
-        }
-
-        fn production_code(text: &str) -> String {
-            let mut out = Vec::new();
-            let mut depth: i64 = 0;
-            let mut skip_until: Option<i64> = None;
-            let mut cfg_test = false;
-            for line in text.lines() {
-                let trimmed = line.trim();
-                let (opens, closes) = code_brace_delta(line);
-                if let Some(floor) = skip_until {
-                    depth += opens - closes;
-                    if depth <= floor {
-                        skip_until = None;
-                    }
-                    continue;
-                }
-                if trimmed.starts_with("#[cfg(test)]") {
-                    cfg_test = true;
-                    continue;
-                }
-                if cfg_test && !trimmed.is_empty() && !trimmed.starts_with("#[") {
-                    cfg_test = false;
-                    let is_mod = trimmed
-                        .strip_prefix("pub ")
-                        .unwrap_or(trimmed)
-                        .starts_with("mod ");
-                    if is_mod && opens > 0 {
-                        let floor = depth;
-                        depth += opens - closes;
-                        if depth > floor {
-                            skip_until = Some(floor);
+                    c => {
+                        let ch = src[i..].chars().next().unwrap();
+                        if !c.is_ascii_digit() {
+                            out.push(Tok::Punct(ch));
                         }
-                        continue;
+                        i += ch.len_utf8();
                     }
                 }
-                depth += opens - closes;
-                if !trimmed.starts_with("//") {
-                    out.push(line);
-                }
             }
-            out.join("\n")
+            out
         }
 
-        fn has_identifier(code: &str, target: &str) -> bool {
-            code.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-                .any(|ident| ident == target)
+        fn skip_balanced(tokens: &[Tok], mut idx: usize, open: char, close: char) -> usize {
+            if tokens.get(idx) != Some(&Tok::Punct(open)) {
+                return idx;
+            }
+            let mut depth = 0usize;
+            while idx < tokens.len() {
+                if tokens[idx] == Tok::Punct(open) {
+                    depth += 1;
+                } else if tokens[idx] == Tok::Punct(close) {
+                    depth -= 1;
+                    if depth == 0 {
+                        return idx + 1;
+                    }
+                }
+                idx += 1;
+            }
+            idx
+        }
+
+        fn production_tokens(src: &str) -> Vec<Tok> {
+            let tokens = tokenize_rust(src);
+            let mut out = Vec::with_capacity(tokens.len());
+            let mut i = 0;
+            while i < tokens.len() {
+                // Skip any item annotated with `#[cfg(test)]`.
+                if tokens.get(i) == Some(&Tok::Punct('#'))
+                    && tokens.get(i + 1) == Some(&Tok::Punct('['))
+                    && tokens.get(i + 2) == Some(&Tok::Ident("cfg".into()))
+                    && tokens.get(i + 3) == Some(&Tok::Punct('('))
+                    && tokens.get(i + 4) == Some(&Tok::Ident("test".into()))
+                    && tokens.get(i + 5) == Some(&Tok::Punct(')'))
+                    && tokens.get(i + 6) == Some(&Tok::Punct(']'))
+                {
+                    i += 7;
+                    // Skip any chained outer attributes on the same `#[cfg(test)]` item.
+                    while tokens.get(i) == Some(&Tok::Punct('#'))
+                        && tokens.get(i + 1) == Some(&Tok::Punct('['))
+                    {
+                        i = skip_balanced(&tokens, i + 1, '[', ']');
+                    }
+                    // Skip through the annotated item's body `{ ... }` or terminating `;`.
+                    while i < tokens.len() {
+                        match tokens[i] {
+                            Tok::Punct('{') => {
+                                i = skip_balanced(&tokens, i, '{', '}');
+                                break;
+                            }
+                            Tok::Punct(';') => {
+                                i += 1;
+                                break;
+                            }
+                            _ => i += 1,
+                        }
+                    }
+                    continue;
+                }
+                out.push(tokens[i].clone());
+                i += 1;
+            }
+            out
+        }
+
+        fn has_ident(tokens: &[Tok], target: &str) -> bool {
+            tokens
+                .iter()
+                .any(|tok| matches!(tok, Tok::Ident(id) if id == target))
+        }
+
+        fn count_ident(tokens: &[Tok], target: &str) -> usize {
+            tokens
+                .iter()
+                .filter(|tok| matches!(tok, Tok::Ident(id) if id == target))
+                .count()
+        }
+
+        fn string_looks_like_envelope_key(s: &str) -> bool {
+            s.contains("momo.command_suggest")
+                || s == "command_suggest"
+                || s.ends_with(".command_suggest")
+        }
+
+        /// Collect every `pub` / `pub(...)` item declaration in `tokens` as `(kind, name)`.
+        fn visible_items(tokens: &[Tok]) -> Vec<(String, String)> {
+            let mut items = Vec::new();
+            let mut i = 0;
+            while i < tokens.len() {
+                if tokens[i] == Tok::Ident("pub".into()) {
+                    let mut j = i + 1;
+                    if tokens.get(j) == Some(&Tok::Punct('(')) {
+                        j = skip_balanced(tokens, j, '(', ')');
+                    }
+                    // Skip optional item qualifiers (`default`, `const`, `async`, `unsafe`, `extern "..."`).
+                    loop {
+                        match tokens.get(j) {
+                            Some(Tok::Ident(q))
+                                if matches!(q.as_str(), "default" | "async" | "unsafe") =>
+                            {
+                                j += 1;
+                            }
+                            Some(Tok::Ident(q)) if q == "const" => {
+                                // `pub const fn ...` vs `pub const NAME: ...`
+                                if matches!(
+                                    tokens.get(j + 1),
+                                    Some(Tok::Ident(next))
+                                        if matches!(next.as_str(), "fn" | "unsafe" | "extern")
+                                ) {
+                                    j += 1;
+                                } else {
+                                    break;
+                                }
+                            }
+                            Some(Tok::Ident(q)) if q == "extern" => {
+                                j += 1;
+                                if matches!(tokens.get(j), Some(Tok::Str(_))) {
+                                    j += 1;
+                                }
+                            }
+                            _ => break,
+                        }
+                    }
+                    let kind = match tokens.get(j) {
+                        Some(Tok::Ident(k)) => k.clone(),
+                        _ => "<unknown>".to_string(),
+                    };
+                    let name = match tokens.get(j + 1) {
+                        Some(Tok::Ident(n)) => n.clone(),
+                        _ => "<anonymous>".to_string(),
+                    };
+                    items.push((kind, name));
+                }
+                i += 1;
+            }
+            items
         }
 
         fn check_sources(files: &[(String, String)]) -> Vec<String> {
-            let mut violations = Vec::new();
+            const GATE_FILE: &str = "crates/momo-workspace-actions/src/card_suggest.rs";
+            const VALIDATED_FILE: &str = "crates/momo-agent/src/card_suggest.rs";
             let provenance_owners = [
                 "crates/momo-messaging/src/agent_avatar.rs",
                 "crates/momo-messaging/src/lib.rs",
-                "crates/momo-workspace-actions/src/card_suggest.rs",
+                GATE_FILE,
             ];
-            let props_key_owners = [
-                "crates/momo-agent/src/card_suggest.rs",
-                "crates/momo-agent/src/lib.rs",
-                "crates/momo-workspace-actions/src/card_suggest.rs",
-            ];
-            let props_assembler_owner = "crates/momo-workspace-actions/src/card_suggest.rs";
+            let mut violations = Vec::new();
             for (rel, text) in files {
-                let code = production_code(text);
-                if has_identifier(&code, "wallpaper_attachment_allowed_in_tx")
+                let tokens = production_tokens(text);
+                if has_ident(&tokens, "wallpaper_attachment_allowed_in_tx")
                     && !provenance_owners.contains(&rel.as_str())
                 {
                     violations.push(format!(
                         "{rel}: references wallpaper_attachment_allowed_in_tx outside the shared tx gate"
                     ));
                 }
-                if has_identifier(&code, "command_suggest_props")
-                    && rel.as_str() != props_assembler_owner
+                if rel.as_str() == GATE_FILE {
+                    // #6570: never blanket-exempt the key-owning file — its ONLY visible
+                    // (`pub` / `pub(...)`) item must be `command_suggest_props_in_tx`.
+                    let exports = visible_items(&tokens);
+                    let expected =
+                        vec![("fn".to_string(), "command_suggest_props_in_tx".to_string())];
+                    if exports != expected {
+                        violations.push(format!(
+                            "{rel}: unexpected public items in props gate file: {exports:?} (expected only {expected:?})"
+                        ));
+                    }
+                    if count_ident(&tokens, "command_suggest_props") != 2 {
+                        violations.push(format!(
+                            "{rel}: command_suggest_props must appear only as its private definition and single call inside command_suggest_props_in_tx"
+                        ));
+                    }
+                    if count_ident(&tokens, "PropsGateProof") != 3 {
+                        violations.push(format!(
+                            "{rel}: PropsGateProof must appear only in its definition, parameter, and single construction inside command_suggest_props_in_tx"
+                        ));
+                    }
+                    let key_literals = tokens
+                        .iter()
+                        .filter(
+                            |tok| matches!(tok, Tok::Str(s) if string_looks_like_envelope_key(s)),
+                        )
+                        .count();
+                    if key_literals != 1 {
+                        violations.push(format!(
+                            "{rel}: envelope key string literal must appear exactly once (found {key_literals})"
+                        ));
+                    }
+                    if !has_ident(&tokens, "wallpaper_attachment_id")
+                        || !has_ident(&tokens, "wallpaper_attachment_allowed_in_tx")
+                    {
+                        violations.push(format!(
+                            "{rel}: shared tx gate must check wallpaper attachment provenance"
+                        ));
+                    }
+                    continue;
+                }
+
+                // Every other production file — including `momo-agent/src/card_suggest.rs` and
+                // `momo-agent/src/lib.rs` — must not touch the raw props assembler, proof token,
+                // envelope constants, or envelope key string literals.
+                for forbidden_ident in [
+                    "command_suggest_props",
+                    "PropsGateProof",
+                    "COMMAND_SUGGEST_PROPS_KEY",
+                    "COMMAND_SUGGEST_VERSION",
+                ] {
+                    if has_ident(&tokens, forbidden_ident) {
+                        violations.push(format!(
+                            "{rel}: references {forbidden_ident} outside the shared tx gate"
+                        ));
+                    }
+                }
+                if tokens
+                    .iter()
+                    .any(|tok| matches!(tok, Tok::Str(s) if string_looks_like_envelope_key(s)))
                 {
                     violations.push(format!(
-                        "{rel}: references command_suggest_props outside the shared tx gate"
+                        "{rel}: hand-builds momo.command_suggest envelope key outside the shared tx gate"
                     ));
                 }
-                let builds_props_directly = has_identifier(&code, "COMMAND_SUGGEST_PROPS_KEY")
-                    || code.contains("\"momo.command_suggest\"");
-                if builds_props_directly && !props_key_owners.contains(&rel.as_str()) {
-                    violations.push(format!(
-                        "{rel}: builds command_suggest props without command_suggest_props_in_tx"
-                    ));
+
+                // #6570: `ValidatedSuggestion` must keep every field private and be constructed
+                // only inside `validate_suggestion_among`.
+                if rel.as_str() == VALIDATED_FILE {
+                    let struct_pos = tokens.windows(2).position(|w| {
+                        w[0] == Tok::Ident("struct".into())
+                            && w[1] == Tok::Ident("ValidatedSuggestion".into())
+                    });
+                    match struct_pos {
+                        None => violations.push(format!(
+                            "{rel}: missing struct ValidatedSuggestion definition"
+                        )),
+                        Some(pos) => {
+                            if let Some(open) = tokens[pos..]
+                                .iter()
+                                .position(|t| *t == Tok::Punct('{'))
+                                .map(|off| pos + off)
+                            {
+                                let close = skip_balanced(&tokens, open, '{', '}');
+                                let body = &tokens[open..close];
+                                if has_ident(body, "pub") {
+                                    violations.push(format!(
+                                        "{rel}: ValidatedSuggestion must not have any pub fields"
+                                    ));
+                                }
+                            } else {
+                                violations.push(format!(
+                                    "{rel}: ValidatedSuggestion body braces not found"
+                                ));
+                            }
+                        }
+                    }
+                    let literal_constructions = tokens
+                        .windows(2)
+                        .enumerate()
+                        .filter(|(idx, w)| {
+                            w[0] == Tok::Ident("ValidatedSuggestion".into())
+                                && w[1] == Tok::Punct('{')
+                                && !matches!(
+                                    tokens.get(idx.wrapping_sub(1)),
+                                    Some(Tok::Ident(prev))
+                                        if matches!(prev.as_str(), "struct" | "impl")
+                                )
+                        })
+                        .count();
+                    if literal_constructions != 1 {
+                        violations.push(format!(
+                            "{rel}: ValidatedSuggestion must be constructed in exactly one place (found {literal_constructions})"
+                        ));
+                    }
                 }
             }
             violations
@@ -6165,34 +6535,18 @@ mod tests {
             "bins/momo-agent-worker/src/tool_exec.rs",
             "bins/momo-agent-worker/src/team_ai.rs",
         ] {
-            let door_src = files
+            let door_tokens = files
                 .iter()
                 .find(|(rel, _)| rel == door_rel)
-                .map(|(_, text)| production_code(text))
+                .map(|(_, text)| production_tokens(text))
                 .unwrap_or_else(|| panic!("{door_rel} exists"));
             assert!(
-                has_identifier(&door_src, "command_suggest_props_in_tx"),
+                has_ident(&door_tokens, "command_suggest_props_in_tx"),
                 "{door_rel} must call command_suggest_props_in_tx"
             );
         }
 
-        // The shared tx gate itself checks wallpaper provenance and keeps the raw props builder
-        // and its proof token module-private (not `pub`).
-        let gate_src = files
-            .iter()
-            .find(|(rel, _)| rel == "crates/momo-workspace-actions/src/card_suggest.rs")
-            .map(|(_, text)| production_code(text))
-            .expect("shared tx gate exists");
-        assert!(gate_src.contains("wallpaper_attachment_id"));
-        assert!(gate_src.contains("wallpaper_attachment_allowed_in_tx"));
-        assert!(gate_src.contains("struct PropsGateProof("));
-        assert!(!gate_src.contains("pub struct PropsGateProof"));
-        assert!(gate_src.contains("fn command_suggest_props("));
-        assert!(!gate_src.contains("pub fn command_suggest_props("));
-        assert!(!gate_src.contains("pub(crate) fn command_suggest_props("));
-
-        // Self-sabotage: direct call, aliased import, raw key assembly, and duplicate provenance
-        // check must each turn the scanner red.
+        // Self-sabotage proofs (#6543, #6570): every bypass mutation must turn the scanner red.
         let mut with_new_door = files.clone();
         with_new_door.push((
             "bins/momo-server/src/routes/new_suggest_door.rs".to_string(),
@@ -6213,15 +6567,127 @@ mod tests {
             "importing command_suggest_props under an alias must be caught"
         );
 
-        let mut with_raw_key = files.clone();
-        with_raw_key.push((
-            "bins/momo-agent-worker/src/raw_key_door.rs".to_string(),
-            "pub fn suggest() { let _ = serde_json::json!({\"momo.command_suggest\": {}}); }"
-                .to_string(),
-        ));
+        for (label, snippet) in [
+            (
+                "plain string literal",
+                "pub fn suggest() { let _ = serde_json::json!({\"momo.command_suggest\": {}}); }",
+            ),
+            (
+                "raw string literal",
+                "pub fn suggest() { let _ = serde_json::json!({r#\"momo.command_suggest\"#: {}}); }",
+            ),
+            (
+                "split concat literal",
+                "pub fn suggest() { let _ = concat!(\"momo.\", \"command_suggest\"); }",
+            ),
+            (
+                "imported key constant",
+                "use momo_workspace_actions::card_suggest::COMMAND_SUGGEST_PROPS_KEY as K; pub fn suggest() { let _ = K; }",
+            ),
+            (
+                "imported version constant",
+                "use momo_workspace_actions::card_suggest::COMMAND_SUGGEST_VERSION as V; pub fn suggest() { let _ = V; }",
+            ),
+        ] {
+            let mut mutated = files.clone();
+            mutated.push((
+                "bins/momo-agent-worker/src/raw_key_door.rs".to_string(),
+                snippet.to_string(),
+            ));
+            assert!(
+                !check_sources(&mutated).is_empty(),
+                "hand-assembling envelope ({label}) outside the shared tx gate must be caught"
+            );
+        }
+
+        // #6570: `momo-agent/src/card_suggest.rs` is no longer exempt from envelope-key checks.
+        let mut with_agent_crate_key = files.clone();
+        if let Some((_, text)) = with_agent_crate_key
+            .iter_mut()
+            .find(|(rel, _)| rel == "crates/momo-agent/src/card_suggest.rs")
+        {
+            text.push_str(
+                "\npub fn sneaky_envelope() -> &'static str { \"momo.command_suggest\" }\n",
+            );
+        }
         assert!(
-            !check_sources(&with_raw_key).is_empty(),
-            "hand-assembling momo.command_suggest outside the shared tx gate must be caught"
+            !check_sources(&with_agent_crate_key).is_empty(),
+            "hand-assembling envelope key inside momo-agent must be caught"
+        );
+
+        // #6570 (Acceptance 3): adding a differently named public (or pub(crate)) props assembler
+        // or widening envelope constants inside the key-owning file itself must be caught.
+        for (label, extra_item) in [
+            (
+                "second pub assembler function",
+                "\npub fn quick_suggest_props(s: &ValidatedSuggestion, m: Uuid) -> Value { command_suggest_props(s, m, PropsGateProof(())) }\n",
+            ),
+            (
+                "pub(crate) assembler function",
+                "\npub(crate) fn internal_suggest_props(s: &ValidatedSuggestion, m: Uuid) -> Value { json!({ COMMAND_SUGGEST_PROPS_KEY: { \"v\": COMMAND_SUGGEST_VERSION } }) }\n",
+            ),
+            (
+                "re-opened pub key constant",
+                "\npub const LEAKED_KEY: &str = \"x\";\n",
+            ),
+        ] {
+            let mut mutated = files.clone();
+            if let Some((_, text)) = mutated
+                .iter_mut()
+                .find(|(rel, _)| rel == "crates/momo-workspace-actions/src/card_suggest.rs")
+            {
+                text.push_str(extra_item);
+            }
+            assert!(
+                !check_sources(&mutated).is_empty(),
+                "adding {label} in the key-owning file must be caught"
+            );
+        }
+
+        // #6570 (Acceptance 1): widening the actual envelope key or version constant to `pub`
+        // inside the key-owning file must be caught.
+        for (const_decl, pub_decl) in [
+            (
+                "const COMMAND_SUGGEST_PROPS_KEY:",
+                "pub const COMMAND_SUGGEST_PROPS_KEY:",
+            ),
+            (
+                "const COMMAND_SUGGEST_VERSION:",
+                "pub const COMMAND_SUGGEST_VERSION:",
+            ),
+        ] {
+            let mut mutated = files.clone();
+            if let Some((_, text)) = mutated
+                .iter_mut()
+                .find(|(rel, _)| rel == "crates/momo-workspace-actions/src/card_suggest.rs")
+            {
+                let replaced = text.replacen(const_decl, pub_decl, 1);
+                assert_ne!(replaced, *text, "mutation must modify {const_decl}");
+                *text = replaced;
+            }
+            assert!(
+                !check_sources(&mutated).is_empty(),
+                "widening {const_decl} to pub must be caught"
+            );
+        }
+
+        // #6570 (Acceptance 2): widening any field of `ValidatedSuggestion` to `pub` must be caught.
+        let mut with_pub_field = files.clone();
+        if let Some((_, text)) = with_pub_field
+            .iter_mut()
+            .find(|(rel, _)| rel == "crates/momo-agent/src/card_suggest.rs")
+        {
+            let replaced = text.replacen(
+                "pub struct ValidatedSuggestion {\n    command_id:",
+                "pub struct ValidatedSuggestion {\n    pub command_id:",
+                1,
+            );
+            assert_ne!(replaced, *text, "mutation must modify ValidatedSuggestion");
+            *text = replaced;
+        }
+        assert!(
+            !check_sources(&with_pub_field).is_empty(),
+            "making a ValidatedSuggestion field pub must be caught"
         );
 
         let mut with_duplicate_check = files;
