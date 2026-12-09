@@ -1,0 +1,9 @@
+{
+  "aiHub.tabs.navLabel": "AI セクション",
+  "aiHub.tabs.overview": "概要",
+  "aiHub.tabs.agents": "エージェント",
+  "aiHub.tabs.modelsAndKeys": "モデルとキー",
+  "aiHub.tabs.external": "外部接続",
+  "aiHub.tabs.myTools": "マイツール",
+  "aiHub.cohosted.promptLaterNote": "後で接続する場合は、AI画面の「概要」または「モデルとキー」から接続できます。"
+}

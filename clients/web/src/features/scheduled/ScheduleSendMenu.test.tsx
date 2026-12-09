@@ -202,7 +202,7 @@ describe("열기와 고르기", () => {
     const items = [...need("composer-schedule-menu").querySelectorAll('[role="menuitem"]')].map((el) =>
       [...el.querySelectorAll("span")].map((span) => span.textContent).join(" ").replace(/\s+/g, " ").trim() || (el.textContent ?? "").trim()
     );
-    expect(items).toEqual(["내일 오전 9:00 10월 23일 (금)", "다음 주 월요일 오전 9:00 10월 26일 (월)", "직접 고르기…"]);
+    expect(items).toEqual(["내일 오전 9:00 · 10월 23일 (금)", "다음 주 월요일 오전 9:00 · 10월 26일 (월)", "직접 고르기…"]);
     expect(need("composer-schedule-zone").textContent).toBe("Asia/Seoul (UTC+9) 기준이에요");
     // 첫 항목에 초점.
     expect(document.activeElement).toBe(need("composer-schedule-preset-tomorrow"));
@@ -416,12 +416,12 @@ describe("일곱 언어 화면의 보내기 메뉴 시각 글 (#6511)", () => {
       const nextMonAria = nextMonEl.getAttribute("aria-label") ?? "";
 
       if (localeId === "en-US") {
-        expect(tomorrowText).toBe("Tomorrow 9:00 AM Fri, Oct 23");
-        expect(nextMonText).toBe("Next Monday 9:00 AM Mon, Oct 26");
+        expect(tomorrowText).toBe("Tomorrow 9:00 AM · Fri, Oct 23");
+        expect(nextMonText).toBe("Next Monday 9:00 AM · Mon, Oct 26");
       }
       if (localeId === "ko-KR") {
-        expect(tomorrowText).toBe("내일 오전 9:00 10월 23일 (금)");
-        expect(nextMonText).toBe("다음 주 월요일 오전 9:00 10월 26일 (월)");
+        expect(tomorrowText).toBe("내일 오전 9:00 · 10월 23일 (금)");
+        expect(nextMonText).toBe("다음 주 월요일 오전 9:00 · 10월 26일 (월)");
       }
       for (const value of [tomorrowText, nextMonText, tomorrowAria, nextMonAria]) {
         expect(value.length, `${localeId}`).toBeGreaterThan(0);

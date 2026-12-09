@@ -51,6 +51,11 @@ interface TooltipProps {
    * 툴팁 전체가 시각 보조(`aria-hidden="true"`)라 칩이 붙어도 트리거 단추의 접근 이름(`aria-label`)은 달라지지 않는다.
    */
   shortcut?: readonly string[];
+  /**
+   * 툴팁 가로 상한(#6586, 시안 7 D6 답 가). `"reason"`은 면(`--muted-soft`)을 그대로 둔 채 폭 228 안에서
+   * 어절(`keep-all`)로 줄바꿈해 긴 막힌 까닭이 한 줄로 판 가장자리까지 뻗지 않게 한다.
+   */
+  maxWidth?: "reason";
   side?: TooltipSide;
   align?: TooltipAlign;
   /**
@@ -93,6 +98,7 @@ function isKeyboardFocus(target: EventTarget): boolean {
 export function Tooltip({
   label,
   shortcut,
+  maxWidth,
   side = "top",
   align = "center",
   portal = false,
@@ -158,7 +164,7 @@ export function Tooltip({
     };
     document.addEventListener("scroll", onScroll, true);
     return () => document.removeEventListener("scroll", onScroll, true);
-  }, [open, label, shortcutKey, align, side, portal]);
+  }, [open, label, shortcutKey, maxWidth, align, side, portal]);
 
   const clear = React.useCallback(() => {
     if (timer.current !== null) {
@@ -206,6 +212,7 @@ export function Tooltip({
         data-tooltip-leaving={open ? undefined : ""}
         data-side={side}
         data-fixed={fixed ? "" : undefined}
+        data-max-width={maxWidth}
         className={
           fixed
             ? cn(

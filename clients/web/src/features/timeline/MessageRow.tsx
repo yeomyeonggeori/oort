@@ -114,7 +114,11 @@ import { useClipboardCopy } from "@/design/hooks/useClipboardCopy";
 import { messageShareUrl } from "@/features/inbox/anchor";
 import { absoluteApiBase } from "@/lib/serverBase";
 import { useOpenMemberProfile } from "@/features/directory/memberProfileContext";
-import { useHoverToolbarFocusHandoff, useRowRovingFocus } from "./rowFocus";
+import {
+  createRowDialogFocusTarget,
+  useHoverToolbarFocusHandoff,
+  useRowRovingFocus,
+} from "./rowFocus";
 import { useRowClockPlacement } from "./rowClockPlacement";
 import { MessageEditor } from "./MessageEditor";
 import { EditedMark } from "./EditedMark";
@@ -754,6 +758,11 @@ export function MessageRow({
       triggerSeq: message.seq, opener, fallback: () => onOpenThread?.(message) });
   };
   const actionTriggerRef = useRef<HTMLButtonElement | null>(null);
+  // 닫히는 순간에 살아 있는 자리(연 ⋯ 단추 → 떨어졌으면 그 메시지 줄)를 고른다.
+  const remindOpener = useMemo(
+    () => createRowDialogFocusTarget(actionTriggerRef, rowRef),
+    []
+  );
   const onRowKeyDown = useRowRovingFocus(rowRef);
   const selectionWithinRow = useSelectionWithinRow(rowRef);
   const contextMenuYield = useContextMenuYield(rowRef);
@@ -1460,6 +1469,7 @@ export function MessageRow({
               if (!open) setRemindError(null);
             }}
             mode="create"
+            opener={remindOpener}
             preview={previewText}
             pending={reminderMutations.create.isPending}
             error={remindError}

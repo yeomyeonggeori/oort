@@ -1,0 +1,9 @@
+{
+  "aiHub.tabs.navLabel": "AI sections",
+  "aiHub.tabs.overview": "Overview",
+  "aiHub.tabs.agents": "Agents",
+  "aiHub.tabs.modelsAndKeys": "Models and keys",
+  "aiHub.tabs.external": "External connections",
+  "aiHub.tabs.myTools": "My tools",
+  "aiHub.cohosted.promptLaterNote": "You can connect later from Overview or Models and keys in AI."
+}

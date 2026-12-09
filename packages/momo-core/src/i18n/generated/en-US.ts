@@ -68,6 +68,126 @@ export const catalog: MessageCatalog = {
       "value": "Activity"
     }
   ],
+  "aiHub.cohosted.promptLaterNote": [
+    {
+      "type": 0,
+      "value": "You can connect later from Overview or Models and keys in AI."
+    }
+  ],
+  "aiHub.tabs.agents": [
+    {
+      "type": 0,
+      "value": "Agents"
+    }
+  ],
+  "aiHub.tabs.external": [
+    {
+      "type": 0,
+      "value": "External connections"
+    }
+  ],
+  "aiHub.tabs.modelsAndKeys": [
+    {
+      "type": 0,
+      "value": "Models and keys"
+    }
+  ],
+  "aiHub.tabs.myTools": [
+    {
+      "type": 0,
+      "value": "My tools"
+    }
+  ],
+  "aiHub.tabs.navLabel": [
+    {
+      "type": 0,
+      "value": "AI sections"
+    }
+  ],
+  "aiHub.tabs.overview": [
+    {
+      "type": 0,
+      "value": "Overview"
+    }
+  ],
+  "app.runtimeBadge.desktopTitle": [
+    {
+      "type": 0,
+      "value": "Running in the oort desktop app (Tauri shell)"
+    }
+  ],
+  "app.runtimeBadge.webTitle": [
+    {
+      "type": 0,
+      "value": "Running in a browser tab"
+    }
+  ],
+  "app.shortcut.huddleMute": [
+    {
+      "type": 0,
+      "value": "Mute or unmute huddle microphone"
+    }
+  ],
+  "app.shortcut.huddleToggle": [
+    {
+      "type": 0,
+      "value": "Start, join, or leave huddle"
+    }
+  ],
+  "app.shortcut.moveUnreadChannel": [
+    {
+      "type": 0,
+      "value": "Go to previous or next unread channel"
+    }
+  ],
+  "app.shortcut.openInbox": [
+    {
+      "type": 0,
+      "value": "Open inbox"
+    }
+  ],
+  "app.shortcut.openNewDm": [
+    {
+      "type": 0,
+      "value": "Start a new direct message"
+    }
+  ],
+  "app.shortcut.openQuickSwitcher": [
+    {
+      "type": 0,
+      "value": "Open search and navigate"
+    }
+  ],
+  "app.shortcut.openSettings": [
+    {
+      "type": 0,
+      "value": "Open settings"
+    }
+  ],
+  "app.shortcut.openShortcutHelp": [
+    {
+      "type": 0,
+      "value": "Open keyboard shortcuts"
+    }
+  ],
+  "app.shortcut.primaryAction": [
+    {
+      "type": 0,
+      "value": "Send or run primary action"
+    }
+  ],
+  "app.shortcut.rowActions": [
+    {
+      "type": 0,
+      "value": "Move to previous or next message action"
+    }
+  ],
+  "app.shortcut.toggleSidebar": [
+    {
+      "type": 0,
+      "value": "Toggle navigation sidebar"
+    }
+  ],
   "app.shortcutHelp.change": [
     {
       "type": 0,
@@ -4524,7 +4644,7 @@ export const catalog: MessageCatalog = {
   "auth.signIn.defaultWorkspaceHint": [
     {
       "type": 0,
-      "value": "Enter a workspace name or ID. Leave this blank to connect to the default workspace."
+      "value": "Leave this blank to sign in to this server's default workspace."
     }
   ],
   "auth.signIn.invalidCredentials": [
@@ -4543,16 +4663,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Sign in to another workspace"
-    }
-  ],
-  "auth.signIn.passwordRetry": [
-    {
-      "type": 1,
-      "value": "reason"
-    },
-    {
-      "type": 0,
-      "value": " Enter your password again and select Sign in."
     }
   ],
   "auth.signIn.submit": [
@@ -4610,7 +4720,7 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceId": [
     {
       "type": 0,
-      "value": "Workspace name or ID"
+      "value": "Workspace"
     }
   ],
   "auth.signIn.workspaceIdFormat": [
@@ -4623,6 +4733,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Copy the ID now. You won't be able to see it again after leaving this screen."
+    }
+  ],
+  "auth.signIn.workspaceNameHint": [
+    {
+      "type": 0,
+      "value": "The English name set when creating it. "
+    },
+    {
+      "type": 1,
+      "value": "defaultHint"
     }
   ],
   "auth.signIn.workspacePlaceholder": [
@@ -11019,12 +11139,6 @@ export const catalog: MessageCatalog = {
       "value": "Sign in with your team’s server address."
     }
   ],
-  "connect.phoneSignIn.otherWorkspace": [
-    {
-      "type": 0,
-      "value": "Another workspace"
-    }
-  ],
   "connect.phoneSignIn.requestAddress": [
     {
       "type": 0,
@@ -16967,6 +17081,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Unmute"
+    }
+  ],
+  "huddles.control.rechecking": [
+    {
+      "type": 0,
+      "value": "Checking huddle again"
     }
   ],
   "huddles.control.start": [
@@ -28210,28 +28330,6 @@ export const catalog: MessageCatalog = {
       "value": "You're offline, so this isn't available right now. Try again once you're connected."
     }
   ],
-  "scheduled.dialog.presetAria": [
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": " "
-    },
-    {
-      "type": 1,
-      "value": "time"
-    },
-    {
-      "type": 0,
-      "value": ", "
-    },
-    {
-      "type": 1,
-      "value": "date"
-    }
-  ],
   "scheduled.dialog.preview": [
     {
       "type": 0,
@@ -28394,6 +28492,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Attachments can't be changed. To change them, delete this and schedule it again."
+    }
+  ],
+  "scheduled.edit.changeTime": [
+    {
+      "type": 0,
+      "value": "Change time"
     }
   ],
   "scheduled.edit.commit": [
@@ -38696,83 +38800,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " min"
-    }
-  ],
-  "timeline.memberPanel.groupAgents": [
-    {
-      "type": 0,
-      "value": "Agents "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupOffline": [
-    {
-      "type": 0,
-      "value": "Offline "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupOnline": [
-    {
-      "type": 0,
-      "value": "Online "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupOtherAgents": [
-    {
-      "type": 0,
-      "value": "Other agents "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupPeople": [
-    {
-      "type": 0,
-      "value": "Presence unknown "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupSuspended": [
-    {
-      "type": 0,
-      "value": "Access suspended "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "timeline.memberPanel.groupWorking": [
-    {
-      "type": 0,
-      "value": "Working agents "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
     }
   ],
   "timeline.memberPanel.headingAgents": [

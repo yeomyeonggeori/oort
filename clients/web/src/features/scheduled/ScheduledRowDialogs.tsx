@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
 import { SCHEDULED_COPY, type ScheduledRef } from "@momo/core/features/scheduled/copy";
 import type { ScheduledErrorLine } from "@momo/core/features/scheduled/errors";
@@ -13,8 +13,20 @@ import {
   validateSendAt,
 } from "@momo/core/features/scheduled/presets";
 import { editBodyProblem, scheduledPatch } from "@momo/core/features/scheduled/request";
-import type { ScheduledMessage, ScheduledPatch } from "@momo/core/features/scheduled/types";
+import {
+  SCHEDULED_MAX_LEAD_MS,
+  SCHEDULED_MIN_LEAD_MS,
+  type ScheduledMessage,
+  type ScheduledPatch,
+} from "@momo/core/features/scheduled/types";
+import {
+  isCalendarDayInRange,
+  parseCalendarDayKey,
+  parseTimeValue,
+  type CalendarRange,
+} from "@momo/core/lib/calendar";
 import { Button } from "@/design/ui/button";
+import { Calendar, TimePicker, type CalendarHandle } from "@/design/ui/calendar";
 import {
   Dialog,
   DialogContent,
@@ -22,21 +34,21 @@ import {
   DialogTitle,
   type DialogFocusTarget,
 } from "@/design/ui/dialog";
-import { Input } from "@/design/ui/input";
 import { Skeleton } from "@/features/common/States";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useLocaleService } from "@/i18n/useLocaleService";
 
-// Reading this as: edit / confirm dialogs for one scheduled message, opened from the scheduled list,
-// internal team users on web+Tauri, density 7/10, motion 2/10.
+// Reading this as: edit / confirm dialogs for one scheduled message (edit follows mockup 11 X10 + 7 D7),
+// opened from the scheduled list, internal team users on web+Tauri, density 7/10, motion 2/10.
 
 // =============================================================================
-// 목록의 행 하나에 거는 대화상자 셋 (UI 명세 1.7·1.8, ADR-0208 D9·D14, #4215).
+// 목록의 행 하나에 거는 대화상자 셋 (UI 명세 1.7·1.8, ADR-0208 D9·D14, 시안 11 X10 · #6578).
 //
-//   고치기        글 칸 + 시각. **글만 고칠 때는 어떤 행이든 `sendAtMs`를 보내지 않는다**(시각을 건드렸을 때만 싣는다:
-//                 안 건드렸는데 보내면 마감이 가까운 대기 행은 `send_at_too_soon`이 되고, 실패 행은 시각을 주면
-//                 되살아나 대기 50개에 센다). `sessions_ended` 행의 고치기에는 시각 칸이 없다: 시각을 주면 행이 되살아나
-//                 내용 확인을 비켜 간다.
+//   고치기        글 칸 + 접힌 시각 한 줄(「시각 바꾸기」를 누르면 공용 달력 · 시각 목록이 펴진다).
+//                 **글만 고칠 때는 어떤 행이든 `sendAtMs`를 보내지 않는다**(시각을 펴서 실제로 바꿨을 때만
+//                 싣는다: 안 건드렸는데 보내면 마감이 가까운 대기 행은 `send_at_too_soon`이 되고, 실패 행은
+//                 시각을 주면 되살아나 대기 50개에 센다). `sessions_ended` 행의 고치기에는 시각 칸과
+//                 「시각 바꾸기」가 없다: 시각을 주면 행이 되살아나 내용 확인을 비켜 간다.
 //   지우기        되돌릴 수 없는 확인.
 //   내용 확인     **`sessions_ended` 행이 한 번 눌러 나가지 않게 하는 문이다**(ADR-0208 D14): 로그인이 끝나서 멈춘 예약이
 //                 계정을 되찾은 뒤 말없이 나가면 멈춘 의미가 없다. 본문 전체·첨부 이름·채널·시각을 보인 **뒤에만**
@@ -49,11 +61,11 @@ import { useLocaleService } from "@/i18n/useLocaleService";
 // =============================================================================
 
 /** 오류 줄. 잠금 > 호출부의 오류 순이다. */
-function ErrorLines({ line }: { line: ScheduledErrorLine | null }) {
+function ErrorLines({ line, testId }: { line: ScheduledErrorLine | null; testId?: string }) {
   const formatMessage = useFormatMessage();
   if (line === null) return null;
   return (
-    <div className="flex flex-col gap-1" role="alert">
+    <div className="flex flex-col gap-1" role="alert" data-testid={testId}>
       <p className="break-keep text-meta text-danger">{formatMessage(line.text.key, line.text.values as never)}</p>
       {line.next !== undefined && (
         <p className="break-keep text-meta text-ink-muted">{formatMessage(line.next.key, line.next.values as never)}</p>
@@ -107,42 +119,99 @@ export function ScheduledEditDialog({
   const locale = useLocaleService();
   const { formatMessage } = locale;
   const bodyId = useId();
-  const dateId = useId();
   const timeId = useId();
-  const [body, setBody] = useState("");
-  const [date, setDate] = useState("");
-  const [time, setTime] = useState("");
+  const calendarRef = useRef<CalendarHandle>(null);
+  const focusCalendarOnExpandRef = useRef(false);
+
+  const [seedId, setSeedId] = useState<string | null>(() => (open && row !== undefined ? row.id : null));
+  const [initialTimeInputs, setInitialTimeInputs] = useState<{ date: string; time: string }>(() =>
+    open && row !== undefined ? sendAtInputs(row.sendAtMs) : { date: "", time: "" }
+  );
+  const [body, setBody] = useState(() => (open && row !== undefined ? (row.body ?? "") : ""));
+  const [date, setDate] = useState(() => initialTimeInputs.date);
+  const [time, setTime] = useState(() => initialTimeInputs.time);
+  const [timeExpanded, setTimeExpanded] = useState(false);
   const [touched, setTouched] = useState(false);
   const [localError, setLocalError] = useState<ScheduledRef | null>(null);
   // 한글 조합 중의 Esc는 대화상자를 닫지 않는다(조합을 취소하는 키다).
   const composing = useRef(false);
-  const seededFor = useRef<string | null>(null);
 
-  useEffect(() => {
-    if (!open) {
-      seededFor.current = null;
-      return;
-    }
-    if (row === undefined || seededFor.current === row.id) return;
-    seededFor.current = row.id;
+  if (!open && seedId !== null) {
+    setSeedId(null);
+    setTimeExpanded(false);
+  } else if (open && row !== undefined && seedId !== row.id) {
     const inputs = sendAtInputs(row.sendAtMs);
+    setSeedId(row.id);
+    setInitialTimeInputs(inputs);
     setBody(row.body ?? "");
     setDate(inputs.date);
     setTime(inputs.time);
+    setTimeExpanded(false);
     setTouched(false);
     setLocalError(null);
-  }, [open, row]);
+  }
+
+  useLayoutEffect(() => {
+    if (!open || !hasTime || !timeExpanded || !focusCalendarOnExpandRef.current) return;
+    focusCalendarOnExpandRef.current = false;
+    calendarRef.current?.focusSelectedDay();
+  }, [open, hasTime, timeExpanded]);
 
   const now = nowMs ?? Date.now();
+  const minAtMs = now + SCHEDULED_MIN_LEAD_MS;
+  const maxAtMs = now + SCHEDULED_MAX_LEAD_MS;
+  const range: CalendarRange = { minAtMs, maxAtMs };
+
+  const parsedDay = parseCalendarDayKey(date);
+  const parsedTime = parseTimeValue(time);
+  const canonicalTime = parsedTime?.value ?? time;
+  const pickedAtMs = sendAtFromInputs(date, canonicalTime);
+
   const locked = lock !== "open";
   const busy = pending || offline || locked;
-  const chosen = hasTime && touched ? sendAtFromInputs(date, time) : null;
-  const zoneRef = scheduledZoneLine(chosen ?? row?.sendAtMs ?? now);
+  const fieldsDisabled = pending || offline;
+
+  // 시각을 펴고 실제로 바꿨을 때만 `sendAtMs` 후보가 된다. 펴지 않았거나 바꾸지 않았으면 싣지 않는다.
+  const timeChanged =
+    hasTime &&
+    timeExpanded &&
+    touched &&
+    (date !== initialTimeInputs.date || canonicalTime !== initialTimeInputs.time);
+
+  const displayAtMs = hasTime && timeExpanded && touched ? pickedAtMs : (row?.sendAtMs ?? null);
+  const expandedSentence =
+    displayAtMs === null
+      ? ""
+      : formatMessage(SCHEDULED_COPY.dialog.preview, {
+          when: formatScheduledAt(locale, displayAtMs, now).full,
+        });
+  const zoneRef = scheduledZoneLine(displayAtMs ?? row?.sendAtMs ?? now);
   const shown: ScheduledErrorLine | null =
     lockLine(lock) ??
     (offline
       ? { text: { key: SCHEDULED_COPY.dialog.offline } }
       : (error ?? (localError === null ? null : { text: localError })));
+
+  const fieldErrorKey =
+    !locked && !offline
+      ? (error?.text.key ?? localError?.key ?? null)
+      : null;
+  const isRangeOrInputError =
+    fieldErrorKey === SCHEDULED_COPY.dialog.errSoon ||
+    fieldErrorKey === SCHEDULED_COPY.dialog.errFar ||
+    fieldErrorKey === SCHEDULED_COPY.dialog.errInvalid;
+  const dayValid = parsedDay !== null && isCalendarDayInRange(parsedDay, range);
+  const dateInvalid = hasTime && timeExpanded && isRangeOrInputError && !dayValid;
+  const timeInvalid =
+    hasTime &&
+    timeExpanded &&
+    isRangeOrInputError &&
+    (parsedTime === null ||
+      (dayValid &&
+        (pickedAtMs === null ||
+          validateSendAt(pickedAtMs, now) !== null ||
+          fieldErrorKey === SCHEDULED_COPY.dialog.errSoon ||
+          fieldErrorKey === SCHEDULED_COPY.dialog.errFar)));
 
   const commit = (event?: FormEvent) => {
     event?.preventDefault();
@@ -152,8 +221,8 @@ export function ScheduledEditDialog({
       return;
     }
     let sendAtMs: number | undefined;
-    if (hasTime && touched) {
-      const picked = sendAtFromInputs(date, time);
+    if (timeChanged) {
+      const picked = sendAtFromInputs(date, canonicalTime);
       const problem = validateSendAt(picked, nowMs ?? Date.now());
       if (problem !== null || picked === null) {
         setLocalError(sendAtProblemRef(problem ?? "invalid"));
@@ -182,116 +251,192 @@ export function ScheduledEditDialog({
       <DialogContent
         opener={opener}
         data-testid="scheduled-edit-dialog"
-        className="gap-3 p-4"
+        className="max-w-pane-calendar gap-3 overflow-hidden p-6"
         {...(onCloseAutoFocus === undefined ? {} : { onCloseAutoFocus })}
         onEscapeKeyDown={(event) => {
           if (composing.current) event.preventDefault();
         }}
       >
-        <DialogTitle>{formatMessage(SCHEDULED_COPY.edit.title)}</DialogTitle>
-        <p className="min-w-0 truncate text-meta font-semibold text-ink" data-testid="scheduled-edit-place">
-          {placeLabel}
-        </p>
-        <form className="flex min-w-0 flex-col gap-3" onSubmit={commit} noValidate>
-          <div className="flex min-w-0 flex-col gap-1">
-            <label htmlFor={bodyId} className="sr-only">
-              {formatMessage(SCHEDULED_COPY.review.bodyLabel)}
-            </label>
-            <textarea
-              id={bodyId}
-              value={body}
-              rows={4}
-              disabled={pending || offline}
-              onChange={(event) => {
-                setBody(event.target.value);
-                setLocalError(null);
-              }}
-              onCompositionStart={() => {
-                composing.current = true;
-              }}
-              onCompositionEnd={() => {
-                composing.current = false;
-              }}
-              className="scrollbar-visible tap-target w-full resize-y rounded-lg border border-line-strong bg-transparent px-3 py-2 text-body text-ink placeholder:text-ink-muted focus-visible:focus-ring disabled:cursor-not-allowed disabled:opacity-50"
-              data-testid="scheduled-edit-body"
-            />
-            {/* 보이는 한 줄이 곧 이 대화상자의 설명이다: 숨은 설명과 같은 문장을 두 번 두면 낭독이 두 번 읽는다. */}
-            <DialogDescription className="break-keep text-meta" data-testid="scheduled-edit-attach-note">
-              {formatMessage(SCHEDULED_COPY.edit.attachNote)}
-            </DialogDescription>
+        <div className="flex shrink-0 flex-col gap-1">
+          <DialogTitle>{formatMessage(SCHEDULED_COPY.edit.title)}</DialogTitle>
+          <p className="min-w-0 truncate text-meta font-semibold text-ink" data-testid="scheduled-edit-place">
+            {placeLabel}
+          </p>
+        </div>
+
+        <form className="flex min-h-0 flex-1 flex-col gap-3" onSubmit={commit} noValidate>
+          <div
+            className="scrollbar-visible flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto"
+            data-testid="scheduled-edit-scroll"
+          >
+            <div className="flex min-w-0 flex-col gap-1">
+              <label htmlFor={bodyId} className="sr-only">
+                {formatMessage(SCHEDULED_COPY.review.bodyLabel)}
+              </label>
+              <textarea
+                id={bodyId}
+                value={body}
+                rows={4}
+                disabled={fieldsDisabled}
+                onChange={(event) => {
+                  setBody(event.target.value);
+                  setLocalError(null);
+                }}
+                onCompositionStart={() => {
+                  composing.current = true;
+                }}
+                onCompositionEnd={() => {
+                  composing.current = false;
+                }}
+                className="scrollbar-visible tap-target w-full resize-y rounded-lg border border-line-strong bg-transparent px-3 py-2 text-body text-ink placeholder:text-ink-muted focus-visible:focus-ring disabled:cursor-not-allowed disabled:opacity-50"
+                data-testid="scheduled-edit-body"
+              />
+              {/* 보이는 한 줄이 곧 이 대화상자의 설명이다: 숨은 설명과 같은 문장을 두 번 두면 낭독이 두 번 읽는다. */}
+              <DialogDescription className="break-keep text-meta" data-testid="scheduled-edit-attach-note">
+                {formatMessage(SCHEDULED_COPY.edit.attachNote)}
+              </DialogDescription>
+            </div>
+
+            {hasTime &&
+              (timeExpanded ? (
+                <div
+                  className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-start"
+                  data-testid="scheduled-edit-picker"
+                >
+                  <Calendar
+                    ref={calendarRef}
+                    value={date}
+                    onValueChange={(nextDate) => {
+                      setDate(nextDate);
+                      setTouched(true);
+                      setLocalError(null);
+                    }}
+                    minAtMs={minAtMs}
+                    maxAtMs={maxAtMs}
+                    nowMs={now}
+                    disabled={fieldsDisabled}
+                    invalid={dateInvalid}
+                    gridLabel={formatMessage(SCHEDULED_COPY.dialog.date)}
+                    prevMonthLabel={formatMessage("common.calendar.prevMonth")}
+                    nextMonthLabel={formatMessage("common.calendar.nextMonth")}
+                    testIdPrefix="scheduled-edit"
+                  />
+                  <TimePicker
+                    value={time}
+                    onValueChange={(nextTime) => {
+                      setTime(nextTime);
+                      setTouched(true);
+                      setLocalError(null);
+                    }}
+                    day={parsedDay}
+                    minAtMs={minAtMs}
+                    maxAtMs={maxAtMs}
+                    nowMs={now}
+                    disabled={fieldsDisabled}
+                    invalid={timeInvalid}
+                    label={formatMessage(SCHEDULED_COPY.dialog.time)}
+                    listLabel={formatMessage("common.calendar.timeList")}
+                    inputId={timeId}
+                    inputTestId="scheduled-edit-time"
+                    listTestId="scheduled-edit-time-list"
+                    optionTestIdPrefix="scheduled-edit-time-option"
+                    className="min-w-0 flex-1"
+                  />
+                </div>
+              ) : (
+                <div
+                  className="flex min-w-0 items-center gap-3 rounded-lg border border-line-strong px-3 py-2"
+                  data-testid="scheduled-edit-when-row"
+                >
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    {row !== undefined && (
+                      <span
+                        className="text-label font-semibold text-ink"
+                        data-numeric
+                        data-testid="scheduled-edit-when"
+                      >
+                        {formatMessage(SCHEDULED_COPY.dialog.preview, {
+                          when: formatScheduledAt(locale, row.sendAtMs, now).full,
+                        })}
+                      </span>
+                    )}
+                    {/* 시각을 고르는 자리는 시간대를 늘 적는다(명세 0.2). */}
+                    <span className="text-meta text-ink-muted" data-testid="scheduled-edit-zone">
+                      {formatMessage(zoneRef.key, zoneRef.values as never)}
+                    </span>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={busy}
+                    className="shrink-0"
+                    data-testid="scheduled-edit-change-time"
+                    onClick={() => {
+                      focusCalendarOnExpandRef.current = true;
+                      setTimeExpanded(true);
+                    }}
+                  >
+                    {formatMessage(SCHEDULED_COPY.edit.changeTime)}
+                  </Button>
+                </div>
+              ))}
           </div>
 
-          {hasTime && (
-            <div className="flex flex-col gap-1">
-              <div className="flex flex-wrap gap-2">
-                <div className="flex min-w-0 flex-col gap-1">
-                  <label htmlFor={dateId} className="text-meta text-ink-muted">
-                    {formatMessage(SCHEDULED_COPY.dialog.date)}
-                  </label>
-                  <Input
-                    id={dateId}
-                    type="date"
-                    value={date}
-                    disabled={pending || offline}
-                    onChange={(event) => {
-                      setDate(event.target.value);
-                      setTouched(true);
-                      setLocalError(null);
-                    }}
-                    data-testid="scheduled-edit-date"
-                  />
-                </div>
-                <div className="flex min-w-0 flex-col gap-1">
-                  <label htmlFor={timeId} className="text-meta text-ink-muted">
-                    {formatMessage(SCHEDULED_COPY.dialog.time)}
-                  </label>
-                  <Input
-                    id={timeId}
-                    type="time"
-                    value={time}
-                    disabled={pending || offline}
-                    onChange={(event) => {
-                      setTime(event.target.value);
-                      setTouched(true);
-                      setLocalError(null);
-                    }}
-                    data-testid="scheduled-edit-time"
-                  />
-                </div>
-              </div>
-              {chosen !== null && (
-                <p className="text-body text-ink" aria-live="polite" data-numeric data-testid="scheduled-edit-result">
-                  {formatMessage(SCHEDULED_COPY.dialog.preview, { when: formatScheduledAt(locale, chosen, now).full })}
+          <div className="flex shrink-0 flex-col gap-3" data-testid="scheduled-edit-footer">
+            {hasTime && timeExpanded ? (
+              <div
+                className="flex min-w-0 flex-col gap-1 border-t border-line pt-3"
+                data-testid="scheduled-edit-summary"
+              >
+                {shown !== null ? (
+                  <div className="flex flex-col gap-1" role="alert" data-testid="scheduled-edit-error">
+                    <p className="break-keep text-body font-semibold text-danger">
+                      {formatMessage(shown.text.key, shown.text.values as never)}
+                    </p>
+                    {shown.next !== undefined && (
+                      <p className="break-keep text-meta text-ink-muted">
+                        {formatMessage(shown.next.key, shown.next.values as never)}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <p
+                    className="text-body font-semibold text-ink"
+                    aria-live="polite"
+                    data-numeric
+                    data-testid="scheduled-edit-result"
+                  >
+                    {expandedSentence === "" ? "\u00a0" : expandedSentence}
+                  </p>
+                )}
+                <p className="text-meta text-ink-muted" data-testid="scheduled-edit-zone">
+                  {formatMessage(zoneRef.key, zoneRef.values as never)}
                 </p>
-              )}
-              {/* 시각을 고르는 자리는 시간대를 늘 적는다(명세 0.2). 칸을 건드리기 전에는 그 행의 시각 기준이다. */}
-              <p className="text-meta text-ink-muted" data-testid="scheduled-edit-zone">
-                {formatMessage(zoneRef.key, zoneRef.values as never)}
-              </p>
+              </div>
+            ) : (
+              <ErrorLines line={shown} testId="scheduled-edit-error" />
+            )}
+
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={pending}
+                data-testid="scheduled-edit-cancel"
+                onClick={() => onOpenChange(false)}
+              >
+                {formatMessage(SCHEDULED_COPY.dialog.cancel)}
+              </Button>
+              <Button
+                type="submit"
+                disabled={offline || locked}
+                busy={pending}
+                data-testid="scheduled-edit-commit"
+              >
+                {formatMessage(pending ? SCHEDULED_COPY.edit.saving : SCHEDULED_COPY.edit.commit)}
+              </Button>
             </div>
-          )}
-
-          <ErrorLines line={shown} />
-
-          <div className="flex justify-end gap-2 pt-1">
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={pending}
-              data-testid="scheduled-edit-cancel"
-              onClick={() => onOpenChange(false)}
-            >
-              {formatMessage(SCHEDULED_COPY.dialog.cancel)}
-            </Button>
-            <Button
-              type="submit"
-              disabled={offline || locked}
-              aria-busy={pending || undefined}
-              data-testid="scheduled-edit-commit"
-            >
-              {pending && <Loader2 aria-hidden="true" className="spinner-busy" />}
-              {formatMessage(pending ? SCHEDULED_COPY.edit.saving : SCHEDULED_COPY.edit.commit)}
-            </Button>
           </div>
         </form>
       </DialogContent>
