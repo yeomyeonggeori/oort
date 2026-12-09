@@ -1,435 +1,631 @@
-// @vitest-environment jsdom
-
-import {
-  act,
-  createElement,
-  forwardRef,
-  useImperativeHandle,
-  type ReactElement,
-  type Ref,
-} from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Channel, RosterMember } from "@momo/core/lib/api";
-import { makeDirectory } from "@momo/core/features/workspace/directory";
-import { SessionProvider, type SessionContextValue } from "@/app/session";
-import { LocaleProvider } from "@/i18n/LocaleProvider";
-import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
-import type { AppLocale } from "@/i18n/localeStore";
-import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTestKit";
-import type { HuddleController } from "@/features/huddles/useHuddle";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer as createHttpServer, type Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createServer, type ViteDevServer } from "vite";
+import type { Browser, BrowserContext, Page, Route } from "playwright";
+import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
 
 // =============================================================================
-// #5913 — 대화 머리(채널 머리도 같음)의 ⋮ 가 늦게 서며 옆 단추를 38~40px 미는 결함 회귀 시험.
+// #5913 — 실제 앱 경로(`App` → `AppShell` → `ChannelRoute` → `ChatShell` / `ChannelPreviewScreen`)에서
+// 채널 목록 · 명단 응답이 늦게 와도 머리 오른쪽 단추의 x 좌표 이동이 0.5px 이하임을 프레임 단위로 잰다.
 //
-// 실제 `ChatShell` 을 `channelsQuery.isLoading: true`(채널 목록 도착 전) → 도착 뒤(1:1 DM · 공개 채널)로
-// 렌더해 `<header>` 마크업을 얻고, `tokens.css` 컴파일 CSS 와 함께 번들 Chromium · WebKit 에서
-// 옆 단추(`open-pin-list` · `huddle`)의 x 좌표가 0px 움직이는지 잰다.
+// 훅(`useChannels` · `useDirectory` · `useHuddle`)은 목으로 바꾸지 않는다. 네트워크 답(`/v1/**`)과
+// WebSocket 만 고정 응답으로 두고, 번들 Chromium · WebKit(1280폭)에서 매 animation frame 의
+// `getBoundingClientRect().left` 를 기록해 검증한다:
+//   1. `/` 콜드 진입(채널 목록 지연): 목록 도착 전 `open-terminal-dock` 이 예약된 오른쪽 묶음 옆에 서고,
+//      목록 도착 뒤 첫 채널(공개 채널)의 실제 단추(고정 · 멤버 수 · 허들 · ⋮)가 들어설 때 이동 <= 0.5px.
+//   2. `/c/:id` 공개 채널 콜드 진입(채널 목록 + 명단 지연): 목록 전 골격(`ChannelPreviewScreen`) → 목록 뒤
+//      `ChatShell` 마운트 → 명단 도착(`loading` → `ready`) 전 과정에서 머리 단추 이동 <= 0.5px.
+//   3. `/c/:id` 1:1 DM 콜드 진입(채널 목록 + 명단 지연): 목록 전 골격 → 목록 뒤 `ChatShell` 마운트 →
+//      명단 도착 전 과정에서 머리 단추 이동 <= 0.5px.
 // =============================================================================
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const ME = "00000000-0000-7000-8000-000000000101";
 const PEER = "00000000-0000-7000-8000-000000000102";
-const DM_ID = "00000000-0000-7000-8000-000000000201";
-const CH_ID = "00000000-0000-7000-8000-000000000202";
+const HOST_ID = "00000000-0000-7000-8000-000000000199";
+const CH_ID = "00000000-0000-7000-8000-000000000201";
+const DM_ID = "00000000-0000-7000-8000-000000000202";
+const MSG1 = "0199dddd-0000-7000-8000-000000000001";
+const AT = 1_785_238_400_000;
+const MAX_SHIFT_PX = 0.5;
 
-vi.mock("@/features/sidebar/dmRevival", () => ({ useDmRevival: () => () => undefined }));
-vi.mock("@/features/sidebar/goneUnreadVerdicts", () => ({ useGoneUnreadVerdicts: () => new Map() }));
-vi.mock("@/features/agents/AgentLivenessLabel", () => ({ AgentLivenessLabel: () => null }));
-vi.mock("@/features/presence/HumanPresence", () => ({
-  HumanPresenceLabel: () => null,
-  AvatarWithPresence: ({ children }: { children: ReactElement }) => children,
-}));
-vi.mock("@/features/chat/usePersonalCall", () => ({
-  usePersonalCall: () => ({
-    planFor: () => null,
-    notice: null,
-    retry: () => undefined,
-    dismiss: () => undefined,
-    clear: () => undefined,
-  }),
-}));
-vi.mock("react-virtuoso", () => ({
-  Virtuoso: forwardRef(function MockVirtuoso(
-    _props: unknown,
-    ref: Ref<{ scrollToIndex: (opts: unknown) => void }>
-  ) {
-    useImperativeHandle(ref, () => ({ scrollToIndex: () => undefined }));
-    return createElement("div", { "data-testid": "timeline-virtuoso" });
-  }),
-}));
-
-const channelsState = {
-  isLoading: true,
-  error: null as Error | null,
-  groups: { channels: [] as Channel[], dms: [] as Channel[] },
-  data: undefined as Channel[] | undefined,
-  refetch: () => undefined,
-};
-
-const selfMember: RosterMember = {
-  id: ME,
-  workspaceId: WS,
-  kind: "human",
-  status: "active",
-  displayName: "한지후",
-  handle: "jihu",
-  role: "owner",
-  channelCount: 1,
-  channelIds: [CH_ID],
-  capabilities: [],
-  createdAtMs: 1,
-  updatedAtMs: 1,
-};
-const peerMember: RosterMember = {
-  ...selfMember,
-  id: PEER,
-  displayName: "이서연",
-  handle: "seoyeon",
-  role: "member",
-  channelIds: [CH_ID],
-};
-
-vi.mock("@/features/workspace/useWorkspace", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/features/workspace/useWorkspace")>();
-  return {
-    ...actual,
-    useChannels: () => channelsState,
-    useDirectory: () => ({
-      directory: makeDirectory([selfMember, peerMember]),
-      isPending: false,
-      isFetching: false,
-      isError: false,
-      data: [selfMember, peerMember],
-      error: null,
-      refetch: () => undefined,
-    }),
-    useReadStates: () => ({
-      byChannel: new Map(),
-      data: [],
-      isPending: false,
-      error: null,
-    }),
-    useInvalidateReadStates: () => () => undefined,
-  };
-});
-
-vi.mock("@/features/timeline/useTimeline", async () => {
-  const { idleTimelineMock } = await import("@/features/timeline/idleTimelineMock");
-  return { useTimeline: () => idleTimelineMock() };
-});
-vi.mock("@/features/chat/useTyping", () => ({ useTypingReceive: () => undefined }));
-vi.mock("@/features/channels/useCreateChannel", () => ({ useOpenCreateChannel: () => () => undefined }));
-vi.mock("@/features/channels/useAddChannelMember", () => ({ useOpenAddChannelMember: () => () => undefined }));
-vi.mock("@/features/directory/memberProfileContext", () => ({ useOpenMemberProfile: () => () => undefined }));
-vi.mock("@/features/common/useOffline", () => ({ useOffline: () => false }));
-vi.mock("@/features/agents/workLogStore", () => ({ useWorkPanelTarget: () => null }));
-vi.mock("@/app/SidebarDrawerToggle", () => ({ SidebarDrawerToggle: () => null }));
-vi.mock("@/features/chat/Composer", () => ({
-  Composer: () => createElement("textarea", { "data-testid": "composer-input" }),
-}));
-vi.mock("@/features/hostedAgents/FirstMentionOnboarding", () => ({ FirstMentionOnboarding: () => null }));
-vi.mock("@/features/timeline/LongPressHint", () => ({ LongPressHint: () => null }));
-vi.mock("@/features/work/WorkPanel", () => ({ WorkPanel: () => null }));
-vi.mock("@/features/work/WorkPlanDock", () => ({ WorkPlanDock: () => null }));
-vi.mock("@/features/work/TerminalDock", () => ({ TerminalDock: () => null }));
-vi.mock("@/features/timeline/ThreadPanel", () => ({ ThreadPanel: () => null }));
-vi.mock("@/features/capabilities/useSurfaceProvided", () => ({
-  useSurfaceProvided: () => false,
-  useSurfaceProvidedWhileOpen: () => false,
-  useSurfaceProvidedPredicate: () => () => false,
-  useWorkHostPresence: () => "absent",
-}));
-
-const huddleState = vi.hoisted(() => ({ status: "loading" as "loading" | "ready" }));
-vi.mock("@/features/huddles/useHuddle", () => ({
-  useHuddle: (): HuddleController => ({
-    status: huddleState.status,
-    active: null,
-    joined: false,
-    muted: false,
-    busy: null,
-    notice: null,
-    audioState: "idle",
-    speakingMemberIds: new Set(),
-    refreshing: false,
-    startOrJoin: async () => undefined,
-    leave: async () => undefined,
-    toggleMute: async () => undefined,
-    retry: () => undefined,
-  }) as unknown as HuddleController,
-}));
-
-import { ChatShell } from "./ChatShell";
-
-let root: Root | null = null;
-let host: HTMLElement | null = null;
-let korean: AppLocale;
-
-function sessionValue(): SessionContextValue {
-  return {
-    session: {
-      accessToken: "a",
-      refreshToken: "r",
-      member: { id: ME, workspaceId: WS, kind: "human", displayName: "한지후", handle: "jihu" },
-      realtimeWebSocketUrl: "wss://example.test/connection/websocket",
-    },
+const channelsFixture = [
+  { id: CH_ID, workspaceId: WS, kind: "public", name: "general", muted: false },
+  {
+    id: DM_ID,
     workspaceId: WS,
-    realtime: null,
-    connStatus: "connected",
-    logout: () => undefined,
-    replaceSessionMember: () => undefined,
-  };
+    kind: "dm",
+    muted: false,
+    memberIds: [ME, PEER],
+  },
+];
+
+const rosterFixture = [
+  {
+    id: ME,
+    workspaceId: WS,
+    kind: "human",
+    status: "active",
+    role: "owner",
+    displayName: "한지후",
+    handle: "jihu",
+    channelCount: 2,
+    channelIds: [CH_ID, DM_ID],
+    capabilities: [],
+    createdAtMs: 0,
+    updatedAtMs: 0,
+  },
+  {
+    id: PEER,
+    workspaceId: WS,
+    kind: "human",
+    status: "active",
+    role: "member",
+    displayName: "이서연",
+    handle: "seoyeon",
+    channelCount: 2,
+    channelIds: [CH_ID, DM_ID],
+    capabilities: [],
+    createdAtMs: 0,
+    updatedAtMs: 0,
+  },
+];
+
+const workHostsFixture = [
+  {
+    id: HOST_ID,
+    workspaceId: WS,
+    scope: "workspace",
+    ownerMemberId: ME,
+    type: "daemon",
+    displayName: "fixture-host",
+    capabilities: {},
+    lastSeenAtMs: AT,
+    createdAtMs: AT,
+    online: true,
+  },
+];
+
+const readStatesFixture = [
+  {
+    channel_id: CH_ID,
+    last_read_seq: 1,
+    latest_seq: 1,
+    unread_count: 0,
+    mention_count: 0,
+    marked_unread_before_seq: null,
+    latest_readable_seq: 1,
+    closed_at_seq: null,
+    history_from_seq: null,
+  },
+  {
+    channel_id: DM_ID,
+    last_read_seq: 1,
+    latest_seq: 1,
+    unread_count: 0,
+    mention_count: 0,
+    marked_unread_before_seq: null,
+    latest_readable_seq: 1,
+    closed_at_seq: null,
+    history_from_seq: null,
+  },
+];
+
+interface ControlBox {
+  left: number;
+  width: number;
 }
 
-async function captureHeaderHtml(path: string): Promise<string> {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
-  await act(async () => {
-    root?.render(
-      createElement(
-        QueryClientProvider,
-        { client },
-        createElement(LocaleProvider, {
-          locale: korean,
-          children: createElement(
-            SessionProvider,
-            { value: sessionValue() },
-            createElement(
-              MemoryRouter,
-              { initialEntries: [path] },
-              createElement(
-                Routes,
-                null,
-                createElement(Route, { path: "/c/:channelId", element: createElement(ChatShell) })
-              )
-            )
-          ),
-        })
-      )
-    );
-    await Promise.resolve();
+type FrameSample = Record<string, ControlBox>;
+
+interface HeaderTrackHandle {
+  start: () => void;
+  stop: () => FrameSample[];
+  snapshot: () => FrameSample[];
+}
+
+interface Deferred {
+  promise: Promise<void>;
+  release: () => void;
+}
+
+function deferred(): Deferred {
+  let release!: () => void;
+  const promise = new Promise<void>((resolve) => {
+    release = resolve;
   });
-  const header = document.querySelector<HTMLElement>('[data-testid="channel-header"]');
-  if (!header) throw new Error("channel-header 가 없다");
-  const html = header.outerHTML;
-  act(() => root?.unmount());
-  root = null;
-  host.remove();
-  host = null;
-  return html;
+  return { promise, release };
 }
 
-const classesOf = (html: string) =>
-  [...html.matchAll(/class="([^"]*)"/g)].flatMap((m) => (m[1] ?? "").split(/\s+/)).filter(Boolean);
-
-function page(css: string, headerHtml: string, rootFontPx: number): string {
-  return `<!doctype html><html lang="ko"><head><style>${css}
-html { font-size: ${rootFontPx}px; }
-html, body { margin: 0; }
-*, *::before, *::after { animation: none !important; transition: none !important; }
-</style></head><body class="bg-surface text-ink">${headerHtml}</body></html>`;
-}
+type Rig = { engine: EngineName; browser: Browser };
+const rigs: Rig[] = [];
+let vite: ViteDevServer | null = null;
+let http: Server | null = null;
+let origin = "";
+let cacheDir = "";
 
 beforeAll(async () => {
-  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  korean = await koreanLocaleForTest();
-});
+  if (ENGINES.length === 0) return;
+  cacheDir = mkdtempSync(join(tmpdir(), "oort-header-slot-vite-"));
+  vite = await createServer({
+    cacheDir,
+    logLevel: "error",
+    appType: "spa",
+    server: { middlewareMode: true, hmr: false },
+  });
+  const server = createHttpServer(vite.middlewares);
+  http = server;
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("브라우저 시험 포트가 없어요");
+  origin = `http://127.0.0.1:${address.port}`;
+  const playwright = await import("playwright");
+  for (const engine of ENGINES) {
+    rigs.push({ engine, browser: await playwright[engine].launch({ headless: true }) });
+  }
+}, 180_000);
 
-beforeEach(() => {
-  vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: false,
-    media: query,
-    addEventListener: () => undefined,
-    removeEventListener: () => undefined,
-    addListener: () => undefined,
-    removeListener: () => undefined,
-    dispatchEvent: () => false,
-  }));
-});
+afterAll(async () => {
+  for (const rig of rigs) await rig.browser.close();
+  await new Promise<void>((resolve) => (http ? http.close(() => resolve()) : resolve()));
+  await vite?.close();
+  if (cacheDir) rmSync(cacheDir, { recursive: true, force: true });
+}, 30_000);
 
-afterEach(() => {
-  if (root) act(() => root?.unmount());
-  root = null;
-  host?.remove();
-  host = null;
-  vi.unstubAllGlobals();
-});
+const FAKE_SOCKET = `
+(() => {
+  class FakeSocket {
+    constructor(url) {
+      this.url = String(url);
+      this.readyState = 0;
+      queueMicrotask(() => { this.readyState = 1; if (this.onopen) this.onopen(new Event("open")); });
+    }
+    send(data) {
+      const replies = String(data).trim().split("\\n").map((line) => {
+        const command = JSON.parse(line);
+        if (command.connect) return { id: command.id, connect: { client: "fixture", version: "6" } };
+        if (command.subscribe) {
+          return {
+            id: command.id,
+            subscribe: { recoverable: true, positioned: true, recovered: true, epoch: "fixture", offset: 0 },
+          };
+        }
+        if (command.unsubscribe) return { id: command.id, unsubscribe: {} };
+        return { id: command.id };
+      });
+      queueMicrotask(() => {
+        if (this.onmessage) {
+          this.onmessage(new MessageEvent("message", { data: replies.map((r) => JSON.stringify(r)).join("\\n") }));
+        }
+      });
+    }
+    close() {
+      this.readyState = 3;
+      if (this.onclose) this.onclose(new CloseEvent("close", { code: 1000 }));
+    }
+  }
+  FakeSocket.CONNECTING = 0; FakeSocket.OPEN = 1; FakeSocket.CLOSING = 2; FakeSocket.CLOSED = 3;
+  window.WebSocket = FakeSocket;
+})();
+`;
 
-describe("머리 ⋮ 가 늦게 서도 옆 단추의 이동은 0px 이다 (#5913)", () => {
-  it("로딩 자리 예약(channel-title-menu-slot)과 실제 ⋮(channel-title-menu)가 같은 size-icon-button(34px) 규칙을 쓴다", async () => {
-    const dmChannel: Channel = {
-      id: DM_ID,
-      workspaceId: WS,
-      kind: "dm",
-      muted: false,
-      memberIds: [ME, PEER],
-    } as Channel;
-    channelsState.isLoading = true;
-    channelsState.groups = { channels: [], dms: [] };
-    channelsState.data = undefined;
-    huddleState.status = "loading";
-    const loadingHtml = await captureHeaderHtml(`/c/${DM_ID}`);
+const FRAME_TRACKER_SCRIPT = `
+(() => {
+  const IDS = [
+    "open-terminal-dock",
+    "open-pin-list",
+    "open-pin-list-slot",
+    "channel-member-count",
+    "channel-member-count-slot",
+    "huddle-loading",
+    "huddle-start",
+    "huddle-control-slot",
+    "channel-title-menu",
+    "channel-title-menu-slot",
+  ];
+  const frames = [];
+  let active = false;
+  let rafId = 0;
+  const tick = () => {
+    if (!active) return;
+    const snap = {};
+    for (const id of IDS) {
+      const el = document.querySelector('[data-testid="' + id + '"]');
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 && r.height === 0) continue;
+      snap[id] = {
+        left: Math.round(r.left * 100) / 100,
+        width: Math.round(r.width * 100) / 100,
+      };
+    }
+    frames.push(snap);
+    rafId = window.requestAnimationFrame(tick);
+  };
+  window.__headerTrack = {
+    start() {
+      frames.length = 0;
+      active = true;
+      if (rafId) window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(tick);
+    },
+    stop() {
+      active = false;
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      return frames.slice();
+    },
+    snapshot() {
+      return frames.slice();
+    },
+  };
+})();
+`;
 
-    channelsState.isLoading = false;
-    channelsState.groups = { channels: [], dms: [dmChannel] };
-    channelsState.data = [dmChannel];
-    huddleState.status = "ready";
-    const readyHtml = await captureHeaderHtml(`/c/${DM_ID}`);
+const json = (route: Route, body: unknown, status = 200) =>
+  route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
-    expect(loadingHtml).toContain('data-testid="channel-title-menu-slot"');
-    expect(loadingHtml).toContain("size-icon-button");
-    expect(loadingHtml).not.toContain('data-testid="channel-title-menu"');
-    expect(readyHtml).toContain('data-testid="channel-title-menu"');
-    expect(readyHtml).not.toContain('data-testid="channel-title-menu-slot"');
+interface NetworkGates {
+  channels: Deferred | null;
+  roster: Deferred | null;
+  workHostsAnswered: number;
+}
 
-    const css = await compileTokensCss([loadingHtml, readyHtml].flatMap(classesOf));
-    expect(css).toContain("--spacing-icon-button: 34px");
-    expect(css).toContain(".size-icon-button");
+async function setupContext(rig: Rig): Promise<{ context: BrowserContext; gates: NetworkGates }> {
+  const context = await rig.browser.newContext({
+    viewport: { width: 1280, height: 800 },
+    locale: "ko-KR",
+    reducedMotion: "reduce",
+    serviceWorkers: "block",
+  });
+  const gates: NetworkGates = { channels: null, roster: null, workHostsAnswered: 0 };
+
+  await context.route("**/v1/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname;
+    const method = request.method();
+
+    if (path === "/v1/auth/login") {
+      return json(route, {
+        accessToken: "fixture",
+        refreshToken: "fixture",
+        member: { id: ME, workspaceId: WS, kind: "human", displayName: "한지후", handle: "jihu" },
+        realtimeWebSocketUrl: "ws://fixture.invalid/connection/websocket",
+      });
+    }
+    if (path === "/v1/auth/refresh") return json(route, { accessToken: "fixture", refreshToken: "fixture" });
+    if (path === "/v1/auth/realtime-token") {
+      return json(route, {
+        token: "fixture",
+        tokenType: "Bearer",
+        expiresAtMs: Date.now() + 600_000,
+        ttlSeconds: 60,
+        workspaceId: WS,
+        memberId: ME,
+      });
+    }
+    if (path.endsWith("/channels")) {
+      const gate = gates.channels;
+      if (gate) await gate.promise;
+      return json(route, { channels: channelsFixture });
+    }
+    if (path.endsWith("/roster")) {
+      const gate = gates.roster;
+      if (gate) await gate.promise;
+      return json(route, { members: rosterFixture });
+    }
+    if (path.endsWith("/read-state")) return json(route, { read_states: readStatesFixture });
+    if (path.endsWith("/huddles/active")) return json(route, { huddle: null });
+    if (path.endsWith("/work-hosts")) {
+      gates.workHostsAnswered += 1;
+      return json(route, { workHosts: workHostsFixture });
+    }
+    if (path.endsWith("/work-sessions")) return json(route, { sessions: [] });
+    if (path.endsWith(`/workspaces/${WS}`)) {
+      return json(route, {
+        workspace: {
+          id: WS,
+          slug: "saebyeok",
+          name: "새벽팀",
+          updatedAtMs: AT,
+          roleLabels: {},
+          welcomeAgentMemberId: null,
+          welcomePrompt: "",
+          subscriptionAgentsEnabled: false,
+        },
+      });
+    }
+    if (method === "GET" && path.endsWith("/messages")) {
+      if (url.searchParams.has("after")) return json(route, { messages: [] });
+      const chMatch = /\/channels\/([^/]+)\/messages$/.exec(path);
+      const chId = chMatch?.[1] ?? CH_ID;
+      return json(route, {
+        messages: [
+          {
+            id: MSG1,
+            channelId: chId,
+            seq: 1,
+            hlcTs: AT,
+            hlcCount: 0,
+            authorMemberId: ME,
+            type: "text",
+            body: "첫 글이에요.",
+            state: "sent",
+            createdAtMs: AT,
+          },
+        ],
+      });
+    }
+    if (method === "GET" && path.endsWith("/reactions")) return json(route, {});
+    if (method === "GET" && path.endsWith("/pins")) return json(route, { pins: [] });
+    return json(route, {});
   });
 
-  it.skipIf(ENGINES.length === 0)(
-    "두 엔진(Chromium · WebKit) × 1280 · 390 · 200%: 채널 목록 도착 전(⋮ 자리 예약) → 도착 뒤(1:1 DM · 공개 채널) 옆 단추 x 이동 0px",
-    async () => {
-      const dmChannel: Channel = {
-        id: DM_ID,
-        workspaceId: WS,
-        kind: "dm",
-        muted: false,
-        memberIds: [ME, PEER],
-      } as Channel;
-      const publicChannel: Channel = {
-        id: CH_ID,
-        workspaceId: WS,
-        kind: "public",
-        name: "general",
-        muted: false,
-      };
+  return { context, gates };
+}
 
-      // 1) 채널 목록 도착 전(isLoading=true, channel=null) + 허들 로딩
-      channelsState.isLoading = true;
-      channelsState.groups = { channels: [], dms: [] };
-      channelsState.data = undefined;
-      huddleState.status = "loading";
-      const dmLoadingHtml = await captureHeaderHtml(`/c/${DM_ID}`);
-      const chLoadingHtml = await captureHeaderHtml(`/c/${CH_ID}`);
+async function preparePage(context: BrowserContext): Promise<Page> {
+  const page = await context.newPage();
+  page.setDefaultTimeout(30_000);
+  await page.addInitScript({ content: FAKE_SOCKET });
+  await page.addInitScript({ content: FRAME_TRACKER_SCRIPT });
+  await page.addInitScript((server: string) => {
+    try {
+      localStorage.setItem("momo.web.server.v1", server);
+    } catch {
+      /* ignore */
+    }
+  }, origin);
+  return page;
+}
 
-      // 2) 채널 목록 도착 뒤(1:1 DM · 공개 채널) + 허들 준비
-      channelsState.isLoading = false;
-      channelsState.groups = { channels: [publicChannel], dms: [dmChannel] };
-      channelsState.data = [publicChannel, dmChannel];
-      huddleState.status = "ready";
-      const dmReadyHtml = await captureHeaderHtml(`/c/${DM_ID}`);
-      const chReadyHtml = await captureHeaderHtml(`/c/${CH_ID}`);
+async function waitFrames(page: Page, count: number): Promise<void> {
+  await page.evaluate(
+    (n) =>
+      new Promise<void>((resolve) => {
+        let left = n;
+        const step = () => {
+          left -= 1;
+          if (left <= 0) resolve();
+          else window.requestAnimationFrame(step);
+        };
+        window.requestAnimationFrame(step);
+      }),
+    count
+  );
+}
 
-      // 헛도는 시험 방지: 로딩에는 자리 예약이 있고 ⋮ 는 없으며, 도착 뒤에는 ⋮ 가 있고 자리 예약은 없다.
-      expect(dmLoadingHtml).toContain('data-testid="channel-title-menu-slot"');
-      expect(dmLoadingHtml).not.toContain('data-testid="channel-title-menu"');
-      expect(dmReadyHtml).toContain('data-testid="channel-title-menu"');
-      expect(dmReadyHtml).not.toContain('data-testid="channel-title-menu-slot"');
-      expect(chReadyHtml).toContain('data-testid="channel-title-menu"');
+function measureTrack(
+  frames: FrameSample[],
+  keys: readonly string[]
+): { count: number; min: number; max: number; shift: number } {
+  const xs: number[] = [];
+  for (const frame of frames) {
+    for (const key of keys) {
+      const box = frame[key];
+      if (box) {
+        xs.push(box.left);
+        break;
+      }
+    }
+  }
+  if (xs.length === 0) return { count: 0, min: Number.NaN, max: Number.NaN, shift: Number.NaN };
+  const min = Math.min(...xs);
+  const max = Math.max(...xs);
+  return { count: xs.length, min, max, shift: Math.round((max - min) * 100) / 100 };
+}
 
-      const css = await compileTokensCss(
-        [dmLoadingHtml, dmReadyHtml, chLoadingHtml, chReadyHtml].flatMap(classesOf)
-      );
-      const playwright = await import("playwright");
-      const problems: string[] = [];
-      const report: string[] = [];
-      const VIEWPORTS = [
-        { name: "1280", width: 1280, rootFontPx: 16 },
-        { name: "390", width: 390, rootFontPx: 16 },
-        { name: "200%", width: 1280, rootFontPx: 32 },
-      ];
+describe.skipIf(ENGINES.length === 0)(
+  "실제 진입 경로(`/`, `/c/:id`)에서 채널 목록 · 명단이 늦게 와도 머리 오른쪽 단추 이동은 0.5px 이하다 (#5913)",
+  () => {
+    it("두 엔진(Chromium · WebKit, 1280폭)에서 `/` · `/c/:id`(공개 채널 · 1:1 DM) 프레임 단위 x 이동을 잰다", async () => {
+      const summary: string[] = [];
 
-      for (const engine of ENGINES) {
-        const browser = await playwright[engine].launch();
+      for (const rig of rigs) {
+        const { context, gates } = await setupContext(rig);
         try {
-          for (const vp of VIEWPORTS) {
-            const ctx = await browser.newContext({ viewport: { width: vp.width, height: 800 } });
-            try {
-              const p = await ctx.newPage();
-              const rectOf = (id: string) =>
-                p.evaluate((tid) => {
-                  const el = document.querySelector(`[data-testid="${tid}"]`);
-                  if (!el) return null;
-                  const r = el.getBoundingClientRect();
-                  return {
-                    left: Math.round(r.left * 100) / 100,
-                    width: Math.round(r.width * 100) / 100,
-                    height: Math.round(r.height * 100) / 100,
-                  };
-                }, id);
+          // 1) `/` 콜드 진입: 로그인 직후 `/channels` 응답을 늦춰 로딩 프레임 → 도착 뒤 프레임을 연속 기록한다.
+          const indexPage = await preparePage(context);
+          try {
+            await indexPage.goto(origin, { waitUntil: "domcontentloaded" });
+            await indexPage
+              .locator('[data-testid="onboarding-welcome"], [data-testid="onboarding-sign-in"], [data-testid="onboarding-join"]')
+              .first()
+              .waitFor({ state: "visible", timeout: 60_000 });
+            const welcome = indexPage.getByTestId("onboarding-welcome");
+            if (await welcome.isVisible()) await indexPage.getByTestId("connect-entry-submit").click();
+            await indexPage.getByTestId("login-email").fill("jihu@example.test");
+            await indexPage.getByTestId("login-password").fill("fixture-only");
 
-              // 1:1 DM: 로딩(slot + huddle-loading + pin) → 준비(menu + huddle-start + pin)
-              await p.setContent(page(css, dmLoadingHtml, vp.rootFontPx));
-              const dmBefore = {
-                pin: await rectOf("open-pin-list"),
-                huddle: await rectOf("huddle-loading"),
-                menu: await rectOf("channel-title-menu-slot"),
-              };
-              await p.setContent(page(css, dmReadyHtml, vp.rootFontPx));
-              const dmAfter = {
-                pin: await rectOf("open-pin-list"),
-                huddle: await rectOf("huddle-start"),
-                menu: await rectOf("channel-title-menu"),
-              };
-              const dmChecks: Array<[string, typeof dmBefore.pin, typeof dmAfter.pin]> = [
-                ["1:1 고정 단추", dmBefore.pin, dmAfter.pin],
-                ["1:1 허들 단추", dmBefore.huddle, dmAfter.huddle],
-                ["1:1 ⋮ 자리", dmBefore.menu, dmAfter.menu],
-              ];
-              for (const [label, b, a] of dmChecks) {
-                if (!b || !a) {
-                  problems.push(`${engine} ${vp.name} ${label}: 요소 누락`);
-                } else if (Math.abs(a.left - b.left) > 0.01 || Math.abs(a.width - b.width) > 0.01) {
-                  problems.push(
-                    `${engine} ${vp.name} ${label}: left ${b.left}→${a.left}, width ${b.width}→${a.width}`
-                  );
-                }
-              }
+            gates.channels = deferred();
+            await indexPage.evaluate(() => {
+              (window as unknown as { __headerTrack: HeaderTrackHandle }).__headerTrack.start();
+            });
+            await indexPage.getByTestId("login-submit").click();
 
-              // 일반 채널: 로딩(slot + huddle-loading) → 준비(menu + huddle-start) — ⋮ 바로 옆 단추 이동 0px
-              await p.setContent(page(css, chLoadingHtml, vp.rootFontPx));
-              const chBefore = {
-                huddle: await rectOf("huddle-loading"),
-                menu: await rectOf("channel-title-menu-slot"),
-              };
-              await p.setContent(page(css, chReadyHtml, vp.rootFontPx));
-              const chAfter = {
-                huddle: await rectOf("huddle-start"),
-                menu: await rectOf("channel-title-menu"),
-              };
-              for (const [label, b, a] of [
-                ["채널 허들 단추", chBefore.huddle, chAfter.huddle],
-                ["채널 ⋮ 자리", chBefore.menu, chAfter.menu],
-              ] as const) {
-                if (!b || !a) {
-                  problems.push(`${engine} ${vp.name} ${label}: 요소 누락`);
-                } else if (Math.abs(a.left - b.left) > 0.01 || Math.abs(a.width - b.width) > 0.01) {
-                  problems.push(
-                    `${engine} ${vp.name} ${label}: left ${b.left}→${a.left}, width ${b.width}→${a.width}`
-                  );
-                }
-              }
+            // 채널 목록이 오기 전에 터미널 도크 단추가 실제로 선 프레임을 충분히 확보한다.
+            await indexPage.getByTestId("open-terminal-dock").waitFor({ state: "visible" });
+            await indexPage.waitForFunction(() => {
+              const snaps = (window as unknown as { __headerTrack: HeaderTrackHandle }).__headerTrack.snapshot();
+              return snaps.filter((f) => Boolean(f["open-terminal-dock"]) && !f["channel-title-menu"]).length >= 4;
+            });
 
-              report.push(
-                `${engine} ${vp.name}: DM pin ${dmBefore.pin?.left}→${dmAfter.pin?.left}, huddle ${dmBefore.huddle?.left}→${dmAfter.huddle?.left}, ⋮ ${dmBefore.menu?.left}(${dmBefore.menu?.width})→${dmAfter.menu?.left}(${dmAfter.menu?.width}) | CH huddle ${chBefore.huddle?.left}→${chAfter.huddle?.left}`
-              );
-            } finally {
-              await ctx.close();
+            // 채널 목록 응답을 풀어 첫 채널(공개 채널)이 정해지는 전환 프레임을 그대로 기록한다.
+            gates.channels.release();
+            gates.channels = null;
+
+            await indexPage.getByTestId("channel-title-menu").waitFor({ state: "visible" });
+            await indexPage.getByTestId("huddle-start").waitFor({ state: "visible" });
+            await indexPage.locator('[data-testid="channel-member-count"][data-roster-status="ready"]').waitFor({
+              state: "visible",
+            });
+            await waitFrames(indexPage, 6);
+
+            const indexFrames = await indexPage.evaluate(() =>
+              (window as unknown as { __headerTrack: HeaderTrackHandle }).__headerTrack.stop()
+            );
+
+            const preFrames = indexFrames.filter((f) => Boolean(f["open-terminal-dock"]) && !f["channel-title-menu"]);
+            const postFrames = indexFrames.filter(
+              (f) =>
+                Boolean(f["open-terminal-dock"]) &&
+                Boolean(f["open-pin-list"]) &&
+                Boolean(f["channel-member-count"]) &&
+                Boolean(f["huddle-start"]) &&
+                Boolean(f["channel-title-menu"])
+            );
+            expect(preFrames.length, `${rig.engine} / 목록 도착 전 프레임`).toBeGreaterThanOrEqual(4);
+            expect(postFrames.length, `${rig.engine} / 목록 도착 뒤 프레임`).toBeGreaterThanOrEqual(4);
+
+            const indexTracks = {
+              terminal: measureTrack(indexFrames, ["open-terminal-dock"]),
+              pin: measureTrack(indexFrames, ["open-pin-list-slot", "open-pin-list"]),
+              members: measureTrack(indexFrames, ["channel-member-count-slot", "channel-member-count"]),
+              huddle: measureTrack(indexFrames, ["huddle-control-slot", "huddle-loading", "huddle-start"]),
+              menu: measureTrack(indexFrames, ["channel-title-menu-slot", "channel-title-menu"]),
+            };
+            for (const [name, stat] of Object.entries(indexTracks)) {
+              expect(stat.count, `${rig.engine} / ${name} 측정 프레임 수`).toBeGreaterThanOrEqual(8);
+              expect(
+                stat.shift,
+                `${rig.engine} / ${name} 이동: ${stat.min}→${stat.max} (${stat.shift}px)`
+              ).toBeLessThanOrEqual(MAX_SHIFT_PX);
             }
+            summary.push(
+              `${rig.engine} /: terminal ${indexTracks.terminal.min}→${indexTracks.terminal.max} (Δ${indexTracks.terminal.shift}px), pin Δ${indexTracks.pin.shift}px, members Δ${indexTracks.members.shift}px, huddle Δ${indexTracks.huddle.shift}px, ⋮ Δ${indexTracks.menu.shift}px`
+            );
+          } finally {
+            await indexPage.close();
+          }
+
+          // 2) `/c/:id` 공개 채널 콜드 진입: 채널 목록과 명단을 차례로 늦춰
+          //    ChannelPreviewScreen(골격) → ChatShell(명단 loading) → 명단 ready 전 구간의 이동을 잰다.
+          const channelPage = await preparePage(context);
+          try {
+            gates.channels = deferred();
+            gates.roster = deferred();
+            const beforeHosts = gates.workHostsAnswered;
+
+            await channelPage.goto(`${origin}/#/c/${CH_ID}`, { waitUntil: "domcontentloaded" });
+            await channelPage.evaluate(() => {
+              (window as unknown as { __headerTrack: HeaderTrackHandle }).__headerTrack.start();
+            });
+            await channelPage.getByTestId("channel-preview-loading").waitFor({ state: "visible" });
+            await waitFrames(channelPage, 4);
+            // 온라인 호스트 답이 먼저 끝난 뒤 목록을 풀어 ChatShell 첫 프레임부터 터미널 단추가 함께 서게 한다.
+            await expect.poll(() => gates.workHostsAnswered).toBeGreaterThan(beforeHosts);
+            await waitFrames(channelPage, 2);
+
+            gates.channels.release();
+            gates.channels = null;
+
+            await channelPage.getByTestId("open-terminal-dock").waitFor({ state: "visible" });
+            await channelPage.getByTestId("channel-title-menu").waitFor({ state: "visible" });
+            await channelPage.locator('[data-testid="channel-member-count"][data-roster-status="loading"]').waitFor({
+              state: "visible",
+            });
+            await waitFrames(channelPage, 4);
+
+            gates.roster.release();
+            gates.roster = null;
+
+            await channelPage.locator('[data-testid="channel-member-count"][data-roster-status="ready"]').waitFor({
+              state: "visible",
+            });
+            await channelPage.getByTestId("huddle-start").waitFor({ state: "visible" });
+            await waitFrames(channelPage, 6);
+
+            const chFrames = await channelPage.evaluate(() =>
+              (window as unknown as { __headerTrack: HeaderTrackHandle }).__headerTrack.stop()
+            );
+            const chTracks = {
+              terminal: measureTrack(chFrames, ["open-terminal-dock"]),
+              pin: measureTrack(chFrames, ["open-pin-list"]),
+              members: measureTrack(chFrames, ["channel-member-count"]),
+              huddle: measureTrack(chFrames, ["huddle-loading", "huddle-start"]),
+              menu: measureTrack(chFrames, ["channel-title-menu"]),
+            };
+            for (const [name, stat] of Object.entries(chTracks)) {
+              expect(stat.count, `${rig.engine} /c/channel ${name} 측정 프레임 수`).toBeGreaterThanOrEqual(6);
+              expect(
+                stat.shift,
+                `${rig.engine} /c/channel ${name} 이동: ${stat.min}→${stat.max} (${stat.shift}px)`
+              ).toBeLessThanOrEqual(MAX_SHIFT_PX);
+            }
+            summary.push(
+              `${rig.engine} /c/channel: terminal Δ${chTracks.terminal.shift}px, pin Δ${chTracks.pin.shift}px, members Δ${chTracks.members.shift}px, huddle Δ${chTracks.huddle.shift}px, ⋮ Δ${chTracks.menu.shift}px`
+            );
+          } finally {
+            await channelPage.close();
+          }
+
+          // 3) `/c/:id` 1:1 DM 콜드 진입: 채널 목록과 명단을 차례로 늦춰 전 구간 이동 <= 0.5px.
+          const dmPage = await preparePage(context);
+          try {
+            gates.channels = deferred();
+            gates.roster = deferred();
+            const beforeHosts = gates.workHostsAnswered;
+
+            await dmPage.goto(`${origin}/#/c/${DM_ID}`, { waitUntil: "domcontentloaded" });
+            await dmPage.evaluate(() => {
+              (window as unknown as { __headerTrack: HeaderTrackHandle }).__headerTrack.start();
+            });
+            await dmPage.getByTestId("channel-preview-loading").waitFor({ state: "visible" });
+            await waitFrames(dmPage, 4);
+            await expect.poll(() => gates.workHostsAnswered).toBeGreaterThan(beforeHosts);
+            await waitFrames(dmPage, 2);
+
+            gates.channels.release();
+            gates.channels = null;
+
+            await dmPage.getByTestId("open-terminal-dock").waitFor({ state: "visible" });
+            await dmPage.getByTestId("open-pin-list").waitFor({ state: "visible" });
+            await dmPage.getByTestId("channel-title-menu").waitFor({ state: "visible" });
+            await waitFrames(dmPage, 4);
+
+            gates.roster.release();
+            gates.roster = null;
+
+            await dmPage.getByTestId("dm-profile-trigger").waitFor({ state: "visible" });
+            await dmPage.getByTestId("huddle-start").waitFor({ state: "visible" });
+            await waitFrames(dmPage, 6);
+
+            const dmFrames = await dmPage.evaluate(() =>
+              (window as unknown as { __headerTrack: HeaderTrackHandle }).__headerTrack.stop()
+            );
+            const dmTracks = {
+              terminal: measureTrack(dmFrames, ["open-terminal-dock"]),
+              pin: measureTrack(dmFrames, ["open-pin-list"]),
+              huddle: measureTrack(dmFrames, ["huddle-loading", "huddle-start"]),
+              menu: measureTrack(dmFrames, ["channel-title-menu"]),
+            };
+            for (const [name, stat] of Object.entries(dmTracks)) {
+              expect(stat.count, `${rig.engine} /c/dm ${name} 측정 프레임 수`).toBeGreaterThanOrEqual(6);
+              expect(
+                stat.shift,
+                `${rig.engine} /c/dm ${name} 이동: ${stat.min}→${stat.max} (${stat.shift}px)`
+              ).toBeLessThanOrEqual(MAX_SHIFT_PX);
+            }
+            summary.push(
+              `${rig.engine} /c/dm: terminal Δ${dmTracks.terminal.shift}px, pin Δ${dmTracks.pin.shift}px, huddle Δ${dmTracks.huddle.shift}px, ⋮ Δ${dmTracks.menu.shift}px`
+            );
+          } finally {
+            await dmPage.close();
           }
         } finally {
-          await browser.close();
+          gates.channels?.release();
+          gates.roster?.release();
+          await context.close();
         }
       }
-      console.info(`[#5913 머리 ⋮ 자리]\n${report.join("\n")}`);
-      expect(problems).toEqual([]);
-    },
-    180_000
-  );
-});
+
+      console.info(`[#5913 머리 단추 프레임 이동 실측]\n${summary.join("\n")}`);
+    }, 180_000);
+  }
+);

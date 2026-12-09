@@ -471,19 +471,34 @@ describe("ChatShell · 1:1 머리 ⋮ 의 「대화 나가기」 (#5825)", () =>
     expect(floorOf!(OTHER)).toBeNull();
   });
 
-  it("채널 목록이 오는 동안(channel=null, isLoading=true) 머리 ⋮ 자리(34px)를 미리 잡고, 목록이 오면 ⋮로 바뀐다 (#5913)", async () => {
+  it("`/` 첫 진입에서 채널 목록이 오는 동안(channelId=null, isLoading=true) 머리 오른쪽 단추 자리를 미리 잡고, 목록이 오면 실제 단추로 바뀐다 (#5913)", async () => {
+    const publicChannel: Channel = {
+      id: OTHER,
+      workspaceId: WS,
+      kind: "public",
+      name: "general",
+      muted: false,
+    };
     channelsState.isLoading = true;
     channelsState.groups = { channels: [], dms: [] };
-    await mount(`/c/${DM_HUMAN}`);
-    const slot = document.querySelector('[data-testid="channel-title-menu-slot"]');
-    expect(slot).not.toBeNull();
-    expect(slot?.getAttribute("aria-hidden")).toBe("true");
-    expect(slot?.className).toContain("size-icon-button");
+    await mount("/");
+    const pinSlot = document.querySelector('[data-testid="open-pin-list-slot"]');
+    const memberSlot = document.querySelector('[data-testid="channel-member-count-slot"]');
+    const huddleSlot = document.querySelector('[data-testid="huddle-control-slot"]');
+    const menuSlot = document.querySelector('[data-testid="channel-title-menu-slot"]');
+    expect(pinSlot?.getAttribute("aria-hidden")).toBe("true");
+    expect(pinSlot?.className).toContain("size-icon-button");
+    expect(memberSlot?.getAttribute("aria-hidden")).toBe("true");
+    expect(memberSlot?.className).toContain("h-icon-button");
+    expect(huddleSlot?.getAttribute("aria-hidden")).toBe("true");
+    expect(huddleSlot?.className).toContain("size-icon-button");
+    expect(menuSlot?.getAttribute("aria-hidden")).toBe("true");
+    expect(menuSlot?.className).toContain("size-icon-button");
     expect(headerMenu.props).toHaveLength(0);
 
-    // 목록이 도착하면 자리 예약은 걷히고 실제 머리 ⋮ 가 선다.
+    // 목록이 도착하면 자리 예약은 모두 걷히고 실제 머리 단추가 선다.
     channelsState.isLoading = false;
-    channelsState.groups = { channels: [], dms: [dm(DM_HUMAN, PEER)] };
+    channelsState.groups = { channels: [publicChannel], dms: [] };
     await act(async () => {
       mountedRoot?.render(
         createElement(
@@ -491,7 +506,7 @@ describe("ChatShell · 1:1 머리 ⋮ 의 「대화 나가기」 (#5825)", () =>
           { value: sessionValue() },
           createElement(
             MemoryRouter,
-            { initialEntries: [`/c/${DM_HUMAN}`] },
+            { initialEntries: ["/"] },
             createElement(
               Routes,
               null,
@@ -503,15 +518,21 @@ describe("ChatShell · 1:1 머리 ⋮ 의 「대화 나가기」 (#5825)", () =>
       );
       await Promise.resolve();
     });
+    expect(document.querySelector('[data-testid="open-pin-list-slot"]')).toBeNull();
+    expect(document.querySelector('[data-testid="channel-member-count-slot"]')).toBeNull();
+    expect(document.querySelector('[data-testid="huddle-control-slot"]')).toBeNull();
     expect(document.querySelector('[data-testid="channel-title-menu-slot"]')).toBeNull();
     expect(headerMenu.props).toHaveLength(1);
-    expect(headerMenu.props[0]?.channel.id).toBe(DM_HUMAN);
+    expect(headerMenu.props[0]?.channel.id).toBe(OTHER);
   });
 
-  it("목록 읽기가 끝났는데(isLoading=false) 채널이 없으면 빈 ⋮ 자리를 남기지 않는다 (#5913)", async () => {
+  it("목록 읽기가 끝났는데(isLoading=false) 열린 방이 없으면 머리 자리 예약을 남기지 않는다 (#5913)", async () => {
     channelsState.isLoading = false;
     channelsState.groups = { channels: [], dms: [] };
-    await mount(`/c/${OTHER}`);
+    await mount("/");
+    expect(document.querySelector('[data-testid="open-pin-list-slot"]')).toBeNull();
+    expect(document.querySelector('[data-testid="channel-member-count-slot"]')).toBeNull();
+    expect(document.querySelector('[data-testid="huddle-control-slot"]')).toBeNull();
     expect(document.querySelector('[data-testid="channel-title-menu-slot"]')).toBeNull();
     expect(headerMenu.props).toHaveLength(0);
   });

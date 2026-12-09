@@ -191,14 +191,30 @@ export function canAddChannelMemberNow(
   return canCreateChannelNow(rosterSettled, role);
 }
 
-/** 채널 목록이 오기 전 ⋮ 단추 자리(34px · size-icon-button)를 미리 잡는다(#5913). */
-function HeaderMenuSlot() {
+/** 채널 목록이 오기 전 머리 아이콘 단추(34px · size-icon-button)의 자리를 미리 잡는다(#5913). */
+function HeaderIconSlot({ testId }: { testId: string }) {
   return (
     <span
       aria-hidden="true"
-      data-testid="channel-title-menu-slot"
+      data-testid={testId}
       className="flex size-icon-button shrink-0 items-center justify-center rounded-md border border-transparent"
     />
+  );
+}
+
+/** 채널 목록이 오기 전 멤버 수 단추(아이콘 + 한 자리 수)의 폭을 미리 잡는다(#5913). */
+function HeaderMemberCountSlot() {
+  return (
+    <span
+      aria-hidden="true"
+      data-testid="channel-member-count-slot"
+      className="flex h-icon-button shrink-0 items-center justify-center gap-1 rounded-md border border-transparent px-2 text-meta"
+    >
+      <span className="size-4 shrink-0" />
+      <span className="invisible" data-numeric>
+        0
+      </span>
+    </span>
   );
 }
 
@@ -1215,6 +1231,14 @@ export function ChatShell() {
     });
   const headerMenuForDm = stressCount === 0 && channel?.kind === "dm" && isOneToOneDm(channel, session.member.id);
 
+  // `/` 첫 진입에서 채널 목록이 오기 전(`channelId === null && channelsQuery.isLoading`)에도
+  // 채널 머리의 오른쪽 단추 묶음(고정 + 멤버 수 + 허들 + ⋮) 폭을 예약해, 목록이 도착하며 첫 채널이
+  // 정해지는 프레임에 왼쪽의 터미널 도크 같은 단추가 밀리지 않게 한다(#5913).
+  // `/c/:id` 는 목록 도착 전 `ChannelRoute` 가 `ChannelPreviewScreen`(골격)만 세우고 목록이 온 뒤에야
+  // `ChatShell` 을 마운트하므로, `channelId !== null && channel === null && isLoading` 분기는 두지 않는다.
+  const reservingIndexHeader =
+    stressCount === 0 && channelId === null && channelsQuery.isLoading;
+
   // 멤버 수 · 허들 · ⋮ (컨트롤 묶음의 끝). **⋮는 혼자 한 줄에 서지 않는다** (#5206): 컨트롤 묶음이 줄을 바꿀 때(판이 좁은 600대)
   // 맨 끝의 ⋮가 혼자 셋째 줄에 서지 않게, ⋮를 바로 앞 컨트롤과 줄바꿈 한 덩어리(`flex-nowrap`)로 묶는다. 앞 컨트롤은 허들 컨트롤이고,
   // 허들 컨트롤이 아무것도 안 그리면(허들 없는 서버, 오프라인) 멤버 수다. 단추 순서(멤버 수 → 허들 → ⋮)와 크기는 그대로다.
@@ -1234,9 +1258,13 @@ export function ChatShell() {
             openAddMember({ id: channel.id, name: channel.name ?? label })
           }
         />
+      ) : reservingIndexHeader ? (
+        <HeaderMemberCountSlot />
       ) : null;
     const huddleControl = huddle ? (
       <HuddleHeaderControl huddle={huddle} offline={offline} />
+    ) : reservingIndexHeader && !offline ? (
+      <HeaderIconSlot testId="huddle-control-slot" />
     ) : null;
     const menu =
       stressCount === 0 && channel && (channel.kind !== "dm" || headerMenuForDm) ? (
@@ -1262,10 +1290,11 @@ export function ChatShell() {
               : undefined
           }
         />
-      ) : stressCount === 0 && channelId !== null && channel === null && channelsQuery.isLoading ? (
-        <HeaderMenuSlot />
+      ) : reservingIndexHeader ? (
+        <HeaderIconSlot testId="channel-title-menu-slot" />
       ) : null;
-    return huddle && huddleControlShown(huddle, offline) ? (
+    const reserveHuddle = reservingIndexHeader && !offline;
+    return (huddle && huddleControlShown(huddle, offline)) || reserveHuddle ? (
       <>
         {members}
         <div className="flex shrink-0 items-center gap-1">
@@ -1487,7 +1516,7 @@ export function ChatShell() {
             )}
             {/* 이슈 #1112 — 고정 목록. 스트레스 픽스처에서는 뒤에 서버 행이
                 없으므로 내놓지 않는다 — 반응·액션과 같은 규칙. */}
-            {stressCount === 0 && channelId !== null && (
+            {stressCount === 0 && channelId !== null ? (
               <PinListMenu
                 pins={timeline.pins}
                 status={timeline.pinsStatus}
@@ -1495,7 +1524,9 @@ export function ChatShell() {
                 onJump={(messageId, seq) => onJumpToMessage(messageId, seq)}
                 onRetry={timeline.reloadPins}
               />
-            )}
+            ) : reservingIndexHeader ? (
+              <HeaderIconSlot testId="open-pin-list-slot" />
+            ) : null}
             {stressCount === 0 && channel?.kind === "dm" && <DmAgentsMenu workspaceId={workspaceId} channel={channel} directory={directory} onChanged={() => Promise.all([channelsQuery.refetch(), directoryQuery.refetch()])} />}
             {renderControlsEnd(huddle)}
           </div>

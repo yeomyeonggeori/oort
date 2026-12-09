@@ -981,7 +981,7 @@ export function ChannelMemberPanel({
           className={channelHeaderControlClass({ wide: true })}
         >
           <Users className="size-4" aria-hidden="true" />
-          {status === "ready" && (
+          {status === "ready" ? (
             <span
               data-numeric
               aria-label={formatMessage("channels.memberPanel.numericCountLabel", {
@@ -990,7 +990,12 @@ export function ChannelMemberPanel({
             >
               {headCount}
             </span>
-          )}
+          ) : status === "loading" ? (
+            // 명단 응답이 오기 전에도 한 자리 수 폭을 예약해 응답 시 머리 단추가 밀리지 않게 한다(#5913).
+            <span aria-hidden="true" className="invisible" data-numeric>
+              0
+            </span>
+          ) : null}
         </button>
       </Tooltip>
       <DialogContent
