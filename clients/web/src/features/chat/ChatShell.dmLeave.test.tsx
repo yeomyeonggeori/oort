@@ -470,4 +470,49 @@ describe("ChatShell · 1:1 머리 ⋮ 의 「대화 나가기」 (#5825)", () =>
     expect(floorOf!(DM_AGENT)).toBeNull();
     expect(floorOf!(OTHER)).toBeNull();
   });
+
+  it("채널 목록이 오는 동안(channel=null, isLoading=true) 머리 ⋮ 자리(34px)를 미리 잡고, 목록이 오면 ⋮로 바뀐다 (#5913)", async () => {
+    channelsState.isLoading = true;
+    channelsState.groups = { channels: [], dms: [] };
+    await mount(`/c/${DM_HUMAN}`);
+    const slot = document.querySelector('[data-testid="channel-title-menu-slot"]');
+    expect(slot).not.toBeNull();
+    expect(slot?.getAttribute("aria-hidden")).toBe("true");
+    expect(slot?.className).toContain("size-icon-button");
+    expect(headerMenu.props).toHaveLength(0);
+
+    // 목록이 도착하면 자리 예약은 걷히고 실제 머리 ⋮ 가 선다.
+    channelsState.isLoading = false;
+    channelsState.groups = { channels: [], dms: [dm(DM_HUMAN, PEER)] };
+    await act(async () => {
+      mountedRoot?.render(
+        createElement(
+          SessionProvider,
+          { value: sessionValue() },
+          createElement(
+            MemoryRouter,
+            { initialEntries: [`/c/${DM_HUMAN}`] },
+            createElement(
+              Routes,
+              null,
+              createElement(Route, { path: "/c/:channelId", element: createElement(ChatShell) }),
+              createElement(Route, { path: "/", element: createElement(ChatShell) })
+            )
+          )
+        )
+      );
+      await Promise.resolve();
+    });
+    expect(document.querySelector('[data-testid="channel-title-menu-slot"]')).toBeNull();
+    expect(headerMenu.props).toHaveLength(1);
+    expect(headerMenu.props[0]?.channel.id).toBe(DM_HUMAN);
+  });
+
+  it("목록 읽기가 끝났는데(isLoading=false) 채널이 없으면 빈 ⋮ 자리를 남기지 않는다 (#5913)", async () => {
+    channelsState.isLoading = false;
+    channelsState.groups = { channels: [], dms: [] };
+    await mount(`/c/${OTHER}`);
+    expect(document.querySelector('[data-testid="channel-title-menu-slot"]')).toBeNull();
+    expect(headerMenu.props).toHaveLength(0);
+  });
 });

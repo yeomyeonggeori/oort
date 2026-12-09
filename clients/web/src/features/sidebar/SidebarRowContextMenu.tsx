@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import type { Channel, MembershipRole, ReadState } from "@momo/core/lib/api";
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuTrigger,
 } from "@/design/ui/context-menu";
+import { type DialogFocusTarget } from "@/design/ui/dialog";
+import { ROUTE_REGION_DOM_ID } from "@/app/shellNav";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
 import { useHoverNone } from "@/features/emoji/useHoverNone";
 import {
@@ -14,10 +16,15 @@ import {
 } from "@/features/chat/channelActions";
 import {
   channelActionMenuRef,
+  type ChannelActionKey,
   type ChannelSectionChoice,
 } from "@momo/core/features/channels/actionModel";
 import { holdDmLeaveReceipts } from "./dmLeaveStore";
-import { scheduleSidebarChannelRowFocus } from "./sidebarRowFocus";
+import {
+  focusSidebarChannelRow,
+  neighborSidebarChannelRowId,
+  scheduleSidebarChannelRowFocus,
+} from "./sidebarRowFocus";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
@@ -162,8 +169,75 @@ export function SidebarRowContextMenu({
   // 첫 방향키가 윤곽을 되살리고, 마우스로 행을 누른 뒤 Shift+F10 으로 연 메뉴는 표식을 잃는다.
   const [openVia, setOpenVia] = useState<"pointer" | "keyboard">("pointer");
   const summoning = useRef(false);
+  const triggerRef = useRef<HTMLSpanElement | null>(null);
+  const pendingHandOffRef = useRef<ChannelActionKey | null>(null);
+  const neighborChannelIdRef = useRef<string | null>(null);
+  const sidebarScopeRef = useRef<HTMLElement | null>(null);
   const touchSurface = useHoverNone();
   const enabled = !touchSurface;
+  // 확인 창을 닫을 때(취소·Esc) 초점이 돌아갈 자리: 이 행의 링크(`[data-sidebar-row]`, #5913).
+  // 닫히는 순간에 최신 DOM 을 읽어 행이 살아 있으면 거기로 돌아가고, 나가며 사라졌으면 아래 이웃 행·본문으로 넘긴다.
+  const rowOpener = useMemo<DialogFocusTarget>(
+    () => ({
+      get isConnected() {
+        return triggerRef.current?.querySelector<HTMLElement>("[data-sidebar-row]")?.isConnected ?? false;
+      },
+      focus(options?: FocusOptions) {
+        triggerRef.current?.querySelector<HTMLElement>("[data-sidebar-row]")?.focus(options);
+      },
+    }),
+    []
+  );
+  const captureNeighbor = useCallback(() => {
+    const scope =
+      triggerRef.current?.closest<HTMLElement>("#sidebar-drawer") ??
+      triggerRef.current?.closest<HTMLElement>("nav") ??
+      triggerRef.current?.closest<HTMLElement>("ul") ??
+      null;
+    sidebarScopeRef.current = scope;
+    neighborChannelIdRef.current = neighborSidebarChannelRowId(scope ?? document, channel.id);
+  }, [channel.id]);
+  const focusAfterOtherLeave = useCallback((): boolean => {
+    const scope = sidebarScopeRef.current;
+    const neighborId = neighborChannelIdRef.current;
+    const tryFocus = (): boolean => {
+      // 사용자가 이미 다른 메뉴·창 등으로 초점을 옮겼으면 늦은 복귀가 빼앗지 않는다(#5913).
+      if (
+        document.activeElement !== null &&
+        document.activeElement !== document.body &&
+        document.activeElement.isConnected
+      ) {
+        return true;
+      }
+      // 같은 사이드바 트리가 이미 내려갔으면 다른 트리의 행을 건드리지 않는다.
+      if (scope !== null && !scope.isConnected) return false;
+      const root: ParentNode = scope ?? document;
+      if (
+        neighborId !== null &&
+        focusSidebarChannelRow(root, neighborId) &&
+        document.activeElement !== document.body
+      ) {
+        return true;
+      }
+      // 이웃 채널이 없으면(마지막 채널 등) 같은 서랍·사이드바 안에 남은 행이나 서랍 닫기 단추로 보낸다(#5913).
+      const fallback =
+        root.querySelector<HTMLElement>('[data-sidebar-row], [data-testid="sidebar-drawer-close"]');
+      if (fallback !== null) {
+        fallback.focus({ preventScroll: true });
+        if (document.activeElement === fallback) return true;
+      }
+      return false;
+    };
+    if (tryFocus()) return true;
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => {
+        if (tryFocus()) return;
+        document.getElementById(ROUTE_REGION_DOM_ID)?.focus({ preventScroll: true });
+      });
+      return true;
+    }
+    return false;
+  }, []);
   // H-1 의 수리가 사는 한 자리. 손잡이를 감싸는 쪽을 고른 이유는 그것이 **행을
   // 옮기는 액션**의 집합과 정확히 같기 때문이다 - 열쇠 목록을 따로 두면 다음에
   // 옮기는 항목이 늘 때 그 목록을 갱신하는 것을 잊는다.
@@ -219,7 +293,10 @@ export function SidebarRowContextMenu({
         open={open}
         onOpenChange={(next) => {
           // 열리는 순간에만 적는다. 닫혀 있는 동안은 속성이 없다(트리거의 `data-open-via` 줄).
-          if (next) setOpenVia(summoning.current ? "keyboard" : "pointer");
+          if (next) {
+            setOpenVia(summoning.current ? "keyboard" : "pointer");
+            pendingHandOffRef.current = null;
+          }
           setOpen(next);
           // 닫히면 이전 실패는 다음 열기까지 따라오지 않는다.
           if (!next) actions.clearError();
@@ -235,6 +312,7 @@ export function SidebarRowContextMenu({
             으로 행과 같은 상자를 쓴다 — 링크의 클래스에는 아무도 손대지 않고,
             우클릭·키다운은 링크에서 여기로 버블링해 온다. */}
         <ContextMenuTrigger
+          ref={triggerRef}
           disabled={!enabled}
           data-row-menu-trigger=""
           // 열림 표식이 **두 겹**이다 (design-review #1937 N-4). 배경만으로는
@@ -303,14 +381,24 @@ export function SidebarRowContextMenu({
         <ContextMenuContent
           data-testid="channel-row-menu"
           aria-label={formatMessage(menuRef.key, menuRef.values as never)}
+          onCloseAutoFocus={(event) => {
+            if (pendingHandOffRef.current === null) return;
+            pendingHandOffRef.current = null;
+            // 확인 창으로 넘기는 동안 메뉴의 닫힘 복귀가 확인 창의 취소 초점과 싸우지 않게 막는다(#5913).
+            event.preventDefault();
+          }}
         >
           <ChannelActionMenuItems
             surface="row"
             prefix="channel-row"
             actions={actions}
             onHandOff={(key) => {
+              if (key === "leave" || key === "leave-dm") pendingHandOffRef.current = key;
               setOpen(false);
-              if (key === "leave") actions.leave.open();
+              if (key === "leave") {
+                captureNeighbor();
+                actions.leave.open();
+              }
               if (key === "leave-dm") onLeaveDm?.();
             }}
           />
@@ -318,9 +406,20 @@ export function SidebarRowContextMenu({
       </ContextMenu>
 
       <ChannelLeaveConfirmDialog
-        actions={actions}
+        actions={{
+          ...actions,
+          leave: {
+            ...actions.leave,
+            confirm: () => {
+              captureNeighbor();
+              actions.leave.confirm();
+            },
+          },
+        }}
         title={title}
         testId="channel-row-leave-confirm"
+        opener={rowOpener}
+        onLeftOtherFocus={focusAfterOtherLeave}
       />
     </>
   );

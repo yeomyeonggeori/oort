@@ -20,6 +20,7 @@ import {
   statusDotTooltip,
   withOwnConnection,
 } from "@momo/core/features/presence/statusDot";
+import { releaseInert, useInertRefWhile } from "@/app/inert";
 import { useSession } from "@/app/session";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { memberFor, useDirectory } from "@/features/workspace/useWorkspace";
@@ -822,12 +823,18 @@ function ChannelMemberPanelFrame({
   const receipt = useInlineConfirm();
   const [removedName, setRemovedName] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const stageUp = removing !== null;
+  // 단계가 서 있는 동안 뒤 목록은 흐리게 남되 초점·클릭·낭독에서 빠진다(#5913 M1).
+  // 반드시 아래 초점 복귀 effect 보다 먼저 선언해, 단계가 내려갈 때 `inert` 가 먼저 걷힌다.
+  useInertRefWhile(bodyRef, stageUp);
   // 단계가 내려간 뒤 초점이 갈 곳: 취소면 단계를 연 ⋯, 성공이면(그 줄은 사라졌다) 목록 칸.
   const focusAfterStage = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (removing !== null || focusAfterStage.current === null) return;
     const target = focusAfterStage.current;
     focusAfterStage.current = null;
+    releaseInert(bodyRef.current);
     (target.isConnected ? target : listRef.current)?.focus({ preventScroll: true });
   }, [removing]);
 
@@ -853,13 +860,16 @@ function ChannelMemberPanelFrame({
       setRemoving(null);
     });
   };
-  const stageUp = removing !== null;
   stageControl.current = { up: stageUp, pending: removal.pending, cancel: cancelRemove };
 
   return (
     <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1" data-testid="channel-member-frame">
       <div
-        className={cn("col-start-1 row-start-1 flex min-h-0 flex-col", stageUp && "invisible")}
+        ref={bodyRef}
+        className={cn(
+          "col-start-1 row-start-1 flex min-h-0 flex-col",
+          stageUp && "pointer-events-none select-none opacity-30"
+        )}
         aria-hidden={stageUp || undefined}
       >
         <ChannelMemberPanelBody
@@ -880,7 +890,7 @@ function ChannelMemberPanelFrame({
       {removing !== null ? (
         <ConfirmStage
           testId="channel-member-remove-stage"
-          className="col-start-1 row-start-1"
+          className="col-start-1 row-start-1 z-10 max-h-full self-start border-b border-line bg-surface-raised shadow-sm"
           tone="destructive"
           subject={
             <div className="flex min-w-0 items-center gap-2" data-testid="channel-member-remove-subject">

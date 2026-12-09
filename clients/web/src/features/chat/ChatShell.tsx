@@ -191,6 +191,17 @@ export function canAddChannelMemberNow(
   return canCreateChannelNow(rosterSettled, role);
 }
 
+/** 채널 목록이 오기 전 ⋮ 단추 자리(34px · size-icon-button)를 미리 잡는다(#5913). */
+function HeaderMenuSlot() {
+  return (
+    <span
+      aria-hidden="true"
+      data-testid="channel-title-menu-slot"
+      className="flex size-icon-button shrink-0 items-center justify-center rounded-md border border-transparent"
+    />
+  );
+}
+
 /** 둘만의 DM 인가(참여자 둘 · 나 포함 · 그룹·에이전트가 앉은 키가 아님). 상대가 사람인지는 묻지 않는다 - 명부 없이 정해지는 모양이다. */
 function isOneToOneDm(channel: { memberIds?: string[]; dmKey?: string }, selfMemberId: string): boolean {
   const ids = channel.memberIds ?? [];
@@ -1251,6 +1262,8 @@ export function ChatShell() {
               : undefined
           }
         />
+      ) : stressCount === 0 && channelId !== null && channel === null && channelsQuery.isLoading ? (
+        <HeaderMenuSlot />
       ) : null;
     return huddle && huddleControlShown(huddle, offline) ? (
       <>
