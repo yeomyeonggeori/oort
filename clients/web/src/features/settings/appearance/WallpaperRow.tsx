@@ -1,5 +1,11 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Check, ImageOff, ImagePlus, Image as ImageIcon, Info } from "lucide-react";
+import { Check, ImageOff, ImagePlus, Image as ImageIcon, Info, Play } from "lucide-react";
+import {
+  ANIMATED_WALLPAPER_REJECTION_COPY_KEYS,
+  UNSUPPORTED_WALLPAPER_COPY_KEY,
+  type AnimatedWallpaperRejectionReason,
+} from "@momo/core/design/animatedWallpaper";
+import { isWallpaperAnimationEnabled } from "@momo/core/design/appearance";
 import {
   IMPORT_FAILURE_COPY,
   PRESET_IDS,
@@ -16,11 +22,13 @@ import {
   type SolidId,
 } from "@momo/core/design/wallpaper";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { usePrefersReducedMotion } from "@/design/hooks/usePrefersReducedMotion";
 import { Switch } from "@/design/ui/switch";
+import { ANIMATED_WALLPAPER_OPEN } from "@/design/wallpaper/animatedFlag";
 import { WALLPAPER_BEHIND_CONVERSATION_ROW_OPEN } from "@/design/wallpaper/conversationRow";
 import { WallpaperSurface } from "@/design/wallpaper/WallpaperSurface";
 import { updateAppearance, useAppearance } from "@/design/theme";
-import { useNarrowWindow, useWallpaperPlan } from "@/design/wallpaper/runtime";
+import { useNarrowWindow, useWallpaperPlan, wallpaperRuntime } from "@/design/wallpaper/runtime";
 import { usePhotoView, wallpaperStore } from "@/design/wallpaper/store";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
@@ -61,10 +69,12 @@ const GROUP_NAME = "appearance-wallpaper";
 function Chip({
   shape,
   fill,
+  badge,
   children,
 }: {
   shape: "circle" | "tile";
   fill?: { color?: string; image?: string };
+  badge?: ReactNode;
   children?: ReactNode;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -87,6 +97,7 @@ function Chip({
       <span className="wallpaper-chip-check" aria-hidden="true">
         <Check className="size-4" aria-hidden="true" />
       </span>
+      {badge}
     </span>
   );
 }
@@ -100,6 +111,7 @@ function Choice({
   shape,
   fill,
   icon,
+  badge,
   caption,
 }: {
   label: string;
@@ -110,6 +122,7 @@ function Choice({
   shape: "circle" | "tile";
   fill?: { color?: string; image?: string };
   icon?: ReactNode;
+  badge?: ReactNode;
   caption: string;
 }) {
   return (
@@ -123,7 +136,7 @@ function Choice({
         data-testid={testId}
         className="sr-only"
       />
-      <Chip shape={shape} fill={fill}>
+      <Chip shape={shape} fill={fill} badge={badge}>
         {selected ? null : icon}
       </Chip>
       <span className={cn("break-keep", selected && "font-semibold")}>{caption}</span>
@@ -147,19 +160,35 @@ export function WallpaperRow() {
   const appearance = useAppearance();
   const plan = useWallpaperPlan();
   const narrow = useNarrowWindow();
+  const prefersReducedMotion = usePrefersReducedMotion();
   const photo = usePhotoView();
   const store = wallpaperStore();
   const fileInput = useRef<HTMLInputElement>(null);
   const labelId = useId();
   const descriptionId = useId();
   const statusId = useId();
+  const motionLabelId = useId();
+  const motionDescriptionId = useId();
   const [busy, setBusy] = useState(false);
   // 사진을 가져오지 못한 이유. 다음 선택에서 지운다.
   const [notice, setNotice] = useState<string | null>(null);
+  // 움직이는 그림 거절 시 「멈춘 사진으로 쓰기」를 제공하기 위해 잠시 붙잡는 파일 참조.
+  const [rejectedAnimated, setRejectedAnimated] = useState<{
+    file: File;
+    reason: AnimatedWallpaperRejectionReason;
+  } | null>(null);
 
   const chosen = isKnownWallpaper(appearance.wallpaper) ? appearance.wallpaper : undefined;
   const unavailable = plan.treatment?.verdict === "unavailable";
   const photoChosen = chosen?.kind === "image";
+  const isAnimatedPhoto =
+    ANIMATED_WALLPAPER_OPEN &&
+    photoChosen &&
+    (plan.isAnimatedPhoto || (photo.status === "ready" && Boolean(photo.animatedDataUrl)));
+  const animateWallpaper = isWallpaperAnimationEnabled(appearance);
+  const reducedMotion = plan.reduceMotion || prefersReducedMotion;
+  const lowPower = plan.lowPower;
+  const crashGuardTripped = ANIMATED_WALLPAPER_OPEN && plan.crashGuardTripped;
 
   // 지금 배경이 왜 안 보이는지, 또는 어떤 모습인지 한 줄. 위가 아래보다 먼저다.
   const status = (() => {
@@ -179,6 +208,7 @@ export function WallpaperRow() {
 
   function pick(action: () => void) {
     setNotice(null);
+    setRejectedAnimated(null);
     action();
   }
 
@@ -186,12 +216,45 @@ export function WallpaperRow() {
     if (file === undefined || busy) return;
     setBusy(true);
     setNotice(null);
+    setRejectedAnimated(null);
     try {
       const result = await store.importPhoto(file, file.size);
-      if (!result.ok) setNotice(IMPORT_FAILURE_COPY[result.reason]);
+      if (!result.ok) {
+        if (result.reason === "unsupported-format") {
+          setNotice(t(UNSUPPORTED_WALLPAPER_COPY_KEY));
+        } else if (result.reason === "animated-rejected") {
+          setNotice(t(ANIMATED_WALLPAPER_REJECTION_COPY_KEYS[result.rejection]));
+          setRejectedAnimated({ file, reason: result.rejection });
+        } else {
+          setNotice(IMPORT_FAILURE_COPY[result.reason]);
+        }
+      }
     } finally {
       setBusy(false);
     }
+  }
+
+  async function onUseRejectedAsStill() {
+    const target = rejectedAnimated;
+    if (target === null || busy) return;
+    setBusy(true);
+    setNotice(null);
+    setRejectedAnimated(null);
+    try {
+      const result = await store.importStillPhoto(target.file, target.file.size);
+      if (!result.ok) {
+        if (result.reason === "unsupported-format") setNotice(t(UNSUPPORTED_WALLPAPER_COPY_KEY));
+        else if (result.reason === "animated-rejected") setNotice(t(ANIMATED_WALLPAPER_REJECTION_COPY_KEYS[result.rejection]));
+        else setNotice(IMPORT_FAILURE_COPY[result.reason]);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function onTurnOffMotionAfterCrash() {
+    updateAppearance({ animateWallpaper: false });
+    wallpaperRuntime().clearCrashGuard();
   }
 
   const pane = plan.paneTreatment;
@@ -212,6 +275,20 @@ export function WallpaperRow() {
   const hint = paneNotice();
 
   const thumb = photo.status === "ready" ? photo.thumb : null;
+  const mediaGroupTitle = ANIMATED_WALLPAPER_OPEN
+    ? t("settings.appearance.wallpaperMediaGroup")
+    : WALLPAPER_COPY.photo;
+  const pickMediaLabel = ANIMATED_WALLPAPER_OPEN
+    ? photoChosen
+      ? t("settings.appearance.wallpaperPickAnotherMedia")
+      : t("settings.appearance.wallpaperPickMedia")
+    : photoChosen
+      ? WALLPAPER_COPY.pickAnotherPhoto
+      : WALLPAPER_COPY.pickPhoto;
+  const tileLabel = isAnimatedPhoto
+    ? t("settings.appearance.wallpaperAnimatedTileLabel")
+    : WALLPAPER_COPY.photo;
+  const previewConversationPaint = plan.stillPaint ?? plan.paint;
 
   return (
     <>
@@ -299,11 +376,11 @@ export function WallpaperRow() {
             </div>
           </div>
           <div className="flex min-w-0 flex-col gap-2">
-            <p className="text-meta font-semibold text-ink-muted">{WALLPAPER_COPY.photo}</p>
+            <p className="text-meta font-semibold text-ink-muted">{mediaGroupTitle}</p>
             <div className="flex flex-wrap items-start gap-4">
               {photoChosen ? (
                 <Choice
-                  label={WALLPAPER_COPY.photo}
+                  label={tileLabel}
                   name={GROUP_NAME}
                   selected
                   onSelect={() => undefined}
@@ -311,7 +388,19 @@ export function WallpaperRow() {
                   shape="tile"
                   fill={thumb !== null ? { image: `url("${thumb}")` } : undefined}
                   icon={<ImageIcon className="size-4 text-ink-muted" aria-hidden="true" />}
-                  caption={WALLPAPER_COPY.photo}
+                  badge={
+                    isAnimatedPhoto ? (
+                      <span
+                        role="img"
+                        aria-label={t("settings.appearance.wallpaperAnimatedBadgeLabel")}
+                        data-testid="wallpaper-motion-badge"
+                        className="wallpaper-chip-motion"
+                      >
+                        <Play className="size-2 fill-current" aria-hidden="true" />
+                      </span>
+                    ) : null
+                  }
+                  caption={tileLabel}
                 />
               ) : null}
               <div className="flex min-h-control-lg items-center">
@@ -326,11 +415,7 @@ export function WallpaperRow() {
                   data-testid="wallpaper-pick-photo"
                 >
                   <ImagePlus aria-hidden="true" />
-                  {busy
-                    ? WALLPAPER_COPY.busyPhoto
-                    : photoChosen
-                      ? WALLPAPER_COPY.pickAnotherPhoto
-                      : WALLPAPER_COPY.pickPhoto}
+                  {busy ? WALLPAPER_COPY.busyPhoto : pickMediaLabel}
                 </Button>
               </div>
               <input
@@ -350,8 +435,11 @@ export function WallpaperRow() {
               />
             </div>
             <p className="break-keep text-meta text-ink-muted">
-              {WALLPAPER_COPY.privacy}
-              {photoChosen ? ` ${WALLPAPER_COPY.replaceNote}` : ""}
+              {ANIMATED_WALLPAPER_OPEN
+                ? photoChosen
+                  ? t("settings.appearance.wallpaperMediaPrivacyWithReplace")
+                  : t("settings.appearance.wallpaperMediaPrivacy")
+                : `${WALLPAPER_COPY.privacy}${photoChosen ? ` ${WALLPAPER_COPY.replaceNote}` : ""}`}
             </p>
           </div>
         </fieldset>
@@ -374,7 +462,78 @@ export function WallpaperRow() {
             </>
           ) : null}
         </p>
+        {rejectedAnimated !== null ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="tap-target"
+              disabled={busy}
+              onClick={() => void onUseRejectedAsStill()}
+              data-testid="wallpaper-use-as-still"
+            >
+              {t("settings.appearance.wallpaperUseAsStill")}
+            </Button>
+          </div>
+        ) : null}
       </div>
+      {ANIMATED_WALLPAPER_OPEN ? (
+        <SettingsRow
+          label={t("settings.appearance.wallpaperMotionLabel")}
+          description={
+            <>
+              {t("settings.appearance.wallpaperMotionDescription")}
+              {reducedMotion ? (
+                <span className="mt-1 flex items-start gap-1 text-ink" data-testid="wallpaper-motion-reason">
+                  <Info className="mt-px size-4 shrink-0" aria-hidden="true" />
+                  <span>{t("settings.appearance.wallpaperMotionReducedMotion")}</span>
+                </span>
+              ) : null}
+              {!reducedMotion && lowPower ? (
+                <span className="mt-1 flex items-start gap-1 text-ink" data-testid="wallpaper-motion-reason">
+                  <Info className="mt-px size-4 shrink-0" aria-hidden="true" />
+                  <span>{t("settings.appearance.wallpaperMotionLowPower")}</span>
+                </span>
+              ) : null}
+              {crashGuardTripped ? (
+                <span className="mt-1 flex flex-wrap items-center gap-2 text-danger" data-testid="wallpaper-crash-guard-reason">
+                  <span className="flex items-start gap-1">
+                    <Info className="mt-px size-4 shrink-0" aria-hidden="true" />
+                    <span>{t("settings.appearance.wallpaperMotionCrashGuard")}</span>
+                  </span>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="tap-target"
+                    onClick={onTurnOffMotionAfterCrash}
+                    data-testid="wallpaper-crash-guard-turn-off"
+                  >
+                    {t("settings.appearance.wallpaperMotionTurnOff")}
+                  </Button>
+                </span>
+              ) : null}
+            </>
+          }
+          labelId={motionLabelId}
+          descriptionId={motionDescriptionId}
+          testId="wallpaper-motion-row"
+          keep
+        >
+          <Switch
+            checked={!reducedMotion && animateWallpaper}
+            disabled={reducedMotion}
+            labelledBy={motionLabelId}
+            describedBy={motionDescriptionId}
+            testId="wallpaper-motion-toggle"
+            onCheckedChange={(on) => {
+              updateAppearance({ animateWallpaper: on });
+              if (!on && crashGuardTripped) wallpaperRuntime().clearCrashGuard();
+            }}
+          />
+        </SettingsRow>
+      ) : null}
       {WALLPAPER_BEHIND_CONVERSATION_ROW_OPEN && (
         <SettingsRow
           label={t("settings.appearance.behindConversation")}
@@ -421,7 +580,9 @@ export function WallpaperRow() {
             <div className="flex flex-col overflow-hidden rounded-md bg-pane">
               <div className="bg-pane p-2"><div className="h-2 w-1/2 rounded-full bg-ink" /></div>
               <div className="relative isolate flex flex-1 flex-col justify-center gap-2 p-2">
-                {plan.behindConversation && plan.paint && !narrow && <WallpaperSurface paint={plan.paint} scrim="pane" />}
+                {plan.behindConversation && previewConversationPaint && !narrow && (
+                  <WallpaperSurface paint={previewConversationPaint} scrim="pane" />
+                )}
                 <span className="h-2 w-1/2 rounded-full bg-ink" />
                 <span className="h-1 w-3/4 rounded-full bg-ink-muted" />
                 <span className="h-2 w-1/3 rounded-full bg-ink" />

@@ -3840,9 +3840,33 @@ export const messageKeys = [
   "settings.appearance.linkPreviewOffHint",
   "settings.appearance.linkPreviewRich",
   "settings.appearance.linkPreviewRichHint",
+  "settings.appearance.wallpaperAnimatedBadgeLabel",
+  "settings.appearance.wallpaperAnimatedTileLabel",
   "settings.appearance.wallpaperDescription",
+  "settings.appearance.wallpaperMediaGroup",
+  "settings.appearance.wallpaperMediaPrivacy",
+  "settings.appearance.wallpaperMediaPrivacyWithReplace",
+  "settings.appearance.wallpaperMotionCrashGuard",
+  "settings.appearance.wallpaperMotionDescription",
+  "settings.appearance.wallpaperMotionLabel",
+  "settings.appearance.wallpaperMotionLowPower",
+  "settings.appearance.wallpaperMotionReducedMotion",
+  "settings.appearance.wallpaperMotionTurnOff",
+  "settings.appearance.wallpaperPickAnotherMedia",
+  "settings.appearance.wallpaperPickMedia",
   "settings.appearance.wallpaperPreview",
   "settings.appearance.wallpaperPreviewHint",
+  "settings.appearance.wallpaperRejectDimensionsTooLarge",
+  "settings.appearance.wallpaperRejectDurationTooLong",
+  "settings.appearance.wallpaperRejectFileTooLarge",
+  "settings.appearance.wallpaperRejectFrameOutOfBounds",
+  "settings.appearance.wallpaperRejectMalformedContainer",
+  "settings.appearance.wallpaperRejectMetadataStripFailed",
+  "settings.appearance.wallpaperRejectTooManyChunks",
+  "settings.appearance.wallpaperRejectTooManyFrames",
+  "settings.appearance.wallpaperRejectTotalPixelsTooLarge",
+  "settings.appearance.wallpaperRejectUnsupported",
+  "settings.appearance.wallpaperUseAsStill",
   "settings.connection.noServer",
   "settings.connectionLog.cappedToday",
   "settings.connectionLog.clear",
@@ -10444,9 +10468,33 @@ export const argumentSpecs = {
   "settings.appearance.linkPreviewOffHint": {},
   "settings.appearance.linkPreviewRich": {},
   "settings.appearance.linkPreviewRichHint": {},
+  "settings.appearance.wallpaperAnimatedBadgeLabel": {},
+  "settings.appearance.wallpaperAnimatedTileLabel": {},
   "settings.appearance.wallpaperDescription": {},
+  "settings.appearance.wallpaperMediaGroup": {},
+  "settings.appearance.wallpaperMediaPrivacy": {},
+  "settings.appearance.wallpaperMediaPrivacyWithReplace": {},
+  "settings.appearance.wallpaperMotionCrashGuard": {},
+  "settings.appearance.wallpaperMotionDescription": {},
+  "settings.appearance.wallpaperMotionLabel": {},
+  "settings.appearance.wallpaperMotionLowPower": {},
+  "settings.appearance.wallpaperMotionReducedMotion": {},
+  "settings.appearance.wallpaperMotionTurnOff": {},
+  "settings.appearance.wallpaperPickAnotherMedia": {},
+  "settings.appearance.wallpaperPickMedia": {},
   "settings.appearance.wallpaperPreview": {},
   "settings.appearance.wallpaperPreviewHint": {},
+  "settings.appearance.wallpaperRejectDimensionsTooLarge": {},
+  "settings.appearance.wallpaperRejectDurationTooLong": {},
+  "settings.appearance.wallpaperRejectFileTooLarge": {},
+  "settings.appearance.wallpaperRejectFrameOutOfBounds": {},
+  "settings.appearance.wallpaperRejectMalformedContainer": {},
+  "settings.appearance.wallpaperRejectMetadataStripFailed": {},
+  "settings.appearance.wallpaperRejectTooManyChunks": {},
+  "settings.appearance.wallpaperRejectTooManyFrames": {},
+  "settings.appearance.wallpaperRejectTotalPixelsTooLarge": {},
+  "settings.appearance.wallpaperRejectUnsupported": {},
+  "settings.appearance.wallpaperUseAsStill": {},
   "settings.connection.noServer": {},
   "settings.connectionLog.cappedToday": {},
   "settings.connectionLog.clear": {},
@@ -16299,9 +16347,33 @@ export interface MessageArgs {
   "settings.appearance.linkPreviewOffHint": Record<string, never>;
   "settings.appearance.linkPreviewRich": Record<string, never>;
   "settings.appearance.linkPreviewRichHint": Record<string, never>;
+  "settings.appearance.wallpaperAnimatedBadgeLabel": Record<string, never>;
+  "settings.appearance.wallpaperAnimatedTileLabel": Record<string, never>;
   "settings.appearance.wallpaperDescription": Record<string, never>;
+  "settings.appearance.wallpaperMediaGroup": Record<string, never>;
+  "settings.appearance.wallpaperMediaPrivacy": Record<string, never>;
+  "settings.appearance.wallpaperMediaPrivacyWithReplace": Record<string, never>;
+  "settings.appearance.wallpaperMotionCrashGuard": Record<string, never>;
+  "settings.appearance.wallpaperMotionDescription": Record<string, never>;
+  "settings.appearance.wallpaperMotionLabel": Record<string, never>;
+  "settings.appearance.wallpaperMotionLowPower": Record<string, never>;
+  "settings.appearance.wallpaperMotionReducedMotion": Record<string, never>;
+  "settings.appearance.wallpaperMotionTurnOff": Record<string, never>;
+  "settings.appearance.wallpaperPickAnotherMedia": Record<string, never>;
+  "settings.appearance.wallpaperPickMedia": Record<string, never>;
   "settings.appearance.wallpaperPreview": Record<string, never>;
   "settings.appearance.wallpaperPreviewHint": Record<string, never>;
+  "settings.appearance.wallpaperRejectDimensionsTooLarge": Record<string, never>;
+  "settings.appearance.wallpaperRejectDurationTooLong": Record<string, never>;
+  "settings.appearance.wallpaperRejectFileTooLarge": Record<string, never>;
+  "settings.appearance.wallpaperRejectFrameOutOfBounds": Record<string, never>;
+  "settings.appearance.wallpaperRejectMalformedContainer": Record<string, never>;
+  "settings.appearance.wallpaperRejectMetadataStripFailed": Record<string, never>;
+  "settings.appearance.wallpaperRejectTooManyChunks": Record<string, never>;
+  "settings.appearance.wallpaperRejectTooManyFrames": Record<string, never>;
+  "settings.appearance.wallpaperRejectTotalPixelsTooLarge": Record<string, never>;
+  "settings.appearance.wallpaperRejectUnsupported": Record<string, never>;
+  "settings.appearance.wallpaperUseAsStill": Record<string, never>;
   "settings.connection.noServer": Record<string, never>;
   "settings.connectionLog.cappedToday": Record<string, never>;
   "settings.connectionLog.clear": Record<string, never>;

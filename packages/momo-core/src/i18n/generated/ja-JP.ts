@@ -2882,6 +2882,150 @@ export const catalog: MessageCatalog = {
       "value": "外観設定のセクションへ移動"
     }
   ],
+  "settings.appearance.wallpaperAnimatedBadgeLabel": [
+    {
+      "type": 0,
+      "value": "動く画像"
+    }
+  ],
+  "settings.appearance.wallpaperAnimatedTileLabel": [
+    {
+      "type": 0,
+      "value": "動く画像"
+    }
+  ],
+  "settings.appearance.wallpaperMediaGroup": [
+    {
+      "type": 0,
+      "value": "自分の写真 · 動く画像"
+    }
+  ],
+  "settings.appearance.wallpaperMediaPrivacy": [
+    {
+      "type": 0,
+      "value": "動く GIF · WebP に対応しています。この端末にのみ保存され、サーバーにはアップロードされません。"
+    }
+  ],
+  "settings.appearance.wallpaperMediaPrivacyWithReplace": [
+    {
+      "type": 0,
+      "value": "動く GIF · WebP に対応しています。この端末にのみ保存され、サーバーにはアップロードされません。別の背景を選ぶと、この端末に保存した画像は削除されます。"
+    }
+  ],
+  "settings.appearance.wallpaperMotionCrashGuard": [
+    {
+      "type": 0,
+      "value": "前回、動く背景の描画中に停止したため、今は最初の静止フレームで表示しています。"
+    }
+  ],
+  "settings.appearance.wallpaperMotionDescription": [
+    {
+      "type": 0,
+      "value": "オフにすると最初の静止フレームを表示します。システムの「視差効果を減らす」や省電力モードでは常に停止します。"
+    }
+  ],
+  "settings.appearance.wallpaperMotionLabel": [
+    {
+      "type": 0,
+      "value": "背景を動かす"
+    }
+  ],
+  "settings.appearance.wallpaperMotionLowPower": [
+    {
+      "type": 0,
+      "value": "省電力モードでは最初の静止フレームで表示します。"
+    }
+  ],
+  "settings.appearance.wallpaperMotionReducedMotion": [
+    {
+      "type": 0,
+      "value": "システムの「視差効果を減らす」がオンのため、最初の静止フレームで表示しています。"
+    }
+  ],
+  "settings.appearance.wallpaperMotionTurnOff": [
+    {
+      "type": 0,
+      "value": "動きをオフにする"
+    }
+  ],
+  "settings.appearance.wallpaperPickAnotherMedia": [
+    {
+      "type": 0,
+      "value": "別の写真 · 動く画像を選ぶ"
+    }
+  ],
+  "settings.appearance.wallpaperPickMedia": [
+    {
+      "type": 0,
+      "value": "写真 · 動く画像を選ぶ"
+    }
+  ],
+  "settings.appearance.wallpaperRejectDimensionsTooLarge": [
+    {
+      "type": 0,
+      "value": "動く画像は長辺が 1920px 以下のものだけ使えます。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectDurationTooLong": [
+    {
+      "type": 0,
+      "value": "動く画像は1ループ12秒以下のものだけ使えます。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectFileTooLarge": [
+    {
+      "type": 0,
+      "value": "動く画像は 3MB (3,000,000バイト) まで使えます。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectFrameOutOfBounds": [
+    {
+      "type": 0,
+      "value": "フレームがキャンバス範囲外にあるため、動く背景として使えません。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectMalformedContainer": [
+    {
+      "type": 0,
+      "value": "ファイル形式が正しくないため、動く背景として使えません。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectMetadataStripFailed": [
+    {
+      "type": 0,
+      "value": "位置情報や撮影情報を削除できないため使えません。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectTooManyChunks": [
+    {
+      "type": 0,
+      "value": "ファイル構造が複雑すぎるため、動く背景として使えません。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectTooManyFrames": [
+    {
+      "type": 0,
+      "value": "動く画像は240フレーム以下のものだけ使えます。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectTotalPixelsTooLarge": [
+    {
+      "type": 0,
+      "value": "動く画像の総ピクセル数(面積 × フレーム数)が1億ピクセルを超えているため使えません。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectUnsupported": [
+    {
+      "type": 0,
+      "value": "動画や非対応の形式は背景に使えません。写真または動く GIF · WebP を選んでください。"
+    }
+  ],
+  "settings.appearance.wallpaperUseAsStill": [
+    {
+      "type": 0,
+      "value": "静止写真として使う"
+    }
+  ],
   "settings.myTheme.adjusted": [
     {
       "type": 0,

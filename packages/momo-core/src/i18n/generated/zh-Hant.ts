@@ -2906,6 +2906,150 @@ export const catalog: MessageCatalog = {
       "value": "跳至外觀設定分組"
     }
   ],
+  "settings.appearance.wallpaperAnimatedBadgeLabel": [
+    {
+      "type": 0,
+      "value": "動態圖片"
+    }
+  ],
+  "settings.appearance.wallpaperAnimatedTileLabel": [
+    {
+      "type": 0,
+      "value": "動態圖片"
+    }
+  ],
+  "settings.appearance.wallpaperMediaGroup": [
+    {
+      "type": 0,
+      "value": "我的照片 · 動態圖片"
+    }
+  ],
+  "settings.appearance.wallpaperMediaPrivacy": [
+    {
+      "type": 0,
+      "value": "支援動態 GIF · WebP。僅儲存在此裝置上，不會上傳到伺服器。"
+    }
+  ],
+  "settings.appearance.wallpaperMediaPrivacyWithReplace": [
+    {
+      "type": 0,
+      "value": "支援動態 GIF · WebP。僅儲存在此裝置上，不會上傳到伺服器。選擇其他背景會刪除此裝置上儲存的圖片。"
+    }
+  ],
+  "settings.appearance.wallpaperMotionCrashGuard": [
+    {
+      "type": 0,
+      "value": "上次繪製動態背景時發生中斷，目前顯示靜止首幀。"
+    }
+  ],
+  "settings.appearance.wallpaperMotionDescription": [
+    {
+      "type": 0,
+      "value": "關閉後僅顯示靜止首幀。系統開啟「減少動態效果」或低耗電模式時一律靜止。"
+    }
+  ],
+  "settings.appearance.wallpaperMotionLabel": [
+    {
+      "type": 0,
+      "value": "動態背景"
+    }
+  ],
+  "settings.appearance.wallpaperMotionLowPower": [
+    {
+      "type": 0,
+      "value": "低耗電模式下顯示靜止首幀。"
+    }
+  ],
+  "settings.appearance.wallpaperMotionReducedMotion": [
+    {
+      "type": 0,
+      "value": "由於系統已開啟「減少動態效果」，目前顯示靜止首幀。"
+    }
+  ],
+  "settings.appearance.wallpaperMotionTurnOff": [
+    {
+      "type": 0,
+      "value": "關閉動態"
+    }
+  ],
+  "settings.appearance.wallpaperPickAnotherMedia": [
+    {
+      "type": 0,
+      "value": "選擇其他照片 · 動態圖片"
+    }
+  ],
+  "settings.appearance.wallpaperPickMedia": [
+    {
+      "type": 0,
+      "value": "選擇照片 · 動態圖片"
+    }
+  ],
+  "settings.appearance.wallpaperRejectDimensionsTooLarge": [
+    {
+      "type": 0,
+      "value": "動態圖片最長邊不可超過 1920px。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectDurationTooLong": [
+    {
+      "type": 0,
+      "value": "動態圖片單次循環不可超過 12 秒。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectFileTooLarge": [
+    {
+      "type": 0,
+      "value": "動態圖片大小不可超過 3MB (3,000,000 位元組)。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectFrameOutOfBounds": [
+    {
+      "type": 0,
+      "value": "此動態圖片包含超出畫布範圍的幀，無法用作動態背景。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectMalformedContainer": [
+    {
+      "type": 0,
+      "value": "此檔案格式有誤，無法用作動態背景。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectMetadataStripFailed": [
+    {
+      "type": 0,
+      "value": "無法清除此動態圖片的位置與拍攝中繼資料，無法使用。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectTooManyChunks": [
+    {
+      "type": 0,
+      "value": "此動態圖片檔案結構過於複雜，無法用作動態背景。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectTooManyFrames": [
+    {
+      "type": 0,
+      "value": "動態圖片不可超過 240 幀。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectTotalPixelsTooLarge": [
+    {
+      "type": 0,
+      "value": "動態圖片的總像素數(面積 × 幀數)超過 1 億像素，無法使用。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectUnsupported": [
+    {
+      "type": 0,
+      "value": "不支援將影片或此格式設為背景。請選擇照片或動態 GIF · WebP。"
+    }
+  ],
+  "settings.appearance.wallpaperUseAsStill": [
+    {
+      "type": 0,
+      "value": "用作靜態照片"
+    }
+  ],
   "settings.myTheme.adjusted": [
     {
       "type": 0,

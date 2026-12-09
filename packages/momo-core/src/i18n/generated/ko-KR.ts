@@ -28824,10 +28824,88 @@ export const catalog: MessageCatalog = {
       "value": "글을 위에, 큰 그림을 아래에 둬요. 제목과 설명은 두 줄까지 보여줘요. 큰 그림이 없는 링크는 작게와 같아요."
     }
   ],
+  "settings.appearance.wallpaperAnimatedBadgeLabel": [
+    {
+      "type": 0,
+      "value": "움직이는 그림"
+    }
+  ],
+  "settings.appearance.wallpaperAnimatedTileLabel": [
+    {
+      "type": 0,
+      "value": "움직이는 그림"
+    }
+  ],
   "settings.appearance.wallpaperDescription": [
     {
       "type": 0,
       "value": "사이드바 뒤와 창 가장자리에 깔려요. 글자가 읽히도록 반투명 면이 한 겹 얹혀요."
+    }
+  ],
+  "settings.appearance.wallpaperMediaGroup": [
+    {
+      "type": 0,
+      "value": "내 사진 · 움직이는 그림"
+    }
+  ],
+  "settings.appearance.wallpaperMediaPrivacy": [
+    {
+      "type": 0,
+      "value": "움직이는 GIF · WebP를 받아요. 이 기기에만 저장되고 서버로는 올라가지 않아요."
+    }
+  ],
+  "settings.appearance.wallpaperMediaPrivacyWithReplace": [
+    {
+      "type": 0,
+      "value": "움직이는 GIF · WebP를 받아요. 이 기기에만 저장되고 서버로는 올라가지 않아요. 다른 배경을 고르면 이 기기에 저장한 그림은 지워져요."
+    }
+  ],
+  "settings.appearance.wallpaperMotionCrashGuard": [
+    {
+      "type": 0,
+      "value": "지난번에 움직이는 배경을 그리다 멈춰서, 지금은 멈춘 첫 장으로 보여요."
+    }
+  ],
+  "settings.appearance.wallpaperMotionDescription": [
+    {
+      "type": 0,
+      "value": "끄면 멈춘 첫 장으로 깔려요. 시스템의 「동작 줄이기」나 저전력 모드에서는 늘 멈춰요."
+    }
+  ],
+  "settings.appearance.wallpaperMotionLabel": [
+    {
+      "type": 0,
+      "value": "배경 움직이기"
+    }
+  ],
+  "settings.appearance.wallpaperMotionLowPower": [
+    {
+      "type": 0,
+      "value": "저전력 모드에서는 멈춘 첫 장으로 보여요."
+    }
+  ],
+  "settings.appearance.wallpaperMotionReducedMotion": [
+    {
+      "type": 0,
+      "value": "시스템의 「동작 줄이기」가 켜져 있어서 멈춘 첫 장으로 보여요."
+    }
+  ],
+  "settings.appearance.wallpaperMotionTurnOff": [
+    {
+      "type": 0,
+      "value": "움직임 끄기"
+    }
+  ],
+  "settings.appearance.wallpaperPickAnotherMedia": [
+    {
+      "type": 0,
+      "value": "다른 사진 · 움직이는 그림 고르기"
+    }
+  ],
+  "settings.appearance.wallpaperPickMedia": [
+    {
+      "type": 0,
+      "value": "사진 · 움직이는 그림 고르기"
     }
   ],
   "settings.appearance.wallpaperPreview": [
@@ -28840,6 +28918,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "고른 그림에 이 테마의 면을 얹은 모습이에요."
+    }
+  ],
+  "settings.appearance.wallpaperRejectDimensionsTooLarge": [
+    {
+      "type": 0,
+      "value": "움직이는 그림은 긴 변이 1920px 이하일 때만 쓸 수 있어요."
+    }
+  ],
+  "settings.appearance.wallpaperRejectDurationTooLong": [
+    {
+      "type": 0,
+      "value": "움직이는 그림은 한 바퀴가 12초 이하일 때만 쓸 수 있어요."
+    }
+  ],
+  "settings.appearance.wallpaperRejectFileTooLarge": [
+    {
+      "type": 0,
+      "value": "움직이는 그림은 3MB(3,000,000바이트)까지 쓸 수 있어요."
+    }
+  ],
+  "settings.appearance.wallpaperRejectFrameOutOfBounds": [
+    {
+      "type": 0,
+      "value": "이 움직이는 그림은 낱장 크기가 어긋나서 움직이는 배경으로 쓸 수 없어요."
+    }
+  ],
+  "settings.appearance.wallpaperRejectMalformedContainer": [
+    {
+      "type": 0,
+      "value": "이 파일은 형식이 어긋나서 움직이는 배경으로 쓸 수 없어요."
+    }
+  ],
+  "settings.appearance.wallpaperRejectMetadataStripFailed": [
+    {
+      "type": 0,
+      "value": "이 움직이는 그림에서 위치와 촬영 정보를 걷지 못해서 쓸 수 없어요."
+    }
+  ],
+  "settings.appearance.wallpaperRejectTooManyChunks": [
+    {
+      "type": 0,
+      "value": "이 움직이는 그림은 파일 구조가 너무 복잡해서 움직이는 배경으로 쓸 수 없어요."
+    }
+  ],
+  "settings.appearance.wallpaperRejectTooManyFrames": [
+    {
+      "type": 0,
+      "value": "움직이는 그림은 240장 이하일 때만 쓸 수 있어요."
+    }
+  ],
+  "settings.appearance.wallpaperRejectTotalPixelsTooLarge": [
+    {
+      "type": 0,
+      "value": "움직이는 그림의 전체 화소(넓이 × 장 수)가 1억 픽셀을 넘어서 쓸 수 없어요."
+    }
+  ],
+  "settings.appearance.wallpaperRejectUnsupported": [
+    {
+      "type": 0,
+      "value": "영상이나 지원하지 않는 형식은 배경으로 쓸 수 없어요. 사진이나 움직이는 GIF · WebP를 골라 주세요."
+    }
+  ],
+  "settings.appearance.wallpaperUseAsStill": [
+    {
+      "type": 0,
+      "value": "멈춘 사진으로 쓰기"
     }
   ],
   "settings.connection.noServer": [
