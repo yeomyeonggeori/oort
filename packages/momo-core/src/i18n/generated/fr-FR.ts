@@ -128,6 +128,41 @@ export const catalog: MessageCatalog = {
       "style": null
     }
   ],
+  "aiHub.overview.chipChecking": [
+    {
+      "type": 0,
+      "value": "Vérification"
+    }
+  ],
+  "aiHub.overview.chipDesktopOnly": [
+    {
+      "type": 0,
+      "value": "Connectez-vous dans l'app de bureau"
+    }
+  ],
+  "aiHub.overview.chipKindUnknown": [
+    {
+      "type": 0,
+      "value": "AI inconnue "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.overview.chipNotConnected": [
+    {
+      "type": 0,
+      "value": "Pas encore configuré"
+    }
+  ],
+  "aiHub.overview.chipReadFailed": [
+    {
+      "type": 0,
+      "value": "Lecture impossible"
+    }
+  ],
   "aiHub.overview.countItems": [
     {
       "type": 6,
@@ -198,10 +233,63 @@ export const catalog: MessageCatalog = {
       "value": "Créer un agent"
     }
   ],
+  "aiHub.overview.externalAgents": [
+    {
+      "type": 0,
+      "value": "Connexions d'agents externes"
+    }
+  ],
+  "aiHub.overview.externalApps": [
+    {
+      "type": 0,
+      "value": "Apps"
+    }
+  ],
+  "aiHub.overview.externalChipCount": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.overview.externalChipStatus": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
   "aiHub.overview.externalDescription": [
     {
       "type": 0,
       "value": "Connexions entre oort et les outils externes."
+    }
+  ],
+  "aiHub.overview.externalIncoming": [
+    {
+      "type": 0,
+      "value": "Adresses entrantes"
+    }
+  ],
+  "aiHub.overview.externalOutgoing": [
+    {
+      "type": 0,
+      "value": "Alertes sortantes"
     }
   ],
   "aiHub.overview.modelsDescription": [
@@ -232,6 +320,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Ouvrir"
+    }
+  ],
+  "aiHub.overview.openSection": [
+    {
+      "type": 0,
+      "value": "Ouvrir "
+    },
+    {
+      "type": 1,
+      "value": "title"
     }
   ],
   "aiHub.overview.personalOnly": [

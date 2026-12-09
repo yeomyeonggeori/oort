@@ -128,6 +128,41 @@ export const catalog: MessageCatalog = {
       "style": null
     }
   ],
+  "aiHub.overview.chipChecking": [
+    {
+      "type": 0,
+      "value": "正在檢查"
+    }
+  ],
+  "aiHub.overview.chipDesktopOnly": [
+    {
+      "type": 0,
+      "value": "請在桌面應用程式中登入"
+    }
+  ],
+  "aiHub.overview.chipKindUnknown": [
+    {
+      "type": 0,
+      "value": "未知 AI "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.overview.chipNotConnected": [
+    {
+      "type": 0,
+      "value": "尚未設定"
+    }
+  ],
+  "aiHub.overview.chipReadFailed": [
+    {
+      "type": 0,
+      "value": "無法讀取"
+    }
+  ],
   "aiHub.overview.countItems": [
     {
       "type": 2,
@@ -156,10 +191,63 @@ export const catalog: MessageCatalog = {
       "value": "建立代理"
     }
   ],
+  "aiHub.overview.externalAgents": [
+    {
+      "type": 0,
+      "value": "外部代理連線"
+    }
+  ],
+  "aiHub.overview.externalApps": [
+    {
+      "type": 0,
+      "value": "應用程式"
+    }
+  ],
+  "aiHub.overview.externalChipCount": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.overview.externalChipStatus": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
   "aiHub.overview.externalDescription": [
     {
       "type": 0,
       "value": "oort 與外部工具互動的通道。"
+    }
+  ],
+  "aiHub.overview.externalIncoming": [
+    {
+      "type": 0,
+      "value": "頻道接收位址"
+    }
+  ],
+  "aiHub.overview.externalOutgoing": [
+    {
+      "type": 0,
+      "value": "外發通知"
     }
   ],
   "aiHub.overview.modelsDescription": [
@@ -190,6 +278,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "開啟"
+    }
+  ],
+  "aiHub.overview.openSection": [
+    {
+      "type": 0,
+      "value": "開啟"
+    },
+    {
+      "type": 1,
+      "value": "title"
     }
   ],
   "aiHub.overview.personalOnly": [

@@ -52,6 +52,7 @@ function MemberHeroCard({
     count !== null ? formatMessage("aiHub.overview.countPeople", { count }) : null;
   return (
     <Card
+      role="group"
       aria-labelledby={headingId}
       data-testid="ai-hub-hero-member"
       className="flex min-w-0 flex-col gap-admin-card-gap p-card"
@@ -89,6 +90,7 @@ function SectionCard({ card }: { card: HubCardView }) {
   const headingId = `ai-hub-card-${card.id}`;
   return (
     <Card
+      role="group"
       aria-labelledby={headingId}
       data-testid={`ai-hub-card-${card.id}`}
       className="flex min-w-0 flex-col gap-admin-card-gap p-card"
@@ -124,7 +126,10 @@ function SectionCard({ card }: { card: HubCardView }) {
       ) : null}
       <div className="mt-auto flex items-center justify-end">
         <Button asChild size="sm" variant="ghost" data-testid={`ai-hub-open-${card.id}`}>
-          <Link to={card.to}>
+          <Link
+            to={card.to}
+            aria-label={formatMessage("aiHub.overview.openSection", { title: card.title })}
+          >
             {card.linkLabel}
             <ChevronRight aria-hidden="true" />
           </Link>
@@ -146,6 +151,7 @@ function PersonalToolsRow({
   const headingId = `ai-hub-card-${card.id}`;
   return (
     <Card
+      role="group"
       aria-labelledby={headingId}
       data-testid={`ai-hub-card-${card.id}`}
       className="flex min-w-0 flex-col gap-admin-card-gap p-card"
@@ -164,7 +170,10 @@ function PersonalToolsRow({
         }
         trailing={
           <Button asChild size="sm" variant="ghost" data-testid={`ai-hub-open-${card.id}`}>
-            <Link to={card.to}>
+            <Link
+              to={card.to}
+              aria-label={formatMessage("aiHub.overview.openSection", { title: card.title })}
+            >
               {card.linkLabel}
               <ChevronRight aria-hidden="true" />
             </Link>

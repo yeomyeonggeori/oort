@@ -72,7 +72,7 @@ function LocationProbe() {
 
 let ko: AppLocale;
 /** `korean`은 사전 문장을 단정하는 시험만 켠다(공급자가 없으면 번들된 영어로 물러난다). */
-function mount(offline = false, korean = false): HTMLElement {
+function mount(offline = false, korean = false, variant: "default" | "overview" = "default"): HTMLElement {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   host = document.createElement("div");
   document.body.append(host);
@@ -86,7 +86,7 @@ function mount(offline = false, korean = false): HTMLElement {
       createElement(
         SessionProvider,
         { value: sessionValue() },
-        createElement(CohostedAgentCard, { offline, workspaceId: WS }),
+        createElement(CohostedAgentCard, { offline, workspaceId: WS, variant }),
         createElement(LocationProbe)
       )
     )
@@ -135,6 +135,21 @@ describe("CohostedAgentCard", () => {
       note.querySelector("button")?.click();
     });
     await waitFor(() => expect(api.request.mock.calls.length).toBeGreaterThan(reads));
+    expect(note.className.split(/\s+/)).toContain("border-b");
+  });
+
+  it("개요 머리 카드(variant=overview) 오류 안내는 카드 안 여백과 아래 구분선 없이 정렬된다", async () => {
+    api.request.mockRejectedValue(new ApiError(500, "boom", "internal"));
+    mount(false, true, "overview");
+    const note = await until("ai-cohosted-error");
+    const card = q("ai-cohosted");
+    expect(card?.getAttribute("role")).toBe("group");
+    expect(card?.getAttribute("aria-labelledby")).toBe("ai-cohosted-title");
+    const classes = note.className.split(/\s+/);
+    expect(classes).toContain("px-0");
+    expect(classes).toContain("py-0");
+    expect(classes).not.toContain("px-4");
+    expect(classes).not.toContain("border-b");
   });
 
   it("draws nothing for a stranger, an old server or an undeclared instance, and never probes", async () => {

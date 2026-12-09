@@ -91,10 +91,18 @@ export function accountsCard(
     permission: null as PermissionScope | null,
   };
   if (input.kind === "web") {
-    return { ...base, chips: [{ text: COPY.chip.desktopOnly, tone: "neutral" }], note: null };
+    return {
+      ...base,
+      chips: [{ text: formatMessage("aiHub.overview.chipDesktopOnly"), tone: "neutral" }],
+      note: null,
+    };
   }
   if (input.probes === null) {
-    return { ...base, chips: [{ text: COPY.chip.checking, tone: "neutral" }], note: null };
+    return {
+      ...base,
+      chips: [{ text: formatMessage("aiHub.overview.chipChecking"), tone: "neutral" }],
+      note: null,
+    };
   }
   const chips = input.probes.map((probe): HubChip => {
     const tool = HARNESS_LABEL[HARNESS_BY_PROBE[probe.id]];
@@ -166,17 +174,29 @@ export function teamKeysCard(
     permission: null as PermissionScope | null,
   };
   if (read.state === "loading") {
-    return { ...base, chips: [{ text: COPY.chip.checking, tone: "neutral" }], note: null };
+    return {
+      ...base,
+      chips: [{ text: formatMessage ? formatMessage("aiHub.overview.chipChecking") : COPY.chip.checking, tone: "neutral" }],
+      note: null,
+    };
   }
   if (read.state === "denied") {
     // 비운영자(403): 키 값 · 제공자 · 상태 칩 0. 서버 몫 권한 표시(「운영자만 바꿔요」)만 세운다.
     return { ...base, chips: [], note: teamKeyOperatorOnlyNotice(), permission: "operator" };
   }
   if (read.state === "error") {
-    return { ...base, chips: [{ text: COPY.chip.readFailed, tone: "warn" }], note: null };
+    return {
+      ...base,
+      chips: [{ text: formatMessage ? formatMessage("aiHub.overview.chipReadFailed") : COPY.chip.readFailed, tone: "warn" }],
+      note: null,
+    };
   }
   if (!read.value.configured) {
-    return { ...base, chips: [{ text: COPY.chip.notConnected, tone: "neutral" }], note: null };
+    return {
+      ...base,
+      chips: [{ text: formatMessage ? formatMessage("aiHub.overview.chipNotConnected") : COPY.chip.notConnected, tone: "neutral" }],
+      note: null,
+    };
   }
   const provider =
     read.value.format === "anthropic"
@@ -211,15 +231,30 @@ export function agentsCard(
     permission: null as PermissionScope | null,
   };
   if (input.roster.state === "loading") {
-    return { ...base, badge: null, chips: [{ text: COPY.chip.checking, tone: "neutral" }], note: null };
+    return {
+      ...base,
+      badge: null,
+      chips: [{ text: formatMessage("aiHub.overview.chipChecking"), tone: "neutral" }],
+      note: null,
+    };
   }
   if (input.roster.state !== "ok") {
-    return { ...base, badge: null, chips: [{ text: COPY.chip.readFailed, tone: "warn" }], note: null };
+    return {
+      ...base,
+      badge: null,
+      chips: [{ text: formatMessage("aiHub.overview.chipReadFailed"), tone: "warn" }],
+      note: null,
+    };
   }
   const agents = input.roster.value;
   const badge = formatMessage("aiHub.overview.countPeople", { count: agents.length });
   if (input.connections.state === "loading") {
-    return { ...base, badge, chips: [{ text: COPY.chip.checking, tone: "neutral" }], note: null };
+    return {
+      ...base,
+      badge,
+      chips: [{ text: formatMessage("aiHub.overview.chipChecking"), tone: "neutral" }],
+      note: null,
+    };
   }
   const byAgent = new Map<string, HostedAgentConnection>();
   const connectionsKnown = input.connections.state === "ok";
@@ -255,7 +290,12 @@ export function agentsCard(
       tone: "neutral",
     });
   }
-  if (unknown > 0) chips.push({ text: `${COPY.chip.kindUnknown} ${unknown}`, tone: "neutral" });
+  if (unknown > 0) {
+    chips.push({
+      text: formatMessage("aiHub.overview.chipKindUnknown", { count: unknown }),
+      tone: "neutral",
+    });
+  }
   return { ...base, badge, chips, note: null };
 }
 
@@ -322,11 +362,20 @@ export interface ExternalInput {
   externalAgents: Read<number>;
 }
 
-const EXTERNAL_KEYS: ReadonlyArray<[keyof ExternalInput, string]> = [
-  ["apps", AI_EXTERNAL_SUBSECTIONS.apps],
-  ["incoming", AI_EXTERNAL_SUBSECTIONS.incoming],
-  ["outgoing", AI_EXTERNAL_SUBSECTIONS.outgoing],
-  ["externalAgents", AI_EXTERNAL_SUBSECTIONS.externalAgents],
+const EXTERNAL_KEYS: ReadonlyArray<
+  [
+    keyof ExternalInput,
+    | "aiHub.overview.externalApps"
+    | "aiHub.overview.externalIncoming"
+    | "aiHub.overview.externalOutgoing"
+    | "aiHub.overview.externalAgents",
+    string,
+  ]
+> = [
+  ["apps", "aiHub.overview.externalApps", AI_EXTERNAL_SUBSECTIONS.apps],
+  ["incoming", "aiHub.overview.externalIncoming", AI_EXTERNAL_SUBSECTIONS.incoming],
+  ["outgoing", "aiHub.overview.externalOutgoing", AI_EXTERNAL_SUBSECTIONS.outgoing],
+  ["externalAgents", "aiHub.overview.externalAgents", AI_EXTERNAL_SUBSECTIONS.externalAgents],
 ];
 
 export function externalCard(
@@ -342,16 +391,38 @@ export function externalCard(
     linkLabel: formatMessage ? formatMessage("aiHub.overview.open") : COPY.openLink.external,
   };
   // 서버가 싣지 않는 줄은 칩도 개수도 없다. 센 것의 집합에서 빠진다(못 읽은 줄과 다르다).
-  const reads = EXTERNAL_KEYS.flatMap(([key, name]): Array<[string, Read<number>]> => {
+  const reads = EXTERNAL_KEYS.flatMap(([key, labelKey, fallbackName]): Array<[string, Read<number>]> => {
     const read = input[key];
-    return read.state === "absent" ? [] : [[name, read]];
+    if (read.state === "absent") return [];
+    return [[formatMessage ? formatMessage(labelKey) : fallbackName, read]];
   });
   const hasDenied = reads.some(([, read]) => read.state === "denied");
+  const readFailedLabel = formatMessage ? formatMessage("aiHub.overview.chipReadFailed") : COPY.chip.readFailed;
+  const checkingLabel = formatMessage ? formatMessage("aiHub.overview.chipChecking") : COPY.chip.checking;
   const chips: HubChip[] = [];
   for (const [name, read] of reads) {
-    if (read.state === "ok") chips.push({ text: `${name} ${read.value}`, tone: "neutral" });
-    else if (read.state === "error") chips.push({ text: `${name} ${COPY.chip.readFailed}`, tone: "warn" });
-    else if (read.state === "loading") chips.push({ text: `${name} ${COPY.chip.checking}`, tone: "neutral" });
+    if (read.state === "ok") {
+      chips.push({
+        text: formatMessage
+          ? formatMessage("aiHub.overview.externalChipCount", { name, count: read.value })
+          : `${name} ${read.value}`,
+        tone: "neutral",
+      });
+    } else if (read.state === "error") {
+      chips.push({
+        text: formatMessage
+          ? formatMessage("aiHub.overview.externalChipStatus", { name, status: readFailedLabel })
+          : `${name} ${readFailedLabel}`,
+        tone: "warn",
+      });
+    } else if (read.state === "loading") {
+      chips.push({
+        text: formatMessage
+          ? formatMessage("aiHub.overview.externalChipStatus", { name, status: checkingLabel })
+          : `${name} ${checkingLabel}`,
+        tone: "neutral",
+      });
+    }
     // `denied` 는 칩마다 권한 문구를 반복하지 않고 워크스페이스 권한 표시(`workspaceAdmin`) 한 줄로 말한다.
   }
   const known = reads

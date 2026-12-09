@@ -194,6 +194,41 @@ export const catalog: MessageCatalog = {
       "style": null
     }
   ],
+  "aiHub.overview.chipChecking": [
+    {
+      "type": 0,
+      "value": "확인하는 중이에요"
+    }
+  ],
+  "aiHub.overview.chipDesktopOnly": [
+    {
+      "type": 0,
+      "value": "로그인은 데스크탑 앱에서 해요"
+    }
+  ],
+  "aiHub.overview.chipKindUnknown": [
+    {
+      "type": 0,
+      "value": "쓰는 AI를 아직 몰라요 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.overview.chipNotConnected": [
+    {
+      "type": 0,
+      "value": "아직 없어요"
+    }
+  ],
+  "aiHub.overview.chipReadFailed": [
+    {
+      "type": 0,
+      "value": "읽지 못했어요"
+    }
+  ],
   "aiHub.overview.countItems": [
     {
       "type": 2,
@@ -222,10 +257,63 @@ export const catalog: MessageCatalog = {
       "value": "에이전트 만들기"
     }
   ],
+  "aiHub.overview.externalAgents": [
+    {
+      "type": 0,
+      "value": "외부 에이전트 연결"
+    }
+  ],
+  "aiHub.overview.externalApps": [
+    {
+      "type": 0,
+      "value": "앱"
+    }
+  ],
+  "aiHub.overview.externalChipCount": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.overview.externalChipStatus": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
   "aiHub.overview.externalDescription": [
     {
       "type": 0,
       "value": "oort 밖과 주고받는 통로예요."
+    }
+  ],
+  "aiHub.overview.externalIncoming": [
+    {
+      "type": 0,
+      "value": "채널로 들어오는 주소"
+    }
+  ],
+  "aiHub.overview.externalOutgoing": [
+    {
+      "type": 0,
+      "value": "밖으로 보내는 알림"
     }
   ],
   "aiHub.overview.modelsDescription": [
@@ -256,6 +344,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "열기"
+    }
+  ],
+  "aiHub.overview.openSection": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " 열기"
     }
   ],
   "aiHub.overview.personalOnly": [

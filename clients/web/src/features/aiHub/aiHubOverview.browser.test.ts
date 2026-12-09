@@ -86,6 +86,7 @@ const rootEl = document.getElementById("root")!;
 const scene = rootEl.getAttribute("data-scene") ?? "overview";
 const role = rootEl.getAttribute("data-role") === "member" ? "member" : "operator";
 const lang = rootEl.getAttribute("data-lang") === "en-US" ? "en-US" : "ko-KR";
+const cohostedError = rootEl.getAttribute("data-cohosted-error") === "1";
 const isOperator = role === "operator";
 const selfId = isOperator ? OPERATOR_ID : MEMBER_ID;
 
@@ -192,6 +193,9 @@ window.fetch = async (input: RequestInfo | URL) => {
 
   if (pathname.endsWith("/cohosted-agent")) {
     if (!isOperator) return forbiddenRes();
+    if (cohostedError) {
+      return jsonRes({ error: { code: "internal", message: "cohosted unavailable" } }, 500);
+    }
     return jsonRes({
       schema: "momo.cohosted_agent.status.v0",
       declaration: "ready",
@@ -541,6 +545,7 @@ function pageHtml(
     scene: "overview" | "gallery";
     role: "operator" | "member";
     lang: "ko-KR" | "en-US";
+    cohostedError?: boolean;
   }
 ): string {
   return `<!doctype html><html lang="${opts.lang === "en-US" ? "en" : "ko"}" data-theme="${opts.scheme}" data-palette="dawn"><head><meta charset="utf-8"><style>${css}
@@ -560,7 +565,7 @@ html, body { margin: 0; padding: 0; height: 100%; overflow-x: hidden; }
     min-width: 0;
   }
 }
-</style></head><body class="bg-canvas-mid text-ink"><div id="root" data-scene="${opts.scene}" data-role="${opts.role}" data-lang="${opts.lang}"></div><script src="/harness.js"></script></body></html>`;
+</style></head><body class="bg-canvas-mid text-ink"><div id="root" data-scene="${opts.scene}" data-role="${opts.role}" data-lang="${opts.lang}" data-cohosted-error="${opts.cohostedError ? "1" : "0"}"></div><script src="/harness.js"></script></body></html>`;
 }
 
 const CSS_FILES = [
@@ -570,6 +575,7 @@ const CSS_FILES = [
   "src/features/settings/CohostedAgentCard.tsx",
   "src/features/settings/CohostedModelSection.tsx",
   "src/features/settings/aiAccountsParts.tsx",
+  "src/features/common/LoadFailureBox.tsx",
   "src/features/common/States.tsx",
   "src/features/common/MemberAvatar.tsx",
   "src/features/common/chip.ts",
@@ -628,6 +634,7 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
               scene: "overview" | "gallery";
               role: "operator" | "member";
               lang: "ko-KR" | "en-US";
+              cohostedError?: boolean;
             }) => {
               const ctx = await browser.newContext({
                 viewport: { width: opts.width, height: opts.height },
@@ -872,6 +879,14 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                       scope: el.getAttribute("data-permission-scope"),
                       text: el.textContent?.trim() ?? "",
                     }));
+                    const openLinks = [...document.querySelectorAll<HTMLAnchorElement>('a[data-testid^="ai-hub-open-"]')].map(
+                      (a) => ({
+                        testId: a.getAttribute("data-testid"),
+                        ariaLabel: a.getAttribute("aria-label")?.trim() ?? "",
+                        text: a.textContent?.trim() ?? "",
+                      })
+                    );
+                    const cardsHaveGroupRole = allCards.every((c) => c.getAttribute("role") === "group");
                     return {
                       docScrollWidth: document.documentElement.scrollWidth,
                       innerWidth: window.innerWidth,
@@ -897,6 +912,8 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                       },
                       gridColumns: new Set(gridCards.map((c) => Math.round(c.getBoundingClientRect().left))).size,
                       allCardsUseUiCard: allCards.every((c) => c.hasAttribute("data-ui-card")),
+                      cardsHaveGroupRole,
+                      openLinks,
                       primaryButtonCount: primaryButtons.length,
                       underlinedLinkCount: underlinedLinks.length,
                       chips,
@@ -949,9 +966,19 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                   expect(m.body.contentWidth, `${tag} content w`).toBeLessThanOrEqual(960);
                   // 구획 카드 격자: 900은 1칸, 1280 · 1440은 2칸
                   expect(m.gridColumns, `${tag} grid cols`).toBe(width === 900 ? 1 : 2);
-                  // 공통 불변식: 밑줄 링크 0, 공용 Card, 칩 꼴 1(모서리 10px)
+                  // 공통 불변식: 밑줄 링크 0, 공용 Card, 카드 group 역할, 열기 링크 넷의 서로 다른 낭독 이름, 칩 꼴 1(모서리 10px)
                   expect(m.underlinedLinkCount, `${tag} underline links`).toBe(0);
                   expect(m.allCardsUseUiCard, `${tag} ui-card`).toBe(true);
+                  expect(m.cardsHaveGroupRole, `${tag} group role`).toBe(true);
+                  expect(m.openLinks, `${tag} open links count`).toHaveLength(4);
+                  expect(
+                    new Set(m.openLinks.map((link) => link.ariaLabel || link.text)).size,
+                    `${tag} distinct open link names`
+                  ).toBe(4);
+                  for (const link of m.openLinks) {
+                    expect(link.ariaLabel.length, `${tag} open aria-label`).toBeGreaterThan(link.text.length);
+                    expect(link.ariaLabel, `${tag} open label includes visible`).toContain(link.text);
+                  }
                   expect(m.chips.length, `${tag} chips`).toBeGreaterThan(0);
                   for (const chip of m.chips) {
                     expect(chip.radius, `${tag} chip r`).toBe("10px");
@@ -1000,51 +1027,239 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
               }
             }
 
-            // (3) 영어 화면 창 900 폭: 머리와 탭 줄 넘침 0, 문서 가로 넘침 0
-            {
+            // (3) 영어 화면 창 900 폭(운영자 · 멤버): 넘침 0 · 한글 0(가짜 서버 이름 제외) · 열기 링크 4종 서로 다른 낭독 이름
+            const FIXTURE_AGENT_NAMES = ["팀 도우미", "외부 도우미", "개인 도우미"];
+            const stripFixtureNames = (raw: string) =>
+              FIXTURE_AGENT_NAMES.reduce((acc, name) => acc.replaceAll(name, ""), raw);
+
+            for (const role of ["operator", "member"] as const) {
               const { ctx, page } = await openScene({
                 width: 900,
                 height: 1220,
                 scheme: "light",
                 scene: "overview",
-                role: "operator",
+                role,
                 lang: "en-US",
               });
-              await page.waitForSelector('[data-testid="ai-cohosted-model-select"]', { timeout: 5000 });
-              await page.waitForSelector('[data-testid="ai-cohosted-other-agents"]', { timeout: 5000 });
-              const en = await page.evaluate(() => {
-                const header = document.querySelector<HTMLElement>('[data-testid="ai-hub-header"]')!;
-                const nav = document.querySelector<HTMLElement>('[data-testid="ai-hub-tabs"]')!;
-                const createBtn = document.querySelector<HTMLElement>('[data-testid="ai-hub-create-agent"]')!;
-                const tabs = [...nav.querySelectorAll<HTMLElement>("a[data-underline-tab]")];
-                const hRect = header.getBoundingClientRect();
-                const bRect = createBtn.getBoundingClientRect();
-                return {
-                  docScrollWidth: document.documentElement.scrollWidth,
-                  innerWidth: window.innerWidth,
-                  headerScrollWidth: header.scrollWidth,
-                  headerClientWidth: header.clientWidth,
-                  navScrollWidth: nav.scrollWidth,
-                  navClientWidth: nav.clientWidth,
-                  createBtnFitsHeader: bRect.right <= hRect.right + 1,
-                  tabRowCount: new Set(tabs.map((t) => Math.round(t.getBoundingClientRect().top))).size,
-                  createText: createBtn.textContent?.trim() ?? "",
-                };
-              });
-              measured.en_900 = en;
-              expect(en.docScrollWidth).toBeLessThanOrEqual(en.innerWidth);
-              expect(en.headerScrollWidth).toBeLessThanOrEqual(en.headerClientWidth + 1);
-              expect(en.navScrollWidth).toBeLessThanOrEqual(en.navClientWidth + 1);
-              expect(en.createBtnFitsHeader).toBe(true);
-              expect(en.tabRowCount).toBe(1);
-              expect(en.createText).toBe("Create agent");
-              if (captureDir) {
-                await page.screenshot({
-                  path: join(captureDir, "overview-operator-900-en-light.png"),
-                  fullPage: false,
+              try {
+                if (role === "operator") {
+                  await page.waitForSelector('[data-testid="ai-cohosted-model-select"]', { timeout: 5000 });
+                  await page.waitForSelector('[data-testid="ai-cohosted-other-agents"]', { timeout: 5000 });
+                } else {
+                  await page.waitForSelector('[data-testid="ai-hub-hero-member"]', { timeout: 5000 });
+                  await page.waitForSelector('[data-testid="ai-hub-permission-teamKeys"]', { timeout: 5000 });
+                  await page.waitForSelector('[data-testid="ai-hub-permission-external"]', { timeout: 5000 });
+                }
+                await page.waitForFunction(
+                  () =>
+                    ![...document.querySelectorAll("[data-status-chip]")].some((el) => {
+                      const t = el.textContent ?? "";
+                      return t.includes("확인하는 중") || t.includes("Checking");
+                    }),
+                  { timeout: 5000 }
+                );
+                const en = await page.evaluate(() => {
+                  const route = document.querySelector<HTMLElement>('[data-testid="ai-hub-route"]')!;
+                  const header = document.querySelector<HTMLElement>('[data-testid="ai-hub-header"]')!;
+                  const nav = document.querySelector<HTMLElement>('[data-testid="ai-hub-tabs"]')!;
+                  const createBtn = document.querySelector<HTMLElement>('[data-testid="ai-hub-create-agent"]');
+                  const tabs = [...nav.querySelectorAll<HTMLElement>("a[data-underline-tab]")];
+                  const hRect = header.getBoundingClientRect();
+                  const bRect = createBtn?.getBoundingClientRect() ?? null;
+                  const openLinks = [
+                    ...document.querySelectorAll<HTMLAnchorElement>('a[data-testid^="ai-hub-open-"]'),
+                  ].map((a) => ({
+                    ariaLabel: a.getAttribute("aria-label")?.trim() ?? "",
+                    text: a.textContent?.trim() ?? "",
+                  }));
+                  // 셸 공용 서랍 단추는 모든 화면 머리에 서는 부품이라 이 화면의 낭독 이름 대조에서 뺀다.
+                  const ariaLabels = [...route.querySelectorAll<HTMLElement>("[aria-label]")]
+                    .filter((el) => el.dataset.testid !== "open-sidebar-drawer")
+                    .map((el) => el.getAttribute("aria-label") ?? "");
+                  const routeClone = route.cloneNode(true) as HTMLElement;
+                  for (const avatar of routeClone.querySelectorAll('[data-testid="member-avatar"]')) avatar.remove();
+                  return {
+                    docScrollWidth: document.documentElement.scrollWidth,
+                    innerWidth: window.innerWidth,
+                    headerScrollWidth: header.scrollWidth,
+                    headerClientWidth: header.clientWidth,
+                    navScrollWidth: nav.scrollWidth,
+                    navClientWidth: nav.clientWidth,
+                    createBtnFitsHeader: bRect ? bRect.right <= hRect.right + 1 : true,
+                    tabRowCount: new Set(tabs.map((t) => Math.round(t.getBoundingClientRect().top))).size,
+                    createText: createBtn?.textContent?.trim() ?? null,
+                    routeText: routeClone.textContent ?? "",
+                    ariaLabels,
+                    openLinks,
+                  };
                 });
+                measured[`en_900_${role}`] = {
+                  docScrollWidth: en.docScrollWidth,
+                  innerWidth: en.innerWidth,
+                  openLinks: en.openLinks,
+                };
+                expect(en.docScrollWidth, `en ${role} overflow`).toBeLessThanOrEqual(en.innerWidth);
+                expect(en.headerScrollWidth, `en ${role} header`).toBeLessThanOrEqual(en.headerClientWidth + 1);
+                expect(en.navScrollWidth, `en ${role} nav`).toBeLessThanOrEqual(en.navClientWidth + 1);
+                expect(en.createBtnFitsHeader, `en ${role} create btn`).toBe(true);
+                expect(en.tabRowCount, `en ${role} tab rows`).toBe(1);
+                if (role === "operator") expect(en.createText).toBe("Create agent");
+                expect(stripFixtureNames(en.routeText), `en ${role} zero hangul`).not.toMatch(/[가-힣]/);
+                for (const label of en.ariaLabels) {
+                  expect(label, `en ${role} aria-label zero hangul`).not.toMatch(/[가-힣]/);
+                }
+                expect(en.openLinks, `en ${role} open links`).toHaveLength(4);
+                expect(
+                  new Set(en.openLinks.map((link) => link.ariaLabel || link.text)).size,
+                  `en ${role} distinct open links`
+                ).toBe(4);
+                expect(en.openLinks.map((link) => link.ariaLabel)).toEqual([
+                  "Open Agents",
+                  "Open Models and keys",
+                  "Open External connections",
+                  "Open My tools",
+                ]);
+                if (captureDir) {
+                  await page.screenshot({
+                    path: join(captureDir, `overview-${role}-900-en-light.png`),
+                    fullPage: false,
+                  });
+                }
+              } finally {
+                await ctx.close();
               }
-              await ctx.close();
+            }
+
+            // (4) 좁은 폭(390 · 320) × 한국어 · 영어: 운영자 머리 카드 이름 · 설명 칸 바닥 폭 이상 · 단추 아래 줄(겹침 0)
+            for (const lang of ["ko-KR", "en-US"] as const) {
+              const { ctx, page } = await openScene({
+                width: 390,
+                height: 900,
+                scheme: "light",
+                scene: "overview",
+                role: "operator",
+                lang,
+              });
+              try {
+                await page.waitForSelector('[data-testid="ai-cohosted-model-select"]', { timeout: 5000 });
+                await page.waitForSelector('[data-testid="ai-cohosted-other-agents"]', { timeout: 5000 });
+                await page.waitForFunction(
+                  () =>
+                    ![...document.querySelectorAll("[data-status-chip]")].some((el) => {
+                      const t = el.textContent ?? "";
+                      return t.includes("확인하는 중") || t.includes("Checking");
+                    }),
+                  { timeout: 5000 }
+                );
+
+                for (const width of [390, 320] as const) {
+                  await page.setViewportSize({ width, height: 900 });
+                  await page.evaluate(
+                    () =>
+                      new Promise<void>((resolve) =>
+                        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+                      )
+                  );
+                  const narrow = await page.evaluate(() => {
+                    const card = document.querySelector<HTMLElement>('[data-testid="ai-cohosted"]')!;
+                    const identity = document.querySelector<HTMLElement>('[data-testid="ai-cohosted-hero-identity"]')!;
+                    const subtitle = document.querySelector<HTMLElement>('[data-testid="ai-cohosted-hero-subtitle"]')!;
+                    const actions = document.querySelector<HTMLElement>('[data-testid="ai-cohosted-hero-actions"]')!;
+                    const title = document.querySelector<HTMLElement>("#ai-cohosted-title")!;
+                    const cRect = card.getBoundingClientRect();
+                    const iRect = identity.getBoundingClientRect();
+                    const sRect = subtitle.getBoundingClientRect();
+                    const aRect = actions.getBoundingClientRect();
+                    const overlaps = (a: DOMRect, b: DOMRect) =>
+                      a.left < b.right - 0.5 &&
+                      a.right > b.left + 0.5 &&
+                      a.top < b.bottom - 0.5 &&
+                      a.bottom > b.top + 0.5;
+                    return {
+                      docScrollWidth: document.documentElement.scrollWidth,
+                      innerWidth: window.innerWidth,
+                      identityWidth: Math.round(iRect.width),
+                      subtitleWidth: Math.round(sRect.width),
+                      titleScrollWidth: Math.round(title.scrollWidth),
+                      titleClientWidth: Math.round(title.clientWidth),
+                      actionsBelowIdentity: aRect.top >= iRect.bottom - 1,
+                      overlapsIdentity: overlaps(iRect, aRect),
+                      overlapsSubtitle: overlaps(sRect, aRect),
+                      actionsWithinCard: aRect.right <= cRect.right + 1,
+                    };
+                  });
+                  const tag = `hero_${lang}_${width}`;
+                  measured[tag] = narrow;
+                  // 390px 기대 266px · 바닥 220px, 320px 기대 196px · 바닥 160px (줄바꿈 없을 때 86px · 16px)
+                  const widthFloor = width === 390 ? 220 : 160;
+                  expect(narrow.docScrollWidth, `${tag} overflow`).toBeLessThanOrEqual(narrow.innerWidth);
+                  expect(narrow.identityWidth, `${tag} identity width`).toBeGreaterThanOrEqual(widthFloor);
+                  expect(narrow.subtitleWidth, `${tag} subtitle width`).toBeGreaterThanOrEqual(widthFloor);
+                  expect(narrow.titleScrollWidth, `${tag} title not truncated`).toBeLessThanOrEqual(
+                    narrow.titleClientWidth + 1
+                  );
+                  expect(narrow.actionsBelowIdentity, `${tag} actions below identity`).toBe(true);
+                  expect(narrow.overlapsIdentity, `${tag} overlaps identity`).toBe(false);
+                  expect(narrow.overlapsSubtitle, `${tag} overlaps subtitle`).toBe(false);
+                  expect(narrow.actionsWithinCard, `${tag} actions within card`).toBe(true);
+                  if (captureDir) {
+                    await page.screenshot({
+                      path: join(captureDir, `overview-operator-${lang}-${width}-light.png`),
+                      fullPage: false,
+                    });
+                  }
+                }
+              } finally {
+                await ctx.close();
+              }
+            }
+
+            // (5) 오류 상태 머리 카드: 안내 줄이 카드 안쪽 선과 정렬(들여쓰기 0) · 아래 구분선 0
+            {
+              const { ctx, page } = await openScene({
+                width: 1280,
+                height: 900,
+                scheme: "light",
+                scene: "overview",
+                role: "operator",
+                lang: "ko-KR",
+                cohostedError: true,
+              });
+              try {
+                await page.waitForSelector('[data-testid="ai-cohosted-error"]', { timeout: 5000 });
+                for (const width of [1280, 390] as const) {
+                  await page.setViewportSize({ width, height: 900 });
+                  await page.evaluate(
+                    () =>
+                      new Promise<void>((resolve) =>
+                        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+                      )
+                  );
+                  const errMeasure = await page.evaluate(() => {
+                    const card = document.querySelector<HTMLElement>('[data-testid="ai-cohosted"]')!;
+                    const head = card.querySelector<HTMLElement>("[data-card-head]")!;
+                    const note = document.querySelector<HTMLElement>('[data-testid="ai-cohosted-error"]')!;
+                    const hRect = head.getBoundingClientRect();
+                    const nRect = note.getBoundingClientRect();
+                    const nCs = getComputedStyle(note);
+                    return {
+                      leftDiff: Math.round(Math.abs(nRect.left - hRect.left)),
+                      rightDiff: Math.round(Math.abs(nRect.right - hRect.right)),
+                      paddingLeft: nCs.paddingLeft,
+                      paddingRight: nCs.paddingRight,
+                      borderBottomWidth: nCs.borderBottomWidth,
+                    };
+                  });
+                  measured[`hero_error_${width}`] = errMeasure;
+                  expect(errMeasure.leftDiff, `error@${width} left align`).toBeLessThanOrEqual(1);
+                  expect(errMeasure.rightDiff, `error@${width} right align`).toBeLessThanOrEqual(1);
+                  expect(errMeasure.paddingLeft, `error@${width} pl`).toBe("0px");
+                  expect(errMeasure.paddingRight, `error@${width} pr`).toBe("0px");
+                  expect(errMeasure.borderBottomWidth, `error@${width} borderBottom`).toBe("0px");
+                }
+              } finally {
+                await ctx.close();
+              }
             }
 
             if (captureDir) {

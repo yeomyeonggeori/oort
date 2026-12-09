@@ -81,6 +81,7 @@ export function CohostedAgentCard({
     if (variant === "overview") {
       return (
         <Card
+          role="group"
           aria-labelledby={HEADING_ID}
           data-testid="ai-cohosted"
           className="flex min-w-0 flex-col gap-admin-card-gap p-card"
@@ -95,6 +96,8 @@ export function CohostedAgentCard({
             titleKey={CONNECTION_KEYS.loadHermesStatusTitle}
             cause={null}
             onRetry={() => void status.refetch()}
+            separator={false}
+            className="px-0 py-0"
             testId="ai-cohosted-error"
           />
         </Card>
@@ -522,6 +525,7 @@ function OverviewHeroBody({
 
   return (
     <Card
+      role="group"
       aria-labelledby={HEADING_ID}
       data-testid="ai-cohosted"
       className="flex min-w-0 flex-col gap-admin-card-gap p-card"
@@ -556,31 +560,42 @@ function OverviewHeroBody({
             className="flex min-w-0 flex-wrap items-center gap-3 focus-visible:focus-ring"
             data-testid="ai-cohosted-connected"
           >
-            {hermesMember ? (
-              <MemberAvatar member={hermesMember} size="xl" />
-            ) : (
-              <span
-                aria-hidden="true"
-                data-testid="ai-cohosted-hero-avatar"
-                className="flex size-admin-hero-avatar shrink-0 items-center justify-center rounded-lg bg-agent-soft text-title font-semibold text-agent"
+            <div className="flex min-w-0 grow basis-pane-sm items-center gap-3">
+              {hermesMember ? (
+                <MemberAvatar member={hermesMember} size="xl" />
+              ) : (
+                <span
+                  aria-hidden="true"
+                  data-testid="ai-cohosted-hero-avatar"
+                  className="flex size-admin-hero-avatar shrink-0 items-center justify-center rounded-lg bg-agent-soft text-title font-semibold text-agent"
+                >
+                  {hermesName.slice(0, 1)}
+                </span>
+              )}
+              <div
+                className="flex min-w-0 flex-1 flex-col gap-px"
+                data-testid="ai-cohosted-hero-identity"
               >
-                {hermesName.slice(0, 1)}
-              </span>
-            )}
-            <div className="flex min-w-0 flex-1 flex-col gap-px">
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <h2 id={HEADING_ID} className="truncate text-title font-semibold text-ink">
-                  {hermesName}
-                </h2>
-                <StatusChip tone="ok" testId="ai-cohosted-status-chip">
-                  {formatMessage("common.state.connected")}
-                </StatusChip>
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <h2 id={HEADING_ID} className="truncate text-title font-semibold text-ink">
+                    {hermesName}
+                  </h2>
+                  <StatusChip tone="ok" testId="ai-cohosted-status-chip">
+                    {formatMessage("common.state.connected")}
+                  </StatusChip>
+                </div>
+                <p
+                  className="break-keep text-meta text-ink-muted"
+                  data-testid="ai-cohosted-hero-subtitle"
+                >
+                  {formatMessage("aiHub.hero.cohostedSubtitle")}
+                </p>
               </div>
-              <p className="break-keep text-meta text-ink-muted">
-                {formatMessage("aiHub.hero.cohostedSubtitle")}
-              </p>
             </div>
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <div
+              className="flex min-w-0 max-w-full shrink-0 flex-wrap items-center gap-2"
+              data-testid="ai-cohosted-hero-actions"
+            >
               <Button
                 type="button"
                 size="sm"

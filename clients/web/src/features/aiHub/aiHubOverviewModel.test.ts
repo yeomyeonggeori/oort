@@ -89,6 +89,15 @@ describe("내 AI 계정 카드", () => {
   it("감지 전에는 확인하는 중이라고만 한다", () => {
     expect(texts(accountsCard({ kind: "desktop", probes: null }, koreanFormatMessage))).toEqual(["확인하는 중이에요"]);
   });
+
+  it("영어 웹 화면과 감지 전 상태에서도 내 도구 칩에 한글이 없다", () => {
+    const webEn = accountsCard({ kind: "web" }, englishFormatMessage);
+    expect(texts(webEn)).toEqual(["Sign in on the desktop app"]);
+    expect(texts(webEn).join(" ")).not.toMatch(/[가-힣]/);
+
+    const loadingEn = accountsCard({ kind: "desktop", probes: null }, englishFormatMessage);
+    expect(texts(loadingEn)).toEqual(["Checking"]);
+  });
 });
 
 describe("팀 AI 키 카드", () => {
@@ -106,6 +115,16 @@ describe("팀 AI 키 카드", () => {
   it("못 읽으면 없다고 하지 않고 못 읽었다고 한다", () => {
     expect(texts(teamKeysCard({ state: "error" }, koreanFormatMessage))).toEqual(["읽지 못했어요"]);
     expect(texts(teamKeysCard(READ_LOADING, koreanFormatMessage))).toEqual(["확인하는 중이에요"]);
+  });
+  it("영어 화면에서는 팀 AI 키 카드의 모든 상태 칩에 한글이 없다", () => {
+    expect(texts(teamKeysCard(READ_LOADING, englishFormatMessage))).toEqual(["Checking"]);
+    expect(texts(teamKeysCard({ state: "error" }, englishFormatMessage))).toEqual(["Could not load"]);
+    expect(texts(teamKeysCard({ state: "ok", value: { configured: false, format: null } }, englishFormatMessage))).toEqual([
+      "Not set up",
+    ]);
+    expect(
+      texts(teamKeysCard({ state: "ok", value: { configured: true, format: "anthropic" } }, englishFormatMessage))
+    ).toEqual(["Anthropic Connected"]);
   });
 });
 
@@ -132,12 +151,19 @@ describe("에이전트 카드", () => {
   it("연결 목록을 못 읽으면 누가 부르는지 모르고, 모두 부름으로 세지 않는다", () => {
     const card = agentsCard({ roster, connections: { state: "denied" } }, koreanFormatMessage);
     expect(texts(card)).toEqual(["쓰는 AI를 아직 몰라요 3"]);
+
+    const enCard = agentsCard({ roster, connections: { state: "denied" } }, englishFormatMessage);
+    expect(texts(enCard)).toEqual(["AI unknown 3"]);
+    expect(texts(enCard).join(" ")).not.toMatch(/[가-힣]/);
   });
 
   it("명부를 못 읽으면 인원 숫자를 내지 않는다", () => {
     const card = agentsCard({ roster: { state: "error" }, connections: READ_LOADING }, koreanFormatMessage);
     expect(card.badge).toBeNull();
     expect(texts(card)).toEqual(["읽지 못했어요"]);
+
+    const enCard = agentsCard({ roster: { state: "error" }, connections: READ_LOADING }, englishFormatMessage);
+    expect(texts(enCard)).toEqual(["Could not load"]);
   });
 });
 
@@ -222,5 +248,25 @@ describe("외부 연결 카드", () => {
         conn("d", { status: "expired" }),
       ])
     ).toBe(2);
+  });
+
+  it("영어 화면에서는 외부 연결 카드의 칩과 배지에 한글이 없다", () => {
+    const ok = (n: number) => ({ state: "ok" as const, value: n });
+    const full = externalCard(
+      { apps: ok(2), incoming: ok(0), outgoing: ok(0), externalAgents: ok(1) },
+      englishFormatMessage
+    );
+    expect(full.badge).toBe("3 items");
+    expect(texts(full)).toEqual(["Apps 2", "Incoming addresses 0", "Outgoing alerts 0", "External agent links 1"]);
+    expect([full.title, full.meaning, full.badge ?? "", full.linkLabel, ...texts(full)].join(" ")).not.toMatch(
+      /[가-힣]/
+    );
+
+    const partial = externalCard(
+      { apps: ok(2), incoming: { state: "denied" }, outgoing: { state: "error" }, externalAgents: READ_LOADING },
+      englishFormatMessage
+    );
+    expect(texts(partial)).toEqual(["Apps 2", "Outgoing alerts Could not load", "External agent links Checking"]);
+    expect(texts(partial).join(" ")).not.toMatch(/[가-힣]/);
   });
 });

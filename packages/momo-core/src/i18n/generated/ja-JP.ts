@@ -128,6 +128,41 @@ export const catalog: MessageCatalog = {
       "style": null
     }
   ],
+  "aiHub.overview.chipChecking": [
+    {
+      "type": 0,
+      "value": "確認しています"
+    }
+  ],
+  "aiHub.overview.chipDesktopOnly": [
+    {
+      "type": 0,
+      "value": "ログインはデスクトップアプリで行います"
+    }
+  ],
+  "aiHub.overview.chipKindUnknown": [
+    {
+      "type": 0,
+      "value": "使用AI不明 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.overview.chipNotConnected": [
+    {
+      "type": 0,
+      "value": "まだありません"
+    }
+  ],
+  "aiHub.overview.chipReadFailed": [
+    {
+      "type": 0,
+      "value": "読み込めませんでした"
+    }
+  ],
   "aiHub.overview.countItems": [
     {
       "type": 2,
@@ -156,10 +191,63 @@ export const catalog: MessageCatalog = {
       "value": "エージェントを作成"
     }
   ],
+  "aiHub.overview.externalAgents": [
+    {
+      "type": 0,
+      "value": "外部エージェント接続"
+    }
+  ],
+  "aiHub.overview.externalApps": [
+    {
+      "type": 0,
+      "value": "アプリ"
+    }
+  ],
+  "aiHub.overview.externalChipCount": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.overview.externalChipStatus": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
   "aiHub.overview.externalDescription": [
     {
       "type": 0,
       "value": "oortの外部とやり取りする経路です。"
+    }
+  ],
+  "aiHub.overview.externalIncoming": [
+    {
+      "type": 0,
+      "value": "チャンネル受信URL"
+    }
+  ],
+  "aiHub.overview.externalOutgoing": [
+    {
+      "type": 0,
+      "value": "外部への通知"
     }
   ],
   "aiHub.overview.modelsDescription": [
@@ -190,6 +278,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "開く"
+    }
+  ],
+  "aiHub.overview.openSection": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "を開く"
     }
   ],
   "aiHub.overview.personalOnly": [

@@ -12,7 +12,8 @@ import { visibleCommands, type CommandContext } from "@momo/core/features/comman
 import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
-import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { koreanLocale } from "@/testing/koLocale";
 import { resolveSettingsSection } from "@/features/settings/settingsNav";
 import { accountsCard, agentsCard, externalCard, respondingAgentsList, teamKeysCard } from "./aiHubOverviewModel";
 import type { RosterMember } from "@momo/core/lib/api";
@@ -75,19 +76,20 @@ vi.mock("@momo/core/features/workspace/directory", () => ({
 }));
 vi.mock("./useAiHubOverview", () => ({
   useAiHubOverview: () => {
+    const formatMessage = useFormatMessage();
     const isMember = overviewMock.mode === "member";
     const agents = agentsCard(
       {
         roster: { state: "ok", value: MOCK_AGENTS },
         connections: isMember ? { state: "denied" } : { state: "ok", value: [] },
       },
-      koreanFormatMessage
+      formatMessage
     );
     const teamKeys = teamKeysCard(
       isMember
         ? { state: "denied" }
         : { state: "ok", value: { configured: true, format: "anthropic" } },
-      koreanFormatMessage
+      formatMessage
     );
     const external = externalCard(
       isMember
@@ -103,9 +105,9 @@ vi.mock("./useAiHubOverview", () => ({
             outgoing: { state: "ok", value: 0 },
             externalAgents: { state: "ok", value: 1 },
           },
-      koreanFormatMessage
+      formatMessage
     );
-    const accounts = accountsCard({ kind: "web" }, koreanFormatMessage);
+    const accounts = accountsCard({ kind: "web" }, formatMessage);
     const gridCards = [agents, teamKeys, external];
     return {
       gridCards,
@@ -114,7 +116,7 @@ vi.mock("./useAiHubOverview", () => ({
       answeringAgents: respondingAgentsList({
         agents: MOCK_AGENTS,
         connections: isMember ? { state: "denied" } : { state: "ok", value: [] },
-        formatMessage: koreanFormatMessage,
+        formatMessage,
       }),
       answeringCount: MOCK_AGENTS.length,
       showMemberHero: isMember,
@@ -375,6 +377,14 @@ describe("AI 허브 라우트 — 한 줄 탭과 Hermes 카드 자리 (시안 10
 
     const hrefs = [...el.querySelectorAll('a[data-testid^="ai-hub-open-"]')].map((a) => a.getAttribute("href"));
     expect(hrefs).toEqual(["/ai/agents", "/ai/team-keys", "/ai/external", "/ai/accounts"]);
+    const openLabels = [...el.querySelectorAll('a[data-testid^="ai-hub-open-"]')].map((a) =>
+      a.getAttribute("aria-label")
+    );
+    expect(openLabels).toEqual(["에이전트 열기", "모델과 키 열기", "외부 연결 열기", "내 도구 열기"]);
+    expect(new Set(openLabels).size).toBe(4);
+    for (const card of el.querySelectorAll('[data-testid^="ai-hub-card-"]')) {
+      expect(card.getAttribute("role")).toBe("group");
+    }
     expect(el.querySelector('[data-testid="ai-hub-create-agent"]')?.getAttribute("href")).toBe("/ai/agents?create=1");
   });
 
@@ -528,5 +538,49 @@ describe("AI 허브 라우트 — 한 줄 탭과 Hermes 카드 자리 (시안 10
     for (const node of el.querySelectorAll("[aria-label]")) {
       expect(node.getAttribute("aria-label")).not.toMatch(/[가-힣]/);
     }
+  });
+
+  it("영어 개요(운영자 · 멤버)는 가짜 서버 에이전트 이름을 빼면 한글이 0이고 열기 링크 넷의 낭독 이름이 서로 다르다", async () => {
+    const textWithoutFixtureAgents = (rootEl: HTMLElement) => {
+      const clone = rootEl.cloneNode(true) as HTMLElement;
+      for (const avatar of clone.querySelectorAll('[data-testid="member-avatar"]')) avatar.remove();
+      return (clone.textContent ?? "").replaceAll("팀 도우미", "");
+    };
+    settingsApi.request.mockImplementation((path: string) => {
+      if (path.endsWith("/cohosted-agent/models")) return Promise.resolve(OPERATOR_COHOSTED_MODELS);
+      if (path.endsWith("/cohosted-agent")) return Promise.resolve(OPERATOR_COHOSTED_CONNECTED);
+      return Promise.resolve({ connections: [] });
+    });
+    const opEl = await mountAt("/ai", enLocale);
+    await waitFor(() => expect(opEl.querySelector('[data-testid="ai-cohosted-model-select"]')).not.toBeNull());
+    const opOpenLabels = [...opEl.querySelectorAll('a[data-testid^="ai-hub-open-"]')].map((a) =>
+      a.getAttribute("aria-label")
+    );
+    expect(opOpenLabels).toEqual([
+      "Open Agents",
+      "Open Models and keys",
+      "Open External connections",
+      "Open My tools",
+    ]);
+    expect(new Set(opOpenLabels).size).toBe(4);
+    expect(textWithoutFixtureAgents(opEl)).not.toMatch(/[가-힣]/);
+    for (const node of opEl.querySelectorAll("[aria-label]")) {
+      expect(node.getAttribute("aria-label")).not.toMatch(/[가-힣]/);
+    }
+    act(() => root?.unmount());
+    opEl.remove();
+    root = null;
+    host = null;
+
+    overviewMock.mode = "member";
+    overviewMock.mayCreateRole = "member";
+    settingsApi.request.mockRejectedValue(new ApiError(403, "forbidden"));
+    const memberEl = await mountAt("/ai", enLocale);
+    await waitFor(() => expect(memberEl.querySelector('[data-testid="ai-hub-hero-member"]')).not.toBeNull());
+    expect(textWithoutFixtureAgents(memberEl)).not.toMatch(/[가-힣]/);
+    for (const node of memberEl.querySelectorAll("[aria-label]")) {
+      expect(node.getAttribute("aria-label")).not.toMatch(/[가-힣]/);
+    }
+    expect(memberEl.querySelector('[data-testid="ai-hub-hero-member"]')?.getAttribute("role")).toBe("group");
   });
 });

@@ -29,15 +29,27 @@ export const messageKeys = [
   "aiHub.overview.agentsDescription",
   "aiHub.overview.callableEveryone",
   "aiHub.overview.callableOnePerson",
+  "aiHub.overview.chipChecking",
+  "aiHub.overview.chipDesktopOnly",
+  "aiHub.overview.chipKindUnknown",
+  "aiHub.overview.chipNotConnected",
+  "aiHub.overview.chipReadFailed",
   "aiHub.overview.countItems",
   "aiHub.overview.countPeople",
   "aiHub.overview.createAgent",
+  "aiHub.overview.externalAgents",
+  "aiHub.overview.externalApps",
+  "aiHub.overview.externalChipCount",
+  "aiHub.overview.externalChipStatus",
   "aiHub.overview.externalDescription",
+  "aiHub.overview.externalIncoming",
+  "aiHub.overview.externalOutgoing",
   "aiHub.overview.modelsDescription",
   "aiHub.overview.nudgeAction",
   "aiHub.overview.nudgeDetail",
   "aiHub.overview.nudgeTitle",
   "aiHub.overview.open",
+  "aiHub.overview.openSection",
   "aiHub.overview.personalOnly",
   "aiHub.overview.statusListLabel",
   "aiHub.tabs.agents",
@@ -5278,6 +5290,13 @@ export const argumentSpecs = {
   "aiHub.overview.callableOnePerson": {
     "count": "number"
   },
+  "aiHub.overview.chipChecking": {},
+  "aiHub.overview.chipDesktopOnly": {},
+  "aiHub.overview.chipKindUnknown": {
+    "count": "number"
+  },
+  "aiHub.overview.chipNotConnected": {},
+  "aiHub.overview.chipReadFailed": {},
   "aiHub.overview.countItems": {
     "count": "number"
   },
@@ -5285,12 +5304,27 @@ export const argumentSpecs = {
     "count": "number"
   },
   "aiHub.overview.createAgent": {},
+  "aiHub.overview.externalAgents": {},
+  "aiHub.overview.externalApps": {},
+  "aiHub.overview.externalChipCount": {
+    "count": "number",
+    "name": "string"
+  },
+  "aiHub.overview.externalChipStatus": {
+    "name": "string",
+    "status": "string"
+  },
   "aiHub.overview.externalDescription": {},
+  "aiHub.overview.externalIncoming": {},
+  "aiHub.overview.externalOutgoing": {},
   "aiHub.overview.modelsDescription": {},
   "aiHub.overview.nudgeAction": {},
   "aiHub.overview.nudgeDetail": {},
   "aiHub.overview.nudgeTitle": {},
   "aiHub.overview.open": {},
+  "aiHub.overview.openSection": {
+    "title": "string"
+  },
   "aiHub.overview.personalOnly": {},
   "aiHub.overview.statusListLabel": {
     "title": "string"
@@ -12567,15 +12601,27 @@ export interface MessageArgs {
   "aiHub.overview.agentsDescription": Record<string, never>;
   "aiHub.overview.callableEveryone": { count: number };
   "aiHub.overview.callableOnePerson": { count: number };
+  "aiHub.overview.chipChecking": Record<string, never>;
+  "aiHub.overview.chipDesktopOnly": Record<string, never>;
+  "aiHub.overview.chipKindUnknown": { count: number };
+  "aiHub.overview.chipNotConnected": Record<string, never>;
+  "aiHub.overview.chipReadFailed": Record<string, never>;
   "aiHub.overview.countItems": { count: number };
   "aiHub.overview.countPeople": { count: number };
   "aiHub.overview.createAgent": Record<string, never>;
+  "aiHub.overview.externalAgents": Record<string, never>;
+  "aiHub.overview.externalApps": Record<string, never>;
+  "aiHub.overview.externalChipCount": { count: number; name: string };
+  "aiHub.overview.externalChipStatus": { name: string; status: string };
   "aiHub.overview.externalDescription": Record<string, never>;
+  "aiHub.overview.externalIncoming": Record<string, never>;
+  "aiHub.overview.externalOutgoing": Record<string, never>;
   "aiHub.overview.modelsDescription": Record<string, never>;
   "aiHub.overview.nudgeAction": Record<string, never>;
   "aiHub.overview.nudgeDetail": Record<string, never>;
   "aiHub.overview.nudgeTitle": Record<string, never>;
   "aiHub.overview.open": Record<string, never>;
+  "aiHub.overview.openSection": { title: string };
   "aiHub.overview.personalOnly": Record<string, never>;
   "aiHub.overview.statusListLabel": { title: string };
   "aiHub.tabs.agents": Record<string, never>;
