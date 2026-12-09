@@ -1,0 +1,700 @@
+{
+  "version": 1,
+  "adr": "docs/adr/0225-channel-name-rule-all-scripts.md (addendum 2026-11-30 I1-I3, #6599)",
+  "rule": "Closed channel icon values (UTF-8 JSON <= 256 bytes). Emoji: one sequence <= 32 UTF-8 bytes from Extended_Pictographic (+ optional VS16 or skin tone, ZWJ-joined), a Regional Indicator pair (U+1F1E6-U+1F1FF x 2), or one of the 3 closed Black Flag subdivision tag sequences (England gbeng, Scotland gbsct, Wales gbwls); lock/key/shield lookalike emojis and keycaps refused. Preset icons: [a-z0-9-] <= 40 chars in iconNameAllowlist + one of 6 theme color roles. Expressions: active workspace expression UUID.",
+  "unicodeVersionOfExpectedValues": "17.0.0",
+  "maxValueBytes": 256,
+  "maxEmojiBytes": 32,
+  "maxIconNameChars": 40,
+  "iconTones": [
+    "default",
+    "signal",
+    "agent",
+    "ok",
+    "warn",
+    "danger"
+  ],
+  "iconNameAllowlist": [],
+  "iconNameAllowlistNote": "Populated together with the personal sidebar icon curated set (#4260); every kind=icon name is refused 400 until then. Must never include lock/shield/key-family icon names.",
+  "forbiddenIconNameFamilies": [
+    "lock",
+    "unlock",
+    "padlock",
+    "shield",
+    "key"
+  ],
+  "lockEmojiCodePoints": [
+    "U+1F50F",
+    "U+1F510",
+    "U+1F511",
+    "U+1F512",
+    "U+1F513",
+    "U+1F5DD",
+    "U+1F6E1"
+  ],
+  "lockEmojiRejectList": [
+    "\ud83d\udd12",
+    "\ud83d\udd12\ufe0f",
+    "\ud83d\udd10",
+    "\ud83d\udd10\ufe0f",
+    "\ud83d\udd0f",
+    "\ud83d\udd0f\ufe0f",
+    "\ud83d\udd13",
+    "\ud83d\udd13\ufe0f",
+    "\ud83d\udd11",
+    "\ud83d\udd11\ufe0f",
+    "\ud83d\udddd",
+    "\ud83d\udddd\ufe0f",
+    "\ud83d\udee1",
+    "\ud83d\udee1\ufe0f"
+  ],
+  "allowedTagFlags": [
+    "\ud83c\udff4\udb40\udc67\udb40\udc62\udb40\udc65\udb40\udc6e\udb40\udc67\udb40\udc7f",
+    "\ud83c\udff4\udb40\udc67\udb40\udc62\udb40\udc73\udb40\udc63\udb40\udc74\udb40\udc7f",
+    "\ud83c\udff4\udb40\udc67\udb40\udc62\udb40\udc77\udb40\udc6c\udb40\udc73\udb40\udc7f"
+  ],
+  "emojiCases": [
+    {
+      "group": "accepted",
+      "note": "single emoji (rocket)",
+      "input": "\ud83d\ude80",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "single emoji (fire)",
+      "input": "\ud83d\udd25",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "single emoji (star)",
+      "input": "\u2b50",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "emoji with VS16 (red heart)",
+      "input": "\u2764\ufe0f",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "emoji with VS16 (sun)",
+      "input": "\u2600\ufe0f",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "emoji without VS16 (heavy black heart)",
+      "input": "\u2764",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "black flag alone",
+      "input": "\ud83c\udff4",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "emoji 18.0 reserved Extended_Pictographic (cracking face)",
+      "input": "\ud83e\udeeb",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "skin tone modifier (thumbs up medium)",
+      "input": "\ud83d\udc4d\ud83c\udffd",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "skin tone modifier (waving hand light)",
+      "input": "\ud83d\udc4b\ud83c\udffb",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "skin tone modifier (folded hands dark)",
+      "input": "\ud83d\ude4f\ud83c\udfff",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "emoji 18.0 with skin tone (leftward thumb medium)",
+      "input": "\ud83e\udef9\ud83c\udffd",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "family ZWJ sequence (man, woman, girl, boy, 25B)",
+      "input": "\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67\u200d\ud83d\udc66",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "family ZWJ sequence (woman, woman, boy, 18B)",
+      "input": "\ud83d\udc69\u200d\ud83d\udc69\u200d\ud83d\udc66",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "profession ZWJ (woman technologist)",
+      "input": "\ud83d\udc69\u200d\ud83d\udcbb",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "profession ZWJ with trailing VS16 (health worker)",
+      "input": "\ud83e\uddd1\u200d\u2695\ufe0f",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "profession ZWJ with VS16 on both sides (woman lifting weights)",
+      "input": "\ud83c\udfcb\ufe0f\u200d\u2640\ufe0f",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "profession ZWJ with skin tone and VS16 (woman lifting weights medium)",
+      "input": "\ud83c\udfcb\ud83c\udffd\u200d\u2640\ufe0f",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "hair component ZWJ (woman red hair medium)",
+      "input": "\ud83d\udc69\ud83c\udffd\u200d\ud83e\uddb0",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "regional flag (KR)",
+      "input": "\ud83c\uddf0\ud83c\uddf7",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "regional flag (US)",
+      "input": "\ud83c\uddfa\ud83c\uddf8",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "regional flag (JP)",
+      "input": "\ud83c\uddef\ud83c\uddf5",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "tag flag (England, 28B)",
+      "input": "\ud83c\udff4\udb40\udc67\udb40\udc62\udb40\udc65\udb40\udc6e\udb40\udc67\udb40\udc7f",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "tag flag (Scotland, 28B)",
+      "input": "\ud83c\udff4\udb40\udc67\udb40\udc62\udb40\udc73\udb40\udc63\udb40\udc74\udb40\udc7f",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "tag flag (Wales, 28B)",
+      "input": "\ud83c\udff4\udb40\udc67\udb40\udc62\udb40\udc77\udb40\udc6c\udb40\udc73\udb40\udc7f",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "pirate flag ZWJ sequence starting with black flag",
+      "input": "\ud83c\udff4\u200d\u2620\ufe0f",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "ZWJ sequence at exact 32-byte limit",
+      "input": "\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67\u200d\ud83d\udc66\u200d\ud83d\udc66",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "non-lookalike neighbor below U+1F50F (magnifying glass U+1F50E)",
+      "input": "\ud83d\udd0e",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "non-lookalike neighbor above U+1F513 (bell U+1F514)",
+      "input": "\ud83d\udd14",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "non-lookalike neighbor below U+1F5DD (clamp U+1F5DC + VS16)",
+      "input": "\ud83d\udddc\ufe0f",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "non-lookalike neighbor above U+1F5DD (rolled-up newspaper U+1F5DE + VS16)",
+      "input": "\ud83d\uddde\ufe0f",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "non-lookalike neighbor below U+1F6E1 (hammer and wrench U+1F6E0 + VS16)",
+      "input": "\ud83d\udee0\ufe0f",
+      "verdict": "ok"
+    },
+    {
+      "group": "accepted",
+      "note": "non-lookalike neighbor above U+1F6E1 (oil drum U+1F6E2 + VS16)",
+      "input": "\ud83d\udee2\ufe0f",
+      "verdict": "ok"
+    },
+    {
+      "group": "refused",
+      "note": "empty string",
+      "input": "",
+      "verdict": "empty"
+    },
+    {
+      "group": "refused",
+      "note": "tag flag exceeding 32 bytes (36B)",
+      "input": "\ud83c\udff4\udb40\udc61\udb40\udc62\udb40\udc63\udb40\udc64\udb40\udc65\udb40\udc66\udb40\udc67\udb40\udc7f",
+      "verdict": "tooLong"
+    },
+    {
+      "group": "refused",
+      "note": "ZWJ sequence exceeding 32 bytes (35B kiss with two skin tones)",
+      "input": "\ud83e\uddd1\ud83c\udffb\u200d\u2764\ufe0f\u200d\ud83d\udc8b\u200d\ud83e\uddd1\ud83c\udffc",
+      "verdict": "tooLong"
+    },
+    {
+      "group": "refused",
+      "note": "lock emoji U+1F512",
+      "input": "\ud83d\udd12",
+      "verdict": "lockEmoji"
+    },
+    {
+      "group": "refused",
+      "note": "lock emoji U+1F512 + VS16",
+      "input": "\ud83d\udd12\ufe0f",
+      "verdict": "lockEmoji"
+    },
+    {
+      "group": "refused",
+      "note": "closed lock with key U+1F510",
+      "input": "\ud83d\udd10",
+      "verdict": "lockEmoji"
+    },
+    {
+      "group": "refused",
+      "note": "closed lock with key U+1F510 + VS16",
+      "input": "\ud83d\udd10\ufe0f",
+      "verdict": "lockEmoji"
+    },
+    {
+      "group": "refused",
+      "note": "lock with pen U+1F50F",
+      "input": "\ud83d\udd0f",
+      "verdict": "lockEmoji"
+    },
+    {
+      "group": "refused",
+      "note": "lock with pen U+1F50F + VS16",
+      "input": "\ud83d\udd0f\ufe0f",
+      "verdict": "lockEmoji"
+    },
+    {
+      "group": "refused",
+      "note": "open lock U+1F513",
+      "input": "\ud83d\udd13",
+      "verdict": "lockEmoji"
+    },
+    {
+      "group": "refused",
+      "note": "open lock U+1F513 + VS16",
+      "input": "\ud83d\udd13\ufe0f",
+      "verdict": "lockEmoji"
+    },
+    {
+      "group": "refused",
+      "note": "key emoji U+1F511",
+      "input": "\ud83d\udd11",
+      "verdict": "lockEmoji"
+    },
+    {
+      "group": "refused",
+      "note": "key emoji U+1F511 + VS16",
+      "input": "\ud83d\udd11\ufe0f",
+      "verdict": "lockEmoji"
+    },
+    {
+      "group": "refused",
+      "note": "old key emoji U+1F5DD",
+      "input": "\ud83d\udddd",
+      "verdict": "lockEmoji"
+    },
+    {
+      "group": "refused",
+      "note": "old key emoji U+1F5DD + VS16",
+      "input": "\ud83d\udddd\ufe0f",
+      "verdict": "lockEmoji"
+    },
+    {
+      "group": "refused",
+      "note": "shield emoji U+1F6E1",
+      "input": "\ud83d\udee1",
+      "verdict": "lockEmoji"
+    },
+    {
+      "group": "refused",
+      "note": "shield emoji U+1F6E1 + VS16",
+      "input": "\ud83d\udee1\ufe0f",
+      "verdict": "lockEmoji"
+    },
+    {
+      "group": "refused",
+      "note": "lock emoji smuggled inside ZWJ sequence",
+      "input": "\ud83d\ude80\u200d\ud83d\udd12",
+      "verdict": "lockEmoji"
+    },
+    {
+      "group": "refused",
+      "note": "key emoji smuggled inside ZWJ sequence",
+      "input": "\ud83d\ude80\u200d\ud83d\udd11",
+      "verdict": "lockEmoji"
+    },
+    {
+      "group": "refused",
+      "note": "old key emoji smuggled inside ZWJ sequence",
+      "input": "\ud83d\ude80\u200d\ud83d\udddd\ufe0f",
+      "verdict": "lockEmoji"
+    },
+    {
+      "group": "refused",
+      "note": "shield emoji smuggled inside ZWJ sequence",
+      "input": "\ud83d\ude80\u200d\ud83d\udee1\ufe0f",
+      "verdict": "lockEmoji"
+    },
+    {
+      "group": "refused",
+      "note": "two separate emojis",
+      "input": "\ud83d\ude80\ud83d\ude80",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "two regional flags",
+      "input": "\ud83c\uddf0\ud83c\uddf7\ud83c\uddfa\ud83c\uddf8",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "lone ZWJ",
+      "input": "\u200d",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "leading ZWJ",
+      "input": "\u200d\ud83d\ude80",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "trailing ZWJ",
+      "input": "\ud83d\ude80\u200d",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "double ZWJ",
+      "input": "\ud83d\udc68\u200d\u200d\ud83d\udc69",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "ZWJ between regional indicators",
+      "input": "\ud83c\uddf0\u200d\ud83c\uddf7",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "lone VS16",
+      "input": "\ufe0f",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "leading VS16",
+      "input": "\ufe0f\u2764",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "double VS16",
+      "input": "\u2764\ufe0f\ufe0f",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "VS16 after skin tone",
+      "input": "\ud83d\udc4d\ud83c\udffd\ufe0f",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "VS16 before skin tone",
+      "input": "\u261d\ufe0f\ud83c\udffd",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "VS16 after regional flag",
+      "input": "\ud83c\uddf0\ud83c\uddf7\ufe0f",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "text selector VS15 not in closed list",
+      "input": "\u2764\ufe0e",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "lone skin tone modifier",
+      "input": "\ud83c\udffd",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "leading skin tone modifier",
+      "input": "\ud83c\udffd\ud83d\udc4d",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "double skin tone modifier",
+      "input": "\ud83d\udc4d\ud83c\udffd\ud83c\udffd",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "skin tone after regional indicator",
+      "input": "\ud83c\uddf0\ud83c\udffd",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "single regional indicator",
+      "input": "\ud83c\uddf0",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "three regional indicators",
+      "input": "\ud83c\uddf0\ud83c\uddf7\ud83c\uddfa",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "bare tag characters",
+      "input": "\udb40\udc67\udb40\udc62\udb40\udc7f",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "bare cancel tag",
+      "input": "\udb40\udc7f",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "tag characters hidden after non-black-flag emoji",
+      "input": "\ud83d\ude80\udb40\udc67\udb40\udc62\udb40\udc7f",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "black flag with unclosed tag characters (no U+E007F)",
+      "input": "\ud83c\udff4\udb40\udc67\udb40\udc62\udb40\udc65\udb40\udc6e\udb40\udc67",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "black flag with empty tag body before cancel tag",
+      "input": "\ud83c\udff4\udb40\udc7f",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "black flag with VS16 before tag sequence",
+      "input": "\ud83c\udff4\ufe0f\udb40\udc67\udb40\udc7f",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "tag flag with trailing cancel tag",
+      "input": "\ud83c\udff4\udb40\udc67\udb40\udc7f\udb40\udc7f",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "black flag with out-of-range tag U+E0001",
+      "input": "\ud83c\udff4\udb40\udc01\udb40\udc7f",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "subdivision tag flag outside closed 3-flag set (uscali, 32B)",
+      "input": "\ud83c\udff4\udb40\udc75\udb40\udc73\udb40\udc63\udb40\udc61\udb40\udc6c\udb40\udc69\udb40\udc7f",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "subdivision tag flag outside closed 3-flag set (ustx, 24B)",
+      "input": "\ud83c\udff4\udb40\udc75\udb40\udc73\udb40\udc74\udb40\udc78\udb40\udc7f",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "tag flag with uppercase tag characters (GBENG)",
+      "input": "\ud83c\udff4\udb40\udc47\udb40\udc42\udb40\udc45\udb40\udc4e\udb40\udc47\udb40\udc7f",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "tag flag with space tag character (gb eng, 32B)",
+      "input": "\ud83c\udff4\udb40\udc67\udb40\udc62\udb40\udc20\udb40\udc65\udb40\udc6e\udb40\udc67\udb40\udc7f",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "tag flag with only space tag character",
+      "input": "\ud83c\udff4\udb40\udc20\udb40\udc7f",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "tag flag with punctuation tag character (gb!en)",
+      "input": "\ud83c\udff4\udb40\udc67\udb40\udc62\udb40\udc21\udb40\udc65\udb40\udc6e\udb40\udc7f",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "tag flag smuggling hidden ASCII text (hi)",
+      "input": "\ud83c\udff4\udb40\udc68\udb40\udc69\udb40\udc7f",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "allowed tag flag with trailing VS16",
+      "input": "\ud83c\udff4\udb40\udc67\udb40\udc62\udb40\udc65\udb40\udc6e\udb40\udc67\udb40\udc7f\ufe0f",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "digit keycap 1 + VS16 + U+20E3",
+      "input": "1\ufe0f\u20e3",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "hash keycap # + VS16 + U+20E3",
+      "input": "#\ufe0f\u20e3",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "asterisk keycap * + VS16 + U+20E3",
+      "input": "*\ufe0f\u20e3",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "keycap combining mark on emoji",
+      "input": "\ud83d\ude80\u20e3",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "plain ASCII letter",
+      "input": "a",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "plain Hangul letter",
+      "input": "\uac00",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "plain ASCII digit",
+      "input": "1",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "emoji mixed with letter",
+      "input": "\ud83d\ude80a",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "letter mixed with emoji",
+      "input": "a\ud83d\ude80",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "emoji mixed with digit",
+      "input": "\ud83d\ude801",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "emoji with trailing space",
+      "input": "\ud83d\ude80 ",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "emoji with ZWSP",
+      "input": "\ud83d\ude80\u200b",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "emoji with BiDi override RLO",
+      "input": "\ud83d\ude80\u202e",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "Hangul filler alone",
+      "input": "\u3164",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "SVG markup string in emoji field",
+      "input": "<svg/>",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "URL string in emoji field",
+      "input": "https://a.test/i.png",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "hex color string in emoji field",
+      "input": "#FF0000",
+      "verdict": "invalidSequence"
+    }
+  ]
+}
