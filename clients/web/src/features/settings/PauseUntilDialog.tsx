@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import {
   customPauseUntil,
   customPauseUntilMessageKey,
@@ -16,7 +16,15 @@ import {
   localDateInputValue,
   localTimeInputValue,
 } from "@momo/core/features/presence/customStatus";
+import {
+  isCalendarDayInRange,
+  parseCalendarDayKey,
+  parseTimeValue,
+  type CalendarRange,
+} from "@momo/core/lib/calendar";
+import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
+import { Calendar, TimePicker } from "@/design/ui/calendar";
 import {
   Dialog,
   DialogContent,
@@ -24,7 +32,6 @@ import {
   DialogTitle,
   type DialogFocusTarget,
 } from "@/design/ui/dialog";
-import { Input } from "@/design/ui/input";
 import { ListboxSelect } from "@/design/ui/listbox-select";
 import { InlineBanner } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
@@ -52,7 +59,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // 제품에서 「언제까지」를 고르는 두 자리가 다른 모양이면 사람이 한쪽을 배운 것이 다른
 // 쪽에 안 통한다. 그래서 라디오 목록을 새로 만들지 않고 같은 닫힌 칸 + 날짜·시간
 // `Input` 을 쓴다. 다만 열리는 목록은 OS 팝업(회색 반투명 메뉴)이 아니라 앱의 메뉴·팝오버
-// 토큰으로 그리는 `ListboxSelect` 다(#4106, 성재 0.1.32 실기). 옵션 글에 끝 시각을 붙여(「30분 ·
+// 토큰으로 그리는 `ListboxSelect` 다(#4106, owner 0.1.32 실기). 옵션 글에 끝 시각을 붙여(「30분 ·
 // 오후 9:37까지」) 누르기 전에 틀린 선택이 읽히게 하는 것은 그대로다 — 목록에서는 끝 시각이
 // 라벨 아래 흐린 줄을 갖는다.
 //
@@ -103,7 +110,6 @@ export function PauseUntilDialog({
   const offline = offlineProp ?? hookOffline;
   const selectId = useId();
   const selectLabelId = useId();
-  const dateId = useId();
   const timeId = useId();
   const seededRef = useRef(false);
   const [choice, setChoice] = useState<PauseUntilChoice | "">("");
@@ -113,6 +119,15 @@ export function PauseUntilDialog({
 
   const now = nowMs ?? Date.now();
   const busy = pending || offline;
+  // `customPauseUntil`은 `atMs <= nowMs`를 거절하므로 고를 수 있는 하한은 `now + 1`이다.
+  const minAtMs = now + 1;
+  const range: CalendarRange = { minAtMs };
+  const parsedDay = parseCalendarDayKey(date);
+  const parsedTime = parseTimeValue(time);
+  const canonicalTime = parsedTime?.value ?? time;
+  const dayValid = parsedDay !== null && isCalendarDayInRange(parsedDay, range);
+  const dateInvalid = customError !== null && !dayValid;
+  const timeInvalid = customError !== null && (parsedTime === null || dayValid);
 
   useEffect(() => {
     if (!open) {
@@ -134,11 +149,12 @@ export function PauseUntilDialog({
 
   const options = pauseUntilOptions(now);
 
-  const confirm = () => {
+  const confirm = (event?: FormEvent) => {
+    event?.preventDefault();
     if (busy || choice === "") return;
     const clock = nowMs ?? Date.now();
     if (choice === "custom") {
-      const parsed = customPauseUntil(date, time, clock);
+      const parsed = customPauseUntil(date, canonicalTime, clock);
       if (!parsed.ok) {
         setCustomError(formatMessage(customPauseUntilMessageKey(parsed.reason)));
         return;
@@ -161,121 +177,148 @@ export function PauseUntilDialog({
       <DialogContent
         opener={opener}
         data-testid="pause-until-dialog"
-        className="gap-3 p-4"
-      >
-        <DialogTitle>{formatMessage(pauseUntilTitleKey(kind))}</DialogTitle>
-        <DialogDescription className="break-keep">{formatMessage(pauseUntilDescriptionKey(kind))}</DialogDescription>
-
-        {running ? (
-          <p className="text-meta text-ink-muted" data-testid="pause-until-current">
-            {pauseUntilCurrentLabel(formatMessage, currentUntilMs, now)}
-          </p>
-        ) : null}
-
-        {offline && (
-          <InlineBanner
-            tone="neutral"
-            message={<BlockedReason frame="changeIt" />}
-            testId="pause-until-offline"
-          />
+        className={cn(
+          "gap-3 overflow-hidden p-4",
+          choice === "custom" && "max-w-pane-calendar"
         )}
-        {failure && <InlineBanner message={failure} testId="pause-until-error" />}
-
-        <div className="flex min-w-0 flex-col gap-1">
-          <label id={selectLabelId} htmlFor={selectId} className="text-meta text-ink-muted">
-            기한
-          </label>
-          <ListboxSelect
-            id={selectId}
-            aria-labelledby={selectLabelId}
-            value={choice}
-            disabled={busy}
-            data-testid="pause-until-select"
-            placeholder={SELECT_PLACEHOLDER}
-            options={options.map((option) => ({
-              value: option.id,
-              label: formatMessage(option.labelKey),
-              hint: option.id === "custom" ? undefined : pauseUntilHint(formatMessage, option.id, now),
-            }))}
-            onValueChange={(next) => {
-              setChoice(next);
-              setCustomError(null);
-            }}
-          />
+      >
+        <div className="flex shrink-0 flex-col gap-1">
+          <DialogTitle>{formatMessage(pauseUntilTitleKey(kind))}</DialogTitle>
+          <DialogDescription className="break-keep">
+            {formatMessage(pauseUntilDescriptionKey(kind))}
+          </DialogDescription>
         </div>
 
-        {choice === "custom" ? (
-          <div className="flex flex-wrap gap-2">
+        <form
+          className="flex min-h-0 flex-1 flex-col gap-3"
+          onSubmit={confirm}
+          noValidate
+        >
+          <div
+            className="scrollbar-visible flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto"
+            data-testid="pause-until-dialog-body"
+          >
+            {running ? (
+              <p className="text-meta text-ink-muted" data-testid="pause-until-current">
+                {pauseUntilCurrentLabel(formatMessage, currentUntilMs, now)}
+              </p>
+            ) : null}
+
+            {offline && (
+              <InlineBanner
+                tone="neutral"
+                message={<BlockedReason frame="changeIt" />}
+                testId="pause-until-offline"
+              />
+            )}
+            {failure && <InlineBanner message={failure} testId="pause-until-error" />}
+
             <div className="flex min-w-0 flex-col gap-1">
-              <label htmlFor={dateId} className="text-meta text-ink-muted">
-                날짜
+              <label id={selectLabelId} htmlFor={selectId} className="text-meta text-ink-muted">
+                기한
               </label>
-              <Input
-                id={dateId}
-                type="date"
-                value={date}
-                min={localDateInputValue(now)}
+              <ListboxSelect
+                id={selectId}
+                aria-labelledby={selectLabelId}
+                value={choice}
                 disabled={busy}
-                onChange={(event) => {
-                  setDate(event.target.value);
+                data-testid="pause-until-select"
+                placeholder={SELECT_PLACEHOLDER}
+                options={options.map((option) => ({
+                  value: option.id,
+                  label: formatMessage(option.labelKey),
+                  hint: option.id === "custom" ? undefined : pauseUntilHint(formatMessage, option.id, now),
+                }))}
+                onValueChange={(next) => {
+                  setChoice(next);
                   setCustomError(null);
                 }}
-                data-testid="pause-until-custom-date"
               />
             </div>
-            <div className="flex min-w-0 flex-col gap-1">
-              <label htmlFor={timeId} className="text-meta text-ink-muted">
-                시간
-              </label>
-              <Input
-                id={timeId}
-                type="time"
-                value={time}
-                disabled={busy}
-                onChange={(event) => {
-                  setTime(event.target.value);
-                  setCustomError(null);
+
+            {choice === "custom" ? (
+              <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-start">
+                <Calendar
+                  value={date}
+                  onValueChange={(nextDate) => {
+                    setDate(nextDate);
+                    setCustomError(null);
+                  }}
+                  minAtMs={minAtMs}
+                  nowMs={now}
+                  disabled={busy}
+                  invalid={dateInvalid}
+                  gridLabel={formatMessage("common.calendar.dateLabel")}
+                  prevMonthLabel={formatMessage("common.calendar.prevMonth")}
+                  nextMonthLabel={formatMessage("common.calendar.nextMonth")}
+                  testIdPrefix="pause-until-custom"
+                  panelTestId="pause-until-custom-date"
+                />
+                <TimePicker
+                  value={time}
+                  onValueChange={(nextTime) => {
+                    setTime(nextTime);
+                    setCustomError(null);
+                  }}
+                  day={parsedDay}
+                  minAtMs={minAtMs}
+                  nowMs={now}
+                  disabled={busy}
+                  invalid={timeInvalid}
+                  label={formatMessage("common.calendar.timeLabel")}
+                  listLabel={formatMessage("common.calendar.timeList")}
+                  inputId={timeId}
+                  inputTestId="pause-until-custom-time"
+                  listTestId="pause-until-custom-time-list"
+                  optionTestIdPrefix="pause-until-custom-time-option"
+                  className="min-w-0 flex-1"
+                />
+              </div>
+            ) : null}
+          </div>
+
+          <div
+            className={cn(
+              "flex shrink-0 flex-col gap-2",
+              choice === "custom" ? "border-t border-line pt-3" : "pt-1"
+            )}
+            data-testid="pause-until-dialog-footer"
+          >
+            {customError ? (
+              <p
+                className="text-meta text-danger"
+                role="alert"
+                data-testid="pause-until-custom-error"
+              >
+                {customError}
+              </p>
+            ) : null}
+            <div className="flex flex-wrap justify-end gap-2">
+              {/* 저장 중에는 닫는 모든 길을 같은 규칙으로 막는다(Esc·바깥 누름·취소). 취소만 열려 있으면
+                  사람이 「취소」를 눌렀는데 쓰기는 나가서 방해 금지·일시 중지가 켜지고, 늦게 온 실패는 닫힌 창
+                  대신 다음에 여는 창에 먼저 보인다(design-review H1). */}
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={pending}
+                data-testid="pause-until-cancel"
+                onClick={() => {
+                  if (pending) return;
+                  onOpenChange(false);
                 }}
-                data-testid="pause-until-custom-time"
-              />
+              >
+                {CANCEL_LABEL}
+              </Button>
+              <Button
+                type="submit"
+                disabled={busy || choice === ""}
+                data-testid="pause-until-confirm"
+              >
+                {pending ? SAVING_LABEL : formatMessage(pauseUntilConfirmLabelKey(kind))}
+              </Button>
             </div>
           </div>
-        ) : null}
-        {customError ? (
-          <p
-            className="text-meta text-danger"
-            role="alert"
-            data-testid="pause-until-custom-error"
-          >
-            {customError}
-          </p>
-        ) : null}
-
-        <div className="flex flex-wrap justify-end gap-2 pt-1">
-          {/* 저장 중에는 닫는 모든 길을 같은 규칙으로 막는다(Esc·바깥 누름·취소). 취소만 열려 있으면
-              사람이 「취소」를 눌렀는데 쓰기는 나가서 방해 금지·일시 중지가 켜지고, 늦게 온 실패는 닫힌 창
-              대신 다음에 여는 창에 먼저 보인다(design-review H1). */}
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={pending}
-            data-testid="pause-until-cancel"
-            onClick={() => {
-              if (pending) return;
-              onOpenChange(false);
-            }}
-          >
-            {CANCEL_LABEL}
-          </Button>
-          <Button
-            type="button"
-            disabled={busy || choice === ""}
-            data-testid="pause-until-confirm"
-            onClick={confirm}
-          >
-            {pending ? SAVING_LABEL : formatMessage(pauseUntilConfirmLabelKey(kind))}
-          </Button>
-        </div>
+        </form>
       </DialogContent>
     </Dialog>
   );

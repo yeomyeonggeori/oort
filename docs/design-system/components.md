@@ -1,16 +1,16 @@
 # 부품 장부 — 어느 일에 어느 공용 부품을 쓰는가
 
-> 2026-11-20 기준. 정본 규칙은 [README](README.md)(오르트 구름)이고, 폰 시트 가족의 규격은 [phone-sheets.md](phone-sheets.md)다. 이 문서는 새 규칙이나 값을 정하지 않는다 — 예외는 「단추」 · 「폰 단추」 · 「알림 알약」 · 「밑줄 탭」 네 절로, 웹 · 폰 단추의 종류 · 크기 · 상태 규격과 웹 알림 알약 · 밑줄 탭의 규격은 그 절이 정본이다(#6074 · #6075 · #6083 · #6488). **어느 부품이 있고, 그 규격이 어느 문서 어느 절에 있는지(또는 없는지)** 를 한 장에서 보게 할 뿐이다. 부품의 규격을 새로 쓰는 일은 부품마다 따로 칸에서 한다.
+> 2026-11-20 기준. 정본 규칙은 [README](README.md)(오르트 구름)이고, 폰 시트 가족의 규격은 [phone-sheets.md](phone-sheets.md)다. 이 문서는 새 규칙이나 값을 정하지 않는다 — 예외는 「단추」 · 「폰 단추」 · 「알림 알약」 · 「밑줄 탭」 · 「달력과 시각 고르기」 · 「고르개」 여섯 절로, 웹 · 폰 단추와 웹 알림 알약 · 밑줄 탭 · 달력과 시각 고르기 · 고르개의 규격은 그 절이 정본이다(#6074 · #6075 · #6083 · #6488 · #6492 · #6590). **어느 부품이 있고, 그 규격이 어느 문서 어느 절에 있는지(또는 없는지)** 를 한 장에서 보게 할 뿐이다. 부품의 규격을 새로 쓰는 일은 부품마다 따로 칸에서 한다.
 
 ## 규격 없음의 수
 
-16가지 일 × 웹 · 폰 = 32칸을 센 값이다.
+17가지 일 × 웹 · 폰 = 34칸을 센 값이다.
 
 | 판정 | 칸 수 | 뜻 |
 |---|---|---|
-| **없음** | **2** | 그 일의 규격 절이 문서 어디에도 없다 — 웹 「고르개」 · 폰 「칩 · 배지」 |
+| **없음** | **1** | 그 일의 규격 절이 문서 어디에도 없다 — 폰 「칩 · 배지」 |
 | 부분 | 13 | 절은 있으나 치수 · 상태 표 없이 일부만 다룬다(규칙 한 문단, 한 화면의 사례, 표면 단위 규칙 등) |
-| 있음 | 14 | 부품의 구성 · 치수 · 상태가 한 절에 있다 |
+| 있음 | 15 | 부품의 구성 · 치수 · 상태가 한 절에 있다 |
 | 해당 없음 | 5 | 그 표면에는 그 부품이 필요 없다 |
 
 규격 절이 생기거나 사라지면 이 표와 아래 표의 해당 칸을 같은 PR에서 고친다.
@@ -23,7 +23,7 @@
 |---|---|---|---|---|---|---|
 | 단추 | `Button` (`ui/button.tsx`) — 종류 4(+ 옛 이름 `outline`) · 크기 4 · 상태 6 | `PrimaryButton` · `OutlineButton` · `QuietButton` · `DangerButton` (`atoms.tsx`) — 종류 4 · 크기 2. 화면이 따로 만든 단추 6종은 공용이 아니다(아래 「폰 단추」 절) | 있음 — 이 문서 「단추」 절(종류 · 크기 · 상태 · 언제 무엇) | 있음 — 이 문서 「폰 단추」 절 | 웹 `Gallery.tsx`의 종류 × 상태 24칸 · 크기 줄 · 원형 아이콘 단추 / 폰 `measure/buttons.tsx`(`BUTTONS` · `LIGHT-BUTTONS`) | 웹 `buttonSpec.test.tsx` · `designSystem.test.ts` · `controlBorders.test.ts` · `pressLedger.test.ts` · `focusRing.test.ts` / 폰 `buttonFamily.test.tsx`(규격 표) · `primaryButton.test.tsx`(주 = 잉크) · `designSystem.test.ts`(스윕) · `designSystemResidue.test.ts`(손 `Pressable` 천장) |
 | 입력 | `Input` (`ui/input.tsx`). 여러 줄 입력 · 체크박스 · 라디오는 부품 없음 | `InputPill` (`sheetParts.tsx`). `Field` · `TextArea` · `FieldLabel`은 `shell/sheetForm.tsx`에 임시 | 부분 — README §2.2(106 · 109행) · §2.4(입력 그릇 반경) | 부분 — phone-sheets §4 · §7(임시 표) | 웹 Gallery의 Input · Select 행(rest · focus · disabled) / 폰 `measure/sheetKit.tsx`의 `status` 장면 | 웹 `controlBorders.test.ts` · `fieldTextFloor.browser.test.ts` / 폰 `sheetForm.test.tsx` · `sheetKit.test.tsx`(입력 알약 외곽선) |
-| 고르개 | `Select` · `ListboxSelect` · `SegmentedControl` · `Switch` · `Slider` (`ui/`), `FilterTabs` (`features/common`) | 전용 부품 없음. 라디오 행 `ChoiceRow` · 켜짐 줄은 `ListRow`의 `role="switch"` | 없음 — — | 부분 — phone-sheets §4(`ChoiceRow` · 행의 역할) | 웹 Gallery(Select · ListboxSelect · SegmentedControl · Switch · Slider. `FilterTabs`는 없음) / 폰 `measure/sheetKit.tsx` | 웹 `ListboxSelect.test.tsx` · `segmentedControl.test.tsx` · `switch.test.tsx` · `slider.test.tsx` / 폰 `sheetParts.test.tsx` |
+| 고르개 | `Select` · `ListboxSelect` · `SegmentedControl` · `Switch` · `Slider` (`ui/`), `FilterTabs` (`features/common`) | 전용 부품 없음. 라디오 행 `ChoiceRow` · 켜짐 줄은 `ListRow`의 `role="switch"` | 있음 — 이 문서 「고르개」 절(시안 10 H3 · 10b H11) | 부분 — phone-sheets §4(`ChoiceRow` · 행의 역할) | 웹 Gallery(Select · ListboxSelect · `ListboxSelectGallery`(묶음 머리 · 줄 안 · 읽기 전용) · SegmentedControl · Switch · Slider. `FilterTabs`는 없음) / 폰 `measure/sheetKit.tsx` | 웹 `ListboxSelect.test.tsx` · `listbox-select.browser.test.ts` · `segmentedControl.test.tsx` · `switch.test.tsx` · `slider.test.tsx` / 폰 `sheetParts.test.tsx` |
 | 대화 상자 · 시트 | `Dialog` (`ui/dialog.tsx`) · `ConfirmDialog` · `ConfirmStage` (`ui/confirm-dialog.tsx`) | `PageSheet` · `SheetScroll` · `ConfirmStep` (`PageSheet.tsx` · `sheetParts.tsx`) | 부분 — README §2.14 ⑤(확인 창) · §3.4(겹침 층). `Dialog` 크기·여백 규격은 없음 | 있음 — phone-sheets §1 ~ §3 · §6 | 웹 Gallery의 「떠 있는 표면」 · 확인 창 견본 / 폰 `measure/sheetKit.tsx` | 웹 `dialog.test.ts` · `dialogEntryDismiss.test.tsx` · `ConfirmDialog.test.tsx` · `escapeLayer.test.ts` · `overlayLayers.test.ts` / 폰 `sheetKit.test.tsx` · `sheetDrag.test.tsx` · `sheetInventory.test.ts` |
 | 메뉴 | `DropdownMenu` · `ContextMenu` (하위 메뉴 포함) | 해당 없음 — 메뉴는 `PageSheet` 안 `ListRow`로 선다 | 있음 — README §6 「행 액션 표면」 · 「메뉴」 · 「프로필 메뉴」(#6082: 판 폭 240 `w-menu-wide` · 머리 카드 · 잠기지 않는 「상태 ›」) | 해당 없음 — phone-sheets §1(시트로 대신) | 웹 Gallery의 `ContextMenuSpecimen` · 떠 있는 표면 / 폰 `measure/sheetKit.tsx` | 웹 `submenu.test.tsx` · `context-menu.gesture.test.ts` · `ProfileCard.test.tsx` / 폰 `conversationMenuSheet.test.tsx` |
 | 툴팁 · 팝오버 | `Tooltip` · `Popover` (`ui/`) | 해당 없음 — 손가락에는 올려 두기가 없다 | 부분 — README §2.9(대화 머리 단추의 툴팁) · §2.18(떠 있는 것 표 · 툴팁 자판 칩) · §3.4(층) | 해당 없음 | 웹 Gallery(Tooltip · 떠 있는 것 자판 칩 · PopoverContent) | 웹 `tooltip.test.ts` · `tooltipDelay.test.ts` · `tooltipFit.test.ts` · `popover.test.ts` · `floatingSurface.test.tsx` · `iconButtonTitle.test.ts` |
@@ -178,7 +178,7 @@
 | 초점 | 키보드 초점에서만(`:focus-visible`) 2px 안쪽 고리(밝게 · 어둡게 3:1 이상) | `focus-visible:focus-ring` |
 | 챙길 것 점 | 지름 6 × 6(`--spacing-tab-dot`), 신호색 원(`bg-signal`). 눈에만 보이지 않게 `sr-only` 낭독 이름을 함께 둔다(점을 끄면 이름에서도 빠짐) | `attention` · `attentionLabel` |
 | 줄 끝 칸 | 구분선(`w-px bg-line`) 뒤에 `lucide-react` 아이콘(`size-4`)과 함께 서는 탭 하나(개인 전용 영역을 자리로 구분) | `trailing` |
-| 좁은 폭 | 탭이 한 줄에 다 들어가지 않으면 줄바꿈하지 않고 탭 줄(`underline-tab-strip`, `data-scroll-x`)만 가로로 민다. 넘침 신호는 넘치는 쪽 가장자리의 **흐림 띠 + 꾸밈용 갈매기**(`ChevronLeft`/`ChevronRight`, 16px, `text-ink-muted`, `aria-hidden`, `pointer-events-none`, 넘칠 때만 표시)다. 흐림 폭 토큰 `--strip-fade`는 탭 줄 `48px`(`--spacing-8 + --spacing-4`) · 첨부 줄(`tray-strip`) `16px`(`--spacing-4`) 두 값을 쓴다. 고른 탭(처음 그릴 때·선택 변경)과 키보드 초점 탭(`:focus-visible`)은 흐림·갈매기 밖까지 통째로 보이게 즉시 밀고(마우스·터치 클릭은 선택이 끝난 뒤 고른 탭 효과에 맡김), 넘친 상태에서는 세로 휠로 가로 이동한다(넘치지 않거나 끝에서는 페이지 스크롤 그대로) | `flex-nowrap underline-tab-strip` · `data-scroll-x` · `data-fade` · `data-underline-tab-overflow` · `useStripWheel` |
+| 좁은 폭 | 탭이 한 줄에 다 들어가지 않으면 줄바꿈하지 않고 탭 줄(`underline-tab-strip`, `data-scroll-x`)만 가로로 민다. 넘침 신호는 넘치는 쪽 가장자리의 **흐림 띠 + 꾸밈 갈매기**(`ChevronLeft`/`ChevronRight`, 16px `w-4`, `text-ink-muted`, `aria-hidden`, 넘칠 때만 표시)다. 갈매기 16px 구획(`--strip-chevron: --spacing-4`)은 마스크를 완전 투명하게 비워 뒤로 잘린 글자 조각이 비치지 않게 하고, 갈매기 자체는 `pointer-events-auto` · `cursor-default`로 탭의 눌림 영역 밖에 두어 눌러도 밑의 탭으로 이동하지 않는다. 흐림 폭 토큰 `--strip-fade`는 탭 줄 `24px`(`--spacing-6`, 16px 투명 구획 + 8px 흐림 — 좁은 폭 처음 자리의 「챙길 것」 점을 옅게 만들지 않음) · 첨부 줄(`tray-strip`) `16px`(`--spacing-4`) 두 값을 쓴다. 고른 탭(처음 그릴 때 · 선택 변경 · 흐림 밑에 들어간 이미 고른 탭을 다시 누를 때)과 키보드 초점 탭(`:focus-visible`)은 흐림 · 갈매기 밖까지 통째로 보이게 즉시 밀고(마우스 · 터치 누름 시점에는 밀지 않아 첫 클릭이 유지됨), 넘친 상태에서는 세로 휠로 가로 이동한다(넘치지 않거나 끝에서는 페이지 스크롤 그대로) | `flex-nowrap underline-tab-strip` · `data-scroll-x` · `data-fade` · `data-underline-tab-overflow` · `useStripWheel` |
 
 ### 접근성
 
@@ -206,6 +206,38 @@
 
 - **키보드**: 격자(`role="grid"`)는 로빙 탭인덱스로 고른 날 1칸만 `tabIndex=0`이다. `← → ↑ ↓` · `PageUp` / `PageDown` · `Home` / `End`로 이동하고, `Tab`으로 시각 칸(`TimePicker`) → 「취소」 → 「예약하기」로 넘어간다. 30분 목록 틀(`role="listbox"`)과 항목 모두 `tabIndex=-1`(시각 칸의 `↑`/`↓` 또는 포인터 선택)이라 실제 브라우저(Chromium · WebKit)에서도 목록이 탭 정지점이 되지 않는다.
 - **좁은 창 · 낮은 창**: 폭 720에서 가로 넘침 0, 높이 600에서는 대화 상자 안 본문만 스크롤되고(열릴 때 본문 `scrollTop=0`, 30분 목록 안에서만 고른 줄을 가운데쯤으로 굴림) 발치 단추가 가려지지 않는다.
+
+## 고르개 — 웹 규격 ([#6590](https://github.com/yeomyeonggeori/oort/issues/6590))
+
+> 시안 10 H3(확정 답 A-1207-04) · 시안 10b H11(선택 표식, 확정 답 A-1201-44). 부품은 `clients/web/src/design/ui/listbox-select.tsx`의 `ListboxSelect` 하나다(데스크탑은 같은 번들). 브라우저 기본 `<select>`(`ui/select.tsx`)와 메뉴(`DropdownMenu` · `ContextMenu`)는 이 절의 범위 밖이다.
+
+### 치수와 모양
+
+| 항목 | 값 | 부품에서 |
+|---|---|---|
+| 기본 단추(`field`) | 높이 36(`h-field`, 600 미만 `tap-target` 44) · 모서리 14(`rounded-lg`) · 테두리 1px `--line-strong` · 좌우 안쪽 여백 **12 · 12**(`px-3`) · 글자 14(`text-label`) · 틈 8(`gap-2`) | `variant="field"`(기본) · `px-3` |
+| 줄 안 단추(`inline`) | 높이 32(`h-control`, 600 미만 `tap-target` 44) · 모서리 10(`rounded-md`) · 테두리 0 · 좌우 안쪽 8(`px-2`) · 글자 14 굵게(`font-semibold`) · 틈 4(`gap-1`) | `variant="inline"` |
+| 화살표(`ChevronDown`) | 16 × 16(`size-4`) · `--ink-muted` · **열려도 회전 0**(`transform: none`, 아래 그대로) | `data-listbox-chevron` |
+| 열린 목록 판 | 면 `--surface-raised` · 테두리 1px `--line` · 그림자 `shadow-lg` · 모서리 14(`rounded-lg`) · 안쪽 4(`p-1`) · 열림 240ms / 닫힘 180ms(`POPOVER_MOTION`, README §2.18 D9 그대로) | `PopoverContent` |
+| 목록 폭 | **바닥 240(`--spacing-select-list-min`) · 천장 360(`--spacing-select-list-max`)**. 단추 폭과 항목 내용에 맞춰 자라고, 좁은 창에서는 가용 폭(`--radix-popover-content-available-width`) 안에서 멈춘다 | `w-max listbox-panel-width` |
+| 선택지 줄 | 최소 높이 32(`min-h-control`, 600 미만 `tap-target` 44) · 안쪽 `px-2 py-1` · 모서리 10(`rounded-md`) · 올림/활성 `--surface-hover` · 눌림 `--surface-pressed` · 긴 영문 id 칸 안 줄바꿈(`[overflow-wrap:anywhere]`) | `role="option"` |
+| 선택 표식 | 고른 줄 오른쪽 끝 `Check` 16 × 16(`size-4 shrink-0`, `aria-hidden="true"`, 시안 10b H11) | `aria-selected="true"` |
+| 묶음 머리 | 연속한 같은 `option.group`을 `role="group"` + `aria-labelledby`로 묶고 머리를 한 번만 세운다. 글자 12 중간(`text-meta font-medium text-ink-muted`) · 안쪽 `px-2 py-1` · 묶음 사이 1px `bg-line` 구분선. 닫힌 단추에서는 `hint`가 없을 때 `라벨 · 묶음`으로 함께 읽힌다 | `option.group` · `data-listbox-group-header` |
+| 읽기 전용 상태 | **테두리 0 · 화살표 0 · 단추 0 · 밑줄 단추 0**. 현재 값(또는 안내 문구)만 줄 높이에 맞춰 보여 준다. 클릭 · 키보드로 열리지 않는다 | `readOnly` · `data-readonly="true"` |
+| 잠김 상태 | `disabled` · `aria-disabled`: 흐림 50%, 클릭 · 키보드로 열리지 않음. 열린 채 잠기면 즉시 닫힘 | `disabled` · `aria-disabled` |
+
+### 키보드 계약
+
+- 단추(`role="combobox"`, `aria-haspopup="listbox"`): `↓` · `↑` · `Enter` · `Space`로 열고, 열리면 초점은 `role="listbox"`로 이동하며 활성 항목은 `aria-activedescendant`로 말한다.
+- 목록(`role="listbox"`): `↑` · `↓`(끝에서 멈춤), `Home` · `End`, 글자 키(500ms 접두사 타이프어헤드 · 같은 글자 반복 순환), `Enter` · `Space` 선택, `Esc` 닫기, `Tab` 닫고 흐름 잇기. 닫히면 초점은 단추로 돌아온다.
+- **묶음 머리와 비활성 항목 건너뛰기**: 묶음 머리는 `role="option"`이 아니며 고를 수 없다. `↑` · `↓` · `Home` · `End` · 글자 키 · 클릭 모두 묶음 머리와 비활성(`disabled`) 항목을 건너뛴다.
+
+### 첫 적용 자리(모델 고르개) · 견본 · 시험
+
+- 모델 고르개(`features/settings/CohostedModelSection.tsx`): 공급자(`Anthropic` · `OpenAI Codex` 등)를 `option.group`으로 묶어 목록에서 공급자 이름 반복을 없애고, 모델 이름표(`modelPickerLabel`)를 한 꼴로 정리한다. 「전체 보기 / 추천만 보기」 단추에 밑줄을 두지 않는다(밑줄 단추 0).
+- 기본 AI 표(`features/settings/AiDefaultsTable.tsx`): 고를 수 없는 칸(`ReadOnlyBox`)을 공용 `<ListboxSelect readOnly />`로 그려 점선 테두리를 걷는다(테두리 0).
+- 견본: 웹 `#/design` 갤러리의 `ListboxSelect`(상태 행)와 `ListboxSelectGallery`(공급자 묶음 · 줄 안 · 읽기 전용 값 · 읽기 전용 안내).
+- 시험: `ListboxSelect.test.tsx`(오른쪽 안쪽 12 · 회전 0 · 폭 240~360 · 묶음 머리 건너뛰기/변조 감시 · 읽기 전용 테두리 0/밑줄 0 · 장부/7개 언어 대조), `listbox-select.browser.test.ts`(실제 브라우저 계산값 · 키보드 계약), `CohostedModelSection.test.tsx`, `AiDefaultsTable.test.tsx`, `gallery.test.tsx`, `designSystem.test.ts`, `controlBorders.test.ts`.
 
 ## 웹 공용 부품 22개
 

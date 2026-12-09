@@ -445,7 +445,7 @@ describe('the Xcode Cloud lane stays reachable (#1115, docs/cicd/10 §8)', () =>
   });
 });
 
-describe('Android is on hold, not half-started (성재 결정 6)', () => {
+describe('Android is on hold, not half-started (owner 결정 6)', () => {
   it('has no android directory', () => {
     expect(existsSync(join(APP_ROOT, 'android'))).toBe(false);
   });

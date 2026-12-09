@@ -523,10 +523,11 @@ describe('other workspace login field (ADR-0227 D9 #6493)', () => {
     fireEvent.changeText(screen.getByTestId('password-input'), 'pw');
   }
 
-  it('starts collapsed with a >=44pt tap target and expands with unclipped AX-safe label and hint', () => {
+  it('starts collapsed with a >=44pt tap target and expands with unclipped AX-safe label without optional marker and single-sentence default hint (#6515)', () => {
     renderSignInForm();
     const toggle = screen.getByTestId('workspace-toggle');
     expect(toggle.props.accessibilityState).toEqual({expanded: false});
+    expect(toggle).toHaveTextContent('다른 워크스페이스로 로그인');
     expect(screen.queryByTestId('workspace-input')).toBeNull();
 
     const toggleStyle = StyleSheet.flatten(
@@ -541,18 +542,51 @@ describe('other workspace login field (ADR-0227 D9 #6493)', () => {
     expect(screen.getByTestId('workspace-toggle').props.accessibilityState).toEqual({
       expanded: true,
     });
-    expect(screen.getByTestId('workspace-input')).toBeTruthy();
+    const input = screen.getByTestId('workspace-input');
+    expect(input).toBeTruthy();
+    expect(input.props.placeholder).toBe('예: my-team 또는 워크스페이스 ID');
 
     const label = screen.getByTestId('workspace-label');
     const hint = screen.getByTestId('workspace-hint');
-    expect(label).toHaveTextContent('워크스페이스 이름 또는 ID');
-    expect(hint).toHaveTextContent(/워크스페이스 이름 또는 ID/);
+    expect(label).toHaveTextContent('워크스페이스');
+    expect(label).not.toHaveTextContent('(선택)');
+    expect(hint).toHaveTextContent('비워 두면 이 서버의 기본 워크스페이스로 들어가요.');
+    expect(hint).not.toHaveTextContent('만들 때 정한 영문 이름이에요.');
     for (const textNode of [label, hint]) {
       expect(textNode.props.numberOfLines).toBeUndefined();
       expect(textNode.props.ellipsizeMode).toBeUndefined();
       expect(textNode.props.maxFontSizeMultiplier).toBeUndefined();
       expect(textNode.props.lineBreakStrategyIOS).toBe('hangul-word');
     }
+  });
+
+  it('uses an ASCII keyboard with autoCapitalize and autoCorrect disabled on the workspace input (#6515)', () => {
+    renderSignInForm();
+    fireEvent.press(screen.getByTestId('workspace-toggle'));
+    const input = screen.getByTestId('workspace-input');
+    expect(input.props.keyboardType).toBe('ascii-capable');
+    expect(input.props.autoCapitalize).toBe('none');
+    expect(input.props.autoCorrect).toBe(false);
+  });
+
+  it('clears the workspace value when collapsed so collapsed sign-in omits the workspace key and re-expanding is blank (#6515)', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, LOGIN_BODY));
+    renderSignInForm();
+    fillSignInCredentials();
+    fireEvent.press(screen.getByTestId('workspace-toggle'));
+    fireEvent.changeText(screen.getByTestId('workspace-input'), 'my-team');
+    fireEvent.press(screen.getByTestId('workspace-toggle'));
+    expect(screen.queryByTestId('workspace-input')).toBeNull();
+
+    fireEvent.press(screen.getByTestId('submit-button'));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body).toEqual({email: 'jihu@example.com', password: 'pw'});
+    expect('workspace' in body).toBe(false);
+
+    fireEvent.press(screen.getByTestId('workspace-toggle'));
+    expect(screen.getByTestId('workspace-input').props.value).toBe('');
+    await keychainSettled();
   });
 
   it('keeps blank workspace requests identical and sends typed workspace names verbatim', async () => {

@@ -28,5 +28,21 @@
   "common.calendar.galleryNote": "应用绘制的日历网格和30分钟时间列表。超出范围的日期和时间会变淡且不可选择。",
   "common.calendar.galleryNormal": "默认",
   "common.calendar.galleryError": "错误边框",
-  "common.calendar.galleryDisabled": "已禁用"
+  "common.calendar.galleryDisabled": "已禁用",
+  "common.listboxGallery.heading": "选择器规范（分组标题 · 行内 · 只读）",
+  "common.listboxGallery.note": "右侧内边距 12px、展开时箭头不旋转、列表宽度 240 至 360、不可选分组标题以及无边框只读状态。",
+  "common.listboxGallery.groupedLabel": "按提供商分组",
+  "common.listboxGallery.inlineLabel": "行内选择器",
+  "common.listboxGallery.readOnlyLabel": "只读值",
+  "common.listboxGallery.readOnlyMutedLabel": "只读提示",
+  "common.listboxGallery.placeholder": "请选择",
+  "common.listboxGallery.readOnlyMutedText": "仅运维人员可更改",
+  "common.listboxGallery.inlineOptionOne": "成员",
+  "common.listboxGallery.inlineOptionTwo": "管理员",
+  "common.listboxGallery.groupOne": "Anthropic",
+  "common.listboxGallery.groupTwo": "OpenAI Codex",
+  "common.listboxGallery.modelOne": "Claude Sonnet 5.5",
+  "common.listboxGallery.modelTwo": "Claude Opus 5",
+  "common.listboxGallery.modelThree": "GPT-5.5",
+  "common.listboxGallery.modelFour": "GPT-5.4 Codex"
 }

@@ -129,7 +129,7 @@ export function useAuthGate(): AuthGateState {
       return;
     }
     let cancelled = false;
-    // ## Why the ROTATION and not `restoreSession()` (성재, iPhone 17: 서버에 못
+    // ## Why the ROTATION and not `restoreSession()` (owner, iPhone 17: 서버에 못
     // 닿는 시작이 로그인 화면을 띄운다)
     //
     // `restoreSession()` answers `LoginResponse | null`, and **null is three

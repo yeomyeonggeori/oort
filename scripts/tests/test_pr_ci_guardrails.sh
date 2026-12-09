@@ -162,6 +162,65 @@ policy_job_compliant() {
   return 0
 }
 
+node_web_theme_bundle_step_compliant() {
+  local node_web="$1"
+  awk '
+    function flush_step() {
+      if (!in_step) return
+      if (has_gate || has_build) {
+        if (has_gate) gate_steps++
+        if (has_build) build_steps++
+        if (!has_if || !has_cwd || !has_build || !has_gate || build_line == 0 || gate_line == 0 || build_line >= gate_line) {
+          bad = 1
+        }
+      }
+      has_if = 0; has_cwd = 0; has_build = 0; has_gate = 0
+      build_line = 0; gate_line = 0; in_run = 0
+    }
+    /^      - / {
+      flush_step()
+      in_step = 1
+    }
+    !in_step { next }
+    {
+      if ($0 == "        if: needs.changes.outputs.theme_bundle == '\''true'\''") {
+        has_if = 1; in_run = 0; next
+      }
+      if ($0 == "        working-directory: clients/web") {
+        has_cwd = 1; in_run = 0; next
+      }
+      if ($0 ~ /^        run: \|[[:space:]]*$/) {
+        in_run = 1; next
+      }
+      if (in_run && $0 ~ /^        [^[:space:]]/) {
+        in_run = 0
+      }
+      if (in_run) {
+        if ($0 == "          ./node_modules/.bin/vite build") {
+          has_build = 1
+          if (build_line == 0) build_line = NR
+        } else if ($0 == "          node gates/gate-theme-bundle.mjs") {
+          has_gate = 1
+          if (gate_line == 0) gate_line = NR
+        }
+      } else if ($0 ~ /^        run:/) {
+        if (index($0, "vite build") > 0) {
+          has_build = 1
+          if (build_line == 0) build_line = NR
+        }
+        if (index($0, "gate-theme-bundle.mjs") > 0) {
+          has_gate = 1
+          if (gate_line == 0) gate_line = NR
+        }
+      }
+    }
+    END {
+      flush_step()
+      exit (gate_steps == 1 && build_steps == 1 && !bad) ? 0 : 1
+    }
+  ' <<<"$node_web"
+}
+
 node_jobs_compliant() {
   local node_core="$1" node_web="$2" node_mobile="$3" node_job
   for node_job in "$node_core" "$node_web" "$node_mobile"; do
@@ -192,6 +251,7 @@ node_jobs_compliant() {
   grep -Fxq '        run: npm run test --workspace @momo/core' <<<"$node_core" || return 1
   grep -Fxq '        run: npm --prefix clients/web run typecheck' <<<"$node_web" || return 1
   grep -Fxq '        run: npm --prefix clients/web run test' <<<"$node_web" || return 1
+  node_web_theme_bundle_step_compliant "$node_web" || return 1
   grep -Fxq '        run: npm --prefix clients/mobile run typecheck' <<<"$node_mobile" || return 1
   grep -Fxq '        run: npm --prefix clients/mobile run test' <<<"$node_mobile" || return 1
   return 0
@@ -299,6 +359,7 @@ workflow_compliant() {
   grep -Fq 'incomplete or duplicate changed-files response:' <<<"$changes" || return 1
   grep -Fq '(.filename, (.previous_filename // empty))' <<<"$changes" || return 1
   grep -Fq 'scripts/check_npm_licenses\.mjs$' <<<"$changes" || return 1
+  grep -Fxq '      theme_bundle: ${{ steps.filter.outputs.theme_bundle }}' <<<"$changes" || return 1
   # #4696: topology + repo-state check stay in `alignment` (always on); the six
   # gate-script regression fixtures run in the path-selected `policy` job.
   alignment_job_compliant "$alignment" || return 1
@@ -330,6 +391,9 @@ for required in \
   '      GITLEAKS_RESULT: ${{ needs.gitleaks.result }}' \
   'scripts/check_npm_licenses\.mjs$' \
   'run: npm --prefix clients/web run test' \
+  '      theme_bundle: ${{ steps.filter.outputs.theme_bundle }}' \
+  '          ./node_modules/.bin/vite build' \
+  '          node gates/gate-theme-bundle.mjs' \
   'run: npm --prefix clients/mobile run test' \
   'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' \
   'actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444' \
@@ -575,6 +639,11 @@ mutate_in_job node-core-no-test node_core '        run: npm run test --workspace
 mutate_in_job node-web-no-typecheck node_web '        run: npm --prefix clients/web run typecheck'
 mutate_in_job node-web-no-test node_web '        run: npm --prefix clients/web run test'
 mutate_in_job node-web-no-root-install node_web '        run: npm ci'
+mutate_in_job changes-no-theme-bundle-output changes '      theme_bundle: ${{ steps.filter.outputs.theme_bundle }}'
+mutate_in_job node-web-no-theme-bundle-if node_web "        if: needs.changes.outputs.theme_bundle == 'true'"
+mutate_in_job node-web-no-theme-bundle-cwd node_web '        working-directory: clients/web'
+mutate_in_job node-web-no-theme-bundle-build node_web '          ./node_modules/.bin/vite build'
+mutate_in_job node-web-no-theme-bundle-gate node_web '          node gates/gate-theme-bundle.mjs'
 mutate_in_job node-mobile-no-typecheck node_mobile '        run: npm --prefix clients/mobile run typecheck'
 mutate_in_job node-mobile-no-test node_mobile '        run: npm --prefix clients/mobile run test'
 mutate_in_job node-mobile-no-root-install node_mobile '        run: npm ci'
@@ -702,8 +771,9 @@ assert_filter_fixture() {
   local expected_rust="$4"
   local expected_node="$5"
   local expected_policy="${6:-}"
+  local expected_theme_bundle="${7:-}"
   local fixture_dir="$TMP_DIR/fixture-$name"
-  local key actual expected
+  local key actual expected node_actual theme_actual
 
   mkdir -p "$fixture_dir/runner"
   printf '%s\n' "$metadata_json" > "$fixture_dir/metadata.json"
@@ -725,6 +795,7 @@ assert_filter_fixture() {
     fail "$name classifier fixture exited non-zero"
   fi
 
+  node_actual="$(awk -F= '$1 == "node" { value = $2 } END { print value }' "$fixture_dir/output")"
   for key in rust node; do
     actual="$(awk -F= -v key="$key" '$1 == key { value = $2 } END { print value }' "$fixture_dir/output")"
     case "$key" in
@@ -749,6 +820,20 @@ assert_filter_fixture() {
   fi
   if [ -n "$expected_policy" ] && [ "$actual" != "$expected_policy" ]; then
     fail "$name expected policy=$expected_policy, got $actual"
+  fi
+  # #6529: theme_bundle must always be emitted and stay a subset of node (the check
+  # runs as a conditional step inside node_web, so theme_bundle=true with node=false
+  # would silently skip the check).
+  theme_actual="$(awk -F= '$1 == "theme_bundle" { value = $2 } END { print value }' "$fixture_dir/output")"
+  case "$theme_actual" in
+    true|false) ;;
+    *) fail "$name classifier emitted no theme_bundle lane (got ${theme_actual:-<empty>})" ;;
+  esac
+  if [ "$theme_actual" = true ] && [ "$node_actual" != true ]; then
+    fail "$name selected theme_bundle=true without node=true (node_web would be skipped)"
+  fi
+  if [ -n "$expected_theme_bundle" ] && [ "$theme_actual" != "$expected_theme_bundle" ]; then
+    fail "$name expected theme_bundle=$expected_theme_bundle, got $theme_actual"
   fi
   if grep -Eq '^(contract)=' "$fixture_dir/output"; then
     fail "$name classifier still emitted a contract lane"
@@ -991,6 +1076,367 @@ mutant="$(mutated_classifier policy-lane-unknown-state '/^              echo "po
   || fail "policy-lane-unknown-state"
 expect_filter_red "$mutant" mutant-unknown '{"changed_files":2}' '[[{"filename":"docs/only-one.md","status":"modified"}]]' true true true
 
+# --- #6529 (#6501 follow-up): theme_bundle conditional step in node_web ---
+# Positive controls: core theme engine, web theme runtime/appearance/theme-file-card,
+# gate script, Vite/package config, and pr-ci.yml itself all turn theme_bundle on
+# (and are inside node=true). Negative controls: unrelated web/core/mobile/docs/rust
+# changes stay false so ordinary PRs pay 0 extra seconds.
+assert_theme_bundle_lane() { # <changed path> <node> <theme_bundle>
+  assert_filter_fixture "theme-bundle-$(printf '%s' "$1" | tr -c 'A-Za-z0-9\n' '_')" \
+    '{"changed_files":1}' \
+    "$(one_file_pr "$1")" \
+    any "$2" '' "$3"
+}
+for theme_path in \
+  packages/momo-core/src/design/derive.ts \
+  packages/momo-core/src/design/userThemeDerive.ts \
+  packages/momo-core/src/design/themeCatalog.generated.ts \
+  packages/momo-core/src/design/themeFileVerdict.ts \
+  clients/web/src/design/themes/applyDerived.ts \
+  clients/web/src/design/themes/derivedApplier.ts \
+  clients/web/src/design/theme.ts \
+  clients/web/src/design/themeCache.ts \
+  clients/web/src/design/userThemes.ts \
+  clients/web/src/design/userThemesWrite.ts \
+  clients/web/src/main.tsx \
+  clients/web/src/features/settings/AppearanceSection.tsx \
+  clients/web/src/features/settings/appearance/ThemeGallery.tsx \
+  clients/web/src/features/settings/appearance/ThisSettingBody.tsx \
+  clients/web/src/features/settings/shell/ThemePreviewCard.tsx \
+  clients/web/src/features/timeline/ThemeFileCard.tsx \
+  clients/web/src/features/timeline/ThemeFileCardBody.tsx \
+  clients/web/gates/gate-theme-bundle.mjs \
+  clients/web/vite.config.ts \
+  clients/web/package.json \
+  clients/web/package-lock.json \
+  .github/workflows/pr-ci.yml; do
+  assert_theme_bundle_lane "$theme_path" true true
+done
+for non_theme_path in \
+  clients/web/src/App.tsx \
+  clients/web/src/features/chat/ChatShell.tsx \
+  clients/web/src/features/settings/SettingsPage.tsx \
+  clients/web/gates/gate-shell-layout.mjs \
+  packages/momo-core/src/lib/api.ts \
+  clients/mobile/src/App.tsx; do
+  assert_theme_bundle_lane "$non_theme_path" true false
+done
+assert_theme_bundle_lane docs/README.md false false
+assert_theme_bundle_lane server-rust/crates/momo-wire/src/lib.rs false false
+# Rename out of a theme path still triggers theme_bundle=true.
+assert_filter_fixture theme-bundle-rename-source \
+  '{"changed_files":1}' \
+  '[[{"filename":"docs/moved.md","previous_filename":"clients/web/src/features/settings/appearance/ThemeTile.tsx","status":"renamed"}]]' \
+  false true false true
+# Uncertain/fallback paths must turn theme_bundle=true (fail-open to running the check).
+assert_filter_fixture theme-bundle-incomplete-pages \
+  '{"changed_files":2}' \
+  '[[{"filename":"docs/only-one.md","status":"modified"}]]' \
+  true true true true
+
+mutant="$(mutated_classifier theme-bundle-lost-core-design 's#packages/momo-core/src/design/|##')" \
+  || fail "theme-bundle-lost-core-design"
+expect_filter_red "$mutant" mutant-theme-core '{"changed_files":1}' "$(one_file_pr packages/momo-core/src/design/derive.ts)" any true '' true
+mutant="$(mutated_classifier theme-bundle-lost-web-appearance 's#|clients/web/src/features/settings/appearance/##')" \
+  || fail "theme-bundle-lost-web-appearance"
+expect_filter_red "$mutant" mutant-theme-appearance '{"changed_files":1}' "$(one_file_pr clients/web/src/features/settings/appearance/ThemeGallery.tsx)" any true '' true
+mutant="$(mutated_classifier theme-bundle-lost-gate 's#|clients/web/gates/gate-theme-bundle\\\.mjs\$##')" \
+  || fail "theme-bundle-lost-gate"
+expect_filter_red "$mutant" mutant-theme-gate '{"changed_files":1}' "$(one_file_pr clients/web/gates/gate-theme-bundle.mjs)" any true '' true
+mutant="$(mutated_classifier theme-bundle-lost-main 's#|clients/web/src/main\\\.tsx\$##')" \
+  || fail "theme-bundle-lost-main"
+expect_filter_red "$mutant" mutant-theme-main '{"changed_files":1}' "$(one_file_pr clients/web/src/main.tsx)" any true '' true
+mutant="$(mutated_classifier theme-bundle-lost-lockfile 's#|clients/web/package-lock\\\.json\$##')" \
+  || fail "theme-bundle-lost-lockfile"
+expect_filter_red "$mutant" mutant-theme-lockfile '{"changed_files":1}' "$(one_file_pr clients/web/package-lock.json)" any true '' true
+mutant="$(mutated_classifier theme-bundle-unknown-state '/^              echo "theme_bundle=true"$/d')" \
+  || fail "theme-bundle-unknown-state"
+expect_filter_red "$mutant" mutant-theme-unknown '{"changed_files":2}' '[[{"filename":"docs/only-one.md","status":"modified"}]]' true true true true
+
+# --- #6572 (#6529 검수 후속): 구조적 부분집합 불변식(theme_bundle ⊂ node) + 단계 단위 배선 단정 ---
+# (1) 자료 픽스처만으로는 theme_bundle 정규식에 node 밖 앞머리가 섞여 들어오는 드리프트를 놓칠 수 있다.
+#     실제 워크플로의 changes.steps[id=filter]에서 node·theme_bundle 정규식을 파싱해,
+#     theme_bundle의 모든 최상위 대안이 구조적으로 node 정규식 안에 드는지 증명한다.
+# (2) node_web 잡 전체 문자열 grep만으로는 if / working-directory / vite build / gate-theme-bundle.mjs가
+#     서로 다른 단계로 흩어지거나 순서가 뒤바뀌는 드리프트를 놓칠 수 있다.
+#     YAML 파서로 node_web의 steps 배열을 단계 단위로 읽어 넷이 같은 한 단계에 순서대로 붙었는지 단정한다.
+command -v ruby >/dev/null 2>&1 || fail "ruby 가 필요해요(theme_bundle 구조·단계 단정 YAML 검사기)"
+read -r -d '' THEME_BUNDLE_CONTRACT_RB <<'RUBY' || true
+require 'yaml'
+
+pr_path = ARGV[0]
+pr = YAML.load_file(pr_path)
+errs = []
+
+META_CHARS = '.^$*+?()[]{}|'
+
+def split_anchored_alternation(pat, label, errs)
+  unless pat.start_with?('^(') && pat.end_with?(')')
+    errs << "theme_bundle 구조: #{label} 정규식이 ^(...) 형태가 아니에요: #{pat.inspect}"
+    return nil
+  end
+  body = pat[2...-1]
+  alts = []
+  cur = +''
+  depth = 1
+  in_class = false
+  i = 0
+  while i < body.length
+    ch = body[i]
+    if ch == '\\'
+      if i + 1 >= body.length
+        errs << "theme_bundle 구조: #{label} 정규식이 백슬래시로 끝나요"
+        return nil
+      end
+      cur << ch << body[i + 1]
+      i += 2
+      next
+    end
+    if in_class
+      in_class = false if ch == ']'
+      cur << ch
+      i += 1
+      next
+    end
+    case ch
+    when '['
+      in_class = true
+      cur << ch
+    when '('
+      depth += 1
+      cur << ch
+    when ')'
+      depth -= 1
+      if depth == 0
+        errs << "theme_bundle 구조: #{label} 정규식이 최상위 ^(...) 밖으로 빠져나갔어요: #{pat.inspect}"
+        return nil
+      end
+      cur << ch
+    when '|'
+      if depth == 1
+        alts << cur
+        cur = +''
+      else
+        cur << ch
+      end
+    else
+      cur << ch
+    end
+    i += 1
+  end
+  if in_class || depth != 1
+    errs << "theme_bundle 구조: #{label} 정규식의 괄호 또는 문자 클래스가 닫히지 않았어요: #{pat.inspect}"
+    return nil
+  end
+  alts << cur
+  alts
+end
+
+def analyze_ere_alt(alt)
+  return { empty: true } if alt.empty?
+  i = 0
+  n = alt.length
+  prefix = +''
+  has_meta = false
+  exact = false
+  while i < n
+    ch = alt[i]
+    if ch == '\\'
+      return { invalid: 'trailing backslash' } if i + 1 >= n
+      nxt = alt[i + 1]
+      if nxt =~ /[0-9a-zA-Z]/
+        has_meta = true
+        break
+      end
+      prefix << nxt
+      i += 2
+    elsif ch == '$' && i == n - 1
+      exact = true
+      i += 1
+    elsif META_CHARS.include?(ch)
+      prefix.chop! if %w[? * {].include?(ch) && !prefix.empty?
+      has_meta = true
+      break
+    else
+      prefix << ch
+      i += 1
+    end
+  end
+  { empty: false, prefix: prefix, exact: exact, has_meta: has_meta }
+end
+
+# (1) 구조적 부분집합: theme_bundle ⊂ node
+change_steps = pr.dig('jobs', 'changes', 'steps')
+filter_step = change_steps.is_a?(Array) ? change_steps.find { |st| st.is_a?(Hash) && st['id'] == 'filter' } : nil
+if filter_step.nil?
+  errs << 'theme_bundle 구조: changes 잡에 id: filter 단계가 없어요'
+else
+  filter_code = filter_step['run'].to_s.lines.reject { |l| l.lstrip.start_with?('#') }.join
+  lanes = {}
+  filter_code.scan(/lane_hit\s*(?:\\\n\s*)?'([^']+)'\s*(?:\\\n\s*)?&&\s*(\w+)=true/) do |pat, var|
+    errs << "theme_bundle 구조: #{var} 레인의 lane_hit 이 두 번 이상 정의됐어요" if lanes.key?(var)
+    lanes[var] = pat
+  end
+  node_pat = lanes['node']
+  theme_pat = lanes['theme_bundle']
+  if node_pat.nil? || theme_pat.nil?
+    errs << "theme_bundle 구조: changes 필터에서 node 또는 theme_bundle 의 lane_hit 정규식을 찾지 못했어요(node=#{!node_pat.nil?}, theme_bundle=#{!theme_pat.nil?})"
+  else
+    node_alts = split_anchored_alternation(node_pat, 'node', errs)
+    theme_alts = split_anchored_alternation(theme_pat, 'theme_bundle', errs)
+    if node_alts && theme_alts
+      errs << "theme_bundle 구조: theme_bundle 대안 수가 너무 적어요(#{theme_alts.length}개)" if theme_alts.length < 10
+      node_re = Regexp.new(node_pat)
+      theme_re = Regexp.new(theme_pat)
+      node_prefixes = []
+      node_exact = {}
+      node_alts.each do |na|
+        info = analyze_ere_alt(na)
+        next if info[:empty] || info[:invalid] || info[:has_meta]
+        if info[:exact]
+          node_exact[info[:prefix]] = true
+        else
+          node_prefixes << info[:prefix]
+        end
+      end
+      theme_alts.each do |ta|
+        info = analyze_ere_alt(ta)
+        if info[:empty] || info[:invalid]
+          errs << "theme_bundle 부분집합 위반: 대안 #{ta.inspect} 를 해석할 수 없어요(#{info[:invalid] || 'empty'})"
+          next
+        end
+        if !info[:has_meta] && info[:exact]
+          sample = info[:prefix]
+          struct_ok = node_exact.key?(sample) || node_prefixes.any? { |np| sample.start_with?(np) }
+          regex_ok = node_re.match?(sample) && theme_re.match?(sample)
+          unless struct_ok && regex_ok
+            errs << "theme_bundle 부분집합 위반: 대안 '#{ta}'(경로 '#{sample}')이 node 정규식에 걸리지 않아요"
+          end
+        else
+          struct_ok = !info[:prefix].empty? && node_prefixes.any? { |np| info[:prefix].start_with?(np) }
+          regex_ok = true
+          unless info[:has_meta]
+            probe_a = "#{info[:prefix]}probe.ts"
+            probe_b = "#{info[:prefix]}x"
+            regex_ok = node_re.match?(probe_a) && node_re.match?(probe_b) && theme_re.match?(probe_a) && theme_re.match?(probe_b)
+          end
+          unless struct_ok && regex_ok
+            errs << "theme_bundle 부분집합 위반: 대안 '#{ta}'이 node 정규식의 앞머리 안에 들지 않아요"
+          end
+        end
+      end
+    end
+  end
+end
+
+# (2) 단계 단위 배선: node_web 의 같은 한 단계에 if / working-directory / vite build -> gate-theme-bundle.mjs
+web_steps = pr.dig('jobs', 'node_web', 'steps')
+if !web_steps.is_a?(Array) || web_steps.empty?
+  errs << 'theme_bundle 단계: node_web 잡의 steps 를 찾지 못했어요'
+else
+  step_cmds = lambda do |st|
+    st.is_a?(Hash) ? st['run'].to_s.lines.map(&:strip).reject { |l| l.empty? || l.start_with?('#') } : []
+  end
+  gate_steps = web_steps.select { |st| step_cmds.call(st).any? { |l| l.include?('gate-theme-bundle.mjs') } }
+  build_steps = web_steps.select { |st| step_cmds.call(st).any? { |l| l.include?('vite build') } }
+  if gate_steps.length != 1
+    errs << "theme_bundle 단계: node_web 에 gate-theme-bundle.mjs 를 실행하는 단계가 정확히 1개여야 해요(현재 #{gate_steps.length}개)"
+  else
+    st = gate_steps.first
+    cmds = step_cmds.call(st)
+    if st['if'].to_s.strip != "needs.changes.outputs.theme_bundle == 'true'"
+      errs << "theme_bundle 단계: gate-theme-bundle 단계의 if 조건이 어긋났어요(#{st['if'].inspect})"
+    end
+    if st['working-directory'].to_s.strip != 'clients/web'
+      errs << "theme_bundle 단계: gate-theme-bundle 단계의 working-directory 가 clients/web 이 아니에요(#{st['working-directory'].inspect})"
+    end
+    build_idx = cmds.index('./node_modules/.bin/vite build')
+    gate_idx = cmds.index('node gates/gate-theme-bundle.mjs')
+    errs << 'theme_bundle 단계: 같은 단계에 ./node_modules/.bin/vite build 명령이 없어요' if build_idx.nil?
+    errs << 'theme_bundle 단계: 같은 단계에 node gates/gate-theme-bundle.mjs 명령이 없어요' if gate_idx.nil?
+    if build_idx && gate_idx && build_idx >= gate_idx
+      errs << 'theme_bundle 단계: 같은 단계 안에서 vite build 가 gate-theme-bundle.mjs 보다 먼저 실행돼야 해요'
+    end
+    errs << "theme_bundle 단계: continue-on-error 를 쓰면 안 돼요(#{st['continue-on-error'].inspect})" if st.key?('continue-on-error')
+    errs << 'theme_bundle 단계: 실패를 삼키는 || true 를 쓰면 안 돼요' if cmds.any? { |l| l =~ /\|\|\s*true\b/ }
+    if build_steps.length != 1 || build_steps.first != st
+      errs << "theme_bundle 단계: vite build 가 gate-theme-bundle.mjs 와 다른 단계에 따로 있어요(build 단계 #{build_steps.length}개)"
+    end
+  end
+end
+
+puts errs
+exit(errs.empty? ? 0 : 1)
+RUBY
+theme_bundle_contract() { # <pr-ci.yml> -> 위반을 줄마다 stdout 에, 있으면 종료 1
+  ruby -ryaml -e "$THEME_BUNDLE_CONTRACT_RB" -- "$1"
+}
+theme_bundle_contract "$WORKFLOW" > "$TMP_DIR/theme-bundle-contract-real.out" 2>&1 \
+  || { sed 's/^/[theme-bundle-contract] /' "$TMP_DIR/theme-bundle-contract-real.out" >&2; fail "theme_bundle 구조 또는 단계 배선 계약이 어긋났어요"; }
+
+TB_DIR="$TMP_DIR/theme-bundle-contract"
+mkdir -p "$TB_DIR"
+tb_mut() { # <이름> <기대 문구> <also_red_in_workflow_compliant: yes|no> <stdin→stdout 변이 명령…>
+  local name="$1" want="$2" check_wc="$3" dst="$TB_DIR/$1.yml" out
+  shift 3
+  "$@" <"$WORKFLOW" >"$dst"
+  cmp -s "$WORKFLOW" "$dst" && fail "theme-bundle-contract $name: 변이가 적용되지 않았어요(닻 문구가 바뀜)"
+  if out="$(theme_bundle_contract "$dst" 2>&1)"; then
+    fail "theme-bundle-contract $name: 변이가 통과했어요 — 검사기가 이 어긋남을 못 잡아요"
+  fi
+  grep -Fq -- "$want" <<<"$out" || fail "theme-bundle-contract $name: 다른 이유로 빨강이에요(기대 '$want') — $out"
+  if [ "$check_wc" = yes ] && workflow_compliant "$dst"; then
+    fail "theme-bundle-contract $name: workflow_compliant 가 단계 배선 변이를 통과시켰어요"
+  fi
+}
+# 구조적 부분집합 변이: 웹 줄 밖 앞머리 · 웹 줄 밖 정확 파일 · $ 없는 루트 파일 · 형제 접두사 · 괄호 이탈
+tb_mut tb-outside-prefix "theme_bundle 부분집합 위반: 대안 'docs/theme/'" no \
+  sed "s#packages/momo-core/src/design/|#docs/theme/|packages/momo-core/src/design/|#"
+tb_mut tb-outside-exact-file "theme_bundle 부분집합 위반: 대안 'server-rust/Cargo\\.toml\$'" no \
+  sed "s#packages/momo-core/src/design/|#server-rust/Cargo\\\\.toml\$|packages/momo-core/src/design/|#"
+tb_mut tb-unanchored-root-file "theme_bundle 부분집합 위반: 대안 'package\\.json'" no \
+  sed "s#packages/momo-core/src/design/|#package\\\\.json|packages/momo-core/src/design/|#"
+tb_mut tb-prefix-sibling-escape "theme_bundle 부분집합 위반: 대안 'clients/web-extra/'" no \
+  sed "s#packages/momo-core/src/design/|#clients/web-extra/|packages/momo-core/src/design/|#"
+tb_mut tb-regex-paren-escape "theme_bundle 구조: theme_bundle 정규식이 ^(...) 형태가 아니에요" no \
+  sed "s#clients/web/package-lock\\\\.json\\\$|\\\\.github/workflows/pr-ci\\\\.yml\\\$)'#clients/web/package-lock\\\\.json\$|\\\\.github/workflows/pr-ci\\\\.yml\$)|docs/escape\\\\.md'#"
+# 단계 단위 배선 변이: 잡 전체에는 4줄이 모두 남아 있지만 서로 다른 단계에 있거나 순서가 뒤바뀜
+tb_mut tb-if-on-other-step "theme_bundle 단계: gate-theme-bundle 단계의 if 조건이 어긋났어요" yes \
+  awk '
+    $0 == "      - name: test — clients/web (vitest)" { print; print "        if: needs.changes.outputs.theme_bundle == '\''true'\''"; next }
+    $0 == "        if: needs.changes.outputs.theme_bundle == '\''true'\''" { next }
+    { print }
+  '
+tb_mut tb-cwd-on-other-step "theme_bundle 단계: gate-theme-bundle 단계의 working-directory 가 clients/web 이 아니에요" yes \
+  awk '
+    $0 == "      - name: test — clients/web (vitest)" { print; print "        working-directory: clients/web"; next }
+    $0 == "        working-directory: clients/web" { next }
+    { print }
+  '
+tb_mut tb-split-build-and-gate-steps "theme_bundle 단계: 같은 단계에 ./node_modules/.bin/vite build 명령이 없어요" yes \
+  awk '
+    $0 == "          ./node_modules/.bin/vite build" {
+      print
+      print "      - name: gate:theme-bundle split step"
+      print "        if: needs.changes.outputs.theme_bundle == '\''true'\''"
+      print "        working-directory: clients/web"
+      print "        run: |"
+      next
+    }
+    { print }
+  '
+tb_mut tb-reversed-command-order "theme_bundle 단계: 같은 단계 안에서 vite build 가 gate-theme-bundle.mjs 보다 먼저 실행돼야 해요" yes \
+  awk '
+    $0 == "          ./node_modules/.bin/vite build" { pending = $0; next }
+    $0 == "          node gates/gate-theme-bundle.mjs" && pending != "" {
+      print
+      print pending
+      pending = ""
+      next
+    }
+    { print }
+  '
+
 # --- #4728: a big PR must not lose a lane, and a classifier fault is never "no match" ---
 # The old lane lines were `printf '%s\n' "$files" | grep -Eq <pattern> && lane=true`.
 # When grep matched an early line and exited, printf (still writing a list larger than
@@ -1012,19 +1458,20 @@ big_pr_pages() { # <file count> <first path, or "" for a PR that matches no lane
 # A fixture that is too small to fill two pipe buffers could not catch the old form.
 [ "$(big_pr_pages 1000 NOTICE | jq -r '.[][].filename' | wc -c | tr -d ' ')" -gt 131072 ] \
   || fail "the 1,000-file fixture no longer exceeds two pipe buffers"
-assert_big_pr() { # <file count> <first path or ""> <rust> <node> <policy>
+assert_big_pr() { # <file count> <first path or ""> <rust> <node> <policy> [theme_bundle]
   assert_filter_fixture "big-$1-$(printf '%s' "${2:-none}" | tr -c 'A-Za-z0-9\n' '_')" \
-    "{\"changed_files\":$1}" "$(big_pr_pages "$1" "$2")" "$3" "$4" "$5"
+    "{\"changed_files\":$1}" "$(big_pr_pages "$1" "$2")" "$3" "$4" "$5" "${6:-}"
 }
 for big_count in 1000 2999; do
-  # The workflow itself matches all three patterns on the very first line.
-  assert_big_pr "$big_count" .github/workflows/pr-ci.yml true true true
+  # The workflow itself matches all patterns on the very first line.
+  assert_big_pr "$big_count" .github/workflows/pr-ci.yml true true true true
   # One lane per row: the first line matches only that lane (policy always includes rust).
-  assert_big_pr "$big_count" NOTICE true false true
-  assert_big_pr "$big_count" clients/web/src/early.ts false true false
-  assert_big_pr "$big_count" AGENTS.md false false true
+  assert_big_pr "$big_count" NOTICE true false true false
+  assert_big_pr "$big_count" clients/web/src/early.ts false true false false
+  assert_big_pr "$big_count" packages/momo-core/src/design/derive.ts false true false true
+  assert_big_pr "$big_count" AGENTS.md false false true false
   # Control: a big PR that matches nothing stays false, so the classifier is not match-all.
-  assert_big_pr "$big_count" '' false false false
+  assert_big_pr "$big_count" '' false false false false
 done
 
 # Sabotage 1: put ONE lane line back into the old pipe form (echo and printf are both
@@ -1057,6 +1504,8 @@ mutant="$(old_form_lane_mutant old-form-node 2)" || fail "old-form-node"
 expect_lane_lost "$mutant" node 1000 clients/web/src/early.ts false true false
 mutant="$(old_form_lane_mutant old-form-policy 3)" || fail "old-form-policy"
 expect_lane_lost "$mutant" policy 1000 AGENTS.md false false true
+mutant="$(old_form_lane_mutant old-form-theme-bundle 5)" || fail "old-form-theme-bundle"
+expect_lane_lost "$mutant" theme_bundle 1000 packages/momo-core/src/design/derive.ts false true false true
 mutant="$(old_form_lane_mutant old-form-rust-3k 1)" || fail "old-form-rust-3k"
 expect_lane_lost "$mutant" rust 2999 .github/workflows/pr-ci.yml true true true
 
@@ -1083,7 +1532,7 @@ assert_step_fails_on_grep_error() { # <classifier script> <name>
     bash -e "$script" > "$fixture_dir/log" 2>&1; then
     fail "$name: the classifier step succeeded although grep failed"
   fi
-  if grep -Eq '^(rust|node|policy)=' "$fixture_dir/output"; then
+  if grep -Eq '^(rust|node|policy|theme_bundle)=' "$fixture_dir/output"; then
     fail "$name: the classifier wrote lane outputs although grep failed"
   fi
 }

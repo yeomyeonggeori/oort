@@ -39,11 +39,11 @@ const MEMBERS: RosterMember[] = [
   agent({ handle: "intern", displayName: "김인턴", brain: "team_key", callableBy: "everyone" }),
   agent({
     handle: "sj",
-    displayName: "성재의 Claude Code",
+    displayName: "지후의 Claude Code",
     brain: "subscription",
     callableBy: "owner_only",
     ownerHumanId: OWNER,
-    owner: { id: OWNER, displayName: "성재" },
+    owner: { id: OWNER, displayName: "지후" },
     hostOnline: false,
   }),
   agent({ handle: "legacy", displayName: "옛 서버 에이전트" }),
@@ -78,8 +78,8 @@ describe("memberCandidates", () => {
     const byId = new Map(rows.map((row) => [row.id, row]));
     expect(byId.get("id-intern")?.agent).toEqual({ line: "팀 키 · 누구나", badge: "팀 키", locked: false });
     expect(byId.get("id-sj")?.agent).toEqual({
-      line: "성재 님 개인 구독 · 성재 님만 부를 수 있어요 · 맥 꺼짐",
-      badge: "성재 님만",
+      line: "지후 님 개인 구독 · 지후 님만 부를 수 있어요 · 맥 꺼짐",
+      badge: "지후 님만",
       locked: true,
     });
     // 서버가 쓰는 AI를 말하지 않은 에이전트와 사람은 줄이 없다.
@@ -109,9 +109,9 @@ describe("ComposerAutocompleteList with agent annotations", () => {
     expect(options).toHaveLength(4);
     const sj = options.find((o) => o.textContent?.includes("@sj"));
     expect(sj?.querySelector("[data-testid='mention-agent-line']")?.textContent).toBe(
-      "성재 님 개인 구독 · 성재 님만 부를 수 있어요 · 맥 꺼짐"
+      "지후 님 개인 구독 · 지후 님만 부를 수 있어요 · 맥 꺼짐"
     );
-    expect(sj?.querySelector("[data-testid='mention-badge']")?.textContent).toBe("성재 님만");
+    expect(sj?.querySelector("[data-testid='mention-badge']")?.textContent).toBe("지후 님만");
     expect(sj?.querySelector("[data-testid='mention-locked-mark']")).not.toBeNull();
     expect(sj?.hasAttribute("data-locked")).toBe(true);
     const intern = options.find((o) => o.textContent?.includes("@intern"));
@@ -124,11 +124,11 @@ describe("ComposerAutocompleteList with agent annotations", () => {
   it("keeps the chip in its own column so a long wrapped name cannot push it to another line", () => {
     const long = agent({
       handle: "long",
-      displayName: "성재의 아주 긴 이름을 가진 Claude Code 에이전트 (개발팀 공용 아님)",
+      displayName: "지후의 아주 긴 이름을 가진 Claude Code 에이전트 (개발팀 공용 아님)",
       brain: "subscription",
       callableBy: "owner_only",
       ownerHumanId: OWNER,
-      owner: { id: OWNER, displayName: "성재" },
+      owner: { id: OWNER, displayName: "지후" },
     });
     mount(
       createElement(ComposerAutocompleteList, {
@@ -246,7 +246,7 @@ describe("ThreadComposer one-liner", () => {
     expect(root.querySelector("[data-testid='thread-composer-agent-notice']")).toBeNull();
     type(root, "@sj 배포 요약 부탁해요");
     expect(root.querySelector("[data-testid='thread-composer-agent-notice']")?.textContent).toBe(
-      "성재의 Claude Code는 성재 님만 부를 수 있어요. 보내도 답하지 않아요."
+      "지후의 Claude Code는 지후 님만 부를 수 있어요. 보내도 답하지 않아요."
     );
     type(root, "배포 요약 부탁해요");
     expect(root.querySelector("[data-testid='thread-composer-agent-notice']")).toBeNull();

@@ -37,6 +37,17 @@ describe("channelHeaderControlClass", () => {
     expect(t.filter((c) => /^(hover:|active:)?bg-/.test(c) && !/surface-(hover|pressed)$/.test(c))).toEqual([]);
   });
 
+  it("suppresses hover/active/press affordances while aria-disabled is set (#6545)", () => {
+    const rest = tokens(channelHeaderControlClass());
+    expect(rest).toContain("aria-disabled:cursor-default");
+    expect(rest).toContain("aria-disabled:active:transform-none");
+    expect(rest).toContain("aria-disabled:hover:bg-transparent");
+    expect(rest).toContain("aria-disabled:active:bg-transparent");
+    const pressed = tokens(channelHeaderControlClass({ pressed: true }));
+    expect(pressed).toContain("aria-disabled:active:transform-none");
+    expect(pressed).toContain("aria-disabled:active:bg-accent-soft");
+  });
+
   it("widens for a count without leaving the control height", () => {
     const className = channelHeaderControlClass({ wide: true });
     expect(className).toContain("h-icon-button");

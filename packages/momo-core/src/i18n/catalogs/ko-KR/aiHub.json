@@ -1,0 +1,9 @@
+{
+  "aiHub.tabs.navLabel": "AI 구획",
+  "aiHub.tabs.overview": "개요",
+  "aiHub.tabs.agents": "에이전트",
+  "aiHub.tabs.modelsAndKeys": "모델과 키",
+  "aiHub.tabs.external": "외부 연결",
+  "aiHub.tabs.myTools": "내 도구",
+  "aiHub.cohosted.promptLaterNote": "나중에 하려면 AI 화면의 개요나 「모델과 키」에서 연결할 수 있어요."
+}

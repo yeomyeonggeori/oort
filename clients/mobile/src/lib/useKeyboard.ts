@@ -12,7 +12,7 @@ import {Animated, Easing, Keyboard} from 'react-native';
 //
 // ## Why this returns an `Animated.Value` and not just a number
 //
-// 성재, iPhone 17 / iOS 26.5.1: "채팅창을 누르면 올라오긴 하는데, 키보드보다
+// owner, iPhone 17 / iOS 26.5.1: "채팅창을 누르면 올라오긴 하는데, 키보드보다
 // 늦게 올라오는 딜레이가 있어." The composer arrived, but late — and the first
 // version of this hook had already done the obvious thing (`keyboardWillShow`
 // plus `LayoutAnimation`), so the obvious thing was not the answer.
@@ -41,7 +41,7 @@ import {Animated, Easing, Keyboard} from 'react-native';
 // The number is still returned as state as well, because the safe-area decision
 // is a boolean about where things ended up and does not need to be frame-exact.
 //
-// ## 성재 said it again: "1 여전히 느려." The above was true and not enough.
+// ## owner said it again: "1 여전히 느려." The above was true and not enough.
 //
 // The first fix moved the START out of the render queue. It left the animation
 // itself on the JS thread, and that is the half a person feels on a real phone,

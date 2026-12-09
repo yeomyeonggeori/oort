@@ -177,6 +177,12 @@ describe("copy failure sentence (not in the spec table, design-review #4215 roun
   });
 });
 
+describe("edit dialog time toggle copy (mockup 11 X10, #6578)", () => {
+  it("labels the collapsed time button as 시각 바꾸기", () => {
+    expect(ko(SCHEDULED_COPY.edit.changeTime)).toBe("시각 바꾸기");
+  });
+});
+
 describe("failure reason sentences (UI spec 3.2)", () => {
   it("names all eight reasons with the spec's reason line and next-action line", () => {
     expect(sayLines(failureLines("sessions_ended", "channel"))).toEqual({

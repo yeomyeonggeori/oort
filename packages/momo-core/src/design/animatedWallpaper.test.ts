@@ -7,9 +7,13 @@ import {
   ANIMATED_WALLPAPER_MAX_GIF_SUB_BLOCKS,
   ANIMATED_WALLPAPER_MAX_LONG_SIDE,
   ANIMATED_WALLPAPER_MAX_TOTAL_PIXELS,
+  ANIMATED_WALLPAPER_REJECTION_COPY_KEYS,
   ANIMATED_WALLPAPER_REJECTION_REASONS,
+  UNSUPPORTED_WALLPAPER_COPY_KEY,
+  detectUnsupportedWallpaperBytes,
   inspectAnimatedWallpaper,
   prepareAnimatedWallpaper,
+  resolveWallpaperMotion,
   stripAnimatedWallpaperMetadata,
   type AnimatedWallpaperRejectionReason,
 } from "./animatedWallpaper";
@@ -39,6 +43,27 @@ function u24le(value: number): [number, number, number] {
 
 function u32le(value: number): [number, number, number, number] {
   return [value & 0xff, (value >>> 8) & 0xff, (value >>> 16) & 0xff, (value >>> 24) & 0xff];
+}
+
+function u32be(value: number): [number, number, number, number] {
+  return [(value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
+}
+
+/** ICC.1 헤더(128B) + 태그 1개(`wtpt`)를 갖춘 최소 유효 RGB ICC 프로필을 만든다. */
+function buildMinimalIccProfile(tagPayloadBytes = 20): Uint8Array {
+  const totalLen = 132 + 12 + tagPayloadBytes;
+  const out = new Uint8Array(totalLen);
+  out.set(u32be(totalLen), 0); // profile size
+  out.set(ascii("mntr"), 12); // display device profile
+  out.set(ascii("RGB "), 16); // color space
+  out.set(ascii("XYZ "), 20); // PCS
+  out.set(ascii("acsp"), 36); // signature
+  out.set(u32be(1), 128); // tag count = 1
+  out.set(ascii("wtpt"), 132); // tag signature
+  out.set(u32be(144), 136); // tag offset
+  out.set(u32be(tagPayloadBytes), 140); // tag size
+  out.set(ascii("XYZ "), 144); // tag type
+  return out;
 }
 
 function concatBytes(parts: readonly (readonly number[] | Uint8Array)[]): Uint8Array {
@@ -114,7 +139,7 @@ function gifCommentBlock(text: string): number[] {
   return [0x21, 0xfe, ...gifSubBlocks(ascii(text))];
 }
 
-function gifAppExtension(id11: string, payload: readonly number[]): number[] {
+function gifAppExtension(id11: string, payload: readonly number[] | Uint8Array): number[] {
   if (id11.length !== 11) throw new Error("GIF app id must be 11 bytes");
   return [0x21, 0xff, 0x0b, ...ascii(id11), ...gifSubBlocks(payload)];
 }
@@ -1168,7 +1193,7 @@ describe("3. 어긋난 컨테이너 · 캔버스 밖 틀 · 길이 속임 · 도
 
 describe("4. 메타데이터 걷기: EXIF · XMP · 주석 0개, 장 수 · 캔버스 크기 · 픽셀 보존, 못 걷으면 거절", () => {
   it("GIF: 모든 주석(0xFE)과 XMP/제조사 응용 확장을 걷고 NETSCAPE2.0 · ICC · 픽셀 · 장 수 · 크기를 보존한다", () => {
-    const iccPayload = [0x01, 0x02, 0x03, 0x04];
+    const iccPayload = buildMinimalIccProfile(20);
     const between = new Map<number, readonly (readonly number[])[]>([
       [0, [gifCommentBlock("middle-comment GPSLatitude 37.5")]],
       [1, [gifAppExtension("XMP DataXMP", ascii("<x:xmpmeta>secret-xmp</x:xmpmeta>"))]],
@@ -1255,7 +1280,7 @@ describe("4. 메타데이터 걷기: EXIF · XMP · 주석 0개, 장 수 · 캔�
   });
 
   it("WebP: 모든 EXIF · XMP 청크를 걷고 VP8X 플래그 · RIFF 크기를 갱신하며 ICCP · 픽셀 · 장 수 · 크기를 보존한다", () => {
-    const iccp = Uint8Array.from([0x10, 0x20, 0x30, 0x40, 0x50]); // 홀수 크기 ICCP
+    const iccp = buildMinimalIccProfile(5); // 홀수 크기(149B) 유효 ICCP
     const dirtyWebp = buildAnimatedWebp({
       width: 200,
       height: 120,
@@ -1433,7 +1458,7 @@ describe("5. 무작위 · 변조 입력 10,000개: 예외 0건 · 끝나지 않�
     const seedWebp = buildAnimatedWebp({
       width: 48,
       height: 48,
-      iccp: Uint8Array.from([1, 2, 3, 4]),
+      iccp: buildMinimalIccProfile(20),
       frames: [
         { durationMs: 50, withAlpha: true },
         { durationMs: 70, lossless: true },
@@ -1697,5 +1722,163 @@ describe("7. 소스 정적 · 런타임 가드: 네트워크 호출 0건 · 파�
     } finally {
       fetchSpy.mockRestore();
     }
+  });
+});
+
+// =============================================================================
+// 8. 첫 조각 보안 검수 낮음 항목 보강 + 닫힌 둘 밖 판정 + 움직임 판정 (#6628)
+// =============================================================================
+
+describe("8. 허용된 응용 확장 몸통 검사 · 멈춘 파일 판정 일치 · 닫힌 둘 밖 판정 · 움직임 판정", () => {
+  it("허용된 응용 확장(NETSCAPE2.0 · ANIMEXTS1.0 · ICCRGBG1012 · WebP ICCP)에 규격 밖 몸통이나 비밀 문자열을 숨기면 거절한다", () => {
+    // 1) NETSCAPE2.0에 3바이트 looping 뒤에 추가 sub-block으로 비밀 문자열 은닉
+    const smuggledNetscape = [
+      0x21, 0xff, 0x0b, ...ascii("NETSCAPE2.0"),
+      0x03, 0x01, 0x00, 0x00,
+      0x06, ...ascii("SECRET"),
+      0x00,
+    ];
+    expect(
+      inspectAnimatedWallpaper(
+        buildGif({ width: 32, height: 32, loop: false, prefixBlocks: [smuggledNetscape], frames: [{}, {}] })
+      )
+    ).toEqual({ kind: "rejected", reason: "malformed-container", format: "gif" });
+
+    // 2) NETSCAPE2.0 sub-block ID가 0x01이 아닌 경우(예: 0x02 buffering)
+    const nonLoopNetscape = [0x21, 0xff, 0x0b, ...ascii("NETSCAPE2.0"), 0x03, 0x02, 0x00, 0x00, 0x00];
+    expect(
+      inspectAnimatedWallpaper(
+        buildGif({ width: 32, height: 32, loop: false, prefixBlocks: [nonLoopNetscape], frames: [{}, {}] })
+      )
+    ).toEqual({ kind: "rejected", reason: "malformed-container", format: "gif" });
+
+    // 3) ANIMEXTS1.0에 임의 텍스트 은닉
+    const smuggledAnimExts = gifAppExtension("ANIMEXTS1.0", ascii("GPS_COORDS"));
+    expect(
+      inspectAnimatedWallpaper(
+        buildGif({ width: 32, height: 32, loop: false, prefixBlocks: [smuggledAnimExts], frames: [{}, {}] })
+      )
+    ).toEqual({ kind: "rejected", reason: "malformed-container", format: "gif" });
+
+    // 4) ICCRGBG1012에 가짜 4바이트 또는 EXIF 텍스트 위장
+    const fakeGifIcc = gifAppExtension("ICCRGBG1012", ascii("Exif\0\0GPS"));
+    expect(
+      inspectAnimatedWallpaper(
+        buildGif({ width: 32, height: 32, prefixBlocks: [fakeGifIcc], frames: [{}, {}] })
+      )
+    ).toEqual({ kind: "rejected", reason: "malformed-container", format: "gif" });
+
+    // 5) ICCRGBG1012 유효 ICC 프로필 뒤에 꼬리 바이트를 덧붙여 profileSize와 어긋나게 함
+    const validIcc = buildMinimalIccProfile(20);
+    const trailingIcc = concatBytes([validIcc, ascii("HIDDEN")]);
+    expect(
+      inspectAnimatedWallpaper(
+        buildGif({ width: 32, height: 32, prefixBlocks: [gifAppExtension("ICCRGBG1012", trailingIcc)], frames: [{}, {}] })
+      )
+    ).toEqual({ kind: "rejected", reason: "malformed-container", format: "gif" });
+
+    // 6) WebP ICCP에 임의 텍스트 위장
+    const fakeWebpIcc = buildAnimatedWebp({
+      width: 32,
+      height: 32,
+      iccp: Uint8Array.from(ascii("Exif\0\0GPS")),
+      frames: [{}, {}],
+    });
+    expect(inspectAnimatedWallpaper(fakeWebpIcc)).toEqual({
+      kind: "rejected",
+      reason: "malformed-container",
+      format: "webp",
+    });
+
+    // 양성 대조: 정상 ICC 프로필을 넣은 GIF · WebP는 통과한다
+    expect(
+      inspectAnimatedWallpaper(
+        buildGif({ width: 32, height: 32, prefixBlocks: [gifAppExtension("ICCRGBG1012", validIcc)], frames: [{}, {}] })
+      ).kind
+    ).toBe("animated");
+    expect(
+      inspectAnimatedWallpaper(buildAnimatedWebp({ width: 32, height: 32, iccp: validIcc, frames: [{}, {}] })).kind
+    ).toBe("animated");
+  });
+
+  it("멈춘 1장 GIF와 멈춘 확장 WebP(ANIM=0)의 사소한 구조 변형은 거절하지 않고 not-animated로 사진 길에 넘긴다", () => {
+    const plainText = [0x21, 0x01, 0x0c, ...new Array<number>(12).fill(0), 0x01, 0x41, 0x00];
+
+    // 1장 GIF + 평문 확장 → not-animated (2장 이상은 malformed-container 유지)
+    expect(inspectAnimatedWallpaper(buildGif({ width: 32, height: 32, frames: [{}], prefixBlocks: [plainText] }))).toEqual({
+      kind: "not-animated",
+    });
+    // 1장 GIF + 연속 GCE → not-animated
+    expect(inspectAnimatedWallpaper(buildGif({ width: 32, height: 32, frames: [{ delayCs: 5 }], prefixBlocks: [gifGce(10)] }))).toEqual({
+      kind: "not-animated",
+    });
+    // 1장 GIF + 트레일러 뒤 패딩 바이트 → not-animated
+    const stillGifWithTrailing = concatBytes([buildGif({ width: 32, height: 32, frames: [{}] }), [0x00, 0x00]]);
+    expect(inspectAnimatedWallpaper(stillGifWithTrailing)).toEqual({ kind: "not-animated" });
+
+    // 멈춘 확장 WebP(VP8X ANIM=0): ICCP 플래그 불일치 · 비애니메이션 보조 청크 → not-animated
+    const vp8xMissingIccp = riffChunk("VP8X", [0x20, 0, 0, 0, ...u24le(63), ...u24le(63)]); // ICCP=1, ANIM=0
+    const vp8Chunk = riffChunk("VP8 ", buildVp8Bitstream(64, 64));
+    const auxChunk = riffChunk("META", ascii("extra"));
+    expect(inspectAnimatedWallpaper(wrapRiffWebp([vp8xMissingIccp, vp8Chunk, auxChunk]))).toEqual({
+      kind: "not-animated",
+    });
+
+    // 음성 대조: VP8X ANIM=0인데 ANIM/ANMF를 숨긴 기만 파일은 여전히 거절한다
+    const vp8xStill = riffChunk("VP8X", [0x00, 0, 0, 0, ...u24le(63), ...u24le(63)]);
+    const animChunk = riffChunk("ANIM", [0, 0, 0, 0, 0, 0]);
+    expect(inspectAnimatedWallpaper(wrapRiffWebp([vp8xStill, animChunk, vp8Chunk]))).toEqual({
+      kind: "rejected",
+      reason: "malformed-container",
+      format: "webp",
+    });
+  });
+
+  it("detectUnsupportedWallpaperBytes는 APNG · SVG · 영상 · 움직이는 AVIF를 바이트만으로 가려내고 일반 사진은 통과시킨다", () => {
+    expect(detectUnsupportedWallpaperBytes(APNG_BYTES)).toBe("apng");
+    expect(detectUnsupportedWallpaperBytes(SVG_BYTES)).toBe("svg");
+    expect(detectUnsupportedWallpaperBytes(Uint8Array.from(ascii('  <?xml version="1.0"?><!-- x --><svg/>')))).toBe("svg");
+    expect(detectUnsupportedWallpaperBytes(Uint8Array.from(ascii("<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\">")))).toBe("svg");
+    expect(detectUnsupportedWallpaperBytes(MP4_BYTES)).toBe("video");
+    expect(detectUnsupportedWallpaperBytes(WEBM_BYTES)).toBe("video");
+    expect(detectUnsupportedWallpaperBytes(MOV_BYTES)).toBe("video");
+    expect(detectUnsupportedWallpaperBytes(Uint8Array.from([...ascii("RIFF"), 12, 0, 0, 0, ...ascii("AVI ")]))).toBe("video");
+    expect(detectUnsupportedWallpaperBytes(Uint8Array.from([0, 0, 0, 20, ...ascii("ftypavis"), 0, 0, 0, 0, ...ascii("avif")]))).toBe("animated-avif");
+
+    // 양성 대조: 일반 멈춘 사진(PNG · JPEG · 멈춘 HEIC · 멈춘 AVIF · GIF · WebP)은 null
+    expect(detectUnsupportedWallpaperBytes(STILL_PNG)).toBeNull();
+    expect(detectUnsupportedWallpaperBytes(STILL_JPEG)).toBeNull();
+    expect(detectUnsupportedWallpaperBytes(Uint8Array.from([0, 0, 0, 20, ...ascii("ftypheic"), 0, 0, 0, 0, ...ascii("mif1")]))).toBeNull();
+    expect(detectUnsupportedWallpaperBytes(Uint8Array.from([0, 0, 0, 20, ...ascii("ftypavif"), 0, 0, 0, 0, ...ascii("mif1")]))).toBeNull();
+    // 1장 acTL PNG는 멈춘 PNG로 통과
+    const oneFrameApng = Uint8Array.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+      0x00, 0x00, 0x00, 0x08, ...ascii("acTL"), 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0,
+      0x00, 0x00, 0x00, 0x00, ...ascii("IEND"), 0xae, 0x42, 0x60, 0x82,
+    ]);
+    expect(detectUnsupportedWallpaperBytes(oneFrameApng)).toBeNull();
+  });
+
+  it("resolveWallpaperMotion은 모든 정지 조건과 우선순위를 정확히 판정하고 거절 까닭 9종 사전 키가 모두 닫혀 있다", () => {
+    const base = {
+      featureOpen: true,
+      hasAnimatedOriginal: true,
+      crashGuardTripped: false,
+      reduceMotion: false,
+      animateWallpaper: true,
+      lowPower: false,
+      windowHidden: false,
+    };
+    expect(resolveWallpaperMotion(base)).toEqual({ play: true, stopReason: null });
+    expect(resolveWallpaperMotion({ ...base, hasAnimatedOriginal: false })).toEqual({ play: false, stopReason: null });
+    expect(resolveWallpaperMotion({ ...base, featureOpen: false })).toEqual({ play: false, stopReason: "flag-off" });
+    expect(resolveWallpaperMotion({ ...base, crashGuardTripped: true })).toEqual({ play: false, stopReason: "crash-guard" });
+    expect(resolveWallpaperMotion({ ...base, reduceMotion: true })).toEqual({ play: false, stopReason: "reduce-motion" });
+    expect(resolveWallpaperMotion({ ...base, animateWallpaper: false })).toEqual({ play: false, stopReason: "user-off" });
+    expect(resolveWallpaperMotion({ ...base, lowPower: true })).toEqual({ play: false, stopReason: "low-power" });
+    expect(resolveWallpaperMotion({ ...base, windowHidden: true })).toEqual({ play: false, stopReason: "hidden" });
+
+    expect(Object.keys(ANIMATED_WALLPAPER_REJECTION_COPY_KEYS).sort()).toEqual([...ANIMATED_WALLPAPER_REJECTION_REASONS].sort());
+    expect(UNSUPPORTED_WALLPAPER_COPY_KEY).toBe("settings.appearance.wallpaperRejectUnsupported");
   });
 });

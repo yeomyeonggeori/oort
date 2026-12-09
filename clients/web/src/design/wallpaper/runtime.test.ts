@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import type { WallpaperRef } from "@momo/core/design/appearance";
 import { THEMES, type Mode } from "@momo/core/design/themes";
 import { WALLPAPER_SOLIDS, WALLPAPER_VARS, wallpaperTokensOf, wallpaperTreatment } from "@momo/core/design/wallpaper";
+import { createWallpaperCrashGuard } from "./crashGuard";
 import type { PhotoView } from "./store";
-import { BAND_ATTRIBUTE, LIVE_ATTRIBUTE, createWallpaperRuntime, type WallpaperRuntimeDeps } from "./runtime";
+import { BAND_ATTRIBUTE, FRAME_ATTRIBUTE, LIVE_ATTRIBUTE, createWallpaperRuntime, type WallpaperRuntimeDeps } from "./runtime";
 
 // 문서에 올리는 일의 규칙을 가짜 문서·가짜 신호원으로 잰다 (AP-4 #4191). 진짜 브라우저에서 같은 규칙이 화면에
 // 서는지는 캡처 스크립트의 단정이 잰다.
@@ -408,5 +409,201 @@ describe("창이 다시 앞에 오면 접근성을 한 번 다시 읽는다 (WKW
     w.flags.increaseContrast = true;
     w.fire.wake();
     expect(w.attrs.size).toBe(0);
+  });
+});
+
+// ---- 움직이는 배경 그리기 · 멈춤 · 빠져나갈 길 (#6628) ---------------------------
+
+function animatedWorld(options: { pendingGuard?: boolean; animatedOpen?: boolean } = {}) {
+  const attrs = new Map<string, string>();
+  const layerAttrs = new Map<string, string>();
+  const props = new Map<string, string>();
+  const storageMap = new Map<string, string>();
+  const guard = createWallpaperCrashGuard({
+    getItem: (k) => storageMap.get(k) ?? null,
+    setItem: (k, v) => { storageMap.set(k, v); },
+    removeItem: (k) => { storageMap.delete(k); },
+  });
+  if (options.pendingGuard) guard.markDrawing(9);
+
+  const listeners = {
+    appearance: new Set<() => void>(),
+    photo: new Set<() => void>(),
+    system: new Set<() => void>(),
+    reduceTransparency: new Set<() => void>(),
+    increaseContrast: new Set<() => void>(),
+    reduceMotion: new Set<() => void>(),
+    lowPower: new Set<() => void>(),
+    windowHidden: new Set<() => void>(),
+    root: new Set<() => void>(),
+  };
+  const fire = (set: Set<() => void>) => () => { for (const l of [...set]) l(); };
+  const sub = (set: Set<() => void>) => (l: () => void) => { set.add(l); return () => { set.delete(l); }; };
+
+  const layer = {
+    style: { backgroundColor: "", backgroundImage: "" },
+    setAttribute: (k: string, v: string) => { layerAttrs.set(k, v); },
+    removeAttribute: (k: string) => { layerAttrs.delete(k); },
+  };
+  const state = {
+    appearance: { wallpaper: { kind: "image", width: 100, height: 80, rev: 9 } as WallpaperRef | undefined, animateWallpaper: true as boolean | undefined },
+    photo: {
+      status: "ready",
+      dataUrl: "data:image/jpeg;base64,STILL",
+      thumb: "data:image/jpeg;base64,THUMB",
+      rev: 9,
+      animatedDataUrl: "data:image/gif;base64,ANIM",
+      animatedFormat: "gif",
+    } as PhotoView,
+    reduceTransparency: false,
+    increaseContrast: false,
+    reduceMotion: false,
+    lowPower: false,
+    windowHidden: false,
+  };
+  let finishFrame: (() => void) | null = null;
+  let failFrame: (() => void) | null = null;
+  const guardSeenAtPaint: boolean[] = [];
+
+  const runtime = createWallpaperRuntime({
+    root: {
+      getAttribute: (name) => attrs.get(name) ?? null,
+      setAttribute: (name, value) => { attrs.set(name, value); },
+      removeAttribute: (name) => { attrs.delete(name); },
+      style: {
+        setProperty: (name, value) => { props.set(name, value); },
+        removeProperty: (name) => { props.delete(name); },
+      },
+    },
+    readVar: (name) => varsOf("dawnsky")[name] ?? "",
+    appearance: { get: () => state.appearance, subscribe: sub(listeners.appearance) },
+    clearWallpaper: () => { delete state.appearance.wallpaper; fire(listeners.appearance)(); },
+    photo: { get: () => state.photo, subscribe: sub(listeners.photo), ensureLoaded: vi.fn() },
+    systemScheme: { get: () => "light", subscribe: sub(listeners.system) },
+    reduceTransparency: { matches: () => state.reduceTransparency, subscribe: sub(listeners.reduceTransparency) },
+    increaseContrast: { matches: () => state.increaseContrast, subscribe: sub(listeners.increaseContrast) },
+    reduceMotion: { matches: () => state.reduceMotion, subscribe: sub(listeners.reduceMotion) },
+    lowPower: { matches: () => state.lowPower, subscribe: sub(listeners.lowPower) },
+    windowHidden: { matches: () => state.windowHidden, subscribe: sub(listeners.windowHidden) },
+    crashGuard: guard,
+    animatedOpen: options.animatedOpen === undefined ? undefined : () => options.animatedOpen!,
+    confirmAnimatedFrame: (_url, onPainted, onError) => {
+      guardSeenAtPaint.push(guard.hasPending());
+      finishFrame = onPainted;
+      failFrame = onError;
+      return () => {
+        finishFrame = null;
+        failFrame = null;
+      };
+    },
+    observeRoot: sub(listeners.root),
+  });
+
+  return {
+    attrs,
+    layerAttrs,
+    layer,
+    state,
+    guard,
+    guardSeenAtPaint,
+    runtime,
+    attach: () => runtime.attach(layer as unknown as HTMLElement),
+    completeFirstFrame: () => finishFrame?.(),
+    failFirstFrame: () => failFrame?.(),
+    fire: {
+      appearance: fire(listeners.appearance),
+      reduceMotion: fire(listeners.reduceMotion),
+      lowPower: fire(listeners.lowPower),
+      windowHidden: fire(listeners.windowHidden),
+      reduceTransparency: fire(listeners.reduceTransparency),
+      increaseContrast: fire(listeners.increaseContrast),
+    },
+  };
+}
+
+describe("움직이는 배경 그리기 · 멈춤 · 빠져나갈 길 (#6628)", () => {
+  it("동작 줄이기에서 원본 요소 0 · 멈춘 첫 장 1이고, 해제하면 다시 원본이 그려진다", () => {
+    const w = animatedWorld();
+    w.state.reduceMotion = true;
+    w.attach();
+    expect(w.layer.style.backgroundImage).toBe('url("data:image/jpeg;base64,STILL")');
+    expect(w.layer.style.backgroundImage).not.toContain("data:image/gif");
+    expect(w.layerAttrs.get(FRAME_ATTRIBUTE)).toBe("still");
+    expect(w.runtime.getPlan().motion).toEqual({ play: false, stopReason: "reduce-motion" });
+
+    w.state.reduceMotion = false;
+    w.fire.reduceMotion();
+    expect(w.layer.style.backgroundImage).toBe('url("data:image/gif;base64,ANIM")');
+    expect(w.layerAttrs.get(FRAME_ATTRIBUTE)).toBe("animated");
+  });
+
+  it("배경 움직이기 스위치를 끄면 원본 0 · 멈춘 첫 장 1, 다시 켜면 원본 1이고 고른 배경은 그대로다", () => {
+    const w = animatedWorld();
+    w.attach();
+    expect(w.layer.style.backgroundImage).toBe('url("data:image/gif;base64,ANIM")');
+
+    w.state.appearance.animateWallpaper = false;
+    w.fire.appearance();
+    expect(w.layer.style.backgroundImage).toBe('url("data:image/jpeg;base64,STILL")');
+    expect(w.layerAttrs.get(FRAME_ATTRIBUTE)).toBe("still");
+    expect(w.state.appearance.wallpaper).toEqual({ kind: "image", width: 100, height: 80, rev: 9 });
+
+    w.state.appearance.animateWallpaper = true;
+    w.fire.appearance();
+    expect(w.layer.style.backgroundImage).toBe('url("data:image/gif;base64,ANIM")');
+    expect(w.layerAttrs.get(FRAME_ATTRIBUTE)).toBe("animated");
+  });
+
+  it("저전력과 가려진 창에서는 멈춘 첫 장으로 바뀌고, 돌아오면 다시 움직인다", () => {
+    const w = animatedWorld();
+    w.attach();
+    expect(w.layer.style.backgroundImage).toBe('url("data:image/gif;base64,ANIM")');
+
+    w.state.lowPower = true;
+    w.fire.lowPower();
+    expect(w.layer.style.backgroundImage).toBe('url("data:image/jpeg;base64,STILL")');
+    w.state.lowPower = false;
+    w.fire.lowPower();
+    expect(w.layer.style.backgroundImage).toBe('url("data:image/gif;base64,ANIM")');
+
+    w.state.windowHidden = true;
+    w.fire.windowHidden();
+    expect(w.layer.style.backgroundImage).toBe('url("data:image/jpeg;base64,STILL")');
+    w.state.windowHidden = false;
+    w.fire.windowHidden();
+    expect(w.layer.style.backgroundImage).toBe('url("data:image/gif;base64,ANIM")');
+  });
+
+  it("빠져나갈 길: 그리기 시작 때 표시를 남기고 첫 장이 그려지면 표시 0, 표시가 남은 채 시작하면 원본 0 · 멈춘 첫 장 1", () => {
+    // 1) 정상 시작: 그리기 시작 직전 표시 남김 → 첫 장 완료 후 표시 0
+    const normal = animatedWorld();
+    normal.attach();
+    expect(normal.guardSeenAtPaint).toEqual([true]);
+    expect(normal.guard.hasPending()).toBe(true);
+    normal.completeFirstFrame();
+    expect(normal.guard.hasPending()).toBe(false);
+
+    // 2) 표시가 남은 채 시작(지난번 크래시): 원본 0 · 멈춘 첫 장 1 · crashGuardTripped = true
+    const crashed = animatedWorld({ pendingGuard: true });
+    crashed.attach();
+    expect(crashed.runtime.getPlan().crashGuardTripped).toBe(true);
+    expect(crashed.runtime.getPlan().motion).toEqual({ play: false, stopReason: "crash-guard" });
+    expect(crashed.layer.style.backgroundImage).toBe('url("data:image/jpeg;base64,STILL")');
+    expect(crashed.layer.style.backgroundImage).not.toContain("data:image/gif");
+    expect(crashed.layerAttrs.get(FRAME_ATTRIBUTE)).toBe("still");
+
+    // 「움직임 끄기」 실행: 표시 0 · 멈춘 첫 장 유지
+    crashed.state.appearance.animateWallpaper = false;
+    crashed.runtime.clearCrashGuard();
+    expect(crashed.guard.hasPending()).toBe(false);
+    expect(crashed.runtime.getPlan().crashGuardTripped).toBe(false);
+    expect(crashed.layer.style.backgroundImage).toBe('url("data:image/jpeg;base64,STILL")');
+  });
+
+  it("끄는 상수가 닫혀 있으면 움직이는 원본을 그리지 않고 멈춘 첫 장만 그린다", () => {
+    const w = animatedWorld({ animatedOpen: false });
+    w.attach();
+    expect(w.layer.style.backgroundImage).toBe('url("data:image/jpeg;base64,STILL")');
+    expect(w.layerAttrs.get(FRAME_ATTRIBUTE)).toBe("still");
   });
 });

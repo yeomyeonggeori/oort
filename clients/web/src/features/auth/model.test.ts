@@ -502,8 +502,8 @@ describe("failure copy", () => {
 
 describe("identity derived from an email (mac client parity)", () => {
   it("title-cases the dotted local part", () => {
-    expect(displayNameFromEmail("seong.jae@example.com")).toBe("Seong Jae");
-    expect(handleFromEmail("Seong.Jae@example.com")).toBe("seong-jae");
+    expect(displayNameFromEmail("ji.hu@example.com")).toBe("Ji Hu");
+    expect(handleFromEmail("Ji.Hu@example.com")).toBe("ji-hu");
   });
 
   it("never produces an empty handle", () => {
@@ -514,7 +514,7 @@ describe("identity derived from an email (mac client parity)", () => {
   // name matches the row the server writes instead of shouting back whatever
   // caps lock was doing.
   it("names the account after the address the server will store", () => {
-    expect(normalizeEmail("  SEONG.JAE@Example.COM\t")).toBe("seong.jae@example.com");
-    expect(displayNameFromEmail(normalizeEmail("SEONG.JAE@Example.COM"))).toBe("Seong Jae");
+    expect(normalizeEmail("  JI.HU@Example.COM\t")).toBe("ji.hu@example.com");
+    expect(displayNameFromEmail(normalizeEmail("JI.HU@Example.COM"))).toBe("Ji Hu");
   });
 });
