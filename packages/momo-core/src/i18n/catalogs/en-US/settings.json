@@ -389,7 +389,6 @@
   "settings.font.pickerBodyLabel": "Body font list",
   "settings.font.pickerCodeLabel": "Code font list",
   "settings.font.installedEmpty": "No installed fonts loaded.",
-  "settings.font.installedLoadPrompt": "Load installed fonts below to see every font on this device.",
   "settings.font.listReadyDesktop": "Loaded {count, number} fonts installed on this Mac. Pick from the list above or enter a name.",
   "settings.font.listIdleBrowser": "Load fonts installed on this device to show them in the list above. Your browser may ask for permission.",
   "settings.font.listReadyBrowser": "Loaded {count, number} installed fonts. Pick from the list above or enter a name.",

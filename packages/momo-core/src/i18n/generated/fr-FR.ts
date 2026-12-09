@@ -2977,12 +2977,6 @@ export const catalog: MessageCatalog = {
       "value": "Aucune police installée chargée."
     }
   ],
-  "settings.font.installedLoadPrompt": [
-    {
-      "type": 0,
-      "value": "Chargez les polices installées ci-dessous pour voir toute la liste de cet appareil."
-    }
-  ],
   "settings.font.listDenied": [
     {
       "type": 0,

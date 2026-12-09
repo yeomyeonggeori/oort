@@ -1,0 +1,679 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Browser, Page } from "playwright";
+import { compileTokensCss } from "@/design/appearance/compileTokensTestKit";
+import { browserLaunchBlocked } from "@/testing/agentSandbox";
+
+/**
+ * 공용 `listbox-select` 프리미티브의 긴 목록(80줄, 묶음 없음 · 묶음 있음 두 꼴) Chromium 실측.
+ *
+ * 특정 기능 화면과 무관하게 `ListboxSelect`와 공용 훅/프리미티브(`ListboxTrigger` ·
+ * `useRevealActiveOption` · `moveFocusAdjacentTo`) 자체를 마운트해 다음을 검증한다:
+ * 1. 끝 쪽 줄을 고른 뒤 마우스 · 키보드로 다시 열면 활성 줄의 위 · 아래 변이 목록 창 안.
+ * 2. ↑ · ↓ · Home · End · 글자 키(타이프어헤드) 이동 뒤에도 활성 줄이 창 안(묶음 있음에서
+ *    Home이면 첫 묶음 머리까지 보임, End면 마지막 줄 아랫변 잘림 0).
+ * 3. 열린 목록에서 Tab · Shift+Tab을 누르면 닫히고 앞 · 뒤 초점 대상으로 이어짐.
+ */
+
+const require_ = createRequire(import.meta.url);
+const HERE = dirname(fileURLToPath(import.meta.url));
+const WEB_ROOT = join(HERE, "../../..");
+const SRC = join(WEB_ROOT, "src");
+const CORE_SRC = join(WEB_ROOT, "../../packages/momo-core/src");
+
+function chromiumMissing(): string | null {
+  const blocked = browserLaunchBlocked();
+  if (blocked !== null) return blocked;
+  try {
+    const exe = (require_("playwright") as typeof import("playwright")).chromium.executablePath();
+    return existsSync(exe) ? null : exe;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+}
+
+const missing = chromiumMissing();
+if (missing !== null) console.warn(`listbox-select browser test: Playwright chromium missing (${missing})`);
+
+function collectSourceFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === "__tests__" || entry.name === "__mocks__" || entry.name === "fixtures") continue;
+      out.push(...collectSourceFiles(full));
+    } else if (/\.[jt]sx?$/.test(entry.name) && !/\.(?:test|spec|stories)\.[jt]sx?$/.test(entry.name)) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+function quotedClassTokens(source: string, fileName = "source.tsx"): string[] {
+  const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, false, ts.ScriptKind.TSX);
+  const tokens: string[] = [];
+  const pushChunk = (chunk: string) => {
+    if (chunk.includes("://") || chunk.includes(".tsx")) return;
+    for (const tok of chunk.split(/\s+/)) {
+      if (tok && /^[A-Za-z0-9_:[\]()/%.-]+$/.test(tok) && /[a-z]/.test(tok)) tokens.push(tok);
+    }
+  };
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isStringLiteral(node) ||
+      ts.isNoSubstitutionTemplateLiteral(node) ||
+      ts.isTemplateHead(node) ||
+      ts.isTemplateMiddle(node) ||
+      ts.isTemplateTail(node)
+    ) {
+      pushChunk(node.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return tokens;
+}
+
+const HARNESS_ENTRY = `
+import * as React from "react";
+import { createRoot } from "react-dom/client";
+import { cn } from "@/design/lib/cn";
+import { Button } from "@/design/ui/button";
+import {
+  ListboxSelect,
+  ListboxTrigger,
+  moveFocusAdjacentTo,
+  useRevealActiveOption,
+  type ListboxOption,
+} from "@/design/ui/listbox-select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/design/ui/popover";
+
+declare global {
+  interface Window {
+    __listboxHarnessReady?: boolean;
+  }
+}
+
+function buildLongOptions(prefix: string): ListboxOption[] {
+  const list: ListboxOption[] = [];
+  for (let i = 1; i <= 80; i += 1) {
+    const num = String(i).padStart(2, "0");
+    let word = "Delta";
+    if (i <= 20) word = "Alpha";
+    else if (i <= 40) word = "Beta";
+    else if (i === 55) word = "Mango";
+    else if (i <= 74) word = "Delta";
+    else if (i === 75) word = "Gamma";
+    else if (i === 76) word = "Locked";
+    else if (i <= 78) word = "Omega";
+    else if (i === 79) word = "Zebra";
+    else word = "Zulu";
+    list.push({
+      value: \`\${prefix}-\${num}\`,
+      label: \`\${word} \${num}\`,
+      disabled: i === 76,
+    });
+  }
+  return list;
+}
+
+const FLAT_OPTIONS = buildLongOptions("flat");
+const GROUPED_OPTIONS = buildLongOptions("grp");
+
+function GroupedLongListbox({
+  value,
+  onValueChange,
+}: {
+  value: string;
+  onValueChange: (next: string) => void;
+}) {
+  const reactId = React.useId();
+  const listId = \`\${reactId}-list\`;
+  const firstHeadingId = \`\${reactId}-g1\`;
+  const secondHeadingId = \`\${reactId}-g2\`;
+  const optionId = (index: number) => \`\${reactId}-opt-\${index}\`;
+
+  const [open, setOpen] = React.useState(false);
+  const [active, setActive] = React.useState(-1);
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
+  const contentRef = React.useRef<HTMLDivElement>(null);
+  const listRef = React.useRef<HTMLDivElement>(null);
+  const suppressCloseAutoFocusRef = React.useRef(false);
+  const typeahead = React.useRef({ text: "", at: 0 });
+
+  const selectedIndex = GROUPED_OPTIONS.findIndex((o) => o.value === value);
+  const selected = selectedIndex >= 0 ? GROUPED_OPTIONS[selectedIndex] : null;
+  const enabled = (i: number) => Boolean(GROUPED_OPTIONS[i] && !GROUPED_OPTIONS[i].disabled);
+  const step = (from: number, dir: 1 | -1) => {
+    for (let i = from + dir; i >= 0 && i < GROUPED_OPTIONS.length; i += dir) {
+      if (enabled(i)) return i;
+    }
+    return from;
+  };
+  const edge = (dir: 1 | -1) => step(dir === 1 ? -1 : GROUPED_OPTIONS.length, dir);
+
+  const openList = () => {
+    suppressCloseAutoFocusRef.current = false;
+    typeahead.current = { text: "", at: 0 };
+    setActive(selectedIndex >= 0 && enabled(selectedIndex) ? selectedIndex : edge(1));
+    setOpen(true);
+  };
+
+  const choose = (index: number) => {
+    if (!enabled(index)) return;
+    onValueChange(GROUPED_OPTIONS[index].value);
+    setOpen(false);
+  };
+
+  useRevealActiveOption(
+    open,
+    active,
+    (index) => document.getElementById(optionId(index)),
+    contentRef
+  );
+
+  const onListKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    switch (event.key) {
+      case "ArrowDown":
+        event.preventDefault();
+        setActive((a) => step(a, 1));
+        break;
+      case "ArrowUp":
+        event.preventDefault();
+        setActive((a) => step(a, -1));
+        break;
+      case "Home":
+        event.preventDefault();
+        setActive(edge(1));
+        break;
+      case "End":
+        event.preventDefault();
+        setActive(edge(-1));
+        break;
+      case "Enter":
+      case " ":
+        event.preventDefault();
+        choose(active);
+        break;
+      case "Tab": {
+        event.preventDefault();
+        suppressCloseAutoFocusRef.current = true;
+        const direction: 1 | -1 = event.shiftKey ? -1 : 1;
+        setOpen(false);
+        moveFocusAdjacentTo(triggerRef.current, direction, contentRef.current);
+        break;
+      }
+      default:
+        if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+          event.preventDefault();
+          const now = Date.now();
+          const prev = typeahead.current;
+          const text = (now - prev.at < 500 ? prev.text : "") + event.key.toLowerCase();
+          typeahead.current = { text, at: now };
+          const repeated = text.length > 1 && [...text].every((c) => c === text[0]);
+          const needle = repeated ? text[0] : text;
+          const start = repeated || text.length === 1 ? active + 1 : Math.max(active, 0);
+          for (let offset = 0; offset < GROUPED_OPTIONS.length; offset += 1) {
+            const idx = (start + offset) % GROUPED_OPTIONS.length;
+            if (enabled(idx) && GROUPED_OPTIONS[idx].label.toLowerCase().startsWith(needle)) {
+              setActive(idx);
+              break;
+            }
+          }
+        }
+        break;
+    }
+  };
+
+  const renderRow = (opt: ListboxOption, index: number) => (
+    <div
+      key={opt.value}
+      id={optionId(index)}
+      role="option"
+      aria-selected={index === selectedIndex}
+      aria-disabled={opt.disabled || undefined}
+      data-value={opt.value}
+      data-active={index === active ? "" : undefined}
+      onClick={() => choose(index)}
+      className={cn(
+        "tap-target flex min-h-control cursor-default select-none items-center gap-2 rounded-md px-2 py-1 text-label text-ink",
+        index === active && "bg-surface-hover",
+        opt.disabled && "pointer-events-none opacity-50"
+      )}
+    >
+      <span className="min-w-0 flex-1">{opt.label}</span>
+    </div>
+  );
+
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (next) openList();
+        else setOpen(false);
+      }}
+    >
+      <PopoverTrigger asChild>
+        <ListboxTrigger
+          ref={triggerRef}
+          open={open}
+          listId={listId}
+          aria-label="묶음 긴 선택"
+          data-testid="grouped-long-trigger"
+          data-value={value}
+          hasValue={Boolean(selected)}
+          displayText={selected ? selected.label : "고르세요"}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              event.preventDefault();
+              openList();
+            }
+          }}
+        />
+      </PopoverTrigger>
+      <PopoverContent
+        ref={contentRef}
+        side="bottom"
+        align="start"
+        sideOffset={4}
+        className="max-h-pane-md-fit w-[var(--radix-popover-trigger-width)] overflow-y-auto rounded-lg p-1"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          listRef.current?.focus({ preventScroll: true });
+        }}
+        onCloseAutoFocus={(event) => {
+          if (suppressCloseAutoFocusRef.current) {
+            suppressCloseAutoFocusRef.current = false;
+            event.preventDefault();
+          }
+        }}
+      >
+        <div
+          ref={listRef}
+          id={listId}
+          role="listbox"
+          tabIndex={-1}
+          aria-label="묶음 긴 선택"
+          aria-activedescendant={active >= 0 ? optionId(active) : undefined}
+          data-testid="grouped-long-listbox"
+          onKeyDown={onListKeyDown}
+          className="flex flex-col gap-px rounded-md outline-none focus-visible:focus-ring"
+        >
+          <div
+            role="group"
+            aria-labelledby={firstHeadingId}
+            data-testid="grouped-first-group"
+            className="flex flex-col gap-px"
+          >
+            <div
+              id={firstHeadingId}
+              role="presentation"
+              className="px-2 py-1 text-meta font-semibold text-ink-muted"
+            >
+              자주 쓰는 항목
+            </div>
+            {GROUPED_OPTIONS.slice(0, 4).map((opt, idx) => renderRow(opt, idx))}
+          </div>
+          <div
+            role="group"
+            aria-labelledby={secondHeadingId}
+            data-testid="grouped-second-group"
+            className="mt-1 flex flex-col gap-px border-t border-line pt-1"
+          >
+            <div
+              id={secondHeadingId}
+              role="presentation"
+              className="px-2 py-1 text-meta font-semibold text-ink-muted"
+            >
+              전체 항목
+            </div>
+            {GROUPED_OPTIONS.slice(4).map((opt, offset) => renderRow(opt, offset + 4))}
+          </div>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function HarnessApp() {
+  const [flatVal, setFlatVal] = React.useState("flat-01");
+  const [groupedVal, setGroupedVal] = React.useState("grp-01");
+  return (
+    <div className="mx-auto flex max-w-pane-lg flex-col gap-6 p-6">
+      <div className="flex items-center gap-2">
+        <Button type="button" variant="secondary" size="sm" data-testid="flat-before-btn">
+          평면 앞 단추
+        </Button>
+        <div className="w-pane">
+          <ListboxSelect
+            aria-label="평면 긴 선택"
+            value={flatVal}
+            placeholder="고르세요"
+            options={FLAT_OPTIONS}
+            onValueChange={setFlatVal}
+            data-testid="flat-long-trigger"
+          />
+        </div>
+        <Button type="button" variant="secondary" size="sm" data-testid="flat-after-btn">
+          평면 뒤 단추
+        </Button>
+      </div>
+      <div className="flex items-center gap-2">
+        <Button type="button" variant="secondary" size="sm" data-testid="grouped-before-btn">
+          묶음 앞 단추
+        </Button>
+        <div className="w-pane">
+          <GroupedLongListbox value={groupedVal} onValueChange={setGroupedVal} />
+        </div>
+        <Button type="button" variant="secondary" size="sm" data-testid="grouped-after-btn">
+          묶음 뒤 단추
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(<HarnessApp />);
+window.__listboxHarnessReady = true;
+`;
+
+type Assets = { js: string; css: string };
+let assets: Assets | null = null;
+let browser: Browser | null = null;
+
+async function buildAssets(): Promise<Assets> {
+  const esbuild = await import("esbuild");
+  const bundled = await esbuild.build({
+    absWorkingDir: WEB_ROOT,
+    stdin: {
+      contents: HARNESS_ENTRY,
+      resolveDir: HERE,
+      loader: "tsx",
+      sourcefile: "listboxSelect.harness.tsx",
+    },
+    bundle: true,
+    write: false,
+    outfile: "listbox-select-harness.js",
+    format: "iife",
+    platform: "browser",
+    jsx: "automatic",
+    alias: { "@": SRC, "@momo/core": CORE_SRC },
+    define: {
+      "import.meta.env": JSON.stringify({ DEV: false, PROD: true, MODE: "test", SSR: false }),
+      "import.meta.url": JSON.stringify("https://example.test/listbox-select-harness.js"),
+    },
+    loader: { ".png": "dataurl", ".svg": "dataurl" },
+    logLevel: "silent",
+  });
+  const js = bundled.outputFiles.find((file) => file.path.endsWith(".js"))?.text;
+  const extraCss = bundled.outputFiles
+    .filter((file) => file.path.endsWith(".css"))
+    .map((file) => file.text)
+    .join("\n");
+  if (!js) throw new Error("esbuild produced no listbox-select harness");
+
+  const sources = collectSourceFiles(join(SRC, "design"));
+  const candidates = [
+    ...quotedClassTokens(HARNESS_ENTRY, "listboxSelect.harness.tsx"),
+    ...sources.flatMap((file) => quotedClassTokens(readFileSync(file, "utf8"), file)),
+  ];
+  const css = `${await compileTokensCss(candidates)}\n${extraCss}`;
+  return { js, css };
+}
+
+beforeAll(async () => {
+  if (missing !== null) return;
+  assets = await buildAssets();
+  const playwright = await import("playwright");
+  browser = await playwright.chromium.launch();
+}, 120_000);
+
+afterAll(async () => {
+  await browser?.close();
+  browser = null;
+}, 30_000);
+
+async function openHarness(): Promise<{
+  page: Page;
+  requests: string[];
+  errors: string[];
+  close: () => Promise<void>;
+}> {
+  const context = await browser!.newContext({
+    viewport: { width: 800, height: 520 },
+    colorScheme: "light",
+    reducedMotion: "reduce",
+  });
+  const page = await context.newPage();
+  const requests: string[] = [];
+  const errors: string[] = [];
+  page.on("pageerror", (err) => errors.push(err instanceof Error ? err.message : String(err)));
+  page.on("request", (req) => {
+    const url = req.url();
+    if (!url.startsWith("data:") && !url.startsWith("about:")) requests.push(url);
+  });
+
+  // Fractional top padding forces fractional popover available-height so subpixel rounding is tested.
+  await page.setContent(
+    `<!doctype html><html lang="ko" data-theme="light"><head><meta charset="utf-8"><style>${assets!.css}\n#root { padding-top: 14.4px; }</style></head><body><div id="root"></div></body></html>`,
+    { waitUntil: "domcontentloaded" }
+  );
+  await page.addScriptTag({ content: assets!.js });
+  await page.waitForFunction(
+    () => Boolean((window as unknown as { __listboxHarnessReady?: boolean }).__listboxHarnessReady),
+    undefined,
+    { timeout: 10_000 }
+  );
+  if (errors.length > 0) {
+    await context.close();
+    throw new Error(`listbox-select harness pageerror: ${errors.join("; ")}`);
+  }
+  return { page, requests, errors, close: () => context.close() };
+}
+
+interface ActiveMetrics {
+  activeValue: string | null;
+  scrollTop: number;
+  maxScrollTop: number;
+  top: number;
+  bottom: number;
+  viewTop: number;
+  viewBottom: number;
+  innerTop: number;
+  innerBottom: number;
+  firstHeadingTop: number | null;
+}
+
+async function measureOpenListbox(page: Page, firstGroupSelector?: string): Promise<ActiveMetrics> {
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const result = await page.evaluate((groupSel) => {
+    const box = document.querySelector<HTMLElement>('[role="listbox"]');
+    if (!box || !box.parentElement) return null;
+    const scroller = box.parentElement;
+    const style = getComputedStyle(scroller);
+    const padTop = parseFloat(style.paddingTop) || 0;
+    const padBottom = parseFloat(style.paddingBottom) || 0;
+    const activeId = box.getAttribute("aria-activedescendant");
+    const activeEl = activeId ? document.getElementById(activeId) : null;
+    if (!activeEl) return null;
+    const cRect = scroller.getBoundingClientRect();
+    const viewTop = cRect.top + scroller.clientTop;
+    const viewBottom = viewTop + scroller.clientHeight;
+    const oRect = activeEl.getBoundingClientRect();
+    let firstHeadingTop: number | null = null;
+    if (groupSel) {
+      const groupEl = document.querySelector<HTMLElement>(groupSel);
+      const heading = groupEl?.firstElementChild as HTMLElement | null;
+      if (heading) firstHeadingTop = heading.getBoundingClientRect().top;
+    }
+    return {
+      activeValue: activeEl.getAttribute("data-value"),
+      scrollTop: scroller.scrollTop,
+      maxScrollTop: scroller.scrollHeight - scroller.clientHeight,
+      top: oRect.top,
+      bottom: oRect.bottom,
+      viewTop,
+      viewBottom,
+      innerTop: viewTop + padTop,
+      innerBottom: viewBottom - padBottom,
+      firstHeadingTop,
+    };
+  }, firstGroupSelector ?? null);
+  expect(result).not.toBeNull();
+  return result!;
+}
+
+function assertInsideViewport(m: ActiveMetrics): void {
+  expect(m.maxScrollTop).toBeGreaterThan(0);
+  expect(m.top).toBeGreaterThanOrEqual(m.innerTop - 1);
+  expect(m.bottom).toBeLessThanOrEqual(m.innerBottom + 1);
+  expect(m.top).toBeGreaterThanOrEqual(m.viewTop);
+  expect(m.bottom).toBeLessThanOrEqual(m.viewBottom);
+}
+
+describe.skipIf(missing !== null)("shared listbox-select long list browser contract", () => {
+  const variants = [
+    {
+      name: "flat 80-row ListboxSelect",
+      triggerTestId: "flat-long-trigger",
+      beforeTestId: "flat-before-btn",
+      afterTestId: "flat-after-btn",
+      prefix: "flat",
+      firstGroupSelector: undefined,
+    },
+    {
+      name: "grouped 80-row listbox on shared primitives",
+      triggerTestId: "grouped-long-trigger",
+      beforeTestId: "grouped-before-btn",
+      afterTestId: "grouped-after-btn",
+      prefix: "grp",
+      firstGroupSelector: '[data-testid="grouped-first-group"]',
+    },
+  ] as const;
+
+  for (const variant of variants) {
+    it(`${variant.name}: reveals near-end selection on mouse/keyboard reopen, keeps arrows/Home/End/typeahead inside viewport, and hands off Tab focus`, async () => {
+      const { page, requests, errors, close } = await openHarness();
+      try {
+        const trigger = page.locator(`[data-testid="${variant.triggerTestId}"]`);
+        const listbox = page.locator('[role="listbox"]');
+
+        // 1) Open, move to near the end (row 78), choose it, and verify mouse & keyboard reopen.
+        await trigger.click();
+        await listbox.waitFor({ state: "visible" });
+        await page.keyboard.press("End");
+        const endMetrics = await measureOpenListbox(page, variant.firstGroupSelector);
+        expect(endMetrics.activeValue).toBe(`${variant.prefix}-80`);
+        expect(endMetrics.scrollTop).toBeGreaterThan(0);
+        assertInsideViewport(endMetrics);
+
+        // Move up 2 rows (80 -> 79 -> 78) and select.
+        await page.keyboard.press("ArrowUp");
+        await page.keyboard.press("ArrowUp");
+        const nearEndMetrics = await measureOpenListbox(page, variant.firstGroupSelector);
+        expect(nearEndMetrics.activeValue).toBe(`${variant.prefix}-78`);
+        assertInsideViewport(nearEndMetrics);
+        await page.keyboard.press("Enter");
+        await listbox.waitFor({ state: "hidden" });
+
+        // Mouse reopen reveals row 78 inside viewport.
+        await trigger.click();
+        await listbox.waitFor({ state: "visible" });
+        const mouseReopen = await measureOpenListbox(page, variant.firstGroupSelector);
+        expect(mouseReopen.activeValue).toBe(`${variant.prefix}-78`);
+        expect(mouseReopen.scrollTop).toBeGreaterThan(0);
+        assertInsideViewport(mouseReopen);
+        await page.keyboard.press("Escape");
+        await listbox.waitFor({ state: "hidden" });
+        await page.waitForFunction(
+          (testId) => document.activeElement?.getAttribute("data-testid") === testId,
+          variant.triggerTestId
+        );
+
+        // Keyboard reopen reveals row 78 inside viewport.
+        await page.keyboard.press("ArrowDown");
+        await listbox.waitFor({ state: "visible" });
+        const keyReopen = await measureOpenListbox(page, variant.firstGroupSelector);
+        expect(keyReopen.activeValue).toBe(`${variant.prefix}-78`);
+        expect(keyReopen.scrollTop).toBeGreaterThan(0);
+        assertInsideViewport(keyReopen);
+        const focusedRoleAfterKeyReopen = await page.evaluate(() => ({
+          role: document.activeElement?.getAttribute("role"),
+          testId: document.activeElement?.getAttribute("data-testid"),
+          tag: document.activeElement?.tagName,
+        }));
+        expect(focusedRoleAfterKeyReopen.role).toBe("listbox");
+
+        // 2) ArrowUp / ArrowDown across disabled row 76 stays inside viewport.
+        for (let i = 0; i < 4; i += 1) {
+          await page.keyboard.press("ArrowUp");
+        }
+        const afterUp = await measureOpenListbox(page, variant.firstGroupSelector);
+        expect(afterUp.activeValue).toBe(`${variant.prefix}-73`);
+        assertInsideViewport(afterUp);
+
+        for (let i = 0; i < 3; i += 1) {
+          await page.keyboard.press("ArrowDown");
+        }
+        const afterDown = await measureOpenListbox(page, variant.firstGroupSelector);
+        expect(afterDown.activeValue).toBe(`${variant.prefix}-77`);
+        assertInsideViewport(afterDown);
+
+        // 3) Home reveals first row (and first group heading when grouped) with zero clipping.
+        await page.keyboard.press("Home");
+        const homeMetrics = await measureOpenListbox(page, variant.firstGroupSelector);
+        expect(homeMetrics.activeValue).toBe(`${variant.prefix}-01`);
+        expect(homeMetrics.scrollTop).toBe(0);
+        assertInsideViewport(homeMetrics);
+        if (variant.firstGroupSelector) {
+          expect(homeMetrics.firstHeadingTop).not.toBeNull();
+          expect(homeMetrics.firstHeadingTop!).toBeGreaterThanOrEqual(homeMetrics.innerTop - 1);
+          expect(homeMetrics.firstHeadingTop!).toBeGreaterThanOrEqual(homeMetrics.viewTop);
+        }
+
+        // 4) Character key (typeahead) jumps to bottom ("z"), middle ("m"), and back to top ("a").
+        await page.keyboard.press("z");
+        const afterZ = await measureOpenListbox(page, variant.firstGroupSelector);
+        expect(afterZ.activeValue).toBe(`${variant.prefix}-79`);
+        expect(afterZ.scrollTop).toBeGreaterThan(0);
+        assertInsideViewport(afterZ);
+
+        await page.waitForTimeout(550);
+        await page.keyboard.press("m");
+        const afterM = await measureOpenListbox(page, variant.firstGroupSelector);
+        expect(afterM.activeValue).toBe(`${variant.prefix}-55`);
+        assertInsideViewport(afterM);
+
+        await page.waitForTimeout(550);
+        await page.keyboard.press("a");
+        const afterA = await measureOpenListbox(page, variant.firstGroupSelector);
+        expect(afterA.activeValue).toBe(`${variant.prefix}-01`);
+        assertInsideViewport(afterA);
+
+        // 5) Tab and Shift+Tab close the list and continue focus order around the trigger.
+        await page.keyboard.press("Tab");
+        await listbox.waitFor({ state: "hidden" });
+        expect(await page.evaluate(() => document.activeElement?.getAttribute("data-testid"))).toBe(
+          variant.afterTestId
+        );
+
+        await trigger.click();
+        await listbox.waitFor({ state: "visible" });
+        await page.keyboard.press("Shift+Tab");
+        await listbox.waitFor({ state: "hidden" });
+        expect(await page.evaluate(() => document.activeElement?.getAttribute("data-testid"))).toBe(
+          variant.beforeTestId
+        );
+
+        expect(requests).toEqual([]);
+        expect(errors).toEqual([]);
+      } finally {
+        await close();
+      }
+    }, 30_000);
+  }
+});

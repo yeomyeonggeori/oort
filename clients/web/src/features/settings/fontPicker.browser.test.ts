@@ -225,10 +225,15 @@ afterAll(async () => {
 
 async function openHarness(
   scheme: "light" | "dark",
-  options: { savedFontSans?: string; families?: string[] } = {}
+  options: {
+    savedFontSans?: string;
+    families?: string[];
+    viewport?: { width: number; height: number };
+    topOffsetPx?: number;
+  } = {}
 ): Promise<{ page: Page; requests: string[]; errors: string[]; close: () => Promise<void> }> {
   const context = await browser!.newContext({
-    viewport: { width: 1280, height: 800 },
+    viewport: options.viewport ?? { width: 1280, height: 800 },
     colorScheme: scheme,
     reducedMotion: "reduce",
   });
@@ -274,8 +279,10 @@ async function openHarness(
     })();
   `;
 
+  const extraOffsetCss =
+    options.topOffsetPx !== undefined ? `\n#root { padding-top: ${options.topOffsetPx}px; }` : "";
   await page.setContent(
-    `<!doctype html><html lang="ko" data-theme="${scheme}"><head><meta charset="utf-8"><style>${assets!.css}</style></head><body><div id="root"></div><script>${bootScript}</script></body></html>`,
+    `<!doctype html><html lang="ko" data-theme="${scheme}"><head><meta charset="utf-8"><style>${assets!.css}${extraOffsetCss}</style></head><body><div id="root"></div><script>${bootScript}</script></body></html>`,
     { waitUntil: "domcontentloaded" }
   );
   await page.addScriptTag({ content: assets!.js });
@@ -448,6 +455,82 @@ describe.skipIf(missing !== null)("FontPicker browser measurement (#6603)", () =
       expect(sharedKey.activeValue).toBe("item-215");
       await page.keyboard.press("Escape");
 
+      expect(requests).toEqual([]);
+      expect(errors).toEqual([]);
+    } finally {
+      await close();
+    }
+  }, 30_000);
+
+  it("keeps active row top and bottom inside viewport on Home and End with first group heading visible", async () => {
+    // Fractional offset + compact viewport forces a fractional available-height popover
+    // so subpixel height rounding cannot accumulate across 220+ rows on Home/End jumps.
+    const { page, requests, errors, close } = await openHarness("light", {
+      families: makeLongFamilies(),
+      viewport: { width: 1280, height: 640 },
+      topOffsetPx: 18.4,
+    });
+    try {
+      await page.locator('[data-testid="font-list-load"]').click();
+      const trigger = page.locator('[data-testid="font-sans-picker"]');
+      const listbox = page.locator('[data-testid="font-sans-listbox"]');
+
+      await trigger.click();
+      await listbox.waitFor({ state: "visible" });
+
+      const measure = async () => {
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        return page.evaluate(() => {
+          const box = document.querySelector<HTMLElement>('[data-testid="font-sans-listbox"]')!;
+          const scroller = box.parentElement!;
+          const style = getComputedStyle(scroller);
+          const padTop = parseFloat(style.paddingTop) || 0;
+          const padBottom = parseFloat(style.paddingBottom) || 0;
+          const activeId = box.getAttribute("aria-activedescendant");
+          const activeEl = activeId ? document.getElementById(activeId) : null;
+          const korean = document.querySelector<HTMLElement>('[data-testid="font-sans-group-korean"]')!;
+          const heading = korean.firstElementChild as HTMLElement;
+          const cRect = scroller.getBoundingClientRect();
+          const viewTop = cRect.top + scroller.clientTop;
+          const viewBottom = viewTop + scroller.clientHeight;
+          const oRect = activeEl!.getBoundingClientRect();
+          const hRect = heading.getBoundingClientRect();
+          return {
+            activeValue: activeEl!.getAttribute("data-value"),
+            scrollTop: scroller.scrollTop,
+            maxScrollTop: scroller.scrollHeight - scroller.clientHeight,
+            top: oRect.top,
+            bottom: oRect.bottom,
+            headingTop: hRect.top,
+            headingBottom: hRect.bottom,
+            viewTop,
+            viewBottom,
+            innerTop: viewTop + padTop,
+            innerBottom: viewBottom - padBottom,
+          };
+        });
+      };
+
+      // End: jumps to the very last row; active row top & bottom stay inside the viewport with 0px clipping.
+      await page.keyboard.press("End");
+      const endPos = await measure();
+      expect(endPos.activeValue).toBe("Sample Font 220");
+      expect(endPos.maxScrollTop).toBeGreaterThan(0);
+      expect(endPos.top).toBeGreaterThanOrEqual(endPos.innerTop - 1);
+      expect(endPos.bottom).toBeLessThanOrEqual(endPos.innerBottom + 1);
+      expect(endPos.bottom).toBeLessThanOrEqual(endPos.viewBottom);
+
+      // Home: jumps back to the first row; active row and first group heading stay completely inside the viewport.
+      await page.keyboard.press("Home");
+      const homePos = await measure();
+      expect(homePos.activeValue).toBe("");
+      expect(homePos.scrollTop).toBe(0);
+      expect(homePos.top).toBeGreaterThanOrEqual(homePos.innerTop - 1);
+      expect(homePos.bottom).toBeLessThanOrEqual(homePos.innerBottom + 1);
+      expect(homePos.headingTop).toBeGreaterThanOrEqual(homePos.innerTop - 1);
+      expect(homePos.headingTop).toBeGreaterThanOrEqual(homePos.viewTop);
+
+      await page.keyboard.press("Escape");
       expect(requests).toEqual([]);
       expect(errors).toEqual([]);
     } finally {

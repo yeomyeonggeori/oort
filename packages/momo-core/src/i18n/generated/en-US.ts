@@ -31390,12 +31390,6 @@ export const catalog: MessageCatalog = {
       "value": "No installed fonts loaded."
     }
   ],
-  "settings.font.installedLoadPrompt": [
-    {
-      "type": 0,
-      "value": "Load installed fonts below to see every font on this device."
-    }
-  ],
   "settings.font.listDenied": [
     {
       "type": 0,

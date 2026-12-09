@@ -104,7 +104,6 @@
   "settings.font.pickerBodyLabel": "Liste des polices du corps",
   "settings.font.pickerCodeLabel": "Liste des polices de code",
   "settings.font.installedEmpty": "Aucune police installée chargée.",
-  "settings.font.installedLoadPrompt": "Chargez les polices installées ci-dessous pour voir toute la liste de cet appareil.",
   "settings.font.listReadyDesktop": "{count, number} polices installées sur ce Mac chargées. Choisissez dans la liste ou saisissez un nom.",
   "settings.font.listIdleBrowser": "Chargez les polices de cet appareil pour les afficher dans la liste ci-dessus. Votre navigateur peut demander votre autorisation.",
   "settings.font.listReadyBrowser": "{count, number} polices installées chargées. Choisissez dans la liste ci-dessus ou saisissez un nom.",

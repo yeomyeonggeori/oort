@@ -3856,7 +3856,6 @@ export const messageKeys = [
   "settings.font.groupInstalledMacCount",
   "settings.font.groupKorean",
   "settings.font.installedEmpty",
-  "settings.font.installedLoadPrompt",
   "settings.font.listDenied",
   "settings.font.listEmpty",
   "settings.font.listError",
@@ -10479,7 +10478,6 @@ export const argumentSpecs = {
   },
   "settings.font.groupKorean": {},
   "settings.font.installedEmpty": {},
-  "settings.font.installedLoadPrompt": {},
   "settings.font.listDenied": {},
   "settings.font.listEmpty": {},
   "settings.font.listError": {},
@@ -16353,7 +16351,6 @@ export interface MessageArgs {
   "settings.font.groupInstalledMacCount": { count: number };
   "settings.font.groupKorean": Record<string, never>;
   "settings.font.installedEmpty": Record<string, never>;
-  "settings.font.installedLoadPrompt": Record<string, never>;
   "settings.font.listDenied": Record<string, never>;
   "settings.font.listEmpty": Record<string, never>;
   "settings.font.listError": Record<string, never>;

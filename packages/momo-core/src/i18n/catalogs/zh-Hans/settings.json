@@ -104,7 +104,6 @@
   "settings.font.pickerBodyLabel": "正文字体列表",
   "settings.font.pickerCodeLabel": "代码字体列表",
   "settings.font.installedEmpty": "未加载已安装的字体。",
-  "settings.font.installedLoadPrompt": "在下方加载已安装的字体后，即可查看此设备上的全部字体。",
   "settings.font.listReadyDesktop": "已加载此 Mac 上安装的 {count, number} 款字体。可从上方列表选择，或按名称输入。",
   "settings.font.listIdleBrowser": "加载此设备已安装的字体并显示在上方列表中。浏览器可能会请求权限。",
   "settings.font.listReadyBrowser": "已加载 {count, number} 款已安装的字体。可从上方列表选择，或按名称输入。",

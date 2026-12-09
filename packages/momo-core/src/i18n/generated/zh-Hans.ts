@@ -2868,12 +2868,6 @@ export const catalog: MessageCatalog = {
       "value": "未加载已安装的字体。"
     }
   ],
-  "settings.font.installedLoadPrompt": [
-    {
-      "type": 0,
-      "value": "在下方加载已安装的字体后，即可查看此设备上的全部字体。"
-    }
-  ],
   "settings.font.listDenied": [
     {
       "type": 0,

@@ -104,7 +104,6 @@
   "settings.font.pickerBodyLabel": "Lista de fuentes de texto",
   "settings.font.pickerCodeLabel": "Lista de fuentes de código",
   "settings.font.installedEmpty": "No se cargaron fuentes instaladas.",
-  "settings.font.installedLoadPrompt": "Carga las fuentes instaladas abajo para ver toda la lista de este dispositivo.",
   "settings.font.listReadyDesktop": "Se cargaron {count, number} fuentes instaladas en esta Mac. Elige de la lista o escribe un nombre.",
   "settings.font.listIdleBrowser": "Carga las fuentes de este dispositivo para mostrarlas en la lista de arriba. El navegador puede pedir permiso.",
   "settings.font.listReadyBrowser": "Se cargaron {count, number} fuentes instaladas. Elige de la lista de arriba o escribe un nombre.",

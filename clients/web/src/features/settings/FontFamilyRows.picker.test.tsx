@@ -567,6 +567,46 @@ describe("FontFamilyRows #6603: 키보드 전용 조작 · Tab/Shift+Tab 초점 
     scrollOptionIntoContainer(container, option, "center");
     // Expected center delta: (900 - 101) - (300 - 36)/2 = 799 - 132 = 667
     expect(container.scrollTop).toBe(667);
+
+    // Home/End nearest alignment accounts for padding, fractional container height, and group heading.
+    const padded = document.createElement("div");
+    padded.style.paddingTop = "4px";
+    padded.style.paddingBottom = "4px";
+    padded.style.borderTopWidth = "1px";
+    padded.style.borderBottomWidth = "1px";
+    const group = document.createElement("div");
+    group.setAttribute("role", "group");
+    const firstOpt = document.createElement("div");
+    firstOpt.setAttribute("role", "option");
+    const lastOpt = document.createElement("div");
+    lastOpt.setAttribute("role", "option");
+    group.append(firstOpt, lastOpt);
+    padded.append(group);
+    document.body.append(padded);
+    try {
+      Object.defineProperty(padded, "clientHeight", { value: 438 });
+      Object.defineProperty(padded, "clientTop", { value: 1 });
+      Object.defineProperty(padded, "offsetHeight", { value: 440 });
+      // Fractional border-box height (440.4 vs rounded offsetHeight 440) must not drift across 8000px jumps.
+      padded.getBoundingClientRect = () =>
+        ({ top: 8, bottom: 448.4, height: 440.4, left: 0, right: 200, width: 200, x: 0, y: 8, toJSON: () => ({}) });
+      lastOpt.getBoundingClientRect = () =>
+        ({ top: 8652, bottom: 8688, height: 36, left: 0, right: 200, width: 200, x: 0, y: 8652, toJSON: () => ({}) });
+      padded.scrollTop = 0;
+      scrollOptionIntoContainer(padded, lastOpt, "nearest");
+      // viewTop = 9, innerBottom = 438 - 4 = 434, relBottom = 8688 - 9 = 8679 -> delta = 8679 - 434 = 8245
+      expect(padded.scrollTop).toBe(8245);
+
+      // Home back to first option inside group reveals group heading (at y = 4 - 8245 = -8241 -> viewTop + (-8241) = -8232).
+      group.getBoundingClientRect = () =>
+        ({ top: 9 + 4 - 8245, bottom: 9 + 8688 - 8245, height: 8684, left: 0, right: 200, width: 200, x: 0, y: 9 + 4 - 8245, toJSON: () => ({}) });
+      firstOpt.getBoundingClientRect = () =>
+        ({ top: 9 + 31 - 8245, bottom: 9 + 67 - 8245, height: 36, left: 0, right: 200, width: 200, x: 0, y: 9 + 31 - 8245, toJSON: () => ({}) });
+      scrollOptionIntoContainer(padded, firstOpt, "nearest");
+      expect(padded.scrollTop).toBe(0);
+    } finally {
+      padded.remove();
+    }
   });
 });
 
@@ -620,7 +660,6 @@ describe("FontFamilyRows #6603: 다국어 사전 7개 언어 완비", () => {
       "settings.font.pickerBodyLabel",
       "settings.font.pickerCodeLabel",
       "settings.font.installedEmpty",
-      "settings.font.installedLoadPrompt",
       "settings.font.listReadyDesktop",
       "settings.font.listIdleBrowser",
       "settings.font.listReadyBrowser",

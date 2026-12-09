@@ -28934,12 +28934,6 @@ export const catalog: MessageCatalog = {
       "value": "불러온 설치 글꼴이 없어요."
     }
   ],
-  "settings.font.installedLoadPrompt": [
-    {
-      "type": 0,
-      "value": "아래에서 설치된 글꼴을 불러오면 이 기기의 전체 목록을 볼 수 있어요."
-    }
-  ],
   "settings.font.listDenied": [
     {
       "type": 0,

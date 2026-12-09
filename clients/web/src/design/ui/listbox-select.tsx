@@ -82,10 +82,53 @@ const TABBABLE_SELECTOR = [
   "[tabindex]",
 ].join(",");
 
+function parseTransformScaleY(transform: string): number {
+  if (!transform || transform === "none") return 1;
+  if (typeof DOMMatrix === "function") {
+    const matrix = new DOMMatrix(transform);
+    const sy = Math.hypot(matrix.m21, matrix.m22);
+    return Number.isFinite(sy) && sy > 0 ? sy : 1;
+  }
+  const match = /^matrix\(([^)]+)\)$/.exec(transform);
+  if (match) {
+    const values = match[1].split(",").map(Number);
+    if (values.length === 6) {
+      const sy = Math.hypot(values[1], values[3]);
+      return Number.isFinite(sy) && sy > 0 ? sy : 1;
+    }
+  }
+  return 1;
+}
+
+function parseCssScaleY(scale: string | undefined): number {
+  if (!scale || scale === "none") return 1;
+  const parts = scale.trim().split(/\s+/);
+  const raw = Number(parts[1] ?? parts[0]);
+  return Number.isFinite(raw) && raw > 0 ? raw : 1;
+}
+
+function getEffectiveScaleY(container: HTMLElement): number {
+  if (typeof getComputedStyle !== "function") return 1;
+  let scaleY = 1;
+  let node: HTMLElement | null = container;
+  while (node) {
+    const style = getComputedStyle(node);
+    scaleY *= parseTransformScaleY(style.transform);
+    scaleY *= parseCssScaleY(style.scale);
+    node = node.parentElement;
+  }
+  return Number.isFinite(scaleY) && scaleY > 0 ? scaleY : 1;
+}
+
 /**
- * 활성 옵션 줄이 스크롤 목록 창 안에 서도록 컨테이너 `scrollTop`을 맞춘다(#6603).
- * CSS transform scale(팝오버 열림 모션)이 걸려 있어도 오차 없이 계산하고,
- * 레이아웃이 없는 환경(jsdom)에서는 `scrollIntoView`로 폴백한다.
+ * 활성 옵션 줄이 스크롤 목록 창 안에 온전히 서도록 컨테이너 `scrollTop`을 맞춘다(#6603).
+ *
+ * 열 때(`center`)와 키 이동(`nearest`)이 같은 계산을 쓴다:
+ * - 정수 반올림되는 `offsetHeight` 비율 대신 실제 CSS `transform`/`scale`에서 세로 배율을 읽어,
+ *   긴 목록의 Home·End 같은 큰 점프에서도 소수점 높이 오차가 증폭되지 않는다.
+ * - 목록 창의 안쪽 여백(`padding-top`/`padding-bottom`)과 묶음(`role="group"`)의 첫 줄 위
+ *   묶음 머리까지 포함해, Home이면 첫 묶음 머리가 보이고 End면 마지막 줄 아랫변이 창 안에 선다.
+ * - 레이아웃이 없는 환경(jsdom)에서는 `scrollIntoView`로 폴백한다.
  */
 export function scrollOptionIntoContainer(
   container: HTMLElement | null,
@@ -95,24 +138,69 @@ export function scrollOptionIntoContainer(
   if (!container || !option) return;
   const cRect = container.getBoundingClientRect();
   const oRect = option.getBoundingClientRect();
-  const viewH = container.clientHeight;
-  if (viewH <= 0 || cRect.height <= 0 || oRect.height <= 0) {
+  const clientH = container.clientHeight;
+  if (clientH <= 0 || cRect.height <= 0 || oRect.height <= 0) {
     option.scrollIntoView?.({ block: align });
     return;
   }
-  const scaleY = container.offsetHeight > 0 ? cRect.height / container.offsetHeight : 1;
-  const viewTop = cRect.top + container.clientTop * scaleY;
-  const relTop = (oRect.top - viewTop) / scaleY;
-  const optH = oRect.height / scaleY;
 
+  const style = typeof getComputedStyle === "function" ? getComputedStyle(container) : null;
+  const borderTop = (style ? parseFloat(style.borderTopWidth) : NaN) || container.clientTop;
+  const borderBottom = (style ? parseFloat(style.borderBottomWidth) : NaN) || 0;
+  const padTop = (style ? parseFloat(style.paddingTop) : NaN) || 0;
+  const padBottom = (style ? parseFloat(style.paddingBottom) : NaN) || 0;
+
+  const scaleY = getEffectiveScaleY(container);
+  const viewTop = cRect.top + borderTop * scaleY;
+  const exactViewH = cRect.height / scaleY - borderTop - borderBottom;
+  const viewH = exactViewH > 0 ? Math.min(exactViewH, clientH) : clientH;
+  const innerTop = padTop;
+  const innerBottom = Math.max(innerTop, viewH - padBottom);
+  const innerH = innerBottom - innerTop;
+
+  const relTop = (oRect.top - viewTop) / scaleY;
+  const relBottom = (oRect.bottom - viewTop) / scaleY;
+  const optH = relBottom - relTop;
+
+  // 묶음(`role="group"`)의 첫 선택 가능 줄로 갈 때는 바로 위 묶음 머리까지 함께 드러낸다.
+  let revealTop = relTop;
+  const group = option.closest<HTMLElement>('[role="group"]');
+  if (group && container.contains(group)) {
+    const firstReachable =
+      group.querySelector<HTMLElement>('[role="option"]:not([aria-disabled="true"])') ??
+      group.querySelector<HTMLElement>('[role="option"]');
+    if (firstReachable === option) {
+      const groupTopRel = (group.getBoundingClientRect().top - viewTop) / scaleY;
+      if (groupTopRel < revealTop && relBottom - groupTopRel <= innerH) {
+        revealTop = groupTopRel;
+      }
+    }
+  }
+
+  let delta = 0;
   if (align === "center") {
-    container.scrollTop += relTop - (viewH - optH) / 2;
+    const targetTop = innerTop + (innerH - optH) / 2;
+    delta = relTop - targetTop;
+    if (revealTop < relTop) {
+      delta = Math.min(delta, revealTop - innerTop);
+    }
+    if (delta !== 0) {
+      container.scrollTop = Math.round(container.scrollTop + delta);
+    }
     return;
   }
-  if (relTop < 0) {
-    container.scrollTop += relTop;
-  } else if (relTop + optH > viewH) {
-    container.scrollTop += relTop + optH - viewH;
+
+  if (revealTop < innerTop) {
+    delta = revealTop - innerTop;
+    container.scrollTop = Math.floor(container.scrollTop + delta);
+  } else if (relBottom > innerBottom) {
+    if (optH > innerH) {
+      delta = relTop - innerTop;
+      container.scrollTop = Math.floor(container.scrollTop + delta);
+    } else {
+      delta = relBottom - innerBottom;
+      container.scrollTop = Math.ceil(container.scrollTop + delta);
+    }
   }
 }
 

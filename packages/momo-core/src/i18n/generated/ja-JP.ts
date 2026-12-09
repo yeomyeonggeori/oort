@@ -2844,12 +2844,6 @@ export const catalog: MessageCatalog = {
       "value": "読み込んだインストール済みフォントはありません。"
     }
   ],
-  "settings.font.installedLoadPrompt": [
-    {
-      "type": 0,
-      "value": "下のボタンでインストール済みフォントを読み込むと、このデバイスの一覧を表示できます。"
-    }
-  ],
   "settings.font.listDenied": [
     {
       "type": 0,

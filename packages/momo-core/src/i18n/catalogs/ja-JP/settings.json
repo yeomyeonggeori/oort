@@ -104,7 +104,6 @@
   "settings.font.pickerBodyLabel": "本文フォント一覧",
   "settings.font.pickerCodeLabel": "コードフォント一覧",
   "settings.font.installedEmpty": "読み込んだインストール済みフォントはありません。",
-  "settings.font.installedLoadPrompt": "下のボタンでインストール済みフォントを読み込むと、このデバイスの一覧を表示できます。",
   "settings.font.listReadyDesktop": "このMacにインストールされているフォント {count, number} 件を読み込みました。上の一覧から選ぶか、名前で入力できます。",
   "settings.font.listIdleBrowser": "このデバイスのフォント一覧を読み込んで上の一覧に表示します。ブラウザが許可を求める場合があります。",
   "settings.font.listReadyBrowser": "インストール済みフォント {count, number} 件を読み込みました。上の一覧から選ぶか、名前で入力できます。",

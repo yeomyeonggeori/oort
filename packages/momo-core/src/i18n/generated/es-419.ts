@@ -2981,12 +2981,6 @@ export const catalog: MessageCatalog = {
       "value": "No se cargaron fuentes instaladas."
     }
   ],
-  "settings.font.installedLoadPrompt": [
-    {
-      "type": 0,
-      "value": "Carga las fuentes instaladas abajo para ver toda la lista de este dispositivo."
-    }
-  ],
   "settings.font.listDenied": [
     {
       "type": 0,
