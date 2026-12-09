@@ -99,7 +99,7 @@
    * **고도 단이 아니다.** ADR-0179 D6의 고도는 rest·float 두 단이고 3단을 들이지 않는다(§2.6). 이 값은 떠 있는
    * 표면의 높이를 말하지 않고 머리와 타임라인의 경계만 긋는 구분 장치라서, `@theme` 밖의 `:root` 역할로 두어
    * `--elevation-*` 이름도 `shadow-*` 클래스도 만들지 않는다(`designSystem.test.ts`의 그림자 어휘가 그대로 둘이다).
-   * 읽는 곳은 웹 넓은 창의 `channel-head` 하나다. 폰은 이 머리를 그리지 않는다.
+   * 읽는 곳은 웹 넓은 창의 `channel-head`와 관리 화면 머리의 `admin-head-edge`다. 폰은 이 머리를 그리지 않는다.
    * 다크는 어두운 그림자가 어두운 판 위에서 보이지 않으므로 가장자리의 층이 밝은 1px 하이라이트로 바뀐다
    * (`--shadow-sm`이 다크에서 안쪽 하이라이트로 층을 나누는 것과 같은 이유). 수치는 시안 A `--sh1`의 첫 층을 줄인 값이고,
    * 캡처로 확정한다(2단계). */
@@ -546,6 +546,20 @@
    * 다른 자리라 따로 이름을 준다. 손가락 기기의 44px 하한은 `underline-tab-height`가 진다. */
   --spacing-tab: 36px;
   --spacing-tab-dot: 6px;
+
+  /* 관리 화면 부품 ②와 AI 화면 바탕 · 머리의 기하 (시안 10 H2 · H9, #6625).
+   * 상태 칩 높이 20, 카드 머리 아이콘 칸 36, 안내 띠 세로 안쪽 여백 10, 구획 카드 안
+   * 사이 10, 본문 안쪽 · 머리 좌우 여백 20, 제목 줄과 탭 줄 사이 6, 본문 폭 천장 960,
+   * 개요 머리 카드 얼굴 44는 모두 리듬 스케일(0/1/4/8/12/16/24/32) 밖이며 다른 자리의
+   * 치수 토큰과 축이 달라 각각 이름으로 둔다. */
+  --spacing-admin-chip: 20px;
+  --spacing-admin-tile: 36px;
+  --spacing-admin-band-y: 10px;
+  --spacing-admin-card-gap: 10px;
+  --spacing-admin-body: 20px;
+  --spacing-admin-head-gap: 6px;
+  --spacing-admin-max: 960px;
+  --spacing-admin-hero-avatar: 44px;
 
   /* 첫 대화 채널의 코메토 띠 (#2818, ADR-0193 D7). 값은 온보딩 2.0 시안 D5
    * `.kband`에서 그대로 옮겼다: 코메토 52, 띠 버튼 높이 34. 온보딩 머리(72)·
@@ -2463,6 +2477,21 @@
       inline-size: 1.125rem;
       block-size: 1.125rem;
     }
+  }
+}
+
+/* 관리 화면 머리 구분 그림자 (시안 10 H2 · H9, #6625). `channel-head`와 같은 `--head-edge`로
+ * 아래 1px 가는 선을 대신하고, 그림자가 뒤따르는 본문 위로 드리우도록 이름 있는 층 `--layer-content-float`를
+ * 진다(`z-10` 금지, `overlayLayers.test.ts`). 고대비(`prefers-contrast: more`)에서는 3:1 선이 돌아온다. */
+@utility admin-head-edge {
+  position: relative;
+  z-index: var(--layer-content-float);
+  border-block-end: 0;
+  box-shadow: var(--head-edge);
+
+  @media (prefers-contrast: more) {
+    border-block-end: 1px solid var(--line-strong);
+    box-shadow: none;
   }
 }
 /* 판 안의 한 선 (시안 `.a-mbody { padding: 18px 24px 0 }`). 메시지 행·날짜

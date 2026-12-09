@@ -5,6 +5,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { AlertTriangle, Info } from "lucide-react";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 
@@ -210,9 +211,11 @@ export function Skeleton({
  * is WKWebView.
  */
 export function InlineBanner({
+  variant = "bar",
   tone = "error",
   quiet = false,
   message,
+  detail,
   messageId,
   items,
   icon,
@@ -226,7 +229,14 @@ export function InlineBanner({
   className,
   testId,
 }: {
-  tone?: "error" | "neutral";
+  /**
+   * 띠 모양.
+   *   `bar`(기본): 판 폭 띠(기존 모든 호출부 그대로, 아래 구분선 포함).
+   *   `band`: 카드 안의 둥근 안내 띠(시안 10 H9, #6625 — 모서리 14 · 안쪽 10 × 12 · 아이콘 16 ·
+   *           글 14 + 보조 글 12 흐림 · 챙길 것 `--warn-soft` / 알림 `--surface-muted` · 오른쪽 끝 행동 하나).
+   */
+  variant?: "bar" | "band";
+  tone?: "error" | "neutral" | "warn";
   /**
    * 조용한 잉크(#5307 L2): 빨간 글자도 회색 띠도 아니고, 서 있는 바탕(시트·카드·본문 판)의 색 위에 잉크 글자 한 줄이다(알림 역할은 `alert`).
    * 불러오기 실패의 한 톤이다: 같은 실패를 상자는 조용한 잉크로, 한 줄은 빨간 글자로 말하던 갈림을 없앤다. `tone`을 이긴다. 「다시 시도」 알약은 그
@@ -234,6 +244,8 @@ export function InlineBanner({
    */
   quiet?: boolean;
   message: ReactNode;
+  /** `variant="band"` 에서 본문 아래에 서는 보조 한 줄(12 흐림). */
+  detail?: ReactNode;
   /**
    * id on the SENTENCE, so a control this banner explains can point at it with
    * `aria-describedby` (#1559: 잠긴 컨트롤은 사유를 든다).
@@ -298,9 +310,84 @@ export function InlineBanner({
   const actionClass = cn("shrink-0", actionClassName);
   // 빨강은 `error`이면서 조용히 말하라고 하지 않았을 때만이다.
   const loud = tone === "error" && !quiet;
+  if (variant === "band") {
+    const bandIcon =
+      icon ??
+      (tone === "neutral" ? (
+        <Info aria-hidden="true" className="size-4" />
+      ) : (
+        <AlertTriangle aria-hidden="true" className="size-4" />
+      ));
+    const bandSurface =
+      tone === "warn"
+        ? "bg-warn-soft text-ink"
+        : loud
+          ? "bg-danger-soft text-danger"
+          : "bg-surface-muted text-ink";
+    const bandIconTone =
+      tone === "warn" ? "text-warn" : loud ? "text-danger" : "text-ink-muted";
+    return (
+      <div
+        role={loud || quiet ? "alert" : "status"}
+        data-inline-banner-variant="band"
+        data-inline-banner-tone={tone}
+        data-testid={testId}
+        className={cn(
+          "flex min-w-0 items-center justify-between gap-admin-card-gap break-keep rounded-lg px-3 py-admin-band-y text-label",
+          bandSurface,
+          className
+        )}
+      >
+        <span
+          aria-hidden="true"
+          data-inline-banner-icon=""
+          className={cn("inline-flex shrink-0 items-center [&_svg]:size-4", bandIconTone)}
+        >
+          {bandIcon}
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-px">
+          <Message
+            id={messageId}
+            data-inline-banner-message=""
+            className={cn("break-words", detail && "font-semibold")}
+          >
+            {message}
+          </Message>
+          {detail ? (
+            <span data-inline-banner-detail="" className="break-words text-meta text-ink-muted">
+              {detail}
+            </span>
+          ) : null}
+          {items && items.length > 0 && (
+            <ul className="flex list-outside list-disc flex-col gap-1 ps-4 text-meta text-ink-muted">
+              {items.map((item) => (
+                <li key={item} className="break-words">
+                  {item}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        {actionLabel && onAction && (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            className={cn("shrink-0 bg-surface shadow-sm", actionClassName)}
+            aria-label={actionAriaLabel}
+            aria-busy={actionBusy || undefined}
+            onClick={onAction}
+          >
+            {actionLabel}
+          </Button>
+        )}
+      </div>
+    );
+  }
   return (
     <div
       role={loud || quiet ? "alert" : "status"}
+      data-inline-banner-variant="bar"
       data-testid={testId}
       className={cn(
         // 한국어 산문 표면이므로 음절이 아니라 어절에서 끊는다(MOMO-676 M-5).
@@ -314,7 +401,9 @@ export function InlineBanner({
           ? "border-danger text-danger"
           : quiet
             ? "border-line text-ink"
-            : "border-line bg-surface-hover text-ink",
+            : tone === "warn"
+              ? "border-line bg-warn-soft text-ink"
+              : "border-line bg-surface-hover text-ink",
         className
       )}
     >
