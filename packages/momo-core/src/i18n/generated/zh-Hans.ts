@@ -8,6 +8,490 @@ export const catalog: MessageCatalog = {
       "value": "如需稍后连接，可在 AI 页面的「概览」或「模型与密钥」中连接。"
     }
   ],
+  "aiHub.hero.agentBrainPair": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "brain"
+    }
+  ],
+  "aiHub.hero.answeringTitle": [
+    {
+      "type": 0,
+      "value": "响应智能体"
+    }
+  ],
+  "aiHub.hero.brainExternal": [
+    {
+      "type": 0,
+      "value": "外部"
+    }
+  ],
+  "aiHub.hero.brainPersonalKey": [
+    {
+      "type": 0,
+      "value": "个人密钥"
+    }
+  ],
+  "aiHub.hero.brainSubscription": [
+    {
+      "type": 0,
+      "value": "个人订阅"
+    }
+  ],
+  "aiHub.hero.brainTeamKey": [
+    {
+      "type": 0,
+      "value": "团队 AI 密钥"
+    }
+  ],
+  "aiHub.hero.cohostedSubtitle": [
+    {
+      "type": 0,
+      "value": "在同一服务器运行 · 团队共用"
+    }
+  ],
+  "aiHub.hero.modelHelp": [
+    {
+      "type": 0,
+      "value": "更改后，从下一次回复开始将使用新模型。"
+    }
+  ],
+  "aiHub.hero.modelSelectLabel": [
+    {
+      "type": 0,
+      "value": "选择响应模型"
+    }
+  ],
+  "aiHub.hero.noAgents": [
+    {
+      "type": 0,
+      "value": "暂无响应智能体。"
+    }
+  ],
+  "aiHub.hero.openDm": [
+    {
+      "type": 0,
+      "value": "打开对话"
+    }
+  ],
+  "aiHub.hero.operatorDecides": [
+    {
+      "type": 0,
+      "value": "回复使用的模型由运营者决定。"
+    }
+  ],
+  "aiHub.hero.otherAgents": [
+    {
+      "type": 0,
+      "value": "其他智能体"
+    }
+  ],
+  "aiHub.hero.viewAgent": [
+    {
+      "type": 0,
+      "value": "查看智能体"
+    }
+  ],
+  "aiHub.memory.actionOpenSettings": [
+    {
+      "type": 0,
+      "value": "打开设置"
+    }
+  ],
+  "aiHub.memory.actionViewMemory": [
+    {
+      "type": 0,
+      "value": "查看记忆"
+    }
+  ],
+  "aiHub.memory.bannerPickAi": [
+    {
+      "type": 0,
+      "value": "选择 AI"
+    }
+  ],
+  "aiHub.memory.bannerSummaryUnset": [
+    {
+      "type": 0,
+      "value": "尚未选择用于摘要的 AI，因此不会生成新的摘要。"
+    }
+  ],
+  "aiHub.memory.cardMeaning": [
+    {
+      "type": 0,
+      "value": "查看频道对话摘要以及团队决定记住的内容。"
+    }
+  ],
+  "aiHub.memory.cardOpen": [
+    {
+      "type": 0,
+      "value": "打开记忆"
+    }
+  ],
+  "aiHub.memory.chipChecking": [
+    {
+      "type": 0,
+      "value": "正在检查"
+    }
+  ],
+  "aiHub.memory.chipOff": [
+    {
+      "type": 0,
+      "value": "已关闭"
+    }
+  ],
+  "aiHub.memory.chipOn": [
+    {
+      "type": 0,
+      "value": "已开启"
+    }
+  ],
+  "aiHub.memory.chipPaused": [
+    {
+      "type": 0,
+      "value": "已暂停"
+    }
+  ],
+  "aiHub.memory.chipReadFailed": [
+    {
+      "type": 0,
+      "value": "无法读取"
+    }
+  ],
+  "aiHub.memory.chipSummaryPaused": [
+    {
+      "type": 0,
+      "value": "摘要暂停中"
+    }
+  ],
+  "aiHub.memory.errorForbidden": [
+    {
+      "type": 0,
+      "value": "仅人类成员可查看团队记忆状态。"
+    }
+  ],
+  "aiHub.memory.errorLoadFailed": [
+    {
+      "type": 0,
+      "value": "无法加载记忆状态，请稍后再试。"
+    }
+  ],
+  "aiHub.memory.errorRetry": [
+    {
+      "type": 0,
+      "value": "重试"
+    }
+  ],
+  "aiHub.memory.offlineCached": [
+    {
+      "type": 0,
+      "value": "当前离线，正在显示上次读取的记忆状态。"
+    }
+  ],
+  "aiHub.memory.statusChipsLabel": [
+    {
+      "type": 0,
+      "value": "记忆状态"
+    }
+  ],
+  "aiHub.memory.subtitle": [
+    {
+      "type": 0,
+      "value": "查看团队记忆的当前状态，并快速前往查看记忆或相关设置。"
+    }
+  ],
+  "aiHub.memory.summaryAiConfigured": [
+    {
+      "type": 0,
+      "value": "已设置"
+    }
+  ],
+  "aiHub.memory.summaryAiConfiguredMember": [
+    {
+      "type": 0,
+      "value": "由服务器管理员设置的 AI"
+    }
+  ],
+  "aiHub.memory.summaryAiLabel": [
+    {
+      "type": 0,
+      "value": "用于摘要的 AI"
+    }
+  ],
+  "aiHub.memory.summaryAiProviderAndModel": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "model"
+    }
+  ],
+  "aiHub.memory.summaryAiProviderDefaultModel": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " · 默认模型"
+    }
+  ],
+  "aiHub.memory.summaryAiUnset": [
+    {
+      "type": 0,
+      "value": "未设置"
+    }
+  ],
+  "aiHub.memory.whatChannelSummaries": [
+    {
+      "type": 0,
+      "value": "频道对话的摘要"
+    }
+  ],
+  "aiHub.memory.whatConfirmedItems": [
+    {
+      "type": 0,
+      "value": "确认要记住的内容"
+    }
+  ],
+  "aiHub.memory.whatControlsInSettings": [
+    {
+      "type": 0,
+      "value": "开启 · 暂停 · 重置请在「设置 › 记忆」中操作"
+    }
+  ],
+  "aiHub.memory.whatDmExcluded": [
+    {
+      "type": 0,
+      "value": "成员之间的私信默认不纳入"
+    }
+  ],
+  "aiHub.memory.whatTitle": [
+    {
+      "type": 0,
+      "value": "会记住哪些内容"
+    }
+  ],
+  "aiHub.overview.agentsDescription": [
+    {
+      "type": 0,
+      "value": "可用 @ 呼叫的 AI 成员。"
+    }
+  ],
+  "aiHub.overview.callableEveryone": [
+    {
+      "type": 0,
+      "value": "所有人可呼叫 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.overview.callableOnePerson": [
+    {
+      "type": 0,
+      "value": "仅一人 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.overview.chipChecking": [
+    {
+      "type": 0,
+      "value": "正在检查"
+    }
+  ],
+  "aiHub.overview.chipDesktopOnly": [
+    {
+      "type": 0,
+      "value": "请在桌面应用中登录"
+    }
+  ],
+  "aiHub.overview.chipKindUnknown": [
+    {
+      "type": 0,
+      "value": "未知 AI "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.overview.chipNotConnected": [
+    {
+      "type": 0,
+      "value": "尚未设置"
+    }
+  ],
+  "aiHub.overview.chipReadFailed": [
+    {
+      "type": 0,
+      "value": "无法读取"
+    }
+  ],
+  "aiHub.overview.countItems": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 项"
+    }
+  ],
+  "aiHub.overview.countPeople": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个"
+    }
+  ],
+  "aiHub.overview.createAgent": [
+    {
+      "type": 0,
+      "value": "创建智能体"
+    }
+  ],
+  "aiHub.overview.externalAgents": [
+    {
+      "type": 0,
+      "value": "外部智能体连接"
+    }
+  ],
+  "aiHub.overview.externalApps": [
+    {
+      "type": 0,
+      "value": "应用"
+    }
+  ],
+  "aiHub.overview.externalChipCount": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.overview.externalChipStatus": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "aiHub.overview.externalDescription": [
+    {
+      "type": 0,
+      "value": "oort 与外部工具交互的通道。"
+    }
+  ],
+  "aiHub.overview.externalIncoming": [
+    {
+      "type": 0,
+      "value": "频道接收地址"
+    }
+  ],
+  "aiHub.overview.externalOutgoing": [
+    {
+      "type": 0,
+      "value": "外发通知"
+    }
+  ],
+  "aiHub.overview.modelsDescription": [
+    {
+      "type": 0,
+      "value": "团队共用的 API 密钥，以及各项功能使用的 AI。"
+    }
+  ],
+  "aiHub.overview.nudgeAction": [
+    {
+      "type": 0,
+      "value": "打开我的工具"
+    }
+  ],
+  "aiHub.overview.nudgeDetail": [
+    {
+      "type": 0,
+      "value": "请先重新认证，才能使用 Claude Code 或 Codex 订阅。"
+    }
+  ],
+  "aiHub.overview.nudgeTitle": [
+    {
+      "type": 0,
+      "value": "需要在「我的工具」中登录。"
+    }
+  ],
+  "aiHub.overview.open": [
+    {
+      "type": 0,
+      "value": "打开"
+    }
+  ],
+  "aiHub.overview.openSection": [
+    {
+      "type": 0,
+      "value": "打开"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "aiHub.overview.personalOnly": [
+    {
+      "type": 0,
+      "value": "仅自己使用"
+    }
+  ],
+  "aiHub.overview.statusListLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " 状态"
+    }
+  ],
   "aiHub.tabs.agents": [
     {
       "type": 0,
@@ -18,6 +502,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "外部连接"
+    }
+  ],
+  "aiHub.tabs.memory": [
+    {
+      "type": 0,
+      "value": "记忆"
     }
   ],
   "aiHub.tabs.modelsAndKeys": [
@@ -1178,6 +1668,120 @@ export const catalog: MessageCatalog = {
       "value": "浮层表面 (胶囊 · 格式栏 · 提示快捷键芯片)"
     }
   ],
+  "common.galleryAdmin.cardHeadAction": [
+    {
+      "type": 0,
+      "value": "打开"
+    }
+  ],
+  "common.galleryAdmin.cardHeadCount": [
+    {
+      "type": 0,
+      "value": "3 项"
+    }
+  ],
+  "common.galleryAdmin.cardHeadLabel": [
+    {
+      "type": 0,
+      "value": "卡片标题"
+    }
+  ],
+  "common.galleryAdmin.cardHeadSampleTitle": [
+    {
+      "type": 0,
+      "value": "团队分区"
+    }
+  ],
+  "common.galleryAdmin.heading": [
+    {
+      "type": 0,
+      "value": "管理页面组件"
+    }
+  ],
+  "common.galleryAdmin.noticeBandLabel": [
+    {
+      "type": 0,
+      "value": "提示条 (卡片内)"
+    }
+  ],
+  "common.galleryAdmin.noticeNeutralAction": [
+    {
+      "type": 0,
+      "value": "详情"
+    }
+  ],
+  "common.galleryAdmin.noticeNeutralDetail": [
+    {
+      "type": 0,
+      "value": "进行中的任务会按原样完成。"
+    }
+  ],
+  "common.galleryAdmin.noticeNeutralMessage": [
+    {
+      "type": 0,
+      "value": "更改将从下一次请求开始生效。"
+    }
+  ],
+  "common.galleryAdmin.noticeWarnAction": [
+    {
+      "type": 0,
+      "value": "检查"
+    }
+  ],
+  "common.galleryAdmin.noticeWarnDetail": [
+    {
+      "type": 0,
+      "value": "重新认证后即可立即继续使用。"
+    }
+  ],
+  "common.galleryAdmin.noticeWarnMessage": [
+    {
+      "type": 0,
+      "value": "请重新检查此连接。"
+    }
+  ],
+  "common.galleryAdmin.permissionLabel": [
+    {
+      "type": 0,
+      "value": "权限提示 (两种文案)"
+    }
+  ],
+  "common.galleryAdmin.statusChipLabel": [
+    {
+      "type": 0,
+      "value": "状态芯片 (五种语义)"
+    }
+  ],
+  "common.galleryAdmin.toneAgent": [
+    {
+      "type": 0,
+      "value": "仅自己使用"
+    }
+  ],
+  "common.galleryAdmin.toneDanger": [
+    {
+      "type": 0,
+      "value": "已断开"
+    }
+  ],
+  "common.galleryAdmin.toneNeutral": [
+    {
+      "type": 0,
+      "value": "常规"
+    }
+  ],
+  "common.galleryAdmin.toneOk": [
+    {
+      "type": 0,
+      "value": "已连接"
+    }
+  ],
+  "common.galleryAdmin.toneWarn": [
+    {
+      "type": 0,
+      "value": "需要检查"
+    }
+  ],
   "common.galleryTabs.attention": [
     {
       "type": 0,
@@ -1260,6 +1864,114 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "行尾标签"
+    }
+  ],
+  "common.listboxGallery.groupedLabel": [
+    {
+      "type": 0,
+      "value": "按提供商分组"
+    }
+  ],
+  "common.listboxGallery.groupOne": [
+    {
+      "type": 0,
+      "value": "Anthropic"
+    }
+  ],
+  "common.listboxGallery.groupTwo": [
+    {
+      "type": 0,
+      "value": "OpenAI Codex"
+    }
+  ],
+  "common.listboxGallery.heading": [
+    {
+      "type": 0,
+      "value": "选择器规范（分组标题 · 行内 · 只读）"
+    }
+  ],
+  "common.listboxGallery.inlineLabel": [
+    {
+      "type": 0,
+      "value": "行内选择器"
+    }
+  ],
+  "common.listboxGallery.inlineOptionOne": [
+    {
+      "type": 0,
+      "value": "成员"
+    }
+  ],
+  "common.listboxGallery.inlineOptionTwo": [
+    {
+      "type": 0,
+      "value": "管理员"
+    }
+  ],
+  "common.listboxGallery.modelFour": [
+    {
+      "type": 0,
+      "value": "GPT-5.4 Codex"
+    }
+  ],
+  "common.listboxGallery.modelOne": [
+    {
+      "type": 0,
+      "value": "Claude Sonnet 5.5"
+    }
+  ],
+  "common.listboxGallery.modelThree": [
+    {
+      "type": 0,
+      "value": "GPT-5.5"
+    }
+  ],
+  "common.listboxGallery.modelTwo": [
+    {
+      "type": 0,
+      "value": "Claude Opus 5"
+    }
+  ],
+  "common.listboxGallery.note": [
+    {
+      "type": 0,
+      "value": "右侧内边距 12px、展开时箭头不旋转、列表宽度 240 至 360、不可选分组标题以及无边框只读状态。"
+    }
+  ],
+  "common.listboxGallery.placeholder": [
+    {
+      "type": 0,
+      "value": "请选择"
+    }
+  ],
+  "common.listboxGallery.readOnlyLabel": [
+    {
+      "type": 0,
+      "value": "只读值"
+    }
+  ],
+  "common.listboxGallery.readOnlyMutedLabel": [
+    {
+      "type": 0,
+      "value": "只读提示"
+    }
+  ],
+  "common.listboxGallery.readOnlyMutedText": [
+    {
+      "type": 0,
+      "value": "仅运维人员可更改"
+    }
+  ],
+  "common.permission.operatorOnly": [
+    {
+      "type": 0,
+      "value": "仅运营者可更改"
+    }
+  ],
+  "common.permission.workspaceAdminOnly": [
+    {
+      "type": 0,
+      "value": "仅所有者和管理员可更改"
     }
   ],
   "common.tabs.needsAttention": [
@@ -2560,6 +3272,218 @@ export const catalog: MessageCatalog = {
       "value": "已安装：打开 oort 应用"
     }
   ],
+  "onboarding.localAgent.actionConnect": [
+    {
+      "type": 0,
+      "value": "连接"
+    }
+  ],
+  "onboarding.localAgent.actionInstallGuide": [
+    {
+      "type": 0,
+      "value": "安装指南"
+    }
+  ],
+  "onboarding.localAgent.actionRecheck": [
+    {
+      "type": 0,
+      "value": "重新检查"
+    }
+  ],
+  "onboarding.localAgent.aliasConfirm": [
+    {
+      "type": 0,
+      "value": "连接"
+    }
+  ],
+  "onboarding.localAgent.aliasConnecting": [
+    {
+      "type": 0,
+      "value": "连接中"
+    }
+  ],
+  "onboarding.localAgent.aliasDialogDetail": [
+    {
+      "type": 0,
+      "value": "仅你可以在频道中使用 @别名 呼叫它。仅在本机开机时回复。"
+    }
+  ],
+  "onboarding.localAgent.aliasDialogTitle": [
+    {
+      "type": 0,
+      "value": "设置 "
+    },
+    {
+      "type": 1,
+      "value": "cli"
+    },
+    {
+      "type": 0,
+      "value": " 的别名"
+    }
+  ],
+  "onboarding.localAgent.back": [
+    {
+      "type": 0,
+      "value": "返回"
+    }
+  ],
+  "onboarding.localAgent.browserDetail": [
+    {
+      "type": 0,
+      "value": "打开桌面应用即可查找本机上安装的工具。"
+    }
+  ],
+  "onboarding.localAgent.browserTitle": [
+    {
+      "type": 0,
+      "value": "请在桌面应用中使用"
+    }
+  ],
+  "onboarding.localAgent.close": [
+    {
+      "type": 0,
+      "value": "关闭"
+    }
+  ],
+  "onboarding.localAgent.commandStatus": [
+    {
+      "type": 0,
+      "value": "打开本机上的智能体"
+    }
+  ],
+  "onboarding.localAgent.continue": [
+    {
+      "type": 0,
+      "value": "继续"
+    }
+  ],
+  "onboarding.localAgent.emptyHint": [
+    {
+      "type": 0,
+      "value": "请先安装工具，再重新扫描。"
+    }
+  ],
+  "onboarding.localAgent.eyebrow": [
+    {
+      "type": 0,
+      "value": "首次设置"
+    }
+  ],
+  "onboarding.localAgent.forbiddenDetail": [
+    {
+      "type": 0,
+      "value": "成为工作区正式成员后才能连接本机工具。你可以直接继续。"
+    }
+  ],
+  "onboarding.localAgent.forbiddenTitle": [
+    {
+      "type": 0,
+      "value": "当前权限无法连接个人工具"
+    }
+  ],
+  "onboarding.localAgent.heroDetail": [
+    {
+      "type": 0,
+      "value": "仅限本人 · 本机开机时可用"
+    }
+  ],
+  "onboarding.localAgent.heroTitle": [
+    {
+      "type": 0,
+      "value": "连接你的个人工具"
+    }
+  ],
+  "onboarding.localAgent.loginHelp": [
+    {
+      "type": 0,
+      "value": "点击登录后会打开工具自身的登录窗口。应用不会读取登录令牌。"
+    }
+  ],
+  "onboarding.localAgent.offlineNote": [
+    {
+      "type": 0,
+      "value": "当前无法连接服务器。恢复连接后即可连接工具。"
+    }
+  ],
+  "onboarding.localAgent.privacyNote": [
+    {
+      "type": 0,
+      "value": "订阅仅保留在本机，不会发送到服务器。"
+    }
+  ],
+  "onboarding.localAgent.rowActionAria": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "action"
+    }
+  ],
+  "onboarding.localAgent.serverBlockedDetail": [
+    {
+      "type": 0,
+      "value": "此服务器设置中已关闭个人工具连接。你可以直接继续。"
+    }
+  ],
+  "onboarding.localAgent.serverBlockedTitle": [
+    {
+      "type": 0,
+      "value": "此服务器已停用个人工具连接"
+    }
+  ],
+  "onboarding.localAgent.skip": [
+    {
+      "type": 0,
+      "value": "跳过"
+    }
+  ],
+  "onboarding.localAgent.statusConnected": [
+    {
+      "type": 0,
+      "value": "已连接 · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "onboarding.localAgent.statusLoggedIn": [
+    {
+      "type": 0,
+      "value": "已找到 · 已登录"
+    }
+  ],
+  "onboarding.localAgent.statusNeedsLogin": [
+    {
+      "type": 0,
+      "value": "已找到 · 需要登录"
+    }
+  ],
+  "onboarding.localAgent.statusNotFound": [
+    {
+      "type": 0,
+      "value": "未找到"
+    }
+  ],
+  "onboarding.localAgent.title": [
+    {
+      "type": 0,
+      "value": "本机上的智能体"
+    }
+  ],
+  "onboarding.localAgent.toolsHeading": [
+    {
+      "type": 0,
+      "value": "本机上的工具"
+    }
+  ],
   "scheduled.action.rowMenu": [
     {
       "type": 1,
@@ -2576,6 +3500,98 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 定时消息操作"
+    }
+  ],
+  "scheduled.banner.action": [
+    {
+      "type": 0,
+      "value": "查看"
+    }
+  ],
+  "scheduled.banner.failed": [
+    {
+      "type": 0,
+      "value": "有 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条定时消息未能发送"
+    }
+  ],
+  "scheduled.banner.failedNarrow": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条定时消息未发送"
+    }
+  ],
+  "scheduled.banner.pending": [
+    {
+      "type": 0,
+      "value": "此"
+    },
+    {
+      "type": 5,
+      "value": "place",
+      "options": {
+        "channel": {
+          "value": [
+            {
+              "type": 0,
+              "value": "频道"
+            }
+          ]
+        },
+        "dm": {
+          "value": [
+            {
+              "type": 0,
+              "value": "对话"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "话题"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "有 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条定时消息"
+    }
+  ],
+  "scheduled.banner.pendingNarrow": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条定时消息"
     }
   ],
   "scheduled.dialog.preview": [
@@ -2602,6 +3618,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "更改时间"
+    }
+  ],
+  "scheduled.empty.bodyWeb": [
+    {
+      "type": 0,
+      "value": "输入消息后，点击发送旁的「定时发送」时钟按钮选择时间即可定时"
     }
   ],
   "scheduled.list.soon": [
@@ -2780,6 +3802,12 @@ export const catalog: MessageCatalog = {
       "value": "time"
     }
   ],
+  "scheduled.trigger.label": [
+    {
+      "type": 0,
+      "value": "定时发送"
+    }
+  ],
   "settings.appearance.jumpBackdrop": [
     {
       "type": 0,
@@ -2808,6 +3836,410 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "跳转到外观设置分组"
+    }
+  ],
+  "settings.appearance.prominentActiveHint": [
+    {
+      "type": 0,
+      "value": "用高对比度颜色填充已选的侧边栏行和导航栏项目，使其更醒目。"
+    }
+  ],
+  "settings.appearance.prominentActiveLabel": [
+    {
+      "type": 0,
+      "value": "突出显示已选项目"
+    }
+  ],
+  "settings.appearance.threadLayoutFocus": [
+    {
+      "type": 0,
+      "value": "覆盖"
+    }
+  ],
+  "settings.appearance.threadLayoutHint": [
+    {
+      "type": 0,
+      "value": "选择话题和工作面板在对话旁并排打开还是覆盖打开。选择并排时，窗口较窄也会自动覆盖打开。"
+    }
+  ],
+  "settings.appearance.threadLayoutLabel": [
+    {
+      "type": 0,
+      "value": "话题布局"
+    }
+  ],
+  "settings.appearance.threadLayoutSplit": [
+    {
+      "type": 0,
+      "value": "并排"
+    }
+  ],
+  "settings.appearance.wallpaperAnimatedBadgeLabel": [
+    {
+      "type": 0,
+      "value": "动态图片"
+    }
+  ],
+  "settings.appearance.wallpaperAnimatedTileLabel": [
+    {
+      "type": 0,
+      "value": "动态图片"
+    }
+  ],
+  "settings.appearance.wallpaperMediaGroup": [
+    {
+      "type": 0,
+      "value": "我的照片 · 动态图片"
+    }
+  ],
+  "settings.appearance.wallpaperMediaPrivacy": [
+    {
+      "type": 0,
+      "value": "支持动态 GIF · WebP。仅保存在此设备上，不会上传到服务器。"
+    }
+  ],
+  "settings.appearance.wallpaperMediaPrivacyWithReplace": [
+    {
+      "type": 0,
+      "value": "支持动态 GIF · WebP。仅保存在此设备上，不会上传到服务器。选择其他背景会删除此设备上保存的图片。"
+    }
+  ],
+  "settings.appearance.wallpaperMotionCrashGuard": [
+    {
+      "type": 0,
+      "value": "上次绘制动态背景时发生中断，当前显示静止首帧。"
+    }
+  ],
+  "settings.appearance.wallpaperMotionDescription": [
+    {
+      "type": 0,
+      "value": "关闭后仅显示静止首帧。系统开启“减弱动态效果”或低电量模式时始终静止。"
+    }
+  ],
+  "settings.appearance.wallpaperMotionLabel": [
+    {
+      "type": 0,
+      "value": "动态背景"
+    }
+  ],
+  "settings.appearance.wallpaperMotionLowPower": [
+    {
+      "type": 0,
+      "value": "低电量模式下显示静止首帧。"
+    }
+  ],
+  "settings.appearance.wallpaperMotionReducedMotion": [
+    {
+      "type": 0,
+      "value": "由于系统已开启“减弱动态效果”，当前显示静止首帧。"
+    }
+  ],
+  "settings.appearance.wallpaperMotionTurnOff": [
+    {
+      "type": 0,
+      "value": "关闭动态"
+    }
+  ],
+  "settings.appearance.wallpaperPickAnotherMedia": [
+    {
+      "type": 0,
+      "value": "选择其他照片 · 动态图片"
+    }
+  ],
+  "settings.appearance.wallpaperPickMedia": [
+    {
+      "type": 0,
+      "value": "选择照片 · 动态图片"
+    }
+  ],
+  "settings.appearance.wallpaperRejectDimensionsTooLarge": [
+    {
+      "type": 0,
+      "value": "动态图片最长边不能超过 1920px。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectDurationTooLong": [
+    {
+      "type": 0,
+      "value": "动态图片单次循环不能超过 12 秒。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectFileTooLarge": [
+    {
+      "type": 0,
+      "value": "动态图片大小不能超过 3MB (3,000,000 字节)。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectFrameOutOfBounds": [
+    {
+      "type": 0,
+      "value": "此动态图片包含超出画布范围的帧，无法用作动态背景。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectMalformedContainer": [
+    {
+      "type": 0,
+      "value": "此文件格式有误，无法用作动态背景。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectMetadataStripFailed": [
+    {
+      "type": 0,
+      "value": "无法清除此动态图片的位置和拍摄元数据，无法使用。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectTooManyChunks": [
+    {
+      "type": 0,
+      "value": "此动态图片文件结构过于复杂，无法用作动态背景。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectTooManyFrames": [
+    {
+      "type": 0,
+      "value": "动态图片不能超过 240 帧。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectTotalPixelsTooLarge": [
+    {
+      "type": 0,
+      "value": "动态图片的总像素数(面积 × 帧数)超过 1 亿像素，无法使用。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectUnsupported": [
+    {
+      "type": 0,
+      "value": "不支持将视频或此格式设为背景。请选择照片或动态 GIF · WebP。"
+    }
+  ],
+  "settings.appearance.wallpaperUseAsStill": [
+    {
+      "type": 0,
+      "value": "用作静态照片"
+    }
+  ],
+  "settings.bubble.adjustedNotice": [
+    {
+      "type": 0,
+      "value": "已为对比度调整。将使用 "
+    },
+    {
+      "type": 1,
+      "value": "used"
+    },
+    {
+      "type": 0,
+      "value": " 代替输入的 "
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "settings.bubble.apply": [
+    {
+      "type": 0,
+      "value": "应用"
+    }
+  ],
+  "settings.bubble.cornerLabel": [
+    {
+      "type": 0,
+      "value": "圆角"
+    }
+  ],
+  "settings.bubble.cornerRegular": [
+    {
+      "type": 0,
+      "value": "标准"
+    }
+  ],
+  "settings.bubble.cornerRound": [
+    {
+      "type": 0,
+      "value": "更圆"
+    }
+  ],
+  "settings.bubble.cornerSquare": [
+    {
+      "type": 0,
+      "value": "方角"
+    }
+  ],
+  "settings.bubble.followTheme": [
+    {
+      "type": 0,
+      "value": "跟随主题"
+    }
+  ],
+  "settings.bubble.hexPlaceholder": [
+    {
+      "type": 0,
+      "value": "#RRGGBB"
+    }
+  ],
+  "settings.bubble.mineCustomInputLabel": [
+    {
+      "type": 0,
+      "value": "我的气泡直接输入，6位十六进制色值"
+    }
+  ],
+  "settings.bubble.mineCustomInputSelectedLabel": [
+    {
+      "type": 0,
+      "value": "我的气泡直接输入，使用中，6位十六进制色值"
+    }
+  ],
+  "settings.bubble.mineCustomLabel": [
+    {
+      "type": 0,
+      "value": "自定义颜色"
+    }
+  ],
+  "settings.bubble.mineCustomRowTitle": [
+    {
+      "type": 0,
+      "value": "直接输入"
+    }
+  ],
+  "settings.bubble.mineHint": [
+    {
+      "type": 0,
+      "value": "第一格跟随主题。文字颜色由应用自动选择易读的一侧。"
+    }
+  ],
+  "settings.bubble.mineLabel": [
+    {
+      "type": 0,
+      "value": "我的气泡"
+    }
+  ],
+  "settings.bubble.otherHint": [
+    {
+      "type": 0,
+      "value": "从五种浅色中选择。"
+    }
+  ],
+  "settings.bubble.otherLabel": [
+    {
+      "type": 0,
+      "value": "对方的气泡"
+    }
+  ],
+  "settings.bubble.otherStandingRejected": [
+    {
+      "type": 0,
+      "value": "当前设置下无法使用所选的对方气泡颜色，已显示默认颜色。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "settings.bubble.previewLabel": [
+    {
+      "type": 0,
+      "value": "预览"
+    }
+  ],
+  "settings.bubble.previewMine": [
+    {
+      "type": 0,
+      "value": "一起看看吗？"
+    }
+  ],
+  "settings.bubble.previewOther": [
+    {
+      "type": 0,
+      "value": "我看过方案了。"
+    }
+  ],
+  "settings.bubble.rejectInvalidHex": [
+    {
+      "type": 0,
+      "value": "请按 #RRGGBB 格式输入颜色。"
+    }
+  ],
+  "settings.bubble.rejectNearOther": [
+    {
+      "type": 0,
+      "value": "与对方的气泡颜色太接近，无法使用。"
+    }
+  ],
+  "settings.bubble.rejectUnreachable": [
+    {
+      "type": 0,
+      "value": "即使调整亮度，此颜色也无法保证文字清晰易读。"
+    }
+  ],
+  "settings.bubble.reset": [
+    {
+      "type": 0,
+      "value": "恢复默认"
+    }
+  ],
+  "settings.bubble.standingRejected": [
+    {
+      "type": 0,
+      "value": "当前设置下无法使用所选的我的气泡颜色，已显示默认颜色。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "settings.bubble.swatchLabel": [
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.bubble.title": [
+    {
+      "type": 0,
+      "value": "气泡"
+    }
+  ],
+  "settings.bubble.tokenAgent": [
+    {
+      "type": 0,
+      "value": "智能体"
+    }
+  ],
+  "settings.bubble.tokenDanger": [
+    {
+      "type": 0,
+      "value": "危险"
+    }
+  ],
+  "settings.bubble.tokenOk": [
+    {
+      "type": 0,
+      "value": "正常"
+    }
+  ],
+  "settings.bubble.tokenSignal": [
+    {
+      "type": 0,
+      "value": "强调色"
+    }
+  ],
+  "settings.bubble.tokenWarn": [
+    {
+      "type": 0,
+      "value": "注意"
     }
   ],
   "settings.font.defaultBadge": [

@@ -221,9 +221,9 @@ import {
 // properly instead of inheriting either result: see `measure/`.
 // =============================================================================
 
-// ## Following the tail is TWO rules, not one (성재, iPhone 17)
+// ## Following the tail is TWO rules, not one (iOS)
 //
-// "채팅을 입력하면 채팅창 아래로 떠서 스크롤을 해야 내가 친 채팅이 나와."
+// Newly sent messages must stay visible above the composer without manual scrolling.
 //
 // The first rule was here and is right: **someone else talking must not move the
 // reader.** Anyone scrolled back is READING, and yanking them to the bottom
@@ -248,7 +248,7 @@ import {
 //
 // ## …and one `scrollToEnd` is not enough to honour it (goal RN-P3)
 //
-// 성재 kept seeing the defect from MID-history while it behaved near the tail.
+// owner kept seeing the defect from MID-history while it behaved near the tail.
 // That split is the clue, and the reason is in `VirtualizedList` rather than
 // here. Two facts, read out of `@react-native/virtualized-lists@0.86.2`:
 //
@@ -296,8 +296,8 @@ import {
 
 // ## A conversation shorter than the screen has to sit at the BOTTOM (goal RN-U1)
 //
-// 성재, iPhone 17: "스레드에서도 뭔가 채팅을 하면 위에 숨겨져 있어서 채팅 닫아야
-// 보이더라."
+// In short threads with the keyboard open, newly sent messages must not be
+// pushed above the header out of view until the keyboard closes.
 //
 // The ticket read this as the RN-P3 defect reaching a surface the fix had missed,
 // and that is not what it is — RN-P3's correction is in THIS component, and
@@ -622,7 +622,7 @@ function firstMessageIdAfter(
 const PILL_VIEWABILITY = {itemVisiblePercentThreshold: 0} as const;
 
 /**
- * 떠 있는 날짜 알약이 가리킬 날 (DS2-4 #2716, owner 표 「떠 있는 날짜 알약」).
+ * 떠 있는 날짜 알약이 가리킬 날 (DS2-4 #2716 규격).
  *
  * 창의 **맨 위 행**이 속한 날 — 그 행에서 위로 가장 가까운 날짜 구분선이다. 그
  * 구분선이 이미 창 안에 보이면 `null`: 같은 날이 목록 안 알약과 떠 있는 알약으로
@@ -651,7 +651,7 @@ export function floatingDayFor(
 /**
  * 떠 있는 날짜 알약이 손을 뗀 뒤 머무는 시간, ms (DS2-4 검수 B-1).
  *
- * owner 표의 사양은 「스크롤 **중** 상단 고정」이다. 첫 판은 맨 위 구분선이 창 밖이면
+ * DS2-4 규격은 스크롤 **중** 상단 고정이다. 첫 판은 맨 위 구분선이 창 밖이면
  * 쉬는 화면에서도 늘 떠 있어서, 창 맨 위 줄의 글자를 영구히 덮었다. 이제 알약은
  * 손가락이 목록을 잡는 순간 서고, 관성까지 멈춘 뒤 이만큼 머물다 물러난다 — 방금
  * 어디까지 왔는지 읽을 틈이다.
@@ -915,7 +915,7 @@ interface JumpTravel {
 // =============================================================================
 // ## 이 목록이 다시 그려지는 값 (goal RN-P2a / #997)
 //
-// 성재, iPhone 17 릴리스 빌드: "스크롤 버벅임". 원인은 스크롤 자체가 아니라 **그
+// iOS 릴리스 빌드 스크롤 버벅임의 원인은 스크롤 자체가 아니라 **그
 // 옆에서 도는 렌더**였고, RN 0.86.2 의 목록 3층이 전부 `PureComponent` 인데도
 // 그 셋이 모두 무력화돼 있었다:
 //
@@ -1145,9 +1145,8 @@ function TimelineInner({
    * 채널에서는 참이다. 그 줄은 **"여기 스레드가 있다"를 알리는 유일한 장치**이고,
    * 그것이 없으면 답글이 달렸다는 사실이 목록 어디에도 남지 않는다.
    *
-   * 스레드 패널에서는 거짓이다 — 성재: "답글에서 개수 업데이트는 굳이 왜 해? 목록에
-   * 나오면 몇 개의 reply가 있는지는 자연스러운데, 답글에서 '답글 1개' 이런 식으로
-   * 보이는 건 자연스럽지 않은 거 같아." 이미 그 스레드 안에 있는 사람에게 그 줄이
+   * 스레드 패널에서는 거짓이다: 이미 스레드 안에 들어온 상태에서는 답글이 달릴 때마다
+   * 「답글 N개」 개수가 갱신되는 것이 중복 정보이자 시각적 잡음이다. 이미 그 스레드 안에 있는 사람에게 그 줄이
    * 나르는 정보는 0이고, 답글을 달 때마다 숫자가 오르는 것은 산만하다.
    *
    * **핸들러 유무와는 다른 축이다.** 패널은 `onOpenThread` 를 주지 않으므로 롤업이
@@ -1620,8 +1619,8 @@ function TimelineInner({
   //
   // `onMomentumScrollBegin` 은 UIKit 이 **감속을 시작할 때마다** 온다. 손가락이 끈 뒤의 관성이 그 대부분이지만, 이 목록이 스스로 낸 이동
   // (입력창이 자라고 줄어 창이 변할 때의 바닥 맞춤 · 새 줄을 따라가는 활강 · 보낸 뒤의 끝 쫓기)이 낳은 감속도 같은 신호를 낸다.
-  // 그 신호로 알약을 세우면 입력하는 동안 알약이 떴다 사라진다(실기 3053: 「채팅을 치면 … 위에 날짜가 뜨고 안뜨고 하면서 채팅이
-  // 이동해」). 그래서 관성은 **직전에 손가락이 끈 것일 때만** 알약을 세운다:
+  // 그 신호로 알약을 세우면 입력 중 목록 위치 보정 때문에 날짜 알약이 깜빡이며 대화가
+  // 출렁인다. 그래서 관성은 **직전에 손가락이 끈 것일 때만** 알약을 세운다:
   //
   //   `onScrollBeginDrag`(손가락이 잡음) → 자격이 선다.
   //   `onScrollEndDrag`(손가락이 뗌) → 관성이 이어지면 곧바로 `onMomentumScrollBegin` 이 온다. `DRAG_MOMENTUM_GRACE_MS` 안에
@@ -1812,8 +1811,8 @@ function TimelineInner({
 
   // ---- 진입 베일 (#5403) ------------------------------------------------------
   // 마운트한 목록은 오프셋 0(대화의 맨 위)에 서고 곧 끝으로 간다(진입 수렴, 위 `olderReady` 의 설명). 시뮬레이터 녹화로 잰 그 몇 프레임 -
-  // 「대화의 시작입니다」·옛 날짜가 4프레임(약 70ms), 중간 자리 한 프레임, 바닥 - 이 사람에게는 「들어온 직후 위에서 아래로 훑는」 움직임이다(owner
-  // 11-05, 10-31). 그래서 진입이 앉을 때까지(`settleEntry`) 목록을 그리지 않고 그 자리에 「불러오는 중」을 이어 둔다: 사람은 바닥에 앉은 첫 프레임만
+  // 「대화의 시작입니다」·옛 날짜가 4프레임(약 70ms), 중간 자리 한 프레임, 바닥 — 진입 직후 위에서 아래로 훑는 움직임으로 보인다.
+  // 그래서 진입이 앉을 때까지(`settleEntry`) 목록을 그리지 않고 그 자리에 「불러오는 중」을 이어 둔다: 사람은 바닥에 앉은 첫 프레임만
   // 본다. 상한(`ENTRY_VEIL_MAX_MS`)이 지나면 무슨 일이 있어도 보인다. 필이 있는 대화 화면(`jumpPills`)만 쓴다 - 스레드 패널과 하네스는 목록이
   // 부모의 직접 자식인 채다. 목록의 정체성(`listKey`)마다 한 번이다: 새 스크롤뷰(방 진입)는 다시 베일을 쓰고, 같은 목록에 메시지가 붙는 것은 건드리지 않는다.
   const [unveiledKey, setUnveiledKey] = useState<string | null>(null);
@@ -2003,7 +2002,7 @@ function TimelineInner({
       if (Date.now() < scrollPinUntilRef.current) return;
       // ## 창이 좁아진 것도 사람이 움직인 것이 아니다 (goal RN-P2b / #998)
       //
-      // 성재, iPhone 17: *"채팅치면 채팅바에 내 최근 채팅이 가려진다."*
+      // 입력 중 컴포저가 커지면서 최근 메시지가 입력창 뒤에 가려지는 회귀를 막는다.
       //
       // 컴포저는 고정 높이가 아니다 — 두 줄째로 넘어가는 글자, `@` 가 여는 멘션
       // 목록(최대 180pt), 턴이 열리며 서는 활동 줄. 전부 아래에서 위로 자라고,
@@ -2308,8 +2307,8 @@ function TimelineInner({
   // 끝까지 데려가는 일 하나 (goal RN-P3 · RN-B4a/#1025)
   //
   // 아래 루프는 원래 **전송**만을 위한 것이었다. #1025 가 밝힌 것은 **진입**이 같은
-  // 물리에 걸려 있다는 사실이다 — 성재: *"채널에 진입을 하면 제일 하단으로 이동해야
-  // 하는데, 왜 자꾸 상단 어중간한 부분에서 진입되는 거야?"*
+  // 물리에 걸려 있다는 사실이다 — 긴 채널 진입 시 최하단이 아니라 상단 어중간한 위치에서
+  // 멈추던 회귀의 근본 원인이다.
   //
   // 진입 시점의 리스트는 첫 배치(기본 10행)만 측정돼 있고, 헤더에 적어 둔 대로
   // `VirtualizedList` 는 tail spacer 를 측정된 데까지로 **자른다**. 그래서 최초
@@ -2406,8 +2405,8 @@ function TimelineInner({
       // `latest` is the 「최신으로」 pill (#1892): the same travel as a send, and
       // the one of the three a person asked for by pressing something.
       //
-      // **It never glides** (#4689, owner 10-27: 「스크롤 한 상태에서 최신 메세지로
-      // 이동하면 바로 이동 되게」). The glide is UIKit's `setContentOffset(animated:)`,
+      // **It never glides** (#4689 — jumping to the latest message from scrolled-up history
+      // must land immediately without a glide). The glide is UIKit's `setContentOffset(animated:)`,
       // whose duration is fixed whatever the distance — measured (16 Pro, Debug, a
       // 0.6-screen distance, 6 presses): 300–383ms from the press to the last row
       // standing, 17–18 frames, against 15–25ms for the instant hop the same press
@@ -3583,7 +3582,7 @@ function TimelineInner({
       landingMessage !== null ? landingMessage.id : jumpTarget.messageId;
     // 도착했을 때 **이미 결정된** 승인 카드는 틴트를 입지 않는다 (#3921). 틴트는 앰버,
     // 이 폰에서 「사람이 할 일이 남아 있다」를 맡는 색이다 — 「승인됨」 칩 옆에서 그 색이
-    // 서면 끝난 일이 안 끝난 것처럼 읽힌다(성재가 본 그 모순). 세웠다가 곧바로 거두는 길
+    // 서면 끝난 일이 안 끝난 것처럼 읽힌다(owner가 본 그 모순). 세웠다가 곧바로 거두는 길
     // (아래 결정 효과)도 있지만 그러면 한 커밋 동안 틴트가 켜졌다 녹는다. 처음부터 세우지
     // 않는다. 카드가 어디서 결정됐는지는 묻지 않는다 — 이 기기든 다른 기기든 같은 말이다.
     const alreadyDecided =
@@ -3958,7 +3957,7 @@ function TimelineInner({
       ListFooterComponent={listFooter}
       // ## Putting the keyboard away (goal RN-U1 결함 1)
       //
-      // 성재: "채팅창은 여는 건 성공했는데, 그냥 다시 닫을 때는 어떻게 해야 해?"
+      // Once the keyboard is open, dismissing it from the message list must be obvious and direct.
       //
       // This was `interactive`, and `interactive` cannot work in THIS layout. It
       // dismisses when a drag reaches the keyboard and drags it down — but since

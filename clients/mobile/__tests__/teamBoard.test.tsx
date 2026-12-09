@@ -295,7 +295,7 @@ describe('상태 순서와 구간', () => {
       'team-board-row-S-REVIEW',
       'team-board-row-S-DONE',
     ]);
-    // 대기 상태의 말은 코어 정본 「응답 필요」다(성재 결정 2026-10-01).
+    // 대기 상태의 말은 코어 정본 「응답 필요」다(owner 결정 2026-10-01).
     expect(screen.getByTestId('team-board-state-S-WAIT')).toHaveTextContent(
       /^!?응답 필요$/,
     );
@@ -350,7 +350,7 @@ describe('보이는 것은 서버가 준 줄뿐이다 (가시성이 새지 않�
   });
 });
 
-describe('「내 작업」 필터 (owner 2026-11-09 「내것 -> 내 작업으로」)', () => {
+describe('「내 작업」 필터 라벨 및 동작', () => {
   it('주인이 나인 줄만 남기고(A 레인 포함) 개수를 말한다. 「전체」로 돌아오면 모두 보인다', async () => {
     installFetch();
     renderBoard();

@@ -8,8 +8,10 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import type { LocalHarnessProbe, LocalToolProbe } from "@momo/core/features/hostedAgents/detect";
 import { INSTALL_ONLY_TOOL_GUIDE_URL } from "@momo/core/features/ai/localTools";
 import { PERSONAL_AGENT_KEYS, type PersonalAgentSummary } from "@momo/core/features/ai/harnessCard";
+import { LOCAL_AGENT_STAGE_KEYS } from "@momo/core/features/onboarding/localAgentStage";
 import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
-import { listWorkHosts, type WorkHost } from "@momo/core/features/settings/api";
+import { listWorkHosts, settingsRequest, type WorkHost } from "@momo/core/features/settings/api";
+import { ApiError } from "@momo/core/lib/api";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
@@ -18,7 +20,12 @@ import type { MirrorFactory, PtyPort } from "@/features/workbench/local/localSes
 import { detectLocalTools, openExternalUrl, type PtyExit, type PtySpawnRequest } from "@/lib/tauri";
 import { MyToolsPane } from "./MyToolsPane";
 import { createHarnessSessionStore, type HarnessSessionStore } from "./harnessSessionStore";
-import { PersonalAgentError, type PersonalAgentPort } from "./personalAgentPort";
+import {
+  createPersonalAgentPort,
+  PersonalAgentError,
+  type PersonalAgentListResult,
+  type PersonalAgentPort,
+} from "./personalAgentPort";
 
 // ADR-0198 D3 (#3568) · ADR-0228 D1 · 로1 (#6494): 내 도구 4종 카드.
 // 앞 둘(Claude Code · Codex)은 로그인(공식 CLI 종료 코드) × 호스트(서버 online) + 개인 에이전트,
@@ -58,7 +65,7 @@ vi.mock("@/lib/tauri", async (importOriginal) => {
 });
 vi.mock("@momo/core/features/settings/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@momo/core/features/settings/api")>();
-  return { ...actual, listWorkHosts: vi.fn() };
+  return { ...actual, listWorkHosts: vi.fn(), settingsRequest: vi.fn() };
 });
 vi.mock("../MyPersonalKeysSection", () => ({ MyPersonalKeysSection: () => null }));
 vi.mock("@/features/common/useOffline", () => ({ useOffline: () => false }));
@@ -138,7 +145,10 @@ function fakePty() {
 }
 
 // ---- 가짜 개인 에이전트 서버 ---------------------------------------------------------
-function fakePort(initial: PersonalAgentSummary[] = [], listState: "ok" | "unavailable" = "ok") {
+function fakePort(
+  initial: PersonalAgentSummary[] = [],
+  listState: PersonalAgentListResult["state"] = "ok"
+) {
   let agents = [...initial];
   const enable = vi.fn(async (harness: "claude_code" | "codex", alias: string) => {
     if (alias === "taken") throw new PersonalAgentError(409, "personal_agent_alias_taken");
@@ -158,12 +168,16 @@ function fakePort(initial: PersonalAgentSummary[] = [], listState: "ok" | "unava
     agents = agents.map((a) => (a.id === id ? { ...a, enabled: false } : a));
     return agents.find((a) => a.id === id)!;
   });
+  const list = vi.fn(async (): Promise<PersonalAgentListResult> => {
+    if (listState === "ok") return { state: "ok", agents };
+    return { state: listState };
+  });
   const port: PersonalAgentPort = {
-    list: vi.fn(async () => (listState === "ok" ? { state: "ok" as const, agents } : { state: "unavailable" as const })),
+    list,
     enable,
     disable,
   };
-  return { port, enable, disable };
+  return { port, list, enable, disable };
 }
 
 const probes = (
@@ -608,20 +622,74 @@ describe("개인 에이전트로 쓰기", () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["roster", WS] });
   });
 
-  it("서버에 라우트가 없으면 스위치 대신 차분한 한 줄이다", async () => {
-    // 서버에 라우트가 없으면 스위치 대신 차분한 한 줄이다.
+  it("서버에 라우트가 없으면(404) · 권한 부족(403) · 그 밖의 실패(500)가 서로 다른 줄로 서고 실패에는 다시 시도가 있다", async () => {
     const cli = fakePty();
     const detectTwo = async () =>
       shell.probes.filter((row): row is LocalHarnessProbe => row.id === "claude" || row.id === "codex");
-    const store = createHarnessSessionStore(() => ({
-      login: { pty: cli.pty, loadMirror: cli.loadMirror, detect: detectTwo },
-      unlink: { pty: cli.pty, loadMirror: cli.loadMirror, remove: vi.fn(), verify: detectTwo },
-    }));
-    const server = fakePort([], "unavailable");
-    mount({ store, port: server.port });
+    const makeStore = () =>
+      createHarnessSessionStore(() => ({
+        login: { pty: cli.pty, loadMirror: cli.loadMirror, detect: detectTwo },
+        unlink: { pty: cli.pty, loadMirror: cli.loadMirror, remove: vi.fn(), verify: detectTwo },
+      }));
+    const port = createPersonalAgentPort(WS);
+
+    const unmountPane = () => {
+      act(() => root?.unmount());
+      el?.remove();
+      root = null;
+      el = null;
+    };
+
+    // 1) 404(서버가 싣지 않음) -> unavailable
+    vi.mocked(settingsRequest).mockRejectedValueOnce(new ApiError(404, "not found"));
+    mount({ store: makeStore(), port });
     await until(() => q("tool-card-claude-personal")?.getAttribute("data-read") === "unavailable");
     expect(q("tool-card-claude-personal-switch")).toBeNull();
-    expect(q("tool-card-claude-personal")?.textContent).toContain("아직 개인 에이전트를 켤 수 없어요");
+    expect(q("tool-card-claude-personal-retry")).toBeNull();
+    const unavailableText = q("tool-card-claude-personal")?.textContent ?? "";
+    expect(unavailableText).toContain(koreanFormatMessage(PERSONAL_AGENT_KEYS.unavailable));
+    expect(unavailableText).not.toContain(koreanFormatMessage(LOCAL_AGENT_STAGE_KEYS.forbiddenTitle));
+
+    unmountPane();
+
+    // 2) 403(권한 부족) -> forbidden (첫 실행 단계와 같은 사전 키)
+    vi.mocked(settingsRequest).mockRejectedValueOnce(new ApiError(403, "forbidden"));
+    mount({ store: makeStore(), port });
+    await until(() => q("tool-card-claude-personal")?.getAttribute("data-read") === "forbidden");
+    expect(q("tool-card-claude-personal-switch")).toBeNull();
+    expect(q("tool-card-claude-personal-retry")).toBeNull();
+    const forbiddenText = q("tool-card-claude-personal")?.textContent ?? "";
+    expect(forbiddenText).toContain(koreanFormatMessage(LOCAL_AGENT_STAGE_KEYS.forbiddenTitle));
+    expect(forbiddenText).not.toContain(koreanFormatMessage(PERSONAL_AGENT_KEYS.unavailable));
+    expect(forbiddenText).not.toContain("서버가 업데이트되면");
+
+    unmountPane();
+
+    // 3) 그 밖의 실패(500) -> error (불러오기 실패 알림 + 다시 시도)
+    vi.mocked(settingsRequest).mockRejectedValueOnce(new ApiError(500, "server error"));
+    mount({ store: makeStore(), port });
+    await until(() => q("tool-card-claude-personal")?.getAttribute("data-read") === "error");
+    expect(q("tool-card-claude-personal-switch")).toBeNull();
+    const alert = q("tool-card-claude-personal")?.querySelector('[role="alert"]');
+    expect(alert?.textContent).toBe(koreanFormatMessage(PERSONAL_AGENT_KEYS.loadFailed));
+    const retryButton = q("tool-card-claude-personal-retry");
+    expect(retryButton).not.toBeNull();
+    expect(retryButton?.textContent).toBe(koreanFormatMessage(PERSONAL_AGENT_KEYS.retry));
+
+    // 다시 시도를 누르면 서버를 다시 묻고 정상 응답 시 스위치가 돌아온다.
+    vi.mocked(settingsRequest).mockResolvedValueOnce({ agents: [] });
+    click(retryButton);
+    await until(() => q("tool-card-claude-personal")?.getAttribute("data-read") === "ok");
+    expect(q("tool-card-claude-personal-switch")).not.toBeNull();
+
+    // 세 상태의 줄 문구는 서로 다르다.
+    expect(
+      new Set([
+        koreanFormatMessage(PERSONAL_AGENT_KEYS.unavailable),
+        koreanFormatMessage(LOCAL_AGENT_STAGE_KEYS.forbiddenTitle),
+        koreanFormatMessage(PERSONAL_AGENT_KEYS.loadFailed),
+      ]).size
+    ).toBe(3);
   });
 });
 

@@ -173,7 +173,7 @@ export function DirectoryRoute() {
       {/* Full pane, matching 인박스 and 활동: the title sits at the left edge and
           the count at the right. The 640px content cap this route used to carry
           stranded the count mid-pane and left a dead band beside every row on a
-          wide window; 성재 결정(2026-08-10 검수 배치 2)이 전체폭으로 통일했다. The
+          wide window; owner 결정(2026-08-10 검수 배치 2)이 전체폭으로 통일했다. The
           search field and rows below share the same full measure. */}
       <header className="border-b border-line px-4 py-2">
         <div className="flex w-full items-center gap-3">

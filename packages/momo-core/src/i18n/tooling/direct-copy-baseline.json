@@ -735,6 +735,7 @@
     "clients/web/src/app/ShortcutHelpDialog.tsx": {"ko": 3, "en": 0},
     "clients/web/src/design/Gallery.tsx": {"ko": 112, "en": 25},
     "clients/web/src/features/activity/ActivityRoute.tsx": {"ko": 0, "en": 0},
+    "clients/web/src/features/aiHub/AiHubOverview.tsx": {"ko": 0, "en": 0},
     "clients/web/src/features/aiHub/personalKeysShared.ts": {"ko": 0, "en": 0},
     "clients/web/src/features/aiHub/tools/HarnessCard.tsx": {"ko": 0, "en": 0},
     "clients/web/src/features/attachments/ImageLightbox.tsx": {"ko": 0, "en": 0},
@@ -991,6 +992,7 @@
     {"file": "clients/web/src/features/settings/TeamAiRolesList.tsx", "issue": 5375, "cat": 1, "reason": "The Hermes help row's unavailable line that #5375 builds by joining teamAi.delegation.unavailable with the closed reason sentence; it waits for P1 to become one key with the reason as an argument."},
     {"file": "clients/web/src/design/Gallery.tsx", "issue": 5782, "en": 2, "reason": "Design gallery specimen of the shared list row (fictional people, role chips, a caption); the gallery is a diagnostic surface that never ships and quotes product copy as fixtures."},
     {"file": "packages/momo-core/src/features/commands/registry.ts", "issue": 2766, "ko": 8, "reason": "팔레트 명령 이름은 코어 표의 고정 문장(탐색 패널 접기와 같은 줄)이라 사전 키 이전(P1)을 기다린다"},
-    {"file": "clients/web/src/app/keyboardShortcuts.ts", "issue": 2766, "ko": 2, "reason": "단축키 도움말 설명은 정본 표의 고정 문장(기존 줄과 같은 꼴)이라 사전 키 이전(P1)을 기다린다"}
+    {"file": "clients/web/src/app/keyboardShortcuts.ts", "issue": 2766, "ko": 2, "reason": "단축키 도움말 설명은 정본 표의 고정 문장(기존 줄과 같은 꼴)이라 사전 키 이전(P1)을 기다린다"},
+    {"file": "packages/momo-core/src/features/commands/registry.ts", "issue": 6616, "ko": 1, "reason": "메신저 지도 추출기가 STATIC_COMMANDS의 고정 title 문자열을 직접 읽으므로 사전 키(titleKey)와 함께 기본 이름을 두며 P1 추출기 사전 키 지원을 기다린다"}
   ]
 }

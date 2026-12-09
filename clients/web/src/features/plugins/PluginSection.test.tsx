@@ -101,10 +101,14 @@ function detailWire(manifest: { plugin: { id: string } }) {
   return { plugin: { ...rest, manifest } };
 }
 
-beforeAll(() => {
+beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   Element.prototype.scrollIntoView = vi.fn();
-});
+  // 첫 시험 안에서 동적 import 비용(다국어 생성물 포함)을 물면 부하 때 5초 제한을 넘어
+  // until()의 act()가 겹치며 나머지 시험까지 연쇄 시간 초과가 난다(#3100과 같은 원리).
+  // 훅에서 모듈만 미리 불러 두고, 각 시험의 5초 제한과 모든 단정은 그대로 유지한다.
+  await import("./PluginSection");
+}, 60_000);
 
 beforeEach(() => {
   h.catalog = catalogWire;

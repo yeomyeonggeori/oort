@@ -8000,7 +8000,7 @@ export function resetRunLedgerIncludeProbe(): void {
 // ---- Hosted agent liveness (ADR-0200 D4, #3742) -----------------------------
 // GET /v1/workspaces/{ws}/agents/{agent}/liveness
 //
-// 「토큰이 연결돼 있다고 연결이 아니라, 지금 살아있는지가 궁금한거야」(성재). 연결
+// 토큰 등록 여부가 아니라 런타임의 현재 생존 여부를 확인하기 위한 엔드포인트다. 연결
 // 상태(`status: active`)는 자격증명이 한 번 증명됐다는 뜻이고 시간이 지나도 변하지
 // 않는다. 이 라벨은 서버가 자기 사실(수령·읽기·run 이벤트·ping)로 **지금** 파생한다.
 

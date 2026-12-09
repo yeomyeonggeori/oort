@@ -958,7 +958,7 @@ export function Sidebar({
           marks={railMarks}
           footer={
             <div className="safe-area-bottom flex flex-col items-center gap-2">
-              {/* 「업데이트」 알약의 작은 모양(owner 2026-11-11 「접힌 사이드바에서도 보이게」): 접힘(⌘B)에서만, 아바타 위.
+              {/* 「업데이트」 알약의 작은 모양(접힌 사이드바에서도 새 버전 알림이 보이도록 둠): 접힘(⌘B)에서만, 아바타 위.
                   레일은 위(목적지)와 아래(아바타)에 붙어 있고 그 사이 빈 칸이 이 자리를 받으므로 뜨고 질 때 아무것도 움직이지 않는다. */}
               {railCollapsed && <UpdateButton placement="rail" />}
               {/* 접힘(⌘B)에서만 프로필이 레일에 아바타로 선다. 펼친 동안은 목록 끝의 한 줄이다(#3574). */}
@@ -1610,7 +1610,7 @@ export function Sidebar({
           {/* 홈 인디케이터 위로 물러나는 안전 영역은 프로필 줄과 그 위 멈춤 줄이 **함께** 진다. */}
           <div className="safe-area-bottom">
             {/* 알림이 멈춰 있으면 그 사실이 프로필 줄 **위** 한 줄로 선다(ADR-0204 D3, #3923). 카드가 뜨고
-                지는 것이 프로필 줄을 움직이면 안 된다(#4107, 성재 0.1.32 실기): 프로필 줄은 사이드바 맨
+                지는 것이 프로필 줄을 움직이면 안 된다(#4107, owner 0.1.32 실기): 프로필 줄은 사이드바 맨
                 아래에 붙어 있고 줄이 그 위로 쌓이므로, 목록이 그만큼 줄 뿐 프로필 줄의 자리는 같다.
                 프로필 카드는 전체가 버튼이라 그 안에 단추를 둘 수 없어 형제로 둔다. 접힘(⌘B)에서는 이 줄
                 대신 레일의 아바타만 있어 서지 않는다. */}
@@ -1634,7 +1634,7 @@ export function Sidebar({
               data-testid="sidebar-profile-foot"
             >
               {!railCollapsed && profileCard(false)}
-              {/* 「업데이트」 알약(성재 결재 2026-10-16, Cursor 방식): 새 버전이 있는 동안만,
+              {/* 「업데이트」 알약(owner 결재 2026-10-16, Cursor 방식): 새 버전이 있는 동안만,
                   펼친 프로필 줄 오른쪽 도움말 아이콘 앞에. 접힘에서는 레일 아바타 위의 작은 모양이 대신 선다. */}
               {!railCollapsed && <UpdateButton />}
               <ShortcutHelpDialog />

@@ -8,6 +8,490 @@ export const catalog: MessageCatalog = {
       "value": "後で接続する場合は、AI画面の「概要」または「モデルとキー」から接続できます。"
     }
   ],
+  "aiHub.hero.agentBrainPair": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "brain"
+    }
+  ],
+  "aiHub.hero.answeringTitle": [
+    {
+      "type": 0,
+      "value": "応答するエージェント"
+    }
+  ],
+  "aiHub.hero.brainExternal": [
+    {
+      "type": 0,
+      "value": "外部"
+    }
+  ],
+  "aiHub.hero.brainPersonalKey": [
+    {
+      "type": 0,
+      "value": "個人キー"
+    }
+  ],
+  "aiHub.hero.brainSubscription": [
+    {
+      "type": 0,
+      "value": "個人サブスクリプション"
+    }
+  ],
+  "aiHub.hero.brainTeamKey": [
+    {
+      "type": 0,
+      "value": "チームAIキー"
+    }
+  ],
+  "aiHub.hero.cohostedSubtitle": [
+    {
+      "type": 0,
+      "value": "同じサーバーで動作 · チームで共有"
+    }
+  ],
+  "aiHub.hero.modelHelp": [
+    {
+      "type": 0,
+      "value": "変更すると次の応答から新しいモデルが使われます。"
+    }
+  ],
+  "aiHub.hero.modelSelectLabel": [
+    {
+      "type": 0,
+      "value": "応答モデルを選択"
+    }
+  ],
+  "aiHub.hero.noAgents": [
+    {
+      "type": 0,
+      "value": "応答できるエージェントはまだいません。"
+    }
+  ],
+  "aiHub.hero.openDm": [
+    {
+      "type": 0,
+      "value": "会話を開く"
+    }
+  ],
+  "aiHub.hero.operatorDecides": [
+    {
+      "type": 0,
+      "value": "どのモデルで応答するかは運営者が決めます。"
+    }
+  ],
+  "aiHub.hero.otherAgents": [
+    {
+      "type": 0,
+      "value": "ほかのエージェント"
+    }
+  ],
+  "aiHub.hero.viewAgent": [
+    {
+      "type": 0,
+      "value": "エージェントを見る"
+    }
+  ],
+  "aiHub.memory.actionOpenSettings": [
+    {
+      "type": 0,
+      "value": "設定を開く"
+    }
+  ],
+  "aiHub.memory.actionViewMemory": [
+    {
+      "type": 0,
+      "value": "メモリを見る"
+    }
+  ],
+  "aiHub.memory.bannerPickAi": [
+    {
+      "type": 0,
+      "value": "AI を選ぶ"
+    }
+  ],
+  "aiHub.memory.bannerSummaryUnset": [
+    {
+      "type": 0,
+      "value": "要約に使う AI が未設定のため、新しい要約は作成されません。"
+    }
+  ],
+  "aiHub.memory.cardMeaning": [
+    {
+      "type": 0,
+      "value": "チャンネルの要約とチームが記憶した内容を確認します。"
+    }
+  ],
+  "aiHub.memory.cardOpen": [
+    {
+      "type": 0,
+      "value": "メモリを開く"
+    }
+  ],
+  "aiHub.memory.chipChecking": [
+    {
+      "type": 0,
+      "value": "確認中"
+    }
+  ],
+  "aiHub.memory.chipOff": [
+    {
+      "type": 0,
+      "value": "オフ"
+    }
+  ],
+  "aiHub.memory.chipOn": [
+    {
+      "type": 0,
+      "value": "オン"
+    }
+  ],
+  "aiHub.memory.chipPaused": [
+    {
+      "type": 0,
+      "value": "一時停止"
+    }
+  ],
+  "aiHub.memory.chipReadFailed": [
+    {
+      "type": 0,
+      "value": "読み込めませんでした"
+    }
+  ],
+  "aiHub.memory.chipSummaryPaused": [
+    {
+      "type": 0,
+      "value": "要約を休止中"
+    }
+  ],
+  "aiHub.memory.errorForbidden": [
+    {
+      "type": 0,
+      "value": "チームメモリの状態はメンバー本人のみ確認できます。"
+    }
+  ],
+  "aiHub.memory.errorLoadFailed": [
+    {
+      "type": 0,
+      "value": "メモリの状態を読み込めませんでした。しばらくしてからもう一度お試しください。"
+    }
+  ],
+  "aiHub.memory.errorRetry": [
+    {
+      "type": 0,
+      "value": "もう一度試す"
+    }
+  ],
+  "aiHub.memory.offlineCached": [
+    {
+      "type": 0,
+      "value": "オフラインのため、最後に取得したメモリの状態を表示しています。"
+    }
+  ],
+  "aiHub.memory.statusChipsLabel": [
+    {
+      "type": 0,
+      "value": "メモリの状態"
+    }
+  ],
+  "aiHub.memory.subtitle": [
+    {
+      "type": 0,
+      "value": "チームメモリの現在の状態を確認し、メモリ閲覧や設定へすぐ移動できます。"
+    }
+  ],
+  "aiHub.memory.summaryAiConfigured": [
+    {
+      "type": 0,
+      "value": "設定済み"
+    }
+  ],
+  "aiHub.memory.summaryAiConfiguredMember": [
+    {
+      "type": 0,
+      "value": "サーバー管理者が設定した AI を使用"
+    }
+  ],
+  "aiHub.memory.summaryAiLabel": [
+    {
+      "type": 0,
+      "value": "要約に使う AI"
+    }
+  ],
+  "aiHub.memory.summaryAiProviderAndModel": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "model"
+    }
+  ],
+  "aiHub.memory.summaryAiProviderDefaultModel": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " · 標準モデル"
+    }
+  ],
+  "aiHub.memory.summaryAiUnset": [
+    {
+      "type": 0,
+      "value": "未設定"
+    }
+  ],
+  "aiHub.memory.whatChannelSummaries": [
+    {
+      "type": 0,
+      "value": "チャンネル会話の要約"
+    }
+  ],
+  "aiHub.memory.whatConfirmedItems": [
+    {
+      "type": 0,
+      "value": "記憶しておくと決めた内容"
+    }
+  ],
+  "aiHub.memory.whatControlsInSettings": [
+    {
+      "type": 0,
+      "value": "オン · 一時停止 · 初期化は「設定 › メモリ」で操作"
+    }
+  ],
+  "aiHub.memory.whatDmExcluded": [
+    {
+      "type": 0,
+      "value": "メンバー同士の DM は既定で除外"
+    }
+  ],
+  "aiHub.memory.whatTitle": [
+    {
+      "type": 0,
+      "value": "何が記憶されるか"
+    }
+  ],
+  "aiHub.overview.agentsDescription": [
+    {
+      "type": 0,
+      "value": "@で呼べるAIメンバーです。"
+    }
+  ],
+  "aiHub.overview.callableEveryone": [
+    {
+      "type": 0,
+      "value": "誰でも呼べる "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.overview.callableOnePerson": [
+    {
+      "type": 0,
+      "value": "1人のみ "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.overview.chipChecking": [
+    {
+      "type": 0,
+      "value": "確認しています"
+    }
+  ],
+  "aiHub.overview.chipDesktopOnly": [
+    {
+      "type": 0,
+      "value": "ログインはデスクトップアプリで行います"
+    }
+  ],
+  "aiHub.overview.chipKindUnknown": [
+    {
+      "type": 0,
+      "value": "使用AI不明 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.overview.chipNotConnected": [
+    {
+      "type": 0,
+      "value": "まだありません"
+    }
+  ],
+  "aiHub.overview.chipReadFailed": [
+    {
+      "type": 0,
+      "value": "読み込めませんでした"
+    }
+  ],
+  "aiHub.overview.countItems": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "aiHub.overview.countPeople": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "体"
+    }
+  ],
+  "aiHub.overview.createAgent": [
+    {
+      "type": 0,
+      "value": "エージェントを作成"
+    }
+  ],
+  "aiHub.overview.externalAgents": [
+    {
+      "type": 0,
+      "value": "外部エージェント接続"
+    }
+  ],
+  "aiHub.overview.externalApps": [
+    {
+      "type": 0,
+      "value": "アプリ"
+    }
+  ],
+  "aiHub.overview.externalChipCount": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.overview.externalChipStatus": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "aiHub.overview.externalDescription": [
+    {
+      "type": 0,
+      "value": "oortの外部とやり取りする経路です。"
+    }
+  ],
+  "aiHub.overview.externalIncoming": [
+    {
+      "type": 0,
+      "value": "チャンネル受信URL"
+    }
+  ],
+  "aiHub.overview.externalOutgoing": [
+    {
+      "type": 0,
+      "value": "外部への通知"
+    }
+  ],
+  "aiHub.overview.modelsDescription": [
+    {
+      "type": 0,
+      "value": "チームで共有するAPIキーと、用途ごとのAI設定です。"
+    }
+  ],
+  "aiHub.overview.nudgeAction": [
+    {
+      "type": 0,
+      "value": "マイツールを開く"
+    }
+  ],
+  "aiHub.overview.nudgeDetail": [
+    {
+      "type": 0,
+      "value": "Claude CodeやCodexのサブスクリプションを使うには再認証してください。"
+    }
+  ],
+  "aiHub.overview.nudgeTitle": [
+    {
+      "type": 0,
+      "value": "マイツールでのログインが必要です。"
+    }
+  ],
+  "aiHub.overview.open": [
+    {
+      "type": 0,
+      "value": "開く"
+    }
+  ],
+  "aiHub.overview.openSection": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "を開く"
+    }
+  ],
+  "aiHub.overview.personalOnly": [
+    {
+      "type": 0,
+      "value": "自分専用"
+    }
+  ],
+  "aiHub.overview.statusListLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "の状態"
+    }
+  ],
   "aiHub.tabs.agents": [
     {
       "type": 0,
@@ -18,6 +502,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "外部接続"
+    }
+  ],
+  "aiHub.tabs.memory": [
+    {
+      "type": 0,
+      "value": "メモリ"
     }
   ],
   "aiHub.tabs.modelsAndKeys": [
@@ -1174,6 +1664,120 @@ export const catalog: MessageCatalog = {
       "value": "フローティング要素 (ピル · 書式バー · ツールチップのキーチップ)"
     }
   ],
+  "common.galleryAdmin.cardHeadAction": [
+    {
+      "type": 0,
+      "value": "開く"
+    }
+  ],
+  "common.galleryAdmin.cardHeadCount": [
+    {
+      "type": 0,
+      "value": "3件"
+    }
+  ],
+  "common.galleryAdmin.cardHeadLabel": [
+    {
+      "type": 0,
+      "value": "カードヘッダー"
+    }
+  ],
+  "common.galleryAdmin.cardHeadSampleTitle": [
+    {
+      "type": 0,
+      "value": "チームセクション"
+    }
+  ],
+  "common.galleryAdmin.heading": [
+    {
+      "type": 0,
+      "value": "管理画面コンポーネント"
+    }
+  ],
+  "common.galleryAdmin.noticeBandLabel": [
+    {
+      "type": 0,
+      "value": "案内帯 (カード内)"
+    }
+  ],
+  "common.galleryAdmin.noticeNeutralAction": [
+    {
+      "type": 0,
+      "value": "詳細"
+    }
+  ],
+  "common.galleryAdmin.noticeNeutralDetail": [
+    {
+      "type": 0,
+      "value": "進行中の作業はそのまま完了します。"
+    }
+  ],
+  "common.galleryAdmin.noticeNeutralMessage": [
+    {
+      "type": 0,
+      "value": "変更は次のリクエストから反映されます。"
+    }
+  ],
+  "common.galleryAdmin.noticeWarnAction": [
+    {
+      "type": 0,
+      "value": "確認する"
+    }
+  ],
+  "common.galleryAdmin.noticeWarnDetail": [
+    {
+      "type": 0,
+      "value": "再認証するとすぐ続けて使えます。"
+    }
+  ],
+  "common.galleryAdmin.noticeWarnMessage": [
+    {
+      "type": 0,
+      "value": "この接続をもう一度確認してください。"
+    }
+  ],
+  "common.galleryAdmin.permissionLabel": [
+    {
+      "type": 0,
+      "value": "権限表示 (2種類)"
+    }
+  ],
+  "common.galleryAdmin.statusChipLabel": [
+    {
+      "type": 0,
+      "value": "ステータスチップ (5トーン)"
+    }
+  ],
+  "common.galleryAdmin.toneAgent": [
+    {
+      "type": 0,
+      "value": "自分専用"
+    }
+  ],
+  "common.galleryAdmin.toneDanger": [
+    {
+      "type": 0,
+      "value": "切断"
+    }
+  ],
+  "common.galleryAdmin.toneNeutral": [
+    {
+      "type": 0,
+      "value": "通常"
+    }
+  ],
+  "common.galleryAdmin.toneOk": [
+    {
+      "type": 0,
+      "value": "接続済み"
+    }
+  ],
+  "common.galleryAdmin.toneWarn": [
+    {
+      "type": 0,
+      "value": "確認が必要"
+    }
+  ],
   "common.galleryTabs.attention": [
     {
       "type": 0,
@@ -1256,6 +1860,114 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "行末タブ"
+    }
+  ],
+  "common.listboxGallery.groupedLabel": [
+    {
+      "type": 0,
+      "value": "プロバイダー別グループ"
+    }
+  ],
+  "common.listboxGallery.groupOne": [
+    {
+      "type": 0,
+      "value": "Anthropic"
+    }
+  ],
+  "common.listboxGallery.groupTwo": [
+    {
+      "type": 0,
+      "value": "OpenAI Codex"
+    }
+  ],
+  "common.listboxGallery.heading": [
+    {
+      "type": 0,
+      "value": "選択ボックス規格 (グループ見出し · インライン · 読み取り専用)"
+    }
+  ],
+  "common.listboxGallery.inlineLabel": [
+    {
+      "type": 0,
+      "value": "インライン選択"
+    }
+  ],
+  "common.listboxGallery.inlineOptionOne": [
+    {
+      "type": 0,
+      "value": "メンバー"
+    }
+  ],
+  "common.listboxGallery.inlineOptionTwo": [
+    {
+      "type": 0,
+      "value": "管理者"
+    }
+  ],
+  "common.listboxGallery.modelFour": [
+    {
+      "type": 0,
+      "value": "GPT-5.4 Codex"
+    }
+  ],
+  "common.listboxGallery.modelOne": [
+    {
+      "type": 0,
+      "value": "Claude Sonnet 5.5"
+    }
+  ],
+  "common.listboxGallery.modelThree": [
+    {
+      "type": 0,
+      "value": "GPT-5.5"
+    }
+  ],
+  "common.listboxGallery.modelTwo": [
+    {
+      "type": 0,
+      "value": "Claude Opus 5"
+    }
+  ],
+  "common.listboxGallery.note": [
+    {
+      "type": 0,
+      "value": "右余白12px、展開時も矢印を回転させず、一覧幅240から360、グループ見出し、枠線なしの読み取り専用状態を確認します。"
+    }
+  ],
+  "common.listboxGallery.placeholder": [
+    {
+      "type": 0,
+      "value": "選択してください"
+    }
+  ],
+  "common.listboxGallery.readOnlyLabel": [
+    {
+      "type": 0,
+      "value": "読み取り専用の値"
+    }
+  ],
+  "common.listboxGallery.readOnlyMutedLabel": [
+    {
+      "type": 0,
+      "value": "読み取り専用案内"
+    }
+  ],
+  "common.listboxGallery.readOnlyMutedText": [
+    {
+      "type": 0,
+      "value": "運用者のみ変更できます"
+    }
+  ],
+  "common.permission.operatorOnly": [
+    {
+      "type": 0,
+      "value": "運営者のみ変更できます"
+    }
+  ],
+  "common.permission.workspaceAdminOnly": [
+    {
+      "type": 0,
+      "value": "オーナー・管理者のみ変更できます"
     }
   ],
   "common.tabs.needsAttention": [
@@ -2548,6 +3260,214 @@ export const catalog: MessageCatalog = {
       "value": "インストール済み: oortアプリを開く"
     }
   ],
+  "onboarding.localAgent.actionConnect": [
+    {
+      "type": 0,
+      "value": "接続"
+    }
+  ],
+  "onboarding.localAgent.actionInstallGuide": [
+    {
+      "type": 0,
+      "value": "インストールガイド"
+    }
+  ],
+  "onboarding.localAgent.actionRecheck": [
+    {
+      "type": 0,
+      "value": "再確認"
+    }
+  ],
+  "onboarding.localAgent.aliasConfirm": [
+    {
+      "type": 0,
+      "value": "接続する"
+    }
+  ],
+  "onboarding.localAgent.aliasConnecting": [
+    {
+      "type": 0,
+      "value": "接続中"
+    }
+  ],
+  "onboarding.localAgent.aliasDialogDetail": [
+    {
+      "type": 0,
+      "value": "チャンネルで @エイリアス として自分だけが呼べます。このコンピューターがオンの間だけ返信します。"
+    }
+  ],
+  "onboarding.localAgent.aliasDialogTitle": [
+    {
+      "type": 1,
+      "value": "cli"
+    },
+    {
+      "type": 0,
+      "value": " のエイリアスを設定"
+    }
+  ],
+  "onboarding.localAgent.back": [
+    {
+      "type": 0,
+      "value": "戻る"
+    }
+  ],
+  "onboarding.localAgent.browserDetail": [
+    {
+      "type": 0,
+      "value": "アプリを開くとこのコンピューターにあるツールを見つけられます。"
+    }
+  ],
+  "onboarding.localAgent.browserTitle": [
+    {
+      "type": 0,
+      "value": "デスクトップアプリで利用できます"
+    }
+  ],
+  "onboarding.localAgent.close": [
+    {
+      "type": 0,
+      "value": "閉じる"
+    }
+  ],
+  "onboarding.localAgent.commandStatus": [
+    {
+      "type": 0,
+      "value": "このコンピューターのエージェントを開く"
+    }
+  ],
+  "onboarding.localAgent.continue": [
+    {
+      "type": 0,
+      "value": "続行"
+    }
+  ],
+  "onboarding.localAgent.emptyHint": [
+    {
+      "type": 0,
+      "value": "ツールをインストールしてから再スキャンしてください。"
+    }
+  ],
+  "onboarding.localAgent.eyebrow": [
+    {
+      "type": 0,
+      "value": "初回セットアップ"
+    }
+  ],
+  "onboarding.localAgent.forbiddenDetail": [
+    {
+      "type": 0,
+      "value": "ワークスペースの正式メンバーになると、このコンピューターのツールを接続できます。このまま続行できます。"
+    }
+  ],
+  "onboarding.localAgent.forbiddenTitle": [
+    {
+      "type": 0,
+      "value": "現在の権限では個人ツールを接続できません"
+    }
+  ],
+  "onboarding.localAgent.heroDetail": [
+    {
+      "type": 0,
+      "value": "自分専用 · このコンピューターがオンの間"
+    }
+  ],
+  "onboarding.localAgent.heroTitle": [
+    {
+      "type": 0,
+      "value": "自分のツールを接続"
+    }
+  ],
+  "onboarding.localAgent.loginHelp": [
+    {
+      "type": 0,
+      "value": "ログインを押すとツールのログイン画面が開きます。アプリはログイントークンを読み取りません。"
+    }
+  ],
+  "onboarding.localAgent.offlineNote": [
+    {
+      "type": 0,
+      "value": "現在サーバーに接続できません。接続が戻ったらツールを接続できます。"
+    }
+  ],
+  "onboarding.localAgent.privacyNote": [
+    {
+      "type": 0,
+      "value": "サブスクリプションはこのコンピューターに残ります。サーバーには送信しません。"
+    }
+  ],
+  "onboarding.localAgent.rowActionAria": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "action"
+    }
+  ],
+  "onboarding.localAgent.serverBlockedDetail": [
+    {
+      "type": 0,
+      "value": "このサーバーの設定で個人ツールの接続がオフになっています。このまま続行できます。"
+    }
+  ],
+  "onboarding.localAgent.serverBlockedTitle": [
+    {
+      "type": 0,
+      "value": "このサーバーでは個人ツールを接続できません"
+    }
+  ],
+  "onboarding.localAgent.skip": [
+    {
+      "type": 0,
+      "value": "スキップ"
+    }
+  ],
+  "onboarding.localAgent.statusConnected": [
+    {
+      "type": 0,
+      "value": "接続済み · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "onboarding.localAgent.statusLoggedIn": [
+    {
+      "type": 0,
+      "value": "検出済み · ログイン済み"
+    }
+  ],
+  "onboarding.localAgent.statusNeedsLogin": [
+    {
+      "type": 0,
+      "value": "検出済み · ログインが必要"
+    }
+  ],
+  "onboarding.localAgent.statusNotFound": [
+    {
+      "type": 0,
+      "value": "見つかりません"
+    }
+  ],
+  "onboarding.localAgent.title": [
+    {
+      "type": 0,
+      "value": "このコンピューターのエージェント"
+    }
+  ],
+  "onboarding.localAgent.toolsHeading": [
+    {
+      "type": 0,
+      "value": "このコンピューターのツール"
+    }
+  ],
   "scheduled.action.rowMenu": [
     {
       "type": 1,
@@ -2564,6 +3484,106 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "の予約メニュー"
+    }
+  ],
+  "scheduled.banner.action": [
+    {
+      "type": 0,
+      "value": "表示"
+    }
+  ],
+  "scheduled.banner.failed": [
+    {
+      "type": 0,
+      "value": "予約メッセージ "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件を送信できませんでした"
+    }
+  ],
+  "scheduled.banner.failedNarrow": [
+    {
+      "type": 0,
+      "value": "未送信の予約 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "scheduled.banner.pending": [
+    {
+      "type": 0,
+      "value": "この"
+    },
+    {
+      "type": 5,
+      "value": "place",
+      "options": {
+        "channel": {
+          "value": [
+            {
+              "type": 0,
+              "value": "チャンネル"
+            }
+          ]
+        },
+        "dm": {
+          "value": [
+            {
+              "type": 0,
+              "value": "会話"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "スレッド"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "の予約メッセージ "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "scheduled.banner.pendingNarrow": [
+    {
+      "type": 0,
+      "value": "予約メッセージ "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
     }
   ],
   "scheduled.dialog.preview": [
@@ -2586,6 +3606,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "時刻を変更"
+    }
+  ],
+  "scheduled.empty.bodyWeb": [
+    {
+      "type": 0,
+      "value": "メッセージを入力し、送信の横にある「送信予約」時計ボタンから時刻を選ぶと予約できます"
     }
   ],
   "scheduled.list.soon": [
@@ -2756,6 +3782,12 @@ export const catalog: MessageCatalog = {
       "value": "time"
     }
   ],
+  "scheduled.trigger.label": [
+    {
+      "type": 0,
+      "value": "送信予約"
+    }
+  ],
   "settings.appearance.jumpBackdrop": [
     {
       "type": 0,
@@ -2784,6 +3816,410 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "外観設定のセクションへ移動"
+    }
+  ],
+  "settings.appearance.prominentActiveHint": [
+    {
+      "type": 0,
+      "value": "選択中のサイドバーの行とレール項目を背景と対比の強い色で塗り、はっきり見せます。"
+    }
+  ],
+  "settings.appearance.prominentActiveLabel": [
+    {
+      "type": 0,
+      "value": "選択中の項目を強調"
+    }
+  ],
+  "settings.appearance.threadLayoutFocus": [
+    {
+      "type": 0,
+      "value": "重ねて表示"
+    }
+  ],
+  "settings.appearance.threadLayoutHint": [
+    {
+      "type": 0,
+      "value": "スレッドと作業パネルを会話の横に並べて開くか、重ねて開くかを選びます。並べて表示でもウィンドウが狭いときは自動で重なります。"
+    }
+  ],
+  "settings.appearance.threadLayoutLabel": [
+    {
+      "type": 0,
+      "value": "スレッドの表示"
+    }
+  ],
+  "settings.appearance.threadLayoutSplit": [
+    {
+      "type": 0,
+      "value": "並べて表示"
+    }
+  ],
+  "settings.appearance.wallpaperAnimatedBadgeLabel": [
+    {
+      "type": 0,
+      "value": "動く画像"
+    }
+  ],
+  "settings.appearance.wallpaperAnimatedTileLabel": [
+    {
+      "type": 0,
+      "value": "動く画像"
+    }
+  ],
+  "settings.appearance.wallpaperMediaGroup": [
+    {
+      "type": 0,
+      "value": "自分の写真 · 動く画像"
+    }
+  ],
+  "settings.appearance.wallpaperMediaPrivacy": [
+    {
+      "type": 0,
+      "value": "動く GIF · WebP に対応しています。この端末にのみ保存され、サーバーにはアップロードされません。"
+    }
+  ],
+  "settings.appearance.wallpaperMediaPrivacyWithReplace": [
+    {
+      "type": 0,
+      "value": "動く GIF · WebP に対応しています。この端末にのみ保存され、サーバーにはアップロードされません。別の背景を選ぶと、この端末に保存した画像は削除されます。"
+    }
+  ],
+  "settings.appearance.wallpaperMotionCrashGuard": [
+    {
+      "type": 0,
+      "value": "前回、動く背景の描画中に停止したため、今は最初の静止フレームで表示しています。"
+    }
+  ],
+  "settings.appearance.wallpaperMotionDescription": [
+    {
+      "type": 0,
+      "value": "オフにすると最初の静止フレームを表示します。システムの「視差効果を減らす」や省電力モードでは常に停止します。"
+    }
+  ],
+  "settings.appearance.wallpaperMotionLabel": [
+    {
+      "type": 0,
+      "value": "背景を動かす"
+    }
+  ],
+  "settings.appearance.wallpaperMotionLowPower": [
+    {
+      "type": 0,
+      "value": "省電力モードでは最初の静止フレームで表示します。"
+    }
+  ],
+  "settings.appearance.wallpaperMotionReducedMotion": [
+    {
+      "type": 0,
+      "value": "システムの「視差効果を減らす」がオンのため、最初の静止フレームで表示しています。"
+    }
+  ],
+  "settings.appearance.wallpaperMotionTurnOff": [
+    {
+      "type": 0,
+      "value": "動きをオフにする"
+    }
+  ],
+  "settings.appearance.wallpaperPickAnotherMedia": [
+    {
+      "type": 0,
+      "value": "別の写真 · 動く画像を選ぶ"
+    }
+  ],
+  "settings.appearance.wallpaperPickMedia": [
+    {
+      "type": 0,
+      "value": "写真 · 動く画像を選ぶ"
+    }
+  ],
+  "settings.appearance.wallpaperRejectDimensionsTooLarge": [
+    {
+      "type": 0,
+      "value": "動く画像は長辺が 1920px 以下のものだけ使えます。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectDurationTooLong": [
+    {
+      "type": 0,
+      "value": "動く画像は1ループ12秒以下のものだけ使えます。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectFileTooLarge": [
+    {
+      "type": 0,
+      "value": "動く画像は 3MB (3,000,000バイト) まで使えます。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectFrameOutOfBounds": [
+    {
+      "type": 0,
+      "value": "フレームがキャンバス範囲外にあるため、動く背景として使えません。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectMalformedContainer": [
+    {
+      "type": 0,
+      "value": "ファイル形式が正しくないため、動く背景として使えません。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectMetadataStripFailed": [
+    {
+      "type": 0,
+      "value": "位置情報や撮影情報を削除できないため使えません。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectTooManyChunks": [
+    {
+      "type": 0,
+      "value": "ファイル構造が複雑すぎるため、動く背景として使えません。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectTooManyFrames": [
+    {
+      "type": 0,
+      "value": "動く画像は240フレーム以下のものだけ使えます。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectTotalPixelsTooLarge": [
+    {
+      "type": 0,
+      "value": "動く画像の総ピクセル数(面積 × フレーム数)が1億ピクセルを超えているため使えません。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectUnsupported": [
+    {
+      "type": 0,
+      "value": "動画や非対応の形式は背景に使えません。写真または動く GIF · WebP を選んでください。"
+    }
+  ],
+  "settings.appearance.wallpaperUseAsStill": [
+    {
+      "type": 0,
+      "value": "静止写真として使う"
+    }
+  ],
+  "settings.bubble.adjustedNotice": [
+    {
+      "type": 0,
+      "value": "コントラストのため調整しました。入力色 "
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " の代わりに "
+    },
+    {
+      "type": 1,
+      "value": "used"
+    },
+    {
+      "type": 0,
+      "value": " を使います。"
+    }
+  ],
+  "settings.bubble.apply": [
+    {
+      "type": 0,
+      "value": "適用"
+    }
+  ],
+  "settings.bubble.cornerLabel": [
+    {
+      "type": 0,
+      "value": "角の丸み"
+    }
+  ],
+  "settings.bubble.cornerRegular": [
+    {
+      "type": 0,
+      "value": "標準"
+    }
+  ],
+  "settings.bubble.cornerRound": [
+    {
+      "type": 0,
+      "value": "丸く"
+    }
+  ],
+  "settings.bubble.cornerSquare": [
+    {
+      "type": 0,
+      "value": "角張って"
+    }
+  ],
+  "settings.bubble.followTheme": [
+    {
+      "type": 0,
+      "value": "テーマに合わせる"
+    }
+  ],
+  "settings.bubble.hexPlaceholder": [
+    {
+      "type": 0,
+      "value": "#RRGGBB"
+    }
+  ],
+  "settings.bubble.mineCustomInputLabel": [
+    {
+      "type": 0,
+      "value": "自分の吹き出しの直接入力、6桁のカラーコード"
+    }
+  ],
+  "settings.bubble.mineCustomInputSelectedLabel": [
+    {
+      "type": 0,
+      "value": "自分の吹き出しの直接入力、使用中、6桁のカラーコード"
+    }
+  ],
+  "settings.bubble.mineCustomLabel": [
+    {
+      "type": 0,
+      "value": "自分で選んだ色"
+    }
+  ],
+  "settings.bubble.mineCustomRowTitle": [
+    {
+      "type": 0,
+      "value": "直接入力"
+    }
+  ],
+  "settings.bubble.mineHint": [
+    {
+      "type": 0,
+      "value": "最初の丸は「テーマに合わせる」です。文字色は読みやすい方を自動で選びます。"
+    }
+  ],
+  "settings.bubble.mineLabel": [
+    {
+      "type": 0,
+      "value": "自分の吹き出し"
+    }
+  ],
+  "settings.bubble.otherHint": [
+    {
+      "type": 0,
+      "value": "淡い色5つから選びます。"
+    }
+  ],
+  "settings.bubble.otherLabel": [
+    {
+      "type": 0,
+      "value": "相手の吹き出し"
+    }
+  ],
+  "settings.bubble.otherStandingRejected": [
+    {
+      "type": 0,
+      "value": "現在の設定では選んだ相手の吹き出し色を使えないため、標準色を表示しています。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "settings.bubble.previewLabel": [
+    {
+      "type": 0,
+      "value": "プレビュー"
+    }
+  ],
+  "settings.bubble.previewMine": [
+    {
+      "type": 0,
+      "value": "一緒に見ますか？"
+    }
+  ],
+  "settings.bubble.previewOther": [
+    {
+      "type": 0,
+      "value": "案を見ました。"
+    }
+  ],
+  "settings.bubble.rejectInvalidHex": [
+    {
+      "type": 0,
+      "value": "色は #RRGGBB 形式で入力してください。"
+    }
+  ],
+  "settings.bubble.rejectNearOther": [
+    {
+      "type": 0,
+      "value": "相手の吹き出しの色と近すぎるため使えません。"
+    }
+  ],
+  "settings.bubble.rejectUnreachable": [
+    {
+      "type": 0,
+      "value": "明るさを調整しても文字が読みやすくならない色です。"
+    }
+  ],
+  "settings.bubble.reset": [
+    {
+      "type": 0,
+      "value": "初期値に戻す"
+    }
+  ],
+  "settings.bubble.standingRejected": [
+    {
+      "type": 0,
+      "value": "現在の設定では選んだ自分の吹き出し色を使えないため、標準色を表示しています。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "settings.bubble.swatchLabel": [
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.bubble.title": [
+    {
+      "type": 0,
+      "value": "吹き出し"
+    }
+  ],
+  "settings.bubble.tokenAgent": [
+    {
+      "type": 0,
+      "value": "エージェント"
+    }
+  ],
+  "settings.bubble.tokenDanger": [
+    {
+      "type": 0,
+      "value": "危険"
+    }
+  ],
+  "settings.bubble.tokenOk": [
+    {
+      "type": 0,
+      "value": "正常"
+    }
+  ],
+  "settings.bubble.tokenSignal": [
+    {
+      "type": 0,
+      "value": "アクセント"
+    }
+  ],
+  "settings.bubble.tokenWarn": [
+    {
+      "type": 0,
+      "value": "注意"
     }
   ],
   "settings.font.defaultBadge": [

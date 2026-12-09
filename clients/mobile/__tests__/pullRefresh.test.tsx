@@ -1474,7 +1474,7 @@ describe('모든 화면이 scrollProps 를 펼친다 (소스 스캔, src 전수)
   const callers = users.filter(u => /\busePullRefresh\((?!\))/.test(u.text));
   const RENDERS_NOTICE = /\{notice\}|:\s*\(?\s*notice\s*\)?\s*\}|notice=\{notice\}/;
 
-  // Owner 2026-10-30 (#4783): 「대화 화면 당겨서 새로고침 = 다시 맞추기」.
+  // #4783: 대화 화면 당겨서 새로고침은 대화 이력을 다시 맞추는 동작으로 작동한다.
   // 기존 대화 화면 제외 결정을 뒤집었으므로 Timeline 이 아홉 번째 호출 화면이다.
   // #5847: 채널 미리 보기(참여 전 읽기 화면)가 열 번째 호출 화면이다 — 새 화면 등록이다(천장 변경이 아니다).
   it('스캔이 훅을 부르는 열 화면을 모두 찾는다', () => {

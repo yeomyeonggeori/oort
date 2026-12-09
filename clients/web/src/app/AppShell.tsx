@@ -20,6 +20,7 @@ import { restoreDialogOpenerFocus } from "@/design/ui/dialog";
 import { restoreSettingsOpener } from "@/features/settings/settingsFocus";
 import { AI_CONNECT_REENTRY_PATH } from "@/features/welcome/aiConnectReentry";
 import { useInertRefWhile } from "@/app/inert";
+import { useAppearance } from "@/design/theme";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
 import { currentQueryClient } from "@/app/queryClient";
 import { resetRouteQueries } from "@/app/retryScope";
@@ -106,8 +107,8 @@ export function AppShell({
   const [connStatus, setConnStatus] = useState<RealtimeStatus>("connecting");
   const [switcherOpen, setSwitcherOpen] = useState(false);
   // 목록 열 접힘 (#1864 → #3280). 모든 탭이 공유하는 한 벌이고(「내 작업」의 세션 목록
-  // 포함) 기기별로 기억한다: #1864는 저장하지 않는 셸 수명 상태로 뒀으나 성재가 이 범위에서
-  // 「기기별로 기억」을 결재했다(2026-10-01). 저장소 접근은 store가 try/catch로 감싼다.
+  // 포함) 기기별로 기억한다: #1864는 저장하지 않는 셸 수명 상태로 뒀으나 #3280부터
+  // 기기별 localStorage 영속 상태로 전환했다. 저장소 접근은 store가 try/catch로 감싼다.
   const sidebarPaneCollapsed = useSidebarCollapsed();
   const setSidebarPaneCollapsed = setSidebarCollapsed;
   const sidebarToggleRef = useRef<HTMLButtonElement>(null);
@@ -180,6 +181,8 @@ export function AppShell({
     query.addEventListener("change", sync);
     return () => query.removeEventListener("change", sync);
   }, []);
+  const { threadLayout } = useAppearance();
+  const paneOverlaysRoute = paneDrawerWidth || threadLayout === "focus";
   // ADE 관제 서랍(ADR-0154 D2)도 라우트를 덮으므로 같은 규칙을 받는다. 다만
   // 문턱이 없다: 이 서랍은 어느 폭에서든 절대 위치로 덮는다(tokens.css
   // `ade-drawer` — 열고 닫을 때 라우트를 밀지 않는 것이 그 유틸리티의 존재
@@ -187,7 +190,7 @@ export function AppShell({
   // 이유는 `adeDrawerStore` 주석) 시계가 셸을 다시 그리지 않는다.
   const adeDrawerOpen = useAdeDrawerOpen();
   const routeRef = useInertWhile<HTMLDivElement>(
-    (paneDrawerWidth && workPanelOpen) || adeDrawerOpen
+    (paneOverlaysRoute && workPanelOpen) || adeDrawerOpen
   );
 
   const openDrawer = useCallback((opener?: HTMLElement | null) => {
@@ -258,7 +261,7 @@ export function AppShell({
     setSwitcherOpen(false);
     if (drawerOpen) closeDrawer();
     closeAdeDrawer();
-    if (paneDrawerWidth && workPanelOpen) closeWorkPanel();
+    if (paneOverlaysRoute && workPanelOpen) closeWorkPanel();
   });
 
   const onDesktopToggleBlur = (event: FocusEvent<HTMLButtonElement>) => {

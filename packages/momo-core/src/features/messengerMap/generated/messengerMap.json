@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "35eaab7fc31d55305fd31a7b208be58a78d258fde388da99beff2b6c4efa4de0",
+  "revision": "f40235bd4848b95a22c58d91fe38641cd90aabd71170e817dcc09c1c222b5c46",
   "categories": [
     "commands",
     "settings",
@@ -58,27 +58,27 @@
     }
   ],
   "toc": {
-    "revision": "35eaab7fc31d55305fd31a7b208be58a78d258fde388da99beff2b6c4efa4de0",
+    "revision": "f40235bd4848b95a22c58d91fe38641cd90aabd71170e817dcc09c1c222b5c46",
     "categories": [
       {
         "category": "commands",
         "entryPoint": "commands",
-        "count": 44
+        "count": 45
       },
       {
         "category": "settings",
         "entryPoint": "settings",
-        "count": 22
+        "count": 23
       },
       {
         "category": "screens",
         "entryPoint": "screens",
-        "count": 32
+        "count": 33
       }
     ]
   },
   "index": {
-    "revision": "35eaab7fc31d55305fd31a7b208be58a78d258fde388da99beff2b6c4efa4de0",
+    "revision": "f40235bd4848b95a22c58d91fe38641cd90aabd71170e817dcc09c1c222b5c46",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -731,6 +731,28 @@
         ]
       },
       {
+        "path": "commands/client/nav.localAgent",
+        "category": "commands",
+        "title": "내 컴퓨터의 에이전트",
+        "summary": "/ai-connect?from=agents",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/ai-connect?from=agents",
+          "claude",
+          "cli",
+          "codex",
+          "commands",
+          "gemini",
+          "grok",
+          "local",
+          "nav.localAgent",
+          "navigate",
+          "settings",
+          "내 컴퓨터의 에이전트"
+        ]
+      },
+      {
         "path": "commands/client/nav.settings",
         "category": "commands",
         "title": "설정",
@@ -1118,6 +1140,26 @@
           "inbox",
           "screens",
           "인박스"
+        ]
+      },
+      {
+        "path": "screens/app/localAgent",
+        "category": "screens",
+        "title": "내 컴퓨터의 에이전트",
+        "summary": "/ai-connect?from=agents",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/ai-connect?from=agents",
+          "claude",
+          "cli",
+          "codex",
+          "gemini",
+          "grok",
+          "local",
+          "localAgent",
+          "screens",
+          "내 컴퓨터의 에이전트"
         ]
       },
       {
@@ -1612,11 +1654,12 @@
         "path": "settings/customize/prominentActive",
         "category": "settings",
         "title": "prominentActive",
-        "summary": "appearance / toggle / reserved",
-        "status": "reserved",
-        "available": false,
+        "summary": "appearance / toggle / live",
+        "status": "live",
+        "available": true,
         "keywords": [
           "appearance",
+          "color",
           "prominentActive",
           "settings",
           "toggle"
@@ -1699,12 +1742,13 @@
         "path": "settings/customize/threadLayout",
         "category": "settings",
         "title": "threadLayout",
-        "summary": "appearance / choice / reserved",
-        "status": "reserved",
-        "available": false,
+        "summary": "appearance / choice / live",
+        "status": "live",
+        "available": true,
         "keywords": [
           "appearance",
           "choice",
+          "display",
           "focus",
           "settings",
           "split",
@@ -1723,6 +1767,21 @@
           "backdrop",
           "settings",
           "wallpaper"
+        ]
+      },
+      {
+        "path": "settings/customize/wallpaperMotion",
+        "category": "settings",
+        "title": "wallpaperMotion",
+        "summary": "appearance / toggle / live",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "appearance",
+          "backdrop",
+          "settings",
+          "toggle",
+          "wallpaperMotion"
         ]
       },
       {
@@ -2906,6 +2965,42 @@
       }
     },
     {
+      "path": "commands/client/nav.localAgent",
+      "category": "commands",
+      "id": "nav.localAgent",
+      "title": "내 컴퓨터의 에이전트",
+      "summary": "/ai-connect?from=agents",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "symbol": "STATIC_COMMANDS:nav.localAgent"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "settings",
+        "kind": "navigate",
+        "targetRoute": "/ai-connect?from=agents",
+        "shortcutId": null,
+        "keywords": [
+          "claude",
+          "codex",
+          "grok",
+          "gemini",
+          "local",
+          "cli"
+        ],
+        "slash": null,
+        "agentSuggestable": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": false
+      }
+    },
+    {
       "path": "commands/client/nav.settings",
       "category": "commands",
       "id": "nav.settings",
@@ -3589,6 +3684,36 @@
         "origin": "app_nav",
         "parentPath": null,
         "route": "/inbox",
+        "group": null,
+        "scope": null,
+        "scopeLabel": null,
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": []
+      }
+    },
+    {
+      "path": "screens/app/localAgent",
+      "category": "screens",
+      "id": "localAgent",
+      "title": "내 컴퓨터의 에이전트",
+      "summary": "/ai-connect?from=agents",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "symbol": "STATIC_COMMANDS:nav.localAgent"
+        }
+      ],
+      "details": {
+        "origin": "app_nav",
+        "parentPath": null,
+        "route": "/ai-connect?from=agents",
         "group": null,
         "scope": null,
         "scopeLabel": null,
@@ -4629,9 +4754,9 @@
       "category": "settings",
       "id": "prominentActive",
       "title": "prominentActive",
-      "summary": "appearance / toggle / reserved",
-      "status": "reserved",
-      "available": false,
+      "summary": "appearance / toggle / live",
+      "status": "live",
+      "available": true,
       "sources": [
         {
           "file": "packages/momo-core/src/design/customizeMap.ts",
@@ -4641,8 +4766,10 @@
       "details": {
         "origin": "customize_map",
         "section": "appearance",
-        "card": null,
-        "anchors": [],
+        "card": "color",
+        "anchors": [
+          "prominent-active-row"
+        ],
         "shape": {
           "kind": "toggle",
           "options": [
@@ -4651,12 +4778,12 @@
           ]
         },
         "scope": {
-          "me": "planned",
+          "me": "live",
           "teamDefault": "none",
           "share": "planned"
         },
         "agent": "planned",
-        "reservedIssue": 4193
+        "reservedIssue": null
       }
     },
     {
@@ -4879,9 +5006,9 @@
       "category": "settings",
       "id": "threadLayout",
       "title": "threadLayout",
-      "summary": "appearance / choice / reserved",
-      "status": "reserved",
-      "available": false,
+      "summary": "appearance / choice / live",
+      "status": "live",
+      "available": true,
       "sources": [
         {
           "file": "packages/momo-core/src/design/customizeMap.ts",
@@ -4891,8 +5018,10 @@
       "details": {
         "origin": "customize_map",
         "section": "appearance",
-        "card": null,
-        "anchors": [],
+        "card": "display",
+        "anchors": [
+          "thread-layout-row"
+        ],
         "shape": {
           "kind": "choice",
           "options": [
@@ -4901,12 +5030,12 @@
           ]
         },
         "scope": {
-          "me": "planned",
+          "me": "live",
           "teamDefault": "none",
           "share": "planned"
         },
         "agent": "planned",
-        "reservedIssue": 4193
+        "reservedIssue": null
       }
     },
     {
@@ -4962,6 +5091,43 @@
           "share": "live"
         },
         "agent": "planned",
+        "reservedIssue": null
+      }
+    },
+    {
+      "path": "settings/customize/wallpaperMotion",
+      "category": "settings",
+      "id": "wallpaperMotion",
+      "title": "wallpaperMotion",
+      "summary": "appearance / toggle / live",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/design/customizeMap.ts",
+          "symbol": "CUSTOMIZE_MAP.wallpaperMotion"
+        }
+      ],
+      "details": {
+        "origin": "customize_map",
+        "section": "appearance",
+        "card": "backdrop",
+        "anchors": [
+          "wallpaper-motion-row"
+        ],
+        "shape": {
+          "kind": "toggle",
+          "options": [
+            true,
+            false
+          ]
+        },
+        "scope": {
+          "me": "live",
+          "teamDefault": "none",
+          "share": "none"
+        },
+        "agent": "none",
         "reservedIssue": null
       }
     },

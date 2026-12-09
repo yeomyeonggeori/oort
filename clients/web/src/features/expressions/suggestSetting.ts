@@ -4,7 +4,7 @@ import { expressionSuggestSetting, restoreExpressionSuggestOn } from "@momo/core
 import { getCurrentSlot, subscribeAccountSwitch } from "@/lib/session";
 
 // =============================================================================
-// 「이모티콘 추천」 켜기·끄기 - 웹·데스크탑 (#5493, owner 2026-11-07 「설정에서 다 끌 수도 있어요」). 입력창 위의 추천 줄(`useExpressionSuggest`)을 통째로 끄는 사람의 선택이다.
+// 「이모티콘 추천」 켜기·끄기 - 웹·데스크탑 (#5493, 설정에서 전체 추천을 끌 수 있는 스위치). 입력창 위의 추천 줄(`useExpressionSuggest`)을 통째로 끄는 사람의 선택이다.
 //
 // 값의 모양과 읽는 법은 코어(`suggestSetting.ts`)가 갖는다: 기본은 켜짐이고 끈 것으로 분명히 적힌 값만 끔이다. 이 파일은 localStorage 에 읽고 쓰는 일과 바뀌었다는 소식만 한다.
 // 저장 자리는 즐겨찾기와 같은 규칙이다(`oort.expressions.favorites:<워크스페이스>:<사람>` 옆의 `oort.expressions.suggest:<워크스페이스>:<사람>`): 이 기기 · 이 칸 · 이 워크스페이스 · 이 사람,

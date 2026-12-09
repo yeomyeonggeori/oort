@@ -342,13 +342,32 @@ function server(list: ScheduledMessage[]) {
 }
 
 describe("이 화면의 네 상태: 빈 · 로딩 · 오류 · 오프라인", () => {
-  it("빈: 「예약한 메시지가 없어요」와 쓰는 법과 「대화로 돌아가기」", async () => {
+  it("빈: 「예약한 메시지가 없어요」와 시계 단추 안내와 「대화로 돌아가기」", async () => {
     await mount();
     expect(textOf("scheduled-empty")).toContain("예약한 메시지가 없어요");
-    expect(textOf("scheduled-empty")).toContain("메시지를 쓰고 보내기 옆 화살표에서 시각을 고르면 예약돼요");
+    expect(textOf("scheduled-empty")).toContain("메시지를 쓰고 보내기 옆 「예약해서 보내기」 시계 단추에서 시각을 고르면 예약돼요");
+    expect(textOf("scheduled-empty")).not.toContain("화살표");
     expect(byId("scheduled-count")).toBe(textOf("scheduled-count") === "내 예약 0개" ? byId("scheduled-count") : null);
     await clickById("scheduled-empty-back");
     expect(here).toBe("/");
+  });
+
+  it("빈 화면 문구가 영어 포함 일곱 언어에서 시계 단추 낭독 이름(scheduled.trigger.label)과 같은 낱말을 쓰고 영어 화면에 한글 0이다 (#6598)", async () => {
+    for (const localeId of supportedLocales) {
+      const locale = testAppLocale(localeId);
+      await mount("/scheduled", null, locale);
+      const emptyText = textOf("scheduled-empty");
+      const triggerLabel = locale.service.formatMessage("scheduled.trigger.label");
+      expect(emptyText, `${localeId} 빈 화면 문구가 단추 이름 포함`).toContain(triggerLabel);
+      if (localeId === "en-US") {
+        expect(emptyText.toLowerCase()).not.toContain("arrow");
+        expect(emptyText).not.toMatch(/[\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F]/);
+      }
+      act(() => mountedRoot?.unmount());
+      mountedRoot = null;
+      host?.remove();
+      host = null;
+    }
   });
 
   it("로딩: 첫 목록이 오기 전에는 스켈레톤이고 제목은 서 있다", async () => {

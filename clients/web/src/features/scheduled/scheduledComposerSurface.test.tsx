@@ -23,6 +23,7 @@ import {
   SCHEDULE_MENU_CONTENT_CLASS,
   SCHEDULE_PRESET_ITEM_CLASS,
   SCHEDULE_TRIGGER_CLASS,
+  THREAD_SCHEDULE_MENU_ALIGN_OFFSET,
 } from "./ScheduleSendMenu";
 import {
   SCHEDULED_BANNER_ACTION_CLASS,
@@ -73,6 +74,9 @@ const WEB_SRC = resolve(HERE, "../..");
 const REPO_ROOT = resolve(HERE, "../../../../..");
 const TOKENS_CSS = readFileSync(resolve(WEB_SRC, "design/tokens.css"), "utf8");
 const SPEC_MD = readFileSync(resolve(REPO_ROOT, "docs/design-system/scheduled-messages-ui.md"), "utf8");
+const DS_README_MD = readFileSync(resolve(REPO_ROOT, "docs/design-system/README.md"), "utf8");
+const SCHEDULE_MENU_SRC = readFileSync(resolve(HERE, "ScheduleSendMenu.tsx"), "utf8");
+const THREAD_COMPOSER_SRC = readFileSync(resolve(WEB_SRC, "features/timeline/ThreadComposer.tsx"), "utf8");
 
 const NOW = new Date("2026-10-22T14:30:00+09:00").getTime();
 const TOMORROW_9 = new Date("2026-10-23T09:00:00+09:00").getTime();
@@ -255,8 +259,9 @@ describe("토큰 · 컴파일 CSS · 대비 (시안 7 D4 · D5 · D6 · D8)", ()
     expect(css).toMatch(/\.rounded-lg\s*\{[^}]*var\(--radius-lg\)/);
     expect(css).toMatch(/\.bg-danger-soft\s*\{[^}]*var\(--(?:color-)?danger-soft\)/);
     expect(css).toMatch(/\.bg-surface-muted\s*\{[^}]*var\(--(?:color-)?surface-muted\)/);
-    expect(css).toMatch(/\[data-max-width="reason"\][\s\S]*?max-inline-size:\s*var\(--spacing-tooltip-reason\)/);
-    expect(css).toMatch(/\[data-max-width="reason"\][\s\S]*?word-break:\s*keep-all/);
+    expect(css).toMatch(/\[data-max-width="reason"\][^{]*\{[^}]*max-inline-size:\s*var\(--spacing-tooltip-reason\)/);
+    expect(css).toMatch(/\[data-max-width="reason"\][^{]*\{[^}]*word-break:\s*keep-all/);
+    expect(css).toMatch(/\[data-max-width="reason"\][^{]*\{[^}]*text-wrap:\s*balance/);
     // 보내기 단추 규격 상태 값: 흐림 50% · 가리킴 90% · 누름(.press) · 초점 고리.
     expect(sendClasses).toEqual(
       expect.arrayContaining([
@@ -655,16 +660,42 @@ describe("명세 문서 일대일 대조 (docs/design-system/scheduled-messages-
     expect(s13).toContain("44");
     expect(s13).toContain("줄 수 = 아이콘 수");
     expect(s13).toContain("구분선");
+    expect(s13).toContain("[Sunrise]");
+    expect(s13).toContain("[CalendarDays]");
+    expect(s13).toContain("[CalendarClock]");
+    expect(s13).not.toContain("[cal]");
+    expect(s13).not.toContain("[clock]");
 
     expect(s16).toContain("차이 0px");
     expect(s16).toContain("카드 위 8px");
     expect(s16).toContain("높이 36");
     expect(s16).toContain("모서리 14");
     expect(s16).toContain("--danger-soft");
+    expect(s16).toContain("banner.pendingNarrow");
+    expect(s16).toContain("banner.failedNarrow");
 
     expect(s110).toContain("도구 줄 → 시계 단추 → 보내기 원");
     expect(s110).toContain("폭 228");
+    expect(s110).toContain("text-wrap: balance");
     expect(s110).toContain("오른쪽 클릭");
     expect(s110).toContain("돌림 표시");
+  });
+
+  it("#6598: 스레드 메뉴 보정 상수 · 좁은 판 배너 연결 · 디자인 시스템 README §2.18 입력창 위 띠 규격을 지킨다", () => {
+    expect(THREAD_SCHEDULE_MENU_ALIGN_OFFSET).toBe(-38);
+    expect(SCHEDULE_MENU_SRC).toContain("alignOffset={inThread ? THREAD_SCHEDULE_MENU_ALIGN_OFFSET : undefined}");
+    expect(SCHEDULE_MENU_SRC).toContain("collisionBoundary={threadBoundary}");
+    expect(THREAD_COMPOSER_SRC).toMatch(/<ScheduledBanner[\s\S]*?\bnarrow\b[\s\S]*?testId="thread-composer-scheduled-banner"/);
+
+    const start = DS_README_MD.indexOf("### 2.18 떠 있는 것");
+    const end = DS_README_MD.indexOf("\n---", start);
+    const s218 = DS_README_MD.slice(start, end);
+    expect(s218).toContain("입력창 위 띠 한 벌 규격");
+    expect(s218).toContain("text-meta");
+    expect(s218).toContain('Button size="sm"');
+    expect(s218).toContain("높이 **36**");
+    expect(s218).toContain("어둡게에서는 `--surface`");
+    expect(s218).toContain("안쪽 1px 하이라이트");
+    expect(s218).toContain("InlineBanner");
   });
 });

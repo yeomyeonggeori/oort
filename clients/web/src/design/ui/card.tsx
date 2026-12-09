@@ -12,6 +12,7 @@ export function Card({
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
+      data-ui-card=""
       className={cn(
         "rounded-2xl card-edge bg-surface-raised text-ink shadow-sm",
         className

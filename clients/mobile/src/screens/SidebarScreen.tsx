@@ -1048,7 +1048,7 @@ export default function SidebarScreen({
           keyExtractor={row => row.key}
           ListHeaderComponent={
             <>
-              {/* 성재 결재 2026-10-16: 홈 맨 위의 새 버전 배너. 검색 중에는 목록이
+              {/* owner 결재 2026-10-16: 홈 맨 위의 새 버전 배너. 검색 중에는 목록이
                   검색 결과이므로 서지 않는다. 닫기·나중에는 없다. */}
               {updateOffer && !searching ? (
                 <AppUpdateBanner
@@ -1058,8 +1058,8 @@ export default function SidebarScreen({
                   flush
                 />
               ) : null}
-              {/* 「작업 중」은 **지금 도는 턴이 있을 때만** 선다 (성재 2026-10-16: 「저 작업이
-                  모호해요, 상시 떠 있는 건가요?」). 머리 줄(에이전트 작업 · 모두 보기)과 카드가 한
+              {/* 「작업 중」은 **지금 도는 턴이 있을 때만** 선다 (상시 노출하지 않아 작업 상태가
+                  모호해지지 않게 한다). 머리 줄(에이전트 작업 · 모두 보기)과 카드가 한
                   묶음이고, 턴이 없으면 둘 다 없다 — 비어 있는 「작업」 머리 아래에 다른 문(에이전트
                   부르기)이 서 있던 것이 모호함의 원인이었다. 에이전트 목록·작업 목록으로 가는 문은
                   + 메뉴(「AI」·「작업」)와 DM 섹션 메뉴에 그대로 있다. */}
@@ -1488,7 +1488,7 @@ function Row({
       />
     );
   } else if (row.avatarMemberId !== null) {
-    // 에이전트도 같은 `Avatar` 다 (성재 2026-10-16: 에이전트 목록에는 사진이 보이는데 DM 줄은
+    // 에이전트도 같은 `Avatar` 다 (owner 2026-10-16: 에이전트 목록에는 사진이 보이는데 DM 줄은
     // 로봇이었다). 예전에는 `isAgent` 가 먼저 걸려 `avatarMemberId` 가 있어도 로봇 사각을
     // 그렸다. 사진이 없으면 `Avatar` 가 에이전트 모양(둥근 사각)에 이니셜을 세운다.
     lead = <Avatar directory={directory} memberId={row.avatarMemberId} size={HOME.rowFace} />;

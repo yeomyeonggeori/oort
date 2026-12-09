@@ -42,6 +42,7 @@ vi.mock("./huddleRuntimeLoader", () => ({
 }));
 
 import type { HuddleLifecycleFrame, RealtimeHandle } from "@/lib/realtime";
+import { readHeaderHuddleHint } from "@/features/chat/headerReserveStore";
 import { useHuddle } from "./useHuddle";
 import { HuddleSessionProvider, useHuddleSession } from "./huddleSession";
 import { HuddleHeaderBanner, HuddleHeaderControl } from "./HuddleHeaderControl";
@@ -125,11 +126,14 @@ afterAll(() => {
 function ChannelHead({
   channelId,
   realtime = null,
+  onStatus,
 }: {
   channelId: string;
   realtime?: RealtimeHandle | null;
+  onStatus?: (status: string) => void;
 }): ReactElement {
   const state = useHuddle(workspaceId, channelId, realtime, false);
+  onStatus?.(state.status);
   return createElement(
     "div",
     null,
@@ -148,14 +152,19 @@ function CallChannel(): ReactElement {
   );
 }
 
-function render(host: HTMLElement, channelId: string, realtime: RealtimeHandle | null = null): void {
+function render(
+  host: HTMLElement,
+  channelId: string,
+  realtime: RealtimeHandle | null = null,
+  onStatus?: (status: string) => void
+): void {
   mountedRoot?.render(
     createElement(
       HuddleSessionProvider,
       { workspaceId, realtime },
       createElement(LocaleProvider, {
         locale: ko,
-        children: createElement(ChannelHead, { key: channelId, channelId, realtime }),
+        children: createElement(ChannelHead, { key: channelId, channelId, realtime, onStatus }),
       }),
       createElement(CallChannel)
     )
@@ -340,5 +349,50 @@ describe("허들 통화는 채널을 옮겨도 이어진다 (#2764)", () => {
     expect(host.querySelector('[data-testid="huddle-loading"]')).toBeNull();
     expect(button(host, "start")).toBeNull();
     expect(button(host, "join")).not.toBeNull();
+  });
+
+  it("허들이 꺼진 서버(503)를 기억한 뒤에는 새 채널의 첫 프레임부터 huddle-loading 자리를 잡지 않고, 서버가 켜지면 복구한다 (#6644)", async () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        store.set(key, value);
+      },
+      removeItem: (key: string) => {
+        store.delete(key);
+      },
+    });
+
+    fetchActiveHuddle.mockRejectedValueOnce(new ApiError(503, "huddles not configured"));
+    const host = document.createElement("div");
+    document.body.append(host);
+    mountedRoot = createRoot(host);
+    await act(async () => render(host, channelA));
+    await settle();
+    expect(readHeaderHuddleHint(workspaceId)).toBe("unconfigured");
+    expect(host.querySelector('[data-testid="huddle-loading"]')).toBeNull();
+    expect(button(host, "start")).toBeNull();
+
+    // 다음 채널로 옮겨 응답이 늦어져도 첫 렌더 프레임부터 단 한 번도 loading 자리를 잡지 않는다.
+    let resolveNext!: (value: typeof huddle | null) => void;
+    fetchActiveHuddle.mockImplementationOnce(
+      () =>
+        new Promise<typeof huddle | null>((resolve) => {
+          resolveNext = resolve;
+        })
+    );
+    const seenStatuses: string[] = [];
+    await act(async () => render(host, channelB, null, (s) => seenStatuses.push(s)));
+    expect(seenStatuses).not.toContain("loading");
+    expect(host.querySelector('[data-testid="huddle-loading"]')).toBeNull();
+    expect(button(host, "start")).toBeNull();
+
+    // 운영자가 나중에 LiveKit을 켜서 200으로 돌아오면 자동으로 허들이 복구되고 기억도 갱신된다.
+    await act(async () => {
+      resolveNext(null);
+      await Promise.resolve();
+    });
+    expect(readHeaderHuddleHint(workspaceId)).toBe("available");
+    expect(button(host, "start")).not.toBeNull();
   });
 });

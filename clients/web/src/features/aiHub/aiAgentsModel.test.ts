@@ -13,10 +13,10 @@ const agent = (id: string, name: string, extra: Partial<RosterMember> = {}): Ros
 
 const MEMBERS: RosterMember[] = [
   agent("a-team", "김인턴", { brain: "team_key", callableBy: "everyone" }),
-  agent("a-mine", "성재-codex", { brain: "subscription", callableBy: "owner_only", ownerHumanId: ME, owner: { id: ME, displayName: "성재" }, hostOnline: true }),
+  agent("a-mine", "지후-codex", { brain: "subscription", callableBy: "owner_only", ownerHumanId: ME, owner: { id: ME, displayName: "지후" }, hostOnline: true }),
   agent("a-other", "서연-codex", { brain: "subscription", callableBy: "owner_only", ownerHumanId: OTHER, owner: { id: OTHER, displayName: "서연" }, hostOnline: false }),
-  agent("a-key", "성재-키", { brain: "personal_key", callableBy: "owner_only", ownerHumanId: ME, owner: { id: ME, displayName: "성재" } }),
-  agent("a-paused", "성재-claude", { brain: "subscription", callableBy: "owner_only", ownerHumanId: ME, owner: { id: ME, displayName: "성재" }, hostOnline: true, brainUnavailableReason: "claude_subscription_agent_paused" }),
+  agent("a-key", "지후-키", { brain: "personal_key", callableBy: "owner_only", ownerHumanId: ME, owner: { id: ME, displayName: "지후" } }),
+  agent("a-paused", "지후-claude", { brain: "subscription", callableBy: "owner_only", ownerHumanId: ME, owner: { id: ME, displayName: "지후" }, hostOnline: true, brainUnavailableReason: "claude_subscription_agent_paused" }),
   agent("a-ext", "hermes", { brain: "external", callableBy: "everyone" }),
 ];
 const by = (rows: ReturnType<typeof agentTableRows>, handle: string) => {
@@ -35,7 +35,7 @@ describe("에이전트 표 행: 서버 값 → core 라벨", () => {
   });
 
   it("내 구독은 나만 · 내 구독 비용 · 내 맥 켜짐", () => {
-    const r = by(rows, "성재-codex");
+    const r = by(rows, "지후-codex");
     expect([r.labels.brain, r.labels.callable, r.labels.cost]).toEqual(["내 구독", "나만", "내 구독"]);
     expect(r.status).toMatchObject({ label: "내 맥 켜짐", tone: "ok" });
     expect(r.labels.lockedForViewer).toBe(false);
@@ -50,14 +50,14 @@ describe("에이전트 표 행: 서버 값 → core 라벨", () => {
   });
 
   it("개인 키는 「개인 키 · 나만」이지 구독이 아니다", () => {
-    const r = by(rows, "성재-키");
+    const r = by(rows, "지후-키");
     expect([r.labels.brain, r.labels.callable, r.labels.cost]).toEqual(["개인 키", "나만", "개인 키"]);
     expect(r.labels.mentionLine).toBe("개인 키 · 나만");
     expect(r.status).toMatchObject({ label: "활성" });
   });
 
   it("Claude 구독 대행이 꺼진 에이전트는 회색 「문의 중」 + 설명이고 맥 켜짐은 말하지 않는다", () => {
-    const r = by(rows, "성재-claude");
+    const r = by(rows, "지후-claude");
     expect(r.status).toMatchObject({ label: "문의 중", tone: "mute" });
     expect(r.status?.detail).toContain("Anthropic 약관 확인 전까지");
     expect(r.status?.label).not.toContain("맥");
@@ -133,9 +133,9 @@ describe("만들기 2종 권한", () => {
 describe("/agents 목록 칩과 같은 상태 우선순위", () => {
   it("문의 중·맥 꺼짐은 활성보다 앞서고, 서버 사유가 없으면 활성이라 호출부가 프로필 판정으로 돌아간다", () => {
     const get = (h: string) => rosterStatusView(MEMBERS.find((m) => m.handle === h) as RosterMember, ME);
-    expect(get("성재-claude")).toMatchObject({ label: "문의 중", tone: "mute" });
+    expect(get("지후-claude")).toMatchObject({ label: "문의 중", tone: "mute" });
     expect(get("서연-codex")).toMatchObject({ label: "맥 꺼짐", tone: "warn" });
-    expect(get("성재-codex")?.label).toBe("내 맥 켜짐");
+    expect(get("지후-codex")?.label).toBe("내 맥 켜짐");
     expect(get("김인턴")?.label).toBe("활성");
     expect(rosterStatusView(agent("x", "구서버", { paused: undefined }), ME)).toBeNull();
   });

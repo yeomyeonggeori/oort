@@ -136,7 +136,7 @@ assert_keychain_grant() {
   # the same build was green. The property this script exists to defend is the
   # keychain grant below, and the team prefix lives inside that group string —
   # so the team assertion holds either way, and this key is asserted only when
-  # the signer provided it. (성재 승인 2026-08-09 — 검증 게이트 전제 수정)
+  # the signer provided it. (owner 승인 2026-08-09 — 검증 게이트 전제 수정)
   app_id="$(entitlement "$plist" application-identifier)"
   if [ -n "$app_id" ]; then
     prefix="${app_id%%.*}"

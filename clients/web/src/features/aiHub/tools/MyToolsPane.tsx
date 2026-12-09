@@ -68,8 +68,11 @@ export function MyToolsPane({
     session.member.id
   );
 
-  const personalRead = (): PersonalRead =>
-    personal.isPending ? "loading" : personal.isError ? "error" : personal.data.state;
+  const personalRead = (): PersonalRead => {
+    if (personal.isPending) return "loading";
+    if (personal.isError) return "error";
+    return personal.data.state;
+  };
 
   return (
     <div className="flex min-w-0 flex-col gap-6" data-testid="ai-tools-pane" data-desktop={desktop ? "" : undefined}>

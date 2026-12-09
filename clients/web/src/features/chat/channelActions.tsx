@@ -1,5 +1,5 @@
 import { isSurfaceProvided } from "@momo/core/features/capabilities/serverSurfaces";
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -205,6 +205,8 @@ export interface ChannelActions {
     error: string | null;
     pending: boolean;
     confirm: () => void;
+    /** 방금 끝난 나가기가 열려 있던 채널(`current`)인지 다른 채널(`other`)인지. 닫힘 초점 착지가 읽는다(#5913). */
+    leftOutcome?: () => "current" | "other" | null;
   };
 }
 
@@ -244,6 +246,7 @@ export function useChannelActions({
   const defaultSwitch = useSetChannelDefault(workspaceId);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [leaveError, setLeaveError] = useState<string | null>(null);
+  const leaveOutcomeRef = useRef<"current" | "other" | null>(null);
 
   const linkCopy = useClipboardCopy(
     channelShareUrl(channel.id, {
@@ -348,6 +351,10 @@ export function useChannelActions({
   // 만들지 않으면 되돌리기가 필요 없다.
   // 이 채널이 내 것이 아니게 된 뒤의 정리 - 나가기 성공과 「이미 나간 것」(404)이 같은 길이다.
   const leftChannel = () => {
+    // 열려 있던 채널을 떠났는지 다른 채널을 떠났는지 목록 편집 전에 적어 둔다(#5913).
+    const open = openChannelId(location.pathname, null);
+    const leftCurrent = open !== null && uuidEq(open, channel.id);
+    leaveOutcomeRef.current = leftCurrent ? "current" : "other";
     // 서버가 답한 **뒤에** 목록에서 지운다. 무효화만 걸면 재조회가 도착할
     // 때까지 방금 나온 채널이 남아 있으므로, 캐시를 지금 한 번 편집하고
     // 서버가 마지막 말을 하게 둔다.
@@ -360,8 +367,7 @@ export function useChannelActions({
     // 방금 나온 채널에 머무를 수 없다 — 열려 있었다면. 사이드바에서 **읽고
     // 있지 않은** 채널을 나갈 때까지 인덱스로 튕기면, 사람은 자기가 보고 있던
     // 대화를 잃는다. 헤더 메뉴는 정의상 열린 채널이라 예전 그대로 착지한다.
-    const open = openChannelId(location.pathname, null);
-    if (open !== null && uuidEq(open, channel.id)) navigate("/");
+    if (leftCurrent) navigate("/");
   };
   const leaveMutation = useMutation({
     // 본인 나가기 길(#5778). 관리자 전용 `removeChannelMember` 로 자기를 지우면 일반 멤버는 403 이다.
@@ -571,6 +577,7 @@ export function useChannelActions({
       browseListed: channel.browseListed === true,
       confirmOpen: confirmLeave,
       open: () => {
+        leaveOutcomeRef.current = null;
         setLeaveError(null);
         setConfirmLeave(true);
       },
@@ -581,12 +588,13 @@ export function useChannelActions({
       error: leaveError,
       pending: leaveMutation.isPending,
       confirm: () => leaveMutation.mutate(),
+      leftOutcome: () => leaveOutcomeRef.current,
     },
   };
 }
 
 /**
- * 아이콘 뜻 낱말 → Lucide 글리프 (#5777, owner 2026-11-14 「알림 아이콘 정렬 잘 맞춰줘」).
+ * 아이콘 뜻 낱말 → Lucide 글리프 (#5777 — 모든 메뉴 줄의 앞 아이콘 열 정렬을 맞춘다).
  *
  * 모든 줄이 줄 앞에 16px(`size-4`, README §2.8) 글리프 하나를 든다. 줄의 안쪽 여백(`px-2`)과 간격(`gap-2`)이
  * 같으므로 아이콘은 한 세로 줄에, 글자는 그 오른쪽 한 세로 줄에 선다 - 아이콘 없는 줄이 섞이면 그 줄의 글자만
@@ -865,7 +873,7 @@ function clusterRuns(items: ChannelActionItem[]): ChannelActionItem[][] {
 
 /**
  * 한 무리의 줄들. 하위 메뉴로 접는 무리(복사 · 섹션 이동, 코어 `channelActionClusterSubmenu`)는 **여는 줄
- * 하나 + 하위 판**으로, 나머지는 줄만 선다 (#5777, owner 2026-11-14 「버즈에선 우클릭했을 때 라벨 섹션없이」).
+ * 하나 + 하위 판**으로, 나머지는 섹션 라벨 없이 줄만 선다 (#5777, Buzz 우클릭 메뉴 기준).
  *
  * 예전에는 복사가 「제목 + 화면에 남는 세 줄」이었다(하위 메뉴 금지, #1383). 그 규칙은 「고를 수 없는 줄이
  * 없는 묶음에만 하위 메뉴」로 좁혀졌고(`dropdown-menu.tsx` 머리말), 이 두 무리는 잠긴 줄이 없다. 여는 줄은
@@ -1045,24 +1053,39 @@ export function ChannelLeaveConfirmDialog({
   title,
   testId,
   opener,
+  onLeftOtherFocus,
 }: {
   actions: ChannelActions;
   title: string;
   /** 표면별 접두사를 붙인 id. 게이트가 표면을 구별해 누른다(`<id>`·`<id>-confirm`·`<id>-cancel`·`<id>-error`). */
   testId: string;
   opener?: DialogFocusTarget | null;
+  /**
+   * 열려 있지 않은 다른 채널을 나간 뒤(연 줄이 사라졌고 라우트도 바뀌지 않았을 때) 초점을 옮길 자리(#5913).
+   * 좁은 화면 서랍에서 다른 채널을 나가면 서랍이 열린 채 남아 본문 자리(`#app-route`)가 계속 `inert` 다.
+   * 실제로 초점을 옮겼거나 예약을 잡았으면 `true` 를 돌려준다.
+   */
+  onLeftOtherFocus?: () => boolean;
 }) {
   const { leave } = actions;
   const formatMessage = useFormatMessage();
-  // 닫힐 때 초점을 돌려줄 곳: 연 단추·줄이 아직 있으면 그곳, 나가서 사라졌으면 옮겨 간 화면의 본문 자리(`ROUTE_REGION_DOM_ID`,
-  // `tabIndex=-1`) - 문서 몸통으로 떨어지지 않게(#5818 검수 M3). 닫히는 순간(퇴장 모션 뒤)에 읽으므로 그때의 사실로 정한다.
+  // 닫힐 때 초점을 돌려줄 곳: 연 단추·줄이 아직 있으면 그곳(취소·Esc), 다른 채널을 나갔으면 사이드바의 이웃 줄,
+  // 열린 채널을 나가서 사라졌으면 옮겨 간 화면의 본문 자리(`ROUTE_REGION_DOM_ID`, `tabIndex=-1`) - 문서 몸통으로
+  // 떨어지지 않게(#5818 검수 M3 · #5913). 닫히는 순간에 읽으므로 그때의 사실로 정한다.
   const focusLanding: DialogFocusTarget = {
     get isConnected() {
-      return (opener?.isConnected ?? false) || document.getElementById(ROUTE_REGION_DOM_ID) !== null;
+      return (
+        (opener?.isConnected ?? false) ||
+        (leave.leftOutcome?.() === "other" && onLeftOtherFocus !== undefined) ||
+        document.getElementById(ROUTE_REGION_DOM_ID) !== null
+      );
     },
     focus: () => {
       if (opener?.isConnected) {
         opener.focus();
+        return;
+      }
+      if (leave.leftOutcome?.() === "other" && onLeftOtherFocus?.()) {
         return;
       }
       // 폰 폭에서는 줄 메뉴가 서랍 안에 있고, 서랍이 열려 있는 동안 본문 자리는 `inert` 라 `focus()` 가 조용히 거절된다

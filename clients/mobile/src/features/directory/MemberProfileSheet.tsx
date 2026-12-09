@@ -45,7 +45,7 @@ import {tilesFitInRow} from './profileTiles';
 
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 // =============================================================================
-// 다른 사람 프로필 시트 (#4319, owner 10-24·25·27 — 「우리꺼는 너무 구려」).
+// 다른 사람 프로필 시트 (#4319 — 구형 모달·키-값 표를 공용 시트·큰 행동 타일 구조로 개편).
 //
 // 옛 시트는 자체 `Modal` 에 글자 「닫기」·「구분·상태·역할」 키-값 줄·테두리 상자 안내문이었다. 이제 공용 시트 부품(#4318)이다 —
 // `PageSheet`(오른쪽 위 원형 X · 손잡이·머리·본문 끌어내리기) + `SheetHeader` + `SheetScroll`. 구성은 Buzz 의 프로필 시트와 같다:
@@ -357,7 +357,7 @@ const buildStyles = (color: Palette) =>
       height: HOME_ICON_SIZE.user,
       tintColor: color.text,
     },
-    // 까닭은 상자가 아니라 타일 아래의 조용한 두 줄이다 — 옛 시트의 테두리 안내 상자가 「구리다」의 한 조각이었다.
+    // 까닭은 테두리 안내 상자가 아니라 타일 아래의 조용한 두 줄로 배치해 구형 시트의 답답한 상자 구성을 없앤다.
     reason: {alignItems: 'center', gap: space.xs},
     reasonHeadline: {
       fontSize: font.label,

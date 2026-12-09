@@ -146,7 +146,7 @@ export {PHONE_COMPOSER_MAX_ROWS as COMPOSER_MAX_ROWS} from './convDesign';
 //
 // ## The one rule this file exists to keep: `value` is SYNCHRONOUS
 //
-// Spike #837 gate 1, measured on 성재's iPhone 17 (iOS 26.5.1). Five composer
+// Spike #837 gate 1, measured on owner's iPhone 17 (iOS 26.5.1). Five composer
 // shapes were typed by hand with the standard and the 10-key Korean keyboards.
 // Four produced `안녕하세요`. The fifth — identical except that it applied the
 // value one tick late, `setTimeout(() => setValue(next), 0)` — produced
@@ -682,9 +682,9 @@ const RIGHT_RESERVE = CONV.composerCircle + CONV.composerExpression;
 // 보내기가 오른쪽 아래)을 오간다 (Buzz `compose_bar` 의 `isExpanded`). 펼침의 조건은 **누르는 중** 또는
 // **포커스가 있다** 또는 **글이 있다**(`pressing || focused || text !== ''`)다.
 //
-// #4305 는 글이 있을 때만 펼쳤다: 「포커스로 펼치면 보내서 비는 순간 같은 프레임에 한 줄로 돌아오는 것이
-// 키보드가 떠 있는 동안 성립하지 않는다」(owner 10-24, iOS 3053 실기 — 보낸 직후에도 포커스는 그대로다).
-// owner 10-25 가 그 결정을 뒤집었다(「치기 시작해야 바뀌는 게 아니라 포커싱만 돼도」). 그 근거가 풀리는 까닭은
+// #4305는 글이 있을 때만 펼쳤다: iOS 3053 실기에서는 보낸 직후에도 포커스가 유지되어, 포커스만으로 펼치면
+// 보내서 비는 순간 같은 프레임에 한 줄로 돌아오기 어렵다고 보았기 때문이다.
+// #4456에서 입력 시작이 아니라 포커스 진입만으로 펼치도록 규칙을 바꿨다. 그 근거가 풀리는 까닭은
 // **두 축이 갈라져 있어서**다. 알약이 펼쳐지는가(`expanded` — 포커스 또는 글)와 글 칸의 높이를 한 줄로 못 박는가
 // (`text === ''` — 아래 `TextInput` 의 `height`)는 다른 문제고, 보낸 뒤 두 줄 높이가 남던 결함을 고친 것은 뒤쪽의
 // 못 박기다. 그래서 포커스가 남은 채 보내면 글 칸은 한 줄로 못 박힌 채 도구 줄만 남는다 — **빈 펼침 높이**
@@ -697,7 +697,7 @@ const RIGHT_RESERVE = CONV.composerCircle + CONV.composerExpression;
 // 동안이 아니다 — 하드웨어 키보드로 캐럿이 서 있을 때도 펼침이다. 키보드만 내려가고 포커스가 남는 길(앱이 백그라운드로
 // 갔다 옴·하드웨어 키보드)은 일부러 듣지 않는다: 포커스가 곧 「입력 중」이고, iOS 는 돌아올 때 자판을 되살린다.
 //
-// **누르는 순간 시작한다**(#4518, owner 10-25 「누르는 순간 바로」). 포커스 이벤트는 손을 뗀 뒤 RN 의 `onPress → focus()` · 네이티브를 돌아 JS 에 닿아서
+// **누르는 순간 시작한다**(#4518, 터치 즉시 펼침 시작). 포커스 이벤트는 손을 뗀 뒤 RN 의 `onPress → focus()` · 네이티브를 돌아 JS 에 닿아서
 // 첫 포커스에서 `keyboardWillShow` 보다도 39~120ms 늦었다(#4456 실측) — 펼침이 키보드를 뒤따랐다. 그래서 손가락이 입력창에 닿는 순간(`composer-field` 의
 // `touchStart`)에 펼침을 시작한다. 단 **누름은 약속이지 사실이 아니다**: 탭이 포커스로 이어지지 않으면 되돌린다 — 손가락이 `PRESS_DRAG_SLOP_PT` 를 넘게
 // 움직임(끌기) · 터치 취소 · 손을 뗀 뒤 `PRESS_FOCUS_GRACE_MS` 안에 `onFocus` 가 안 옴. 손이 닿아 있는 동안에는 시간이 흘러도 되돌리지 않는다(길게 누르면
@@ -968,7 +968,7 @@ export function withLatinWordBreaks(text: string): string {
 // 아래 서술 중 상자 글자리(`composerMaxHeight − INPUT_CHROME`)와 줄 수 실측은 **옛 판**이다.
 // 알약이 Buzz 와 같은 40pt 로 떠 글 칸이 214pt 가 되자(402pt 기준) 어떤 안내 문장도 한 줄에 안
 // 들고(일반 215.5 · grok 232.3 · 김인턴 243.2 · hermes 256.0), 옛 문턱에서는 그 접힘이 「든다」였으므로
-// **빈 알약이 두 줄로 자랐다**(72.7pt, Buzz 53.3pt). 성재 결정(2026-10-21, 「40 + 문장 한 줄」):
+// **빈 알약이 두 줄로 자랐다**(72.7pt, Buzz 53.3pt). #4179(알약 높이 40pt · 안내 문장 한 줄 기준):
 // 여백은 Buzz 와 같게 두고 문장을 한 줄로 맞춘다 — 한 줄에 안 들면 뒷절(「@로 부르기」)이 이 절의
 // 규칙대로 절 경계에서 빠지고 머리 절만 남는다.
 //
@@ -1075,7 +1075,7 @@ function placeholderCandidates(
 }
 
 /**
- * 안내 문장이 설 수 있는 **줄 수** — 한 줄 (#4179, 성재 결정 2026-10-21 「40 + 문장 한 줄」).
+ * 안내 문장이 설 수 있는 **줄 수** — 한 줄 (#4179, 알약 40pt · 문장 한 줄 기준).
  *
  * 옛 예산은 상자가 담는 글자리였고(기본 크기 115pt = 5줄) 그래서 문장은 두세 줄로 접혀도 「든다」였다.
  * 알약이 Buzz 와 같은 40pt 로 뜨면서 글 칸이 214pt 가 되자 그 접힘은 빈 알약이 두 줄로 자라는
@@ -2111,7 +2111,7 @@ export function Composer({
   // ---- 두 상태 (#4305 → #4456 → #4518) -------------------------------------
   // 누르는 중 **또는** 포커스 **또는** 글. 펼침의 첫 프레임은 이 조건이 처음 참이 되는 렌더이고, 아래 효과가 같은 커밋에서 스프링을 건다.
   // 누르는 중(`pressing`)이 있는 까닭은 **시작 시각**이다: 포커스 이벤트는 손을 뗀 뒤 RN `onPress → focus()` · 네이티브 · JS 를 돌아 와서 첫 포커스에서
-  // `keyboardWillShow` 보다도 39~120ms 늦게 닿았다(시뮬레이터 실측, #4456). 손이 닿는 순간 시작하면(owner 10-25 「누르는 순간 바로」) 그 지연이 없다.
+  // `keyboardWillShow` 보다도 39~120ms 늦게 닿았다(시뮬레이터 실측, #4456). 손이 닿는 순간 즉시 시작하면 그 지연이 없다.
   // 글이 있어도 입력창이 **쉬는 중**이면 그 글은 펼침의 이유가 아니다(위 `restedFlag`). 포커스·누름은 여전히 이유다. 글이 없으면 쉴 것이 없으니 표식은 글이 있을 때만 읽는다.
   const rested = restedFlag && text !== '';
   // 글이 비면(보냄·명령) 표식을 걷는다 — 걷지 않으면 이 방에서 포커스 없이 글이 다시 채워지는 길이 생길 때 낡은 표식이 그 글을 쉬는 초안으로 되살린다. 지금 그런 길은 없어서(글을 치려면 포커스가 먼저다) 방어선이다.
@@ -3111,7 +3111,7 @@ export function Composer({
           ]}
           testID="composer-send">
           {/* 시안 `.a-send` — 잉크 원 안의 ↑. 이름(「보내기」·「답글 보내기」)은
-              보이는 글자에서 낭독 라벨로만 옮겼다 — owner 표 「오른쪽 원형 ↑」. */}
+              보이는 글자에서 낭독 라벨로만 옮겼다 — DS2-4 규격 오른쪽 원형 ↑. */}
           <Image
             source={CONV_ICONS.up}
             style={[styles.sendGlyph, {tintColor: palette.onPrimary}]}

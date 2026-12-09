@@ -271,10 +271,15 @@ function CommandRow({
   command: PaletteCommand;
   onRun: (command: PaletteCommand) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const Icon = COMMAND_ICONS[command.icon];
   // 재지정된 키를 힌트가 다시 읽게 한다 (#3281).
   useShortcutBindingsVersion();
   const shortcut = SHORTCUT_BY_COMMAND_ID.get(command.id);
+  const label = command.titleKey ? formatMessage(command.titleKey) : command.title;
+  const baseTerms = commandSearchTerms(command);
+  const searchTerms =
+    command.titleKey && !baseTerms.includes(label) ? [label, ...baseTerms] : baseTerms;
   return (
     <Command.Item
       role="option"
@@ -282,7 +287,7 @@ function CommandRow({
       // 줄의 정체는 id다. 검색 재료는 `keywords`(이름·작은 글씨·별칭)뿐이다 —
       // id까지 재료로 실으면 「ai」가 `nav.inbox`의 a…i에도 걸린다(#4111).
       value={command.id}
-      keywords={commandSearchTerms(command)}
+      keywords={searchTerms}
       data-testid={command.testId}
       data-command-id={command.id}
       data-member-id={command.memberId}
@@ -297,7 +302,7 @@ function CommandRow({
         )}
         aria-hidden="true"
       />
-      {command.title}
+      {label}
       {command.meta !== undefined && (
         <span className="text-meta text-ink-muted">{command.meta}</span>
       )}
@@ -793,7 +798,7 @@ export function QuickSwitcher({
       writeCommandUsage(next);
       return next;
     });
-    announce(result.status);
+    announce(result.statusKey ? formatMessage(result.statusKey) : result.status);
     if (result.closesSurface) onOpenChange(false);
   }
 

@@ -196,7 +196,7 @@ beforeEach(() => {
   });
   changeMyProfile.mockResolvedValue({
     ...session.member,
-    displayName: "성재",
+    displayName: "지후",
     handle: "jihu",
   });
   window.history.replaceState(null, "", `/claim/${TOKEN}`);
@@ -299,7 +299,7 @@ async function submitS1() {
     ).not.toBeNull();
   });
   fill("onboarding-s1-workspace-name", "새벽");
-  fill("onboarding-s1-display-name", "성재");
+  fill("onboarding-s1-display-name", "지후");
   fill("onboarding-s1-handle", "jihu");
   await act(async () => {
     click("onboarding-s1-submit");
@@ -312,7 +312,7 @@ async function submitS1() {
 /**
  * claim 직후 서버는 아직 시드 이름이다(S1이 이름을 저장하기 전). 재시작 시험은 그 사실을
  * 서버 값으로 세운다: 서버 이름이 이미 시드가 아니면 이전 실행의 S1 표지는 낡은 것으로
- * 걷힌다(#3714, 성재 결정 2026-10-11).
+ * 걷힌다(#3714, owner 결정 2026-10-11).
  */
 function serverStillHasSeedName() {
   fetchWorkspace.mockResolvedValue({
@@ -412,7 +412,7 @@ describe("claim → S1 submit → S2", () => {
     expect(changeMyProfile).toHaveBeenCalledTimes(1);
     expect(changeMyProfile).toHaveBeenCalledWith(session.member.workspaceId, {
       handle: "jihu",
-      displayName: "성재",
+      displayName: "지후",
     });
     expect(
       host.querySelector('[data-testid="onboarding-dots"]')?.getAttribute("data-current")
@@ -485,9 +485,9 @@ describe("reload during S1 re-enters S1", () => {
     expect(ownerOnboardingIsPending()).toBe(false);
     expect(afterS1.querySelector('[data-testid="app-shell"]')).not.toBeNull();
     expect(afterS1.querySelector('[data-testid="self-name"]')?.textContent).toBe(
-      "성재"
+      "지후"
     );
-    expect(getPersistedSession()?.member.displayName).toBe("성재");
+    expect(getPersistedSession()?.member.displayName).toBe("지후");
     expect(getPersistedSession()?.member.handle).toBe("jihu");
   });
 });
@@ -548,13 +548,13 @@ describe("S1 identity survives into the shell (H-2)", () => {
       await Promise.resolve();
     });
     await submitS1();
-    expect(getPersistedSession()?.member.displayName).toBe("성재");
+    expect(getPersistedSession()?.member.displayName).toBe("지후");
     expect(getPersistedSession()?.member.handle).toBe("jihu");
     click("onboarding-s2-skip");
     await skipTeamAiStage();
     await waitForUi(() => {
       expect(host.querySelector('[data-testid="self-name"]')?.textContent).toBe(
-        "성재"
+        "지후"
       );
     });
     expect(getPersistedSession()?.member.handle).toBe("jihu");
@@ -565,7 +565,7 @@ describe("S1 identity survives into the shell (H-2)", () => {
       expect(reloaded.querySelector('[data-testid="session-restoring"]')).toBeNull();
     });
     expect(reloaded.querySelector('[data-testid="self-name"]')?.textContent).toBe(
-      "성재"
+      "지후"
     );
     expect(getPersistedSession()?.member.handle).toBe("jihu");
     expect(reloaded.querySelector('[data-testid="onboarding-s1"]')).toBeNull();
@@ -585,7 +585,7 @@ describe("S1 pending survives S2 skip (H-R2-1)", () => {
       await Promise.resolve();
     });
     fill("onboarding-s1-workspace-name", "새벽");
-    fill("onboarding-s1-display-name", "성재");
+    fill("onboarding-s1-display-name", "지후");
     fill("onboarding-s1-handle", "jihu");
     await act(async () => {
       click("onboarding-s1-submit");

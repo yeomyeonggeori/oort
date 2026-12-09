@@ -12,8 +12,78 @@ export const messageKeys = [
   "activity.header.description",
   "activity.header.title",
   "aiHub.cohosted.promptLaterNote",
+  "aiHub.hero.agentBrainPair",
+  "aiHub.hero.answeringTitle",
+  "aiHub.hero.brainExternal",
+  "aiHub.hero.brainPersonalKey",
+  "aiHub.hero.brainSubscription",
+  "aiHub.hero.brainTeamKey",
+  "aiHub.hero.cohostedSubtitle",
+  "aiHub.hero.modelHelp",
+  "aiHub.hero.modelSelectLabel",
+  "aiHub.hero.noAgents",
+  "aiHub.hero.openDm",
+  "aiHub.hero.operatorDecides",
+  "aiHub.hero.otherAgents",
+  "aiHub.hero.viewAgent",
+  "aiHub.memory.actionOpenSettings",
+  "aiHub.memory.actionViewMemory",
+  "aiHub.memory.bannerPickAi",
+  "aiHub.memory.bannerSummaryUnset",
+  "aiHub.memory.cardMeaning",
+  "aiHub.memory.cardOpen",
+  "aiHub.memory.chipChecking",
+  "aiHub.memory.chipOff",
+  "aiHub.memory.chipOn",
+  "aiHub.memory.chipPaused",
+  "aiHub.memory.chipReadFailed",
+  "aiHub.memory.chipSummaryPaused",
+  "aiHub.memory.errorForbidden",
+  "aiHub.memory.errorLoadFailed",
+  "aiHub.memory.errorRetry",
+  "aiHub.memory.offlineCached",
+  "aiHub.memory.statusChipsLabel",
+  "aiHub.memory.subtitle",
+  "aiHub.memory.summaryAiConfigured",
+  "aiHub.memory.summaryAiConfiguredMember",
+  "aiHub.memory.summaryAiLabel",
+  "aiHub.memory.summaryAiProviderAndModel",
+  "aiHub.memory.summaryAiProviderDefaultModel",
+  "aiHub.memory.summaryAiUnset",
+  "aiHub.memory.whatChannelSummaries",
+  "aiHub.memory.whatConfirmedItems",
+  "aiHub.memory.whatControlsInSettings",
+  "aiHub.memory.whatDmExcluded",
+  "aiHub.memory.whatTitle",
+  "aiHub.overview.agentsDescription",
+  "aiHub.overview.callableEveryone",
+  "aiHub.overview.callableOnePerson",
+  "aiHub.overview.chipChecking",
+  "aiHub.overview.chipDesktopOnly",
+  "aiHub.overview.chipKindUnknown",
+  "aiHub.overview.chipNotConnected",
+  "aiHub.overview.chipReadFailed",
+  "aiHub.overview.countItems",
+  "aiHub.overview.countPeople",
+  "aiHub.overview.createAgent",
+  "aiHub.overview.externalAgents",
+  "aiHub.overview.externalApps",
+  "aiHub.overview.externalChipCount",
+  "aiHub.overview.externalChipStatus",
+  "aiHub.overview.externalDescription",
+  "aiHub.overview.externalIncoming",
+  "aiHub.overview.externalOutgoing",
+  "aiHub.overview.modelsDescription",
+  "aiHub.overview.nudgeAction",
+  "aiHub.overview.nudgeDetail",
+  "aiHub.overview.nudgeTitle",
+  "aiHub.overview.open",
+  "aiHub.overview.openSection",
+  "aiHub.overview.personalOnly",
+  "aiHub.overview.statusListLabel",
   "aiHub.tabs.agents",
   "aiHub.tabs.external",
+  "aiHub.tabs.memory",
   "aiHub.tabs.modelsAndKeys",
   "aiHub.tabs.myTools",
   "aiHub.tabs.navLabel",
@@ -632,8 +702,6 @@ export const messageKeys = [
   "blocked.issueCredential.serverUnreachable",
   "blocked.issueKey.offline",
   "blocked.issueKey.serverUnreachable",
-  "blocked.keepListIssueLater.offline",
-  "blocked.keepListIssueLater.serverUnreachable",
   "blocked.keepViewChangeLater.offline",
   "blocked.keepViewChangeLater.serverUnreachable",
   "blocked.keepViewIssueLater.offline",
@@ -1273,6 +1341,25 @@ export const messageKeys = [
   "common.floatingGallery.pillsLabel",
   "common.floatingGallery.summary",
   "common.floatingGallery.title",
+  "common.galleryAdmin.cardHeadAction",
+  "common.galleryAdmin.cardHeadCount",
+  "common.galleryAdmin.cardHeadLabel",
+  "common.galleryAdmin.cardHeadSampleTitle",
+  "common.galleryAdmin.heading",
+  "common.galleryAdmin.noticeBandLabel",
+  "common.galleryAdmin.noticeNeutralAction",
+  "common.galleryAdmin.noticeNeutralDetail",
+  "common.galleryAdmin.noticeNeutralMessage",
+  "common.galleryAdmin.noticeWarnAction",
+  "common.galleryAdmin.noticeWarnDetail",
+  "common.galleryAdmin.noticeWarnMessage",
+  "common.galleryAdmin.permissionLabel",
+  "common.galleryAdmin.statusChipLabel",
+  "common.galleryAdmin.toneAgent",
+  "common.galleryAdmin.toneDanger",
+  "common.galleryAdmin.toneNeutral",
+  "common.galleryAdmin.toneOk",
+  "common.galleryAdmin.toneWarn",
   "common.galleryTabs.attention",
   "common.galleryTabs.heading",
   "common.galleryTabs.hovered",
@@ -1288,7 +1375,25 @@ export const messageKeys = [
   "common.galleryTabs.tabPersonal",
   "common.galleryTabs.trailing",
   "common.invitation.received",
+  "common.listboxGallery.groupedLabel",
+  "common.listboxGallery.groupOne",
+  "common.listboxGallery.groupTwo",
+  "common.listboxGallery.heading",
+  "common.listboxGallery.inlineLabel",
+  "common.listboxGallery.inlineOptionOne",
+  "common.listboxGallery.inlineOptionTwo",
+  "common.listboxGallery.modelFour",
+  "common.listboxGallery.modelOne",
+  "common.listboxGallery.modelThree",
+  "common.listboxGallery.modelTwo",
+  "common.listboxGallery.note",
+  "common.listboxGallery.placeholder",
+  "common.listboxGallery.readOnlyLabel",
+  "common.listboxGallery.readOnlyMutedLabel",
+  "common.listboxGallery.readOnlyMutedText",
   "common.members.count",
+  "common.permission.operatorOnly",
+  "common.permission.workspaceAdminOnly",
   "common.state.checking",
   "common.state.connected",
   "common.state.creating",
@@ -2839,6 +2944,38 @@ export const messageKeys = [
   "onboarding.inviteStage.skipNote",
   "onboarding.inviteStage.title",
   "onboarding.inviteStage.trouble",
+  "onboarding.localAgent.actionConnect",
+  "onboarding.localAgent.actionInstallGuide",
+  "onboarding.localAgent.actionRecheck",
+  "onboarding.localAgent.aliasConfirm",
+  "onboarding.localAgent.aliasConnecting",
+  "onboarding.localAgent.aliasDialogDetail",
+  "onboarding.localAgent.aliasDialogTitle",
+  "onboarding.localAgent.back",
+  "onboarding.localAgent.browserDetail",
+  "onboarding.localAgent.browserTitle",
+  "onboarding.localAgent.close",
+  "onboarding.localAgent.commandStatus",
+  "onboarding.localAgent.continue",
+  "onboarding.localAgent.emptyHint",
+  "onboarding.localAgent.eyebrow",
+  "onboarding.localAgent.forbiddenDetail",
+  "onboarding.localAgent.forbiddenTitle",
+  "onboarding.localAgent.heroDetail",
+  "onboarding.localAgent.heroTitle",
+  "onboarding.localAgent.loginHelp",
+  "onboarding.localAgent.offlineNote",
+  "onboarding.localAgent.privacyNote",
+  "onboarding.localAgent.rowActionAria",
+  "onboarding.localAgent.serverBlockedDetail",
+  "onboarding.localAgent.serverBlockedTitle",
+  "onboarding.localAgent.skip",
+  "onboarding.localAgent.statusConnected",
+  "onboarding.localAgent.statusLoggedIn",
+  "onboarding.localAgent.statusNeedsLogin",
+  "onboarding.localAgent.statusNotFound",
+  "onboarding.localAgent.title",
+  "onboarding.localAgent.toolsHeading",
   "onboarding.phoneAiCard.close",
   "onboarding.phoneAiCard.expand",
   "onboarding.phoneAiCard.foot",
@@ -3505,7 +3642,9 @@ export const messageKeys = [
   "scheduled.action.sendNow",
   "scheduled.banner.action",
   "scheduled.banner.failed",
+  "scheduled.banner.failedNarrow",
   "scheduled.banner.pending",
+  "scheduled.banner.pendingNarrow",
   "scheduled.block.titleTwoLines",
   "scheduled.delete.body",
   "scheduled.delete.confirm",
@@ -3824,9 +3963,71 @@ export const messageKeys = [
   "settings.appearance.linkPreviewOffHint",
   "settings.appearance.linkPreviewRich",
   "settings.appearance.linkPreviewRichHint",
+  "settings.appearance.prominentActiveHint",
+  "settings.appearance.prominentActiveLabel",
+  "settings.appearance.threadLayoutFocus",
+  "settings.appearance.threadLayoutHint",
+  "settings.appearance.threadLayoutLabel",
+  "settings.appearance.threadLayoutSplit",
+  "settings.appearance.wallpaperAnimatedBadgeLabel",
+  "settings.appearance.wallpaperAnimatedTileLabel",
   "settings.appearance.wallpaperDescription",
+  "settings.appearance.wallpaperMediaGroup",
+  "settings.appearance.wallpaperMediaPrivacy",
+  "settings.appearance.wallpaperMediaPrivacyWithReplace",
+  "settings.appearance.wallpaperMotionCrashGuard",
+  "settings.appearance.wallpaperMotionDescription",
+  "settings.appearance.wallpaperMotionLabel",
+  "settings.appearance.wallpaperMotionLowPower",
+  "settings.appearance.wallpaperMotionReducedMotion",
+  "settings.appearance.wallpaperMotionTurnOff",
+  "settings.appearance.wallpaperPickAnotherMedia",
+  "settings.appearance.wallpaperPickMedia",
   "settings.appearance.wallpaperPreview",
   "settings.appearance.wallpaperPreviewHint",
+  "settings.appearance.wallpaperRejectDimensionsTooLarge",
+  "settings.appearance.wallpaperRejectDurationTooLong",
+  "settings.appearance.wallpaperRejectFileTooLarge",
+  "settings.appearance.wallpaperRejectFrameOutOfBounds",
+  "settings.appearance.wallpaperRejectMalformedContainer",
+  "settings.appearance.wallpaperRejectMetadataStripFailed",
+  "settings.appearance.wallpaperRejectTooManyChunks",
+  "settings.appearance.wallpaperRejectTooManyFrames",
+  "settings.appearance.wallpaperRejectTotalPixelsTooLarge",
+  "settings.appearance.wallpaperRejectUnsupported",
+  "settings.appearance.wallpaperUseAsStill",
+  "settings.bubble.adjustedNotice",
+  "settings.bubble.apply",
+  "settings.bubble.cornerLabel",
+  "settings.bubble.cornerRegular",
+  "settings.bubble.cornerRound",
+  "settings.bubble.cornerSquare",
+  "settings.bubble.followTheme",
+  "settings.bubble.hexPlaceholder",
+  "settings.bubble.mineCustomInputLabel",
+  "settings.bubble.mineCustomInputSelectedLabel",
+  "settings.bubble.mineCustomLabel",
+  "settings.bubble.mineCustomRowTitle",
+  "settings.bubble.mineHint",
+  "settings.bubble.mineLabel",
+  "settings.bubble.otherHint",
+  "settings.bubble.otherLabel",
+  "settings.bubble.otherStandingRejected",
+  "settings.bubble.previewLabel",
+  "settings.bubble.previewMine",
+  "settings.bubble.previewOther",
+  "settings.bubble.rejectInvalidHex",
+  "settings.bubble.rejectNearOther",
+  "settings.bubble.rejectUnreachable",
+  "settings.bubble.reset",
+  "settings.bubble.standingRejected",
+  "settings.bubble.swatchLabel",
+  "settings.bubble.title",
+  "settings.bubble.tokenAgent",
+  "settings.bubble.tokenDanger",
+  "settings.bubble.tokenOk",
+  "settings.bubble.tokenSignal",
+  "settings.bubble.tokenWarn",
   "settings.connection.noServer",
   "settings.connectionLog.cappedToday",
   "settings.connectionLog.clear",
@@ -5233,8 +5434,106 @@ export const argumentSpecs = {
   "activity.header.description": {},
   "activity.header.title": {},
   "aiHub.cohosted.promptLaterNote": {},
+  "aiHub.hero.agentBrainPair": {
+    "brain": "string",
+    "name": "string"
+  },
+  "aiHub.hero.answeringTitle": {},
+  "aiHub.hero.brainExternal": {},
+  "aiHub.hero.brainPersonalKey": {},
+  "aiHub.hero.brainSubscription": {},
+  "aiHub.hero.brainTeamKey": {},
+  "aiHub.hero.cohostedSubtitle": {},
+  "aiHub.hero.modelHelp": {},
+  "aiHub.hero.modelSelectLabel": {},
+  "aiHub.hero.noAgents": {},
+  "aiHub.hero.openDm": {},
+  "aiHub.hero.operatorDecides": {},
+  "aiHub.hero.otherAgents": {},
+  "aiHub.hero.viewAgent": {},
+  "aiHub.memory.actionOpenSettings": {},
+  "aiHub.memory.actionViewMemory": {},
+  "aiHub.memory.bannerPickAi": {},
+  "aiHub.memory.bannerSummaryUnset": {},
+  "aiHub.memory.cardMeaning": {},
+  "aiHub.memory.cardOpen": {},
+  "aiHub.memory.chipChecking": {},
+  "aiHub.memory.chipOff": {},
+  "aiHub.memory.chipOn": {},
+  "aiHub.memory.chipPaused": {},
+  "aiHub.memory.chipReadFailed": {},
+  "aiHub.memory.chipSummaryPaused": {},
+  "aiHub.memory.errorForbidden": {},
+  "aiHub.memory.errorLoadFailed": {},
+  "aiHub.memory.errorRetry": {},
+  "aiHub.memory.offlineCached": {},
+  "aiHub.memory.statusChipsLabel": {},
+  "aiHub.memory.subtitle": {},
+  "aiHub.memory.summaryAiConfigured": {},
+  "aiHub.memory.summaryAiConfiguredMember": {},
+  "aiHub.memory.summaryAiLabel": {},
+  "aiHub.memory.summaryAiProviderAndModel": {
+    "model": "string",
+    "provider": "string"
+  },
+  "aiHub.memory.summaryAiProviderDefaultModel": {
+    "provider": "string"
+  },
+  "aiHub.memory.summaryAiUnset": {},
+  "aiHub.memory.whatChannelSummaries": {},
+  "aiHub.memory.whatConfirmedItems": {},
+  "aiHub.memory.whatControlsInSettings": {},
+  "aiHub.memory.whatDmExcluded": {},
+  "aiHub.memory.whatTitle": {},
+  "aiHub.overview.agentsDescription": {},
+  "aiHub.overview.callableEveryone": {
+    "count": "number"
+  },
+  "aiHub.overview.callableOnePerson": {
+    "count": "number"
+  },
+  "aiHub.overview.chipChecking": {},
+  "aiHub.overview.chipDesktopOnly": {},
+  "aiHub.overview.chipKindUnknown": {
+    "count": "number"
+  },
+  "aiHub.overview.chipNotConnected": {},
+  "aiHub.overview.chipReadFailed": {},
+  "aiHub.overview.countItems": {
+    "count": "number"
+  },
+  "aiHub.overview.countPeople": {
+    "count": "number"
+  },
+  "aiHub.overview.createAgent": {},
+  "aiHub.overview.externalAgents": {},
+  "aiHub.overview.externalApps": {},
+  "aiHub.overview.externalChipCount": {
+    "count": "number",
+    "name": "string"
+  },
+  "aiHub.overview.externalChipStatus": {
+    "name": "string",
+    "status": "string"
+  },
+  "aiHub.overview.externalDescription": {},
+  "aiHub.overview.externalIncoming": {},
+  "aiHub.overview.externalOutgoing": {},
+  "aiHub.overview.modelsDescription": {},
+  "aiHub.overview.nudgeAction": {},
+  "aiHub.overview.nudgeDetail": {},
+  "aiHub.overview.nudgeTitle": {},
+  "aiHub.overview.open": {},
+  "aiHub.overview.openSection": {
+    "title": "string"
+  },
+  "aiHub.overview.personalOnly": {},
+  "aiHub.overview.statusListLabel": {
+    "title": "string"
+  },
   "aiHub.tabs.agents": {},
   "aiHub.tabs.external": {},
+  "aiHub.tabs.memory": {},
   "aiHub.tabs.modelsAndKeys": {},
   "aiHub.tabs.myTools": {},
   "aiHub.tabs.navLabel": {},
@@ -6070,8 +6369,6 @@ export const argumentSpecs = {
   "blocked.issueCredential.serverUnreachable": {},
   "blocked.issueKey.offline": {},
   "blocked.issueKey.serverUnreachable": {},
-  "blocked.keepListIssueLater.offline": {},
-  "blocked.keepListIssueLater.serverUnreachable": {},
   "blocked.keepViewChangeLater.offline": {},
   "blocked.keepViewChangeLater.serverUnreachable": {},
   "blocked.keepViewIssueLater.offline": {},
@@ -6990,6 +7287,25 @@ export const argumentSpecs = {
   "common.floatingGallery.pillsLabel": {},
   "common.floatingGallery.summary": {},
   "common.floatingGallery.title": {},
+  "common.galleryAdmin.cardHeadAction": {},
+  "common.galleryAdmin.cardHeadCount": {},
+  "common.galleryAdmin.cardHeadLabel": {},
+  "common.galleryAdmin.cardHeadSampleTitle": {},
+  "common.galleryAdmin.heading": {},
+  "common.galleryAdmin.noticeBandLabel": {},
+  "common.galleryAdmin.noticeNeutralAction": {},
+  "common.galleryAdmin.noticeNeutralDetail": {},
+  "common.galleryAdmin.noticeNeutralMessage": {},
+  "common.galleryAdmin.noticeWarnAction": {},
+  "common.galleryAdmin.noticeWarnDetail": {},
+  "common.galleryAdmin.noticeWarnMessage": {},
+  "common.galleryAdmin.permissionLabel": {},
+  "common.galleryAdmin.statusChipLabel": {},
+  "common.galleryAdmin.toneAgent": {},
+  "common.galleryAdmin.toneDanger": {},
+  "common.galleryAdmin.toneNeutral": {},
+  "common.galleryAdmin.toneOk": {},
+  "common.galleryAdmin.toneWarn": {},
   "common.galleryTabs.attention": {},
   "common.galleryTabs.heading": {},
   "common.galleryTabs.hovered": {},
@@ -7007,9 +7323,27 @@ export const argumentSpecs = {
   "common.invitation.received": {
     "actorName": "string"
   },
+  "common.listboxGallery.groupedLabel": {},
+  "common.listboxGallery.groupOne": {},
+  "common.listboxGallery.groupTwo": {},
+  "common.listboxGallery.heading": {},
+  "common.listboxGallery.inlineLabel": {},
+  "common.listboxGallery.inlineOptionOne": {},
+  "common.listboxGallery.inlineOptionTwo": {},
+  "common.listboxGallery.modelFour": {},
+  "common.listboxGallery.modelOne": {},
+  "common.listboxGallery.modelThree": {},
+  "common.listboxGallery.modelTwo": {},
+  "common.listboxGallery.note": {},
+  "common.listboxGallery.placeholder": {},
+  "common.listboxGallery.readOnlyLabel": {},
+  "common.listboxGallery.readOnlyMutedLabel": {},
+  "common.listboxGallery.readOnlyMutedText": {},
   "common.members.count": {
     "count": "number"
   },
+  "common.permission.operatorOnly": {},
+  "common.permission.workspaceAdminOnly": {},
   "common.state.checking": {},
   "common.state.connected": {},
   "common.state.creating": {},
@@ -9066,6 +9400,45 @@ export const argumentSpecs = {
   "onboarding.inviteStage.skipNote": {},
   "onboarding.inviteStage.title": {},
   "onboarding.inviteStage.trouble": {},
+  "onboarding.localAgent.actionConnect": {},
+  "onboarding.localAgent.actionInstallGuide": {},
+  "onboarding.localAgent.actionRecheck": {},
+  "onboarding.localAgent.aliasConfirm": {},
+  "onboarding.localAgent.aliasConnecting": {},
+  "onboarding.localAgent.aliasDialogDetail": {},
+  "onboarding.localAgent.aliasDialogTitle": {
+    "cli": "string"
+  },
+  "onboarding.localAgent.back": {},
+  "onboarding.localAgent.browserDetail": {},
+  "onboarding.localAgent.browserTitle": {},
+  "onboarding.localAgent.close": {},
+  "onboarding.localAgent.commandStatus": {},
+  "onboarding.localAgent.continue": {},
+  "onboarding.localAgent.emptyHint": {},
+  "onboarding.localAgent.eyebrow": {},
+  "onboarding.localAgent.forbiddenDetail": {},
+  "onboarding.localAgent.forbiddenTitle": {},
+  "onboarding.localAgent.heroDetail": {},
+  "onboarding.localAgent.heroTitle": {},
+  "onboarding.localAgent.loginHelp": {},
+  "onboarding.localAgent.offlineNote": {},
+  "onboarding.localAgent.privacyNote": {},
+  "onboarding.localAgent.rowActionAria": {
+    "action": "string",
+    "tool": "string"
+  },
+  "onboarding.localAgent.serverBlockedDetail": {},
+  "onboarding.localAgent.serverBlockedTitle": {},
+  "onboarding.localAgent.skip": {},
+  "onboarding.localAgent.statusConnected": {
+    "handle": "string"
+  },
+  "onboarding.localAgent.statusLoggedIn": {},
+  "onboarding.localAgent.statusNeedsLogin": {},
+  "onboarding.localAgent.statusNotFound": {},
+  "onboarding.localAgent.title": {},
+  "onboarding.localAgent.toolsHeading": {},
   "onboarding.phoneAiCard.close": {},
   "onboarding.phoneAiCard.expand": {},
   "onboarding.phoneAiCard.foot": {},
@@ -9909,9 +10282,15 @@ export const argumentSpecs = {
   "scheduled.banner.failed": {
     "count": "number"
   },
+  "scheduled.banner.failedNarrow": {
+    "count": "number"
+  },
   "scheduled.banner.pending": {
     "count": "number",
     "place": "string"
+  },
+  "scheduled.banner.pendingNarrow": {
+    "count": "number"
   },
   "scheduled.block.titleTwoLines": {
     "next": "string",
@@ -10440,9 +10819,81 @@ export const argumentSpecs = {
   "settings.appearance.linkPreviewOffHint": {},
   "settings.appearance.linkPreviewRich": {},
   "settings.appearance.linkPreviewRichHint": {},
+  "settings.appearance.prominentActiveHint": {},
+  "settings.appearance.prominentActiveLabel": {},
+  "settings.appearance.threadLayoutFocus": {},
+  "settings.appearance.threadLayoutHint": {},
+  "settings.appearance.threadLayoutLabel": {},
+  "settings.appearance.threadLayoutSplit": {},
+  "settings.appearance.wallpaperAnimatedBadgeLabel": {},
+  "settings.appearance.wallpaperAnimatedTileLabel": {},
   "settings.appearance.wallpaperDescription": {},
+  "settings.appearance.wallpaperMediaGroup": {},
+  "settings.appearance.wallpaperMediaPrivacy": {},
+  "settings.appearance.wallpaperMediaPrivacyWithReplace": {},
+  "settings.appearance.wallpaperMotionCrashGuard": {},
+  "settings.appearance.wallpaperMotionDescription": {},
+  "settings.appearance.wallpaperMotionLabel": {},
+  "settings.appearance.wallpaperMotionLowPower": {},
+  "settings.appearance.wallpaperMotionReducedMotion": {},
+  "settings.appearance.wallpaperMotionTurnOff": {},
+  "settings.appearance.wallpaperPickAnotherMedia": {},
+  "settings.appearance.wallpaperPickMedia": {},
   "settings.appearance.wallpaperPreview": {},
   "settings.appearance.wallpaperPreviewHint": {},
+  "settings.appearance.wallpaperRejectDimensionsTooLarge": {},
+  "settings.appearance.wallpaperRejectDurationTooLong": {},
+  "settings.appearance.wallpaperRejectFileTooLarge": {},
+  "settings.appearance.wallpaperRejectFrameOutOfBounds": {},
+  "settings.appearance.wallpaperRejectMalformedContainer": {},
+  "settings.appearance.wallpaperRejectMetadataStripFailed": {},
+  "settings.appearance.wallpaperRejectTooManyChunks": {},
+  "settings.appearance.wallpaperRejectTooManyFrames": {},
+  "settings.appearance.wallpaperRejectTotalPixelsTooLarge": {},
+  "settings.appearance.wallpaperRejectUnsupported": {},
+  "settings.appearance.wallpaperUseAsStill": {},
+  "settings.bubble.adjustedNotice": {
+    "input": "string",
+    "used": "string"
+  },
+  "settings.bubble.apply": {},
+  "settings.bubble.cornerLabel": {},
+  "settings.bubble.cornerRegular": {},
+  "settings.bubble.cornerRound": {},
+  "settings.bubble.cornerSquare": {},
+  "settings.bubble.followTheme": {},
+  "settings.bubble.hexPlaceholder": {},
+  "settings.bubble.mineCustomInputLabel": {},
+  "settings.bubble.mineCustomInputSelectedLabel": {},
+  "settings.bubble.mineCustomLabel": {},
+  "settings.bubble.mineCustomRowTitle": {},
+  "settings.bubble.mineHint": {},
+  "settings.bubble.mineLabel": {},
+  "settings.bubble.otherHint": {},
+  "settings.bubble.otherLabel": {},
+  "settings.bubble.otherStandingRejected": {
+    "reason": "string"
+  },
+  "settings.bubble.previewLabel": {},
+  "settings.bubble.previewMine": {},
+  "settings.bubble.previewOther": {},
+  "settings.bubble.rejectInvalidHex": {},
+  "settings.bubble.rejectNearOther": {},
+  "settings.bubble.rejectUnreachable": {},
+  "settings.bubble.reset": {},
+  "settings.bubble.standingRejected": {
+    "reason": "string"
+  },
+  "settings.bubble.swatchLabel": {
+    "group": "string",
+    "name": "string"
+  },
+  "settings.bubble.title": {},
+  "settings.bubble.tokenAgent": {},
+  "settings.bubble.tokenDanger": {},
+  "settings.bubble.tokenOk": {},
+  "settings.bubble.tokenSignal": {},
+  "settings.bubble.tokenWarn": {},
   "settings.connection.noServer": {},
   "settings.connectionLog.cappedToday": {},
   "settings.connectionLog.clear": {},
@@ -12507,8 +12958,78 @@ export interface MessageArgs {
   "activity.header.description": Record<string, never>;
   "activity.header.title": Record<string, never>;
   "aiHub.cohosted.promptLaterNote": Record<string, never>;
+  "aiHub.hero.agentBrainPair": { brain: string; name: string };
+  "aiHub.hero.answeringTitle": Record<string, never>;
+  "aiHub.hero.brainExternal": Record<string, never>;
+  "aiHub.hero.brainPersonalKey": Record<string, never>;
+  "aiHub.hero.brainSubscription": Record<string, never>;
+  "aiHub.hero.brainTeamKey": Record<string, never>;
+  "aiHub.hero.cohostedSubtitle": Record<string, never>;
+  "aiHub.hero.modelHelp": Record<string, never>;
+  "aiHub.hero.modelSelectLabel": Record<string, never>;
+  "aiHub.hero.noAgents": Record<string, never>;
+  "aiHub.hero.openDm": Record<string, never>;
+  "aiHub.hero.operatorDecides": Record<string, never>;
+  "aiHub.hero.otherAgents": Record<string, never>;
+  "aiHub.hero.viewAgent": Record<string, never>;
+  "aiHub.memory.actionOpenSettings": Record<string, never>;
+  "aiHub.memory.actionViewMemory": Record<string, never>;
+  "aiHub.memory.bannerPickAi": Record<string, never>;
+  "aiHub.memory.bannerSummaryUnset": Record<string, never>;
+  "aiHub.memory.cardMeaning": Record<string, never>;
+  "aiHub.memory.cardOpen": Record<string, never>;
+  "aiHub.memory.chipChecking": Record<string, never>;
+  "aiHub.memory.chipOff": Record<string, never>;
+  "aiHub.memory.chipOn": Record<string, never>;
+  "aiHub.memory.chipPaused": Record<string, never>;
+  "aiHub.memory.chipReadFailed": Record<string, never>;
+  "aiHub.memory.chipSummaryPaused": Record<string, never>;
+  "aiHub.memory.errorForbidden": Record<string, never>;
+  "aiHub.memory.errorLoadFailed": Record<string, never>;
+  "aiHub.memory.errorRetry": Record<string, never>;
+  "aiHub.memory.offlineCached": Record<string, never>;
+  "aiHub.memory.statusChipsLabel": Record<string, never>;
+  "aiHub.memory.subtitle": Record<string, never>;
+  "aiHub.memory.summaryAiConfigured": Record<string, never>;
+  "aiHub.memory.summaryAiConfiguredMember": Record<string, never>;
+  "aiHub.memory.summaryAiLabel": Record<string, never>;
+  "aiHub.memory.summaryAiProviderAndModel": { model: string; provider: string };
+  "aiHub.memory.summaryAiProviderDefaultModel": { provider: string };
+  "aiHub.memory.summaryAiUnset": Record<string, never>;
+  "aiHub.memory.whatChannelSummaries": Record<string, never>;
+  "aiHub.memory.whatConfirmedItems": Record<string, never>;
+  "aiHub.memory.whatControlsInSettings": Record<string, never>;
+  "aiHub.memory.whatDmExcluded": Record<string, never>;
+  "aiHub.memory.whatTitle": Record<string, never>;
+  "aiHub.overview.agentsDescription": Record<string, never>;
+  "aiHub.overview.callableEveryone": { count: number };
+  "aiHub.overview.callableOnePerson": { count: number };
+  "aiHub.overview.chipChecking": Record<string, never>;
+  "aiHub.overview.chipDesktopOnly": Record<string, never>;
+  "aiHub.overview.chipKindUnknown": { count: number };
+  "aiHub.overview.chipNotConnected": Record<string, never>;
+  "aiHub.overview.chipReadFailed": Record<string, never>;
+  "aiHub.overview.countItems": { count: number };
+  "aiHub.overview.countPeople": { count: number };
+  "aiHub.overview.createAgent": Record<string, never>;
+  "aiHub.overview.externalAgents": Record<string, never>;
+  "aiHub.overview.externalApps": Record<string, never>;
+  "aiHub.overview.externalChipCount": { count: number; name: string };
+  "aiHub.overview.externalChipStatus": { name: string; status: string };
+  "aiHub.overview.externalDescription": Record<string, never>;
+  "aiHub.overview.externalIncoming": Record<string, never>;
+  "aiHub.overview.externalOutgoing": Record<string, never>;
+  "aiHub.overview.modelsDescription": Record<string, never>;
+  "aiHub.overview.nudgeAction": Record<string, never>;
+  "aiHub.overview.nudgeDetail": Record<string, never>;
+  "aiHub.overview.nudgeTitle": Record<string, never>;
+  "aiHub.overview.open": Record<string, never>;
+  "aiHub.overview.openSection": { title: string };
+  "aiHub.overview.personalOnly": Record<string, never>;
+  "aiHub.overview.statusListLabel": { title: string };
   "aiHub.tabs.agents": Record<string, never>;
   "aiHub.tabs.external": Record<string, never>;
+  "aiHub.tabs.memory": Record<string, never>;
   "aiHub.tabs.modelsAndKeys": Record<string, never>;
   "aiHub.tabs.myTools": Record<string, never>;
   "aiHub.tabs.navLabel": Record<string, never>;
@@ -13127,8 +13648,6 @@ export interface MessageArgs {
   "blocked.issueCredential.serverUnreachable": Record<string, never>;
   "blocked.issueKey.offline": Record<string, never>;
   "blocked.issueKey.serverUnreachable": Record<string, never>;
-  "blocked.keepListIssueLater.offline": Record<string, never>;
-  "blocked.keepListIssueLater.serverUnreachable": Record<string, never>;
   "blocked.keepViewChangeLater.offline": Record<string, never>;
   "blocked.keepViewChangeLater.serverUnreachable": Record<string, never>;
   "blocked.keepViewIssueLater.offline": Record<string, never>;
@@ -13768,6 +14287,25 @@ export interface MessageArgs {
   "common.floatingGallery.pillsLabel": Record<string, never>;
   "common.floatingGallery.summary": Record<string, never>;
   "common.floatingGallery.title": Record<string, never>;
+  "common.galleryAdmin.cardHeadAction": Record<string, never>;
+  "common.galleryAdmin.cardHeadCount": Record<string, never>;
+  "common.galleryAdmin.cardHeadLabel": Record<string, never>;
+  "common.galleryAdmin.cardHeadSampleTitle": Record<string, never>;
+  "common.galleryAdmin.heading": Record<string, never>;
+  "common.galleryAdmin.noticeBandLabel": Record<string, never>;
+  "common.galleryAdmin.noticeNeutralAction": Record<string, never>;
+  "common.galleryAdmin.noticeNeutralDetail": Record<string, never>;
+  "common.galleryAdmin.noticeNeutralMessage": Record<string, never>;
+  "common.galleryAdmin.noticeWarnAction": Record<string, never>;
+  "common.galleryAdmin.noticeWarnDetail": Record<string, never>;
+  "common.galleryAdmin.noticeWarnMessage": Record<string, never>;
+  "common.galleryAdmin.permissionLabel": Record<string, never>;
+  "common.galleryAdmin.statusChipLabel": Record<string, never>;
+  "common.galleryAdmin.toneAgent": Record<string, never>;
+  "common.galleryAdmin.toneDanger": Record<string, never>;
+  "common.galleryAdmin.toneNeutral": Record<string, never>;
+  "common.galleryAdmin.toneOk": Record<string, never>;
+  "common.galleryAdmin.toneWarn": Record<string, never>;
   "common.galleryTabs.attention": Record<string, never>;
   "common.galleryTabs.heading": Record<string, never>;
   "common.galleryTabs.hovered": Record<string, never>;
@@ -13783,7 +14321,25 @@ export interface MessageArgs {
   "common.galleryTabs.tabPersonal": Record<string, never>;
   "common.galleryTabs.trailing": Record<string, never>;
   "common.invitation.received": { actorName: string };
+  "common.listboxGallery.groupedLabel": Record<string, never>;
+  "common.listboxGallery.groupOne": Record<string, never>;
+  "common.listboxGallery.groupTwo": Record<string, never>;
+  "common.listboxGallery.heading": Record<string, never>;
+  "common.listboxGallery.inlineLabel": Record<string, never>;
+  "common.listboxGallery.inlineOptionOne": Record<string, never>;
+  "common.listboxGallery.inlineOptionTwo": Record<string, never>;
+  "common.listboxGallery.modelFour": Record<string, never>;
+  "common.listboxGallery.modelOne": Record<string, never>;
+  "common.listboxGallery.modelThree": Record<string, never>;
+  "common.listboxGallery.modelTwo": Record<string, never>;
+  "common.listboxGallery.note": Record<string, never>;
+  "common.listboxGallery.placeholder": Record<string, never>;
+  "common.listboxGallery.readOnlyLabel": Record<string, never>;
+  "common.listboxGallery.readOnlyMutedLabel": Record<string, never>;
+  "common.listboxGallery.readOnlyMutedText": Record<string, never>;
   "common.members.count": { count: number };
+  "common.permission.operatorOnly": Record<string, never>;
+  "common.permission.workspaceAdminOnly": Record<string, never>;
   "common.state.checking": Record<string, never>;
   "common.state.connected": Record<string, never>;
   "common.state.creating": Record<string, never>;
@@ -15334,6 +15890,38 @@ export interface MessageArgs {
   "onboarding.inviteStage.skipNote": Record<string, never>;
   "onboarding.inviteStage.title": Record<string, never>;
   "onboarding.inviteStage.trouble": Record<string, never>;
+  "onboarding.localAgent.actionConnect": Record<string, never>;
+  "onboarding.localAgent.actionInstallGuide": Record<string, never>;
+  "onboarding.localAgent.actionRecheck": Record<string, never>;
+  "onboarding.localAgent.aliasConfirm": Record<string, never>;
+  "onboarding.localAgent.aliasConnecting": Record<string, never>;
+  "onboarding.localAgent.aliasDialogDetail": Record<string, never>;
+  "onboarding.localAgent.aliasDialogTitle": { cli: string };
+  "onboarding.localAgent.back": Record<string, never>;
+  "onboarding.localAgent.browserDetail": Record<string, never>;
+  "onboarding.localAgent.browserTitle": Record<string, never>;
+  "onboarding.localAgent.close": Record<string, never>;
+  "onboarding.localAgent.commandStatus": Record<string, never>;
+  "onboarding.localAgent.continue": Record<string, never>;
+  "onboarding.localAgent.emptyHint": Record<string, never>;
+  "onboarding.localAgent.eyebrow": Record<string, never>;
+  "onboarding.localAgent.forbiddenDetail": Record<string, never>;
+  "onboarding.localAgent.forbiddenTitle": Record<string, never>;
+  "onboarding.localAgent.heroDetail": Record<string, never>;
+  "onboarding.localAgent.heroTitle": Record<string, never>;
+  "onboarding.localAgent.loginHelp": Record<string, never>;
+  "onboarding.localAgent.offlineNote": Record<string, never>;
+  "onboarding.localAgent.privacyNote": Record<string, never>;
+  "onboarding.localAgent.rowActionAria": { action: string; tool: string };
+  "onboarding.localAgent.serverBlockedDetail": Record<string, never>;
+  "onboarding.localAgent.serverBlockedTitle": Record<string, never>;
+  "onboarding.localAgent.skip": Record<string, never>;
+  "onboarding.localAgent.statusConnected": { handle: string };
+  "onboarding.localAgent.statusLoggedIn": Record<string, never>;
+  "onboarding.localAgent.statusNeedsLogin": Record<string, never>;
+  "onboarding.localAgent.statusNotFound": Record<string, never>;
+  "onboarding.localAgent.title": Record<string, never>;
+  "onboarding.localAgent.toolsHeading": Record<string, never>;
   "onboarding.phoneAiCard.close": Record<string, never>;
   "onboarding.phoneAiCard.expand": Record<string, never>;
   "onboarding.phoneAiCard.foot": Record<string, never>;
@@ -16000,7 +16588,9 @@ export interface MessageArgs {
   "scheduled.action.sendNow": Record<string, never>;
   "scheduled.banner.action": Record<string, never>;
   "scheduled.banner.failed": { count: number };
+  "scheduled.banner.failedNarrow": { count: number };
   "scheduled.banner.pending": { count: number; place: string };
+  "scheduled.banner.pendingNarrow": { count: number };
   "scheduled.block.titleTwoLines": { next: string; reason: string };
   "scheduled.delete.body": Record<string, never>;
   "scheduled.delete.confirm": Record<string, never>;
@@ -16319,9 +16909,71 @@ export interface MessageArgs {
   "settings.appearance.linkPreviewOffHint": Record<string, never>;
   "settings.appearance.linkPreviewRich": Record<string, never>;
   "settings.appearance.linkPreviewRichHint": Record<string, never>;
+  "settings.appearance.prominentActiveHint": Record<string, never>;
+  "settings.appearance.prominentActiveLabel": Record<string, never>;
+  "settings.appearance.threadLayoutFocus": Record<string, never>;
+  "settings.appearance.threadLayoutHint": Record<string, never>;
+  "settings.appearance.threadLayoutLabel": Record<string, never>;
+  "settings.appearance.threadLayoutSplit": Record<string, never>;
+  "settings.appearance.wallpaperAnimatedBadgeLabel": Record<string, never>;
+  "settings.appearance.wallpaperAnimatedTileLabel": Record<string, never>;
   "settings.appearance.wallpaperDescription": Record<string, never>;
+  "settings.appearance.wallpaperMediaGroup": Record<string, never>;
+  "settings.appearance.wallpaperMediaPrivacy": Record<string, never>;
+  "settings.appearance.wallpaperMediaPrivacyWithReplace": Record<string, never>;
+  "settings.appearance.wallpaperMotionCrashGuard": Record<string, never>;
+  "settings.appearance.wallpaperMotionDescription": Record<string, never>;
+  "settings.appearance.wallpaperMotionLabel": Record<string, never>;
+  "settings.appearance.wallpaperMotionLowPower": Record<string, never>;
+  "settings.appearance.wallpaperMotionReducedMotion": Record<string, never>;
+  "settings.appearance.wallpaperMotionTurnOff": Record<string, never>;
+  "settings.appearance.wallpaperPickAnotherMedia": Record<string, never>;
+  "settings.appearance.wallpaperPickMedia": Record<string, never>;
   "settings.appearance.wallpaperPreview": Record<string, never>;
   "settings.appearance.wallpaperPreviewHint": Record<string, never>;
+  "settings.appearance.wallpaperRejectDimensionsTooLarge": Record<string, never>;
+  "settings.appearance.wallpaperRejectDurationTooLong": Record<string, never>;
+  "settings.appearance.wallpaperRejectFileTooLarge": Record<string, never>;
+  "settings.appearance.wallpaperRejectFrameOutOfBounds": Record<string, never>;
+  "settings.appearance.wallpaperRejectMalformedContainer": Record<string, never>;
+  "settings.appearance.wallpaperRejectMetadataStripFailed": Record<string, never>;
+  "settings.appearance.wallpaperRejectTooManyChunks": Record<string, never>;
+  "settings.appearance.wallpaperRejectTooManyFrames": Record<string, never>;
+  "settings.appearance.wallpaperRejectTotalPixelsTooLarge": Record<string, never>;
+  "settings.appearance.wallpaperRejectUnsupported": Record<string, never>;
+  "settings.appearance.wallpaperUseAsStill": Record<string, never>;
+  "settings.bubble.adjustedNotice": { input: string; used: string };
+  "settings.bubble.apply": Record<string, never>;
+  "settings.bubble.cornerLabel": Record<string, never>;
+  "settings.bubble.cornerRegular": Record<string, never>;
+  "settings.bubble.cornerRound": Record<string, never>;
+  "settings.bubble.cornerSquare": Record<string, never>;
+  "settings.bubble.followTheme": Record<string, never>;
+  "settings.bubble.hexPlaceholder": Record<string, never>;
+  "settings.bubble.mineCustomInputLabel": Record<string, never>;
+  "settings.bubble.mineCustomInputSelectedLabel": Record<string, never>;
+  "settings.bubble.mineCustomLabel": Record<string, never>;
+  "settings.bubble.mineCustomRowTitle": Record<string, never>;
+  "settings.bubble.mineHint": Record<string, never>;
+  "settings.bubble.mineLabel": Record<string, never>;
+  "settings.bubble.otherHint": Record<string, never>;
+  "settings.bubble.otherLabel": Record<string, never>;
+  "settings.bubble.otherStandingRejected": { reason: string };
+  "settings.bubble.previewLabel": Record<string, never>;
+  "settings.bubble.previewMine": Record<string, never>;
+  "settings.bubble.previewOther": Record<string, never>;
+  "settings.bubble.rejectInvalidHex": Record<string, never>;
+  "settings.bubble.rejectNearOther": Record<string, never>;
+  "settings.bubble.rejectUnreachable": Record<string, never>;
+  "settings.bubble.reset": Record<string, never>;
+  "settings.bubble.standingRejected": { reason: string };
+  "settings.bubble.swatchLabel": { group: string; name: string };
+  "settings.bubble.title": Record<string, never>;
+  "settings.bubble.tokenAgent": Record<string, never>;
+  "settings.bubble.tokenDanger": Record<string, never>;
+  "settings.bubble.tokenOk": Record<string, never>;
+  "settings.bubble.tokenSignal": Record<string, never>;
+  "settings.bubble.tokenWarn": Record<string, never>;
   "settings.connection.noServer": Record<string, never>;
   "settings.connectionLog.cappedToday": Record<string, never>;
   "settings.connectionLog.clear": Record<string, never>;

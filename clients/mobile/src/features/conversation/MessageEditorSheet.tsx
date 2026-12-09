@@ -15,7 +15,7 @@ import { useFormatMessage } from '../../i18n/useFormatMessage';
 // ## `value` 는 동기다 — 이 파일에도 예외가 없다
 //
 // `Composer` 의 헤더가 적어 둔 실측이 여기에도 그대로 적용된다(스파이크 #837
-// gate 1, 성재의 iPhone 17). 값을 한 틱 늦게 쓰면 iOS 의 조합 세션이 끊겨
+// gate 1, owner의 iPhone 17). 값을 한 틱 늦게 쓰면 iOS 의 조합 세션이 끊겨
 // `안녕하세요` 가 `ㅇㅏㄴㄴㅕㅇㅎㅏㅅㅔㅇㅛ` 로 적힌다. 그래서 `onChangeText`
 // 는 `setText` 하나만 하고, 그 사이에 큐도 디바운스도 네트워크도 없다.
 //

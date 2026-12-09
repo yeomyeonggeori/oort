@@ -723,7 +723,7 @@ describe("DM 호버 X (#3963)", () => {
   });
 });
 
-describe("DM 닫기는 안 읽음이 없을 때만 (#3963, 소유자 결정 2026-10-17 「안 읽음 있으면 X 숨김」)", () => {
+describe("DM 닫기는 안 읽음이 없을 때만 — 안 읽음이 있으면 X를 숨긴다 (#3963)", () => {
   const menuOpen = () => document.querySelector('[data-testid="channel-row-menu"]') !== null;
   const menuCloseItem = () => document.querySelector('[data-testid="channel-row-close-dm"]');
   const rightClickRow = (host: HTMLElement, channelId: string) =>
@@ -1359,7 +1359,7 @@ describe("DM 행의 상태 점 (#3964)", () => {
 
 // =============================================================================
 // 나간 멤버와의 대화는 안 읽음이 없으면 기본으로 접힌다 (#4252)
-// 성재(2026-10-20·22): 「나간 멤버랑 Claude Code X로 계속 제거하는데 왜 계속 뜨냐」.
+// 나간 멤버나 끈 에이전트와의 DM을 닫아도 목록에 반복 재노출되는 현상을 막는다.
 // 규칙은 코어 `dmHiddenAsGone` 이 갖고(시험: `goneDm.test.ts`), 여기서는 사이드바가 그것을 제대로 배선했는지 잰다.
 // =============================================================================
 

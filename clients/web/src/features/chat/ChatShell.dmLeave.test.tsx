@@ -15,6 +15,11 @@ import type { Channel, RosterMember } from "@momo/core/lib/api";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { ChatShell } from "./ChatShell";
+import {
+  readHeaderRoomKindHint,
+  writeHeaderHuddleHint,
+  writeHeaderRoomKindHint,
+} from "./headerReserveStore";
 import { endDmLeaveRequest, openTimelineFor, resetDmLeaveStoreForTest, useDmLeaveStore } from "@/features/sidebar/dmLeaveStore";
 import { resetDmLeaveFoldForTest } from "@momo/core/features/channels/dmLeave";
 
@@ -294,11 +299,21 @@ async function mount(path = `/c/${DM_ID}`): Promise<HTMLElement> {
   return host;
 }
 
+function unmount(): void {
+  if (mountedRoot) {
+    act(() => mountedRoot?.unmount());
+    mountedRoot = null;
+  }
+  mountedHost?.remove();
+  mountedHost = null;
+}
+
 beforeAll(() => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
 });
 
 beforeEach(() => {
+  localStorage.clear();
   goneVerdicts.byId.clear();
   readProjection.byChannel = new Map();
   rosterFailure.failed = false;
@@ -330,12 +345,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  if (mountedRoot) {
-    act(() => mountedRoot?.unmount());
-    mountedRoot = null;
-  }
-  mountedHost?.remove();
-  mountedHost = null;
+  unmount();
   vi.unstubAllGlobals();
 });
 
@@ -469,5 +479,130 @@ describe("ChatShell · 1:1 머리 ⋮ 의 「대화 나가기」 (#5825)", () =>
     expect(floorOf!(DM_HUMAN.toUpperCase())).toBe(11);
     expect(floorOf!(DM_AGENT)).toBeNull();
     expect(floorOf!(OTHER)).toBeNull();
+  });
+
+  it("`/` 첫 진입에서 채널 목록이 오는 동안(channelId=null, isLoading=true) 머리 오른쪽 단추 자리를 미리 잡고, 목록이 오면 실제 단추로 바뀐다 (#5913)", async () => {
+    const publicChannel: Channel = {
+      id: OTHER,
+      workspaceId: WS,
+      kind: "public",
+      name: "general",
+      muted: false,
+    };
+    channelsState.isLoading = true;
+    channelsState.groups = { channels: [], dms: [] };
+    await mount("/");
+    const pinSlot = document.querySelector('[data-testid="open-pin-list-slot"]');
+    const memberSlot = document.querySelector('[data-testid="channel-member-count-slot"]');
+    const huddleSlot = document.querySelector('[data-testid="huddle-control-slot"]');
+    const menuSlot = document.querySelector('[data-testid="channel-title-menu-slot"]');
+    expect(pinSlot?.getAttribute("aria-hidden")).toBe("true");
+    expect(pinSlot?.className).toContain("size-icon-button");
+    expect(pinSlot?.className).toContain("channel-head-count-button");
+    expect(memberSlot?.getAttribute("aria-hidden")).toBe("true");
+    expect(memberSlot?.className).toContain("h-icon-button");
+    expect(memberSlot?.className).toContain("channel-head-count-button");
+    expect(huddleSlot?.getAttribute("aria-hidden")).toBe("true");
+    expect(huddleSlot?.className).toContain("size-icon-button");
+    expect(menuSlot?.getAttribute("aria-hidden")).toBe("true");
+    expect(menuSlot?.className).toContain("size-icon-button");
+    expect(headerMenu.props).toHaveLength(0);
+
+    // 목록이 도착하면 자리 예약은 모두 걷히고 실제 머리 단추가 선다.
+    channelsState.isLoading = false;
+    channelsState.groups = { channels: [publicChannel], dms: [] };
+    await act(async () => {
+      mountedRoot?.render(
+        createElement(
+          SessionProvider,
+          { value: sessionValue() },
+          createElement(
+            MemoryRouter,
+            { initialEntries: ["/"] },
+            createElement(
+              Routes,
+              null,
+              createElement(Route, { path: "/c/:channelId", element: createElement(ChatShell) }),
+              createElement(Route, { path: "/", element: createElement(ChatShell) })
+            )
+          )
+        )
+      );
+      await Promise.resolve();
+    });
+    expect(document.querySelector('[data-testid="open-pin-list-slot"]')).toBeNull();
+    expect(document.querySelector('[data-testid="channel-member-count-slot"]')).toBeNull();
+    expect(document.querySelector('[data-testid="huddle-control-slot"]')).toBeNull();
+    expect(document.querySelector('[data-testid="channel-title-menu-slot"]')).toBeNull();
+    expect(headerMenu.props).toHaveLength(1);
+    expect(headerMenu.props[0]?.channel.id).toBe(OTHER);
+  });
+
+  it("목록 읽기가 끝났는데(isLoading=false) 열린 방이 없으면 머리 자리 예약을 남기지 않는다 (#5913)", async () => {
+    channelsState.isLoading = false;
+    channelsState.groups = { channels: [], dms: [] };
+    await mount("/");
+    expect(document.querySelector('[data-testid="open-pin-list-slot"]')).toBeNull();
+    expect(document.querySelector('[data-testid="channel-member-count-slot"]')).toBeNull();
+    expect(document.querySelector('[data-testid="huddle-control-slot"]')).toBeNull();
+    expect(document.querySelector('[data-testid="channel-title-menu-slot"]')).toBeNull();
+    expect(headerMenu.props).toHaveLength(0);
+    expect(readHeaderRoomKindHint(WS)).toBe("empty");
+  });
+
+  it("`/` 첫 진입 예약은 기기가 기억한 첫 방 종류(1:1 DM · 그룹 DM · 빈 방)와 허들 꺼짐에 딱 맞춰 자리를 잡는다 (#6644)", async () => {
+    channelsState.isLoading = true;
+    channelsState.groups = { channels: [], dms: [] };
+
+    // 1) 1:1 DM 기억: 멤버 수 슬롯은 잡지 않고 고정 · 허들 · ⋮만 예약한다.
+    writeHeaderRoomKindHint(WS, "dm");
+    await mount("/");
+    expect(document.querySelector('[data-testid="open-pin-list-slot"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="channel-member-count-slot"]')).toBeNull();
+    expect(document.querySelector('[data-testid="huddle-control-slot"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="channel-title-menu-slot"]')).not.toBeNull();
+    unmount();
+
+    // 2) 그룹 DM 기억: 멤버 수 · ⋮ 슬롯을 잡지 않고 고정 · 허들만 예약한다.
+    writeHeaderRoomKindHint(WS, "group-dm");
+    await mount("/");
+    expect(document.querySelector('[data-testid="open-pin-list-slot"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="channel-member-count-slot"]')).toBeNull();
+    expect(document.querySelector('[data-testid="huddle-control-slot"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="channel-title-menu-slot"]')).toBeNull();
+    unmount();
+
+    // 3) 빈 방 기억: 어떤 머리 슬롯도 예약하지 않는다.
+    writeHeaderRoomKindHint(WS, "empty");
+    await mount("/");
+    expect(document.querySelector('[data-testid="open-pin-list-slot"]')).toBeNull();
+    expect(document.querySelector('[data-testid="channel-member-count-slot"]')).toBeNull();
+    expect(document.querySelector('[data-testid="huddle-control-slot"]')).toBeNull();
+    expect(document.querySelector('[data-testid="channel-title-menu-slot"]')).toBeNull();
+    unmount();
+
+    // 4) 허들 꺼짐 기억: 채널 예약에서도 허들 슬롯을 처음부터 잡지 않는다.
+    writeHeaderRoomKindHint(WS, "channel");
+    writeHeaderHuddleHint(WS, "unconfigured");
+    await mount("/");
+    expect(document.querySelector('[data-testid="open-pin-list-slot"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="channel-member-count-slot"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="huddle-control-slot"]')).toBeNull();
+    expect(document.querySelector('[data-testid="channel-title-menu-slot"]')).not.toBeNull();
+  });
+
+  it("목록이 정착하면 첫 방의 종류(1:1 DM · 그룹 DM)를 기기에 기억한다 (#6644)", async () => {
+    const groupDm: Channel = {
+      id: OTHER,
+      workspaceId: WS,
+      kind: "dm",
+      dmKey: "group:team",
+      muted: false,
+      memberIds: [ME, GONE, "00000000-0000-7000-8000-000000000109"],
+    };
+    channelsState.isLoading = false;
+    channelsState.groups = { channels: [], dms: [groupDm] };
+    await mount("/");
+    expect(readHeaderRoomKindHint(WS)).toBe("group-dm");
   });
 });

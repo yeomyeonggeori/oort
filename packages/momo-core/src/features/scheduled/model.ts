@@ -125,8 +125,20 @@ export function scheduledBanner(
   return pending > 0 ? { tone: "pending", count: pending } : null;
 }
 
-/** 배너 문장의 키와 값. `place`는 채널·대화·스레드다. 실패 어조의 문장은 장소를 말하지 않는다(명세 1.6). */
-export function bannerRef(banner: ScheduledBanner, place: PlaceWord): ScheduledRef {
+/**
+ * 배너 문장의 키와 값. `place`는 채널·대화·스레드다. 실패 어조의 문장은 장소를 말하지 않는다(명세 1.6).
+ * 좁은 판(폭 320 스레드 판)에서는 `narrow: true`로 짧은 문구 키를 써서 일곱 언어 모두 한 줄·높이 36을 지킨다(#6598).
+ */
+export function bannerRef(
+  banner: ScheduledBanner,
+  place: PlaceWord,
+  options?: { narrow?: boolean }
+): ScheduledRef {
+  if (options?.narrow) {
+    return banner.tone === "failed"
+      ? { key: SCHEDULED_COPY.banner.failedNarrow, values: { count: banner.count } }
+      : { key: SCHEDULED_COPY.banner.pendingNarrow, values: { count: banner.count } };
+  }
   return banner.tone === "failed"
     ? { key: SCHEDULED_COPY.banner.failed, values: { count: banner.count } }
     : { key: SCHEDULED_COPY.banner.pending, values: { place, count: banner.count } };

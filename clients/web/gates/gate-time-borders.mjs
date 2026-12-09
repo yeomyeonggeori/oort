@@ -661,7 +661,7 @@ async function exercise(browser) {
     contTime.evaluate((node) => Number(getComputedStyle(node).opacity));
   const restingOpacity = await opacityOf();
   if (proveRedClockSide) {
-    // red seam: 시각을 옛 거터 자리(`right-0 top-0`)에 묶는다 = owner QA(2026-11-20)가 본 「왼쪽 여백에 뜨는 시각」.
+    // red seam: 시각을 옛 거터 자리(`right-0 top-0`)에 묶는다 — 왼쪽 여백에 시각이 떠 보이던 회귀를 재현한다.
     await page.addStyleTag({ content: "[data-row-clock]{left:auto!important;right:0!important;top:0!important}" });
   }
   const restClock = await clockGeometry(contRow);

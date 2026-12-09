@@ -9,12 +9,29 @@ import type {ReactionChip} from '@momo/core/features/timeline/reactions';
 import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 import React from 'react';
 
+import {CONFIRM_ARM_MS} from '../src/design/sheetParts';
 import {
   MessageRow,
   type MessageRowActions,
 } from '../src/features/conversation/MessageRow';
 import {releaseReduceMotion, setReduceMotion as setSheetReduceMotion} from './fixtures/sheetContract';
 import {captureNativeDismiss, isModalDown} from './fixtures/nativeDismiss';
+
+async function armedPress(testID: string) {
+  const faked = typeof (setTimeout as unknown as {clock?: unknown}).clock !== 'undefined';
+  if (faked) {
+    act(() => {
+      jest.advanceTimersByTime(CONFIRM_ARM_MS + 40);
+    });
+  } else {
+    await act(async () => {
+      await new Promise<void>(resolve => setTimeout(resolve, CONFIRM_ARM_MS + 40));
+    });
+  }
+  await act(async () => {
+    fireEvent.press(screen.getByTestId(testID));
+  });
+}
 
 // =============================================================================
 // 메시지 액션의 규칙, 화면에서.
@@ -316,9 +333,7 @@ describe('낙관적 되돌림은 그 행에서 보인다', () => {
     renderRow({rowActions});
     longPress();
     fireEvent.press(screen.getByTestId('sheet-delete'));
-    await act(async () => {
-      fireEvent.press(screen.getByTestId('delete-confirm-button'));
-    });
+    await armedPress('delete-confirm-button');
     expect(screen.queryByTestId('message-action-sheet')).toBeNull();
     expect(screen.getByText('내가 보낸 메시지만 지울 수 있습니다.')).toBeTruthy();
   });
@@ -337,14 +352,18 @@ describe('삭제는 확인을 거치고, 무엇이 남는지 먼저 말한다', 
     expect(screen.getByText(/반응도 함께 지워집니다/)).toBeTruthy();
   });
 
-  it('확인을 눌러야 지워진다', async () => {
+  it('확인 단계가 선 직후의 누름(더블탭)은 무시하고, 500ms 뒤에 눌러야 지워진다 (#5913)', async () => {
     const rowActions = actions();
     renderRow({rowActions});
     longPress();
     fireEvent.press(screen.getByTestId('sheet-delete'));
+    // 서자마자 눌린 확정은 무시된다(음성 대조).
     await act(async () => {
       fireEvent.press(screen.getByTestId('delete-confirm-button'));
     });
+    expect(rowActions.onDelete).not.toHaveBeenCalled();
+    // 읽을 시간(CONFIRM_ARM_MS) 뒤에는 받는다(양성 대조).
+    await armedPress('delete-confirm-button');
     expect(rowActions.onDelete).toHaveBeenCalledTimes(1);
   });
 });
@@ -548,7 +567,7 @@ describe('메시지 사건 햅틱 (#4298)', () => {
     pulse.mockClear();
     fireEvent.press(screen.getByTestId('sheet-delete'));
     expect(pulse).not.toHaveBeenCalled();
-    await act(async () => { fireEvent.press(screen.getByTestId('delete-confirm-button')); });
+    await armedPress('delete-confirm-button');
     expect(pulse.mock.calls).toEqual([['deleteConfirmed']]);
     pulse.mockRestore();
   });
