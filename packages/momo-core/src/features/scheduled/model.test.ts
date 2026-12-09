@@ -236,6 +236,8 @@ describe("the banner above the composer (UI spec 1.6)", () => {
     expect(bannerLine({ tone: "pending", count: 2 }, "대화")).toBe("이 대화에 예약된 메시지 2개");
     expect(bannerLine({ tone: "pending", count: 1 }, "스레드")).toBe("이 스레드에 예약된 메시지 1개");
     expect(bannerLine({ tone: "failed", count: 1 }, "채널")).toBe("예약한 메시지 1개를 보내지 못했어요");
+    expect(say(bannerRef({ tone: "pending", count: 1 }, "thread", { narrow: true }))).toBe("예약된 메시지 1개");
+    expect(say(bannerRef({ tone: "failed", count: 1 }, "thread", { narrow: true }))).toBe("예약 1개를 보내지 못했어요");
   });
 });
 

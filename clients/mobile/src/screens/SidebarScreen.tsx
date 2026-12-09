@@ -1048,7 +1048,7 @@ export default function SidebarScreen({
           keyExtractor={row => row.key}
           ListHeaderComponent={
             <>
-              {/* 성재 결재 2026-10-16: 홈 맨 위의 새 버전 배너. 검색 중에는 목록이
+              {/* owner 결재 2026-10-16: 홈 맨 위의 새 버전 배너. 검색 중에는 목록이
                   검색 결과이므로 서지 않는다. 닫기·나중에는 없다. */}
               {updateOffer && !searching ? (
                 <AppUpdateBanner
@@ -1488,7 +1488,7 @@ function Row({
       />
     );
   } else if (row.avatarMemberId !== null) {
-    // 에이전트도 같은 `Avatar` 다 (성재 2026-10-16: 에이전트 목록에는 사진이 보이는데 DM 줄은
+    // 에이전트도 같은 `Avatar` 다 (owner 2026-10-16: 에이전트 목록에는 사진이 보이는데 DM 줄은
     // 로봇이었다). 예전에는 `isAgent` 가 먼저 걸려 `avatarMemberId` 가 있어도 로봇 사각을
     // 그렸다. 사진이 없으면 `Avatar` 가 에이전트 모양(둥근 사각)에 이니셜을 세운다.
     lead = <Avatar directory={directory} memberId={row.avatarMemberId} size={HOME.rowFace} />;

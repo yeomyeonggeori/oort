@@ -8,6 +8,192 @@ export const catalog: MessageCatalog = {
       "value": "若要稍後連線，可在 AI 畫面的「概覽」或「模型與金鑰」中連線。"
     }
   ],
+  "aiHub.memory.actionOpenSettings": [
+    {
+      "type": 0,
+      "value": "開啟設定"
+    }
+  ],
+  "aiHub.memory.actionViewMemory": [
+    {
+      "type": 0,
+      "value": "檢視記憶"
+    }
+  ],
+  "aiHub.memory.bannerPickAi": [
+    {
+      "type": 0,
+      "value": "選擇 AI"
+    }
+  ],
+  "aiHub.memory.bannerSummaryUnset": [
+    {
+      "type": 0,
+      "value": "尚未選擇用於摘要的 AI，因此不會產生新的摘要。"
+    }
+  ],
+  "aiHub.memory.cardMeaning": [
+    {
+      "type": 0,
+      "value": "檢視頻道對話摘要以及團隊決定記住的內容。"
+    }
+  ],
+  "aiHub.memory.cardOpen": [
+    {
+      "type": 0,
+      "value": "開啟記憶"
+    }
+  ],
+  "aiHub.memory.chipChecking": [
+    {
+      "type": 0,
+      "value": "檢查中"
+    }
+  ],
+  "aiHub.memory.chipOff": [
+    {
+      "type": 0,
+      "value": "已關閉"
+    }
+  ],
+  "aiHub.memory.chipOn": [
+    {
+      "type": 0,
+      "value": "已開啟"
+    }
+  ],
+  "aiHub.memory.chipPaused": [
+    {
+      "type": 0,
+      "value": "已暫停"
+    }
+  ],
+  "aiHub.memory.chipReadFailed": [
+    {
+      "type": 0,
+      "value": "無法讀取"
+    }
+  ],
+  "aiHub.memory.chipSummaryPaused": [
+    {
+      "type": 0,
+      "value": "摘要暫停中"
+    }
+  ],
+  "aiHub.memory.errorForbidden": [
+    {
+      "type": 0,
+      "value": "僅人類成員可檢視團隊記憶狀態。"
+    }
+  ],
+  "aiHub.memory.errorLoadFailed": [
+    {
+      "type": 0,
+      "value": "無法載入記憶狀態，請稍後再試。"
+    }
+  ],
+  "aiHub.memory.errorRetry": [
+    {
+      "type": 0,
+      "value": "重試"
+    }
+  ],
+  "aiHub.memory.offlineCached": [
+    {
+      "type": 0,
+      "value": "目前離線，正在顯示上次讀取的記憶狀態。"
+    }
+  ],
+  "aiHub.memory.statusChipsLabel": [
+    {
+      "type": 0,
+      "value": "記憶狀態"
+    }
+  ],
+  "aiHub.memory.subtitle": [
+    {
+      "type": 0,
+      "value": "檢視團隊記憶的目前狀態，並快速前往檢視記憶或相關設定。"
+    }
+  ],
+  "aiHub.memory.summaryAiConfigured": [
+    {
+      "type": 0,
+      "value": "已設定"
+    }
+  ],
+  "aiHub.memory.summaryAiConfiguredMember": [
+    {
+      "type": 0,
+      "value": "由伺服器管理員設定的 AI"
+    }
+  ],
+  "aiHub.memory.summaryAiLabel": [
+    {
+      "type": 0,
+      "value": "用於摘要的 AI"
+    }
+  ],
+  "aiHub.memory.summaryAiProviderAndModel": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "model"
+    }
+  ],
+  "aiHub.memory.summaryAiProviderDefaultModel": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " · 預設模型"
+    }
+  ],
+  "aiHub.memory.summaryAiUnset": [
+    {
+      "type": 0,
+      "value": "未設定"
+    }
+  ],
+  "aiHub.memory.whatChannelSummaries": [
+    {
+      "type": 0,
+      "value": "頻道對話的摘要"
+    }
+  ],
+  "aiHub.memory.whatConfirmedItems": [
+    {
+      "type": 0,
+      "value": "確認要記住的內容"
+    }
+  ],
+  "aiHub.memory.whatControlsInSettings": [
+    {
+      "type": 0,
+      "value": "開啟 · 暫停 · 重設請在「設定 › 記憶」中操作"
+    }
+  ],
+  "aiHub.memory.whatDmExcluded": [
+    {
+      "type": 0,
+      "value": "成員之間的私訊預設不納入"
+    }
+  ],
+  "aiHub.memory.whatTitle": [
+    {
+      "type": 0,
+      "value": "會記住哪些內容"
+    }
+  ],
   "aiHub.tabs.agents": [
     {
       "type": 0,
@@ -18,6 +204,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "外部連線"
+    }
+  ],
+  "aiHub.tabs.memory": [
+    {
+      "type": 0,
+      "value": "記憶"
     }
   ],
   "aiHub.tabs.modelsAndKeys": [
@@ -1260,6 +1452,102 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "列尾分頁"
+    }
+  ],
+  "common.listboxGallery.groupedLabel": [
+    {
+      "type": 0,
+      "value": "依供應商分組"
+    }
+  ],
+  "common.listboxGallery.groupOne": [
+    {
+      "type": 0,
+      "value": "Anthropic"
+    }
+  ],
+  "common.listboxGallery.groupTwo": [
+    {
+      "type": 0,
+      "value": "OpenAI Codex"
+    }
+  ],
+  "common.listboxGallery.heading": [
+    {
+      "type": 0,
+      "value": "選擇器規格（分組標題 · 行內 · 唯讀）"
+    }
+  ],
+  "common.listboxGallery.inlineLabel": [
+    {
+      "type": 0,
+      "value": "行內選擇器"
+    }
+  ],
+  "common.listboxGallery.inlineOptionOne": [
+    {
+      "type": 0,
+      "value": "成員"
+    }
+  ],
+  "common.listboxGallery.inlineOptionTwo": [
+    {
+      "type": 0,
+      "value": "管理員"
+    }
+  ],
+  "common.listboxGallery.modelFour": [
+    {
+      "type": 0,
+      "value": "GPT-5.4 Codex"
+    }
+  ],
+  "common.listboxGallery.modelOne": [
+    {
+      "type": 0,
+      "value": "Claude Sonnet 5.5"
+    }
+  ],
+  "common.listboxGallery.modelThree": [
+    {
+      "type": 0,
+      "value": "GPT-5.5"
+    }
+  ],
+  "common.listboxGallery.modelTwo": [
+    {
+      "type": 0,
+      "value": "Claude Opus 5"
+    }
+  ],
+  "common.listboxGallery.note": [
+    {
+      "type": 0,
+      "value": "右側內距 12px、展開時箭頭不旋轉、清單寬度 240 至 360、不可選分組標題與無邊框唯讀狀態。"
+    }
+  ],
+  "common.listboxGallery.placeholder": [
+    {
+      "type": 0,
+      "value": "請選擇"
+    }
+  ],
+  "common.listboxGallery.readOnlyLabel": [
+    {
+      "type": 0,
+      "value": "唯讀值"
+    }
+  ],
+  "common.listboxGallery.readOnlyMutedLabel": [
+    {
+      "type": 0,
+      "value": "唯讀說明"
+    }
+  ],
+  "common.listboxGallery.readOnlyMutedText": [
+    {
+      "type": 0,
+      "value": "僅維運人員可變更"
     }
   ],
   "common.tabs.needsAttention": [
@@ -2578,6 +2866,98 @@ export const catalog: MessageCatalog = {
       "value": " 排程訊息操作"
     }
   ],
+  "scheduled.banner.action": [
+    {
+      "type": 0,
+      "value": "查看"
+    }
+  ],
+  "scheduled.banner.failed": [
+    {
+      "type": 0,
+      "value": "有 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 則排程訊息未能傳送"
+    }
+  ],
+  "scheduled.banner.failedNarrow": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 則排程訊息未傳送"
+    }
+  ],
+  "scheduled.banner.pending": [
+    {
+      "type": 0,
+      "value": "此"
+    },
+    {
+      "type": 5,
+      "value": "place",
+      "options": {
+        "channel": {
+          "value": [
+            {
+              "type": 0,
+              "value": "頻道"
+            }
+          ]
+        },
+        "dm": {
+          "value": [
+            {
+              "type": 0,
+              "value": "對話"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "討論串"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "有 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 則排程訊息"
+    }
+  ],
+  "scheduled.banner.pendingNarrow": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 則排程訊息"
+    }
+  ],
   "scheduled.dialog.preview": [
     {
       "type": 0,
@@ -2602,6 +2982,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "變更時間"
+    }
+  ],
+  "scheduled.empty.bodyWeb": [
+    {
+      "type": 0,
+      "value": "輸入訊息後，點擊傳送旁的「排程傳送」時鐘按鈕選擇時間即可排程"
     }
   ],
   "scheduled.list.soon": [
@@ -2780,6 +3166,12 @@ export const catalog: MessageCatalog = {
       "value": "time"
     }
   ],
+  "scheduled.trigger.label": [
+    {
+      "type": 0,
+      "value": "排程傳送"
+    }
+  ],
   "settings.appearance.jumpBackdrop": [
     {
       "type": 0,
@@ -2808,6 +3200,374 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "跳至外觀設定分組"
+    }
+  ],
+  "settings.appearance.wallpaperAnimatedBadgeLabel": [
+    {
+      "type": 0,
+      "value": "動態圖片"
+    }
+  ],
+  "settings.appearance.wallpaperAnimatedTileLabel": [
+    {
+      "type": 0,
+      "value": "動態圖片"
+    }
+  ],
+  "settings.appearance.wallpaperMediaGroup": [
+    {
+      "type": 0,
+      "value": "我的照片 · 動態圖片"
+    }
+  ],
+  "settings.appearance.wallpaperMediaPrivacy": [
+    {
+      "type": 0,
+      "value": "支援動態 GIF · WebP。僅儲存在此裝置上，不會上傳到伺服器。"
+    }
+  ],
+  "settings.appearance.wallpaperMediaPrivacyWithReplace": [
+    {
+      "type": 0,
+      "value": "支援動態 GIF · WebP。僅儲存在此裝置上，不會上傳到伺服器。選擇其他背景會刪除此裝置上儲存的圖片。"
+    }
+  ],
+  "settings.appearance.wallpaperMotionCrashGuard": [
+    {
+      "type": 0,
+      "value": "上次繪製動態背景時發生中斷，目前顯示靜止首幀。"
+    }
+  ],
+  "settings.appearance.wallpaperMotionDescription": [
+    {
+      "type": 0,
+      "value": "關閉後僅顯示靜止首幀。系統開啟「減少動態效果」或低耗電模式時一律靜止。"
+    }
+  ],
+  "settings.appearance.wallpaperMotionLabel": [
+    {
+      "type": 0,
+      "value": "動態背景"
+    }
+  ],
+  "settings.appearance.wallpaperMotionLowPower": [
+    {
+      "type": 0,
+      "value": "低耗電模式下顯示靜止首幀。"
+    }
+  ],
+  "settings.appearance.wallpaperMotionReducedMotion": [
+    {
+      "type": 0,
+      "value": "由於系統已開啟「減少動態效果」，目前顯示靜止首幀。"
+    }
+  ],
+  "settings.appearance.wallpaperMotionTurnOff": [
+    {
+      "type": 0,
+      "value": "關閉動態"
+    }
+  ],
+  "settings.appearance.wallpaperPickAnotherMedia": [
+    {
+      "type": 0,
+      "value": "選擇其他照片 · 動態圖片"
+    }
+  ],
+  "settings.appearance.wallpaperPickMedia": [
+    {
+      "type": 0,
+      "value": "選擇照片 · 動態圖片"
+    }
+  ],
+  "settings.appearance.wallpaperRejectDimensionsTooLarge": [
+    {
+      "type": 0,
+      "value": "動態圖片最長邊不可超過 1920px。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectDurationTooLong": [
+    {
+      "type": 0,
+      "value": "動態圖片單次循環不可超過 12 秒。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectFileTooLarge": [
+    {
+      "type": 0,
+      "value": "動態圖片大小不可超過 3MB (3,000,000 位元組)。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectFrameOutOfBounds": [
+    {
+      "type": 0,
+      "value": "此動態圖片包含超出畫布範圍的幀，無法用作動態背景。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectMalformedContainer": [
+    {
+      "type": 0,
+      "value": "此檔案格式有誤，無法用作動態背景。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectMetadataStripFailed": [
+    {
+      "type": 0,
+      "value": "無法清除此動態圖片的位置與拍攝中繼資料，無法使用。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectTooManyChunks": [
+    {
+      "type": 0,
+      "value": "此動態圖片檔案結構過於複雜，無法用作動態背景。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectTooManyFrames": [
+    {
+      "type": 0,
+      "value": "動態圖片不可超過 240 幀。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectTotalPixelsTooLarge": [
+    {
+      "type": 0,
+      "value": "動態圖片的總像素數(面積 × 幀數)超過 1 億像素，無法使用。"
+    }
+  ],
+  "settings.appearance.wallpaperRejectUnsupported": [
+    {
+      "type": 0,
+      "value": "不支援將影片或此格式設為背景。請選擇照片或動態 GIF · WebP。"
+    }
+  ],
+  "settings.appearance.wallpaperUseAsStill": [
+    {
+      "type": 0,
+      "value": "用作靜態照片"
+    }
+  ],
+  "settings.bubble.adjustedNotice": [
+    {
+      "type": 0,
+      "value": "已為對比度調整。將使用 "
+    },
+    {
+      "type": 1,
+      "value": "used"
+    },
+    {
+      "type": 0,
+      "value": " 取代輸入的 "
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "settings.bubble.apply": [
+    {
+      "type": 0,
+      "value": "套用"
+    }
+  ],
+  "settings.bubble.cornerLabel": [
+    {
+      "type": 0,
+      "value": "圓角"
+    }
+  ],
+  "settings.bubble.cornerRegular": [
+    {
+      "type": 0,
+      "value": "標準"
+    }
+  ],
+  "settings.bubble.cornerRound": [
+    {
+      "type": 0,
+      "value": "較圓"
+    }
+  ],
+  "settings.bubble.cornerSquare": [
+    {
+      "type": 0,
+      "value": "方角"
+    }
+  ],
+  "settings.bubble.followTheme": [
+    {
+      "type": 0,
+      "value": "跟隨主題"
+    }
+  ],
+  "settings.bubble.hexPlaceholder": [
+    {
+      "type": 0,
+      "value": "#RRGGBB"
+    }
+  ],
+  "settings.bubble.mineCustomInputLabel": [
+    {
+      "type": 0,
+      "value": "我的氣泡直接輸入，6位十六進位色碼"
+    }
+  ],
+  "settings.bubble.mineCustomInputSelectedLabel": [
+    {
+      "type": 0,
+      "value": "我的氣泡直接輸入，使用中，6位十六進位色碼"
+    }
+  ],
+  "settings.bubble.mineCustomLabel": [
+    {
+      "type": 0,
+      "value": "自訂顏色"
+    }
+  ],
+  "settings.bubble.mineCustomRowTitle": [
+    {
+      "type": 0,
+      "value": "直接輸入"
+    }
+  ],
+  "settings.bubble.mineHint": [
+    {
+      "type": 0,
+      "value": "第一格跟隨主題。文字顏色由應用程式自動挑選清晰易讀的一側。"
+    }
+  ],
+  "settings.bubble.mineLabel": [
+    {
+      "type": 0,
+      "value": "我的氣泡"
+    }
+  ],
+  "settings.bubble.otherHint": [
+    {
+      "type": 0,
+      "value": "從五種淺色中挑選。"
+    }
+  ],
+  "settings.bubble.otherLabel": [
+    {
+      "type": 0,
+      "value": "對方的氣泡"
+    }
+  ],
+  "settings.bubble.otherStandingRejected": [
+    {
+      "type": 0,
+      "value": "目前設定下無法使用所選的對方氣泡顏色，已改為顯示預設顏色。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "settings.bubble.previewLabel": [
+    {
+      "type": 0,
+      "value": "預覽"
+    }
+  ],
+  "settings.bubble.previewMine": [
+    {
+      "type": 0,
+      "value": "一起看看嗎？"
+    }
+  ],
+  "settings.bubble.previewOther": [
+    {
+      "type": 0,
+      "value": "我看過提案了。"
+    }
+  ],
+  "settings.bubble.rejectInvalidHex": [
+    {
+      "type": 0,
+      "value": "請以 #RRGGBB 格式輸入顏色。"
+    }
+  ],
+  "settings.bubble.rejectNearOther": [
+    {
+      "type": 0,
+      "value": "與對方的氣泡顏色過於接近，無法使用。"
+    }
+  ],
+  "settings.bubble.rejectUnreachable": [
+    {
+      "type": 0,
+      "value": "即使調整亮度，此顏色也無法維持文字可讀性。"
+    }
+  ],
+  "settings.bubble.reset": [
+    {
+      "type": 0,
+      "value": "重設為預設值"
+    }
+  ],
+  "settings.bubble.standingRejected": [
+    {
+      "type": 0,
+      "value": "目前設定下無法使用所選的我的氣泡顏色，已改為顯示預設顏色。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "settings.bubble.swatchLabel": [
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.bubble.title": [
+    {
+      "type": 0,
+      "value": "對話氣泡"
+    }
+  ],
+  "settings.bubble.tokenAgent": [
+    {
+      "type": 0,
+      "value": "代理"
+    }
+  ],
+  "settings.bubble.tokenDanger": [
+    {
+      "type": 0,
+      "value": "危險"
+    }
+  ],
+  "settings.bubble.tokenOk": [
+    {
+      "type": 0,
+      "value": "正常"
+    }
+  ],
+  "settings.bubble.tokenSignal": [
+    {
+      "type": 0,
+      "value": "強調色"
+    }
+  ],
+  "settings.bubble.tokenWarn": [
+    {
+      "type": 0,
+      "value": "注意"
     }
   ],
   "settings.myTheme.adjusted": [

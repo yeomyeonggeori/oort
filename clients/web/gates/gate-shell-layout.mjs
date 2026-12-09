@@ -305,7 +305,7 @@ const WORK_HOSTS = [
     scope: "member",
     ownerMemberId: ME,
     type: "app",
-    displayName: "성재 MacBook Pro 16인치, 사무실 창가 자리",
+    displayName: "지후 MacBook Pro 16인치, 사무실 창가 자리",
     publicKey: "gate-only-not-a-credential",
     capabilities: { terminal: true, git: true },
     lastSeenAtMs: Date.now() - 20_000,
@@ -1843,7 +1843,7 @@ async function measureSidebarDrawerIndependence(browser) {
     toggleName: document.querySelector('[data-testid="sidebar-toggle"]')?.getAttribute("aria-label"),
     stored: (() => { try { return localStorage.getItem("momo.web.shell.listColumn.collapsed.v1"); } catch { return "unreadable"; } })(),
   }))()`);
-  // 접힘은 기기별로 기억한다(#3280, 성재 결재 2026-10-01). #1864는 이 상태를 저장하지 않는 셸 수명 상태로 두었으나
+  // 접힘은 기기별로 기억한다(#3280, owner 결재 2026-10-01). #1864는 이 상태를 저장하지 않는 셸 수명 상태로 두었으나
   // 레일이 고정되고 접기 단추가 하나가 된 범위에서 그 계약이 바뀌었다. 위에서 접은 채 다시 불러오면 접힌 채로 서고,
   // 그 선택은 저장소에 있다 — 저장이 끊기면 새 마운트는 펼침으로 서서 이 단정이 빨개진다(#5048).
   check(

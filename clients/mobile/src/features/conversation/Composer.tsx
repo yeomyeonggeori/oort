@@ -146,7 +146,7 @@ export {PHONE_COMPOSER_MAX_ROWS as COMPOSER_MAX_ROWS} from './convDesign';
 //
 // ## The one rule this file exists to keep: `value` is SYNCHRONOUS
 //
-// Spike #837 gate 1, measured on 성재's iPhone 17 (iOS 26.5.1). Five composer
+// Spike #837 gate 1, measured on owner's iPhone 17 (iOS 26.5.1). Five composer
 // shapes were typed by hand with the standard and the 10-key Korean keyboards.
 // Four produced `안녕하세요`. The fifth — identical except that it applied the
 // value one tick late, `setTimeout(() => setValue(next), 0)` — produced

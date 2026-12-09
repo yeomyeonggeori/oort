@@ -16,7 +16,16 @@ export function WallpaperSurface({ paint, scrim, fixed = false }: {
     if (!el) return;
     paintWallpaper(el, { backgroundColor, backgroundImage });
   }, [backgroundColor, backgroundImage]);
-  return <div ref={ref} aria-hidden="true" className="wallpaper-surface" data-scrim={scrim} data-fixed={fixed || undefined} />;
+  return (
+    <div
+      ref={ref}
+      aria-hidden="true"
+      className="wallpaper-surface"
+      data-scrim={scrim}
+      data-fixed={fixed || undefined}
+      data-wallpaper-frame={paint.animated ? "animated" : "still"}
+    />
+  );
 }
 
 export function ConversationWallpaper() {

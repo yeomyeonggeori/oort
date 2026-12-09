@@ -346,7 +346,7 @@ async function prepareUnfurlPreviewPng(browser) {
 const MOBILE_VIEWPORT = { width: 390, height: 844 };
 
 // 실기기 근사 (goal B9). 렌더 엔진은 여전히 Chromium이지만, UA로 갈리는 코드 경로는
-// 이 문자열을 본다. 성재의 캡처가 이 기기·이 브라우저에서 나왔으므로 프로파일도 그것을
+// 이 문자열을 본다. owner의 캡처가 이 기기·이 브라우저에서 나왔으므로 프로파일도 그것을
 // 말한다. 엔진 자체를 바꾸는 것(WebKit 프로파일)은 이 배치의 범위 밖이고, 이 배치가
 // 고치는 결함 셋은 전부 기하이지 엔진 차이가 아니다.
 const IPHONE_UA =
@@ -1084,7 +1084,7 @@ const WORK_HOSTS = [
     scope: "member",
     ownerMemberId: ME,
     type: "app",
-    displayName: "성재 iMac, 집 작업실",
+    displayName: "지후 iMac, 집 작업실",
     publicKey: "capture-only-not-a-credential",
     capabilities: { terminal: true },
     revokedAtMs: FIXTURE_NOW - 3 * 86_400_000,
@@ -1097,7 +1097,7 @@ const WORK_HOSTS = [
     scope: "member",
     ownerMemberId: ME,
     type: "app",
-    displayName: "성재 iMac, 집 작업실",
+    displayName: "지후 iMac, 집 작업실",
     publicKey: "capture-only-not-a-credential",
     capabilities: { terminal: true },
     revokedAtMs: FIXTURE_NOW - 2 * 86_400_000,
@@ -1110,7 +1110,7 @@ const WORK_HOSTS = [
     scope: "member",
     ownerMemberId: ME,
     type: "app",
-    displayName: "성재 MacBook Pro",
+    displayName: "지후 MacBook Pro",
     publicKey: "capture-only-not-a-credential",
     capabilities: { terminal: true, git: true },
     lastSeenAtMs: FIXTURE_NOW - 20_000,
@@ -1384,7 +1384,7 @@ function makeDmMessages() {
     createdAtMs: base + i * 60_000,
   }));
 
-  // 그 뒤로 hermes가 멈췄고, 성재는 그것을 모른 채 세 번 더 말한다.
+  // 그 뒤로 hermes가 멈췄고, 지후는 그것을 모른 채 세 번 더 말한다.
   const unanswered = [
     "배포 결과 나왔나요?",
     "outbox 쪽 지표만 먼저 알려주세요.",
@@ -1517,7 +1517,7 @@ const SPAWN_EXECUTION = {
   host_candidates: [
     {
       host_id: "019f9b10-0000-7000-8000-00000000c001",
-      display_name: "성재 맥북",
+      display_name: "지후 맥북",
       host_type: "app",
       tier: "local",
       scope: "member",
@@ -1651,7 +1651,7 @@ const DEVICE_LINK_CAPTURE_TOKEN = [
 const DEVICE_LINK_CAPTURE_ID = "019f9b10-0000-7000-8000-000000000d01";
 const DEVICE_LINK_CAPTURE_ORIGIN = "https://team.example.com";
 const DEVICE_LINK_CAPTURE_DEVICE =
-  "성재 iPhone 16 Pro Max, 집 작업실 책상 옆 MagSafe 충전 거치대";
+  "지후 iPhone 16 Pro Max, 집 작업실 책상 옆 MagSafe 충전 거치대";
 
 const deviceLinkHarness = {
   sas: "4821",
@@ -3690,7 +3690,7 @@ async function captureSidebarPrefsUnavailable(context, scheme, shots) {
  * 한 축만 지정된 상자는 나머지 축이 `auto`로 계산되므로(CSS Overflow §3) 넘친 한
  * 줄이 타임라인을 좌우로 끌 수 있게 만든다. 실측: 긴 무공백 토큰 아래에서 타임라인
  * 스크롤러가 +781px일 때에도 문서는 0을 답했다. 화면에서 그것은 왼쪽 아바타와 여백이
- * 밀려 나간 모습으로 보이고, 성재 실캡처가 보여준 것이 그 모양이다.
+ * 밀려 나간 모습으로 보이고, owner 실캡처가 보여준 것이 그 모양이다.
  *
  * 그래서 이제 재는 것은 문서 + **모든 가로 스크롤 상자**다. 대상은 계산된
  * `overflow-x`가 `auto`/`scroll`인 상자 전부이고, 판정은 하나다: 가로로 끌 수 있으면
@@ -3833,7 +3833,7 @@ async function applyLongTokenStress(page) {
   return touched;
 }
 
-// iOS 사파리 하단 바가 가리는 높이 (goal B9). 성재 실캡처(2026-08-02 22:54)에서
+// iOS 사파리 하단 바가 가리는 높이 (goal B9). owner 실캡처(2026-08-02 22:54)에서
 // 컴포저가 그 뒤로 들어갔다. 100px는 사파리 하단 툴바(주소 줄 + 탭/공유 줄)의
 // 실측치에 맞춘 값이고, 정확한 숫자보다 중요한 것은 **레이아웃 뷰포트와 보이는
 // 뷰포트가 어긋난 상태**를 만든다는 것이다.
@@ -3889,7 +3889,7 @@ async function releaseBottomChrome(page) {
 /**
  * 컴포저가 보이는 뷰포트 안에 있는가 (goal B9). 재는 것은 그려진 기하다: 입력창과
  * 전송 버튼의 아랫변이 둘 다 `visualViewport.height` 안이어야 한다. 한 픽셀의
- * 반올림은 봐주고 그 이상은 봐주지 않는다 — 성재 캡처에서 가려진 것은 100px였다.
+ * 반올림은 봐주고 그 이상은 봐주지 않는다 — owner 캡처에서 가려진 것은 100px였다.
  */
 async function assertComposerVisible(page, where) {
   const measure = await page.evaluate(`(() => {
@@ -6815,7 +6815,7 @@ async function captureMobile(browser, scheme) {
   await sceneClick(page, page.getByTestId("thread-close"));
   await page.getByTestId("thread-panel").waitFor({ state: "detached" });
 
-  // 2b. 하단 브라우저 크롬이 100px을 가져간 상태 (goal B9). 성재 실캡처의 조건이고,
+  // 2b. 하단 브라우저 크롬이 100px을 가져간 상태 (goal B9). owner 실캡처의 조건이고,
   //     이 프레임의 요점은 컴포저가 그 선 **위에** 있다는 것이다. 아래 100px이 비어
   //     보이는 것이 맞다: 실기기에서 거기 있는 것은 사파리의 주소 줄이다.
   await emulateBottomChrome(page);
@@ -9446,7 +9446,7 @@ const WELCOME_BAND_VIEWPORTS = [
   { width: 720, height: 560, suffix: "-720" },
 ];
 
-/** A fresh workspace: me + the agent I just joined (mockup D5 「성재의 Claude」). */
+/** A fresh workspace: me + the agent I just joined (mockup D5 「지후의 Claude」). */
 function welcomeRoster({ paused }) {
   const me = ROSTER.find((member) => member.id === ME);
   const agent = ROSTER.find((member) => member.id === HERMES);
@@ -9564,7 +9564,7 @@ async function captureWelcomeKickoffScenes(browser, scheme) {
               hlcCount: 0,
               authorMemberId: agentId,
               type: "text",
-              body: "안녕하세요 @한지후님, 저는 이 맥의 Claude Code로 돌아가는 성재님의 에이전트예요. 여기서 부르면 바로 일을 받아요. 오늘 무엇부터 같이 할까요?",
+              body: "안녕하세요 @한지후님, 저는 이 맥의 Claude Code로 돌아가는 지후님의 에이전트예요. 여기서 부르면 바로 일을 받아요. 오늘 무엇부터 같이 할까요?",
               state: "sent",
               createdAtMs: 1_704_067_200_000,
             },

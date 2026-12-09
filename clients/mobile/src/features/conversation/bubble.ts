@@ -1,4 +1,16 @@
-import {contrast, fromOklch, mixOklab, toOklch} from '@momo/core/design/color';
+import type {SignalChoice} from '@momo/core/design/appearance';
+import {contrast, fromOklch, mixOklab, parseHex, toOklch} from '@momo/core/design/color';
+import {
+  BUBBLE_TEXT_MIN_CONTRAST,
+  matchBubbleMineToken,
+  matchBubbleOtherToken,
+  resolveBubbleMine,
+  resolveBubbleOther,
+  type BubbleMineRejection,
+  type BubbleMineTokenColors,
+  type BubbleOtherRejection,
+  type BubbleOtherTokenColors,
+} from '@momo/core/design/bubble';
 
 import type {Palette} from '../../design/tokens';
 import {CONV} from './convDesign';
@@ -49,12 +61,38 @@ interface BubbleTokens {
 }
 
 /** 말풍선 글자 대비의 바닥 — 본문 AA. */
-export const BUBBLE_MIN_CONTRAST = 4.5;
+export const BUBBLE_MIN_CONTRAST = BUBBLE_TEXT_MIN_CONTRAST;
 
 type BubbleInput = Pick<
   Palette,
   'accent' | 'onAccent' | 'surface' | 'surfacePressed' | 'text' | 'bg' | 'mode' | 'backdrop'
->;
+> & {
+  onPrimary?: string;
+  agent?: string;
+  ok?: string;
+  warn?: string;
+  danger?: string;
+  agentSurface?: string;
+  okSurface?: string;
+  warnSurface?: string;
+  accentSurface?: string;
+};
+
+export type BubbleMineState =
+  | {kind: 'default'}
+  | {kind: 'custom'; hex: string; adjusted: boolean}
+  | {kind: 'rejected'; hex: string; reason: BubbleMineRejection};
+
+export type BubbleOtherState =
+  | {kind: 'default'}
+  | {kind: 'custom'; hex: string; adjusted: boolean}
+  | {kind: 'rejected'; hex: string; reason: BubbleOtherRejection};
+
+export interface ResolvedBubbleTokens {
+  tokens: BubbleTokens;
+  mineState: BubbleMineState;
+  otherState: BubbleOtherState;
+}
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
@@ -120,20 +158,115 @@ export function failedBubbleFor(
   return tone;
 }
 
-export function bubbleFor(p: BubbleInput, overrides?: BubbleOverrides): BubbleTokens {
+function bubbleInks(p: Pick<BubbleInput, 'text' | 'onAccent' | 'onPrimary'>): [string, ...string[]] {
+  const list: [string, ...string[]] = [p.text];
+  if (p.onPrimary && p.onPrimary !== p.text) list.push(p.onPrimary);
+  if (p.onAccent && !list.includes(p.onAccent)) list.push(p.onAccent);
+  return list;
+}
+
+function currentMineTokens(p: BubbleInput): Partial<BubbleMineTokenColors> | undefined {
+  if (!p.agent && !p.ok && !p.warn && !p.danger) return undefined;
+  return {agent: p.agent, ok: p.ok, warn: p.warn, danger: p.danger};
+}
+
+function currentOtherTokens(p: BubbleInput): Partial<BubbleOtherTokenColors> | undefined {
+  if (!p.agentSurface && !p.okSurface && !p.warnSurface && !p.accentSurface) return undefined;
+  return {
+    agent: p.agentSurface,
+    ok: p.okSurface,
+    warn: p.warnSurface,
+    signal: p.accentSurface,
+  };
+}
+
+/**
+ * 말풍선 토큰과 색 판정 상태(보정 · 거절)를 함께 푼다(#6591).
+ *
+ * - `bg`만 있는 덮어쓰기(설정 화면이 저장하는 모양)는 먼저 저장된 hex가 어느 테마 · 모드의 토큰 색인지
+ *   확인하고(`matchBubbleMineToken` · `matchBubbleOtherToken`), 일치하면 **지금 팔레트**의 같은 토큰 색으로
+ *   바꿔 끼운 뒤 코어 보정 엔진(`resolveBubbleOther` · `resolveBubbleMine`)으로 4.5:1과 남 말풍선 구별을 지킨다.
+ *   못 맞추면 기본 색으로 물러난다.
+ * - `bg`와 `fg`를 둘 다 명시한 덮어쓰기(기존 수동 테스트 모양)는 기존 `pick` 규칙 그대로 4.5:1만 판정한다.
+ * - 고르지 않은 사람(`overrides`가 비어 있음)은 기본 토큰 그대로다(차이 0).
+ */
+export function resolveBubbleTokens(
+  p: BubbleInput,
+  overrides?: BubbleOverrides,
+  signal?: SignalChoice,
+): ResolvedBubbleTokens {
   const mineBase = {bg: p.accent, fg: p.onAccent};
   const otherBase = {bg: otherBubbleFill(p), fg: p.text};
+  const floor = conversationFloor(p);
+  const inks = bubbleInks(p);
+  const mineTokens = currentMineTokens(p);
+  const otherTokens = currentOtherTokens(p);
+
+  let other = otherBase;
+  let otherState: BubbleOtherState = {kind: 'default'};
+  if (overrides?.other?.bg !== undefined && overrides.other.fg === undefined) {
+    const matchedOther = matchBubbleOtherToken(overrides.other.bg, otherTokens, signal);
+    const effectiveOtherBg =
+      matchedOther !== null && otherTokens?.[matchedOther]
+        ? otherTokens[matchedOther]
+        : overrides.other.bg;
+    const solved = resolveBubbleOther(effectiveOtherBg, {floor, inks});
+    if (solved.ok) {
+      other = {bg: solved.bg, fg: solved.fg};
+      otherState = {
+        kind: 'custom',
+        hex: effectiveOtherBg,
+        adjusted: solved.adjusted,
+      };
+    } else {
+      otherState = {kind: 'rejected', hex: effectiveOtherBg, reason: solved.reason};
+    }
+  } else if (overrides?.other) {
+    other = pick(overrides.other, otherBase);
+  }
+
+  let mine = mineBase;
+  let mineState: BubbleMineState = {kind: 'default'};
+  if (overrides?.mine?.bg !== undefined && overrides.mine.fg === undefined) {
+    const matchedMine = matchBubbleMineToken(overrides.mine.bg, mineTokens);
+    const effectiveMineBg =
+      matchedMine !== null && mineTokens?.[matchedMine]
+        ? mineTokens[matchedMine]
+        : overrides.mine.bg;
+    const solved = resolveBubbleMine(effectiveMineBg, {floor, otherBg: other.bg, inks});
+    if (solved.ok) {
+      mine = {bg: solved.bg, fg: solved.fg};
+      mineState = {kind: 'custom', hex: effectiveMineBg, adjusted: solved.adjusted};
+    } else {
+      mineState = {kind: 'rejected', hex: effectiveMineBg, reason: solved.reason};
+    }
+  } else if (overrides?.mine) {
+    mine = pick(overrides.mine, mineBase);
+  }
+
   return {
-    mine: pick(overrides?.mine, mineBase),
-    other: pick(overrides?.other, otherBase),
-    radius:
-      overrides?.radius !== undefined && overrides.radius >= 0 && overrides.radius <= 28
-        ? overrides.radius
-        : CONV.bubbleRadius,
-    layout: overrides?.layout === 'row' ? 'row' : 'bubble',
-    padX: CONV.bubblePadX,
-    padY: CONV.bubblePadY,
+    tokens: {
+      mine,
+      other,
+      radius:
+        overrides?.radius !== undefined && overrides.radius >= 0 && overrides.radius <= 28
+          ? overrides.radius
+          : CONV.bubbleRadius,
+      layout: overrides?.layout === 'row' ? 'row' : 'bubble',
+      padX: CONV.bubblePadX,
+      padY: CONV.bubblePadY,
+    },
+    mineState,
+    otherState,
   };
+}
+
+export function bubbleFor(
+  p: BubbleInput,
+  overrides?: BubbleOverrides,
+  signal?: SignalChoice,
+): BubbleTokens {
+  return resolveBubbleTokens(p, overrides, signal).tokens;
 }
 
 // =============================================================================
@@ -233,4 +366,69 @@ export function searchMatchFor(
       contrast(tone.fg, candidate) >= BUBBLE_MIN_CONTRAST,
   );
   return {fill: fill ?? null};
+}
+
+// =============================================================================
+// 말풍선 안 인라인 코드 칩의 색 (#6591)
+//
+// - 남 말풍선: 기본은 `surfacePressed`. 다만 기기 동기화 등으로 임의 색이 들어와
+//   글자색과 `surfacePressed` 대비가 4.5:1 미만이면 말풍선 색에서 유도한다.
+// - 내 말풍선: 글자색 18% 막(`fg + '2e'`)을 말풍선 위에 얹었을 때 4.5:1 이상이면
+//   그대로 쓰고, 모자라면 말풍선 색을 글자 반대쪽으로 옮겨 4.5:1 이상을 지킨다.
+// - 어느 이동에서도 칩 구분(1.08)과 4.5:1을 함께 못 맞추면 말풍선 색 그대로 물러난다.
+// =============================================================================
+
+const INLINE_CODE_ALPHA_HEX = '2e';
+const INLINE_CODE_ALPHA = 0x2e / 255;
+const INLINE_CODE_SHIFTS = [0.08, 0.12, 0.16, 0.2, 0.24] as const;
+
+function compositeHexOver(fgHex: string, alpha: number, bgHex: string): string {
+  const fg = parseHex(fgHex);
+  const bg = parseHex(bgHex);
+  if (!fg || !bg) return bgHex;
+  const blend = (f: number, b: number) => Math.round(f * alpha + b * (1 - alpha));
+  return (
+    '#' +
+    [blend(fg[0], bg[0]), blend(fg[1], bg[1]), blend(fg[2], bg[2])]
+      .map(v => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0'))
+      .join('')
+  );
+}
+
+/** 말풍선 안 인라인 코드 칩의 실제 합성 바탕색(`#rrggbbaa`면 말풍선 위에 얹은 색). */
+export function inlineCodeEffectiveBg(chipBg: string, bubbleBg: string): string {
+  if (/^#[0-9a-f]{8}$/i.test(chipBg)) {
+    const alpha = parseInt(chipBg.slice(7, 9), 16) / 255;
+    return compositeHexOver(chipBg.slice(0, 7), alpha, bubbleBg);
+  }
+  return chipBg;
+}
+
+export function inlineCodeFor(
+  p: Pick<Palette, 'surfacePressed'>,
+  tone: {bg: string; fg: string},
+  mine: boolean,
+): string {
+  if (!mine && contrast(tone.fg, p.surfacePressed) >= BUBBLE_MIN_CONTRAST) {
+    return p.surfacePressed;
+  }
+  if (mine) {
+    const tinted = compositeHexOver(tone.fg, INLINE_CODE_ALPHA, tone.bg);
+    if (contrast(tone.fg, tinted) >= BUBBLE_MIN_CONTRAST) {
+      return tone.fg + INLINE_CODE_ALPHA_HEX;
+    }
+  }
+  const lightInk = toOklch(tone.fg).L > toOklch(tone.bg).L;
+  for (const dir of [lightInk ? -1 : 1, lightInk ? 1 : -1] as const) {
+    for (const shift of INLINE_CODE_SHIFTS) {
+      const candidate = shifted(tone.bg, dir * shift);
+      if (
+        contrast(candidate, tone.bg) >= QUOTE_HEAD_VISIBLE_STEP &&
+        contrast(tone.fg, candidate) >= BUBBLE_MIN_CONTRAST
+      ) {
+        return candidate;
+      }
+    }
+  }
+  return tone.bg;
 }

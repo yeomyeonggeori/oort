@@ -19,8 +19,8 @@
 // dynamic member/channel/conversation state.
 // =============================================================================
 
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, isAbsolute, relative, resolve } from "node:path";
+import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { registerCoreTsHooks } from "./loadCoreTs.mjs";
@@ -28,9 +28,16 @@ import { registerCoreTsHooks } from "./loadCoreTs.mjs";
 registerCoreTsHooks();
 
 const { buildMessengerMap } = await import("../../src/features/messengerMap/builder.ts");
-const { canonicalJsonStringify, compareMessengerMaps, validateMessengerMap } = await import(
-  "../../src/features/messengerMap/verify.ts"
-);
+const {
+  canonicalJsonStringify,
+  compareMessengerMaps,
+  redactMessengerMapDiff,
+  redactPatternHit,
+  redactTextValue,
+  redactValidationIssue,
+  scanForSuspiciousPatterns,
+  validateMessengerMap,
+} = await import("../../src/features/messengerMap/verify.ts");
 
 export const DEFAULT_REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
 
@@ -1589,6 +1596,46 @@ function extractScreens(read, surfaces, aiHub, clientCommands) {
   return { screens, allSettingsSectionIds };
 }
 
+function isPathInsideRoot(rootDir, targetPath) {
+  const rel = relative(rootDir, targetPath);
+  return rel !== "" && rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+}
+
+function resolveRealPathWithMissingTail(targetPath) {
+  let probe = resolve(targetPath);
+  const missingSegments = [];
+  while (!existsSync(probe)) {
+    const parent = dirname(probe);
+    if (parent === probe) break;
+    missingSegments.unshift(basename(probe));
+    probe = parent;
+  }
+  const realBase = existsSync(probe) ? realpathSync(probe) : probe;
+  return missingSegments.length > 0 ? resolve(realBase, ...missingSegments) : realBase;
+}
+
+function resolveSymlinkChainTarget(linkPath) {
+  let current = linkPath;
+  const visited = new Set();
+  for (let hops = 0; hops < 40; hops += 1) {
+    if (visited.has(current)) {
+      throw new Error(`Circular symlink detected while resolving permission matrix path: ${linkPath}`);
+    }
+    visited.add(current);
+    let stat;
+    try {
+      stat = lstatSync(current);
+    } catch {
+      break;
+    }
+    if (!stat.isSymbolicLink()) break;
+    const rawTarget = readlinkSync(current);
+    const parentReal = resolveRealPathWithMissingTail(dirname(current));
+    current = resolve(parentReal, rawTarget);
+  }
+  return resolveRealPathWithMissingTail(current);
+}
+
 function loadPermissionMatrix(repoRoot, permissionMatrixPath, permissionMatrixOverride) {
   if (permissionMatrixOverride !== undefined && permissionMatrixOverride !== null) {
     const parsed = JSON.parse(permissionMatrixOverride);
@@ -1597,13 +1644,36 @@ function loadPermissionMatrix(repoRoot, permissionMatrixPath, permissionMatrixOv
   if (!permissionMatrixPath) return null;
   const resolvedRoot = resolve(repoRoot);
   const full = resolve(resolvedRoot, permissionMatrixPath);
-  const rel = relative(resolvedRoot, full);
-  if (rel.startsWith("..") || isAbsolute(rel)) {
+  if (!isPathInsideRoot(resolvedRoot, full)) {
     throw new Error(`Permission matrix path must stay inside repository root: ${permissionMatrixPath}`);
   }
-  if (!existsSync(full)) return null;
-  const parsed = JSON.parse(readFileSync(full, "utf8"));
-  return normalizePermissionMatrix(permissionMatrixPath, parsed);
+  const realRoot = existsSync(resolvedRoot) ? realpathSync(resolvedRoot) : resolvedRoot;
+  if (existsSync(full)) {
+    const realFull = realpathSync(full);
+    if (!isPathInsideRoot(realRoot, realFull)) {
+      throw new Error(
+        `Permission matrix path must stay inside repository root (symlink escape rejected): ${permissionMatrixPath}`
+      );
+    }
+    const parsed = JSON.parse(readFileSync(realFull, "utf8"));
+    return normalizePermissionMatrix(permissionMatrixPath, parsed);
+  }
+  // Check dangling symlinks and symlinked ancestor directories even when the target does not exist.
+  let hasSymlinkEntry = false;
+  try {
+    hasSymlinkEntry = lstatSync(full).isSymbolicLink();
+  } catch {
+    hasSymlinkEntry = false;
+  }
+  const candidateReal = hasSymlinkEntry
+    ? resolveSymlinkChainTarget(full)
+    : resolveRealPathWithMissingTail(full);
+  if (!isPathInsideRoot(realRoot, candidateReal)) {
+    throw new Error(
+      `Permission matrix path must stay inside repository root (symlink escape rejected): ${permissionMatrixPath}`
+    );
+  }
+  return null;
 }
 
 function normalizePermissionMatrix(file, parsed) {
@@ -1878,14 +1948,27 @@ export function countTsArrayElementsIndependent(source, constName) {
         while (i < len && isIdentChar(source[i])) i += 1;
         const ident = source.slice(nameStart, i);
         if (ident === constName) {
+          skipWsAndComments();
+          if (source[i] !== ":" && source[i] !== "=") continue;
           let typeDepth = 0;
           while (i < len) {
             skipWsAndComments();
+            if (i >= len) break;
             if (skipJsString()) continue;
             const c = source[i];
+            if (c === "=" && source[i + 1] === ">") {
+              i += 2;
+              continue;
+            }
+            if (c === "=" && source[i + 1] === "=") {
+              i += 2;
+              continue;
+            }
             if (c === "[" || c === "(" || c === "{" || c === "<") typeDepth += 1;
             else if (c === "]" || c === ")" || c === "}" || c === ">") typeDepth -= 1;
-            else if (c === "=" && source[i + 1] !== ">" && source[i + 1] !== "=" && typeDepth === 0) {
+            else if (c === ";" && typeDepth === 0) {
+              break;
+            } else if (c === "=" && typeDepth === 0) {
               i += 1;
               break;
             }
@@ -2032,20 +2115,338 @@ export function verifyIndependentCounts({ read, document, hasPermissionMatrix = 
   };
 }
 
-// ---- Symbol existence verification in source files (H1 + M3) ----------------
+// ---- Symbol existence verification in source files (H1 + M3 + #6464) --------
 
-function escapeRegExp(text) {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function findRustConstDecl(cleaned, constName) {
+  let i = 0;
+  const len = cleaned.length;
+  const isIdentChar = (c) => /[A-Za-z0-9_]/.test(c);
+
+  while (i < len) {
+    const ch = cleaned[i];
+    const rawStr = tryParseRustRawString(cleaned, i);
+    if (rawStr) {
+      i = rawStr.end;
+      continue;
+    }
+    if (ch === '"') {
+      const parsed = parseRustStringLiteral(cleaned, i);
+      if (!parsed) return null;
+      i = parsed.end;
+      continue;
+    }
+    const charEnd = trySkipRustCharLiteral(cleaned, i);
+    if (charEnd > 0) {
+      i = charEnd;
+      continue;
+    }
+    if (/[A-Za-z_]/.test(ch)) {
+      const start = i;
+      while (i < len && isIdentChar(cleaned[i])) i += 1;
+      if (cleaned.slice(start, i) === "const") {
+        while (i < len && /\s/.test(cleaned[i])) i += 1;
+        const nameStart = i;
+        while (i < len && isIdentChar(cleaned[i])) i += 1;
+        if (cleaned.slice(nameStart, i) === constName) {
+          while (i < len && /\s/.test(cleaned[i])) i += 1;
+          if (cleaned[i] === ":") {
+            return i;
+          }
+        }
+      }
+      continue;
+    }
+    i += 1;
+  }
+  return null;
+}
+
+function extractRustConstArrayInner(cleaned, constName) {
+  const colonIdx = findRustConstDecl(cleaned, constName);
+  if (colonIdx === null) return null;
+  let i = colonIdx + 1;
+  let typeDepth = 0;
+  while (i < cleaned.length) {
+    const ch = cleaned[i];
+    const rawStr = tryParseRustRawString(cleaned, i);
+    if (rawStr) {
+      i = rawStr.end;
+      continue;
+    }
+    if (ch === '"') {
+      const parsed = parseRustStringLiteral(cleaned, i);
+      if (!parsed) return null;
+      i = parsed.end;
+      continue;
+    }
+    const charEnd = trySkipRustCharLiteral(cleaned, i);
+    if (charEnd > 0) {
+      i = charEnd;
+      continue;
+    }
+    if (ch === "[" || ch === "(" || ch === "{") typeDepth += 1;
+    else if (ch === "]" || ch === ")" || ch === "}") typeDepth -= 1;
+    else if (ch === "=" && typeDepth === 0) {
+      i += 1;
+      break;
+    } else if (ch === ";" && typeDepth === 0) {
+      return null;
+    }
+    i += 1;
+  }
+  while (i < cleaned.length && /\s/.test(cleaned[i])) i += 1;
+  if (cleaned[i] === "&") {
+    i += 1;
+    while (i < cleaned.length && /\s/.test(cleaned[i])) i += 1;
+  }
+  if (cleaned[i] !== "[") return null;
+  const openIdx = i;
+  const closeIdx = findMatchingDelim(cleaned, openIdx, "[", "]");
+  if (closeIdx < 0) return null;
+  return cleaned.slice(openIdx + 1, closeIdx);
+}
+
+function collectRustContainerMemberIds(cleaned, constName, strConsts, file) {
+  const inner = extractRustConstArrayInner(cleaned, constName);
+  if (inner === null) return null;
+  let rawItems;
+  try {
+    rawItems = splitRustTopLevelItems(inner, `${file} (${constName})`);
+  } catch {
+    return null;
+  }
+  const members = new Set();
+  for (let idx = 0; idx < rawItems.length; idx += 1) {
+    const item = rawItems[idx];
+    const braceOpen = item.indexOf("{");
+    if (braceOpen < 0) continue;
+    const braceClose = findMatchingDelim(item, braceOpen, "{", "}");
+    if (braceClose !== item.length - 1) continue;
+    let fields;
+    try {
+      fields = parseRustStructFields(item.slice(braceOpen + 1, braceClose), `${file} (${constName}[${idx}])`);
+    } catch {
+      continue;
+    }
+    for (const key of ["id", "name"]) {
+      const field = fields.get(key);
+      if (!field) continue;
+      if (field.kind === "string") {
+        members.add(field.value);
+      } else if (strConsts.has(field.raw)) {
+        members.add(strConsts.get(field.raw));
+      }
+    }
+  }
+  return members;
+}
+
+function collectTopLevelNamedImports(sf) {
+  const imports = new Map();
+  for (const stmt of sf.statements) {
+    if (!ts.isImportDeclaration(stmt) || !ts.isStringLiteral(stmt.moduleSpecifier)) continue;
+    const spec = stmt.moduleSpecifier.text;
+    const bindings = stmt.importClause?.namedBindings;
+    if (!bindings || !ts.isNamedImports(bindings)) continue;
+    for (const elem of bindings.elements) {
+      imports.set(elem.name.text, {
+        importedName: elem.propertyName ? elem.propertyName.text : elem.name.text,
+        moduleSpecifier: spec,
+      });
+    }
+  }
+  return imports;
+}
+
+function resolveImportedRegistryFile(moduleSpecifier) {
+  if (moduleSpecifier.startsWith("@momo/core/")) {
+    const candidate = `packages/momo-core/src/${moduleSpecifier.slice("@momo/core/".length)}.ts`;
+    if (ALLOWED_REGISTRY_FILE_SET.has(candidate)) return candidate;
+  }
+  return null;
+}
+
+function hasAiHubSectionMapSpread(arrNode) {
+  for (const elem of arrNode.elements) {
+    if (!ts.isSpreadElement(elem)) continue;
+    const spreadExpr = unwrap(elem.expression);
+    if (
+      !spreadExpr ||
+      !ts.isCallExpression(spreadExpr) ||
+      !ts.isPropertyAccessExpression(spreadExpr.expression) ||
+      !ts.isIdentifier(spreadExpr.expression.expression) ||
+      spreadExpr.expression.expression.text !== "AI_HUB_SECTIONS" ||
+      spreadExpr.expression.name.text !== "map"
+    ) {
+      continue;
+    }
+    const mapper = unwrap(spreadExpr.arguments[0]);
+    if (!mapper || (!ts.isArrowFunction(mapper) && !ts.isFunctionExpression(mapper))) continue;
+    const param = mapper.parameters[0];
+    if (!param || !ts.isIdentifier(param.name)) continue;
+    const paramName = param.name.text;
+
+    const returnedObjs = [];
+    if (ts.isBlock(mapper.body)) {
+      for (const stmt of mapper.body.statements) {
+        if (ts.isReturnStatement(stmt) && stmt.expression) {
+          const obj = unwrap(stmt.expression);
+          if (obj && ts.isObjectLiteralExpression(obj)) returnedObjs.push(obj);
+        }
+      }
+    } else {
+      const obj = unwrap(mapper.body);
+      if (obj && ts.isObjectLiteralExpression(obj)) returnedObjs.push(obj);
+    }
+
+    for (const obj of returnedObjs) {
+      for (const prop of obj.properties) {
+        if (!ts.isPropertyAssignment(prop) || propNameText(prop.name) !== "id") continue;
+        const init = unwrap(prop.initializer);
+        if (
+          init &&
+          ts.isTemplateExpression(init) &&
+          init.head.text === "nav.ai." &&
+          init.templateSpans.length === 1 &&
+          init.templateSpans[0].literal.text === ""
+        ) {
+          const spanExpr = unwrap(init.templateSpans[0].expression);
+          if (
+            spanExpr &&
+            ts.isPropertyAccessExpression(spanExpr) &&
+            ts.isIdentifier(spanExpr.expression) &&
+            spanExpr.expression.text === paramName &&
+            spanExpr.name.text === "id"
+          ) {
+            return true;
+          }
+        }
+      }
+    }
+  }
+  return false;
 }
 
 export function verifySourcesExistInFiles(document, read, permissionMatrix = null) {
   const issues = [];
   const fileCache = new Map();
+  const rustCache = new Map();
+  const tsCache = new Map();
+  const jsonCache = new Map();
+
   const readCached = (relPath) => {
     if (!fileCache.has(relPath)) {
       fileCache.set(relPath, read(relPath));
     }
     return fileCache.get(relPath);
+  };
+
+  const getRustInfo = (relPath) => {
+    if (!rustCache.has(relPath)) {
+      const cleaned = stripRustComments(readCached(relPath));
+      const { strConsts } = collectRustConsts(cleaned);
+      rustCache.set(relPath, {
+        cleaned,
+        strConsts,
+        containers: new Map(),
+      });
+    }
+    return rustCache.get(relPath);
+  };
+
+  const getTsInfo = (relPath) => {
+    if (!tsCache.has(relPath)) {
+      const sf = parseTs(relPath, readCached(relPath));
+      tsCache.set(relPath, {
+        sf,
+        consts: collectTopLevelConstNodes(sf),
+        imports: collectTopLevelNamedImports(sf),
+        arrayMembers: new Map(),
+      });
+    }
+    return tsCache.get(relPath);
+  };
+
+  const resolveTsString = (exprNode, relPath, seen = new Set()) => {
+    const n = unwrap(exprNode);
+    if (!n) return null;
+    if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) {
+      return n.text;
+    }
+    if (ts.isIdentifier(n)) {
+      const key = `${relPath}#${n.text}`;
+      if (seen.has(key)) return null;
+      const nextSeen = new Set(seen);
+      nextSeen.add(key);
+      const info = getTsInfo(relPath);
+      if (info.consts.has(n.text)) {
+        return resolveTsString(info.consts.get(n.text), relPath, nextSeen);
+      }
+      const imp = info.imports.get(n.text);
+      if (imp) {
+        const targetFile = resolveImportedRegistryFile(imp.moduleSpecifier);
+        if (targetFile) {
+          const targetInfo = getTsInfo(targetFile);
+          if (targetInfo.consts.has(imp.importedName)) {
+            return resolveTsString(targetInfo.consts.get(imp.importedName), targetFile, nextSeen);
+          }
+        }
+      }
+    }
+    return null;
+  };
+
+  const resolveTsObjectId = (objNode, relPath, seen = new Set()) => {
+    let resolvedId = null;
+    const info = getTsInfo(relPath);
+    for (const prop of objNode.properties) {
+      if (ts.isSpreadAssignment(prop)) {
+        const spreadExpr = unwrap(prop.expression);
+        if (spreadExpr && ts.isIdentifier(spreadExpr) && !seen.has(spreadExpr.text)) {
+          const target = unwrap(info.consts.get(spreadExpr.text));
+          if (target && ts.isObjectLiteralExpression(target)) {
+            const nextSeen = new Set(seen);
+            nextSeen.add(spreadExpr.text);
+            const inheritedId = resolveTsObjectId(target, relPath, nextSeen);
+            if (inheritedId !== null) resolvedId = inheritedId;
+          }
+        }
+      } else if (ts.isPropertyAssignment(prop) && propNameText(prop.name) === "id") {
+        resolvedId = resolveTsString(prop.initializer, relPath);
+      } else if (ts.isShorthandPropertyAssignment(prop) && prop.name.text === "id") {
+        resolvedId = resolveTsString(prop.name, relPath);
+      }
+    }
+    return resolvedId;
+  };
+
+  const getTsArrayMembers = (relPath, container) => {
+    const info = getTsInfo(relPath);
+    if (!info.arrayMembers.has(container)) {
+      const containerNode = unwrap(info.consts.get(container));
+      if (!containerNode || !ts.isArrayLiteralExpression(containerNode)) {
+        info.arrayMembers.set(container, null);
+      } else {
+        const members = new Set();
+        for (const elem of containerNode.elements) {
+          if (ts.isSpreadElement(elem)) continue;
+          const unwrapped = unwrap(elem);
+          if (!unwrapped) continue;
+          if (ts.isObjectLiteralExpression(unwrapped)) {
+            const id = resolveTsObjectId(unwrapped, relPath);
+            if (id !== null) members.add(id);
+          } else if (ts.isIdentifier(unwrapped)) {
+            const refNode = unwrap(info.consts.get(unwrapped.text));
+            if (refNode && ts.isObjectLiteralExpression(refNode)) {
+              const id = resolveTsObjectId(refNode, relPath, new Set([unwrapped.text]));
+              if (id !== null) members.add(id);
+            }
+          }
+        }
+        info.arrayMembers.set(container, { node: containerNode, members });
+      }
+    }
+    return info.arrayMembers.get(container);
   };
 
   const checkRef = (ownerLabel, ref) => {
@@ -2062,23 +2463,64 @@ export function verifySourcesExistInFiles(document, read, permissionMatrix = nul
       return;
     }
 
-    const content = readCached(ref.file);
     const sym = ref.symbol;
 
     if (ref.file.endsWith(".json")) {
-      const parsed = JSON.parse(content);
+      if (!jsonCache.has(ref.file)) {
+        jsonCache.set(ref.file, JSON.parse(readCached(ref.file)));
+      }
+      const parsed = jsonCache.get(ref.file);
       if (!Object.prototype.hasOwnProperty.call(parsed, sym)) {
         issues.push(`${ownerLabel}: JSON key "${sym}" not found in ${ref.file}`);
       }
       return;
     }
 
+    if (ref.file.endsWith(".rs")) {
+      const rustInfo = getRustInfo(ref.file);
+      const colonIdx = sym.indexOf(":");
+      if (colonIdx >= 0) {
+        const container = sym.slice(0, colonIdx);
+        const member = sym.slice(colonIdx + 1);
+        if (!rustInfo.containers.has(container)) {
+          rustInfo.containers.set(
+            container,
+            collectRustContainerMemberIds(rustInfo.cleaned, container, rustInfo.strConsts, ref.file)
+          );
+        }
+        const members = rustInfo.containers.get(container);
+        if (!members) {
+          issues.push(`${ownerLabel}: container "${container}" not found in ${ref.file}`);
+          return;
+        }
+        if (!members.has(member)) {
+          issues.push(`${ownerLabel}: symbol member "${member}" not found in ${container} of ${ref.file}`);
+        }
+        return;
+      }
+      if (findRustConstDecl(rustInfo.cleaned, sym) === null) {
+        issues.push(`${ownerLabel}: Rust const "${sym}" not found in ${ref.file}`);
+      }
+      return;
+    }
+
+    // TypeScript registry files (AST-scoped, comments excluded)
+    const tsInfo = getTsInfo(ref.file);
+
     if (sym.startsWith("CUSTOMIZE_MAP.")) {
       const member = sym.slice("CUSTOMIZE_MAP.".length);
-      const hasContainer = /\bCUSTOMIZE_MAP\b/.test(content);
-      const hasKey = new RegExp(`(?:^|[\\s,{])${escapeRegExp(member)}\\s*:`).test(content);
-      if (!hasContainer || !hasKey) {
-        issues.push(`${ownerLabel}: symbol "${sym}" not found in ${ref.file}`);
+      const mapNode = unwrap(tsInfo.consts.get("CUSTOMIZE_MAP"));
+      if (!mapNode || !ts.isObjectLiteralExpression(mapNode)) {
+        issues.push(`${ownerLabel}: container "CUSTOMIZE_MAP" not found in ${ref.file}`);
+        return;
+      }
+      const hasKey = mapNode.properties.some(
+        (prop) =>
+          (ts.isPropertyAssignment(prop) && propNameText(prop.name) === member) ||
+          (ts.isShorthandPropertyAssignment(prop) && prop.name.text === member)
+      );
+      if (!hasKey) {
+        issues.push(`${ownerLabel}: symbol "${sym}" not found in CUSTOMIZE_MAP of ${ref.file}`);
       }
       return;
     }
@@ -2087,32 +2529,31 @@ export function verifySourcesExistInFiles(document, read, permissionMatrix = nul
     if (colonIdx >= 0) {
       const container = sym.slice(0, colonIdx);
       const member = sym.slice(colonIdx + 1);
-      const hasContainer = new RegExp(`\\b${escapeRegExp(container)}\\b`).test(content);
-      if (!hasContainer) {
+      const arrInfo = getTsArrayMembers(ref.file, container);
+      if (!arrInfo) {
         issues.push(`${ownerLabel}: container "${container}" not found in ${ref.file}`);
         return;
       }
       if (container === "STATIC_COMMANDS" && member.startsWith("nav.ai.")) {
         const sectionId = member.slice("nav.ai.".length);
-        const aiHubContent = readCached(REGISTRY_FILES.aiHubModel);
+        const aiHubArr = getTsArrayMembers(REGISTRY_FILES.aiHubModel, "AI_HUB_SECTIONS");
         const ok =
-          content.includes("AI_HUB_SECTIONS") &&
-          content.includes("nav.ai.${") &&
-          aiHubContent.includes(JSON.stringify(sectionId));
+          hasAiHubSectionMapSpread(arrInfo.node) &&
+          aiHubArr !== null &&
+          aiHubArr.members.has(sectionId);
         if (!ok) {
           issues.push(`${ownerLabel}: mapped symbol "${sym}" not grounded in ${ref.file} / aiHubModel.ts`);
         }
         return;
       }
-      const hasMember = content.includes(JSON.stringify(member)) || content.includes(`'${member}'`);
-      if (!hasMember) {
-        issues.push(`${ownerLabel}: symbol member "${member}" not found in ${ref.file}`);
+      if (!arrInfo.members.has(member)) {
+        issues.push(`${ownerLabel}: symbol member "${member}" not found in ${container} of ${ref.file}`);
       }
       return;
     }
 
-    if (!new RegExp(`\\b${escapeRegExp(sym)}\\b`).test(content)) {
-      issues.push(`${ownerLabel}: symbol "${sym}" not found in ${ref.file}`);
+    if (!tsInfo.consts.has(sym)) {
+      issues.push(`${ownerLabel}: symbol "${sym}" not found as top-level const in ${ref.file}`);
     }
   };
 
@@ -2226,13 +2667,25 @@ export function generateMessengerMap(options = {}) {
     expectPermissionMatrix: extracted.permissionMatrix !== null,
     allowedRegistryFiles: allowedFiles,
   });
+  const suspiciousPatterns = scanForSuspiciousPatterns(document);
   return {
     document,
     extracted,
     validation,
+    suspiciousPatterns,
     counts: countCheck.counts,
     json: `${JSON.stringify(document, null, 2)}\n`,
   };
 }
 
-export { buildMessengerMap, canonicalJsonStringify, compareMessengerMaps, validateMessengerMap };
+export {
+  buildMessengerMap,
+  canonicalJsonStringify,
+  compareMessengerMaps,
+  redactMessengerMapDiff,
+  redactPatternHit,
+  redactTextValue,
+  redactValidationIssue,
+  scanForSuspiciousPatterns,
+  validateMessengerMap,
+};

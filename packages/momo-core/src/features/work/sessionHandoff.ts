@@ -215,10 +215,10 @@ export const TAKEOVER_PICKER_COPY = {
   group: `${HANDOFF_COPY.takeover.verb}할 호스트`,
   /** 확정 버튼의 보이는 글자. 폭이 흔들리지 않게 호스트 이름을 담지 않는다. */
   confirm: HANDOFF_COPY.takeover.button,
-  /** 확정 버튼의 접근성 이름. 「성재 맥북에서 인수」. */
+  /** 확정 버튼의 접근성 이름. 「지후 맥북에서 인수」. */
   action: (hostName: string): string =>
     `${hostName}에서 ${HANDOFF_COPY.takeover.verb}`,
-  /** 진행 중인 버튼의 접근성 이름. 「성재 맥북에서 인수 중」. */
+  /** 진행 중인 버튼의 접근성 이름. 「지후 맥북에서 인수 중」. */
   busy: (hostName: string): string =>
     `${hostName}에서 ${HANDOFF_COPY.takeover.verb} 중`,
 } as const;

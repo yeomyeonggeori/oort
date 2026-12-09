@@ -1,4 +1,5 @@
 {
+  "scheduled.trigger.label": "定时发送",
   "scheduled.menu.zone": "按 {zone} 计算",
   "scheduled.preset.tomorrow": "明天",
   "scheduled.preset.nextMonday": "下周一",
@@ -10,11 +11,17 @@
   "scheduled.dialog.quickPresets": "快捷时间",
   "scheduled.dialog.preview": "将于 {when} 发送",
   "scheduled.status.scheduled": "已定时于 {when} 发送",
+  "scheduled.banner.pending": "此{place, select, channel {频道} dm {对话} other {话题}}有 {count, number} 条定时消息",
+  "scheduled.banner.pendingNarrow": "{count, number} 条定时消息",
+  "scheduled.banner.failed": "有 {count, number} 条定时消息未能发送",
+  "scheduled.banner.failedNarrow": "{count, number} 条定时消息未发送",
+  "scheduled.banner.action": "查看",
   "scheduled.list.when": "将于 {when} 发送",
   "scheduled.list.soon": "即将发送",
   "scheduled.action.rowMenu": "{channelLabel}，{when} 定时消息操作",
   "scheduled.review.when": "原定于 {when} 发送",
   "scheduled.edit.changeTime": "更改时间",
+  "scheduled.empty.bodyWeb": "输入消息后，点击发送旁的「定时发送」时钟按钮选择时间即可定时",
   "scheduled.row.ariaWithPreview": "{channelLabel}，{preview}，{tail}",
   "scheduled.row.ariaNoPreview": "{channelLabel}，{tail}"
 }

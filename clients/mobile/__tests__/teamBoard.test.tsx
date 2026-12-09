@@ -295,7 +295,7 @@ describe('상태 순서와 구간', () => {
       'team-board-row-S-REVIEW',
       'team-board-row-S-DONE',
     ]);
-    // 대기 상태의 말은 코어 정본 「응답 필요」다(성재 결정 2026-10-01).
+    // 대기 상태의 말은 코어 정본 「응답 필요」다(owner 결정 2026-10-01).
     expect(screen.getByTestId('team-board-state-S-WAIT')).toHaveTextContent(
       /^!?응답 필요$/,
     );

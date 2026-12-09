@@ -145,7 +145,7 @@ function mountSection(options?: {
     ["roster", WS],
     [{ ...rosterMember(), ...(options?.avatarUrl ? { avatarUrl: options.avatarUrl } : {}) }]
   );
-  fetchRoster.mockResolvedValue([rosterMember("성재")]);
+  fetchRoster.mockResolvedValue([rosterMember("지후")]);
   const replaceSessionMember = vi.fn();
   const session: SessionContextValue = {
     session: {
@@ -179,7 +179,7 @@ function mountSection(options?: {
 
 describe("ProfileSection", () => {
   it("표시 이름 저장은 PATCH 1회이고 성공 시에만 invalidate한다", async () => {
-    const member = sessionMember("성재");
+    const member = sessionMember("지후");
     changeMyProfile.mockResolvedValue(member);
     const { host, client, replaceSessionMember } = mountSection();
     const invalidate = vi.spyOn(client, "invalidateQueries");
@@ -188,7 +188,7 @@ describe("ProfileSection", () => {
     const input = host.querySelector(
       '[data-testid="profile-display-name"]'
     ) as HTMLInputElement;
-    act(() => setInputValue(input, "성재"));
+    act(() => setInputValue(input, "지후"));
     const save = host.querySelector(
       '[data-testid="profile-save"]'
     ) as HTMLButtonElement;
@@ -199,7 +199,7 @@ describe("ProfileSection", () => {
     await vi.waitFor(() => {
       expect(changeMyProfile).toHaveBeenCalledTimes(1);
     });
-    expect(changeMyProfile).toHaveBeenCalledWith(WS, { displayName: "성재" });
+    expect(changeMyProfile).toHaveBeenCalledWith(WS, { displayName: "지후" });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["roster", WS] });
     expect(replaceSessionMember).toHaveBeenCalledTimes(1);
     expect(replaceSessionMember).toHaveBeenCalledWith(member);
@@ -208,7 +208,7 @@ describe("ProfileSection", () => {
         (call) =>
           JSON.stringify(call[0]) === JSON.stringify(["roster", WS]) &&
           Array.isArray(call[1]) &&
-          (call[1] as RosterMember[])[0]?.displayName === "성재"
+          (call[1] as RosterMember[])[0]?.displayName === "지후"
       )
     ).toBe(false);
     expect(
@@ -229,7 +229,7 @@ describe("ProfileSection", () => {
     const input = host.querySelector(
       '[data-testid="profile-display-name"]'
     ) as HTMLInputElement;
-    act(() => setInputValue(input, "성재"));
+    act(() => setInputValue(input, "지후"));
     await act(async () => {
       (
         host.querySelector('[data-testid="profile-save"]') as HTMLButtonElement
@@ -243,7 +243,7 @@ describe("ProfileSection", () => {
     ).toBe("한지후");
 
     await act(async () => {
-      resolvePatch?.(sessionMember("성재"));
+      resolvePatch?.(sessionMember("지후"));
     });
     await vi.waitFor(() => {
       expect(replaceSessionMember).toHaveBeenCalledTimes(1);
@@ -280,7 +280,7 @@ describe("ProfileSection", () => {
     const input = host.querySelector(
       '[data-testid="profile-display-name"]'
     ) as HTMLInputElement;
-    act(() => setInputValue(input, "성재"));
+    act(() => setInputValue(input, "지후"));
     await act(async () => {
       (
         host.querySelector('[data-testid="profile-save"]') as HTMLButtonElement

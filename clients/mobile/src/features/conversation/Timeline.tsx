@@ -248,7 +248,7 @@ import {
 //
 // ## …and one `scrollToEnd` is not enough to honour it (goal RN-P3)
 //
-// 성재 kept seeing the defect from MID-history while it behaved near the tail.
+// owner kept seeing the defect from MID-history while it behaved near the tail.
 // That split is the clue, and the reason is in `VirtualizedList` rather than
 // here. Two facts, read out of `@react-native/virtualized-lists@0.86.2`:
 //
@@ -3582,7 +3582,7 @@ function TimelineInner({
       landingMessage !== null ? landingMessage.id : jumpTarget.messageId;
     // 도착했을 때 **이미 결정된** 승인 카드는 틴트를 입지 않는다 (#3921). 틴트는 앰버,
     // 이 폰에서 「사람이 할 일이 남아 있다」를 맡는 색이다 — 「승인됨」 칩 옆에서 그 색이
-    // 서면 끝난 일이 안 끝난 것처럼 읽힌다(성재가 본 그 모순). 세웠다가 곧바로 거두는 길
+    // 서면 끝난 일이 안 끝난 것처럼 읽힌다(owner가 본 그 모순). 세웠다가 곧바로 거두는 길
     // (아래 결정 효과)도 있지만 그러면 한 커밋 동안 틴트가 켜졌다 녹는다. 처음부터 세우지
     // 않는다. 카드가 어디서 결정됐는지는 묻지 않는다 — 이 기기든 다른 기기든 같은 말이다.
     const alreadyDecided =

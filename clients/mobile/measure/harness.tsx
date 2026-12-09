@@ -1143,7 +1143,7 @@ function Harness(): React.JSX.Element {
       // ---- 4. the same journey, three ways, read off the animation ----------
       // See the note above `Travel`. This is the instrument that survives the
       // move to the native driver, and the third run is the one that answers
-      // the question 성재's second report actually asks: does a busy JS thread
+      // the question owner's second report actually asks: does a busy JS thread
       // still make the composer late.
       // Put the keyboard back down FIRST, and wait for iOS to finish doing it.
       // Step 3 above left it up (that is how it measured the gap), and a "raise"
@@ -1825,7 +1825,7 @@ function ms(value: number | null): string {
  *
  * The verdict is deliberately BOTH times: a run that starts on time and arrives
  * late is the stutter, and a run that arrives on time having started late is the
- * lateness 성재 reported. `midFlight` is printed beside them because a zero
+ * lateness owner reported. `midFlight` is printed beside them because a zero
  * there means the animation never glided at all — it snapped — and no pair of
  * times can tell you that.
  */

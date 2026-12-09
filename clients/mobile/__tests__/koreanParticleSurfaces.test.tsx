@@ -67,7 +67,7 @@ function mountComposer(agent: RosterMember) {
 afterEach(cleanup);
 
 describe('에이전트 DM 입력창 위에는 「멘션 없이 바로 말하면 …」 안내가 없다 (#4016)', () => {
-  // 성재 3047: 정상일 때마다 서는 안내는 뺀다. 이름의 조사(루나가·김인턴이·Hermes가)를 고르던 규칙은
+  // owner 3047: 정상일 때마다 서는 안내는 뺀다. 이름의 조사(루나가·김인턴이·Hermes가)를 고르던 규칙은
   // 이제 답하지 **않는** 경우의 문장(`dmComposerHint` 의 경고 상태)에서만 쓰이고, 그 문장은 서버 상태를
   // 받는 `useDmDeliveryHint` 의 몫이다. 여기서는 세 종류의 이름 모두에서 안내가 사라졌음을 못 박는다.
   it.each([
