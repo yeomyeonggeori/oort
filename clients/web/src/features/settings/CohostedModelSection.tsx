@@ -246,7 +246,7 @@ function ModelBody({
           className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2"
           data-testid="ai-cohosted-model-current"
         >
-          <div className="min-w-0 flex-1 sm:max-w-sm sm:flex-none">
+          <div className="min-w-0 grow basis-pane-sm sm:max-w-sm sm:flex-none">
             <ListboxSelect
               aria-label={formatMessage("aiHub.hero.modelSelectLabel")}
               data-testid="ai-cohosted-model-select"

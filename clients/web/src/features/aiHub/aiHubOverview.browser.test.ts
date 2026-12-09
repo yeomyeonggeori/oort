@@ -867,7 +867,15 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                       text: el.textContent?.trim() ?? "",
                     }));
                     const modelSelect = document.querySelector<HTMLElement>('[data-testid="ai-cohosted-model-select"]');
+                    const modelPerm = document.querySelector<HTMLElement>('[data-testid="ai-cohosted-model-permission"]');
                     const modelRow = document.querySelector<HTMLElement>('[data-testid="ai-cohosted-model-current"]');
+                    const overlaps = (a: DOMRect, b: DOMRect) =>
+                      a.left < b.right - 0.5 &&
+                      a.right > b.left + 0.5 &&
+                      a.top < b.bottom - 0.5 &&
+                      a.bottom > b.top + 0.5;
+                    const msRect = modelSelect?.getBoundingClientRect() ?? null;
+                    const mpRect = modelPerm?.getBoundingClientRect() ?? null;
                     const heroAvatar = document.querySelector<HTMLElement>(
                       '[data-testid="ai-cohosted-connected"] [data-testid="member-avatar"], [data-testid="ai-cohosted-hero-avatar"]'
                     );
@@ -919,7 +927,10 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                       chips,
                       cohostedCount: document.querySelectorAll('[data-testid="ai-cohosted"]').length,
                       comboboxCount: document.querySelectorAll('[role="combobox"]').length,
-                      modelSelectHeight: modelSelect ? Math.round(modelSelect.getBoundingClientRect().height) : null,
+                      modelSelectWidth: msRect ? Math.round(msRect.width) : null,
+                      modelSelectHeight: msRect ? Math.round(msRect.height) : null,
+                      modelPermBelow: msRect && mpRect ? mpRect.top >= msRect.bottom - 1 : null,
+                      modelPermOverlaps: msRect && mpRect ? overlaps(msRect, mpRect) : null,
                       modelRowHasLabel: modelRow ? modelRow.querySelectorAll("label").length : 0,
                       modelSelectIsFirst: modelRow && modelSelect ? modelRow.firstElementChild?.contains(modelSelect) === true : null,
                       heroAvatarSize: heroAvatar
@@ -941,7 +952,9 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                       gridColumns: m.gridColumns,
                       heroAvatarSize: m.heroAvatarSize,
                       otherAvatarSize: m.otherAvatarSize,
+                      modelSelectWidth: m.modelSelectWidth,
                       modelSelectHeight: m.modelSelectHeight,
+                      modelPermBelow: m.modelPermBelow,
                       perms: m.perms,
                     };
                   }
@@ -992,7 +1005,10 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                     expect(m.cohostedCount, `${tag} cohosted`).toBe(1);
                     expect(m.heroAvatarSize, `${tag} hero avatar`).toEqual([44, 44]);
                     expect(m.otherAvatarSize, `${tag} other avatar`).toEqual([24, 24]);
+                    expect(m.modelSelectWidth, `${tag} select w`).toBeGreaterThanOrEqual(192);
                     expect(m.modelSelectHeight, `${tag} select h`).toBe(36);
+                    expect(m.modelPermBelow, `${tag} perm same row`).toBe(false);
+                    expect(m.modelPermOverlaps, `${tag} perm overlap`).toBe(false);
                     expect(m.modelRowHasLabel, `${tag} label`).toBe(0);
                     expect(m.modelSelectIsFirst, `${tag} first`).toBe(true);
                     expect(m.perms).toEqual([
@@ -1125,92 +1141,305 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                     fullPage: false,
                   });
                 }
+                if (role === "operator") {
+                  for (const wideWidth of [900, 1280, 1440] as const) {
+                    if (wideWidth !== 900) {
+                      await page.setViewportSize({ width: wideWidth, height: 960 });
+                      await page.evaluate(
+                        () =>
+                          new Promise<void>((resolve) =>
+                            requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+                          )
+                      );
+                    }
+                    const wideModel = await page.evaluate(() => {
+                      const sel = document.querySelector<HTMLElement>('[data-testid="ai-cohosted-model-select"]')!;
+                      const perm = document.querySelector<HTMLElement>('[data-testid="ai-cohosted-model-permission"]')!;
+                      const sr = sel.getBoundingClientRect();
+                      const pr = perm.getBoundingClientRect();
+                      const overlaps =
+                        sr.left < pr.right - 0.5 &&
+                        sr.right > pr.left + 0.5 &&
+                        sr.top < pr.bottom - 0.5 &&
+                        sr.bottom > pr.top + 0.5;
+                      return {
+                        docScrollWidth: document.documentElement.scrollWidth,
+                        innerWidth: window.innerWidth,
+                        selectWidth: Math.round(sr.width),
+                        selectHeight: Math.round(sr.height),
+                        permBelow: pr.top >= sr.bottom - 1,
+                        overlaps,
+                      };
+                    });
+                    measured[`en_${wideWidth}_operator_model`] = wideModel;
+                    expect(wideModel.docScrollWidth, `en ${wideWidth} overflow`).toBeLessThanOrEqual(
+                      wideModel.innerWidth
+                    );
+                    expect(wideModel.selectWidth, `en ${wideWidth} select w`).toBeGreaterThanOrEqual(192);
+                    expect(wideModel.selectHeight, `en ${wideWidth} select h`).toBe(36);
+                    expect(wideModel.permBelow, `en ${wideWidth} perm same row`).toBe(false);
+                    expect(wideModel.overlaps, `en ${wideWidth} perm overlap`).toBe(false);
+                  }
+                }
               } finally {
                 await ctx.close();
               }
             }
 
-            // (4) 좁은 폭(390 · 320) × 한국어 · 영어: 운영자 머리 카드 이름 · 설명 칸 바닥 폭 이상 · 단추 아래 줄(겹침 0)
-            for (const lang of ["ko-KR", "en-US"] as const) {
-              const { ctx, page } = await openScene({
-                width: 390,
-                height: 900,
-                scheme: "light",
-                scene: "overview",
-                role: "operator",
-                lang,
-              });
-              try {
-                await page.waitForSelector('[data-testid="ai-cohosted-model-select"]', { timeout: 5000 });
-                await page.waitForSelector('[data-testid="ai-cohosted-other-agents"]', { timeout: 5000 });
-                await page.waitForFunction(
-                  () =>
-                    ![...document.querySelectorAll("[data-status-chip]")].some((el) => {
-                      const t = el.textContent ?? "";
-                      return t.includes("확인하는 중") || t.includes("Checking");
-                    }),
-                  { timeout: 5000 }
-                );
-
-                for (const width of [390, 320] as const) {
-                  await page.setViewportSize({ width, height: 900 });
-                  await page.evaluate(
+            // (4) 좁은 폭(390 · 320) × 한국어 · 영어 × 밝게 · 어둡게:
+            //     - 운영자: 머리 카드 이름 · 설명 바닥 폭 + 모델 고르개 폭 ≥ 192px(320은 카드 안쪽 전체) · 모델 이름 읽힘 · 권한 표시 아래 줄 · 겹침 0
+            //     - 비운영자 멤버: 권한 표시 2종 카드 안 정렬 · 겹침 0 · 고르개 0 · 가로 넘침 0
+            for (const scheme of ["light", "dark"] as const) {
+              for (const lang of ["ko-KR", "en-US"] as const) {
+                const { ctx, page } = await openScene({
+                  width: 390,
+                  height: 900,
+                  scheme,
+                  scene: "overview",
+                  role: "operator",
+                  lang,
+                });
+                try {
+                  await page.waitForSelector('[data-testid="ai-cohosted-model-select"]', { timeout: 5000 });
+                  await page.waitForSelector('[data-testid="ai-cohosted-other-agents"]', { timeout: 5000 });
+                  await page.waitForFunction(
                     () =>
-                      new Promise<void>((resolve) =>
-                        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-                      )
+                      ![...document.querySelectorAll("[data-status-chip]")].some((el) => {
+                        const t = el.textContent ?? "";
+                        return t.includes("확인하는 중") || t.includes("Checking");
+                      }),
+                    { timeout: 5000 }
                   );
-                  const narrow = await page.evaluate(() => {
-                    const card = document.querySelector<HTMLElement>('[data-testid="ai-cohosted"]')!;
-                    const identity = document.querySelector<HTMLElement>('[data-testid="ai-cohosted-hero-identity"]')!;
-                    const subtitle = document.querySelector<HTMLElement>('[data-testid="ai-cohosted-hero-subtitle"]')!;
-                    const actions = document.querySelector<HTMLElement>('[data-testid="ai-cohosted-hero-actions"]')!;
-                    const title = document.querySelector<HTMLElement>("#ai-cohosted-title")!;
-                    const cRect = card.getBoundingClientRect();
-                    const iRect = identity.getBoundingClientRect();
-                    const sRect = subtitle.getBoundingClientRect();
-                    const aRect = actions.getBoundingClientRect();
-                    const overlaps = (a: DOMRect, b: DOMRect) =>
-                      a.left < b.right - 0.5 &&
-                      a.right > b.left + 0.5 &&
-                      a.top < b.bottom - 0.5 &&
-                      a.bottom > b.top + 0.5;
-                    return {
-                      docScrollWidth: document.documentElement.scrollWidth,
-                      innerWidth: window.innerWidth,
-                      identityWidth: Math.round(iRect.width),
-                      subtitleWidth: Math.round(sRect.width),
-                      titleScrollWidth: Math.round(title.scrollWidth),
-                      titleClientWidth: Math.round(title.clientWidth),
-                      actionsBelowIdentity: aRect.top >= iRect.bottom - 1,
-                      overlapsIdentity: overlaps(iRect, aRect),
-                      overlapsSubtitle: overlaps(sRect, aRect),
-                      actionsWithinCard: aRect.right <= cRect.right + 1,
-                    };
-                  });
-                  const tag = `hero_${lang}_${width}`;
-                  measured[tag] = narrow;
-                  // 390px 기대 266px · 바닥 220px, 320px 기대 196px · 바닥 160px (줄바꿈 없을 때 86px · 16px)
-                  const widthFloor = width === 390 ? 220 : 160;
-                  expect(narrow.docScrollWidth, `${tag} overflow`).toBeLessThanOrEqual(narrow.innerWidth);
-                  expect(narrow.identityWidth, `${tag} identity width`).toBeGreaterThanOrEqual(widthFloor);
-                  expect(narrow.subtitleWidth, `${tag} subtitle width`).toBeGreaterThanOrEqual(widthFloor);
-                  expect(narrow.titleScrollWidth, `${tag} title not truncated`).toBeLessThanOrEqual(
-                    narrow.titleClientWidth + 1
-                  );
-                  expect(narrow.actionsBelowIdentity, `${tag} actions below identity`).toBe(true);
-                  expect(narrow.overlapsIdentity, `${tag} overlaps identity`).toBe(false);
-                  expect(narrow.overlapsSubtitle, `${tag} overlaps subtitle`).toBe(false);
-                  expect(narrow.actionsWithinCard, `${tag} actions within card`).toBe(true);
-                  if (captureDir) {
-                    await page.screenshot({
-                      path: join(captureDir, `overview-operator-${lang}-${width}-light.png`),
-                      fullPage: false,
+
+                  for (const width of [390, 320] as const) {
+                    await page.setViewportSize({ width, height: 900 });
+                    await page.evaluate(
+                      () =>
+                        new Promise<void>((resolve) =>
+                          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+                        )
+                    );
+                    const narrow = await page.evaluate(() => {
+                      const card = document.querySelector<HTMLElement>('[data-testid="ai-cohosted"]')!;
+                      const identity = document.querySelector<HTMLElement>('[data-testid="ai-cohosted-hero-identity"]')!;
+                      const subtitle = document.querySelector<HTMLElement>('[data-testid="ai-cohosted-hero-subtitle"]')!;
+                      const actions = document.querySelector<HTMLElement>('[data-testid="ai-cohosted-hero-actions"]')!;
+                      const title = document.querySelector<HTMLElement>("#ai-cohosted-title")!;
+                      const modelSelect = document.querySelector<HTMLElement>('[data-testid="ai-cohosted-model-select"]')!;
+                      const modelPerm = document.querySelector<HTMLElement>('[data-testid="ai-cohosted-model-permission"]')!;
+                      const labelSpan = modelSelect.querySelector<HTMLElement>("span")!;
+                      const cRect = card.getBoundingClientRect();
+                      const cCs = getComputedStyle(card);
+                      const cardInnerWidth = Math.round(
+                        cRect.width -
+                          parseFloat(cCs.paddingLeft) -
+                          parseFloat(cCs.paddingRight) -
+                          parseFloat(cCs.borderLeftWidth) -
+                          parseFloat(cCs.borderRightWidth)
+                      );
+                      const iRect = identity.getBoundingClientRect();
+                      const sRect = subtitle.getBoundingClientRect();
+                      const aRect = actions.getBoundingClientRect();
+                      const msRect = modelSelect.getBoundingClientRect();
+                      const mpRect = modelPerm.getBoundingClientRect();
+                      const lRect = labelSpan.getBoundingClientRect();
+                      const lCs = getComputedStyle(labelSpan);
+                      const modelPrefix = "gpt-5.6-sol";
+                      let modelNameWidth = 0;
+                      const textNode = labelSpan.firstChild;
+                      if (textNode && textNode.nodeType === Node.TEXT_NODE) {
+                        const range = document.createRange();
+                        const len = Math.min(modelPrefix.length, (textNode.textContent ?? "").length);
+                        range.setStart(textNode, 0);
+                        range.setEnd(textNode, len);
+                        modelNameWidth = Math.round(range.getBoundingClientRect().width);
+                      }
+                      const overlaps = (a: DOMRect, b: DOMRect) =>
+                        a.left < b.right - 0.5 &&
+                        a.right > b.left + 0.5 &&
+                        a.top < b.bottom - 0.5 &&
+                        a.bottom > b.top + 0.5;
+                      return {
+                        docScrollWidth: document.documentElement.scrollWidth,
+                        innerWidth: window.innerWidth,
+                        cardInnerWidth,
+                        identityWidth: Math.round(iRect.width),
+                        subtitleWidth: Math.round(sRect.width),
+                        titleScrollWidth: Math.round(title.scrollWidth),
+                        titleClientWidth: Math.round(title.clientWidth),
+                        actionsBelowIdentity: aRect.top >= iRect.bottom - 1,
+                        overlapsIdentity: overlaps(iRect, aRect),
+                        overlapsSubtitle: overlaps(sRect, aRect),
+                        actionsWithinCard: aRect.right <= cRect.right + 1,
+                        modelSelectWidth: Math.round(msRect.width),
+                        modelSelectWithinCard: msRect.right <= cRect.right + 1,
+                        modelLabelClientWidth: Math.round(labelSpan.clientWidth),
+                        modelLabelScrollWidth: Math.round(labelSpan.scrollWidth),
+                        modelLabelHeight: Math.round(lRect.height),
+                        modelLabelTextOverflow: lCs.textOverflow,
+                        modelLabelWhiteSpace: lCs.whiteSpace,
+                        modelNameWidth,
+                        permBelowSelect: mpRect.top >= msRect.bottom - 1,
+                        overlapsSelectPerm: overlaps(msRect, mpRect),
+                        permWithinCard: mpRect.right <= cRect.right + 1,
+                      };
                     });
+                    const tag = `hero_${lang}_${scheme}_${width}`;
+                    measured[tag] = narrow;
+                    // 390px 기대 266px · 바닥 220px, 320px 기대 196px · 바닥 160px
+                    const widthFloor = width === 390 ? 220 : 160;
+                    expect(narrow.docScrollWidth, `${tag} overflow`).toBeLessThanOrEqual(narrow.innerWidth);
+                    expect(narrow.identityWidth, `${tag} identity width`).toBeGreaterThanOrEqual(widthFloor);
+                    expect(narrow.subtitleWidth, `${tag} subtitle width`).toBeGreaterThanOrEqual(widthFloor);
+                    expect(narrow.titleScrollWidth, `${tag} title not truncated`).toBeLessThanOrEqual(
+                      narrow.titleClientWidth + 1
+                    );
+                    expect(narrow.actionsBelowIdentity, `${tag} actions below identity`).toBe(true);
+                    expect(narrow.overlapsIdentity, `${tag} overlaps identity`).toBe(false);
+                    expect(narrow.overlapsSubtitle, `${tag} overlaps subtitle`).toBe(false);
+                    expect(narrow.actionsWithinCard, `${tag} actions within card`).toBe(true);
+                    // 모델 고르개 바닥 폭(192px) · 320 카드 안쪽 전체 · 모델 이름 읽힘 · 권한 표시 아래 줄 · 겹침 0
+                    expect(narrow.modelSelectWidth, `${tag} model select width`).toBeGreaterThanOrEqual(192);
+                    if (width === 320) {
+                      expect(
+                        Math.abs(narrow.modelSelectWidth - narrow.cardInnerWidth),
+                        `${tag} model select fills 320 card inner width`
+                      ).toBeLessThanOrEqual(2);
+                    }
+                    if (width === 320 || lang === "en-US") {
+                      expect(narrow.permBelowSelect, `${tag} permission below select`).toBe(true);
+                    }
+                    expect(narrow.modelNameWidth, `${tag} model name measured`).toBeGreaterThan(0);
+                    expect(narrow.modelLabelClientWidth, `${tag} model name readable`).toBeGreaterThanOrEqual(
+                      narrow.modelNameWidth
+                    );
+                    expect(narrow.modelLabelHeight, `${tag} single-line label`).toBeLessThanOrEqual(24);
+                    expect(narrow.modelLabelWhiteSpace, `${tag} label nowrap`).toBe("nowrap");
+                    expect(narrow.modelLabelTextOverflow, `${tag} label single ellipsis`).toBe("ellipsis");
+                    expect(narrow.overlapsSelectPerm, `${tag} select overlaps permission`).toBe(false);
+                    expect(narrow.modelSelectWithinCard, `${tag} select within card`).toBe(true);
+                    expect(narrow.permWithinCard, `${tag} permission within card`).toBe(true);
+                    if (captureDir) {
+                      await page.screenshot({
+                        path: join(captureDir, `overview-operator-${lang}-${width}-${scheme}.png`),
+                        fullPage: false,
+                      });
+                    }
                   }
+                } finally {
+                  await ctx.close();
                 }
-              } finally {
-                await ctx.close();
+
+                // 비운영자 멤버 좁은 폭(390 · 320): 권한 표시 2종 카드 안 정렬 · 겹침 0 · 가로 넘침 0 · 고르개 0
+                const { ctx: mCtx, page: mPage } = await openScene({
+                  width: 390,
+                  height: 900,
+                  scheme,
+                  scene: "overview",
+                  role: "member",
+                  lang,
+                });
+                try {
+                  await mPage.waitForSelector('[data-testid="ai-hub-hero-member"]', { timeout: 5000 });
+                  await mPage.waitForSelector('[data-testid="ai-hub-permission-teamKeys"]', { timeout: 5000 });
+                  await mPage.waitForSelector('[data-testid="ai-hub-permission-external"]', { timeout: 5000 });
+                  await mPage.waitForFunction(
+                    () =>
+                      ![...document.querySelectorAll("[data-status-chip]")].some((el) => {
+                        const t = el.textContent ?? "";
+                        return t.includes("확인하는 중") || t.includes("Checking");
+                      }),
+                    { timeout: 5000 }
+                  );
+
+                  for (const width of [390, 320] as const) {
+                    await mPage.setViewportSize({ width, height: 900 });
+                    await mPage.evaluate(
+                      () =>
+                        new Promise<void>((resolve) =>
+                          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+                        )
+                    );
+                    const memberNarrow = await mPage.evaluate(() => {
+                      const overlaps = (a: DOMRect, b: DOMRect) =>
+                        a.left < b.right - 0.5 &&
+                        a.right > b.left + 0.5 &&
+                        a.top < b.bottom - 0.5 &&
+                        a.bottom > b.top + 0.5;
+                      const perms = [
+                        ...document.querySelectorAll<HTMLElement>('[data-testid^="ai-hub-permission-"]'),
+                      ].map((el) => {
+                        const card = el.closest<HTMLElement>("[data-ui-card]")!;
+                        const openLink = card.querySelector<HTMLElement>('a[data-testid^="ai-hub-open-"]')!;
+                        const pRect = el.getBoundingClientRect();
+                        const cRect = card.getBoundingClientRect();
+                        const oRect = openLink.getBoundingClientRect();
+                        return {
+                          testId: el.getAttribute("data-testid"),
+                          scope: el.getAttribute("data-permission-scope"),
+                          text: el.textContent?.trim() ?? "",
+                          width: Math.round(pRect.width),
+                          withinCard: pRect.right <= cRect.right + 1 && pRect.left >= cRect.left - 1,
+                          overlapsOpen: overlaps(pRect, oRect),
+                        };
+                      });
+                      return {
+                        docScrollWidth: document.documentElement.scrollWidth,
+                        innerWidth: window.innerWidth,
+                        cohostedCount: document.querySelectorAll('[data-testid="ai-cohosted"]').length,
+                        comboboxCount: document.querySelectorAll('[role="combobox"]').length,
+                        perms,
+                        bodyText: document.body.textContent ?? "",
+                      };
+                    });
+                    const tag = `member_${lang}_${scheme}_${width}`;
+                    measured[tag] = {
+                      docScrollWidth: memberNarrow.docScrollWidth,
+                      innerWidth: memberNarrow.innerWidth,
+                      perms: memberNarrow.perms,
+                    };
+                    expect(memberNarrow.docScrollWidth, `${tag} overflow`).toBeLessThanOrEqual(
+                      memberNarrow.innerWidth
+                    );
+                    expect(memberNarrow.cohostedCount, `${tag} cohosted`).toBe(0);
+                    expect(memberNarrow.comboboxCount, `${tag} combobox`).toBe(0);
+                    expect(memberNarrow.bodyText, `${tag} no model leak`).not.toContain("gpt-5.6-sol");
+                    expect(memberNarrow.bodyText, `${tag} no key leak`).not.toContain("7c1e");
+                    expect(memberNarrow.perms, `${tag} perm count`).toHaveLength(2);
+                    for (const perm of memberNarrow.perms) {
+                      expect(perm.withinCard, `${tag} ${perm.testId} within card`).toBe(true);
+                      expect(perm.overlapsOpen, `${tag} ${perm.testId} overlaps open`).toBe(false);
+                    }
+                    expect(
+                      memberNarrow.perms.map((p) => ({ testId: p.testId, scope: p.scope, text: p.text })),
+                      `${tag} perm labels`
+                    ).toEqual(
+                      lang === "en-US"
+                        ? [
+                            {
+                              testId: "ai-hub-permission-teamKeys",
+                              scope: "operator",
+                              text: "Only the operator can change this",
+                            },
+                            {
+                              testId: "ai-hub-permission-external",
+                              scope: "workspaceAdmin",
+                              text: "Only owners and admins can change this",
+                            },
+                          ]
+                        : [
+                            { testId: "ai-hub-permission-teamKeys", scope: "operator", text: "운영자만 바꿔요" },
+                            {
+                              testId: "ai-hub-permission-external",
+                              scope: "workspaceAdmin",
+                              text: "소유자·관리자만 바꿔요",
+                            },
+                          ]
+                    );
+                  }
+                } finally {
+                  await mCtx.close();
+                }
               }
             }
 
