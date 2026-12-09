@@ -108,9 +108,12 @@ export function PinListMenu({
             aria-label={label}
             data-testid="open-pin-list"
             data-pin-count={entries.length}
-            className={channelHeaderControlClass({
-              wide: status === "ready" && entries.length > 0,
-            })}
+            className={cn(
+              channelHeaderControlClass({
+                wide: status === "ready" && entries.length > 0,
+              }),
+              "channel-head-count-button"
+            )}
           >
             <Pin className="size-4" aria-hidden="true" />
             {/* 0개일 때 숫자를 그리지 않는다: 「고정 0개」는 아무것도 알리지 않으면서

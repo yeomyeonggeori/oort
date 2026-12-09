@@ -529,6 +529,15 @@
   --spacing-icon-button: 34px;
   --spacing-card: 14px;
 
+  /* 대화 머리 숫자 단추(고정 글 · 멤버 수)의 세 자리 예약 가로 (#6644).
+   * 테두리(2) + 좌우 안쪽 여백(16) + 아이콘(16) + 틈(4) = 38px에 `text-meta`
+   * 고정 폭 숫자(`tabular-nums`) 세 자리(크게 단계 약 25px, 999까지)를 담아
+   * 0 → 한 자리 → 두 자리 → 세 자리 전환에서도 단추 폭과 왼쪽 이웃 단추의 x가
+   * 변하지 않게 한다. 넓은 머리(`@container channel-head (inline-size >= 29rem)`)
+   * 에서만 걸고, 좁은 머리(폰 폭 320·390 · 사이드바가 열린 600~768 창)에서는
+   * 제목 칸을 더 누르거나 허들+독 머리가 3줄로 밀리지 않도록 내용 폭 그대로 둔다. */
+  --spacing-header-count: 66px;
+
   /* 관리 화면 한 줄 밑줄 탭의 기하 (시안 10 H1, ADR-0198 증보 3, #6488).
    * 탭 높이 36은 리듬 스케일과 컨트롤 사다리(28/32/40) 어느 것도 아니고 입력 그릇
    * (`--spacing-field`)과 다른 축이라 이름을 따로 둔다. 탭 이름 옆 「챙길 것」 점
@@ -2602,6 +2611,19 @@
     & [data-join-label] {
       display: none;
     }
+  }
+}
+
+/* 대화 머리 숫자 단추(고정 글 · 멤버 수)의 세 자리 예약 폭 (#6644).
+ * 넓은 머리(`@container channel-head (inline-size >= 29rem)`, `channel-head-join-pill`과
+ * 같은 기준: 사이드바가 열린 840px+ 창 · 사이드바를 접은 600px+ 창)에서는
+ * 0 → 한 자리 → 두 자리 → 세 자리(999까지) 전환과 응답 지연 중에도 단추 폭이
+ * 흔들리지 않도록 `--spacing-header-count`를 최소 폭으로 미리 잡는다.
+ * 좁은 머리(폰 폭 320 · 390 · 사이드바가 열린 600~768 창, `inline-size < 29rem`)에서는
+ * 걸지 않아 제목 칸을 더 누르거나 허들+계획 독 머리가 3줄로 밀리지 않게 한다. */
+@utility channel-head-count-button {
+  @container channel-head (inline-size >= 29rem) {
+    min-inline-size: var(--spacing-header-count);
   }
 }
 
@@ -5140,6 +5162,14 @@
  * document must never scroll (MOMO-610). */
 @utility dialog-panel {
   max-block-size: calc(100dvh - var(--spacing-8) * 2);
+
+  /* 확인 창(`ConfirmDialog` 등 `role="alertdialog"`)은 좁은 폭(320)에서도 화면
+   * 가장자리에 붙어 모서리가 잘리지 않도록 좌우 16px 여백을 둔다(#6644).
+   * 일반 대화상자(`ChannelMemberPanel` 등 `role="dialog"`)는 기존 `w-full` 폭 계약을
+   * 유지해 좁은 폭 발치 · 둘째 층 배치와 충돌하지 않게 한다. */
+  &[role="alertdialog"] {
+    inline-size: calc(100% - var(--spacing-4) * 2);
+  }
 }
 
 /* 이미지 라이트박스는 다이얼로그의 포커스·Esc 계약을 쓰되, 패널이 아니라 화면

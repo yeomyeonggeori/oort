@@ -67,6 +67,7 @@ const TABLE: Readonly<Record<string, { kind: Kind; what: string; erased?: Erased
   "web:i18n/localeStore.ts": { kind: "device", what: "언어" },
   "web:app/commandUsageStore.ts": { kind: "account", what: "최근 명령(검색 기록과 같은 갈래)", erased: "accountData" },
   "web:features/chat/draftStore.ts": { kind: "account", what: "쓰다 만 글 · 보내지 못한 글", erased: "accountData" },
+  "web:features/chat/headerReserveStore.ts": { kind: "account", what: "대화 머리 예약 힌트(첫 방 종류 · 허들 유무) — 칸 · 워크스페이스 열쇠", erased: "accountData" },
   "web:features/downloads/downloadsStore.ts": { kind: "account", what: "받은 파일 기록", erased: "accountData" },
   "web:features/expressions/ExpressionStore.ts": { kind: "account", what: "표현 사용 · 즐겨찾기", erased: "accountData" },
   "web:features/expressions/disk/generation.ts": { kind: "account", what: "표현 그림의 기기 캐시 세대", erased: "accountData" },

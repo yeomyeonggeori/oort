@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { channelHeaderControlClass } from "./channelHeaderControl";
 
@@ -67,5 +68,20 @@ describe("channelHeaderControlClass", () => {
     expect(t).toContain("border-transparent");
     expect(t).not.toContain("border-line");
     expect(t).not.toContain("border-line-strong");
+  });
+
+  it("reserves a named three-digit width for count buttons only on wide headers (#6644)", () => {
+    const tokensCss = readFileSync(new URL("../../design/tokens.css", import.meta.url), "utf8");
+    expect(tokensCss).toMatch(/--spacing-header-count:\s*\d+px;/);
+    expect(tokensCss).toMatch(
+      /@utility channel-head-count-button\s*\{\s*@container channel-head \(inline-size >= 29rem\)\s*\{\s*min-inline-size:\s*var\(--spacing-header-count\);\s*\}\s*\}/
+    );
+    const pinSource = readFileSync(new URL("../timeline/PinListMenu.tsx", import.meta.url), "utf8");
+    const memberSource = readFileSync(
+      new URL("../channels/ChannelContextControls.tsx", import.meta.url),
+      "utf8"
+    );
+    expect(pinSource).toContain("channel-head-count-button");
+    expect(memberSource).toContain("channel-head-count-button");
   });
 });
