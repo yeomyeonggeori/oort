@@ -18,6 +18,7 @@ import type {
   MessengerMapValidationCode,
   MessengerMapValidationIssue,
   MessengerMapValidationResult,
+  RedactedMessengerMapPatternHit,
 } from "./types";
 
 const SAFE_MAP_PATH_RE = /^(?:commands|settings|tools|screens)(?:\/[A-Za-z0-9._-]+)+$/;
@@ -467,14 +468,22 @@ export function scanForForbiddenSamples(
 const SUSPICIOUS_PATTERNS: readonly {
   readonly kind: MessengerMapPatternHit["kind"];
   readonly re: RegExp;
+  readonly captureGroup?: 1;
 }[] = [
   {
     kind: "absolute_path",
-    re: /(?:\/Users\/|\/home\/|\/var\/|\/etc\/|\/tmp\/|[A-Za-z]:\\)[^\s"'`)]*/g,
+    captureGroup: 1,
+    // Leading boundary avoids false positives on API/URL paths like `/api/v1/Users/x`
+    // while catching OS roots, home shorthand (`~/`), Windows drive paths, and UNC shares.
+    re: /(?:^|[\s"'`([{=:,;])((?:~\/|(?:\/Users|\/home|\/var|\/etc|\/tmp|\/private|\/Volumes|\/opt|\/root)\/|[A-Za-z]:\\|\\\\[A-Za-z0-9._-]+\\[A-Za-z0-9.$_-]+)[^\s"'`)\]},;]*)/g,
   },
   {
     kind: "secret_prefix",
-    re: /\b(?:sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{10,}|gho_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|xox[baprs]-[A-Za-z0-9-]{8,}|AIza[0-9A-Za-z_-]{16,}|AKIA[0-9A-Z]{16}|oort_tok_[A-Za-z0-9_-]{6,})\b/g,
+    re: /\b(?:sk-[A-Za-z0-9_-]{8,}|sk_(?:live|test)_[A-Za-z0-9]{10,}|gh[pousr]_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|glpat-[A-Za-z0-9_-]{10,}|xox[baprs]-[A-Za-z0-9-]{8,}|xapp-[A-Za-z0-9-]{8,}|AIza[0-9A-Za-z_-]{16,}|A(?:K|S)IA[0-9A-Z]{16}|npm_[A-Za-z0-9]{16,}|oort_tok_[A-Za-z0-9_-]{6,}|eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,})(?=$|[^A-Za-z0-9_-])/g,
+  },
+  {
+    kind: "secret_prefix",
+    re: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/g,
   },
   {
     kind: "email",
@@ -482,20 +491,73 @@ const SUSPICIOUS_PATTERNS: readonly {
   },
 ];
 
-function collectStrings(value: unknown, out: string[]): void {
+const SAFE_PATH_LABEL_RE = /^[A-Za-z0-9._:/-]{1,80}$/;
+const REDACT_PREFIX_MAX_CHARS = 3;
+
+function hasSuspiciousPattern(text: string): boolean {
+  for (const { re } of SUSPICIOUS_PATTERNS) {
+    re.lastIndex = 0;
+    if (re.exec(text) !== null) return true;
+  }
+  return false;
+}
+
+function safeItemLabel(item: unknown): string | null {
+  if (!isPlainObject(item)) return null;
+  const candidate =
+    typeof item.id === "string"
+      ? item.id
+      : typeof item.path === "string"
+        ? item.path
+        : null;
+  if (!candidate || !SAFE_PATH_LABEL_RE.test(candidate)) return null;
+  if (hasSuspiciousPattern(candidate)) return null;
+  return candidate;
+}
+
+function collectStringFields(
+  value: unknown,
+  fieldPath: string,
+  out: Array<{ readonly path: string; readonly value: string }>
+): void {
   if (typeof value === "string") {
-    out.push(value);
+    out.push({ path: fieldPath || "(document)", value });
     return;
   }
   if (Array.isArray(value)) {
-    for (const item of value) collectStrings(item, out);
+    for (let i = 0; i < value.length; i++) {
+      const item = value[i];
+      const label = safeItemLabel(item);
+      const itemPath = label ? `${fieldPath}[${i}](${label})` : `${fieldPath}[${i}]`;
+      collectStringFields(item, itemPath, out);
+    }
     return;
   }
   if (isPlainObject(value)) {
     for (const key of Object.keys(value)) {
-      collectStrings(value[key], out);
+      const childPath = fieldPath ? `${fieldPath}.${key}` : key;
+      collectStringFields(value[key], childPath, out);
     }
   }
+}
+
+/**
+ * Redacts a suspicious-pattern hit so CLI/CI logs never echo the matched
+ * value. Keeps kind, field path, at most 3 leading characters, and total
+ * character length (shorter values always leave at least one character hidden).
+ */
+export function redactPatternHit(hit: MessengerMapPatternHit): RedactedMessengerMapPatternHit {
+  const chars = Array.from(hit.match);
+  const length = chars.length;
+  const prefixLen =
+    length > REDACT_PREFIX_MAX_CHARS ? REDACT_PREFIX_MAX_CHARS : Math.max(0, length - 1);
+  const prefix = chars.slice(0, prefixLen).join("");
+  return {
+    kind: hit.kind,
+    path: hit.path,
+    prefix,
+    length,
+  };
 }
 
 /**
@@ -505,15 +567,18 @@ function collectStrings(value: unknown, out: string[]): void {
 export function scanForSuspiciousPatterns(
   doc: MessengerMapDocument
 ): readonly MessengerMapPatternHit[] {
-  const strings: string[] = [];
-  collectStrings(doc, strings);
+  const fields: Array<{ readonly path: string; readonly value: string }> = [];
+  collectStringFields(doc, "", fields);
   const hits: MessengerMapPatternHit[] = [];
-  for (const text of strings) {
-    for (const { kind, re } of SUSPICIOUS_PATTERNS) {
+  for (const field of fields) {
+    for (const { kind, re, captureGroup } of SUSPICIOUS_PATTERNS) {
       re.lastIndex = 0;
       let match: RegExpExecArray | null;
-      while ((match = re.exec(text)) !== null) {
-        hits.push({ kind, match: match[0] });
+      while ((match = re.exec(field.value)) !== null) {
+        const matched = captureGroup === 1 ? match[1] : match[0];
+        if (matched) {
+          hits.push({ kind, path: field.path, match: matched });
+        }
       }
     }
   }
