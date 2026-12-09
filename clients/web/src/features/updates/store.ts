@@ -152,7 +152,7 @@ export function useAppVersion(): string | null {
 /**
  * Seconds until the automatic restart (3, 2, 1), or null when none is pending.
  * It lives here and not in the card: the card can be closed or the sidebar
- * folded (⌘B) and the owner's decision is still "restart on its own".
+ * folded (⌘B) and the automatic-restart policy still applies.
  */
 export function useRelaunchCountdown(): number | null {
   return useSyncExternalStore(subscribe, countdownSnapshot, countdownSnapshot);

@@ -232,7 +232,7 @@ pub const TOOL_ACTION_INITIATE: &str = "oort_action_initiate";
 /// who asked. Opened by `messages:write`: it writes one message in the run's
 /// own channel and grants nothing more (G5).
 pub const TOOL_CARD_SUGGEST: &str = "oort_card_suggest";
-/// ADR-0200 D4-5 (#3742, 성재 결재 2026-10-13) — "I am alive", and nothing else.
+/// ADR-0200 D4-5 (#3742) — liveness heartbeat only, reporting reachability and nothing else.
 /// It rides the existing `agent:inbox:read` scope (no new scope) and writes one
 /// column pair on the caller's own connection, throttled to one write per 30 s.
 /// It proves the runtime is up, never that it takes work: the derived liveness
@@ -1872,8 +1872,8 @@ fn has_scope(scopes: &[String], required: &str) -> bool {
 /// per-cause code: which rule a call broke is not something an unauthorized
 /// caller should be able to enumerate.
 ///
-/// **One exception, by decision (ADR-0162 증보 5 C3, 결재 「정해진 칸으로 보고
-/// (추천)」 2026-10-15):** a fault inside `oort_run_complete.artifacts` answers
+/// **One exception, by decision (ADR-0162 증보 5 C3, structured field-error
+/// reporting):** a fault inside `oort_run_complete.artifacts` answers
 /// [`ToolFailure::InvalidArtifacts`], which names the field and the closed rule
 /// (never the value) so the agent can fix exactly that field and send again.
 /// It reveals nothing the published `inputSchema` does not already state, and it

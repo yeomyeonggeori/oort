@@ -72,7 +72,7 @@ export function pressFace(p: PressFaceInput): {color: string; fellBack: boolean}
  */
 export const LANDED_TINT_ALPHA = 25 / 255;
 
-/** 시험이 `landedFace` 의 알파가 넘지 않음을 재는 상한 — owner 「강조색 10% 이하」. */
+/** 시험이 `landedFace` 의 알파가 넘지 않음을 재는 상한 — 강조색 알파 10% 이하 규칙. */
 export const LANDED_TINT_MAX_ALPHA = 0.1;
 
 /**

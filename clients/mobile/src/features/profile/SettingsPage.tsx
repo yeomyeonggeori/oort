@@ -654,7 +654,7 @@ export function SettingsContent({
     <>
       <View style={styles.hero}>
         {/* 큰 얼굴과 「프로필」 카드의 「사진 바꾸기」 행이 같은 장을 연다(#4384). 얼굴만 누르게 두면
-            바꿀 수 있다는 것을 아는 사람만 바꾼다 — owner 가 「수단이 없다」고 했다. */}
+            변경 진입점을 알아채기 어려워 사진 바꾸기 수단이 없는 것처럼 보이므로 명시적 행을 함께 둔다. */}
         <Pressable
           // 낭독은 아래 「사진 바꾸기」 행이 맡는다 — 같은 단추를 두 번 읽지 않게 얼굴은 눈으로 누르는 길이다.
           accessible={onOpenAvatar === undefined}

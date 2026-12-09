@@ -498,7 +498,7 @@ fn normalize_work_request_prompt(raw: &str) -> Result<String, SuggestionRefusal>
 }
 
 /// The derivation table for `work.request.open` — keyed by `harness` only, never by the prompt
-/// and never an agent string. The owner's own wording (「내 맥의 Claude Code·Codex에 맡기기」),
+/// and never an agent string. Uses the canonical label (「내 맥의 Claude Code·Codex에 맡기기」),
 /// narrowed to the tool the card names.
 fn work_request_open_label(args: &Value) -> &'static str {
     match args.get("harness").and_then(Value::as_str) {

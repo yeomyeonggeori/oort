@@ -682,8 +682,8 @@ const RIGHT_RESERVE = CONV.composerCircle + CONV.composerExpression;
 // 보내기가 오른쪽 아래)을 오간다 (Buzz `compose_bar` 의 `isExpanded`). 펼침의 조건은 **누르는 중** 또는
 // **포커스가 있다** 또는 **글이 있다**(`pressing || focused || text !== ''`)다.
 //
-// #4305 는 글이 있을 때만 펼쳤다: 「포커스로 펼치면 보내서 비는 순간 같은 프레임에 한 줄로 돌아오는 것이
-// 키보드가 떠 있는 동안 성립하지 않는다」(owner 10-24, iOS 3053 실기 — 보낸 직후에도 포커스는 그대로다).
+// #4305는 글이 있을 때만 펼쳤다: iOS 3053 실기에서는 보낸 직후에도 포커스가 유지되어, 포커스만으로 펼치면
+// 보내서 비는 순간 같은 프레임에 한 줄로 돌아오기 어렵다고 보았기 때문이다.
 // #4456에서 입력 시작이 아니라 포커스 진입만으로 펼치도록 규칙을 바꿨다. 그 근거가 풀리는 까닭은
 // **두 축이 갈라져 있어서**다. 알약이 펼쳐지는가(`expanded` — 포커스 또는 글)와 글 칸의 높이를 한 줄로 못 박는가
 // (`text === ''` — 아래 `TextInput` 의 `height`)는 다른 문제고, 보낸 뒤 두 줄 높이가 남던 결함을 고친 것은 뒤쪽의
@@ -3111,7 +3111,7 @@ export function Composer({
           ]}
           testID="composer-send">
           {/* 시안 `.a-send` — 잉크 원 안의 ↑. 이름(「보내기」·「답글 보내기」)은
-              보이는 글자에서 낭독 라벨로만 옮겼다 — owner 표 「오른쪽 원형 ↑」. */}
+              보이는 글자에서 낭독 라벨로만 옮겼다 — DS2-4 규격 오른쪽 원형 ↑. */}
           <Image
             source={CONV_ICONS.up}
             style={[styles.sendGlyph, {tintColor: palette.onPrimary}]}

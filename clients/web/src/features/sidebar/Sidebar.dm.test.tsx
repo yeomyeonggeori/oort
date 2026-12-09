@@ -723,7 +723,7 @@ describe("DM 호버 X (#3963)", () => {
   });
 });
 
-describe("DM 닫기는 안 읽음이 없을 때만 (#3963, 소유자 결정 2026-10-17 「안 읽음 있으면 X 숨김」)", () => {
+describe("DM 닫기는 안 읽음이 없을 때만 — 안 읽음이 있으면 X를 숨긴다 (#3963)", () => {
   const menuOpen = () => document.querySelector('[data-testid="channel-row-menu"]') !== null;
   const menuCloseItem = () => document.querySelector('[data-testid="channel-row-close-dm"]');
   const rightClickRow = (host: HTMLElement, channelId: string) =>

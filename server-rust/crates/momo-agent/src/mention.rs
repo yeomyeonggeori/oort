@@ -1091,7 +1091,7 @@ mod tests {
 
     /// SRV-B3: an unconfigured workspace whose agent already runs a measured
     /// provider model reaches that model's siblings — this is the whole fix for
-    /// "루나 모델 피커에 luna가 없다(sol만)".
+    /// the bug where a model picker omitted sibling models (showing only sol without luna).
     #[test]
     fn an_unconfigured_workspace_reaches_the_measured_siblings_of_its_own_model() {
         let allowed = allowed_agent_models("gpt-5.6-sol", &json!({}));

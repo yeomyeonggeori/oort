@@ -59,7 +59,7 @@ export type DesktopNotificationKinds = Record<DesktopPrefKey, boolean>;
 export const DEFAULT_DESKTOP_NOTIFICATION_KINDS: DesktopNotificationKinds = {
   mention: true,
   approval: true,
-  // 기본 켬(#4890, owner 10-31): 「참여한 스레드의 새 답글」. 따라가는 스레드만이라 그 자체가 선택이다.
+  // 기본 켬(#4890): 참여한 스레드의 새 답글 알림은 따라가는 스레드에만 울리므로 그 자체가 선택이다.
   "thread-reply": true,
   reminder: true,
   // 기본 켬: 승인·응답 필요·멘션·내 작업 끝남. 기본 끔: 새 DM(성재 결정 2026-10-02).
