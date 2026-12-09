@@ -369,5 +369,18 @@
   "settings.thisMac.ownerRecordFailed": "The registered account could not be saved. Clear this Mac’s registration and register again.",
   "settings.thisMac.unreadableHeadline": "This Mac's work host registration could not be read.",
   "settings.thisMac.unreadableChip": "Unreadable",
-  "settings.thisMac.unreadableDetail": "Turning it on or off and registering again are blocked. To use this Mac, clear its registration and register it again."
+  "settings.thisMac.unreadableDetail": "Turning it on or off and registering again are blocked. To use this Mac, clear its registration and register it again.",
+  "settings.font.systemDefault": "System font (default)",
+  "settings.font.systemMonoDefault": "System monospace font (default)",
+  "settings.font.groupKorean": "Korean fonts",
+  "settings.font.groupInstalled": "Installed on this device",
+  "settings.font.notInstalled": "Not installed",
+  "settings.font.missingNotice": "\"{name}\" isn't installed on this device, so the system font is shown instead.",
+  "settings.font.missingMonoNotice": "\"{name}\" isn't installed on this device, so the system monospace font is shown instead.",
+  "settings.font.enterByName": "Enter by name",
+  "settings.font.pickerBodyLabel": "Body font list",
+  "settings.font.pickerCodeLabel": "Code font list",
+  "settings.font.installedEmpty": "No installed fonts loaded.",
+  "settings.font.installedLoadPrompt": "Load installed fonts below to see every font on this device.",
+  "settings.font.listReadyDesktop": "Loaded {count, number} fonts installed on this Mac. Pick from the list above or enter a name."
 }

@@ -28876,6 +28876,109 @@ export const catalog: MessageCatalog = {
       "value": "창 숨김"
     }
   ],
+  "settings.font.enterByName": [
+    {
+      "type": 0,
+      "value": "이름으로 적기"
+    }
+  ],
+  "settings.font.groupInstalled": [
+    {
+      "type": 0,
+      "value": "이 기기에 설치된 글꼴"
+    }
+  ],
+  "settings.font.groupKorean": [
+    {
+      "type": 0,
+      "value": "한글 글꼴"
+    }
+  ],
+  "settings.font.installedEmpty": [
+    {
+      "type": 0,
+      "value": "불러온 설치 글꼴이 없어요."
+    }
+  ],
+  "settings.font.installedLoadPrompt": [
+    {
+      "type": 0,
+      "value": "아래에서 설치된 글꼴을 불러오면 이 기기의 전체 목록을 볼 수 있어요."
+    }
+  ],
+  "settings.font.listReadyDesktop": [
+    {
+      "type": 0,
+      "value": "이 맥에 설치된 글꼴 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개를 불러왔어요. 위 목록에서 고르거나 이름으로 적을 수 있어요."
+    }
+  ],
+  "settings.font.missingMonoNotice": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」 글꼴이 이 기기에 없어 시스템 고정폭 서체로 보여요."
+    }
+  ],
+  "settings.font.missingNotice": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」 글꼴이 이 기기에 없어 시스템 서체로 보여요."
+    }
+  ],
+  "settings.font.notInstalled": [
+    {
+      "type": 0,
+      "value": "이 기기에 없음"
+    }
+  ],
+  "settings.font.pickerBodyLabel": [
+    {
+      "type": 0,
+      "value": "본문 글꼴 목록"
+    }
+  ],
+  "settings.font.pickerCodeLabel": [
+    {
+      "type": 0,
+      "value": "코드 글꼴 목록"
+    }
+  ],
+  "settings.font.systemDefault": [
+    {
+      "type": 0,
+      "value": "시스템 서체 (기본)"
+    }
+  ],
+  "settings.font.systemMonoDefault": [
+    {
+      "type": 0,
+      "value": "시스템 고정폭 서체 (기본)"
+    }
+  ],
   "settings.invite.guestInvitesPaused": [
     {
       "type": 0,

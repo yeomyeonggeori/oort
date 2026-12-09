@@ -68,6 +68,59 @@ function optionDisplay(option: ListboxOption): string {
   return option.hint ? `${option.label} · ${option.hint}` : option.label;
 }
 
+export type ListboxTriggerProps = Omit<
+  React.ButtonHTMLAttributes<HTMLButtonElement>,
+  "type" | "role" | "children"
+> & {
+  open: boolean;
+  listId?: string;
+  displayText: React.ReactNode;
+  hasValue: boolean;
+  variant?: "field" | "inline";
+};
+
+export const ListboxTrigger = React.forwardRef<HTMLButtonElement, ListboxTriggerProps>(
+  ({ open, listId, displayText, hasValue, variant = "field", className, ...rest }, ref) => {
+    const inline = variant === "inline";
+    return (
+      <button
+        ref={ref}
+        {...rest}
+        type="button"
+        role="combobox"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        data-variant={variant}
+        className={cn(
+          inline
+            ? "tap-target inline-flex h-control min-w-0 max-w-full items-center gap-1 rounded-md bg-transparent px-2 text-left text-label font-semibold hover:bg-surface-hover press-instant-fill active:bg-surface-pressed focus-visible:focus-ring disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+            : "tap-target flex h-field w-full min-w-0 items-center gap-2 rounded-lg border border-line-strong bg-transparent pl-3 pr-2.5 text-left text-label press-instant-fill active:bg-surface-pressed focus-visible:focus-ring disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
+          className
+        )}
+      >
+        <span
+          className={cn(
+            "min-w-0 truncate",
+            !inline && "flex-1",
+            hasValue ? "text-ink" : "text-ink-muted"
+          )}
+        >
+          {displayText}
+        </span>
+        <ChevronDown
+          aria-hidden="true"
+          className={cn(
+            "size-4 shrink-0 text-ink-muted transition-transform",
+            open && "rotate-180"
+          )}
+        />
+      </button>
+    );
+  }
+);
+ListboxTrigger.displayName = "ListboxTrigger";
+
 export function ListboxSelect<V extends string = string>({
   id,
   value,
@@ -214,19 +267,19 @@ export function ListboxSelect<V extends string = string>({
     >
       {anchorRef ? <PopoverAnchor virtualRef={anchorRef} /> : null}
       <PopoverTrigger asChild>
-        <button
+        <ListboxTrigger
           {...rest}
-          type="button"
           id={id}
-          role="combobox"
-          aria-haspopup="listbox"
-          aria-expanded={open}
-          aria-controls={open ? listId : undefined}
+          open={open}
+          listId={listId}
           aria-label={ariaLabel}
           aria-labelledby={ariaLabelledBy}
           disabled={disabled}
           data-testid={testId}
           data-value={value}
+          variant={variant}
+          hasValue={Boolean(selected)}
+          displayText={selected ? optionDisplay(selected) : placeholder}
           onKeyDown={(event) => {
             if (locked) return;
             if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -234,31 +287,8 @@ export function ListboxSelect<V extends string = string>({
               openList();
             }
           }}
-          className={cn(
-            inline
-              ? "tap-target inline-flex h-control min-w-0 max-w-full items-center gap-1 rounded-md bg-transparent px-2 text-left text-label font-semibold hover:bg-surface-hover press-instant-fill active:bg-surface-pressed focus-visible:focus-ring disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-              : "tap-target flex h-field w-full min-w-0 items-center gap-2 rounded-lg border border-line-strong bg-transparent pl-3 pr-2.5 text-left text-label press-instant-fill active:bg-surface-pressed focus-visible:focus-ring disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
-            className
-          )}
-          data-variant={variant}
-        >
-          <span
-            className={cn(
-              "min-w-0 truncate",
-              !inline && "flex-1",
-              selected ? "text-ink" : "text-ink-muted"
-            )}
-          >
-            {selected ? optionDisplay(selected) : placeholder}
-          </span>
-          <ChevronDown
-            aria-hidden="true"
-            className={cn(
-              "size-4 shrink-0 text-ink-muted transition-transform",
-              open && "rotate-180"
-            )}
-          />
-        </button>
+          className={className}
+        />
       </PopoverTrigger>
       <PopoverContent
         side={side}

@@ -1,30 +1,38 @@
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { resetUserFonts, setUserFonts, useFontMono, useFontSans } from "@/design/theme";
 import {
-  canQueryLocalFonts,
+  applyUserFonts,
+  buildFontPickerGroups,
+  effectiveUserFonts,
   FONT_NAME_MAX,
-  loadInstalledFontFamilies,
+  installedFontsSource,
+  loadAvailableFontFamilies,
   parseFontName,
+  probeFontInstalled,
+  resolveFontAvailability,
+  setMissingUserFontNames,
+  type FontKind,
+  type FontProbe,
   type InstalledFontsResult,
+  type InstalledFontsSource,
 } from "@/design/userFont";
 import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { FontPicker } from "./FontPicker";
 import { SettingsRow } from "./shell/SettingsRow";
 
 // =============================================================================
-// 설정 > 모양 > 글꼴 (#3774 단계 2). owner 결정: 기본은 시스템 서체, 사용자가 자기 기기에
-// 설치한 글꼴 이름을 넣거나 고른다(VS Code의 font family 설정과 같은 모양).
+// 설정 > 모양 > 글꼴 (#3774 단계 2, #6603 시안 8 C9 ④).
 //
-// 베이스라인은 이름 직접 입력이다. `queryLocalFonts`가 있는 곳(Chromium, 보안 컨텍스트)
-// 에서만 「설치된 글꼴 불러오기」 단추가 생기고, 불러온 목록은 같은 입력 칸의 후보
-// (`<datalist>`, 브라우저 기본 컨트롤)로 붙는다. 데스크탑 앱의 WKWebView에는 이 API가
-// 없으므로 입력만 보인다. 앱 안에서 글꼴 목록을 세는 일은 네이티브 의존이 필요해서 후속이다.
+// 기본은 시스템 서체다. 본문·코드 두 줄에서 목록(위에 한글 글꼴 묶음, 아래에 이 기기에
+// 설치된 글꼴)으로 고르거나 이름을 직접 적는다(글꼴 파일 0개, 바깥 요청 0건).
 //
-// 칸은 두 개(본문, 코드)까지다. 저장은 이 기기이고 적용은 즉시다. 이름이 이 기기에
-// 없으면 font-family 뒤의 `var(--font-sans|mono)`가 시스템 서체를 대신한다(CSS 폴백).
+// 설치된 글꼴 목록:
+//   - 맥 데스크탑 앱: 0-인자 `installed_fonts_list` 명령으로 이름만 자동 조회한다.
+//   - 브라우저: `queryLocalFonts`가 있는 곳에서는 「설치된 글꼴 불러오기」로 받는다.
+//   - 저장된 글꼴이 이 기기에 없으면 시스템 서체로 그리고 그 줄에 한 줄 알림을 세운다.
 // =============================================================================
-
-type Kind = "sans" | "mono";
 
 const REASON: Record<"chars" | "long", string> = {
   chars: "글꼴 이름에는 글자, 숫자, 공백, 점, 밑줄, 하이픈, +, &만 쓸 수 있어요.",
@@ -33,23 +41,93 @@ const REASON: Record<"chars" | "long", string> = {
 
 type ListState = { status: "idle" } | { status: "loading" } | InstalledFontsResult;
 
-export function FontFamilyRows() {
+export interface FontFamilyRowsProps {
+  /** 시험에서 로컬 글꼴 설치 여부 판정을 주입할 때만 쓴다. 기본은 브라우저 캔버스 측정. */
+  probeFont?: FontProbe;
+}
+
+export function FontFamilyRows({ probeFont = probeFontInstalled }: FontFamilyRowsProps = {}) {
+  const t = useFormatMessage();
   const fontSans = useFontSans();
   const fontMono = useFontMono();
   const listId = useId();
+  const source: InstalledFontsSource = installedFontsSource();
   const [families, setFamilies] = useState<string[]>([]);
-  const [list, setList] = useState<ListState>(
-    canQueryLocalFonts() ? { status: "idle" } : { status: "unsupported" }
+  const [list, setList] = useState<ListState>(() =>
+    source === "desktop"
+      ? { status: "loading" }
+      : source === "browser"
+        ? { status: "idle" }
+        : { status: "unsupported" }
   );
 
-  async function loadList() {
+  const loadList = useCallback(async () => {
     setList({ status: "loading" });
-    const result = await loadInstalledFontFamilies();
+    const result = await loadAvailableFontFamilies();
     if (result.status === "ok") setFamilies(result.families);
     setList(result);
-  }
+  }, []);
 
-  const listHint = listMessage(list, families.length);
+  // 맥 데스크탑 앱에서는 권한 팝업 없이 CoreText 이름 목록을 바로 읽을 수 있으므로 처음 한 번 채운다.
+  useEffect(() => {
+    if (source !== "desktop") return;
+    let cancelled = false;
+    void loadAvailableFontFamilies().then((result) => {
+      if (cancelled) return;
+      if (result.status === "ok") setFamilies(result.families);
+      setList(result);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [source]);
+
+  const authoritativeFamilies = list.status === "ok" ? families : null;
+
+  const sansAvailability = useMemo(
+    () => resolveFontAvailability(fontSans, authoritativeFamilies, probeFont),
+    [fontSans, authoritativeFamilies, probeFont]
+  );
+  const monoAvailability = useMemo(
+    () => resolveFontAvailability(fontMono, authoritativeFamilies, probeFont),
+    [fontMono, authoritativeFamilies, probeFont]
+  );
+
+  const sansMissing = fontSans !== undefined && sansAvailability === "missing";
+  const monoMissing = fontMono !== undefined && monoAvailability === "missing";
+
+  // 저장된 이름이 이 기기에 없다고 판정되면 저장값은 유지하되 문서 적용은 시스템 서체로 돌린다.
+  useEffect(() => {
+    setMissingUserFontNames({
+      sans: sansMissing && fontSans !== undefined ? fontSans : null,
+      mono: monoMissing && fontMono !== undefined ? fontMono : null,
+    });
+    const effective = effectiveUserFonts(
+      { fontSans, fontMono },
+      { sans: sansAvailability, mono: monoAvailability }
+    );
+    applyUserFonts(effective);
+  }, [fontSans, fontMono, sansAvailability, monoAvailability, sansMissing, monoMissing]);
+
+  const sansGroups = useMemo(
+    () => buildFontPickerGroups({ kind: "sans", installedFamilies: authoritativeFamilies, probe: probeFont }),
+    [authoritativeFamilies, probeFont]
+  );
+  const monoGroups = useMemo(
+    () => buildFontPickerGroups({ kind: "mono", installedFamilies: authoritativeFamilies, probe: probeFont }),
+    [authoritativeFamilies, probeFont]
+  );
+
+  const installedEmptyLabel =
+    source === "browser" && list.status === "idle"
+      ? t("settings.font.installedLoadPrompt")
+      : t("settings.font.installedEmpty");
+
+  const listHint =
+    source === "desktop" && list.status === "ok" && families.length > 0
+      ? t("settings.font.listReadyDesktop", { count: families.length })
+      : listMessage(list, families.length);
+
   const custom = fontSans !== undefined || fontMono !== undefined;
 
   return (
@@ -69,6 +147,9 @@ export function FontFamilyRows() {
         <FontField
           kind="sans"
           stored={fontSans}
+          missing={sansMissing}
+          groups={sansGroups}
+          installedEmptyLabel={installedEmptyLabel}
           listId={listId}
           families={families}
           placeholder="예: Pretendard"
@@ -85,6 +166,9 @@ export function FontFamilyRows() {
         <FontField
           kind="mono"
           stored={fontMono}
+          missing={monoMissing}
+          groups={monoGroups}
+          installedEmptyLabel={installedEmptyLabel}
           listId={listId}
           families={families}
           placeholder="예: D2Coding"
@@ -163,19 +247,29 @@ function listMessage(list: ListState, count: number): string {
 function FontField({
   kind,
   stored,
+  missing,
+  groups,
+  installedEmptyLabel,
   listId,
   families,
   placeholder,
   testId,
 }: {
-  kind: Kind;
+  kind: FontKind;
   stored: string | undefined;
+  missing: boolean;
+  groups: ReturnType<typeof buildFontPickerGroups>;
+  installedEmptyLabel: string;
   listId: string;
   families: string[];
   placeholder: string;
   testId: string;
 }) {
+  const t = useFormatMessage();
   const errorId = useId();
+  const missingId = useId();
+  const inputId = useId();
+  const manualLabelId = useId();
   const [draft, setDraft] = useState(stored ?? "");
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -203,40 +297,90 @@ function FontField({
   const applied = parseFontName(draft);
   const unchanged = applied.ok && applied.name === stored;
 
+  const pickerDescribedBy = missing ? `font-${kind}-hint ${missingId}` : `font-${kind}-hint`;
+  const inputDescribedBy = [
+    `font-${kind}-hint`,
+    missing ? missingId : null,
+    problem ? errorId : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
-    <form onSubmit={onSubmit} className="flex w-full min-w-0 flex-col gap-2" noValidate>
-      <div className="flex min-w-0 items-center gap-2">
-        <Input
-          type="text"
-          value={draft}
-          list={listId}
-          placeholder={placeholder}
-          autoComplete="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          maxLength={FONT_NAME_MAX * 2}
-          aria-labelledby={`font-${kind}-label`}
-          aria-describedby={problem ? `font-${kind}-hint ${errorId}` : `font-${kind}-hint`}
-          aria-invalid={problem ? true : undefined}
-          className={problem ? "border-danger" : undefined}
-          data-testid={`${testId}-input`}
-          onChange={(event) => {
-            const value = event.target.value;
-            setDraft(value);
-            setProblem(null);
-            // 후보를 골랐다면(목록과 정확히 같은 이름) 바로 적용한다.
-            if (families.includes(value)) commit(value);
-          }}
-        />
-        <Button type="submit" size="sm" disabled={unchanged} data-testid={`${testId}-apply`}>
-          글꼴 적용하기
-        </Button>
-      </div>
+    <div className="flex w-full min-w-0 flex-col gap-2">
+      <FontPicker
+        kind={kind}
+        value={stored}
+        groups={groups}
+        onSelect={commit}
+        defaultLabel={
+          kind === "sans"
+            ? t("settings.font.systemDefault")
+            : t("settings.font.systemMonoDefault")
+        }
+        koreanGroupLabel={t("settings.font.groupKorean")}
+        installedGroupLabel={t("settings.font.groupInstalled")}
+        notInstalledLabel={t("settings.font.notInstalled")}
+        listAriaLabel={
+          kind === "sans"
+            ? t("settings.font.pickerBodyLabel")
+            : t("settings.font.pickerCodeLabel")
+        }
+        installedEmptyLabel={installedEmptyLabel}
+        ariaLabelledBy={`font-${kind}-label`}
+        ariaDescribedBy={pickerDescribedBy}
+        testId={testId}
+      />
+      <form onSubmit={onSubmit} className="flex w-full min-w-0 flex-col gap-1" noValidate>
+        <label id={manualLabelId} htmlFor={inputId} className="text-timestamp text-ink-muted">
+          {t("settings.font.enterByName")}
+        </label>
+        <div className="flex min-w-0 items-center gap-2">
+          <Input
+            id={inputId}
+            type="text"
+            value={draft}
+            list={listId}
+            placeholder={placeholder}
+            autoComplete="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            maxLength={FONT_NAME_MAX * 2}
+            aria-labelledby={`font-${kind}-label ${manualLabelId}`}
+            aria-describedby={inputDescribedBy}
+            aria-invalid={problem ? true : undefined}
+            className={problem ? "border-danger" : undefined}
+            data-testid={`${testId}-input`}
+            onChange={(event) => {
+              const value = event.target.value;
+              setDraft(value);
+              setProblem(null);
+              // 후보를 골랐다면(목록과 정확히 같은 이름) 바로 적용한다.
+              if (families.includes(value)) commit(value);
+            }}
+          />
+          <Button type="submit" size="sm" disabled={unchanged} data-testid={`${testId}-apply`}>
+            글꼴 적용하기
+          </Button>
+        </div>
+      </form>
+      {missing && stored ? (
+        <p
+          id={missingId}
+          role="status"
+          className="break-keep text-meta text-warn"
+          data-testid={`${testId}-missing`}
+        >
+          {kind === "sans"
+            ? t("settings.font.missingNotice", { name: stored })
+            : t("settings.font.missingMonoNotice", { name: stored })}
+        </p>
+      ) : null}
       {problem ? (
         <p id={errorId} role="alert" className="break-keep text-meta text-danger" data-testid={`${testId}-error`}>
           {problem}
         </p>
       ) : null}
-    </form>
+    </div>
   );
 }

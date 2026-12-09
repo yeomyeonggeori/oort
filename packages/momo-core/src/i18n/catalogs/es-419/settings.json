@@ -84,5 +84,18 @@
   "settings.appearance.jumpColor": "Colores",
   "settings.appearance.jumpBackdrop": "Fondo",
   "settings.appearance.jumpFont": "Fuente",
-  "settings.appearance.jumpDisplay": "Visualización"
+  "settings.appearance.jumpDisplay": "Visualización",
+  "settings.font.systemDefault": "Fuente del sistema (predeterminada)",
+  "settings.font.systemMonoDefault": "Fuente monoespaciada del sistema (predeterminada)",
+  "settings.font.groupKorean": "Fuentes coreanas",
+  "settings.font.groupInstalled": "Instaladas en este dispositivo",
+  "settings.font.notInstalled": "No instalada",
+  "settings.font.missingNotice": "\"{name}\" no está instalada en este dispositivo; se muestra la fuente del sistema.",
+  "settings.font.missingMonoNotice": "\"{name}\" no está instalada en este dispositivo; se muestra la fuente monoespaciada del sistema.",
+  "settings.font.enterByName": "Escribir por nombre",
+  "settings.font.pickerBodyLabel": "Lista de fuentes de texto",
+  "settings.font.pickerCodeLabel": "Lista de fuentes de código",
+  "settings.font.installedEmpty": "No se cargaron fuentes instaladas.",
+  "settings.font.installedLoadPrompt": "Carga las fuentes instaladas abajo para ver toda la lista de este dispositivo.",
+  "settings.font.listReadyDesktop": "Se cargaron {count, number} fuentes instaladas en esta Mac. Elige de la lista o escribe un nombre."
 }

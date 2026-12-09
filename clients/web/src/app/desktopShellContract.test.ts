@@ -244,3 +244,42 @@ describe("메뉴 막대 아이콘의 권한 (#5193)", () => {
     expect(tray.slice().sort()).toEqual(TRAY_PLUGIN_COMMANDS.map((c) => `core:tray:deny-${c}`).sort());
   });
 });
+
+// -----------------------------------------------------------------------------
+// #6603 — 설치된 글꼴 이름 목록 명령(`installed_fonts_list`):
+// 인자 0개, 이름 문자열만, macOS 로컬 main 웹뷰 전용(`capabilities/fonts.json`).
+// -----------------------------------------------------------------------------
+
+interface WebviewCapability extends Capability {
+  webviews?: string[];
+  platforms?: string[];
+  remote?: unknown;
+}
+
+describe("설치된 글꼴 목록 명령 계약 (#6603)", () => {
+  const fontsCap = readShellJson("capabilities/fonts.json") as WebviewCapability;
+  const buildRs = readFileSync(fileURLToPath(new URL("build.rs", desktopDir)), "utf8");
+  const installedFontsRs = readFileSync(
+    fileURLToPath(new URL("src/installed_fonts.rs", desktopDir)),
+    "utf8"
+  );
+
+  it("fonts.json은 macOS 로컬 main 웹뷰에만 allow-installed-fonts-list 하나를 연다", () => {
+    expect(fontsCap.webviews).toEqual(["main"]);
+    expect(fontsCap.windows).toBeUndefined();
+    expect(fontsCap.platforms).toEqual(["macOS"]);
+    expect(fontsCap.remote).toBeUndefined();
+    expect(permissionIds(fontsCap)).toEqual(["allow-installed-fonts-list"]);
+  });
+
+  it("default.json은 글꼴 목록 권한을 중복 부여하지 않고, build.rs 매니페스트에 등록돼 있다", () => {
+    expect(permissionIds(capability)).not.toContain("allow-installed-fonts-list");
+    expect(buildRs).toContain('"installed_fonts_list"');
+  });
+
+  it("Rust 명령은 받는 인자 0개이고 문자열 목록만 돌려준다", () => {
+    expect(installedFontsRs).toContain(
+      "pub async fn installed_fonts_list() -> Result<Vec<String>, String>"
+    );
+  });
+});

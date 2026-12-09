@@ -2923,6 +2923,109 @@ export const catalog: MessageCatalog = {
       "value": "Ir a una sección de apariencia"
     }
   ],
+  "settings.font.enterByName": [
+    {
+      "type": 0,
+      "value": "Escribir por nombre"
+    }
+  ],
+  "settings.font.groupInstalled": [
+    {
+      "type": 0,
+      "value": "Instaladas en este dispositivo"
+    }
+  ],
+  "settings.font.groupKorean": [
+    {
+      "type": 0,
+      "value": "Fuentes coreanas"
+    }
+  ],
+  "settings.font.installedEmpty": [
+    {
+      "type": 0,
+      "value": "No se cargaron fuentes instaladas."
+    }
+  ],
+  "settings.font.installedLoadPrompt": [
+    {
+      "type": 0,
+      "value": "Carga las fuentes instaladas abajo para ver toda la lista de este dispositivo."
+    }
+  ],
+  "settings.font.listReadyDesktop": [
+    {
+      "type": 0,
+      "value": "Se cargaron "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " fuentes instaladas en esta Mac. Elige de la lista o escribe un nombre."
+    }
+  ],
+  "settings.font.missingMonoNotice": [
+    {
+      "type": 0,
+      "value": "\""
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\" no está instalada en este dispositivo; se muestra la fuente monoespaciada del sistema."
+    }
+  ],
+  "settings.font.missingNotice": [
+    {
+      "type": 0,
+      "value": "\""
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\" no está instalada en este dispositivo; se muestra la fuente del sistema."
+    }
+  ],
+  "settings.font.notInstalled": [
+    {
+      "type": 0,
+      "value": "No instalada"
+    }
+  ],
+  "settings.font.pickerBodyLabel": [
+    {
+      "type": 0,
+      "value": "Lista de fuentes de texto"
+    }
+  ],
+  "settings.font.pickerCodeLabel": [
+    {
+      "type": 0,
+      "value": "Lista de fuentes de código"
+    }
+  ],
+  "settings.font.systemDefault": [
+    {
+      "type": 0,
+      "value": "Fuente del sistema (predeterminada)"
+    }
+  ],
+  "settings.font.systemMonoDefault": [
+    {
+      "type": 0,
+      "value": "Fuente monoespaciada del sistema (predeterminada)"
+    }
+  ],
   "settings.myTheme.adjusted": [
     {
       "type": 0,

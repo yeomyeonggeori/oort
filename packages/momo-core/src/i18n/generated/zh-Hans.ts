@@ -2810,6 +2810,109 @@ export const catalog: MessageCatalog = {
       "value": "跳转到外观设置分组"
     }
   ],
+  "settings.font.enterByName": [
+    {
+      "type": 0,
+      "value": "按名称输入"
+    }
+  ],
+  "settings.font.groupInstalled": [
+    {
+      "type": 0,
+      "value": "此设备已安装的字体"
+    }
+  ],
+  "settings.font.groupKorean": [
+    {
+      "type": 0,
+      "value": "韩文字体"
+    }
+  ],
+  "settings.font.installedEmpty": [
+    {
+      "type": 0,
+      "value": "未加载已安装的字体。"
+    }
+  ],
+  "settings.font.installedLoadPrompt": [
+    {
+      "type": 0,
+      "value": "在下方加载已安装的字体后，即可查看此设备上的全部字体。"
+    }
+  ],
+  "settings.font.listReadyDesktop": [
+    {
+      "type": 0,
+      "value": "已加载此 Mac 上安装的 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 款字体。可从上方列表选择，或按名称输入。"
+    }
+  ],
+  "settings.font.missingMonoNotice": [
+    {
+      "type": 0,
+      "value": "此设备未安装“"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”，因此改用系统等宽字体显示。"
+    }
+  ],
+  "settings.font.missingNotice": [
+    {
+      "type": 0,
+      "value": "此设备未安装“"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”，因此改用系统字体显示。"
+    }
+  ],
+  "settings.font.notInstalled": [
+    {
+      "type": 0,
+      "value": "未安装"
+    }
+  ],
+  "settings.font.pickerBodyLabel": [
+    {
+      "type": 0,
+      "value": "正文字体列表"
+    }
+  ],
+  "settings.font.pickerCodeLabel": [
+    {
+      "type": 0,
+      "value": "代码字体列表"
+    }
+  ],
+  "settings.font.systemDefault": [
+    {
+      "type": 0,
+      "value": "系统字体 (默认)"
+    }
+  ],
+  "settings.font.systemMonoDefault": [
+    {
+      "type": 0,
+      "value": "系统等宽字体 (默认)"
+    }
+  ],
   "settings.myTheme.adjusted": [
     {
       "type": 0,

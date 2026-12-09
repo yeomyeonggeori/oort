@@ -84,5 +84,18 @@
   "settings.appearance.jumpColor": "Couleurs",
   "settings.appearance.jumpBackdrop": "Arrière-plan",
   "settings.appearance.jumpFont": "Police",
-  "settings.appearance.jumpDisplay": "Affichage"
+  "settings.appearance.jumpDisplay": "Affichage",
+  "settings.font.systemDefault": "Police système (par défaut)",
+  "settings.font.systemMonoDefault": "Police à chasse fixe du système (par défaut)",
+  "settings.font.groupKorean": "Polices coréennes",
+  "settings.font.groupInstalled": "Installées sur cet appareil",
+  "settings.font.notInstalled": "Non installée",
+  "settings.font.missingNotice": "« {name} » n’est pas installée sur cet appareil ; la police système s’affiche à la place.",
+  "settings.font.missingMonoNotice": "« {name} » n’est pas installée sur cet appareil ; la police à chasse fixe du système s’affiche à la place.",
+  "settings.font.enterByName": "Saisir par nom",
+  "settings.font.pickerBodyLabel": "Liste des polices du corps",
+  "settings.font.pickerCodeLabel": "Liste des polices de code",
+  "settings.font.installedEmpty": "Aucune police installée chargée.",
+  "settings.font.installedLoadPrompt": "Chargez les polices installées ci-dessous pour voir toute la liste de cet appareil.",
+  "settings.font.listReadyDesktop": "{count, number} polices installées sur ce Mac chargées. Choisissez dans la liste ou saisissez un nom."
 }

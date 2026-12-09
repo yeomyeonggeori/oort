@@ -1,13 +1,22 @@
 import { describe, expect, it } from "vitest";
 import {
   applyUserFonts,
+  buildFontPickerGroups,
   canQueryLocalFonts,
+  effectiveUserFonts,
   FONT_NAME_MAX,
   FONT_NAME_PATTERN,
   fontStack,
+  installedFontsSource,
+  KOREAN_MONO_FONT_CANDIDATES,
+  KOREAN_SANS_FONT_CANDIDATES,
+  loadAvailableFontFamilies,
   loadInstalledFontFamilies,
   normalizeFontName,
   parseFontName,
+  probeFontInstalledWithContext,
+  resolveFontAvailability,
+  setMissingUserFontNames,
 } from "./userFont";
 
 class FakeRoot {
@@ -121,5 +130,166 @@ describe("the boot script's name rule is this module's rule", () => {
     const boot = readFileSync(new URL("../../public/theme-boot.js", import.meta.url), "utf8");
     expect(boot).toContain(JSON.stringify(FONT_NAME_PATTERN));
     expect(boot).toContain(`FONT_NAME_MAX = ${FONT_NAME_MAX};`);
+  });
+});
+
+describe("missing font fallback & availability (#6603)", () => {
+  it("drops a missing font from the DOM so CSS renders the system font while keeping the other field", () => {
+    const root = new FakeRoot();
+    const effective = effectiveUserFonts(
+      { fontSans: "NoSuchFontOnDevice", fontMono: "D2Coding" },
+      { sans: "missing", mono: "installed" }
+    );
+    expect(effective).toEqual({ fontSans: undefined, fontMono: "D2Coding" });
+
+    applyUserFonts({ fontSans: "NoSuchFontOnDevice", fontMono: "D2Coding" }, { documentElement: root });
+    expect(root.attrs.has("data-font-sans")).toBe(true);
+    applyUserFonts(
+      { fontSans: "NoSuchFontOnDevice", fontMono: "D2Coding" },
+      { documentElement: root },
+      { missing: { sans: true, mono: false } }
+    );
+    expect(root.attrs.has("data-font-sans")).toBe(false);
+    expect(root.vars.has("--font-user-sans")).toBe(false);
+    expect(root.attrs.has("data-font-mono")).toBe(true);
+    expect(root.vars.get("--font-user-mono")).toBe('"D2Coding", var(--font-mono)');
+  });
+
+  it("checks the authoritative installed list case-insensitively and NFC-normalized", () => {
+    const installed = ["Apple SD Gothic Neo", "Menlo", "나눔고딕"];
+    expect(resolveFontAvailability("apple sd gothic neo", installed)).toBe("installed");
+    expect(resolveFontAvailability("나눔고딕".normalize("NFD"), installed)).toBe("installed");
+    expect(resolveFontAvailability("Pretendard", installed)).toBe("missing");
+    expect(resolveFontAvailability(undefined, installed)).toBe("installed");
+  });
+
+  it("falls back to the local canvas width probe when no installed list is loaded yet", () => {
+    const makeCtx = (installedNames: ReadonlySet<string>) => {
+      let current = "";
+      return {
+        get font() {
+          return current;
+        },
+        set font(value: string) {
+          current = value;
+        },
+        measureText(text: string) {
+          for (const name of installedNames) {
+            if (current.includes(`"${name}"`)) return { width: text.length * 14.5 };
+          }
+          if (current.includes("monospace")) return { width: text.length * 12 };
+          if (current.includes("serif")) return { width: text.length * 11 };
+          return { width: text.length * 10 };
+        },
+      };
+    };
+
+    const ctx = makeCtx(new Set(["Pretendard"]));
+    expect(probeFontInstalledWithContext("Pretendard", ctx)).toBe("installed");
+    expect(probeFontInstalledWithContext("NoSuchFontXYZ", ctx)).toBe("missing");
+    expect(probeFontInstalledWithContext("Pretendard", null)).toBe("unknown");
+    expect(probeFontInstalledWithContext('Bad"; x', ctx)).toBe("missing");
+
+    expect(
+      resolveFontAvailability("NoSuchFontXYZ", null, (name) => probeFontInstalledWithContext(name, ctx))
+    ).toBe("missing");
+    expect(
+      resolveFontAvailability("Pretendard", null, (name) => probeFontInstalledWithContext(name, ctx))
+    ).toBe("installed");
+  });
+
+  it("remembers missing font names on the live document across re-applies and resets cleanly", () => {
+    setMissingUserFontNames({ sans: "MissingFont", mono: null });
+    try {
+      const root = new FakeRoot();
+      // Passing explicit doc stays pure; clearing state afterwards avoids leakage.
+      applyUserFonts({ fontSans: "MissingFont" }, { documentElement: root });
+      expect(root.attrs.has("data-font-sans")).toBe(true);
+    } finally {
+      setMissingUserFontNames({ sans: null, mono: null });
+    }
+  });
+});
+
+describe("buildFontPickerGroups (#6603)", () => {
+  it("puts Korean fonts first, enables installed ones at the top, disables missing ones, and avoids duplicates", () => {
+    const groups = buildFontPickerGroups({
+      kind: "sans",
+      installedFamilies: [
+        "Menlo",
+        "Arial",
+        "Apple SD Gothic Neo",
+        "AppleMyungjo",
+        "나눔바른고딕",
+        ".AppleSystemUIFont",
+      ],
+    });
+
+    const installedKorean = groups.korean.filter((item) => item.installed).map((item) => item.name);
+    const missingKorean = groups.korean.filter((item) => !item.installed).map((item) => item.name);
+    expect(installedKorean).toEqual(["Apple SD Gothic Neo", "AppleMyungjo", "나눔바른고딕"]);
+    expect(missingKorean).toContain("Pretendard");
+    expect(missingKorean).toContain("Noto Sans KR");
+    // Installed Korean fonts always precede disabled ones in the first group.
+    const firstDisabledIndex = groups.korean.findIndex((item) => !item.installed);
+    const lastInstalledIndex = groups.korean.map((item) => item.installed).lastIndexOf(true);
+    expect(lastInstalledIndex).toBeLessThan(firstDisabledIndex);
+
+    // Second group has only the remaining installed fonts, sorted, with zero duplicates or hidden fonts.
+    expect(groups.installed).toEqual([
+      { name: "Arial", installed: true },
+      { name: "Menlo", installed: true },
+    ]);
+  });
+
+  it("places Korean monospace candidates first for code fonts and moves installed D2Coding to the top", () => {
+    const groups = buildFontPickerGroups({
+      kind: "mono",
+      installedFamilies: ["Menlo", "D2Coding", "SF Mono"],
+    });
+    expect(groups.korean[0]).toEqual({ name: "D2Coding", installed: true });
+    expect(groups.korean.slice(1).every((item) => !item.installed)).toBe(true);
+    expect(groups.installed.map((item) => item.name)).toEqual(["Menlo", "SF Mono"]);
+  });
+
+  it("uses the curated lists with valid names only and makes zero network references", async () => {
+    for (const name of [...KOREAN_SANS_FONT_CANDIDATES, ...KOREAN_MONO_FONT_CANDIDATES]) {
+      expect(parseFontName(name), name).toEqual({ ok: true, name });
+    }
+    const { readFileSync } = await import("node:fs");
+    for (const rel of [
+      "./userFont.ts",
+      "../features/settings/FontPicker.tsx",
+      "../features/settings/FontFamilyRows.tsx",
+    ]) {
+      const src = readFileSync(new URL(rel, import.meta.url), "utf8");
+      const code = src
+        .split("\n")
+        .filter((line) => !line.trimStart().startsWith("//"))
+        .join("\n");
+      const forbiddenNetworkOrFontRule = new RegExp(
+        ["\\bfetch\\(", "XMLHttpRequest", "WebSocket", "@" + "font-face", "https?://"].join("|"),
+        "i"
+      );
+      expect(code, rel).not.toMatch(forbiddenNetworkOrFontRule);
+    }
+  });
+});
+
+describe("installedFontsSource & loadAvailableFontFamilies (#6603)", () => {
+  it("routes macOS desktop through the shell loader and browser through queryLocalFonts", async () => {
+    const browserHost = { queryLocalFonts: async () => [{ family: "Menlo" }, { family: ".SF NS" }] };
+    expect(installedFontsSource({}, true)).toBe("desktop");
+    expect(installedFontsSource(browserHost, false)).toBe("browser");
+    expect(installedFontsSource({}, false)).toBe("none");
+
+    const desktopResult = await loadAvailableFontFamilies({}, true, async () => ({
+      status: "ok",
+      families: ["Apple SD Gothic Neo", "Menlo"],
+    }));
+    expect(desktopResult).toEqual({ status: "ok", families: ["Apple SD Gothic Neo", "Menlo"] });
+
+    const browserResult = await loadAvailableFontFamilies(browserHost, false);
+    expect(browserResult).toEqual({ status: "ok", families: ["Menlo"] });
   });
 });

@@ -31332,6 +31332,109 @@ export const catalog: MessageCatalog = {
       "value": "Window hidden"
     }
   ],
+  "settings.font.enterByName": [
+    {
+      "type": 0,
+      "value": "Enter by name"
+    }
+  ],
+  "settings.font.groupInstalled": [
+    {
+      "type": 0,
+      "value": "Installed on this device"
+    }
+  ],
+  "settings.font.groupKorean": [
+    {
+      "type": 0,
+      "value": "Korean fonts"
+    }
+  ],
+  "settings.font.installedEmpty": [
+    {
+      "type": 0,
+      "value": "No installed fonts loaded."
+    }
+  ],
+  "settings.font.installedLoadPrompt": [
+    {
+      "type": 0,
+      "value": "Load installed fonts below to see every font on this device."
+    }
+  ],
+  "settings.font.listReadyDesktop": [
+    {
+      "type": 0,
+      "value": "Loaded "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " fonts installed on this Mac. Pick from the list above or enter a name."
+    }
+  ],
+  "settings.font.missingMonoNotice": [
+    {
+      "type": 0,
+      "value": "\""
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\" isn't installed on this device, so the system monospace font is shown instead."
+    }
+  ],
+  "settings.font.missingNotice": [
+    {
+      "type": 0,
+      "value": "\""
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\" isn't installed on this device, so the system font is shown instead."
+    }
+  ],
+  "settings.font.notInstalled": [
+    {
+      "type": 0,
+      "value": "Not installed"
+    }
+  ],
+  "settings.font.pickerBodyLabel": [
+    {
+      "type": 0,
+      "value": "Body font list"
+    }
+  ],
+  "settings.font.pickerCodeLabel": [
+    {
+      "type": 0,
+      "value": "Code font list"
+    }
+  ],
+  "settings.font.systemDefault": [
+    {
+      "type": 0,
+      "value": "System font (default)"
+    }
+  ],
+  "settings.font.systemMonoDefault": [
+    {
+      "type": 0,
+      "value": "System monospace font (default)"
+    }
+  ],
   "settings.invite.guestInvitesPaused": [
     {
       "type": 0,

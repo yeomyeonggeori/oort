@@ -3848,6 +3848,19 @@ export const messageKeys = [
   "settings.connectionLog.updateCheckFailed",
   "settings.connectionLog.wakeLate",
   "settings.connectionLog.windowHidden",
+  "settings.font.enterByName",
+  "settings.font.groupInstalled",
+  "settings.font.groupKorean",
+  "settings.font.installedEmpty",
+  "settings.font.installedLoadPrompt",
+  "settings.font.listReadyDesktop",
+  "settings.font.missingMonoNotice",
+  "settings.font.missingNotice",
+  "settings.font.notInstalled",
+  "settings.font.pickerBodyLabel",
+  "settings.font.pickerCodeLabel",
+  "settings.font.systemDefault",
+  "settings.font.systemMonoDefault",
   "settings.invite.guestInvitesPaused",
   "settings.myTheme.adjusted",
   "settings.myTheme.applyHint",
@@ -10438,6 +10451,25 @@ export const argumentSpecs = {
   "settings.connectionLog.updateCheckFailed": {},
   "settings.connectionLog.wakeLate": {},
   "settings.connectionLog.windowHidden": {},
+  "settings.font.enterByName": {},
+  "settings.font.groupInstalled": {},
+  "settings.font.groupKorean": {},
+  "settings.font.installedEmpty": {},
+  "settings.font.installedLoadPrompt": {},
+  "settings.font.listReadyDesktop": {
+    "count": "number"
+  },
+  "settings.font.missingMonoNotice": {
+    "name": "string"
+  },
+  "settings.font.missingNotice": {
+    "name": "string"
+  },
+  "settings.font.notInstalled": {},
+  "settings.font.pickerBodyLabel": {},
+  "settings.font.pickerCodeLabel": {},
+  "settings.font.systemDefault": {},
+  "settings.font.systemMonoDefault": {},
   "settings.invite.guestInvitesPaused": {},
   "settings.myTheme.adjusted": {
     "input": "string",
@@ -16275,6 +16307,19 @@ export interface MessageArgs {
   "settings.connectionLog.updateCheckFailed": Record<string, never>;
   "settings.connectionLog.wakeLate": Record<string, never>;
   "settings.connectionLog.windowHidden": Record<string, never>;
+  "settings.font.enterByName": Record<string, never>;
+  "settings.font.groupInstalled": Record<string, never>;
+  "settings.font.groupKorean": Record<string, never>;
+  "settings.font.installedEmpty": Record<string, never>;
+  "settings.font.installedLoadPrompt": Record<string, never>;
+  "settings.font.listReadyDesktop": { count: number };
+  "settings.font.missingMonoNotice": { name: string };
+  "settings.font.missingNotice": { name: string };
+  "settings.font.notInstalled": Record<string, never>;
+  "settings.font.pickerBodyLabel": Record<string, never>;
+  "settings.font.pickerCodeLabel": Record<string, never>;
+  "settings.font.systemDefault": Record<string, never>;
+  "settings.font.systemMonoDefault": Record<string, never>;
   "settings.invite.guestInvitesPaused": Record<string, never>;
   "settings.myTheme.adjusted": { input: string; used: string };
   "settings.myTheme.applyHint": Record<string, never>;

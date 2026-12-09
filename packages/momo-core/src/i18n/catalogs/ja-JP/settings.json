@@ -84,5 +84,18 @@
   "settings.appearance.jumpColor": "カラー",
   "settings.appearance.jumpBackdrop": "背景",
   "settings.appearance.jumpFont": "フォント",
-  "settings.appearance.jumpDisplay": "会話の表示"
+  "settings.appearance.jumpDisplay": "会話の表示",
+  "settings.font.systemDefault": "システムフォント (デフォルト)",
+  "settings.font.systemMonoDefault": "システム等幅フォント (デフォルト)",
+  "settings.font.groupKorean": "韓国語フォント",
+  "settings.font.groupInstalled": "このデバイスにインストール済み",
+  "settings.font.notInstalled": "未インストール",
+  "settings.font.missingNotice": "「{name}」はこのデバイスにないため、システムフォントで表示しています。",
+  "settings.font.missingMonoNotice": "「{name}」はこのデバイスにないため、システム等幅フォントで表示しています。",
+  "settings.font.enterByName": "名前で入力",
+  "settings.font.pickerBodyLabel": "本文フォント一覧",
+  "settings.font.pickerCodeLabel": "コードフォント一覧",
+  "settings.font.installedEmpty": "読み込んだインストール済みフォントはありません。",
+  "settings.font.installedLoadPrompt": "下のボタンでインストール済みフォントを読み込むと、このデバイスの一覧を表示できます。",
+  "settings.font.listReadyDesktop": "このMacにインストールされているフォント {count, number} 件を読み込みました。上の一覧から選ぶか、名前で入力できます。"
 }

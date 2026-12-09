@@ -2919,6 +2919,105 @@ export const catalog: MessageCatalog = {
       "value": "Aller à une section d’apparence"
     }
   ],
+  "settings.font.enterByName": [
+    {
+      "type": 0,
+      "value": "Saisir par nom"
+    }
+  ],
+  "settings.font.groupInstalled": [
+    {
+      "type": 0,
+      "value": "Installées sur cet appareil"
+    }
+  ],
+  "settings.font.groupKorean": [
+    {
+      "type": 0,
+      "value": "Polices coréennes"
+    }
+  ],
+  "settings.font.installedEmpty": [
+    {
+      "type": 0,
+      "value": "Aucune police installée chargée."
+    }
+  ],
+  "settings.font.installedLoadPrompt": [
+    {
+      "type": 0,
+      "value": "Chargez les polices installées ci-dessous pour voir toute la liste de cet appareil."
+    }
+  ],
+  "settings.font.listReadyDesktop": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " polices installées sur ce Mac chargées. Choisissez dans la liste ou saisissez un nom."
+    }
+  ],
+  "settings.font.missingMonoNotice": [
+    {
+      "type": 0,
+      "value": "« "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " » n’est pas installée sur cet appareil ; la police à chasse fixe du système s’affiche à la place."
+    }
+  ],
+  "settings.font.missingNotice": [
+    {
+      "type": 0,
+      "value": "« "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " » n’est pas installée sur cet appareil ; la police système s’affiche à la place."
+    }
+  ],
+  "settings.font.notInstalled": [
+    {
+      "type": 0,
+      "value": "Non installée"
+    }
+  ],
+  "settings.font.pickerBodyLabel": [
+    {
+      "type": 0,
+      "value": "Liste des polices du corps"
+    }
+  ],
+  "settings.font.pickerCodeLabel": [
+    {
+      "type": 0,
+      "value": "Liste des polices de code"
+    }
+  ],
+  "settings.font.systemDefault": [
+    {
+      "type": 0,
+      "value": "Police système (par défaut)"
+    }
+  ],
+  "settings.font.systemMonoDefault": [
+    {
+      "type": 0,
+      "value": "Police à chasse fixe du système (par défaut)"
+    }
+  ],
   "settings.myTheme.adjusted": [
     {
       "type": 0,

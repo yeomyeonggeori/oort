@@ -369,5 +369,18 @@
   "settings.thisMac.ownerRecordFailed": "등록한 계정을 저장하지 못했어요. 이 맥의 등록 정보를 지우고 다시 등록해 주세요",
   "settings.thisMac.unreadableHeadline": "이 맥의 작업 호스트 등록 정보를 읽지 못했어요.",
   "settings.thisMac.unreadableChip": "읽을 수 없음",
-  "settings.thisMac.unreadableDetail": "켜기 · 끄기와 새 등록은 막아 두었어요. 이 맥을 쓰려면 등록 정보를 지우고 새로 등록하세요."
+  "settings.thisMac.unreadableDetail": "켜기 · 끄기와 새 등록은 막아 두었어요. 이 맥을 쓰려면 등록 정보를 지우고 새로 등록하세요.",
+  "settings.font.systemDefault": "시스템 서체 (기본)",
+  "settings.font.systemMonoDefault": "시스템 고정폭 서체 (기본)",
+  "settings.font.groupKorean": "한글 글꼴",
+  "settings.font.groupInstalled": "이 기기에 설치된 글꼴",
+  "settings.font.notInstalled": "이 기기에 없음",
+  "settings.font.missingNotice": "「{name}」 글꼴이 이 기기에 없어 시스템 서체로 보여요.",
+  "settings.font.missingMonoNotice": "「{name}」 글꼴이 이 기기에 없어 시스템 고정폭 서체로 보여요.",
+  "settings.font.enterByName": "이름으로 적기",
+  "settings.font.pickerBodyLabel": "본문 글꼴 목록",
+  "settings.font.pickerCodeLabel": "코드 글꼴 목록",
+  "settings.font.installedEmpty": "불러온 설치 글꼴이 없어요.",
+  "settings.font.installedLoadPrompt": "아래에서 설치된 글꼴을 불러오면 이 기기의 전체 목록을 볼 수 있어요.",
+  "settings.font.listReadyDesktop": "이 맥에 설치된 글꼴 {count, number}개를 불러왔어요. 위 목록에서 고르거나 이름으로 적을 수 있어요."
 }

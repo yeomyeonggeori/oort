@@ -2786,6 +2786,109 @@ export const catalog: MessageCatalog = {
       "value": "外観設定のセクションへ移動"
     }
   ],
+  "settings.font.enterByName": [
+    {
+      "type": 0,
+      "value": "名前で入力"
+    }
+  ],
+  "settings.font.groupInstalled": [
+    {
+      "type": 0,
+      "value": "このデバイスにインストール済み"
+    }
+  ],
+  "settings.font.groupKorean": [
+    {
+      "type": 0,
+      "value": "韓国語フォント"
+    }
+  ],
+  "settings.font.installedEmpty": [
+    {
+      "type": 0,
+      "value": "読み込んだインストール済みフォントはありません。"
+    }
+  ],
+  "settings.font.installedLoadPrompt": [
+    {
+      "type": 0,
+      "value": "下のボタンでインストール済みフォントを読み込むと、このデバイスの一覧を表示できます。"
+    }
+  ],
+  "settings.font.listReadyDesktop": [
+    {
+      "type": 0,
+      "value": "このMacにインストールされているフォント "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 件を読み込みました。上の一覧から選ぶか、名前で入力できます。"
+    }
+  ],
+  "settings.font.missingMonoNotice": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」はこのデバイスにないため、システム等幅フォントで表示しています。"
+    }
+  ],
+  "settings.font.missingNotice": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」はこのデバイスにないため、システムフォントで表示しています。"
+    }
+  ],
+  "settings.font.notInstalled": [
+    {
+      "type": 0,
+      "value": "未インストール"
+    }
+  ],
+  "settings.font.pickerBodyLabel": [
+    {
+      "type": 0,
+      "value": "本文フォント一覧"
+    }
+  ],
+  "settings.font.pickerCodeLabel": [
+    {
+      "type": 0,
+      "value": "コードフォント一覧"
+    }
+  ],
+  "settings.font.systemDefault": [
+    {
+      "type": 0,
+      "value": "システムフォント (デフォルト)"
+    }
+  ],
+  "settings.font.systemMonoDefault": [
+    {
+      "type": 0,
+      "value": "システム等幅フォント (デフォルト)"
+    }
+  ],
   "settings.myTheme.adjusted": [
     {
       "type": 0,
