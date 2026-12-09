@@ -250,6 +250,7 @@ export function useComposerSchedule(options: ComposerScheduleOptions): ComposerS
     returnFocus: () => latest.current.focusInput(),
     blockedTitle:
       scheduleBlockTitle(formatMessage, gate.lines) ?? (gate.block === "offline" ? blockedLine : null),
+    surface: options.surface,
     testIdPrefix: options.surface === "thread" ? "thread-composer" : "composer",
   };
 

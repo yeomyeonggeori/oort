@@ -2866,6 +2866,98 @@ export const catalog: MessageCatalog = {
       "value": " 定时消息操作"
     }
   ],
+  "scheduled.banner.action": [
+    {
+      "type": 0,
+      "value": "查看"
+    }
+  ],
+  "scheduled.banner.failed": [
+    {
+      "type": 0,
+      "value": "有 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条定时消息未能发送"
+    }
+  ],
+  "scheduled.banner.failedNarrow": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条定时消息未发送"
+    }
+  ],
+  "scheduled.banner.pending": [
+    {
+      "type": 0,
+      "value": "此"
+    },
+    {
+      "type": 5,
+      "value": "place",
+      "options": {
+        "channel": {
+          "value": [
+            {
+              "type": 0,
+              "value": "频道"
+            }
+          ]
+        },
+        "dm": {
+          "value": [
+            {
+              "type": 0,
+              "value": "对话"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "话题"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "有 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条定时消息"
+    }
+  ],
+  "scheduled.banner.pendingNarrow": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条定时消息"
+    }
+  ],
   "scheduled.dialog.preview": [
     {
       "type": 0,
@@ -2890,6 +2982,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "更改时间"
+    }
+  ],
+  "scheduled.empty.bodyWeb": [
+    {
+      "type": 0,
+      "value": "输入消息后，点击发送旁的「定时发送」时钟按钮选择时间即可定时"
     }
   ],
   "scheduled.list.soon": [
@@ -3066,6 +3164,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "time"
+    }
+  ],
+  "scheduled.trigger.label": [
+    {
+      "type": 0,
+      "value": "定时发送"
     }
   ],
   "settings.appearance.jumpBackdrop": [

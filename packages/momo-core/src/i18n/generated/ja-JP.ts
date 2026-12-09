@@ -2854,6 +2854,106 @@ export const catalog: MessageCatalog = {
       "value": "の予約メニュー"
     }
   ],
+  "scheduled.banner.action": [
+    {
+      "type": 0,
+      "value": "表示"
+    }
+  ],
+  "scheduled.banner.failed": [
+    {
+      "type": 0,
+      "value": "予約メッセージ "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件を送信できませんでした"
+    }
+  ],
+  "scheduled.banner.failedNarrow": [
+    {
+      "type": 0,
+      "value": "未送信の予約 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "scheduled.banner.pending": [
+    {
+      "type": 0,
+      "value": "この"
+    },
+    {
+      "type": 5,
+      "value": "place",
+      "options": {
+        "channel": {
+          "value": [
+            {
+              "type": 0,
+              "value": "チャンネル"
+            }
+          ]
+        },
+        "dm": {
+          "value": [
+            {
+              "type": 0,
+              "value": "会話"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "スレッド"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "の予約メッセージ "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "scheduled.banner.pendingNarrow": [
+    {
+      "type": 0,
+      "value": "予約メッセージ "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
   "scheduled.dialog.preview": [
     {
       "type": 1,
@@ -2874,6 +2974,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "時刻を変更"
+    }
+  ],
+  "scheduled.empty.bodyWeb": [
+    {
+      "type": 0,
+      "value": "メッセージを入力し、送信の横にある「送信予約」時計ボタンから時刻を選ぶと予約できます"
     }
   ],
   "scheduled.list.soon": [
@@ -3042,6 +3148,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "time"
+    }
+  ],
+  "scheduled.trigger.label": [
+    {
+      "type": 0,
+      "value": "送信予約"
     }
   ],
   "settings.appearance.jumpBackdrop": [

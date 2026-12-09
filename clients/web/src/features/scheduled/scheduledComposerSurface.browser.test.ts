@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
 
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
@@ -8,12 +12,27 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import type { Channel } from "@momo/core/lib/api";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import type { ScheduledMessage } from "@momo/core/features/scheduled/types";
+import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
+import { catalog as esCatalog } from "@momo/core/i18n/generated/es-419";
+import { catalog as frCatalog } from "@momo/core/i18n/generated/fr-FR";
+import { catalog as jaCatalog } from "@momo/core/i18n/generated/ja-JP";
+import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
+import { catalog as zhHansCatalog } from "@momo/core/i18n/generated/zh-Hans";
+import { catalog as zhHantCatalog } from "@momo/core/i18n/generated/zh-Hant";
+import {
+  createLocaleService,
+  resolveLocaleContext,
+  supportedLocales,
+  type MessageCatalog,
+  type SupportedLocale,
+} from "@momo/core/i18n";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTestKit";
 import { TOOLTIP_CLASS, TOOLTIP_SIDE_CLASS } from "@/design/ui/tooltip";
 import { TOOLTIP_MOTION } from "@/design/motion";
 import { menuRowClass } from "@/design/ui/dropdown-menu";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
 import {
   SCHEDULE_CUSTOM_ITEM_CLASS,
@@ -63,6 +82,210 @@ import { clearDraft, clearThreadDraft } from "@/features/chat/draftStore";
 import { Composer } from "@/features/chat/Composer";
 import { ThreadComposer } from "@/features/timeline/ThreadComposer";
 import { resetSchedulerDisabledForTest } from "./useScheduled";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const WEB_ROOT = join(HERE, "..", "..", "..");
+
+const CATALOGS: Record<SupportedLocale, MessageCatalog> = {
+  "ko-KR": koCatalog,
+  "en-US": enCatalog,
+  "ja-JP": jaCatalog,
+  "zh-Hans": zhHansCatalog,
+  "zh-Hant": zhHantCatalog,
+  "es-419": esCatalog,
+  "fr-FR": frCatalog,
+};
+
+function testAppLocale(localeId: SupportedLocale): AppLocale {
+  const context = resolveLocaleContext(localeId, { languages: [localeId], timeZone: "Asia/Seoul" });
+  const service = createLocaleService({ ...context, catalog: CATALOGS[localeId], fallbackCatalog: enCatalog });
+  const snapshot = { preference: localeId, context: service.context, status: "ready" as const, hasError: false, needsReload: false };
+  return {
+    service,
+    getSnapshot: () => snapshot,
+    subscribe: () => () => undefined,
+    setPreference: async () => undefined,
+    retry: async () => undefined,
+    refresh: async () => undefined,
+  };
+}
+
+function collectLiveMenuClasses(): string[] {
+  const files = [
+    join(WEB_ROOT, "src/features/scheduled/ScheduleSendMenu.tsx"),
+    join(WEB_ROOT, "src/features/chat/ComposerCard.tsx"),
+    join(WEB_ROOT, "src/design/ui/button.tsx"),
+    join(WEB_ROOT, "src/design/ui/dropdown-menu.tsx"),
+    join(WEB_ROOT, "src/design/ui/tooltip.tsx"),
+  ];
+  const tokens = new Set<string>([
+    "thread-pane",
+    "composer-card",
+    "bg-pane",
+    "bg-surface",
+    "text-ink",
+    "border-l",
+    "border-line",
+    "flex",
+    "flex-col",
+    "flex-1",
+    "h-full",
+    "mt-auto",
+    "p-3",
+    "overflow-hidden",
+    "items-center",
+    "justify-end",
+    "gap-2",
+    "pb-2",
+    "pl-1",
+    "pr-2",
+    "pt-2",
+  ]);
+  for (const file of files) {
+    const src = readFileSync(file, "utf8");
+    for (const match of src.matchAll(/"([^"\n]+)"/g)) {
+      for (const word of (match[1] ?? "").split(/\s+/)) {
+        if (word && !word.startsWith("/") && !word.includes("(")) {
+          tokens.add(word);
+        }
+      }
+    }
+  }
+  return [...tokens];
+}
+
+function buildLiveMenuHarnessJs(): string {
+  const entry = `
+    import { createElement } from "react";
+    import { createRoot } from "react-dom/client";
+    import { scheduleGate } from "@momo/core/features/scheduled/gate";
+    import { scheduledPresets, scheduledZoneLine } from "@momo/core/features/scheduled/presets";
+    import { ComposerSend } from "@/features/chat/ComposerCard";
+    import { LocaleProvider } from "@/i18n/LocaleProvider";
+    import { koreanLocale } from "@/testing/koLocale";
+
+    const NOW = ${NOW};
+
+    (async () => {
+      const ko = await koreanLocale();
+      const rootEl = document.getElementById("root");
+      if (!rootEl) return;
+      const presets = scheduledPresets(ko.service, NOW);
+      const zoneRef = scheduledZoneLine(presets[0]?.atMs ?? NOW);
+      const zoneLine = ko.service.formatMessage(zoneRef.key, zoneRef.values);
+      const gate = scheduleGate({
+        offered: true,
+        offline: false,
+        schedulerDisabled: false,
+        text: "스레드 예약 메뉴 자리 확인",
+        attachments: [],
+        commandDraft: false,
+        personalCall: false,
+        quoting: false,
+        pendingCount: 0,
+        routingSet: false,
+      });
+
+      const makeCard = (surface, testIdPrefix) =>
+        createElement(
+          "div",
+          { className: "composer-card" },
+          createElement(
+            "div",
+            { className: "flex items-center justify-end gap-2 pb-2 pl-1 pr-2 pt-2" },
+            createElement(ComposerSend, {
+              testIdPrefix,
+              type: "button",
+              onClick: () => undefined,
+              disabled: false,
+              busy: false,
+              label: "보내기",
+              title: "보내기",
+              showsSchedule: true,
+              schedule: {
+                gate,
+                busy: false,
+                presets,
+                zoneLine,
+                onOpen: () => undefined,
+                onPickPreset: () => undefined,
+                onPickCustom: () => undefined,
+                onBlockedPress: () => undefined,
+                returnFocus: () => undefined,
+                blockedTitle: null,
+                surface,
+                testIdPrefix,
+              },
+            })
+          )
+        );
+
+      createRoot(rootEl).render(
+        createElement(LocaleProvider, {
+          locale: ko,
+          children: createElement(
+            "div",
+            { id: "harness-shell" },
+            createElement(
+              "div",
+              { id: "channel-col" },
+              makeCard("channel", "composer")
+            ),
+            createElement(
+              "aside",
+              {
+                id: "thread-aside",
+                "data-testid": "thread-panel",
+                className: "thread-pane flex h-full flex-col overflow-hidden border-l border-line bg-pane",
+              },
+              createElement(
+                "div",
+                { className: "mt-auto p-3" },
+                makeCard("thread", "thread-composer")
+              )
+            )
+          ),
+        })
+      );
+    })();
+  `;
+  const builderScript = `
+    import { build } from "esbuild";
+    const chunks = [];
+    for await (const chunk of process.stdin) chunks.push(chunk);
+    const result = await build({
+      stdin: {
+        contents: Buffer.concat(chunks).toString("utf8"),
+        resolveDir: process.argv[1],
+        sourcefile: "scheduled-menu-harness.tsx",
+        loader: "tsx",
+      },
+      bundle: true,
+      write: false,
+      format: "iife",
+      platform: "browser",
+      target: "es2022",
+      tsconfig: process.argv[2],
+      define: {
+        "process.env.NODE_ENV": '"test"',
+        "import.meta.env": "{}",
+      },
+    });
+    process.stdout.write(result.outputFiles[0].text);
+  `;
+  // 이 시험 파일은 jsdom 환경이라 in-process esbuild가 TextEncoder의 Uint8Array 검사에 걸린다.
+  // 번들 단계만 순수 Node 자식 프로세스에서 돌려 동일한 메모리 번들을 얻는다.
+  return execFileSync(
+    process.execPath,
+    ["--input-type=module", "-e", builderScript, WEB_ROOT, join(WEB_ROOT, "tsconfig.app.json")],
+    {
+      cwd: WEB_ROOT,
+      input: entry,
+      encoding: "utf8",
+      maxBuffer: 16 * 1024 * 1024,
+    }
+  );
+}
 
 const NOW = new Date("2026-10-22T14:30:00+09:00").getTime();
 const TOMORROW_9 = new Date("2026-10-23T09:00:00+09:00").getTime();
@@ -144,7 +367,11 @@ async function settle(rounds = 3) {
   }
 }
 
-async function renderHtml(kind: "channel" | "thread", rows: ScheduledMessage[]): Promise<string> {
+async function renderHtml(
+  kind: "channel" | "thread",
+  rows: ScheduledMessage[],
+  locale: AppLocale = koLocale
+): Promise<string> {
   scheduledApi.listAllScheduledMessages.mockResolvedValue(rows);
   host = document.createElement("div");
   document.body.append(host);
@@ -175,7 +402,7 @@ async function renderHtml(kind: "channel" | "thread", rows: ScheduledMessage[]):
   await act(async () => {
     mountedRoot?.render(
       createElement(LocaleProvider, {
-        locale: koLocale,
+        locale,
         children: createElement(
           QueryClientProvider,
           { client },
@@ -405,6 +632,201 @@ html, body { margin: 0; }
           await browser.close();
         }
       }
-    }
+    },
+    60_000
+  );
+
+  it.skipIf(ENGINES.length === 0)(
+    "#6598: 스레드 판(폭 320) 예약 메뉴 왼쪽 끝 ≥ 판 왼쪽 끝(채널 그대로) · 일곱 언어 320 띠 한 줄 높이 36 · 긴 까닭 툴팁 마지막 줄 고아 낱말 0",
+    async () => {
+      // 일곱 언어 × 대기/실패 스레드 배너 마크업을 진짜 ThreadComposer에서 뽑는다.
+      const bannerHtmls: Array<{ locale: SupportedLocale; tone: "pending" | "failed"; html: string }> = [];
+      for (const localeId of supportedLocales) {
+        const locale = testAppLocale(localeId);
+        bannerHtmls.push({
+          locale: localeId,
+          tone: "pending",
+          html: await renderHtml("thread", [scheduledRow({ rootId: ROOT })], locale),
+        });
+        bannerHtmls.push({
+          locale: localeId,
+          tone: "failed",
+          html: await renderHtml(
+            "thread",
+            [scheduledRow({ rootId: ROOT, status: "failed", failureReason: "missed", editableUntilMs: undefined })],
+            locale
+          ),
+        });
+      }
+
+      const css = await compileTokensCss([
+        ...collectLiveMenuClasses(),
+        ...bannerHtmls.flatMap((entry) => classesOf(entry.html)),
+        ...split(TOOLTIP_CLASS),
+        ...split(TOOLTIP_SIDE_CLASS.top),
+        ...split(TOOLTIP_MOTION),
+        "relative",
+        "inline-flex",
+        "size-icon-button",
+      ]);
+      const liveBundle = buildLiveMenuHarnessJs();
+      const playwright = await import("playwright");
+
+      const reasonCases = [
+        { lang: "en", text: "Commands can't be scheduled. Remove the command to schedule it." },
+        { lang: "en", text: "Quoted replies can't be scheduled. Remove the quote to schedule it." },
+        { lang: "en", text: "A file didn't upload. Upload it again or remove it to schedule." },
+        { lang: "ko", text: "인용 답장은 예약할 수 없어요. 인용을 지우면 예약할 수 있어요." },
+        { lang: "ko", text: "올리지 못한 파일이 있어요. 다시 올리거나 지우면 예약할 수 있어요." },
+      ] as const;
+
+      for (const engine of ENGINES) {
+        const browser = await playwright[engine].launch();
+        try {
+          for (const scheme of ["light", "dark"] as const) {
+            const ctx = await browser.newContext({
+              viewport: { width: 1280, height: 900 },
+              colorScheme: scheme,
+              reducedMotion: "reduce",
+            });
+            try {
+              const page = await ctx.newPage();
+
+              // 1) 실제 Radix ScheduleSendMenu: 스레드 판(폭 320, left=960) 메뉴 왼쪽 끝 ≥ 판 왼쪽 끝, 채널은 기존 align=end 그대로.
+              await page.setContent(`<!doctype html><html lang="ko" data-theme="${scheme}"><head><style>${css}
+html, body { margin: 0; padding: 0; }
+#harness-shell { display: flex; width: 1280px; height: 900px; }
+#channel-col { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; padding: 24px; }
+#thread-aside { width: 320px; flex: 0 0 320px; }
+*, *::before, *::after { animation: none !important; transition: none !important; }
+</style></head><body class="bg-surface text-ink"><div id="root"></div></body></html>`);
+              await page.addScriptTag({ content: liveBundle });
+              await page.locator('[data-testid="thread-composer-schedule-trigger"]').waitFor({ timeout: 15_000 });
+
+              await page.locator('[data-testid="thread-composer-schedule-trigger"]').click();
+              await page.locator('[data-testid="thread-composer-schedule-menu"]').waitFor({ timeout: 10_000 });
+              await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+              const threadMenuBox = await page.evaluate(() => {
+                const panel = document.querySelector<HTMLElement>('[data-testid="thread-panel"]')!.getBoundingClientRect();
+                const send = document.querySelector<HTMLElement>('[data-testid="thread-composer-send"]')!.getBoundingClientRect();
+                const menu = document.querySelector<HTMLElement>('[data-testid="thread-composer-schedule-menu"]')!.getBoundingClientRect();
+                return {
+                  panelLeft: panel.left,
+                  panelRight: panel.right,
+                  panelW: Math.round(panel.width),
+                  sendRight: send.right,
+                  menuLeft: menu.left,
+                  menuRight: menu.right,
+                  menuW: Math.round(menu.width),
+                };
+              });
+              expect(threadMenuBox.panelW, `${engine} ${scheme} thread panel width`).toBe(320);
+              expect(threadMenuBox.menuW, `${engine} ${scheme} thread menu width`).toBe(272);
+              expect(threadMenuBox.menuLeft, `${engine} ${scheme} thread menu left >= panel left`).toBeGreaterThanOrEqual(
+                threadMenuBox.panelLeft
+              );
+              expect(threadMenuBox.menuRight, `${engine} ${scheme} thread menu right <= panel right`).toBeLessThanOrEqual(
+                threadMenuBox.panelRight
+              );
+              expect(
+                Math.abs(threadMenuBox.menuRight - threadMenuBox.sendRight),
+                `${engine} ${scheme} thread menu aligns with send right edge`
+              ).toBeLessThanOrEqual(1);
+
+              await page.keyboard.press("Escape");
+              await page.locator('[data-testid="thread-composer-schedule-menu"]').waitFor({ state: "detached", timeout: 5_000 });
+              await page.locator('[data-testid="composer-schedule-trigger"]').click();
+              await page.locator('[data-testid="composer-schedule-menu"]').waitFor({ timeout: 10_000 });
+              await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+              const channelMenuBox = await page.evaluate(() => {
+                const trigger = document.querySelector<HTMLElement>('[data-testid="composer-schedule-trigger"]')!.getBoundingClientRect();
+                const menu = document.querySelector<HTMLElement>('[data-testid="composer-schedule-menu"]')!.getBoundingClientRect();
+                return {
+                  menuW: Math.round(menu.width),
+                  rightDelta: Math.abs(menu.right - trigger.right),
+                };
+              });
+              expect(channelMenuBox.menuW, `${engine} ${scheme} channel menu width`).toBe(272);
+              expect(channelMenuBox.rightDelta, `${engine} ${scheme} channel menu align=end unchanged`).toBeLessThanOrEqual(1);
+
+              // 2) 폭 320 스레드 판에서 일곱 언어 × 대기/실패 띠 모두 한 줄 · 높이 36.
+              for (const entry of bannerHtmls) {
+                await page.setContent(`<!doctype html><html lang="${entry.locale}" data-theme="${scheme}"><head><style>${css}
+html, body { margin: 0; }
+#thread { width: 320px; box-sizing: border-box; border-left: 1px solid var(--line); }
+</style></head><body class="bg-surface text-ink"><div id="thread">${entry.html}</div></body></html>`);
+                const bm = await page.evaluate(() => {
+                  const banner = document.querySelector<HTMLElement>('[data-testid="thread-composer-scheduled-banner"]')!;
+                  const textSpan = banner.querySelector<HTMLElement>("span.text-balance")!;
+                  const range = document.createRange();
+                  range.selectNodeContents(textSpan);
+                  const tops = new Set(
+                    [...range.getClientRects()]
+                      .filter((r) => r.width > 0 && r.height > 0)
+                      .map((r) => Math.round(r.top / 4))
+                  );
+                  return {
+                    h: Math.round(banner.getBoundingClientRect().height),
+                    lines: tops.size,
+                    text: textSpan.textContent ?? "",
+                  };
+                });
+                expect(bm.h, `${engine} ${scheme} ${entry.locale} ${entry.tone} height (${bm.text})`).toBe(36);
+                expect(bm.lines, `${engine} ${scheme} ${entry.locale} ${entry.tone} single line (${bm.text})`).toBe(1);
+              }
+
+              // 3) 긴 까닭 툴팁(영어 포함, 폭 228 유지): 마지막 줄에 낱말 하나만 홀로 남지 않는다.
+              for (const sample of reasonCases) {
+                await page.setContent(`<!doctype html><html lang="${sample.lang}" data-theme="${scheme}"><head><style>${css}
+html, body { margin: 0; }
+#pane { width: 360px; padding: 120px 16px 16px; position: relative; }
+#tip-anchor { margin-left: 160px; }
+</style></head><body class="bg-surface text-ink"><div id="pane">
+  <span id="tip-anchor" class="relative inline-flex">
+    <button type="button" class="size-icon-button">c</button>
+    <span id="reason-tip" data-side="top" data-max-width="reason" class="${TOOLTIP_CLASS} ${TOOLTIP_SIDE_CLASS.top} ${TOOLTIP_MOTION}">${sample.text}</span>
+  </span>
+</div></body></html>`);
+                const tm = await page.evaluate(() => {
+                  const tip = document.getElementById("reason-tip")!;
+                  const textNode = tip.firstChild as Text;
+                  const str = textNode.data;
+                  const byLine = new Map<number, string[]>();
+                  const wordRe = /\S+/g;
+                  let match: RegExpExecArray | null;
+                  while ((match = wordRe.exec(str)) !== null) {
+                    const range = document.createRange();
+                    range.setStart(textNode, match.index);
+                    range.setEnd(textNode, match.index + match[0].length);
+                    const rect = range.getBoundingClientRect();
+                    const key = Math.round(rect.top / 4);
+                    const list = byLine.get(key) ?? [];
+                    list.push(match[0]);
+                    byLine.set(key, list);
+                  }
+                  const lines = [...byLine.entries()].sort(([a], [b]) => a - b).map(([, words]) => words);
+                  return {
+                    w: Math.round(tip.getBoundingClientRect().width),
+                    textWrap: getComputedStyle(tip).getPropertyValue("text-wrap"),
+                    lines,
+                  };
+                });
+                expect(tm.w, `${engine} ${scheme} tooltip width (${sample.text})`).toBeLessThanOrEqual(228);
+                expect(tm.lines.length, `${engine} ${scheme} tooltip wraps (${sample.text})`).toBeGreaterThanOrEqual(2);
+                expect(
+                  tm.lines[tm.lines.length - 1]?.length ?? 0,
+                  `${engine} ${scheme} no orphan word on last line (${JSON.stringify(tm.lines)})`
+                ).toBeGreaterThanOrEqual(2);
+              }
+            } finally {
+              await ctx.close();
+            }
+          }
+        } finally {
+          await browser.close();
+        }
+      }
+    },
+    120_000
   );
 });
