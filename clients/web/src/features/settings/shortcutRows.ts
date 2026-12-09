@@ -5,6 +5,7 @@
 // =============================================================================
 
 import { TERMINAL_APP_BINDINGS, type KeyPlatform } from "@momo/core/features/workbench/keymap";
+import type { PlainMessageKey } from "@momo/core/i18n";
 import { SHORTCUT_HELP_GROUPS } from "@/app/keyboardShortcuts";
 import { isCustomized } from "@/app/shortcutBindings";
 
@@ -39,7 +40,10 @@ export function groupDescription(groupId: string, desktop: boolean): string | nu
 const SIDEBAR_TERMINAL_NOTE =
   "macOS에서는 터미널 안에서도 ⌘B로 접혀요. 이 키를 바꿔도 터미널 안의 동작은 그대로예요. 다른 플랫폼의 Ctrl+B는 터미널이 받아요.";
 
-export function buildShortcutRows(desktop: boolean): ShortcutRow[] {
+export function buildShortcutRows(
+  desktop: boolean,
+  formatMessage?: (key: PlainMessageKey) => string
+): ShortcutRow[] {
   const rows: ShortcutRow[] = [];
   for (const group of SHORTCUT_HELP_GROUPS) {
     for (const shortcut of group.shortcuts) {
@@ -48,7 +52,7 @@ export function buildShortcutRows(desktop: boolean): ShortcutRow[] {
       const terminalNote = desktop && shortcut.id === "toggle-sidebar" ? SIDEBAR_TERMINAL_NOTE : null;
       rows.push({
         id: shortcut.id,
-        name: shortcut.description,
+        name: formatMessage ? formatMessage(shortcut.descriptionKey) : shortcut.description,
         groupId: group.id,
         groupTitle: group.title,
         keycaps: shortcut.keycaps,

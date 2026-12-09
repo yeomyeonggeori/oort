@@ -130,7 +130,6 @@ export const SCHEDULED_COPY = {
     date: "scheduled.dialog.date",
     time: "scheduled.dialog.time",
     quickPresets: "scheduled.dialog.quickPresets",
-    presetAria: "scheduled.dialog.presetAria",
     preview: "scheduled.dialog.preview",
     commit: "scheduled.dialog.commit",
     commitChange: "scheduled.dialog.commitChange",
@@ -146,7 +145,9 @@ export const SCHEDULED_COPY = {
   },
   banner: {
     pending: "scheduled.banner.pending",
+    pendingNarrow: "scheduled.banner.pendingNarrow",
     failed: "scheduled.banner.failed",
+    failedNarrow: "scheduled.banner.failedNarrow",
     action: "scheduled.banner.action",
   },
   nav: {
@@ -196,6 +197,7 @@ export const SCHEDULED_COPY = {
   edit: {
     title: "scheduled.edit.title",
     attachNote: "scheduled.edit.attachNote",
+    changeTime: "scheduled.edit.changeTime",
     commit: "scheduled.edit.commit",
     saving: "common.state.saving",
   },

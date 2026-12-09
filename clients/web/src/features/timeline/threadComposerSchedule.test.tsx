@@ -239,8 +239,11 @@ describe("입구와 막힌 이유 (UI 명세 0.4: 스레드 입력창)", () => {
     expect(tooltipTextOf(triggerEl())).toBe("보낼 내용을 쓰면 예약할 수 있어요");
     const reasonId = triggerEl().getAttribute("aria-describedby") ?? "";
     expect(document.getElementById(reasonId)?.textContent).toBe("보낼 내용을 쓰면 예약할 수 있어요");
-    // 보내기와 ▾가 한 알약이다.
-    expect(need("thread-composer-send").className).toContain("rounded-r-none");
+    // 시계 단추는 보내기 원 왼쪽에 따로 선 34 원이고, 보내기도 언제나 완전한 원이다(#6586 시안 7 D4).
+    const send = need("thread-composer-send");
+    expect(send.className).toContain("rounded-full");
+    expect(send.className).not.toContain("rounded-r-none");
+    expect(triggerEl().compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("첫 목록이 404면 ▾도 배너도 없고 보내기는 예전 그대로 원 하나다", async () => {
@@ -315,7 +318,7 @@ describe("예약 흐름: 스레드 답글 (ADR-0208 D1, UI 명세 0.5)", () => {
     expect(readThreadDraft(WS, ROOT)).toBe("");
     expect(textOf("thread-composer-status")).toBe("내일 오전 9:00에 보낼게요");
     expect(byId("thread-composer-status-line")).toBeNull();
-    expect(textOf("thread-composer-scheduled-banner")).toContain("이 스레드에 예약된 메시지 1개");
+    expect(textOf("thread-composer-scheduled-banner")).toContain("예약된 메시지 1개");
     expect(sent).toBe(0);
     expect(document.activeElement).toBe(inputEl());
   });
@@ -327,7 +330,7 @@ describe("예약 흐름: 스레드 답글 (ADR-0208 D1, UI 명세 0.5)", () => {
       scheduledRow({ id: "00000000-0000-7000-8000-0000000004a3", rootId: undefined }),
     ]);
     await mount();
-    expect(textOf("thread-composer-scheduled-banner")).toContain("이 스레드에 예약된 메시지 1개");
+    expect(textOf("thread-composer-scheduled-banner")).toContain("예약된 메시지 1개");
   });
 
   it("스레드 배너는 입력 틀에 닿지 않는다: 아래 여백 8px을 둔다(채널 입력창의 배너는 틀 위의 자기 띠라 필요 없다) (design-review #4215 M3)", async () => {
@@ -342,7 +345,7 @@ describe("예약 흐름: 스레드 답글 (ADR-0208 D1, UI 명세 0.5)", () => {
     ]);
     await mount();
     const banner = need("thread-composer-scheduled-banner");
-    expect(banner.textContent).toContain("예약한 메시지 1개를 보내지 못했어요");
+    expect(banner.textContent).toContain("예약 1개를 보내지 못했어요");
     expect(banner.getAttribute("role")).toBe("alert");
     await act(async () => {
       banner.querySelector("button")?.click();

@@ -97,7 +97,7 @@ a check, so a broken board fails the run instead of shipping as a screenshot:
 ### The phone is not a small desktop (goal B9)
 
 Three things a 390px Chromium window does NOT reproduce, each measured against
-성재's iPhone captures (2026-08-02) and each now carried by the capture:
+owner's iPhone captures (2026-08-02) and each now carried by the capture:
 
 - **The visible viewport is not the layout viewport.** iOS Safari's bottom
   toolbar covers ~100px without shrinking the layout viewport, so `height: 100%`

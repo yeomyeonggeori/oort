@@ -237,6 +237,19 @@ describe("5. 선택 칩의 체크는 흐름 밖에서 칩 한가운데에 선다
     const chip = CHIPS.find((rule) => rule.selectors.includes(".wallpaper-chip"));
     expect(chip?.body, "체크의 기준 상자").toMatch(/position:\s*relative/);
   });
+
+  it("움직이는 그림 표식(.wallpaper-chip-motion)은 16×16 원 · 오른쪽 4 · 아래 4 · --surface · --shadow-sm이다 (#6628)", () => {
+    const badge = CHIPS.find((rule) => rule.selectors.includes(".wallpaper-chip-motion"));
+    expect(badge).toBeDefined();
+    expect(badge?.body).toMatch(/position:\s*absolute/);
+    expect(badge?.body).toMatch(/inset-inline-end:\s*var\(--spacing-1\)/);
+    expect(badge?.body).toMatch(/inset-block-end:\s*var\(--spacing-1\)/);
+    expect(badge?.body).toMatch(/inline-size:\s*var\(--spacing-4\)/);
+    expect(badge?.body).toMatch(/block-size:\s*var\(--spacing-4\)/);
+    expect(badge?.body).toMatch(/border-radius:\s*9999px/);
+    expect(badge?.body).toMatch(/background-color:\s*var\(--surface\)/);
+    expect(badge?.body).toMatch(/box-shadow:\s*var\(--shadow-sm\)/);
+  });
 });
 
 describe("대화 판에 직접 놓이는 색 역할", () => {

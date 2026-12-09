@@ -376,7 +376,7 @@ describe("AppearanceSection: 글자 크기와 대화 밀도 (AP-2a #4189)", () =
     const host = mount(createElement(AppearanceSection));
     const preview = host.querySelector('[data-testid="conversation-preview"]');
     expect(preview).not.toBeNull();
-    // 세 묶음 머리(성재 · 김 에이전트 · 성재)의 아바타는 타임라인과 같은 밀도 이름 크기를 읽는다.
+    // 세 묶음 머리(지후 · 김 에이전트 · 지후)의 아바타는 타임라인과 같은 밀도 이름 크기를 읽는다.
     const avatars = [...(preview?.querySelectorAll('[data-testid="preview-avatar"]') ?? [])];
     expect(avatars).toHaveLength(3);
     for (const avatar of avatars) {
@@ -394,7 +394,7 @@ describe("AppearanceSection: 글자 크기와 대화 밀도 (AP-2a #4189)", () =
   it("lays the preview rows out exactly like timeline rows: group heads open upward, continuations are symmetric", () => {
     const host = mount(createElement(AppearanceSection));
     const rows = [...host.querySelectorAll<HTMLElement>('[data-testid="conversation-preview"] [data-testid="preview-row"]')];
-    // 성재(머리) · 성재(이어지는 행) · 에이전트(머리) · 성재(머리, 링크 카드는 맨 아래).
+    // 지후(머리) · 지후(이어지는 행) · 에이전트(머리) · 지후(머리, 링크 카드는 맨 아래).
     expect(rows.map((row) => row.hasAttribute("data-starts-group"))).toEqual([true, false, true, true]);
     for (const row of rows) {
       const startsGroup = row.hasAttribute("data-starts-group");
@@ -427,7 +427,7 @@ describe("AppearanceSection: 글자 크기와 대화 밀도 (AP-2a #4189)", () =
     // 에이전트 행은 실제 행처럼 `@핸들`(에이전트 색) + 「님이 관리」다.
     const agentName = [...preview.querySelectorAll("span")].find((el) => el.textContent === "@kim");
     expect(agentName?.className).toContain("text-agent");
-    expect(preview.textContent).toContain("· 성재 님이 관리");
+    expect(preview.textContent).toContain("· 지후 님이 관리");
     // 링크 카드는 맨 아래 행에 있고(밀도에 민감한 행이 컨트롤 가까이 오게), 미리보기 상자는 카드 전폭이다.
     const rows = [...preview.querySelectorAll('[data-testid="preview-row"]')];
     expect(rows.at(-1)?.querySelector('[data-testid="preview-link-card"]')).not.toBeNull();
@@ -462,8 +462,8 @@ describe("AppearanceSection: S3b 컨트롤 중 아직 열리지 않은 것 (R4)"
       "link-preview-choice",
       "thread-layout-choice",
     ]);
-    // 유리 배경(AP-3 #4190) · 대화 뒤 배경(AP-4) · 선택한 항목 강조(#6602)가 열렸다.
-    expect(host.querySelector('[role="switch"]:not([data-testid="glass-background-toggle"], [data-testid="conversation-backdrop-toggle"], [data-testid="prominent-active-toggle"]), input[type="range"], input[type="text"]:not([data-testid^="font-"]), select')).toBeNull();
+    // 유리 배경(AP-3 #4190) · 대화 뒤 배경(AP-4) · 배경 움직이기(#6628) · 선택한 항목 강조(#6602) 스위치가 열렸다(슬라이더는 켜진 동안에만 선다).
+    expect(host.querySelector('[role="switch"]:not([data-testid="glass-background-toggle"], [data-testid="conversation-backdrop-toggle"], [data-testid="wallpaper-motion-toggle"], [data-testid="prominent-active-toggle"]), input[type="range"], input[type="text"]:not([data-testid^="font-"]), select')).toBeNull();
     const prominent = host.querySelector<HTMLButtonElement>('[data-testid="prominent-active-toggle"]');
     expect(prominent?.disabled).toBe(false);
     expect(prominent?.getAttribute("aria-checked")).toBe("false");

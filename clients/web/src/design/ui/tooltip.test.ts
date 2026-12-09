@@ -398,5 +398,51 @@ describe("판 안에 머문다 (#4230)", () => {
     expect(capped).toMatch(/word-break: keep-all;/);
     // 기본 면은 그대로 한 줄이다.
     expect(surface.slice(0, surface.indexOf("&[data-capped] {"))).toMatch(/white-space: nowrap;/);
+    // 막힌 까닭 툴팁(#6586, 시안 7 D6): 면(--muted-soft)은 그대로 두고 폭 228 안에서 어절 줄바꿈한다.
+    const reasonIdx = surface.indexOf('&[data-max-width="reason"] {');
+    const cappedIdx = surface.indexOf("&[data-capped] {");
+    expect(reasonIdx).toBeGreaterThan(-1);
+    expect(reasonIdx).toBeLessThan(cappedIdx);
+    const reasonBlock = surface.slice(reasonIdx, cappedIdx);
+    expect(reasonBlock).toMatch(/inline-size: max-content;/);
+    expect(reasonBlock).toMatch(/max-inline-size: var\(--spacing-tooltip-reason\);/);
+    expect(reasonBlock).toMatch(/white-space: normal;/);
+    expect(reasonBlock).toMatch(/word-break: keep-all;/);
+    expect(reasonBlock).toMatch(/text-wrap: balance;/);
+  });
+
+  it("maxWidth=\"reason\"을 넘기면 data-max-width=\"reason\"을 달고, 넘기지 않으면 기존 DOM 그대로다 (#6586)", () => {
+    vi.useFakeTimers();
+    const host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    act(() =>
+      root?.render(
+        createElement(Tooltip, {
+          label: "인용 답장은 예약할 수 없어요. 인용을 지우면 예약할 수 있어요.",
+          maxWidth: "reason",
+          children: createElement("button", { type: "button", "aria-label": "예약해서 보내기" }, "x"),
+        })
+      )
+    );
+    const button = host.querySelector("button") as HTMLButtonElement;
+    focusVisible(button, true);
+    act(() => button.focus());
+    const tip = host.querySelector<HTMLElement>('[data-testid="tooltip"]');
+    expect(tip?.getAttribute("data-max-width")).toBe("reason");
+    expect(tip?.className).toContain("tooltip-surface");
+    expect(button.getAttribute("aria-label")).toBe("예약해서 보내기");
+
+    // maxWidth를 넘기지 않은 기본 툴팁은 data-max-width 속성을 달지 않는다.
+    act(() =>
+      root?.render(
+        createElement(Tooltip, {
+          label: "예약해서 보내기",
+          children: createElement("button", { type: "button", "aria-label": "예약해서 보내기" }, "x"),
+        })
+      )
+    );
+    const plainTip = host.querySelector<HTMLElement>('[data-testid="tooltip"]');
+    expect(plainTip?.hasAttribute("data-max-width")).toBe(false);
   });
 });

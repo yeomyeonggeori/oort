@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "1dbe9597d02c1c6cd4073976889843f79e2ace3012373244ba23463eb9609ee1",
+  "revision": "d1250c674f62d4e3192980b7f3f89a6e9a064fe06f9292ae3ebf21d7ff47d4b5",
   "categories": [
     "commands",
     "settings",
@@ -58,7 +58,7 @@
     }
   ],
   "toc": {
-    "revision": "1dbe9597d02c1c6cd4073976889843f79e2ace3012373244ba23463eb9609ee1",
+    "revision": "d1250c674f62d4e3192980b7f3f89a6e9a064fe06f9292ae3ebf21d7ff47d4b5",
     "categories": [
       {
         "category": "commands",
@@ -68,7 +68,7 @@
       {
         "category": "settings",
         "entryPoint": "settings",
-        "count": 22
+        "count": 23
       },
       {
         "category": "screens",
@@ -78,7 +78,7 @@
     ]
   },
   "index": {
-    "revision": "1dbe9597d02c1c6cd4073976889843f79e2ace3012373244ba23463eb9609ee1",
+    "revision": "d1250c674f62d4e3192980b7f3f89a6e9a064fe06f9292ae3ebf21d7ff47d4b5",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -1725,6 +1725,21 @@
           "backdrop",
           "settings",
           "wallpaper"
+        ]
+      },
+      {
+        "path": "settings/customize/wallpaperMotion",
+        "category": "settings",
+        "title": "wallpaperMotion",
+        "summary": "appearance / toggle / live",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "appearance",
+          "backdrop",
+          "settings",
+          "toggle",
+          "wallpaperMotion"
         ]
       },
       {
@@ -4968,6 +4983,43 @@
           "share": "live"
         },
         "agent": "planned",
+        "reservedIssue": null
+      }
+    },
+    {
+      "path": "settings/customize/wallpaperMotion",
+      "category": "settings",
+      "id": "wallpaperMotion",
+      "title": "wallpaperMotion",
+      "summary": "appearance / toggle / live",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/design/customizeMap.ts",
+          "symbol": "CUSTOMIZE_MAP.wallpaperMotion"
+        }
+      ],
+      "details": {
+        "origin": "customize_map",
+        "section": "appearance",
+        "card": "backdrop",
+        "anchors": [
+          "wallpaper-motion-row"
+        ],
+        "shape": {
+          "kind": "toggle",
+          "options": [
+            true,
+            false
+          ]
+        },
+        "scope": {
+          "me": "live",
+          "teamDefault": "none",
+          "share": "none"
+        },
+        "agent": "none",
         "reservedIssue": null
       }
     },

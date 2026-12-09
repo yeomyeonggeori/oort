@@ -34,7 +34,7 @@ import { teamKeyHost } from "../settings/aiDefaults";
 // ## 소유자를 모를 때
 //
 // 보는 사람이 소유자인지 알 수 없으면(ownerHumanId 또는 viewerHumanId 부재) 「내 구독」
-// 도 「성재 님만」도 말하지 않고 「개인 구독 · 만든 사람만」이라 한다. 소유자 본인에게
+// 도 「지후 님만」도 말하지 않고 「개인 구독 · 만든 사람만」이라 한다. 소유자 본인에게
 // 자물쇠와 「보내도 답하지 않아요」를 보이는 쪽이 훨씬 나쁜 오류라서 비소유자 안내는
 // ownership === "other" 일 때만 만든다.
 // =============================================================================
@@ -821,7 +821,7 @@ export function aiAgentLabels(c: AiAgentClassification): AiAgentLabels {
 // 안내 문구 (보낸 사람에게만 보이는 정적 문구)
 // ---------------------------------------------------------------------------
 
-/** 「성재의 Claude Code는」 처럼 주제 조사를 붙인다. */
+/** 「지후의 Claude Code는」 처럼 주제 조사를 붙인다. */
 function withTopic(name: string): string {
   return `${name}${particleFor(name, "topic")}`;
 }
@@ -1018,6 +1018,81 @@ export function aiHubSection(id: AiHubSectionId): AiHubSection {
   return found;
 }
 
+export const AI_HUB_MEMORY_PATH = "/ai/memory";
+
+export type AiHubTabId = "overview" | AiHubSectionId | "memory";
+export type AiHubTabSlot = "main" | "trailing";
+
+export interface AiHubTabSpec {
+  readonly id: AiHubTabId;
+  /** 이동할 라우트 주소. */
+  readonly path: string;
+  /** 화면에 보이는 탭 이름 사전 키(용어집 낱말과 따로 읽는다, ADR-0198 증보 3). */
+  readonly labelKey: PlainMessageKey;
+  /** 줄 앞쪽 묶음(`main`)인지 오른쪽 끝 개인 전용 칸(`trailing`)인지. */
+  readonly slot: AiHubTabSlot;
+  /** 하위 경로(`/ai/external/...`)까지 이 탭에 묶는가. */
+  readonly matchSubpaths: boolean;
+}
+
+/** AI 화면 한 줄 탭 `<nav>` 랜드마크 이름 사전 키(ADR-0198 증보 3). */
+export const AI_HUB_TABS_NAV_LABEL_KEY: PlainMessageKey = "aiHub.tabs.navLabel";
+
+/**
+ * AI 화면 한 줄 탭 차례와 자리(ADR-0198 증보 3, 시안 10 H1 · H5).
+ * - 앞 다섯 칸: 개요 · 에이전트 · 모델과 키 · 외부 연결 · 기억
+ * - 줄 끝 칸: 내 도구(구분선과 사람 아이콘 뒤)
+ * - 서버가 팀 기억을 싣지 않는 환경에서는 `aiHubTabs({ memoryProvided: false })`로 「기억」 탭을 접는다.
+ * - 탭 이름 「모델과 키」는 용어집 낱말(「팀 AI 키」)과 따로 사전 키로 읽는다.
+ */
+export const AI_HUB_TABS: readonly AiHubTabSpec[] = [
+  { id: "overview", path: AI_HUB_PATH, labelKey: "aiHub.tabs.overview", slot: "main", matchSubpaths: false },
+  { id: "agents", path: aiHubSection("agents").path, labelKey: "aiHub.tabs.agents", slot: "main", matchSubpaths: false },
+  { id: "teamKeys", path: aiHubSection("teamKeys").path, labelKey: "aiHub.tabs.modelsAndKeys", slot: "main", matchSubpaths: false },
+  { id: "external", path: aiHubSection("external").path, labelKey: "aiHub.tabs.external", slot: "main", matchSubpaths: true },
+  { id: "memory", path: AI_HUB_MEMORY_PATH, labelKey: "aiHub.tabs.memory", slot: "main", matchSubpaths: false },
+  { id: "accounts", path: aiHubSection("accounts").path, labelKey: "aiHub.tabs.myTools", slot: "trailing", matchSubpaths: false },
+];
+
+/**
+ * 현재 환경에 보이는 AI 화면 한 줄 탭 목록(ADR-0198 증보 3).
+ * 팀 기억을 싣지 않는 서버에서는 「기억」 탭을 접어 다섯 칸을 돌려준다.
+ */
+export function aiHubTabs(options?: { memoryProvided?: boolean }): readonly AiHubTabSpec[] {
+  if (options?.memoryProvided === false) {
+    return AI_HUB_TABS.filter((tab) => tab.id !== "memory");
+  }
+  return AI_HUB_TABS;
+}
+
+/**
+ * 현재 `/ai/*` 경로에서 고른 탭 id를 푼다. React Router의 `<Routes>` 매칭과 같은 규칙이다:
+ * - `matchSubpaths: true`(`external`)는 `/ai/external`과 `/ai/external/...` 모두 매칭한다.
+ * - 나머지 구획 탭은 해당 주소(`/ai/agents`, `/ai/memory` 등)와 끝 슬래시만 매칭한다.
+ * - 팀 기억을 싣지 않는 환경(`memoryProvided: false`)에서는 `/ai/memory`도 개요(`overview`)로 접힌다.
+ * - `/ai`, `/ai/`, 그리고 알 수 없는 `/ai/...` 주소는 모두 개요(`overview`)다.
+ */
+export function resolveAiHubTab(
+  pathname: string,
+  options?: { memoryProvided?: boolean }
+): AiHubTabId {
+  const normalized = pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
+  for (const tab of aiHubTabs(options)) {
+    if (tab.id === "overview") continue;
+    if (normalized === tab.path) return tab.id;
+    if (tab.matchSubpaths && normalized.startsWith(`${tab.path}/`)) return tab.id;
+  }
+  return "overview";
+}
+
+/**
+ * 「같은 서버의 Hermes」 카드를 표시하는 AI 화면 구획 판정(ADR-0203 증보 2026-12-05, #6554).
+ * 개요(`overview`)와 「모델과 키」(`teamKeys`) 두 곳에만 세운다.
+ */
+export function showsCohostedHermesInAiHubTab(tab: AiHubTabId): boolean {
+  return tab === "overview" || tab === "teamKeys";
+}
+
 /** 옛 입구(설정 섹션 id)가 옮겨 간 허브 구획. 설정 쪽의 한 줄 링크가 쓴다. */
 export const AI_HUB_FROM_SETTINGS: Readonly<Record<string, AiHubSectionId>> = {
   ai: "accounts",
@@ -1027,22 +1102,12 @@ export const AI_HUB_FROM_SETTINGS: Readonly<Record<string, AiHubSectionId>> = {
   events: "external",
 };
 
-/** 허브 화면과 옛 입구의 안내 문구 (플랜 §7). */
-export const AI_HUB_NAV_KEYS = {
-  /** 허브의 두 탭 (ADR-0198 D3). 에이전트(동료)와 내 도구. */
-  topTabsLabel: "myTools.hub.topTabsLabel",
-  agentsTab: "myTools.hub.agentsTab",
-  toolsTab: "myTools.hub.toolsTab",
-  agentsSubTabsLabel: "myTools.hub.agentsSubTabsLabel",
-  overviewTab: "myTools.hub.overviewTab",
-} as const satisfies Record<string, PlainMessageKey>;
-
+/** 허브 화면과 옛 입구의 안내 문구 (플랜 §7). 한 줄 탭 문구는 `AI_HUB_TABS`·사전 키를 쓴다. */
 export const AI_HUB_NAV_COPY = {
   movedToHub: "AI 화면으로 옮겼어요",
   movedToHubAction: "AI에서 열기",
   agentsPageLine: "설정·권한·비용은 AI 화면에서",
   openAiAction: "AI에서 열기",
-  tabsLabel: "AI 구획",
   paneNote: "이 화면은 지금 있는 설정을 그대로 보여줘요. 곧 이 자리에 맞게 다시 짜요.",
 } as const;
 
@@ -1141,7 +1206,7 @@ export interface SubscriptionAgentStatus {
 }
 
 /**
- * Claude 구독 에이전트 대행 보수 모드 (#3397, 성재 2026-10-03). Anthropic 해석 답이 올 때까지
+ * Claude 구독 에이전트 대행 보수 모드 (#3397, owner 2026-10-03). Anthropic 해석 답이 올 때까지
  * oort가 `claude -p`/ACP로 대신 구동하는 @내-claude는 「회색 · 문의 중」이다. 오류가 아니다.
  * 서버가 대행을 명시적으로 켠 값(`claudeDriveEnabled === true`)을 내려줄 때만 풀린다. 값이 없거나
  * 모르면 보수 모드다(AIH-2 전에는 서버 필드가 없다). Codex는 영향이 없다.

@@ -130,7 +130,7 @@ beforeEach(() => {
   changeMyProfile.mockResolvedValue({
     ...session.member,
     handle: "jihu",
-    displayName: "성재",
+    displayName: "지후",
   });
   window.history.replaceState(null, "", `/claim/${TOKEN}`);
   vi.stubGlobal("matchMedia", (query: string) => ({
@@ -244,7 +244,7 @@ describe("claim → first-run 사다리 (#2301)", () => {
     expect(claimOwnerPassword).toHaveBeenCalledWith(TOKEN, PASSWORD);
 
     fill("onboarding-s1-workspace-name", "새벽");
-    fill("onboarding-s1-display-name", "성재");
+    fill("onboarding-s1-display-name", "지후");
     fill("onboarding-s1-handle", "jihu");
     await act(async () => {
       click("onboarding-s1-submit");
@@ -275,7 +275,7 @@ describe("claim → first-run 사다리 (#2301)", () => {
     });
     expect(onLoggedIn).toHaveBeenCalledWith({
       ...session,
-      member: { ...session.member, handle: "jihu", displayName: "성재" },
+      member: { ...session.member, handle: "jihu", displayName: "지후" },
     });
     expect(window.location.pathname).toBe("/");
     expect(sessionStorage.getItem("oort.onboarding.v1")).toBeNull();

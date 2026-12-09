@@ -107,7 +107,7 @@ export function AppShell({
   const [connStatus, setConnStatus] = useState<RealtimeStatus>("connecting");
   const [switcherOpen, setSwitcherOpen] = useState(false);
   // 목록 열 접힘 (#1864 → #3280). 모든 탭이 공유하는 한 벌이고(「내 작업」의 세션 목록
-  // 포함) 기기별로 기억한다: #1864는 저장하지 않는 셸 수명 상태로 뒀으나 성재가 이 범위에서
+  // 포함) 기기별로 기억한다: #1864는 저장하지 않는 셸 수명 상태로 뒀으나 owner가 이 범위에서
   // 「기기별로 기억」을 결재했다(2026-10-01). 저장소 접근은 store가 try/catch로 감싼다.
   const sidebarPaneCollapsed = useSidebarCollapsed();
   const setSidebarPaneCollapsed = setSidebarCollapsed;

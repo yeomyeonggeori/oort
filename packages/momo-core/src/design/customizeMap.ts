@@ -133,6 +133,8 @@ export const CUSTOMIZE_MAP = {
   prominentActive: { status: "live", shape: { kind: "toggle" }, scope: ME_SHARE, settings: "appearance", agent: "planned" },
   // 카드 「배경」. 팀 기본 · 공유 · 에이전트는 단색 · 기본 제공만이다: 이 기기의 사진은 기기를 떠나지 않는다(`deviceOnly`).
   wallpaper: { status: "live", shape: { kind: "wallpaper", solids: SOLID_IDS, presets: PRESET_IDS, deviceOnly: ["image"] }, scope: ME_TEAM_SHARE, settings: "appearance", agent: "planned" },
+  // 움직이는 배경 재생 스위치(이 기기의 값, 웹 · 데스크탑 기본 켜짐, ADR-0174 증보 둘째 M4).
+  wallpaperMotion: { status: "live", shape: { kind: "toggle" }, scope: ME_ONLY, settings: "appearance", agent: "none" },
   // 모드별 띠 한 색(`overrides.<mode>.band`). 내 테마 편집기의 「사이드바」 줄과 같은 값이다.
   sidebarColor: { status: "live", shape: { kind: "hexColor" }, scope: ME_TEAM_SHARE, settings: "appearance", agent: "planned" },
   conversationBackdrop: { status: "live", shape: { kind: "toggle" }, scope: ME_FILE_SHARE, settings: "appearance", agent: "planned" },
@@ -218,6 +220,7 @@ export const APPEARANCE_LAYOUT: readonly AppearanceCard[] = [
       // 이름 · 되돌리기 줄과 고르기 줄, 두 줄이 한 항목이다.
       { item: "wallpaper", anchor: "wallpaper-row" },
       { item: "wallpaper", anchor: "wallpaper-choices" },
+      { item: "wallpaperMotion", anchor: "wallpaper-motion-row" },
       { item: "conversationBackdrop", anchor: "conversation-backdrop-row" },
       { aid: "preview", anchor: "wallpaper-preview-row", when: "wallpaper-chosen" },
       { item: "sidebarColor", anchor: "sidebar-color-row" },
