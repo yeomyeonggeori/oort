@@ -40,11 +40,13 @@ const { createHash } = await nodeModule<{
     update(data: string, encoding: "utf8"): { digest(encoding: "hex"): string };
   };
 }>("node:crypto");
-const { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = await nodeModule<{
+const { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } = await nodeModule<{
   existsSync(path: string): boolean;
+  mkdirSync(path: string, options?: { recursive?: boolean }): void;
   mkdtempSync(prefix: string): string;
   readFileSync(path: string, encoding: "utf8"): string;
   rmSync(path: string, options: { recursive: boolean; force: boolean }): void;
+  symlinkSync(target: string, path: string): void;
   writeFileSync(path: string, data: string, encoding: "utf8"): void;
 }>("node:fs");
 const { tmpdir } = await nodeModule<{ tmpdir(): string }>("node:os");
@@ -94,6 +96,7 @@ interface ExtractorModule {
     document: MessengerMapDocument;
     extracted: ExtractedRegistries;
     validation: ReturnType<typeof validateMessengerMap>;
+    suspiciousPatterns: ReturnType<typeof scanForSuspiciousPatterns>;
     counts: Record<string, number>;
     json: string;
   };
@@ -1003,5 +1006,324 @@ describe("H2: strict extraction (zero silent drops, zero raw enum leaks) and ind
     });
     expect(settingsDropCheck.ok).toBe(false);
     expect(settingsDropCheck.issues.some((i) => i.includes("SETTINGS_SECTIONS"))).toBe(true);
+  });
+});
+
+describe("#6464 follow-up: scoped symbol check, CLI suspicious scan, symlink containment, and TS arrow-type counter", () => {
+  it("rejects source symbols that appear only in comments, outside the container, or in another container", () => {
+    const readRepoFile = (relPath: string): string => readFileSync(join(REPO_ROOT, relPath), "utf8");
+    const withOverrides = (overrides: Record<string, string>) => (relPath: string) =>
+      Object.prototype.hasOwnProperty.call(overrides, relPath) ? overrides[relPath] : readRepoFile(relPath);
+
+    const replaceFirstSource = (file: string, symbol: string): MessengerMapDocument => ({
+      ...COMMITTED_MAP,
+      entries: COMMITTED_MAP.entries.map((entry, idx) =>
+        idx === 0 ? { ...entry, sources: [{ file, symbol }] } : entry
+      ),
+    });
+
+    // 1. Rust comment-only symbol inside ACTIONS container must fail
+    const actionsFile = extractor.REGISTRY_FILES.serverActions;
+    const actionsOrig = readRepoFile(actionsFile);
+    const actionsWithComment = actionsOrig.replace(
+      "pub const ACTIONS: &[WorkspaceAction] = &[",
+      'pub const ACTIONS: &[WorkspaceAction] = &[\n    // WorkspaceAction { id: "phantom.comment.action" },'
+    );
+    expect(actionsWithComment).not.toBe(actionsOrig);
+    const rustCommentCheck = extractor.verifySourcesExistInFiles(
+      replaceFirstSource(actionsFile, "ACTIONS:phantom.comment.action"),
+      withOverrides({ [actionsFile]: actionsWithComment })
+    );
+    expect(rustCommentCheck.ok).toBe(false);
+
+    // 2. Rust const declared outside ACTIONS (host.session.open is declared at top of actions.rs but not in ACTIONS)
+    expect(actionsOrig).toContain('pub const ACTION_HOST_SESSION_OPEN: &str = "host.session.open";');
+    const rustOutsideCheck = extractor.verifySourcesExistInFiles(
+      replaceFirstSource(actionsFile, "ACTIONS:host.session.open"),
+      readRepoFile
+    );
+    expect(rustOutsideCheck.ok).toBe(false);
+
+    // 3. Rust symbol living in DECLARED_NOT_EXECUTABLE must not pass under ACTIONS
+    const rustWrongContainerCheck = extractor.verifySourcesExistInFiles(
+      replaceFirstSource(actionsFile, "ACTIONS:webhook.create"),
+      readRepoFile
+    );
+    expect(rustWrongContainerCheck.ok).toBe(false);
+
+    // 4. TS CUSTOMIZE_MAP comment-only key and nested property key must fail
+    const customizeFile = extractor.REGISTRY_FILES.customizeMap;
+    const customizeOrig = readRepoFile(customizeFile);
+    const customizeWithComment = customizeOrig.replace(
+      "export const CUSTOMIZE_MAP = {",
+      'export const CUSTOMIZE_MAP = {\n  // phantomKey: { status: "live" },'
+    );
+    const customizeCommentCheck = extractor.verifySourcesExistInFiles(
+      replaceFirstSource(customizeFile, "CUSTOMIZE_MAP.phantomKey"),
+      withOverrides({ [customizeFile]: customizeWithComment })
+    );
+    expect(customizeCommentCheck.ok).toBe(false);
+
+    const customizeNestedKeyCheck = extractor.verifySourcesExistInFiles(
+      replaceFirstSource(customizeFile, "CUSTOMIZE_MAP.kind"),
+      readRepoFile
+    );
+    expect(customizeNestedKeyCheck.ok).toBe(false);
+
+    // 5. TS STATIC_COMMANDS comment-only member must fail
+    const commandsFile = extractor.REGISTRY_FILES.commandsRegistry;
+    const commandsOrig = readRepoFile(commandsFile);
+    const commandsWithComment = commandsOrig.replace(
+      "const STATIC_COMMANDS: readonly StaticCommand[] = [",
+      'const STATIC_COMMANDS: readonly StaticCommand[] = [\n  // { id: "nav.phantom.comment" },'
+    );
+    const commandsCommentCheck = extractor.verifySourcesExistInFiles(
+      replaceFirstSource(commandsFile, "STATIC_COMMANDS:nav.phantom.comment"),
+      withOverrides({ [commandsFile]: commandsWithComment })
+    );
+    expect(commandsCommentCheck.ok).toBe(false);
+
+    // 6. TS SETTINGS_SECTIONS member commented out inside array (while const updatesRow still exists outside) must fail
+    const settingsFile = extractor.REGISTRY_FILES.settingsNav;
+    const settingsOrig = readRepoFile(settingsFile);
+    const settingsCommentedRow = settingsOrig.replace("  updatesRow,\n", "  // updatesRow,\n");
+    expect(settingsCommentedRow).not.toBe(settingsOrig);
+    const settingsCheck = extractor.verifySourcesExistInFiles(
+      COMMITTED_MAP,
+      withOverrides({ [settingsFile]: settingsCommentedRow })
+    );
+    expect(settingsCheck.ok).toBe(false);
+    expect(settingsCheck.issues.some((msg) => msg.includes("updates"))).toBe(true);
+
+    // 7. TS AI_HUB_SECTIONS entry commented out (while "accounts" still appears in AI_HUB_FROM_SETTINGS) must fail
+    const aiHubFile = extractor.REGISTRY_FILES.aiHubModel;
+    const aiHubOrig = readRepoFile(aiHubFile);
+    const aiHubAccountsLine =
+      '  { id: "accounts", path: "/ai/accounts", glossaryId: "myAiAccount", keywords: ["구독", "로그인", "claude", "codex", "api 키"] },';
+    expect(aiHubOrig).toContain(aiHubAccountsLine);
+    const aiHubCommented = aiHubOrig.replace(aiHubAccountsLine, `  // ${aiHubAccountsLine.trim()}`);
+    const aiHubCheck = extractor.verifySourcesExistInFiles(
+      COMMITTED_MAP,
+      withOverrides({ [aiHubFile]: aiHubCommented })
+    );
+    expect(aiHubCheck.ok).toBe(false);
+    expect(aiHubCheck.issues.some((msg) => msg.includes("accounts"))).toBe(true);
+
+    // 8. Standalone const symbol surviving only in a comment must fail
+    const notifFile = extractor.REGISTRY_FILES.notificationPrefs;
+    const notifOrig = readRepoFile(notifFile);
+    const notifCommented = notifOrig.replace(
+      "export const PHONE_DELAY_OPTIONS = [0, 60, 300] as const;",
+      "// export const PHONE_DELAY_OPTIONS = [0, 60, 300] as const;\nexport const OTHER_DELAY_OPTIONS = [0, 60, 300] as const;"
+    );
+    const notifCheck = extractor.verifySourcesExistInFiles(
+      COMMITTED_MAP,
+      withOverrides({ [notifFile]: notifCommented })
+    );
+    expect(notifCheck.ok).toBe(false);
+    expect(notifCheck.issues.some((msg) => msg.includes("PHONE_DELAY_OPTIONS"))).toBe(true);
+  });
+
+  it("fails map generation when a grounded symbol survives only inside a comment", () => {
+    // 1. Moving nav.ai.${section.id} into a comment inside STATIC_COMMANDS must fail generateMessengerMap
+    const commandsFile = extractor.REGISTRY_FILES.commandsRegistry;
+    const commandsOrig = readFileSync(join(REPO_ROOT, commandsFile), "utf8");
+    const targetIdLine = "      id: `nav.ai.${section.id}`,";
+    expect(commandsOrig).toContain(targetIdLine);
+    const commentedId = commandsOrig.replace(
+      targetIdLine,
+      "      // id: `nav.ai.${section.id}`,\n      id: `nav.moved.${section.id}`,"
+    );
+    expect(() =>
+      extractor.generateMessengerMap({
+        repoRoot: REPO_ROOT,
+        fileOverrides: { [commandsFile]: commentedId },
+      })
+    ).toThrow(/Source symbol verification failed/);
+
+    // 2. Commenting out PHONE_DELAY_OPTIONS declaration must fail generateMessengerMap
+    const notifFile = extractor.REGISTRY_FILES.notificationPrefs;
+    const notifOrig = readFileSync(join(REPO_ROOT, notifFile), "utf8");
+    const commentedConst = notifOrig.replace(
+      "export const PHONE_DELAY_OPTIONS = [0, 60, 300] as const;",
+      "// export const PHONE_DELAY_OPTIONS = [0, 60, 300] as const;"
+    );
+    expect(() =>
+      extractor.generateMessengerMap({
+        repoRoot: REPO_ROOT,
+        fileOverrides: { [notifFile]: commentedConst },
+      })
+    ).toThrow(/PHONE_DELAY_OPTIONS/);
+  });
+
+  it("runs suspicious pattern scan in gate:messenger-map (--check) and catches injected absolute paths, secrets, and emails", () => {
+    // Positive control: clean committed map reports suspiciousPatterns: 0
+    const cleanCli = spawnSync("node", [CLI_PATH, "--check"], {
+      cwd: join(REPO_ROOT, "packages/momo-core"),
+      encoding: "utf8",
+    });
+    expect(cleanCli.status, cleanCli.stderr).toBe(0);
+    expect(JSON.parse(cleanCli.stdout).suspiciousPatterns).toBe(0);
+
+    // Negative control 1: CLI --check must reject a map file containing suspicious patterns
+    const tmpDir = mkdtempSync(join(tmpdir(), "oort-map-suspicious-"));
+    try {
+      const contaminatedPath = join(tmpDir, "contaminated.json");
+      const contaminatedDoc: MessengerMapDocument = {
+        ...COMMITTED_MAP,
+        entries: COMMITTED_MAP.entries.map((entry, idx) => {
+          if (idx === 0) return { ...entry, summary: "/Users/alice/private/photo.png" };
+          if (idx === 1) return { ...entry, summary: "token sk-live-9876543210abcdef" };
+          if (idx === 2) return { ...entry, summary: "contact alice@example.com" };
+          return entry;
+        }),
+      };
+      writeFileSync(contaminatedPath, `${JSON.stringify(contaminatedDoc, null, 2)}\n`, "utf8");
+
+      const contaminatedCli = spawnSync("node", [CLI_PATH, "--check", "--out", contaminatedPath], {
+        cwd: join(REPO_ROOT, "packages/momo-core"),
+        encoding: "utf8",
+      });
+      expect(contaminatedCli.status).toBe(1);
+      expect(contaminatedCli.stderr).toContain("suspicious pattern scan FAILED");
+      expect(contaminatedCli.stderr).toContain("[absolute_path]");
+      expect(contaminatedCli.stderr).toContain("[secret_prefix]");
+      expect(contaminatedCli.stderr).toContain("[email]");
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+
+    // Negative control 2: generator itself exposes suspicious pattern hits when registry copy is contaminated
+    const commandsFile = extractor.REGISTRY_FILES.commandsRegistry;
+    const commandsOrig = readFileSync(join(REPO_ROOT, commandsFile), "utf8");
+    const pollutedCommands = commandsOrig.replace(
+      'title: "인박스",',
+      'title: "인박스 /Users/alice/key sk-live-9876543210abcdef alice@example.com",'
+    );
+    const polluted = extractor.generateMessengerMap({
+      repoRoot: REPO_ROOT,
+      fileOverrides: { [commandsFile]: pollutedCommands },
+    });
+    expect(new Set(polluted.suspiciousPatterns.map((h) => h.kind))).toEqual(
+      new Set(["absolute_path", "secret_prefix", "email"])
+    );
+  });
+
+  it("rejects permission matrix paths escaping repository root via symlinks while allowing in-repo paths", () => {
+    const scratch = mkdtempSync(join(tmpdir(), "oort-map-symlink-"));
+    try {
+      const fakeRepo = join(scratch, "repo");
+      const outsideDir = join(scratch, "outside");
+      const inRepoPermDir = join(fakeRepo, "docs/permissions");
+      mkdirSync(inRepoPermDir, { recursive: true });
+      mkdirSync(outsideDir, { recursive: true });
+
+      const validMatrixJson = JSON.stringify({
+        schemaVersion: 1,
+        rows: [
+          {
+            id: "perm.ping",
+            toolName: "oort_ping",
+            roles: ["owner", "admin"],
+            target: "workspace",
+            approvalCondition: "none_read_only",
+            verified: true,
+          },
+        ],
+      });
+
+      const inRepoMatrixPath = join(inRepoPermDir, "valid-matrix.json");
+      const outsideMatrixPath = join(outsideDir, "outside-matrix.json");
+      writeFileSync(inRepoMatrixPath, validMatrixJson, "utf8");
+      writeFileSync(outsideMatrixPath, validMatrixJson, "utf8");
+
+      // Symlinks escaping fakeRepo
+      symlinkSync(outsideMatrixPath, join(inRepoPermDir, "escape-abs.json"));
+      symlinkSync("../../../outside/outside-matrix.json", join(inRepoPermDir, "escape-rel.json"));
+      symlinkSync(outsideDir, join(fakeRepo, "docs/linked-outside"));
+      symlinkSync(join(outsideDir, "does-not-exist.json"), join(inRepoPermDir, "dangling-escape.json"));
+
+      // Symlink staying inside fakeRepo (positive control)
+      symlinkSync("./valid-matrix.json", join(inRepoPermDir, "in-repo-alias.json"));
+
+      const allRegistryOverrides: Record<string, string> = {};
+      for (const relPath of Object.values(extractor.REGISTRY_FILES)) {
+        allRegistryOverrides[relPath] = readFileSync(join(REPO_ROOT, relPath), "utf8");
+      }
+
+      // Negative controls: every symlink escaping repository root must be rejected
+      for (const badPath of [
+        "docs/permissions/escape-abs.json",
+        "docs/permissions/escape-rel.json",
+        "docs/linked-outside/outside-matrix.json",
+        "docs/linked-outside/nonexistent.json",
+        "docs/permissions/dangling-escape.json",
+      ]) {
+        expect(
+          () =>
+            extractor.generateMessengerMap({
+              repoRoot: fakeRepo,
+              fileOverrides: allRegistryOverrides,
+              permissionMatrixPath: badPath,
+            }),
+          badPath
+        ).toThrow(/inside repository root/);
+      }
+
+      // Positive control 1: real in-repo file succeeds and loads tools
+      const directInRepo = extractor.generateMessengerMap({
+        repoRoot: fakeRepo,
+        fileOverrides: allRegistryOverrides,
+        permissionMatrixPath: "docs/permissions/valid-matrix.json",
+      });
+      expect(directInRepo.validation.ok).toBe(true);
+      expect(directInRepo.document.categories).toContain("tools");
+
+      // Positive control 2: in-repo symlink pointing to in-repo file succeeds
+      const symlinkInRepo = extractor.generateMessengerMap({
+        repoRoot: fakeRepo,
+        fileOverrides: allRegistryOverrides,
+        permissionMatrixPath: "docs/permissions/in-repo-alias.json",
+      });
+      expect(symlinkInRepo.validation.ok).toBe(true);
+      expect(symlinkInRepo.document.categories).toContain("tools");
+
+      // Positive control 3: nonexistent in-repo path (not a symlink escape) cleanly omits tools
+      const missingInRepo = extractor.generateMessengerMap({
+        repoRoot: fakeRepo,
+        fileOverrides: allRegistryOverrides,
+        permissionMatrixPath: "docs/permissions/not-created-yet.json",
+      });
+      expect(missingInRepo.validation.ok).toBe(true);
+      expect(missingInRepo.document.categories).not.toContain("tools");
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
+  it("counts TypeScript array elements accurately when type annotations contain arrow function types", () => {
+    const fnArraySrc = `
+      export const CALLBACKS: readonly ((x: number) => string)[] = [
+        (x) => String(x),
+        (x) => \`n=\${x}\`,
+        (x) => (x > 0 ? "pos" : "non-pos"),
+      ];
+    `;
+    expect(extractor.countTsArrayElementsIndependent(fnArraySrc, "CALLBACKS")).toBe(3);
+
+    const genericObjectArrowSrc = `
+      export const HANDLERS: Array<{ run: (ctx: { a: number }) => boolean; onDone?: () => void }> = [
+        { run: () => true },
+        { run: () => false, onDone: () => {} },
+      ];
+    `;
+    expect(extractor.countTsArrayElementsIndependent(genericObjectArrowSrc, "HANDLERS")).toBe(2);
+
+    const nestedGenericArrowSrc = `
+      const NESTED: readonly { cb: (m: Map<string, () => Promise<boolean>>) => () => void }[] = [
+        { cb: () => () => {} },
+      ];
+    `;
+    expect(extractor.countTsArrayElementsIndependent(nestedGenericArrowSrc, "NESTED")).toBe(1);
   });
 });
