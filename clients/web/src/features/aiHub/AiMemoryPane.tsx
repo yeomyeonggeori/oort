@@ -125,18 +125,20 @@ export function AiMemoryPane({ offline, workspaceId }: AiMemoryPaneProps) {
           data-testid="ai-memory-summary-banner"
           className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-md bg-warn-soft px-4 py-3 text-body text-ink"
         >
-          <div className="flex min-w-0 flex-1 items-start gap-2">
-            <AlertTriangle aria-hidden="true" className="mt-1 size-4 shrink-0 text-warn" />
-            <p className="min-w-0 break-keep text-body text-ink">
-              {formatMessage(verdict.summaryBannerKey)}
-            </p>
+          <div className="flex min-h-control-sm min-w-0 grow basis-pane-sm items-center">
+            <div className="flex min-w-0 items-start gap-2">
+              <AlertTriangle aria-hidden="true" className="mt-1 size-4 shrink-0 text-warn" />
+              <p className="min-w-0 break-keep text-body text-ink">
+                {formatMessage(verdict.summaryBannerKey)}
+              </p>
+            </div>
           </div>
           {isOperator ? (
             <Button
               asChild
               variant="secondary"
               size="sm"
-              className="bg-surface shadow-sm hover:bg-surface-hover"
+              className="shrink-0 bg-surface shadow-sm hover:bg-surface-hover"
               data-testid="ai-memory-pick-ai"
             >
               <Link to={aiHubSection("teamKeys").path}>
@@ -152,7 +154,7 @@ export function AiMemoryPane({ offline, workspaceId }: AiMemoryPaneProps) {
           className="flex min-w-0 flex-wrap items-start justify-between gap-4"
           data-testid="ai-memory-head"
         >
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex min-w-0 grow basis-pane-sm flex-col gap-1">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <h2 className="text-title font-semibold text-ink">
                 {formatMessage("aiHub.tabs.memory")}
@@ -173,12 +175,18 @@ export function AiMemoryPane({ offline, workspaceId }: AiMemoryPaneProps) {
                 ))}
               </ul>
             </div>
-            <p className="max-w-2xl break-keep text-body text-ink-muted">
+            <p
+              className="max-w-2xl break-keep text-body text-ink-muted"
+              data-testid="ai-memory-subtitle"
+            >
               {formatMessage("aiHub.memory.subtitle")}
             </p>
           </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2" data-testid="ai-memory-actions">
+          <div
+            className="flex min-w-0 max-w-full shrink-0 flex-wrap items-center gap-2"
+            data-testid="ai-memory-actions"
+          >
             <Button asChild size="default" data-testid="ai-memory-open-browser">
               <Link to="/memory">{formatMessage("aiHub.memory.actionViewMemory")}</Link>
             </Button>

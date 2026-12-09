@@ -303,6 +303,28 @@ describe("AI 화면 「기억」 구획 (시안 10 H5)", () => {
     expect(el.querySelector('[data-testid="ai-memory-pick-ai"]')).toBeNull();
   });
 
+  it("요약 빔에서 운영자 조회가 늦게 끝나면 확인 전에는 단추를 숨기고 응답 뒤에 「AI 고르기」를 세운다", async () => {
+    let resolveLink: ((value: typeof OPERATOR_LINK) => void) | null = null;
+    mocks.fetchProviderLink.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveLink = resolve;
+        })
+    );
+    mocks.getMemoryNotice.mockResolvedValue(
+      makeNotice({ enabled: true, paused: false, configured: false })
+    );
+    const el = mountPane();
+
+    await waitFor(() => expect(el.querySelector('[data-testid="ai-memory-summary-banner"]')).not.toBeNull());
+    expect(el.querySelector('[data-testid="ai-memory-pick-ai"]')).toBeNull();
+
+    act(() => {
+      resolveLink?.(OPERATOR_LINK);
+    });
+    await waitFor(() => expect(el.querySelector('[data-testid="ai-memory-pick-ai"]')).not.toBeNull());
+  });
+
   it.each([
     ["멈춤", true, true, true, ["멈춤"]],
     ["멈춤(요약 빔)", true, true, false, ["멈춤"]],

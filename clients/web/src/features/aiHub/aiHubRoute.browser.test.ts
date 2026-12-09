@@ -20,6 +20,9 @@ import { compileTokensCss, ENGINES, type EngineName } from "@/design/appearance/
 //       끝 갈매기 보임).
 //   (5) 기억 고지 6조합과 미제공(404) 답으로 탭(6 vs 5) · 점(6×6) · 개요 카드 · 기억 화면(주 단추 1,
 //       밑줄 링크 0, 스위치 0, 초기화 0) 계산값을 밝게 · 어둡게 둘 다 잰다.
+//   (6) 좁은 폭(390 · 320) × 한국어 · 영어 × 밝게 · 어둡게에서 기억 화면 머리의 설명 글 폭이
+//       바닥 치수(192px) 이상이고 단추 묶음이 설명 아래 줄로 내려가 겹치지 않음을 계산값으로 잰다.
+//       운영자 확인 응답이 늦을 때 까닭 띠 높이가 응답 전 · 후 같음을 함께 잰다.
 // =============================================================================
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -54,6 +57,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { installCoreHost } from "@momo/core/runtime/host";
 import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
+import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
 import { createAppLocale } from "@/i18n/localeStore";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
@@ -70,8 +74,20 @@ const rootEl = document.getElementById("root")!;
 const role = rootEl.getAttribute("data-role") === "member" ? "member" : "operator";
 const initialPath = rootEl.getAttribute("data-initial-path") ?? "/ai";
 const memoryMode = rootEl.getAttribute("data-memory-mode") ?? "on";
+const localeTag = rootEl.getAttribute("data-locale") === "en-US" ? "en-US" : "ko-KR";
+const delayProviderLink = rootEl.getAttribute("data-delay-provider-link") === "1";
 const isOperator = role === "operator";
 const selfId = isOperator ? OPERATOR_ID : MEMBER_ID;
+
+let releaseProviderLink: (() => void) | null = null;
+const providerLinkGate = delayProviderLink
+  ? new Promise<void>((resolve) => {
+      releaseProviderLink = resolve;
+    })
+  : Promise.resolve();
+(window as unknown as { __releaseProviderLink?: () => void }).__releaseProviderLink = () => {
+  releaseProviderLink?.();
+};
 
 const jsonRes = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -147,6 +163,7 @@ window.fetch = async (input: RequestInfo | URL) => {
     return forbiddenRes();
   }
   if (pathname.endsWith("/provider/link")) {
+    await providerLinkGate;
     if (!isOperator) return forbiddenRes();
     return jsonRes({
       schema: "momo.provider_link.v0",
@@ -275,19 +292,25 @@ const sessionValue: SessionContextValue = {
 };
 
 async function mount() {
-  const ko = await createAppLocale(
+  const activeLocale = await createAppLocale(
     {
-      readPreference: () => "ko-KR",
+      readPreference: () => localeTag,
       writePreference: () => undefined,
-      readDevice: () => ({ languages: ["ko-KR"], timeZone: "Asia/Seoul" }),
+      readDevice: () => ({
+        languages: [localeTag],
+        timeZone: localeTag === "en-US" ? "UTC" : "Asia/Seoul",
+      }),
     },
-    { loadCatalog: async () => koCatalog, applyLang: () => undefined }
+    {
+      loadCatalog: async () => (localeTag === "en-US" ? enCatalog : koCatalog),
+      applyLang: () => undefined,
+    }
   );
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   createRoot(rootEl).render(
-    <LocaleProvider locale={ko}>
+    <LocaleProvider locale={activeLocale}>
       <QueryClientProvider client={queryClient}>
         <SessionProvider value={sessionValue}>
           <ShellNavProvider
@@ -362,9 +385,13 @@ function shellPageHtml(
   scheme: "light" | "dark",
   role: "operator" | "member",
   initialPath: string,
-  memoryMode: "on" | "summary-unset" | "paused" | "paused-unset" | "off" | "off-unset" | "absent" = "on"
+  memoryMode: "on" | "summary-unset" | "paused" | "paused-unset" | "off" | "off-unset" | "absent" = "on",
+  options: { locale?: "ko-KR" | "en-US"; delayProviderLink?: boolean } = {}
 ): string {
-  return `<!doctype html><html lang="ko" data-theme="${scheme}" data-palette="dawn"><head><meta charset="utf-8"><style>${css}
+  const locale = options.locale ?? "ko-KR";
+  const lang = locale === "en-US" ? "en" : "ko";
+  const delayAttr = options.delayProviderLink ? ' data-delay-provider-link="1"' : "";
+  return `<!doctype html><html lang="${lang}" data-theme="${scheme}" data-palette="dawn"><head><meta charset="utf-8"><style>${css}
 html, body { margin: 0; padding: 0; height: 100%; overflow-x: hidden; }
 #root { height: 100%; }
 .app-shell { display: grid; height: 100%; grid-template-columns: 1fr; }
@@ -381,7 +408,7 @@ html, body { margin: 0; padding: 0; height: 100%; overflow-x: hidden; }
     min-width: 0;
   }
 }
-</style></head><body class="bg-canvas text-ink"><div id="root" data-role="${role}" data-initial-path="${initialPath}" data-memory-mode="${memoryMode}"></div><script src="/harness.js"></script></body></html>`;
+</style></head><body class="bg-canvas text-ink"><div id="root" data-role="${role}" data-initial-path="${initialPath}" data-memory-mode="${memoryMode}" data-locale="${locale}"${delayAttr}></div><script src="/harness.js"></script></body></html>`;
 }
 
 function isTransparent(color: string): boolean {
@@ -923,6 +950,191 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                 overviewCount: 1,
                 activeLabel: "개요",
               });
+              await ctx.close();
+            }
+          } finally {
+            await browser.close();
+          }
+        },
+        120_000
+      );
+
+      it(
+        `${engineName}: 좁은 폭(390 · 320) × 한국어 · 영어 기억 머리 바닥 폭 · 단추 겹침 0 및 지연 띠 높이 유지`,
+        async () => {
+          const candidates = new Set<string>([
+            "bg-canvas",
+            "bg-surface",
+            "text-ink",
+            "app-pane",
+            "route-region",
+            "flex",
+            "min-h-0",
+            "min-w-0",
+            "flex-1",
+            "flex-col",
+          ]);
+          for (const rel of CSS_FILES) {
+            const src = readFileSync(join(WEB_ROOT, rel), "utf8");
+            for (const tok of quotedClassTokens(src)) candidates.add(tok);
+          }
+          const [css, harnessJs, playwright] = await Promise.all([
+            compileTokensCss(candidates),
+            buildHarnessJs(),
+            import("playwright"),
+          ]);
+
+          // `--spacing-pane-sm`(192px)이 설명 영역의 바닥 폭이다.
+          const SUBTITLE_WIDTH_FLOOR = 192;
+
+          const browser = await playwright[engineName].launch({ headless: true });
+          try {
+            // (1) 390 · 320 × 한국어 · 영어 × 밝게 · 어둡게: 설명 폭 ≥ 192px, 단추 묶음 아래 줄(겹침 0), 넘침 0
+            for (const scheme of ["light", "dark"] as const) {
+              for (const locale of ["ko-KR", "en-US"] as const) {
+                const ctx = await browser.newContext({
+                  viewport: { width: 390, height: 844 },
+                  colorScheme: scheme,
+                  locale,
+                });
+                const page = await ctx.newPage();
+                const pageErrors: string[] = [];
+                page.on("pageerror", (err) => pageErrors.push(err.stack ?? err.message));
+                await page.route("http://oort.test/**", (route) => {
+                  const url = new URL(route.request().url());
+                  if (url.pathname === "/harness.js") {
+                    return route.fulfill({
+                      status: 200,
+                      contentType: "application/javascript; charset=utf-8",
+                      body: harnessJs,
+                    });
+                  }
+                  return route.fulfill({
+                    status: 200,
+                    contentType: "text/html; charset=utf-8",
+                    body: shellPageHtml(css, scheme, "operator", "/ai/memory", "summary-unset", {
+                      locale,
+                    }),
+                  });
+                });
+                await page.goto("http://oort.test/", { waitUntil: "load" });
+                await page.waitForFunction(
+                  () => Boolean((window as unknown as { __aiHubMounted?: boolean }).__aiHubMounted),
+                  undefined,
+                  { timeout: 5_000 }
+                );
+                await page.waitForSelector('[data-testid="ai-memory-pick-ai"]', { timeout: 5_000 });
+
+                for (const width of [390, 320] as const) {
+                  await page.setViewportSize({ width, height: 844 });
+                  await page.waitForTimeout(60);
+                  const snap = await page.evaluate(() => {
+                    const pane = document.querySelector<HTMLElement>('[data-testid="ai-hub-pane-memory"]')!;
+                    const head = pane.querySelector<HTMLElement>('[data-testid="ai-memory-head"]')!;
+                    const subtitle = pane.querySelector<HTMLElement>('[data-testid="ai-memory-subtitle"]')!;
+                    const actions = pane.querySelector<HTMLElement>('[data-testid="ai-memory-actions"]')!;
+                    const headRect = head.getBoundingClientRect();
+                    const subRect = subtitle.getBoundingClientRect();
+                    const actRect = actions.getBoundingClientRect();
+                    const overlaps =
+                      actRect.left < subRect.right - 0.5 &&
+                      actRect.right > subRect.left + 0.5 &&
+                      actRect.top < subRect.bottom - 0.5 &&
+                      actRect.bottom > subRect.top + 0.5;
+                    return {
+                      docOverflow: document.documentElement.scrollWidth > window.innerWidth,
+                      headWidth: Math.round(headRect.width),
+                      headRight: Math.round(headRect.right),
+                      subtitleWidth: Math.round(subRect.width),
+                      subtitleBottom: Math.round(subRect.bottom),
+                      actionsTop: Math.round(actRect.top),
+                      actionsRight: Math.round(actRect.right),
+                      overlaps,
+                      hangulInPane: (pane.textContent?.match(/[가-힣]/g) ?? []).length,
+                    };
+                  });
+                  const tag = `${scheme}@${width} ${locale}`;
+                  expect(pageErrors, `${tag} errors`).toEqual([]);
+                  expect(snap.docOverflow, `${tag} docOverflow`).toBe(false);
+                  expect(snap.subtitleWidth, `${tag} subtitleWidth >= ${SUBTITLE_WIDTH_FLOOR}`).toBeGreaterThanOrEqual(
+                    SUBTITLE_WIDTH_FLOOR
+                  );
+                  expect(snap.subtitleWidth, `${tag} subtitle fills head row`).toBeGreaterThanOrEqual(
+                    snap.headWidth - 2
+                  );
+                  expect(snap.overlaps, `${tag} actions do not overlap subtitle`).toBe(false);
+                  expect(snap.actionsTop, `${tag} actions wrap below subtitle`).toBeGreaterThanOrEqual(
+                    snap.subtitleBottom - 1
+                  );
+                  expect(snap.actionsRight, `${tag} actions stay inside head`).toBeLessThanOrEqual(
+                    snap.headRight + 1
+                  );
+                  if (locale === "en-US") {
+                    expect(snap.hangulInPane, `${tag} no hangul in English`).toBe(0);
+                  }
+                }
+                await ctx.close();
+              }
+            }
+
+            // (2) 운영자 확인(`/v1/provider/link`) 응답 지연 중 띠 높이 유지 (fail-closed 유지 + 흔들림 0px)
+            for (const locale of ["ko-KR", "en-US"] as const) {
+              const ctx = await browser.newContext({
+                viewport: { width: 1280, height: 820 },
+                colorScheme: "light",
+                locale,
+              });
+              const page = await ctx.newPage();
+              const pageErrors: string[] = [];
+              page.on("pageerror", (err) => pageErrors.push(err.stack ?? err.message));
+              await page.route("http://oort.test/**", (route) => {
+                const url = new URL(route.request().url());
+                if (url.pathname === "/harness.js") {
+                  return route.fulfill({
+                    status: 200,
+                    contentType: "application/javascript; charset=utf-8",
+                    body: harnessJs,
+                  });
+                }
+                return route.fulfill({
+                  status: 200,
+                  contentType: "text/html; charset=utf-8",
+                  body: shellPageHtml(css, "light", "operator", "/ai/memory", "summary-unset", {
+                    locale,
+                    delayProviderLink: true,
+                  }),
+                });
+              });
+              await page.goto("http://oort.test/", { waitUntil: "load" });
+              await page.waitForFunction(
+                () => Boolean((window as unknown as { __aiHubMounted?: boolean }).__aiHubMounted),
+                undefined,
+                { timeout: 5_000 }
+              );
+              await page.waitForSelector('[data-testid="ai-memory-summary-banner"]', { timeout: 5_000 });
+              const before = await page.evaluate(() => {
+                const banner = document.querySelector<HTMLElement>('[data-testid="ai-memory-summary-banner"]')!;
+                return {
+                  height: Math.round(banner.getBoundingClientRect().height),
+                  pickAiCount: document.querySelectorAll('[data-testid="ai-memory-pick-ai"]').length,
+                };
+              });
+              expect(before.pickAiCount, `delay ${locale} fail-closed`).toBe(0);
+
+              await page.evaluate(() => {
+                (window as unknown as { __releaseProviderLink?: () => void }).__releaseProviderLink?.();
+              });
+              await page.waitForSelector('[data-testid="ai-memory-pick-ai"]', { timeout: 5_000 });
+              const after = await page.evaluate(() => {
+                const banner = document.querySelector<HTMLElement>('[data-testid="ai-memory-summary-banner"]')!;
+                return {
+                  height: Math.round(banner.getBoundingClientRect().height),
+                  pickAiCount: document.querySelectorAll('[data-testid="ai-memory-pick-ai"]').length,
+                };
+              });
+              expect(pageErrors, `delay ${locale} errors`).toEqual([]);
+              expect(after.pickAiCount, `delay ${locale} pickAi ready`).toBe(1);
+              expect(after.height, `delay ${locale} banner height stable`).toBe(before.height);
               await ctx.close();
             }
           } finally {
