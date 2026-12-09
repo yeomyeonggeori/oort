@@ -8,6 +8,192 @@ export const catalog: MessageCatalog = {
       "value": "若要稍後連線，可在 AI 畫面的「概覽」或「模型與金鑰」中連線。"
     }
   ],
+  "aiHub.memory.actionOpenSettings": [
+    {
+      "type": 0,
+      "value": "開啟設定"
+    }
+  ],
+  "aiHub.memory.actionViewMemory": [
+    {
+      "type": 0,
+      "value": "檢視記憶"
+    }
+  ],
+  "aiHub.memory.bannerPickAi": [
+    {
+      "type": 0,
+      "value": "選擇 AI"
+    }
+  ],
+  "aiHub.memory.bannerSummaryUnset": [
+    {
+      "type": 0,
+      "value": "尚未選擇用於摘要的 AI，因此不會產生新的摘要。"
+    }
+  ],
+  "aiHub.memory.cardMeaning": [
+    {
+      "type": 0,
+      "value": "檢視頻道對話摘要以及團隊決定記住的內容。"
+    }
+  ],
+  "aiHub.memory.cardOpen": [
+    {
+      "type": 0,
+      "value": "開啟記憶"
+    }
+  ],
+  "aiHub.memory.chipChecking": [
+    {
+      "type": 0,
+      "value": "檢查中"
+    }
+  ],
+  "aiHub.memory.chipOff": [
+    {
+      "type": 0,
+      "value": "已關閉"
+    }
+  ],
+  "aiHub.memory.chipOn": [
+    {
+      "type": 0,
+      "value": "已開啟"
+    }
+  ],
+  "aiHub.memory.chipPaused": [
+    {
+      "type": 0,
+      "value": "已暫停"
+    }
+  ],
+  "aiHub.memory.chipReadFailed": [
+    {
+      "type": 0,
+      "value": "無法讀取"
+    }
+  ],
+  "aiHub.memory.chipSummaryPaused": [
+    {
+      "type": 0,
+      "value": "摘要暫停中"
+    }
+  ],
+  "aiHub.memory.errorForbidden": [
+    {
+      "type": 0,
+      "value": "僅人類成員可檢視團隊記憶狀態。"
+    }
+  ],
+  "aiHub.memory.errorLoadFailed": [
+    {
+      "type": 0,
+      "value": "無法載入記憶狀態，請稍後再試。"
+    }
+  ],
+  "aiHub.memory.errorRetry": [
+    {
+      "type": 0,
+      "value": "重試"
+    }
+  ],
+  "aiHub.memory.offlineCached": [
+    {
+      "type": 0,
+      "value": "目前離線，正在顯示上次讀取的記憶狀態。"
+    }
+  ],
+  "aiHub.memory.statusChipsLabel": [
+    {
+      "type": 0,
+      "value": "記憶狀態"
+    }
+  ],
+  "aiHub.memory.subtitle": [
+    {
+      "type": 0,
+      "value": "檢視團隊記憶的目前狀態，並快速前往檢視記憶或相關設定。"
+    }
+  ],
+  "aiHub.memory.summaryAiConfigured": [
+    {
+      "type": 0,
+      "value": "已設定"
+    }
+  ],
+  "aiHub.memory.summaryAiConfiguredMember": [
+    {
+      "type": 0,
+      "value": "由伺服器管理員設定的 AI"
+    }
+  ],
+  "aiHub.memory.summaryAiLabel": [
+    {
+      "type": 0,
+      "value": "用於摘要的 AI"
+    }
+  ],
+  "aiHub.memory.summaryAiProviderAndModel": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "model"
+    }
+  ],
+  "aiHub.memory.summaryAiProviderDefaultModel": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " · 預設模型"
+    }
+  ],
+  "aiHub.memory.summaryAiUnset": [
+    {
+      "type": 0,
+      "value": "未設定"
+    }
+  ],
+  "aiHub.memory.whatChannelSummaries": [
+    {
+      "type": 0,
+      "value": "頻道對話的摘要"
+    }
+  ],
+  "aiHub.memory.whatConfirmedItems": [
+    {
+      "type": 0,
+      "value": "確認要記住的內容"
+    }
+  ],
+  "aiHub.memory.whatControlsInSettings": [
+    {
+      "type": 0,
+      "value": "開啟 · 暫停 · 重設請在「設定 › 記憶」中操作"
+    }
+  ],
+  "aiHub.memory.whatDmExcluded": [
+    {
+      "type": 0,
+      "value": "成員之間的私訊預設不納入"
+    }
+  ],
+  "aiHub.memory.whatTitle": [
+    {
+      "type": 0,
+      "value": "會記住哪些內容"
+    }
+  ],
   "aiHub.tabs.agents": [
     {
       "type": 0,
@@ -18,6 +204,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "外部連線"
+    }
+  ],
+  "aiHub.tabs.memory": [
+    {
+      "type": 0,
+      "value": "記憶"
     }
   ],
   "aiHub.tabs.modelsAndKeys": [

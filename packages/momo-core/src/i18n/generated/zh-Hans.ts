@@ -8,6 +8,192 @@ export const catalog: MessageCatalog = {
       "value": "如需稍后连接，可在 AI 页面的「概览」或「模型与密钥」中连接。"
     }
   ],
+  "aiHub.memory.actionOpenSettings": [
+    {
+      "type": 0,
+      "value": "打开设置"
+    }
+  ],
+  "aiHub.memory.actionViewMemory": [
+    {
+      "type": 0,
+      "value": "查看记忆"
+    }
+  ],
+  "aiHub.memory.bannerPickAi": [
+    {
+      "type": 0,
+      "value": "选择 AI"
+    }
+  ],
+  "aiHub.memory.bannerSummaryUnset": [
+    {
+      "type": 0,
+      "value": "尚未选择用于摘要的 AI，因此不会生成新的摘要。"
+    }
+  ],
+  "aiHub.memory.cardMeaning": [
+    {
+      "type": 0,
+      "value": "查看频道对话摘要以及团队决定记住的内容。"
+    }
+  ],
+  "aiHub.memory.cardOpen": [
+    {
+      "type": 0,
+      "value": "打开记忆"
+    }
+  ],
+  "aiHub.memory.chipChecking": [
+    {
+      "type": 0,
+      "value": "正在检查"
+    }
+  ],
+  "aiHub.memory.chipOff": [
+    {
+      "type": 0,
+      "value": "已关闭"
+    }
+  ],
+  "aiHub.memory.chipOn": [
+    {
+      "type": 0,
+      "value": "已开启"
+    }
+  ],
+  "aiHub.memory.chipPaused": [
+    {
+      "type": 0,
+      "value": "已暂停"
+    }
+  ],
+  "aiHub.memory.chipReadFailed": [
+    {
+      "type": 0,
+      "value": "无法读取"
+    }
+  ],
+  "aiHub.memory.chipSummaryPaused": [
+    {
+      "type": 0,
+      "value": "摘要暂停中"
+    }
+  ],
+  "aiHub.memory.errorForbidden": [
+    {
+      "type": 0,
+      "value": "仅人类成员可查看团队记忆状态。"
+    }
+  ],
+  "aiHub.memory.errorLoadFailed": [
+    {
+      "type": 0,
+      "value": "无法加载记忆状态，请稍后再试。"
+    }
+  ],
+  "aiHub.memory.errorRetry": [
+    {
+      "type": 0,
+      "value": "重试"
+    }
+  ],
+  "aiHub.memory.offlineCached": [
+    {
+      "type": 0,
+      "value": "当前离线，正在显示上次读取的记忆状态。"
+    }
+  ],
+  "aiHub.memory.statusChipsLabel": [
+    {
+      "type": 0,
+      "value": "记忆状态"
+    }
+  ],
+  "aiHub.memory.subtitle": [
+    {
+      "type": 0,
+      "value": "查看团队记忆的当前状态，并快速前往查看记忆或相关设置。"
+    }
+  ],
+  "aiHub.memory.summaryAiConfigured": [
+    {
+      "type": 0,
+      "value": "已设置"
+    }
+  ],
+  "aiHub.memory.summaryAiConfiguredMember": [
+    {
+      "type": 0,
+      "value": "由服务器管理员设置的 AI"
+    }
+  ],
+  "aiHub.memory.summaryAiLabel": [
+    {
+      "type": 0,
+      "value": "用于摘要的 AI"
+    }
+  ],
+  "aiHub.memory.summaryAiProviderAndModel": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "model"
+    }
+  ],
+  "aiHub.memory.summaryAiProviderDefaultModel": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " · 默认模型"
+    }
+  ],
+  "aiHub.memory.summaryAiUnset": [
+    {
+      "type": 0,
+      "value": "未设置"
+    }
+  ],
+  "aiHub.memory.whatChannelSummaries": [
+    {
+      "type": 0,
+      "value": "频道对话的摘要"
+    }
+  ],
+  "aiHub.memory.whatConfirmedItems": [
+    {
+      "type": 0,
+      "value": "确认要记住的内容"
+    }
+  ],
+  "aiHub.memory.whatControlsInSettings": [
+    {
+      "type": 0,
+      "value": "开启 · 暂停 · 重置请在「设置 › 记忆」中操作"
+    }
+  ],
+  "aiHub.memory.whatDmExcluded": [
+    {
+      "type": 0,
+      "value": "成员之间的私信默认不纳入"
+    }
+  ],
+  "aiHub.memory.whatTitle": [
+    {
+      "type": 0,
+      "value": "会记住哪些内容"
+    }
+  ],
   "aiHub.tabs.agents": [
     {
       "type": 0,
@@ -18,6 +204,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "外部连接"
+    }
+  ],
+  "aiHub.tabs.memory": [
+    {
+      "type": 0,
+      "value": "记忆"
     }
   ],
   "aiHub.tabs.modelsAndKeys": [

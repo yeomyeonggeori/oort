@@ -12,8 +12,38 @@ export const messageKeys = [
   "activity.header.description",
   "activity.header.title",
   "aiHub.cohosted.promptLaterNote",
+  "aiHub.memory.actionOpenSettings",
+  "aiHub.memory.actionViewMemory",
+  "aiHub.memory.bannerPickAi",
+  "aiHub.memory.bannerSummaryUnset",
+  "aiHub.memory.cardMeaning",
+  "aiHub.memory.cardOpen",
+  "aiHub.memory.chipChecking",
+  "aiHub.memory.chipOff",
+  "aiHub.memory.chipOn",
+  "aiHub.memory.chipPaused",
+  "aiHub.memory.chipReadFailed",
+  "aiHub.memory.chipSummaryPaused",
+  "aiHub.memory.errorForbidden",
+  "aiHub.memory.errorLoadFailed",
+  "aiHub.memory.errorRetry",
+  "aiHub.memory.offlineCached",
+  "aiHub.memory.statusChipsLabel",
+  "aiHub.memory.subtitle",
+  "aiHub.memory.summaryAiConfigured",
+  "aiHub.memory.summaryAiConfiguredMember",
+  "aiHub.memory.summaryAiLabel",
+  "aiHub.memory.summaryAiProviderAndModel",
+  "aiHub.memory.summaryAiProviderDefaultModel",
+  "aiHub.memory.summaryAiUnset",
+  "aiHub.memory.whatChannelSummaries",
+  "aiHub.memory.whatConfirmedItems",
+  "aiHub.memory.whatControlsInSettings",
+  "aiHub.memory.whatDmExcluded",
+  "aiHub.memory.whatTitle",
   "aiHub.tabs.agents",
   "aiHub.tabs.external",
+  "aiHub.tabs.memory",
   "aiHub.tabs.modelsAndKeys",
   "aiHub.tabs.myTools",
   "aiHub.tabs.navLabel",
@@ -5205,8 +5235,43 @@ export const argumentSpecs = {
   "activity.header.description": {},
   "activity.header.title": {},
   "aiHub.cohosted.promptLaterNote": {},
+  "aiHub.memory.actionOpenSettings": {},
+  "aiHub.memory.actionViewMemory": {},
+  "aiHub.memory.bannerPickAi": {},
+  "aiHub.memory.bannerSummaryUnset": {},
+  "aiHub.memory.cardMeaning": {},
+  "aiHub.memory.cardOpen": {},
+  "aiHub.memory.chipChecking": {},
+  "aiHub.memory.chipOff": {},
+  "aiHub.memory.chipOn": {},
+  "aiHub.memory.chipPaused": {},
+  "aiHub.memory.chipReadFailed": {},
+  "aiHub.memory.chipSummaryPaused": {},
+  "aiHub.memory.errorForbidden": {},
+  "aiHub.memory.errorLoadFailed": {},
+  "aiHub.memory.errorRetry": {},
+  "aiHub.memory.offlineCached": {},
+  "aiHub.memory.statusChipsLabel": {},
+  "aiHub.memory.subtitle": {},
+  "aiHub.memory.summaryAiConfigured": {},
+  "aiHub.memory.summaryAiConfiguredMember": {},
+  "aiHub.memory.summaryAiLabel": {},
+  "aiHub.memory.summaryAiProviderAndModel": {
+    "model": "string",
+    "provider": "string"
+  },
+  "aiHub.memory.summaryAiProviderDefaultModel": {
+    "provider": "string"
+  },
+  "aiHub.memory.summaryAiUnset": {},
+  "aiHub.memory.whatChannelSummaries": {},
+  "aiHub.memory.whatConfirmedItems": {},
+  "aiHub.memory.whatControlsInSettings": {},
+  "aiHub.memory.whatDmExcluded": {},
+  "aiHub.memory.whatTitle": {},
   "aiHub.tabs.agents": {},
   "aiHub.tabs.external": {},
+  "aiHub.tabs.memory": {},
   "aiHub.tabs.modelsAndKeys": {},
   "aiHub.tabs.myTools": {},
   "aiHub.tabs.navLabel": {},
@@ -12439,8 +12504,38 @@ export interface MessageArgs {
   "activity.header.description": Record<string, never>;
   "activity.header.title": Record<string, never>;
   "aiHub.cohosted.promptLaterNote": Record<string, never>;
+  "aiHub.memory.actionOpenSettings": Record<string, never>;
+  "aiHub.memory.actionViewMemory": Record<string, never>;
+  "aiHub.memory.bannerPickAi": Record<string, never>;
+  "aiHub.memory.bannerSummaryUnset": Record<string, never>;
+  "aiHub.memory.cardMeaning": Record<string, never>;
+  "aiHub.memory.cardOpen": Record<string, never>;
+  "aiHub.memory.chipChecking": Record<string, never>;
+  "aiHub.memory.chipOff": Record<string, never>;
+  "aiHub.memory.chipOn": Record<string, never>;
+  "aiHub.memory.chipPaused": Record<string, never>;
+  "aiHub.memory.chipReadFailed": Record<string, never>;
+  "aiHub.memory.chipSummaryPaused": Record<string, never>;
+  "aiHub.memory.errorForbidden": Record<string, never>;
+  "aiHub.memory.errorLoadFailed": Record<string, never>;
+  "aiHub.memory.errorRetry": Record<string, never>;
+  "aiHub.memory.offlineCached": Record<string, never>;
+  "aiHub.memory.statusChipsLabel": Record<string, never>;
+  "aiHub.memory.subtitle": Record<string, never>;
+  "aiHub.memory.summaryAiConfigured": Record<string, never>;
+  "aiHub.memory.summaryAiConfiguredMember": Record<string, never>;
+  "aiHub.memory.summaryAiLabel": Record<string, never>;
+  "aiHub.memory.summaryAiProviderAndModel": { model: string; provider: string };
+  "aiHub.memory.summaryAiProviderDefaultModel": { provider: string };
+  "aiHub.memory.summaryAiUnset": Record<string, never>;
+  "aiHub.memory.whatChannelSummaries": Record<string, never>;
+  "aiHub.memory.whatConfirmedItems": Record<string, never>;
+  "aiHub.memory.whatControlsInSettings": Record<string, never>;
+  "aiHub.memory.whatDmExcluded": Record<string, never>;
+  "aiHub.memory.whatTitle": Record<string, never>;
   "aiHub.tabs.agents": Record<string, never>;
   "aiHub.tabs.external": Record<string, never>;
+  "aiHub.tabs.memory": Record<string, never>;
   "aiHub.tabs.modelsAndKeys": Record<string, never>;
   "aiHub.tabs.myTools": Record<string, never>;
   "aiHub.tabs.navLabel": Record<string, never>;

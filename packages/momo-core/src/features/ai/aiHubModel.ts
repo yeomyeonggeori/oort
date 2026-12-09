@@ -1018,7 +1018,9 @@ export function aiHubSection(id: AiHubSectionId): AiHubSection {
   return found;
 }
 
-export type AiHubTabId = "overview" | AiHubSectionId;
+export const AI_HUB_MEMORY_PATH = "/ai/memory";
+
+export type AiHubTabId = "overview" | AiHubSectionId | "memory";
 export type AiHubTabSlot = "main" | "trailing";
 
 export interface AiHubTabSpec {
@@ -1037,10 +1039,10 @@ export interface AiHubTabSpec {
 export const AI_HUB_TABS_NAV_LABEL_KEY: PlainMessageKey = "aiHub.tabs.navLabel";
 
 /**
- * AI 화면 한 줄 탭 차례와 자리(ADR-0198 증보 3, 시안 10 H1, #6554).
- * - 앞 네 칸: 개요 · 에이전트 · 모델과 키 · 외부 연결
+ * AI 화면 한 줄 탭 차례와 자리(ADR-0198 증보 3, 시안 10 H1 · H5).
+ * - 앞 다섯 칸: 개요 · 에이전트 · 모델과 키 · 외부 연결 · 기억
  * - 줄 끝 칸: 내 도구(구분선과 사람 아이콘 뒤)
- * - 여섯째 탭 「기억」은 그 화면을 만드는 칸에서 더한다(갈 곳 없는 탭을 두지 않는다).
+ * - 서버가 팀 기억을 싣지 않는 환경에서는 `aiHubTabs({ memoryProvided: false })`로 「기억」 탭을 접는다.
  * - 탭 이름 「모델과 키」는 용어집 낱말(「팀 AI 키」)과 따로 사전 키로 읽는다.
  */
 export const AI_HUB_TABS: readonly AiHubTabSpec[] = [
@@ -1048,18 +1050,34 @@ export const AI_HUB_TABS: readonly AiHubTabSpec[] = [
   { id: "agents", path: aiHubSection("agents").path, labelKey: "aiHub.tabs.agents", slot: "main", matchSubpaths: false },
   { id: "teamKeys", path: aiHubSection("teamKeys").path, labelKey: "aiHub.tabs.modelsAndKeys", slot: "main", matchSubpaths: false },
   { id: "external", path: aiHubSection("external").path, labelKey: "aiHub.tabs.external", slot: "main", matchSubpaths: true },
+  { id: "memory", path: AI_HUB_MEMORY_PATH, labelKey: "aiHub.tabs.memory", slot: "main", matchSubpaths: false },
   { id: "accounts", path: aiHubSection("accounts").path, labelKey: "aiHub.tabs.myTools", slot: "trailing", matchSubpaths: false },
 ];
 
 /**
+ * 현재 환경에 보이는 AI 화면 한 줄 탭 목록(ADR-0198 증보 3).
+ * 팀 기억을 싣지 않는 서버에서는 「기억」 탭을 접어 다섯 칸을 돌려준다.
+ */
+export function aiHubTabs(options?: { memoryProvided?: boolean }): readonly AiHubTabSpec[] {
+  if (options?.memoryProvided === false) {
+    return AI_HUB_TABS.filter((tab) => tab.id !== "memory");
+  }
+  return AI_HUB_TABS;
+}
+
+/**
  * 현재 `/ai/*` 경로에서 고른 탭 id를 푼다. React Router의 `<Routes>` 매칭과 같은 규칙이다:
  * - `matchSubpaths: true`(`external`)는 `/ai/external`과 `/ai/external/...` 모두 매칭한다.
- * - 나머지 구획 탭은 해당 주소(`/ai/agents` 등)와 끝 슬래시(`/ai/agents/`)만 매칭한다.
+ * - 나머지 구획 탭은 해당 주소(`/ai/agents`, `/ai/memory` 등)와 끝 슬래시만 매칭한다.
+ * - 팀 기억을 싣지 않는 환경(`memoryProvided: false`)에서는 `/ai/memory`도 개요(`overview`)로 접힌다.
  * - `/ai`, `/ai/`, 그리고 알 수 없는 `/ai/...` 주소는 모두 개요(`overview`)다.
  */
-export function resolveAiHubTab(pathname: string): AiHubTabId {
+export function resolveAiHubTab(
+  pathname: string,
+  options?: { memoryProvided?: boolean }
+): AiHubTabId {
   const normalized = pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
-  for (const tab of AI_HUB_TABS) {
+  for (const tab of aiHubTabs(options)) {
     if (tab.id === "overview") continue;
     if (normalized === tab.path) return tab.id;
     if (tab.matchSubpaths && normalized.startsWith(`${tab.path}/`)) return tab.id;

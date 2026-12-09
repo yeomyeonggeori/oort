@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createLocaleService, resolveLocaleContext } from "@momo/core/i18n";
 import type { HostedAgentConnection } from "@momo/core/features/hostedAgents/model";
+import type { MemoryNotice } from "@momo/core/features/memory/model";
 import type { RosterMember } from "@momo/core/lib/api";
 import { koreanFormatMessage } from "@/testing/koLocale";
 import {
@@ -11,6 +12,7 @@ import {
   externalAgentCount,
   externalCard,
   loginNudge,
+  memoryCard,
   teamKeysCard,
 } from "./aiHubOverviewModel";
 
@@ -173,5 +175,65 @@ describe("외부 연결 카드", () => {
         conn("d", { status: "expired" }),
       ])
     ).toBe(2);
+  });
+});
+
+function memoryNotice(over: { enabled: boolean; paused: boolean; configured: boolean }): MemoryNotice {
+  return {
+    enabled: over.enabled,
+    paused: over.paused,
+    sending: over.enabled && !over.paused && over.configured,
+    resetEpoch: 0,
+    summary: over.configured
+      ? { configured: true, provider: { name: "OpenAI" }, modelId: "gpt-5.4-mini" }
+      : { configured: false },
+    embeddings: { model: "multilingual-e5-small", location: "local", sentToProvider: false },
+    sends: ["channel_message_text"],
+    neverSends: ["human_direct_messages"],
+  };
+}
+
+describe("기억 카드", () => {
+  it("서버가 팀 기억을 싣지 않으면 카드를 접는다(null)", () => {
+    expect(memoryCard(READ_ABSENT, koreanFormatMessage)).toBeNull();
+  });
+
+  it("켜짐 · 멈춤 · 꺼짐 × 요약 있음 · 없음 여섯 조합의 칩과 /ai/memory 링크를 만든다", () => {
+    const cases: ReadonlyArray<[{ enabled: boolean; paused: boolean; configured: boolean }, string[]]> = [
+      [{ enabled: true, paused: false, configured: true }, ["켜짐"]],
+      [{ enabled: true, paused: false, configured: false }, ["켜짐", "요약 쉬는 중"]],
+      [{ enabled: true, paused: true, configured: true }, ["멈춤"]],
+      [{ enabled: true, paused: true, configured: false }, ["멈춤"]],
+      [{ enabled: false, paused: false, configured: true }, ["꺼짐"]],
+      [{ enabled: false, paused: false, configured: false }, ["꺼짐"]],
+    ];
+    for (const [input, expectedChips] of cases) {
+      const card = memoryCard({ state: "ok", value: memoryNotice(input) }, koreanFormatMessage);
+      expect(card).not.toBeNull();
+      expect(card?.id).toBe("memory");
+      expect(card?.title).toBe("기억");
+      expect(card?.to).toBe("/ai/memory");
+      expect(card?.linkLabel).toBe("기억 열기");
+      expect(texts(card!)).toEqual(expectedChips);
+    }
+  });
+
+  it("로딩 · 읽기 실패 · 권한 없음을 정직하게 구분한다", () => {
+    expect(texts(memoryCard(READ_LOADING, koreanFormatMessage)!)).toEqual(["확인 중"]);
+    expect(texts(memoryCard({ state: "error" }, koreanFormatMessage)!)).toEqual(["읽지 못했어요"]);
+    const denied = memoryCard({ state: "denied" }, koreanFormatMessage)!;
+    expect(denied.chips).toEqual([]);
+    expect(denied.note).toContain("사람 멤버만");
+  });
+
+  it("영어 화면에서는 기억 카드 제목 · 설명 · 칩 · 링크에 한글이 없다", () => {
+    const card = memoryCard(
+      { state: "ok", value: memoryNotice({ enabled: true, paused: false, configured: false }) },
+      englishFormatMessage
+    )!;
+    expect(card.title).toBe("Memory");
+    expect(card.meaning).not.toMatch(/[가-힣]/);
+    expect(card.linkLabel).toBe("Open memory");
+    expect(texts(card)).toEqual(["On", "Summary paused"]);
   });
 });
