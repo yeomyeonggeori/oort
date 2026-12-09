@@ -298,7 +298,7 @@ describe("team expressions web/desktop port", () => {
     await act(async () => { view.rerender(wrapper(fresh, <TeamExpressionsPanel purpose="insert" onPick={() => {}} />)); });
     expect(view.getByRole("button", { name: "첫 그림 올리기" })).toBeTruthy();
   });
-  // #5330 owner 11-05 「자꾸 불러오는중이 뜨는데」 — 웹 쪽 원인: 새로 읽기마다(창 초점·30초) 그림 캐시를 전부 걷어서 보이는 그림이 모두 다시 내려받아졌다.
+  // #5330 (목록 갱신 시 불필요한 로딩 상태 재노출 방지) — 웹 쪽 원인: 새로 읽기마다(창 초점·30초) 그림 캐시를 전부 걷어서 보이는 그림이 모두 다시 내려받아졌다.
   it("a routine refresh of an unchanged list neither re-downloads the pictures nor changes the image epoch (#5330)", async () => {
     const store = makeStore(); await store.refresh();
     store.transport.image = vi.fn(async () => "data:image/png;base64,AA==");

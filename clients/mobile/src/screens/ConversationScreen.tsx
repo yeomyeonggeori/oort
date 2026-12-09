@@ -295,7 +295,7 @@ export function conversationSubtitle(
   directory: Parameters<typeof memberFor>[0],
 ): string | undefined {
   if (channel === null) return undefined;
-  // DM 머리는 얼굴 + 이름 한 줄이다(#4016, owner: 「두 줄로 표시하니까 좀 구리네」). 상대가 에이전트라는 말은
+  // DM 머리는 얼굴 + 이름 한 줄로 유지한다(#4016 — 두 줄 배치로 인한 답답함을 방지). 상대가 에이전트라는 말은
   // 얼굴 모양(둥근 사각)과 상태 점이 한다.
   if (channel.kind === 'dm') return undefined;
   const ids = channel.memberIds;

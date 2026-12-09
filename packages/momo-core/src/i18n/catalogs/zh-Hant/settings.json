@@ -141,6 +141,12 @@
   "settings.bubble.standingRejected": "目前設定下無法使用所選的我的氣泡顏色，已改為顯示預設顏色。{reason}",
   "settings.bubble.otherStandingRejected": "目前設定下無法使用所選的對方氣泡顏色，已改為顯示預設顏色。{reason}",
   "settings.bubble.swatchLabel": "{group}，{name}",
+  "settings.appearance.prominentActiveLabel": "醒目顯示已選項目",
+  "settings.appearance.prominentActiveHint": "用高對比色填滿已選的側邊欄列與導覽列項目，讓它更清楚。",
+  "settings.appearance.threadLayoutLabel": "討論串版面",
+  "settings.appearance.threadLayoutHint": "選擇討論串與工作面板在對話旁並排開啟或重疊開啟。選並排時，視窗較窄也會自動重疊開啟。",
+  "settings.appearance.threadLayoutSplit": "並排",
+  "settings.appearance.threadLayoutFocus": "重疊",
   "settings.invite.roleDetailMember": "可閱讀並在頻道中發言。",
   "settings.invite.roleDetailAdmin": "管理邀請與工作區設定。"
 }

@@ -4183,8 +4183,8 @@ async function assertDockExpandHonesty(page, where) {
 }
 
 /**
- * 위쪽이 답답한가 (goal B9 §0.3). owner 실캡처 1번의 지적은 "헤더 아래 콘텐츠가 상단에
- * 붙어 답답"이었고, 그 인상은 두 숫자로 갈린다: 헤더 줄 자체가 손가락 줄만큼 높은가,
+ * 위쪽이 답답한가 (goal B9 §0.3). 헤더 아래 콘텐츠가 상단에 밀착되지 않는지 확인하는
+ * 기준은 두 숫자로 갈린다: 헤더 줄 자체가 손가락 줄만큼 높은가,
  * 그리고 셸이 위쪽 안전 영역을 인정하는가.
  *
  * 안전 영역은 값이 아니라 **선언**을 잰다. 사파리 탭에서 `safe-area-inset-top`은 0이다
@@ -5178,9 +5178,8 @@ async function assertPausedNoticeFolded(page, where) {
  * 반응하면서 눌러도 아무 일이 없는 컨트롤이 스레드 루트에 앉아 있었다. 그 수정은
  * 버튼을 글로 내렸다.
  *
- * RN-U2 는 그 글마저 여기서는 할 말이 없다고 판정한다 — owner(iOS 실기기): "답글에서
- * 개수 업데이트는 굳이 왜 해? 목록에 나오면 몇 개의 reply가 있는지는 자연스러운데,
- * 답글에서 '답글 1개' 이런 식으로 보이는 건 자연스럽지 않은 거 같아." 롤업은 목록의
+ * RN-U2 는 그 글마저 스레드 패널에서는 불필요하다고 판정한다: 이미 스레드 안에
+ * 들어온 상태에서는 답글 개수 업데이트가 중복 정보이자 시각적 잡음이다. 롤업은 목록의
  * 장치이고, 이미 그 스레드 안에 있는 사람에게는 정보가 0이다.
  *
  * 그래서 패널 쪽 판정이 **뒤집힌다**: 있으면 안 된다. 태그를 보던 자리는 텍스트를
@@ -12515,38 +12514,24 @@ async function waitUntilTokenPaint(page, selector, cssVar) {
 }
 
 /**
- * D4 AI 연결 (#2814, 이전 UX-R2c #2216). Design-mode `?firstAgent=` only; not
- * part of the default `all` profile. Poses cover the list (pill states, kill
- * switch off, web), the subscription join's three states + cap, the grok
- * wizard's one-time value, skipped, and the legacy loading/offline/error rows.
+ * 첫 실행 「내 컴퓨터의 에이전트」 (#6616, 시안 12 L1 · ADR-0228 로2). Design-mode
+ * `?firstAgent=` only; not part of the default `all` profile. Poses cover the
+ * local tools list (`sub-ready` · `sub-probing`), empty install (`sub-install`),
+ * browser (`web`), server-blocked (`server-off` · `sub-unavailable`), forbidden
+ * (`non-admin`), and the official CLI login modal states (`login-*`).
  * Each pose shoots 1280 and 390 in the scheme given.
  */
 async function captureFirstAgentScenes(browser, scheme) {
   beginScene("first-agent");
   const shots = [];
   const readyByPose = {
-    cards: "ai-connect-list",
-    "sub-probing": "ai-connect-list",
-    "sub-ready": "ai-connect-list",
-    "sub-install": "ai-connect-list",
-    "sub-polling": "ai-connect-list",
-    "sub-recheck": "ai-connect-list",
-    "server-off": "first-agent-server-off",
-    web: "first-agent-desktop-only",
-    "sub-connect": "first-agent-connect-command",
-    "sub-waiting": "first-agent-detecting",
-    "sub-cap": "first-agent-cap-exceeded",
-    "sub-joined": "first-agent-mention",
-    "sub-paused": "ai-connect-list",
-    "sub-unavailable": "ai-connect-list",
-    "one-time": "hosted-pairing-card",
-    detecting: "first-agent-detecting",
-    "cap-exceeded": "first-agent-cap-exceeded",
-    done: "first-agent-mention",
-    skipped: "first-agent-skipped",
-    loading: "first-agent-loading",
-    offline: "first-agent-offline",
-    error: "first-agent-error",
+    "sub-ready": "local-agent-state-tools",
+    "sub-probing": "local-agent-state-tools",
+    "sub-install": "local-agent-state-empty",
+    web: "local-agent-state-browser",
+    "server-off": "local-agent-state-server-blocked",
+    "sub-unavailable": "local-agent-state-server-blocked",
+    "non-admin": "local-agent-state-forbidden",
     // 로그인 모달 세 상태 (#2816).
     "login-waiting": "harness-login-dialog",
     "login-connected": "harness-login-dialog",
@@ -12554,17 +12539,16 @@ async function captureFirstAgentScenes(browser, scheme) {
   };
   const tapTargetsByPose = {
     "sub-ready": [
-      ["first-agent-continue", "주 행동"],
-      ["first-agent-skip", "지금은 건너뛰기"],
-      ["ai-connect-login-open-codex", "Codex로 로그인"],
+      ["first-agent-continue", "계속"],
+      ["first-agent-skip", "건너뛰기"],
     ],
-    "sub-connect": [["first-agent-skip", "지금은 건너뛰기"]],
-    "sub-cap": [
-      ["first-agent-recheck", "다시 확인"],
-      ["first-agent-skip", "지금은 건너뛰기"],
+    "sub-install": [
+      ["first-agent-continue", "계속"],
+      ["first-agent-skip", "건너뛰기"],
     ],
-    "sub-joined": [["first-agent-mention-action", "계속"]],
-    skipped: [["first-agent-skipped-continue", "계속"]],
+    web: [["first-agent-continue", "계속"]],
+    "server-off": [["first-agent-continue", "계속"]],
+    "non-admin": [["first-agent-continue", "계속"]],
   };
 
   async function shoot(pose, viewport, suffix) {
@@ -12782,8 +12766,8 @@ async function captureAiReentryScenes(browser, scheme) {
     { name: "settings-web", hash: "/settings?section=ai&aiEntry=desktop-only", ready: "subscription-entry" },
     { name: "settings-server-off", hash: "/settings?section=ai&aiEntry=server-off", ready: "subscription-entry" },
     { name: "stage-sub-ready", hash: "/ai-connect?from=settings&firstAgent=sub-ready", ready: "ai-connect-reentry-back" },
-    { name: "stage-server-off", hash: "/ai-connect?from=agents&firstAgent=server-off", ready: "first-agent-server-off" },
-    { name: "stage-sub-connect", hash: "/ai-connect?from=agents&firstAgent=sub-connect", ready: "first-agent-connect-command" },
+    { name: "stage-server-off", hash: "/ai-connect?from=agents&firstAgent=server-off", ready: "local-agent-state-server-blocked" },
+    { name: "stage-sub-install", hash: "/ai-connect?from=agents&firstAgent=sub-install", ready: "local-agent-state-empty" },
   ];
   const tapTargets = {
     "stage-sub-ready": [

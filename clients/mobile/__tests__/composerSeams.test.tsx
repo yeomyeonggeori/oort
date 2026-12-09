@@ -168,7 +168,7 @@ describe('인용 초안 — 나가는 길이 없으면 들어오는 길도 없�
   });
 
   it('무를 방법이 없으면 초안을 그리지 않는다', () => {
-    // ADR-0148 미결 3 · owner "채팅창 닫는 UX가 미흡". 취소 없는 인용은 사람을
+    // ADR-0148 미결 3 — 취소 수단이 없는 인용 상태는 사용자를 가두므로,
     // 가둔다 — 그럴 바에는 걸리지 않은 것으로 보이는 편이 정직하다.
     composer({quote: QUOTE});
     expect(screen.queryByTestId('quote-draft')).toBeNull();

@@ -2,73 +2,58 @@
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { act, createElement, type ReactElement } from "react";
+import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { HashRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { waitFor as rtlWaitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, type RosterMember } from "@momo/core/lib/api";
+import type { RosterMember } from "@momo/core/lib/api";
 import { fetchRoster, listChannels } from "@momo/core/lib/api";
-import { firstMentionDraft } from "@momo/core/features/hostedAgents/firstMention";
-import { fetchProviderLink, fetchWorkspace } from "@momo/core/features/settings/api";
+import {
+  INSTALL_ONLY_TOOL_SPECS,
+  MY_TOOLS_RESCAN_KEYS,
+} from "@momo/core/features/ai/localTools";
+import type { PersonalAgentSummary } from "@momo/core/features/ai/harnessCard";
+import {
+  LOCAL_AGENT_COMMAND_ID,
+  LOCAL_AGENT_REENTRY_PATH,
+  visibleCommands,
+} from "@momo/core/features/commands/registry";
 import {
   createHostedConnection,
-  getHostedConnection,
   listHostedConnections,
 } from "@momo/core/features/hostedAgents/api";
-import type { LocalHarnessProbe } from "@momo/core/features/hostedAgents/detect";
-import {
-  AI_CONNECT_BOUNDARY_NOTE_KEY,
-  AI_CONNECT_DESKTOP_ONLY_NOTE_KEY,
-  AI_CONNECT_NON_ADMIN_LINE_KEY,
-  PERSONAL_UNAVAILABLE_KEY,
-  AI_CONNECT_QUESTION_KEY,
-  AI_CONNECT_SERVER_OFF_NOTE_KEY,
-  AI_CONNECT_SKIPPED_KEY,
-  LOGIN_POLL_WINDOW_MS,
-} from "@momo/core/features/onboarding/aiConnect";
+import { firstMentionDraft } from "@momo/core/features/hostedAgents/firstMention";
+import type { LocalToolProbe } from "@momo/core/features/hostedAgents/detect";
+import { HARNESS_INSTALL_URL } from "@momo/core/features/onboarding/aiConnect";
+import { LOCAL_AGENT_STAGE_KEYS } from "@momo/core/features/onboarding/localAgentStage";
+import { fetchProviderLink, fetchWorkspace } from "@momo/core/features/settings/api";
 import type { PlainMessageKey } from "@momo/core/i18n";
-import { LOGIN_ACTION_KEYS } from "@momo/core/features/onboarding/harnessLogin";
-import { clearAllDrafts, draftKey, readDraft } from "@/features/chat/draftStore";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
-import { detectLocalHarnesses, openTerminalApp } from "@/lib/tauri";
+import { clearAllDrafts, readDraft } from "@/features/chat/draftStore";
+import { PersonalAgentError } from "@/features/aiHub/tools/personalAgentPort";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { desktopPty, detectLocalTools, openExternalUrl } from "@/lib/tauri";
+import { koreanLocale } from "@/testing/koLocale";
+import { FirstAgentStage } from "./FirstAgentStage";
 import {
-  DETECT_CAP_MS,
-  FIRST_AGENT_CHANNEL_PENDING_KEY,
-  FIRST_AGENT_RECHECKING_KEY,
-  FIRST_AGENT_RETRY_LABEL_KEY,
-  FIRST_AGENT_CAPTURE_POSES,
-} from "./firstAgent";
-import {
-  applyFirstAgentFocus,
   clearAllFirstAgentMarkers,
+  firstAgentIsPending,
+  markFirstAgentPending,
   readFirstAgentMarker,
   takeFirstAgentResumeHash,
 } from "./firstAgentStore";
-import { FirstAgentStage } from "./FirstAgentStage";
-import { PersonalAgentError } from "@/features/aiHub/tools/personalAgentPort";
-import type { PersonalAgentSummary } from "@momo/core/features/ai/harnessCard";
+import { decideFirstRunForSession, settleKickoffHold } from "./firstRunGate";
 import { openAiConnectReentry } from "./aiConnectReentry";
-import { LocaleProvider } from "@/i18n/LocaleProvider";
-import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
-import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
-import { createMessageCopy } from "@momo/core/testkit";
 
-// 로그인 모달의 문장은 사전(`onboarding.json`)에 있다(#6064). 화면은 한국어 언어 객체 아래에서 그리고, 시험은 같은 한국어
-// 생성물로 키를 풀어 예전 한국어를 그대로 단정한다.
-const FIRST_AGENT_CHANNEL_PENDING = koreanFormatMessage(FIRST_AGENT_CHANNEL_PENDING_KEY);
-const FIRST_AGENT_RECHECKING = koreanFormatMessage(FIRST_AGENT_RECHECKING_KEY);
-const FIRST_AGENT_RETRY_LABEL = koreanFormatMessage(FIRST_AGENT_RETRY_LABEL_KEY);
-
-const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
 const koLocale = await koreanLocale();
-// 문장은 사전에 있다(#6064): 한국어 언어 객체로 풀어 예전 한국어를 그대로 단정한다.
 const koText = (key: PlainMessageKey): string => koLocale.service.formatMessage(key);
 
-
+const envSlot = vi.hoisted(() => ({ desktop: true }));
+const offlineSlot = vi.hoisted(() => ({ current: false }));
 const poseSlot = vi.hoisted(() => ({ current: null as string | null }));
-const envSlot = vi.hoisted(() => ({ tauri: false, flag: false }));
+const requestLog = vi.hoisted(() => [] as string[]);
 
 vi.mock("./firstAgent", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./firstAgent")>();
@@ -79,30 +64,15 @@ vi.mock("./firstAgent", async (importOriginal) => {
   };
 });
 
-vi.mock("@/lib/env", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/env")>();
-  return {
-    ...actual,
-    get IS_TAURI() {
-      return envSlot.tauri;
-    },
-    get SUBSCRIPTION_AGENTS_BUILD_FLAG() {
-      return envSlot.flag;
-    },
-  };
-});
-
 vi.mock("@/lib/tauri", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/tauri")>();
   return {
     ...actual,
-    isDesktop: () => envSlot.tauri,
+    isDesktop: () => envSlot.desktop,
+    detectLocalTools: vi.fn(),
     detectLocalHarnesses: vi.fn(),
-    detectHostedAgents: vi.fn(async () => []),
-    openTerminalApp: vi.fn(async () => true),
     openExternalUrl: vi.fn(async () => true),
-    // 이 시험의 앱에는 PTY가 없다: 로그인 모달은 Phase 1 폴백으로 물러난다.
-    // 모달·PTY 흐름 자체는 harnessLogin/*.test.ts가 가짜 CLI로 잰다.
+    openTerminalApp: vi.fn(async () => true),
     desktopPty: {
       spawn: vi.fn(async () => {
         throw new Error("local terminal unavailable");
@@ -116,9 +86,15 @@ vi.mock("@/lib/tauri", async (importOriginal) => {
 });
 
 vi.mock("@momo/core/features/hostedAgents/api", () => ({
-  listHostedConnections: vi.fn(),
+  listHostedConnections: vi.fn(async () => {
+    requestLog.push("GET /hosted-agent-connections");
+    return { connections: [] };
+  }),
   getHostedConnection: vi.fn(),
-  createHostedConnection: vi.fn(),
+  createHostedConnection: vi.fn(async () => {
+    requestLog.push("POST /hosted-agent-connections");
+    throw new Error("unexpected hosted connection create");
+  }),
   regenerateHostedPairing: vi.fn(),
   confirmHostedConnection: vi.fn(),
   disconnectHostedConnection: vi.fn(),
@@ -128,75 +104,28 @@ vi.mock("@momo/core/features/hostedAgents/api", () => ({
   unregisterHostedDoorbell: vi.fn(),
 }));
 
-const personalPort = vi.hoisted(() => ({
-  list: vi.fn(),
-  enable: vi.fn(),
-  disable: vi.fn(),
-}));
-
-vi.mock("@/features/aiHub/tools/personalAgentPort", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/features/aiHub/tools/personalAgentPort")>();
-  return { ...actual, createPersonalAgentPort: () => personalPort };
+vi.mock("@momo/core/features/settings/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@momo/core/features/settings/api")>();
+  return {
+    ...actual,
+    fetchProviderLink: vi.fn(async () => {
+      requestLog.push("GET /provider/link");
+      return {
+        schema: "momo.provider_link.v0",
+        configured: false,
+        source: "none",
+        mode: "external-hermes",
+        baseUrl: "",
+        endpointLabel: "",
+        bearerConfigured: false,
+        availability: "unknown",
+        keyConfigured: false,
+        diagnostics: [],
+      };
+    }),
+    fetchWorkspace: vi.fn(),
+  };
 });
-
-const offlineSlot = vi.hoisted(() => ({ current: false }));
-
-vi.mock("@/features/common/useOffline", () => ({
-  useOffline: () => offlineSlot.current,
-}));
-
-const WS = "00000000-0000-7000-8000-000000000001";
-const MEMBER_ID = "00000000-0000-7000-8000-000000000101";
-const AGENT_ID = "019f9a01-0000-7000-8000-000000000404";
-const CONNECTION_ID = "019f9a01-0000-7000-8000-0000000005c1";
-const GENERAL_ID = "00000000-0000-7000-8000-000000000201";
-const PRODUCT_SECRET = "momo_pair_v1.issued-from-create-response";
-
-const human: RosterMember = {
-  id: MEMBER_ID,
-  workspaceId: WS,
-  kind: "human",
-  status: "active",
-  displayName: "한지후",
-  handle: "jihu",
-  role: "owner",
-  channelCount: 1,
-  channelIds: [GENERAL_ID],
-  capabilities: [],
-  createdAtMs: 0,
-  updatedAtMs: 0,
-};
-
-const agent: RosterMember = {
-  id: AGENT_ID,
-  workspaceId: WS,
-  kind: "agent",
-  status: "active",
-  displayName: "김인턴",
-  handle: "intern",
-  role: "member",
-  channelCount: 1,
-  channelIds: [GENERAL_ID],
-  capabilities: [],
-  createdAtMs: 0,
-  updatedAtMs: 0,
-};
-
-const unconfiguredLink = {
-  schema: "momo.provider_link.v0",
-  configured: false,
-  source: "none",
-  mode: "external-hermes",
-  baseUrl: "",
-  endpointLabel: "",
-  bearerConfigured: false,
-  availability: "unknown",
-  keyConfigured: false,
-  diagnostics: [] as string[],
-};
-
-const CLAUDE_READY: LocalHarnessProbe = { id: "claude", installed: true, auth: "logged_in" };
-const CODEX_LOGIN: LocalHarnessProbe = { id: "codex", installed: true, auth: "needs_login" };
 
 vi.mock("@momo/core/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@momo/core/lib/api")>();
@@ -207,76 +136,51 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => {
   };
 });
 
-vi.mock("@momo/core/features/settings/api", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("@momo/core/features/settings/api")>();
+const personalPort = vi.hoisted(() => ({
+  list: vi.fn(),
+  enable: vi.fn(),
+  disable: vi.fn(),
+}));
+
+vi.mock("@/features/aiHub/tools/personalAgentPort", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/features/aiHub/tools/personalAgentPort")>();
   return {
     ...actual,
-    fetchProviderLink: vi.fn(),
-    fetchWorkspace: vi.fn(),
+    createPersonalAgentPort: () => personalPort,
   };
 });
 
-vi.mock("@/features/hostedAgents/HostedAgentWizard", async () => {
-  const { createElement } = await import("react");
-  const { OneTimeSecretCard } = await import("../hostedAgents/OneTimeSecretCard");
-  const {
-    PAIRING_REVEAL_HEADLINE,
-    PAIRING_REVEAL_SCOPE_NOTE,
-    PAIRING_REVEAL_WARNING,
-  } = await import("@momo/core/features/hostedAgents/presets");
-  const secret = "momo_pair_v1.issued-from-create-response";
-  return {
-    HostedAgentWizard: (props: {
-      open: boolean;
-      entry?: string;
-      launch: { presetId: string } | null;
-      onPairingSaved?: (id: string) => void;
-    }) =>
-      props.open
-        ? createElement(
-            "div",
-            {
-              "data-testid": "hosted-pairing-saved",
-              "data-entry": props.entry,
-              "data-preset": props.launch?.presetId,
-            },
-            createElement(OneTimeSecretCard, {
-              headline: PAIRING_REVEAL_HEADLINE,
-              warning: PAIRING_REVEAL_WARNING,
-              notes: [PAIRING_REVEAL_SCOPE_NOTE],
-              secretLabel: "연결 값",
-              secret,
-              copyLabel: "연결 값 복사",
-              onDone: () => props.onPairingSaved?.(CONNECTION_ID),
-              testId: "hosted-pairing-card",
-            })
-          )
-        : null,
-  };
-});
+vi.mock("@/features/common/useOffline", () => ({
+  useOffline: () => offlineSlot.current,
+}));
 
-function wireConnection(overrides: Record<string, unknown> = {}) {
+const WS = "00000000-0000-7000-8000-000000000001";
+const MEMBER_ID = "00000000-0000-7000-8000-000000000101";
+const GENERAL_ID = "00000000-0000-7000-8000-000000000201";
+
+function makeMember(role: RosterMember["role"]): RosterMember {
   return {
-    id: CONNECTION_ID,
-    agentMemberId: AGENT_ID,
-    status: "pairing_pending",
-    authMode: "static_bearer",
-    audience: "/v1/mcp/agent-port",
-    approvedChannelIds: [],
-    approvedScopes: [],
-    createdAtMs: 1_700_000_000_000,
-    updatedAtMs: 1_700_000_000_000,
-    ...overrides,
+    id: MEMBER_ID,
+    workspaceId: WS,
+    kind: "human",
+    status: "active",
+    displayName: role === "owner" ? "운영자 계정" : "초대 멤버",
+    handle: role === "owner" ? "operator" : "member1",
+    role,
+    channelCount: 1,
+    channelIds: [GENERAL_ID],
+    capabilities: [],
+    createdAtMs: 0,
+    updatedAtMs: 0,
   };
 }
 
-function workspaceIdentity(subscriptionAgentsEnabled: boolean) {
+function makeWorkspace(subscriptionAgentsEnabled: boolean) {
   return {
     id: WS,
     slug: "team",
-    name: "우리 팀",
-    updatedAtMs: 1,
+    name: "팀 공간",
+    updatedAtMs: 0,
     roleLabels: {},
     welcomeAgentMemberId: null,
     welcomePrompt: "",
@@ -284,17 +188,39 @@ function workspaceIdentity(subscriptionAgentsEnabled: boolean) {
   };
 }
 
-function sessionValue(): SessionContextValue {
+const PROBES_MIXED: LocalToolProbe[] = [
+  { id: "claude", installed: true, auth: "needs_login" },
+  { id: "codex", installed: true, auth: "logged_in" },
+  { id: "grok", installed: false, auth: "unknown" },
+  { id: "gemini", installed: true, auth: "unknown" },
+];
+
+const PROBES_EMPTY: LocalToolProbe[] = [
+  { id: "claude", installed: false, auth: "unknown" },
+  { id: "codex", installed: false, auth: "unknown" },
+  { id: "grok", installed: false, auth: "unknown" },
+  { id: "gemini", installed: false, auth: "unknown" },
+];
+
+const reactActEnvironment = globalThis as typeof globalThis & {
+  IS_REACT_ACT_ENVIRONMENT?: boolean;
+};
+
+let mountedRoot: Root | null = null;
+let mountedHost: HTMLElement | null = null;
+
+function sessionValue(role: RosterMember["role"]): SessionContextValue {
+  const member = makeMember(role);
   return {
     session: {
       accessToken: "access",
       refreshToken: "refresh",
       member: {
-        id: MEMBER_ID,
-        workspaceId: WS,
-        kind: "human",
-        displayName: "한지후",
-        handle: "jihu",
+        id: member.id,
+        workspaceId: member.workspaceId,
+        kind: member.kind,
+        displayName: member.displayName,
+        handle: member.handle,
       },
       realtimeWebSocketUrl: "wss://example.test/connection/websocket",
     },
@@ -306,1063 +232,758 @@ function sessionValue(): SessionContextValue {
   };
 }
 
-function countNeedle(haystack: string, needle: string): number {
-  if (needle === "") return 0;
-  return haystack.split(needle).length - 1;
-}
-
-const reactActEnvironment = globalThis as typeof globalThis & {
-  IS_REACT_ACT_ENVIRONMENT?: boolean;
-};
-
-let mountedRoot: Root | null = null;
-let mountedHost: HTMLElement | null = null;
-let queryClient: QueryClient | null = null;
-let continued = 0;
-let clipboard: string[] = [];
-
-function source(): string {
-  return readFileSync(
-    resolve(process.cwd(), "src/features/welcome/FirstAgentStage.tsx"),
-    "utf8"
-  );
-}
-
-async function flush(): Promise<void> {
-  await act(async () => {
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
-  });
-}
-
-async function waitFor(check: () => boolean, label: string): Promise<void> {
-  const assertHeld = () => {
-    if (!check()) throw new Error(`waitFor ${label}`);
-  };
-  // RTL 의 fake-timer 분기는 `jest` 를 본다. vitest 는 `vi` 만 있다.
-  const previousJest = (globalThis as { jest?: unknown }).jest;
-  const patchedJest = vi.isFakeTimers();
-  if (patchedJest) {
-    (globalThis as { jest?: unknown }).jest = vi;
-  }
-  try {
-    await rtlWaitFor(assertHeld, { timeout: 5000 });
-  } finally {
-    if (patchedJest) {
-      if (previousJest === undefined) {
-        delete (globalThis as { jest?: unknown }).jest;
-      } else {
-        (globalThis as { jest?: unknown }).jest = previousJest;
-      }
-    }
-  }
-}
-
-function q<T extends Element = HTMLElement>(host: ParentNode, testId: string): T | null {
-  return host.querySelector<T>(`[data-testid="${testId}"]`);
-}
-
-function click(el: Element | null): void {
-  if (!el) throw new Error("missing element");
-  act(() => {
-    (el as HTMLElement).click();
-  });
-}
-
-/** 줄을 고르고 주 행동을 누른다(시안: 라디오 선택 → 「…를 내 에이전트로」). */
-function pick(host: HTMLElement, id: string): void {
-  const radio = host.querySelector<HTMLInputElement>(`#ai-connect-${id}`);
-  if (!radio) throw new Error(`missing row ${id}`);
-  click(radio);
-  click(q(host, "first-agent-continue"));
-}
-
-function rowIds(host: HTMLElement): string[] {
-  return [...host.querySelectorAll('[data-testid="ai-connect-row"]')].map(
-    (node) => node.getAttribute("data-row-id") ?? ""
-  );
-}
-
-function mountStage(
-  props: { mode?: "onboarding" | "reentry"; reentryFrom?: "agents" | "settings" } = {}
-): HTMLElement {
-  queryClient = new QueryClient({
+function mountStage(options: {
+  role?: RosterMember["role"];
+  mode?: "onboarding" | "reentry";
+  reentryFrom?: "agents" | "settings";
+  onContinue?: () => void;
+} = {}): { host: HTMLElement; onContinue: ReturnType<typeof vi.fn>; unmount: () => void } {
+  const role = options.role ?? "owner";
+  const onContinue = vi.fn(options.onContinue ?? (() => undefined));
+  const queryClient = new QueryClient({
     defaultOptions: {
-      queries: { retry: false, staleTime: 30_000, refetchOnWindowFocus: false },
+      queries: { retry: false, staleTime: 0, refetchOnWindowFocus: false },
     },
   });
   const host = document.createElement("div");
   document.body.append(host);
   mountedHost = host;
   mountedRoot = createRoot(host);
-  const tree: ReactElement = createElement(
-    QueryClientProvider,
-    { client: queryClient },
-    createElement(
-      SessionProvider,
-      { value: sessionValue() },
-      createElement(HashRouter, null, createElement(FirstAgentStage, {
-        ...props,
-        onContinue: () => {
-          continued += 1;
-        },
-      }))
-    )
+  const tree: ReactElement = (
+    <LocaleProvider locale={koLocale}>
+      <QueryClientProvider client={queryClient}>
+        <SessionProvider value={sessionValue(role)}>
+          <HashRouter>
+            <FirstAgentStage
+              onContinue={onContinue}
+              mode={options.mode ?? "onboarding"}
+              reentryFrom={options.reentryFrom ?? "agents"}
+            />
+          </HashRouter>
+        </SessionProvider>
+      </QueryClientProvider>
+    </LocaleProvider>
   );
   act(() => {
-    mountedRoot?.render(createElement(LocaleProvider, { locale: koLocale, children: tree }));
+    mountedRoot?.render(tree);
   });
-  return host;
+  return {
+    host,
+    onContinue,
+    unmount: () => {
+      act(() => mountedRoot?.unmount());
+      mountedRoot = null;
+      host.remove();
+      mountedHost = null;
+    },
+  };
 }
 
-/** 데스크탑 + 빌드 플래그 + 서버 켬: 구독 줄이 서는 조건. */
-function subscriptionOn(probes: LocalHarnessProbe[] = [CLAUDE_READY, CODEX_LOGIN]): void {
-  envSlot.tauri = true;
-  envSlot.flag = true;
-  vi.mocked(fetchWorkspace).mockResolvedValue(workspaceIdentity(true));
-  vi.mocked(detectLocalHarnesses).mockResolvedValue(probes);
+function setNativeInputValue(input: HTMLInputElement, value: string): void {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+  setter?.call(input, value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+async function waitFor(check: () => boolean, label: string): Promise<void> {
+  await rtlWaitFor(
+    () => {
+      if (!check()) throw new Error(`waitFor ${label}`);
+    },
+    { timeout: 5000 }
+  );
+}
+
+function assertExclusiveStateMarker(
+  expected: "browser" | "server-blocked" | "forbidden" | "empty"
+): void {
+  const all = ["browser", "server-blocked", "forbidden", "empty"] as const;
+  for (const state of all) {
+    const count = document.querySelectorAll(`[data-testid="local-agent-state-${state}"]`).length;
+    expect(count, `expected=${expected} state=${state}`).toBe(state === expected ? 1 : 0);
+  }
 }
 
 beforeAll(() => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   HTMLElement.prototype.scrollIntoView = vi.fn();
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      observe() {
-        return undefined;
-      }
-      unobserve() {
-        return undefined;
-      }
-      disconnect() {
-        return undefined;
-      }
-    }
-  );
 });
 
 beforeEach(() => {
+  envSlot.desktop = true;
+  offlineSlot.current = false;
+  poseSlot.current = null;
+  requestLog.length = 0;
+  window.history.replaceState(null, "", "/");
+  clearAllFirstAgentMarkers();
+  clearAllDrafts();
+  settleKickoffHold();
+
+  vi.mocked(detectLocalTools).mockReset();
+  vi.mocked(detectLocalTools).mockResolvedValue(PROBES_MIXED);
+  vi.mocked(openExternalUrl).mockClear();
+  vi.mocked(listHostedConnections).mockClear();
+  vi.mocked(createHostedConnection).mockClear();
+  vi.mocked(fetchProviderLink).mockClear();
+  vi.mocked(desktopPty.spawn).mockClear();
+
+  vi.mocked(fetchWorkspace).mockReset();
+  vi.mocked(fetchWorkspace).mockImplementation(async () => {
+    requestLog.push(`GET /v1/workspaces/${WS}`);
+    return makeWorkspace(true);
+  });
+
+  vi.mocked(fetchRoster).mockReset();
+  vi.mocked(fetchRoster).mockImplementation(async () => {
+    requestLog.push(`GET /v1/workspaces/${WS}/members`);
+    return [makeMember("owner")];
+  });
+
+  vi.mocked(listChannels).mockReset();
+  vi.mocked(listChannels).mockImplementation(async () => {
+    requestLog.push(`GET /v1/workspaces/${WS}/channels`);
+    return [
+      { id: GENERAL_ID, workspaceId: WS, name: "general", kind: "public", muted: false },
+    ];
+  });
+
   personalPort.list.mockReset();
+  personalPort.list.mockImplementation(async () => {
+    requestLog.push(`GET /v1/workspaces/${WS}/personal-agents`);
+    return { state: "ok", agents: [] };
+  });
   personalPort.enable.mockReset();
   personalPort.disable.mockReset();
-  poseSlot.current = null;
-  offlineSlot.current = false;
-  envSlot.tauri = false;
-  envSlot.flag = false;
-  continued = 0;
-  clipboard = [];
-  Object.defineProperty(navigator, "clipboard", {
-    configurable: true,
-    value: {
-      writeText: vi.fn(async (text: string) => {
-        clipboard.push(text);
-      }),
-    },
-  });
-  window.history.replaceState(null, "", "/");
-  vi.mocked(fetchRoster).mockReset();
-  vi.mocked(listChannels).mockReset();
-  vi.mocked(fetchProviderLink).mockReset();
-  vi.mocked(fetchWorkspace).mockReset();
-  vi.mocked(fetchWorkspace).mockResolvedValue(workspaceIdentity(false));
-  vi.mocked(detectLocalHarnesses).mockReset();
-  vi.mocked(detectLocalHarnesses).mockResolvedValue([
-    { id: "claude", installed: false, auth: "unknown" },
-    { id: "codex", installed: false, auth: "unknown" },
-  ]);
-  vi.mocked(openTerminalApp).mockClear();
-  let rosterCalls = 0;
-  vi.mocked(fetchRoster).mockImplementation(async () => {
-    rosterCalls += 1;
-    return rosterCalls === 1 ? [human] : [human, agent];
-  });
-  vi.mocked(listChannels).mockResolvedValue([
-    {
-      id: GENERAL_ID,
-      workspaceId: WS,
-      name: "general",
-      kind: "public",
-      muted: false,
-    },
-  ]);
-  vi.mocked(fetchProviderLink).mockResolvedValue(unconfiguredLink);
-  clearAllFirstAgentMarkers();
-  vi.mocked(listHostedConnections).mockReset();
-  vi.mocked(getHostedConnection).mockReset();
-  vi.mocked(createHostedConnection).mockReset();
-  vi.mocked(listHostedConnections).mockResolvedValue({ connections: [] });
-  vi.mocked(getHostedConnection).mockResolvedValue({
-    connection: wireConnection(),
-    cleanupArtifacts: [],
-  });
-  vi.mocked(createHostedConnection).mockResolvedValue({
-    connection: wireConnection({
-      invocationScope: "owner_only",
-      subscriptionHarness: "claude_code",
-    }),
-    pairingCredential: PRODUCT_SECRET,
-    pairingExpiresAtMs: Date.now() + 600_000,
-  });
 });
 
 afterEach(() => {
-  vi.useRealTimers();
   if (mountedRoot) {
     act(() => mountedRoot?.unmount());
     mountedRoot = null;
   }
   mountedHost?.remove();
   mountedHost = null;
-  queryClient?.clear();
-  queryClient = null;
-  clearAllDrafts();
 });
 
-// ---- 목록 --------------------------------------------------------------------
+describe("첫 실행 「내 컴퓨터의 에이전트」 (시안 12 L1 · #6616)", () => {
+  for (const role of ["owner", "member"] as const) {
+    it(`${role} 역할 · 길 ①: 설치 안내 → 공식 로그인 → 별칭 → 계속을 끝까지 마친다`, async () => {
+      const roster: RosterMember[] = [makeMember(role)];
+      const savedAgents: PersonalAgentSummary[] = [];
+      let currentProbes: LocalToolProbe[] = [
+        { id: "claude", installed: false, auth: "unknown" },
+        { id: "codex", installed: true, auth: "needs_login" },
+        { id: "grok", installed: false, auth: "unknown" },
+        { id: "gemini", installed: false, auth: "unknown" },
+      ];
+      vi.mocked(fetchRoster).mockImplementation(async () => {
+        requestLog.push(`GET /v1/workspaces/${WS}/members`);
+        return [...roster];
+      });
+      vi.mocked(detectLocalTools).mockImplementation(async () => currentProbes);
+      personalPort.list.mockImplementation(async () => {
+        requestLog.push(`GET /v1/workspaces/${WS}/personal-agents`);
+        return { state: "ok", agents: [...savedAgents] };
+      });
+      personalPort.enable.mockImplementation(async (harness, alias) => {
+        requestLog.push(`POST /v1/workspaces/${WS}/personal-agents`);
+        const created: PersonalAgentSummary = {
+          id: "019f9a01-0000-7000-8000-000000000777",
+          handle: alias,
+          displayName: alias,
+          harness,
+          enabled: true,
+          label: "개인",
+        };
+        savedAgents.push(created);
+        roster.push({
+          id: created.id,
+          workspaceId: WS,
+          kind: "agent",
+          status: "active",
+          displayName: created.displayName,
+          handle: created.handle,
+          role: "member",
+          channelCount: 0,
+          channelIds: [],
+          capabilities: [],
+          createdAtMs: 0,
+          updatedAtMs: 0,
+        });
+        return created;
+      });
 
-describe("구독 줄 노출 (ADR-0193 D6, #2814)", () => {
-  it("빌드 플래그가 꺼진 빌드는 구독 줄도, 그 이유도 그리지 않는다", async () => {
-    envSlot.tauri = true;
-    vi.mocked(fetchWorkspace).mockResolvedValue(workspaceIdentity(true));
-    const host = mountStage();
-    await waitFor(() => rowIds(host).length > 0, "rows");
-    expect(rowIds(host)).toEqual(["api-key", "grok"]);
-    expect(q(host, "first-agent-server-off")).toBeNull();
-    expect(q(host, "first-agent-desktop-only")).toBeNull();
-    expect(vi.mocked(detectLocalHarnesses)).not.toHaveBeenCalled();
-    expect(q(host, "first-agent-heading")?.textContent).toBe(koText(AI_CONNECT_QUESTION_KEY));
-  });
+      const { onContinue } = mountStage({ role });
 
-  it("데스크탑 + 플래그 + 서버 켬이면 에이전트 줄 아래에 내 도구 두 줄이 선다", async () => {
-    subscriptionOn();
-    const host = mountStage();
-    await waitFor(() => rowIds(host).length === 4, "four rows");
-    expect(rowIds(host)).toEqual(["api-key", "grok", "claude", "codex"]);
-    // ADR-0198: 에이전트가 먼저, 구독 CLI는 「내 도구」 묶음 (#3697).
-    expect(q(host, "ai-connect-group-agents")?.textContent).toBe("에이전트");
-    expect(q(host, "ai-connect-group-tools")?.textContent).toBe("내 도구");
-    expect(host.querySelector("#ai-connect-claude-detail")?.closest("[data-testid=ai-connect-row]")?.textContent).toContain("Claude Code · 내 도구");
-    expect(host.textContent).toContain(koText(AI_CONNECT_BOUNDARY_NOTE_KEY));
-  });
+      await waitFor(
+        () =>
+          document.querySelector('[data-testid="local-agent-action-claude"]')?.getAttribute("data-action") ===
+          "install",
+        "initial probes rendered"
+      );
 
-  it("서버 킬 스위치가 꺼지면 구독 줄을 숨기고 API 키 줄이 맨 위, 이유 한 줄", async () => {
-    subscriptionOn();
-    vi.mocked(fetchWorkspace).mockResolvedValue(workspaceIdentity(false));
-    const host = mountStage();
-    await waitFor(() => q(host, "first-agent-server-off") !== null, "server-off");
-    expect(rowIds(host)).toEqual(["api-key", "grok"]);
-    expect(q(host, "first-agent-server-off")?.textContent).toBe(koText(AI_CONNECT_SERVER_OFF_NOTE_KEY));
-    expect(host.querySelector("#ai-connect-claude")).toBeNull();
-  });
+      // ① 미설치 도구(Claude Code): 설치 안내 열기.
+      act(() => {
+        document.querySelector<HTMLButtonElement>('[data-testid="local-agent-action-claude"]')?.click();
+      });
+      expect(openExternalUrl).toHaveBeenCalledWith(HARNESS_INSTALL_URL.claude);
 
-  it("그 값을 모르는 서버(#2815 이전)도 꺼짐으로 읽는다", async () => {
-    subscriptionOn();
-    const { subscriptionAgentsEnabled: _omit, ...legacy } = workspaceIdentity(true);
-    vi.mocked(fetchWorkspace).mockResolvedValue(legacy as never);
-    const host = mountStage();
-    await waitFor(() => rowIds(host).length > 0, "rows");
-    await flush();
-    expect(rowIds(host)).toEqual(["api-key", "grok"]);
-  });
+      // ② 로그인 필요 도구(Codex): 공식 로그인 창 열기.
+      expect(document.querySelector('[data-testid="local-agent-chip-codex"]')?.textContent).toBe(
+        koText("onboarding.localAgent.statusNeedsLogin")
+      );
+      act(() => {
+        document.querySelector<HTMLButtonElement>('[data-testid="local-agent-action-codex"]')?.click();
+      });
+      await waitFor(
+        () => document.querySelector('[data-testid="harness-login-dialog"]') !== null,
+        "official login dialog open"
+      );
+      await waitFor(
+        () =>
+          document.querySelector('[data-testid="harness-login-close"]') !== null ||
+          document.querySelector('[data-testid="harness-login-cancel"]') !== null,
+        "login dialog action ready"
+      );
 
-  it("웹에서는 구독 줄 대신 데스크탑 안내 한 줄", async () => {
-    envSlot.flag = true;
-    vi.mocked(fetchWorkspace).mockResolvedValue(workspaceIdentity(true));
-    const host = mountStage();
-    await waitFor(() => q(host, "first-agent-desktop-only") !== null, "desktop-only");
-    expect(q(host, "first-agent-desktop-only")?.textContent).toBe(koText(AI_CONNECT_DESKTOP_ONLY_NOTE_KEY));
-    expect(rowIds(host)).toEqual(["api-key", "grok"]);
-    expect(vi.mocked(detectLocalHarnesses)).not.toHaveBeenCalled();
-  });
-});
+      // 로그인 완료 후 상태 갱신(다시 찾기).
+      currentProbes = [
+        { id: "claude", installed: false, auth: "unknown" },
+        { id: "codex", installed: true, auth: "logged_in" },
+        { id: "grok", installed: false, auth: "unknown" },
+        { id: "gemini", installed: false, auth: "unknown" },
+      ];
+      act(() => {
+        (
+          document.querySelector<HTMLButtonElement>('[data-testid="harness-login-close"]') ??
+          document.querySelector<HTMLButtonElement>('[data-testid="harness-login-cancel"]')
+        )?.click();
+      });
+      await waitFor(
+        () => document.querySelector('[data-testid="harness-login-dialog"]') === null,
+        "login dialog closed"
+      );
+      act(() => {
+        document.querySelector<HTMLButtonElement>('[data-testid="local-agent-rescan"]')?.click();
+      });
+      await waitFor(
+        () =>
+          document.querySelector('[data-testid="local-agent-action-codex"]')?.getAttribute("data-action") ===
+          "connect",
+        "codex logged in"
+      );
+      expect(document.querySelector('[data-testid="local-agent-chip-codex"]')?.textContent).toBe(
+        koText("onboarding.localAgent.statusLoggedIn")
+      );
 
-describe("알약과 선택", () => {
-  it("준비됨 줄은 미리 골라지고, 로그인 필요 줄은 고를 수 없다", async () => {
-    subscriptionOn();
-    const host = mountStage();
-    // #2973: 미리 고르기는 알약이 「준비됨」으로 그려진 **뒤** 효과(setSelected)가
-    // 한 번 더 그려서 생긴다. RTL waitFor는 act 밖에서 돌고 조건이 맞으면
-    // setTimeout(0) 한 번만 흘리므로, 알약만 기다리면 부하 때 그 효과가 아직
-    // 커밋되지 않은 트리를 단정한다(CI 「expected false to be true」, 원래 :555 checked).
-    // 그래서 이 시험이 재는 끝 상태 — 줄이 골라짐 — 까지 기다린다.
-    await waitFor(
-      () =>
-        q(host, "ai-connect-pill-claude")?.getAttribute("data-pill") === "ready" &&
-        host.querySelector<HTMLInputElement>("#ai-connect-claude")?.checked === true,
-      "claude ready and preselected"
-    );
-    expect(q(host, "ai-connect-pill-claude")?.textContent).toBe("준비됨");
-    expect(q(host, "ai-connect-pill-codex")?.textContent).toBe("로그인 필요");
-    expect(host.querySelector<HTMLInputElement>("#ai-connect-claude")?.checked).toBe(true);
-    expect(host.querySelector<HTMLInputElement>("#ai-connect-codex")?.disabled).toBe(true);
-    expect(q(host, "first-agent-continue")?.textContent).toBe("Claude Code를 개인 에이전트로");
-    expect(q(host, "first-agent-heading")?.textContent).toBe("이 맥에서 Claude Code를 찾았어요.");
-    expect(q(host, "kometto-guide")?.getAttribute("data-expression")).toBe("happy");
-  });
+      // ③ 찾기 · 로그인만으로는 멤버 수 변화 0 · 등록 호출 0.
+      expect(personalPort.enable).toHaveBeenCalledTimes(0);
+      expect(roster).toHaveLength(1);
 
-  it("설치 안 된 CLI는 설치 필요 알약이고 줄은 잠긴다", async () => {
-    subscriptionOn([
-      { id: "claude", installed: false, auth: "unknown" },
-      { id: "codex", installed: false, auth: "unknown" },
-    ]);
-    const host = mountStage();
-    await waitFor(
-      () => q(host, "ai-connect-pill-claude")?.getAttribute("data-pill") === "install",
-      "install"
-    );
-    expect(q(host, "ai-connect-pill-claude")?.textContent).toBe("설치 필요");
-    expect(host.querySelector<HTMLInputElement>("#ai-connect-claude")?.disabled).toBe(true);
-    expect(q(host, "first-agent-heading")?.textContent).toBe(koText(AI_CONNECT_QUESTION_KEY));
-  });
+      // ④ 연결 → 별칭 등록 창 → 별칭 입력 후 확인 → 멤버 수 +1.
+      act(() => {
+        document.querySelector<HTMLButtonElement>('[data-testid="local-agent-action-codex"]')?.click();
+      });
+      await waitFor(
+        () => document.querySelector('[data-testid="local-agent-alias-dialog"]') !== null,
+        "alias dialog open"
+      );
+      const aliasInput = document.querySelector<HTMLInputElement>('[data-testid="local-agent-alias-input"]');
+      if (!aliasInput) throw new Error("missing alias input");
+      const chosenAlias = role === "owner" ? "op-codex" : "mem-codex";
+      act(() => {
+        setNativeInputValue(aliasInput, chosenAlias);
+      });
+      act(() => {
+        document.querySelector<HTMLButtonElement>('[data-testid="local-agent-alias-confirm"]')?.click();
+      });
 
-  it("감지가 끝나기 전에는 확인 중… 이고 코메토는 생각하며, 로그인 명령 줄은 없다", async () => {
-    subscriptionOn();
-    vi.mocked(detectLocalHarnesses).mockImplementation(() => new Promise(() => undefined));
-    const host = mountStage();
-    await waitFor(() => q(host, "ai-connect-pill-claude") !== null, "pill");
-    expect(q(host, "ai-connect-pill-claude")?.textContent).toBe("확인 중…");
-    expect(q(host, "kometto-guide")?.getAttribute("data-expression")).toBe("thinking");
-    expect(q(host, "ai-connect-login-claude")).toBeNull();
-    expect(q(host, "ai-connect-login-codex")).toBeNull();
-  });
+      await waitFor(
+        () => document.querySelector('[data-testid="local-agent-alias-dialog"]') === null,
+        "alias dialog closed after enable"
+      );
+      expect(personalPort.enable).toHaveBeenCalledTimes(1);
+      expect(personalPort.enable).toHaveBeenCalledWith("codex", chosenAlias);
+      expect(roster).toHaveLength(2);
+      expect(document.querySelector('[data-testid="local-agent-chip-codex"]')?.textContent).toContain(
+        `@${chosenAlias}`
+      );
 
-  it("다시 확인 알약은 오렌지(신호색)가 아니다 (D11)", async () => {
-    subscriptionOn([CLAUDE_READY, { id: "codex", installed: true, auth: "unknown" }]);
-    const host = mountStage();
-    await waitFor(
-      () => q(host, "ai-connect-pill-codex")?.getAttribute("data-pill") === "recheck",
-      "recheck"
-    );
-    expect(q(host, "ai-connect-pill-codex")?.getAttribute("data-tone")).not.toBe("sig");
-  });
-});
-
-describe("로그인 버튼은 공식 CLI 이름이다 (ADR-0193 D2 개정)", () => {
-  it("로그인 필요 줄의 행동은 「Codex로 로그인」 하나이고, 기본 흐름에 명령·터미널이 없다", async () => {
-    subscriptionOn();
-    const host = mountStage();
-    await waitFor(() => q(host, "ai-connect-login-codex") !== null, "login row");
-    const labels = [...host.querySelectorAll("button, a")].map(
-      (node) => `${node.textContent ?? ""} ${node.getAttribute("aria-label") ?? ""}`
-    );
-    const offenders = labels.filter((text) =>
-      /(Claude|ChatGPT|OpenAI|Anthropic)\s*(로|으로)\s*로그인/.test(text)
-    );
-    expect(offenders).toEqual([]);
-    expect(q(host, "ai-connect-login-open-codex")?.textContent).toBe(ko(LOGIN_ACTION_KEYS.codex));
-    expect(host.textContent).not.toContain("codex login");
-    expect(host.querySelector("code")).toBeNull();
-    expect(q(host, "ai-connect-login-claude")).toBeNull();
-    // 평문 버튼: 그림·로고가 없다.
-    expect(q(host, "ai-connect-login-open-codex")?.querySelector("svg, img")).toBeNull();
-  });
-});
-
-function dq(testId: string): HTMLElement | null {
-  return document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
-}
-
-describe("로그인 모달 → PTY 없음 → Phase 1 폴백 → 2초 재확인 → 120초 뒤 다시 확인", () => {
-  it("모달이 열리고, PTY가 없으면 명령 복사·터미널 열기로 넘긴 뒤 로그인됨이 오면 준비됨이 된다", async () => {
-    subscriptionOn();
-    const host = mountStage();
-    await waitFor(() => q(host, "ai-connect-login-open-codex") !== null, "login row");
-    click(q(host, "ai-connect-login-open-codex"));
-    await waitFor(() => dq("harness-login-dialog") !== null, "dialog");
-    await waitFor(() => dq("harness-login-fallback-open") !== null, "fallback");
-    expect(dq("harness-login-dialog")?.getAttribute("data-phase")).toBe("failed");
-    expect(dq("harness-login-fallback")?.textContent).toContain("codex login");
-    vi.useFakeTimers();
-    const calls = vi.mocked(detectLocalHarnesses).mock.calls.length;
-    vi.mocked(detectLocalHarnesses).mockResolvedValue([CLAUDE_READY, CODEX_LOGIN]);
-    click(dq("harness-login-fallback-open"));
-    await flush();
-    await flush();
-    await flush();
-    expect(clipboard).toContain("codex login");
-    expect(vi.mocked(openTerminalApp)).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(openTerminalApp).mock.calls[0]).toEqual([]);
-    await waitFor(
-      () => vi.mocked(detectLocalHarnesses).mock.calls.length > calls,
-      "first recheck"
-    );
-    expect(q(host, "ai-connect-pill-codex")?.textContent).toBe("확인 중…");
-    const afterFirst = vi.mocked(detectLocalHarnesses).mock.calls.length;
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(2_000);
+      // ⑤ 계속 → 완료 마커 · 초안 씨앗 · 다음 화면.
+      act(() => {
+        document.querySelector<HTMLButtonElement>('[data-testid="first-agent-continue"]')?.click();
+      });
+      expect(onContinue).toHaveBeenCalledTimes(1);
+      expect(readFirstAgentMarker(WS)).toBe("done");
+      expect(readDraft(WS, GENERAL_ID)).toBe(firstMentionDraft(chosenAlias));
+      expect(takeFirstAgentResumeHash()).toBe(`#/c/${GENERAL_ID}`);
     });
-    expect(vi.mocked(detectLocalHarnesses).mock.calls.length).toBe(afterFirst + 1);
-    vi.mocked(detectLocalHarnesses).mockResolvedValue([
-      CLAUDE_READY,
-      { id: "codex", installed: true, auth: "logged_in" },
-    ]);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(2_000);
-    });
-    await waitFor(
-      () => q(host, "ai-connect-pill-codex")?.getAttribute("data-pill") === "ready",
-      "codex ready"
-    );
-    const settled = vi.mocked(detectLocalHarnesses).mock.calls.length;
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(10_000);
-    });
-    expect(vi.mocked(detectLocalHarnesses).mock.calls.length).toBe(settled);
-  });
 
-  it("120초 동안 로그인이 없으면 재확인을 멈추고 다시 확인 알약이 된다", async () => {
-    subscriptionOn();
-    const host = mountStage();
-    await waitFor(() => q(host, "ai-connect-login-open-codex") !== null, "login row");
-    click(q(host, "ai-connect-login-open-codex"));
-    await waitFor(() => dq("harness-login-fallback-open") !== null, "fallback");
-    vi.useFakeTimers();
-    vi.setSystemTime(5_000_000);
-    click(dq("harness-login-fallback-open"));
-    await flush();
-    await flush();
-    await flush();
-    await act(async () => {
-      vi.setSystemTime(5_000_000 + LOGIN_POLL_WINDOW_MS);
-      await vi.advanceTimersByTimeAsync(2_000);
+    it(`${role} 역할 · 길 ②: 건너뛰기 → 다음 실행 미차단 → ⌘K 재진입으로 같은 단계를 다시 연다`, async () => {
+      vi.mocked(fetchRoster).mockImplementation(async () => [makeMember(role)]);
+      markFirstAgentPending(WS);
+      expect(firstAgentIsPending(WS)).toBe(true);
+      expect(decideFirstRunForSession({ workspaceId: WS })).toBe("first-agent");
+
+      const firstRun = mountStage({ role, mode: "onboarding" });
+      await waitFor(
+        () => document.querySelector('[data-testid="local-agent-state-tools"]') !== null,
+        "tools stage ready"
+      );
+
+      act(() => {
+        document.querySelector<HTMLButtonElement>('[data-testid="first-agent-skip"]')?.click();
+      });
+      expect(firstRun.onContinue).toHaveBeenCalledTimes(1);
+      expect(readFirstAgentMarker(WS)).toBe("skipped");
+      expect(takeFirstAgentResumeHash()).toBe(`#/c/${GENERAL_ID}`);
+      firstRun.unmount();
+
+      // 다음 실행에서도 건너뜀 기억 때문에 이 단계가 다시 막아서지 않는다.
+      markFirstAgentPending(WS);
+      expect(firstAgentIsPending(WS)).toBe(false);
+      expect(decideFirstRunForSession({ workspaceId: WS })).toBe("app");
+
+      // ⌘K 재진입 명령으로 같은 단계로 다시 들어온다.
+      const commands = visibleCommands({
+        showDrafts: true,
+        canCreateChannel: true,
+        isSurfaceProvided: () => true,
+        agents: [],
+        canOpenLocalCard: () => false,
+      });
+      const reentryCmd = commands.find((cmd) => cmd.id === LOCAL_AGENT_COMMAND_ID);
+      expect(reentryCmd).toBeDefined();
+      const navigated: string[] = [];
+      const cmdResult = reentryCmd!.run({
+        navigate: (path) => navigated.push(path),
+        openCreateChannel: () => undefined,
+        openAgentProfile: () => undefined,
+        openLocalCard: () => false,
+        session: { memberId: MEMBER_ID },
+        workspaceId: WS,
+      });
+      expect(navigated).toEqual([LOCAL_AGENT_REENTRY_PATH]);
+      expect(cmdResult.closesSurface).toBe(true);
+
+      openAiConnectReentry("agents");
+      const reentryRun = mountStage({ role, mode: "reentry", reentryFrom: "agents" });
+      await waitFor(
+        () => document.querySelector('[data-testid="local-agent-state-tools"]') !== null,
+        "reentry tools stage ready"
+      );
+      expect(document.querySelector('[data-testid="first-agent-heading"]')?.textContent).toBe(
+        koText(LOCAL_AGENT_STAGE_KEYS.title)
+      );
+      expect(document.querySelector('[data-testid="first-agent-skip"]')?.textContent).toBe(
+        koText(LOCAL_AGENT_STAGE_KEYS.close)
+      );
+      // 재진입 닫기는 first-run 마커를 바꾸지 않는다.
+      act(() => {
+        document.querySelector<HTMLButtonElement>('[data-testid="first-agent-skip"]')?.click();
+      });
+      expect(reentryRun.onContinue).toHaveBeenCalledTimes(1);
+      expect(readFirstAgentMarker(WS)).toBe("skipped");
     });
-    await waitFor(
-      () => q(host, "ai-connect-pill-codex")?.getAttribute("data-pill") === "recheck",
-      "recheck pill"
-    );
-    expect(q(host, "ai-connect-pill-codex")?.textContent).toBe("다시 확인");
-    expect(q(host, "ai-connect-pill-codex")?.tagName).toBe("BUTTON");
-    const stopped = vi.mocked(detectLocalHarnesses).mock.calls.length;
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(20_000);
-    });
-    expect(vi.mocked(detectLocalHarnesses).mock.calls.length).toBe(stopped);
-    click(q(host, "ai-connect-pill-codex"));
-    await flush();
-    expect(vi.mocked(detectLocalHarnesses).mock.calls.length).toBe(stopped + 1);
-  });
-});
-
-// ---- 구독 합류 세 상태 ------------------------------------------------------
-
-const agentSummary = (over: Partial<PersonalAgentSummary> = {}): PersonalAgentSummary => ({
-  id: "019f9a01-0000-7000-8000-000000000777",
-  handle: "jihu-claude",
-  displayName: "jihu-claude",
-  harness: "claude_code",
-  enabled: true,
-  label: "개인",
-  ...over,
-});
-
-describe("내 도구 → 개인 에이전트 켜기 (ADR-0198 D7, #3713)", () => {
-  async function pickClaude(host: HTMLElement) {
-    await waitFor(
-      () => host.querySelector<HTMLInputElement>("#ai-connect-claude")?.checked === true,
-      "preselected"
-    );
-    click(q(host, "first-agent-continue"));
   }
 
-  it("주 행동은 호스티드 연결이 아니라 P2 개인 에이전트 켜기이고, 별칭은 「<내 핸들>-claude」다", async () => {
-    subscriptionOn();
-    personalPort.enable.mockResolvedValue(agentSummary());
-    const host = mountStage();
-    await pickClaude(host);
-    await waitFor(() => q(host, "first-agent-mention") !== null, "mention");
-    expect(personalPort.enable).toHaveBeenCalledTimes(1);
-    expect(personalPort.enable).toHaveBeenCalledWith("claude_code", "jihu-claude");
-    expect(vi.mocked(createHostedConnection)).not.toHaveBeenCalled();
-    expect(q(host, "first-agent-connect")).toBeNull();
-    expect(q(host, "first-agent-heading")?.textContent).toBe("jihu-claude가 들어왔어요.");
-    expect(host.textContent).toContain("나만 부를 수 있는 개인 에이전트예요. 내 맥이 켜져 있을 때만 답해요.");
-    // 채널 승인 대기 문장은 개인 에이전트에 해당하지 않는다.
-    expect(q(host, "first-agent-channel-pending")).toBeNull();
-    expect(q(host, "first-agent-stage")?.getAttribute("data-step")).toBe("mention");
-  });
-
-  it("[계속]은 첫 대화 채널로 가고 초안에 @별칭을 심는다", async () => {
-    subscriptionOn();
-    personalPort.enable.mockResolvedValue(agentSummary());
-    const host = mountStage();
-    await pickClaude(host);
-    await waitFor(() => q(host, "first-agent-mention-action") !== null, "mention");
-    click(q(host, "first-agent-mention-action"));
-    expect(readDraft(WS, GENERAL_ID)).toBe(firstMentionDraft("jihu-claude"));
-    expect(readFirstAgentMarker(WS)).toBe("done");
-  });
-
-  it("Codex 줄도 같은 API를 codex 로 부른다", async () => {
-    subscriptionOn();
-    vi.mocked(detectLocalHarnesses).mockResolvedValue([
-      { id: "claude", installed: true, auth: "needs_login" },
-      { id: "codex", installed: true, auth: "logged_in" },
-    ]);
-    personalPort.enable.mockResolvedValue(
-      agentSummary({ harness: "codex", handle: "jihu-codex", displayName: "jihu-codex" })
-    );
-    const host = mountStage();
+  it("네 경우(브라우저 · 막아 둔 서버 · 권한 부족 · 설치 0개)의 화면 표식이 서로 배타적이다", async () => {
+    // 1) 브라우저
+    envSlot.desktop = false;
+    const browserRun = mountStage({ role: "member" });
     await waitFor(
-      () => host.querySelector<HTMLInputElement>("#ai-connect-codex")?.checked === true,
-      "codex preselected"
+      () => document.querySelector('[data-testid="local-agent-state-browser"]') !== null,
+      "browser state"
     );
-    click(q(host, "first-agent-continue"));
-    await waitFor(() => personalPort.enable.mock.calls.length === 1, "enable");
-    expect(personalPort.enable).toHaveBeenCalledWith("codex", "jihu-codex");
-  });
+    assertExclusiveStateMarker("browser");
+    expect(document.body.textContent).toContain(koText(LOCAL_AGENT_STAGE_KEYS.browserTitle));
+    expect(document.body.textContent).toContain(koText(LOCAL_AGENT_STAGE_KEYS.browserDetail));
+    expect(detectLocalTools).toHaveBeenCalledTimes(0);
+    browserRun.unmount();
 
-  it("별칭이 겹치면 다음 핸들로 한 번 다시 요청한다", async () => {
-    subscriptionOn();
-    personalPort.enable
-      .mockRejectedValueOnce(new PersonalAgentError(409, "personal_agent_alias_taken"))
-      .mockResolvedValueOnce(agentSummary({ handle: "jihu-claude-2" }));
-    const host = mountStage();
-    await pickClaude(host);
-    await waitFor(() => q(host, "first-agent-mention") !== null, "mention");
-    expect(personalPort.enable.mock.calls.map((call) => call[1])).toEqual([
-      "jihu-claude",
-      "jihu-claude-2",
-    ]);
-  });
-
-  it("이미 이 도구의 개인 에이전트가 있으면 그것을 그대로 쓴다", async () => {
-    subscriptionOn();
-    personalPort.enable.mockRejectedValue(new PersonalAgentError(409, "personal_agent_exists"));
-    personalPort.list.mockResolvedValue({
-      state: "ok",
-      agents: [agentSummary({ handle: "han-claude", displayName: "han-claude" })],
-    });
-    const host = mountStage();
-    await pickClaude(host);
-    await waitFor(() => q(host, "first-agent-mention") !== null, "mention");
-    expect(q(host, "first-agent-mention-handle")?.textContent).toBe("@han-claude");
-  });
-
-  it("서버에 라우트가 없으면(404) 두 줄을 「이 서버에서는 아직 켤 수 없어요」로 닫고 다시 보내지 않는다", async () => {
-    subscriptionOn();
-    personalPort.enable.mockRejectedValue(new PersonalAgentError(404, null));
-    const host = mountStage();
-    await pickClaude(host);
+    // 2) 막아 둔 서버 (workspace.subscriptionAgentsEnabled === false)
+    envSlot.desktop = true;
+    vi.mocked(fetchWorkspace).mockResolvedValueOnce(makeWorkspace(false));
+    const blockedRun = mountStage({ role: "owner" });
     await waitFor(
-      () => q(host, "ai-connect-pill-claude")?.getAttribute("data-pill") === "server-closed",
-      "closed"
+      () => document.querySelector('[data-testid="local-agent-state-server-blocked"]') !== null,
+      "server-blocked state"
     );
-    expect(q(host, "first-agent-heading")?.textContent).toBe(koText(PERSONAL_UNAVAILABLE_KEY));
-    expect(host.querySelector("#ai-connect-claude-detail")?.textContent).toBe(
-      "이 서버에서는 아직 켤 수 없어요"
-    );
-    expect(host.querySelector<HTMLInputElement>("#ai-connect-codex")?.disabled).toBe(true);
-    click(q(host, "first-agent-continue"));
-    expect(personalPort.enable).toHaveBeenCalledTimes(1);
-  });
+    assertExclusiveStateMarker("server-blocked");
+    expect(document.body.textContent).toContain(koText(LOCAL_AGENT_STAGE_KEYS.serverBlockedTitle));
+    blockedRun.unmount();
 
-  it("앱이 이름 붙인 404는 라우트 없음이 아니다: 줄을 닫지 않고 다시 시도할 수 있다", async () => {
-    subscriptionOn();
-    personalPort.enable.mockRejectedValue(new PersonalAgentError(404, "personal_agent_not_found"));
-    const host = mountStage();
-    await pickClaude(host);
+    // 3) 권한 부족 (guest 역할 및 403 응답)
+    vi.mocked(fetchWorkspace).mockResolvedValueOnce(makeWorkspace(true));
+    vi.mocked(fetchRoster).mockResolvedValueOnce([makeMember("guest")]);
+    personalPort.list.mockResolvedValueOnce({ state: "forbidden" });
+    const forbiddenRun = mountStage({ role: "guest" });
     await waitFor(
-      () => q(host, "first-agent-heading")?.textContent?.includes("찾지 못했어요") === true,
-      "named 404"
+      () => document.querySelector('[data-testid="local-agent-state-forbidden"]') !== null,
+      "forbidden state"
     );
-    expect(q(host, "ai-connect-pill-claude")?.getAttribute("data-pill")).not.toBe("server-closed");
-    expect(host.querySelector<HTMLInputElement>("#ai-connect-claude")?.disabled).toBe(false);
-  });
+    assertExclusiveStateMarker("forbidden");
+    expect(document.body.textContent).toContain(koText(LOCAL_AGENT_STAGE_KEYS.forbiddenTitle));
+    forbiddenRun.unmount();
 
-  it("관리자가 정지한 개인 에이전트는 서버 문장이 아니라 안내로 말한다", async () => {
-    subscriptionOn();
-    personalPort.enable.mockRejectedValue(new PersonalAgentError(409, "personal_agent_suspended"));
-    const host = mountStage();
-    await pickClaude(host);
+    // 4) 설치 0개
+    vi.mocked(fetchWorkspace).mockResolvedValueOnce(makeWorkspace(true));
+    vi.mocked(fetchRoster).mockResolvedValueOnce([makeMember("member")]);
+    personalPort.list.mockResolvedValueOnce({ state: "ok", agents: [] });
+    vi.mocked(detectLocalTools).mockResolvedValueOnce(PROBES_EMPTY);
+    const emptyRun = mountStage({ role: "member" });
     await waitFor(
-      () => q(host, "first-agent-heading")?.textContent?.includes("정지했어요") === true,
-      "suspended"
+      () => document.querySelector('[data-testid="local-agent-state-empty"]') !== null,
+      "empty state"
     );
-    expect(q(host, "first-agent-mention")).toBeNull();
-  });
-
-  it("켜는 동안 주 행동은 잠기고 같은 요청을 두 번 보내지 않는다", async () => {
-    subscriptionOn();
-    let release: (value: PersonalAgentSummary) => void = () => undefined;
-    personalPort.enable.mockImplementation(
-      () => new Promise<PersonalAgentSummary>((resolve) => (release = resolve))
+    assertExclusiveStateMarker("empty");
+    expect(document.querySelector('[data-testid="local-agent-empty-hint"]')?.textContent).toBe(
+      koText(LOCAL_AGENT_STAGE_KEYS.emptyHint)
     );
-    const host = mountStage();
-    await pickClaude(host);
-    await waitFor(
-      () => q(host, "first-agent-heading")?.textContent === "개인 에이전트를 켜고 있어요.",
-      "enabling"
+    expect(document.querySelector('[data-testid="local-agent-action-claude"]')?.textContent).toBe(
+      koText("onboarding.localAgent.actionInstallGuide")
     );
-    click(q(host, "first-agent-continue"));
-    expect(personalPort.enable).toHaveBeenCalledTimes(1);
-    await act(async () => {
-      release(agentSummary());
-      await Promise.resolve();
-    });
-    await waitFor(() => q(host, "first-agent-mention") !== null, "mention");
-  });
-});
-
-describe("API 키 줄은 AI 허브로 (보류 마커)", () => {
-  it("설정으로 넘기기 전에 deferred 를 쓰고 done 은 쓰지 않는다", async () => {
-    const host = mountStage();
-    await waitFor(() => host.querySelector("#ai-connect-api-key") !== null, "rows");
-    pick(host, "api-key");
-    await flush();
-    expect(window.location.hash).toContain("/ai/accounts");
-    expect(readFirstAgentMarker(WS)).toBe("deferred");
-    expect(continued).toBe(1);
-    expect(vi.mocked(createHostedConnection)).not.toHaveBeenCalled();
-  });
-});
-
-async function grokToDetecting(host: HTMLElement): Promise<void> {
-  await waitFor(() => host.querySelector("#ai-connect-grok") !== null, "rows");
-  pick(host, "grok");
-  await waitFor(
-    () => document.querySelector('[data-testid="hosted-secret-done"]') !== null,
-    "wizard"
-  );
-  expect(q(document, "hosted-pairing-saved")?.getAttribute("data-preset")).toBe("grok");
-  click(document.querySelector('[data-testid="hosted-secret-done"]'));
-  await waitFor(() => q(host, "first-agent-detecting") !== null, "detecting");
-}
-
-describe("그록봇 줄은 기존 위저드로 (팀 에이전트, owner_only 아님)", () => {
-  it("위저드 뒤 감지 대기 → 감지되면 이름과 채널 승인 대기와 [계속]", async () => {
-    let status = "pairing_pending";
-    vi.mocked(getHostedConnection).mockImplementation(async () => ({
-      connection: wireConnection({ status }),
-      cleanupArtifacts: [],
-    }));
-    const host = mountStage();
-    vi.useFakeTimers();
-    vi.setSystemTime(1_000_000);
-    await grokToDetecting(host);
-    expect(q(host, "first-agent-heading")?.textContent).toBe(
-      "그록봇이 oort에 들어오기를 기다리고 있어요."
+    expect(document.querySelector('[data-testid="local-agent-action-codex"]')?.textContent).toBe(
+      koText("onboarding.localAgent.actionInstallGuide")
     );
-    await waitFor(() => vi.mocked(fetchRoster).mock.calls.length >= 2, "roster refresh");
-    status = "detected";
-    await act(async () => {
-      vi.setSystemTime(1_000_000 + DETECT_CAP_MS - 1);
-      await vi.advanceTimersByTimeAsync(2_000);
-    });
-    await waitFor(() => q(host, "first-agent-mention") !== null, "mention");
-    expect(q(host, "first-agent-mention-name")?.textContent).toBe("김인턴");
-    expect(q(host, "first-agent-heading")?.textContent).toBe("김인턴이 들어왔어요.");
-    expect(host.textContent).toContain(FIRST_AGENT_CHANNEL_PENDING);
-    expect(q(host, "first-agent-mention-action")?.getAttribute("data-href")).toBe(
-      `#/c/${GENERAL_ID}`
-    );
-    expect(vi.mocked(createHostedConnection)).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-testid="local-agent-guide-grok"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="local-agent-guide-gemini"]')).not.toBeNull();
+    emptyRun.unmount();
   });
 
-  it("위저드 응답의 비밀은 DOM 에 한 번, 콘솔에 0번", async () => {
-    const spies = (["log", "warn", "error", "info", "debug"] as const).map((level) =>
-      vi.spyOn(console, level).mockImplementation(() => undefined)
-    );
-    const host = mountStage();
-    await waitFor(() => host.querySelector("#ai-connect-grok") !== null, "rows");
-    pick(host, "grok");
-    await waitFor(
-      () => document.querySelector('[data-testid="hosted-pairing-card"]') !== null,
-      "one-time"
-    );
-    expect(countNeedle(document.body.textContent ?? "", PRODUCT_SECRET)).toBe(1);
-    expect(source()).not.toContain(PRODUCT_SECRET);
-    const joined = spies
-      .flatMap((spy) => spy.mock.calls)
-      .map((args) => args.map(String).join(" "))
-      .join("\n");
-    expect(joined).not.toContain(PRODUCT_SECRET);
-    for (const spy of spies) spy.mockRestore();
-  });
-
-  it("상한 뒤 다시 확인: get 이 하나 늘고 다시 확인 중, 그 뒤 폴링이 이어진다", async () => {
-    vi.mocked(getHostedConnection).mockResolvedValue({
-      connection: wireConnection({ status: "pairing_pending" }),
-      cleanupArtifacts: [],
-    });
-    const host = mountStage();
-    vi.useFakeTimers();
-    vi.setSystemTime(1_000_000);
-    await grokToDetecting(host);
-    await act(async () => {
-      vi.setSystemTime(1_000_000 + DETECT_CAP_MS);
-      await vi.advanceTimersByTimeAsync(2_000);
-    });
-    await waitFor(() => q(host, "first-agent-cap-exceeded") !== null, "cap");
-    const status = q(host, "first-agent-recheck-status");
-    expect(status?.getAttribute("role")).toBe("status");
-    expect(status?.textContent).toBe("");
-    const before = vi.mocked(getHostedConnection).mock.calls.length;
-    let settle: ((value: {
-      connection: Record<string, unknown>;
-      cleanupArtifacts: unknown[];
-    }) => void) | undefined;
-    vi.mocked(getHostedConnection).mockImplementation(
-      () =>
-        new Promise((resolveFn) => {
-          settle = resolveFn;
-        })
-    );
-    click(q(host, "first-agent-recheck"));
-    await waitFor(
-      () => q(host, "first-agent-recheck-status")?.textContent === FIRST_AGENT_RECHECKING,
-      "rechecking"
-    );
-    expect(vi.mocked(getHostedConnection).mock.calls.length).toBe(before + 1);
-    vi.mocked(getHostedConnection).mockResolvedValue({
-      connection: wireConnection({ status: "pairing_pending" }),
-      cleanupArtifacts: [],
-    });
-    await act(async () => {
-      settle?.({ connection: wireConnection({ status: "pairing_pending" }), cleanupArtifacts: [] });
-      await Promise.resolve();
-    });
-    await waitFor(() => q(host, "first-agent-detecting") !== null, "detecting again");
-    await flush();
-    const afterSettle = vi.mocked(getHostedConnection).mock.calls.length;
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(30_000);
-    });
-    expect(vi.mocked(getHostedConnection).mock.calls.length).toBeGreaterThan(afterSettle);
-  });
-
-  it("[계속]은 초안 @handle 을 심고 컴포저에 초점을 둔다", async () => {
-    let status = "pairing_pending";
-    vi.mocked(getHostedConnection).mockImplementation(async () => ({
-      connection: wireConnection({ status }),
-      cleanupArtifacts: [],
-    }));
-    const composer = document.createElement("textarea");
-    composer.id = "composer-input";
-    document.body.append(composer);
-    const host = mountStage();
-    vi.useFakeTimers();
-    vi.setSystemTime(1_000_000);
-    await grokToDetecting(host);
-    await waitFor(() => vi.mocked(fetchRoster).mock.calls.length >= 2, "roster refresh");
-    status = "detected";
-    await act(async () => {
-      vi.setSystemTime(1_000_000 + DETECT_CAP_MS - 1);
-      await vi.advanceTimersByTimeAsync(2_000);
-    });
-    await waitFor(() => q(host, "first-agent-mention-action") !== null, "mention");
-    expect(q(host, "first-agent-reentry")?.className.split(/\s+/)).toContain("tap-target");
-    expect(readDraft(WS, GENERAL_ID)).toBe("");
-    click(q(host, "first-agent-mention-action"));
-    const expected = firstMentionDraft(agent.handle);
-    expect(readDraft(WS, GENERAL_ID)).toBe(expected);
-    expect(localStorage.getItem(draftKey(WS, GENERAL_ID)) ?? "").toContain(expected);
-    expect(readFirstAgentMarker(WS)).toBe("done");
-    applyFirstAgentFocus();
-    expect(document.activeElement).toBe(composer);
-    composer.remove();
-  });
-});
-
-// ---- 건너뛰기·자동 통과·오프라인 --------------------------------------------
-
-describe("[지금은 건너뛰기] → 코메토 졸림 + 재진입 위치", () => {
-  it("졸림 한 화면을 보이고 [계속]에서 skipped 를 남긴다", async () => {
-    const host = mountStage();
-    await waitFor(() => q(host, "first-agent-skip") !== null, "skip");
-    expect(q(host, "first-agent-skip")?.textContent).toBe("지금은 건너뛰기");
-    click(q(host, "first-agent-skip"));
-    await waitFor(() => q(host, "first-agent-skipped") !== null, "skipped");
-    expect(q(host, "first-agent-heading")?.textContent).toBe(koText(AI_CONNECT_SKIPPED_KEY));
-    expect(q(host, "kometto-guide")?.getAttribute("data-expression")).toBe("sleepy");
-    expect(readFirstAgentMarker(WS)).toBeNull();
-    expect(continued).toBe(0);
-    click(q(host, "first-agent-skipped-continue"));
-    expect(readFirstAgentMarker(WS)).toBe("skipped");
-    expect(continued).toBe(1);
-    // 건너뛰면 AI 허브가 아니라 첫 대화 채널(#general)로 내린다 (#3697).
-    expect(takeFirstAgentResumeHash()).toBe(`#/c/${GENERAL_ID}`);
-  });
-
-  it("재진입 문장이 목록 아래에 있다", async () => {
-    const host = mountStage();
-    await waitFor(() => q(host, "first-agent-reentry-line") !== null, "reentry");
-    expect(q(host, "first-agent-reentry-line")?.textContent).toContain("AI");
-  });
-});
-
-describe("관리자가 아닌 멤버 (#3697)", () => {
-  it("명부에서 역할이 멤버면 잠긴 오류 없이 요청 안내만 세운다", async () => {
-    vi.mocked(fetchRoster).mockReset();
-    vi.mocked(fetchRoster).mockResolvedValue([{ ...human, role: "member" }]);
-    const host = mountStage();
-    await waitFor(() => q(host, "first-agent-non-admin") !== null, "non-admin");
-    expect(q(host, "first-agent-heading")?.textContent).toBe(koText(AI_CONNECT_NON_ADMIN_LINE_KEY));
-    expect(q(host, "ai-connect-list")).toBeNull();
-    expect(q(host, "first-agent-error")).toBeNull();
-    click(q(host, "first-agent-non-admin-continue"));
-    expect(readFirstAgentMarker(WS)).toBe("skipped");
-    expect(continued).toBe(1);
-    expect(takeFirstAgentResumeHash()).toBe(`#/c/${GENERAL_ID}`);
-  });
-
-  it("명부보다 403이 먼저 와도 잠긴 오류가 아니라 같은 안내다", async () => {
-    vi.mocked(fetchRoster).mockReset();
-    vi.mocked(fetchRoster).mockImplementation(() => new Promise(() => undefined));
-    vi.mocked(listHostedConnections).mockRejectedValue(new ApiError(403, "forbidden"));
-    const host = mountStage();
-    await waitFor(() => q(host, "first-agent-non-admin") !== null, "non-admin");
-    expect(q(host, "first-agent-error")).toBeNull();
-    expect(q(host, "first-agent-heading")?.textContent).toBe(koText(AI_CONNECT_NON_ADMIN_LINE_KEY));
-  });
-
-  it("관리자는 그대로 목록이 선다", async () => {
-    const host = mountStage();
-    await waitFor(() => q(host, "ai-connect-list") !== null, "list");
-    expect(q(host, "first-agent-non-admin")).toBeNull();
-  });
-});
-
-describe("자동 통과", () => {
-  it("연결이 하나 있으면 목록을 그리지 않고 완료 마커를 남긴다", async () => {
-    vi.mocked(listHostedConnections).mockResolvedValue({
-      connections: [wireConnection({ status: "detected" })],
-    });
-    const host = mountStage();
-    await waitFor(() => continued === 1, "auto-pass");
-    expect(readFirstAgentMarker(WS)).toBe("done");
-    expect(q(host, "ai-connect-row")).toBeNull();
-  });
-
-  it("pairing_pending 은 자동 통과가 아니다", async () => {
-    vi.mocked(listHostedConnections).mockResolvedValue({
-      connections: [wireConnection({ status: "pairing_pending" })],
-    });
-    const host = mountStage();
-    await waitFor(() => rowIds(host).length > 0, "rows");
-    expect(continued).toBe(0);
-  });
-
-  it("provider 가 붙어 있어도 자동 통과다", async () => {
-    vi.mocked(fetchProviderLink).mockResolvedValue({
-      ...unconfiguredLink,
-      configured: true,
-      source: "database",
-    });
-    mountStage();
-    await waitFor(() => continued === 1, "provider auto-pass");
-    expect(readFirstAgentMarker(WS)).toBe("done");
-  });
-});
-
-describe("재진입 (#2870, RCA 1-b): 설정·에이전트 화면에서 다시 연 같은 화면", () => {
-  it("연결이 이미 있어도 자동 통과하지 않고 목록이 서며, 표지를 쓰지 않는다", async () => {
-    vi.mocked(listHostedConnections).mockResolvedValue({
-      connections: [wireConnection({ status: "active" })],
-    });
-    vi.mocked(fetchProviderLink).mockResolvedValue({
-      ...unconfiguredLink,
-      configured: true,
-      source: "database",
-    });
-    subscriptionOn();
-    const host = mountStage({ mode: "reentry" });
-    await waitFor(() => rowIds(host).length > 0, "rows");
-    await flush();
-    expect(continued).toBe(0);
-    expect(rowIds(host)).toEqual(["api-key", "grok", "claude", "codex"]);
-    expect(readFirstAgentMarker(WS)).toBeNull();
-    expect(q(host, "first-agent-loading")).toBeNull();
-  });
-
-  it("진행 점 대신 [뒤로], 건너뛰기 대신 [닫기], 재진입 문장은 없다", async () => {
-    const host = mountStage({ mode: "reentry" });
-    await waitFor(() => rowIds(host).length > 0, "rows");
-    expect(q(host, "ai-connect-reentry-back")?.textContent).toContain("뒤로");
-    expect(q(host, "onboarding-dots")).toBeNull();
-    expect(q(host, "first-agent-skip")?.textContent).toBe("닫기");
-    expect(q(host, "first-agent-reentry-line")).toBeNull();
-  });
-
-  it("[닫기]는 졸림 화면 없이 출발지로 돌아가고 skipped 를 남기지 않는다", async () => {
-    const host = mountStage({ mode: "reentry", reentryFrom: "settings" });
-    await waitFor(() => rowIds(host).length > 0, "rows");
-    click(q(host, "first-agent-skip"));
-    await flush();
-    expect(q(host, "first-agent-skipped")).toBeNull();
-    expect(window.location.hash).toBe("#/settings?section=ai");
-    expect(continued).toBe(1);
-    expect(readFirstAgentMarker(WS)).toBeNull();
-  });
-
-  it("설정에서 연 재진입의 [뒤로]는 쌓인 항목을 걷는다: 히스토리에 재진입이 남지 않는다 (#2938 ③)", async () => {
-    window.location.hash = "#/settings";
-    openAiConnectReentry("settings");
-    expect(window.location.hash).toBe("#/ai-connect?from=settings");
-    const depth = window.history.length;
-    const host = mountStage({ mode: "reentry", reentryFrom: "settings" });
-    await waitFor(() => rowIds(host).length > 0, "rows");
-    click(q(host, "ai-connect-reentry-back"));
-    await waitFor(() => window.location.hash === "#/settings?section=ai", "back to settings");
-    // 새 항목을 쌓았다면(옛 동작) 길이가 하나 늘고, 설정의 「앱으로 돌아가기」가
-    // 그 아래의 재진입으로 떨어진다.
-    expect(window.history.length).toBe(depth);
-    expect(continued).toBe(1);
-  });
-
-  it("[뒤로]는 에이전트 화면으로 돌아간다", async () => {
-    const host = mountStage({ mode: "reentry", reentryFrom: "agents" });
-    await waitFor(() => rowIds(host).length > 0, "rows");
-    click(q(host, "ai-connect-reentry-back"));
-    await flush();
-    expect(window.location.hash).toBe("#/agents");
-    expect(continued).toBe(1);
-  });
-
-  it("API 키 줄은 AI 허브로 가고 deferred 를 쓰지 않는다", async () => {
-    const host = mountStage({ mode: "reentry", reentryFrom: "agents" });
-    await waitFor(() => host.querySelector("#ai-connect-api-key") !== null, "rows");
-    pick(host, "api-key");
-    await flush();
-    expect(window.location.hash).toBe("#/settings?section=ai");
-    expect(readFirstAgentMarker(WS)).toBeNull();
-    expect(continued).toBe(1);
-  });
-
-  it("개인 에이전트 켜기는 온보딩과 같은 요청을 보낸다", async () => {
-    subscriptionOn();
-    personalPort.enable.mockResolvedValue(agentSummary());
-    const host = mountStage({ mode: "reentry" });
-    await waitFor(() => rowIds(host).includes("claude"), "rows");
-    pick(host, "claude");
-    await waitFor(() => personalPort.enable.mock.calls.length === 1, "enable");
-    expect(personalPort.enable).toHaveBeenCalledWith("claude_code", "jihu-claude");
-    expect(vi.mocked(createHostedConnection)).not.toHaveBeenCalled();
-  });
-});
-
-describe("오프라인·목록 오류는 줄을 잠그고 주 행동을 잠근다", () => {
-  function assertLockedContinue(host: HTMLElement) {
-    const cont = q(host, "first-agent-continue");
-    expect(cont?.getAttribute("aria-disabled")).toBe("true");
-    expect(cont?.className.split(/\s+/)).toContain("opacity-50");
-    expect(cont?.className.split(/\s+/)).toContain("pointer-events-none");
-  }
-
-  it("선택이 없으면 잠긴다", async () => {
-    const host = mountStage();
-    await waitFor(() => q(host, "first-agent-continue") !== null, "continue");
-    assertLockedContinue(host);
-  });
-
-  it("오프라인이면 사유가 목록을 설명하고 줄은 고를 수 없다", async () => {
-    offlineSlot.current = true;
-    const host = mountStage();
-    await waitFor(() => q(host, "ai-connect-list") !== null, "list");
-    assertLockedContinue(host);
-    expect(q(host, "ai-connect-list")?.getAttribute("aria-describedby")).toBe(
-      "first-agent-offline-reason"
-    );
-    expect(host.querySelector<HTMLInputElement>("#ai-connect-api-key")?.disabled).toBe(true);
-  });
-
-  it("목록 오류는 다시 시도 배너와 당황 표정이다", async () => {
-    vi.mocked(listHostedConnections).mockRejectedValue(new Error("boom"));
-    const host = mountStage();
-    await waitFor(() => q(host, "first-agent-error") !== null, "error");
-    expect(q(host, "first-agent-error")?.textContent).toContain(FIRST_AGENT_RETRY_LABEL);
-    expect(q(host, "kometto-guide")?.getAttribute("data-expression")).toBe("flustered");
-  });
-});
-
-describe("틀 (ADR-0193 D10·D11)", () => {
-  it("새벽하늘 바닥 위 코메토 머리 + 진행 점(claim 경로 5단계 중 5단계)", async () => {
-    const host = mountStage();
-    await waitFor(
-      () => q(host, "onboarding-dots-label")?.textContent === "5단계 중 5단계",
-      "dots"
-    );
-    expect(q(host, "onboarding-frame")).not.toBeNull();
-    expect(q(host, "kometto-face")?.getAttribute("data-size")).toBe("head");
-    expect(q(host, "onboarding-dots-label")?.textContent).toBe("5단계 중 5단계");
-    expect(q(host, "first-agent-stage")?.getAttribute("aria-labelledby")).toBe(
-      "first-agent-heading"
-    );
-    expect(q(host, "first-agent-heading")?.tagName).toBe("H1");
-    expect(host.querySelector("#first-agent-heading")).toBe(q(host, "first-agent-heading"));
-  });
-
-  it("모든 캡처 자세가 한 문장과 함께 선다", async () => {
-    for (const pose of FIRST_AGENT_CAPTURE_POSES) {
-      poseSlot.current = pose;
-      const host = mountStage();
-      await waitFor(() => q(host, "first-agent-stage") !== null, pose);
-      expect((q(host, "first-agent-heading")?.textContent ?? "").length, pose).toBeGreaterThan(0);
-      act(() => mountedRoot?.unmount());
-      mountedRoot = null;
-      host.remove();
-    }
-  });
-});
-
-describe("긴 이름은 합류 카드 안에서 자른다", () => {
-  it("60자 이름·핸들은 truncate + min-w-0 이고 title 은 측정에 맡긴다", async () => {
-    const LONG = "김인턴-데이터플랫폼-온콜 Agent Runtime Operations Assistant 김인턴-온콜대기열용자";
-    expect(LONG.length).toBeGreaterThanOrEqual(60);
-    let rosterCalls = 0;
+  it("일반 멤버의 화면에서 관리자 전용 조회가 0건이다", async () => {
     vi.mocked(fetchRoster).mockImplementation(async () => {
-      rosterCalls += 1;
-      return rosterCalls === 1 ? [human] : [human, { ...agent, displayName: LONG }];
+      requestLog.push(`GET /v1/workspaces/${WS}/members`);
+      return [makeMember("member")];
     });
-    let status = "pairing_pending";
-    vi.mocked(getHostedConnection).mockImplementation(async () => ({
-      connection: wireConnection({ status }),
-      cleanupArtifacts: [],
-    }));
-    const host = mountStage();
-    vi.useFakeTimers();
-    vi.setSystemTime(1_000_000);
-    await grokToDetecting(host);
-    await waitFor(() => vi.mocked(fetchRoster).mock.calls.length >= 2, "roster");
-    status = "detected";
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(2_000);
-    });
-    await waitFor(() => q(host, "first-agent-mention-name")?.textContent === LONG, "name");
-    for (const id of ["first-agent-mention-name", "first-agent-mention-handle"]) {
-      const cls = q(host, id)?.className.split(/\s+/) ?? [];
-      expect(cls, id).toContain("truncate");
-      expect(cls, id).toContain("min-w-0");
+    mountStage({ role: "member" });
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-state-tools"]') !== null,
+      "member tools stage"
+    );
+    expect(listHostedConnections).not.toHaveBeenCalled();
+    expect(createHostedConnection).not.toHaveBeenCalled();
+    expect(fetchProviderLink).not.toHaveBeenCalled();
+    for (const entry of requestLog) {
+      expect(entry).not.toContain("hosted-agent-connections");
+      expect(entry).not.toContain("provider/link");
+      expect(entry).not.toContain("subscription-agents");
     }
-    expect(q(host, "first-agent-mention-column")?.className.split(/\s+/)).toContain("min-w-0");
-  });
-});
-
-describe("소스 규율", () => {
-  it("위저드·1회용 카드·첫 멘션 조각을 복제하지 않고 틀을 쓴다", () => {
-    const text = source();
-    expect(text).toContain("HostedAgentWizard");
-    expect(text).toContain('entry="settings"');
-    expect(text).toContain("OneTimeSecretCard");
-    expect(text).toContain("firstMentionDraft");
-    expect(text).toContain("previewHintedAgent");
-    expect(text).toContain("KomettoGuide");
-    expect(text).toContain("OnboardingFrame");
-    expect(text).toContain("OnboardingSlideTransition");
-    expect(text).not.toMatch(/function OneTimeSecretCard/);
-    expect(text).not.toMatch(/function HostedAgentWizard/);
-    expect(text).not.toContain(PRODUCT_SECRET);
   });
 
-  it("연결 값을 저장소·로그로 보내지 않는다", () => {
-    for (const file of [
-      "src/features/welcome/FirstAgentStage.tsx",
-      "src/features/welcome/SubscriptionConnectBlock.tsx",
-      "src/features/welcome/AiConnectList.tsx",
+  it("뒤 두 도구(Grok Build · Gemini CLI)는 로그인 검사 · 로그인 단추 0이고 화면과 요청에 경로 · 버전 · 계정 · 토큰이 0글자다", async () => {
+    const enablePayloads: unknown[][] = [];
+    personalPort.enable.mockImplementation(async (...args: unknown[]) => {
+      enablePayloads.push(args);
+      return {
+        id: "019f9a01-0000-7000-8000-000000000888",
+        handle: String(args[1]),
+        displayName: String(args[1]),
+        harness: args[0] as "claude_code" | "codex",
+        enabled: true,
+        label: "개인",
+      };
+    });
+
+    mountStage({ role: "member" });
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-tool-gemini"]') !== null,
+      "all 4 tools mounted"
+    );
+
+    const grokRow = document.querySelector('[data-testid="local-agent-tool-grok"]');
+    const geminiRow = document.querySelector('[data-testid="local-agent-tool-gemini"]');
+    expect(grokRow).not.toBeNull();
+    expect(geminiRow).not.toBeNull();
+
+    // 뒤 두 도구에는 로그인 단추 0 · 별칭 연결 단추 0.
+    expect(grokRow?.querySelector('[data-action="login"]')).toBeNull();
+    expect(geminiRow?.querySelector('[data-action="login"]')).toBeNull();
+    expect(grokRow?.querySelector('[data-action="connect"]')).toBeNull();
+    expect(geminiRow?.querySelector('[data-action="connect"]')).toBeNull();
+    expect(grokRow?.textContent).not.toContain("로그인 필요");
+    expect(geminiRow?.textContent).not.toContain("로그인 필요");
+    expect(grokRow?.querySelector('[data-testid="local-agent-guide-grok"]')?.textContent).toBe(
+      koText(INSTALL_ONLY_TOOL_SPECS.grok.guideLabelKey)
+    );
+    expect(geminiRow?.querySelector('[data-testid="local-agent-guide-gemini"]')?.textContent).toBe(
+      koText(INSTALL_ONLY_TOOL_SPECS.gemini.guideLabelKey)
+    );
+    expect(geminiRow?.textContent).toContain("API 키");
+
+    act(() => {
+      document.querySelector<HTMLButtonElement>('[data-testid="local-agent-guide-gemini"]')?.click();
+    });
+    expect(openExternalUrl).toHaveBeenCalledWith(INSTALL_ONLY_TOOL_SPECS.gemini.guideUrl);
+    expect(desktopPty.spawn).not.toHaveBeenCalled();
+
+    // 별칭 등록을 마쳐도 요청 본문에는 harness · alias만 가고 구독 정보 · 토큰 · 경로 · 버전은 0글자다.
+    act(() => {
+      document.querySelector<HTMLButtonElement>('[data-testid="local-agent-action-codex"]')?.click();
+    });
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-alias-dialog"]') !== null,
+      "alias dialog"
+    );
+    act(() => {
+      document.querySelector<HTMLButtonElement>('[data-testid="local-agent-alias-confirm"]')?.click();
+    });
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-alias-dialog"]') === null,
+      "alias confirmed"
+    );
+
+    const domText = document.body.textContent ?? "";
+    const reqJson = JSON.stringify(enablePayloads);
+    for (const forbidden of [
+      "/usr/",
+      "/opt/",
+      "판 확인 전",
+      "sk-ant-",
+      "oauth_creds",
+      "@example.",
+      "accessToken",
+      "refreshToken",
     ]) {
-      const text = readFileSync(resolve(process.cwd(), file), "utf8");
-      expect(text, file).not.toMatch(/localStorage|sessionStorage|console\./);
+      expect(domText, `DOM leaks ${forbidden}`).not.toContain(forbidden);
+      expect(reqJson, `request leaks ${forbidden}`).not.toContain(forbidden);
     }
+    expect(enablePayloads).toEqual([["codex", "member1-codex"]]);
+  });
+
+  it("도구 감지 및 별칭 창 취소 상태에서는 등록 호출 0이고, 팀 AI 키 칸이 0이며, 주 단추는 계속 1개뿐이다", async () => {
+    const { unmount } = mountStage({ role: "owner" });
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-state-tools"]') !== null,
+      "tools ready"
+    );
+
+    // 팀 AI 키 · 팀 설정 입력 칸 0.
+    const stage = document.querySelector('[data-testid="first-agent-stage"]');
+    if (!stage) throw new Error("missing stage");
+    expect(stage.querySelectorAll("input, textarea, select")).toHaveLength(0);
+    expect(stage.textContent).not.toContain("팀 AI 키");
+    expect(stage.textContent).not.toContain("OpenAI 호환");
+
+    // 알림 띠 · 도움말 · 다시 찾기 존재.
+    expect(stage.querySelector('[data-testid="local-agent-privacy-note"]')?.textContent).toBe(
+      koText(LOCAL_AGENT_STAGE_KEYS.privacyNote)
+    );
+    expect(stage.querySelector('[data-testid="local-agent-login-help"]')?.textContent).toBe(
+      koText(LOCAL_AGENT_STAGE_KEYS.loginHelp)
+    );
+    expect(stage.querySelector('[data-testid="local-agent-rescan"]')?.textContent).toContain(
+      koText(MY_TOOLS_RESCAN_KEYS.button)
+    );
+
+    // 주 단추(bg-primary)는 「계속」 하나뿐이다.
+    const primaryButtons = [...stage.querySelectorAll("button")].filter((btn) =>
+      btn.className.includes("bg-primary")
+    );
+    expect(primaryButtons).toHaveLength(1);
+    expect(primaryButtons[0]?.getAttribute("data-testid")).toBe("first-agent-continue");
+
+    // 별칭 창을 열었다 취소하면 등록 호출 0.
+    act(() => {
+      document.querySelector<HTMLButtonElement>('[data-testid="local-agent-action-codex"]')?.click();
+    });
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-alias-dialog"]') !== null,
+      "alias open"
+    );
+    act(() => {
+      document.querySelector<HTMLButtonElement>('[data-testid="local-agent-alias-cancel"]')?.click();
+    });
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-alias-dialog"]') === null,
+      "alias cancelled"
+    );
+    expect(personalPort.enable).toHaveBeenCalledTimes(0);
+
+    // 서버가 쓰기 중 차단(409 subscription_agents_disabled)을 돌려주면 막아 둔 서버 화면으로 전환된다.
+    personalPort.enable.mockRejectedValueOnce(
+      new PersonalAgentError(409, "subscription_agents_disabled")
+    );
+    act(() => {
+      document.querySelector<HTMLButtonElement>('[data-testid="local-agent-action-codex"]')?.click();
+    });
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-alias-dialog"]') !== null,
+      "alias reopen"
+    );
+    act(() => {
+      document.querySelector<HTMLButtonElement>('[data-testid="local-agent-alias-confirm"]')?.click();
+    });
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-state-server-blocked"]') !== null,
+      "switched to server-blocked"
+    );
+    assertExclusiveStateMarker("server-blocked");
+    unmount();
+  });
+
+  it("시안 12 L1 기하 토큰(제목 17/600 · 줄 바닥 52 · 아이콘 36 · 칩 높이 20 · 알림 띠 반경 14)과 아이콘 규율을 지킨다", () => {
+    const tokensCss = readFileSync(
+      resolve(process.cwd(), "src/design/tokens.css"),
+      "utf8"
+    );
+    expect(tokensCss).toMatch(/\.local-agent-title\s*\{[^}]*font-size:\s*var\(--text-title\);[^}]*font-weight:\s*600;/s);
+    expect(tokensCss).toMatch(/\.local-agent-tile\s*\{[^}]*inline-size:\s*36px;[^}]*block-size:\s*36px;[^}]*border-radius:\s*var\(--radius-md\);/s);
+    expect(tokensCss).toMatch(/\.local-agent-row\s*\{[^}]*min-block-size:\s*52px;[^}]*padding:\s*8px 14px;/s);
+    expect(tokensCss).toMatch(/\.local-agent-chip\s*\{[^}]*block-size:\s*20px;[^}]*border-radius:\s*var\(--radius-md\);[^}]*font-size:\s*var\(--text-meta\);[^}]*font-weight:\s*500;/s);
+    expect(tokensCss).toMatch(/\.local-agent-note\s*\{[^}]*padding:\s*10px 12px;[^}]*border-radius:\s*var\(--radius-lg\);[^}]*background-color:\s*var\(--surface-muted\);/s);
+    expect(tokensCss).toMatch(
+      /@media\s*\(width\s*<\s*600px\)\s*\{[\s\S]*\.local-agent-row-main\s*\{[^}]*min-inline-size:\s*var\(--spacing-theme-tile-min\);/
+    );
+
+    const stageSrc = readFileSync(
+      resolve(process.cwd(), "src/features/welcome/FirstAgentStage.tsx"),
+      "utf8"
+    );
+    const aliasSrc = readFileSync(
+      resolve(process.cwd(), "src/features/welcome/PersonalAgentAliasDialog.tsx"),
+      "utf8"
+    );
+    expect(stageSrc).not.toContain("<svg");
+    expect(aliasSrc).not.toContain("<svg");
+    expect(stageSrc).not.toContain("invoke(");
+    expect(aliasSrc).not.toContain("invoke(");
+  });
+
+  it("별칭 창을 취소 · Esc로 닫으면 원래 연결 단추로, 확인으로 연결을 마치면 연결된 줄로 초점이 이동한다", async () => {
+    personalPort.enable.mockImplementation(async (harness, alias) => ({
+      id: "agent-codex-1",
+      handle: alias,
+      displayName: alias,
+      harness,
+      enabled: true,
+      label: "내 Codex",
+    }));
+    const { unmount } = mountStage({ role: "owner" });
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-action-codex"]') !== null,
+      "codex connect button ready"
+    );
+
+    // 1) 취소 단추로 닫기 -> 원래 「연결」 단추로 복귀
+    const connectBtn = document.querySelector<HTMLButtonElement>('[data-testid="local-agent-action-codex"]');
+    if (!connectBtn) throw new Error("missing codex connect button");
+    act(() => {
+      connectBtn.focus();
+      connectBtn.click();
+    });
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-alias-dialog"]') !== null,
+      "alias open for cancel"
+    );
+    act(() => {
+      document.querySelector<HTMLButtonElement>('[data-testid="local-agent-alias-cancel"]')?.click();
+    });
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-alias-dialog"]') === null,
+      "alias closed after cancel"
+    );
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-testid="local-agent-action-codex"]')
+    );
+
+    // 2) Esc 키로 닫기 -> 원래 「연결」 단추로 복귀
+    act(() => {
+      document.querySelector<HTMLButtonElement>('[data-testid="local-agent-action-codex"]')?.click();
+    });
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-alias-dialog"]') !== null,
+      "alias open for escape"
+    );
+    act(() => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+      );
+    });
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-alias-dialog"]') === null,
+      "alias closed after escape"
+    );
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-testid="local-agent-action-codex"]')
+    );
+
+    // 3) 확인으로 연결 마치기 -> 연결 단추가 사라져도 BODY로 떨어지지 않고 연결된 줄로 이동
+    act(() => {
+      document.querySelector<HTMLButtonElement>('[data-testid="local-agent-action-codex"]')?.click();
+    });
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-alias-dialog"]') !== null,
+      "alias open for confirm"
+    );
+    act(() => {
+      document.querySelector<HTMLButtonElement>('[data-testid="local-agent-alias-confirm"]')?.click();
+    });
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-alias-dialog"]') === null,
+      "alias closed after confirm"
+    );
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-action-codex"]') === null,
+      "connect button removed"
+    );
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-testid="local-agent-tool-codex"]')
+    );
+    unmount();
+  });
+
+  it("줄 끝 단추의 낭독 이름에 도구 이름이 붙어 한 장면에서 서로 겹치지 않는다(보이는 글자는 그대로)", async () => {
+    // 1) 혼합 장면 (로그인 · 연결 · 공식 안내 · API 키 공식 안내)
+    const mixed = mountStage({ role: "owner" });
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-state-tools"]') !== null,
+      "mixed scene ready"
+    );
+    const mixedButtons = [
+      ...document.querySelectorAll<HTMLButtonElement>(".local-agent-row-action button"),
+    ];
+    expect(mixedButtons).toHaveLength(4);
+    expect(mixedButtons.map((btn) => btn.textContent?.trim())).toEqual([
+      "로그인",
+      "연결",
+      "공식 안내 보기",
+      "API 키 공식 안내 보기",
+    ]);
+    const mixedAria = mixedButtons.map((btn) => btn.getAttribute("aria-label") ?? "");
+    expect(mixedAria).toEqual([
+      "Claude Code 로그인",
+      "Codex 연결",
+      "Grok Build 공식 안내 보기",
+      "Gemini CLI API 키 공식 안내 보기",
+    ]);
+    expect(new Set(mixedAria).size).toBe(mixedAria.length);
+    mixed.unmount();
+
+    // 2) 설치 0개 장면 (앞 두 줄 보이는 글자가 모두 「설치 안내」여도 낭독 이름은 서로 다르다)
+    vi.mocked(detectLocalTools).mockResolvedValue(PROBES_EMPTY);
+    const empty = mountStage({ role: "owner" });
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-state-empty"]') !== null,
+      "empty scene ready"
+    );
+    const emptyButtons = [
+      ...document.querySelectorAll<HTMLButtonElement>(".local-agent-row-action button"),
+    ];
+    expect(emptyButtons).toHaveLength(4);
+    expect(emptyButtons[0]?.textContent?.trim()).toBe("설치 안내");
+    expect(emptyButtons[1]?.textContent?.trim()).toBe("설치 안내");
+    const emptyAria = emptyButtons.map((btn) => btn.getAttribute("aria-label") ?? "");
+    expect(emptyAria).toEqual([
+      "Claude Code 설치 안내",
+      "Codex 설치 안내",
+      "Grok Build 공식 안내 보기",
+      "Gemini CLI API 키 공식 안내 보기",
+    ]);
+    expect(new Set(emptyAria).size).toBe(emptyAria.length);
+    empty.unmount();
   });
 });

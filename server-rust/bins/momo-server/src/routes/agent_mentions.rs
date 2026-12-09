@@ -667,7 +667,7 @@ enum DeliveryGate {
     /// owner's client sends the message and then a signed spawn, so there is no
     /// run, no job and no outbox row here, whoever called. Checked BEFORE
     /// channel membership on purpose: the owner calls the alias from any room
-    /// (결재 2026-10-08, 「소유자면 어디서나」), and a teammate's call must still
+    /// (소유자는 채널 멤버 여부와 무관하게 어느 방에서나 호출 가능), and a teammate's call must still
     /// be told whose agent this is. `Some` = a teammate's call (the `NonOwner`
     /// sentence); `None` = the owner's (an audited no-op).
     PersonalAgent(Option<SubscriptionNoticeKind>),
@@ -1111,7 +1111,7 @@ async fn enqueue_turn_in_tx(
     }))
 }
 
-/// ADR-0162 증보 5 W1~W3 (#3851, 결재 「깨우기 (추천)」 2026-10-15) — a human's
+/// ADR-0162 증보 5 W1~W3 (#3851, 스레드 후속 답글 자동 깨우기) — a human's
 /// reply that addressed **no** agent, in a thread an agent opened, wakes that
 /// agent as a job.
 ///

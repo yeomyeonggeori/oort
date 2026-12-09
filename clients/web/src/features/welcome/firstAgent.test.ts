@@ -289,15 +289,18 @@ describe("캡처 비밀은 디자인 모드만", () => {
     expect(firstAgentCaptureDetected(null)).toBeNull();
   });
 
-  it("done 이 아닌 포즈는 detected 를 심지 않는다", () => {
-    expect(src("./FirstAgentStage.tsx")).toContain(
-      "firstAgentCaptureDetected(pose)"
+  it("첫 실행 개인 도구 단계는 호스티드 detected 픽스처를 심지 않는다 (#6616)", () => {
+    expect(src("./FirstAgentStage.tsx")).not.toContain(
+      "firstAgentCaptureDetected"
     );
     expect(src("./FirstAgentStage.tsx")).not.toContain(
-      'firstAgentCaptureDetected("done")'
+      "HostedAgentWizard"
     );
-    expect(src("./FirstAgentStage.tsx")).not.toMatch(
-      /useState<HostedAgentConnection \| null>\(\s*firstAgentCaptureDetected/
+    expect(src("./FirstAgentStage.tsx")).not.toContain(
+      "listHostedConnections"
+    );
+    expect(src("./FirstAgentStage.tsx")).not.toContain(
+      "fetchProviderLink"
     );
   });
 
