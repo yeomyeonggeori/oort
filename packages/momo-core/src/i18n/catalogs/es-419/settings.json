@@ -84,5 +84,11 @@
   "settings.appearance.jumpColor": "Colores",
   "settings.appearance.jumpBackdrop": "Fondo",
   "settings.appearance.jumpFont": "Fuente",
-  "settings.appearance.jumpDisplay": "Visualización"
+  "settings.appearance.jumpDisplay": "Visualización",
+  "settings.appearance.prominentActiveLabel": "Destacar elemento seleccionado",
+  "settings.appearance.prominentActiveHint": "Rellena la fila seleccionada de la barra lateral y el riel con el color principal para que destaque.",
+  "settings.appearance.threadLayoutLabel": "Diseño de hilos",
+  "settings.appearance.threadLayoutHint": "Elige si los hilos y paneles de trabajo se abren junto a la conversación o superpuestos. Lado a lado se superpone automáticamente en ventanas angostas.",
+  "settings.appearance.threadLayoutSplit": "Lado a lado",
+  "settings.appearance.threadLayoutFocus": "Superpuesto"
 }

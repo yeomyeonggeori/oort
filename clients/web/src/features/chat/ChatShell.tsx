@@ -1,3 +1,4 @@
+import { useAppearance } from "@/design/theme";
 import { ConversationWallpaper } from "@/design/wallpaper/WallpaperSurface";
 import { DmAgentsMenu } from "./DmAgentsMenu";
 import { dmLeaveMode, dmLeaveOffered, higherHistoryFloor } from "@momo/core/features/channels/dmLeave";
@@ -1022,9 +1023,11 @@ export function ChatShell() {
   // `drawerWidth`가 두 절 **밖**에 있는 것이 그 사실의 모양이다: 무엇이 덮느냐는
   // 절마다 다르지만 덮는 폭은 하나다. 절 안에 두 번 적으면 다음 사람이 한쪽만
   // 옮길 수 있고, 그것이 이 티켓이 고친 결함이다.
+  const { threadLayout } = useAppearance();
+  const focusOverlay = threadLayout === "focus";
   const covered =
     !workPanelOpen &&
-    drawerWidth &&
+    (drawerWidth || focusOverlay) &&
     ((workOpen && !thread && stressCount === 0) ||
       (thread !== null && channelId !== null));
   useEffect(() => {

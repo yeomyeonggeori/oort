@@ -2720,6 +2720,42 @@ export const catalog: MessageCatalog = {
       "value": "跳至外觀設定分組"
     }
   ],
+  "settings.appearance.prominentActiveHint": [
+    {
+      "type": 0,
+      "value": "用主色填滿已選的側邊欄列與導覽列項目，讓它更清楚。"
+    }
+  ],
+  "settings.appearance.prominentActiveLabel": [
+    {
+      "type": 0,
+      "value": "醒目顯示已選項目"
+    }
+  ],
+  "settings.appearance.threadLayoutFocus": [
+    {
+      "type": 0,
+      "value": "重疊"
+    }
+  ],
+  "settings.appearance.threadLayoutHint": [
+    {
+      "type": 0,
+      "value": "選擇討論串與工作面板在對話旁並排開啟或重疊開啟。選並排時，視窗較窄也會自動重疊開啟。"
+    }
+  ],
+  "settings.appearance.threadLayoutLabel": [
+    {
+      "type": 0,
+      "value": "討論串版面"
+    }
+  ],
+  "settings.appearance.threadLayoutSplit": [
+    {
+      "type": 0,
+      "value": "並排"
+    }
+  ],
   "settings.myTheme.adjusted": [
     {
       "type": 0,

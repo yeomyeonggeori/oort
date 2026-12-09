@@ -1,11 +1,62 @@
-/* 자리표시 (AP-1a #4186): 이 조각은 AP-2b(#4193)가 채운다. 지금은 비어 있다.
+/* 선택한 항목 강조 (AP-2b #4193 · #6602, 시안 8 C9 ②, ADR-0189 증보 3 D8).
  *
- * 대상: 선택한 항목 강조(`data-prominent-active`)
- * 건드릴 것: 선택 행의 채움과 글자색(`--primary`·`--on-primary`)
+ * 대상: 루트 `data-prominent-active` (켜짐 = 속성 존재, 꺼짐 = 속성 없음).
+ *   - 꺼짐: 이 파일의 어떤 규칙도 맞지 않아 이 PR 전과 계산된 값이 같다.
+ *   - 켜짐: 선택한 사이드바 줄(`.sidebar-row-selected`) · 레일 항목(`.rail-item-selected`)이
+ *     주 색 채움과 그 위 글자색이 된다.
  *
- * 규칙은 속성 선택자로 쓴다(예: `:root[data-prominent-active] .sidebar-row-selected { ... }`). 루트 속성 선택자는 `@utility`·단일 클래스
- * 규칙보다 특이도가 높아 소스 순서와 무관하게 이기므로, `@import`가 맨 위라는 사실 때문에
- * `tokens.css`를 고칠 필요가 없다. 어느 속성에 무엇이 찍히는지는
- * `packages/momo-core/src/design/rootStamp.ts`의 표가, 바닥 층 변수는 `tokens.css`의
- * `app-shell`이 정한다. 컨트롤은 이 규칙이 실제로 화면을 바꾸는 PR에서만 공개한다.
- */
+ * ## 띠 색이 있는 사이드바 위 대비 (4.5:1 이상)
+ *
+ * `tokens.css`는 `.sidebar-drawer` · `.settings-nav`에서 `--primary`를 `--on-band`, `--on-primary`를
+ * `--band`로 다시 묶는다. 그런데 선택 줄은 평소에 흰 면(`--surface`)이라 `band-surface`로
+ * `--primary`를 루트 값(`--primary-base`)으로 되돌려 놓았다.
+ * 어두운 띠(노을띠 라이트 등) 위에서 `--primary-base`(어두운 잉크)를 칠하면 띠에 묻히므로,
+ * 띠 위 영역(`.sidebar-drawer`와 600px 이상 `.settings-nav`)에서는 다시 `var(--on-band, var(--primary-base))`
+ * 채움과 `var(--band, var(--on-primary-base))` 글자로 묶는다. 띠가 없는 테마는 뒤 값(`--primary-base` ·
+ * `--on-primary-base`)으로 떨어지므로 어느 테마 · 모드 · 띠 조합에서도 채움 위 글자 대비가 4.5:1 이상이다.
+ *
+ * 안쪽 글자 · 아이콘 · 에이전트 이름 · 핸들(`--ink` · `--ink-muted` · `--icon` · `--agent`)도 같은
+ * 전경색으로 묶고, 잉크 알약(`bg-primary text-on-primary`)은 채움과 글자를 뒤집어 가독성을 유지한다.
+ * 이 파일은 레이어 밖이고 루트 속성 선택자를 쓰므로 `tokens.css`를 고치지 않는다. */
+
+:root[data-prominent-active] :is(.sidebar-row-selected, .rail-item-selected) {
+  --prominent-bg: var(--primary-base);
+  --prominent-fg: var(--on-primary-base);
+  --ink: var(--prominent-fg);
+  --ink-muted: var(--prominent-fg);
+  --icon: var(--prominent-fg);
+  --agent: var(--prominent-fg);
+  --primary: var(--prominent-fg);
+  --on-primary: var(--prominent-bg);
+  --surface-hover: var(--prominent-bg);
+  --surface-pressed: var(--prominent-bg);
+  --band-mark-edge: var(--prominent-fg);
+  background-color: var(--prominent-bg);
+  color: var(--prominent-fg);
+  box-shadow: none;
+}
+
+:root[data-prominent-active] .sidebar-drawer :is(.sidebar-row-selected, .rail-item-selected) {
+  --prominent-bg: var(--on-band, var(--primary-base));
+  --prominent-fg: var(--band, var(--on-primary-base));
+}
+
+@media (width >= 600px) {
+  :root[data-prominent-active] .settings-nav .sidebar-row-selected {
+    --prominent-bg: var(--on-band, var(--primary-base));
+    --prominent-fg: var(--band, var(--on-primary-base));
+  }
+}
+
+/* DM 닫기 X 단추(`dm-close`)는 `SidebarRow.tsx`에서 링크의 형제로 선택 줄 위에 겹쳐 선다. */
+:root[data-prominent-active] li:has(> .sidebar-row-selected) [data-testid="dm-close"] {
+  --ink: var(--on-primary-base);
+  --ink-muted: var(--on-primary-base);
+  --surface-pressed: var(--primary-base);
+}
+
+:root[data-prominent-active] .sidebar-drawer li:has(> .sidebar-row-selected) [data-testid="dm-close"] {
+  --ink: var(--band, var(--on-primary-base));
+  --ink-muted: var(--band, var(--on-primary-base));
+  --surface-pressed: var(--on-band, var(--primary-base));
+}

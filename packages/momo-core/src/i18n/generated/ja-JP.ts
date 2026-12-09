@@ -2696,6 +2696,42 @@ export const catalog: MessageCatalog = {
       "value": "外観設定のセクションへ移動"
     }
   ],
+  "settings.appearance.prominentActiveHint": [
+    {
+      "type": 0,
+      "value": "選択中のサイドバーの行とレール項目を濃い色で塗り、はっきり見せます。"
+    }
+  ],
+  "settings.appearance.prominentActiveLabel": [
+    {
+      "type": 0,
+      "value": "選択中の項目を強調"
+    }
+  ],
+  "settings.appearance.threadLayoutFocus": [
+    {
+      "type": 0,
+      "value": "重ねて表示"
+    }
+  ],
+  "settings.appearance.threadLayoutHint": [
+    {
+      "type": 0,
+      "value": "スレッドと作業パネルを会話の横に並べて開くか、重ねて開くかを選びます。並べて表示でもウィンドウが狭いときは自動で重なります。"
+    }
+  ],
+  "settings.appearance.threadLayoutLabel": [
+    {
+      "type": 0,
+      "value": "スレッドの表示"
+    }
+  ],
+  "settings.appearance.threadLayoutSplit": [
+    {
+      "type": 0,
+      "value": "並べて表示"
+    }
+  ],
   "settings.myTheme.adjusted": [
     {
       "type": 0,

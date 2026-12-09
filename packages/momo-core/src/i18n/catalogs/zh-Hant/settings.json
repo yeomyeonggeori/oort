@@ -84,5 +84,11 @@
   "settings.appearance.jumpColor": "顏色",
   "settings.appearance.jumpBackdrop": "背景",
   "settings.appearance.jumpFont": "字體",
-  "settings.appearance.jumpDisplay": "對話顯示"
+  "settings.appearance.jumpDisplay": "對話顯示",
+  "settings.appearance.prominentActiveLabel": "醒目顯示已選項目",
+  "settings.appearance.prominentActiveHint": "用主色填滿已選的側邊欄列與導覽列項目，讓它更清楚。",
+  "settings.appearance.threadLayoutLabel": "討論串版面",
+  "settings.appearance.threadLayoutHint": "選擇討論串與工作面板在對話旁並排開啟或重疊開啟。選並排時，視窗較窄也會自動重疊開啟。",
+  "settings.appearance.threadLayoutSplit": "並排",
+  "settings.appearance.threadLayoutFocus": "重疊"
 }

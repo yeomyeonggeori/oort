@@ -2837,6 +2837,42 @@ export const catalog: MessageCatalog = {
       "value": "Ir a una sección de apariencia"
     }
   ],
+  "settings.appearance.prominentActiveHint": [
+    {
+      "type": 0,
+      "value": "Rellena la fila seleccionada de la barra lateral y el riel con el color principal para que destaque."
+    }
+  ],
+  "settings.appearance.prominentActiveLabel": [
+    {
+      "type": 0,
+      "value": "Destacar elemento seleccionado"
+    }
+  ],
+  "settings.appearance.threadLayoutFocus": [
+    {
+      "type": 0,
+      "value": "Superpuesto"
+    }
+  ],
+  "settings.appearance.threadLayoutHint": [
+    {
+      "type": 0,
+      "value": "Elige si los hilos y paneles de trabajo se abren junto a la conversación o superpuestos. Lado a lado se superpone automáticamente en ventanas angostas."
+    }
+  ],
+  "settings.appearance.threadLayoutLabel": [
+    {
+      "type": 0,
+      "value": "Diseño de hilos"
+    }
+  ],
+  "settings.appearance.threadLayoutSplit": [
+    {
+      "type": 0,
+      "value": "Lado a lado"
+    }
+  ],
   "settings.myTheme.adjusted": [
     {
       "type": 0,

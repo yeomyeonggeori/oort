@@ -1,0 +1,126 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { contrast } from "@momo/core/design/color";
+import { MODES, THEME_IDS, THEME_SOURCE, type Mode } from "@momo/core/design/themes";
+import { deriveUserThemeMode } from "@momo/core/design/userThemeDerive";
+import { compileTokensCss } from "./compileTokensTestKit";
+
+// =============================================================================
+// #6602 (AP-2b #4193 · 시안 8 C9 ② ③):
+// 1. `prominent.css`와 `thread-layout.css`가 `tokens.css`에서 컴파일돼 실제 소비자 규칙을 낸다.
+// 2. 강조를 켠 선택 줄 채움 위 글자 대비가 4.5:1 이상이다 — 기본 테마(새벽하늘 · 흑연 · 노을띠)와
+//    내 테마(띠 없음 · 어두운 띠 · 밝은 띠) 각각의 밝게 · 어둡게, 띠 위 사이드바 포함.
+// 3. 기본 상태(강조 끔 · 나란히)에는 두 CSS 조각의 어떤 규칙도 맞지 않아 이 PR 전과 같다.
+// =============================================================================
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const PROMINENT_CSS = readFileSync(join(HERE, "prominent.css"), "utf8");
+const THREAD_LAYOUT_CSS = readFileSync(join(HERE, "thread-layout.css"), "utf8");
+
+const hexOf = (channels: readonly [number, number, number]) =>
+  "#" + channels.map((c) => c.toString(16).padStart(2, "0")).join("").toUpperCase();
+
+describe("prominent.css · thread-layout.css 컴파일 계약", () => {
+  it("tokens.css 컴파일 결과에 선택한 항목 강조 규칙이 들어 있고, 끔 상태 규칙은 0개다", async () => {
+    const css = await compileTokensCss([
+      "sidebar-drawer",
+      "settings-nav",
+      "sidebar-row",
+      "sidebar-row-selected",
+      "rail-item",
+      "rail-item-selected",
+      "band-surface",
+      "text-ink",
+      "text-ink-muted",
+      "text-agent",
+    ]);
+    expect(css).toMatch(/:root\[data-prominent-active\]\s+:is\(\.sidebar-row-selected,\s*\.rail-item-selected\)/);
+    expect(css).toMatch(/:root\[data-prominent-active\]\s+\.sidebar-drawer\s+:is\(\.sidebar-row-selected,\s*\.rail-item-selected\)/);
+    expect(css).toMatch(/:root\[data-prominent-active\]\s+\.settings-nav\s+\.sidebar-row-selected/);
+    expect(css).toMatch(/--prominent-bg:\s*var\(--on-band,\s*var\(--primary-base\)\)/);
+    expect(css).toMatch(/--prominent-fg:\s*var\(--band,\s*var\(--on-primary-base\)\)/);
+    // 모든 선언 블록이 `:root[data-prominent-active]` 아래에만 있어, 꺼짐 상태에서는 한 줄도 매칭되지 않는다.
+    const stripped = PROMINENT_CSS.replace(/\/\*[\s\S]*?\*\//g, "").replace(/@media[^{]+\{/g, "");
+    const selectors = [...stripped.matchAll(/([^{}]+)\{/g)].map((m) => m[1].trim()).filter(Boolean);
+    expect(selectors.length).toBeGreaterThanOrEqual(4);
+    for (const sel of selectors) {
+      expect(sel, sel).toContain(":root[data-prominent-active]");
+    }
+  });
+
+  it("tokens.css 컴파일 결과에 스레드 배치 focus 겹침 규칙이 들어 있고, split 규칙은 0개다", async () => {
+    const css = await compileTokensCss([
+      "thread-pane",
+      "work-pane",
+      "work-panel-pane",
+      "pane-wide-toggle",
+      "chat-region",
+      "route-region",
+    ]);
+    expect(css).toMatch(/:root\[data-thread-layout=(?:"focus"|focus)\]\s+:is\(\.thread-pane,\s*\.work-pane,\s*\.work-panel-pane\)/);
+    expect(css).toMatch(/:root\[data-thread-layout=(?:"focus"|focus)\]\s+\.pane-wide-toggle/);
+    // 모든 규칙이 `data-thread-layout="focus"`에만 걸려, `split`에서는 이 PR 전과 차이가 0이다.
+    const selectors = [...THREAD_LAYOUT_CSS.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}@]+)\{/g)].map((m) => m[1].trim());
+    expect(selectors.length).toBeGreaterThanOrEqual(2);
+    for (const sel of selectors) {
+      expect(sel, sel).toContain(':root[data-thread-layout="focus"]');
+    }
+    expect(THREAD_LAYOUT_CSS).not.toMatch(/data-thread-layout="split"/);
+  });
+});
+
+describe("선택한 항목 강조 대비 4.5:1 이상 — 기본 테마 · 내 테마 × 밝게 · 어둡게 (띠 위 포함)", () => {
+  it("기본 테마(새벽하늘 · 흑연 · 노을띠) 밝게 · 어둡게에서 채움 위 글자 대비가 모두 4.5:1 이상이다", () => {
+    for (const themeId of THEME_IDS) {
+      for (const mode of MODES) {
+        const src = THEME_SOURCE[themeId][mode];
+        // 띠가 없는 자리: `--primary-base` 채움 + `--on-primary-base` 글자.
+        const plainRatio = contrast(src.color["on-primary"], src.color.primary);
+        expect(plainRatio, `${themeId}/${mode} non-band`).toBeGreaterThanOrEqual(4.5);
+
+        // 띠 위 사이드바: `--on-band` 채움 + `--band` 글자 (띠가 있는 노을띠).
+        if (src.band !== null) {
+          const bandRatio = contrast(src.band.band, src.band["on-band"]);
+          expect(bandRatio, `${themeId}/${mode} band`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  });
+
+  it("내 테마(띠 없음 · 어두운 띠 · 밝은 띠 · 커스텀 바닥/면/글자) 밝게 · 어둡게에서 채움 위 글자 대비가 모두 4.5:1 이상이다", () => {
+    const darkBand = hexOf([0x14, 0x1b, 0x2b]);
+    const lightBand = hexOf([0xe8, 0xdf, 0xd0]);
+    const cases: ReadonlyArray<{
+      label: string;
+      input: Parameters<typeof deriveUserThemeMode>[0];
+      mode: Mode;
+      expectBand: boolean;
+    }> = [
+      { label: "내 테마(띠 없음) 라이트", input: { base: "dawnsky", signal: null, overrides: { light: { surface: hexOf([0xfb, 0xfc, 0xfd]) } } }, mode: "light", expectBand: false },
+      { label: "내 테마(띠 없음) 다크", input: { base: "dawnsky", signal: null, overrides: { dark: { surface: hexOf([0x1d, 0x21, 0x2a]) } } }, mode: "dark", expectBand: false },
+      { label: "내 테마(어두운 띠) 라이트", input: { base: "dawnsky", signal: null, overrides: { light: { band: darkBand } } }, mode: "light", expectBand: true },
+      { label: "내 테마(어두운 띠) 다크", input: { base: "dawnsky", signal: null, overrides: { dark: { band: darkBand } } }, mode: "dark", expectBand: true },
+      { label: "내 테마(밝은 띠) 라이트", input: { base: "graphite", signal: null, overrides: { light: { band: lightBand } } }, mode: "light", expectBand: true },
+      { label: "내 테마(짙은 남색 띠) 다크", input: { base: "graphite", signal: null, overrides: { dark: { band: hexOf([0x18, 0x22, 0x36]) } } }, mode: "dark", expectBand: true },
+      { label: "내 테마(노을띠 바탕) 라이트", input: { base: "noeul", signal: null, overrides: { light: { ink: hexOf([0x22, 0x1e, 0x19]) } } }, mode: "light", expectBand: true },
+      { label: "내 테마(노을띠 바탕) 다크", input: { base: "noeul", signal: null, overrides: { dark: { ink: hexOf([0xf2, 0xee, 0xe7]) } } }, mode: "dark", expectBand: true },
+    ];
+
+    for (const c of cases) {
+      const result = deriveUserThemeMode(c.input, c.mode);
+      expect(result.derived, c.label).not.toBeNull();
+      const tokens = result.derived!.tokens;
+      const plainRatio = contrast(tokens.color["on-primary"], tokens.color.primary);
+      expect(plainRatio, `${c.label} plain`).toBeGreaterThanOrEqual(4.5);
+
+      if (c.expectBand) {
+        expect(tokens.band, `${c.label} band`).not.toBeNull();
+        const band = tokens.band!;
+        const bandRatio = contrast(band.band, band["on-band"]);
+        expect(bandRatio, `${c.label} on-band fill`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+});

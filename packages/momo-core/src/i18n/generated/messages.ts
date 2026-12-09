@@ -3804,6 +3804,12 @@ export const messageKeys = [
   "settings.appearance.linkPreviewOffHint",
   "settings.appearance.linkPreviewRich",
   "settings.appearance.linkPreviewRichHint",
+  "settings.appearance.prominentActiveHint",
+  "settings.appearance.prominentActiveLabel",
+  "settings.appearance.threadLayoutFocus",
+  "settings.appearance.threadLayoutHint",
+  "settings.appearance.threadLayoutLabel",
+  "settings.appearance.threadLayoutSplit",
   "settings.appearance.wallpaperDescription",
   "settings.appearance.wallpaperPreview",
   "settings.appearance.wallpaperPreviewHint",
@@ -10376,6 +10382,12 @@ export const argumentSpecs = {
   "settings.appearance.linkPreviewOffHint": {},
   "settings.appearance.linkPreviewRich": {},
   "settings.appearance.linkPreviewRichHint": {},
+  "settings.appearance.prominentActiveHint": {},
+  "settings.appearance.prominentActiveLabel": {},
+  "settings.appearance.threadLayoutFocus": {},
+  "settings.appearance.threadLayoutHint": {},
+  "settings.appearance.threadLayoutLabel": {},
+  "settings.appearance.threadLayoutSplit": {},
   "settings.appearance.wallpaperDescription": {},
   "settings.appearance.wallpaperPreview": {},
   "settings.appearance.wallpaperPreviewHint": {},
@@ -16195,6 +16207,12 @@ export interface MessageArgs {
   "settings.appearance.linkPreviewOffHint": Record<string, never>;
   "settings.appearance.linkPreviewRich": Record<string, never>;
   "settings.appearance.linkPreviewRichHint": Record<string, never>;
+  "settings.appearance.prominentActiveHint": Record<string, never>;
+  "settings.appearance.prominentActiveLabel": Record<string, never>;
+  "settings.appearance.threadLayoutFocus": Record<string, never>;
+  "settings.appearance.threadLayoutHint": Record<string, never>;
+  "settings.appearance.threadLayoutLabel": Record<string, never>;
+  "settings.appearance.threadLayoutSplit": Record<string, never>;
   "settings.appearance.wallpaperDescription": Record<string, never>;
   "settings.appearance.wallpaperPreview": Record<string, never>;
   "settings.appearance.wallpaperPreviewHint": Record<string, never>;
