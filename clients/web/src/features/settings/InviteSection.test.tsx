@@ -6,9 +6,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@momo/core/lib/api";
 import type { CreatedInvite, InviteCode } from "@momo/core/features/settings/api";
+import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
 import { LocaleContext } from "@/i18n/localeContext";
 import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
-import type { AppLocale } from "@/i18n/localeStore";
+import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { InviteSection } from "./InviteSection";
 
 const WS = "00000000-0000-7000-8000-000000000001";
@@ -34,10 +35,19 @@ const reactActEnvironment = globalThis as typeof globalThis & {
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 let korean: AppLocale;
+let english: AppLocale;
 
 beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   korean = await koreanLocaleForTest();
+  english = await createAppLocale(
+    {
+      readPreference: () => "en-US",
+      writePreference: () => undefined,
+      readDevice: () => ({ languages: ["en-US"], timeZone: "UTC" }),
+    },
+    { loadCatalog: async () => enCatalog, applyLang: () => undefined }
+  );
 });
 
 function invite(over: Partial<InviteCode> = {}): InviteCode {
@@ -233,7 +243,7 @@ describe("설정 › 멤버와 초대", () => {
       invite({ id: "g2", codePreview: "GST002", role: "guest", revokedAtMs: NOW - 10 }),
       invite({ id: "m1", codePreview: "MEM001", role: "member" }),
     ]);
-    const h = await render();
+    const h = await render(false, true, korean);
     const rows = [...h.querySelectorAll('[data-testid="invite-list"] li')].map(
       (row) => row.textContent ?? ""
     );
@@ -276,5 +286,33 @@ describe("설정 › 멤버와 초대", () => {
     // 제공자가 없는 화면은 영어 사전으로 읽는다(영어 사전은 코어에 실려 있다).
     const en = await submit(await render());
     expect(en).toBe("Guest invites are paused until channel-specific invites are available.");
+  });
+
+  it("영어 화면 (#6473): 초대 역할 선택지와 발급 목록의 역할 이름이 영어 사전에서 나오고 한글이 없다", async () => {
+    listInvites.mockResolvedValue([
+      invite({ id: "m1", codePreview: "MEM001", role: "member" }),
+      invite({ id: "a1", codePreview: "ADM001", role: "admin" }),
+      invite({ id: "g1", codePreview: "GST001", role: "guest" }),
+    ]);
+    const h = await render(false, true, english);
+    const radioLabels = [...h.querySelectorAll('input[name="invite-role"]')].map((input) =>
+      input.closest("label")?.textContent ?? ""
+    );
+    expect(radioLabels).toHaveLength(2);
+    expect(radioLabels[0]).toContain("Member");
+    expect(radioLabels[0]).toContain("Read and post in channels.");
+    expect(radioLabels[1]).toContain("Admin");
+    expect(radioLabels[1]).toContain("Manage invites and workspace settings.");
+    for (const text of radioLabels) {
+      expect(text).not.toMatch(/[가-힣]/);
+    }
+
+    const roleTexts = [...h.querySelectorAll('[data-testid="invite-list"] li')].map(
+      (li) => li.querySelectorAll("span")[2]?.textContent ?? ""
+    );
+    expect(roleTexts).toEqual(["Member", "Admin", "Guest"]);
+    for (const text of roleTexts) {
+      expect(text).not.toMatch(/[가-힣]/);
+    }
   });
 });

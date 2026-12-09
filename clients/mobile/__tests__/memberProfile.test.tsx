@@ -24,6 +24,8 @@ import {
   type MessageRowActions,
 } from '../src/features/conversation/MessageRow';
 import { MemberProfileSheet } from '../src/features/directory/MemberProfileSheet';
+import { createMobileLocaleController } from '../src/i18n/controller';
+import { MobileLocaleProvider } from '../src/i18n/LocaleProvider';
 import {
   tileLabelWidth,
   tilesFitInRow,
@@ -781,5 +783,52 @@ describe('메시지의 프로필 문은 얼굴이다 — 이름은 문이 아니
     );
     expect(screen.queryByTestId('profile-author-target')).toBeNull();
     expect(screen.getByText('박서연')).toBeTruthy();
+  });
+});
+
+describe('영어 화면 (#6473): 멤버 프로필 시트의 역할 이름이 영어 사전에서 나오고 한글이 없다', () => {
+  it('네 기본 역할 모두 영어로 보이고 워크스페이스 덮어쓰기는 그대로 남는다', async () => {
+    for (const [role, expected] of [
+      ['owner', 'Owner'],
+      ['admin', 'Admin'],
+      ['member', 'Member'],
+      ['guest', 'Guest'],
+    ] as const) {
+      const enPerson = member({
+        id: OTHER,
+        displayName: 'Alex Park',
+        handle: 'alex',
+        role,
+      });
+      const view = render(
+        <MobileLocaleProvider
+          createController={() =>
+            createMobileLocaleController({
+              port: {
+                readPreference: () => 'en-US',
+                writePreference: () => {},
+                readDevice: () => ({ languages: ['en-US'] }),
+              },
+              initializeIntl: () => {},
+            })
+          }>
+          <MemberProfileSheet
+            member={enPerson}
+            directory={makeDirectory([SELF_MEMBER, AGENT_MEMBER, enPerson])}
+            selfMemberId={SELF}
+            online
+            dmPending={false}
+            dmError={null}
+            nowMs={BASE_MS}
+            onClose={jest.fn()}
+            onOpenDm={jest.fn()}
+          />
+        </MobileLocaleProvider>,
+      );
+      const roleNode = await screen.findByTestId('profile-role');
+      expect(roleNode).toHaveTextContent(expected);
+      expect(String(roleNode.props.children)).not.toMatch(/[가-힣]/);
+      view.unmount();
+    }
   });
 });

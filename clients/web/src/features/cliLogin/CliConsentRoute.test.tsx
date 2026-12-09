@@ -15,9 +15,11 @@ import {
   CLI_SCOPES,
   cliScopeSentenceKeys,
 } from "@momo/core/features/cliLogin/consent";
+import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
 import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
 import { createMessageCopy } from "@momo/core/testkit";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
 import type { SessionRestoreStatus } from "@/app/session";
 import { CliConsentRoute } from "./CliConsentRoute";
@@ -32,6 +34,14 @@ import { CliConsentRoute } from "./CliConsentRoute";
 // 키를 풀어 예전 한국어를 그대로 단정한다.
 const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
 const koLocale = await koreanLocale();
+const enLocale = await createAppLocale(
+  {
+    readPreference: () => "en-US",
+    writePreference: () => undefined,
+    readDevice: () => ({ languages: ["en-US"], timeZone: "UTC" }),
+  },
+  { loadCatalog: async () => enCatalog, applyLang: () => undefined }
+);
 const CLI_CONSENT_APPROVE_LABEL = ko(CLI_CONSENT_APPROVE_LABEL_KEY);
 const CLI_CONSENT_CREDENTIAL_LIMIT = ko(CLI_CONSENT_CREDENTIAL_LIMIT_KEY);
 const CLI_CONSENT_DENY_LABEL = ko(CLI_CONSENT_DENY_LABEL_KEY);
@@ -198,11 +208,12 @@ afterEach(() => {
 function mountRoute(opts: {
   status?: SessionRestoreStatus;
   session?: LoginResponse | null;
+  locale?: AppLocale;
 } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const onLoggedIn = vi.fn();
   render(
-    <LocaleProvider locale={koLocale}>
+    <LocaleProvider locale={opts.locale ?? koLocale}>
       <QueryClientProvider client={client}>
         <CliConsentRoute
           status={opts.status ?? "signed-in"}
@@ -706,5 +717,30 @@ describe("동의 화면: 세션", () => {
     mountRoute();
     expect(await screen.findByTestId("cli-consent-signin")).toBeTruthy();
     expect(screen.queryByTestId("cli-consent-preview-error")).toBeNull();
+  });
+});
+
+describe("동의 화면: 영어 화면 역할 이름 (#6473)", () => {
+  it("영어 화면에서 승인 주체 줄의 역할 이름이 영어 사전에서 나오고 한글이 없다", async () => {
+    for (const [role, expected] of [
+      ["owner", "Owner"],
+      ["admin", "Admin"],
+      ["member", "Member"],
+      ["guest", "Guest"],
+    ] as const) {
+      cleanup();
+      handlers.preview = () => ({
+        body: wirePreview({
+          workspaceName: "Dawn Studio",
+          memberDisplayName: "Alex Park",
+          role,
+        }),
+      });
+      mountRoute({ locale: enLocale });
+      await form();
+      const memberText = screen.getByText(`Alex Park · ${expected}`);
+      expect(memberText.textContent).toBe(`Alex Park · ${expected}`);
+      expect(memberText.textContent ?? "").not.toMatch(/[가-힣]/);
+    }
   });
 });

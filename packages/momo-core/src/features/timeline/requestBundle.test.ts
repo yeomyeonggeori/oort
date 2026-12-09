@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { AgentRunBundle, AgentRunProgress, Message } from "../../lib/api";
 import { agentCardModel, agentRequestBundle } from "./agentCardModel";
+import { catalog as enCatalog } from "../../i18n/generated/en-US";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { createMessageCopy } from "../../testkit";
 import {
   remainingTime,
   requestBundleDecisionMode,
+  requestBundleModel,
   runBundleCanDecide,
   runBundleSnapshot,
 } from "./requestBundle";
@@ -147,5 +149,25 @@ describe("결정 모드는 서버 값이 먼저다 (#4763)", () => {
   it("서버가 모드를 안 보낸 옛 응답은 지금처럼 공개 사실로 읽는다(폴백)", () => {
     expect(requestBundleDecisionMode(card({ action_type: "tool_call", tool_name: "shell", ...SPAWN }))).toBe("open");
     expect(requestBundleDecisionMode(card({ action_type: "tool_call", tool_name: "shell" }))).toBe("inline");
+  });
+
+  it("#6473: 영어 사전으로 묶음 상세를 지으면 필요 역할 이름이 영어로 나오고 한글이 없다", () => {
+    const en = createMessageCopy({ messageLocale: "en-US", catalog: enCatalog });
+    const c = card({
+      action_type: "workspace_action",
+      action: { id: "channel.create", rows: [], required_role: "admin" },
+    });
+    const built = requestBundleModel(c, {
+      viewerKind: "human",
+      canDecide: true,
+      nowMs: NOW,
+      formatMessage: en,
+    });
+    const roleRow = built.details.rows.find(
+      (row): row is { label: string; value: string } =>
+        "label" in row && "value" in row && row.label === "Who can decide"
+    );
+    expect(roleRow?.value).toBe("Admin");
+    expect(roleRow?.value ?? "").not.toMatch(/[가-힣]/);
   });
 });

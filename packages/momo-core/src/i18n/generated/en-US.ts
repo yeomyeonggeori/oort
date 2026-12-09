@@ -14255,6 +14255,144 @@ export const catalog: MessageCatalog = {
       "value": "Access suspended"
     }
   ],
+  "directory.wake.cooldownMinutes": [
+    {
+      "type": 0,
+      "value": "You can wake it again in "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minute"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minutes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "directory.wake.cooldownSeconds": [
+    {
+      "type": 0,
+      "value": "You can wake it again in "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " second"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seconds"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "directory.wake.failureConflict": [
+    {
+      "type": 0,
+      "value": "Can't wake it. The connection is off or no doorbell is registered."
+    }
+  ],
+  "directory.wake.failureForbidden": [
+    {
+      "type": 0,
+      "value": "You don't have permission to wake this agent."
+    }
+  ],
+  "directory.wake.failureNotFound": [
+    {
+      "type": 0,
+      "value": "Couldn't wake it. This server may not use a doorbell, or you may not have permission to wake it."
+    }
+  ],
+  "directory.wake.failureUnknown": [
+    {
+      "type": 0,
+      "value": "Couldn't wake it again. Try again in a moment."
+    }
+  ],
+  "directory.wake.label": [
+    {
+      "type": 0,
+      "value": "Wake again"
+    }
+  ],
+  "directory.wake.limitedHourly": [
+    {
+      "type": 0,
+      "value": "Hourly wake limit reached."
+    }
+  ],
+  "directory.wake.limitedHourlyShort": [
+    {
+      "type": 0,
+      "value": "Hourly wake limit reached"
+    }
+  ],
+  "directory.wake.limitedRecent": [
+    {
+      "type": 0,
+      "value": "Just sent a wake signal."
+    }
+  ],
+  "directory.wake.limitedRecentShort": [
+    {
+      "type": 0,
+      "value": "Just sent a wake signal"
+    }
+  ],
+  "directory.wake.requestedSentence": [
+    {
+      "type": 0,
+      "value": "Wake signal sent. The label will show shortly if the agent picks up the work."
+    }
+  ],
+  "directory.wake.wokenLead": [
+    {
+      "type": 0,
+      "value": "Wake signal sent"
+    }
+  ],
   "downloads.action.open": [
     {
       "type": 0,
@@ -32756,6 +32894,18 @@ export const catalog: MessageCatalog = {
       "value": "Guest invites are paused until channel-specific invites are available."
     }
   ],
+  "settings.invite.roleDetailAdmin": [
+    {
+      "type": 0,
+      "value": "Manage invites and workspace settings."
+    }
+  ],
+  "settings.invite.roleDetailMember": [
+    {
+      "type": 0,
+      "value": "Read and post in channels."
+    }
+  ],
   "settings.myTheme.adjusted": [
     {
       "type": 0,
@@ -35252,6 +35402,24 @@ export const catalog: MessageCatalog = {
       "value": "New DM"
     }
   ],
+  "sidebar.now.awaitingApproval": [
+    {
+      "type": 0,
+      "value": "Needs approval"
+    }
+  ],
+  "sidebar.now.claimed": [
+    {
+      "type": 0,
+      "value": "Picked up"
+    }
+  ],
+  "sidebar.now.connectionMaybeOff": [
+    {
+      "type": 0,
+      "value": "Connection may be off"
+    }
+  ],
   "sidebar.now.more": [
     {
       "type": 6,
@@ -35386,6 +35554,29 @@ export const catalog: MessageCatalog = {
       "value": "status"
     }
   ],
+  "sidebar.now.queued": [
+    {
+      "type": 0,
+      "value": "Queued"
+    }
+  ],
+  "sidebar.now.queuedPosition": [
+    {
+      "type": 0,
+      "value": "Queued #"
+    },
+    {
+      "type": 2,
+      "value": "position",
+      "style": null
+    }
+  ],
+  "sidebar.now.stale": [
+    {
+      "type": 0,
+      "value": "Disconnected, so updates paused. Showing the last known status."
+    }
+  ],
   "sidebar.now.stepNotStarted": [
     {
       "type": 0,
@@ -35408,6 +35599,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Waiting for a decision"
+    }
+  ],
+  "sidebar.now.uncollected": [
+    {
+      "type": 0,
+      "value": "Not picked up yet"
     }
   ],
   "sidebar.now.working": [
@@ -37823,6 +38020,80 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Waiting for another participant to allow this"
+    }
+  ],
+  "timeline.approvalRole.agentEditor": [
+    {
+      "type": 0,
+      "value": "Target agent's owner or admin"
+    }
+  ],
+  "timeline.approvalRole.dmParticipant": [
+    {
+      "type": 0,
+      "value": "Conversation participant on this card"
+    }
+  ],
+  "timeline.approvalRole.onlyCanApprove": [
+    {
+      "type": 0,
+      "value": "Only "
+    },
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": " can approve this."
+    }
+  ],
+  "timeline.approvalRole.requestingMember": [
+    {
+      "type": 0,
+      "value": "Requester"
+    }
+  ],
+  "timeline.approvalRole.requiredKnown": [
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": " must approve this. This request is still pending, so let someone who can decide know."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.approvalRole.requiredUnknown": [
+    {
+      "type": 0,
+      "value": "The "
+    },
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": " role is required to approve this. This request is still pending, so let someone who can decide know."
+    }
+  ],
+  "timeline.approvalRole.workspaceOperator": [
+    {
+      "type": 0,
+      "value": "Workspace operator (admin)"
     }
   ],
   "timeline.artifact.branch": [

@@ -10,6 +10,7 @@ import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {font, radius, space, type Palette} from '../../design/tokens';
 import {useStyles} from '../../design/theme';
+import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useSession} from '../../session/useSession';
 import {useDirectory} from '../workspace/queries';
 import {useAgentLiveness} from './useAgentLiveness';
@@ -33,13 +34,14 @@ export function AgentLivenessLabel({
   testID?: string;
 }): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
   const {liveness, nowMs} = useAgentLiveness(agentId);
   const {workspaceId, member} = useSession();
   const directory = useDirectory(workspaceId).directory;
   if (liveness === null || liveness === undefined) {
     return null;
   }
-  const view = livenessView(liveness, nowMs);
+  const view = livenessView(liveness, nowMs, formatMessage);
   // 경고색은 할 수 있는 일이 있는 사람(owner/admin)에게만 경고다. 규칙은 core 한 곳이다 (#3964).
   const mayAct = mayActOnLiveness(memberFor(directory, member.id)?.role);
   const tone: LivenessTone = livenessToneFor(view, mayAct);

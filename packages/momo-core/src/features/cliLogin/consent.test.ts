@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "../../lib/api";
 import { NetworkError, networkErrorMessage } from "../../lib/http";
 import { WireShapeError } from "../../lib/wire";
+import { catalog as enCatalog } from "../../i18n/generated/en-US";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { createLocaleService, resolveLocaleContext } from "../../i18n";
 import { createMessageCopy } from "../../testkit";
@@ -19,6 +20,7 @@ import {
   cliCanDeny,
   CliLoginApiError,
   cliConsentLifetime,
+  cliConsentRoleLabel,
   cliConsentScreen,
   cliGrantedScopes,
   cliRetryWhen,
@@ -96,6 +98,7 @@ describe("parseCliConsentPreview", () => {
       serverHost: "oort.dalmuri.example",
       workspaceName: "달무리 스튜디오",
       memberDisplayName: "이도현",
+      role: "owner",
       roleLabel: "소유자",
       deviceName: "oort CLI · macOS",
       requestedScopes: [...CLI_SCOPES],
@@ -632,5 +635,26 @@ describe("cliConsentLifetime", () => {
     const other = life({ maxDays: 7, idleDays: 3, accessMinutes: 5 });
     expect(other).not.toContain("90");
     for (const value of ["7", "3", "5"]) expect(other).toContain(value);
+  });
+});
+
+describe("cliConsentRoleLabel (#6473)", () => {
+  it("영어 사전을 넘기면 역할 이름이 영어로 나오고 한글이 남지 않는다", () => {
+    const en = createMessageCopy({ messageLocale: "en-US", catalog: enCatalog });
+    for (const [role, expected] of [
+      ["owner", "Owner"],
+      ["admin", "Admin"],
+      ["member", "Member"],
+      ["guest", "Guest"],
+    ] as const) {
+      const parsed = parseCliConsentPreview(wirePreview({ role }));
+      expect(parsed.role).toBe(role);
+      const label = cliConsentRoleLabel(parsed, en);
+      expect(label).toBe(expected);
+      expect(label).not.toMatch(/[가-힣]/);
+    }
+    const unknown = parseCliConsentPreview(wirePreview({ role: "custom_role" }));
+    expect(unknown.role).toBeNull();
+    expect(cliConsentRoleLabel(unknown, en)).toBeNull();
   });
 });

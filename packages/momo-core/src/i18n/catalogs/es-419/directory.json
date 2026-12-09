@@ -33,5 +33,18 @@
   "directory.liveness.meaningQuiet": "No hay señales nuevas desde hace un rato. Puede que vuelva.",
   "directory.liveness.meaningUnresponsive": "Sin señales desde hace mucho tiempo.",
   "directory.liveness.meaningError": "El servidor rechazó una llamada de este agente.",
-  "directory.liveness.meaningInactive": "La conexión de este agente está desactivada."
+  "directory.liveness.meaningInactive": "La conexión de este agente está desactivada.",
+  "directory.wake.label": "Despertar de nuevo",
+  "directory.wake.requestedSentence": "Se envió la señal de activación. La etiqueta mostrará en breve si el agente toma el trabajo.",
+  "directory.wake.wokenLead": "Activación enviada",
+  "directory.wake.cooldownSeconds": "Puedes despertarlo de nuevo en {count, plural, one {# segundo} other {# segundos}}",
+  "directory.wake.cooldownMinutes": "Puedes despertarlo de nuevo en {count, plural, one {# minuto} other {# minutos}}",
+  "directory.wake.limitedHourly": "Se alcanzó el límite de activaciones por hora.",
+  "directory.wake.limitedHourlyShort": "Se alcanzó el límite de activaciones por hora",
+  "directory.wake.limitedRecent": "Se acaba de activar.",
+  "directory.wake.limitedRecentShort": "Se acaba de activar",
+  "directory.wake.failureNotFound": "No se pudo despertar. Es posible que este servidor no use timbre o que no tengas permiso para despertarlo.",
+  "directory.wake.failureConflict": "No se puede despertar. La conexión está desactivada o no hay ningún timbre registrado.",
+  "directory.wake.failureForbidden": "No tienes permiso para despertar a este agente.",
+  "directory.wake.failureUnknown": "No se pudo volver a despertar. Inténtalo de nuevo en un momento."
 }

@@ -21,8 +21,8 @@ import {
 } from "@momo/core/lib/api";
 import { ApiError } from "@momo/core/lib/api";
 import {
-  DEFAULT_ROLE_LABELS,
   ROLE_KEYS,
+  roleKeyLabel,
   type RoleKey,
   type RoleLabels,
 } from "@momo/core/features/directory/model";
@@ -441,6 +441,7 @@ function RoleLabelsEditor({
   offline: boolean;
 }) {
   const { session } = useSession();
+  const formatMessage = useFormatMessage();
   const directoryQuery = useDirectory(workspaceId);
   const client = useQueryClient();
   const self = memberFor(directoryQuery.directory, session.member.id);
@@ -510,14 +511,12 @@ function RoleLabelsEditor({
   const readOnly = !canEdit;
   const confirmedNonOperator = readOnly && directoryQuery.isSuccess;
   const locked = readOnly || offline;
-  const effectiveRows = ROLE_KEYS.map((key) => {
-    const override = labels[key]?.trim();
-    return {
-      key: DEFAULT_ROLE_LABELS[key],
-      value: override || DEFAULT_ROLE_LABELS[key],
-      prose: true,
-    };
-  });
+  const effectiveRows = ROLE_KEYS.map((key) => ({
+    roleKey: key,
+    key: roleKeyLabel(key, undefined, formatMessage),
+    value: roleKeyLabel(key, labels, formatMessage),
+    prose: true,
+  }));
 
   return (
     <SettingsSection
@@ -544,7 +543,7 @@ function RoleLabelsEditor({
           data-testid="workspace-role-labels"
         >
           {effectiveRows.map((row) => (
-            <SettingsRow key={row.key} label={row.key}>
+            <SettingsRow key={row.roleKey} label={row.key}>
               <span className="break-keep text-body text-ink">{row.value}</span>
             </SettingsRow>
           ))}
@@ -564,7 +563,7 @@ function RoleLabelsEditor({
             return (
               <div key={key} className="px-4 py-3">
                 <Field
-                  label={DEFAULT_ROLE_LABELS[key]}
+                  label={roleKeyLabel(key, undefined, formatMessage)}
                   htmlFor={fieldId}
                   error={error}
                 >
@@ -572,7 +571,7 @@ function RoleLabelsEditor({
                     id={fieldId}
                     name={fieldId}
                     value={draft[key]}
-                    placeholder={DEFAULT_ROLE_LABELS[key]}
+                    placeholder={roleKeyLabel(key, undefined, formatMessage)}
                     readOnly={locked}
                     aria-readonly={locked || undefined}
                     className={cn(locked && "opacity-50")}
