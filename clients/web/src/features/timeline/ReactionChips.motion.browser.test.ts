@@ -8,7 +8,7 @@ import type { Browser, Locator, Page } from "playwright";
 import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
 
 // =============================================================================
-// 반응 칩의 GIF 는 실제 엔진에서 계속 움직인다 (#5504, owner 2026-11-07 「계속 움직임」). 동작 줄이기는 멈춘 첫 장면, 화면 밖은 멈춤.
+// 반응 칩의 GIF 는 실제 엔진에서 멈추지 않고 계속 반복 재생된다 (#5504). 동작 줄이기는 멈춘 첫 장면, 화면 밖은 멈춤.
 //
 // 서버 GIF 는 NETSCAPE 반복 횟수가 3(= 총 4번)이라 타이머를 빼는 것만으로는 엔진이 4번째 재생 끝에서 마지막 장면에 멈춘다. 그래서 jsdom 의 「주소가 thumb 으로 안 바뀐다」는 단정만으로는 이 결함에서
 // 붉어질 수 없다. 이 시험은 **실제 엔진**(설치된 WebKit·Chromium 전부)이 그린 칩을 **화면 캡처**로 읽는다: 4번 재생이 끝나고도(코어 fixture GIF 는 100ms × 2장면 × 4번 = 800ms) 캡처가 계속 바뀌는가.

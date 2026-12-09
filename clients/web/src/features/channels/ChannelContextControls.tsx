@@ -20,6 +20,7 @@ import {
   statusDotTooltip,
   withOwnConnection,
 } from "@momo/core/features/presence/statusDot";
+import { releaseInert, useInertRefWhile } from "@/app/inert";
 import { useSession } from "@/app/session";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { memberFor, useDirectory } from "@/features/workspace/useWorkspace";
@@ -439,7 +440,7 @@ function HumanMemberRow({
         </span>
       }
       trailing={onRemove ? <MemberRowMenu member={member} onRemove={onRemove} formatMessage={formatMessage} /> : null}
-      after={<span className="sr-only">{spoken.join(", ")}</span>}
+      srSummary={spoken.join(", ")}
     />
   );
 }
@@ -508,7 +509,7 @@ function AgentMemberRow({
           </span>
         )
       }
-      after={<span className="sr-only">{spoken.join(", ")}</span>}
+      srSummary={spoken.join(", ")}
     />
   );
 }
@@ -648,15 +649,17 @@ function ChannelMemberPanelBody({
           : {})}
       >
         {showLoading ? (
-          <div aria-hidden="true" data-testid="channel-member-skeleton">
-            <ListGroup
-              label={<span className="inline-block h-2 w-8 rounded-sm bg-surface-hover align-middle" />}
-              surface="sheet"
-            >
-              {Array.from({ length: 4 }, (_, i) => (
-                <ListRowSkeleton key={i} testId="skeleton-row" />
-              ))}
-            </ListGroup>
+          <div aria-busy="true" data-testid="channel-member-skeleton">
+            <div aria-hidden="true">
+              <ListGroup
+                label={<span className="inline-block h-2 w-8 rounded-sm bg-surface-hover align-middle" />}
+                surface="sheet"
+              >
+                {Array.from({ length: 4 }, (_, i) => (
+                  <ListRowSkeleton key={i} testId="skeleton-row" />
+                ))}
+              </ListGroup>
+            </div>
           </div>
         ) : showEmpty ? (
           <EmptyInvite
@@ -823,12 +826,18 @@ function ChannelMemberPanelFrame({
   const receipt = useInlineConfirm();
   const [removedName, setRemovedName] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const stageUp = removing !== null;
+  // 단계가 서 있는 동안 뒤 목록은 흐리게 남되 초점·클릭·낭독에서 빠진다(#5913 M1).
+  // 반드시 아래 초점 복귀 effect 보다 먼저 선언해, 단계가 내려갈 때 `inert` 가 먼저 걷힌다.
+  useInertRefWhile(bodyRef, stageUp);
   // 단계가 내려간 뒤 초점이 갈 곳: 취소면 단계를 연 ⋯, 성공이면(그 줄은 사라졌다) 목록 칸.
   const focusAfterStage = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (removing !== null || focusAfterStage.current === null) return;
     const target = focusAfterStage.current;
     focusAfterStage.current = null;
+    releaseInert(bodyRef.current);
     (target.isConnected ? target : listRef.current)?.focus({ preventScroll: true });
   }, [removing]);
 
@@ -854,13 +863,16 @@ function ChannelMemberPanelFrame({
       setRemoving(null);
     });
   };
-  const stageUp = removing !== null;
   stageControl.current = { up: stageUp, pending: removal.pending, cancel: cancelRemove };
 
   return (
     <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1" data-testid="channel-member-frame">
       <div
-        className={cn("col-start-1 row-start-1 flex min-h-0 flex-col", stageUp && "invisible")}
+        ref={bodyRef}
+        className={cn(
+          "col-start-1 row-start-1 flex min-h-0 flex-col",
+          stageUp && "pointer-events-none select-none opacity-30"
+        )}
         aria-hidden={stageUp || undefined}
       >
         <ChannelMemberPanelBody
@@ -881,7 +893,7 @@ function ChannelMemberPanelFrame({
       {removing !== null ? (
         <ConfirmStage
           testId="channel-member-remove-stage"
-          className="col-start-1 row-start-1"
+          className="relative col-start-1 row-start-1 max-h-full self-start border-b border-line bg-surface-raised shadow-sm"
           tone="destructive"
           subject={
             <div className="flex min-w-0 items-center gap-2" data-testid="channel-member-remove-subject">
@@ -969,10 +981,13 @@ export function ChannelMemberPanel({
           aria-label={label}
           data-testid="channel-member-count"
           data-roster-status={status}
-          className={channelHeaderControlClass({ wide: true })}
+          className={cn(
+            channelHeaderControlClass({ wide: true }),
+            "channel-head-count-button"
+          )}
         >
           <Users className="size-4" aria-hidden="true" />
-          {status === "ready" && (
+          {status === "ready" ? (
             <span
               data-numeric
               aria-label={formatMessage("channels.memberPanel.numericCountLabel", {
@@ -981,7 +996,12 @@ export function ChannelMemberPanel({
             >
               {headCount}
             </span>
-          )}
+          ) : status === "loading" ? (
+            // 명단 응답이 오기 전에도 한 자리 수 폭을 예약해 응답 시 머리 단추가 밀리지 않게 한다(#5913).
+            <span aria-hidden="true" className="invisible" data-numeric>
+              0
+            </span>
+          ) : null}
         </button>
       </Tooltip>
       <DialogContent

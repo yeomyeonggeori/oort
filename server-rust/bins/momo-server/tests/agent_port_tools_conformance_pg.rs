@@ -13291,7 +13291,7 @@ async fn liveness_row_3742(
     .expect("liveness row")
 }
 
-/// RED PROOF (ADR-0200 D4-5, S3; 성재 결재 「생존 신호도 추가」). `oort_ping` proves a
+/// RED PROOF (ADR-0200 D4-5, S3 — 생존 신호 ping 포함). `oort_ping` proves a
 /// runtime is up and nothing more: on its own it is `alive_idle` — "alive, takes no
 /// work" — never `responsive`; a second ping inside 30 s is a harmless `recorded:false`
 /// that moves nothing; and the work signals (inbox read, a claim that took a job)

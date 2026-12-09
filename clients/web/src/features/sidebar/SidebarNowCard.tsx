@@ -4,8 +4,8 @@ import {
   isSystemRun,
   isUncollected,
   isUntakenHumanRun,
-  UNCOLLECTED_WORD,
   uncollectedReason,
+  uncollectedWord,
   waitingLead,
 } from "@momo/core/features/agents/runWaiting";
 import {
@@ -13,12 +13,7 @@ import {
   isStaleSignal,
   type AgentWorkingSignal,
 } from "@/features/agents/agentWorkingSignal";
-import {
-  agentLabel,
-  agentTurnBadgeCopy,
-  TURN_STALE_SENTENCE,
-  UNKNOWN_AGENT_NAME,
-} from "@/features/agents/turnCopy";
+import { agentLabel } from "@/features/agents/turnCopy";
 import {
   channelLabelParts,
   memberFor,
@@ -49,7 +44,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // ## 누가 기다리는 일만 싣는다 (#4285)
 //
 // 부른 사람이 없는 시스템 작업(환영 run)은 싣지 않는다 — 폰 홈 카드(`buildWorkingCard`)와 같은
-// 규칙이다(owner 2026-10-23: 환영 작업이 「대기 1번째 · 5시간째 기다려요」로 홈에 떠 있었다). 사람이
+// 규칙이다(환영 작업이 수 시간째 대기 상태로 홈에 남아 있던 회귀를 막는다). 사람이
 // 부른 요청을 아무도 가져가지 않은 채 5분이 넘으면 낱말이 「아직 받지 않았어요」로 바뀌고, 에이전트에게
 // 서버의 생존 경고(D4)가 있으면 짧은 문구가 장소 줄에 붙는다. 사이드바에는 시계가 없으므로 경과
 // 시간은 싣지 않는다(「5시간째」는 대화 아래 활동 줄이 말한다). 「취소」는 카드(링크) 안에 둘 수
@@ -98,9 +93,10 @@ export function SidebarNowCard({
   const turns = openTurns(signals, nowMs);
   if (turns.length === 0) return null;
   const lead = turns[0];
-  const name = memberNameParts(directory, lead.memberId, UNKNOWN_AGENT_NAME);
-  const copy = agentTurnBadgeCopy([lead], (memberId) =>
-    memberNameParts(directory, memberId, UNKNOWN_AGENT_NAME)
+  const name = memberNameParts(
+    directory,
+    lead.memberId,
+    formatMessage("directory.profile.kindAgent")
   );
   const channel = channels.find((c) => uuidEq(c.id, lead.channelId));
   const place = channel
@@ -122,15 +118,25 @@ export function SidebarNowCard({
   const uncollected = lead.state === "queued" && isUncollected(lead.server, nowMs);
   const waitLead =
     lead.state === "queued" && isUntakenHumanRun(lead.server)
-      ? waitingLead(liveness, nowMs, "short")
+      ? waitingLead(liveness, nowMs, "short", formatMessage)
       : undefined;
   // 끊긴 레일(`live` false)에서는 이유 줄을 싣지 않는다: 카드가 이미 「마지막으로 확인된 상태」라고 말하는데 그 위에
   // 「연결이 꺼져 있을 수 있어요」(에이전트의 연결)가 서면 어느 연결인지 가려지지 않고 마지막으로 읽은 판정이 단정처럼
   // 읽힌다(폰 `buildWorkingCard`와 같은 규칙 — design-review #4285 r1 M2·r2 N2).
-  const reason = uncollected && live ? uncollectedReason(liveness) : undefined;
+  const reason = uncollected && live ? uncollectedReason(liveness, formatMessage) : undefined;
   const stateText = uncollected
-    ? UNCOLLECTED_WORD
-    : (copy?.text ?? formatMessage("sidebar.now.working"));
+    ? uncollectedWord(formatMessage)
+    : lead.state === "awaiting_approval"
+      ? formatMessage("sidebar.now.awaitingApproval")
+      : lead.state === "queued"
+        ? lead.server?.phase === "claimed"
+          ? formatMessage("sidebar.now.claimed")
+          : lead.server?.queuePosition !== undefined
+            ? formatMessage("sidebar.now.queuedPosition", {
+                position: lead.server.queuePosition,
+              })
+            : formatMessage("sidebar.now.queued")
+        : formatMessage("sidebar.now.working");
   const accessible = [
     agentLabel(name),
     stateText,
@@ -139,7 +145,7 @@ export function SidebarNowCard({
     waitLead,
     reason,
     more > 0 ? formatMessage("sidebar.now.more", { count: more }) : null,
-    live ? null : TURN_STALE_SENTENCE,
+    live ? null : formatMessage("sidebar.now.stale"),
   ]
     .filter(Boolean)
     .join(", ");

@@ -33,5 +33,18 @@
   "directory.liveness.meaningQuiet": "しばらく新しい信号がありません。戻る可能性があります。",
   "directory.liveness.meaningUnresponsive": "長い間まったく信号がありません。",
   "directory.liveness.meaningError": "サーバーがこのエージェントの呼び出しを拒否しました。",
-  "directory.liveness.meaningInactive": "このエージェントの接続はオフになっています。"
+  "directory.liveness.meaningInactive": "このエージェントの接続はオフになっています。",
+  "directory.wake.label": "もう一度起こす",
+  "directory.wake.requestedSentence": "起動シグナルを送りました。エージェントが作業を受け取ったかは、まもなくラベルに表示されます。",
+  "directory.wake.wokenLead": "起動しました",
+  "directory.wake.cooldownSeconds": "{count, number}秒後にまた起こせます",
+  "directory.wake.cooldownMinutes": "{count, number}分後にまた起こせます",
+  "directory.wake.limitedHourly": "1時間あたりの起動上限に達しました。",
+  "directory.wake.limitedHourlyShort": "1時間あたりの起動上限に達しました",
+  "directory.wake.limitedRecent": "さきほど起こしました。",
+  "directory.wake.limitedRecentShort": "さきほど起こしました",
+  "directory.wake.failureNotFound": "起こせませんでした。このサーバーでドアベルが使われていないか、起こす権限がない可能性があります。",
+  "directory.wake.failureConflict": "起こせません。接続がオフになっているか、ドアベルが登録されていません。",
+  "directory.wake.failureForbidden": "このエージェントを起こす権限がありません。",
+  "directory.wake.failureUnknown": "もう一度起こせませんでした。しばらくしてからもう一度お試しください。"
 }

@@ -8,6 +8,8 @@ import AgentDetailScreen from '../src/screens/AgentDetailScreen';
 import AgentsScreen from '../src/screens/AgentsScreen';
 import {SAFE_GUTTER} from '../src/design/tokens';
 import {useAgentLiveness} from '../src/features/agents/useAgentLiveness';
+import {createMobileLocaleController} from '../src/i18n/controller';
+import {MobileLocaleProvider} from '../src/i18n/LocaleProvider';
 import {leftEdge} from './fixtures/leftInset';
 
 // #4912 2차(디자인 검수 H2): `AgentUsageStatus` 가 서는 자리마다 다른 줄과 같은 가터(`SAFE_GUTTER`)에서 시작한다.
@@ -189,5 +191,36 @@ describe('에이전트 생존 라벨: 가터는 끼우는 자리가 준다', () 
     const line = await screen.findByText(/^이번 달 비용·토큰·작업 수: /);
     expect(line.props.lineBreakStrategyIOS).toBe('hangul-word');
     expect(line).toHaveTextContent('비용 $1.00', {exact: false});
+  });
+
+  it('영어 화면 (#6473): 에이전트 목록의 생존 라벨과 행 접근성 라벨의 생존 낱말에 한글이 없다', async () => {
+    alive();
+    jest.mocked(fetchAgentUsage).mockResolvedValue(data());
+    client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: Infinity}}});
+    render(
+      <MobileLocaleProvider
+        createController={() =>
+          createMobileLocaleController({
+            port: {
+              readPreference: () => 'en-US',
+              writePreference: () => {},
+              readDevice: () => ({languages: ['en-US']}),
+            },
+            initializeIntl: () => {},
+          })
+        }>
+        <QueryClientProvider client={client}>
+          <AgentsScreen onOpenAgent={jest.fn()} onOpenHostedList={jest.fn()} />
+        </QueryClientProvider>
+      </MobileLocaleProvider>,
+    );
+    const label = await screen.findByTestId('agent-liveness-a');
+    expect(label).toHaveTextContent('Responded 3 min ago');
+    const livenessAccessibility = String(label.props.accessibilityLabel ?? '');
+    expect(livenessAccessibility).toContain('Responded 3 min ago');
+    expect(livenessAccessibility).not.toMatch(/[가-힣]/);
+    const rowLabel = String(screen.getByTestId('agent-row-a').props.accessibilityLabel ?? '');
+    expect(rowLabel).toContain('Responded 3 min ago');
+    expect(rowLabel).not.toContain('응답함');
   });
 });

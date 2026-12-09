@@ -34,6 +34,7 @@ import {
   cliCanApprove,
   cliCanDeny,
   cliConsentLifetime,
+  cliConsentRoleLabel,
   cliConsentScreen,
   cliScopePresetChoices,
   effectiveCliPreset,
@@ -437,6 +438,7 @@ function ConsentBody({
 
   const expiry = oauthRequestExpiry(data.expiresAtMs, nowMs);
   const lifetime = cliConsentLifetime(data);
+  const consentRoleLabel = cliConsentRoleLabel(data, formatMessage);
   const effective = effectiveCliPreset(preset, data);
   const presetItems: ChoiceListItem[] = cliScopePresetChoices(formatMessage, data).map((choice) => ({
     id: choice.id,
@@ -495,9 +497,9 @@ function ConsentBody({
             {
               key: formatMessage(CLI_CONSENT_MEMBER_KEY),
               value:
-                data.roleLabel === null
+                consentRoleLabel === null
                   ? data.memberDisplayName
-                  : `${data.memberDisplayName} · ${data.roleLabel}`,
+                  : `${data.memberDisplayName} · ${consentRoleLabel}`,
               prose: true,
             },
           ]}

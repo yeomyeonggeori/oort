@@ -8,6 +8,532 @@ export const catalog: MessageCatalog = {
       "value": "Vous pourrez le connecter plus tard depuis Aperçu ou Modèles et clés dans AI."
     }
   ],
+  "aiHub.hero.agentBrainPair": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "brain"
+    }
+  ],
+  "aiHub.hero.answeringTitle": [
+    {
+      "type": 0,
+      "value": "Agents qui répondent"
+    }
+  ],
+  "aiHub.hero.brainExternal": [
+    {
+      "type": 0,
+      "value": "Externe"
+    }
+  ],
+  "aiHub.hero.brainPersonalKey": [
+    {
+      "type": 0,
+      "value": "Clé personnelle"
+    }
+  ],
+  "aiHub.hero.brainSubscription": [
+    {
+      "type": 0,
+      "value": "Abonnement personnel"
+    }
+  ],
+  "aiHub.hero.brainTeamKey": [
+    {
+      "type": 0,
+      "value": "Clé AI d'équipe"
+    }
+  ],
+  "aiHub.hero.cohostedSubtitle": [
+    {
+      "type": 0,
+      "value": "Exécuté sur ce serveur · Partagé avec l'équipe"
+    }
+  ],
+  "aiHub.hero.modelHelp": [
+    {
+      "type": 0,
+      "value": "Le changement s'applique dès la réponse suivante."
+    }
+  ],
+  "aiHub.hero.modelSelectLabel": [
+    {
+      "type": 0,
+      "value": "Choisir le modèle de réponse"
+    }
+  ],
+  "aiHub.hero.noAgents": [
+    {
+      "type": 0,
+      "value": "Aucun agent ne répond pour le moment."
+    }
+  ],
+  "aiHub.hero.openDm": [
+    {
+      "type": 0,
+      "value": "Ouvrir le chat"
+    }
+  ],
+  "aiHub.hero.operatorDecides": [
+    {
+      "type": 0,
+      "value": "L'opérateur choisit le modèle utilisé pour répondre."
+    }
+  ],
+  "aiHub.hero.otherAgents": [
+    {
+      "type": 0,
+      "value": "Autres agents"
+    }
+  ],
+  "aiHub.hero.viewAgent": [
+    {
+      "type": 0,
+      "value": "Voir l'agent"
+    }
+  ],
+  "aiHub.memory.actionOpenSettings": [
+    {
+      "type": 0,
+      "value": "Ouvrir les paramètres"
+    }
+  ],
+  "aiHub.memory.actionViewMemory": [
+    {
+      "type": 0,
+      "value": "Voir la mémoire"
+    }
+  ],
+  "aiHub.memory.bannerPickAi": [
+    {
+      "type": 0,
+      "value": "Choisir une AI"
+    }
+  ],
+  "aiHub.memory.bannerSummaryUnset": [
+    {
+      "type": 0,
+      "value": "Aucune AI n'est choisie pour les résumés, aucun nouveau résumé n'est donc créé."
+    }
+  ],
+  "aiHub.memory.cardMeaning": [
+    {
+      "type": 0,
+      "value": "Consultez les résumés de canal et ce que l'équipe a choisi de retenir."
+    }
+  ],
+  "aiHub.memory.cardOpen": [
+    {
+      "type": 0,
+      "value": "Ouvrir la mémoire"
+    }
+  ],
+  "aiHub.memory.chipChecking": [
+    {
+      "type": 0,
+      "value": "Vérification"
+    }
+  ],
+  "aiHub.memory.chipOff": [
+    {
+      "type": 0,
+      "value": "Désactivée"
+    }
+  ],
+  "aiHub.memory.chipOn": [
+    {
+      "type": 0,
+      "value": "Activée"
+    }
+  ],
+  "aiHub.memory.chipPaused": [
+    {
+      "type": 0,
+      "value": "En pause"
+    }
+  ],
+  "aiHub.memory.chipReadFailed": [
+    {
+      "type": 0,
+      "value": "Lecture impossible"
+    }
+  ],
+  "aiHub.memory.chipSummaryPaused": [
+    {
+      "type": 0,
+      "value": "Résumés en pause"
+    }
+  ],
+  "aiHub.memory.errorForbidden": [
+    {
+      "type": 0,
+      "value": "Seuls les membres humains peuvent consulter l'état de la mémoire d'équipe."
+    }
+  ],
+  "aiHub.memory.errorLoadFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger l'état de la mémoire. Veuillez réessayer sous peu."
+    }
+  ],
+  "aiHub.memory.errorRetry": [
+    {
+      "type": 0,
+      "value": "Réessayer"
+    }
+  ],
+  "aiHub.memory.offlineCached": [
+    {
+      "type": 0,
+      "value": "Hors ligne. Affichage du dernier état de mémoire reçu."
+    }
+  ],
+  "aiHub.memory.statusChipsLabel": [
+    {
+      "type": 0,
+      "value": "État de la mémoire"
+    }
+  ],
+  "aiHub.memory.subtitle": [
+    {
+      "type": 0,
+      "value": "Consultez l'état actuel de la mémoire d'équipe et accédez à Mémoire ou à ses paramètres."
+    }
+  ],
+  "aiHub.memory.summaryAiConfigured": [
+    {
+      "type": 0,
+      "value": "Configurée"
+    }
+  ],
+  "aiHub.memory.summaryAiConfiguredMember": [
+    {
+      "type": 0,
+      "value": "Gérée par l'opérateur du serveur"
+    }
+  ],
+  "aiHub.memory.summaryAiLabel": [
+    {
+      "type": 0,
+      "value": "AI utilisée pour les résumés"
+    }
+  ],
+  "aiHub.memory.summaryAiProviderAndModel": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "model"
+    }
+  ],
+  "aiHub.memory.summaryAiProviderDefaultModel": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " · Modèle par défaut"
+    }
+  ],
+  "aiHub.memory.summaryAiUnset": [
+    {
+      "type": 0,
+      "value": "Non définie"
+    }
+  ],
+  "aiHub.memory.whatChannelSummaries": [
+    {
+      "type": 0,
+      "value": "Résumés des conversations de canal"
+    }
+  ],
+  "aiHub.memory.whatConfirmedItems": [
+    {
+      "type": 0,
+      "value": "Éléments enregistrés pour mémoire"
+    }
+  ],
+  "aiHub.memory.whatControlsInSettings": [
+    {
+      "type": 0,
+      "value": "Activer, mettre en pause ou réinitialiser dans Paramètres › Mémoire"
+    }
+  ],
+  "aiHub.memory.whatDmExcluded": [
+    {
+      "type": 0,
+      "value": "Les messages directs entre personnes sont exclus par défaut"
+    }
+  ],
+  "aiHub.memory.whatTitle": [
+    {
+      "type": 0,
+      "value": "Ce qui est mémorisé"
+    }
+  ],
+  "aiHub.overview.agentsDescription": [
+    {
+      "type": 0,
+      "value": "Membres AI que vous pouvez appeler avec @."
+    }
+  ],
+  "aiHub.overview.callableEveryone": [
+    {
+      "type": 0,
+      "value": "Tout le monde peut appeler "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.overview.callableOnePerson": [
+    {
+      "type": 0,
+      "value": "Une seule personne "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.overview.chipChecking": [
+    {
+      "type": 0,
+      "value": "Vérification"
+    }
+  ],
+  "aiHub.overview.chipDesktopOnly": [
+    {
+      "type": 0,
+      "value": "Connectez-vous dans l'app de bureau"
+    }
+  ],
+  "aiHub.overview.chipKindUnknown": [
+    {
+      "type": 0,
+      "value": "AI inconnue "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.overview.chipNotConnected": [
+    {
+      "type": 0,
+      "value": "Pas encore configuré"
+    }
+  ],
+  "aiHub.overview.chipReadFailed": [
+    {
+      "type": 0,
+      "value": "Lecture impossible"
+    }
+  ],
+  "aiHub.overview.countItems": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " élément"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " éléments"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "aiHub.overview.countPeople": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agent"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agents"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "aiHub.overview.createAgent": [
+    {
+      "type": 0,
+      "value": "Créer un agent"
+    }
+  ],
+  "aiHub.overview.externalAgents": [
+    {
+      "type": 0,
+      "value": "Connexions d'agents externes"
+    }
+  ],
+  "aiHub.overview.externalApps": [
+    {
+      "type": 0,
+      "value": "Apps"
+    }
+  ],
+  "aiHub.overview.externalChipCount": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.overview.externalChipStatus": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "aiHub.overview.externalDescription": [
+    {
+      "type": 0,
+      "value": "Connexions entre oort et les outils externes."
+    }
+  ],
+  "aiHub.overview.externalIncoming": [
+    {
+      "type": 0,
+      "value": "Adresses entrantes"
+    }
+  ],
+  "aiHub.overview.externalOutgoing": [
+    {
+      "type": 0,
+      "value": "Alertes sortantes"
+    }
+  ],
+  "aiHub.overview.modelsDescription": [
+    {
+      "type": 0,
+      "value": "Clés API partagées de l'équipe et choix de l'AI par usage."
+    }
+  ],
+  "aiHub.overview.nudgeAction": [
+    {
+      "type": 0,
+      "value": "Ouvrir Mes outils"
+    }
+  ],
+  "aiHub.overview.nudgeDetail": [
+    {
+      "type": 0,
+      "value": "Reconnectez-vous pour utiliser votre abonnement Claude Code ou Codex."
+    }
+  ],
+  "aiHub.overview.nudgeTitle": [
+    {
+      "type": 0,
+      "value": "Connexion requise dans Mes outils."
+    }
+  ],
+  "aiHub.overview.open": [
+    {
+      "type": 0,
+      "value": "Ouvrir"
+    }
+  ],
+  "aiHub.overview.openSection": [
+    {
+      "type": 0,
+      "value": "Ouvrir "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "aiHub.overview.personalOnly": [
+    {
+      "type": 0,
+      "value": "Pour moi seul"
+    }
+  ],
+  "aiHub.overview.statusListLabel": [
+    {
+      "type": 0,
+      "value": "État de "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
   "aiHub.tabs.agents": [
     {
       "type": 0,
@@ -18,6 +544,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Connexions externes"
+    }
+  ],
+  "aiHub.tabs.memory": [
+    {
+      "type": 0,
+      "value": "Mémoire"
     }
   ],
   "aiHub.tabs.modelsAndKeys": [
@@ -1270,6 +1802,120 @@ export const catalog: MessageCatalog = {
       "value": "Surfaces flottantes (pilule · barre de format · puces de raccourci)"
     }
   ],
+  "common.galleryAdmin.cardHeadAction": [
+    {
+      "type": 0,
+      "value": "Ouvrir"
+    }
+  ],
+  "common.galleryAdmin.cardHeadCount": [
+    {
+      "type": 0,
+      "value": "3 éléments"
+    }
+  ],
+  "common.galleryAdmin.cardHeadLabel": [
+    {
+      "type": 0,
+      "value": "En-tête de carte"
+    }
+  ],
+  "common.galleryAdmin.cardHeadSampleTitle": [
+    {
+      "type": 0,
+      "value": "Section d'équipe"
+    }
+  ],
+  "common.galleryAdmin.heading": [
+    {
+      "type": 0,
+      "value": "Composants d'administration"
+    }
+  ],
+  "common.galleryAdmin.noticeBandLabel": [
+    {
+      "type": 0,
+      "value": "Bandeau d'avis (dans carte)"
+    }
+  ],
+  "common.galleryAdmin.noticeNeutralAction": [
+    {
+      "type": 0,
+      "value": "Détails"
+    }
+  ],
+  "common.galleryAdmin.noticeNeutralDetail": [
+    {
+      "type": 0,
+      "value": "Les tâches en cours se terminent normalement."
+    }
+  ],
+  "common.galleryAdmin.noticeNeutralMessage": [
+    {
+      "type": 0,
+      "value": "Les modifications s'appliquent dès la requête suivante."
+    }
+  ],
+  "common.galleryAdmin.noticeWarnAction": [
+    {
+      "type": 0,
+      "value": "Vérifier"
+    }
+  ],
+  "common.galleryAdmin.noticeWarnDetail": [
+    {
+      "type": 0,
+      "value": "Reconnectez-vous pour reprendre aussitôt."
+    }
+  ],
+  "common.galleryAdmin.noticeWarnMessage": [
+    {
+      "type": 0,
+      "value": "Vérifiez à nouveau cette connexion."
+    }
+  ],
+  "common.galleryAdmin.permissionLabel": [
+    {
+      "type": 0,
+      "value": "Indicateur de permission (deux libellés)"
+    }
+  ],
+  "common.galleryAdmin.statusChipLabel": [
+    {
+      "type": 0,
+      "value": "Puce d'état (cinq tons)"
+    }
+  ],
+  "common.galleryAdmin.toneAgent": [
+    {
+      "type": 0,
+      "value": "Pour moi seul"
+    }
+  ],
+  "common.galleryAdmin.toneDanger": [
+    {
+      "type": 0,
+      "value": "Déconnecté"
+    }
+  ],
+  "common.galleryAdmin.toneNeutral": [
+    {
+      "type": 0,
+      "value": "Neutre"
+    }
+  ],
+  "common.galleryAdmin.toneOk": [
+    {
+      "type": 0,
+      "value": "Connecté"
+    }
+  ],
+  "common.galleryAdmin.toneWarn": [
+    {
+      "type": 0,
+      "value": "À vérifier"
+    }
+  ],
   "common.galleryTabs.attention": [
     {
       "type": 0,
@@ -1448,6 +2094,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Seuls les opérateurs peuvent modifier cela"
+    }
+  ],
+  "common.permission.operatorOnly": [
+    {
+      "type": 0,
+      "value": "Seul l'opérateur peut modifier cela"
+    }
+  ],
+  "common.permission.workspaceAdminOnly": [
+    {
+      "type": 0,
+      "value": "Seuls les propriétaires et administrateurs peuvent modifier cela"
     }
   ],
   "common.tabs.needsAttention": [
@@ -1691,6 +2349,144 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Propriétaire"
+    }
+  ],
+  "directory.wake.cooldownMinutes": [
+    {
+      "type": 0,
+      "value": "Vous pourrez le réveiller dans "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minute"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minutes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "directory.wake.cooldownSeconds": [
+    {
+      "type": 0,
+      "value": "Vous pourrez le réveiller dans "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seconde"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " secondes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "directory.wake.failureConflict": [
+    {
+      "type": 0,
+      "value": "Impossible de le réveiller. La connexion est désactivée ou aucune sonnette n'est enregistrée."
+    }
+  ],
+  "directory.wake.failureForbidden": [
+    {
+      "type": 0,
+      "value": "Vous n'avez pas l'autorisation de réveiller cet agent."
+    }
+  ],
+  "directory.wake.failureNotFound": [
+    {
+      "type": 0,
+      "value": "Impossible de le réveiller. Ce serveur n'utilise peut-être pas de sonnette, ou vous n'avez pas l'autorisation de le réveiller."
+    }
+  ],
+  "directory.wake.failureUnknown": [
+    {
+      "type": 0,
+      "value": "Impossible de le réveiller à nouveau. Réessayez dans un instant."
+    }
+  ],
+  "directory.wake.label": [
+    {
+      "type": 0,
+      "value": "Réveiller à nouveau"
+    }
+  ],
+  "directory.wake.limitedHourly": [
+    {
+      "type": 0,
+      "value": "Limite horaire de réveils atteinte."
+    }
+  ],
+  "directory.wake.limitedHourlyShort": [
+    {
+      "type": 0,
+      "value": "Limite horaire de réveils atteinte"
+    }
+  ],
+  "directory.wake.limitedRecent": [
+    {
+      "type": 0,
+      "value": "Réveil envoyé à l'instant."
+    }
+  ],
+  "directory.wake.limitedRecentShort": [
+    {
+      "type": 0,
+      "value": "Réveil envoyé à l'instant"
+    }
+  ],
+  "directory.wake.requestedSentence": [
+    {
+      "type": 0,
+      "value": "Signal de réveil envoyé. L'étiquette indiquera bientôt si l'agent reprend la tâche."
+    }
+  ],
+  "directory.wake.wokenLead": [
+    {
+      "type": 0,
+      "value": "Réveil envoyé"
     }
   ],
   "expressions.draft.linkApprove": [
@@ -2781,6 +3577,214 @@ export const catalog: MessageCatalog = {
       "value": "Déjà installée : ouvrir l'application oort"
     }
   ],
+  "onboarding.localAgent.actionConnect": [
+    {
+      "type": 0,
+      "value": "Connecter"
+    }
+  ],
+  "onboarding.localAgent.actionInstallGuide": [
+    {
+      "type": 0,
+      "value": "Guide d’installation"
+    }
+  ],
+  "onboarding.localAgent.actionRecheck": [
+    {
+      "type": 0,
+      "value": "Revérifier"
+    }
+  ],
+  "onboarding.localAgent.aliasConfirm": [
+    {
+      "type": 0,
+      "value": "Connecter"
+    }
+  ],
+  "onboarding.localAgent.aliasConnecting": [
+    {
+      "type": 0,
+      "value": "Connexion en cours"
+    }
+  ],
+  "onboarding.localAgent.aliasDialogDetail": [
+    {
+      "type": 0,
+      "value": "Vous seul pouvez mentionner @alias dans les canaux. Il ne répond que lorsque cet ordinateur est allumé."
+    }
+  ],
+  "onboarding.localAgent.aliasDialogTitle": [
+    {
+      "type": 0,
+      "value": "Choisir un alias pour "
+    },
+    {
+      "type": 1,
+      "value": "cli"
+    }
+  ],
+  "onboarding.localAgent.back": [
+    {
+      "type": 0,
+      "value": "Retour"
+    }
+  ],
+  "onboarding.localAgent.browserDetail": [
+    {
+      "type": 0,
+      "value": "Ouvrez l’application pour détecter les outils installés sur cet ordinateur."
+    }
+  ],
+  "onboarding.localAgent.browserTitle": [
+    {
+      "type": 0,
+      "value": "Disponible dans l’application de bureau"
+    }
+  ],
+  "onboarding.localAgent.close": [
+    {
+      "type": 0,
+      "value": "Fermer"
+    }
+  ],
+  "onboarding.localAgent.commandStatus": [
+    {
+      "type": 0,
+      "value": "Ouvrir Agents sur cet ordinateur"
+    }
+  ],
+  "onboarding.localAgent.continue": [
+    {
+      "type": 0,
+      "value": "Continuer"
+    }
+  ],
+  "onboarding.localAgent.emptyHint": [
+    {
+      "type": 0,
+      "value": "Installez un outil puis relancez la recherche."
+    }
+  ],
+  "onboarding.localAgent.eyebrow": [
+    {
+      "type": 0,
+      "value": "Premier lancement"
+    }
+  ],
+  "onboarding.localAgent.forbiddenDetail": [
+    {
+      "type": 0,
+      "value": "Les membres à part entière de l’espace de travail peuvent connecter les outils de cet ordinateur. Vous pouvez continuer."
+    }
+  ],
+  "onboarding.localAgent.forbiddenTitle": [
+    {
+      "type": 0,
+      "value": "Votre rôle ne permet pas de connecter des outils personnels"
+    }
+  ],
+  "onboarding.localAgent.heroDetail": [
+    {
+      "type": 0,
+      "value": "Uniquement vous · Tant que cet ordinateur est allumé"
+    }
+  ],
+  "onboarding.localAgent.heroTitle": [
+    {
+      "type": 0,
+      "value": "Connecter vos outils"
+    }
+  ],
+  "onboarding.localAgent.loginHelp": [
+    {
+      "type": 0,
+      "value": "Cliquer sur Connexion ouvre la fenêtre de connexion de l’outil. L’application ne lit pas les jetons de connexion."
+    }
+  ],
+  "onboarding.localAgent.offlineNote": [
+    {
+      "type": 0,
+      "value": "Serveur inaccessible pour le moment. Vous pourrez connecter un outil une fois la connexion rétablie."
+    }
+  ],
+  "onboarding.localAgent.privacyNote": [
+    {
+      "type": 0,
+      "value": "Votre abonnement reste sur cet ordinateur. Il n’est jamais envoyé au serveur."
+    }
+  ],
+  "onboarding.localAgent.rowActionAria": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " : "
+    },
+    {
+      "type": 1,
+      "value": "action"
+    }
+  ],
+  "onboarding.localAgent.serverBlockedDetail": [
+    {
+      "type": 0,
+      "value": "La connexion d’outils personnels est désactivée dans les réglages de ce serveur. Vous pouvez continuer."
+    }
+  ],
+  "onboarding.localAgent.serverBlockedTitle": [
+    {
+      "type": 0,
+      "value": "Ce serveur bloque la connexion d’outils personnels"
+    }
+  ],
+  "onboarding.localAgent.skip": [
+    {
+      "type": 0,
+      "value": "Ignorer"
+    }
+  ],
+  "onboarding.localAgent.statusConnected": [
+    {
+      "type": 0,
+      "value": "Connecté · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "onboarding.localAgent.statusLoggedIn": [
+    {
+      "type": 0,
+      "value": "Trouvé · Connecté"
+    }
+  ],
+  "onboarding.localAgent.statusNeedsLogin": [
+    {
+      "type": 0,
+      "value": "Trouvé · Connexion requise"
+    }
+  ],
+  "onboarding.localAgent.statusNotFound": [
+    {
+      "type": 0,
+      "value": "Introuvable"
+    }
+  ],
+  "onboarding.localAgent.title": [
+    {
+      "type": 0,
+      "value": "Agents sur cet ordinateur"
+    }
+  ],
+  "onboarding.localAgent.toolsHeading": [
+    {
+      "type": 0,
+      "value": "Outils sur cet ordinateur"
+    }
+  ],
   "scheduled.action.rowMenu": [
     {
       "type": 0,
@@ -2797,6 +3801,174 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "when"
+    }
+  ],
+  "scheduled.banner.action": [
+    {
+      "type": 0,
+      "value": "Voir"
+    }
+  ],
+  "scheduled.banner.failed": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " message programmé non envoyé"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " messages programmés non envoyés"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "scheduled.banner.failedNarrow": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " programmé non envoyé"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " programmés non envoyés"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "scheduled.banner.pending": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " message programmé"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " messages programmés"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " dans "
+    },
+    {
+      "type": 5,
+      "value": "place",
+      "options": {
+        "channel": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ce canal"
+            }
+          ]
+        },
+        "dm": {
+          "value": [
+            {
+              "type": 0,
+              "value": "cette discussion"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ce fil"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "scheduled.banner.pendingNarrow": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " message programmé"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " messages programmés"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "scheduled.dialog.preview": [
@@ -2819,6 +3991,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Modifier l'heure"
+    }
+  ],
+  "scheduled.empty.bodyWeb": [
+    {
+      "type": 0,
+      "value": "Écrivez un message, puis choisissez une heure depuis le bouton horloge « Programmer l'envoi » à côté d'Envoyer"
     }
   ],
   "scheduled.list.soon": [
@@ -2985,6 +4163,12 @@ export const catalog: MessageCatalog = {
       "value": "time"
     }
   ],
+  "scheduled.trigger.label": [
+    {
+      "type": 0,
+      "value": "Programmer l'envoi"
+    }
+  ],
   "settings.appearance.jumpBackdrop": [
     {
       "type": 0,
@@ -3013,6 +4197,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Aller à une section d’apparence"
+    }
+  ],
+  "settings.appearance.prominentActiveHint": [
+    {
+      "type": 0,
+      "value": "Remplit la ligne sélectionnée de la barre latérale et du rail avec une couleur contrastée pour la faire ressortir."
+    }
+  ],
+  "settings.appearance.prominentActiveLabel": [
+    {
+      "type": 0,
+      "value": "Mettre en valeur l’élément sélectionné"
+    }
+  ],
+  "settings.appearance.threadLayoutFocus": [
+    {
+      "type": 0,
+      "value": "Superposé"
+    }
+  ],
+  "settings.appearance.threadLayoutHint": [
+    {
+      "type": 0,
+      "value": "Choisissez si les fils et volets de travail s’ouvrent à côté de la conversation ou par-dessus. Côte à côte se superpose automatiquement dans les fenêtres étroites."
+    }
+  ],
+  "settings.appearance.threadLayoutLabel": [
+    {
+      "type": 0,
+      "value": "Disposition des fils"
+    }
+  ],
+  "settings.appearance.threadLayoutSplit": [
+    {
+      "type": 0,
+      "value": "Côte à côte"
     }
   ],
   "settings.appearance.wallpaperAnimatedBadgeLabel": [
@@ -3157,6 +4377,242 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Utiliser comme photo fixe"
+    }
+  ],
+  "settings.bubble.adjustedNotice": [
+    {
+      "type": 0,
+      "value": "Ajusté pour le contraste. "
+    },
+    {
+      "type": 1,
+      "value": "used"
+    },
+    {
+      "type": 0,
+      "value": " est utilisé à la place de "
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "settings.bubble.apply": [
+    {
+      "type": 0,
+      "value": "Appliquer"
+    }
+  ],
+  "settings.bubble.cornerLabel": [
+    {
+      "type": 0,
+      "value": "Coins"
+    }
+  ],
+  "settings.bubble.cornerRegular": [
+    {
+      "type": 0,
+      "value": "Normaux"
+    }
+  ],
+  "settings.bubble.cornerRound": [
+    {
+      "type": 0,
+      "value": "Arrondis"
+    }
+  ],
+  "settings.bubble.cornerSquare": [
+    {
+      "type": 0,
+      "value": "Carrés"
+    }
+  ],
+  "settings.bubble.followTheme": [
+    {
+      "type": 0,
+      "value": "Suivre le thème"
+    }
+  ],
+  "settings.bubble.hexPlaceholder": [
+    {
+      "type": 0,
+      "value": "#RRGGBB"
+    }
+  ],
+  "settings.bubble.mineCustomInputLabel": [
+    {
+      "type": 0,
+      "value": "Saisie directe pour mes bulles, code hexadécimal à 6 chiffres"
+    }
+  ],
+  "settings.bubble.mineCustomInputSelectedLabel": [
+    {
+      "type": 0,
+      "value": "Saisie directe pour mes bulles, active, code hexadécimal à 6 chiffres"
+    }
+  ],
+  "settings.bubble.mineCustomLabel": [
+    {
+      "type": 0,
+      "value": "Couleur personnalisée"
+    }
+  ],
+  "settings.bubble.mineCustomRowTitle": [
+    {
+      "type": 0,
+      "value": "Saisie directe"
+    }
+  ],
+  "settings.bubble.mineHint": [
+    {
+      "type": 0,
+      "value": "La première pastille suit le thème. L’application choisit une couleur de texte lisible."
+    }
+  ],
+  "settings.bubble.mineLabel": [
+    {
+      "type": 0,
+      "value": "Mes bulles"
+    }
+  ],
+  "settings.bubble.otherHint": [
+    {
+      "type": 0,
+      "value": "Choisissez parmi cinq teintes douces."
+    }
+  ],
+  "settings.bubble.otherLabel": [
+    {
+      "type": 0,
+      "value": "Autres bulles"
+    }
+  ],
+  "settings.bubble.otherStandingRejected": [
+    {
+      "type": 0,
+      "value": "La couleur choisie pour les autres bulles ne peut pas être utilisée avec les réglages actuels ; la couleur par défaut est affichée. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "settings.bubble.previewLabel": [
+    {
+      "type": 0,
+      "value": "Aperçu"
+    }
+  ],
+  "settings.bubble.previewMine": [
+    {
+      "type": 0,
+      "value": "On la regarde ensemble ?"
+    }
+  ],
+  "settings.bubble.previewOther": [
+    {
+      "type": 0,
+      "value": "J’ai vu la maquette."
+    }
+  ],
+  "settings.bubble.rejectInvalidHex": [
+    {
+      "type": 0,
+      "value": "Saisissez une couleur au format #RRGGBB."
+    }
+  ],
+  "settings.bubble.rejectNearOther": [
+    {
+      "type": 0,
+      "value": "Trop proche de la couleur des autres bulles pour être utilisée."
+    }
+  ],
+  "settings.bubble.rejectUnreachable": [
+    {
+      "type": 0,
+      "value": "Le texte reste illisible sur cette couleur même en ajustant la luminosité."
+    }
+  ],
+  "settings.bubble.reset": [
+    {
+      "type": 0,
+      "value": "Réinitialiser"
+    }
+  ],
+  "settings.bubble.standingRejected": [
+    {
+      "type": 0,
+      "value": "La couleur choisie ne peut pas être utilisée avec les réglages actuels ; la couleur par défaut est affichée. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "settings.bubble.swatchLabel": [
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.bubble.title": [
+    {
+      "type": 0,
+      "value": "Bulles de message"
+    }
+  ],
+  "settings.bubble.tokenAgent": [
+    {
+      "type": 0,
+      "value": "Agent"
+    }
+  ],
+  "settings.bubble.tokenDanger": [
+    {
+      "type": 0,
+      "value": "Danger"
+    }
+  ],
+  "settings.bubble.tokenOk": [
+    {
+      "type": 0,
+      "value": "Normal"
+    }
+  ],
+  "settings.bubble.tokenSignal": [
+    {
+      "type": 0,
+      "value": "Accent"
+    }
+  ],
+  "settings.bubble.tokenWarn": [
+    {
+      "type": 0,
+      "value": "Attention"
+    }
+  ],
+  "settings.invite.roleDetailAdmin": [
+    {
+      "type": 0,
+      "value": "Gère les invitations et les paramètres de l'espace de travail."
+    }
+  ],
+  "settings.invite.roleDetailMember": [
+    {
+      "type": 0,
+      "value": "Lit et écrit dans les canaux."
     }
   ],
   "settings.myTheme.adjusted": [
@@ -3740,6 +5196,53 @@ export const catalog: MessageCatalog = {
       "value": "Agents"
     }
   ],
+  "sidebar.now.awaitingApproval": [
+    {
+      "type": 0,
+      "value": "Approbation requise"
+    }
+  ],
+  "sidebar.now.claimed": [
+    {
+      "type": 0,
+      "value": "Pris en charge"
+    }
+  ],
+  "sidebar.now.connectionMaybeOff": [
+    {
+      "type": 0,
+      "value": "La connexion est peut-être désactivée"
+    }
+  ],
+  "sidebar.now.queued": [
+    {
+      "type": 0,
+      "value": "En file"
+    }
+  ],
+  "sidebar.now.queuedPosition": [
+    {
+      "type": 0,
+      "value": "En file n° "
+    },
+    {
+      "type": 2,
+      "value": "position",
+      "style": null
+    }
+  ],
+  "sidebar.now.stale": [
+    {
+      "type": 0,
+      "value": "Déconnecté, les mises à jour sont en pause. Dernier état connu affiché."
+    }
+  ],
+  "sidebar.now.uncollected": [
+    {
+      "type": 0,
+      "value": "Pas encore pris en charge"
+    }
+  ],
   "timeline.addMember.createdDescriptionPublic": [
     {
       "type": 1,
@@ -3766,6 +5269,80 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Certains des canaux choisis ne peuvent pas être connectés pour le moment. Vérifiez à nouveau la liste."
+    }
+  ],
+  "timeline.approvalRole.agentEditor": [
+    {
+      "type": 0,
+      "value": "Propriétaire de l'agent ou administrateur"
+    }
+  ],
+  "timeline.approvalRole.dmParticipant": [
+    {
+      "type": 0,
+      "value": "Participant à la conversation sur cette carte"
+    }
+  ],
+  "timeline.approvalRole.onlyCanApprove": [
+    {
+      "type": 0,
+      "value": "Seul "
+    },
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": " peut approuver cette demande."
+    }
+  ],
+  "timeline.approvalRole.requestingMember": [
+    {
+      "type": 0,
+      "value": "Personne à l'origine de la demande"
+    }
+  ],
+  "timeline.approvalRole.requiredKnown": [
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": " doit approuver cette demande. Elle est toujours en attente ; prévenez une personne habilitée à décider."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.approvalRole.requiredUnknown": [
+    {
+      "type": 0,
+      "value": "Le rôle "
+    },
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": " est requis pour approuver cette demande. Elle est toujours en attente ; prévenez une personne habilitée à décider."
+    }
+  ],
+  "timeline.approvalRole.workspaceOperator": [
+    {
+      "type": 0,
+      "value": "Opérateur de l'espace de travail (administrateur)"
     }
   ],
   "timeline.channelLeave.bodyPublicBrowse": [

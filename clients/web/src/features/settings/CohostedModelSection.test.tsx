@@ -48,7 +48,7 @@ const flags = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boo
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-function mount(opts: { offline?: boolean; invite?: boolean } = {}): HTMLElement {
+function mount(opts: { offline?: boolean; invite?: boolean; variant?: "default" | "overview" } = {}): HTMLElement {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   host = document.createElement("div");
   document.body.append(host);
@@ -58,7 +58,12 @@ function mount(opts: { offline?: boolean; invite?: boolean } = {}): HTMLElement 
       createElement(
         QueryClientProvider,
         { client },
-        createElement(CohostedModelSection, { workspaceId: WS, offline: opts.offline ?? false, invite: opts.invite ?? false })
+        createElement(CohostedModelSection, {
+          workspaceId: WS,
+          offline: opts.offline ?? false,
+          invite: opts.invite ?? false,
+          variant: opts.variant,
+        })
       )
     );
   });
@@ -226,6 +231,34 @@ describe("CohostedModelSection", () => {
     expect(anchor?.getAttribute("role")).toBe("group");
     const id = anchor?.getAttribute("aria-labelledby") ?? "";
     expect(document.getElementById(id)?.textContent).toBe("모델");
+  });
+
+  it("overview variant gives the model select a pane-sm floor width inside a wrapping row while default stays untouched", async () => {
+    mount({ variant: "overview" });
+    const select = await until("ai-cohosted-model-select");
+    const row = q("ai-cohosted-model-current");
+    const slot = select.parentElement;
+    const perm = q("ai-cohosted-model-permission");
+    expect(row?.className.split(/\s+/)).toContain("flex-wrap");
+    expect(slot?.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["min-w-0", "grow", "basis-pane-sm", "sm:max-w-sm", "sm:flex-none"])
+    );
+    expect(slot?.className.split(/\s+/)).not.toContain("flex-1");
+    expect(perm?.getAttribute("data-permission-scope")).toBe("operator");
+
+    act(() => root?.unmount());
+    host?.remove();
+    root = null;
+    host = null;
+
+    mount({ variant: "default" });
+    const defaultSelect = await until("ai-cohosted-model-select");
+    const defaultSlot = defaultSelect.parentElement;
+    expect(defaultSlot?.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["min-w-0", "flex-1", "sm:max-w-sm", "sm:flex-none"])
+    );
+    expect(defaultSlot?.className.split(/\s+/)).not.toContain("basis-pane-sm");
+    expect(q("ai-cohosted-model-permission")).toBeNull();
   });
 
   it("groups models under provider headers without repeating provider names per row, formats model labels, and has no underlined toggle button (#6590)", async () => {

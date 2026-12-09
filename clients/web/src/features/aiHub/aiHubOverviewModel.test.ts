@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createLocaleService, resolveLocaleContext } from "@momo/core/i18n";
 import type { HostedAgentConnection } from "@momo/core/features/hostedAgents/model";
+import type { MemoryNotice } from "@momo/core/features/memory/model";
 import type { RosterMember } from "@momo/core/lib/api";
 import { koreanFormatMessage } from "@/testing/koLocale";
 import {
@@ -11,6 +12,8 @@ import {
   externalAgentCount,
   externalCard,
   loginNudge,
+  memoryCard,
+  respondingAgentsList,
   teamKeysCard,
 } from "./aiHubOverviewModel";
 
@@ -88,49 +91,119 @@ describe("내 AI 계정 카드", () => {
   it("감지 전에는 확인하는 중이라고만 한다", () => {
     expect(texts(accountsCard({ kind: "desktop", probes: null }, koreanFormatMessage))).toEqual(["확인하는 중이에요"]);
   });
+
+  it("영어 웹 화면과 감지 전 상태에서도 내 도구 칩에 한글이 없다", () => {
+    const webEn = accountsCard({ kind: "web" }, englishFormatMessage);
+    expect(texts(webEn)).toEqual(["Sign in on the desktop app"]);
+    expect(texts(webEn).join(" ")).not.toMatch(/[가-힣]/);
+
+    const loadingEn = accountsCard({ kind: "desktop", probes: null }, englishFormatMessage);
+    expect(texts(loadingEn)).toEqual(["Checking"]);
+  });
 });
 
 describe("팀 AI 키 카드", () => {
-  it("권한이 없으면 숫자나 상태 대신 운영자 안내를 낸다", () => {
-    const card = teamKeysCard({ state: "denied" });
+  it("권한이 없으면 숫자나 상태 대신 운영자 권한 표시를 세운다", () => {
+    const card = teamKeysCard({ state: "denied" }, koreanFormatMessage);
     expect(card.chips).toEqual([]);
+    expect(card.permission).toBe("operator");
     expect(card.note).toContain("운영자만 보고 바꿀 수 있어요");
   });
   it("연결됨과 없음", () => {
-    expect(texts(teamKeysCard({ state: "ok", value: { configured: true, format: "anthropic" } }))).toEqual(["Anthropic 연결됨"]);
-    expect(texts(teamKeysCard({ state: "ok", value: { configured: true, format: null } }))).toEqual(["연결됨"]);
-    expect(texts(teamKeysCard({ state: "ok", value: { configured: false, format: null } }))).toEqual(["아직 없어요"]);
+    expect(texts(teamKeysCard({ state: "ok", value: { configured: true, format: "anthropic" } }, koreanFormatMessage))).toEqual(["Anthropic 연결됨"]);
+    expect(texts(teamKeysCard({ state: "ok", value: { configured: true, format: null } }, koreanFormatMessage))).toEqual(["연결됨"]);
+    expect(texts(teamKeysCard({ state: "ok", value: { configured: false, format: null } }, koreanFormatMessage))).toEqual(["아직 없어요"]);
   });
   it("못 읽으면 없다고 하지 않고 못 읽었다고 한다", () => {
-    expect(texts(teamKeysCard({ state: "error" }))).toEqual(["읽지 못했어요"]);
-    expect(texts(teamKeysCard(READ_LOADING))).toEqual(["확인하는 중이에요"]);
+    expect(texts(teamKeysCard({ state: "error" }, koreanFormatMessage))).toEqual(["읽지 못했어요"]);
+    expect(texts(teamKeysCard(READ_LOADING, koreanFormatMessage))).toEqual(["확인하는 중이에요"]);
+  });
+  it("영어 화면에서는 팀 AI 키 카드의 모든 상태 칩에 한글이 없다", () => {
+    expect(texts(teamKeysCard(READ_LOADING, englishFormatMessage))).toEqual(["Checking"]);
+    expect(texts(teamKeysCard({ state: "error" }, englishFormatMessage))).toEqual(["Could not load"]);
+    expect(texts(teamKeysCard({ state: "ok", value: { configured: false, format: null } }, englishFormatMessage))).toEqual([
+      "Not set up",
+    ]);
+    expect(
+      texts(teamKeysCard({ state: "ok", value: { configured: true, format: "anthropic" } }, englishFormatMessage))
+    ).toEqual(["Anthropic Connected"]);
   });
 });
 
 describe("에이전트 카드", () => {
   const roster = { state: "ok" as const, value: [agent("a"), agent("b"), agent("c")] };
 
-  it("연결 목록으로 나만 부름과 모두 부름을 센다. 맥 꺼짐 칩은 만들지 않는다", () => {
-    const card = agentsCard({
+  it("연결 목록으로 누구나 부름과 한 사람만을 센다(시안 10 H2). 맥 꺼짐 칩은 만들지 않는다", () => {
+    const input = {
       roster,
       connections: {
-        state: "ok",
+        state: "ok" as const,
         value: [conn("a", { invocationScope: "owner_only", subscriptionHarness: "claude_code" }), conn("b", { invocationScope: "workspace" })],
       },
-    });
-    expect(card.badge).toBe("3명");
-    expect(texts(card)).toEqual(["나만 부름 1", "모두 부름 2"]);
+    };
+    const koCard = agentsCard(input, koreanFormatMessage);
+    expect(koCard.badge).toBe("3명");
+    expect(texts(koCard)).toEqual(["누구나 부름 2", "한 사람만 1"]);
+
+    const enCard = agentsCard(input, englishFormatMessage);
+    expect(enCard.badge).toBe("3 agents");
+    expect(texts(enCard)).toEqual(["Anyone can call 2", "One person only 1"]);
   });
 
   it("연결 목록을 못 읽으면 누가 부르는지 모르고, 모두 부름으로 세지 않는다", () => {
-    const card = agentsCard({ roster, connections: { state: "denied" } });
+    const card = agentsCard({ roster, connections: { state: "denied" } }, koreanFormatMessage);
     expect(texts(card)).toEqual(["쓰는 AI를 아직 몰라요 3"]);
+
+    const enCard = agentsCard({ roster, connections: { state: "denied" } }, englishFormatMessage);
+    expect(texts(enCard)).toEqual(["AI unknown 3"]);
+    expect(texts(enCard).join(" ")).not.toMatch(/[가-힣]/);
   });
 
   it("명부를 못 읽으면 인원 숫자를 내지 않는다", () => {
-    const card = agentsCard({ roster: { state: "error" }, connections: READ_LOADING });
+    const card = agentsCard({ roster: { state: "error" }, connections: READ_LOADING }, koreanFormatMessage);
     expect(card.badge).toBeNull();
     expect(texts(card)).toEqual(["읽지 못했어요"]);
+
+    const enCard = agentsCard({ roster: { state: "error" }, connections: READ_LOADING }, englishFormatMessage);
+    expect(texts(enCard)).toEqual(["Could not load"]);
+  });
+});
+
+describe("답하는 에이전트 줄 (머리 카드 공용)", () => {
+  it("이름과 쓰는 AI까지만 만들고 모델 이름·키 값은 담지 않으며, 제외 대상(Hermes)을 뺄 수 있다", () => {
+    const agents = [agent("hermes"), agent("helper-a"), agent("helper-b")];
+    const connections = {
+      state: "ok" as const,
+      value: [conn("helper-b", { invocationScope: "workspace" })],
+    };
+    const memberView = respondingAgentsList({
+      agents,
+      connections,
+      formatMessage: koreanFormatMessage,
+    });
+    expect(memberView.map((item) => item.label)).toEqual([
+      "hermes · 팀 AI 키",
+      "helper-a · 팀 AI 키",
+      "helper-b · 외부",
+    ]);
+
+    const otherView = respondingAgentsList({
+      agents,
+      connections,
+      excludeAgentId: "hermes",
+      formatMessage: koreanFormatMessage,
+    });
+    expect(otherView.map((item) => item.label)).toEqual([
+      "helper-a · 팀 AI 키",
+      "helper-b · 외부",
+    ]);
+
+    const deniedView = respondingAgentsList({
+      agents,
+      connections: { state: "denied" },
+      formatMessage: koreanFormatMessage,
+    });
+    expect(deniedView.map((item) => item.label)).toEqual(["hermes", "helper-a", "helper-b"]);
   });
 });
 
@@ -142,11 +215,15 @@ describe("외부 연결 카드", () => {
     expect(texts(card)).toEqual(["앱 2", "채널로 들어오는 주소 1", "밖으로 보내는 알림 2", "외부 에이전트 연결 1"]);
   });
 
-  it("권한 없음과 못 읽음은 0이 아니고 합계도 막는다", () => {
+  it("권한 없음과 못 읽음은 0이 아니고 합계도 막으며 워크스페이스 권한 표시를 세운다", () => {
     const ok = (n: number) => ({ state: "ok" as const, value: n });
-    const card = externalCard({ apps: ok(2), incoming: { state: "denied" }, outgoing: { state: "error" }, externalAgents: READ_LOADING });
+    const card = externalCard(
+      { apps: ok(2), incoming: { state: "denied" }, outgoing: { state: "error" }, externalAgents: READ_LOADING },
+      koreanFormatMessage
+    );
     expect(card.badge).toBeNull();
-    expect(texts(card)).toEqual(["앱 2", "채널로 들어오는 주소 소유자·관리자만 볼 수 있어요", "밖으로 보내는 알림 읽지 못했어요", "외부 에이전트 연결 확인하는 중이에요"]);
+    expect(card.permission).toBe("workspaceAdmin");
+    expect(texts(card)).toEqual(["앱 2", "밖으로 보내는 알림 읽지 못했어요", "외부 에이전트 연결 확인하는 중이에요"]);
   });
 
   it("서버가 앱 목록을 싣지 않으면 「앱」 칩이 서지 않고 합계는 나머지 셋으로 낸다 (#3860)", () => {
@@ -173,5 +250,85 @@ describe("외부 연결 카드", () => {
         conn("d", { status: "expired" }),
       ])
     ).toBe(2);
+  });
+
+  it("영어 화면에서는 외부 연결 카드의 칩과 배지에 한글이 없다", () => {
+    const ok = (n: number) => ({ state: "ok" as const, value: n });
+    const full = externalCard(
+      { apps: ok(2), incoming: ok(0), outgoing: ok(0), externalAgents: ok(1) },
+      englishFormatMessage
+    );
+    expect(full.badge).toBe("3 items");
+    expect(texts(full)).toEqual(["Apps 2", "Incoming addresses 0", "Outgoing alerts 0", "External agent links 1"]);
+    expect([full.title, full.meaning, full.badge ?? "", full.linkLabel, ...texts(full)].join(" ")).not.toMatch(
+      /[가-힣]/
+    );
+
+    const partial = externalCard(
+      { apps: ok(2), incoming: { state: "denied" }, outgoing: { state: "error" }, externalAgents: READ_LOADING },
+      englishFormatMessage
+    );
+    expect(texts(partial)).toEqual(["Apps 2", "Outgoing alerts Could not load", "External agent links Checking"]);
+    expect(texts(partial).join(" ")).not.toMatch(/[가-힣]/);
+  });
+});
+
+function memoryNotice(over: { enabled: boolean; paused: boolean; configured: boolean }): MemoryNotice {
+  return {
+    enabled: over.enabled,
+    paused: over.paused,
+    sending: over.enabled && !over.paused && over.configured,
+    resetEpoch: 0,
+    summary: over.configured
+      ? { configured: true, provider: { name: "OpenAI" }, modelId: "gpt-5.4-mini" }
+      : { configured: false },
+    embeddings: { model: "multilingual-e5-small", location: "local", sentToProvider: false },
+    sends: ["channel_message_text"],
+    neverSends: ["human_direct_messages"],
+  };
+}
+
+describe("기억 카드", () => {
+  it("서버가 팀 기억을 싣지 않으면 카드를 접는다(null)", () => {
+    expect(memoryCard(READ_ABSENT, koreanFormatMessage)).toBeNull();
+  });
+
+  it("켜짐 · 멈춤 · 꺼짐 × 요약 있음 · 없음 여섯 조합의 칩과 /ai/memory 링크를 만든다", () => {
+    const cases: ReadonlyArray<[{ enabled: boolean; paused: boolean; configured: boolean }, string[]]> = [
+      [{ enabled: true, paused: false, configured: true }, ["켜짐"]],
+      [{ enabled: true, paused: false, configured: false }, ["켜짐", "요약 쉬는 중"]],
+      [{ enabled: true, paused: true, configured: true }, ["멈춤"]],
+      [{ enabled: true, paused: true, configured: false }, ["멈춤"]],
+      [{ enabled: false, paused: false, configured: true }, ["꺼짐"]],
+      [{ enabled: false, paused: false, configured: false }, ["꺼짐"]],
+    ];
+    for (const [input, expectedChips] of cases) {
+      const card = memoryCard({ state: "ok", value: memoryNotice(input) }, koreanFormatMessage);
+      expect(card).not.toBeNull();
+      expect(card?.id).toBe("memory");
+      expect(card?.title).toBe("기억");
+      expect(card?.to).toBe("/ai/memory");
+      expect(card?.linkLabel).toBe("기억 열기");
+      expect(texts(card!)).toEqual(expectedChips);
+    }
+  });
+
+  it("로딩 · 읽기 실패 · 권한 없음을 정직하게 구분한다", () => {
+    expect(texts(memoryCard(READ_LOADING, koreanFormatMessage)!)).toEqual(["확인 중"]);
+    expect(texts(memoryCard({ state: "error" }, koreanFormatMessage)!)).toEqual(["읽지 못했어요"]);
+    const denied = memoryCard({ state: "denied" }, koreanFormatMessage)!;
+    expect(denied.chips).toEqual([]);
+    expect(denied.note).toContain("사람 멤버만");
+  });
+
+  it("영어 화면에서는 기억 카드 제목 · 설명 · 칩 · 링크에 한글이 없다", () => {
+    const card = memoryCard(
+      { state: "ok", value: memoryNotice({ enabled: true, paused: false, configured: false }) },
+      englishFormatMessage
+    )!;
+    expect(card.title).toBe("Memory");
+    expect(card.meaning).not.toMatch(/[가-힣]/);
+    expect(card.linkLabel).toBe("Open memory");
+    expect(texts(card)).toEqual(["On", "Summary paused"]);
   });
 });

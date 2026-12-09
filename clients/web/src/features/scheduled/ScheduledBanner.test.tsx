@@ -128,7 +128,7 @@ async function settle(rounds = 3) {
 // 시험은 낱말로 적고(채널·대화·스레드), 배너는 사전의 선택 인자(channel·dm·thread)를 받는다(#6058).
 const PLACE_WORD = { 채널: "channel", 대화: "dm", 스레드: "thread" } as const;
 
-async function mount(props: { place: { channelId: string; rootId?: string }; word?: "채널" | "대화" | "스레드"; className?: string }, options: { router?: boolean; realtime?: RealtimeHandle | null } = {}) {
+async function mount(props: { place: { channelId: string; rootId?: string }; word?: "채널" | "대화" | "스레드"; narrow?: boolean; className?: string }, options: { router?: boolean; realtime?: RealtimeHandle | null } = {}) {
   host = document.createElement("div");
   document.body.append(host);
   mountedRoot = createRoot(host);
@@ -137,6 +137,7 @@ async function mount(props: { place: { channelId: string; rootId?: string }; wor
     place: props.place,
     word: PLACE_WORD[props.word ?? "채널"],
     testId: "banner",
+    ...(props.narrow === undefined ? {} : { narrow: props.narrow }),
     ...(props.className === undefined ? {} : { className: props.className }),
   });
   const inside = createElement(SessionProvider, { value: session(options.realtime ?? null) }, banner);
@@ -218,6 +219,21 @@ describe("좁은 칸에서의 모양 (design-review #4215 M3)", () => {
     scheduledApi.listAllScheduledMessages.mockResolvedValue([row()]);
     await mount({ place: { channelId: CH }, className: "mb-2" });
     expect(banner()?.className).toContain("mb-2");
+  });
+
+  it("narrow를 넘기면 폭 320 스레드 판용 짧은 문구 키(대기 · 실패)를 쓴다 (#6598)", async () => {
+    scheduledApi.listAllScheduledMessages.mockResolvedValue([row({ rootId: ROOT })]);
+    await mount({ place: { channelId: CH, rootId: ROOT }, word: "스레드", narrow: true });
+    expect(text()).toContain("예약된 메시지 1개");
+    expect(text()).not.toContain("이 스레드에");
+    act(() => mountedRoot?.unmount());
+    mountedRoot = null;
+    host?.remove();
+
+    scheduledApi.listAllScheduledMessages.mockResolvedValue([failed({ rootId: ROOT })]);
+    await mount({ place: { channelId: CH, rootId: ROOT }, word: "스레드", narrow: true });
+    expect(text()).toContain("예약 1개를 보내지 못했어요");
+    expect(banner()?.getAttribute("role")).toBe("alert");
   });
 
   it("여백을 주지 않으면 배너는 제 클래스만 갖는다", async () => {

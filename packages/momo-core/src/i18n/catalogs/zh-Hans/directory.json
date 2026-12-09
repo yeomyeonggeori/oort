@@ -33,5 +33,18 @@
   "directory.liveness.meaningQuiet": "已有一段时间没有新信号。可能会恢复。",
   "directory.liveness.meaningUnresponsive": "很长时间没有任何信号。",
   "directory.liveness.meaningError": "服务器拒绝了此代理的调用。",
-  "directory.liveness.meaningInactive": "此代理的连接已关闭。"
+  "directory.liveness.meaningInactive": "此代理的连接已关闭。",
+  "directory.wake.label": "再次唤醒",
+  "directory.wake.requestedSentence": "已发送唤醒信号。代理是否接取任务，稍后会在标签中显示。",
+  "directory.wake.wokenLead": "已唤醒",
+  "directory.wake.cooldownSeconds": "{count, number}秒后可再次唤醒",
+  "directory.wake.cooldownMinutes": "{count, number}分钟后可再次唤醒",
+  "directory.wake.limitedHourly": "已达到每小时唤醒上限。",
+  "directory.wake.limitedHourlyShort": "已达到每小时唤醒上限",
+  "directory.wake.limitedRecent": "刚刚已唤醒。",
+  "directory.wake.limitedRecentShort": "刚刚已唤醒",
+  "directory.wake.failureNotFound": "未能唤醒。此服务器可能未启用门铃，或者你没有唤醒权限。",
+  "directory.wake.failureConflict": "无法唤醒。连接已关闭或未注册门铃。",
+  "directory.wake.failureForbidden": "你没有权限唤醒此代理。",
+  "directory.wake.failureUnknown": "未能再次唤醒。请稍后再试。"
 }

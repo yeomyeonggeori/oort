@@ -1827,8 +1827,8 @@ pub struct SpawnCall {
 /// alias (T5 확정 6). `None` when the control is not a signed new-work spawn of
 /// `owner_member_id` (an agent-requested spawn, a resume).
 ///
-/// The alias need not be a member of the channel (결재 2026-10-08, 「소유자면
-/// 어디서나」), so no membership is read. A switched-off alias still speaks for
+/// The alias need not be a member of the channel (소유자는 어느 채널에서나 개인 에이전트를
+/// 호출할 수 있음), so no membership is read. A switched-off alias still speaks for
 /// a session the owner started before switching it off.
 pub async fn spawn_call_in_tx(
     conn: &mut PgConnection,

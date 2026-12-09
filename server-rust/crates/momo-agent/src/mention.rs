@@ -498,7 +498,7 @@ pub fn effective_system_prompt(
 ///
 /// ## The unconfigured case (SRV-B3, 2026-08-04)
 ///
-/// 성재's review: *"루나 모델 피커에 luna가 없다(sol만)"*. Traced to this
+/// Model picker omitted the agent's own configured default model (showing only fallback). Traced to this
 /// function and to nothing else. The web picker intersects its candidate list
 /// with this answer (`modelOptions`, `packages/momo-core/.../routingModel.ts`),
 /// and the send path gates on the same answer
@@ -1091,7 +1091,7 @@ mod tests {
 
     /// SRV-B3: an unconfigured workspace whose agent already runs a measured
     /// provider model reaches that model's siblings — this is the whole fix for
-    /// "루나 모델 피커에 luna가 없다(sol만)".
+    /// the bug where a model picker omitted sibling models (showing only sol without luna).
     #[test]
     fn an_unconfigured_workspace_reaches_the_measured_siblings_of_its_own_model() {
         let allowed = allowed_agent_models("gpt-5.6-sol", &json!({}));

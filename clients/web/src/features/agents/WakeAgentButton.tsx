@@ -7,16 +7,17 @@ import {
 } from "@momo/core/features/hostedAgents/api";
 import {
   canOfferWake,
-  WAKE_LABEL,
-  WAKE_REQUESTED_SENTENCE,
   wakeCooldownLabel,
   wakeFailureText,
+  wakeLabel,
   wakeLimitedText,
+  wakeRequestedSentence,
 } from "@momo/core/features/agents/liveness";
 import { useSession } from "@/app/session";
 import { Button } from "@/design/ui/button";
 import { hostedListQuery } from "@/features/hostedAgents/hostedCredentialScope";
 import { memberFor, useDirectory } from "@/features/workspace/useWorkspace";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { agentLivenessQueryKey } from "./useAgentLiveness";
 import { setWakeCooldown, useWakeCooldownUntil } from "./wakeCooldownStore";
 import { useTickingNow } from "./agentWorkingSignal";
@@ -46,6 +47,7 @@ export function WakeAgentButton({
 }) {
   const { session, workspaceId } = useSession();
   const { directory } = useDirectory(workspaceId);
+  const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const selfRole = memberFor(directory, session.member.id)?.role;
   const mayList = selfRole === "owner" || selfRole === "admin";
@@ -88,17 +90,20 @@ export function WakeAgentButton({
   if (!mayList || !offer || connectionId === null) return null;
 
   const cooldownText =
-    coolUntil === undefined ? undefined : wakeCooldownLabel(coolUntil, nowMs);
+    coolUntil === undefined ? undefined : wakeCooldownLabel(coolUntil, nowMs, formatMessage);
   const limited =
     ring.error instanceof DoorbellRingLimitedError ? ring.error : undefined;
-  const failed = ring.isError && limited === undefined ? wakeFailureText(ring.error) : undefined;
+  const failed =
+    ring.isError && limited === undefined
+      ? wakeFailureText(ring.error, formatMessage)
+      : undefined;
   // 낭독되는 안내(라이브 영역)는 **상태가 바뀔 때 한 번**이다: 접수됐다 / 한도에 닿았다 /
   // 깨우지 못했다. 1초마다 바뀌는 쿨다운 숫자는 이 영역에 넣지 않는다 — 스크린리더가
   // 60번 연달아 읽게 된다(design-review U3 H-1). 이 영역은 눈에는 보이지 않고(sr-only),
   // 눈이 읽는 것은 버튼 옆 한 줄이다.
   const announce = limited
-    ? wakeLimitedText(limited.retryAfterSeconds)
-    : (failed ?? (ring.isSuccess ? WAKE_REQUESTED_SENTENCE : ""));
+    ? wakeLimitedText(limited.retryAfterSeconds, formatMessage)
+    : (failed ?? (ring.isSuccess ? wakeRequestedSentence(formatMessage) : ""));
   // 눈이 읽는 한 줄: 왜 지금 못 누르는가(쿨다운)나 왜 못 깨웠는가. 버튼 옆에 한 줄로
   // 서서 문구가 나타나도 머리의 높이가 변하지 않는다(design-review U3 M-4).
   // 앞머리(「깨웠어요」「시간당 깨우기 한도에 닿았어요」)는 **쿨다운이 진행 중일 때만** 말한다:
@@ -108,9 +113,9 @@ export function WakeAgentButton({
     cooldownText === undefined
       ? undefined
       : limited
-        ? wakeLimitedText(limited.retryAfterSeconds).replace(/\.$/, "")
+        ? wakeLimitedText(limited.retryAfterSeconds, formatMessage, true)
         : ring.isSuccess
-          ? "깨웠어요"
+          ? formatMessage("directory.wake.wokenLead")
           : undefined;
   const note =
     failed ?? ([lead, cooldownText].filter(Boolean).join(" · ") || undefined);
@@ -131,7 +136,7 @@ export function WakeAgentButton({
         data-testid="wake-agent-button"
         aria-describedby={note !== undefined ? noteId : undefined}
       >
-        {WAKE_LABEL}
+        {wakeLabel(formatMessage)}
       </Button>
       {note !== undefined && (
         <span

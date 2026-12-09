@@ -540,7 +540,7 @@ async fn inv_1_remote_shell_is_refused_even_when_allowlisted() {
 
 #[tokio::test]
 async fn inv_2_a_session_outside_the_fixed_mode_is_corrected_before_its_first_prompt_or_refused() {
-    // ADR-0188 D6 as amended on 2026-09-24 (§8, 성재 「시작 직후 교정」): an
+    // ADR-0188 D6 as amended on 2026-09-24 (§8, 세션 시작 직후 고정 모드로 교정): an
     // agent whose own settings open it in another mode is set to the fixed
     // mode before any prompt, and runs only once it confirms.
     let mut h = harness(&[

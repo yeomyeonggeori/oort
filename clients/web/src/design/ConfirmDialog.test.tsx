@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -182,5 +184,17 @@ describe("확정의 첫 반 초 (#5781)", () => {
     render(<ConfirmStage {...COPY} tone="destructive" onConfirm={() => {}} onCancel={onCancel} />);
     fireEvent.click(screen.getByTestId("c-cancel"));
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("확인 창은 좁은 폭(320)에서도 화면 가장자리에 붙지 않도록 dialog-panel[role=alertdialog] 가로 여백을 지킨다 (#6644)", () => {
+    render(<DialogHarness />);
+    const dialog = screen.getByRole("alertdialog");
+    const classes = dialog.className.split(/\s+/);
+    expect(classes).toContain("dialog-panel");
+    expect(dialog.getAttribute("role")).toBe("alertdialog");
+    const tokensCss = readFileSync(resolve(process.cwd(), "src/design/tokens.css"), "utf8");
+    expect(tokensCss).toMatch(
+      /@utility dialog-panel\s*\{[\s\S]*?&\[role="alertdialog"\]\s*\{[^}]*inline-size:\s*calc\(100%\s*-\s*var\(--spacing-4\)\s*\*\s*2\);/
+    );
   });
 });

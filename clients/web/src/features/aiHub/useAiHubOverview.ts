@@ -1,15 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { agentMembers } from "@momo/core/features/agents/hubModel";
 import { fetchProviderLink } from "@momo/core/features/settings/api";
+import { fetchCohostedStatus } from "@momo/core/features/settings/cohostedAgent";
 import { listEventSubscriptions } from "@momo/core/features/settings/eventSubscriptions";
 import { isOperatorDenied } from "@momo/core/features/settings/model";
 import {
   isSurfaceProvided,
   serverSaysAbsent,
 } from "@momo/core/features/capabilities/serverSurfaces";
-import { listPlugins } from "@momo/core/lib/api";
+import { ApiError, listPlugins } from "@momo/core/lib/api";
+import type { MemoryNotice } from "@momo/core/features/memory/model";
 import { useSession } from "@/app/session";
 import { hostedListQuery } from "@/features/hostedAgents/hostedCredentialScope";
+import { useMemoryNotice } from "@/features/memory/useMemory";
 import { webhookListQuery } from "@/features/settings/webhookCredentialScope";
 import { readProbeFixture } from "@/features/settings/aiMyAccountsModel";
 import { useLocalHarnessWatch } from "@/features/welcome/useLocalHarnessWatch";
@@ -24,12 +27,16 @@ import {
   externalAgentCount,
   externalCard,
   loginNudge,
+  memoryCard,
+  respondingAgentsList,
   teamKeysCard,
   type AccountsInput,
   type AppsRead,
   type ExternalInput,
   type HubCardView,
+  type MemoryCardRead,
   type Read,
+  type RespondingAgentItem,
 } from "./aiHubOverviewModel";
 
 /** react-query 결과에서 이 파일이 읽는 칸. */
@@ -60,6 +67,21 @@ function toAppsRead(
 ): AppsRead {
   if (!provided || serverSaysAbsent(query.error)) return READ_ABSENT;
   return toRead(query, (catalog) => catalog.plugins.filter((p) => p.installed).length);
+}
+
+/**
+ * 「기억」 개요 카드의 읽기. 서버가 팀 기억을 싣지 않으면(정적 판정이 거짓이거나
+ * 404 · 405 · 501로 답하면) 카드를 접는다(`READ_ABSENT`).
+ */
+function toMemoryRead(provided: boolean, query: ReadableQuery<MemoryNotice>): MemoryCardRead {
+  if (!provided || serverSaysAbsent(query.error)) return READ_ABSENT;
+  if (query.isPending) return READ_LOADING;
+  if (query.isError || query.data === undefined) {
+    return query.error instanceof ApiError && query.error.status === 403
+      ? { state: "denied" }
+      : { state: "error" };
+  }
+  return { state: "ok", value: query.data };
 }
 
 /**
@@ -106,7 +128,18 @@ export function useExternalReads() {
 }
 
 export interface AiHubOverview {
+  /** 시안 10 H2: 격자에 세우는 구획 카드(에이전트 · 모델과 키 · 외부 연결 · 기억(서버 제공 시)). */
+  gridCards: HubCardView[];
+  /** 격자 아래 한 줄로 따로 서는 「내 도구」 카드. */
+  accounts: HubCardView;
+  /** 전체 카드 목록(에이전트 · 모델과 키 · 외부 연결 · 기억(서버 제공 시) · 내 도구). */
   cards: HubCardView[];
+  /** 비운영자(또는 Hermes 미선언) 머리 카드에 보이는 답하는 에이전트 목록(키·모델 이름 0). */
+  answeringAgents: RespondingAgentItem[];
+  /** 답하는 에이전트 수(명부를 읽었을 때만, 아니면 null). */
+  answeringCount: number | null;
+  /** 같은 서버 Hermes 카드가 운영자 머리 카드로 서 있는지(서면 비운영자 머리 카드를 겹쳐 그리지 않는다). */
+  showMemberHero: boolean;
   nudge: boolean;
 }
 
@@ -118,11 +151,18 @@ export function useAiHubOverview(): AiHubOverview {
   const { workspaceId } = useSession();
   const formatMessage = useFormatMessage();
   const directory = useDirectory(workspaceId);
+  const cohosted = useQuery({
+    queryKey: ["cohosted-agent", workspaceId],
+    queryFn: () => fetchCohostedStatus(workspaceId),
+    retry: false,
+  });
   const providerLink = useQuery({
     queryKey: ["settings", "provider-link"],
     queryFn: fetchProviderLink,
     retry: false,
   });
+  const memoryProvided = isSurfaceProvided("teamMemory");
+  const memoryNotice = useMemoryNotice(workspaceId, memoryProvided);
   const { input: externalInput, hosted } = useExternalReads();
   const probeFixture = readProbeFixture();
   const harness = useLocalHarnessWatch({
@@ -133,20 +173,39 @@ export function useAiHubOverview(): AiHubOverview {
     IS_TAURI || probeFixture ? { kind: "desktop", probes: harness.probes } : { kind: "web" };
 
   {
+    const members = directory.directory?.members ?? [];
     const roster: Read<ReturnType<typeof agentMembers>> = directory.isPending
       ? READ_LOADING
       : directory.isError
         ? { state: "error" }
-        : { state: "ok", value: agentMembers(directory.directory.members) };
+        : { state: "ok", value: agentMembers(members) };
     const connections = toRead(hosted, (rows) => rows);
-    const cards = [
-      accountsCard(accountsInput, formatMessage),
-      teamKeysCard(
-        toRead(providerLink, (link) => ({ configured: link.configured, format: link.format ?? null }))
-      ),
-      agentsCard({ roster, connections }),
-      externalCard(externalInput),
-    ];
-    return { cards, nudge: loginNudge(accountsInput) };
+    const agents = agentsCard({ roster, connections }, formatMessage);
+    const teamKeys = teamKeysCard(
+      toRead(providerLink, (link) => ({ configured: link.configured, format: link.format ?? null })),
+      formatMessage
+    );
+    const external = externalCard(externalInput, formatMessage);
+    const memory = memoryCard(toMemoryRead(memoryProvided, memoryNotice), formatMessage);
+    const accounts = accountsCard(accountsInput, formatMessage);
+    const gridCards = [agents, teamKeys, external, ...(memory ? [memory] : [])];
+    const cards = [...gridCards, accounts];
+    const answeringAgents =
+      roster.state === "ok"
+        ? respondingAgentsList({ agents: roster.value, connections, formatMessage })
+        : [];
+    const answeringCount = roster.state === "ok" ? roster.value.length : null;
+    const hasCohostedHero =
+      cohosted.isError || cohosted.data?.kind === "ready" || cohosted.data?.kind === "unknown";
+    const showMemberHero = !cohosted.isPending && !hasCohostedHero;
+    return {
+      gridCards,
+      accounts,
+      cards,
+      answeringAgents,
+      answeringCount,
+      showMemberHero,
+      nudge: loginNudge(accountsInput),
+    };
   }
 }

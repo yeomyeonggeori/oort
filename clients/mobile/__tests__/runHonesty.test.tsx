@@ -1,4 +1,6 @@
 import {formatIsolatedKoreanMessage as koFormat} from '../src/i18n/useFormatMessage';
+import {createMobileLocaleController} from '../src/i18n/controller';
+import {MobileLocaleProvider} from '../src/i18n/LocaleProvider';
 import {ApiError, type AgentRunProgress, type Channel} from '@momo/core/lib/api';
 import {signalFromProgress} from '@momo/core/features/agents/runPhase';
 import {
@@ -334,5 +336,48 @@ describe('생존 라벨', () => {
     // 같은 사실, 같은 낱말. 할 수 있는 일이 없는 사람에게는 색이 경고하지 않는다.
     expect(memberText).toHaveTextContent('깨웠지만 아직 안 가져감');
     expect(flat(memberText)).not.toEqual(ownerColor);
+  });
+
+  it('영어 화면 (#6473): 생존 라벨의 표시 낱말과 보조기술 뜻에 한글이 남지 않는다', async () => {
+    const cases: Array<[string, number | undefined, string, string]> = [
+      ['responsive', 3, 'Responded 3 min ago', 'recently checked for or picked up work'],
+      ['alive_idle', undefined, 'Alive · Idle', 'not picking up work'],
+      ['woken_not_collected', undefined, 'Woken, not picked up yet', "hasn't picked up the work"],
+      ['unresponsive', 12, 'No response for 12 min', 'No signals for a long time'],
+    ];
+    for (const [state, minutesAgo, expectedText, meaningPart] of cases) {
+      mockFetchLiveness.mockResolvedValue({
+        agentMemberId: AGENT,
+        state,
+        ...(minutesAgo === undefined ? {} : {lastSignalAtMs: Date.now() - minutesAgo * MIN}),
+      });
+      client = new QueryClient({defaultOptions: {queries: {retry: false}}});
+      const view = render(
+        <MobileLocaleProvider
+          createController={() =>
+            createMobileLocaleController({
+              port: {
+                readPreference: () => 'en-US',
+                writePreference: () => {},
+                readDevice: () => ({languages: ['en-US']}),
+              },
+              initializeIntl: () => {},
+            })
+          }>
+          <QueryClientProvider client={client}>
+            <AgentLivenessLabel agentId={AGENT} />
+          </QueryClientProvider>
+        </MobileLocaleProvider>,
+      );
+      const textNode = await screen.findByTestId('agent-liveness-text');
+      expect(textNode).toHaveTextContent(expectedText);
+      const rowLabel = String(screen.getByTestId('agent-liveness').props.accessibilityLabel ?? '');
+      expect(rowLabel).toContain(expectedText);
+      expect(rowLabel).toContain(meaningPart);
+      expect(rowLabel).not.toMatch(/[가-힣]/);
+      view.unmount();
+      client.clear();
+      client = null;
+    }
   });
 });

@@ -85,7 +85,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // mention) for internal team users on web+Tauri, density 6/10, motion 2/10.
 
 // =============================================================================
-// 멤버 프로필 창 (#5780, owner 2026-11-13 QA 12·13 「UI가 너무 올드한데」).
+// 멤버 프로필 창 (#5780 — 구형 키-값 표 레이아웃을 공용 프로필 카드 문법으로 개편).
 //
 // 폰 프로필 시트(`clients/mobile/src/features/directory/MemberProfileSheet.tsx`, `phone-sheets.md` §5)와 같은 차례다:
 //
@@ -97,7 +97,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // 옛 창의 「종류」·「상태」 키-값 줄은 없다: 종류는 얼굴 모양·이름 색·「@핸들 · 에이전트」가 말하고, 상태는 대부분 「활성」이라
 // 말할 가치가 없어(`statusLabel`) 활성이 아닐 때만 이름 옆 칩이다. 옛 창의 선 넷(머리 아래·목록 위아래·바닥 위)도 없다 —
 // 묶음은 선이 아니라 바탕(`bg-sheet`)으로 갈리고, 줄 사이에만 선이 선다(README §3.3 「경계는 나누는 선이다」).
-// 닫기는 글자 단추가 아니라 창 오른쪽 위의 X 다(owner 「닫기」 단추 지적, 폰 시트의 원형 X 와 같은 자리).
+// 닫기는 글자 단추가 아니라 창 오른쪽 위의 X 다(폰 시트의 원형 X 와 같은 자리로 통일).
 //
 // ## 역할 바꾸기
 //

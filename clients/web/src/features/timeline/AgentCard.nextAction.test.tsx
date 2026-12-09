@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import "@/lib/coreHost";
 import { currentAccountKey } from "@/app/queryClient";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { agentCardModel } from "@momo/core/features/timeline/agentCardModel";
 import { reproposeDraft } from "@momo/core/features/approvals/expiry";
@@ -12,6 +13,7 @@ import { readDraft } from "@/features/chat/draftStore";
 import { AgentCard } from "@/features/timeline/AgentCard";
 import { rememberSettledApproval, resetSettledApprovalsForTest } from "@/features/timeline/settledApprovals";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
 
 // #4986. 실패·거부로 닫힌 묶음 카드에는 다음 행동이 없었다: 「실패했어요」「거부됐어요」만 서고, 서버가 결과
@@ -31,6 +33,14 @@ const DIRECTORY = makeDirectory([member(AGENT, "agent", "달무리봇", "dalmuri
 const NO_AGENT = makeDirectory([member(ME, "human", "이도현", "dohyun")] as never);
 const SESSION = { session: { accessToken: "access", refreshToken: "refresh", member: { id: ME, workspaceId: WORKSPACE_ID, kind: "human", displayName: "이도현", handle: "dohyun" }, realtimeWebSocketUrl: "wss://example.test/connection/websocket" }, workspaceId: WORKSPACE_ID, realtime: null, connStatus: "connected", logout: () => undefined, replaceSessionMember: () => undefined } as unknown as SessionContextValue;
 const koLocale = await koreanLocale();
+const enLocale = await createAppLocale(
+  {
+    readPreference: () => "en-US",
+    writePreference: () => undefined,
+    readDevice: () => ({ languages: ["en-US"], timeZone: "UTC" }),
+  },
+  { loadCatalog: async () => enCatalog, applyLang: () => undefined }
+);
 
 function closedCard(status: string, extra: Record<string, unknown> = {}): Message {
   return {
@@ -39,11 +49,11 @@ function closedCard(status: string, extra: Record<string, unknown> = {}): Messag
     props: { approval_id: APPROVAL_ID, run_id: "0199aa11-2222-7000-8000-0000000000b2", channel_id: CHANNEL_ID, status, title: "파일 정리 요청", ...extra },
   } as unknown as Message;
 }
-function draw(message: Message, directory = DIRECTORY) {
+function draw(message: Message, directory = DIRECTORY, locale: AppLocale = koLocale) {
   const card = agentCardModel(message);
   if (card === null) throw new Error("no card for these props");
   return render(
-    <LocaleProvider locale={koLocale}>
+    <LocaleProvider locale={locale}>
       <SessionProvider value={SESSION}><AgentCard card={card} directory={directory} viewerMemberId={ME} /></SessionProvider>
     </LocaleProvider>
   );
@@ -136,6 +146,70 @@ describe("실패·거부로 닫힌 카드의 다음 행동 (#4986)", () => {
       const view = draw(closedCard(status));
       expect(view.queryByTestId("approval-repropose"), status).toBeNull();
       cleanup();
+    }
+  });
+});
+
+describe("영어 화면 (#6473): 승인 카드 역할 이름·403 안내에 한글이 없다", () => {
+  it("결정 권한 줄과 403 역할 안내가 영어 사전에서 나온다", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ error: { message: "admin required" } }), {
+        status: 403,
+        headers: { "content-type": "application/json" },
+      })
+    );
+    try {
+      const enDir = makeDirectory([
+        member(AGENT, "agent", "Atlas", "atlas"),
+        member(ME, "human", "Alex Park", "alex"),
+      ] as never);
+      const pendingAction: Message = {
+        id: "0199aa11-2222-7000-8000-0000000000d9",
+        channelId: CHANNEL_ID,
+        seq: 10,
+        hlcTs: 1_753_400_000_000,
+        hlcCount: 0,
+        authorMemberId: AGENT,
+        type: "approval_request",
+        body: "Create channel",
+        state: "sent",
+        createdAtMs: 1_753_400_000_000,
+        props: {
+          approval_id: APPROVAL_ID,
+          status: "pending",
+          title: "Create channel",
+          action_type: "workspace_action",
+          action: {
+            id: "channel.create",
+            rows: [{ label: "Channel", value: "launch-prep" }],
+            required_role: "admin",
+          },
+        },
+      } as unknown as Message;
+      const view = draw(pendingAction, enDir, enLocale);
+      const details = view.getByTestId("request-bundle-details") as HTMLDetailsElement;
+      act(() => {
+        details.open = true;
+        details.dispatchEvent(new Event("toggle"));
+      });
+      expect(details.textContent).toContain("Required role");
+      expect(details.textContent).toContain("Admin");
+      expect(details.textContent ?? "").not.toMatch(/[가-힣]/);
+
+      act(() => {
+        fireEvent.click(view.getByTestId("approval-approve"));
+      });
+      await waitFor(() => {
+        expect(view.container.textContent).toContain(
+          "Admin must approve this. This request is still pending, so let someone who can decide know."
+        );
+      });
+      const forbiddenNode = view.getByText(
+        "Admin must approve this. This request is still pending, so let someone who can decide know."
+      );
+      expect(forbiddenNode.textContent ?? "").not.toMatch(/[가-힣]/);
+    } finally {
+      fetchSpy.mockRestore();
     }
   });
 });

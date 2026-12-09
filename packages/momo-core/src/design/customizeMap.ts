@@ -130,7 +130,7 @@ export const CUSTOMIZE_MAP = {
   // 유리는 기기 성질(맥 데스크탑 앱)이라 팀 기본 · 공유에 넣지 않는다.
   glass: { status: "live", shape: { kind: "toggle" }, scope: ME_ONLY, settings: "appearance", agent: "planned" },
   glassOpacity: { status: "live", shape: { kind: "percent", min: 0, max: GLASS_OPACITY_MAX, step: GLASS_STEP }, scope: ME_ONLY, settings: "appearance", agent: "planned" },
-  prominentActive: { status: "reserved", issue: 4193, shape: { kind: "toggle" }, scope: LATER_SHARE, settings: "appearance", agent: "planned" },
+  prominentActive: { status: "live", shape: { kind: "toggle" }, scope: ME_SHARE, settings: "appearance", agent: "planned" },
   // 카드 「배경」. 팀 기본 · 공유 · 에이전트는 단색 · 기본 제공만이다: 이 기기의 사진은 기기를 떠나지 않는다(`deviceOnly`).
   wallpaper: { status: "live", shape: { kind: "wallpaper", solids: SOLID_IDS, presets: PRESET_IDS, deviceOnly: ["image"] }, scope: ME_TEAM_SHARE, settings: "appearance", agent: "planned" },
   // 움직이는 배경 재생 스위치(이 기기의 값, 웹 · 데스크탑 기본 켜짐, ADR-0174 증보 둘째 M4).
@@ -148,7 +148,7 @@ export const CUSTOMIZE_MAP = {
   linkPreview: { status: "live", shape: { kind: "choice", options: ["compact", "rich", "off"] }, scope: ME_ONLY, settings: "appearance", agent: "none" },
   // 이 기기 · 이 워크스페이스 · 이 사람에게 저장된다.
   expressionSuggest: { status: "live", shape: { kind: "toggle" }, scope: ME_ONLY, settings: "appearance", agent: "none" },
-  threadLayout: { status: "reserved", issue: 4193, shape: { kind: "choice", options: THREAD_LAYOUT_IDS }, scope: LATER_SHARE, settings: "appearance", agent: "planned" },
+  threadLayout: { status: "live", shape: { kind: "choice", options: THREAD_LAYOUT_IDS }, scope: ME_SHARE, settings: "appearance", agent: "planned" },
   bubble: { status: "reserved", issue: 4307, scope: LATER_TEAM_SHARE, settings: "appearance", agent: "planned" },
   // 카드 「내 테마」(토큰 직접 고치기 · 저장 · 내보내기 · 가져오기)
   // 열 가지 색은 에이전트에게 열지 않는다(ADR-0186 C10-2의 세 자리 밖). 공유(테마 파일)는 CZ-3.
@@ -210,6 +210,7 @@ export const APPEARANCE_LAYOUT: readonly AppearanceCard[] = [
       { item: "accent", anchor: "accent-choice" },
       { item: "glass", anchor: "glass-background-row" },
       { item: "glassOpacity", anchor: "glass-opacity-row", when: "glass-adjustable" },
+      { item: "prominentActive", anchor: "prominent-active-row" },
       { aid: "preview", anchor: "theme-preview" },
     ],
   },
@@ -243,6 +244,7 @@ export const APPEARANCE_LAYOUT: readonly AppearanceCard[] = [
       { item: "linkPreview", anchor: "link-preview-choice" },
       { aid: "preview", anchor: "conversation-preview" },
       { item: "expressionSuggest", anchor: "expression-suggest-row", when: "expression-store" },
+      { item: "threadLayout", anchor: "thread-layout-row" },
     ],
   },
   {

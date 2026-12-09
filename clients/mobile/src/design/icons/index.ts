@@ -74,7 +74,7 @@ export const HOME_ICON_SIZE: Readonly<Record<HomeIconName, number>> = {
 // ---- 대화 아이콘 아홉 (DS2-4 #2716 · 시계 #4455 · 답글 #4869) -----------------
 // 같은 레시피(선 1.8, viewBox 24, 1·2·3배). `left`·`up`·`check`·`file`·`plus`·`x`는
 // 시안 `<symbol>`이고, `kebab`(세로 점 셋)은 시안에 없어 Lucide `ellipsis-vertical`
-// 이다 — owner 피드백 표의 Buzz 머리 오른쪽 「⋮」. 이름이 셸의 `plus`·`x`와 겹치는
+// 이다 — DS2-4 규격의 Buzz 머리 오른쪽 「⋮」. 이름이 셸의 `plus`·`x`와 겹치는
 // 둘은 크기가 달라(20·14) 따로 굽는다.
 //
 // 허들 헤드폰(#6423)은 아래 표의 `headphones`(20) · `micOff`(14)다. 둘 다 Lucide(ISC, 웹의 `lucide-react` 0.454.0 과 같은 집합 —

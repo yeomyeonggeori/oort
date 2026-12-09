@@ -27,6 +27,8 @@ import {
   ConversationInfoPage,
   type ConversationInfoPageProps,
 } from '../src/features/conversation/ConversationInfoPage';
+import {createMobileLocaleController} from '../src/i18n/controller';
+import {MobileLocaleProvider} from '../src/i18n/LocaleProvider';
 import {
   CONVERSATION_INFO_ACTION_KEYS,
   conversationInfoActionItems as base_conversationInfoActionItems,
@@ -753,5 +755,49 @@ describe('정보 페이지 — 안쪽 장의 움직임 (#4319, `phone-sheets.md`
       jest.advanceTimersByTime(LAYER_POP_MS + 1);
     });
     expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('영어 화면 (#6473): 대화 정보의 역할 이름이 영어 사전에서 나오고 한글이 없다', () => {
+  it('DM 상대의 기본 역할 네 가지가 영어로 나온다', async () => {
+    for (const [role, expected] of [
+      ['owner', 'Owner'],
+      ['admin', 'Admin'],
+      ['member', 'Member'],
+      ['guest', 'Guest'],
+    ] as const) {
+      const enPeer = member({
+        id: OTHER,
+        displayName: 'Alex Park',
+        handle: 'alex',
+        role,
+      });
+      const props = pageProps({
+        title: 'Alex Park',
+        peer: enPeer,
+        directory: makeDirectory([SELF_MEMBER, enPeer, AGENT_MEMBER]),
+      });
+      const view = render(
+        <MobileLocaleProvider
+          createController={() =>
+            createMobileLocaleController({
+              port: {
+                readPreference: () => 'en-US',
+                writePreference: () => {},
+                readDevice: () => ({languages: ['en-US']}),
+              },
+              initializeIntl: () => {},
+            })
+          }>
+          <FixedScheme scheme="light">
+            <ConversationInfoPage {...props} />
+          </FixedScheme>
+        </MobileLocaleProvider>,
+      );
+      const roleNode = await screen.findByTestId('conversation-info-role');
+      expect(roleNode).toHaveTextContent(expected);
+      expect(String(roleNode.props.children)).not.toMatch(/[가-힣]/);
+      view.unmount();
+    }
   });
 });

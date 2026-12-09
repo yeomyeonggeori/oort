@@ -2,8 +2,7 @@
 //! …/plugins/{plugin}/install`, `POST …/grants`, `DELETE …/grants/{scope}`),
 //! official four only, against a real Postgres through the real Axum router.
 //!
-//! 결재 원문: 2026-10-15 「이월 풀고 읽기부터 (추천)」(쓰기는 P3로 미룸) ·
-//! 2026-10-16 「미뤄둔 후속도 같이 작업해줘.」
+//! 읽기 경로에 이어 쓰기(설치·권한·제거) 후속까지 한 계약으로 검증한다.
 //!
 //! Every assertion below is a *red proof*: it fails when the line that makes it
 //! true is taken out. The table is the contract between this file and
