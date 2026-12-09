@@ -1,9 +1,11 @@
 import type { LocaleService } from "@momo/core/i18n";
 import type { LocalHarnessProbe } from "@momo/core/features/hostedAgents/detect";
 import type { HostedAgentConnection } from "@momo/core/features/hostedAgents/model";
+import type { MemoryNotice } from "@momo/core/features/memory/model";
 import type { RosterMember } from "@momo/core/lib/api";
 import {
   AI_EXTERNAL_SUBSECTIONS,
+  AI_HUB_MEMORY_PATH,
   AI_HUB_OVERVIEW_COPY as COPY,
   HARNESS_LABEL,
   aiHubSection,
@@ -13,6 +15,7 @@ import {
   type AiGlossaryId,
   type AiHubSectionId,
 } from "@momo/core/features/ai/aiHubModel";
+import { judgeAiMemoryStatus } from "@momo/core/features/ai/aiHubMemoryModel";
 import { HARNESS_LOGIN_VIEW_KEYS, TOOLS_KEYS } from "@momo/core/features/ai/harnessCard";
 
 // =============================================================================
@@ -30,8 +33,10 @@ export interface HubChip {
   tone: ChipTone;
 }
 
+export type HubCardId = AiHubSectionId | "memory";
+
 export interface HubCardView {
-  id: AiHubSectionId;
+  id: HubCardId;
   /** 용어집 이름. */
   title: string;
   /** 용어집 한 줄. */
@@ -231,7 +236,7 @@ export function agentsCard(input: {
  */
 export type AppsRead = Read<number> | { state: "absent" };
 
-export const READ_ABSENT: AppsRead = { state: "absent" };
+export const READ_ABSENT = { state: "absent" } as const;
 
 export interface ExternalInput {
   apps: AppsRead;
@@ -278,4 +283,57 @@ export function externalAgentCount(connections: readonly HostedAgentConnection[]
       (conn.status === "active" || conn.status === "pairing_pending" || conn.status === "detected") &&
       classifyAiAgent({ invocationScope: conn.invocationScope, subscriptionHarness: conn.subscriptionHarness, hostedConnection: true }).brain === "external"
   ).length;
+}
+
+// ---- 기억 (ADR-0196 D12 증보 · ADR-0198 증보 3) ------------------------------
+
+export type MemoryCardRead = Read<MemoryNotice> | { state: "absent" };
+
+/**
+ * 개요의 「기억」 카드(지금 개요 카드의 꼴 그대로 — 상태 칩과 「열기」).
+ * 서버가 팀 기억을 싣지 않으면(`absent`) 카드를 접는다(null).
+ */
+export function memoryCard(
+  read: MemoryCardRead,
+  formatMessage: LocaleService["formatMessage"]
+): HubCardView | null {
+  if (read.state === "absent") return null;
+  const base = {
+    id: "memory" as const,
+    title: formatMessage("aiHub.tabs.memory"),
+    meaning: formatMessage("aiHub.memory.cardMeaning"),
+    badge: null,
+    to: AI_HUB_MEMORY_PATH,
+    linkLabel: formatMessage("aiHub.memory.cardOpen"),
+  };
+  if (read.state === "loading") {
+    return {
+      ...base,
+      chips: [{ text: formatMessage("aiHub.memory.chipChecking"), tone: "neutral" }],
+      note: null,
+    };
+  }
+  if (read.state === "denied") {
+    return {
+      ...base,
+      chips: [],
+      note: formatMessage("aiHub.memory.errorForbidden"),
+    };
+  }
+  if (read.state === "error") {
+    return {
+      ...base,
+      chips: [{ text: formatMessage("aiHub.memory.chipReadFailed"), tone: "warn" }],
+      note: null,
+    };
+  }
+  const verdict = judgeAiMemoryStatus(read.value);
+  return {
+    ...base,
+    chips: verdict.chips.map((chip) => ({
+      text: formatMessage(chip.labelKey),
+      tone: chip.tone,
+    })),
+    note: null,
+  };
 }

@@ -449,6 +449,7 @@ export function ThreadComposer({
         <ScheduledBanner
           place={schedule.place}
           word={schedule.bannerWord}
+          narrow
           className="mb-2"
           testId="thread-composer-scheduled-banner"
         />

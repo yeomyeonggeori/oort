@@ -8,6 +8,192 @@ export const catalog: MessageCatalog = {
       "value": "如需稍后连接，可在 AI 页面的「概览」或「模型与密钥」中连接。"
     }
   ],
+  "aiHub.memory.actionOpenSettings": [
+    {
+      "type": 0,
+      "value": "打开设置"
+    }
+  ],
+  "aiHub.memory.actionViewMemory": [
+    {
+      "type": 0,
+      "value": "查看记忆"
+    }
+  ],
+  "aiHub.memory.bannerPickAi": [
+    {
+      "type": 0,
+      "value": "选择 AI"
+    }
+  ],
+  "aiHub.memory.bannerSummaryUnset": [
+    {
+      "type": 0,
+      "value": "尚未选择用于摘要的 AI，因此不会生成新的摘要。"
+    }
+  ],
+  "aiHub.memory.cardMeaning": [
+    {
+      "type": 0,
+      "value": "查看频道对话摘要以及团队决定记住的内容。"
+    }
+  ],
+  "aiHub.memory.cardOpen": [
+    {
+      "type": 0,
+      "value": "打开记忆"
+    }
+  ],
+  "aiHub.memory.chipChecking": [
+    {
+      "type": 0,
+      "value": "正在检查"
+    }
+  ],
+  "aiHub.memory.chipOff": [
+    {
+      "type": 0,
+      "value": "已关闭"
+    }
+  ],
+  "aiHub.memory.chipOn": [
+    {
+      "type": 0,
+      "value": "已开启"
+    }
+  ],
+  "aiHub.memory.chipPaused": [
+    {
+      "type": 0,
+      "value": "已暂停"
+    }
+  ],
+  "aiHub.memory.chipReadFailed": [
+    {
+      "type": 0,
+      "value": "无法读取"
+    }
+  ],
+  "aiHub.memory.chipSummaryPaused": [
+    {
+      "type": 0,
+      "value": "摘要暂停中"
+    }
+  ],
+  "aiHub.memory.errorForbidden": [
+    {
+      "type": 0,
+      "value": "仅人类成员可查看团队记忆状态。"
+    }
+  ],
+  "aiHub.memory.errorLoadFailed": [
+    {
+      "type": 0,
+      "value": "无法加载记忆状态，请稍后再试。"
+    }
+  ],
+  "aiHub.memory.errorRetry": [
+    {
+      "type": 0,
+      "value": "重试"
+    }
+  ],
+  "aiHub.memory.offlineCached": [
+    {
+      "type": 0,
+      "value": "当前离线，正在显示上次读取的记忆状态。"
+    }
+  ],
+  "aiHub.memory.statusChipsLabel": [
+    {
+      "type": 0,
+      "value": "记忆状态"
+    }
+  ],
+  "aiHub.memory.subtitle": [
+    {
+      "type": 0,
+      "value": "查看团队记忆的当前状态，并快速前往查看记忆或相关设置。"
+    }
+  ],
+  "aiHub.memory.summaryAiConfigured": [
+    {
+      "type": 0,
+      "value": "已设置"
+    }
+  ],
+  "aiHub.memory.summaryAiConfiguredMember": [
+    {
+      "type": 0,
+      "value": "由服务器管理员设置的 AI"
+    }
+  ],
+  "aiHub.memory.summaryAiLabel": [
+    {
+      "type": 0,
+      "value": "用于摘要的 AI"
+    }
+  ],
+  "aiHub.memory.summaryAiProviderAndModel": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "model"
+    }
+  ],
+  "aiHub.memory.summaryAiProviderDefaultModel": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " · 默认模型"
+    }
+  ],
+  "aiHub.memory.summaryAiUnset": [
+    {
+      "type": 0,
+      "value": "未设置"
+    }
+  ],
+  "aiHub.memory.whatChannelSummaries": [
+    {
+      "type": 0,
+      "value": "频道对话的摘要"
+    }
+  ],
+  "aiHub.memory.whatConfirmedItems": [
+    {
+      "type": 0,
+      "value": "确认要记住的内容"
+    }
+  ],
+  "aiHub.memory.whatControlsInSettings": [
+    {
+      "type": 0,
+      "value": "开启 · 暂停 · 重置请在「设置 › 记忆」中操作"
+    }
+  ],
+  "aiHub.memory.whatDmExcluded": [
+    {
+      "type": 0,
+      "value": "成员之间的私信默认不纳入"
+    }
+  ],
+  "aiHub.memory.whatTitle": [
+    {
+      "type": 0,
+      "value": "会记住哪些内容"
+    }
+  ],
   "aiHub.tabs.agents": [
     {
       "type": 0,
@@ -18,6 +204,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "外部连接"
+    }
+  ],
+  "aiHub.tabs.memory": [
+    {
+      "type": 0,
+      "value": "记忆"
     }
   ],
   "aiHub.tabs.modelsAndKeys": [
@@ -2762,6 +2954,98 @@ export const catalog: MessageCatalog = {
       "value": " 定时消息操作"
     }
   ],
+  "scheduled.banner.action": [
+    {
+      "type": 0,
+      "value": "查看"
+    }
+  ],
+  "scheduled.banner.failed": [
+    {
+      "type": 0,
+      "value": "有 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条定时消息未能发送"
+    }
+  ],
+  "scheduled.banner.failedNarrow": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条定时消息未发送"
+    }
+  ],
+  "scheduled.banner.pending": [
+    {
+      "type": 0,
+      "value": "此"
+    },
+    {
+      "type": 5,
+      "value": "place",
+      "options": {
+        "channel": {
+          "value": [
+            {
+              "type": 0,
+              "value": "频道"
+            }
+          ]
+        },
+        "dm": {
+          "value": [
+            {
+              "type": 0,
+              "value": "对话"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "话题"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "有 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条定时消息"
+    }
+  ],
+  "scheduled.banner.pendingNarrow": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条定时消息"
+    }
+  ],
   "scheduled.dialog.preview": [
     {
       "type": 0,
@@ -2786,6 +3070,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "更改时间"
+    }
+  ],
+  "scheduled.empty.bodyWeb": [
+    {
+      "type": 0,
+      "value": "输入消息后，点击发送旁的「定时发送」时钟按钮选择时间即可定时"
     }
   ],
   "scheduled.list.soon": [
@@ -2964,6 +3254,12 @@ export const catalog: MessageCatalog = {
       "value": "time"
     }
   ],
+  "scheduled.trigger.label": [
+    {
+      "type": 0,
+      "value": "定时发送"
+    }
+  ],
   "settings.appearance.jumpBackdrop": [
     {
       "type": 0,
@@ -3136,6 +3432,230 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "用作静态照片"
+    }
+  ],
+  "settings.bubble.adjustedNotice": [
+    {
+      "type": 0,
+      "value": "已为对比度调整。将使用 "
+    },
+    {
+      "type": 1,
+      "value": "used"
+    },
+    {
+      "type": 0,
+      "value": " 代替输入的 "
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "settings.bubble.apply": [
+    {
+      "type": 0,
+      "value": "应用"
+    }
+  ],
+  "settings.bubble.cornerLabel": [
+    {
+      "type": 0,
+      "value": "圆角"
+    }
+  ],
+  "settings.bubble.cornerRegular": [
+    {
+      "type": 0,
+      "value": "标准"
+    }
+  ],
+  "settings.bubble.cornerRound": [
+    {
+      "type": 0,
+      "value": "更圆"
+    }
+  ],
+  "settings.bubble.cornerSquare": [
+    {
+      "type": 0,
+      "value": "方角"
+    }
+  ],
+  "settings.bubble.followTheme": [
+    {
+      "type": 0,
+      "value": "跟随主题"
+    }
+  ],
+  "settings.bubble.hexPlaceholder": [
+    {
+      "type": 0,
+      "value": "#RRGGBB"
+    }
+  ],
+  "settings.bubble.mineCustomInputLabel": [
+    {
+      "type": 0,
+      "value": "我的气泡直接输入，6位十六进制色值"
+    }
+  ],
+  "settings.bubble.mineCustomInputSelectedLabel": [
+    {
+      "type": 0,
+      "value": "我的气泡直接输入，使用中，6位十六进制色值"
+    }
+  ],
+  "settings.bubble.mineCustomLabel": [
+    {
+      "type": 0,
+      "value": "自定义颜色"
+    }
+  ],
+  "settings.bubble.mineCustomRowTitle": [
+    {
+      "type": 0,
+      "value": "直接输入"
+    }
+  ],
+  "settings.bubble.mineHint": [
+    {
+      "type": 0,
+      "value": "第一格跟随主题。文字颜色由应用自动选择易读的一侧。"
+    }
+  ],
+  "settings.bubble.mineLabel": [
+    {
+      "type": 0,
+      "value": "我的气泡"
+    }
+  ],
+  "settings.bubble.otherHint": [
+    {
+      "type": 0,
+      "value": "从五种浅色中选择。"
+    }
+  ],
+  "settings.bubble.otherLabel": [
+    {
+      "type": 0,
+      "value": "对方的气泡"
+    }
+  ],
+  "settings.bubble.otherStandingRejected": [
+    {
+      "type": 0,
+      "value": "当前设置下无法使用所选的对方气泡颜色，已显示默认颜色。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "settings.bubble.previewLabel": [
+    {
+      "type": 0,
+      "value": "预览"
+    }
+  ],
+  "settings.bubble.previewMine": [
+    {
+      "type": 0,
+      "value": "一起看看吗？"
+    }
+  ],
+  "settings.bubble.previewOther": [
+    {
+      "type": 0,
+      "value": "我看过方案了。"
+    }
+  ],
+  "settings.bubble.rejectInvalidHex": [
+    {
+      "type": 0,
+      "value": "请按 #RRGGBB 格式输入颜色。"
+    }
+  ],
+  "settings.bubble.rejectNearOther": [
+    {
+      "type": 0,
+      "value": "与对方的气泡颜色太接近，无法使用。"
+    }
+  ],
+  "settings.bubble.rejectUnreachable": [
+    {
+      "type": 0,
+      "value": "即使调整亮度，此颜色也无法保证文字清晰易读。"
+    }
+  ],
+  "settings.bubble.reset": [
+    {
+      "type": 0,
+      "value": "恢复默认"
+    }
+  ],
+  "settings.bubble.standingRejected": [
+    {
+      "type": 0,
+      "value": "当前设置下无法使用所选的我的气泡颜色，已显示默认颜色。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "settings.bubble.swatchLabel": [
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.bubble.title": [
+    {
+      "type": 0,
+      "value": "气泡"
+    }
+  ],
+  "settings.bubble.tokenAgent": [
+    {
+      "type": 0,
+      "value": "智能体"
+    }
+  ],
+  "settings.bubble.tokenDanger": [
+    {
+      "type": 0,
+      "value": "危险"
+    }
+  ],
+  "settings.bubble.tokenOk": [
+    {
+      "type": 0,
+      "value": "正常"
+    }
+  ],
+  "settings.bubble.tokenSignal": [
+    {
+      "type": 0,
+      "value": "强调色"
+    }
+  ],
+  "settings.bubble.tokenWarn": [
+    {
+      "type": 0,
+      "value": "注意"
     }
   ],
   "settings.invite.roleDetailAdmin": [

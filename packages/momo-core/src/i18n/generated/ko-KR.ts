@@ -74,6 +74,192 @@ export const catalog: MessageCatalog = {
       "value": "나중에 하려면 AI 화면의 개요나 「모델과 키」에서 연결할 수 있어요."
     }
   ],
+  "aiHub.memory.actionOpenSettings": [
+    {
+      "type": 0,
+      "value": "설정 열기"
+    }
+  ],
+  "aiHub.memory.actionViewMemory": [
+    {
+      "type": 0,
+      "value": "기억 보기"
+    }
+  ],
+  "aiHub.memory.bannerPickAi": [
+    {
+      "type": 0,
+      "value": "AI 고르기"
+    }
+  ],
+  "aiHub.memory.bannerSummaryUnset": [
+    {
+      "type": 0,
+      "value": "요약에 쓸 AI가 비어 있어 새 요약을 만들지 않아요."
+    }
+  ],
+  "aiHub.memory.cardMeaning": [
+    {
+      "type": 0,
+      "value": "채널 대화 요약과 팀이 기억해 두기로 한 것을 살펴봐요."
+    }
+  ],
+  "aiHub.memory.cardOpen": [
+    {
+      "type": 0,
+      "value": "기억 열기"
+    }
+  ],
+  "aiHub.memory.chipChecking": [
+    {
+      "type": 0,
+      "value": "확인 중"
+    }
+  ],
+  "aiHub.memory.chipOff": [
+    {
+      "type": 0,
+      "value": "꺼짐"
+    }
+  ],
+  "aiHub.memory.chipOn": [
+    {
+      "type": 0,
+      "value": "켜짐"
+    }
+  ],
+  "aiHub.memory.chipPaused": [
+    {
+      "type": 0,
+      "value": "멈춤"
+    }
+  ],
+  "aiHub.memory.chipReadFailed": [
+    {
+      "type": 0,
+      "value": "읽지 못했어요"
+    }
+  ],
+  "aiHub.memory.chipSummaryPaused": [
+    {
+      "type": 0,
+      "value": "요약 쉬는 중"
+    }
+  ],
+  "aiHub.memory.errorForbidden": [
+    {
+      "type": 0,
+      "value": "사람 멤버만 팀 기억 상태를 볼 수 있어요."
+    }
+  ],
+  "aiHub.memory.errorLoadFailed": [
+    {
+      "type": 0,
+      "value": "기억 상태를 불러오지 못했어요. 잠시 뒤에 다시 시도해 주세요."
+    }
+  ],
+  "aiHub.memory.errorRetry": [
+    {
+      "type": 0,
+      "value": "다시 시도"
+    }
+  ],
+  "aiHub.memory.offlineCached": [
+    {
+      "type": 0,
+      "value": "연결이 끊겨 마지막으로 받은 기억 상태를 보여 주고 있어요."
+    }
+  ],
+  "aiHub.memory.statusChipsLabel": [
+    {
+      "type": 0,
+      "value": "기억 상태"
+    }
+  ],
+  "aiHub.memory.subtitle": [
+    {
+      "type": 0,
+      "value": "팀 기억의 지금 상태를 확인하고, 기억 보기나 설정으로 갈 수 있어요."
+    }
+  ],
+  "aiHub.memory.summaryAiConfigured": [
+    {
+      "type": 0,
+      "value": "정해져 있어요"
+    }
+  ],
+  "aiHub.memory.summaryAiConfiguredMember": [
+    {
+      "type": 0,
+      "value": "운영자가 정한 AI를 써요"
+    }
+  ],
+  "aiHub.memory.summaryAiLabel": [
+    {
+      "type": 0,
+      "value": "요약에 쓰는 AI"
+    }
+  ],
+  "aiHub.memory.summaryAiProviderAndModel": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "model"
+    }
+  ],
+  "aiHub.memory.summaryAiProviderDefaultModel": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " · 기본 모델"
+    }
+  ],
+  "aiHub.memory.summaryAiUnset": [
+    {
+      "type": 0,
+      "value": "정해지지 않았어요"
+    }
+  ],
+  "aiHub.memory.whatChannelSummaries": [
+    {
+      "type": 0,
+      "value": "채널 대화의 요약"
+    }
+  ],
+  "aiHub.memory.whatConfirmedItems": [
+    {
+      "type": 0,
+      "value": "기억해 두기로 한 것"
+    }
+  ],
+  "aiHub.memory.whatControlsInSettings": [
+    {
+      "type": 0,
+      "value": "켜기 · 멈춤 · 초기화는 설정 › 기억에서"
+    }
+  ],
+  "aiHub.memory.whatDmExcluded": [
+    {
+      "type": 0,
+      "value": "사람끼리의 DM은 기본으로 빠짐"
+    }
+  ],
+  "aiHub.memory.whatTitle": [
+    {
+      "type": 0,
+      "value": "무엇이 기억되나"
+    }
+  ],
   "aiHub.tabs.agents": [
     {
       "type": 0,
@@ -84,6 +270,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "외부 연결"
+    }
+  ],
+  "aiHub.tabs.memory": [
+    {
+      "type": 0,
+      "value": "기억"
     }
   ],
   "aiHub.tabs.modelsAndKeys": [
@@ -25998,6 +26190,21 @@ export const catalog: MessageCatalog = {
       "value": "개를 보내지 못했어요"
     }
   ],
+  "scheduled.banner.failedNarrow": [
+    {
+      "type": 0,
+      "value": "예약 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개를 보내지 못했어요"
+    }
+  ],
   "scheduled.banner.pending": [
     {
       "type": 0,
@@ -26036,6 +26243,21 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "에 예약된 메시지 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "scheduled.banner.pendingNarrow": [
+    {
+      "type": 0,
+      "value": "예약된 메시지 "
     },
     {
       "type": 2,
@@ -26344,7 +26566,7 @@ export const catalog: MessageCatalog = {
   "scheduled.empty.bodyWeb": [
     {
       "type": 0,
-      "value": "메시지를 쓰고 보내기 옆 화살표에서 시각을 고르면 예약돼요"
+      "value": "메시지를 쓰고 보내기 옆 「예약해서 보내기」 시계 단추에서 시각을 고르면 예약돼요"
     }
   ],
   "scheduled.empty.title": [
@@ -29072,6 +29294,230 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "멈춘 사진으로 쓰기"
+    }
+  ],
+  "settings.bubble.adjustedNotice": [
+    {
+      "type": 0,
+      "value": "대비를 위해 조정됨. 넣은 색 "
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " 대신 "
+    },
+    {
+      "type": 1,
+      "value": "used"
+    },
+    {
+      "type": 0,
+      "value": "로 써요."
+    }
+  ],
+  "settings.bubble.apply": [
+    {
+      "type": 0,
+      "value": "적용"
+    }
+  ],
+  "settings.bubble.cornerLabel": [
+    {
+      "type": 0,
+      "value": "모서리"
+    }
+  ],
+  "settings.bubble.cornerRegular": [
+    {
+      "type": 0,
+      "value": "보통"
+    }
+  ],
+  "settings.bubble.cornerRound": [
+    {
+      "type": 0,
+      "value": "둥글게"
+    }
+  ],
+  "settings.bubble.cornerSquare": [
+    {
+      "type": 0,
+      "value": "각지게"
+    }
+  ],
+  "settings.bubble.followTheme": [
+    {
+      "type": 0,
+      "value": "테마를 따라감"
+    }
+  ],
+  "settings.bubble.hexPlaceholder": [
+    {
+      "type": 0,
+      "value": "#RRGGBB"
+    }
+  ],
+  "settings.bubble.mineCustomInputLabel": [
+    {
+      "type": 0,
+      "value": "내 말풍선 직접 입력, 여섯 자리 색 코드"
+    }
+  ],
+  "settings.bubble.mineCustomInputSelectedLabel": [
+    {
+      "type": 0,
+      "value": "내 말풍선 직접 입력, 사용 중, 여섯 자리 색 코드"
+    }
+  ],
+  "settings.bubble.mineCustomLabel": [
+    {
+      "type": 0,
+      "value": "직접 고른 색"
+    }
+  ],
+  "settings.bubble.mineCustomRowTitle": [
+    {
+      "type": 0,
+      "value": "직접 입력"
+    }
+  ],
+  "settings.bubble.mineHint": [
+    {
+      "type": 0,
+      "value": "첫 칸은 「테마를 따라감」이에요. 글자색은 앱이 읽히는 쪽으로 골라요."
+    }
+  ],
+  "settings.bubble.mineLabel": [
+    {
+      "type": 0,
+      "value": "내 말풍선"
+    }
+  ],
+  "settings.bubble.otherHint": [
+    {
+      "type": 0,
+      "value": "옅은 색 다섯 가운데 골라요."
+    }
+  ],
+  "settings.bubble.otherLabel": [
+    {
+      "type": 0,
+      "value": "남 말풍선"
+    }
+  ],
+  "settings.bubble.otherStandingRejected": [
+    {
+      "type": 0,
+      "value": "지금 설정에서는 고른 남 말풍선 색을 쓸 수 없어 기본 색으로 보여요. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "settings.bubble.previewLabel": [
+    {
+      "type": 0,
+      "value": "미리보기"
+    }
+  ],
+  "settings.bubble.previewMine": [
+    {
+      "type": 0,
+      "value": "같이 볼까요?"
+    }
+  ],
+  "settings.bubble.previewOther": [
+    {
+      "type": 0,
+      "value": "시안 봤어요."
+    }
+  ],
+  "settings.bubble.rejectInvalidHex": [
+    {
+      "type": 0,
+      "value": "색은 #RRGGBB 형식으로 입력해 주세요."
+    }
+  ],
+  "settings.bubble.rejectNearOther": [
+    {
+      "type": 0,
+      "value": "남 말풍선 색과 너무 비슷해서 쓸 수 없어요."
+    }
+  ],
+  "settings.bubble.rejectUnreachable": [
+    {
+      "type": 0,
+      "value": "이 색은 밝기를 조정해도 글자가 잘 읽히지 않아요."
+    }
+  ],
+  "settings.bubble.reset": [
+    {
+      "type": 0,
+      "value": "처음 값으로"
+    }
+  ],
+  "settings.bubble.standingRejected": [
+    {
+      "type": 0,
+      "value": "지금 설정에서는 고른 내 말풍선 색을 쓸 수 없어 기본 색으로 보여요. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "settings.bubble.swatchLabel": [
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.bubble.title": [
+    {
+      "type": 0,
+      "value": "말풍선"
+    }
+  ],
+  "settings.bubble.tokenAgent": [
+    {
+      "type": 0,
+      "value": "에이전트"
+    }
+  ],
+  "settings.bubble.tokenDanger": [
+    {
+      "type": 0,
+      "value": "위험"
+    }
+  ],
+  "settings.bubble.tokenOk": [
+    {
+      "type": 0,
+      "value": "정상"
+    }
+  ],
+  "settings.bubble.tokenSignal": [
+    {
+      "type": 0,
+      "value": "강조색"
+    }
+  ],
+  "settings.bubble.tokenWarn": [
+    {
+      "type": 0,
+      "value": "주의"
     }
   ],
   "settings.connection.noServer": [
