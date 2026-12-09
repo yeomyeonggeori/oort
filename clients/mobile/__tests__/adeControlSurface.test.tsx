@@ -228,7 +228,7 @@ function workHost(id: string, type: string, displayName: string) {
 }
 
 const WORK_HOSTS = [
-  workHost('HOST-APP', 'app', '성재의 맥'),
+  workHost('HOST-APP', 'app', '지후의 맥'),
   workHost('HOST-CLOUD', 'cloud', 'oort Cloud'),
 ];
 

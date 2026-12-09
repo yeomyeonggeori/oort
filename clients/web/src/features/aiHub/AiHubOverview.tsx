@@ -1,16 +1,15 @@
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Bot, ChevronRight, KeyRound, Plug, Sparkles, Terminal } from "lucide-react";
+import { Bot, Brain, ChevronRight, KeyRound, Plug, Sparkles, Terminal } from "lucide-react";
 import { Button } from "@/design/ui/button";
 import { Card } from "@/design/ui/card";
 import { CardHead } from "@/design/ui/card-head";
 import { PermissionIndicator } from "@/design/ui/permission-indicator";
 import { StatusChip, type StatusChipTone } from "@/design/ui/status-chip";
-import type { AiHubSectionId } from "@momo/core/features/ai/aiHubModel";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { InlineBanner } from "@/features/common/States";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
-import type { ChipTone, HubCardView, RespondingAgentItem } from "./aiHubOverviewModel";
+import type { ChipTone, HubCardId, HubCardView, RespondingAgentItem } from "./aiHubOverviewModel";
 import { useAiHubOverview } from "./useAiHubOverview";
 
 /** `AiExternalPane`이 함께 쓰는 칩 톤 표. 개요는 공용 `StatusChip` 한 꼴을 쓴다. */
@@ -26,7 +25,7 @@ function statusTone(tone: ChipTone): StatusChipTone {
   return "neutral";
 }
 
-function sectionIcon(id: AiHubSectionId): ReactNode {
+function sectionIcon(id: HubCardId): ReactNode {
   switch (id) {
     case "agents":
       return <Bot aria-hidden="true" />;
@@ -34,6 +33,8 @@ function sectionIcon(id: AiHubSectionId): ReactNode {
       return <KeyRound aria-hidden="true" />;
     case "external":
       return <Plug aria-hidden="true" />;
+    case "memory":
+      return <Brain aria-hidden="true" />;
     case "accounts":
       return <Terminal aria-hidden="true" />;
   }
@@ -123,6 +124,8 @@ function SectionCard({ card }: { card: HubCardView }) {
             testId={`ai-hub-permission-${card.id}`}
           />
         </div>
+      ) : card.note ? (
+        <p className="break-keep text-meta text-ink-muted">{card.note}</p>
       ) : null}
       <div className="mt-auto flex items-center justify-end">
         <Button asChild size="sm" variant="ghost" data-testid={`ai-hub-open-${card.id}`}>
@@ -130,7 +133,7 @@ function SectionCard({ card }: { card: HubCardView }) {
             to={card.to}
             aria-label={formatMessage("aiHub.overview.openSection", { title: card.title })}
           >
-            {card.linkLabel}
+            {formatMessage("aiHub.overview.open")}
             <ChevronRight aria-hidden="true" />
           </Link>
         </Button>

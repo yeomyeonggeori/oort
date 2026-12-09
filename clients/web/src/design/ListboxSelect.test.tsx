@@ -1,8 +1,18 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { compileTokensCss } from "@/design/appearance/compileTokensTestKit";
+import { TOOLTIP_DELAY_MS } from "@/design/motion";
 import { ListboxSelect, type ListboxOption } from "@/design/ui/listbox-select";
+import { listboxGroupHeaders, listboxOptions } from "@/design/ui/listboxTestKit";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = resolve(HERE, "..", "..", "..", "..");
+const LOCALES = ["ko-KR", "en-US", "ja-JP", "es-419", "fr-FR", "zh-Hans", "zh-Hant"] as const;
 
 // #4131 — 공용 ListboxSelect 의 계약 고정: 라벨 클릭, aria-disabled, 타이프어헤드, 긴 영문 ID,
 // 모달 안 휠 스크롤, 라벨을 가리지 않는 목록 앵커.
@@ -193,7 +203,7 @@ describe("ListboxSelect 앵커 (#4131)", () => {
 describe("ListboxSelect variant (#5780)", () => {
   const classTokens = (el: Element | null | undefined) => (el?.getAttribute("class") ?? "").split(/\s+/);
 
-  it("inline: 테두리 없음 · 글이 칸을 채우지 않음 · 화살표가 글 바로 뒤 · 목록은 단추 끝에 맞춘 넓은 판", () => {
+  it("inline: 테두리 없음 · 글이 칸을 채우지 않음 · 화살표가 글 바로 뒤 · 목록은 단추 끝에 맞춘 240~360 판", () => {
     render(<Harness extra={{ variant: "inline" }} />);
     const trigger = box();
     expect(trigger.dataset.variant).toBe("inline");
@@ -208,21 +218,260 @@ describe("ListboxSelect variant (#5780)", () => {
     expect(trigger.children).toHaveLength(2);
     fireEvent.click(trigger);
     const content = document.querySelector('[data-radix-popper-content-wrapper] > *');
-    expect(classTokens(content)).toContain("w-pane-sm");
+    expect(classTokens(content)).toContain("w-max");
+    expect(classTokens(content)).toContain("listbox-panel-width");
     expect(content?.getAttribute("data-align")).toBe("end");
   });
 
-  it("field(기본): 입력 그릇 테두리 · 칸 폭 전체 · 글이 칸을 채워 화살표는 오른쪽 끝 · 목록은 단추 폭", () => {
+  it("field(기본): 입력 그릇 테두리 · 양쪽 안쪽 12 · 칸 폭 전체 · 글이 칸을 채워 화살표는 오른쪽 끝 · 목록은 240~360 판", () => {
     render(<Harness />);
     const trigger = box();
     expect(trigger.dataset.variant).toBe("field");
     const tokens = classTokens(trigger);
     expect(tokens).toContain("border-line-strong");
     expect(tokens).toContain("w-full");
+    expect(tokens).toContain("px-3");
+    expect(tokens).not.toContain("pr-2.5");
     expect(classTokens(trigger.children[0])).toContain("flex-1");
     fireEvent.click(trigger);
     const content = document.querySelector('[data-radix-popper-content-wrapper] > *');
-    expect(classTokens(content)).toContain("w-[var(--radix-popover-trigger-width)]");
+    expect(classTokens(content)).toContain("w-max");
+    expect(classTokens(content)).toContain("listbox-panel-width");
     expect(content?.getAttribute("data-align")).toBe("start");
+  });
+});
+
+// #6590 (시안 10 H3 · 10b H11): 화살표 안쪽 12 · 열려도 회전 0 · 목록 폭 240~360 · 묶음 머리 · 읽기 전용 값.
+const GROUPED_MODELS: ListboxOption[] = [
+  { value: "anthropic/sonnet", label: "Claude Sonnet 5.5", group: "Anthropic" },
+  { value: "anthropic/opus", label: "Claude Opus 5", group: "Anthropic" },
+  { value: "anthropic/legacy", label: "Claude Legacy", group: "Anthropic", disabled: true },
+  { value: "openai/gpt55", label: "GPT-5.5", group: "OpenAI Codex" },
+  { value: "openai/codex", label: "GPT-5.4 Codex", group: "OpenAI Codex" },
+];
+
+function GroupedHarness({
+  initial = "",
+  extra = {},
+  onValueChange = () => {},
+}: {
+  initial?: string;
+  extra?: Record<string, unknown>;
+  onValueChange?: (v: string) => void;
+}) {
+  const [value, setValue] = useState(initial);
+  return (
+    <>
+      <label id="grp-lbl" htmlFor="grp-box">
+        모델
+      </label>
+      <ListboxSelect
+        id="grp-box"
+        aria-labelledby="grp-lbl"
+        data-testid="box"
+        value={value}
+        options={GROUPED_MODELS}
+        placeholder="고르기"
+        onValueChange={(v) => {
+          setValue(v);
+          onValueChange(v);
+        }}
+        {...extra}
+      />
+    </>
+  );
+}
+
+describe("ListboxSelect H3 규격 (#6590)", () => {
+  it("화살표는 안쪽 12(px-3)이고 열려도 회전 0이며, 컴파일 CSS가 12px · 240~360px를 선언한다", async () => {
+    render(<Harness />);
+    const trigger = box();
+    const chevron = trigger.querySelector("[data-listbox-chevron]") as SVGElement;
+    expect(chevron).toBeTruthy();
+    expect(chevron.getAttribute("class") ?? "").not.toContain("rotate-180");
+    expect(chevron.getAttribute("class") ?? "").not.toContain("transition-transform");
+
+    fireEvent.click(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    // 열려도 화살표 클래스에 회전이 붙지 않는다.
+    expect(chevron.getAttribute("class") ?? "").not.toContain("rotate-180");
+
+    const css = await compileTokensCss(["px-3", "w-max", "listbox-panel-width"]);
+    expect(css).toContain("--spacing-3: 12px");
+    expect(css).toContain("--spacing-select-list-min: 240px");
+    expect(css).toContain("--spacing-select-list-max: 360px");
+    expect(css).toMatch(/\.px-3\s*\{[^}]*padding-inline:\s*var\(--spacing-3\)/);
+    expect(css).toMatch(/\.listbox-panel-width\s*\{[^}]*min-inline-size:[^}]*--spacing-select-list-min/);
+    expect(css).toMatch(/\.listbox-panel-width\s*\{[^}]*max-inline-size:[^}]*--spacing-select-list-max/);
+  });
+
+  it("묶음 머리는 고를 수 없고 ↑↓ · Home · End · 글자 키가 건너뛰며 Esc · Tab 계약이 그대로다", () => {
+    const onValueChange = vi.fn();
+    render(<GroupedHarness onValueChange={onValueChange} />);
+    const trigger = box();
+    fireEvent.click(trigger);
+
+    const list = screen.getByRole("listbox", { name: "모델" });
+    const headers = listboxGroupHeaders();
+    expect(headers.map((h) => h.textContent)).toEqual(["Anthropic", "OpenAI Codex"]);
+    // 묶음 머리는 role="option" 이 아니다 — 선택지 목록에 섞이지 않는다.
+    expect(headers.every((h) => h.getAttribute("role") !== "option")).toBe(true);
+    expect(listboxOptions()).toHaveLength(5);
+
+    const groups = [...list.querySelectorAll<HTMLElement>('[role="group"]')];
+    expect(groups).toHaveLength(2);
+    expect(groups[0]?.getAttribute("aria-labelledby")).toBe(headers[0]?.id);
+    expect(groups[1]?.getAttribute("aria-labelledby")).toBe(headers[1]?.id);
+
+    // 열었을 때 첫 활성 항목은 첫 묶음 머리("Anthropic")가 아니라 첫 선택지다.
+    expect(activeValue()).toBe("anthropic/sonnet");
+    expect(list.getAttribute("aria-activedescendant")).not.toBe(headers[0]?.id);
+    expect(document.querySelector("[data-listbox-group-header][data-active]")).toBeNull();
+
+    // 묶음 머리를 눌러도 선택되지 않고 목록이 닫히지 않는다.
+    fireEvent.click(headers[0]!);
+    fireEvent.click(headers[1]!);
+    expect(onValueChange).not.toHaveBeenCalled();
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+
+    // ↓: sonnet → opus → (disabled legacy · header "OpenAI Codex" 건너뜀) → gpt55 → codex → 끝에서 멈춤
+    fireEvent.keyDown(list, { key: "ArrowDown" });
+    expect(activeValue()).toBe("anthropic/opus");
+    fireEvent.keyDown(list, { key: "ArrowDown" });
+    expect(activeValue()).toBe("openai/gpt55");
+    expect(list.getAttribute("aria-activedescendant")).not.toBe(headers[1]?.id);
+    expect(document.querySelector("[data-listbox-group-header][data-active]")).toBeNull();
+    fireEvent.keyDown(list, { key: "ArrowDown" });
+    expect(activeValue()).toBe("openai/codex");
+    fireEvent.keyDown(list, { key: "ArrowDown" });
+    expect(activeValue()).toBe("openai/codex");
+
+    // ↑: codex → gpt55 → (header "OpenAI Codex" · disabled legacy 건너뜀) → opus → sonnet → 첫 항목에서 멈춤("Anthropic" 머리로 안 감)
+    fireEvent.keyDown(list, { key: "ArrowUp" });
+    expect(activeValue()).toBe("openai/gpt55");
+    fireEvent.keyDown(list, { key: "ArrowUp" });
+    expect(activeValue()).toBe("anthropic/opus");
+    expect(list.getAttribute("aria-activedescendant")).not.toBe(headers[1]?.id);
+    fireEvent.keyDown(list, { key: "ArrowUp" });
+    expect(activeValue()).toBe("anthropic/sonnet");
+    fireEvent.keyDown(list, { key: "ArrowUp" });
+    expect(activeValue()).toBe("anthropic/sonnet");
+    expect(list.getAttribute("aria-activedescendant")).not.toBe(headers[0]?.id);
+    expect(document.querySelector("[data-listbox-group-header][data-active]")).toBeNull();
+
+    // End / Home: 끝 선택지 / 첫 선택지(머리 아님)
+    fireEvent.keyDown(list, { key: "End" });
+    expect(activeValue()).toBe("openai/codex");
+    fireEvent.keyDown(list, { key: "Home" });
+    expect(activeValue()).toBe("anthropic/sonnet");
+    expect(list.getAttribute("aria-activedescendant")).not.toBe(headers[0]?.id);
+
+    // 글자 키: 묶음 머리 첫 글자("a" -> Anthropic, "o" -> OpenAI Codex)는 건너뛰고, 선택지 첫 글자("g")는 이동한다.
+    tick(1000);
+    fireEvent.keyDown(list, { key: "a" });
+    expect(activeValue()).toBe("anthropic/sonnet");
+    expect(document.querySelector("[data-listbox-group-header][data-active]")).toBeNull();
+    tick(1000);
+    fireEvent.keyDown(list, { key: "o" });
+    expect(activeValue()).toBe("anthropic/sonnet");
+    expect(document.querySelector("[data-listbox-group-header][data-active]")).toBeNull();
+    tick(1000);
+    fireEvent.keyDown(list, { key: "g" });
+    expect(activeValue()).toBe("openai/gpt55");
+
+    // Enter 로 선택하고 닫힘, 닫힌 단추에는 「모델 · 공급자」가 보인다.
+    fireEvent.keyDown(list, { key: "Enter" });
+    expect(onValueChange).toHaveBeenCalledWith("openai/gpt55");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(trigger.textContent).toBe("GPT-5.5 · OpenAI Codex");
+
+    // 다시 열어 Esc · Tab 모두 목록을 닫는다.
+    fireEvent.click(trigger);
+    expect(screen.getByRole("listbox")).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "Tab" });
+    expect(screen.queryByRole("listbox")).toBeNull();
+
+    fireEvent.click(trigger);
+    expect(screen.getByRole("listbox")).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("읽기 전용 상태(readOnly)는 테두리 0 · 화살표 0 · 단추 0 · 밑줄 단추 0이며 열리지 않는다", () => {
+    const onValueChange = vi.fn();
+    const { container } = render(
+      <GroupedHarness initial="anthropic/sonnet" extra={{ readOnly: true }} onValueChange={onValueChange} />
+    );
+    const el = box();
+    expect(el.dataset.readonly).toBe("true");
+    expect(el.tagName).toBe("SPAN");
+    expect(el.getAttribute("role")).toBeNull();
+    expect(el.textContent).toBe("Claude Sonnet 5.5 · Anthropic");
+    // 브라우저 기본 툴팁(`title=`)은 쓰지 않고 공용 Tooltip으로 전체 값을 보여 준다(#5779).
+    expect(el.getAttribute("title")).toBeNull();
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerEnter(el, { pointerType: "mouse" });
+      act(() => {
+        vi.advanceTimersByTime(TOOLTIP_DELAY_MS);
+      });
+      expect(screen.getByTestId("tooltip").textContent).toBe("Claude Sonnet 5.5 · Anthropic");
+      fireEvent.pointerLeave(el);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    const tokens = el.className.split(/\s+/);
+    expect(tokens.filter((t) => /^border($|-)/.test(t))).toEqual([]);
+    expect(tokens).not.toContain("underline");
+    expect(container.querySelector("button")).toBeNull();
+    expect(container.querySelector("[data-listbox-chevron]")).toBeNull();
+
+    fireEvent.click(el);
+    fireEvent.keyDown(el, { key: "ArrowDown" });
+    fireEvent.keyDown(el, { key: "Enter" });
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it("부품 장부(components.md) 「고르개」 절과 7개 언어 갤러리 사전 키가 코드와 맞물린다", () => {
+    const ledger = readFileSync(join(REPO_ROOT, "docs", "design-system", "components.md"), "utf8");
+    const selectRow = ledger.split("\n").find((line) => line.startsWith("| 고르개 |"));
+    expect(selectRow).toBeDefined();
+    expect(selectRow).toContain("있음 — 이 문서 「고르개」 절");
+    expect(selectRow).toContain("ListboxSelect.test.tsx");
+    expect(selectRow).toContain("listbox-select.browser.test.ts");
+    expect(ledger).toContain("## 고르개 — 웹 규격");
+
+    const requiredKeys = [
+      "common.listboxGallery.heading",
+      "common.listboxGallery.note",
+      "common.listboxGallery.groupedLabel",
+      "common.listboxGallery.inlineLabel",
+      "common.listboxGallery.readOnlyLabel",
+      "common.listboxGallery.readOnlyMutedLabel",
+      "common.listboxGallery.placeholder",
+      "common.listboxGallery.readOnlyMutedText",
+      "common.listboxGallery.inlineOptionOne",
+      "common.listboxGallery.inlineOptionTwo",
+      "common.listboxGallery.groupOne",
+      "common.listboxGallery.groupTwo",
+      "common.listboxGallery.modelOne",
+      "common.listboxGallery.modelTwo",
+      "common.listboxGallery.modelThree",
+      "common.listboxGallery.modelFour",
+    ];
+    for (const locale of LOCALES) {
+      const catalog = JSON.parse(
+        readFileSync(
+          join(REPO_ROOT, "packages", "momo-core", "src", "i18n", "catalogs", locale, "common.json"),
+          "utf8"
+        )
+      ) as Record<string, string>;
+      for (const key of requiredKeys) {
+        expect(typeof catalog[key], `${locale}:${key}`).toBe("string");
+        expect(catalog[key]!.trim().length, `${locale}:${key}`).toBeGreaterThan(0);
+      }
+    }
   });
 });

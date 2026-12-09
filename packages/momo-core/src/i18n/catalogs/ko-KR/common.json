@@ -64,5 +64,21 @@
   "common.galleryAdmin.noticeNeutralMessage": "바꾼 값은 다음 요청부터 적용돼요.",
   "common.galleryAdmin.noticeNeutralDetail": "진행 중인 작업은 그대로 마쳐요.",
   "common.galleryAdmin.noticeNeutralAction": "자세히",
-  "common.galleryAdmin.permissionLabel": "권한 표시 (두 낱말)"
+  "common.galleryAdmin.permissionLabel": "권한 표시 (두 낱말)",
+  "common.listboxGallery.heading": "고르개 규격 (묶음 머리 · 줄 안 · 읽기 전용)",
+  "common.listboxGallery.note": "화살표 안쪽 12 · 열려도 회전 없음 · 목록 폭 240 ~ 360 · 묶음 머리 · 읽기 전용 상태를 한 화면에서 확인해요.",
+  "common.listboxGallery.groupedLabel": "공급자 묶음",
+  "common.listboxGallery.inlineLabel": "줄 안 고르개",
+  "common.listboxGallery.readOnlyLabel": "읽기 전용 값",
+  "common.listboxGallery.readOnlyMutedLabel": "읽기 전용 안내",
+  "common.listboxGallery.placeholder": "선택하세요",
+  "common.listboxGallery.readOnlyMutedText": "운영자만 바꿀 수 있어요",
+  "common.listboxGallery.inlineOptionOne": "구성원",
+  "common.listboxGallery.inlineOptionTwo": "관리자",
+  "common.listboxGallery.groupOne": "Anthropic",
+  "common.listboxGallery.groupTwo": "OpenAI Codex",
+  "common.listboxGallery.modelOne": "Claude Sonnet 5.5",
+  "common.listboxGallery.modelTwo": "Claude Opus 5",
+  "common.listboxGallery.modelThree": "GPT-5.5",
+  "common.listboxGallery.modelFour": "GPT-5.4 Codex"
 }

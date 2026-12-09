@@ -4,7 +4,7 @@ import {StyleSheet, Text, View} from 'react-native';
 import {Sentence} from '../../design/atoms';
 import {PageSheet} from '../../design/PageSheet';
 import {SheetHeader} from '../../design/SheetChrome';
-import {ConfirmStep, GroupCard, ListRow, SheetScroll} from '../../design/sheetParts';
+import {CONFIRM_ARM_MS, ConfirmStep, GroupCard, ListRow, SheetScroll} from '../../design/sheetParts';
 import {useStyles} from '../../design/theme';
 import {font, line, SHEET, space, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
@@ -103,6 +103,7 @@ function SheetBody({
           <ConfirmStep
             cancelLabel={formatMessage('mobile.linkCard.cancel')}
             cancelTestID="link-remove-cancel"
+            confirmArmMs={CONFIRM_ARM_MS}
             confirmLabel={formatMessage('mobile.linkCard.removeConfirm')}
             confirmTestID="link-remove-confirm"
             detail={formatMessage('mobile.linkCard.removeDetail')}

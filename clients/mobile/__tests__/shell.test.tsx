@@ -445,7 +445,7 @@ describe('opening a conversation', () => {
       scope: 'member',
       ownerMemberId: SELF_ID,
       type: 'workd',
-      displayName: '성재의 MacBook',
+      displayName: '지후의 MacBook',
       capabilities: {},
       createdAtMs: 1,
       lastSeenAtMs: 1000,
@@ -491,7 +491,7 @@ describe('opening a conversation', () => {
     expect(prompt.props.value).toBe(PROMPT);
     expect(screen.getByTestId('ask-mac-mode-work').props.accessibilityState?.selected).toBe(true);
     expect(screen.getByTestId('ask-mac-destination-line')).toHaveTextContent(
-      '내 맥 · 성재의 MacBook · Codex',
+      '내 맥 · 지후의 MacBook · Codex',
     );
     expect(screen.getByTestId('ask-mac-send')).toBeTruthy();
     deviceKey.mockRestore();

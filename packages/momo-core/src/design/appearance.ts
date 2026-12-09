@@ -143,6 +143,8 @@ interface AppearanceValues<T extends string> {
   prominentActive?: boolean;
   glass?: GlassChoice;
   wallpaper?: WallpaperRef;
+  /** 배경 움직이기(이 기기, ADR-0174 증보 둘째 M4). 웹 · 데스크탑 기본 켜짐이므로 `false`만 저장한다. */
+  animateWallpaper?: boolean;
   fontSans?: string;
   fontMono?: string;
   bubble?: BubbleChoice;
@@ -165,7 +167,7 @@ export interface AppearanceV2<T extends string = ThemeId> extends AppearanceValu
 
 const appearanceFields = [
   "scheme", "theme", "signal", "density", "fontSize", "threadLayout", "prominentActive",
-  "glass", "wallpaper", "fontSans", "fontMono", "bubble", "overrides",
+  "glass", "wallpaper", "animateWallpaper", "fontSans", "fontMono", "bubble", "overrides",
 ] as const satisfies readonly AppearanceField[];
 
 export function hasChosenAppearance(state: AppearanceV2<string>): boolean {
@@ -205,6 +207,16 @@ export function normalizeFontSize(raw: unknown): FontSizeId {
 
 export function normalizeThreadLayout(raw: unknown): ThreadLayoutId {
   return raw === "focus" ? "focus" : DEFAULT_THREAD_LAYOUT_ID;
+}
+
+/** 배경 움직이기(웹 · 데스크탑 기본 켜짐). `false`일 때만 꺼짐이고 모르는 값은 켜짐이다. */
+export function normalizeAnimateWallpaper(raw: unknown): boolean {
+  return raw !== false;
+}
+
+/** 현재 레코드에서 배경 움직이기가 켜져 있는가(웹 · 데스크탑 기본 켜짐). */
+export function isWallpaperAnimationEnabled(state: Pick<AppearanceValues<string>, "animateWallpaper">): boolean {
+  return state.animateWallpaper !== false;
 }
 
 /** 유리: 꺼져 있고 불투명도도 없으면 레코드에 두지 않는다(`undefined`). */
@@ -333,6 +345,7 @@ export function appearanceValues<T extends string>(state: AppearanceValues<T>): 
   if (glass) out.glass = glass;
   const wallpaper = normalizeWallpaper(state.wallpaper);
   if (wallpaper) out.wallpaper = wallpaper;
+  if (state.animateWallpaper === false) out.animateWallpaper = false;
   const fontSans = normalizeFontName(state.fontSans);
   if (fontSans !== undefined) out.fontSans = fontSans;
   const fontMono = normalizeFontName(state.fontMono);
@@ -422,6 +435,7 @@ function fromV2Record<T extends string>(
     prominentActive: record.prominentActive === true,
     glass: normalizeGlass(record.glass),
     wallpaper: normalizeWallpaper(record.wallpaper),
+    animateWallpaper: record.animateWallpaper === false ? false : undefined,
     fontSans: normalizeFontName(record.fontSans),
     fontMono: normalizeFontName(record.fontMono),
     bubble: normalizeBubble(record.bubble),

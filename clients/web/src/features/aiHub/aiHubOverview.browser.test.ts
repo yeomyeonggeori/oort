@@ -321,6 +321,18 @@ window.fetch = async (input: RequestInfo | URL) => {
       ],
     });
   }
+  if (pathname.endsWith("/memory/notice")) {
+    return jsonRes({
+      enabled: true,
+      paused: false,
+      sending: true,
+      resetEpoch: 0,
+      summary: { configured: true, provider: { name: "OpenAI", host: "api.openai.com" }, modelId: "gpt-5.4-mini" },
+      embeddings: { model: "multilingual-e5-small", location: "local", sentToProvider: false },
+      sends: ["channel_message_text"],
+      neverSends: ["human_direct_messages"],
+    });
+  }
   if (pathname.endsWith("/work-hosts")) {
     return jsonRes({ hosts: [] });
   }
@@ -979,15 +991,15 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                   expect(m.body.contentWidth, `${tag} content w`).toBeLessThanOrEqual(960);
                   // 구획 카드 격자: 900은 1칸, 1280 · 1440은 2칸
                   expect(m.gridColumns, `${tag} grid cols`).toBe(width === 900 ? 1 : 2);
-                  // 공통 불변식: 밑줄 링크 0, 공용 Card, 카드 group 역할, 열기 링크 넷의 서로 다른 낭독 이름, 칩 꼴 1(모서리 10px)
+                  // 공통 불변식: 밑줄 링크 0, 공용 Card, 카드 group 역할, 열기 링크 다섯의 서로 다른 낭독 이름, 칩 꼴 1(모서리 10px)
                   expect(m.underlinedLinkCount, `${tag} underline links`).toBe(0);
                   expect(m.allCardsUseUiCard, `${tag} ui-card`).toBe(true);
                   expect(m.cardsHaveGroupRole, `${tag} group role`).toBe(true);
-                  expect(m.openLinks, `${tag} open links count`).toHaveLength(4);
+                  expect(m.openLinks, `${tag} open links count`).toHaveLength(5);
                   expect(
                     new Set(m.openLinks.map((link) => link.ariaLabel || link.text)).size,
                     `${tag} distinct open link names`
-                  ).toBe(4);
+                  ).toBe(5);
                   for (const link of m.openLinks) {
                     expect(link.ariaLabel.length, `${tag} open aria-label`).toBeGreaterThan(link.text.length);
                     expect(link.ariaLabel, `${tag} open label includes visible`).toContain(link.text);
@@ -1124,15 +1136,16 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                 for (const label of en.ariaLabels) {
                   expect(label, `en ${role} aria-label zero hangul`).not.toMatch(/[가-힣]/);
                 }
-                expect(en.openLinks, `en ${role} open links`).toHaveLength(4);
+                expect(en.openLinks, `en ${role} open links`).toHaveLength(5);
                 expect(
                   new Set(en.openLinks.map((link) => link.ariaLabel || link.text)).size,
                   `en ${role} distinct open links`
-                ).toBe(4);
+                ).toBe(5);
                 expect(en.openLinks.map((link) => link.ariaLabel)).toEqual([
                   "Open Agents",
                   "Open Models and keys",
                   "Open External connections",
+                  "Open Memory",
                   "Open My tools",
                 ]);
                 if (captureDir) {

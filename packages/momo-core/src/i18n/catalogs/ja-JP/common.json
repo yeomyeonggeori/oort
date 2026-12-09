@@ -49,5 +49,21 @@
   "common.galleryAdmin.noticeNeutralMessage": "変更は次のリクエストから反映されます。",
   "common.galleryAdmin.noticeNeutralDetail": "進行中の作業はそのまま完了します。",
   "common.galleryAdmin.noticeNeutralAction": "詳細",
-  "common.galleryAdmin.permissionLabel": "権限表示 (2種類)"
+  "common.galleryAdmin.permissionLabel": "権限表示 (2種類)",
+  "common.listboxGallery.heading": "選択ボックス規格 (グループ見出し · インライン · 読み取り専用)",
+  "common.listboxGallery.note": "右余白12px、展開時も矢印を回転させず、一覧幅240から360、グループ見出し、枠線なしの読み取り専用状態を確認します。",
+  "common.listboxGallery.groupedLabel": "プロバイダー別グループ",
+  "common.listboxGallery.inlineLabel": "インライン選択",
+  "common.listboxGallery.readOnlyLabel": "読み取り専用の値",
+  "common.listboxGallery.readOnlyMutedLabel": "読み取り専用案内",
+  "common.listboxGallery.placeholder": "選択してください",
+  "common.listboxGallery.readOnlyMutedText": "運用者のみ変更できます",
+  "common.listboxGallery.inlineOptionOne": "メンバー",
+  "common.listboxGallery.inlineOptionTwo": "管理者",
+  "common.listboxGallery.groupOne": "Anthropic",
+  "common.listboxGallery.groupTwo": "OpenAI Codex",
+  "common.listboxGallery.modelOne": "Claude Sonnet 5.5",
+  "common.listboxGallery.modelTwo": "Claude Opus 5",
+  "common.listboxGallery.modelThree": "GPT-5.5",
+  "common.listboxGallery.modelFour": "GPT-5.4 Codex"
 }

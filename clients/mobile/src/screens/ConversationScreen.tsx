@@ -295,7 +295,7 @@ export function conversationSubtitle(
   directory: Parameters<typeof memberFor>[0],
 ): string | undefined {
   if (channel === null) return undefined;
-  // DM 머리는 얼굴 + 이름 한 줄이다(#4016, 성재: 「두 줄로 표시하니까 좀 구리네」). 상대가 에이전트라는 말은
+  // DM 머리는 얼굴 + 이름 한 줄이다(#4016, owner: 「두 줄로 표시하니까 좀 구리네」). 상대가 에이전트라는 말은
   // 얼굴 모양(둥근 사각)과 상태 점이 한다.
   if (channel.kind === 'dm') return undefined;
   const ids = channel.memberIds;
@@ -625,7 +625,7 @@ export default function ConversationScreen({
 
   // ---- 답이 나타날 자리 (#999) ---------------------------------------------
   //
-  // 성재는 요청을 보낸 뒤 「작업 중」 UI 를 **한 번도 인지하지 못했다**. 배선이
+  // owner는 요청을 보낸 뒤 「작업 중」 UI 를 **한 번도 인지하지 못했다**. 배선이
   // 없어서가 아니라(#994 가 이미 놓았다) 그것이 시선 밖에 있어서다: 짧은 턴은 수
   // 초 만에 끝나고, 그 몇 초 동안 활동 줄은 컴포저 위 한 줄, 배지는 다른 탭에 있다.
   // 멘션을 막 친 사람의 눈은 대화의 맨 아래, 자기가 쓴 줄 다음 칸에 가 있다.

@@ -49,5 +49,21 @@
   "common.galleryAdmin.noticeNeutralMessage": "更改将从下一次请求开始生效。",
   "common.galleryAdmin.noticeNeutralDetail": "进行中的任务会按原样完成。",
   "common.galleryAdmin.noticeNeutralAction": "详情",
-  "common.galleryAdmin.permissionLabel": "权限提示 (两种文案)"
+  "common.galleryAdmin.permissionLabel": "权限提示 (两种文案)",
+  "common.listboxGallery.heading": "选择器规范（分组标题 · 行内 · 只读）",
+  "common.listboxGallery.note": "右侧内边距 12px、展开时箭头不旋转、列表宽度 240 至 360、不可选分组标题以及无边框只读状态。",
+  "common.listboxGallery.groupedLabel": "按提供商分组",
+  "common.listboxGallery.inlineLabel": "行内选择器",
+  "common.listboxGallery.readOnlyLabel": "只读值",
+  "common.listboxGallery.readOnlyMutedLabel": "只读提示",
+  "common.listboxGallery.placeholder": "请选择",
+  "common.listboxGallery.readOnlyMutedText": "仅运维人员可更改",
+  "common.listboxGallery.inlineOptionOne": "成员",
+  "common.listboxGallery.inlineOptionTwo": "管理员",
+  "common.listboxGallery.groupOne": "Anthropic",
+  "common.listboxGallery.groupTwo": "OpenAI Codex",
+  "common.listboxGallery.modelOne": "Claude Sonnet 5.5",
+  "common.listboxGallery.modelTwo": "Claude Opus 5",
+  "common.listboxGallery.modelThree": "GPT-5.5",
+  "common.listboxGallery.modelFour": "GPT-5.4 Codex"
 }

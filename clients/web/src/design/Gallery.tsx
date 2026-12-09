@@ -1255,6 +1255,117 @@ function FloatingSurfaceGallery() {
   );
 }
 
+function ListboxSelectGallery() {
+  const t = useFormatMessage();
+  const [model, setModel] = useState("claude-sonnet-5-5");
+  const [role, setRole] = useState("member");
+  const modelChoices = useMemo(
+    () => [
+      {
+        value: "claude-sonnet-5-5",
+        label: t("common.listboxGallery.modelOne"),
+        group: t("common.listboxGallery.groupOne"),
+      },
+      {
+        value: "claude-opus-5",
+        label: t("common.listboxGallery.modelTwo"),
+        group: t("common.listboxGallery.groupOne"),
+      },
+      {
+        value: "gpt-5.5",
+        label: t("common.listboxGallery.modelThree"),
+        group: t("common.listboxGallery.groupTwo"),
+      },
+      {
+        value: "gpt-5.4-codex",
+        label: t("common.listboxGallery.modelFour"),
+        group: t("common.listboxGallery.groupTwo"),
+      },
+    ],
+    [t]
+  );
+  const roleChoices = useMemo(
+    () => [
+      { value: "member", label: t("common.listboxGallery.inlineOptionOne") },
+      { value: "admin", label: t("common.listboxGallery.inlineOptionTwo") },
+    ],
+    [t]
+  );
+  return (
+    <section
+      data-testid="listbox-select-gallery"
+      className="flex flex-col gap-4 border-b border-line py-6"
+    >
+      <h2 className="text-title font-medium text-ink">
+        {t("common.listboxGallery.heading")}
+      </h2>
+      <p className="text-meta text-ink-muted">
+        {t("common.listboxGallery.note")}
+      </p>
+      <div className="flex flex-wrap items-start gap-6">
+        <figure className="flex w-pane-sm flex-col gap-2">
+          <figcaption className="text-meta text-ink-muted">
+            {t("common.listboxGallery.groupedLabel")}
+          </figcaption>
+          <ListboxSelect
+            aria-label={t("common.listboxGallery.groupedLabel")}
+            data-testid="gallery-listbox-grouped"
+            value={model}
+            placeholder={t("common.listboxGallery.placeholder")}
+            options={modelChoices}
+            onValueChange={setModel}
+          />
+        </figure>
+        <figure className="flex min-w-pane-sm flex-col gap-2">
+          <figcaption className="text-meta text-ink-muted">
+            {t("common.listboxGallery.inlineLabel")}
+          </figcaption>
+          <div>
+            <ListboxSelect
+              variant="inline"
+              aria-label={t("common.listboxGallery.inlineLabel")}
+              data-testid="gallery-listbox-inline"
+              value={role}
+              placeholder={t("common.listboxGallery.placeholder")}
+              options={roleChoices}
+              onValueChange={setRole}
+            />
+          </div>
+        </figure>
+        <figure className="flex w-pane-sm flex-col gap-2">
+          <figcaption className="text-meta text-ink-muted">
+            {t("common.listboxGallery.readOnlyLabel")}
+          </figcaption>
+          <ListboxSelect
+            readOnly
+            aria-label={t("common.listboxGallery.readOnlyLabel")}
+            data-testid="gallery-listbox-readonly"
+            value={model}
+            placeholder={t("common.listboxGallery.placeholder")}
+            options={modelChoices}
+            onValueChange={() => undefined}
+          />
+        </figure>
+        <figure className="flex w-pane-sm flex-col gap-2">
+          <figcaption className="text-meta text-ink-muted">
+            {t("common.listboxGallery.readOnlyMutedLabel")}
+          </figcaption>
+          <ListboxSelect
+            readOnly
+            aria-label={t("common.listboxGallery.readOnlyMutedLabel")}
+            data-testid="gallery-listbox-readonly-muted"
+            value=""
+            placeholder={t("common.listboxGallery.readOnlyMutedText")}
+            options={[]}
+            onValueChange={() => undefined}
+            className="h-control text-meta"
+          />
+        </figure>
+      </div>
+    </section>
+  );
+}
+
 function GalleryBody() {
   const directory = useMemo(() => makeDirectory([galleryMember()]), []);
   const message = useMemo(() => galleryMessage(), []);
@@ -1550,6 +1661,8 @@ function GalleryBody() {
           </Export>
         )}
       </StateRow>
+
+      <ListboxSelectGallery />
 
       <ConfirmSpecimens />
 

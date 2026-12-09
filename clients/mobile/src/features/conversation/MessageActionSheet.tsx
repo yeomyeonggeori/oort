@@ -16,6 +16,7 @@ import {REACTION_GLYPH_MAX_SCALE, Sentence} from '../../design/atoms';
 import {PageSheet, usePageSheetAction, usePageSheetHandoff} from '../../design/PageSheet';
 import {SheetHeader} from '../../design/SheetChrome';
 import {
+  CONFIRM_ARM_MS,
   ConfirmStep,
   GroupCard,
   ListRow,
@@ -323,6 +324,7 @@ function SheetBody({
         {confirmingDelete ? (
           <ConfirmStep
             testID="delete-confirm"
+            confirmArmMs={CONFIRM_ARM_MS}
             headline={locale.formatMessage('chat.actionSheet.deleteTitle')}
             // 「…」 바로 뒤에 조사를 붙이지 않는다(「…」가 → 「…」 표시가): `hangul-word` 줄바꿈은 닫는 괄호 뒤의 조사를
             // 못 붙잡아 SE 폭에서 줄 머리에 「가」가 떨어졌다(design-review #4318 r4 H1). 웹 `MessageActions.tsx` 의

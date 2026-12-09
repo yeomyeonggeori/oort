@@ -8,9 +8,11 @@ import {
   isSurfaceProvided,
   serverSaysAbsent,
 } from "@momo/core/features/capabilities/serverSurfaces";
-import { listPlugins } from "@momo/core/lib/api";
+import { ApiError, listPlugins } from "@momo/core/lib/api";
+import type { MemoryNotice } from "@momo/core/features/memory/model";
 import { useSession } from "@/app/session";
 import { hostedListQuery } from "@/features/hostedAgents/hostedCredentialScope";
+import { useMemoryNotice } from "@/features/memory/useMemory";
 import { webhookListQuery } from "@/features/settings/webhookCredentialScope";
 import { readProbeFixture } from "@/features/settings/aiMyAccountsModel";
 import { useLocalHarnessWatch } from "@/features/welcome/useLocalHarnessWatch";
@@ -25,12 +27,14 @@ import {
   externalAgentCount,
   externalCard,
   loginNudge,
+  memoryCard,
   respondingAgentsList,
   teamKeysCard,
   type AccountsInput,
   type AppsRead,
   type ExternalInput,
   type HubCardView,
+  type MemoryCardRead,
   type Read,
   type RespondingAgentItem,
 } from "./aiHubOverviewModel";
@@ -63,6 +67,21 @@ function toAppsRead(
 ): AppsRead {
   if (!provided || serverSaysAbsent(query.error)) return READ_ABSENT;
   return toRead(query, (catalog) => catalog.plugins.filter((p) => p.installed).length);
+}
+
+/**
+ * 「기억」 개요 카드의 읽기. 서버가 팀 기억을 싣지 않으면(정적 판정이 거짓이거나
+ * 404 · 405 · 501로 답하면) 카드를 접는다(`READ_ABSENT`).
+ */
+function toMemoryRead(provided: boolean, query: ReadableQuery<MemoryNotice>): MemoryCardRead {
+  if (!provided || serverSaysAbsent(query.error)) return READ_ABSENT;
+  if (query.isPending) return READ_LOADING;
+  if (query.isError || query.data === undefined) {
+    return query.error instanceof ApiError && query.error.status === 403
+      ? { state: "denied" }
+      : { state: "error" };
+  }
+  return { state: "ok", value: query.data };
 }
 
 /**
@@ -109,11 +128,11 @@ export function useExternalReads() {
 }
 
 export interface AiHubOverview {
-  /** 시안 10 H2: 격자에 세우는 구획 카드(에이전트 · 모델과 키 · 외부 연결). */
+  /** 시안 10 H2: 격자에 세우는 구획 카드(에이전트 · 모델과 키 · 외부 연결 · 기억(서버 제공 시)). */
   gridCards: HubCardView[];
   /** 격자 아래 한 줄로 따로 서는 「내 도구」 카드. */
   accounts: HubCardView;
-  /** 전체 카드 목록(에이전트 · 모델과 키 · 외부 연결 · 내 도구). */
+  /** 전체 카드 목록(에이전트 · 모델과 키 · 외부 연결 · 기억(서버 제공 시) · 내 도구). */
   cards: HubCardView[];
   /** 비운영자(또는 Hermes 미선언) 머리 카드에 보이는 답하는 에이전트 목록(키·모델 이름 0). */
   answeringAgents: RespondingAgentItem[];
@@ -142,6 +161,8 @@ export function useAiHubOverview(): AiHubOverview {
     queryFn: fetchProviderLink,
     retry: false,
   });
+  const memoryProvided = isSurfaceProvided("teamMemory");
+  const memoryNotice = useMemoryNotice(workspaceId, memoryProvided);
   const { input: externalInput, hosted } = useExternalReads();
   const probeFixture = readProbeFixture();
   const harness = useLocalHarnessWatch({
@@ -165,8 +186,9 @@ export function useAiHubOverview(): AiHubOverview {
       formatMessage
     );
     const external = externalCard(externalInput, formatMessage);
+    const memory = memoryCard(toMemoryRead(memoryProvided, memoryNotice), formatMessage);
     const accounts = accountsCard(accountsInput, formatMessage);
-    const gridCards = [agents, teamKeys, external];
+    const gridCards = [agents, teamKeys, external, ...(memory ? [memory] : [])];
     const cards = [...gridCards, accounts];
     const answeringAgents =
       roster.state === "ok"

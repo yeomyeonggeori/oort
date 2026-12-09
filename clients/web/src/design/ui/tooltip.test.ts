@@ -408,6 +408,7 @@ describe("판 안에 머문다 (#4230)", () => {
     expect(reasonBlock).toMatch(/max-inline-size: var\(--spacing-tooltip-reason\);/);
     expect(reasonBlock).toMatch(/white-space: normal;/);
     expect(reasonBlock).toMatch(/word-break: keep-all;/);
+    expect(reasonBlock).toMatch(/text-wrap: balance;/);
   });
 
   it("maxWidth=\"reason\"을 넘기면 data-max-width=\"reason\"을 달고, 넘기지 않으면 기존 DOM 그대로다 (#6586)", () => {

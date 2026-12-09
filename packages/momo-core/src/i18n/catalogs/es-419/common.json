@@ -49,5 +49,21 @@
   "common.galleryAdmin.noticeNeutralMessage": "Los cambios se aplican a la siguiente solicitud.",
   "common.galleryAdmin.noticeNeutralDetail": "Las tareas en curso terminan tal como empezaron.",
   "common.galleryAdmin.noticeNeutralAction": "Detalles",
-  "common.galleryAdmin.permissionLabel": "Indicador de permiso (dos textos)"
+  "common.galleryAdmin.permissionLabel": "Indicador de permiso (dos textos)",
+  "common.listboxGallery.heading": "Especificación de selector (encabezados de grupo, en línea, solo lectura)",
+  "common.listboxGallery.note": "Margen derecho de 12 px, flecha sin rotación al abrir, ancho de lista entre 240 y 360, encabezados de grupo y estado de solo lectura sin borde.",
+  "common.listboxGallery.groupedLabel": "Grupos por proveedor",
+  "common.listboxGallery.inlineLabel": "Selector en línea",
+  "common.listboxGallery.readOnlyLabel": "Valor de solo lectura",
+  "common.listboxGallery.readOnlyMutedLabel": "Aviso de solo lectura",
+  "common.listboxGallery.placeholder": "Seleccionar",
+  "common.listboxGallery.readOnlyMutedText": "Solo los operadores pueden cambiar esto",
+  "common.listboxGallery.inlineOptionOne": "Miembro",
+  "common.listboxGallery.inlineOptionTwo": "Administrador",
+  "common.listboxGallery.groupOne": "Anthropic",
+  "common.listboxGallery.groupTwo": "OpenAI Codex",
+  "common.listboxGallery.modelOne": "Claude Sonnet 5.5",
+  "common.listboxGallery.modelTwo": "Claude Opus 5",
+  "common.listboxGallery.modelThree": "GPT-5.5",
+  "common.listboxGallery.modelFour": "GPT-5.4 Codex"
 }
