@@ -1014,7 +1014,10 @@ async fn a_new_work_spawn_passes_the_hosts_verifier() {
     .await
     .unwrap();
     sqlx::query(
-        "UPDATE agent SET invocation_scope = 'owner_only', subscription_harness = 'claude_code' \
+        "UPDATE agent SET invocation_scope = 'owner_only', subscription_harness = 'claude_code', \
+                          classification = 'personal', classification_status = 'classified', \
+                          classification_source = 'legacy_personal_alias', \
+                          classified_at = now() \
           WHERE workspace_id = $1 AND member_id = $2",
     )
     .bind(workspace)

@@ -1315,7 +1315,20 @@ pub async fn replies(
                     other => ApiError::bad_request(other.to_string()),
                 }));
             }
-            let page = list_thread_replies(conn, channel_id, root_id, cursor, limit).await?;
+            let mut page = list_thread_replies(conn, channel_id, root_id, cursor, limit).await?;
+            // #6521: guest viewers read non-owner notices without owner name/id,
+            // while non-guest members read the stored sentence unchanged.
+            if principal.kind == PrincipalKind::Human
+                && momo_agent::is_guest_in_channel_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    principal.member_id,
+                )
+                .await?
+            {
+                momo_messaging::redact_paged_messages_for_guest(&mut page.messages);
+            }
             // #1166 — same transaction as the page it annotates. A thread is
             // read after a reload exactly as a channel is, and a reader who
             // gets the defensive tail on the main timeline but not inside a
@@ -1392,6 +1405,19 @@ pub async fn history(
                 return Ok(None);
             }
             let mut messages = list_channel_page(conn, channel_id, cursor, limit).await?;
+            // #6521: guest viewers read non-owner notices without owner name/id,
+            // while non-guest members read the stored sentence unchanged.
+            if principal.kind == PrincipalKind::Human
+                && momo_agent::is_guest_in_channel_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    principal.member_id,
+                )
+                .await?
+            {
+                momo_messaging::redact_paged_messages_for_guest(&mut messages);
+            }
             // #4889 stage 2 — how many replies the reader has not read, under each thread root on
             // the page they follow. Same transaction as the page it annotates; a page with no
             // thread (and every agent reader, who has no follow rows) costs no extra query.
@@ -2238,7 +2264,21 @@ pub async fn pin_list(
                     "not a member of this channel",
                 )));
             }
-            Ok(channel_pins(conn, channel_id).await?)
+            let mut pins = channel_pins(conn, channel_id).await?;
+            if principal.kind == PrincipalKind::Human
+                && momo_agent::is_guest_in_channel_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    principal.member_id,
+                )
+                .await?
+            {
+                for pin in &mut pins {
+                    pin.redact_for_guest();
+                }
+            }
+            Ok(pins)
         })
     })
     .await
@@ -3547,6 +3587,7 @@ mod tests {
             }),
             quotes_another,
             props_kind: None,
+            subscription_notice_kind: None,
         }
     }
 

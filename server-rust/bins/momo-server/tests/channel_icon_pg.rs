@@ -420,6 +420,41 @@ async fn raw_channel_icon(su: &PgPool, channel: Uuid) -> Option<Value> {
         .expect("read channel.icon")
 }
 
+async fn latest_icon_audit_detail(su: &PgPool, workspace: Uuid, channel: Uuid) -> Value {
+    sqlx::query_scalar(
+        "SELECT detail FROM audit_log \
+          WHERE workspace_id = $1 AND action = 'channel.icon' AND target_id = $2 \
+          ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(workspace)
+    .bind(channel)
+    .fetch_one(su)
+    .await
+    .expect("read latest channel.icon audit detail")
+}
+
+fn assert_channel_icon_check_violation(
+    res: Result<sqlx::postgres::PgQueryResult, sqlx::Error>,
+    label: &str,
+) {
+    let err = res.expect_err(&format!("DB CHECK must reject {label}"));
+    let db_err = err
+        .as_database_error()
+        .unwrap_or_else(|| panic!("{label}: expected PgDatabaseError, got {err:?}"));
+    assert_eq!(
+        db_err.code().as_deref(),
+        Some("23514"),
+        "{label}: expected check_violation (23514), got {:?}",
+        db_err.code()
+    );
+    assert_eq!(
+        db_err.constraint(),
+        Some("channel_icon_valid_ck"),
+        "{label}: expected constraint channel_icon_valid_ck, got {:?}",
+        db_err.constraint()
+    );
+}
+
 /// Acceptance #1: owner & admin 200; member, guest, agent 403; unreachable
 /// channels answer byte-for-byte identical 404; direct handler invocation with
 /// an agent principal carrying workspace `admin` role still fails 403 via
@@ -856,6 +891,30 @@ async fn team_expression_liveness_and_post_set_hide_or_delete_server_guarantee()
         "hidden expression icon must be omitted from GET /channels/browse: {ch1_browse}"
     );
 
+    // PATCH response path while the hidden expression icon is still stored in DB:
+    // editing an unrelated field must return 200 with `icon` omitted (not leaking
+    // the hidden expression) while leaving the raw column intact (#6575).
+    let (st_patch_hidden, patch_hidden_body) = patch_raw(
+        &r.http,
+        &r.base,
+        r.ws.id,
+        ch1,
+        &r.owner,
+        &json!({"name": "icon-expr-hide-renamed"}),
+    )
+    .await;
+    assert_eq!(st_patch_hidden, StatusCode::OK, "{patch_hidden_body}");
+    let v_patch_hidden: Value = serde_json::from_str(&patch_hidden_body).unwrap();
+    assert!(
+        v_patch_hidden["channel"].get("icon").is_none(),
+        "hidden expression icon must be omitted from PATCH response: {v_patch_hidden}"
+    );
+    assert_eq!(
+        raw_channel_icon(&r.su, ch1).await,
+        Some(json!({"kind": "expression", "id": active1})),
+        "unrelated PATCH must preserve stored raw icon column"
+    );
+
     let img_hidden = r
         .http
         .get(format!(
@@ -933,6 +992,43 @@ async fn team_expression_liveness_and_post_set_hide_or_delete_server_guarantee()
         ch2_after_del.get("icon").is_none(),
         "deleted expression icon must be omitted from GET /channels"
     );
+
+    // Deleted expression icon must also be omitted from GET /channels/browse and
+    // PATCH response paths (#6575).
+    let (st_browse_del, browse_after_del) = get_json(
+        &r.http,
+        &format!("{}/v1/workspaces/{}/channels/browse", r.base, r.ws.id),
+        &r.member,
+    )
+    .await;
+    assert_eq!(st_browse_del, StatusCode::OK);
+    let ch2_browse_del = browse_after_del["channels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == ch2.to_string())
+        .expect("ch2 in browse after delete");
+    assert!(
+        ch2_browse_del.get("icon").is_none(),
+        "deleted expression icon must be omitted from GET /channels/browse: {ch2_browse_del}"
+    );
+
+    let (st_patch_del, patch_del_body) = patch_raw(
+        &r.http,
+        &r.base,
+        r.ws.id,
+        ch2,
+        &r.owner,
+        &json!({"name": "icon-expr-del-renamed"}),
+    )
+    .await;
+    assert_eq!(st_patch_del, StatusCode::OK, "{patch_del_body}");
+    let v_patch_del: Value = serde_json::from_str(&patch_del_body).unwrap();
+    assert!(
+        v_patch_del["channel"].get("icon").is_none(),
+        "deleted expression icon must be omitted from PATCH response: {v_patch_del}"
+    );
+
     let img_deleted = r
         .http
         .get(format!(
@@ -1006,14 +1102,35 @@ async fn dm_group_dm_archived_refused_and_general_allowed_with_multi_field_atomi
     let emoji = json!({"icon": {"kind": "emoji", "value": "\u{1F680}"}});
     let clear = json!({"icon": null});
 
+    // Baseline 404 body for an unknown channel id (both set and clear): DM,
+    // group DM, and archived channel refusals must match byte-for-byte (#6575).
+    let (st_unknown_set, body_unknown_set) =
+        patch_raw(&r.http, &r.base, r.ws.id, Uuid::new_v4(), &r.owner, &emoji).await;
+    assert_eq!(st_unknown_set, StatusCode::NOT_FOUND, "{body_unknown_set}");
+    let (st_unknown_clear, body_unknown_clear) =
+        patch_raw(&r.http, &r.base, r.ws.id, Uuid::new_v4(), &r.owner, &clear).await;
+    assert_eq!(
+        st_unknown_clear,
+        StatusCode::NOT_FOUND,
+        "{body_unknown_clear}"
+    );
+    assert_eq!(body_unknown_clear, body_unknown_set);
+
     for (label, target) in [
         ("1:1 DM", dm),
         ("group DM", group_dm),
         ("archived channel", archived),
     ] {
-        for (op, body) in [("set", &emoji), ("clear", &clear)] {
+        for (op, body, expected_body) in [
+            ("set", &emoji, &body_unknown_set),
+            ("clear", &clear, &body_unknown_clear),
+        ] {
             let (st, text) = patch_raw(&r.http, &r.base, r.ws.id, target, &r.owner, body).await;
             assert_eq!(st, StatusCode::NOT_FOUND, "{label} ({op}): {text}");
+            assert_eq!(
+                &text, expected_body,
+                "{label} ({op}) 404 body must match unknown channel id byte-for-byte"
+            );
         }
         assert_eq!(raw_channel_icon(&r.su, target).await, None);
         assert_eq!(icon_audit_count(&r.su, r.ws.id, target).await, 0);
@@ -1180,23 +1297,203 @@ async fn audit_idempotency_clear_null_and_db_check_constraint() {
     assert_eq!(st_clear2, StatusCode::OK);
     assert_eq!(icon_audit_count(&r.su, r.ws.id, ch).await, 2);
 
-    // 5) DB CHECK constraint `channel_icon_valid_ck` rejects non-object, JSON null,
-    //    >256 bytes, and non-NULL icon on a DM row directly at the database layer.
-    for bad_sql in [
-        "UPDATE channel SET icon = '\"not-an-object\"'::jsonb WHERE id = $1",
-        "UPDATE channel SET icon = '[]'::jsonb WHERE id = $1",
-        "UPDATE channel SET icon = 'null'::jsonb WHERE id = $1",
+    // 5) DB CHECK constraint `channel_icon_valid_ck` (#6548 + tightened in #6575):
+    //    verify positive controls (direct writes of every closed kind + exact 256B
+    //    boundary + NULL on public and private channels) and negative controls
+    //    (non-object, JSON null, >256B independent sample, DM row, unknown/missing
+    //    kind, wrong per-kind key sets, invalid value types/ranges/tones), each
+    //    asserting SQLSTATE 23514 and exact constraint name `channel_icon_valid_ck`.
+    let priv_ch = seed_channel(
+        &r.su,
+        r.ws.id,
+        "private",
+        Some("icon-audit-priv"),
+        None,
+        Some(r.ws.owner.id),
+        false,
+        false,
+    )
+    .await;
+    let sample_uuid = Uuid::new_v4().to_string();
+
+    // Positive controls on both public and private channels.
+    let mut valid_direct_writes: Vec<(&str, Value)> = vec![
+        ("emoji", json!({"kind": "emoji", "value": "\u{1F680}"})),
+        (
+            "expression",
+            json!({"kind": "expression", "id": sample_uuid}),
+        ),
+    ];
+    for tone in momo_messaging::CHANNEL_ICON_TONES {
+        valid_direct_writes.push((
+            "icon preset tone",
+            json!({"kind": "icon", "name": "arrow-up-2", "tone": tone}),
+        ));
+    }
+    // Exact 256-byte jsonb::text boundary: `{"id": "<224 a's>", "kind": "expression"}`
+    // is 32 + 224 = 256 bytes in Postgres canonical jsonb::text formatting.
+    let expr_256 = json!({"kind": "expression", "id": "a".repeat(224)});
+    let expr_256_bytes: i32 = sqlx::query_scalar("SELECT octet_length($1::jsonb::text)")
+        .bind(&expr_256)
+        .fetch_one(&r.su)
+        .await
+        .expect("measure 256B jsonb");
+    assert_eq!(expr_256_bytes, 256);
+    valid_direct_writes.push(("exact 256B expression", expr_256));
+
+    for target_ch in [ch, priv_ch] {
+        for (label, val) in &valid_direct_writes {
+            sqlx::query("UPDATE channel SET icon = $2 WHERE id = $1")
+                .bind(target_ch)
+                .bind(val)
+                .execute(&r.su)
+                .await
+                .unwrap_or_else(|e| panic!("DB CHECK positive control failed ({label}): {e}"));
+        }
+        sqlx::query("UPDATE channel SET icon = NULL WHERE id = $1")
+            .bind(target_ch)
+            .execute(&r.su)
+            .await
+            .expect("DB CHECK positive control: NULL");
+    }
+
+    // Negative controls: non-object and JSON null.
+    for (label, bad_sql) in [
+        (
+            "json string",
+            "UPDATE channel SET icon = '\"not-an-object\"'::jsonb WHERE id = $1",
+        ),
+        (
+            "json array",
+            "UPDATE channel SET icon = '[]'::jsonb WHERE id = $1",
+        ),
+        (
+            "json null",
+            "UPDATE channel SET icon = 'null'::jsonb WHERE id = $1",
+        ),
     ] {
         let res = sqlx::query(bad_sql).bind(ch).execute(&r.su).await;
-        assert!(res.is_err(), "DB CHECK must reject `{bad_sql}`");
+        assert_channel_icon_check_violation(res, label);
     }
+
+    // Independent 257-byte negative control (valid kind/keys/type, fails ONLY on >256B).
+    let expr_257 = json!({"kind": "expression", "id": "a".repeat(225)});
+    let expr_257_bytes: i32 = sqlx::query_scalar("SELECT octet_length($1::jsonb::text)")
+        .bind(&expr_257)
+        .fetch_one(&r.su)
+        .await
+        .expect("measure 257B jsonb");
+    assert_eq!(expr_257_bytes, 257);
+    let res_expr_257 = sqlx::query("UPDATE channel SET icon = $2 WHERE id = $1")
+        .bind(ch)
+        .bind(&expr_257)
+        .execute(&r.su)
+        .await;
+    assert_channel_icon_check_violation(res_expr_257, "exact 257B expression");
+
     let huge = json!({"kind": "emoji", "value": "a".repeat(250)});
     let res_huge = sqlx::query("UPDATE channel SET icon = $2 WHERE id = $1")
         .bind(ch)
         .bind(&huge)
         .execute(&r.su)
         .await;
-    assert!(res_huge.is_err(), "DB CHECK must reject >256-byte jsonb");
+    assert_channel_icon_check_violation(res_huge, ">256B emoji jsonb");
+
+    // Tightened kind + per-kind key-set / field-shape negative controls (#6575).
+    let invalid_objects: Vec<(&str, Value)> = vec![
+        ("empty object", json!({})),
+        ("missing kind", json!({"value": "\u{1F680}"})),
+        ("null kind", json!({"kind": null, "value": "\u{1F680}"})),
+        ("non-string kind", json!({"kind": 1, "value": "\u{1F680}"})),
+        (
+            "unknown kind svg",
+            json!({"kind": "svg", "value": "<svg/>"}),
+        ),
+        (
+            "unknown kind url",
+            json!({"kind": "url", "value": "https://example.test/i.png"}),
+        ),
+        ("emoji missing value", json!({"kind": "emoji"})),
+        (
+            "emoji extra key",
+            json!({"kind": "emoji", "value": "\u{1F680}", "extra": 1}),
+        ),
+        (
+            "emoji non-string value",
+            json!({"kind": "emoji", "value": 123}),
+        ),
+        ("emoji null value", json!({"kind": "emoji", "value": null})),
+        ("emoji empty value", json!({"kind": "emoji", "value": ""})),
+        (
+            "emoji >32B value",
+            json!({"kind": "emoji", "value": "a".repeat(33)}),
+        ),
+        (
+            "icon missing tone",
+            json!({"kind": "icon", "name": "rocket"}),
+        ),
+        (
+            "icon missing name",
+            json!({"kind": "icon", "tone": "signal"}),
+        ),
+        (
+            "icon extra key",
+            json!({"kind": "icon", "name": "rocket", "tone": "signal", "extra": true}),
+        ),
+        (
+            "icon hex tone",
+            json!({"kind": "icon", "name": "rocket", "tone": "#FF0000"}),
+        ),
+        (
+            "icon non-string tone",
+            json!({"kind": "icon", "name": "rocket", "tone": 1}),
+        ),
+        (
+            "icon path name",
+            json!({"kind": "icon", "name": "../lock", "tone": "default"}),
+        ),
+        (
+            "icon uppercase name",
+            json!({"kind": "icon", "name": "Rocket", "tone": "default"}),
+        ),
+        (
+            "icon double hyphen name",
+            json!({"kind": "icon", "name": "a--b", "tone": "default"}),
+        ),
+        (
+            "icon empty name",
+            json!({"kind": "icon", "name": "", "tone": "default"}),
+        ),
+        (
+            "icon >40 char name",
+            json!({"kind": "icon", "name": "a".repeat(41), "tone": "default"}),
+        ),
+        ("expression missing id", json!({"kind": "expression"})),
+        (
+            "expression extra key",
+            json!({"kind": "expression", "id": sample_uuid, "url": "https://x"}),
+        ),
+        (
+            "expression non-string id",
+            json!({"kind": "expression", "id": 123}),
+        ),
+        (
+            "expression null id",
+            json!({"kind": "expression", "id": null}),
+        ),
+        (
+            "expression empty id",
+            json!({"kind": "expression", "id": ""}),
+        ),
+    ];
+    for (label, bad_val) in invalid_objects {
+        let res = sqlx::query("UPDATE channel SET icon = $2 WHERE id = $1")
+            .bind(ch)
+            .bind(&bad_val)
+            .execute(&r.su)
+            .await;
+        assert_channel_icon_check_violation(res, label);
+    }
 
     let dm = seed_channel(
         &r.su,
@@ -1215,7 +1512,7 @@ async fn audit_idempotency_clear_null_and_db_check_constraint() {
     .bind(dm)
     .execute(&r.su)
     .await;
-    assert!(res_dm.is_err(), "DB CHECK must reject icon on DM row");
+    assert_channel_icon_check_violation(res_dm, "icon on DM row");
 }
 
 /// Acceptance #8 & #9: two workspaces RLS isolation (0 rows across tenants),
@@ -1284,21 +1581,46 @@ async fn two_workspaces_rls_non_member_zero_leak_and_existing_contracts_unchange
         assert_eq!(st, StatusCode::OK, "{text}");
     }
 
-    // 1) Two workspaces RLS: querying `channel` under WS2 tenant context sees 0 WS1 rows.
-    let ws1_rows_from_ws2: i64 = with_tenant_tx(&r.app, ws2.id, move |conn| {
-        Box::pin(async move {
-            sqlx::query_scalar("SELECT count(*) FROM channel WHERE id = ANY($1::uuid[])")
-                .bind(&[secret_priv, unlisted_pub, shared_pub][..])
-                .fetch_one(&mut *conn)
-                .await
-                .map_err(momo_db::DbError::from)
+    // 1) Two workspaces RLS: run the exact same query under WS1 (positive control)
+    //    and WS2 (negative control) tenant contexts (#6575).
+    const RLS_CHANNEL_COUNT_SQL: &str =
+        "SELECT count(*), count(icon) FROM channel WHERE id = ANY($1::uuid[])";
+    let ws1_ids = [secret_priv, unlisted_pub, shared_pub];
+
+    let (ws1_rows_from_ws1, ws1_icons_from_ws1): (i64, i64) =
+        with_tenant_tx(&r.app, r.ws.id, move |conn| {
+            Box::pin(async move {
+                sqlx::query_as(RLS_CHANNEL_COUNT_SQL)
+                    .bind(&ws1_ids[..])
+                    .fetch_one(&mut *conn)
+                    .await
+                    .map_err(momo_db::DbError::from)
+            })
         })
-    })
-    .await
-    .expect("ws2 tenant tx");
+        .await
+        .expect("ws1 tenant tx");
     assert_eq!(
-        ws1_rows_from_ws2, 0,
-        "WS2 RLS context must observe 0 WS1 channel rows"
+        (ws1_rows_from_ws1, ws1_icons_from_ws1),
+        (3, 3),
+        "positive control: WS1 RLS context must observe all 3 WS1 channel rows and their icons"
+    );
+
+    let (ws1_rows_from_ws2, ws1_icons_from_ws2): (i64, i64) =
+        with_tenant_tx(&r.app, ws2.id, move |conn| {
+            Box::pin(async move {
+                sqlx::query_as(RLS_CHANNEL_COUNT_SQL)
+                    .bind(&ws1_ids[..])
+                    .fetch_one(&mut *conn)
+                    .await
+                    .map_err(momo_db::DbError::from)
+            })
+        })
+        .await
+        .expect("ws2 tenant tx");
+    assert_eq!(
+        (ws1_rows_from_ws2, ws1_icons_from_ws2),
+        (0, 0),
+        "WS2 RLS context must observe 0 WS1 channel rows and 0 icons"
     );
 
     // 2) WS1 member who sits in neither `secret_priv` nor `unlisted_pub` sees 0 icons for them.
@@ -1409,5 +1731,305 @@ async fn two_workspaces_rls_non_member_zero_leak_and_existing_contracts_unchange
     assert!(
         search_body.to_string().contains("xyz987"),
         "search must still return channel messages: {search_body}"
+    );
+}
+
+/// #6575 follow-up:
+/// 1) Direct DB writes outside the server closed set (SVG in emoji, lock emoji,
+///    disallowed preset icon name) are re-validated on every read path (list,
+///    browse, PATCH response, and audit `old`) and emitted as absent.
+/// 2) Malformed/disallowed non-NULL stored icons can still be cleared to SQL
+///    `NULL` via `PATCH {"icon": null}` (before: treated as `Unchanged` and left
+///    stuck in DB), writing 1 audit row with `old: null`.
+/// 3) A malformed `expression.id` (`"not-a-uuid"`) stored directly in DB never
+///    triggers an unsafe `::uuid` cast error — `GET /channels`,
+///    `GET /channels/browse`, and `PATCH` stay 200 with that row's icon omitted
+///    while sibling channels' valid icons remain intact.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0225 I1-I3 #6575)"]
+async fn direct_db_writes_revalidated_on_all_read_paths_malformed_clearable_and_broken_expr_id_keeps_list_200(
+) {
+    let _guard = test_lock().await;
+    let r = setup_rig("readval").await;
+
+    let ch_svg = seed_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("icon-direct-svg"),
+        None,
+        Some(r.ws.owner.id),
+        false,
+        true,
+    )
+    .await;
+    let ch_lock = seed_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("icon-direct-lock"),
+        None,
+        Some(r.ws.owner.id),
+        false,
+        true,
+    )
+    .await;
+    let ch_preset = seed_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("icon-direct-preset"),
+        None,
+        Some(r.ws.owner.id),
+        false,
+        true,
+    )
+    .await;
+    let ch_bad_expr = seed_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("icon-direct-bad-expr"),
+        None,
+        Some(r.ws.owner.id),
+        false,
+        true,
+    )
+    .await;
+    let ch_valid = seed_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("icon-direct-valid"),
+        None,
+        Some(r.ws.owner.id),
+        false,
+        true,
+    )
+    .await;
+    for ch in [ch_svg, ch_lock, ch_preset, ch_bad_expr, ch_valid] {
+        join_channel(&r.su, r.ws.id, ch, r.ws.owner.id).await;
+        join_channel(&r.su, r.ws.id, ch, r.ws.member.id).await;
+    }
+
+    // Positive control sibling channel set via the normal HTTP path.
+    let (st_valid, valid_body) = patch_raw(
+        &r.http,
+        &r.base,
+        r.ws.id,
+        ch_valid,
+        &r.owner,
+        &json!({"icon": {"kind": "emoji", "value": "\u{1F680}"}}),
+    )
+    .await;
+    assert_eq!(st_valid, StatusCode::OK, "{valid_body}");
+
+    // Seed direct-DB values bypassing the server API (each passes the tightened
+    // DB CHECK shape constraint, yet fails the server closed-set validator or
+    // UUID format check).
+    let direct_samples = [
+        (
+            "svg in emoji",
+            ch_svg,
+            json!({"kind": "emoji", "value": "<svg onload=alert(1)/>"}),
+        ),
+        (
+            "lock emoji",
+            ch_lock,
+            json!({"kind": "emoji", "value": "\u{1F512}"}),
+        ),
+        (
+            "disallowed preset icon",
+            ch_preset,
+            json!({"kind": "icon", "name": "lock", "tone": "default"}),
+        ),
+        (
+            "malformed expression uuid",
+            ch_bad_expr,
+            json!({"kind": "expression", "id": "not-a-uuid"}),
+        ),
+    ];
+    for (label, ch, bad_icon) in &direct_samples {
+        sqlx::query("UPDATE channel SET icon = $2 WHERE id = $1")
+            .bind(ch)
+            .bind(bad_icon)
+            .execute(&r.su)
+            .await
+            .unwrap_or_else(|e| panic!("seed direct DB icon ({label}): {e}"));
+    }
+
+    // 1) GET /channels must answer 200 (broken expression.id must not crash the
+    //    query with invalid uuid syntax), omit `icon` on all 4 direct-DB rows,
+    //    and keep the valid sibling's icon intact.
+    let (st_list, list_body) = get_json(
+        &r.http,
+        &format!("{}/v1/workspaces/{}/channels", r.base, r.ws.id),
+        &r.member,
+    )
+    .await;
+    assert_eq!(st_list, StatusCode::OK, "{list_body}");
+    let list_channels = list_body["channels"].as_array().expect("channels array");
+    for (label, ch, _) in &direct_samples {
+        let row = list_channels
+            .iter()
+            .find(|c| c["id"] == ch.to_string())
+            .unwrap_or_else(|| panic!("{label} missing from GET /channels"));
+        assert!(
+            row.get("icon").is_none(),
+            "GET /channels leaked disallowed direct-DB icon ({label}): {row}"
+        );
+    }
+    let valid_list_row = list_channels
+        .iter()
+        .find(|c| c["id"] == ch_valid.to_string())
+        .expect("valid channel in GET /channels");
+    assert_eq!(
+        valid_list_row["icon"],
+        json!({"kind": "emoji", "value": "\u{1F680}"}),
+        "positive control: valid sibling icon must still appear in GET /channels"
+    );
+
+    // 2) GET /channels/browse must likewise answer 200, omit all 4 disallowed
+    //    icons, and keep the valid sibling's icon intact.
+    let (st_browse, browse_body) = get_json(
+        &r.http,
+        &format!("{}/v1/workspaces/{}/channels/browse", r.base, r.ws.id),
+        &r.member,
+    )
+    .await;
+    assert_eq!(st_browse, StatusCode::OK, "{browse_body}");
+    let browse_channels = browse_body["channels"].as_array().expect("browse array");
+    for (label, ch, _) in &direct_samples {
+        let row = browse_channels
+            .iter()
+            .find(|c| c["id"] == ch.to_string())
+            .unwrap_or_else(|| panic!("{label} missing from GET /channels/browse"));
+        assert!(
+            row.get("icon").is_none(),
+            "GET /channels/browse leaked disallowed direct-DB icon ({label}): {row}"
+        );
+    }
+    let valid_browse_row = browse_channels
+        .iter()
+        .find(|c| c["id"] == ch_valid.to_string())
+        .expect("valid channel in GET /channels/browse");
+    assert_eq!(
+        valid_browse_row["icon"],
+        json!({"kind": "emoji", "value": "\u{1F680}"}),
+        "positive control: valid sibling icon must still appear in GET /channels/browse"
+    );
+
+    // 3) PATCH response path on unrelated field edits must answer 200 and omit
+    //    the disallowed / malformed stored icons.
+    for (label, ch, new_name) in [
+        ("svg in emoji", ch_svg, "icon-direct-svg-renamed"),
+        (
+            "malformed expression uuid",
+            ch_bad_expr,
+            "icon-direct-bad-expr-renamed",
+        ),
+    ] {
+        let (st, text) = patch_raw(
+            &r.http,
+            &r.base,
+            r.ws.id,
+            ch,
+            &r.owner,
+            &json!({"name": new_name}),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "{label} PATCH rename failed: {text}");
+        let v: Value = serde_json::from_str(&text).unwrap();
+        assert!(
+            v["channel"].get("icon").is_none(),
+            "PATCH response leaked disallowed stored icon ({label}): {v}"
+        );
+    }
+
+    // 4) Clearing malformed/disallowed stored values (`{"icon": null}`) must
+    //    actually clear the DB column to NULL and record 1 audit row whose `old`
+    //    is null (never echoing the disallowed stored payload into audit_log).
+    for (label, ch) in [
+        ("svg in emoji", ch_svg),
+        ("malformed expression uuid", ch_bad_expr),
+    ] {
+        assert!(
+            raw_channel_icon(&r.su, ch).await.is_some(),
+            "precondition: {label} row must still have non-NULL stored icon"
+        );
+        let audits_before = icon_audit_count(&r.su, r.ws.id, ch).await;
+        let (st_clear, clear_text) = patch_raw(
+            &r.http,
+            &r.base,
+            r.ws.id,
+            ch,
+            &r.owner,
+            &json!({"icon": null}),
+        )
+        .await;
+        assert_eq!(st_clear, StatusCode::OK, "clear {label}: {clear_text}");
+        let v_clear: Value = serde_json::from_str(&clear_text).unwrap();
+        assert!(v_clear["channel"].get("icon").is_none());
+        assert_eq!(
+            raw_channel_icon(&r.su, ch).await,
+            None,
+            "clearing {label} must actually rewrite channel.icon to SQL NULL"
+        );
+        assert_eq!(
+            icon_audit_count(&r.su, r.ws.id, ch).await,
+            audits_before + 1,
+            "clearing {label} must record 1 channel.icon audit row"
+        );
+        let detail = latest_icon_audit_detail(&r.su, r.ws.id, ch).await;
+        assert_eq!(
+            detail["old"],
+            Value::Null,
+            "audit old must not leak disallowed stored icon ({label}): {detail}"
+        );
+        assert_eq!(detail["new"], Value::Null);
+
+        // Second `{"icon": null}` after the column is truly NULL is a no-op (0 new audits).
+        let (st_repeat, _) = patch_raw(
+            &r.http,
+            &r.base,
+            r.ws.id,
+            ch,
+            &r.owner,
+            &json!({"icon": null}),
+        )
+        .await;
+        assert_eq!(st_repeat, StatusCode::OK);
+        assert_eq!(
+            icon_audit_count(&r.su, r.ws.id, ch).await,
+            audits_before + 1
+        );
+    }
+
+    // 5) Overwriting a disallowed stored value (lock emoji) with a valid icon
+    //    writes the valid value and records audit `old: null` (never leaking the
+    //    lock emoji into audit_log).
+    let (st_overwrite, overwrite_text) = patch_raw(
+        &r.http,
+        &r.base,
+        r.ws.id,
+        ch_lock,
+        &r.owner,
+        &json!({"icon": {"kind": "emoji", "value": "\u{1F525}"}}),
+    )
+    .await;
+    assert_eq!(st_overwrite, StatusCode::OK, "{overwrite_text}");
+    assert_eq!(
+        raw_channel_icon(&r.su, ch_lock).await,
+        Some(json!({"kind": "emoji", "value": "\u{1F525}"}))
+    );
+    let overwrite_detail = latest_icon_audit_detail(&r.su, r.ws.id, ch_lock).await;
+    assert_eq!(
+        overwrite_detail["old"],
+        Value::Null,
+        "audit old must treat disallowed lock emoji as null: {overwrite_detail}"
+    );
+    assert_eq!(
+        overwrite_detail["new"],
+        json!({"kind": "emoji", "value": "\u{1F525}"})
     );
 }

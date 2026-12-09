@@ -285,6 +285,17 @@ const OUTCOME_SUGGESTED_CARD: &str = "suggested_card";
 /// `team_ai.turn`'s `outcome` for a turn that ended with an approval card (#5873).
 const OUTCOME_PROPOSED: &str = "proposed";
 
+/// Pending `card_suggest` payload carried into [`AgentWorker::team_ai_finish`] so props assembly
+/// and every transaction-scoped precondition (e.g. wallpaper provenance) run through
+/// `momo_workspace_actions::card_suggest::command_suggest_props_in_tx` inside the finishing
+/// tenant transaction (#6543).
+#[derive(Clone)]
+struct SuggestedCard {
+    suggestion: momo_agent::card_suggest::ValidatedSuggestion,
+    requester_member_id: Uuid,
+    fallback_props: Value,
+}
+
 /// How a settled team-AI turn ends the run.
 enum Ending {
     /// A reply was posted and the run succeeded.
@@ -292,12 +303,13 @@ enum Ending {
     /// A reply was posted and the run succeeded, and the reply is a refusal of the card the model
     /// proposed: the audit row's `outcome` is this reason code.
     Refused(&'static str),
-    /// A reply was posted with a `card_suggest` card — the payload is the command's registry id
-    /// (`work.request.open`) — and the run succeeded. **The finishing transaction judges the card
-    /// once more** against the role switches as they are by then (B13-I5, the wall a suggestion has
-    /// in place of the proposal transaction's): a bundle switched off while the model thought
-    /// turns the card into the refusal sentence, and the audit row says so.
-    Suggested(&'static str),
+    /// A reply was posted with a `card_suggest` card and the run succeeded. **The finishing
+    /// transaction judges the card once more** against the role switches as they are by then
+    /// (B13-I5, the wall a suggestion has in place of the proposal transaction's) and builds its
+    /// props through `command_suggest_props_in_tx`: a bundle switched off while the model thought
+    /// turns the card into the refusal sentence, and a tx-gate refusal turns it into the hand-off
+    /// line.
+    Suggested(Box<SuggestedCard>),
     /// The run ends as a hand-off / refusal (`failed` with a code), nothing else to do.
     Closed(&'static str),
 }
@@ -1467,8 +1479,9 @@ impl AgentWorker {
     /// * anything else illegal (a command the helper never gives, an argument the normaliser
     ///   refuses — the prompt included) is the model failing to build a card: the hand-off line;
     /// * a legal card goes through [`Self::team_ai_finish`], whose transaction reads the switches
-    ///   once more ([`Ending::Suggested`]) and posts `command_suggest_props` — five server-built
-    ///   keys, `for_member_id` the run's requester — with the model's one sentence as the body.
+    ///   once more ([`Ending::Suggested`]) and builds the five server-built props keys via
+    ///   `command_suggest_props_in_tx` (`for_member_id` the run's requester) with the model's one
+    ///   sentence as the body.
     ///
     /// No approval row and no `action.*` audit row are written: a suggestion is a message. The
     /// turn's own `team_ai.turn` row carries the command id, never the prompt (H9-I10).
@@ -1487,7 +1500,7 @@ impl AgentWorker {
         trace: &TurnTrace,
     ) -> Settlement {
         use momo_agent::card_suggest::{
-            command_suggest_props, validate_suggestion_among, TEAM_AI_SUGGESTABLE_COMMAND_IDS,
+            validate_suggestion_among, TEAM_AI_SUGGESTABLE_COMMAND_IDS,
         };
         let arguments = call.arguments_json();
         // The helper-list command the model named, as the registry spells it (`None` for any
@@ -1533,16 +1546,27 @@ impl AgentWorker {
         };
         let mut trace = trace.clone();
         trace.suggested_command = Some(suggestion.command_id);
-        let props = command_suggest_props(&suggestion, requester.member_id);
+        let body = suggestion.body.clone();
+        let fallback_props = team_ai::fallback_props(
+            FallbackReason::CouldNotPropose,
+            payload.agent_member_id,
+            requester.member_id,
+            payload.trigger_message_id,
+            candidates,
+        );
         self.team_ai_finish(
             job,
             payload,
             run_id,
-            Some(suggestion.body.clone()),
-            props,
+            Some(body),
+            json!({}),
             usage,
             model,
-            Ending::Suggested(suggestion.command_id),
+            Ending::Suggested(Box::new(SuggestedCard {
+                suggestion,
+                requester_member_id: requester.member_id,
+                fallback_props,
+            })),
             Some(trace),
         )
         .await
@@ -1759,18 +1783,29 @@ impl AgentWorker {
         let channel_id = payload.channel_id;
         let model = model.to_string();
         let ledger = usage.map(|usage| ledger_report(Some(usage), &model, payload));
-        // B13-I5 for a suggestion: the command the card names, so the transaction below can judge
-        // it against the switches as they are when it commits.
-        let suggested_command: Option<&'static str> = match &ending {
-            Ending::Suggested(command) => Some(*command),
-            _ => None,
+        // B13-I5 + #6543 for a suggestion: the validated suggestion carried into the transaction
+        // so the switches are re-read and props go through `command_suggest_props_in_tx`.
+        let (succeeded, error_code, outcome, task_end_reason, suggested_card) = match ending {
+            Ending::Answered => (
+                true,
+                None,
+                "answered",
+                momo_agent::team_ai_task::END_DONE,
+                None,
+            ),
+            Ending::Refused(reason) => (true, None, reason, reason, None),
+            Ending::Suggested(card) => (
+                true,
+                None,
+                OUTCOME_SUGGESTED_CARD,
+                momo_agent::team_ai_task::END_DONE,
+                Some(card),
+            ),
+            Ending::Closed(code) => (false, Some(code), code, code, None),
         };
-        let (succeeded, error_code, outcome) = match ending {
-            Ending::Answered => (true, None, "answered"),
-            Ending::Refused(reason) => (true, None, reason),
-            Ending::Suggested(_) => (true, None, OUTCOME_SUGGESTED_CARD),
-            Ending::Closed(code) => (false, Some(code), code),
-        };
+        let suggested_command: Option<&'static str> = suggested_card
+            .as_ref()
+            .map(|card| card.suggestion.command_id);
         // H2-8 / H9-I9: whoever answers to `@claude`, the line says which model on
         // which wire actually spoke (a plain id — no key, no URL).
         let label = trace
@@ -1786,6 +1821,13 @@ impl AgentWorker {
                 trace.suggested_command = None;
                 trace.refused_action = Some(command);
                 trace.audit_detail(usage, OUTCOME_REFUSED_ROLE_OFF)
+            })
+        });
+        let fallback_audit_detail = suggested_command.and_then(|_| {
+            trace.as_ref().map(|trace| {
+                let mut trace = trace.clone();
+                trace.suggested_command = None;
+                trace.audit_detail(usage, FallbackReason::CouldNotPropose.as_str())
             })
         });
         let searches = trace.as_ref().map(|trace| trace.web_searches).unwrap_or(0);
@@ -1811,18 +1853,12 @@ impl AgentWorker {
         let task_progress = trace
             .as_ref()
             .and_then(|trace| trace.task_step.map(|step| (step, task::step_counts(trace))));
-        // B5 (#4967): the code a task row is closed with — the run's own ending, by its word.
-        let task_end_reason: &'static str = match &ending {
-            // A `card_suggest` card is a first-turn ending (a step is offered no card tool), and it
-            // is a successful one: were a row ever open here, it would end done like an answer.
-            Ending::Answered | Ending::Suggested(_) => momo_agent::team_ai_task::END_DONE,
-            Ending::Refused(reason) => reason,
-            Ending::Closed(code) => code,
-        };
         let result = with_tenant_tx(&self.pool, workspace_id, move |conn| {
             let label = label.clone();
             let mut audit_detail = audit_detail.clone();
             let refused_audit_detail = refused_audit_detail.clone();
+            let fallback_audit_detail = fallback_audit_detail.clone();
+            let suggested_card = suggested_card.clone();
             let body = body.clone();
             let props = props.clone();
             let ledger = ledger.clone();
@@ -1841,7 +1877,7 @@ impl AgentWorker {
                         momo_agent::team_ai_task::END_AGENT_GONE,
                     )
                     .await?;
-                    return Ok(false);
+                    return Ok(error_code);
                 };
                 // B5-2: a run with a task row is in task mode — its ledger rows are per step and
                 // its row ends with it.
@@ -1883,23 +1919,56 @@ impl AgentWorker {
                         )
                         .await?;
                     }
-                    return Ok(false);
+                    return Ok(error_code);
                 }
                 // A suggestion is judged against the switches **as they are now**: the bundle that
                 // owns the command was on when the request began and may have been switched off
                 // while the model thought. Then the person gets the refusal sentence, not the
                 // card, and the audit row says `refused_role_off` with the command's id.
-                let (body, props) = match suggested_command {
-                    Some(command) => {
+                // Otherwise its props are built through the shared tx gate
+                // (`command_suggest_props_in_tx`), so any future command with tx-scoped
+                // preconditions (such as `appearance.wallpaper`) passes through one gate (#6543).
+                let (body, props, succeeded, error_code, task_end_reason) = match suggested_card {
+                    Some(card) => {
                         let roles = team_ai::read_roles_in_tx(conn, workspace_id).await?;
-                        if roles.command_allowed(command) {
-                            (body, props)
-                        } else {
+                        if !roles.command_allowed(card.suggestion.command_id) {
                             audit_detail = refused_audit_detail;
-                            (Some(team_ai::ROLE_OFF_SENTENCE.to_string()), json!({}))
+                            (
+                                Some(team_ai::ROLE_OFF_SENTENCE.to_string()),
+                                json!({}),
+                                succeeded,
+                                error_code,
+                                task_end_reason,
+                            )
+                        } else {
+                            match momo_workspace_actions::card_suggest::command_suggest_props_in_tx(
+                                conn,
+                                workspace_id,
+                                channel_id,
+                                card.requester_member_id,
+                                agent,
+                                &card.suggestion,
+                            )
+                            .await?
+                            {
+                                Ok(card_props) => {
+                                    (body, card_props, succeeded, error_code, task_end_reason)
+                                }
+                                Err(_) => {
+                                    audit_detail = fallback_audit_detail;
+                                    let reason = FallbackReason::CouldNotPropose;
+                                    (
+                                        Some(reason.sentence().to_string()),
+                                        card.fallback_props,
+                                        false,
+                                        Some(reason.as_str()),
+                                        reason.as_str(),
+                                    )
+                                }
+                            }
                         }
                     }
-                    None => (body, props),
+                    None => (body, props, succeeded, error_code, task_end_reason),
                 };
                 let mut message_id: Option<Uuid> = None;
                 // `false` only when the run's picture was written and binding it was refused (the answer then
@@ -2118,13 +2187,13 @@ impl AgentWorker {
                         .await?;
                     }
                 }
-                Ok(true)
+                Ok(error_code)
             })
         })
         .await;
         match result {
-            Ok(_) => {
-                self.settle_done(job.id, error_code).await;
+            Ok(final_error_code) => {
+                self.settle_done(job.id, final_error_code).await;
                 Settlement::Answered {
                     delegated: 0,
                     blocked: 0,
