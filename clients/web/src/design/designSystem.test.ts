@@ -365,6 +365,7 @@ describe("반경 축", () => {
  */
 const CONTROL_PRIMITIVES = [
   "button.tsx",
+  "icon-button.tsx",
   "input.tsx",
   "listbox-select.tsx",
   "segmented-control.tsx",
