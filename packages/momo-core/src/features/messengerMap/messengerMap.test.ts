@@ -20,6 +20,9 @@ import {
   canonicalJsonStringify,
   compareMessengerMaps,
   isSafeMapPath,
+  redactMessengerMapDiff,
+  redactPatternHit,
+  redactValidationIssue,
   scanForForbiddenSamples,
   scanForSuspiciousPatterns,
   sha256Hex,
@@ -40,8 +43,9 @@ const { createHash } = await nodeModule<{
     update(data: string, encoding: "utf8"): { digest(encoding: "hex"): string };
   };
 }>("node:crypto");
-const { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = await nodeModule<{
+const { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = await nodeModule<{
   existsSync(path: string): boolean;
+  mkdirSync(path: string, options?: { recursive?: boolean }): void;
   mkdtempSync(prefix: string): string;
   readFileSync(path: string, encoding: "utf8"): string;
   rmSync(path: string, options: { recursive: boolean; force: boolean }): void;
@@ -94,6 +98,7 @@ interface ExtractorModule {
     document: MessengerMapDocument;
     extracted: ExtractedRegistries;
     validation: ReturnType<typeof validateMessengerMap>;
+    suspiciousPatterns: ReturnType<typeof scanForSuspiciousPatterns>;
     counts: Record<string, number>;
     json: string;
   };
@@ -1003,5 +1008,410 @@ describe("H2: strict extraction (zero silent drops, zero raw enum leaks) and ind
     });
     expect(settingsDropCheck.ok).toBe(false);
     expect(settingsDropCheck.issues.some((i) => i.includes("SETTINGS_SECTIONS"))).toBe(true);
+  });
+});
+
+describe("#6634 follow-up: redacted gate validation failures, expanded path/angle/root & object-key scan", () => {
+  // Build synthetic secrets by concatenation so static secret scanners never flag test source.
+  const glue = (...parts: string[]): string => parts.join("");
+
+  it("redacts generated map validation failures (unsafe_path) in real CLI stderr without leaking raw paths", () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), "oort-map-val-gen-"));
+    try {
+      const fakeRepo = join(tmpDir, "repo");
+      for (const relPath of Object.values(extractor.REGISTRY_FILES)) {
+        const dest = join(fakeRepo, relPath);
+        mkdirSync(dirname(dest), { recursive: true });
+        writeFileSync(dest, readFileSync(join(REPO_ROOT, relPath), "utf8"), "utf8");
+      }
+
+      const rawBadId = "../secret-dir/private-token-999";
+      const rawBadPath = `commands/client/${rawBadId}`;
+      const commandsRel = extractor.REGISTRY_FILES.commandsRegistry;
+      const commandsPath = join(fakeRepo, commandsRel);
+      const commandsOrig = readFileSync(commandsPath, "utf8");
+      const mutatedCommands = commandsOrig.replace('id: "nav.drafts",', `id: "${rawBadId}",`);
+      expect(mutatedCommands).not.toBe(commandsOrig);
+      writeFileSync(commandsPath, mutatedCommands, "utf8");
+
+      const cli = spawnSync(
+        "node",
+        [CLI_PATH, "--repo-root", fakeRepo, "--check", "--out", COMMITTED_PATH],
+        {
+          cwd: join(REPO_ROOT, "packages/momo-core"),
+          encoding: "utf8",
+        }
+      );
+
+      // Positive controls: exits 1, reports validation failure code, safe structural path, and 3-char prefix + length
+      expect(cli.status).toBe(1);
+      expect(cli.stderr).toContain("Messenger map validation FAILED:");
+      expect(cli.stderr).toMatch(
+        new RegExp(`\\[unsafe_path\\] entries\\[\\d+\\]\\.path: com… \\(${rawBadPath.length}자\\)`)
+      );
+      expect(cli.stderr).toMatch(
+        new RegExp(`\\[unsafe_path\\] index\\.items\\[\\d+\\]\\.path: com… \\(${rawBadPath.length}자\\)`)
+      );
+
+      // Negative controls: raw unsafe path and secret segments must never appear on stderr
+      expect(cli.stderr).not.toContain(rawBadPath);
+      expect(cli.stderr).not.toContain(rawBadId);
+      expect(cli.stderr).not.toContain("secret-dir");
+      expect(cli.stderr).not.toContain("private-token-999");
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("redacts committed map validation failures (unsafe_path, unregistered_source_file, missing_source, unverified_tool_entry) and unsafe DRIFT paths in CLI --check", () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), "oort-map-val-committed-"));
+    try {
+      const rawUnsafePath = "../secret-vault/escape-path-777";
+      const rawForeignFile = "custom/secret-registry-file-888.ts";
+      const rawUnknownSymbol = "UNKNOWN_SECRET_SYMBOL_999";
+      const rawToolName = "secret_tool_name_555";
+
+      const entry1Path = COMMITTED_MAP.entries[1].path;
+      const entry2Path = COMMITTED_MAP.entries[2].path;
+      const entry3Path = COMMITTED_MAP.entries[3].path;
+
+      const tamperedDoc: MessengerMapDocument = {
+        ...COMMITTED_MAP,
+        entries: COMMITTED_MAP.entries.map((entry, idx) => {
+          if (idx === 0) return { ...entry, path: rawUnsafePath };
+          if (idx === 1) {
+            return {
+              ...entry,
+              sources: [{ file: rawForeignFile, symbol: "SAFE_SYM" }],
+            };
+          }
+          if (idx === 2) {
+            return {
+              ...entry,
+              sources: [{ file: "", symbol: rawUnknownSymbol }],
+            };
+          }
+          if (idx === 3) {
+            return {
+              ...entry,
+              details: {
+                origin: "agent_port_tool",
+                toolName: rawToolName,
+                requiredScope: "read",
+                roles: [],
+                target: "workspace",
+                approvalCondition: "none",
+                matrixRowId: "row.1",
+                matrixVerified: true,
+              },
+            };
+          }
+          return entry;
+        }),
+      };
+
+      const tamperedPath = join(tmpDir, "tampered.json");
+      writeFileSync(tamperedPath, `${JSON.stringify(tamperedDoc, null, 2)}\n`, "utf8");
+
+      const cli = spawnSync("node", [CLI_PATH, "--check", "--out", tamperedPath], {
+        cwd: join(REPO_ROOT, "packages/momo-core"),
+        encoding: "utf8",
+      });
+
+      // Positive controls: validation header, issue codes, safe structural locations, and redacted prefix + length
+      expect(cli.status).toBe(1);
+      expect(cli.stderr).toContain("Committed messenger map validation FAILED:");
+      expect(cli.stderr).toContain(
+        `[unsafe_path] entries[0].path: ../… (${rawUnsafePath.length}자)`
+      );
+      expect(cli.stderr).toContain(
+        `[unregistered_source_file] entries[1](${entry1Path}).sources[0].file: cus… (${rawForeignFile.length}자)`
+      );
+      expect(cli.stderr).toContain(
+        `[missing_source] entries[2](${entry2Path}).sources[0]: :UN… (${`:${rawUnknownSymbol}`.length}자)`
+      );
+      expect(cli.stderr).toContain(
+        `[unverified_tool_entry] entries[3](${entry3Path}).details: sec… (${rawToolName.length}자)`
+      );
+
+      // Negative controls: no raw paths, filenames, unknown symbols, or tool names anywhere in stderr (including DRIFT diff)
+      expect(cli.stderr).not.toContain(rawUnsafePath);
+      expect(cli.stderr).not.toContain("secret-vault");
+      expect(cli.stderr).not.toContain("escape-path-777");
+      expect(cli.stderr).not.toContain(rawForeignFile);
+      expect(cli.stderr).not.toContain("secret-registry-file-888");
+      expect(cli.stderr).not.toContain(rawUnknownSymbol);
+      expect(cli.stderr).not.toContain(rawToolName);
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("redacts missing --out path outside repo, malformed JSON, and rejected --permission-matrix path in CLI stderr", () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), "oort-map-cli-errors-"));
+    try {
+      // 1. Missing committed file outside repo root must not echo OS path
+      const missingOut = join(tmpDir, "missing-secret-dir", "absent.json");
+      const missingCli = spawnSync("node", [CLI_PATH, "--check", "--out", missingOut], {
+        cwd: join(REPO_ROOT, "packages/momo-core"),
+        encoding: "utf8",
+      });
+      expect(missingCli.status).toBe(1);
+      expect(missingCli.stderr).toContain("Committed messenger map missing:");
+      expect(missingCli.stderr).not.toContain(missingOut);
+      expect(missingCli.stderr).not.toContain("missing-secret-dir");
+
+      // 2. Malformed JSON containing a synthetic secret must not echo the secret
+      const fakeSecret = glue("sk-li", "ve-js", "onerr", "12345", "67890");
+      const brokenPath = join(tmpDir, "broken.json");
+      writeFileSync(brokenPath, `{ "broken": ${fakeSecret} `, "utf8");
+      const brokenCli = spawnSync("node", [CLI_PATH, "--check", "--out", brokenPath], {
+        cwd: join(REPO_ROOT, "packages/momo-core"),
+        encoding: "utf8",
+      });
+      expect(brokenCli.status).toBe(1);
+      expect(brokenCli.stderr).toContain("[invalid_json] (document):");
+      expect(brokenCli.stderr).not.toContain(fakeSecret);
+
+      // 3. Outside-repo permission matrix path must not echo raw outside path
+      const badMatrixArg = "../outside-secret-matrix-777.json";
+      const matrixCli = spawnSync(
+        "node",
+        [CLI_PATH, "--check", "--permission-matrix", badMatrixArg],
+        {
+          cwd: join(REPO_ROOT, "packages/momo-core"),
+          encoding: "utf8",
+        }
+      );
+      expect(matrixCli.status).toBe(1);
+      expect(matrixCli.stderr).toContain("[permission_matrix_path_rejected] (permissionMatrix):");
+      expect(matrixCli.stderr).not.toContain(badMatrixArg);
+      expect(matrixCli.stderr).not.toContain("outside-secret-matrix-777");
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("redacts validation issues, short strings, suspicious paths, and diff paths safely at unit level", () => {
+    const fakeSecret = glue("sk-li", "ve-pa", "thlea", "k0011", "22334");
+    const secretInPathIssue = redactValidationIssue({
+      code: "missing_source",
+      path: `commands/client/${fakeSecret}`,
+      actual: "0",
+      location: "entries[4].sources",
+    });
+    expect(secretInPathIssue).toEqual({
+      code: "missing_source",
+      path: "entries[4].sources",
+      prefix: "",
+      length: 1,
+    });
+    expect(secretInPathIssue.path).not.toContain(fakeSecret);
+
+    // Without structural location, unsafe path must fall back to (redacted-path)
+    const noLocUnsafe = redactValidationIssue({
+      code: "unsafe_path",
+      path: "/Users/sample/private/key.pem",
+      actual: "/Users/sample/private/key.pem",
+    });
+    expect(noLocUnsafe).toEqual({
+      code: "unsafe_path",
+      path: "(redacted-path)",
+      prefix: "/Us",
+      length: 29,
+    });
+
+    // Short values always leave at least one character hidden
+    expect(
+      redactPatternHit({ kind: "absolute_path", path: "entries[0].summary", match: "~/" })
+    ).toEqual({ kind: "absolute_path", path: "entries[0].summary", prefix: "~", length: 2 });
+    expect(
+      redactPatternHit({ kind: "absolute_path", path: "entries[0].summary", match: "~/a" })
+    ).toEqual({ kind: "absolute_path", path: "entries[0].summary", prefix: "~/", length: 3 });
+
+    // Diff redaction keeps safe map paths readable while redacting unsafe or secret-bearing paths
+    const redactedDiff = redactMessengerMapDiff({
+      ok: false,
+      revisionChanged: true,
+      addedPaths: ["commands/client/nav.inbox", "../secret-dir/escape", `commands/client/${fakeSecret}`],
+      removedPaths: ["screens/settings/appearance"],
+      changedEntries: [
+        { path: "commands/action/agent.invite", fields: ["title"] },
+        { path: "/Users/sample/private/doc", fields: ["summary"] },
+      ],
+      indexDrift: false,
+      tocDrift: false,
+      unresolvedDrift: false,
+      registriesDrift: false,
+    });
+    expect(redactedDiff.addedPaths).toEqual([
+      "commands/client/nav.inbox",
+      "../… (20)",
+      `com… (${`commands/client/${fakeSecret}`.length})`,
+    ]);
+    expect(redactedDiff.removedPaths).toEqual(["screens/settings/appearance"]);
+    expect(redactedDiff.changedEntries).toEqual([
+      { path: "commands/action/agent.invite", fields: ["title"] },
+      { path: "/Us… (25)", fields: ["summary"] },
+    ]);
+    expect(JSON.stringify(redactedDiff)).not.toContain(fakeSecret);
+    expect(JSON.stringify(redactedDiff)).not.toContain("secret-dir");
+    expect(JSON.stringify(redactedDiff)).not.toContain("private/doc");
+  });
+
+  it("catches file:// URIs, angle-bracketed paths, expanded FHS/macOS roots, and suspicious object keys while keeping benign paths clean", () => {
+    // Negative control 1: real committed and freshly generated maps produce 0 hits
+    expect(scanForSuspiciousPatterns(COMMITTED_MAP)).toEqual([]);
+    const generated = extractor.generateMessengerMap({ repoRoot: REPO_ROOT });
+    expect(generated.suspiciousPatterns).toEqual([]);
+
+    const withSummary = (summary: string): MessengerMapDocument => ({
+      ...COMMITTED_MAP,
+      entries: COMMITTED_MAP.entries.map((entry, idx) =>
+        idx === 0 ? { ...entry, summary } : entry
+      ),
+    });
+
+    // Positive controls: file://, angle brackets, expanded roots, and existing path/secret/email families
+    const positiveCases: readonly {
+      readonly label: string;
+      readonly sample: string;
+      readonly kind: "absolute_path" | "secret_prefix" | "email";
+    }[] = [
+      { label: "file:// Unix URI", sample: "open file:///Users/sample/private/photo.png", kind: "absolute_path" },
+      { label: "file:// localhost URI", sample: "file://localhost/etc/hosts", kind: "absolute_path" },
+      { label: "FILE:// Windows URI", sample: "href=FILE:///C:/Users/sample/secret.txt", kind: "absolute_path" },
+      { label: "angle-bracketed file:// URI", sample: "see <file:///Users/sample/doc.pdf>", kind: "absolute_path" },
+      { label: "angle-bracketed Unix path", sample: "path </Users/sample/private/photo.png>", kind: "absolute_path" },
+      { label: "angle-bracketed home shorthand", sample: "key <~/Documents/secret.md>", kind: "absolute_path" },
+      { label: "angle-bracketed Windows path", sample: "win <C:\\Users\\sample\\key.txt>", kind: "absolute_path" },
+      { label: "HTML tag-wrapped absolute path", sample: "<code>/etc/passwd</code>", kind: "absolute_path" },
+      { label: "FHS /usr/", sample: "bin /usr/local/bin/runner", kind: "absolute_path" },
+      { label: "FHS /srv/", sample: "db /srv/oort/data.sqlite", kind: "absolute_path" },
+      { label: "FHS /mnt/", sample: "mount /mnt/backup/dump.sql", kind: "absolute_path" },
+      { label: "FHS /proc/", sample: "env /proc/self/environ", kind: "absolute_path" },
+      { label: "FHS /sys/", sample: "net /sys/class/net/eth0", kind: "absolute_path" },
+      { label: "FHS /run/", sample: "secret /run/secrets/db_password", kind: "absolute_path" },
+      { label: "FHS /dev/", sample: "shm /dev/shm/session.bin", kind: "absolute_path" },
+      { label: "FHS /bin/", sample: "shell /bin/sh", kind: "absolute_path" },
+      { label: "FHS /sbin/", sample: "init /sbin/init", kind: "absolute_path" },
+      { label: "FHS /lib/", sample: "unit /lib/systemd/system/oort.service", kind: "absolute_path" },
+      { label: "FHS /lib64/", sample: "loader /lib64/ld-linux-x86-64.so.2", kind: "absolute_path" },
+      { label: "macOS /Applications/", sample: "app /Applications/Oort.app/Contents", kind: "absolute_path" },
+      { label: "macOS /Library/", sample: "support /Library/Application/Oort", kind: "absolute_path" },
+      { label: "macOS /System/", sample: "sys /System/Library/CoreServices", kind: "absolute_path" },
+      { label: "home shorthand", sample: "open ~/.ssh/id_ed25519", kind: "absolute_path" },
+      { label: "UNC host share", sample: "copy \\\\fileserver\\share\\plan.xlsx", kind: "absolute_path" },
+      { label: "JWT eyJ...", sample: glue("eyJhb", "GciOi", "JIUzI", "1NiIs", "InR5c", "CI6Ik", "pXVCJ", "9.eyJ", "zdWIi", "OiJzY", "W1wbG", "UifQ.", "sig12", "34567", "890_-"), kind: "secret_prefix" },
+      { label: "PEM private key header", sample: glue("-----", "BEGIN", " RSA ", "PRIVA", "TE KE", "Y----", "-"), kind: "secret_prefix" },
+      { label: "email address", sample: "contact support+test@example.com", kind: "email" },
+    ];
+
+    for (const tc of positiveCases) {
+      const hits = scanForSuspiciousPatterns(withSummary(tc.sample));
+      expect(hits.length, `${tc.label}: expected hit for "${tc.sample}"`).toBeGreaterThan(0);
+      expect(hits[0]?.kind, tc.label).toBe(tc.kind);
+      expect(hits[0]?.path, tc.label).toBe(`entries[0](${COMMITTED_MAP.entries[0].id}).summary`);
+      // Angle-bracket wrapping must not bleed trailing `>` or `</code>` into the matched value
+      expect(hits[0]?.match, tc.label).not.toContain(">");
+      expect(hits[0]?.match, tc.label).not.toContain("<");
+    }
+
+    // Object key scanning: suspicious keys are caught AND never echoed raw in hit.path
+    const fakeKeySecret = glue("sk-li", "ve-ob", "jkey9", "87654", "3210a");
+    const keyTamperedDoc = {
+      ...COMMITTED_MAP,
+      entries: COMMITTED_MAP.entries.map((entry, idx) =>
+        idx === 0
+          ? {
+              ...entry,
+              [fakeKeySecret]: "value",
+              "/Users/sample/key-path.txt": "value",
+            }
+          : entry
+      ),
+    } as unknown as MessengerMapDocument;
+
+    const keyHits = scanForSuspiciousPatterns(keyTamperedDoc);
+    expect(keyHits.map((h) => h.kind).sort()).toEqual(["absolute_path", "secret_prefix"]);
+    for (const hit of keyHits) {
+      expect(hit.path).toContain("(key#");
+      expect(hit.path).not.toContain(fakeKeySecret);
+      expect(hit.path).not.toContain("/Users/sample/key-path.txt");
+    }
+
+    // Negative controls: benign API routes, URLs, HTML closing tags, and normal map strings must produce 0 hits
+    const benignSamples = [
+      "/api/v1/Users/x",
+      "/api/v1/usr/local",
+      "/api/v1/run/jobs",
+      "/api/v1/dev/tools",
+      "/api/v1/lib/core",
+      "/api/v1/private/channels",
+      "/api/v1/opt/settings",
+      "/api/v1/root/tree",
+      "https://example.com/Users/profile",
+      "https://example.com/usr/bin/tool",
+      "https://example.com/Library/docs",
+      "https://example.com/Applications/list",
+      "https://example.com/file://not-a-scheme",
+      "<code>/api/v1/Users/x</code>",
+      "<https://example.com/Users/profile>",
+      "</etc>",
+      "<div>normal text</div>",
+      "commands/home/open",
+      "commands/usr/open",
+      "screens/bin/list",
+      "a/~/b",
+      "1~5분 간격으로 알림을 묶어요",
+      "@로 부르는 AI 멤버",
+      "desk-1234567890",
+      "^[\\p{L}\\p{M}\\p{N} ._+&-]+$",
+    ];
+
+    for (const benign of benignSamples) {
+      expect(scanForSuspiciousPatterns(withSummary(benign)), `benign: ${benign}`).toEqual([]);
+    }
+
+    // CLI --check positive/negative control on file://, angle-bracketed path, and suspicious object key
+    const tmpDir = mkdtempSync(join(tmpdir(), "oort-map-suspicious-6634-"));
+    try {
+      const fakeFileUri = "file:///Users/sample/private/photo.png";
+      const fakeAnglePath = "/usr/local/secret-config.toml";
+      const contaminatedDoc = {
+        ...COMMITTED_MAP,
+        entries: COMMITTED_MAP.entries.map((entry, idx) => {
+          if (idx === 0) return { ...entry, summary: `see <${fakeFileUri}>` };
+          if (idx === 1) return { ...entry, summary: `<code>${fakeAnglePath}</code>` };
+          if (idx === 2) return { ...entry, [fakeKeySecret]: "x" };
+          return entry;
+        }),
+      };
+      const contaminatedPath = join(tmpDir, "contaminated-6634.json");
+      writeFileSync(contaminatedPath, `${JSON.stringify(contaminatedDoc, null, 2)}\n`, "utf8");
+
+      const cli = spawnSync("node", [CLI_PATH, "--check", "--out", contaminatedPath], {
+        cwd: join(REPO_ROOT, "packages/momo-core"),
+        encoding: "utf8",
+      });
+      expect(cli.status).toBe(1);
+      expect(cli.stderr).toContain("Committed messenger map suspicious pattern scan FAILED:");
+      expect(cli.stderr).toContain(
+        `[absolute_path] entries[0](${COMMITTED_MAP.entries[0].id}).summary: fil… (${fakeFileUri.length}자)`
+      );
+      expect(cli.stderr).toContain(
+        `[absolute_path] entries[1](${COMMITTED_MAP.entries[1].id}).summary: /us… (${fakeAnglePath.length}자)`
+      );
+      expect(cli.stderr).toMatch(
+        new RegExp(`\\[secret_prefix\\] entries\\[2\\]\\(${COMMITTED_MAP.entries[2].id.replaceAll(".", "\\.")}\\)\\.\\(key#\\d+\\): sk-… \\(${fakeKeySecret.length}자\\)`)
+      );
+      expect(cli.stderr).not.toContain(fakeFileUri);
+      expect(cli.stderr).not.toContain("private/photo.png");
+      expect(cli.stderr).not.toContain(fakeAnglePath);
+      expect(cli.stderr).not.toContain("secret-config.toml");
+      expect(cli.stderr).not.toContain(fakeKeySecret);
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

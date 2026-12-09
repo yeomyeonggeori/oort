@@ -28,9 +28,16 @@ import { registerCoreTsHooks } from "./loadCoreTs.mjs";
 registerCoreTsHooks();
 
 const { buildMessengerMap } = await import("../../src/features/messengerMap/builder.ts");
-const { canonicalJsonStringify, compareMessengerMaps, validateMessengerMap } = await import(
-  "../../src/features/messengerMap/verify.ts"
-);
+const {
+  canonicalJsonStringify,
+  compareMessengerMaps,
+  redactMessengerMapDiff,
+  redactPatternHit,
+  redactTextValue,
+  redactValidationIssue,
+  scanForSuspiciousPatterns,
+  validateMessengerMap,
+} = await import("../../src/features/messengerMap/verify.ts");
 
 export const DEFAULT_REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
 
@@ -2226,13 +2233,25 @@ export function generateMessengerMap(options = {}) {
     expectPermissionMatrix: extracted.permissionMatrix !== null,
     allowedRegistryFiles: allowedFiles,
   });
+  const suspiciousPatterns = scanForSuspiciousPatterns(document);
   return {
     document,
     extracted,
     validation,
+    suspiciousPatterns,
     counts: countCheck.counts,
     json: `${JSON.stringify(document, null, 2)}\n`,
   };
 }
 
-export { buildMessengerMap, canonicalJsonStringify, compareMessengerMaps, validateMessengerMap };
+export {
+  buildMessengerMap,
+  canonicalJsonStringify,
+  compareMessengerMaps,
+  redactMessengerMapDiff,
+  redactPatternHit,
+  redactTextValue,
+  redactValidationIssue,
+  scanForSuspiciousPatterns,
+  validateMessengerMap,
+};
