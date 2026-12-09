@@ -39,6 +39,7 @@
 
 import { contrast, fromOklch, luminance, mixOklab, normalizeHex, oklabDistance, parseHex, toOklab, toOklch } from "./color";
 import type { SignalChoice } from "./appearance";
+import { resolveBandProminent } from "./prominent";
 import { blend } from "./scrim";
 import {
   SIGNAL_PRESETS,
@@ -65,7 +66,7 @@ import {
 } from "./themes";
 
 /** 알고리즘이 바뀌면 올린다. 부트 캐시 키에 들어가서 낡은 캐시를 한꺼번에 무효로 한다. */
-export const DERIVE_ENGINE_VERSION = "4";
+export const DERIVE_ENGINE_VERSION = "5";
 
 export class DeriveError extends Error {
   constructor(
@@ -966,7 +967,12 @@ function valuesOf(derived: DerivedMode): Record<string, string> {
   const { tokens } = derived;
   const out: Record<string, string> = {};
   CANVAS_STOPS.forEach((stop, i) => (out[`--${stop}`] = tokens.canvas[i]));
-  if (tokens.band) for (const role of BAND_ROLES) out[`--${role}`] = tokens.band[role];
+  if (tokens.band) {
+    for (const role of BAND_ROLES) out[`--${role}`] = tokens.band[role];
+    const prominent = resolveBandProminent({ band: tokens.band, color: tokens.color });
+    out["--band-prominent"] = prominent.bg;
+    out["--on-band-prominent"] = prominent.fg;
+  }
   for (const role of COLOR_ROLES) out[`--${role}`] = tokens.color[role];
   for (const role of DERIVED_ROLES) out[`--${role}`] = tokens.derived[role];
   out["--glass"] = tokens.glass;

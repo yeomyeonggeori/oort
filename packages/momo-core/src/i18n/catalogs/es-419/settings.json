@@ -140,5 +140,11 @@
   "settings.bubble.rejectUnreachable": "El texto no resulta legible sobre este color ni ajustando el brillo.",
   "settings.bubble.standingRejected": "No se puede usar el color elegido con la configuración actual, así que se muestra el predeterminado. {reason}",
   "settings.bubble.otherStandingRejected": "No se puede usar el color elegido para otras burbujas con la configuración actual, así que se muestra el predeterminado. {reason}",
-  "settings.bubble.swatchLabel": "{group}, {name}"
+  "settings.bubble.swatchLabel": "{group}, {name}",
+  "settings.appearance.prominentActiveLabel": "Destacar elemento seleccionado",
+  "settings.appearance.prominentActiveHint": "Rellena la fila seleccionada de la barra lateral y el riel con un color de alto contraste para que destaque.",
+  "settings.appearance.threadLayoutLabel": "Diseño de hilos",
+  "settings.appearance.threadLayoutHint": "Elige si los hilos y paneles de trabajo se abren junto a la conversación o superpuestos. Lado a lado se superpone automáticamente en ventanas angostas.",
+  "settings.appearance.threadLayoutSplit": "Lado a lado",
+  "settings.appearance.threadLayoutFocus": "Superpuesto"
 }

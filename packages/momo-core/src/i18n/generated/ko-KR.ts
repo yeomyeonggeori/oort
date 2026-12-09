@@ -29470,6 +29470,42 @@ export const catalog: MessageCatalog = {
       "value": "글을 위에, 큰 그림을 아래에 둬요. 제목과 설명은 두 줄까지 보여줘요. 큰 그림이 없는 링크는 작게와 같아요."
     }
   ],
+  "settings.appearance.prominentActiveHint": [
+    {
+      "type": 0,
+      "value": "선택한 사이드바 줄과 레일 항목을 바탕과 대비되는 색으로 채워 보여줘요."
+    }
+  ],
+  "settings.appearance.prominentActiveLabel": [
+    {
+      "type": 0,
+      "value": "선택한 항목 강조"
+    }
+  ],
+  "settings.appearance.threadLayoutFocus": [
+    {
+      "type": 0,
+      "value": "겹쳐서"
+    }
+  ],
+  "settings.appearance.threadLayoutHint": [
+    {
+      "type": 0,
+      "value": "스레드와 작업 판을 대화 옆에 나란히 열지, 대화 위에 겹쳐 열지 골라요. 나란히를 골라도 창이 좁으면 저절로 겹쳐 열려요."
+    }
+  ],
+  "settings.appearance.threadLayoutLabel": [
+    {
+      "type": 0,
+      "value": "스레드 배치"
+    }
+  ],
+  "settings.appearance.threadLayoutSplit": [
+    {
+      "type": 0,
+      "value": "나란히"
+    }
+  ],
   "settings.appearance.wallpaperAnimatedBadgeLabel": [
     {
       "type": 0,

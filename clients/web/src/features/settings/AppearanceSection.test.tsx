@@ -451,7 +451,7 @@ describe("AppearanceSection: S3b 컨트롤 중 아직 열리지 않은 것 (R4)"
     }
     const groups = [...host.querySelectorAll("fieldset")].map((f) => f.getAttribute("data-testid"));
     // 글자 크기·대화 밀도는 AP-2a(#4189)가 소비자(타임라인·미리보기)와 같은 PR에서 열었고, 배경화면(AP-4 #4191)은
-    // 카드 「배경」의 라디오 묶음 하나를 더했다(카드 순서: 색상 → 배경 → 대화 표시).
+    // 카드 「배경」의 라디오 묶음 하나를, 스레드 배치(#6602)는 카드 「대화 표시」 끝의 라디오 묶음 하나를 더했다.
     expect(groups).toEqual([
       "theme-choice",
       "theme-style-group",
@@ -460,9 +460,13 @@ describe("AppearanceSection: S3b 컨트롤 중 아직 열리지 않은 것 (R4)"
       "font-size-choice",
       "density-choice",
       "link-preview-choice",
+      "thread-layout-choice",
     ]);
-    // 유리 배경(AP-3 #4190) · 대화 뒤 배경 · 배경 움직이기(#6628) 스위치가 열렸다(슬라이더는 켜진 동안에만 선다).
-    expect(host.querySelector('[role="switch"]:not([data-testid="glass-background-toggle"], [data-testid="conversation-backdrop-toggle"], [data-testid="wallpaper-motion-toggle"]), input[type="range"], input[type="text"]:not([data-testid^="font-"]), select')).toBeNull();
+    // 유리 배경(AP-3 #4190) · 대화 뒤 배경(AP-4) · 배경 움직이기(#6628) · 선택한 항목 강조(#6602) 스위치가 열렸다(슬라이더는 켜진 동안에만 선다).
+    expect(host.querySelector('[role="switch"]:not([data-testid="glass-background-toggle"], [data-testid="conversation-backdrop-toggle"], [data-testid="wallpaper-motion-toggle"], [data-testid="prominent-active-toggle"]), input[type="range"], input[type="text"]:not([data-testid^="font-"]), select')).toBeNull();
+    const prominent = host.querySelector<HTMLButtonElement>('[data-testid="prominent-active-toggle"]');
+    expect(prominent?.disabled).toBe(false);
+    expect(prominent?.getAttribute("aria-checked")).toBe("false");
     const backdrop = host.querySelector<HTMLButtonElement>('[data-testid="conversation-backdrop-toggle"]');
     expect(backdrop?.disabled).toBe(true);
     expect(backdrop?.getAttribute("aria-checked")).toBe("false");

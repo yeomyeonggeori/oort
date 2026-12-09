@@ -3853,6 +3853,42 @@ export const catalog: MessageCatalog = {
       "value": "Aller à une section d’apparence"
     }
   ],
+  "settings.appearance.prominentActiveHint": [
+    {
+      "type": 0,
+      "value": "Remplit la ligne sélectionnée de la barre latérale et du rail avec une couleur contrastée pour la faire ressortir."
+    }
+  ],
+  "settings.appearance.prominentActiveLabel": [
+    {
+      "type": 0,
+      "value": "Mettre en valeur l’élément sélectionné"
+    }
+  ],
+  "settings.appearance.threadLayoutFocus": [
+    {
+      "type": 0,
+      "value": "Superposé"
+    }
+  ],
+  "settings.appearance.threadLayoutHint": [
+    {
+      "type": 0,
+      "value": "Choisissez si les fils et volets de travail s’ouvrent à côté de la conversation ou par-dessus. Côte à côte se superpose automatiquement dans les fenêtres étroites."
+    }
+  ],
+  "settings.appearance.threadLayoutLabel": [
+    {
+      "type": 0,
+      "value": "Disposition des fils"
+    }
+  ],
+  "settings.appearance.threadLayoutSplit": [
+    {
+      "type": 0,
+      "value": "Côte à côte"
+    }
+  ],
   "settings.appearance.wallpaperAnimatedBadgeLabel": [
     {
       "type": 0,

@@ -3626,6 +3626,42 @@ export const catalog: MessageCatalog = {
       "value": "跳转到外观设置分组"
     }
   ],
+  "settings.appearance.prominentActiveHint": [
+    {
+      "type": 0,
+      "value": "用高对比度颜色填充已选的侧边栏行和导航栏项目，使其更醒目。"
+    }
+  ],
+  "settings.appearance.prominentActiveLabel": [
+    {
+      "type": 0,
+      "value": "突出显示已选项目"
+    }
+  ],
+  "settings.appearance.threadLayoutFocus": [
+    {
+      "type": 0,
+      "value": "覆盖"
+    }
+  ],
+  "settings.appearance.threadLayoutHint": [
+    {
+      "type": 0,
+      "value": "选择话题和工作面板在对话旁并排打开还是覆盖打开。选择并排时，窗口较窄也会自动覆盖打开。"
+    }
+  ],
+  "settings.appearance.threadLayoutLabel": [
+    {
+      "type": 0,
+      "value": "话题布局"
+    }
+  ],
+  "settings.appearance.threadLayoutSplit": [
+    {
+      "type": 0,
+      "value": "并排"
+    }
+  ],
   "settings.appearance.wallpaperAnimatedBadgeLabel": [
     {
       "type": 0,

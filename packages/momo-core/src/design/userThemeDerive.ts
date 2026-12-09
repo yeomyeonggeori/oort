@@ -32,6 +32,7 @@ import { seedMode, type ThemeSeed } from "./themeSeed";
 import { splitThemeRef } from "./themeResolve";
 import { MODES, NON_TEXT_MIN_CONTRAST, THEMES, isThemeId, type Mode, type ThemeModeTokens } from "./themes";
 import { contrast } from "./color";
+import { BAND_PROMINENT_VARS, resolveBandProminent } from "./prominent";
 import { blend } from "./scrim";
 import type { ModeOverrides, UserTheme, UserThemeBase, UserThemeRole } from "./userTheme";
 
@@ -239,11 +240,18 @@ export interface UserThemeVars {
   readonly bands: Readonly<Partial<Record<Mode, Readonly<Record<"band" | "on-band" | "on-band-muted", string>>>>>;
 }
 
-const BAND_VARS = ["--band", "--on-band", "--on-band-muted"] as const;
+const BAND_VARS = ["--band", "--on-band", "--on-band-muted", ...BAND_PROMINENT_VARS] as const;
 
 function bandVarsOf(tokens: ThemeModeTokens): Record<string, string> | null {
   if (!tokens.band) return null;
-  return { "--band": tokens.band.band, "--on-band": tokens.band["on-band"], "--on-band-muted": tokens.band["on-band-muted"] };
+  const prominent = resolveBandProminent({ band: tokens.band, color: tokens.color });
+  return {
+    "--band": tokens.band.band,
+    "--on-band": tokens.band["on-band"],
+    "--on-band-muted": tokens.band["on-band-muted"],
+    "--band-prominent": prominent.bg,
+    "--on-band-prominent": prominent.fg,
+  };
 }
 
 function withoutBand(derived: DerivedMode): DerivedMode {
@@ -293,10 +301,17 @@ export function firstPartyBand(tokens: ThemeModeTokens, mode: Mode, band: string
   if (!derivedOnSeed) return { ok: false, reason: "unreachable" };
   if (!signalHoldsOnBand(tokens.color.signal, derivedOnSeed)) return { ok: false, reason: "band" };
   if (!statusDotHoldsOnBand(tokens.color.ok, derivedOnSeed)) return { ok: false, reason: "unreachable" };
+  const prominent = resolveBandProminent({ band: derivedOnSeed, color: tokens.color });
   return {
     ok: true,
     band: derivedOnSeed.band,
-    vars: { "--band": derivedOnSeed.band, "--on-band": derivedOnSeed["on-band"], "--on-band-muted": derivedOnSeed["on-band-muted"] },
+    vars: {
+      "--band": derivedOnSeed.band,
+      "--on-band": derivedOnSeed["on-band"],
+      "--on-band-muted": derivedOnSeed["on-band-muted"],
+      "--band-prominent": prominent.bg,
+      "--on-band-prominent": prominent.fg,
+    },
   };
 }
 

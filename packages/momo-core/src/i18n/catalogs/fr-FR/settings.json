@@ -140,5 +140,11 @@
   "settings.bubble.rejectUnreachable": "Le texte reste illisible sur cette couleur même en ajustant la luminosité.",
   "settings.bubble.standingRejected": "La couleur choisie ne peut pas être utilisée avec les réglages actuels ; la couleur par défaut est affichée. {reason}",
   "settings.bubble.otherStandingRejected": "La couleur choisie pour les autres bulles ne peut pas être utilisée avec les réglages actuels ; la couleur par défaut est affichée. {reason}",
-  "settings.bubble.swatchLabel": "{group}, {name}"
+  "settings.bubble.swatchLabel": "{group}, {name}",
+  "settings.appearance.prominentActiveLabel": "Mettre en valeur l’élément sélectionné",
+  "settings.appearance.prominentActiveHint": "Remplit la ligne sélectionnée de la barre latérale et du rail avec une couleur contrastée pour la faire ressortir.",
+  "settings.appearance.threadLayoutLabel": "Disposition des fils",
+  "settings.appearance.threadLayoutHint": "Choisissez si les fils et volets de travail s’ouvrent à côté de la conversation ou par-dessus. Côte à côte se superpose automatiquement dans les fenêtres étroites.",
+  "settings.appearance.threadLayoutSplit": "Côte à côte",
+  "settings.appearance.threadLayoutFocus": "Superposé"
 }
