@@ -236,13 +236,19 @@ async fn load_target(
     workspace_id: Uuid,
     member_id: Uuid,
 ) -> Result<Result<MembershipTarget, MembershipLifecycleError>, DbError> {
+    // Lock `wm` `FOR UPDATE` (removal deletes it), but keep `m` at `FOR NO KEY UPDATE`:
+    // lifecycle writes only touch non-key `member` columns (`status`, `updated_at`), so
+    // concurrent mutations/reads stay serialized while child-table FK `FOR KEY SHARE`
+    // (`message.author_member_id -> member(id)`) is not blocked when the same transaction
+    // posts a no-admin channel notice (`channel_seq`).
     let row = sqlx::query(
         "SELECT wm.id, wm.role::text, m.kind::text, m.status::text, h.email, m.handle \
            FROM workspace_membership wm \
            JOIN member m ON m.workspace_id = wm.workspace_id AND m.id = wm.member_id \
            LEFT JOIN human h ON h.workspace_id = m.workspace_id AND h.member_id = m.id \
           WHERE wm.workspace_id = $1 AND wm.member_id = $2 \
-          FOR UPDATE OF wm, m",
+          FOR UPDATE OF wm \
+          FOR NO KEY UPDATE OF m",
     )
     .bind(workspace_id)
     .bind(member_id)
@@ -696,6 +702,10 @@ pub async fn leave_channel_in_tx(
     // (`L0: lock_membership_mutation` -> `L1: membership` -> `L2: member`, #6564).
     lock_membership_mutation(conn, workspace_id).await?;
 
+    // Keep `c` at `FOR NO KEY UPDATE`: auto-archive only updates non-key columns
+    // (`archived_at`, `updated_at`), so concurrent channel sends taking `channel_seq` then
+    // `message.channel_id` FK `FOR KEY SHARE` are not blocked when this tx posts a no-admin
+    // notice (`momo-messaging/src/dm.rs` `rename_group_dm_in_tx` precedent).
     let row = sqlx::query(
         "SELECT ms.id, c.kind::text \
            FROM membership ms \
@@ -707,7 +717,8 @@ pub async fn leave_channel_in_tx(
             AND ms.member_id = $3 \
             AND ms.left_at IS NULL \
             AND c.archived_at IS NULL \
-          FOR UPDATE OF ms, c",
+          FOR UPDATE OF ms \
+          FOR NO KEY UPDATE OF c",
     )
     .bind(workspace_id)
     .bind(channel_id)

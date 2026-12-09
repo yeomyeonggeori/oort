@@ -23,6 +23,7 @@
 //! | `fallback_notice_savepoint_propagates_lock_timeout_and_skips_missing_seq` | #6564 #3 | `post_no_admin_channel_notice_guarded_in_tx`에서 `retryable_lock_sqlstate` 전파 분기를 뺌 |
 //! | `submit_work_item_question_relocks_when_assignee_changes_concurrently` | #6564 #4 | `submit_work_item_question_in_tx`의 SAVEPOINT 재잠금 루프를 빼고 미잠금 조회로 되돌림 |
 //! | `system_author_is_excluded_from_admin_agent_usage_and_workspace_roster` | #6564 #5 | `usage.rs`/`load_agent_read_facts_in_tx`의 `JOIN agent` 또는 `list_workspace_roster`의 `JOIN workspace_membership`을 뺌 |
+//! | `sole_manager_channel_leave_and_concurrent_send_never_deadlock` | #6564 H1 | `leave_channel_in_tx`의 `FOR NO KEY UPDATE OF c`를 `FOR UPDATE OF ms, c`로 되돌리거나 `load_target`의 `FOR NO KEY UPDATE OF m`을 `FOR UPDATE OF wm, m`으로 되돌림 (`message` FK `FOR KEY SHARE`와 `channel_seq`가 순환 교착 `40P01`) |
 //!
 //! `#[ignore]` — 격리 PostgreSQL (`DATABASE_URL`)에 신규 `work_item_handoff` migration과
 //! `bootstrap_roles.sql`을 적용한 뒤 실행한다:
@@ -4062,4 +4063,362 @@ async fn system_author_is_excluded_from_admin_agent_usage_and_workspace_roster()
             "roster{query} agentCount must count only real agents (not the system author)"
         );
     }
+}
+
+/// Poll `pg_stat_activity` + `pg_blocking_pids` (no fixed sleep) until at least one backend
+/// (recursively blocked behind `holder_pid`) is parked waiting on a lock, or until `task` ends
+/// early / the 10 s deadline elapses. Follows the #6585 lock-waiter observation precedent.
+async fn wait_for_blocked_queries<T>(
+    su: &PgPool,
+    holder_pid: i32,
+    task: &tokio::task::JoinHandle<T>,
+) -> (Vec<String>, bool) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        if task.is_finished() {
+            return (Vec::new(), true);
+        }
+        let queries: Vec<String> = sqlx::query_scalar(
+            "WITH RECURSIVE blocked(pid, query) AS ( \
+               SELECT a.pid, COALESCE(a.query, '') \
+                 FROM pg_stat_activity a \
+                WHERE a.datname = current_database() \
+                  AND a.wait_event_type = 'Lock' \
+                  AND a.pid <> $1 \
+                  AND $1 = ANY(pg_blocking_pids(a.pid)) \
+               UNION \
+               SELECT a.pid, COALESCE(a.query, '') \
+                 FROM pg_stat_activity a \
+                 JOIN blocked b ON b.pid = ANY(pg_blocking_pids(a.pid)) \
+                WHERE a.datname = current_database() \
+                  AND a.wait_event_type = 'Lock' \
+                  AND a.pid <> $1 \
+             ) \
+             SELECT query FROM blocked",
+        )
+        .bind(holder_pid)
+        .fetch_all(su)
+        .await
+        .expect("read pg_stat_activity lock waiters");
+        if !queries.is_empty() {
+            return (queries, false);
+        }
+        if std::time::Instant::now() >= deadline {
+            return (queries, false);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
+/// #6564 H1 regression: a channel send holding `channel_seq` (before `INSERT INTO message`) must
+/// never deadlock with a sole manager's channel leave (Part 1) or workspace role demotion (Part 2)
+/// that posts the no-admin fallback notice in the same transaction.
+///
+/// Why reverting the lock fix turns this test RED:
+/// - Part 1 (`leave_channel_in_tx`): reverting `FOR UPDATE OF ms FOR NO KEY UPDATE OF c` back to
+///   `FOR UPDATE OF ms, c` makes the leave tx hold `channel FOR UPDATE` while waiting on
+///   `channel_seq` (held by the send tx). When the send tx resumes `INSERT INTO message`, the FK
+///   check (`message.channel_id -> channel(id)`) requests `channel FOR KEY SHARE`, which conflicts
+///   with `FOR UPDATE` and forms a 2-tx cycle. Postgres aborts one side with `40P01`
+///   (`deadlock_detected`): either the send tx fails with `40P01` or the leave HTTP route returns
+///   `409` with 0 fallback notices.
+/// - Part 2 (`load_target` / `active_workspace_role_for_update`): reverting `FOR NO KEY UPDATE OF m`
+///   back to `FOR UPDATE OF wm, m` forms the same `40P01` cycle on `member(id)` via the
+///   `message.author_member_id -> member(id)` FK `FOR KEY SHARE` check when the demoted manager
+///   sends a message into the same home channel concurrently.
+#[tokio::test]
+#[ignore = "requires isolated Postgres with migrations + bootstrap_roles.sql"]
+async fn sole_manager_channel_leave_and_concurrent_send_never_deadlock() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app_pool = momo_app_pool().await;
+    let base = spawn_server(app_pool.clone(), true).await;
+    let http = reqwest::Client::new();
+
+    let ws = seed_workspace(&su, "leave-send-overlap").await;
+    let expected_system_author = handoff_system_author_member_id(ws);
+
+    // --- Part 1: sole channel manager leaves while another member sends in the same channel ---
+    let mgr = seed_human(&su, ws, "member", "Sole Leave Mgr").await;
+    let assignee = seed_human(&su, ws, "member", "Departing Assignee").await;
+    let sender = seed_human(&su, ws, "member", "Concurrent Sender").await;
+    let ch = seed_channel(&su, ws, "private", "leave-send-room", mgr.id).await;
+    join_with_role(&su, ws, ch, mgr.id, "admin").await;
+    join_with_role(&su, ws, ch, assignee.id, "member").await;
+    join_with_role(&su, ws, ch, sender.id, "member").await;
+
+    let mgr_jwt = login(&http, &base, ws, &mgr).await;
+    let assignee_jwt = login(&http, &base, ws, &assignee).await;
+    let (item_id, _) = create_item(&http, &base, ws, &assignee_jwt, ch, "Overlap Item 1").await;
+
+    // Assignee leaves workspace -> pending handoff notifies `mgr` (0 fallback notices yet).
+    let (st, _) = call(
+        &http,
+        Method::DELETE,
+        &format!("{base}/v1/workspaces/{ws}/members/me"),
+        &assignee_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    // Transaction A (send): acquire `channel_seq FOR NO KEY UPDATE` (same lock mode as
+    // `UPDATE channel_seq` in `send_message_in_tx`) and pause before `INSERT INTO message`.
+    let (seq_ready_tx, seq_ready_rx) = tokio::sync::oneshot::channel::<i32>();
+    let (proceed_tx, proceed_rx) = tokio::sync::oneshot::channel::<()>();
+    let send_pool = app_pool.clone();
+    let sender_id = sender.id;
+    let send_task = tokio::spawn(async move {
+        with_tenant_tx(&send_pool, ws, move |conn| {
+            Box::pin(async move {
+                let backend_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+                    .fetch_one(&mut *conn)
+                    .await?;
+                let locked_ch: Uuid = sqlx::query_scalar(
+                    "SELECT channel_id FROM channel_seq \
+                      WHERE workspace_id = $1 AND channel_id = $2 \
+                      FOR NO KEY UPDATE",
+                )
+                .bind(ws)
+                .bind(ch)
+                .fetch_one(&mut *conn)
+                .await?;
+                assert_eq!(locked_ch, ch);
+                let _ = seq_ready_tx.send(backend_pid);
+                let _ = proceed_rx.await;
+                let sent = momo_messaging::send_message_in_tx(
+                    conn,
+                    ws,
+                    momo_messaging::NewMessage::text(ch, sender_id, "normal channel message"),
+                )
+                .await?;
+                Ok((sent.message.id, sent.message.seq))
+            })
+        })
+        .await
+    });
+
+    let send_pid = tokio::time::timeout(std::time::Duration::from_secs(10), seq_ready_rx)
+        .await
+        .expect("send tx acquired channel_seq in time")
+        .expect("send tx reported backend pid");
+
+    // Request B (HTTP channel leave): locks `ms` + `channel FOR NO KEY UPDATE`, marks left, and
+    // blocks on `channel_seq` inside `ensure_no_admin_notices_after_manager_loss_in_tx`.
+    let leave_http = http.clone();
+    let leave_url = format!("{base}/v1/workspaces/{ws}/channels/{ch}/members/me");
+    let leave_jwt = mgr_jwt.clone();
+    let leave_task = tokio::spawn(async move {
+        call(&leave_http, Method::DELETE, &leave_url, &leave_jwt, None).await
+    });
+
+    // Observe the leave backend genuinely parked behind `send_pid` in `pg_stat_activity`.
+    let (waiter_queries, finished_early) =
+        wait_for_blocked_queries(&su, send_pid, &leave_task).await;
+
+    // Always resume Transaction A before asserting so a failing test never leaks an open lock.
+    let _ = proceed_tx.send(());
+
+    let (send_res, (leave_status, leave_body)) =
+        tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            let s = send_task.await.expect("join send task");
+            let l = leave_task.await.expect("join leave task");
+            (s, l)
+        })
+        .await
+        .expect("channel leave + concurrent send must both finish without deadlock or timeout");
+
+    assert!(
+        !finished_early,
+        "channel leave finished before send released channel_seq (did not overlap on notice send): status={leave_status}, body={leave_body}"
+    );
+    assert!(
+        !waiter_queries.is_empty() && waiter_queries.iter().any(|q| q.contains("channel_seq")),
+        "expected channel leave to be observed waiting on channel_seq behind send_pid={send_pid}, saw {waiter_queries:?}"
+    );
+    let (sent_msg_id, sent_seq) =
+        send_res.expect("normal channel send must succeed without 40P01 deadlock");
+    assert_eq!(
+        leave_status,
+        StatusCode::OK,
+        "sole manager channel leave must succeed without 409/500 deadlock: {leave_body}"
+    );
+    assert_eq!(leave_body["archived"], json!(false));
+
+    let notices: Vec<(Uuid, i64, Uuid, String)> = sqlx::query_as(
+        "SELECT id, seq, author_member_id, COALESCE(body, '') \
+           FROM message \
+          WHERE workspace_id = $1 AND channel_id = $2 AND type = 'system' \
+            AND props->>'kind' = $3",
+    )
+    .bind(ws)
+    .bind(ch)
+    .bind(HANDOFF_NOTICE_PROPS_KIND)
+    .fetch_all(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        notices.len(),
+        1,
+        "expected exactly 1 no-admin fallback notice after concurrent channel leave"
+    );
+    assert_eq!(notices[0].2, expected_system_author);
+    assert_eq!(notices[0].3, HANDOFF_NO_ADMIN_CHANNEL_NOTICE);
+    assert_eq!(
+        notices[0].1,
+        sent_seq + 1,
+        "fallback notice seq must immediately follow the committed normal message"
+    );
+
+    let sent_exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM message WHERE workspace_id = $1 AND id = $2)",
+    )
+    .bind(ws)
+    .bind(sent_msg_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert!(
+        sent_exists,
+        "concurrently sent user message must be persisted"
+    );
+
+    let fb_msg_id: Option<Uuid> = sqlx::query_scalar(
+        "SELECT fallback_message_id FROM work_item_handoff \
+          WHERE workspace_id = $1 AND work_item_id = $2 AND status = 'pending'",
+    )
+    .bind(ws)
+    .bind(item_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(fb_msg_id, Some(notices[0].0));
+
+    // --- Part 2: workspace role demotion while the demoted manager sends in the home channel ---
+    let ws_owner = seed_human(&su, ws, "owner", "Outside Owner").await;
+    let ws_mgr = seed_human(&su, ws, "admin", "Demoted Mgr").await;
+    let assignee2 = seed_human(&su, ws, "member", "Departing Assignee 2").await;
+    let plain2 = seed_human(&su, ws, "member", "Plain Member 2").await;
+    let ch2 = seed_channel(&su, ws, "private", "demote-send-room", ws_mgr.id).await;
+    join_with_role(&su, ws, ch2, ws_mgr.id, "member").await;
+    join_with_role(&su, ws, ch2, assignee2.id, "member").await;
+    join_with_role(&su, ws, ch2, plain2.id, "member").await;
+
+    let owner_jwt = login(&http, &base, ws, &ws_owner).await;
+    let assignee2_jwt = login(&http, &base, ws, &assignee2).await;
+    create_item(&http, &base, ws, &assignee2_jwt, ch2, "Overlap Item 2").await;
+
+    let (st, _) = call(
+        &http,
+        Method::DELETE,
+        &format!("{base}/v1/workspaces/{ws}/members/me"),
+        &assignee2_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (seq2_ready_tx, seq2_ready_rx) = tokio::sync::oneshot::channel::<i32>();
+    let (proceed2_tx, proceed2_rx) = tokio::sync::oneshot::channel::<()>();
+    let send2_pool = app_pool.clone();
+    let demoted_mgr_id = ws_mgr.id;
+    let send2_task = tokio::spawn(async move {
+        with_tenant_tx(&send2_pool, ws, move |conn| {
+            Box::pin(async move {
+                let backend_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+                    .fetch_one(&mut *conn)
+                    .await?;
+                let locked_ch: Uuid = sqlx::query_scalar(
+                    "SELECT channel_id FROM channel_seq \
+                      WHERE workspace_id = $1 AND channel_id = $2 \
+                      FOR NO KEY UPDATE",
+                )
+                .bind(ws)
+                .bind(ch2)
+                .fetch_one(&mut *conn)
+                .await?;
+                assert_eq!(locked_ch, ch2);
+                let _ = seq2_ready_tx.send(backend_pid);
+                let _ = proceed2_rx.await;
+                let sent = momo_messaging::send_message_in_tx(
+                    conn,
+                    ws,
+                    momo_messaging::NewMessage::text(
+                        ch2,
+                        demoted_mgr_id,
+                        "message from manager being demoted",
+                    ),
+                )
+                .await?;
+                Ok((sent.message.id, sent.message.seq))
+            })
+        })
+        .await
+    });
+
+    let send2_pid = tokio::time::timeout(std::time::Duration::from_secs(10), seq2_ready_rx)
+        .await
+        .expect("send2 tx acquired channel_seq in time")
+        .expect("send2 tx reported backend pid");
+
+    let demote_http = http.clone();
+    let demote_url = format!("{base}/v1/workspaces/{ws}/members/{}/role", ws_mgr.id);
+    let demote_jwt = owner_jwt.clone();
+    let demote_task = tokio::spawn(async move {
+        call(
+            &demote_http,
+            Method::PATCH,
+            &demote_url,
+            &demote_jwt,
+            Some(&json!({ "role": "member" })),
+        )
+        .await
+    });
+
+    let (waiter2_queries, finished2_early) =
+        wait_for_blocked_queries(&su, send2_pid, &demote_task).await;
+
+    let _ = proceed2_tx.send(());
+
+    let (send2_res, (demote_status, demote_body)) =
+        tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            let s = send2_task.await.expect("join send2 task");
+            let d = demote_task.await.expect("join demote task");
+            (s, d)
+        })
+        .await
+        .expect("workspace role demotion + concurrent manager send must finish without deadlock");
+
+    assert!(
+        !finished2_early,
+        "workspace role demotion finished before send2 released channel_seq: status={demote_status}, body={demote_body}"
+    );
+    assert!(
+        !waiter2_queries.is_empty() && waiter2_queries.iter().any(|q| q.contains("channel_seq")),
+        "expected workspace demotion to wait on channel_seq behind send2_pid={send2_pid}, saw {waiter2_queries:?}"
+    );
+    let (_, sent2_seq) =
+        send2_res.expect("demoted manager's concurrent send must succeed without 40P01 deadlock");
+    assert_eq!(
+        demote_status,
+        StatusCode::OK,
+        "workspace role demotion must succeed without 409/500 deadlock: {demote_body}"
+    );
+
+    let notices2: Vec<(Uuid, i64, Uuid)> = sqlx::query_as(
+        "SELECT id, seq, author_member_id \
+           FROM message \
+          WHERE workspace_id = $1 AND channel_id = $2 AND type = 'system' \
+            AND props->>'kind' = $3",
+    )
+    .bind(ws)
+    .bind(ch2)
+    .bind(HANDOFF_NOTICE_PROPS_KIND)
+    .fetch_all(&su)
+    .await
+    .unwrap();
+    assert_eq!(notices2.len(), 1);
+    assert_eq!(notices2[0].1, sent2_seq + 1);
+    assert_eq!(notices2[0].2, expected_system_author);
 }

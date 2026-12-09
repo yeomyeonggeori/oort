@@ -506,8 +506,10 @@ pub async fn record_departure_handoffs_in_tx(
 
     // Global lock ordering (#6564 Acceptance #2):
     //   L0: lock_membership_mutation(ws)
-    //   L1: membership (ORDER BY ms.id ASC FOR SHARE)
-    //   L2: member (ORDER BY m.id ASC FOR SHARE OF m)
+    //   L1: membership (ORDER BY ms.id ASC FOR SHARE; channel leave takes `channel FOR NO KEY UPDATE`
+    //       so concurrent sends' `message.channel_id` FK `FOR KEY SHARE` never blocks)
+    //   L2: member (ORDER BY m.id ASC FOR SHARE OF m; lifecycle locks take `member FOR NO KEY UPDATE`
+    //       so concurrent sends' `message.author_member_id` FK `FOR KEY SHARE` never blocks)
     //   L3: work_item (ORDER BY w.id ASC FOR UPDATE)
     //   L4: work_item_handoff (FOR UPDATE)
     //   L5: work_item_held_question (FOR UPDATE)
