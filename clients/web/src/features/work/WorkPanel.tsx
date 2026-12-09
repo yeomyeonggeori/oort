@@ -409,7 +409,7 @@ function MySessionRow({
           {hostName}
         </span>
         <span className="shrink-0">·</span>
-        {/* 같은 카드의 배지와 같은 말(owner 2026-11-09 「연결 안 됨」, #5593 수리 3회차 M2): 폰 정보 칸·목록 맥 줄과 한 정의다. */}
+        {/* 같은 카드의 배지와 같은 말(「연결 안 됨」, #5593 수리 3회차 M2): 폰 정보 칸·목록 맥 줄과 한 정의다. */}
         <span className="shrink-0" data-testid="my-work-session-host-state">
           {hostOnline === true
             ? MAC_HOST_ON_LABEL

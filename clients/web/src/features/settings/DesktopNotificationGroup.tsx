@@ -105,7 +105,7 @@ export const DESKTOP_NOTIFICATION_KIND_ROWS: ReadonlyArray<DesktopNotificationKi
   { id: "pane-waiting", name: "응답 필요 (이 기기 세션)", description: "로컬 칸이 입력을 기다려요.", dock: "counted", phone: "desktop-only" },
   { id: "mention", name: "멘션", description: "나를 멘션한 메시지예요.", dock: "counted", phone: "phone" },
   // 따라가는 스레드의 새 답글(#4890). 폰 푸시는 서버가 이미 보내지만 폰에서 끄는 스위치는 서버 저장소(알림 설정 v2, #4494)가
-  // 생겨야 해서 이 칸은 「곧 열려요」다. 독 배지·메뉴 막대 표시는 센다(#5660, owner 11-11 「켜줘」: 서버 #5667의 읽음 투영 값).
+  // 생겨야 해서 이 칸은 「곧 열려요」다. 독 배지·메뉴 막대 표시는 센다(#5660 — 서버 #5667의 읽음 투영 값).
   {
     id: "thread-reply",
     copyKeys: {

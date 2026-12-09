@@ -49,7 +49,7 @@ import {createDockFollow, DockFollowContext, type DockFollow} from './dockFollow
 // the input and the keys; with the keyboard down, that inset is what keeps the
 // send button out of the system's gesture area.
 //
-// ## The pane SLIDES, it does not shrink (owner, 두 번째 보고: "1 여전히 느려")
+// ## The pane SLIDES, it does not shrink (eliminating JS-thread lift lag)
 //
 // The inset used to be an animated `paddingBottom`, and padding is a layout
 // prop: not native-driver eligible, so every frame of the keyboard travelled
@@ -109,8 +109,8 @@ import {createDockFollow, DockFollowContext, type DockFollow} from './dockFollow
 // and the home-indicator inset that exists only while the keyboard is down).
 //
 // The gap ABOVE the pill — last row ↔ pill — is a different number with a
-// different owner, and it was misdiagnosed once: owner (2026-10-23) found it
-// "조금 과한" and the issue suspected the safe-area inset (34) left under the list
+// different layout responsibility, and it was misdiagnosed once: when the gap
+// looked overly wide (#4264), the issue suspected the safe-area inset (34) left under the list
 // while typing. It is not. While the keyboard is up this pane pays only
 // `insets.bottom - bottomInset` (= `KEYBOARD_GAP`) and the list ends exactly on the
 // dock's top edge (`__tests__/conversationGap.test.tsx` reads both from the real
@@ -129,8 +129,8 @@ import {createDockFollow, DockFollowContext, type DockFollow} from './dockFollow
 /**
  * 올라온 키보드와 알약 컴포저 바닥 사이의 틈. 스케일의 가장 작은 칸(`space.xs`, 4)이다.
  *
- * 옛 값 `space.sm`(8)은 iOS 26 의 유리 키보드에서 과했다(owner 3047 실기기 #4016: "채팅이랑 키보드
- * 사이에 간격이 조금 과한 것 같아"). 키보드 틀 위쪽에 이미 둥근 모서리와 글쇠 위 여백이 있어서 눈에는
+ * 옛 값 `space.sm`(8)은 iOS 26 의 유리 키보드 위에서 간격이 과도하게 넓어 보였다(#4016).
+ * 키보드 틀 위쪽에 이미 둥근 모서리와 글쇠 위 여백이 있어서 눈에는
  * 8 이 아니라 그 곱절로 읽혔다. 중복으로 더해지던 safe-area 는 아니다: 올라온 동안 `insets.bottom` 은
  * 이 틈만큼만 남고 나머지는 네이티브 리프트가 뺀다(`bottomInset`). 틈의 값이 곧 간격이다.
  */

@@ -340,7 +340,7 @@ function ThreadPanelFrame({
   replyIds.current = new Set(allReplies.map((message) => message.id.toLowerCase()));
   const replies = presentableRows(allReplies);
   // 생각 줄(#4761)의 24px 자리는 **이 스레드에 run이 하나라도 있을 때만** 선다. run이 없는 평범한 스레드에서도 자리가 늘
-  // 서면 내 루트 아래에 빈 줄이 생긴다(#4878, owner 10-31 「루트 아래 빈 공간이 크다」). 요청 스레드·에이전트가 답한
+  // 서면 내 루트 아래에 불필요한 빈 공간이 생긴다(#4878). 요청 스레드·에이전트가 답한
   // 스레드는 run이 있으므로 예전과 같다. 스레드에서 처음 에이전트를 부르는 답글은 run이 생기는 순간 줄이 서고 그때
   // 자리가 한 번 생긴다(예약은 두 번째 요청부터).
   const threadHasRuns = [root, ...replies].some((message) => (runStatusFor(message)?.length ?? 0) > 0);
@@ -479,9 +479,8 @@ function ThreadPanelFrame({
         <ThreadSurfaceRoot.Provider value={root.id}>
         {/* 루트에 「답글 N개」를 적지 않는다 (goal RN-U2).
 
-            owner(iOS 실기기): "답글에서 개수 업데이트는 굳이 왜 해? 목록에 나오면
-            몇 개의 reply가 있는지는 자연스러운데, 답글에서 '답글 1개' 이런 식으로
-            보이는 건 자연스럽지 않은 거 같아."
+            답글 개수는 채널 본류 목록에서 요약으로 보여 줄 때 자연스럽고, 이미 스레드
+            안으로 들어온 화면의 루트 아래에 다시 개수를 반복해 띄울 필요가 없다.
 
             같은 제품 판단이므로 웹도 같이 고친다. 롤업은 **채널 목록에서 "여기
             스레드가 있다"를 알리는 장치**이고, 이미 그 스레드를 열어 둔 사람에게는

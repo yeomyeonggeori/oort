@@ -607,7 +607,7 @@ async fn ring_rows_3743(pool: &PgPool, fixture: &Fixture) -> i64 {
     .expect("ring rows")
 }
 
-/// RED PROOF (ADR-0200 D4, S4; 성재 결재 「소유자·admin, 60초, 시간당 5회」). A manual ring
+/// RED PROOF (ADR-0200 D4, S4 — 소유자·관리자 허용, 60초 쿨다운, 시간당 5회 상한). A manual ring
 /// is a REQUEST: 202, the existing doorbell row re-armed (pending_trailing, window
 /// cleared), one ledger row and one audit row, nothing sent from the route. It is
 /// bounded per connection (one per 60 s, five per hour → 429 + Retry-After), closed to
