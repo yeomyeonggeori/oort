@@ -407,6 +407,32 @@ describe("every slot keeps the ledger's rules, not only slot 1", () => {
     expect(sent.map((request) => new URL(request.url).pathname)).not.toContain("/v1/auth/logout");
   });
 
+  it("signing in again to a reauth slot still works when all nine slots are occupied", async () => {
+    localStorage.setItem(LEGACY_SESSION_KEY, record("rt-1"));
+    const rows = Array.from({ length: 9 }, (_, i) => ({
+      slot: i + 1,
+      generation: `g${i + 1}`,
+      origin: SERVER,
+      base: SERVER,
+      workspaceId: `00000000-0000-7000-8000-0000000000a${i + 1}`,
+      memberId: `m-${i + 1}`,
+      addedAtMs: i + 1,
+      state: i + 1 === 2 ? "reauth" : "ok",
+    }));
+    localStorage.setItem(LEDGER_KEY, JSON.stringify({ version: 1, rows, lastSlot: 1 }));
+    const { session } = await boot();
+    loginAnswer = {
+      status: 200,
+      body: { accessToken: "at-2b", refreshToken: "rt-2b", realtimeWebSocketUrl: "wss://oort.example.com/ws", member: memberOf("m-2", WS2) },
+    };
+    await expect(session.addAccount({ email: "dohyeon@example.com", password: "pw", workspace: WS2 })).resolves.toEqual({
+      kind: "existing",
+      slot: 2,
+    });
+    expect(session.getCurrentSlot()).toBe(2);
+    expect(ledgerRows().find((row) => row.slot === 2)?.state).toBe("ok");
+  });
+
   it("two accounts added at once take two slots, never the same one", async () => {
     localStorage.setItem(LEGACY_SESSION_KEY, record("rt-1"));
     const { session } = await boot();

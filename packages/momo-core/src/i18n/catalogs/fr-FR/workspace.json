@@ -1,1 +1,15 @@
-{}
+{
+  "workspace.rail.reauthLabel": "{name}, reconnexion requise",
+  "workspace.rail.switchingLabel": "{name}, changement en cours",
+  "workspace.switch.loading": "Changement d'espace de travail",
+  "workspace.switch.loadingNamed": "Passage à {name}",
+  "workspace.switch.slow": "Le changement prend plus de temps que d'habitude. Vérifiez votre connexion ou revenez à l'espace de travail précédent.",
+  "workspace.switch.returnPrevious": "Revenir à l'espace précédent",
+  "workspace.switch.failedUnreachable": "Impossible de joindre {name}, retour à l'espace de travail précédent. Vérifiez votre connexion et réessayez.",
+  "workspace.switch.failedReauth": "{name} nécessite une nouvelle connexion. Retour à l'espace de travail précédent.",
+  "workspace.switch.retry": "Réessayer",
+  "workspace.switch.reauthAction": "Se reconnecter",
+  "workspace.switch.reauthReplaceBlocked": "Un autre compte est déjà connecté à cet espace de travail. Connectez-vous avec le compte d'origine.",
+  "workspace.switch.reauthSlotsFull": "Cet appareil peut enregistrer jusqu'à 9 espaces de travail connectés.",
+  "workspace.switch.dismiss": "Fermer"
+}

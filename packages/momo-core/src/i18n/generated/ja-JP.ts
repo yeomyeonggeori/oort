@@ -5151,5 +5151,103 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": "新しいメッセージ"
     }
+  ],
+  "workspace.rail.reauthLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、再ログインが必要"
+    }
+  ],
+  "workspace.rail.switchingLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、切り替え中"
+    }
+  ],
+  "workspace.switch.dismiss": [
+    {
+      "type": 0,
+      "value": "閉じる"
+    }
+  ],
+  "workspace.switch.failedReauth": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "は再ログインが必要なため、前のワークスペースに戻りました。"
+    }
+  ],
+  "workspace.switch.failedUnreachable": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "に接続できなかったため、前のワークスペースに戻りました。接続を確認してもう一度お試しください。"
+    }
+  ],
+  "workspace.switch.loading": [
+    {
+      "type": 0,
+      "value": "ワークスペースを切り替えています"
+    }
+  ],
+  "workspace.switch.loadingNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "に切り替え中"
+    }
+  ],
+  "workspace.switch.reauthAction": [
+    {
+      "type": 0,
+      "value": "再ログイン"
+    }
+  ],
+  "workspace.switch.reauthReplaceBlocked": [
+    {
+      "type": 0,
+      "value": "このワークスペースには別のアカウントでログインしています。元のアカウントで再ログインしてください。"
+    }
+  ],
+  "workspace.switch.reauthSlotsFull": [
+    {
+      "type": 0,
+      "value": "この端末では最大9つのワークスペースまでログインできます。"
+    }
+  ],
+  "workspace.switch.retry": [
+    {
+      "type": 0,
+      "value": "もう一度試す"
+    }
+  ],
+  "workspace.switch.returnPrevious": [
+    {
+      "type": 0,
+      "value": "前のワークスペースに戻る"
+    }
+  ],
+  "workspace.switch.slow": [
+    {
+      "type": 0,
+      "value": "切り替えに通常より時間がかかっています。接続を確認するか、前のワークスペースに戻れます。"
+    }
   ]
 };
