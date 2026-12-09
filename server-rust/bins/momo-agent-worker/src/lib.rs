@@ -363,23 +363,70 @@ fn redact_url_userinfo(text: &str) -> String {
     out
 }
 
+/// Short-TTL poll interval before checking `provider_link.updated_at` again.
+const PROVIDER_LINK_CACHE_TTL: Duration = Duration::from_millis(2_000);
+
+/// Maximum lifetime of a cached open/closed `provider_link` decision before the
+/// worker must re-read and re-evaluate (decrypt / check) the stored row even
+/// when `updated_at_ms` has not changed (ADR-0228 D4 / #6552).
+///
+/// This single constant bounds both:
+/// - how long an unchanged `updated_at_ms` row may skip re-evaluation via
+///   `touch_cache()`, and
+/// - how long a warm decision may be retained across a transient DB outage
+///   before failing closed.
+pub const PROVIDER_LINK_DECISION_MAX_AGE: Duration = Duration::from_secs(30);
+
 /// Short-TTL cache in front of the per-job `provider_link` read + decrypt
 /// (Swift `ProviderLinkCache`).
 ///
 /// Reading and — especially — AES-GCM-decrypting the singleton on *every* job
 /// would put a SHA-256 + AEAD open on the hot path. So: serve a cached answer
-/// for the TTL; after it, issue one cheap `SELECT` and skip the decrypt entirely
-/// when `updated_at` is unchanged. An operator's GUI change is picked up on the
-/// first job after the window, never on a restart. A transient DB error keeps
-/// the last-known value (fail safe, not fail blank).
+/// for the TTL; after it, issue one cheap `SELECT` and skip the decrypt while
+/// `updated_at` is unchanged and the decision is still within
+/// [`PROVIDER_LINK_DECISION_MAX_AGE`]. An operator's GUI change is picked up on
+/// the first job after the TTL window, never on a restart. A DB error on a cold
+/// read (or once the decision lifetime expires) fails closed rather than
+/// falling back to the env key; a transient DB error while a warm decision is
+/// still alive retains that last-known decision without extending its max age.
 struct ProviderLinkCache {
     entry: Mutex<Option<CachedLink>>,
     ttl: Duration,
+    max_decision_age: Duration,
+}
+
+impl ProviderLinkCache {
+    fn new(ttl: Duration, max_decision_age: Duration) -> Self {
+        ProviderLinkCache {
+            entry: Mutex::new(None),
+            ttl,
+            max_decision_age,
+        }
+    }
+
+    fn is_decision_alive(&self, cached: &CachedLink, now: Instant) -> bool {
+        now.saturating_duration_since(cached.decided_at) < self.max_decision_age
+    }
+
+    fn is_fresh_hit(&self, cached: &CachedLink, now: Instant) -> bool {
+        now.saturating_duration_since(cached.fetched_at) < self.ttl
+            && self.is_decision_alive(cached, now)
+    }
+
+    fn can_reuse_unchanged_decision(
+        &self,
+        cached: &CachedLink,
+        updated_at_ms: i64,
+        now: Instant,
+    ) -> bool {
+        cached.updated_at_ms == Some(updated_at_ms) && self.is_decision_alive(cached, now)
+    }
 }
 
 /// `ProviderEndpoint::source` when a stored non-unmigrated / v2 / unknown-format
-/// model envelope could not be opened. Causes `provider_is_configured` to return
-/// `false` so the worker closes the turn with 0 env fallback (ADR-0228 D4 / #6456).
+/// model envelope could not be opened, or when a cold/expired `provider_link` DB
+/// read failed. Causes `provider_is_configured` to return `false` so the worker
+/// closes the turn with 0 env fallback (ADR-0228 D4 / #6456 / #6552).
 pub const VAULT_CLOSED_SOURCE: &str = "vault_closed";
 
 struct CachedLink {
@@ -389,7 +436,12 @@ struct CachedLink {
     /// MUST NEVER fall back to env while cached.
     vault_closed: bool,
     updated_at_ms: Option<i64>,
+    /// Last time this cache entry was confirmed against Postgres (or throttled
+    /// during a warm DB outage).
     fetched_at: Instant,
+    /// Last time the open/closed decision itself was freshly evaluated from the
+    /// stored row. Never refreshed by `touch_cache()` or DB-error throttling.
+    decided_at: Instant,
 }
 
 #[derive(Clone)]
@@ -590,7 +642,6 @@ impl AgentWorker {
         refresher: Arc<dyn TokenRefresher>,
         config: WorkerConfig,
     ) -> AgentWorker {
-        let ttl = Duration::from_millis(2_000);
         let config_memory = config.memory.clone();
         let attachment_client = config
             .api_internal_origin
@@ -610,15 +661,26 @@ impl AgentWorker {
             provider,
             refresher,
             config,
-            link_cache: ProviderLinkCache {
-                entry: Mutex::new(None),
-                ttl,
-            },
+            link_cache: ProviderLinkCache::new(
+                PROVIDER_LINK_CACHE_TTL,
+                PROVIDER_LINK_DECISION_MAX_AGE,
+            ),
             summary: summary::SummaryState::new(),
             consolidate: consolidate::ConsolidateState::new(),
             embed: embed::EmbedService::from_config(&config_memory),
             items_stored: tokio::sync::Notify::new(),
         }
+    }
+
+    /// Override the `provider_link` cache poll TTL and decision max lifetime
+    /// (conformance tests that verify decision expiry without waiting 30 s).
+    pub fn with_link_cache_timings(
+        mut self,
+        ttl: Duration,
+        max_decision_age: Duration,
+    ) -> AgentWorker {
+        self.link_cache = ProviderLinkCache::new(ttl, max_decision_age);
+        self
     }
 
     /// Replace the embedder (conformance tests: a mock, a slow one, a failing one). The real model
@@ -4116,9 +4178,10 @@ impl AgentWorker {
         let env_transport = || self.env_transport();
 
         {
+            let now = Instant::now();
             let entry = self.link_cache.entry.lock().expect("provider link cache");
             if let Some(cached) = entry.as_ref() {
-                if cached.fetched_at.elapsed() < self.link_cache.ttl {
+                if self.link_cache.is_fresh_hit(cached, now) {
                     if cached.vault_closed {
                         return Self::vault_closed_transport();
                     }
@@ -4135,17 +4198,24 @@ impl AgentWorker {
             let mut conn = match self.pool.acquire().await {
                 Ok(conn) => conn,
                 Err(error) => {
-                    tracing::warn!(error = %error, "provider_link read failed; retaining last-known/env");
-                    return self.cached_or_env(env_transport);
+                    tracing::warn!(
+                        error = %error,
+                        "provider_link read failed; retaining warm cache or closing"
+                    );
+                    return self.cached_or_closed(env_transport);
                 }
             };
             match read_link(&mut conn).await {
                 Ok(stored) => stored,
                 Err(error) => {
-                    // Fail safe, not fail blank: a struggling DB must not silently
-                    // move every turn onto a different provider.
-                    tracing::warn!(error = %error, "provider_link read failed; retaining last-known/env");
-                    return self.cached_or_env(env_transport);
+                    // Fail closed on a cold or expired read: a DB error before a live
+                    // decision has been verified must never silently fall back to the
+                    // env key (ADR-0228 D4 / #6552).
+                    tracing::warn!(
+                        error = %error,
+                        "provider_link read failed; retaining warm cache or closing"
+                    );
+                    return self.cached_or_closed(env_transport);
                 }
             }
         };
@@ -4156,12 +4226,18 @@ impl AgentWorker {
         };
 
         // Unchanged since the last decrypt ⇒ reuse without paying SHA-256 +
-        // AES-GCM again. The decrypt is the real cost, and it only matters when
-        // the operator actually changed the link.
+        // AES-GCM again, ONLY while the open/closed decision is still within
+        // `PROVIDER_LINK_DECISION_MAX_AGE` (#6552 Acceptance #3). Once that
+        // cap elapses, re-evaluate the stored row even if `updated_at_ms` is
+        // unchanged.
         {
+            let now = Instant::now();
             let entry = self.link_cache.entry.lock().expect("provider link cache");
             if let Some(cached) = entry.as_ref() {
-                if cached.updated_at_ms == Some(stored.updated_at_ms) {
+                if self
+                    .link_cache
+                    .can_reuse_unchanged_decision(cached, stored.updated_at_ms, now)
+                {
                     let vault_closed = cached.vault_closed;
                     let resolved = cached.resolved.clone();
                     drop(entry);
@@ -4263,19 +4339,34 @@ impl AgentWorker {
         transport_or_env(link, Some(stored.updated_at_ms), env_transport)
     }
 
-    fn cached_or_env(&self, env_transport: impl Fn() -> ResolvedTransport) -> ResolvedTransport {
+    /// DB read failure fallback for `provider_link` (ADR-0228 D4 / #6552).
+    ///
+    /// - Warm cache still within [`PROVIDER_LINK_DECISION_MAX_AGE`]: retain the
+    ///   last-known decision and throttle the next DB probe via `fetched_at`
+    ///   (never extending `decided_at`).
+    /// - Cold cache (`None`, first read or post-invalidation) or expired warm
+    ///   decision: fail closed with [`VAULT_CLOSED_SOURCE`] (0 env fallback),
+    ///   independent of whether `PROVIDER_LINK_MASTER_KEY` is set. Leave the
+    ///   cache empty so the next turn retries Postgres immediately once it
+    ///   recovers.
+    fn cached_or_closed(&self, env_transport: impl Fn() -> ResolvedTransport) -> ResolvedTransport {
+        let now = Instant::now();
         let mut entry = self.link_cache.entry.lock().expect("provider link cache");
         match entry.as_mut() {
-            Some(cached) => {
+            Some(cached) if self.link_cache.is_decision_alive(cached, now) => {
                 // Throttle the retry to the TTL cadence so a struggling DB is
-                // not hammered once per job.
-                cached.fetched_at = Instant::now();
+                // not hammered once per job, without extending `decided_at`.
+                cached.fetched_at = now;
                 if cached.vault_closed {
                     return Self::vault_closed_transport();
                 }
                 transport_or_env(cached.resolved.clone(), cached.updated_at_ms, env_transport)
             }
-            None => env_transport(),
+            Some(_) => {
+                *entry = None;
+                Self::vault_closed_transport()
+            }
+            None => Self::vault_closed_transport(),
         }
     }
 
@@ -4285,11 +4376,13 @@ impl AgentWorker {
         vault_closed: bool,
         updated_at_ms: Option<i64>,
     ) {
+        let now = Instant::now();
         *self.link_cache.entry.lock().expect("provider link cache") = Some(CachedLink {
             resolved,
             vault_closed,
             updated_at_ms,
-            fetched_at: Instant::now(),
+            fetched_at: now,
+            decided_at: now,
         });
     }
 
@@ -4560,6 +4653,8 @@ impl AgentWorker {
             .expect("provider link cache")
             .as_mut()
         {
+            // Refresh ONLY `fetched_at`, NEVER `decided_at`, so every cached
+            // open/closed decision still expires at `max_decision_age`.
             cached.fetched_at = Instant::now();
         }
     }
@@ -5656,8 +5751,8 @@ mod tests {
             .expect("resolve_transport marker");
         let end = start
             + src[start..]
-                .find("fn cached_or_env(")
-                .expect("cached_or_env marker");
+                .find("fn cached_or_closed(")
+                .expect("cached_or_closed marker");
         let body = &src[start..end];
         let read_pos = body
             .find("read_link(&mut conn)")
@@ -5672,6 +5767,240 @@ mod tests {
             read_pos < master_pos && master_pos < absent_rule_pos,
             "resolve_transport must read provider_link BEFORE inspecting absent master key \
              and apply check_absent_master_key (read={read_pos}, master={master_pos}, rule={absent_rule_pos})"
+        );
+    }
+
+    /// #6552 Acceptance #1: when the worker fails to read `provider_link` from
+    /// Postgres on its first (cold) read, it MUST close (`VAULT_CLOSED_SOURCE`)
+    /// rather than falling back to the env key — identically with or without
+    /// `PROVIDER_LINK_MASTER_KEY` — resulting in 0 provider calls.
+    #[tokio::test]
+    async fn cold_db_read_error_closes_without_env_fallback_for_both_master_key_states() {
+        for (label, master_key) in [
+            ("with_master_key", Some("master-6552-cold-db")),
+            ("without_master_key", None),
+        ] {
+            let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+                .acquire_timeout(Duration::from_millis(80))
+                .connect_lazy("postgres://postgres:unused@127.0.0.1:1/unused")
+                .expect("lazy pool");
+            let provider = Arc::new(provider::MockChatProvider::echo());
+            let mut cfg = WorkerConfig::for_target("postgres://postgres:unused@127.0.0.1:1/unused");
+            cfg.provider_link_master_key = master_key.map(str::to_string);
+            cfg.provider = momo_settings::ProviderConfig {
+                mode: momo_settings::ProviderMode::ExternalHermes,
+                base_url: "https://env-6552.example.com/v1".to_string(),
+                bearer: "sk-env-6552-must-not-run-on-cold-db-error".to_string(),
+                allow_local_loopback: false,
+            };
+            let worker =
+                AgentWorker::new(pool, Arc::clone(&provider) as Arc<dyn ChatProvider>, cfg);
+
+            // Cold DB read failure closes immediately with 0 env fallback.
+            let transport = worker.resolve_transport().await;
+            assert_eq!(
+                transport.endpoint.source, VAULT_CLOSED_SOURCE,
+                "{label}: cold DB read error must return VAULT_CLOSED_SOURCE"
+            );
+            assert!(
+                transport.endpoint.bearer.is_empty(),
+                "{label}: cold DB read error must not expose env bearer"
+            );
+            assert!(
+                !worker.provider_is_configured(&transport),
+                "{label}: closed transport must be treated as unconfigured"
+            );
+
+            // Guard parity with the turn gate (`lib.rs` `provider_is_configured`):
+            // reverting `cached_or_closed` `None` branch back to `env_transport()`
+            // opens this branch and makes `provider.calls().is_empty()` turn RED.
+            if worker.provider_is_configured(&transport) {
+                let req = provider::ChatRequest {
+                    provider: None,
+                    model: "gpt-4o-mini".to_string(),
+                    messages: vec![provider::ChatMessage::user("ping")],
+                    max_tokens: Some(16),
+                    tools: Vec::new(),
+                    momo_tools: Vec::new(),
+                };
+                let _ = worker.provider.complete(&transport.endpoint, &req).await;
+            }
+            assert!(
+                provider.calls().is_empty(),
+                "{label}: provider must be called 0 times on cold DB read error"
+            );
+
+            // Summary resolver shares `resolve_transport()` and also stays closed.
+            match worker.resolve_summary_model().await {
+                summary::SummaryModel::NotConfigured { reason, .. } => {
+                    assert_eq!(reason, "no_team_key", "{label}");
+                }
+                summary::SummaryModel::Ready { .. } => {
+                    panic!("{label}: expected NotConfigured on cold DB error, got Ready")
+                }
+                summary::SummaryModel::Transient(err) => {
+                    panic!("{label}: expected NotConfigured on cold DB error, got Transient({err})")
+                }
+            }
+            assert!(
+                provider.calls().is_empty(),
+                "{label}: summary path must make 0 provider calls on cold DB error"
+            );
+
+            // Cold DB failure must not poison the cache so recovery retries Postgres.
+            assert!(
+                worker
+                    .link_cache
+                    .entry
+                    .lock()
+                    .expect("provider link cache")
+                    .is_none(),
+                "{label}: cold DB failure must keep cache empty for recovery"
+            );
+        }
+    }
+
+    /// #6552 Acceptance #3: cached open and closed `provider_link` decisions
+    /// MUST expire at [`PROVIDER_LINK_DECISION_MAX_AGE`] even when `updated_at_ms`
+    /// is unchanged or `touch_cache()` refreshed `fetched_at`, and a DB outage
+    /// past that cap MUST fail closed instead of extending a stale open decision.
+    #[tokio::test]
+    async fn link_cache_decision_expires_at_max_decision_age_even_when_updated_at_is_unchanged() {
+        assert!(
+            PROVIDER_LINK_DECISION_MAX_AGE > PROVIDER_LINK_CACHE_TTL,
+            "decision max age must exceed short poll TTL"
+        );
+        let ttl = Duration::from_secs(2);
+        let max_age = Duration::from_secs(30);
+        let cache = ProviderLinkCache::new(ttl, max_age);
+        let t0 = Instant::now();
+        let row_ts = 1_700_000_000_000i64;
+
+        for (label, vault_closed) in [("open_decision", false), ("closed_decision", true)] {
+            let mut cached = CachedLink {
+                resolved: None,
+                vault_closed,
+                updated_at_ms: Some(row_ts),
+                fetched_at: t0,
+                decided_at: t0,
+            };
+
+            // Positive controls before max_decision_age:
+            // (a) within TTL -> fast-path hit.
+            assert!(
+                cache.is_fresh_hit(&cached, t0 + Duration::from_secs(1)),
+                "{label}: fresh hit within TTL"
+            );
+            // (b) past TTL, before max_decision_age, same updated_at_ms -> reusable.
+            let t_mid = t0 + Duration::from_secs(20);
+            assert!(
+                !cache.is_fresh_hit(&cached, t_mid),
+                "{label}: past TTL requires DB updated_at check"
+            );
+            assert!(
+                cache.can_reuse_unchanged_decision(&cached, row_ts, t_mid),
+                "{label}: unchanged updated_at_ms reusable before max_decision_age"
+            );
+            assert!(
+                !cache.can_reuse_unchanged_decision(&cached, row_ts + 1, t_mid),
+                "{label}: changed updated_at_ms must re-evaluate immediately"
+            );
+
+            // Simulate `touch_cache()` right before expiry: updates `fetched_at`,
+            // MUST NOT extend `decided_at`.
+            cached.fetched_at = t0 + Duration::from_secs(29);
+            assert!(
+                cache.is_fresh_hit(&cached, t0 + Duration::from_secs(29)),
+                "{label}: still alive at 29 s"
+            );
+
+            // Negative controls at/past max_decision_age:
+            // even though `fetched_at` is only 1 s old and `updated_at_ms` matches,
+            // both fast-path hit and unchanged-timestamp reuse MUST return false.
+            let t_expired = t0 + max_age;
+            assert!(
+                !cache.is_fresh_hit(&cached, t_expired),
+                "{label}: fast-path cache must expire at max_decision_age even after recent touch"
+            );
+            assert!(
+                !cache.can_reuse_unchanged_decision(&cached, row_ts, t_expired),
+                "{label}: unchanged updated_at_ms must NOT skip re-evaluation at max_decision_age"
+            );
+        }
+
+        // Verify `cached_or_closed` retains a warm decision before max_decision_age
+        // and fails closed (dropping the stale entry) once max_decision_age elapses.
+        let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://postgres:unused@127.0.0.1:1/unused")
+            .expect("lazy pool");
+        let mut cfg = WorkerConfig::for_target("postgres://postgres:unused@127.0.0.1:1/unused");
+        cfg.provider = momo_settings::ProviderConfig {
+            mode: momo_settings::ProviderMode::ExternalHermes,
+            base_url: "https://env-6552.example.com/v1".to_string(),
+            bearer: "sk-env-6552-warm-cache".to_string(),
+            allow_local_loopback: false,
+        };
+        let worker = AgentWorker::new(
+            pool.clone(),
+            Arc::new(provider::MockChatProvider::echo()),
+            cfg.clone(),
+        )
+        .with_link_cache_timings(Duration::from_secs(2), Duration::from_secs(30));
+
+        // Positive control: warm open decision (< max_decision_age) survives a transient DB error.
+        let now = Instant::now();
+        *worker.link_cache.entry.lock().expect("cache") = Some(CachedLink {
+            resolved: None,
+            vault_closed: false,
+            updated_at_ms: Some(row_ts),
+            fetched_at: now,
+            decided_at: now,
+        });
+        let warm = worker.cached_or_closed(|| worker.env_transport());
+        assert_eq!(warm.endpoint.source, ProviderSource::Environment.as_str());
+        assert_eq!(warm.endpoint.bearer, "sk-env-6552-warm-cache");
+        // Confirm DB-error throttle did NOT extend `decided_at`.
+        assert_eq!(
+            worker
+                .link_cache
+                .entry
+                .lock()
+                .expect("cache")
+                .as_ref()
+                .expect("still warm")
+                .decided_at,
+            now,
+            "DB error throttle must not extend decided_at"
+        );
+
+        // Negative control: once `decided_at` is at/past `max_decision_age`, a DB
+        // error MUST close (`VAULT_CLOSED_SOURCE`) and drop the stale entry.
+        let expiring_worker =
+            AgentWorker::new(pool, Arc::new(provider::MockChatProvider::echo()), cfg)
+                .with_link_cache_timings(Duration::from_millis(5), Duration::from_millis(15));
+        let decided_at = Instant::now();
+        tokio::time::sleep(Duration::from_millis(25)).await;
+        *expiring_worker.link_cache.entry.lock().expect("cache") = Some(CachedLink {
+            resolved: None,
+            vault_closed: false,
+            updated_at_ms: Some(row_ts),
+            fetched_at: Instant::now(),
+            decided_at,
+        });
+        let expired = expiring_worker.cached_or_closed(|| expiring_worker.env_transport());
+        assert_eq!(
+            expired.endpoint.source, VAULT_CLOSED_SOURCE,
+            "expired warm cache must fail closed on DB error"
+        );
+        assert!(expired.endpoint.bearer.is_empty());
+        assert!(
+            expiring_worker
+                .link_cache
+                .entry
+                .lock()
+                .expect("cache")
+                .is_none(),
+            "expired cache entry must be cleared on DB error"
         );
     }
 }

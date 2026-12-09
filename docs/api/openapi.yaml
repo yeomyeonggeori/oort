@@ -24722,8 +24722,9 @@ components:
             because OpenAPI 3.0 counts characters rather than UTF-8 bytes, while
             the server measures UTF-8 byte length <= 32), from the closed
             code-point classes in ADR-0225 I1
-            (`docs/api/channel-icon.vectors.json`). Lock-imitating emoji and
-            keycaps are refused.
+            (`docs/api/channel-icon.vectors.json`). Lock/key/shield lookalike
+            emoji, tag flags outside the three standard subdivision flags
+            (England, Scotland, Wales), and keycaps are refused.
 
     ChannelIconTone:
       type: string

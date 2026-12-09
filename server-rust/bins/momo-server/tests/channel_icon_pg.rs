@@ -18,7 +18,12 @@ use axum::{Extension, Json};
 use common::{serve_state, DEFAULT_REALTIME_URL, TEST_JWT_SECRET, TEST_PASSWORD};
 use momo_auth::{Principal, PrincipalKind};
 use momo_db::sqlx;
-use momo_db::{with_tenant_tx, PgPool};
+use momo_db::{rebind_tenant_guc, with_tenant_tx, PgPool};
+use momo_messaging::{
+    channel_icon_read_rejected_count, channel_summary_in_tx, list_browsable_channels_in_tx,
+    list_workspace_channels, lock_channel_edit_target_in_tx, set_channel_icon_in_tx, ChannelIcon,
+    ChannelIconChange, ALLOWED_TAG_FLAGS, LOCK_EMOJI_REJECT_LIST,
+};
 use momo_server::config::RateLimitConfig;
 use momo_server::{routes, AppState};
 use momo_test_support::{ensure_schema_and_roles, momo_app_pool, superuser_pool, test_lock};
@@ -652,10 +657,19 @@ async fn closed_value_refusals_and_emoji_vectors_are_enforced_with_zero_writes()
         ),
     ];
 
+    let mut baseline_400_body: Option<String> = None;
     for (label, body) in eight_outside {
         let (st, text) = patch_raw(&r.http, &r.base, r.ws.id, ch, &r.owner, &body).await;
         assert_eq!(st, StatusCode::BAD_REQUEST, "{label}: {text}");
+        match &baseline_400_body {
+            None => baseline_400_body = Some(text),
+            Some(expected) => assert_eq!(
+                &text, expected,
+                "{label} 400 body must match other invalid icon refusals byte-for-byte"
+            ),
+        }
     }
+    let baseline_400_body = baseline_400_body.expect("baseline 400 body");
     assert_eq!(raw_channel_icon(&r.su, ch).await, None);
     assert_eq!(icon_audit_count(&r.su, r.ws.id, ch).await, 0);
 
@@ -688,6 +702,10 @@ async fn closed_value_refusals_and_emoji_vectors_are_enforced_with_zero_writes()
                 st,
                 StatusCode::BAD_REQUEST,
                 "refused vector was not 400 ({note}, expected {verdict}): {text}"
+            );
+            assert_eq!(
+                text, baseline_400_body,
+                "refused vector 400 body must not leak which rule rejected it ({note})"
             );
             assert_eq!(
                 raw_channel_icon(&r.su, ch).await,
@@ -1246,6 +1264,10 @@ async fn audit_idempotency_clear_null_and_db_check_constraint() {
         detail["new"],
         json!({"kind": "emoji", "value": "\u{1F680}"})
     );
+    assert!(
+        detail.get("previous_rejected").is_none(),
+        "normal icon set must omit previous_rejected: {detail}"
+    );
 
     // 2) Repeat exact same value -> 200, 0 writes (`updated_at` unchanged), 0 new audits.
     let updated_before: chrono::DateTime<chrono::Utc> =
@@ -1316,9 +1338,51 @@ async fn audit_idempotency_clear_null_and_db_check_constraint() {
     .await;
     let sample_uuid = Uuid::new_v4().to_string();
 
-    // Positive controls on both public and private channels.
+    // Positive controls on both public and private channels (including the 3
+    // allowed tag flags, pirate flag, non-lookalike neighbors, canonical UUID,
+    // and all 6 preset tones).
     let mut valid_direct_writes: Vec<(&str, Value)> = vec![
         ("emoji", json!({"kind": "emoji", "value": "\u{1F680}"})),
+        (
+            "tag flag England",
+            json!({"kind": "emoji", "value": ALLOWED_TAG_FLAGS[0]}),
+        ),
+        (
+            "tag flag Scotland",
+            json!({"kind": "emoji", "value": ALLOWED_TAG_FLAGS[1]}),
+        ),
+        (
+            "tag flag Wales",
+            json!({"kind": "emoji", "value": ALLOWED_TAG_FLAGS[2]}),
+        ),
+        (
+            "pirate flag",
+            json!({"kind": "emoji", "value": "\u{1F3F4}\u{200D}\u{2620}\u{FE0F}"}),
+        ),
+        (
+            "neighbor magnifying glass U+1F50E",
+            json!({"kind": "emoji", "value": "\u{1F50E}"}),
+        ),
+        (
+            "neighbor bell U+1F514",
+            json!({"kind": "emoji", "value": "\u{1F514}"}),
+        ),
+        (
+            "neighbor clamp U+1F5DC+VS16",
+            json!({"kind": "emoji", "value": "\u{1F5DC}\u{FE0F}"}),
+        ),
+        (
+            "neighbor newspaper U+1F5DE+VS16",
+            json!({"kind": "emoji", "value": "\u{1F5DE}\u{FE0F}"}),
+        ),
+        (
+            "neighbor hammer-wrench U+1F6E0+VS16",
+            json!({"kind": "emoji", "value": "\u{1F6E0}\u{FE0F}"}),
+        ),
+        (
+            "neighbor oil drum U+1F6E2+VS16",
+            json!({"kind": "emoji", "value": "\u{1F6E2}\u{FE0F}"}),
+        ),
         (
             "expression",
             json!({"kind": "expression", "id": sample_uuid}),
@@ -1330,16 +1394,6 @@ async fn audit_idempotency_clear_null_and_db_check_constraint() {
             json!({"kind": "icon", "name": "arrow-up-2", "tone": tone}),
         ));
     }
-    // Exact 256-byte jsonb::text boundary: `{"id": "<224 a's>", "kind": "expression"}`
-    // is 32 + 224 = 256 bytes in Postgres canonical jsonb::text formatting.
-    let expr_256 = json!({"kind": "expression", "id": "a".repeat(224)});
-    let expr_256_bytes: i32 = sqlx::query_scalar("SELECT octet_length($1::jsonb::text)")
-        .bind(&expr_256)
-        .fetch_one(&r.su)
-        .await
-        .expect("measure 256B jsonb");
-    assert_eq!(expr_256_bytes, 256);
-    valid_direct_writes.push(("exact 256B expression", expr_256));
 
     for target_ch in [ch, priv_ch] {
         for (label, val) in &valid_direct_writes {
@@ -1376,21 +1430,6 @@ async fn audit_idempotency_clear_null_and_db_check_constraint() {
         assert_channel_icon_check_violation(res, label);
     }
 
-    // Independent 257-byte negative control (valid kind/keys/type, fails ONLY on >256B).
-    let expr_257 = json!({"kind": "expression", "id": "a".repeat(225)});
-    let expr_257_bytes: i32 = sqlx::query_scalar("SELECT octet_length($1::jsonb::text)")
-        .bind(&expr_257)
-        .fetch_one(&r.su)
-        .await
-        .expect("measure 257B jsonb");
-    assert_eq!(expr_257_bytes, 257);
-    let res_expr_257 = sqlx::query("UPDATE channel SET icon = $2 WHERE id = $1")
-        .bind(ch)
-        .bind(&expr_257)
-        .execute(&r.su)
-        .await;
-    assert_channel_icon_check_violation(res_expr_257, "exact 257B expression");
-
     let huge = json!({"kind": "emoji", "value": "a".repeat(250)});
     let res_huge = sqlx::query("UPDATE channel SET icon = $2 WHERE id = $1")
         .bind(ch)
@@ -1399,8 +1438,9 @@ async fn audit_idempotency_clear_null_and_db_check_constraint() {
         .await;
     assert_channel_icon_check_violation(res_huge, ">256B emoji jsonb");
 
-    // Tightened kind + per-kind key-set / field-shape negative controls (#6575).
-    let invalid_objects: Vec<(&str, Value)> = vec![
+    // Tightened kind + per-kind key-set / field-shape / lookalike / tag-flag /
+    // canonical expression UUID negative controls (#6575, #6599).
+    let mut invalid_objects: Vec<(&str, Value)> = vec![
         ("empty object", json!({})),
         ("missing kind", json!({"value": "\u{1F680}"})),
         ("null kind", json!({"kind": null, "value": "\u{1F680}"})),
@@ -1427,6 +1467,54 @@ async fn audit_idempotency_clear_null_and_db_check_constraint() {
         (
             "emoji >32B value",
             json!({"kind": "emoji", "value": "a".repeat(33)}),
+        ),
+        (
+            "ZWJ-smuggled key",
+            json!({"kind": "emoji", "value": "\u{1F680}\u{200D}\u{1F511}"}),
+        ),
+        (
+            "ZWJ-smuggled old key VS16",
+            json!({"kind": "emoji", "value": "\u{1F680}\u{200D}\u{1F5DD}\u{FE0F}"}),
+        ),
+        (
+            "ZWJ-smuggled shield VS16",
+            json!({"kind": "emoji", "value": "\u{1F680}\u{200D}\u{1F6E1}\u{FE0F}"}),
+        ),
+        (
+            "non-RGI tag flag uscali",
+            json!({"kind": "emoji", "value": "\u{1F3F4}\u{E0075}\u{E0073}\u{E0063}\u{E0061}\u{E006C}\u{E0069}\u{E007F}"}),
+        ),
+        (
+            "non-RGI tag flag ustx",
+            json!({"kind": "emoji", "value": "\u{1F3F4}\u{E0075}\u{E0073}\u{E0074}\u{E0078}\u{E007F}"}),
+        ),
+        (
+            "uppercase tag flag GBENG",
+            json!({"kind": "emoji", "value": "\u{1F3F4}\u{E0047}\u{E0042}\u{E0045}\u{E004E}\u{E0047}\u{E007F}"}),
+        ),
+        (
+            "space tag flag gb eng",
+            json!({"kind": "emoji", "value": "\u{1F3F4}\u{E0067}\u{E0062}\u{E0020}\u{E0065}\u{E006E}\u{E0067}\u{E007F}"}),
+        ),
+        (
+            "space-only tag flag",
+            json!({"kind": "emoji", "value": "\u{1F3F4}\u{E0020}\u{E007F}"}),
+        ),
+        (
+            "punctuation tag flag gb!en",
+            json!({"kind": "emoji", "value": "\u{1F3F4}\u{E0067}\u{E0062}\u{E0021}\u{E0065}\u{E006E}\u{E007F}"}),
+        ),
+        (
+            "bare tag characters",
+            json!({"kind": "emoji", "value": "\u{E0067}\u{E0062}\u{E007F}"}),
+        ),
+        (
+            "unclosed tag sequence",
+            json!({"kind": "emoji", "value": "\u{1F3F4}\u{E0067}\u{E0062}"}),
+        ),
+        (
+            "allowed tag flag + trailing VS16",
+            json!({"kind": "emoji", "value": "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}\u{FE0F}"}),
         ),
         (
             "icon missing tone",
@@ -1485,7 +1573,33 @@ async fn audit_idempotency_clear_null_and_db_check_constraint() {
             "expression empty id",
             json!({"kind": "expression", "id": ""}),
         ),
+        (
+            "expression malformed non-uuid id",
+            json!({"kind": "expression", "id": "not-a-uuid"}),
+        ),
+        (
+            "expression overlong non-uuid id",
+            json!({"kind": "expression", "id": "a".repeat(224)}),
+        ),
+        (
+            "expression non-hyphenated uuid",
+            json!({"kind": "expression", "id": sample_uuid.replace('-', "")}),
+        ),
+        (
+            "expression uppercase uuid",
+            json!({"kind": "expression", "id": sample_uuid.to_uppercase()}),
+        ),
+        (
+            "expression urn uuid",
+            json!({"kind": "expression", "id": format!("urn:uuid:{sample_uuid}")}),
+        ),
     ];
+    for lookalike in LOCK_EMOJI_REJECT_LIST {
+        invalid_objects.push((
+            "lookalike emoji in DB CHECK",
+            json!({"kind": "emoji", "value": lookalike}),
+        ));
+    }
     for (label, bad_val) in invalid_objects {
         let res = sqlx::query("UPDATE channel SET icon = $2 WHERE id = $1")
             .bind(ch)
@@ -1734,19 +1848,26 @@ async fn two_workspaces_rls_non_member_zero_leak_and_existing_contracts_unchange
     );
 }
 
-/// #6575 follow-up:
-/// 1) Direct DB writes outside the server closed set (SVG in emoji, lock emoji,
-///    disallowed preset icon name) are re-validated on every read path (list,
-///    browse, PATCH response, and audit `old`) and emitted as absent.
+/// #6575 & #6599 follow-up:
+/// 1) Direct DB writes outside the server closed set (SVG in emoji, disallowed
+///    preset icon name) are re-validated on every HTTP read path (list, browse,
+///    PATCH response, and audit `old`) and emitted as absent.
 /// 2) Malformed/disallowed non-NULL stored icons can still be cleared to SQL
 ///    `NULL` via `PATCH {"icon": null}` (before: treated as `Unchanged` and left
-///    stuck in DB), writing 1 audit row with `old: null`.
-/// 3) A malformed `expression.id` (`"not-a-uuid"`) stored directly in DB never
-///    triggers an unsafe `::uuid` cast error — `GET /channels`,
-///    `GET /channels/browse`, and `PATCH` stay 200 with that row's icon omitted
-///    while sibling channels' valid icons remain intact.
+///    stuck in DB), writing 1 audit row with `old: null`, `previous_rejected: true`,
+///    and zero raw payload.
+/// 3) Pre-existing / legacy rows violating the newly tightened #6599 rules
+///    (key, old key, shield + VS16/ZWJ, non-RGI tag flags, uppercase/space/
+///    punctuation tags, and malformed `expression.id` `"not-a-uuid"`) are tested
+///    inside a rolled-back PG transaction with `channel_icon_valid_ck` dropped
+///    locally: every read query (`list_workspace_channels`,
+///    `list_browsable_channels_in_tx`, `channel_summary_in_tx`,
+///    `lock_channel_edit_target_in_tx`) succeeds without error (no 500),
+///    returns `icon: None` while keeping valid siblings intact, increments the
+///    value-less read-rejection counter, and lets `set_channel_icon_in_tx` clear
+///    them to SQL `NULL` with `previous_rejected: true`.
 #[tokio::test]
-#[ignore = "needs an isolated PostgreSQL 18 (ADR-0225 I1-I3 #6575)"]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0225 I1-I3 #6575, #6599)"]
 async fn direct_db_writes_revalidated_on_all_read_paths_malformed_clearable_and_broken_expr_id_keeps_list_200(
 ) {
     let _guard = test_lock().await;
@@ -1757,17 +1878,6 @@ async fn direct_db_writes_revalidated_on_all_read_paths_malformed_clearable_and_
         r.ws.id,
         "public",
         Some("icon-direct-svg"),
-        None,
-        Some(r.ws.owner.id),
-        false,
-        true,
-    )
-    .await;
-    let ch_lock = seed_channel(
-        &r.su,
-        r.ws.id,
-        "public",
-        Some("icon-direct-lock"),
         None,
         Some(r.ws.owner.id),
         false,
@@ -1785,11 +1895,11 @@ async fn direct_db_writes_revalidated_on_all_read_paths_malformed_clearable_and_
         true,
     )
     .await;
-    let ch_bad_expr = seed_channel(
+    let ch_preset_overwrite = seed_channel(
         &r.su,
         r.ws.id,
         "public",
-        Some("icon-direct-bad-expr"),
+        Some("icon-direct-preset-over"),
         None,
         Some(r.ws.owner.id),
         false,
@@ -1807,7 +1917,7 @@ async fn direct_db_writes_revalidated_on_all_read_paths_malformed_clearable_and_
         true,
     )
     .await;
-    for ch in [ch_svg, ch_lock, ch_preset, ch_bad_expr, ch_valid] {
+    for ch in [ch_svg, ch_preset, ch_preset_overwrite, ch_valid] {
         join_channel(&r.su, r.ws.id, ch, r.ws.owner.id).await;
         join_channel(&r.su, r.ws.id, ch, r.ws.member.id).await;
     }
@@ -1824,9 +1934,8 @@ async fn direct_db_writes_revalidated_on_all_read_paths_malformed_clearable_and_
     .await;
     assert_eq!(st_valid, StatusCode::OK, "{valid_body}");
 
-    // Seed direct-DB values bypassing the server API (each passes the tightened
-    // DB CHECK shape constraint, yet fails the server closed-set validator or
-    // UUID format check).
+    // Seed direct-DB values that still pass the tightened DB CHECK shape
+    // constraint, yet fail the server closed-set validator.
     let direct_samples = [
         (
             "svg in emoji",
@@ -1834,19 +1943,14 @@ async fn direct_db_writes_revalidated_on_all_read_paths_malformed_clearable_and_
             json!({"kind": "emoji", "value": "<svg onload=alert(1)/>"}),
         ),
         (
-            "lock emoji",
-            ch_lock,
-            json!({"kind": "emoji", "value": "\u{1F512}"}),
-        ),
-        (
             "disallowed preset icon",
             ch_preset,
             json!({"kind": "icon", "name": "lock", "tone": "default"}),
         ),
         (
-            "malformed expression uuid",
-            ch_bad_expr,
-            json!({"kind": "expression", "id": "not-a-uuid"}),
+            "disallowed preset icon for overwrite",
+            ch_preset_overwrite,
+            json!({"kind": "icon", "name": "shield", "tone": "warn"}),
         ),
     ];
     for (label, ch, bad_icon) in &direct_samples {
@@ -1858,9 +1962,8 @@ async fn direct_db_writes_revalidated_on_all_read_paths_malformed_clearable_and_
             .unwrap_or_else(|e| panic!("seed direct DB icon ({label}): {e}"));
     }
 
-    // 1) GET /channels must answer 200 (broken expression.id must not crash the
-    //    query with invalid uuid syntax), omit `icon` on all 4 direct-DB rows,
-    //    and keep the valid sibling's icon intact.
+    // 1) GET /channels answers 200, omits `icon` on all disallowed direct-DB
+    //    rows, and keeps the valid sibling's icon intact.
     let (st_list, list_body) = get_json(
         &r.http,
         &format!("{}/v1/workspaces/{}/channels", r.base, r.ws.id),
@@ -1889,8 +1992,8 @@ async fn direct_db_writes_revalidated_on_all_read_paths_malformed_clearable_and_
         "positive control: valid sibling icon must still appear in GET /channels"
     );
 
-    // 2) GET /channels/browse must likewise answer 200, omit all 4 disallowed
-    //    icons, and keep the valid sibling's icon intact.
+    // 2) GET /channels/browse likewise answers 200, omits disallowed icons, and
+    //    keeps the valid sibling's icon intact.
     let (st_browse, browse_body) = get_json(
         &r.http,
         &format!("{}/v1/workspaces/{}/channels/browse", r.base, r.ws.id),
@@ -1919,15 +2022,11 @@ async fn direct_db_writes_revalidated_on_all_read_paths_malformed_clearable_and_
         "positive control: valid sibling icon must still appear in GET /channels/browse"
     );
 
-    // 3) PATCH response path on unrelated field edits must answer 200 and omit
-    //    the disallowed / malformed stored icons.
+    // 3) PATCH response path on unrelated field edits answers 200 and omits
+    //    the disallowed stored icons.
     for (label, ch, new_name) in [
         ("svg in emoji", ch_svg, "icon-direct-svg-renamed"),
-        (
-            "malformed expression uuid",
-            ch_bad_expr,
-            "icon-direct-bad-expr-renamed",
-        ),
+        ("disallowed preset", ch_preset, "icon-direct-preset-renamed"),
     ] {
         let (st, text) = patch_raw(
             &r.http,
@@ -1946,12 +2045,12 @@ async fn direct_db_writes_revalidated_on_all_read_paths_malformed_clearable_and_
         );
     }
 
-    // 4) Clearing malformed/disallowed stored values (`{"icon": null}`) must
-    //    actually clear the DB column to NULL and record 1 audit row whose `old`
-    //    is null (never echoing the disallowed stored payload into audit_log).
-    for (label, ch) in [
-        ("svg in emoji", ch_svg),
-        ("malformed expression uuid", ch_bad_expr),
+    // 4) Clearing disallowed stored values (`{"icon": null}`) rewrites DB to
+    //    NULL and records 1 audit row with `old: null`, `previous_rejected: true`,
+    //    and zero raw payload.
+    for (label, ch, forbidden_substr) in [
+        ("svg in emoji", ch_svg, "<svg"),
+        ("disallowed preset", ch_preset, "\"lock\""),
     ] {
         assert!(
             raw_channel_icon(&r.su, ch).await.is_some(),
@@ -1987,6 +2086,15 @@ async fn direct_db_writes_revalidated_on_all_read_paths_malformed_clearable_and_
             "audit old must not leak disallowed stored icon ({label}): {detail}"
         );
         assert_eq!(detail["new"], Value::Null);
+        assert_eq!(
+            detail["previous_rejected"],
+            Value::Bool(true),
+            "audit detail must flag previous_rejected without raw value ({label}): {detail}"
+        );
+        assert!(
+            !detail.to_string().contains(forbidden_substr),
+            "audit detail must not echo disallowed raw payload ({label}): {detail}"
+        );
 
         // Second `{"icon": null}` after the column is truly NULL is a no-op (0 new audits).
         let (st_repeat, _) = patch_raw(
@@ -2005,31 +2113,238 @@ async fn direct_db_writes_revalidated_on_all_read_paths_malformed_clearable_and_
         );
     }
 
-    // 5) Overwriting a disallowed stored value (lock emoji) with a valid icon
-    //    writes the valid value and records audit `old: null` (never leaking the
-    //    lock emoji into audit_log).
+    // 5) Overwriting a disallowed stored value with a valid icon writes the
+    //    valid value and records audit `old: null`, `previous_rejected: true`.
     let (st_overwrite, overwrite_text) = patch_raw(
         &r.http,
         &r.base,
         r.ws.id,
-        ch_lock,
+        ch_preset_overwrite,
         &r.owner,
         &json!({"icon": {"kind": "emoji", "value": "\u{1F525}"}}),
     )
     .await;
     assert_eq!(st_overwrite, StatusCode::OK, "{overwrite_text}");
     assert_eq!(
-        raw_channel_icon(&r.su, ch_lock).await,
+        raw_channel_icon(&r.su, ch_preset_overwrite).await,
         Some(json!({"kind": "emoji", "value": "\u{1F525}"}))
     );
-    let overwrite_detail = latest_icon_audit_detail(&r.su, r.ws.id, ch_lock).await;
+    let overwrite_detail = latest_icon_audit_detail(&r.su, r.ws.id, ch_preset_overwrite).await;
     assert_eq!(
         overwrite_detail["old"],
         Value::Null,
-        "audit old must treat disallowed lock emoji as null: {overwrite_detail}"
+        "audit old must treat disallowed preset icon as null: {overwrite_detail}"
     );
     assert_eq!(
         overwrite_detail["new"],
         json!({"kind": "emoji", "value": "\u{1F525}"})
+    );
+    assert_eq!(overwrite_detail["previous_rejected"], Value::Bool(true));
+
+    // 6) Acceptance #3 (#6599) + #6575 broken `expression.id`: simulate rows
+    //    stored BEFORE the tightened DB CHECK inside a rolled-back transaction
+    //    so `channel_icon_valid_ck` is never mutated outside this transaction.
+    let legacy_cases: [(&str, Value); 11] = [
+        (
+            "legacy key U+1F511",
+            json!({"kind": "emoji", "value": "\u{1F511}"}),
+        ),
+        (
+            "legacy key VS16",
+            json!({"kind": "emoji", "value": "\u{1F511}\u{FE0F}"}),
+        ),
+        (
+            "legacy old key U+1F5DD",
+            json!({"kind": "emoji", "value": "\u{1F5DD}"}),
+        ),
+        (
+            "legacy old key VS16",
+            json!({"kind": "emoji", "value": "\u{1F5DD}\u{FE0F}"}),
+        ),
+        (
+            "legacy shield U+1F6E1",
+            json!({"kind": "emoji", "value": "\u{1F6E1}"}),
+        ),
+        (
+            "legacy shield VS16",
+            json!({"kind": "emoji", "value": "\u{1F6E1}\u{FE0F}"}),
+        ),
+        (
+            "legacy non-RGI tag flag uscali",
+            json!({"kind": "emoji", "value": "\u{1F3F4}\u{E0075}\u{E0073}\u{E0063}\u{E0061}\u{E006C}\u{E0069}\u{E007F}"}),
+        ),
+        (
+            "legacy uppercase tag flag GBENG",
+            json!({"kind": "emoji", "value": "\u{1F3F4}\u{E0047}\u{E0042}\u{E0045}\u{E004E}\u{E0047}\u{E007F}"}),
+        ),
+        (
+            "legacy space tag flag gb eng",
+            json!({"kind": "emoji", "value": "\u{1F3F4}\u{E0067}\u{E0062}\u{E0020}\u{E0065}\u{E006E}\u{E0067}\u{E007F}"}),
+        ),
+        (
+            "legacy punctuation tag flag gb!en",
+            json!({"kind": "emoji", "value": "\u{1F3F4}\u{E0067}\u{E0062}\u{E0021}\u{E0065}\u{E006E}\u{E007F}"}),
+        ),
+        (
+            "legacy malformed expression.id",
+            json!({"kind": "expression", "id": "not-a-uuid"}),
+        ),
+    ];
+    let mut legacy_channels: Vec<(&str, Uuid, Value)> = Vec::with_capacity(legacy_cases.len());
+    for (idx, (label, val)) in legacy_cases.into_iter().enumerate() {
+        let ch = seed_channel(
+            &r.su,
+            r.ws.id,
+            "public",
+            Some(&format!("icon-legacy-{idx}")),
+            None,
+            Some(r.ws.owner.id),
+            false,
+            true,
+        )
+        .await;
+        join_channel(&r.su, r.ws.id, ch, r.ws.owner.id).await;
+        join_channel(&r.su, r.ws.id, ch, r.ws.member.id).await;
+        legacy_channels.push((label, ch, val));
+    }
+    let ch_pos_flag = seed_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("icon-legacy-pos-flag"),
+        None,
+        Some(r.ws.owner.id),
+        false,
+        true,
+    )
+    .await;
+    join_channel(&r.su, r.ws.id, ch_pos_flag, r.ws.owner.id).await;
+    join_channel(&r.su, r.ws.id, ch_pos_flag, r.ws.member.id).await;
+
+    let mut tx = r.su.begin().await.expect("begin legacy readval tx");
+    sqlx::query("ALTER TABLE channel DROP CONSTRAINT channel_icon_valid_ck")
+        .execute(&mut *tx)
+        .await
+        .expect("drop check inside rolled-back tx");
+    for (label, ch, val) in &legacy_channels {
+        sqlx::query("UPDATE channel SET icon = $2 WHERE id = $1")
+            .bind(ch)
+            .bind(val)
+            .execute(&mut *tx)
+            .await
+            .unwrap_or_else(|e| panic!("seed legacy row ({label}): {e}"));
+    }
+    sqlx::query("UPDATE channel SET icon = $2 WHERE id = $1")
+        .bind(ch_pos_flag)
+        .bind(json!({"kind": "emoji", "value": ALLOWED_TAG_FLAGS[0]}))
+        .execute(&mut *tx)
+        .await
+        .expect("seed positive England tag flag");
+
+    // Run every production SQL read and clear helper under the NOBYPASSRLS
+    // `momo_app` tenant role so RLS + CHANNEL_VISIBLE_ICON_SQL + Rust read-path
+    // revalidation all run together.
+    sqlx::query("SET LOCAL ROLE momo_app")
+        .execute(&mut *tx)
+        .await
+        .expect("switch to momo_app inside tx");
+    rebind_tenant_guc(&mut tx, r.ws.id)
+        .await
+        .expect("bind tenant workspace GUC");
+
+    let rejected_before_reads = channel_icon_read_rejected_count();
+    let listed = list_workspace_channels(&mut tx, r.ws.id, r.ws.member.id, false, 100)
+        .await
+        .expect("list_workspace_channels must succeed (not 500) on legacy disallowed icons");
+    let browsed = list_browsable_channels_in_tx(&mut tx, r.ws.id, r.ws.member.id, None, None, 100)
+        .await
+        .expect("list_browsable_channels_in_tx must succeed (not 500) on legacy disallowed icons");
+
+    for (label, ch, _) in &legacy_channels {
+        let list_row = listed
+            .iter()
+            .find(|c| c.id == *ch)
+            .unwrap_or_else(|| panic!("{label} missing from list_workspace_channels"));
+        assert_eq!(
+            list_row.icon, None,
+            "list_workspace_channels must degrade legacy value to None ({label})"
+        );
+        let browse_row = browsed
+            .iter()
+            .find(|c| c.id == *ch)
+            .unwrap_or_else(|| panic!("{label} missing from list_browsable_channels_in_tx"));
+        assert_eq!(
+            browse_row.icon, None,
+            "list_browsable_channels_in_tx must degrade legacy value to None ({label})"
+        );
+        let summary = channel_summary_in_tx(&mut tx, r.ws.id, r.ws.owner.id, *ch)
+            .await
+            .unwrap_or_else(|e| panic!("channel_summary_in_tx failed on {label}: {e}"))
+            .expect("summary row present");
+        assert_eq!(
+            summary.icon, None,
+            "channel_summary_in_tx must degrade legacy value to None ({label})"
+        );
+    }
+
+    // Positive control inside the exact same read pass: England tag flag stays intact.
+    let pos_list = listed
+        .iter()
+        .find(|c| c.id == ch_pos_flag)
+        .expect("positive England tag flag in list");
+    assert_eq!(
+        pos_list.icon,
+        Some(ChannelIcon::Emoji {
+            value: ALLOWED_TAG_FLAGS[0].to_string(),
+        })
+    );
+    let pos_browse = browsed
+        .iter()
+        .find(|c| c.id == ch_pos_flag)
+        .expect("positive England tag flag in browse");
+    assert_eq!(
+        pos_browse.icon,
+        Some(ChannelIcon::Emoji {
+            value: ALLOWED_TAG_FLAGS[0].to_string(),
+        })
+    );
+    assert!(
+        channel_icon_read_rejected_count() > rejected_before_reads,
+        "reading legacy disallowed icons must increment the value-less read-rejection counter"
+    );
+
+    // Clearing a legacy disallowed row (key emoji) inside the same tenant role
+    // rewrites it to NULL and returns `previous_rejected: true`.
+    let (_, ch_legacy_key, _) = &legacy_channels[0];
+    let target = lock_channel_edit_target_in_tx(&mut tx, r.ws.id, *ch_legacy_key, r.ws.owner.id)
+        .await
+        .expect("lock legacy key target")
+        .expect("legacy key target present");
+    assert_eq!(target.icon, None);
+    assert!(target.icon_column_present);
+    let change = set_channel_icon_in_tx(&mut tx, &target, &None)
+        .await
+        .expect("clear legacy key row");
+    assert_eq!(
+        change,
+        ChannelIconChange::Changed {
+            previous: None,
+            previous_rejected: true,
+        }
+    );
+
+    tx.rollback().await.expect("rollback legacy readval tx");
+
+    // Post-rollback control: `channel_icon_valid_ck` is completely intact and
+    // still rejects direct writes of the new lookalike emoji.
+    let res_post_rollback = sqlx::query(
+        "UPDATE channel SET icon = '{\"kind\":\"emoji\",\"value\":\"\u{1F511}\"}'::jsonb WHERE id = $1",
+    )
+    .bind(ch_valid)
+    .execute(&r.su)
+    .await;
+    assert_channel_icon_check_violation(
+        res_post_rollback,
+        "post-rollback channel_icon_valid_ck must still block U+1F511",
     );
 }

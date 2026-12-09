@@ -205,13 +205,13 @@ pub use channel_browse::{
     CHANNEL_OPEN_TO_PEOPLE_SQL,
 };
 pub use channel_icon::{
-    active_expression_name_in_tx, channel_icon_audit_detail, decode_channel_icon_column,
-    is_extended_pictographic, is_valid_icon_name_syntax, judge_channel_icon_emoji,
-    parse_channel_icon_json, set_channel_icon_in_tx, ChannelIcon, ChannelIconChange,
-    ChannelIconInvalid, ChannelIconTone, EmojiRefusal, CHANNEL_ICON_EMOJI_MAX_BYTES,
-    CHANNEL_ICON_MAX_BYTES, CHANNEL_ICON_NAME_ALLOWLIST, CHANNEL_ICON_NAME_MAX_CHARS,
-    CHANNEL_ICON_TONES, CHANNEL_ICON_UNICODE_VERSION, CHANNEL_VISIBLE_ICON_SQL,
-    LOCK_EMOJI_CODEPOINTS, LOCK_EMOJI_REJECT_LIST,
+    active_expression_name_in_tx, channel_icon_audit_detail, channel_icon_read_rejected_count,
+    decode_channel_icon_column, is_extended_pictographic, is_valid_icon_name_syntax,
+    judge_channel_icon_emoji, parse_channel_icon_json, set_channel_icon_in_tx, ChannelIcon,
+    ChannelIconChange, ChannelIconInvalid, ChannelIconTone, EmojiRefusal, ALLOWED_TAG_FLAGS,
+    CHANNEL_ICON_EMOJI_MAX_BYTES, CHANNEL_ICON_MAX_BYTES, CHANNEL_ICON_NAME_ALLOWLIST,
+    CHANNEL_ICON_NAME_MAX_CHARS, CHANNEL_ICON_TONES, CHANNEL_ICON_UNICODE_VERSION,
+    CHANNEL_VISIBLE_ICON_SQL, LOCK_EMOJI_CODEPOINTS, LOCK_EMOJI_REJECT_LIST,
 };
 pub use channel_preview::{
     begin_preview_snapshot, preview_channel_in_tx, PreviewChannel, PreviewMessage,
