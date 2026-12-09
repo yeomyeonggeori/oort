@@ -603,7 +603,10 @@ pub async fn update(
                             return Ok(Err(ApiError::not_found(CHANNEL_EDIT_NOT_FOUND)));
                         }
                         ChannelIconChange::Unchanged => {}
-                        ChannelIconChange::Changed { previous } => {
+                        ChannelIconChange::Changed {
+                            previous,
+                            previous_rejected,
+                        } => {
                             momo_db::audit::write_audit(
                                 conn,
                                 &momo_db::audit::AuditEntry::new(workspace_id, "channel.icon")
@@ -616,6 +619,7 @@ pub async fn update(
                                             previous.as_ref(),
                                             desired_icon.as_ref(),
                                             icon_expression_name.as_deref(),
+                                            previous_rejected,
                                         ),
                                     ),
                             )
@@ -1938,6 +1942,14 @@ mod tests {
             serde_json::json!({"icon": {"kind": "icon", "name": "rocket", "tone": "signal"}}),
             serde_json::json!({"icon": {"kind": "emoji", "value": "\u{1F512}"}}),
             serde_json::json!({"icon": {"kind": "emoji", "value": "\u{1F512}\u{FE0F}"}}),
+            serde_json::json!({"icon": {"kind": "emoji", "value": "\u{1F511}"}}),
+            serde_json::json!({"icon": {"kind": "emoji", "value": "\u{1F5DD}"}}),
+            serde_json::json!({"icon": {"kind": "emoji", "value": "\u{1F5DD}\u{FE0F}"}}),
+            serde_json::json!({"icon": {"kind": "emoji", "value": "\u{1F6E1}"}}),
+            serde_json::json!({"icon": {"kind": "emoji", "value": "\u{1F6E1}\u{FE0F}"}}),
+            serde_json::json!({"icon": {"kind": "emoji", "value": "\u{1F3F4}\u{E0075}\u{E0073}\u{E0074}\u{E0078}\u{E007F}"}}),
+            serde_json::json!({"icon": {"kind": "emoji", "value": "\u{1F3F4}\u{E0047}\u{E0042}\u{E0045}\u{E004E}\u{E0047}\u{E007F}"}}),
+            serde_json::json!({"icon": {"kind": "emoji", "value": "\u{1F3F4}\u{E0020}\u{E007F}"}}),
         ] {
             let err = parse_channel_patch(&bad).expect_err("must reject invalid icon");
             assert_eq!(err.status, StatusCode::BAD_REQUEST, "input: {bad}");

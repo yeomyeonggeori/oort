@@ -15462,8 +15462,12 @@ paths:
     get:
       tags: [dms]
       operationId: listDms
-      summary: List the caller's active 1:1 DM channels.
-      description: Newest-created first; at most 500 channels.
+      summary: List the caller's active 1:1 and group DM channels.
+      description: >
+        Ordered newest first by the latest readable message timestamp (falling back to channel
+        creation timestamp when no readable message exists); capped at 500 channels
+        (`DM_LIST_LIMIT`, ADR-0221). Empty group DMs (`last_readable_seq = 0`) are hidden from
+        non-creators.
       security:
         - bearerAuth: []
       parameters:
@@ -15545,12 +15549,25 @@ paths:
         Every call with a fresh `clientRequestId` creates a brand-new group DM room
         (`dmKey = "group:<channelId>"`, total active participants capped at 10). Retrying the
         same `clientRequestId` with an identical request fingerprint returns `200` with
-        `created: false` and no duplicate room/requests; reusing `clientRequestId` with a
-        different recipient set or normalized name returns `409 group_dm_request_conflict`;
-        replaying after the creator left or the room was archived returns `409
-        group_dm_replay_unavailable` without room details. Until server-2 lands, any agent
-        recipient id is uniformly rejected with `400`. Until ADR-0219 `visible_person` lands,
-        all participants must be non-guest workspace members (`404` otherwise).
+        `created: false` and no duplicate room/requests (replays consume no creation-cap budget);
+        reusing `clientRequestId` with a different recipient set or normalized name returns `409
+        group_dm_request_conflict`; replaying after the creator left or the room was archived
+        returns `409 group_dm_replay_unavailable` without room details. Until server-2 lands,
+        any agent recipient id is uniformly rejected with `400`. Until ADR-0219 `visible_person`
+        lands, all participants must be non-guest workspace members (`404` otherwise).
+
+
+        Abuse controls (ADR-0221 D2): guarded by per-member write budget
+        `RATE_LIMIT_GROUP_DM_CREATE_PER_MEMBER` (default 30/window), per-creator hourly/daily
+        caps (`RATE_LIMIT_GROUP_DM_CREATE_PER_HOUR` default 20 + DB 1-hour hard cap under a
+        creator advisory lock; `RATE_LIMIT_GROUP_DM_CREATE_PER_DAY` default 60 + DB 24-hour
+        backstop), per-(creator, recipient) 24-hour pair cap
+        (`RATE_LIMIT_GROUP_DM_CREATE_PAIR_PER_DAY` default 5), and concurrent pending-admission
+        rooms cap (`RATE_LIMIT_GROUP_DM_MAX_PENDING_ADMISSION_ROOMS` default 3). Replays with
+        the same `clientRequestId` still spend the per-member write budget
+        (`RATE_LIMIT_GROUP_DM_CREATE_PER_MEMBER`), while consuming no additional creation-cap
+        budget. Exceeding any cap answers `429` with `Retry-After` and records a
+        `rate_limit.exceeded` audit row.
       security:
         - bearerAuth: []
       parameters:
@@ -15617,7 +15634,8 @@ paths:
         Cc/Cf characters) or clear it with `{"name": null}`. Participant check (`404`) runs
         before the 1:1 refusal (`400`) so non-participants and departed members never learn
         whether an id is a 1:1 DM. Changing the name writes one audit row (`dm.group.renamed`)
-        and one `renamed` system line in the same transaction.
+        and one `renamed` system line in the same transaction. Guarded by per-member write
+        budget `RATE_LIMIT_GROUP_DM_RENAME_PER_MEMBER` (default 30/window, ADR-0221 D2 ⑤).
       security:
         - bearerAuth: []
       parameters:
@@ -18268,7 +18286,11 @@ components:
         `RATE_LIMIT_CHANNEL_EDIT_PER_MEMBER`), default 60; creating a work item
         (`POST …/work-items`, ADR-0222, `RATE_LIMIT_WORK_ITEM_CREATE_PER_MEMBER`),
         default 60; starting a channel huddle (`POST …/channels/{ch}/huddles`,
-        ADR-0208 D10 증보, `RATE_LIMIT_HUDDLE_START_PER_MEMBER`), default 10.
+        ADR-0208 D10 증보, `RATE_LIMIT_HUDDLE_START_PER_MEMBER`), default 10; creating a group DM
+        (`POST …/dms/groups`, ADR-0221 D2 ⑤, `RATE_LIMIT_GROUP_DM_CREATE_PER_MEMBER`), default 30
+        (plus fixed-window hourly/daily/pair/pending-room caps and DB 1-hour hard cap); renaming
+        a group DM (`PATCH …/dms/{ch}`, ADR-0221 D2 ⑤, `RATE_LIMIT_GROUP_DM_RENAME_PER_MEMBER`),
+        default 30.
         Two reads have budgets of their own:
         a conversation's picture and video list (`GET …/channels/{ch}/attachments`, ADR-0151
         amendment 11, `RATE_LIMIT_ATTACHMENT_LIST_PER_MEMBER`), default 120, and batch resolution
@@ -24700,8 +24722,9 @@ components:
             because OpenAPI 3.0 counts characters rather than UTF-8 bytes, while
             the server measures UTF-8 byte length <= 32), from the closed
             code-point classes in ADR-0225 I1
-            (`docs/api/channel-icon.vectors.json`). Lock-imitating emoji and
-            keycaps are refused.
+            (`docs/api/channel-icon.vectors.json`). Lock/key/shield lookalike
+            emoji, tag flags outside the three standard subdivision flags
+            (England, Scotland, Wales), and keycaps are refused.
 
     ChannelIconTone:
       type: string
