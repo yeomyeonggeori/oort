@@ -3505,7 +3505,9 @@ export const messageKeys = [
   "scheduled.action.sendNow",
   "scheduled.banner.action",
   "scheduled.banner.failed",
+  "scheduled.banner.failedNarrow",
   "scheduled.banner.pending",
+  "scheduled.banner.pendingNarrow",
   "scheduled.block.titleTwoLines",
   "scheduled.delete.body",
   "scheduled.delete.confirm",
@@ -9881,9 +9883,15 @@ export const argumentSpecs = {
   "scheduled.banner.failed": {
     "count": "number"
   },
+  "scheduled.banner.failedNarrow": {
+    "count": "number"
+  },
   "scheduled.banner.pending": {
     "count": "number",
     "place": "string"
+  },
+  "scheduled.banner.pendingNarrow": {
+    "count": "number"
   },
   "scheduled.block.titleTwoLines": {
     "next": "string",
@@ -15932,7 +15940,9 @@ export interface MessageArgs {
   "scheduled.action.sendNow": Record<string, never>;
   "scheduled.banner.action": Record<string, never>;
   "scheduled.banner.failed": { count: number };
+  "scheduled.banner.failedNarrow": { count: number };
   "scheduled.banner.pending": { count: number; place: string };
+  "scheduled.banner.pendingNarrow": { count: number };
   "scheduled.block.titleTwoLines": { next: string; reason: string };
   "scheduled.delete.body": Record<string, never>;
   "scheduled.delete.confirm": Record<string, never>;

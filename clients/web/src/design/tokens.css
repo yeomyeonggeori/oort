@@ -3210,13 +3210,15 @@
     margin-inline: 0;
   }
 
-  /* 막힌 까닭 툴팁(#6586, 시안 7 D6 답 가): 면(`--muted-soft`)은 그대로 두고 폭 228 안에서 어절로 줄바꿈한다.
+  /* 막힌 까닭 툴팁(#6586, 시안 7 D6 답 가 · #6598): 면(`--muted-soft`)은 그대로 두고 폭 228 안에서 어절로 줄바꿈하며,
+   * `text-wrap: balance`로 마지막 줄에 낱말 하나만 홀로 남지 않게 줄 끝을 고른다.
    * 아래 `[data-capped]`가 뒤에 오므로 판이 228보다 더 좁으면 판 폭으로 한 번 더 줄어든다. */
   &[data-max-width="reason"] {
     inline-size: max-content;
     max-inline-size: var(--spacing-tooltip-reason);
     white-space: normal;
     word-break: keep-all;
+    text-wrap: balance;
   }
 
   &[data-capped] {

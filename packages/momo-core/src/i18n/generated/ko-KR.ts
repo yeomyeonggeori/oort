@@ -25814,6 +25814,21 @@ export const catalog: MessageCatalog = {
       "value": "개를 보내지 못했어요"
     }
   ],
+  "scheduled.banner.failedNarrow": [
+    {
+      "type": 0,
+      "value": "예약 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개를 보내지 못했어요"
+    }
+  ],
   "scheduled.banner.pending": [
     {
       "type": 0,
@@ -25852,6 +25867,21 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "에 예약된 메시지 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "scheduled.banner.pendingNarrow": [
+    {
+      "type": 0,
+      "value": "예약된 메시지 "
     },
     {
       "type": 2,
@@ -26160,7 +26190,7 @@ export const catalog: MessageCatalog = {
   "scheduled.empty.bodyWeb": [
     {
       "type": 0,
-      "value": "메시지를 쓰고 보내기 옆 화살표에서 시각을 고르면 예약돼요"
+      "value": "메시지를 쓰고 보내기 옆 「예약해서 보내기」 시계 단추에서 시각을 고르면 예약돼요"
     }
   ],
   "scheduled.empty.title": [

@@ -28078,6 +28078,38 @@ export const catalog: MessageCatalog = {
       "value": " couldn't be sent"
     }
   ],
+  "scheduled.banner.failedNarrow": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " message not sent"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " messages not sent"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "scheduled.banner.pending": [
     {
       "type": 6,
@@ -28142,6 +28174,38 @@ export const catalog: MessageCatalog = {
           ]
         }
       }
+    }
+  ],
+  "scheduled.banner.pendingNarrow": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " scheduled message"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " scheduled messages"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "scheduled.block.titleTwoLines": [
@@ -28431,7 +28495,7 @@ export const catalog: MessageCatalog = {
   "scheduled.empty.bodyWeb": [
     {
       "type": 0,
-      "value": "Write a message, then pick a time from the arrow next to Send"
+      "value": "Write a message, then pick a time from the Schedule send clock button next to Send"
     }
   ],
   "scheduled.empty.title": [

@@ -69,9 +69,21 @@ export interface ScheduleSendMenuProps {
   blockedTitle: string | null;
   /** `composer` 또는 `thread-composer`. */
   testIdPrefix: string;
+  /** 호스트 표면(`channel` 기본, `thread`는 폭 320 스레드 판 왼쪽 경계 안으로 메뉴 자리를 맞춘다). */
+  surface?: "channel" | "thread";
   /** 보내기 원 오른쪽 클릭으로 같은 메뉴를 열 때 호출부가 넘기는 손잡이 ref. */
   handleRef?: MutableRefObject<ScheduleSendMenuHandle | null>;
 }
+
+/**
+ * 스레드 판(폭 320)의 예약 메뉴 가로 정렬 보정(px, #6598).
+ *
+ * 시계 단추(34) 오른쪽에 틈(4) + 보내기 원(34) = 38px가 서므로, 스레드 판에서 `align="end"` 기본값(0)은
+ * 폭 272 메뉴가 시계 오른쪽 끝에서 왼쪽으로 펼쳐져 320 판 왼쪽 경계를 약 15px 넘는다. `-38`로 보내기 원
+ * 오른쪽 끝에 맞추면 320 판 안에서 왼쪽 끝 ≥ 판 왼쪽 끝(+23px)으로 서고, 더 좁은 판에서는
+ * `collisionBoundary`가 스레드 판 안쪽에 가둔다. 채널 입력창은 기본값(0) 그대로다.
+ */
+export const THREAD_SCHEDULE_MENU_ALIGN_OFFSET = -38;
 
 /** 시계 단추(34 원, 600px 미만은 44). `Button variant="ghost" size="icon"` 위에 얹는 클래스. */
 export const SCHEDULE_TRIGGER_CLASS =
@@ -106,6 +118,7 @@ export function ScheduleSendMenu({
   returnFocus,
   blockedTitle,
   testIdPrefix,
+  surface = "channel",
   handleRef,
 }: ScheduleSendMenuProps) {
   const formatMessage = useFormatMessage();
@@ -144,6 +157,10 @@ export function ScheduleSendMenu({
   if (hidden) return null;
 
   const triggerLabel = formatMessage(SCHEDULED_COPY.trigger.label);
+  const inThread = surface === "thread";
+  const threadBoundary = inThread
+    ? (triggerRef.current?.closest<HTMLElement>('[data-testid="thread-panel"]') ?? undefined)
+    : undefined;
 
   return (
     <>
@@ -200,6 +217,8 @@ export function ScheduleSendMenu({
           ref={contentRef}
           side="top"
           align="end"
+          alignOffset={inThread ? THREAD_SCHEDULE_MENU_ALIGN_OFFSET : undefined}
+          collisionBoundary={threadBoundary}
           className={SCHEDULE_MENU_CONTENT_CLASS}
           data-testid={`${testIdPrefix}-schedule-menu`}
           // 메뉴는 포털에 서지만 React 이벤트는 입력창 그릇까지 올라간다. 그릇은 빈 면적의 누름에 캐럿을 입력창으로
