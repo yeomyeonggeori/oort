@@ -730,7 +730,7 @@ pub async fn archive(
         })
         .await;
 
-    let summary = settle_db("channels.archive", outcome)?;
+    let summary = super::work_item_handoffs::settle_work_item_db("channels.archive", outcome)?;
     Ok(Json(UpdateChannelResponse {
         channel: channel_dto(&summary),
     }))
@@ -838,7 +838,7 @@ pub async fn unarchive(
         Err(error) if is_channel_name_conflict(&error) => Ok(Err(channel_name_conflict())),
         other => other,
     };
-    let summary = settle_db("channels.unarchive", outcome)?;
+    let summary = super::work_item_handoffs::settle_work_item_db("channels.unarchive", outcome)?;
     Ok(Json(UpdateChannelResponse {
         channel: channel_dto(&summary),
     }))

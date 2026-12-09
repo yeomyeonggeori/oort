@@ -853,15 +853,31 @@ pub enum ChannelArchiveLockOutcome {
 /// Authorize the caller and row-lock the target channel for archive / unarchive
 /// in a single tenant transaction (ADR-0229 R19).
 ///
-/// The workspace membership row is locked first (`active_workspace_role_for_update`),
-/// then the channel row (`FOR UPDATE OF c`). Guests are refused before reading
-/// `channel`, so their response never depends on channel existence.
+/// Lock order: unlocked preflight rejects non-members and guests without
+/// queueing, then workspace-scoped `lock_membership_mutation` (`L0`), then the
+/// actor's workspace membership and member rows (`active_workspace_role_for_update`:
+/// `FOR UPDATE OF wm`, `FOR NO KEY UPDATE OF m`), then the channel row
+/// (`FOR UPDATE OF c`). Taking `L0` first serializes channel archive/unarchive
+/// with membership lifecycle mutations (including channel leave, which holds
+/// `channel` before locking candidate `member` rows). Guests are refused before
+/// reading `channel`, so their response never depends on channel existence.
 pub async fn lock_channel_archive_target_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     channel_id: Uuid,
     actor_id: Uuid,
 ) -> Result<ChannelArchiveLockOutcome, DbError> {
+    let Some(preflight_role) =
+        momo_auth::active_workspace_role(conn, workspace_id, actor_id).await?
+    else {
+        return Ok(ChannelArchiveLockOutcome::NotWorkspaceMember);
+    };
+    if preflight_role == momo_auth::WorkspaceRole::Guest {
+        return Ok(ChannelArchiveLockOutcome::Forbidden);
+    }
+
+    momo_settings::lock_membership_mutation(conn, workspace_id).await?;
+
     let Some(workspace_role) =
         momo_auth::active_workspace_role_for_update(conn, workspace_id, actor_id).await?
     else {
