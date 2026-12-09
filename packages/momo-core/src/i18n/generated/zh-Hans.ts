@@ -3766,5 +3766,89 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": "新消息"
     }
+  ],
+  "workspace.rail.reauthLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，需要重新登录"
+    }
+  ],
+  "workspace.rail.switchingLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，正在切换"
+    }
+  ],
+  "workspace.switch.dismiss": [
+    {
+      "type": 0,
+      "value": "关闭"
+    }
+  ],
+  "workspace.switch.failedReauth": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "需要重新登录，已返回上一个工作区。"
+    }
+  ],
+  "workspace.switch.failedUnreachable": [
+    {
+      "type": 0,
+      "value": "无法连接到"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，已返回上一个工作区。请检查网络后重试。"
+    }
+  ],
+  "workspace.switch.loading": [
+    {
+      "type": 0,
+      "value": "正在切换工作区"
+    }
+  ],
+  "workspace.switch.loadingNamed": [
+    {
+      "type": 0,
+      "value": "正在切换到"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workspace.switch.retry": [
+    {
+      "type": 0,
+      "value": "重试"
+    }
+  ],
+  "workspace.switch.returnPrevious": [
+    {
+      "type": 0,
+      "value": "返回上一个工作区"
+    }
+  ],
+  "workspace.switch.slow": [
+    {
+      "type": 0,
+      "value": "切换耗时比平时更长。您可以检查网络连接，或返回上一个工作区。"
+    }
   ]
 };

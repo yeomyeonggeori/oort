@@ -25,6 +25,13 @@ import { currentQueryClient } from "@/app/queryClient";
 import { resetRouteQueries } from "@/app/retryScope";
 import { RenderErrorBoundary } from "@/features/common/RenderErrorBoundary";
 import { ConnectionBanner } from "@/features/common/ConnectionBanner";
+import { WorkspaceSwitchErrorBanner } from "@/app/WorkspaceSwitchingScreen";
+import {
+  dismissWorkspaceSwitchError,
+  requestWorkspaceSwitch,
+  useWorkspaceSwitch,
+} from "@/app/workspaceSwitch";
+import { getCurrentSlot } from "@/lib/session";
 import { ConnectionProvider } from "@/features/common/connectionModel";
 import { showsConnectionBanner } from "@momo/core/features/connection/screenState";
 import { QuickSwitcher } from "@/app/QuickSwitcher";
@@ -105,6 +112,9 @@ export function AppShell({
   const [realtime, setRealtime] = useState<RealtimeHandle | null>(null);
   const [connStatus, setConnStatus] = useState<RealtimeStatus>("connecting");
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const workspaceSwitch = useWorkspaceSwitch();
+  const switchError =
+    workspaceSwitch.phase === "idle" ? workspaceSwitch.error : null;
   // 목록 열 접힘 (#1864 → #3280). 모든 탭이 공유하는 한 벌이고(「내 작업」의 세션 목록
   // 포함) 기기별로 기억한다: #1864는 저장하지 않는 셸 수명 상태로 뒀으나 owner가 이 범위에서
   // 「기기별로 기억」을 결재했다(2026-10-01). 저장소 접근은 store가 try/catch로 감싼다.
@@ -463,6 +473,20 @@ export function AppShell({
                 showsConnectionBanner({ asDrawer: isMobile, listCollapsed: listColumnCollapsed }) && (
                   <ConnectionBanner />
                 )}
+              {switchError && (
+                <WorkspaceSwitchErrorBanner
+                  error={switchError}
+                  onRetry={() =>
+                    requestWorkspaceSwitch({
+                      targetSlot: switchError.targetSlot,
+                      targetLabel: switchError.targetLabel,
+                      fromSlot: getCurrentSlot(),
+                      fromSession: session,
+                    })
+                  }
+                  onDismiss={dismissWorkspaceSwitchError}
+                />
+              )}
               {/* ADE 관제 요약 한 줄 (ADR-0154 D2, 이슈 1135). 연결 배너와 같은
                * 자리에 있고 이유도 같다: 재료의 절반이 워크스페이스 전역이라
                * 채널 헤더에 두면 지금 보고 있는 방 밖의 작업이 화면에서 사라진다.

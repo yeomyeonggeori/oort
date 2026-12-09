@@ -1,5 +1,6 @@
 import {
   ACCOUNT_LEDGER_KEY,
+  ACCOUNT_SLOT_MAX,
   ACCOUNT_SLOTS,
   FIRST_SLOT,
   admitAccountOrigin,
@@ -20,6 +21,7 @@ import {
   unfinishedRemovals,
   withRow,
   type AccountLedger,
+  type AccountState,
   type FirstSlotProbe,
   type LedgerRow,
 } from "@momo/core/lib/accountSet";
@@ -941,6 +943,87 @@ export function getAccountLedger(): AccountLedger | null {
   return readLedger();
 }
 
+/** One account entry rendered in the workspace rail (ADR-0227 D1 · 시안 5 K1). */
+export interface RailAccountItem {
+  readonly slot: number;
+  readonly workspaceId: string;
+  readonly memberId: string;
+  readonly workspaceName?: string;
+  readonly state: AccountState;
+  readonly current: boolean;
+}
+
+export interface RailAccountsSnapshot {
+  readonly currentSlot: number;
+  readonly accounts: readonly RailAccountItem[];
+}
+
+let cachedRailSnapshot: {
+  slot: number;
+  raw: string | null;
+  volatile: AccountLedger | null | undefined;
+  value: RailAccountsSnapshot;
+} | null = null;
+
+/**
+ * Referentially stable snapshot of accounts on this device for the workspace
+ * rail (`useSyncExternalStore`). Preserves ledger addition order (시안 5 K1),
+ * hides rows marked `removing` (I-5), and caps at `ACCOUNT_SLOT_MAX` (9).
+ */
+export function getRailAccountsSnapshot(): RailAccountsSnapshot {
+  const raw = volatileLedger !== undefined ? null : readRaw(ACCOUNT_LEDGER_KEY);
+  if (
+    cachedRailSnapshot !== null &&
+    cachedRailSnapshot.slot === currentSlot &&
+    cachedRailSnapshot.raw === raw &&
+    cachedRailSnapshot.volatile === volatileLedger
+  ) {
+    return cachedRailSnapshot.value;
+  }
+  const ledger = readLedger();
+  const accounts: RailAccountItem[] = (ledger?.rows ?? [])
+    .filter((row) => !row.removing)
+    .slice(0, ACCOUNT_SLOT_MAX)
+    .map((row) => ({
+      slot: row.slot,
+      workspaceId: row.workspaceId,
+      memberId: row.memberId,
+      ...(row.workspaceName ? { workspaceName: row.workspaceName } : {}),
+      state: row.state,
+      current: row.slot === currentSlot,
+    }));
+  const value: RailAccountsSnapshot = { currentSlot, accounts };
+  cachedRailSnapshot = { slot: currentSlot, raw, volatile: volatileLedger, value };
+  return value;
+}
+
+/**
+ * Update the cached workspace name copy in the ledger for `slot` (ADR-0227 D1).
+ * Display-only for the rail tile: never used for routing, only written when
+ * `slot` still holds `workspaceId` and the trimmed name actually changed.
+ */
+export function updateLedgerWorkspaceCopy(
+  slot: number,
+  workspaceId: string,
+  copy: { workspaceName?: string }
+): void {
+  const trimmed = copy.workspaceName?.trim();
+  if (!trimmed || !isAccountSlot(slot)) return;
+  const ledger = readLedger();
+  const row = rowOf(ledger, slot);
+  if (!ledger || !row || row.removing) return;
+  if (row.workspaceId.toLowerCase() !== workspaceId.toLowerCase()) return;
+  if (row.workspaceName === trimmed) return;
+  writeLedger(withRow(ledger, { ...row, workspaceName: trimmed }));
+  notify();
+}
+
+/** Ensure `slot`'s store has settled where its refresh token lives before restoring it. */
+export function ensureSlotStoreReady(slot: number): Promise<void> {
+  if (!isAccountSlot(slot)) return Promise.resolve();
+  return storeFor(slot).initSessionStore();
+}
+
 /** Read at the shell’s request. Unknown storage cannot establish that an owner is absent. */
 export function workHostLedgerSnapshot(): AccountLedger | null {
   const raw = probeRaw(ACCOUNT_LEDGER_KEY);
@@ -1453,10 +1536,13 @@ function recordSignIn(slotStore: SlotStore, response: LoginResponse): void {
   }
   const ledger = readLedger();
   const previous = rowOf(ledger, slotStore.slot);
+  const keepWorkspaceName =
+    previous && sameAccount(previous, identity) && !previous.removing ? previous.workspaceName : undefined;
   const row: LedgerRow = {
     slot: slotStore.slot,
     generation: previous && sameAccount(previous, identity) && !previous.removing ? previous.generation : newGeneration(),
     ...identity,
+    ...(keepWorkspaceName ? { workspaceName: keepWorkspaceName } : {}),
     addedAtMs: previous?.addedAtMs ?? Date.now(),
     state: "ok",
   };

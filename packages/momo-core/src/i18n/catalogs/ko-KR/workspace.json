@@ -75,5 +75,15 @@
   "workspace.directory.selfNamed": "{name} (나)",
   "workspace.directory.self": "나",
   "workspace.delegate.destinationDm": "{agent} · 이 DM으로 보내요",
-  "workspace.delegate.destinationChannel": "{agent} · #{channel} 채널로 보내요"
+  "workspace.delegate.destinationChannel": "{agent} · #{channel} 채널로 보내요",
+  "workspace.rail.reauthLabel": "{name}, 다시 로그인 필요",
+  "workspace.rail.switchingLabel": "{name}, 전환 중",
+  "workspace.switch.loading": "워크스페이스를 바꾸고 있어요",
+  "workspace.switch.loadingNamed": "{name} 워크스페이스로 옮기고 있어요",
+  "workspace.switch.slow": "전환이 평소보다 오래 걸리고 있어요. 연결 상태를 확인하거나 이전 워크스페이스로 돌아갈 수 있어요.",
+  "workspace.switch.returnPrevious": "이전 워크스페이스로 돌아가기",
+  "workspace.switch.failedUnreachable": "{name}에 연결하지 못해 이전 워크스페이스로 돌아왔어요. 네트워크를 확인하고 다시 시도하세요.",
+  "workspace.switch.failedReauth": "{name} 계정은 다시 로그인이 필요해요. 이전 워크스페이스로 돌아왔어요.",
+  "workspace.switch.retry": "다시 시도",
+  "workspace.switch.dismiss": "닫기"
 }

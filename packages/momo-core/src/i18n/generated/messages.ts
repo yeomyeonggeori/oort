@@ -5221,13 +5221,23 @@ export const messageKeys = [
   "workspace.name.staleParticle",
   "workspace.name.stalePrefix",
   "workspace.name.staleSuffix",
+  "workspace.rail.reauthLabel",
+  "workspace.rail.switchingLabel",
   "workspace.serverAddress.copied",
   "workspace.serverAddress.copiedName",
   "workspace.serverAddress.copy",
   "workspace.serverAddress.copyFailed",
   "workspace.serverAddress.copyName",
   "workspace.serverAddress.label",
-  "workspace.serverAddress.note"
+  "workspace.serverAddress.note",
+  "workspace.switch.dismiss",
+  "workspace.switch.failedReauth",
+  "workspace.switch.failedUnreachable",
+  "workspace.switch.loading",
+  "workspace.switch.loadingNamed",
+  "workspace.switch.retry",
+  "workspace.switch.returnPrevious",
+  "workspace.switch.slow"
 ] as const;
 
 export type MessageKey = typeof messageKeys[number];
@@ -12497,13 +12507,33 @@ export const argumentSpecs = {
   },
   "workspace.name.stalePrefix": {},
   "workspace.name.staleSuffix": {},
+  "workspace.rail.reauthLabel": {
+    "name": "string"
+  },
+  "workspace.rail.switchingLabel": {
+    "name": "string"
+  },
   "workspace.serverAddress.copied": {},
   "workspace.serverAddress.copiedName": {},
   "workspace.serverAddress.copy": {},
   "workspace.serverAddress.copyFailed": {},
   "workspace.serverAddress.copyName": {},
   "workspace.serverAddress.label": {},
-  "workspace.serverAddress.note": {}
+  "workspace.serverAddress.note": {},
+  "workspace.switch.dismiss": {},
+  "workspace.switch.failedReauth": {
+    "name": "string"
+  },
+  "workspace.switch.failedUnreachable": {
+    "name": "string"
+  },
+  "workspace.switch.loading": {},
+  "workspace.switch.loadingNamed": {
+    "name": "string"
+  },
+  "workspace.switch.retry": {},
+  "workspace.switch.returnPrevious": {},
+  "workspace.switch.slow": {}
 } as const;
 
 export interface MessageArgs {
@@ -17728,6 +17758,8 @@ export interface MessageArgs {
   "workspace.name.staleParticle": { particle: string };
   "workspace.name.stalePrefix": Record<string, never>;
   "workspace.name.staleSuffix": Record<string, never>;
+  "workspace.rail.reauthLabel": { name: string };
+  "workspace.rail.switchingLabel": { name: string };
   "workspace.serverAddress.copied": Record<string, never>;
   "workspace.serverAddress.copiedName": Record<string, never>;
   "workspace.serverAddress.copy": Record<string, never>;
@@ -17735,4 +17767,12 @@ export interface MessageArgs {
   "workspace.serverAddress.copyName": Record<string, never>;
   "workspace.serverAddress.label": Record<string, never>;
   "workspace.serverAddress.note": Record<string, never>;
+  "workspace.switch.dismiss": Record<string, never>;
+  "workspace.switch.failedReauth": { name: string };
+  "workspace.switch.failedUnreachable": { name: string };
+  "workspace.switch.loading": Record<string, never>;
+  "workspace.switch.loadingNamed": { name: string };
+  "workspace.switch.retry": Record<string, never>;
+  "workspace.switch.returnPrevious": Record<string, never>;
+  "workspace.switch.slow": Record<string, never>;
 }

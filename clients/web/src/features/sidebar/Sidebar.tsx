@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, usePresence, useReducedMotion } from "motion/react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
@@ -13,6 +13,13 @@ import { useQuery } from "@tanstack/react-query";
 import { uuidEq, type Channel } from "@momo/core/lib/api";
 import { fetchWorkspace } from "@momo/core/features/settings/api";
 import { useSession } from "@/app/session";
+import { requestWorkspaceSwitch } from "@/app/workspaceSwitch";
+import {
+  getCurrentSlot,
+  getRailAccountsSnapshot,
+  subscribeSession,
+  updateLedgerWorkspaceCopy,
+} from "@/lib/session";
 import { isSidebarTreeInert } from "@/app/sidebarPane";
 import { useInertWhile, useShellNav } from "@/app/shellNav";
 import { useApprovalWaits } from "@/features/inbox/useInbox";
@@ -292,6 +299,20 @@ export function Sidebar({
     queryFn: () => fetchWorkspace(workspaceId),
     retry: false,
   });
+
+  // 기기 장부의 워크스페이스 이름 사본을 최신 서버 응답으로 맞춘다(ADR-0227 D1 · 시안 5 K1).
+  const railAccounts = useSyncExternalStore(
+    subscribeSession,
+    getRailAccountsSnapshot,
+    getRailAccountsSnapshot
+  );
+  const resolvedWorkspaceName = workspaceQuery.data?.name;
+  useEffect(() => {
+    if (!resolvedWorkspaceName) return;
+    updateLedgerWorkspaceCopy(getCurrentSlot(), workspaceId, {
+      workspaceName: resolvedWorkspaceName,
+    });
+  }, [resolvedWorkspaceName, workspaceId]);
 
   const wsTile = workspaceRailTile(
     formatMessage,
@@ -953,6 +974,17 @@ export function Sidebar({
           }}
           workspaceId={workspaceId}
           avatarUrl={workspaceQuery.data?.avatarUrl}
+          accounts={railAccounts.accounts}
+          currentSlot={railAccounts.currentSlot}
+          onSelectSlot={(targetSlot, targetLabel, viaKeyboard) => {
+            requestWorkspaceSwitch({
+              targetSlot,
+              targetLabel,
+              fromSlot: railAccounts.currentSlot,
+              fromSession: session,
+              focusTarget: viaKeyboard,
+            });
+          }}
           active={railActive}
           collapsed={railCollapsed}
           marks={railMarks}

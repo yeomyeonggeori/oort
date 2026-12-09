@@ -28,6 +28,11 @@ import {
 } from "@/features/onboarding/ownerOnboardingStore";
 import { AppShell } from "@/app/AppShell";
 import { RestoringScreen } from "@/app/RestoringScreen";
+import { WorkspaceSwitchingScreen } from "@/app/WorkspaceSwitchingScreen";
+import {
+  cancelSlowWorkspaceSwitch,
+  useWorkspaceSwitch,
+} from "@/app/workspaceSwitch";
 import { Skeleton } from "@/features/common/States";
 import { RenderErrorBoundary } from "@/features/common/RenderErrorBoundary";
 import { ChannelRoute } from "@/features/channels/ChannelRoute";
@@ -176,6 +181,7 @@ function FirstRunSession({
 export function App() {
   const { status, session, signIn, signOut, replaceSessionMember } =
     useRestoredSession();
+  const workspaceSwitch = useWorkspaceSwitch();
   // 로그인 화면 위 「서버에 닿지 못했어요」의 다시 시도(#5221): 저장된 로그인으로 복원을 한 번 더 시도한다. 회전은 한 번에 하나만
   // 날아간다(`rotationInFlight`)라서 처음 시도가 아직 끝나지 않았어도 같은 요청에 합류한다.
   const retryRestore = useCallback(async () => {
@@ -261,6 +267,19 @@ export function App() {
   // 서버의 authorize 가 `/oauth/cli?request=...` 로 넘긴다(cliConsentPath.ts).
   if (isCliConsentPath(window.location.pathname)) {
     return <CliConsentRoute status={status} session={session} onLoggedIn={signIn} />;
+  }
+
+  if (workspaceSwitch.phase === "switching") {
+    // ADR-0227 D4 ② · Acceptance #4: 전환이 시작되는 첫 프레임부터 앞 워크스페이스의
+    // 대화·초안·이름을 화면과 DOM에서 즉시 비우고 뼈대를 보여 준다.
+    return (
+      <WorkspaceSwitchingScreen
+        targetSlot={workspaceSwitch.targetSlot}
+        targetLabel={workspaceSwitch.targetLabel}
+        slow={workspaceSwitch.slow}
+        onReturnPrevious={cancelSlowWorkspaceSwitch}
+      />
+    );
   }
 
   if (status === "restoring") {

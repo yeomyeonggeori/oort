@@ -1,1 +1,12 @@
-{}
+{
+  "workspace.rail.reauthLabel": "{name}，需要重新登录",
+  "workspace.rail.switchingLabel": "{name}，正在切换",
+  "workspace.switch.loading": "正在切换工作区",
+  "workspace.switch.loadingNamed": "正在切换到{name}",
+  "workspace.switch.slow": "切换耗时比平时更长。您可以检查网络连接，或返回上一个工作区。",
+  "workspace.switch.returnPrevious": "返回上一个工作区",
+  "workspace.switch.failedUnreachable": "无法连接到{name}，已返回上一个工作区。请检查网络后重试。",
+  "workspace.switch.failedReauth": "{name}需要重新登录，已返回上一个工作区。",
+  "workspace.switch.retry": "重试",
+  "workspace.switch.dismiss": "关闭"
+}
