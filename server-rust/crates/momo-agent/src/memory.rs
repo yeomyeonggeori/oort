@@ -663,19 +663,18 @@ const SERVE_TOPIC_COLS: &str = "requester_member_id, answer_channel_id, topic_id
 
 /// Topics permitted for `run_id`'s answer, or `None` when the run has no human requester, a
 /// memory switch is off, or no topic passes all four field rules. Calls `mem_serve_topics`, which
-/// delegates directly to `mem_read_topics_core` — zero post-filtering in Rust.
+/// derives requester, answer channel, and restricted-run status from the `agent_run` row in DB
+/// (#6544) and delegates directly to `mem_read_topics_core` — zero post-filtering in Rust.
 pub async fn serve_topics(
     conn: &mut PgConnection,
     run_id: Uuid,
     limit: i32,
-    restricted: bool,
 ) -> Result<Option<ServeTopics>, DbError> {
     let rows = sqlx::query(&format!(
-        "SELECT {SERVE_TOPIC_COLS} FROM mem_serve_topics($1, $2, $3)"
+        "SELECT {SERVE_TOPIC_COLS} FROM mem_serve_topics($1, $2)"
     ))
     .bind(run_id)
     .bind(limit)
-    .bind(restricted)
     .fetch_all(&mut *conn)
     .await?;
     let Some(first) = rows.first() else {
@@ -708,24 +707,23 @@ pub async fn serve_topics(
 }
 
 /// Re-check topic evidence references for `run_id` (`mem_serve_topic_evidence` ->
-/// `mem_read_topic_evidence_core`).
+/// `mem_read_topic_evidence_core`). Restricted-run status is derived by the DB from `agent_run`
+/// (#6544), never supplied by the caller.
 pub async fn serve_topic_evidence(
     conn: &mut PgConnection,
     run_id: Uuid,
     topic_id: Uuid,
     item_id: Option<Uuid>,
     message_id: Option<Uuid>,
-    restricted: bool,
 ) -> Result<Vec<ServeTopicEvidenceRef>, DbError> {
     let rows = sqlx::query(
         "SELECT item_id, message_id, channel_id, seq \
-           FROM mem_serve_topic_evidence($1, $2, $3, $4, $5)",
+           FROM mem_serve_topic_evidence($1, $2, $3, $4)",
     )
     .bind(run_id)
     .bind(topic_id)
     .bind(item_id)
     .bind(message_id)
-    .bind(restricted)
     .fetch_all(&mut *conn)
     .await?;
     rows.iter()

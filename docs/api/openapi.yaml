@@ -4805,14 +4805,16 @@ paths:
             cap 400 and at least 100 durable slots reserved for human `prompt` rows; no separate
             reverse-direction floor when humans fill all 500 slots because linked `agent_run_event`
             terminal rows and trimmed agent intermediate rows do not consume this cap), or a
-            retryable write timeout (`work_item_event_lock_timeout` when waiting on the work item
-            row lock exceeded `lock_timeout`, or `work_item_event_statement_timeout` when a write
-            statement exceeded `statement_timeout`; both carry `Retry-After` and are safe to retry,
-            #6463). Nothing is written and 0 realtime frames are emitted.
+            retryable write conflict (`work_item_event_lock_timeout` when waiting on any lock inside
+            the write transaction exceeded `lock_timeout` or the write transaction was chosen as a
+            deadlock victim, or `work_item_event_statement_timeout` when a statement inside the
+            write transaction exceeded `statement_timeout` or was canceled; both carry `Retry-After`
+            and are safe to retry, #6463 · #6482). Nothing is written and 0 realtime frames are
+            emitted.
           headers:
             Retry-After:
               description: >
-                Seconds to wait before trying again; sent only with retryable timeout codes
+                Seconds to wait before trying again; sent only with retryable write-conflict codes
                 (`work_item_event_lock_timeout` and `work_item_event_statement_timeout`).
               schema:
                 type: integer
@@ -9376,14 +9378,16 @@ paths:
       operationId: listChannelMemoryTopics
       summary: Permission-checked memory topics of one channel.
       description: >
-        ADR-0196 증보 2026-12-02 기1 (#6504). Mounted only while
+        ADR-0196 증보 2026-12-02 기1 (#6504, #6544). Mounted only while
         `MEMORY_TOPIC_READ_ENABLED=true` (default off; when off, returns 404).
         Human-only. All four topic fields (name/path, count, summary, evidence)
         are judged in PostgreSQL (`mem_read_topics` -> `mem_read_topics_core`)
-        before grouping, counting, ordering, and slicing. Topics with zero
-        visible current items or unverifiable name provenance are omitted.
-        Unreadable, empty, and nonexistent channels answer the same empty
-        `200 {"topics":[]}` with zero hidden/total counts.
+        before grouping, counting, ordering, and slicing. Per-request DB
+        judgment work is bounded; any remainder continues on the next page via
+        an opaque sealed `nextCursor`. Topics with zero visible current items
+        or unverifiable name provenance are omitted. Unreadable, empty, and
+        nonexistent channels answer the same empty `200 {"topics":[]}` with
+        zero hidden/total counts.
       security:
         - bearerAuth: []
       parameters:
@@ -9432,12 +9436,15 @@ paths:
       operationId: listWorkspaceMemoryTopics
       summary: Permission-checked memory topics grouped by readable channel.
       description: >
-        ADR-0196 증보 2026-12-02 기1 (#6504), 10b H14. Mounted only while
+        ADR-0196 증보 2026-12-02 기1 (#6504, #6544), 10b H14. Mounted only while
         `MEMORY_TOPIC_READ_ENABLED=true` (default off; when off, returns 404).
-        Human-only. Returns visible topics judged in PostgreSQL first, grouped
-        by channel in first-seen order; channels with zero visible topics are
-        absent and zero hidden/total counts appear anywhere in the payload or
-        cursor.
+        Human-only. Returns visible topics judged in PostgreSQL first within a
+        bounded per-request judgment cap, grouped by channel in first-seen
+        order; any remainder beyond the cap continues via an opaque sealed
+        `nextCursor` (a page may return an empty `channels` list with
+        `nextCursor` when earlier candidates in a readable channel were hidden).
+        Channels with zero visible topics are absent and zero hidden/total
+        counts appear anywhere in the payload or cursor.
       security:
         - bearerAuth: []
       parameters:
@@ -24688,11 +24695,13 @@ components:
         value:
           type: string
           minLength: 1
-          maxLength: 32
           description: >
-            One emoji sequence (UTF-8 <= 32 bytes) from the closed code-point
-            classes in ADR-0225 I1 (`docs/api/channel-icon.vectors.json`).
-            Lock-imitating emoji and keycaps are refused.
+            One emoji sequence, 1..=32 UTF-8 bytes (`maxLength` is omitted
+            because OpenAPI 3.0 counts characters rather than UTF-8 bytes, while
+            the server measures UTF-8 byte length <= 32), from the closed
+            code-point classes in ADR-0225 I1
+            (`docs/api/channel-icon.vectors.json`). Lock-imitating emoji and
+            keycaps are refused.
 
     ChannelIconTone:
       type: string

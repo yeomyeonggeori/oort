@@ -29,6 +29,8 @@
 //!    does not change existing agent-creation, call, edit, or billing
 //!    authorization decisions.
 
+use momo_db::DbError;
+use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 use crate::subscription::{
@@ -402,6 +404,10 @@ pub enum PendingBlockedAction {
     MigrationApproval,
 }
 
+/// Closed 409 error code returned when a caller attempts an action blocked on
+/// an agent whose classification is still `Pending` (ADR-0198 증보 3 D8 · #6521).
+pub const CODE_CLASSIFICATION_PENDING: &str = "classification_pending";
+
 /// Returns `true` only when the agent's classification is settled (`Classified`)
 /// and satisfies the action's precondition. `Pending` rows always return `false`
 /// (fail-closed).
@@ -423,6 +429,36 @@ pub fn pending_guard_allows(
     }
 }
 
+/// Read an agent row's stored classification pair inside a tenant transaction.
+///
+/// Returns `Ok(None)` when the agent row does not exist in `workspace_id`. Any
+/// missing or malformed stored pair fails closed via
+/// [`parse_stored_classification`] to `(None, AgentClassificationStatus::Pending)`.
+pub async fn load_agent_classification_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<Option<(Option<AgentClassification>, AgentClassificationStatus)>, DbError> {
+    let row = sqlx::query(
+        "SELECT classification, classification_status \
+           FROM agent \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let stored_classification: Option<String> = row.try_get("classification")?;
+    let stored_status: String = row.try_get("classification_status")?;
+    Ok(Some(parse_stored_classification(
+        stored_classification.as_deref(),
+        &stored_status,
+    )))
+}
+
 // ---------------------------------------------------------------------------
 // New-registration authorization and metadata (ADR-0229 R01 · R02)
 // ---------------------------------------------------------------------------
@@ -438,6 +474,16 @@ pub enum RegistrationCallerRole {
 }
 
 impl RegistrationCallerRole {
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "owner" => Some(Self::Owner),
+            "admin" => Some(Self::Admin),
+            "member" => Some(Self::Member),
+            "guest" => Some(Self::Guest),
+            _ => None,
+        }
+    }
+
     pub const fn is_admin(self) -> bool {
         matches!(self, Self::Owner | Self::Admin)
     }
@@ -445,6 +491,187 @@ impl RegistrationCallerRole {
     pub const fn is_non_guest(self) -> bool {
         !matches!(self, Self::Guest)
     }
+}
+
+// ---------------------------------------------------------------------------
+// Active, non-guest human qualification for co-managing owner & registrant
+// (ADR-0229 D1-2 · R01 · R02 · ADR-0198 증보 3 D8 · #6521)
+// ---------------------------------------------------------------------------
+
+/// Current lifecycle, kind, and workspace-role facts for a member referenced by
+/// `agent.co_managing_owner_id` or `agent.registered_by_member_id`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MemberQualificationFacts {
+    pub is_human: bool,
+    pub is_active: bool,
+    pub is_not_deleted: bool,
+    pub role: Option<RegistrationCallerRole>,
+}
+
+impl MemberQualificationFacts {
+    /// Returns `true` only when the member is currently an active, non-deleted,
+    /// non-guest human workspace member.
+    pub const fn is_active_non_guest_human(self) -> bool {
+        self.is_human
+            && self.is_active
+            && self.is_not_deleted
+            && match self.role {
+                Some(role) => role.is_non_guest(),
+                None => false,
+            }
+    }
+}
+
+/// Pure use-time check for whether `actor_member_id` currently holds
+/// co-managing owner authority on an agent (#6521).
+///
+/// Returns `true` ONLY when:
+/// 1. the agent is settled as `Classified` + `Team`,
+/// 2. `co_managing_owner_id == Some(actor_member_id)`, and
+/// 3. `actor_qualification` satisfies
+///    [`MemberQualificationFacts::is_active_non_guest_human`].
+///
+/// Suspended, deleted/withdrawn, guest, and agent members — as well as
+/// `Pending` or `Personal` rows — are never treated as co-managing owner.
+pub fn co_managing_owner_authorizes(
+    classification_status: AgentClassificationStatus,
+    classification: Option<AgentClassification>,
+    co_managing_owner_id: Option<Uuid>,
+    actor_member_id: Uuid,
+    actor_qualification: Option<MemberQualificationFacts>,
+) -> bool {
+    classification_status == AgentClassificationStatus::Classified
+        && classification == Some(AgentClassification::Team)
+        && co_managing_owner_id == Some(actor_member_id)
+        && actor_qualification.is_some_and(MemberQualificationFacts::is_active_non_guest_human)
+}
+
+/// Pure check for whether a registrant (`registered_by_member_id`) qualifies as
+/// an active, non-deleted, non-guest human workspace member.
+pub fn registrant_qualifies(qualification: Option<MemberQualificationFacts>) -> bool {
+    qualification.is_some_and(MemberQualificationFacts::is_active_non_guest_human)
+}
+
+/// Read current kind, lifecycle, and workspace-role qualification facts for
+/// `member_id` inside a tenant-scoped transaction (RLS enforced).
+pub async fn member_qualification_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> Result<Option<MemberQualificationFacts>, DbError> {
+    let row = sqlx::query(
+        "SELECT (m.kind = 'human') AS is_human, \
+                (m.status = 'active') AS is_active, \
+                (m.deleted_at IS NULL) AS is_not_deleted, \
+                wm.role::text AS role \
+           FROM member m \
+           LEFT JOIN workspace_membership wm \
+             ON wm.workspace_id = m.workspace_id \
+            AND wm.member_id = m.id \
+          WHERE m.workspace_id = $1 AND m.id = $2",
+    )
+    .bind(workspace_id)
+    .bind(member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let role_raw: Option<String> = row.try_get("role")?;
+    Ok(Some(MemberQualificationFacts {
+        is_human: row.try_get("is_human")?,
+        is_active: row.try_get("is_active")?,
+        is_not_deleted: row.try_get("is_not_deleted")?,
+        role: role_raw.as_deref().and_then(RegistrationCallerRole::parse),
+    }))
+}
+
+/// Returns `true` only when `member_id` is currently an active, non-deleted,
+/// non-guest human member of `workspace_id`.
+pub async fn is_active_non_guest_human_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> Result<bool, DbError> {
+    Ok(member_qualification_in_tx(conn, workspace_id, member_id)
+        .await?
+        .is_some_and(MemberQualificationFacts::is_active_non_guest_human))
+}
+
+/// Use-time resolution of a team agent's active co-managing owner (#6521).
+///
+/// Re-verifies at read/authorization time that the agent is `Classified` +
+/// `Team` and that `agent.co_managing_owner_id` currently qualifies as an
+/// active, non-deleted, non-guest human workspace member. Returns `Ok(None)`
+/// for suspended, deleted/withdrawn, guest, or agent members, or for `Pending`
+/// / `Personal` agents.
+pub async fn active_co_managing_owner_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<Option<Uuid>, DbError> {
+    let row = sqlx::query(
+        "SELECT a.classification, a.classification_status, a.co_managing_owner_id, \
+                (cm.kind = 'human') AS cm_is_human, \
+                (cm.status = 'active') AS cm_is_active, \
+                (cm.deleted_at IS NULL) AS cm_is_not_deleted, \
+                cwm.role::text AS cm_role \
+           FROM agent a \
+           LEFT JOIN member cm \
+             ON cm.workspace_id = a.workspace_id \
+            AND cm.id = a.co_managing_owner_id \
+           LEFT JOIN workspace_membership cwm \
+             ON cwm.workspace_id = a.workspace_id \
+            AND cwm.member_id = a.co_managing_owner_id \
+          WHERE a.workspace_id = $1 AND a.member_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let stored_classification: Option<String> = row.try_get("classification")?;
+    let stored_status: String = row.try_get("classification_status")?;
+    let (classification, status) =
+        parse_stored_classification(stored_classification.as_deref(), &stored_status);
+    let co_id: Option<Uuid> = row.try_get("co_managing_owner_id")?;
+    let Some(co_id) = co_id else {
+        return Ok(None);
+    };
+    let is_human: Option<bool> = row.try_get("cm_is_human")?;
+    let is_active: Option<bool> = row.try_get("cm_is_active")?;
+    let is_not_deleted: Option<bool> = row.try_get("cm_is_not_deleted")?;
+    let role_raw: Option<String> = row.try_get("cm_role")?;
+    let qualification = match (is_human, is_active, is_not_deleted) {
+        (Some(is_human), Some(is_active), Some(is_not_deleted)) => Some(MemberQualificationFacts {
+            is_human,
+            is_active,
+            is_not_deleted,
+            role: role_raw.as_deref().and_then(RegistrationCallerRole::parse),
+        }),
+        _ => None,
+    };
+    Ok(
+        co_managing_owner_authorizes(status, classification, Some(co_id), co_id, qualification)
+            .then_some(co_id),
+    )
+}
+
+/// Use-time authorization check: returns `true` only when `actor_member_id` is
+/// the currently active, non-deleted, non-guest human co-managing owner of a
+/// `Classified` `Team` agent (#6521).
+pub async fn is_active_co_managing_owner_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    actor_member_id: Uuid,
+) -> Result<bool, DbError> {
+    Ok(
+        active_co_managing_owner_in_tx(conn, workspace_id, agent_member_id).await?
+            == Some(actor_member_id),
+    )
 }
 
 /// Registration provenance written atomically at agent creation time.
@@ -565,6 +792,10 @@ pub struct LegacyAgentEvidence {
     pub subscription_retired: bool,
     pub owner_human_id: Option<Uuid>,
     pub owner_is_workspace_human: bool,
+    /// Whether `owner_human_id` is currently an active, non-deleted, non-guest
+    /// human workspace member — required to carry forward `co_managing_owner_id`
+    /// on legacy `Team` rows (#6521).
+    pub owner_is_active_non_guest_human: bool,
     pub registered_by_member_id: Option<Uuid>,
     pub registered_by_is_admin: bool,
     pub execution_mode: String,
@@ -573,6 +804,10 @@ pub struct LegacyAgentEvidence {
     pub has_operator_env_pin: bool,
     pub has_team_link_pin: bool,
     pub has_confirmed_card: bool,
+    /// Current legacy schema stores personal keys per owner rather than bound to
+    /// an individual agent; this checks whether `owner_human_id` holds at least
+    /// one active personal key. Revisit this predicate as an acceptance criterion
+    /// when a future slice binds keys directly to individual agents (#6521).
     pub has_matching_personal_key_for_owner: bool,
     pub has_mismatched_recorded_personal_link: bool,
     pub hosted_connection_count: i64,
@@ -699,7 +934,9 @@ pub fn classify_legacy_agent_row(e: &LegacyAgentEvidence) -> LegacyClassificatio
 
     // 2. Team family (workspace): cohosted Hermes, team hosted connection, team registration.
     if e.invocation_scope == INVOCATION_SCOPE_WORKSPACE {
-        let co_managing_owner = e.owner_human_id.filter(|_| e.owner_is_workspace_human);
+        let co_managing_owner = e
+            .owner_human_id
+            .filter(|_| e.owner_is_active_non_guest_human);
         let is_hosted_shape =
             e.execution_mode == EXECUTION_MODE_HOSTED_DIAL_IN || e.hosted_connection_count > 0;
 
@@ -777,6 +1014,7 @@ mod tests {
             subscription_retired: false,
             owner_human_id: None,
             owner_is_workspace_human: false,
+            owner_is_active_non_guest_human: false,
             registered_by_member_id: None,
             registered_by_is_admin: false,
             execution_mode: String::new(),
@@ -859,6 +1097,7 @@ mod tests {
         let mut team_reg = base_evidence(ws, Uuid::from_u128(104));
         team_reg.owner_human_id = Some(manager);
         team_reg.owner_is_workspace_human = true;
+        team_reg.owner_is_active_non_guest_human = true;
         team_reg.has_admin_team_create_audit = true;
         assert_eq!(
             classify_legacy_agent_row(&team_reg),
@@ -874,6 +1113,7 @@ mod tests {
         team_hosted.execution_mode = EXECUTION_MODE_HOSTED_DIAL_IN.into();
         team_hosted.owner_human_id = Some(manager);
         team_hosted.owner_is_workspace_human = true;
+        team_hosted.owner_is_active_non_guest_human = true;
         team_hosted.hosted_connection_count = 1;
         team_hosted.earliest_hosted_creator_is_admin = true;
         assert_eq!(
@@ -891,6 +1131,7 @@ mod tests {
         cohosted.has_operator_env_pin = true;
         cohosted.owner_human_id = Some(manager);
         cohosted.owner_is_workspace_human = true;
+        cohosted.owner_is_active_non_guest_human = true;
         assert_eq!(
             classify_legacy_agent_row(&cohosted),
             LegacyClassificationDecision::Classified {
@@ -1283,5 +1524,156 @@ mod tests {
                 "({class:?}, {status:?}) must fail closed"
             );
         }
+    }
+
+    #[test]
+    fn co_managing_owner_and_registrant_require_active_non_guest_human() {
+        let actor = Uuid::from_u128(0x1111);
+        let other = Uuid::from_u128(0x2222);
+
+        // Positive controls: active, non-deleted owner/admin/member humans qualify.
+        for role in [
+            RegistrationCallerRole::Owner,
+            RegistrationCallerRole::Admin,
+            RegistrationCallerRole::Member,
+        ] {
+            let active_human = MemberQualificationFacts {
+                is_human: true,
+                is_active: true,
+                is_not_deleted: true,
+                role: Some(role),
+            };
+            assert!(
+                registrant_qualifies(Some(active_human)),
+                "{role:?} must qualify as registrant"
+            );
+            assert!(
+                co_managing_owner_authorizes(
+                    AgentClassificationStatus::Classified,
+                    Some(AgentClassification::Team),
+                    Some(actor),
+                    actor,
+                    Some(active_human),
+                ),
+                "{role:?} active human must authorize as co-managing owner on classified team agent"
+            );
+        }
+
+        // Negative controls: suspended, deleted, withdrawn (no membership), guest, agent, missing.
+        let disqualified = [
+            (
+                "suspended",
+                Some(MemberQualificationFacts {
+                    is_human: true,
+                    is_active: false,
+                    is_not_deleted: true,
+                    role: Some(RegistrationCallerRole::Member),
+                }),
+            ),
+            (
+                "deleted",
+                Some(MemberQualificationFacts {
+                    is_human: true,
+                    is_active: true,
+                    is_not_deleted: false,
+                    role: Some(RegistrationCallerRole::Member),
+                }),
+            ),
+            (
+                "withdrawn_no_membership",
+                Some(MemberQualificationFacts {
+                    is_human: true,
+                    is_active: true,
+                    is_not_deleted: true,
+                    role: None,
+                }),
+            ),
+            (
+                "guest",
+                Some(MemberQualificationFacts {
+                    is_human: true,
+                    is_active: true,
+                    is_not_deleted: true,
+                    role: Some(RegistrationCallerRole::Guest),
+                }),
+            ),
+            (
+                "agent",
+                Some(MemberQualificationFacts {
+                    is_human: false,
+                    is_active: true,
+                    is_not_deleted: true,
+                    role: Some(RegistrationCallerRole::Member),
+                }),
+            ),
+            ("missing", None),
+        ];
+        for (label, qualification) in disqualified {
+            assert!(
+                !registrant_qualifies(qualification),
+                "{label} must NOT qualify as registrant"
+            );
+            assert!(
+                !co_managing_owner_authorizes(
+                    AgentClassificationStatus::Classified,
+                    Some(AgentClassification::Team),
+                    Some(actor),
+                    actor,
+                    qualification,
+                ),
+                "{label} must NOT authorize as co-managing owner"
+            );
+        }
+
+        // Valid actor is still denied on Pending, Personal, or mismatched co_managing_owner_id.
+        let active_member = Some(MemberQualificationFacts {
+            is_human: true,
+            is_active: true,
+            is_not_deleted: true,
+            role: Some(RegistrationCallerRole::Member),
+        });
+        assert!(!co_managing_owner_authorizes(
+            AgentClassificationStatus::Pending,
+            None,
+            Some(actor),
+            actor,
+            active_member,
+        ));
+        assert!(!co_managing_owner_authorizes(
+            AgentClassificationStatus::Classified,
+            Some(AgentClassification::Personal),
+            Some(actor),
+            actor,
+            active_member,
+        ));
+        assert!(!co_managing_owner_authorizes(
+            AgentClassificationStatus::Classified,
+            Some(AgentClassification::Team),
+            Some(other),
+            actor,
+            active_member,
+        ));
+    }
+
+    #[test]
+    fn legacy_team_backfill_drops_co_managing_owner_when_owner_is_not_active_non_guest_human() {
+        let ws = Uuid::from_u128(9);
+        let disqualified_human = Uuid::from_u128(90);
+
+        let mut team_with_guest_or_suspended_owner = base_evidence(ws, Uuid::from_u128(901));
+        team_with_guest_or_suspended_owner.owner_human_id = Some(disqualified_human);
+        team_with_guest_or_suspended_owner.owner_is_workspace_human = true;
+        team_with_guest_or_suspended_owner.owner_is_active_non_guest_human = false;
+        team_with_guest_or_suspended_owner.has_admin_team_create_audit = true;
+
+        assert_eq!(
+            classify_legacy_agent_row(&team_with_guest_or_suspended_owner),
+            LegacyClassificationDecision::Classified {
+                classification: AgentClassification::Team,
+                source: ClassificationSource::LegacyTeamRegistration,
+                co_managing_owner_id: None,
+            },
+            "a suspended/deleted/guest human must not be copied into co_managing_owner_id"
+        );
     }
 }

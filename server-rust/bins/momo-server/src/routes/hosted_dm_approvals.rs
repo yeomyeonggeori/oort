@@ -119,6 +119,11 @@ fn approval_error(error: HostedDmApprovalError) -> ApiError {
         HostedDmApprovalError::OwnerDm => {
             ApiError::new(StatusCode::CONFLICT, "the owner's DM is always open")
         }
+        HostedDmApprovalError::ClassificationPending => ApiError::coded(
+            StatusCode::CONFLICT,
+            momo_agent::CODE_CLASSIFICATION_PENDING,
+            "agent classification is pending; resolve classification before widening invocation",
+        ),
     }
 }
 

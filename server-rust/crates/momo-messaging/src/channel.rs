@@ -634,9 +634,15 @@ pub struct ChannelEditTarget {
     pub archived: bool,
     pub browse_listed: bool,
     pub is_default: bool,
-    /// Raw stored `channel.icon` (not filtered by expression status so clearing
-    /// an icon that points to a later-hidden expression still sees a change).
+    /// Validated stored `channel.icon` (passes [`crate::parse_channel_icon_json`],
+    /// not filtered by expression liveness so clearing an icon that points to a
+    /// later-hidden expression still sees the prior closed value). Invalid or
+    /// corrupt stored values decode to `None` so they never leak into audit `old`.
     pub icon: Option<ChannelIcon>,
+    /// True whenever `channel.icon` is SQL `IS NOT NULL`, even when the stored
+    /// value fails closed-set decoding (`icon == None`), so clearing (`null`)
+    /// still rewrites corrupt rows to `NULL` (#6575).
+    pub icon_column_present: bool,
 }
 
 impl ChannelEditTarget {
@@ -707,6 +713,7 @@ pub async fn lock_channel_edit_target_in_tx(
     })?;
     let name: Option<String> = row.try_get("name").map_err(DbError::from)?;
     let raw_icon: Option<serde_json::Value> = row.try_get("icon").map_err(DbError::from)?;
+    let icon_column_present = raw_icon.is_some();
     Ok(Some(ChannelEditTarget {
         id: channel_id,
         workspace_id,
@@ -717,6 +724,7 @@ pub async fn lock_channel_edit_target_in_tx(
         browse_listed: row.try_get("browse_listed").map_err(DbError::from)?,
         is_default: row.try_get("is_default").map_err(DbError::from)?,
         icon: decode_channel_icon_column(raw_icon),
+        icon_column_present,
     }))
 }
 

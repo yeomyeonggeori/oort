@@ -16,19 +16,37 @@
 //! 2. **Zero outbound HTTP**: no provider probe or network client is invoked.
 //! 3. **Zero DB writes**: every transaction runs `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`
 //!    before its first query so PostgreSQL itself refuses writes.
-//! 4. **Zero secrets or fingerprints**: responses and logs never carry raw keys, masked tails,
+//! 4. **Narrowed workspace-admin DB door (#6517)**: workspace-admin-only callers never enable
+//!    `app.provider_link_admin`; they read server-configured team key references through
+//!    `momo_vault_private.workspace_visible_server_team_keys()` (owned by the least-privilege
+//!    `NOLOGIN NOSUPERUSER NOBYPASSRLS` role `momo_vault_ref_definer`, which holds column-level
+//!    `SELECT` on reference columns only and cannot read ciphertext, `mode`, `updated_by`, or
+//!    disabled backups).
+//! 5. **Zero secrets or fingerprints**: responses and logs never carry raw keys, masked tails,
 //!    master keys, or `key_fingerprint`.
-//! 5. **Honest state distinction**: `ok`, `empty` (real 0 count — requires non-null `source` and
-//!    `checkedAtMs`), `no_data` (backing ledger not implemented yet — `source = null`,
-//!    `checkedAtMs = null`, `value = null`), and `no_permission` (caller lacks scope —
-//!    `rows = []`, `source = null`, `checkedAtMs = null`). Issuance timestamps are never substituted
-//!    for `lastUsedAtMs`.
+//! 6. **Honest state distinction & no unmeasured zero (#6517)**: `ok`, `empty` (real 0 count —
+//!    requires non-null `source` and `checkedAtMs`), `no_data` (backing ledger not implemented
+//!    yet — `source = null`, `checkedAtMs = null`, `value = null`), and `no_permission` (caller
+//!    lacks scope — `rows = []`, `source = null`, `checkedAtMs = null`). Authority and verified
+//!    backing data are paired in [`InstallationScopeInput`] and [`WorkspaceScopeInput`] so an
+//!    authorized scope without data cannot compile or fabricate an `empty` row. Issuance
+//!    timestamps are never substituted for `lastUsedAtMs`.
+//! 7. **Response caching & per-member read rate-limit decision (#6517)**:
+//!    - `Cache-Control: no-store` (+ `Pragma: no-cache`, via [`crate::routes::webhooks::no_store`])
+//!      IS applied so role-scoped vault state and personal aliases never linger in intermediary or
+//!      browser caches.
+//!    - No per-member read rate limit is added here: the route requires a full human app session,
+//!      performs zero decrypts / zero outbound HTTP / zero DB writes over small metadata tables,
+//!      matches the server's `rate_limit.rs` policy (per-member budgets cover writes and remote
+//!      fetches, not lightweight authenticated metadata reads), and avoids 429 audit writes on a
+//!      zero-write inspection endpoint.
 
 use axum::extract::{Path, State};
+use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use chrono::Utc;
 use momo_auth::{active_workspace_role, verified_operator_email, Principal, WorkspaceRole};
-use momo_db::{with_provider_link_admin_readonly_tx, with_tenant_tx_prelude, DbError};
+use momo_db::{with_provider_link_admin_readonly_tx, with_tenant_tx_prelude, DbError, PgPool};
 use momo_settings::{
     read_installation_vault_team_keys_in_tx, read_self_legacy_assigned_keys_in_tx,
     read_workspace_legacy_assigned_keys_in_tx, read_workspace_visible_server_team_keys_in_tx,
@@ -44,6 +62,7 @@ use crate::error::ApiError;
 use crate::routes::shared::{
     epoch_ms, has_platform_read_scope, require_human, settle_db, workspace_scope, DbRejectable,
 };
+use crate::routes::webhooks::no_store;
 use crate::AppState;
 
 pub const VAULT_STATUS_SCHEMA: &str = "momo.vault.status.v0";
@@ -411,17 +430,109 @@ pub fn resolve_viewer_capabilities(
     }
 }
 
+/// Installation-scope authority paired with its verified DB snapshot (#6517).
+///
+/// Couples installation-operator permission and fetched installation metadata
+/// into one sum type so "authorized operator with missing data" is
+/// unrepresentable at compile time and can never degrade into a fabricated
+/// `status: "empty"` (verified 0) row.
+///
+/// Illustration only (PR CI does not run doc tests; the required field is
+/// enforced by the type at every call site):
+///
+/// ```text
+/// use momo_server::routes::vault_status::InstallationScopeInput;
+///
+/// // Missing `team_keys` for an allowed installation scope does not compile:
+/// let _illegal = InstallationScopeInput::Allowed {};
+/// ```
+#[derive(Debug, Clone, Copy)]
+pub enum InstallationScopeInput<'a> {
+    NoPermission,
+    Allowed {
+        team_keys: &'a InstallationVaultTeamKeys,
+    },
+}
+
+/// Workspace-scope authority paired with its verified DB snapshots (#6517).
+///
+/// Couples workspace-admin permission with both backing snapshots
+/// (`server_team_keys` and `legacy_keys`) into one sum type so "authorized
+/// workspace admin with missing data" is unrepresentable at compile time and
+/// can never degrade into a fabricated `status: "empty"` (verified 0) row.
+///
+/// Illustration only (PR CI does not run doc tests; the required fields are
+/// enforced by the type at every call site):
+///
+/// ```text
+/// use momo_server::routes::vault_status::WorkspaceScopeInput;
+/// use momo_settings::WorkspaceServerTeamKeys;
+///
+/// let server_keys = WorkspaceServerTeamKeys::default();
+/// // Omitting `legacy_keys` for an allowed workspace scope does not compile:
+/// let _illegal = WorkspaceScopeInput::Allowed {
+///     server_team_keys: &server_keys,
+/// };
+/// ```
+#[derive(Debug, Clone, Copy)]
+pub enum WorkspaceScopeInput<'a> {
+    NoPermission,
+    Allowed {
+        server_team_keys: &'a WorkspaceServerTeamKeys,
+        legacy_keys: &'a [WorkspaceLegacyAssignedKeyMeta],
+    },
+}
+
+impl VaultViewerCapabilities {
+    /// Gate installation data through the resolved installation-operator capability.
+    ///
+    /// Unauthorized callers always receive [`InstallationScopeInput::NoPermission`];
+    /// authorized callers must supply the verified snapshot at compile time.
+    pub fn installation_scope<'a>(
+        &self,
+        team_keys: &'a InstallationVaultTeamKeys,
+    ) -> InstallationScopeInput<'a> {
+        if self.is_installation_operator {
+            InstallationScopeInput::Allowed { team_keys }
+        } else {
+            InstallationScopeInput::NoPermission
+        }
+    }
+
+    /// Gate workspace data through the resolved workspace-admin capability.
+    ///
+    /// Unauthorized callers always receive [`WorkspaceScopeInput::NoPermission`];
+    /// authorized callers must supply both verified snapshots at compile time.
+    pub fn workspace_scope<'a>(
+        &self,
+        server_team_keys: &'a WorkspaceServerTeamKeys,
+        legacy_keys: &'a [WorkspaceLegacyAssignedKeyMeta],
+    ) -> WorkspaceScopeInput<'a> {
+        if self.is_workspace_admin {
+            WorkspaceScopeInput::Allowed {
+                server_team_keys,
+                legacy_keys,
+            }
+        } else {
+            WorkspaceScopeInput::NoPermission
+        }
+    }
+}
+
 /// Snapshot passed to the pure projection [`build_vault_status`].
+///
+/// Authority and backing snapshots are paired inside [`InstallationScopeInput`]
+/// and [`WorkspaceScopeInput`], eliminating the "authorized but data missing"
+/// state at compile time.
 pub struct VaultStatusInput<'a> {
     pub workspace_id: Uuid,
     pub viewer_member_id: Uuid,
-    pub capabilities: VaultViewerCapabilities,
+    pub workspace_role: WorkspaceRole,
     pub observed_at_ms: i64,
     pub env_provider: &'a ProviderConfig,
     pub master_key_configured: bool,
-    pub installation_team_keys: Option<&'a InstallationVaultTeamKeys>,
-    pub workspace_server_team_keys: Option<&'a WorkspaceServerTeamKeys>,
-    pub workspace_legacy_keys: Option<&'a [WorkspaceLegacyAssignedKeyMeta]>,
+    pub installation: InstallationScopeInput<'a>,
+    pub workspace: WorkspaceScopeInput<'a>,
     pub self_legacy_keys: &'a [SelfLegacyAssignedKeyMeta],
 }
 
@@ -751,36 +862,43 @@ fn build_personal_section(
     VaultPersonalSectionDto::allowed(observed_at_ms, rows)
 }
 
-/// Pure role-scoped vault projection. Even if a caller passed extra slices in
-/// `input`, role gates here refuse to emit installation rows without
-/// `is_installation_operator` and refuse to emit workspace rows without
-/// `is_workspace_admin`.
+/// Pure role-scoped vault projection.
+///
+/// Because [`InstallationScopeInput`] and [`WorkspaceScopeInput`] pair authority
+/// with verified backing snapshots in one enum, there is no fallback branch that
+/// can turn missing data into a fabricated `status: "empty"` (verified 0) row,
+/// and `viewer.is_installation_operator` / `viewer.is_workspace_admin` stay
+/// structurally consistent with the emitted sections.
 pub fn build_vault_status(input: VaultStatusInput<'_>) -> VaultStatusResponse {
-    let installation = if input.capabilities.is_installation_operator {
-        let empty = InstallationVaultTeamKeys::default();
-        let data = input.installation_team_keys.unwrap_or(&empty);
-        build_installation_section(
-            input.observed_at_ms,
-            input.env_provider,
-            input.master_key_configured,
-            data,
-        )
-    } else {
-        VaultInstallationSectionDto::no_permission()
+    let (is_installation_operator, installation) = match input.installation {
+        InstallationScopeInput::Allowed { team_keys } => (
+            true,
+            build_installation_section(
+                input.observed_at_ms,
+                input.env_provider,
+                input.master_key_configured,
+                team_keys,
+            ),
+        ),
+        InstallationScopeInput::NoPermission => {
+            (false, VaultInstallationSectionDto::no_permission())
+        }
     };
 
-    let workspace = if input.capabilities.is_workspace_admin {
-        let empty_server = WorkspaceServerTeamKeys::default();
-        let server_keys = input.workspace_server_team_keys.unwrap_or(&empty_server);
-        let legacy_keys = input.workspace_legacy_keys.unwrap_or(&[]);
-        build_workspace_section(
-            input.observed_at_ms,
-            input.env_provider,
-            server_keys,
+    let (is_workspace_admin, workspace) = match input.workspace {
+        WorkspaceScopeInput::Allowed {
+            server_team_keys,
             legacy_keys,
-        )
-    } else {
-        VaultWorkspaceSectionDto::no_permission()
+        } => (
+            true,
+            build_workspace_section(
+                input.observed_at_ms,
+                input.env_provider,
+                server_team_keys,
+                legacy_keys,
+            ),
+        ),
+        WorkspaceScopeInput::NoPermission => (false, VaultWorkspaceSectionDto::no_permission()),
     };
 
     let personal = build_personal_section(input.observed_at_ms, input.self_legacy_keys);
@@ -791,9 +909,9 @@ pub fn build_vault_status(input: VaultStatusInput<'_>) -> VaultStatusResponse {
         observed_at_ms: input.observed_at_ms,
         viewer: VaultViewerDto {
             member_id: input.viewer_member_id.to_string(),
-            workspace_role: workspace_role_label(input.capabilities.workspace_role),
-            is_installation_operator: input.capabilities.is_installation_operator,
-            is_workspace_admin: input.capabilities.is_workspace_admin,
+            workspace_role: workspace_role_label(input.workspace_role),
+            is_installation_operator,
+            is_workspace_admin,
         },
         sections: VaultSectionsDto {
             installation,
@@ -803,10 +921,49 @@ pub fn build_vault_status(input: VaultStatusInput<'_>) -> VaultStatusResponse {
     }
 }
 
+enum TenantVaultScope {
+    /// Regular member or guest: neither installation operator nor workspace admin.
+    PersonalOnly,
+    /// Pure installation operator (`platform:read` non-guest member, not workspace admin).
+    InstallationOperatorOnly,
+    /// Workspace owner/admin without installation-operator scope.
+    /// Reads server-configured team key references inside the plain `READ ONLY` tenant tx
+    /// via `momo_vault_private.workspace_visible_server_team_keys()` — never opens an
+    /// `app.provider_link_admin` transaction.
+    WorkspaceAdminOnly {
+        server_team_keys: WorkspaceServerTeamKeys,
+        legacy_keys: Vec<WorkspaceLegacyAssignedKeyMeta>,
+    },
+    /// Caller holds both installation-operator and workspace-admin scopes.
+    InstallationAndWorkspaceAdmin {
+        legacy_keys: Vec<WorkspaceLegacyAssignedKeyMeta>,
+    },
+}
+
 struct TenantVaultSnapshot {
-    capabilities: VaultViewerCapabilities,
-    workspace_legacy_keys: Option<Vec<WorkspaceLegacyAssignedKeyMeta>>,
+    workspace_role: WorkspaceRole,
+    scope: TenantVaultScope,
     self_legacy_keys: Vec<SelfLegacyAssignedKeyMeta>,
+}
+
+/// Single site in this module that opens [`with_provider_link_admin_readonly_tx`].
+/// Called ONLY for installation-operator callers (`InstallationOperatorOnly` and
+/// `InstallationAndWorkspaceAdmin`); workspace-admin-only callers never reach here.
+async fn read_installation_snapshot(
+    pool: &PgPool,
+    workspace_id: Uuid,
+) -> Result<InstallationVaultTeamKeys, ApiError> {
+    with_provider_link_admin_readonly_tx(pool, workspace_id, |conn| {
+        Box::pin(async move { read_installation_vault_team_keys_in_tx(conn).await })
+    })
+    .await
+    .map_err(|error| ApiError::internal("vault_status.read_installation", error))
+}
+
+/// Encode a [`VaultStatusResponse`] with `Cache-Control: no-store` and `Pragma: no-cache`
+/// (#6517, inheriting [`crate::routes::webhooks::no_store`]).
+fn vault_status_http_response(response: VaultStatusResponse) -> Response {
+    no_store(Json(response).into_response())
 }
 
 /// `GET /v1/workspaces/{ws}/vault/status` — role-scoped read-only vault status.
@@ -815,7 +972,7 @@ pub async fn get(
     Extension(principal): Extension<Principal>,
     full: Option<Extension<FullPersonSession>>,
     Path(workspace): Path<String>,
-) -> Result<Json<VaultStatusResponse>, ApiError> {
+) -> Result<Response, ApiError> {
     require_human(&principal, "human member required")?;
     if full.is_none() {
         return Err(ApiError::forbidden("full human app session required"));
@@ -854,16 +1011,33 @@ pub async fn get(
                     verified_email.as_deref(),
                     &operator_emails,
                 );
-                let workspace_legacy_keys = if capabilities.is_workspace_admin {
-                    Some(read_workspace_legacy_assigned_keys_in_tx(conn, workspace_id).await?)
-                } else {
-                    None
+                let scope = match (
+                    capabilities.is_installation_operator,
+                    capabilities.is_workspace_admin,
+                ) {
+                    (false, false) => TenantVaultScope::PersonalOnly,
+                    (true, false) => TenantVaultScope::InstallationOperatorOnly,
+                    (false, true) => {
+                        let server_team_keys =
+                            read_workspace_visible_server_team_keys_in_tx(conn).await?;
+                        let legacy_keys =
+                            read_workspace_legacy_assigned_keys_in_tx(conn, workspace_id).await?;
+                        TenantVaultScope::WorkspaceAdminOnly {
+                            server_team_keys,
+                            legacy_keys,
+                        }
+                    }
+                    (true, true) => {
+                        let legacy_keys =
+                            read_workspace_legacy_assigned_keys_in_tx(conn, workspace_id).await?;
+                        TenantVaultScope::InstallationAndWorkspaceAdmin { legacy_keys }
+                    }
                 };
                 let self_legacy_keys =
                     read_self_legacy_assigned_keys_in_tx(conn, workspace_id, actor).await?;
                 Ok(Ok(TenantVaultSnapshot {
-                    capabilities,
-                    workspace_legacy_keys,
+                    workspace_role: capabilities.workspace_role,
+                    scope,
                     self_legacy_keys,
                 }))
             })
@@ -872,53 +1046,81 @@ pub async fn get(
     .await;
 
     let tenant = settle_db("vault_status.read_tenant", tenant_outcome)?;
+    let env_provider = &state.settings.env_provider;
+    let master_key_configured = state.settings.provider_link_master_key.is_some();
 
-    let mut installation_team_keys: Option<InstallationVaultTeamKeys> = None;
-    let mut workspace_server_team_keys: Option<WorkspaceServerTeamKeys> = None;
-
-    if tenant.capabilities.is_installation_operator {
-        let inst = with_provider_link_admin_readonly_tx(&state.pool, workspace_id, |conn| {
-            Box::pin(async move { read_installation_vault_team_keys_in_tx(conn).await })
-        })
-        .await
-        .map_err(|error| ApiError::internal("vault_status.read_installation", error))?;
-        if tenant.capabilities.is_workspace_admin {
-            workspace_server_team_keys = Some(WorkspaceServerTeamKeys::from_installation(&inst));
+    let response = match tenant.scope {
+        TenantVaultScope::PersonalOnly => build_vault_status(VaultStatusInput {
+            workspace_id,
+            viewer_member_id: actor,
+            workspace_role: tenant.workspace_role,
+            observed_at_ms: epoch_ms(Utc::now()),
+            env_provider,
+            master_key_configured,
+            installation: InstallationScopeInput::NoPermission,
+            workspace: WorkspaceScopeInput::NoPermission,
+            self_legacy_keys: &tenant.self_legacy_keys,
+        }),
+        TenantVaultScope::WorkspaceAdminOnly {
+            server_team_keys,
+            legacy_keys,
+        } => build_vault_status(VaultStatusInput {
+            workspace_id,
+            viewer_member_id: actor,
+            workspace_role: tenant.workspace_role,
+            observed_at_ms: epoch_ms(Utc::now()),
+            env_provider,
+            master_key_configured,
+            installation: InstallationScopeInput::NoPermission,
+            workspace: WorkspaceScopeInput::Allowed {
+                server_team_keys: &server_team_keys,
+                legacy_keys: &legacy_keys,
+            },
+            self_legacy_keys: &tenant.self_legacy_keys,
+        }),
+        TenantVaultScope::InstallationOperatorOnly => {
+            let inst = read_installation_snapshot(&state.pool, workspace_id).await?;
+            build_vault_status(VaultStatusInput {
+                workspace_id,
+                viewer_member_id: actor,
+                workspace_role: tenant.workspace_role,
+                observed_at_ms: epoch_ms(Utc::now()),
+                env_provider,
+                master_key_configured,
+                installation: InstallationScopeInput::Allowed { team_keys: &inst },
+                workspace: WorkspaceScopeInput::NoPermission,
+                self_legacy_keys: &tenant.self_legacy_keys,
+            })
         }
-        installation_team_keys = Some(inst);
-    } else if tenant.capabilities.is_workspace_admin {
-        let ws_keys = with_provider_link_admin_readonly_tx(&state.pool, workspace_id, |conn| {
-            Box::pin(async move { read_workspace_visible_server_team_keys_in_tx(conn).await })
-        })
-        .await
-        .map_err(|error| ApiError::internal("vault_status.read_workspace_server_keys", error))?;
-        workspace_server_team_keys = Some(ws_keys);
-    }
+        TenantVaultScope::InstallationAndWorkspaceAdmin { legacy_keys } => {
+            let inst = read_installation_snapshot(&state.pool, workspace_id).await?;
+            let ws_server = WorkspaceServerTeamKeys::from_installation(&inst);
+            build_vault_status(VaultStatusInput {
+                workspace_id,
+                viewer_member_id: actor,
+                workspace_role: tenant.workspace_role,
+                observed_at_ms: epoch_ms(Utc::now()),
+                env_provider,
+                master_key_configured,
+                installation: InstallationScopeInput::Allowed { team_keys: &inst },
+                workspace: WorkspaceScopeInput::Allowed {
+                    server_team_keys: &ws_server,
+                    legacy_keys: &legacy_keys,
+                },
+                self_legacy_keys: &tenant.self_legacy_keys,
+            })
+        }
+    };
 
-    let observed_at_ms = epoch_ms(Utc::now());
-    let response = build_vault_status(VaultStatusInput {
-        workspace_id,
-        viewer_member_id: actor,
-        capabilities: tenant.capabilities,
-        observed_at_ms,
-        env_provider: &state.settings.env_provider,
-        master_key_configured: state.settings.provider_link_master_key.is_some(),
-        installation_team_keys: installation_team_keys.as_ref(),
-        workspace_server_team_keys: workspace_server_team_keys.as_ref(),
-        workspace_legacy_keys: tenant.workspace_legacy_keys.as_deref(),
-        self_legacy_keys: &tenant.self_legacy_keys,
-    });
-
-    Ok(Json(response))
+    Ok(vault_status_http_response(response))
 }
 
 #[cfg(test)]
 mod tests {
     use std::io;
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
 
-    use momo_provider_probe::{ProbeReport, ProbeTarget, ProviderProbe};
+    use axum::http::header;
     use momo_settings::{
         key_fingerprint, seal_bearer, thread_open_bearer_call_count, InstallationBackupKeyMeta,
         InstallationPrimaryKeyMeta, WorkspaceServerBackupMeta, WorkspaceServerPrimaryMeta,
@@ -935,18 +1137,6 @@ mod tests {
     const BOB_SECRET_ALIAS: &str = "bob-private-billing-alias-9182";
     const ALICE_SECRET_ALIAS: &str = "alice-private-key-alias-4455";
     const WS2_ENDPOINT_MARKER: &str = "ws2-isolated.example.test";
-
-    struct CountingProbe {
-        calls: AtomicUsize,
-    }
-
-    #[async_trait::async_trait]
-    impl ProviderProbe for CountingProbe {
-        async fn probe(&self, _target: &ProbeTarget) -> ProbeReport {
-            self.calls.fetch_add(1, Ordering::SeqCst);
-            panic!("vault_status must never invoke ProviderProbe / outbound HTTP");
-        }
-    }
 
     #[derive(Clone)]
     struct BufferWriter(Arc<Mutex<Vec<u8>>>);
@@ -1242,25 +1432,29 @@ mod tests {
 
     /// AC1 & AC2: Compare field sets across installation operator (operator-only),
     /// workspace admin (admin-only), and regular member. Also proves that even when
-    /// all data is supplied in `VaultStatusInput`, role gates strip unauthorized
-    /// sections to 0 rows. Removing any role branch immediately fails this test.
+    /// all snapshots are passed into [`VaultViewerCapabilities::installation_scope`] /
+    /// [`VaultViewerCapabilities::workspace_scope`], unauthorized scopes collapse to
+    /// `NoPermission` (0 rows).
+    ///
+    /// Breaks red if `installation_scope`, `workspace_scope`, or `build_vault_status`
+    /// drops a permission check or exposes unauthorized fields.
     #[test]
     fn three_roles_receive_only_their_permitted_sections_and_fields() {
         let fx = populated_fixture();
         let now = 1_765_000_001_000;
 
         // 1. Operator ONLY (`Member` + `platform:read`): installation OK, workspace = 0 rows.
+        let op_caps = resolve_viewer_capabilities(WorkspaceRole::Member, true, None, &[]);
         let op_resp = serde_json::to_value(build_vault_status(VaultStatusInput {
             workspace_id: fx.ws1,
             viewer_member_id: fx.operator_id,
-            capabilities: resolve_viewer_capabilities(WorkspaceRole::Member, true, None, &[]),
+            workspace_role: op_caps.workspace_role,
             observed_at_ms: now,
             env_provider: &fx.env_provider,
             master_key_configured: true,
-            installation_team_keys: Some(&fx.installation_keys),
-            // Deliberately pass workspace data to prove the role gate itself drops it.
-            workspace_server_team_keys: Some(&fx.ws1_server_keys),
-            workspace_legacy_keys: Some(&fx.ws1_legacy_keys),
+            installation: op_caps.installation_scope(&fx.installation_keys),
+            // Deliberately pass workspace snapshots through the capability gate to prove it drops them.
+            workspace: op_caps.workspace_scope(&fx.ws1_server_keys, &fx.ws1_legacy_keys),
             self_legacy_keys: &[],
         }))
         .expect("serialize operator");
@@ -1283,7 +1477,7 @@ mod tests {
                 .unwrap()
                 .len(),
             0,
-            "operator-only caller must receive 0 workspace rows"
+            "operator-only caller must receive 0 workspace rows (breaks if `workspace_scope` or `build_vault_status` leaks workspace data)"
         );
         let op_text = op_resp.to_string();
         assert!(!op_text.contains(ALICE_SECRET_ALIAS));
@@ -1298,17 +1492,17 @@ mod tests {
         assert_eq!(env_fmt["value"]["unknownFormat"], 1);
 
         // 2. Workspace Admin ONLY: installation = 0 rows, workspace OK, personal = own only (0 others).
+        let admin_caps = resolve_viewer_capabilities(WorkspaceRole::Admin, false, None, &[]);
         let admin_resp = serde_json::to_value(build_vault_status(VaultStatusInput {
             workspace_id: fx.ws1,
             viewer_member_id: fx.admin_id,
-            capabilities: resolve_viewer_capabilities(WorkspaceRole::Admin, false, None, &[]),
+            workspace_role: admin_caps.workspace_role,
             observed_at_ms: now,
             env_provider: &fx.env_provider,
             master_key_configured: true,
-            // Deliberately pass installation data to prove the role gate drops it.
-            installation_team_keys: Some(&fx.installation_keys),
-            workspace_server_team_keys: Some(&fx.ws1_server_keys),
-            workspace_legacy_keys: Some(&fx.ws1_legacy_keys),
+            // Deliberately pass installation snapshot through the capability gate to prove it drops it.
+            installation: admin_caps.installation_scope(&fx.installation_keys),
+            workspace: admin_caps.workspace_scope(&fx.ws1_server_keys, &fx.ws1_legacy_keys),
             self_legacy_keys: &[],
         }))
         .expect("serialize admin");
@@ -1323,7 +1517,7 @@ mod tests {
                 .unwrap()
                 .len(),
             0,
-            "workspace-admin-only caller must receive 0 installation rows"
+            "workspace-admin-only caller must receive 0 installation rows (breaks if `installation_scope` or `build_vault_status` leaks installation data)"
         );
         assert_eq!(admin_resp["sections"]["workspace"]["status"], "ok");
         assert_eq!(
@@ -1361,16 +1555,16 @@ mod tests {
         assert_no_secret_material(&admin_text, Some(&fx.personal_fingerprint));
 
         // 3. Regular Member (Alice): installation = 0 rows, workspace = 0 rows, personal = Alice's own ONLY.
+        let alice_caps = resolve_viewer_capabilities(WorkspaceRole::Member, false, None, &[]);
         let alice_resp = serde_json::to_value(build_vault_status(VaultStatusInput {
             workspace_id: fx.ws1,
             viewer_member_id: fx.alice_id,
-            capabilities: resolve_viewer_capabilities(WorkspaceRole::Member, false, None, &[]),
+            workspace_role: alice_caps.workspace_role,
             observed_at_ms: now,
             env_provider: &fx.env_provider,
             master_key_configured: true,
-            installation_team_keys: Some(&fx.installation_keys),
-            workspace_server_team_keys: Some(&fx.ws1_server_keys),
-            workspace_legacy_keys: Some(&fx.ws1_legacy_keys),
+            installation: alice_caps.installation_scope(&fx.installation_keys),
+            workspace: alice_caps.workspace_scope(&fx.ws1_server_keys, &fx.ws1_legacy_keys),
             self_legacy_keys: &fx.alice_self_keys,
         }))
         .expect("serialize member alice");
@@ -1416,13 +1610,12 @@ mod tests {
         let bob_resp = serde_json::to_value(build_vault_status(VaultStatusInput {
             workspace_id: fx.ws1,
             viewer_member_id: fx.bob_id,
-            capabilities: resolve_viewer_capabilities(WorkspaceRole::Member, false, None, &[]),
+            workspace_role: WorkspaceRole::Member,
             observed_at_ms: now,
             env_provider: &fx.env_provider,
             master_key_configured: true,
-            installation_team_keys: None,
-            workspace_server_team_keys: None,
-            workspace_legacy_keys: None,
+            installation: InstallationScopeInput::NoPermission,
+            workspace: WorkspaceScopeInput::NoPermission,
             self_legacy_keys: &fx.bob_self_keys,
         }))
         .expect("serialize member bob");
@@ -1450,17 +1643,17 @@ mod tests {
         let combined = serde_json::to_value(build_vault_status(VaultStatusInput {
             workspace_id: ws,
             viewer_member_id: member,
-            capabilities: VaultViewerCapabilities {
-                workspace_role: WorkspaceRole::Owner,
-                is_installation_operator: true,
-                is_workspace_admin: true,
-            },
+            workspace_role: WorkspaceRole::Owner,
             observed_at_ms: now,
             env_provider: &unconfigured_env,
             master_key_configured: false,
-            installation_team_keys: Some(&empty_inst),
-            workspace_server_team_keys: Some(&empty_ws),
-            workspace_legacy_keys: Some(&[]),
+            installation: InstallationScopeInput::Allowed {
+                team_keys: &empty_inst,
+            },
+            workspace: WorkspaceScopeInput::Allowed {
+                server_team_keys: &empty_ws,
+                legacy_keys: &[],
+            },
             self_legacy_keys: &[],
         }))
         .expect("serialize empty combined");
@@ -1510,13 +1703,12 @@ mod tests {
         let member_resp = serde_json::to_value(build_vault_status(VaultStatusInput {
             workspace_id: ws,
             viewer_member_id: member,
-            capabilities: resolve_viewer_capabilities(WorkspaceRole::Member, false, None, &[]),
+            workspace_role: WorkspaceRole::Member,
             observed_at_ms: now,
             env_provider: &unconfigured_env,
             master_key_configured: false,
-            installation_team_keys: None,
-            workspace_server_team_keys: None,
-            workspace_legacy_keys: None,
+            installation: InstallationScopeInput::NoPermission,
+            workspace: WorkspaceScopeInput::NoPermission,
             self_legacy_keys: &[],
         }))
         .expect("serialize empty member");
@@ -1538,16 +1730,27 @@ mod tests {
         assert_ne!(empty, no_data);
     }
 
-    /// AC4 & AC5: 100 reads across all three roles trigger 0 decryptions (`open_bearer_call_count`),
-    /// 0 outbound HTTP probe calls (`CountingProbe`), 0 DB writes, and 0 secret/fingerprint leaks
-    /// across both serialized responses and captured `tracing` logs.
+    /// Runtime unit instrumentation (#6517): 100 consecutive projection reads across
+    /// all three roles trigger 0 envelope decryptions (live `thread_open_bearer_call_count`
+    /// counter) and 0 secret/tail/fingerprint occurrences across serialized responses and
+    /// captured `tracing` logs.
+    ///
+    /// Note: outbound HTTP 0 and DB write 0 are not measured on the pure projection
+    /// `build_vault_status` (which takes no HTTP client or DB pool); those two zero
+    /// guarantees are enforced offline by [`static_source_guard_forbids_decrypt_http_and_writes_in_route`]
+    /// and `momo_settings::vault_read::tests::static_sql_guard_prevents_decrypt_fingerprint_and_alias_leakage`,
+    /// and measured live against PostgreSQL 18 in `vault_status_conformance_pg`.
+    ///
+    /// Failure map (every 0-assertion below):
+    /// * `opens_after - opens_before == 0` -> red if `build_vault_status` (or any helper it calls)
+    ///   invokes `momo_settings::open_bearer`.
+    /// * `assert_no_secret_material(&json, ...)` -> red if `build_vault_status` emits plaintext,
+    ///   masked 4-char tail, master key, or fingerprint into the response.
+    /// * `assert_no_secret_material(&logs, ...)` -> red if `build_vault_status` logs plaintext,
+    ///   masked 4-char tail, master key, or fingerprint via `tracing`.
     #[test]
-    fn hundred_reads_perform_zero_decrypts_zero_http_zero_writes_and_zero_secret_logs() {
+    fn hundred_projection_reads_perform_zero_decrypts_and_zero_secret_logs() {
         let fx = populated_fixture();
-        let probe = CountingProbe {
-            calls: AtomicUsize::new(0),
-        };
-        let db_writes = AtomicUsize::new(0);
         let log_buf = Arc::new(Mutex::new(Vec::<u8>::new()));
         let subscriber = tracing_subscriber::fmt()
             .with_writer(BufferWriter(log_buf.clone()))
@@ -1558,42 +1761,43 @@ mod tests {
         let opens_before = thread_open_bearer_call_count();
         tracing::subscriber::with_default(subscriber, || {
             for i in 0..100usize {
-                let (viewer, caps, inst, ws_srv, ws_leg, self_leg) = match i % 3 {
+                let (viewer, role, inst, ws, self_leg) = match i % 3 {
                     0 => (
                         fx.operator_id,
-                        resolve_viewer_capabilities(WorkspaceRole::Member, true, None, &[]),
-                        Some(&fx.installation_keys),
-                        None,
-                        None,
+                        WorkspaceRole::Member,
+                        InstallationScopeInput::Allowed {
+                            team_keys: &fx.installation_keys,
+                        },
+                        WorkspaceScopeInput::NoPermission,
                         &[][..],
                     ),
                     1 => (
                         fx.admin_id,
-                        resolve_viewer_capabilities(WorkspaceRole::Admin, false, None, &[]),
-                        None,
-                        Some(&fx.ws1_server_keys),
-                        Some(fx.ws1_legacy_keys.as_slice()),
+                        WorkspaceRole::Admin,
+                        InstallationScopeInput::NoPermission,
+                        WorkspaceScopeInput::Allowed {
+                            server_team_keys: &fx.ws1_server_keys,
+                            legacy_keys: fx.ws1_legacy_keys.as_slice(),
+                        },
                         &[][..],
                     ),
                     _ => (
                         fx.alice_id,
-                        resolve_viewer_capabilities(WorkspaceRole::Member, false, None, &[]),
-                        None,
-                        None,
-                        None,
+                        WorkspaceRole::Member,
+                        InstallationScopeInput::NoPermission,
+                        WorkspaceScopeInput::NoPermission,
                         fx.alice_self_keys.as_slice(),
                     ),
                 };
                 let resp = build_vault_status(VaultStatusInput {
                     workspace_id: fx.ws1,
                     viewer_member_id: viewer,
-                    capabilities: caps,
+                    workspace_role: role,
                     observed_at_ms: 1_765_000_003_000 + i as i64,
                     env_provider: &fx.env_provider,
                     master_key_configured: true,
-                    installation_team_keys: inst,
-                    workspace_server_team_keys: ws_srv,
-                    workspace_legacy_keys: ws_leg,
+                    installation: inst,
+                    workspace: ws,
                     self_legacy_keys: self_leg,
                 });
                 let json = serde_json::to_string(&resp).expect("serialize");
@@ -1604,25 +1808,29 @@ mod tests {
         assert_eq!(
             opens_after - opens_before,
             0,
-            "100 vault reads must perform 0 envelope decryptions"
-        );
-        assert_eq!(
-            probe.calls.load(Ordering::SeqCst),
-            0,
-            "100 vault reads must perform 0 outbound provider HTTP calls"
-        );
-        assert_eq!(
-            db_writes.load(Ordering::SeqCst),
-            0,
-            "100 vault reads must perform 0 DB writes"
+            "100 vault projections must perform 0 envelope decryptions (breaks if `build_vault_status` calls `open_bearer`)"
         );
 
         let logs = String::from_utf8_lossy(&log_buf.lock().expect("log lock")).to_string();
         assert_no_secret_material(&logs, Some(&fx.personal_fingerprint));
     }
 
-    /// Static source guard: ensures `vault_status.rs` production code never introduces
-    /// decryption, HTTP/probe calls, audit/DB writes, or writable provider-link admin txs.
+    /// Static source guard (#6484 + #6517): enforces zero decryption, zero outbound HTTP,
+    /// zero DB writes, narrowed workspace-admin DB access (no `app.provider_link_admin`),
+    /// no `unwrap_or` fallback in `build_vault_status`, and `Cache-Control: no-store`.
+    ///
+    /// Every assertion below maps 1:1 to the production line whose mutation turns it red:
+    /// * Decryption / secret symbols == 0 -> red if `vault_status.rs` production code calls any
+    ///   decryptor or mentions `masked_tail` / `key_fingerprint` / `bearer_ciphertext` / `sealed_envelope`.
+    /// * Outbound HTTP symbols == 0 -> red if `vault_status.rs` production code touches
+    ///   `provider_probe`, `reqwest`, `TcpStream`, or `.probe(`.
+    /// * DB write symbols == 0 & `REPEATABLE READ, READ ONLY` present -> red if `vault_status.rs`
+    ///   opens a writable transaction, calls `write_audit`/`emit_outbox`, runs DML, or drops `READ ONLY`.
+    /// * `with_provider_link_admin_readonly_tx(` count == 1 (only in `read_installation_snapshot`) and
+    ///   `WorkspaceAdminOnly` arm contains 0 calls to `read_installation_snapshot` -> red if the
+    ///   workspace-admin path re-introduces `app.provider_link_admin`.
+    /// * `build_vault_status` contains 0 `unwrap_or` -> red if an unmeasured-zero fallback is re-added.
+    /// * `no_store(` present -> red if `vault_status_http_response` stops setting `Cache-Control: no-store`.
     #[test]
     fn static_source_guard_forbids_decrypt_http_and_writes_in_route() {
         let src = include_str!("vault_status.rs")
@@ -1633,37 +1841,143 @@ mod tests {
             .filter(|line| !line.trim_start().starts_with("//"))
             .collect::<Vec<_>>()
             .join("\n");
+
+        // 0 decrypt / secret / fingerprint references in route & projection code.
         for forbidden in [
             "open_bearer",
             "open_domain",
+            "open_model_envelope",
             "decrypt_link",
             "decrypt_chain_entry",
             "decrypt_personal_link",
             "masked_tail",
-            "provider_probe",
-            "write_audit",
-            "emit_outbox",
-            "with_provider_link_admin_tx(",
             "key_fingerprint",
             "bearer_ciphertext",
-            "reqwest",
+            "sealed_envelope",
         ] {
-            assert!(
-                !src.contains(forbidden),
-                "vault_status.rs production code must not contain `{forbidden}`"
+            assert_eq!(
+                src.matches(forbidden).count(),
+                0,
+                "vault_status.rs production code must have 0 occurrences of `{forbidden}` (breaks if route/projection touches decryption or secret columns)"
             );
         }
+
+        // 0 outbound HTTP / provider-probe references in route & projection code.
+        for forbidden_http in ["provider_probe", "reqwest", "TcpStream", ".probe("] {
+            assert_eq!(
+                src.matches(forbidden_http).count(),
+                0,
+                "vault_status.rs production code must have 0 occurrences of outbound HTTP token `{forbidden_http}` (breaks if handler dials a provider or HTTP client)"
+            );
+        }
+
+        // 0 DB write primitives in route & projection code.
+        for forbidden_write in [
+            "write_audit",
+            "emit_outbox",
+            "with_tenant_tx(",
+            "with_provider_link_admin_tx(",
+            "INSERT INTO",
+            "UPDATE ",
+            "DELETE FROM",
+        ] {
+            assert_eq!(
+                src.matches(forbidden_write).count(),
+                0,
+                "vault_status.rs production code must have 0 occurrences of DB write primitive `{forbidden_write}` (breaks if handler writes DB rows or opens a writable tx)"
+            );
+        }
+
         assert!(
             src.contains("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"),
-            "tenant transaction must enforce READ ONLY at PostgreSQL level"
+            "tenant transaction must enforce READ ONLY at PostgreSQL level (breaks if prelude drops READ ONLY)"
         );
+
+        // Exactly 1 operator readonly tx call site (inside `read_installation_snapshot`),
+        // and 0 calls inside the `WorkspaceAdminOnly` match arm.
+        assert_eq!(
+            src.matches("with_provider_link_admin_readonly_tx(").count(),
+            1,
+            "with_provider_link_admin_readonly_tx must appear at exactly 1 installation-operator call site (breaks if workspace-admin path re-opens operator GUC)"
+        );
+        let ws_admin_arm = src
+            .split("TenantVaultScope::WorkspaceAdminOnly {")
+            .nth(2)
+            .expect("WorkspaceAdminOnly match arm in get()")
+            .split("TenantVaultScope::InstallationOperatorOnly")
+            .next()
+            .expect("end of WorkspaceAdminOnly match arm");
+        assert_eq!(
+            ws_admin_arm.matches("read_installation_snapshot").count(),
+            0,
+            "WorkspaceAdminOnly arm must make 0 calls to read_installation_snapshot (breaks if workspace-admin path opens operator tx)"
+        );
+        assert_eq!(
+            ws_admin_arm
+                .matches("with_provider_link_admin_readonly_tx")
+                .count(),
+            0,
+            "WorkspaceAdminOnly arm must make 0 calls to with_provider_link_admin_readonly_tx"
+        );
+
+        // No `unwrap_or` fallback in `build_vault_status` (type-level prevention of unmeasured 0).
+        let build_fn = src
+            .split("pub fn build_vault_status(")
+            .nth(1)
+            .expect("build_vault_status definition")
+            .split("enum TenantVaultScope")
+            .next()
+            .expect("end of build_vault_status");
+        assert_eq!(
+            build_fn.matches("unwrap_or").count(),
+            0,
+            "build_vault_status must have 0 unwrap_or fallbacks (breaks if missing data can degrade into status=empty)"
+        );
+
         assert!(
-            src.contains("with_provider_link_admin_readonly_tx("),
-            "admin/operator metadata read must use the READ ONLY transaction guard"
+            src.contains("no_store("),
+            "route must wrap HTTP response with no_store() for Cache-Control: no-store (breaks if no_store is removed)"
         );
         assert!(
             src.contains("FullPersonSession"),
-            "route must require a full human app session"
+            "route must require a full human app session (breaks if FullPersonSession guard is removed)"
+        );
+    }
+
+    /// #6517 scope 5: `vault_status_http_response` attaches `Cache-Control: no-store`
+    /// and `Pragma: no-cache` without altering the response payload.
+    ///
+    /// Breaks red if `vault_status_http_response` stops calling `no_store(...)`.
+    #[test]
+    fn vault_status_http_response_sets_cache_control_no_store() {
+        let fx = populated_fixture();
+        let dto = build_vault_status(VaultStatusInput {
+            workspace_id: fx.ws1,
+            viewer_member_id: fx.alice_id,
+            workspace_role: WorkspaceRole::Member,
+            observed_at_ms: 1_765_000_005_000,
+            env_provider: &fx.env_provider,
+            master_key_configured: true,
+            installation: InstallationScopeInput::NoPermission,
+            workspace: WorkspaceScopeInput::NoPermission,
+            self_legacy_keys: &fx.alice_self_keys,
+        });
+        let response = vault_status_http_response(dto);
+        assert_eq!(
+            response
+                .headers()
+                .get(header::CACHE_CONTROL)
+                .and_then(|v| v.to_str().ok()),
+            Some("no-store"),
+            "vault status response must carry Cache-Control: no-store"
+        );
+        assert_eq!(
+            response
+                .headers()
+                .get(header::PRAGMA)
+                .and_then(|v| v.to_str().ok()),
+            Some("no-cache"),
+            "vault status response must carry Pragma: no-cache"
         );
     }
 
@@ -1700,17 +2014,17 @@ mod tests {
         let resp = serde_json::to_value(build_vault_status(VaultStatusInput {
             workspace_id: ws,
             viewer_member_id: op_admin,
-            capabilities: VaultViewerCapabilities {
-                workspace_role: WorkspaceRole::Owner,
-                is_installation_operator: true,
-                is_workspace_admin: true,
-            },
+            workspace_role: WorkspaceRole::Owner,
             observed_at_ms: now,
             env_provider: &env_provider,
             master_key_configured: true,
-            installation_team_keys: Some(&empty_db_inst),
-            workspace_server_team_keys: Some(&empty_db_ws),
-            workspace_legacy_keys: Some(&[]),
+            installation: InstallationScopeInput::Allowed {
+                team_keys: &empty_db_inst,
+            },
+            workspace: WorkspaceScopeInput::Allowed {
+                server_team_keys: &empty_db_ws,
+                legacy_keys: &[],
+            },
             self_legacy_keys: &[],
         }))
         .expect("serialize env-only");

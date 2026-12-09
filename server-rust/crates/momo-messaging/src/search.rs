@@ -282,16 +282,21 @@ const SEARCH_COLS: &str = "m.channel_id AS channel_id, \
      m.seq AS seq, \
      m.author_member_id AS author_member_id, \
      round(extract(epoch FROM m.created_at) * 1000000)::bigint AS created_at_micros, \
-     substring(m.body FROM greatest(strpos(lower(m.body), lower($3)) - 80, 1) \
+     substring(effective.body FROM greatest(strpos(lower(effective.body), lower($3)) - 80, 1) \
                        FOR char_length($3) + 160) AS snippet, \
-     (strpos(lower(m.body), lower($3)) \
-        - greatest(strpos(lower(m.body), lower($3)) - 80, 1))::int AS match_offset";
+     (strpos(lower(effective.body), lower($3)) \
+        - greatest(strpos(lower(effective.body), lower($3)) - 80, 1))::int AS match_offset";
 
 /// The membership-scoped FROM/WHERE both variants share.
 ///
 /// Empty group DMs (`dm_is_group(c)` with `last_readable_seq = 0`) stay hidden
 /// from non-creators just like lists and `read-state` (ADR-0221 D8), so system
 /// lines (`group_created`, `renamed`) do not surface an invisible room in search.
+///
+/// #6521: for a guest caller (workspace guest or channel guest), server-written
+/// `non_owner` / `connector_non_owner` notices project to their nameless copy
+/// before matching and snippet extraction, so searching for a hidden owner's
+/// display name yields 0 hits and snippets carry 0 chars of owner name/id.
 ///
 /// A `CASE WHEN` gates `dm_is_group(c)` behind the cheap column checks
 /// (`COALESCE(cs.last_readable_seq, 0) = 0`, `c.kind = 'dm'`,
@@ -315,10 +320,26 @@ const SEARCH_FROM: &str = "FROM message m \
       AND caller.workspace_id = m.workspace_id \
       AND caller.status = 'active' \
       AND caller.deleted_at IS NULL \
+     LEFT JOIN workspace_membership caller_wm \
+       ON caller_wm.workspace_id = m.workspace_id \
+      AND caller_wm.member_id = $2 \
+     CROSS JOIN LATERAL ( \
+       SELECT CASE \
+                WHEN (COALESCE(caller_wm.role = 'guest', false) OR ms.role = 'guest') \
+                 AND m.props->>'source' = 'server.subscription_agent.notice.v1' \
+                 AND m.props->>'subscription_notice' = 'non_owner' \
+                THEN '개인 에이전트예요. 팀이 함께 부르는 에이전트는 AI 화면에서 만들 수 있어요.' \
+                WHEN (COALESCE(caller_wm.role = 'guest', false) OR ms.role = 'guest') \
+                 AND m.props->>'source' = 'server.subscription_agent.notice.v1' \
+                 AND m.props->>'subscription_notice' = 'connector_non_owner' \
+                THEN '이 에이전트는 주인의 앱 권한으로 움직여서, 주인만 부를 수 있어요.' \
+                ELSE m.body \
+              END AS body \
+     ) effective \
     WHERE m.workspace_id = $1 \
       AND m.deleted_at IS NULL \
       AND m.body IS NOT NULL \
-      AND m.body ILIKE $4 \
+      AND effective.body ILIKE $4 \
       AND CASE \
         WHEN COALESCE(cs.last_readable_seq, 0) = 0 \
          AND c.kind = 'dm' \
