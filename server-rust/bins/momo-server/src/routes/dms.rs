@@ -33,7 +33,7 @@ use momo_messaging::{
     active_workspace_role, create_group_dm_in_tx, list_direct_messages, normalize_group_dm_name,
     open_direct_message_in_tx, rename_group_dm_in_tx, validate_client_request_id,
     validate_direct_message_target, validate_group_dm_recipient_count, CreatedGroupDm,
-    DirectMessage, OpenedDirectMessage, RenamedGroupDm,
+    DirectMessage, GroupDmCapExceeded, OpenedDirectMessage, RenamedGroupDm,
 };
 use serde_json::{json, Value};
 
@@ -44,6 +44,7 @@ use crate::dto::{
     WorkspaceChannelsResponse,
 };
 use crate::error::ApiError;
+use crate::rate_limit::{record_group_dm_denial, too_many_requests};
 use crate::routes::shared::{
     agent_tenant_tx, audit_via_token_id, path_uuid, require_human, settle_db, workspace_scope,
     DbRejectable,
@@ -146,7 +147,8 @@ fn group_dm_rename_audit_detail(previous_name: Option<&str>, new_name: Option<&s
     })
 }
 
-/// `GET /v1/workspaces/{ws}/dms` — the caller's live DM channels, newest first.
+/// `GET /v1/workspaces/{ws}/dms` — the caller's live DM channels, ordered by
+/// latest readable message timestamp (falling back to creation timestamp), capped at 500.
 pub async fn list(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -259,23 +261,40 @@ pub async fn create_group(
     let member_ids = request.member_ids;
     let client_request_id = request.client_request_id;
     let via_token_id = audit_via_token_id(&principal);
+    let caps = state.rate_limit.config.group_dm_creation_caps();
+    let rate_limit = state.rate_limit.clone();
+    let actor_member_id = principal.member_id;
 
-    let outcome: DbRejectable<(DirectMessage, bool)> =
+    enum CreateGroupTxOutcome {
+        Settled {
+            channel: DirectMessage,
+            created: bool,
+        },
+        RateLimited(GroupDmCapExceeded),
+    }
+
+    let outcome: DbRejectable<CreateGroupTxOutcome> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 let Some(actor_role) =
-                    active_workspace_role(conn, workspace_id, principal.member_id).await?
+                    active_workspace_role(conn, workspace_id, actor_member_id).await?
                 else {
                     return Ok(Err(not_a_workspace_member()));
                 };
                 match create_group_dm_in_tx(
                     conn,
                     workspace_id,
-                    principal.member_id,
+                    actor_member_id,
                     actor_role,
                     &member_ids,
                     normalized_name.as_deref(),
                     &client_request_id,
+                    caps,
+                    || {
+                        rate_limit
+                            .group_dm
+                            .check_exhausted(workspace_id, actor_member_id, caps)
+                    },
                 )
                 .await?
                 {
@@ -283,7 +302,7 @@ pub async fn create_group(
                         write_audit(
                             conn,
                             &AuditEntry::new(workspace_id, AUDIT_GROUP_DM_CREATED)
-                                .by(principal.member_id)
+                                .by(actor_member_id)
                                 .target("channel", channel.id)
                                 .via_token(via_token_id)
                                 .with_schema(
@@ -295,9 +314,18 @@ pub async fn create_group(
                                 ),
                         )
                         .await?;
-                        Ok(Ok((channel, true)))
+                        Ok(Ok(CreateGroupTxOutcome::Settled {
+                            channel,
+                            created: true,
+                        }))
                     }
-                    CreatedGroupDm::Replayed { channel } => Ok(Ok((channel, false))),
+                    CreatedGroupDm::Replayed { channel } => Ok(Ok(CreateGroupTxOutcome::Settled {
+                        channel,
+                        created: false,
+                    })),
+                    CreatedGroupDm::RateLimited(exceeded) => {
+                        Ok(Ok(CreateGroupTxOutcome::RateLimited(exceeded)))
+                    }
                     CreatedGroupDm::RequestConflict => Ok(Err(ApiError::coded(
                         StatusCode::CONFLICT,
                         "group_dm_request_conflict",
@@ -322,21 +350,34 @@ pub async fn create_group(
         })
         .await;
 
-    let (channel, created) = settle_db("dms.create_group", outcome)?;
-    let status = if created {
-        StatusCode::CREATED
-    } else {
-        StatusCode::OK
-    };
-    Ok((
-        status,
-        Json(CreateGroupDirectMessageResponse {
-            channel: channel_dto(&channel),
-            created,
-            agent_requests: Vec::new(),
-        }),
-    )
-        .into_response())
+    match settle_db("dms.create_group", outcome)? {
+        CreateGroupTxOutcome::RateLimited(exceeded) => {
+            record_group_dm_denial(&state, &principal, exceeded).await;
+            Ok(too_many_requests(exceeded.retry_after_seconds))
+        }
+        CreateGroupTxOutcome::Settled { channel, created } => {
+            if created {
+                state
+                    .rate_limit
+                    .group_dm
+                    .record_created(workspace_id, principal.member_id);
+            }
+            let status = if created {
+                StatusCode::CREATED
+            } else {
+                StatusCode::OK
+            };
+            Ok((
+                status,
+                Json(CreateGroupDirectMessageResponse {
+                    channel: channel_dto(&channel),
+                    created,
+                    agent_requests: Vec::new(),
+                }),
+            )
+                .into_response())
+        }
+    }
 }
 
 /// `PATCH /v1/workspaces/{ws}/dms/{ch}` — rename or clear the name of a group DM (ADR-0221 D3).
@@ -910,8 +951,30 @@ mod tests {
             "CreateGroupDirectMessageResponse:",
             "UpdateGroupDirectMessageRequest:",
             "UpdateGroupDirectMessageResponse:",
+            "RATE_LIMIT_GROUP_DM_CREATE_PER_MEMBER",
+            "RATE_LIMIT_GROUP_DM_RENAME_PER_MEMBER",
         ] {
             assert!(spec.contains(needle), "openapi.yaml missing {needle}");
         }
+    }
+
+    /// ADR-0221 D2 ⑤ (#5390): both group DM write routes must mount their own
+    /// `member_write` route layer in `lib.rs` (removing either layer turns this red).
+    #[test]
+    fn group_dm_routes_mount_member_write_layers_in_router_builder() {
+        let lib_src = include_str!("../lib.rs");
+        let compact: String = lib_src.chars().filter(|c| !c.is_whitespace()).collect();
+        assert!(
+            compact.contains(
+                "post(routes::dms::create_group).route_layer(member_write(rate_limit::MemberWrite::GroupDmCreate))"
+            ),
+            "POST …/dms/groups must mount MemberWrite::GroupDmCreate"
+        );
+        assert!(
+            compact.contains(
+                "patch(routes::dms::rename_group).route_layer(member_write(rate_limit::MemberWrite::GroupDmRename))"
+            ),
+            "PATCH …/dms/{{ch}} must mount MemberWrite::GroupDmRename"
+        );
     }
 }

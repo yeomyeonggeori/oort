@@ -211,12 +211,14 @@ pub use workspace::{
     WorkspaceSpecInvalid,
 };
 pub use workspace_settings::{
-    file_collections_enabled, merge_workspace_settings, project_role_labels,
+    file_collections_enabled, is_valid_default_appearance_field, merge_workspace_settings,
+    project_default_appearance, project_default_appearance_value, project_role_labels,
     read_workspace_settings, read_workspace_settings_for_update, valid_daily_delegations,
     valid_limit_usd, write_workspace_settings, AgentReactionsMode, WorkspaceSettingsInvalid,
     AGENT_REACTIONS_SETTING, AGENT_SELF_EXPRESSIONS_SETTING, ALLOWED_SETTINGS_KEYS,
-    DEFAULT_TEAM_AI_DAILY_DELEGATIONS, FILE_COLLECTIONS_SETTING, MAX_ALLOWED_AGENT_MODELS,
-    MAX_ALLOWED_AGENT_MODEL_BYTES, MAX_ROLE_LABEL_BYTES, MAX_TEAM_AI_DAILY_DELEGATIONS,
+    DEFAULT_APPEARANCE_KEYS, DEFAULT_APPEARANCE_SETTING, DEFAULT_TEAM_AI_DAILY_DELEGATIONS,
+    FILE_COLLECTIONS_SETTING, MAX_ALLOWED_AGENT_MODELS, MAX_ALLOWED_AGENT_MODEL_BYTES,
+    MAX_DEFAULT_APPEARANCE_ID_BYTES, MAX_ROLE_LABEL_BYTES, MAX_TEAM_AI_DAILY_DELEGATIONS,
     MAX_TEAM_AI_LIMIT_COUNT, MAX_TEAM_AI_LIMIT_USD, MAX_WELCOME_PROMPT_CHARS,
     MAX_WORKSPACE_SETTINGS_JSON_BYTES, MIN_TEAM_AI_DAILY_DELEGATIONS, MIN_TEAM_AI_LIMIT_USD,
     ROLE_LABEL_KEYS, TEAM_AI_LIMITS_SETTING, TEAM_AI_LIMIT_DAILY_DELEGATIONS,

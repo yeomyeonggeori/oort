@@ -5,7 +5,8 @@
 //! ```
 //!
 //! The bag is operator-only. Members who need one key get a derived projection
-//! (`allowed-models`, and `WorkspaceDto.roleLabels` on `GET /v1/workspaces/{ws}`).
+//! (`allowed-models`, and `WorkspaceDto.roleLabels` / `WorkspaceDto.defaultAppearance`
+//! on `GET /v1/workspaces/{ws}`).
 //! That identity GET still must not grow a `settings` field.
 
 use axum::extract::{Path, Query, State};

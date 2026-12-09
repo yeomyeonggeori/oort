@@ -30,6 +30,8 @@ mod dm_leave_gates;
 mod drive_upload_edge;
 #[path = "unit_suite/file_collections_gates.rs"]
 mod file_collections_gates;
+#[path = "unit_suite/permission_matrix_contract.rs"]
+mod permission_matrix_contract;
 #[path = "unit_suite/presence_activity_gates.rs"]
 mod presence_activity_gates;
 #[path = "unit_suite/requested_apps_static_guards.rs"]

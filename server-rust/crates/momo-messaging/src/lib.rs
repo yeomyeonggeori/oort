@@ -207,13 +207,13 @@ pub use channel_browse::{
     CHANNEL_OPEN_TO_PEOPLE_SQL,
 };
 pub use channel_icon::{
-    active_expression_name_in_tx, channel_icon_audit_detail, decode_channel_icon_column,
-    is_extended_pictographic, is_valid_icon_name_syntax, judge_channel_icon_emoji,
-    parse_channel_icon_json, set_channel_icon_in_tx, ChannelIcon, ChannelIconChange,
-    ChannelIconInvalid, ChannelIconTone, EmojiRefusal, CHANNEL_ICON_EMOJI_MAX_BYTES,
-    CHANNEL_ICON_MAX_BYTES, CHANNEL_ICON_NAME_ALLOWLIST, CHANNEL_ICON_NAME_MAX_CHARS,
-    CHANNEL_ICON_TONES, CHANNEL_ICON_UNICODE_VERSION, CHANNEL_VISIBLE_ICON_SQL,
-    LOCK_EMOJI_CODEPOINTS, LOCK_EMOJI_REJECT_LIST,
+    active_expression_name_in_tx, channel_icon_audit_detail, channel_icon_read_rejected_count,
+    decode_channel_icon_column, is_extended_pictographic, is_valid_icon_name_syntax,
+    judge_channel_icon_emoji, parse_channel_icon_json, set_channel_icon_in_tx, ChannelIcon,
+    ChannelIconChange, ChannelIconInvalid, ChannelIconTone, EmojiRefusal, ALLOWED_TAG_FLAGS,
+    CHANNEL_ICON_EMOJI_MAX_BYTES, CHANNEL_ICON_MAX_BYTES, CHANNEL_ICON_NAME_ALLOWLIST,
+    CHANNEL_ICON_NAME_MAX_CHARS, CHANNEL_ICON_TONES, CHANNEL_ICON_UNICODE_VERSION,
+    CHANNEL_VISIBLE_ICON_SQL, LOCK_EMOJI_CODEPOINTS, LOCK_EMOJI_REJECT_LIST,
 };
 pub use channel_preview::{
     begin_preview_snapshot, preview_channel_in_tx, PreviewChannel, PreviewMessage,
@@ -224,12 +224,19 @@ pub use channel_viewing::{touch_channel_viewing_in_tx, ViewingOutcome, VIEWING_M
 pub use dm::{
     canonical_participants, create_group_dm_in_tx, dm_lock_key, dm_participant_key,
     group_dm_request_fingerprint, list_direct_messages, lock_direct_message_seq_in_tx,
-    normalize_group_dm_name, open_direct_message_in_tx, rename_group_dm_in_tx,
-    validate_client_request_id, validate_direct_message_target, validate_group_dm_recipient_count,
-    CreatedGroupDm, DirectMessage, DirectMessageTargetInvalid, GroupDmSpecInvalid,
-    LockedDirectMessage, OpenedDirectMessage, RenamedGroupDm, DM_LIST_LIMIT,
-    GROUP_DM_CLIENT_REQUEST_ID_MAX_LEN, GROUP_DM_MAX_MEMBERS, GROUP_DM_MAX_RECIPIENTS,
-    GROUP_DM_MIN_RECIPIENTS, GROUP_DM_NAME_MAX_CHARS,
+    normalize_group_dm_name, open_direct_message_in_tx, pick_stricter_group_dm_cap,
+    rename_group_dm_in_tx, validate_client_request_id, validate_direct_message_target,
+    validate_group_dm_recipient_count, CreatedGroupDm, DirectMessage, DirectMessageTargetInvalid,
+    GroupDmCapExceeded, GroupDmCapKind, GroupDmCreationCaps, GroupDmSpecInvalid,
+    LockedDirectMessage, OpenedDirectMessage, RenamedGroupDm, DM_AGENT_MEMBERSHIP_EVENT_JOINED,
+    DM_AGENT_MEMBERSHIP_EVENT_REMOVED, DM_AGENT_MEMBERSHIP_SILENT_EVENTS, DM_LIST_LIMIT,
+    DM_SYSTEM_KIND_AGENT_INVITED, DM_SYSTEM_KIND_AGENT_MEMBERSHIP, DM_SYSTEM_KIND_GROUP_CREATED,
+    DM_SYSTEM_KIND_MEMBER_LEFT, DM_SYSTEM_KIND_RENAMED, GROUP_DM_CLIENT_REQUEST_ID_MAX_LEN,
+    GROUP_DM_DAILY_WINDOW_SECS, GROUP_DM_DEFAULT_MAX_PAIR_PER_DAY,
+    GROUP_DM_DEFAULT_MAX_PENDING_ADMISSION_ROOMS, GROUP_DM_DEFAULT_MAX_PER_DAY,
+    GROUP_DM_DEFAULT_MAX_PER_HOUR, GROUP_DM_HOURLY_WINDOW_SECS, GROUP_DM_MAX_MEMBERS,
+    GROUP_DM_MAX_RECIPIENTS, GROUP_DM_MIN_RECIPIENTS, GROUP_DM_NAME_MAX_CHARS,
+    GROUP_DM_SILENT_SYSTEM_KINDS,
 };
 pub use dm_closure::{close_dm_in_tx, reopen_dm_in_tx, DmClosureOutcome};
 pub use dm_leave::{

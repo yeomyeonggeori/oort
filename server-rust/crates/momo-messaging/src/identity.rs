@@ -897,6 +897,10 @@ pub struct WorkspaceIdentity {
     /// Stored `settings.welcome_prompt`, when a non-empty string. The DTO
     /// fills the canonical default when this is `None`.
     pub welcome_prompt: Option<String>,
+    /// Member-readable `settings.default_appearance` projection (`None` when
+    /// absent or empty, so `WorkspaceDto` omits `defaultAppearance`). The rest
+    /// of the settings bag is never carried on this type (ADR-0174 W2).
+    pub default_appearance: Option<Value>,
 }
 
 /// Why a workspace read produced no workspace — the distinction Swift's
@@ -953,6 +957,11 @@ pub async fn read_workspace_for_active_member(
                   THEN w.settings->>'welcome_prompt' \
                   ELSE NULL \
                 END AS welcome_prompt, \
+                CASE \
+                  WHEN jsonb_typeof(w.settings->'default_appearance') = 'object' \
+                  THEN w.settings->'default_appearance' \
+                  ELSE NULL \
+                END AS default_appearance, \
                 floor(extract(epoch from w.updated_at) * 1000)::bigint AS updated_at_ms \
            FROM (SELECT 1) AS anchor \
            LEFT JOIN workspace w \
@@ -992,6 +1001,9 @@ pub async fn read_workspace_for_active_member(
                 .try_get::<Option<String>, _>("welcome_prompt")?
                 .map(|value| value.trim().to_string())
                 .filter(|value| !value.is_empty()),
+            default_appearance: row
+                .try_get::<Option<Value>, _>("default_appearance")?
+                .and_then(|value| momo_settings::project_default_appearance_value(&value)),
         })),
         None => {
             let exists: bool = row.try_get("workspace_exists")?;

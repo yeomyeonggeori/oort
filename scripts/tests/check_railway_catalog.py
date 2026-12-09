@@ -1150,6 +1150,47 @@ def github_errors(services: dict) -> list[str]:
     return errors
 
 
+INSTANCE_ID_VAR = "MOMO_INSTANCE_ID"
+INSTANCE_ID_VALUE = "${{shared.MOMO_INSTANCE_ID}}"
+INSTANCE_ID_SERVICES = ("api", "agent-worker")
+
+
+def instance_id_errors(services: dict, compose: str) -> list[str]:
+    """ADR-0146 / ADR-0228 D4 (#6552): api and agent-worker must read the same
+    installation identifier source — `${{shared.MOMO_INSTANCE_ID}}` in railway.json
+    and identical `${MOMO_INSTANCE_ID:-}` expressions in docker-compose.rust.yml —
+    so v2 model-vault bindings sealed by api open identically in agent-worker.
+    No other service carries the variable."""
+    errors: list[str] = []
+    for role in INSTANCE_ID_SERVICES:
+        got = (services[role].get("variables") or {}).get(INSTANCE_ID_VAR)
+        if got != INSTANCE_ID_VALUE:
+            errors.append(
+                "%s %s %r must be %s (api and agent-worker must share one installation identifier source, #6552)"
+                % (role, INSTANCE_ID_VAR, got, INSTANCE_ID_VALUE)
+            )
+    for name, svc in services.items():
+        if name not in INSTANCE_ID_SERVICES and INSTANCE_ID_VAR in (svc.get("variables") or {}):
+            errors.append(
+                "%s must not carry %s (api and agent-worker only, #6552)"
+                % (name, INSTANCE_ID_VAR)
+            )
+    expressions = compose_env_values(compose)
+    api_expr = expressions.get("api", {}).get(INSTANCE_ID_VAR)
+    worker_expr = expressions.get("agent-worker", {}).get(INSTANCE_ID_VAR)
+    if api_expr is None or worker_expr is None:
+        errors.append(
+            "compose api/agent-worker %s must be set on both services (api %r, agent-worker %r; #6552)"
+            % (INSTANCE_ID_VAR, api_expr, worker_expr)
+        )
+    elif api_expr != worker_expr or api_expr != "${%s:-}" % INSTANCE_ID_VAR:
+        errors.append(
+            "compose api and agent-worker must declare the same expression for %s: api %r, agent-worker %r (#6552)"
+            % (INSTANCE_ID_VAR, api_expr, worker_expr)
+        )
+    return errors
+
+
 def collect_errors(
     catalog_path: Path,
     compose_path: Path,
@@ -1297,6 +1338,7 @@ def collect_errors(
     errors.extend(self_media_errors(services))
     errors.extend(api_internal_errors(services))
     errors.extend(hosted_media_strict_errors(services))
+    errors.extend(instance_id_errors(services, compose))
 
     # -- Postgres image service ----------------------------------------------
     pg = services["postgres"]
@@ -1779,6 +1821,14 @@ def mutate_catalog(kind: str, data: dict) -> None:
         services["hermes"]["variables"][MEDIA_STRICT_VAR] = "true"
     elif kind == "relay-hosted-strict":
         services["relay"]["variables"][HOSTED_STRICT_VAR] = "1"
+    elif kind == "api-instance-id-dropped":
+        del api["variables"][INSTANCE_ID_VAR]
+    elif kind == "worker-instance-id-dropped":
+        del services["agent-worker"]["variables"][INSTANCE_ID_VAR]
+    elif kind == "worker-instance-id-drifted":
+        services["agent-worker"]["variables"][INSTANCE_ID_VAR] = "inst-drifted-literal"
+    elif kind == "hermes-instance-id":
+        services["hermes"]["variables"][INSTANCE_ID_VAR] = INSTANCE_ID_VALUE
     else:
         raise SystemExit("unknown catalog mutation %s" % kind)
 
@@ -1895,6 +1945,10 @@ CATALOG_MUTATIONS: tuple[tuple[str, str], ...] = (
     ("hermes-media-strict-dropped", "hermes HERMES_MEDIA_DELIVERY_STRICT"),
     ("hermes-media-strict-wrong", "hermes HERMES_MEDIA_DELIVERY_STRICT"),
     ("relay-hosted-strict", "relay must not carry OORT_HOSTED_MEDIA_STRICT"),
+    ("api-instance-id-dropped", "api MOMO_INSTANCE_ID"),
+    ("worker-instance-id-dropped", "agent-worker MOMO_INSTANCE_ID"),
+    ("worker-instance-id-drifted", "agent-worker MOMO_INSTANCE_ID"),
+    ("hermes-instance-id", "hermes must not carry MOMO_INSTANCE_ID"),
 )
 
 
@@ -1916,6 +1970,12 @@ COMPOSE_MUTATIONS: tuple[tuple[str, str], ...] = (
      "compose api and agent-worker must declare the same expression for OORT_COHOSTED_AGENT_CONNECTORS_LOCKED"),
     ("compose-worker-tools-locked-fixed",
      "compose api and agent-worker must declare the same expression for OORT_COHOSTED_AGENT_TOOLS_LOCKED"),
+    ("compose-api-instance-id-dropped",
+     "compose api/agent-worker MOMO_INSTANCE_ID must be set on both services"),
+    ("compose-worker-instance-id-dropped",
+     "compose api/agent-worker MOMO_INSTANCE_ID must be set on both services"),
+    ("compose-worker-instance-id-differs",
+     "compose api and agent-worker must declare the same expression for MOMO_INSTANCE_ID"),
 )
 
 
@@ -1956,6 +2016,12 @@ def mutate_compose(kind: str, text: str) -> str:
         return edit_compose_service(text, "agent-worker", "${%s:-}" % locked, "${%s:-1}" % locked, kind)
     if kind == "compose-worker-tools-locked-fixed":  # hard-coded on the worker while api interpolates
         return edit_compose_service(text, "agent-worker", "${%s:-}" % tools, "1", kind)
+    if kind == "compose-api-instance-id-dropped":
+        return edit_compose_service(text, "api", line(INSTANCE_ID_VAR), "", kind)
+    if kind == "compose-worker-instance-id-dropped":
+        return edit_compose_service(text, "agent-worker", line(INSTANCE_ID_VAR), "", kind)
+    if kind == "compose-worker-instance-id-differs":
+        return edit_compose_service(text, "agent-worker", "${%s:-}" % INSTANCE_ID_VAR, "${%s:-drift}" % INSTANCE_ID_VAR, kind)
     raise SystemExit("unknown compose mutation %s" % kind)
 
 

@@ -134,14 +134,25 @@ pub const WORK_REQUEST_HARNESSES: [&str; 2] = ["claude", "codex"];
 /// person is asked to read before sending is not a document.
 pub const WORK_REQUEST_PROMPT_MAX_BYTES: usize = 8_000;
 
-/// What the team AI helper may suggest (ADR-0201 v3 B8 C1). Narrower than
-/// [`SUGGESTABLE_COMMANDS`] on purpose: `ai.connect`, `settings.open`, and the
-/// `appearance.*` commands have no sentence in the helper's prompt yet, and the
-/// helper's tool offers only what its request advertises
-/// ([`crate::team_ai_roles::TeamAiRoles::advertised_command_ids`]). H6-4's `settings.open` and
-/// ADR-0186 v10's `appearance.*` for the helper join this list **and** get a prompt sentence
-/// together in their own PR, never one without the other.
-pub const TEAM_AI_SUGGESTABLE_COMMAND_IDS: [&str; 1] = [COMMAND_WORK_REQUEST_OPEN];
+/// What the team AI helper may suggest (ADR-0201 v3 B8 C1 · ADR-0186 증보 v10 C10-5, #6653).
+/// Narrower than [`SUGGESTABLE_COMMANDS`] on purpose: `ai.connect` and `settings.open` have no
+/// sentence in the helper's prompt yet, and the helper's tool offers only what its request
+/// advertises ([`crate::team_ai_roles::TeamAiRoles::advertised_command_ids`]). H6-4's
+/// `settings.open` joins this list **and** gets a prompt sentence together in its own PR, never
+/// one without the other.
+pub const TEAM_AI_SUGGESTABLE_COMMAND_IDS: [&str; 11] = [
+    COMMAND_WORK_REQUEST_OPEN,
+    COMMAND_APPEARANCE_THEME,
+    COMMAND_APPEARANCE_SCHEME,
+    COMMAND_APPEARANCE_ACCENT,
+    COMMAND_APPEARANCE_DISPLAY,
+    COMMAND_APPEARANCE_WALLPAPER,
+    COMMAND_APPEARANCE_BUTTON_COLOR,
+    COMMAND_APPEARANCE_BUTTON_SHAPE,
+    COMMAND_APPEARANCE_BUBBLE,
+    COMMAND_APPEARANCE_RESET,
+    COMMAND_APPEARANCE_GUIDE,
+];
 
 /// Appearance suggestion commands (ADR-0186 증보 v10 C10-2, #6455) — nine value-changing
 /// commands plus `appearance.guide`. Every entry is kind `client`, risk `none`; the server
@@ -2801,14 +2812,21 @@ mod tests {
     }
 
     #[test]
-    fn team_ai_helper_does_not_advertise_appearance_commands_in_this_pr() {
+    fn team_ai_helper_advertises_work_request_and_ten_appearance_commands() {
+        let mut expected = vec![COMMAND_WORK_REQUEST_OPEN];
+        expected.extend_from_slice(&APPEARANCE_SUGGESTABLE_COMMAND_IDS);
+        assert_eq!(
+            TEAM_AI_SUGGESTABLE_COMMAND_IDS.as_slice(),
+            expected.as_slice()
+        );
         for id in APPEARANCE_SUGGESTABLE_COMMAND_IDS {
             assert!(
-                !TEAM_AI_SUGGESTABLE_COMMAND_IDS.contains(&id),
-                "{id} must not be in TEAM_AI_SUGGESTABLE_COMMAND_IDS yet"
+                TEAM_AI_SUGGESTABLE_COMMAND_IDS.contains(&id),
+                "{id} must be in TEAM_AI_SUGGESTABLE_COMMAND_IDS"
             );
         }
-        assert_eq!(TEAM_AI_SUGGESTABLE_COMMAND_IDS, [COMMAND_WORK_REQUEST_OPEN]);
+        assert!(!TEAM_AI_SUGGESTABLE_COMMAND_IDS.contains(&COMMAND_AI_CONNECT));
+        assert!(!TEAM_AI_SUGGESTABLE_COMMAND_IDS.contains(&COMMAND_SETTINGS_OPEN));
     }
 
     #[test]
