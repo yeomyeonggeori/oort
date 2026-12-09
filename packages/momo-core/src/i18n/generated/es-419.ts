@@ -2547,6 +2547,200 @@ export const catalog: MessageCatalog = {
       "value": "Ya instalada: abrir la app de oort"
     }
   ],
+  "onboarding.localAgent.actionConnect": [
+    {
+      "type": 0,
+      "value": "Conectar"
+    }
+  ],
+  "onboarding.localAgent.actionInstallGuide": [
+    {
+      "type": 0,
+      "value": "Guía de instalación"
+    }
+  ],
+  "onboarding.localAgent.actionRecheck": [
+    {
+      "type": 0,
+      "value": "Volver a comprobar"
+    }
+  ],
+  "onboarding.localAgent.aliasConfirm": [
+    {
+      "type": 0,
+      "value": "Conectar"
+    }
+  ],
+  "onboarding.localAgent.aliasConnecting": [
+    {
+      "type": 0,
+      "value": "Conectando"
+    }
+  ],
+  "onboarding.localAgent.aliasDialogDetail": [
+    {
+      "type": 0,
+      "value": "Solo tú puedes mencionar @alias en los canales. Solo responde mientras esta computadora esté encendida."
+    }
+  ],
+  "onboarding.localAgent.aliasDialogTitle": [
+    {
+      "type": 0,
+      "value": "Elegir un alias para "
+    },
+    {
+      "type": 1,
+      "value": "cli"
+    }
+  ],
+  "onboarding.localAgent.back": [
+    {
+      "type": 0,
+      "value": "Atrás"
+    }
+  ],
+  "onboarding.localAgent.browserDetail": [
+    {
+      "type": 0,
+      "value": "Abre la app para encontrar las herramientas instaladas en esta computadora."
+    }
+  ],
+  "onboarding.localAgent.browserTitle": [
+    {
+      "type": 0,
+      "value": "Disponible en la app de escritorio"
+    }
+  ],
+  "onboarding.localAgent.close": [
+    {
+      "type": 0,
+      "value": "Cerrar"
+    }
+  ],
+  "onboarding.localAgent.commandStatus": [
+    {
+      "type": 0,
+      "value": "Abrir Agentes en esta computadora"
+    }
+  ],
+  "onboarding.localAgent.continue": [
+    {
+      "type": 0,
+      "value": "Continuar"
+    }
+  ],
+  "onboarding.localAgent.emptyHint": [
+    {
+      "type": 0,
+      "value": "Instala una herramienta y vuelve a buscar."
+    }
+  ],
+  "onboarding.localAgent.eyebrow": [
+    {
+      "type": 0,
+      "value": "Primer inicio"
+    }
+  ],
+  "onboarding.localAgent.forbiddenDetail": [
+    {
+      "type": 0,
+      "value": "Los miembros activos del espacio de trabajo pueden conectar herramientas de esta computadora. Puedes continuar."
+    }
+  ],
+  "onboarding.localAgent.forbiddenTitle": [
+    {
+      "type": 0,
+      "value": "Tu rol no puede conectar herramientas personales"
+    }
+  ],
+  "onboarding.localAgent.heroDetail": [
+    {
+      "type": 0,
+      "value": "Solo tú · Mientras esta computadora esté encendida"
+    }
+  ],
+  "onboarding.localAgent.heroTitle": [
+    {
+      "type": 0,
+      "value": "Conecta tus herramientas"
+    }
+  ],
+  "onboarding.localAgent.loginHelp": [
+    {
+      "type": 0,
+      "value": "Al pulsar Iniciar sesión se abre la ventana de inicio de sesión de la herramienta. La aplicación no lee tokens de sesión."
+    }
+  ],
+  "onboarding.localAgent.offlineNote": [
+    {
+      "type": 0,
+      "value": "No se puede contactar al servidor ahora. Podrás conectar una herramienta cuando vuelva la conexión."
+    }
+  ],
+  "onboarding.localAgent.privacyNote": [
+    {
+      "type": 0,
+      "value": "Tu suscripción se queda en esta computadora. No se envía al servidor."
+    }
+  ],
+  "onboarding.localAgent.serverBlockedDetail": [
+    {
+      "type": 0,
+      "value": "La conexión de herramientas personales está desactivada en la configuración de este servidor. Puedes continuar."
+    }
+  ],
+  "onboarding.localAgent.serverBlockedTitle": [
+    {
+      "type": 0,
+      "value": "Este servidor no permite conectar herramientas personales"
+    }
+  ],
+  "onboarding.localAgent.skip": [
+    {
+      "type": 0,
+      "value": "Omitir"
+    }
+  ],
+  "onboarding.localAgent.statusConnected": [
+    {
+      "type": 0,
+      "value": "Conectada · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "onboarding.localAgent.statusLoggedIn": [
+    {
+      "type": 0,
+      "value": "Encontrada · Sesión iniciada"
+    }
+  ],
+  "onboarding.localAgent.statusNeedsLogin": [
+    {
+      "type": 0,
+      "value": "Encontrada · Requiere inicio de sesión"
+    }
+  ],
+  "onboarding.localAgent.statusNotFound": [
+    {
+      "type": 0,
+      "value": "No encontrada"
+    }
+  ],
+  "onboarding.localAgent.title": [
+    {
+      "type": 0,
+      "value": "Agentes en esta computadora"
+    }
+  ],
+  "onboarding.localAgent.toolsHeading": [
+    {
+      "type": 0,
+      "value": "Herramientas en esta computadora"
+    }
+  ],
   "scheduled.action.rowMenu": [
     {
       "type": 0,

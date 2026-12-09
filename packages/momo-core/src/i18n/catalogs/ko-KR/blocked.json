@@ -125,8 +125,6 @@
   "blocked.sendRequestLater.serverUnreachable": "서버에 닿지 못했어요. 연결되면 요청을 보낼 수 있어요.",
   "blocked.createQrLater.offline": "오프라인이에요. 다시 연결되면 QR을 만들 수 있어요.",
   "blocked.createQrLater.serverUnreachable": "서버에 닿지 못했어요. 다시 연결되면 QR을 만들 수 있어요.",
-  "blocked.keepListIssueLater.offline": "오프라인이에요. 목록은 이어서 볼 수 있고, 발급은 다시 연결된 뒤에 할 수 있어요.",
-  "blocked.keepListIssueLater.serverUnreachable": "서버에 닿지 못했어요. 목록은 이어서 볼 수 있고, 발급은 다시 연결된 뒤에 할 수 있어요.",
   "blocked.memberListStale.offline": "오프라인이에요. 마지막으로 받은 멤버 목록을 보여 줘요.",
   "blocked.memberListStale.serverUnreachable": "서버에 닿지 못했어요. 마지막으로 받은 멤버 목록을 보여 줘요.",
   "blocked.listStale.offline": "오프라인이에요. 아래는 마지막으로 확인된 목록이에요.",

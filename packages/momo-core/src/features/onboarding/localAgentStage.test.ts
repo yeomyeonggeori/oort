@@ -1,0 +1,229 @@
+import { describe, expect, it } from "vitest";
+import enCatalog from "../../i18n/catalogs/en-US/onboarding.json";
+import koCatalog from "../../i18n/catalogs/ko-KR/onboarding.json";
+import jaCatalog from "../../i18n/catalogs/ja-JP/onboarding.json";
+import zhHansCatalog from "../../i18n/catalogs/zh-Hans/onboarding.json";
+import zhHantCatalog from "../../i18n/catalogs/zh-Hant/onboarding.json";
+import esCatalog from "../../i18n/catalogs/es-419/onboarding.json";
+import frCatalog from "../../i18n/catalogs/fr-FR/onboarding.json";
+import type { LocalToolProbe } from "../hostedAgents/detect";
+import {
+  LOCAL_AGENT_STAGE_KEYS,
+  installOnlyChipTone,
+  isPersonalAgentServerBlockedError,
+  localAgentAliasDialogTitle,
+  localAgentHarnessRow,
+  memberCanConnectPersonalAgent,
+  resolveLocalAgentStageView,
+} from "./localAgentStage";
+
+const ALL_CATALOGS: Readonly<Record<string, Record<string, string>>> = {
+  "ko-KR": koCatalog,
+  "en-US": enCatalog,
+  "ja-JP": jaCatalog,
+  "zh-Hans": zhHansCatalog,
+  "zh-Hant": zhHantCatalog,
+  "es-419": esCatalog,
+  "fr-FR": frCatalog,
+};
+
+const EMPTY_PROBES: LocalToolProbe[] = [
+  { id: "claude", installed: false, auth: "unknown" },
+  { id: "codex", installed: false, auth: "unknown" },
+  { id: "grok", installed: false, auth: "unknown" },
+  { id: "gemini", installed: false, auth: "unknown" },
+];
+
+const MIXED_PROBES: LocalToolProbe[] = [
+  { id: "claude", installed: true, auth: "needs_login" },
+  { id: "codex", installed: true, auth: "logged_in" },
+  { id: "grok", installed: false, auth: "unknown" },
+  { id: "gemini", installed: true, auth: "unknown" },
+];
+
+describe("첫 실행 내 컴퓨터의 에이전트 순수 모델 (#6616)", () => {
+  it("브라우저 · 막아 둔 서버 · 권한 부족 · 설치 0개 · 일반 목록 다섯 상태를 서로 배타적으로 가른다", () => {
+    expect(
+      resolveLocalAgentStageView({
+        isDesktop: false,
+        canConnectPersonal: true,
+        personalForbidden: false,
+        serverBlocked: false,
+        probes: null,
+        scanning: false,
+      })
+    ).toBe("browser");
+
+    expect(
+      resolveLocalAgentStageView({
+        isDesktop: true,
+        canConnectPersonal: true,
+        personalForbidden: false,
+        serverBlocked: true,
+        probes: MIXED_PROBES,
+        scanning: false,
+      })
+    ).toBe("server-blocked");
+
+    expect(
+      resolveLocalAgentStageView({
+        isDesktop: true,
+        canConnectPersonal: false,
+        personalForbidden: false,
+        serverBlocked: false,
+        probes: MIXED_PROBES,
+        scanning: false,
+      })
+    ).toBe("forbidden");
+
+    expect(
+      resolveLocalAgentStageView({
+        isDesktop: true,
+        canConnectPersonal: true,
+        personalForbidden: true,
+        serverBlocked: false,
+        probes: MIXED_PROBES,
+        scanning: false,
+      })
+    ).toBe("forbidden");
+
+    expect(
+      resolveLocalAgentStageView({
+        isDesktop: true,
+        canConnectPersonal: true,
+        personalForbidden: false,
+        serverBlocked: false,
+        probes: EMPTY_PROBES,
+        scanning: false,
+      })
+    ).toBe("empty");
+
+    // 스캔 중에는 아직 0개로 단정하지 않는다.
+    expect(
+      resolveLocalAgentStageView({
+        isDesktop: true,
+        canConnectPersonal: true,
+        personalForbidden: false,
+        serverBlocked: false,
+        probes: EMPTY_PROBES,
+        scanning: true,
+      })
+    ).toBe("tools");
+
+    expect(
+      resolveLocalAgentStageView({
+        isDesktop: true,
+        canConnectPersonal: true,
+        personalForbidden: false,
+        serverBlocked: false,
+        probes: MIXED_PROBES,
+        scanning: false,
+      })
+    ).toBe("tools");
+  });
+
+  it("활성 정식 멤버(owner · admin · member)만 개인 에이전트를 연결할 수 있다", () => {
+    expect(memberCanConnectPersonalAgent({ kind: "human", role: "owner", status: "active" })).toBe(true);
+    expect(memberCanConnectPersonalAgent({ kind: "human", role: "admin", status: "active" })).toBe(true);
+    expect(memberCanConnectPersonalAgent({ kind: "human", role: "member", status: "active" })).toBe(true);
+    expect(memberCanConnectPersonalAgent({ kind: "human", role: "guest", status: "active" })).toBe(false);
+    expect(memberCanConnectPersonalAgent({ kind: "human", role: "member", status: "suspended" })).toBe(false);
+    expect(memberCanConnectPersonalAgent({ kind: "agent", role: "member", status: "active" })).toBe(false);
+    expect(memberCanConnectPersonalAgent(null)).toBe(true);
+  });
+
+  it("앞 두 도구의 상태 칩과 단추를 시안 12 L1 짝대로 만든다", () => {
+    const needsLogin = localAgentHarnessRow({ pill: "login", connectedHandle: null });
+    expect(needsLogin).toEqual({
+      state: "needs_login",
+      tone: "warn",
+      status: { key: "onboarding.localAgent.statusNeedsLogin" },
+      action: "login",
+      actionKey: "myTools.card.login",
+    });
+
+    const loggedIn = localAgentHarnessRow({ pill: "ready", connectedHandle: null });
+    expect(loggedIn).toEqual({
+      state: "logged_in",
+      tone: "ok",
+      status: { key: "onboarding.localAgent.statusLoggedIn" },
+      action: "connect",
+      actionKey: "onboarding.localAgent.actionConnect",
+    });
+
+    const notFound = localAgentHarnessRow({ pill: "install", connectedHandle: null });
+    expect(notFound).toEqual({
+      state: "not_found",
+      tone: "mute",
+      status: { key: "onboarding.localAgent.statusNotFound" },
+      action: "install",
+      actionKey: "onboarding.localAgent.actionInstallGuide",
+    });
+
+    const unknown = localAgentHarnessRow({ pill: "recheck", connectedHandle: null });
+    expect(unknown).toEqual({
+      state: "unknown",
+      tone: "warn",
+      status: { key: "myTools.status.needsCheck" },
+      action: "recheck",
+      actionKey: "onboarding.localAgent.actionRecheck",
+    });
+
+    const checking = localAgentHarnessRow({ pill: "checking", connectedHandle: null });
+    expect(checking.state).toBe("checking");
+    expect(checking.action).toBeNull();
+
+    const connected = localAgentHarnessRow({ pill: "ready", connectedHandle: "my-codex" });
+    expect(connected).toEqual({
+      state: "connected",
+      tone: "ok",
+      status: {
+        key: "onboarding.localAgent.statusConnected",
+        values: { handle: "my-codex" },
+      },
+      action: null,
+      actionKey: null,
+    });
+  });
+
+  it("뒤 두 도구 칩 색과 서버 차단 오류 판별이 맞다", () => {
+    expect(installOnlyChipTone("installed")).toBe("ok");
+    expect(installOnlyChipTone("not-installed")).toBe("mute");
+    expect(installOnlyChipTone("checking")).toBe("mute");
+
+    expect(isPersonalAgentServerBlockedError(404, null)).toBe(true);
+    expect(isPersonalAgentServerBlockedError(405, null)).toBe(true);
+    expect(isPersonalAgentServerBlockedError(404, "personal_agent_not_found")).toBe(false);
+    expect(isPersonalAgentServerBlockedError(409, "subscription_agents_disabled")).toBe(true);
+    expect(isPersonalAgentServerBlockedError(403, "personal_agents_disabled")).toBe(true);
+    expect(isPersonalAgentServerBlockedError(403, "forbidden")).toBe(false);
+
+    expect(localAgentAliasDialogTitle("Codex")).toEqual({
+      key: "onboarding.localAgent.aliasDialogTitle",
+      values: { cli: "Codex" },
+    });
+  });
+
+  it("새로 추가한 onboarding.localAgent.* 사전 키가 7개 언어 장부에 모두 비어 있지 않게 들어 있다", () => {
+    const localAgentKeys = Object.keys(koCatalog)
+      .filter((key) => key.startsWith("onboarding.localAgent."))
+      .sort();
+    expect(localAgentKeys.length).toBeGreaterThanOrEqual(25);
+    for (const key of Object.values(LOCAL_AGENT_STAGE_KEYS)) {
+      if (key.startsWith("onboarding.localAgent.")) {
+        expect(localAgentKeys).toContain(key);
+      }
+    }
+    expect(Object.keys(ALL_CATALOGS)).toHaveLength(7);
+    for (const [locale, catalog] of Object.entries(ALL_CATALOGS)) {
+      for (const key of localAgentKeys) {
+        const value = catalog[key];
+        expect(value?.trim().length, `${locale}:${key}`).toBeGreaterThan(0);
+        expect(value, `${locale}:${key} em-dash`).not.toMatch(/[—–]/);
+        if (locale !== "ko-KR") {
+          expect(value, `${locale}:${key} hangul`).not.toMatch(/[가-힣]/);
+        }
+      }
+    }
+  });
+});

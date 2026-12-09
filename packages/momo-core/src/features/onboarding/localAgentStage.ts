@@ -1,0 +1,215 @@
+import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
+import type { InstallOnlyToolView } from "../ai/localTools";
+import type { LocalToolProbe } from "../hostedAgents/detect";
+import type { HarnessPill } from "./aiConnect";
+
+// =============================================================================
+// 첫 실행 「내 컴퓨터의 에이전트」 순수 모델 (#6616, 시안 12 L1 · ADR-0228 로2).
+//
+// - 운영자와 초대받은 멤버 모두 팀 설정과 분리해 이 컴퓨터의 도구 넷(`claude` ·
+//   `codex` · `grok` · `gemini`)을 확인하고, 앞 둘은 로그인 뒤 별칭을 붙여 개인
+//   에이전트로 연결한다. 뒤 둘은 설치 여부만 보며 로그인 검사 · 로그인 단추가 없다.
+// - 네 상태(브라우저 · 막아 둔 서버 · 권한 부족 · 설치 0개)는 서로 겹치지 않는다.
+// - 셸 호출 · 서버 요청 · 타이머는 웹이 한다. 이 파일은 순수 판정과 사전 키만 둔다.
+// =============================================================================
+
+export type LocalAgentStageView =
+  | "browser"
+  | "server-blocked"
+  | "forbidden"
+  | "empty"
+  | "tools";
+
+export interface LocalAgentStageViewInput {
+  readonly isDesktop: boolean;
+  /** 활성 정식 멤버(`owner` · `admin` · `member`)가 아니면 권한 부족. */
+  readonly canConnectPersonal: boolean;
+  /** `GET /personal-agents`가 403을 돌려주었는가. */
+  readonly personalForbidden: boolean;
+  /** 서버가 개인 연결을 막아 두었는가(`subscriptionAgentsEnabled === false` · 404/405 · 차단 거절). */
+  readonly serverBlocked: boolean;
+  /** 네 도구 감지 결과. 스캔 중이거나 null이면 설치 0개로 성급히 접지 않는다. */
+  readonly probes: readonly LocalToolProbe[] | null;
+  readonly scanning: boolean;
+}
+
+/**
+ * 개인 에이전트를 연결할 수 있는 멤버인가(서버 `personal_agents.rs:require_owner`).
+ * 활성 사람 `owner` · `admin` · `member`만 가능하고, 게스트 · 비활성 · 에이전트는 거절된다.
+ * 명부가 아직 오기 전(`null`/`undefined`)에는 통과시키고 서버 403 또는 명부 도착으로 확정한다.
+ */
+export function memberCanConnectPersonalAgent(
+  member: { kind: "human" | "agent"; role?: string; status?: string } | null | undefined
+): boolean {
+  if (!member) return true;
+  if (member.kind !== "human") return false;
+  if (member.status !== undefined && member.status !== "active") return false;
+  if (member.role === undefined) return true;
+  return member.role === "owner" || member.role === "admin" || member.role === "member";
+}
+
+/**
+ * 네 경우(브라우저 · 막아 둔 서버 · 권한 부족 · 설치 0개)와 일반 도구 목록을 서로
+ * 배타적으로 가른다.
+ */
+export function resolveLocalAgentStageView(
+  input: LocalAgentStageViewInput
+): LocalAgentStageView {
+  if (!input.isDesktop) return "browser";
+  if (input.serverBlocked) return "server-blocked";
+  if (!input.canConnectPersonal || input.personalForbidden) return "forbidden";
+  if (
+    !input.scanning &&
+    input.probes !== null &&
+    input.probes.length > 0 &&
+    input.probes.every((probe) => !probe.installed)
+  ) {
+    return "empty";
+  }
+  return "tools";
+}
+
+export type LocalAgentChipTone = "ok" | "warn" | "mute";
+
+export type LocalAgentHarnessRowState =
+  | "checking"
+  | "not_found"
+  | "needs_login"
+  | "unknown"
+  | "logged_in"
+  | "connected";
+
+export type LocalAgentHarnessAction = "install" | "login" | "recheck" | "connect" | null;
+
+export type LocalAgentStatusMessage =
+  | MessageRef<"onboarding.localAgent.statusConnected">
+  | MessageRef<PlainMessageKey>;
+
+export interface LocalAgentHarnessRowModel {
+  readonly state: LocalAgentHarnessRowState;
+  readonly tone: LocalAgentChipTone;
+  readonly status: LocalAgentStatusMessage;
+  readonly action: LocalAgentHarnessAction;
+  readonly actionKey: PlainMessageKey | null;
+}
+
+/**
+ * 앞 두 도구(`claude` · `codex`) 한 줄의 상태 칩과 끝 단추.
+ * - 찾음 · 로그인 필요(챙길 것 색) → 「로그인」
+ * - 찾음 · 로그인됨(좋음 색) → 「연결」
+ * - 못 찾음(흐림 색) → 「설치 안내」
+ * - 확인 필요(챙길 것 색) → 「다시 확인」
+ * - 별칭 등록을 마쳐 켜진 상태(좋음 색) → 「연결됨 · @{handle}」
+ */
+export function localAgentHarnessRow(input: {
+  readonly pill: HarnessPill;
+  readonly connectedHandle: string | null;
+}): LocalAgentHarnessRowModel {
+  if (input.connectedHandle !== null && input.connectedHandle.trim() !== "") {
+    return {
+      state: "connected",
+      tone: "ok",
+      status: {
+        key: "onboarding.localAgent.statusConnected",
+        values: { handle: input.connectedHandle.trim() },
+      },
+      action: null,
+      actionKey: null,
+    };
+  }
+  switch (input.pill) {
+    case "checking":
+      return {
+        state: "checking",
+        tone: "mute",
+        status: { key: "myTools.status.checking" },
+        action: null,
+        actionKey: null,
+      };
+    case "install":
+      return {
+        state: "not_found",
+        tone: "mute",
+        status: { key: "onboarding.localAgent.statusNotFound" },
+        action: "install",
+        actionKey: "onboarding.localAgent.actionInstallGuide",
+      };
+    case "login":
+      return {
+        state: "needs_login",
+        tone: "warn",
+        status: { key: "onboarding.localAgent.statusNeedsLogin" },
+        action: "login",
+        actionKey: "myTools.card.login",
+      };
+    case "recheck":
+      return {
+        state: "unknown",
+        tone: "warn",
+        status: { key: "myTools.status.needsCheck" },
+        action: "recheck",
+        actionKey: "onboarding.localAgent.actionRecheck",
+      };
+    case "ready":
+      return {
+        state: "logged_in",
+        tone: "ok",
+        status: { key: "onboarding.localAgent.statusLoggedIn" },
+        action: "connect",
+        actionKey: "onboarding.localAgent.actionConnect",
+      };
+  }
+}
+
+/** 뒤 두 도구(설치 여부만 보는 것)의 상태 칩 색. */
+export function installOnlyChipTone(view: InstallOnlyToolView): LocalAgentChipTone {
+  return view === "installed" ? "ok" : "mute";
+}
+
+/** 개인 에이전트 쓰기가 서버 정책 · 미지원으로 막혔는가. */
+export function isPersonalAgentServerBlockedError(
+  status: number,
+  code: string | null
+): boolean {
+  if ((status === 404 || status === 405) && code === null) return true;
+  return (
+    code === "subscription_agents_disabled" ||
+    code === "personal_agents_disabled"
+  );
+}
+
+export function localAgentAliasDialogTitle(
+  cli: string
+): MessageRef<"onboarding.localAgent.aliasDialogTitle"> {
+  return {
+    key: "onboarding.localAgent.aliasDialogTitle",
+    values: { cli },
+  };
+}
+
+export const LOCAL_AGENT_STAGE_KEYS = {
+  eyebrow: "onboarding.localAgent.eyebrow",
+  reentryEyebrow: "myTools.header.title",
+  title: "onboarding.localAgent.title",
+  heroTitle: "onboarding.localAgent.heroTitle",
+  heroDetail: "onboarding.localAgent.heroDetail",
+  toolsHeading: "onboarding.localAgent.toolsHeading",
+  emptyHint: "onboarding.localAgent.emptyHint",
+  privacyNote: "onboarding.localAgent.privacyNote",
+  loginHelp: "onboarding.localAgent.loginHelp",
+  skip: "onboarding.localAgent.skip",
+  continue: "onboarding.localAgent.continue",
+  back: "onboarding.localAgent.back",
+  close: "onboarding.localAgent.close",
+  browserTitle: "onboarding.localAgent.browserTitle",
+  browserDetail: "onboarding.localAgent.browserDetail",
+  serverBlockedTitle: "onboarding.localAgent.serverBlockedTitle",
+  serverBlockedDetail: "onboarding.localAgent.serverBlockedDetail",
+  forbiddenTitle: "onboarding.localAgent.forbiddenTitle",
+  forbiddenDetail: "onboarding.localAgent.forbiddenDetail",
+  offlineNote: "onboarding.localAgent.offlineNote",
+  aliasDialogDetail: "onboarding.localAgent.aliasDialogDetail",
+  aliasConfirm: "onboarding.localAgent.aliasConfirm",
+  aliasConnecting: "onboarding.localAgent.aliasConnecting",
+  commandStatus: "onboarding.localAgent.commandStatus",
+} as const satisfies Record<string, PlainMessageKey>;

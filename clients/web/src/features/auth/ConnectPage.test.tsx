@@ -986,14 +986,13 @@ describe("D1′ 초대 수락 한 화면 (#2810 OB2-4)", () => {
     }
   });
 
-  it("goes straight to the first conversation when the team already has an active agent", async () => {
+  it("keeps personal local-agent first-run stage pending even when the team already has an active agent (#6616)", async () => {
     fetchRoster.mockResolvedValue([
       { id: "a1", workspaceId: session.member.workspaceId, kind: "agent", status: "active", displayName: "김인턴", handle: "intern", channelCount: 1, channelIds: [], capabilities: [] },
     ]);
     const onLoggedIn = await joinFromLink();
     await vi.waitFor(() => expect(onLoggedIn).toHaveBeenCalledTimes(1));
-    expect(fetchRoster).toHaveBeenCalledWith(session.member.workspaceId);
-    expect(firstAgentIsPending(session.member.workspaceId)).toBe(false);
+    expect(firstAgentIsPending(session.member.workspaceId)).toBe(true);
     expect(readPhoneLinkCard(session.member.workspaceId)).toBe("pending");
   });
 

@@ -87,7 +87,6 @@ import { classifyEntry } from "./entryInput";
 import { claimHandoff, navigateTo, rememberServerBeforeClaim } from "./claimHandoff";
 import { connectGuide, formatConnectGuide } from "./connectGuide";
 import { OnboardingFieldBlock, ServerChip } from "./connectParts";
-import { settleAfterJoin } from "./joinFollowUp";
 import { LOGIN_OTHER_WORKSPACE_LABEL_KEY, LOGIN_WORKSPACE_ID_LABEL_KEY } from "./loginWorkspaceEntry";
 import { WelcomeStep } from "./WelcomeStep";
 
@@ -517,8 +516,7 @@ export function ConnectPage({
       // 이미 있던 멤버의 재가입도 첫 실행 두 표지를 받는다.
       recordFirstRunPending(session.member.workspaceId);
     }
-    // 활성 에이전트가 있으면 AI 연결을 건너뛴다(#2810, ADR-0185 c1).
-    await settleAfterJoin(session.member.workspaceId);
+    // 첫 실행의 「내 컴퓨터의 에이전트」는 팀 에이전트 유무와 무관한 개인 도구 단계다(#6616, ADR-0228 로2).
     submitLockRef.current = false;
     if (!mountedRef.current) return;
     setBusy(false);
