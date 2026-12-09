@@ -216,7 +216,7 @@ function host(id, displayName, online) {
 const hosts = [
   host(
     offlineHostId,
-    "성재의 매우 긴 MacBook Pro 개발 호스트 이름",
+    "지후의 매우 긴 MacBook Pro 개발 호스트 이름",
     proveRedOffline
   ),
   host(onlineHostId, "개발실 Mac mini", true),
@@ -226,7 +226,7 @@ const hosts = [
   // 이 이름을 전폭 채움으로 만들면서 **가장 긴 이름에 가장 큰 강조**를 줬다
   // (2R H2). 폭이 이름을 따라가지 않는다는 주장은 이름 길이가 제각각인
   // 목록에서만 증명되므로, 자격 호스트 중 하나는 반드시 길어야 한다.
-  host(longNameHostId, "성재의 매우 긴 MacBook Pro 개발 호스트 이름 02", true),
+  host(longNameHostId, "지후의 매우 긴 MacBook Pro 개발 호스트 이름 02", true),
 ];
 
 function rootMessage(id, authorMemberId, body, seq) {

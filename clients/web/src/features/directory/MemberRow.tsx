@@ -41,7 +41,7 @@ import {
 //
 // The row IS the action: the whole thing opens the shared identity card, so
 // people, agents, self, and inactive members all have one row shape and one
-// keyboard stop. The row runs the full pane (성재 결정 2026-08-10 검수 배치 2),
+// keyboard stop. The row runs the full pane (owner 결정 2026-08-10 검수 배치 2),
 // inside its group card.
 // =============================================================================
 

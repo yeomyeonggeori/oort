@@ -1,3 +1,4 @@
+import { defaultWallpaperCrashGuard } from "./crashGuard";
 import { defaultPhotoStore } from "./idb";
 
 // =============================================================================
@@ -28,6 +29,11 @@ export function onWallpaperSignOut(listener: () => void): () => void {
 
 /** 어떤 실패도 던지지 않는다: 지우는 일이 로그아웃을 막으면 안 된다. */
 export function forgetWallpaperOnSignOut(): void {
+  try {
+    defaultWallpaperCrashGuard().clear();
+  } catch {
+    // 지우기 실패가 로그아웃을 막지 않는다.
+  }
   try {
     void defaultPhotoStore()
       .clear()

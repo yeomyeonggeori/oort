@@ -56,7 +56,7 @@
 #     the mock container actually logged the warm-up request, and the warm-up
 #     reply is the mock's own fixed string. See `assert_provider_is_the_mock`.
 #
-# ## Isolation and reclaim (성재's Docker heat, [[momo-docker-resource-accumulation]])
+# ## Isolation and reclaim (owner's Docker heat, [[momo-docker-resource-accumulation]])
 #
 # One dedicated compose project on loopback ports nothing else uses. Teardown is
 # `down -v --remove-orphans` in a trap, so it runs on failure and on Ctrl-C, not

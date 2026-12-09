@@ -141,7 +141,7 @@ describe("scrim 불투명도 토큰은 산수의 결과다 (AC 2)", () => {
     );
     const worst = Math.max(...needed);
     expect(BACKDROP_SCRIM_ALPHA[mode]).toBeGreaterThanOrEqual(worst);
-    // 필요 이상으로 두꺼우면 그림이 괜히 더 흐려진다 — 성재가 받아들인 「조금 흐리게」의 한도.
+    // 필요 이상으로 두꺼우면 그림이 괜히 더 흐려진다 — owner가 받아들인 「조금 흐리게」의 한도.
     // ADR 은 「0.02 를 넘게」, 이슈 AC 는 「0.02 두꺼워도」 빨개진다고 적었다. 둘을 모두 지키도록
     // 정확히 0.02 두꺼운 값도 빨갛게 잰다(0.01 격자 위의 정수 비교라 부동소수 오차가 없다).
     const excessSteps = Math.round((BACKDROP_SCRIM_ALPHA[mode] - worst) * 100);
