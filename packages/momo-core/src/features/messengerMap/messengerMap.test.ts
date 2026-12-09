@@ -20,6 +20,7 @@ import {
   canonicalJsonStringify,
   compareMessengerMaps,
   isSafeMapPath,
+  redactPatternHit,
   scanForForbiddenSamples,
   scanForSuspiciousPatterns,
   sha256Hex,
@@ -1156,6 +1157,9 @@ describe("#6464 follow-up: scoped symbol check, CLI suspicious scan, symlink con
     ).toThrow(/PHONE_DELAY_OPTIONS/);
   });
 
+  // 훑기 시험의 가짜 값은 조각을 이어 붙여 만든다 — 소스에 키 꼴 글자가 통째로 서지 않게(저장소 비밀 값 훑기와 부딪치지 않게).
+  const glue = (...parts: string[]): string => parts.join("");
+
   it("runs suspicious pattern scan in gate:messenger-map (--check) and catches injected absolute paths, secrets, and emails", () => {
     // Positive control: clean committed map reports suspiciousPatterns: 0
     const cleanCli = spawnSync("node", [CLI_PATH, "--check"], {
@@ -1166,15 +1170,21 @@ describe("#6464 follow-up: scoped symbol check, CLI suspicious scan, symlink con
     expect(JSON.parse(cleanCli.stdout).suspiciousPatterns).toBe(0);
 
     // Negative control 1: CLI --check must reject a map file containing suspicious patterns
+    // and MUST redact matched values on stderr (kind + field path + 3-char prefix + length only).
     const tmpDir = mkdtempSync(join(tmpdir(), "oort-map-suspicious-"));
     try {
+      const fakePath = "/Users/sample/private/photo.png";
+      const fakeSecret = glue("sk-li", "ve-98", "76543", "210ab", "cdef");
+      const fakeEmail = "sample@example.com";
+      const fakeIdSecret = glue("sk-li", "ve-id", "leak0", "01122", "3344");
       const contaminatedPath = join(tmpDir, "contaminated.json");
       const contaminatedDoc: MessengerMapDocument = {
         ...COMMITTED_MAP,
         entries: COMMITTED_MAP.entries.map((entry, idx) => {
-          if (idx === 0) return { ...entry, summary: "/Users/alice/private/photo.png" };
-          if (idx === 1) return { ...entry, summary: "token sk-live-9876543210abcdef" };
-          if (idx === 2) return { ...entry, summary: "contact alice@example.com" };
+          if (idx === 0) return { ...entry, summary: fakePath };
+          if (idx === 1) return { ...entry, summary: `token ${fakeSecret}` };
+          if (idx === 2) return { ...entry, summary: `contact ${fakeEmail}` };
+          if (idx === 3) return { ...entry, id: fakeIdSecret };
           return entry;
         }),
       };
@@ -1186,19 +1196,46 @@ describe("#6464 follow-up: scoped symbol check, CLI suspicious scan, symlink con
       });
       expect(contaminatedCli.status).toBe(1);
       expect(contaminatedCli.stderr).toContain("suspicious pattern scan FAILED");
-      expect(contaminatedCli.stderr).toContain("[absolute_path]");
-      expect(contaminatedCli.stderr).toContain("[secret_prefix]");
-      expect(contaminatedCli.stderr).toContain("[email]");
+      expect(contaminatedCli.stderr).toContain(
+        `[absolute_path] entries[0](${COMMITTED_MAP.entries[0].id}).summary: /Us… (${fakePath.length}자)`
+      );
+      expect(contaminatedCli.stderr).toContain(
+        `[secret_prefix] entries[1](${COMMITTED_MAP.entries[1].id}).summary: sk-… (${fakeSecret.length}자)`
+      );
+      expect(contaminatedCli.stderr).toContain(
+        `[email] entries[2](${COMMITTED_MAP.entries[2].id}).summary: sam… (${fakeEmail.length}자)`
+      );
+      expect(contaminatedCli.stderr).toContain(
+        `[secret_prefix] entries[3].id: sk-… (${fakeIdSecret.length}자)`
+      );
+
+      // Raw values must never appear in CI/CLI stderr logs
+      expect(contaminatedCli.stderr).not.toContain(fakePath);
+      expect(contaminatedCli.stderr).not.toContain("private/photo.png");
+      expect(contaminatedCli.stderr).not.toContain(fakeSecret);
+      expect(contaminatedCli.stderr).not.toContain("9876543210abcdef");
+      expect(contaminatedCli.stderr).not.toContain(fakeEmail);
+      expect(contaminatedCli.stderr).not.toContain("example.com");
+      expect(contaminatedCli.stderr).not.toContain(fakeIdSecret);
+      expect(contaminatedCli.stderr).not.toContain("idleak0011223344");
     } finally {
       rmSync(tmpDir, { recursive: true, force: true });
     }
 
-    // Negative control 2: generator itself exposes suspicious pattern hits when registry copy is contaminated
+    // Unit check for short matches: redaction never echoes the full matched string
+    expect(
+      redactPatternHit({ kind: "absolute_path", path: "entries[0].summary", match: "~/" })
+    ).toEqual({ kind: "absolute_path", path: "entries[0].summary", prefix: "~", length: 2 });
+    expect(
+      redactPatternHit({ kind: "absolute_path", path: "entries[0].summary", match: "~/a" })
+    ).toEqual({ kind: "absolute_path", path: "entries[0].summary", prefix: "~/", length: 3 });
+
+    // Negative control 2: generator itself exposes suspicious pattern hits with paths
     const commandsFile = extractor.REGISTRY_FILES.commandsRegistry;
     const commandsOrig = readFileSync(join(REPO_ROOT, commandsFile), "utf8");
     const pollutedCommands = commandsOrig.replace(
       'title: "인박스",',
-      'title: "인박스 /Users/alice/key sk-live-9876543210abcdef alice@example.com",'
+      'title: "인박스 /Users/sample/key sk-live-9876543210abcdef sample@example.com",'
     );
     const polluted = extractor.generateMessengerMap({
       repoRoot: REPO_ROOT,
@@ -1207,6 +1244,81 @@ describe("#6464 follow-up: scoped symbol check, CLI suspicious scan, symlink con
     expect(new Set(polluted.suspiciousPatterns.map((h) => h.kind))).toEqual(
       new Set(["absolute_path", "secret_prefix", "email"])
     );
+    expect(polluted.suspiciousPatterns.every((h) => h.path.length > 0)).toBe(true);
+  });
+
+  it("catches expanded path/UNC/token/JWT patterns while avoiding false positives on benign paths and real map output", () => {
+    // Negative control 1: real generated and committed maps produce 0 hits under expanded patterns
+    expect(scanForSuspiciousPatterns(COMMITTED_MAP)).toEqual([]);
+    const generated = extractor.generateMessengerMap({ repoRoot: REPO_ROOT });
+    expect(generated.suspiciousPatterns).toEqual([]);
+
+    const withSummary = (summary: string): MessengerMapDocument => ({
+      ...COMMITTED_MAP,
+      entries: COMMITTED_MAP.entries.map((entry, idx) =>
+        idx === 0 ? { ...entry, summary } : entry
+      ),
+    });
+
+    // Positive controls: one sample per pattern family
+    const positiveCases: readonly {
+      readonly label: string;
+      readonly sample: string;
+      readonly kind: "absolute_path" | "secret_prefix" | "email";
+    }[] = [
+      { label: "home shorthand", sample: "open ~/.ssh/id_ed25519", kind: "absolute_path" },
+      { label: "home shorthand after =", sample: "path=~/Documents/notes.md", kind: "absolute_path" },
+      { label: "macOS /private/", sample: "cached at /private/var/folders/demo/file", kind: "absolute_path" },
+      { label: "macOS /Volumes/", sample: "backup /Volumes/Archive/dump.sql", kind: "absolute_path" },
+      { label: "Unix /opt/", sample: "tool /opt/local/bin/runner", kind: "absolute_path" },
+      { label: "Unix /root/", sample: "env /root/.env", kind: "absolute_path" },
+      { label: "Windows drive path", sample: "file C:\\Users\\sample\\secret.txt", kind: "absolute_path" },
+      { label: "UNC host share", sample: "copy \\\\fileserver\\share\\plan.xlsx", kind: "absolute_path" },
+      { label: "UNC IP share", sample: "\\\\192.0.2.10\\public\\notes.txt", kind: "absolute_path" },
+      { label: "GitHub server token ghs_", sample: glue("token", " ghs_", "12345", "67890", "abcde", "f1234"), kind: "secret_prefix" },
+      { label: "GitHub user token ghu_", sample: glue("token", " ghu_", "12345", "67890", "abcde", "f1234"), kind: "secret_prefix" },
+      { label: "GitHub refresh token ghr_", sample: glue("token", " ghr_", "12345", "67890", "abcde", "f1234"), kind: "secret_prefix" },
+      { label: "GitLab PAT glpat-", sample: glue("token", " glpa", "t-abc", "def12", "34567", "890"), kind: "secret_prefix" },
+      { label: "Slack app token xapp-", sample: glue("token", " xapp", "-1-A0", "12345", "6789-", "98765", "43210"), kind: "secret_prefix" },
+      {
+        label: "JWT eyJ...",
+        sample: glue("eyJhb", "GciOi", "JIUzI", "1NiIs", "InR5c", "CI6Ik", "pXVCJ", "9.eyJ", "zdWIi", "OiJzY", "W1wbG", "UifQ.", "sig12", "34567", "890_-"),
+        kind: "secret_prefix",
+      },
+      { label: "Stripe live key sk_live_", sample: glue("key s", "k_liv", "e_123", "45678", "90abc", "def"), kind: "secret_prefix" },
+      { label: "AWS STS key ASIA", sample: glue("aws A", "SIA12", "34567", "890AB", "CDEF"), kind: "secret_prefix" },
+      { label: "npm token", sample: glue("npm_1", "23456", "7890a", "bcdef", "12345", "67890"), kind: "secret_prefix" },
+      { label: "PEM private key header", sample: glue("-----", "BEGIN", " RSA ", "PRIVA", "TE KE", "Y----", "-"), kind: "secret_prefix" },
+      { label: "email address", sample: "contact support+test@example.com", kind: "email" },
+    ];
+
+    for (const tc of positiveCases) {
+      const hits = scanForSuspiciousPatterns(withSummary(tc.sample));
+      expect(hits.length, `${tc.label}: expected hit for "${tc.sample}"`).toBeGreaterThan(0);
+      expect(hits[0]?.kind, tc.label).toBe(tc.kind);
+      expect(hits[0]?.path, tc.label).toBe(`entries[0](${COMMITTED_MAP.entries[0].id}).summary`);
+    }
+
+    // Negative controls: benign API routes, URLs, ranges, regexes, and word endings must not trigger
+    const benignSamples = [
+      "/api/v1/Users/x",
+      "/api/v1/private/channels",
+      "/api/v1/opt/settings",
+      "/api/v1/root/tree",
+      "https://example.com/Users/profile",
+      "https://example.com/home/feed",
+      "https://example.com/private/docs",
+      "commands/home/open",
+      "a/~/b",
+      "1~5분 간격으로 알림을 묶어요",
+      "@로 부르는 AI 멤버",
+      "desk-1234567890",
+      "^[\\p{L}\\p{M}\\p{N} ._+&-]+$",
+    ];
+
+    for (const benign of benignSamples) {
+      expect(scanForSuspiciousPatterns(withSummary(benign)), `benign: ${benign}`).toEqual([]);
+    }
   });
 
   it("rejects permission matrix paths escaping repository root via symlinks while allowing in-repo paths", () => {
