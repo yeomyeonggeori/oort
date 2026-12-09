@@ -2919,6 +2919,150 @@ export const catalog: MessageCatalog = {
       "value": "Aller à une section d’apparence"
     }
   ],
+  "settings.appearance.wallpaperAnimatedBadgeLabel": [
+    {
+      "type": 0,
+      "value": "Image animée"
+    }
+  ],
+  "settings.appearance.wallpaperAnimatedTileLabel": [
+    {
+      "type": 0,
+      "value": "Image animée"
+    }
+  ],
+  "settings.appearance.wallpaperMediaGroup": [
+    {
+      "type": 0,
+      "value": "Mes photos et images animées"
+    }
+  ],
+  "settings.appearance.wallpaperMediaPrivacy": [
+    {
+      "type": 0,
+      "value": "Accepte les GIF et WebP animés. Enregistré sur cet appareil uniquement, jamais envoyé au serveur."
+    }
+  ],
+  "settings.appearance.wallpaperMediaPrivacyWithReplace": [
+    {
+      "type": 0,
+      "value": "Accepte les GIF et WebP animés. Enregistré sur cet appareil uniquement, jamais envoyé au serveur. Choisir un autre arrière-plan supprime l’image enregistrée sur cet appareil."
+    }
+  ],
+  "settings.appearance.wallpaperMotionCrashGuard": [
+    {
+      "type": 0,
+      "value": "En pause sur la première image car l’arrière-plan animé s’est interrompu la dernière fois."
+    }
+  ],
+  "settings.appearance.wallpaperMotionDescription": [
+    {
+      "type": 0,
+      "value": "Désactivé, la première image fixe s’affiche. Toujours en pause avec Réduire les animations ou en mode économie d’énergie."
+    }
+  ],
+  "settings.appearance.wallpaperMotionLabel": [
+    {
+      "type": 0,
+      "value": "Animer l’arrière-plan"
+    }
+  ],
+  "settings.appearance.wallpaperMotionLowPower": [
+    {
+      "type": 0,
+      "value": "En pause sur la première image en mode économie d’énergie."
+    }
+  ],
+  "settings.appearance.wallpaperMotionReducedMotion": [
+    {
+      "type": 0,
+      "value": "En pause sur la première image car Réduire les animations est activé."
+    }
+  ],
+  "settings.appearance.wallpaperMotionTurnOff": [
+    {
+      "type": 0,
+      "value": "Désactiver l’animation"
+    }
+  ],
+  "settings.appearance.wallpaperPickAnotherMedia": [
+    {
+      "type": 0,
+      "value": "Choisir une autre photo ou image animée"
+    }
+  ],
+  "settings.appearance.wallpaperPickMedia": [
+    {
+      "type": 0,
+      "value": "Choisir une photo ou une image animée"
+    }
+  ],
+  "settings.appearance.wallpaperRejectDimensionsTooLarge": [
+    {
+      "type": 0,
+      "value": "Les images animées ne doivent pas dépasser 1920 px sur le plus grand côté."
+    }
+  ],
+  "settings.appearance.wallpaperRejectDurationTooLong": [
+    {
+      "type": 0,
+      "value": "Les images animées ne doivent pas dépasser 12 secondes par boucle."
+    }
+  ],
+  "settings.appearance.wallpaperRejectFileTooLarge": [
+    {
+      "type": 0,
+      "value": "Les images animées ne doivent pas dépasser 3 Mo (3 000 000 octets)."
+    }
+  ],
+  "settings.appearance.wallpaperRejectFrameOutOfBounds": [
+    {
+      "type": 0,
+      "value": "Cette image animée contient une image hors du cadre et ne peut pas être utilisée."
+    }
+  ],
+  "settings.appearance.wallpaperRejectMalformedContainer": [
+    {
+      "type": 0,
+      "value": "Ce fichier a un format non valide et ne peut pas servir d’arrière-plan animé."
+    }
+  ],
+  "settings.appearance.wallpaperRejectMetadataStripFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de retirer les métadonnées de cette image animée, elle ne peut pas être utilisée."
+    }
+  ],
+  "settings.appearance.wallpaperRejectTooManyChunks": [
+    {
+      "type": 0,
+      "value": "Cette image animée contient trop de blocs de données pour servir d’arrière-plan animé."
+    }
+  ],
+  "settings.appearance.wallpaperRejectTooManyFrames": [
+    {
+      "type": 0,
+      "value": "Les images animées ne doivent pas dépasser 240 images."
+    }
+  ],
+  "settings.appearance.wallpaperRejectTotalPixelsTooLarge": [
+    {
+      "type": 0,
+      "value": "Cette image animée dépasse la limite de 100 millions de pixels au total (surface fois nombre d’images)."
+    }
+  ],
+  "settings.appearance.wallpaperRejectUnsupported": [
+    {
+      "type": 0,
+      "value": "Les vidéos et formats non pris en charge ne peuvent pas servir d’arrière-plan. Choisissez une photo ou un GIF ou WebP animé."
+    }
+  ],
+  "settings.appearance.wallpaperUseAsStill": [
+    {
+      "type": 0,
+      "value": "Utiliser comme photo fixe"
+    }
+  ],
   "settings.myTheme.adjusted": [
     {
       "type": 0,

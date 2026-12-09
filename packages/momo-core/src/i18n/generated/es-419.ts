@@ -2923,6 +2923,150 @@ export const catalog: MessageCatalog = {
       "value": "Ir a una sección de apariencia"
     }
   ],
+  "settings.appearance.wallpaperAnimatedBadgeLabel": [
+    {
+      "type": 0,
+      "value": "Imagen animada"
+    }
+  ],
+  "settings.appearance.wallpaperAnimatedTileLabel": [
+    {
+      "type": 0,
+      "value": "Imagen animada"
+    }
+  ],
+  "settings.appearance.wallpaperMediaGroup": [
+    {
+      "type": 0,
+      "value": "Mis fotos e imágenes animadas"
+    }
+  ],
+  "settings.appearance.wallpaperMediaPrivacy": [
+    {
+      "type": 0,
+      "value": "Acepta GIF y WebP animados. Solo se guarda en este dispositivo y no se sube al servidor."
+    }
+  ],
+  "settings.appearance.wallpaperMediaPrivacyWithReplace": [
+    {
+      "type": 0,
+      "value": "Acepta GIF y WebP animados. Solo se guarda en este dispositivo y no se sube al servidor. Al elegir otro fondo, se elimina la imagen guardada en este dispositivo."
+    }
+  ],
+  "settings.appearance.wallpaperMotionCrashGuard": [
+    {
+      "type": 0,
+      "value": "Se muestra el primer fotograma fijo porque el fondo animado se detuvo la última vez."
+    }
+  ],
+  "settings.appearance.wallpaperMotionDescription": [
+    {
+      "type": 0,
+      "value": "Si lo desactivas, se muestra el primer fotograma fijo. Siempre se detiene con Reducir movimiento o en modo de bajo consumo."
+    }
+  ],
+  "settings.appearance.wallpaperMotionLabel": [
+    {
+      "type": 0,
+      "value": "Animar fondo"
+    }
+  ],
+  "settings.appearance.wallpaperMotionLowPower": [
+    {
+      "type": 0,
+      "value": "Se muestra el primer fotograma fijo en modo de bajo consumo."
+    }
+  ],
+  "settings.appearance.wallpaperMotionReducedMotion": [
+    {
+      "type": 0,
+      "value": "Se muestra el primer fotograma fijo porque Reducir movimiento está activado."
+    }
+  ],
+  "settings.appearance.wallpaperMotionTurnOff": [
+    {
+      "type": 0,
+      "value": "Desactivar animación"
+    }
+  ],
+  "settings.appearance.wallpaperPickAnotherMedia": [
+    {
+      "type": 0,
+      "value": "Elegir otra foto o imagen animada"
+    }
+  ],
+  "settings.appearance.wallpaperPickMedia": [
+    {
+      "type": 0,
+      "value": "Elegir foto o imagen animada"
+    }
+  ],
+  "settings.appearance.wallpaperRejectDimensionsTooLarge": [
+    {
+      "type": 0,
+      "value": "Las imágenes animadas pueden medir hasta 1920 px en su lado más largo."
+    }
+  ],
+  "settings.appearance.wallpaperRejectDurationTooLong": [
+    {
+      "type": 0,
+      "value": "Las imágenes animadas pueden durar hasta 12 segundos por ciclo."
+    }
+  ],
+  "settings.appearance.wallpaperRejectFileTooLarge": [
+    {
+      "type": 0,
+      "value": "Las imágenes animadas pueden pesar hasta 3 MB (3,000,000 bytes)."
+    }
+  ],
+  "settings.appearance.wallpaperRejectFrameOutOfBounds": [
+    {
+      "type": 0,
+      "value": "Esta imagen animada tiene un fotograma fuera del lienzo y no se puede usar."
+    }
+  ],
+  "settings.appearance.wallpaperRejectMalformedContainer": [
+    {
+      "type": 0,
+      "value": "Este archivo tiene un formato no válido y no se puede usar como fondo animado."
+    }
+  ],
+  "settings.appearance.wallpaperRejectMetadataStripFailed": [
+    {
+      "type": 0,
+      "value": "No se pudieron eliminar los metadatos de esta imagen animada, por lo que no se puede usar."
+    }
+  ],
+  "settings.appearance.wallpaperRejectTooManyChunks": [
+    {
+      "type": 0,
+      "value": "Esta imagen animada tiene demasiados bloques de datos para usarse como fondo animado."
+    }
+  ],
+  "settings.appearance.wallpaperRejectTooManyFrames": [
+    {
+      "type": 0,
+      "value": "Las imágenes animadas pueden tener hasta 240 fotogramas."
+    }
+  ],
+  "settings.appearance.wallpaperRejectTotalPixelsTooLarge": [
+    {
+      "type": 0,
+      "value": "Esta imagen animada supera el límite de 100 millones de píxeles totales (área por fotogramas)."
+    }
+  ],
+  "settings.appearance.wallpaperRejectUnsupported": [
+    {
+      "type": 0,
+      "value": "No se pueden usar videos ni formatos no compatibles como fondo. Elige una foto o un GIF o WebP animado."
+    }
+  ],
+  "settings.appearance.wallpaperUseAsStill": [
+    {
+      "type": 0,
+      "value": "Usar como foto fija"
+    }
+  ],
   "settings.myTheme.adjusted": [
     {
       "type": 0,

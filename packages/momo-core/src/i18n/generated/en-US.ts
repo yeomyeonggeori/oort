@@ -31162,10 +31162,88 @@ export const catalog: MessageCatalog = {
       "value": "Puts the text on top and a large picture below, with up to two lines of title and description. Links without a large picture look like Small."
     }
   ],
+  "settings.appearance.wallpaperAnimatedBadgeLabel": [
+    {
+      "type": 0,
+      "value": "Animated picture"
+    }
+  ],
+  "settings.appearance.wallpaperAnimatedTileLabel": [
+    {
+      "type": 0,
+      "value": "Animated picture"
+    }
+  ],
   "settings.appearance.wallpaperDescription": [
     {
       "type": 0,
       "value": "Wallpaper appears behind the sidebar and around the window. A translucent layer keeps text readable."
+    }
+  ],
+  "settings.appearance.wallpaperMediaGroup": [
+    {
+      "type": 0,
+      "value": "My photos and animated pictures"
+    }
+  ],
+  "settings.appearance.wallpaperMediaPrivacy": [
+    {
+      "type": 0,
+      "value": "Accepts animated GIF and WebP. Saved only on this device and never uploaded to the server."
+    }
+  ],
+  "settings.appearance.wallpaperMediaPrivacyWithReplace": [
+    {
+      "type": 0,
+      "value": "Accepts animated GIF and WebP. Saved only on this device and never uploaded to the server. Choosing another wallpaper deletes the saved picture on this device."
+    }
+  ],
+  "settings.appearance.wallpaperMotionCrashGuard": [
+    {
+      "type": 0,
+      "value": "Paused on the first frame because the animated wallpaper stopped last time."
+    }
+  ],
+  "settings.appearance.wallpaperMotionDescription": [
+    {
+      "type": 0,
+      "value": "When off, the static first frame is shown. Always paused under Reduce Motion or Low Power Mode."
+    }
+  ],
+  "settings.appearance.wallpaperMotionLabel": [
+    {
+      "type": 0,
+      "value": "Animate wallpaper"
+    }
+  ],
+  "settings.appearance.wallpaperMotionLowPower": [
+    {
+      "type": 0,
+      "value": "Paused on the first frame in Low Power Mode."
+    }
+  ],
+  "settings.appearance.wallpaperMotionReducedMotion": [
+    {
+      "type": 0,
+      "value": "Paused on the first frame because Reduce Motion is on."
+    }
+  ],
+  "settings.appearance.wallpaperMotionTurnOff": [
+    {
+      "type": 0,
+      "value": "Turn off motion"
+    }
+  ],
+  "settings.appearance.wallpaperPickAnotherMedia": [
+    {
+      "type": 0,
+      "value": "Choose another photo or animated picture"
+    }
+  ],
+  "settings.appearance.wallpaperPickMedia": [
+    {
+      "type": 0,
+      "value": "Choose photo or animated picture"
     }
   ],
   "settings.appearance.wallpaperPreview": [
@@ -31178,6 +31256,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "See the selected wallpaper with this theme’s surfaces."
+    }
+  ],
+  "settings.appearance.wallpaperRejectDimensionsTooLarge": [
+    {
+      "type": 0,
+      "value": "Animated pictures can be up to 1920 px on the longest side."
+    }
+  ],
+  "settings.appearance.wallpaperRejectDurationTooLong": [
+    {
+      "type": 0,
+      "value": "Animated pictures can be up to 12 seconds per loop."
+    }
+  ],
+  "settings.appearance.wallpaperRejectFileTooLarge": [
+    {
+      "type": 0,
+      "value": "Animated pictures can be up to 3 MB (3,000,000 bytes)."
+    }
+  ],
+  "settings.appearance.wallpaperRejectFrameOutOfBounds": [
+    {
+      "type": 0,
+      "value": "This animated picture has a frame outside its canvas and cannot be used."
+    }
+  ],
+  "settings.appearance.wallpaperRejectMalformedContainer": [
+    {
+      "type": 0,
+      "value": "This file has an invalid format and cannot be used as an animated wallpaper."
+    }
+  ],
+  "settings.appearance.wallpaperRejectMetadataStripFailed": [
+    {
+      "type": 0,
+      "value": "Metadata could not be stripped from this animated picture, so it cannot be used."
+    }
+  ],
+  "settings.appearance.wallpaperRejectTooManyChunks": [
+    {
+      "type": 0,
+      "value": "This animated picture has too many data blocks to use as an animated wallpaper."
+    }
+  ],
+  "settings.appearance.wallpaperRejectTooManyFrames": [
+    {
+      "type": 0,
+      "value": "Animated pictures can have up to 240 frames."
+    }
+  ],
+  "settings.appearance.wallpaperRejectTotalPixelsTooLarge": [
+    {
+      "type": 0,
+      "value": "Animated pictures exceed the 100 million total pixel limit (area times frames)."
+    }
+  ],
+  "settings.appearance.wallpaperRejectUnsupported": [
+    {
+      "type": 0,
+      "value": "Videos and unsupported formats cannot be used as wallpaper. Choose a photo or an animated GIF or WebP."
+    }
+  ],
+  "settings.appearance.wallpaperUseAsStill": [
+    {
+      "type": 0,
+      "value": "Use as still photo"
     }
   ],
   "settings.connection.noServer": [

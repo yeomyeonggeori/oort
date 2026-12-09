@@ -461,8 +461,8 @@ describe("AppearanceSection: S3b 컨트롤 중 아직 열리지 않은 것 (R4)"
       "density-choice",
       "link-preview-choice",
     ]);
-    // 유리 배경(AP-3 #4190)은 열렸다: 브라우저에서는 잠긴 스위치 하나뿐이다(슬라이더는 켜진 동안에만 선다).
-    expect(host.querySelector('[role="switch"]:not([data-testid="glass-background-toggle"], [data-testid="conversation-backdrop-toggle"]), input[type="range"], input[type="text"]:not([data-testid^="font-"]), select')).toBeNull();
+    // 유리 배경(AP-3 #4190) · 대화 뒤 배경 · 배경 움직이기(#6628) 스위치가 열렸다(슬라이더는 켜진 동안에만 선다).
+    expect(host.querySelector('[role="switch"]:not([data-testid="glass-background-toggle"], [data-testid="conversation-backdrop-toggle"], [data-testid="wallpaper-motion-toggle"]), input[type="range"], input[type="text"]:not([data-testid^="font-"]), select')).toBeNull();
     const backdrop = host.querySelector<HTMLButtonElement>('[data-testid="conversation-backdrop-toggle"]');
     expect(backdrop?.disabled).toBe(true);
     expect(backdrop?.getAttribute("aria-checked")).toBe("false");
