@@ -125,8 +125,6 @@
   "blocked.sendRequestLater.serverUnreachable": "We can't reach the server. You can send the request once we're connected again.",
   "blocked.createQrLater.offline": "You're offline. You can create the QR code once you're connected again.",
   "blocked.createQrLater.serverUnreachable": "We can't reach the server. You can create the QR code once we're connected again.",
-  "blocked.keepListIssueLater.offline": "You're offline. You can keep browsing the list, and issue once you're connected again.",
-  "blocked.keepListIssueLater.serverUnreachable": "We can't reach the server. You can keep browsing the list, and issue once we're connected again.",
   "blocked.memberListStale.offline": "You're offline. Showing the member list we last received.",
   "blocked.memberListStale.serverUnreachable": "We can't reach the server. Showing the member list we last received.",
   "blocked.listStale.offline": "You're offline. Below is the list as last confirmed.",

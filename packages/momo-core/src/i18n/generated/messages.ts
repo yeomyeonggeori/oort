@@ -702,8 +702,6 @@ export const messageKeys = [
   "blocked.issueCredential.serverUnreachable",
   "blocked.issueKey.offline",
   "blocked.issueKey.serverUnreachable",
-  "blocked.keepListIssueLater.offline",
-  "blocked.keepListIssueLater.serverUnreachable",
   "blocked.keepViewChangeLater.offline",
   "blocked.keepViewChangeLater.serverUnreachable",
   "blocked.keepViewIssueLater.offline",
@@ -2946,6 +2944,38 @@ export const messageKeys = [
   "onboarding.inviteStage.skipNote",
   "onboarding.inviteStage.title",
   "onboarding.inviteStage.trouble",
+  "onboarding.localAgent.actionConnect",
+  "onboarding.localAgent.actionInstallGuide",
+  "onboarding.localAgent.actionRecheck",
+  "onboarding.localAgent.aliasConfirm",
+  "onboarding.localAgent.aliasConnecting",
+  "onboarding.localAgent.aliasDialogDetail",
+  "onboarding.localAgent.aliasDialogTitle",
+  "onboarding.localAgent.back",
+  "onboarding.localAgent.browserDetail",
+  "onboarding.localAgent.browserTitle",
+  "onboarding.localAgent.close",
+  "onboarding.localAgent.commandStatus",
+  "onboarding.localAgent.continue",
+  "onboarding.localAgent.emptyHint",
+  "onboarding.localAgent.eyebrow",
+  "onboarding.localAgent.forbiddenDetail",
+  "onboarding.localAgent.forbiddenTitle",
+  "onboarding.localAgent.heroDetail",
+  "onboarding.localAgent.heroTitle",
+  "onboarding.localAgent.loginHelp",
+  "onboarding.localAgent.offlineNote",
+  "onboarding.localAgent.privacyNote",
+  "onboarding.localAgent.rowActionAria",
+  "onboarding.localAgent.serverBlockedDetail",
+  "onboarding.localAgent.serverBlockedTitle",
+  "onboarding.localAgent.skip",
+  "onboarding.localAgent.statusConnected",
+  "onboarding.localAgent.statusLoggedIn",
+  "onboarding.localAgent.statusNeedsLogin",
+  "onboarding.localAgent.statusNotFound",
+  "onboarding.localAgent.title",
+  "onboarding.localAgent.toolsHeading",
   "onboarding.phoneAiCard.close",
   "onboarding.phoneAiCard.expand",
   "onboarding.phoneAiCard.foot",
@@ -6311,8 +6341,6 @@ export const argumentSpecs = {
   "blocked.issueCredential.serverUnreachable": {},
   "blocked.issueKey.offline": {},
   "blocked.issueKey.serverUnreachable": {},
-  "blocked.keepListIssueLater.offline": {},
-  "blocked.keepListIssueLater.serverUnreachable": {},
   "blocked.keepViewChangeLater.offline": {},
   "blocked.keepViewChangeLater.serverUnreachable": {},
   "blocked.keepViewIssueLater.offline": {},
@@ -9344,6 +9372,45 @@ export const argumentSpecs = {
   "onboarding.inviteStage.skipNote": {},
   "onboarding.inviteStage.title": {},
   "onboarding.inviteStage.trouble": {},
+  "onboarding.localAgent.actionConnect": {},
+  "onboarding.localAgent.actionInstallGuide": {},
+  "onboarding.localAgent.actionRecheck": {},
+  "onboarding.localAgent.aliasConfirm": {},
+  "onboarding.localAgent.aliasConnecting": {},
+  "onboarding.localAgent.aliasDialogDetail": {},
+  "onboarding.localAgent.aliasDialogTitle": {
+    "cli": "string"
+  },
+  "onboarding.localAgent.back": {},
+  "onboarding.localAgent.browserDetail": {},
+  "onboarding.localAgent.browserTitle": {},
+  "onboarding.localAgent.close": {},
+  "onboarding.localAgent.commandStatus": {},
+  "onboarding.localAgent.continue": {},
+  "onboarding.localAgent.emptyHint": {},
+  "onboarding.localAgent.eyebrow": {},
+  "onboarding.localAgent.forbiddenDetail": {},
+  "onboarding.localAgent.forbiddenTitle": {},
+  "onboarding.localAgent.heroDetail": {},
+  "onboarding.localAgent.heroTitle": {},
+  "onboarding.localAgent.loginHelp": {},
+  "onboarding.localAgent.offlineNote": {},
+  "onboarding.localAgent.privacyNote": {},
+  "onboarding.localAgent.rowActionAria": {
+    "action": "string",
+    "tool": "string"
+  },
+  "onboarding.localAgent.serverBlockedDetail": {},
+  "onboarding.localAgent.serverBlockedTitle": {},
+  "onboarding.localAgent.skip": {},
+  "onboarding.localAgent.statusConnected": {
+    "handle": "string"
+  },
+  "onboarding.localAgent.statusLoggedIn": {},
+  "onboarding.localAgent.statusNeedsLogin": {},
+  "onboarding.localAgent.statusNotFound": {},
+  "onboarding.localAgent.title": {},
+  "onboarding.localAgent.toolsHeading": {},
   "onboarding.phoneAiCard.close": {},
   "onboarding.phoneAiCard.expand": {},
   "onboarding.phoneAiCard.foot": {},
@@ -13513,8 +13580,6 @@ export interface MessageArgs {
   "blocked.issueCredential.serverUnreachable": Record<string, never>;
   "blocked.issueKey.offline": Record<string, never>;
   "blocked.issueKey.serverUnreachable": Record<string, never>;
-  "blocked.keepListIssueLater.offline": Record<string, never>;
-  "blocked.keepListIssueLater.serverUnreachable": Record<string, never>;
   "blocked.keepViewChangeLater.offline": Record<string, never>;
   "blocked.keepViewChangeLater.serverUnreachable": Record<string, never>;
   "blocked.keepViewIssueLater.offline": Record<string, never>;
@@ -15757,6 +15822,38 @@ export interface MessageArgs {
   "onboarding.inviteStage.skipNote": Record<string, never>;
   "onboarding.inviteStage.title": Record<string, never>;
   "onboarding.inviteStage.trouble": Record<string, never>;
+  "onboarding.localAgent.actionConnect": Record<string, never>;
+  "onboarding.localAgent.actionInstallGuide": Record<string, never>;
+  "onboarding.localAgent.actionRecheck": Record<string, never>;
+  "onboarding.localAgent.aliasConfirm": Record<string, never>;
+  "onboarding.localAgent.aliasConnecting": Record<string, never>;
+  "onboarding.localAgent.aliasDialogDetail": Record<string, never>;
+  "onboarding.localAgent.aliasDialogTitle": { cli: string };
+  "onboarding.localAgent.back": Record<string, never>;
+  "onboarding.localAgent.browserDetail": Record<string, never>;
+  "onboarding.localAgent.browserTitle": Record<string, never>;
+  "onboarding.localAgent.close": Record<string, never>;
+  "onboarding.localAgent.commandStatus": Record<string, never>;
+  "onboarding.localAgent.continue": Record<string, never>;
+  "onboarding.localAgent.emptyHint": Record<string, never>;
+  "onboarding.localAgent.eyebrow": Record<string, never>;
+  "onboarding.localAgent.forbiddenDetail": Record<string, never>;
+  "onboarding.localAgent.forbiddenTitle": Record<string, never>;
+  "onboarding.localAgent.heroDetail": Record<string, never>;
+  "onboarding.localAgent.heroTitle": Record<string, never>;
+  "onboarding.localAgent.loginHelp": Record<string, never>;
+  "onboarding.localAgent.offlineNote": Record<string, never>;
+  "onboarding.localAgent.privacyNote": Record<string, never>;
+  "onboarding.localAgent.rowActionAria": { action: string; tool: string };
+  "onboarding.localAgent.serverBlockedDetail": Record<string, never>;
+  "onboarding.localAgent.serverBlockedTitle": Record<string, never>;
+  "onboarding.localAgent.skip": Record<string, never>;
+  "onboarding.localAgent.statusConnected": { handle: string };
+  "onboarding.localAgent.statusLoggedIn": Record<string, never>;
+  "onboarding.localAgent.statusNeedsLogin": Record<string, never>;
+  "onboarding.localAgent.statusNotFound": Record<string, never>;
+  "onboarding.localAgent.title": Record<string, never>;
+  "onboarding.localAgent.toolsHeading": Record<string, never>;
   "onboarding.phoneAiCard.close": Record<string, never>;
   "onboarding.phoneAiCard.expand": Record<string, never>;
   "onboarding.phoneAiCard.foot": Record<string, never>;

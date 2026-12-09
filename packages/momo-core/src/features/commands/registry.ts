@@ -38,6 +38,7 @@ import {
   serverSurface,
   type SurfaceId,
 } from "../capabilities/serverSurfaces";
+import type { PlainMessageKey } from "../../i18n/keys";
 import { attachDirection } from "../../lib/koreanParticle";
 import { WORK_CONSOLE_VIEW_PATH, WORK_NAV, WORK_PATH } from "../workbench/workTab";
 import {
@@ -166,6 +167,8 @@ export interface CommandContext {
  */
 export interface CommandResult {
   readonly status: string | null;
+  /** 사전 키로 선언한 명령의 상태 문구(#6616). 있으면 `status`보다 앞선다. */
+  readonly statusKey?: PlainMessageKey;
   readonly closesSurface: boolean;
 }
 
@@ -173,6 +176,8 @@ export interface Command {
   readonly id: string;
   /** 줄에 그려지는 이름. **목적지가 쓰는 말** 그대로다(팔레트 어휘 계승 규칙). */
   readonly title: string;
+  /** 사전 키로 선언한 줄 이름(#6616). 있으면 소비자가 `formatMessage(titleKey)`로 그린다. */
+  readonly titleKey?: PlainMessageKey;
   /** 이름 옆의 작은 글씨(에이전트 핸들 등). 없으면 그리지 않는다. */
   readonly meta?: string;
   readonly group: CommandGroup;
@@ -303,6 +308,10 @@ function sidebarTitle(collapsed: boolean): string {
 /** AI 허브 › 내 AI 계정의 주소(AIH-3). 카드와 폴백과 이동 명령이 같은 자리를 가리킨다. */
 export const AI_CONNECT_HUB_PATH = "/ai/accounts";
 
+/** 첫 실행 「내 컴퓨터의 에이전트」 재진입 명령 id · 주소(#6616, ADR-0228 로2). */
+export const LOCAL_AGENT_COMMAND_ID = "nav.localAgent" as const;
+export const LOCAL_AGENT_REENTRY_PATH = "/ai-connect?from=agents" as const;
+
 /** 허브 화면의 이름. */
 const AI_CONNECT_HUB_LABEL = "AI";
 
@@ -345,7 +354,13 @@ const always = (): boolean => true;
  * 곳에 적어 둔 것이다(`lib/koreanParticle`). 여기서 손으로 적으면 「작업
  * 콘솔으로」가 나오는 날이 오고, 그날 고칠 자리는 두 곳이 된다.
  */
-function navigateTo(path: string, title: string) {
+function navigateTo(path: string, title: string, statusKey?: PlainMessageKey) {
+  if (statusKey !== undefined) {
+    return (ctx: CommandContext): CommandResult => {
+      ctx.navigate(path);
+      return { status: null, statusKey, closesSurface: true };
+    };
+  }
   const status = `${attachDirection(title)} 이동`;
   return (ctx: CommandContext): CommandResult => {
     ctx.navigate(path);
@@ -468,6 +483,20 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
     testId: "switcher-settings-agents",
     available: always,
     run: navigateTo("/settings?section=agents", "외부 에이전트 연결"),
+  },
+  {
+    // 첫 실행 「내 컴퓨터의 에이전트」로 다시 들어오는 길(#6616, 시안 12 L1 · ADR-0228 로2).
+    // 건너뛴 운영자 · 초대받은 멤버 누구나 ⌘K에서 같은 단계를 다시 열 수 있다.
+    id: "nav.localAgent",
+    title: "내 컴퓨터의 에이전트",
+    titleKey: "onboarding.localAgent.title",
+    group: "settings",
+    kind: "navigate",
+    keywords: ["claude", "codex", "grok", "gemini", "local", "cli"],
+    icon: "ai-connect",
+    testId: "switcher-local-agent",
+    available: always,
+    run: navigateTo("/ai-connect?from=agents", "", "onboarding.localAgent.commandStatus"),
   },
   {
     // 채팅 연결 카드의 입구(#2939 brief §3.1). 슬래시·⌘K·(2단계) 에이전트

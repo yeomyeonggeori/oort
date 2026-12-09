@@ -5147,18 +5147,6 @@ export const catalog: MessageCatalog = {
       "value": "서버에 닿지 못해 지금은 발급할 수 없어요."
     }
   ],
-  "blocked.keepListIssueLater.offline": [
-    {
-      "type": 0,
-      "value": "오프라인이에요. 목록은 이어서 볼 수 있고, 발급은 다시 연결된 뒤에 할 수 있어요."
-    }
-  ],
-  "blocked.keepListIssueLater.serverUnreachable": [
-    {
-      "type": 0,
-      "value": "서버에 닿지 못했어요. 목록은 이어서 볼 수 있고, 발급은 다시 연결된 뒤에 할 수 있어요."
-    }
-  ],
   "blocked.keepViewChangeLater.offline": [
     {
       "type": 0,
@@ -21273,6 +21261,214 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "초대 링크를 만들지 못했어요."
+    }
+  ],
+  "onboarding.localAgent.actionConnect": [
+    {
+      "type": 0,
+      "value": "연결"
+    }
+  ],
+  "onboarding.localAgent.actionInstallGuide": [
+    {
+      "type": 0,
+      "value": "설치 안내"
+    }
+  ],
+  "onboarding.localAgent.actionRecheck": [
+    {
+      "type": 0,
+      "value": "다시 확인"
+    }
+  ],
+  "onboarding.localAgent.aliasConfirm": [
+    {
+      "type": 0,
+      "value": "연결하기"
+    }
+  ],
+  "onboarding.localAgent.aliasConnecting": [
+    {
+      "type": 0,
+      "value": "연결 중"
+    }
+  ],
+  "onboarding.localAgent.aliasDialogDetail": [
+    {
+      "type": 0,
+      "value": "채널에서 @별칭으로 나만 부를 수 있어요. 이 컴퓨터가 켜져 있을 때만 답해요."
+    }
+  ],
+  "onboarding.localAgent.aliasDialogTitle": [
+    {
+      "type": 1,
+      "value": "cli"
+    },
+    {
+      "type": 0,
+      "value": " 별칭 정하기"
+    }
+  ],
+  "onboarding.localAgent.back": [
+    {
+      "type": 0,
+      "value": "뒤로"
+    }
+  ],
+  "onboarding.localAgent.browserDetail": [
+    {
+      "type": 0,
+      "value": "앱을 열면 이 컴퓨터에 있는 도구를 찾을 수 있어요."
+    }
+  ],
+  "onboarding.localAgent.browserTitle": [
+    {
+      "type": 0,
+      "value": "데스크탑 앱에서 할 수 있어요"
+    }
+  ],
+  "onboarding.localAgent.close": [
+    {
+      "type": 0,
+      "value": "닫기"
+    }
+  ],
+  "onboarding.localAgent.commandStatus": [
+    {
+      "type": 0,
+      "value": "내 컴퓨터의 에이전트 열기"
+    }
+  ],
+  "onboarding.localAgent.continue": [
+    {
+      "type": 0,
+      "value": "계속"
+    }
+  ],
+  "onboarding.localAgent.emptyHint": [
+    {
+      "type": 0,
+      "value": "도구를 설치한 뒤 다시 찾아 주세요."
+    }
+  ],
+  "onboarding.localAgent.eyebrow": [
+    {
+      "type": 0,
+      "value": "첫 실행"
+    }
+  ],
+  "onboarding.localAgent.forbiddenDetail": [
+    {
+      "type": 0,
+      "value": "워크스페이스의 정식 멤버가 되면 이 컴퓨터의 도구를 연결할 수 있어요. 그대로 계속할 수 있어요."
+    }
+  ],
+  "onboarding.localAgent.forbiddenTitle": [
+    {
+      "type": 0,
+      "value": "지금 권한으로는 개인 도구를 연결할 수 없어요"
+    }
+  ],
+  "onboarding.localAgent.heroDetail": [
+    {
+      "type": 0,
+      "value": "나만 · 컴퓨터가 켜져 있을 때"
+    }
+  ],
+  "onboarding.localAgent.heroTitle": [
+    {
+      "type": 0,
+      "value": "내 도구를 연결해요"
+    }
+  ],
+  "onboarding.localAgent.loginHelp": [
+    {
+      "type": 0,
+      "value": "로그인을 누르면 도구의 로그인 창이 열려요. 앱은 로그인 토큰을 읽지 않아요."
+    }
+  ],
+  "onboarding.localAgent.offlineNote": [
+    {
+      "type": 0,
+      "value": "지금은 서버에 닿지 않아요. 연결이 돌아오면 도구를 연결할 수 있어요."
+    }
+  ],
+  "onboarding.localAgent.privacyNote": [
+    {
+      "type": 0,
+      "value": "구독은 이 컴퓨터에 남아요. 서버로 보내지 않아요."
+    }
+  ],
+  "onboarding.localAgent.rowActionAria": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "action"
+    }
+  ],
+  "onboarding.localAgent.serverBlockedDetail": [
+    {
+      "type": 0,
+      "value": "이 서버 설정에서 개인 도구 연결이 꺼져 있어요. 그대로 계속할 수 있어요."
+    }
+  ],
+  "onboarding.localAgent.serverBlockedTitle": [
+    {
+      "type": 0,
+      "value": "이 서버에서는 개인 도구를 연결할 수 없어요"
+    }
+  ],
+  "onboarding.localAgent.skip": [
+    {
+      "type": 0,
+      "value": "건너뛰기"
+    }
+  ],
+  "onboarding.localAgent.statusConnected": [
+    {
+      "type": 0,
+      "value": "연결됨 · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "onboarding.localAgent.statusLoggedIn": [
+    {
+      "type": 0,
+      "value": "찾음 · 로그인됨"
+    }
+  ],
+  "onboarding.localAgent.statusNeedsLogin": [
+    {
+      "type": 0,
+      "value": "찾음 · 로그인 필요"
+    }
+  ],
+  "onboarding.localAgent.statusNotFound": [
+    {
+      "type": 0,
+      "value": "못 찾음"
+    }
+  ],
+  "onboarding.localAgent.title": [
+    {
+      "type": 0,
+      "value": "내 컴퓨터의 에이전트"
+    }
+  ],
+  "onboarding.localAgent.toolsHeading": [
+    {
+      "type": 0,
+      "value": "이 컴퓨터의 도구"
     }
   ],
   "onboarding.phoneAiCard.close": [

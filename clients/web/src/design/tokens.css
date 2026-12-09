@@ -6494,60 +6494,8 @@
   background-color: transparent;
 }
 
-/* --- D4 AI 연결 (#2814 OB2-8, 시안 D4 `.opt`·`.pill`·`.note`·`.term`) ------
- * 값은 시안 CSS 그대로다. 사다리 밖 값만 사다리로 옮겼다(PR 「시안과의 차이」):
- *   col 600 · gap 12   `.col` max-width:600 · gap:12 (틀의 440보다 넓다)
- *   opt 14 16 · r14    `.opt` padding · radius → --radius-lg(14)
- *   mark 40 · r11      `.opt .lg` → 반경 --radius-md(10)
- *   radio 18 · dot 9   `.radio`
- *   pill 5 8 · 11/600  `.pill` → 글자 --text-timestamp(11)
- *   note 12 14 · r12   `.note` → 반경 --radius-md(10)
- *   term 8 10 · r8     `.term` → 반경 --radius-sm(6)
- * 머리 줄 아래 본문은 위에서 시작한다(시안 `justify-content:flex-start;padding-top:18px`). */
-.onboarding-frame-body:has(.ai-connect-col) {
-  justify-content: flex-start;
-  padding-block-start: 18px;
-}
-
-.ai-connect-col {
-  max-inline-size: 600px;
-  gap: var(--spacing-3);
-}
-
-.ai-connect-opt {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 14px 16px;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--line);
-  background-color: var(--surface);
-  box-shadow: var(--elevation-rest);
-}
-
-.ai-connect-opt[data-selected="true"] {
-  border-color: var(--ink);
-  box-shadow: 0 0 0 1px var(--ink), var(--elevation-rest);
-}
-
-.ai-connect-opt[data-selectable="true"]:not([data-selected="true"]):hover {
-  background-color: var(--surface-hover);
-}
-
-.ai-connect-opt-label {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 14px;
-  min-inline-size: 0;
-  cursor: pointer;
-}
-
-.ai-connect-opt[data-selectable="false"] .ai-connect-opt-label {
-  cursor: default;
-}
-
-/* 시안 `.radio`: 18 원, 1.5 테두리 --line-strong, 켜지면 잉크 테두리 + 9 점. */
+/* --- AI 연결 공용 컨트롤 (#2814, 라디오 · 명령 줄 · 보조 단추) ---------------
+ * 시안 `.radio`: 18 원, 1.5 테두리 --line-strong, 켜지면 잉크 테두리 + 9 점. */
 .ai-connect-radio {
   appearance: none;
   display: grid;
@@ -6575,130 +6523,6 @@
 
 .ai-connect-radio:disabled {
   opacity: 0.5;
-}
-
-.ai-connect-mark {
-  display: grid;
-  place-items: center;
-  flex: none;
-  inline-size: 40px;
-  block-size: 40px;
-  border-radius: var(--radius-md);
-  font-size: var(--text-body);
-  font-weight: 700;
-}
-
-/* 시안의 글자 타일 색. Claude는 시안 #F3E6DC/#9A4A1E, Codex는 #E2E6EC/#2B3440,
- * 그록봇은 #E6E6E6/#222. 다크 값은 같은 색상을 바닥 쪽으로 내린 것이다
- * (시안 다크에 D4 프레임이 없다). 글자 대비는 두 스킴 모두 4.5:1 이상. */
-.ai-connect-mark[data-mark="claude"] {
-  background-color: light-dark(#f3e6dc, #3a2a21);
-  color: light-dark(#9a4a1e, #eaa47a);
-}
-
-.ai-connect-mark[data-mark="codex"] {
-  background-color: light-dark(#e2e6ec, #262c36);
-  color: light-dark(#2b3440, #c9d2de);
-}
-
-.ai-connect-mark[data-mark="api-key"] {
-  background-color: var(--agent-soft);
-  color: var(--agent);
-}
-
-.ai-connect-mark[data-mark="grok"] {
-  background-color: light-dark(#e6e6e6, #2a2a2c);
-  color: light-dark(#222222, #e4e4e6);
-}
-
-.ai-connect-title {
-  display: block;
-  color: var(--ink);
-  font-size: var(--text-heading);
-  font-weight: 600;
-  line-height: var(--text-heading--line-height);
-  word-break: keep-all;
-}
-
-.ai-connect-detail {
-  color: var(--ink-muted);
-  font-size: var(--text-meta);
-  line-height: var(--text-meta--line-height);
-  word-break: keep-all;
-}
-
-.ai-connect-pill {
-  flex: none;
-  padding: 5px 8px;
-  border: 0;
-  border-radius: 999px;
-  font-size: var(--text-timestamp);
-  font-weight: 600;
-  line-height: 1;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-}
-
-.ai-connect-pill[data-tone="ok"] {
-  background-color: var(--ok-soft);
-  color: var(--ok);
-}
-
-.ai-connect-pill[data-tone="warn"] {
-  background-color: var(--warn-soft);
-  color: var(--warn);
-}
-
-.ai-connect-pill[data-tone="mute"] {
-  background-color: var(--muted-soft);
-  color: var(--ink-muted);
-}
-
-.ai-connect-pill[data-tone="sig"] {
-  background-color: var(--signal-soft);
-  color: var(--signal-text);
-}
-
-/* 알약이 행동일 때(설치 필요·다시 확인): 톤은 mute 그대로(오렌지는 진행 점과
- * 포커스만, D11), 눌리는 것은 테두리와 밑줄로 보인다. 포인터 최소 24를 받고
- * 600 미만에서는 tap-target까지 자란다(design-review H2·M1·M2). */
-.ai-connect-pill-action {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: 24px;
-  border: 1px solid var(--line-strong);
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-
-  &:hover {
-    background-color: var(--surface-hover);
-  }
-
-  @media (width < 600px) {
-    min-block-size: var(--tap-target);
-    padding-inline: var(--spacing-3);
-  }
-}
-
-.ai-connect-note {
-  display: flex;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: var(--radius-md);
-  background-color: var(--agent-soft);
-  color: var(--ink);
-  font-size: var(--text-meta);
-  line-height: var(--text-meta--line-height);
-  word-break: keep-all;
-}
-
-.ai-connect-note-icon {
-  flex: none;
-  inline-size: 16px;
-  block-size: 16px;
-  margin-block-start: 1px;
-  color: var(--agent);
 }
 
 /* 시안 `.term`: 모노 12.5, --surface2 바탕, 안쪽 8 10. */
@@ -6764,22 +6588,6 @@
   gap: var(--spacing-1);
   margin-inline-start: auto;
   font-family: var(--font-sans);
-}
-
-/* 로그인이 필요한 줄 아래 한 줄(#2816): 짧은 안내 + [Claude Code로 로그인].
- * 명령 줄(.ai-connect-term)과 같은 들여쓰기·반경이되 바탕이 없다. 기본 흐름에
- * 터미널 글꼴·명령 문자열을 보이지 않는다. */
-.ai-connect-login {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-2);
-  min-inline-size: 0;
-  /* .ai-connect-term 의 가로 안쪽 여백(10px)과 같은 들여쓰기. */
-  padding-inline: 10px;
-
-  @media (width < 600px) {
-    flex-wrap: wrap;
-  }
 }
 
 /* 로그인 모달(#2816). 패널 폭은 dialog-panel의 max-w-pane-md 그대로. */
@@ -7573,4 +7381,302 @@ progress[data-upload-progress]:indeterminate::-webkit-progress-bar {
   position: fixed;
   inset: 0;
   pointer-events: none;
+}
+
+/* =============================================================================
+ * 첫 실행 「내 컴퓨터의 에이전트」 (#6616, 시안 12 L1 · ADR-0228 로2).
+ *
+ * 시안 12 L1 값을 그대로 토큰으로 옮긴다:
+ *   제목            17 / 600 (--text-title)
+ *   윗글 · 보조 문구 12 (--text-meta · --ink-muted)
+ *   섹션 머리       15 / 600 (--text-body)
+ *   아이콘 칸       36 × 36 · 반경 10 (--radius-md)
+ *   도구 줄         높이 바닥 52 · 안쪽 8 × 14 · 줄 사이 선 1 (--line)
+ *   도구 이름       14 / 600 (--text-label)
+ *   상태 칩         높이 20 · 반경 10 (--radius-md) · 12 / 500 (--text-meta)
+ *   알림 띠         반경 14 (--radius-lg) · 안쪽 10 × 12 · 면 --surface-muted
+ * ========================================================================== */
+.onboarding-frame-body:has(.local-agent-stage) {
+  justify-content: flex-start;
+  padding-block-start: 18px;
+}
+
+.local-agent-stage {
+  display: flex;
+  flex-direction: column;
+  isolation: isolate;
+  inline-size: 100%;
+  max-inline-size: var(--spacing-pane-lg);
+  min-inline-size: 0;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--line);
+  background-color: var(--sheet);
+  box-shadow: var(--elevation-rest);
+  overflow: hidden;
+  color: var(--ink);
+}
+
+.local-agent-head {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 20px 10px;
+  background-color: var(--pane);
+  box-shadow: var(--head-edge);
+}
+
+.local-agent-eyebrow {
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  color: var(--ink-muted);
+  word-break: keep-all;
+}
+
+.local-agent-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 28px;
+  min-inline-size: 0;
+}
+
+.local-agent-title-icon {
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+  color: var(--ink);
+}
+
+.local-agent-title {
+  font-size: var(--text-title);
+  line-height: var(--text-title--line-height);
+  font-weight: 600;
+  color: var(--ink);
+  word-break: keep-all;
+}
+
+.local-agent-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  min-inline-size: 0;
+}
+
+.local-agent-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-inline-size: 0;
+}
+
+.local-agent-hero-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.local-agent-hero-title {
+  font-size: var(--text-title);
+  line-height: var(--text-title--line-height);
+  font-weight: 600;
+  color: var(--ink);
+  word-break: keep-all;
+}
+
+.local-agent-sub {
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  color: var(--ink-muted);
+  word-break: keep-all;
+}
+
+.local-agent-tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  inline-size: 36px;
+  block-size: 36px;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-muted);
+  color: var(--ink);
+}
+
+.local-agent-tile-agent {
+  background-color: var(--agent-soft);
+  color: var(--agent);
+}
+
+.local-agent-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-inline-size: 0;
+}
+
+.local-agent-section-title {
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+  font-weight: 600;
+  color: var(--ink);
+  word-break: keep-all;
+}
+
+.local-agent-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-block-size: 52px;
+  padding: 8px 14px;
+  min-inline-size: 0;
+}
+
+.local-agent-row-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-inline-size: 0;
+}
+
+.local-agent-row-name {
+  font-size: var(--text-label);
+  line-height: var(--text-label--line-height);
+  font-weight: 600;
+  color: var(--ink);
+  word-break: keep-all;
+}
+
+.local-agent-row-detail {
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  color: var(--ink-muted);
+  word-break: keep-all;
+}
+
+.local-agent-row-action {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.local-agent-chip {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 4px;
+  block-size: 20px;
+  padding-inline: 8px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.local-agent-chip[data-tone="ok"] {
+  background-color: var(--ok-soft);
+  color: var(--ok);
+}
+
+.local-agent-chip[data-tone="warn"] {
+  background-color: var(--warn-soft);
+  color: var(--warn);
+}
+
+.local-agent-chip[data-tone="mute"] {
+  background-color: var(--muted-soft);
+  color: var(--ink-muted);
+}
+
+.local-agent-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-lg);
+  background-color: var(--surface-muted);
+  color: var(--ink);
+  font-size: var(--text-label);
+  line-height: var(--text-label--line-height);
+  min-inline-size: 0;
+}
+
+.local-agent-note-icon {
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+  color: var(--ink-muted);
+}
+
+.local-agent-note-text {
+  flex: 1;
+  min-inline-size: 0;
+  word-break: keep-all;
+}
+
+.local-agent-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-block-start: 2px;
+}
+
+.local-agent-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 28px 16px;
+  text-align: center;
+}
+
+.local-agent-empty-title {
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+  font-weight: 600;
+  color: var(--ink);
+  word-break: keep-all;
+}
+
+.local-agent-empty-detail {
+  font-size: var(--text-label);
+  line-height: var(--text-label--line-height);
+  color: var(--ink-muted);
+  word-break: keep-all;
+}
+
+@media (width < 600px) {
+  .local-agent-head {
+    padding-inline: 14px;
+  }
+
+  .local-agent-body {
+    padding: 12px;
+    gap: 12px;
+  }
+
+  .local-agent-row {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .local-agent-row-main {
+    flex-basis: var(--spacing-theme-tile-min);
+    min-inline-size: var(--spacing-theme-tile-min);
+  }
+
+  .local-agent-row-action {
+    margin-inline-start: auto;
+  }
 }

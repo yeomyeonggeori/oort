@@ -5,6 +5,8 @@ import {
   AGENT_SUGGESTABLE_COMMANDS,
   AI_CONNECT_HUB_PATH,
   KNOWN_COMMAND_IDS,
+  LOCAL_AGENT_COMMAND_ID,
+  LOCAL_AGENT_REENTRY_PATH,
   TOGGLE_SIDEBAR_COMMAND_ID,
   agentRoutingCommandId,
   slashCommands,
@@ -247,6 +249,26 @@ describe("명령 레지스트리", () => {
       ["/settings"],
       ["/settings?section=agents"],
     ]);
+  });
+
+  it("내 컴퓨터의 에이전트 재진입 명령이 ⌘K 표에 서고 /ai-connect?from=agents로 간다 (#6616)", () => {
+    expect(LOCAL_AGENT_COMMAND_ID).toBe("nav.localAgent");
+    expect(LOCAL_AGENT_REENTRY_PATH).toBe("/ai-connect?from=agents");
+    const command = visibleCommands(env()).find((c) => c.id === LOCAL_AGENT_COMMAND_ID);
+    expect(command).toBeDefined();
+    expect(command?.kind).toBe("navigate");
+    expect(command?.title).toBe("내 컴퓨터의 에이전트");
+    expect(command?.titleKey).toBe("onboarding.localAgent.title");
+    expect(command?.testId).toBe("switcher-local-agent");
+    expect(command?.agentSuggestable).toBeUndefined();
+    const ctx = context();
+    const result = command!.run(ctx);
+    expect(ctx.navigate.mock.calls).toEqual([[LOCAL_AGENT_REENTRY_PATH]]);
+    expect(result).toEqual({
+      status: null,
+      statusKey: "onboarding.localAgent.commandStatus",
+      closesSurface: true,
+    });
   });
 
   it("cmdk 값에 별칭과 id가 함께 실린다", () => {

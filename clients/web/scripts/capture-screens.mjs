@@ -12514,38 +12514,24 @@ async function waitUntilTokenPaint(page, selector, cssVar) {
 }
 
 /**
- * D4 AI 연결 (#2814, 이전 UX-R2c #2216). Design-mode `?firstAgent=` only; not
- * part of the default `all` profile. Poses cover the list (pill states, kill
- * switch off, web), the subscription join's three states + cap, the grok
- * wizard's one-time value, skipped, and the legacy loading/offline/error rows.
+ * 첫 실행 「내 컴퓨터의 에이전트」 (#6616, 시안 12 L1 · ADR-0228 로2). Design-mode
+ * `?firstAgent=` only; not part of the default `all` profile. Poses cover the
+ * local tools list (`sub-ready` · `sub-probing`), empty install (`sub-install`),
+ * browser (`web`), server-blocked (`server-off` · `sub-unavailable`), forbidden
+ * (`non-admin`), and the official CLI login modal states (`login-*`).
  * Each pose shoots 1280 and 390 in the scheme given.
  */
 async function captureFirstAgentScenes(browser, scheme) {
   beginScene("first-agent");
   const shots = [];
   const readyByPose = {
-    cards: "ai-connect-list",
-    "sub-probing": "ai-connect-list",
-    "sub-ready": "ai-connect-list",
-    "sub-install": "ai-connect-list",
-    "sub-polling": "ai-connect-list",
-    "sub-recheck": "ai-connect-list",
-    "server-off": "first-agent-server-off",
-    web: "first-agent-desktop-only",
-    "sub-connect": "first-agent-connect-command",
-    "sub-waiting": "first-agent-detecting",
-    "sub-cap": "first-agent-cap-exceeded",
-    "sub-joined": "first-agent-mention",
-    "sub-paused": "ai-connect-list",
-    "sub-unavailable": "ai-connect-list",
-    "one-time": "hosted-pairing-card",
-    detecting: "first-agent-detecting",
-    "cap-exceeded": "first-agent-cap-exceeded",
-    done: "first-agent-mention",
-    skipped: "first-agent-skipped",
-    loading: "first-agent-loading",
-    offline: "first-agent-offline",
-    error: "first-agent-error",
+    "sub-ready": "local-agent-state-tools",
+    "sub-probing": "local-agent-state-tools",
+    "sub-install": "local-agent-state-empty",
+    web: "local-agent-state-browser",
+    "server-off": "local-agent-state-server-blocked",
+    "sub-unavailable": "local-agent-state-server-blocked",
+    "non-admin": "local-agent-state-forbidden",
     // 로그인 모달 세 상태 (#2816).
     "login-waiting": "harness-login-dialog",
     "login-connected": "harness-login-dialog",
@@ -12553,17 +12539,16 @@ async function captureFirstAgentScenes(browser, scheme) {
   };
   const tapTargetsByPose = {
     "sub-ready": [
-      ["first-agent-continue", "주 행동"],
-      ["first-agent-skip", "지금은 건너뛰기"],
-      ["ai-connect-login-open-codex", "Codex로 로그인"],
+      ["first-agent-continue", "계속"],
+      ["first-agent-skip", "건너뛰기"],
     ],
-    "sub-connect": [["first-agent-skip", "지금은 건너뛰기"]],
-    "sub-cap": [
-      ["first-agent-recheck", "다시 확인"],
-      ["first-agent-skip", "지금은 건너뛰기"],
+    "sub-install": [
+      ["first-agent-continue", "계속"],
+      ["first-agent-skip", "건너뛰기"],
     ],
-    "sub-joined": [["first-agent-mention-action", "계속"]],
-    skipped: [["first-agent-skipped-continue", "계속"]],
+    web: [["first-agent-continue", "계속"]],
+    "server-off": [["first-agent-continue", "계속"]],
+    "non-admin": [["first-agent-continue", "계속"]],
   };
 
   async function shoot(pose, viewport, suffix) {
@@ -12781,8 +12766,8 @@ async function captureAiReentryScenes(browser, scheme) {
     { name: "settings-web", hash: "/settings?section=ai&aiEntry=desktop-only", ready: "subscription-entry" },
     { name: "settings-server-off", hash: "/settings?section=ai&aiEntry=server-off", ready: "subscription-entry" },
     { name: "stage-sub-ready", hash: "/ai-connect?from=settings&firstAgent=sub-ready", ready: "ai-connect-reentry-back" },
-    { name: "stage-server-off", hash: "/ai-connect?from=agents&firstAgent=server-off", ready: "first-agent-server-off" },
-    { name: "stage-sub-connect", hash: "/ai-connect?from=agents&firstAgent=sub-connect", ready: "first-agent-connect-command" },
+    { name: "stage-server-off", hash: "/ai-connect?from=agents&firstAgent=server-off", ready: "local-agent-state-server-blocked" },
+    { name: "stage-sub-install", hash: "/ai-connect?from=agents&firstAgent=sub-install", ready: "local-agent-state-empty" },
   ];
   const tapTargets = {
     "stage-sub-ready": [
