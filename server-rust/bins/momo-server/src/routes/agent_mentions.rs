@@ -2596,24 +2596,30 @@ pub(crate) async fn enqueue_dm_admission_trigger_in_tx(
 /// and the forwarding owner (`forwarded_by_owner`), both from stored facts (PX3).
 ///
 /// Called only by the decision route, after [`teammate_call::decide_forward_in_tx`] answered
-/// `Forwarded` in the same transaction. `Ok(None)` = nothing was queued (the message is gone,
-/// the seat or the value changed, the gate closed, the run key was already used); the caller
-/// then closes the request as `cancelled` rather than leave a 「넘김」 with no job behind it.
+/// `Forwarded` in the same transaction. Anything but [`ForwardedJob::Queued`] queued nothing (the
+/// message is gone or was edited since the request, the seat or the value changed, the gate
+/// closed, the run key was already used); the caller then closes the request as `cancelled`
+/// rather than leave a 「넘김」 with no job behind it.
 pub(crate) async fn enqueue_forwarded_teammate_job_in_tx(
     conn: &mut PgConnection,
     state: &crate::AppState,
     workspace_id: Uuid,
     request: &teammate_call::ForwardRequest,
-) -> Result<Option<Uuid>, DbError> {
+) -> Result<ForwardedJob, DbError> {
     let Some(row) =
         momo_messaging::find_message_in_tx(conn, request.channel_id, request.message_id).await?
     else {
-        return Ok(None);
+        return Ok(ForwardedJob::NotQueued);
     };
     if row.author_member_id != request.requester_member_id || row.state == "deleted" {
-        return Ok(None);
+        return Ok(ForwardedJob::NotQueued);
     }
     let body = row.body.clone().unwrap_or_default();
+    // The text the owner confirmed is the text that leaves: the very string this job would
+    // carry is compared with the body pinned on the request. An edit since then: nothing.
+    if !teammate_call::forward_body_unchanged_in_tx(conn, workspace_id, request.id, &body).await? {
+        return Ok(ForwardedJob::BodyChanged);
+    }
     let attest = state.cohosted.config.attest();
     let mut send = admission_send(
         state,
@@ -2631,29 +2637,29 @@ pub(crate) async fn enqueue_forwarded_teammate_job_in_tx(
         .iter()
         .find(|candidate| candidate.member_id == request.agent_member_id)
     else {
-        return Ok(None);
+        return Ok(ForwardedJob::NotQueued);
     };
     // The same one predicate a mention uses, read now: still this owner's connection, the
     // owner still standing, the value still 「확인 뒤 전달」, the requester still a non-guest person.
     if teammate_call_route_in_tx(&mut *conn, &send, agent).await?
         != Some(TeammateRoute::ConfirmFirst)
     {
-        return Ok(None);
+        return Ok(ForwardedJob::NotQueued);
     }
     let Some(personal) = agent.personal_external.as_ref() else {
-        return Ok(None);
+        return Ok(ForwardedJob::NotQueued);
     };
     let DeliveryGate::Open {
         hosted_connection_id,
     } = delivery_gate(agent, &send)
     else {
-        return Ok(None);
+        return Ok(ForwardedJob::NotQueued);
     };
     if hosted_connection_id != Some(request.connection_id) {
-        return Ok(None);
+        return Ok(ForwardedJob::NotQueued);
     }
     let Ok(routing) = resolve_mention_routing(agent, None) else {
-        return Ok(None);
+        return Ok(ForwardedJob::NotQueued);
     };
     let trigger = MentionTrigger {
         workspace_id,
@@ -2692,7 +2698,21 @@ pub(crate) async fn enqueue_forwarded_teammate_job_in_tx(
         &mut None,
     )
     .await?;
-    Ok(queued.map(|turn| turn.run_id))
+    Ok(match queued {
+        Some(turn) => ForwardedJob::Queued(turn.run_id),
+        None => ForwardedJob::NotQueued,
+    })
+}
+
+/// What [`enqueue_forwarded_teammate_job_in_tx`] did with a forwarded request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ForwardedJob {
+    /// Exactly one job, this run.
+    Queued(Uuid),
+    /// The called message was edited after the request: zero jobs (closed as 「글이 바뀜」).
+    BodyChanged,
+    /// Zero jobs for any other reason (message gone, seat · value · gate · run key).
+    NotQueued,
 }
 
 #[cfg(test)]

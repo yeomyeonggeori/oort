@@ -7,6 +7,7 @@
 --   * hosted_channel_call_policy         채널마다의 팀원 호출 값(주인만 · 팀원도 · 확인 뒤 전달).
 --                                        행이 없으면 「주인만」(앉은 처음 값).
 --   * hosted_teammate_forward            「확인 뒤 전달」 요청(주인이 넘기기 전에는 일감 0).
+--                                        요청 때의 본문 해시를 담아, 넘길 때 글이 바뀌었으면 일감 0.
 --   * hosted_seat_request                주인의 채널 앉히기 요청(승인 전 대기 행일 뿐 — 승인 집합을
 --                                        쓰는 함수는 confirm · consent · grant 셋 그대로).
 --
@@ -79,6 +80,9 @@ CREATE TABLE hosted_teammate_forward (
   message_id            uuid NOT NULL,
   root_id               uuid,
   requester_member_id   uuid NOT NULL,
+  -- 요청 때의 부른 글 본문 해시(sha256). 넘길 때 지금 본문의 해시와 다르면 넘기지 않는다 —
+  -- 주인이 확인한 글과 바깥으로 나가는 글이 같다.
+  body_sha256           bytea NOT NULL,
   status                text NOT NULL DEFAULT 'pending',
   expires_at            timestamptz NOT NULL,
   decided_at            timestamptz,
@@ -90,6 +94,7 @@ CREATE TABLE hosted_teammate_forward (
     status IN ('pending', 'forwarded', 'declined', 'expired', 'cancelled')
   ),
   CONSTRAINT hosted_teammate_forward_decided_ck CHECK ((status = 'pending') = (decided_at IS NULL)),
+  CONSTRAINT hosted_teammate_forward_body_sha256_ck CHECK (octet_length(body_sha256) = 32),
   CONSTRAINT hosted_teammate_forward_agent_fk FOREIGN KEY (workspace_id, agent_member_id)
     REFERENCES member (workspace_id, id),
   CONSTRAINT hosted_teammate_forward_connection_fk FOREIGN KEY (workspace_id, connection_id)

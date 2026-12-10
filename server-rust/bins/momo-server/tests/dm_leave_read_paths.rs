@@ -91,6 +91,7 @@ const PATHS: &[(&str, &str, &str, usize, Class, &str)] = &[
     ("crates/momo-agent/src/subscription_transition.rs", "inspect", "message", 1, Machine, "subscription worker"),
     ("crates/momo-agent/src/team_ai_task.rs", "delegation_counts_in_tx", "message", 1, Machine, "team AI limits"),
     ("crates/momo-agent/src/team_ai_task.rs", "running_counts_in_tx", "message", 1, Machine, "team AI limits"),
+    ("crates/momo-agent/src/teammate_call.rs", "create_forward_request_in_tx", "message", 1, Machine, "confirm-first request: a hash of the called message's body pinned on the request row, never sent (#6760)"),
     ("crates/momo-agent/src/teammate_call.rs", "run_trigger_author_in_tx", "message", 1, Machine, "Agent Port teammate-job guard: the run's trigger author id only, never sent (#6760)"),
     ("crates/momo-agent/src/thread_wake.rs", "find_unclaimed_thread_run_in_tx", "message", 1, Write, "agent mention routing at send"),
     ("crates/momo-agent/src/thread_wake.rs", "load_thread_wake_target_in_tx", "message", 2, Write, "agent mention routing at send"),

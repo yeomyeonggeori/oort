@@ -1204,7 +1204,8 @@ pub async fn decide_seat_request(
 /// 전달」 · requester still a non-guest member · channel not archived) and then the mention's own
 /// gate chain; only then is **exactly one** job made, under the trigger's run key, carrying the
 /// requester and the forwarding owner. Not forwarding, a passed deadline (closed quietly — the
-/// deadline is judged here, nothing sweeps it) or a failed re-check makes zero. The same decision
+/// deadline is judged here, nothing sweeps it), a failed re-check, or a called message edited
+/// since the request (its body is pinned on the request; audit outcome `body_changed`) makes zero. The same decision
 /// sent again changes nothing. Every outcome leaves one teammate-call audit row (PX6), never the
 /// request text.
 pub async fn decide_teammate_forward(
@@ -1246,7 +1247,8 @@ pub async fn decide_teammate_forward(
                     ForwardDecision::Declined(request) => (request, "declined"),
                     ForwardDecision::Stale(request) => (request, "stale_zero"),
                     ForwardDecision::Forwarded(request) => {
-                        let run =
+                        use crate::routes::agent_mentions::ForwardedJob;
+                        let job =
                             crate::routes::agent_mentions::enqueue_forwarded_teammate_job_in_tx(
                                 conn,
                                 &job_state,
@@ -1254,7 +1256,7 @@ pub async fn decide_teammate_forward(
                                 &request,
                             )
                             .await?;
-                        if run.is_some() {
+                        if let ForwardedJob::Queued(_) = job {
                             (request, "forwarded")
                         } else {
                             momo_agent::teammate_call::close_forward_without_job_in_tx(
@@ -1263,7 +1265,12 @@ pub async fn decide_teammate_forward(
                                 request.id,
                             )
                             .await?;
-                            (request, "stale_zero")
+                            // 「글이 바뀜」: what the owner confirmed is not what would leave.
+                            if job == ForwardedJob::BodyChanged {
+                                (request, "body_changed")
+                            } else {
+                                (request, "stale_zero")
+                            }
                         }
                     }
                 };

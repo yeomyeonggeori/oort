@@ -709,7 +709,8 @@ pub struct ForwardRequest {
 }
 
 /// 확인 요청 하나를 만든다(T3). 같은 글 · 같은 에이전트에는 하나뿐이다(`None` = 이미 있음).
-/// 일감 · 받은함 줄 · 신호는 만들지 않는다.
+/// 일감 · 받은함 줄 · 신호는 만들지 않는다. 저장된 부른 글의 지금 본문 해시를 요청 행에 못 박는다 —
+/// 넘길 때 본문이 다르면 넘기지 않는다([`forward_body_unchanged_in_tx`]). 그 글을 못 읽으면 요청도 0.
 #[allow(clippy::too_many_arguments)]
 pub async fn create_forward_request_in_tx(
     conn: &mut PgConnection,
@@ -724,8 +725,11 @@ pub async fn create_forward_request_in_tx(
     sqlx::query_scalar(
         "INSERT INTO hosted_teammate_forward \
            (workspace_id, agent_member_id, connection_id, channel_id, message_id, root_id, \
-            requester_member_id, expires_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, now() + make_interval(secs => $8)) \
+            requester_member_id, expires_at, body_sha256) \
+         SELECT $1, $2, $3, $4, $5, $6, $7, now() + make_interval(secs => $8), \
+                sha256(convert_to(COALESCE(m.body, ''), 'UTF8')) \
+           FROM message m \
+          WHERE m.workspace_id = $1 AND m.channel_id = $4 AND m.id = $5 \
          ON CONFLICT (workspace_id, agent_member_id, message_id) DO NOTHING \
          RETURNING id",
     )
@@ -1131,6 +1135,27 @@ pub async fn close_forward_without_job_in_tx(
     .await
     .map_err(DbError::from)?;
     Ok(())
+}
+
+/// 넘길 본문이 요청 때 못 박은 본문과 같은가(M-b). 넘김 일감을 만들기 직전에, 그 일감에 실을 바로 그
+/// 글자로 묻는다 — 두 번 읽는 사이에 고쳐진 글이 끼어들 틈이 없다. 다르면 넘기지 않는다(일감 0).
+pub async fn forward_body_unchanged_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    forward_id: Uuid,
+    body: &str,
+) -> Result<bool, DbError> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM hosted_teammate_forward \
+                         WHERE workspace_id = $1 AND id = $2 \
+                           AND body_sha256 = sha256(convert_to($3, 'UTF8')))",
+    )
+    .bind(workspace_id)
+    .bind(forward_id)
+    .bind(body)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(DbError::from)
 }
 
 /// 주인이 읽는 부른 사람별 작업 수와 때(R76 · 이슈 「일감 표시」 넷째 줄).
