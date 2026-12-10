@@ -30,7 +30,7 @@ import { resetDmLeaveStore } from "@/features/sidebar/dmLeaveStore";
 import { forgetClosedDms } from "@/features/sidebar/sidebarDmClosure";
 import { forgetSidebarSectionPreference } from "@/features/sidebar/sidebarSectionPreference";
 import { clearApprovalAvatarPreviews } from "@/features/timeline/useApprovalAvatarPreview";
-import { forgetFirstAgentStore } from "@/features/welcome/firstAgentStore";
+import { forgetFirstAgentStore, resetFirstAgentPendingMemory } from "@/features/welcome/firstAgentStore";
 import { resetKickoffHold } from "@/features/welcome/firstRunGate";
 import { forgetPhoneLinkCard } from "@/features/welcome/phoneLinkCardStore";
 import { forgetWelcomeKickoff } from "@/features/welcome/welcomeKickoff";
@@ -68,6 +68,7 @@ function resetTransientTabMemory(options: { keepServerSwitchNotice?: boolean } =
   resetDmLeaveStore();
   resetOwnerOnboardingLoadState();
   resetKickoffHold();
+  resetFirstAgentPendingMemory();
   resetRemoteWorkView();
 }
 
