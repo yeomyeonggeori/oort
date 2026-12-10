@@ -2395,7 +2395,10 @@ async fn a_guests_connection_reads_what_the_guests_app_session_reads() {
         )
         .await
         .text();
-    assert!(history.contains(&notice.to_string()), "the notice is in the page");
+    assert!(
+        history.contains(&notice.to_string()),
+        "the notice is in the page"
+    );
     assert!(
         !history.contains("이도현님의 개인 에이전트예요"),
         "the guest's connection reads the owner's name a guest's session does not"
@@ -2552,4 +2555,41 @@ async fn the_guest_toggle_refuses_guest_connections_from_the_next_request() {
         401,
         "a removed guest's channel list",
     );
-}undefined
+}
+
+/// 증보 D13: narrowing `members -> admins` sweeps a guest's connections too, in the same
+/// transaction, and widening back revives none of them.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#6817)"]
+async fn narrowing_to_admins_sweeps_guest_connections_for_good() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let owner = w.person("owner", "이도현").await;
+    let guest = w.person("guest", "정유진").await;
+    let guest_card = w.must_issue_card(&guest, "유진", &read_only_scopes()).await;
+    let owner_card = w.must_issue_card(&owner, "도현", &read_only_scopes()).await;
+    let narrow = w
+        .patch_policy(&owner.jwt, json!({"policy": "admins"}))
+        .await;
+    expect_status(&narrow, 200, "members -> admins");
+    assert!(narrow.json()["revokedTokens"].as_u64().unwrap_or(0) >= 1);
+    assert!(
+        w.is_token_revoked(guest_card.id).await,
+        "the guest's card is revoked"
+    );
+    assert!(
+        !w.is_token_revoked(owner_card.id).await,
+        "the owner's card stays"
+    );
+    expect_status(
+        &w.patch_policy(&owner.jwt, json!({"policy": "members"}))
+            .await,
+        200,
+        "admins -> members",
+    );
+    expect_status(
+        &w.whoami(&guest_card.secret).await,
+        401,
+        "the guest's card stays dead",
+    );
+}

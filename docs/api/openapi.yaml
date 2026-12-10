@@ -18285,9 +18285,10 @@ components:
         is served but not described in this document yet. (L8) `POST /v1/mcp/me`
         (the people's MCP, `humanMcp`, #4661) needs `dev:identity`, and each of its tools
         needs the scope of the REST row it wraps.
-        The scope vocabulary is `dev:identity`, `dev:channels:read`,
-        `dev:messages:read`, `dev:messages:write` and `dev:inbox:read`; `dev:search`
-        is a reserved name that is never issued. Everything else is closed to a
+        The scope vocabulary is `DevScope` (ten names, ADR-0216 amendment D15). The
+        amendment's five new scopes (`dev:search`, `dev:reactions:write`,
+        `dev:dms:open`, `dev:read-state:write`, `dev:members:read`) can be issued
+        but open no route of this table yet. Everything else is closed to a
         developer token: making, listing or revoking developer tokens, passwords and
         sessions, approval decisions, work spawns and permissions, structure changes,
         message edits, deletes, pins, reactions and attachments, search, realtime
@@ -21166,11 +21167,14 @@ components:
           description: >
             Omit for the 「읽기만」 preset: `dev:identity`, `dev:channels:read`,
             `dev:messages:read` and `dev:inbox:read`. Otherwise every entry must be
-            one of the five scopes (case-insensitive after trimming; `dev:search`
-            and unknown names are a 400), and `dev:identity` is always added. The
-            stored array is de-duplicated and in the order of `DevScope`. `[]` and
-            `null` are a 400. `dev:messages:write` is what lets a tool send as the
-            person; it is not in the preset.
+            a `DevScope` (case-insensitive after trimming; unknown names are a 400),
+            and `dev:identity` is always added. The stored array is de-duplicated and
+            in the order of `DevScope`. `[]` and `null` are a 400. A combination the
+            amendment D15 rules refuse is a 400 `dev_scope_combination` (a
+            read-dependent scope without all three read scopes; `dev:dms:open` or
+            `dev:members:read` together with `channelIds`). A guest asking for more
+            than the read scopes is a 400 `dev_scope_denied`. `dev:messages:write` is
+            what lets a tool send as the person; it is not in the preset.
         channelIds:
           type: array
           minItems: 1

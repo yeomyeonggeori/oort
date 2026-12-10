@@ -5674,4 +5674,97 @@ async fn the_ledger_is_row_level_secured_and_invisible_from_another_workspace() 
         .await
         .expect("control: the same write inside the bound tenant");
     assert_eq!(w.ledger_count().await, 2);
-}undefined
+}
+
+/// ADR-0216 증보 D29 · R32 — the role ceiling and 「게스트의 연결 허용」 at every browser-login step:
+/// a guest approves 「읽기」 only (400 `dev_scope_denied`); a code approved with the send scope by a
+/// member who is a guest by the exchange is refused and burned; a lineage with the send scope does
+/// not rotate while its owner is a guest (and does once a member again — nothing was revoked); a
+/// guest's read-only lineage does not rotate while guests are not allowed, and does again after.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#6817)"]
+async fn a_guest_is_held_to_read_only_at_every_browser_login_step() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let holder = w.person("member", "최민수").await;
+    let guest = w.person("guest", "정유진").await;
+    let send_set: &[&str] = &SCOPE_ORDER[..5];
+
+    // (a) approval
+    let pkce = Pkce::fresh();
+    let request = w.start(&Authz::standard(&pkce)).await;
+    expect_code(
+        &w.approve_as(&guest, &request, PASSWORD, Some(send_set))
+            .await,
+        400,
+        "dev_scope_denied",
+        "a guest approving the send scope",
+    );
+    let guest_grant = w.grant(&guest, ALL_SCOPES, None).await;
+    let guest_tokens = Tokens::from_reply(&w.exchange(&guest_grant).await);
+    assert_eq!(guest_tokens.scope, READ_ONLY.join(" "));
+
+    // (b) exchange: approved with send as a member, a guest by the exchange
+    let granted = w.grant(&holder, ALL_SCOPES, Some(send_set)).await;
+    w.keep_code_alive(&granted.code).await;
+    w.set_role(holder.id, "guest").await;
+    expect_oauth_error(
+        &w.exchange(&granted).await,
+        400,
+        "invalid_grant",
+        "the exchange",
+    );
+    assert!(
+        w.ledger_of(holder.id)
+            .await
+            .iter()
+            .all(|row| row.status == "revoked"),
+        "the code is burned"
+    );
+    w.set_role(holder.id, "member").await;
+
+    // (c) refresh: a send lineage while its owner is a guest
+    let send_grant = w.grant(&holder, ALL_SCOPES, Some(send_set)).await;
+    let send_tokens = Tokens::from_reply(&w.exchange(&send_grant).await);
+    w.set_role(holder.id, "guest").await;
+    expect_oauth_error(
+        &w.refresh(&send_tokens.refresh).await,
+        400,
+        "invalid_grant",
+        "a guest rotating a send lineage",
+    );
+    w.set_role(holder.id, "member").await;
+    expect_status(
+        &w.refresh(&send_tokens.refresh).await,
+        200,
+        "the same refresh once a member again",
+    );
+
+    // (d) 「게스트의 연결 허용」 off: the guest's read-only lineage does not rotate
+    sqlx::query(
+        "INSERT INTO workspace_dev_access_policy (workspace_id, guests_allowed) VALUES ($1, false) \
+         ON CONFLICT (workspace_id) DO UPDATE SET guests_allowed = false",
+    )
+    .bind(w.workspace)
+    .execute(&w.su)
+    .await
+    .expect("guests off");
+    expect_oauth_error(
+        &w.refresh(&guest_tokens.refresh).await,
+        400,
+        "invalid_grant",
+        "a guest rotating while guests are off",
+    );
+    sqlx::query(
+        "UPDATE workspace_dev_access_policy SET guests_allowed = true WHERE workspace_id = $1",
+    )
+    .bind(w.workspace)
+    .execute(&w.su)
+    .await
+    .expect("guests on");
+    expect_status(
+        &w.refresh(&guest_tokens.refresh).await,
+        200,
+        "guests on again",
+    );
+}
