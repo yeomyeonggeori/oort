@@ -165,7 +165,7 @@ oort_doctor_skip_env_rest() {
   local id
   for id in \
     env.mode env.duplicate_keys env.scalars env.required_keys \
-    env.bool.doorbell env.bool.hosted_delivery env.bool.unfurl \
+    env.bool.doorbell env.bool.hosted_delivery env.bool.work_item_handoff env.bool.unfurl \
     env.platform_admin_emails env.provider_link_master_key env.github_app_master_key \
     env.drive_archive_backend env.centrifugo_ws_url env.role_passwords \
     env.digest env.attestation \
@@ -378,6 +378,7 @@ EOF
 
   oort_doctor_check_true_gate env.bool.doorbell MOMO_DOORBELL_ENABLED
   oort_doctor_check_true_gate env.bool.hosted_delivery MOMO_HOSTED_DELIVERY_ENABLED
+  oort_doctor_check_true_gate env.bool.work_item_handoff MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED
   oort_doctor_check_unfurl
 
   if ! oort_doctor_has PLATFORM_ADMIN_EMAILS; then
