@@ -4932,6 +4932,134 @@ export const catalog: MessageCatalog = {
       "value": "Les agents connectés dans l’app Mac apparaissent ici."
     }
   ],
+  "onboarding.startCards.agentAction": [
+    {
+      "type": 0,
+      "value": "Connecter"
+    }
+  ],
+  "onboarding.startCards.agentDetail": [
+    {
+      "type": 0,
+      "value": "Vous l’avez passé ? Connectez-le ici."
+    }
+  ],
+  "onboarding.startCards.agentReentry": [
+    {
+      "type": 0,
+      "value": "Vous pouvez le rouvrir à tout moment depuis la palette de commandes : « Agents sur cet ordinateur »."
+    }
+  ],
+  "onboarding.startCards.agentTitle": [
+    {
+      "type": 0,
+      "value": "Agents sur cet ordinateur"
+    }
+  ],
+  "onboarding.startCards.aiAction": [
+    {
+      "type": 0,
+      "value": "Ouvrir"
+    }
+  ],
+  "onboarding.startCards.aiDetail": [
+    {
+      "type": 0,
+      "value": "Retrouvez au même endroit l’IA que toute l’équipe peut appeler et les agents que vous seul appelez."
+    }
+  ],
+  "onboarding.startCards.aiDone": [
+    {
+      "type": 0,
+      "value": "Page IA ouverte"
+    }
+  ],
+  "onboarding.startCards.aiReentry": [
+    {
+      "type": 0,
+      "value": "Vous pouvez la rouvrir à tout moment depuis Réglages › IA."
+    }
+  ],
+  "onboarding.startCards.aiTitle": [
+    {
+      "type": 0,
+      "value": "Ajouter l’IA"
+    }
+  ],
+  "onboarding.startCards.close": [
+    {
+      "type": 0,
+      "value": "Fermer la carte « "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " »"
+    }
+  ],
+  "onboarding.startCards.foldNote": [
+    {
+      "type": 0,
+      "value": "Les cartes terminées se replient"
+    }
+  ],
+  "onboarding.startCards.heading": [
+    {
+      "type": 0,
+      "value": "Pour commencer"
+    }
+  ],
+  "onboarding.startCards.inviteAction": [
+    {
+      "type": 0,
+      "value": "Inviter"
+    }
+  ],
+  "onboarding.startCards.inviteDetail": [
+    {
+      "type": 0,
+      "value": "Envoyez un lien ou invitez par e-mail."
+    }
+  ],
+  "onboarding.startCards.inviteDone": [
+    {
+      "type": 0,
+      "value": "Lien d’invitation créé"
+    }
+  ],
+  "onboarding.startCards.inviteReentry": [
+    {
+      "type": 0,
+      "value": "Vous pouvez inviter à tout moment depuis Réglages › Membres et invitations."
+    }
+  ],
+  "onboarding.startCards.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Inviter l’équipe"
+    }
+  ],
+  "onboarding.startCards.sidebarAgents": [
+    {
+      "type": 0,
+      "value": "Agents"
+    }
+  ],
+  "onboarding.startCards.sidebarConnect": [
+    {
+      "type": 0,
+      "value": "Connecter un agent"
+    }
+  ],
+  "onboarding.startCards.sidebarOnlyMe": [
+    {
+      "type": 0,
+      "value": "Moi seul"
+    }
+  ],
   "scheduled.action.rowMenu": [
     {
       "type": 0,

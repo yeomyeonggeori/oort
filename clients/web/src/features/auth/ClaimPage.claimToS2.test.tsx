@@ -11,6 +11,7 @@ import { resetKickoffHoldForTests } from "@/features/welcome/firstRunGate";
 import { clearAllFirstAgentMarkers } from "@/features/welcome/firstAgentStore";
 import { ONBOARDING_DEVICE_SEEN_SLOT } from "@/features/welcome/onboardingFlowStore";
 import { peekFreshSignup } from "@/features/welcome/freshSignup";
+import { readStartCards } from "@/features/welcome/startCardsStore";
 import { clearDurableForCurrentAccount, readDurable } from "@/features/onboarding/durableSlot";
 import {
   clearOwnerOnboardingPending,
@@ -290,17 +291,15 @@ async function submitClaimFrom(host: HTMLElement) {
 }
 
 /**
- * S2 다음은 건너뛸 수 있는 팀 AI 단계다(#4945). 건너뛰면 서버에 쓰지 않고 세션을 넘긴다.
- * 넘긴 다음에는 들어온 뒤의 온보딩이 셸보다 먼저 선다(#6725): 그 장을 끝내야 셸로 간다.
+ * 첫 주인의 들어오기는 S1 하나로 끝난다(#6840 — 초대 · 팀 AI는 첫 대화의 시작 카드). 넘긴 다음에는
+ * 들어온 뒤의 온보딩이 셸보다 먼저 선다(#6725): 그 장을 끝내야 셸로 간다. 초대 · 팀 AI 장은 그 사이에 서지 않는다.
  */
-async function skipTeamAiStage() {
-  await waitForUi(() => {
-    expect(document.querySelector('[data-testid="onboarding-team-ai-skip"]')).not.toBeNull();
-  });
-  click("onboarding-team-ai-skip");
+async function walkPostEntryOnboarding() {
   await waitForUi(() => {
     expect(document.querySelector('[data-testid="onboarding-flow"]')).not.toBeNull();
   });
+  expect(document.querySelector('[data-testid="onboarding-s2"]')).toBeNull();
+  expect(document.querySelector('[data-testid="onboarding-team-ai"]')).toBeNull();
   expect(document.querySelector('[data-testid="app-shell"]')).toBeNull();
   // 틀의 주 단추로 끝까지 넘긴다(#6816 · #6839): 환영 → 모양 → 내 컴퓨터의 에이전트 → 끝 → 「oort 시작하기」.
   for (const step of ["welcome", "look", "local-agent", "done"]) {
@@ -324,9 +323,11 @@ async function submitS1() {
   await act(async () => {
     click("onboarding-s1-submit");
   });
+  // S1 다음은 초대 장(S2)이 아니라 들어온 뒤의 온보딩이다(#6840).
   await waitForUi(() => {
-    expect(document.querySelector('[data-testid="onboarding-s2"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="onboarding-flow"]')).not.toBeNull();
   });
+  expect(document.querySelector('[data-testid="onboarding-s2"]')).toBeNull();
 }
 
 /**
@@ -357,7 +358,7 @@ function unmountApp() {
 }
 
 describe("claim D1″ on the onboarding 2.0 frame (#2811)", () => {
-  it("says the question through 코메토 and shows the first of four dots", async () => {
+  it("says the question through 코메토 and shows the first of three dots", async () => {
     const host = await mountApp();
     await waitForUi(() => {
       expect(host.querySelector('[data-testid="claim-submit"]')).not.toBeNull();
@@ -375,7 +376,8 @@ describe("claim D1″ on the onboarding 2.0 frame (#2811)", () => {
       host.querySelector('[data-testid="kometto-guide"]')?.getAttribute("data-expression")
     ).toBe("idle");
     const dots = host.querySelector('[data-testid="onboarding-dots"]');
-    expect(dots?.getAttribute("data-total")).toBe("5");
+    // claim · S1 · AI 연결 셋(초대 · 팀 AI는 시작 카드로, #6840).
+    expect(dots?.getAttribute("data-total")).toBe("3");
     expect(dots?.getAttribute("data-current")).toBe("1");
     for (const id of ["claim-password", "claim-confirm"]) {
       expect(host.querySelector(`[data-testid="${id}"]`)?.className, id).toContain(
@@ -401,7 +403,7 @@ describe("claim → S1 through App restore hold (B-1)", () => {
     ).toBe("2");
     expect(
       host.querySelector('[data-testid="onboarding-dots-label"]')?.textContent
-    ).toBe("5단계 중 2단계");
+    ).toBe("3단계 중 2단계");
     expect(host.querySelector('[data-testid="onboarding-progress"]')).toBeNull();
     expect(host.querySelector('[data-testid="onboarding-s2"]')).toBeNull();
     expect(host.querySelector('[data-testid="session-restoring"]')).toBeNull();
@@ -411,8 +413,10 @@ describe("claim → S1 through App restore hold (B-1)", () => {
   });
 });
 
-describe("claim → S1 submit → S2", () => {
-  it("calls E1 and E2 once then renders S2 at dot 3 of 5", async () => {
+// 2026-12-10 증보(#6840): S1 다음의 S2(점 셋째)가 들어온 뒤 온보딩으로 바뀌었다. 옛 단정의 「다음 장이 선다 · 표지에
+// 남은 단계」를 「들어온 뒤 온보딩이 선다 · 첫 주인 표지가 비고 시작 카드 문서가 기다린다」로 잰다.
+describe("claim → S1 submit → 들어온 뒤 온보딩 (초대 장 없음)", () => {
+  it("calls E1 and E2 once then hands over to the post-entry onboarding, cards wait in the first conversation", async () => {
     const host = await mountApp();
     await submitClaimFrom(host);
     await waitForUi(() => {
@@ -434,16 +438,11 @@ describe("claim → S1 submit → S2", () => {
       handle: "jihu",
       displayName: "지후",
     });
-    expect(
-      host.querySelector('[data-testid="onboarding-dots"]')?.getAttribute("data-current")
-    ).toBe("3");
-    expect(
-      host.querySelector('[data-testid="onboarding-dots-label"]')?.textContent
-    ).toBe("5단계 중 3단계");
+    expect(host.querySelector('[data-testid="onboarding-flow"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="onboarding-s2"]')).toBeNull();
     expect(host.querySelector('[data-testid="onboarding-progress"]')).toBeNull();
-    expect(readDurable(OWNER_ONBOARDING_KEY)).toBe(
-      JSON.stringify({ invite: true, "team-ai": true })
-    );
+    expect(readDurable(OWNER_ONBOARDING_KEY)).toBeNull();
+    expect(readStartCards(session.member.workspaceId)).toEqual({});
     expect(peekFreshSignup()).toEqual({
       workspaceId: session.member.workspaceId,
       memberId: session.member.id,
@@ -452,7 +451,7 @@ describe("claim → S1 submit → S2", () => {
 });
 
 describe("reload during S1 re-enters S1", () => {
-  it("reload during S1 re-enters S1; after S1 a reload re-enters S2", async () => {
+  it("reload during S1 re-enters S1; after S1 a reload resumes the post-entry onboarding, not S2", async () => {
     serverStillHasSeedName();
     const host = await mountApp();
     await submitClaimFrom(host);
@@ -483,10 +482,8 @@ describe("reload during S1 re-enters S1", () => {
       await Promise.resolve();
     });
     await submitS1();
-    expect(reloaded.querySelector('[data-testid="onboarding-s2"]')).not.toBeNull();
-    expect(readDurable(OWNER_ONBOARDING_KEY)).toBe(
-      JSON.stringify({ invite: true, "team-ai": true })
-    );
+    expect(reloaded.querySelector('[data-testid="onboarding-s2"]')).toBeNull();
+    expect(readDurable(OWNER_ONBOARDING_KEY)).toBeNull();
 
     unmountApp();
 
@@ -494,13 +491,15 @@ describe("reload during S1 re-enters S1", () => {
     await waitForUi(() => {
       expect(afterS1.querySelector('[data-testid="session-restoring"]')).toBeNull();
     });
-    expect(afterS1.querySelector('[data-testid="onboarding-s2"]')).not.toBeNull();
+    await waitForUi(() => {
+      expect(afterS1.querySelector('[data-testid="onboarding-flow"]')).not.toBeNull();
+    });
+    expect(afterS1.querySelector('[data-testid="onboarding-s2"]')).toBeNull();
     expect(afterS1.querySelector('[data-testid="onboarding-s1"]')).toBeNull();
 
-    click("onboarding-s2-skip");
-    await skipTeamAiStage();
+    await walkPostEntryOnboarding();
     await waitForUi(() => {
-      expect(afterS1.querySelector('[data-testid="onboarding-s2"]')).toBeNull();
+      expect(afterS1.querySelector('[data-testid="app-shell"]')).not.toBeNull();
     });
     expect(ownerOnboardingIsPending()).toBe(false);
     expect(afterS1.querySelector('[data-testid="app-shell"]')).not.toBeNull();
@@ -539,12 +538,8 @@ describe("재질문 S1의 「이대로 쓸게요」 (#3714)", () => {
       expect(reloaded.querySelector('[data-testid="onboarding-s1-accept-default"]')).not.toBeNull();
     });
     click("onboarding-s1-accept-default");
-    // S2(초대)는 아직 남아 있다: 이름만 이대로 두고 다음 단계로 간다.
-    await waitForUi(() => {
-      expect(reloaded.querySelector('[data-testid="onboarding-s2"]')).not.toBeNull();
-    });
-    click("onboarding-s2-skip");
-    await skipTeamAiStage();
+    // 이름만 이대로 두고 들어오기를 끝낸다. 초대 장(S2)은 더 서지 않는다(#6840 — 첫 대화의 시작 카드).
+    await walkPostEntryOnboarding();
     await waitForUi(() => {
       expect(reloaded.querySelector('[data-testid="app-shell"]')).not.toBeNull();
     });
@@ -570,8 +565,7 @@ describe("S1 identity survives into the shell (H-2)", () => {
     await submitS1();
     expect(getPersistedSession()?.member.displayName).toBe("지후");
     expect(getPersistedSession()?.member.handle).toBe("jihu");
-    click("onboarding-s2-skip");
-    await skipTeamAiStage();
+    await walkPostEntryOnboarding();
     await waitForUi(() => {
       expect(host.querySelector('[data-testid="self-name"]')?.textContent).toBe(
         "지후"
@@ -592,8 +586,8 @@ describe("S1 identity survives into the shell (H-2)", () => {
   });
 });
 
-describe("S1 pending survives S2 skip (H-R2-1)", () => {
-  it("non-field failure → skip → S2 skip → remount offers S1 again", async () => {
+describe("S1 pending survives the entry skip (H-R2-1)", () => {
+  it("non-field failure → skip → post-entry onboarding → remount offers S1 again", async () => {
     renameWorkspace.mockRejectedValue(new ApiError(500, "engine boom"));
     const host = await mountApp();
     await submitClaimFrom(host);
@@ -614,17 +608,14 @@ describe("S1 pending survives S2 skip (H-R2-1)", () => {
       expect(host.querySelector('[data-testid="onboarding-s1-skip"]')).not.toBeNull();
     });
     click("onboarding-s1-skip");
-    await waitForUi(() => {
-      expect(host.querySelector('[data-testid="onboarding-s2"]')).not.toBeNull();
-    });
+    // S2로 가던 자리: 이번 실행의 들어오기를 끝내고 들어온 뒤 온보딩으로 간다(#6840). S1 표지는 남는다.
+    await walkPostEntryOnboarding();
     expect(hasOwnerOnboardingFlag("workspace-profile")).toBe(true);
-    click("onboarding-s2-skip");
-    await skipTeamAiStage();
     await waitForUi(() => {
       expect(host.querySelector('[data-testid="app-shell"]')).not.toBeNull();
     });
     expect(hasOwnerOnboardingFlag("workspace-profile")).toBe(true);
-    expect(hasOwnerOnboardingFlag("invite")).toBe(false);
+    expect(readDurable(OWNER_ONBOARDING_KEY)).toBe(JSON.stringify({ "workspace-profile": true }));
 
     serverStillHasSeedName();
     unmountApp();

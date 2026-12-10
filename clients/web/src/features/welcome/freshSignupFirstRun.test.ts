@@ -8,11 +8,13 @@ import {
   readPhoneLinkCard,
 } from "./phoneLinkCardStore";
 import { clearAllFirstAgentMarkers, firstAgentIsPending } from "./firstAgentStore";
+import { forgetStartCards, readStartCards, startCardsKey } from "./startCardsStore";
 import { clearFreshSignup, peekFreshSignup } from "./freshSignup";
 import { peekKickoffSettled, resetKickoffHoldForTests } from "./firstRunGate";
 import {
   recordFirstRunPending,
   recordFreshSignupFirstRun,
+  recordLoginFirstRun,
 } from "./freshSignupFirstRun";
 
 // 저장소 슬롯 이름은 각 스토어의 비공개 상수다. ConnectPage.test.tsx 가 그러듯
@@ -36,6 +38,7 @@ const session: LoginResponse = {
 function reset() {
   sessionStorage.clear();
   clearPhoneLinkCardForTests(session.member.workspaceId);
+  forgetStartCards(1, session.member.workspaceId);
   clearAllFirstAgentMarkers();
   clearFreshSignup();
   resetKickoffHoldForTests();
@@ -66,14 +69,17 @@ function recordWrites(run: () => void): string[] {
 }
 
 describe("recordFreshSignupFirstRun (#2301)", () => {
-  it("invite-join 이 찍던 순서 그대로 넷을 찍는다: 폰 → 첫 에이전트 → fresh-signup → 킥오프 홀드", () => {
+  it("invite-join 이 찍던 순서 그대로 찍는다: 폰 → 첫 에이전트 → 시작 카드 → fresh-signup → 킥오프 홀드", () => {
     expect(peekKickoffSettled()).toBe(true);
     const keys = recordWrites(() => recordFreshSignupFirstRun(session));
+    // 시작 카드 문서(#6840)는 새로 들어온 사람에게만 — fresh-signup 앞에 한 번 찍힌다.
     expect(keys).toEqual([
       phoneLinkCardKey(session.member.workspaceId),
       FIRST_AGENT_PENDING_SLOT,
+      startCardsKey(session.member.workspaceId),
       FRESH_SIGNUP_SLOT,
     ]);
+    expect(readStartCards(session.member.workspaceId)).toEqual({});
     expect(readPhoneLinkCard(session.member.workspaceId)).toBe("pending");
     expect(firstAgentIsPending(session.member.workspaceId)).toBe(true);
     expect(peekFreshSignup()).toEqual({
@@ -94,5 +100,14 @@ describe("recordFreshSignupFirstRun (#2301)", () => {
     expect(firstAgentIsPending(session.member.workspaceId)).toBe(true);
     expect(peekFreshSignup()).toBeNull();
     expect(peekKickoffSettled()).toBe(true);
+    // 같은 링크로 다시 들어온 기존 멤버(`createdMember=false`)에게는 시작 카드 문서가 생기지 않는다(#6840).
+    expect(readStartCards(session.member.workspaceId)).toBeNull();
+  });
+
+  it("이미 계정이 있는 사람의 새 맥 로그인은 온보딩만 열고 시작 카드 문서는 찍지 않는다 (ADR-0193 D20, #6840)", () => {
+    // 양성 대조: 규칙이 열렸다(온보딩 대기 표지가 섰다). 음성 대조: 시작 카드 문서는 없다.
+    expect(recordLoginFirstRun(session, { desktop: true })).toBe(true);
+    expect(firstAgentIsPending(session.member.workspaceId)).toBe(true);
+    expect(readStartCards(session.member.workspaceId)).toBeNull();
   });
 });

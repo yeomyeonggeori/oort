@@ -3163,6 +3163,26 @@ export const messageKeys = [
   "onboarding.phoneNotificationSample.now",
   "onboarding.phoneNotificationSample.workBody",
   "onboarding.phoneNotificationSample.workTitle",
+  "onboarding.startCards.agentAction",
+  "onboarding.startCards.agentDetail",
+  "onboarding.startCards.agentReentry",
+  "onboarding.startCards.agentTitle",
+  "onboarding.startCards.aiAction",
+  "onboarding.startCards.aiDetail",
+  "onboarding.startCards.aiDone",
+  "onboarding.startCards.aiReentry",
+  "onboarding.startCards.aiTitle",
+  "onboarding.startCards.close",
+  "onboarding.startCards.foldNote",
+  "onboarding.startCards.heading",
+  "onboarding.startCards.inviteAction",
+  "onboarding.startCards.inviteDetail",
+  "onboarding.startCards.inviteDone",
+  "onboarding.startCards.inviteReentry",
+  "onboarding.startCards.inviteTitle",
+  "onboarding.startCards.sidebarAgents",
+  "onboarding.startCards.sidebarConnect",
+  "onboarding.startCards.sidebarOnlyMe",
   "onboarding.subscriptionRegisterCalm.badgeDisabled",
   "onboarding.subscriptionRegisterCalm.badgePaused",
   "onboarding.subscriptionRegisterCalm.detailCleanup",
@@ -9887,6 +9907,28 @@ export const argumentSpecs = {
   "onboarding.phoneNotificationSample.now": {},
   "onboarding.phoneNotificationSample.workBody": {},
   "onboarding.phoneNotificationSample.workTitle": {},
+  "onboarding.startCards.agentAction": {},
+  "onboarding.startCards.agentDetail": {},
+  "onboarding.startCards.agentReentry": {},
+  "onboarding.startCards.agentTitle": {},
+  "onboarding.startCards.aiAction": {},
+  "onboarding.startCards.aiDetail": {},
+  "onboarding.startCards.aiDone": {},
+  "onboarding.startCards.aiReentry": {},
+  "onboarding.startCards.aiTitle": {},
+  "onboarding.startCards.close": {
+    "title": "string"
+  },
+  "onboarding.startCards.foldNote": {},
+  "onboarding.startCards.heading": {},
+  "onboarding.startCards.inviteAction": {},
+  "onboarding.startCards.inviteDetail": {},
+  "onboarding.startCards.inviteDone": {},
+  "onboarding.startCards.inviteReentry": {},
+  "onboarding.startCards.inviteTitle": {},
+  "onboarding.startCards.sidebarAgents": {},
+  "onboarding.startCards.sidebarConnect": {},
+  "onboarding.startCards.sidebarOnlyMe": {},
   "onboarding.subscriptionRegisterCalm.badgeDisabled": {},
   "onboarding.subscriptionRegisterCalm.badgePaused": {},
   "onboarding.subscriptionRegisterCalm.detailCleanup": {},
@@ -16554,6 +16596,26 @@ export interface MessageArgs {
   "onboarding.phoneNotificationSample.now": Record<string, never>;
   "onboarding.phoneNotificationSample.workBody": Record<string, never>;
   "onboarding.phoneNotificationSample.workTitle": Record<string, never>;
+  "onboarding.startCards.agentAction": Record<string, never>;
+  "onboarding.startCards.agentDetail": Record<string, never>;
+  "onboarding.startCards.agentReentry": Record<string, never>;
+  "onboarding.startCards.agentTitle": Record<string, never>;
+  "onboarding.startCards.aiAction": Record<string, never>;
+  "onboarding.startCards.aiDetail": Record<string, never>;
+  "onboarding.startCards.aiDone": Record<string, never>;
+  "onboarding.startCards.aiReentry": Record<string, never>;
+  "onboarding.startCards.aiTitle": Record<string, never>;
+  "onboarding.startCards.close": { title: string };
+  "onboarding.startCards.foldNote": Record<string, never>;
+  "onboarding.startCards.heading": Record<string, never>;
+  "onboarding.startCards.inviteAction": Record<string, never>;
+  "onboarding.startCards.inviteDetail": Record<string, never>;
+  "onboarding.startCards.inviteDone": Record<string, never>;
+  "onboarding.startCards.inviteReentry": Record<string, never>;
+  "onboarding.startCards.inviteTitle": Record<string, never>;
+  "onboarding.startCards.sidebarAgents": Record<string, never>;
+  "onboarding.startCards.sidebarConnect": Record<string, never>;
+  "onboarding.startCards.sidebarOnlyMe": Record<string, never>;
   "onboarding.subscriptionRegisterCalm.badgeDisabled": Record<string, never>;
   "onboarding.subscriptionRegisterCalm.badgePaused": Record<string, never>;
   "onboarding.subscriptionRegisterCalm.detailCleanup": Record<string, never>;

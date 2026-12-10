@@ -253,18 +253,22 @@ function mountStage(props?: {
   );
 }
 
+/** 첫 주인 장의 끝(들어오기 끝) 손. S1이 유일한 단계라(#6840) S1을 끝내거나 건너뛰면 이 손이 한 번 불린다. */
+let ownerFinished = vi.fn();
+
 function mountOwner() {
+  ownerFinished = vi.fn();
   return mount(
     createElement(OwnerOnboarding, {
       session,
       replaceSessionMember,
-      onFinished: vi.fn(),
+      onFinished: ownerFinished,
     })
   );
 }
 
 describe("onboarding S1 우리 팀 이름 (#2332, 겉 #2811)", () => {
-  it("renders dot 2 of 5 and has no skip until a non-field failure", async () => {
+  it("renders dot 2 of 3 and has no skip until a non-field failure", async () => {
     const host = mountOwner();
     await vi.waitFor(() => {
       expect(host.querySelector('[data-testid="onboarding-s1"]')).not.toBeNull();
@@ -274,7 +278,7 @@ describe("onboarding S1 우리 팀 이름 (#2332, 겉 #2811)", () => {
     ).toBe("2");
     expect(
       host.querySelector('[data-testid="onboarding-dots-label"]')?.textContent
-    ).toBe("5단계 중 2단계");
+    ).toBe("3단계 중 2단계");
     expect(host.querySelector('[data-testid="onboarding-progress"]')).toBeNull();
     expect(host.querySelector('[data-testid="onboarding-s1-title"]')?.textContent).toBe(
       S1_TITLE
@@ -295,7 +299,9 @@ describe("onboarding S1 우리 팀 이름 (#2332, 겉 #2811)", () => {
     expect(document.activeElement).toBe(heading);
   });
 
-  it("submits E1 once and E2/E0 as one PATCH, then S2", async () => {
+  // 2026-12-10 증보(#6840): S1 다음은 초대 장(S2)이 아니라 들어오기의 끝이다. 옛 시험의 「S2가 선다 · 점 셋째 ·
+  // 표지에 초대 · 팀 AI가 남는다」 자리를 「끝 손이 한 번 · S2 없음 · 표지가 비었다」로 잰다. 저장 호출 단정은 그대로.
+  it("submits E1 once and E2/E0 as one PATCH, then finishes the entry (no S2)", async () => {
     const host = mountOwner();
     await vi.waitFor(() => {
       expect(fetchWorkspace).toHaveBeenCalled();
@@ -306,8 +312,9 @@ describe("onboarding S1 우리 팀 이름 (#2332, 겉 #2811)", () => {
     });
     await submitFilled(host);
     await vi.waitFor(() => {
-      expect(host.querySelector('[data-testid="onboarding-s2"]')).not.toBeNull();
+      expect(ownerFinished).toHaveBeenCalledTimes(1);
     });
+    expect(host.querySelector('[data-testid="onboarding-s2"]')).toBeNull();
     expect(renameWorkspace).toHaveBeenCalledTimes(1);
     expect(renameWorkspace).toHaveBeenCalledWith(WS, "새벽", UPDATED_AT);
     expect(changeMyProfile).toHaveBeenCalledTimes(1);
@@ -323,16 +330,8 @@ describe("onboarding S1 우리 팀 이름 (#2332, 겉 #2811)", () => {
       handle: "jihu",
       displayName: "지후",
     });
-    expect(
-      host.querySelector('[data-testid="onboarding-dots"]')?.getAttribute("data-current")
-    ).toBe("3");
-    expect(
-      host.querySelector('[data-testid="onboarding-dots-label"]')?.textContent
-    ).toBe("5단계 중 3단계");
     expect(host.querySelector('[data-testid="onboarding-progress"]')).toBeNull();
-    expect(sessionStorage.getItem(OWNER_ONBOARDING_KEY)).toBe(
-      JSON.stringify({ invite: true, "team-ai": true })
-    );
+    expect(sessionStorage.getItem(OWNER_ONBOARDING_KEY)).toBeNull();
   });
 
   it("answers a handle 409 in product Korean with the next move", async () => {
@@ -494,14 +493,14 @@ describe("onboarding S1 우리 팀 이름 (#2332, 겉 #2811)", () => {
     await act(async () => {
       click("onboarding-s1-keep-mine");
     });
+    // S1 다음은 들어오기의 끝이다(#6840). 초점은 다음 화면(들어온 뒤 온보딩)이 자기 제목으로 가져간다 —
+    // 그 단정은 `OnboardingFlow.test.tsx`의 「장이 설 때 제목에 초점」이 잰다. 여기서는 새 토큰으로 다시 보내고
+    // 끝 손이 한 번 불리는 것을 잰다.
     await vi.waitFor(() => {
-      expect(host.querySelector('[data-testid="onboarding-s2"]')).not.toBeNull();
+      expect(ownerFinished).toHaveBeenCalledTimes(1);
     });
     expect(renameWorkspace).toHaveBeenLastCalledWith(WS, "새벽", UPDATED_AT + 9);
-    expect(document.activeElement).not.toBe(document.body);
-    expect(document.activeElement).toBe(
-      host.querySelector('[data-testid="onboarding-s2-title"]')
-    );
+    expect(host.querySelector('[data-testid="onboarding-s2"]')).toBeNull();
   });
 
   it("maps a workspace 400 to Korean and does not render the wire sentence", async () => {
@@ -550,7 +549,7 @@ describe("onboarding S1 우리 팀 이름 (#2332, 겉 #2811)", () => {
     );
   });
 
-  it("skip after a non-field failure proceeds to S2 without advancing the marker", async () => {
+  it("skip after a non-field failure finishes this load without advancing the marker", async () => {
     renameWorkspace.mockRejectedValue(new ApiError(500, "engine boom"));
     const host = mountOwner();
     await vi.waitFor(() => {
@@ -565,12 +564,13 @@ describe("onboarding S1 우리 팀 이름 (#2332, 겉 #2811)", () => {
       expect(host.querySelector('[data-testid="onboarding-s1-skip"]')).not.toBeNull();
     });
     click("onboarding-s1-skip");
+    // S2로 넘어가던 자리: 이제 이번 실행의 들어오기를 끝낸다(#6840). 표지는 그대로라 다음 실행이 S1을 다시 묻는다.
     await vi.waitFor(() => {
-      expect(host.querySelector('[data-testid="onboarding-s2"]')).not.toBeNull();
+      expect(ownerFinished).toHaveBeenCalledTimes(1);
     });
+    expect(host.querySelector('[data-testid="onboarding-s2"]')).toBeNull();
     expect(readOwnerOnboardingStage()).toBe("workspace-profile");
     expect(hasOwnerOnboardingFlag("workspace-profile")).toBe(true);
-    expect(hasOwnerOnboardingFlag("invite")).toBe(true);
   });
 
   it("keeps aria-busy on the form and does not disable fields while submitting", async () => {
@@ -767,13 +767,14 @@ describe("onboarding S1 우리 팀 이름 (#2332, 겉 #2811)", () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(hasOwnerOnboardingFlag("invite")).toBe(false);
+    // 초대 단계 표지는 더 없다(#6840). 「다시 묻지 않는다」는 S2가 서지 않고 저장소에 S1 밖의 단계가 없는 것으로 잰다.
+    expect(readOwnerOnboardingStage()).toBe("workspace-profile");
     await submitFilled(host);
     await vi.waitFor(() => {
       expect(onFinished).toHaveBeenCalled();
     });
     expect(host.querySelector('[data-testid="onboarding-s2"]')).toBeNull();
-    expect(hasOwnerOnboardingFlag("invite")).toBe(false);
+    expect(readOwnerOnboardingStage()).toBeNull();
     expect(hasOwnerOnboardingFlag("workspace-profile")).toBe(false);
   });
 

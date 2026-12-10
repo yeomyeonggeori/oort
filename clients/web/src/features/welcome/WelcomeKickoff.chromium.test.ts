@@ -16,8 +16,9 @@ import { browserLaunchBlocked } from "@/testing/agentSandbox";
 /**
  * Chromium half of UX-R2b / #2817. Node environment (not jsdom) so esbuild's
  * TextEncoder invariant holds. The product path is the harness: real Timeline
- * + useTimeline + useWelcomeKickoff, the kickoff band, and the phone card in
- * the same slot. jsdom covers the same wiring with dispatched animationend.
+ * + useTimeline + useWelcomeKickoff, the kickoff band above the composer, and
+ * the start-card group (here the phone card) above the list — ADR-0193 D26 order
+ * 카드 묶음 → 글 → 띠 (#6840). jsdom covers the same wiring with dispatched animationend.
  */
 
 const require_ = createRequire(import.meta.url);
@@ -140,6 +141,7 @@ function buildHarness(): Promise<HarnessBuild> {
       "relative",
       ...quotedClassTokens(readFileSync(join(HERE, "WelcomeKickoffStage.tsx"), "utf8")),
       ...quotedClassTokens(readFileSync(join(HERE, "PhoneLinkChannelCard.tsx"), "utf8")),
+      ...quotedClassTokens(readFileSync(join(HERE, "StartCards.tsx"), "utf8")),
       ...quotedClassTokens(readFileSync(HARNESS, "utf8")),
       ...quotedClassTokens(readFileSync(join(HERE, "../timeline/Timeline.tsx"), "utf8")),
       ...quotedClassTokens(
@@ -340,7 +342,7 @@ describe("welcome kickoff Chromium harness", () => {
   );
 
   it.skipIf(!chromiumAvailable)(
-    "product path: opener arrival starts at once beside the joy band; the band collapses after; the phone card only after that",
+    "product path: opener arrival starts at once beside the joy band; the band collapses after; the start cards stand above the list throughout and never overlap the band",
     async () => {
       const handle = await launchWelcomeHarness();
       try {
@@ -361,10 +363,12 @@ describe("welcome kickoff Chromium harness", () => {
         expect(measured.collapseEndMs - measured.joyMs).toBeGreaterThanOrEqual(
           WELCOME_BAND_JOY_HOLD_MS
         );
-        // (d) one slot: the phone card never shares the DOM with the band
+        // (d) #6840 (ADR-0193 D26): 옛 「한 자리 — 폰 카드는 띠가 접힌 뒤에만」 대신, 카드 묶음은 글 목록 위에
+        //     처음부터 서 있고(띠를 기다리지 않음) 띠와 그려진 자리가 한 번도 겹치지 않으며, 차례는 카드 → 글 → 띠다.
+        expect(measured.phoneBeforeOpener).toBe(true);
+        expect(measured.phoneGoneSeen).toBe(false);
         expect(measured.overlapSeen).toBe(false);
-        expect(measured.phoneBeforeOpener).toBe(false);
-        expect(measured.phoneMs).toBeGreaterThanOrEqual(measured.collapseEndMs);
+        expect(measured.orderBroken).toBe(false);
       } finally {
         await handle.browser.close();
       }
@@ -405,7 +409,7 @@ describe("welcome kickoff Chromium harness", () => {
   );
 
   it.skipIf(!chromiumAvailable)(
-    "reduced motion: joy face swap only, no collapse animation; band leaves after the hold, then the phone card",
+    "reduced motion: joy face swap only, no collapse animation; band leaves after the hold, the start cards stay above the list without overlapping it",
     async () => {
       const handle = await launchWelcomeHarness({ reducedMotion: true });
       try {
@@ -420,7 +424,7 @@ describe("welcome kickoff Chromium harness", () => {
               joyFace: string | null;
               bandGoneMs: number;
               deliverMs: number;
-              phoneMs: number;
+              phoneThroughout: boolean;
               overlapSeen: boolean;
             }>((resolve, reject) => {
               const timeout = window.setTimeout(
@@ -431,6 +435,12 @@ describe("welcome kickoff Chromium harness", () => {
               let joyFace: string | null = null;
               let bandGoneMs = 0;
               let overlapSeen = false;
+              let phoneThroughout = Boolean(document.querySelector("[data-testid='phone-link-card']"));
+              const intersects = (a: Element, b: Element) => {
+                const r1 = a.getBoundingClientRect();
+                const r2 = b.getBoundingClientRect();
+                return r1.left < r2.right && r2.left < r1.right && r1.top < r2.bottom && r2.top < r1.bottom;
+              };
               document.addEventListener(
                 "animationstart",
                 (event) => {
@@ -442,15 +452,16 @@ describe("welcome kickoff Chromium harness", () => {
               const watch = new MutationObserver(() => {
                 const band = document.querySelector("[data-testid='welcome-kickoff-stage']");
                 const phone = document.querySelector("[data-testid='phone-link-card']");
-                if (band && phone) overlapSeen = true;
+                if (!phone) phoneThroughout = false;
+                if (band && phone && intersects(band, phone)) overlapSeen = true;
                 if (band?.getAttribute("data-state") === "joy" && joyFace === null) {
                   joyFace =
                     band
                       .querySelector("[data-testid='kometto-face']")
                       ?.getAttribute("data-expression") ?? null;
                 }
-                if (!band && bandGoneMs === 0) bandGoneMs = performance.now();
-                if (phone) {
+                if (!band && bandGoneMs === 0) {
+                  bandGoneMs = performance.now();
                   watch.disconnect();
                   window.clearTimeout(timeout);
                   resolve({
@@ -458,7 +469,7 @@ describe("welcome kickoff Chromium harness", () => {
                     joyFace,
                     bandGoneMs,
                     deliverMs,
-                    phoneMs: performance.now(),
+                    phoneThroughout,
                     overlapSeen,
                   });
                 }
@@ -478,8 +489,9 @@ describe("welcome kickoff Chromium harness", () => {
         expect(measured.bandGoneMs - measured.deliverMs).toBeGreaterThanOrEqual(
           WELCOME_BAND_JOY_HOLD_MS - 20
         );
+        // #6840: 카드는 띠가 떠나기를 기다리지 않고 처음부터 끝까지 서 있으며, 띠와 겹치지 않는다.
+        expect(measured.phoneThroughout).toBe(true);
         expect(measured.overlapSeen).toBe(false);
-        expect(measured.phoneMs).toBeGreaterThanOrEqual(measured.bandGoneMs);
       } finally {
         await handle.browser.close();
       }
@@ -505,9 +517,12 @@ type OpenerPath = {
   arrivalStartMs: number;
   joyMs: number;
   collapseEndMs: number;
-  phoneMs: number;
   overlapSeen: boolean;
   phoneBeforeOpener: boolean;
+  /** 띠가 서 있는 동안 카드가 한 번이라도 사라졌는가(#6840: 사라지면 안 된다). */
+  phoneGoneSeen: boolean;
+  /** 카드 → 글 목록 → 띠의 문서 차례가 한 번이라도 어긋났는가(ADR-0193 D26). */
+  orderBroken: boolean;
 };
 
 async function measureOpenerPath(
@@ -540,6 +555,30 @@ async function measureOpenerPath(
         let joyMs = 0;
         let collapseEndMs = 0;
         let overlapSeen = false;
+        let phoneGoneSeen = false;
+        let orderBroken = false;
+        const intersects = (a: Element, b: Element) => {
+          const r1 = a.getBoundingClientRect();
+          const r2 = b.getBoundingClientRect();
+          return r1.left < r2.right && r2.left < r1.right && r1.top < r2.bottom && r2.top < r1.bottom;
+        };
+        const finish = () => {
+          watch.disconnect();
+          window.clearTimeout(timeout);
+          resolve({
+            deliverMs,
+            deliverFrame,
+            arrivalFrame,
+            joyFrame,
+            arrivalStartMs,
+            joyMs,
+            collapseEndMs,
+            overlapSeen,
+            phoneBeforeOpener,
+            phoneGoneSeen,
+            orderBroken,
+          });
+        };
         document.addEventListener(
           "animationstart",
           (event) => {
@@ -553,7 +592,11 @@ async function measureOpenerPath(
         document.addEventListener(
           "animationend",
           (event) => {
-            if (event.animationName === collapseName) collapseEndMs = performance.now();
+            if (event.animationName === collapseName && collapseEndMs === 0) {
+              collapseEndMs = performance.now();
+              // 띠가 접힌 다음 커밋까지 한 번 더 보고 끝낸다.
+              requestAnimationFrame(() => finish());
+            }
           },
           true
         );
@@ -562,26 +605,17 @@ async function measureOpenerPath(
         const watch = new MutationObserver(() => {
           const band = document.querySelector("[data-testid='welcome-kickoff-stage']");
           const phone = document.querySelector("[data-testid='phone-link-card']");
-          if (band && phone) overlapSeen = true;
+          const list = document.querySelector("[data-testid='timeline-virtuoso'], [data-testid='timeline']");
+          if (!phone) phoneGoneSeen = true;
+          if (band && phone && intersects(band, phone)) overlapSeen = true;
+          if (band && phone && list) {
+            const cardsFirst = Boolean(phone.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING);
+            const bandLast = Boolean(list.compareDocumentPosition(band) & Node.DOCUMENT_POSITION_FOLLOWING);
+            if (!cardsFirst || !bandLast) orderBroken = true;
+          }
           if (joyMs === 0 && band?.getAttribute("data-state") === "joy") {
             joyMs = performance.now();
             joyFrame = frame;
-          }
-          if (phone) {
-            watch.disconnect();
-            window.clearTimeout(timeout);
-            resolve({
-              deliverMs,
-              deliverFrame,
-              arrivalFrame,
-              joyFrame,
-              arrivalStartMs,
-              joyMs,
-              collapseEndMs,
-              phoneMs: performance.now(),
-              overlapSeen,
-              phoneBeforeOpener,
-            });
           }
         });
         watch.observe(document.body, { subtree: true, childList: true, attributes: true });
