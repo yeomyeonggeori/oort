@@ -2,8 +2,8 @@
 
 - Status: **Accepted** (2026-08-24 성재 승인 — "승인할게 작업 진행해줘". 기안 같은 날, Fable)
 - 관련: ADR-0162(Agent Port·hosted durable inbox — pull 정본), ADR-0004(provider 자격증명 비유입), #1264(momo-webhook-sender 송신 체계), OutboundHTTPPolicy(ADR-0170 D3 계열 egress 통제), outbox 생산자 트리거 단일 하드 룰, [ADR-0235](0235-signals-inbound-triage-auto-pr.md)(신호 일감 `agent_job`)
-- 증보 2026-12-10 (`#6709`, **Proposed** — owner 2026-12-10 결정 반영, 독립 설계(보안) 검수 · Accepted 뒤 구현 머지): 울리는 까닭을 맡긴 일과 실행 알림으로 좁히고(일반 글 울림 0), 연결당 시간당 상한(처음 값 150)을 두며, 본문 내용 0을 유지하고, 팀 인스턴스 실측 뒤 기본값을 켜는 기준과 닷츠(Dots) 「일이 왔다」 신호의 닫힌 허용 조건을 정한다. 파일 끝 「증보 2026-12-10 (#6709)」 절. 본문은 고치지 않았다.
-- 증보 2026-12-10 (`#6744`, **Proposed**): 받는 곳 종류에 「서명해 보내는 구독」(호스트가 MCP 사건 구독으로 건넨 주소 · 비밀)을 더한다. 사람이 등록하는 초인종(D1)과 내용 0(D2)은 그대로이고, 에이전트가 초인종을 스스로 등록하는 길은 여전히 없다. #6709 증보 결정 5가 「후속 증보」로 남긴 길이며 정본 조건은 [ADR-0162](0162-external-agent-reception-agent-port.md) 증보 12. 파일 끝 「증보 2026-12-10 (#6744)」 절.
+- 증보 2026-12-10 (`#6709`, **Accepted** 2026-12-11, `#6821` — owner 2026-12-10 결정 반영 · 독립 설계(보안) 검수 Blocker 0 · High 0, 채택됨 — 구현 칸의 머지 조건이 충족됨): 울리는 까닭을 맡긴 일과 실행 알림으로 좁히고(일반 글 울림 0), 연결당 시간당 상한(처음 값 150)을 두며, 본문 내용 0을 유지하고, 팀 인스턴스 실측 뒤 기본값을 켜는 기준과 닷츠(Dots) 「일이 왔다」 신호의 닫힌 허용 조건을 정한다. 파일 끝 「증보 2026-12-10 (#6709)」 절. 본문은 고치지 않았다.
+- 증보 2026-12-10 (`#6744`, **Accepted** 2026-12-11, `#6821` — 독립 설계(보안) 검수 Blocker 0 · High 0, 채택됨 — 구현 칸의 머지 조건이 충족됨): 받는 곳 종류에 「서명해 보내는 구독」(호스트가 MCP 사건 구독으로 건넨 주소 · 비밀)을 더한다. 사람이 등록하는 초인종(D1)과 내용 0(D2)은 그대로이고, 에이전트가 초인종을 스스로 등록하는 길은 여전히 없다. #6709 증보 결정 5가 「후속 증보」로 남긴 길이며 정본 조건은 [ADR-0162](0162-external-agent-reception-agent-port.md) 증보 12. 파일 끝 「증보 2026-12-10 (#6744)」 절.
 - 실측 근거: `research/2026-08-24-grokbot-webhook-doorbell.md` — 그록봇 루틴 `{type:webhook}` 트리거 실존, **2026-08-24 라이브 실측: POST(Bearer)→HTTP 200+`runUuid` 0.95s, POST→봇 ACK 발화 총 지연 9s**(T0 08:51:35Z → ACK 자기보고 08:51:44Z, endpoint `api2.cursor.sh/automations/webhook/<uuid>`). 8/16 "인바운드 전무" 기준선 폐기.
 
 ## Context
@@ -60,7 +60,7 @@ hosted inbox append는 이미 원본 트랜잭션 안에서 일어난다(HAP-E5)
 
 ## 증보 2026-12-10 (#6709): 울리는 까닭 좁히기 · 시간당 상한 · 기본값 실측 기준 · 닷츠 닫힌 조건
 
-- Status: **Proposed** (2026-12-10 기안, 이슈 `#6709` · 묶음 `v0.1.48`). owner의 2026-12-10 결정(결정 `12-10 ② G1~G5`, 결정 `12-10 ③ H1~H4`)을 반영했다. 독립 설계(보안) 검수(Blocker 0 · High 0)와 **Accepted** 뒤에 구현 칸(`DB1`)을 머지한다([ADR-0100](0100-decision-governance.md)).
+- Status: **Accepted** (2026-12-11 채택, 이슈 `#6821`. 2026-12-10 기안, 이슈 `#6709` · 묶음 `v0.1.48`). owner의 2026-12-10 결정(결정 `12-10 ② G1~G5`, 결정 `12-10 ③ H1~H4`)을 반영했고, 독립 설계(보안) 검수가 Blocker 0 · High 0으로 끝났다. 채택됨 — 구현 칸(`DB1`)의 머지 조건이 충족됐다([ADR-0100](0100-decision-governance.md)).
 - 코드 기준 `[V]`: `track/engine` `486d6394f` (`server-rust/bins/momo-server/src/config.rs:1259,3402`, `server-rust/bins/momo-webhook-sender/src/config.rs:140`, `server-rust/crates/momo-messaging/src/hosted_inbox.rs:320-336,385-406`, `server-rust/crates/momo-webhook/src/doorbell.rs:17,58-76,228,425-455`).
 
 ### 맥락
@@ -149,7 +149,7 @@ hosted inbox append는 이미 원본 트랜잭션 안에서 일어난다(HAP-E5)
 
 ## 증보 2026-12-10 (#6744): 받는 곳 종류 「서명해 보내는 구독」
 
-- Status: **Proposed** (2026-12-10 기안, 이슈 `#6744` · 묶음 `v0.1.48`). 독립 설계(보안) 검수(높은 등급, Blocker 0 · High 0)와 **Accepted** 뒤에 구현 칸(사건 구독)을 머지한다([ADR-0100](0100-decision-governance.md)). 정본 결정은 [ADR-0162](0162-external-agent-reception-agent-port.md) 증보 12이고, 이 절은 이 파일 쪽에서 바뀌는 것만 적는다.
+- Status: **Accepted** (2026-12-11 채택, 이슈 `#6821`. 2026-12-10 기안, 이슈 `#6744` · 묶음 `v0.1.48`). 독립 설계(보안) 검수(높은 등급)가 Blocker 0 · High 0으로 끝났다. 채택됨 — 구현 칸(사건 구독)의 머지 조건이 충족됐다([ADR-0100](0100-decision-governance.md)). 정본 결정은 [ADR-0162](0162-external-agent-reception-agent-port.md) 증보 12이고, 이 절은 이 파일 쪽에서 바뀌는 것만 적는다.
 
 ### 맥락
 
