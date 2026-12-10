@@ -265,6 +265,7 @@ function ShortcutHelpBody({
  * Esc 뒤 포커스가 제자리로 돌아가게 한다.
  */
 export function ShortcutHelpDialog() {
+  const formatMessage = useFormatMessage();
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -318,8 +319,8 @@ export function ShortcutHelpDialog() {
       <IconButton
         ref={triggerRef}
         size="sm"
-        label="단축키 도움말 열기"
-        tooltip="단축키 도움말 (?)"
+        label={formatMessage("app.shortcut.openShortcutHelp")}
+        tooltip={formatMessage("app.shortcutHelp.tooltip")}
         tooltipSide="top"
         onClick={() => openFrom(triggerRef.current)}
         data-testid="shortcut-help-trigger"

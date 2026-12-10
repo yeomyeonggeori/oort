@@ -433,5 +433,6 @@
   "settings.bubble.otherStandingRejected": "Your chosen other-bubble color cannot be used with the current settings, so the default is shown. {reason}",
   "settings.bubble.swatchLabel": "{group}, {name}",
   "settings.invite.roleDetailMember": "Read and post in channels.",
-  "settings.invite.roleDetailAdmin": "Manage invites and workspace settings."
+  "settings.invite.roleDetailAdmin": "Manage invites and workspace settings.",
+  "settings.aiAside.close": "Close detail panel"
 }

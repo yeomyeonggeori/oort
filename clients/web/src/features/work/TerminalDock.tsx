@@ -21,6 +21,7 @@ import { useSurfaceProvided } from "@/features/capabilities/useSurfaceProvided";
 import { WORK_CONSOLE_VIEW_PATH } from "@momo/core/features/workbench/workTab";
 import { BlockedReason } from "@/features/common/BlockedReason";
 import { IconButton } from "@/design/ui/icon-button";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 function readPx(name: string): number {
   const raw = getComputedStyle(document.documentElement).getPropertyValue(name);
@@ -89,6 +90,7 @@ export function TerminalDock({
   channelId: string | null;
   onClose: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   const { workspaceId } = useSession();
   const navigate = useNavigate();
   // 「작업 콘솔 보기」는 `/work` 로 간다. 그 라우트는 `workConsole` 판정 뒤에만
@@ -238,9 +240,11 @@ export function TerminalDock({
 
   const shownExpanded = canExpand && expanded;
   const expandTitle = !canExpand
-    ? short
-      ? "창이 낮아 터미널을 접었습니다"
-      : "타임라인이 이미 최소입니다"
+    ? formatMessage(
+        short
+          ? "desktop.terminalDock.shortNotice"
+          : "desktop.terminalDock.timelineAtMin"
+      )
     : undefined;
 
   return (
@@ -318,7 +322,7 @@ export function TerminalDock({
             setExpanded((current) => !current);
           }}
           aria-pressed={shownExpanded}
-          label="터미널 크게 보기"
+          label={formatMessage("desktop.terminalDock.expand")}
           tooltip={expandTitle}
           tooltipSide="top"
           data-testid="terminal-dock-expand"
@@ -329,7 +333,7 @@ export function TerminalDock({
         <IconButton
           size="sm"
           onClick={onClose}
-          label="터미널 닫기"
+          label={formatMessage("desktop.terminalDock.close")}
           data-testid="terminal-dock-close"
           className="tap-target rounded-sm text-ink-muted"
         >

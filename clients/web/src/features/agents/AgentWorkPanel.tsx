@@ -347,7 +347,7 @@ export function PanelHeader({
         </h2>
         <IconButton
           size="sm"
-          label="작업 패널 닫기"
+          label={formatMessage("desktop.agentWorkPanel.close")}
           onClick={onClose}
           data-testid="agent-work-panel-close"
           className="tap-target size-6 rounded-sm text-ink-muted"

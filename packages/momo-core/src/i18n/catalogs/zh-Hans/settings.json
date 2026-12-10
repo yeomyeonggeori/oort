@@ -148,5 +148,6 @@
   "settings.appearance.threadLayoutSplit": "并排",
   "settings.appearance.threadLayoutFocus": "覆盖",
   "settings.invite.roleDetailMember": "可阅读并在频道中发言。",
-  "settings.invite.roleDetailAdmin": "管理邀请和工作区设置。"
+  "settings.invite.roleDetailAdmin": "管理邀请和工作区设置。",
+  "settings.aiAside.close": "关闭详情面板"
 }

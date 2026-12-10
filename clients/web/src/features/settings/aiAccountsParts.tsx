@@ -5,6 +5,7 @@ import { literalSegments } from "@momo/core/features/settings/teamKeyForm";
 import { cn } from "@/design/lib/cn";
 import { IconButton } from "@/design/ui/icon-button";
 import { BlockedReason } from "@/features/common/BlockedReason";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
 // AI의 부품 (#2877). 시안: claudedocs/ai-accounts/mockups.html §1·§6.
@@ -264,6 +265,7 @@ export function AiAside({
   children: ReactNode;
   testId?: string;
 }) {
+  const formatMessage = useFormatMessage();
   return (
     <aside
       id={id}
@@ -286,7 +288,7 @@ export function AiAside({
         <IconButton
           size="default"
           onClick={onClose}
-          label="곁판 닫기"
+          label={formatMessage("settings.aiAside.close")}
           className="tap-target rounded-md text-icon"
           data-testid={testId ? `${testId}-close` : undefined}
         >

@@ -997,13 +997,16 @@ export function WorkPanel({
             size="sm"
             onClick={() => setWide((current) => !current)}
             aria-pressed={wide}
-            label="패널 넓게 보기"
-            tooltip={wide ? "패널 좁게 보기" : "패널 넓게 보기"}
+            label={formatMessage(
+              wide
+                ? "desktop.workPanel.narrowPanel"
+                : "desktop.workPanel.expandWide"
+            )}
             tooltipSide="bottom"
             tooltipClassName="pane-wide-toggle"
             data-testid="work-panel-wide"
             // 좌측 사이드바 접기 단추(제목줄)와 같은 28px 계열이다(#3280). 아이콘은 하나이고
-            // 상태는 aria-pressed·툴팁이 말한다(이름이 상태마다 바뀌면 pressed와 겹쳐 두 번 말한다).
+            // 낭독 이름과 풍선 이름이 같은 사전 키에서 와서 눌린 상태에 따라 함께 바뀐다.
             className="pane-wide-toggle rounded-md text-ink-muted"
           >
             <PanelRight className="size-4" aria-hidden="true" />
@@ -1011,7 +1014,7 @@ export function WorkPanel({
           <IconButton
             size="sm"
             onClick={closePanel}
-            label="작업 세션 닫기"
+            label={formatMessage("desktop.workPanel.close")}
             data-testid="work-panel-close"
             className="rounded-md text-ink-muted"
           >

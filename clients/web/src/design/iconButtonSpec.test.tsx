@@ -283,4 +283,13 @@ describe("IconButton 런타임 계약", () => {
     const statusSection = /^### 상태\n([\s\S]*?)(?=^### )/m.exec(section)?.[1] ?? "";
     expect(statusSection).toContain("사용할 수 없음");
   });
+
+  it("규격 문서 크기 절에 기본 원과 자리별 허용 반경 토큰이 적혀 있다 (#6673)", () => {
+    const section = /^## 아이콘 단추[^\n]*\n([\s\S]*?)(?=^## )/m.exec(LEDGER)?.[1] ?? "";
+    const sizeSection = /^### 크기\n([\s\S]*?)(?=^### )/m.exec(section)?.[1] ?? "";
+    expect(sizeSection).toContain("rounded-full");
+    expect(sizeSection).toContain("rounded-sm");
+    expect(sizeSection).toContain("rounded-md");
+    expect(sizeSection).toContain("rounded-lg");
+  });
 });

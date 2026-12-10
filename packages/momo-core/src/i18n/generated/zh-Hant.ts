@@ -629,6 +629,12 @@ export const catalog: MessageCatalog = {
       "value": " 個快捷鍵"
     }
   ],
+  "app.shortcutHelp.tooltip": [
+    {
+      "type": 0,
+      "value": "快速鍵說明 (?)"
+    }
+  ],
   "auth.field.optionalMarker": [
     {
       "type": 0,
@@ -1978,6 +1984,90 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "需要查看"
+    }
+  ],
+  "desktop.adeDrawer.close": [
+    {
+      "type": 0,
+      "value": "關閉工作清單"
+    }
+  ],
+  "desktop.agentWorkPanel.close": [
+    {
+      "type": 0,
+      "value": "關閉工作面板"
+    }
+  ],
+  "desktop.sessionList.groupByRepo": [
+    {
+      "type": 0,
+      "value": "分組方式: 儲存庫"
+    }
+  ],
+  "desktop.sessionList.groupByStatus": [
+    {
+      "type": 0,
+      "value": "分組方式: 狀態"
+    }
+  ],
+  "desktop.sessionList.search": [
+    {
+      "type": 0,
+      "value": "搜尋工作階段"
+    }
+  ],
+  "desktop.terminalDock.close": [
+    {
+      "type": 0,
+      "value": "關閉終端機"
+    }
+  ],
+  "desktop.terminalDock.expand": [
+    {
+      "type": 0,
+      "value": "展開終端機"
+    }
+  ],
+  "desktop.terminalDock.shortNotice": [
+    {
+      "type": 0,
+      "value": "視窗高度不足，已摺疊終端機"
+    }
+  ],
+  "desktop.terminalDock.timelineAtMin": [
+    {
+      "type": 0,
+      "value": "時間軸已達最小高度"
+    }
+  ],
+  "desktop.workConsole.expandDetail": [
+    {
+      "type": 0,
+      "value": "展開工作階段詳情"
+    }
+  ],
+  "desktop.workConsole.showSessionList": [
+    {
+      "type": 0,
+      "value": "顯示工作階段清單"
+    }
+  ],
+  "desktop.workPanel.close": [
+    {
+      "type": 0,
+      "value": "關閉工作階段"
+    }
+  ],
+  "desktop.workPanel.expandWide": [
+    {
+      "type": 0,
+      "value": "加寬面板"
+    }
+  ],
+  "desktop.workPanel.narrowPanel": [
+    {
+      "type": 0,
+      "value": "縮窄面板"
     }
   ],
   "directory.lifecycle.suspendHint": [
@@ -3894,6 +3984,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "排程傳送"
+    }
+  ],
+  "settings.aiAside.close": [
+    {
+      "type": 0,
+      "value": "關閉詳細面板"
     }
   ],
   "settings.appearance.jumpBackdrop": [

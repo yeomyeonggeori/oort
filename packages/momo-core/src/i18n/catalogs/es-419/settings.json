@@ -148,5 +148,6 @@
   "settings.appearance.threadLayoutSplit": "Lado a lado",
   "settings.appearance.threadLayoutFocus": "Superpuesto",
   "settings.invite.roleDetailMember": "Lee y escribe en los canales.",
-  "settings.invite.roleDetailAdmin": "Administra las invitaciones y la configuración del espacio de trabajo."
+  "settings.invite.roleDetailAdmin": "Administra las invitaciones y la configuración del espacio de trabajo.",
+  "settings.aiAside.close": "Cerrar panel de detalles"
 }

@@ -148,5 +148,6 @@
   "settings.appearance.threadLayoutSplit": "Côte à côte",
   "settings.appearance.threadLayoutFocus": "Superposé",
   "settings.invite.roleDetailMember": "Lit et écrit dans les canaux.",
-  "settings.invite.roleDetailAdmin": "Gère les invitations et les paramètres de l'espace de travail."
+  "settings.invite.roleDetailAdmin": "Gère les invitations et les paramètres de l'espace de travail.",
+  "settings.aiAside.close": "Fermer le panneau de détails"
 }

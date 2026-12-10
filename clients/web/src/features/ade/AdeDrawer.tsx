@@ -456,7 +456,7 @@ export function AdeDrawer() {
         </h2>
         <IconButton
           size="sm"
-          label="작업 목록 닫기"
+          label={formatMessage("desktop.adeDrawer.close")}
           onClick={close}
           data-testid="ade-drawer-close"
           className="size-6 rounded-sm text-ink-muted"
