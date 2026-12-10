@@ -22338,6 +22338,213 @@ export const catalog: MessageCatalog = {
       "value": "이 컴퓨터의 도구"
     }
   ],
+  "onboarding.look.detail": [
+    {
+      "type": 0,
+      "value": "색 구성과 테마를 골라요. 설정에서 언제든 바꿀 수 있어요."
+    }
+  ],
+  "onboarding.look.loadFailed": [
+    {
+      "type": 0,
+      "value": "테마 목록을 불러오지 못해 기본 테마만 보여요. 나머지는 설정 › 모양에서 골라요."
+    }
+  ],
+  "onboarding.look.noticeAdjusted": [
+    {
+      "type": 0,
+      "value": "이 테마는 "
+    },
+    {
+      "type": 5,
+      "value": "mode",
+      "options": {
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "밝은 색"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "어두운 색"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "만 있어서 색 구성을 "
+    },
+    {
+      "type": 5,
+      "value": "mode",
+      "options": {
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "밝게"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "어둡게"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "로 맞췄어요."
+    }
+  ],
+  "onboarding.look.noticeMovedMode": [
+    {
+      "type": 0,
+      "value": "이 테마에는 "
+    },
+    {
+      "type": 5,
+      "value": "mode",
+      "options": {
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "밝은 색"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "어두운 색"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "이 없어서 "
+    },
+    {
+      "type": 1,
+      "value": "theme"
+    },
+    {
+      "type": 0,
+      "value": "로 바꿨어요."
+    }
+  ],
+  "onboarding.look.noticeMovedPair": [
+    {
+      "type": 0,
+      "value": "이 테마는 한쪽 밝기만 있어서 "
+    },
+    {
+      "type": 1,
+      "value": "theme"
+    },
+    {
+      "type": 0,
+      "value": "로 바꿨어요."
+    }
+  ],
+  "onboarding.look.reelLabel": [
+    {
+      "type": 0,
+      "value": "테마 고르기"
+    }
+  ],
+  "onboarding.look.reelNext": [
+    {
+      "type": 0,
+      "value": "뒤쪽 테마 보기"
+    }
+  ],
+  "onboarding.look.reelPrev": [
+    {
+      "type": 0,
+      "value": "앞쪽 테마 보기"
+    }
+  ],
+  "onboarding.look.schemeDark": [
+    {
+      "type": 0,
+      "value": "어둡게"
+    }
+  ],
+  "onboarding.look.schemeLegend": [
+    {
+      "type": 0,
+      "value": "색 구성"
+    }
+  ],
+  "onboarding.look.schemeLight": [
+    {
+      "type": 0,
+      "value": "밝게"
+    }
+  ],
+  "onboarding.look.schemeSystem": [
+    {
+      "type": 0,
+      "value": "자동"
+    }
+  ],
+  "onboarding.look.themeCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "onboarding.look.themeDawnsky": [
+    {
+      "type": 0,
+      "value": "새벽하늘"
+    }
+  ],
+  "onboarding.look.themeGraphite": [
+    {
+      "type": 0,
+      "value": "흑연"
+    }
+  ],
+  "onboarding.look.themeLabel": [
+    {
+      "type": 0,
+      "value": "테마"
+    }
+  ],
+  "onboarding.look.themeNoeul": [
+    {
+      "type": 0,
+      "value": "노을띠"
+    }
+  ],
+  "onboarding.look.title": [
+    {
+      "type": 0,
+      "value": "모양 고르기"
+    }
+  ],
   "onboarding.phoneAiCard.close": [
     {
       "type": 0,

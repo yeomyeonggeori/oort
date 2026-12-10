@@ -176,24 +176,34 @@ describe("이모티콘 + 글 한 번에 (표현 메시지 → 글 메시지)", (
     expect(out.pending).toEqual([]);
   });
 
-  it("표현이 서버에 닿지 못하면 글은 요청조차 나가지 않고, 두 행이 모두 실패로 남는다 — 글을 잃지 않는다", async () => {
-    api.sendMessage.mockRejectedValueOnce(network());
+  it("표현이 서버에 닿지 못하면(5분 내내) 글은 요청조차 나가지 않고, 두 행이 모두 실패로 남는다 — 글을 잃지 않는다", async () => {
+    // #6804: 닿지 못함은 5분까지 스스로 다시 보낸다(가짜 시계로 5분을 넘긴다). 그 동안 나가는 것은 앞 행(표현)뿐이다.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    api.sendMessage.mockRejectedValue(network());
     await act(async () => {
       await out.send!("회의 끝나고 봬요", { expression: sticker });
     });
-    expect(api.sendMessage).toHaveBeenCalledTimes(1);
+    expect(out.pending.map((row) => row.status)).toEqual(["sending", "sending"]);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(301_000);
+    });
+    expect(new Set(callBodies())).toEqual(new Set([TOKEN]));
     expect(out.pending.map((row) => [row.body, row.status])).toEqual([[TOKEN, "failed"], ["회의 끝나고 봬요", "failed"]]);
     expect(out.pending[1]?.after).toBe(out.pending[0]?.clientMsgId);
     // 이 기기에도 남아 새로고침 뒤에 같은 순서 규칙으로 돌아온다.
     expect(readFailedSends(WS, CH, ME).map((stored) => [stored.row.body, stored.row.after === undefined ? "-" : "after"]).sort()).toEqual([[TOKEN, "-"], ["회의 끝나고 봬요", "after"]].sort());
+    vi.useRealTimers();
   });
 
   it("뒤 행에서 다시 보내도 앞부터 같은 열쇠로 나가고, 이어서 글이 나간다 — 서버에는 둘이 한 번씩이다", async () => {
-    api.sendMessage.mockRejectedValueOnce(network());
+    // 곧바로 실패로 끝나는 실패(알 수 없는 오류 - 스스로 다시 보내지 않는다)로 두 행을 실패로 둔다.
+    api.sendMessage.mockRejectedValueOnce(new Error("boom"));
     await act(async () => {
       await out.send!("회의 끝나고 봬요", { expression: sticker });
     });
     const [firstRow, secondRow] = out.pending;
+    expect(out.pending.map((row) => row.status)).toEqual(["failed", "failed"]);
     serverConfirms();
     await act(async () => {
       await out.resend!(secondRow!.clientMsgId);

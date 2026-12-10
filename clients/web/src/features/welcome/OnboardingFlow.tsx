@@ -24,6 +24,7 @@ import { isDesktop } from "@/lib/tauri";
 import { FirstAgentStage } from "./FirstAgentStage";
 import { setFirstAgentResumeHash, writeFirstAgentMarker } from "./firstAgentStore";
 import { OnboardingDoneStep } from "./OnboardingDoneStep";
+import { OnboardingLookStep } from "./OnboardingLookStep";
 import {
   OnboardingFlowSlotContext,
   type OnboardingFlowSlot,
@@ -59,6 +60,7 @@ type Step = OnboardingFlowStepId;
 
 const HEADING_ID: Readonly<Record<Exclude<Step, "local-agent">, string>> = {
   welcome: "onboarding-welcome-heading",
+  look: "onboarding-look-heading",
   done: "onboarding-done-heading",
 };
 
@@ -195,6 +197,9 @@ export function OnboardingFlow({ onLeave }: { onLeave: () => void }) {
   switch (step) {
     case "welcome":
       content = <OnboardingWelcomeStep headingId={HEADING_ID.welcome} />;
+      break;
+    case "look":
+      content = <OnboardingLookStep headingId={HEADING_ID.look} />;
       break;
     case "local-agent":
       content = <FirstAgentStage onContinue={next} onSkip={skip} mode="onboarding" />;

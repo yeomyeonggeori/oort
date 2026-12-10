@@ -7973,6 +7973,209 @@ progress[data-upload-progress]:indeterminate::-webkit-progress-bar {
   block-size: 13px;
 }
 
+/* 모양 장(O2, #6839, 시안 `.looks` · `.tiles` · `.reel`). 카드 하나에 색 구성 카드 셋과 옆으로 넘기는 테마 줄.
+ * 줄의 타일은 설정 갤러리의 타일(`.theme-tile`, theme-gallery.css)을 그대로 쓰고 여기서는 폭만 고정한다.
+ * 줄 높이는 고정이라 목록 청크를 받는 동안의 자리 표시와 받은 뒤의 줄이 같은 높이다(높이 변화 0). */
+.onboarding-look-step {
+  max-inline-size: calc(var(--spacing-onboarding-col) + var(--spacing-theme-tile-min));
+}
+
+.onboarding-look-card {
+  --onboarding-reel-tile: calc(var(--spacing-theme-tile-min) * 0.8);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  inline-size: 100%;
+  min-inline-size: 0;
+  margin-block-start: var(--spacing-1);
+  padding: var(--spacing-4);
+  border-radius: var(--radius-2xl);
+  background-color: var(--surface);
+  box-shadow: var(--shadow-sm);
+  text-align: start;
+}
+
+.onboarding-look-set {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.onboarding-look-label {
+  display: flex;
+  align-items: baseline;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+  padding: 0;
+  margin-block-end: var(--spacing-2);
+  font-size: var(--text-label);
+  line-height: var(--text-label--line-height);
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+
+.onboarding-look-label-value {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.onboarding-look-label-count {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.onboarding-look-schemes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--spacing-2);
+}
+
+.onboarding-look-scheme {
+  display: flex;
+  min-inline-size: 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--spacing-2);
+  padding: var(--spacing-1) var(--spacing-1) var(--spacing-2);
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+.onboarding-look-scheme[data-selected] {
+  background-color: var(--surface-muted);
+  color: var(--ink);
+}
+
+.onboarding-look-scheme[data-selected] .onboarding-look-scheme-face {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--ink);
+}
+
+.onboarding-look-scheme > input:focus-visible ~ .onboarding-look-scheme-face {
+  outline: 2px solid var(--focus-ring-ink, var(--accent));
+  outline-offset: -2px;
+}
+
+.onboarding-look-scheme-name {
+  min-inline-size: 0;
+  font-size: var(--text-label);
+  line-height: var(--text-label--line-height);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.onboarding-look-reel-wrap {
+  position: relative;
+  min-inline-size: 0;
+}
+
+/* 줄: 가로로만 넘기고 스크롤 막대는 숨긴다. 양 끝은 흐리게(마스크는 알파만 읽어 `currentcolor`로 그린다), 끝에
+ * 닿은 쪽은 흐림을 걷는다. 안쪽 여백(`scroll-padding-inline`)은 고른 타일을 데려올 때 흐림 · 단추에 걸리지 않게 한다. */
+.onboarding-look-reel {
+  display: flex;
+  gap: var(--spacing-2);
+  block-size: calc(var(--onboarding-reel-tile) * 2 / 3 + var(--spacing-1) + var(--text-meta--line-height) + var(--spacing-2) * 2);
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  padding: var(--spacing-2) var(--spacing-2);
+  scroll-padding-inline: var(--spacing-8);
+  scrollbar-width: none;
+  user-select: none;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    currentcolor var(--spacing-8),
+    currentcolor calc(100% - var(--spacing-8)),
+    transparent
+  );
+}
+
+.onboarding-look-reel::-webkit-scrollbar {
+  display: none;
+}
+
+.onboarding-look-reel[data-at-start] {
+  mask-image: linear-gradient(to right, currentcolor, currentcolor calc(100% - var(--spacing-8)), transparent);
+}
+
+.onboarding-look-reel[data-at-end] {
+  mask-image: linear-gradient(to right, transparent, currentcolor var(--spacing-8), currentcolor);
+}
+
+.onboarding-look-reel[data-at-start][data-at-end] {
+  mask-image: none;
+}
+
+.onboarding-look-reel > .theme-tile {
+  flex: none;
+  inline-size: var(--onboarding-reel-tile);
+}
+
+.onboarding-look-reel-skeleton {
+  display: block;
+  border-radius: var(--radius-lg);
+  background-color: var(--surface-muted);
+  mask-image: none;
+}
+
+/* 받지 못했을 때의 기본 셋은 미리보기 없이 중립 판으로 선다(파생 엔진이 청크 안에 있다). */
+.onboarding-look-blank-face {
+  background-color: var(--surface-muted);
+}
+
+/* 양 끝 단추: 줄 위에 떠서 줄 폭을 줄이지 않는다. 끝에 닿은 쪽은 꺼지고 보이지 않는다(시안 `.rb[disabled]`). */
+.onboarding-look-reel-button {
+  position: absolute;
+  inset-block-start: calc(var(--spacing-2) + var(--onboarding-reel-tile) / 3 - var(--spacing-icon-button) / 2);
+  z-index: var(--layer-content-float);
+  border-radius: 9999px;
+}
+
+.onboarding-look-reel-button[data-edge="start"] {
+  inset-inline-start: calc(var(--spacing-3) * -1);
+}
+
+.onboarding-look-reel-button[data-edge="end"] {
+  inset-inline-end: calc(var(--spacing-3) * -1);
+}
+
+.onboarding-look-reel-button:disabled {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.onboarding-look-failed,
+.onboarding-look-notice:not(:empty) {
+  margin: 0;
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  color: var(--ink-muted);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.onboarding-look-notice {
+  margin: 0;
+}
+
+/* 비어 있는 알림 자리는 늘 DOM에 있어야 낭독이 서지만(읽어 주는 영역), 카드의 줄 간격을 먹지 않게 한다. */
+.onboarding-look-notice:empty {
+  margin-block-start: calc(var(--spacing-3) * -1);
+}
+
+.onboarding-look-notice:not(:empty) {
+  color: var(--ink);
+}
+
 @media (width < 600px) {
   .onboarding-flow-stage {
     padding-inline: var(--spacing-4);

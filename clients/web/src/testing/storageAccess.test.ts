@@ -57,6 +57,7 @@ const TABLE: Readonly<Record<string, { kind: Kind; what: string; erased?: Erased
   "web:features/welcome/onboardingFlowStore.ts": { kind: "device", what: "이 기기에서 온보딩을 본 표시(#6725) — 멈춘 장은 영속 슬롯(계정 것)" },
   "web:features/timeline/LongPressHint.tsx": { kind: "device", what: "길게 누르기 손버릇" },
   "web:features/timeline/linkPreviewPreference.ts": { kind: "device", what: "링크 미리 보기 접힘(모양)" },
+  "web:features/timeline/sendLine.ts": { kind: "device", what: "보내기 줄의 탭 주인 id — 탭마다의 임의 값(새로 고쳐도 같은 탭), 계정 정보 아님(#6804)" },
   "web:features/workTab/jobs/useWorkJobs.ts": { kind: "device", what: "업무 탭 보기 방식" },
   "web:features/workbench/local/LocalTerminalHarness.tsx": { kind: "device", what: "이 Mac의 터미널 배치" },
   "web:features/workbench/local/SessionList.tsx": { kind: "device", what: "이 Mac의 터미널 목록 열림" },
