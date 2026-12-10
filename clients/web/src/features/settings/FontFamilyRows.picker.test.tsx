@@ -725,10 +725,10 @@ describe("FontFamilyRows #6603: 키보드 전용 조작 · Tab/Shift+Tab 초점 
 
     // Home/End nearest alignment accounts for padding, fractional container height, and group heading.
     const padded = document.createElement("div");
-    padded.style.paddingTop = "4px";
-    padded.style.paddingBottom = "4px";
-    padded.style.borderTopWidth = "1px";
-    padded.style.borderBottomWidth = "1px";
+    padded.setAttribute(
+      "style",
+      "padding-top: 4px; padding-bottom: 4px; border-top-width: 1px; border-bottom-width: 1px"
+    );
     const group = document.createElement("div");
     group.setAttribute("role", "group");
     const firstOpt = document.createElement("div");
