@@ -7,7 +7,7 @@
 - 반영: D-0 (#3935) — 초안 번호 0204를 0205로 올리고, D6 권한 묶음 결재(2026-10-16 저녁)를 반영했다. 코드·인프라 변경 없음.
 - 번호 확인 [V, 2026-10-16]: 초안은 0204로 썼으나 0204는 폰 알림 v2([ADR-0204](0204-phone-notifications-v2.md), #3922·PR #3934, `origin/track/engine` `987630c6f`)가 먼저 가져갔다. 그래서 **0205로 올렸다**. `origin/main`·`origin/track/engine`·`origin/track/uxui`의 `docs/adr/`에 0205는 없고, 열린 PR 중 `docs/adr/0205`를 만드는 것도 없다(D-0 #3935 착수 때와 PR 올리기 직전에 확인). 같은 묶음의 다른 문서는 기존 ADR 증보(0113 증보 2·0188 §8.9·0203 증보)라 번호를 쓰지 않는다.
 - 관계: ADR-0113(D1-B 기각 **불변**, 증보 2), ADR-0115(signed ingress — 수신 모드 이탈 기록), ADR-0004 증보 1·4(운영자 자격증명 암호화 보관·마스터키 규율), ADR-0147(api 봉인·worker 복호화 나눔), ADR-0171(봉인·write-only 모양), ADR-0192 D7 Q9(A5 — 역방향 줄), ADR-0203 D6-2(Hermes에 oort 비밀값 금지), ADR-0201(도우미 경계), ADR-0100, [ADR-0235](0235-signals-inbound-triage-auto-pr.md)(신호 자동 PR — 토큰이 서버에 남는 길), ADR-0212(`#4239`, 번호 예약 — 요청자 승인으로 토큰을 빌려주는 길 B2와 이 증보의 권한을 함께 씀)
-- 증보 2026-12-10 (`#6709`, **Proposed** — owner 2026-12-10 결정 반영, 독립 설계(보안) 검수 · Accepted 뒤 구현 머지): 신호 흐름의 자동 PR을 위해 매니페스트에 `contents: write` · `pull_requests: write`를 더하고 `momo-agent-worker`의 단일 GitHub 게이트 모듈(닫힌 4종 작업)에서만 개인 키를 연다. 본문 D1 · D6 · D8 · D9 · 기각한 대안 · 귀결 · 수용 기준 7·12의 변경 표는 파일 끝 「증보 2026-12-10 (#6709)」 절. 본문은 고치지 않았다.
+- 증보 2026-12-10 (`#6709`, **Accepted** 2026-12-11, `#6833` — owner 2026-12-10 결정 반영 · 독립 설계(보안) 검수 Blocker 0 · High 0(같은 기안의 검수, [ADR-0235](0235-signals-inbound-triage-auto-pr.md) Status), 채택됨 — 구현 칸의 머지 조건이 충족됨): 신호 흐름의 자동 PR을 위해 매니페스트에 `contents: write` · `pull_requests: write`를 더하고 `momo-agent-worker`의 단일 GitHub 게이트 모듈(닫힌 4종 작업)에서만 개인 키를 연다. 본문 D1 · D6 · D8 · D9 · 기각한 대안 · 귀결 · 수용 기준 7·12의 변경 표는 파일 끝 「증보 2026-12-10 (#6709)」 절. 본문은 고치지 않았다.
 - 역방향: 2026-10-24 — 앱 카탈로그에서 GitHub는 타일 하나로 보이고, 상세의 「채널 알림 · 팀 전체 · oort 서버가 받아요」 구획이 이 ADR의 표면이에요([ADR-0113](0113-connector-credential-plugin-boundary.md) 증보 3 F4). 표시만 합쳐요. 인스턴스 App 자격증명·권한 다섯 줄·수신 경로는 바뀌지 않아요.
 - 역방향: 2026-11-09 [ADR-0222](0222-work-ledger-and-orchestrator-view.md) D11(#5592)은 「배포됨」을 v1에서 에이전트 보고로만 보인다. 이 ADR D6의 권한 다섯 줄이 배포 사건을 받지 않기 때문이고, D6은 바꾸지 않는다. GitHub에서 배포를 확인하는 길은 v1 뒤에 따로 정한다. 본문 결정은 바꾸지 않았다.
 - 표기: [V] 직접 확인(저장소 코드·문서, 또는 2026-10-16 받은 docs.github.com 원문) · [추정] · [확인 필요](닫는 슬라이스를 함께 적는다) · `runtime-unverified`. 이 문서는 설계이고 코드·인프라를 바꾸지 않았다.
@@ -190,7 +190,7 @@
 
 ## 증보 2026-12-10 (#6709): 신호 자동 PR을 위한 쓰기 권한 둘과 worker 전용 「가지 · PR 문」
 
-- Status: **Proposed** (2026-12-10 기안, 이슈 `#6709` · 묶음 `v0.1.48`). owner의 2026-12-10 결정을 반영했다. 독립 설계(보안) 검수(Blocker 0 · High 0)와 **Accepted** 뒤에 구현 칸(`GH1` · `GH2`)을 머지한다([ADR-0100](0100-decision-governance.md)).
+- Status: **Accepted** (2026-12-11 채택, 이슈 `#6833`. 2026-12-10 기안, 이슈 `#6709` · 묶음 `v0.1.48`). owner의 2026-12-10 결정을 반영했고, 독립 설계(보안) 검수가 Blocker 0 · High 0으로 끝났다(같은 기안의 [ADR-0233](0233-outbound-events-contract.md) · [ADR-0235](0235-signals-inbound-triage-auto-pr.md)와 함께 받은 검수 — 그 두 문서의 Status). 채택됨 — 구현 칸(`GH1` · `GH2`)의 머지 조건이 충족됐다([ADR-0100](0100-decision-governance.md)).
 - 관계: [ADR-0235](0235-signals-inbound-triage-auto-pr.md)(신호 — 토큰이 서버를 떠나지 않는 「가지 · PR 문」 D8 · 남는 위험 · 수용 기준), **ADR-0212(`#4239`, 번호 예약)**(요청한 사람이 카드에서 승인해 1시간 저장소 한정 토큰을 바깥 에이전트에게 빌려주는 길 B2 — 그 길은 ADR-0212에 남고, 이 증보의 같은 쓰기 권한을 함께 쓴다).
 - 코드 기준 `[V]`: `track/engine` `486d6394f` (`server-rust/crates/momo-settings/src/github_app.rs:59-65` — 읽기 5줄 고정).
 
