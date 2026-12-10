@@ -1503,7 +1503,7 @@ pub fn build_app(state: AppState) -> Router {
         // must stay byte-identical to `momo_auth::dev_token::DEV_ROUTE_TABLE`.
         .route(
             "/v1/workspaces/{ws}/dev-access",
-            get(routes::dev_access::policy),
+            get(routes::dev_access::policy).patch(routes::dev_access::update_policy),
         )
         .route(
             "/v1/workspaces/{ws}/dev-access/credentials",
