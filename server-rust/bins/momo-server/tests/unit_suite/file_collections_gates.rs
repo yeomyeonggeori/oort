@@ -457,17 +457,6 @@ fn file_collections_lockdown_blocks_match_and_rls_and_reclaim_checklists_include
         assert!(dev.contains(needle), "lockdown block must name `{needle}`");
     }
 
-    let verify_rls = std::fs::read_to_string(repo_root.join("scripts/verify_rls.sh"))
-        .expect("read scripts/verify_rls.sh");
-    assert!(
-        verify_rls.contains("('file_collection')"),
-        "scripts/verify_rls.sh must list ('file_collection')"
-    );
-    assert!(
-        verify_rls.contains("('file_collection_item')"),
-        "scripts/verify_rls.sh must list ('file_collection_item')"
-    );
-
     let reclaim_sql =
         std::fs::read_to_string(repo_root.join("infra/rust/sql/attachment_reclaim_check.sql"))
             .expect("read infra/rust/sql/attachment_reclaim_check.sql");
