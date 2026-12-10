@@ -3,6 +3,7 @@
 - 상태: **Accepted** (2026-09-02 성재 결재 — "2~5까지는 승인". 기안 Fable 같은 날 인터뷰 Q11 권고 승인 = agent-worker 트리거)
 - 발제: `docs/planning/research/2026-08-29-bz6-onboarding-design.md` v2.1 S4 / `2026-08-29-buzz-onboarding-research.md` §1-D("이 설계의 정수") / 패리티 감사 §3-S13(리서치 간 인계 누락) / 편성 UX-R2b·R2s
 - 관련: ADR-0101(에이전트=멤버, 봇 래핑 금지) · ADR-0131(네이티브 에이전트 프로필) · ADR-0158(턴 스트리밍) · UX 바이블 P5("첫 실행 = 에이전트와의 첫 대화") · `usage_ledger`(비용 원장) · buzz `welcomeKickoff.ts`(869줄, 멱등 마커 opener/closer/provider-required v1)
+- 증보 포인터: 2026-12-10 [ADR-0193](0193-onboarding-2-subscription-agent-boundary.md) 증보 D20(온보딩 3판, #6722, Proposed): 새로 들어온 사람은 들어온 뒤 온보딩을 끝내거나 건너뛴 **뒤에** 첫 대화에서 킥오프 띠를 본다. 바뀌는 것은 클라이언트가 보여 주는 때뿐이고, D2 트리거(사람 멤버를 새로 만든 트랜잭션)와 D4 멱등 마커는 그대로다. 본문은 바꾸지 않았다.
 
 ## 맥락
 
