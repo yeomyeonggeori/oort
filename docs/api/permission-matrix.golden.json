@@ -496,7 +496,7 @@
         "tests": [
           "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r19_channel_archive_and_unarchive_matrix"
         ],
-        "evidence": "POST /v1/workspaces/{ws}/channels/{ch}/archive 및 /unarchive 실제 입구에서 공개·비공개 채널 각각 7역할(공간 관리자 ◐ 채널 안/밖 비공개 대조, 채널 관리자 ○, 멤버·게스트·주인·자신·운영자 ×) 검증"
+        "evidence": "POST /v1/workspaces/{ws}/channels/{ch}/archive 및 /unarchive 실제 입구에서 공개·비공개 채널 7역할(공간 관리자 ◐ 공개·비공개 안 200·비공개 밖 404, 채널 관리자 ○ 공개·비공개 200, 공개 채널에서 멤버·게스트·주인·자신·운영자[대상 공간 일반 멤버+운영자 자격 및 공간 밖 설치 운영자] × 403) 검증"
       }
     },
     {
@@ -854,7 +854,7 @@
         "tests": [
           "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r35_server_default_key_management_matrix"
         ],
-        "evidence": "GET·PUT·DELETE /v1/provider/link 실제 입구에서 설치 운영자 ○(200)와 공간 관리자·채널 관리자·멤버·게스트·주인·자신 ×(403) 검증"
+        "evidence": "GET·PUT·DELETE /v1/provider/link 실제 입구에서 설치 운영자 ○(200, 대상 공간 일반 멤버+운영자 자격 GET 200 양성 대조 포함)와 공간 관리자·채널 관리자(공간 채널 관리자 자리 보유)·멤버·게스트·주인·자신 ×(403) 검증"
       }
     },
     {
@@ -1008,7 +1008,7 @@
         "tests": [
           "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r42_legacy_assigned_key_issue_and_list_matrix"
         ],
-        "evidence": "POST·GET /v1/workspaces/{ws}/personal-keys 실제 입구에서 공간 관리자 ○(201/200)와 채널 관리자·멤버·게스트·주인·자신·운영자 ×(403) 검증"
+        "evidence": "POST·GET /v1/workspaces/{ws}/personal-keys 실제 입구에서 공간 관리자 ○(201/200)와 채널 관리자(공간 채널 관리자 자리 보유)·멤버·게스트·주인·자신·운영자(대상 공간 일반 멤버+운영자 자격 및 공간 밖 설치 운영자) ×(403) 검증"
       }
     },
     {
@@ -1120,7 +1120,7 @@
         "tests": [
           "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r47_workspace_app_install_toggle_uninstall_matrix"
         ],
-        "evidence": "POST·DELETE /v1/workspaces/{ws}/plugins/{plugin}/install 실제 입구에서 설치(enabled:true)·끄기(enabled:false)·켜기(enabled:true)·제거 네 동작 모두 공간 관리자 ○(201/200)와 채널 관리자·멤버·게스트·주인·자신·운영자 ×(403) 검증"
+        "evidence": "POST·DELETE /v1/workspaces/{ws}/plugins/{plugin}/install 실제 입구에서 설치(enabled:true)·끄기(enabled:false)·켜기(enabled:true)·제거 네 동작 모두 공간 관리자 ○(201/200)와 채널 관리자(공간 채널 관리자 자리 보유)·멤버·게스트·주인·자신·운영자(대상 공간 일반 멤버+운영자 자격 및 공간 밖 설치 운영자) ×(403) 검증"
       }
     },
     {
@@ -1394,7 +1394,7 @@
         "tests": [
           "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r59_work_item_read_matrix"
         ],
-        "evidence": "GET /v1/workspaces/{ws}/work-items 및 /{number} 실제 입구에서 사람 5역할(공간 관리자·채널 관리자·멤버·게스트·주인 ◐: 두 조건 충족 200, 홈 채널 보관 404, 홈 채널 밖 404)과 자신·운영자 ×(403) 검증"
+        "evidence": "GET /v1/workspaces/{ws}/work-items 및 /{number} 실제 입구에서 사람 5역할(공간 관리자·채널 관리자·멤버·게스트·주인 ◐: 두 조건 충족 200, 홈 채널 보관 404, 홈 채널 밖 404)과 자신 ×(403)·운영자 ×(공간 밖 설치 운영자 403, 대상 공간 일반 멤버+운영자 자격의 홈 채널 밖·보관 채널 단건 404 및 목록 0건) 검증"
       }
     },
     {
@@ -1420,7 +1420,7 @@
         "tests": [
           "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r60_work_item_create_matrix"
         ],
-        "evidence": "POST /v1/workspaces/{ws}/work-items 실제 입구에서 비게스트 4역할(공간 관리자·채널 관리자·멤버·주인 ◐: 홈 채널 안 비보관 201, 홈 채널 밖 404, 홈 채널 보관 404)과 게스트·자신·운영자 ×(403) 검증"
+        "evidence": "POST /v1/workspaces/{ws}/work-items 실제 입구에서 비게스트 4역할(공간 관리자·채널 관리자·멤버·주인 ◐: 홈 채널 안 비보관 201, 홈 채널 밖 404, 홈 채널 보관 404)과 게스트·자신 ×(403)·운영자 ×(공간 밖 설치 운영자 403, 대상 공간 게스트+운영자 자격의 홈 채널 안 403, 대상 공간 일반 멤버+운영자 자격의 홈 채널 밖·보관 채널 404) 검증"
       }
     },
     {
@@ -1447,7 +1447,7 @@
         "tests": [
           "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r61_open_work_item_reassign_and_close_matrix"
         ],
-        "evidence": "PUT /v1/workspaces/{ws}/work-items/{number}/assignee 및 POST .../close(done/cancelled) 실제 입구에서 비게스트 4역할 ◐(충족 200, 채널 밖 404, 비담당 채널 관리자/멤버/주인 403, 닫힌 일감 409)와 게스트(강등 담당자 포함)·자신·운영자 ×(403) 검증"
+        "evidence": "PUT /v1/workspaces/{ws}/work-items/{number}/assignee 및 POST .../close(done/cancelled) 실제 입구에서 비게스트 4역할 ◐(충족 200, 채널 밖 404, 비담당 채널 관리자/멤버/주인 403, 닫힌 일감 409)와 게스트(강등 담당자 포함)·자신 ×(403)·운영자 ×(대상 공간 일반 멤버+운영자 자격의 홈 채널 안 비담당 403·채널 밖 404, 공간 밖 설치 운영자 403) 검증"
       }
     },
     {
@@ -1678,7 +1678,7 @@
         "tests": [
           "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r71_departure_handoff_reassignment_matrix"
         ],
-        "evidence": "PUT /v1/workspaces/{ws}/work-items/{number}/assignee 실제 입구에서 공간 관리자·채널 관리자 ◐(인계 대기 중 홈 채널 안 200, 채널 밖 404, 인계 대기 없음 403, 비적격 대상 400)와 멤버·게스트·주인·자신·운영자 ×(403) 검증"
+        "evidence": "PUT /v1/workspaces/{ws}/work-items/{number}/assignee 실제 입구에서 공간 관리자·채널 관리자 ◐(인계 대기 중 홈 채널 안 200, 채널 밖 404, 인계 대기 없음 403, 비적격 대상 400)와 멤버·게스트·주인·자신·운영자(대상 공간 일반 멤버+운영자 자격 및 공간 밖 설치 운영자) ×(403) 검증"
       }
     },
     {

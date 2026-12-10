@@ -199,6 +199,17 @@ pub async fn patch(
             "agent_self_expressions can only be changed from a person's app session",
         ));
     }
+    // ADR-0231 D4 · D7, ADR-0229 D3 (#6648): the workspace-level "파일 묶음" switch moves only
+    // from a workspace owner/admin's full person app session.
+    if request
+        .get(momo_settings::FILE_COLLECTIONS_SETTING)
+        .is_some()
+        && full_person_session.is_none()
+    {
+        return Err(ApiError::forbidden(
+            "file_collections can only be changed from a person's app session",
+        ));
+    }
     let include_status = wants_limits_status(&query)?;
     // ADR-0201 증보 v3 B3 (#5040): a screen may carry the consent record of the 「공급자로 가는
     // 내용」 line on the PATCH it already sends. It is a record, not a setting — so it is taken out
