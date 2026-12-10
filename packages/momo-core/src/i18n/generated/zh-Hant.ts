@@ -2,6 +2,40 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "aiHub.attention.summaryUnsetDetail": [
+    {
+      "type": 0,
+      "value": "不會產生頻道摘要和團隊記憶的新摘要。"
+    }
+  ],
+  "aiHub.attention.summaryUnsetTitle": [
+    {
+      "type": 0,
+      "value": "尚未選擇用於摘要的 AI。"
+    }
+  ],
+  "aiHub.attention.title": [
+    {
+      "type": 0,
+      "value": "待處理"
+    }
+  ],
+  "aiHub.attention.toolLoginDetail": [
+    {
+      "type": 0,
+      "value": "在「我的工具」中重新登入即可。僅自己使用。"
+    }
+  ],
+  "aiHub.attention.toolLoginExpired": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " 已登出。"
+    }
+  ],
   "aiHub.cohosted.promptLaterNote": [
     {
       "type": 0,

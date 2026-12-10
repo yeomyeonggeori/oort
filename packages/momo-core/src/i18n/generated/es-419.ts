@@ -2,6 +2,44 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "aiHub.attention.summaryUnsetDetail": [
+    {
+      "type": 0,
+      "value": "No se crean resúmenes de canales ni resúmenes nuevos de la memoria del equipo."
+    }
+  ],
+  "aiHub.attention.summaryUnsetTitle": [
+    {
+      "type": 0,
+      "value": "No hay una AI elegida para resúmenes."
+    }
+  ],
+  "aiHub.attention.title": [
+    {
+      "type": 0,
+      "value": "Requiere atención"
+    }
+  ],
+  "aiHub.attention.toolLoginDetail": [
+    {
+      "type": 0,
+      "value": "Vuelve a iniciar sesión en Mis herramientas. Solo la usas tú."
+    }
+  ],
+  "aiHub.attention.toolLoginExpired": [
+    {
+      "type": 0,
+      "value": "Se cerró la sesión de "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "aiHub.cohosted.promptLaterNote": [
     {
       "type": 0,

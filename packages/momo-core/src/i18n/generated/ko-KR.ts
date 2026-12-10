@@ -68,6 +68,40 @@ export const catalog: MessageCatalog = {
       "value": "활동"
     }
   ],
+  "aiHub.attention.summaryUnsetDetail": [
+    {
+      "type": 0,
+      "value": "채널 요약과 팀 기억의 새 요약을 만들지 않아요."
+    }
+  ],
+  "aiHub.attention.summaryUnsetTitle": [
+    {
+      "type": 0,
+      "value": "요약에 쓸 AI가 비어 있어요."
+    }
+  ],
+  "aiHub.attention.title": [
+    {
+      "type": 0,
+      "value": "챙길 것"
+    }
+  ],
+  "aiHub.attention.toolLoginDetail": [
+    {
+      "type": 0,
+      "value": "내 도구에서 다시 로그인하면 돼요. 나만 써요."
+    }
+  ],
+  "aiHub.attention.toolLoginExpired": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " 로그인이 풀렸어요."
+    }
+  ],
   "aiHub.cohosted.promptLaterNote": [
     {
       "type": 0,

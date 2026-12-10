@@ -11,6 +11,11 @@ export const messageKeys = [
   "activity.empty.mineHeadline",
   "activity.header.description",
   "activity.header.title",
+  "aiHub.attention.summaryUnsetDetail",
+  "aiHub.attention.summaryUnsetTitle",
+  "aiHub.attention.title",
+  "aiHub.attention.toolLoginDetail",
+  "aiHub.attention.toolLoginExpired",
   "aiHub.cohosted.promptLaterNote",
   "aiHub.hero.agentBrainPair",
   "aiHub.hero.answeringTitle",
@@ -5554,6 +5559,13 @@ export const argumentSpecs = {
   "activity.empty.mineHeadline": {},
   "activity.header.description": {},
   "activity.header.title": {},
+  "aiHub.attention.summaryUnsetDetail": {},
+  "aiHub.attention.summaryUnsetTitle": {},
+  "aiHub.attention.title": {},
+  "aiHub.attention.toolLoginDetail": {},
+  "aiHub.attention.toolLoginExpired": {
+    "tool": "string"
+  },
   "aiHub.cohosted.promptLaterNote": {},
   "aiHub.hero.agentBrainPair": {
     "brain": "string",
@@ -13253,6 +13265,11 @@ export interface MessageArgs {
   "activity.empty.mineHeadline": Record<string, never>;
   "activity.header.description": Record<string, never>;
   "activity.header.title": Record<string, never>;
+  "aiHub.attention.summaryUnsetDetail": Record<string, never>;
+  "aiHub.attention.summaryUnsetTitle": Record<string, never>;
+  "aiHub.attention.title": Record<string, never>;
+  "aiHub.attention.toolLoginDetail": Record<string, never>;
+  "aiHub.attention.toolLoginExpired": { tool: string };
   "aiHub.cohosted.promptLaterNote": Record<string, never>;
   "aiHub.hero.agentBrainPair": { brain: string; name: string };
   "aiHub.hero.answeringTitle": Record<string, never>;
