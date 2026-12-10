@@ -8,6 +8,7 @@ import {
 import { NetworkError, networkErrorMessage } from "../../lib/http";
 import { customStatusAccessibleText } from "../presence/customStatus";
 import { humanPresenceDot } from "../presence/statusDot";
+import { defaultIdentityStatusKey } from "../workspace/avatar";
 import type { LocaleService } from "../../i18n/context";
 import type { PlainMessageKey } from "../../i18n/keys";
 
@@ -514,6 +515,9 @@ export function memberRowLabel(
         ? formatMessage("directory.memberRow.agentOwned", { owner: ownerName })
         : formatMessage("directory.memberRow.agent")
     );
+    // 기본 신원이 잠든 동안 행에 서는 상태 글(#6826, 장면 K-10)도 이름이 이어 말한다. 모르면 없다.
+    const asleepKey = defaultIdentityStatusKey(member);
+    if (asleepKey) parts.push(formatMessage(asleepKey));
   }
   const statusKey = statusLabelKey(member);
   if (statusKey) parts.push(formatMessage(statusKey));

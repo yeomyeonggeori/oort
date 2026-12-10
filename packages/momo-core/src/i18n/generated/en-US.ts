@@ -13300,6 +13300,12 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "directory.defaultIdentity.asleep": [
+    {
+      "type": 0,
+      "value": "Scripted replies only · Connect AI to wake it up"
+    }
+  ],
   "directory.lifecycle.cancel": [
     {
       "type": 0,

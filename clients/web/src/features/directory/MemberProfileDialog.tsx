@@ -7,7 +7,8 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { ArrowRight, AtSign, Check, Copy, Mail, MessageSquare, SlidersHorizontal, UserRound, X } from "lucide-react";
+import { ArrowRight, AtSign, Check, Copy, Mail, MessageSquare, Moon, SlidersHorizontal, UserRound, X } from "lucide-react";
+import { defaultIdentityStatusKey } from "@momo/core/features/workspace/avatar";
 import { uuidEq, type RosterMember, type WorkspaceMemberLifecycle } from "@momo/core/lib/api";
 import {
   assignableWorkspaceRoles,
@@ -361,6 +362,7 @@ function IconAction({
 function InfoGroup({ member, email, owner, t }: { member: RosterMember; email: string | null; owner: RosterMember | null; t: Format }) {
   const emailCopy = useClipboardCopy(email ?? "");
   const isAgent = member.kind === "agent";
+  const asleepKey = defaultIdentityStatusKey(member);
   if (email === null && !isAgent) return null;
   // 묶음 상자 자체가 `dl` 이다(`dl > div > dt + dd`). 감싸는 `display: contents` 는 WebKit 에서 목록 뜻을 잃을 수 있다.
   return (
@@ -394,6 +396,18 @@ function InfoGroup({ member, email, owner, t }: { member: RosterMember; email: s
               {owner
                 ? t("directory.profile.ownerLine", { name: owner.displayName })
                 : t("directory.profile.ownerUnknown")}
+            </dd>
+          </div>
+        ) : null}
+        {asleepKey !== null ? (
+          // 기본 신원(코메토)이 잠든 동안의 상태 글(#6826, 장면 K-10). 깨어났거나 모르면 이 줄이 없다.
+          <div className={ROW_CLASS}>
+            <dt className="flex shrink-0 items-center text-ink-muted">
+              <Moon aria-hidden="true" className="size-4" />
+              <span className="sr-only">{t("presence.menu.statusRow")}</span>
+            </dt>
+            <dd className="min-w-0 flex-1 break-keep text-body text-ink" data-testid="member-profile-asleep">
+              {t(asleepKey)}
             </dd>
           </div>
         ) : null}

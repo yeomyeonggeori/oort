@@ -261,6 +261,19 @@ export interface RosterMember {
    * consumer goes through `features/routing/helperAliases`.
    */
   aliases?: string[];
+  /**
+   * #6826 (ADR-0201 증보 2026-12-10 KM-V1): `true` on exactly one row — the team AI the server
+   * seated as the workspace's default identity (코메토). Absent on every other row and on servers
+   * that predate it. Anything but `true` drops the column (`sanitizeRosterMember`), so a
+   * non-literal can never turn another agent's face into the brand face.
+   */
+  defaultIdentity?: true;
+  /**
+   * #6826 (KM-V2): on the default-identity row only — `true` while the team AI key does not
+   * open, `false` once it does. **Not `paused`** (that is the admin switch). ABSENT means the
+   * server recorded no verdict: say nothing about sleep (`defaultIdentityAsleep`).
+   */
+  asleep?: boolean;
   createdAtMs: number;
   updatedAtMs: number;
 }
@@ -303,6 +316,16 @@ function sanitizeRosterMember(value: unknown): unknown {
   // survive as a truthy value that draws a green dot.
   if ("online" in row && typeof row.online !== "boolean") {
     const { online: _unreadable, ...rest } = row;
+    row = rest;
+  }
+  // Default identity and its sleep verdict (#6826, ADR-0201 KM-V1 · KM-V2): only the literal
+  // `true` names the default identity, only a boolean is a verdict. Anything else drops the column.
+  if ("defaultIdentity" in row && row.defaultIdentity !== true) {
+    const { defaultIdentity: _bad, ...rest } = row;
+    row = rest;
+  }
+  if ("asleep" in row && typeof row.asleep !== "boolean") {
+    const { asleep: _bad, ...rest } = row;
     row = rest;
   }
   // Custom-status columns follow the same drop-the-column rule: a bad value

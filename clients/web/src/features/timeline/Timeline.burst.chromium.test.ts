@@ -102,6 +102,8 @@ async function launchBurstHarness(opts: { history?: number } = {}): Promise<{
     format: "iife",
     platform: "browser",
     jsx: "automatic",
+    // 대화 줄의 얼굴이 기본 신원(코메토)의 K6 배지 래스터를 싣는다(#6826). 하네스는 움직임 · 초점을 재므로 data URL로 싣는다.
+    loader: { ".png": "dataurl" },
     alias: { "@": SRC, "@momo/core": CORE_SRC },
     define: {
       "import.meta.env": JSON.stringify({

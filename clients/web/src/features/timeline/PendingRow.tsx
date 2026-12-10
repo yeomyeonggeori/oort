@@ -3,6 +3,7 @@ import { Clock } from "lucide-react";
 import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
 import { cn } from "@/design/lib/cn";
 import { Avatar } from "./MessageRow";
+import { useMessageAvatarSize } from "@/design/appearance/useMessageAvatarSize";
 import { AttachmentList } from "./AttachmentList";
 import { MessageBody } from "./MessageBody";
 import { QuoteCardAround } from "./QuoteBlock";
@@ -112,6 +113,8 @@ export function PendingRow({
   serverOffsetMs?: number;
 }) {
   const formatMessage = useFormatMessage();
+  // 확정된 행과 같은 한 변(#6826): 얼굴 판정이 `size-message-avatar`와 같은 값을 읽는다.
+  const messageAvatarSize = useMessageAvatarSize();
   const [resending, setResending] = useState(false);
   const [resendingAll, setResendingAll] = useState(false);
   const author = memberFor(directory, pending.authorMemberId);
@@ -154,7 +157,7 @@ export function PendingRow({
       {/* 거터. 확정된 행과 같은 상자다: 이어지는 행의 시계는 거터의 시각이 서는 자리(`right-0 top-0`)에 `absolute`로 앉는다. */}
       <div className={cn("relative shrink-0", MESSAGE_AVATAR_GUTTER_CLASS)}>
         {startsGroup ? (
-          <Avatar member={author} className={MESSAGE_AVATAR_SIZE_CLASS} />
+          <Avatar member={author} className={MESSAGE_AVATAR_SIZE_CLASS} faceSize={messageAvatarSize} />
         ) : (
           slow && (
             <SlowMark className="pointer-events-none absolute right-0 top-0 flex text-ink-muted" />

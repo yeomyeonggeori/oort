@@ -1,4 +1,5 @@
 {
+  "directory.defaultIdentity.asleep": "只說預設的話 · 接上 AI 後就會醒來",
   "directory.lifecycle.suspendHint": "阻止登入和發言。訊息和頻道會保留，恢復存取後即可繼續使用。",
   "directory.roleName.owner": "擁有者",
   "directory.roleName.admin": "管理員",

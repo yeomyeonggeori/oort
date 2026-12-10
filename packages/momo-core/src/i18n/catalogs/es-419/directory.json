@@ -1,4 +1,5 @@
 {
+  "directory.defaultIdentity.asleep": "Solo respuestas predefinidas · Conecta una IA para despertarlo",
   "directory.lifecycle.suspendHint": "Impide iniciar sesión y escribir. Los mensajes y canales permanecen; al restaurar el acceso, se reanuda el uso.",
   "directory.roleName.owner": "Propietario",
   "directory.roleName.admin": "Administrador",

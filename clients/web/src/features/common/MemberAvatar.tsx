@@ -1,8 +1,10 @@
-import { avatarIdentity } from "@momo/core/features/workspace/avatar";
+import { avatarIdentity, defaultIdentityFace } from "@momo/core/features/workspace/avatar";
 import type { RosterMember } from "@momo/core/lib/api";
 import { cn } from "@/design/lib/cn";
 import { avatarSurfaceClass } from "@/features/common/avatarTone";
 import { useMemberAvatar } from "@/features/sidebar/useMemberAvatar";
+import { DefaultIdentityFace } from "@/features/common/DefaultIdentityFace";
+import { MEMBER_AVATAR_PX } from "@/features/common/avatarFaceSize";
 
 // 사람과 에이전트를 같은 문법으로 그리는 크기 가변 아바타 (#3821).
 //
@@ -38,12 +40,16 @@ export function MemberAvatar({
   );
   const uploaded = useMemberAvatar(identity.contentPath ?? undefined);
   const imageSrc = identity.imageUrl ?? uploaded;
+  const brandFace = defaultIdentityFace(member, identity, MEMBER_AVATAR_PX[size]);
+  const initial = identity.fallback.kind === "initial" ? identity.fallback.text : null;
   return (
     <span
       aria-hidden="true"
       data-testid="member-avatar"
       data-avatar-kind={identity.kind}
       data-avatar-size={size}
+      data-face-size={MEMBER_AVATAR_PX[size]}
+      data-brand-face={brandFace ?? undefined}
       className={cn(
         "flex shrink-0 items-center justify-center overflow-hidden font-semibold",
         SIZE_CLASS[size],
@@ -56,7 +62,9 @@ export function MemberAvatar({
         className
       )}
     >
-      {imageSrc !== null ? (
+      {brandFace !== null ? (
+        <DefaultIdentityFace face={brandFace} fallback={initial} />
+      ) : imageSrc !== null ? (
         <img
           src={imageSrc}
           alt=""
