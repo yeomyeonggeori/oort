@@ -202,12 +202,12 @@ if ! diff -u "$canon" "$got" >"$TMP_ROOT/keys.diff"; then
   fail "key-set diff not empty"
 fi
 key_count="$(wc -l <"$canon" | tr -d ' ')"
-[ "$key_count" = "47" ] || fail "key-set count expected 47 got $key_count"
+[ "$key_count" = "48" ] || fail "key-set count expected 48 got $key_count"
 grep -Fxq 'MOMO_SELF_HOST_PLATFORM=railway' "$happy_env" || \
   fail "T2 stdout missing MOMO_SELF_HOST_PLATFORM=railway stamp"
 pass "key-set equality (diff empty) count=$key_count"
 
-# #2438 — --railway --claim swaps password ↔ claim; count stays 47 (#2066: +2).
+# #2438 — --railway --claim swaps password ↔ claim; count stays 48 (#2066: +2, #3947: +1, #6552: +1).
 claim_env="$TMP_ROOT/railway-claim.env"
 claim_ec="$(
   run_railway "$claim_env" env \
@@ -238,7 +238,7 @@ if ! diff -u "$TMP_ROOT/claim.expected.keys" "$TMP_ROOT/claim.got.keys" \
   fail "--railway --claim key-set diff not empty"
 fi
 claim_count="$(wc -l <"$TMP_ROOT/claim.got.keys" | tr -d ' ')"
-[ "$claim_count" = "47" ] || fail "--railway --claim key-set count expected 47 got $claim_count"
+[ "$claim_count" = "48" ] || fail "--railway --claim key-set count expected 48 got $claim_count"
 pass "key-set --claim equality (diff empty) count=$claim_count (password variant $key_count; 1:1 swap)"
 
 # ---------------------------------------------------------------------------
@@ -284,13 +284,15 @@ for mutation in start-bare-api start-bare-relay start-no-exec predeploy-raw \
   worker-self-media-dropped hermes-self-media-wrong-host relay-self-media-origin \
   worker-api-internal-dropped worker-api-internal-wrong-port worker-api-internal-public-edge \
   relay-api-internal-origin readme-row-missing-api-internal \
+  api-instance-id-dropped worker-instance-id-dropped worker-instance-id-drifted hermes-instance-id \
+  compose-api-instance-id-dropped compose-worker-instance-id-dropped compose-worker-instance-id-differs \
   readme-row-missing centrifugo-json-new-key; do
   grep -Fq "mutation ${mutation} RED" "$TMP_ROOT/catalog.out" || \
     fail "catalog checker missing mutation proof: ${mutation}"
 done
 grep -Fq 'committed catalog still passes' "$TMP_ROOT/catalog.out" || \
   fail "catalog checker missing restore proof"
-pass "catalog: start commands = canonical command lists (operators, order, values), pre-deploy sh -c + root→momo drop, Centrifugo v6 names + infra/centrifugo.json parity and settings set, api volume/UID/chown -R/setpriv/env -u, PG18+pgvector image+volume, push tmpfs guard/umask order/unset, variables ⊆ compose twin, shared refs ⊆ --claim keys, README hand-mapped table, hermes private + digest + gate-first/sha-pinned + no oort secret, GitHub App key + public address on api only (#4221), the self-media origin on agent-worker and hermes only (#4820 C2a), the api's private address on agent-worker only and exactly api's own privateHostname:port (#4934), api and agent-worker carry the SAME THREE OORT_COHOSTED_AGENT_* declarations in the catalog and as the same compose expression, in both directions (ADR-0201 증보 v4 G4, K-S2 flipped, #5369); 120 mutations RED"
+pass "catalog: start commands = canonical command lists (operators, order, values), pre-deploy sh -c + root→momo drop, Centrifugo v6 names + infra/centrifugo.json parity and settings set, api volume/UID/chown -R/setpriv/env -u, PG18+pgvector image+volume, push tmpfs guard/umask order/unset, variables ⊆ compose twin, shared refs ⊆ --claim keys, README hand-mapped table, hermes private + digest + gate-first/sha-pinned + no oort secret, GitHub App key + public address on api only (#4221), the self-media origin on agent-worker and hermes only (#4820 C2a), the api's private address on agent-worker only and exactly api's own privateHostname:port (#4934), api and agent-worker carry the SAME THREE OORT_COHOSTED_AGENT_* declarations and MOMO_INSTANCE_ID in the catalog and as the same compose expression, in both directions (ADR-0201 증보 v4 G4, K-S2 flipped, #5369, #6552); 127 mutations RED"
 
 # ①b #4072 — the Hermes default config and the tool-lock gate's own rules. The
 # catalog above pins the start command to these files' sha256, so a gate that

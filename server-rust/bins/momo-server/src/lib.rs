@@ -93,6 +93,9 @@ pub struct RateLimitState {
     /// [`rate_limit::PasswordGuessLimiter`]): one window that never goes under a minute,
     /// which the shared `limiter`'s sweep could not keep.
     pub password_guesses: rate_limit::PasswordGuessLimiter,
+    /// Dedicated 1-hour and 24-hour front-end counters + 429 audit slots for
+    /// `POST …/dms/groups` (ADR-0221 D2, #5390).
+    pub group_dm: rate_limit::GroupDmCreateLimiter,
 }
 
 /// Agent Port's own bounded process-local limiter and trusted-origin config.
@@ -845,6 +848,7 @@ impl AppState {
             limiter: SlidingWindowRateLimiter::new(),
             member_writes: SlidingWindowRateLimiter::new(),
             password_guesses: rate_limit::PasswordGuessLimiter::default(),
+            group_dm: rate_limit::GroupDmCreateLimiter::default(),
         });
         self
     }
@@ -1267,6 +1271,21 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/channels/{ch}/attachments/{attachment}/poster",
             get(routes::attachment_media::poster),
+        )
+        // ADR-0231 D1 · D6 · D7 (#6648) — channel file list and channel/workspace file collection
+        // reads. Default-off behind `workspace.settings.file_collections`; full human app session
+        // only (absent from agent, developer-token, push, and work-host tables).
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/files",
+            get(routes::file_collections::list_channel_files),
+        )
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/file-collections",
+            get(routes::file_collections::list_channel_collections),
+        )
+        .route(
+            "/v1/workspaces/{ws}/file-collections",
+            get(routes::file_collections::list_workspace_collections),
         )
         // ADR-0122 / HD-1 — PostgreSQL lifecycle + transactional outbox;
         // LiveKit is only the optional media plane and grant verifier.
@@ -2613,20 +2632,24 @@ pub fn build_app(state: AppState) -> Router {
     } else {
         protected
     };
-    // ADR-0221 D2 · D3 (#6454) — group DM create and rename. Human-only twice over
-    // (absent from `required_agent_scope`, `work_host_auth`, and dev-token allow-lists;
-    // `require_human` runs first inside each handler). Mounted only while
-    // `MOMO_GROUP_DM_ENABLED=true` (default off until server-1b rate limits land): off,
-    // both paths are absent from the router and answer the same 404 as an unknown path.
+    // ADR-0221 D2 · D3 (#6454 · #5390) — group DM create and rename. Full-human-session
+    // only twice over (absent from agent, work-host, dev-token, and push-token allow-lists;
+    // `require_full_human_session` runs first inside each handler), guarded by the per-member
+    // write budgets (`GroupDmCreate` · `GroupDmRename`) plus the in-process & DB-backed caps
+    // inside `create_group`. Mounted only while `MOMO_GROUP_DM_ENABLED=true` (kept default off
+    // until server-2 and server-3 land per ADR-0221 opening gate): off, both paths are absent
+    // from the router and answer the same 404 as an unknown path.
     let protected = if state.group_dm_enabled {
         protected
             .route(
                 "/v1/workspaces/{ws}/dms/groups",
-                post(routes::dms::create_group),
+                post(routes::dms::create_group)
+                    .route_layer(member_write(rate_limit::MemberWrite::GroupDmCreate)),
             )
             .route(
                 "/v1/workspaces/{ws}/dms/{ch}",
-                patch(routes::dms::rename_group),
+                patch(routes::dms::rename_group)
+                    .route_layer(member_write(rate_limit::MemberWrite::GroupDmRename)),
             )
     } else {
         protected

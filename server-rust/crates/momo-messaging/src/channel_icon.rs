@@ -11,6 +11,8 @@
 //! the curated icon name allowlist live in `docs/api/channel-icon.vectors.json`
 //! and are verified by `tests/channel_icon_vectors.rs`.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use momo_db::DbError;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -42,17 +44,22 @@ pub const CHANNEL_ICON_TONES: &[&str] = &["default", "signal", "agent", "ok", "w
 /// family names are never admitted (ADR-0225 I1).
 pub const CHANNEL_ICON_NAME_ALLOWLIST: &[&str] = &[];
 
-/// Lock-imitating emoji base code points refused to prevent a public channel
-/// from masquerading as a private channel (ADR-0225 I1).
+/// Lock / key / shield lookalike emoji base code points refused to prevent a
+/// public channel from masquerading as a private or security-marked channel
+/// (ADR-0225 I1, #6548, #6599).
 pub const LOCK_EMOJI_CODEPOINTS: &[char] = &[
     '\u{1F50F}', // 🔏 lock with ink pen
     '\u{1F510}', // 🔐 closed lock with key
+    '\u{1F511}', // 🔑 key
     '\u{1F512}', // 🔒 locked
     '\u{1F513}', // 🔓 unlocked
+    '\u{1F5DD}', // 🗝 old key
+    '\u{1F6E1}', // 🛡 shield
 ];
 
-/// Exact closed lock-emoji reject list (the 4 lock emojis and their VS16
-/// variants), kept byte-for-byte equal to `docs/api/channel-icon.vectors.json`.
+/// Exact closed lookalike emoji reject list (the 7 lock / key / shield emojis
+/// and their VS16 variants = 14), kept byte-for-byte equal to
+/// `docs/api/channel-icon.vectors.json`.
 pub const LOCK_EMOJI_REJECT_LIST: &[&str] = &[
     "\u{1F512}",
     "\u{1F512}\u{FE0F}",
@@ -62,7 +69,35 @@ pub const LOCK_EMOJI_REJECT_LIST: &[&str] = &[
     "\u{1F50F}\u{FE0F}",
     "\u{1F513}",
     "\u{1F513}\u{FE0F}",
+    "\u{1F511}",
+    "\u{1F511}\u{FE0F}",
+    "\u{1F5DD}",
+    "\u{1F5DD}\u{FE0F}",
+    "\u{1F6E1}",
+    "\u{1F6E1}\u{FE0F}",
 ];
+
+/// Closed 3-item set of accepted Black Flag subdivision tag sequences
+/// (England `gbeng`, Scotland `gbsct`, Wales `gbwls`; ADR-0225 I1, #6599).
+/// Every other tag sequence (including uppercase, punctuation, or space tags)
+/// is refused so invisible characters cannot be smuggled through channel icons.
+pub const ALLOWED_TAG_FLAGS: &[&str] = &[
+    "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}", // England (gbeng)
+    "\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}", // Scotland (gbsct)
+    "\u{1F3F4}\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F}", // Wales (gbwls)
+];
+
+/// Process-wide value-less counter incremented whenever
+/// [`decode_channel_icon_column`] drops a stored `channel.icon` value that
+/// fails closed-set validation (#6599, #6575 review Low). Carries no raw value
+/// or channel identifier.
+static CHANNEL_ICON_READ_REJECTED_COUNT: AtomicU64 = AtomicU64::new(0);
+
+/// Snapshot of how many times [`decode_channel_icon_column`] dropped a
+/// disallowed stored `channel.icon` value in this process (value-less counter).
+pub fn channel_icon_read_rejected_count() -> u64 {
+    CHANNEL_ICON_READ_REJECTED_COUNT.load(Ordering::Relaxed)
+}
 
 /// Unicode version of [`EXTENDED_PICTOGRAPHIC_RANGES`].
 pub const CHANNEL_ICON_UNICODE_VERSION: (u64, u64, u64) = (17, 0, 0);
@@ -191,7 +226,8 @@ pub enum EmojiRefusal {
     Empty,
     /// More than [`CHANNEL_ICON_EMOJI_MAX_BYTES`] UTF-8 bytes.
     TooLong,
-    /// Contains a lock-imitating emoji (`🔒`, `🔐`, `🔏`, `🔓` or VS16 variant).
+    /// Contains a lock / key / shield lookalike emoji (`🔒`, `🔐`, `🔏`, `🔓`,
+    /// `🔑`, `🗝`, `🛡` or VS16 / ZWJ variant).
     LockEmoji,
     /// Not one valid emoji sequence from the closed code-point classes.
     InvalidSequence,
@@ -418,33 +454,29 @@ fn is_skin_tone_modifier(c: char) -> bool {
     matches!(c, '\u{1F3FB}'..='\u{1F3FF}')
 }
 
-fn is_tag_spec_char(c: char) -> bool {
-    matches!(c, '\u{E0020}'..='\u{E007E}')
-}
-
-const BLACK_FLAG: char = '\u{1F3F4}';
 const ZWJ: char = '\u{200D}';
 const VS16: char = '\u{FE0F}';
-const CANCEL_TAG: char = '\u{E007F}';
 
 fn contains_lock_emoji(chars: &[char]) -> bool {
     chars.iter().any(|c| LOCK_EMOJI_CODEPOINTS.contains(c))
 }
 
-/// Judge whether `raw` is one valid, non-lock-imitating channel icon emoji
-/// sequence (ADR-0225 I1).
+/// Judge whether `raw` is one valid, non-lookalike channel icon emoji sequence
+/// (ADR-0225 I1, #6548, #6599).
 ///
 /// Accepted forms (all bounded to 1..=32 UTF-8 bytes):
 /// 1. Regional Indicator flag pair: `RI RI` (`U+1F1E6..=U+1F1FF` x 2).
-/// 2. Subdivision tag flag: `U+1F3F4` + `1+` tag chars (`U+E0020..=U+E007E`) + `U+E007F`.
+/// 2. Subdivision tag flag: exact match in [`ALLOWED_TAG_FLAGS`] (England
+///    `gbeng`, Scotland `gbsct`, Wales `gbwls` only).
 /// 3. Core / modifier / ZWJ sequence: `elem (ZWJ elem)*`, where each `elem` is
 ///    one `Extended_Pictographic` base optionally followed by either `VS16`
 ///    (`U+FE0F`) or one skin-tone modifier (`U+1F3FB..=U+1F3FF`).
 ///
-/// Keycaps (`U+20E3`), out-of-order ZWJ/VS16/skin tones, tags outside a closed
-/// black-flag tag sequence, multiple emoji clusters, letters, digits, spaces,
-/// control/invisible code points, and the four lock-imitating emojis (including
-/// their VS16 variants and ZWJ combinations) are refused.
+/// Keycaps (`U+20E3`), out-of-order ZWJ/VS16/skin tones, any tag sequence
+/// outside the three standard subdivision flags, multiple emoji clusters,
+/// letters, digits, spaces, control/invisible code points, and the seven
+/// lock / key / shield lookalike emojis (including their VS16 variants and ZWJ
+/// combinations) are refused.
 pub fn judge_channel_icon_emoji(raw: &str) -> Result<(), EmojiRefusal> {
     if raw.is_empty() {
         return Err(EmojiRefusal::Empty);
@@ -453,7 +485,7 @@ pub fn judge_channel_icon_emoji(raw: &str) -> Result<(), EmojiRefusal> {
         return Err(EmojiRefusal::TooLong);
     }
     let chars: Vec<char> = raw.chars().collect();
-    if !is_valid_emoji_sequence(&chars) {
+    if !is_valid_emoji_sequence(raw, &chars) {
         return Err(EmojiRefusal::InvalidSequence);
     }
     // Checked after structural validity so every `LockEmoji` rejection is a
@@ -464,7 +496,7 @@ pub fn judge_channel_icon_emoji(raw: &str) -> Result<(), EmojiRefusal> {
     Ok(())
 }
 
-fn is_valid_emoji_sequence(chars: &[char]) -> bool {
+fn is_valid_emoji_sequence(raw: &str, chars: &[char]) -> bool {
     let Some(&first) = chars.first() else {
         return false;
     };
@@ -474,12 +506,12 @@ fn is_valid_emoji_sequence(chars: &[char]) -> bool {
         return chars.len() == 2 && is_regional_indicator(chars[1]);
     }
 
-    // Form 2: Black Flag subdivision tag sequence (U+1F3F4 + tag+ + U+E007F).
-    if first == BLACK_FLAG && chars.len() >= 3 && is_tag_spec_char(chars[1]) {
-        return *chars.last().unwrap() == CANCEL_TAG
-            && chars[1..chars.len() - 1]
-                .iter()
-                .all(|&c| is_tag_spec_char(c));
+    // Form 2: Closed 3-item Black Flag subdivision tag sequences (England,
+    // Scotland, Wales only; ADR-0225 I1 #6599). Bare black flag (`U+1F3F4`) and
+    // ZWJ sequences like pirate flag fall through to Form 3; any other tag
+    // sequence fails Form 3 because tag characters are not Extended_Pictographic.
+    if ALLOWED_TAG_FLAGS.contains(&raw) {
+        return true;
     }
 
     // Form 3: Core / modifier / ZWJ sequence: `elem (ZWJ elem)*`.
@@ -636,7 +668,13 @@ pub fn parse_channel_icon_json(raw: &Value) -> Result<ChannelIcon, ChannelIconIn
 /// 1 & 5, #6575).
 pub fn decode_channel_icon_column(raw: Option<Value>) -> Option<ChannelIcon> {
     let value = raw?;
-    parse_channel_icon_json(&value).ok()
+    match parse_channel_icon_json(&value) {
+        Ok(icon) => Some(icon),
+        Err(_) => {
+            CHANNEL_ICON_READ_REJECTED_COUNT.fetch_add(1, Ordering::Relaxed);
+            None
+        }
+    }
 }
 
 /// Check that `expression_id` is a live (`status = 'active'`) expression in
@@ -676,7 +714,13 @@ pub enum ChannelIconChange {
     /// nothing written, no audit row.
     Unchanged,
     /// Icon updated in `channel`.
-    Changed { previous: Option<ChannelIcon> },
+    Changed {
+        previous: Option<ChannelIcon>,
+        /// True when `channel.icon` was SQL `IS NOT NULL` yet failed closed-set
+        /// decoding (`previous == None`). Allows the audit detail to record
+        /// that a rejected stored value was cleared/replaced without echoing it.
+        previous_rejected: bool,
+    },
 }
 
 /// Whether `desired` is already stored as-is on `target`.
@@ -734,6 +778,7 @@ pub async fn set_channel_icon_in_tx(
     .await?;
     Ok(ChannelIconChange::Changed {
         previous: target.icon.clone(),
+        previous_rejected: target.icon_column_present && target.icon.is_none(),
     })
 }
 
@@ -741,11 +786,15 @@ pub async fn set_channel_icon_in_tx(
 ///
 /// Records `old` and `new` closed icon values plus top-level `kind` and `name`
 /// (ADR-0225 I2: 누가 · 어느 채널 · 종류와 이름; `actor_member_id` and
-/// `target_id` carry who and which channel).
+/// `target_id` carry who and which channel). When `previous_rejected` is true
+/// (a non-NULL stored column failed closed-set validation), includes
+/// `"previous_rejected": true` with `"old": null` and never echoes the raw
+/// rejected value (#6599, #6575 review Low).
 pub fn channel_icon_audit_detail(
     previous: Option<&ChannelIcon>,
     next: Option<&ChannelIcon>,
     next_expression_name: Option<&str>,
+    previous_rejected: bool,
 ) -> Value {
     let (kind, name): (Option<&str>, Option<String>) = match next {
         None => (None, None),
@@ -760,12 +809,27 @@ pub fn channel_icon_audit_detail(
             ),
         ),
     };
-    serde_json::json!({
-        "old": previous,
-        "new": next,
-        "kind": kind,
-        "name": name,
-    })
+    let mut obj = serde_json::Map::new();
+    obj.insert(
+        "old".to_string(),
+        serde_json::to_value(previous).unwrap_or(Value::Null),
+    );
+    obj.insert(
+        "new".to_string(),
+        serde_json::to_value(next).unwrap_or(Value::Null),
+    );
+    obj.insert(
+        "kind".to_string(),
+        serde_json::to_value(kind).unwrap_or(Value::Null),
+    );
+    obj.insert(
+        "name".to_string(),
+        serde_json::to_value(name).unwrap_or(Value::Null),
+    );
+    if previous_rejected {
+        obj.insert("previous_rejected".to_string(), Value::Bool(true));
+    }
+    Value::Object(obj)
 }
 
 #[cfg(test)]
@@ -928,7 +992,7 @@ mod tests {
         let expr_id = Uuid::from_u128(0x0195_0000_0000_7000_8000_0000_0000_0042);
         let expr = ChannelIcon::Expression { id: expr_id };
 
-        let set_emoji = channel_icon_audit_detail(None, Some(&emoji), None);
+        let set_emoji = channel_icon_audit_detail(None, Some(&emoji), None, false);
         assert_eq!(set_emoji["old"], Value::Null);
         assert_eq!(
             set_emoji["new"],
@@ -936,8 +1000,10 @@ mod tests {
         );
         assert_eq!(set_emoji["kind"], "emoji");
         assert_eq!(set_emoji["name"], "\u{1F680}");
+        assert!(set_emoji.get("previous_rejected").is_none());
 
-        let set_expr = channel_icon_audit_detail(Some(&emoji), Some(&expr), Some("party_blob"));
+        let set_expr =
+            channel_icon_audit_detail(Some(&emoji), Some(&expr), Some("party_blob"), false);
         assert_eq!(
             set_expr["old"],
             json!({"kind": "emoji", "value": "\u{1F680}"})
@@ -948,8 +1014,9 @@ mod tests {
         );
         assert_eq!(set_expr["kind"], "expression");
         assert_eq!(set_expr["name"], "party_blob");
+        assert!(set_expr.get("previous_rejected").is_none());
 
-        let cleared = channel_icon_audit_detail(Some(&expr), None, None);
+        let cleared = channel_icon_audit_detail(Some(&expr), None, None, false);
         assert_eq!(
             cleared["old"],
             json!({"kind": "expression", "id": expr_id.to_string()})
@@ -957,27 +1024,57 @@ mod tests {
         assert_eq!(cleared["new"], Value::Null);
         assert_eq!(cleared["kind"], Value::Null);
         assert_eq!(cleared["name"], Value::Null);
+        assert!(cleared.get("previous_rejected").is_none());
+
+        // Clearing or overwriting a rejected non-NULL stored value marks
+        // `previous_rejected: true` with `old: null` and never includes raw data.
+        let cleared_rejected = channel_icon_audit_detail(None, None, None, true);
+        assert_eq!(cleared_rejected["old"], Value::Null);
+        assert_eq!(cleared_rejected["new"], Value::Null);
+        assert_eq!(cleared_rejected["kind"], Value::Null);
+        assert_eq!(cleared_rejected["name"], Value::Null);
+        assert_eq!(cleared_rejected["previous_rejected"], Value::Bool(true));
+
+        let replaced_rejected = channel_icon_audit_detail(None, Some(&emoji), None, true);
+        assert_eq!(replaced_rejected["old"], Value::Null);
+        assert_eq!(
+            replaced_rejected["new"],
+            json!({"kind": "emoji", "value": "\u{1F680}"})
+        );
+        assert_eq!(replaced_rejected["previous_rejected"], Value::Bool(true));
     }
 
     #[test]
     fn decode_channel_icon_column_revalidates_stored_values_with_write_rules() {
         let valid_uuid = Uuid::from_u128(0x0195_0000_0000_7000_8000_0000_0000_0001);
+        let rejected_before_valid = channel_icon_read_rejected_count();
 
-        // Positive controls: closed values accepted on write decode cleanly on read.
-        assert_eq!(
-            decode_channel_icon_column(Some(json!({"kind": "emoji", "value": "\u{1F680}"}))),
-            Some(ChannelIcon::Emoji {
-                value: "\u{1F680}".to_string()
-            })
-        );
-        assert_eq!(
-            decode_channel_icon_column(Some(
-                json!({"kind": "emoji", "value": "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{200D}\u{1F466}"})
-            )),
-            Some(ChannelIcon::Emoji {
-                value: "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{200D}\u{1F466}".to_string()
-            })
-        );
+        // Positive controls: closed values accepted on write decode cleanly on read
+        // without bumping the read-rejection counter.
+        let positive_emojis = [
+            "\u{1F680}",
+            "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{200D}\u{1F466}",
+            ALLOWED_TAG_FLAGS[0],                // England
+            ALLOWED_TAG_FLAGS[1],                // Scotland
+            ALLOWED_TAG_FLAGS[2],                // Wales
+            "\u{1F3F4}\u{200D}\u{2620}\u{FE0F}", // pirate flag
+            "\u{1F50E}",                         // neighbor below U+1F50F
+            "\u{1F514}",                         // neighbor above U+1F513
+            "\u{1F5DC}\u{FE0F}",                 // neighbor below U+1F5DD
+            "\u{1F5DE}\u{FE0F}",                 // neighbor above U+1F5DD
+            "\u{1F6E0}\u{FE0F}",                 // neighbor below U+1F6E1
+            "\u{1F6E2}\u{FE0F}",                 // neighbor above U+1F6E1
+        ];
+        for emoji in positive_emojis {
+            assert_eq!(
+                decode_channel_icon_column(Some(json!({"kind": "emoji", "value": emoji}))),
+                Some(ChannelIcon::Emoji {
+                    value: emoji.to_string()
+                }),
+                "positive control must decode cleanly ({})",
+                emoji.escape_unicode()
+            );
+        }
         assert_eq!(
             decode_channel_icon_column(Some(
                 json!({"kind": "expression", "id": valid_uuid.to_string()})
@@ -985,10 +1082,16 @@ mod tests {
             Some(ChannelIcon::Expression { id: valid_uuid })
         );
         assert_eq!(decode_channel_icon_column(None), None);
+        assert_eq!(
+            channel_icon_read_rejected_count(),
+            rejected_before_valid,
+            "valid stored icons and NULL must not increment the read-rejection counter"
+        );
 
-        // Negative controls: every value that plain `serde_json::from_value` would
-        // have leaked (SVG/URL/lock emoji, unknown keys, disallowed icon name,
-        // non-canonical UUID, over-256B, unknown kind) must decode as None.
+        // Negative controls: every value outside the closed rule — including
+        // values newly refused by #6599 (key, old key, shield + VS16/ZWJ,
+        // non-RGI tag flags, uppercase/space/punctuation tags) — must decode as
+        // None and increment the value-less read-rejection counter.
         let disallowed = [
             (
                 "svg in emoji",
@@ -998,6 +1101,59 @@ mod tests {
             (
                 "lock emoji VS16",
                 json!({"kind": "emoji", "value": "\u{1F512}\u{FE0F}"}),
+            ),
+            ("key emoji", json!({"kind": "emoji", "value": "\u{1F511}"})),
+            (
+                "key emoji VS16",
+                json!({"kind": "emoji", "value": "\u{1F511}\u{FE0F}"}),
+            ),
+            (
+                "old key emoji",
+                json!({"kind": "emoji", "value": "\u{1F5DD}"}),
+            ),
+            (
+                "old key emoji VS16",
+                json!({"kind": "emoji", "value": "\u{1F5DD}\u{FE0F}"}),
+            ),
+            (
+                "shield emoji",
+                json!({"kind": "emoji", "value": "\u{1F6E1}"}),
+            ),
+            (
+                "shield emoji VS16",
+                json!({"kind": "emoji", "value": "\u{1F6E1}\u{FE0F}"}),
+            ),
+            (
+                "ZWJ-smuggled key",
+                json!({"kind": "emoji", "value": "\u{1F680}\u{200D}\u{1F511}"}),
+            ),
+            (
+                "ZWJ-smuggled old key",
+                json!({"kind": "emoji", "value": "\u{1F680}\u{200D}\u{1F5DD}\u{FE0F}"}),
+            ),
+            (
+                "ZWJ-smuggled shield",
+                json!({"kind": "emoji", "value": "\u{1F680}\u{200D}\u{1F6E1}\u{FE0F}"}),
+            ),
+            (
+                "non-RGI tag flag uscali",
+                json!({"kind": "emoji", "value": "\u{1F3F4}\u{E0075}\u{E0073}\u{E0063}\u{E0061}\u{E006C}\u{E0069}\u{E007F}"}),
+            ),
+            (
+                "non-RGI tag flag ustx",
+                json!({"kind": "emoji", "value": "\u{1F3F4}\u{E0075}\u{E0073}\u{E0074}\u{E0078}\u{E007F}"}),
+            ),
+            (
+                "uppercase tag flag GBENG",
+                json!({"kind": "emoji", "value": "\u{1F3F4}\u{E0047}\u{E0042}\u{E0045}\u{E004E}\u{E0047}\u{E007F}"}),
+            ),
+            (
+                "space tag flag gb eng",
+                json!({"kind": "emoji", "value": "\u{1F3F4}\u{E0067}\u{E0062}\u{E0020}\u{E0065}\u{E006E}\u{E0067}\u{E007F}"}),
+            ),
+            (
+                "punctuation tag flag gb!en",
+                json!({"kind": "emoji", "value": "\u{1F3F4}\u{E0067}\u{E0062}\u{E0021}\u{E0065}\u{E006E}\u{E007F}"}),
             ),
             (
                 "url in emoji",
@@ -1033,13 +1189,19 @@ mod tests {
             ),
             ("unknown kind", json!({"kind": "svg", "value": "<svg/>"})),
         ];
-        for (label, raw) in disallowed {
+        let rejected_before = channel_icon_read_rejected_count();
+        for (label, raw) in &disallowed {
             assert_eq!(
-                decode_channel_icon_column(Some(raw)),
+                decode_channel_icon_column(Some(raw.clone())),
                 None,
                 "decode_channel_icon_column must treat disallowed stored value as None ({label})"
             );
         }
+        assert_eq!(
+            channel_icon_read_rejected_count(),
+            rejected_before + disallowed.len() as u64,
+            "each disallowed stored value decoded as None must increment the read-rejection counter by 1"
+        );
     }
 
     #[test]

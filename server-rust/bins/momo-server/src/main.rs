@@ -73,6 +73,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         rate_limit_work_item_create_per_member = config.rate_limit.work_item_create_per_member_limit,
         rate_limit_message_ref_resolve_per_member = config.rate_limit.message_ref_resolve_per_member_limit,
         rate_limit_huddle_start_per_member = config.rate_limit.huddle_start_per_member_limit,
+        rate_limit_group_dm_create_per_member = config.rate_limit.group_dm_create_per_member_limit,
+        rate_limit_group_dm_rename_per_member = config.rate_limit.group_dm_rename_per_member_limit,
+        rate_limit_group_dm_create_per_hour = config.rate_limit.group_dm_create_per_hour_limit,
+        rate_limit_group_dm_create_per_day = config.rate_limit.group_dm_create_per_day_limit,
+        rate_limit_group_dm_create_pair_per_day =
+            config.rate_limit.group_dm_create_pair_per_day_limit,
+        rate_limit_group_dm_max_pending_admission_rooms =
+            config.rate_limit.group_dm_max_pending_admission_rooms,
         agent_port_rate_limit_per_token = config.agent_port.per_token_limit,
         agent_port_rate_limit_per_agent = config.agent_port.per_agent_limit,
         agent_port_rate_limit_per_ip = config.agent_port.per_ip_limit,
@@ -247,6 +255,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "RATE_LIMIT_HUDDLE_START_PER_MEMBER",
             config.rate_limit.huddle_start_per_member_limit,
             "starting a channel huddle",
+        ),
+        (
+            "RATE_LIMIT_GROUP_DM_CREATE_PER_MEMBER",
+            config.rate_limit.group_dm_create_per_member_limit,
+            "creating a group DM",
+        ),
+        (
+            "RATE_LIMIT_GROUP_DM_RENAME_PER_MEMBER",
+            config.rate_limit.group_dm_rename_per_member_limit,
+            "renaming a group DM",
         ),
     ] {
         if limit == 0 {

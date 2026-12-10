@@ -31,6 +31,13 @@
 //! | `concurrent_agent_admissions_hitting_10_member_cap_seat_one_and_refuse_other_with_409` (#6547 #3, #6585 #1) | remove `lock_room` in `routes::dm_agents::vote_in_tx` (waiters skip `channel_seq` and hit trigger -> 500) or remove `dm_room_at_member_cap_in_tx` (losing request hits DB trigger -> 500 instead of 409) |
 //! | `search_and_unread_badge_skip_dm_is_group_when_last_readable_seq_nonzero` (#6547 #1) | revert `CASE WHEN COALESCE(cs.last_readable_seq, 0) = 0 ... THEN NOT dm_is_group(c)` back to unguarded `dm_is_group(c) AND ...` (`dm_is_group` call count jumps from 0 / 2 to 50+ / 2000+) |
 //! | `inbox_read_state_dm_and_channel_lists_skip_dm_is_group_outside_empty_other_dms` (#6585 #2) | revert `CASE WHEN ... THEN NOT dm_is_group(c)` in `inbox.rs` / `read_state.rs` / `dm.rs` / `channel.rs` (call counts jump across all rooms/items) or drop the hide guard / `c.kind = 'dm'` projection guard |
+//! | `group_dm_rate_limit_windows_replay_zero_cost_and_restart_db_hard_cap` (#5390 D2 ①·④·⑥) | drop `GroupDmCreateLimiter` hourly/daily front-end, drop `check_group_dm_db_window_caps_in_tx` (post-restart DB 1h/24h cap), consume budget on `clientRequestId` replay, or drop `rate_limit.exceeded` audit |
+//! | `group_dm_pair_24h_cap_survives_restart_and_leave_while_other_pairs_stay_open` (#5390 D2 ②·⑥) | drop `check_group_dm_pair_cap_in_tx` or filter out departed/archived memberships from the 24h pair count |
+//! | `group_dm_pending_admission_rooms_cap_blocks_fourth_and_reopens_when_settled` (#5390 D2 ③·⑥) | drop `check_group_dm_pending_admission_rooms_in_tx` or count rows instead of distinct rooms |
+//! | `group_dm_member_write_budgets_enforce_create_and_rename_with_audit_and_zero_writes` (#5390 D2 ⑤·⑥) | remove `.route_layer(member_write(GroupDmCreate))` or `.route_layer(member_write(GroupDmRename))` from `lib.rs` |
+//! | `dm_list_orders_by_latest_readable_activity_and_caps_at_500_dropping_501st_oldest` (#5390 `DM_LIST_LIMIT`) | revert `list_direct_messages` `ORDER BY` back to `c.created_at DESC` or drop `LIMIT 500` |
+//! | `group_dm_system_lines_and_adr0217_result_lines_push_zero_while_approval_cards_and_approvals_pending_stay_live` (#5390 D12) | remove any kind/event from `GROUP_DM_SILENT_SYSTEM_KINDS`/`DM_AGENT_MEMBERSHIP_SILENT_EVENTS` (that system line pushes > 0 -> RED), widen `dm` filter back to all `system` messages (1:1 agent DM timeout/failure lines drop to 0 -> RED), or widen filter to `approval_request` (cards & `approvalsPending` break -> RED) |
+//! | `group_dm_concurrent_distinct_creates_at_cap_boundary_serialize_under_creator_lock` (#5390 D2 ④) | remove `pg_advisory_xact_lock` in `create_group_dm_in_tx` (both distinct requests commit 201 past cap `n` -> RED) |
 
 mod common;
 
@@ -52,10 +59,11 @@ use momo_db::{with_tenant_tx, DbError, PgPool};
 use momo_messaging::{
     inbox_unread_count_in_tx, list_direct_messages, list_inbox_in_tx, list_read_state_projection,
     list_workspace_channels, list_workspace_channels_within, search_messages, send_message_in_tx,
-    ChannelRestriction, InboxFilter, NewMessage, SearchScope,
+    ChannelRestriction, InboxFilter, MessageType, NewMessage, SearchScope, DM_LIST_LIMIT,
 };
 use momo_push::{judge_targets, unread_badge, PushReason};
 use momo_server::auth::FullPersonSession;
+use momo_server::config::RateLimitConfig;
 use momo_server::dto::CreateGroupDirectMessageRequest;
 use momo_server::routes::dms as dm_routes;
 use momo_server::AppState;
@@ -87,6 +95,10 @@ struct Person {
 
 impl World {
     async fn boot(group_dm_enabled: bool) -> World {
+        Self::boot_with_rate_limit(group_dm_enabled, RateLimitConfig::default()).await
+    }
+
+    async fn boot_with_rate_limit(group_dm_enabled: bool, rate_limit: RateLimitConfig) -> World {
         ensure_schema_and_roles();
         let su = superuser_pool().await;
         let app = momo_app_pool().await;
@@ -95,11 +107,36 @@ impl World {
             TEST_JWT_SECRET.to_string(),
             DEFAULT_REALTIME_URL.to_string(),
         )
-        .with_group_dm_enabled(group_dm_enabled);
+        .with_group_dm_enabled(group_dm_enabled)
+        .with_rate_limit(rate_limit);
         let base = serve_state_with_connect_info(state.clone()).await;
         World {
             su,
             app,
+            state,
+            base,
+            http: reqwest::Client::new(),
+        }
+    }
+
+    /// Simulate a full server process restart: brand-new `AppState` and empty
+    /// in-process `RateLimitState` backed by the exact same Postgres database.
+    async fn restart_with_rate_limit(
+        &self,
+        group_dm_enabled: bool,
+        rate_limit: RateLimitConfig,
+    ) -> World {
+        let state = AppState::new(
+            self.app.clone(),
+            TEST_JWT_SECRET.to_string(),
+            DEFAULT_REALTIME_URL.to_string(),
+        )
+        .with_group_dm_enabled(group_dm_enabled)
+        .with_rate_limit(rate_limit);
+        let base = serve_state_with_connect_info(state.clone()).await;
+        World {
+            su: self.su.clone(),
+            app: self.app.clone(),
             state,
             base,
             http: reqwest::Client::new(),
@@ -370,6 +407,51 @@ impl World {
                 .unwrap_or_else(|e| panic!("non-json response ({status}): {text} ({e})"))
         };
         (status, json)
+    }
+
+    async fn call_json_with_retry_after(
+        &self,
+        method: Method,
+        path: &str,
+        token: &str,
+        body: Option<&Value>,
+    ) -> (u16, Option<u64>, Value) {
+        let mut req = self.http.request(method, self.url(path)).bearer_auth(token);
+        if let Some(b) = body {
+            req = req
+                .header("Content-Type", "application/json")
+                .body(serde_json::to_vec(b).expect("encode json"));
+        }
+        let resp = req.send().await.expect("http call");
+        let status = resp.status().as_u16();
+        let retry_after = resp
+            .headers()
+            .get("retry-after")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.parse::<u64>().ok());
+        let text = resp.text().await.unwrap_or_default();
+        let json = if text.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_str(&text)
+                .unwrap_or_else(|e| panic!("non-json response ({status}): {text} ({e})"))
+        };
+        (status, retry_after, json)
+    }
+
+    async fn rate_limit_audit_details(&self, ws: Uuid, actor: Uuid) -> Vec<Value> {
+        sqlx::query_scalar(
+            "SELECT detail FROM audit_log \
+              WHERE workspace_id = $1 \
+                AND actor_member_id = $2 \
+                AND action = 'rate_limit.exceeded' \
+              ORDER BY created_at ASC, id ASC",
+        )
+        .bind(ws)
+        .bind(actor)
+        .fetch_all(&self.su)
+        .await
+        .expect("query rate_limit.exceeded audit rows")
     }
 
     async fn seed_push_device(&self, ws: Uuid, member: Uuid) -> Uuid {
@@ -4940,6 +5022,175 @@ async fn search_and_unread_badge_skip_dm_is_group_when_last_readable_seq_nonzero
         "baseline badge predicate should invoke dm_is_group across all rooms, got {badge_calls_before}"
     );
     assert_eq!(badge_calls_after, 2);
+
+    // Negative controls:
+    // (a) Seeding 500 empty group DMs + an empty 1:1 DM in a separate workspace
+    //     and refreshing table statistics must not raise `dm_is_group` calls in
+    //     `ws` (workspace predicate + room-level MATERIALIZED CTE fence hold
+    //     regardless of rows outside `ws`).
+    let other_ws = w.workspace("gdm-short-circuit-other-ws").await;
+    let other_alice = w.human(other_ws, "member", "타공간일").await;
+    let other_bob = w.human(other_ws, "member", "타공간이").await;
+    let other_carol = w.human(other_ws, "member", "타공간삼").await;
+    let other_room_ids: Vec<Uuid> = (0..500).map(|_| Uuid::new_v4()).collect();
+    sqlx::query(
+        "INSERT INTO channel (id, workspace_id, kind, dm_key, created_by) \
+         SELECT id, $1, 'dm'::channel_kind, 'group:' || id::text, $2 \
+           FROM unnest($3::uuid[]) AS u(id)",
+    )
+    .bind(other_ws)
+    .bind(other_alice.id)
+    .bind(&other_room_ids)
+    .execute(&w.su)
+    .await
+    .expect("seed other-workspace empty group DMs");
+    sqlx::query(
+        "INSERT INTO channel_seq (channel_id, workspace_id, last_seq, last_readable_seq) \
+         SELECT id, $1, 0, 0 FROM unnest($2::uuid[]) AS u(id)",
+    )
+    .bind(other_ws)
+    .bind(&other_room_ids)
+    .execute(&w.su)
+    .await
+    .expect("seed other-workspace channel_seq rows");
+    for member_id in [other_alice.id, other_bob.id, other_carol.id] {
+        sqlx::query(
+            "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+             SELECT $1, id, $2, 'member'::membership_role FROM unnest($3::uuid[]) AS u(id)",
+        )
+        .bind(other_ws)
+        .bind(member_id)
+        .bind(&other_room_ids)
+        .execute(&w.su)
+        .await
+        .expect("seed other-workspace memberships");
+    }
+    let other_empty_1to1 = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO channel (id, workspace_id, kind, dm_key, created_by) \
+         VALUES ($1, $2, 'dm', $3, $4)",
+    )
+    .bind(other_empty_1to1)
+    .bind(other_ws)
+    .bind(format!("other-empty-1to1-{}", other_empty_1to1.simple()))
+    .bind(other_alice.id)
+    .execute(&w.su)
+    .await
+    .expect("seed other-workspace empty 1:1 DM");
+    sqlx::query(
+        "INSERT INTO channel_seq (channel_id, workspace_id, last_seq, last_readable_seq) \
+         VALUES ($1, $2, 1, 0)",
+    )
+    .bind(other_empty_1to1)
+    .bind(other_ws)
+    .execute(&w.su)
+    .await
+    .expect("seed other-workspace empty 1:1 seq");
+    for member_id in [other_alice.id, other_bob.id] {
+        sqlx::query(
+            "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+             VALUES ($1, $2, $3, 'member')",
+        )
+        .bind(other_ws)
+        .bind(other_empty_1to1)
+        .bind(member_id)
+        .execute(&w.su)
+        .await
+        .expect("seed other-workspace empty 1:1 membership");
+    }
+    sqlx::query(
+        "INSERT INTO message \
+           (workspace_id, channel_id, seq, hlc_ts, hlc_count, author_member_id, type, body) \
+         VALUES ($1, $2, 1, 1765000019001, 0, $3, 'system'::message_type, '비용표본6547-타공간빈일대일')",
+    )
+    .bind(other_ws)
+    .bind(other_empty_1to1)
+    .bind(other_alice.id)
+    .execute(&w.su)
+    .await
+    .expect("seed other-workspace empty 1:1 system line");
+
+    sqlx::query(
+        "ANALYZE message, channel, channel_seq, membership, member, read_state, workspace_membership",
+    )
+    .execute(&w.su)
+    .await
+    .expect("re-analyze tables after other-workspace seed");
+
+    let (readable_after_other_ws, readable_calls_after_other_ws) =
+        measure_search(bob.id, "읽을글전용6547".to_string(), 50).await;
+    assert_eq!(readable_after_other_ws.hits.len(), 50);
+    assert!(
+        readable_calls_after_other_ws <= 2,
+        "other-workspace empty DMs must not increase dm_is_group calls during search, got {readable_calls_after_other_ws}"
+    );
+    assert_eq!(
+        readable_calls_after_other_ws, readable_search_calls,
+        "search dm_is_group call count must stay identical after seeding empty DMs in another workspace"
+    );
+
+    let (mixed_after_other_ws, mixed_calls_after_other_ws) =
+        measure_search(bob.id, "비용표본6547".to_string(), 20).await;
+    assert_eq!(mixed_after_other_ws.hits.len(), 20);
+    assert!(
+        mixed_calls_after_other_ws <= 2,
+        "other-workspace empty DMs must not increase dm_is_group calls during mixed search, got {mixed_calls_after_other_ws}"
+    );
+    assert_eq!(
+        mixed_calls_after_other_ws, mixed_search_calls,
+        "mixed search dm_is_group call count must stay identical after seeding empty DMs in another workspace"
+    );
+
+    let (bob_badge_after_other_ws, bob_badge_calls_after_other_ws) = measure_badge(bob.id).await;
+    assert_eq!(bob_badge_after_other_ws, 2054);
+    assert_eq!(
+        bob_badge_calls_after_other_ws, bob_badge_calls,
+        "unread_badge dm_is_group call count must stay identical after seeding empty DMs in another workspace"
+    );
+
+    // (b) Additional system lines inside an already-empty other-created group DM
+    //     (`last_readable_seq = 0`) must still evaluate `dm_is_group` at most once
+    //     per room, never once per message row.
+    sqlx::query(
+        "INSERT INTO message \
+           (workspace_id, channel_id, seq, hlc_ts, hlc_count, author_member_id, type, body) \
+         SELECT $1, $2, g, 1765000020000 + g, 0, $3, 'system'::message_type, \
+                '비용표본6547-추가시스템줄-' || g::text \
+           FROM generate_series(3, 5) AS g",
+    )
+    .bind(ws)
+    .bind(gdm_other_empty)
+    .bind(alice.id)
+    .execute(&w.su)
+    .await
+    .expect("seed extra system lines in empty group DM");
+    sqlx::query("UPDATE channel_seq SET last_seq = 5 WHERE workspace_id = $1 AND channel_id = $2")
+        .bind(ws)
+        .bind(gdm_other_empty)
+        .execute(&w.su)
+        .await
+        .expect("sync gdm_other_empty last_seq keeping last_readable_seq = 0");
+    sqlx::query("ANALYZE message, channel_seq")
+        .execute(&w.su)
+        .await
+        .expect("re-analyze after extra system lines");
+
+    let (readable_after_extra_sys, readable_calls_after_extra_sys) =
+        measure_search(bob.id, "읽을글전용6547".to_string(), 50).await;
+    assert_eq!(readable_after_extra_sys.hits.len(), 50);
+    assert!(
+        readable_calls_after_extra_sys <= 2,
+        "extra system lines in an empty group DM must not multiply dm_is_group calls beyond 2 rooms, got {readable_calls_after_extra_sys}"
+    );
+    assert_eq!(
+        readable_calls_after_extra_sys, readable_search_calls,
+        "search dm_is_group call count must stay per-room even with 5 system lines in gdm_other_empty"
+    );
+    let (st_extra_hidden, bob_extra_hidden) = w
+        .search_messages(ws, &bob.token, "비용표본6547-추가시스템줄-5", None)
+        .await;
+    assert_eq!(st_extra_hidden, 200, "{bob_extra_hidden}");
+    assert_eq!(bob_extra_hidden["hits"].as_array().unwrap().len(), 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -5735,5 +5986,1689 @@ async fn inbox_read_state_dm_and_channel_lists_skip_dm_is_group_outside_empty_ot
     assert!(
         (2..=4).contains(&defense_calls),
         "defense-in-depth list_inbox_in_tx may call dm_is_group only on the 2 empty other DMs across items + unread_count (2..=4), got {defense_calls}"
+    );
+}
+
+// ===========================================================================
+// #5390 (서버-1b) / ADR-0221 D2 속도 제한 · D12 푸시 필터 · DM_LIST_LIMIT
+// ===========================================================================
+
+// ---------------------------------------------------------------------------
+// 21. #5390 — hourly/daily windows, replay zero cost, restart DB hard cap
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB with group_dm migration + bootstrap_roles.sql"]
+async fn group_dm_rate_limit_windows_replay_zero_cost_and_restart_db_hard_cap() {
+    let _guard = test_lock().await;
+    let cfg_hourly = RateLimitConfig {
+        group_dm_create_per_member_limit: 50,
+        group_dm_create_per_hour_limit: 2,
+        group_dm_create_per_day_limit: 5,
+        group_dm_create_pair_per_day_limit: 50,
+        group_dm_max_pending_admission_rooms: 50,
+        ..RateLimitConfig::default()
+    };
+    let w1 = World::boot_with_rate_limit(true, cfg_hourly).await;
+    let ws = w1.workspace("gdm-rl-hour").await;
+    let ws_other = w1.workspace("gdm-rl-other").await;
+
+    let alice = w1.human(ws, "member", "앨리스").await;
+    let bob = w1.human(ws, "member", "밥").await;
+    let carol = w1.human(ws, "member", "캐롤").await;
+    let dave = w1.human(ws, "member", "데이브").await;
+    let other_a = w1.human(ws_other, "member", "타공간A").await;
+    let other_b = w1.human(ws_other, "member", "타공간B").await;
+    let other_c = w1.human(ws_other, "member", "타공간C").await;
+
+    let path = format!("/v1/workspaces/{ws}/dms/groups");
+
+    // 1st room created (hourly 1/2).
+    let req1 = json!({
+        "memberIds": [bob.id, carol.id],
+        "name": "방1",
+        "clientRequestId": "rl-req-1",
+    });
+    let (st1, r1) = w1
+        .call_json(Method::POST, &path, &alice.token, Some(&req1))
+        .await;
+    assert_eq!(st1, 201, "{r1}");
+    let ch1 = uuid_field(&r1, "/channel/id");
+
+    // Retrying req-1 three times must return 200 created=false and consume ZERO hourly budget.
+    for i in 0..3 {
+        let (st_re, re) = w1
+            .call_json(Method::POST, &path, &alice.token, Some(&req1))
+            .await;
+        assert_eq!(st_re, 200, "replay {i} must stay 200: {re}");
+        assert_eq!(re["created"], json!(false));
+        assert_eq!(uuid_field(&re, "/channel/id"), ch1);
+    }
+    assert_eq!(w1.dm_count(ws).await, 1);
+
+    // 2nd distinct room succeeds (proving the 3 replays consumed 0 of the 2/hour cap).
+    let req2 = json!({
+        "memberIds": [bob.id, dave.id],
+        "name": "방2",
+        "clientRequestId": "rl-req-2",
+    });
+    let (st2, r2) = w1
+        .call_json(Method::POST, &path, &alice.token, Some(&req2))
+        .await;
+    assert_eq!(st2, 201, "{r2}");
+    let ch2 = uuid_field(&r2, "/channel/id");
+    assert_eq!(w1.dm_count(ws).await, 2);
+
+    // Even AT the 2/2 hourly cap, replaying req-2 STILL answers 200 created=false!
+    let (st_re2, re2) = w1
+        .call_json(Method::POST, &path, &alice.token, Some(&req2))
+        .await;
+    assert_eq!(st_re2, 200, "replay at cap must still return 200: {re2}");
+    assert_eq!(re2["created"], json!(false));
+    assert_eq!(uuid_field(&re2, "/channel/id"), ch2);
+
+    // 3rd distinct room hits the in-process hourly front-end -> 429 + Retry-After + audit row + 0 writes.
+    let (st3, retry3, b3) = w1
+        .call_json_with_retry_after(
+            Method::POST,
+            &path,
+            &alice.token,
+            Some(&json!({
+                "memberIds": [carol.id, dave.id],
+                "clientRequestId": "rl-req-3",
+            })),
+        )
+        .await;
+    assert_eq!(st3, 429, "3rd room must be 429: {b3}");
+    assert_eq!(b3, json!({"error": {"message": "rate limit exceeded"}}));
+    let retry3 = retry3.expect("429 must carry Retry-After");
+    assert!((1..=3600).contains(&retry3), "hourly Retry-After={retry3}");
+    assert_eq!(w1.dm_count(ws).await, 2, "429 must create 0 rooms");
+    assert_eq!(w1.approval_count(ws).await, 0);
+
+    let audits_before_restart = w1.rate_limit_audit_details(ws, alice.id).await;
+    assert_eq!(
+        audits_before_restart.len(),
+        1,
+        "hourly 429 must write 1 rate_limit.exceeded audit row: {audits_before_restart:?}"
+    );
+    assert_eq!(
+        audits_before_restart[0],
+        json!({
+            "schema": "oort.rate_limit.exceeded.v1",
+            "scope": "member",
+            "surface": "group_dm_create_hourly",
+            "kind": "human",
+            "limit": 2,
+            "window_seconds": 3600,
+        }),
+        "hourly audit row must prove in-process hourly front-end fired without leaking recipient ids"
+    );
+
+    // Positive controls: another creator in the same workspace and another workspace stay open.
+    let (st_bob, bob_body) = w1
+        .call_json(
+            Method::POST,
+            &path,
+            &bob.token,
+            Some(&json!({
+                "memberIds": [carol.id, dave.id],
+                "clientRequestId": "bob-ok-1",
+            })),
+        )
+        .await;
+    assert_eq!(
+        st_bob, 201,
+        "bob must not be blocked by alice's cap: {bob_body}"
+    );
+    let (st_other, other_body) = w1
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws_other}/dms/groups"),
+            &other_a.token,
+            Some(&json!({
+                "memberIds": [other_b.id, other_c.id],
+                "clientRequestId": "other-ws-ok-1",
+            })),
+        )
+        .await;
+    assert_eq!(
+        st_other, 201,
+        "other workspace must stay open: {other_body}"
+    );
+
+    // SIMULATED RESTART: brand-new AppState / empty RateLimitState against the SAME Postgres DB!
+    let w2 = w1.restart_with_rate_limit(true, cfg_hourly).await;
+    let dms_before_restart_call = w2.dm_count(ws).await;
+
+    // Replay of req-2 STILL returns 200 after restart.
+    let (st_re_after, re_after) = w2
+        .call_json(Method::POST, &path, &alice.token, Some(&req2))
+        .await;
+    assert_eq!(st_re_after, 200, "replay after restart: {re_after}");
+    assert_eq!(re_after["created"], json!(false));
+
+    // New room after restart: in-process limiter is empty (0/2), so ONLY the DB 1-hour hard cap
+    // stops it -> 429 + Retry-After + group_dm_create_db_hourly audit row + 0 new rooms.
+    let (st_db_hour, retry_db_hour, b_db_hour) = w2
+        .call_json_with_retry_after(
+            Method::POST,
+            &path,
+            &alice.token,
+            Some(&json!({
+                "memberIds": [carol.id, dave.id],
+                "clientRequestId": "rl-req-after-restart",
+            })),
+        )
+        .await;
+    assert_eq!(
+        st_db_hour, 429,
+        "DB 1-hour hard cap must refuse after restart: {b_db_hour}"
+    );
+    let retry_db_hour = retry_db_hour.expect("DB hard cap 429 must carry Retry-After");
+    assert!((1..=3600).contains(&retry_db_hour));
+    assert_eq!(w2.dm_count(ws).await, dms_before_restart_call);
+
+    let audits_after_restart = w2.rate_limit_audit_details(ws, alice.id).await;
+    assert!(
+        audits_after_restart
+            .iter()
+            .any(|d| d["surface"] == json!("group_dm_create_db_hourly")),
+        "post-restart 429 must record surface=group_dm_create_db_hourly: {audits_after_restart:?}"
+    );
+
+    // Daily DB backstop after restart: backdate alice's 2 rooms by 2 hours (outside 1h, inside 24h)
+    // and restart with hourly=5, daily=2 -> DB 24h backstop refuses with group_dm_create_db_daily.
+    sqlx::query(
+        "UPDATE channel SET created_at = now() - interval '2 hours' \
+          WHERE workspace_id = $1 AND created_by = $2 AND client_request_id IS NOT NULL",
+    )
+    .bind(ws)
+    .bind(alice.id)
+    .execute(&w2.su)
+    .await
+    .expect("backdate alice rooms by 2 hours");
+
+    let cfg_daily = RateLimitConfig {
+        group_dm_create_per_member_limit: 50,
+        group_dm_create_per_hour_limit: 5,
+        group_dm_create_per_day_limit: 2,
+        group_dm_create_pair_per_day_limit: 50,
+        group_dm_max_pending_admission_rooms: 50,
+        ..RateLimitConfig::default()
+    };
+    let w3 = w2.restart_with_rate_limit(true, cfg_daily).await;
+    let (st_db_day, retry_db_day, b_db_day) = w3
+        .call_json_with_retry_after(
+            Method::POST,
+            &path,
+            &alice.token,
+            Some(&json!({
+                "memberIds": [carol.id, dave.id],
+                "clientRequestId": "rl-req-db-daily",
+            })),
+        )
+        .await;
+    assert_eq!(
+        st_db_day, 429,
+        "DB 24h backstop must refuse >1h-old rooms after restart: {b_db_day}"
+    );
+    let retry_db_day = retry_db_day.expect("daily Retry-After");
+    assert!((1..=86_400).contains(&retry_db_day));
+    let audits_db_day = w3.rate_limit_audit_details(ws, alice.id).await;
+    assert!(
+        audits_db_day
+            .iter()
+            .any(|d| d["surface"] == json!("group_dm_create_db_daily")),
+        "expected group_dm_create_db_daily audit row: {audits_db_day:?}"
+    );
+
+    // In-process daily front-end (hourly=5, daily=2) on fresh creator dave:
+    for i in 1..=2 {
+        let (st, body) = w3
+            .call_json(
+                Method::POST,
+                &path,
+                &dave.token,
+                Some(&json!({
+                    "memberIds": [bob.id, carol.id],
+                    "clientRequestId": format!("dave-day-{i}"),
+                })),
+            )
+            .await;
+        assert_eq!(st, 201, "dave room {i}: {body}");
+    }
+    let (st_dave_day, retry_dave_day, b_dave_day) = w3
+        .call_json_with_retry_after(
+            Method::POST,
+            &path,
+            &dave.token,
+            Some(&json!({
+                "memberIds": [alice.id, carol.id],
+                "clientRequestId": "dave-day-3",
+            })),
+        )
+        .await;
+    assert_eq!(
+        st_dave_day, 429,
+        "dave 3rd room must hit daily cap: {b_dave_day}"
+    );
+    assert!((1..=86_400).contains(&retry_dave_day.expect("Retry-After")));
+    let dave_audits = w3.rate_limit_audit_details(ws, dave.id).await;
+    assert!(
+        dave_audits
+            .iter()
+            .any(|d| d["surface"] == json!("group_dm_create_daily")),
+        "expected in-process group_dm_create_daily audit row: {dave_audits:?}"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 22. #5390 — 24h (creator, recipient) pair cap
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB with group_dm migration + bootstrap_roles.sql"]
+async fn group_dm_pair_24h_cap_survives_restart_and_leave_while_other_pairs_stay_open() {
+    let _guard = test_lock().await;
+    let cfg = RateLimitConfig {
+        group_dm_create_per_member_limit: 50,
+        group_dm_create_per_hour_limit: 20,
+        group_dm_create_per_day_limit: 60,
+        group_dm_create_pair_per_day_limit: 2,
+        group_dm_max_pending_admission_rooms: 50,
+        ..RateLimitConfig::default()
+    };
+    let w1 = World::boot_with_rate_limit(true, cfg).await;
+    let ws = w1.workspace("gdm-rl-pair").await;
+    let alice = w1.human(ws, "member", "앨리스").await;
+    let bob = w1.human(ws, "member", "밥").await;
+    let carol = w1.human(ws, "member", "캐롤").await;
+    let dave = w1.human(ws, "member", "데이브").await;
+    let eve = w1.human(ws, "member", "이브").await;
+    let path = format!("/v1/workspaces/{ws}/dms/groups");
+
+    // Alice creates 2 rooms including Bob (with different third recipients).
+    let (st1, r1) = w1
+        .call_json(
+            Method::POST,
+            &path,
+            &alice.token,
+            Some(&json!({"memberIds": [bob.id, carol.id], "clientRequestId": "pair-1"})),
+        )
+        .await;
+    assert_eq!(st1, 201, "{r1}");
+    let ch1 = uuid_field(&r1, "/channel/id");
+
+    let (st2, r2) = w1
+        .call_json(
+            Method::POST,
+            &path,
+            &alice.token,
+            Some(&json!({"memberIds": [bob.id, dave.id], "clientRequestId": "pair-2"})),
+        )
+        .await;
+    assert_eq!(st2, 201, "{r2}");
+    let ch2 = uuid_field(&r2, "/channel/id");
+
+    // Bob leaves both rooms and ch1 is archived; restart server to clear memory limiters.
+    sqlx::query(
+        "UPDATE membership SET left_at = now() WHERE channel_id IN ($1, $2) AND member_id = $3",
+    )
+    .bind(ch1)
+    .bind(ch2)
+    .bind(bob.id)
+    .execute(&w1.su)
+    .await
+    .expect("bob leaves both rooms");
+    sqlx::query("UPDATE channel SET archived_at = now() WHERE id = $1")
+        .bind(ch1)
+        .execute(&w1.su)
+        .await
+        .expect("archive ch1");
+
+    let w2 = w1.restart_with_rate_limit(true, cfg).await;
+    let dms_before = w2.dm_count(ws).await;
+
+    // 3rd room by Alice including Bob -> 429 (pair cap = 2, even after leave/archive/restart).
+    let (st3, retry3, b3) = w2
+        .call_json_with_retry_after(
+            Method::POST,
+            &path,
+            &alice.token,
+            Some(&json!({"memberIds": [bob.id, eve.id], "clientRequestId": "pair-3-blocked"})),
+        )
+        .await;
+    assert_eq!(st3, 429, "pair cap must block 3rd room with bob: {b3}");
+    assert_eq!(b3, json!({"error": {"message": "rate limit exceeded"}}));
+    assert!((1..=86_400).contains(&retry3.expect("pair Retry-After")));
+    assert_eq!(w2.dm_count(ws).await, dms_before);
+
+    let audits = w2.rate_limit_audit_details(ws, alice.id).await;
+    assert_eq!(audits.len(), 1, "expected 1 pair-cap audit row: {audits:?}");
+    assert_eq!(
+        audits[0],
+        json!({
+            "schema": "oort.rate_limit.exceeded.v1",
+            "scope": "member",
+            "surface": "group_dm_create_pair_daily",
+            "kind": "human",
+            "limit": 2,
+            "window_seconds": 86_400,
+        })
+    );
+    assert!(
+        !audits[0].to_string().contains(&bob.id.to_string()),
+        "pair-cap audit detail must not record recipient id: {:?}",
+        audits[0]
+    );
+
+    // Positive control 1: Alice creating a room WITHOUT Bob ([carol, dave]) succeeds.
+    let (st_no_bob, r_no_bob) = w2
+        .call_json(
+            Method::POST,
+            &path,
+            &alice.token,
+            Some(&json!({"memberIds": [carol.id, dave.id], "clientRequestId": "pair-other-ok"})),
+        )
+        .await;
+    assert_eq!(
+        st_no_bob, 201,
+        "other recipients must stay open: {r_no_bob}"
+    );
+
+    // Positive control 2: Bob creating a room WITH Alice ([alice, eve]) succeeds (creator is Bob).
+    let (st_bob, r_bob) = w2
+        .call_json(
+            Method::POST,
+            &path,
+            &bob.token,
+            Some(&json!({"memberIds": [alice.id, eve.id], "clientRequestId": "pair-reverse-ok"})),
+        )
+        .await;
+    assert_eq!(st_bob, 201, "bob as creator has own pair budget: {r_bob}");
+
+    // Positive control 3: once Alice's 2 earlier rooms with Bob age past 24h, Alice+Bob reopens.
+    sqlx::query("UPDATE channel SET created_at = now() - interval '25 hours' WHERE id IN ($1, $2)")
+        .bind(ch1)
+        .bind(ch2)
+        .execute(&w2.su)
+        .await
+        .expect("age out ch1 and ch2 past 24h");
+    let (st_aged, r_aged) = w2
+        .call_json(
+            Method::POST,
+            &path,
+            &alice.token,
+            Some(&json!({"memberIds": [bob.id, eve.id], "clientRequestId": "pair-after-24h"})),
+        )
+        .await;
+    assert_eq!(st_aged, 201, "aged-out pair must reopen: {r_aged}");
+}
+
+// ---------------------------------------------------------------------------
+// 23. #5390 — concurrent rooms with pending agent admission requests cap
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB with group_dm migration + bootstrap_roles.sql"]
+async fn group_dm_pending_admission_rooms_cap_blocks_fourth_and_reopens_when_settled() {
+    let _guard = test_lock().await;
+    let cfg = RateLimitConfig {
+        group_dm_create_per_member_limit: 50,
+        group_dm_create_per_hour_limit: 20,
+        group_dm_create_per_day_limit: 60,
+        group_dm_create_pair_per_day_limit: 50,
+        group_dm_max_pending_admission_rooms: 2,
+        ..RateLimitConfig::default()
+    };
+    let w = World::boot_with_rate_limit(true, cfg).await;
+    let ws = w.workspace("gdm-rl-pending").await;
+    let alice = w.human(ws, "member", "앨리스").await;
+    let bob = w.human(ws, "member", "밥").await;
+    let carol = w.human(ws, "member", "캐롤").await;
+    let agent1 = w
+        .seed_agent(ws, alice.id, "대기봇1", "workspace", false, false)
+        .await;
+    let agent2 = w
+        .seed_agent(ws, alice.id, "대기봇2", "workspace", false, false)
+        .await;
+    let h1 = w.agent_handle(agent1).await;
+    let h2 = w.agent_handle(agent2).await;
+
+    let path = format!("/v1/workspaces/{ws}/dms/groups");
+    let create_room = |tok: String, members: Vec<Uuid>, req_id: String| {
+        let http = w.http.clone();
+        let url = w.url(&path);
+        async move {
+            let resp = http
+                .post(&url)
+                .bearer_auth(&tok)
+                .json(&json!({"memberIds": members, "clientRequestId": req_id}))
+                .send()
+                .await
+                .expect("create");
+            let st = resp.status().as_u16();
+            let v: Value = resp.json().await.expect("json");
+            assert_eq!(st, 201, "{v}");
+            uuid_field(&v, "/channel/id")
+        }
+    };
+    let ch1 = create_room(
+        alice.token.clone(),
+        vec![bob.id, carol.id],
+        "pend-r1".into(),
+    )
+    .await;
+    let ch2 = create_room(
+        alice.token.clone(),
+        vec![bob.id, carol.id],
+        "pend-r2".into(),
+    )
+    .await;
+    let ch3 = create_room(
+        bob.token.clone(),
+        vec![alice.id, carol.id],
+        "pend-r3".into(),
+    )
+    .await;
+
+    // Trigger TWO pending admissions by Alice in the SAME room (ch1) -> counts as 1 room!
+    for handle in [&h1, &h2] {
+        let (st, body) = w
+            .call_json(
+                Method::POST,
+                &format!("/v1/workspaces/{ws}/channels/{ch1}/messages"),
+                &alice.token,
+                Some(&json!({"body": format!("@{handle} 와줘"), "clientMsgId": Uuid::new_v4()})),
+            )
+            .await;
+        assert_eq!(st, 201, "{body}");
+    }
+    // Trigger ONE pending admission by Bob in ch3 -> must NOT count against Alice!
+    let (st_bm, bm) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/channels/{ch3}/messages"),
+            &bob.token,
+            Some(&json!({"body": format!("@{h1} 도와줘"), "clientMsgId": Uuid::new_v4()})),
+        )
+        .await;
+    assert_eq!(st_bm, 201, "{bm}");
+
+    // Alice has only 1 pending room (ch1 < 2) -> creating a new group DM still succeeds!
+    let (st_ok1, ok1) = w
+        .call_json(
+            Method::POST,
+            &path,
+            &alice.token,
+            Some(&json!({"memberIds": [bob.id, carol.id], "clientRequestId": "pend-under-cap"})),
+        )
+        .await;
+    assert_eq!(
+        st_ok1, 201,
+        "1 pending room (2 agents) must stay under cap 2: {ok1}"
+    );
+
+    // Now Alice triggers a pending admission in ch2 -> 2 distinct pending rooms (== cap 2).
+    let (st_am2, am2) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/channels/{ch2}/messages"),
+            &alice.token,
+            Some(&json!({"body": format!("@{h1} 두번째 방"), "clientMsgId": Uuid::new_v4()})),
+        )
+        .await;
+    assert_eq!(st_am2, 201, "{am2}");
+
+    let dms_before = w.dm_count(ws).await;
+    let (st_blocked, retry, b_blocked) = w
+        .call_json_with_retry_after(
+            Method::POST,
+            &path,
+            &alice.token,
+            Some(&json!({"memberIds": [bob.id, carol.id], "clientRequestId": "pend-at-cap"})),
+        )
+        .await;
+    assert_eq!(
+        st_blocked, 429,
+        "2 pending rooms must block new group DM creation: {b_blocked}"
+    );
+    assert_eq!(
+        b_blocked,
+        json!({"error": {"message": "rate limit exceeded"}})
+    );
+    assert!(retry.expect("Retry-After") >= 1);
+    assert_eq!(w.dm_count(ws).await, dms_before);
+
+    let audits = w.rate_limit_audit_details(ws, alice.id).await;
+    assert_eq!(
+        audits.len(),
+        1,
+        "expected 1 pending-rooms audit row: {audits:?}"
+    );
+    assert_eq!(
+        audits[0],
+        json!({
+            "schema": "oort.rate_limit.exceeded.v1",
+            "scope": "member",
+            "surface": "group_dm_create_pending_rooms",
+            "kind": "human",
+            "limit": 2,
+            "window_seconds": 0,
+        })
+    );
+
+    // Positive control 1: Bob has only 1 pending room (ch3 < 2) -> Bob can still create.
+    let (st_bob_ok, bob_ok) = w
+        .call_json(
+            Method::POST,
+            &path,
+            &bob.token,
+            Some(&json!({"memberIds": [alice.id, carol.id], "clientRequestId": "pend-bob-ok"})),
+        )
+        .await;
+    assert_eq!(st_bob_ok, 201, "bob has 1 pending room < 2: {bob_ok}");
+
+    // Positive control 2: Bob rejects ch2's card -> Alice drops to 1 pending room -> reopens!
+    let ch2_bob_card: Uuid = sqlx::query_scalar(
+        "SELECT id FROM approval \
+          WHERE workspace_id = $1 AND channel_id = $2 \
+            AND payload->'action'->'pins'->>'target' = $3 AND status = 'pending'",
+    )
+    .bind(ws)
+    .bind(ch2)
+    .bind(bob.id.to_string())
+    .fetch_one(&w.su)
+    .await
+    .expect("bob pending card in ch2");
+    let (st_rej, rej) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/approvals/{ch2_bob_card}/decision"),
+            &bob.token,
+            Some(&json!({
+                "approvalId": ch2_bob_card,
+                "approve": false,
+                "clientDecisionId": Uuid::new_v4(),
+            })),
+        )
+        .await;
+    assert_eq!(st_rej, 200, "reject ch2 card: {rej}");
+
+    let (st_reopen, reopen) = w
+        .call_json(
+            Method::POST,
+            &path,
+            &alice.token,
+            Some(&json!({"memberIds": [bob.id, carol.id], "clientRequestId": "pend-reopened"})),
+        )
+        .await;
+    assert_eq!(
+        st_reopen, 201,
+        "settling ch2 pending admission must reopen alice creation: {reopen}"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 24. #5390 — per-member write budgets on create & rename + 429 audit
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB with group_dm migration + bootstrap_roles.sql"]
+async fn group_dm_member_write_budgets_enforce_create_and_rename_with_audit_and_zero_writes() {
+    let _guard = test_lock().await;
+    let cfg = RateLimitConfig {
+        window_seconds: 60,
+        group_dm_create_per_member_limit: 2,
+        group_dm_rename_per_member_limit: 2,
+        group_dm_create_per_hour_limit: 50,
+        group_dm_create_per_day_limit: 50,
+        group_dm_create_pair_per_day_limit: 50,
+        group_dm_max_pending_admission_rooms: 50,
+        ..RateLimitConfig::default()
+    };
+    let w = World::boot_with_rate_limit(true, cfg).await;
+    let ws = w.workspace("gdm-rl-mw").await;
+    let alice = w.human(ws, "member", "앨리스").await;
+    let bob = w.human(ws, "member", "밥").await;
+    let carol = w.human(ws, "member", "캐롤").await;
+
+    let create_path = format!("/v1/workspaces/{ws}/dms/groups");
+    let (st1, r1) = w
+        .call_json(
+            Method::POST,
+            &create_path,
+            &alice.token,
+            Some(&json!({"memberIds": [bob.id, carol.id], "clientRequestId": "mw-c1"})),
+        )
+        .await;
+    assert_eq!(st1, 201, "{r1}");
+    let ch1 = uuid_field(&r1, "/channel/id");
+
+    let (st2, r2) = w
+        .call_json(
+            Method::POST,
+            &create_path,
+            &alice.token,
+            Some(&json!({"memberIds": [bob.id, carol.id], "clientRequestId": "mw-c2"})),
+        )
+        .await;
+    assert_eq!(st2, 201, "{r2}");
+
+    // 3rd & 4th creates hit MemberWrite::GroupDmCreate -> 429 + Retry-After + 1 audit row + 0 new rooms.
+    let (st3, retry3, b3) = w
+        .call_json_with_retry_after(
+            Method::POST,
+            &create_path,
+            &alice.token,
+            Some(&json!({"memberIds": [bob.id, carol.id], "clientRequestId": "mw-c3"})),
+        )
+        .await;
+    assert_eq!(st3, 429, "3rd create must hit write budget: {b3}");
+    assert!((1..=60).contains(&retry3.expect("Retry-After")));
+    assert_eq!(b3, json!({"error": {"message": "rate limit exceeded"}}));
+    let (st4, _, _) = w
+        .call_json_with_retry_after(
+            Method::POST,
+            &create_path,
+            &alice.token,
+            Some(&json!({"memberIds": [bob.id, carol.id], "clientRequestId": "mw-c4"})),
+        )
+        .await;
+    assert_eq!(st4, 429);
+    assert_eq!(w.dm_count(ws).await, 2, "429 must leave 0 new rooms");
+
+    // Positive control: Bob's create budget is independent.
+    let (st_bob_c, bob_c) = w
+        .call_json(
+            Method::POST,
+            &create_path,
+            &bob.token,
+            Some(&json!({"memberIds": [alice.id, carol.id], "clientRequestId": "mw-bob-c1"})),
+        )
+        .await;
+    assert_eq!(st_bob_c, 201, "{bob_c}");
+
+    // Alice's rename budget is separate from create: 2 renames pass, 3rd is 429 with 0 writes.
+    let rename_path = format!("/v1/workspaces/{ws}/dms/{ch1}");
+    for (idx, name) in [(1, "이름하나"), (2, "이름둘")] {
+        let (st, body) = w
+            .call_json(
+                Method::PATCH,
+                &rename_path,
+                &alice.token,
+                Some(&json!({"name": name})),
+            )
+            .await;
+        assert_eq!(st, 200, "rename {idx}: {body}");
+    }
+    let rename_sys_before: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM message \
+          WHERE channel_id = $1 AND type = 'system' AND props->>'kind' = 'renamed'",
+    )
+    .bind(ch1)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+
+    let (st_r3, retry_r3, b_r3) = w
+        .call_json_with_retry_after(
+            Method::PATCH,
+            &rename_path,
+            &alice.token,
+            Some(&json!({"name": "막혀야함"})),
+        )
+        .await;
+    assert_eq!(st_r3, 429, "3rd rename must hit write budget: {b_r3}");
+    assert!((1..=60).contains(&retry_r3.expect("Retry-After")));
+    assert_eq!(b_r3, json!({"error": {"message": "rate limit exceeded"}}));
+
+    let stored_name: Option<String> = sqlx::query_scalar("SELECT name FROM channel WHERE id = $1")
+        .bind(ch1)
+        .fetch_one(&w.su)
+        .await
+        .unwrap();
+    assert_eq!(stored_name.as_deref(), Some("이름둘"));
+    let rename_sys_after: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM message \
+          WHERE channel_id = $1 AND type = 'system' AND props->>'kind' = 'renamed'",
+    )
+    .bind(ch1)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(rename_sys_after, rename_sys_before);
+
+    // Positive control: Bob can still rename ch1.
+    let (st_bob_r, bob_r) = w
+        .call_json(
+            Method::PATCH,
+            &rename_path,
+            &bob.token,
+            Some(&json!({"name": "밥이바꿈"})),
+        )
+        .await;
+    assert_eq!(st_bob_r, 200, "{bob_r}");
+
+    // Verify Alice's rate_limit.exceeded audit rows: 1 for group_dm_create + 1 for group_dm_rename.
+    let audits = w.rate_limit_audit_details(ws, alice.id).await;
+    assert_eq!(
+        audits,
+        vec![
+            json!({
+                "schema": "oort.rate_limit.exceeded.v1",
+                "scope": "member",
+                "surface": "group_dm_create",
+                "kind": "human",
+                "limit": 2,
+                "window_seconds": 60,
+            }),
+            json!({
+                "schema": "oort.rate_limit.exceeded.v1",
+                "scope": "member",
+                "surface": "group_dm_rename",
+                "kind": "human",
+                "limit": 2,
+                "window_seconds": 60,
+            }),
+        ]
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 25. #5390 — DM_LIST_LIMIT (500) + latest readable activity ordering
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB with group_dm migration + bootstrap_roles.sql"]
+async fn dm_list_orders_by_latest_readable_activity_and_caps_at_500_dropping_501st_oldest() {
+    let _guard = test_lock().await;
+    let w = World::boot(true).await;
+    let ws = w.workspace("gdm-list-limit").await;
+    let alice = w.human(ws, "member", "앨리스").await;
+    let bob = w.human(ws, "member", "밥").await;
+    let carol = w.human(ws, "member", "캐롤").await;
+
+    // Seed 501 active group DMs for alice, bob, carol with staggered created_at:
+    //   i = 1   -> oldest_active      (created 30 days ago; will get a fresh readable message NOW)
+    //   i = 2   -> oldest_inactive_501 (created 29 days ago; will get ONLY a `renamed` system line NOW)
+    //   i = 3..=501 -> 499 newer rooms (created 28 days .. 1 hour ago; no readable messages)
+    let total = (DM_LIST_LIMIT + 1) as usize;
+    let mut channel_ids: Vec<Uuid> = Vec::with_capacity(total);
+    let mut ages_secs: Vec<i64> = Vec::with_capacity(total);
+    for idx in 0..total {
+        channel_ids.push(Uuid::new_v4());
+        // idx=0 -> 30d old (oldest), idx=1 -> 29d old (2nd oldest), idx=2..500 -> decreasing age
+        let age = if idx == 0 {
+            30 * 86_400
+        } else if idx == 1 {
+            29 * 86_400
+        } else {
+            (28 * 86_400) - ((idx as i64) * 3_600)
+        };
+        ages_secs.push(age);
+    }
+    let oldest_active = channel_ids[0];
+    let oldest_inactive_501 = channel_ids[1];
+    let newest_empty = channel_ids[total - 1];
+
+    sqlx::query(
+        "INSERT INTO channel (id, workspace_id, kind, dm_key, created_by, created_at, updated_at) \
+         SELECT u.id, $1, 'dm'::channel_kind, 'group:' || u.id::text, $2, \
+                now() - make_interval(secs => u.age::double precision), \
+                now() - make_interval(secs => u.age::double precision) \
+           FROM unnest($3::uuid[], $4::bigint[]) AS u(id, age)",
+    )
+    .bind(ws)
+    .bind(alice.id)
+    .bind(&channel_ids)
+    .bind(&ages_secs)
+    .execute(&w.su)
+    .await
+    .expect("bulk seed 501 group DMs");
+
+    sqlx::query(
+        "INSERT INTO channel_seq (channel_id, workspace_id, last_seq) \
+         SELECT id, $1, 0 FROM unnest($2::uuid[]) AS u(id)",
+    )
+    .bind(ws)
+    .bind(&channel_ids)
+    .execute(&w.su)
+    .await
+    .expect("bulk seed 501 channel_seq rows");
+
+    for member_id in [alice.id, bob.id, carol.id] {
+        sqlx::query(
+            "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+             SELECT $1, u.id, $2, 'member'::membership_role FROM unnest($3::uuid[]) AS u(id)",
+        )
+        .bind(ws)
+        .bind(member_id)
+        .bind(&channel_ids)
+        .execute(&w.su)
+        .await
+        .expect("bulk seed 501 memberships");
+    }
+
+    // Send a real readable text message into `oldest_active` NOW (raises last_readable_seq = 1).
+    let (st_send, sent) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/channels/{oldest_active}/messages"),
+            &alice.token,
+            Some(&json!({"body": "가장 오래된 방의 최신 활동", "clientMsgId": Uuid::new_v4()})),
+        )
+        .await;
+    assert_eq!(st_send, 201, "{sent}");
+
+    // Rename `oldest_inactive_501` NOW: writes a `renamed` system line (last_readable_seq stays 0!).
+    let (st_ren, ren) = w
+        .call_json(
+            Method::PATCH,
+            &format!("/v1/workspaces/{ws}/dms/{oldest_inactive_501}"),
+            &alice.token,
+            Some(&json!({"name": "시스템줄만있는방"})),
+        )
+        .await;
+    assert_eq!(st_ren, 200, "{ren}");
+
+    // Query GET /dms as creator alice (sees all 501 rooms before LIMIT 500):
+    let (st_list, listed) = w
+        .call_json(
+            Method::GET,
+            &format!("/v1/workspaces/{ws}/dms"),
+            &alice.token,
+            None,
+        )
+        .await;
+    assert_eq!(st_list, 200, "{listed}");
+    let channels = listed["channels"].as_array().expect("channels array");
+    assert_eq!(
+        channels.len(),
+        DM_LIST_LIMIT as usize,
+        "GET /dms must cap at DM_LIST_LIMIT (500)"
+    );
+    let returned_ids: Vec<Uuid> = channels
+        .iter()
+        .map(|c| Uuid::parse_str(c["id"].as_str().expect("channel id")).expect("uuid"))
+        .collect();
+
+    // Oldest-created room with newest readable activity MUST rank #1 and survive the 500 cap.
+    assert_eq!(
+        returned_ids[0], oldest_active,
+        "oldest-created room with latest readable activity must rank first"
+    );
+    // Second position is the newest empty room (created_at fallback).
+    assert_eq!(
+        returned_ids[1], newest_empty,
+        "newest empty room must rank right after the active room"
+    );
+    // 501st oldest inactive room MUST be dropped, even though it just got a `renamed` system line.
+    assert!(
+        !returned_ids.contains(&oldest_inactive_501),
+        "501st oldest room without readable activity must be cut off by DM_LIST_LIMIT"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 26. #5390 — D12 system-line push filter & approval_request / approvalsPending
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB with group_dm migration + bootstrap_roles.sql"]
+async fn group_dm_system_lines_and_adr0217_result_lines_push_zero_while_approval_cards_and_approvals_pending_stay_live(
+) {
+    let _guard = test_lock().await;
+    let w = World::boot(true).await;
+    let notifier = momo_notifier_pool().await;
+    let ws = w.workspace("gdm-d12-push").await;
+
+    let alice = w.human(ws, "member", "앨리스").await;
+    let bob = w.human(ws, "member", "밥").await;
+    let carol = w.human(ws, "member", "캐롤").await;
+    let departed = w.human(ws, "member", "나간사람").await;
+    let agent = w
+        .seed_agent(ws, alice.id, "팀봇", "workspace", false, false)
+        .await;
+    let agent_handle = w.agent_handle(agent).await;
+
+    // Seed push devices for every human (including departed) and for the agent.
+    for member_id in [alice.id, bob.id, carol.id, departed.id, agent] {
+        w.seed_push_device(ws, member_id).await;
+    }
+
+    // Create group DM [alice, bob, carol, departed], then mark `departed` left.
+    let (st_c, created) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/dms/groups"),
+            &alice.token,
+            Some(&json!({
+                "memberIds": [bob.id, carol.id, departed.id],
+                "clientRequestId": "d12-push-room",
+            })),
+        )
+        .await;
+    assert_eq!(st_c, 201, "{created}");
+    let ch = uuid_field(&created, "/channel/id");
+
+    sqlx::query("UPDATE membership SET left_at = now() WHERE channel_id = $1 AND member_id = $2")
+        .bind(ch)
+        .bind(departed.id)
+        .execute(&w.su)
+        .await
+        .expect("mark departed left");
+
+    // 1. Send a real human text message FIRST so `channel_seq.last_readable_seq > 0`
+    //    (ensuring D8's empty-room filter is NOT what hides the system lines below).
+    let (st_txt, txt) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/channels/{ch}/messages"),
+            &alice.token,
+            Some(&json!({"body": "사람 일반 메시지예요", "clientMsgId": Uuid::new_v4()})),
+        )
+        .await;
+    assert_eq!(st_txt, 201, "{txt}");
+    let human_msg_id = uuid_field(&txt, "/id");
+
+    let mut nconn = notifier.acquire().await.expect("notifier conn");
+    let human_targets = judge_targets(&mut nconn, ws, human_msg_id)
+        .await
+        .expect("judge human message");
+    let human_recipients: BTreeSet<Uuid> = human_targets.iter().map(|t| t.member_id).collect();
+    assert_eq!(
+        human_recipients,
+        BTreeSet::from([bob.id, carol.id]),
+        "human text message must push active humans minus author (0 for departed/agent): {human_targets:?}"
+    );
+    assert!(human_targets.iter().all(|t| t.reason == PushReason::Dm));
+
+    // Departed member has 0 inbox items for this DM.
+    let (_, dep_inbox) = w
+        .call_json(
+            Method::GET,
+            &format!("/v1/workspaces/{ws}/inbox"),
+            &departed.token,
+            None,
+        )
+        .await;
+    assert_eq!(
+        dep_inbox["items"].as_array().unwrap().len(),
+        0,
+        "departed human must have 0 inbox items: {dep_inbox}"
+    );
+
+    // 2. Write all 4 ADR-0221 group DM system lines + both ADR-0217 result lines into the
+    //    now-active (`last_readable_seq > 0`) group DM. Every one MUST produce 0 push rows!
+    let system_cases: Vec<(&str, Uuid, &str, Value)> = vec![
+        (
+            "group_created",
+            alice.id,
+            "앨리스님이 이 대화를 만들었어요",
+            json!({"kind": "group_created", "actor_member_id": alice.id}),
+        ),
+        (
+            "member_left",
+            departed.id,
+            "나간사람님이 나갔어요",
+            json!({"kind": "member_left", "actor_member_id": departed.id}),
+        ),
+        (
+            "renamed",
+            alice.id,
+            "앨리스님이 이름을 \"출시방\"로 바꿨어요",
+            json!({"kind": "renamed", "actor_member_id": alice.id, "old_name": null, "new_name": "출시방"}),
+        ),
+        (
+            "agent_invited",
+            alice.id,
+            "앨리스님이 팀봇을 이 대화에 부르고 싶어 해요",
+            json!({"kind": "agent_invited", "actor_member_id": alice.id, "agent_member_id": agent}),
+        ),
+        (
+            "dm_agent_membership.joined",
+            bob.id,
+            "팀봇이 들어왔어요 · 이후 대화를 봐요",
+            json!({"kind": "dm_agent_membership", "agent_member_id": agent, "event": "joined"}),
+        ),
+        (
+            "dm_agent_membership.removed",
+            bob.id,
+            "팀봇을 내보냈어요 · 이제 이 대화를 보지 못해요",
+            json!({"kind": "dm_agent_membership", "agent_member_id": agent, "event": "removed"}),
+        ),
+    ];
+
+    let mut agent_invited_msg_id = None;
+    let mut system_msg_ids = BTreeSet::new();
+    for (label, author, body_text, props) in system_cases {
+        let body_owned = body_text.to_string();
+        let inserted = with_tenant_tx(&w.app, ws, move |conn| {
+            Box::pin(async move {
+                send_message_in_tx(
+                    conn,
+                    ws,
+                    NewMessage {
+                        channel_id: ch,
+                        author_member_id: author,
+                        message_type: MessageType::System,
+                        body: Some(body_owned),
+                        props,
+                        root_id: None,
+                        reply_to_id: None,
+                        client_msg_id: None,
+                        run_id: None,
+                        hlc_ts: None,
+                        hlc_count: None,
+                    },
+                )
+                .await
+            })
+        })
+        .await
+        .unwrap_or_else(|e| panic!("insert system line {label}: {e}"));
+        let msg_id = inserted.message.id;
+        if label == "agent_invited" {
+            agent_invited_msg_id = Some(msg_id);
+        }
+        system_msg_ids.insert(msg_id);
+
+        let targets = judge_targets(&mut nconn, ws, msg_id)
+            .await
+            .unwrap_or_else(|e| panic!("judge {label}: {e}"));
+        assert_eq!(
+            targets.len(),
+            0,
+            "D12: system line `{label}` in active group DM must produce 0 push rows: {targets:?}"
+        );
+    }
+
+    // Confirm none of the 6 system lines produced an inbox item for bob or carol.
+    for (who, tok) in [("bob", &bob.token), ("carol", &carol.token)] {
+        let (_, inbox) = w
+            .call_json(
+                Method::GET,
+                &format!("/v1/workspaces/{ws}/inbox"),
+                tok,
+                None,
+            )
+            .await;
+        for item in inbox["items"].as_array().unwrap() {
+            let mid = Uuid::parse_str(item["message"]["id"].as_str().unwrap()).unwrap();
+            assert!(
+                !system_msg_ids.contains(&mid),
+                "{who} inbox must not contain system line {mid}: {inbox}"
+            );
+        }
+    }
+
+    // 3a. `@`-mention consent cards (real ADR-0217 route): alice mentions @agent ->
+    //     creates `approval_request` cards pinned to bob and carol.
+    let (st_at, at_body) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/channels/{ch}/messages"),
+            &alice.token,
+            Some(&json!({
+                "body": format!("@{agent_handle} 합류해 주세요"),
+                "clientMsgId": Uuid::new_v4(),
+            })),
+        )
+        .await;
+    assert_eq!(st_at, 201, "{at_body}");
+
+    let at_cards: Vec<(Uuid, Uuid, String)> = sqlx::query_as(
+        "SELECT id, request_message_id, payload->'action'->'pins'->>'target' \
+           FROM approval \
+          WHERE workspace_id = $1 AND channel_id = $2 AND status = 'pending'",
+    )
+    .bind(ws)
+    .bind(ch)
+    .fetch_all(&w.su)
+    .await
+    .expect("query @-mention admission cards");
+    assert_eq!(
+        at_cards.len(),
+        2,
+        "expected 2 @-mention cards (bob & carol)"
+    );
+
+    let mut bob_at_approval_id = None;
+    let mut carol_at_approval_id = None;
+    for (approval_id, card_msg_id, target_str) in &at_cards {
+        let target_id = Uuid::parse_str(target_str).expect("pinned target uuid");
+        if target_id == bob.id {
+            bob_at_approval_id = Some(*approval_id);
+        } else if target_id == carol.id {
+            carol_at_approval_id = Some(*approval_id);
+        }
+        let targets = judge_targets(&mut nconn, ws, *card_msg_id)
+            .await
+            .expect("judge @-mention approval card");
+        assert_eq!(
+            targets.len(),
+            1,
+            "@-mention approval_request card must push exactly its pinned target: {targets:?}"
+        );
+        assert_eq!(targets[0].member_id, target_id);
+        assert_eq!(targets[0].reason, PushReason::ApprovalRequest);
+        assert_eq!(targets[0].approval_id, Some(*approval_id));
+    }
+    let bob_at_approval_id = bob_at_approval_id.expect("bob @-mention approval id");
+    let carol_at_approval_id = carol_at_approval_id.expect("carol @-mention approval id");
+
+    // 3b. Pre-admission shaped consent card (ADR-0221 D6: trigger = `agent_invited` system line,
+    //     card = `MessageType::ApprovalRequest` pinned to bob) — verifies both push judgment AND
+    //     `GET /inbox` `approvalsPending` stay live for pre-admission cards as well!
+    let agent2 = w
+        .seed_agent(ws, alice.id, "사전봇", "workspace", false, false)
+        .await;
+    let trigger_sys_id = agent_invited_msg_id.expect("agent_invited message id");
+    let pre_adm_id = Uuid::new_v4();
+    let expires = chrono::Utc::now() + chrono::Duration::minutes(15);
+    sqlx::query(
+        "INSERT INTO dm_agent_admission \
+           (id, workspace_id, channel_id, agent_member_id, requested_by, \
+            trigger_message_id, required_human_ids, expires_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+    )
+    .bind(pre_adm_id)
+    .bind(ws)
+    .bind(ch)
+    .bind(agent2)
+    .bind(alice.id)
+    .bind(trigger_sys_id)
+    .bind(vec![bob.id, carol.id])
+    .bind(expires)
+    .execute(&w.su)
+    .await
+    .expect("seed pre-admission row");
+
+    let (pre_approval_id, pre_card_msg_id) = with_tenant_tx(&w.app, ws, move |conn| {
+        Box::pin(async move {
+            let held = momo_agent::create_held_agent_run_in_tx(
+                conn,
+                ws,
+                momo_agent::NewAgentRun {
+                    channel_id: ch,
+                    trigger: momo_agent::RunTrigger::Work {
+                        channel_id: ch,
+                        actor_member_id: alice.id,
+                        agent_member_id: agent2,
+                        client_run_id: pre_adm_id,
+                    },
+                    parent_run_id: None,
+                    max_steps: 50,
+                    depth: 0,
+                    input: json!({"hold": "channel_grant", "dm_admission_id": pre_adm_id}),
+                },
+                expires,
+            )
+            .await?;
+            let payload = json!({
+                "origin": "dm_agent_admission",
+                "dm_admission_id": pre_adm_id,
+                "action": {
+                    "id": momo_agent::actions::ACTION_DM_AGENT_ADMIT,
+                    "args": {},
+                    "pins": {"target": bob.id},
+                    "requested_for": alice.id,
+                }
+            });
+            let approval_id = momo_agent::create_pending_approval_in_tx(
+                conn,
+                ws,
+                momo_agent::NewApproval {
+                    run_id: held.id,
+                    channel_id: ch,
+                    requested_by: agent2,
+                    action_type: momo_agent::ACTION_TYPE_WORKSPACE_ACTION.into(),
+                    payload,
+                    expires_at: expires,
+                },
+            )
+            .await?;
+            let card = send_message_in_tx(
+                conn,
+                ws,
+                NewMessage {
+                    channel_id: ch,
+                    author_member_id: alice.id,
+                    message_type: MessageType::ApprovalRequest,
+                    body: Some("사전봇을 이 대화에 부르고 싶어 해요".into()),
+                    props: json!({
+                        "origin": "dm_agent_admission",
+                        "approval_id": approval_id,
+                        "target_member_id": bob.id,
+                        "status": "pending",
+                    }),
+                    root_id: None,
+                    reply_to_id: None,
+                    client_msg_id: Some(momo_agent::card_client_msg_id(approval_id)),
+                    run_id: Some(held.id),
+                    hlc_ts: None,
+                    hlc_count: None,
+                },
+            )
+            .await?;
+            momo_agent::attach_request_message_in_tx(conn, ws, approval_id, card.message.id)
+                .await?;
+            Ok((approval_id, card.message.id))
+        })
+    })
+    .await
+    .expect("seed pre-admission card");
+
+    // Pre-admission card pushes ONLY pinned target bob with ApprovalRequest;
+    // the triggering `agent_invited` system line stays at 0 push rows.
+    let pre_targets = judge_targets(&mut nconn, ws, pre_card_msg_id)
+        .await
+        .expect("judge pre-admission card");
+    assert_eq!(
+        pre_targets.len(),
+        1,
+        "pre-admission approval_request card must push pinned target bob: {pre_targets:?}"
+    );
+    assert_eq!(pre_targets[0].member_id, bob.id);
+    assert_eq!(pre_targets[0].reason, PushReason::ApprovalRequest);
+    assert_eq!(pre_targets[0].approval_id, Some(pre_approval_id));
+
+    let trigger_targets_again = judge_targets(&mut nconn, ws, trigger_sys_id)
+        .await
+        .expect("re-judge agent_invited system line");
+    assert_eq!(trigger_targets_again.len(), 0);
+
+    // 4. `GET /inbox` `approvalsPending` stays live for BOTH `@`-mention and pre-admission cards!
+    let (st_bi, bob_inbox) = w
+        .call_json(
+            Method::GET,
+            &format!("/v1/workspaces/{ws}/inbox"),
+            &bob.token,
+            None,
+        )
+        .await;
+    assert_eq!(st_bi, 200, "{bob_inbox}");
+    let bob_pending_ids: BTreeSet<Uuid> = bob_inbox["approvalsPending"]
+        .as_array()
+        .expect("approvalsPending array")
+        .iter()
+        .map(|a| Uuid::parse_str(a["id"].as_str().expect("approval id")).expect("uuid"))
+        .collect();
+    assert!(
+        bob_pending_ids.contains(&bob_at_approval_id),
+        "bob approvalsPending must include @-mention card: {bob_inbox}"
+    );
+    assert!(
+        bob_pending_ids.contains(&pre_approval_id),
+        "bob approvalsPending must include pre-admission card: {bob_inbox}"
+    );
+
+    let (st_ci, carol_inbox) = w
+        .call_json(
+            Method::GET,
+            &format!("/v1/workspaces/{ws}/inbox"),
+            &carol.token,
+            None,
+        )
+        .await;
+    assert_eq!(st_ci, 200, "{carol_inbox}");
+    let carol_pending_ids: BTreeSet<Uuid> = carol_inbox["approvalsPending"]
+        .as_array()
+        .expect("approvalsPending array")
+        .iter()
+        .map(|a| Uuid::parse_str(a["id"].as_str().expect("approval id")).expect("uuid"))
+        .collect();
+    assert!(
+        carol_pending_ids.contains(&carol_at_approval_id),
+        "carol approvalsPending must include @-mention card: {carol_inbox}"
+    );
+
+    // 5. Positive control (ADR-0221 D12 narrowed filter): in a 1:1 human↔agent DM,
+    //    system lines outside the outcome-only list (run stall timeout and run failure
+    //    with no `props.kind`) keep pushing the asking human on the `dm` arm.
+    let (st_dm1, dm1_body) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/dms"),
+            &alice.token,
+            Some(&json!({"memberId": agent})),
+        )
+        .await;
+    assert!(
+        st_dm1 == 200 || st_dm1 == 201,
+        "open 1:1 agent DM failed ({st_dm1}): {dm1_body}"
+    );
+    let dm_1to1 = uuid_field(&dm1_body, "/channel/id");
+
+    let (timeout_msg_id, failure_msg_id) = with_tenant_tx(&w.app, ws, move |conn| {
+        Box::pin(async move {
+            let question = send_message_in_tx(
+                conn,
+                ws,
+                NewMessage {
+                    channel_id: dm_1to1,
+                    author_member_id: alice.id,
+                    message_type: MessageType::Text,
+                    body: Some("상태를 알려 주세요".into()),
+                    props: json!({}),
+                    root_id: None,
+                    reply_to_id: None,
+                    client_msg_id: None,
+                    run_id: None,
+                    hlc_ts: None,
+                    hlc_count: None,
+                },
+            )
+            .await?;
+
+            let run = create_agent_run_in_tx(
+                conn,
+                ws,
+                NewAgentRun {
+                    channel_id: dm_1to1,
+                    trigger: RunTrigger::Mention {
+                        message_id: question.message.id,
+                        agent_member_id: agent,
+                    },
+                    parent_run_id: None,
+                    max_steps: 4,
+                    depth: 0,
+                    input: json!({"type": "mention"}),
+                },
+            )
+            .await?;
+
+            let timeout_line = send_message_in_tx(
+                conn,
+                ws,
+                NewMessage {
+                    channel_id: dm_1to1,
+                    author_member_id: agent,
+                    message_type: MessageType::System,
+                    body: Some("응답 시간이 지나 실행이 끝났어요".into()),
+                    props: json!({
+                        "kind": "agent_run_timed_out",
+                        "code": "lease_abandoned",
+                        "run_id": run.id.to_string(),
+                        momo_agent::PROP_ANSWERS_MESSAGE_ID: question.message.id.to_string(),
+                    }),
+                    root_id: None,
+                    reply_to_id: None,
+                    client_msg_id: Some(Uuid::new_v5(&run.id, b"agent_run_timed_out")),
+                    run_id: Some(run.id),
+                    hlc_ts: None,
+                    hlc_count: None,
+                },
+            )
+            .await?;
+
+            let failure_line = send_message_in_tx(
+                conn,
+                ws,
+                NewMessage {
+                    channel_id: dm_1to1,
+                    author_member_id: agent,
+                    message_type: MessageType::System,
+                    body: Some("실행 중 오류가 발생했어요".into()),
+                    props: json!({
+                        "run_id": run.id.to_string(),
+                        "outcome": "failed",
+                    }),
+                    root_id: None,
+                    reply_to_id: Some(question.message.id),
+                    client_msg_id: None,
+                    run_id: Some(run.id),
+                    hlc_ts: None,
+                    hlc_count: None,
+                },
+            )
+            .await?;
+
+            Ok((timeout_line.message.id, failure_line.message.id))
+        })
+    })
+    .await
+    .expect("seed 1:1 agent DM timeout and failure system lines");
+
+    let timeout_targets = judge_targets(&mut nconn, ws, timeout_msg_id)
+        .await
+        .expect("judge 1:1 agent DM timeout system line");
+    assert_eq!(
+        timeout_targets.len(),
+        1,
+        "1:1 agent DM timeout system line must push the asking human: {timeout_targets:?}"
+    );
+    assert_eq!(timeout_targets[0].member_id, alice.id);
+    assert_eq!(timeout_targets[0].reason, PushReason::Dm);
+
+    let failure_targets = judge_targets(&mut nconn, ws, failure_msg_id)
+        .await
+        .expect("judge 1:1 agent DM failure system line");
+    assert_eq!(
+        failure_targets.len(),
+        1,
+        "1:1 agent DM failure system line (null props.kind) must push the asking human: {failure_targets:?}"
+    );
+    assert_eq!(failure_targets[0].member_id, alice.id);
+    assert_eq!(failure_targets[0].reason, PushReason::Dm);
+}
+
+// ---------------------------------------------------------------------------
+// 27. #5390 — concurrent distinct creates at cap boundary serialize under creator lock
+// ---------------------------------------------------------------------------
+
+/// ADR-0221 D2 ④ (#5390): at cap `n - 1`, two concurrent distinct `clientRequestId`
+/// creations serialize under the per-creator advisory lock so exactly one returns
+/// `201`, the other returns `429`, and total rooms remain `n`.
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB with group_dm migration + bootstrap_roles.sql"]
+async fn group_dm_concurrent_distinct_creates_at_cap_boundary_serialize_under_creator_lock() {
+    let _guard = test_lock().await;
+    let cap_n: usize = 2;
+    let cfg = RateLimitConfig {
+        group_dm_create_per_member_limit: 50,
+        group_dm_create_per_hour_limit: cap_n as u32,
+        group_dm_create_per_day_limit: 50,
+        group_dm_create_pair_per_day_limit: 50,
+        group_dm_max_pending_admission_rooms: 50,
+        ..RateLimitConfig::default()
+    };
+    let w1 = World::boot_with_rate_limit(true, cfg).await;
+    let ws = w1.workspace("gdm-conc-cap").await;
+    let alice = w1.human(ws, "member", "앨리스").await;
+    let bob = w1.human(ws, "member", "밥").await;
+    let carol = w1.human(ws, "member", "캐롤").await;
+    let dave = w1.human(ws, "member", "데이브").await;
+
+    let path = format!("/v1/workspaces/{ws}/dms/groups");
+
+    // Seed `n - 1` rooms on w1 so the creator sits one slot below the hourly cap.
+    let (st_seed, seed_body) = w1
+        .call_json(
+            Method::POST,
+            &path,
+            &alice.token,
+            Some(&json!({
+                "memberIds": [bob.id, carol.id],
+                "clientRequestId": "conc-seed-1",
+            })),
+        )
+        .await;
+    assert_eq!(st_seed, 201, "seed room must succeed: {seed_body}");
+    assert_eq!(w1.dm_count(ws).await, (cap_n - 1) as i64);
+
+    // Boot a fresh instance with an empty in-process limiter so both concurrent
+    // distinct requests enforce the DB hard cap under the creator advisory lock.
+    let w2 = std::sync::Arc::new(w1.restart_with_rate_limit(true, cfg).await);
+    let req_a_id = format!("conc-distinct-a-{ws}");
+    let req_b_id = format!("conc-distinct-b-{ws}");
+    let gate_key = format!("test-hold-5390:{ws}");
+
+    // Hold request A inside its transaction (after cap check, before commit) via
+    // a dedicated advisory lock so request B genuinely overlaps without fixed sleeps.
+    sqlx::query(
+        "CREATE OR REPLACE FUNCTION public.test_hold_group_dm_create_5390() RETURNS trigger \
+         LANGUAGE plpgsql AS $$ BEGIN \
+           IF NEW.client_request_id = 'conc-distinct-a-' || NEW.workspace_id::text THEN \
+             PERFORM pg_advisory_xact_lock( \
+               hashtextextended('test-hold-5390:' || NEW.workspace_id::text, 0) \
+             ); \
+           END IF; \
+           RETURN NEW; \
+         END $$",
+    )
+    .execute(&w2.su)
+    .await
+    .expect("create hold fn");
+    sqlx::query("DROP TRIGGER IF EXISTS test_hold_group_dm_create_5390_trg ON channel")
+        .execute(&w2.su)
+        .await
+        .expect("drop stale hold trg");
+    sqlx::query(
+        "CREATE TRIGGER test_hold_group_dm_create_5390_trg BEFORE INSERT ON channel \
+         FOR EACH ROW EXECUTE FUNCTION public.test_hold_group_dm_create_5390()",
+    )
+    .execute(&w2.su)
+    .await
+    .expect("create hold trg");
+
+    let mut gate_tx = w2.su.begin().await.expect("begin gate tx");
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))")
+        .bind(&gate_key)
+        .execute(&mut *gate_tx)
+        .await
+        .expect("acquire gate lock");
+    let gate_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *gate_tx)
+        .await
+        .expect("read gate pid");
+
+    let req_a_handle = {
+        let w2 = std::sync::Arc::clone(&w2);
+        let path = path.clone();
+        let token = alice.token.clone();
+        let body = json!({
+            "memberIds": [bob.id, dave.id],
+            "clientRequestId": req_a_id,
+        });
+        tokio::spawn(async move {
+            w2.call_json_with_retry_after(Method::POST, &path, &token, Some(&body))
+                .await
+        })
+    };
+
+    let mut req_a_pid: Option<i32> = None;
+    for _ in 0..500 {
+        req_a_pid = sqlx::query_scalar(
+            "SELECT pid FROM pg_stat_activity \
+              WHERE datname = current_database() \
+                AND wait_event_type = 'Lock' \
+                AND wait_event = 'advisory' \
+                AND $1 = ANY(pg_blocking_pids(pid)) \
+              LIMIT 1",
+        )
+        .bind(gate_pid)
+        .fetch_optional(&w2.su)
+        .await
+        .expect("poll req_a gate wait");
+        if req_a_pid.is_some() || req_a_handle.is_finished() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    let req_b_handle = {
+        let w2 = std::sync::Arc::clone(&w2);
+        let path = path.clone();
+        let token = alice.token.clone();
+        let body = json!({
+            "memberIds": [carol.id, dave.id],
+            "clientRequestId": req_b_id,
+        });
+        tokio::spawn(async move {
+            w2.call_json_with_retry_after(Method::POST, &path, &token, Some(&body))
+                .await
+        })
+    };
+
+    let mut saw_creator_lock_wait = false;
+    if let Some(a_pid) = req_a_pid {
+        for _ in 0..500 {
+            let b_waiting: Option<i32> = sqlx::query_scalar(
+                "SELECT pid FROM pg_stat_activity \
+                  WHERE datname = current_database() \
+                    AND wait_event_type = 'Lock' \
+                    AND wait_event = 'advisory' \
+                    AND $1 = ANY(pg_blocking_pids(pid)) \
+                  LIMIT 1",
+            )
+            .bind(a_pid)
+            .fetch_optional(&w2.su)
+            .await
+            .expect("poll req_b creator lock wait");
+            if b_waiting.is_some() {
+                saw_creator_lock_wait = true;
+                break;
+            }
+            if req_b_handle.is_finished() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
+    gate_tx.rollback().await.expect("release gate tx");
+    let res_a = tokio::time::timeout(Duration::from_secs(30), req_a_handle)
+        .await
+        .expect("req_a timed out")
+        .expect("req_a join");
+    let res_b = tokio::time::timeout(Duration::from_secs(30), req_b_handle)
+        .await
+        .expect("req_b timed out")
+        .expect("req_b join");
+
+    sqlx::query("DROP TRIGGER IF EXISTS test_hold_group_dm_create_5390_trg ON channel")
+        .execute(&w2.su)
+        .await
+        .expect("drop hold trg");
+    sqlx::query("DROP FUNCTION IF EXISTS public.test_hold_group_dm_create_5390()")
+        .execute(&w2.su)
+        .await
+        .expect("drop hold fn");
+
+    assert!(
+        req_a_pid.is_some(),
+        "request A must reach channel INSERT while gate lock is held"
+    );
+    assert!(
+        saw_creator_lock_wait,
+        "second distinct create must wait on the creator advisory lock held by request A: a={res_a:?} b={res_b:?}"
+    );
+
+    let mut statuses = vec![res_a.0, res_b.0];
+    statuses.sort_unstable();
+    assert_eq!(
+        statuses,
+        vec![201, 429],
+        "at cap n-1, exactly one distinct concurrent create must return 201 and the other 429: a={res_a:?} b={res_b:?}"
+    );
+    assert_eq!(
+        w2.dm_count(ws).await,
+        cap_n as i64,
+        "room count must stay at cap n={cap_n}"
+    );
+
+    let (rejected_status, retry_after, rejected_body) = if res_a.0 == 429 { res_a } else { res_b };
+    assert_eq!(rejected_status, 429);
+    assert_eq!(
+        rejected_body,
+        json!({"error": {"message": "rate limit exceeded"}})
+    );
+    let retry_after = retry_after.expect("concurrent 429 must carry Retry-After");
+    assert!(
+        (1..=3600).contains(&retry_after),
+        "Retry-After={retry_after}"
     );
 }

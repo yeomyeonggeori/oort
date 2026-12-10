@@ -55,7 +55,42 @@ pub const ALLOWED_SETTINGS_KEYS: &[&str] = &[
     // from a person's full app session ([`AGENT_SELF_EXPRESSIONS_SETTING`]); an agent's
     // `workspace.settings.update` names two other keys.
     "agent_self_expressions",
+    // ADR-0174 증보 2026-11-30 W1·W2 (#6647): workspace default appearance (`{theme?, accent?,
+    // wallpaper?}` closed id set). Written only through `PATCH …/settings` by a human owner/admin;
+    // an agent's `workspace.settings.update` names two other keys. Projected on `WorkspaceDto` as
+    // `defaultAppearance` (omitted when absent).
+    "default_appearance",
+    // ADR-0231 D4 · D7, ADR-0229 D3 (#6648): the workspace-level "파일 묶음" switch.
+    // Default is **off** (absent = false; only literal `true` opens the file-collections surface).
+    // Written only by a workspace owner/admin from a person's full app session
+    // ([`FILE_COLLECTIONS_SETTING`]); an agent's `workspace.settings.update` names two other keys.
+    "file_collections",
 ];
+
+/// The workspace settings key of the workspace default appearance (ADR-0174 증보 2026-11-30 W1·W2, #6647).
+pub const DEFAULT_APPEARANCE_SETTING: &str = "default_appearance";
+
+/// Closed fields inside `default_appearance`. All three are optional.
+pub const DEFAULT_APPEARANCE_KEYS: [&str; 3] = ["theme", "accent", "wallpaper"];
+
+/// Maximum length (in ASCII bytes / characters) of a `default_appearance` id value (ADR-0174 W1).
+pub const MAX_DEFAULT_APPEARANCE_ID_BYTES: usize = 64;
+
+/// The workspace settings key of the "파일 묶음" switch (ADR-0231 D4 · D7, ADR-0229 D3, #6648).
+/// Default is **off** (fail-closed): absent, `false`, `null`, non-boolean, or missing workspace
+/// row all read as `false` via [`file_collections_enabled`]. Written by a workspace owner/admin
+/// through `PATCH …/settings` on a person's full app session only.
+pub const FILE_COLLECTIONS_SETTING: &str = "file_collections";
+
+/// Whether the workspace-level "파일 묶음" feature switch is **on** (ADR-0231 D4 · D7,
+/// ADR-0229 D3, #6648). Fails closed: absent key, `false`, `null`, non-boolean, or `None`
+/// (workspace hidden) all return `false`. Only literal JSON `true` returns `true`.
+pub fn file_collections_enabled(settings: Option<&Value>) -> bool {
+    settings
+        .and_then(|bag| bag.get(FILE_COLLECTIONS_SETTING))
+        .and_then(Value::as_bool)
+        == Some(true)
+}
 
 /// The workspace settings key of the agent's own expressions switch (ADR-0218 증보 13 §19 Y3, #6069).
 /// `momo_expressions::self_register::SWITCH_SETTING` spells the same key for the reader (absent = on, a
@@ -245,6 +280,8 @@ pub enum WorkspaceSettingsInvalid {
     AgentReactionsShape,
     #[error("agent_self_expressions must be true or false")]
     AgentSelfExpressionsShape,
+    #[error("file_collections must be true or false")]
+    FileCollectionsShape,
     #[error("team_ai_roles must be an object of bundle → true or false")]
     TeamAiRolesShape,
     #[error("unknown team_ai_roles bundle: {0}")]
@@ -263,6 +300,12 @@ pub enum WorkspaceSettingsInvalid {
     WelcomePromptShape,
     #[error("welcome_prompt must be at most {MAX_WELCOME_PROMPT_CHARS} characters")]
     WelcomePromptLength,
+    #[error("default_appearance must be an object of theme, accent, and wallpaper string ids")]
+    DefaultAppearanceShape,
+    #[error("unknown default_appearance field: {0}")]
+    DefaultAppearanceUnknownField(String),
+    #[error("default_appearance.{0} must be a closed lowercase id (at most {MAX_DEFAULT_APPEARANCE_ID_BYTES} chars)")]
+    DefaultAppearanceValueInvalid(String),
 }
 
 impl WorkspaceSettingsInvalid {
@@ -316,6 +359,16 @@ pub fn merge_workspace_settings(
             }
             continue;
         }
+        if key == DEFAULT_APPEARANCE_SETTING {
+            // Whole-object replace, like `role_labels`. An empty object carries no default, so
+            // drop the key rather than leaving an empty shell behind.
+            if value.as_object().is_some_and(Map::is_empty) {
+                current.remove(key);
+            } else {
+                current.insert(key.clone(), value.clone());
+            }
+            continue;
+        }
         current.insert(key.clone(), value.clone());
     }
     Ok(Value::Object(current))
@@ -365,6 +418,15 @@ fn validate_settings_value(key: &str, value: &Value) -> Result<(), WorkspaceSett
                 Ok(())
             } else {
                 Err(WorkspaceSettingsInvalid::AgentSelfExpressionsShape)
+            }
+        }
+        DEFAULT_APPEARANCE_SETTING => validate_default_appearance(value),
+        // ADR-0231 D4 · D7, ADR-0229 D3 (#6648): literal boolean only; reader fails closed to off.
+        FILE_COLLECTIONS_SETTING => {
+            if value.is_boolean() {
+                Ok(())
+            } else {
+                Err(WorkspaceSettingsInvalid::FileCollectionsShape)
             }
         }
         _ => Err(WorkspaceSettingsInvalid::UnknownKey(key.to_string())),
@@ -568,6 +630,90 @@ pub fn project_role_labels(settings: &Value) -> Value {
         Some(Value::Object(_)) => settings["role_labels"].clone(),
         _ => json!({}),
     }
+}
+
+/// Plain appearance id segment: lowercase ASCII letters, digits, and single internal hyphens.
+fn is_valid_appearance_slug(raw: &str) -> bool {
+    !raw.is_empty()
+        && !raw.starts_with('-')
+        && !raw.ends_with('-')
+        && !raw.contains("--")
+        && raw
+            .bytes()
+            .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'-'))
+}
+
+/// Syntax check for one `default_appearance` field value (ADR-0174 증보 2026-11-30 W1).
+///
+/// The server checks syntax only (catalog membership is decided by the receiving client):
+/// - At most [`MAX_DEFAULT_APPEARANCE_ID_BYTES`] (64) bytes/chars total.
+/// - `theme`: plain id or `catalog:<id>` (`user:` and other prefixes are refused).
+/// - `accent`: plain id (`#RRGGBB`, gradients, and prefixed values are refused).
+/// - `wallpaper`: plain id except photo kinds (`image`, `photo`; objects, `attachment:`,
+///   gradients, and URLs are refused).
+pub fn is_valid_default_appearance_field(field: &str, raw: &str) -> bool {
+    if raw.len() > MAX_DEFAULT_APPEARANCE_ID_BYTES {
+        return false;
+    }
+    match field {
+        "theme" => match raw.strip_prefix("catalog:") {
+            Some(catalog_id) => is_valid_appearance_slug(catalog_id),
+            None => is_valid_appearance_slug(raw),
+        },
+        "accent" => is_valid_appearance_slug(raw),
+        "wallpaper" => !matches!(raw, "image" | "photo") && is_valid_appearance_slug(raw),
+        _ => false,
+    }
+}
+
+fn validate_default_appearance(value: &Value) -> Result<(), WorkspaceSettingsInvalid> {
+    let Some(fields) = value.as_object() else {
+        return Err(WorkspaceSettingsInvalid::DefaultAppearanceShape);
+    };
+    for (field, entry) in fields {
+        if !DEFAULT_APPEARANCE_KEYS.contains(&field.as_str()) {
+            return Err(WorkspaceSettingsInvalid::DefaultAppearanceUnknownField(
+                field.clone(),
+            ));
+        }
+        let Some(raw) = entry.as_str() else {
+            return Err(WorkspaceSettingsInvalid::DefaultAppearanceShape);
+        };
+        if !is_valid_default_appearance_field(field, raw) {
+            return Err(WorkspaceSettingsInvalid::DefaultAppearanceValueInvalid(
+                field.clone(),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Validate and project a raw `settings.default_appearance` object for member-readable responses
+/// (`WorkspaceDto.defaultAppearance`). Only closed keys with syntactically valid string values
+/// survive; absent, malformed, or empty objects yield `None` so the key is omitted on the wire.
+pub fn project_default_appearance_value(value: &Value) -> Option<Value> {
+    let map = value.as_object()?;
+    let mut projected = Map::new();
+    for field in DEFAULT_APPEARANCE_KEYS {
+        if let Some(raw) = map.get(field).and_then(Value::as_str) {
+            if is_valid_default_appearance_field(field, raw) {
+                projected.insert(field.to_string(), Value::String(raw.to_string()));
+            }
+        }
+    }
+    if projected.is_empty() {
+        None
+    } else {
+        Some(Value::Object(projected))
+    }
+}
+
+/// Member-readable projection of `settings.default_appearance`. Missing, invalid, or empty values
+/// yield `None` (key omitted from `WorkspaceDto`). The rest of the bag is never returned.
+pub fn project_default_appearance(settings: &Value) -> Option<Value> {
+    settings
+        .get(DEFAULT_APPEARANCE_SETTING)
+        .and_then(project_default_appearance_value)
 }
 
 /// Read the stored bag, or `None` when RLS hides the workspace row.
@@ -1110,6 +1256,296 @@ mod tests {
         assert_eq!(
             cleaned["team_ai_limits"],
             json!({"dailyTokens": 5, "dailySearches": 2})
+        );
+    }
+
+    #[test]
+    fn file_collections_switch_defaults_off_and_accepts_only_literal_boolean() {
+        assert!(ALLOWED_SETTINGS_KEYS.contains(&FILE_COLLECTIONS_SETTING));
+        // Fail closed when absent, false, null, missing workspace, or non-boolean.
+        assert!(!file_collections_enabled(None));
+        assert!(!file_collections_enabled(Some(&json!({}))));
+        assert!(!file_collections_enabled(Some(
+            &json!({"file_collections": false})
+        )));
+        assert!(!file_collections_enabled(Some(
+            &json!({"file_collections": null})
+        )));
+        for non_bool in [json!("true"), json!(1), json!([]), json!({})] {
+            assert!(
+                !file_collections_enabled(Some(&json!({"file_collections": non_bool}))),
+                "non-boolean {non_bool} must fail closed"
+            );
+            assert_eq!(
+                merge_workspace_settings(&json!({}), &json!({"file_collections": non_bool})),
+                Err(WorkspaceSettingsInvalid::FileCollectionsShape),
+                "non-boolean {non_bool} must be refused on PATCH"
+            );
+        }
+        // Positive control: literal true opens; false/null closes.
+        let enabled = merge_workspace_settings(&json!({}), &json!({"file_collections": true}))
+            .expect("true accepted");
+        assert!(file_collections_enabled(Some(&enabled)));
+        let disabled = merge_workspace_settings(&enabled, &json!({"file_collections": false}))
+            .expect("false accepted");
+        assert!(!file_collections_enabled(Some(&disabled)));
+        let deleted = merge_workspace_settings(&enabled, &json!({"file_collections": null}))
+            .expect("null deletes key");
+        assert!(deleted.get(FILE_COLLECTIONS_SETTING).is_none());
+        assert!(!file_collections_enabled(Some(&deleted)));
+    }
+
+    /// ADR-0174 증보 2026-11-30 W1·W2 (#6647): closed three-key object (`theme`, `accent`,
+    /// `wallpaper`), syntax-only validation up to 64 chars, whole-object replace, and empty/null
+    /// clears the key so member projection omits `defaultAppearance`.
+    #[test]
+    fn default_appearance_accepts_valid_ids_including_unknown_catalog_and_64_chars() {
+        assert!(ALLOWED_SETTINGS_KEYS.contains(&DEFAULT_APPEARANCE_SETTING));
+
+        // All three optional fields, including a catalog id not in the current catalog (syntax only).
+        let merged = merge_workspace_settings(
+            &json!({"role_labels": {"owner": "대표"}}),
+            &json!({
+                "default_appearance": {
+                    "theme": "catalog:future-theme-2027",
+                    "accent": "seongun",
+                    "wallpaper": "saebyeok"
+                }
+            }),
+        )
+        .expect("syntax-valid unknown catalog id must pass");
+        assert_eq!(
+            merged["default_appearance"],
+            json!({
+                "theme": "catalog:future-theme-2027",
+                "accent": "seongun",
+                "wallpaper": "saebyeok"
+            })
+        );
+        assert_eq!(merged["role_labels"], json!({"owner": "대표"}));
+
+        // Whole-object replace with a single optional field drops omitted fields.
+        let replaced = merge_workspace_settings(
+            &merged,
+            &json!({"default_appearance": {"theme": "dawnsky"}}),
+        )
+        .expect("single optional field");
+        assert_eq!(replaced["default_appearance"], json!({"theme": "dawnsky"}));
+
+        // Exact 64-char boundary passes (both plain id and `catalog:` prefixed id).
+        let plain_64 = "a".repeat(64);
+        let catalog_64 = format!("catalog:{}", "b".repeat(56));
+        assert_eq!(plain_64.len(), 64);
+        assert_eq!(catalog_64.len(), 64);
+        let at_limit = merge_workspace_settings(
+            &json!({}),
+            &json!({
+                "default_appearance": {
+                    "theme": catalog_64,
+                    "accent": plain_64,
+                    "wallpaper": plain_64
+                }
+            }),
+        )
+        .expect("64-char ids must pass");
+        assert_eq!(at_limit["default_appearance"]["theme"], json!(catalog_64));
+        assert_eq!(at_limit["default_appearance"]["accent"], json!(plain_64));
+        assert_eq!(at_limit["default_appearance"]["wallpaper"], json!(plain_64));
+
+        // Plain 64-char theme id passes too.
+        assert!(merge_workspace_settings(
+            &json!({}),
+            &json!({"default_appearance": {"theme": plain_64}})
+        )
+        .is_ok());
+
+        // `null` and `{}` both clear the key.
+        let cleared_null =
+            merge_workspace_settings(&replaced, &json!({"default_appearance": null})).unwrap();
+        assert!(cleared_null.get("default_appearance").is_none());
+        assert_eq!(cleared_null["role_labels"], json!({"owner": "대표"}));
+        let cleared_empty =
+            merge_workspace_settings(&replaced, &json!({"default_appearance": {}})).unwrap();
+        assert!(cleared_empty.get("default_appearance").is_none());
+        assert_eq!(cleared_empty["role_labels"], json!({"owner": "대표"}));
+    }
+
+    /// ADR-0174 W Acceptance #2 · #3 · #11 (#6647): all eight out-of-vocabulary samples plus
+    /// theme files and two-stop gradient values are rejected.
+    #[test]
+    fn default_appearance_refuses_closed_key_and_syntax_violations() {
+        // 1) Color scheme (closed-key violation)
+        assert_eq!(
+            merge_workspace_settings(
+                &json!({}),
+                &json!({"default_appearance": {"scheme": "dark"}})
+            ),
+            Err(WorkspaceSettingsInvalid::DefaultAppearanceUnknownField(
+                "scheme".into()
+            ))
+        );
+        // 2) Font (closed-key violation)
+        assert_eq!(
+            merge_workspace_settings(
+                &json!({}),
+                &json!({"default_appearance": {"fontSans": "Inter"}})
+            ),
+            Err(WorkspaceSettingsInvalid::DefaultAppearanceUnknownField(
+                "fontSans".into()
+            ))
+        );
+        // 3) Unknown key (closed-key violation)
+        assert_eq!(
+            merge_workspace_settings(
+                &json!({}),
+                &json!({"default_appearance": {"theme": "dawnsky", "density": "compact"}})
+            ),
+            Err(WorkspaceSettingsInvalid::DefaultAppearanceUnknownField(
+                "density".into()
+            ))
+        );
+        // 4) `user:` reference
+        assert_eq!(
+            merge_workspace_settings(
+                &json!({}),
+                &json!({"default_appearance": {"theme": "user:custom-1"}})
+            ),
+            Err(WorkspaceSettingsInvalid::DefaultAppearanceValueInvalid(
+                "theme".into()
+            ))
+        );
+        // 5) `#RRGGBB` hex color
+        assert_eq!(
+            merge_workspace_settings(
+                &json!({}),
+                &json!({"default_appearance": {"accent": "#336699"}})
+            ),
+            Err(WorkspaceSettingsInvalid::DefaultAppearanceValueInvalid(
+                "accent".into()
+            ))
+        );
+        // 6) Photo kind (object form, string kind form, and attachment reference)
+        for bad_photo in [
+            json!({"default_appearance": {"wallpaper": {"kind": "image", "rev": 1}}}),
+            json!({"default_appearance": {"wallpaper": {"kind": "photo", "file": "bg-1.jpg"}}}),
+            json!({"default_appearance": {"wallpaper": "image"}}),
+            json!({"default_appearance": {"wallpaper": "photo"}}),
+            json!({"default_appearance": {"wallpaper": "attachment:00000000-0000-0000-0000-000000000001"}}),
+        ] {
+            assert!(
+                merge_workspace_settings(&json!({}), &bad_photo).is_err(),
+                "photo kind must be refused: {bad_photo}"
+            );
+        }
+        // 7) URL shape
+        for bad_url in [
+            json!({"default_appearance": {"wallpaper": "https://example.com/bg.png"}}),
+            json!({"default_appearance": {"theme": "data:text/css,body{}"}}),
+        ] {
+            assert!(
+                merge_workspace_settings(&json!({}), &bad_url).is_err(),
+                "URL must be refused: {bad_url}"
+            );
+        }
+        // 8) 65-char id (plain and `catalog:` prefixed)
+        let plain_65 = "a".repeat(65);
+        let catalog_65 = format!("catalog:{}", "b".repeat(57));
+        assert_eq!(catalog_65.len(), 65);
+        for (field, bad_id) in [
+            ("theme", plain_65.as_str()),
+            ("theme", catalog_65.as_str()),
+            ("accent", plain_65.as_str()),
+            ("wallpaper", plain_65.as_str()),
+        ] {
+            assert_eq!(
+                merge_workspace_settings(
+                    &json!({}),
+                    &json!({"default_appearance": {field: bad_id}})
+                ),
+                Err(WorkspaceSettingsInvalid::DefaultAppearanceValueInvalid(
+                    field.into()
+                )),
+                "65-char id on {field} must be refused"
+            );
+        }
+        // Theme file object (top-level or nested under `theme`)
+        for theme_file in [
+            json!({"default_appearance": {"v": 1, "name": "Team", "colors": {"surface": "#111111"}}}),
+            json!({"default_appearance": {"theme": {"v": 1, "name": "Team", "colors": {"surface": "#111111"}}}}),
+        ] {
+            assert!(
+                merge_workspace_settings(&json!({}), &theme_file).is_err(),
+                "theme file must be refused: {theme_file}"
+            );
+        }
+        // Two-stop gradient with direction (string form and object form)
+        for gradient in [
+            json!({"default_appearance": {"wallpaper": "linear:#112233:#445566:right"}}),
+            json!({"default_appearance": {"wallpaper": "linear:#112233:#445566:down"}}),
+            json!({"default_appearance": {"accent": "linear:#112233:#445566:right"}}),
+            json!({"default_appearance": {"wallpaper": {"colors": ["#112233", "#445566"], "direction": "right"}}}),
+        ] {
+            assert!(
+                merge_workspace_settings(&json!({}), &gradient).is_err(),
+                "two-color gradient must be refused: {gradient}"
+            );
+        }
+        // Additional syntax edges: non-object, empty string, uppercase, hyphen edges, bad prefix
+        for bad_edge in [
+            json!({"default_appearance": "dawnsky"}),
+            json!({"default_appearance": ["dawnsky"]}),
+            json!({"default_appearance": {"theme": ""}}),
+            json!({"default_appearance": {"theme": "Dawnsky"}}),
+            json!({"default_appearance": {"theme": "catalog:"}}),
+            json!({"default_appearance": {"theme": "catalog:nord:extra"}}),
+            json!({"default_appearance": {"theme": "-dawnsky"}}),
+            json!({"default_appearance": {"theme": "dawnsky-"}}),
+            json!({"default_appearance": {"theme": "dawn--sky"}}),
+            json!({"default_appearance": {"accent": "catalog:seongun"}}),
+            json!({"default_appearance": {"wallpaper": "catalog:saebyeok"}}),
+            json!({"default_appearance": {"theme": null}}),
+        ] {
+            assert!(
+                merge_workspace_settings(&json!({}), &bad_edge).is_err(),
+                "invalid edge must be refused: {bad_edge}"
+            );
+        }
+    }
+
+    #[test]
+    fn project_default_appearance_keeps_only_closed_valid_fields_and_omits_empty() {
+        assert_eq!(project_default_appearance(&json!({})), None);
+        assert_eq!(
+            project_default_appearance(&json!({"allowed_agent_models": ["secret"]})),
+            None
+        );
+        assert_eq!(
+            project_default_appearance(&json!({"default_appearance": {}})),
+            None
+        );
+        assert_eq!(
+            project_default_appearance(&json!({"default_appearance": "bad"})),
+            None
+        );
+        // Hand-edited unknown keys or invalid values are stripped on projection.
+        assert_eq!(
+            project_default_appearance(&json!({
+                "allowed_agent_models": ["secret"],
+                "default_appearance": {
+                    "theme": "catalog:nord",
+                    "accent": "#112233",
+                    "scheme": "dark",
+                    "wallpaper": "saebyeok"
+                }
+            })),
+            Some(json!({"theme": "catalog:nord", "wallpaper": "saebyeok"}))
+        );
+        // If every stored field is invalid, projection returns None.
+        assert_eq!(
+            project_default_appearance(&json!({
+                "default_appearance": {"theme": "user:local", "scheme": "dark"}
+            })),
+            None
         );
     }
 }
