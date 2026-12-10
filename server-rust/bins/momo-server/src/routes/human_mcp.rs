@@ -327,9 +327,13 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
     let marker = || Some(Extension(caller.credential.clone()));
 
     match call.tool.name {
-        // L1 — `GET …/dev-access/self`. The door resolved the token on this request, so the
-        // answer needs no second read (the REST handler's own).
-        TOOL_WHOAMI => encode(&crate::routes::dev_access::self_response(&caller.identity)),
+        // L1 — `GET …/dev-access/self`. The door resolved the token and current workspace
+        // scope ceiling on this request, so the answer needs no second read (the REST
+        // handler's own).
+        TOOL_WHOAMI => encode(&crate::routes::dev_access::self_response(
+            &caller.identity,
+            &caller.credential.capped_scopes,
+        )),
 
         // L3 — `GET …/channels`.
         TOOL_CHANNELS => {

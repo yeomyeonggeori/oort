@@ -150,6 +150,11 @@ pub async fn active_workspace_role(
 /// Swift `activeRole` `forUpdate` arm (:42-57). Same predicate as
 /// [`active_workspace_role`], locked so a concurrent suspend/remove cannot
 /// authorize on a role that is about to disappear.
+///
+/// `m` is locked `FOR NO KEY UPDATE` (rather than `FOR UPDATE`) so concurrent
+/// member status/delete mutations stay serialized while child-table FK
+/// `FOR KEY SHARE` locks (`message.author_member_id -> member(id)`) are not
+/// blocked when the same transaction later posts a channel notice (`channel_seq`).
 pub async fn active_workspace_role_for_update(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -166,7 +171,8 @@ pub async fn active_workspace_role_for_update(
             AND m.status = 'active' \
             AND m.deleted_at IS NULL \
           LIMIT 1 \
-          FOR UPDATE OF wm, m",
+          FOR UPDATE OF wm \
+          FOR NO KEY UPDATE OF m",
     )
     .bind(workspace_id)
     .bind(member_id)

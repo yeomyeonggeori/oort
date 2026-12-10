@@ -94,6 +94,8 @@ HAND_LITERALS = {
     "OORT_HOSTED_MEDIA_STRICT", "HERMES_MEDIA_DELIVERY_STRICT",
     # #4934: the api's private address the worker reads a requester's picture through is typed by hand too.
     "OORT_API_INTERNAL_ORIGIN",
+    # #6665: the worker's private model-vault seal door address and listen host/port are typed by hand.
+    "MODEL_VAULT_SEAL_ORIGIN", "MODEL_VAULT_SEAL_HOST", "MODEL_VAULT_SEAL_PORT",
 }
 # Shared variables the operator creates by hand (the generator does not print them).
 # HERMES_API_KEY: `openssl rand -hex 32`, one value for hermes' API_SERVER_KEY and the
@@ -1191,6 +1193,183 @@ def instance_id_errors(services: dict, compose: str) -> list[str]:
     return errors
 
 
+SEAL_ORIGIN_VAR = "MODEL_VAULT_SEAL_ORIGIN"
+SEAL_HOST_VAR = "MODEL_VAULT_SEAL_HOST"
+SEAL_PORT_VAR = "MODEL_VAULT_SEAL_PORT"
+SEAL_AUTH_VAR = "MODEL_VAULT_INTERNAL_AUTH_KEY"
+SEAL_AUTH_VALUE = "${{shared.MODEL_VAULT_INTERNAL_AUTH_KEY}}"
+SEAL_SERVICES = ("api", "agent-worker")
+
+
+def compose_service_has_ports(compose_text: str, service: str) -> bool:
+    """True when `services.<service>` declares a `ports:` key in docker-compose."""
+    in_services = False
+    in_target = False
+    for line in compose_text.splitlines():
+        if re.match(r"^\S", line):
+            in_services = bool(re.match(r"^services:\s*$", line))
+            in_target = False
+            continue
+        if not in_services:
+            continue
+        match = re.match(r"^  ([A-Za-z0-9_-]+):\s*$", line)
+        if match:
+            in_target = match.group(1) == service
+            continue
+        if in_target and re.match(r"^    ports:\s*(?:#.*)?$", line):
+            return True
+    return False
+
+
+def compose_publishes_port(compose: str, port_token: str) -> bool:
+    """Return True if ANY service in compose publishes a port containing `port_token`."""
+    in_ports = False
+    for line in compose.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if re.match(r"^    ports:\s*(?:#.*)?$", line):
+            in_ports = True
+            continue
+        if in_ports and not line.startswith("      "):
+            in_ports = False
+        if in_ports and port_token in stripped:
+            return True
+    return False
+
+
+def model_vault_seal_errors(services: dict, compose: str, repo_root: Path) -> list[str]:
+    """ADR-0228 D4 금1 ②-1 (#6665): private-only internal model vault seal door.
+
+    * agent-worker stays strictly private (`public: false`, 0 published ports in compose)
+      and exposes the seal door ONLY on its private hostname + port (8091).
+    * api dials `http://<agent-worker.privateHostname>:<port>` (never a public edge).
+    * MODEL_VAULT_INTERNAL_AUTH_KEY reaches api and agent-worker ONLY (never hermes,
+      relay, webhook-sender, etc.) and never reuses PROVIDER_LINK_MASTER_KEY.
+    * compose api & agent-worker carry matching expressions and 0 published ports on agent-worker.
+    """
+    errors: list[str] = []
+    worker = services["agent-worker"]
+    api_vars = services["api"].get("variables") or {}
+    worker_vars = worker.get("variables") or {}
+
+    if worker.get("public") is not False:
+        errors.append("agent-worker public must be strictly false (internal seal door must never be public, #6665)")
+    worker_host = worker.get("privateHostname")
+    worker_port = worker.get("port")
+    if worker_host != "agent-worker.railway.internal" or worker_port != 8091:
+        errors.append(
+            "agent-worker privateHostname/port (%r, %r) must be ('agent-worker.railway.internal', 8091) (#6665)"
+            % (worker_host, worker_port)
+        )
+    want_origin = "http://%s:%s" % (worker_host, worker_port)
+    if api_vars.get(SEAL_ORIGIN_VAR) != want_origin:
+        errors.append(
+            "api %s %r must be %s (agent-worker's private seal door; never a public edge, #6665)"
+            % (SEAL_ORIGIN_VAR, api_vars.get(SEAL_ORIGIN_VAR), want_origin)
+        )
+    if worker_vars.get(SEAL_HOST_VAR) != "0.0.0.0":
+        errors.append(
+            "agent-worker %s %r must be '0.0.0.0' (#6665)"
+            % (SEAL_HOST_VAR, worker_vars.get(SEAL_HOST_VAR))
+        )
+    if worker_vars.get(SEAL_PORT_VAR) != str(worker_port):
+        errors.append(
+            "agent-worker %s %r must match port %r (#6665)"
+            % (SEAL_PORT_VAR, worker_vars.get(SEAL_PORT_VAR), str(worker_port))
+        )
+    for role in SEAL_SERVICES:
+        got = (services[role].get("variables") or {}).get(SEAL_AUTH_VAR)
+        if got != SEAL_AUTH_VALUE:
+            errors.append(
+                "%s %s %r must be %s (distinct from PROVIDER_LINK_MASTER_KEY, #6665)"
+                % (role, SEAL_AUTH_VAR, got, SEAL_AUTH_VALUE)
+            )
+    for name, svc in services.items():
+        sv = svc.get("variables") or {}
+        if name != "api" and SEAL_ORIGIN_VAR in sv:
+            errors.append("%s must not carry %s (api only, #6665)" % (name, SEAL_ORIGIN_VAR))
+        if name != "agent-worker" and (SEAL_HOST_VAR in sv or SEAL_PORT_VAR in sv):
+            errors.append("%s must not carry %s/%s (agent-worker only, #6665)" % (name, SEAL_HOST_VAR, SEAL_PORT_VAR))
+        if name not in SEAL_SERVICES:
+            for var, val in sv.items():
+                refs = [ref.strip() for ref in REF_RE.findall(str(val))]
+                if var == SEAL_AUTH_VAR or ("shared.%s" % SEAL_AUTH_VAR) in refs:
+                    errors.append(
+                        "%s %s: %s reaches api and agent-worker only (#6665)"
+                        % (name, var, SEAL_AUTH_VAR)
+                    )
+
+    expressions = compose_env_values(compose)
+    api_origin_expr = expressions.get("api", {}).get(SEAL_ORIGIN_VAR)
+    if api_origin_expr != "${%s-http://agent-worker:8091}" % SEAL_ORIGIN_VAR:
+        errors.append(
+            "compose api %s %r must be '${MODEL_VAULT_SEAL_ORIGIN-http://agent-worker:8091}' (#6665)"
+            % (SEAL_ORIGIN_VAR, api_origin_expr)
+        )
+    worker_host_expr = expressions.get("agent-worker", {}).get(SEAL_HOST_VAR)
+    worker_port_expr = expressions.get("agent-worker", {}).get(SEAL_PORT_VAR)
+    if worker_host_expr != "${%s:-0.0.0.0}" % SEAL_HOST_VAR or worker_port_expr != "${%s:-8091}" % SEAL_PORT_VAR:
+        errors.append(
+            "compose agent-worker %s/%s (%r, %r) must bind 0.0.0.0:8091 on private network (#6665)"
+            % (SEAL_HOST_VAR, SEAL_PORT_VAR, worker_host_expr, worker_port_expr)
+        )
+    api_auth_expr = expressions.get("api", {}).get(SEAL_AUTH_VAR)
+    worker_auth_expr = expressions.get("agent-worker", {}).get(SEAL_AUTH_VAR)
+    if api_auth_expr is None or worker_auth_expr is None:
+        errors.append(
+            "compose api/agent-worker %s must be set on both services (api %r, agent-worker %r; #6665)"
+            % (SEAL_AUTH_VAR, api_auth_expr, worker_auth_expr)
+        )
+    elif api_auth_expr != worker_auth_expr or api_auth_expr != "${%s:-}" % SEAL_AUTH_VAR:
+        errors.append(
+            "compose api and agent-worker must declare the same expression for %s: api %r, agent-worker %r (#6665)"
+            % (SEAL_AUTH_VAR, api_auth_expr, worker_auth_expr)
+        )
+    if compose_service_has_ports(compose, "agent-worker"):
+        errors.append(
+            "compose agent-worker must publish 0 ports (internal model vault seal door must never be public, #6665)"
+        )
+    if compose_publishes_port(compose, "8091"):
+        errors.append(
+            "compose must publish 0 public ports for internal seal port 8091 across all services (#6665)"
+        )
+    host_compose_path = repo_root / "infra/rust/docker-compose.host-network.yml"
+    if host_compose_path.is_file():
+        host_compose = host_compose_path.read_text()
+        host_envs = compose_env_values(host_compose)
+        if host_envs.get("agent-worker", {}).get(SEAL_HOST_VAR) != "127.0.0.1":
+            errors.append(
+                "host-network agent-worker %s must be '127.0.0.1' under network_mode: host (#6665)"
+                % SEAL_HOST_VAR
+            )
+        host_api_origin = host_envs.get("api", {}).get(SEAL_ORIGIN_VAR) or ""
+        if not host_api_origin.startswith("${%s-http://127.0.0.1:" % SEAL_ORIGIN_VAR):
+            errors.append(
+                "host-network api %s %r must dial loopback 127.0.0.1 (#6665)"
+                % (SEAL_ORIGIN_VAR, host_api_origin)
+            )
+        if compose_service_has_ports(host_compose, "agent-worker"):
+            errors.append("host-network agent-worker must publish 0 ports (#6665)")
+    for caddy_rel in (
+        "infra/rust/Caddyfile",
+        "infra/railway/Caddyfile.railway",
+        "infra/rust/Caddyfile.host-network",
+    ):
+        caddy_path = repo_root / caddy_rel
+        if not caddy_path.is_file():
+            continue
+        active_lines = "\n".join(
+            line for line in caddy_path.read_text().splitlines() if not line.lstrip().startswith("#")
+        )
+        for forbidden in ("agent-worker", "8091", "/internal/v1/model-vault"):
+            if forbidden in active_lines:
+                errors.append(
+                    "%s must not expose %r on the public edge (#6665)" % (caddy_rel, forbidden)
+                )
+    return errors
+
+
 def collect_errors(
     catalog_path: Path,
     compose_path: Path,
@@ -1339,6 +1518,7 @@ def collect_errors(
     errors.extend(api_internal_errors(services))
     errors.extend(hosted_media_strict_errors(services))
     errors.extend(instance_id_errors(services, compose))
+    errors.extend(model_vault_seal_errors(services, compose, compose_path.parents[2]))
 
     # -- Postgres image service ----------------------------------------------
     pg = services["postgres"]
@@ -1829,6 +2009,20 @@ def mutate_catalog(kind: str, data: dict) -> None:
         services["agent-worker"]["variables"][INSTANCE_ID_VAR] = "inst-drifted-literal"
     elif kind == "hermes-instance-id":
         services["hermes"]["variables"][INSTANCE_ID_VAR] = INSTANCE_ID_VALUE
+    elif kind == "worker-public-seal-door":
+        services["agent-worker"]["public"] = True
+    elif kind == "api-seal-origin-dropped":
+        del api["variables"][SEAL_ORIGIN_VAR]
+    elif kind == "api-seal-origin-public-edge":
+        api["variables"][SEAL_ORIGIN_VAR] = PUBLIC_BASE_VALUE
+    elif kind == "api-seal-auth-key-dropped":
+        del api["variables"][SEAL_AUTH_VAR]
+    elif kind == "worker-seal-auth-key-dropped":
+        del services["agent-worker"]["variables"][SEAL_AUTH_VAR]
+    elif kind == "api-seal-auth-key-reuses-master":
+        api["variables"][SEAL_AUTH_VAR] = "${{shared.PROVIDER_LINK_MASTER_KEY}}"
+    elif kind == "hermes-seal-auth-key":
+        services["hermes"]["variables"][SEAL_AUTH_VAR] = SEAL_AUTH_VALUE
     else:
         raise SystemExit("unknown catalog mutation %s" % kind)
 
@@ -1949,6 +2143,13 @@ CATALOG_MUTATIONS: tuple[tuple[str, str], ...] = (
     ("worker-instance-id-dropped", "agent-worker MOMO_INSTANCE_ID"),
     ("worker-instance-id-drifted", "agent-worker MOMO_INSTANCE_ID"),
     ("hermes-instance-id", "hermes must not carry MOMO_INSTANCE_ID"),
+    ("worker-public-seal-door", "agent-worker public must be strictly false"),
+    ("api-seal-origin-dropped", "api MODEL_VAULT_SEAL_ORIGIN"),
+    ("api-seal-origin-public-edge", "api MODEL_VAULT_SEAL_ORIGIN"),
+    ("api-seal-auth-key-dropped", "api MODEL_VAULT_INTERNAL_AUTH_KEY"),
+    ("worker-seal-auth-key-dropped", "agent-worker MODEL_VAULT_INTERNAL_AUTH_KEY"),
+    ("api-seal-auth-key-reuses-master", "api MODEL_VAULT_INTERNAL_AUTH_KEY"),
+    ("hermes-seal-auth-key", "MODEL_VAULT_INTERNAL_AUTH_KEY reaches api and agent-worker only"),
 )
 
 
@@ -1976,6 +2177,14 @@ COMPOSE_MUTATIONS: tuple[tuple[str, str], ...] = (
      "compose api/agent-worker MOMO_INSTANCE_ID must be set on both services"),
     ("compose-worker-instance-id-differs",
      "compose api and agent-worker must declare the same expression for MOMO_INSTANCE_ID"),
+    ("compose-api-seal-auth-key-dropped",
+     "compose api/agent-worker MODEL_VAULT_INTERNAL_AUTH_KEY must be set on both services"),
+    ("compose-worker-seal-auth-key-dropped",
+     "compose api/agent-worker MODEL_VAULT_INTERNAL_AUTH_KEY must be set on both services"),
+    ("compose-worker-seal-auth-key-differs",
+     "compose api and agent-worker must declare the same expression for MODEL_VAULT_INTERNAL_AUTH_KEY"),
+    ("compose-worker-public-ports",
+     "compose agent-worker must publish 0 ports"),
 )
 
 
@@ -2022,6 +2231,20 @@ def mutate_compose(kind: str, text: str) -> str:
         return edit_compose_service(text, "agent-worker", line(INSTANCE_ID_VAR), "", kind)
     if kind == "compose-worker-instance-id-differs":
         return edit_compose_service(text, "agent-worker", "${%s:-}" % INSTANCE_ID_VAR, "${%s:-drift}" % INSTANCE_ID_VAR, kind)
+    if kind == "compose-api-seal-auth-key-dropped":
+        return edit_compose_service(text, "api", line(SEAL_AUTH_VAR), "", kind)
+    if kind == "compose-worker-seal-auth-key-dropped":
+        return edit_compose_service(text, "agent-worker", line(SEAL_AUTH_VAR), "", kind)
+    if kind == "compose-worker-seal-auth-key-differs":
+        return edit_compose_service(text, "agent-worker", "${%s:-}" % SEAL_AUTH_VAR, "${%s:-drift}" % SEAL_AUTH_VAR, kind)
+    if kind == "compose-worker-public-ports":
+        return edit_compose_service(
+            text,
+            "agent-worker",
+            "    networks:\n      - private\n",
+            "    ports:\n      - \"8091:8091\"\n    networks:\n      - private\n",
+            kind,
+        )
     raise SystemExit("unknown compose mutation %s" % kind)
 
 
@@ -2077,6 +2300,7 @@ def prove_mutations(
             ("agent-worker", "WORKER_DATABASE_URL", "readme-row-missing"),
             ("agent-worker", HOSTED_STRICT_VAR, "readme-row-missing-hosted-strict"),
             ("agent-worker", API_INTERNAL_VAR, "readme-row-missing-api-internal"),
+            ("api", SEAL_ORIGIN_VAR, "readme-row-missing-seal-origin"),
             ("hermes", MEDIA_STRICT_VAR, "readme-row-missing-media-strict"),
         ):
             kept = [

@@ -7,15 +7,15 @@
   "format": "ghcr-notice-bundle/v1",
   "generator": "scripts/generate_ghcr_notice_bundle.py",
   "image_files": {
-    "GHCR_THIRD_PARTY_NOTICES.txt": "ca196a4254c92f08b742e312a7bf23477d968b9dd5dacbff89e2d764f6dcdc66",
+    "GHCR_THIRD_PARTY_NOTICES.txt": "aca3f82e1704961891cd28714ddecbbf849e16cab561aae1e7a098510bf21fe2",
     "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "NOTICE": "a9f40e147171e5b01198bcddbb1639efa23e9f35f3142d344d85df5aad840763",
     "THIRD_PARTY_NOTICES.md": "ad47cb710d2fe38d6740e1a1b1f6cd2ad5f33832d6d3e9d4631be974983aa762"
   },
   "inputs": {
     "clarify_sha256": "06d582a72150cf2c0d3604f47640a3eee3cc9e84ad06d41e48adcd413f1affad",
-    "clients_web_package_lock_sha256": "5dbaecbe54e0644b1ac71d8717834d7465308f3b0ffc985e6dd23ab0037f2540",
-    "server_rust_cargo_lock_sha256": "203185289434acea126946739c2d4f1e6a894eb47a9a85b93a4d6ea90c7258b2",
+    "clients_web_package_lock_sha256": "1fcf981901fafa27522e0ed27aac192b995cbf0c22a68cd5380b1b73424bfa26",
+    "server_rust_cargo_lock_sha256": "79f52971e12890a7a5b450006d5ce7e03c93748d3d476c1bd7914ccb16f0a71c",
     "spdx_texts_sha256": {
       "0BSD.txt": "3662a9adfe6feddb077f96dfad3cb30408540a2a3eae5a656b7ff4375e622be0",
       "Apache-2.0.txt": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
@@ -29,8 +29,8 @@
     }
   },
   "outputs": {
-    "bundle_sha256": "ca196a4254c92f08b742e312a7bf23477d968b9dd5dacbff89e2d764f6dcdc66",
-    "sha256_manifest_sha256": "1a81f11cae04acf036cd6392d512f33199536e0906605b553ac944b854b8b502"
+    "bundle_sha256": "aca3f82e1704961891cd28714ddecbbf849e16cab561aae1e7a098510bf21fe2",
+    "sha256_manifest_sha256": "4e3dbae90391bf2f7b17388ad28e706e1bb1c608de75b65110b9c87a83983b0a"
   },
   "packages": [
     {
@@ -15324,7 +15324,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "BSD-3-Clause",
-      "version": "7.6.5"
+      "version": "7.6.6"
     },
     {
       "copyright": "Copyright Mathias Bynens <https://mathiasbynens.be/>",

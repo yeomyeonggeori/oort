@@ -305,14 +305,35 @@ pub async fn upsert_link(
     mode: &str,
     updated_by: Uuid,
 ) -> Result<StoredProviderLink, DbError> {
+    upsert_link_with_id(
+        conn,
+        Uuid::new_v4(),
+        base_url,
+        bearer_ciphertext,
+        mode,
+        updated_by,
+    )
+    .await
+}
+
+/// Upsert the singleton in legacy v1 format with an explicit `credential_id`
+/// supplied by the authenticated internal seal request (#6665).
+pub async fn upsert_link_with_id(
+    conn: &mut PgConnection,
+    credential_id: Uuid,
+    base_url: &str,
+    bearer_ciphertext: &[u8],
+    mode: &str,
+    updated_by: Uuid,
+) -> Result<StoredProviderLink, DbError> {
     let row: ProviderLinkRow = sqlx::query_as(&format!(
         "INSERT INTO provider_link \
-           (id, base_url, bearer_ciphertext, mode, provider_format, \
+           (id, credential_id, base_url, bearer_ciphertext, mode, provider_format, \
             envelope_format, envelope_body_generation, envelope_wrap_generation, \
             envelope_master_key_ref, sealed_envelope, updated_by, updated_at) \
-         VALUES (true, $1, $2, $3, NULL, {MODEL_ENVELOPE_FORMAT_LEGACY}, NULL, NULL, NULL, NULL, $4, now()) \
+         VALUES (true, $1, $2, $3, $4, NULL, {MODEL_ENVELOPE_FORMAT_LEGACY}, NULL, NULL, NULL, NULL, $5, now()) \
          ON CONFLICT (id) DO UPDATE \
-           SET credential_id = uuidv7(), \
+           SET credential_id = EXCLUDED.credential_id, \
                base_url = EXCLUDED.base_url, \
                bearer_ciphertext = EXCLUDED.bearer_ciphertext, \
                mode = EXCLUDED.mode, \
@@ -329,6 +350,7 @@ pub async fn upsert_link(
                ) \
          RETURNING {LINK_COLUMNS}"
     ))
+    .bind(credential_id)
     .bind(base_url)
     .bind(bearer_ciphertext)
     .bind(mode)

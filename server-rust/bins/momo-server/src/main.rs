@@ -75,6 +75,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         rate_limit_huddle_start_per_member = config.rate_limit.huddle_start_per_member_limit,
         rate_limit_group_dm_create_per_member = config.rate_limit.group_dm_create_per_member_limit,
         rate_limit_group_dm_rename_per_member = config.rate_limit.group_dm_rename_per_member_limit,
+        rate_limit_message_search_per_member = config.rate_limit.message_search_per_member_limit,
         rate_limit_group_dm_create_per_hour = config.rate_limit.group_dm_create_per_hour_limit,
         rate_limit_group_dm_create_per_day = config.rate_limit.group_dm_create_per_day_limit,
         rate_limit_group_dm_create_pair_per_day =
@@ -265,6 +266,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "RATE_LIMIT_GROUP_DM_RENAME_PER_MEMBER",
             config.rate_limit.group_dm_rename_per_member_limit,
             "renaming a group DM",
+        ),
+        (
+            "RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER",
+            config.rate_limit.message_search_per_member_limit,
+            "searching workspace or channel messages",
         ),
     ] {
         if limit == 0 {
@@ -510,6 +516,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(livekit) => state.with_livekit(livekit),
         None => state,
     };
+    // ADR-0229 D3 (#6646): the channel access layer ships off; exact `true` opens new
+    // direct-add read-tier grants while preserving already-stored tiers and revocations.
+    let state = state.with_channel_access_layer_enabled(
+        momo_server::config::channel_access_layer_enabled_from_env(),
+    );
     // ADR-0156 D4-④: attached only when one was actually built, so "no managed
     // substrate here" stays distinguishable from "one that cannot be reached".
     let state = match t3_provisioner {
@@ -525,6 +536,52 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let state = match config.turn.clone() {
         Some(policy) => state.with_turn(policy),
         None => state,
+    };
+    // ADR-0228 D4 금1 ②-1 (#6665): attach the internal model vault seal client
+    // talking to `momo-agent-worker` only when origin, mutual auth key, and
+    // installation id are all configured. Partial configuration warns once by
+    // variable name (never value) and keeps the three registration paths closed.
+    let state = match (
+        config.model_vault_seal.origin.as_deref(),
+        config.model_vault_seal.internal_auth_key.as_deref(),
+        config.model_vault.installation_id.as_deref(),
+    ) {
+        (Some(origin), Some(auth_key), Some(installation_id)) => {
+            match momo_provider_probe::HttpModelVaultSealClient::new(
+                origin,
+                installation_id,
+                auth_key,
+                momo_provider_probe::DEFAULT_VAULT_SEAL_TIMEOUT,
+            ) {
+                Ok(client) => {
+                    tracing::info!(
+                        origin = %origin,
+                        "internal model vault seal client configured"
+                    );
+                    state.with_model_vault_sealer(std::sync::Arc::new(client))
+                }
+                Err(reason) => {
+                    tracing::error!(
+                        reason,
+                        "failed to construct internal model vault seal client; \
+                         model key registration paths will fail closed"
+                    );
+                    state
+                }
+            }
+        }
+        (None, None, _) => state,
+        _ => {
+            tracing::warn!(
+                origin_set = config.model_vault_seal.origin.is_some(),
+                auth_key_set = config.model_vault_seal.internal_auth_key.is_some(),
+                instance_id_set = config.model_vault.installation_id.is_some(),
+                "MODEL_VAULT_SEAL_ORIGIN, MODEL_VAULT_INTERNAL_AUTH_KEY, and MOMO_INSTANCE_ID \
+                 must all be set together to enable internal model vault sealing; \
+                 model key registration paths remain fail-closed"
+            );
+            state
+        }
     };
     // ADR-0208 D5: the scheduled-message tick lives in this process, on **its own two-connection
     // pool** so it never competes with requests. It connects as the same `momo_app` role

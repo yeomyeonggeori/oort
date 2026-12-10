@@ -2273,7 +2273,11 @@ paths:
         administrator writes it here, never an agent proposal), and
         `agent_reactions` (`off` · `status` · `free`, ADR-0200 증보 8 L10 /
         #6067: absent = status; written only from a person's full app session,
-        never an agent proposal), and
+        never an agent proposal), `file_collections` (boolean, ADR-0231 D7 ·
+        ADR-0229 D3 / #6648: absent = off; literal `true` opens the channel
+        file list and channel/workspace file collection read routes; written
+        only from a workspace owner/admin's full app session, never an agent
+        proposal), and
         `team_ai_roles` (object of booleans, ADR-0201 증보 v3 B3 / #4964: which
         role bundles of the helper are on — `workspace_admin`, `invite_access`,
         `long_research`, `files`, `memory`, `code`, `hermes` (ADR-0201 증보 v4 /
@@ -2845,25 +2849,26 @@ paths:
     get:
       tags: [dev-access]
       operationId: getDevAccessPolicy
-      summary: Read the developer-access switch and what it lets the caller do.
+      summary: Read the developer-access switch, allowed scope ceiling, and what they let the caller do.
       description: >
-        ADR-0216 D3 (#4660). A person's app session only: a developer token is
-        refused with 403 `dev_route_not_allowed`, first by the closed route table
-        of the developer door and again by this handler. `policy` is the
-        workspace's switch, `admins` | `members` | `off`. #4660 ships it as the
-        constant `admins` — the stored switch, the route that changes it and its
-        UI are a later item — so the answer is `admins` until then. `canCreate`
-        says whether the switch admits the caller's role today (under `admins`:
-        owner and admin; a guest or an agent member never), and `canManageAll`
-        whether the caller is an owner or admin, who may list every member's
-        developer tokens and revoke down the ladder (`revokeDevCredential`).
+        ADR-0216 D3 · amendment D16 (#4660, #6695). A person's app session only: a
+        developer token is refused with 403 `dev_route_not_allowed`, first by the
+        closed route table of the developer door and again by this handler.
+        `policy` is the workspace's stored switch, `admins` | `members` | `off`
+        (defaults to `admins` when no row is stored). `allowedScopes` is the
+        workspace's stored scope ceiling (defaults to all `DevScope` values when
+        no cap is stored). `canCreate` says whether the switch admits the caller's
+        role today (a guest or an agent member never), and `canManageAll` whether
+        the caller is an owner or admin, who may list every member's developer
+        tokens, revoke down the ladder (`revokeDevCredential`), and change this
+        switch and ceiling (`updateDevAccessPolicy`).
       security:
         - bearerAuth: []
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
       responses:
         "200":
-          description: The switch, and what it lets the caller do.
+          description: The switch, allowed scope ceiling, and what they let the caller do.
           content:
             application/json:
               schema:
@@ -2881,6 +2886,64 @@ paths:
             A developer token (`error.code` `dev_route_not_allowed`), a caller that
             is not a person, a workspace scope mismatch, or a caller that is not an
             active member of the workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      tags: [dev-access]
+      operationId: updateDevAccessPolicy
+      summary: Update the workspace developer-access switch and/or allowed scope ceiling.
+      description: >
+        ADR-0216 D3 · amendment D16 (#6695). Dedicated route for workspace owners
+        and admins using a full person app session only: refused for non-admin
+        members, guests, agent credentials, developer tokens (`dev_route_not_allowed`),
+        signed work hosts, push tokens, general workspace settings PATCH, and Team AI
+        actions. Narrowing the switch (`members -> admins`, `members -> off`,
+        `admins -> off`) atomically revokes affected members' live developer tokens
+        and pending browser-login authorizations in the same transaction; re-widening
+        never revives them. Narrowing `allowedScopes` does not revoke existing
+        credentials; blocked scopes are refused on creation (400 `dev_scope_capped`)
+        and on use (403 `dev_scope_capped`, omitted from human MCP `tools/list`) from
+        the next request. Removing `dev:identity` from `allowedScopes` is refused (400).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateDevAccessPolicyRequest"
+      responses:
+        "200":
+          description: The updated switch, allowed scope ceiling, and count of revoked tokens.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateDevAccessPolicyResponse"
+        "400":
+          description: >
+            Invalid workspace id, empty/malformed body, unknown field, invalid
+            policy value, unknown scope, or an `allowedScopes` list that omits
+            `dev:identity`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: >
+            Caller is not an active workspace owner/admin with a full person app
+            session, or used a developer token (`error.code` `dev_route_not_allowed`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Workspace membership mutation lock is busy; retry after `Retry-After`.
           content:
             application/json:
               schema:
@@ -3365,9 +3428,11 @@ paths:
         "400":
           description: >
             Not one JSON object of the documented shape, an unknown key, `invalid
-            currentPassword`, or `invalid approvedScopes` (outside the request, not in
-            the `dev:` vocabulary, empty or `null`). No `error.code`. Nothing is stored
-            and no password attempt is spent for a bad `approvedScopes`.
+            currentPassword`, `invalid approvedScopes` (outside the request, not in
+            the `dev:` vocabulary, empty or `null` — no `error.code`), or `error.code`
+            `dev_scope_capped` (an approved scope is currently disabled by the
+            workspace's allowed scope ceiling). Nothing is stored and no password
+            attempt is spent for a bad or capped `approvedScopes`.
           content:
             application/json:
               schema:
@@ -3544,6 +3609,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >
+            Conflict when `readTier` is supplied: channel access layer switch
+            is off (`channel_access_layer_disabled`), channel is archived
+            (`channel_archived`), target agent classification is pending
+            (`classification_pending`), target agent is personal
+            (`personal_agent_direct_grant_forbidden`), or a live seat/grant
+            already exists (`read_grant_already_exists` /
+            `read_tier_upgrade_not_allowed`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "422":
           description: >
             The body is not an add-member payload (missing `memberId`,
@@ -3553,6 +3631,97 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/workspaces/{workspaceId}/channels/{channelId}/agents/{agentId}/read-grant:
+    get:
+      tags: [membership]
+      operationId: getChannelAgentReadGrant
+      summary: Inspect an agent's effective channel read tier and stored grant (ADR-0229 D3 · R24 · R31).
+      description: >
+        Returns the effective read tier (`mention_thread` | `since_approved` |
+        `history`), the live `agent_channel_read_grant` row when one exists,
+        and the latest revocation timestamp. Full human app session only;
+        authorized for this channel's admin or a workspace admin seated in this
+        channel (with R24's fallback to workspace admin when neither exists on
+        a public channel). Remains readable while `MOMO_CHANNEL_ACCESS_LAYER_ENABLED`
+        is off so stored tiers and revocations are preserved.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/ChannelId"
+        - name: agentId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+          description: Target agent member id.
+      responses:
+        "200":
+          description: Current effective read tier and grant state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelReadGrantResponse"
+        "400":
+          description: Invalid channel or agent id.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Non-human/narrow session, guest, or caller lacks channel approval authority.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "404":
+          description: Unknown channel/agent, DM, or private channel outside caller visibility.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+    patch:
+      tags: [membership]
+      operationId: downgradeChannelAgentReadGrant
+      summary: Lower an agent's channel read tier without changing approvedAt (ADR-0229 D3 · R24).
+      description: >
+        Downgrades a live grant strictly toward a narrower tier (`history` ->
+        `since_approved` -> `mention_thread`) while keeping `approvedAt` and
+        `approvedByMemberId` immutable. Widening is always refused (`409`).
+        Allowed on archived channels and while `MOMO_CHANNEL_ACCESS_LAYER_ENABLED`
+        is off (safety narrowing). Full human app session only; ordinary
+        members, neighbor-channel admins, guests, and the agent itself are
+        refused with zero writes and zero audit rows. Successful downgrades
+        record one audit entry (`channel.agent_read_grant.downgraded`).
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/ChannelId"
+        - name: agentId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+          description: Target agent member id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DowngradeChannelReadGrantRequest"
+      responses:
+        "200":
+          description: Updated (or unchanged idempotent) read-grant tier.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DowngradeChannelReadGrantResponse"
+        "400":
+          description: Invalid id or unrecognized `tier`.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Non-human/narrow session, guest, ordinary member, neighbor-channel admin, or outside workspace admin when an in-channel approver exists.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "404":
+          description: Unknown channel/agent, DM, or private channel outside caller visibility.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "409":
+          description: Attempted tier widening (`read_tier_upgrade_not_allowed`, `channel_archived`, or `channel_access_layer_disabled`).
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "422":
+          description: Malformed JSON body or unknown key.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
 
   /v1/workspaces/{workspaceId}/channels/{channelId}/members/me:
     post:
@@ -12822,7 +12991,10 @@ paths:
         link-local, multicast, and reserved ranges before the row is created.
         Production requires HTTPS. The secret is derived from a non-secret
         random reference and returned only by this response; list/update/delete
-        never expose either the secret or reference.
+        never expose either the secret or reference. Workspace subscriptions
+        deliver events from live public channels only; private channels, DMs,
+        group DMs, archived channels, and connector-marked messages are
+        excluded at both enqueue and delivery time.
       security:
         - bearerAuth: []
       parameters:
@@ -13114,6 +13286,292 @@ paths:
           description: The operator turned the route off (`MOMO_ATTACHMENT_LIST`); the same answer as a path that does not exist.
         "429":
           $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/channels/{channelId}/files:
+    get:
+      tags: [attachments]
+      operationId: listChannelFiles
+      summary: Channel file list with filters, newest message first (ADR-0231 D7).
+      description: >
+        A person's full app session only. Default-off behind
+        `workspace.settings.file_collections` (off returns 404
+        `file_collections_disabled`). Lists completed attachments carried by
+        live messages in `{channelId}` (existing and new messages alike),
+        newest message first (`message.seq DESC, attachment.id DESC`). Drafts,
+        pending or failed uploads, deleted messages, and messages below the
+        caller's read floor (`membership.history_from_seq`) are excluded before
+        counting and ordering. Archived channels remain readable to their
+        current members.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/ChannelId"
+        - name: kind
+          in: query
+          required: false
+          description: Closed file category filter.
+          schema:
+            type: string
+            enum: [image, video, audio, document, archive, other]
+        - name: uploaderId
+          in: query
+          required: false
+          description: Filter by uploader member UUID.
+          schema:
+            type: string
+            format: uuid
+        - name: fromMs
+          in: query
+          required: false
+          description: Inclusive lower bound on origin message timestamp (epoch ms).
+          schema:
+            type: string
+        - name: toMs
+          in: query
+          required: false
+          description: Inclusive upper bound on origin message timestamp (epoch ms).
+          schema:
+            type: string
+        - name: q
+          in: query
+          required: false
+          description: Literal case-insensitive file-name substring (at most 120 characters).
+          schema:
+            type: string
+            maxLength: 120
+        - name: limit
+          in: query
+          required: false
+          description: Page size (default 50, clamped to 1..100).
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          required: false
+          description: Opaque keyset cursor returned as `nextCursor` on the previous page.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: One page of readable channel files and readable total.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelFileListResponse"
+        "400":
+          description: Invalid channel id, filter value, date range, query length, or cursor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a person's full app session, workspace scope mismatch, or inactive workspace member.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: >
+            Workspace switch `file_collections` is off (`file_collections_disabled`), or channel
+            does not exist / caller is not a current member (`channel not found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/workspaces/{workspaceId}/channels/{channelId}/file-collections:
+    get:
+      tags: [attachments]
+      operationId: listChannelFileCollections
+      summary: Channel file collections and readable items (ADR-0231 D1 · D7).
+      description: >
+        A person's full app session only. Default-off behind
+        `workspace.settings.file_collections` (off returns 404
+        `file_collections_disabled`). Lists named collections belonging to
+        `{channelId}` together with their readable items and origin message
+        references. Non-members, former members, and DM/group DM channels all
+        receive the same 404 (`channel not found`). Collections whose items are
+        all hidden by membership, deletion, or read floor are omitted (0 names,
+        0 counts).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/ChannelId"
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [image, video, audio, document, archive, other]
+        - name: uploaderId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: fromMs
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: toMs
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 120
+        - name: limit
+          in: query
+          required: false
+          description: Collection page size (default 50, clamped to 1..100).
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: itemLimit
+          in: query
+          required: false
+          description: Maximum items returned per collection (default 50, clamped to 1..100).
+          schema:
+            type: string
+      responses:
+        "200":
+          description: One page of readable channel file collections and readable totals.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileCollectionListResponse"
+        "400":
+          description: Invalid channel id, filter value, date range, query length, or cursor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a person's full app session, workspace scope mismatch, or inactive workspace member.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: >
+            Workspace switch `file_collections` is off (`file_collections_disabled`), or channel
+            does not exist / caller is not a current member / channel is a DM (`channel not found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/workspaces/{workspaceId}/file-collections:
+    get:
+      tags: [attachments]
+      operationId: listWorkspaceFileCollections
+      summary: Workspace vault file collections and readable items (ADR-0231 D1 · D7).
+      description: >
+        A person's full app session only. Default-off behind
+        `workspace.settings.file_collections` (off returns 404
+        `file_collections_disabled`). Workspace guests are refused with 403
+        (ADR-0231 D2). Lists workspace vault collections together with only the
+        items whose origin channel and origin message the caller can currently
+        read. Leaving a channel removes its file names and counts immediately.
+        Totals count readable items only.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: channelId
+          in: query
+          required: false
+          description: Filter items by origin channel UUID (readable channels only).
+          schema:
+            type: string
+            format: uuid
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [image, video, audio, document, archive, other]
+        - name: uploaderId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: fromMs
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: toMs
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 120
+        - name: limit
+          in: query
+          required: false
+          description: Collection page size (default 50, clamped to 1..100).
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: itemLimit
+          in: query
+          required: false
+          description: Maximum items returned per collection (default 50, clamped to 1..100).
+          schema:
+            type: string
+      responses:
+        "200":
+          description: One page of readable workspace file collections and readable totals.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileCollectionListResponse"
+        "400":
+          description: Invalid filter value, date range, query length, or cursor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a person's full app session, workspace scope mismatch, inactive member, or workspace guest.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Workspace switch `file_collections` is off (`file_collections_disabled`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
   /v1/workspaces/{workspaceId}/channels/{channelId}/attachments/uploads:
     post:
@@ -13701,7 +14159,9 @@ paths:
         index. Results exclude deleted/body-less messages and channels where the
         caller has left. Ordering is newest first by created time, then channel
         sequence; the opaque cursor preserves that keyset across new inserts.
-        Search is limited to 30 requests per authenticated member per minute.
+        Search is limited per authenticated member per window
+        (`RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER`, default 30 per 60 seconds, `0` disables;
+        in-process sliding window shared across the member's sessions and credentials).
         `channel` narrows the search to one channel the caller belongs to
         (#1931); its absence is the workspace-wide search this route has always
         been. The cursor carries the scope it was minted under, so a page cannot
@@ -13773,15 +14233,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "429":
-          description: Search member rate limit exceeded.
-          headers:
-            Retry-After:
-              schema:
-                type: integer
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
+          $ref: "#/components/responses/RateLimited"
 
   /v1/workspaces/{workspaceId}/message-refs/resolve:
     post:
@@ -20182,6 +20634,10 @@ components:
                 `{workspaceId}` that is not its own; it is also what the four
                 person-only `dev-access` routes answer a developer token),
                 `dev_scope_denied` (a live token without the route's scope),
+                `dev_scope_capped` (400 when issuing/approving a scope outside the
+                workspace ceiling; 403 when a live token calls a route whose scope is
+                currently outside the workspace ceiling — ADR-0216 amendment D16,
+                #6695),
                 `dev_access_denied` (the workspace's developer-access switch does
                 not admit the member's role — on a live token, or when making
                 one), `dev_credential_required` (an app session on `GET` or
@@ -20209,9 +20665,13 @@ components:
                 cause. ADR-0122 증보 2026-11-30 D-H14 (#6235, `POST
                 …/huddles/{huddleId}/join`): 409 `huddle_full` (the huddle
                 already has 15 participants; a member already in it is
-                re-issued a grant, never refused). The approval receipt
-                status `dev_cannot_decide` is a receipt's `status`, not an
-                `error.code`.
+                re-issued a grant, never refused); ADR-0231 D7 · ADR-0229 D3
+                (#6648, `GET …/channels/{channelId}/files`,
+                `GET …/channels/{channelId}/file-collections`,
+                `GET …/file-collections`): 404 `file_collections_disabled`
+                (workspace switch `workspace.settings.file_collections` is off).
+                The approval receipt status `dev_cannot_decide` is a receipt's
+                `status`, not an `error.code`.
 
     # ---- Memory Plane (ADR-0129 / MOMO-526) ---------------------------------
     MemoryScope:
@@ -20691,7 +21151,7 @@ components:
     DevAccessPolicyResponse:
       type: object
       additionalProperties: false
-      required: [policy, canCreate, canManageAll]
+      required: [policy, allowedScopes, canCreate, canManageAll]
       properties:
         policy:
           type: string
@@ -20699,8 +21159,16 @@ components:
           description: >
             The workspace's 「명령줄·AI 도구 접근」 switch (ADR-0216 D3): `admins`
             (owner and admin), `members` (also members) or `off` (nobody). A guest
-            or an agent member is admitted under no value. #4660 ships `admins` as
-            a constant; the other two arrive with the stored switch.
+            or an agent member is admitted under no value. Defaults to `admins`
+            when no policy row is stored.
+        allowedScopes:
+          type: array
+          items:
+            $ref: "#/components/schemas/DevScope"
+          description: >
+            The workspace's allowed developer scope ceiling (ADR-0216 amendment D16).
+            Defaults to all `DevScope` values when no cap is stored, and always
+            includes `dev:identity`.
         canCreate:
           type: boolean
           description: The switch admits the caller's role today, so the create button is live.
@@ -20708,7 +21176,53 @@ components:
           type: boolean
           description: >
             The caller is an owner or admin: may list every member's developer
-            tokens (`?scope=all`) and revoke down the ladder.
+            tokens (`?scope=all`), revoke down the ladder, and update the switch
+            and scope ceiling (`PATCH …/dev-access`).
+
+    UpdateDevAccessPolicyRequest:
+      type: object
+      additionalProperties: false
+      description: >
+        Closed partial update for `PATCH /v1/workspaces/{workspaceId}/dev-access`
+        (ADR-0216 D3 · amendment D16, #6695). At least one of `policy` or
+        `allowedScopes` must be supplied. Explicit `null` on either field is
+        refused (400) so a missing client value never silently widens access;
+        passing all current `DevScope` values saves that explicit allow-list
+        rather than resetting the workspace back to unconfigured.
+      properties:
+        policy:
+          type: string
+          enum: [admins, members, "off"]
+          description: New workspace developer-access switch value.
+        allowedScopes:
+          type: array
+          items:
+            $ref: "#/components/schemas/DevScope"
+          description: >
+            New allowed scope ceiling. Must be a subset of `DevScope` that includes
+            `dev:identity` (omitting `dev:identity` or passing `null` returns 400).
+            Saved as an explicit allow-list even when all current `DevScope` values
+            are included, so scopes added later remain closed by default.
+
+    UpdateDevAccessPolicyResponse:
+      type: object
+      additionalProperties: false
+      required: [policy, allowedScopes, revokedTokens]
+      properties:
+        policy:
+          type: string
+          enum: [admins, members, "off"]
+        allowedScopes:
+          type: array
+          items:
+            $ref: "#/components/schemas/DevScope"
+        revokedTokens:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >
+            Number of developer token rows revoked in the same transaction because
+            the switch narrowed or turned off (0 when the switch did not narrow).
 
     CreateDevCredentialRequest:
       type: object
@@ -20907,7 +21421,7 @@ components:
     DevAccessSelfResponse:
       type: object
       additionalProperties: false
-      required: [id, kind, name, workspaceId, memberId, scopes, channelRestricted, createdAtMs, expiresAtMs]
+      required: [id, kind, name, workspaceId, memberId, scopes, cappedScopes, channelRestricted, createdAtMs, expiresAtMs]
       description: The calling developer token itself (`oort whoami`). No secret, no hash, no channel ids.
       properties:
         id:
@@ -20934,6 +21448,15 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/DevScope"
+          description: Scopes granted to this credential (unchanged when the workspace cap narrows).
+        cappedScopes:
+          type: array
+          items:
+            $ref: "#/components/schemas/DevScope"
+          description: >
+            Subset of `scopes` currently blocked by the workspace's `allowedScopes`
+            ceiling (ADR-0216 amendment D16). Empty when none of the credential's
+            scopes are capped.
         channelRestricted:
           type: boolean
         deviceName:
@@ -22028,6 +22551,86 @@ components:
           enum: [admin, member, guest]
           description: >
             Optional; absent defaults to `member`. `owner` is 400.
+        readTier:
+          $ref: "#/components/schemas/ChannelReadTier"
+          description: >
+            Optional initial read tier when directly adding a classified team
+            agent (ADR-0229 R30). Requires `MOMO_CHANNEL_ACCESS_LAYER_ENABLED=true`,
+            a full human session, and both workspace-admin and channel-approval
+            authority. The server also accepts `read_tier`.
+
+    ChannelReadTier:
+      type: string
+      enum: [mention_thread, since_approved, history]
+      description: >
+        Three channel read tiers (ADR-0229 D3 · R25~R27): `mention_thread` (①),
+        `since_approved` (②), `history` (③).
+
+    ChannelReadGrant:
+      type: object
+      required:
+        - id
+        - workspaceId
+        - channelId
+        - agentMemberId
+        - tier
+        - grantSource
+        - approvedByMemberId
+        - approvedAtMs
+        - revokedByMemberId
+        - revokedAtMs
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        workspaceId: {type: string, format: uuid}
+        channelId: {type: string, format: uuid}
+        agentMemberId: {type: string, format: uuid}
+        tier: {$ref: "#/components/schemas/ChannelReadTier"}
+        grantSource:
+          type: string
+          enum: [legacy_team_migration, direct_channel_add]
+        approvedByMemberId: {type: string, format: uuid, nullable: true}
+        approvedAtMs: {type: integer, format: int64}
+        revokedByMemberId: {type: string, format: uuid, nullable: true}
+        revokedAtMs: {type: integer, format: int64, nullable: true}
+
+    ChannelReadGrantResponse:
+      type: object
+      required: [channelId, agentMemberId, effectiveTier, grant, lastRevokedAtMs]
+      additionalProperties: false
+      properties:
+        channelId: {type: string, format: uuid}
+        agentMemberId: {type: string, format: uuid}
+        effectiveTier: {$ref: "#/components/schemas/ChannelReadTier"}
+        grant:
+          oneOf:
+            - $ref: "#/components/schemas/ChannelReadGrant"
+            - nullable: true
+              enum: [null]
+        lastRevokedAtMs: {type: integer, format: int64, nullable: true}
+
+    DowngradeChannelReadGrantRequest:
+      type: object
+      required: [tier]
+      additionalProperties: false
+      properties:
+        tier: {$ref: "#/components/schemas/ChannelReadTier"}
+
+    DowngradeChannelReadGrantResponse:
+      type: object
+      required: [channelId, agentMemberId, previousTier, effectiveTier, changed, grant]
+      additionalProperties: false
+      properties:
+        channelId: {type: string, format: uuid}
+        agentMemberId: {type: string, format: uuid}
+        previousTier: {$ref: "#/components/schemas/ChannelReadTier"}
+        effectiveTier: {$ref: "#/components/schemas/ChannelReadTier"}
+        changed: {type: boolean}
+        grant:
+          oneOf:
+            - $ref: "#/components/schemas/ChannelReadGrant"
+            - nullable: true
+              enum: [null]
 
     ChannelMembershipResponse:
       type: object
@@ -22036,6 +22639,8 @@ components:
       properties:
         membership:
           $ref: "#/components/schemas/ChannelMembership"
+        readGrant:
+          $ref: "#/components/schemas/ChannelReadGrant"
 
     AuditEvent:
       type: object
@@ -29821,6 +30426,12 @@ components:
           description: >
             ADR-0200 증보 8 L10 (#6067): the agents' status-reaction switch.
             Absent = status; a stored value outside the three words reads as off.
+        file_collections:
+          type: boolean
+          description: >
+            ADR-0231 D7 · ADR-0229 D3 (#6648): the workspace-level "파일 묶음"
+            feature switch. Absent = off; only literal `true` opens the file
+            list and file collection read routes.
         team_ai_roles:
           type: object
           description: >
@@ -29955,6 +30566,15 @@ components:
             off (끔), status (상태 표시만, the default when absent) or free
             (자유롭게). null deletes the key (status). Any other value is 400.
             Written only from a person's full app session (a developer or
+            narrow token is 403), and no agent proposal can name it.
+        file_collections:
+          nullable: true
+          type: boolean
+          description: >
+            ADR-0231 D7 · ADR-0229 D3 (#6648): workspace-level "파일 묶음"
+            feature switch. Absent/false/null = off; true opens the channel
+            file list and channel/workspace file collection reads. Written only
+            from a workspace owner/admin's full app session (a developer or
             narrow token is 403), and no agent proposal can name it.
         team_ai_roles:
           nullable: true
@@ -30694,6 +31314,22 @@ components:
             시작했습니다」, then 「허들 · N분」 or 「허들 · 1분 미만」). A client
             that meets another `kind` or a higher `v` draws `body` as an
             ordinary system line, and ignores props fields it does not know.
+            #5594 and #6743 (ADR-0220 P2 ③ and P3 (b), ADR-0188 D7 and D8): when
+            a work session stops, or the Mac does not start it, the server
+            writes one **server-owned** `type: system` line with `kind:
+            work_session_notice` and `schema: momo.work_session.notice.v1`. A
+            `work_session_notice` line's `code` is one of `host_lost`,
+            `spawn_refused`, `failed`, `permission_expired`. A
+            `spawn_refused` line carries `reason`, one of `login_required`,
+            `folder_missing`, `host_busy`, `mode_refused`,
+            `config_unverified`, `tool_not_allowed`, `start_failed`, `other`;
+            the Mac's own `errorLabel` (`POST …/work-controls/{workControlId}/ack`
+            with `ok: false`) becomes a reason only when it equals a label the
+            server knows, and its text is never copied into the line. `body` is
+            the fixed Korean sentence for the code and the reason, and each fact
+            has one line. A client that meets a `code` or `reason` it does not
+            know draws `body` as an ordinary system line and never shows the
+            raw value.
         runId:
           type: string
           format: uuid
@@ -31034,6 +31670,173 @@ components:
               type: string
               format: uuid
               description: Present only on a thread reply.
+
+    FileMessageRef:
+      type: object
+      additionalProperties: false
+      required: [id, channelId, seq, authorMemberId, createdAtMs]
+      description: Origin message reference for a channel file or collection item (ADR-0231 D1 · D7).
+      properties:
+        id:
+          type: string
+          format: uuid
+        channelId:
+          type: string
+          format: uuid
+        channelName:
+          type: string
+          description: Present when the origin channel has a non-empty name.
+        seq:
+          type: integer
+          format: int64
+        authorMemberId:
+          type: string
+          format: uuid
+        createdAtMs:
+          type: integer
+          format: int64
+        rootId:
+          type: string
+          format: uuid
+          description: Present only on a thread reply.
+
+    ChannelFileItem:
+      type: object
+      additionalProperties: false
+      required: [attachment, uploaderMemberId, message]
+      properties:
+        attachment:
+          $ref: "#/components/schemas/MessageAttachment"
+        uploaderMemberId:
+          type: string
+          format: uuid
+        message:
+          $ref: "#/components/schemas/FileMessageRef"
+
+    ChannelFileListResponse:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor, total, totalCapped]
+      description: Page response for `listChannelFiles` (ADR-0231 D7).
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChannelFileItem"
+        nextCursor:
+          type: string
+          nullable: true
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 5000
+        totalCapped:
+          type: boolean
+
+    FileCollectionItem:
+      type: object
+      additionalProperties: false
+      required: [id, collectionId, attachment, uploaderMemberId, addedByMemberId, addedAtMs, message]
+      properties:
+        id:
+          type: string
+          format: uuid
+        collectionId:
+          type: string
+          format: uuid
+        attachment:
+          $ref: "#/components/schemas/MessageAttachment"
+        uploaderMemberId:
+          type: string
+          format: uuid
+        addedByMemberId:
+          type: string
+          format: uuid
+        confirmedByMemberId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+        addedAtMs:
+          type: integer
+          format: int64
+        message:
+          $ref: "#/components/schemas/FileMessageRef"
+
+    FileCollection:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - scope
+        - name
+        - kind
+        - createdByMemberId
+        - revision
+        - createdAtMs
+        - updatedAtMs
+        - itemCount
+        - items
+      properties:
+        id:
+          type: string
+          format: uuid
+        scope:
+          type: string
+          enum: [channel, workspace]
+        channelId:
+          type: string
+          format: uuid
+          description: Present when `scope` is `channel`.
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [manual, rule, inferred]
+        createdByMemberId:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          format: int64
+          minimum: 1
+        createdAtMs:
+          type: integer
+          format: int64
+        updatedAtMs:
+          type: integer
+          format: int64
+        itemCount:
+          type: integer
+          format: int64
+          minimum: 0
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/FileCollectionItem"
+
+    FileCollectionListResponse:
+      type: object
+      additionalProperties: false
+      required: [collections, nextCursor, totalCollections, totalItems]
+      description: Page response for `listChannelFileCollections` and `listWorkspaceFileCollections` (ADR-0231 D7).
+      properties:
+        collections:
+          type: array
+          items:
+            $ref: "#/components/schemas/FileCollection"
+        nextCursor:
+          type: string
+          nullable: true
+        totalCollections:
+          type: integer
+          format: int64
+          minimum: 0
+        totalItems:
+          type: integer
+          format: int64
+          minimum: 0
 
     MessageAttachment:
       type: object

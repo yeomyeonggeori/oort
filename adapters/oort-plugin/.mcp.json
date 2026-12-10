@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "oort": {
+      "type": "http",
+      "url": "${OORT_SERVER_URL}/v1/mcp/me",
+      "headers": {
+        "Authorization": "Bearer ${OORT_TOKEN}"
+      }
+    }
+  }
+}

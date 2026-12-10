@@ -1,7 +1,43 @@
 #!/usr/bin/env sh
 # Reject duplicate numeric prefixes such as 037_one.sql + 037_two.sql before
 # psql sees either file. Numeric normalization also catches 37 vs 037.
+#
+# Usage:
+#   check_migration_numbers.sh [DIR]               duplicate check only (no git)
+#   check_migration_numbers.sh --base REF [DIR]    duplicate check, then compare
+#                                                  DIR on disk with REF
+#
+# --base REF (#6810): every migration file REF has under the same path must
+# still be on disk with the same name and the same bytes, and every file REF
+# does not have must carry a number above REF's largest. The runner tracks the
+# full filename (schema_migrations.version), so a rename re-applies and a
+# deletion silently drops DDL a fresh database would have had; a late, smaller
+# number would apply on fresh databases in a different order than on databases
+# that already ran REF's files. REF is compared at its tip, not at a merge base,
+# so the tree under DIR is expected to contain REF (merge REF first).
+# A REF that cannot be resolved, a DIR outside a git work tree, or a REF with no
+# migrations under that path fails: this mode never skips.
 set -eu
+
+BASE_REF=
+case "${1:-}" in
+  --base)
+    if [ "$#" -lt 2 ] || [ -z "$2" ]; then
+      echo "[migration-numbers] FAIL: --base needs a git ref (e.g. --base origin/track/engine)" >&2
+      exit 2
+    fi
+    BASE_REF=$2
+    shift 2
+    ;;
+  --base=*)
+    BASE_REF=${1#--base=}
+    if [ -z "$BASE_REF" ]; then
+      echo "[migration-numbers] FAIL: --base needs a git ref (e.g. --base origin/track/engine)" >&2
+      exit 2
+    fi
+    shift
+    ;;
+esac
 
 MIGRATIONS_DIR=${1:-server/Migrations}
 if [ ! -d "$MIGRATIONS_DIR" ]; then
@@ -52,3 +88,105 @@ fi
 
 count=$(wc -l <"$TMP_ROOT/numbers" | tr -d '[:space:]')
 echo "[migration-numbers] PASS: $count migration files have unique numeric prefixes"
+
+if [ -z "$BASE_REF" ]; then
+  exit 0
+fi
+
+# ---- --base REF ------------------------------------------------------------
+if ! command -v git >/dev/null 2>&1; then
+  echo "[migration-numbers] FAIL: --base needs git on PATH" >&2
+  exit 1
+fi
+if ! top=$(git -C "$MIGRATIONS_DIR" rev-parse --show-toplevel 2>/dev/null) || [ -z "$top" ]; then
+  echo "[migration-numbers] FAIL: --base: $MIGRATIONS_DIR is not inside a git work tree" >&2
+  exit 1
+fi
+rel=$(git -C "$MIGRATIONS_DIR" rev-parse --show-prefix)
+if ! base_commit=$(git -C "$MIGRATIONS_DIR" rev-parse --verify --quiet "$BASE_REF^{commit}"); then
+  echo "[migration-numbers] FAIL: base ref not found: $BASE_REF (fetch it first; --base never skips)" >&2
+  exit 1
+fi
+if ! git -C "$top" -c core.quotePath=false ls-tree "$base_commit:$rel" >"$TMP_ROOT/base_tree" 2>/dev/null; then
+  echo "[migration-numbers] FAIL: base ref $BASE_REF has no directory $rel" >&2
+  exit 1
+fi
+
+# "<mode> <type> <oid>\t<name>" -> "<oid>\t<name>" for .sql blobs only.
+awk -F '\t' '{ split($1, meta, " "); if (meta[2] == "blob") print meta[3] "\t" $2 }' \
+  "$TMP_ROOT/base_tree" | awk -F '\t' '$2 ~ /\.sql"?$/' >"$TMP_ROOT/base_blobs"
+if [ ! -s "$TMP_ROOT/base_blobs" ]; then
+  echo "[migration-numbers] FAIL: base ref $BASE_REF has no .sql migrations under $rel" >&2
+  exit 1
+fi
+
+: >"$TMP_ROOT/problems"
+: >"$TMP_ROOT/base_names"
+: >"$TMP_ROOT/base_numbers"
+base_max=-1
+base_count=0
+while IFS="$(printf '\t')" read -r base_oid base_name; do
+  case "$base_name" in
+    [0-9]*_*.sql) ;;
+    *)
+      echo "[migration-numbers] FAIL: base ref $BASE_REF holds an unexpected migration filename: $base_name" >&2
+      exit 1
+      ;;
+  esac
+  base_prefix=${base_name%%_*}
+  case "$base_prefix" in
+    ''|*[!0-9]*)
+      echo "[migration-numbers] FAIL: base ref $BASE_REF holds an invalid numeric prefix: $base_name" >&2
+      exit 1
+      ;;
+  esac
+  base_number=$(awk -v value="$base_prefix" 'BEGIN { printf "%.0f", value + 0 }')
+  printf '%s\n' "$base_name" >>"$TMP_ROOT/base_names"
+  printf '%s\n' "$base_number" >>"$TMP_ROOT/base_numbers"
+  base_count=$((base_count + 1))
+  if [ "$base_number" -gt "$base_max" ]; then
+    base_max=$base_number
+  fi
+
+  if [ ! -f "$MIGRATIONS_DIR/$base_name" ]; then
+    successor=$(awk -F '\t' -v number="$base_number" '$1 == number { print $2 }' "$TMP_ROOT/numbers")
+    if [ -n "$successor" ]; then
+      printf 'base migration renamed: %s -> %s\n' "$base_name" "$successor" >>"$TMP_ROOT/problems"
+    else
+      printf 'base migration deleted: %s\n' "$base_name" >>"$TMP_ROOT/problems"
+    fi
+    continue
+  fi
+  disk_oid=$(git -C "$MIGRATIONS_DIR" hash-object -- "$base_name")
+  if [ "$disk_oid" != "$base_oid" ]; then
+    printf 'base migration content changed: %s\n' "$base_name" >>"$TMP_ROOT/problems"
+  fi
+done <"$TMP_ROOT/base_blobs"
+
+new_count=0
+while IFS="$(printf '\t')" read -r disk_number disk_name; do
+  if grep -Fxq -- "$disk_name" "$TMP_ROOT/base_names"; then
+    continue
+  fi
+  new_count=$((new_count + 1))
+  if grep -Fxq -- "$disk_number" "$TMP_ROOT/base_numbers"; then
+    # Same number as a base file under another name: reported as a rename above.
+    continue
+  fi
+  if [ "$disk_number" -le "$base_max" ]; then
+    printf 'new migration number not above base max %s: %s\n' "$base_max" "$disk_name" >>"$TMP_ROOT/problems"
+  fi
+done <"$TMP_ROOT/numbers"
+
+base_short=$(printf '%.12s' "$base_commit")
+if [ -s "$TMP_ROOT/problems" ]; then
+  echo "[migration-numbers] FAIL: migrations differ from base $BASE_REF ($base_short):" >&2
+  while IFS= read -r problem; do
+    echo "  - $problem" >&2
+  done <"$TMP_ROOT/problems"
+  if ! git -C "$MIGRATIONS_DIR" merge-base --is-ancestor "$base_commit" HEAD 2>/dev/null; then
+    echo "  hint: $BASE_REF is not an ancestor of HEAD; a file that landed on $BASE_REF after this branch forked reads as deleted or renamed here — merge $BASE_REF first, then renumber" >&2
+  fi
+  exit 1
+fi
+echo "[migration-numbers] PASS: base $BASE_REF ($base_short): $base_count base files unchanged, $new_count new file(s) above $base_max"

@@ -2,12 +2,14 @@
 """ADR-0229 D2 (#6645 권1) permission matrix & verification ledger checker.
 
 Verifies `docs/api/permission-matrix.golden.json` against `docs/adr/0229-who-can-do-what.md`:
-  - Exactly 78 rows (R01..R78), 7 fixed roles, 546 cells; 0 missing, 0 duplicates.
+  - Exactly 95 rows (R01..R95), 7 fixed roles, 665 cells in BOTH ADR-0229 D2 and the
+    golden matrix file; 0 missing, 0 extra rows, 0 duplicates on either side.
   - Every row's section, ADR action/condition text, and all 7 role verdicts (○ / ◐ / ×)
     match ADR-0229 D2 verbatim. Changing any single cell turns this check red.
   - Every row containing ◐ declares at least one non-empty condition (0 blank ◐ rows).
   - Every row is strictly either `verified` (with real existing test function selector(s)
-    and no `ownerSlot`) or `unverified` (with non-empty `ownerSlot` and no `tests`).
+    whose body directly reads that row ID from the matrix, and no `ownerSlot`) or
+    `unverified` (with non-empty `ownerSlot` and no `tests`).
   - Pass aggregation counts only `verified` rows (0 `unverified` rows counted as passing),
     and at least 5 rows are verified.
   - File header includes `messengerMapContract` (rowId, role, conditions, expectation).
@@ -44,29 +46,45 @@ EXPECTED_ROLE_LABELS_KO = [
 ]
 
 VALID_VERDICTS = ("○", "◐", "×")
-EXPECTED_ROW_COUNT = 78
+EXPECTED_ROW_COUNT = 95
 EXPECTED_ROLE_COUNT = 7
 EXPECTED_CELL_COUNT = EXPECTED_ROW_COUNT * EXPECTED_ROLE_COUNT
 MIN_VERIFIED_ROWS = 5
 
 RUST_TEST_ATTR_RE = re.compile(r"#\[\s*(?:tokio::|sqlx::|async_std::)?test\b")
 RUST_FN_RE = re.compile(r"\b(?:pub\s+)?(?:async\s+)?fn\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(")
+RUST_LOAD_HELPER_RE = re.compile(r"\bload_verified_row\b")
+MATRIX_FILENAME_SUFFIX = "permission-matrix.golden.json"
 
 
-def strip_rust_comments_and_strings(source: str) -> str:
-    """Replace Rust comments and string literals with spaces while preserving line structure."""
-    out = []
+def _is_ident_char(ch: str) -> bool:
+    return ch.isalnum() or ch == "_"
+
+
+def scan_rust_source(source: str) -> tuple[str, list[tuple[int, int, str]]]:
+    """Return (code_masked, string_tokens) from Rust source.
+
+    `code_masked` has the exact same length and line offsets as `source`, with
+    comments, string literals, and char/byte literals replaced by spaces (keeping
+    newlines). `string_tokens` lists `(start, end, value)` for every non-comment
+    string literal in the file.
+    """
+    out: list[str] = []
+    strings: list[tuple[int, int, str]] = []
     i = 0
     n = len(source)
     while i < n:
         ch = source[i]
         nxt = source[i + 1] if i + 1 < n else ""
+        prev = source[i - 1] if i > 0 else ""
+
         # Line comment
         if ch == "/" and nxt == "/":
             while i < n and source[i] != "\n":
                 out.append(" ")
                 i += 1
             continue
+
         # Block comment (nested in Rust)
         if ch == "/" and nxt == "*":
             depth = 1
@@ -85,77 +103,196 @@ def strip_rust_comments_and_strings(source: str) -> str:
                     out.append("\n" if source[i] == "\n" else " ")
                     i += 1
             continue
-        # Raw string r#"..."# or br#"..."#
-        if ch == "r" or (ch == "b" and nxt == "r"):
+
+        # Raw string r#"..."#, br#"..."#, cr#"..."#
+        if not _is_ident_char(prev) and (
+            ch == "r" or (ch in ("b", "c") and nxt == "r")
+        ):
             start = i
-            j = i + (2 if ch == "b" else 1)
+            j = i + (2 if ch in ("b", "c") else 1)
             hashes = 0
             while j < n and source[j] == "#":
                 hashes += 1
                 j += 1
             if j < n and source[j] == '"':
                 out.append(" " * (j - start + 1))
-                i = j + 1
+                content_start = j + 1
+                i = content_start
                 end_marker = '"' + ("#" * hashes)
                 while i < n:
                     if source.startswith(end_marker, i):
+                        val = source[content_start:i]
                         out.append(" " * len(end_marker))
                         i += len(end_marker)
+                        strings.append((start, i, val))
                         break
                     out.append("\n" if source[i] == "\n" else " ")
                     i += 1
                 continue
-        # Regular string literal
-        if ch == '"':
+
+        # Regular / byte / c string literal: "...", b"...", c"..."
+        if ch == '"' or (not _is_ident_char(prev) and ch in ("b", "c") and nxt == '"'):
+            start = i
+            if ch in ("b", "c"):
+                out.append(" ")
+                i += 1
             out.append(" ")
             i += 1
+            val_chars: list[str] = []
             while i < n:
                 if source[i] == "\\" and i + 1 < n:
-                    out.append("\n" if source[i + 1] == "\n" else "  ")
+                    esc = source[i + 1]
+                    if esc == "\n":
+                        out.append("\n")
+                    else:
+                        out.append("  ")
+                        escape_map = {
+                            "n": "\n",
+                            "r": "\r",
+                            "t": "\t",
+                            "0": "\0",
+                            '"': '"',
+                            "\\": "\\",
+                        }
+                        val_chars.append(escape_map.get(esc, "\\" + esc))
                     i += 2
                 elif source[i] == '"':
                     out.append(" ")
                     i += 1
+                    strings.append((start, i, "".join(val_chars)))
                     break
                 else:
+                    val_chars.append(source[i])
                     out.append("\n" if source[i] == "\n" else " ")
                     i += 1
             continue
+
+        # Char or byte char literal ('x', '\'', '{', b'"'), without confusing lifetimes ('a, 'static)
+        if ch == "'" or (not _is_ident_char(prev) and ch == "b" and nxt == "'"):
+            q = i + 1 if ch == "b" else i
+            if q + 1 < n and source[q + 1] == "\\":
+                # Escaped char literal: scan to closing quote on same line
+                k = q + 2
+                found_close = False
+                while k < n and source[k] != "\n":
+                    if source[k] == "'":
+                        found_close = True
+                        k += 1
+                        break
+                    k += 1
+                if found_close:
+                    out.append(" " * (k - i))
+                    i = k
+                    continue
+            elif (
+                q + 2 < n
+                and source[q + 1] not in ("'", "\\", "\n")
+                and source[q + 2] == "'"
+            ):
+                k = q + 3
+                out.append(" " * (k - i))
+                i = k
+                continue
+
         out.append(ch)
         i += 1
-    return "".join(out)
+    return "".join(out), strings
 
 
-def find_rust_test_functions(path: Path) -> set[str]:
-    """Return names of real #[test]/#[tokio::test]/#[sqlx::test] functions in a Rust file."""
-    cleaned = strip_rust_comments_and_strings(path.read_text(encoding="utf-8"))
-    lines = cleaned.splitlines()
-    found: set[str] = set()
+def _extract_fn_body_span(code_masked: str, search_from: int) -> tuple[int, int] | None:
+    """Find the `{ ... }` body span of a Rust function starting after its `fn name(` match."""
+    n = len(code_masked)
+    i = search_from
+    paren_depth = 1  # We start right after the `(` matched by RUST_FN_RE
+    bracket_depth = 0
+    body_start = -1
+    while i < n:
+        ch = code_masked[i]
+        if ch == "(":
+            paren_depth += 1
+        elif ch == ")":
+            if paren_depth > 0:
+                paren_depth -= 1
+        elif ch == "[":
+            bracket_depth += 1
+        elif ch == "]":
+            if bracket_depth > 0:
+                bracket_depth -= 1
+        elif paren_depth == 0 and bracket_depth == 0:
+            if ch == "{":
+                body_start = i
+                break
+            if ch == ";":
+                return None
+        i += 1
+    if body_start < 0:
+        return None
+
+    depth = 0
+    k = body_start
+    while k < n:
+        ch = code_masked[k]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return (body_start, k + 1)
+        k += 1
+    return None
+
+
+def analyze_rust_test_file(path: Path) -> tuple[dict[str, set[str]], bool]:
+    """Return `(test_fn_to_string_literals, file_reads_matrix)` for a Rust file.
+
+    Only real `#[test]` / `#[tokio::test]` / `#[sqlx::test]` / `#[async_std::test]`
+    functions (not in comments/strings and not disabled by `#[cfg(any())]`) are
+    included, mapped to the set of non-comment string literals inside their body.
+    """
+    source = path.read_text(encoding="utf-8")
+    code_masked, string_tokens = scan_rust_source(source)
+    file_reads_matrix = any(
+        val.endswith(MATRIX_FILENAME_SUFFIX) for _, _, val in string_tokens
+    ) or bool(RUST_LOAD_HELPER_RE.search(code_masked))
+
+    found: dict[str, set[str]] = {}
     pending_test_attr = False
     disabled_cfg = False
-    for line in lines:
+    offset = 0
+    for line in code_masked.splitlines(keepends=True):
         stripped = line.strip()
         if not stripped:
+            offset += len(line)
             continue
-        if stripped.startswith("#["):
+        if "#[" in stripped:
             if RUST_TEST_ATTR_RE.search(stripped):
                 pending_test_attr = True
             if re.search(r"#\[\s*cfg\s*\(\s*any\s*\(\s*\)\s*\)\s*\]", stripped):
                 disabled_cfg = True
-            continue
         if pending_test_attr:
-            m = RUST_FN_RE.search(stripped)
+            m = RUST_FN_RE.search(line)
             if m:
                 if not disabled_cfg:
-                    found.add(m.group(1))
+                    span = _extract_fn_body_span(code_masked, offset + m.end())
+                    if span is not None:
+                        body_start, body_end = span
+                        body_strings = {
+                            val
+                            for s, e, val in string_tokens
+                            if s >= body_start and e <= body_end
+                        }
+                        found.setdefault(m.group(1), set()).update(body_strings)
                 pending_test_attr = False
                 disabled_cfg = False
-            elif stripped.endswith(";") or "{" in stripped:
+            elif not stripped.startswith("#[") and (
+                stripped.endswith(";") or "{" in stripped
+            ):
                 pending_test_attr = False
                 disabled_cfg = False
-        else:
+        elif not stripped.startswith("#["):
             disabled_cfg = False
-    return found
+        offset += len(line)
+    return found, file_reads_matrix
 
 
 def parse_adr_d2(adr_text: str) -> tuple[list[dict], list[str]]:
@@ -172,6 +309,10 @@ def parse_adr_d2(adr_text: str) -> tuple[list[dict], list[str]]:
     section = None
     rows = []
     seen_headers = 0
+    seen_adr_ids: set[str] = set()
+    expected_ids = [f"R{i:02d}" for i in range(1, EXPECTED_ROW_COUNT + 1)]
+    expected_id_set = set(expected_ids)
+
     for line in d2.splitlines():
         sm = re.match(r"^###\s+(.+?)\s*$", line)
         if sm:
@@ -183,12 +324,21 @@ def parse_adr_d2(adr_text: str) -> tuple[list[dict], list[str]]:
                 errors.append(f"ADR-0229 D2 표 헤더 열 구성이 예상과 달라요: {cols}")
             seen_headers += 1
             continue
-        if line.startswith("| R"):
+        if re.match(r"^\|\s*:?-{2,}:?\s*\|", line):
+            continue
+        if line.startswith("|"):
             cols = [c.strip() for c in line.strip().strip("|").split("|")]
             if len(cols) != 10:
                 errors.append(f"ADR-0229 D2 줄의 열 수가 10개가 아니에요: {line}")
                 continue
             rid = cols[0]
+            if not re.fullmatch(r"R\d{2}", rid):
+                errors.append(f"ADR-0229 D2에 예상 밖의 여분 줄 ID가 있어요: {rid!r}")
+                continue
+            if rid in seen_adr_ids:
+                errors.append(f"ADR-0229 D2에 중복된 줄 ID가 있어요: {rid}")
+            else:
+                seen_adr_ids.add(rid)
             action_cond = cols[1]
             verdicts = cols[2:9]
             for role_label, verdict in zip(EXPECTED_ROLE_LABELS_KO, verdicts):
@@ -204,6 +354,20 @@ def parse_adr_d2(adr_text: str) -> tuple[list[dict], list[str]]:
             )
     if seen_headers == 0:
         errors.append("ADR-0229 D2에서 표 헤더('| 줄 |')를 찾지 못했어요.")
+    if len(rows) != EXPECTED_ROW_COUNT:
+        errors.append(
+            f"ADR-0229 D2에서 읽은 줄 수가 {EXPECTED_ROW_COUNT}개가 아니에요 (현재: {len(rows)})."
+        )
+    extra_adr_ids = [r["id"] for r in rows if r["id"] not in expected_id_set]
+    if extra_adr_ids:
+        errors.append(
+            f"ADR-0229 D2에 예상 밖의 여분 줄이 있어요: {', '.join(extra_adr_ids)}"
+        )
+    missing_adr_ids = [rid for rid in expected_ids if rid not in seen_adr_ids]
+    if missing_adr_ids:
+        errors.append(
+            f"ADR-0229 D2에서 누락된 줄 ID가 있어요: {', '.join(missing_adr_ids)}"
+        )
     return rows, errors
 
 
@@ -283,7 +447,7 @@ def validate_matrix(root: Path, adr_path: Path, matrix_path: Path) -> tuple[list
         errors.append(f"표 파일 줄 수가 {EXPECTED_ROW_COUNT}개가 아니에요 (현재: {len(rows)}).")
 
     seen_ids: dict[str, int] = {}
-    file_fn_cache: dict[Path, set[str]] = {}
+    file_fn_cache: dict[Path, tuple[dict[str, set[str]], bool]] = {}
     total_cells = 0
     verified_rows = 0
     unverified_rows = 0
@@ -401,11 +565,21 @@ def validate_matrix(root: Path, adr_path: Path, matrix_path: Path) -> tuple[list
                         errors.append(f"{rid}: verified 시험 파일이 실제로 없어요: {rel_path}")
                         continue
                     if abs_test_path not in file_fn_cache:
-                        file_fn_cache[abs_test_path] = find_rust_test_functions(abs_test_path)
-                    if fn_name not in file_fn_cache[abs_test_path]:
+                        file_fn_cache[abs_test_path] = analyze_rust_test_file(abs_test_path)
+                    fn_map, file_reads_matrix = file_fn_cache[abs_test_path]
+                    if fn_name not in fn_map:
                         errors.append(
                             f"{rid}: verified 시험 함수 '{fn_name}'이(가) {rel_path}에 실제로 없어요."
                         )
+                    else:
+                        if not file_reads_matrix:
+                            errors.append(
+                                f"{rid}: verified 시험 파일 '{rel_path}'이(가) 권한 표 파일(permission-matrix.golden.json) 또는 load_verified_row를 읽지 않아요."
+                            )
+                        if rid not in fn_map[fn_name]:
+                            errors.append(
+                                f"{rid}: verified 시험 함수 '{fn_name}' 본문이 줄 ID '{rid}'를 직접 읽지 않아요 ({rel_path})."
+                            )
         else:
             unverified_rows += 1
             if ledger.get("tests"):
@@ -419,7 +593,7 @@ def validate_matrix(root: Path, adr_path: Path, matrix_path: Path) -> tuple[list
     if missing_ids:
         errors.append(f"누락된 줄 ID가 있어요: {', '.join(missing_ids)}")
     if len(actual_ids) == EXPECTED_ROW_COUNT and actual_ids != expected_ids:
-        errors.append("줄 ID 순서가 R01..R78과 달라요.")
+        errors.append("줄 ID 순서가 R01..R95와 달라요.")
 
     if total_cells != EXPECTED_CELL_COUNT:
         errors.append(f"전체 칸 수가 {EXPECTED_CELL_COUNT}개가 아니에요 (현재: {total_cells}).")

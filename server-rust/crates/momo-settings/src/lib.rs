@@ -71,6 +71,7 @@ pub mod link;
 pub mod membership_lifecycle;
 pub mod model_key_policy;
 pub mod model_vault;
+pub mod model_vault_seal;
 pub mod oauth;
 pub mod personal_link;
 pub mod presets;
@@ -133,9 +134,9 @@ pub use key_budget::{
 };
 pub use link::{
     decrypt_link, decrypt_link_for_vault, delete_link, read_link, reseal_link_credential,
-    reseal_link_envelope, resolve_link, upsert_link, upsert_link_envelope, DecryptedProviderLink,
-    NewProviderLinkEnvelope, ProviderSource, ResealProviderLinkEnvelope, ResolvedProvider,
-    StoredProviderLink,
+    reseal_link_envelope, resolve_link, upsert_link, upsert_link_envelope, upsert_link_with_id,
+    DecryptedProviderLink, NewProviderLinkEnvelope, ProviderSource, ResealProviderLinkEnvelope,
+    ResolvedProvider, StoredProviderLink,
 };
 pub use membership_lifecycle::{
     change_channel_role_in_tx, change_workspace_role_in_tx, create_workspace_ban_in_tx,
@@ -170,6 +171,26 @@ pub use model_vault::{
     MODEL_ENVELOPE_VERSION_V2, MODEL_VAULT_INVENTORY_ROLE, MODEL_VAULT_MASTER_KEY_REF_ENV,
     MODEL_VAULT_NEW_ENVELOPE_WRITE_ENV, MODEL_VAULT_WRAP_GENERATION_ENV, MOMO_INSTANCE_ID_ENV,
 };
+pub use model_vault_seal::{
+    check_internal_auth_key_separation, generate_seal_nonce, parse_internal_auth_key,
+    parse_internal_auth_key_os, parse_seal_host, parse_seal_host_os, parse_seal_origin,
+    parse_seal_origin_os, parse_seal_port, parse_seal_port_os, sign_seal_request,
+    sign_seal_response, verify_seal_request, verify_seal_response, ModelVaultSealRequest,
+    ModelVaultSealResponse, SealAuditContext, SealAuthConfigError, SealAuthError, SealErrorBody,
+    SealPayload, SealPlaintext, SealRequestAuthHeaders, SealResponseAuthHeaders,
+    SealValidationError, SealedCredentialRef, SealedPersonalAssignedResult,
+    SealedTeamChainEntryProjection, SealedTeamChainResult, SealedTeamHeadProjection,
+    SealedTeamPrimaryResult, TeamFallbackSealEntry, DEFAULT_MODEL_VAULT_SEAL_HOST,
+    DEFAULT_MODEL_VAULT_SEAL_PORT, MODEL_VAULT_INTERNAL_AUTH_KEY_ENV,
+    MODEL_VAULT_INTERNAL_AUTH_KEY_MAX_LEN, MODEL_VAULT_INTERNAL_AUTH_KEY_MIN_LEN,
+    MODEL_VAULT_SEAL_DEFAULT_REQUEST_TTL_SECS, MODEL_VAULT_SEAL_HOST_ENV,
+    MODEL_VAULT_SEAL_MAX_BODY_BYTES, MODEL_VAULT_SEAL_MAX_CLOCK_SKEW_SECS,
+    MODEL_VAULT_SEAL_MAX_REQUEST_TTL_SECS, MODEL_VAULT_SEAL_MAX_RESPONSE_BYTES,
+    MODEL_VAULT_SEAL_ORIGIN_ENV, MODEL_VAULT_SEAL_PATH, MODEL_VAULT_SEAL_PORT_ENV,
+    VAULT_SEAL_EXP_HEADER, VAULT_SEAL_INSTANCE_HEADER, VAULT_SEAL_NONCE_HEADER,
+    VAULT_SEAL_RES_INSTANCE_HEADER, VAULT_SEAL_RES_NONCE_HEADER, VAULT_SEAL_RES_SIG_HEADER,
+    VAULT_SEAL_RES_TS_HEADER, VAULT_SEAL_SIG_HEADER, VAULT_SEAL_TS_HEADER,
+};
 pub use oauth::{
     LinkCredential, OpenAiOAuthCredential, ANTHROPIC_KEY_KIND, ATTRIBUTION_NOTICE_KO,
     ATTRIBUTION_PERSONAL, DEFAULT_OPENAI_TOKEN_ENDPOINT, OAUTH_OPENAI_KIND,
@@ -178,11 +199,11 @@ pub use oauth::{
 pub use personal_link::{
     decrypt_personal_link, decrypt_personal_link_for_vault, find_personal_link_in_tx,
     holder_has_personal_agent_in_tx, issue_personal_link_envelope_in_tx, issue_personal_link_in_tx,
-    key_fingerprint, last_revoked_base_url_in_tx, list_personal_links_in_tx,
-    read_owner_key_for_agent, revoke_personal_link_in_tx, DecryptedOwnerKey, IssueOutcome,
-    NewPersonalLink, NewPersonalLinkEnvelope, PersonalKeyUnusable, PersonalKeyVaultUnusable,
-    PersonalLinkInfo, RevokeOutcome, StoredOwnerKey, PERSONAL_LINK_AUDIT_SCHEMA,
-    PERSONAL_LINK_ISSUED_ACTION, PERSONAL_LINK_REVOKED_ACTION,
+    issue_personal_link_with_id_in_tx, key_fingerprint, last_revoked_base_url_in_tx,
+    list_personal_links_in_tx, read_owner_key_for_agent, revoke_personal_link_in_tx,
+    DecryptedOwnerKey, IssueOutcome, NewPersonalLink, NewPersonalLinkEnvelope, PersonalKeyUnusable,
+    PersonalKeyVaultUnusable, PersonalLinkInfo, RevokeOutcome, StoredOwnerKey,
+    PERSONAL_LINK_AUDIT_SCHEMA, PERSONAL_LINK_ISSUED_ACTION, PERSONAL_LINK_REVOKED_ACTION,
 };
 pub use presets::{ProviderFormat, ProviderPreset, PROVIDER_PRESETS};
 pub use provider::{
@@ -211,16 +232,17 @@ pub use workspace::{
     WorkspaceSpecInvalid,
 };
 pub use workspace_settings::{
-    is_valid_default_appearance_field, merge_workspace_settings, project_default_appearance,
-    project_default_appearance_value, project_role_labels, read_workspace_settings,
-    read_workspace_settings_for_update, valid_daily_delegations, valid_limit_usd,
-    write_workspace_settings, AgentReactionsMode, WorkspaceSettingsInvalid,
+    file_collections_enabled, is_valid_default_appearance_field, merge_workspace_settings,
+    project_default_appearance, project_default_appearance_value, project_role_labels,
+    read_workspace_settings, read_workspace_settings_for_update, valid_daily_delegations,
+    valid_limit_usd, write_workspace_settings, AgentReactionsMode, WorkspaceSettingsInvalid,
     AGENT_REACTIONS_SETTING, AGENT_SELF_EXPRESSIONS_SETTING, ALLOWED_SETTINGS_KEYS,
     DEFAULT_APPEARANCE_KEYS, DEFAULT_APPEARANCE_SETTING, DEFAULT_TEAM_AI_DAILY_DELEGATIONS,
-    MAX_ALLOWED_AGENT_MODELS, MAX_ALLOWED_AGENT_MODEL_BYTES, MAX_DEFAULT_APPEARANCE_ID_BYTES,
-    MAX_ROLE_LABEL_BYTES, MAX_TEAM_AI_DAILY_DELEGATIONS, MAX_TEAM_AI_LIMIT_COUNT,
-    MAX_TEAM_AI_LIMIT_USD, MAX_WELCOME_PROMPT_CHARS, MAX_WORKSPACE_SETTINGS_JSON_BYTES,
-    MIN_TEAM_AI_DAILY_DELEGATIONS, MIN_TEAM_AI_LIMIT_USD, ROLE_LABEL_KEYS, TEAM_AI_LIMITS_SETTING,
-    TEAM_AI_LIMIT_DAILY_DELEGATIONS, TEAM_AI_LIMIT_DAILY_SEARCHES, TEAM_AI_LIMIT_DAILY_TOKENS,
-    TEAM_AI_LIMIT_FIELDS, TEAM_AI_LIMIT_MONTHLY_USD, TEAM_AI_ROLES_KEYS, TEAM_AI_ROLES_SETTING,
+    FILE_COLLECTIONS_SETTING, MAX_ALLOWED_AGENT_MODELS, MAX_ALLOWED_AGENT_MODEL_BYTES,
+    MAX_DEFAULT_APPEARANCE_ID_BYTES, MAX_ROLE_LABEL_BYTES, MAX_TEAM_AI_DAILY_DELEGATIONS,
+    MAX_TEAM_AI_LIMIT_COUNT, MAX_TEAM_AI_LIMIT_USD, MAX_WELCOME_PROMPT_CHARS,
+    MAX_WORKSPACE_SETTINGS_JSON_BYTES, MIN_TEAM_AI_DAILY_DELEGATIONS, MIN_TEAM_AI_LIMIT_USD,
+    ROLE_LABEL_KEYS, TEAM_AI_LIMITS_SETTING, TEAM_AI_LIMIT_DAILY_DELEGATIONS,
+    TEAM_AI_LIMIT_DAILY_SEARCHES, TEAM_AI_LIMIT_DAILY_TOKENS, TEAM_AI_LIMIT_FIELDS,
+    TEAM_AI_LIMIT_MONTHLY_USD, TEAM_AI_ROLES_KEYS, TEAM_AI_ROLES_SETTING,
 };
