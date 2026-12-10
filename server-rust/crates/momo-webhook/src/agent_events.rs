@@ -646,8 +646,9 @@ pub const ATTEMPT_VERIFY: &str = "verify";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BeginSubscribe {
-    /// Same address and secret as the live subscription: lifetime extended, no
-    /// verification needed.
+    /// Same address and secret as the live, not suspended subscription: lifetime
+    /// extended, no verification needed. A suspended subscription never takes
+    /// this path; it goes through a new verification instead.
     Refreshed {
         subscription_id: String,
         expires_at: DateTime<Utc>,
@@ -797,8 +798,15 @@ pub async fn begin_subscribe_in_tx(
         return Ok(BeginSubscribe::Blocked);
     }
     // Same address and same secret: extend the lifetime (EV4), no new verification.
+    // A subscription that stopped itself after consecutive delivery failures is
+    // never refreshed: it resumes only through a fresh verification round trip
+    // (the upsert in `finish_subscribe_in_tx` then clears the stop and the
+    // failure count), so a refresh can neither answer "subscribed" for a
+    // subscription that sends nothing nor keep a stopped one alive past its
+    // lifetime.
     let existing = sqlx::query(
-        "SELECT subscription_id, callback_url, secret_sealed FROM agent_port_event_subscription \
+        "SELECT subscription_id, callback_url, secret_sealed, suspended_at IS NOT NULL AS suspended \
+           FROM agent_port_event_subscription \
           WHERE workspace_id = $1 AND connection_id = $2 FOR UPDATE",
     )
     .bind(workspace_id)
@@ -808,10 +816,11 @@ pub async fn begin_subscribe_in_tx(
     if let Some(existing) = existing {
         let stored_url: String = existing.try_get("callback_url")?;
         let sealed: Vec<u8> = existing.try_get("secret_sealed")?;
+        let suspended: bool = existing.try_get("suspended")?;
         let same_secret = open_doorbell_secret(&sealed, master_key)
             .map(|stored| constant_time_eq(stored.as_bytes(), secret.as_bytes()))
             .unwrap_or(false);
-        if stored_url == callback_url && same_secret {
+        if !suspended && stored_url == callback_url && same_secret {
             let subscription_id: String = existing.try_get("subscription_id")?;
             let expires_at: DateTime<Utc> = sqlx::query_scalar(
                 "UPDATE agent_port_event_subscription \

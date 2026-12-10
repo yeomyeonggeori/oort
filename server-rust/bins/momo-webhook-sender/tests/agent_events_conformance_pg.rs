@@ -1369,6 +1369,177 @@ async fn ev_t7_consecutive_failures_suspend_the_subscription() {
     );
 }
 
+/// Five failing deliveries in a row stop the subscription (the path
+/// `ev_t7_consecutive_failures_suspend_the_subscription` measures step by step).
+async fn suspend_by_failures(su: &PgPool, f: &Fixture, w: &Worker, receiver: &MockReceiver) {
+    receiver.always(Answer::Status(404));
+    for _ in 0..events::SUSPEND_AFTER_CONSECUTIVE_FAILURES {
+        append_job(su, f).await;
+        w.drain_once().await.expect("drain (failing delivery)");
+        rewind_window(su, f).await;
+    }
+    let (_, failures, suspended) = subscription_row(su, f).await;
+    assert_eq!(
+        (failures, suspended),
+        (events::SUSPEND_AFTER_CONSECUTIVE_FAILURES, true),
+        "the subscription stopped itself"
+    );
+}
+
+/// The subscription's end, in microseconds since the epoch.
+async fn expires_micros(su: &PgPool, f: &Fixture) -> i64 {
+    sqlx::query_scalar(
+        "SELECT (extract(epoch FROM expires_at) * 1000000)::bigint \
+           FROM agent_port_event_subscription WHERE connection_id = $1",
+    )
+    .bind(f.connection)
+    .fetch_one(su)
+    .await
+    .expect("subscription end")
+}
+
+/// A stopped subscription resumes only through a fresh verification round trip: the same
+/// address and secret go to the receiver again, a new id is issued, the stop and the failure
+/// count are cleared, and the next job signals. Control: while the subscription is live the
+/// same call is a refresh in place (same id, no verification). RED: letting a suspended row
+/// take the refresh path in `begin_subscribe_in_tx` answers the old id with no verification
+/// and leaves the row stopped.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn ev_t7_a_suspended_subscription_resumes_only_through_a_fresh_verification() {
+    let (su, app, relay) = pools().await;
+    let f = seed(&su, &app).await;
+    let (receiver, resolver) = (MockReceiver::new(), ScriptedResolver::public());
+    let w = worker(&relay, &receiver, &resolver, true);
+    let first = subscribe(&app, &f, &w, CALLBACK).await.expect("subscribed");
+    let refreshed = subscribe(&app, &f, &w, CALLBACK).await.expect("refreshed");
+    assert_eq!(
+        refreshed.subscription_id, first.subscription_id,
+        "control: a live subscription refreshes in place"
+    );
+    assert_eq!(
+        receiver.verifications().len(),
+        1,
+        "control: a refresh sends no verification"
+    );
+
+    suspend_by_failures(&su, &f, &w, &receiver).await;
+    receiver.always(Answer::Echo);
+    let resumed = subscribe(&app, &f, &w, CALLBACK)
+        .await
+        .expect("verified again");
+    assert_eq!(
+        receiver.verifications().len(),
+        2,
+        "a stopped subscription is verified again before it resumes"
+    );
+    assert_ne!(
+        resumed.subscription_id, first.subscription_id,
+        "the fresh verification issues a new subscription id"
+    );
+    let (_, failures, suspended) = subscription_row(&su, &f).await;
+    assert_eq!(
+        (failures, suspended),
+        (0, false),
+        "the verified call clears the stop and the failure count"
+    );
+
+    let before = receiver.deliveries().len();
+    append_job(&su, &f).await;
+    assert_eq!(
+        w.drain_once().await.expect("drain after resuming").sent,
+        1,
+        "the resumed subscription signals again"
+    );
+    let deliveries = receiver.deliveries();
+    assert_eq!(deliveries.len(), before + 1);
+    assert_eq!(
+        deliveries[before].header(events::SUBSCRIPTION_ID_HEADER),
+        resumed.subscription_id
+    );
+}
+
+/// A stopped subscription does not outlive its lifetime by being called again: a re-subscribe
+/// whose verification fails answers the failure, leaves the end where it was and the row
+/// stopped, and once the end passes the sender's sweep removes the row. Control: refreshing a
+/// live subscription moves its end forward. RED: letting a suspended row take the refresh path
+/// in `begin_subscribe_in_tx` answers success with no verification and pushes the end out.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn ev_t7_a_suspended_subscription_does_not_outlive_its_lifetime_by_refreshing() {
+    let (su, app, relay) = pools().await;
+    let f = seed(&su, &app).await;
+    let (receiver, resolver) = (MockReceiver::new(), ScriptedResolver::public());
+    let w = worker(&relay, &receiver, &resolver, true);
+    subscribe(&app, &f, &w, CALLBACK).await.expect("subscribed");
+    let shorten = "UPDATE agent_port_event_subscription \
+                      SET expires_at = now() + interval '1 hour' WHERE connection_id = $1";
+    sqlx::query(shorten)
+        .bind(f.connection)
+        .execute(&su)
+        .await
+        .expect("shorten (control)");
+    let live_end = expires_micros(&su, &f).await;
+    assert!(
+        matches!(
+            begin(&app, &f, CALLBACK).await,
+            BeginSubscribe::Refreshed { .. }
+        ),
+        "control: a live subscription refreshes"
+    );
+    assert!(
+        expires_micros(&su, &f).await > live_end,
+        "control: a refresh moves the end forward"
+    );
+
+    suspend_by_failures(&su, &f, &w, &receiver).await;
+    sqlx::query(shorten)
+        .bind(f.connection)
+        .execute(&su)
+        .await
+        .expect("shorten (stopped)");
+    let stopped_end = expires_micros(&su, &f).await;
+    receiver.always(Answer::Status(500));
+    for call in 1..events::VERIFY_FAILURES_BEFORE_BLOCK {
+        assert_eq!(
+            subscribe(&app, &f, &w, CALLBACK).await,
+            Err("http_status".to_string()),
+            "call {call}: the answer says the verification failed"
+        );
+    }
+    assert_eq!(
+        receiver.verifications().len(),
+        1 + usize::try_from(events::VERIFY_FAILURES_BEFORE_BLOCK - 1).expect("small"),
+        "each call on the stopped subscription went through verification"
+    );
+    assert_eq!(
+        expires_micros(&su, &f).await,
+        stopped_end,
+        "a stopped subscription's end does not move"
+    );
+    let (_, failures, suspended) = subscription_row(&su, &f).await;
+    assert_eq!(
+        (failures, suspended),
+        (events::SUSPEND_AFTER_CONSECUTIVE_FAILURES, true),
+        "still stopped"
+    );
+
+    sqlx::query(
+        "UPDATE agent_port_event_subscription \
+            SET expires_at = now() - interval '1 second' WHERE connection_id = $1",
+    )
+    .bind(f.connection)
+    .execute(&su)
+    .await
+    .expect("end passes");
+    w.drain_once().await.expect("drain (sweep)");
+    assert_eq!(
+        count(&su, "agent_port_event_subscription", &f).await,
+        0,
+        "the stopped subscription ends at its end"
+    );
+}
+
 // ---------------------------------------------------------------------------
 // EV-T1 ④ · P6 — caps
 // ---------------------------------------------------------------------------

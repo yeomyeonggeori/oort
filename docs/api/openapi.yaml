@@ -24661,7 +24661,7 @@ components:
         sentToday: {type: integer, format: int64, minimum: 0}
         dailyCap: {type: integer, format: int64, minimum: 1}
         hourlyCap: {type: integer, format: int64, minimum: 1}
-        suspended: {type: boolean, description: Stopped itself after consecutive delivery failures; a new subscribe call clears it.}
+        suspended: {type: boolean, description: "Stopped itself after consecutive delivery failures. A new subscribe call clears it only after a fresh verification round trip succeeds (a new subscription id is issued); a refresh never extends a stopped subscription, which ends at its expiry."}
 
     HostedDoorbellRingResponse:
       type: object
