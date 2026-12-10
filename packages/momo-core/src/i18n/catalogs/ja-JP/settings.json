@@ -179,6 +179,7 @@
   "settings.font.searchClear": "検索をクリア",
   "settings.font.searchResultsGroup": "見つかったフォント",
   "settings.font.searchEmpty": "一致するフォントがありません。",
+  "settings.notifications.openSystemSettings": "システム設定を開く",
   "settings.memory.entryButton": "設定",
   "settings.memory.title": "記憶設定",
   "settings.memory.openRow": "記憶を開く",

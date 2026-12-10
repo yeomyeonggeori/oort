@@ -68,9 +68,16 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-function openSignIn() {
+const JOIN_SAMPLE_CODE = 'Ab3-_xYz0123456789abcdefghij01';
+
+function openSignIn(server = SERVER) {
   render(<ConnectScreen />);
   fireEvent.press(screen.getByTestId('welcome-address'));
+  const entry = screen.getByTestId('entry-input');
+  if (!entry.props.value) {
+    fireEvent.changeText(entry, server);
+  }
+  fireEvent.press(screen.getByTestId('entry-continue'));
 }
 
 const emailInput = () => screen.getByTestId('email-input');
@@ -189,7 +196,9 @@ describe('이메일 기억하기: 폰', () => {
     screen.unmount();
 
     render(<ConnectScreen />);
-    fireEvent.press(screen.getByTestId('welcome-invite'));
+    fireEvent.press(screen.getByTestId('welcome-address'));
+    fireEvent.changeText(screen.getByTestId('entry-input'), JOIN_SAMPLE_CODE);
+    fireEvent.press(screen.getByTestId('entry-continue'));
     expect(emailInput().props.textContentType).toBe('username');
     expect(screen.getByTestId('password-input').props.textContentType).toBe('newPassword');
     // 가입에는 「이메일 기억하기」가 없다.

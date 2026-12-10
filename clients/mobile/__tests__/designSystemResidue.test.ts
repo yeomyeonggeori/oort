@@ -183,7 +183,8 @@ const TEXT_INPUT_CEILING: Readonly<Counts> = {
   'features/profile': 1,
   'features/work': 3,
   // #6493: 연결 화면의 워크스페이스 칸 1개(같은 화면의 이메일 · 비밀번호 칸과 같은 꼴). 폰 공용 입력 부품으로 옮길 때 함께 내려요(#6515).
-  'screens': 8,
+  // #6728: 연결 화면 첫 장의 주소 · 초대 링크 칸 1개(같은 꼴). 위와 함께 내려요(#6515).
+  'screens': 9,
 };
 
 const SPACE_CONSTANT_CEILING: Readonly<Counts> = {

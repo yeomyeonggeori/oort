@@ -179,6 +179,7 @@
   "settings.font.searchClear": "Effacer la recherche",
   "settings.font.searchResultsGroup": "Polices trouvées",
   "settings.font.searchEmpty": "Aucune police correspondante.",
+  "settings.notifications.openSystemSettings": "Ouvrir Réglages Système",
   "settings.memory.entryButton": "Paramètres",
   "settings.memory.title": "Paramètres de mémoire",
   "settings.memory.openRow": "Ouvrir la mémoire",

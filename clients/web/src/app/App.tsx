@@ -67,6 +67,8 @@ import { slotScopedName } from "@momo/core/lib/accountSet";
 import { hasPersistedSession, getCurrentSlot } from "@/lib/session";
 import { clearSessionNotices } from "@/lib/sessionNotice";
 import { FirstAgentStage } from "@/features/welcome/FirstAgentStage";
+import { OnboardingFlow } from "@/features/welcome/OnboardingFlow";
+import { markOnboardingSeenOnThisDevice } from "@/features/welcome/onboardingFlowStore";
 import { readFirstAgentCapturePoseFromLocation } from "@/features/welcome/firstAgent";
 import { AiConnectReentryRoute } from "@/features/welcome/AiConnectReentryRoute";
 import { takeFirstAgentResumeHash } from "@/features/welcome/firstAgentStore";
@@ -242,11 +244,28 @@ export function App() {
     if (session) setPublicGithubReturn(null);
   }, [session]);
 
+  // 온보딩이 넘긴 첫 대화 주소는 앱이 처음 설 때 쓴다(#6725). 가입 직후에는 그때 게이트가
+  // 「킥오프 홀드」라서(킥오프가 그 채널에서 돈다) 「앱」만 기다리지 않는다.
   useEffect(() => {
-    if (firstRun !== "app") return;
+    if (firstRun === null || firstRun === "first-agent") return;
     const resumeHash = takeFirstAgentResumeHash();
     if (resumeHash) window.location.hash = resumeHash;
   }, [firstRun, firstRunTick]);
+
+  // 이미 들어와 있던 세션이 앱을 열면 이 기기에 「본 것」 표지를 남긴다(#6725). 앱만 새 판으로
+  // 바뀐 사람이 나중에 다시 로그인해도 온보딩이 서지 않게. 온보딩이 서 있는 동안에는 찍지
+  // 않는다(그때는 온보딩이 끝날 때 찍는다). 이 표지는 게이트가 읽지 않는다.
+  const shellShown =
+    session !== null &&
+    status === "signed-in" &&
+    workspaceSwitch.phase === "idle" &&
+    capturePose === null &&
+    firstRun !== null &&
+    firstRun !== "first-agent" &&
+    !ownerOnboardingShouldMount();
+  useEffect(() => {
+    if (shellShown) markOnboardingSeenOnThisDevice();
+  }, [shellShown]);
 
   // GitHub 앱 만들기의 브라우저 쪽 문(#4220)도 HashRouter 밖의 실경로다. 데스크탑이 시스템 브라우저로
   // 여는 `/github/handoff#<payload>` 는 세션과 무관한 공개 페이지라서 복원을 기다리지도, 로그인을
@@ -339,8 +358,8 @@ export function App() {
     );
   }
 
-  // ADR-0181 kickoff lives in the welcome channel, so a fresh signup holds the
-  // app open first. Then first-agent (#2216). The phone link is not a stage:
+  // 들어온 뒤의 온보딩(단계 목록)이 앱보다 앞에 선다(#6725). 앱은 그 다음에 처음 보이고,
+  // ADR-0181 킥오프는 그때 웰컴 채널에서 돈다. The phone link is not a stage:
   // it is a card in the first-conversation channel (#2818, ADR-0193 D7).
   const bumpFirstRun = () => setFirstRunTick((n) => n + 1);
 
@@ -365,7 +384,12 @@ export function App() {
         session={session}
         replaceSessionMember={replaceSessionMember}
       >
-        <FirstAgentStage onContinue={bumpFirstRun} mode="onboarding" />
+        {firstRun === "first-agent" ? (
+          <OnboardingFlow onLeave={bumpFirstRun} />
+        ) : (
+          // 캡처 자세(design 모드)만: 흐름을 지나지 않고 장 하나를 그대로 세운다. 멈춘 장도 쓰지 않는다.
+          <FirstAgentStage onContinue={bumpFirstRun} mode="onboarding" />
+        )}
       </FirstRunSession>
     );
   }

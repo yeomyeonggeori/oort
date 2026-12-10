@@ -92,4 +92,21 @@ describe("downloadAttachment", () => {
     // 주소는 한 틱 뒤에 놓는다(즉시 놓으면 Safari가 저장을 시작하기 전에 죽는다).
     await vi.waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:http://localhost/1"));
   });
+
+  it("브라우저 탭: 진행 콜백을 넘기면 fetchAttachmentContent에 그대로 이어 준다 (#6674)", async () => {
+    const onProgress = vi.fn();
+    fetchAttachmentContent.mockImplementation(
+      async (_ws: string, _ch: string, _id: string, _signal: unknown, progress?: (loaded: number, total: number | null) => void) => {
+        progress?.(500, 1000);
+        return new Blob([Uint8Array.from([1, 2, 3])], { type: "application/pdf" });
+      }
+    );
+
+    await downloadAttachment("ws", "ch", ATTACHMENT, onProgress);
+
+    expect(fetchAttachmentContent).toHaveBeenCalledWith("ws", "ch", "att-1", undefined, onProgress);
+    expect(onProgress).toHaveBeenCalledWith(500, 1000);
+    expect(clicked).toHaveLength(1);
+    await vi.waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:http://localhost/1"));
+  });
 });

@@ -179,6 +179,7 @@
   "settings.font.searchClear": "Limpiar búsqueda",
   "settings.font.searchResultsGroup": "Fuentes encontradas",
   "settings.font.searchEmpty": "No hay fuentes que coincidan.",
+  "settings.notifications.openSystemSettings": "Abrir Configuración del Sistema",
   "settings.memory.entryButton": "Configuración",
   "settings.memory.title": "Configuración de memoria",
   "settings.memory.openRow": "Abrir memoria",

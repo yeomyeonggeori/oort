@@ -144,7 +144,8 @@ describe("image lightbox integration contract", () => {
     expect(COMPONENT).toContain('formatMessage("attachments.lightbox.next")');
     expect(koreanFormatMessage("attachments.lightbox.previous")).toBe("이전 이미지");
     expect(koreanFormatMessage("attachments.lightbox.next")).toBe("다음 이미지");
-    expect(COMPONENT).toContain("busy={downloadBusyIds.has(selected.id)}");
+    // #6674: 첨부별 내려받기 상태는 라이트박스 지역 Set 대신 공용 스토어(`useAttachmentDownload(..., selected)`)가 든다.
+    expect(COMPONENT).toContain("useAttachmentDownload(workspaceId, channelId, selected)");
     expect(COMPONENT).toContain("tapTarget");
     // 터치 타깃(`tap-target`)은 렌더된 버튼의 클래스로 attachmentBuzz.test.tsx가 잰다(#4751: 글자 버튼이 둥근 유리 아이콘
     // 버튼 한 벌 상수로 바뀌어, 리터럴 개수를 세던 이 줄은 더 이상 같은 일을 보지 않는다).

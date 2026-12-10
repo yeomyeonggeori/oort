@@ -179,6 +179,7 @@
   "settings.font.searchClear": "清除搜索",
   "settings.font.searchResultsGroup": "找到的字体",
   "settings.font.searchEmpty": "没有匹配的字体。",
+  "settings.notifications.openSystemSettings": "打开系统设置",
   "settings.memory.entryButton": "设置",
   "settings.memory.title": "记忆设置",
   "settings.memory.openRow": "打开记忆",
