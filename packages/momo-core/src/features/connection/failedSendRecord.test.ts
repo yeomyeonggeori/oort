@@ -55,4 +55,17 @@ describe("남겨 둔 못 보낸 글의 모양", () => {
     // 이어서 sinceSeq 가 null 인 행(첫 전송 전 빈 채널)은 정상이다.
     expect(parseFailedSend(serializeFailedSend({ ...row, sinceSeq: null }, null, T0))?.row.sinceSeq).toBeNull();
   });
+
+  // #6720 지키는 것: 보내기 줄 기록은 덧붙이기만 한다. 옛 꼴은 기록 없이 그대로 읽히고, 어긋난 기록은 없는 것으로 읽힌다(항목은 남는다).
+  it("보내기 줄 기록은 덧붙인 칸이고 되읽으면 같다. 옛 꼴은 칸 없이, 어긋난 기록은 없는 것으로 읽는다", () => {
+    const send = { firstSentAt: T0, attempts: 2, serverErrors: 1, state: "active" as const, reason: "server" as const, owner: "tab-a", aliveAt: T0 + 5 };
+    expect(parseFailedSend(serializeFailedSend(row, null, T0, send))?.send).toEqual(send);
+    expect(serializeFailedSend(row, "server", T0)).toBe(JSON.stringify({ row, kind: "server", atMs: T0 }));
+    expect(parseFailedSend(serializeFailedSend(row, "server", T0))).not.toHaveProperty("send");
+    for (const bad of [{ ...send, owner: "" }, { ...send, attempts: -1 }, { ...send, state: "lost" }, { ...send, aliveAt: "x" }]) {
+      const back = parseFailedSend(JSON.stringify({ row, kind: "server", atMs: T0, send: bad }));
+      expect(back?.row.clientMsgId).toBe("k1");
+      expect(back).not.toHaveProperty("send");
+    }
+  });
 });
