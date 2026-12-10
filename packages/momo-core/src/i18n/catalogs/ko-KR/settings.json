@@ -196,6 +196,7 @@
   "settings.notifications.phoneDelaySaveFailed": "폰 알림 늦추기를 저장하지 못했어요. 잠시 후 다시 시도하세요.",
   "settings.notifications.threadReplyName": "참여한 스레드의 새 답글",
   "settings.notifications.threadReplyDescription": "따라가는 스레드에 남이 쓴 새 답글이에요.",
+  "settings.notifications.openSystemSettings": "시스템 설정 열기",
   "settings.myTheme.title": "내 테마",
   "settings.myTheme.description": "지금 모양에서 시작해 색을 고치고 이름을 붙여 저장해요. 이 기기에만 저장돼요.",
   "settings.myTheme.count": "{count, number} / {max, number}",

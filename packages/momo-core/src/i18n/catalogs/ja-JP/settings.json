@@ -177,5 +177,6 @@
   "settings.font.searchPlaceholder": "フォント名で探す",
   "settings.font.searchClear": "検索をクリア",
   "settings.font.searchResultsGroup": "見つかったフォント",
-  "settings.font.searchEmpty": "一致するフォントがありません。"
+  "settings.font.searchEmpty": "一致するフォントがありません。",
+  "settings.notifications.openSystemSettings": "システム設定を開く"
 }

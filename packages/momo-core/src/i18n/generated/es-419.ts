@@ -5377,6 +5377,12 @@ export const catalog: MessageCatalog = {
       "value": "Sin colores cambiados"
     }
   ],
+  "settings.notifications.openSystemSettings": [
+    {
+      "type": 0,
+      "value": "Abrir Configuración del Sistema"
+    }
+  ],
   "settings.sidebarColor.hint": [
     {
       "type": 0,

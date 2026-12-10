@@ -196,6 +196,7 @@
   "settings.notifications.phoneDelaySaveFailed": "Couldn't save the phone alert delay. Try again in a moment.",
   "settings.notifications.threadReplyName": "New replies in followed threads",
   "settings.notifications.threadReplyDescription": "New replies from others in threads you follow.",
+  "settings.notifications.openSystemSettings": "Open System Settings",
   "settings.myTheme.title": "My themes",
   "settings.myTheme.description": "Start from your current look, change colors, and save it under a name. Saved on this device only.",
   "settings.myTheme.count": "{count, number} / {max, number}",

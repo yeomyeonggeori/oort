@@ -31086,6 +31086,12 @@ export const catalog: MessageCatalog = {
       "value": "알림 설정을 확인하는 중이에요."
     }
   ],
+  "settings.notifications.openSystemSettings": [
+    {
+      "type": 0,
+      "value": "시스템 설정 열기"
+    }
+  ],
   "settings.notifications.phoneDelayDescription": [
     {
       "type": 0,

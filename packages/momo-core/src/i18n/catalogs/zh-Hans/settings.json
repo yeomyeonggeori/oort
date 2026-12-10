@@ -177,5 +177,6 @@
   "settings.font.searchPlaceholder": "搜索字体名称",
   "settings.font.searchClear": "清除搜索",
   "settings.font.searchResultsGroup": "找到的字体",
-  "settings.font.searchEmpty": "没有匹配的字体。"
+  "settings.font.searchEmpty": "没有匹配的字体。",
+  "settings.notifications.openSystemSettings": "打开系统设置"
 }
