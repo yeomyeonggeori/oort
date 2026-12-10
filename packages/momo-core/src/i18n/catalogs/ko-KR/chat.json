@@ -219,6 +219,8 @@
   "chat.personalCall.dmAudience": "이 대화 상대만 읽어요",
   "chat.personalCall.retry": "다시 불러요",
   "chat.personalCall.dismiss": "안내 닫기",
+  "chat.personalCall.destination": "내 맥 · {host} · {tool}",
+  "chat.personalCall.openDeviceSettings": "설정 › 기기 열기",
   "chat.aiCard.teamDenied": "팀 키는 운영자만 바꾸고 확인할 수 있어요.",
   "chat.aiCard.teamEmpty": "아직 없어요. 팀 에이전트가 대답하려면 키가 필요해요",
   "chat.aiCard.operatorFoot": "운영자만 보이는 입력이에요. 키는 서버 금고에 봉인되고 쓰기 전용이에요.",

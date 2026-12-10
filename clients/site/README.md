@@ -18,7 +18,7 @@
 | `src/site.css` · `src/site.js` | 모양과 칩 고르기·메뉴·언어 기억 |
 | `src/sky.js` | 첫 화면 하늘(WebGL1 셰이더). 움직임 줄이기면 한 장, WebGL이 없으면 CSS 하늘 |
 | `assets/` | 앱 화면(`app-{ko,en}-{light,dark}.webp`)과 아이콘 |
-| `docs/{ko,en}/*.md` | 문서 여섯 쪽(아래 「문서」). 쪽 이름과 순서는 `build.py`의 `DOCS_PAGES` |
+| `docs/{ko,en}/*.md` | 문서 일곱 쪽(아래 「문서」). 쪽 이름과 순서는 `build.py`의 `DOCS_PAGES` |
 | `docs/strings.json` | 문서 틀의 문구(ko·en, 두 언어의 키가 같아야 해요) |
 | `src/docs.html` · `src/docs.css` | 문서 틀과 모양(`site.css` 뒤에 붙어요. 하늘 셰이더 없음) |
 | `scripts/fixtures/md-unknown.json` | 「모르는 마크다운이면 빌드 실패」 시험 재료(`check.mjs` docs 칸) |
@@ -49,7 +49,7 @@ ONLY=chip,lang node clients/site/scripts/check.mjs   # 일부만
 
 ## 문서 (`/docs`, #5590)
 
-쪽은 ko·en 두 언어 × 여섯(`overview`·`concepts`·`quickstart`·`agents`·`webhooks`·`security`)이고, 파일은 `docs/<lang>/<쪽>.md`예요. 개요는 `/docs/<lang>/`, 나머지는 `/docs/<lang>/<쪽>/`에 나가요. 내려받기 페이지 머리의 「문서」는 ko 페이지에서 `/docs/ko/`, 다른 언어 페이지에서 `/docs/en/`으로 가요(문서는 ko·en만 있어요). 768 아래에서는 아이콘만 보여요(이름은 `aria-label`·`title`). 600~767에서 이름까지 보이면 es처럼 긴 언어의 머리 컨트롤이 두 줄로 접혀 첫 화면 머리글을 덮어서예요(`check.mjs` 머리 줄 칸이 600·640·700·768·860에서 막아요). 문서 안 링크는 모두 `/`로 시작해요(`app.oor7.com/docs`처럼 끝 `/` 없이 열려도 맞게).
+쪽은 ko·en 두 언어 × 일곱(`overview`·`concepts`·`quickstart`·`agents`·`coding-tools`·`webhooks`·`security`)이고, 파일은 `docs/<lang>/<쪽>.md`예요. 개요는 `/docs/<lang>/`, 나머지는 `/docs/<lang>/<쪽>/`에 나가요. 내려받기 페이지 머리의 「문서」는 ko 페이지에서 `/docs/ko/`, 다른 언어 페이지에서 `/docs/en/`으로 가요(문서는 ko·en만 있어요). 768 아래에서는 아이콘만 보여요(이름은 `aria-label`·`title`). 600~767에서 이름까지 보이면 es처럼 긴 언어의 머리 컨트롤이 두 줄로 접혀 첫 화면 머리글을 덮어서예요(`check.mjs` 머리 줄 칸이 600·640·700·768·860에서 막아요). 문서 안 링크는 모두 `/`로 시작해요(`app.oor7.com/docs`처럼 끝 `/` 없이 열려도 맞게).
 
 맨 위 머리 칸은 다섯 줄이 모두 있어야 해요.
 
@@ -82,9 +82,9 @@ sources:
 
 모르는 문법의 예: 인용 `>`, 강조 `*`·`_`, 취소선 `~`, HTML, 그림, 각주·참조 링크, `#` 하나나 `####` 이상 제목, 들여쓰기·중첩 목록, `---`·`===` 줄, 백슬래시 이스케이프, `&이름;`, 줄 끝 빈칸·탭, 표 밖 세로 막대, 제목 끝·표 칸 밖 중괄호, 체크 상자. 이름·경로·자리 표시는 코드로 써요.
 
-빌드는 이것도 막아요: 쪽이 언어마다 여섯 개가 아님, ko·en의 `status`·`checked`·`sources`가 다름, 제목 옆 상태의 순서가 ko·en에서 다름, 페이지 `status`가 `done`인데 제목 옆에 `partial`·`planned`가 있음(부분을 됨으로 부풀리지 않게), 다른 언어 문서로 가는 링크, 없는 쪽이나 없는 제목 id를 가리키는 링크.
+빌드는 이것도 막아요: 쪽이 언어마다 일곱 개가 아님, ko·en의 `status`·`checked`·`sources`가 다름, 제목 옆 상태의 순서가 ko·en에서 다름, 페이지 `status`가 `done`인데 제목 옆에 `partial`·`planned`가 있음(부분을 됨으로 부풀리지 않게), 다른 언어 문서로 가는 링크, 없는 쪽이나 없는 제목 id를 가리키는 링크.
 
-문서를 고치면: 빌드 → 미리 보기 → `SITE_URL=… ONLY=docs node clients/site/scripts/check.mjs`(12쪽 × 320·390·768·1280 넘침·표 칸 넘침, 배지·출처·확인 날짜, 깨진 내부 링크·12쪽 모두 닿음, 옆 목록·언어 바꾸기·noindex·셰이더 없음, 밝게·어둡게 바탕과 표지 대비, 머리 「문서」, `/docs/` 언어 고르기, 모르는 마크다운 26가지 RED + 대조 GREEN). `SHOTS_DIR`을 주면 ko·en 개요·에이전트 연결 × 1280·390 × 밝게·어둡게 그림을 남겨요. 코드 블록의 가로 스크롤은 막지 않고 기록만 해요.
+문서를 고치면: 빌드 → 미리 보기 → `SITE_URL=… ONLY=docs node clients/site/scripts/check.mjs`(14쪽 × 320·390·768·1280 넘침·표 칸 넘침, 배지·출처·확인 날짜, 깨진 내부 링크·14쪽 모두 닿음, 옆 목록·언어 바꾸기·noindex·셰이더 없음, 밝게·어둡게 바탕과 표지 대비, 머리 「문서」, `/docs/` 언어 고르기, 모르는 마크다운 26가지 RED + 대조 GREEN). `SHOTS_DIR`을 주면 ko·en 개요·에이전트 연결·코딩 도구에서 쓰기 × 1280·390 × 밝게·어둡게 그림을 남겨요. 코드 블록의 가로 스크롤은 막지 않고 기록만 해요.
 
 출처 경로가 저장소에서 사라지면 빌드가 실패해요. 그 쪽의 사실을 다시 확인하고 출처와 `checked`를 함께 고쳐요.
 

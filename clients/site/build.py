@@ -54,10 +54,10 @@ DASHES = ("—", "–")
 PHRASE_LANGS = {"ja", "zh-Hans", "zh-Hant"}
 PHRASE_MARK = "|"
 
-# 문서(#5590): ko·en 두 언어, 쪽 여섯. 이 순서가 옆 목록과 이전·다음 순서다. overview 는 /docs/<lang>/ 이다.
+# 문서(#5590): ko·en 두 언어, 쪽 일곱. 이 순서가 옆 목록과 이전·다음 순서다. overview 는 /docs/<lang>/ 이다.
 DOCS_LANGS = ["ko", "en"]
 DOCS_ROOT_LANG = "en"  # /docs/ 는 영어 개요이고, 고른 언어·브라우저 언어가 한국어면 /docs/ko/ 로 옮긴다.
-DOCS_PAGES = ["overview", "concepts", "quickstart", "agents", "webhooks", "security"]
+DOCS_PAGES = ["overview", "concepts", "quickstart", "agents", "coding-tools", "webhooks", "security"]
 DOCS_STATUS = ["done", "partial", "planned"]  # 됨 · 부분 · 계획
 DOCS_FRONT = ["title", "description", "status", "checked", "sources"]
 DOCS_DESC_MAX = 160
@@ -277,7 +277,7 @@ class DocCtx:
                 raise MdError(line, "빈 # 링크예요")
             self.links.append((line, None, url[1:]))
             return url
-        m = re.fullmatch(r"/docs/([a-zA-Z-]+)/(?:([a-z]+)/)?(?:#(.+))?", url)
+        m = re.fullmatch(r"/docs/([a-zA-Z-]+)/(?:([a-z][a-z-]*)/)?(?:#(.+))?", url)
         if m:
             lang, slug, frag = m.group(1), m.group(2), m.group(3)
             if lang != self.lang:
@@ -629,7 +629,7 @@ def load_docs(docs_src, strings):
         extra = sorted(set(found) - set(DOCS_PAGES))
         lack = [s for s in DOCS_PAGES if s not in found]
         if extra or lack:
-            problems.append(f"docs/{lang}: 쪽은 {', '.join(DOCS_PAGES)} 여섯이에요" + (f" · 없음 {', '.join(lack)}" if lack else "") + (f" · 모르는 쪽 {', '.join(extra)}" if extra else ""))
+            problems.append(f"docs/{lang}: 쪽은 {', '.join(DOCS_PAGES)} {len(DOCS_PAGES)}개예요" + (f" · 없음 {', '.join(lack)}" if lack else "") + (f" · 모르는 쪽 {', '.join(extra)}" if extra else ""))
             continue
         for slug in DOCS_PAGES:
             rel = f"docs/{lang}/{slug}.md"

@@ -390,7 +390,6 @@ export function teamKeyOperatorOnlyNotice(operatorName?: string | null): string 
 /** 팀 AI 키 구획의 화면 문구. */
 export const AI_TEAM_KEYS_COPY = {
   keysHeading: "넣어 둔 키",
-  keysSubtitle: "운영자만 보고 바꿔요",
   addKey: "API 키 추가",
   columns: {
     company: "AI 회사",
@@ -419,10 +418,7 @@ export const AI_TEAM_KEYS_COPY = {
   requestDm: (name: string) => `${name} 님에게 메시지`,
   requestNoOperator: "이 워크스페이스의 운영자를 찾지 못했어요. 이 서버를 운영하는 사람에게 요청하세요.",
   requestHint: "키를 넣거나 바꾸는 일은 운영자가 해요.",
-  readOnlyDefaults: "기본 AI는 볼 수만 있어요. 팀 줄은 운영자가 바꿔요.",
   checkFirst: "연결 확인을 하면 줄마다 고를 수 있는 모델이 보여요.",
-  defaultsHeading: "기본 AI",
-  defaultsSubtitle: "기능마다 먼저 쓸 AI",
   defaultsColumns: {
     feature: "이 기능은",
     serves: "누구를 위해",

@@ -375,7 +375,20 @@ function realDeps(): DownloadsDeps {
 // 칸마다 받은 파일 기록을 따로 둔다(ADR-0227 D5 · I-4 · #6368). 첫 칸은 앞 판 열쇠 그대로다(I-6).
 const slotStores = new Map<number, DownloadsStore>();
 const slotListeners = new Set<() => void>();
+const clearListeners = new Set<(slot: number) => void>();
 const eraseGen = createSlotEraseGeneration();
+
+/** 로그아웃·계정 폐기 시 브라우저 세션 다운로드 상태 등 파생 저장소도 함께 비운다. */
+export function onDownloadsCleared(listener: (slot: number) => void): () => void {
+  clearListeners.add(listener);
+  return () => {
+    clearListeners.delete(listener);
+  };
+}
+
+function notifyDownloadsCleared(slot: number): void {
+  for (const listener of clearListeners) listener(slot);
+}
 
 function notifySlotListeners(): void {
   for (const listener of slotListeners) listener();
@@ -433,6 +446,7 @@ export function useDownloadList(store: DownloadsStore = downloads): DownloadList
 export function clearDownloadHistory(slot: number = getCurrentSlot()): void {
   const existing = slotStores.get(slot);
   existing?.clearHistory();
+  notifyDownloadsCleared(slot);
   try {
     browserStorage()?.removeItem(downloadStorageKey(slot));
   } catch {

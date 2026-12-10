@@ -18,7 +18,10 @@ import {
 import { fetchProviderDefaultAi, putProviderDefaultAi } from "@momo/core/features/settings/defaultAi";
 import { listPersonalKeys } from "@momo/core/features/ai/personalKeys";
 import { defaultAiUnsetSentence } from "@momo/core/features/ai/aiHubModel";
+import type { MemoryNotice } from "@momo/core/features/memory/model";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { publishMyAccounts } from "@/features/settings/aiDefaultsStore";
+import { chooseListbox } from "@/design/ui/listboxTestKit";
 import { AiTeamKeysPane } from "./AiTeamKeysPane";
 
 // =============================================================================
@@ -66,6 +69,36 @@ vi.mock("@momo/core/features/settings/teamAiLimits", async (importOriginal) => {
       limitsReply.value instanceof Error ? Promise.reject(limitsReply.value) : Promise.resolve(limitsReply.value),
   };
 });
+
+// 「요약 쉬는 중」(시안 10 H4): 기억 고지(모든 사람 멤버가 읽음)를 기억 탭 · 탭의 점과 같은 판정으로 읽는다.
+const memoryApi = vi.hoisted(() => ({ notice: null as unknown }));
+vi.mock("@momo/core/features/memory/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@momo/core/features/memory/api")>()),
+  getMemoryNotice: () => Promise.resolve(memoryApi.notice),
+}));
+vi.mock("@momo/core/features/capabilities/serverSurfaces", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@momo/core/features/capabilities/serverSurfaces")>();
+  return {
+    ...actual,
+    isSurfaceProvided: (id: Parameters<typeof actual.isSurfaceProvided>[0]) =>
+      id === "teamMemory" ? true : actual.isSurfaceProvided(id),
+  };
+});
+
+function memoryNotice(configured: boolean): MemoryNotice {
+  return {
+    enabled: true,
+    paused: false,
+    sending: configured,
+    resetEpoch: 0,
+    summary: configured
+      ? { configured: true, provider: { name: "OpenAI", host: "api.openai.com" }, modelId: "gpt-5.4-mini" }
+      : { configured: false },
+    embeddings: { model: "multilingual-e5-small", location: "local", sentToProvider: false },
+    sends: ["channel_message_text"],
+    neverSends: ["human_direct_messages"],
+  };
+}
 
 vi.mock("@momo/core/features/ai/personalKeys", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@momo/core/features/ai/personalKeys")>();
@@ -139,7 +172,7 @@ const actEnv = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: bo
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-function mount(): HTMLElement {
+function mount(cohosted: React.ReactNode = null): HTMLElement {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   host = document.createElement("div");
   document.body.append(host);
@@ -155,7 +188,7 @@ function mount(): HTMLElement {
           createElement(
             SessionProvider,
             { value: session() },
-            createElement(AiTeamKeysPane, { offline: false, workspaceId: WS, memberId: ME })
+            createElement(AiTeamKeysPane, { offline: false, workspaceId: WS, memberId: ME, cohosted })
           )
         )
       )
@@ -175,6 +208,7 @@ async function until(id: string): Promise<HTMLElement> {
 /** 운영자에게만 있어야 하는 컨트롤. 하나라도 비운영자 화면에 있으면 안 된다. */
 const OPERATOR_ONLY = [
   "ai-team-add",
+  "ai-link-row-more",
   "ai-link-edit",
   "ai-link-check",
   "ai-link-unlink",
@@ -187,10 +221,28 @@ const OPERATOR_ONLY = [
 beforeAll(() => {
   actEnv.IS_REACT_ACT_ENVIRONMENT = true;
   HTMLElement.prototype.scrollIntoView = vi.fn();
+  // Radix 메뉴(⋯)가 쓰는 브라우저 API(jsdom에 없음). 메뉴는 pointerdown으로 열린다.
+  window.HTMLElement.prototype.hasPointerCapture ??= () => false;
+  window.HTMLElement.prototype.releasePointerCapture ??= () => undefined;
+  (globalThis as { PointerEvent?: typeof MouseEvent }).PointerEvent ??= class extends MouseEvent {};
 });
+
+/** 키 줄의 ⋯ 메뉴를 연다(「키 바꾸기 · 연결 끊기」가 그 안에 있다). */
+async function openKeyMenu(): Promise<void> {
+  const trigger = await until("ai-link-row-more");
+  trigger.focus();
+  await act(async () => {
+    trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true }));
+    trigger.click();
+  });
+  await rtlWaitFor(() => {
+    if (!dq("ai-link-edit") && !dq("ai-link-unlink")) throw new Error("menu");
+  });
+}
 
 beforeEach(() => {
   limitsReply.value = {};
+  memoryApi.notice = memoryNotice(true);
   vi.mocked(fetchRoster).mockReset();
   vi.mocked(fetchRoster).mockResolvedValue([human(ME, "한지후", "member"), human(BOSS, "박운영", "owner"), AGENT_MEMBER]);
   vi.mocked(listChannels).mockReset();
@@ -231,23 +283,29 @@ describe("운영자 화면", () => {
     await rtlWaitFor(() => expect(q("ai-link-row-uses")?.textContent).toContain("@김인턴"));
     expect(q("ai-link-row-uses")?.textContent).toContain("말로 앱 설정 바꾸기 · 팀 에이전트의 답 · 첫 인사");
     expect(q("ai-team-keys-checked")?.textContent).toContain("아직 확인하지 않았어요");
-    for (const id of ["ai-link-edit", "ai-link-check", "ai-link-unlink", "ai-team-chain-toggle"]) {
+    for (const id of ["ai-link-check", "ai-link-row-more", "ai-team-chain-toggle"]) {
       expect(q(id), id).not.toBeNull();
     }
+    // 「키 바꾸기 · 연결 끊기」는 ⋯ 메뉴 안에 있다(시안 10 H4): 줄 위에는 없고, 메뉴를 열면 있다.
+    expect(q("ai-link-edit")).toBeNull();
+    expect(q("ai-link-unlink")).toBeNull();
+    await openKeyMenu();
+    for (const id of ["ai-link-edit", "ai-link-unlink"]) expect(dq(id), id).not.toBeNull();
     // 운영자에게는 팀 줄이 잠긴 줄이 아니다(연결 확인 전이라 고르지 못할 뿐): 자물쇠가 없다.
     await until("ai-default-teamAgent");
     expect(q("ai-default-teamAgent-locked")).toBeNull();
     // 끊기 창 제목은 표와 같은 이름(회사)으로 부른다.
-    act(() => q("ai-link-unlink")?.click());
+    act(() => dq("ai-link-unlink")?.click());
     await rtlWaitFor(() => expect(dq("ai-link-unlink-dialog")?.textContent).toContain("Anthropic 연결을 끊을까요?"));
     expect(q("ai-team-add")).toBeNull();
   });
 
   it("끊기: 누르면 이 키로 대답하는 에이전트 이름이 든 확인 창이 뜬다", async () => {
     mount();
-    await until("ai-link-unlink");
+    await until("ai-link-row");
     await rtlWaitFor(() => expect(q("ai-link-row-uses")?.textContent).toContain("@김인턴"));
-    act(() => q("ai-link-unlink")?.click());
+    await openKeyMenu();
+    act(() => dq("ai-link-unlink")?.click());
     await rtlWaitFor(() => expect(dq("ai-link-unlink-impact")?.textContent).toContain("@김인턴"));
   });
 
@@ -288,7 +346,9 @@ describe("비운영자 화면(읽기 전용)", () => {
     await rtlWaitFor(() => expect(q("ai-team-keys-request")?.textContent).toBe("박운영 님에게 메시지"));
     await until("ai-defaults-team-foot");
     expect(q("ai-defaults-team-foot")?.getAttribute("data-operator")).toBe("no");
-    expect(q("ai-defaults-team-foot")?.textContent).toContain("볼 수만 있어요");
+    // 표 이름이 「무엇에 어느 AI를 쓰나」로 바뀌었다: 옛 이름(「기본 AI」)으로 부르지 않는다. 이 시험은 로캘을 올리지 않아 영어 사전으로 읽는다.
+    expect(q("ai-defaults-team-foot")?.textContent).toBe("Team rows are view-only. Only the operator can change them.");
+    expect(q("ai-defaults-team-foot")?.textContent).not.toContain("기본 AI");
   });
 
   it("잠긴 줄은 잠겼다고 말한다: 팀 줄에 자물쇠, 잠긴 내 줄은 「내가 바꿔요」라고 하지 않는다", async () => {
@@ -318,8 +378,11 @@ describe("기본 AI 표: 평문 기능 이름, 누구를 위한지, 고르지 �
     expectOne("summary", "present");
     expectOne("localTerminal", "present");
     expect(q("ai-default-summary-unset")?.textContent).toContain("채널 요약은 여기서 고를 때까지 만들지 않아요");
-    expect(q("ai-default-teamAgent-serves")?.textContent).toBe("팀 모두");
-    expect(q("ai-default-localTerminal-serves")?.textContent).toBe("나만");
+    // 누구를 위한 줄인지는 줄이 속한 묶음 머리가 말한다(시안 10 H4).
+    const groupOf = (row: string) =>
+      q(`ai-default-${row}`)?.closest<HTMLElement>('section[data-testid^="ai-defaults-group-"]') ?? null;
+    expect(groupOf("teamAgent")?.querySelector("h3")?.textContent).toBe("팀 모두");
+    expect(groupOf("localTerminal")?.querySelector("h3")?.textContent).toBe("나만");
   });
 
   it("팀 키가 모의 응답뿐인 서버에서는 문장도 모의 응답이라고 말한다", async () => {
@@ -392,5 +455,188 @@ describe("개인 API 키 구획", () => {
     expect(q("ai-personal-keys")).toBeNull();
     expect(q("ai-personal-issue")).toBeNull();
     expect(listPersonalKeys).not.toHaveBeenCalled();
+  });
+});
+
+// =============================================================================
+// 「모델과 키」 카드 차례와 면 (시안 10 H4, #6741).
+// =============================================================================
+
+/** 라우트가 넘기는 셋째 자리의 대역(같은 서버의 Hermes 카드). 면은 공용 카드다. */
+const HERMES_SLOT = createElement("div", { "data-ui-card": "", "data-testid": "ai-cohosted" }, "Hermes");
+
+describe("모델과 키: 카드 차례 · 면 · 키 줄 단추", () => {
+  it("첫 카드는 표이고, 차례는 표 → 팀 AI 키 → Hermes → 나머지다(문서 차례)", async () => {
+    limitsReply.value = {
+      team_ai_limits_status: {
+        limits: { dailyTokens: null, dailySearches: null, monthlyUsd: null },
+        effective: { dailyTokens: null, dailySearches: null },
+        operatorCeiling: { dailyTokens: null, dailySearches: null, helperOff: false, searchOff: false },
+        usage: { todayTokens: 0, todaySearches: 0, monthCostMicroUsd: 0, monthRuns: 0, monthUnpricedRuns: 0, monthEstimatedRuns: 0 },
+        monthlyUsdAvailable: false,
+        monthlyUsdUnavailableReason: "no_usage_yet",
+        dayResetsAtMs: 1_790_000_000_000,
+        monthResetsAtMs: 1_792_000_000_000,
+      },
+    };
+    mount(HERMES_SLOT);
+    await until("ai-link-row");
+    await until("team-ai-limits");
+    await until("ai-personal-keys");
+    const pane = q("ai-team-keys")!;
+    const cards = Array.from(pane.querySelectorAll<HTMLElement>("[data-ui-card]")).filter(
+      (card) => card.parentElement?.closest("[data-ui-card]") === null || card.parentElement === pane
+    );
+    const order = cards.map((card) => card.dataset.testid ?? card.querySelector<HTMLElement>("[data-testid]")?.dataset.testid);
+    expect(order[0]).toBe("ai-defaults");
+    expect(order.slice(0, 3)).toEqual(["ai-defaults", "ai-hub-pane-teamKeys", "ai-cohosted"]);
+    expect(order).toEqual(expect.arrayContaining(["team-ai-limits", "ai-personal-keys"]));
+    expect(order.indexOf("team-ai-limits")).toBeGreaterThan(2);
+    expect(order.indexOf("ai-personal-keys")).toBeGreaterThan(2);
+    // 카드 제목 「팀 AI 키」는 그대로(용어집 낱말), 표의 제목은 그 카드 밖이다.
+    expect(q("ai-hub-pane-teamKeys")?.querySelector("h2")?.textContent).toBe("팀 AI 키");
+    expect(q("ai-hub-pane-teamKeys")?.contains(q("ai-defaults"))).toBe(false);
+  });
+
+  it("가는 선으로만 가른 구획 0(탭의 구획은 모두 카드) · 점선 상자 0 · 밑줄 글 링크 0", async () => {
+    mount(HERMES_SLOT);
+    await until("ai-link-row");
+    await until("ai-personal-keys");
+    const pane = q("ai-team-keys")!;
+    // 탭 바로 아래 자식은 모두 공용 카드 면이다(오프라인 띠는 이 장면에 없다).
+    const children = Array.from(pane.children) as HTMLElement[];
+    expect(children.length).toBeGreaterThanOrEqual(4);
+    for (const child of children) expect(child.hasAttribute("data-ui-card"), child.outerHTML.slice(0, 80)).toBe(true);
+    expect(pane.querySelector('[class*="border-dashed"]')).toBeNull();
+    const underlined = Array.from(pane.querySelectorAll<HTMLElement>("a")).filter((a) =>
+      a.className.split(/\s+/).includes("underline")
+    );
+    expect(underlined).toEqual([]);
+    // 콘솔로 가는 링크는 조용한 단추 + 바깥 표시다.
+    const consoleLink = q("ai-link-limits")!;
+    expect(consoleLink.tagName).toBe("A");
+    expect(consoleLink.querySelector("svg")).not.toBeNull();
+  });
+
+  it("키 줄 밖에 서는 단추는 「연결 확인」 하나 · 「API 키 추가」는 카드 머리 오른쪽", async () => {
+    mount();
+    const row = await until("ai-link-row");
+    const exposed = Array.from(row.querySelectorAll<HTMLElement>("button")).filter(
+      (button) => button.dataset.testid !== "ai-link-row-more"
+    );
+    expect(exposed.map((button) => button.dataset.testid)).toEqual(["ai-link-check"]);
+    expect(row.querySelectorAll('[data-testid="ai-link-row-more"]')).toHaveLength(1);
+    act(() => root?.unmount());
+    host?.remove();
+    root = null;
+    vi.mocked(fetchProviderLink).mockResolvedValue(EMPTY_LINK);
+    mount();
+    const add = await until("ai-team-add");
+    expect(add.closest("[data-card-head-trailing]")).not.toBeNull();
+    expect(add.closest('[data-testid="ai-hub-pane-teamKeys"]')).not.toBeNull();
+  });
+
+  it("운영자가 아닌 멤버(403): 키 값 0 · 「팀 모두」 줄 고르개 0 · 「나만」 줄 고르개는 그대로 · Hermes 자리는 라우트가 비운다", async () => {
+    vi.mocked(fetchProviderLink).mockRejectedValue(new ApiError(403, "forbidden"));
+    act(() =>
+      publishMyAccounts([
+        { harness: "claude", label: null, auth: "logged_in" },
+        { harness: "claude", label: "개인", auth: "logged_in" },
+      ])
+    );
+    try {
+      mount();
+      await until("operator-notice");
+      await until("ai-default-localTerminal-select");
+      expect(host?.textContent).not.toContain("7c1e");
+      expect(q("ai-link-row")).toBeNull();
+      expect(q("ai-team-keys-table")).toBeNull();
+      const team = q("ai-defaults-group-team")!;
+      expect(team.querySelectorAll('[role="combobox"]')).toHaveLength(0);
+      expect(team.querySelectorAll("[data-readonly-value]")).toHaveLength(3);
+      const me = q("ai-defaults-group-me")!;
+      expect(me.querySelector('[data-testid="ai-default-localTerminal-select"]')?.getAttribute("role")).toBe("combobox");
+      expect(me.querySelector('[data-testid="ai-default-remoteWork-select"]')?.getAttribute("role")).toBe("combobox");
+      expect(q("ai-cohosted")).toBeNull();
+    } finally {
+      act(() => publishMyAccounts(null));
+    }
+  });
+});
+
+describe("모델과 키: 비어 있는 요약 줄 (시안 10 H4)", () => {
+  it("요약 AI가 빈 기억 고지: 요약 줄에 경고 칩 1 + 까닭 띠 1, 채워진 고지: 둘 다 0", async () => {
+    memoryApi.notice = memoryNotice(false);
+    mount();
+    await until("ai-default-summary-resting-chip");
+    expect(q("ai-defaults")?.querySelectorAll("[data-status-chip]")).toHaveLength(1);
+    expect(q("ai-defaults")?.querySelectorAll('[data-testid$="-resting-band"]')).toHaveLength(1);
+    expect(q("ai-default-summary")?.contains(q("ai-default-summary-resting-band"))).toBe(true);
+    act(() => root?.unmount());
+    host?.remove();
+    root = null;
+
+    memoryApi.notice = memoryNotice(true);
+    mount();
+    await until("ai-default-summary");
+    await rtlWaitFor(() => expect(q("ai-default-summary-unset")).not.toBeNull());
+    // 고지가 닿은 뒤에도 칩 · 띠가 서지 않는다.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(q("ai-defaults")?.querySelectorAll("[data-status-chip]")).toHaveLength(0);
+    expect(q("ai-defaults")?.querySelectorAll('[data-testid$="-resting-band"]')).toHaveLength(0);
+  });
+
+  it("빈 요약 줄을 골라 저장하면 칩 · 띠가 곧바로 사라진다(저장 뒤 기억 고지를 다시 읽는다)", async () => {
+    memoryApi.notice = memoryNotice(false);
+    vi.mocked(testProviderLink).mockResolvedValue({
+      schema: "momo.provider_link.test.v0",
+      ok: true,
+      source: "database",
+      mode: "external-hermes",
+      endpointLabel: "https://api.anthropic.com/v1",
+      checkedAtMs: Date.now(),
+      entries: [
+        {
+          position: 0,
+          source: "provider_link",
+          mode: "external-hermes",
+          endpointLabel: "https://api.anthropic.com/v1",
+          enabled: true,
+          ok: true,
+          disposition: "ok",
+          probe: { outcome: "ok", method: "models", latencyMs: 90, probedAtMs: 1, cached: false, modelIds: ["model-a"] },
+        },
+      ],
+    } as never);
+    // 서버는 요약 줄을 저장하면 기억 고지의 `summary.configured`도 채운다.
+    vi.mocked(putProviderDefaultAi).mockImplementation(async () => {
+      memoryApi.notice = memoryNotice(true);
+      return {
+        teamAgent: null,
+        summary: { linkPosition: 0, endpointLabel: "https://api.anthropic.com/v1", linkResolved: true, modelId: "model-a" },
+      };
+    });
+    mount();
+    await until("ai-default-summary-resting-chip");
+    expect(q("ai-default-summary-resting-band")).not.toBeNull();
+    act(() => (q("ai-link-check") as HTMLButtonElement).click());
+    const select = await until("ai-default-summary-select");
+    chooseListbox(select, "link:0:model-a");
+    await rtlWaitFor(() => expect(putProviderDefaultAi).toHaveBeenCalledWith("summary", { linkPosition: 0, modelId: "model-a" }));
+    // 창 초점 · 다시 열기 없이도 사라진다.
+    await rtlWaitFor(() => expect(q("ai-default-summary-resting-chip")).toBeNull());
+    expect(q("ai-defaults")?.querySelectorAll("[data-status-chip]")).toHaveLength(0);
+    expect(q("ai-defaults")?.querySelectorAll('[data-testid$="-resting-band"]')).toHaveLength(0);
+  });
+
+  it("운영자가 아닌 멤버에게도 같은 사실이 선다(기억 고지는 모든 사람 멤버가 읽는다)", async () => {
+    vi.mocked(fetchProviderLink).mockRejectedValue(new ApiError(403, "forbidden"));
+    memoryApi.notice = memoryNotice(false);
+    mount();
+    await until("operator-notice");
+    await until("ai-default-summary-resting-chip");
+    expect(q("ai-default-summary-resting-band")).not.toBeNull();
   });
 });

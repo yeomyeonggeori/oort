@@ -32,6 +32,7 @@
     "allow-notification-show",
     "allow-notification-click-supported",
     "allow-notification-show-clickable",
+    "allow-notification-settings-open",
     "allow-dock-badge-set",
     "allow-tray-status-set",
     "allow-window-vibrancy-set",
