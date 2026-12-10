@@ -24,7 +24,9 @@ import {clearAllDelegateDrafts} from '../features/work/delegate/session';
 import {
   closeFailedSendsForSignOut,
   openFailedSendsForSession,
+  readStoredSends,
 } from '../features/conversation/failedSends';
+import {restoreSendLine, stopSendLine} from '../features/conversation/sendLine';
 import {clearAllSearchRecents} from '../features/search/searchRecents';
 import {clearAllAttachmentDrafts} from '../features/attachments/draftStore';
 import {forgetBackgroundOnSignOut} from '../design/background/store';
@@ -283,6 +285,14 @@ export function SessionProvider({
     keepOnlyDraftsOf(memberId);
   }, [memberId]);
 
+  // 보내기 줄은 세션에 하나다(#6805). 세션이 서면 이 기기에 남은 이 사람의 글을 줄에 되살린다(처음 보낸 때로부터 5분 안이면 이어 보내고, 넘었으면
+  // 실패 줄이다 — 앱을 다시 켠 때). 세션이 끝나면(로그아웃 · 토큰 만료 · 계정이 바뀜) 줄을 거둔다: 앞 세션의 글을 다음 세션의 이름으로 보내지 않는다.
+  const sendLineWorkspace = member.workspaceId;
+  useEffect(() => {
+    restoreSendLine(sendLineWorkspace, readStoredSends(sendLineWorkspace, memberId));
+    return () => stopSendLine();
+  }, [sendLineWorkspace, memberId]);
+
   // 세션 provider 가 내려갈 때(로그아웃·토큰 만료) 내 사진 배경을 지운다 (ADR-0189 증보 2).
   // 위 효과처럼 workspace/member 키에 묶지 않는다 — 그러면 같은 사람이 워크스페이스를
   // 바꿀 때마다 사진이 사라진다. 사진은 계정이 아니라 **세션의 끝**에서 지운다.
@@ -323,7 +333,8 @@ export function SessionProvider({
     // 일을 한다(`clients/web/src/app/session.tsx`).
     clearAllDrafts();
     // 보내지 못한 글도 같은 이유로 지운다(#5222): 안 보낸 글은 보낸 메시지보다 사적이고 이 기기에만 있다. 다음 사람의 같은 채널에서 되살아나지 않게.
-    // 지운 뒤 다음 세션까지 닫는다(#5799): 세션 트리는 이 함수 **뒤에** 내려가며 날아가던 전송을 다시 남기려 한다.
+    // 지운 뒤 다음 세션까지 닫는다(#5799): 세션 트리는 이 함수 **뒤에** 내려가며 날아가던 전송을 다시 남기려 한다. 보내기 줄도 먼저 거둔다(#6805).
+    stopSendLine();
     closeFailedSendsForSignOut();
     // 최근 검색(홈 검색과 대화 안 검색이 한 목록, #5384)·최근 연 대화도 지운다(#5364·#5365): 앞 사람이 친 말이 이 폰에 들어온 다음 사람의 검색 첫 화면에 비치면 안 된다.
     // 옮기기 전의 옛 대화 안 검색 저장이 남아 있어도 같은 호출이 함께 지운다.
