@@ -22,7 +22,7 @@ import {
   type FormatTrayPosition,
 } from "./composerFormatPosition";
 import { nextComposerTabStop } from "./useComposerFormat";
-import { Tooltip } from "@/design/ui/tooltip";
+import { IconButton } from "@/design/ui/icon-button";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import type { PlainMessageKey } from "@momo/core/i18n";
 
@@ -288,24 +288,29 @@ export function ComposerFormatTray({
                 aria-hidden="true"
               />
             )}
-            <Tooltip label={tip.label} shortcut={tip.shortcut} side="top">
-              <button
-                type="button"
-                data-toolbar-item=""
-                aria-label={label}
-                aria-pressed={item.pressed}
-                aria-disabled={item.disabled ? true : undefined}
-                tabIndex={index === activeIndex ? 0 : -1}
-                data-testid={`${testIdPrefix}-${suffix}`}
-                className={formatItemClass(item.pressed, item.disabled)}
-                onClick={() => {
-                  if (item.disabled) return;
-                  onApply(kind);
-                }}
-              >
-                <Icon className="size-4" aria-hidden="true" />
-              </button>
-            </Tooltip>
+            <IconButton
+              size="md"
+              label={label}
+              tooltip={tip.label}
+              tooltipShortcut={tip.shortcut}
+              tooltipSide="top"
+              data-toolbar-item=""
+              aria-pressed={item.pressed}
+              aria-disabled={item.disabled ? true : undefined}
+              tabIndex={index === activeIndex ? 0 : -1}
+              data-testid={`${testIdPrefix}-${suffix}`}
+              className={cn(
+                formatItemClass(item.pressed, item.disabled),
+                item.pressed && "hover:bg-accent-soft",
+                !item.pressed && item.disabled && "hover:bg-transparent"
+              )}
+              onClick={() => {
+                if (item.disabled) return;
+                onApply(kind);
+              }}
+            >
+              <Icon className="size-4" aria-hidden="true" />
+            </IconButton>
           </Fragment>
         );
       })}

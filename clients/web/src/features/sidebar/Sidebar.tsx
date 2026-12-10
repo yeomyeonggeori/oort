@@ -156,6 +156,7 @@ import { HuddleBar } from "@/features/huddles/HuddleBar";
 import { HuddleSidebarGlyph } from "@/features/huddles/HuddleSidebarGlyph";
 import { showsConnectionCard } from "@momo/core/features/connection/screenState";
 import { Button } from "@/design/ui/button";
+import { IconButton } from "@/design/ui/icon-button";
 import type { DialogFocusTarget } from "@/design/ui/dialog";
 import { cn } from "@/design/lib/cn";
 import { DRAWER_SCRIM_MOTION } from "@/design/motion";
@@ -1023,18 +1024,18 @@ export function Sidebar({
             </span>
             {/* 폰에서만 서는 닫기 (goal B6). 넓은 창에서 사이드바는 닫히는 것이
                 아니라 그냥 거기 있으므로, 이 버튼은 그때 아무 일도 하지 않는다. */}
-            <Tooltip label={formatMessage("sidebar.action.closeChannelList")} side="bottom" className="mobile-only">
-              <button
-                ref={closeRef}
-                type="button"
-                onClick={closeDrawer}
-                aria-label={formatMessage("sidebar.action.closeChannelList")}
-                data-testid="close-sidebar-drawer"
-                className="mobile-only tap-target flex size-control shrink-0 items-center justify-center rounded-md text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring"
-              >
-                <X className="size-4" aria-hidden="true" />
-              </button>
-            </Tooltip>
+            <IconButton
+              ref={closeRef}
+              size="md"
+              onClick={closeDrawer}
+              label={formatMessage("sidebar.action.closeChannelList")}
+              tooltipSide="bottom"
+              tooltipClassName="mobile-only"
+              data-testid="close-sidebar-drawer"
+              className="mobile-only tap-target rounded-md text-ink-muted"
+            >
+              <X className="size-4" aria-hidden="true" />
+            </IconButton>
           </div>
           <div className="flex items-center">
             {/* 데스크톱 접기 토글은 타이틀바에 한 자리만 산다 (#1864). 여기 두면
@@ -1229,16 +1230,17 @@ export function Sidebar({
                       <DropdownMenu onOpenChange={setChannelAddMenuOpen}>
                         <Tooltip label={formatMessage("channels.browse.menuLabel")} side="bottom">
                           <DropdownMenuTrigger asChild>
-                            <button
+                            <IconButton
                               ref={newChannelRef}
-                              type="button"
-                              aria-label={formatMessage("channels.browse.menuLabel")}
+                              size="sm"
+                              label={formatMessage("channels.browse.menuLabel")}
+                              tooltip={false}
                               data-testid="new-channel"
                               data-section-action=""
-                              className="tap-target flex size-control-sm items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring"
+                              className="tap-target rounded-sm text-ink-muted"
                             >
                               <Plus className="size-4" aria-hidden="true" />
-                            </button>
+                            </IconButton>
                           </DropdownMenuTrigger>
                         </Tooltip>
                         <DropdownMenuContent align="end" data-testid="new-channel-menu">
@@ -1263,37 +1265,35 @@ export function Sidebar({
                         </DropdownMenuContent>
                       </DropdownMenu>
                     ) : canBrowse ? (
-                      <Tooltip label={formatMessage("channels.browse.title")} side="bottom">
-                        <button
-                          ref={newChannelRef}
-                          type="button"
-                          onClick={() => openChannelBrowse?.({ opener: newChannelRef.current })}
-                          aria-label={formatMessage("channels.browse.title")}
-                          data-testid="new-channel"
-                          data-section-action=""
-                          className="tap-target flex size-control-sm items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring"
-                        >
-                          <Plus className="size-4" aria-hidden="true" />
-                        </button>
-                      </Tooltip>
+                      <IconButton
+                        ref={newChannelRef}
+                        size="sm"
+                        onClick={() => openChannelBrowse?.({ opener: newChannelRef.current })}
+                        label={formatMessage("channels.browse.title")}
+                        tooltipSide="bottom"
+                        data-testid="new-channel"
+                        data-section-action=""
+                        className="tap-target rounded-sm text-ink-muted"
+                      >
+                        <Plus className="size-4" aria-hidden="true" />
+                      </IconButton>
                     ) : canCreate ? (
                     /* size-control-sm(28px): WCAG 2.2 최소 타깃 24px에 딱 걸치던
                        크기를 하우스 컨트롤 높이로 올린다. 사이드바의 아이콘 버튼
                        셋(+ · 새 DM)이 같은 규격이다. 설정은 프로필 카드 행으로
                        이사했다. */
-                    <Tooltip label={formatMessage("channels.browse.menuCreate")} side="bottom">
-                      <button
-                        ref={newChannelRef}
-                        type="button"
-                        onClick={() => openCreateChannel(newChannelRef.current)}
-                        aria-label={formatMessage("channels.browse.menuCreate")}
-                        data-testid="new-channel"
-                        data-section-action=""
-                        className="tap-target flex size-control-sm items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring"
-                      >
-                        <Plus className="size-4" aria-hidden="true" />
-                      </button>
-                    </Tooltip>
+                    <IconButton
+                      ref={newChannelRef}
+                      size="sm"
+                      onClick={() => openCreateChannel(newChannelRef.current)}
+                      label={formatMessage("channels.browse.menuCreate")}
+                      tooltipSide="bottom"
+                      data-testid="new-channel"
+                      data-section-action=""
+                      className="tap-target rounded-sm text-ink-muted"
+                    >
+                      <Plus className="size-4" aria-hidden="true" />
+                    </IconButton>
                     ) : rosterSettled ? null : (
                       /* 명부를 기다리는 동안 자리만 지킨다. 호버 클러스터가 열렸을
                          때만 마운트되므로 rest 헤더 높이는 흔들리지 않는다. */
@@ -1310,36 +1310,30 @@ export function Sidebar({
                         비활성으로 남기고 **사유를 이름으로 든다**(M-3). 사라진 문과
                         아직 못 찾은 문을 사람은 구분하지 못한다. */}
                     {canEditSections && (
-                      <Tooltip
-                        label={sidebarPrefs.canCreate
+                      <IconButton
+                        ref={newSectionRef}
+                        size="sm"
+                        disabled={!sidebarPrefs.canCreate}
+                        onClick={() =>
+                          setNameDialog({
+                            mode: "create",
+                            sectionId: null,
+                            name: "",
+                            opener: newSectionRef.current,
+                          })
+                        }
+                        label={
+                          sidebarPrefs.canCreate
                             ? formatMessage(SECTION_CREATE_TITLE_KEY)
-                            : formatMessage(sidebarSectionCapRef().key, sidebarSectionCapRef().values)}
-                        side="bottom"
+                            : formatMessage(sidebarSectionCapRef().key, sidebarSectionCapRef().values)
+                        }
+                        tooltipSide="bottom"
+                        data-testid="new-section"
+                        data-section-action=""
+                        className="tap-target rounded-sm text-ink-muted"
                       >
-                        <button
-                          ref={newSectionRef}
-                          type="button"
-                          disabled={!sidebarPrefs.canCreate}
-                          onClick={() =>
-                            setNameDialog({
-                              mode: "create",
-                              sectionId: null,
-                              name: "",
-                              opener: newSectionRef.current,
-                            })
-                          }
-                          aria-label={
-                            sidebarPrefs.canCreate
-                              ? formatMessage(SECTION_CREATE_TITLE_KEY)
-                              : formatMessage(sidebarSectionCapRef().key, sidebarSectionCapRef().values)
-                          }
-                          data-testid="new-section"
-                          data-section-action=""
-                          className="tap-target flex size-control-sm items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring disabled:pointer-events-none disabled:opacity-50"
-                        >
-                          <FolderPlus className="size-4" aria-hidden="true" />
-                        </button>
-                      </Tooltip>
+                        <FolderPlus className="size-4" aria-hidden="true" />
+                      </IconButton>
                     )}
                   </>
                 }
@@ -1521,18 +1515,18 @@ export function Sidebar({
                       onOpenChange={setOpenDmMenu}
                       onReopen={reopenClosedDm}
                     />
-                    <Tooltip label={formatMessage("sidebar.dms.newShortcut")} side="bottom">
-                      <button
-                        type="button"
-                        aria-label={formatMessage("sidebar.dms.newAction")}
-                        data-testid="new-dm"
-                        data-section-action=""
-                        onClick={(event) => openNewDm(event.currentTarget)}
-                        className="tap-target flex size-control-sm items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring"
-                      >
-                        <Plus className="size-4" aria-hidden="true" />
-                      </button>
-                    </Tooltip>
+                    <IconButton
+                      size="sm"
+                      label={formatMessage("sidebar.dms.newAction")}
+                      tooltip={formatMessage("sidebar.dms.newShortcut")}
+                      tooltipSide="bottom"
+                      data-testid="new-dm"
+                      data-section-action=""
+                      onClick={(event) => openNewDm(event.currentTarget)}
+                      className="tap-target rounded-sm text-ink-muted"
+                    >
+                      <Plus className="size-4" aria-hidden="true" />
+                    </IconButton>
                   </>
                 }
               >

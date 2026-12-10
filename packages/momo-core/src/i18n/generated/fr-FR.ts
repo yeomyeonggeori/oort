@@ -692,6 +692,12 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "app.shortcutHelp.tooltip": [
+    {
+      "type": 0,
+      "value": "Aide des raccourcis (?)"
+    }
+  ],
   "auth.field.optionalMarker": [
     {
       "type": 0,
@@ -2112,6 +2118,90 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "À vérifier"
+    }
+  ],
+  "desktop.adeDrawer.close": [
+    {
+      "type": 0,
+      "value": "Fermer la liste des tâches"
+    }
+  ],
+  "desktop.agentWorkPanel.close": [
+    {
+      "type": 0,
+      "value": "Fermer le panneau de travail"
+    }
+  ],
+  "desktop.sessionList.groupByRepo": [
+    {
+      "type": 0,
+      "value": "Regrouper par : Dépôt"
+    }
+  ],
+  "desktop.sessionList.groupByStatus": [
+    {
+      "type": 0,
+      "value": "Regrouper par : Statut"
+    }
+  ],
+  "desktop.sessionList.search": [
+    {
+      "type": 0,
+      "value": "Rechercher des sessions"
+    }
+  ],
+  "desktop.terminalDock.close": [
+    {
+      "type": 0,
+      "value": "Fermer le terminal"
+    }
+  ],
+  "desktop.terminalDock.expand": [
+    {
+      "type": 0,
+      "value": "Agrandir le terminal"
+    }
+  ],
+  "desktop.terminalDock.shortNotice": [
+    {
+      "type": 0,
+      "value": "Le terminal est replié car la fenêtre est trop basse"
+    }
+  ],
+  "desktop.terminalDock.timelineAtMin": [
+    {
+      "type": 0,
+      "value": "La chronologie est déjà à sa hauteur minimale"
+    }
+  ],
+  "desktop.workConsole.expandDetail": [
+    {
+      "type": 0,
+      "value": "Agrandir les détails de la session"
+    }
+  ],
+  "desktop.workConsole.showSessionList": [
+    {
+      "type": 0,
+      "value": "Afficher la liste des sessions"
+    }
+  ],
+  "desktop.workPanel.close": [
+    {
+      "type": 0,
+      "value": "Fermer les sessions de travail"
+    }
+  ],
+  "desktop.workPanel.expandWide": [
+    {
+      "type": 0,
+      "value": "Élargir le panneau"
+    }
+  ],
+  "desktop.workPanel.narrowPanel": [
+    {
+      "type": 0,
+      "value": "Rétrécir le panneau"
     }
   ],
   "directory.lifecycle.suspendHint": [
@@ -4167,6 +4257,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Programmer l'envoi"
+    }
+  ],
+  "settings.aiAside.close": [
+    {
+      "type": 0,
+      "value": "Fermer le panneau de détails"
     }
   ],
   "settings.appearance.jumpBackdrop": [

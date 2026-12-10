@@ -1,6 +1,6 @@
 import { Menu } from "lucide-react";
 import { useShellNav } from "@/app/shellNav";
-import { Tooltip } from "@/design/ui/tooltip";
+import { IconButton } from "@/design/ui/icon-button";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 /**
@@ -17,18 +17,18 @@ export function SidebarDrawerToggle() {
   const formatMessage = useFormatMessage();
   const label = formatMessage("sidebar.action.openChannelList");
   return (
-    <Tooltip label={label} side="bottom" className="mobile-only">
-      <button
-        type="button"
-        className="mobile-only tap-target -ml-2 flex size-control shrink-0 items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring"
-        onClick={(event) => openDrawer(event.currentTarget)}
-        aria-label={label}
-        aria-expanded={drawerOpen}
-        aria-controls="sidebar-drawer"
-        data-testid="open-sidebar-drawer"
-      >
-        <Menu className="size-4" aria-hidden="true" />
-      </button>
-    </Tooltip>
+    <IconButton
+      size="md"
+      label={label}
+      tooltipSide="bottom"
+      tooltipClassName="mobile-only"
+      className="mobile-only tap-target -ml-2 rounded-sm text-ink-muted"
+      onClick={(event) => openDrawer(event.currentTarget)}
+      aria-expanded={drawerOpen}
+      aria-controls="sidebar-drawer"
+      data-testid="open-sidebar-drawer"
+    >
+      <Menu className="size-4" aria-hidden="true" />
+    </IconButton>
   );
 }

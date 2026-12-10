@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from "react";
 import { Headphones, Loader2, RotateCw } from "lucide-react";
-import { Tooltip } from "@/design/ui/tooltip";
+import { IconButton } from "@/design/ui/icon-button";
 import { channelHeaderControlClass } from "@/features/chat/channelHeaderControl";
 import { InlineBanner } from "@/features/common/States";
 import type { RealtimeHandle } from "@/lib/realtime";
@@ -141,22 +141,21 @@ function HuddleIconButton({
   // 툴팁(아래 방향). 네이티브 `title`은 두지 않는다.
   const blocked = Boolean(busy || disabled);
   return (
-    <Tooltip label={label} side="bottom">
-      <button
-        type="button"
-        onClick={() => {
-          if (blocked) return;
-          onClick();
-        }}
-        aria-label={label}
-        aria-busy={busy || undefined}
-        aria-disabled={blocked || undefined}
-        data-testid={testId}
-        className={channelHeaderControlClass()}
-      >
-        {children}
-      </button>
-    </Tooltip>
+    <IconButton
+      size="default"
+      label={label}
+      tooltipSide="bottom"
+      onClick={() => {
+        if (blocked) return;
+        onClick();
+      }}
+      aria-busy={busy || undefined}
+      aria-disabled={blocked || undefined}
+      data-testid={testId}
+      className={channelHeaderControlClass()}
+    >
+      {children}
+    </IconButton>
   );
 }
 

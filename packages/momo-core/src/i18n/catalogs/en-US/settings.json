@@ -434,6 +434,7 @@
   "settings.bubble.swatchLabel": "{group}, {name}",
   "settings.invite.roleDetailMember": "Read and post in channels.",
   "settings.invite.roleDetailAdmin": "Manage invites and workspace settings.",
+  "settings.aiAside.close": "Close detail panel",
   "settings.font.systemDefault": "System font (default)",
   "settings.font.systemMonoDefault": "System monospace font (default)",
   "settings.font.systemName": "System font",
