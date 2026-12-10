@@ -286,6 +286,42 @@ export const catalog: MessageCatalog = {
       "value": "何が記憶されるか"
     }
   ],
+  "aiHub.modelsKeys.groupMineNote": [
+    {
+      "type": 0,
+      "value": "このデバイスにだけ保存されます"
+    }
+  ],
+  "aiHub.modelsKeys.keyMore": [
+    {
+      "type": 0,
+      "value": "このキーのその他の操作"
+    }
+  ],
+  "aiHub.modelsKeys.readOnlyFoot": [
+    {
+      "type": 0,
+      "value": "チームの行は見るだけです。変更できるのは運営者だけです。"
+    }
+  ],
+  "aiHub.modelsKeys.summaryRestingReason": [
+    {
+      "type": 0,
+      "value": "ここで AI を選ぶまで、チャンネルの要約は作成されません。チームの記憶にも新しい要約は追加されません。"
+    }
+  ],
+  "aiHub.modelsKeys.tableDescription": [
+    {
+      "type": 0,
+      "value": "機能ごとに最初に使う AI です。選ばなかった場合にどうなるかは各行に書かれています。"
+    }
+  ],
+  "aiHub.modelsKeys.tableTitle": [
+    {
+      "type": 0,
+      "value": "どの機能にどの AI を使うか"
+    }
+  ],
   "aiHub.overview.agentsDescription": [
     {
       "type": 0,
@@ -679,6 +715,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Macの作業ホストがこのツールを許可していません。作業ホストを登録し直してください。"
+    }
+  ],
+  "auth.deviceLink.qrInstruction": [
+    {
+      "type": 0,
+      "value": "Macアプリで「設定 › デバイス › スマホ連携」を開いてQRを作成し、枠内に合わせてください。"
+    }
+  ],
+  "auth.deviceLink.qrLabel": [
+    {
+      "type": 0,
+      "value": "MacアプリのQRをスキャンします"
     }
   ],
   "auth.field.optionalMarker": [
@@ -2064,6 +2112,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "確認が必要"
+    }
+  ],
+  "connect.phoneWelcome.backToEntryHint": [
+    {
+      "type": 0,
+      "value": "アドレスや招待リンクの入力画面に戻ります。"
+    }
+  ],
+  "connect.phoneWelcome.cameraDeniedDetail": [
+    {
+      "type": 0,
+      "value": "アドレスまたは招待リンクですぐに入れます。"
+    }
+  ],
+  "connect.phoneWelcome.cameraHint": [
+    {
+      "type": 0,
+      "value": "カメラが起動します。"
+    }
+  ],
+  "connect.phoneWelcome.enterByAddressOrInvite": [
+    {
+      "type": 0,
+      "value": "アドレス・招待リンクで入る"
+    }
+  ],
+  "connect.phoneWelcome.entryClaimUnsupported": [
+    {
+      "type": 0,
+      "value": "claimリンクはWebまたはMacアプリで開いてください。ここにはワークスペースのアドレスか招待リンクを入力します。"
+    }
+  ],
+  "connect.phoneWelcome.entryDetail": [
+    {
+      "type": 0,
+      "value": "ワークスペースのアドレスまたは招待リンクを入力してください。"
+    }
+  ],
+  "connect.phoneWelcome.entryPlaceholder": [
+    {
+      "type": 0,
+      "value": "team.example.com または招待リンク"
+    }
+  ],
+  "connect.phoneWelcome.entryTitle": [
+    {
+      "type": 0,
+      "value": "アドレスで入る"
+    }
+  ],
+  "connect.phoneWelcome.line": [
+    {
+      "type": 0,
+      "value": "oortをはじめる"
+    }
+  ],
+  "connect.phoneWelcome.scan": [
+    {
+      "type": 0,
+      "value": "QRでログイン"
+    }
+  ],
+  "connect.phoneWelcome.scannerClose": [
+    {
+      "type": 0,
+      "value": "スキャナーを閉じる"
     }
   ],
   "desktop.adeDrawer.close": [

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" stroke="#16171b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>마이크</title>
+  <rect x="23.5" y="7" width="17" height="30" rx="8.5" fill="#fffefc"/>
+  <path d="M15.5 29.5a16.5 16.5 0 0 0 33 0"/>
+  <path d="M32 46V55"/>
+  <path d="M24 55H40"/>
+  <circle cx="32" cy="17" r="3.4" fill="#ff8a3d" stroke="none"/>
+  <path d="M28 26H36"/>
+</svg>

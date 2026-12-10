@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" stroke="#16171b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>터미널 창</title>
+  <rect x="7" y="10" width="50" height="43" rx="7" fill="#fffefc"/>
+  <path d="M7 21.5H57"/>
+  <circle cx="14.5" cy="15.8" r="1.5" fill="#16171b" stroke="none"/>
+  <circle cx="20" cy="15.8" r="1.5" fill="#16171b" stroke="none"/>
+  <circle cx="25.5" cy="15.8" r="1.5" fill="#16171b" stroke="none"/>
+  <path d="M16 30L23 36L16 42"/>
+  <rect x="28" y="39.8" width="12" height="4" rx="2" fill="#ff8a3d" stroke="none"/>
+</svg>

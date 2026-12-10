@@ -22,6 +22,7 @@ import { ObjetFrame, ObjetSlot } from "./ObjetSlot";
  *
  * 빨강이 되는 경우:
  *   - 빈 자리에 글자 · <img> · <svg> · 자식을 하나라도 그리면 → 「빈 자리」 단정
+ *   - 실린 이름의 자리가 그림을 세우지 않거나, 그림이 낭독에 드러나면 → 「실린 이름」 단정(#6727)
  *   - 기본에 aria-hidden 을 빼거나 role 을 늘 달면 → 「장식」 단정
  *   - 크기 단 클래스가 tokens.css 이름 치수와 어긋나면 → 「크기 클래스」 단정
  *   - 코어 표의 true 와 그림 목록이 어긋나면 → 「표 ↔ 목록」 단정
@@ -41,12 +42,14 @@ function render(node: ReturnType<typeof createElement>): HTMLElement {
 }
 
 describe("오브제 자리 (웹)", () => {
-  it("그림이 없는 이름은 정해진 크기의 빈 자리다: 자식 · 글자 · 그림 표시 0", () => {
-    const empty = OBJET_NAMES.filter((name) => !objetHasArt(name));
-    expect(empty.length).toBeGreaterThan(0);
-    for (const name of empty) {
+  it("그림 층이 없는 자리는 정해진 크기의 빈 자리다: 자식 · 글자 · 그림 표시 0", () => {
+    // #6727 부터 표의 스무 이름이 모두 그림을 싣는다. 그래서 빈 자리 계약은 그림 층 없이 세운 틀로 같은 이름 × 크기를
+    // 전수로 잰다(표 · 목록이 어긋날 때 ObjetSlot 이 이 틀로 떨어지는 길은 ObjetSlot.art.test.tsx 가 잰다).
+    let checked = 0;
+    for (const name of OBJET_NAMES) {
       for (const size of SIZES) {
-        const slot = render(createElement(ObjetSlot, { name, size }));
+        const slot = render(createElement(ObjetFrame, { name, size, art: null }));
+        checked += 1;
         const where = `${name}/${size}`;
         expect(slot.getAttribute("data-objet"), where).toBe(name);
         expect(slot.getAttribute("data-objet-art"), where).toBe("off");
@@ -57,6 +60,34 @@ describe("오브제 자리 (웹)", () => {
         expect(slot.className, where).toContain("objet-colors");
       }
     }
+    expect(checked).toBe(OBJET_NAMES.length * SIZES.length);
+  });
+
+  it("실린 이름은 모두 그림을 세운다: 그림 층 안에 오브제 그림 하나, 글자 0, 낭독에서 빠진다 (#6727)", () => {
+    let drawn = 0;
+    for (const name of OBJET_NAMES) {
+      for (const size of SIZES) {
+        const where = `${name}/${size}`;
+        const slot = render(createElement(ObjetSlot, { name, size }));
+        expect(slot.getAttribute("data-objet-art"), where).toBe("on");
+        expect(slot.getAttribute("aria-hidden"), where).toBe("true");
+        expect(slot.textContent, where).toBe("");
+        const svgs = slot.querySelectorAll("svg");
+        expect(svgs, where).toHaveLength(1);
+        expect(svgs[0]?.getAttribute("data-objet-drawing"), where).toBe(name);
+        expect(svgs[0]?.getAttribute("aria-hidden"), where).toBe("true");
+        expect(svgs[0]?.querySelector("title"), where).toBeNull();
+        expect(slot.className, where).toContain(sideClass(size));
+        drawn += 1;
+      }
+    }
+    expect(drawn).toBe(OBJET_NAMES.length * SIZES.length);
+
+    // 뜻을 싣는 자리에서는 자리가 이름을 주고, 그림은 그 안에서 장식으로 남는다.
+    const spoken = render(createElement(ObjetSlot, { name: "bell", size: "large", label: "알림" }));
+    expect(spoken.getAttribute("role")).toBe("img");
+    expect(spoken.getAttribute("aria-label")).toBe("알림");
+    expect(spoken.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
   });
 
   it("기본은 장식이라 낭독에서 빠진다", () => {

@@ -55,6 +55,12 @@ export const messageKeys = [
   "aiHub.memory.whatControlsInSettings",
   "aiHub.memory.whatDmExcluded",
   "aiHub.memory.whatTitle",
+  "aiHub.modelsKeys.groupMineNote",
+  "aiHub.modelsKeys.keyMore",
+  "aiHub.modelsKeys.readOnlyFoot",
+  "aiHub.modelsKeys.summaryRestingReason",
+  "aiHub.modelsKeys.tableDescription",
+  "aiHub.modelsKeys.tableTitle",
   "aiHub.overview.agentsDescription",
   "aiHub.overview.callableEveryone",
   "aiHub.overview.callableOnePerson",
@@ -1445,15 +1451,20 @@ export const messageKeys = [
   "connect.phoneVerification.mismatchHint",
   "connect.phoneVerification.question",
   "connect.phoneVerification.safetyHint",
+  "connect.phoneWelcome.backToEntryHint",
   "connect.phoneWelcome.cameraDenied",
   "connect.phoneWelcome.cameraDeniedDetail",
   "connect.phoneWelcome.cameraHint",
-  "connect.phoneWelcome.detail",
+  "connect.phoneWelcome.enterByAddressOrInvite",
+  "connect.phoneWelcome.entryClaimUnsupported",
+  "connect.phoneWelcome.entryDetail",
+  "connect.phoneWelcome.entryPlaceholder",
+  "connect.phoneWelcome.entryTitle",
   "connect.phoneWelcome.line",
   "connect.phoneWelcome.linkFailed",
   "connect.phoneWelcome.scan",
+  "connect.phoneWelcome.scannerClose",
   "connect.phoneWelcome.settingsHint",
-  "connect.phoneWelcome.signInByAddress",
   "connect.rememberEmail.hint",
   "connect.rememberEmail.label",
   "connection.action.reconnectNow",
@@ -5590,6 +5601,12 @@ export const argumentSpecs = {
   "aiHub.memory.whatControlsInSettings": {},
   "aiHub.memory.whatDmExcluded": {},
   "aiHub.memory.whatTitle": {},
+  "aiHub.modelsKeys.groupMineNote": {},
+  "aiHub.modelsKeys.keyMore": {},
+  "aiHub.modelsKeys.readOnlyFoot": {},
+  "aiHub.modelsKeys.summaryRestingReason": {},
+  "aiHub.modelsKeys.tableDescription": {},
+  "aiHub.modelsKeys.tableTitle": {},
   "aiHub.overview.agentsDescription": {},
   "aiHub.overview.callableEveryone": {
     "count": "number"
@@ -7509,15 +7526,20 @@ export const argumentSpecs = {
   "connect.phoneVerification.mismatchHint": {},
   "connect.phoneVerification.question": {},
   "connect.phoneVerification.safetyHint": {},
+  "connect.phoneWelcome.backToEntryHint": {},
   "connect.phoneWelcome.cameraDenied": {},
   "connect.phoneWelcome.cameraDeniedDetail": {},
   "connect.phoneWelcome.cameraHint": {},
-  "connect.phoneWelcome.detail": {},
+  "connect.phoneWelcome.enterByAddressOrInvite": {},
+  "connect.phoneWelcome.entryClaimUnsupported": {},
+  "connect.phoneWelcome.entryDetail": {},
+  "connect.phoneWelcome.entryPlaceholder": {},
+  "connect.phoneWelcome.entryTitle": {},
   "connect.phoneWelcome.line": {},
   "connect.phoneWelcome.linkFailed": {},
   "connect.phoneWelcome.scan": {},
+  "connect.phoneWelcome.scannerClose": {},
   "connect.phoneWelcome.settingsHint": {},
-  "connect.phoneWelcome.signInByAddress": {},
   "connect.rememberEmail.hint": {},
   "connect.rememberEmail.label": {},
   "connection.action.reconnectNow": {},
@@ -13261,6 +13283,12 @@ export interface MessageArgs {
   "aiHub.memory.whatControlsInSettings": Record<string, never>;
   "aiHub.memory.whatDmExcluded": Record<string, never>;
   "aiHub.memory.whatTitle": Record<string, never>;
+  "aiHub.modelsKeys.groupMineNote": Record<string, never>;
+  "aiHub.modelsKeys.keyMore": Record<string, never>;
+  "aiHub.modelsKeys.readOnlyFoot": Record<string, never>;
+  "aiHub.modelsKeys.summaryRestingReason": Record<string, never>;
+  "aiHub.modelsKeys.tableDescription": Record<string, never>;
+  "aiHub.modelsKeys.tableTitle": Record<string, never>;
   "aiHub.overview.agentsDescription": Record<string, never>;
   "aiHub.overview.callableEveryone": { count: number };
   "aiHub.overview.callableOnePerson": { count: number };
@@ -14651,15 +14679,20 @@ export interface MessageArgs {
   "connect.phoneVerification.mismatchHint": Record<string, never>;
   "connect.phoneVerification.question": Record<string, never>;
   "connect.phoneVerification.safetyHint": Record<string, never>;
+  "connect.phoneWelcome.backToEntryHint": Record<string, never>;
   "connect.phoneWelcome.cameraDenied": Record<string, never>;
   "connect.phoneWelcome.cameraDeniedDetail": Record<string, never>;
   "connect.phoneWelcome.cameraHint": Record<string, never>;
-  "connect.phoneWelcome.detail": Record<string, never>;
+  "connect.phoneWelcome.enterByAddressOrInvite": Record<string, never>;
+  "connect.phoneWelcome.entryClaimUnsupported": Record<string, never>;
+  "connect.phoneWelcome.entryDetail": Record<string, never>;
+  "connect.phoneWelcome.entryPlaceholder": Record<string, never>;
+  "connect.phoneWelcome.entryTitle": Record<string, never>;
   "connect.phoneWelcome.line": Record<string, never>;
   "connect.phoneWelcome.linkFailed": Record<string, never>;
   "connect.phoneWelcome.scan": Record<string, never>;
+  "connect.phoneWelcome.scannerClose": Record<string, never>;
   "connect.phoneWelcome.settingsHint": Record<string, never>;
-  "connect.phoneWelcome.signInByAddress": Record<string, never>;
   "connect.rememberEmail.hint": Record<string, never>;
   "connect.rememberEmail.label": Record<string, never>;
   "connection.action.reconnectNow": Record<string, never>;

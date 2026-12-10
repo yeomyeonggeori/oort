@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Card } from "@/design/ui/card";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { ApiError } from "@momo/core/lib/api";
@@ -104,8 +105,9 @@ export function PersonalKeysOperatorSection({
   const revokeBodyRef = revoking ? personalKeyRevokeBody(nameOf(revoking.ownerMemberId)) : null;
 
   return (
+    <Card className="min-w-0 p-card">
     <section aria-labelledby="ai-personal-keys-title" className="flex min-w-0 flex-col" data-testid="ai-personal-keys">
-      <div className="flex min-w-0 flex-wrap items-center gap-3 border-b border-line pb-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-3 pb-2">
         <h3 id="ai-personal-keys-title" className="text-body font-bold text-ink">
           {COPY.heading}
         </h3>
@@ -252,6 +254,7 @@ export function PersonalKeysOperatorSection({
         }}
       />
     </section>
+    </Card>
   );
 }
 

@@ -16,7 +16,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
   type StyleProp,
   type ViewStyle,
@@ -24,8 +23,9 @@ import {
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {OnboardingDots as OnboardingDotsModel} from '@momo/core/features/onboarding/guide';
 
+import {BUTTON_MAX_SCALE, Sentence} from '../../design/atoms';
 import {useStyles} from '../../design/theme';
-import {font, PRESSED_OPACITY, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {font, PRESSED_OPACITY, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {useReduceMotion} from '../../lib/useReduceMotion';
 import {OnboardingCanvas, OnboardingDots} from './KomettoGuide';
 
@@ -183,14 +183,16 @@ export function OnboardingTopBar({
 
 // ---- 링크 --------------------------------------------------------------------
 
-/** `.link`(M0 아래 작은 링크). 색은 시안 인라인 `color:var(--ink2)`. */
+/** `.link`(P1a·한 칸 아래 작은 링크). 색은 시안 인라인 `color:var(--ink2)`. */
 export function OnboardingLink({
   label,
+  icon,
   onPress,
   accessibilityHint,
   testID,
 }: {
   label: string;
+  icon?: React.ReactNode;
   onPress: () => void;
   accessibilityHint?: string;
   testID?: string;
@@ -199,12 +201,16 @@ export function OnboardingLink({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
       accessibilityHint={accessibilityHint}
       onPress={onPress}
       style={({pressed}) => [styles.link, pressed && styles.pressedText]}
       testID={testID}
     >
-      <Text style={styles.linkLabel}>{label}</Text>
+      {icon ?? null}
+      <Sentence maxFontSizeMultiplier={BUTTON_MAX_SCALE} style={styles.linkLabel}>
+        {label}
+      </Sentence>
     </Pressable>
   );
 }
@@ -393,11 +399,20 @@ const buildStyles = (color: Palette) =>
       justifyContent: 'center',
       columnGap: PHONE_OB.linkGap,
     },
-    link: {minHeight: TOUCH_TARGET, justifyContent: 'center'},
+    link: {
+      minHeight: TOUCH_TARGET,
+      maxWidth: '100%',
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: space.xs,
+    },
     linkLabel: {
       color: color.textMuted,
       fontSize: font.label,
       fontWeight: '600',
       textDecorationLine: 'underline',
+      textAlign: 'center',
+      flexShrink: 1,
     },
   });

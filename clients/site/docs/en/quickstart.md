@@ -10,7 +10,6 @@ sources:
 - docs/onboarding-deeplink.md
 - clients/web/src/features/welcome/firstRunGate.ts
 - clients/web/src/features/welcome/FirstAgentStage.tsx
-- clients/web/src/features/welcome/AiConnectList.tsx
 - packages/momo-core/src/features/onboarding/aiConnect.ts
 - packages/momo-core/src/features/hostedAgents/presets.ts
 - docs/adr/0198-agents-vs-harnesses-work-request-routing.md

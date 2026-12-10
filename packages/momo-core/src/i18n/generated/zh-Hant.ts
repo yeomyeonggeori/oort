@@ -286,6 +286,42 @@ export const catalog: MessageCatalog = {
       "value": "會記住哪些內容"
     }
   ],
+  "aiHub.modelsKeys.groupMineNote": [
+    {
+      "type": 0,
+      "value": "只儲存在這部裝置上"
+    }
+  ],
+  "aiHub.modelsKeys.keyMore": [
+    {
+      "type": 0,
+      "value": "此金鑰的更多操作"
+    }
+  ],
+  "aiHub.modelsKeys.readOnlyFoot": [
+    {
+      "type": 0,
+      "value": "團隊列僅供檢視。只有營運者可以變更。"
+    }
+  ],
+  "aiHub.modelsKeys.summaryRestingReason": [
+    {
+      "type": 0,
+      "value": "在這裡選擇 AI 之前，不會產生頻道摘要。團隊記憶也不會加入新的摘要。"
+    }
+  ],
+  "aiHub.modelsKeys.tableDescription": [
+    {
+      "type": 0,
+      "value": "每項功能優先使用的 AI。不選擇時會怎樣，每一列都寫明了。"
+    }
+  ],
+  "aiHub.modelsKeys.tableTitle": [
+    {
+      "type": 0,
+      "value": "哪項功能用哪個 AI"
+    }
+  ],
   "aiHub.overview.agentsDescription": [
     {
       "type": 0,
@@ -675,6 +711,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "你的 Mac 的工作主機不允許此工具。請重新註冊工作主機。"
+    }
+  ],
+  "auth.deviceLink.qrInstruction": [
+    {
+      "type": 0,
+      "value": "在 Mac App 中開啟「設定 › 裝置 › 連接手機」產生 QR 碼，然後將其對準框內。"
+    }
+  ],
+  "auth.deviceLink.qrLabel": [
+    {
+      "type": 0,
+      "value": "掃描 Mac App 的 QR 碼"
     }
   ],
   "auth.field.optionalMarker": [
@@ -2068,6 +2116,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "需要查看"
+    }
+  ],
+  "connect.phoneWelcome.backToEntryHint": [
+    {
+      "type": 0,
+      "value": "返回地址或邀請連結輸入畫面。"
+    }
+  ],
+  "connect.phoneWelcome.cameraDeniedDetail": [
+    {
+      "type": 0,
+      "value": "可以透過地址或邀請連結直接進入。"
+    }
+  ],
+  "connect.phoneWelcome.cameraHint": [
+    {
+      "type": 0,
+      "value": "將會開啟相機。"
+    }
+  ],
+  "connect.phoneWelcome.enterByAddressOrInvite": [
+    {
+      "type": 0,
+      "value": "透過地址或邀請連結進入"
+    }
+  ],
+  "connect.phoneWelcome.entryClaimUnsupported": [
+    {
+      "type": 0,
+      "value": "請在網頁或 Mac App 中開啟 claim 連結。此處請輸入工作區地址或邀請連結。"
+    }
+  ],
+  "connect.phoneWelcome.entryDetail": [
+    {
+      "type": 0,
+      "value": "輸入工作區地址或邀請連結。"
+    }
+  ],
+  "connect.phoneWelcome.entryPlaceholder": [
+    {
+      "type": 0,
+      "value": "team.example.com 或邀請連結"
+    }
+  ],
+  "connect.phoneWelcome.entryTitle": [
+    {
+      "type": 0,
+      "value": "透過地址進入"
+    }
+  ],
+  "connect.phoneWelcome.line": [
+    {
+      "type": 0,
+      "value": "開始使用 oort"
+    }
+  ],
+  "connect.phoneWelcome.scan": [
+    {
+      "type": 0,
+      "value": "使用 QR 碼登入"
+    }
+  ],
+  "connect.phoneWelcome.scannerClose": [
+    {
+      "type": 0,
+      "value": "關閉掃描器"
     }
   ],
   "desktop.adeDrawer.close": [

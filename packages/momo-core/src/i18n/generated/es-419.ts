@@ -286,6 +286,42 @@ export const catalog: MessageCatalog = {
       "value": "Qué se recuerda"
     }
   ],
+  "aiHub.modelsKeys.groupMineNote": [
+    {
+      "type": 0,
+      "value": "Se guarda solo en este dispositivo"
+    }
+  ],
+  "aiHub.modelsKeys.keyMore": [
+    {
+      "type": 0,
+      "value": "Más opciones para esta clave"
+    }
+  ],
+  "aiHub.modelsKeys.readOnlyFoot": [
+    {
+      "type": 0,
+      "value": "Las filas del equipo son solo de lectura. Solo el operador puede cambiarlas."
+    }
+  ],
+  "aiHub.modelsKeys.summaryRestingReason": [
+    {
+      "type": 0,
+      "value": "Los resúmenes de canal no se crean hasta que elijas una AI aquí. La memoria del equipo tampoco agrega resúmenes nuevos."
+    }
+  ],
+  "aiHub.modelsKeys.tableDescription": [
+    {
+      "type": 0,
+      "value": "La AI que cada función usa primero. Cada fila indica qué pasa si no eliges una."
+    }
+  ],
+  "aiHub.modelsKeys.tableTitle": [
+    {
+      "type": 0,
+      "value": "Qué AI usa cada función"
+    }
+  ],
   "aiHub.overview.agentsDescription": [
     {
       "type": 0,
@@ -738,6 +774,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "El host de trabajo de tu Mac no permite esta herramienta. Vuelve a registrar el host de trabajo."
+    }
+  ],
+  "auth.deviceLink.qrInstruction": [
+    {
+      "type": 0,
+      "value": "En la app de Mac, abre Configuración › Dispositivos › Vincular teléfono para crear el código QR y colócalo dentro del recuadro."
+    }
+  ],
+  "auth.deviceLink.qrLabel": [
+    {
+      "type": 0,
+      "value": "Escanea el código QR de la app de Mac"
     }
   ],
   "auth.field.optionalMarker": [
@@ -2206,6 +2254,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Requiere atención"
+    }
+  ],
+  "connect.phoneWelcome.backToEntryHint": [
+    {
+      "type": 0,
+      "value": "Vuelve a la pantalla de dirección y enlace de invitación."
+    }
+  ],
+  "connect.phoneWelcome.cameraDeniedDetail": [
+    {
+      "type": 0,
+      "value": "Puedes entrar de inmediato con una dirección o enlace de invitación."
+    }
+  ],
+  "connect.phoneWelcome.cameraHint": [
+    {
+      "type": 0,
+      "value": "Enciende la cámara."
+    }
+  ],
+  "connect.phoneWelcome.enterByAddressOrInvite": [
+    {
+      "type": 0,
+      "value": "Entrar con dirección o enlace de invitación"
+    }
+  ],
+  "connect.phoneWelcome.entryClaimUnsupported": [
+    {
+      "type": 0,
+      "value": "Abre los enlaces de claim en la web o la app de Mac. Ingresa aquí una dirección o enlace de invitación."
+    }
+  ],
+  "connect.phoneWelcome.entryDetail": [
+    {
+      "type": 0,
+      "value": "Ingresa la dirección del espacio de trabajo o un enlace de invitación."
+    }
+  ],
+  "connect.phoneWelcome.entryPlaceholder": [
+    {
+      "type": 0,
+      "value": "team.example.com o enlace de invitación"
+    }
+  ],
+  "connect.phoneWelcome.entryTitle": [
+    {
+      "type": 0,
+      "value": "Entrar con una dirección"
+    }
+  ],
+  "connect.phoneWelcome.line": [
+    {
+      "type": 0,
+      "value": "Empezar con oort"
+    }
+  ],
+  "connect.phoneWelcome.scan": [
+    {
+      "type": 0,
+      "value": "Iniciar sesión con QR"
+    }
+  ],
+  "connect.phoneWelcome.scannerClose": [
+    {
+      "type": 0,
+      "value": "Cerrar escáner"
     }
   ],
   "desktop.adeDrawer.close": [
