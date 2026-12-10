@@ -4437,6 +4437,213 @@ export const catalog: MessageCatalog = {
       "value": "本机上的工具"
     }
   ],
+  "onboarding.look.detail": [
+    {
+      "type": 0,
+      "value": "选择颜色模式和主题。之后可以随时在设置中更改。"
+    }
+  ],
+  "onboarding.look.loadFailed": [
+    {
+      "type": 0,
+      "value": "无法加载主题列表，因此只显示内置主题。其余主题可在“设置 › 外观”中选择。"
+    }
+  ],
+  "onboarding.look.noticeAdjusted": [
+    {
+      "type": 0,
+      "value": "此主题只有"
+    },
+    {
+      "type": 5,
+      "value": "mode",
+      "options": {
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "浅色"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "深色"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "版本，已将颜色模式切换为"
+    },
+    {
+      "type": 5,
+      "value": "mode",
+      "options": {
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "浅色"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "深色"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "onboarding.look.noticeMovedMode": [
+    {
+      "type": 0,
+      "value": "此主题没有"
+    },
+    {
+      "type": 5,
+      "value": "mode",
+      "options": {
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "浅色"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "深色"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "版本，已切换为"
+    },
+    {
+      "type": 1,
+      "value": "theme"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "onboarding.look.noticeMovedPair": [
+    {
+      "type": 0,
+      "value": "此主题只有一种明暗版本，已切换为"
+    },
+    {
+      "type": 1,
+      "value": "theme"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "onboarding.look.reelLabel": [
+    {
+      "type": 0,
+      "value": "选择主题"
+    }
+  ],
+  "onboarding.look.reelNext": [
+    {
+      "type": 0,
+      "value": "查看后面的主题"
+    }
+  ],
+  "onboarding.look.reelPrev": [
+    {
+      "type": 0,
+      "value": "查看前面的主题"
+    }
+  ],
+  "onboarding.look.schemeDark": [
+    {
+      "type": 0,
+      "value": "深色"
+    }
+  ],
+  "onboarding.look.schemeLegend": [
+    {
+      "type": 0,
+      "value": "颜色模式"
+    }
+  ],
+  "onboarding.look.schemeLight": [
+    {
+      "type": 0,
+      "value": "浅色"
+    }
+  ],
+  "onboarding.look.schemeSystem": [
+    {
+      "type": 0,
+      "value": "自动"
+    }
+  ],
+  "onboarding.look.themeCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个"
+    }
+  ],
+  "onboarding.look.themeDawnsky": [
+    {
+      "type": 0,
+      "value": "黎明天空"
+    }
+  ],
+  "onboarding.look.themeGraphite": [
+    {
+      "type": 0,
+      "value": "石墨"
+    }
+  ],
+  "onboarding.look.themeLabel": [
+    {
+      "type": 0,
+      "value": "主题"
+    }
+  ],
+  "onboarding.look.themeNoeul": [
+    {
+      "type": 0,
+      "value": "晚霞带"
+    }
+  ],
+  "onboarding.look.title": [
+    {
+      "type": 0,
+      "value": "选择外观"
+    }
+  ],
   "onboarding.phoneFinish.macAgentDetail": [
     {
       "type": 0,

@@ -302,8 +302,8 @@ async function skipTeamAiStage() {
     expect(document.querySelector('[data-testid="onboarding-flow"]')).not.toBeNull();
   });
   expect(document.querySelector('[data-testid="app-shell"]')).toBeNull();
-  // 틀의 주 단추로 끝까지 넘긴다(#6816): 환영 → 내 컴퓨터의 에이전트 → 끝 → 「oort 시작하기」.
-  for (const step of ["welcome", "local-agent", "done"]) {
+  // 틀의 주 단추로 끝까지 넘긴다(#6816 · #6839): 환영 → 모양 → 내 컴퓨터의 에이전트 → 끝 → 「oort 시작하기」.
+  for (const step of ["welcome", "look", "local-agent", "done"]) {
     await waitForUi(() => {
       expect(document.querySelector('[data-testid="onboarding-flow"]')?.getAttribute("data-step")).toBe(step);
     });

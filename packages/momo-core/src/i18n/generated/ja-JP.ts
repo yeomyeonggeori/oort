@@ -4413,6 +4413,213 @@ export const catalog: MessageCatalog = {
       "value": "このコンピューターのツール"
     }
   ],
+  "onboarding.look.detail": [
+    {
+      "type": 0,
+      "value": "カラーモードとテーマを選びます。設定からいつでも変更できます。"
+    }
+  ],
+  "onboarding.look.loadFailed": [
+    {
+      "type": 0,
+      "value": "テーマ一覧を読み込めなかったため、標準のテーマだけを表示しています。ほかのテーマは「設定 › 外観」で選べます。"
+    }
+  ],
+  "onboarding.look.noticeAdjusted": [
+    {
+      "type": 0,
+      "value": "このテーマは"
+    },
+    {
+      "type": 5,
+      "value": "mode",
+      "options": {
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ライト"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ダーク"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "のみのため、カラーモードを"
+    },
+    {
+      "type": 5,
+      "value": "mode",
+      "options": {
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ライト"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ダーク"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "に合わせました。"
+    }
+  ],
+  "onboarding.look.noticeMovedMode": [
+    {
+      "type": 0,
+      "value": "このテーマには"
+    },
+    {
+      "type": 5,
+      "value": "mode",
+      "options": {
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ライト"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ダーク"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "がないため、"
+    },
+    {
+      "type": 1,
+      "value": "theme"
+    },
+    {
+      "type": 0,
+      "value": "に切り替えました。"
+    }
+  ],
+  "onboarding.look.noticeMovedPair": [
+    {
+      "type": 0,
+      "value": "このテーマは片方の明るさしかないため、"
+    },
+    {
+      "type": 1,
+      "value": "theme"
+    },
+    {
+      "type": 0,
+      "value": "に切り替えました。"
+    }
+  ],
+  "onboarding.look.reelLabel": [
+    {
+      "type": 0,
+      "value": "テーマを選ぶ"
+    }
+  ],
+  "onboarding.look.reelNext": [
+    {
+      "type": 0,
+      "value": "次のテーマを表示"
+    }
+  ],
+  "onboarding.look.reelPrev": [
+    {
+      "type": 0,
+      "value": "前のテーマを表示"
+    }
+  ],
+  "onboarding.look.schemeDark": [
+    {
+      "type": 0,
+      "value": "ダーク"
+    }
+  ],
+  "onboarding.look.schemeLegend": [
+    {
+      "type": 0,
+      "value": "カラーモード"
+    }
+  ],
+  "onboarding.look.schemeLight": [
+    {
+      "type": 0,
+      "value": "ライト"
+    }
+  ],
+  "onboarding.look.schemeSystem": [
+    {
+      "type": 0,
+      "value": "自動"
+    }
+  ],
+  "onboarding.look.themeCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "種類"
+    }
+  ],
+  "onboarding.look.themeDawnsky": [
+    {
+      "type": 0,
+      "value": "夜明けの空"
+    }
+  ],
+  "onboarding.look.themeGraphite": [
+    {
+      "type": 0,
+      "value": "グラファイト"
+    }
+  ],
+  "onboarding.look.themeLabel": [
+    {
+      "type": 0,
+      "value": "テーマ"
+    }
+  ],
+  "onboarding.look.themeNoeul": [
+    {
+      "type": 0,
+      "value": "夕焼けの帯"
+    }
+  ],
+  "onboarding.look.title": [
+    {
+      "type": 0,
+      "value": "見た目を選ぶ"
+    }
+  ],
   "onboarding.phoneFinish.macAgentDetail": [
     {
       "type": 0,

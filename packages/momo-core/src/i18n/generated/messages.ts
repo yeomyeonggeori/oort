@@ -3098,6 +3098,24 @@ export const messageKeys = [
   "onboarding.localAgent.statusNotFound",
   "onboarding.localAgent.title",
   "onboarding.localAgent.toolsHeading",
+  "onboarding.look.detail",
+  "onboarding.look.loadFailed",
+  "onboarding.look.noticeAdjusted",
+  "onboarding.look.noticeMovedMode",
+  "onboarding.look.noticeMovedPair",
+  "onboarding.look.reelLabel",
+  "onboarding.look.reelNext",
+  "onboarding.look.reelPrev",
+  "onboarding.look.schemeDark",
+  "onboarding.look.schemeLegend",
+  "onboarding.look.schemeLight",
+  "onboarding.look.schemeSystem",
+  "onboarding.look.themeCount",
+  "onboarding.look.themeDawnsky",
+  "onboarding.look.themeGraphite",
+  "onboarding.look.themeLabel",
+  "onboarding.look.themeNoeul",
+  "onboarding.look.title",
   "onboarding.phoneAiCard.close",
   "onboarding.phoneAiCard.expand",
   "onboarding.phoneAiCard.foot",
@@ -9777,6 +9795,33 @@ export const argumentSpecs = {
   "onboarding.localAgent.statusNotFound": {},
   "onboarding.localAgent.title": {},
   "onboarding.localAgent.toolsHeading": {},
+  "onboarding.look.detail": {},
+  "onboarding.look.loadFailed": {},
+  "onboarding.look.noticeAdjusted": {
+    "mode": "string"
+  },
+  "onboarding.look.noticeMovedMode": {
+    "mode": "string",
+    "theme": "string"
+  },
+  "onboarding.look.noticeMovedPair": {
+    "theme": "string"
+  },
+  "onboarding.look.reelLabel": {},
+  "onboarding.look.reelNext": {},
+  "onboarding.look.reelPrev": {},
+  "onboarding.look.schemeDark": {},
+  "onboarding.look.schemeLegend": {},
+  "onboarding.look.schemeLight": {},
+  "onboarding.look.schemeSystem": {},
+  "onboarding.look.themeCount": {
+    "count": "number"
+  },
+  "onboarding.look.themeDawnsky": {},
+  "onboarding.look.themeGraphite": {},
+  "onboarding.look.themeLabel": {},
+  "onboarding.look.themeNoeul": {},
+  "onboarding.look.title": {},
   "onboarding.phoneAiCard.close": {},
   "onboarding.phoneAiCard.expand": {},
   "onboarding.phoneAiCard.foot": {},
@@ -16444,6 +16489,24 @@ export interface MessageArgs {
   "onboarding.localAgent.statusNotFound": Record<string, never>;
   "onboarding.localAgent.title": Record<string, never>;
   "onboarding.localAgent.toolsHeading": Record<string, never>;
+  "onboarding.look.detail": Record<string, never>;
+  "onboarding.look.loadFailed": Record<string, never>;
+  "onboarding.look.noticeAdjusted": { mode: string };
+  "onboarding.look.noticeMovedMode": { mode: string; theme: string };
+  "onboarding.look.noticeMovedPair": { theme: string };
+  "onboarding.look.reelLabel": Record<string, never>;
+  "onboarding.look.reelNext": Record<string, never>;
+  "onboarding.look.reelPrev": Record<string, never>;
+  "onboarding.look.schemeDark": Record<string, never>;
+  "onboarding.look.schemeLegend": Record<string, never>;
+  "onboarding.look.schemeLight": Record<string, never>;
+  "onboarding.look.schemeSystem": Record<string, never>;
+  "onboarding.look.themeCount": { count: number };
+  "onboarding.look.themeDawnsky": Record<string, never>;
+  "onboarding.look.themeGraphite": Record<string, never>;
+  "onboarding.look.themeLabel": Record<string, never>;
+  "onboarding.look.themeNoeul": Record<string, never>;
+  "onboarding.look.title": Record<string, never>;
   "onboarding.phoneAiCard.close": Record<string, never>;
   "onboarding.phoneAiCard.expand": Record<string, never>;
   "onboarding.phoneAiCard.foot": Record<string, never>;

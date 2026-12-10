@@ -159,8 +159,8 @@ describe.skipIf(!availability.ok)("가입 직후 첫 화면은 온보딩이다 �
       expect(atStage.shell, JSON.stringify(atStage)).toBe(0);
       expect(atStage.order).toEqual(["stage"]);
 
-      // 틀의 주 단추로 끝까지 넘긴다(#6816): 환영 → 내 컴퓨터의 에이전트 → 끝 → 「oort 시작하기」.
-      for (const step of ["welcome", "local-agent", "done"]) {
+      // 틀의 주 단추로 끝까지 넘긴다(#6816 · #6839): 환영 → 모양 → 내 컴퓨터의 에이전트 → 끝 → 「oort 시작하기」.
+      for (const step of ["welcome", "look", "local-agent", "done"]) {
         await page.locator(`[data-testid="onboarding-flow"][data-step="${step}"]`).waitFor({ state: "visible", timeout: 30_000 });
         await page.getByTestId("onboarding-flow-next").click({ timeout: 30_000 });
       }
