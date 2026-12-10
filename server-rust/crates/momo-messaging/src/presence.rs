@@ -48,8 +48,8 @@
 //! reads as `auto` everywhere it is read ([`effective_presence`]), and no job
 //! flips the column.
 //!
-//! Declared DND is bundled with the notification pause (성재 2026-09-27
-//! 「묶어」): [`set_declared_presence_in_tx`] engages or releases the bundle in
+//! Declared DND is bundled with the notification pause (ADR-0124 증보 2 —
+//! 방해 금지와 알림 일시 중지를 함께 전환): [`set_declared_presence_in_tx`] engages or releases the bundle in
 //! `crate::notification_rule` inside its own transaction, before the presence
 //! broadcasts are emitted — one transaction, one outbox write path, and no
 //! client ever writes the pause a second time. The pause is given the same

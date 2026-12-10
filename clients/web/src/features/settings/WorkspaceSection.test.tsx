@@ -341,6 +341,7 @@ describe("RoleLabelsEditor 비운영자 읽기", () => {
     const host = mountSection({
       role: "member",
       labels: { owner: "마스터" },
+      korean: true,
     });
     const panel = host.querySelector('[data-testid="workspace-role-labels"]');
     expect(panel).not.toBeNull();
@@ -350,6 +351,40 @@ describe("RoleLabelsEditor 비운영자 읽기", () => {
     expect(host.querySelector('[data-testid="operator-notice"]')?.textContent).toContain(
       "소유자와 관리자만"
     );
+  });
+
+  it("영어 화면 (#6473): 워크스페이스 역할 기본 이름(편집 라벨·플레이스홀더 · 읽기 행)이 영어 사전에서 나오고 한글이 없다", () => {
+    const editableHost = mountSection({ role: "owner", labels: {} });
+    const editablePanel = editableHost.querySelector('[data-testid="workspace-role-labels"]')!;
+    expect(editablePanel).not.toBeNull();
+    const expected = [
+      ["owner", "Owner"],
+      ["admin", "Admin"],
+      ["member", "Member"],
+      ["guest", "Guest"],
+    ] as const;
+    for (const [key, word] of expected) {
+      const input = editablePanel.querySelector<HTMLInputElement>(`[data-testid="role-label-${key}"]`)!;
+      const label = editablePanel.querySelector<HTMLLabelElement>(`label[for="role-label-${key}"]`)!;
+      expect(label.textContent).toBe(word);
+      expect(input.placeholder).toBe(word);
+      expect(label.textContent ?? "").not.toMatch(/[가-힣]/);
+      expect(input.placeholder).not.toMatch(/[가-힣]/);
+    }
+
+    act(() => mountedRoot?.unmount());
+    mountedRoot = null;
+    mountedHost?.remove();
+    mountedHost = null;
+
+    const readOnlyHost = mountSection({ role: "member", labels: { owner: "Captain" } });
+    const readOnlyPanel = readOnlyHost.querySelector('[data-testid="workspace-role-labels"]')!;
+    expect(readOnlyPanel.textContent).toContain("Captain");
+    expect(readOnlyPanel.textContent).toContain("Owner");
+    expect(readOnlyPanel.textContent).toContain("Admin");
+    expect(readOnlyPanel.textContent).toContain("Member");
+    expect(readOnlyPanel.textContent).toContain("Guest");
+    expect(readOnlyPanel.textContent ?? "").not.toMatch(/[가-힣]/);
   });
 });
 

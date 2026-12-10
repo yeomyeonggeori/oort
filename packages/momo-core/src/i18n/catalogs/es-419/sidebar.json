@@ -1,3 +1,10 @@
 {
-  "sidebar.destinations.agents": "Agentes"
+  "sidebar.destinations.agents": "Agentes",
+  "sidebar.now.uncollected": "Aún sin tomar",
+  "sidebar.now.connectionMaybeOff": "La conexión puede estar desactivada",
+  "sidebar.now.queuedPosition": "En cola n.º {position, number}",
+  "sidebar.now.queued": "En cola",
+  "sidebar.now.claimed": "Tomado",
+  "sidebar.now.awaitingApproval": "Requiere aprobación",
+  "sidebar.now.stale": "Se perdió la conexión y se pausaron las actualizaciones. Se muestra el último estado conocido."
 }

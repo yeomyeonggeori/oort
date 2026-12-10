@@ -358,4 +358,51 @@ describe("다시 깨우기", () => {
     expect(status(el)).toContain("도어벨");
     expect(button(el)?.disabled).toBe(false);
   });
+
+  it("영어 화면 (#6473): 다시 깨우기 단추·쿨다운·접수·429 한도·거절 문장에 한글이 남지 않는다", async () => {
+    answer("woken_not_collected");
+    ring.mockResolvedValue({ requestedAtMs: NOW, nextAllowedAtMs: NOW + 60_000 });
+    let el = mount(createElement(AgentLivenessBar, { agentId: AGENT }), en);
+    await settle();
+    expect(button(el)?.textContent).toBe("Wake again");
+    expect(el.textContent ?? "").not.toMatch(/[가-힣]/);
+
+    await act(async () => {
+      button(el)?.click();
+    });
+    await settle();
+    expect(cooldown(el)).toBe("Wake signal sent · You can wake it again in 60 seconds");
+    expect(status(el)).toBe("Wake signal sent. The label will show shortly if the agent picks up the work.");
+    expect(el.textContent ?? "").not.toMatch(/[가-힣]/);
+
+    act(() => root?.unmount());
+    host?.remove();
+    resetWakeCooldowns();
+
+    const { DoorbellRingLimitedError } = await import("@momo/core/features/hostedAgents/api");
+    ring.mockRejectedValue(new DoorbellRingLimitedError(2700));
+    el = mount(createElement(AgentLivenessBar, { agentId: AGENT }), en);
+    await settle();
+    await act(async () => {
+      button(el)?.click();
+    });
+    await settle();
+    expect(cooldown(el)).toBe("Hourly wake limit reached · You can wake it again in 45 minutes");
+    expect(status(el)).toBe("Hourly wake limit reached.");
+    expect(el.textContent ?? "").not.toMatch(/[가-힣]/);
+
+    act(() => root?.unmount());
+    host?.remove();
+    resetWakeCooldowns();
+
+    ring.mockRejectedValue(new ApiError(409, "conflict"));
+    el = mount(createElement(AgentLivenessBar, { agentId: AGENT }), en);
+    await settle();
+    await act(async () => {
+      button(el)?.click();
+    });
+    await settle();
+    expect(status(el)).toBe("Can't wake it. The connection is off or no doorbell is registered.");
+    expect(el.textContent ?? "").not.toMatch(/[가-힣]/);
+  });
 });

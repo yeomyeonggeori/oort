@@ -440,7 +440,7 @@ function HumanMemberRow({
         </span>
       }
       trailing={onRemove ? <MemberRowMenu member={member} onRemove={onRemove} formatMessage={formatMessage} /> : null}
-      after={<span className="sr-only">{spoken.join(", ")}</span>}
+      srSummary={spoken.join(", ")}
     />
   );
 }
@@ -509,7 +509,7 @@ function AgentMemberRow({
           </span>
         )
       }
-      after={<span className="sr-only">{spoken.join(", ")}</span>}
+      srSummary={spoken.join(", ")}
     />
   );
 }
@@ -649,15 +649,17 @@ function ChannelMemberPanelBody({
           : {})}
       >
         {showLoading ? (
-          <div aria-hidden="true" data-testid="channel-member-skeleton">
-            <ListGroup
-              label={<span className="inline-block h-2 w-8 rounded-sm bg-surface-hover align-middle" />}
-              surface="sheet"
-            >
-              {Array.from({ length: 4 }, (_, i) => (
-                <ListRowSkeleton key={i} testId="skeleton-row" />
-              ))}
-            </ListGroup>
+          <div aria-busy="true" data-testid="channel-member-skeleton">
+            <div aria-hidden="true">
+              <ListGroup
+                label={<span className="inline-block h-2 w-8 rounded-sm bg-surface-hover align-middle" />}
+                surface="sheet"
+              >
+                {Array.from({ length: 4 }, (_, i) => (
+                  <ListRowSkeleton key={i} testId="skeleton-row" />
+                ))}
+              </ListGroup>
+            </div>
           </div>
         ) : showEmpty ? (
           <EmptyInvite
@@ -979,7 +981,10 @@ export function ChannelMemberPanel({
           aria-label={label}
           data-testid="channel-member-count"
           data-roster-status={status}
-          className={channelHeaderControlClass({ wide: true })}
+          className={cn(
+            channelHeaderControlClass({ wide: true }),
+            "channel-head-count-button"
+          )}
         >
           <Users className="size-4" aria-hidden="true" />
           {status === "ready" ? (

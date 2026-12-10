@@ -30,7 +30,7 @@ import { Timeline } from "@/features/timeline/Timeline";
 import { useTimeline } from "@/features/timeline/useTimeline";
 import type { RealtimeHandle } from "@/lib/realtime";
 import { FirstAgentStage } from "./FirstAgentStage";
-import { AI_CONNECT_QUESTION_KEY } from "@momo/core/features/onboarding/aiConnect";
+import { LOCAL_AGENT_STAGE_KEYS } from "@momo/core/features/onboarding/localAgentStage";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocale } from "@/testing/koLocale";
 import { WelcomeKickoffStage } from "./WelcomeKickoffStage";
@@ -525,7 +525,7 @@ describe("no-active-agent hold (#2335)", () => {
     await settle();
 
     expect(root.querySelector("[data-testid='first-agent-stage']")).not.toBeNull();
-    expect(root.textContent).toContain(koLocale.service.formatMessage(AI_CONNECT_QUESTION_KEY));
+    expect(root.textContent).toContain(koLocale.service.formatMessage(LOCAL_AGENT_STAGE_KEYS.title));
     expect(root.querySelector("[data-testid='welcome-kickoff-stage']")).toBeNull();
     expect(root.querySelectorAll("[data-testid='welcome-kickoff-backstop']")).toHaveLength(
       0

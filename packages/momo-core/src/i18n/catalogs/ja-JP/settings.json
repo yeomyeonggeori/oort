@@ -140,5 +140,13 @@
   "settings.bubble.rejectUnreachable": "明るさを調整しても文字が読みやすくならない色です。",
   "settings.bubble.standingRejected": "現在の設定では選んだ自分の吹き出し色を使えないため、標準色を表示しています。{reason}",
   "settings.bubble.otherStandingRejected": "現在の設定では選んだ相手の吹き出し色を使えないため、標準色を表示しています。{reason}",
-  "settings.bubble.swatchLabel": "{group}、{name}"
+  "settings.bubble.swatchLabel": "{group}、{name}",
+  "settings.appearance.prominentActiveLabel": "選択中の項目を強調",
+  "settings.appearance.prominentActiveHint": "選択中のサイドバーの行とレール項目を背景と対比の強い色で塗り、はっきり見せます。",
+  "settings.appearance.threadLayoutLabel": "スレッドの表示",
+  "settings.appearance.threadLayoutHint": "スレッドと作業パネルを会話の横に並べて開くか、重ねて開くかを選びます。並べて表示でもウィンドウが狭いときは自動で重なります。",
+  "settings.appearance.threadLayoutSplit": "並べて表示",
+  "settings.appearance.threadLayoutFocus": "重ねて表示",
+  "settings.invite.roleDetailMember": "チャンネルの閲覧と投稿ができます。",
+  "settings.invite.roleDetailAdmin": "招待とワークスペース設定を管理します。"
 }

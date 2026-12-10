@@ -8,6 +8,98 @@ export const catalog: MessageCatalog = {
       "value": "如需稍后连接，可在 AI 页面的「概览」或「模型与密钥」中连接。"
     }
   ],
+  "aiHub.hero.agentBrainPair": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "brain"
+    }
+  ],
+  "aiHub.hero.answeringTitle": [
+    {
+      "type": 0,
+      "value": "响应智能体"
+    }
+  ],
+  "aiHub.hero.brainExternal": [
+    {
+      "type": 0,
+      "value": "外部"
+    }
+  ],
+  "aiHub.hero.brainPersonalKey": [
+    {
+      "type": 0,
+      "value": "个人密钥"
+    }
+  ],
+  "aiHub.hero.brainSubscription": [
+    {
+      "type": 0,
+      "value": "个人订阅"
+    }
+  ],
+  "aiHub.hero.brainTeamKey": [
+    {
+      "type": 0,
+      "value": "团队 AI 密钥"
+    }
+  ],
+  "aiHub.hero.cohostedSubtitle": [
+    {
+      "type": 0,
+      "value": "在同一服务器运行 · 团队共用"
+    }
+  ],
+  "aiHub.hero.modelHelp": [
+    {
+      "type": 0,
+      "value": "更改后，从下一次回复开始将使用新模型。"
+    }
+  ],
+  "aiHub.hero.modelSelectLabel": [
+    {
+      "type": 0,
+      "value": "选择响应模型"
+    }
+  ],
+  "aiHub.hero.noAgents": [
+    {
+      "type": 0,
+      "value": "暂无响应智能体。"
+    }
+  ],
+  "aiHub.hero.openDm": [
+    {
+      "type": 0,
+      "value": "打开对话"
+    }
+  ],
+  "aiHub.hero.operatorDecides": [
+    {
+      "type": 0,
+      "value": "回复使用的模型由运营者决定。"
+    }
+  ],
+  "aiHub.hero.otherAgents": [
+    {
+      "type": 0,
+      "value": "其他智能体"
+    }
+  ],
+  "aiHub.hero.viewAgent": [
+    {
+      "type": 0,
+      "value": "查看智能体"
+    }
+  ],
   "aiHub.memory.actionOpenSettings": [
     {
       "type": 0,
@@ -192,6 +284,212 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "会记住哪些内容"
+    }
+  ],
+  "aiHub.overview.agentsDescription": [
+    {
+      "type": 0,
+      "value": "可用 @ 呼叫的 AI 成员。"
+    }
+  ],
+  "aiHub.overview.callableEveryone": [
+    {
+      "type": 0,
+      "value": "所有人可呼叫 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.overview.callableOnePerson": [
+    {
+      "type": 0,
+      "value": "仅一人 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.overview.chipChecking": [
+    {
+      "type": 0,
+      "value": "正在检查"
+    }
+  ],
+  "aiHub.overview.chipDesktopOnly": [
+    {
+      "type": 0,
+      "value": "请在桌面应用中登录"
+    }
+  ],
+  "aiHub.overview.chipKindUnknown": [
+    {
+      "type": 0,
+      "value": "未知 AI "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.overview.chipNotConnected": [
+    {
+      "type": 0,
+      "value": "尚未设置"
+    }
+  ],
+  "aiHub.overview.chipReadFailed": [
+    {
+      "type": 0,
+      "value": "无法读取"
+    }
+  ],
+  "aiHub.overview.countItems": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 项"
+    }
+  ],
+  "aiHub.overview.countPeople": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个"
+    }
+  ],
+  "aiHub.overview.createAgent": [
+    {
+      "type": 0,
+      "value": "创建智能体"
+    }
+  ],
+  "aiHub.overview.externalAgents": [
+    {
+      "type": 0,
+      "value": "外部智能体连接"
+    }
+  ],
+  "aiHub.overview.externalApps": [
+    {
+      "type": 0,
+      "value": "应用"
+    }
+  ],
+  "aiHub.overview.externalChipCount": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.overview.externalChipStatus": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "aiHub.overview.externalDescription": [
+    {
+      "type": 0,
+      "value": "oort 与外部工具交互的通道。"
+    }
+  ],
+  "aiHub.overview.externalIncoming": [
+    {
+      "type": 0,
+      "value": "频道接收地址"
+    }
+  ],
+  "aiHub.overview.externalOutgoing": [
+    {
+      "type": 0,
+      "value": "外发通知"
+    }
+  ],
+  "aiHub.overview.modelsDescription": [
+    {
+      "type": 0,
+      "value": "团队共用的 API 密钥，以及各项功能使用的 AI。"
+    }
+  ],
+  "aiHub.overview.nudgeAction": [
+    {
+      "type": 0,
+      "value": "打开我的工具"
+    }
+  ],
+  "aiHub.overview.nudgeDetail": [
+    {
+      "type": 0,
+      "value": "请先重新认证，才能使用 Claude Code 或 Codex 订阅。"
+    }
+  ],
+  "aiHub.overview.nudgeTitle": [
+    {
+      "type": 0,
+      "value": "需要在「我的工具」中登录。"
+    }
+  ],
+  "aiHub.overview.open": [
+    {
+      "type": 0,
+      "value": "打开"
+    }
+  ],
+  "aiHub.overview.openSection": [
+    {
+      "type": 0,
+      "value": "打开"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "aiHub.overview.personalOnly": [
+    {
+      "type": 0,
+      "value": "仅自己使用"
+    }
+  ],
+  "aiHub.overview.statusListLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " 状态"
     }
   ],
   "aiHub.tabs.agents": [
@@ -1370,6 +1668,120 @@ export const catalog: MessageCatalog = {
       "value": "浮层表面 (胶囊 · 格式栏 · 提示快捷键芯片)"
     }
   ],
+  "common.galleryAdmin.cardHeadAction": [
+    {
+      "type": 0,
+      "value": "打开"
+    }
+  ],
+  "common.galleryAdmin.cardHeadCount": [
+    {
+      "type": 0,
+      "value": "3 项"
+    }
+  ],
+  "common.galleryAdmin.cardHeadLabel": [
+    {
+      "type": 0,
+      "value": "卡片标题"
+    }
+  ],
+  "common.galleryAdmin.cardHeadSampleTitle": [
+    {
+      "type": 0,
+      "value": "团队分区"
+    }
+  ],
+  "common.galleryAdmin.heading": [
+    {
+      "type": 0,
+      "value": "管理页面组件"
+    }
+  ],
+  "common.galleryAdmin.noticeBandLabel": [
+    {
+      "type": 0,
+      "value": "提示条 (卡片内)"
+    }
+  ],
+  "common.galleryAdmin.noticeNeutralAction": [
+    {
+      "type": 0,
+      "value": "详情"
+    }
+  ],
+  "common.galleryAdmin.noticeNeutralDetail": [
+    {
+      "type": 0,
+      "value": "进行中的任务会按原样完成。"
+    }
+  ],
+  "common.galleryAdmin.noticeNeutralMessage": [
+    {
+      "type": 0,
+      "value": "更改将从下一次请求开始生效。"
+    }
+  ],
+  "common.galleryAdmin.noticeWarnAction": [
+    {
+      "type": 0,
+      "value": "检查"
+    }
+  ],
+  "common.galleryAdmin.noticeWarnDetail": [
+    {
+      "type": 0,
+      "value": "重新认证后即可立即继续使用。"
+    }
+  ],
+  "common.galleryAdmin.noticeWarnMessage": [
+    {
+      "type": 0,
+      "value": "请重新检查此连接。"
+    }
+  ],
+  "common.galleryAdmin.permissionLabel": [
+    {
+      "type": 0,
+      "value": "权限提示 (两种文案)"
+    }
+  ],
+  "common.galleryAdmin.statusChipLabel": [
+    {
+      "type": 0,
+      "value": "状态芯片 (五种语义)"
+    }
+  ],
+  "common.galleryAdmin.toneAgent": [
+    {
+      "type": 0,
+      "value": "仅自己使用"
+    }
+  ],
+  "common.galleryAdmin.toneDanger": [
+    {
+      "type": 0,
+      "value": "已断开"
+    }
+  ],
+  "common.galleryAdmin.toneNeutral": [
+    {
+      "type": 0,
+      "value": "常规"
+    }
+  ],
+  "common.galleryAdmin.toneOk": [
+    {
+      "type": 0,
+      "value": "已连接"
+    }
+  ],
+  "common.galleryAdmin.toneWarn": [
+    {
+      "type": 0,
+      "value": "需要检查"
+    }
+  ],
   "common.galleryTabs.attention": [
     {
       "type": 0,
@@ -1548,6 +1960,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "仅运维人员可更改"
+    }
+  ],
+  "common.permission.operatorOnly": [
+    {
+      "type": 0,
+      "value": "仅运营者可更改"
+    }
+  ],
+  "common.permission.workspaceAdminOnly": [
+    {
+      "type": 0,
+      "value": "仅所有者和管理员可更改"
     }
   ],
   "common.tabs.needsAttention": [
@@ -1795,6 +2219,94 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "所有者"
+    }
+  ],
+  "directory.wake.cooldownMinutes": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "分钟后可再次唤醒"
+    }
+  ],
+  "directory.wake.cooldownSeconds": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "秒后可再次唤醒"
+    }
+  ],
+  "directory.wake.failureConflict": [
+    {
+      "type": 0,
+      "value": "无法唤醒。连接已关闭或未注册门铃。"
+    }
+  ],
+  "directory.wake.failureForbidden": [
+    {
+      "type": 0,
+      "value": "你没有权限唤醒此代理。"
+    }
+  ],
+  "directory.wake.failureNotFound": [
+    {
+      "type": 0,
+      "value": "未能唤醒。此服务器可能未启用门铃，或者你没有唤醒权限。"
+    }
+  ],
+  "directory.wake.failureUnknown": [
+    {
+      "type": 0,
+      "value": "未能再次唤醒。请稍后再试。"
+    }
+  ],
+  "directory.wake.label": [
+    {
+      "type": 0,
+      "value": "再次唤醒"
+    }
+  ],
+  "directory.wake.limitedHourly": [
+    {
+      "type": 0,
+      "value": "已达到每小时唤醒上限。"
+    }
+  ],
+  "directory.wake.limitedHourlyShort": [
+    {
+      "type": 0,
+      "value": "已达到每小时唤醒上限"
+    }
+  ],
+  "directory.wake.limitedRecent": [
+    {
+      "type": 0,
+      "value": "刚刚已唤醒。"
+    }
+  ],
+  "directory.wake.limitedRecentShort": [
+    {
+      "type": 0,
+      "value": "刚刚已唤醒"
+    }
+  ],
+  "directory.wake.requestedSentence": [
+    {
+      "type": 0,
+      "value": "已发送唤醒信号。代理是否接取任务，稍后会在标签中显示。"
+    }
+  ],
+  "directory.wake.wokenLead": [
+    {
+      "type": 0,
+      "value": "已唤醒"
     }
   ],
   "expressions.draft.linkApprove": [
@@ -2848,6 +3360,218 @@ export const catalog: MessageCatalog = {
       "value": "已安装：打开 oort 应用"
     }
   ],
+  "onboarding.localAgent.actionConnect": [
+    {
+      "type": 0,
+      "value": "连接"
+    }
+  ],
+  "onboarding.localAgent.actionInstallGuide": [
+    {
+      "type": 0,
+      "value": "安装指南"
+    }
+  ],
+  "onboarding.localAgent.actionRecheck": [
+    {
+      "type": 0,
+      "value": "重新检查"
+    }
+  ],
+  "onboarding.localAgent.aliasConfirm": [
+    {
+      "type": 0,
+      "value": "连接"
+    }
+  ],
+  "onboarding.localAgent.aliasConnecting": [
+    {
+      "type": 0,
+      "value": "连接中"
+    }
+  ],
+  "onboarding.localAgent.aliasDialogDetail": [
+    {
+      "type": 0,
+      "value": "仅你可以在频道中使用 @别名 呼叫它。仅在本机开机时回复。"
+    }
+  ],
+  "onboarding.localAgent.aliasDialogTitle": [
+    {
+      "type": 0,
+      "value": "设置 "
+    },
+    {
+      "type": 1,
+      "value": "cli"
+    },
+    {
+      "type": 0,
+      "value": " 的别名"
+    }
+  ],
+  "onboarding.localAgent.back": [
+    {
+      "type": 0,
+      "value": "返回"
+    }
+  ],
+  "onboarding.localAgent.browserDetail": [
+    {
+      "type": 0,
+      "value": "打开桌面应用即可查找本机上安装的工具。"
+    }
+  ],
+  "onboarding.localAgent.browserTitle": [
+    {
+      "type": 0,
+      "value": "请在桌面应用中使用"
+    }
+  ],
+  "onboarding.localAgent.close": [
+    {
+      "type": 0,
+      "value": "关闭"
+    }
+  ],
+  "onboarding.localAgent.commandStatus": [
+    {
+      "type": 0,
+      "value": "打开本机上的智能体"
+    }
+  ],
+  "onboarding.localAgent.continue": [
+    {
+      "type": 0,
+      "value": "继续"
+    }
+  ],
+  "onboarding.localAgent.emptyHint": [
+    {
+      "type": 0,
+      "value": "请先安装工具，再重新扫描。"
+    }
+  ],
+  "onboarding.localAgent.eyebrow": [
+    {
+      "type": 0,
+      "value": "首次设置"
+    }
+  ],
+  "onboarding.localAgent.forbiddenDetail": [
+    {
+      "type": 0,
+      "value": "成为工作区正式成员后才能连接本机工具。你可以直接继续。"
+    }
+  ],
+  "onboarding.localAgent.forbiddenTitle": [
+    {
+      "type": 0,
+      "value": "当前权限无法连接个人工具"
+    }
+  ],
+  "onboarding.localAgent.heroDetail": [
+    {
+      "type": 0,
+      "value": "仅限本人 · 本机开机时可用"
+    }
+  ],
+  "onboarding.localAgent.heroTitle": [
+    {
+      "type": 0,
+      "value": "连接你的个人工具"
+    }
+  ],
+  "onboarding.localAgent.loginHelp": [
+    {
+      "type": 0,
+      "value": "点击登录后会打开工具自身的登录窗口。应用不会读取登录令牌。"
+    }
+  ],
+  "onboarding.localAgent.offlineNote": [
+    {
+      "type": 0,
+      "value": "当前无法连接服务器。恢复连接后即可连接工具。"
+    }
+  ],
+  "onboarding.localAgent.privacyNote": [
+    {
+      "type": 0,
+      "value": "订阅仅保留在本机，不会发送到服务器。"
+    }
+  ],
+  "onboarding.localAgent.rowActionAria": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "action"
+    }
+  ],
+  "onboarding.localAgent.serverBlockedDetail": [
+    {
+      "type": 0,
+      "value": "此服务器设置中已关闭个人工具连接。你可以直接继续。"
+    }
+  ],
+  "onboarding.localAgent.serverBlockedTitle": [
+    {
+      "type": 0,
+      "value": "此服务器已停用个人工具连接"
+    }
+  ],
+  "onboarding.localAgent.skip": [
+    {
+      "type": 0,
+      "value": "跳过"
+    }
+  ],
+  "onboarding.localAgent.statusConnected": [
+    {
+      "type": 0,
+      "value": "已连接 · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "onboarding.localAgent.statusLoggedIn": [
+    {
+      "type": 0,
+      "value": "已找到 · 已登录"
+    }
+  ],
+  "onboarding.localAgent.statusNeedsLogin": [
+    {
+      "type": 0,
+      "value": "已找到 · 需要登录"
+    }
+  ],
+  "onboarding.localAgent.statusNotFound": [
+    {
+      "type": 0,
+      "value": "未找到"
+    }
+  ],
+  "onboarding.localAgent.title": [
+    {
+      "type": 0,
+      "value": "本机上的智能体"
+    }
+  ],
+  "onboarding.localAgent.toolsHeading": [
+    {
+      "type": 0,
+      "value": "本机上的工具"
+    }
+  ],
   "scheduled.action.rowMenu": [
     {
       "type": 1,
@@ -2864,6 +3588,98 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 定时消息操作"
+    }
+  ],
+  "scheduled.banner.action": [
+    {
+      "type": 0,
+      "value": "查看"
+    }
+  ],
+  "scheduled.banner.failed": [
+    {
+      "type": 0,
+      "value": "有 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条定时消息未能发送"
+    }
+  ],
+  "scheduled.banner.failedNarrow": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条定时消息未发送"
+    }
+  ],
+  "scheduled.banner.pending": [
+    {
+      "type": 0,
+      "value": "此"
+    },
+    {
+      "type": 5,
+      "value": "place",
+      "options": {
+        "channel": {
+          "value": [
+            {
+              "type": 0,
+              "value": "频道"
+            }
+          ]
+        },
+        "dm": {
+          "value": [
+            {
+              "type": 0,
+              "value": "对话"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "话题"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "有 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条定时消息"
+    }
+  ],
+  "scheduled.banner.pendingNarrow": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条定时消息"
     }
   ],
   "scheduled.dialog.preview": [
@@ -2890,6 +3706,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "更改时间"
+    }
+  ],
+  "scheduled.empty.bodyWeb": [
+    {
+      "type": 0,
+      "value": "输入消息后，点击发送旁的「定时发送」时钟按钮选择时间即可定时"
     }
   ],
   "scheduled.list.soon": [
@@ -3068,6 +3890,12 @@ export const catalog: MessageCatalog = {
       "value": "time"
     }
   ],
+  "scheduled.trigger.label": [
+    {
+      "type": 0,
+      "value": "定时发送"
+    }
+  ],
   "settings.appearance.jumpBackdrop": [
     {
       "type": 0,
@@ -3096,6 +3924,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "跳转到外观设置分组"
+    }
+  ],
+  "settings.appearance.prominentActiveHint": [
+    {
+      "type": 0,
+      "value": "用高对比度颜色填充已选的侧边栏行和导航栏项目，使其更醒目。"
+    }
+  ],
+  "settings.appearance.prominentActiveLabel": [
+    {
+      "type": 0,
+      "value": "突出显示已选项目"
+    }
+  ],
+  "settings.appearance.threadLayoutFocus": [
+    {
+      "type": 0,
+      "value": "覆盖"
+    }
+  ],
+  "settings.appearance.threadLayoutHint": [
+    {
+      "type": 0,
+      "value": "选择话题和工作面板在对话旁并排打开还是覆盖打开。选择并排时，窗口较窄也会自动覆盖打开。"
+    }
+  ],
+  "settings.appearance.threadLayoutLabel": [
+    {
+      "type": 0,
+      "value": "话题布局"
+    }
+  ],
+  "settings.appearance.threadLayoutSplit": [
+    {
+      "type": 0,
+      "value": "并排"
     }
   ],
   "settings.appearance.wallpaperAnimatedBadgeLabel": [
@@ -3464,6 +4328,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "注意"
+    }
+  ],
+  "settings.invite.roleDetailAdmin": [
+    {
+      "type": 0,
+      "value": "管理邀请和工作区设置。"
+    }
+  ],
+  "settings.invite.roleDetailMember": [
+    {
+      "type": 0,
+      "value": "可阅读并在频道中发言。"
     }
   ],
   "settings.myTheme.adjusted": [
@@ -4051,6 +4927,57 @@ export const catalog: MessageCatalog = {
       "value": "智能体"
     }
   ],
+  "sidebar.now.awaitingApproval": [
+    {
+      "type": 0,
+      "value": "需要批准"
+    }
+  ],
+  "sidebar.now.claimed": [
+    {
+      "type": 0,
+      "value": "已接取"
+    }
+  ],
+  "sidebar.now.connectionMaybeOff": [
+    {
+      "type": 0,
+      "value": "连接可能已关闭"
+    }
+  ],
+  "sidebar.now.queued": [
+    {
+      "type": 0,
+      "value": "排队中"
+    }
+  ],
+  "sidebar.now.queuedPosition": [
+    {
+      "type": 0,
+      "value": "排队第 "
+    },
+    {
+      "type": 2,
+      "value": "position",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 位"
+    }
+  ],
+  "sidebar.now.stale": [
+    {
+      "type": 0,
+      "value": "连接已断开，更新已暂停。当前显示的是最后确认的状态。"
+    }
+  ],
+  "sidebar.now.uncollected": [
+    {
+      "type": 0,
+      "value": "尚未接取"
+    }
+  ],
   "timeline.addMember.createdDescriptionPublic": [
     {
       "type": 0,
@@ -4081,6 +5008,84 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "所选频道中有当前无法连接的频道。请重新检查列表。"
+    }
+  ],
+  "timeline.approvalRole.agentEditor": [
+    {
+      "type": 0,
+      "value": "目标代理的所有者或管理员"
+    }
+  ],
+  "timeline.approvalRole.dmParticipant": [
+    {
+      "type": 0,
+      "value": "卡片中显示的对话参与者"
+    }
+  ],
+  "timeline.approvalRole.onlyCanApprove": [
+    {
+      "type": 0,
+      "value": "只有"
+    },
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": "可以批准。"
+    }
+  ],
+  "timeline.approvalRole.requestingMember": [
+    {
+      "type": 0,
+      "value": "发起请求者本人"
+    }
+  ],
+  "timeline.approvalRole.requiredKnown": [
+    {
+      "type": 0,
+      "value": "需要"
+    },
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": "批准。此请求仍在等待处理，请通知有权限决定的人。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.approvalRole.requiredUnknown": [
+    {
+      "type": 0,
+      "value": "需要 "
+    },
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": " 角色才能批准。此请求仍在等待处理，请通知有权限决定的人。"
+    }
+  ],
+  "timeline.approvalRole.workspaceOperator": [
+    {
+      "type": 0,
+      "value": "工作区运营者（管理员）"
     }
   ],
   "timeline.channelLeave.bodyPublicBrowse": [

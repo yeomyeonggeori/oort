@@ -382,13 +382,16 @@ const CONTROL_PRIMITIVES = [
  */
 const CONTAINER_PRIMITIVES = [
   "calendar.tsx",
+  "card-head.tsx",
   "card.tsx",
   "confirm-dialog.tsx",
   "context-menu.tsx",
   "dialog.tsx",
   "dropdown-menu.tsx",
   "list-row.tsx",
+  "permission-indicator.tsx",
   "popover.tsx",
+  "status-chip.tsx",
   "tooltip.tsx",
 ] as const;
 

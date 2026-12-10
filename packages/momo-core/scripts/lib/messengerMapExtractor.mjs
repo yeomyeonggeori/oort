@@ -31,7 +31,10 @@ const { buildMessengerMap } = await import("../../src/features/messengerMap/buil
 const {
   canonicalJsonStringify,
   compareMessengerMaps,
+  redactMessengerMapDiff,
   redactPatternHit,
+  redactTextValue,
+  redactValidationIssue,
   scanForSuspiciousPatterns,
   validateMessengerMap,
 } = await import("../../src/features/messengerMap/verify.ts");
@@ -2679,7 +2682,10 @@ export {
   buildMessengerMap,
   canonicalJsonStringify,
   compareMessengerMaps,
+  redactMessengerMapDiff,
   redactPatternHit,
+  redactTextValue,
+  redactValidationIssue,
   scanForSuspiciousPatterns,
   validateMessengerMap,
 };

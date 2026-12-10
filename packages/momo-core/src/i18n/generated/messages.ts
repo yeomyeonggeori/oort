@@ -12,6 +12,20 @@ export const messageKeys = [
   "activity.header.description",
   "activity.header.title",
   "aiHub.cohosted.promptLaterNote",
+  "aiHub.hero.agentBrainPair",
+  "aiHub.hero.answeringTitle",
+  "aiHub.hero.brainExternal",
+  "aiHub.hero.brainPersonalKey",
+  "aiHub.hero.brainSubscription",
+  "aiHub.hero.brainTeamKey",
+  "aiHub.hero.cohostedSubtitle",
+  "aiHub.hero.modelHelp",
+  "aiHub.hero.modelSelectLabel",
+  "aiHub.hero.noAgents",
+  "aiHub.hero.openDm",
+  "aiHub.hero.operatorDecides",
+  "aiHub.hero.otherAgents",
+  "aiHub.hero.viewAgent",
   "aiHub.memory.actionOpenSettings",
   "aiHub.memory.actionViewMemory",
   "aiHub.memory.bannerPickAi",
@@ -41,6 +55,32 @@ export const messageKeys = [
   "aiHub.memory.whatControlsInSettings",
   "aiHub.memory.whatDmExcluded",
   "aiHub.memory.whatTitle",
+  "aiHub.overview.agentsDescription",
+  "aiHub.overview.callableEveryone",
+  "aiHub.overview.callableOnePerson",
+  "aiHub.overview.chipChecking",
+  "aiHub.overview.chipDesktopOnly",
+  "aiHub.overview.chipKindUnknown",
+  "aiHub.overview.chipNotConnected",
+  "aiHub.overview.chipReadFailed",
+  "aiHub.overview.countItems",
+  "aiHub.overview.countPeople",
+  "aiHub.overview.createAgent",
+  "aiHub.overview.externalAgents",
+  "aiHub.overview.externalApps",
+  "aiHub.overview.externalChipCount",
+  "aiHub.overview.externalChipStatus",
+  "aiHub.overview.externalDescription",
+  "aiHub.overview.externalIncoming",
+  "aiHub.overview.externalOutgoing",
+  "aiHub.overview.modelsDescription",
+  "aiHub.overview.nudgeAction",
+  "aiHub.overview.nudgeDetail",
+  "aiHub.overview.nudgeTitle",
+  "aiHub.overview.open",
+  "aiHub.overview.openSection",
+  "aiHub.overview.personalOnly",
+  "aiHub.overview.statusListLabel",
   "aiHub.tabs.agents",
   "aiHub.tabs.external",
   "aiHub.tabs.memory",
@@ -662,8 +702,6 @@ export const messageKeys = [
   "blocked.issueCredential.serverUnreachable",
   "blocked.issueKey.offline",
   "blocked.issueKey.serverUnreachable",
-  "blocked.keepListIssueLater.offline",
-  "blocked.keepListIssueLater.serverUnreachable",
   "blocked.keepViewChangeLater.offline",
   "blocked.keepViewChangeLater.serverUnreachable",
   "blocked.keepViewIssueLater.offline",
@@ -1303,6 +1341,25 @@ export const messageKeys = [
   "common.floatingGallery.pillsLabel",
   "common.floatingGallery.summary",
   "common.floatingGallery.title",
+  "common.galleryAdmin.cardHeadAction",
+  "common.galleryAdmin.cardHeadCount",
+  "common.galleryAdmin.cardHeadLabel",
+  "common.galleryAdmin.cardHeadSampleTitle",
+  "common.galleryAdmin.heading",
+  "common.galleryAdmin.noticeBandLabel",
+  "common.galleryAdmin.noticeNeutralAction",
+  "common.galleryAdmin.noticeNeutralDetail",
+  "common.galleryAdmin.noticeNeutralMessage",
+  "common.galleryAdmin.noticeWarnAction",
+  "common.galleryAdmin.noticeWarnDetail",
+  "common.galleryAdmin.noticeWarnMessage",
+  "common.galleryAdmin.permissionLabel",
+  "common.galleryAdmin.statusChipLabel",
+  "common.galleryAdmin.toneAgent",
+  "common.galleryAdmin.toneDanger",
+  "common.galleryAdmin.toneNeutral",
+  "common.galleryAdmin.toneOk",
+  "common.galleryAdmin.toneWarn",
   "common.galleryTabs.attention",
   "common.galleryTabs.heading",
   "common.galleryTabs.hovered",
@@ -1335,6 +1392,8 @@ export const messageKeys = [
   "common.listboxGallery.readOnlyMutedLabel",
   "common.listboxGallery.readOnlyMutedText",
   "common.members.count",
+  "common.permission.operatorOnly",
+  "common.permission.workspaceAdminOnly",
   "common.state.checking",
   "common.state.connected",
   "common.state.creating",
@@ -1665,6 +1724,19 @@ export const messageKeys = [
   "directory.status.inactive",
   "directory.status.invited",
   "directory.status.suspended",
+  "directory.wake.cooldownMinutes",
+  "directory.wake.cooldownSeconds",
+  "directory.wake.failureConflict",
+  "directory.wake.failureForbidden",
+  "directory.wake.failureNotFound",
+  "directory.wake.failureUnknown",
+  "directory.wake.label",
+  "directory.wake.limitedHourly",
+  "directory.wake.limitedHourlyShort",
+  "directory.wake.limitedRecent",
+  "directory.wake.limitedRecentShort",
+  "directory.wake.requestedSentence",
+  "directory.wake.wokenLead",
   "downloads.action.open",
   "downloads.action.redownload",
   "downloads.action.reveal",
@@ -2885,6 +2957,38 @@ export const messageKeys = [
   "onboarding.inviteStage.skipNote",
   "onboarding.inviteStage.title",
   "onboarding.inviteStage.trouble",
+  "onboarding.localAgent.actionConnect",
+  "onboarding.localAgent.actionInstallGuide",
+  "onboarding.localAgent.actionRecheck",
+  "onboarding.localAgent.aliasConfirm",
+  "onboarding.localAgent.aliasConnecting",
+  "onboarding.localAgent.aliasDialogDetail",
+  "onboarding.localAgent.aliasDialogTitle",
+  "onboarding.localAgent.back",
+  "onboarding.localAgent.browserDetail",
+  "onboarding.localAgent.browserTitle",
+  "onboarding.localAgent.close",
+  "onboarding.localAgent.commandStatus",
+  "onboarding.localAgent.continue",
+  "onboarding.localAgent.emptyHint",
+  "onboarding.localAgent.eyebrow",
+  "onboarding.localAgent.forbiddenDetail",
+  "onboarding.localAgent.forbiddenTitle",
+  "onboarding.localAgent.heroDetail",
+  "onboarding.localAgent.heroTitle",
+  "onboarding.localAgent.loginHelp",
+  "onboarding.localAgent.offlineNote",
+  "onboarding.localAgent.privacyNote",
+  "onboarding.localAgent.rowActionAria",
+  "onboarding.localAgent.serverBlockedDetail",
+  "onboarding.localAgent.serverBlockedTitle",
+  "onboarding.localAgent.skip",
+  "onboarding.localAgent.statusConnected",
+  "onboarding.localAgent.statusLoggedIn",
+  "onboarding.localAgent.statusNeedsLogin",
+  "onboarding.localAgent.statusNotFound",
+  "onboarding.localAgent.title",
+  "onboarding.localAgent.toolsHeading",
   "onboarding.phoneAiCard.close",
   "onboarding.phoneAiCard.expand",
   "onboarding.phoneAiCard.foot",
@@ -3551,7 +3655,9 @@ export const messageKeys = [
   "scheduled.action.sendNow",
   "scheduled.banner.action",
   "scheduled.banner.failed",
+  "scheduled.banner.failedNarrow",
   "scheduled.banner.pending",
+  "scheduled.banner.pendingNarrow",
   "scheduled.block.titleTwoLines",
   "scheduled.delete.body",
   "scheduled.delete.confirm",
@@ -3870,6 +3976,12 @@ export const messageKeys = [
   "settings.appearance.linkPreviewOffHint",
   "settings.appearance.linkPreviewRich",
   "settings.appearance.linkPreviewRichHint",
+  "settings.appearance.prominentActiveHint",
+  "settings.appearance.prominentActiveLabel",
+  "settings.appearance.threadLayoutFocus",
+  "settings.appearance.threadLayoutHint",
+  "settings.appearance.threadLayoutLabel",
+  "settings.appearance.threadLayoutSplit",
   "settings.appearance.wallpaperAnimatedBadgeLabel",
   "settings.appearance.wallpaperAnimatedTileLabel",
   "settings.appearance.wallpaperDescription",
@@ -3951,6 +4063,8 @@ export const messageKeys = [
   "settings.connectionLog.wakeLate",
   "settings.connectionLog.windowHidden",
   "settings.invite.guestInvitesPaused",
+  "settings.invite.roleDetailAdmin",
+  "settings.invite.roleDetailMember",
   "settings.myTheme.adjusted",
   "settings.myTheme.applyHint",
   "settings.myTheme.blocked",
@@ -4279,6 +4393,9 @@ export const messageKeys = [
   "sidebar.newDm.openConversationHint",
   "sidebar.newDm.recipient",
   "sidebar.newDm.title",
+  "sidebar.now.awaitingApproval",
+  "sidebar.now.claimed",
+  "sidebar.now.connectionMaybeOff",
   "sidebar.now.more",
   "sidebar.now.moreInline",
   "sidebar.now.otherWorkAccessible",
@@ -4288,10 +4405,14 @@ export const messageKeys = [
   "sidebar.now.phoneSeeAllAccessible",
   "sidebar.now.phoneWorkTitle",
   "sidebar.now.progressAccessible",
+  "sidebar.now.queued",
+  "sidebar.now.queuedPosition",
+  "sidebar.now.stale",
   "sidebar.now.stepNotStarted",
   "sidebar.now.stepResponding",
   "sidebar.now.stepStarted",
   "sidebar.now.stepWaiting",
+  "sidebar.now.uncollected",
   "sidebar.now.working",
   "sidebar.plus.aiHint",
   "sidebar.plus.newChannelHint",
@@ -4595,6 +4716,13 @@ export const messageKeys = [
   "timeline.approvalNote.offline",
   "timeline.approvalNote.waitingNamed",
   "timeline.approvalNote.waitingOther",
+  "timeline.approvalRole.agentEditor",
+  "timeline.approvalRole.dmParticipant",
+  "timeline.approvalRole.onlyCanApprove",
+  "timeline.approvalRole.requestingMember",
+  "timeline.approvalRole.requiredKnown",
+  "timeline.approvalRole.requiredUnknown",
+  "timeline.approvalRole.workspaceOperator",
   "timeline.artifact.branch",
   "timeline.artifact.changeSummary",
   "timeline.artifact.changeSummaryProvisional",
@@ -5307,6 +5435,23 @@ export const argumentSpecs = {
   "activity.header.description": {},
   "activity.header.title": {},
   "aiHub.cohosted.promptLaterNote": {},
+  "aiHub.hero.agentBrainPair": {
+    "brain": "string",
+    "name": "string"
+  },
+  "aiHub.hero.answeringTitle": {},
+  "aiHub.hero.brainExternal": {},
+  "aiHub.hero.brainPersonalKey": {},
+  "aiHub.hero.brainSubscription": {},
+  "aiHub.hero.brainTeamKey": {},
+  "aiHub.hero.cohostedSubtitle": {},
+  "aiHub.hero.modelHelp": {},
+  "aiHub.hero.modelSelectLabel": {},
+  "aiHub.hero.noAgents": {},
+  "aiHub.hero.openDm": {},
+  "aiHub.hero.operatorDecides": {},
+  "aiHub.hero.otherAgents": {},
+  "aiHub.hero.viewAgent": {},
   "aiHub.memory.actionOpenSettings": {},
   "aiHub.memory.actionViewMemory": {},
   "aiHub.memory.bannerPickAi": {},
@@ -5341,6 +5486,52 @@ export const argumentSpecs = {
   "aiHub.memory.whatControlsInSettings": {},
   "aiHub.memory.whatDmExcluded": {},
   "aiHub.memory.whatTitle": {},
+  "aiHub.overview.agentsDescription": {},
+  "aiHub.overview.callableEveryone": {
+    "count": "number"
+  },
+  "aiHub.overview.callableOnePerson": {
+    "count": "number"
+  },
+  "aiHub.overview.chipChecking": {},
+  "aiHub.overview.chipDesktopOnly": {},
+  "aiHub.overview.chipKindUnknown": {
+    "count": "number"
+  },
+  "aiHub.overview.chipNotConnected": {},
+  "aiHub.overview.chipReadFailed": {},
+  "aiHub.overview.countItems": {
+    "count": "number"
+  },
+  "aiHub.overview.countPeople": {
+    "count": "number"
+  },
+  "aiHub.overview.createAgent": {},
+  "aiHub.overview.externalAgents": {},
+  "aiHub.overview.externalApps": {},
+  "aiHub.overview.externalChipCount": {
+    "count": "number",
+    "name": "string"
+  },
+  "aiHub.overview.externalChipStatus": {
+    "name": "string",
+    "status": "string"
+  },
+  "aiHub.overview.externalDescription": {},
+  "aiHub.overview.externalIncoming": {},
+  "aiHub.overview.externalOutgoing": {},
+  "aiHub.overview.modelsDescription": {},
+  "aiHub.overview.nudgeAction": {},
+  "aiHub.overview.nudgeDetail": {},
+  "aiHub.overview.nudgeTitle": {},
+  "aiHub.overview.open": {},
+  "aiHub.overview.openSection": {
+    "title": "string"
+  },
+  "aiHub.overview.personalOnly": {},
+  "aiHub.overview.statusListLabel": {
+    "title": "string"
+  },
   "aiHub.tabs.agents": {},
   "aiHub.tabs.external": {},
   "aiHub.tabs.memory": {},
@@ -6179,8 +6370,6 @@ export const argumentSpecs = {
   "blocked.issueCredential.serverUnreachable": {},
   "blocked.issueKey.offline": {},
   "blocked.issueKey.serverUnreachable": {},
-  "blocked.keepListIssueLater.offline": {},
-  "blocked.keepListIssueLater.serverUnreachable": {},
   "blocked.keepViewChangeLater.offline": {},
   "blocked.keepViewChangeLater.serverUnreachable": {},
   "blocked.keepViewIssueLater.offline": {},
@@ -7099,6 +7288,25 @@ export const argumentSpecs = {
   "common.floatingGallery.pillsLabel": {},
   "common.floatingGallery.summary": {},
   "common.floatingGallery.title": {},
+  "common.galleryAdmin.cardHeadAction": {},
+  "common.galleryAdmin.cardHeadCount": {},
+  "common.galleryAdmin.cardHeadLabel": {},
+  "common.galleryAdmin.cardHeadSampleTitle": {},
+  "common.galleryAdmin.heading": {},
+  "common.galleryAdmin.noticeBandLabel": {},
+  "common.galleryAdmin.noticeNeutralAction": {},
+  "common.galleryAdmin.noticeNeutralDetail": {},
+  "common.galleryAdmin.noticeNeutralMessage": {},
+  "common.galleryAdmin.noticeWarnAction": {},
+  "common.galleryAdmin.noticeWarnDetail": {},
+  "common.galleryAdmin.noticeWarnMessage": {},
+  "common.galleryAdmin.permissionLabel": {},
+  "common.galleryAdmin.statusChipLabel": {},
+  "common.galleryAdmin.toneAgent": {},
+  "common.galleryAdmin.toneDanger": {},
+  "common.galleryAdmin.toneNeutral": {},
+  "common.galleryAdmin.toneOk": {},
+  "common.galleryAdmin.toneWarn": {},
   "common.galleryTabs.attention": {},
   "common.galleryTabs.heading": {},
   "common.galleryTabs.hovered": {},
@@ -7135,6 +7343,8 @@ export const argumentSpecs = {
   "common.members.count": {
     "count": "number"
   },
+  "common.permission.operatorOnly": {},
+  "common.permission.workspaceAdminOnly": {},
   "common.state.checking": {},
   "common.state.connected": {},
   "common.state.creating": {},
@@ -7594,6 +7804,23 @@ export const argumentSpecs = {
   "directory.status.inactive": {},
   "directory.status.invited": {},
   "directory.status.suspended": {},
+  "directory.wake.cooldownMinutes": {
+    "count": "number"
+  },
+  "directory.wake.cooldownSeconds": {
+    "count": "number"
+  },
+  "directory.wake.failureConflict": {},
+  "directory.wake.failureForbidden": {},
+  "directory.wake.failureNotFound": {},
+  "directory.wake.failureUnknown": {},
+  "directory.wake.label": {},
+  "directory.wake.limitedHourly": {},
+  "directory.wake.limitedHourlyShort": {},
+  "directory.wake.limitedRecent": {},
+  "directory.wake.limitedRecentShort": {},
+  "directory.wake.requestedSentence": {},
+  "directory.wake.wokenLead": {},
   "downloads.action.open": {},
   "downloads.action.redownload": {},
   "downloads.action.reveal": {},
@@ -9191,6 +9418,45 @@ export const argumentSpecs = {
   "onboarding.inviteStage.skipNote": {},
   "onboarding.inviteStage.title": {},
   "onboarding.inviteStage.trouble": {},
+  "onboarding.localAgent.actionConnect": {},
+  "onboarding.localAgent.actionInstallGuide": {},
+  "onboarding.localAgent.actionRecheck": {},
+  "onboarding.localAgent.aliasConfirm": {},
+  "onboarding.localAgent.aliasConnecting": {},
+  "onboarding.localAgent.aliasDialogDetail": {},
+  "onboarding.localAgent.aliasDialogTitle": {
+    "cli": "string"
+  },
+  "onboarding.localAgent.back": {},
+  "onboarding.localAgent.browserDetail": {},
+  "onboarding.localAgent.browserTitle": {},
+  "onboarding.localAgent.close": {},
+  "onboarding.localAgent.commandStatus": {},
+  "onboarding.localAgent.continue": {},
+  "onboarding.localAgent.emptyHint": {},
+  "onboarding.localAgent.eyebrow": {},
+  "onboarding.localAgent.forbiddenDetail": {},
+  "onboarding.localAgent.forbiddenTitle": {},
+  "onboarding.localAgent.heroDetail": {},
+  "onboarding.localAgent.heroTitle": {},
+  "onboarding.localAgent.loginHelp": {},
+  "onboarding.localAgent.offlineNote": {},
+  "onboarding.localAgent.privacyNote": {},
+  "onboarding.localAgent.rowActionAria": {
+    "action": "string",
+    "tool": "string"
+  },
+  "onboarding.localAgent.serverBlockedDetail": {},
+  "onboarding.localAgent.serverBlockedTitle": {},
+  "onboarding.localAgent.skip": {},
+  "onboarding.localAgent.statusConnected": {
+    "handle": "string"
+  },
+  "onboarding.localAgent.statusLoggedIn": {},
+  "onboarding.localAgent.statusNeedsLogin": {},
+  "onboarding.localAgent.statusNotFound": {},
+  "onboarding.localAgent.title": {},
+  "onboarding.localAgent.toolsHeading": {},
   "onboarding.phoneAiCard.close": {},
   "onboarding.phoneAiCard.expand": {},
   "onboarding.phoneAiCard.foot": {},
@@ -10034,9 +10300,15 @@ export const argumentSpecs = {
   "scheduled.banner.failed": {
     "count": "number"
   },
+  "scheduled.banner.failedNarrow": {
+    "count": "number"
+  },
   "scheduled.banner.pending": {
     "count": "number",
     "place": "string"
+  },
+  "scheduled.banner.pendingNarrow": {
+    "count": "number"
   },
   "scheduled.block.titleTwoLines": {
     "next": "string",
@@ -10565,6 +10837,12 @@ export const argumentSpecs = {
   "settings.appearance.linkPreviewOffHint": {},
   "settings.appearance.linkPreviewRich": {},
   "settings.appearance.linkPreviewRichHint": {},
+  "settings.appearance.prominentActiveHint": {},
+  "settings.appearance.prominentActiveLabel": {},
+  "settings.appearance.threadLayoutFocus": {},
+  "settings.appearance.threadLayoutHint": {},
+  "settings.appearance.threadLayoutLabel": {},
+  "settings.appearance.threadLayoutSplit": {},
   "settings.appearance.wallpaperAnimatedBadgeLabel": {},
   "settings.appearance.wallpaperAnimatedTileLabel": {},
   "settings.appearance.wallpaperDescription": {},
@@ -10658,6 +10936,8 @@ export const argumentSpecs = {
   "settings.connectionLog.wakeLate": {},
   "settings.connectionLog.windowHidden": {},
   "settings.invite.guestInvitesPaused": {},
+  "settings.invite.roleDetailAdmin": {},
+  "settings.invite.roleDetailMember": {},
   "settings.myTheme.adjusted": {
     "input": "string",
     "used": "string"
@@ -11092,6 +11372,9 @@ export const argumentSpecs = {
   "sidebar.newDm.openConversationHint": {},
   "sidebar.newDm.recipient": {},
   "sidebar.newDm.title": {},
+  "sidebar.now.awaitingApproval": {},
+  "sidebar.now.claimed": {},
+  "sidebar.now.connectionMaybeOff": {},
   "sidebar.now.more": {
     "count": "number"
   },
@@ -11112,10 +11395,16 @@ export const argumentSpecs = {
     "status": "string",
     "step": "string"
   },
+  "sidebar.now.queued": {},
+  "sidebar.now.queuedPosition": {
+    "position": "number"
+  },
+  "sidebar.now.stale": {},
   "sidebar.now.stepNotStarted": {},
   "sidebar.now.stepResponding": {},
   "sidebar.now.stepStarted": {},
   "sidebar.now.stepWaiting": {},
+  "sidebar.now.uncollected": {},
   "sidebar.now.working": {},
   "sidebar.plus.aiHint": {},
   "sidebar.plus.newChannelHint": {},
@@ -11529,6 +11818,20 @@ export const argumentSpecs = {
     "name": "string"
   },
   "timeline.approvalNote.waitingOther": {},
+  "timeline.approvalRole.agentEditor": {},
+  "timeline.approvalRole.dmParticipant": {},
+  "timeline.approvalRole.onlyCanApprove": {
+    "role": "string"
+  },
+  "timeline.approvalRole.requestingMember": {},
+  "timeline.approvalRole.requiredKnown": {
+    "josa": "string",
+    "role": "string"
+  },
+  "timeline.approvalRole.requiredUnknown": {
+    "role": "string"
+  },
+  "timeline.approvalRole.workspaceOperator": {},
   "timeline.artifact.branch": {},
   "timeline.artifact.changeSummary": {
     "additions": "string",
@@ -12658,6 +12961,20 @@ export interface MessageArgs {
   "activity.header.description": Record<string, never>;
   "activity.header.title": Record<string, never>;
   "aiHub.cohosted.promptLaterNote": Record<string, never>;
+  "aiHub.hero.agentBrainPair": { brain: string; name: string };
+  "aiHub.hero.answeringTitle": Record<string, never>;
+  "aiHub.hero.brainExternal": Record<string, never>;
+  "aiHub.hero.brainPersonalKey": Record<string, never>;
+  "aiHub.hero.brainSubscription": Record<string, never>;
+  "aiHub.hero.brainTeamKey": Record<string, never>;
+  "aiHub.hero.cohostedSubtitle": Record<string, never>;
+  "aiHub.hero.modelHelp": Record<string, never>;
+  "aiHub.hero.modelSelectLabel": Record<string, never>;
+  "aiHub.hero.noAgents": Record<string, never>;
+  "aiHub.hero.openDm": Record<string, never>;
+  "aiHub.hero.operatorDecides": Record<string, never>;
+  "aiHub.hero.otherAgents": Record<string, never>;
+  "aiHub.hero.viewAgent": Record<string, never>;
   "aiHub.memory.actionOpenSettings": Record<string, never>;
   "aiHub.memory.actionViewMemory": Record<string, never>;
   "aiHub.memory.bannerPickAi": Record<string, never>;
@@ -12687,6 +13004,32 @@ export interface MessageArgs {
   "aiHub.memory.whatControlsInSettings": Record<string, never>;
   "aiHub.memory.whatDmExcluded": Record<string, never>;
   "aiHub.memory.whatTitle": Record<string, never>;
+  "aiHub.overview.agentsDescription": Record<string, never>;
+  "aiHub.overview.callableEveryone": { count: number };
+  "aiHub.overview.callableOnePerson": { count: number };
+  "aiHub.overview.chipChecking": Record<string, never>;
+  "aiHub.overview.chipDesktopOnly": Record<string, never>;
+  "aiHub.overview.chipKindUnknown": { count: number };
+  "aiHub.overview.chipNotConnected": Record<string, never>;
+  "aiHub.overview.chipReadFailed": Record<string, never>;
+  "aiHub.overview.countItems": { count: number };
+  "aiHub.overview.countPeople": { count: number };
+  "aiHub.overview.createAgent": Record<string, never>;
+  "aiHub.overview.externalAgents": Record<string, never>;
+  "aiHub.overview.externalApps": Record<string, never>;
+  "aiHub.overview.externalChipCount": { count: number; name: string };
+  "aiHub.overview.externalChipStatus": { name: string; status: string };
+  "aiHub.overview.externalDescription": Record<string, never>;
+  "aiHub.overview.externalIncoming": Record<string, never>;
+  "aiHub.overview.externalOutgoing": Record<string, never>;
+  "aiHub.overview.modelsDescription": Record<string, never>;
+  "aiHub.overview.nudgeAction": Record<string, never>;
+  "aiHub.overview.nudgeDetail": Record<string, never>;
+  "aiHub.overview.nudgeTitle": Record<string, never>;
+  "aiHub.overview.open": Record<string, never>;
+  "aiHub.overview.openSection": { title: string };
+  "aiHub.overview.personalOnly": Record<string, never>;
+  "aiHub.overview.statusListLabel": { title: string };
   "aiHub.tabs.agents": Record<string, never>;
   "aiHub.tabs.external": Record<string, never>;
   "aiHub.tabs.memory": Record<string, never>;
@@ -13308,8 +13651,6 @@ export interface MessageArgs {
   "blocked.issueCredential.serverUnreachable": Record<string, never>;
   "blocked.issueKey.offline": Record<string, never>;
   "blocked.issueKey.serverUnreachable": Record<string, never>;
-  "blocked.keepListIssueLater.offline": Record<string, never>;
-  "blocked.keepListIssueLater.serverUnreachable": Record<string, never>;
   "blocked.keepViewChangeLater.offline": Record<string, never>;
   "blocked.keepViewChangeLater.serverUnreachable": Record<string, never>;
   "blocked.keepViewIssueLater.offline": Record<string, never>;
@@ -13949,6 +14290,25 @@ export interface MessageArgs {
   "common.floatingGallery.pillsLabel": Record<string, never>;
   "common.floatingGallery.summary": Record<string, never>;
   "common.floatingGallery.title": Record<string, never>;
+  "common.galleryAdmin.cardHeadAction": Record<string, never>;
+  "common.galleryAdmin.cardHeadCount": Record<string, never>;
+  "common.galleryAdmin.cardHeadLabel": Record<string, never>;
+  "common.galleryAdmin.cardHeadSampleTitle": Record<string, never>;
+  "common.galleryAdmin.heading": Record<string, never>;
+  "common.galleryAdmin.noticeBandLabel": Record<string, never>;
+  "common.galleryAdmin.noticeNeutralAction": Record<string, never>;
+  "common.galleryAdmin.noticeNeutralDetail": Record<string, never>;
+  "common.galleryAdmin.noticeNeutralMessage": Record<string, never>;
+  "common.galleryAdmin.noticeWarnAction": Record<string, never>;
+  "common.galleryAdmin.noticeWarnDetail": Record<string, never>;
+  "common.galleryAdmin.noticeWarnMessage": Record<string, never>;
+  "common.galleryAdmin.permissionLabel": Record<string, never>;
+  "common.galleryAdmin.statusChipLabel": Record<string, never>;
+  "common.galleryAdmin.toneAgent": Record<string, never>;
+  "common.galleryAdmin.toneDanger": Record<string, never>;
+  "common.galleryAdmin.toneNeutral": Record<string, never>;
+  "common.galleryAdmin.toneOk": Record<string, never>;
+  "common.galleryAdmin.toneWarn": Record<string, never>;
   "common.galleryTabs.attention": Record<string, never>;
   "common.galleryTabs.heading": Record<string, never>;
   "common.galleryTabs.hovered": Record<string, never>;
@@ -13981,6 +14341,8 @@ export interface MessageArgs {
   "common.listboxGallery.readOnlyMutedLabel": Record<string, never>;
   "common.listboxGallery.readOnlyMutedText": Record<string, never>;
   "common.members.count": { count: number };
+  "common.permission.operatorOnly": Record<string, never>;
+  "common.permission.workspaceAdminOnly": Record<string, never>;
   "common.state.checking": Record<string, never>;
   "common.state.connected": Record<string, never>;
   "common.state.creating": Record<string, never>;
@@ -14311,6 +14673,19 @@ export interface MessageArgs {
   "directory.status.inactive": Record<string, never>;
   "directory.status.invited": Record<string, never>;
   "directory.status.suspended": Record<string, never>;
+  "directory.wake.cooldownMinutes": { count: number };
+  "directory.wake.cooldownSeconds": { count: number };
+  "directory.wake.failureConflict": Record<string, never>;
+  "directory.wake.failureForbidden": Record<string, never>;
+  "directory.wake.failureNotFound": Record<string, never>;
+  "directory.wake.failureUnknown": Record<string, never>;
+  "directory.wake.label": Record<string, never>;
+  "directory.wake.limitedHourly": Record<string, never>;
+  "directory.wake.limitedHourlyShort": Record<string, never>;
+  "directory.wake.limitedRecent": Record<string, never>;
+  "directory.wake.limitedRecentShort": Record<string, never>;
+  "directory.wake.requestedSentence": Record<string, never>;
+  "directory.wake.wokenLead": Record<string, never>;
   "downloads.action.open": Record<string, never>;
   "downloads.action.redownload": Record<string, never>;
   "downloads.action.reveal": Record<string, never>;
@@ -15531,6 +15906,38 @@ export interface MessageArgs {
   "onboarding.inviteStage.skipNote": Record<string, never>;
   "onboarding.inviteStage.title": Record<string, never>;
   "onboarding.inviteStage.trouble": Record<string, never>;
+  "onboarding.localAgent.actionConnect": Record<string, never>;
+  "onboarding.localAgent.actionInstallGuide": Record<string, never>;
+  "onboarding.localAgent.actionRecheck": Record<string, never>;
+  "onboarding.localAgent.aliasConfirm": Record<string, never>;
+  "onboarding.localAgent.aliasConnecting": Record<string, never>;
+  "onboarding.localAgent.aliasDialogDetail": Record<string, never>;
+  "onboarding.localAgent.aliasDialogTitle": { cli: string };
+  "onboarding.localAgent.back": Record<string, never>;
+  "onboarding.localAgent.browserDetail": Record<string, never>;
+  "onboarding.localAgent.browserTitle": Record<string, never>;
+  "onboarding.localAgent.close": Record<string, never>;
+  "onboarding.localAgent.commandStatus": Record<string, never>;
+  "onboarding.localAgent.continue": Record<string, never>;
+  "onboarding.localAgent.emptyHint": Record<string, never>;
+  "onboarding.localAgent.eyebrow": Record<string, never>;
+  "onboarding.localAgent.forbiddenDetail": Record<string, never>;
+  "onboarding.localAgent.forbiddenTitle": Record<string, never>;
+  "onboarding.localAgent.heroDetail": Record<string, never>;
+  "onboarding.localAgent.heroTitle": Record<string, never>;
+  "onboarding.localAgent.loginHelp": Record<string, never>;
+  "onboarding.localAgent.offlineNote": Record<string, never>;
+  "onboarding.localAgent.privacyNote": Record<string, never>;
+  "onboarding.localAgent.rowActionAria": { action: string; tool: string };
+  "onboarding.localAgent.serverBlockedDetail": Record<string, never>;
+  "onboarding.localAgent.serverBlockedTitle": Record<string, never>;
+  "onboarding.localAgent.skip": Record<string, never>;
+  "onboarding.localAgent.statusConnected": { handle: string };
+  "onboarding.localAgent.statusLoggedIn": Record<string, never>;
+  "onboarding.localAgent.statusNeedsLogin": Record<string, never>;
+  "onboarding.localAgent.statusNotFound": Record<string, never>;
+  "onboarding.localAgent.title": Record<string, never>;
+  "onboarding.localAgent.toolsHeading": Record<string, never>;
   "onboarding.phoneAiCard.close": Record<string, never>;
   "onboarding.phoneAiCard.expand": Record<string, never>;
   "onboarding.phoneAiCard.foot": Record<string, never>;
@@ -16197,7 +16604,9 @@ export interface MessageArgs {
   "scheduled.action.sendNow": Record<string, never>;
   "scheduled.banner.action": Record<string, never>;
   "scheduled.banner.failed": { count: number };
+  "scheduled.banner.failedNarrow": { count: number };
   "scheduled.banner.pending": { count: number; place: string };
+  "scheduled.banner.pendingNarrow": { count: number };
   "scheduled.block.titleTwoLines": { next: string; reason: string };
   "scheduled.delete.body": Record<string, never>;
   "scheduled.delete.confirm": Record<string, never>;
@@ -16516,6 +16925,12 @@ export interface MessageArgs {
   "settings.appearance.linkPreviewOffHint": Record<string, never>;
   "settings.appearance.linkPreviewRich": Record<string, never>;
   "settings.appearance.linkPreviewRichHint": Record<string, never>;
+  "settings.appearance.prominentActiveHint": Record<string, never>;
+  "settings.appearance.prominentActiveLabel": Record<string, never>;
+  "settings.appearance.threadLayoutFocus": Record<string, never>;
+  "settings.appearance.threadLayoutHint": Record<string, never>;
+  "settings.appearance.threadLayoutLabel": Record<string, never>;
+  "settings.appearance.threadLayoutSplit": Record<string, never>;
   "settings.appearance.wallpaperAnimatedBadgeLabel": Record<string, never>;
   "settings.appearance.wallpaperAnimatedTileLabel": Record<string, never>;
   "settings.appearance.wallpaperDescription": Record<string, never>;
@@ -16597,6 +17012,8 @@ export interface MessageArgs {
   "settings.connectionLog.wakeLate": Record<string, never>;
   "settings.connectionLog.windowHidden": Record<string, never>;
   "settings.invite.guestInvitesPaused": Record<string, never>;
+  "settings.invite.roleDetailAdmin": Record<string, never>;
+  "settings.invite.roleDetailMember": Record<string, never>;
   "settings.myTheme.adjusted": { input: string; used: string };
   "settings.myTheme.applyHint": Record<string, never>;
   "settings.myTheme.blocked": { count: number };
@@ -16925,6 +17342,9 @@ export interface MessageArgs {
   "sidebar.newDm.openConversationHint": Record<string, never>;
   "sidebar.newDm.recipient": Record<string, never>;
   "sidebar.newDm.title": Record<string, never>;
+  "sidebar.now.awaitingApproval": Record<string, never>;
+  "sidebar.now.claimed": Record<string, never>;
+  "sidebar.now.connectionMaybeOff": Record<string, never>;
   "sidebar.now.more": { count: number };
   "sidebar.now.moreInline": { count: number };
   "sidebar.now.otherWorkAccessible": { count: string };
@@ -16934,10 +17354,14 @@ export interface MessageArgs {
   "sidebar.now.phoneSeeAllAccessible": Record<string, never>;
   "sidebar.now.phoneWorkTitle": Record<string, never>;
   "sidebar.now.progressAccessible": { status: string; step: string };
+  "sidebar.now.queued": Record<string, never>;
+  "sidebar.now.queuedPosition": { position: number };
+  "sidebar.now.stale": Record<string, never>;
   "sidebar.now.stepNotStarted": Record<string, never>;
   "sidebar.now.stepResponding": Record<string, never>;
   "sidebar.now.stepStarted": Record<string, never>;
   "sidebar.now.stepWaiting": Record<string, never>;
+  "sidebar.now.uncollected": Record<string, never>;
   "sidebar.now.working": Record<string, never>;
   "sidebar.plus.aiHint": Record<string, never>;
   "sidebar.plus.newChannelHint": Record<string, never>;
@@ -17241,6 +17665,13 @@ export interface MessageArgs {
   "timeline.approvalNote.offline": Record<string, never>;
   "timeline.approvalNote.waitingNamed": { name: string };
   "timeline.approvalNote.waitingOther": Record<string, never>;
+  "timeline.approvalRole.agentEditor": Record<string, never>;
+  "timeline.approvalRole.dmParticipant": Record<string, never>;
+  "timeline.approvalRole.onlyCanApprove": { role: string };
+  "timeline.approvalRole.requestingMember": Record<string, never>;
+  "timeline.approvalRole.requiredKnown": { josa: string; role: string };
+  "timeline.approvalRole.requiredUnknown": { role: string };
+  "timeline.approvalRole.workspaceOperator": Record<string, never>;
   "timeline.artifact.branch": Record<string, never>;
   "timeline.artifact.changeSummary": { additions: string; deletions: string };
   "timeline.artifact.changeSummaryProvisional": { additions: string; deletions: string };

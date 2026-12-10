@@ -217,7 +217,11 @@ function InfoBody({
 
   const isAgent = peer?.kind === 'agent';
   const owner = peer?.ownerHumanId ? memberFor(directory, peer.ownerHumanId) : null;
-  const kindWord = peer ? isAgent ? formatMessage('chat.info.agentKind') : roleLabel(peer, roleLabels) : null;
+  const kindWord = peer
+    ? isAgent
+      ? formatMessage('chat.info.agentKind')
+      : roleLabel(peer, roleLabels, formatMessage)
+    : null;
 
   return (
     // VoiceOver 의 두 손가락 문지르기는 한 겹만 벗긴다 — 대화(밑의 층)까지 올라가지 않는다.

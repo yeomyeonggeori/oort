@@ -1,5 +1,5 @@
 // Save a downloaded attachment into the Downloads folder, and show / open / probe
-// what is there (#4587, owner 2026-10-26: "다운로드 관련한 버튼을 제일 상단 우측에").
+// what is there (#4587 — top-right header entry point for desktop downloads).
 //
 // Why this exists. The web bundle's old download was a blob + `<a download>`. In this
 // shell that path does write a file: wry's `WebViewAttributes` default is a

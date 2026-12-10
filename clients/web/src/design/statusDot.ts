@@ -6,7 +6,7 @@ import type { StatusDotTone } from "@momo/core/features/presence/statusDot";
 // `presence/model.ts` 머리말의 분업(웹은 Tailwind, 폰은 토큰 객체)이다. 아바타 점과 생존 칩은 **같은 함수**
 // (`agentDotTone`)가 정한 톤을 읽으므로 한 상태가 두 자리에서 다른 색이 될 수 없다.
 //
-// Buzz식(소유자 결정 2026-10-17 「Buzz식: 초록=살아 있음, 회색 고리=꺼짐」): 채운 초록 = 살아 있음(응답함·살아 있음·대기),
+// Buzz식 점 규칙(2026-10-17 결정): 채운 초록 = 살아 있음(응답함·살아 있음·대기),
 // 속 빈 회색 고리 = 꺼짐(조용함·꺼짐), 채운 주황 = 경고(owner/admin 에게만).
 //
 // 색은 `--ok`/`--warn`/`--danger` 상태 토큰과 `--ink-muted` 뿐이다(SKILL §2: 상태색은 이 셋에서만). 점이 색에만

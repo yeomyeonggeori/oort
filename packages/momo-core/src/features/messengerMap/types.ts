@@ -386,6 +386,14 @@ export interface MessengerMapValidationIssue {
   readonly code: MessengerMapValidationCode;
   readonly path: string | null;
   readonly actual: string;
+  readonly location?: string;
+}
+
+export interface RedactedMessengerMapValidationIssue {
+  readonly code: MessengerMapValidationCode;
+  readonly path: string;
+  readonly prefix: string;
+  readonly length: number;
 }
 
 export interface MessengerMapValidationResult {

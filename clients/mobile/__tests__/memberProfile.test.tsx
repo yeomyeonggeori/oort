@@ -24,6 +24,8 @@ import {
   type MessageRowActions,
 } from '../src/features/conversation/MessageRow';
 import { MemberProfileSheet } from '../src/features/directory/MemberProfileSheet';
+import { createMobileLocaleController } from '../src/i18n/controller';
+import { MobileLocaleProvider } from '../src/i18n/LocaleProvider';
 import {
   tileLabelWidth,
   tilesFitInRow,
@@ -40,8 +42,8 @@ import {
 } from './fixtures/sheetContract';
 
 // =============================================================================
-// 다른 사람 프로필 시트 (#4319). 옛 시트는 자체 Modal·글자 「닫기」·「구분·상태·역할」 키-값 줄·테두리 안내 상자였고 owner 의 평가는
-// 「우리꺼는 너무 구려」였다. 이제 공용 시트(`PageSheet` + `SheetHeader` + `SheetScroll`)에 가운데 큰 얼굴·이름·상태 칩·큰 행동 타일이다.
+// 다른 사람 프로필 시트 (#4319). 옛 시트는 자체 Modal·글자 「닫기」·「구분·상태·역할」 키-값 줄·테두리 안내 상자였으나,
+// 이제 공용 시트(`PageSheet` + `SheetHeader` + `SheetScroll`)에 가운데 큰 얼굴·이름·상태 칩·큰 행동 타일 구조로 정리했다.
 //
 // 인물은 모두 가상이다(이도현·박서연·최민수·정하윤, 회사 「달무리 스튜디오」).
 // =============================================================================
@@ -781,5 +783,52 @@ describe('메시지의 프로필 문은 얼굴이다 — 이름은 문이 아니
     );
     expect(screen.queryByTestId('profile-author-target')).toBeNull();
     expect(screen.getByText('박서연')).toBeTruthy();
+  });
+});
+
+describe('영어 화면 (#6473): 멤버 프로필 시트의 역할 이름이 영어 사전에서 나오고 한글이 없다', () => {
+  it('네 기본 역할 모두 영어로 보이고 워크스페이스 덮어쓰기는 그대로 남는다', async () => {
+    for (const [role, expected] of [
+      ['owner', 'Owner'],
+      ['admin', 'Admin'],
+      ['member', 'Member'],
+      ['guest', 'Guest'],
+    ] as const) {
+      const enPerson = member({
+        id: OTHER,
+        displayName: 'Alex Park',
+        handle: 'alex',
+        role,
+      });
+      const view = render(
+        <MobileLocaleProvider
+          createController={() =>
+            createMobileLocaleController({
+              port: {
+                readPreference: () => 'en-US',
+                writePreference: () => {},
+                readDevice: () => ({ languages: ['en-US'] }),
+              },
+              initializeIntl: () => {},
+            })
+          }>
+          <MemberProfileSheet
+            member={enPerson}
+            directory={makeDirectory([SELF_MEMBER, AGENT_MEMBER, enPerson])}
+            selfMemberId={SELF}
+            online
+            dmPending={false}
+            dmError={null}
+            nowMs={BASE_MS}
+            onClose={jest.fn()}
+            onOpenDm={jest.fn()}
+          />
+        </MobileLocaleProvider>,
+      );
+      const roleNode = await screen.findByTestId('profile-role');
+      expect(roleNode).toHaveTextContent(expected);
+      expect(String(roleNode.props.children)).not.toMatch(/[가-힣]/);
+      view.unmount();
+    }
   });
 });

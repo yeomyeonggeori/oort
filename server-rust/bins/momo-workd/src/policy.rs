@@ -1074,7 +1074,7 @@ pub enum ModeAtOpen {
     Correct,
 }
 
-/// ADR-0188 D6 as amended on 2026-09-24 (§8, 성재 「시작 직후 교정」): the
+/// ADR-0188 D6 as amended on 2026-09-24 (§8, 세션 시작 직후 고정 모드로 교정): the
 /// session must be in the adapter's fixed mode before its first prompt. A
 /// session that opens in another mode — Claude Code opens in whatever the
 /// owner's own `permissions.defaultMode` says, `auto` on 성재's Mac (measured)

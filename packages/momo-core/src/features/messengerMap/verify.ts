@@ -19,6 +19,7 @@ import type {
   MessengerMapValidationIssue,
   MessengerMapValidationResult,
   RedactedMessengerMapPatternHit,
+  RedactedMessengerMapValidationIssue,
 } from "./types";
 
 const SAFE_MAP_PATH_RE = /^(?:commands|settings|tools|screens)(?:\/[A-Za-z0-9._-]+)+$/;
@@ -200,15 +201,20 @@ export function validateMessengerMap(
   options: MessengerMapValidateOptions = {}
 ): MessengerMapValidationResult {
   const issues: MessengerMapValidationIssue[] = [];
-  const push = (code: MessengerMapValidationCode, path: string | null, actual: string) => {
-    issues.push({ code, path, actual });
+  const push = (
+    code: MessengerMapValidationCode,
+    path: string | null,
+    actual: string,
+    location?: string
+  ) => {
+    issues.push(location ? { code, path, actual, location } : { code, path, actual });
   };
 
   if (doc.schemaVersion !== 1) {
-    push("invalid_schema_version", null, String(doc.schemaVersion));
+    push("invalid_schema_version", null, String(doc.schemaVersion), "schemaVersion");
   }
   if (doc.sourceType !== "product_guide") {
-    push("invalid_source_type", null, String(doc.sourceType));
+    push("invalid_source_type", null, String(doc.sourceType), "sourceType");
   }
 
   const expectedRevision = computeMapRevision({
@@ -223,49 +229,62 @@ export function validateMessengerMap(
   });
 
   if (doc.revision !== expectedRevision) {
-    push("revision_mismatch", null, doc.revision);
+    push("revision_mismatch", null, doc.revision, "revision");
   }
   if (doc.toc.revision !== doc.revision) {
-    push("toc_revision_mismatch", null, doc.toc.revision);
+    push("toc_revision_mismatch", null, doc.toc.revision, "toc.revision");
   }
   if (doc.index.revision !== doc.revision) {
-    push("index_revision_mismatch", null, doc.index.revision);
+    push("index_revision_mismatch", null, doc.index.revision, "index.revision");
   }
 
   const allowedFiles = options.allowedRegistryFiles;
   const entryByPath = new Map<string, MessengerMapEntry>();
   const countByCategory = new Map<MessengerMapCategory, number>();
 
-  for (const entry of doc.entries) {
+  for (let entryIdx = 0; entryIdx < doc.entries.length; entryIdx += 1) {
+    const entry = doc.entries[entryIdx];
+    const entryPrefix = `entries[${entryIdx}]`;
     if (!isSafeMapPath(entry.path)) {
-      push("unsafe_path", entry.path, entry.path);
+      push("unsafe_path", entry.path, entry.path, `${entryPrefix}.path`);
     }
     if (entryByPath.has(entry.path)) {
-      push("duplicate_path", entry.path, entry.path);
+      push("duplicate_path", entry.path, entry.path, `${entryPrefix}.path`);
     }
     entryByPath.set(entry.path, entry);
     countByCategory.set(entry.category, (countByCategory.get(entry.category) ?? 0) + 1);
 
     if (entry.sources.length === 0) {
-      push("missing_source", entry.path, "0");
+      push("missing_source", entry.path, "0", `${entryPrefix}.sources`);
     } else {
-      for (const src of entry.sources) {
+      for (let srcIdx = 0; srcIdx < entry.sources.length; srcIdx += 1) {
+        const src = entry.sources[srcIdx];
         if (!src.file || !src.symbol) {
-          push("missing_source", entry.path, `${src.file}:${src.symbol}`);
+          push(
+            "missing_source",
+            entry.path,
+            `${src.file}:${src.symbol}`,
+            `${entryPrefix}.sources[${srcIdx}]`
+          );
         } else if (allowedFiles && !allowedFiles.has(src.file)) {
-          push("unregistered_source_file", entry.path, src.file);
+          push(
+            "unregistered_source_file",
+            entry.path,
+            src.file,
+            `${entryPrefix}.sources[${srcIdx}].file`
+          );
         }
       }
     }
 
     if (entry.status === "reserved" && entry.available) {
-      push("reserved_marked_available", entry.path, "reserved");
+      push("reserved_marked_available", entry.path, "reserved", `${entryPrefix}.available`);
     }
     if (entry.status === "unavailable" && entry.available) {
-      push("unavailable_marked_available", entry.path, "unavailable");
+      push("unavailable_marked_available", entry.path, "unavailable", `${entryPrefix}.available`);
     }
     if (entry.status === "live" && !entry.available) {
-      push("live_marked_unavailable", entry.path, "live");
+      push("live_marked_unavailable", entry.path, "live", `${entryPrefix}.available`);
     }
 
     if (entry.details.origin === "workspace_action") {
@@ -274,10 +293,15 @@ export function validateMessengerMap(
         entry.details.risk === "approval" &&
         (!entry.details.requiresApproval || !entry.details.requiredRole)
       ) {
-        push("approval_condition_missing", entry.path, entry.details.risk);
+        push("approval_condition_missing", entry.path, entry.details.risk, `${entryPrefix}.details`);
       }
       if (entry.status === "unavailable" && !entry.details.unavailableReason) {
-        push("approval_condition_missing", entry.path, "unavailable_reason");
+        push(
+          "approval_condition_missing",
+          entry.path,
+          "unavailable_reason",
+          `${entryPrefix}.details`
+        );
       }
     }
 
@@ -289,7 +313,7 @@ export function validateMessengerMap(
         !entry.details.target ||
         !entry.details.approvalCondition
       ) {
-        push("unverified_tool_entry", entry.path, entry.details.toolName);
+        push("unverified_tool_entry", entry.path, entry.details.toolName, `${entryPrefix}.details`);
       }
     }
   }
@@ -301,43 +325,56 @@ export function validateMessengerMap(
     const hasToolsIndex = doc.index.items.some((item) => item.category === "tools");
     const hasToolsEntry = doc.entries.some((item) => item.category === "tools");
     if (hasToolsCategory || hasToolsToc || hasToolsIndex || hasToolsEntry) {
-      push("tools_present_without_matrix", null, "tools");
+      push("tools_present_without_matrix", null, "tools", "categories");
     }
   }
 
   // TOC alignment
   const tocCategories = doc.toc.categories.map((item) => item.category);
   if (canonicalJsonStringify(tocCategories) !== canonicalJsonStringify(doc.categories)) {
-    push("toc_category_mismatch", null, tocCategories.join(","));
+    push("toc_category_mismatch", null, tocCategories.join(","), "toc.categories");
   }
   const actualCategories = [...countByCategory.keys()];
   const tocCategorySet = new Set(tocCategories);
   if (actualCategories.length !== tocCategorySet.size || actualCategories.some((cat) => !tocCategorySet.has(cat))) {
-    push("toc_category_mismatch", null, actualCategories.join(","));
+    push("toc_category_mismatch", null, actualCategories.join(","), "toc.categories");
   }
-  for (const item of doc.toc.categories) {
+  for (let tocIdx = 0; tocIdx < doc.toc.categories.length; tocIdx += 1) {
+    const item = doc.toc.categories[tocIdx];
     const actualCount = countByCategory.get(item.category) ?? 0;
     if (item.count !== actualCount) {
-      push("toc_count_mismatch", item.entryPoint, `${item.count}!=${actualCount}`);
+      push(
+        "toc_count_mismatch",
+        item.entryPoint,
+        `${item.count}!=${actualCount}`,
+        `toc.categories[${tocIdx}].count`
+      );
     }
   }
 
   // Index <-> Entries alignment
   if (doc.index.items.length !== doc.entries.length) {
-    push("index_entries_mismatch", null, `${doc.index.items.length}!=${doc.entries.length}`);
+    push(
+      "index_entries_mismatch",
+      null,
+      `${doc.index.items.length}!=${doc.entries.length}`,
+      "index.items"
+    );
   }
   const seenIndexPaths = new Set<string>();
-  for (const indexItem of doc.index.items) {
+  for (let indexIdx = 0; indexIdx < doc.index.items.length; indexIdx += 1) {
+    const indexItem = doc.index.items[indexIdx];
+    const indexPrefix = `index.items[${indexIdx}]`;
     if (!isSafeMapPath(indexItem.path)) {
-      push("unsafe_path", indexItem.path, indexItem.path);
+      push("unsafe_path", indexItem.path, indexItem.path, `${indexPrefix}.path`);
     }
     if (seenIndexPaths.has(indexItem.path)) {
-      push("duplicate_path", indexItem.path, indexItem.path);
+      push("duplicate_path", indexItem.path, indexItem.path, `${indexPrefix}.path`);
     }
     seenIndexPaths.add(indexItem.path);
     const entry = entryByPath.get(indexItem.path);
     if (!entry) {
-      push("index_entries_mismatch", indexItem.path, "missing_entry");
+      push("index_entries_mismatch", indexItem.path, "missing_entry", `${indexPrefix}.path`);
       continue;
     }
     if (
@@ -347,12 +384,13 @@ export function validateMessengerMap(
       indexItem.status !== entry.status ||
       indexItem.available !== entry.available
     ) {
-      push("index_item_mismatch", indexItem.path, "field_mismatch");
+      push("index_item_mismatch", indexItem.path, "field_mismatch", indexPrefix);
     }
   }
-  for (const entry of doc.entries) {
+  for (let entryIdx = 0; entryIdx < doc.entries.length; entryIdx += 1) {
+    const entry = doc.entries[entryIdx];
     if (!seenIndexPaths.has(entry.path)) {
-      push("index_entries_mismatch", entry.path, "missing_index");
+      push("index_entries_mismatch", entry.path, "missing_index", `entries[${entryIdx}].path`);
     }
   }
 
@@ -474,8 +512,9 @@ const SUSPICIOUS_PATTERNS: readonly {
     kind: "absolute_path",
     captureGroup: 1,
     // Leading boundary avoids false positives on API/URL paths like `/api/v1/Users/x`
-    // while catching OS roots, home shorthand (`~/`), Windows drive paths, and UNC shares.
-    re: /(?:^|[\s"'`([{=:,;])((?:~\/|(?:\/Users|\/home|\/var|\/etc|\/tmp|\/private|\/Volumes|\/opt|\/root)\/|[A-Za-z]:\\|\\\\[A-Za-z0-9._-]+\\[A-Za-z0-9.$_-]+)[^\s"'`)\]},;]*)/g,
+    // while catching file:// URIs, angle-bracketed paths, OS/FHS/macOS roots,
+    // home shorthand (`~/`), Windows drive paths, and UNC shares.
+    re: /(?:^|[\s"'`([{<>=:,;])((?:[Ff][Ii][Ll][Ee]:\/\/[^\s"'`)\]<>},;]+|(?:~\/|(?:\/Users|\/home|\/var|\/etc|\/tmp|\/private|\/Volumes|\/opt|\/root|\/usr|\/srv|\/mnt|\/proc|\/sys|\/run|\/dev|\/bin|\/sbin|\/lib|\/lib64|\/Applications|\/Library|\/System)\/|[A-Za-z]:\\|\\\\[A-Za-z0-9._-]+\\[A-Za-z0-9.$_-]+)[^\s"'`)\]<>},;]*))/g,
   },
   {
     kind: "secret_prefix",
@@ -492,6 +531,9 @@ const SUSPICIOUS_PATTERNS: readonly {
 ];
 
 const SAFE_PATH_LABEL_RE = /^[A-Za-z0-9._:/-]{1,80}$/;
+const SAFE_OBJECT_KEY_RE = /^[A-Za-z0-9_$-]{1,64}$/;
+const SAFE_STRUCTURAL_LOCATION_RE = /^[A-Za-z0-9._[\]-]{1,120}$/;
+const STRUCTURAL_INDEX_PREFIX_RE = /^(entries\[\d+\]|index\.items\[\d+\])(.*)$/;
 const REDACT_PREFIX_MAX_CHARS = 3;
 
 function hasSuspiciousPattern(text: string): boolean {
@@ -500,6 +542,10 @@ function hasSuspiciousPattern(text: string): boolean {
     if (re.exec(text) !== null) return true;
   }
   return false;
+}
+
+function isSafeDisplayMapPath(path: string): boolean {
+  return isSafeMapPath(path) && path.length <= 80 && !hasSuspiciousPattern(path);
 }
 
 function safeItemLabel(item: unknown): string | null {
@@ -525,7 +571,7 @@ function collectStringFields(
     return;
   }
   if (Array.isArray(value)) {
-    for (let i = 0; i < value.length; i++) {
+    for (let i = 0; i < value.length; i += 1) {
       const item = value[i];
       const label = safeItemLabel(item);
       const itemPath = label ? `${fieldPath}[${i}](${label})` : `${fieldPath}[${i}]`;
@@ -534,11 +580,34 @@ function collectStringFields(
     return;
   }
   if (isPlainObject(value)) {
-    for (const key of Object.keys(value)) {
-      const childPath = fieldPath ? `${fieldPath}.${key}` : key;
+    const keys = Object.keys(value);
+    for (let i = 0; i < keys.length; i += 1) {
+      const key = keys[i];
+      const safeKey = SAFE_OBJECT_KEY_RE.test(key) && !hasSuspiciousPattern(key);
+      const keySegment = safeKey ? key : `(key#${i})`;
+      const childPath = fieldPath ? `${fieldPath}.${keySegment}` : keySegment;
+      if (!safeKey) {
+        out.push({ path: childPath, value: key });
+      }
       collectStringFields(value[key], childPath, out);
     }
   }
+}
+
+/**
+ * Redacts an arbitrary string to at most 3 leading characters and total
+ * character length (shorter values always leave at least one character hidden).
+ */
+export function redactTextValue(value: string): {
+  readonly prefix: string;
+  readonly length: number;
+} {
+  const chars = Array.from(value);
+  const length = chars.length;
+  const prefixLen =
+    length > REDACT_PREFIX_MAX_CHARS ? REDACT_PREFIX_MAX_CHARS : Math.max(0, length - 1);
+  const prefix = chars.slice(0, prefixLen).join("");
+  return { prefix, length };
 }
 
 /**
@@ -547,11 +616,7 @@ function collectStringFields(
  * character length (shorter values always leave at least one character hidden).
  */
 export function redactPatternHit(hit: MessengerMapPatternHit): RedactedMessengerMapPatternHit {
-  const chars = Array.from(hit.match);
-  const length = chars.length;
-  const prefixLen =
-    length > REDACT_PREFIX_MAX_CHARS ? REDACT_PREFIX_MAX_CHARS : Math.max(0, length - 1);
-  const prefix = chars.slice(0, prefixLen).join("");
+  const { prefix, length } = redactTextValue(hit.match);
   return {
     kind: hit.kind,
     path: hit.path,
@@ -560,9 +625,75 @@ export function redactPatternHit(hit: MessengerMapPatternHit): RedactedMessenger
   };
 }
 
+function safeValidationLocation(issue: MessengerMapValidationIssue): string {
+  const structuralLoc =
+    typeof issue.location === "string" &&
+    SAFE_STRUCTURAL_LOCATION_RE.test(issue.location) &&
+    !hasSuspiciousPattern(issue.location)
+      ? issue.location
+      : null;
+
+  const safeLabel =
+    issue.code !== "unsafe_path" && issue.path !== null && isSafeDisplayMapPath(issue.path)
+      ? issue.path
+      : null;
+
+  if (structuralLoc) {
+    if (safeLabel) {
+      const match = STRUCTURAL_INDEX_PREFIX_RE.exec(structuralLoc);
+      if (match) {
+        return `${match[1]}(${safeLabel})${match[2]}`;
+      }
+    }
+    return structuralLoc;
+  }
+
+  if (safeLabel) return safeLabel;
+  if (issue.path === null) return "(document)";
+  return "(redacted-path)";
+}
+
 /**
- * Pattern-based scan over all string values in a map document for OS absolute
- * paths, known secret/token prefixes, and email addresses.
+ * Redacts a validation issue so CLI/CI logs never echo raw unsafe paths,
+ * unknown symbols, or arbitrary document values. Keeps code, safe structural
+ * location, at most 3 leading characters, and total character length.
+ */
+export function redactValidationIssue(
+  issue: MessengerMapValidationIssue
+): RedactedMessengerMapValidationIssue {
+  const { prefix, length } = redactTextValue(issue.actual);
+  return {
+    code: issue.code,
+    path: safeValidationLocation(issue),
+    prefix,
+    length,
+  };
+}
+
+function redactDiffPath(path: string): string {
+  if (isSafeDisplayMapPath(path)) return path;
+  const { prefix, length } = redactTextValue(path);
+  return `${prefix}… (${length})`;
+}
+
+/**
+ * Redacts any unsafe or suspicious map paths inside a diff before CLI logging.
+ */
+export function redactMessengerMapDiff(diff: MessengerMapDiff): MessengerMapDiff {
+  return {
+    ...diff,
+    addedPaths: diff.addedPaths.map(redactDiffPath),
+    removedPaths: diff.removedPaths.map(redactDiffPath),
+    changedEntries: diff.changedEntries.map((entry) => ({
+      ...entry,
+      path: redactDiffPath(entry.path),
+    })),
+  };
+}
+
+/**
+ * Pattern-based scan over all string values and unsafe object keys in a map
+ * document for OS absolute paths, known secret/token prefixes, and emails.
  */
 export function scanForSuspiciousPatterns(
   doc: MessengerMapDocument

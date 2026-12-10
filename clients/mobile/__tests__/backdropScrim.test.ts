@@ -86,7 +86,7 @@ describe('scrim 불투명도 토큰은 산수의 결과다', () => {
     });
     const worst = Math.max(...needed);
     expect(BACKDROP_SCRIM_ALPHA[mode]).toBeGreaterThanOrEqual(worst);
-    // 필요 이상으로 두꺼우면 사진이 괜히 더 흐려진다 — owner가 받아들인 「조금 흐리게」의 한도.
+    // 필요 이상으로 두꺼우면 사진이 과도하게 흐려지므로 대비를 충족하는 최소 불투명도 한도를 지킨다.
     expect(BACKDROP_SCRIM_ALPHA[mode]).toBeLessThanOrEqual(worst + 0.02);
   });
 

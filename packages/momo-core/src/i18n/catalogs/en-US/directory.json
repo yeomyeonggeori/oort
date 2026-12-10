@@ -147,5 +147,18 @@
   "directory.liveness.meaningQuiet": "No new signals for a while. It may come back.",
   "directory.liveness.meaningUnresponsive": "No signals for a long time.",
   "directory.liveness.meaningError": "The server rejected a call from this agent.",
-  "directory.liveness.meaningInactive": "This agent's connection is turned off."
+  "directory.liveness.meaningInactive": "This agent's connection is turned off.",
+  "directory.wake.label": "Wake again",
+  "directory.wake.requestedSentence": "Wake signal sent. The label will show shortly if the agent picks up the work.",
+  "directory.wake.wokenLead": "Wake signal sent",
+  "directory.wake.cooldownSeconds": "You can wake it again in {count, plural, one {# second} other {# seconds}}",
+  "directory.wake.cooldownMinutes": "You can wake it again in {count, plural, one {# minute} other {# minutes}}",
+  "directory.wake.limitedHourly": "Hourly wake limit reached.",
+  "directory.wake.limitedHourlyShort": "Hourly wake limit reached",
+  "directory.wake.limitedRecent": "Just sent a wake signal.",
+  "directory.wake.limitedRecentShort": "Just sent a wake signal",
+  "directory.wake.failureNotFound": "Couldn't wake it. This server may not use a doorbell, or you may not have permission to wake it.",
+  "directory.wake.failureConflict": "Can't wake it. The connection is off or no doorbell is registered.",
+  "directory.wake.failureForbidden": "You don't have permission to wake this agent.",
+  "directory.wake.failureUnknown": "Couldn't wake it again. Try again in a moment."
 }

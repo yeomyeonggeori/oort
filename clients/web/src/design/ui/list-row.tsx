@@ -127,9 +127,11 @@ function ListRowContent({
   trailing,
   stackClassName,
   stackAriaHidden,
+  srSummary,
 }: Omit<ListRowSlots, "after"> & {
   stackClassName?: string;
   stackAriaHidden?: boolean;
+  srSummary?: string;
 }) {
   return (
     <>
@@ -141,6 +143,7 @@ function ListRowContent({
         <span className={TITLE_CLASS}>{title}</span>
         <span className={SUBTITLE_CLASS}>{subtitle}</span>
       </span>
+      {srSummary ? <span className="sr-only">{srSummary}</span> : null}
       {trailing ? (
         <span className="flex shrink-0 items-center gap-2">{trailing}</span>
       ) : null}
@@ -188,8 +191,10 @@ type StaticListRowProps = Omit<LiHTMLAttributes<HTMLLIElement>, "title"> &
   ListRowSlots & {
     /** 두 층 글자 기둥에 붙는 보조 클래스(예: `@container`). */
     stackClassName?: string;
-    /** 보이는 두 층을 보조기술에서 숨기고 `after` 의 한 문장(`sr-only`)으로 대신 읽힐 때. */
+    /** 보이는 두 층을 보조기술에서 숨기고 `srSummary`(`sr-only`)로 대신 읽힐 때. */
     stackAriaHidden?: boolean;
+    /** 보조기술 요약 문장(`sr-only`). 끝 칸 단추(`trailing`)보다 먼저 읽히도록 그 앞에 놓는다. */
+    srSummary?: string;
     /** 안쪽 줄 상자(`ROW_CLASS`)의 보조 클래스. */
     rowClassName?: string;
   };
@@ -208,6 +213,7 @@ export const StaticListRow = forwardRef<HTMLLIElement, StaticListRowProps>(
       after,
       stackClassName,
       stackAriaHidden,
+      srSummary,
       rowClassName,
       className,
       ...rest
@@ -229,6 +235,7 @@ export const StaticListRow = forwardRef<HTMLLIElement, StaticListRowProps>(
             trailing={trailing}
             stackClassName={stackClassName}
             stackAriaHidden={stackAriaHidden}
+            srSummary={srSummary}
           />
         </div>
         {after}

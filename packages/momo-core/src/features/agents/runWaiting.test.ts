@@ -1,3 +1,4 @@
+import { catalog as enCatalog } from "../../i18n/generated/en-US";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { createMessageCopy } from "../../testkit/i18n";
 import { describe, expect, it } from "vitest";
@@ -33,6 +34,7 @@ import {
   runStateWord,
   UNCOLLECTED_AFTER_MS,
   UNCOLLECTED_WORD,
+  uncollectedWord,
   uncollectedDeadlineMs,
   uncollectedReason,
   waitingLead,
@@ -707,5 +709,34 @@ describe("한 run의 상태 낱말은 한 함수가 고른다 (#4285 design-revi
       expect(card).toBe(runStateWord(f, NOW));
       expect(workLogStateLabel(log, "live", f, NOW)).toBe(runStateWord(f, NOW));
     }
+  });
+});
+
+describe("영어 사전 전달 (#6473): 기다림 낱말·생존 짧은 문구·이유 문장에 한글이 남지 않는다", () => {
+  const en = createMessageCopy({ messageLocale: "en-US", catalog: enCatalog });
+
+  it("uncollectedWord · waitingLead · uncollectedReason · queuedWaitCopy 가 영어 사전에서 나온다", () => {
+    expect(uncollectedWord(en)).toBe("Not picked up yet");
+    expect(uncollectedWord(en)).not.toMatch(/[가-힣]/);
+    expect(waitingLead(liveness("woken_not_collected", 3 * 60), NOW, "short", en)).toBe("Not picked up");
+    expect(waitingLead(liveness("woken_not_collected", 3 * 60), NOW, "text", en)).toBe(
+      "Woken, not picked up yet"
+    );
+    expect(waitingLead(liveness("unresponsive", 3 * 60), NOW, "short", en)).toBe("No response");
+    expect(waitingLead(liveness("inactive", 3 * 60), NOW, "short", en)).toBe("Off");
+    expect(uncollectedReason(liveness("woken_not_collected"), en)).toBe("Connection may be off");
+    expect(uncollectedReason(liveness("work_waiting"), en)).toBeUndefined();
+
+    const copy = queuedWaitCopy(en, {
+      facts: facts({ queuedAtMs: NOW - 10 * MIN }),
+      nowMs: NOW,
+      liveness: liveness("woken_not_collected", 3 * 60),
+      form: "short",
+    });
+    expect(copy?.word).toBe("Not picked up yet");
+    expect(copy?.word).not.toMatch(/[가-힣]/);
+    expect(copy?.detail).toContain("Not picked up");
+    expect(copy?.reason).toBe("Connection may be off");
+    expect(copy?.reason).not.toMatch(/[가-힣]/);
   });
 });

@@ -9,6 +9,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import type { RosterMember } from "@momo/core/lib/api";
 import { createHostedConnection, getHostedConnection, listHostedConnections } from "@momo/core/features/hostedAgents/api";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { HostedAgentWizard } from "@/features/hostedAgents/HostedAgentWizard";
 import { clearAllFirstAgentMarkers } from "./firstAgentStore";
 import { FirstAgentStage } from "./FirstAgentStage";
 
@@ -50,6 +51,7 @@ vi.mock("@momo/core/features/settings/api", async (importOriginal) => {
       roleLabels: {},
       welcomeAgentMemberId: null,
       welcomePrompt: "",
+      subscriptionAgentsEnabled: true,
     })),
   };
 });
@@ -135,25 +137,10 @@ async function waitFor(check: () => boolean, label: string): Promise<void> {
   const assertHeld = () => {
     if (!check()) throw new Error(`waitFor ${label}`);
   };
-  const previousJest = (globalThis as { jest?: unknown }).jest;
-  const patchedJest = vi.isFakeTimers();
-  if (patchedJest) {
-    (globalThis as { jest?: unknown }).jest = vi;
-  }
-  try {
-    await rtlWaitFor(assertHeld, { timeout: 5000 });
-  } finally {
-    if (patchedJest) {
-      if (previousJest === undefined) {
-        delete (globalThis as { jest?: unknown }).jest;
-      } else {
-        (globalThis as { jest?: unknown }).jest = previousJest;
-      }
-    }
-  }
+  await rtlWaitFor(assertHeld, { timeout: 5000 });
 }
 
-function mountStage(): HTMLElement {
+function mountTree(element: ReactElement): HTMLElement {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false, staleTime: 30_000, refetchOnWindowFocus: false },
@@ -169,9 +156,7 @@ function mountStage(): HTMLElement {
     createElement(
       SessionProvider,
       { value: sessionValue() },
-      createElement(HashRouter, null, createElement(FirstAgentStage, {
-        onContinue: () => undefined,
-      }))
+      createElement(HashRouter, null, element)
     )
   );
   act(() => {
@@ -188,6 +173,8 @@ beforeAll(() => {
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
   clearAllFirstAgentMarkers();
+  vi.mocked(listHostedConnections).mockClear();
+  vi.mocked(createHostedConnection).mockClear();
   vi.mocked(listHostedConnections).mockResolvedValue({ connections: [] });
   vi.mocked(createHostedConnection).mockResolvedValue({
     connection: {
@@ -229,26 +216,28 @@ afterEach(() => {
   mountedHost = null;
 });
 
-describe("M-G 실제 위저드 발급 응답이 dd 한 칸이다", () => {
-  it("create 응답의 비밀이 DOM 과 콘솔에 한 번이다", async () => {
+describe("M-G 실제 위저드 발급 응답이 dd 한 칸이다 + 첫 실행 분리 (#6616)", () => {
+  it("HostedAgentWizard create 응답의 비밀이 DOM 과 콘솔에 한 번이다", async () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
     const debug = vi.spyOn(console, "debug").mockImplementation(() => undefined);
-    mountStage();
-    await waitFor(
-      () => document.querySelector("#ai-connect-grok") !== null,
-      "rows"
+    mountTree(
+      createElement(HostedAgentWizard, {
+        open: true,
+        onOpenChange: () => undefined,
+        opener: null,
+        entry: "settings",
+        launch: {
+          presetId: "grok",
+          displayName: "그록봇",
+          handle: "grokbot",
+          autoAdvance: "create",
+        },
+        onPairingSaved: () => undefined,
+      })
     );
-    const radio = document.querySelector<HTMLInputElement>("#ai-connect-grok");
-    if (!radio) throw new Error("row");
-    act(() => radio.click());
-    act(() => {
-      document
-        .querySelector<HTMLButtonElement>('[data-testid="first-agent-continue"]')
-        ?.click();
-    });
     await waitFor(
       () => document.querySelector('[data-testid="hosted-pairing-card"]') !== null,
       "wizard pairing"
@@ -269,5 +258,20 @@ describe("M-G 실제 위저드 발급 응답이 dd 한 칸이다", () => {
     error.mockRestore();
     info.mockRestore();
     debug.mockRestore();
+  });
+
+  it("FirstAgentStage는 팀 호스티드 위저드나 관리자 API를 부르지 않는다", async () => {
+    mountTree(
+      createElement(FirstAgentStage, {
+        onContinue: () => undefined,
+      })
+    );
+    await waitFor(
+      () => document.querySelector('[data-testid="first-agent-stage"]') !== null,
+      "first-agent-stage"
+    );
+    expect(document.querySelector('[data-testid="hosted-pairing-card"]')).toBeNull();
+    expect(vi.mocked(listHostedConnections)).not.toHaveBeenCalled();
+    expect(vi.mocked(createHostedConnection)).not.toHaveBeenCalled();
   });
 });

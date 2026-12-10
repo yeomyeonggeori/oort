@@ -4,22 +4,45 @@ import type {
   LocalHarnessId,
   LocalToolProbe,
 } from "@momo/core/features/hostedAgents/detect";
-import { harnessPill, type HarnessPill } from "@momo/core/features/onboarding/aiConnect";
+import {
+  harnessPill,
+  loginPollNext,
+  type HarnessPill,
+} from "@momo/core/features/onboarding/aiConnect";
 import { detectLocalTools } from "@/lib/tauri";
 
 export type ToolsScanState = "scanning" | "ready" | "rescanned";
 
+interface LoginWatch {
+  polling: boolean;
+  expired: boolean;
+}
+
+const IDLE_WATCH: LoginWatch = { polling: false, expired: false };
+
+export interface LocalToolsWatchFixture {
+  probes: LocalToolProbe[] | null;
+  watch?: Partial<Record<LocalHarnessId, LoginWatch>>;
+}
+
 /**
- * 「내 도구」 4종 감지 + 전체 「다시 찾기」 훅 (#6494, ADR-0228 D1 · 상한 · 로1).
+ * 「내 도구」 · 첫 실행 4종 감지 + 전체 「다시 찾기」 훅 (#6494 · #6616, ADR-0228 D1 · 로1 · 로2).
  *
  * - 데스크탑(`enabled === true`)에서 마운트 시 `detectLocalTools()`를 1회 부른다.
  * - 웹(`enabled === false`)에서는 셸 호출 0회이고 상태를 지어내지 않는다.
  * - `rescanAll()` 한 번으로 네 도구(`claude` · `codex` · `grok` · `gemini`)를
  *   한꺼번에 새로 읽고, 읽는 동안과 끝난 뒤 상태를 알린다.
- * - 앞 둘(`claude` · `codex`)의 로그인 알약도 같은 스캔 결과에서 읽으므로
- *   `detect_local_harnesses` 이중 호출이 없다.
+ * - `startLoginWatch(id)`는 PTY 폴백(터미널 복사) 뒤 완료 기준으로 2초마다 다시 물어
+ *   로그인 완료를 감지한다. 뒤 두 도구(`grok` · `gemini`)는 로그인 상태를 묻지 않는다.
+ * - `fixture`가 있으면(design 캡처) 셸을 부르지 않고 그 값을 쓴다.
  */
-export function useLocalToolsWatch({ enabled }: { enabled: boolean }): {
+export function useLocalToolsWatch({
+  enabled,
+  fixture = null,
+}: {
+  enabled: boolean;
+  fixture?: LocalToolsWatchFixture | null;
+}): {
   probes: LocalToolProbe[] | null;
   scanning: boolean;
   rescanned: boolean;
@@ -28,22 +51,40 @@ export function useLocalToolsWatch({ enabled }: { enabled: boolean }): {
   probeOf: (id: InstallOnlyToolId) => LocalToolProbe | null;
   rescanAll: () => void;
   recheck: (id: LocalHarnessId) => void;
+  startLoginWatch: (id: LocalHarnessId) => void;
 } {
-  const [probes, setProbes] = useState<LocalToolProbe[] | null>(null);
-  const [scanning, setScanning] = useState<boolean>(enabled);
+  const [probes, setProbes] = useState<LocalToolProbe[] | null>(
+    fixture ? fixture.probes : null
+  );
+  const [scanning, setScanning] = useState<boolean>(
+    fixture ? fixture.probes === null : enabled
+  );
   const [rescanned, setRescanned] = useState<boolean>(false);
   const [rechecking, setRechecking] = useState<Partial<Record<LocalHarnessId, boolean>>>({});
+  const [loginWatch, setLoginWatch] = useState<Partial<Record<LocalHarnessId, LoginWatch>>>(
+    fixture?.watch ?? {}
+  );
   const alive = useRef(true);
   const epochRef = useRef(0);
   const startedSeq = useRef(0);
   const appliedSeq = useRef(0);
   const scanInFlight = useRef(0);
   const recheckInFlight = useRef<Partial<Record<LocalHarnessId, number>>>({});
+  const pollTimers = useRef<Partial<Record<LocalHarnessId, number>>>({});
+  const pollGen = useRef<Partial<Record<LocalHarnessId, number>>>({});
+
+  const stopPoll = useCallback((id: LocalHarnessId) => {
+    window.clearTimeout(pollTimers.current[id]);
+    delete pollTimers.current[id];
+    pollGen.current[id] = (pollGen.current[id] ?? 0) + 1;
+  }, []);
 
   useEffect(() => {
     alive.current = true;
+    const pending = pollTimers.current;
     return () => {
       alive.current = false;
+      for (const timer of Object.values(pending)) window.clearTimeout(timer);
     };
   }, []);
 
@@ -81,28 +122,39 @@ export function useLocalToolsWatch({ enabled }: { enabled: boolean }): {
   );
 
   useEffect(() => {
+    if (fixture !== null) {
+      setProbes(fixture.probes);
+      setScanning(fixture.probes === null);
+      setLoginWatch(fixture.watch ?? {});
+      return;
+    }
     if (!enabled) {
       epochRef.current += 1;
       appliedSeq.current = 0;
       scanInFlight.current = 0;
       recheckInFlight.current = {};
+      for (const timer of Object.values(pollTimers.current)) window.clearTimeout(timer);
+      pollTimers.current = {};
       setScanning(false);
       setRechecking({});
+      setLoginWatch({});
       setProbes(null);
       setRescanned(false);
       return;
     }
     runFullScan(false);
-  }, [enabled, runFullScan]);
+  }, [enabled, fixture, runFullScan]);
 
   const rescanAll = useCallback(() => {
-    if (!enabled || scanInFlight.current > 0) return;
+    if (fixture !== null || !enabled || scanInFlight.current > 0) return;
     runFullScan(true);
-  }, [enabled, runFullScan]);
+  }, [enabled, fixture, runFullScan]);
 
   const recheck = useCallback(
     (id: LocalHarnessId) => {
-      if (!enabled) return;
+      if (fixture !== null || !enabled) return;
+      stopPoll(id);
+      setLoginWatch((prev) => ({ ...prev, [id]: IDLE_WATCH }));
       const epoch = epochRef.current;
       const mine = ++startedSeq.current;
       recheckInFlight.current[id] = (recheckInFlight.current[id] ?? 0) + 1;
@@ -125,7 +177,43 @@ export function useLocalToolsWatch({ enabled }: { enabled: boolean }): {
         }
       })();
     },
-    [enabled, applyProbes]
+    [enabled, fixture, applyProbes, stopPoll]
+  );
+
+  const startLoginWatch = useCallback(
+    (id: LocalHarnessId) => {
+      if (fixture !== null || !enabled) return;
+      stopPoll(id);
+      const epoch = epochRef.current;
+      const mine = pollGen.current[id] ?? 0;
+      const startedAt = Date.now();
+      setLoginWatch((prev) => ({ ...prev, [id]: { polling: true, expired: false } }));
+
+      const tick = async () => {
+        const seq = ++startedSeq.current;
+        try {
+          const next = await detectLocalTools();
+          if (!alive.current || epochRef.current !== epoch || pollGen.current[id] !== mine) return;
+          applyProbes(seq, next);
+          if (next.find((row) => row.id === id)?.auth === "logged_in") {
+            setLoginWatch((prev) => ({ ...prev, [id]: IDLE_WATCH }));
+            return;
+          }
+        } catch {
+          if (!alive.current || epochRef.current !== epoch || pollGen.current[id] !== mine) return;
+        }
+        const wait = loginPollNext(Date.now() - startedAt);
+        if (wait === "stop") {
+          setLoginWatch((prev) => ({ ...prev, [id]: { polling: false, expired: true } }));
+          return;
+        }
+        pollTimers.current[id] = window.setTimeout(() => {
+          void tick();
+        }, wait);
+      };
+      void tick();
+    },
+    [enabled, fixture, applyProbes, stopPoll]
   );
 
   const pill = useCallback(
@@ -134,10 +222,10 @@ export function useLocalToolsWatch({ enabled }: { enabled: boolean }): {
       const found = probes?.find((row) => row.id === id) ?? null;
       return harnessPill(
         found ? { id, installed: found.installed, auth: found.auth } : null,
-        { polling: false, expired: false }
+        loginWatch[id] ?? IDLE_WATCH
       );
     },
-    [probes, scanning, rechecking]
+    [probes, scanning, rechecking, loginWatch]
   );
 
   const probeOf = useCallback(
@@ -158,5 +246,6 @@ export function useLocalToolsWatch({ enabled }: { enabled: boolean }): {
     probeOf,
     rescanAll,
     recheck,
+    startLoginWatch,
   };
 }

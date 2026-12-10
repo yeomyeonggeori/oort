@@ -208,7 +208,7 @@ it('without a compartment (session folder only): revokes loaded and in-flight im
   expect(await store.image(FIXTURE_EXPRESSIONS[1], 'thumb')).toBeNull();
 });
 
-// #5330 owner 11-05 「자꾸 불러오는중이 뜨는데」 — 원인: 앱이 앞으로 돌아올 때(`focusManager`)·연결이 다시 이어질 때·변경 알림이 올 때마다 저장소가
+// #5330 (이미 불러온 목록에서 로딩 상태가 반복 노출되던 결함) — 원인: 앱이 앞으로 돌아올 때(`focusManager`)·연결이 다시 이어질 때·변경 알림이 올 때마다 저장소가
 // 읽은 목록을 **먼저 비우고 `loading` 을 내보내서**(옛 `refresh(true)`·`changed()`) 모든 탭이 「불러오는 중이에요」로 바뀌었다.
 // 지금은 읽은 목록이 곧 캐시이고, 답이 오면 한 번에 바꿔 끼운다. 처음 읽을 때(비어 있을 때)만 `loading` 이다.
 it('keeps the list and the ready state while a full read is in flight — no loading flash when the app returns to the foreground (#5330)', async () => {

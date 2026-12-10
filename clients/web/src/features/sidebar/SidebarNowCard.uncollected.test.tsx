@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import {
@@ -11,9 +11,13 @@ import {
   type Channel,
   type RosterMember,
 } from "@momo/core/lib/api";
+import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { signalFromProgress } from "@momo/core/features/agents/runPhase";
 import type { AgentWorkingSignal } from "@/features/agents/agentWorkingSignal";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 import { SidebarNowCard } from "./SidebarNowCard";
 import { nowCardWaitingAgentId } from "./nowCardLiveness";
 
@@ -86,19 +90,47 @@ function keyed(...signals: AgentWorkingSignal[]) {
   return new Map(signals.map((s) => [`${s.channelId}|${s.memberId}|${s.runId}`, s]));
 }
 
-function mount(signals: AgentWorkingSignal[], liveness?: AgentLiveness | null, live = true) {
+let ko: AppLocale;
+let en: AppLocale;
+
+beforeAll(async () => {
+  ko = await koreanLocale();
+  en = await createAppLocale(
+    {
+      readPreference: () => "en-US",
+      writePreference: () => undefined,
+      readDevice: () => ({ languages: ["en-US"], timeZone: "UTC" }),
+    },
+    { loadCatalog: async () => enCatalog, applyLang: () => undefined }
+  );
+});
+
+const enDirectory = makeDirectory([
+  member(AGENT, "Atlas", "atlas"),
+  member(AGENT2, "Hermes", "hermes"),
+]);
+
+function mount(
+  signals: AgentWorkingSignal[],
+  liveness?: AgentLiveness | null,
+  live = true,
+  locale: AppLocale = ko,
+  dir = directory
+) {
   return render(
-    <MemoryRouter>
-      <SidebarNowCard
-        signals={keyed(...signals)}
-        nowMs={NOW}
-        live={live}
-        directory={directory}
-        channels={channels}
-        selfMemberId="me"
-        liveness={liveness}
-      />
-    </MemoryRouter>
+    <LocaleProvider locale={locale}>
+      <MemoryRouter>
+        <SidebarNowCard
+          signals={keyed(...signals)}
+          nowMs={NOW}
+          live={live}
+          directory={dir}
+          channels={channels}
+          selfMemberId="me"
+          liveness={liveness}
+        />
+      </MemoryRouter>
+    </LocaleProvider>
   );
 }
 
@@ -305,6 +337,57 @@ describe("사이드바 배선", () => {
     expect(SIDEBAR).toMatch(
       /<SidebarNowCard[\s\S]*?signals=\{nowCardSignals\}[\s\S]*?liveness=\{[^}]*nowCardLiveness\.liveness[^}]*\}[\s\S]*?\/>/
     );
+  });
+});
+
+describe("영어 화면 (#6473): 사이드바 지금 카드의 기다림·상태 문장에 한글이 남지 않는다", () => {
+  it("5분을 넘긴 요청과 생존 경고·이유 문장이 전부 영어 사전에서 나온다", () => {
+    mount([queued()], liveness("woken_not_collected"), true, en, enDirectory);
+    const card = screen.getByTestId("sidebar-now-card");
+    expect(screen.getByTestId("sidebar-now-state").textContent).toBe("Not picked up yet");
+    expect(screen.getByTestId("sidebar-now-line").textContent).toBe("#general · Not picked up");
+    expect(screen.getByTestId("sidebar-now-reason").textContent).toBe("Connection may be off");
+    expect(card.textContent ?? "").not.toMatch(/[가-힣]/);
+    const aria = card.getAttribute("aria-label") ?? "";
+    expect(aria).toContain("Not picked up yet");
+    expect(aria).toContain("Not picked up");
+    expect(aria).toContain("Connection may be off");
+    expect(aria).not.toMatch(/[가-힣]/);
+  });
+
+  it("5분 안 대기 순번·가져감·승인 필요·끊긴 상태도 영어 화면에 한글이 없다", () => {
+    mount(
+      [queued({ createdAtMs: NOW - 2 * MIN, queuePosition: 2 })],
+      liveness("unresponsive"),
+      true,
+      en,
+      enDirectory
+    );
+    expect(screen.getByTestId("sidebar-now-state").textContent).toBe("Queued #2");
+    expect(screen.getByTestId("sidebar-now-line").textContent).toBe("#general · No response");
+    expect(screen.getByTestId("sidebar-now-card").textContent ?? "").not.toMatch(/[가-힣]/);
+
+    cleanup();
+    mount(
+      [
+        queued({
+          phase: "claimed",
+          status: "queued",
+          leaseState: "live",
+          claimedAtMs: NOW - 20_000,
+          queuePosition: undefined,
+        }),
+      ],
+      liveness("woken_not_collected"),
+      false,
+      en,
+      enDirectory
+    );
+    const claimedCard = screen.getByTestId("sidebar-now-card");
+    expect(screen.getByTestId("sidebar-now-state").textContent).toBe("Picked up");
+    expect(claimedCard.textContent ?? "").not.toMatch(/[가-힣]/);
+    expect(claimedCard.getAttribute("aria-label") ?? "").toContain("Disconnected, so updates paused");
+    expect(claimedCard.getAttribute("aria-label") ?? "").not.toMatch(/[가-힣]/);
   });
 });
 

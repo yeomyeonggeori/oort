@@ -9,14 +9,19 @@
 // =============================================================================
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  ALLOWED_REGISTRY_FILE_SET,
   DEFAULT_REPO_ROOT,
   compareMessengerMaps,
   generateMessengerMap,
+  redactMessengerMapDiff,
   redactPatternHit,
+  redactTextValue,
+  redactValidationIssue,
   scanForSuspiciousPatterns,
+  validateMessengerMap,
 } from "./lib/messengerMapExtractor.mjs";
 
 const CORE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -27,22 +32,38 @@ function argValue(flag) {
   return idx >= 0 ? process.argv[idx + 1] : null;
 }
 
-const isCheck = process.argv.includes("--check");
-const isStdout = process.argv.includes("--stdout");
-const permissionMatrixPath = argValue("--permission-matrix");
-const outPath = argValue("--out") ? resolve(process.cwd(), argValue("--out")) : DEFAULT_OUT;
+function formatRedactedValue(value) {
+  const { prefix, length } = redactTextValue(value);
+  return `${prefix}… (${length}자)`;
+}
 
-const result = generateMessengerMap({
-  repoRoot: DEFAULT_REPO_ROOT,
-  permissionMatrixPath,
-});
-
-if (!result.validation.ok) {
-  console.error("Messenger map validation FAILED:");
-  for (const issue of result.validation.issues) {
-    console.error(`  [${issue.code}] ${issue.path ?? "(document)"} -> ${issue.actual}`);
+function formatSafePathForLog(root, targetPath) {
+  const rel = relative(root, targetPath);
+  if (rel && !rel.startsWith("..") && !isAbsolute(rel)) {
+    return rel.replaceAll("\\", "/");
   }
-  process.exit(1);
+  return formatRedactedValue(targetPath);
+}
+
+function classifyGenerationError(message) {
+  if (message.startsWith("Source symbol verification failed")) {
+    return { code: "source_symbol_verification_failed", path: "(extractor)" };
+  }
+  if (message.startsWith("Independent registry count check failed")) {
+    return { code: "registry_count_mismatch", path: "(extractor)" };
+  }
+  if (message.includes("Permission matrix path must stay inside repository root")) {
+    return { code: "permission_matrix_path_rejected", path: "(permissionMatrix)" };
+  }
+  return { code: "generation_error", path: "(extractor)" };
+}
+
+function reportValidationIssues(header, issues) {
+  console.error(header);
+  for (const issue of issues) {
+    const redacted = redactValidationIssue(issue);
+    console.error(`  [${redacted.code}] ${redacted.path}: ${redacted.prefix}… (${redacted.length}자)`);
+  }
 }
 
 function reportSuspiciousPatterns(header, hits) {
@@ -51,6 +72,31 @@ function reportSuspiciousPatterns(header, hits) {
     const redacted = redactPatternHit(hit);
     console.error(`  [${redacted.kind}] ${redacted.path}: ${redacted.prefix}… (${redacted.length}자)`);
   }
+}
+
+const isCheck = process.argv.includes("--check");
+const isStdout = process.argv.includes("--stdout");
+const permissionMatrixPath = argValue("--permission-matrix");
+const repoRoot = argValue("--repo-root") ? resolve(process.cwd(), argValue("--repo-root")) : DEFAULT_REPO_ROOT;
+const outPath = argValue("--out") ? resolve(process.cwd(), argValue("--out")) : DEFAULT_OUT;
+
+let result;
+try {
+  result = generateMessengerMap({
+    repoRoot,
+    permissionMatrixPath,
+  });
+} catch (err) {
+  const message = err instanceof Error ? err.message : String(err);
+  const { code, path } = classifyGenerationError(message);
+  console.error("Messenger map generation FAILED:");
+  console.error(`  [${code}] ${path}: ${formatRedactedValue(message)}`);
+  process.exit(1);
+}
+
+if (!result.validation.ok) {
+  reportValidationIssues("Messenger map validation FAILED:", result.validation.issues);
+  process.exit(1);
 }
 
 if (result.suspiciousPatterns.length > 0) {
@@ -62,40 +108,77 @@ if (isStdout) {
   process.stdout.write(result.json);
 } else if (isCheck) {
   if (!existsSync(outPath)) {
-    console.error(`Committed messenger map missing: ${outPath}`);
+    console.error(`Committed messenger map missing: ${formatSafePathForLog(repoRoot, outPath)}`);
     process.exitCode = 1;
   } else {
     const committedRaw = readFileSync(outPath, "utf8");
-    const committedDoc = JSON.parse(committedRaw);
-    const committedSuspicious = scanForSuspiciousPatterns(committedDoc);
-    const diff = compareMessengerMaps(result.document, committedDoc);
-    const exactBytes = committedRaw === result.json;
+    let committedDoc;
+    try {
+      committedDoc = JSON.parse(committedRaw);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error("Committed messenger map validation FAILED:");
+      console.error(`  [invalid_json] (document): ${formatRedactedValue(message)}`);
+      process.exit(1);
+    }
 
+    const allowedFiles = new Set(ALLOWED_REGISTRY_FILE_SET);
+    if (result.extracted.permissionMatrix !== null) {
+      allowedFiles.add(result.extracted.permissionMatrix.file);
+    }
+
+    const committedSuspicious = scanForSuspiciousPatterns(committedDoc);
     if (committedSuspicious.length > 0) {
       reportSuspiciousPatterns(
         "Committed messenger map suspicious pattern scan FAILED:",
         committedSuspicious
       );
       process.exitCode = 1;
-    } else if (!diff.ok || !exactBytes) {
-      console.error("Messenger map DRIFT detected; run `npm run generate:messenger-map --workspace @momo/core`");
-      console.error(JSON.stringify({ exactBytes, diff }, null, 2));
-      process.exitCode = 1;
     } else {
-      console.log(
-        JSON.stringify(
-          {
-            status: "ok",
-            revision: result.document.revision,
-            categories: result.document.categories,
-            entries: result.document.entries.length,
-            unresolvedSources: result.document.unresolvedSources.length,
-            suspiciousPatterns: 0,
-          },
-          null,
-          2
-        )
-      );
+      let committedValidation;
+      let diff;
+      try {
+        committedValidation = validateMessengerMap(committedDoc, {
+          expectPermissionMatrix: result.extracted.permissionMatrix !== null,
+          allowedRegistryFiles: allowedFiles,
+        });
+        diff = compareMessengerMaps(result.document, committedDoc);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        console.error("Committed messenger map validation FAILED:");
+        console.error(`  [invalid_document] (document): ${formatRedactedValue(message)}`);
+        process.exit(1);
+      }
+
+      const exactBytes = committedRaw === result.json;
+      if (!committedValidation.ok || !diff.ok || !exactBytes) {
+        if (!committedValidation.ok) {
+          reportValidationIssues(
+            "Committed messenger map validation FAILED:",
+            committedValidation.issues
+          );
+        }
+        if (!diff.ok || !exactBytes) {
+          console.error("Messenger map DRIFT detected; run `npm run generate:messenger-map --workspace @momo/core`");
+          console.error(JSON.stringify({ exactBytes, diff: redactMessengerMapDiff(diff) }, null, 2));
+        }
+        process.exitCode = 1;
+      } else {
+        console.log(
+          JSON.stringify(
+            {
+              status: "ok",
+              revision: result.document.revision,
+              categories: result.document.categories,
+              entries: result.document.entries.length,
+              unresolvedSources: result.document.unresolvedSources.length,
+              suspiciousPatterns: 0,
+            },
+            null,
+            2
+          )
+        );
+      }
     }
   }
 } else {

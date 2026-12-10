@@ -1,17 +1,45 @@
-// 자리표시 (AP-1a #4186): 선택한 항목 강조 스위치.
-// 자리: 카드 「색상」, 유리 행 아래(청사진 §5.3-a의 페이지 순서). 소유: AP-2b(#4193).
+import { useId } from "react";
+import { updateAppearance, useAppearance } from "@/design/theme";
+import { Switch } from "@/design/ui/switch";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { SettingsRow } from "../shell/SettingsRow";
+
+// 선택한 항목 강조 스위치 (AP-2b #4193 · #6602, 시안 8 C9 ②, ADR-0189 증보 1 · 증보 3 D8).
+// 자리: 카드 「색상」, 유리 행 아래(청사진 §5.3-a의 페이지 순서).
 //
-// 지금은 아무것도 그리지 않는다. 컨트롤은 앱이 그 값을 **실제로 따를 때**, 곧 소비자 규칙이 같은
-// PR에 들어올 때만 연다(ADR-0189 증보 1 「눌러도 안 바뀌는 컨트롤은 먼저 내보내지 않는다」).
-// 소유 이슈는 이 파일만 채우고, 값은 `@/design/theme`의 `updateAppearance`·`useAppearance`로
-// 저장·구독한다. 합성하는 쪽(이 행을 부르는 카드)은 건드리지 않는다.
+// 값은 `@/design/theme`의 외양 저장소(`prominentActive`, 기본 false)에 그대로 저장하고,
+// 루트 속성 `data-prominent-active`가 찍히면 `design/appearance/prominent.css`가 선택한
+// 사이드바 줄 · 레일 항목을 주 색 채움 + 그 위 글자색으로 바꾼다. 누르면 곧바로 반영되고
+// 저장 버튼은 없다. 합성하는 쪽(`ThemeCard.tsx`)은 고치지 않는다.
 
 /**
- * 소유 이슈가 이 행을 열 때 `true`로 바꾼다(컴포넌트를 채우는 같은 PR에서). 열린 행은 슬롯 시험의
- * 「아무것도 안 그린다」 단정에서 빠지고, 이 행을 부르는 합성 쪽 파일은 고치지 않는다.
+ * 이 행이 열려 있다. 슬롯 시험의 「아무것도 안 그린다」 단정에서 빠지고, 이 행을 부르는 합성 쪽 파일은
+ * 고치지 않는다.
  */
-export const PROMINENT_ROW_OPEN: boolean = false;
+export const PROMINENT_ROW_OPEN: boolean = true;
 
-export function ProminentRow(): null {
-  return null;
+export function ProminentRow() {
+  const { prominentActive } = useAppearance();
+  const formatMessage = useFormatMessage();
+  const labelId = useId();
+  const descriptionId = useId();
+
+  return (
+    <SettingsRow
+      label={formatMessage("settings.appearance.prominentActiveLabel")}
+      description={formatMessage("settings.appearance.prominentActiveHint")}
+      labelId={labelId}
+      descriptionId={descriptionId}
+      testId="prominent-active-row"
+      keep
+    >
+      <Switch
+        checked={prominentActive === true}
+        labelledBy={labelId}
+        describedBy={descriptionId}
+        onCheckedChange={(next) => updateAppearance({ prominentActive: next })}
+        testId="prominent-active-toggle"
+      />
+    </SettingsRow>
+  );
 }

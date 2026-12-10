@@ -10,8 +10,7 @@
 //! DELETE /v1/workspaces/{ws}/plugins/{plugin}/grants/{scope}  the caller revokes it
 //! ```
 //!
-//! 결재 원문(2026-10-15, 성재): 「이월 풀고 읽기부터 (추천)」 — 쓰기는 P3로 미룸.
-//! 결재 원문(2026-10-16, 성재): 「미뤄둔 후속도 같이 작업해줘.」
+//! 읽기 경로를 먼저 열고 쓰기(설치·권한·제거) 경로까지 한 체계로 닫는다.
 //!
 //! * **Wire = the deployed core parser.** `packages/momo-core/src/lib/api.ts`
 //!   `pluginCatalogFromWire` / `pluginDetailFromWire` / `pluginMutationFromWire`

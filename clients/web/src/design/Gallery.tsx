@@ -11,10 +11,13 @@ import {
 import {
   ArrowUp,
   Bold,
+  Bot,
+  ChevronRight,
   Code,
   EllipsisVertical,
   Hash,
   Italic,
+  KeyRound,
   Link,
   Moon,
   Pin,
@@ -43,6 +46,9 @@ import {
   CardHeader,
   CardTitle,
 } from "@/design/ui/card";
+import { CardHead } from "@/design/ui/card-head";
+import { PermissionIndicator } from "@/design/ui/permission-indicator";
+import { StatusChip } from "@/design/ui/status-chip";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -1950,6 +1956,7 @@ function GalleryBody() {
       </section>
 
       <UnderlineTabsGallery />
+      <AdminComponentsGallery />
       <CalendarGallery />
 
       <FloatingSurfaceGallery />
@@ -2119,6 +2126,118 @@ function UnderlineTabsGallery() {
           </div>
         </div>
       </Export>
+    </section>
+  );
+}
+
+function AdminComponentsGallery() {
+  const formatMessage = useFormatMessage();
+
+  return (
+    <section
+      className="flex flex-col gap-4 border-b border-line py-6"
+      data-testid="admin-components-gallery"
+    >
+      <h2 className="text-title font-medium text-ink">
+        {formatMessage("common.galleryAdmin.heading")}
+      </h2>
+
+      <div className="flex flex-col gap-4 rounded-xl bg-sheet p-admin-body">
+        <div className="flex flex-col gap-2">
+          <span className="text-meta text-ink-muted">
+            {formatMessage("common.galleryAdmin.cardHeadLabel")}
+          </span>
+          <Export name="CardHead">
+            <div className="grid gap-4 md:grid-cols-2">
+              <Card className="flex flex-col gap-admin-card-gap p-card">
+                <CardHead
+                  icon={<Bot aria-hidden="true" />}
+                  title={formatMessage("common.galleryAdmin.cardHeadSampleTitle")}
+                  count={formatMessage("common.galleryAdmin.cardHeadCount")}
+                  trailing={
+                    <Button type="button" size="sm" variant="ghost">
+                      {formatMessage("common.galleryAdmin.cardHeadAction")}
+                      <ChevronRight aria-hidden="true" />
+                    </Button>
+                  }
+                  testId="gallery-card-head-button"
+                />
+              </Card>
+              <Card className="flex flex-col gap-admin-card-gap p-card">
+                <CardHead
+                  icon={<KeyRound aria-hidden="true" />}
+                  title={formatMessage("common.galleryTabs.tabModels")}
+                  trailing={<PermissionIndicator scope="operator" />}
+                  testId="gallery-card-head-permission"
+                />
+              </Card>
+            </div>
+          </Export>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <span className="text-meta text-ink-muted">
+            {formatMessage("common.galleryAdmin.statusChipLabel")}
+          </span>
+          <Export name="StatusChip">
+            <Card className="flex flex-wrap items-center gap-2 p-card" data-testid="gallery-status-chips">
+              <StatusChip tone="ok" testId="gallery-status-chip-ok">
+                {formatMessage("common.galleryAdmin.toneOk")}
+              </StatusChip>
+              <StatusChip tone="warn" testId="gallery-status-chip-warn">
+                {formatMessage("common.galleryAdmin.toneWarn")}
+              </StatusChip>
+              <StatusChip tone="neutral" testId="gallery-status-chip-neutral">
+                {formatMessage("common.galleryAdmin.toneNeutral")}
+              </StatusChip>
+              <StatusChip tone="agent" testId="gallery-status-chip-agent">
+                {formatMessage("common.galleryAdmin.toneAgent")}
+              </StatusChip>
+              <StatusChip tone="danger" testId="gallery-status-chip-danger">
+                {formatMessage("common.galleryAdmin.toneDanger")}
+              </StatusChip>
+            </Card>
+          </Export>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <span className="text-meta text-ink-muted">
+            {formatMessage("common.galleryAdmin.noticeBandLabel")}
+          </span>
+          <Card className="flex flex-col gap-admin-card-gap p-card" data-testid="gallery-notice-bands">
+            <InlineBanner
+              variant="band"
+              tone="warn"
+              message={formatMessage("common.galleryAdmin.noticeWarnMessage")}
+              detail={formatMessage("common.galleryAdmin.noticeWarnDetail")}
+              actionLabel={formatMessage("common.galleryAdmin.noticeWarnAction")}
+              onAction={() => undefined}
+              testId="gallery-notice-band-warn"
+            />
+            <InlineBanner
+              variant="band"
+              tone="neutral"
+              message={formatMessage("common.galleryAdmin.noticeNeutralMessage")}
+              detail={formatMessage("common.galleryAdmin.noticeNeutralDetail")}
+              actionLabel={formatMessage("common.galleryAdmin.noticeNeutralAction")}
+              onAction={() => undefined}
+              testId="gallery-notice-band-neutral"
+            />
+          </Card>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <span className="text-meta text-ink-muted">
+            {formatMessage("common.galleryAdmin.permissionLabel")}
+          </span>
+          <Export name="PermissionIndicator">
+            <Card className="flex flex-wrap items-center gap-4 p-card" data-testid="gallery-permissions">
+              <PermissionIndicator scope="operator" testId="gallery-permission-operator" />
+              <PermissionIndicator scope="workspaceAdmin" testId="gallery-permission-workspace-admin" />
+            </Card>
+          </Export>
+        </div>
+      </div>
     </section>
   );
 }

@@ -9,7 +9,15 @@ import {
 } from "./copy";
 import { SCHEDULED_FAILURE_REASONS } from "./types";
 import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
+import { catalog as enCatalog } from "../../i18n/generated/en-US";
+import { catalog as esCatalog } from "../../i18n/generated/es-419";
+import { catalog as frCatalog } from "../../i18n/generated/fr-FR";
+import { catalog as jaCatalog } from "../../i18n/generated/ja-JP";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { catalog as zhHansCatalog } from "../../i18n/generated/zh-Hans";
+import { catalog as zhHantCatalog } from "../../i18n/generated/zh-Hant";
+import type { SupportedLocale } from "../../i18n/locale";
+import type { MessageCatalog } from "../../i18n/types";
 import { createMessageCopy } from "../../testkit";
 
 // 문장은 사전(`scheduled.json`)에 있고 `SCHEDULED_COPY`는 그 키 표다(#6058). 명세의 문장을 단정하는 이 시험은 제품과 같은
@@ -97,7 +105,7 @@ const SPEC_3_1: ReadonlyArray<readonly [string, string]> = [
   ["delete.confirm", "지우기"],
   ["delete.pending", "지우는 중"],
   ["empty.title", "예약한 메시지가 없어요"],
-  ["empty.bodyWeb", "메시지를 쓰고 보내기 옆 화살표에서 시각을 고르면 예약돼요"],
+  ["empty.bodyWeb", "메시지를 쓰고 보내기 옆 「예약해서 보내기」 시계 단추에서 시각을 고르면 예약돼요"],
   ["empty.bodyPhone", "보내기 단추를 길게 누르면 예약할 수 있어요"],
   ["empty.action", "대화로 돌아가기"],
   ["load.error", "예약 목록을 불러오지 못했어요"],
@@ -127,7 +135,9 @@ describe("scheduled copy table (UI spec section 3)", () => {
     expect(ko(copy.banner.pending, { place: "channel", count: 2 })).toBe("이 채널에 예약된 메시지 2개");
     expect(ko(copy.banner.pending, { place: "dm", count: 2 })).toBe("이 대화에 예약된 메시지 2개");
     expect(ko(copy.banner.pending, { place: "thread", count: 1 })).toBe("이 스레드에 예약된 메시지 1개");
+    expect(ko(copy.banner.pendingNarrow, { count: 1 })).toBe("예약된 메시지 1개");
     expect(ko(copy.banner.failed, { count: 1 })).toBe("예약한 메시지 1개를 보내지 못했어요");
+    expect(ko(copy.banner.failedNarrow, { count: 1 })).toBe("예약 1개를 보내지 못했어요");
     expect(ko(copy.nav.badgeLabel, { count: 3 })).toBe("보내지 못한 예약 3개");
     expect(ko(copy.list.count, { count: 3 })).toBe("내 예약 3개");
     expect(ko(copy.list.when, { when: "10월 26일 (월) 오전 9:00" })).toBe("10월 26일 (월) 오전 9:00에 보내요");
@@ -233,6 +243,58 @@ describe("failure reason sentences (UI spec 3.2)", () => {
       const lines = failureLines(reason, "channel");
       expect(say(lines.reason).length, reason).toBeGreaterThan(0);
       expect(say(lines.next).length, reason).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("빈 화면 문구와 좁은 판 배너 — 일곱 언어 일관성 (#6598)", () => {
+  const CATALOGS: Record<SupportedLocale, MessageCatalog> = {
+    "ko-KR": koCatalog,
+    "en-US": enCatalog,
+    "ja-JP": jaCatalog,
+    "zh-Hans": zhHansCatalog,
+    "zh-Hant": zhHantCatalog,
+    "es-419": esCatalog,
+    "fr-FR": frCatalog,
+  };
+  const SEVEN_LOCALES = ["ko-KR", "en-US", "ja-JP", "zh-Hans", "zh-Hant", "es-419", "fr-FR"] as const;
+
+  it("일곱 언어 모두 예약 빈 화면 문구가 시계 단추의 낭독 이름(scheduled.trigger.label)을 그대로 담고 옛 화살표 표현이 없다", () => {
+    for (const locale of SEVEN_LOCALES) {
+      const catalog = CATALOGS[locale];
+      expect(Object.hasOwn(catalog, SCHEDULED_COPY.trigger.label), `${locale} trigger.label 정의`).toBe(true);
+      expect(Object.hasOwn(catalog, SCHEDULED_COPY.empty.bodyWeb), `${locale} empty.bodyWeb 정의`).toBe(true);
+      const t = createMessageCopy({ messageLocale: locale, catalog, fallbackCatalog: enCatalog });
+      const triggerLabel = t(SCHEDULED_COPY.trigger.label);
+      const emptyBodyWeb = t(SCHEDULED_COPY.empty.bodyWeb);
+      expect(triggerLabel.trim().length, `${locale} trigger.label`).toBeGreaterThan(0);
+      expect(emptyBodyWeb.trim().length, `${locale} empty.bodyWeb`).toBeGreaterThan(0);
+      expect(emptyBodyWeb, `${locale} empty.bodyWeb가 trigger.label 포함`).toContain(triggerLabel);
+    }
+    const koBody = ko(SCHEDULED_COPY.empty.bodyWeb);
+    expect(koBody).not.toContain("화살표");
+    const en = createMessageCopy({ messageLocale: "en-US", catalog: enCatalog });
+    const enBody = en(SCHEDULED_COPY.empty.bodyWeb);
+    expect(enBody.toLowerCase()).not.toContain("arrow");
+    expect(enBody).not.toMatch(/[\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F]/);
+  });
+
+  it("일곱 언어 모두 좁은 판용 배너 키(pendingNarrow · failedNarrow)와 보기 단추 키가 비어 있지 않다", () => {
+    for (const locale of SEVEN_LOCALES) {
+      const catalog = CATALOGS[locale];
+      for (const key of [
+        SCHEDULED_COPY.banner.pending,
+        SCHEDULED_COPY.banner.pendingNarrow,
+        SCHEDULED_COPY.banner.failed,
+        SCHEDULED_COPY.banner.failedNarrow,
+        SCHEDULED_COPY.banner.action,
+      ] as const) {
+        expect(Object.hasOwn(catalog, key), `${locale} ${key} 정의`).toBe(true);
+      }
+      const t = createMessageCopy({ messageLocale: locale, catalog, fallbackCatalog: enCatalog });
+      expect(t(SCHEDULED_COPY.banner.pendingNarrow, { count: 1 }).trim().length, `${locale} pendingNarrow`).toBeGreaterThan(0);
+      expect(t(SCHEDULED_COPY.banner.failedNarrow, { count: 1 }).trim().length, `${locale} failedNarrow`).toBeGreaterThan(0);
+      expect(t(SCHEDULED_COPY.banner.action).trim().length, `${locale} action`).toBeGreaterThan(0);
     }
   });
 });

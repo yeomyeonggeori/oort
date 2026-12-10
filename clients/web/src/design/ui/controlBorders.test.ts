@@ -69,6 +69,12 @@ const ROLE: Record<string, "control" | "filled" | "container"> = {
   // 담는 것. 카드 경계가 3:1 이면 목록이 격자로 읽히고, 그 안의 버튼이 카드보다
   // 조용해진다 — 위계가 뒤집힌다.
   "card.tsx": "container",
+  // 관리 화면 카드 머리(#6625, 시안 10 H9). 아이콘 칸 · 제목 · 수 칩 · 오른쪽 끝 자리를 담는 행이고 경계가 없다.
+  "card-head.tsx": "container",
+  // 관리 화면 권한 표시(#6625, 시안 10 H9). 자물쇠 12 + 흐린 글 12의 정적 표식이고 경계가 없다.
+  "permission-indicator.tsx": "container",
+  // 관리 화면 상태 칩(#6625, 시안 10 H9). 테두리 없는 옅은 면 채움 칩이고 눌리는 컨트롤이 아니다.
+  "status-chip.tsx": "container",
   // 담는 것. 다이얼로그를 앞으로 세우는 것은 경계가 아니라 스크림과 고도다.
   "dialog.tsx": "container",
   // 담는 것. 다이얼로그의 몸을 확인 문법으로 채운 판이고(#5780), 경계는 그 다이얼로그의 것이다.
