@@ -1645,9 +1645,9 @@ export function Composer({
   const annotations = useMemo(
     () =>
       new Map(
-        candidates.map(member => [member.id, mentionAnnotation(member, viewerHumanId)] as const),
+        candidates.map(member => [member.id, mentionAnnotation(formatMessage, member, viewerHumanId)] as const),
       ),
-    [candidates, viewerHumanId],
+    [formatMessage, candidates, viewerHumanId],
   );
   const annotated = candidates.some(member => annotations.get(member.id)?.line != null);
   // 보조 줄이 있는 시트는 행이 크다 — 높이를 같은 식에서 읽어야 반 행이 안 생긴다.
@@ -1659,12 +1659,13 @@ export function Composer({
   const agentNotice = useMemo(
     () =>
       composerAgentNotice(
+        formatMessage,
         calledAgents(mentionRoutingTarget(text, directory.members)),
         viewerHumanId,
         // 두 줄에 안 드는 큰 글자에서는 꼬리가 잘리므로 「보내도 답하지 않아요」를 앞에 둔다.
         {essentialFirst: noticeEssentialFirst(fontScale)},
       ),
-    [text, directory.members, viewerHumanId, fontScale],
+    [formatMessage, text, directory.members, viewerHumanId, fontScale],
   );
   // iOS 에는 `accessibilityLiveRegion` 이 없다(Android 전용). 한 줄이 새로 서거나 말이 바뀔
   // 때 VoiceOver 에 직접 알린다. 같은 말은 다시 읽지 않고(글을 치는 동안 효과가 되돌지 않게

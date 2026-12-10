@@ -3,9 +3,8 @@ import { Lock } from "lucide-react";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/design/ui/dialog";
-import {
-  AI_AGENTS_PANE_COPY as COPY,
-} from "@momo/core/features/ai/aiHubModel";
+import { AI_AGENTS_PANE_KEYS as KEYS } from "@momo/core/features/ai/aiHubModel";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { isSurfaceProvided } from "@momo/core/features/capabilities/serverSurfaces";
 import type { CreatedAgent } from "@momo/core/lib/api";
 import { CreateAgentDialog } from "@/features/agentHub/CreateAgentDialog";
@@ -34,6 +33,7 @@ function KindRow({
   option: CreateKindOption;
   onChoose: (id: CreateKindId) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const reasonId = useId();
   const locked = option.state === "locked";
   return (
@@ -63,7 +63,7 @@ function KindRow({
             className="rounded-sm bg-muted-soft px-1 py-px text-timestamp font-semibold text-ink-muted"
             data-testid={`create-kind-${option.id}-audience`}
           >
-            {option.desktopHint ? COPY.create.desktopHint : option.audience}
+            {option.desktopHint ? formatMessage(KEYS.create.desktopHint) : option.audience}
           </span>
         </span>
         <span className={cn("break-keep text-meta", locked ? "text-ink-faint" : "text-ink-muted")}>
@@ -101,11 +101,12 @@ export function CreateAgentFlow({
   opener?: HTMLElement | null;
   onCreated?: (created: CreatedAgent) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const [flow, setFlow] = useState<CreateKindId | null>(null);
   const [draft, setDraft] = useState<AgentDraft>(EMPTY_AGENT_DRAFT);
   const [externalLaunch, setExternalLaunch] = useState<HostedWizardLaunch | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
-  const options = createKindOptions({ mayCreate, externalProvided: isExternalProvided() });
+  const options = createKindOptions(formatMessage, { mayCreate, externalProvided: isExternalProvided() });
 
   const choose = (id: CreateKindId) => {
     openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -117,18 +118,18 @@ export function CreateAgentFlow({
     <>
       <Dialog open={open && flow === null} onOpenChange={onOpenChange}>
         <DialogContent className="gap-3 p-6" opener={opener} data-testid="create-agent-chooser">
-          <DialogTitle className="text-title font-bold">{COPY.create.title}</DialogTitle>
+          <DialogTitle className="text-title font-bold">{formatMessage(KEYS.create.title)}</DialogTitle>
           <DialogDescription className="break-keep text-body text-ink-muted">
-            {COPY.create.description}
+            {formatMessage(KEYS.create.description)}
           </DialogDescription>
-          <ul aria-label={COPY.create.title} className="flex min-w-0 flex-col border-t border-line">
+          <ul aria-label={formatMessage(KEYS.create.title)} className="flex min-w-0 flex-col border-t border-line">
             {options.map((option) => (
               <KindRow key={option.id} option={option} onChoose={choose} />
             ))}
           </ul>
           <div className="flex justify-end">
             <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
-              {COPY.create.cancel}
+              {formatMessage(KEYS.create.cancel)}
             </Button>
           </div>
         </DialogContent>

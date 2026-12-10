@@ -2,6 +2,9 @@ import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
 import { ApiError } from "../../lib/api";
 import { settingsRequest, type ProviderFormat } from "../settings/api";
 
+/** 사전 키만 든 표(가지가 있어도 잎은 모두 값 없는 키). */
+type PlainKeyTree = { readonly [name: string]: PlainMessageKey | PlainKeyTree };
+
 // =============================================================================
 // 개인 API 키 클라이언트와 문구 (#3469, 서버 #3415 / ADR-0147 증보 2026-10-03).
 //
@@ -79,14 +82,14 @@ export async function issuePersonalKey(workspaceId: string, input: IssuePersonal
   if (input.apiKey === "") throw new Error("empty personal key");
   const body = await settingsRequest<unknown>(base(workspaceId), { method: "POST", body: JSON.stringify(input) });
   const key = parsePersonalKey(record(body)?.key ?? body);
-  if (!key) throw new ApiError(502, "서버 답을 읽지 못했어요.");
+  if (!key) throw new ApiError(502, "personal key response could not be read");
   return key;
 }
 
 export async function revokePersonalKey(workspaceId: string, keyId: string): Promise<PersonalKey> {
   const body = await settingsRequest<unknown>(`${base(workspaceId)}/${encodeURIComponent(keyId)}/revoke`, { method: "POST" });
   const key = parsePersonalKey(record(body)?.key ?? body);
-  if (!key) throw new ApiError(502, "서버 답을 읽지 못했어요.");
+  if (!key) throw new ApiError(502, "personal key response could not be read");
   return key;
 }
 
@@ -109,7 +112,7 @@ export async function createPersonalKeyAgent(
   );
   const agent = record(body?.agent);
   if (!agent || typeof agent.id !== "string" || typeof agent.handle !== "string" || typeof agent.displayName !== "string") {
-    throw new ApiError(502, "서버 답을 읽지 못했어요.");
+    throw new ApiError(502, "personal key response could not be read");
   }
   return { id: agent.id.toLowerCase(), handle: agent.handle, displayName: agent.displayName };
 }
@@ -191,41 +194,46 @@ export function personalKeyRevokeBody(holder: string): MessageRef<"myTools.perso
   return { key: "myTools.personalKeyRevoke.body", values: { holder } };
 }
 
-export const PERSONAL_KEYS_COPY = {
-  heading: "개인 API 키",
+/** 운영자 구획(개인 키 발급 · 회수)의 사전 키. 화면이 그릴 때 `formatMessage`로 푼다(#6831). */
+export const PERSONAL_KEYS_OPERATOR_KEYS = {
+  heading: "aiHub.personalKeys.heading",
   /** 운영자 구획 머리 옆 한 줄. */
-  operatorScope: "운영자만 발급하고 회수해요",
-  operatorBody:
-    "사람마다 하나씩 발급해요. 발급받은 사람의 본인 전용 에이전트만 이 키로 대답하고, 팀 키로 대신 대답하지 않아요.",
-  issue: "개인 키 발급",
-  columns: { holder: "받는 사람", company: "AI 회사", issuedAt: "발급일", status: "상태" },
-  empty: "아직 발급한 개인 키가 없어요. 사람마다 한 개씩 줄 수 있어요.",
-  loadFailed: "개인 키를 불러오지 못했어요.",
-  /** 서버가 403으로 답했을 때(운영자 판정과 개인 키 권한이 어긋날 때). */
-  operatorOnly: "소유자·관리자만 개인 키를 발급하고 회수해요. 지금 계정은 그 권한이 없어요.",
-  holderGone: "나간 멤버",
-  revoke: "회수",
-  form: {
-    title: "개인 키 발급",
-    holder: "받는 사람",
-    holderPlaceholder: "사람 고르기",
-    noHolder: "발급할 수 있는 멤버가 없어요. 이미 키가 있는 사람은 먼저 회수해야 해요.",
-    provider: "AI 회사",
-    noProviders: "이 서버는 AI 회사 목록을 주지 않아요. 팀 AI 키 설정을 먼저 확인하세요.",
-    key: "API 키",
-    keyPlaceholder: "키를 붙여 넣으세요",
-    keyHint: "발급하면 다시 볼 수 없어요. 키 값은 이 화면에도 남지 않아요.",
-    keyRequired: "키를 붙여 넣으세요. 저장된 키는 다시 내려오지 않아서 매번 새로 넣어요.",
-    label: "메모",
-    labelHint: "선택. 어디에 쓰는 키인지 적어 두세요.",
-    submit: "발급하기",
-    submitting: "발급 중",
-    cancel: "취소",
-    holderRequired: "받는 사람을 고르세요.",
-    addressFixed: "AI 회사는 발급한 뒤 바꿀 수 없어요. 바꾸려면 회수하고 새로 발급해요.",
-    keyCleared: "키는 칸에서 지웠으니 다시 붙여 넣어 주세요.",
+  operatorScope: "aiHub.personalKeys.operatorScope",
+  operatorBody: "aiHub.personalKeys.operatorBody",
+  issue: "aiHub.personalKeys.issue",
+  columns: {
+    holder: "aiHub.personalKeys.columnHolder",
+    company: "aiHub.personalKeys.columnCompany",
+    issuedAt: "aiHub.personalKeys.columnIssuedAt",
+    status: "aiHub.personalKeys.columnStatus",
   },
-} as const;
+  empty: "aiHub.personalKeys.empty",
+  loadFailed: "aiHub.personalKeys.loadFailed",
+  /** 서버가 403으로 답했을 때(운영자 판정과 개인 키 권한이 어긋날 때). */
+  operatorOnly: "aiHub.personalKeys.operatorOnly",
+  holderGone: "aiHub.personalKeys.holderGone",
+  revoke: "aiHub.personalKeys.revoke",
+  form: {
+    title: "aiHub.personalKeys.formTitle",
+    holder: "aiHub.personalKeys.formHolder",
+    holderPlaceholder: "aiHub.personalKeys.formHolderPlaceholder",
+    noHolder: "aiHub.personalKeys.formNoHolder",
+    provider: "aiHub.personalKeys.formProvider",
+    noProviders: "aiHub.personalKeys.formNoProviders",
+    key: "aiHub.personalKeys.formKey",
+    keyPlaceholder: "aiHub.personalKeys.formKeyPlaceholder",
+    keyHint: "aiHub.personalKeys.formKeyHint",
+    keyRequired: "aiHub.personalKeys.formKeyRequired",
+    label: "aiHub.personalKeys.formLabel",
+    labelHint: "aiHub.personalKeys.formLabelHint",
+    submit: "aiHub.personalKeys.formSubmit",
+    submitting: "aiHub.personalKeys.formSubmitting",
+    cancel: "common.action.cancel",
+    holderRequired: "aiHub.personalKeys.formHolderRequired",
+    addressFixed: "aiHub.personalKeys.formAddressFixed",
+    keyCleared: "aiHub.personalKeys.formKeyCleared",
+  },
+} as const satisfies PlainKeyTree;
 
 /** 서버 거절 코드를 사전 키로. 모르는 코드는 서버 문장을 되풀이하지 않고 고정 키로. */
 export function personalKeyErrorKey(

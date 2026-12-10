@@ -3,7 +3,10 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { findLegacyTerms, AI_EXTERNAL_ROWS, AI_EXTERNAL_COPY } from "@momo/core/features/ai/aiHubModel";
+import { findLegacyTerms, AI_EXTERNAL_ROWS, AI_EXTERNAL_KEYS } from "@momo/core/features/ai/aiHubModel";
+import type { AppLocale } from "@/i18n/localeStore";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
 import type { ExternalInput } from "./aiHubOverviewModel";
 
 // AIH-8 (#3438): 「외부 연결」 목차와 상세 라우트. 본문 구획은 자리표시자로 바꿔 라우팅만 본다.
@@ -27,8 +30,11 @@ vi.mock("@/features/hostedAgents/PersonalAssistantsList", () => ({
 vi.mock("@/features/settings/AgentCredentialsSection", () => ({ AgentCredentialsSection: body("agents") }));
 
 const reactActEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-beforeAll(() => {
+// 화면 글은 사전 키다(#6831): 한국어 단정은 한국어 언어 객체로 감싸 그린다.
+let koLocale: AppLocale;
+beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+  koLocale = await koreanLocale();
 });
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -46,18 +52,21 @@ async function mountAt(path: string): Promise<HTMLElement> {
   root = createRoot(host);
   act(() =>
     root?.render(
-      createElement(
-        MemoryRouter,
-        { initialEntries: [`/ai/external${path === "/" ? "" : path}`] },
-        createElement(
-          Routes,
-          null,
-          createElement(Route, {
-            path: "/ai/external/*",
-            element: createElement(AiExternalPane, { offline: false, workspaceId: "w1", memberId: "m1" }),
-          })
-        )
-      )
+      createElement(LocaleProvider, {
+        locale: koLocale,
+        children: createElement(
+          MemoryRouter,
+          { initialEntries: [`/ai/external${path === "/" ? "" : path}`] },
+          createElement(
+            Routes,
+            null,
+            createElement(Route, {
+              path: "/ai/external/*",
+              element: createElement(AiExternalPane, { offline: false, workspaceId: "w1", memberId: "m1" }),
+            })
+          )
+        ),
+      })
     )
   );
   return host;
@@ -91,7 +100,10 @@ describe("외부 연결 목차 (AIH-8)", () => {
     ]);
     expect(el.textContent).not.toMatch(/MCP|Agent Port/);
     expect(el.textContent).not.toContain("합류");
-    expect(el.querySelector('[data-testid="ai-external-permission"]')?.textContent).toBe(AI_EXTERNAL_COPY.permission);
+    expect(el.querySelector('[data-testid="ai-external-permission"]')?.textContent).toBe(
+      "만들고 지우는 건 소유자·관리자만 해요. 그 밖의 멤버는 볼 수만 있어요."
+    );
+    expect(koreanFormatMessage(AI_EXTERNAL_KEYS.permission)).toBe(el.querySelector('[data-testid="ai-external-permission"]')?.textContent);
     expect(el.querySelector('[data-testid="ai-external-code-host-link"]')?.getAttribute("href")).toBe("/settings?section=code");
   });
 
@@ -160,7 +172,7 @@ describe("외부 연결 목차 (AIH-8)", () => {
     for (const row of AI_EXTERNAL_ROWS) {
       for (const text of [row.title, row.summary, ...row.detail]) expect(findLegacyTerms(text), text).toEqual([]);
     }
-    expect(findLegacyTerms(AI_EXTERNAL_COPY.permission)).toEqual([]);
+    expect(findLegacyTerms(koreanFormatMessage(AI_EXTERNAL_KEYS.permission))).toEqual([]);
   });
 });
 

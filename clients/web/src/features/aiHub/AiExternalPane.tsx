@@ -5,9 +5,10 @@ import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import {
   AI_EXTERNAL_BASE_PATH,
-  AI_EXTERNAL_COPY as COPY,
+  AI_EXTERNAL_KEYS as KEYS,
+  AI_EXTERNAL_LINKS,
   AI_EXTERNAL_ROWS,
-  AI_HUB_OVERVIEW_COPY,
+  AI_HUB_OVERVIEW_KEYS,
   aiExternalRow,
   aiHubSection,
   glossaryEntry,
@@ -26,6 +27,7 @@ import { PersonalAssistantsList } from "@/features/hostedAgents/PersonalAssistan
 import { HUB_CHIP_TONE } from "./AiHubOverview";
 import type { AppsRead, ChipTone, ExternalInput, Read } from "./aiHubOverviewModel";
 import { useAppsRead, useExternalReads } from "./useAiHubOverview";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
 // 「외부 연결」 구획 (AIH-8, #3438, 플랜 §2·§7, 시안 panel-external).
@@ -45,23 +47,28 @@ interface PaneProps {
 }
 
 function PaneHead() {
+  const formatMessage = useFormatMessage();
   const entry = glossaryEntry(aiHubSection("external").glossaryId);
   return (
     <div className="mb-6 flex min-w-0 flex-col gap-1" data-testid="ai-hub-pane-external">
-      <h2 className="text-display font-bold text-ink">{entry.term}</h2>
-      <p className="max-w-2xl break-keep text-body text-ink-muted">{entry.meaning}</p>
+      <h2 className="text-display font-bold text-ink">{formatMessage(entry.termKey)}</h2>
+      <p className="max-w-2xl break-keep text-body text-ink-muted">{formatMessage(entry.meaningKey)}</p>
       <p className="max-w-2xl break-keep text-body text-ink-muted" data-testid="ai-external-permission">
-        {COPY.permission}
+        {formatMessage(KEYS.permission)}
       </p>
     </div>
   );
 }
 
-function countChip(row: AiExternalRow, read: AppsRead | null): { text: string; tone: ChipTone } | null {
-  if (read === null || read.state === "absent" || row.countNoun === null) return null;
-  if (read.state === "ok") return { text: `${row.countNoun} ${read.value}`, tone: "neutral" };
-  if (read.state === "denied") return { text: AI_HUB_OVERVIEW_COPY.chip.operatorOnly, tone: "neutral" };
-  if (read.state === "error") return { text: AI_HUB_OVERVIEW_COPY.chip.readFailed, tone: "warn" };
+function countChip(
+  row: AiExternalRow,
+  read: AppsRead | null,
+  formatMessage: ReturnType<typeof useFormatMessage>
+): { text: string; tone: ChipTone } | null {
+  if (read === null || read.state === "absent" || row.countKey === null) return null;
+  if (read.state === "ok") return { text: formatMessage(row.countKey, { count: read.value }), tone: "neutral" };
+  if (read.state === "denied") return { text: formatMessage(AI_HUB_OVERVIEW_KEYS.chip.operatorOnly), tone: "neutral" };
+  if (read.state === "error") return { text: formatMessage(AI_HUB_OVERVIEW_KEYS.chip.readFailed), tone: "warn" };
   return null;
 }
 
@@ -82,8 +89,9 @@ function RowItem({
   hostedBots: Read<number>;
   restoreFocus: boolean;
 }) {
-  const chip = countChip(row, readFor(row.id, input, hostedBots));
-  const to = row.path ?? COPY.inviteHref;
+  const formatMessage = useFormatMessage();
+  const chip = countChip(row, readFor(row.id, input, hostedBots), formatMessage);
+  const to = row.path ?? AI_EXTERNAL_LINKS.inviteHref;
   const titleId = `ai-external-row-title-${row.id}`;
   const linkId = `ai-external-open-id-${row.id}`;
   const linkRef = useRef<HTMLAnchorElement>(null);
@@ -98,10 +106,10 @@ function RowItem({
     >
       <div className="flex min-w-0 basis-full flex-col gap-1 sm:flex-1 sm:basis-pane-sm">
         <h3 id={titleId} className="break-keep text-body font-semibold text-ink">
-          {row.title}
-          {row.legacy && <span className="ml-2 text-meta font-normal text-ink-muted">({row.legacy})</span>}
+          {formatMessage(row.titleKey)}
+          {row.legacyKey && <span className="ml-2 text-meta font-normal text-ink-muted">({formatMessage(row.legacyKey)})</span>}
         </h3>
-        <p className="break-keep text-meta text-ink-muted">{row.summary}</p>
+        <p className="break-keep text-meta text-ink-muted">{formatMessage(row.summaryKey)}</p>
       </div>
       <div className="flex shrink-0 items-center gap-3">
         {chip && (
@@ -111,7 +119,7 @@ function RowItem({
         )}
         <Button asChild variant="secondary" size="sm" className="tap-target">
           <Link ref={linkRef} id={linkId} to={to} aria-labelledby={`${linkId} ${titleId}`} data-testid={`ai-external-open-${row.id}`}>
-            {COPY.open}
+            {formatMessage(KEYS.open)}
           </Link>
         </Button>
       </div>
@@ -120,13 +128,14 @@ function RowItem({
 }
 
 function Index() {
+  const formatMessage = useFormatMessage();
   const { input, hostedBots } = useExternalReads();
   const from = (useLocation().state as { from?: string } | null)?.from;
   return (
     <div className="flex min-w-0 flex-col">
       <PaneHead />
       {isSurfaceProvided("hostedAgentPairing") && <PersonalAssistantsList className="mb-8" />}
-      <ul className="flex min-w-0 flex-col" aria-label={glossaryEntry("externalConnection").term}>
+      <ul className="flex min-w-0 flex-col" aria-label={formatMessage(glossaryEntry("externalConnection").termKey)}>
         {/* 서버가 앱 목록을 싣지 않으면 「앱」 줄은 접힌다(#3860). 열면 접힌 화면만 만나는 진입점은
             세우지 않는다. 같은 서버가 「읽지 못했어요」를 말하는 것도 거짓이라 칩도 함께 빠진다. */}
         {AI_EXTERNAL_ROWS.filter(
@@ -142,13 +151,13 @@ function Index() {
         className="mt-6 flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg bg-surface-muted px-4 py-3"
         data-testid="ai-external-code-host"
       >
-        <p className="min-w-0 flex-1 basis-pane-sm break-keep text-meta text-ink">{COPY.codeHost.text}</p>
+        <p className="min-w-0 flex-1 basis-pane-sm break-keep text-meta text-ink">{formatMessage(KEYS.codeHostText)}</p>
         <Link
-          to={COPY.codeHost.href}
+          to={AI_EXTERNAL_LINKS.codeHostHref}
           data-testid="ai-external-code-host-link"
           className="tap-target inline-flex shrink-0 items-center text-body font-semibold text-ink underline underline-offset-4 press focus-visible:focus-ring"
         >
-          {COPY.codeHost.action}
+          {formatMessage(KEYS.codeHostAction)}
         </Link>
       </div>
     </div>
@@ -156,6 +165,7 @@ function Index() {
 }
 
 function DetailHead({ row, quiet = false }: { row: AiExternalRow; quiet?: boolean }) {
+  const formatMessage = useFormatMessage();
   const headingRef = useRef<HTMLHeadingElement>(null);
   // 상세로 들어오면 포커스를 제목으로 옮겨 화면이 바뀐 것을 읽어 준다(설정 셸의 headingRef와 같은 방식).
   useEffect(() => {
@@ -170,17 +180,19 @@ function DetailHead({ row, quiet = false }: { row: AiExternalRow; quiet?: boolea
         className="tap-target mb-2 inline-flex items-center gap-1 self-start text-meta text-ink-muted press hover:text-ink focus-visible:focus-ring"
       >
         <ChevronLeft aria-hidden="true" className="size-4" />
-        {COPY.back}
+        {formatMessage(KEYS.back)}
       </Link>
       <h2 ref={headingRef} tabIndex={-1} className="break-keep text-display font-bold text-ink">
-        {row.title}
-        {row.detailLegacy && <span className="ml-2 text-body font-normal text-ink-muted">({row.detailLegacy})</span>}
+        {formatMessage(row.titleKey)}
+        {row.detailLegacyKey && (
+          <span className="ml-2 text-body font-normal text-ink-muted">({formatMessage(row.detailLegacyKey)})</span>
+        )}
       </h2>
       {/* quiet: 서버가 이 구획을 싣지 않으면 머리말의 설명 줄도 접는다. 설명은 현재형으로 약속하는데
           본문이 바로 아래에서 부정하면 화면이 스스로를 반박한다. 제목과 돌아가기는 남는다. */}
-      {!quiet && row.detail.map((line) => (
-        <p key={line} className="max-w-2xl break-keep text-body text-ink-muted">
-          {line}
+      {!quiet && row.detailKeys.map((key) => (
+        <p key={key} className="max-w-2xl break-keep text-body text-ink-muted">
+          {formatMessage(key)}
         </p>
       ))}
     </div>

@@ -68,10 +68,881 @@ export const catalog: MessageCatalog = {
       "value": "활동"
     }
   ],
+  "aiHub.accounts.agentNamed": [
+    {
+      "type": 0,
+      "value": "에이전트 @"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "aiHub.accounts.claudeDrivePausedDetail": [
+    {
+      "type": 0,
+      "value": "Anthropic에 확인하는 중이라 oort가 Claude Code 구독으로 에이전트를 대신 구동하지 않아요. 내 맥 터미널의 로그인은 그대로 써요."
+    }
+  ],
+  "aiHub.accounts.desktopSubtitle": [
+    {
+      "type": 0,
+      "value": "이 맥에 로그인한 구독이에요. 나만 쓰고, 로그인은 각 회사의 공식 CLI가 해요."
+    }
+  ],
+  "aiHub.accounts.line": [
+    {
+      "type": 1,
+      "value": "harness"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    }
+  ],
+  "aiHub.accounts.lineWithChip": [
+    {
+      "type": 1,
+      "value": "harness"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "chip"
+    }
+  ],
+  "aiHub.accounts.lineWithDetail": [
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    }
+  ],
+  "aiHub.accounts.myAgentsEmpty": [
+    {
+      "type": 0,
+      "value": "아직 만든 에이전트가 없어요."
+    }
+  ],
+  "aiHub.accounts.myAgentsFailed": [
+    {
+      "type": 0,
+      "value": "에이전트를 불러오지 못했어요."
+    }
+  ],
+  "aiHub.accounts.myAgentsHead": [
+    {
+      "type": 0,
+      "value": "내가 만든 에이전트"
+    }
+  ],
+  "aiHub.accounts.myAgentsLoading": [
+    {
+      "type": 0,
+      "value": "에이전트를 불러오는 중이에요."
+    }
+  ],
+  "aiHub.accounts.myAgentsScope": [
+    {
+      "type": 0,
+      "value": "서버에 있는 것만 보여요"
+    }
+  ],
+  "aiHub.accounts.noAgent": [
+    {
+      "type": 0,
+      "value": "아직 에이전트 없음"
+    }
+  ],
+  "aiHub.accounts.phoneApiKeyNote": [
+    {
+      "type": 0,
+      "value": "API 키는 폰에 저장하지 않아요."
+    }
+  ],
+  "aiHub.accounts.subscriptionHead": [
+    {
+      "type": 0,
+      "value": "구독"
+    }
+  ],
+  "aiHub.accounts.subscriptionScope": [
+    {
+      "type": 0,
+      "value": "이 맥"
+    }
+  ],
+  "aiHub.accounts.webApiKeyNote": [
+    {
+      "type": 0,
+      "value": "API 키는 웹에 저장하지 않아요."
+    }
+  ],
+  "aiHub.accounts.webSubtitle": [
+    {
+      "type": 0,
+      "value": "웹에서는 보기만 해요."
+    }
+  ],
+  "aiHub.agents.active": [
+    {
+      "type": 0,
+      "value": "활성"
+    }
+  ],
+  "aiHub.agents.columnAgent": [
+    {
+      "type": 0,
+      "value": "에이전트"
+    }
+  ],
+  "aiHub.agents.columnBrain": [
+    {
+      "type": 0,
+      "value": "쓰는 AI"
+    }
+  ],
+  "aiHub.agents.columnCallable": [
+    {
+      "type": 0,
+      "value": "부를 수 있는 사람"
+    }
+  ],
+  "aiHub.agents.columnCost": [
+    {
+      "type": 0,
+      "value": "비용"
+    }
+  ],
+  "aiHub.agents.columnStatus": [
+    {
+      "type": 0,
+      "value": "상태"
+    }
+  ],
+  "aiHub.agents.empty": [
+    {
+      "type": 0,
+      "value": "아직 에이전트가 없어요."
+    }
+  ],
+  "aiHub.agents.emptyCanCreate": [
+    {
+      "type": 0,
+      "value": "만들면 채널에서 @로 부를 수 있어요."
+    }
+  ],
+  "aiHub.agents.emptyCannotCreate": [
+    {
+      "type": 0,
+      "value": "에이전트는 워크스페이스 소유자나 관리자가 만들 수 있어요."
+    }
+  ],
+  "aiHub.agents.inactive": [
+    {
+      "type": 0,
+      "value": "사용 중지"
+    }
+  ],
+  "aiHub.agents.loadFailed": [
+    {
+      "type": 0,
+      "value": "에이전트를 불러오지 못했어요."
+    }
+  ],
+  "aiHub.agents.loading": [
+    {
+      "type": 0,
+      "value": "에이전트를 불러오는 중이에요."
+    }
+  ],
+  "aiHub.agents.locked": [
+    {
+      "type": 0,
+      "value": "내가 부를 수 없어요"
+    }
+  ],
+  "aiHub.agents.manageLine": [
+    {
+      "type": 0,
+      "value": "프로필 · 이력 · 연결 상세는 에이전트에서 봐요."
+    }
+  ],
+  "aiHub.agents.offline": [
+    {
+      "type": 0,
+      "value": "연결이 끊겼어요. 마지막으로 받은 내용을 보여 줘요."
+    }
+  ],
+  "aiHub.agents.paused": [
+    {
+      "type": 0,
+      "value": "일시정지"
+    }
+  ],
+  "aiHub.agents.statusUnknown": [
+    {
+      "type": 0,
+      "value": "상태를 볼 수 없어요"
+    }
+  ],
+  "aiHub.agents.tableLabel": [
+    {
+      "type": 0,
+      "value": "에이전트별 쓰는 AI · 부를 수 있는 사람 · 비용 · 상태"
+    }
+  ],
   "aiHub.cohosted.promptLaterNote": [
     {
       "type": 0,
       "value": "나중에 하려면 AI 화면의 개요나 「모델과 키」에서 연결할 수 있어요."
+    }
+  ],
+  "aiHub.create.audienceOperators": [
+    {
+      "type": 0,
+      "value": "소유자·관리자"
+    }
+  ],
+  "aiHub.create.denied": [
+    {
+      "type": 0,
+      "value": "소유자·관리자만 만들 수 있어요."
+    }
+  ],
+  "aiHub.create.description": [
+    {
+      "type": 0,
+      "value": "어떤 AI로 답하게 할지 골라요."
+    }
+  ],
+  "aiHub.create.desktopHint": [
+    {
+      "type": 0,
+      "value": "데스크탑에서 해요"
+    }
+  ],
+  "aiHub.create.externalDescription": [
+    {
+      "type": 0,
+      "value": "직접 운영하는 에이전트를 초대해요. 비용은 운영하는 쪽이 내요."
+    }
+  ],
+  "aiHub.create.externalOff": [
+    {
+      "type": 0,
+      "value": "이 빌드에서는 외부 에이전트를 초대할 수 없어요."
+    }
+  ],
+  "aiHub.create.externalTitle": [
+    {
+      "type": 0,
+      "value": "다른 곳에서 도는 에이전트"
+    }
+  ],
+  "aiHub.create.pending": [
+    {
+      "type": 0,
+      "value": "확인하는 중이에요."
+    }
+  ],
+  "aiHub.create.serverOff": [
+    {
+      "type": 0,
+      "value": "이 서버에서는 꺼져 있어요. 운영자에게 요청하세요."
+    }
+  ],
+  "aiHub.create.teamDescription": [
+    {
+      "type": 0,
+      "value": "팀 AI 키로 답해요. 누구나 부르고, 비용은 팀 몫이에요."
+    }
+  ],
+  "aiHub.create.teamTitle": [
+    {
+      "type": 0,
+      "value": "팀 에이전트"
+    }
+  ],
+  "aiHub.create.unavailable": [
+    {
+      "type": 0,
+      "value": "이 빌드에서는 쓸 수 없어요."
+    }
+  ],
+  "aiHub.create.webReason": [
+    {
+      "type": 0,
+      "value": "로그인과 만들기는 데스크탑 앱에서 해요. 웹에서는 만들 수 없어요."
+    }
+  ],
+  "aiHub.defaults.columnFeature": [
+    {
+      "type": 0,
+      "value": "이 기능은"
+    }
+  ],
+  "aiHub.defaults.columnServes": [
+    {
+      "type": 0,
+      "value": "누구를 위해"
+    }
+  ],
+  "aiHub.defaults.columnUnset": [
+    {
+      "type": 0,
+      "value": "고르지 않으면"
+    }
+  ],
+  "aiHub.defaults.columnUses": [
+    {
+      "type": 0,
+      "value": "이 AI로"
+    }
+  ],
+  "aiHub.defaults.featureGuardrail": [
+    {
+      "type": 0,
+      "value": "승인이 필요한지 판정할 때"
+    }
+  ],
+  "aiHub.defaults.featureLocalTerminal": [
+    {
+      "type": 0,
+      "value": "내 맥 터미널을 열 때"
+    }
+  ],
+  "aiHub.defaults.featureRemoteWork": [
+    {
+      "type": 0,
+      "value": "폰에서 시작한 작업"
+    }
+  ],
+  "aiHub.defaults.featureSummary": [
+    {
+      "type": 0,
+      "value": "첫 인사 · 채널 요약"
+    }
+  ],
+  "aiHub.defaults.featureTeamAgent": [
+    {
+      "type": 0,
+      "value": "팀 에이전트가 대답할 때"
+    }
+  ],
+  "aiHub.defaults.footPersonal": [
+    {
+      "type": 0,
+      "value": "내 줄은 내 구독을 고를 수 있어요. 팀 에이전트는 내 구독으로 넘어가지 않아요."
+    }
+  ],
+  "aiHub.defaults.footTeam": [
+    {
+      "type": 0,
+      "value": "팀 줄은 운영자가 바꿔요. 모델을 직접 고른 에이전트는 자기 모델을 써요."
+    }
+  ],
+  "aiHub.defaults.hintAppCommand": [
+    {
+      "type": 0,
+      "value": "⌘K에서 「테마 바꿔 줘」 · 이 기기에만"
+    }
+  ],
+  "aiHub.defaults.hintGuardrail": [
+    {
+      "type": 0,
+      "value": "가드레일"
+    }
+  ],
+  "aiHub.defaults.hintLocalTerminal": [
+    {
+      "type": 0,
+      "value": "새 세션을 열 때 먼저 쓸 계정 · 이 기기에만"
+    }
+  ],
+  "aiHub.defaults.hintRemoteWork": [
+    {
+      "type": 0,
+      "value": "내 맥에서 도는 원격 작업 · 이 기기에만"
+    }
+  ],
+  "aiHub.defaults.hintSummary": [
+    {
+      "type": 0,
+      "value": "서버가 만들고 팀이 봐요"
+    }
+  ],
+  "aiHub.defaults.hintTeamAgent": [
+    {
+      "type": 0,
+      "value": "멘션, DM, 팀이 보는 곳"
+    }
+  ],
+  "aiHub.defaults.servesMe": [
+    {
+      "type": 0,
+      "value": "나만"
+    }
+  ],
+  "aiHub.defaults.servesTeam": [
+    {
+      "type": 0,
+      "value": "팀 모두"
+    }
+  ],
+  "aiHub.defaults.unsetAppCommandNoKey": [
+    {
+      "type": 0,
+      "value": "팀 AI 키가 없어 쓸 수 없어요."
+    }
+  ],
+  "aiHub.defaults.unsetAppCommandTopKey": [
+    {
+      "type": 0,
+      "value": "팀 AI 키 맨 위 키로 답해요."
+    }
+  ],
+  "aiHub.defaults.unsetAskEachTime": [
+    {
+      "type": 0,
+      "value": "매번 묻기로 해요. 어떤 계정으로 할지 그때 골라요."
+    }
+  ],
+  "aiHub.defaults.unsetMacDefaultLogin": [
+    {
+      "type": 0,
+      "value": "이 맥 기본 로그인으로 열려요."
+    }
+  ],
+  "aiHub.defaults.unsetOff": [
+    {
+      "type": 0,
+      "value": "지금은 꺼져 있어요. 기존 승인 규칙을 그대로 써요."
+    }
+  ],
+  "aiHub.defaults.unsetSummaryNoKey": [
+    {
+      "type": 0,
+      "value": "팀 AI 키가 없어 요약은 쉬고, 첫 인사는 정해진 문구로 나가요."
+    }
+  ],
+  "aiHub.defaults.unsetSummaryTopKey": [
+    {
+      "type": 0,
+      "value": "첫 인사는 팀 AI 키 맨 위 키로 나가요. 채널 요약은 여기서 고를 때까지 만들지 않아요."
+    }
+  ],
+  "aiHub.defaults.unsetTeamAgentAbsent": [
+    {
+      "type": 0,
+      "value": "팀 AI 키가 없어 대답하지 못해요. 내 구독으로 넘어가지 않아요."
+    }
+  ],
+  "aiHub.defaults.unsetTeamAgentMock": [
+    {
+      "type": 0,
+      "value": "저장된 키가 없어 모의 응답으로만 대답해요. 내 구독으로 넘어가지 않아요."
+    }
+  ],
+  "aiHub.defaults.unsetTeamAgentTopKey": [
+    {
+      "type": 0,
+      "value": "팀 AI 키 맨 위 키와 서버 기본 모델로 답해요. 내 구독으로 넘어가지 않아요."
+    }
+  ],
+  "aiHub.external.codeHostAction": [
+    {
+      "type": 0,
+      "value": "설정에서 열기"
+    }
+  ],
+  "aiHub.external.codeHostText": [
+    {
+      "type": 0,
+      "value": "코드 실행 호스트(내 작업이 도는 맥·서버)는 「내 작업」 관련이라 설정에 있어요."
+    }
+  ],
+  "aiHub.external.notFound": [
+    {
+      "type": 0,
+      "value": "이 연결은 찾지 못했어요. 외부 연결에서 다시 골라 주세요."
+    }
+  ],
+  "aiHub.external.permission": [
+    {
+      "type": 0,
+      "value": "만들고 지우는 건 소유자·관리자만 해요. 그 밖의 멤버는 볼 수만 있어요."
+    }
+  ],
+  "aiHub.externalRow.appsCount": [
+    {
+      "type": 0,
+      "value": "설치 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.externalRow.appsDetail1": [
+    {
+      "type": 0,
+      "value": "공식 앱이 할 수 있는 일, 연결하는 곳, 내가 허용한 권한을 확인해요."
+    }
+  ],
+  "aiHub.externalRow.appsSettingsLine": [
+    {
+      "type": 0,
+      "value": "앱은 AI › 외부 연결의 「앱」으로 옮겼어요."
+    }
+  ],
+  "aiHub.externalRow.appsSummary": [
+    {
+      "type": 0,
+      "value": "공식 앱이 할 수 있는 일과 내가 허용한 권한을 확인해요."
+    }
+  ],
+  "aiHub.externalRow.appsTitle": [
+    {
+      "type": 0,
+      "value": "앱"
+    }
+  ],
+  "aiHub.externalRow.externalAgentsCount": [
+    {
+      "type": 0,
+      "value": "연결 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.externalRow.externalAgentsDetail1": [
+    {
+      "type": 0,
+      "value": "다른 인프라에서 도는 에이전트를 이 워크스페이스의 멤버로 들이는 연결이에요."
+    }
+  ],
+  "aiHub.externalRow.externalAgentsDetail2": [
+    {
+      "type": 0,
+      "value": "연결 값은 발급 직후 한 번만 보여요. 해제는 서버가 끊겼다고 답한 뒤에야 끝나요."
+    }
+  ],
+  "aiHub.externalRow.externalAgentsDetailLegacy": [
+    {
+      "type": 0,
+      "value": "에이전트 자격 · MCP · Agent Port"
+    }
+  ],
+  "aiHub.externalRow.externalAgentsLegacy": [
+    {
+      "type": 0,
+      "value": "에이전트 자격"
+    }
+  ],
+  "aiHub.externalRow.externalAgentsSettingsLine": [
+    {
+      "type": 0,
+      "value": "에이전트 자격은 AI › 외부 연결의 「외부 에이전트 연결」로 옮겼어요."
+    }
+  ],
+  "aiHub.externalRow.externalAgentsSummary": [
+    {
+      "type": 0,
+      "value": "다른 곳에서 도는 에이전트를 멤버로 들여요. 연결 값은 발급할 때 한 번만 보여요."
+    }
+  ],
+  "aiHub.externalRow.externalAgentsTitle": [
+    {
+      "type": 0,
+      "value": "외부 에이전트 연결"
+    }
+  ],
+  "aiHub.externalRow.githubDetail1": [
+    {
+      "type": 0,
+      "value": "저장소의 PR, 이슈, 체크 소식이 「GitHub」 이름으로 채널에 와요. 서버에 앱을 한 번 만들고, 워크스페이스마다 연결해요."
+    }
+  ],
+  "aiHub.externalRow.githubDetail2": [
+    {
+      "type": 0,
+      "value": "구독은 채널 헤더의 ⋮ 메뉴에서 더해요. 서버가 내려가 있는 동안의 알림은 다시 오지 않아요."
+    }
+  ],
+  "aiHub.externalRow.githubSummary": [
+    {
+      "type": 0,
+      "value": "저장소의 PR, 이슈, 체크 소식을 채널로 받아요. 연결과 구독을 여기서 확인해요."
+    }
+  ],
+  "aiHub.externalRow.githubTitle": [
+    {
+      "type": 0,
+      "value": "GitHub 알림"
+    }
+  ],
+  "aiHub.externalRow.hostedBotInviteCount": [
+    {
+      "type": 0,
+      "value": "봇 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.externalRow.hostedBotInviteSummary": [
+    {
+      "type": 0,
+      "value": "서버가 대신 돌려 주는 봇을 초대해요. 에이전트 만들기 목록에서도 열려요."
+    }
+  ],
+  "aiHub.externalRow.hostedBotInviteTitle": [
+    {
+      "type": 0,
+      "value": "호스티드 봇 초대"
+    }
+  ],
+  "aiHub.externalRow.incomingCount": [
+    {
+      "type": 0,
+      "value": "주소 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.externalRow.incomingDetail1": [
+    {
+      "type": 0,
+      "value": "외부 서비스가 이 워크스페이스의 채널로 알림을 보내도록 받는 주소를 발급해요."
+    }
+  ],
+  "aiHub.externalRow.incomingDetail2": [
+    {
+      "type": 0,
+      "value": "비밀값은 발급 직후 한 번만 보여요. 서버는 원문을 보관하지 않아요."
+    }
+  ],
+  "aiHub.externalRow.incomingDetailLegacy": [
+    {
+      "type": 0,
+      "value": "웹훅"
+    }
+  ],
+  "aiHub.externalRow.incomingLegacy": [
+    {
+      "type": 0,
+      "value": "웹훅"
+    }
+  ],
+  "aiHub.externalRow.incomingSettingsLine": [
+    {
+      "type": 0,
+      "value": "웹훅은 AI › 외부 연결의 「채널로 들어오는 주소」로 옮겼어요."
+    }
+  ],
+  "aiHub.externalRow.incomingSummary": [
+    {
+      "type": 0,
+      "value": "외부 서비스가 채널에 메시지를 보낼 때 써요. 주소와 비밀값을 발급해요."
+    }
+  ],
+  "aiHub.externalRow.incomingTitle": [
+    {
+      "type": 0,
+      "value": "채널로 들어오는 주소"
+    }
+  ],
+  "aiHub.externalRow.outgoingCount": [
+    {
+      "type": 0,
+      "value": "구독 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.externalRow.outgoingDetail1": [
+    {
+      "type": 0,
+      "value": "워크스페이스에서 일어난 일을 외부 HTTPS 주소로 보내요. 슬랙 알림, 사내 대시보드, 자동화 스크립트를 붙일 때 써요."
+    }
+  ],
+  "aiHub.externalRow.outgoingDetail2": [
+    {
+      "type": 0,
+      "value": "구독은 워크스페이스 전체에 걸려요. 채널 하나만 골라 보낼 수는 없어요."
+    }
+  ],
+  "aiHub.externalRow.outgoingDetailLegacy": [
+    {
+      "type": 0,
+      "value": "이벤트 구독"
+    }
+  ],
+  "aiHub.externalRow.outgoingLegacy": [
+    {
+      "type": 0,
+      "value": "이벤트 구독"
+    }
+  ],
+  "aiHub.externalRow.outgoingSettingsLine": [
+    {
+      "type": 0,
+      "value": "이벤트 구독은 AI › 외부 연결의 「밖으로 보내는 알림」으로 옮겼어요."
+    }
+  ],
+  "aiHub.externalRow.outgoingSummary": [
+    {
+      "type": 0,
+      "value": "워크스페이스에서 일어난 일을 외부 HTTPS 주소로 보내요. 슬랙 알림, 대시보드에 써요."
+    }
+  ],
+  "aiHub.externalRow.outgoingTitle": [
+    {
+      "type": 0,
+      "value": "밖으로 보내는 알림"
+    }
+  ],
+  "aiHub.glossary.agentMeaning": [
+    {
+      "type": 0,
+      "value": "@로 부르는 AI 멤버. 쓰는 AI는 내 구독, 팀 키, 외부 중 하나예요."
+    }
+  ],
+  "aiHub.glossary.agentTerm": [
+    {
+      "type": 0,
+      "value": "에이전트"
+    }
+  ],
+  "aiHub.glossary.callableByMeaning": [
+    {
+      "type": 0,
+      "value": "누구나 또는 한 사람만. 에이전트마다 하나예요."
+    }
+  ],
+  "aiHub.glossary.callableByTerm": [
+    {
+      "type": 0,
+      "value": "부를 수 있는 사람"
+    }
+  ],
+  "aiHub.glossary.costMeaning": [
+    {
+      "type": 0,
+      "value": "답할 때 나가는 돈이 누구 몫인지: 내 구독, 팀, 외부 운영자."
+    }
+  ],
+  "aiHub.glossary.costTerm": [
+    {
+      "type": 0,
+      "value": "비용"
+    }
+  ],
+  "aiHub.glossary.defaultAiMeaning": [
+    {
+      "type": 0,
+      "value": "기능마다 먼저 쓸 AI. 표에서 기능별로 골라요."
+    }
+  ],
+  "aiHub.glossary.defaultAiTerm": [
+    {
+      "type": 0,
+      "value": "기본 AI"
+    }
+  ],
+  "aiHub.glossary.externalConnectionMeaning": [
+    {
+      "type": 0,
+      "value": "oort 밖과 주고받는 통로. 앱 · 채널로 들어오는 주소 · 밖으로 보내는 알림 · 외부 에이전트 연결."
+    }
+  ],
+  "aiHub.glossary.externalConnectionTerm": [
+    {
+      "type": 0,
+      "value": "외부 연결"
+    }
+  ],
+  "aiHub.glossary.myAiAccountMeaning": [
+    {
+      "type": 0,
+      "value": "내가 로그인한 Claude Code·Codex 구독과 내 API 키. 나만 써요."
+    }
+  ],
+  "aiHub.glossary.myAiAccountTerm": [
+    {
+      "type": 0,
+      "value": "내 AI 계정"
+    }
+  ],
+  "aiHub.glossary.myWorkMeaning": [
+    {
+      "type": 0,
+      "value": "내 맥 터미널에서 내 계정으로 직접 하는 일."
+    }
+  ],
+  "aiHub.glossary.myWorkTerm": [
+    {
+      "type": 0,
+      "value": "내 작업"
+    }
+  ],
+  "aiHub.glossary.personalKeyMeaning": [
+    {
+      "type": 0,
+      "value": "운영자가 한 사람에게 발급한 API 키. 그 사람의 본인 전용 에이전트만 써요."
+    }
+  ],
+  "aiHub.glossary.personalKeyTerm": [
+    {
+      "type": 0,
+      "value": "개인 키 · 나만"
+    }
+  ],
+  "aiHub.glossary.teamAiKeyMeaning": [
+    {
+      "type": 0,
+      "value": "운영자가 넣은 API 키. 팀이 같이 쓰고 비용은 팀 몫이에요."
+    }
+  ],
+  "aiHub.glossary.teamAiKeyTerm": [
+    {
+      "type": 0,
+      "value": "팀 AI 키"
     }
   ],
   "aiHub.hero.agentBrainPair": [
@@ -164,6 +1035,308 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "에이전트 보기"
+    }
+  ],
+  "aiHub.hub.agentsPageTagline": [
+    {
+      "type": 0,
+      "value": "@로 부르는 AI 멤버예요."
+    }
+  ],
+  "aiHub.hub.defaultAiDescription": [
+    {
+      "type": 0,
+      "value": "기능마다 먼저 쓸 AI를 골라요. 고르지 않으면 팀 AI 키로 답해요. 내 구독은 내 줄에서만 고를 수 있고, 팀 에이전트는 내 구독을 쓰지 않아요."
+    }
+  ],
+  "aiHub.hub.loginNotStored": [
+    {
+      "type": 0,
+      "value": "로그인 정보는 oort에 저장하지 않아요."
+    }
+  ],
+  "aiHub.hub.phoneAccountsNotice": [
+    {
+      "type": 0,
+      "value": "로그인은 맥에서 해요."
+    }
+  ],
+  "aiHub.hub.subtitle": [
+    {
+      "type": 0,
+      "value": "누가 어떤 AI를 쓰는지, 누가 부를 수 있는지, 비용이 누구 몫인지 한 곳에서 봐요."
+    }
+  ],
+  "aiHub.hub.webAccountsNotice": [
+    {
+      "type": 0,
+      "value": "Claude Code·Codex 로그인은 데스크탑 앱에서 해요. 로그인 정보가 브라우저로 오지 않도록, 내 맥에 설치한 공식 CLI로만 로그인해요."
+    }
+  ],
+  "aiHub.labels.anyone": [
+    {
+      "type": 0,
+      "value": "누구나"
+    }
+  ],
+  "aiHub.labels.callableOnlyMe": [
+    {
+      "type": 0,
+      "value": "나만 부를 수 있어요"
+    }
+  ],
+  "aiHub.labels.callableOnlyOwnerCreator": [
+    {
+      "type": 0,
+      "value": "만든 사람만 부를 수 있어요"
+    }
+  ],
+  "aiHub.labels.callableOnlyOwnerNamed": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님만 부를 수 있어요"
+    }
+  ],
+  "aiHub.labels.costExternal": [
+    {
+      "type": 0,
+      "value": "외부 운영자"
+    }
+  ],
+  "aiHub.labels.costOwnerCreator": [
+    {
+      "type": 0,
+      "value": "만든 사람 구독"
+    }
+  ],
+  "aiHub.labels.costOwnerNamed": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님 구독"
+    }
+  ],
+  "aiHub.labels.costTeam": [
+    {
+      "type": 0,
+      "value": "팀"
+    }
+  ],
+  "aiHub.labels.external": [
+    {
+      "type": 0,
+      "value": "외부"
+    }
+  ],
+  "aiHub.labels.externalSelfRun": [
+    {
+      "type": 0,
+      "value": "외부 (직접 운영)"
+    }
+  ],
+  "aiHub.labels.macOff": [
+    {
+      "type": 0,
+      "value": "맥 꺼짐"
+    }
+  ],
+  "aiHub.labels.macOffDetail": [
+    {
+      "type": 0,
+      "value": "켜지면 답해요. 팀 키로 대신하지 않아요."
+    }
+  ],
+  "aiHub.labels.macOn": [
+    {
+      "type": 0,
+      "value": "맥 켜짐"
+    }
+  ],
+  "aiHub.labels.mentionLine": [
+    {
+      "type": 1,
+      "value": "brain"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "callable"
+    }
+  ],
+  "aiHub.labels.mentionLineStatus": [
+    {
+      "type": 1,
+      "value": "brain"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "callable"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "aiHub.labels.mentionLineStatusFirst": [
+    {
+      "type": 1,
+      "value": "status"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "brain"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "callable"
+    }
+  ],
+  "aiHub.labels.myMacOn": [
+    {
+      "type": 0,
+      "value": "내 맥 켜짐"
+    }
+  ],
+  "aiHub.labels.mySubscription": [
+    {
+      "type": 0,
+      "value": "내 구독"
+    }
+  ],
+  "aiHub.labels.mySubscriptionHarness": [
+    {
+      "type": 0,
+      "value": "내 구독 ("
+    },
+    {
+      "type": 1,
+      "value": "harness"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "aiHub.labels.onlyMe": [
+    {
+      "type": 0,
+      "value": "나만"
+    }
+  ],
+  "aiHub.labels.onlyOwnerCreator": [
+    {
+      "type": 0,
+      "value": "만든 사람만"
+    }
+  ],
+  "aiHub.labels.onlyOwnerNamed": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님만"
+    }
+  ],
+  "aiHub.labels.ownerSubscriptionCreator": [
+    {
+      "type": 0,
+      "value": "만든 사람 개인 구독"
+    }
+  ],
+  "aiHub.labels.ownerSubscriptionNamed": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님 개인 구독"
+    }
+  ],
+  "aiHub.labels.pausedDetail": [
+    {
+      "type": 0,
+      "value": "Claude 구독 대행은 Anthropic 약관 확인 전까지 꺼져 있어요. 내 맥 터미널이나 Remote Control로 직접 쓰는 건 그대로예요."
+    }
+  ],
+  "aiHub.labels.personalKey": [
+    {
+      "type": 0,
+      "value": "개인 키"
+    }
+  ],
+  "aiHub.labels.personalSubscription": [
+    {
+      "type": 0,
+      "value": "개인 구독"
+    }
+  ],
+  "aiHub.labels.personalSubscriptionHarness": [
+    {
+      "type": 0,
+      "value": "개인 구독 ("
+    },
+    {
+      "type": 1,
+      "value": "harness"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "aiHub.labels.teamAiKey": [
+    {
+      "type": 0,
+      "value": "팀 AI 키"
+    }
+  ],
+  "aiHub.labels.teamAiKeyProvider": [
+    {
+      "type": 0,
+      "value": "팀 AI 키 ("
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "aiHub.labels.teamKey": [
+    {
+      "type": 0,
+      "value": "팀 키"
     }
   ],
   "aiHub.memory.actionOpenSettings": [
@@ -352,6 +1525,31 @@ export const catalog: MessageCatalog = {
       "value": "무엇이 기억되나"
     }
   ],
+  "aiHub.mention.lockedHint": [
+    {
+      "type": 0,
+      "value": "고를 수는 있어요. 보내도 답하지 않아요."
+    }
+  ],
+  "aiHub.mention.noticeAndOthers": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " 외 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명도 답하지 않아요."
+    }
+  ],
   "aiHub.modelsKeys.groupMineNote": [
     {
       "type": 0,
@@ -386,6 +1584,602 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "무엇에 어느 AI를 쓰나"
+    }
+  ],
+  "aiHub.nav.agentsPageLine": [
+    {
+      "type": 0,
+      "value": "설정·권한·비용은 AI 화면에서"
+    }
+  ],
+  "aiHub.nav.movedToHub": [
+    {
+      "type": 0,
+      "value": "AI 화면으로 옮겼어요"
+    }
+  ],
+  "aiHub.nav.openInAi": [
+    {
+      "type": 0,
+      "value": "AI에서 열기"
+    }
+  ],
+  "aiHub.nav.paneNote": [
+    {
+      "type": 0,
+      "value": "이 화면은 지금 있는 설정을 그대로 보여줘요. 곧 이 자리에 맞게 다시 짜요."
+    }
+  ],
+  "aiHub.notice.composerNonOwnerCreator": [
+    {
+      "type": 5,
+      "value": "order",
+      "options": {
+        "essentialFirst": {
+          "value": [
+            {
+              "type": 0,
+              "value": "보내도 답하지 않아요. "
+            },
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 5,
+              "value": "josa",
+              "options": {
+                "final": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "은"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "는"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": 0,
+              "value": " 만든 사람만 부를 수 있어요."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 5,
+              "value": "josa",
+              "options": {
+                "final": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "은"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "는"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": 0,
+              "value": " 만든 사람만 부를 수 있어요. 보내도 답하지 않아요."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "aiHub.notice.composerNonOwnerNamed": [
+    {
+      "type": 5,
+      "value": "order",
+      "options": {
+        "essentialFirst": {
+          "value": [
+            {
+              "type": 0,
+              "value": "보내도 답하지 않아요. "
+            },
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 5,
+              "value": "josa",
+              "options": {
+                "final": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "은"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "는"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": 0,
+              "value": " "
+            },
+            {
+              "type": 1,
+              "value": "owner"
+            },
+            {
+              "type": 0,
+              "value": " 님만 부를 수 있어요."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 5,
+              "value": "josa",
+              "options": {
+                "final": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "은"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "는"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": 0,
+              "value": " "
+            },
+            {
+              "type": 1,
+              "value": "owner"
+            },
+            {
+              "type": 0,
+              "value": " 님만 부를 수 있어요. 보내도 답하지 않아요."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "aiHub.notice.composerPaused": [
+    {
+      "type": 5,
+      "value": "order",
+      "options": {
+        "essentialFirst": {
+          "value": [
+            {
+              "type": 0,
+              "value": "보내도 답하지 않아요. "
+            },
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 5,
+              "value": "josa",
+              "options": {
+                "final": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "은"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "는"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": 0,
+              "value": " Claude 구독 대행이 Anthropic 약관 확인 전까지 쉬고 있어요."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 5,
+              "value": "josa",
+              "options": {
+                "final": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "은"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "는"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": 0,
+              "value": " Claude 구독 대행이 Anthropic 약관 확인 전까지 쉬고 있어요. 보내도 답하지 않아요."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "aiHub.notice.hostOfflineCreator": [
+    {
+      "type": 0,
+      "value": "만든 사람 맥이 꺼져 있어요. 켜지면 답해요. 팀 키로 대신하지 않아요."
+    }
+  ],
+  "aiHub.notice.hostOfflineMine": [
+    {
+      "type": 0,
+      "value": "내 맥이 꺼져 있어요. 켜지면 답해요. 팀 키로 대신하지 않아요."
+    }
+  ],
+  "aiHub.notice.hostOfflineNamed": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님 맥이 꺼져 있어요. 켜지면 답해요. 팀 키로 대신하지 않아요."
+    }
+  ],
+  "aiHub.notice.nonOwnerCreator": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "은"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "는"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 만든 사람 "
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "개인 키라서"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "개인 구독이라"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 만든 사람만 부를 수 있어요."
+    }
+  ],
+  "aiHub.notice.nonOwnerNamed": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "은"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "는"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님 "
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "개인 키라서"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "개인 구독이라"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님만 부를 수 있어요."
+    }
+  ],
+  "aiHub.notice.nonOwnerTeamCreator": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "은"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "는"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 만든 사람 "
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "개인 키라서"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "개인 구독이라"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 만든 사람만 부를 수 있어요. 팀 키로 답하는 @"
+    },
+    {
+      "type": 1,
+      "value": "team"
+    },
+    {
+      "type": 0,
+      "value": "에게 물어보거나, 만든 사람에게 부탁해 보세요."
+    }
+  ],
+  "aiHub.notice.nonOwnerTeamNamed": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "은"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "는"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님 "
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "개인 키라서"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "개인 구독이라"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님만 부를 수 있어요. 팀 키로 답하는 @"
+    },
+    {
+      "type": 1,
+      "value": "team"
+    },
+    {
+      "type": 0,
+      "value": "에게 물어보거나, "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님에게 부탁해 보세요."
+    }
+  ],
+  "aiHub.notice.willNotAnswer": [
+    {
+      "type": 0,
+      "value": "보내도 답하지 않아요."
     }
   ],
   "aiHub.overview.agentsDescription": [
@@ -428,6 +2222,18 @@ export const catalog: MessageCatalog = {
       "value": "로그인은 데스크탑 앱에서 해요"
     }
   ],
+  "aiHub.overview.chipEveryone": [
+    {
+      "type": 0,
+      "value": "모두 부름"
+    }
+  ],
+  "aiHub.overview.chipKindNotKnown": [
+    {
+      "type": 0,
+      "value": "쓰는 AI를 아직 몰라요"
+    }
+  ],
   "aiHub.overview.chipKindUnknown": [
     {
       "type": 0,
@@ -439,16 +2245,40 @@ export const catalog: MessageCatalog = {
       "style": null
     }
   ],
+  "aiHub.overview.chipLoginNeeded": [
+    {
+      "type": 0,
+      "value": "로그인 필요"
+    }
+  ],
   "aiHub.overview.chipNotConnected": [
     {
       "type": 0,
       "value": "아직 없어요"
     }
   ],
+  "aiHub.overview.chipOnlyMe": [
+    {
+      "type": 0,
+      "value": "나만 부름"
+    }
+  ],
+  "aiHub.overview.chipOperatorOnly": [
+    {
+      "type": 0,
+      "value": "소유자·관리자만 볼 수 있어요"
+    }
+  ],
   "aiHub.overview.chipReadFailed": [
     {
       "type": 0,
       "value": "읽지 못했어요"
+    }
+  ],
+  "aiHub.overview.chipReady": [
+    {
+      "type": 0,
+      "value": "준비됨"
     }
   ],
   "aiHub.overview.countItems": [
@@ -544,6 +2374,18 @@ export const catalog: MessageCatalog = {
       "value": "팀이 같이 쓰는 API 키와, 무엇에 어느 AI를 쓰는지예요."
     }
   ],
+  "aiHub.overview.nextGoMyTools": [
+    {
+      "type": 0,
+      "value": "내 도구로 가기"
+    }
+  ],
+  "aiHub.overview.nextLoginNeeded": [
+    {
+      "type": 0,
+      "value": "Claude Code나 Codex 구독을 쓰려면 먼저 「내 도구」에서 로그인하세요."
+    }
+  ],
   "aiHub.overview.nudgeAction": [
     {
       "type": 0,
@@ -568,6 +2410,24 @@ export const catalog: MessageCatalog = {
       "value": "열기"
     }
   ],
+  "aiHub.overview.openAgents": [
+    {
+      "type": 0,
+      "value": "에이전트 열기"
+    }
+  ],
+  "aiHub.overview.openExternal": [
+    {
+      "type": 0,
+      "value": "외부 연결 열기"
+    }
+  ],
+  "aiHub.overview.openMyTools": [
+    {
+      "type": 0,
+      "value": "내 도구 열기"
+    }
+  ],
   "aiHub.overview.openSection": [
     {
       "type": 1,
@@ -578,10 +2438,22 @@ export const catalog: MessageCatalog = {
       "value": " 열기"
     }
   ],
+  "aiHub.overview.openTeamKeys": [
+    {
+      "type": 0,
+      "value": "팀 AI 키 열기"
+    }
+  ],
   "aiHub.overview.personalOnly": [
     {
       "type": 0,
       "value": "나만 써요"
+    }
+  ],
+  "aiHub.overview.sharedByTeam": [
+    {
+      "type": 0,
+      "value": "팀이 같이 써요"
     }
   ],
   "aiHub.overview.statusListLabel": [
@@ -592,6 +2464,198 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 상태"
+    }
+  ],
+  "aiHub.overview.webNote": [
+    {
+      "type": 0,
+      "value": "웹에서도 같은 화면이 열려요. 로그인이 필요한 줄만 「데스크탑 앱에서 해요」로 바뀌어요."
+    }
+  ],
+  "aiHub.personalKeys.columnCompany": [
+    {
+      "type": 0,
+      "value": "AI 회사"
+    }
+  ],
+  "aiHub.personalKeys.columnHolder": [
+    {
+      "type": 0,
+      "value": "받는 사람"
+    }
+  ],
+  "aiHub.personalKeys.columnIssuedAt": [
+    {
+      "type": 0,
+      "value": "발급일"
+    }
+  ],
+  "aiHub.personalKeys.columnStatus": [
+    {
+      "type": 0,
+      "value": "상태"
+    }
+  ],
+  "aiHub.personalKeys.empty": [
+    {
+      "type": 0,
+      "value": "아직 발급한 개인 키가 없어요. 사람마다 한 개씩 줄 수 있어요."
+    }
+  ],
+  "aiHub.personalKeys.formAddressFixed": [
+    {
+      "type": 0,
+      "value": "AI 회사는 발급한 뒤 바꿀 수 없어요. 바꾸려면 회수하고 새로 발급해요."
+    }
+  ],
+  "aiHub.personalKeys.formHolder": [
+    {
+      "type": 0,
+      "value": "받는 사람"
+    }
+  ],
+  "aiHub.personalKeys.formHolderPlaceholder": [
+    {
+      "type": 0,
+      "value": "사람 고르기"
+    }
+  ],
+  "aiHub.personalKeys.formHolderRequired": [
+    {
+      "type": 0,
+      "value": "받는 사람을 고르세요."
+    }
+  ],
+  "aiHub.personalKeys.formKey": [
+    {
+      "type": 0,
+      "value": "API 키"
+    }
+  ],
+  "aiHub.personalKeys.formKeyCleared": [
+    {
+      "type": 0,
+      "value": "키는 칸에서 지웠으니 다시 붙여 넣어 주세요."
+    }
+  ],
+  "aiHub.personalKeys.formKeyHint": [
+    {
+      "type": 0,
+      "value": "발급하면 다시 볼 수 없어요. 키 값은 이 화면에도 남지 않아요."
+    }
+  ],
+  "aiHub.personalKeys.formKeyPlaceholder": [
+    {
+      "type": 0,
+      "value": "키를 붙여 넣으세요"
+    }
+  ],
+  "aiHub.personalKeys.formKeyRequired": [
+    {
+      "type": 0,
+      "value": "키를 붙여 넣으세요. 저장된 키는 다시 내려오지 않아서 매번 새로 넣어요."
+    }
+  ],
+  "aiHub.personalKeys.formLabel": [
+    {
+      "type": 0,
+      "value": "메모"
+    }
+  ],
+  "aiHub.personalKeys.formLabelHint": [
+    {
+      "type": 0,
+      "value": "선택. 어디에 쓰는 키인지 적어 두세요."
+    }
+  ],
+  "aiHub.personalKeys.formNoHolder": [
+    {
+      "type": 0,
+      "value": "발급할 수 있는 멤버가 없어요. 이미 키가 있는 사람은 먼저 회수해야 해요."
+    }
+  ],
+  "aiHub.personalKeys.formNoProviders": [
+    {
+      "type": 0,
+      "value": "이 서버는 AI 회사 목록을 주지 않아요. 팀 AI 키 설정을 먼저 확인하세요."
+    }
+  ],
+  "aiHub.personalKeys.formProvider": [
+    {
+      "type": 0,
+      "value": "AI 회사"
+    }
+  ],
+  "aiHub.personalKeys.formSubmit": [
+    {
+      "type": 0,
+      "value": "발급하기"
+    }
+  ],
+  "aiHub.personalKeys.formSubmitting": [
+    {
+      "type": 0,
+      "value": "발급 중"
+    }
+  ],
+  "aiHub.personalKeys.formTitle": [
+    {
+      "type": 0,
+      "value": "개인 키 발급"
+    }
+  ],
+  "aiHub.personalKeys.heading": [
+    {
+      "type": 0,
+      "value": "개인 API 키"
+    }
+  ],
+  "aiHub.personalKeys.holderGone": [
+    {
+      "type": 0,
+      "value": "나간 멤버"
+    }
+  ],
+  "aiHub.personalKeys.issue": [
+    {
+      "type": 0,
+      "value": "개인 키 발급"
+    }
+  ],
+  "aiHub.personalKeys.loadFailed": [
+    {
+      "type": 0,
+      "value": "개인 키를 불러오지 못했어요."
+    }
+  ],
+  "aiHub.personalKeys.operatorBody": [
+    {
+      "type": 0,
+      "value": "사람마다 하나씩 발급해요. 발급받은 사람의 본인 전용 에이전트만 이 키로 대답하고, 팀 키로 대신 대답하지 않아요."
+    }
+  ],
+  "aiHub.personalKeys.operatorOnly": [
+    {
+      "type": 0,
+      "value": "소유자·관리자만 개인 키를 발급하고 회수해요. 지금 계정은 그 권한이 없어요."
+    }
+  ],
+  "aiHub.personalKeys.operatorScope": [
+    {
+      "type": 0,
+      "value": "운영자만 발급하고 회수해요"
+    }
+  ],
+  "aiHub.personalKeys.revoke": [
+    {
+      "type": 0,
+      "value": "회수"
+    }
+  ],
+  "aiHub.status.inquiry": [
+    {
+      "type": 0,
+      "value": "문의 중"
     }
   ],
   "aiHub.tabs.agents": [
@@ -634,6 +2698,269 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "개요"
+    }
+  ],
+  "aiHub.teamKeys.addKey": [
+    {
+      "type": 0,
+      "value": "API 키 추가"
+    }
+  ],
+  "aiHub.teamKeys.agentsUnknown": [
+    {
+      "type": 0,
+      "value": "쓰는 에이전트를 불러오지 못했어요"
+    }
+  ],
+  "aiHub.teamKeys.chainToggle": [
+    {
+      "type": 0,
+      "value": "예비 키와 시도 순서"
+    }
+  ],
+  "aiHub.teamKeys.checkFirst": [
+    {
+      "type": 0,
+      "value": "연결 확인을 하면 줄마다 고를 수 있는 모델이 보여요."
+    }
+  ],
+  "aiHub.teamKeys.columnCompany": [
+    {
+      "type": 0,
+      "value": "AI 회사"
+    }
+  ],
+  "aiHub.teamKeys.columnKey": [
+    {
+      "type": 0,
+      "value": "키"
+    }
+  ],
+  "aiHub.teamKeys.columnStatus": [
+    {
+      "type": 0,
+      "value": "상태"
+    }
+  ],
+  "aiHub.teamKeys.columnUsedBy": [
+    {
+      "type": 0,
+      "value": "쓰는 곳"
+    }
+  ],
+  "aiHub.teamKeys.emptyLine": [
+    {
+      "type": 0,
+      "value": "아직 팀 AI 키가 없어요. 팀 에이전트가 대답하려면 API 키가 하나 필요해요."
+    }
+  ],
+  "aiHub.teamKeys.fallbackBadge": [
+    {
+      "type": 0,
+      "value": "예비"
+    }
+  ],
+  "aiHub.teamKeys.featureAppCommand": [
+    {
+      "type": 0,
+      "value": "말로 앱 설정 바꾸기"
+    }
+  ],
+  "aiHub.teamKeys.featureChannelSummary": [
+    {
+      "type": 0,
+      "value": "채널 요약"
+    }
+  ],
+  "aiHub.teamKeys.featureGreeting": [
+    {
+      "type": 0,
+      "value": "첫 인사"
+    }
+  ],
+  "aiHub.teamKeys.featureTeamAgent": [
+    {
+      "type": 0,
+      "value": "팀 에이전트의 답"
+    }
+  ],
+  "aiHub.teamKeys.firstKeyBadge": [
+    {
+      "type": 0,
+      "value": "맨 위 키"
+    }
+  ],
+  "aiHub.teamKeys.firstKeyNote": [
+    {
+      "type": 0,
+      "value": "고르지 않은 기능은 맨 위 키를 써요."
+    }
+  ],
+  "aiHub.teamKeys.keyNone": [
+    {
+      "type": 0,
+      "value": "아직 넣은 키가 없어요"
+    }
+  ],
+  "aiHub.teamKeys.keysHeading": [
+    {
+      "type": 0,
+      "value": "넣어 둔 키"
+    }
+  ],
+  "aiHub.teamKeys.lastCheckUnknown": [
+    {
+      "type": 0,
+      "value": "이 화면에서는 아직 확인하지 않았어요"
+    }
+  ],
+  "aiHub.teamKeys.mockLine": [
+    {
+      "type": 0,
+      "value": "지금 팀 에이전트는 모의 응답으로만 대답해요."
+    }
+  ],
+  "aiHub.teamKeys.modelsClaude": [
+    {
+      "type": 0,
+      "value": "Claude 모델"
+    }
+  ],
+  "aiHub.teamKeys.modelsGpt": [
+    {
+      "type": 0,
+      "value": "GPT 모델"
+    }
+  ],
+  "aiHub.teamKeys.noAnswerLine": [
+    {
+      "type": 0,
+      "value": "지금 팀 에이전트는 대답하지 못해요."
+    }
+  ],
+  "aiHub.teamKeys.operatorOnly": [
+    {
+      "type": 0,
+      "value": "팀 키는 운영자만 보고 바꿀 수 있어요. 필요하면 운영자에게 요청하세요."
+    }
+  ],
+  "aiHub.teamKeys.operatorOnlyNamed": [
+    {
+      "type": 0,
+      "value": "팀 키는 운영자만 보고 바꿀 수 있어요. 필요하면 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님에게 요청하세요."
+    }
+  ],
+  "aiHub.teamKeys.requestDm": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님에게 메시지"
+    }
+  ],
+  "aiHub.teamKeys.requestHeading": [
+    {
+      "type": 0,
+      "value": "운영자에게 요청"
+    }
+  ],
+  "aiHub.teamKeys.requestHint": [
+    {
+      "type": 0,
+      "value": "키를 넣거나 바꾸는 일은 운영자가 해요."
+    }
+  ],
+  "aiHub.teamKeys.requestNoOperator": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스의 운영자를 찾지 못했어요. 이 서버를 운영하는 사람에게 요청하세요."
+    }
+  ],
+  "aiHub.teamKeys.unknownAddress": [
+    {
+      "type": 0,
+      "value": "알 수 없는 주소"
+    }
+  ],
+  "aiHub.teamKeys.usedByMore": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": ", @"
+    },
+    {
+      "type": 1,
+      "value": "second"
+    },
+    {
+      "type": 0,
+      "value": " 외 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명"
+    }
+  ],
+  "aiHub.teamKeys.usedByNobody": [
+    {
+      "type": 0,
+      "value": "쓰는 곳이 아직 없어요"
+    }
+  ],
+  "aiHub.teamKeys.usedByOne": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    }
+  ],
+  "aiHub.teamKeys.usedByTwo": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": ", @"
+    },
+    {
+      "type": 1,
+      "value": "second"
+    }
+  ],
+  "aiHub.teamKeys.usedByUnknown": [
+    {
+      "type": 0,
+      "value": "쓰는 곳을 불러오지 못했어요"
     }
   ],
   "app.runtimeBadge.desktopTitle": [

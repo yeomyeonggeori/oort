@@ -19,7 +19,7 @@
 
 import type { RosterMember } from "../../lib/api";
 import { attachParticle } from "../../lib/koreanParticle";
-import { aiDefaultFeatureRow } from "../ai/aiHubModel";
+import { AI_TEAM_AGENT_ROW_NAME_KO } from "../ai/aiHubModel";
 import { normalizeAlias, preferredMentionName } from "../routing/helperAliases";
 import { TEAM_AI_DEFAULT_HANDLE } from "../timeline/teamAi";
 import type { ProviderDefaultAi } from "./defaultAi";
@@ -183,7 +183,7 @@ export function teamAiNextStepView(input: TeamAiNextStepInput): TeamAiNextStepVi
 // ---- 문구 (해요체) ---------------------------------------------------------------
 
 /** 기본 AI 표에 실제로 보이는 줄 이름. 같은 화면에서 한 줄을 두 이름으로 부르지 않게 표에서 읽는다. */
-const TEAM_AGENT_ROW = aiDefaultFeatureRow("teamAgent").feature;
+const TEAM_AGENT_ROW = AI_TEAM_AGENT_ROW_NAME_KO;
 
 export const TEAM_AI_NEXT_STEP_COPY = {
   // 도우미 이름이 든 문구는 멤버의 표시 이름으로 채운다(ADR-0201 증보 v3 B10-7). 이름을 글자로 쓰지 않는다.

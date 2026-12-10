@@ -6,22 +6,28 @@ import jaAiHubCatalog from "../../i18n/catalogs/ja-JP/aiHub.json";
 import koAiHubCatalog from "../../i18n/catalogs/ko-KR/aiHub.json";
 import zhHansAiHubCatalog from "../../i18n/catalogs/zh-Hans/aiHub.json";
 import zhHantAiHubCatalog from "../../i18n/catalogs/zh-Hant/aiHub.json";
+import { catalog as enCatalog } from "../../i18n/generated/en-US";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import type { MessageKey } from "../../i18n/generated/messages";
+import { createMessageCopy } from "../../testkit";
 import {
-  AI_HUB_ACCOUNTS_COPY,
+  AI_HUB_ACCOUNTS_KEYS,
   mySubscriptionAgents,
+  subscriptionAgentLine,
   subscriptionAgentStatus,
   subscriptionAgentText,
-  AI_AGENT_PAUSED_STATUS,
+  AI_AGENT_PAUSED_STATUS_KEYS,
   CLAUDE_SUBSCRIPTION_AGENT_PAUSED,
   AI_GLOSSARY,
-  AI_HUB_COPY,
+  AI_AGENTS_PANE_KEYS,
+  AI_HUB_KEYS,
   AI_HUB_FROM_SETTINGS,
   AI_EXTERNAL_ROWS,
   AI_EXTERNAL_SUBSECTIONS,
   aiExternalRowFromSettings,
   AI_HUB_MEMORY_PATH,
-  AI_HUB_NAV_COPY,
-  AI_HUB_OVERVIEW_COPY,
+  AI_HUB_NAV_KEYS,
+  AI_HUB_OVERVIEW_KEYS,
   AI_HUB_SECTIONS,
   AI_HUB_TABS,
   AI_HUB_TABS_NAV_LABEL_KEY,
@@ -41,13 +47,36 @@ import {
   type AiAgentFacts,
   type AiGlossaryId,
   type AiViewer,
+  AI_TEAM_KEYS_KEYS,
+  AI_EXTERNAL_KEYS,
+  AI_TEAM_FEATURE_KEYS,
+  AI_HUB_DEFAULT_ROWS,
+  defaultAiUnsetSentence,
+  teamKeyCompany,
+  teamKeyUsedByAgents,
 } from "./aiHubModel";
+
+// 화면 문장은 사전에 있다(#6831). 시험은 제품과 같은 한국어 생성물로 키를 풀어 예전과 같은 문장을 단정한다.
+const koCopy = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+/** 제품의 `formatMessage` 자리에 넣는 한국어 formatter(모르는 키 · 틀린 인자는 던진다). */
+const koFm = koCopy as unknown as Parameters<typeof aiAgentLabels>[0];
+/** 키 하나 또는 `{ key, values }` 하나를 한국어 문장으로. */
+function ko(ref: string | { key: string; values?: Record<string, unknown> }): string {
+  const { key, values } = typeof ref === "string" ? { key: ref, values: undefined } : ref;
+  return (koCopy as (k: MessageKey, v?: unknown) => string)(key as MessageKey, values);
+}
+/** 키만 든 표(가지 포함)를 한국어 문장 목록으로. */
+function koLeaves(tree: unknown): string[] {
+  if (typeof tree === "string") return [ko(tree)];
+  if (tree && typeof tree === "object") return Object.values(tree).flatMap(koLeaves);
+  return [];
+}
 
 const ME: AiViewer = { humanId: "h-me" };
 const OTHER: AiViewer = { humanId: "h-other" };
 
 function labelsFor(facts: AiAgentFacts, viewer: AiViewer = ME) {
-  return aiAgentLabels(classifyAiAgent(facts, viewer));
+  return aiAgentLabels(koFm, classifyAiAgent(facts, viewer));
 }
 
 describe("용어집", () => {
@@ -64,6 +93,13 @@ describe("용어집", () => {
       "내 작업",
     ]);
     expect(new Set(AI_GLOSSARY.map((e) => e.id)).size).toBe(9);
+  });
+
+  it("화면이 읽는 사전 키의 한국어 값은 용어집 글과 글자째 같다(추출기 · ⌘K가 읽는 글과 어긋나지 않는다, #6831)", () => {
+    for (const entry of AI_GLOSSARY) {
+      expect(ko(entry.termKey), entry.id).toBe(entry.term);
+      expect(ko(entry.meaningKey), entry.id).toBe(entry.meaning);
+    }
   });
 
   it("모든 id 를 조회할 수 있고 한 줄 뜻은 해요체 문장이다", () => {
@@ -87,11 +123,8 @@ describe("용어집", () => {
 
   it("허브 상수 문구도 옛 말이 없다", () => {
     const strings: string[] = [];
-    const walk = (v: unknown): void => {
-      if (typeof v === "string") strings.push(v);
-      else if (v && typeof v === "object") Object.values(v).forEach(walk);
-    };
-    walk(AI_HUB_COPY);
+    strings.push(...koLeaves(AI_HUB_KEYS), ...koLeaves(AI_AGENTS_PANE_KEYS));
+    expect(strings).toContain("누가 어떤 AI를 쓰는지, 누가 부를 수 있는지, 비용이 누구 몫인지 한 곳에서 봐요.");
     expect(strings.length).toBeGreaterThan(10);
     for (const s of strings) expect(findLegacyTerms(s), s).toEqual([]);
   });
@@ -341,7 +374,7 @@ describe("조합 전수 불변식", () => {
     for (const { id, facts, viewer } of all) {
       const c = classifyAiAgent(facts, viewer);
       if (c.brain !== "subscription") continue;
-      const l = aiAgentLabels(c);
+      const l = aiAgentLabels(koFm, c);
       expect(c.callableBy, id).toBe("owner");
       expect(l.callable, id).not.toBe("누구나");
       expect(l.mentionLine ?? "", id).not.toContain("누구나");
@@ -353,7 +386,7 @@ describe("조합 전수 불변식", () => {
     for (const { id, facts, viewer } of all) {
       const c = classifyAiAgent(facts, viewer);
       if (c.brain !== "unknown") continue;
-      const l = aiAgentLabels(c);
+      const l = aiAgentLabels(koFm, c);
       expect([l.brain, l.cost, l.mentionLine, l.mentionBadge, l.host], id).toEqual([null, null, null, null, null]);
       expect(l.lockedForViewer, id).toBe(false);
     }
@@ -362,20 +395,20 @@ describe("조합 전수 불변식", () => {
   it("자물쇠와 비소유자 안내는 구독 + 남의 것일 때만, 같은 조건에서 함께", () => {
     for (const { id, facts, viewer } of all) {
       const c = classifyAiAgent(facts, viewer);
-      const l = aiAgentLabels(c);
+      const l = aiAgentLabels(koFm, c);
       const expected = c.brain === "subscription" && c.ownership === "other";
       expect(l.lockedForViewer, id).toBe(expected);
-      expect(nonOwnerNotice(c, "에이전트") !== null, id).toBe(expected);
-      expect(nonOwnerComposerNotice(c, "에이전트") !== null, id).toBe(expected);
+      expect(nonOwnerNotice(koFm, c, "에이전트") !== null, id).toBe(expected);
+      expect(nonOwnerComposerNotice(koFm, c, "에이전트") !== null, id).toBe(expected);
     }
   });
 
   it("맥 꺼짐 안내와 접미사는 구독 + hostOnline=false 일 때만", () => {
     for (const { id, facts, viewer } of all) {
       const c = classifyAiAgent(facts, viewer);
-      const l = aiAgentLabels(c);
+      const l = aiAgentLabels(koFm, c);
       const expected = c.brain === "subscription" && c.hostOnline === false;
-      expect(hostOfflineNotice(c) !== null, id).toBe(expected);
+      expect(hostOfflineNotice(koFm, c) !== null, id).toBe(expected);
       expect(l.host?.label === "맥 꺼짐", id).toBe(expected);
       expect((l.mentionLine ?? "").endsWith(" · 맥 꺼짐"), id).toBe(expected);
     }
@@ -385,10 +418,10 @@ describe("조합 전수 불변식", () => {
     const promise = /팀 키로 (대신 )?(답해요|답합니다)(?!.*않)/;
     for (const { id, facts, viewer } of all) {
       const c = classifyAiAgent(facts, viewer);
-      const l = aiAgentLabels(c);
+      const l = aiAgentLabels(koFm, c);
       const texts = [
         l.brain, l.callable, l.cost, l.mentionLine, l.mentionBadge, l.host?.label, l.host?.detail,
-        nonOwnerNotice(c, "에이전트"), nonOwnerComposerNotice(c, "에이전트"), hostOfflineNotice(c),
+        nonOwnerNotice(koFm, c, "에이전트"), nonOwnerComposerNotice(koFm, c, "에이전트"), hostOfflineNotice(koFm, c),
       ].filter((t): t is string => t !== null && t !== undefined);
       for (const t of texts) {
         if (c.brain === "subscription") expect(t, id).not.toMatch(promise);
@@ -399,11 +432,11 @@ describe("조합 전수 불변식", () => {
   it("생성된 모든 문장에 옛 말(grep 게이트 대상)이 없고, 줄표·빈 값도 없다", () => {
     for (const { id, facts, viewer } of all) {
       const c = classifyAiAgent(facts, viewer);
-      const l = aiAgentLabels(c);
+      const l = aiAgentLabels(koFm, c);
       const texts = [
         l.brain, l.callable, l.cost, l.mentionLine, l.mentionBadge, l.host?.label, l.host?.detail,
-        nonOwnerNotice(c, "민수의 Claude Code", "김인턴"), nonOwnerNotice(c, "민수의 Claude Code"),
-        nonOwnerComposerNotice(c, "민수의 Claude Code"), hostOfflineNotice(c),
+        nonOwnerNotice(koFm, c, "민수의 Claude Code", "김인턴"), nonOwnerNotice(koFm, c, "민수의 Claude Code"),
+        nonOwnerComposerNotice(koFm, c, "민수의 Claude Code"), hostOfflineNotice(koFm, c),
       ].filter((t): t is string => t !== null && t !== undefined);
       for (const t of texts) {
         expect(t.trim(), id).not.toBe("");
@@ -422,41 +455,42 @@ describe("안내 문구", () => {
   );
 
   it("비소유자 정적 안내(팀 에이전트 있음)", () => {
-    expect(nonOwnerNotice(c, "민수의 Claude Code", "김인턴")).toBe(
+    expect(nonOwnerNotice(koFm, c, "민수의 Claude Code", "김인턴")).toBe(
       "민수의 Claude Code는 민수 님 개인 구독이라 민수 님만 부를 수 있어요. 팀 키로 답하는 @김인턴에게 물어보거나, 민수 님에게 부탁해 보세요."
     );
   });
   it("팀 에이전트가 없으면 앞 문장만", () => {
     const expected = "민수의 Claude Code는 민수 님 개인 구독이라 민수 님만 부를 수 있어요.";
-    expect(nonOwnerNotice(c, "민수의 Claude Code")).toBe(expected);
-    expect(nonOwnerNotice(c, "민수의 Claude Code", "  ")).toBe(expected);
-    expect(nonOwnerNotice(c, "민수의 Claude Code", null)).toBe(expected);
+    expect(nonOwnerNotice(koFm, c, "민수의 Claude Code")).toBe(expected);
+    expect(nonOwnerNotice(koFm, c, "민수의 Claude Code", "  ")).toBe(expected);
+    expect(nonOwnerNotice(koFm, c, "민수의 Claude Code", null)).toBe(expected);
   });
   it("주제 조사는 받침을 따른다", () => {
-    expect(nonOwnerNotice(c, "코드봇")).toMatch(/^코드봇은 /);
-    expect(nonOwnerNotice(c, "hermes")).toMatch(/^hermes는 /);
-    expect(nonOwnerNotice(c, "민수의 Claude Code")).toMatch(/^민수의 Claude Code는 /);
+    expect(nonOwnerNotice(koFm, c, "코드봇")).toMatch(/^코드봇은 /);
+    expect(nonOwnerNotice(koFm, c, "hermes")).toMatch(/^hermes는 /);
+    expect(nonOwnerNotice(koFm, c, "민수의 Claude Code")).toMatch(/^민수의 Claude Code는 /);
   });
   it("composer 한 줄", () => {
-    expect(nonOwnerComposerNotice(c, "민수의 Claude Code")).toBe(
+    expect(nonOwnerComposerNotice(koFm, c, "민수의 Claude Code")).toBe(
       "민수의 Claude Code는 민수 님만 부를 수 있어요. 보내도 답하지 않아요."
     );
   });
   it("소유자 맥 꺼짐: 남/나/이름 모름", () => {
-    expect(hostOfflineNotice(c)).toBe("민수 님 맥이 꺼져 있어요. 켜지면 답해요. 팀 키로 대신하지 않아요.");
+    expect(hostOfflineNotice(koFm, c)).toBe("민수 님 맥이 꺼져 있어요. 켜지면 답해요. 팀 키로 대신하지 않아요.");
     const mine = classifyAiAgent({ brain: "subscription", ownerHumanId: "h-me", hostOnline: false }, ME);
-    expect(hostOfflineNotice(mine)).toBe("내 맥이 꺼져 있어요. 켜지면 답해요. 팀 키로 대신하지 않아요.");
+    expect(hostOfflineNotice(koFm, mine)).toBe("내 맥이 꺼져 있어요. 켜지면 답해요. 팀 키로 대신하지 않아요.");
     const anon = classifyAiAgent({ brain: "subscription", ownerHumanId: "h-me", hostOnline: false }, OTHER);
-    expect(hostOfflineNotice(anon)).toBe("만든 사람 맥이 꺼져 있어요. 켜지면 답해요. 팀 키로 대신하지 않아요.");
+    expect(hostOfflineNotice(koFm, anon)).toBe("만든 사람 맥이 꺼져 있어요. 켜지면 답해요. 팀 키로 대신하지 않아요.");
   });
   it("내 구독에는 비소유자 안내가 없다", () => {
     const mine = classifyAiAgent({ brain: "subscription", ownerHumanId: "h-me" }, ME);
-    expect(nonOwnerNotice(mine, "내 에이전트")).toBeNull();
-    expect(nonOwnerComposerNotice(mine, "내 에이전트")).toBeNull();
+    expect(nonOwnerNotice(koFm, mine, "내 에이전트")).toBeNull();
+    expect(nonOwnerComposerNotice(koFm, mine, "내 에이전트")).toBeNull();
   });
   it("팀 키 비운영자 안내", () => {
-    expect(teamKeyOperatorOnlyNotice("하늘")).toBe("팀 키는 운영자만 보고 바꿀 수 있어요. 필요하면 하늘 님에게 요청하세요.");
-    expect(teamKeyOperatorOnlyNotice()).toBe("팀 키는 운영자만 보고 바꿀 수 있어요. 필요하면 운영자에게 요청하세요.");
+    expect(ko(teamKeyOperatorOnlyNotice("하늘"))).toBe("팀 키는 운영자만 보고 바꿀 수 있어요. 필요하면 하늘 님에게 요청하세요.");
+    expect(ko(teamKeyOperatorOnlyNotice())).toBe("팀 키는 운영자만 보고 바꿀 수 있어요. 필요하면 운영자에게 요청하세요.");
+    expect(ko(teamKeyOperatorOnlyNotice("  "))).toBe("팀 키는 운영자만 보고 바꿀 수 있어요. 필요하면 운영자에게 요청하세요.");
   });
 });
 
@@ -547,60 +581,78 @@ describe("허브 구획과 옛 입구 (AIH-3)", () => {
 
   it("새 안내 문구가 옛 말을 되살리지 않는다", () => {
     const texts = [
-      ...Object.values(AI_HUB_NAV_COPY),
-      ...Object.values(AI_HUB_OVERVIEW_COPY.chip),
-      ...Object.values(AI_HUB_OVERVIEW_COPY.nextAction),
-      ...Object.values(AI_HUB_OVERVIEW_COPY.openLink),
-      AI_HUB_OVERVIEW_COPY.webNote,
+      ...koLeaves(AI_HUB_NAV_KEYS),
+      ...koLeaves(AI_HUB_OVERVIEW_KEYS.chip),
+      ...koLeaves(AI_HUB_OVERVIEW_KEYS.nextAction),
+      ...koLeaves(AI_HUB_OVERVIEW_KEYS.openLink),
+      ko(AI_HUB_OVERVIEW_KEYS.webNote),
     ];
+    expect(texts).toContain("AI 화면으로 옮겼어요");
+    expect(texts).toContain("Claude Code나 Codex 구독을 쓰려면 먼저 「내 도구」에서 로그인하세요.");
     for (const text of texts) expect(findLegacyTerms(text), text).toEqual([]);
   });
 });
 
 describe("내 AI 계정 구독 에이전트 줄 (AIH-4)", () => {
   it("에이전트 줄: 이름이 있으면 @이름, 없으면 아직 없음", () => {
-    expect(subscriptionAgentText("민수-claude")).toBe("에이전트 @민수-claude");
-    expect(subscriptionAgentText("@민수-claude")).toBe("에이전트 @민수-claude");
-    expect(subscriptionAgentText(null)).toBe("아직 에이전트 없음");
-    expect(subscriptionAgentText("  ")).toBe("아직 에이전트 없음");
+    expect(ko(subscriptionAgentText("민수-claude"))).toBe("에이전트 @민수-claude");
+    expect(ko(subscriptionAgentText("@민수-claude"))).toBe("에이전트 @민수-claude");
+    expect(ko(subscriptionAgentText(null))).toBe("아직 에이전트 없음");
+    expect(ko(subscriptionAgentText("  "))).toBe("아직 에이전트 없음");
   });
 
   it("Claude: 기본은 보수 모드라 회색 문의 중이고 부를 수 있다고 말하지 않는다", () => {
     for (const opts of [{}, { claudeDriveEnabled: null }, { claudeDriveEnabled: false }]) {
       const status = subscriptionAgentStatus("claude_code", true, opts);
-      expect(status.chip).toEqual({ text: "문의 중", tone: "neutral" });
+      expect(status.chip?.tone).toBe("neutral");
+      expect(ko(status.chip!.textKey)).toBe("문의 중");
       expect(status.callable).toBe(false);
-      const spoken = `${status.chip?.text} ${status.detail}`;
+      const spoken = `${ko(status.chip!.textKey)} ${ko(status.detailKey!)}`;
       expect(spoken).not.toMatch(/연결됨|부를 수 있|나만 부름|준비/);
-      expect(status.detail).toContain("대신 구동하지 않아요");
+      expect(ko(status.detailKey!)).toContain("대신 구동하지 않아요");
     }
   });
 
   it("Claude: 에이전트가 없어도 이유 한 줄은 있다(칩은 없다)", () => {
     const status = subscriptionAgentStatus("claude_code", false);
     expect(status.chip).toBeNull();
-    expect(status.detail).not.toBeNull();
+    expect(status.detailKey).not.toBeNull();
   });
 
   it("Claude: 서버가 대행을 명시적으로 켠 값만 보수 모드를 푼다", () => {
     const status = subscriptionAgentStatus("claude_code", true, { claudeDriveEnabled: true });
-    expect(status.chip).toEqual({ text: "나만 부름", tone: "ok" });
+    expect(status.chip?.tone).toBe("ok");
+    expect(ko(status.chip!.textKey)).toBe("나만 부름");
     expect(status.callable).toBe(true);
   });
 
   it("Codex는 보수 모드와 무관하다", () => {
-    expect(subscriptionAgentStatus("codex", true)).toEqual({ chip: { text: "나만 부름", tone: "ok" }, detail: null, callable: true });
+    expect(subscriptionAgentStatus("codex", true)).toEqual({
+      chip: { textKey: "aiHub.overview.chipOnlyMe", tone: "ok" },
+      detailKey: null,
+      callable: true,
+    });
+    expect(ko(subscriptionAgentStatus("codex", true).chip!.textKey)).toBe("나만 부름");
     expect(subscriptionAgentStatus("codex", true, { claudeDriveEnabled: false }).callable).toBe(true);
-    expect(subscriptionAgentStatus("codex", false)).toEqual({ chip: null, detail: null, callable: false });
+    expect(subscriptionAgentStatus("codex", false)).toEqual({ chip: null, detailKey: null, callable: false });
+  });
+
+  it("구독 줄 한 줄은 예전 폰 줄과 글자째 같다(#6831)", () => {
+    const fm = koCopy as unknown as Parameters<typeof subscriptionAgentLine>[0];
+    expect(subscriptionAgentLine(fm, "claude_code", { name: "지후-claude" })).toBe(
+      "Claude Code · 에이전트 @지후-claude · 문의 중. Anthropic에 확인하는 중이라 oort가 Claude Code 구독으로 에이전트를 대신 구동하지 않아요. 내 맥 터미널의 로그인은 그대로 써요."
+    );
+    expect(subscriptionAgentLine(fm, "claude_code", null)).toBe(
+      "Claude Code · 아직 에이전트 없음. Anthropic에 확인하는 중이라 oort가 Claude Code 구독으로 에이전트를 대신 구동하지 않아요. 내 맥 터미널의 로그인은 그대로 써요."
+    );
+    expect(subscriptionAgentLine(fm, "codex", { name: "지후-codex" })).toBe("Codex · 에이전트 @지후-codex · 나만 부름");
+    expect(subscriptionAgentLine(fm, "codex", null)).toBe("Codex · 아직 에이전트 없음");
   });
 
   it("새 문구는 줄표·금지어 없이 해요체", () => {
     const strings: string[] = [];
-    const walk = (v: unknown) => {
-      if (typeof v === "string") strings.push(v);
-      else if (v && typeof v === "object") Object.values(v).forEach(walk);
-    };
-    walk(AI_HUB_ACCOUNTS_COPY);
+    strings.push(...koLeaves(AI_HUB_ACCOUNTS_KEYS));
+    expect(strings).toContain("API 키는 폰에 저장하지 않아요.");
     for (const s of strings) expect(s).not.toMatch(/[—–]|합류/);
   });
 });
@@ -639,7 +691,7 @@ describe("개인 키 brain 과 서버 사유 (#3416)", () => {
   it("brain=personal_key 는 구독이 아니라 개인 키로 읽고, 호출자는 소유자뿐이다", () => {
     const c = classifyAiAgent({ brain: "personal_key", callableBy: "everyone", invocationScope: "owner_only" }, ME);
     expect(c).toMatchObject({ brain: "personal_key", brainSource: "server", callableBy: "owner", cost: "owner" });
-    const l = aiAgentLabels(classifyAiAgent({ brain: "personal_key", ownerHumanId: "h-me" }, ME));
+    const l = aiAgentLabels(koFm, classifyAiAgent({ brain: "personal_key", ownerHumanId: "h-me" }, ME));
     expect(l.brain).toBe("개인 키");
     expect(l.brain).not.toContain("구독");
     expect(l.cost).toBe("개인 키");
@@ -662,9 +714,9 @@ describe("개인 키 brain 과 서버 사유 (#3416)", () => {
     expect(l.mentionLine).toBe("개인 키 · 민수 님만");
     expect(l.lockedForViewer).toBe(true);
     const c = classifyAiAgent({ brain: "personal_key", ownerHumanId: "h-me", ownerDisplayName: "민수" }, OTHER);
-    expect(nonOwnerNotice(c, "민수의 봇")).toBe("민수의 봇은 민수 님 개인 키라서 민수 님만 부를 수 있어요.");
-    expect(nonOwnerComposerNotice(c, "민수의 봇")).toContain("민수 님만 부를 수 있어요");
-    expect(hostOfflineNotice(classifyAiAgent({ brain: "personal_key", hostOnline: false }, ME))).toBeNull();
+    expect(nonOwnerNotice(koFm, c, "민수의 봇")).toBe("민수의 봇은 민수 님 개인 키라서 민수 님만 부를 수 있어요.");
+    expect(nonOwnerComposerNotice(koFm, c, "민수의 봇")).toContain("민수 님만 부를 수 있어요");
+    expect(hostOfflineNotice(koFm, classifyAiAgent({ brain: "personal_key", hostOnline: false }, ME))).toBeNull();
   });
 
   it("개인 키 문장도 옛 말(grep 게이트 대상)이 없고, 소유자 이름 유무와 관계없이 줄표·빈 값이 없다 (#3426 Low)", () => {
@@ -675,10 +727,10 @@ describe("개인 키 brain 과 서버 사유 (#3416)", () => {
       ["소유자 모름", { brain: "personal_key" }, {}],
     ] as const) {
       const c = classifyAiAgent(facts, viewer);
-      const l = aiAgentLabels(c);
+      const l = aiAgentLabels(koFm, c);
       const texts = [
         l.brain, l.callable, l.cost, l.mentionLine, l.mentionBadge, l.host?.label,
-        nonOwnerNotice(c, "민수의 봇", "김인턴"), nonOwnerComposerNotice(c, "민수의 봇"),
+        nonOwnerNotice(koFm, c, "민수의 봇", "김인턴"), nonOwnerComposerNotice(koFm, c, "민수의 봇"),
       ].filter((t): t is string => t !== null && t !== undefined);
       expect(texts.length, id).toBeGreaterThan(0);
       for (const t of texts) {
@@ -721,7 +773,11 @@ describe("개인 키 brain 과 서버 사유 (#3416)", () => {
       brainUnavailableReason: CLAUDE_SUBSCRIPTION_AGENT_PAUSED,
       ownerHumanId: "h-me",
     });
-    expect(l.status).toBe(AI_AGENT_PAUSED_STATUS);
+    expect(l.status).toEqual({
+      label: ko(AI_AGENT_PAUSED_STATUS_KEYS.label),
+      tone: AI_AGENT_PAUSED_STATUS_KEYS.tone,
+      detail: ko(AI_AGENT_PAUSED_STATUS_KEYS.detail),
+    });
     expect(l.status?.label).toBe("문의 중");
     expect(l.status?.tone).toBe("muted");
     expect(l.status?.detail).toContain("Anthropic 약관 확인 전까지 꺼져 있어요");
@@ -735,7 +791,7 @@ describe("개인 키 brain 과 서버 사유 (#3416)", () => {
     expect(off.mentionLine).toContain("문의 중");
     expect(off.mentionLine).not.toContain("맥 꺼짐");
     const c = classifyAiAgent({ brain: "subscription", hostOnline: false, brainUnavailableReason: CLAUDE_SUBSCRIPTION_AGENT_PAUSED });
-    expect(hostOfflineNotice(c)).toBeNull();
+    expect(hostOfflineNotice(koFm, c)).toBeNull();
   });
 
   it("사유가 없거나 모르는 사유면 상태를 만들지 않고 맥 상태를 그대로 쓴다", () => {
@@ -861,5 +917,103 @@ describe("한 줄 탭과 Hermes 카드 자리 (ADR-0198 증보 3 · ADR-0203 증
     expect(showsCohostedHermesInAiHubTab("external")).toBe(false);
     expect(showsCohostedHermesInAiHubTab("memory")).toBe(false);
     expect(showsCohostedHermesInAiHubTab("accounts")).toBe(false);
+  });
+});
+
+describe("외부 연결 줄: 화면이 읽는 사전 키 (#6831)", () => {
+  it("사전 한국어 값이 줄의 한국어 글과 글자째 같다(개수 칩은 「설치 3」 꼴)", () => {
+    for (const row of AI_EXTERNAL_ROWS) {
+      expect(ko(row.titleKey), row.id).toBe(row.title);
+      expect(row.legacyKey ? ko(row.legacyKey) : null, row.id).toBe(row.legacy);
+      expect(row.detailLegacyKey ? ko(row.detailLegacyKey) : null, row.id).toBe(row.detailLegacy);
+      expect(ko(row.summaryKey), row.id).toBe(row.summary);
+      expect(row.detailKeys.map((key) => ko(key)), row.id).toEqual([...row.detail]);
+      expect(row.countKey ? ko({ key: row.countKey, values: { count: 3 } }) : null, row.id).toBe(row.countNoun ? `${row.countNoun} 3` : null);
+      expect(row.settingsLineKey ? ko(row.settingsLineKey) : null, row.id).toBe(row.settingsLine);
+    }
+  });
+});
+
+describe("영어로 켠 AI 화면: 이 파일이 주는 글에 한글 0 (#6831)", () => {
+  const enCopy = createMessageCopy({ messageLocale: "en-US", catalog: enCatalog });
+  const enFm = enCopy as unknown as Parameters<typeof aiAgentLabels>[0];
+  const en = (key: string, values?: unknown) => (enCopy as (k: MessageKey, v?: unknown) => string)(key as MessageKey, values);
+  const enLeaves = (tree: unknown): string[] =>
+    typeof tree === "string" ? [en(tree)] : tree && typeof tree === "object" ? Object.values(tree).flatMap(enLeaves) : [];
+  const HANGUL = /[가-힣ㄱ-ㅎㅏ-ㅣ]/;
+
+  it("키 표 · 용어집 · 기본 AI 표 · 고르지 않으면 문장", () => {
+    const texts = [
+      ...enLeaves(AI_HUB_KEYS),
+      ...enLeaves(AI_AGENTS_PANE_KEYS),
+      ...enLeaves(AI_TEAM_KEYS_KEYS),
+      ...enLeaves(AI_HUB_OVERVIEW_KEYS),
+      ...enLeaves(AI_HUB_ACCOUNTS_KEYS),
+      ...enLeaves(AI_HUB_NAV_KEYS),
+      ...enLeaves(AI_EXTERNAL_KEYS),
+      ...enLeaves(AI_TEAM_FEATURE_KEYS),
+      ...AI_GLOSSARY.flatMap((entry) => [en(entry.termKey), en(entry.meaningKey)]),
+      ...AI_HUB_DEFAULT_ROWS.flatMap((row) => [en(row.featureKey), en(row.hintKey), en(row.servesTextKey)]),
+      ...AI_HUB_DEFAULT_ROWS.flatMap((row) =>
+        (["present", "absent", "mock", "hidden", "loading", "error"] as const).map((status) => en(defaultAiUnsetSentence(row.rowId, status)))
+      ),
+      ...[teamKeyOperatorOnlyNotice("Sky"), teamKeyOperatorOnlyNotice(), subscriptionAgentText("min-claude"), subscriptionAgentText(null)].map(
+        (ref) => en(ref.key, ref.values)
+      ),
+      teamKeyCompany(enFm, "https://gateway.example/v1").name,
+      teamKeyCompany(enFm, "").name,
+      teamKeyCompany(enFm, "https://api.anthropic.com/v1").models ?? "",
+      ...[["a"], ["a", "b"], ["a", "b", "c", "d"]].map((names) => {
+        const ref = teamKeyUsedByAgents(names)!;
+        return en(ref.key, ref.values);
+      }),
+      subscriptionAgentLine(enFm, "claude_code", { name: "min-claude" }),
+      subscriptionAgentLine(enFm, "codex", null),
+      ...AI_EXTERNAL_ROWS.flatMap((row) => [
+        en(row.titleKey),
+        en(row.summaryKey),
+        ...row.detailKeys.map((key) => en(key)),
+        ...(row.legacyKey ? [en(row.legacyKey)] : []),
+        ...(row.detailLegacyKey ? [en(row.detailLegacyKey)] : []),
+        ...(row.countKey ? [en(row.countKey, { count: 2 })] : []),
+        ...(row.settingsLineKey ? [en(row.settingsLineKey)] : []),
+      ]),
+    ];
+    expect(texts.length).toBeGreaterThan(150);
+    for (const text of texts) expect(text, text).not.toMatch(HANGUL);
+  });
+
+  it("명부 칸 · 멘션 줄 · 안내 문장(이름은 라틴 글자)", () => {
+    const facts: Array<[AiAgentFacts, AiViewer]> = [
+      [{ brain: "team_key", providerLabel: "Anthropic" }, ME],
+      [{ brain: "external" }, ME],
+      [{ brain: "subscription", subscriptionHarness: "claude_code", ownerHumanId: "h-me", hostOnline: true }, ME],
+      [{ brain: "subscription", ownerHumanId: "h-other", ownerDisplayName: "Min", hostOnline: false }, ME],
+      [{ brain: "subscription", ownerHumanId: "h-other", hostOnline: false }, ME],
+      [{ brain: "personal_key", ownerHumanId: "h-other", ownerDisplayName: "Min" }, ME],
+      [{ brain: "subscription", ownerHumanId: "h-me", brainUnavailableReason: CLAUDE_SUBSCRIPTION_AGENT_PAUSED }, ME],
+      [{ callableBy: "owner" }, OTHER],
+    ];
+    const texts: string[] = [];
+    for (const [f, viewer] of facts) {
+      const c = classifyAiAgent(f, viewer);
+      const l = aiAgentLabels(enFm, c);
+      texts.push(
+        ...[l.brain, l.callable, l.cost, l.mentionLine, l.mentionBadge, l.mentionLineStatusFirst, l.host?.label, l.host?.detail, l.status?.label, l.status?.detail].filter(
+          (text): text is string => typeof text === "string"
+        )
+      );
+      for (const notice of [
+        nonOwnerNotice(enFm, c, "helper"),
+        nonOwnerNotice(enFm, c, "helper", "team-bot"),
+        nonOwnerComposerNotice(enFm, c, "helper"),
+        nonOwnerComposerNotice(enFm, c, "helper", true),
+        hostOfflineNotice(enFm, c),
+      ]) {
+        if (notice !== null) texts.push(notice);
+      }
+    }
+    expect(texts.length).toBeGreaterThan(40);
+    for (const text of texts) expect(text, text).not.toMatch(HANGUL);
   });
 });

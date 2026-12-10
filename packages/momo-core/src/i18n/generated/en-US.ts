@@ -68,10 +68,986 @@ export const catalog: MessageCatalog = {
       "value": "Activity"
     }
   ],
+  "aiHub.accounts.agentNamed": [
+    {
+      "type": 0,
+      "value": "Agent @"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "aiHub.accounts.claudeDrivePausedDetail": [
+    {
+      "type": 0,
+      "value": "While we check with Anthropic, oort doesn't run agents on your Claude Code subscription. Sign-in in your Mac's terminal still works."
+    }
+  ],
+  "aiHub.accounts.desktopSubtitle": [
+    {
+      "type": 0,
+      "value": "Subscriptions signed in on this Mac. Only you use them, and each vendor's official CLI handles sign-in."
+    }
+  ],
+  "aiHub.accounts.line": [
+    {
+      "type": 1,
+      "value": "harness"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    }
+  ],
+  "aiHub.accounts.lineWithChip": [
+    {
+      "type": 1,
+      "value": "harness"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "chip"
+    }
+  ],
+  "aiHub.accounts.lineWithDetail": [
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    }
+  ],
+  "aiHub.accounts.myAgentsEmpty": [
+    {
+      "type": 0,
+      "value": "You haven't made any agents yet."
+    }
+  ],
+  "aiHub.accounts.myAgentsFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't load agents."
+    }
+  ],
+  "aiHub.accounts.myAgentsHead": [
+    {
+      "type": 0,
+      "value": "Agents I made"
+    }
+  ],
+  "aiHub.accounts.myAgentsLoading": [
+    {
+      "type": 0,
+      "value": "Loading agents."
+    }
+  ],
+  "aiHub.accounts.myAgentsScope": [
+    {
+      "type": 0,
+      "value": "Only those on the server are shown"
+    }
+  ],
+  "aiHub.accounts.noAgent": [
+    {
+      "type": 0,
+      "value": "No agent yet"
+    }
+  ],
+  "aiHub.accounts.phoneApiKeyNote": [
+    {
+      "type": 0,
+      "value": "API keys aren't stored on the phone."
+    }
+  ],
+  "aiHub.accounts.subscriptionHead": [
+    {
+      "type": 0,
+      "value": "Subscriptions"
+    }
+  ],
+  "aiHub.accounts.subscriptionScope": [
+    {
+      "type": 0,
+      "value": "This Mac"
+    }
+  ],
+  "aiHub.accounts.webApiKeyNote": [
+    {
+      "type": 0,
+      "value": "API keys aren't stored on the web."
+    }
+  ],
+  "aiHub.accounts.webSubtitle": [
+    {
+      "type": 0,
+      "value": "On the web you can only view."
+    }
+  ],
+  "aiHub.agents.active": [
+    {
+      "type": 0,
+      "value": "Active"
+    }
+  ],
+  "aiHub.agents.columnAgent": [
+    {
+      "type": 0,
+      "value": "Agent"
+    }
+  ],
+  "aiHub.agents.columnBrain": [
+    {
+      "type": 0,
+      "value": "AI used"
+    }
+  ],
+  "aiHub.agents.columnCallable": [
+    {
+      "type": 0,
+      "value": "Who can call"
+    }
+  ],
+  "aiHub.agents.columnCost": [
+    {
+      "type": 0,
+      "value": "Cost"
+    }
+  ],
+  "aiHub.agents.columnStatus": [
+    {
+      "type": 0,
+      "value": "Status"
+    }
+  ],
+  "aiHub.agents.empty": [
+    {
+      "type": 0,
+      "value": "No agents yet."
+    }
+  ],
+  "aiHub.agents.emptyCanCreate": [
+    {
+      "type": 0,
+      "value": "Once you create one, you can call it with @ in channels."
+    }
+  ],
+  "aiHub.agents.emptyCannotCreate": [
+    {
+      "type": 0,
+      "value": "Workspace owners or admins can create agents."
+    }
+  ],
+  "aiHub.agents.inactive": [
+    {
+      "type": 0,
+      "value": "Deactivated"
+    }
+  ],
+  "aiHub.agents.loadFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't load agents."
+    }
+  ],
+  "aiHub.agents.loading": [
+    {
+      "type": 0,
+      "value": "Loading agents."
+    }
+  ],
+  "aiHub.agents.locked": [
+    {
+      "type": 0,
+      "value": "You can't call this agent"
+    }
+  ],
+  "aiHub.agents.manageLine": [
+    {
+      "type": 0,
+      "value": "See profiles, history, and connection details in Agents."
+    }
+  ],
+  "aiHub.agents.offline": [
+    {
+      "type": 0,
+      "value": "You're offline. Showing the last content received."
+    }
+  ],
+  "aiHub.agents.paused": [
+    {
+      "type": 0,
+      "value": "Paused"
+    }
+  ],
+  "aiHub.agents.statusUnknown": [
+    {
+      "type": 0,
+      "value": "Status unavailable"
+    }
+  ],
+  "aiHub.agents.tableLabel": [
+    {
+      "type": 0,
+      "value": "AI used · Who can call · Cost · Status for each agent"
+    }
+  ],
   "aiHub.cohosted.promptLaterNote": [
     {
       "type": 0,
       "value": "You can connect later from Overview or Models and keys in AI."
+    }
+  ],
+  "aiHub.create.audienceOperators": [
+    {
+      "type": 0,
+      "value": "Owners and admins"
+    }
+  ],
+  "aiHub.create.denied": [
+    {
+      "type": 0,
+      "value": "Only owners and admins can create one."
+    }
+  ],
+  "aiHub.create.description": [
+    {
+      "type": 0,
+      "value": "Choose which AI answers."
+    }
+  ],
+  "aiHub.create.desktopHint": [
+    {
+      "type": 0,
+      "value": "Do this on desktop"
+    }
+  ],
+  "aiHub.create.externalDescription": [
+    {
+      "type": 0,
+      "value": "Invite an agent you run yourself. Whoever runs it pays."
+    }
+  ],
+  "aiHub.create.externalOff": [
+    {
+      "type": 0,
+      "value": "You can't invite external agents in this build."
+    }
+  ],
+  "aiHub.create.externalTitle": [
+    {
+      "type": 0,
+      "value": "Agent running elsewhere"
+    }
+  ],
+  "aiHub.create.pending": [
+    {
+      "type": 0,
+      "value": "Checking."
+    }
+  ],
+  "aiHub.create.serverOff": [
+    {
+      "type": 0,
+      "value": "This is turned off on this server. Ask an operator."
+    }
+  ],
+  "aiHub.create.teamDescription": [
+    {
+      "type": 0,
+      "value": "Answers with the team AI key. Anyone can call it, and the team pays."
+    }
+  ],
+  "aiHub.create.teamTitle": [
+    {
+      "type": 0,
+      "value": "Team agent"
+    }
+  ],
+  "aiHub.create.unavailable": [
+    {
+      "type": 0,
+      "value": "This isn't available in this build."
+    }
+  ],
+  "aiHub.create.webReason": [
+    {
+      "type": 0,
+      "value": "Sign-in and creation happen in the desktop app. You can't create one on the web."
+    }
+  ],
+  "aiHub.defaults.columnFeature": [
+    {
+      "type": 0,
+      "value": "This feature"
+    }
+  ],
+  "aiHub.defaults.columnServes": [
+    {
+      "type": 0,
+      "value": "For whom"
+    }
+  ],
+  "aiHub.defaults.columnUnset": [
+    {
+      "type": 0,
+      "value": "If you don't choose"
+    }
+  ],
+  "aiHub.defaults.columnUses": [
+    {
+      "type": 0,
+      "value": "Uses this AI"
+    }
+  ],
+  "aiHub.defaults.featureGuardrail": [
+    {
+      "type": 0,
+      "value": "When deciding if approval is needed"
+    }
+  ],
+  "aiHub.defaults.featureLocalTerminal": [
+    {
+      "type": 0,
+      "value": "When opening my Mac terminal"
+    }
+  ],
+  "aiHub.defaults.featureRemoteWork": [
+    {
+      "type": 0,
+      "value": "Work started from my phone"
+    }
+  ],
+  "aiHub.defaults.featureSummary": [
+    {
+      "type": 0,
+      "value": "First greeting · Channel summaries"
+    }
+  ],
+  "aiHub.defaults.featureTeamAgent": [
+    {
+      "type": 0,
+      "value": "When a team agent answers"
+    }
+  ],
+  "aiHub.defaults.footPersonal": [
+    {
+      "type": 0,
+      "value": "Your rows can use your subscription. Team agents never fall back to it."
+    }
+  ],
+  "aiHub.defaults.footTeam": [
+    {
+      "type": 0,
+      "value": "Operators change team rows. Agents with their own model choice use that model."
+    }
+  ],
+  "aiHub.defaults.hintAppCommand": [
+    {
+      "type": 0,
+      "value": "\"Change the theme\" in ⌘K · This device only"
+    }
+  ],
+  "aiHub.defaults.hintGuardrail": [
+    {
+      "type": 0,
+      "value": "Guardrail"
+    }
+  ],
+  "aiHub.defaults.hintLocalTerminal": [
+    {
+      "type": 0,
+      "value": "Account to try first for new sessions · This device only"
+    }
+  ],
+  "aiHub.defaults.hintRemoteWork": [
+    {
+      "type": 0,
+      "value": "Remote work running on my Mac · This device only"
+    }
+  ],
+  "aiHub.defaults.hintSummary": [
+    {
+      "type": 0,
+      "value": "Made by the server, seen by the team"
+    }
+  ],
+  "aiHub.defaults.hintTeamAgent": [
+    {
+      "type": 0,
+      "value": "Mentions, DMs, and places the team sees"
+    }
+  ],
+  "aiHub.defaults.servesMe": [
+    {
+      "type": 0,
+      "value": "Only me"
+    }
+  ],
+  "aiHub.defaults.servesTeam": [
+    {
+      "type": 0,
+      "value": "Whole team"
+    }
+  ],
+  "aiHub.defaults.unsetAppCommandNoKey": [
+    {
+      "type": 0,
+      "value": "Not available without a team AI key."
+    }
+  ],
+  "aiHub.defaults.unsetAppCommandTopKey": [
+    {
+      "type": 0,
+      "value": "Answers with the top team AI key."
+    }
+  ],
+  "aiHub.defaults.unsetAskEachTime": [
+    {
+      "type": 0,
+      "value": "Asks every time. You choose the account then."
+    }
+  ],
+  "aiHub.defaults.unsetMacDefaultLogin": [
+    {
+      "type": 0,
+      "value": "Opens with this Mac's default sign-in."
+    }
+  ],
+  "aiHub.defaults.unsetOff": [
+    {
+      "type": 0,
+      "value": "Off for now. The existing approval rules still apply."
+    }
+  ],
+  "aiHub.defaults.unsetSummaryNoKey": [
+    {
+      "type": 0,
+      "value": "Without a team AI key, summaries pause and the first greeting uses fixed text."
+    }
+  ],
+  "aiHub.defaults.unsetSummaryTopKey": [
+    {
+      "type": 0,
+      "value": "The first greeting uses the top team AI key. Channel summaries aren't made until you choose here."
+    }
+  ],
+  "aiHub.defaults.unsetTeamAgentAbsent": [
+    {
+      "type": 0,
+      "value": "No team AI key, so it can't answer. It doesn't fall back to your subscription."
+    }
+  ],
+  "aiHub.defaults.unsetTeamAgentMock": [
+    {
+      "type": 0,
+      "value": "No saved key, so it answers with mock replies only. It doesn't fall back to your subscription."
+    }
+  ],
+  "aiHub.defaults.unsetTeamAgentTopKey": [
+    {
+      "type": 0,
+      "value": "Answers with the top team AI key and the server's default model. It doesn't fall back to your subscription."
+    }
+  ],
+  "aiHub.external.codeHostAction": [
+    {
+      "type": 0,
+      "value": "Open in Settings"
+    }
+  ],
+  "aiHub.external.codeHostText": [
+    {
+      "type": 0,
+      "value": "Code hosts (the Macs and servers where your work runs) belong to My work, so they're in Settings."
+    }
+  ],
+  "aiHub.external.notFound": [
+    {
+      "type": 0,
+      "value": "Couldn't find this connection. Choose it again from External connections."
+    }
+  ],
+  "aiHub.external.permission": [
+    {
+      "type": 0,
+      "value": "Only owners and admins can create and delete these. Other members can only view them."
+    }
+  ],
+  "aiHub.externalRow.appsCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " install"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " installs"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "aiHub.externalRow.appsDetail1": [
+    {
+      "type": 0,
+      "value": "Check what official apps can do, where they connect, and the permissions you allowed."
+    }
+  ],
+  "aiHub.externalRow.appsSettingsLine": [
+    {
+      "type": 0,
+      "value": "Apps moved to AI › External connections › Apps."
+    }
+  ],
+  "aiHub.externalRow.appsSummary": [
+    {
+      "type": 0,
+      "value": "Check what official apps can do and the permissions you allowed."
+    }
+  ],
+  "aiHub.externalRow.appsTitle": [
+    {
+      "type": 0,
+      "value": "Apps"
+    }
+  ],
+  "aiHub.externalRow.externalAgentsCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " link"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " links"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "aiHub.externalRow.externalAgentsDetail1": [
+    {
+      "type": 0,
+      "value": "A connection that brings agents running on other infrastructure into this workspace as members."
+    }
+  ],
+  "aiHub.externalRow.externalAgentsDetail2": [
+    {
+      "type": 0,
+      "value": "The connection value is shown only once, right after it's issued. Removal finishes only after the server confirms the disconnect."
+    }
+  ],
+  "aiHub.externalRow.externalAgentsDetailLegacy": [
+    {
+      "type": 0,
+      "value": "Agent credentials · MCP · Agent Port"
+    }
+  ],
+  "aiHub.externalRow.externalAgentsLegacy": [
+    {
+      "type": 0,
+      "value": "Agent credentials"
+    }
+  ],
+  "aiHub.externalRow.externalAgentsSettingsLine": [
+    {
+      "type": 0,
+      "value": "Agent credentials moved to AI › External connections › External agent links."
+    }
+  ],
+  "aiHub.externalRow.externalAgentsSummary": [
+    {
+      "type": 0,
+      "value": "Brings agents running elsewhere in as members. The connection value is shown only once when issued."
+    }
+  ],
+  "aiHub.externalRow.externalAgentsTitle": [
+    {
+      "type": 0,
+      "value": "External agent links"
+    }
+  ],
+  "aiHub.externalRow.githubDetail1": [
+    {
+      "type": 0,
+      "value": "Repository PR, issue, and check updates arrive in channels as \"GitHub\". Create the app once on the server, then connect each workspace."
+    }
+  ],
+  "aiHub.externalRow.githubDetail2": [
+    {
+      "type": 0,
+      "value": "Add subscriptions from the ⋮ menu in the channel header. Alerts from while the server was down won't be sent again."
+    }
+  ],
+  "aiHub.externalRow.githubSummary": [
+    {
+      "type": 0,
+      "value": "Get repository PR, issue, and check updates in channels. Check connections and subscriptions here."
+    }
+  ],
+  "aiHub.externalRow.githubTitle": [
+    {
+      "type": 0,
+      "value": "GitHub notifications"
+    }
+  ],
+  "aiHub.externalRow.hostedBotInviteCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bot"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bots"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "aiHub.externalRow.hostedBotInviteSummary": [
+    {
+      "type": 0,
+      "value": "Invite a bot the server runs for you. It also opens from the Create agent list."
+    }
+  ],
+  "aiHub.externalRow.hostedBotInviteTitle": [
+    {
+      "type": 0,
+      "value": "Invite hosted bot"
+    }
+  ],
+  "aiHub.externalRow.incomingCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " address"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " addresses"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "aiHub.externalRow.incomingDetail1": [
+    {
+      "type": 0,
+      "value": "Issues an address that external services use to send alerts to this workspace's channels."
+    }
+  ],
+  "aiHub.externalRow.incomingDetail2": [
+    {
+      "type": 0,
+      "value": "The secret is shown only once, right after it's issued. The server doesn't keep the original."
+    }
+  ],
+  "aiHub.externalRow.incomingDetailLegacy": [
+    {
+      "type": 0,
+      "value": "Webhooks"
+    }
+  ],
+  "aiHub.externalRow.incomingLegacy": [
+    {
+      "type": 0,
+      "value": "Webhooks"
+    }
+  ],
+  "aiHub.externalRow.incomingSettingsLine": [
+    {
+      "type": 0,
+      "value": "Webhooks moved to AI › External connections › Incoming addresses."
+    }
+  ],
+  "aiHub.externalRow.incomingSummary": [
+    {
+      "type": 0,
+      "value": "Used when an external service posts to a channel. Issues an address and a secret."
+    }
+  ],
+  "aiHub.externalRow.incomingTitle": [
+    {
+      "type": 0,
+      "value": "Incoming addresses"
+    }
+  ],
+  "aiHub.externalRow.outgoingCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " subscription"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " subscriptions"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "aiHub.externalRow.outgoingDetail1": [
+    {
+      "type": 0,
+      "value": "Sends what happens in the workspace to external HTTPS addresses. Use it to hook up Slack alerts, internal dashboards, and automation scripts."
+    }
+  ],
+  "aiHub.externalRow.outgoingDetail2": [
+    {
+      "type": 0,
+      "value": "Subscriptions cover the whole workspace. You can't pick just one channel."
+    }
+  ],
+  "aiHub.externalRow.outgoingDetailLegacy": [
+    {
+      "type": 0,
+      "value": "Event subscriptions"
+    }
+  ],
+  "aiHub.externalRow.outgoingLegacy": [
+    {
+      "type": 0,
+      "value": "Event subscriptions"
+    }
+  ],
+  "aiHub.externalRow.outgoingSettingsLine": [
+    {
+      "type": 0,
+      "value": "Event subscriptions moved to AI › External connections › Outgoing alerts."
+    }
+  ],
+  "aiHub.externalRow.outgoingSummary": [
+    {
+      "type": 0,
+      "value": "Sends what happens in the workspace to external HTTPS addresses. Use it for Slack alerts and dashboards."
+    }
+  ],
+  "aiHub.externalRow.outgoingTitle": [
+    {
+      "type": 0,
+      "value": "Outgoing alerts"
+    }
+  ],
+  "aiHub.glossary.agentMeaning": [
+    {
+      "type": 0,
+      "value": "AI members you call with @. Each one uses your subscription, a team key, or an external service."
+    }
+  ],
+  "aiHub.glossary.agentTerm": [
+    {
+      "type": 0,
+      "value": "Agents"
+    }
+  ],
+  "aiHub.glossary.callableByMeaning": [
+    {
+      "type": 0,
+      "value": "Anyone, or one person only. Each agent has one."
+    }
+  ],
+  "aiHub.glossary.callableByTerm": [
+    {
+      "type": 0,
+      "value": "Who can call"
+    }
+  ],
+  "aiHub.glossary.costMeaning": [
+    {
+      "type": 0,
+      "value": "Who pays when it answers: your subscription, the team, or an external operator."
+    }
+  ],
+  "aiHub.glossary.costTerm": [
+    {
+      "type": 0,
+      "value": "Cost"
+    }
+  ],
+  "aiHub.glossary.defaultAiMeaning": [
+    {
+      "type": 0,
+      "value": "The AI each feature tries first. Choose per feature in the table."
+    }
+  ],
+  "aiHub.glossary.defaultAiTerm": [
+    {
+      "type": 0,
+      "value": "Default AI"
+    }
+  ],
+  "aiHub.glossary.externalConnectionMeaning": [
+    {
+      "type": 0,
+      "value": "Paths between oort and the outside: apps · addresses that post into channels · outgoing alerts · external agent links."
+    }
+  ],
+  "aiHub.glossary.externalConnectionTerm": [
+    {
+      "type": 0,
+      "value": "External connections"
+    }
+  ],
+  "aiHub.glossary.myAiAccountMeaning": [
+    {
+      "type": 0,
+      "value": "The Claude Code and Codex subscriptions you signed in to, plus your API keys. Only you use them."
+    }
+  ],
+  "aiHub.glossary.myAiAccountTerm": [
+    {
+      "type": 0,
+      "value": "My AI accounts"
+    }
+  ],
+  "aiHub.glossary.myWorkMeaning": [
+    {
+      "type": 0,
+      "value": "Work you do yourself in your Mac terminal with your own account."
+    }
+  ],
+  "aiHub.glossary.myWorkTerm": [
+    {
+      "type": 0,
+      "value": "My work"
+    }
+  ],
+  "aiHub.glossary.personalKeyMeaning": [
+    {
+      "type": 0,
+      "value": "An API key an operator issued to one person. Only that person's own agent uses it."
+    }
+  ],
+  "aiHub.glossary.personalKeyTerm": [
+    {
+      "type": 0,
+      "value": "Personal key · Only me"
+    }
+  ],
+  "aiHub.glossary.teamAiKeyMeaning": [
+    {
+      "type": 0,
+      "value": "API keys an operator added. The team shares them, and the team pays."
+    }
+  ],
+  "aiHub.glossary.teamAiKeyTerm": [
+    {
+      "type": 0,
+      "value": "Team AI key"
     }
   ],
   "aiHub.hero.agentBrainPair": [
@@ -164,6 +1140,312 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "View agent"
+    }
+  ],
+  "aiHub.hub.agentsPageTagline": [
+    {
+      "type": 0,
+      "value": "AI members you can call with @."
+    }
+  ],
+  "aiHub.hub.defaultAiDescription": [
+    {
+      "type": 0,
+      "value": "Choose which AI each feature uses first. If you don't choose, the team AI key answers. Your subscription can only be chosen on your own rows, and team agents never use it."
+    }
+  ],
+  "aiHub.hub.loginNotStored": [
+    {
+      "type": 0,
+      "value": "oort doesn't store your login details."
+    }
+  ],
+  "aiHub.hub.phoneAccountsNotice": [
+    {
+      "type": 0,
+      "value": "Sign in on your Mac."
+    }
+  ],
+  "aiHub.hub.subtitle": [
+    {
+      "type": 0,
+      "value": "See who uses which AI, who can call it, and who pays, all in one place."
+    }
+  ],
+  "aiHub.hub.webAccountsNotice": [
+    {
+      "type": 0,
+      "value": "Sign in to Claude Code and Codex in the desktop app. To keep login details out of the browser, you sign in only with the official CLI installed on your Mac."
+    }
+  ],
+  "aiHub.labels.anyone": [
+    {
+      "type": 0,
+      "value": "Anyone"
+    }
+  ],
+  "aiHub.labels.callableOnlyMe": [
+    {
+      "type": 0,
+      "value": "Only you can call it"
+    }
+  ],
+  "aiHub.labels.callableOnlyOwnerCreator": [
+    {
+      "type": 0,
+      "value": "Only the creator can call it"
+    }
+  ],
+  "aiHub.labels.callableOnlyOwnerNamed": [
+    {
+      "type": 0,
+      "value": "Only "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " can call it"
+    }
+  ],
+  "aiHub.labels.costExternal": [
+    {
+      "type": 0,
+      "value": "External operator"
+    }
+  ],
+  "aiHub.labels.costOwnerCreator": [
+    {
+      "type": 0,
+      "value": "Creator's subscription"
+    }
+  ],
+  "aiHub.labels.costOwnerNamed": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "'s subscription"
+    }
+  ],
+  "aiHub.labels.costTeam": [
+    {
+      "type": 0,
+      "value": "Team"
+    }
+  ],
+  "aiHub.labels.external": [
+    {
+      "type": 0,
+      "value": "External"
+    }
+  ],
+  "aiHub.labels.externalSelfRun": [
+    {
+      "type": 0,
+      "value": "External (self-run)"
+    }
+  ],
+  "aiHub.labels.macOff": [
+    {
+      "type": 0,
+      "value": "Mac off"
+    }
+  ],
+  "aiHub.labels.macOffDetail": [
+    {
+      "type": 0,
+      "value": "It answers once the Mac is on. The team key won't answer instead."
+    }
+  ],
+  "aiHub.labels.macOn": [
+    {
+      "type": 0,
+      "value": "Mac on"
+    }
+  ],
+  "aiHub.labels.mentionLine": [
+    {
+      "type": 1,
+      "value": "brain"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "callable"
+    }
+  ],
+  "aiHub.labels.mentionLineStatus": [
+    {
+      "type": 1,
+      "value": "brain"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "callable"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "aiHub.labels.mentionLineStatusFirst": [
+    {
+      "type": 1,
+      "value": "status"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "brain"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "callable"
+    }
+  ],
+  "aiHub.labels.myMacOn": [
+    {
+      "type": 0,
+      "value": "My Mac on"
+    }
+  ],
+  "aiHub.labels.mySubscription": [
+    {
+      "type": 0,
+      "value": "My subscription"
+    }
+  ],
+  "aiHub.labels.mySubscriptionHarness": [
+    {
+      "type": 0,
+      "value": "My subscription ("
+    },
+    {
+      "type": 1,
+      "value": "harness"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "aiHub.labels.onlyMe": [
+    {
+      "type": 0,
+      "value": "Only me"
+    }
+  ],
+  "aiHub.labels.onlyOwnerCreator": [
+    {
+      "type": 0,
+      "value": "Only the creator"
+    }
+  ],
+  "aiHub.labels.onlyOwnerNamed": [
+    {
+      "type": 0,
+      "value": "Only "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    }
+  ],
+  "aiHub.labels.ownerSubscriptionCreator": [
+    {
+      "type": 0,
+      "value": "Creator's personal subscription"
+    }
+  ],
+  "aiHub.labels.ownerSubscriptionNamed": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "'s personal subscription"
+    }
+  ],
+  "aiHub.labels.pausedDetail": [
+    {
+      "type": 0,
+      "value": "Running agents on a Claude subscription is off until Anthropic's terms are confirmed. Using it directly in your Mac's terminal or Remote Control still works."
+    }
+  ],
+  "aiHub.labels.personalKey": [
+    {
+      "type": 0,
+      "value": "Personal key"
+    }
+  ],
+  "aiHub.labels.personalSubscription": [
+    {
+      "type": 0,
+      "value": "Personal subscription"
+    }
+  ],
+  "aiHub.labels.personalSubscriptionHarness": [
+    {
+      "type": 0,
+      "value": "Personal subscription ("
+    },
+    {
+      "type": 1,
+      "value": "harness"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "aiHub.labels.teamAiKey": [
+    {
+      "type": 0,
+      "value": "Team AI key"
+    }
+  ],
+  "aiHub.labels.teamAiKeyProvider": [
+    {
+      "type": 0,
+      "value": "Team AI key ("
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "aiHub.labels.teamKey": [
+    {
+      "type": 0,
+      "value": "Team key"
     }
   ],
   "aiHub.memory.actionOpenSettings": [
@@ -352,6 +1634,52 @@ export const catalog: MessageCatalog = {
       "value": "What is remembered"
     }
   ],
+  "aiHub.mention.lockedHint": [
+    {
+      "type": 0,
+      "value": "You can pick it, but it won't answer if you send this."
+    }
+  ],
+  "aiHub.mention.noticeAndOthers": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " other also won't answer."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " others also won't answer."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "aiHub.modelsKeys.groupMineNote": [
     {
       "type": 0,
@@ -386,6 +1714,474 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Which AI does what"
+    }
+  ],
+  "aiHub.nav.agentsPageLine": [
+    {
+      "type": 0,
+      "value": "Settings, permissions, and costs are in AI"
+    }
+  ],
+  "aiHub.nav.movedToHub": [
+    {
+      "type": 0,
+      "value": "Moved to AI"
+    }
+  ],
+  "aiHub.nav.openInAi": [
+    {
+      "type": 0,
+      "value": "Open in AI"
+    }
+  ],
+  "aiHub.nav.paneNote": [
+    {
+      "type": 0,
+      "value": "This screen shows your current settings as they are. It will be reworked for this place soon."
+    }
+  ],
+  "aiHub.notice.composerNonOwnerCreator": [
+    {
+      "type": 5,
+      "value": "order",
+      "options": {
+        "essentialFirst": {
+          "value": [
+            {
+              "type": 0,
+              "value": "It won't answer if you send this. Only its creator can call "
+            },
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Only its creator can call "
+            },
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 0,
+              "value": ". It won't answer if you send this."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "aiHub.notice.composerNonOwnerNamed": [
+    {
+      "type": 5,
+      "value": "order",
+      "options": {
+        "essentialFirst": {
+          "value": [
+            {
+              "type": 0,
+              "value": "It won't answer if you send this. Only "
+            },
+            {
+              "type": 1,
+              "value": "owner"
+            },
+            {
+              "type": 0,
+              "value": " can call "
+            },
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Only "
+            },
+            {
+              "type": 1,
+              "value": "owner"
+            },
+            {
+              "type": 0,
+              "value": " can call "
+            },
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 0,
+              "value": ". It won't answer if you send this."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "aiHub.notice.composerPaused": [
+    {
+      "type": 5,
+      "value": "order",
+      "options": {
+        "essentialFirst": {
+          "value": [
+            {
+              "type": 0,
+              "value": "It won't answer if you send this. "
+            },
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 0,
+              "value": " runs on a Claude subscription, which is paused until Anthropic's terms are confirmed."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 0,
+              "value": " runs on a Claude subscription, which is paused until Anthropic's terms are confirmed. It won't answer if you send this."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "aiHub.notice.hostOfflineCreator": [
+    {
+      "type": 0,
+      "value": "The creator's Mac is off. It answers once the Mac is on. The team key won't answer instead."
+    }
+  ],
+  "aiHub.notice.hostOfflineMine": [
+    {
+      "type": 0,
+      "value": "Your Mac is off. It answers once the Mac is on. The team key won't answer instead."
+    }
+  ],
+  "aiHub.notice.hostOfflineNamed": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "'s Mac is off. It answers once the Mac is on. The team key won't answer instead."
+    }
+  ],
+  "aiHub.notice.nonOwnerCreator": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " uses its creator's "
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "personal key"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "personal subscription"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": ", so only the creator can call it."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "aiHub.notice.nonOwnerNamed": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " uses "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "'s "
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "personal key"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "personal subscription"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": ", so only "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " can call it."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "aiHub.notice.nonOwnerTeamCreator": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " uses its creator's "
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "personal key"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "personal subscription"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": ", so only the creator can call it. Ask @"
+    },
+    {
+      "type": 1,
+      "value": "team"
+    },
+    {
+      "type": 0,
+      "value": ", which answers with the team key, or ask the creator."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "aiHub.notice.nonOwnerTeamNamed": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " uses "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "'s "
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "personal key"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "personal subscription"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": ", so only "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " can call it. Ask @"
+    },
+    {
+      "type": 1,
+      "value": "team"
+    },
+    {
+      "type": 0,
+      "value": ", which answers with the team key, or ask "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "aiHub.notice.willNotAnswer": [
+    {
+      "type": 0,
+      "value": "It won't answer if you send this."
     }
   ],
   "aiHub.overview.agentsDescription": [
@@ -428,6 +2224,18 @@ export const catalog: MessageCatalog = {
       "value": "Sign in on the desktop app"
     }
   ],
+  "aiHub.overview.chipEveryone": [
+    {
+      "type": 0,
+      "value": "Everyone"
+    }
+  ],
+  "aiHub.overview.chipKindNotKnown": [
+    {
+      "type": 0,
+      "value": "AI not known yet"
+    }
+  ],
   "aiHub.overview.chipKindUnknown": [
     {
       "type": 0,
@@ -439,16 +2247,40 @@ export const catalog: MessageCatalog = {
       "style": null
     }
   ],
+  "aiHub.overview.chipLoginNeeded": [
+    {
+      "type": 0,
+      "value": "Sign-in needed"
+    }
+  ],
   "aiHub.overview.chipNotConnected": [
     {
       "type": 0,
       "value": "Not set up"
     }
   ],
+  "aiHub.overview.chipOnlyMe": [
+    {
+      "type": 0,
+      "value": "Only me"
+    }
+  ],
+  "aiHub.overview.chipOperatorOnly": [
+    {
+      "type": 0,
+      "value": "Only owners and admins can view"
+    }
+  ],
   "aiHub.overview.chipReadFailed": [
     {
       "type": 0,
       "value": "Could not load"
+    }
+  ],
+  "aiHub.overview.chipReady": [
+    {
+      "type": 0,
+      "value": "Ready"
     }
   ],
   "aiHub.overview.countItems": [
@@ -586,6 +2418,18 @@ export const catalog: MessageCatalog = {
       "value": "Shared team API keys and which AI handles each task."
     }
   ],
+  "aiHub.overview.nextGoMyTools": [
+    {
+      "type": 0,
+      "value": "Go to My tools"
+    }
+  ],
+  "aiHub.overview.nextLoginNeeded": [
+    {
+      "type": 0,
+      "value": "To use a Claude Code or Codex subscription, sign in from My tools first."
+    }
+  ],
   "aiHub.overview.nudgeAction": [
     {
       "type": 0,
@@ -610,6 +2454,24 @@ export const catalog: MessageCatalog = {
       "value": "Open"
     }
   ],
+  "aiHub.overview.openAgents": [
+    {
+      "type": 0,
+      "value": "Open agents"
+    }
+  ],
+  "aiHub.overview.openExternal": [
+    {
+      "type": 0,
+      "value": "Open external connections"
+    }
+  ],
+  "aiHub.overview.openMyTools": [
+    {
+      "type": 0,
+      "value": "Open My tools"
+    }
+  ],
   "aiHub.overview.openSection": [
     {
       "type": 0,
@@ -620,10 +2482,22 @@ export const catalog: MessageCatalog = {
       "value": "title"
     }
   ],
+  "aiHub.overview.openTeamKeys": [
+    {
+      "type": 0,
+      "value": "Open team AI key"
+    }
+  ],
   "aiHub.overview.personalOnly": [
     {
       "type": 0,
       "value": "Only me"
+    }
+  ],
+  "aiHub.overview.sharedByTeam": [
+    {
+      "type": 0,
+      "value": "Shared by the team"
     }
   ],
   "aiHub.overview.statusListLabel": [
@@ -634,6 +2508,198 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " status"
+    }
+  ],
+  "aiHub.overview.webNote": [
+    {
+      "type": 0,
+      "value": "The same screen opens on the web. Only rows that need sign-in change to \"Sign in on the desktop app.\""
+    }
+  ],
+  "aiHub.personalKeys.columnCompany": [
+    {
+      "type": 0,
+      "value": "AI provider"
+    }
+  ],
+  "aiHub.personalKeys.columnHolder": [
+    {
+      "type": 0,
+      "value": "Recipient"
+    }
+  ],
+  "aiHub.personalKeys.columnIssuedAt": [
+    {
+      "type": 0,
+      "value": "Issued"
+    }
+  ],
+  "aiHub.personalKeys.columnStatus": [
+    {
+      "type": 0,
+      "value": "Status"
+    }
+  ],
+  "aiHub.personalKeys.empty": [
+    {
+      "type": 0,
+      "value": "No personal keys issued yet. You can give one to each person."
+    }
+  ],
+  "aiHub.personalKeys.formAddressFixed": [
+    {
+      "type": 0,
+      "value": "The AI provider can't be changed after issuing. To change it, revoke the key and issue a new one."
+    }
+  ],
+  "aiHub.personalKeys.formHolder": [
+    {
+      "type": 0,
+      "value": "Recipient"
+    }
+  ],
+  "aiHub.personalKeys.formHolderPlaceholder": [
+    {
+      "type": 0,
+      "value": "Choose a person"
+    }
+  ],
+  "aiHub.personalKeys.formHolderRequired": [
+    {
+      "type": 0,
+      "value": "Choose a recipient."
+    }
+  ],
+  "aiHub.personalKeys.formKey": [
+    {
+      "type": 0,
+      "value": "API key"
+    }
+  ],
+  "aiHub.personalKeys.formKeyCleared": [
+    {
+      "type": 0,
+      "value": "The key was cleared from the field, so paste it again."
+    }
+  ],
+  "aiHub.personalKeys.formKeyHint": [
+    {
+      "type": 0,
+      "value": "You can't view the key again after issuing it. Its value isn't kept on this screen either."
+    }
+  ],
+  "aiHub.personalKeys.formKeyPlaceholder": [
+    {
+      "type": 0,
+      "value": "Paste the key"
+    }
+  ],
+  "aiHub.personalKeys.formKeyRequired": [
+    {
+      "type": 0,
+      "value": "Paste the key. Saved keys are never sent back, so enter it each time."
+    }
+  ],
+  "aiHub.personalKeys.formLabel": [
+    {
+      "type": 0,
+      "value": "Note"
+    }
+  ],
+  "aiHub.personalKeys.formLabelHint": [
+    {
+      "type": 0,
+      "value": "Optional. Note what this key is for."
+    }
+  ],
+  "aiHub.personalKeys.formNoHolder": [
+    {
+      "type": 0,
+      "value": "No members can receive a key. Anyone who already has one needs it revoked first."
+    }
+  ],
+  "aiHub.personalKeys.formNoProviders": [
+    {
+      "type": 0,
+      "value": "This server doesn't provide a list of AI providers. Check the team AI key settings first."
+    }
+  ],
+  "aiHub.personalKeys.formProvider": [
+    {
+      "type": 0,
+      "value": "AI provider"
+    }
+  ],
+  "aiHub.personalKeys.formSubmit": [
+    {
+      "type": 0,
+      "value": "Issue"
+    }
+  ],
+  "aiHub.personalKeys.formSubmitting": [
+    {
+      "type": 0,
+      "value": "Issuing"
+    }
+  ],
+  "aiHub.personalKeys.formTitle": [
+    {
+      "type": 0,
+      "value": "Issue personal key"
+    }
+  ],
+  "aiHub.personalKeys.heading": [
+    {
+      "type": 0,
+      "value": "Personal API keys"
+    }
+  ],
+  "aiHub.personalKeys.holderGone": [
+    {
+      "type": 0,
+      "value": "Former member"
+    }
+  ],
+  "aiHub.personalKeys.issue": [
+    {
+      "type": 0,
+      "value": "Issue personal key"
+    }
+  ],
+  "aiHub.personalKeys.loadFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't load personal keys."
+    }
+  ],
+  "aiHub.personalKeys.operatorBody": [
+    {
+      "type": 0,
+      "value": "Issue one per person. Only that person's own agent replies with this key, and the team key never replies in its place."
+    }
+  ],
+  "aiHub.personalKeys.operatorOnly": [
+    {
+      "type": 0,
+      "value": "Only owners and admins can issue and revoke personal keys. This account doesn't have that permission."
+    }
+  ],
+  "aiHub.personalKeys.operatorScope": [
+    {
+      "type": 0,
+      "value": "Only operators issue and revoke these"
+    }
+  ],
+  "aiHub.personalKeys.revoke": [
+    {
+      "type": 0,
+      "value": "Revoke"
+    }
+  ],
+  "aiHub.status.inquiry": [
+    {
+      "type": 0,
+      "value": "On hold"
     }
   ],
   "aiHub.tabs.agents": [
@@ -676,6 +2742,290 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Overview"
+    }
+  ],
+  "aiHub.teamKeys.addKey": [
+    {
+      "type": 0,
+      "value": "Add API key"
+    }
+  ],
+  "aiHub.teamKeys.agentsUnknown": [
+    {
+      "type": 0,
+      "value": "Couldn't load the agents using this"
+    }
+  ],
+  "aiHub.teamKeys.chainToggle": [
+    {
+      "type": 0,
+      "value": "Backup keys and try order"
+    }
+  ],
+  "aiHub.teamKeys.checkFirst": [
+    {
+      "type": 0,
+      "value": "Check the connection to see which models each row can use."
+    }
+  ],
+  "aiHub.teamKeys.columnCompany": [
+    {
+      "type": 0,
+      "value": "AI provider"
+    }
+  ],
+  "aiHub.teamKeys.columnKey": [
+    {
+      "type": 0,
+      "value": "Key"
+    }
+  ],
+  "aiHub.teamKeys.columnStatus": [
+    {
+      "type": 0,
+      "value": "Status"
+    }
+  ],
+  "aiHub.teamKeys.columnUsedBy": [
+    {
+      "type": 0,
+      "value": "Used by"
+    }
+  ],
+  "aiHub.teamKeys.emptyLine": [
+    {
+      "type": 0,
+      "value": "No team AI key yet. Team agents need an API key to answer."
+    }
+  ],
+  "aiHub.teamKeys.fallbackBadge": [
+    {
+      "type": 0,
+      "value": "Backup"
+    }
+  ],
+  "aiHub.teamKeys.featureAppCommand": [
+    {
+      "type": 0,
+      "value": "Change app settings by asking"
+    }
+  ],
+  "aiHub.teamKeys.featureChannelSummary": [
+    {
+      "type": 0,
+      "value": "Channel summaries"
+    }
+  ],
+  "aiHub.teamKeys.featureGreeting": [
+    {
+      "type": 0,
+      "value": "First greeting"
+    }
+  ],
+  "aiHub.teamKeys.featureTeamAgent": [
+    {
+      "type": 0,
+      "value": "Team agent replies"
+    }
+  ],
+  "aiHub.teamKeys.firstKeyBadge": [
+    {
+      "type": 0,
+      "value": "Top key"
+    }
+  ],
+  "aiHub.teamKeys.firstKeyNote": [
+    {
+      "type": 0,
+      "value": "Features you haven't set use the top key."
+    }
+  ],
+  "aiHub.teamKeys.keyNone": [
+    {
+      "type": 0,
+      "value": "No key added yet"
+    }
+  ],
+  "aiHub.teamKeys.keysHeading": [
+    {
+      "type": 0,
+      "value": "Saved keys"
+    }
+  ],
+  "aiHub.teamKeys.lastCheckUnknown": [
+    {
+      "type": 0,
+      "value": "Not checked on this screen yet"
+    }
+  ],
+  "aiHub.teamKeys.mockLine": [
+    {
+      "type": 0,
+      "value": "Team agents are answering with mock replies only right now."
+    }
+  ],
+  "aiHub.teamKeys.modelsClaude": [
+    {
+      "type": 0,
+      "value": "Claude models"
+    }
+  ],
+  "aiHub.teamKeys.modelsGpt": [
+    {
+      "type": 0,
+      "value": "GPT models"
+    }
+  ],
+  "aiHub.teamKeys.noAnswerLine": [
+    {
+      "type": 0,
+      "value": "Team agents can't answer right now."
+    }
+  ],
+  "aiHub.teamKeys.operatorOnly": [
+    {
+      "type": 0,
+      "value": "Only operators can view and change the team key. Ask an operator if you need a change."
+    }
+  ],
+  "aiHub.teamKeys.operatorOnlyNamed": [
+    {
+      "type": 0,
+      "value": "Only operators can view and change the team key. Ask "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " if you need a change."
+    }
+  ],
+  "aiHub.teamKeys.requestDm": [
+    {
+      "type": 0,
+      "value": "Message "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "aiHub.teamKeys.requestHeading": [
+    {
+      "type": 0,
+      "value": "Ask an operator"
+    }
+  ],
+  "aiHub.teamKeys.requestHint": [
+    {
+      "type": 0,
+      "value": "Operators add or change keys."
+    }
+  ],
+  "aiHub.teamKeys.requestNoOperator": [
+    {
+      "type": 0,
+      "value": "Couldn't find an operator for this workspace. Ask the person who runs this server."
+    }
+  ],
+  "aiHub.teamKeys.unknownAddress": [
+    {
+      "type": 0,
+      "value": "Unknown address"
+    }
+  ],
+  "aiHub.teamKeys.usedByMore": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": ", @"
+    },
+    {
+      "type": 1,
+      "value": "second"
+    },
+    {
+      "type": 0,
+      "value": ", and "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " other"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " others"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "aiHub.teamKeys.usedByNobody": [
+    {
+      "type": 0,
+      "value": "Not used anywhere yet"
+    }
+  ],
+  "aiHub.teamKeys.usedByOne": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    }
+  ],
+  "aiHub.teamKeys.usedByTwo": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": ", @"
+    },
+    {
+      "type": 1,
+      "value": "second"
+    }
+  ],
+  "aiHub.teamKeys.usedByUnknown": [
+    {
+      "type": 0,
+      "value": "Couldn't load where this is used"
     }
   ],
   "app.runtimeBadge.desktopTitle": [

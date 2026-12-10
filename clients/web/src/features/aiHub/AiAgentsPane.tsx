@@ -6,11 +6,12 @@ import { Lock } from "lucide-react";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import {
-  AI_AGENTS_PANE_COPY as COPY,
-  AI_HUB_COPY,
+  AI_AGENTS_PANE_KEYS as KEYS,
+  AI_HUB_KEYS,
   aiHubSection,
   glossaryEntry,
 } from "@momo/core/features/ai/aiHubModel";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { memberFor } from "@momo/core/features/workspace/directory";
 import { useSession } from "@/app/session";
 import { canCreateAgentNow } from "@/features/agentHub/createModel";
@@ -35,7 +36,8 @@ function CellLabel({ children }: { children: string }) {
 }
 
 function StatusCell({ status }: { status: AgentStatusView | null }) {
-  if (!status) return <span className="text-meta text-ink-muted">{COPY.statusUnknown}</span>;
+  const formatMessage = useFormatMessage();
+  if (!status) return <span className="text-meta text-ink-muted">{formatMessage(KEYS.statusUnknown)}</span>;
   return (
     <div className="flex min-w-0 flex-col items-start gap-1">
       <AiPill tone={status.tone}>{status.label}</AiPill>
@@ -45,18 +47,20 @@ function StatusCell({ status }: { status: AgentStatusView | null }) {
 }
 
 function CallableCell({ row }: { row: AgentTableRow }) {
+  const formatMessage = useFormatMessage();
   const { callable, lockedForViewer } = row.labels;
-  if (callable === null) return <span className="text-meta text-ink-muted">{COPY.unknownBrain}</span>;
+  if (callable === null) return <span className="text-meta text-ink-muted">{formatMessage(KEYS.unknownBrain)}</span>;
   return (
     <AiPill tone={lockedForViewer ? "warn" : "mute"}>
       {lockedForViewer && <Lock aria-hidden="true" className="size-3 shrink-0" />}
       {callable}
-      {lockedForViewer && <span className="sr-only"> · {COPY.locked}</span>}
+      {lockedForViewer && <span className="sr-only"> · {formatMessage(KEYS.locked)}</span>}
     </AiPill>
   );
 }
 
 function AgentRow({ row, highlighted }: { row: AgentTableRow; highlighted: boolean }) {
+  const formatMessage = useFormatMessage();
   const { labels } = row;
   return (
     <tr
@@ -83,20 +87,20 @@ function AgentRow({ row, highlighted }: { row: AgentTableRow; highlighted: boole
         </div>
       </th>
       <td role="cell" className={`${TD} group-data-wide:whitespace-nowrap`} data-testid={`ai-agent-brain-${row.handle}`}>
-        <CellLabel>{COPY.columns.brain}</CellLabel>
-        {labels.brain ?? <span className="text-meta text-ink-muted">{COPY.unknownBrain}</span>}
+        <CellLabel>{formatMessage(KEYS.columns.brain)}</CellLabel>
+        {labels.brain ?? <span className="text-meta text-ink-muted">{formatMessage(KEYS.unknownBrain)}</span>}
       </td>
       <td role="cell" className={TD} data-testid={`ai-agent-callable-${row.handle}`}>
-        <CellLabel>{COPY.columns.callable}</CellLabel>
+        <CellLabel>{formatMessage(KEYS.columns.callable)}</CellLabel>
         <CallableCell row={row} />
       </td>
       <td role="cell" className={`${TD} group-data-wide:whitespace-nowrap`} data-testid={`ai-agent-cost-${row.handle}`}>
-        <CellLabel>{COPY.columns.cost}</CellLabel>
-        {labels.cost ?? <span className="text-meta text-ink-muted">{COPY.unknownBrain}</span>}
+        <CellLabel>{formatMessage(KEYS.columns.cost)}</CellLabel>
+        {labels.cost ?? <span className="text-meta text-ink-muted">{formatMessage(KEYS.unknownBrain)}</span>}
         <AgentUsageLine agentId={row.id} compact />
       </td>
       <td role="cell" className={`${TD} col-span-2 group-data-wide:col-auto group-data-wide:w-full`} data-testid={`ai-agent-status-${row.handle}`}>
-        <CellLabel>{COPY.columns.status}</CellLabel>
+        <CellLabel>{formatMessage(KEYS.columns.status)}</CellLabel>
         <StatusCell status={row.status} />
       </td>
     </tr>
@@ -135,6 +139,7 @@ function usePaneLayout() {
 }
 
 export function AiAgentsPane() {
+  const formatMessage = useFormatMessage();
   const { workspaceId, session } = useSession();
   const offline = useOffline();
   const directory = useDirectory(workspaceId);
@@ -161,7 +166,12 @@ export function AiAgentsPane() {
   const rows =
     directory.isPending || directory.isError
       ? []
-      : agentTableRows(directory.directory.members, hosted.isPending ? null : (hosted.data ?? null), session.member.id);
+      : agentTableRows(
+          formatMessage,
+          directory.directory.members,
+          hosted.isPending ? null : (hosted.data ?? null),
+          session.member.id
+        );
 
   const createdRowReady = createdId !== null && rows.some((r) => r.id.toLowerCase() === createdId);
   useEffect(() => {
@@ -182,8 +192,8 @@ export function AiAgentsPane() {
       <HiddenAgentUsage workspaceId={workspaceId} />
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1">
-          <h2 className="text-display font-bold text-ink">{entry.term}</h2>
-          <p className="max-w-2xl break-keep text-body text-ink-muted">{AI_HUB_COPY.agentsPageTagline}</p>
+          <h2 className="text-display font-bold text-ink">{formatMessage(entry.termKey)}</h2>
+          <p className="max-w-2xl break-keep text-body text-ink-muted">{formatMessage(AI_HUB_KEYS.agentsPageTagline)}</p>
         </div>
         {mayCreate && (
           <Button
@@ -194,33 +204,33 @@ export function AiAgentsPane() {
             disabled={offline}
             data-testid="ai-agents-create"
           >
-            {COPY.create.button}
+            {formatMessage(KEYS.create.button)}
           </Button>
         )}
       </div>
 
-      {offline && <InlineBanner tone="neutral" message={COPY.offline} testId="ai-agents-offline" />}
+      {offline && <InlineBanner tone="neutral" message={formatMessage(KEYS.offline)} testId="ai-agents-offline" />}
 
       {directory.isPending ? (
         <div role="status" aria-live="polite" data-testid="ai-agents-loading">
-          <span className="sr-only">{COPY.loading}</span>
+          <span className="sr-only">{formatMessage(KEYS.loading)}</span>
           <Skeleton ready={false} rows={4} className="py-3" />
         </div>
       ) : directory.isError ? (
         <InlineBanner
-          message={COPY.error}
-          actionLabel={COPY.retry}
+          message={formatMessage(KEYS.error)}
+          actionLabel={formatMessage(KEYS.retry)}
           onAction={() => void directory.refetch()}
           testId="ai-agents-error"
         />
       ) : rows.length === 0 ? (
         <EmptyInvite
-          headline={COPY.empty}
-          detail={mayCreate ? COPY.emptyCanCreate : COPY.emptyCannotCreate}
+          headline={formatMessage(KEYS.empty)}
+          detail={mayCreate ? formatMessage(KEYS.emptyCanCreate) : formatMessage(KEYS.emptyCannotCreate)}
           actions={
             mayCreate ? (
               <Button type="button" size="sm" className="tap-target" onClick={(event) => openChooser(event.currentTarget)} disabled={offline}>
-                {COPY.create.button}
+                {formatMessage(KEYS.create.button)}
               </Button>
             ) : undefined
           }
@@ -234,20 +244,20 @@ export function AiAgentsPane() {
           className="group min-w-0 overflow-x-auto focus-visible:focus-ring"
           data-wide={layout.wide || undefined}
           role="region"
-          aria-label={COPY.tableLabel}
+          aria-label={formatMessage(KEYS.tableLabel)}
           // 가로로 미는 영역은 키보드로 닿아야 한다. 밀 것이 없으면 정차점도 아니다.
           tabIndex={layout.overflowing ? 0 : undefined}
           data-overflowing={layout.overflowing || undefined}
         >
           <table role="table" className="block w-full border-collapse group-data-wide:table" data-testid="ai-agents-table">
-            <caption className="sr-only">{COPY.tableLabel}</caption>
+            <caption className="sr-only">{formatMessage(KEYS.tableLabel)}</caption>
             <thead role="rowgroup" className="sr-only group-data-wide:not-sr-only group-data-wide:table-header-group">
               <tr role="row" className="border-b border-line">
-                <th scope="col" role="columnheader" className={TH}>{COPY.columns.agent}</th>
-                <th scope="col" role="columnheader" className={TH}>{COPY.columns.brain}</th>
-                <th scope="col" role="columnheader" className={TH}>{COPY.columns.callable}</th>
-                <th scope="col" role="columnheader" className={TH}>{COPY.columns.cost}</th>
-                <th scope="col" role="columnheader" className={TH}>{COPY.columns.status}</th>
+                <th scope="col" role="columnheader" className={TH}>{formatMessage(KEYS.columns.agent)}</th>
+                <th scope="col" role="columnheader" className={TH}>{formatMessage(KEYS.columns.brain)}</th>
+                <th scope="col" role="columnheader" className={TH}>{formatMessage(KEYS.columns.callable)}</th>
+                <th scope="col" role="columnheader" className={TH}>{formatMessage(KEYS.columns.cost)}</th>
+                <th scope="col" role="columnheader" className={TH}>{formatMessage(KEYS.columns.status)}</th>
               </tr>
             </thead>
             <tbody role="rowgroup" className="block group-data-wide:table-row-group">
@@ -260,13 +270,13 @@ export function AiAgentsPane() {
       )}
 
       <p className="break-keep text-meta text-ink-muted">
-        {COPY.manageLine}{" "}
+        {formatMessage(KEYS.manageLine)}{" "}
         <Link
           to="/agents"
           className="underline underline-offset-4 press focus-visible:focus-ring"
           data-testid="ai-hub-open-agent-list"
         >
-          {COPY.manageLink}
+          {formatMessage(KEYS.manageLink)}
         </Link>
       </p>
 

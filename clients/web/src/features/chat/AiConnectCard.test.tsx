@@ -343,6 +343,7 @@ describe("카드의 겉 (#2944 시안 ①)", () => {
   });
 
   it("「AI에서 열기」는 설정이 아니라 AI 허브 내 AI 계정으로 간다 (AIH-3)", async () => {
+    koreanMode = true;
     navigateSpy.mockClear();
     const host = mountCard();
     await until(host, "ai-connect-card-team");
