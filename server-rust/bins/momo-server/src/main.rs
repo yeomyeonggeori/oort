@@ -537,6 +537,52 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(policy) => state.with_turn(policy),
         None => state,
     };
+    // ADR-0228 D4 금1 ②-1 (#6665): attach the internal model vault seal client
+    // talking to `momo-agent-worker` only when origin, mutual auth key, and
+    // installation id are all configured. Partial configuration warns once by
+    // variable name (never value) and keeps the three registration paths closed.
+    let state = match (
+        config.model_vault_seal.origin.as_deref(),
+        config.model_vault_seal.internal_auth_key.as_deref(),
+        config.model_vault.installation_id.as_deref(),
+    ) {
+        (Some(origin), Some(auth_key), Some(installation_id)) => {
+            match momo_provider_probe::HttpModelVaultSealClient::new(
+                origin,
+                installation_id,
+                auth_key,
+                momo_provider_probe::DEFAULT_VAULT_SEAL_TIMEOUT,
+            ) {
+                Ok(client) => {
+                    tracing::info!(
+                        origin = %origin,
+                        "internal model vault seal client configured"
+                    );
+                    state.with_model_vault_sealer(std::sync::Arc::new(client))
+                }
+                Err(reason) => {
+                    tracing::error!(
+                        reason,
+                        "failed to construct internal model vault seal client; \
+                         model key registration paths will fail closed"
+                    );
+                    state
+                }
+            }
+        }
+        (None, None, _) => state,
+        _ => {
+            tracing::warn!(
+                origin_set = config.model_vault_seal.origin.is_some(),
+                auth_key_set = config.model_vault_seal.internal_auth_key.is_some(),
+                instance_id_set = config.model_vault.installation_id.is_some(),
+                "MODEL_VAULT_SEAL_ORIGIN, MODEL_VAULT_INTERNAL_AUTH_KEY, and MOMO_INSTANCE_ID \
+                 must all be set together to enable internal model vault sealing; \
+                 model key registration paths remain fail-closed"
+            );
+            state
+        }
+    };
     // ADR-0208 D5: the scheduled-message tick lives in this process, on **its own two-connection
     // pool** so it never competes with requests. It connects as the same `momo_app` role
     // (NOBYPASSRLS) as the request pool, and `scheduler::start` refuses to run on a role that
