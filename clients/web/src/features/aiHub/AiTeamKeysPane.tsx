@@ -10,7 +10,7 @@ import { PermissionIndicator } from "@/design/ui/permission-indicator";
 import { Tooltip } from "@/design/ui/tooltip";
 import { cn } from "@/design/lib/cn";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
-import { useMemoryNotice } from "@/features/memory/useMemory";
+import { memoryKeys, useMemoryNotice } from "@/features/memory/useMemory";
 import { judgeAiMemoryStatus } from "@momo/core/features/ai/aiHubMemoryModel";
 import { isSurfaceProvided, serverSaysAbsent } from "@momo/core/features/capabilities/serverSurfaces";
 import { InlineBanner, Skeleton } from "@/features/common/States";
@@ -187,6 +187,8 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
     onSuccess: (value) => {
       if (value) client.setQueryData(defaultAiKey, value);
       else void client.invalidateQueries({ queryKey: defaultAiKey });
+      // 요약 줄을 고르거나 비우면 기억 고지(`summary.configured`)도 바뀐다: 「요약 쉬는 중」 칩 · 띠 · 탭의 점이 곧바로 따라가게.
+      void client.invalidateQueries({ queryKey: memoryKeys.notice(workspaceId) });
     },
     onError: (error, vars) => {
       setTeamSaveError({ rowId: vars.rowId, message: teamDefaultSaveMessage(error) });

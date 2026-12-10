@@ -364,6 +364,12 @@ export const catalog: MessageCatalog = {
       "value": "이 키의 다른 작업"
     }
   ],
+  "aiHub.modelsKeys.readOnlyFoot": [
+    {
+      "type": 0,
+      "value": "팀 줄은 볼 수만 있어요. 바꾸는 건 운영자가 해요."
+    }
+  ],
   "aiHub.modelsKeys.summaryRestingReason": [
     {
       "type": 0,

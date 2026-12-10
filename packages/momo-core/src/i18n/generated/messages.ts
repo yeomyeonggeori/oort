@@ -57,6 +57,7 @@ export const messageKeys = [
   "aiHub.memory.whatTitle",
   "aiHub.modelsKeys.groupMineNote",
   "aiHub.modelsKeys.keyMore",
+  "aiHub.modelsKeys.readOnlyFoot",
   "aiHub.modelsKeys.summaryRestingReason",
   "aiHub.modelsKeys.tableDescription",
   "aiHub.modelsKeys.tableTitle",
@@ -5552,6 +5553,7 @@ export const argumentSpecs = {
   "aiHub.memory.whatTitle": {},
   "aiHub.modelsKeys.groupMineNote": {},
   "aiHub.modelsKeys.keyMore": {},
+  "aiHub.modelsKeys.readOnlyFoot": {},
   "aiHub.modelsKeys.summaryRestingReason": {},
   "aiHub.modelsKeys.tableDescription": {},
   "aiHub.modelsKeys.tableTitle": {},
@@ -13150,6 +13152,7 @@ export interface MessageArgs {
   "aiHub.memory.whatTitle": Record<string, never>;
   "aiHub.modelsKeys.groupMineNote": Record<string, never>;
   "aiHub.modelsKeys.keyMore": Record<string, never>;
+  "aiHub.modelsKeys.readOnlyFoot": Record<string, never>;
   "aiHub.modelsKeys.summaryRestingReason": Record<string, never>;
   "aiHub.modelsKeys.tableDescription": Record<string, never>;
   "aiHub.modelsKeys.tableTitle": Record<string, never>;

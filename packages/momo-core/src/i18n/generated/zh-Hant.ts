@@ -298,6 +298,12 @@ export const catalog: MessageCatalog = {
       "value": "此金鑰的更多操作"
     }
   ],
+  "aiHub.modelsKeys.readOnlyFoot": [
+    {
+      "type": 0,
+      "value": "團隊列僅供檢視。只有營運者可以變更。"
+    }
+  ],
   "aiHub.modelsKeys.summaryRestingReason": [
     {
       "type": 0,

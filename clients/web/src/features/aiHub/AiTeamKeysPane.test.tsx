@@ -21,6 +21,7 @@ import { defaultAiUnsetSentence } from "@momo/core/features/ai/aiHubModel";
 import type { MemoryNotice } from "@momo/core/features/memory/model";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { publishMyAccounts } from "@/features/settings/aiDefaultsStore";
+import { chooseListbox } from "@/design/ui/listboxTestKit";
 import { AiTeamKeysPane } from "./AiTeamKeysPane";
 
 // =============================================================================
@@ -345,7 +346,9 @@ describe("비운영자 화면(읽기 전용)", () => {
     await rtlWaitFor(() => expect(q("ai-team-keys-request")?.textContent).toBe("박운영 님에게 메시지"));
     await until("ai-defaults-team-foot");
     expect(q("ai-defaults-team-foot")?.getAttribute("data-operator")).toBe("no");
-    expect(q("ai-defaults-team-foot")?.textContent).toContain("볼 수만 있어요");
+    // 표 이름이 「무엇에 어느 AI를 쓰나」로 바뀌었다: 옛 이름(「기본 AI」)으로 부르지 않는다. 이 시험은 로캘을 올리지 않아 영어 사전으로 읽는다.
+    expect(q("ai-defaults-team-foot")?.textContent).toBe("Team rows are view-only. Only the operator can change them.");
+    expect(q("ai-defaults-team-foot")?.textContent).not.toContain("기본 AI");
   });
 
   it("잠긴 줄은 잠겼다고 말한다: 팀 줄에 자물쇠, 잠긴 내 줄은 「내가 바꿔요」라고 하지 않는다", async () => {
@@ -581,6 +584,49 @@ describe("모델과 키: 비어 있는 요약 줄 (시안 10 H4)", () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 30));
     });
+    expect(q("ai-defaults")?.querySelectorAll("[data-status-chip]")).toHaveLength(0);
+    expect(q("ai-defaults")?.querySelectorAll('[data-testid$="-resting-band"]')).toHaveLength(0);
+  });
+
+  it("빈 요약 줄을 골라 저장하면 칩 · 띠가 곧바로 사라진다(저장 뒤 기억 고지를 다시 읽는다)", async () => {
+    memoryApi.notice = memoryNotice(false);
+    vi.mocked(testProviderLink).mockResolvedValue({
+      schema: "momo.provider_link.test.v0",
+      ok: true,
+      source: "database",
+      mode: "external-hermes",
+      endpointLabel: "https://api.anthropic.com/v1",
+      checkedAtMs: Date.now(),
+      entries: [
+        {
+          position: 0,
+          source: "provider_link",
+          mode: "external-hermes",
+          endpointLabel: "https://api.anthropic.com/v1",
+          enabled: true,
+          ok: true,
+          disposition: "ok",
+          probe: { outcome: "ok", method: "models", latencyMs: 90, probedAtMs: 1, cached: false, modelIds: ["model-a"] },
+        },
+      ],
+    } as never);
+    // 서버는 요약 줄을 저장하면 기억 고지의 `summary.configured`도 채운다.
+    vi.mocked(putProviderDefaultAi).mockImplementation(async () => {
+      memoryApi.notice = memoryNotice(true);
+      return {
+        teamAgent: null,
+        summary: { linkPosition: 0, endpointLabel: "https://api.anthropic.com/v1", linkResolved: true, modelId: "model-a" },
+      };
+    });
+    mount();
+    await until("ai-default-summary-resting-chip");
+    expect(q("ai-default-summary-resting-band")).not.toBeNull();
+    act(() => (q("ai-link-check") as HTMLButtonElement).click());
+    const select = await until("ai-default-summary-select");
+    chooseListbox(select, "link:0:model-a");
+    await rtlWaitFor(() => expect(putProviderDefaultAi).toHaveBeenCalledWith("summary", { linkPosition: 0, modelId: "model-a" }));
+    // 창 초점 · 다시 열기 없이도 사라진다.
+    await rtlWaitFor(() => expect(q("ai-default-summary-resting-chip")).toBeNull());
     expect(q("ai-defaults")?.querySelectorAll("[data-status-chip]")).toHaveLength(0);
     expect(q("ai-defaults")?.querySelectorAll('[data-testid$="-resting-band"]')).toHaveLength(0);
   });

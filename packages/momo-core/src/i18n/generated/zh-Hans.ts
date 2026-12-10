@@ -298,6 +298,12 @@ export const catalog: MessageCatalog = {
       "value": "此密钥的更多操作"
     }
   ],
+  "aiHub.modelsKeys.readOnlyFoot": [
+    {
+      "type": 0,
+      "value": "团队行仅可查看。只有运营者可以更改。"
+    }
+  ],
   "aiHub.modelsKeys.summaryRestingReason": [
     {
       "type": 0,

@@ -80,5 +80,6 @@
   "aiHub.modelsKeys.tableDescription": "每项功能优先使用的 AI。不选择时会怎样，每一行都写明了。",
   "aiHub.modelsKeys.groupMineNote": "仅保存在此设备上",
   "aiHub.modelsKeys.summaryRestingReason": "在这里选择 AI 之前，不会生成频道摘要。团队记忆也不会添加新的摘要。",
-  "aiHub.modelsKeys.keyMore": "此密钥的更多操作"
+  "aiHub.modelsKeys.keyMore": "此密钥的更多操作",
+  "aiHub.modelsKeys.readOnlyFoot": "团队行仅可查看。只有运营者可以更改。"
 }

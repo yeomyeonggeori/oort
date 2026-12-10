@@ -298,6 +298,12 @@ export const catalog: MessageCatalog = {
       "value": "Más opciones para esta clave"
     }
   ],
+  "aiHub.modelsKeys.readOnlyFoot": [
+    {
+      "type": 0,
+      "value": "Las filas del equipo son solo de lectura. Solo el operador puede cambiarlas."
+    }
+  ],
   "aiHub.modelsKeys.summaryRestingReason": [
     {
       "type": 0,

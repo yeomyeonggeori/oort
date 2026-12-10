@@ -298,6 +298,12 @@ export const catalog: MessageCatalog = {
       "value": "Plus d'actions pour cette clé"
     }
   ],
+  "aiHub.modelsKeys.readOnlyFoot": [
+    {
+      "type": 0,
+      "value": "Les lignes de l'équipe sont en lecture seule. Seul l'opérateur peut les modifier."
+    }
+  ],
   "aiHub.modelsKeys.summaryRestingReason": [
     {
       "type": 0,

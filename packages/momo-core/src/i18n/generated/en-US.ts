@@ -364,6 +364,12 @@ export const catalog: MessageCatalog = {
       "value": "More for this key"
     }
   ],
+  "aiHub.modelsKeys.readOnlyFoot": [
+    {
+      "type": 0,
+      "value": "Team rows are view-only. Only the operator can change them."
+    }
+  ],
   "aiHub.modelsKeys.summaryRestingReason": [
     {
       "type": 0,

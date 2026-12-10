@@ -80,5 +80,6 @@
   "aiHub.modelsKeys.tableDescription": "기능마다 먼저 쓸 AI예요. 고르지 않으면 어떻게 되는지는 줄마다 적혀 있어요.",
   "aiHub.modelsKeys.groupMineNote": "이 기기에만 저장돼요",
   "aiHub.modelsKeys.summaryRestingReason": "채널 요약은 여기서 AI를 고를 때까지 만들지 않아요. 팀 기억도 새 요약을 쌓지 않아요.",
-  "aiHub.modelsKeys.keyMore": "이 키의 다른 작업"
+  "aiHub.modelsKeys.keyMore": "이 키의 다른 작업",
+  "aiHub.modelsKeys.readOnlyFoot": "팀 줄은 볼 수만 있어요. 바꾸는 건 운영자가 해요."
 }

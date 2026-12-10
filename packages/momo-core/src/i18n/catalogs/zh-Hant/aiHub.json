@@ -80,5 +80,6 @@
   "aiHub.modelsKeys.tableDescription": "每項功能優先使用的 AI。不選擇時會怎樣，每一列都寫明了。",
   "aiHub.modelsKeys.groupMineNote": "只儲存在這部裝置上",
   "aiHub.modelsKeys.summaryRestingReason": "在這裡選擇 AI 之前，不會產生頻道摘要。團隊記憶也不會加入新的摘要。",
-  "aiHub.modelsKeys.keyMore": "此金鑰的更多操作"
+  "aiHub.modelsKeys.keyMore": "此金鑰的更多操作",
+  "aiHub.modelsKeys.readOnlyFoot": "團隊列僅供檢視。只有營運者可以變更。"
 }

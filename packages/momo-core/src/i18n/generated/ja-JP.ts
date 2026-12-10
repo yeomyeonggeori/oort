@@ -298,6 +298,12 @@ export const catalog: MessageCatalog = {
       "value": "このキーのその他の操作"
     }
   ],
+  "aiHub.modelsKeys.readOnlyFoot": [
+    {
+      "type": 0,
+      "value": "チームの行は見るだけです。変更できるのは運営者だけです。"
+    }
+  ],
   "aiHub.modelsKeys.summaryRestingReason": [
     {
       "type": 0,

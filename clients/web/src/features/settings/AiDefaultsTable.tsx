@@ -231,7 +231,7 @@ export function AiDefaultsTable({
           <span data-testid="ai-defaults-team-foot" data-operator={operator ? "yes" : "no"}>
             {!operator
               ? variant === "hub"
-                ? AI_TEAM_KEYS_COPY.readOnlyDefaults
+                ? formatMessage("aiHub.modelsKeys.readOnlyFoot")
                 : TEAM_FOOT_MEMBER
               : team?.status === "ready"
                 ? variant === "hub"

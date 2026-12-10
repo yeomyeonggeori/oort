@@ -491,6 +491,8 @@ describe("허브 표: 묶음 둘 · 읽기 전용 값 · 비어 있는 요약 �
     expect(me!.querySelector('[data-testid="ai-default-remoteWork-select"]')?.getAttribute("role")).toBe("combobox");
     // 팀 키를 읽을 수 없는 사람에게 앱 명령은 잠긴 내 줄이다.
     expect(q("ai-default-appCommand-who")?.textContent).toBe("지금은 팀 키만 써요");
+    // 표 아래 문장은 옛 표 이름(「기본 AI」)으로 부르지 않는다.
+    expect(q("ai-defaults-team-foot")?.textContent).toBe("팀 줄은 볼 수만 있어요. 바꾸는 건 운영자가 해요.");
   });
 
   it("「나만」 줄의 값은 설정 판과 같은 저장 칸(이 기기)에 같은 모양으로 저장된다", () => {

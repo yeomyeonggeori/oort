@@ -80,5 +80,6 @@
   "aiHub.modelsKeys.tableDescription": "L'AI que chaque fonction utilise en premier. Chaque ligne indique ce qui se passe si vous n'en choisissez pas.",
   "aiHub.modelsKeys.groupMineNote": "Enregistré sur cet appareil uniquement",
   "aiHub.modelsKeys.summaryRestingReason": "Les résumés de canal ne sont pas créés tant qu'aucune AI n'est choisie ici. La mémoire d'équipe n'ajoute pas non plus de nouveaux résumés.",
-  "aiHub.modelsKeys.keyMore": "Plus d'actions pour cette clé"
+  "aiHub.modelsKeys.keyMore": "Plus d'actions pour cette clé",
+  "aiHub.modelsKeys.readOnlyFoot": "Les lignes de l'équipe sont en lecture seule. Seul l'opérateur peut les modifier."
 }

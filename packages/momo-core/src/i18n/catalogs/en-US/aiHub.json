@@ -80,5 +80,6 @@
   "aiHub.modelsKeys.tableDescription": "The AI each feature tries first. Each row says what happens if you don't choose one.",
   "aiHub.modelsKeys.groupMineNote": "Saved on this device only",
   "aiHub.modelsKeys.summaryRestingReason": "Channel summaries aren't made until an AI is chosen here. Team memory isn't adding new summaries either.",
-  "aiHub.modelsKeys.keyMore": "More for this key"
+  "aiHub.modelsKeys.keyMore": "More for this key",
+  "aiHub.modelsKeys.readOnlyFoot": "Team rows are view-only. Only the operator can change them."
 }

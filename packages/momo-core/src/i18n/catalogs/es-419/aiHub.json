@@ -80,5 +80,6 @@
   "aiHub.modelsKeys.tableDescription": "La AI que cada función usa primero. Cada fila indica qué pasa si no eliges una.",
   "aiHub.modelsKeys.groupMineNote": "Se guarda solo en este dispositivo",
   "aiHub.modelsKeys.summaryRestingReason": "Los resúmenes de canal no se crean hasta que elijas una AI aquí. La memoria del equipo tampoco agrega resúmenes nuevos.",
-  "aiHub.modelsKeys.keyMore": "Más opciones para esta clave"
+  "aiHub.modelsKeys.keyMore": "Más opciones para esta clave",
+  "aiHub.modelsKeys.readOnlyFoot": "Las filas del equipo son solo de lectura. Solo el operador puede cambiarlas."
 }
