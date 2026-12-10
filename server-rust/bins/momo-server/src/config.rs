@@ -1337,6 +1337,25 @@ fn channel_archive_gate_open(value: Option<&str>) -> bool {
     value.is_some_and(|value| value.trim() == "true")
 }
 
+/// Environment variable controlling the three-tier channel access layer
+/// (#6646, ADR-0229 D3 「처음 값은 꺼짐」).
+pub const CHANNEL_ACCESS_LAYER_ENV: &str = "MOMO_CHANNEL_ACCESS_LAYER_ENABLED";
+
+/// Parse `MOMO_CHANNEL_ACCESS_LAYER_ENABLED` (#6646, ADR-0229 D3).
+///
+/// **Ships off (`false`).** Only an exact `"true"` (after trimming ASCII
+/// whitespace) enables new direct-add read-tier grants and tier widening.
+/// While off, new grants and upgrades are refused (0 rows), already-stored
+/// tiers and revocations are preserved, and existing read paths stay unchanged.
+pub fn parse_channel_access_layer_enabled(raw: Option<&str>) -> bool {
+    matches!(raw.map(str::trim), Some("true"))
+}
+
+/// ADR-0229 D3 (#6646) — read the channel access layer switch at start-up.
+pub fn channel_access_layer_enabled_from_env() -> bool {
+    parse_channel_access_layer_enabled(env(CHANNEL_ACCESS_LAYER_ENV).as_deref())
+}
+
 /// ADR-0221 (#6454) — read the group DM creation and rename switch
 /// (`MOMO_GROUP_DM_ENABLED`). **Off by default**: only an exact `true` opens it
 /// (unset, blank, `True`, `1`, `yes`, or anything else keeps it closed until
@@ -6238,6 +6257,18 @@ mod tests {
                 !parse_work_item_handoff_notifications_enabled(Some(off)),
                 "{off:?}"
             );
+        }
+    }
+
+    /// ADR-0229 D3 (#6646): the channel access layer ships off and only exact
+    /// `"true"` opens it.
+    #[test]
+    fn channel_access_layer_switch_defaults_off_and_accepts_only_exact_true() {
+        assert!(!parse_channel_access_layer_enabled(None));
+        assert!(parse_channel_access_layer_enabled(Some("true")));
+        assert!(parse_channel_access_layer_enabled(Some(" true ")));
+        for off in ["", " ", "false", "0", "1", "TRUE", "True", "yes", "on"] {
+            assert!(!parse_channel_access_layer_enabled(Some(off)), "{off:?}");
         }
     }
 

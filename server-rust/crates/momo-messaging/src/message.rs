@@ -3,16 +3,18 @@
 //! [`send_message_in_tx`] is the whole invariant story in one function, and it
 //! mirrors Swift `MessageRoutes.swift:123-282` step for step:
 //!
-//! 1. **gapless seq (invariant #4).** A single statement row-locks the channel's
-//!    `channel_seq` row (`UPDATE channel_seq SET last_seq = last_seq + 1 …
-//!    RETURNING`) and inserts the message with that seq in the same statement.
+//! 1. **gapless seq (invariant #4).** Row-locks the channel's `channel_seq` row
+//!    (`SELECT last_seq FROM channel_seq WHERE channel_id = $1 FOR NO KEY UPDATE`),
+//!    attempts the idempotent message insert with `last_seq + 1`, and advances
+//!    `channel_seq.last_seq` **only when a new row was inserted**.
 //!    The row lock serializes concurrent sends to one channel, so seqs are
-//!    contiguous; `message_seq_uniq UNIQUE(channel_id, seq)` (`001_init.sql:184`)
-//!    is the DB backstop if anyone ever swaps the lock for a non-serial scheme.
+//!    contiguous and a deduped retry never bumps `channel_seq.last_seq`;
+//!    `message_seq_uniq UNIQUE(channel_id, seq)` (`001_init.sql:184`) is the DB
+//!    backstop if anyone ever swaps the lock for a non-serial scheme.
 //! 2. **idempotency.** `ON CONFLICT (channel_id, author_member_id, client_msg_id)
-//!    DO NOTHING` makes a retried send a no-op; on a 0-row insert we re-select the
-//!    prior row and return its original seq (exactly-once *effect*). A retry emits
-//!    no second broadcast.
+//!    DO NOTHING` makes a retried send a no-op; on a 0-row insert we leave
+//!    `channel_seq.last_seq` untouched, re-select the prior row and return its
+//!    original seq (exactly-once *effect*). A retry emits no second broadcast.
 //! 3. **single write path + atomicity (invariant #3).** The broadcast is enqueued
 //!    through [`momo_outbox::emit_outbox`] — the workspace's only sanctioned
 //!    outbox egress — on the *same* connection/transaction as the message insert.
@@ -694,8 +696,8 @@ pub enum SendRejected {
     Attachment(#[from] AttachmentLinkRejected),
     /// ADR-0177 증보 D17 (#5822): a retry whose `client_msg_id` names a message this sender can no
     /// longer read — it is below the floor they set by leaving the 1:1. Nothing was inserted (the
-    /// idempotency conflict proves the row exists), and the bumped seq must roll back with the
-    /// transaction like every other refusal.
+    /// idempotency conflict proves the row exists), `channel_seq.last_seq` was not advanced, and
+    /// the transaction rolls back like every other refusal.
     #[error("the retried message is from before this conversation was left")]
     BeforeHistoryFloor,
 }
@@ -719,15 +721,26 @@ impl Inserted {
     }
 }
 
-/// Steps 1+2 of the spine: row-locked seq bump and idempotent insert, in one
-/// statement. Returns the stored row and whether it was a dedup hit.
+/// Steps 1+2 of the spine: row-locked seq allocation and idempotent insert,
+/// advancing `channel_seq.last_seq` only when a new row is actually inserted.
+/// Returns the stored row and whether it was a dedup hit.
 ///
 /// Split out of [`send_message_in_tx`] (B1.2) so a caller can interleave work
 /// between the insert and the broadcast — specifically the mention pass, which
 /// must run *before* the payload is built because Swift's payload carries
-/// `props.mention_member_ids`. The statement itself is byte-for-byte the B1 one,
-/// plus `sent_via` (ADR-0216 D8): `NULL` — the column's own default — for every caller
-/// but the developer-token send, so nothing any other path writes changes.
+/// `props.mention_member_ids`. Also carries `sent_via` (ADR-0216 D8): `NULL` —
+/// the column's own default — for every caller but the developer-token send, so
+/// nothing any other path writes changes.
+///
+/// Why the seq bump is conditional instead of a data-modifying CTE (#6719):
+/// in PostgreSQL a `WITH bumped AS (UPDATE channel_seq ...)` CTE always runs
+/// to completion even when the outer `INSERT ... ON CONFLICT DO NOTHING` inserts
+/// 0 rows. Committing a deduped retry after that CTE leaves `channel_seq.last_seq`
+/// ahead of `MAX(message.seq)`, which inflates other members' unread counts and
+/// creates seq gaps for subsequent messages. Locking `channel_seq` first with
+/// `FOR NO KEY UPDATE` keeps the exact same per-channel serialization and lock
+/// order, while updating `last_seq` only in the `Some(row)` arm keeps retries
+/// side-effect-free.
 ///
 /// `sent_via` is a parameter of the spine rather than a field of [`NewMessage`] on
 /// purpose. `NewMessage` is built as a literal by dozens of producers, and a field there
@@ -750,20 +763,31 @@ async fn insert_message_in_tx(
         .unwrap_or_else(|| Utc::now().timestamp_millis());
     let hlc_count = input.hlc_count.unwrap_or(0);
 
-    // Step 1+2: row-lock seq bump + idempotent insert in one statement.
+    // Step 1: Row-lock `channel_seq` before inserting, without advancing `last_seq` yet.
+    // `FOR NO KEY UPDATE` matches the lock strength the old `UPDATE` acquired, serializing
+    // concurrent sends and concurrent retries on the same channel (under READ COMMITTED,
+    // waiting callers re-read the committed `last_seq` via EvalPlanQual on wake-up).
+    let current_seq: Option<i64> = sqlx::query_scalar(
+        "SELECT last_seq FROM channel_seq WHERE channel_id = $1 FOR NO KEY UPDATE",
+    )
+    .bind(input.channel_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(current_seq) = current_seq else {
+        return Err(DbError::from(sqlx::Error::RowNotFound));
+    };
+    let next_seq = current_seq + 1;
+
+    // Step 2: Idempotent insert with the candidate seq. A duplicate
+    // `(channel_id, author_member_id, client_msg_id)` hits `ON CONFLICT DO NOTHING`,
+    // inserts 0 rows, fires no `AFTER INSERT` triggers, and leaves `channel_seq.last_seq`
+    // unchanged.
     let insert_sql = format!(
-        "WITH bumped AS ( \
-           UPDATE channel_seq \
-              SET last_seq = last_seq + 1 \
-            WHERE channel_id = $1 \
-           RETURNING last_seq AS seq \
-         ) \
-         INSERT INTO message \
+        "INSERT INTO message \
            (workspace_id, channel_id, seq, hlc_ts, hlc_count, author_member_id, \
             type, body, props, root_id, reply_to_id, client_msg_id, run_id, sent_via, \
             also_in_channel) \
-         SELECT $2, $1, b.seq, $3, $4, $5, $6::message_type, $7, $8, $9, $10, $11, $12, $13, $14 \
-           FROM bumped b \
+         VALUES ($2, $1, $15, $3, $4, $5, $6::message_type, $7, $8, $9, $10, $11, $12, $13, $14) \
          ON CONFLICT (channel_id, author_member_id, client_msg_id) DO NOTHING \
          RETURNING {STORED_COLS}"
     );
@@ -782,15 +806,27 @@ async fn insert_message_in_tx(
         .bind(input.run_id)
         .bind(sent_via.map(SentVia::as_db_label))
         .bind(also_in_channel)
+        .bind(next_seq)
         .fetch_optional(&mut *conn)
         .await?;
 
     let inserted = match inserted {
-        Some(row) => Inserted::Row(Box::new(decode_stored(&row)?), false),
+        Some(row) => {
+            // Step 3: Commit the seq bump ONLY when a row was actually inserted.
+            // `message_last_readable_seq_trg` (AFTER INSERT) has already updated
+            // `last_readable_seq`; updating only `last_seq` preserves it.
+            sqlx::query("UPDATE channel_seq SET last_seq = $2 WHERE channel_id = $1")
+                .bind(input.channel_id)
+                .bind(next_seq)
+                .execute(&mut *conn)
+                .await?;
+            Inserted::Row(Box::new(decode_stored(&row)?), false)
+        }
         None => {
             // 0 rows → idempotency hit: re-select the prior message and return
             // its original seq (exactly-once effect). Only reachable with a
-            // non-NULL client_msg_id (NULL never conflicts).
+            // non-NULL client_msg_id (NULL never conflicts). `channel_seq` was
+            // locked in Step 1 and never bumped.
             let select_sql = format!(
                 "SELECT {STORED_COLS} FROM message \
                   WHERE channel_id = $1 AND author_member_id = $2 AND client_msg_id = $3"
@@ -804,19 +840,11 @@ async fn insert_message_in_tx(
             match existing {
                 Some(row) => Inserted::Row(Box::new(decode_stored(&row)?), true),
                 None => {
-                    // No visible prior row and no insert. Either the channel_seq row was absent
-                    // (unknown channel — nothing was attempted), or the insert DID conflict and the
-                    // earlier row is hidden from this transaction by a `message` read policy
-                    // (ADR-0177 증보 D17: a retry from before the sender left the 1:1).
-                    let channel_known: bool = sqlx::query_scalar(
-                        "SELECT EXISTS (SELECT 1 FROM channel_seq WHERE channel_id = $1)",
-                    )
-                    .bind(input.channel_id)
-                    .fetch_one(&mut *conn)
-                    .await?;
-                    if !channel_known {
-                        return Err(DbError::from(sqlx::Error::RowNotFound));
-                    }
+                    // `channel_seq` existed in Step 1 (unknown channels already
+                    // returned `RowNotFound`), so the insert DID conflict and the
+                    // earlier row is hidden from this transaction by a `message`
+                    // read policy (ADR-0177 증보 D17: a retry from before the
+                    // sender left the 1:1).
                     Inserted::HiddenDuplicate
                 }
             }
