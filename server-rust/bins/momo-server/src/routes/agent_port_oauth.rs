@@ -58,6 +58,7 @@ use crate::dto::{
 };
 use crate::error::ApiError;
 use crate::routes::dev_login_oauth;
+use crate::routes::hosted_agent_connections::expire_waiting_oauth_connections_in_tx;
 use crate::routes::shared::{agent_tenant_tx, require_human, settle_db, workspace_scope};
 use crate::AppState;
 
@@ -401,6 +402,9 @@ pub async fn preview(
                 if let Err(error) = require_admin(conn, workspace_id, actor_member_id).await? {
                     return Ok(Err(error));
                 }
+                // ADR-0162 증보 11 OA1: a waiting connection past its deadline is
+                // expired here (and audited once), so it is no candidate.
+                expire_waiting_oauth_connections_in_tx(conn, workspace_id).await?;
                 Ok(Ok(list_oauth_candidates_in_tx(conn, workspace_id).await?))
             })
         })
@@ -498,6 +502,8 @@ async fn decide(
                 if let Err(error) = require_admin(conn, workspace_id, actor_member_id).await? {
                     return Ok(Err(error));
                 }
+                // ADR-0162 증보 11 OA1: a late decision meets an expired row.
+                expire_waiting_oauth_connections_in_tx(conn, workspace_id).await?;
                 if !approve {
                     let denied = deny_hosted_oauth_request_in_tx(
                         conn,
@@ -636,7 +642,7 @@ fn refusal_error(refusal: HostedOauthRefusal) -> ApiError {
         HostedOauthRefusal::NotFound | HostedOauthRefusal::Expired => {
             ApiError::not_found("not found")
         }
-        HostedOauthRefusal::WrongState => ApiError::new(
+        HostedOauthRefusal::WrongState | HostedOauthRefusal::DeadlinePassed => ApiError::new(
             StatusCode::CONFLICT,
             "connection is not awaiting authorization",
         ),

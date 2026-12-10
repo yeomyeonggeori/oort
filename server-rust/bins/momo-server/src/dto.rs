@@ -5937,6 +5937,11 @@ pub struct HostedAgentConnectionDto {
     pub active_credential_id: Option<String>,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
+    /// ADR-0162 증보 11 OA1 — the consent deadline of a waiting `oauth`
+    /// connection (`authMode: "oauth"` + `status: "pairing_pending"`). Omitted on
+    /// every other row, so a static connection reads byte-identical to before.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub authorization_expires_at_ms: Option<i64>,
     /// ADR-0171. Omitted when no doorbell is registered so a flag-off GET is
     /// byte-identical to the pre-doorbell response.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -6117,6 +6122,17 @@ pub struct CreateHostedAgentConnectionResponse {
     pub pairing_expires_at_ms: i64,
 }
 
+/// ADR-0162 증보 11 OA1 — a waiting `oauth` connection. No credential of any
+/// kind: the connection is completed by the resource owner's consent and the
+/// client's code exchange, never by a value carried in this response.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateHostedOauthAgentConnectionResponse {
+    pub connection: HostedAgentConnectionDto,
+    /// The consent deadline; past it the connection is `expired`.
+    pub authorization_expires_at_ms: i64,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HostedAgentConnectionResponse {
@@ -6130,6 +6146,11 @@ pub struct HostedAgentConnectionResponse {
 #[derive(Debug, Serialize)]
 pub struct HostedAgentConnectionListResponse {
     pub connections: Vec<HostedAgentConnectionDto>,
+    /// ADR-0162 증보 11 OA1 · P2 — `true` when this server's OAuth arm is open
+    /// (switch on, issuer and consent surface set, at least one registered
+    /// client). Omitted while it is closed. Admin-only, like the list itself.
+    #[serde(rename = "oauthAvailable", skip_serializing_if = "Option::is_none")]
+    pub oauth_available: Option<bool>,
 }
 
 /// One provider artifact a disconnect must account for (ADR-0162 HAP-E6).
