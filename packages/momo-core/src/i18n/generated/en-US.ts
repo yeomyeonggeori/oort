@@ -42797,10 +42797,108 @@ export const catalog: MessageCatalog = {
       "value": "Open agent settings"
     }
   ],
+  "timeline.send.cancel": [
+    {
+      "type": 0,
+      "value": "Cancel"
+    }
+  ],
   "timeline.send.discard": [
     {
       "type": 0,
       "value": "Delete"
+    }
+  ],
+  "timeline.send.discardAll": [
+    {
+      "type": 0,
+      "value": "Delete all"
+    }
+  ],
+  "timeline.send.discardAllBody": [
+    {
+      "type": 0,
+      "value": "They're deleted only on this device. You can't undo this."
+    }
+  ],
+  "timeline.send.discardAllConfirm": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Delete "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " message"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Delete "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " messages"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "timeline.send.discardAllTitle": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Delete "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " unsent message?"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Delete "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " unsent messages?"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "timeline.send.failed": [
@@ -42809,16 +42907,166 @@ export const catalog: MessageCatalog = {
       "value": "Not sent"
     }
   ],
+  "timeline.send.failedCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " message not sent"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " messages not sent"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "timeline.send.reasonBusy": [
+    {
+      "type": 0,
+      "value": "The server is busy. Try again in a moment"
+    }
+  ],
+  "timeline.send.reasonForbidden": [
+    {
+      "type": 0,
+      "value": "You can't send messages in this conversation"
+    }
+  ],
+  "timeline.send.reasonNotFound": [
+    {
+      "type": 0,
+      "value": "The message you replied to couldn't be found"
+    }
+  ],
+  "timeline.send.reasonOffline": [
+    {
+      "type": 0,
+      "value": "Couldn't send because you're offline"
+    }
+  ],
+  "timeline.send.reasonRejected": [
+    {
+      "type": 0,
+      "value": "The server didn't accept this message"
+    }
+  ],
+  "timeline.send.reasonServer": [
+    {
+      "type": 0,
+      "value": "Couldn't reach the server, so this wasn't sent"
+    }
+  ],
+  "timeline.send.reasonServerError": [
+    {
+      "type": 0,
+      "value": "Something went wrong on the server, so this wasn't sent"
+    }
+  ],
+  "timeline.send.reasonUnknown": [
+    {
+      "type": 0,
+      "value": "Couldn't send because of an unknown problem"
+    }
+  ],
   "timeline.send.resend": [
     {
       "type": 0,
       "value": "Try again"
     }
   ],
+  "timeline.send.resendAll": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Resend "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " message"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Resend all "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " messages"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "timeline.send.retrying": [
+    {
+      "type": 0,
+      "value": "Resending"
+    }
+  ],
   "timeline.send.sending": [
     {
       "type": 0,
       "value": "Sending"
+    }
+  ],
+  "timeline.send.showReason": [
+    {
+      "type": 0,
+      "value": "Show reason"
+    }
+  ],
+  "timeline.send.toComposer": [
+    {
+      "type": 0,
+      "value": "Back to composer"
+    }
+  ],
+  "timeline.send.toComposerBlocked": [
+    {
+      "type": 0,
+      "value": "There's already a draft in the composer"
+    }
+  ],
+  "timeline.send.waitingOnline": [
+    {
+      "type": 0,
+      "value": "Will send when you're back online"
     }
   ],
   "timeline.spawnHost.candidateWithReason": [

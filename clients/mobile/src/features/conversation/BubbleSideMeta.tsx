@@ -5,6 +5,7 @@ import {font, line, space, type Palette} from '../../design/tokens';
 import {useStyles} from '../../design/theme';
 import {CONV} from './convDesign';
 import {ROW_FACE} from './rowFace';
+import {SEND_MARK} from './sendMark';
 
 // =============================================================================
 // 말풍선 바깥 아래의 한 칸 — 시각 · 느린 전송 표시 · 에이전트를 부른 글의 상태 칩 (#6187, 시안 6 B1 · B2 · B3, 2026-11-30 확정).
@@ -49,7 +50,10 @@ export function BubbleSideMeta({
   side: SideMetaSide;
   /** 묶음에서 시각을 지는 줄에만 준다(같은 사람 · 같은 분의 마지막 줄). */
   time?: string;
-  /** 느린 전송의 시계(#4455). 시각 **앞**(말풍선에서 먼 쪽)에 서서, 질 때 시각이 움직이지 않는다. */
+  /**
+   * 느린 전송의 시계(#4455)와 다시 보내는 중의 점(#6838, `SendPendingMark` — 폭 29). 시각 **앞**(말풍선에서 먼 쪽)에 서서, 질 때 시각이 움직이지
+   * 않는다. 시각 · 시계 · 점이 한 줄에 안 들어가면 시계 · 점이 시각 윗줄로 올라간다(`timeLine` 의 줄바꿈).
+   */
   mark?: React.ReactNode;
   /** 에이전트를 부른 내 글의 상태 칩(#4620). 시각 **위**에 선다. */
   chip?: React.ReactNode;
@@ -139,9 +143,17 @@ const buildStyles = (color: Palette) =>
     slotStart: {alignItems: 'flex-end'},
     // 남의 글: 말풍선 오른쪽에 서고 내용은 왼쪽 끝에 붙는다(`.mt.l`).
     slotEnd: {alignItems: 'flex-start'},
-    // `.mt .tm{display:inline-flex;align-items:center;gap:3px}` — 공용 격자 4.
+    // `.mt .tm{display:inline-flex;align-items:center;gap:3px}` — 공용 격자 4. 시각 ↔ 시계는 6(#6838, 보내기 시안 3판 P-2 — owner 2026-12-11),
+    // 시계 · 점이 시각 윗줄로 올라간 줄 사이는 그대로 4.
     // 폭 320 · 가장 큰 글자에서 시계와 시각이 한 줄에 안 들어가면 시각이 시계 아래 줄로 내려간다(둘 다 온전히 — owner 결정 1의 320 규칙).
-    timeLine: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', gap: space.xs},
+    timeLine: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      justifyContent: 'flex-end',
+      alignItems: 'center',
+      columnGap: SEND_MARK.clockTimeGap,
+      rowGap: space.xs,
+    },
     timeLineEnd: {justifyContent: 'flex-start'},
     // 이름 줄 시각과 같은 글자(`authorTime`: 12 · 500 · `textMuted`) — 줄 상자는 한 줄 `line.meta` 다.
     time: {

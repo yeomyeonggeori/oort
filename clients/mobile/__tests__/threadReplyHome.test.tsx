@@ -178,6 +178,7 @@ describe('보내지 못한 스레드 답글의 에코', () => {
     channel([rootWith(SUMMARY_NEW)], {pending: [echo()], onResendPending, onDiscardPending});
     const row = screen.getByTestId('pending-row');
     expect(row).toBeTruthy();
+    for (const bubble of screen.getAllByTestId('message-bubble-press')) fireEvent.press(bubble); // 이유는 눌러 펼친다(#6838)
     expect(screen.getByText('전송 실패')).toBeTruthy();
     // 어느 스레드로 가는 답글인지 에코도 같은 줄로 말한다.
     expect(screen.getByText('↳ 김인턴님 스레드에 답글')).toBeTruthy();

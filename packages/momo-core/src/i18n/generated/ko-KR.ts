@@ -39517,10 +39517,54 @@ export const catalog: MessageCatalog = {
       "value": "에이전트 설정 열기"
     }
   ],
+  "timeline.send.cancel": [
+    {
+      "type": 0,
+      "value": "취소"
+    }
+  ],
   "timeline.send.discard": [
     {
       "type": 0,
       "value": "지우기"
+    }
+  ],
+  "timeline.send.discardAll": [
+    {
+      "type": 0,
+      "value": "모두 지우기"
+    }
+  ],
+  "timeline.send.discardAllBody": [
+    {
+      "type": 0,
+      "value": "이 기기에서만 지워요. 지운 글은 되돌릴 수 없어요."
+    }
+  ],
+  "timeline.send.discardAllConfirm": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개 지우기"
+    }
+  ],
+  "timeline.send.discardAllTitle": [
+    {
+      "type": 0,
+      "value": "보내지 못한 글 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개를 지울까요?"
     }
   ],
   "timeline.send.failed": [
@@ -39529,16 +39573,116 @@ export const catalog: MessageCatalog = {
       "value": "전송 실패"
     }
   ],
+  "timeline.send.failedCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개를 보내지 못했어요"
+    }
+  ],
+  "timeline.send.reasonBusy": [
+    {
+      "type": 0,
+      "value": "서버가 바빠 보내지 못했어요. 잠시 뒤에 다시 보내 주세요"
+    }
+  ],
+  "timeline.send.reasonForbidden": [
+    {
+      "type": 0,
+      "value": "이 대화에는 보낼 수 없어요"
+    }
+  ],
+  "timeline.send.reasonNotFound": [
+    {
+      "type": 0,
+      "value": "답하려던 글을 찾을 수 없어 보내지 못했어요"
+    }
+  ],
+  "timeline.send.reasonOffline": [
+    {
+      "type": 0,
+      "value": "오프라인이라 보내지 못했어요"
+    }
+  ],
+  "timeline.send.reasonRejected": [
+    {
+      "type": 0,
+      "value": "서버가 이 글을 받지 않았어요"
+    }
+  ],
+  "timeline.send.reasonServer": [
+    {
+      "type": 0,
+      "value": "서버에 닿지 못해 보내지 못했어요"
+    }
+  ],
+  "timeline.send.reasonServerError": [
+    {
+      "type": 0,
+      "value": "서버에 문제가 있어 보내지 못했어요"
+    }
+  ],
+  "timeline.send.reasonUnknown": [
+    {
+      "type": 0,
+      "value": "알 수 없는 문제로 보내지 못했어요"
+    }
+  ],
   "timeline.send.resend": [
     {
       "type": 0,
       "value": "다시 보내기"
     }
   ],
+  "timeline.send.resendAll": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개 모두 다시 보내기"
+    }
+  ],
+  "timeline.send.retrying": [
+    {
+      "type": 0,
+      "value": "다시 보내는 중"
+    }
+  ],
   "timeline.send.sending": [
     {
       "type": 0,
       "value": "전송 중"
+    }
+  ],
+  "timeline.send.showReason": [
+    {
+      "type": 0,
+      "value": "이유 보기"
+    }
+  ],
+  "timeline.send.toComposer": [
+    {
+      "type": 0,
+      "value": "입력창으로"
+    }
+  ],
+  "timeline.send.toComposerBlocked": [
+    {
+      "type": 0,
+      "value": "입력창에 쓰던 글이 있어요"
+    }
+  ],
+  "timeline.send.waitingOnline": [
+    {
+      "type": 0,
+      "value": "연결되면 보낼게요"
     }
   ],
   "timeline.spawnHost.candidateWithReason": [
