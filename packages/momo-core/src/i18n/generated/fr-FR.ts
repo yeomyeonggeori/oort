@@ -2,6 +2,40 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "aiHub.attention.summaryUnsetDetail": [
+    {
+      "type": 0,
+      "value": "Les résumés de canal et les nouveaux résumés de la mémoire d'équipe ne sont pas créés."
+    }
+  ],
+  "aiHub.attention.summaryUnsetTitle": [
+    {
+      "type": 0,
+      "value": "Aucune AI n'est choisie pour les résumés."
+    }
+  ],
+  "aiHub.attention.title": [
+    {
+      "type": 0,
+      "value": "À vérifier"
+    }
+  ],
+  "aiHub.attention.toolLoginDetail": [
+    {
+      "type": 0,
+      "value": "Reconnectez-vous dans Mes outils. Vous seul l'utilisez."
+    }
+  ],
+  "aiHub.attention.toolLoginExpired": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " est déconnecté."
+    }
+  ],
   "aiHub.cohosted.promptLaterNote": [
     {
       "type": 0,

@@ -25,6 +25,7 @@ import { useDirectory } from "@/features/workspace/useWorkspace";
 import { memberFor } from "@momo/core/features/workspace/directory";
 import { useOffline } from "@/features/common/useOffline";
 import { CohostedAgentCard } from "@/features/settings/CohostedAgentCard";
+import { AiHubAttentionCard } from "./AiHubAttention";
 import { AiHubOverview } from "./AiHubOverview";
 import { AiAccountsPane } from "./AiAccountsPane";
 import { AiAgentsPane } from "./AiAgentsPane";
@@ -121,6 +122,8 @@ export function AiHubRoute() {
           data-testid="ai-hub-content"
           className="mx-auto flex w-full max-w-admin-max min-w-0 flex-col gap-4"
         >
+          {/* 개요 맨 위 「챙길 것」(시안 10 H2, #6742): 탭의 점과 같은 기억 판정을 넘긴다. 줄이 0이면 아무것도 서지 않는다. */}
+          {activeTab === "overview" ? <AiHubAttentionCard memoryVerdict={memoryVerdict} /> : null}
           {/* 같은 서버의 Hermes(ADR-0203 증보 2026-12-05, #6554): 개요 머리와 「모델과 키」 두 곳에만 세운다.
               운영자가 아니거나 서버에 선언이 없으면 아무것도 그리지 않는다. 처음 한 번 창도 여기서 뜬다. */}
           {showsCohostedHermesInAiHubTab(activeTab) ? (
