@@ -814,7 +814,7 @@ async function exerciseComposer(browser) {
   );
   await page_.locator('input[type="file"]').first().setInputFiles(logFile);
 
-  // ① 업로드 중: 막대와 퍼센트가 있고, 전송은 막혀 있다.
+  // ① 업로드 중: 이름 · 크기 · 진행 막대만 보이고(Q5 ②), 전송은 막혀 있다.
   const chip = page_.getByTestId("attachment-chip").first();
   await chip.waitFor({ timeout: 10_000 });
   await page_.waitForFunction(
@@ -828,17 +828,40 @@ async function exerciseComposer(browser) {
     (await page_.getByTestId("attachment-chip-progress").count()) === 1,
     "업로드 중인데 진행 막대가 없다"
   );
+  const uploadingBox = await chip.boundingBox();
+  expect(
+    uploadingBox !== null && uploadingBox.height > 0,
+    "업로드 중 칩의 크기를 재지 못했다"
+  );
   {
-    // 상태 줄은 이제 「크기 · 낱말」이다 (design-review M-7: 크기가 가장 궁금한
-    // 순간은 기다리는 동안이다).
-    const line = await chip.getByTestId("attachment-chip-status").innerText();
+    // #6678 (QA 12-09 Q5 ②): 업로드 중 파일 카드의 보이는 줄은 크기만 남기고,
+    // 진행률 낱말은 막대와 낭독(.sr-only · progress aria-label)이 진다.
+    const statusInfo = await chip.getByTestId("attachment-chip-status").evaluate((el) => {
+      const clone = el.cloneNode(true);
+      clone.querySelectorAll(".sr-only").forEach((n) => n.remove());
+      return {
+        visible: (clone.textContent ?? "").trim(),
+        sr: (el.querySelector(".sr-only")?.textContent ?? "").trim(),
+      };
+    });
     expect(
-      line.includes(COPY.uploading),
-      `업로드 중 칩이 "${COPY.uploading}" 라고 말하지 않는다 (읽은 값: ${line})`
+      /\d/.test(statusInfo.visible),
+      `업로드 중인데 크기를 보이지 않는다 (읽은 값: ${statusInfo.visible})`
     );
     expect(
-      /\d/.test(line),
-      `업로드 중인데 크기를 말하지 않는다 (읽은 값: ${line})`
+      !statusInfo.visible.includes(COPY.uploading) && !statusInfo.visible.includes("%"),
+      `업로드 중 파일 카드에 진행률 글이 보인다 (읽은 값: ${statusInfo.visible})`
+    );
+    expect(
+      statusInfo.sr.includes(COPY.uploading),
+      `업로드 중 칩의 낭독 문장에 "${COPY.uploading}" 이 없다 (읽은 값: ${statusInfo.sr})`
+    );
+    const progressLabel = await page_
+      .getByTestId("attachment-chip-progress")
+      .getAttribute("aria-label");
+    expect(
+      progressLabel !== null && progressLabel.includes(COPY.uploading),
+      `진행 막대의 낭독 이름이 없다 (읽은 값: ${progressLabel})`
     );
   }
 
@@ -901,6 +924,15 @@ async function exerciseComposer(browser) {
         .attachmentStatus === "uploaded",
     undefined,
     { timeout: 10_000 }
+  );
+  expect(
+    (await page_.getByTestId("attachment-chip-progress").count()) === 0,
+    "다 올라갔는데 진행 막대가 남아 있다"
+  );
+  const uploadedBox = await chip.boundingBox();
+  expect(
+    uploadedBox !== null && Math.abs(uploadedBox.height - uploadingBox.height) === 0,
+    `다 올라간 뒤 카드 높이가 바뀌었다 (${uploadingBox?.height} -> ${uploadedBox?.height})`
   );
   expect(
     (await page_.getByTestId("attachment-blocked").getAttribute("data-block-reason")) ===

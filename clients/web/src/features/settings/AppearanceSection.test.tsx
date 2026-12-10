@@ -473,11 +473,14 @@ describe("AppearanceSection: S3b 컨트롤 중 아직 열리지 않은 것 (R4)"
     const glass = host.querySelector<HTMLButtonElement>('[data-testid="glass-background-toggle"]');
     expect(glass?.disabled).toBe(true);
     expect(glass?.getAttribute("aria-checked")).toBe("false");
-    // 글꼴(#3774)은 이름 입력 두 칸까지만 연다.
-    expect([...host.querySelectorAll('input[type="text"]')].map((i) => i.getAttribute("data-testid"))).toEqual([
-      "font-sans-input",
-      "font-mono-input",
+    // 글꼴(#3774 · #6603)은 본문·코드 두 고르개만 두고, 이름으로 적는 입력 칸은 없다.
+    expect([...host.querySelectorAll('[role="combobox"]')].map((i) => i.getAttribute("data-testid"))).toEqual([
+      "font-sans-picker",
+      "font-mono-picker",
     ]);
+    expect(host.querySelector('input[type="text"]')).toBeNull();
+    expect(host.querySelector('[data-testid="font-sans-manual-toggle"]')).toBeNull();
+    expect(host.querySelector('[data-testid="font-mono-manual-toggle"]')).toBeNull();
     for (const closed of ["palette", "hex"]) {
       expect(host.querySelector(`[data-testid*="${closed}"]`), closed).toBeNull();
     }

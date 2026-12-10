@@ -520,15 +520,15 @@ mod tests {
         let ws = Uuid::from_u128(1);
         let channel = Uuid::from_u128(2);
         let member = Uuid::from_u128(3);
-        let payload = build_member_renamed_payload(ws, channel, member, "곽성재", "seongjae", 1234);
+        let payload = build_member_renamed_payload(ws, channel, member, "멤버 A", "member-a", 1234);
 
         assert_eq!(payload["channel"], json!(cent_channel(ws, channel)));
         assert_eq!(
             payload["data"]["type"],
             json!(MEMBER_RENAMED_BROADCAST_TYPE)
         );
-        assert_eq!(payload["data"]["payload"]["display_name"], json!("곽성재"));
-        assert_eq!(payload["data"]["payload"]["handle"], json!("seongjae"));
+        assert_eq!(payload["data"]["payload"]["display_name"], json!("멤버 A"));
+        assert_eq!(payload["data"]["payload"]["handle"], json!("member-a"));
         assert_eq!(
             payload["data"]["payload"]["member_id"],
             json!(member.to_string().to_uppercase())

@@ -50,5 +50,19 @@
   "desktop.workJobs.revealNewAsks": "{count} new · Show",
   "desktop.workJobs.newAsksCount": "{count} new requests",
   "desktop.workJobs.sectionWithNewAsks": "{section} {count} · {pending} new requests",
-  "desktop.workJobs.reportedTitle": "Agent report: {summary}"
+  "desktop.workJobs.reportedTitle": "Agent report: {summary}",
+  "desktop.adeDrawer.close": "Close task list",
+  "desktop.agentWorkPanel.close": "Close work panel",
+  "desktop.terminalDock.expand": "Expand terminal",
+  "desktop.terminalDock.shortNotice": "Terminal folded because the window is too short",
+  "desktop.terminalDock.timelineAtMin": "Timeline is already at minimum height",
+  "desktop.terminalDock.close": "Close terminal",
+  "desktop.workPanel.expandWide": "Widen panel",
+  "desktop.workPanel.narrowPanel": "Narrow panel",
+  "desktop.workPanel.close": "Close work sessions",
+  "desktop.workConsole.expandDetail": "Expand session details",
+  "desktop.workConsole.showSessionList": "Show session list",
+  "desktop.sessionList.search": "Search sessions",
+  "desktop.sessionList.groupByRepo": "Group by: Repository",
+  "desktop.sessionList.groupByStatus": "Group by: Status"
 }

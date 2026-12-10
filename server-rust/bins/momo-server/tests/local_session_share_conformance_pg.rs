@@ -260,7 +260,7 @@ async fn seed_tenant(su: &PgPool, app: &PgPool) -> Tenant {
         .execute(su)
         .await
         .expect("seed workspace");
-    let (owner, owner_email) = seed_human(su, workspace, "owner", "성재").await;
+    let (owner, owner_email) = seed_human(su, workspace, "owner", "멤버 A").await;
     let channel = create_channel(
         app,
         workspace,
@@ -523,7 +523,7 @@ impl SignedRequest {
 /// The owner's own desktop: member-scoped, the `app` tier — what #2778's
 /// 「이 맥」 registration makes.
 async fn own_desktop(su: &PgPool, tenant: &Tenant) -> (Uuid, [u8; 32]) {
-    seed_host(su, tenant, tenant.owner, "member", "app", "성재의 맥").await
+    seed_host(su, tenant, tenant.owner, "member", "app", "작업실 맥").await
 }
 
 fn sessions_url(base: &str, tenant: &Tenant) -> String {
@@ -1105,7 +1105,7 @@ async fn d4_5_nothing_but_names_reaches_the_row() {
     for (what, extra) in [
         (
             "an absolute folder path",
-            json!({"folderLabel": "/Users/성재/momo"}),
+            json!({"folderLabel": "/Users/member-a/momo"}),
         ),
         (
             "a relative folder path",

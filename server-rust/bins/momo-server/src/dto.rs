@@ -7999,27 +7999,27 @@ mod tests {
     #[test]
     fn self_rename_request_is_camel_case_and_closed() {
         let body: RenameSelfMemberRequest =
-            serde_json::from_value(serde_json::json!({"displayName": "  곽성재  "}))
+            serde_json::from_value(serde_json::json!({"displayName": "  멤버 A  "}))
                 .expect("camelCase decodes");
-        assert_eq!(body.display_name.as_deref(), Some("  곽성재  "));
+        assert_eq!(body.display_name.as_deref(), Some("  멤버 A  "));
         assert_eq!(body.handle, None);
 
         let handle_only: RenameSelfMemberRequest =
-            serde_json::from_value(serde_json::json!({"handle": "seongjae"}))
+            serde_json::from_value(serde_json::json!({"handle": "member-a"}))
                 .expect("handle-only decodes");
-        assert_eq!(handle_only.handle.as_deref(), Some("seongjae"));
+        assert_eq!(handle_only.handle.as_deref(), Some("member-a"));
         assert_eq!(handle_only.display_name, None);
 
         assert!(
             serde_json::from_value::<RenameSelfMemberRequest>(serde_json::json!({
-                "display_name": "곽성재"
+                "display_name": "멤버 A"
             }))
             .is_err(),
             "snake_case is not an alias on this surface"
         );
         for smuggled in [
-            serde_json::json!({"displayName": "곽성재", "role": "owner"}),
-            serde_json::json!({"displayName": "곽성재", "avatarUrl": "https://example.invalid/a.png"}),
+            serde_json::json!({"displayName": "멤버 A", "role": "owner"}),
+            serde_json::json!({"displayName": "멤버 A", "avatarUrl": "https://example.invalid/a.png"}),
         ] {
             assert!(
                 serde_json::from_value::<RenameSelfMemberRequest>(smuggled.clone()).is_err(),
@@ -8035,13 +8035,13 @@ mod tests {
                 id: "m".into(),
                 workspace_id: "w".into(),
                 kind: "human".into(),
-                display_name: "곽성재".into(),
-                handle: "seongjae".into(),
+                display_name: "멤버 A".into(),
+                handle: "member-a".into(),
             },
         })
         .expect("serialize");
-        assert_eq!(json["member"]["displayName"], "곽성재");
-        assert_eq!(json["member"]["handle"], "seongjae");
+        assert_eq!(json["member"]["displayName"], "멤버 A");
+        assert_eq!(json["member"]["handle"], "member-a");
         assert_eq!(json["member"]["kind"], "human");
         assert!(json.get("handle").is_none(), "{json}");
     }

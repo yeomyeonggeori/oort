@@ -818,7 +818,7 @@ impl Stage {
         )
         .bind(id)
         .bind(self.workspace)
-        .bind(format!("kwak-claude-{}", id.simple()))
+        .bind(format!("owner-claude-{}", id.simple()))
         .execute(&self.su)
         .await
         .expect("agent member");
@@ -901,7 +901,7 @@ async fn a_signed_spawn_is_one_control_and_never_a_message() {
     s.host_online(s.host, true).await;
     // A message the owner already wrote, to call from.
     let origin = s
-        .say(&s.access, s.channel, None, "@kwak-claude 빌드 봐 줘")
+        .say(&s.access, s.channel, None, "@owner-claude 빌드 봐 줘")
         .await;
     let before = s.message_path().await;
 
@@ -2073,7 +2073,7 @@ async fn a_personal_agent_is_turned_on_by_its_owner_and_only_the_owner_can_call_
     let s = stage(true).await;
     s.host_online(s.host, true).await;
     let t = s.teammate_world().await;
-    let alias = unique_alias("kwak-claude");
+    let alias = unique_alias("owner-claude");
 
     // A plain member (not an admin) turns their own harness on.
     let (status, body) = s
@@ -2186,7 +2186,7 @@ async fn a_personal_agent_is_turned_on_by_its_owner_and_only_the_owner_can_call_
 async fn an_alias_is_unique_and_nobody_touches_another_persons_personal_agent() {
     let _lock = test_lock().await;
     let s = stage(true).await;
-    let alias = unique_alias("kwak-claude");
+    let alias = unique_alias("owner-claude");
     let agent = s.on(&s.access, "claude_code", &alias).await;
     let members_before: i64 =
         sqlx::query_scalar("SELECT count(*) FROM member WHERE workspace_id = $1")
@@ -2366,7 +2366,7 @@ async fn a_switched_off_personal_agent_cannot_be_called_and_keeps_its_history() 
     let _lock = test_lock().await;
     let s = stage(true).await;
     s.host_online(s.host, true).await;
-    let alias = unique_alias("kwak-claude");
+    let alias = unique_alias("owner-claude");
     let agent = s.on(&s.access, "claude_code", &alias).await;
 
     // The agent has said something in the room.
@@ -2501,7 +2501,7 @@ async fn a_switched_off_personal_agent_cannot_be_called_and_keeps_its_history() 
 async fn the_roster_reads_a_personal_agent_per_viewer() {
     let _lock = test_lock().await;
     let s = stage(true).await;
-    let alias = unique_alias("kwak-claude");
+    let alias = unique_alias("owner-claude");
     let agent = s.on(&s.access, "claude_code", &alias).await;
     let owner_name = s.display_name(s.person).await;
     let roster = format!("/v1/workspaces/{}/roster", s.workspace);
@@ -2562,7 +2562,7 @@ async fn an_existing_subscription_agent_becomes_personal_in_place() {
     let _lock = test_lock().await;
     let s = stage(true).await;
     s.host_online(s.host, true).await;
-    // The shape #3567 starts from: the owner's `kwak-claude`, owner_only, claude_code.
+    // The shape #3567 starts from: the owner's `owner-claude`, owner_only, claude_code.
     let existing = s.agent(s.person, Some("claude_code")).await;
     let handle: String = sqlx::query_scalar("SELECT handle FROM member WHERE id = $1")
         .bind(existing)
@@ -2907,7 +2907,7 @@ async fn a_teammates_call_of_a_personal_agent_is_refused_and_starts_nothing() {
     let s = stage(true).await;
     s.host_online(s.host, true).await;
     s.join(s.channel, s.teammate).await;
-    let alias = unique_alias("kwak-claude");
+    let alias = unique_alias("owner-claude");
     let agent = s.on(&s.access, "claude_code", &alias).await;
     let owner_name = s.display_name(s.person).await;
     assert!(
@@ -2978,7 +2978,7 @@ async fn the_owners_mention_and_dm_start_nothing_by_themselves() {
     // a personal agent (#3626 L2), and the owner is told nothing by the server.
     let s = stage(true).await;
     s.host_online(s.host, true).await;
-    let alias = unique_alias("kwak-claude");
+    let alias = unique_alias("owner-claude");
     let agent = s.on(&s.access, "claude_code", &alias).await;
     let before_path = s.message_path().await;
 
@@ -3040,7 +3040,7 @@ async fn an_agent_bearer_mention_of_a_personal_agent_starts_nothing() {
     let _lock = test_lock().await;
     let s = stage(true).await;
     s.host_online(s.host, true).await;
-    let alias = unique_alias("kwak-claude");
+    let alias = unique_alias("owner-claude");
     let alias_id = s.on(&s.access, "claude_code", &alias).await;
     let other = s.agent(s.person, None).await;
     s.join(s.channel, other).await;
@@ -3103,7 +3103,7 @@ async fn a_switched_off_alias_is_not_called_at_all() {
     let _lock = test_lock().await;
     let s = stage(true).await;
     s.host_online(s.host, true).await;
-    let alias = unique_alias("kwak-claude");
+    let alias = unique_alias("owner-claude");
     let agent = s.on(&s.access, "claude_code", &alias).await;
     let (status, body) = s.turn_off(&s.access, agent).await;
     assert_eq!(status, 200, "{body}");
@@ -3251,7 +3251,7 @@ async fn a_called_session_speaks_as_the_alias_where_it_was_called() {
     let s = stage(true).await;
     s.host_online(s.host, true).await;
     s.join(s.channel, s.teammate).await;
-    let alias = unique_alias("kwak-claude");
+    let alias = unique_alias("owner-claude");
     let agent = s.on(&s.access, "claude_code", &alias).await;
 
     // 1. Called from the room's main line; the alias is not a member of the
@@ -3421,7 +3421,7 @@ async fn the_same_message_calls_one_task_per_agent_and_harness() {
     let _lock = test_lock().await;
     let s = stage(true).await;
     s.host_online(s.host, true).await;
-    let alias = unique_alias("kwak-claude");
+    let alias = unique_alias("owner-claude");
     let agent = s.on(&s.access, "claude_code", &alias).await;
     let message = s
         .say(&s.access, s.channel, None, &format!("@{alias} 빌드 봐 줘"))

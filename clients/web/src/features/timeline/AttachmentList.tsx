@@ -56,7 +56,7 @@ import {
   showsInlinePreview,
   type MessageAttachment,
 } from "@momo/core/features/attachments/model";
-import { Tooltip } from "@/design/ui/tooltip";
+import { IconButton } from "@/design/ui/icon-button";
 import { themeFileCardIds } from "@momo/core/design/themeFileCard";
 import { ThemeFileCard } from "./ThemeFileCard";
 
@@ -383,18 +383,18 @@ function ImageTile({
               onStarted={() => setActionNotice(null)}
             />
           )}
-          <Tooltip label={formatMessage(ATTACH_COPY.expandImage)} side="bottom">
-            <button
-              type="button"
-              data-row-action=""
-              data-testid="attachment-expand"
-              onClick={(event) => onOpen(event.currentTarget)}
-              aria-label={actionName}
-              className="touch-target flex size-control shrink-0 items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover hover:text-ink focus-visible:focus-ring"
-            >
-              <Expand aria-hidden="true" className="size-4" />
-            </button>
-          </Tooltip>
+          <IconButton
+            size="md"
+            data-row-action=""
+            data-testid="attachment-expand"
+            onClick={(event) => onOpen(event.currentTarget)}
+            label={actionName}
+            tooltip={formatMessage(ATTACH_COPY.expandImage)}
+            tooltipSide="bottom"
+            className="touch-target rounded-sm text-ink-muted hover:text-ink"
+          >
+            <Expand aria-hidden="true" className="size-4" />
+          </IconButton>
         </div>
       )}
       {download.status.phase === "downloading" && (
@@ -446,37 +446,37 @@ function ImageTile({
               </span>
               <span className="flex shrink-0 items-center gap-1">
                 {download.status.openable && (
-                  <Tooltip label={formatMessage(DOWNLOAD_COPY.open)} side="bottom">
-                    <button
-                      type="button"
-                      data-row-action=""
-                      data-testid="attachment-download-open"
-                      aria-label={formatMessage("downloads.row.actionLabel", {
-                        title: label,
-                        action: formatMessage(DOWNLOAD_COPY.open),
-                      })}
-                      onClick={() => void runDesktopAction("open")}
-                      className="touch-target flex size-control-sm shrink-0 items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover hover:text-ink focus-visible:focus-ring"
-                    >
-                      <ExternalLink aria-hidden="true" className="size-4" />
-                    </button>
-                  </Tooltip>
-                )}
-                <Tooltip label={formatMessage(DOWNLOAD_COPY.reveal)} side="bottom">
-                  <button
-                    type="button"
+                  <IconButton
+                    size="sm"
                     data-row-action=""
-                    data-testid="attachment-download-reveal"
-                    aria-label={formatMessage("downloads.row.actionLabel", {
+                    data-testid="attachment-download-open"
+                    label={formatMessage("downloads.row.actionLabel", {
                       title: label,
-                      action: formatMessage(DOWNLOAD_COPY.reveal),
+                      action: formatMessage(DOWNLOAD_COPY.open),
                     })}
-                    onClick={() => void runDesktopAction("reveal")}
-                    className="touch-target flex size-control-sm shrink-0 items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover hover:text-ink focus-visible:focus-ring"
+                    tooltip={formatMessage(DOWNLOAD_COPY.open)}
+                    tooltipSide="bottom"
+                    onClick={() => void runDesktopAction("open")}
+                    className="touch-target rounded-sm text-ink-muted hover:text-ink"
                   >
-                    <FolderSearch aria-hidden="true" className="size-4" />
-                  </button>
-                </Tooltip>
+                    <ExternalLink aria-hidden="true" className="size-4" />
+                  </IconButton>
+                )}
+                <IconButton
+                  size="sm"
+                  data-row-action=""
+                  data-testid="attachment-download-reveal"
+                  label={formatMessage("downloads.row.actionLabel", {
+                    title: label,
+                    action: formatMessage(DOWNLOAD_COPY.reveal),
+                  })}
+                  tooltip={formatMessage(DOWNLOAD_COPY.reveal)}
+                  tooltipSide="bottom"
+                  onClick={() => void runDesktopAction("reveal")}
+                  className="touch-target rounded-sm text-ink-muted hover:text-ink"
+                >
+                  <FolderSearch aria-hidden="true" className="size-4" />
+                </IconButton>
               </span>
             </div>
             {actionNotice !== null && (

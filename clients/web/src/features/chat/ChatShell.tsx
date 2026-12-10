@@ -120,7 +120,7 @@ import {
   ChannelMemberPanel,
   type ChannelMemberListStatus,
 } from "@/features/channels/ChannelContextControls";
-import { Tooltip } from "@/design/ui/tooltip";
+import { IconButton } from "@/design/ui/icon-button";
 import { channelHeaderControlClass } from "@/features/chat/channelHeaderControl";
 import {
   HuddleHeaderBanner,
@@ -1563,35 +1563,32 @@ export function ChatShell() {
             {stressCount === 0 && terminalButtonShown && (
               // 머리 단추의 툴팁은 디자인 시스템 `Tooltip`이다(#4591): 네이티브 `title`을 같이 두면 두 개가 뜬다.
               // 키 힌트는 접근성 이름이 아니라 툴팁 문구에만 싣는다(이름은 `aria-label`, 열쇠는 `aria-keyshortcuts`).
-              <Tooltip
-                label={formatMessage(
+              <IconButton
+                ref={terminalToggleRef}
+                size="default"
+                label={formatMessage("chat.shell.terminal")}
+                tooltip={formatMessage(
                   localTerminal ? "chat.shell.terminalWithShortcut" : "chat.shell.terminal"
                 )}
-                side="bottom"
+                tooltipSide="bottom"
+                onClick={(event) => {
+                  if (localTerminal) {
+                    toggleDock(event.currentTarget);
+                    return;
+                  }
+                  setWorkOpen(false);
+                  setDockOpen((open) => !open);
+                }}
+                aria-pressed={terminalPressed}
+                {...(dockOpen && !localTerminal
+                  ? { "aria-controls": "channel-terminal-dock" }
+                  : {})}
+                aria-keyshortcuts={localTerminal ? "Control+`" : undefined}
+                data-testid="open-terminal-dock"
+                className={channelHeaderControlClass({ pressed: terminalPressed })}
               >
-                <button
-                  ref={terminalToggleRef}
-                  type="button"
-                  onClick={(event) => {
-                    if (localTerminal) {
-                      toggleDock(event.currentTarget);
-                      return;
-                    }
-                    setWorkOpen(false);
-                    setDockOpen((open) => !open);
-                  }}
-                  aria-pressed={terminalPressed}
-                  {...(dockOpen && !localTerminal
-                    ? { "aria-controls": "channel-terminal-dock" }
-                    : {})}
-                  aria-label={formatMessage("chat.shell.terminal")}
-                  aria-keyshortcuts={localTerminal ? "Control+`" : undefined}
-                  data-testid="open-terminal-dock"
-                  className={channelHeaderControlClass({ pressed: terminalPressed })}
-                >
-                  <SquareTerminal aria-hidden="true" className="size-4" />
-                </button>
-              </Tooltip>
+                <SquareTerminal aria-hidden="true" className="size-4" />
+              </IconButton>
             )}
             {/* 이슈 #1112 — 고정 목록. 스트레스 픽스처에서는 뒤에 서버 행이
                 없으므로 내놓지 않는다 — 반응·액션과 같은 규칙. */}

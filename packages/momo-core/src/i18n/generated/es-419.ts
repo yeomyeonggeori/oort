@@ -692,6 +692,12 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "app.shortcutHelp.tooltip": [
+    {
+      "type": 0,
+      "value": "Ayuda de atajos (?)"
+    }
+  ],
   "auth.field.optionalMarker": [
     {
       "type": 0,
@@ -2116,6 +2122,90 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Requiere atención"
+    }
+  ],
+  "desktop.adeDrawer.close": [
+    {
+      "type": 0,
+      "value": "Cerrar lista de tareas"
+    }
+  ],
+  "desktop.agentWorkPanel.close": [
+    {
+      "type": 0,
+      "value": "Cerrar panel de trabajo"
+    }
+  ],
+  "desktop.sessionList.groupByRepo": [
+    {
+      "type": 0,
+      "value": "Agrupar por: Repositorio"
+    }
+  ],
+  "desktop.sessionList.groupByStatus": [
+    {
+      "type": 0,
+      "value": "Agrupar por: Estado"
+    }
+  ],
+  "desktop.sessionList.search": [
+    {
+      "type": 0,
+      "value": "Buscar sesiones"
+    }
+  ],
+  "desktop.terminalDock.close": [
+    {
+      "type": 0,
+      "value": "Cerrar terminal"
+    }
+  ],
+  "desktop.terminalDock.expand": [
+    {
+      "type": 0,
+      "value": "Ampliar terminal"
+    }
+  ],
+  "desktop.terminalDock.shortNotice": [
+    {
+      "type": 0,
+      "value": "La terminal se plegó porque la ventana es muy baja"
+    }
+  ],
+  "desktop.terminalDock.timelineAtMin": [
+    {
+      "type": 0,
+      "value": "La línea de tiempo ya está en la altura mínima"
+    }
+  ],
+  "desktop.workConsole.expandDetail": [
+    {
+      "type": 0,
+      "value": "Ampliar detalles de la sesión"
+    }
+  ],
+  "desktop.workConsole.showSessionList": [
+    {
+      "type": 0,
+      "value": "Mostrar lista de sesiones"
+    }
+  ],
+  "desktop.workPanel.close": [
+    {
+      "type": 0,
+      "value": "Cerrar sesiones de trabajo"
+    }
+  ],
+  "desktop.workPanel.expandWide": [
+    {
+      "type": 0,
+      "value": "Ampliar panel"
+    }
+  ],
+  "desktop.workPanel.narrowPanel": [
+    {
+      "type": 0,
+      "value": "Estrechar panel"
     }
   ],
   "directory.lifecycle.suspendHint": [
@@ -4219,6 +4309,12 @@ export const catalog: MessageCatalog = {
       "value": "Programar envío"
     }
   ],
+  "settings.aiAside.close": [
+    {
+      "type": 0,
+      "value": "Cerrar panel de detalles"
+    }
+  ],
   "settings.appearance.jumpBackdrop": [
     {
       "type": 0,
@@ -4651,6 +4747,205 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Aviso"
+    }
+  ],
+  "settings.font.defaultBadge": [
+    {
+      "type": 0,
+      "value": "Predeterminada"
+    }
+  ],
+  "settings.font.groupChineseSimplified": [
+    {
+      "type": 0,
+      "value": "Fuentes chinas simplificadas"
+    }
+  ],
+  "settings.font.groupChineseTraditional": [
+    {
+      "type": 0,
+      "value": "Fuentes chinas tradicionales"
+    }
+  ],
+  "settings.font.groupInstalled": [
+    {
+      "type": 0,
+      "value": "Instaladas en este dispositivo"
+    }
+  ],
+  "settings.font.groupInstalledMac": [
+    {
+      "type": 0,
+      "value": "Instaladas en esta Mac"
+    }
+  ],
+  "settings.font.groupJapanese": [
+    {
+      "type": 0,
+      "value": "Fuentes japonesas"
+    }
+  ],
+  "settings.font.groupKorean": [
+    {
+      "type": 0,
+      "value": "Fuentes coreanas"
+    }
+  ],
+  "settings.font.listDenied": [
+    {
+      "type": 0,
+      "value": "No tienes permiso para ver las fuentes instaladas. Permite el acceso en la configuración del sitio del navegador."
+    }
+  ],
+  "settings.font.listEmpty": [
+    {
+      "type": 0,
+      "value": "No se encontraron fuentes instaladas."
+    }
+  ],
+  "settings.font.listError": [
+    {
+      "type": 0,
+      "value": "No se pudo cargar la lista de fuentes. Inténtalo de nuevo."
+    }
+  ],
+  "settings.font.listIdleBrowser": [
+    {
+      "type": 0,
+      "value": "Carga las fuentes de este dispositivo para mostrarlas en la lista de arriba. El navegador puede pedir permiso."
+    }
+  ],
+  "settings.font.listLoading": [
+    {
+      "type": 0,
+      "value": "Cargando fuentes instaladas."
+    }
+  ],
+  "settings.font.listReadyBrowser": [
+    {
+      "type": 0,
+      "value": "Se cargaron "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " fuentes instaladas. Puedes elegir una de la lista de arriba."
+    }
+  ],
+  "settings.font.listRetry": [
+    {
+      "type": 0,
+      "value": "Reintentar"
+    }
+  ],
+  "settings.font.listUnsupported": [
+    {
+      "type": 0,
+      "value": "Este navegador no puede leer las fuentes instaladas, así que solo puedes elegir la fuente del sistema y las fuentes de la lista."
+    }
+  ],
+  "settings.font.missingMonoNotice": [
+    {
+      "type": 0,
+      "value": "\""
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\" no está instalada en este dispositivo; se muestra la fuente monoespaciada del sistema."
+    }
+  ],
+  "settings.font.missingNotice": [
+    {
+      "type": 0,
+      "value": "\""
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\" no está instalada en este dispositivo; se muestra la fuente del sistema."
+    }
+  ],
+  "settings.font.notInstalled": [
+    {
+      "type": 0,
+      "value": "No instalada"
+    }
+  ],
+  "settings.font.pickerBodyLabel": [
+    {
+      "type": 0,
+      "value": "Lista de fuentes de texto"
+    }
+  ],
+  "settings.font.pickerCodeLabel": [
+    {
+      "type": 0,
+      "value": "Lista de fuentes de código"
+    }
+  ],
+  "settings.font.samplePreview": [
+    {
+      "type": 0,
+      "value": "Aa Ññ 123"
+    }
+  ],
+  "settings.font.searchClear": [
+    {
+      "type": 0,
+      "value": "Limpiar búsqueda"
+    }
+  ],
+  "settings.font.searchEmpty": [
+    {
+      "type": 0,
+      "value": "No hay fuentes que coincidan."
+    }
+  ],
+  "settings.font.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "Buscar fuentes por nombre"
+    }
+  ],
+  "settings.font.searchResultsGroup": [
+    {
+      "type": 0,
+      "value": "Fuentes encontradas"
+    }
+  ],
+  "settings.font.systemDefault": [
+    {
+      "type": 0,
+      "value": "Fuente del sistema (predeterminada)"
+    }
+  ],
+  "settings.font.systemMonoDefault": [
+    {
+      "type": 0,
+      "value": "Fuente monoespaciada del sistema (predeterminada)"
+    }
+  ],
+  "settings.font.systemMonoName": [
+    {
+      "type": 0,
+      "value": "Fuente monoespaciada del sistema"
+    }
+  ],
+  "settings.font.systemName": [
+    {
+      "type": 0,
+      "value": "Fuente del sistema"
     }
   ],
   "settings.invite.roleDetailAdmin": [
@@ -5238,6 +5533,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Ninguno"
+    }
+  ],
+  "sidebar.action.openChannelList": [
+    {
+      "type": 0,
+      "value": "Abrir lista de canales"
     }
   ],
   "sidebar.destinations.agents": [

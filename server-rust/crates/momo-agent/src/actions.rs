@@ -397,7 +397,7 @@ pub enum SecretDelivery {
     /// off). `agent.invite`'s pairing value.
     OptIn,
     /// Always claimable by the proposer; the approver is not shown the value.
-    /// `invite.create`'s link (성재 결재 3).
+    /// `invite.create`'s link (owner 결재 3).
     Always,
 }
 
@@ -2485,7 +2485,7 @@ pub fn invite_create_rows(role: &str, max_uses: i32, expires_in_days: Option<i64
                 expires_in_days.unwrap_or(DEFAULT_INVITE_EXPIRES_IN_DAYS)
             ),
         ),
-        // 성재 결재 3 (V3-5): the link goes to the proposing agent, not to the
+        // owner 결재 3 (V3-5): the link goes to the proposing agent, not to the
         // approver, and the card says so before anyone consents.
         action_row("초대 링크", INVITE_DELIVERY_TEXT),
     ]
@@ -4332,7 +4332,7 @@ mod tests {
 
     #[test]
     fn the_pending_cap_is_the_only_flood_control_and_there_is_no_rate_limiter() {
-        // 성재 결재 4 (ADR-0186 증보 v3 V3-6): no hourly cap. The registry must
+        // owner 결재 4 (ADR-0186 증보 v3 V3-6): no hourly cap. The registry must
         // not grow a rate-limit field and the v2 pending cap stays 3.
         assert_eq!(MAX_PENDING_WORKSPACE_ACTIONS, 3);
     }
