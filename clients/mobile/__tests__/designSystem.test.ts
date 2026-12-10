@@ -13,6 +13,31 @@ import {
   TOUCH_TARGET,
 } from '../src/design/tokens';
 import {CONV} from '../src/features/conversation/convDesign';
+import {
+  BIG_EMOJI_POP_FROM,
+  REACTION_ARRIVE_MS,
+  REACTION_CHIP_STAGGER_MS,
+  REACTION_COUNT_MS,
+  REACTION_EMOJI_BUMP,
+  REACTION_EMOJI_BUMP_MS,
+  REACTION_EMOJI_OUT_SCALE,
+  REACTION_FOLLOW_DELAY_MS,
+  REACTION_LEAVE_MS,
+  REACTION_PAUSE_DELAY_MS,
+  REACTION_POP_FADE_MS,
+  REACTION_POP_FROM,
+  REACTION_RECENT_WINDOW_MS,
+  REACTION_SETTLE_SCALE,
+  REACTION_SHAPE_BEZIER,
+  REACTION_SHAPE_EASING,
+  REACTION_SHEET_EMOJI_PRESS,
+  REACTION_SHEET_EMOJI_PRESS_MS,
+  REACTION_SHEET_ITEM_MS,
+  REACTION_SHEET_STAGGER_MS,
+  REACTION_SPRING,
+  REACTION_SPRING_REST,
+  SEND_ARRIVE_WINDOW_MS,
+} from '../src/design/motion';
 import {PILL_HEIGHT} from '../src/features/conversation/JumpPill';
 
 // =============================================================================
@@ -704,3 +729,329 @@ describe('터치 타깃 — 44 는 손으로 적는 값이 아니라 도출되�
     expect(counts['features/conversation/MessageRow.tsx']).toBeUndefined();
   });
 });
+
+// =============================================================================
+// 움직임 — 반응 값의 웹 짝 (#6738, ADR-0179 증보 2026-12-10 O1 ~ O4)
+//
+// 폰의 반응 값은 웹에 짝이 있다(README §6 「폰에 값을 더할 때」). 출처는 언제나 웹 파일이다: 스프링 · 시작 크기 · 어긋남 값은
+// `clients/web/src/design/motion.ts`, 길이(사다리 칸)와 모양은 `motion.css` 의 유틸 · 키프레임. 읽지 못하면 터진다 — 짝을 못 찾고
+// 조용히 통과하지 않는다. 시트의 두 값(차례로 뜸 · 누른 이모지)은 폰 전용이라 짝 대신 「사다리 칸 위」라는 관계를 잰다.
+// =============================================================================
+
+const WEB_MOTION_TS = fs.readFileSync(path.join(__dirname, '../../web/src/design/motion.ts'), 'utf8');
+const WEB_MOTION_CSS = fs.readFileSync(path.join(__dirname, '../../web/src/design/motion.css'), 'utf8');
+
+/** 웹 `motion.ts` 의 `export const NAME = <수>;`. 없으면 터진다. */
+function webMotionNumber(name: string): number {
+  const found = new RegExp(`export const ${name} = (\\d+(?:\\.\\d+)?);`).exec(WEB_MOTION_TS);
+  if (!found) {
+    throw new Error(`웹 motion.ts 에 ${name} 이 없다`);
+  }
+  return Number(found[1]);
+}
+
+/** 웹 `REACTION_SPRING`. 없으면 터진다. */
+function webReactionSpring(): {stiffness: number; damping: number; mass: number} {
+  const found =
+    /export const REACTION_SPRING = \{ stiffness: (\d+(?:\.\d+)?), damping: (\d+(?:\.\d+)?), mass: (\d+(?:\.\d+)?) \}/.exec(
+      WEB_MOTION_TS,
+    );
+  if (!found) {
+    throw new Error('웹 motion.ts 에 REACTION_SPRING 이 없다');
+  }
+  return {stiffness: Number(found[1]), damping: Number(found[2]), mass: Number(found[3])};
+}
+
+/** 웹 사다리 `--motion-<name>: Nms`. 없으면 터진다. */
+function webLadderMs(name: string): number {
+  const found = new RegExp(`--motion-${name}:\\s*(\\d+)ms;`).exec(WEB_MOTION_CSS);
+  if (!found) {
+    throw new Error(`웹 motion.css 에 --motion-${name} 이 없다`);
+  }
+  return Number(found[1]);
+}
+
+/** 웹 `@utility <utility>` 가 `<keyframes>` 를 도는 길이(ms, 사다리 칸을 풀어서). 없으면 터진다. */
+function webUtilityMs(utility: string, keyframes: string): number {
+  const at = WEB_MOTION_CSS.search(new RegExp(`@utility ${utility} \\{`));
+  if (at < 0) {
+    throw new Error(`웹 motion.css 에 @utility ${utility} 이 없다`);
+  }
+  const body = WEB_MOTION_CSS.slice(at, WEB_MOTION_CSS.indexOf('\n}', at));
+  const found = new RegExp(`${keyframes}\\s+var\\(--motion-([a-z]+)\\)`).exec(body);
+  if (!found) {
+    throw new Error(`@utility ${utility} 에 ${keyframes} 가 없다`);
+  }
+  return webLadderMs(found[1]);
+}
+
+/** 웹 `@keyframes <name>` 의 [지점(0~1), 크기] 목록. from/to 는 0/1, `transform: none` 은 1. 없으면 터진다. */
+function webKeyframeScales(name: string): Array<[number, number]> {
+  const at = WEB_MOTION_CSS.search(new RegExp(`@keyframes ${name} \\{`));
+  if (at < 0) {
+    throw new Error(`웹 motion.css 에 @keyframes ${name} 이 없다`);
+  }
+  const body = WEB_MOTION_CSS.slice(at, WEB_MOTION_CSS.indexOf('\n}', at));
+  const stops: Array<[number, number]> = [];
+  for (const found of body.matchAll(/(from|to|[\d.]+%)\s*\{([^}]*)\}/g)) {
+    const offset = found[1] === 'from' ? 0 : found[1] === 'to' ? 1 : Number(found[1].slice(0, -1)) / 100;
+    const scale = /scale\(\s*([\d.]+)\s*\)/.exec(found[2]);
+    stops.push([offset, scale ? Number(scale[1]) : 1]);
+  }
+  if (stops.length === 0) {
+    throw new Error(`@keyframes ${name} 에 지점이 없다`);
+  }
+  return stops;
+}
+
+/** 웹 `motion.ts` 의 `export const NAME = [수, …] as const;`. 없으면 터진다. */
+function webNumberList(name: string): number[] {
+  const found = new RegExp(`export const ${name} = \\[([\\d., ]+)\\] as const;`).exec(WEB_MOTION_TS);
+  if (!found) {
+    throw new Error(`웹 motion.ts 에 ${name} 이 없다`);
+  }
+  return found[1].split(',').map(Number);
+}
+
+/** 웹 `motion.ts` 의 모양 표 `{inputRange: […], outputRange: […]}`. 없으면 터진다. */
+function webShape(name: string): {inputRange: number[]; outputRange: number[]} {
+  const found = new RegExp(
+    `export const ${name} = \\{\\s*inputRange: \\[([\\d., ]+)\\],\\s*outputRange: \\[([\\d., ]+)\\],\\s*\\} as const;`,
+  ).exec(WEB_MOTION_TS);
+  if (!found) {
+    throw new Error(`웹 motion.ts 에 ${name} 이 없다`);
+  }
+  return {inputRange: found[1].split(',').map(Number), outputRange: found[2].split(',').map(Number)};
+}
+
+/** 웹 사다리 `--motion-ease-standard: cubic-bezier(…)` 의 네 점. 없으면 터진다. */
+function webEaseStandard(): number[] {
+  const found = /--motion-ease-standard:\s*cubic-bezier\(([\d., ]+)\)/.exec(WEB_MOTION_CSS);
+  if (!found) {
+    throw new Error('웹 motion.css 에 --motion-ease-standard 가 없다');
+  }
+  return found[1].split(',').map(Number);
+}
+
+/** 웹 표본 키프레임을 `tMs`(0 ~ 길이)에서 읽는다 — 표본 사이 linear(유틸의 곡선이 linear 인 것은 웹 시험이 잰다). */
+function webSampledScale(stops: Array<[number, number]>, durationMs: number, tMs: number): number {
+  const x = Math.min(Math.max(tMs / durationMs, 0), 1);
+  for (let i = 1; i < stops.length; i += 1) {
+    if (x <= stops[i][0]) {
+      const [a, va] = stops[i - 1];
+      const [b, vb] = stops[i];
+      return va + ((x - a) / (b - a)) * (vb - va);
+    }
+  }
+  return stops[stops.length - 1][1];
+}
+
+/** 모양 표를 진행값에서 읽는다 — RN `interpolate` 와 같이 지점 사이 linear. */
+function phoneShape(shape: {inputRange: readonly number[]; outputRange: readonly number[]}, progress: number): number {
+  const {inputRange, outputRange} = shape;
+  for (let i = 1; i < inputRange.length; i += 1) {
+    if (progress <= inputRange[i]) {
+      const f = (progress - inputRange[i - 1]) / (inputRange[i] - inputRange[i - 1]);
+      return outputRange[i - 1] + f * (outputRange[i] - outputRange[i - 1]);
+    }
+  }
+  return outputRange[outputRange.length - 1];
+}
+
+/** RN `SpringAnimation` 의 위치 · 속도(정지에서 0 → 1, 부족감쇠). `tMs` 는 ms, 속도는 진행값/초. */
+function phoneSpring(tMs: number): {position: number; velocity: number} {
+  const {stiffness: k, damping: c, mass: m} = REACTION_SPRING;
+  const zeta = c / (2 * Math.sqrt(k * m));
+  const omega0 = Math.sqrt(k / m);
+  const omega1 = omega0 * Math.sqrt(1 - zeta * zeta);
+  const t = tMs / 1000;
+  const envelope = Math.exp(-zeta * omega0 * t);
+  const position = 1 - envelope * (((zeta * omega0) / omega1) * Math.sin(omega1 * t) + Math.cos(omega1 * t));
+  const velocity =
+    zeta * omega0 * envelope * ((Math.sin(omega1 * t) * zeta * omega0) / omega1 + Math.cos(omega1 * t)) -
+    envelope * (Math.cos(omega1 * t) * zeta * omega0 - omega1 * Math.sin(omega1 * t));
+  return {position, velocity};
+}
+
+/** RN `SpringAnimation.onUpdate` 의 멈춤 규칙(속도 · 거리 문턱 둘 다)으로, 첫 프레임이 `phaseMs` 인 화면에서 끝나는 시각. */
+function phoneSpringEndMs(
+  frameMs: number,
+  phaseMs: number,
+  rest: {restDisplacementThreshold: number; restSpeedThreshold: number} = REACTION_SPRING_REST,
+): number {
+  for (let t = phaseMs; t < 2000; t += frameMs) {
+    const {position, velocity} = phoneSpring(t);
+    if (Math.abs(velocity) <= rest.restSpeedThreshold && Math.abs(1 - position) <= rest.restDisplacementThreshold) {
+      return t;
+    }
+  }
+  throw new Error('반응 스프링이 2초 안에 멈추지 않는다');
+}
+
+/** 한 프레임(60Hz). 두 표면의 박자가 이 안에서 맞아야 한다. */
+const ONE_FRAME_MS = 16;
+
+describe('움직임 — 반응 값의 웹 짝 (#6738)', () => {
+  it('읽기 경로가 조용히 실패하지 않는다', () => {
+    expect(() => webMotionNumber('REACTION_THAT_DOES_NOT_EXIST_MS')).toThrow();
+    expect(() => webLadderMs('nonexistent')).toThrow();
+    expect(() => webUtilityMs('motion-reaction-pop', 'motion-nonexistent')).toThrow();
+    expect(() => webKeyframeScales('motion-nonexistent')).toThrow();
+  });
+
+  it('반응 스프링: 감쇠비 0.5 ~ 0.55 · 넘침 막기 꺼짐 · 웹과 같은 값', () => {
+    const {stiffness, damping, mass} = REACTION_SPRING;
+    const zeta = damping / (2 * Math.sqrt(stiffness * mass));
+    expect(zeta).toBeGreaterThanOrEqual(0.5);
+    expect(zeta).toBeLessThanOrEqual(0.55);
+    expect(REACTION_SPRING.overshootClamping).toBe(false);
+    expect({stiffness, damping, mass}).toEqual(webReactionSpring());
+    expect({stiffness, damping, mass}).toEqual({stiffness: 900, damping: 31, mass: 1});
+  });
+
+  it('출발 크기가 웹과 같다', () => {
+    expect(REACTION_POP_FROM).toBe(webMotionNumber('REACTION_POP_FROM'));
+    expect(BIG_EMOJI_POP_FROM).toBe(webMotionNumber('BIG_EMOJI_POP_FROM'));
+    expect(webKeyframeScales('motion-reaction-spring')[0]).toEqual([0, REACTION_POP_FROM]);
+    expect(webKeyframeScales('motion-big-emoji-spring')[0]).toEqual([0, BIG_EMOJI_POP_FROM]);
+  });
+
+  it.each([
+    ['REACTION_POP_FADE_MS', REACTION_POP_FADE_MS, 'motion-reaction-pop', 'motion-fade-in'],
+    ['REACTION_LEAVE_MS', REACTION_LEAVE_MS, 'motion-reaction-leave', 'motion-reaction-leave-out'],
+    ['REACTION_LEAVE_MS', REACTION_LEAVE_MS, 'motion-reaction-emoji-out', 'motion-reaction-emoji-out'],
+    ['REACTION_ARRIVE_MS', REACTION_ARRIVE_MS, 'motion-reaction-arrive', 'motion-reaction-arrive-in'],
+    ['REACTION_COUNT_MS', REACTION_COUNT_MS, 'motion-count-up-in', 'motion-count-from-below'],
+    ['REACTION_COUNT_MS', REACTION_COUNT_MS, 'motion-count-up-out', 'motion-count-to-above'],
+    ['REACTION_COUNT_MS', REACTION_COUNT_MS, 'motion-count-down-in', 'motion-count-from-above'],
+    ['REACTION_COUNT_MS', REACTION_COUNT_MS, 'motion-count-down-out', 'motion-count-to-below'],
+    ['REACTION_EMOJI_BUMP_MS', REACTION_EMOJI_BUMP_MS, 'motion-reaction-emoji-bump', 'motion-reaction-emoji-bump'],
+  ] as const)('%s(%i) 가 웹 %s 의 길이와 같다', (_name, phone, utility, keyframes) => {
+    expect(phone).toBe(webUtilityMs(utility, keyframes));
+  });
+
+  it('길이는 전부 웹 사다리 칸 120 · 180 · 240 위에 있다(새 칸 0)', () => {
+    const ladder = new Set([webLadderMs('instant'), webLadderMs('fast'), webLadderMs('standard')]);
+    expect([...ladder].sort((a, b) => a - b)).toEqual([120, 180, 240]);
+    for (const value of [
+      REACTION_POP_FADE_MS,
+      REACTION_LEAVE_MS,
+      REACTION_ARRIVE_MS,
+      REACTION_COUNT_MS,
+      REACTION_EMOJI_BUMP_MS,
+      REACTION_SHEET_ITEM_MS,
+      REACTION_SHEET_EMOJI_PRESS_MS,
+    ]) {
+      expect(ladder.has(value)).toBe(true);
+    }
+    // 시트는 폰 전용(웹 짝 없음) — 관계로 잰다: 하나씩 뜸은 fast 칸, 누른 이모지는 standard 칸.
+    expect(REACTION_SHEET_ITEM_MS).toBe(webLadderMs('fast'));
+    expect(REACTION_SHEET_EMOJI_PRESS_MS).toBe(webLadderMs('standard'));
+  });
+
+  it('모양이 웹과 같다: 이모지 튐 표 · 가감속 점 · 조용히 뜸 · 사라짐 · 👀 빠짐', () => {
+    expect(REACTION_EMOJI_BUMP).toEqual({inputRange: [0, 0.35, 0.7, 1], outputRange: [1, 1.22, 0.97, 1]});
+    expect(REACTION_EMOJI_BUMP).toEqual(webShape('REACTION_EMOJI_BUMP_SHAPE'));
+    expect([...REACTION_SHAPE_BEZIER]).toEqual(webEaseStandard());
+    expect([...REACTION_SHAPE_BEZIER]).toEqual(webNumberList('REACTION_SHAPE_EASE'));
+    expect(webKeyframeScales('motion-reaction-arrive-in')[0]).toEqual([0, REACTION_SETTLE_SCALE]);
+    expect(webKeyframeScales('motion-reaction-leave-out').at(-1)).toEqual([1, REACTION_SETTLE_SCALE]);
+    expect(webKeyframeScales('motion-reaction-emoji-out').at(-1)).toEqual([1, REACTION_EMOJI_OUT_SCALE]);
+  });
+
+  it('시트의 누른 이모지: 50% 지점에 120%, 끝 100% (폰 전용)', () => {
+    expect(REACTION_SHEET_EMOJI_PRESS).toEqual({inputRange: [0, 0.5, 1], outputRange: [1, 1.2, 1]});
+  });
+
+  it('어긋남 값 15 · 40 · 60 · 80 · 1000 이 웹과 같다', () => {
+    const pairs: ReadonlyArray<readonly [string, number]> = [
+      ['REACTION_SHEET_STAGGER_MS', REACTION_SHEET_STAGGER_MS],
+      ['REACTION_CHIP_STAGGER_MS', REACTION_CHIP_STAGGER_MS],
+      ['REACTION_FOLLOW_DELAY_MS', REACTION_FOLLOW_DELAY_MS],
+      ['REACTION_PAUSE_DELAY_MS', REACTION_PAUSE_DELAY_MS],
+      ['REACTION_RECENT_WINDOW_MS', REACTION_RECENT_WINDOW_MS],
+    ];
+    for (const [name, phone] of pairs) {
+      expect([name, phone]).toEqual([name, webMotionNumber(name)]);
+    }
+    expect(pairs.map(([, value]) => value)).toEqual([15, 40, 60, 80, 1000]);
+    // 「방금」 창은 보낸 글 등장의 자격 창과 같은 값이다(ADR-0179 증보 O4).
+    expect(REACTION_RECENT_WINDOW_MS).toBe(SEND_ARRIVE_WINDOW_MS);
+  });
+});
+
+// 박자(#6738 수리 1): 지점 값만 대조하면 「가감속을 지점 사이마다」(옛 웹 키프레임, 꼭대기 약 84ms)와 「움직임 전체에」(시안, 약 24ms)가
+// 둘 다 초록이었다. 그래서 시각으로 잰다 — 웹은 motion.css 의 표본을 시간에서 읽고, 폰은 이 파일의 값이 RN 에서 그릴 곡선이다.
+describe('움직임 — 반응 박자가 웹과 한 프레임 안이다 (#6738)', () => {
+  it('이모지 튐: 0 ~ 240ms 내내 웹 표본과 폰 「interpolate(가감속(t))」의 크기 차이가 0.5% 안이다', () => {
+    const durationMs = webUtilityMs('motion-reaction-emoji-bump', 'motion-reaction-emoji-bump');
+    expect(durationMs).toBe(REACTION_EMOJI_BUMP_MS);
+    const web = webKeyframeScales('motion-reaction-emoji-bump');
+    let worst = 0;
+    for (let tMs = 0; tMs <= durationMs; tMs += 1) {
+      const phone = phoneShape(REACTION_EMOJI_BUMP, REACTION_SHAPE_EASING(tMs / durationMs));
+      worst = Math.max(worst, Math.abs(phone - webSampledScale(web, durationMs, tMs)));
+    }
+    expect(worst).toBeLessThan(0.005);
+  });
+
+  it('이모지 튐: 꼭대기 시각 · 넘침 · 끝나는 때가 한 프레임 안이다', () => {
+    const durationMs = webUtilityMs('motion-reaction-emoji-bump', 'motion-reaction-emoji-bump');
+    const web = webKeyframeScales('motion-reaction-emoji-bump');
+    const webPeak = web.reduce((best, stop) => (stop[1] > best[1] ? stop : best));
+    let phonePeakMs = 0;
+    let phonePeak = 0;
+    for (let tMs = 0; tMs <= REACTION_EMOJI_BUMP_MS; tMs += 0.25) {
+      const value = phoneShape(REACTION_EMOJI_BUMP, REACTION_SHAPE_EASING(tMs / REACTION_EMOJI_BUMP_MS));
+      if (value > phonePeak) {
+        phonePeak = value;
+        phonePeakMs = tMs;
+      }
+    }
+    // 시안의 꼭대기는 진행값 0.35 가 닿는 약 24ms 다(옛 웹 키프레임은 84ms).
+    expect(phonePeakMs).toBeGreaterThan(20);
+    expect(phonePeakMs).toBeLessThan(28);
+    expect(Math.abs(webPeak[0] * durationMs - phonePeakMs)).toBeLessThanOrEqual(ONE_FRAME_MS);
+    expect(Math.abs(webPeak[1] - phonePeak)).toBeLessThan(0.005);
+    expect(webPeak[1]).toBe(1.22);
+    // 끝: 둘 다 길이에서 끝값 100% 로 선다.
+    expect(durationMs).toBe(REACTION_EMOJI_BUMP_MS);
+    expect(web.at(-1)).toEqual([1, 1]);
+    expect(phoneShape(REACTION_EMOJI_BUMP, REACTION_SHAPE_EASING(1))).toBe(1);
+  });
+
+  it('반응 스프링: 꼭대기 시각 · 넘침이 웹 표본과 한 프레임 안이다 (60% · 70% 출발 둘 다)', () => {
+    const windowMs = webMotionNumber('REACTION_SPRING_WINDOW_MS');
+    const {stiffness: k, damping: c, mass: m} = REACTION_SPRING;
+    const zeta = c / (2 * Math.sqrt(k * m));
+    const peakMs = (Math.PI / (Math.sqrt(k / m) * Math.sqrt(1 - zeta * zeta))) * 1000;
+    for (const [keyframes, from] of [
+      ['motion-reaction-spring', REACTION_POP_FROM],
+      ['motion-big-emoji-spring', BIG_EMOJI_POP_FROM],
+    ] as const) {
+      const web = webKeyframeScales(keyframes);
+      const webPeak = web.reduce((best, stop) => (stop[1] > best[1] ? stop : best));
+      const phonePeak = from + (1 - from) * phoneSpring(peakMs).position;
+      expect(Math.abs(webPeak[0] * windowMs - peakMs)).toBeLessThanOrEqual(ONE_FRAME_MS);
+      expect(Math.abs(webPeak[1] - phonePeak)).toBeLessThan(0.001);
+    }
+  });
+
+  it('반응 스프링: 폰이 끝값에 서는 때가 웹 창(240ms)과 한 프레임 안이다 — 60 · 120Hz 어느 위상에서도', () => {
+    const windowMs = webMotionNumber('REACTION_SPRING_WINDOW_MS');
+    expect(windowMs).toBe(webLadderMs('standard'));
+    const ends: number[] = [];
+    for (const frameMs of [1000 / 60, 1000 / 120]) {
+      for (let phaseMs = 0.25; phaseMs <= frameMs; phaseMs += 0.25) {
+        ends.push(phoneSpringEndMs(frameMs, phaseMs));
+      }
+    }
+    expect(Math.min(...ends)).toBeGreaterThanOrEqual(windowMs - ONE_FRAME_MS);
+    expect(Math.max(...ends)).toBeLessThanOrEqual(windowMs + ONE_FRAME_MS);
+    // 대조: RN 기본 문턱(0.001)이면 한참 뒤에 선다 — 이 문턱이 박자를 만든다.
+    const defaultEnd = phoneSpringEndMs(1000 / 60, 1000 / 60, {restDisplacementThreshold: 0.001, restSpeedThreshold: 0.001});
+    expect(defaultEnd).toBeGreaterThan(windowMs + ONE_FRAME_MS);
+    expect(REACTION_SPRING_REST).toEqual({restDisplacementThreshold: 0.025, restSpeedThreshold: 0.25});
+  });
+});
+

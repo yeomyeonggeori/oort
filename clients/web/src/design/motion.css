@@ -295,3 +295,393 @@
 @utility motion-pill-exit {
   animation: motion-pill-out var(--motion-instant) var(--motion-ease-standard) both;
 }
+
+/* 반응 움직임 (#6738, ADR-0179 증보 2026-12-10 O1 ~ O4). 이름은 `motion.ts` `REACTION_MOTION`.
+ *
+ * - 길이는 사다리 칸뿐이다(instant 120 · fast 180 · standard 240). 새 길이 칸 0.
+ * - 반응 스프링(O1, 강성 900 · 감쇠 31 · 질량 1, `REACTION_SPRING`)은 standard 창을 16칸(6.25%마다)으로 나눠 뜬 표본이고
+ *   표본 사이는 linear 다. 마지막 표본은 정확히 1이다(잘라 낸 자리에서 튀지 않는다). `motion.test.ts` 가 표본을 식과 대조한다.
+ * - 스프링이 아닌 모양(이모지 튐 · 누름)은 시안처럼 표준 가감속(`--motion-ease-standard`)을 **움직임 전체**에 건다: 모양의 지점은
+ *   가감속을 지난 진행값의 자리다. CSS 키프레임은 가감속을 지점 사이마다 걸기 때문에(꼭대기가 약 84ms 로 늦어진다) 그 진행값을
+ *   표본으로 떠 linear 로 돈다 — 폰 `Animated.timing(easing) + interpolate` 와 같은 박자다. 넘침은 칩 +6% · 이모지 +22% 안(O2).
+ * - 나타남의 채움은 `backwards` 다: 끝난 뒤 transform 이 남으면 `.press:active { scale(0.98) }` 를 덮는다(#1997 R12와 같은 까닭).
+ *   사라짐은 `both` 다(표면이 끝난 뒤 자리를 닫는다).
+ * - 어긋남 값(차례 간격 · 늦춤)은 길이가 아니라 이 파일에 숫자로 적지 않는다. 표면이 `motion.ts` 상수를 `--motion-delay`
+ *   로 내려 쓰고, 동작 줄이기에서는 `--motion-delay-scale` 이 그 늦춤을 0으로 만든다. 길이는 위 D9 토큰이 0으로 만든다. */
+:root {
+  --motion-delay-scale: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-delay-scale: 0;
+  }
+}
+
+/* O1 반응 스프링, 60% → 100% (`REACTION_POP_FROM`). 첫 꼭대기 120ms 표본 ≈ 106%. */
+@keyframes motion-reaction-spring {
+  0% {
+    transform: scale(0.6);
+  }
+  6.25% {
+    transform: scale(0.6343);
+  }
+  12.5% {
+    transform: scale(0.7141);
+  }
+  18.75% {
+    transform: scale(0.8098);
+  }
+  25% {
+    transform: scale(0.9001);
+  }
+  31.25% {
+    transform: scale(0.9728);
+  }
+  37.5% {
+    transform: scale(1.0228);
+  }
+  43.75% {
+    transform: scale(1.0505);
+  }
+  50% {
+    transform: scale(1.0599);
+  }
+  56.25% {
+    transform: scale(1.0563);
+  }
+  62.5% {
+    transform: scale(1.045);
+  }
+  68.75% {
+    transform: scale(1.0308);
+  }
+  75% {
+    transform: scale(1.017);
+  }
+  81.25% {
+    transform: scale(1.0056);
+  }
+  87.5% {
+    transform: scale(0.9975);
+  }
+  93.75% {
+    transform: scale(0.9929);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* O1 반응 스프링, 70% → 100% (`BIG_EMOJI_POP_FROM`, R-9 큰 이모지). */
+@keyframes motion-big-emoji-spring {
+  0% {
+    transform: scale(0.7);
+  }
+  6.25% {
+    transform: scale(0.7257);
+  }
+  12.5% {
+    transform: scale(0.7856);
+  }
+  18.75% {
+    transform: scale(0.8573);
+  }
+  25% {
+    transform: scale(0.9251);
+  }
+  31.25% {
+    transform: scale(0.9796);
+  }
+  37.5% {
+    transform: scale(1.0171);
+  }
+  43.75% {
+    transform: scale(1.0379);
+  }
+  50% {
+    transform: scale(1.0449);
+  }
+  56.25% {
+    transform: scale(1.0422);
+  }
+  62.5% {
+    transform: scale(1.0338);
+  }
+  68.75% {
+    transform: scale(1.0231);
+  }
+  75% {
+    transform: scale(1.0127);
+  }
+  81.25% {
+    transform: scale(1.0042);
+  }
+  87.5% {
+    transform: scale(0.9981);
+  }
+  93.75% {
+    transform: scale(0.9946);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes motion-reaction-arrive-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes motion-reaction-leave-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
+/* O3 숫자 한 칸: 자기 높이만큼(translateY 100%) · 불투명도. 여러 칸을 굴리지 않는다. */
+@keyframes motion-count-from-below {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes motion-count-from-above {
+  from {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes motion-count-to-above {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+}
+
+@keyframes motion-count-to-below {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
+/* R-2 이모지 튐: 0% 100% → 35% 122% → 70% 97% → 100% 를 시안처럼 가감속을 **움직임 전체**에 걸어 뜬 표본
+ * (`REACTION_EMOJI_BUMP_SHAPE` · `REACTION_SHAPE_EASE`). 꼭대기 122% 는 진행값 35% 가 닿는 10.09%(약 24ms), 97% 는 25.7%(약 62ms).
+ * 6.25% 격자 + 두 꼭짓점, 표본 사이 linear. 식과의 차이는 크기 0.4% 안. */
+@keyframes motion-reaction-emoji-bump {
+  0% {
+    transform: scale(1);
+  }
+  6.25% {
+    transform: scale(1.1441);
+  }
+  10.09% {
+    transform: scale(1.22);
+  }
+  12.5% {
+    transform: scale(1.1713);
+  }
+  18.75% {
+    transform: scale(1.063);
+  }
+  25% {
+    transform: scale(0.9782);
+  }
+  25.7% {
+    transform: scale(0.97);
+  }
+  31.25% {
+    transform: scale(0.978);
+  }
+  37.5% {
+    transform: scale(0.9848);
+  }
+  43.75% {
+    transform: scale(0.9898);
+  }
+  50% {
+    transform: scale(0.9934);
+  }
+  56.25% {
+    transform: scale(0.9959);
+  }
+  62.5% {
+    transform: scale(0.9976);
+  }
+  68.75% {
+    transform: scale(0.9987);
+  }
+  75% {
+    transform: scale(0.9994);
+  }
+  81.25% {
+    transform: scale(0.9998);
+  }
+  87.5% {
+    transform: scale(0.9999);
+  }
+  93.75% {
+    transform: scale(1);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* R-5 이모지 누름: 115% → 40% 지점 90% → 115% (올림 115% 위에서 돈다), 가감속은 움직임 전체에 — 위와 같은 표본.
+ * 90% 는 진행값 40% 가 닿는 11.84%(180ms 의 약 21ms). */
+@keyframes motion-reaction-emoji-press {
+  0% {
+    transform: scale(1.15);
+  }
+  6.25% {
+    transform: scale(1.0067);
+  }
+  11.84% {
+    transform: scale(0.9);
+  }
+  12.5% {
+    transform: scale(0.9076);
+  }
+  18.75% {
+    transform: scale(0.9707);
+  }
+  25% {
+    transform: scale(1.0202);
+  }
+  31.25% {
+    transform: scale(1.0582);
+  }
+  37.5% {
+    transform: scale(1.0866);
+  }
+  43.75% {
+    transform: scale(1.1075);
+  }
+  50% {
+    transform: scale(1.1225);
+  }
+  56.25% {
+    transform: scale(1.133);
+  }
+  62.5% {
+    transform: scale(1.1401);
+  }
+  68.75% {
+    transform: scale(1.1447);
+  }
+  75% {
+    transform: scale(1.1475);
+  }
+  81.25% {
+    transform: scale(1.149);
+  }
+  87.5% {
+    transform: scale(1.1497);
+  }
+  93.75% {
+    transform: scale(1.15);
+  }
+  100% {
+    transform: scale(1.15);
+  }
+}
+
+/* R-8 👀 빠짐: 100% · 1 → 60% · 0. */
+@keyframes motion-reaction-emoji-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@utility motion-reaction-pop {
+  animation:
+    motion-reaction-spring var(--motion-standard) linear backwards,
+    motion-fade-in var(--motion-instant) var(--motion-ease-standard) backwards;
+  animation-delay: calc(var(--motion-delay, 0ms) * var(--motion-delay-scale));
+}
+@utility motion-reaction-arrive {
+  animation: motion-reaction-arrive-in var(--motion-fast)
+    var(--motion-ease-standard) backwards;
+  animation-delay: calc(var(--motion-delay, 0ms) * var(--motion-delay-scale));
+}
+@utility motion-reaction-leave {
+  animation: motion-reaction-leave-out var(--motion-instant)
+    var(--motion-ease-standard) both;
+}
+@utility motion-count-up-in {
+  animation: motion-count-from-below var(--motion-fast)
+    var(--motion-ease-standard) backwards;
+}
+@utility motion-count-up-out {
+  animation: motion-count-to-above var(--motion-fast)
+    var(--motion-ease-standard) both;
+}
+@utility motion-count-down-in {
+  animation: motion-count-from-above var(--motion-fast)
+    var(--motion-ease-standard) backwards;
+}
+@utility motion-count-down-out {
+  animation: motion-count-to-below var(--motion-fast)
+    var(--motion-ease-standard) both;
+}
+@utility motion-reaction-emoji-bump {
+  animation: motion-reaction-emoji-bump var(--motion-standard) linear backwards;
+}
+/* 올림은 상태라서 전이다. 동작 줄이기에서는 커지지 않는다 — 바탕만 바뀐다(R-5). */
+@utility motion-reaction-emoji-raise {
+  transition-property: transform;
+  transition-duration: var(--motion-instant);
+  transition-timing-function: var(--motion-ease-standard);
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    &:hover {
+      transform: scale(1.15);
+    }
+  }
+}
+@utility motion-reaction-emoji-press {
+  animation: motion-reaction-emoji-press var(--motion-fast) linear backwards;
+}
+@utility motion-reaction-emoji-out {
+  animation: motion-reaction-emoji-out var(--motion-instant)
+    var(--motion-ease-standard) both;
+}
+@utility motion-big-emoji-pop {
+  animation: motion-big-emoji-spring var(--motion-standard) linear backwards;
+  animation-delay: calc(var(--motion-delay, 0ms) * var(--motion-delay-scale));
+}
