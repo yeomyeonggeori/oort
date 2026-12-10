@@ -16,10 +16,13 @@
 //!    the_pem_open_function_has_no_call_site_outside_this_file` greps the whole
 //!    Rust tree for the identifier and fails the moment a handler, worker or
 //!    binary names it (ADR-0205 D1, acceptance 7).
-//! 3. **The manifest asks for five read permissions and nothing else.**
+//! 3. **The manifest asks for exactly five permissions: three reads, two writes.**
 //!    [`GITHUB_DEFAULT_PERMISSIONS`] is the whole `default_permissions` object
-//!    (owner decision 2026-10-16 evening, ADR-0205 D6, acceptance 12). Adding a
-//!    write permission, or dropping `contents`, fails a test by name.
+//!    (ADR-0205 D6 as amended 2026-12-10 §1, acceptance A1): `metadata` ·
+//!    `issues` · `checks` read, `contents` · `pull_requests` write. Adding any
+//!    other permission (`workflows`, `administration`, `secrets`, `actions`,
+//!    `deployments`, an issue write …), changing a level, or dropping a line
+//!    fails a test by name.
 //! 4. **The state is one-time and stored as a hash.** The manifest flow's CSRF
 //!    state is `<workspace uuid>.<32 random bytes>`; only SHA-256 of the whole
 //!    string is stored, and [`consume_manifest_claim`] spends it atomically.
@@ -51,17 +54,21 @@ pub const WEBHOOK_SECRET_OVERLAP_HOURS: i64 = 24;
 /// the one-time state lives exactly as long.
 pub const MANIFEST_STATE_TTL_SECONDS: i64 = 3600;
 
-/// `default_permissions` of the registration manifest — ADR-0205 D6, fixed by
-/// the owner's decision 「이슈·PR·체크+코드 읽기」. **Read only, five lines.**
-/// `contents: read` is what lets the App receive `push` and `release` events;
-/// it is also why a key leak is worse than it was without it, which is why
-/// phase 1 never opens the PEM.
+/// `default_permissions` of the registration manifest — ADR-0205 D6 as amended
+/// 2026-12-10 §1 (acceptance A1). **Exactly five lines: three reads, two writes.**
+/// `contents: write` (make a branch, commit files — it also covers the `push` and
+/// `release` events) and `pull_requests: write` (open a PR) are for the signal
+/// flow's pull requests (ADR-0235 D8). Everything else — `workflows`,
+/// `administration`, `secrets`, `actions`, `deployments`, issue writes — is
+/// never asked for. The write grant only reaches an installation once its
+/// account owner accepts it (`installation.new_permissions_accepted`); until
+/// then GitHub keeps the old read grant and notifications keep flowing.
 pub const GITHUB_DEFAULT_PERMISSIONS: [(&str, &str); 5] = [
     ("metadata", "read"),
     ("issues", "read"),
-    ("pull_requests", "read"),
     ("checks", "read"),
-    ("contents", "read"),
+    ("contents", "write"),
+    ("pull_requests", "write"),
 ];
 
 /// `default_events` of the manifest (ADR-0205 D6). `installation` and
@@ -253,7 +260,7 @@ pub fn build_manifest(public_base_url: &str, app_name: &str) -> serde_json::Valu
         },
         "redirect_url": format!("{base}/v1/integrations/github/app/callback"),
         "setup_url": format!("{base}/v1/integrations/github/setup"),
-        "description": "oort가 저장소의 PR·이슈·체크·push·release 소식을 채널로 받아 와요. 코드 읽기 권한(contents: read)은 push·release 알림을 받으려고 요청하고, oort 서버는 알림을 위해 코드를 읽지 않아요.",
+        "description": "oort가 저장소의 PR·이슈·체크·push·release 소식을 채널로 받아 오고, 신호에서 시작한 일을 새 가지에 커밋하고 PR을 열어요. 코드 쓰기 권한(contents: write)은 새 가지를 만들고 커밋하려고, PR 쓰기 권한(pull_requests: write)은 PR을 열려고 요청해요. 이슈 · 체크 · 메타데이터는 읽기만 해요.",
         "public": false,
         "request_oauth_on_install": false,
         "default_events": GITHUB_DEFAULT_EVENTS,
@@ -661,11 +668,11 @@ mod tests {
         );
     }
 
-    /// ADR-0205 D6 / acceptance 12. The set is compared whole: adding any
-    /// permission (a write one above all), changing a level, or removing
-    /// `contents` makes this fail.
+    /// ADR-0205 D6 as amended 2026-12-10 §1 / acceptance A1. The set is
+    /// compared whole: adding any permission, changing a level, or removing a
+    /// line makes this fail.
     #[test]
-    fn the_manifest_asks_for_exactly_five_read_permissions() {
+    fn the_manifest_asks_for_exactly_three_reads_and_two_writes() {
         let manifest = build_manifest("https://oort.example.com", "oort-test");
         let permissions: BTreeMap<String, String> = manifest["default_permissions"]
             .as_object()
@@ -678,18 +685,52 @@ mod tests {
                 )
             })
             .collect();
-        let expected: BTreeMap<String, String> =
-            ["metadata", "issues", "pull_requests", "checks", "contents"]
-                .iter()
-                .map(|name| ((*name).to_string(), "read".to_string()))
-                .collect();
+        let expected: BTreeMap<String, String> = [
+            ("metadata", "read"),
+            ("issues", "read"),
+            ("checks", "read"),
+            ("contents", "write"),
+            ("pull_requests", "write"),
+        ]
+        .iter()
+        .map(|(name, level)| ((*name).to_string(), (*level).to_string()))
+        .collect();
         assert_eq!(permissions, expected);
+        // Named on purpose: the permissions the amendment refuses (ADR-0205 증보 2026-12-10 §1).
+        for refused in [
+            "workflows",
+            "administration",
+            "secrets",
+            "actions",
+            "deployments",
+            "statuses",
+            "environments",
+        ] {
+            assert!(
+                !permissions.contains_key(refused),
+                "{refused} is never asked for"
+            );
+        }
+        assert_eq!(
+            permissions.get("issues").map(String::as_str),
+            Some("read"),
+            "issues stay read: no issue or comment writes"
+        );
+        let writes: Vec<&str> = permissions
+            .iter()
+            .filter(|(_, level)| level.as_str() != "read")
+            .map(|(name, _)| name.as_str())
+            .collect();
+        assert_eq!(writes, ["contents", "pull_requests"], "exactly two writes");
         assert!(
-            permissions.values().all(|level| level == "read"),
-            "no write or admin permission, ever"
+            permissions
+                .values()
+                .all(|level| level == "read" || level == "write"),
+            "no admin level, ever"
         );
         // The constant and the manifest are the same thing.
         assert_eq!(GITHUB_DEFAULT_PERMISSIONS.len(), 5);
+        assert_eq!(permissions.len(), GITHUB_DEFAULT_PERMISSIONS.len());
     }
 
     #[test]
@@ -825,18 +866,66 @@ mod tests {
         assert!(!user.matches("Organization", "acme"));
     }
 
+    /// The consent screen says what the two writes are for (a branch with commits, a PR) and
+    /// claims neither less than is asked for nor more: it names every requested write with its
+    /// level, never names a write that is not requested, and never denies writing or code access.
     #[test]
-    fn the_manifest_description_does_not_deny_the_contents_permission_it_requests() {
+    fn the_manifest_description_matches_the_permissions_it_requests() {
         let manifest = build_manifest("https://oort.example.com", "oort-test");
         let description = manifest["description"].as_str().unwrap();
+        for (name, level) in GITHUB_DEFAULT_PERMISSIONS {
+            if level == "write" {
+                assert!(
+                    description.contains(&format!("{name}: write")),
+                    "the consent screen must name the {name} write it asks for: {description}"
+                );
+            }
+        }
         assert!(
-            description.contains("contents: read") && description.contains("push"),
-            "the consent screen must say why contents is requested: {description}"
+            description.contains("가지") && description.contains("커밋"),
+            "it must say a branch is made and committed to: {description}"
         );
         assert!(
-            !description.contains("코드는 읽지 않아요"),
-            "the description must not claim no code access while asking for contents: read"
+            description.contains("PR을 열"),
+            "it must say a PR is opened: {description}"
         );
+        // Not more than is asked for: no write the manifest does not request, no merge.
+        for (name, level) in GITHUB_DEFAULT_PERMISSIONS {
+            if level == "read" {
+                assert!(
+                    !description.contains(&format!("{name}: write")),
+                    "{name} is read only: {description}"
+                );
+            }
+        }
+        for unrequested in [
+            "workflows",
+            "administration",
+            "secrets",
+            "actions",
+            "deployments",
+            "머지",
+            "merge",
+        ] {
+            assert!(
+                !description.contains(unrequested),
+                "the consent screen must not claim {unrequested}: {description}"
+            );
+        }
+        // Not less than is asked for: no sentence that denies code access or writing.
+        for denial in [
+            "코드는 읽지 않아요",
+            "코드를 읽지 않아요",
+            "쓰기 권한은 없",
+            "읽기만 받아요",
+            "contents: read",
+            "pull_requests: read",
+        ] {
+            assert!(
+                !description.contains(denial),
+                "the description must not deny what it asks for ({denial}): {description}"
+            );
+        }
     }
 
     // -- acceptance 7: the grep guard ---------------------------------------
