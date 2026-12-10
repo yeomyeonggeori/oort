@@ -89,12 +89,27 @@ export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(
       tooltipDelayMs,
       tooltipClassName,
       className,
-      ...props
+      ...restProps
     },
     ref
   ) => {
+    if (import.meta.env.DEV && label.trim().length === 0) {
+      console.warn("IconButton: label must not be empty");
+    }
+
+    // 런타임 객체 펼침(`as any`, 서드파티 Trigger `asChild` 등)으로 `aria-label`이나 네이티브 `title`이
+    // 들어와도 부품 계약이 덮이지 않도록 빼고, `{...props}`를 `aria-label={label}` 앞에 둔다(#6673).
+    const {
+      title: _ignoredTitle,
+      "aria-label": _ignoredAriaLabel,
+      ...props
+    } = restProps as React.ButtonHTMLAttributes<HTMLButtonElement>;
+    void _ignoredTitle;
+    void _ignoredAriaLabel;
+
     const button = (
       <Button
+        {...props}
         ref={ref}
         type={type}
         variant={variant}
@@ -102,7 +117,6 @@ export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(
         busy={busy}
         aria-label={label}
         className={cn("shrink-0", ICON_BUTTON_SIZE_CLASS[size], className)}
-        {...props}
       >
         {children}
       </Button>

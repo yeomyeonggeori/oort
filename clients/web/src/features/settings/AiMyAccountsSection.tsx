@@ -24,6 +24,8 @@ import {
   type MyAccountRow,
 } from "@momo/core/features/settings/harnessProfiles";
 import { Button } from "@/design/ui/button";
+import { IconButton } from "@/design/ui/icon-button";
+import { Tooltip } from "@/design/ui/tooltip";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
   DropdownMenu,
@@ -600,6 +602,7 @@ function MyAccountRowView({
   const formatMessage = useFormatMessage();
   const view = harnessPillView(formatMessage, pill);
   const title = myAccountRowTitle(row);
+  const moreLabel = `${title} 더 보기`;
   const moreRef = useRef<HTMLButtonElement>(null);
   const testId =
     row.profile === null
@@ -647,17 +650,20 @@ function MyAccountRowView({
           </Button>
         )}
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              ref={moreRef}
-              type="button"
-              aria-label={`${title} 더 보기`}
-              className="ai-more tap-target press grid shrink-0 place-items-center rounded-md text-icon hover:bg-surface-hover focus-visible:focus-ring"
-              data-testid={moreTestId}
-            >
-              <MoreHorizontal className="size-4" aria-hidden="true" />
-            </button>
-          </DropdownMenuTrigger>
+          <Tooltip label={moreLabel} side="bottom">
+            <DropdownMenuTrigger asChild>
+              <IconButton
+                ref={moreRef}
+                size="sm"
+                label={moreLabel}
+                tooltip={false}
+                className="ai-more tap-target rounded-md text-icon"
+                data-testid={moreTestId}
+              >
+                <MoreHorizontal className="size-4" aria-hidden="true" />
+              </IconButton>
+            </DropdownMenuTrigger>
+          </Tooltip>
           <DropdownMenuContent align="end" data-testid={`${testId}-menu`}>
             {row.profile !== null && (
               <DropdownMenuItem

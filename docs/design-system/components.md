@@ -146,7 +146,13 @@
 
 ### 크기
 
-모든 크기가 정사각(`shrink-0`, 모서리 기본 `rounded-full`)이고 글리프는 `lucide-react` 16px(`size-4`) 하나다. 폰 폭 44px 터치 타깃이 필요한 자리는 부르는 쪽이 `tap-target` 또는 `touch-target`을 얹는다.
+모든 크기가 정사각(`shrink-0`)이고 글리프는 `lucide-react` 16px(`size-4`) 하나다. 폰 폭 44px 터치 타깃이 필요한 자리는 부르는 쪽이 `tap-target` 또는 `touch-target`을 얹는다.
+
+모서리 기본은 원(`rounded-full`)이다(보내기 원 · 메시지 행동 · 반응 · 카드/대화 상자 닫기 · 미리보기 취소처럼 독립해 서는 자리). 줄 · 머리 · 패널 · 입력 칸 안에 들어가는 자리는 `className`으로 반경 사다리 토큰을 덮어써도 된다(임의 픽셀 값 금지):
+
+- `rounded-sm` (6px, `--radius-sm`): 사이드바 구역 `+` · 좁은 서랍과 터미널 독 도구 · 첨부 행동 · 이모지 탭 · 떠 있는 행 `⋯`
+- `rounded-md` (10px, `--radius-md`): 대화 머리 · 창 띠 · 패널 도구 · 목록 `⋯` · 작업 격자/도크 도구
+- `rounded-lg` (14px, `--radius-lg`): `rounded-lg` 입력 그릇 안쪽 모서리에 맞추는 토글(비밀번호 · 키 보기)
 
 | 크기 | 코드 이름 | 한 변 | 토큰 | 쓰는 자리 |
 |---|---|---|---|---|
@@ -167,11 +173,11 @@
 
 ### 상태
 
-DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김 · 진행 중)와 같다. `busy`일 때는 글리프 자리를 `Loader2`(`spinner-busy`, `aria-hidden="true"`)가 대신하고, `aria-busy="true"` · `aria-disabled="true"`가 서며, `disabled`가 아니라서 초점은 남고 누름 · 폼 제출 · 바깥 클릭은 0회다.
+DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김 · 진행 중)와 같다. `busy`일 때는 글리프 자리를 `Loader2`(`spinner-busy`, `aria-hidden="true"`)가 대신하고, `aria-busy="true"` · `aria-disabled="true"`가 서며, `disabled`가 아니라서 초점은 남고 누름 · 폼 제출 · 바깥 클릭은 0회다. `aria-disabled="true"`가 함께 서므로 진행 중에는 보조 기술이 접근 이름 뒤에 「사용할 수 없음」 상태를 함께 낭독한다.
 
 ### 필수 이름과 툴팁
 
-- **접근 이름(`label: string`)은 타입으로 필수다.** `label` 없이 `<IconButton>`을 쓰거나 `aria-label`을 대신 넘기면 typecheck가 실패한다.
+- **접근 이름(`label: string`)은 타입으로 필수다.** `label` 없이 `<IconButton>`을 쓰거나 `aria-label`을 대신 넘기면 typecheck가 실패한다. 빈 문자열 · 공백만 넘기면 개발 모드에서 경고하고, 넘겨받은 속성(`...props`)이 `aria-label`을 덮지 못하게 `label`을 뒤에 세운다.
 - **네이티브 `title`은 타입으로 막는다(`title?: never`).** 눈으로 보는 이름은 공용 `Tooltip`이 진다(README §2.9, #5779).
 - `tooltip`을 생략하면 `label`을 그대로 툴팁에 띄운다. 낭독 이름에 파일 이름 등을 덧붙이고 툴팁만 짧은 동사로 둘 때만 `tooltip` 문자열을 따로 넘긴다.
 - `DropdownMenuTrigger asChild` · `PopoverTrigger asChild`처럼 툴팁이 트리거 바깥을 감싸야 하는 자리(README §2.9)에서는 바깥에 `<Tooltip>`을 두고 안쪽 `IconButton`에 `tooltip={false}`를 준다.

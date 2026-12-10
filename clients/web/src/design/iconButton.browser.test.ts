@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ArrowUp, Search } from "lucide-react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { compile } from "tailwindcss";
@@ -13,14 +14,34 @@ import { createRequire } from "node:module";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import type { WorkHost, WorkSession } from "@momo/core/lib/api";
 import { compileTokensCss, ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
+import { AppTitlebar } from "@/app/AppTitlebar";
 import { IconButton, type IconButtonSize } from "@/design/ui/icon-button";
 import { Gallery } from "@/design/Gallery";
+import { PanelHeader as AgentWorkPanelHeader } from "@/features/agents/AgentWorkPanel";
 import { AttachmentDownloadButton } from "@/features/attachments/AttachmentDownloadButton";
 import { AttachmentOpenPdfButton } from "@/features/attachments/AttachmentOpenPdfButton";
+import { ComposerLinkPreview } from "@/features/chat/ComposerLinkPreview";
+import { DmAgentsMenu } from "@/features/chat/DmAgentsMenu";
+import { CloseButton as MemberProfileCloseButton } from "@/features/directory/MemberProfileDialog";
+import { DownloadPanel } from "@/features/downloads/DownloadPanel";
 import { DraftRow } from "@/features/drafts/DraftsRoute";
 import { EmojiPickerPanel } from "@/features/emoji/EmojiPickerPanel";
 import { EMOJI_CATEGORY_TABS } from "@/features/emoji/catalog";
+import { ComposerExpressionPreview } from "@/features/expressions/ComposerExpressionPreview";
+import { HuddleHeaderControl } from "@/features/huddles/HuddleHeaderControl";
 import { ReminderRow } from "@/features/reminders/RemindersPanel";
+import { ScheduledRow } from "@/features/scheduled/ScheduledRow";
+import { AiAside } from "@/features/settings/aiAccountsParts";
+import { DmClosedMenu } from "@/features/sidebar/DmClosedList";
+import { QuoteChip } from "@/features/timeline/QuoteBlock";
+import { ThreadFollowButton } from "@/features/timeline/ThreadFollowButton";
+import { TeamBoardDrawer } from "@/features/workTab/teamBoard/TeamBoardDrawer";
+import { sharedRow } from "@/features/workTab/teamBoard/teamBoardFixtures";
+import { SessionList } from "@/features/workbench/local/SessionList";
+import type { Channel } from "@momo/core/lib/api";
+import type { Expression } from "@momo/core/features/expressions/types";
+import type { HuddleController } from "@/features/huddles/useHuddle";
+import type { DownloadList } from "@/features/downloads/downloadsModel";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocale } from "@/testing/koLocale";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
@@ -97,8 +118,22 @@ vi.mock("@/features/common/useOffline", () => ({
   useBrowserOffline: () => false,
 }));
 vi.mock("@/app/SidebarDrawerToggle", () => ({ SidebarDrawerToggle: () => null }));
+vi.mock("@/features/ade/useAdeControl", () => ({
+  useAdeControl: () => ({
+    items: [],
+    nowMs: 1_800_000_010_000,
+    sessionsFailed: false,
+    sessionsError: null,
+    retrySessions: () => undefined,
+  }),
+}));
+vi.mock("@/features/capabilities/useSurfaceProvided", () => ({
+  useSurfaceProvided: () => true,
+}));
 
 const { WorkConsoleRoute } = await import("@/features/workConsole/WorkConsoleRoute");
+const { AdeDrawer } = await import("@/features/ade/AdeDrawer");
+const { TerminalDock } = await import("@/features/work/TerminalDock");
 
 const requestedEngine = process.env.OORT_BROWSER_ENGINE;
 const TARGET_ENGINES: EngineName[] =
@@ -108,6 +143,10 @@ const TARGET_ENGINES: EngineName[] =
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PREVIEW_CSS_SRC = readFileSync(join(HERE, "gallery-preview.css"), "utf8");
+const SESSION_LIST_CSS_SRC = readFileSync(
+  join(HERE, "..", "features", "workbench", "local", "sessionList.css"),
+  "utf8"
+);
 const require_ = createRequire(import.meta.url);
 
 let koLocale: Awaited<ReturnType<typeof koreanLocale>>;
@@ -140,15 +179,25 @@ beforeAll(async () => {
 function renderHtml(element: ReactElement, selector?: string): string {
   const host = document.createElement("div");
   document.body.append(host);
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, enabled: false } },
+  });
   const root = createRoot(host);
   act(() => {
-    root.render(createElement(LocaleProvider, { locale: koLocale, children: element }));
+    root.render(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(LocaleProvider, { locale: koLocale, children: element })
+      )
+    );
   });
   act(() => undefined);
   const html = selector
     ? (host.querySelector(selector)?.outerHTML ?? "")
     : host.innerHTML;
   act(() => root.unmount());
+  queryClient.clear();
   host.remove();
   return html;
 }
@@ -375,6 +424,414 @@ function buildMigratedSitePairs(): SitePair[] {
     ],
   ]);
 
+  // --- #6673: 새로 옮긴 15개 폴더 전수 실측(폴더마다 한 곳 이상, 총 16장면) ---
+
+  // 1. app
+  const titlebarAfter = renderHtml(
+    createElement(AppTitlebar, {
+      collapsed: false,
+      controls: "sidebar-pane",
+      onCollapsedChange: () => undefined,
+    })
+  );
+  const titlebarBefore = replaceButtonClass(titlebarAfter, [
+    [
+      '[data-testid="sidebar-toggle"]',
+      "flex size-control-sm shrink-0 items-center justify-center rounded-md text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring",
+    ],
+  ]);
+
+  // 2. features/ade
+  const adeDrawerAfter = renderHtml(
+    createElement(
+      MemoryRouter,
+      null,
+      createElement(SessionProvider, { value: session }, createElement(AdeDrawer))
+    ),
+    '[data-testid="ade-drawer"] header'
+  );
+  const adeDrawerBefore = replaceButtonClass(adeDrawerAfter, [
+    [
+      '[data-testid="ade-drawer-close"]',
+      "flex size-6 shrink-0 items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring",
+    ],
+  ]);
+
+  // 3. features/agents
+  const agentWorkHeaderAfter = renderHtml(
+    createElement(
+      SessionProvider,
+      { value: session },
+      createElement(AgentWorkPanelHeader, {
+        name: "코더 에이전트",
+        member: null,
+        agentId: ME,
+        log: null,
+        nowMs: 1_800_000_010_000,
+        railLive: false,
+        server: null,
+        listShown: false,
+        onClose: () => undefined,
+      })
+    )
+  );
+  const agentWorkHeaderBefore = replaceButtonClass(agentWorkHeaderAfter, [
+    [
+      '[data-testid="agent-work-panel-close"]',
+      "tap-target flex size-6 shrink-0 items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring",
+    ],
+  ]);
+
+  // 4. features/chat (ComposerLinkPreview + DmAgentsMenu)
+  const linkPreviewAfter = renderHtml(
+    createElement(ComposerLinkPreview, {
+      cards: [
+        {
+          id: "unfurl-1",
+          url: "https://example.com/spec",
+          domain: "example.com",
+          title: "규격 문서",
+          description: "링크 미리보기",
+          siteName: "Example",
+          imageUrl: null,
+          status: "ok",
+        } as unknown as Parameters<typeof ComposerLinkPreview>[0]["cards"][number],
+      ],
+      suppressed: false,
+      onDismiss: () => undefined,
+    })
+  );
+  const linkPreviewBefore = replaceButtonClass(linkPreviewAfter, [
+    [
+      '[data-testid="composer-link-preview-dismiss"]',
+      "tap-target layer-content-float flex size-control-sm items-center justify-center rounded-full bg-surface-raised text-ink-muted shadow-sm press hover:bg-surface-hover hover:text-ink focus-visible:focus-ring pointer-hover:opacity-0 pointer-hover:group-hover/unfurl:opacity-100 pointer-hover:group-has-[:focus-visible]/unfurl:opacity-100 pointer-hover:focus-visible:opacity-100",
+    ],
+  ]);
+
+  const AGENT_ID = "00000000-0000-7000-8000-000000000102";
+  const dmDirectory = makeDirectory([
+    {
+      id: AGENT_ID,
+      kind: "agent",
+      displayName: "도우미",
+      handle: "helper",
+      role: "member",
+    } as unknown as Parameters<typeof makeDirectory>[0][number],
+  ]);
+  const dmChannel = {
+    id: CH,
+    workspaceId: WS,
+    kind: "dm",
+    dmKey: "admitted:1",
+    name: "dm",
+    memberIds: [ME, AGENT_ID],
+  } as unknown as Channel;
+  const dmAgentsMenuAfter = renderHtml(
+    createElement(
+      "div",
+      { className: "flex items-center gap-1 p-2" },
+      createElement(DmAgentsMenu, {
+        workspaceId: WS,
+        channel: dmChannel,
+        directory: dmDirectory,
+        onChanged: async () => undefined,
+      })
+    )
+  );
+  const dmAgentsMenuBefore = replaceButtonClass(dmAgentsMenuAfter, [
+    [
+      '[data-testid="dm-agent-menu"]',
+      "flex shrink-0 items-center justify-center rounded-md border press focus-visible:focus-ring aria-disabled:cursor-default aria-disabled:active:transform-none size-icon-button border-line text-ink-muted hover:bg-surface-hover active:bg-surface-pressed contrast-more:border-line-strong data-[state=open]:bg-surface-hover data-[state=open]:text-ink aria-disabled:hover:bg-transparent aria-disabled:active:bg-transparent",
+    ],
+  ]);
+
+  // 5. features/directory
+  const memberProfileCloseAfter = renderHtml(
+    createElement(
+      "div",
+      { className: "relative h-16 w-40" },
+      createElement(MemberProfileCloseButton, {
+        label: "닫기",
+        onClose: () => undefined,
+      })
+    )
+  );
+  const memberProfileCloseBefore = replaceButtonClass(memberProfileCloseAfter, [
+    [
+      '[data-testid="member-profile-close"]',
+      "tap-target press grid size-icon-button place-items-center rounded-full text-ink-muted hover:bg-surface-hover focus-visible:focus-ring",
+    ],
+  ]);
+
+  // 6. features/downloads
+  const downloadItems = [
+    {
+      id: "dl-1",
+      source: { workspaceId: WS, channelId: CH, attachmentId: PDF.id },
+      name: "분기-보고서.pdf",
+      fileName: "분기-보고서.pdf",
+      mime: "application/pdf",
+      sizeBytes: 182_000,
+      phase: "done",
+      present: true,
+      failure: null,
+      receivedBytes: 182_000,
+      totalBytes: 182_000,
+      startedAtMs: 1_800_000_000_000,
+      finishedAtMs: 1_800_000_002_000,
+    },
+  ] as unknown as DownloadList;
+  const downloadPanelAfter = renderHtml(
+    createElement(DownloadPanel, {
+      items: downloadItems,
+      notices: {},
+      folderNotice: null,
+      onAction: () => undefined,
+      onOpenFolder: () => undefined,
+    })
+  );
+  const downloadPanelBefore = replaceButtonClass(downloadPanelAfter, [
+    [
+      '[data-testid="download-action-open"]',
+      "flex size-control-sm shrink-0 items-center justify-center rounded-md text-ink-muted press hover:bg-surface-hover hover:text-ink focus-visible:focus-ring",
+    ],
+  ]);
+
+  // 7. features/expressions
+  const exprPreviewAfter = renderHtml(
+    createElement(ComposerExpressionPreview, {
+      expression: {
+        id: "expr-1",
+        displayName: "박수",
+        kind: "sticker",
+      } as unknown as Expression,
+      gone: true,
+      onCancel: () => undefined,
+    })
+  );
+  const exprPreviewBefore = replaceButtonClass(exprPreviewAfter, [
+    [
+      '[data-testid="composer-expression-preview-cancel"]',
+      "tap-target flex size-control-sm shrink-0 items-center justify-center rounded-full text-ink-muted press hover:bg-surface-hover hover:text-ink focus-visible:focus-ring",
+    ],
+  ]);
+
+  // 8. features/huddles
+  const huddleCtrl = {
+    status: "idle",
+    active: null,
+    joined: false,
+    busy: null,
+    refreshing: false,
+    error: null,
+    muted: false,
+    start: () => undefined,
+    join: () => undefined,
+    leave: () => undefined,
+    dismissError: () => undefined,
+  } as unknown as HuddleController;
+  const huddleAfter = renderHtml(
+    createElement(
+      "div",
+      { className: "flex items-center gap-1 p-2" },
+      createElement(HuddleHeaderControl, {
+        huddle: huddleCtrl,
+        offline: false,
+      })
+    )
+  );
+  const huddleBefore = replaceButtonClass(huddleAfter, [
+    [
+      '[data-testid="huddle-start"]',
+      "flex shrink-0 items-center justify-center rounded-md border press focus-visible:focus-ring aria-disabled:cursor-default aria-disabled:active:transform-none size-icon-button border-line text-ink-muted hover:bg-surface-hover active:bg-surface-pressed contrast-more:border-line-strong data-[state=open]:bg-surface-hover data-[state=open]:text-ink aria-disabled:hover:bg-transparent aria-disabled:active:bg-transparent",
+    ],
+  ]);
+
+  // 9. features/scheduled
+  const scheduledRowAfter = renderHtml(
+    createElement(
+      "ul",
+      { className: "w-pane" },
+      createElement(ScheduledRow, {
+        row: {
+          id: "00000000-0000-7000-8000-000000000501",
+          workspaceId: WS,
+          channelId: CH,
+          authorMemberId: ME,
+          body: "내일 오전 회의 자료",
+          scheduledForMs: 1_800_086_400_000,
+          createdAtMs: 1_800_000_000_000,
+          status: "pending",
+          attachments: [],
+        } as unknown as Parameters<typeof ScheduledRow>[0]["row"],
+        place: { kind: "public", label: "일반" } as unknown as Parameters<typeof ScheduledRow>[0]["place"],
+        nowMs: 1_800_000_060_000,
+        offline: false,
+        busy: null,
+        error: null,
+        onAction: () => undefined,
+      })
+    ),
+    "ul"
+  );
+  const scheduledRowBefore = replaceButtonClass(scheduledRowAfter, [
+    [
+      '[data-testid="scheduled-row-menu"]',
+      "tap-target flex size-control items-center justify-center rounded-md text-ink-muted press hover:bg-surface-hover hover:text-ink focus-visible:focus-ring data-[state=open]:bg-surface-hover data-[state=open]:text-ink",
+    ],
+  ]);
+
+  // 10. features/settings
+  const aiAsideAfter = renderHtml(
+    createElement(AiAside, {
+      id: "ai-aside-test",
+      label: "계정 상세",
+      mark: "C",
+      title: "Claude",
+      subtitle: "구독 연결됨",
+      onClose: () => undefined,
+      testId: "ai-aside-test",
+      children: null,
+    })
+  );
+  const aiAsideBefore = replaceButtonClass(aiAsideAfter, [
+    [
+      '[data-testid="ai-aside-test-close"]',
+      "tap-target press grid size-icon-button shrink-0 place-items-center rounded-md text-icon hover:bg-surface-hover focus-visible:focus-ring",
+    ],
+  ]);
+
+  // 11. features/sidebar
+  const dmClosedAfter = renderHtml(
+    createElement(
+      "div",
+      { className: "flex items-center gap-1 p-2" },
+      createElement(DmClosedMenu, {
+        items: [{ id: CH, channelId: CH, label: "지민", handle: "jimin", peerId: AGENT_ID }] as unknown as Parameters<typeof DmClosedMenu>[0]["items"],
+        onOpenChange: () => undefined,
+        onReopen: () => undefined,
+      })
+    )
+  );
+  const dmClosedBefore = replaceButtonClass(dmClosedAfter, [
+    [
+      '[data-testid="dm-section-menu"]',
+      "tap-target flex size-control-sm items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring",
+    ],
+  ]);
+
+  // 12. features/timeline (QuoteChip + ThreadFollowButton)
+  const quoteChipAfter = renderHtml(
+    createElement(QuoteChip, {
+      block: {
+        targetId: "00000000-0000-7000-8000-000000000301",
+        targetSeq: 12,
+        authorMemberId: ME,
+        lines: ["인용 원문"],
+        truncated: false,
+      } as unknown as Parameters<typeof QuoteChip>[0]["block"],
+      directory: dmDirectory,
+      onCancel: () => undefined,
+    })
+  );
+  const quoteChipBefore = replaceButtonClass(quoteChipAfter, [
+    [
+      '[data-testid="composer-quote-cancel"]',
+      "flex size-control-sm shrink-0 items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover hover:text-ink focus-visible:focus-ring",
+    ],
+  ]);
+
+  const threadFollowAfter = renderHtml(
+    createElement(
+      "div",
+      { className: "flex items-center gap-1 p-2" },
+      createElement(ThreadFollowButton, {
+        view: {
+          following: false,
+          pending: false,
+          failed: false,
+          unavailable: false,
+          touched: false,
+        },
+        copy: {
+          action: "따라가기",
+          label: "스레드 따라가기",
+          failed: "실패",
+          dismiss: "닫기",
+          replyHint: "",
+        },
+        onToggle: () => undefined,
+      })
+    )
+  );
+  const threadFollowBefore = replaceButtonClass(threadFollowAfter, [
+    [
+      '[data-testid="thread-follow"]',
+      "flex shrink-0 items-center justify-center rounded-md border press focus-visible:focus-ring aria-disabled:cursor-default aria-disabled:active:transform-none size-icon-button border-line text-ink-muted hover:bg-surface-hover active:bg-surface-pressed contrast-more:border-line-strong data-[state=open]:bg-surface-hover data-[state=open]:text-ink aria-disabled:hover:bg-transparent aria-disabled:active:bg-transparent",
+    ],
+  ]);
+
+  // 13. features/work
+  const terminalDockAfter = renderHtml(
+    createElement(
+      MemoryRouter,
+      null,
+      createElement(
+        SessionProvider,
+        { value: session },
+        createElement(TerminalDock, { channelId: CH, onClose: () => undefined })
+      )
+    )
+  );
+  const terminalDockBefore = replaceButtonClass(terminalDockAfter, [
+    [
+      '[data-testid="terminal-dock-close"]',
+      "tap-target flex size-control-sm shrink-0 items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring",
+    ],
+  ]);
+
+  // 14. features/workTab
+  const teamBoardDrawerAfter = renderHtml(
+    createElement(
+      MemoryRouter,
+      null,
+      createElement(TeamBoardDrawer, {
+        item: sharedRow({ state: "running" }),
+        nowMs: 1_800_000_020_000,
+        onClose: () => undefined,
+      })
+    )
+  );
+  const teamBoardDrawerBefore = replaceButtonClass(teamBoardDrawerAfter, [
+    [
+      '[data-testid="team-board-drawer-close"]',
+      "flex size-control-sm shrink-0 items-center justify-center rounded-md text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring",
+    ],
+  ]);
+
+  // 15. features/workbench
+  const sessionListAfter = renderHtml(
+    createElement(
+      "div",
+      { className: "sl-harness-column" },
+      createElement(SessionList, {
+        sessions: [],
+        focusedPaneId: null,
+        platform: "mac",
+        onActivate: () => undefined,
+        onMaximize: () => undefined,
+        onFocusIndex: () => undefined,
+        newSessionItems: null,
+      })
+    )
+  );
+  const sessionListBefore = replaceButtonClass(sessionListAfter, [
+    [
+      '[data-testid="session-list-search-toggle"]',
+      "sl-ibtn press focus-visible:focus-ring",
+    ],
+  ]);
+
   return [
     {
       id: "attachments-download-timeline",
@@ -439,12 +896,165 @@ function buildMigratedSitePairs(): SitePair[] {
       afterHtml: workConsoleAfter,
       beforeHtml: workConsoleBefore,
     },
+    {
+      id: "app-titlebar-sidebar-toggle",
+      folder: "app",
+      expectedPx: 28,
+      expectedRadiusPx: 10,
+      afterSelector: '[data-testid="sidebar-toggle"]',
+      afterHtml: titlebarAfter,
+      beforeHtml: titlebarBefore,
+    },
+    {
+      id: "ade-drawer-close",
+      folder: "features/ade",
+      expectedPx: 24,
+      expectedRadiusPx: 6,
+      afterSelector: '[data-testid="ade-drawer-close"]',
+      afterHtml: adeDrawerAfter,
+      beforeHtml: adeDrawerBefore,
+    },
+    {
+      id: "agents-work-panel-close",
+      folder: "features/agents",
+      expectedPx: 24,
+      expectedRadiusPx: 6,
+      afterSelector: '[data-testid="agent-work-panel-close"]',
+      afterHtml: agentWorkHeaderAfter,
+      beforeHtml: agentWorkHeaderBefore,
+    },
+    {
+      id: "chat-link-preview-dismiss",
+      folder: "features/chat",
+      expectedPx: 28,
+      expectedRadiusPx: 9999,
+      afterSelector: '[data-testid="composer-link-preview-dismiss"]',
+      afterHtml: linkPreviewAfter,
+      beforeHtml: linkPreviewBefore,
+    },
+    {
+      id: "chat-dm-agents-menu",
+      folder: "features/chat",
+      expectedPx: 34,
+      expectedRadiusPx: 10,
+      afterSelector: '[data-testid="dm-agent-menu"]',
+      afterHtml: dmAgentsMenuAfter,
+      beforeHtml: dmAgentsMenuBefore,
+    },
+    {
+      id: "directory-profile-close",
+      folder: "features/directory",
+      expectedPx: 34,
+      expectedRadiusPx: 9999,
+      afterSelector: '[data-testid="member-profile-close"]',
+      afterHtml: memberProfileCloseAfter,
+      beforeHtml: memberProfileCloseBefore,
+    },
+    {
+      id: "downloads-row-open",
+      folder: "features/downloads",
+      expectedPx: 28,
+      expectedRadiusPx: 10,
+      afterSelector: '[data-testid="download-action-open"]',
+      afterHtml: downloadPanelAfter,
+      beforeHtml: downloadPanelBefore,
+    },
+    {
+      id: "expressions-preview-cancel",
+      folder: "features/expressions",
+      expectedPx: 28,
+      expectedRadiusPx: 9999,
+      afterSelector: '[data-testid="composer-expression-preview-cancel"]',
+      afterHtml: exprPreviewAfter,
+      beforeHtml: exprPreviewBefore,
+    },
+    {
+      id: "huddles-header-start",
+      folder: "features/huddles",
+      expectedPx: 34,
+      expectedRadiusPx: 10,
+      afterSelector: '[data-testid="huddle-start"]',
+      afterHtml: huddleAfter,
+      beforeHtml: huddleBefore,
+    },
+    {
+      id: "scheduled-row-menu",
+      folder: "features/scheduled",
+      expectedPx: 32,
+      expectedRadiusPx: 10,
+      afterSelector: '[data-testid="scheduled-row-menu"]',
+      afterHtml: scheduledRowAfter,
+      beforeHtml: scheduledRowBefore,
+    },
+    {
+      id: "settings-ai-aside-close",
+      folder: "features/settings",
+      expectedPx: 34,
+      expectedRadiusPx: 10,
+      afterSelector: '[data-testid="ai-aside-test-close"]',
+      afterHtml: aiAsideAfter,
+      beforeHtml: aiAsideBefore,
+    },
+    {
+      id: "sidebar-dm-closed-menu",
+      folder: "features/sidebar",
+      expectedPx: 28,
+      expectedRadiusPx: 6,
+      afterSelector: '[data-testid="dm-section-menu"]',
+      afterHtml: dmClosedAfter,
+      beforeHtml: dmClosedBefore,
+    },
+    {
+      id: "timeline-quote-cancel",
+      folder: "features/timeline",
+      expectedPx: 28,
+      expectedRadiusPx: 6,
+      afterSelector: '[data-testid="composer-quote-cancel"]',
+      afterHtml: quoteChipAfter,
+      beforeHtml: quoteChipBefore,
+    },
+    {
+      id: "timeline-thread-follow",
+      folder: "features/timeline",
+      expectedPx: 34,
+      expectedRadiusPx: 10,
+      afterSelector: '[data-testid="thread-follow"]',
+      afterHtml: threadFollowAfter,
+      beforeHtml: threadFollowBefore,
+    },
+    {
+      id: "work-terminal-dock-close",
+      folder: "features/work",
+      expectedPx: 28,
+      expectedRadiusPx: 6,
+      afterSelector: '[data-testid="terminal-dock-close"]',
+      afterHtml: terminalDockAfter,
+      beforeHtml: terminalDockBefore,
+    },
+    {
+      id: "workTab-team-board-drawer-close",
+      folder: "features/workTab",
+      expectedPx: 28,
+      expectedRadiusPx: 10,
+      afterSelector: '[data-testid="team-board-drawer-close"]',
+      afterHtml: teamBoardDrawerAfter,
+      beforeHtml: teamBoardDrawerBefore,
+    },
+    {
+      id: "workbench-session-list-search",
+      folder: "features/workbench",
+      expectedPx: 34,
+      expectedRadiusPx: 10,
+      afterSelector: '[data-testid="session-list-search-toggle"]',
+      afterHtml: sessionListAfter,
+      beforeHtml: sessionListBefore,
+    },
   ];
 }
 
-describe("IconButton 브라우저 실측 (DS-12 #6080)", () => {
+describe("IconButton 브라우저 실측 (DS-12 #6080 · #6673)", () => {
   it.skipIf(TARGET_ENGINES.length === 0)(
-    "크기 3종(28 · 32 · 34) · 옮긴 5폴더 0px 이동 · 초점 고리 · 갤러리 밝게/어둡게 실측",
+    "크기 3종(28 · 32 · 34) · 옮긴 20폴더 24장면 0px 이동 · 초점 고리 · 갤러리 밝게/어둡게 실측",
     async () => {
       const sites = buildMigratedSitePairs();
       for (const site of sites) {
@@ -513,9 +1123,9 @@ describe("IconButton 브라우저 실측 (DS-12 #6080)", () => {
         compileTokensCss(allClasses),
         compileGalleryPreviewCss(),
       ]);
-      const fullCss = `${tokensCss}\n${previewCss}`;
+      const fullCss = `${tokensCss}\n${previewCss}\n${SESSION_LIST_CSS_SRC}`;
 
-      const captureDir = process.env.OORT_CAPTURE_6080_DIR;
+      const captureDir = process.env.OORT_CAPTURE_6673_DIR || process.env.OORT_CAPTURE_6080_DIR;
       if (captureDir) mkdirSync(captureDir, { recursive: true });
       const measured: Record<string, unknown> = {};
 

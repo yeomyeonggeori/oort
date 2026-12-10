@@ -24,7 +24,7 @@ import {
   type DownloadList,
   type RowAction,
 } from "./downloadsModel";
-import { Tooltip } from "@/design/ui/tooltip";
+import { IconButton } from "@/design/ui/icon-button";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // 상단 오른쪽 다운로드 단추의 패널 (#4587). 표시만 한다: 상태는 스토어가, 행동은 부모가 쥔다.
@@ -113,20 +113,21 @@ function DownloadRow({
           const ActionIcon = ACTION_ICON[action];
           const label = rowActionLabel(formatMessage, action);
           return (
-            <Tooltip key={action} label={label} side="bottom">
-              <button
-                type="button"
-                onClick={() => onAction(item, action)}
-                aria-label={formatMessage("downloads.row.actionLabel", {
-                  title,
-                  action: label,
-                })}
-                data-testid={`download-action-${action}`}
-                className={ROW_BUTTON_CLASS}
-              >
-                <ActionIcon aria-hidden="true" className="size-4" />
-              </button>
-            </Tooltip>
+            <IconButton
+              key={action}
+              size="sm"
+              label={formatMessage("downloads.row.actionLabel", {
+                title,
+                action: label,
+              })}
+              tooltip={label}
+              tooltipSide="bottom"
+              onClick={() => onAction(item, action)}
+              data-testid={`download-action-${action}`}
+              className={ROW_BUTTON_CLASS}
+            >
+              <ActionIcon aria-hidden="true" className="size-4" />
+            </IconButton>
           );
         })}
       </div>
