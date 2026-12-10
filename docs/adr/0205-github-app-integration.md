@@ -225,7 +225,7 @@ owner는 2026-12-10 결정에서 신호 흐름의 PR을 **oort GitHub 앱에 쓰
 앱 권한(`contents: write` · `pull_requests: write`)만으로는 머지 · 기본 가지 쓰기 · 타인 PR 승인을 막을 수 없으므로 아래 세 층으로 묶는다.
 
 1. **단일 게이트 모듈 · 토큰 서버 체류 · 정적 가드**: `momo-agent-worker` 안의 단일 GitHub 게이트 모듈에서만 닫힌 4종 작업에 PEM을 연다. 설치 토큰이 필요한 작업 ①~③은 호출마다 **저장소 1개 · 그 작업에 필요한 최소 권한**(`{contents: read}` · `{contents: write, pull_requests: write}` · `{metadata: read}`)으로 좁혀 발급(`POST /app/installations/{id}/access_tokens`)해 쓰고, 호출 직후 `DELETE /installation/token`으로 즉시 폐기(best-effort)한다(`[공식 원문 2026-12-10]`). 작업 ④(설치 권한 확인 `GET /app/installations/{installation_id}`)는 App JWT만 쓰고 설치 토큰을 발급하지 않는다. 2026-04-27부터 적용 중인 가변 길이 설치 토큰(`ghs_APPID_JWT`)을 고려해 토큰 가리기 · 검사에서 40자 고정 길이를 가정하지 않는다(`[공식 원문 2026-12-10]`). 토큰은 저장하지 않고 응답 · 로그 · 감사 · 에이전트 답 어디에도 0이다. worker 바이너리에 머지(`pulls/.../merge`, `merges`) · 기본 가지 ref 갱신 · 자기가 만들지 않은 가지의 갱신과 삭제(`DELETE /git/refs`) · 태그 쓰기/삭제 · PR 리뷰 제출/승인/기각(`reviews`, `dismissals`) · 가지 보호/설정 · 비밀 · 워크플로 · `POST /dispatches` · 릴리스 호출 지점이 **0**임을 정적 가드로 지킨다.
-2. **저장소 쪽 가지 보호 · 규칙 묶음**: 허용 목록에 넣는 저장소는 기본 가지에 「PR 필수 + 필수 승인 1 이상 + 앱을 우회 목록에 넣지 않기」를 조건으로 한다(`[공식 원문 2026-12-10]` 규칙 묶음에서 승인 수가 0이면 PR 열기만으로 통과하므로 승인 수 1 이상이 필수다). 규칙 묶음(`GET /repos/{owner}/{repo}/rules/branches/{branch}`)은 `momo-agent-worker` 게이트 모듈(작업 ③, `metadata: read`)로 확인한다(관리자 허용 목록 등록 시 `api`가 DB 작업으로 위임). 단 `bypass_actors`는 규칙 묶음 쓰기 권한이 필요하므로 앱 우회 제외 여부와 옛 가지 보호 규칙(우회 허용 목록은 조직 소유 저장소 전용, `administration: read` 미요청)은 관리자 확인란 다짐과 설정 안내로 보완한다.
+2. **저장소 쪽 가지 보호 · 규칙 묶음**: 허용 목록에 넣는 저장소는 기본 가지에 「PR 필수 + 필수 승인 1 이상 + 앱을 우회 목록에 넣지 않기」를 조건으로 한다(`[공식 원문 2026-12-10]` 규칙 묶음에서 승인 수가 0이면 PR 열기만으로 통과하므로 승인 수 1 이상이 필수다). 규칙 묶음(`GET /repos/{owner}/{repo}/rules/branches/{branch}`)은 `momo-agent-worker` 게이트 모듈(작업 ③, `metadata: read`)로 확인한다(관리자 허용 목록 등록 시 `api`가 DB 작업으로 위임). 단 `bypass_actors`는 규칙 묶음 쓰기 권한이 필요하므로 앱 우회 제외 여부와 옛 가지 보호 규칙(우회 허용 목록은 조직 소유 저장소 전용, `administration: read` 미요청)은 관리자 확인란 다짐과 설정 안내로 보완한다. 또한 「필수 승인 1 이상」이 앱 권한과 독립된 2층 장치로 성립하는지 등 바깥 사실(`M3` · `M4` · `M5`, 아래 「미확인」 절)은 아직 실측 전이므로, **이 실측이 닫히기 전에는 자동 `PR까지` 단계를 비밀 값이 없는 시험 저장소 1개 밖으로 켜지 못한다.** `M3` 실측에서 앱의 승인이 필수 승인 수에 세어지는 것으로 확인되면, 허용 목록 등록 조건에 「코드 소유자(사람) 필수 검토」를 올려 적용한다.
 3. **경로 차단**: 서버의 거절 경로가 `.github/**` 전체(및 관리자가 더한 경로)를 전량 거절한다. `workflows` 권한을 받지 않으므로 `.github/workflows` 보호를 덧붙이되, 앱 설치 토큰에 대한 GitHub의 거절 동작은 GH1 실측 전까지 독립 방어 겹으로 과신하지 않는다(`[부분 확인 2026-12-10]`).
 
 #### 4. 설치한 계정의 다시 승인과 매니페스트 1회성 (`[공식 원문 2026-12-10]`)
@@ -265,7 +265,7 @@ owner는 2026-12-10 결정에서 신호 흐름의 PR을 **oort GitHub 앱에 쓰
 | A3 | 금지 GitHub 끝점 호출 지점 0 | 머지(`pulls/.../merge`, `merges`) · 기본 가지 ref 갱신 · 자기가 만들지 않은 가지 갱신/삭제(`DELETE /git/refs`) · 태그 쓰기/삭제 · PR 리뷰 제출/승인/기각(`reviews`, `dismissals`) · 가지 보호/설정 · 비밀 · 워크플로 · `POST /dispatches` · 릴리스 호출 지점 0 정적 가드. 하나라도 넣으면 빨강. |
 | A4 | 단일 저장소 · 최소 권한 토큰과 즉시 폐기 | ① 저장소 읽기는 `repositories: [1개]` · `permissions: {contents: read}`, ② PR 문은 `repositories: [1개]` · `permissions: {contents: write, pull_requests: write}`, ③ 규칙 묶음 조회는 `repositories: [1개]` · `permissions: {metadata: read}`만 보내고 직후 `DELETE /installation/token`을 부른다. ④ 설치 권한 확인은 App JWT만 쓰고 설치 토큰 발급 0. 좁히기나 폐기를 빼면 빨강. 응답 · 로그 · 감사에 고정·가변 길이(`ghs_APPID_JWT`) 토큰 바이트 마커 0. |
 | A5 | 미승인 설치 분리 | 쓰기 권한 미승인 설치에서 PR 문 호출은 닫힌 코드로 거절(GitHub 쓰기 호출 0)되고, 같은 설치의 서명된 웹훅 알림 수신은 그대로 성공한다. 승인 판정을 빼면 빨강. |
-| A6 | 규칙 묶음 보호 확인 | `momo-agent-worker` 게이트 모듈(작업 ③)의 규칙 묶음 조회(`GET …/rules/branches/{branch}`)에서 PR 필수 또는 필수 승인 1 이상이 없으면 허용 목록 등록/실행을 거절한다(옛 가지 보호만 있는 저장소는 명시적 관리자 확인 플래그 없이 거절). 조건을 빼면 빨강. |
+| A6 | 규칙 묶음 보호 확인 | `momo-agent-worker` 게이트 모듈(작업 ③)의 규칙 묶음 조회(`GET …/rules/branches/{branch}`)에서 PR 필수 또는 필수 승인 1 이상이 없으면 허용 목록 등록/실행을 거절한다(옛 가지 보호만 있는 저장소는 명시적 관리자 확인 플래그 없이 거절). 허용 목록 등록 시 「PR 워크플로에 저장소 비밀 값 없음 또는 환경 비밀 필수 승인자 뒤」 명시 확인이 없으면 등록을 거절하고 확인 사실을 저장 · 감사한다(`M5` 실측 결과에 따라 `GH2`에서 `contents: read`로 `.github/workflows/**`를 읽어 환경 보호 없는 비밀 참조 시 `PR까지` 단계를 열지 않는 점검을 검토 · 적용). `GH1` · `GH2`의 실측(`M3` · `M4` · `M5`)이 닫히기 전에는 자동 `PR까지` 단계를 비밀 값이 없는 시험 저장소 1개 밖으로 열지 않는다(`M3`에서 앱 승인이 필수 승인 수에 세어지면 「코드 소유자(사람) 필수 검토」를 허용 목록 등록 조건에 추가). 조건을 빼면 빨강. |
 
 ### owner 결정 (2026-12-10)
 
@@ -280,7 +280,7 @@ owner는 2026-12-10 결정에서 신호 흐름의 PR을 **oort GitHub 앱에 쓰
 |---|---|---|
 | P1 | 최소 권한 집합 | `contents: write` · `pull_requests: write` 둘만 추가, `workflows` · `administration` · `secrets` · `actions` · `issues: write` · `deployments` 제외. |
 | P2 | 복호 · 위임 · 호출 경계 | `api` 복호 · egress 0 및 Hermes `GITHUB_APP_MASTER_KEY` 0 유지, `momo-agent-worker` 단일 GitHub 게이트 모듈(닫힌 4종 작업) 전용 복호 + DB 작업 위임(`infra/rust/README.md` · compose · Railway 갱신 포함), 호출마다 단일 저장소 좁힌 토큰 + 즉시 `DELETE /installation/token`, 금지 끝점 호출 지점 0 정적 가드. |
-| P3 | 가지 보호 검증 | 규칙 묶음은 `metadata: read`로 서버가 PR 필수 · 승인 1 이상 확인, 우회 목록 · 옛 가지 보호는 관리자 확인란 다짐. |
+| P3 | 가지 보호 검증 | 규칙 묶음은 `metadata: read`로 서버가 PR 필수 · 승인 1 이상 확인, 우회 목록 · 옛 가지 보호 · PR 워크플로 비밀 없음(또는 환경 비밀 필수 승인자 뒤)은 관리자 명시 확인 저장 · 감사. `M3` · `M4` · `M5` 실측이 닫히기 전에는 `PR까지` 단계를 비밀 없는 시험 저장소 1개 밖으로 열지 않음(`M3` 결과에 따라 코드 소유자 필수 검토 조건 상향). |
 | P4 | 재승인 · 기존 앱 안내 | 미승인 설치 알림 유지 + PR 문 거절, 기존 등록 앱의 2단계 권한 상향 및 즉시 하향 절차 안내. |
 
 ### 미확인
