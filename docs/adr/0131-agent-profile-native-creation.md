@@ -1,7 +1,7 @@
 # ADR-0131: agent_profile 원장과 oort 네이티브 간편 생성
 
 - 상태: **Accepted** (성재 승인 2026-07-22 — "537은 승인할게. 최적의 형태로 구현 진행")
-- 증보 2 (2026-12-10, `#6709`, **Proposed** — owner 2026-12-10 결정 반영): D4가 「후속」으로 남긴 웹훅 트리거는 [ADR-0235](0235-signals-inbound-triage-auto-pr.md)가 닫는다. 프로필의 `triggers` 칸은 바꾸지 않고 시작 조건을 들어오는 주소 설정에 둔다(파일 끝 「증보 2」 절). 본문은 고치지 않았다.
+- 증보 2 (2026-12-10, `#6709`, **Accepted** 2026-12-11, `#6833` — owner 2026-12-10 결정 반영 · 독립 설계(보안) 검수 Blocker 0 · High 0(같은 기안의 검수, [ADR-0235](0235-signals-inbound-triage-auto-pr.md) Status), 채택됨): D4가 「후속」으로 남긴 웹훅 트리거는 [ADR-0235](0235-signals-inbound-triage-auto-pr.md)가 닫는다. 프로필의 `triggers` 칸은 바꾸지 않고 시작 조건을 들어오는 주소 설정에 둔다(파일 끝 「증보 2」 절). 본문은 고치지 않았다.
 - 날짜: 2026-07-22
 - 발단: 성재 — "우리쪽 간편 생성 레벨에서 사용자가 원하는 에이전트를 제공할 수 있는가"(research/20-01 §2 T-B). 업계 수렴(OpenAI Workspace Agents·Notion Custom Agents)은 "이름·지시문·도구·트리거를 가진 공유 에이전트"이며, oort는 실행 런타임(AgentWorker+Context Packet)과 생성 API(X-7)를 이미 보유 — 빠진 것은 에이전트별 인격 정의 원장뿐.
 
@@ -39,7 +39,7 @@ triggers jsonb는 v0에서 `{"mention": true}` 고정 + `{"schedule": …}` 필�
 
 ---
 
-## 증보 2 — D4 웹훅 트리거의 종결 위치 (2026-12-10, #6709, Proposed)
+## 증보 2 — D4 웹훅 트리거의 종결 위치 (2026-12-10, #6709, Accepted 2026-12-11)
 
 - **맥락**: 본문 D4(`:21-22`)는 「웹훅 트리거는 MOMO-535 outbound와 대칭 설계로 후속」으로 남겼고, 현행 코드(`track/engine` `486d6394f`, `server-rust/crates/momo-agent/src/provisioning.rs:254-257,297-307`)는 `triggers`에 `mention: true` 고정과 예약 `schedule` 키만 허용한다.
 - **결정**: 웹훅 시작 조건은 [ADR-0235](0235-signals-inbound-triage-auto-pr.md)(신호 — D2 · D4)가 닫는다. `agent_profile.triggers` 스키마와 검증 규칙은 바꾸지 않고, 어느 에이전트가 어느 웹훅 신호를 받을지는 관리자가 정하는 **들어오는 주소 설정**(주소당 담당 에이전트 1명)에 둔다.
