@@ -108,6 +108,7 @@ mod team_ai;
 mod team_ai_files;
 pub mod tool_exec;
 pub mod topics;
+pub mod vault_seal_door;
 
 use std::future::Future;
 use std::sync::{Arc, Mutex};
@@ -243,6 +244,8 @@ pub enum WorkerError {
     Claim(#[from] momo_db::sqlx::Error),
     #[error("provider client build failed: {0}")]
     Http(#[from] reqwest::Error),
+    #[error("failed to bind internal model vault seal listener: {0}")]
+    SealDoorBind(String),
 }
 
 /// What one drain iteration did — the unit the conformance tests assert on.
@@ -390,7 +393,7 @@ pub const PROVIDER_LINK_DECISION_MAX_AGE: Duration = Duration::from_secs(30);
 /// falling back to the env key; a transient DB error while a warm decision is
 /// still alive retains that last-known decision without extending its max age.
 struct ProviderLinkCache {
-    entry: Mutex<Option<CachedLink>>,
+    entry: Arc<Mutex<Option<CachedLink>>>,
     ttl: Duration,
     max_decision_age: Duration,
 }
@@ -398,10 +401,19 @@ struct ProviderLinkCache {
 impl ProviderLinkCache {
     fn new(ttl: Duration, max_decision_age: Duration) -> Self {
         ProviderLinkCache {
-            entry: Mutex::new(None),
+            entry: Arc::new(Mutex::new(None)),
             ttl,
             max_decision_age,
         }
+    }
+
+    fn invalidator(&self) -> Arc<dyn Fn() + Send + Sync> {
+        let entry = Arc::clone(&self.entry);
+        Arc::new(move || {
+            *entry
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+        })
     }
 
     fn is_decision_alive(&self, cached: &CachedLink, now: Instant) -> bool {
@@ -584,6 +596,8 @@ pub struct AgentWorker {
     embed: embed::EmbedService,
     /// Woken when this process stores a memory item, so the embedding loop does not wait a poll.
     items_stored: tokio::sync::Notify,
+    /// Pre-bound TCP listener for the private internal model vault seal door (#6665).
+    seal_listener: Mutex<Option<tokio::net::TcpListener>>,
 }
 
 impl AgentWorker {
@@ -621,7 +635,25 @@ impl AgentWorker {
             local_base_url: String::new(),
         })
         .await;
-        Ok(AgentWorker::with_refresher(pool, provider, refresher, config).with_drive(drive))
+        let seal_listener = if config.model_vault_seal.internal_auth_key.is_some() {
+            let bind_addr = format!(
+                "{}:{}",
+                config.model_vault_seal.host, config.model_vault_seal.port
+            );
+            let listener = tokio::net::TcpListener::bind(&bind_addr)
+                .await
+                .map_err(|err| WorkerError::SealDoorBind(format!("{bind_addr}: {err}")))?;
+            Some(listener)
+        } else {
+            None
+        };
+        let worker =
+            AgentWorker::with_refresher(pool, provider, refresher, config).with_drive(drive);
+        *worker
+            .seal_listener
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = seal_listener;
+        Ok(worker)
     }
 
     /// Build from an existing pool + provider (conformance tests), with the real
@@ -669,7 +701,21 @@ impl AgentWorker {
             consolidate: consolidate::ConsolidateState::new(),
             embed: embed::EmbedService::from_config(&config_memory),
             items_stored: tokio::sync::Notify::new(),
+            seal_listener: Mutex::new(None),
         }
+    }
+
+    /// Build the worker's internal model vault seal door state wired to this
+    /// worker's pool, master key, vault config, auth key, and primary-link cache
+    /// invalidation callback (ADR-0228 D4 금1 ②-1, #6665).
+    pub fn vault_seal_door_state(&self) -> vault_seal_door::VaultSealDoorState {
+        vault_seal_door::VaultSealDoorState::new(
+            self.pool.clone(),
+            self.config.provider_link_master_key.clone(),
+            self.config.model_vault.clone(),
+            self.config.model_vault_seal.internal_auth_key.clone(),
+        )
+        .with_on_primary_updated(self.link_cache.invalidator())
     }
 
     /// Override the `provider_link` cache poll TTL and decision max lifetime
@@ -4720,8 +4766,32 @@ impl AgentWorker {
             self.run_heartbeat_loop(stop_rx.clone()),
             self.run_summary_loop(stop_rx.clone()),
             self.run_consolidate_loop(stop_rx.clone()),
-            self.run_embed_loop(stop_rx)
+            self.run_embed_loop(stop_rx.clone()),
+            self.run_vault_seal_door(stop_rx),
         );
+    }
+
+    async fn run_vault_seal_door(&self, mut stop_rx: tokio::sync::watch::Receiver<bool>) {
+        let listener = self
+            .seal_listener
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take();
+        let Some(listener) = listener else {
+            let _ = stop_rx.wait_for(|stopped| *stopped).await;
+            return;
+        };
+        if let Ok(local) = listener.local_addr() {
+            tracing::info!(
+                bind = %local,
+                "internal model vault seal door listening"
+            );
+        }
+        let state = self.vault_seal_door_state();
+        vault_seal_door::serve_vault_seal_door(listener, state, async move {
+            let _ = stop_rx.wait_for(|stopped| *stopped).await;
+        })
+        .await;
     }
 
     async fn run_jobs(&self, shutdown: impl Future<Output = ()>) {

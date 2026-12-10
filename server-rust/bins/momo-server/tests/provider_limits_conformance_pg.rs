@@ -70,7 +70,7 @@ async fn start_server_for(pool: PgPool, operator_emails: &[&str]) -> String {
         },
         std::time::Duration::from_secs(5),
     )));
-    serve_state(state).await
+    serve_state(common::with_real_worker_sealer(state).await).await
 }
 
 // ---------------------------------------------------------------------------

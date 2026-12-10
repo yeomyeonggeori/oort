@@ -50,7 +50,7 @@ async fn start_server(pool: PgPool, operator_email: &str, env_url: &str) -> Stri
         platform_admin_emails: vec![operator_email.to_ascii_lowercase()],
         environment: "local".to_string(),
     });
-    serve_state(state).await
+    serve_state(common::with_real_worker_sealer(state).await).await
 }
 
 struct Fixture {

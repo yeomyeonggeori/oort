@@ -346,10 +346,6 @@ EXEMPTIONS: dict[tuple[str, str], str] = {
     # self_host_env.sh help/diagnostic strings (transitive from test_self_host_env_modes / build_sha / public_edge)
     (
         "self-host local-build/published-digest mode contract",
-        "docs/SELF_HOST.md",
-    ): "Printed only in scripts/self_host_env.sh usage/operator guidance text",
-    (
-        "self-host local-build/published-digest mode contract",
         "docs/SELF_HOST_AGENT.md",
     ): "Printed only in scripts/self_host_env.sh usage/operator guidance text",
     (

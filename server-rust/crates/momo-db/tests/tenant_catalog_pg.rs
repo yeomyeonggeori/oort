@@ -249,62 +249,189 @@ async fn the_real_database_momo_app_executes_only_the_listed_security_definers()
     );
 }
 
+/// Tables a lockdown block hands to `momo_app` alone: `(table, momo_app's privileges, issue)`.
+/// Every other runtime role holds nothing on them, and each must keep ENABLE + FORCE RLS and its
+/// `ws_isolation` policy. One table per line, sorted (#6811): a new lockdown adds its own line.
+#[rustfmt::skip]
+const APP_ONLY_TABLES: &[(&str, &[&str], &str)] = &[
+    ("agent_channel_read_grant", &["SELECT", "INSERT", "UPDATE"], "#6646"),
+    ("agent_channel_read_migration", &["SELECT", "INSERT"], "#6646"),
+];
+
+/// Functions only `momo_app` may execute (PUBLIC and every other runtime role may not):
+/// `(signature, issue)`. One function per line, sorted (#6811).
+#[rustfmt::skip]
+const APP_ONLY_FUNCTIONS: &[(&str, &str)] = &[
+    ("public.backfill_workspace_agent_channel_read_grants(uuid)", "#6646"),
+    ("public.backfill_workspace_agent_classifications(uuid)", "#6521"),
+];
+
+/// The runtime roles the two lists above are judged against (a role that does not exist in
+/// this database is skipped).
+const LOCKDOWN_ROLES: [&str; 7] = [
+    "momo_app",
+    "momo_relay",
+    "momo_worker",
+    "momo_notifier",
+    "momo_platform_admin",
+    "momo_helper_read",
+    "momo_memory",
+];
+
+async fn role_exists(pool: &PgPool, role: &str) -> bool {
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)")
+        .bind(role)
+        .fetch_one(pool)
+        .await
+        .expect("check role existence")
+}
+
+#[test]
+fn the_app_only_lists_are_sorted_and_unique() {
+    let tables: Vec<&str> = APP_ONLY_TABLES.iter().map(|(table, _, _)| *table).collect();
+    let functions: Vec<&str> = APP_ONLY_FUNCTIONS.iter().map(|(sig, _)| *sig).collect();
+    for (what, list) in [
+        ("APP_ONLY_TABLES", tables),
+        ("APP_ONLY_FUNCTIONS", functions),
+    ] {
+        assert!(!list.is_empty(), "{what} must not be empty");
+        assert!(
+            list.windows(2).all(|pair| pair[0] < pair[1]),
+            "{what} must be sorted and unique (one line per entry, #6811): {list:?}"
+        );
+    }
+}
+
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a migrated pgvector/pg18 DB"]
-async fn the_real_database_locks_down_agent_classification_backfill_function() {
+async fn the_real_database_locks_down_every_app_only_table() {
     let _guard = lock().await;
     let pool = pool().await;
-    let sig = "public.backfill_workspace_agent_classifications(uuid)";
-    let exists: bool = sqlx::query_scalar("SELECT to_regprocedure($1) IS NOT NULL")
-        .bind(sig)
-        .fetch_one(&pool)
-        .await
-        .expect("check backfill function exists");
-    assert!(exists, "{sig} must exist in catalog");
 
-    let public_can_execute: bool =
-        sqlx::query_scalar("SELECT has_function_privilege('public', $1::regprocedure, 'EXECUTE')")
+    for (table, expected_app_privs, issue) in APP_ONLY_TABLES {
+        let row: Option<(bool, bool, bool)> = sqlx::query_as(
+            "SELECT c.relrowsecurity, \
+                    c.relforcerowsecurity, \
+                    EXISTS ( \
+                      SELECT 1 FROM pg_policy p \
+                       WHERE p.polrelid = c.oid \
+                         AND p.polname = 'ws_isolation' \
+                    ) \
+               FROM pg_class c \
+               JOIN pg_namespace n ON n.oid = c.relnamespace \
+              WHERE n.nspname = 'public' AND c.relname = $1",
+        )
+        .bind(table)
+        .fetch_optional(&pool)
+        .await
+        .expect("inspect app-only table RLS");
+        let (rls_enabled, rls_forced, has_policy) =
+            row.unwrap_or_else(|| panic!("public.{table} must exist in catalog ({issue})"));
+        assert!(
+            rls_enabled && rls_forced && has_policy,
+            "public.{table} must have ENABLE + FORCE RLS and ws_isolation policy (got rls={rls_enabled}, force={rls_forced}, policy={has_policy})"
+        );
+
+        for role in LOCKDOWN_ROLES {
+            if !role_exists(&pool, role).await {
+                continue;
+            }
+            for priv_name in [
+                "SELECT",
+                "INSERT",
+                "UPDATE",
+                "DELETE",
+                "TRUNCATE",
+                "REFERENCES",
+                "TRIGGER",
+            ] {
+                let has_priv: bool =
+                    sqlx::query_scalar("SELECT has_table_privilege($1, 'public.' || $2, $3)")
+                        .bind(role)
+                        .bind(table)
+                        .bind(priv_name)
+                        .fetch_one(&pool)
+                        .await
+                        .expect("check table privilege");
+                let should_have = role == APP_ROLE && expected_app_privs.contains(&priv_name);
+                assert_eq!(
+                    has_priv, should_have,
+                    "role {role} privilege {priv_name} on public.{table}: expected {should_have}, got {has_priv} ({issue})"
+                );
+            }
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pgvector/pg18 DB"]
+async fn the_real_database_locks_down_every_app_only_function() {
+    let _guard = lock().await;
+    let pool = pool().await;
+
+    for (sig, issue) in APP_ONLY_FUNCTIONS {
+        let exists: bool = sqlx::query_scalar("SELECT to_regprocedure($1) IS NOT NULL")
             .bind(sig)
             .fetch_one(&pool)
             .await
-            .expect("check PUBLIC execute privilege");
-    assert!(
-        !public_can_execute,
-        "PUBLIC must not hold EXECUTE on {sig} (#6521)"
-    );
+            .expect("check app-only function exists");
+        assert!(exists, "{sig} must exist in catalog ({issue})");
 
-    for role in [
-        "momo_app",
-        "momo_relay",
-        "momo_worker",
-        "momo_notifier",
-        "momo_platform_admin",
-        "momo_helper_read",
-        "momo_memory",
-    ] {
-        let role_exists: bool =
-            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)")
-                .bind(role)
-                .fetch_one(&pool)
-                .await
-                .expect("check role existence");
-        if !role_exists {
-            continue;
-        }
-        let can_execute: bool =
-            sqlx::query_scalar("SELECT has_function_privilege($1, $2::regprocedure, 'EXECUTE')")
-                .bind(role)
-                .bind(sig)
-                .fetch_one(&pool)
-                .await
-                .expect("check role execute privilege");
-        assert_eq!(
-            can_execute,
-            role == APP_ROLE,
-            "role {role} EXECUTE mismatch on {sig}: expected {}, got {can_execute}",
-            role == APP_ROLE
+        let public_can_execute: bool = sqlx::query_scalar(
+            "SELECT has_function_privilege('public', $1::regprocedure, 'EXECUTE')",
+        )
+        .bind(sig)
+        .fetch_one(&pool)
+        .await
+        .expect("check PUBLIC execute privilege");
+        assert!(
+            !public_can_execute,
+            "PUBLIC must not hold EXECUTE on {sig} ({issue})"
         );
+
+        for role in LOCKDOWN_ROLES {
+            if !role_exists(&pool, role).await {
+                continue;
+            }
+            let can_execute: bool = sqlx::query_scalar(
+                "SELECT has_function_privilege($1, $2::regprocedure, 'EXECUTE')",
+            )
+            .bind(role)
+            .bind(sig)
+            .fetch_one(&pool)
+            .await
+            .expect("check role execute privilege");
+            assert_eq!(
+                can_execute,
+                role == APP_ROLE,
+                "role {role} EXECUTE mismatch on {sig}: expected {}, got {can_execute} ({issue})",
+                role == APP_ROLE
+            );
+        }
     }
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pgvector/pg18 DB"]
+async fn the_real_database_has_no_bypassrls_role_beyond_the_four_background_roles() {
+    let _guard = lock().await;
+    let pool = pool().await;
+    // Zero new BYPASSRLS roles beyond the pre-existing four background/admin roles (#6646).
+    let unexpected_bypass_roles: Vec<String> = sqlx::query_scalar(
+        "SELECT rolname::text \
+           FROM pg_roles \
+          WHERE rolbypassrls \
+            AND NOT rolsuper \
+            AND rolname NOT IN ('momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin') \
+          ORDER BY 1",
+    )
+    .fetch_all(&pool)
+    .await
+    .expect("scan BYPASSRLS roles");
+    assert!(
+        unexpected_bypass_roles.is_empty(),
+        "no new BYPASSRLS roles may exist (#6646): {unexpected_bypass_roles:?}"
+    );
 }
 
 // ------------------------------------------------------- negative controls ---

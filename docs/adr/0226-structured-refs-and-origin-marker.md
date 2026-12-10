@@ -8,6 +8,7 @@
 - 증보 포인터(각 문서 머리에 한 줄을 달았고 본문은 고치지 않았어요): [ADR-0162](0162-external-agent-reception-agent-port.md) D3(글 올리기 도구의 인자) · [ADR-0148](0148-quote-reply-vs-thread.md)(인용과 참조의 관계) · [ADR-0222](0222-work-ledger-and-orchestrator-view.md) D2(run의 「대신한 사람」을 쓰기 시작) · [ADR-0194](0194-work-links-team-tracking.md) D3(「보는 사람 기준」을 글 참조로 넓힘)
 - Consumes: [ADR-0100](0100-decision-governance.md) · [ADR-0214](0214-security-claims-need-tests.md)(보안 주장은 시험과 함께) · [ADR-0146](0146-agent-action-provenance-signing.md) · [ADR-0170](0170-link-unfurl-server-surface.md) · [ADR-0177](0177-sidebar-sections-member-owned.md) D17 · [ADR-0186](0186-agent-workspace-actions.md) · [ADR-0199](0199-inbox-projection.md) · [ADR-0201](0201-team-ai-fast-path-for-simple-workspace-requests.md) · [ADR-0213](0213-internationalization-foundation.md) · [ADR-0216](0216-oort-cli-terminal-access.md) D4·D8 · [ADR-0217](0217-consented-agent-group-dm.md) · [ADR-0219](0219-workspace-guests.md) · [ADR-0220](0220-messenger-native-agent-supervision.md) P1·P2 · [ADR-0224](0224-public-channel-browse-and-self-join.md) D5·D11
 - 이 문서 밖: 「누가 어디에 대신 쓸 수 있나」와 「사람 이름으로 보내기」는 번호만 잡힌 ADR-0212(#4239, 외부 에이전트 위임 규칙)에서 따로 정해요(D11).
+- 포인터(2026-12-10, `#6709`, 가리키는 결정은 모두 Accepted 2026-12-11): 에이전트가 신호 스레드 밖에 쓰는 글의 출처 표식은 이 문서의 규칙 그대로이고, 신호 실행에는 「○○ 님 요청」이 서지 않아요([ADR-0235](0235-signals-inbound-triage-auto-pr.md) D6). 본문은 바꾸지 않았어요.
 - 번호 확인: 2026-11-30 `git fetch` 뒤 `origin/main` · `origin/track/engine` · `origin/track/uxui`의 `docs/adr/` 마지막 번호는 모두 0225예요. 세 곳 어디에도 `ADR-0226`을 미리 잡아 둔 글이 없고, 열린 PR이 없으며, 다른 작업 폴더에도 0226 이상이 없어요. 0212는 다른 이슈가 잡아 둔 번호라 쓰지 않아요.
 - 근거 자료: 설계 조사 「에이전트가 대신 일하고 대신 글을 보낼 때」(2026-11-26)와 확정 시안 2(2026-11-27, 장면 R1~R7). planner 작업 폴더의 로컬 파일이라 저장소에 두지 않고, 결정에 필요한 사실은 이 문서에 옮겨 적었어요.
 - 표기: [V] `track/engine` `bcea49067` · `track/uxui` `1da265f55`에서 다시 열어 확인 · **[제안]** 이 문서가 낸 세부 규칙과 이름(이름은 구현 칸이 같은 뜻으로 정하고, 규칙을 바꾸려면 이 문서를 고쳐요. 숫자와 고를 값은 2026-12-01 Accepted로 굳어 꼬리표를 뗐어요) · [확인 필요] 구현 전에 확인 · `runtime-unverified` 실제로 돌려 보지 않음. 이 문서는 결정이고 코드 · migration · OpenAPI · `docs/security/claims.yaml`을 바꾸지 않았어요. 줄임: `SRV` = `server-rust/bins/momo-server/src`, `MSG` = `server-rust/crates/momo-messaging/src`, `MCP` = `server-rust/crates/momo-mcp/src`, `AGT` = `server-rust/crates/momo-agent/src`, `CORE` = `packages/momo-core/src`, `WEB` = `clients/web/src`, `PHONE` = `clients/mobile/src`.
@@ -339,6 +340,8 @@ owner 2026-12-01 승인 — 정할 값은 승인 장의 추천대로.
 | F | 에이전트가 읽는 길 | **첫 걸음에는 자리표까지만** | 그 에이전트의 읽기 범위로 풀어서 줌 |
 | G | 개발자 토큰(명령줄 · AI 도구)이 읽는 길 | **자리표까지만**(채널을 좁힌 토큰이 제한 밖 발췌를 읽지 않게) | 푼 대상이 그 토큰의 채널 제한 안일 때만 풀어서 줌(판정에 술어 하나와 시험이 더 들어요) |
 | H | 요청한 사람이 보지 않은 글 · 그 사람이 멤버가 아닌 자리의 글에 그 사람 이름(「○○ 님 요청」)이 붙는 것 | **요청한 사람이 보낸 자리의 멤버가 아니어도 이름을 붙여요**(승인 장 ②, 게스트 표시는 E대로) — 표식은 「요청」이지 내용 승인이 아니에요(D3). run당 출처 글 수 상한(C · D10)과 감사 줄로 묶고, 요청한 사람이 알게 되는 길(「보낸 곳」 카드, 칸 R5)은 다음 걸음이에요. 그 전까지는 요청한 사람이 알 길이 없어요 | 요청한 사람이 **보낸 자리의 지금 멤버일 때만** 이름을 싣고, 아니면 「요청으로 보낸 글」(D7의 이름 없는 낱말). 판정에 술어 하나와 시험이 더 들어요 |
+
+> 증보 포인터(2026-12-10, #6694): [ADR-0216 증보](0216-oort-cli-terminal-access.md)가 더한 도구(검색 등)가 돌려주는 글에도 개발자 토큰에는 자리표까지만 실어요(D5 · 위 표 G). `sent_via`의 새 값은 만들지 않아요(D11). 본문은 바꾸지 않았어요.
 
 ### planner 재량 (owner가 따로 정하지 않았고, 바꾸려면 이 절을 고쳐요)
 

@@ -97,5 +97,7 @@ pub use stats::{
     QUEUE_STATS_STATEMENT_TIMEOUT_MS, WEBHOOK_QUEUE_STATS_SQL,
 };
 pub use webhook::{
-    claim_webhook_delivery_batch, mark_done_in_tx, mark_failed_in_tx, requeue_in_tx,
+    claim_webhook_delivery_batch, clamp_webhook_lease_seconds, mark_done_in_tx, mark_failed_in_tx,
+    reclaim_stuck_webhook_deliveries, requeue_in_tx, ClaimedWebhookDelivery,
+    DEFAULT_WEBHOOK_LEASE_SECONDS, MAX_WEBHOOK_LEASE_SECONDS, MIN_WEBHOOK_LEASE_SECONDS,
 };

@@ -1,4 +1,6 @@
--- worker_heartbeat.sql — #6713 (ADR-0234 D2 · H5)
+-- 워커 심장 박동 표: 설치 전체 워커의 마지막 박동과 대기 줄 집계만, 워크스페이스 정보 없음 (#6713, ADR-0234 D2 · H5)
+-- =============================================================================
+-- worker_heartbeat — #6713 (ADR-0234 D2 · H5)
 -- Installation-wide worker liveness and queue depth table.
 --
 -- Deliberately carries NO workspace_id, channel_id, member_id, URL, secret, or

@@ -151,6 +151,10 @@ PATH_ROUTING_TABLE=(
   "self-host local-build/published-digest mode contract|scripts/self_host_env.sh|$NEGATIVE_DOC"
   "self-host local-build/published-digest mode contract|scripts/tests/test_self_host_stack_collision_docker.sh|$NEGATIVE_DOC"
   "self-host local-build/published-digest mode contract|server-rust/bins/momo-server/src/host_platform.rs|$NEGATIVE_DOC"
+  "self-host local-build/published-digest mode contract|docs/SELF_HOST.md|$NEGATIVE_DOC"
+  "self-host local-build/published-digest mode contract|docs/SELF_HOST.ko.md|$NEGATIVE_DOC"
+  "self-host local-build/published-digest mode contract|scripts/lib/oort_doctor.sh|$NEGATIVE_DOC"
+  "self-host local-build/published-digest mode contract|server-rust/bins/momo-server/src/config.rs|$NEGATIVE_DOC"
   # 23. self-host MOMO_BUILD_SHA
   "self-host MOMO_BUILD_SHA build-arg/Dockerfile stamp contract (#2258, #6011)|server-rust/Dockerfile|$NEGATIVE_DOC"
   "self-host MOMO_BUILD_SHA build-arg/Dockerfile stamp contract (#2258, #6011)|server-rust/docker-entrypoint.sh|$NEGATIVE_DOC"
@@ -304,6 +308,8 @@ PATH_ROUTING_TABLE=(
   # 64-70. platform templates & release manifest
   "platform template contract — Railway (#2297 · ADR-0184 D5)|infra/railway/railway.json|$NEGATIVE_DOC"
   "platform template contract — Railway (#2297 · ADR-0184 D5)|infra/hermes/config.yaml|$NEGATIVE_DOC"
+  "platform template contract — Railway (#2297 · ADR-0184 D5)|infra/rust/Caddyfile.host-network|$NEGATIVE_DOC"
+  "platform template contract — Railway (#2297 · ADR-0184 D5)|infra/rust/docker-compose.host-network.yml|$NEGATIVE_DOC"
   "platform template contract — Railway (#2297 · ADR-0184 D5)|docs/adr/0203-cohosted-agent-detection.md|$NEGATIVE_DOC"
   "platform template contract — Railway (#2297 · ADR-0184 D5)|scripts/tests/fixtures/hermes_image_guard_inimage.py|$NEGATIVE_DOC"
   "platform template contract — Fly T1 (SH-11b · ADR-0184 D1/D5)|infra/fly/fly.toml|$NEGATIVE_DOC"

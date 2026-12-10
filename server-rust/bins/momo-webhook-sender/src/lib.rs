@@ -8,9 +8,12 @@
 //!    `kind='webhook_delivery'` rows `FOR UPDATE SKIP LOCKED` and flips them to
 //!    `processing` in the same statement. Loss-free, and two senders can never
 //!    grab the same row.
-//! 2. **resolve** — read the subscription. Deleted or disabled ⇒ the row is
-//!    settled `done` and **nothing is sent**; a queued delivery must not
-//!    outlive the admin decision that stopped it.
+//! 2. **resolve & double-check** — read the subscription (deleted or disabled ⇒
+//!    settled `done` without sending), cross-check workspace & event scope, and
+//!    re-verify eligibility in Postgres (`momo_webhook::is_delivery_eligible`,
+//!    #6690). If the channel became private/archived or the message
+//!    gained a connector marker / was deleted while queued, settle `done` and
+//!    send nothing.
 //! 3. **send** — SSRF-guarded, address-pinned POST with an HMAC signature
 //!    (`delivery.rs`).
 //! 4. **audit** — `record_event_subscription_delivery` (#1204), *outside* the
@@ -49,14 +52,16 @@ pub mod delivery;
 pub mod doorbell;
 
 use std::future::Future;
+use std::time::Duration;
 
 use momo_db::sqlx::postgres::PgListener;
 use momo_db::PgPool;
 use momo_outbox::{
-    backoff_seconds, claim_webhook_delivery_batch, mark_done_in_tx, mark_failed_in_tx,
-    requeue_in_tx, ClaimedRow, NOTIFY_CHANNEL,
+    backoff_seconds, claim_webhook_delivery_batch, clamp_webhook_lease_seconds, mark_done_in_tx,
+    mark_failed_in_tx, reclaim_stuck_webhook_deliveries, requeue_in_tx, ClaimedWebhookDelivery,
+    MAX_WEBHOOK_LEASE_SECONDS, NOTIFY_CHANNEL,
 };
-use momo_webhook::{DeliveryTarget, RegisteredFailure};
+use momo_webhook::{DeliveryEventScope, DeliveryScopeRejection, DeliveryTarget, RegisteredFailure};
 use serde::Deserialize;
 use tokio::sync::mpsc;
 use uuid::Uuid;
@@ -91,7 +96,8 @@ pub struct DrainStats {
     pub delivered: usize,
     pub requeued: usize,
     pub failed: usize,
-    /// Settled `done` without sending: the subscription was gone or off.
+    /// Settled `done` without sending: the subscription was gone/off, or the
+    /// channel/message is no longer eligible for workspace outbound delivery.
     pub skipped: usize,
 }
 
@@ -134,10 +140,49 @@ impl<T: WebhookTransport> WebhookSender<T> {
         &self.pool
     }
 
+    fn bounded_lease_seconds(&self) -> i64 {
+        let secs = self
+            .config
+            .processing_timeout
+            .as_secs()
+            .min(MAX_WEBHOOK_LEASE_SECONDS as u64) as i64;
+        clamp_webhook_lease_seconds(secs)
+    }
+
+    /// Return `webhook_delivery` rows left `processing` past `processing_timeout`
+    /// back to `pending` so they are claimed again (#6691).
+    ///
+    /// Follows `momo-notifier`'s `PushDrain::reclaim_stuck` pattern, bounded by
+    /// the lease expiry so an actively delivering sender's row is never taken
+    /// concurrently.
+    pub async fn reclaim_stuck(&self) -> u64 {
+        let stale_after = self.bounded_lease_seconds();
+        match reclaim_stuck_webhook_deliveries(&self.pool, stale_after).await {
+            Ok(0) => 0,
+            Ok(count) => {
+                tracing::info!(
+                    count,
+                    stale_after_secs = stale_after,
+                    "reclaimed stuck webhook deliveries"
+                );
+                count
+            }
+            Err(error) => {
+                tracing::warn!(
+                    error = %error,
+                    "webhook delivery reclaim sweep failed; stuck rows wait for the next sweep"
+                );
+                0
+            }
+        }
+    }
+
     /// Claim one batch and settle every row in it.
     pub async fn drain_once(&self) -> Result<DrainStats, SenderError> {
+        let lease_seconds = self.bounded_lease_seconds();
         let claimed =
-            claim_webhook_delivery_batch(&self.pool, self.config.claim_batch_size).await?;
+            claim_webhook_delivery_batch(&self.pool, self.config.claim_batch_size, lease_seconds)
+                .await?;
         let mut stats = DrainStats {
             claimed: claimed.len(),
             ..DrainStats::default()
@@ -177,13 +222,14 @@ impl<T: WebhookTransport> WebhookSender<T> {
         }
     }
 
-    async fn process(&self, row: ClaimedRow) -> Settlement {
+    async fn process(&self, row: ClaimedWebhookDelivery) -> Settlement {
         let payload: WebhookDeliveryPayload = match serde_json::from_str(&row.payload) {
             Ok(payload) => payload,
             Err(error) => {
                 tracing::error!(outbox_id = row.id, error = %error, "webhook payload decode failed");
                 self.settle_alone(
                     row.id,
+                    row.lease_owner,
                     Terminal::Failed(format!("webhook payload decode: {error}")),
                 )
                 .await;
@@ -193,6 +239,7 @@ impl<T: WebhookTransport> WebhookSender<T> {
         if payload.schema != "momo.webhook_delivery.v1" {
             self.settle_alone(
                 row.id,
+                row.lease_owner,
                 Terminal::Failed("unsupported webhook schema".to_string()),
             )
             .await;
@@ -203,14 +250,19 @@ impl<T: WebhookTransport> WebhookSender<T> {
             Ok(Some(target)) => target,
             // Deleted between enqueue and drain. Settled, not sent, not an error.
             Ok(None) => {
-                self.settle_alone(row.id, Terminal::Done("subscription missing".to_string()))
-                    .await;
+                self.settle_alone(
+                    row.id,
+                    row.lease_owner,
+                    Terminal::Done("subscription missing".to_string()),
+                )
+                .await;
                 return Settlement::Skipped;
             }
             Err(error) => {
                 tracing::error!(outbox_id = row.id, error = %error, "subscription lookup failed");
                 self.settle_alone(
                     row.id,
+                    row.lease_owner,
                     Terminal::Requeue("subscription lookup failed".to_string()),
                 )
                 .await;
@@ -219,9 +271,98 @@ impl<T: WebhookTransport> WebhookSender<T> {
         };
         // An admin turned it off after this row was enqueued. The decision wins.
         if !target.enabled {
-            self.settle_alone(row.id, Terminal::Done("subscription disabled".to_string()))
-                .await;
+            self.settle_alone(
+                row.id,
+                row.lease_owner,
+                Terminal::Done("subscription disabled".to_string()),
+            )
+            .await;
             return Settlement::Skipped;
+        }
+        if target.workspace_id != row.workspace_id {
+            tracing::warn!(
+                outbox_id = row.id,
+                subscription_id = %target.id,
+                "webhook delivery rejected: subscription workspace mismatch"
+            );
+            self.settle_alone(
+                row.id,
+                row.lease_owner,
+                Terminal::Failed("subscription workspace mismatch".to_string()),
+            )
+            .await;
+            return Settlement::Failed;
+        }
+
+        // #6690 send-time double-check (1/2): extract and cross-check event scope
+        // coordinates against the outbox row before touching the network.
+        let scope =
+            match momo_webhook::extract_delivery_event_scope(&payload.event, row.workspace_id) {
+                Ok(scope) => scope,
+                Err(DeliveryScopeRejection::ConnectorMarkedPayload) => {
+                    self.settle_alone(
+                        row.id,
+                        row.lease_owner,
+                        Terminal::Done("event not eligible for workspace subscription".to_string()),
+                    )
+                    .await;
+                    return Settlement::Skipped;
+                }
+                Err(DeliveryScopeRejection::InvalidScope(reason)) => {
+                    tracing::warn!(
+                        outbox_id = row.id,
+                        subscription_id = %target.id,
+                        reason,
+                        "webhook delivery rejected: invalid event scope"
+                    );
+                    self.settle_alone(
+                        row.id,
+                        row.lease_owner,
+                        Terminal::Failed(format!("invalid event scope: {reason}")),
+                    )
+                    .await;
+                    return Settlement::Failed;
+                }
+            };
+
+        // #6690 send-time double-check (2/2): re-query Postgres through the single
+        // canonical predicate so a channel that turned private/archived
+        // or a message that became connector-marked/deleted while queued is never sent.
+        match self.check_delivery_eligibility(&scope).await {
+            Ok(true) => {}
+            Ok(false) => {
+                self.settle_alone(
+                    row.id,
+                    row.lease_owner,
+                    Terminal::Done("event not eligible for workspace subscription".to_string()),
+                )
+                .await;
+                return Settlement::Skipped;
+            }
+            Err(error) => {
+                tracing::error!(
+                    outbox_id = row.id,
+                    subscription_id = %target.id,
+                    error = %error,
+                    "webhook eligibility check failed"
+                );
+                if row.attempts >= self.config.max_attempts {
+                    self.settle_alone(
+                        row.id,
+                        row.lease_owner,
+                        Terminal::Failed("max attempts: eligibility check failed".to_string()),
+                    )
+                    .await;
+                    return Settlement::Failed;
+                }
+                self.settle_alone(
+                    row.id,
+                    row.lease_owner,
+                    Terminal::Requeue("eligibility check failed".to_string()),
+                )
+                .await;
+                return Settlement::Requeued;
+            }
         }
 
         // SHAPE only. The address policy belongs immediately before the socket
@@ -236,28 +377,21 @@ impl<T: WebhookTransport> WebhookSender<T> {
         else {
             self.settle_alone(
                 row.id,
+                row.lease_owner,
                 Terminal::Failed("stored destination is not a permitted URL".to_string()),
             )
             .await;
             return Settlement::Failed;
         };
 
-        let event_kind = payload
-            .event
-            .get("kind")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or("unknown")
-            .to_string();
-        let event_id = payload
-            .event
-            .get("id")
-            .and_then(serde_json::Value::as_str)
-            .and_then(|raw| Uuid::parse_str(raw).ok());
+        let event_kind = scope.event_kind.as_str().to_string();
+        let event_id = Some(scope.event_id);
         let body = match serde_json::to_vec(&payload.event) {
             Ok(body) => body,
             Err(error) => {
                 self.settle_alone(
                     row.id,
+                    row.lease_owner,
                     Terminal::Failed(format!("webhook event encode: {error}")),
                 )
                 .await;
@@ -283,31 +417,57 @@ impl<T: WebhookTransport> WebhookSender<T> {
 
         match result {
             DeliveryResult::Ok(_) => {
-                self.settle_success(row.id, target.id).await;
-                Settlement::Delivered
+                if self
+                    .settle_success(row.id, row.lease_owner, target.id)
+                    .await
+                {
+                    Settlement::Delivered
+                } else {
+                    Settlement::Skipped
+                }
             }
             DeliveryResult::ServerFailure(status) => {
                 self.settle_server_failure(&row, &target, status).await
             }
             DeliveryResult::Transient { reason, .. } => {
                 if row.attempts >= self.config.max_attempts {
-                    self.settle_alone(row.id, Terminal::Failed(format!("max attempts: {reason}")))
-                        .await;
-                    return Settlement::Failed;
+                    if self
+                        .settle_alone(
+                            row.id,
+                            row.lease_owner,
+                            Terminal::Failed(format!("max attempts: {reason}")),
+                        )
+                        .await
+                    {
+                        Settlement::Failed
+                    } else {
+                        Settlement::Skipped
+                    }
+                } else if self
+                    .settle_alone(
+                        row.id,
+                        row.lease_owner,
+                        Terminal::Backoff {
+                            seconds: backoff_seconds(row.attempts),
+                            reason,
+                        },
+                    )
+                    .await
+                {
+                    Settlement::Requeued
+                } else {
+                    Settlement::Skipped
                 }
-                self.settle_alone(
-                    row.id,
-                    Terminal::Backoff {
-                        seconds: backoff_seconds(row.attempts),
-                        reason,
-                    },
-                )
-                .await;
-                Settlement::Requeued
             }
             DeliveryResult::Permanent { reason, .. } => {
-                self.settle_alone(row.id, Terminal::Failed(reason)).await;
-                Settlement::Failed
+                if self
+                    .settle_alone(row.id, row.lease_owner, Terminal::Failed(reason))
+                    .await
+                {
+                    Settlement::Failed
+                } else {
+                    Settlement::Skipped
+                }
             }
         }
     }
@@ -320,9 +480,17 @@ impl<T: WebhookTransport> WebhookSender<T> {
         momo_webhook::load_delivery_target(&mut conn, subscription_id).await
     }
 
+    async fn check_delivery_eligibility(
+        &self,
+        scope: &DeliveryEventScope,
+    ) -> Result<bool, momo_db::DbError> {
+        let mut conn = self.pool.acquire().await.map_err(momo_db::DbError::from)?;
+        momo_webhook::is_delivery_eligible(&mut conn, scope).await
+    }
+
     async fn record_audit(
         &self,
-        row: &ClaimedRow,
+        row: &ClaimedWebhookDelivery,
         target: &DeliveryTarget,
         host: &str,
         event_kind: &str,
@@ -357,19 +525,38 @@ impl<T: WebhookTransport> WebhookSender<T> {
 
     /// Success: the outbox row and the subscription's failure ledger move
     /// together, so "delivered" and "healthy again" are one fact.
-    async fn settle_success(&self, outbox_id: i64, subscription_id: Uuid) {
-        let result: Result<(), momo_db::DbError> = async {
+    async fn settle_success(
+        &self,
+        outbox_id: i64,
+        lease_owner: Uuid,
+        subscription_id: Uuid,
+    ) -> bool {
+        let result: Result<bool, momo_db::DbError> = async {
             let mut tx = self.pool.begin().await.map_err(momo_db::DbError::from)?;
             momo_webhook::reset_delivery_failures(&mut tx, subscription_id).await?;
-            mark_done_in_tx(&mut tx, outbox_id, None).await?;
-            tx.commit().await.map_err(momo_db::DbError::from)
+            let settled = mark_done_in_tx(&mut tx, outbox_id, lease_owner, None).await?;
+            if !settled {
+                let _ = tx.rollback().await;
+                tracing::warn!(
+                    outbox_id,
+                    subscription_id = %subscription_id,
+                    "webhook success settlement skipped: lease already reclaimed"
+                );
+                return Ok(false);
+            }
+            tx.commit().await.map_err(momo_db::DbError::from)?;
+            Ok(true)
         }
         .await;
-        if let Err(error) = result {
-            // At-least-once: a lost settlement means a re-send, which is the
-            // documented delivery contract (the subscriber de-duplicates on
-            // `X-Momo-Delivery`).
-            tracing::error!(outbox_id, error = %error, "webhook success settlement failed");
+        match result {
+            Ok(settled) => settled,
+            Err(error) => {
+                // At-least-once: a lost settlement means a re-send, which is the
+                // documented delivery contract (the subscriber de-duplicates on
+                // `X-Momo-Delivery`).
+                tracing::error!(outbox_id, error = %error, "webhook success settlement failed");
+                false
+            }
         }
     }
 
@@ -378,7 +565,7 @@ impl<T: WebhookTransport> WebhookSender<T> {
     /// settle the queue row accordingly.
     async fn settle_server_failure(
         &self,
-        row: &ClaimedRow,
+        row: &ClaimedWebhookDelivery,
         target: &DeliveryTarget,
         status: u16,
     ) -> Settlement {
@@ -386,6 +573,7 @@ impl<T: WebhookTransport> WebhookSender<T> {
         let max_attempts = self.config.max_attempts;
         let disable_after = self.config.disable_after_server_failures;
         let outbox_id = row.id;
+        let lease_owner = row.lease_owner;
         let subscription_id = target.id;
 
         let outcome: Result<Settlement, momo_db::DbError> = async {
@@ -398,45 +586,73 @@ impl<T: WebhookTransport> WebhookSender<T> {
                 disable_after,
             )
             .await?;
-            let settlement = match registered {
-                RegisteredFailure::Missing => {
-                    mark_done_in_tx(&mut tx, outbox_id, Some("subscription missing")).await?;
-                    Settlement::Skipped
-                }
-                RegisteredFailure::Disabled => {
-                    mark_done_in_tx(&mut tx, outbox_id, Some("subscription disabled")).await?;
-                    Settlement::Skipped
-                }
-                RegisteredFailure::AutoDisabled { .. } => {
+            let (settled, settlement) = match registered {
+                RegisteredFailure::Missing => (
+                    mark_done_in_tx(
+                        &mut tx,
+                        outbox_id,
+                        lease_owner,
+                        Some("subscription missing"),
+                    )
+                    .await?,
+                    Settlement::Skipped,
+                ),
+                RegisteredFailure::Disabled => (
+                    mark_done_in_tx(
+                        &mut tx,
+                        outbox_id,
+                        lease_owner,
+                        Some("subscription disabled"),
+                    )
+                    .await?,
+                    Settlement::Skipped,
+                ),
+                RegisteredFailure::AutoDisabled { .. } => (
                     mark_failed_in_tx(
                         &mut tx,
                         outbox_id,
+                        lease_owner,
                         &format!("webhook auto-disabled after HTTP {status}"),
                     )
-                    .await?;
-                    Settlement::Failed
-                }
+                    .await?,
+                    Settlement::Failed,
+                ),
                 RegisteredFailure::Counted { .. } => {
                     if attempts >= max_attempts {
-                        mark_failed_in_tx(
-                            &mut tx,
-                            outbox_id,
-                            &format!("max attempts: HTTP {status}"),
+                        (
+                            mark_failed_in_tx(
+                                &mut tx,
+                                outbox_id,
+                                lease_owner,
+                                &format!("max attempts: HTTP {status}"),
+                            )
+                            .await?,
+                            Settlement::Failed,
                         )
-                        .await?;
-                        Settlement::Failed
                     } else {
-                        requeue_in_tx(
-                            &mut tx,
-                            outbox_id,
-                            backoff_seconds(attempts),
-                            &format!("HTTP {status}"),
+                        (
+                            requeue_in_tx(
+                                &mut tx,
+                                outbox_id,
+                                lease_owner,
+                                backoff_seconds(attempts),
+                                &format!("HTTP {status}"),
+                            )
+                            .await?,
+                            Settlement::Requeued,
                         )
-                        .await?;
-                        Settlement::Requeued
                     }
                 }
             };
+            if !settled {
+                let _ = tx.rollback().await;
+                tracing::warn!(
+                    outbox_id,
+                    subscription_id = %subscription_id,
+                    "webhook 5xx settlement skipped: lease already reclaimed"
+                );
+                return Ok(Settlement::Skipped);
+            }
             tx.commit().await.map_err(momo_db::DbError::from)?;
             Ok(settlement)
         }
@@ -452,25 +668,41 @@ impl<T: WebhookTransport> WebhookSender<T> {
     }
 
     /// Settle the outbox row alone — used by every path that does not touch the
-    /// subscription's ledger.
-    async fn settle_alone(&self, outbox_id: i64, terminal: Terminal) {
-        let result: Result<(), momo_db::DbError> = async {
+    /// subscription's ledger. Returns `false` if the lease was already reclaimed
+    /// or settlement failed.
+    async fn settle_alone(&self, outbox_id: i64, lease_owner: Uuid, terminal: Terminal) -> bool {
+        let result: Result<bool, momo_db::DbError> = async {
             let mut conn = self.pool.acquire().await.map_err(momo_db::DbError::from)?;
-            match &terminal {
+            let settled = match &terminal {
                 Terminal::Done(reason) => {
-                    mark_done_in_tx(&mut conn, outbox_id, Some(reason)).await?
+                    mark_done_in_tx(&mut conn, outbox_id, lease_owner, Some(reason)).await?
                 }
-                Terminal::Failed(reason) => mark_failed_in_tx(&mut conn, outbox_id, reason).await?,
+                Terminal::Failed(reason) => {
+                    mark_failed_in_tx(&mut conn, outbox_id, lease_owner, reason).await?
+                }
                 Terminal::Backoff { seconds, reason } => {
-                    requeue_in_tx(&mut conn, outbox_id, *seconds, reason).await?
+                    requeue_in_tx(&mut conn, outbox_id, lease_owner, *seconds, reason).await?
                 }
-                Terminal::Requeue(reason) => requeue_in_tx(&mut conn, outbox_id, 1, reason).await?,
-            }
-            Ok(())
+                Terminal::Requeue(reason) => {
+                    requeue_in_tx(&mut conn, outbox_id, lease_owner, 1, reason).await?
+                }
+            };
+            Ok(settled)
         }
         .await;
-        if let Err(error) = result {
-            tracing::error!(outbox_id, error = %error, "webhook settlement failed");
+        match result {
+            Ok(true) => true,
+            Ok(false) => {
+                tracing::warn!(
+                    outbox_id,
+                    "webhook settlement skipped: lease already reclaimed"
+                );
+                false
+            }
+            Err(error) => {
+                tracing::error!(outbox_id, error = %error, "webhook settlement failed");
+                false
+            }
         }
     }
 
@@ -479,14 +711,19 @@ impl<T: WebhookTransport> WebhookSender<T> {
         beat_webhook_sender_heartbeat(&self.pool).await
     }
 
-    /// Run until `shutdown` resolves: NOTIFY-driven drains with a poll fallback.
+    /// Run until `shutdown` resolves: boot reclaim, periodic reclaim, and
+    /// NOTIFY-driven drains with a poll fallback.
     pub async fn run(&self, shutdown: impl Future<Output = ()>) {
         tracing::info!(
             poll_interval_ms = self.config.poll_interval.as_millis() as u64,
             claim_batch = self.config.claim_batch_size,
             disable_after_5xx = self.config.disable_after_server_failures,
+            processing_timeout_secs = self.config.processing_timeout.as_secs(),
             "webhook sender starting"
         );
+
+        // At-least-once recovery before the first claim, matching PushDrain::reclaim_stuck.
+        self.reclaim_stuck().await;
 
         let (wake_tx, mut wake_rx) = mpsc::channel::<()>(1);
         let listener = tokio::spawn(listen_loop(self.config.database_url.clone(), wake_tx));
@@ -494,10 +731,18 @@ impl<T: WebhookTransport> WebhookSender<T> {
 
         let mut ticker = tokio::time::interval(self.config.poll_interval);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut reclaim_ticker =
+            tokio::time::interval(reclaim_poll_interval(self.config.processing_timeout));
+        reclaim_ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        // First tick is immediate; consume it since boot reclaim just ran above.
+        reclaim_ticker.tick().await;
         tokio::pin!(shutdown);
         loop {
             tokio::select! {
                 _ = &mut shutdown => break,
+                _ = reclaim_ticker.tick() => {
+                    self.reclaim_stuck().await;
+                }
                 _ = ticker.tick() => {}
                 wake = wake_rx.recv() => {
                     if wake.is_none() { /* listener gone; poll keeps us alive */ }
@@ -542,6 +787,12 @@ async fn heartbeat_loop(pool: PgPool) {
             tracing::warn!(error = %error, "webhook sender heartbeat upsert failed");
         }
     }
+}
+
+/// How often the running loop sweeps expired `processing` rows so a live
+/// replica reclaims a crashed peer's stuck rows without restarting.
+pub fn reclaim_poll_interval(processing_timeout: Duration) -> Duration {
+    (processing_timeout / 2).clamp(Duration::from_secs(1), Duration::from_secs(30))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -635,5 +886,45 @@ mod tests {
         )
         .expect("decode");
         assert_ne!(payload.schema, "momo.webhook_delivery.v1");
+    }
+
+    #[test]
+    fn reclaim_poll_interval_clamps_between_one_and_thirty_seconds() {
+        assert_eq!(
+            reclaim_poll_interval(Duration::from_secs(1)),
+            Duration::from_secs(1)
+        );
+        assert_eq!(
+            reclaim_poll_interval(Duration::from_secs(10)),
+            Duration::from_secs(5)
+        );
+        assert_eq!(
+            reclaim_poll_interval(Duration::from_secs(120)),
+            Duration::from_secs(30)
+        );
+    }
+
+    /// #6690: the sender's pre-egress double-check must run before `transport.deliver`
+    /// and preserve the `verify_webhook_rust.sh` audit red-proof anchor verbatim.
+    #[test]
+    fn sender_keeps_pre_egress_eligibility_double_check_and_audit_anchor() {
+        let source = include_str!("lib.rs");
+        let scope_pos = source
+            .find("momo_webhook::extract_delivery_event_scope(")
+            .expect("scope extraction must stay in process()");
+        let check_pos = source
+            .find("self.check_delivery_eligibility(&scope)")
+            .expect("DB eligibility double-check must stay in process()");
+        let deliver_pos = source
+            .find(".deliver(&url,")
+            .expect("transport.deliver call must exist");
+        assert!(
+            scope_pos < check_pos && check_pos < deliver_pos,
+            "scope extraction and DB eligibility double-check must precede transport.deliver"
+        );
+        assert!(
+            source.contains("        if let Some(status) = result.delivered_status() {"),
+            "verify_webhook_rust.sh red-proof audit anchor must stay intact"
+        );
     }
 }

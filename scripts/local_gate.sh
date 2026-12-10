@@ -825,7 +825,7 @@ docs_pr_step_rule() {
       ;;
     "self-host local-build/published-digest mode contract")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="scripts/self_host_env.sh | scripts/tests/test_self_host_env_modes.sh | scripts/tests/test_self_host_stack_collision_docker.sh | infra/rust/* | infra/railway/railway.json | server-rust/bins/momo-server/src/host_platform.rs | releases/latest.json"
+      DOCS_STEP_RULE="scripts/self_host_env.sh | scripts/tests/test_self_host_env_modes.sh | scripts/tests/test_self_host_stack_collision_docker.sh | infra/rust/* | infra/railway/railway.json | server-rust/bins/momo-server/src/host_platform.rs | releases/latest.json | docs/SELF_HOST.md | docs/SELF_HOST.ko.md | scripts/lib/oort_doctor.sh | server-rust/bins/momo-server/src/config.rs"
       DOCS_STEP_PATTERNS=(
         "scripts/self_host_env.sh"
         "scripts/tests/test_self_host_env_modes.sh"
@@ -834,6 +834,10 @@ docs_pr_step_rule() {
         "infra/railway/railway.json"
         "server-rust/bins/momo-server/src/host_platform.rs"
         "releases/latest.json"
+        "docs/SELF_HOST.md"
+        "docs/SELF_HOST.ko.md"
+        "scripts/lib/oort_doctor.sh"
+        "server-rust/bins/momo-server/src/config.rs"
       )
       ;;
     "self-host MOMO_BUILD_SHA build-arg/Dockerfile stamp contract (#2258, #6011)")
@@ -1356,13 +1360,15 @@ docs_pr_step_rule() {
       ;;
     "platform template contract — Railway (#2297 · ADR-0184 D5)")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="infra/railway/* | infra/hermes/* | infra/centrifugo.json | infra/rust/Caddyfile | infra/rust/docker-compose.rust.yml | scripts/self_host_env.sh | scripts/verify_public_edge_centrifugo_contract.sh | scripts/verify_public_edge_centrifugo_boundary.sh | scripts/tests/test_railway_template.sh | scripts/tests/check_railway_catalog.py | scripts/tests/check_railway_release_pins.py | scripts/tests/test_hermes_image_guard_docker.sh | scripts/tests/fixtures/hermes_image_guard_*.py | docs/SELF_HOST.md | docs/adr/0203-cohosted-agent-detection.md | releases/latest.json"
+      DOCS_STEP_RULE="infra/railway/* | infra/hermes/* | infra/centrifugo.json | infra/rust/Caddyfile | infra/rust/Caddyfile.host-network | infra/rust/docker-compose.rust.yml | infra/rust/docker-compose.host-network.yml | scripts/self_host_env.sh | scripts/verify_public_edge_centrifugo_contract.sh | scripts/verify_public_edge_centrifugo_boundary.sh | scripts/tests/test_railway_template.sh | scripts/tests/check_railway_catalog.py | scripts/tests/check_railway_release_pins.py | scripts/tests/test_hermes_image_guard_docker.sh | scripts/tests/fixtures/hermes_image_guard_*.py | docs/SELF_HOST.md | docs/adr/0203-cohosted-agent-detection.md | releases/latest.json"
       DOCS_STEP_PATTERNS=(
         "infra/railway/*"
         "infra/hermes/*"
         "infra/centrifugo.json"
         "infra/rust/Caddyfile"
+        "infra/rust/Caddyfile.host-network"
         "infra/rust/docker-compose.rust.yml"
+        "infra/rust/docker-compose.host-network.yml"
         "scripts/self_host_env.sh"
         "scripts/verify_public_edge_centrifugo_contract.sh"
         "scripts/verify_public_edge_centrifugo_boundary.sh"
