@@ -2406,6 +2406,325 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "mobile.attachmentSave.savedToFiles": [
+    {
+      "type": 0,
+      "value": "ファイルに保存しました"
+    }
+  ],
+  "mobile.attachmentSave.savedToPhotos": [
+    {
+      "type": 0,
+      "value": "写真に保存しました"
+    }
+  ],
+  "mobile.attachmentSave.saving": [
+    {
+      "type": 0,
+      "value": "保存中"
+    }
+  ],
+  "mobile.attachmentSave.toFiles": [
+    {
+      "type": 0,
+      "value": "ファイルに保存"
+    }
+  ],
+  "mobile.attachmentSave.toPhotos": [
+    {
+      "type": 0,
+      "value": "写真に保存"
+    }
+  ],
+  "mobile.fileCard.announceDownloaded": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "をダウンロードしました"
+    }
+  ],
+  "mobile.fileCard.announceFailed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "："
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "mobile.fileCard.ariaDownloading": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": "、ダウンロード中"
+    }
+  ],
+  "mobile.fileCard.ariaFailed": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    },
+    {
+      "type": 0,
+      "value": "、再試行"
+    }
+  ],
+  "mobile.fileCard.ariaIdle": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": "、ダウンロード"
+    }
+  ],
+  "mobile.fileCard.ariaReady": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": "、ダウンロード済み、開く"
+    }
+  ],
+  "mobile.fileCard.download": [
+    {
+      "type": 0,
+      "value": "ダウンロード"
+    }
+  ],
+  "mobile.fileCard.downloaded": [
+    {
+      "type": 0,
+      "value": "ダウンロード済み"
+    }
+  ],
+  "mobile.fileCard.downloading": [
+    {
+      "type": 0,
+      "value": "ダウンロード中"
+    }
+  ],
+  "mobile.fileCard.downloadingPercent": [
+    {
+      "type": 0,
+      "value": "ダウンロード中 "
+    },
+    {
+      "type": 2,
+      "value": "percent",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "mobile.fileCard.failAuth": [
+    {
+      "type": 0,
+      "value": "セッションが終了したためダウンロードできませんでした"
+    }
+  ],
+  "mobile.fileCard.failDownload": [
+    {
+      "type": 0,
+      "value": "ファイルをダウンロードできませんでした"
+    }
+  ],
+  "mobile.fileCard.failNoApp": [
+    {
+      "type": 0,
+      "value": "このファイルを開けるアプリがありません"
+    }
+  ],
+  "mobile.fileCard.failOffline": [
+    {
+      "type": 0,
+      "value": "オフラインのためダウンロードできませんでした"
+    }
+  ],
+  "mobile.fileCard.failOpen": [
+    {
+      "type": 0,
+      "value": "ファイルを開けませんでした"
+    }
+  ],
+  "mobile.fileCard.failSaveFiles": [
+    {
+      "type": 0,
+      "value": "ファイルに保存できませんでした"
+    }
+  ],
+  "mobile.fileCard.failSavePhotos": [
+    {
+      "type": 0,
+      "value": "写真に保存できませんでした"
+    }
+  ],
+  "mobile.fileCard.failShare": [
+    {
+      "type": 0,
+      "value": "共有シートを開けませんでした"
+    }
+  ],
+  "mobile.fileCard.failStorage": [
+    {
+      "type": 0,
+      "value": "空き容量が不足しているためダウンロードできませんでした"
+    }
+  ],
+  "mobile.fileCard.failUnavailable": [
+    {
+      "type": 0,
+      "value": "ファイルが見つからないか、アクセス権がありません"
+    }
+  ],
+  "mobile.fileCard.open": [
+    {
+      "type": 0,
+      "value": "開く"
+    }
+  ],
+  "mobile.fileCard.opening": [
+    {
+      "type": 0,
+      "value": "開いています"
+    }
+  ],
+  "mobile.fileCard.openNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "を開く"
+    }
+  ],
+  "mobile.fileCard.openSettings": [
+    {
+      "type": 0,
+      "value": "設定を開く"
+    }
+  ],
+  "mobile.fileCard.photosDenied": [
+    {
+      "type": 0,
+      "value": "写真へのアクセスがオフです"
+    }
+  ],
+  "mobile.fileCard.retry": [
+    {
+      "type": 0,
+      "value": "再試行"
+    }
+  ],
+  "mobile.fileCard.retryNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "を再試行"
+    }
+  ],
+  "mobile.fileCard.saveToFilesNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "をファイルに保存"
+    }
+  ],
+  "mobile.fileCard.saveToPhotosNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "を写真に保存"
+    }
+  ],
+  "mobile.fileCard.share": [
+    {
+      "type": 0,
+      "value": "共有"
+    }
+  ],
+  "mobile.fileCard.shareNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "を共有"
+    }
+  ],
+  "mobile.fileCard.sharing": [
+    {
+      "type": 0,
+      "value": "共有シートを開いています"
+    }
+  ],
   "mobile.huddleBand.cancel": [
     {
       "type": 0,

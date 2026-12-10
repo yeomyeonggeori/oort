@@ -2521,6 +2521,38 @@ export const messageKeys = [
   "mobile.convSearch.searchAllLabel",
   "mobile.convSearch.searching",
   "mobile.convSearch.tooShort",
+  "mobile.fileCard.announceDownloaded",
+  "mobile.fileCard.announceFailed",
+  "mobile.fileCard.ariaDownloading",
+  "mobile.fileCard.ariaFailed",
+  "mobile.fileCard.ariaIdle",
+  "mobile.fileCard.ariaReady",
+  "mobile.fileCard.download",
+  "mobile.fileCard.downloaded",
+  "mobile.fileCard.downloading",
+  "mobile.fileCard.downloadingPercent",
+  "mobile.fileCard.failAuth",
+  "mobile.fileCard.failDownload",
+  "mobile.fileCard.failNoApp",
+  "mobile.fileCard.failOffline",
+  "mobile.fileCard.failOpen",
+  "mobile.fileCard.failSaveFiles",
+  "mobile.fileCard.failSavePhotos",
+  "mobile.fileCard.failShare",
+  "mobile.fileCard.failStorage",
+  "mobile.fileCard.failUnavailable",
+  "mobile.fileCard.open",
+  "mobile.fileCard.opening",
+  "mobile.fileCard.openNamed",
+  "mobile.fileCard.openSettings",
+  "mobile.fileCard.photosDenied",
+  "mobile.fileCard.retry",
+  "mobile.fileCard.retryNamed",
+  "mobile.fileCard.saveToFilesNamed",
+  "mobile.fileCard.saveToPhotosNamed",
+  "mobile.fileCard.share",
+  "mobile.fileCard.shareNamed",
+  "mobile.fileCard.sharing",
   "mobile.huddleBand.alone",
   "mobile.huddleBand.cancel",
   "mobile.huddleBand.lost",
@@ -8891,6 +8923,68 @@ export const argumentSpecs = {
   },
   "mobile.convSearch.searching": {},
   "mobile.convSearch.tooShort": {},
+  "mobile.fileCard.announceDownloaded": {
+    "name": "string"
+  },
+  "mobile.fileCard.announceFailed": {
+    "name": "string",
+    "reason": "string"
+  },
+  "mobile.fileCard.ariaDownloading": {
+    "label": "string",
+    "meta": "string"
+  },
+  "mobile.fileCard.ariaFailed": {
+    "label": "string",
+    "meta": "string",
+    "reason": "string"
+  },
+  "mobile.fileCard.ariaIdle": {
+    "label": "string",
+    "meta": "string"
+  },
+  "mobile.fileCard.ariaReady": {
+    "label": "string",
+    "meta": "string"
+  },
+  "mobile.fileCard.download": {},
+  "mobile.fileCard.downloaded": {},
+  "mobile.fileCard.downloading": {},
+  "mobile.fileCard.downloadingPercent": {
+    "percent": "number"
+  },
+  "mobile.fileCard.failAuth": {},
+  "mobile.fileCard.failDownload": {},
+  "mobile.fileCard.failNoApp": {},
+  "mobile.fileCard.failOffline": {},
+  "mobile.fileCard.failOpen": {},
+  "mobile.fileCard.failSaveFiles": {},
+  "mobile.fileCard.failSavePhotos": {},
+  "mobile.fileCard.failShare": {},
+  "mobile.fileCard.failStorage": {},
+  "mobile.fileCard.failUnavailable": {},
+  "mobile.fileCard.open": {},
+  "mobile.fileCard.opening": {},
+  "mobile.fileCard.openNamed": {
+    "name": "string"
+  },
+  "mobile.fileCard.openSettings": {},
+  "mobile.fileCard.photosDenied": {},
+  "mobile.fileCard.retry": {},
+  "mobile.fileCard.retryNamed": {
+    "name": "string"
+  },
+  "mobile.fileCard.saveToFilesNamed": {
+    "name": "string"
+  },
+  "mobile.fileCard.saveToPhotosNamed": {
+    "name": "string"
+  },
+  "mobile.fileCard.share": {},
+  "mobile.fileCard.shareNamed": {
+    "name": "string"
+  },
+  "mobile.fileCard.sharing": {},
   "mobile.huddleBand.alone": {
     "elapsed": "string"
   },
@@ -15506,6 +15600,38 @@ export interface MessageArgs {
   "mobile.convSearch.searchAllLabel": { query: string };
   "mobile.convSearch.searching": Record<string, never>;
   "mobile.convSearch.tooShort": Record<string, never>;
+  "mobile.fileCard.announceDownloaded": { name: string };
+  "mobile.fileCard.announceFailed": { name: string; reason: string };
+  "mobile.fileCard.ariaDownloading": { label: string; meta: string };
+  "mobile.fileCard.ariaFailed": { label: string; meta: string; reason: string };
+  "mobile.fileCard.ariaIdle": { label: string; meta: string };
+  "mobile.fileCard.ariaReady": { label: string; meta: string };
+  "mobile.fileCard.download": Record<string, never>;
+  "mobile.fileCard.downloaded": Record<string, never>;
+  "mobile.fileCard.downloading": Record<string, never>;
+  "mobile.fileCard.downloadingPercent": { percent: number };
+  "mobile.fileCard.failAuth": Record<string, never>;
+  "mobile.fileCard.failDownload": Record<string, never>;
+  "mobile.fileCard.failNoApp": Record<string, never>;
+  "mobile.fileCard.failOffline": Record<string, never>;
+  "mobile.fileCard.failOpen": Record<string, never>;
+  "mobile.fileCard.failSaveFiles": Record<string, never>;
+  "mobile.fileCard.failSavePhotos": Record<string, never>;
+  "mobile.fileCard.failShare": Record<string, never>;
+  "mobile.fileCard.failStorage": Record<string, never>;
+  "mobile.fileCard.failUnavailable": Record<string, never>;
+  "mobile.fileCard.open": Record<string, never>;
+  "mobile.fileCard.opening": Record<string, never>;
+  "mobile.fileCard.openNamed": { name: string };
+  "mobile.fileCard.openSettings": Record<string, never>;
+  "mobile.fileCard.photosDenied": Record<string, never>;
+  "mobile.fileCard.retry": Record<string, never>;
+  "mobile.fileCard.retryNamed": { name: string };
+  "mobile.fileCard.saveToFilesNamed": { name: string };
+  "mobile.fileCard.saveToPhotosNamed": { name: string };
+  "mobile.fileCard.share": Record<string, never>;
+  "mobile.fileCard.shareNamed": { name: string };
+  "mobile.fileCard.sharing": Record<string, never>;
   "mobile.huddleBand.alone": { elapsed: string };
   "mobile.huddleBand.cancel": Record<string, never>;
   "mobile.huddleBand.lost": Record<string, never>;
