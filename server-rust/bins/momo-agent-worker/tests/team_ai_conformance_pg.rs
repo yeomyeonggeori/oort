@@ -25,7 +25,7 @@
 //! | `an_install_request_becomes_a_card_that_installs_nothing_until_decided` | take `plugin.install` out of `ACTIONS`/`TEAM_AI_ACTION_IDS`, read the registry as the wrong role (42501), drop the egress row, or skip the `nothing to change` / requester-role refusals |
 //! | `an_answer_to_a_request_made_in_a_thread_lands_in_that_thread` | write the team AI's answer with `root_id: None` (it leaves the thread the person is watching), or on the spine that skips the thread rollup (the root's 「답글 N개」 and `thread.updated` stop moving) |
 //! | `the_helper_raises_the_new_settings_cards_from_the_worker_role` | read `mem_settings` in the memory resolver (42501 as `momo_worker`) or drop an id from `TEAM_AI_ACTION_IDS` |
-//! | `the_default_identity_carries_the_fixed_persona_and_the_old_helper_does_not` | (#6794) build the persona for every team AI (drop the `is_default_identity_in_tx` gate in the worker's gather), judge it by one key only, pass `Persona::Off` to the first call, or gate the correction line on anything but the `memory` bundle |
+//! | `the_default_identity_carries_the_fixed_persona_and_the_old_helper_does_not` | (#6794) build the persona for every team AI (drop the `is_default_identity_in_tx` gate in the worker's gather), judge it by one key only, pass `Persona::Off` to the first call, or gate the correction line on anything but the `memory` bundle **and** the team memory switch (`mem_channel_switch`, read in a memory tx) |
 //! | `a_picture_request_is_read_through_the_apis_private_address_and_the_model_never_sees_the_token` | (#4934) read the attachment from the worker's own archive again (`self.drive`) instead of `attachment_reader()`, or put the minted address into anything the model reads |
 
 use std::sync::{Arc, Mutex};
@@ -1685,8 +1685,8 @@ async fn a_picture_request_is_read_through_the_apis_private_address_and_the_mode
 /// ADR-0201 증보 2026-12-10 KM12 (#6794): the fixed persona rides the system prompt of the **default
 /// identity** only — two server-written settings keys naming the same member (KM-V1). A helper switched
 /// on the old way gets no persona line; keys naming another member give none either; with the persona the
-/// system prompt is the old one plus exactly one block; the `memory` bundle adds or drops only the
-/// correction line; the tools offered do not move. Measures the prompt the provider received, not what a
+/// system prompt is the old one plus exactly one block; the `memory` bundle and the team memory switch
+/// (B7-4: off or paused) each add or drop only the correction line; the tools offered do not move. Measures the prompt the provider received, not what a
 /// model says.
 #[tokio::test]
 #[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
@@ -1790,4 +1790,51 @@ async fn the_default_identity_carries_the_fixed_persona_and_the_old_helper_does_
         on.replacen(&format!("- {CORRECTION_LINE}\n"), "", 1)
     );
     assert_eq!(memory_off_tools, old_tools, "the card list is what it was");
+
+    // 5. B7-4: the bundle back on, team memory switched **off** for the workspace — the correction
+    //    line leaves again, nothing else does; switched back on, it returns.
+    sqlx::query(
+        "UPDATE workspace SET settings = settings || '{\"team_ai_roles\": {\"memory\": true}}'::jsonb \
+          WHERE id = $1",
+    )
+    .bind(t.workspace_id)
+    .execute(&su)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO mem_settings (workspace_id, scope, enabled) VALUES ($1, 'workspace', false)",
+    )
+    .bind(t.workspace_id)
+    .execute(&su)
+    .await
+    .expect("team memory off");
+    let (team_memory_off, team_memory_off_tools) = one_turn(&pool, &t, "안녕").await;
+    assert_eq!(
+        team_memory_off.matches(CORRECTION_LINE).count(),
+        0,
+        "{team_memory_off}"
+    );
+    assert_eq!(team_memory_off, memory_off, "only the correction line left");
+    assert_eq!(team_memory_off_tools, old_tools);
+    // Paused counts as off too (`mem_channel_switch`).
+    sqlx::query(
+        "UPDATE mem_settings SET enabled = true, paused = true WHERE workspace_id = $1 AND scope = 'workspace'",
+    )
+    .bind(t.workspace_id)
+    .execute(&su)
+    .await
+    .unwrap();
+    let (team_memory_paused, _) = one_turn(&pool, &t, "안녕").await;
+    assert_eq!(team_memory_paused, memory_off, "paused: no correction line");
+    // Anti-vacuity: switched back on, the line is back and the prompt is the bundle-on one.
+    sqlx::query(
+        "UPDATE mem_settings SET enabled = true, paused = false WHERE workspace_id = $1 AND scope = 'workspace'",
+    )
+    .bind(t.workspace_id)
+    .execute(&su)
+    .await
+    .unwrap();
+    let (team_memory_on, _) = one_turn(&pool, &t, "안녕").await;
+    assert_eq!(team_memory_on.matches(CORRECTION_LINE).count(), 1);
+    assert_eq!(team_memory_on, on);
 }

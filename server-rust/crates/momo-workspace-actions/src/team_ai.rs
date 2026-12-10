@@ -195,18 +195,29 @@ pub async fn read_state_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
 ) -> Result<TeamAiWorkspace, DbError> {
+    Ok(read_state_and_settings_in_tx(conn, workspace_id).await?.0)
+}
+
+/// [`read_state_in_tx`] plus the `workspace.settings` value it was built from (`None` = no row), so
+/// a caller that judges another server-written key of the same row (#6794: the default identity,
+/// `crate::kometto_persona::is_default_identity`) reads the row **once** in its transaction.
+pub async fn read_state_and_settings_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+) -> Result<(TeamAiWorkspace, Option<Value>), DbError> {
     let settings: Option<Value> =
         sqlx::query_scalar("SELECT settings FROM workspace WHERE id = $1")
             .bind(workspace_id)
             .fetch_optional(&mut *conn)
             .await?;
-    Ok(settings
+    let state = settings
         .as_ref()
         .map(TeamAiWorkspace::from_settings)
         .unwrap_or_else(|| TeamAiWorkspace {
             roles: TeamAiRoles::unreadable(),
             ..TeamAiWorkspace::default()
-        }))
+        });
+    Ok((state, settings))
 }
 
 /// The role switches as they are **now**, read inside the caller's transaction. The proposal
