@@ -4821,6 +4821,12 @@ export const catalog: MessageCatalog = {
       "value": "無"
     }
   ],
+  "sidebar.action.openChannelList": [
+    {
+      "type": 0,
+      "value": "開啟頻道清單"
+    }
+  ],
   "sidebar.destinations.agents": [
     {
       "type": 0,

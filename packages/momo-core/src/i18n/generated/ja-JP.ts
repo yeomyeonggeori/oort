@@ -4797,6 +4797,12 @@ export const catalog: MessageCatalog = {
       "value": "なし"
     }
   ],
+  "sidebar.action.openChannelList": [
+    {
+      "type": 0,
+      "value": "チャンネル一覧を開く"
+    }
+  ],
   "sidebar.destinations.agents": [
     {
       "type": 0,

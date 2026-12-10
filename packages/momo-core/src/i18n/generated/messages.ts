@@ -4290,6 +4290,7 @@ export const messageKeys = [
   "settings.updates.updateNow",
   "sidebar.action.acknowledge",
   "sidebar.action.closeChannelList",
+  "sidebar.action.openChannelList",
   "sidebar.action.searchAndNavigate",
   "sidebar.agentCoverage.hiddenDetail",
   "sidebar.agentCoverage.hiddenTitle",
@@ -11210,6 +11211,7 @@ export const argumentSpecs = {
   "settings.updates.updateNow": {},
   "sidebar.action.acknowledge": {},
   "sidebar.action.closeChannelList": {},
+  "sidebar.action.openChannelList": {},
   "sidebar.action.searchAndNavigate": {},
   "sidebar.agentCoverage.hiddenDetail": {},
   "sidebar.agentCoverage.hiddenTitle": {
@@ -17168,6 +17170,7 @@ export interface MessageArgs {
   "settings.updates.updateNow": Record<string, never>;
   "sidebar.action.acknowledge": Record<string, never>;
   "sidebar.action.closeChannelList": Record<string, never>;
+  "sidebar.action.openChannelList": Record<string, never>;
   "sidebar.action.searchAndNavigate": Record<string, never>;
   "sidebar.agentCoverage.hiddenDetail": Record<string, never>;
   "sidebar.agentCoverage.hiddenTitle": { names: string };

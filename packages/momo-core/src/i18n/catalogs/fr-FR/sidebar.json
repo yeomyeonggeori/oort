@@ -1,3 +1,4 @@
 {
-  "sidebar.destinations.agents": "Agents"
+  "sidebar.destinations.agents": "Agents",
+  "sidebar.action.openChannelList": "Ouvrir la liste des canaux"
 }

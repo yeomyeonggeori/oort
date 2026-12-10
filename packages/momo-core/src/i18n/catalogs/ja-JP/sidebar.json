@@ -1,3 +1,4 @@
 {
-  "sidebar.destinations.agents": "エージェント"
+  "sidebar.destinations.agents": "エージェント",
+  "sidebar.action.openChannelList": "チャンネル一覧を開く"
 }
