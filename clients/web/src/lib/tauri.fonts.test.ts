@@ -43,26 +43,71 @@ describe("listDesktopInstalledFonts (#6603)", () => {
     }
   });
 
-  it("맥 셸: 인자 0개로 installed_fonts_list를 부르고, 안전한 글꼴 이름만 중복 제거·정렬해 돌려준다", async () => {
+  it("맥 셸: 인자 0개로 installed_fonts_list를 부르고, 안전한 글꼴 이름 · 현지화 이름 · 닫힌 지원 언어 표지만 추려 돌려준다", async () => {
     const { tauri, call } = await load({
       tauri: true,
       invoke: () =>
         Promise.resolve([
-          "Menlo",
-          "Apple SD Gothic Neo",
-          "Menlo",
-          "나눔고딕",
-          ".AppleSystemUIFont",
-          "/System/Library/Fonts/Helvetica.ttc",
-          'Evil"; } body { x',
-          "A".repeat(65),
+          { name: "Menlo", languages: ["en", "kok-Latn"] },
+          {
+            name: "Apple SD Gothic Neo",
+            localizedName: "Apple SD 산돌고딕 Neo",
+            languages: ["ko", "kok-Latn"],
+          },
+          { name: "Menlo", languages: [] },
+          {
+            name: "나눔고딕",
+            localizedName: "Nanum Gothic",
+            languages: ["ko-KR", "/etc/passwd"],
+          },
+          {
+            name: "BM Jua",
+            localizedName: "배달의민족 주아",
+            languages: ["ko"],
+          },
+          {
+            name: "IBM Plex Sans KR",
+            localizedName: "/System/Library/Fonts/Bad.ttf",
+            languages: ["ko"],
+          },
+          { name: ".AppleSystemUIFont", languages: ["ko"] },
+          { name: "/System/Library/Fonts/Helvetica.ttc", languages: ["en"] },
+          { name: 'Evil"; } body { x', languages: ["ko"] },
+          { name: "A".repeat(65), languages: ["ko"] },
+          { name: "MissingLanguagesField" },
+          "raw-string-entry",
           42,
           null,
         ]),
     });
     expect(await tauri.listDesktopInstalledFonts()).toEqual({
       status: "ok",
-      families: ["Apple SD Gothic Neo", "Menlo", "나눔고딕"],
+      families: ["Apple SD Gothic Neo", "BM Jua", "IBM Plex Sans KR", "Menlo", "나눔고딕"],
+      fonts: [
+        {
+          name: "Apple SD Gothic Neo",
+          localizedName: "Apple SD 산돌고딕 Neo",
+          languages: ["ko"],
+        },
+        {
+          name: "BM Jua",
+          localizedName: "배달의민족 주아",
+          languages: ["ko"],
+        },
+        {
+          name: "IBM Plex Sans KR",
+          languages: ["ko"],
+        },
+        {
+          name: "Menlo",
+          languages: [],
+        },
+        {
+          name: "나눔고딕",
+          localizedName: "Nanum Gothic",
+          languages: ["ko"],
+        },
+      ],
     });
     expect(call).toHaveBeenCalledTimes(1);
     expect(call.mock.calls[0]?.[0]).toBe("installed_fonts_list");

@@ -32912,32 +32912,10 @@ export const catalog: MessageCatalog = {
       "value": "Installed on this device"
     }
   ],
-  "settings.font.groupInstalledCount": [
-    {
-      "type": 0,
-      "value": "Installed on this device · "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
   "settings.font.groupInstalledMac": [
     {
       "type": 0,
       "value": "Installed on this Mac"
-    }
-  ],
-  "settings.font.groupInstalledMacCount": [
-    {
-      "type": 0,
-      "value": "Installed on this Mac · "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
     }
   ],
   "settings.font.groupJapanese": [
@@ -33059,6 +33037,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Aa Bb 123"
+    }
+  ],
+  "settings.font.searchClear": [
+    {
+      "type": 0,
+      "value": "Clear search"
+    }
+  ],
+  "settings.font.searchEmpty": [
+    {
+      "type": 0,
+      "value": "No matching fonts."
+    }
+  ],
+  "settings.font.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "Search font names"
+    }
+  ],
+  "settings.font.searchResultsGroup": [
+    {
+      "type": 0,
+      "value": "Matching fonts"
     }
   ],
   "settings.font.systemDefault": [

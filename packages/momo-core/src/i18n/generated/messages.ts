@@ -4066,9 +4066,7 @@ export const messageKeys = [
   "settings.font.groupChineseSimplified",
   "settings.font.groupChineseTraditional",
   "settings.font.groupInstalled",
-  "settings.font.groupInstalledCount",
   "settings.font.groupInstalledMac",
-  "settings.font.groupInstalledMacCount",
   "settings.font.groupJapanese",
   "settings.font.groupKorean",
   "settings.font.listDenied",
@@ -4085,6 +4083,10 @@ export const messageKeys = [
   "settings.font.pickerBodyLabel",
   "settings.font.pickerCodeLabel",
   "settings.font.samplePreview",
+  "settings.font.searchClear",
+  "settings.font.searchEmpty",
+  "settings.font.searchPlaceholder",
+  "settings.font.searchResultsGroup",
   "settings.font.systemDefault",
   "settings.font.systemMonoDefault",
   "settings.font.systemMonoName",
@@ -10980,13 +10982,7 @@ export const argumentSpecs = {
   "settings.font.groupChineseSimplified": {},
   "settings.font.groupChineseTraditional": {},
   "settings.font.groupInstalled": {},
-  "settings.font.groupInstalledCount": {
-    "count": "number"
-  },
   "settings.font.groupInstalledMac": {},
-  "settings.font.groupInstalledMacCount": {
-    "count": "number"
-  },
   "settings.font.groupJapanese": {},
   "settings.font.groupKorean": {},
   "settings.font.listDenied": {},
@@ -11009,6 +11005,10 @@ export const argumentSpecs = {
   "settings.font.pickerBodyLabel": {},
   "settings.font.pickerCodeLabel": {},
   "settings.font.samplePreview": {},
+  "settings.font.searchClear": {},
+  "settings.font.searchEmpty": {},
+  "settings.font.searchPlaceholder": {},
+  "settings.font.searchResultsGroup": {},
   "settings.font.systemDefault": {},
   "settings.font.systemMonoDefault": {},
   "settings.font.systemMonoName": {},
@@ -17117,9 +17117,7 @@ export interface MessageArgs {
   "settings.font.groupChineseSimplified": Record<string, never>;
   "settings.font.groupChineseTraditional": Record<string, never>;
   "settings.font.groupInstalled": Record<string, never>;
-  "settings.font.groupInstalledCount": { count: number };
   "settings.font.groupInstalledMac": Record<string, never>;
-  "settings.font.groupInstalledMacCount": { count: number };
   "settings.font.groupJapanese": Record<string, never>;
   "settings.font.groupKorean": Record<string, never>;
   "settings.font.listDenied": Record<string, never>;
@@ -17136,6 +17134,10 @@ export interface MessageArgs {
   "settings.font.pickerBodyLabel": Record<string, never>;
   "settings.font.pickerCodeLabel": Record<string, never>;
   "settings.font.samplePreview": Record<string, never>;
+  "settings.font.searchClear": Record<string, never>;
+  "settings.font.searchEmpty": Record<string, never>;
+  "settings.font.searchPlaceholder": Record<string, never>;
+  "settings.font.searchResultsGroup": Record<string, never>;
   "settings.font.systemDefault": Record<string, never>;
   "settings.font.systemMonoDefault": Record<string, never>;
   "settings.font.systemMonoName": Record<string, never>;

@@ -1,40 +1,52 @@
 import * as React from "react";
-import { Check } from "lucide-react";
+import { Check, Search, X } from "lucide-react";
+import { isComposingEvent } from "@momo/core/features/chat/composerKeys";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
+import { IconButton } from "@/design/ui/icon-button";
+import { Input } from "@/design/ui/input";
 import {
   ListboxTrigger,
   moveFocusAdjacentTo,
+  scrollOptionIntoContainer,
   useRevealActiveOption,
 } from "@/design/ui/listbox-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/design/ui/popover";
 import {
+  findFontMatchRanges,
   fontStack,
+  matchFontSearch,
   normalizeFontKey,
   normalizeFontName,
   type FontKind,
+  type FontMatchRange,
   type FontPickerGroups,
+  type FontSearchMatch,
 } from "@/design/userFont";
 
 // Reading this as: settings font picker (appearance > font rows) for internal team users
 // on web+Tauri, density 7/10, motion 2/10.
 
 // =============================================================================
-// 글꼴 고르개 (#6603, 시안 8 C9 ④).
+// 글꼴 고르개 (#6603 시안 8 C9 ④, #6703 시안 12-10 F1~F4).
 //
-// - 맨 위: 「시스템 서체」+「기본」. 예전에 저장해 둔 글꼴이 이 기기에 없을 때만 바로 아래에
-//   그 한 줄을 「이 기기에 없음」(견본 없음, 글 색으로 흐리게, 대비 ≥ 4.5:1)으로 둔다.
+// - 맨 위 고정 찾기 칸(F2): 열면 바로 입력할 수 있고 ↓로 목록에 내려간다. 찾는 중에는
+//   묶음 없이 맞는 글꼴만 「찾은 글꼴 n」 아래에 서고 맞은 글자가 강조된다. 한글 이름과
+//   영어 이름(정식 이름 · 시스템 현지화 이름 · 별칭) 모두로 찾고, 한글 조합 중 Esc는
+//   공용 `Input`의 IME 가드가 조합만 취소한다. 맞는 글꼴이 없으면 한 줄 안내(F3), 찾기를
+//   지우면 고른 줄이 다시 창 안에 선다.
+// - 기본 상태: 맨 위 「시스템 서체」+「기본」. 예전에 저장해 둔 글꼴이 이 기기에 없을 때만
+//   바로 아래에 그 한 줄을 「이 기기에 없음」(견본 없음, 글 색으로 흐리게, 대비 ≥ 4.5:1)으로 둔다.
 // - 언어 묶음(`role="group"`, `data-font-group="language"`): 앱 언어가 한국어 · 일본어 ·
 //   중국어 간체 · 중국어 번체이고 그 언어의 설치 글꼴이 있으면 「시스템 서체」 바로 아래 첫
-//   묶음으로 세운다. 영어 · 스페인어 · 프랑스어 등은 언어 묶음 없이 다음 묶음이 바로 선다.
-// - 설치 글꼴 묶음(`role="group"`, `data-font-group="installed"`): 맥 앱은 「이 맥에 설치된
-//   글꼴 · N」, 브라우저 길은 불러온 뒤에만 「이 기기에 설치된 글꼴 · N」.
+//   묶음으로 세운다(F1). 영어 · 스페인어 · 프랑스어 등은 언어 묶음 없이 다음 묶음이 바로 선다(F4).
+// - 묶음 머리: 왼쪽 묶음 이름, 오른쪽 끝 옅은 글꼴 수(「· N」 꼴 없음, F1).
 // - 줄마다 견본: 보이는 줄(과 가까운 줄)만 IntersectionObserver로 그 줄의 글꼴을
 //   `fontStack(normalizeFontName(name))` → CSSOM `setProperty`로 그려 200줄+ 목록의 비용과
 //   레이아웃 흔들림(0px)을 막는다. 견본 문구는 앱 언어의 사전 키(`settings.font.samplePreview`)다.
-// - 키보드: 단추에서 ↓·↑·Enter·Space로 열고, 목록에서 ↑·↓·Home·End·글자 키(타이프어헤드)로
-//   이동하며 Enter·Space로 고르고 Esc로 단추에 복귀, Tab·Shift+Tab은 닫고 여는 단추 다음·앞
-//   초점 대상으로 옮긴다.
+// - 키보드: 단추에서 ↓·↑·Enter·Space로 열어 찾기 칸에 초점을 두고, ↓로 목록에 내려가
+//   ↑·↓·Home·End·Enter·Space로 고르며(목록 첫 줄에서 ↑는 찾기 칸 복귀), Esc로 단추에 복귀,
+//   Tab·Shift+Tab은 닫고 여는 단추 다음·앞 초점 대상으로 옮긴다.
 // =============================================================================
 
 const TYPEAHEAD_WINDOW = 500;
@@ -46,8 +58,10 @@ interface FlatOption {
   value: string;
   label: string;
   disabled: boolean;
+  installed?: boolean;
   rightKind: "badge" | "sample" | "missing";
   rightText?: string;
+  match?: FontSearchMatch;
 }
 
 export interface FontPickerProps {
@@ -78,6 +92,16 @@ export interface FontPickerProps {
   showInstalledGroup: boolean;
   notInstalledLabel: string;
   listAriaLabel: string;
+  /** 목록 맨 위 찾기 칸 자리표시자 · 접근성 이름(F2). */
+  searchPlaceholder: string;
+  /** 찾기 칸 지우기 단추 접근성 이름(F2). */
+  searchClearLabel: string;
+  /** 검색 결과 묶음 머리 이름(예: 「찾은 글꼴」, F2). */
+  searchResultsGroupLabel: string;
+  /** 맞는 글꼴이 없을 때 보여 줄 한 줄 안내(F3). */
+  searchEmptyLabel: string;
+  /** 묶음 머리 오른쪽 글꼴 수 포맷터. 기본은 정수 문자열. */
+  formatCount?: (count: number) => string;
   /** 목록 안 상태 안내(불러오는 중 · 읽기 실패 · 권한 거절 · 읽기 API 없음 · 읽었는데 0개). */
   installedStatusLabel?: string;
   retryLabel?: string;
@@ -87,13 +111,48 @@ export interface FontPickerProps {
 }
 
 function applySampleFont(node: HTMLElement, family: string, fallbackVar: "--font-sans" | "--font-mono"): void {
-  if (node.getAttribute("data-font-sample-applied") === "true") return;
   const safe = normalizeFontName(family);
   if (safe === undefined) return;
+  if (
+    node.getAttribute("data-font-sample-applied") === "true" &&
+    node.getAttribute("data-font-sample-applied-family") === safe
+  ) {
+    return;
+  }
   // design-preflight-allow: 허용 목록을 통과한 글꼴 이름만 fontStack으로 따옴표 감싸 CSSOM에 넣는다.
   node.style.setProperty("font-family", fontStack(safe, fallbackVar));
   node.setAttribute("data-font-sample-applied", "true");
+  node.setAttribute("data-font-sample-applied-family", safe);
 }
+
+function renderHighlightedText(text: string, ranges: readonly FontMatchRange[]): React.ReactNode {
+  const nfc = text.normalize("NFC");
+  if (ranges.length === 0) return nfc;
+  const nodes: React.ReactNode[] = [];
+  let cursor = 0;
+  for (let i = 0; i < ranges.length; i += 1) {
+    const range = ranges[i]!;
+    if (range.start > cursor) {
+      nodes.push(nfc.slice(cursor, range.start));
+    }
+    nodes.push(
+      <mark
+        key={`${range.start}-${range.end}`}
+        data-font-match=""
+        className="rounded-sm bg-signal-soft text-ink"
+      >
+        {nfc.slice(range.start, range.end)}
+      </mark>
+    );
+    cursor = range.end;
+  }
+  if (cursor < nfc.length) {
+    nodes.push(nfc.slice(cursor));
+  }
+  return nodes;
+}
+
+const defaultFormatCount = (count: number) => String(count);
 
 export function FontPicker({
   kind,
@@ -113,6 +172,11 @@ export function FontPicker({
   showInstalledGroup,
   notInstalledLabel,
   listAriaLabel,
+  searchPlaceholder,
+  searchClearLabel,
+  searchResultsGroupLabel,
+  searchEmptyLabel,
+  formatCount = defaultFormatCount,
   installedStatusLabel,
   retryLabel,
   ariaLabelledBy,
@@ -123,26 +187,37 @@ export function FontPicker({
   const listId = `${reactId}-list`;
   const languageHeadingId = `${reactId}-language`;
   const installedHeadingId = `${reactId}-installed`;
+  const searchHeadingId = `${reactId}-search-results`;
   const optionId = (index: number) => `${reactId}-opt-${index}`;
   const fallbackVar: "--font-sans" | "--font-mono" = kind === "mono" ? "--font-mono" : "--font-sans";
 
   const [open, setOpen] = React.useState(false);
+  const [query, setQuery] = React.useState("");
   const [active, setActive] = React.useState(-1);
-  const [contentEl, setContentEl] = React.useState<HTMLDivElement | null>(null);
+  const [scrollEl, setScrollEl] = React.useState<HTMLDivElement | null>(null);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   const contentRef = React.useRef<HTMLDivElement | null>(null);
+  const scrollRef = React.useRef<HTMLDivElement | null>(null);
+  const searchInputRef = React.useRef<HTMLInputElement>(null);
   const listRef = React.useRef<HTMLDivElement>(null);
   const suppressCloseAutoFocusRef = React.useRef(false);
+  const wasSearchingRef = React.useRef(false);
   const typeahead = React.useRef({ text: "", at: 0 });
   const sampleNodesRef = React.useRef(new Map<number, { node: HTMLElement; family: string }>());
   const sampleObserverRef = React.useRef<IntersectionObserver | null>(null);
 
   const setContentNode = React.useCallback((node: HTMLDivElement | null) => {
     contentRef.current = node;
-    setContentEl(node);
+  }, []);
+
+  const setScrollNode = React.useCallback((node: HTMLDivElement | null) => {
+    scrollRef.current = node;
+    setScrollEl(node);
   }, []);
 
   const selectedKey = value !== undefined ? normalizeFontKey(value) : "";
+  const trimmedQuery = query.trim();
+  const isSearching = trimmedQuery.length > 0;
 
   const showLanguageGroup = Boolean(
     groups.languageGroup && languageGroupLabel && groups.language.length > 0
@@ -155,7 +230,7 @@ export function FontPicker({
     return !existsInLanguage && !existsInInstalled;
   }, [selectedMissing, value, selectedKey, groups.language, groups.installed]);
 
-  const flatOptions = React.useMemo<FlatOption[]>(() => {
+  const browseOptions = React.useMemo<FlatOption[]>(() => {
     const items: FlatOption[] = [
       {
         value: "",
@@ -170,6 +245,7 @@ export function FontPicker({
         value,
         label: value,
         disabled: true,
+        installed: false,
         rightKind: "missing",
         rightText: notInstalledLabel,
       });
@@ -180,6 +256,7 @@ export function FontPicker({
           value: option.name,
           label: option.name,
           disabled: !option.installed,
+          installed: option.installed,
           rightKind: option.installed ? "sample" : "missing",
           rightText: option.installed ? undefined : notInstalledLabel,
         });
@@ -191,6 +268,7 @@ export function FontPicker({
           value: option.name,
           label: option.name,
           disabled: !option.installed,
+          installed: option.installed,
           rightKind: "sample",
         });
       }
@@ -208,18 +286,79 @@ export function FontPicker({
     groups.installed,
   ]);
 
-  const missingRowIndex = hasSavedMissingRow ? 1 : -1;
+  const searchOptions = React.useMemo<FlatOption[]>(() => {
+    if (!isSearching) return [];
+    const items: FlatOption[] = [];
+    const seen = new Set<string>();
+
+    const defaultRanges = findFontMatchRanges(defaultOptionLabel, trimmedQuery);
+    if (defaultRanges.length > 0) {
+      items.push({
+        value: "",
+        label: defaultOptionLabel,
+        disabled: false,
+        rightKind: "badge",
+        rightText: defaultBadgeLabel,
+        match: {
+          source: "name",
+          matchedText: defaultOptionLabel.normalize("NFC"),
+          ranges: defaultRanges,
+        },
+      });
+    }
+
+    const candidates = [
+      ...(showLanguageGroup ? groups.language : []),
+      ...(showInstalledGroup ? groups.installed : []),
+    ];
+    for (const option of candidates) {
+      if (!option.installed) continue;
+      const key = normalizeFontKey(option.name);
+      if (seen.has(key)) continue;
+      const match = matchFontSearch(option, trimmedQuery);
+      if (match === null) continue;
+      seen.add(key);
+      items.push({
+        value: option.name,
+        label: option.name,
+        disabled: false,
+        installed: true,
+        rightKind: "sample",
+        match,
+      });
+    }
+
+    return items;
+  }, [
+    isSearching,
+    trimmedQuery,
+    defaultOptionLabel,
+    defaultBadgeLabel,
+    showLanguageGroup,
+    groups.language,
+    showInstalledGroup,
+    groups.installed,
+  ]);
+
+  const flatOptions = isSearching ? searchOptions : browseOptions;
+
+  const missingRowIndex = !isSearching && hasSavedMissingRow ? 1 : -1;
   const languageStart = 1 + (hasSavedMissingRow ? 1 : 0);
   const installedStart = languageStart + (showLanguageGroup ? groups.language.length : 0);
 
-  const selectedIndex =
-    selectedKey === ""
-      ? 0
-      : flatOptions.findIndex(
-          (option, index) => index > 0 && normalizeFontKey(option.value) === selectedKey
-        );
+  const findSelectedIndex = (options: readonly FlatOption[]): number =>
+    options.findIndex((option) =>
+      selectedKey === ""
+        ? option.value === ""
+        : option.value !== "" && normalizeFontKey(option.value) === selectedKey
+    );
 
-  const isEnabled = (index: number) => Boolean(flatOptions[index] && !flatOptions[index].disabled);
+  const selectedIndex = findSelectedIndex(flatOptions);
+
+  const isEnabledIn = (options: readonly FlatOption[], index: number) =>
+    Boolean(options[index] && !options[index].disabled);
+
+  const isEnabled = (index: number) => isEnabledIn(flatOptions, index);
 
   const step = (from: number, dir: 1 | -1): number => {
     for (let i = from + dir; i >= 0 && i < flatOptions.length; i += dir) {
@@ -228,12 +367,31 @@ export function FontPicker({
     return from;
   };
 
-  const edge = (dir: 1 | -1): number => step(dir === 1 ? -1 : flatOptions.length, dir);
+  const edgeIn = (options: readonly FlatOption[], dir: 1 | -1): number => {
+    for (
+      let i = dir === 1 ? 0 : options.length - 1;
+      i >= 0 && i < options.length;
+      i += dir
+    ) {
+      if (isEnabledIn(options, i)) return i;
+    }
+    return -1;
+  };
+
+  const edge = (dir: 1 | -1): number => edgeIn(flatOptions, dir);
 
   const closeAndFocusTrigger = () => {
     suppressCloseAutoFocusRef.current = false;
+    setQuery("");
     setOpen(false);
     triggerRef.current?.focus();
+  };
+
+  const closeAndMoveFocus = (direction: 1 | -1) => {
+    suppressCloseAutoFocusRef.current = true;
+    setQuery("");
+    setOpen(false);
+    moveFocusAdjacentTo(triggerRef.current, direction, contentRef.current);
   };
 
   const choose = (index: number) => {
@@ -244,29 +402,78 @@ export function FontPicker({
 
   const openList = () => {
     suppressCloseAutoFocusRef.current = false;
+    wasSearchingRef.current = false;
     typeahead.current = { text: "", at: 0 };
-    const initial = selectedIndex >= 0 && isEnabled(selectedIndex) ? selectedIndex : edge(1);
+    setQuery("");
+    const browseSelected = findSelectedIndex(browseOptions);
+    const initial =
+      browseSelected >= 0 && isEnabledIn(browseOptions, browseSelected)
+        ? browseSelected
+        : edgeIn(browseOptions, 1);
     setActive(initial);
     setOpen(true);
     onOpen?.();
   };
 
+  const clearQuery = () => {
+    setQuery("");
+    searchInputRef.current?.focus({ preventScroll: true });
+  };
+
   React.useEffect(() => {
     if (!open) return;
-    listRef.current?.focus({ preventScroll: true });
+    searchInputRef.current?.focus({ preventScroll: true });
   }, [open]);
+
+  // 찾는 중에는 첫 결과로 맞추고 맨 위에서 보여 주며, 찾기를 지우면 고른 줄을 다시 창 안에 세운다(F2 · F3).
+  React.useEffect(() => {
+    if (!open) {
+      wasSearchingRef.current = false;
+      return;
+    }
+    if (isSearching) {
+      wasSearchingRef.current = true;
+      setActive(edgeIn(searchOptions, 1));
+      if (scrollRef.current) scrollRef.current.scrollTop = 0;
+      return;
+    }
+    if (!wasSearchingRef.current) return;
+    wasSearchingRef.current = false;
+
+    const browseSelected = findSelectedIndex(browseOptions);
+    const target =
+      browseSelected >= 0 && isEnabledIn(browseOptions, browseSelected)
+        ? browseSelected
+        : edgeIn(browseOptions, 1);
+    setActive(target);
+
+    if (target < 0) return;
+    const reveal = () =>
+      scrollOptionIntoContainer(scrollRef.current, document.getElementById(optionId(target)), "center");
+    reveal();
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      reveal();
+      raf2 = requestAnimationFrame(reveal);
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      if (raf2) cancelAnimationFrame(raf2);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, isSearching, trimmedQuery, searchOptions.length]);
 
   useRevealActiveOption(
     open,
     active,
     (index) => document.getElementById(optionId(index)),
-    contentRef
+    scrollRef
   );
 
   // 보이는 줄(과 가까운 줄)만 그 줄의 글꼴로 그린다. 200줄 이상 맥 목록에서
   // 화면 밖 줄은 글꼴 래스터화를 미뤄 열림 비용을 낮춘다.
   React.useEffect(() => {
-    if (!open || !contentEl) {
+    if (!open || !scrollEl) {
       sampleObserverRef.current?.disconnect();
       sampleObserverRef.current = null;
       return;
@@ -283,11 +490,14 @@ export function FontPicker({
             observer.unobserve(el);
           }
         },
-        { root: contentEl, rootMargin: "120px 0px" }
+        { root: scrollEl, rootMargin: "120px 0px" }
       );
       sampleObserverRef.current = observer;
-      for (const { node } of sampleNodesRef.current.values()) {
-        if (node.getAttribute("data-font-sample-applied") !== "true") {
+      for (const { node, family } of sampleNodesRef.current.values()) {
+        if (
+          node.getAttribute("data-font-sample-applied") !== "true" ||
+          node.getAttribute("data-font-sample-applied-family") !== family
+        ) {
           observer.observe(node);
         }
       }
@@ -305,7 +515,7 @@ export function FontPicker({
       }
     }
     return undefined;
-  }, [open, contentEl, active, fallbackVar, flatOptions]);
+  }, [open, scrollEl, active, fallbackVar, flatOptions]);
 
   const registerSampleNode = React.useCallback(
     (index: number, family: string, node: HTMLElement | null) => {
@@ -320,7 +530,11 @@ export function FontPicker({
       }
       if (existing && existing.node === node && existing.family === family) return;
       map.set(index, { node, family });
-      if (sampleObserverRef.current && node.getAttribute("data-font-sample-applied") !== "true") {
+      if (
+        sampleObserverRef.current &&
+        (node.getAttribute("data-font-sample-applied") !== "true" ||
+          node.getAttribute("data-font-sample-applied-family") !== family)
+      ) {
         sampleObserverRef.current.observe(node);
       } else if (
         typeof IntersectionObserver === "undefined" &&
@@ -363,24 +577,115 @@ export function FontPicker({
     }
   };
 
+  const onSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    // 한글 등 입력기 조합 중의 키(Esc · Enter · 화살표)는 입력기가 끝까지 처리한다.
+    if (isComposingEvent(event.nativeEvent)) return;
+
+    switch (event.key) {
+      case "ArrowDown": {
+        event.preventDefault();
+        const first = edge(1);
+        if (first < 0) return;
+        const target = active >= 0 && isEnabled(active) ? active : first;
+        setActive(target);
+        listRef.current?.focus({ preventScroll: true });
+        scrollOptionIntoContainer(
+          scrollRef.current,
+          document.getElementById(optionId(target)),
+          "nearest"
+        );
+        break;
+      }
+      case "Home":
+        if (query.length === 0) {
+          event.preventDefault();
+          const first = edge(1);
+          if (first >= 0) {
+            setActive(first);
+            scrollOptionIntoContainer(
+              scrollRef.current,
+              document.getElementById(optionId(first)),
+              "nearest"
+            );
+          }
+        }
+        break;
+      case "End":
+        if (query.length === 0) {
+          event.preventDefault();
+          const last = edge(-1);
+          if (last >= 0) {
+            setActive(last);
+            scrollOptionIntoContainer(
+              scrollRef.current,
+              document.getElementById(optionId(last)),
+              "nearest"
+            );
+          }
+        }
+        break;
+      case "Enter":
+        if (active >= 0 && isEnabled(active)) {
+          event.preventDefault();
+          choose(active);
+        }
+        break;
+      case "Escape":
+        event.preventDefault();
+        event.stopPropagation();
+        closeAndFocusTrigger();
+        break;
+      case "Tab":
+        event.preventDefault();
+        closeAndMoveFocus(event.shiftKey ? -1 : 1);
+        break;
+      default:
+        break;
+    }
+  };
+
   const onListKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     switch (event.key) {
       case "ArrowDown":
         event.preventDefault();
         setActive((current) => step(current, 1));
         break;
-      case "ArrowUp":
+      case "ArrowUp": {
         event.preventDefault();
-        setActive((current) => step(current, -1));
+        const first = edge(1);
+        if (first < 0 || active <= first) {
+          searchInputRef.current?.focus({ preventScroll: true });
+        } else {
+          setActive((current) => step(current, -1));
+        }
         break;
-      case "Home":
+      }
+      case "Home": {
         event.preventDefault();
-        setActive(edge(1));
+        const first = edge(1);
+        setActive(first);
+        if (first >= 0) {
+          scrollOptionIntoContainer(
+            scrollRef.current,
+            document.getElementById(optionId(first)),
+            "nearest"
+          );
+        }
         break;
-      case "End":
+      }
+      case "End": {
         event.preventDefault();
-        setActive(edge(-1));
+        const last = edge(-1);
+        setActive(last);
+        if (last >= 0) {
+          scrollOptionIntoContainer(
+            scrollRef.current,
+            document.getElementById(optionId(last)),
+            "nearest"
+          );
+        }
         break;
+      }
       case "Enter":
         event.preventDefault();
         choose(active);
@@ -400,14 +705,10 @@ export function FontPicker({
         event.stopPropagation();
         closeAndFocusTrigger();
         break;
-      case "Tab": {
+      case "Tab":
         event.preventDefault();
-        suppressCloseAutoFocusRef.current = true;
-        const direction: 1 | -1 = event.shiftKey ? -1 : 1;
-        setOpen(false);
-        moveFocusAdjacentTo(triggerRef.current, direction, contentRef.current);
+        closeAndMoveFocus(event.shiftKey ? -1 : 1);
         break;
-      }
       default:
         if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
           event.preventDefault();
@@ -417,17 +718,39 @@ export function FontPicker({
     }
   };
 
+  const renderGroupHeading = (id: string, title: string, count: number) => (
+    <div
+      id={id}
+      role="presentation"
+      className="flex items-center justify-between gap-2 px-3 py-1 text-meta font-semibold text-ink-muted"
+    >
+      <span data-font-group-title="" className="min-w-0 truncate">
+        {title}
+      </span>
+      {count > 0 ? (
+        <span
+          data-font-group-count=""
+          data-numeric=""
+          className="shrink-0 font-normal text-ink-muted"
+        >
+          {formatCount(count)}
+        </span>
+      ) : null}
+    </div>
+  );
+
   const renderOption = (option: FlatOption, index: number, installedFlag?: boolean) => {
     const isSelected = index === selectedIndex;
+    const resolvedInstalled = installedFlag ?? option.installed;
     return (
       <div
-        key={`${index}-${option.value}`}
+        key={`${isSearching ? "s" : "b"}-${index}-${option.value}`}
         id={optionId(index)}
         role="option"
         aria-selected={isSelected}
         aria-disabled={option.disabled || undefined}
         data-value={option.value}
-        data-font-installed={installedFlag === undefined ? undefined : String(installedFlag)}
+        data-font-installed={resolvedInstalled === undefined ? undefined : String(resolvedInstalled)}
         data-active={index === active ? "" : undefined}
         onPointerMove={() => {
           if (isEnabled(index) && active !== index) setActive(index);
@@ -449,7 +772,23 @@ export function FontPicker({
             <Check className={cn("size-4", option.disabled ? "text-ink-muted" : "text-ink")} />
           ) : null}
         </span>
-        <span className="min-w-0 flex-1 break-keep [overflow-wrap:anywhere]">{option.label}</span>
+        {option.match?.source === "alias" ? (
+          <span className="flex min-w-0 flex-1 items-baseline gap-1 overflow-hidden">
+            <span className="min-w-0 truncate">{option.label}</span>
+            <span
+              data-font-match-alias=""
+              className="min-w-0 shrink truncate text-meta text-ink-muted"
+            >
+              {renderHighlightedText(option.match.matchedText, option.match.ranges)}
+            </span>
+          </span>
+        ) : (
+          <span className="min-w-0 flex-1 truncate">
+            {option.match?.source === "name"
+              ? renderHighlightedText(option.label, option.match.ranges)
+              : option.label}
+          </span>
+        )}
         {option.rightKind === "sample" ? (
           <span
             ref={(node) => registerSampleNode(index, option.value, node)}
@@ -505,7 +844,10 @@ export function FontPicker({
       open={open}
       onOpenChange={(next) => {
         if (next) openList();
-        else setOpen(false);
+        else {
+          setQuery("");
+          setOpen(false);
+        }
       }}
     >
       <PopoverTrigger asChild>
@@ -529,12 +871,17 @@ export function FontPicker({
         side="bottom"
         align="start"
         sideOffset={4}
-        className="max-h-pane-md-fit w-[var(--radix-popover-trigger-width)] overflow-y-auto rounded-lg p-1"
+        className="flex max-h-pane-md-fit w-[var(--radix-popover-trigger-width)] flex-col overflow-hidden rounded-lg p-0"
         onWheel={(event) => event.stopPropagation()}
         onTouchMove={(event) => event.stopPropagation()}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
-          listRef.current?.focus({ preventScroll: true });
+          searchInputRef.current?.focus({ preventScroll: true });
+        }}
+        onEscapeKeyDown={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          closeAndFocusTrigger();
         }}
         onCloseAutoFocus={(event) => {
           if (suppressCloseAutoFocusRef.current) {
@@ -544,73 +891,148 @@ export function FontPicker({
         }}
       >
         <div
-          ref={listRef}
-          id={listId}
-          role="listbox"
-          tabIndex={-1}
-          aria-label={listAriaLabel}
-          aria-activedescendant={active >= 0 ? optionId(active) : undefined}
-          data-testid={`${testId}-listbox`}
-          onKeyDown={onListKeyDown}
-          className="flex flex-col gap-px rounded-md outline-none focus-visible:focus-ring"
+          data-testid={`${testId}-search-bar`}
+          className="shrink-0 border-b border-line p-2"
         >
-          {renderOption(flatOptions[0], 0)}
-          {missingRowIndex >= 0
-            ? renderOption(flatOptions[missingRowIndex], missingRowIndex, false)
-            : null}
-          {showLanguageGroup ? (
-            <div
-              role="group"
-              aria-labelledby={languageHeadingId}
-              data-font-group="language"
-              data-font-language={groups.languageGroup ?? undefined}
-              data-testid={`${testId}-group-language`}
-              className="mt-1 flex flex-col gap-px border-t border-line pt-1"
-            >
-              <div
-                id={languageHeadingId}
-                role="presentation"
-                className="px-3 py-1 text-meta font-semibold text-ink-muted"
+          <div className="relative flex items-center">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute left-2 size-4 text-ink-muted"
+            />
+            <Input
+              ref={searchInputRef}
+              type="text"
+              inputMode="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={onSearchKeyDown}
+              placeholder={searchPlaceholder}
+              aria-label={searchPlaceholder}
+              aria-controls={listId}
+              aria-activedescendant={active >= 0 ? optionId(active) : undefined}
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              data-testid={`${testId}-search`}
+              className={cn("pl-8", query ? "pr-8" : "pr-3")}
+            />
+            {query ? (
+              <IconButton
+                label={searchClearLabel}
+                variant="ghost"
+                size="sm"
+                tooltip={false}
+                tabIndex={-1}
+                data-testid={`${testId}-search-clear`}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={clearQuery}
+                className="absolute right-1 size-6 rounded-md text-ink-muted hover:text-ink"
               >
-                {languageGroupLabel}
-              </div>
-              {groups.language.map((option, offset) =>
-                renderOption(
-                  flatOptions[languageStart + offset],
-                  languageStart + offset,
-                  option.installed
-                )
-              )}
-            </div>
-          ) : null}
-          {showInstalledGroup ? (
-            <div
-              role="group"
-              aria-labelledby={installedHeadingId}
-              data-font-group="installed"
-              data-testid={`${testId}-group-installed`}
-              className="mt-1 flex flex-col gap-px border-t border-line pt-1"
-            >
-              <div
-                id={installedHeadingId}
-                role="presentation"
-                className="px-3 py-1 text-meta font-semibold text-ink-muted"
-              >
-                {installedGroupLabel}
-              </div>
-              {groups.installed.length > 0
-                ? groups.installed.map((option, offset) =>
-                    renderOption(
-                      flatOptions[installedStart + offset],
-                      installedStart + offset,
-                      option.installed
-                    )
-                  )
-                : renderStatusBlock()}
-            </div>
-          ) : installedStatusLabel ? (
-            <div className="mt-1 border-t border-line pt-1">{renderStatusBlock()}</div>
-          ) : null}
+                <X aria-hidden="true" className="size-4" />
+              </IconButton>
+            ) : null}
+          </div>
+        </div>
+        <div
+          ref={setScrollNode}
+          data-testid={`${testId}-scroll`}
+          className="min-h-0 flex-1 overflow-y-auto p-1"
+        >
+          <div
+            ref={listRef}
+            id={listId}
+            role="listbox"
+            tabIndex={-1}
+            aria-label={listAriaLabel}
+            aria-activedescendant={active >= 0 ? optionId(active) : undefined}
+            data-testid={`${testId}-listbox`}
+            onKeyDown={onListKeyDown}
+            className="flex flex-col gap-px rounded-md outline-none focus-visible:focus-ring"
+          >
+            {isSearching ? (
+              searchOptions.length > 0 ? (
+                <div
+                  role="group"
+                  aria-labelledby={searchHeadingId}
+                  data-font-group="search"
+                  data-testid={`${testId}-group-search`}
+                  className="flex flex-col gap-px"
+                >
+                  {renderGroupHeading(
+                    searchHeadingId,
+                    searchResultsGroupLabel,
+                    searchOptions.length
+                  )}
+                  {searchOptions.map((option, index) => renderOption(option, index))}
+                </div>
+              ) : (
+                <div
+                  role="status"
+                  data-testid={`${testId}-search-empty`}
+                  className="px-3 py-2 text-meta text-ink-muted"
+                >
+                  {searchEmptyLabel}
+                </div>
+              )
+            ) : (
+              <>
+                {renderOption(flatOptions[0], 0)}
+                {missingRowIndex >= 0
+                  ? renderOption(flatOptions[missingRowIndex], missingRowIndex, false)
+                  : null}
+                {showLanguageGroup ? (
+                  <div
+                    role="group"
+                    aria-labelledby={languageHeadingId}
+                    data-font-group="language"
+                    data-font-language={groups.languageGroup ?? undefined}
+                    data-testid={`${testId}-group-language`}
+                    className="mt-1 flex flex-col gap-px border-t border-line pt-1"
+                  >
+                    {renderGroupHeading(
+                      languageHeadingId,
+                      languageGroupLabel ?? "",
+                      groups.language.length
+                    )}
+                    {groups.language.map((option, offset) =>
+                      renderOption(
+                        flatOptions[languageStart + offset],
+                        languageStart + offset,
+                        option.installed
+                      )
+                    )}
+                  </div>
+                ) : null}
+                {showInstalledGroup ? (
+                  <div
+                    role="group"
+                    aria-labelledby={installedHeadingId}
+                    data-font-group="installed"
+                    data-testid={`${testId}-group-installed`}
+                    className="mt-1 flex flex-col gap-px border-t border-line pt-1"
+                  >
+                    {renderGroupHeading(
+                      installedHeadingId,
+                      installedGroupLabel,
+                      groups.installed.length
+                    )}
+                    {groups.installed.length > 0
+                      ? groups.installed.map((option, offset) =>
+                          renderOption(
+                            flatOptions[installedStart + offset],
+                            installedStart + offset,
+                            option.installed
+                          )
+                        )
+                      : renderStatusBlock()}
+                  </div>
+                ) : installedStatusLabel ? (
+                  <div className="mt-1 border-t border-line pt-1">{renderStatusBlock()}</div>
+                ) : null}
+              </>
+            )}
+          </div>
         </div>
       </PopoverContent>
     </Popover>

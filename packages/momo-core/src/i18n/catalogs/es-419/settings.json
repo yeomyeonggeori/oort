@@ -160,9 +160,7 @@
   "settings.font.groupChineseSimplified": "Fuentes chinas simplificadas",
   "settings.font.groupChineseTraditional": "Fuentes chinas tradicionales",
   "settings.font.groupInstalled": "Instaladas en este dispositivo",
-  "settings.font.groupInstalledCount": "Instaladas en este dispositivo · {count, number}",
   "settings.font.groupInstalledMac": "Instaladas en esta Mac",
-  "settings.font.groupInstalledMacCount": "Instaladas en esta Mac · {count, number}",
   "settings.font.notInstalled": "No instalada",
   "settings.font.missingNotice": "\"{name}\" no está instalada en este dispositivo; se muestra la fuente del sistema.",
   "settings.font.missingMonoNotice": "\"{name}\" no está instalada en este dispositivo; se muestra la fuente monoespaciada del sistema.",
@@ -175,5 +173,9 @@
   "settings.font.listRetry": "Reintentar",
   "settings.font.listDenied": "No tienes permiso para ver las fuentes instaladas. Permite el acceso en la configuración del sitio del navegador.",
   "settings.font.listUnsupported": "Este navegador no puede leer las fuentes instaladas, así que solo puedes elegir la fuente del sistema y las fuentes de la lista.",
-  "settings.font.listEmpty": "No se encontraron fuentes instaladas."
+  "settings.font.listEmpty": "No se encontraron fuentes instaladas.",
+  "settings.font.searchPlaceholder": "Buscar fuentes por nombre",
+  "settings.font.searchClear": "Limpiar búsqueda",
+  "settings.font.searchResultsGroup": "Fuentes encontradas",
+  "settings.font.searchEmpty": "No hay fuentes que coincidan."
 }

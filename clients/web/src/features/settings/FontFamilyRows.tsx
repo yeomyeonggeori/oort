@@ -13,6 +13,7 @@ import {
   type FontKind,
   type FontLanguageGroup,
   type FontProbe,
+  type InstalledFontRecord,
   type InstalledFontsResult,
   type InstalledFontsSource,
 } from "@/design/userFont";
@@ -22,13 +23,14 @@ import { FontPicker, type FontPickerListStatus } from "./FontPicker";
 import { SettingsRow } from "./shell/SettingsRow";
 
 // =============================================================================
-// 설정 > 모양 > 글꼴 (#3774 단계 2, #6603 시안 8 C9 ④).
+// 설정 > 모양 > 글꼴 (#3774 단계 2, #6603 시안 8 C9 ④, #6703 시안 12-10 F1~F4).
 //
 // 기본은 시스템 서체다. 본문·코드 두 줄에서 목록(글꼴 파일 0개, 바깥 요청 0건)으로만 고른다.
 // 묶음 차례는 앱 언어에 맞춘다:
-//   - 한국어 · 일본어 · 중국어 간체 · 중국어 번체: 「시스템 서체」 아래 해당 언어 글꼴 묶음 →
-//     이 기기에 설치된 글꼴 묶음.
-//   - 영어 · 스페인어 · 프랑스어 등: 언어 묶음 없이 「시스템 서체」 다음에 설치된 글꼴 묶음.
+//   - 한국어 · 일본어 · 중국어 간체 · 중국어 번체: 「시스템 서체」 아래 해당 언어 글꼴 묶음
+//     (맥 앱은 시스템 지원 언어 감지 · 브라우저는 정해 둔 목록) → 이 기기에 설치된 글꼴 묶음(F1).
+//   - 영어 · 스페인어 · 프랑스어 등: 언어 묶음 없이 「시스템 서체」 다음에 설치된 글꼴 한 묶음(F4).
+//   - 묶음 머리의 글꼴 수는 오른쪽 끝에 옅게 서고, 목록 맨 위 찾기 칸으로 한 · 영 이름 검색(F2 · F3).
 //
 // 설치된 글꼴 목록:
 //   - 맥 데스크탑 앱: 옛 「설치된 글꼴」 줄은 없애고, 0-인자 `installed_fonts_list` 명령으로
@@ -76,6 +78,7 @@ export function FontFamilyRows({
   const source: InstalledFontsSource = installedSourceOverride ?? installedFontsSource();
   const fetchFonts = loadFontsOverride ?? loadAvailableFontFamilies;
   const [families, setFamilies] = useState<string[]>([]);
+  const [installedFonts, setInstalledFonts] = useState<InstalledFontRecord[] | null>(null);
   const [list, setList] = useState<ListState>(() =>
     source === "desktop"
       ? { status: "loading" }
@@ -87,17 +90,23 @@ export function FontFamilyRows({
   const loadList = useCallback(async () => {
     setList({ status: "loading" });
     const result = await fetchFonts();
-    if (result.status === "ok") setFamilies(result.families);
+    if (result.status === "ok") {
+      setFamilies(result.families);
+      setInstalledFonts(result.fonts ?? null);
+    }
     setList(result);
   }, [fetchFonts]);
 
-  // 맥 데스크탑 앱에서는 권한 팝업 없이 CoreText 이름 목록을 바로 읽을 수 있으므로 처음 한 번 채운다.
+  // 맥 데스크탑 앱에서는 권한 팝업 없이 CoreText 이름·지원 언어 목록을 바로 읽을 수 있으므로 처음 한 번 채운다.
   useEffect(() => {
     if (source !== "desktop") return;
     let cancelled = false;
     void fetchFonts().then((result) => {
       if (cancelled) return;
-      if (result.status === "ok") setFamilies(result.families);
+      if (result.status === "ok") {
+        setFamilies(result.families);
+        setInstalledFonts(result.fonts ?? null);
+      }
       setList(result);
     });
     return () => {
@@ -112,6 +121,7 @@ export function FontFamilyRows({
   }, [source, list.status, loadList]);
 
   const authoritativeFamilies = list.status === "ok" ? families : null;
+  const authoritativeFonts = list.status === "ok" ? installedFonts : null;
 
   const sansAvailability = useMemo(
     () => resolveFontAvailability(fontSans, authoritativeFamilies, probeFont),
@@ -144,9 +154,10 @@ export function FontFamilyRows({
         kind: "sans",
         locale: appLocale,
         installedFamilies: authoritativeFamilies,
+        installedFonts: authoritativeFonts,
         probe: probeFont,
       }),
-    [appLocale, authoritativeFamilies, probeFont]
+    [appLocale, authoritativeFamilies, authoritativeFonts, probeFont]
   );
   const monoGroups = useMemo(
     () =>
@@ -154,9 +165,10 @@ export function FontFamilyRows({
         kind: "mono",
         locale: appLocale,
         installedFamilies: authoritativeFamilies,
+        installedFonts: authoritativeFonts,
         probe: probeFont,
       }),
-    [appLocale, authoritativeFamilies, probeFont]
+    [appLocale, authoritativeFamilies, authoritativeFonts, probeFont]
   );
 
   // 줄 밖 안내와 목록 안 상태 문구는 같은 사전 키(같은 낱말)를 쓴다.
@@ -207,12 +219,8 @@ export function FontFamilyRows({
           : false;
     const label =
       source === "desktop"
-        ? installedCount > 0
-          ? t("settings.font.groupInstalledMacCount", { count: installedCount })
-          : t("settings.font.groupInstalledMac")
-        : installedCount > 0
-          ? t("settings.font.groupInstalledCount", { count: installedCount })
-          : t("settings.font.groupInstalled");
+        ? t("settings.font.groupInstalledMac")
+        : t("settings.font.groupInstalled");
     return { showGroup, label };
   };
 
@@ -397,6 +405,11 @@ function FontField({
             ? t("settings.font.pickerBodyLabel")
             : t("settings.font.pickerCodeLabel")
         }
+        searchPlaceholder={t("settings.font.searchPlaceholder")}
+        searchClearLabel={t("settings.font.searchClear")}
+        searchResultsGroupLabel={t("settings.font.searchResultsGroup")}
+        searchEmptyLabel={t("settings.font.searchEmpty")}
+        formatCount={(count) => localeService.formatNumber(count)}
         installedStatusLabel={installedStatusLabel}
         retryLabel={t("settings.font.listRetry")}
         ariaLabelledBy={`font-${kind}-label`}

@@ -4354,32 +4354,10 @@ export const catalog: MessageCatalog = {
       "value": "此裝置已安裝的字體"
     }
   ],
-  "settings.font.groupInstalledCount": [
-    {
-      "type": 0,
-      "value": "此裝置已安裝的字體 · "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
   "settings.font.groupInstalledMac": [
     {
       "type": 0,
       "value": "這部 Mac 已安裝的字體"
-    }
-  ],
-  "settings.font.groupInstalledMacCount": [
-    {
-      "type": 0,
-      "value": "這部 Mac 已安裝的字體 · "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
     }
   ],
   "settings.font.groupJapanese": [
@@ -4501,6 +4479,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "漢字 Aa 123"
+    }
+  ],
+  "settings.font.searchClear": [
+    {
+      "type": 0,
+      "value": "清除搜尋"
+    }
+  ],
+  "settings.font.searchEmpty": [
+    {
+      "type": 0,
+      "value": "沒有相符的字體。"
+    }
+  ],
+  "settings.font.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "搜尋字體名稱"
+    }
+  ],
+  "settings.font.searchResultsGroup": [
+    {
+      "type": 0,
+      "value": "找到的字體"
     }
   ],
   "settings.font.systemDefault": [

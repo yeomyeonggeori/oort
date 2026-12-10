@@ -4639,32 +4639,10 @@ export const catalog: MessageCatalog = {
       "value": "Instaladas en este dispositivo"
     }
   ],
-  "settings.font.groupInstalledCount": [
-    {
-      "type": 0,
-      "value": "Instaladas en este dispositivo · "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
   "settings.font.groupInstalledMac": [
     {
       "type": 0,
       "value": "Instaladas en esta Mac"
-    }
-  ],
-  "settings.font.groupInstalledMacCount": [
-    {
-      "type": 0,
-      "value": "Instaladas en esta Mac · "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
     }
   ],
   "settings.font.groupJapanese": [
@@ -4786,6 +4764,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Aa Ññ 123"
+    }
+  ],
+  "settings.font.searchClear": [
+    {
+      "type": 0,
+      "value": "Limpiar búsqueda"
+    }
+  ],
+  "settings.font.searchEmpty": [
+    {
+      "type": 0,
+      "value": "No hay fuentes que coincidan."
+    }
+  ],
+  "settings.font.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "Buscar fuentes por nombre"
+    }
+  ],
+  "settings.font.searchResultsGroup": [
+    {
+      "type": 0,
+      "value": "Fuentes encontradas"
     }
   ],
   "settings.font.systemDefault": [

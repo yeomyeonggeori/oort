@@ -4334,32 +4334,10 @@ export const catalog: MessageCatalog = {
       "value": "このデバイスにインストール済み"
     }
   ],
-  "settings.font.groupInstalledCount": [
-    {
-      "type": 0,
-      "value": "このデバイスにインストール済み · "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
   "settings.font.groupInstalledMac": [
     {
       "type": 0,
       "value": "このMacにインストール済み"
-    }
-  ],
-  "settings.font.groupInstalledMacCount": [
-    {
-      "type": 0,
-      "value": "このMacにインストール済み · "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
     }
   ],
   "settings.font.groupJapanese": [
@@ -4481,6 +4459,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "あいう Aa 123"
+    }
+  ],
+  "settings.font.searchClear": [
+    {
+      "type": 0,
+      "value": "検索をクリア"
+    }
+  ],
+  "settings.font.searchEmpty": [
+    {
+      "type": 0,
+      "value": "一致するフォントがありません。"
+    }
+  ],
+  "settings.font.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "フォント名で探す"
+    }
+  ],
+  "settings.font.searchResultsGroup": [
+    {
+      "type": 0,
+      "value": "見つかったフォント"
     }
   ],
   "settings.font.systemDefault": [

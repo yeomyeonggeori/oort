@@ -1,5 +1,5 @@
 // =============================================================================
-// 사용자 글꼴 (#3774 단계 2, #6603 시안 8 C9 ④, 설정 > 모양 > 글꼴).
+// 사용자 글꼴 (#3774 단계 2, #6603 시안 8 C9 ④, #6703 시안 12-10 F1~F4, 설정 > 모양 > 글꼴).
 //
 // 기본은 시스템 서체다. 앱은 글꼴을 번들하지 않고, 사람이 자기 기기에 설치한 글꼴의
 // **이름**만 고르거나 적는다(VS Code의 font family 설정과 같은 모양). 본문과 코드, 두 칸까지다.
@@ -29,12 +29,18 @@ import {
   FONT_GROUP_CANDIDATES,
   KOREAN_MONO_FONT_CANDIDATES,
   KOREAN_SANS_FONT_CANDIDATES,
+  findFontMatchRanges,
   fontLanguageGroupForLocale,
+  fontSearchAliases,
   isLanguageFontFamily,
   languageFontCandidates,
+  matchFontSearch,
   normalizeFontKey,
+  normalizeFontLanguageTags,
   type FontKind,
   type FontLanguageGroup,
+  type FontMatchRange,
+  type FontSearchMatch,
 } from "@momo/core/design/fontGroups";
 import { isMacDesktop, listDesktopInstalledFonts } from "@/lib/tauri";
 
@@ -47,14 +53,18 @@ export {
   FONT_NAME_PATTERN,
   KOREAN_MONO_FONT_CANDIDATES,
   KOREAN_SANS_FONT_CANDIDATES,
+  findFontMatchRanges,
   fontLanguageGroupForLocale,
+  fontSearchAliases,
   isLanguageFontFamily,
   languageFontCandidates,
+  matchFontSearch,
   normalizeFontKey,
+  normalizeFontLanguageTags,
   normalizeFontName,
   parseFontName,
 };
-export type { FontKind, FontLanguageGroup, FontNameResult };
+export type { FontKind, FontLanguageGroup, FontMatchRange, FontNameResult, FontSearchMatch };
 
 export type FontAvailability = "installed" | "missing" | "unknown";
 
@@ -250,43 +260,102 @@ export function resolveFontAvailability(
   return probe(safe);
 }
 
+export interface InstalledFontRecord {
+  name: string;
+  localizedName?: string;
+  /**
+   * 시스템(맥 앱 CoreText)이 알려 준 지원 언어 표지(#6703).
+   * undefined이면 지원 언어 정보를 읽지 못한 경로(브라우저 queryLocalFonts 등)이고,
+   * 빈 배열([])이면 시스템이 4종 CJK 언어를 지원하지 않는다고 보고한 글꼴이다.
+   */
+  languages?: readonly FontLanguageGroup[];
+}
+
 export interface FontPickerOption {
   name: string;
+  localizedName?: string;
   installed: boolean;
 }
 
 export interface FontPickerGroups {
   /** 현재 앱 언어에 해당하는 글꼴 묶음 ID. 영어 · 스페인어 · 프랑스어 등은 null. */
   languageGroup: FontLanguageGroup | null;
-  /** 첫 묶음: 현재 앱 언어의 설치된 글꼴(추천 순 + 추가 설치 글꼴). 없는 글꼴은 그리지 않는다. */
+  /** 첫 묶음: 현재 앱 언어의 설치된 글꼴(추천 순 + 추가/감지 설치 글꼴). 없는 글꼴은 그리지 않는다. */
   language: FontPickerOption[];
   /** 다음 묶음: 이 기기에 설치된 나머지 글꼴(가나다·알파벳순, 첫 묶음과 중복 0). */
   installed: FontPickerOption[];
 }
 
+function toPickerOption(record: InstalledFontRecord): FontPickerOption {
+  return record.localizedName
+    ? { name: record.name, localizedName: record.localizedName, installed: true }
+    : { name: record.name, installed: true };
+}
+
 /**
- * 글꼴 고르개 목록의 묶음을 앱 언어에 맞춰 만든다(#6603).
- * - 한국어 · 일본어 · 중국어 간체 · 중국어 번체: 해당 언어의 설치된 글꼴을 첫 묶음에 담고,
- *   나머지 설치 글꼴을 다음 묶음에 담는다(이 기기에 없는 글꼴은 그리지 않는다).
+ * 글꼴 고르개 목록의 묶음을 앱 언어에 맞춰 만든다(#6603, #6703).
+ * - 맥 앱(`installedFonts`에 시스템 지원 언어 표지가 있을 때):
+ *   한국어 · 일본어 · 중국어 간체 · 중국어 번체면 그 언어를 실제로 지원하는 글꼴(직접 깐 글꼴 포함)을
+ *   「시스템 서체」 아래 첫 묶음에 담고, 나머지를 다음 묶음에 담는다(F1).
+ * - 브라우저(지원 언어를 못 읽을 때): 지금의 정해 둔 목록(`FONT_GROUP_CANDIDATES` ·
+ *   `isLanguageFontFamily`)으로 묶는다.
  * - 영어 · 스페인어 · 프랑스어 등 나머지 언어: 언어 묶음 없이(`languageGroup: null`, `language: []`)
- *   설치된 모든 글꼴을 `installed` 묶음에 담는다.
+ *   설치된 모든 글꼴을 `installed` 한 묶음에 담는다(F4).
  */
 export function buildFontPickerGroups(params: {
   kind: FontKind;
   locale?: string | null;
   installedFamilies: readonly string[] | null;
+  installedFonts?: readonly InstalledFontRecord[] | null;
   probe?: FontProbe;
 }): FontPickerGroups {
-  const { kind, locale, installedFamilies, probe = probeFontInstalled } = params;
+  const { kind, locale, installedFamilies, installedFonts, probe = probeFontInstalled } = params;
   const languageGroup = fontLanguageGroupForLocale(locale);
 
-  const installedByKey = new Map<string, string>();
-  if (installedFamilies !== null) {
+  const installedByKey = new Map<string, InstalledFontRecord>();
+  const hasAuthoritativeList =
+    (installedFonts !== undefined && installedFonts !== null) || installedFamilies !== null;
+  let hasLanguageMetadata = false;
+
+  if (installedFonts !== undefined && installedFonts !== null) {
+    for (const raw of installedFonts) {
+      const clean = normalizeFontName(raw.name);
+      if (clean === undefined || clean.startsWith(".")) continue;
+      const key = normalizeFontKey(clean);
+      const rawLocalized = normalizeFontName(raw.localizedName);
+      const localizedName =
+        rawLocalized !== undefined &&
+        !rawLocalized.startsWith(".") &&
+        normalizeFontKey(rawLocalized) !== key
+          ? rawLocalized
+          : undefined;
+      const languages =
+        raw.languages !== undefined ? normalizeFontLanguageTags(raw.languages) : undefined;
+      if (languages !== undefined) hasLanguageMetadata = true;
+
+      const existing = installedByKey.get(key);
+      if (existing) {
+        if (!existing.localizedName && localizedName) existing.localizedName = localizedName;
+        if (languages !== undefined) {
+          existing.languages = normalizeFontLanguageTags([
+            ...(existing.languages ?? []),
+            ...languages,
+          ]);
+        }
+      } else {
+        installedByKey.set(key, {
+          name: clean,
+          ...(localizedName ? { localizedName } : {}),
+          ...(languages !== undefined ? { languages } : {}),
+        });
+      }
+    }
+  } else if (installedFamilies !== null) {
     for (const raw of installedFamilies) {
       const clean = normalizeFontName(raw);
       if (clean !== undefined && !clean.startsWith(".")) {
         const key = normalizeFontKey(clean);
-        if (!installedByKey.has(key)) installedByKey.set(key, clean);
+        if (!installedByKey.has(key)) installedByKey.set(key, { name: clean });
       }
     }
   }
@@ -295,46 +364,54 @@ export function buildFontPickerGroups(params: {
   const languageInstalled: FontPickerOption[] = [];
 
   if (languageGroup !== null) {
+    const belongsToLanguageGroup = (record: InstalledFontRecord): boolean => {
+      if (hasLanguageMetadata && record.languages !== undefined) {
+        return record.languages.includes(languageGroup);
+      }
+      return isLanguageFontFamily(record.name, languageGroup, kind);
+    };
+
     for (const candidate of languageFontCandidates(languageGroup, kind)) {
       const key = normalizeFontKey(candidate);
       if (languageSeen.has(key)) continue;
-      languageSeen.add(key);
 
-      if (installedFamilies !== null) {
+      if (hasAuthoritativeList) {
         const matched = installedByKey.get(key);
-        if (matched !== undefined) {
-          languageInstalled.push({ name: matched, installed: true });
+        if (matched !== undefined && belongsToLanguageGroup(matched)) {
+          languageSeen.add(key);
+          languageInstalled.push(toPickerOption(matched));
         }
       } else if (probe(candidate) === "installed") {
+        languageSeen.add(key);
         languageInstalled.push({ name: candidate, installed: true });
       }
     }
 
-    if (installedFamilies !== null) {
-      const extraLanguage: string[] = [];
-      for (const [key, family] of installedByKey.entries()) {
+    if (hasAuthoritativeList) {
+      const extraLanguage: InstalledFontRecord[] = [];
+      for (const [key, record] of installedByKey.entries()) {
         if (languageSeen.has(key)) continue;
-        if (isLanguageFontFamily(family, languageGroup, kind)) {
+        if (belongsToLanguageGroup(record)) {
           languageSeen.add(key);
-          extraLanguage.push(family);
+          extraLanguage.push(record);
         }
       }
-      extraLanguage.sort((a, b) => a.localeCompare(b));
-      for (const family of extraLanguage) {
-        languageInstalled.push({ name: family, installed: true });
+      extraLanguage.sort((a, b) => a.name.localeCompare(b.name, "en"));
+      for (const record of extraLanguage) {
+        languageInstalled.push(toPickerOption(record));
       }
     }
   }
 
   const restInstalled: FontPickerOption[] = [];
-  if (installedFamilies !== null) {
-    const remaining: string[] = [];
-    for (const [key, family] of installedByKey.entries()) {
-      if (!languageSeen.has(key)) remaining.push(family);
+  if (hasAuthoritativeList) {
+    const remaining: InstalledFontRecord[] = [];
+    for (const [key, record] of installedByKey.entries()) {
+      if (!languageSeen.has(key)) remaining.push(record);
     }
-    remaining.sort((a, b) => a.localeCompare(b));
-    for (const family of remaining) {
-      restInstalled.push({ name: family, installed: true });
+    remaining.sort((a, b) => a.name.localeCompare(b.name, "en"));
+    for (const record of remaining) {
+      restInstalled.push(toPickerOption(record));
     }
   }
 
@@ -348,10 +425,10 @@ export function buildFontPickerGroups(params: {
 // ---- 설치된 글꼴 목록 (Local Font Access · 맥 데스크탑 셸) ---------------------
 // Chromium 계열의 `window.queryLocalFonts`는 보안 컨텍스트, 사용자 제스처, 권한이 필요하다.
 // WKWebView(Tauri macOS)에는 없으므로, 맥 데스크탑 앱에서는 0-인자 `installed_fonts_list`
-// 명령으로 설치된 글꼴 이름만 받는다(#6603).
+// 명령으로 설치된 글꼴 이름과 지원 언어 표지만 받는다(#6603, #6703).
 
 export type InstalledFontsResult =
-  | { status: "ok"; families: string[] }
+  | { status: "ok"; families: string[]; fonts?: InstalledFontRecord[] }
   | { status: "unsupported" }
   | { status: "denied" }
   | { status: "error" };
@@ -393,7 +470,7 @@ export async function loadInstalledFontFamilies(
       const name = normalizeFontName(font.family);
       if (name !== undefined && !name.startsWith(".")) seen.add(name);
     }
-    return { status: "ok", families: [...seen].sort((a, b) => a.localeCompare(b)) };
+    return { status: "ok", families: [...seen].sort((a, b) => a.localeCompare(b, "en")) };
   } catch (error) {
     const name = error instanceof Error ? error.name : "";
     return name === "NotAllowedError" || name === "SecurityError"

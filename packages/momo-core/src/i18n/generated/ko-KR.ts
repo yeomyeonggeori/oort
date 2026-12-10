@@ -30330,32 +30330,10 @@ export const catalog: MessageCatalog = {
       "value": "이 기기에 설치된 글꼴"
     }
   ],
-  "settings.font.groupInstalledCount": [
-    {
-      "type": 0,
-      "value": "이 기기에 설치된 글꼴 · "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
   "settings.font.groupInstalledMac": [
     {
       "type": 0,
       "value": "이 맥에 설치된 글꼴"
-    }
-  ],
-  "settings.font.groupInstalledMacCount": [
-    {
-      "type": 0,
-      "value": "이 맥에 설치된 글꼴 · "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
     }
   ],
   "settings.font.groupJapanese": [
@@ -30477,6 +30455,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "가나다 Aa 123"
+    }
+  ],
+  "settings.font.searchClear": [
+    {
+      "type": 0,
+      "value": "찾기 지우기"
+    }
+  ],
+  "settings.font.searchEmpty": [
+    {
+      "type": 0,
+      "value": "맞는 글꼴이 없어요."
+    }
+  ],
+  "settings.font.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "글꼴 이름 찾기"
+    }
+  ],
+  "settings.font.searchResultsGroup": [
+    {
+      "type": 0,
+      "value": "찾은 글꼴"
     }
   ],
   "settings.font.systemDefault": [

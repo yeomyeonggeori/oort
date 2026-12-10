@@ -8,6 +8,8 @@
 // 목록에 있더라도 이 기기에 설치되지 않은 글꼴은 그리지 않는다.
 // =============================================================================
 
+import rawFontAliasGroups from "./fontAliases.json";
+
 export type FontKind = "sans" | "mono";
 export type FontLanguageGroup = "ko" | "ja" | "zh-Hans" | "zh-Hant";
 
@@ -17,6 +19,62 @@ export const FONT_LANGUAGE_GROUPS: readonly FontLanguageGroup[] = [
   "zh-Hans",
   "zh-Hant",
 ] as const;
+
+const FONT_LANGUAGE_GROUP_SET: ReadonlySet<string> = new Set(FONT_LANGUAGE_GROUPS);
+
+export function isFontLanguageGroup(value: unknown): value is FontLanguageGroup {
+  return typeof value === "string" && FONT_LANGUAGE_GROUP_SET.has(value);
+}
+
+/**
+ * 시스템이 알려 준 BCP-47 언어 표지 목록을 닫힌 4종 언어 묶음 표지(`ko` · `ja` ·
+ * `zh-Hans` · `zh-Hant`)로 정리한다(#6703).
+ *
+ * 1차 언어 서브태그를 정확히 대조하므로 `kok`/`kok-Latn`(콘카니어)이 한국어(`ko`)로
+ * 오분류되지 않는다. bare `zh`는 명시적 `zh-Hans`/`zh-Hant`가 함께 없을 때만 양쪽 모두로 편다.
+ */
+export function normalizeFontLanguageTags(raw: readonly unknown[]): FontLanguageGroup[] {
+  const out = new Set<FontLanguageGroup>();
+  let sawBareZh = false;
+  let sawExplicitZh = false;
+
+  for (const item of raw) {
+    if (typeof item !== "string") continue;
+    const trimmed = item.trim();
+    if (!trimmed) continue;
+    const parts = trimmed
+      .replace(/_/g, "-")
+      .split("-")
+      .filter(Boolean)
+      .map((part) => part.toLowerCase());
+    const primary = parts[0];
+    if (!primary) continue;
+
+    if (primary === "ko") {
+      out.add("ko");
+    } else if (primary === "ja") {
+      out.add("ja");
+    } else if (primary === "zh") {
+      const rest = parts.slice(1);
+      if (rest.some((tag) => tag === "hant" || tag === "tw" || tag === "hk" || tag === "mo")) {
+        out.add("zh-Hant");
+        sawExplicitZh = true;
+      } else if (rest.some((tag) => tag === "hans" || tag === "cn" || tag === "sg")) {
+        out.add("zh-Hans");
+        sawExplicitZh = true;
+      } else {
+        sawBareZh = true;
+      }
+    }
+  }
+
+  if (sawBareZh && !sawExplicitZh) {
+    out.add("zh-Hans");
+    out.add("zh-Hant");
+  }
+
+  return FONT_LANGUAGE_GROUPS.filter((group) => out.has(group));
+}
 
 /** 대소문자 · NFC 정규화 차이를 흡수하는 비교 키. */
 export function normalizeFontKey(name: string): string {
@@ -335,4 +393,176 @@ export function isLanguageFontFamily(
     if (group === "ja" && KANA_FONT_NAME_RE.test(name)) return true;
   }
   return EXTRA_KEYS[group][kind].has(key);
+}
+
+// ---- 한 · 영 글꼴 이름 검색과 강조 구간 (#6703, 시안 12-10 F2) -----------------
+
+const ALIAS_INDEX: ReadonlyMap<string, readonly string[]> = (() => {
+  const map = new Map<string, string[]>();
+  for (const group of rawFontAliasGroups as readonly (readonly string[])[]) {
+    for (const rawName of group) {
+      const key = normalizeFontKey(rawName);
+      let list = map.get(key);
+      if (!list) {
+        list = [];
+        map.set(key, list);
+      }
+      for (const other of group) {
+        if (normalizeFontKey(other) === key) continue;
+        if (!list.some((existing) => normalizeFontKey(existing) === normalizeFontKey(other))) {
+          list.push(other);
+        }
+      }
+    }
+  }
+  return map;
+})();
+
+/**
+ * 글꼴의 검색용 보조 이름(시스템 현지화 이름 · 한/영 별칭) 목록을 돌려준다(#6703).
+ * 정식 이름과 중복되는 항목은 제외한다.
+ */
+export function fontSearchAliases(name: string, localizedName?: string): string[] {
+  const canonicalKey = normalizeFontKey(name);
+  const seen = new Set<string>([canonicalKey]);
+  const aliases: string[] = [];
+
+  const pushAlias = (candidate: string | undefined) => {
+    if (!candidate) return;
+    const clean = candidate.normalize("NFC").trim();
+    if (!clean) return;
+    const key = normalizeFontKey(clean);
+    if (seen.has(key)) return;
+    seen.add(key);
+    aliases.push(clean);
+  };
+
+  pushAlias(localizedName);
+  for (const entry of ALIAS_INDEX.get(canonicalKey) ?? []) {
+    pushAlias(entry);
+  }
+  if (localizedName) {
+    for (const entry of ALIAS_INDEX.get(normalizeFontKey(localizedName)) ?? []) {
+      pushAlias(entry);
+    }
+  }
+  return aliases;
+}
+
+export interface FontMatchRange {
+  start: number;
+  end: number;
+}
+
+export interface FontSearchMatch {
+  source: "name" | "alias";
+  matchedText: string;
+  ranges: FontMatchRange[];
+}
+
+interface LowerMapping {
+  lower: string;
+  /** `lower`의 각 UTF-16 오프셋이 원본 문자열의 어느 UTF-16 구간을 가리키는지. */
+  starts: number[];
+  ends: number[];
+}
+
+function buildLowerMapping(text: string, stripWhitespace: boolean): LowerMapping {
+  let lower = "";
+  const starts: number[] = [];
+  const ends: number[] = [];
+
+  for (let i = 0; i < text.length; ) {
+    const cp = text.codePointAt(i)!;
+    const charLen = cp > 0xffff ? 2 : 1;
+    const slice = text.slice(i, i + charLen);
+    if (stripWhitespace && /\s/.test(slice)) {
+      i += charLen;
+      continue;
+    }
+    const lowered = slice.toLowerCase();
+    for (let j = 0; j < lowered.length; j += 1) {
+      starts.push(i);
+      ends.push(i + charLen);
+    }
+    lower += lowered;
+    i += charLen;
+  }
+
+  return { lower, starts, ends };
+}
+
+function findRangesWithMapping(text: string, needle: string, stripWhitespace: boolean): FontMatchRange[] {
+  if (!needle) return [];
+  const mapping = buildLowerMapping(text, stripWhitespace);
+  if (!mapping.lower) return [];
+
+  const ranges: FontMatchRange[] = [];
+  let cursor = 0;
+  while (cursor <= mapping.lower.length - needle.length) {
+    const found = mapping.lower.indexOf(needle, cursor);
+    if (found < 0) break;
+    const start = mapping.starts[found]!;
+    const end = mapping.ends[found + needle.length - 1]!;
+    const prev = ranges[ranges.length - 1];
+    if (prev && start <= prev.end) {
+      prev.end = Math.max(prev.end, end);
+    } else {
+      ranges.push({ start, end });
+    }
+    cursor = found + needle.length;
+  }
+  return ranges;
+}
+
+/**
+ * 대소문자 · NFC 정규화를 흡수해 `text`에서 `rawQuery`와 일치하는 모든 강조 구간을 찾는다.
+ * 공백이 포함된 직접 일치에 실패하면 공백을 뺀 일치로 한 번 더 찾는다(예: 「맑은고딕」 ↔ 「맑은 고딕」).
+ */
+export function findFontMatchRanges(text: string, rawQuery: string): FontMatchRange[] {
+  const nfcText = text.normalize("NFC");
+  const query = rawQuery.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+  if (!query) return [];
+
+  const direct = findRangesWithMapping(nfcText, query, false);
+  if (direct.length > 0) return direct;
+
+  const compactQuery = query.replace(/\s+/g, "");
+  if (!compactQuery) return [];
+  return findRangesWithMapping(nfcText, compactQuery, true);
+}
+
+/**
+ * 글꼴이 검색어와 맞는지 정식 이름 · 시스템 현지화 이름 · 한/영 별칭 순으로 판정하고
+ * 강조 구간을 돌려준다(#6703, 시안 12-10 F2).
+ */
+export function matchFontSearch(
+  font: { name: string; localizedName?: string },
+  rawQuery: string
+): FontSearchMatch | null {
+  const query = rawQuery.normalize("NFC").trim();
+  if (!query) return null;
+
+  const canonical = font.name.normalize("NFC");
+  const directRanges = findFontMatchRanges(canonical, query);
+  if (directRanges.length > 0) {
+    return {
+      source: "name",
+      matchedText: canonical,
+      ranges: directRanges,
+    };
+  }
+
+  for (const alias of fontSearchAliases(canonical, font.localizedName)) {
+    const aliasRanges = findFontMatchRanges(alias, query);
+    if (aliasRanges.length > 0) {
+      return {
+        source: "alias",
+        matchedText: alias,
+        ranges: aliasRanges,
+      };
+    }
+  }
+
+  return null;
 }

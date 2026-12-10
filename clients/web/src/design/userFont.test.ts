@@ -339,10 +339,116 @@ describe("installedFontsSource & loadAvailableFontFamilies (#6603)", () => {
     const desktopResult = await loadAvailableFontFamilies({}, true, async () => ({
       status: "ok",
       families: ["Apple SD Gothic Neo", "Menlo"],
+      fonts: [
+        { name: "Apple SD Gothic Neo", localizedName: "Apple SD 산돌고딕 Neo", languages: ["ko"] },
+        { name: "Menlo", languages: [] },
+      ],
     }));
-    expect(desktopResult).toEqual({ status: "ok", families: ["Apple SD Gothic Neo", "Menlo"] });
+    expect(desktopResult).toEqual({
+      status: "ok",
+      families: ["Apple SD Gothic Neo", "Menlo"],
+      fonts: [
+        { name: "Apple SD Gothic Neo", localizedName: "Apple SD 산돌고딕 Neo", languages: ["ko"] },
+        { name: "Menlo", languages: [] },
+      ],
+    });
 
     const browserResult = await loadAvailableFontFamilies(browserHost, false);
     expect(browserResult).toEqual({ status: "ok", families: ["Menlo"] });
+    expect(browserResult.status === "ok" ? browserResult.fonts : undefined).toBeUndefined();
+  });
+});
+
+describe("buildFontPickerGroups (#6703 F1 · F4: 시스템 지원 언어 감지 묶음)", () => {
+  const desktopFonts = [
+    { name: "Apple SD Gothic Neo", localizedName: "Apple SD 산돌고딕 Neo", languages: ["ko"] as const },
+    { name: "My Custom Korean", localizedName: "내 맞춤 한글체", languages: ["ko"] as const },
+    { name: "Pretendard", languages: [] as const },
+    { name: "Custom Studio JP", languages: ["ja"] as const },
+    { name: "Custom Studio SC", languages: ["zh-Hans"] as const },
+    { name: "Custom Studio TC", languages: ["zh-Hant"] as const },
+    { name: "Helvetica", languages: [] as const },
+  ];
+
+  it("groups user-installed CJK fonts into the first language group using system-reported language tags (F1)", () => {
+    const ko = buildFontPickerGroups({
+      kind: "sans",
+      locale: "ko-KR",
+      installedFamilies: desktopFonts.map((f) => f.name),
+      installedFonts: desktopFonts,
+    });
+    expect(ko.languageGroup).toBe("ko");
+    // Recommended candidate first, then user-installed Korean-supporting font, preserving localizedName.
+    expect(ko.language).toEqual([
+      { name: "Apple SD Gothic Neo", localizedName: "Apple SD 산돌고딕 Neo", installed: true },
+      { name: "My Custom Korean", localizedName: "내 맞춤 한글체", installed: true },
+    ]);
+    // Fonts whose system language tags do NOT include "ko" stay in the second group (even if named Pretendard).
+    expect(ko.installed.map((f) => f.name)).toEqual([
+      "Custom Studio JP",
+      "Custom Studio SC",
+      "Custom Studio TC",
+      "Helvetica",
+      "Pretendard",
+    ]);
+
+    const ja = buildFontPickerGroups({
+      kind: "sans",
+      locale: "ja-JP",
+      installedFamilies: desktopFonts.map((f) => f.name),
+      installedFonts: desktopFonts,
+    });
+    expect(ja.languageGroup).toBe("ja");
+    expect(ja.language.map((f) => f.name)).toEqual(["Custom Studio JP"]);
+
+    const sc = buildFontPickerGroups({
+      kind: "sans",
+      locale: "zh-Hans",
+      installedFamilies: desktopFonts.map((f) => f.name),
+      installedFonts: desktopFonts,
+    });
+    expect(sc.languageGroup).toBe("zh-Hans");
+    expect(sc.language.map((f) => f.name)).toEqual(["Custom Studio SC"]);
+
+    const tc = buildFontPickerGroups({
+      kind: "sans",
+      locale: "zh-Hant",
+      installedFamilies: desktopFonts.map((f) => f.name),
+      installedFonts: desktopFonts,
+    });
+    expect(tc.languageGroup).toBe("zh-Hant");
+    expect(tc.language.map((f) => f.name)).toEqual(["Custom Studio TC"]);
+  });
+
+  it("uses a single installed group with no language group for en-US, es-419, and fr-FR even with language tags (F4)", () => {
+    for (const locale of ["en-US", "es-419", "fr-FR"] as const) {
+      const latin = buildFontPickerGroups({
+        kind: "sans",
+        locale,
+        installedFamilies: desktopFonts.map((f) => f.name),
+        installedFonts: desktopFonts,
+      });
+      expect(latin.languageGroup, locale).toBeNull();
+      expect(latin.language, locale).toEqual([]);
+      expect(latin.installed.map((f) => f.name), locale).toEqual([
+        "Apple SD Gothic Neo",
+        "Custom Studio JP",
+        "Custom Studio SC",
+        "Custom Studio TC",
+        "Helvetica",
+        "My Custom Korean",
+        "Pretendard",
+      ]);
+    }
+  });
+
+  it("falls back to the curated static list when language metadata is absent (browser path)", () => {
+    const browser = buildFontPickerGroups({
+      kind: "sans",
+      locale: "ko-KR",
+      installedFamilies: ["Apple SD Gothic Neo", "My Custom Korean", "Pretendard", "Helvetica"],
+    });
+    expect(browser.language.map((f) => f.name)).toEqual(["Apple SD Gothic Neo", "Pretendard"]);
+    expect(browser.installed.map((f) => f.name)).toEqual(["Helvetica", "My Custom Korean"]);
   });
 });

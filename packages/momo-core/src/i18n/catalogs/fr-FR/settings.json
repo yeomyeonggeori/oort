@@ -160,9 +160,7 @@
   "settings.font.groupChineseSimplified": "Polices chinoises simplifiées",
   "settings.font.groupChineseTraditional": "Polices chinoises traditionnelles",
   "settings.font.groupInstalled": "Installées sur cet appareil",
-  "settings.font.groupInstalledCount": "Installées sur cet appareil · {count, number}",
   "settings.font.groupInstalledMac": "Installées sur ce Mac",
-  "settings.font.groupInstalledMacCount": "Installées sur ce Mac · {count, number}",
   "settings.font.notInstalled": "Non installée",
   "settings.font.missingNotice": "« {name} » n’est pas installée sur cet appareil ; la police système s’affiche à la place.",
   "settings.font.missingMonoNotice": "« {name} » n’est pas installée sur cet appareil ; la police à chasse fixe du système s’affiche à la place.",
@@ -175,5 +173,9 @@
   "settings.font.listRetry": "Réessayer",
   "settings.font.listDenied": "L’autorisation d’afficher les polices installées a été refusée. Autorisez l’accès dans les paramètres du site de votre navigateur.",
   "settings.font.listUnsupported": "Ce navigateur ne peut pas lire les polices installées ; seules la police système et celles affichées dans la liste sont disponibles.",
-  "settings.font.listEmpty": "Aucune police installée n’a été trouvée."
+  "settings.font.listEmpty": "Aucune police installée n’a été trouvée.",
+  "settings.font.searchPlaceholder": "Rechercher une police",
+  "settings.font.searchClear": "Effacer la recherche",
+  "settings.font.searchResultsGroup": "Polices trouvées",
+  "settings.font.searchEmpty": "Aucune police correspondante."
 }

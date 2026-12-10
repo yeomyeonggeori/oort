@@ -160,9 +160,7 @@
   "settings.font.groupChineseSimplified": "簡体字中国語フォント",
   "settings.font.groupChineseTraditional": "繁体字中国語フォント",
   "settings.font.groupInstalled": "このデバイスにインストール済み",
-  "settings.font.groupInstalledCount": "このデバイスにインストール済み · {count, number}",
   "settings.font.groupInstalledMac": "このMacにインストール済み",
-  "settings.font.groupInstalledMacCount": "このMacにインストール済み · {count, number}",
   "settings.font.notInstalled": "未インストール",
   "settings.font.missingNotice": "「{name}」はこのデバイスにないため、システムフォントで表示しています。",
   "settings.font.missingMonoNotice": "「{name}」はこのデバイスにないため、システム等幅フォントで表示しています。",
@@ -175,5 +173,9 @@
   "settings.font.listRetry": "再試行",
   "settings.font.listDenied": "フォント一覧を見る権限がありません。ブラウザのサイト設定で許可してください。",
   "settings.font.listUnsupported": "このブラウザではインストール済みフォント一覧を読み取れないため、システムフォントと一覧にあるフォントだけ選べます。",
-  "settings.font.listEmpty": "読み込めるインストール済みフォントが見つかりませんでした。"
+  "settings.font.listEmpty": "読み込めるインストール済みフォントが見つかりませんでした。",
+  "settings.font.searchPlaceholder": "フォント名で探す",
+  "settings.font.searchClear": "検索をクリア",
+  "settings.font.searchResultsGroup": "見つかったフォント",
+  "settings.font.searchEmpty": "一致するフォントがありません。"
 }
