@@ -307,7 +307,7 @@ async fn seed_with(su: &PgPool, with_connection: bool) -> Tenant {
         (
             t.owner_id,
             "human",
-            "성재",
+            "멤버 A",
             format!("owner-{}", t.owner_id.simple()),
         ),
         (

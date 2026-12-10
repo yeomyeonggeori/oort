@@ -375,9 +375,8 @@ const CONTROL_PRIMITIVES = [
 ] as const;
 
 /**
- * 컨테이너 프리미티브 — 담는 상자. 경계는 나누는 선이므로 `--line` 이 옳다.
- * (감사: *"card.tsx·dialog.tsx·dropdown-menu.tsx 도 border-line 이지만 그것들은
- * 컨테이너라 정당하다"*.)
+ * 컨테이너 프리미티브 — 담는 상자. 경계는 나누는 선이므로 `--line` 이 옳다
+ * (`card.tsx`·`dialog.tsx`·`dropdown-menu.tsx` 의 `border-line` 은 컨테이너 경계로 허용).
  */
 const CONTAINER_PRIMITIVES = [
   "calendar.tsx",

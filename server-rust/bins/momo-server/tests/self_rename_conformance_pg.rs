@@ -439,12 +439,12 @@ async fn self_rename_writes_db_roster_audit_and_outbox() {
         &http,
         &me_url(&base, fixture.workspace),
         &token,
-        &json!({"displayName": "  곽성재  "}),
+        &json!({"displayName": "  멤버 A  "}),
     )
     .await;
     assert_eq!(response.status(), 200, "self PATCH is 200");
     let body: Value = response.json().await.expect("rename body");
-    assert_eq!(body["member"]["displayName"], "곽성재");
+    assert_eq!(body["member"]["displayName"], "멤버 A");
     assert_eq!(body["member"]["handle"], fixture.member.handle);
     assert_eq!(body["member"]["kind"], "human");
     assert_eq!(
@@ -453,7 +453,7 @@ async fn self_rename_writes_db_roster_audit_and_outbox() {
     );
 
     let (display_name, handle, avatar) = stored_member(&su, fixture.member.id).await;
-    assert_eq!(display_name, "곽성재");
+    assert_eq!(display_name, "멤버 A");
     assert_eq!(
         handle, fixture.member.handle,
         "a displayName-only PATCH must not write handle"
@@ -487,7 +487,7 @@ async fn self_rename_writes_db_roster_audit_and_outbox() {
                 .unwrap_or(false)
         })
         .expect("caller is on the roster");
-    assert_eq!(mine["displayName"], "곽성재");
+    assert_eq!(mine["displayName"], "멤버 A");
     assert_eq!(mine["handle"], fixture.member.handle);
 
     assert_eq!(
@@ -506,7 +506,7 @@ async fn self_rename_writes_db_roster_audit_and_outbox() {
     );
     assert_eq!(broadcasts.len(), 2);
     assert_eq!(broadcasts[0].1, cent_channel(fixture.workspace, hit[0]));
-    assert!(broadcasts.iter().all(|row| row.2 == "곽성재"));
+    assert!(broadcasts.iter().all(|row| row.2 == "멤버 A"));
     assert!(broadcasts.iter().all(|row| row.3 == fixture.member.handle));
 }
 

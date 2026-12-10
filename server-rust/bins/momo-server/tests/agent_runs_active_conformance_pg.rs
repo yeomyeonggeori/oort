@@ -512,7 +512,7 @@ async fn setup() -> Setup {
 async fn active_1_rows_are_the_readers_rooms_and_counts_span_them() {
     let s = setup().await;
     let ws = seed_workspace(&s.su).await;
-    let (owner, owner_email) = seed_human(&s.su, ws, "owner", "성재").await;
+    let (owner, owner_email) = seed_human(&s.su, ws, "owner", "멤버 A").await;
     let (peer, peer_email) = seed_human(&s.su, ws, "member", "동료").await;
     let agent = seed_agent(&s.su, ws, owner, "grokbot").await;
 
@@ -631,7 +631,7 @@ async fn active_1_rows_are_the_readers_rooms_and_counts_span_them() {
 async fn active_2_counts_do_not_depend_on_the_page() {
     let s = setup().await;
     let ws = seed_workspace(&s.su).await;
-    let (owner, owner_email) = seed_human(&s.su, ws, "owner", "성재").await;
+    let (owner, owner_email) = seed_human(&s.su, ws, "owner", "멤버 A").await;
     let agent = seed_agent(&s.su, ws, owner, "grokbot").await;
     let other = seed_agent(&s.su, ws, owner, "teamai").await;
     let mut runs = Vec::new();
@@ -686,7 +686,7 @@ async fn active_2_counts_do_not_depend_on_the_page() {
 async fn active_3_scope_mine_is_what_i_asked_for() {
     let s = setup().await;
     let ws = seed_workspace(&s.su).await;
-    let (owner, owner_email) = seed_human(&s.su, ws, "owner", "성재").await;
+    let (owner, owner_email) = seed_human(&s.su, ws, "owner", "멤버 A").await;
     let (peer, peer_email) = seed_human(&s.su, ws, "member", "동료").await;
     let agent = seed_agent(&s.su, ws, owner, "grokbot").await;
     let room = seed_channel(&s.su, &s.app, ws, owner).await;
@@ -753,7 +753,7 @@ async fn active_3_scope_mine_is_what_i_asked_for() {
 async fn active_4_claimed_is_a_leased_queued_run() {
     let s = setup().await;
     let ws = seed_workspace(&s.su).await;
-    let (owner, owner_email) = seed_human(&s.su, ws, "owner", "성재").await;
+    let (owner, owner_email) = seed_human(&s.su, ws, "owner", "멤버 A").await;
     let agent = seed_agent(&s.su, ws, owner, "grokbot").await;
     let room = seed_channel(&s.su, &s.app, ws, owner).await;
     let leased = seed_run(&s.su, ws, agent, room, "queued", 30).await;
@@ -804,7 +804,7 @@ async fn active_4_claimed_is_a_leased_queued_run() {
 async fn active_5_refusals_and_tenants() {
     let s = setup().await;
     let ws = seed_workspace(&s.su).await;
-    let (owner, _owner_email) = seed_human(&s.su, ws, "owner", "성재").await;
+    let (owner, _owner_email) = seed_human(&s.su, ws, "owner", "멤버 A").await;
     let (peer, peer_email) = seed_human(&s.su, ws, "member", "동료").await;
     let agent = seed_agent(&s.su, ws, owner, "grokbot").await;
     let private = seed_channel(&s.su, &s.app, ws, owner).await;
@@ -915,7 +915,7 @@ async fn active_5_refusals_and_tenants() {
 async fn active_6_a_dm_run_is_its_two_peoples() {
     let s = setup().await;
     let ws = seed_workspace(&s.su).await;
-    let (owner, owner_email) = seed_human(&s.su, ws, "owner", "성재").await;
+    let (owner, owner_email) = seed_human(&s.su, ws, "owner", "멤버 A").await;
     let (peer, peer_email) = seed_human(&s.su, ws, "member", "동료").await;
     let agent = seed_agent(&s.su, ws, owner, "grokbot").await;
 

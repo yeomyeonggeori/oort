@@ -1294,7 +1294,7 @@ pub async fn remote_host_refuses_tool_in_tx(
     Ok(refused)
 }
 
-/// #3431 (ADR-0193 D18, 성재 결재 2026-10-03): the profile key migration 029
+/// #3431 (ADR-0193 D18, owner 결재 2026-10-03): the profile key migration 029
 /// seeds for Claude Code.
 pub const TOOL_CLAUDE: &str = "claude";
 

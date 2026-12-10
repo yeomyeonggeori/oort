@@ -106,7 +106,7 @@ impl NotificationKind {
         )
     }
 
-    /// What a missing desktop cell reads as: on, except `dm` (성재 2026-10-02: today's desktop does
+    /// What a missing desktop cell reads as: on, except `dm` (owner 2026-10-02: today's desktop does
     /// not banner DMs, `preference.ts`). Meaningless for a kind with no desktop cell.
     pub fn desktop_default(self) -> bool {
         self != NotificationKind::Dm

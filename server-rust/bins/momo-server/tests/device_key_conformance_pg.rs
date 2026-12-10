@@ -2709,7 +2709,7 @@ async fn h2_a_phone_key_is_registered_only_on_a_qr_linked_sign_in() {
     let (_, rotated) = w.rotate(&stolen).await;
     for session in [&stolen, &rotated.unwrap()] {
         let (status, body) = w
-            .register_key(session, &planted, "ios", "성재의 iPhone")
+            .register_key(session, &planted, "ios", "업무용 iPhone")
             .await;
         assert_eq!(status, 403, "{body}");
         assert_eq!(code(&body), Some("device_key_requires_linked_session"));
@@ -2737,16 +2737,16 @@ async fn h2_a_phone_key_is_registered_only_on_a_qr_linked_sign_in() {
     );
 
     // The stolen token links a "phone" of its own and registers on it.
-    let self_linked = w.link_phone(&stolen, "성재의 iPhone").await;
+    let self_linked = w.link_phone(&stolen, "업무용 iPhone").await;
     let (status, body) = w
-        .register_key(&self_linked, &planted, "ios", "성재의 iPhone")
+        .register_key(&self_linked, &planted, "ios", "업무용 iPhone")
         .await;
     assert_eq!(status, 201, "{body}");
     assert_eq!(body["deviceKey"]["linkedSession"], true);
     assert_eq!(body["deviceKey"]["linkedFromMac"], false, "{body}");
     let planted_id = Uuid::parse_str(body["deviceKey"]["id"].as_str().unwrap()).unwrap();
     // The owner clicks 「승인」 on it anyway: refused, by name.
-    let letter = w.endorsement(w.person_id, &root, root_id, &planted, "성재의 iPhone");
+    let letter = w.endorsement(w.person_id, &root, root_id, &planted, "업무용 iPhone");
     let (status, body) = w.endorse(&mac, planted_id, root_id, &letter).await;
     assert_eq!(status, 403, "{body}");
     assert_eq!(code(&body), Some("device_key_link_not_from_mac"));
@@ -2937,7 +2937,7 @@ async fn r3127_a_lineage_holds_one_phone_key_and_a_replacement_needs_the_mac() {
     let stolen = rotated.expect("rotated");
     let planted = DeviceKeyPair::new("planted");
     let (status, body) = w
-        .register_key(&stolen, &planted, "ios", "성재의 iPhone")
+        .register_key(&stolen, &planted, "ios", "업무용 iPhone")
         .await;
     assert_eq!(status, 409, "{body}");
     assert_eq!(code(&body), Some("device_key_lineage_has_phone_key"));

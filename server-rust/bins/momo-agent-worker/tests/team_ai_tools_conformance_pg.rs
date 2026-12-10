@@ -256,7 +256,7 @@ async fn seed(su: &PgPool, pool: &PgPool) -> Tenant {
         .execute(su)
         .await
         .expect("workspace");
-    insert_member(su, workspace_id, owner_id, "human", "성재", "owner").await;
+    insert_member(su, workspace_id, owner_id, "human", "멤버 A", "owner").await;
     insert_member(su, workspace_id, member_id, "human", "민수", "member").await;
     let agent_id = with_tenant_tx(pool, workspace_id, move |conn| {
         Box::pin(async move { team_ai::enable_in_tx(conn, workspace_id, owner_id).await })
