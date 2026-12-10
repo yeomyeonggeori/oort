@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Negative-control / sabotage self-tests for scripts/check_permission_matrix.py (#6645).
+"""Negative-control / sabotage self-tests for scripts/check_permission_matrix.py (#6645 · #6655).
 
 Proves that every invariant of ADR-0229 D2 권1 turns red when violated:
   1. Baseline repo passes (exit 0).
   2. Flipping any single cell (e.g. R03.workspace_admin × -> ○) fails.
-  3. Dropping a row or duplicating a row fails.
+  3. Dropping a row or duplicating a row in the matrix JSON fails.
   4. Changing a row's ADR action/condition text fails.
   5. Emptying `conditions` on a ◐ row fails.
   6. Marking a row `verified` with a nonexistent test function fails.
@@ -12,6 +12,11 @@ Proves that every invariant of ADR-0229 D2 권1 turns red when violated:
   8. Giving a `verified` row an `ownerSlot` or an `unverified` row `tests` fails.
   9. Inflating `summary.verifiedRows` to count an `unverified` row as passing fails.
  10. Dropping the `messengerMapContract` header fails.
+ 11. ADR-0229 D2 side: extra row (R79 / non-R row), duplicate row ID (79 rows or 78 rows),
+     or missing row (77 rows) fails.
+ 12. Verified test function body binding: pointing to another row's real test, mentioning the
+     row ID only in a comment / message substring / sibling function, or referencing a file
+     that never reads the matrix fails.
 """
 import copy
 import json
@@ -26,7 +31,9 @@ ADR = ROOT / "docs/adr/0229-who-can-do-what.md"
 MATRIX = ROOT / "docs/api/permission-matrix.golden.json"
 
 
-def run_checker(matrix_path: Path, root: Path = ROOT) -> subprocess.CompletedProcess:
+def run_checker(
+    matrix_path: Path, root: Path = ROOT, adr_path: Path = ADR
+) -> subprocess.CompletedProcess:
     return subprocess.run(
         [
             sys.executable,
@@ -34,13 +41,31 @@ def run_checker(matrix_path: Path, root: Path = ROOT) -> subprocess.CompletedPro
             "--root",
             str(root),
             "--adr",
-            str(ADR),
+            str(adr_path),
             "--matrix",
             str(matrix_path),
         ],
         capture_output=True,
         text=True,
     )
+
+
+def expect_red_adr(name: str, mutate_adr, expected_snippet: str) -> None:
+    adr_text = ADR.read_text(encoding="utf-8")
+    mutated_text = mutate_adr(adr_text)
+    assert mutated_text != adr_text, f"[{name}] ADR mutation had no effect"
+    with tempfile.TemporaryDirectory() as td:
+        mutated_adr = Path(td) / "0229-mutated.md"
+        mutated_adr.write_text(mutated_text, encoding="utf-8")
+        proc = run_checker(MATRIX, adr_path=mutated_adr)
+        if proc.returncode == 0:
+            raise AssertionError(f"[{name}] expected FAIL (exit 1), got PASS: {proc.stdout}")
+        combined = proc.stdout + proc.stderr
+        if expected_snippet not in combined:
+            raise AssertionError(
+                f"[{name}] expected stderr containing {expected_snippet!r}, got:\n{combined}"
+            )
+    print(f"  OK (RED as expected): {name}")
 
 
 def expect_red(name: str, mutate, expected_snippet: str) -> None:
@@ -159,7 +184,160 @@ def main() -> int:
 
     expect_red("missing-messenger-map-header", drop_header, "messengerMapContract 객체가 없어요")
 
-    print("[test-permission-matrix] ALL 12 CHECKS PASSED")
+    # 12. ADR-0229 D2 extra row (R79 -> 79 rows)
+    def adr_extra_r79(text: str) -> str:
+        target = "| R78 |"
+        idx = text.index(target)
+        end_of_line = text.index("\n", idx)
+        extra = "\n| R79 | 여분 행동 | ○ | × | × | × | × | × | × | 여분 근거 |"
+        return text[:end_of_line] + extra + text[end_of_line:]
+
+    expect_red_adr("adr-extra-row-r79", adr_extra_r79, "예상 밖의 여분 줄이 있어요: R79")
+
+    # 13. ADR-0229 D2 non-R extra table row
+    def adr_extra_non_r(text: str) -> str:
+        target = "| R78 |"
+        idx = text.index(target)
+        end_of_line = text.index("\n", idx)
+        extra = "\n| X01 | 여분 비R 줄 | ○ | × | × | × | × | × | × | 근거 |"
+        return text[:end_of_line] + extra + text[end_of_line:]
+
+    expect_red_adr("adr-extra-non-r-row", adr_extra_non_r, "예상 밖의 여분 줄 ID가 있어요: 'X01'")
+
+    # 14. ADR-0229 D2 duplicate row (adds a second R19 -> 79 rows)
+    def adr_dup_r19(text: str) -> str:
+        lines = text.splitlines(keepends=True)
+        out = []
+        for ln in lines:
+            out.append(ln)
+            if ln.startswith("| R19 |"):
+                out.append(ln)
+        return "".join(out)
+
+    expect_red_adr("adr-duplicate-row-r19", adr_dup_r19, "ADR-0229 D2에 중복된 줄 ID가 있어요: R19")
+
+    # 15. ADR-0229 D2 duplicate row keeping total count at 78 (replace R78 with second R77)
+    def adr_dup_keeping_78(text: str) -> str:
+        lines = text.splitlines(keepends=True)
+        r77_line = next(ln for ln in lines if ln.startswith("| R77 |"))
+        return "".join(r77_line if ln.startswith("| R78 |") else ln for ln in lines)
+
+    expect_red_adr("adr-duplicate-row-same-count-78", adr_dup_keeping_78, "ADR-0229 D2에 중복된 줄 ID가 있어요: R77")
+
+    # 16. ADR-0229 D2 missing row (drop R78 -> 77 rows)
+    def adr_drop_r78(text: str) -> str:
+        lines = text.splitlines(keepends=True)
+        return "".join(ln for ln in lines if not ln.startswith("| R78 |"))
+
+    expect_red_adr("adr-missing-row-r78", adr_drop_r78, "ADR-0229 D2에서 읽은 줄 수가 78개가 아니에요")
+
+    # 17. Verified row pointing to another row's real test function (name exists, wrong row ID)
+    def wrong_row_test_fn(doc):
+        r19 = next(r for r in doc["rows"] if r["id"] == "R19")
+        r19["ledger"]["tests"] = [
+            "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r35_server_default_key_management_matrix"
+        ]
+
+    expect_red(
+        "verified-wrong-row-id-test-fn",
+        wrong_row_test_fn,
+        "본문이 줄 ID 'R19'를 직접 읽지 않아요",
+    )
+
+    # 18. Verified test function mentions row ID only in comment, substring, or sibling fn,
+    #     or in a file that never reads the permission matrix.
+    with tempfile.TemporaryDirectory() as td:
+        fake_repo = Path(td)
+        # Copy real permission_matrix_pg.rs so the other 7 verified rows stay valid
+        real_pg = ROOT / "server-rust/bins/momo-server/tests/permission_matrix_pg.rs"
+        dst_pg = fake_repo / "server-rust/bins/momo-server/tests/permission_matrix_pg.rs"
+        dst_pg.parent.mkdir(parents=True)
+        dst_pg.write_text(real_pg.read_text(encoding="utf-8"), encoding="utf-8")
+
+        fake_rs = fake_repo / "server-rust/bins/momo-server/tests/row_binding_cases.rs"
+        fake_rs.write_text(
+            'const MATRIX_JSON: &str = include_str!("permission-matrix.golden.json");\n'
+            '#[tokio::test]\n'
+            'async fn only_comment_r19() {\n'
+            '    // load_verified_row("R19", "only_comment_r19");\n'
+            '    let _ = MATRIX_JSON;\n'
+            '}\n'
+            '#[tokio::test]\n'
+            'async fn only_substring_r19() {\n'
+            '    assert!(true, "R19 passed without reading row");\n'
+            '}\n'
+            'fn helper_with_r19() -> &\'static str { "R19" }\n'
+            '#[tokio::test]\n'
+            'async fn sibling_has_r19_not_me() {\n'
+            '    let _ = helper_with_r19();\n'
+            '}\n'
+            '#[tokio::test]\n'
+            'async fn valid_with_brace_char_literals() {\n'
+            "    let _ = ('{', '}', '\"', '\\'');\n"
+            '    let _ = "R19";\n'
+            '}\n',
+            encoding="utf-8",
+        )
+        no_matrix_rs = fake_repo / "server-rust/bins/momo-server/tests/no_matrix_ref.rs"
+        no_matrix_rs.write_text(
+            '#[test]\n'
+            'fn unrelated_test_with_r19() {\n'
+            '    assert_eq!("R19", "R19");\n'
+            '}\n',
+            encoding="utf-8",
+        )
+
+        for case_name, selector, snippet in [
+            (
+                "row-id-only-in-comment",
+                "server-rust/bins/momo-server/tests/row_binding_cases.rs#only_comment_r19",
+                "본문이 줄 ID 'R19'를 직접 읽지 않아요",
+            ),
+            (
+                "row-id-only-in-message-substring",
+                "server-rust/bins/momo-server/tests/row_binding_cases.rs#only_substring_r19",
+                "본문이 줄 ID 'R19'를 직접 읽지 않아요",
+            ),
+            (
+                "row-id-only-in-sibling-fn",
+                "server-rust/bins/momo-server/tests/row_binding_cases.rs#sibling_has_r19_not_me",
+                "본문이 줄 ID 'R19'를 직접 읽지 않아요",
+            ),
+            (
+                "file-without-matrix-reference",
+                "server-rust/bins/momo-server/tests/no_matrix_ref.rs#unrelated_test_with_r19",
+                "권한 표 파일(permission-matrix.golden.json) 또는 load_verified_row를 읽지 않아요",
+            ),
+        ]:
+            doc = json.loads(MATRIX.read_text(encoding="utf-8"))
+            r19 = next(r for r in doc["rows"] if r["id"] == "R19")
+            r19["ledger"]["tests"] = [selector]
+            mutated = fake_repo / f"{case_name}.json"
+            mutated.write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
+            proc = run_checker(mutated, root=fake_repo)
+            combined = proc.stdout + proc.stderr
+            if proc.returncode == 0 or snippet not in combined:
+                raise AssertionError(
+                    f"[{case_name}] expected RED with {snippet!r}, got rc={proc.returncode}:\n{combined}"
+                )
+            print(f"  OK (RED as expected): {case_name}")
+
+        # Positive control: char literals ('{', '}', '"', '\'') do not break body extraction
+        doc = json.loads(MATRIX.read_text(encoding="utf-8"))
+        r19 = next(r for r in doc["rows"] if r["id"] == "R19")
+        r19["ledger"]["tests"] = [
+            "server-rust/bins/momo-server/tests/row_binding_cases.rs#valid_with_brace_char_literals"
+        ]
+        ok_json = fake_repo / "valid_char_literals.json"
+        ok_json.write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
+        proc = run_checker(ok_json, root=fake_repo)
+        if proc.returncode != 0:
+            raise AssertionError(
+                f"[positive-char-literals] expected GREEN, got rc={proc.returncode}:\n{proc.stderr}"
+            )
+        print("  OK (GREEN positive control): char-literal-safe-body-extraction")
+
+    print("[test-permission-matrix] ALL 23 CHECKS PASSED")
     return 0
 
 

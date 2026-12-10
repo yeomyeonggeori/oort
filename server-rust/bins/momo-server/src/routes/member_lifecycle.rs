@@ -29,6 +29,9 @@ use crate::routes::shared::{
     agent_tenant_tx, audit_via_token_id, path_uuid, require_human, settle_db, workspace_scope,
     DbRejectable,
 };
+use crate::routes::work_item_handoffs::{
+    ensure_no_admin_notices_after_manager_loss_in_tx, settle_work_item_db,
+};
 use crate::AppState;
 
 fn lifecycle_http(error: MembershipLifecycleError) -> ApiError {
@@ -80,6 +83,7 @@ pub async fn change_workspace_role(
     let requested = parse_role(&request.role)?;
     let actor_id = principal.member_id;
     let via_token = audit_via_token_id(&principal);
+    let handoff_notifications_enabled = state.work_item_handoff_notifications_enabled;
 
     let outcome: DbRejectable<MembershipRoleResponse> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -94,7 +98,7 @@ pub async fn change_workspace_role(
                 .await?
                 {
                     Ok(applied) => {
-                        write_audit(
+                        let event_id = write_audit(
                             conn,
                             &AuditEntry::new(workspace_id, "role.changed")
                                 .by(actor_id)
@@ -111,6 +115,25 @@ pub async fn change_workspace_role(
                                 ),
                         )
                         .await?;
+                        // #6564 Acceptance #2: if the target lost workspace admin or became a guest
+                        // (which also revokes channel-admin eligibility under R62), post the
+                        // single no-admin channel notice for any pending handoff channel left with
+                        // 0 eligible managers.
+                        let lost_manager_standing = (applied.old_role.is_admin()
+                            && !applied.new_role.is_admin())
+                            || (applied.old_role != WorkspaceRole::Guest
+                                && applied.new_role == WorkspaceRole::Guest);
+                        if lost_manager_standing {
+                            ensure_no_admin_notices_after_manager_loss_in_tx(
+                                conn,
+                                workspace_id,
+                                target_id,
+                                event_id,
+                                None,
+                                handoff_notifications_enabled,
+                            )
+                            .await?;
+                        }
                         Ok(Ok(MembershipRoleResponse {
                             member_id: target_id.to_string(),
                             scope: "workspace".to_string(),
@@ -123,7 +146,7 @@ pub async fn change_workspace_role(
         })
         .await;
 
-    Ok(Json(settle_db(
+    Ok(Json(settle_work_item_db(
         "membership.change_workspace_role",
         outcome,
     )?))
@@ -143,6 +166,7 @@ pub async fn change_channel_role(
     let requested = parse_role(&request.role)?;
     let actor_id = principal.member_id;
     let via_token = audit_via_token_id(&principal);
+    let handoff_notifications_enabled = state.work_item_handoff_notifications_enabled;
 
     let outcome: DbRejectable<MembershipRoleResponse> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -158,7 +182,7 @@ pub async fn change_channel_role(
                 .await?
                 {
                     Ok(applied) => {
-                        write_audit(
+                        let event_id = write_audit(
                             conn,
                             &AuditEntry::new(workspace_id, "role.changed")
                                 .by(actor_id)
@@ -176,6 +200,19 @@ pub async fn change_channel_role(
                                 ),
                         )
                         .await?;
+                        // #6564 Acceptance #2: if a notified channel manager is demoted and leaves
+                        // 0 eligible managers in `channel_id`, post the single no-admin notice.
+                        if applied.old_role.is_admin() && !applied.new_role.is_admin() {
+                            ensure_no_admin_notices_after_manager_loss_in_tx(
+                                conn,
+                                workspace_id,
+                                target_id,
+                                event_id,
+                                Some(channel_id),
+                                handoff_notifications_enabled,
+                            )
+                            .await?;
+                        }
                         Ok(Ok(MembershipRoleResponse {
                             member_id: target_id.to_string(),
                             scope: "channel".to_string(),
@@ -188,7 +225,10 @@ pub async fn change_channel_role(
         })
         .await;
 
-    Ok(Json(settle_db("membership.change_channel_role", outcome)?))
+    Ok(Json(settle_work_item_db(
+        "membership.change_channel_role",
+        outcome,
+    )?))
 }
 
 /// `POST /v1/workspaces/{ws}/members/{member}/suspend`
@@ -236,6 +276,7 @@ async fn set_status(
     let actor_id = principal.member_id;
     let via_token = audit_via_token_id(&principal);
     let message_refs_enabled = state.message_refs_enabled;
+    let handoff_notifications_enabled = state.work_item_handoff_notifications_enabled;
 
     let outcome: DbRejectable<MembershipLifecycleResponse> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -265,7 +306,7 @@ async fn set_status(
                             )
                             .await?;
                         }
-                        write_audit(
+                        let event_id = write_audit(
                             conn,
                             &AuditEntry::new(workspace_id, transition.action())
                                 .by(actor_id)
@@ -285,6 +326,17 @@ async fn set_status(
                                 ),
                         )
                         .await?;
+                        if transition == StatusTransition::Suspend {
+                            ensure_no_admin_notices_after_manager_loss_in_tx(
+                                conn,
+                                workspace_id,
+                                target_id,
+                                event_id,
+                                None,
+                                handoff_notifications_enabled,
+                            )
+                            .await?;
+                        }
                         Ok(Ok(MembershipLifecycleResponse {
                             member_id: target_id.to_string(),
                             status: applied.new_status,
@@ -296,7 +348,7 @@ async fn set_status(
         })
         .await;
 
-    Ok(Json(settle_db("membership.set_status", outcome)?))
+    Ok(Json(settle_work_item_db("membership.set_status", outcome)?))
 }
 
 /// `DELETE /v1/workspaces/{ws}/members/{member}`
@@ -405,7 +457,7 @@ pub async fn remove(
         })
         .await;
 
-    Ok(Json(settle_db("membership.remove", outcome)?))
+    Ok(Json(settle_work_item_db("membership.remove", outcome)?))
 }
 
 /// `POST /v1/workspaces/{ws}/bans`
@@ -551,13 +603,14 @@ pub async fn leave_channel(
     let channel_id = path_uuid(&channel, "invalid channel id")?;
     let member_id = principal.member_id;
     let via_token = audit_via_token_id(&principal);
+    let handoff_notifications_enabled = state.work_item_handoff_notifications_enabled;
 
     let outcome: DbRejectable<ChannelLeaveResponse> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 match leave_channel_in_tx(conn, workspace_id, channel_id, member_id).await? {
                     Ok(applied) => {
-                        write_audit(
+                        let event_id = write_audit(
                             conn,
                             &AuditEntry::new(workspace_id, "channel.left")
                                 .by(member_id)
@@ -573,6 +626,20 @@ pub async fn leave_channel(
                                 ),
                         )
                         .await?;
+                        // #6564 Acceptance #2: if the leaving member was notified on a pending
+                        // handoff in `channel_id` and no eligible manager remains (and the channel
+                        // was not auto-archived), post the single title-free no-admin notice.
+                        if !applied.archived {
+                            ensure_no_admin_notices_after_manager_loss_in_tx(
+                                conn,
+                                workspace_id,
+                                member_id,
+                                event_id,
+                                Some(channel_id),
+                                handoff_notifications_enabled,
+                            )
+                            .await?;
+                        }
                         Ok(Ok(ChannelLeaveResponse {
                             channel_id: channel_id.to_string(),
                             member_id: member_id.to_string(),
@@ -585,7 +652,10 @@ pub async fn leave_channel(
         })
         .await;
 
-    Ok(Json(settle_db("membership.leave_channel", outcome)?))
+    Ok(Json(settle_work_item_db(
+        "membership.leave_channel",
+        outcome,
+    )?))
 }
 
 #[cfg(test)]
