@@ -2,6 +2,12 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "aiHub.agents.tagline": [
+    {
+      "type": 0,
+      "value": "Miembros de IA que llamas con @. Selecciona una fila para abrir el perfil y el historial de ese agente."
+    }
+  ],
   "aiHub.attention.summaryUnsetDetail": [
     {
       "type": 0,
@@ -44,6 +50,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Puedes conectarlo más tarde desde Resumen o Modelos y claves en AI."
+    }
+  ],
+  "aiHub.external.codeHostSummary": [
+    {
+      "type": 0,
+      "value": "Las Mac y los servidores donde corre Mi trabajo están en Configuración."
+    }
+  ],
+  "aiHub.external.codeHostTitle": [
+    {
+      "type": 0,
+      "value": "Hosts de ejecución de código"
+    }
+  ],
+  "aiHub.external.collapse": [
+    {
+      "type": 0,
+      "value": "Contraer"
+    }
+  ],
+  "aiHub.external.listLabel": [
+    {
+      "type": 0,
+      "value": "Otras conexiones"
     }
   ],
   "aiHub.hero.agentBrainPair": [
@@ -3452,6 +3482,18 @@ export const catalog: MessageCatalog = {
       "value": "Comprueba el estado de inicio de sesión en tu Mac."
     }
   ],
+  "myTools.defaults.detail": [
+    {
+      "type": 0,
+      "value": "Cambiar ajustes de la app con la voz, la terminal de tu Mac y el trabajo iniciado en el teléfono están en el grupo Solo yo de Modelos y claves."
+    }
+  ],
+  "myTools.defaults.title": [
+    {
+      "type": 0,
+      "value": "Mis tres valores predeterminados"
+    }
+  ],
   "myTools.disconnect.failedLogout": [
     {
       "type": 0,
@@ -3666,6 +3708,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Comprobando el inicio de sesión."
+    }
+  ],
+  "myTools.onlyMe.band": [
+    {
+      "type": 0,
+      "value": "Todo lo de aquí es solo para ti. Los agentes del equipo nunca usan tus suscripciones."
     }
   ],
   "myTools.overview.toolChip": [
@@ -4294,6 +4342,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Obtener la app de escritorio"
+    }
+  ],
+  "myTools.web.loginBand": [
+    {
+      "type": 0,
+      "value": "Inicia sesión desde la app de escritorio. Solo se inicia sesión con las herramientas oficiales instaladas en tu Mac, así los datos de acceso nunca llegan al navegador."
     }
   ],
   "myTools.web.openApp": [

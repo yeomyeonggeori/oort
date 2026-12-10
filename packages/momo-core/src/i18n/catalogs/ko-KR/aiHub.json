@@ -86,5 +86,10 @@
   "aiHub.modelsKeys.groupMineNote": "이 기기에만 저장돼요",
   "aiHub.modelsKeys.summaryRestingReason": "채널 요약은 여기서 AI를 고를 때까지 만들지 않아요. 팀 기억도 새 요약을 쌓지 않아요.",
   "aiHub.modelsKeys.keyMore": "이 키의 다른 작업",
-  "aiHub.modelsKeys.readOnlyFoot": "팀 줄은 볼 수만 있어요. 바꾸는 건 운영자가 해요."
+  "aiHub.modelsKeys.readOnlyFoot": "팀 줄은 볼 수만 있어요. 바꾸는 건 운영자가 해요.",
+  "aiHub.agents.tagline": "@로 부르는 AI 멤버예요. 줄을 누르면 그 에이전트의 프로필과 이력이 열려요.",
+  "aiHub.external.collapse": "접기",
+  "aiHub.external.codeHostTitle": "코드 실행 호스트",
+  "aiHub.external.codeHostSummary": "「내 작업」이 도는 맥 · 서버라 설정에 있어요.",
+  "aiHub.external.listLabel": "그 밖의 연결"
 }

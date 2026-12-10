@@ -68,6 +68,12 @@ export const catalog: MessageCatalog = {
       "value": "활동"
     }
   ],
+  "aiHub.agents.tagline": [
+    {
+      "type": 0,
+      "value": "@로 부르는 AI 멤버예요. 줄을 누르면 그 에이전트의 프로필과 이력이 열려요."
+    }
+  ],
   "aiHub.attention.summaryUnsetDetail": [
     {
       "type": 0,
@@ -106,6 +112,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "나중에 하려면 AI 화면의 개요나 「모델과 키」에서 연결할 수 있어요."
+    }
+  ],
+  "aiHub.external.codeHostSummary": [
+    {
+      "type": 0,
+      "value": "「내 작업」이 도는 맥 · 서버라 설정에 있어요."
+    }
+  ],
+  "aiHub.external.codeHostTitle": [
+    {
+      "type": 0,
+      "value": "코드 실행 호스트"
+    }
+  ],
+  "aiHub.external.collapse": [
+    {
+      "type": 0,
+      "value": "접기"
+    }
+  ],
+  "aiHub.external.listLabel": [
+    {
+      "type": 0,
+      "value": "그 밖의 연결"
     }
   ],
   "aiHub.hero.agentBrainPair": [
@@ -19842,6 +19872,18 @@ export const catalog: MessageCatalog = {
       "value": "로그인 상태는 내 맥에서 확인해요."
     }
   ],
+  "myTools.defaults.detail": [
+    {
+      "type": 0,
+      "value": "말로 앱 설정 바꾸기 · 내 맥 터미널 · 폰에서 시작한 작업은 「모델과 키」의 「나만」 묶음에 있어요."
+    }
+  ],
+  "myTools.defaults.title": [
+    {
+      "type": 0,
+      "value": "내 기본값 셋"
+    }
+  ],
   "myTools.disconnect.failedLogout": [
     {
       "type": 0,
@@ -20056,6 +20098,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "로그인을 확인하고 있어요."
+    }
+  ],
+  "myTools.onlyMe.band": [
+    {
+      "type": 0,
+      "value": "여기 있는 것은 나만 써요. 팀 에이전트는 내 구독을 쓰지 않아요."
     }
   ],
   "myTools.overview.toolChip": [
@@ -20680,6 +20728,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "데스크탑 앱 받기"
+    }
+  ],
+  "myTools.web.loginBand": [
+    {
+      "type": 0,
+      "value": "로그인은 데스크탑 앱에서 해요. 로그인 정보가 브라우저로 오지 않도록, 내 맥에 설치한 공식 도구로만 로그인해요."
     }
   ],
   "myTools.web.openApp": [

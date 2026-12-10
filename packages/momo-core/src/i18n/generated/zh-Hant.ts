@@ -2,6 +2,12 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "aiHub.agents.tagline": [
+    {
+      "type": 0,
+      "value": "用 @ 呼叫的 AI 成員。點選一列即可開啟該代理的個人資料與紀錄。"
+    }
+  ],
   "aiHub.attention.summaryUnsetDetail": [
     {
       "type": 0,
@@ -40,6 +46,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "若要稍後連線，可在 AI 畫面的「概覽」或「模型與金鑰」中連線。"
+    }
+  ],
+  "aiHub.external.codeHostSummary": [
+    {
+      "type": 0,
+      "value": "執行「我的工作」的 Mac 與伺服器在設定裡。"
+    }
+  ],
+  "aiHub.external.codeHostTitle": [
+    {
+      "type": 0,
+      "value": "程式碼執行主機"
+    }
+  ],
+  "aiHub.external.collapse": [
+    {
+      "type": 0,
+      "value": "收合"
+    }
+  ],
+  "aiHub.external.listLabel": [
+    {
+      "type": 0,
+      "value": "其他連線"
     }
   ],
   "aiHub.hero.agentBrainPair": [
@@ -3227,6 +3257,18 @@ export const catalog: MessageCatalog = {
       "value": "請在你的 Mac 上查看登入狀態。"
     }
   ],
+  "myTools.defaults.detail": [
+    {
+      "type": 0,
+      "value": "用語音修改應用程式設定、我的 Mac 終端機、在手機上開始的工作，都在「模型與金鑰」的「僅限我」分組裡。"
+    }
+  ],
+  "myTools.defaults.title": [
+    {
+      "type": 0,
+      "value": "我的三項預設設定"
+    }
+  ],
   "myTools.disconnect.failedLogout": [
     {
       "type": 0,
@@ -3441,6 +3483,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "正在檢查登入狀態。"
+    }
+  ],
+  "myTools.onlyMe.band": [
+    {
+      "type": 0,
+      "value": "這裡的內容只有你自己使用。團隊代理不會使用你的訂閱。"
     }
   ],
   "myTools.overview.toolChip": [
@@ -4069,6 +4117,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "取得桌面應用程式"
+    }
+  ],
+  "myTools.web.loginBand": [
+    {
+      "type": 0,
+      "value": "請在桌面應用程式中登入。為避免登入資訊進入瀏覽器，只透過 Mac 上安裝的官方工具登入。"
     }
   ],
   "myTools.web.openApp": [

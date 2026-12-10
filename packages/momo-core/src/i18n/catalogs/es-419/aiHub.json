@@ -86,5 +86,10 @@
   "aiHub.modelsKeys.groupMineNote": "Se guarda solo en este dispositivo",
   "aiHub.modelsKeys.summaryRestingReason": "Los resúmenes de canal no se crean hasta que elijas una AI aquí. La memoria del equipo tampoco agrega resúmenes nuevos.",
   "aiHub.modelsKeys.keyMore": "Más opciones para esta clave",
-  "aiHub.modelsKeys.readOnlyFoot": "Las filas del equipo son solo de lectura. Solo el operador puede cambiarlas."
+  "aiHub.modelsKeys.readOnlyFoot": "Las filas del equipo son solo de lectura. Solo el operador puede cambiarlas.",
+  "aiHub.agents.tagline": "Miembros de IA que llamas con @. Selecciona una fila para abrir el perfil y el historial de ese agente.",
+  "aiHub.external.collapse": "Contraer",
+  "aiHub.external.codeHostTitle": "Hosts de ejecución de código",
+  "aiHub.external.codeHostSummary": "Las Mac y los servidores donde corre Mi trabajo están en Configuración.",
+  "aiHub.external.listLabel": "Otras conexiones"
 }

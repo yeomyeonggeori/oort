@@ -1031,3 +1031,62 @@ describe("영어 화면 한글 0자 · 머리글 부제 다듬기 (#6519)", () =
     assertNoHangulInDom(q("ai-tools-pane")!);
   });
 });
+
+describe("내 도구 카드 모양 (시안 10 H8)", () => {
+  const primaries = () =>
+    [...(q("ai-tools-pane")?.querySelectorAll("button, a") ?? [])].filter((el) => el.className.includes("bg-primary"));
+
+  it("「나만」 띠 하나 · 두 칸 격자의 도구 카드 넷 · 받은 개인 키 카드의 「나만」 칩 · 내 기본값 셋 줄", async () => {
+    const { store, server } = setup();
+    mount({ store, port: server.port });
+    await until(() => q("my-tools-scan-status")?.getAttribute("data-scan-state") === "ready");
+    const pane = q("ai-tools-pane") as HTMLElement;
+    expect(pane.querySelectorAll("[data-testid='my-tools-only-me']")).toHaveLength(1);
+    expect(q("my-tools-only-me")?.textContent).toBe("여기 있는 것은 나만 써요. 팀 에이전트는 내 구독을 쓰지 않아요.");
+    // 띠는 화면 맨 위다.
+    expect(pane.firstElementChild?.getAttribute("data-testid")).toBe("my-tools-only-me");
+    expect(q("tool-cards")?.className).toContain("lg:grid-cols-2");
+    expect(q("tool-cards")?.querySelectorAll(":scope > li")).toHaveLength(4);
+    for (const id of ["claude", "codex", "grok", "gemini"] as const) {
+      expect(card(id)?.hasAttribute("data-ui-card")).toBe(true);
+      expect(card(id)?.querySelector("[data-tool-mark]")).not.toBeNull();
+    }
+    // 「받은 개인 키」 카드의 모양은 PersonalKeys.flow.test.tsx 가 잰다(여기서는 그 칸을 비워 둔다).
+    expect(q("my-tools-defaults-open")?.getAttribute("href")).toBe("/ai/team-keys");
+    // 밑줄 글 링크 0 · 가는 선으로만 가른 구획 0.
+    expect([...pane.querySelectorAll("a")].filter((a) => /(^|\s)(hover:)?underline(\s|$)/.test(a.className))).toEqual([]);
+    expect([...pane.querySelectorAll<HTMLElement>("*")].filter((n) => /(^|\s)border-[tb](\s|$)/.test(n.getAttribute("class") ?? ""))).toEqual([]);
+  });
+
+  it("다 연결된 답: 주 단추 0", async () => {
+    shell.probes = probes("logged_in", "logged_in");
+    const { store, server } = setup();
+    mount({ store, port: server.port });
+    await until(() => card("codex")?.getAttribute("data-login") === "connected" && card("claude")?.getAttribute("data-login") === "connected");
+    expect(primaries()).toEqual([]);
+  });
+
+  it("로그인이 풀린 답: 주 단추는 맨 앞 도구의 「로그인」 하나, 다른 도구의 로그인은 보조 단추", async () => {
+    shell.probes = probes("needs_login", "needs_login");
+    const { store, server } = setup();
+    mount({ store, port: server.port });
+    await until(() => card("codex")?.getAttribute("data-login") === "reauth" && card("claude")?.getAttribute("data-login") === "reauth");
+    expect(primaries().map((el) => el.getAttribute("data-testid"))).toEqual(["tool-card-claude-login"]);
+    expect(q("tool-card-codex-login")).not.toBeNull();
+    // 뒤 두 도구에는 로그인 단추가 없다.
+    expect(q("tool-card-grok-login")).toBeNull();
+    expect(q("tool-card-gemini-login")).toBeNull();
+  });
+
+  it("브라우저: 주 단추는 「데스크탑 앱 받기」 하나이고 로그인 단추 0, 안내 띠가 선다", async () => {
+    shell.tauri = false;
+    shell.probes = probes("needs_login", "needs_login");
+    const { store, server } = setup();
+    mount({ store, port: server.port });
+    await until(() => card("claude")?.getAttribute("data-host") === "on");
+    expect(primaries().map((el) => el.getAttribute("data-testid"))).toEqual(["ai-accounts-get-app"]);
+    expect(q("ai-tools-pane")?.querySelectorAll("[data-testid$='-login']")).toHaveLength(0);
+    expect(q("my-tools-web-band")?.textContent).toContain("로그인은 데스크탑 앱에서 해요.");
+    expect(q("my-tools-only-me")).not.toBeNull();
+  });
+});

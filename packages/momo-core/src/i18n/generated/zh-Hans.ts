@@ -2,6 +2,12 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "aiHub.agents.tagline": [
+    {
+      "type": 0,
+      "value": "用 @ 呼叫的 AI 成员。点击一行即可打开该智能体的资料和记录。"
+    }
+  ],
   "aiHub.attention.summaryUnsetDetail": [
     {
       "type": 0,
@@ -40,6 +46,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "如需稍后连接，可在 AI 页面的「概览」或「模型与密钥」中连接。"
+    }
+  ],
+  "aiHub.external.codeHostSummary": [
+    {
+      "type": 0,
+      "value": "运行「我的工作」的 Mac 和服务器在设置里。"
+    }
+  ],
+  "aiHub.external.codeHostTitle": [
+    {
+      "type": 0,
+      "value": "代码运行主机"
+    }
+  ],
+  "aiHub.external.collapse": [
+    {
+      "type": 0,
+      "value": "收起"
+    }
+  ],
+  "aiHub.external.listLabel": [
+    {
+      "type": 0,
+      "value": "其他连接"
     }
   ],
   "aiHub.hero.agentBrainPair": [
@@ -3227,6 +3257,18 @@ export const catalog: MessageCatalog = {
       "value": "请在你的 Mac 上查看登录状态。"
     }
   ],
+  "myTools.defaults.detail": [
+    {
+      "type": 0,
+      "value": "用语音修改应用设置、我的 Mac 终端、在手机上开始的工作，都在「模型与密钥」的「仅我」分组里。"
+    }
+  ],
+  "myTools.defaults.title": [
+    {
+      "type": 0,
+      "value": "我的三项默认设置"
+    }
+  ],
   "myTools.disconnect.failedLogout": [
     {
       "type": 0,
@@ -3441,6 +3483,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "正在检查登录状态。"
+    }
+  ],
+  "myTools.onlyMe.band": [
+    {
+      "type": 0,
+      "value": "这里的内容只有你自己使用。团队智能体不会使用你的订阅。"
     }
   ],
   "myTools.overview.toolChip": [
@@ -4069,6 +4117,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "获取桌面应用"
+    }
+  ],
+  "myTools.web.loginBand": [
+    {
+      "type": 0,
+      "value": "请在桌面应用中登录。为避免登录信息进入浏览器，只通过 Mac 上安装的官方工具登录。"
     }
   ],
   "myTools.web.openApp": [

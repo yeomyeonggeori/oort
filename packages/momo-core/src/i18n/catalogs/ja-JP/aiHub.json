@@ -86,5 +86,10 @@
   "aiHub.modelsKeys.groupMineNote": "このデバイスにだけ保存されます",
   "aiHub.modelsKeys.summaryRestingReason": "ここで AI を選ぶまで、チャンネルの要約は作成されません。チームの記憶にも新しい要約は追加されません。",
   "aiHub.modelsKeys.keyMore": "このキーのその他の操作",
-  "aiHub.modelsKeys.readOnlyFoot": "チームの行は見るだけです。変更できるのは運営者だけです。"
+  "aiHub.modelsKeys.readOnlyFoot": "チームの行は見るだけです。変更できるのは運営者だけです。",
+  "aiHub.agents.tagline": "@で呼び出すAIメンバーです。行を選ぶとそのエージェントのプロフィールと履歴が開きます。",
+  "aiHub.external.collapse": "閉じる",
+  "aiHub.external.codeHostTitle": "コード実行ホスト",
+  "aiHub.external.codeHostSummary": "「自分の作業」が動くMac・サーバーなので設定にあります。",
+  "aiHub.external.listLabel": "その他の接続"
 }

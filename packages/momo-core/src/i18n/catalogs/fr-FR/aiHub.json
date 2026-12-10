@@ -86,5 +86,10 @@
   "aiHub.modelsKeys.groupMineNote": "Enregistré sur cet appareil uniquement",
   "aiHub.modelsKeys.summaryRestingReason": "Les résumés de canal ne sont pas créés tant qu'aucune AI n'est choisie ici. La mémoire d'équipe n'ajoute pas non plus de nouveaux résumés.",
   "aiHub.modelsKeys.keyMore": "Plus d'actions pour cette clé",
-  "aiHub.modelsKeys.readOnlyFoot": "Les lignes de l'équipe sont en lecture seule. Seul l'opérateur peut les modifier."
+  "aiHub.modelsKeys.readOnlyFoot": "Les lignes de l'équipe sont en lecture seule. Seul l'opérateur peut les modifier.",
+  "aiHub.agents.tagline": "Les membres IA que vous appelez avec @. Sélectionnez une ligne pour ouvrir le profil et l'historique de cet agent.",
+  "aiHub.external.collapse": "Replier",
+  "aiHub.external.codeHostTitle": "Hôtes d'exécution de code",
+  "aiHub.external.codeHostSummary": "Les Mac et serveurs où tourne Mon travail se trouvent dans les réglages.",
+  "aiHub.external.listLabel": "Autres connexions"
 }

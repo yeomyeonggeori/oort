@@ -86,5 +86,10 @@
   "aiHub.modelsKeys.groupMineNote": "仅保存在此设备上",
   "aiHub.modelsKeys.summaryRestingReason": "在这里选择 AI 之前，不会生成频道摘要。团队记忆也不会添加新的摘要。",
   "aiHub.modelsKeys.keyMore": "此密钥的更多操作",
-  "aiHub.modelsKeys.readOnlyFoot": "团队行仅可查看。只有运营者可以更改。"
+  "aiHub.modelsKeys.readOnlyFoot": "团队行仅可查看。只有运营者可以更改。",
+  "aiHub.agents.tagline": "用 @ 呼叫的 AI 成员。点击一行即可打开该智能体的资料和记录。",
+  "aiHub.external.collapse": "收起",
+  "aiHub.external.codeHostTitle": "代码运行主机",
+  "aiHub.external.codeHostSummary": "运行「我的工作」的 Mac 和服务器在设置里。",
+  "aiHub.external.listLabel": "其他连接"
 }
