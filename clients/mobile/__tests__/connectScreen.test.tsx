@@ -83,13 +83,24 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
+const JOIN_SAMPLE_CODE = 'Ab3-_xYz0123456789abcdefghij01';
+
 /**
- * M0 → M-b (#2819 OB2-13). The sign-in form is one tap behind the welcome
- * screen now; everything these tests say about the form is unchanged.
+ * P1a → 한 칸 입력 → M-b (#2819 · #6728). Everything these tests say about the
+ * sign-in form itself is unchanged.
  */
-function renderSignInForm(): void {
+function renderSignInForm(server = 'https://api.example.com'): void {
   render(<ConnectScreen />);
   fireEvent.press(screen.getByTestId('welcome-address'));
+  fireEvent.changeText(screen.getByTestId('entry-input'), server);
+  fireEvent.press(screen.getByTestId('entry-continue'));
+}
+
+/** P1a → 한 칸 입력(코드만) → M-a (서버·코드 칸이 모두 열린 참여 폼). */
+function openJoinForm(): void {
+  fireEvent.press(screen.getByTestId('welcome-address'));
+  fireEvent.changeText(screen.getByTestId('entry-input'), JOIN_SAMPLE_CODE);
+  fireEvent.press(screen.getByTestId('entry-continue'));
 }
 
 describe('the address field renders the core’s answer', () => {
@@ -156,7 +167,7 @@ describe('input state is synchronous (spike #837 gate 1, case D)', () => {
     // The composer is the next batch's, but a code pasted from a Korean IME
     // keyboard travels the same path and deserves the same rule.
     render(<ConnectScreen />);
-    fireEvent.press(screen.getByTestId('welcome-invite'));
+    openJoinForm();
     const code = screen.getByTestId('invite-code-input');
     fireEvent.changeText(code, '초대-CODE-1');
     expect(code.props.value).toBe('초대-CODE-1');
@@ -249,6 +260,7 @@ describe('the login round trip, mocked', () => {
 
   it('will not submit without a usable address', () => {
     renderSignInForm();
+    fireEvent.changeText(screen.getByTestId('server-url-input'), '');
     fireEvent.changeText(screen.getByTestId('email-input'), 'jihu@example.com');
     fireEvent.changeText(screen.getByTestId('password-input'), 'pw');
     fireEvent.press(screen.getByTestId('submit-button'));
@@ -288,9 +300,9 @@ describe('the login round trip, mocked', () => {
 
 describe('joining with an invite code', () => {
   function fillJoinForm() {
-    // M0 → M-a (#2819): 「초대 링크로 참여」 without a link opens the invite form
-    // with its address and code fields.
-    fireEvent.press(screen.getByTestId('welcome-invite'));
+    // P1a → 한 칸 입력 → M-a (#2819 · #6728): opening with a bare code exposes
+    // both address and code fields on the join form.
+    openJoinForm();
     fireEvent.changeText(
       screen.getByTestId('server-url-input'),
       'https://api.example.com',
@@ -341,7 +353,8 @@ describe('joining with an invite code', () => {
 
   it('will not submit without a code', () => {
     render(<ConnectScreen />);
-    fireEvent.press(screen.getByTestId('welcome-invite'));
+    openJoinForm();
+    fireEvent.changeText(screen.getByTestId('invite-code-input'), '');
     fireEvent.changeText(
       screen.getByTestId('server-url-input'),
       'https://api.example.com',
@@ -386,7 +399,7 @@ describe('joining with an invite code', () => {
       </MobileLocaleProvider>,
     );
 
-    await screen.findByTestId('welcome-invite');
+    await screen.findByTestId('welcome-address');
     fillJoinForm();
     fireEvent.press(screen.getByTestId('submit-button'));
 
@@ -709,7 +722,7 @@ describe('other workspace login field (ADR-0227 D9 #6493)', () => {
 
     // Join screen does not include the sign-in workspace field.
     render(<ConnectScreen />);
-    fireEvent.press(screen.getByTestId('welcome-invite'));
+    openJoinForm();
     expect(screen.queryByTestId('workspace-toggle')).toBeNull();
     expect(screen.queryByTestId('workspace-input')).toBeNull();
   });

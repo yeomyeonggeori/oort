@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" stroke="#16171b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>열쇠</title>
+  <path d="M29.5 31.5L52 54"/>
+  <path d="M44 46L39.5 50.5"/>
+  <path d="M49.5 51.5L45.5 55.5"/>
+  <circle cx="22" cy="24" r="11.5" fill="#fffefc"/>
+  <circle cx="20" cy="22" r="3.8" fill="#ff8a3d" stroke="none"/>
+</svg>

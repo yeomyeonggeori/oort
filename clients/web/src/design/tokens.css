@@ -529,14 +529,13 @@
   --spacing-icon-button: 34px;
   --spacing-card: 14px;
 
-  /* 대화 머리 숫자 단추(고정 글 · 멤버 수)의 세 자리 예약 가로 (#6644).
-   * 테두리(2) + 좌우 안쪽 여백(16) + 아이콘(16) + 틈(4) = 38px에 `text-meta`
-   * 고정 폭 숫자(`tabular-nums`) 세 자리(크게 단계 약 25px, 999까지)를 담아
-   * 0 → 한 자리 → 두 자리 → 세 자리 전환에서도 단추 폭과 왼쪽 이웃 단추의 x가
-   * 변하지 않게 한다. 넓은 머리(`@container channel-head (inline-size >= 29rem)`)
-   * 에서만 걸고, 좁은 머리(폰 폭 320·390 · 사이드바가 열린 600~768 창)에서는
-   * 숫자를 접어 `--spacing-icon-button`(34px 정사각)으로 맞춰 제목 칸을 넓히면서
-   * 숫자 응답 지연 이동도 0으로 닫는다. */
+  /* 대화 머리 멤버 수 단추의 세 자리 예약 가로 (#6644 · #6680).
+   * 좌우 안쪽 여백(16) + 아이콘(16) + 틈(4)에 `text-meta` 고정 폭 숫자(`tabular-nums`)
+   * 세 자리(크게 단계 약 25px, 999까지)를 담아 0 → 한 자리 → 두 자리 → 세 자리 전환에서도
+   * 단추 폭과 왼쪽 이웃 단추의 x가 변하지 않게 한다. 넓은 머리
+   * (`@container channel-head (inline-size >= 29rem)`)에서만 걸고, 좁은 머리(폰 폭 320·390 ·
+   * 사이드바가 열린 600~768 창)에서는 숫자를 접어 그릇 안 다른 아이콘 단추(`--spacing-control`,
+   * 32px 정사각)와 맞춰 제목 칸을 넓히면서 숫자 응답 지연 이동도 0으로 닫는다. */
   --spacing-header-count: 66px;
 
   /* 관리 화면 한 줄 밑줄 탭의 기하 (시안 10 H1, ADR-0198 증보 3, #6488).
@@ -2697,13 +2696,13 @@
   }
 }
 
-/* 대화 머리 숫자 단추(고정 글 · 멤버 수)의 가로 규칙 (#6644).
+/* 대화 머리 숫자 단추(멤버 수)의 가로 규칙 (#6644 · #6680).
  * 넓은 머리(`@container channel-head (inline-size >= 29rem)`, `channel-head-join-pill`과
  * 같은 기준: 사이드바가 열린 840px+ 창 · 사이드바를 접은 600px+ 창)에서는
  * 0 → 한 자리 → 두 자리 → 세 자리(999까지) 전환과 응답 지연 중에도 단추 폭이
  * 흔들리지 않도록 `--spacing-header-count`를 최소 폭으로 미리 잡는다.
  * 좁은 머리(폰 폭 320 · 390 · 사이드바가 열린 600~768 창, `inline-size < 29rem`)에서는
- * 숫자를 화면에 그리지 않고 다른 아이콘 단추와 같은 `--spacing-icon-button`(34px 정사각)으로
+ * 숫자를 화면에 그리지 않고 그릇 안 다른 아이콘 단추와 같은 `--spacing-control`(32px 정사각)으로
  * 맞춰 숫자 응답 지연 이동을 0으로 막고 제목 칸을 넓힌다(숫자는 낭독 이름과 툴팁에 남는다). */
 @utility channel-head-count-button {
   @container channel-head (inline-size >= 29rem) {
@@ -2712,9 +2711,9 @@
 
   @container channel-head (inline-size < 29rem) {
     /* 같은 `@layer utilities` 안에서 `.px-2` · `.gap-1` 뒤에 정렬되지 않을 수 있어
-     * 특이도 `(0,2,0)`으로 34px 정사각 · 여백 0 · 틈 0을 확정한다. */
+     * 특이도 `(0,2,0)`으로 32px 정사각 · 여백 0 · 틈 0을 확정한다. */
     && {
-      inline-size: var(--spacing-icon-button);
+      inline-size: var(--spacing-control);
       padding-inline: 0;
       gap: 0;
     }
@@ -3270,6 +3269,14 @@
 @utility reaction-glyph {
   font-size: calc(var(--text-title) * 20 / 17);
   line-height: 1;
+}
+
+/* 큰 이모지(R-9, #6768): 이모지만 1 ~ 3개 보낸 글. 본문 글자 역할(`--text-body`)의 두 배라 기본 30px이고 글자 크기 설정
+ * (`--type-rem`)을 그대로 따른다. 줄 높이는 시안 그대로 글자의 38/30배(기본 38px) — 처음 그릴 때부터 이 높이로 서서 도착한 뒤
+ * 행 높이가 바뀌지 않는다. 대화 목록 · 스레드 패널의 글 줄만 쓴다(인용 카드 · 미리 보기 · 받은함 · 검색은 보통 크기). */
+@utility message-big-emoji {
+  font-size: calc(var(--text-body) * 2);
+  line-height: calc(var(--text-body) * 2 * 38 / 30);
 }
 
 /* 떠 있는 작은 알약(줄 도구 막대 #4324 · 이동 알약 · 고른 글 서식 막대 #6505, 시안 7 D1·D2·D9)의 공용 재료.
@@ -4248,6 +4255,30 @@
 @container (width >= 520px) {
   .ai-default-row > [data-slot="who"] { justify-self: start; }
 }
+/* 「모델과 키」의 「무엇에 어느 AI를 쓰나」 줄 (시안 10 H4, #6741): 이름 / 고르개 두 칸, 그 밑에 까닭 띠(있을 때).
+ * 폭 판정은 묶음 목록(`@container`)이다: 640 아래(창 900의 본문 카드)에서는 이름 위 · 고르개 아래 두 층으로 접힌다.
+ * 누구 몫인지는 줄이 아니라 묶음 머리가 말해서 「누구」 칸이 없다. */
+@utility ai-default-row-hub {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "feature"
+    "choice"
+    "band";
+  column-gap: var(--spacing-4);
+  row-gap: var(--spacing-2);
+  align-items: start;
+
+  @container (width >= 640px) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    grid-template-areas:
+      "feature choice"
+      "band band";
+  }
+}
+.ai-default-row-hub > [data-slot="feature"] { grid-area: feature; }
+.ai-default-row-hub > [data-slot="choice"] { grid-area: choice; }
+.ai-default-row-hub > [data-slot="band"] { grid-area: band; }
 /* 로고 칸 36 / 곁판 머리 44 (시안 `.lg`, `.ah .lg`). */
 @utility ai-logo {
   inline-size: 36px;

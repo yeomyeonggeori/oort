@@ -1,1 +1,7 @@
-{}
+{
+  "downloads.action.retryDownload": "重新下載",
+  "downloads.card.downloaded": "已下載",
+  "downloads.card.savedLocation": "已儲存到下載資料夾",
+  "downloads.card.savedLocationNamed": "下載 · {fileName}",
+  "downloads.announcement.missing": "{name} 已被刪除"
+}

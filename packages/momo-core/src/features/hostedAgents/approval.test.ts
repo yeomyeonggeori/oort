@@ -389,6 +389,25 @@ describe("D13 서버 판정과 같은 후보", () => {
     expect(byId("listed")?.detailKey).toBeUndefined();
   });
 
+  it("명부 읽기가 실패하면 잠긴 줄은 「확인하지 못함」을 말하고, 잠금과 보내지 않음은 그대로다 (#5966)", () => {
+    const inputs = approvalChannelInputs(rows, label, null, true);
+    const choices = channelApprovalChoices(inputs);
+    // 잠금은 명부 전과 같다(fail-closed): 켜진 공개 채널만 열린다.
+    expect(choices.filter((row) => !row.disabled).map((row) => row.id)).toEqual(["listed"]);
+    const locked = choices.filter((row) => row.disabled);
+    expect(locked).toHaveLength(4);
+    for (const row of locked) {
+      expect(row.detailKey).toBe("timeline.approval.channelRosterUnread");
+      expect(row.detail).toBe("멤버를 확인한 뒤에 고를 수 있어요.");
+    }
+    // 음성 대조: 잠긴 줄을 골라도 본문에 실리지 않는다.
+    expect(approvableChannelIds(inputs, ["listed", "hidden-public", "private-in", "private-out", "hidden-public-in"])).toEqual(["listed"]);
+    // 양성 대조: 명부를 읽었으면(실패 표지 없음) 든 채널은 열리고 까닭은 그대로다.
+    const read = channelApprovalChoices(approvalChannelInputs(rows, label, ["private-in"], false));
+    expect(read.find((row) => row.id === "private-in")).toMatchObject({ disabled: false, detailKey: "timeline.approval.channelAgentIn" });
+    expect(read.find((row) => row.id === "private-out")?.detailKey).toBe("timeline.approval.channelNeedsMember");
+  });
+
   it("잠긴 채널은 골라도 본문에 실리지 않는다", () => {
     const inputs = approvalChannelInputs(rows, label, ["private-in"]);
     expect(

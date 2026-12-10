@@ -10,12 +10,16 @@ import { ObjetFrame, ObjetSlot } from "./ObjetSlot";
 // =============================================================================
 // 오브제 자리 — 실제 엔진 실측 (#6726).
 //
-// 같은 장(자리 → 제목 → 설명 → 단추)을 두 벌 세운다: A는 그림이 없는 이름의 빈 자리, B는 자리보다 훨씬
-// 큰(440px) 그림을 든 자리. 크기 단 셋 × 밝게 · 어둡게 × 설치된 엔진마다 잰다:
+// 같은 장(자리 → 제목 → 설명 → 단추)을 여러 벌 세운다: A는 그림 층이 없는 빈 자리, B는 자리보다 훨씬
+// 큰(440px) 그림을 든 자리, C는 실린 오브제 그림(#6727)을 든 자리, D는 C와 같되 둘레에서 --ink 를 다른 토큰으로
+// 바꾼 자리(사용자 테마가 토큰을 다시 묶는 것과 같은 일). 크기 단 셋 × 밝게 · 어둡게 × 설치된 엔진마다 잰다:
 //   (1) 두 자리 모두 한 변이 코어 OBJET_SIDE_PX(96 · 56 · 32)와 같다.
 //   (2) 제목 · 설명 · 단추의 자리(장 안의 x · y · 폭 · 높이)가 A와 B에서 0px 다르다.
 //   (3) 그림이 부르는 색 셋(--objet-ink · --objet-paper · --objet-accent)이 앱 토큰(--ink · --surface ·
 //       --signal)과 같은 값으로 풀리고, 밝게 · 어둡게에서 선 색이 바뀐다(토큰을 따라간다).
+//   (4) 실린 그림(C)의 svg 가 자리를 꽉 채우고(잘림 없이 자리 = 그림 상자), 선 · 면 · 포인트의 계산된 색이
+//       --ink · --surface · --signal 이며, 둘레에서 --ink 를 바꾸면(D) 선 색이 그 값을 따라간다(손으로 적은 색 0).
+//       C · D 의 둘레 자리도 A 와 0px 다르다.
 // 빨강이 되는 경우: 크기 클래스를 빼거나 바꾸면 (1), 그림 층이 자리 밖으로 넘쳐 흐르거나 자리를 밀면 (2),
 // objet-colors 유틸의 바인딩을 끊거나 색 값을 적으면 (3).
 // OORT_CAPTURE_6726_DIR 이 있으면 두 벌을 나란히 찍은 캡처를 남긴다(화면 검수용 「있음 / 없음」 한 쌍).
@@ -71,8 +75,12 @@ const refs = renderToStaticMarkup(
 function page(size: ObjetSize): string {
   return [
     '<main class="flex items-start">',
-    stack("A", createElement(ObjetSlot, { name: "palette", size })),
+    stack("A", createElement(ObjetFrame, { name: "palette", size, art: null })),
     stack("B", createElement(ObjetFrame, { name: "palette", size, art: bigArt() })),
+    stack("C", createElement(ObjetSlot, { name: "palette", size })),
+    '<div style="--ink: var(--signal)">',
+    stack("D", createElement(ObjetSlot, { name: "palette", size })),
+    "</div>",
     "</main>",
     refs,
   ].join("");
@@ -97,7 +105,7 @@ describe("오브제 자리 — 엔진 실측", () => {
         const browser = await playwright[engine].launch();
         try {
           for (const colorScheme of ["light", "dark"] as const) {
-            const ctx = await browser.newContext({ viewport: { width: 1000, height: 640 }, colorScheme });
+            const ctx = await browser.newContext({ viewport: { width: 1800, height: 640 }, colorScheme });
             try {
               const tab = await ctx.newPage();
               for (const size of SIZES) {
@@ -115,6 +123,22 @@ describe("오브제 자리 — 엔진 실측", () => {
                     slotA: rel("A", "[data-objet]"),
                     slotB: rel("B", "[data-objet]"),
                     around: probes.map((p) => ({ p, a: rel("A", `[data-probe=${p}]`), b: rel("B", `[data-probe=${p}]`) })),
+                    aroundArt: ["C", "D"].flatMap((id) =>
+                      probes.map((p) => ({ id, p, a: rel("A", `[data-probe=${p}]`), c: rel(id, `[data-probe=${p}]`) }))
+                    ),
+                    art: ["C", "D"].map((id) => {
+                      const slot = document.querySelector(`#${id} [data-objet]`)!.getBoundingClientRect();
+                      const svg = document.querySelector(`#${id} [data-objet] svg`)!;
+                      const r = svg.getBoundingClientRect();
+                      const fillOf = (sel: string) => getComputedStyle(svg.querySelector(sel)!).fill;
+                      return {
+                        id,
+                        box: { x: r.x - slot.x, y: r.y - slot.y, w: r.width, h: r.height },
+                        stroke: getComputedStyle(svg).stroke,
+                        paper: fillOf('[fill="var(--objet-paper)"]'),
+                        accent: fillOf('[fill="var(--objet-accent)"]'),
+                      };
+                    }),
                     stackA: document.getElementById("A")!.getBoundingClientRect().height,
                     stackB: document.getElementById("B")!.getBoundingClientRect().height,
                     ink: bg("[data-probe=ink]"),
@@ -139,6 +163,22 @@ describe("오브제 자리 — 엔진 실측", () => {
                     if (a[k] !== b[k]) problems.push(`${at}: ${p}.${k} 빈 자리 ${a[k]} ≠ 그림 ${b[k]}`);
                   }
                 }
+                for (const { id, p, a, c } of m.aroundArt) {
+                  for (const k of ["x", "y", "w", "h"] as const) {
+                    if (a[k] !== c[k]) problems.push(`${at}: ${id} ${p}.${k} 빈 자리 ${a[k]} ≠ 오브제 ${c[k]}`);
+                  }
+                }
+                for (const art of m.art) {
+                  const { x, y, w, h } = art.box;
+                  if (Math.abs(x) > 0.01 || Math.abs(y) > 0.01 || Math.abs(w - side) > 0.01 || Math.abs(h - side) > 0.01) {
+                    problems.push(`${at}: ${art.id} 그림 상자 ${x},${y} ${w}×${h}, 기대 0,0 ${side}×${side}`);
+                  }
+                  if (art.paper !== m.refSurface) problems.push(`${at}: ${art.id} 면 ${art.paper} ≠ --surface ${m.refSurface}`);
+                  if (art.accent !== m.refSignal) problems.push(`${at}: ${art.id} 포인트 ${art.accent} ≠ --signal ${m.refSignal}`);
+                }
+                const [c, d] = m.art;
+                if (c?.stroke !== m.refInk) problems.push(`${at}: C 선 ${c?.stroke} ≠ --ink ${m.refInk}`);
+                if (d?.stroke !== m.refSignal) problems.push(`${at}: D 선 ${d?.stroke} ≠ 바꿔 묶은 --ink(--signal) ${m.refSignal}`);
                 if (m.ink !== m.refInk) problems.push(`${at}: 선 색 ${m.ink} ≠ --ink ${m.refInk}`);
                 if (m.paper !== m.refSurface) problems.push(`${at}: 면 색 ${m.paper} ≠ --surface ${m.refSurface}`);
                 if (m.accent !== m.refSignal) problems.push(`${at}: 포인트 ${m.accent} ≠ --signal ${m.refSignal}`);

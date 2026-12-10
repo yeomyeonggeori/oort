@@ -201,6 +201,11 @@ export function PendingRow({
             // 흐림은 실패한 행만(#4468). 정상 전송이 흐렸다가 서버 사본에서 진해지면 그것이 색 깜빡임이다.
             muted={failed}
             selfMemberId={pending.authorMemberId}
+            // 큰 이모지(R-9, #6768): 확정된 줄과 같은 조건이라(인용 카드가 싸면 보통 크기) 교체 때 크기가 바뀌지 않는다. 튐은 이 줄이
+            // 보낸 시각으로 스스로 허락하고, 확정된 줄은 다른 열쇠(글 id)라 다시 튀지 않는다.
+            bigEmoji={quote === null}
+            bigEmojiPopId={`pending:${pending.clientMsgId}`}
+            bigEmojiPopSelfGrantAtMs={pending.createdAtMs}
           />
         </QuoteCardAround>
         {/* 확정된 행과 **같은 카드**를 그린다 (ADR-0151). 바이트는 전송을 누르기
@@ -248,7 +253,7 @@ export function PendingRow({
           <div className="mt-2">
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="sm"
               data-testid="pending-resend-all"
               aria-busy={resendingAll || undefined}
