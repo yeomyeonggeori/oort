@@ -4564,7 +4564,17 @@ pub struct CreateGroupDirectMessageRequest {
     pub client_request_id: String,
 }
 
-/// `POST /v1/workspaces/{ws}/dms/groups` response (ADR-0221 D2, #6454).
+/// One pre-admission agent consent request raised when creating a group DM (ADR-0221 D6, #5391).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupDmAgentRequestDto {
+    pub admission_id: String,
+    pub agent_member_id: String,
+    pub approval_ids: Vec<String>,
+    pub expires_at_ms: i64,
+}
+
+/// `POST /v1/workspaces/{ws}/dms/groups` response (ADR-0221 D2 · D6, #6454 · #5391).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateGroupDirectMessageResponse {
@@ -4572,9 +4582,8 @@ pub struct CreateGroupDirectMessageResponse {
     /// `true` when this call created a new group DM (`201`), `false` on an
     /// identical retry of the same `clientRequestId` (`200`).
     pub created: bool,
-    /// Pre-admission agent requests raised at creation (ADR-0221 D6). Empty
-    /// until server-2 lands.
-    pub agent_requests: Vec<serde_json::Value>,
+    /// Pre-admission agent requests raised at creation (ADR-0221 D6).
+    pub agent_requests: Vec<GroupDmAgentRequestDto>,
 }
 
 /// `PATCH /v1/workspaces/{ws}/dms/{ch}` response (ADR-0221 D3, #6454).
