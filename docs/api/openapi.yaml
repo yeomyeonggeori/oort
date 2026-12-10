@@ -12911,6 +12911,8 @@ paths:
           description: No failed delivery with that id in the retention window.
         "409":
           description: Subscription disabled, or this delivery is already queued again.
+        "429":
+          description: Too many re-deliveries for this subscription — five already queued or retrying (error.code event_subscription_redelivery_too_many_in_flight) or ten asked for in the last minute (event_subscription_redelivery_rate_limited). Retry-After gives the seconds to wait.
   /v1/workspaces/{workspaceId}/event-subscriptions/{subscriptionId}/rotate:
     post:
       tags: [event-subscriptions]

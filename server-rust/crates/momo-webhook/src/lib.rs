@@ -54,13 +54,15 @@ pub use crypto::{
     SLACK_DEDUPE_WINDOW_SECONDS, SLACK_TOKEN_PREFIX,
 };
 pub use deliveries::{
-    failure_decision, list_deliveries, load_delivery, load_previous_secret_ref,
-    lock_subscription_for_operation, ping_event, purge_delivery_log, recent_test_sends,
-    record_delivery_attempt, redelivery_in_flight, register_failure, rotate_subscription_secret,
-    signature_header, subscription_exists, DeliveryAttempt, DeliveryLogRow, DeliveryOutcome,
-    DisableRule, FailureClass, FailureDecision, RotatedSubscription,
-    DEFAULT_DISABLE_AFTER_FAILURES, DELIVERY_LOG_LIMIT, DISABLED_REASON_CONSECUTIVE,
-    DISABLED_REASON_GONE, DISABLED_REASON_LEGACY_5XX, PING_EVENT_KIND, TEST_SENDS_PER_MINUTE,
+    failure_decision, insert_pending_delivery, list_deliveries, load_delivery,
+    load_previous_secret_ref, lock_subscription_for_operation, ping_event, purge_delivery_log,
+    recent_test_sends, record_delivery_attempt, redelivery_budget, redelivery_in_flight,
+    register_failure, rotate_subscription_secret, signature_header, subscription_exists,
+    DeliveryAttempt, DeliveryLogRow, DeliveryOutcome, DisableRule, FailureClass, FailureDecision,
+    PendingDelivery, RedeliveryLimit, RotatedSubscription, DEFAULT_DISABLE_AFTER_FAILURES,
+    DELIVERY_LOG_LIMIT, DISABLED_REASON_CONSECUTIVE, DISABLED_REASON_GONE,
+    DISABLED_REASON_LEGACY_5XX, PING_EVENT_KIND, REDELIVERIES_IN_FLIGHT_MAX,
+    REDELIVERIES_PER_MINUTE, REDELIVERY_RETRY_AFTER_SECONDS, TEST_SENDS_PER_MINUTE,
 };
 pub use doorbell::{
     claim_doorbell_batch, coalesce_action, coalesce_action_with_jobs, consume_for_fire_in_tx,

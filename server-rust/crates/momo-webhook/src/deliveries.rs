@@ -35,6 +35,16 @@ pub const DELIVERY_LOG_LIMIT: i64 = 50;
 /// Test deliveries one subscription may be asked for per minute. Counted in
 /// Postgres under the subscription's row lock, so every api replica shares it.
 pub const TEST_SENDS_PER_MINUTE: i64 = 5;
+/// Re-deliveries one subscription may have queued or retrying at once
+/// (#6746 security review r1 M3). Counted from `outbox` under the
+/// subscription's row lock, so every api replica shares it.
+pub const REDELIVERIES_IN_FLIGHT_MAX: i64 = 5;
+/// Re-deliveries one subscription may be asked for per minute (#6746 r1 M3).
+/// Same counting as [`TEST_SENDS_PER_MINUTE`]: in Postgres, under the
+/// subscription's row lock.
+pub const REDELIVERIES_PER_MINUTE: i64 = 10;
+/// `Retry-After` (seconds) on a re-delivery refused by either limit.
+pub const REDELIVERY_RETRY_AFTER_SECONDS: u64 = 60;
 /// Default consecutive failures (of any counted class) before the subscription
 /// is switched off under [`DisableRule::ConsecutiveFailures`].
 pub const DEFAULT_DISABLE_AFTER_FAILURES: i32 = 10;
@@ -424,6 +434,47 @@ pub async fn record_delivery_attempt(
     Ok(())
 }
 
+/// The api's half of a log line: the `pending` line written in the same
+/// transaction that queues a test ping or a re-delivery. **No body, no URL, no
+/// secret** — the same fields as [`DeliveryAttempt`] minus the result.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingDelivery<'a> {
+    pub outbox_id: i64,
+    pub workspace_id: Uuid,
+    pub subscription_id: Uuid,
+    pub event_kind: &'a str,
+    pub event_id: Option<Uuid>,
+    pub redelivery_of: Option<i64>,
+    pub is_test: bool,
+}
+
+/// Write the `pending` log line of a delivery the api just queued. A plain
+/// `INSERT` on purpose (#6746 r1 M1): the api role holds only SELECT and
+/// INSERT on the log table, and `ON CONFLICT DO UPDATE` would need UPDATE as
+/// well. The outbox row was created in this same transaction, so its id has no
+/// line yet; only the sender advances a line ([`record_delivery_attempt`]).
+pub async fn insert_pending_delivery(
+    conn: &mut PgConnection,
+    line: &PendingDelivery<'_>,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "INSERT INTO event_subscription_delivery \
+           (outbox_id, workspace_id, subscription_id, event_kind, event_id, \
+            redelivery_of, is_test, outcome, attempts) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', 0)",
+    )
+    .bind(line.outbox_id)
+    .bind(line.workspace_id)
+    .bind(line.subscription_id)
+    .bind(line.event_kind)
+    .bind(line.event_id)
+    .bind(line.redelivery_of)
+    .bind(line.is_test)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
 /// One delivery-log line as the management route returns it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeliveryLogRow {
@@ -587,6 +638,31 @@ pub async fn redelivery_in_flight(
     Ok(found)
 }
 
+/// Which re-delivery limit refused a request (#6746 r1 M3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RedeliveryLimit {
+    /// [`REDELIVERIES_IN_FLIGHT_MAX`] re-deliveries are already queued or
+    /// retrying for this subscription.
+    InFlight,
+    /// [`REDELIVERIES_PER_MINUTE`] re-deliveries were asked for this
+    /// subscription in the last minute.
+    PerMinute,
+}
+
+/// May one more re-delivery be queued for a subscription that has
+/// `in_flight` re-deliveries queued or retrying and `last_minute` asked for
+/// in the last 60 seconds? Pure: the route counts (under the subscription's
+/// row lock) and this decides.
+pub fn redelivery_budget(in_flight: i64, last_minute: i64) -> Result<(), RedeliveryLimit> {
+    if in_flight >= REDELIVERIES_IN_FLIGHT_MAX {
+        return Err(RedeliveryLimit::InFlight);
+    }
+    if last_minute >= REDELIVERIES_PER_MINUTE {
+        return Err(RedeliveryLimit::PerMinute);
+    }
+    Ok(())
+}
+
 /// Delete finished log lines older than `retention_seconds`, at most `limit`
 /// per call. A pending or retrying line has no `finished_at` and is never
 /// touched.
@@ -634,6 +710,46 @@ pub fn ping_event(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #6746 r1 M3: the two re-delivery limits, each at its edge, and neither
+    /// one standing in for the other.
+    #[test]
+    fn redelivery_budget_refuses_at_each_limit_and_names_which() {
+        assert_eq!(REDELIVERIES_IN_FLIGHT_MAX, 5);
+        assert_eq!(REDELIVERIES_PER_MINUTE, 10);
+        assert_eq!(redelivery_budget(0, 0), Ok(()));
+        assert_eq!(
+            redelivery_budget(REDELIVERIES_IN_FLIGHT_MAX - 1, REDELIVERIES_PER_MINUTE - 1),
+            Ok(())
+        );
+        assert_eq!(
+            redelivery_budget(REDELIVERIES_IN_FLIGHT_MAX, 0),
+            Err(RedeliveryLimit::InFlight)
+        );
+        assert_eq!(
+            redelivery_budget(0, REDELIVERIES_PER_MINUTE),
+            Err(RedeliveryLimit::PerMinute)
+        );
+        assert_eq!(
+            redelivery_budget(REDELIVERIES_IN_FLIGHT_MAX + 3, REDELIVERIES_PER_MINUTE + 3),
+            Err(RedeliveryLimit::InFlight)
+        );
+    }
+
+    /// The api's insert is a plain INSERT: the api role has no UPDATE on the
+    /// log table (#6746 r1 M1), and `ON CONFLICT DO UPDATE` needs it.
+    #[test]
+    fn the_api_insert_needs_no_update_privilege() {
+        let source = include_str!("deliveries.rs");
+        let start = source
+            .find("pub async fn insert_pending_delivery(")
+            .expect("insert_pending_delivery");
+        let body = &source[start..];
+        let body = &body[..body.find("\n}\n").expect("end of fn")];
+        assert!(body.contains("INSERT INTO event_subscription_delivery"));
+        assert!(!body.contains("ON CONFLICT"), "{body}");
+        assert!(!body.contains("UPDATE"), "{body}");
+    }
 
     /// Each class against each rule. Flipping any one cell of the table (410 to
     /// "count", 429 to "count", a 4xx to "ignore", the legacy rule widening past

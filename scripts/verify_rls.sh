@@ -138,7 +138,8 @@ BEGIN
     INTO missing
     FROM (VALUES ('workspace'), ('member'), ('channel'), ('membership'), ('message'),
                  ('invite_code'), ('work_session'),
-                 ('file_collection'), ('file_collection_item')) AS v(relname)
+                 ('file_collection'), ('file_collection_item'),
+                 ('event_subscription_delivery')) AS v(relname)
     LEFT JOIN pg_class c ON c.relname = v.relname
    WHERE c.oid IS NULL
       OR NOT c.relrowsecurity

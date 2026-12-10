@@ -364,6 +364,49 @@ pub async fn enqueue_single_webhook_delivery_in_tx(
     .await
 }
 
+/// Re-deliveries of one subscription, as the re-delivery limits count them
+/// (#6746 security review r1 M3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RedeliveryLoad {
+    /// Re-delivery rows still `pending` (queued or waiting to retry) or
+    /// `processing`.
+    pub in_flight: i64,
+    /// Re-delivery rows created in the last 60 seconds, whatever their status.
+    pub last_minute: i64,
+}
+
+/// Count this subscription's re-deliveries (#6746 r1 M3). Read from `outbox`,
+/// the queue itself, not from the delivery log: the sender writes the log
+/// best-effort outside its settlement, so a log line can stay `pending` after
+/// its row finished, and counting those would close re-delivery for good. Call
+/// it under the subscription's row lock (the route holds it), so two replicas
+/// cannot both see room for the last slot.
+pub async fn count_redeliveries_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    subscription_id: Uuid,
+) -> Result<RedeliveryLoad, sqlx::Error> {
+    let (in_flight, last_minute): (i64, i64) = sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE status IN ('pending', 'processing'))::bigint, \
+                count(*) FILTER (WHERE created_at > now() - interval '60 seconds')::bigint \
+           FROM outbox \
+          WHERE workspace_id = $1 \
+            AND kind = 'webhook_delivery' \
+            AND partition_key = $2 \
+            AND payload ? 'redelivery_of' \
+            AND (status IN ('pending', 'processing') \
+                 OR created_at > now() - interval '60 seconds')",
+    )
+    .bind(workspace_id)
+    .bind(subscription_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(RedeliveryLoad {
+        in_flight,
+        last_minute,
+    })
+}
+
 /// A failed `webhook_delivery` row still inside the retention window, as an
 /// admin re-delivery needs it (#6746). Only the envelope's routing fields and
 /// the verbatim event are returned; the caller re-enqueues the event without

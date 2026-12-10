@@ -67,7 +67,7 @@ use crate::routes::shared::{
     workspace_scope, DbRejectable,
 };
 use crate::AppState;
-use momo_webhook::{DeliveryAttempt, DeliveryLogRow, DeliveryOutcome};
+use momo_webhook::{DeliveryLogRow, PendingDelivery, RedeliveryLimit};
 
 const SIGNATURE_VERSION: &str = "v1";
 const ALGORITHM: &str = "HMAC-SHA256";
@@ -432,6 +432,23 @@ fn operation_audit(
         .with_schema("momo.event_subscription.operation.v1", detail)
 }
 
+/// The 429 of a re-delivery refused by one of its limits (#6746 r1 M3). Each
+/// limit has its own code, so a client (and a test) can tell which one held.
+fn redelivery_limited(limit: RedeliveryLimit) -> ApiError {
+    let (code, message) = match limit {
+        RedeliveryLimit::InFlight => (
+            "event_subscription_redelivery_too_many_in_flight",
+            "too many re-deliveries are already queued for this subscription; try again once they finish",
+        ),
+        RedeliveryLimit::PerMinute => (
+            "event_subscription_redelivery_rate_limited",
+            "too many re-deliveries for this subscription; try again in a minute",
+        ),
+    };
+    ApiError::coded(StatusCode::TOO_MANY_REQUESTS, code, message)
+        .with_retry_after(momo_webhook::REDELIVERY_RETRY_AFTER_SECONDS)
+}
+
 fn not_found_subscription() -> ApiError {
     ApiError::not_found("event subscription not found")
 }
@@ -524,9 +541,9 @@ pub async fn test(
                 true,
             )
             .await?;
-            momo_webhook::record_delivery_attempt(
+            momo_webhook::insert_pending_delivery(
                 conn,
-                &DeliveryAttempt {
+                &PendingDelivery {
                     outbox_id: delivery_id,
                     workspace_id,
                     subscription_id,
@@ -534,11 +551,6 @@ pub async fn test(
                     event_id: Some(event_id),
                     redelivery_of: None,
                     is_test: true,
-                    outcome: DeliveryOutcome::Pending,
-                    attempts: 0,
-                    http_status: None,
-                    duration_ms: None,
-                    failure_class: None,
                 },
             )
             .await?;
@@ -678,6 +690,17 @@ pub async fn redeliver(
                         "this delivery is already queued again",
                     )));
                 }
+                // #6746 r1 M3: bound what re-delivery can ask of a subscriber.
+                // Counted under the subscription row lock taken above, so the
+                // last slot goes to one request across every api replica.
+                let load =
+                    momo_outbox::count_redeliveries_in_tx(conn, workspace_id, subscription_id)
+                        .await?;
+                if let Err(limit) =
+                    momo_webhook::redelivery_budget(load.in_flight, load.last_minute)
+                {
+                    return Ok(Err(redelivery_limited(limit)));
+                }
                 let event_kind = failed
                     .event
                     .get("kind")
@@ -698,9 +721,9 @@ pub async fn redeliver(
                     false,
                 )
                 .await?;
-                momo_webhook::record_delivery_attempt(
+                momo_webhook::insert_pending_delivery(
                     conn,
-                    &DeliveryAttempt {
+                    &PendingDelivery {
                         outbox_id: new_id,
                         workspace_id,
                         subscription_id,
@@ -708,11 +731,6 @@ pub async fn redeliver(
                         event_id,
                         redelivery_of: Some(failed.id),
                         is_test: false,
-                        outcome: DeliveryOutcome::Pending,
-                        attempts: 0,
-                        http_status: None,
-                        duration_ms: None,
-                        failure_class: None,
                     },
                 )
                 .await?;

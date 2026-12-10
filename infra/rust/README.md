@@ -350,7 +350,7 @@ Rust 바이너리는 prod compose가 쓰는 **이름 그대로** 읽는다.
 
 | `webhook-sender` env | Rust momo-webhook-sender (#1222) |
 |---|---|
-| `WEBHOOK_SENDER_DATABASE_URL` | ✅ (없으면 `RELAY_DATABASE_URL` → `DATABASE_URL` 폴백). BYPASSRLS 역할 — drain 은 전 테넌트를 가로지른다 |
+| `WEBHOOK_SENDER_DATABASE_URL` | ✅ (없으면 `RELAY_DATABASE_URL` → `DATABASE_URL` 폴백). BYPASSRLS 역할 — drain 은 전 테넌트를 가로지른다. 전달 기록 표(`event_subscription_delivery`)는 `momo_relay` 만 쓰고 지울 수 있다(`event-subscription-delivery-lockdown`, #6746) — 따로 만든 역할을 주면 그 역할에도 이 표의 SELECT · INSERT · UPDATE · DELETE 를 줘야 한다 |
 | `OUTBOUND_WEBHOOK_MASTER_KEY` | ✅ **필수**(#2066: 폴백 삭제). api 와 같은 값이어야 한다 — 다르면 api 가 한 번 노출한 secret 으로는 이 프로세스의 서명이 검증되지 않는다. **Centrifugo 키는 쥐지 않는다** — 발신자는 durable rail 에 발행할 수 없고 relay 는 구독자에게 POST 할 수 없다 |
 | `WEBHOOK_SENDER_POLL_INTERVAL_MS` / `_CLAIM_BATCH` / `_MAX_ATTEMPTS` / `_TIMEOUT_MS` | ✅ (300 / 16 / 8 / 5000) |
 | `WEBHOOK_SENDER_STUCK_AFTER_SECONDS` | ✅ (기본 120). 처리 중 줄의 리스(멈춘 줄 기준). **늘 `WEBHOOK_SENDER_TIMEOUT_MS` + 15초(DNS 5초 + 여유 10초)보다 길게 보정되고**, 보정되면 기동 기록에 `webhook sender lease corrected` 한 줄이 남는다 — 아직 보내는 중인 줄이 되찾겨 두 번 나가지 않게(#6746) |

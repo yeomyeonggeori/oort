@@ -6,6 +6,7 @@
 //! | `a_test_send_queues_one_ping_for_that_subscription_only_and_is_budgeted` | the test enqueue fanning out, the per-subscription budget removed, or a body/URL/secret in its audit line |
 //! | `rotation_answers_the_new_secret_once_and_stores_none` | the secret stored or re-answered, or no overlap kept |
 //! | `redelivery_queues_a_new_delivery_of_the_same_event_once` | re-delivering a non-failed / out-of-window / disabled / already re-queued delivery |
+//! | `redelivery_is_capped_per_subscription_and_other_subscriptions_keep_theirs` | either re-delivery limit removed (in flight, per minute), the limits shared across subscriptions, or a refused request queuing anyway |
 //!
 //! `#[ignore]`: needs a real Postgres with the #6746 migration applied.
 //!
@@ -628,4 +629,194 @@ async fn redelivery_queues_a_new_delivery_of_the_same_event_once() {
     assert_eq!(audit.len(), 1, "one accepted re-delivery, one line");
     assert_eq!(audit[0]["redelivery_of"].as_i64(), Some(failed));
     assert!(!audit[0].to_string().contains("example.com"));
+}
+
+/// A failed delivery of a real event on `subscription`, as the sender would
+/// have left it. Returns its delivery id.
+async fn failed_delivery(su: &PgPool, workspace: Uuid, subscription: Uuid) -> i64 {
+    let event_id = Uuid::new_v4();
+    let event = json!({
+        "schema": "momo.event.v0", "id": event_id, "kind": "mention",
+        "workspace_id": workspace, "occurred_at": "2026-12-10T00:00:00Z",
+        "data": { "message_id": event_id }
+    });
+    let id: i64 = {
+        let mut conn = su.acquire().await.expect("conn");
+        momo_outbox::enqueue_single_webhook_delivery_in_tx(
+            &mut conn,
+            workspace,
+            subscription,
+            &event,
+            None,
+            false,
+        )
+        .await
+        .expect("enqueue")
+    };
+    sqlx::query(
+        "UPDATE outbox SET status = 'failed', attempts = 8, processed_at = now(), \
+                last_error = 'max attempts: HTTP 503' WHERE id = $1",
+    )
+    .bind(id)
+    .execute(su)
+    .await
+    .expect("fail it");
+    id
+}
+
+/// One re-delivery request: `(status, Retry-After, error code)`.
+async fn redeliver_once(
+    http: &reqwest::Client,
+    base: &str,
+    workspace: Uuid,
+    subscription: Uuid,
+    delivery: i64,
+    token: &str,
+) -> (StatusCode, Option<String>, Option<String>) {
+    let response = http
+        .post(format!(
+            "{base}/v1/workspaces/{workspace}/event-subscriptions/{subscription}/deliveries/{delivery}/redeliver"
+        ))
+        .bearer_auth(token)
+        .send()
+        .await
+        .expect("redeliver call");
+    let status = response.status();
+    let retry_after = response
+        .headers()
+        .get("retry-after")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_string);
+    let body: Value = response.json().await.unwrap_or(Value::Null);
+    let code = body["error"]["code"].as_str().map(str::to_string);
+    (status, retry_after, code)
+}
+
+/// Re-delivery rows of `subscription` in the outbox.
+async fn redelivery_rows(su: &PgPool, subscription: Uuid) -> Vec<i64> {
+    outbox_for(su, subscription)
+        .await
+        .into_iter()
+        .filter(|row| row.2.get("redelivery_of").is_some())
+        .map(|row| row.0)
+        .collect()
+}
+
+/// #6746 security review r1 M3. Each limit is reached on its own (the other one
+/// has room), so removing either one turns its half of this test RED; the
+/// codes tell the two refusals apart.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pg18 superuser DB + bootstrap_roles.sql + the #6746 migration"]
+async fn redelivery_is_capped_per_subscription_and_other_subscriptions_keep_theirs() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fx = seed(&su).await;
+    let base = start_server(app.clone()).await;
+    let http = reqwest::Client::new();
+    let owner = login(&http, &base, fx.workspace, &fx.owner_email).await;
+    let (sub_a, _) = create(&http, &base, &fx, &owner).await;
+    let (sub_b, _) = create(&http, &base, &fx, &owner).await;
+    // The in-flight half below needs room under the per-minute limit
+    // (REDELIVERIES_IN_FLIGHT_MAX < REDELIVERIES_PER_MINUTE; the unit test of
+    // `redelivery_budget` pins both values).
+    let in_flight_max = momo_webhook::REDELIVERIES_IN_FLIGHT_MAX;
+    let per_minute = momo_webhook::REDELIVERIES_PER_MINUTE;
+    // Distinct failed originals: one original is refused a second time by its
+    // own 409, so every request here names a new one.
+    let mut originals = Vec::new();
+    for _ in 0..(per_minute + 1) {
+        originals.push(failed_delivery(&su, fx.workspace, sub_a).await);
+    }
+    let other = failed_delivery(&su, fx.workspace, sub_b).await;
+    let mut next = originals.into_iter();
+
+    // In flight: REDELIVERIES_IN_FLIGHT_MAX queued, the next one is refused
+    // (the per-minute count is still below its limit).
+    for _ in 0..in_flight_max {
+        let (status, _, code) = redeliver_once(
+            &http,
+            &base,
+            fx.workspace,
+            sub_a,
+            next.next().unwrap(),
+            &owner,
+        )
+        .await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{code:?}");
+    }
+    let refused = next.next().unwrap();
+    let (status, retry_after, code) =
+        redeliver_once(&http, &base, fx.workspace, sub_a, refused, &owner).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(
+        code.as_deref(),
+        Some("event_subscription_redelivery_too_many_in_flight")
+    );
+    assert_eq!(retry_after.as_deref(), Some("60"));
+    assert_eq!(
+        redelivery_rows(&su, sub_a).await.len() as i64,
+        in_flight_max,
+        "a refused re-delivery queues nothing"
+    );
+    // Another subscription has its own limits.
+    let (status, _, code) = redeliver_once(&http, &base, fx.workspace, sub_b, other, &owner).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{code:?}");
+
+    // Per minute: finish every queued re-delivery after each request (in flight
+    // stays 0) and keep asking inside the same minute until the per-minute
+    // limit holds. The original refused above is still failed and not
+    // re-queued, so it is asked again first.
+    let finish = |su: PgPool| async move {
+        sqlx::query(
+            "UPDATE outbox SET status = 'done', processed_at = now() \
+              WHERE kind = 'webhook_delivery' AND partition_key = $1 \
+                AND status IN ('pending', 'processing') AND payload ? 'redelivery_of'",
+        )
+        .bind(sub_a)
+        .execute(&su)
+        .await
+        .expect("finish re-deliveries");
+    };
+    finish(su.clone()).await;
+    let mut pending = std::iter::once(refused).chain(next);
+    for _ in in_flight_max..per_minute {
+        let original = pending.next().expect("enough originals");
+        let (status, _, code) =
+            redeliver_once(&http, &base, fx.workspace, sub_a, original, &owner).await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{code:?}");
+        finish(su.clone()).await;
+    }
+    let (status, retry_after, code) = redeliver_once(
+        &http,
+        &base,
+        fx.workspace,
+        sub_a,
+        pending.next().expect("one more original"),
+        &owner,
+    )
+    .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(
+        code.as_deref(),
+        Some("event_subscription_redelivery_rate_limited")
+    );
+    assert_eq!(retry_after.as_deref(), Some("60"));
+    assert_eq!(
+        redelivery_rows(&su, sub_a).await.len() as i64,
+        per_minute,
+        "a refused re-delivery queues nothing"
+    );
+    // The other subscription is still untouched by the first one's minute.
+    let other_again = failed_delivery(&su, fx.workspace, sub_b).await;
+    let (status, _, code) =
+        redeliver_once(&http, &base, fx.workspace, sub_b, other_again, &owner).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{code:?}");
+
+    let audit = audits(&su, fx.workspace, "event_subscription.redelivered").await;
+    assert_eq!(
+        audit.len() as i64,
+        per_minute + 2,
+        "one audit line per accepted re-delivery, none for a refused one"
+    );
 }

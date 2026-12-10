@@ -7,7 +7,8 @@
 //! | `a_redelivery_has_a_new_delivery_id_the_same_event_id_and_says_so` | the new row reusing the old id, a changed event, the `X-Momo-Redelivery` marker dropped, or a non-failed / out-of-window row being re-deliverable |
 //! | `during_an_overlap_both_signatures_ride_and_after_it_only_the_new_one` | the previous secret not signing during the overlap, or still signing after it |
 //! | `the_disable_rule_by_failure_class` | any cell of the class table (410 at once, 4xx/timeout/5xx counted, 429 not, success resets) |
-//! | `purge_removes_only_finished_rows_past_retention` | the purge naming `pending` / `processing`, or ignoring the window |
+//! | `purge_removes_only_finished_rows_past_retention` | the purge naming `pending` / `processing` (rows with an old `processed_at` included), or ignoring the window |
+//! | `only_the_sender_role_rewrites_or_purges_the_delivery_log` | the log table's role lockdown widened (worker/notifier reach it, the api updates or deletes) or narrowed (the sender cannot advance or purge, the api cannot insert), or the policy erroring on an unbound tenant |
 //! | `a_send_never_starts_on_an_expired_lease` | the lease renewal before the send removed |
 //!
 //! `#[ignore]` because it needs a real Postgres with the #6746 migration
@@ -32,7 +33,7 @@ use momo_db::sqlx;
 use momo_db::sqlx::Row;
 use momo_db::PgPool;
 use momo_test_support::{ensure_schema_and_roles as ensure_schema, superuser_pool};
-use momo_webhook::{DisableRule, OutboundUrl};
+use momo_webhook::{DeliveryAttempt, DeliveryOutcome, DisableRule, OutboundUrl, PendingDelivery};
 use momo_webhook_sender::delivery::{
     classify, request_headers, DeliveryResult, OutboundRequest, WebhookTransport, TIMEOUT_REASON,
 };
@@ -819,11 +820,12 @@ async fn purge_removes_only_finished_rows_past_retention() {
     let (subscription, _) = install_subscription(&su, &tenant, "http://127.0.0.1:9/purge").await;
     let event = momo_webhook::ping_event(tenant.workspace, Uuid::new_v4(), chrono::Utc::now());
     let mut ids = Vec::new();
-    for _ in 0..5 {
+    for _ in 0..7 {
         ids.push(enqueue_single(&su, &tenant, subscription, &event, None, false).await);
     }
     let (old_done, old_failed, fresh_done, old_pending, old_processing) =
         (ids[0], ids[1], ids[2], ids[3], ids[4]);
+    let (stale_pending, stale_processing) = (ids[5], ids[6]);
     let shape = |status: &'static str, id: i64, age: &'static str| {
         let su = su.clone();
         async move {
@@ -851,19 +853,37 @@ async fn purge_removes_only_finished_rows_past_retention() {
     shape("done", fresh_done, "1 day").await;
     shape("pending", old_pending, "30 days").await;
     shape("processing", old_processing, "30 days").await;
-    // Log lines: an old finished one and an old pending one.
+    // #6746 security review r1 M2: a waiting row and an in-flight row (lease
+    // still valid) whose `processed_at` is past retention as well. The two rows
+    // above have `processed_at` NULL, so `processed_at IS NOT NULL` alone keeps
+    // them and a purge that also named `pending` / `processing` stayed green.
+    // These two are kept by the status list and nothing else: widening it
+    // deletes them and the `left` assertion below goes RED.
+    shape("pending", stale_pending, "8 days").await;
+    shape("processing", stale_processing, "8 days").await;
+    sqlx::query("UPDATE outbox SET processed_at = now() - interval '8 days' WHERE id = ANY($1)")
+        .bind(vec![stale_pending, stale_processing])
+        .execute(&su)
+        .await
+        .expect("age processed_at of the waiting and in-flight rows");
+    // Log lines: an old finished one, an old pending one, and an old retrying
+    // one (last attempt past retention, not finished) — only the finished one
+    // may go.
     sqlx::query(
         "INSERT INTO event_subscription_delivery \
            (outbox_id, workspace_id, subscription_id, event_kind, outcome, attempts, \
             created_at, last_attempt_at, finished_at) \
          VALUES ($1, $3, $4, 'mention', 'failed', 8, now() - interval '9 days', \
                  now() - interval '8 days', now() - interval '8 days'), \
-                ($2, $3, $4, 'mention', 'pending', 0, now() - interval '30 days', NULL, NULL)",
+                ($2, $3, $4, 'mention', 'pending', 0, now() - interval '30 days', NULL, NULL), \
+                ($5, $3, $4, 'mention', 'retrying', 3, now() - interval '9 days', \
+                 now() - interval '8 days', NULL)",
     )
     .bind(old_failed)
     .bind(old_pending)
     .bind(tenant.workspace)
     .bind(subscription)
+    .bind(stale_pending)
     .execute(&su)
     .await
     .expect("seed log lines");
@@ -878,7 +898,13 @@ async fn purge_removes_only_finished_rows_past_retention() {
         .collect();
     assert_eq!(
         left,
-        vec![fresh_done, old_pending, old_processing],
+        vec![
+            fresh_done,
+            old_pending,
+            old_processing,
+            stale_pending,
+            stale_processing
+        ],
         "only finished rows past retention go; pending and in-flight stay whatever their age"
     );
     let lines: Vec<i64> = sqlx::query_scalar(
@@ -891,8 +917,8 @@ async fn purge_removes_only_finished_rows_past_retention() {
     .expect("log lines");
     assert_eq!(
         lines,
-        vec![old_pending],
-        "a pending log line is never purged"
+        vec![old_pending, stale_pending],
+        "a pending or retrying log line is never purged"
     );
 }
 
@@ -935,4 +961,234 @@ async fn a_send_never_starts_on_an_expired_lease() {
     .await
     .expect("row");
     assert_eq!(status, "processing", "left for the reclaim sweep, not sent");
+}
+
+/// `Err` with SQLSTATE 42501 (insufficient_privilege), not just any error and
+/// not zero rows: the role was refused by its grants.
+fn denied<T: std::fmt::Debug>(result: Result<T, sqlx::Error>, what: &str) {
+    let error = result.expect_err(what);
+    let code = error
+        .as_database_error()
+        .and_then(|db| db.code())
+        .map(|code| code.into_owned());
+    assert_eq!(code.as_deref(), Some("42501"), "{what}: {error}");
+}
+
+/// One statement as `momo_app` the way a request runs it: inside a transaction
+/// with `app.workspace_id` bound (`SET LOCAL`), rolled back afterwards.
+async fn in_app_tenant_tx(
+    app: &PgPool,
+    workspace: Uuid,
+    statement: sqlx::query::Query<'_, sqlx::Postgres, sqlx::postgres::PgArguments>,
+) -> Result<sqlx::postgres::PgQueryResult, sqlx::Error> {
+    let mut tx = app.begin().await.expect("momo_app tx");
+    sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+        .bind(workspace.to_string())
+        .execute(&mut *tx)
+        .await
+        .expect("bind the tenant");
+    let result = statement.execute(&mut *tx).await;
+    tx.rollback().await.expect("roll back");
+    result
+}
+
+/// #6746 security review r1 M1: the delivery log's grants are exactly what each
+/// process's code does. Runs as the real roles from `bootstrap_roles.sql`.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pg18 superuser DB + bootstrap_roles.sql + the #6746 migration"]
+async fn only_the_sender_role_rewrites_or_purges_the_delivery_log() {
+    ensure_schema();
+    let su = superuser_pool().await;
+    let tenant = seed(&su).await;
+    let (subscription, _) = install_subscription(&su, &tenant, "http://127.0.0.1:9/roles").await;
+    let event = momo_webhook::ping_event(tenant.workspace, Uuid::new_v4(), chrono::Utc::now());
+    let delivery = enqueue_single(&su, &tenant, subscription, &event, None, true).await;
+    let workspace = tenant.workspace;
+
+    // The api (momo_app): the pending line goes in with a plain INSERT inside
+    // its tenant transaction, and it reads the log back.
+    let app = momo_test_support::momo_app_pool().await;
+    momo_db::with_tenant_tx(&app, workspace, move |conn| {
+        Box::pin(async move {
+            momo_webhook::insert_pending_delivery(
+                conn,
+                &PendingDelivery {
+                    outbox_id: delivery,
+                    workspace_id: workspace,
+                    subscription_id: subscription,
+                    event_kind: momo_webhook::PING_EVENT_KIND,
+                    event_id: None,
+                    redelivery_of: None,
+                    is_test: true,
+                },
+            )
+            .await
+        })
+    })
+    .await
+    .expect("momo_app inserts the pending line");
+    let read = momo_db::with_tenant_tx(&app, workspace, move |conn| {
+        Box::pin(async move {
+            momo_webhook::load_delivery(conn, workspace, subscription, delivery).await
+        })
+    })
+    .await
+    .expect("momo_app reads the log");
+    assert_eq!(read.map(|row| row.outcome).as_deref(), Some("pending"));
+    // ...and nothing more: no UPDATE (so no upsert either), no DELETE. Each is
+    // tried the way a request runs — inside its tenant transaction, where the
+    // row is visible — so the refusal comes from the grants, not from RLS.
+    denied(
+        in_app_tenant_tx(
+            &app,
+            workspace,
+            sqlx::query("UPDATE event_subscription_delivery SET attempts = 1 WHERE outbox_id = $1")
+                .bind(delivery),
+        )
+        .await,
+        "momo_app UPDATE",
+    );
+    denied(
+        in_app_tenant_tx(
+            &app,
+            workspace,
+            sqlx::query(
+                "INSERT INTO event_subscription_delivery \
+                   (outbox_id, workspace_id, subscription_id, event_kind) \
+                 VALUES ($1, $2, $3, 'ping') \
+                 ON CONFLICT (outbox_id) DO UPDATE SET attempts = EXCLUDED.attempts",
+            )
+            .bind(delivery)
+            .bind(workspace)
+            .bind(subscription),
+        )
+        .await,
+        "momo_app INSERT ... ON CONFLICT DO UPDATE",
+    );
+    denied(
+        in_app_tenant_tx(
+            &app,
+            workspace,
+            sqlx::query("DELETE FROM event_subscription_delivery WHERE outbox_id = $1")
+                .bind(delivery),
+        )
+        .await,
+        "momo_app DELETE",
+    );
+    // Once that transaction is over, the same connection reads the tenant
+    // setting back as '' — the policy treats it as no tenant (zero rows), not
+    // as a uuid cast error.
+    {
+        let mut conn = app.acquire().await.expect("momo_app conn");
+        let mut tx = sqlx::Connection::begin(&mut *conn)
+            .await
+            .expect("tenant tx");
+        sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+            .bind(workspace.to_string())
+            .execute(&mut *tx)
+            .await
+            .expect("bind the tenant");
+        tx.commit().await.expect("end the tenant tx");
+        let outside: i64 = sqlx::query_scalar("SELECT count(*) FROM event_subscription_delivery")
+            .fetch_one(&mut *conn)
+            .await
+            .expect("momo_app outside a tenant tx reads zero rows, not an error");
+        assert_eq!(outside, 0, "no tenant bound, no rows");
+    }
+
+    // The other BYPASSRLS roles hold nothing: no read, no write.
+    for (role, pool) in [
+        ("momo_worker", momo_test_support::momo_worker_pool().await),
+        (
+            "momo_notifier",
+            momo_test_support::momo_notifier_pool().await,
+        ),
+    ] {
+        denied(
+            sqlx::query("SELECT count(*) FROM event_subscription_delivery")
+                .fetch_one(&pool)
+                .await,
+            &format!("{role} SELECT"),
+        );
+        denied(
+            sqlx::query(
+                "INSERT INTO event_subscription_delivery \
+                   (outbox_id, workspace_id, subscription_id, event_kind) \
+                 VALUES ($1, $2, $3, 'ping')",
+            )
+            .bind(-delivery)
+            .bind(workspace)
+            .bind(subscription)
+            .execute(&pool)
+            .await,
+            &format!("{role} INSERT"),
+        );
+        denied(
+            sqlx::query("DELETE FROM event_subscription_delivery WHERE outbox_id = $1")
+                .bind(delivery)
+                .execute(&pool)
+                .await,
+            &format!("{role} DELETE"),
+        );
+    }
+
+    // The sender (momo_relay): advances the line (upsert) and purges it once
+    // finished past retention.
+    let relay = momo_test_support::momo_relay_pool().await;
+    {
+        let mut conn = relay.acquire().await.expect("relay conn");
+        momo_webhook::record_delivery_attempt(
+            &mut conn,
+            &DeliveryAttempt {
+                outbox_id: delivery,
+                workspace_id: workspace,
+                subscription_id: subscription,
+                event_kind: momo_webhook::PING_EVENT_KIND,
+                event_id: None,
+                redelivery_of: None,
+                is_test: true,
+                outcome: DeliveryOutcome::Failed,
+                attempts: 1,
+                http_status: Some(500),
+                duration_ms: Some(4),
+                failure_class: Some(momo_webhook::FailureClass::ServerError),
+            },
+        )
+        .await
+        .expect("momo_relay advances the line");
+    }
+    let (outcome, attempts): (String, i32) = sqlx::query_as(
+        "SELECT outcome, attempts FROM event_subscription_delivery WHERE outbox_id = $1",
+    )
+    .bind(delivery)
+    .fetch_one(&su)
+    .await
+    .expect("line");
+    assert_eq!((outcome.as_str(), attempts), ("failed", 1));
+    sqlx::query(
+        "UPDATE event_subscription_delivery SET finished_at = now() - interval '8 days' \
+          WHERE outbox_id = $1",
+    )
+    .bind(delivery)
+    .execute(&su)
+    .await
+    .expect("age the line");
+    let purged = {
+        let mut conn = relay.acquire().await.expect("relay conn");
+        momo_webhook::purge_delivery_log(
+            &mut conn,
+            momo_outbox::DEFAULT_WEBHOOK_RETENTION_SECONDS,
+            500,
+        )
+        .await
+        .expect("momo_relay purges")
+    };
+    assert!(purged >= 1, "{purged}");
+    let left: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM event_subscription_delivery WHERE outbox_id = $1")
+            .bind(delivery)
+            .fetch_one(&su)
+            .await
+            .expect("count");
+    assert_eq!(left, 0, "the sender's purge removed the finished line");
 }

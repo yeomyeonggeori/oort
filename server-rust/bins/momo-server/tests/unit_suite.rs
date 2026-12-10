@@ -28,6 +28,8 @@ mod dm_closure_gates;
 mod dm_leave_gates;
 #[path = "unit_suite/drive_upload_edge.rs"]
 mod drive_upload_edge;
+#[path = "unit_suite/event_subscription_delivery_gates.rs"]
+mod event_subscription_delivery_gates;
 #[path = "unit_suite/file_collections_gates.rs"]
 mod file_collections_gates;
 #[path = "unit_suite/permission_matrix_contract.rs"]
