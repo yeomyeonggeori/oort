@@ -575,7 +575,7 @@ export function SetStatusDialog({
                 </Button>
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                   disabled={busy || !canClear}
                   data-testid="set-status-clear"
                   onClick={() =>

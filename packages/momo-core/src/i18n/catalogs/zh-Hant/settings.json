@@ -179,5 +179,13 @@
   "settings.font.searchClear": "清除搜尋",
   "settings.font.searchResultsGroup": "找到的字體",
   "settings.font.searchEmpty": "沒有相符的字體。",
-  "settings.notifications.openSystemSettings": "打開系統設定"
+  "settings.notifications.openSystemSettings": "打開系統設定",
+  "settings.memory.entryButton": "設定",
+  "settings.memory.title": "記憶設定",
+  "settings.memory.openRow": "開啟記憶",
+  "settings.memory.backToMemory": "記憶",
+  "settings.memory.backToMemoryAria": "返回記憶",
+  "settings.memory.backToSettings": "設定",
+  "settings.memory.backToSettingsAria": "返回設定",
+  "settings.memory.backToPrevious": "返回"
 }

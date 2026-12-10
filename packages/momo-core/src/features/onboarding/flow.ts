@@ -15,10 +15,11 @@
 import { onboardingDotsLabel, type OnboardingDotState, type OnboardingDots } from "./guide";
 
 /**
- * 들어온 뒤 온보딩의 단계 목록. 지금은 「내 컴퓨터의 에이전트」 장 하나다.
- * 새 장은 이 목록에 끼운다(차례가 곧 화면 차례다).
+ * 들어온 뒤 온보딩의 단계 목록(ADR-0193 2026-12-10 증보 D20 · D21). 지금은 환영(O1) →
+ * 「내 컴퓨터의 에이전트」(O4) → 끝(O5) 셋이다. 모양(O2) · 연동과 권한(O3)은 그 칸이 이 목록에
+ * 끼운다(차례가 곧 화면 차례이고, 점 수는 이 목록의 길이다).
  */
-export const ONBOARDING_FLOW_STEPS = ["local-agent"] as const;
+export const ONBOARDING_FLOW_STEPS = ["welcome", "local-agent", "done"] as const;
 
 export type OnboardingFlowStepId = (typeof ONBOARDING_FLOW_STEPS)[number];
 

@@ -46,6 +46,11 @@ import {
 } from "./firstAgentStore";
 import { decideFirstRunForSession, settleKickoffHold } from "./firstRunGate";
 import { openAiConnectReentry } from "./aiConnectReentry";
+import {
+  OnboardingFlowSlotContext,
+  type OnboardingFlowSlot,
+  type OnboardingStepActions,
+} from "./onboardingFlowSlot";
 
 const koLocale = await koreanLocale();
 const koText = (key: PlainMessageKey): string => koLocale.service.formatMessage(key);
@@ -238,6 +243,8 @@ function mountStage(options: {
   reentryFrom?: "agents" | "settings";
   onContinue?: () => void;
   onSkip?: () => void;
+  /** 들어온 뒤 온보딩 틀 안에 세운다(#6816). */
+  flowSlot?: OnboardingFlowSlot;
 } = {}): { host: HTMLElement; onContinue: ReturnType<typeof vi.fn>; unmount: () => void } {
   const role = options.role ?? "owner";
   const onContinue = vi.fn(options.onContinue ?? (() => undefined));
@@ -255,12 +262,14 @@ function mountStage(options: {
       <QueryClientProvider client={queryClient}>
         <SessionProvider value={sessionValue(role)}>
           <HashRouter>
-            <FirstAgentStage
-              onContinue={onContinue}
-              onSkip={options.onSkip}
-              mode={options.mode ?? "onboarding"}
-              reentryFrom={options.reentryFrom ?? "agents"}
-            />
+            <OnboardingFlowSlotContext.Provider value={options.flowSlot ?? null}>
+              <FirstAgentStage
+                onContinue={onContinue}
+                onSkip={options.onSkip}
+                mode={options.mode ?? "onboarding"}
+                reentryFrom={options.reentryFrom ?? "agents"}
+              />
+            </OnboardingFlowSlotContext.Provider>
           </HashRouter>
         </SessionProvider>
       </QueryClientProvider>
@@ -1011,6 +1020,102 @@ describe("오프라인에서도 온보딩의 이 장은 그대로 진행된다 (
     // 건너뛰기 손이 따로 오면 「계속」 손은 부르지 않는다.
     expect(stage.onContinue).not.toHaveBeenCalled();
     expect(readFirstAgentMarker(WS)).toBe("skipped");
+    stage.unmount();
+  });
+});
+
+describe("들어온 뒤 온보딩 틀 안의 장 (#6816)", () => {
+  function fakeSlot(): { slot: OnboardingFlowSlot; actions: () => OnboardingStepActions | null; focusPrimary: ReturnType<typeof vi.fn> } {
+    let current: OnboardingStepActions | null = null;
+    const focusPrimary = vi.fn();
+    return {
+      slot: {
+        setStepActions: (actions) => {
+          current = actions;
+        },
+        focusPrimary,
+        reportConnected: () => undefined,
+      },
+      actions: () => current,
+      focusPrimary,
+    };
+  }
+
+  it("틀 안에서는 자기 머리 줄 · 진행 점 · 건너뛰기 · 계속을 내려놓고, 틀이 부를 손을 맡긴다", async () => {
+    vi.mocked(fetchRoster).mockImplementation(async () => [makeMember("owner")]);
+    const fake = fakeSlot();
+    const onSkip = vi.fn();
+    const stage = mountStage({ role: "owner", mode: "onboarding", onSkip, flowSlot: fake.slot });
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-tool-list"]') !== null,
+      "tools"
+    );
+    // 같은 단추가 두 벌 서지 않는다: 장 쪽의 머리 줄 · 점 · 단추는 0개.
+    expect(document.querySelector('[data-testid="onboarding-step-chrome"]')).toBeNull();
+    expect(document.querySelector('[data-testid="onboarding-dots"]')).toBeNull();
+    expect(document.querySelector('[data-testid="onboarding-frame"]')).toBeNull();
+    expect(document.querySelector('[data-testid="first-agent-skip"]')).toBeNull();
+    expect(document.querySelector('[data-testid="first-agent-continue"]')).toBeNull();
+    // 내용(제목 · 도구 목록)은 그대로 선다.
+    expect(document.getElementById("first-agent-heading")).not.toBeNull();
+
+    const actions = fake.actions();
+    expect(actions).not.toBeNull();
+    act(() => actions?.skip());
+    expect(onSkip).toHaveBeenCalledTimes(1);
+    expect(stage.onContinue).not.toHaveBeenCalled();
+    expect(readFirstAgentMarker(WS)).toBe("skipped");
+    stage.unmount();
+    // 장이 내려가면 맡긴 손을 거둔다.
+    expect(fake.actions()).toBeNull();
+  });
+
+  it("틀의 「계속」은 장의 계속 손(끝냄 표지 · 첫 대화 주소)을 지난다", async () => {
+    vi.mocked(fetchRoster).mockImplementation(async () => [makeMember("owner")]);
+    const fake = fakeSlot();
+    const stage = mountStage({ role: "owner", mode: "onboarding", flowSlot: fake.slot });
+    await waitFor(() => fake.actions() !== null, "actions");
+    act(() => fake.actions()?.primary());
+    expect(stage.onContinue).toHaveBeenCalledTimes(1);
+    expect(readFirstAgentMarker(WS)).toBe("done");
+    expect(takeFirstAgentResumeHash()).not.toBeNull();
+    stage.unmount();
+  });
+
+  it("브라우저에서도 카드 안의 「계속」이 따로 서지 않는다(틀의 계속 하나)", async () => {
+    envSlot.desktop = false;
+    vi.mocked(fetchRoster).mockImplementation(async () => [makeMember("owner")]);
+    const fake = fakeSlot();
+    const stage = mountStage({ role: "owner", mode: "onboarding", flowSlot: fake.slot });
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-state-browser"]') !== null,
+      "browser"
+    );
+    expect(document.querySelector('[data-testid="first-agent-continue"]')).toBeNull();
+    stage.unmount();
+  });
+
+  it("양성 대조: 틀 밖(캡처 자세 · 단독)에서는 자기 머리 줄 · 건너뛰기 · 계속이 그대로 선다", async () => {
+    vi.mocked(fetchRoster).mockImplementation(async () => [makeMember("owner")]);
+    const stage = mountStage({ role: "owner", mode: "onboarding" });
+    await waitFor(
+      () => document.querySelector('[data-testid="first-agent-skip"]') !== null,
+      "skip"
+    );
+    expect(document.querySelector('[data-testid="onboarding-step-chrome"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="first-agent-continue"]')).not.toBeNull();
+    stage.unmount();
+  });
+
+  it("다시 열기(reentry)는 틀 자리가 있어도 자기 뒤로 단추를 지킨다", async () => {
+    vi.mocked(fetchRoster).mockImplementation(async () => [makeMember("owner")]);
+    const fake = fakeSlot();
+    const stage = mountStage({ role: "owner", mode: "reentry", flowSlot: fake.slot });
+    await waitFor(
+      () => document.querySelector('[data-testid="ai-connect-reentry-back"]') !== null,
+      "reentry back"
+    );
+    expect(fake.actions()).toBeNull();
     stage.unmount();
   });
 });

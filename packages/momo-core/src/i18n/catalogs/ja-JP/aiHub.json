@@ -33,6 +33,11 @@
   "aiHub.overview.nudgeTitle": "マイツールでのログインが必要です。",
   "aiHub.overview.nudgeDetail": "Claude CodeやCodexのサブスクリプションを使うには再認証してください。",
   "aiHub.overview.nudgeAction": "マイツールを開く",
+  "aiHub.attention.title": "確認が必要",
+  "aiHub.attention.summaryUnsetTitle": "要約に使う AI が未設定です。",
+  "aiHub.attention.summaryUnsetDetail": "チャンネルの要約とチームのメモリの新しい要約は作成されません。",
+  "aiHub.attention.toolLoginExpired": "{tool} のログインが切れました。",
+  "aiHub.attention.toolLoginDetail": "マイツールで再ログインしてください。使うのは自分だけです。",
   "aiHub.hero.answeringTitle": "応答するエージェント",
   "aiHub.hero.cohostedSubtitle": "同じサーバーで動作 · チームで共有",
   "aiHub.hero.openDm": "会話を開く",
@@ -81,5 +86,10 @@
   "aiHub.modelsKeys.groupMineNote": "このデバイスにだけ保存されます",
   "aiHub.modelsKeys.summaryRestingReason": "ここで AI を選ぶまで、チャンネルの要約は作成されません。チームの記憶にも新しい要約は追加されません。",
   "aiHub.modelsKeys.keyMore": "このキーのその他の操作",
-  "aiHub.modelsKeys.readOnlyFoot": "チームの行は見るだけです。変更できるのは運営者だけです。"
+  "aiHub.modelsKeys.readOnlyFoot": "チームの行は見るだけです。変更できるのは運営者だけです。",
+  "aiHub.agents.tagline": "@で呼び出すAIメンバーです。行を選ぶとそのエージェントのプロフィールと履歴が開きます。",
+  "aiHub.external.collapse": "閉じる",
+  "aiHub.external.codeHostTitle": "コード実行ホスト",
+  "aiHub.external.codeHostSummary": "「自分の作業」が動くMac・サーバーなので設定にあります。",
+  "aiHub.external.listLabel": "その他の接続"
 }

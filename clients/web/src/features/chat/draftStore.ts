@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { ACCOUNT_SLOTS, rowOf, slotScopedName } from "@momo/core/lib/accountSet";
 import { containsSecretKey } from "@momo/core/features/chat/secretKey";
-import { parseFailedSend, serializeFailedSend } from "@momo/core/features/connection/failedSendRecord";
+import { parseFailedSend, serializeFailedSend, type StoredFailedSend } from "@momo/core/features/connection/failedSendRecord";
 import type { SendFailureKind } from "@momo/core/features/connection/sendFailure";
 import type { PendingMessage } from "@momo/core/features/timeline/model";
 import { getAccountLedger, getCurrentSlot, subscribeAccountAdded, subscribeAccountSwitch } from "@/lib/session";
@@ -237,14 +237,17 @@ function openedMarkFor(slot: number): string | null | typeof CLOSED_HERE {
   return openedMarks.get(slot) ?? null;
 }
 
-function writeRaw(key: string, value: string | null, slot: number = getCurrentSlot()): void {
-  if (value !== null && readSignOutMark(slot) !== openedMarkFor(slot)) return;
+/** 썼으면(지웠으면) 참. 로그아웃 뒤 닫힌 칸 · 저장소가 막힌 환경이면 거짓이다(#6804 - 보내기 줄은 남지 않은 글을 남았다고 믿지 않는다). */
+function writeRaw(key: string, value: string | null, slot: number = getCurrentSlot()): boolean {
+  if (value !== null && readSignOutMark(slot) !== openedMarkFor(slot)) return false;
   try {
-    if (typeof localStorage === "undefined") return;
+    if (typeof localStorage === "undefined") return false;
     if (value === null) localStorage.removeItem(key);
     else localStorage.setItem(key, value);
+    return true;
   } catch {
     /* 위와 같다 */
+    return false;
   }
 }
 
@@ -839,6 +842,77 @@ export function readFailedSends(
   }
   out.sort((a, b) => a.row.createdAtMs - b.row.createdAtMs);
   return out;
+}
+
+// ---- 보내기 줄의 저장소(#6804) -----------------------------------------------------------------------------------------------
+//
+// 스스로 다시 보내는 줄(코어 `sendQueueRunner.ts`)은 글을 **보낸 때부터** 이 기기에 남긴다. 한 건의 꼴은 위의 「보내지 못한 글」과 같고
+// (`failedSendRecord.ts`, 보내기 줄 기록 `send`를 덧붙임), 규칙도 같다: 비밀 키 모양은 남기지 않고, 그 칸의 지금 사람이 쓴 글만, 나간 대화의
+// 옛 글은 적지 않고, 30일 · 50개, 로그아웃이 지운다. 다른 점은 하나다: **남겼는지를 돌려준다.** 줄은 남은 글만 다른 창과 나눠 쓰고, 남지 않은 글은
+// 그 창의 기억에서만 다시 보낸다.
+
+/** 보내기 줄의 한 건을 읽는다. 없거나 읽을 수 없거나 시한이 지났으면 `null`. */
+export function readStoredSend(
+  workspaceId: string,
+  channelId: string,
+  clientMsgId: string,
+  nowMs: number = Date.now(),
+  slot: number = getCurrentSlot()
+): StoredFailedSend | null {
+  const stored = parseFailedSend(readRaw(failedSendKey(workspaceId, channelId, clientMsgId, slot)));
+  if (stored === null || nowMs - stored.atMs > DRAFT_TTL_MS) return null;
+  return stored;
+}
+
+/**
+ * 이 워크스페이스(`channelId`를 주면 그 대화만)에 남은 이 사람의 글, 보낸 순서대로. 보내기 줄 기록(`send`)을 그대로 돌려준다.
+ * 시한이 지난 항목은 읽는 김에 지운다.
+ */
+export function readStoredSends(
+  workspaceId: string,
+  authorMemberId: string,
+  nowMs: number = Date.now(),
+  slot: number = getCurrentSlot(),
+  channelId?: string
+): StoredFailedSend[] {
+  const prefix =
+    channelId === undefined
+      ? `${failedSendPrefix(slot)}${workspaceId.toLowerCase()}:`
+      : failedSendKey(workspaceId, channelId, "", slot);
+  const out: StoredFailedSend[] = [];
+  for (const key of failedSendKeys(slot)) {
+    if (!key.startsWith(prefix)) continue;
+    const stored = parseFailedSend(readRaw(key));
+    if (stored === null || nowMs - stored.atMs > DRAFT_TTL_MS) {
+      writeRaw(key, null, slot);
+      continue;
+    }
+    if (stored.row.authorMemberId.toLowerCase() !== authorMemberId.toLowerCase()) continue;
+    out.push(stored);
+  }
+  out.sort((a, b) => a.row.createdAtMs - b.row.createdAtMs);
+  return out;
+}
+
+/** 보내기 줄의 한 건을 남긴다(이미 있으면 덮는다). 남겼으면 참, 규칙에 걸렸거나 쓰지 못했으면 거짓. */
+export function writeStoredSend(
+  workspaceId: string,
+  record: StoredFailedSend,
+  slot: number = getCurrentSlot()
+): boolean {
+  const row = record.row;
+  const key = failedSendKey(workspaceId, row.channelId, row.clientMsgId, slot);
+  if (containsSecretKey(row.body)) {
+    writeRaw(key, null, slot);
+    return false;
+  }
+  const author = draftAuthorFor(slot);
+  if (author !== null && row.authorMemberId.toLowerCase() !== author) return false;
+  const left = leftChannelFloors.get(leftChannelKey(workspaceId, row.channelId, slot));
+  if (left !== undefined && row.createdAtMs <= left) return false;
+  if (!writeRaw(key, serializeFailedSend(row, record.kind, record.atMs, record.send), slot)) return false;
+  pruneFailedSends(record.atMs, slot);
+  return readRaw(key) !== null;
 }
 
 function pruneFailedSends(nowMs: number, slot: number = getCurrentSlot()): void {

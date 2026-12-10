@@ -60,6 +60,16 @@ import AppShell from '../src/shell/AppShell';
 import {NON_SECRET_KEYS} from '../src/storage/kv';
 import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
+import {
+  __resetSpawnPort,
+  registerSpawnPort,
+} from '../src/features/work/ask/spawnPort';
+import {
+  macAgentCardClosed,
+  resetPhoneOnboardingMarksForTest,
+} from '../src/features/onboarding/phoneOnboardingMarks';
+import {MacAgentHomeCard} from '../src/features/home/myAgentSpot';
+import {PHONE_HOME_AGENT_ANSWERS_KEY, PHONE_MAC_AGENT_TITLE_KEY} from '../src/features/onboarding/phoneFlow';
 import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
 import {createMessageService} from '@momo/core/i18n/service';
 
@@ -148,6 +158,8 @@ function jsonResponse(status: number, body: unknown): Response {
 
 interface Routes {
   roster?: unknown[];
+  /** 명부 읽기가 오지 않음(`pending`) · 실패(`fail`). 생략하면 정상(#6785 P4의 넷 상태). */
+  rosterState?: 'pending' | 'fail';
   channels?: unknown[];
   /** 서버 읽음 투영의 행(와이어 형상). 생략하면 기본 `READ_STATES`. */
   readStates?: unknown[];
@@ -185,6 +197,8 @@ function installFetch(routes: Routes = {}): jest.Mock {
       return jsonResponse(200, {channels: routes.channels ?? CHANNELS});
     }
     if (url.includes('/roster')) {
+      if (routes.rosterState === 'pending') return new Promise<Response>(() => {});
+      if (routes.rosterState === 'fail') return jsonResponse(500, {error: {message: 'boom'}});
       return jsonResponse(200, {members: routes.roster ?? ROSTER});
     }
     if (url.includes('/read-state')) {
@@ -2025,5 +2039,110 @@ describe('#5170 M1 — 홈 카드의 「승인 필요」는 경고색이다', ()
       if (badge === palette.warn) wrong.push(`${view.key}: 끊긴 레일의 배지가 경고색을 입는다`);
     }
     expect(wrong).toEqual([]);
+  });
+});
+
+// ---- #6785 P4 — 첫 화면의 「내 에이전트 자리」 (ADR-0193 증보 2026-12-10 D27) ---------------------------
+//
+// 내 개인 에이전트가 있으면 그 줄(에이전트 자리) 아래 「맥이 켜져 있을 때 답해요」, 없으면 목록 끝에 「에이전트 연결은 맥 앱에서」
+// 카드. 명부를 읽는 중 · 못 읽음에는 둘 다 서지 않는다. 판정은 AI 시트와 같은 게이트(내 맥으로 보내는 길)가 열렸을 때만이다.
+
+describe('홈 — 내 에이전트 자리 (#6785 P4)', () => {
+  const ANSWERS = koFormat(PHONE_HOME_AGENT_ANSWERS_KEY);
+  const MAC_TITLE = koFormat(PHONE_MAC_AGENT_TITLE_KEY);
+  const personal = {label: '내 Claude Code', ownerId: SELF_ID, harness: 'claude_code', enabled: true};
+
+  beforeEach(() => {
+    resetPhoneOnboardingMarksForTest();
+    registerSpawnPort({
+      wired: true,
+      spawn: async () => ({kind: 'sent', controlId: 'ctl', replayed: false}),
+    });
+  });
+  afterEach(() => {
+    __resetSpawnPort();
+  });
+
+  it('내 개인 에이전트가 있으면 그 줄에만 「맥이 켜져 있을 때 답해요」가 서고, 카드는 없다', async () => {
+    await mountHome({
+      roster: ROSTER.map(m =>
+        (m as {id?: string}).id === HERMES_ID ? {...m, personalAgent: personal} : m,
+      ),
+    });
+    const mine = screen.getByTestId(`sidebar-row-agent:${HERMES_ID}`);
+    await waitFor(() => expect(within(mine).getByTestId('home-row-note')).toHaveTextContent(ANSWERS));
+    expect(ANSWERS).toBe('맥이 켜져 있을 때 답해요');
+    // 낭독 이름에도 있다.
+    expect(mine.props.accessibilityLabel).toContain(ANSWERS);
+    // 남의 · 팀 에이전트 줄(김인턴 DM)에는 없다.
+    expect(within(screen.getByTestId('sidebar-row-dm:ch-dm-agent')).queryByTestId('home-row-note')).toBeNull();
+    expect(screen.getAllByTestId('home-row-note')).toHaveLength(1);
+    expect(screen.queryByTestId('home-mac-agent-card')).toBeNull();
+  });
+
+  it('내 개인 에이전트와 DM 이 있으면 그 DM 줄이 자리다', async () => {
+    await mountHome({
+      roster: ROSTER.map(m =>
+        (m as {id?: string}).id === AGENT_ID ? {...m, personalAgent: personal} : m,
+      ),
+    });
+    const dm = screen.getByTestId('sidebar-row-dm:ch-dm-agent');
+    await waitFor(() => expect(within(dm).getByTestId('home-row-note')).toHaveTextContent(ANSWERS));
+  });
+
+  it('남의 개인 에이전트만 있으면(내 것 0개) 목록 끝에 카드 — 닫으면 걷히고 다시 열어도 서지 않는다, 폰에서 연결하는 단추는 없다', async () => {
+    await mountHome({
+      roster: ROSTER.map(m =>
+        (m as {id?: string}).id === HERMES_ID
+          ? {...m, personalAgent: {...personal, ownerId: HUMAN_ID}}
+          : m,
+      ),
+    });
+    const homeCard = await waitFor(() => screen.getByTestId('home-mac-agent-card'));
+    expect(within(homeCard).getByTestId('home-mac-agent-title')).toHaveTextContent(MAC_TITLE);
+    expect(screen.queryByTestId('home-row-note')).toBeNull();
+    // 카드의 단추는 닫기 하나다(연결 · 로그인 단추 없음).
+    const buttons = within(homeCard).getAllByRole('button');
+    expect(buttons.map(b => b.props.testID)).toEqual(['home-mac-agent-close']);
+    fireEvent.press(buttons[0]);
+    await waitFor(() => expect(screen.queryByTestId('home-mac-agent-card')).toBeNull());
+    // 닫은 자리는 이 기기 · 이 워크스페이스 · 이 사람으로 남는다(다시 켜도 — `phoneFinish.test.tsx`가 저장소에서 다시 읽어 잰다).
+    expect(macAgentCardClosed(WS, SELF_ID)).toBe(true);
+  });
+
+  it.each([
+    ['읽는 중', 'pending'],
+    ['못 읽음', 'fail'],
+  ] as const)('명부를 %s이면 카드도 줄도 세우지 않는다', async (_name, rosterState) => {
+    installFetch({rosterState});
+    renderShell();
+    // 채널은 왔다: 화면은 서 있다(목록이든 읽는 중 · 실패 상자든).
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId('sidebar-list') ??
+          screen.queryByTestId('channels-loading') ??
+          screen.queryByTestId('channels-error'),
+      ).toBeTruthy(),
+    );
+    await act(async () => {});
+    expect(screen.queryByTestId('home-mac-agent-card')).toBeNull();
+    expect(screen.queryByTestId('home-row-note')).toBeNull();
+  });
+
+  it('카드는 목록 끝(바닥 묶음)에 서서 위의 줄을 밀지 않는다', async () => {
+    await mountHome();
+    await waitFor(() => expect(screen.getByTestId('home-mac-agent-card')).toBeTruthy());
+    const footer = screen.getByTestId('sidebar-list').props.ListFooterComponent as React.ReactElement;
+    expect(footer.type).toBe(MacAgentHomeCard);
+    // 그려진 차례에서도 모든 줄 뒤다.
+    const order: string[] = [];
+    for (const node of screen.UNSAFE_root.findAll(() => true)) {
+      const id: unknown = node.props.testID;
+      if (typeof id === 'string' && /^(sidebar-row-|home-mac-agent-card$)/.test(id) && !order.includes(id)) {
+        order.push(id);
+      }
+    }
+    expect(order[order.length - 1]).toBe('home-mac-agent-card');
+    expect(order.length).toBeGreaterThan(1);
   });
 });

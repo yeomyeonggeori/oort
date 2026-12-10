@@ -6,8 +6,6 @@ import {
   fetchMessages,
   fetchReactionSnapshot,
   fetchThreadReplies,
-  sendMessage,
-  sendThreadReply,
   setPin,
   setReaction,
   uuidEq,
@@ -40,7 +38,6 @@ import {
   type ReconnectResync,
   type VisibleSeqRange,
 } from '@momo/core/features/timeline/reconnectResync';
-import {isMessageBeforeLeave, pendingAfterSendFailure} from '@momo/core/features/channels/dmLeave';
 import {
   pruneRecoveryMarkers,
   RECOVERY_MARKER_TTL_MS,
@@ -51,33 +48,27 @@ import {
   NO_RECOVERY,
   type RecoveryMarkerVerdict,
 } from '@momo/core/features/timeline/recoveryMarker';
-import {subscribeRestOutcome} from '@momo/core/lib/http';
 import {
   isFailedRow,
   isSendingRow,
-  isServerAnswer,
-  pickAutoResends,
-  recordSendFailure,
-  resendAllContinuesAfter,
   type SendFailureKind,
-  type SendFailureRecord,
 } from '@momo/core/features/connection/sendFailure';
-import NetInfo from '@react-native-community/netinfo';
-import {isOnlineFromNetInfo} from '../../query/queryClient';
-import {onAppBackground} from '../connection/appBackground';
-import {deviceOnlineNow} from '../connection/deviceOnline';
 import {
   bundleCarriesOptions,
-  bundleHead,
-  bundleMayPost,
-  failBundleTail,
   planSendBundle,
-  postBundleInOrder,
-  retryBundleTail,
-  type BundlePoster,
 } from '@momo/core/features/expressions/sendBundle';
 import type {Expression} from '@momo/core/features/expressions/types';
-import {forgetFailedSend, readFailedSends, rememberFailedSend} from './failedSends';
+import {forgetFailedSend, readStoredSends} from './failedSends';
+import {
+  listenSendLine,
+  restoreSendLine,
+  sendLineDiscard,
+  sendLineEntry,
+  sendLineFailureKind,
+  sendLineResend,
+  sendLineRows,
+  sendLineSend,
+} from './sendLine';
 import {SEEK_MAX_PAGES, seekPageLimit, SeekOutcome} from './jumpSeek';
 import {
   addPending,
@@ -90,6 +81,7 @@ import {
   pinSettledEchoes,
   reconcileMessages,
   removePending,
+  retryPending,
   unsettledPending,
   type EchoPins,
   type PendingMessage,
@@ -113,7 +105,7 @@ import {seedEndedRuns} from '../agents/endedRuns';
 import {useMessageUnfurls} from './useMessageUnfurls';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {ChannelRail} from '../../realtime/channelRail';
-import {hapticScope} from '../../lib/haptics';
+import {hapticScope, type HapticEvent} from '../../lib/haptics';
 
 // =============================================================================
 // One channel's messages: load, receive, send.
@@ -559,151 +551,102 @@ export function useTimeline(
   // list needs it to draw a failed reply with its 「↳ ○○님 스레드에 답글」 line (#4888), and both surfaces still share
   // one array and one settle effect.
 
-  // 보내지 못한 글의 장부(#5222). 코어 `PendingMessage` 는 웹과 나눠 쓰므로 건드리지 않고 행 곁에 clientMsgId 로 둔다(`replyToId` 같은 칸과 달리
-  // 행에 싣지 않는다). 자동 재전송의 판정(어떤 실패를 몇 번 얼마 동안)은 코어 `pickAutoResends` 하나다 - 웹 `useTimeline` 과 같은 길이다.
-  const failuresRef = useRef(new Map<string, SendFailureRecord>());
+  // 보내지 못한 글의 원인 한 줄(#5222). 언제 · 몇 번 다시 보내고 무엇을 실패로 보는지는 보내기 줄(`sendLine.ts` → 코어 #6720)이 쥐고, 이 훅은 자기
+  // 대화의 행 모양과 이 한 줄만 그린다. 원인은 줄의 기록에서 읽는다(`sendLineFailureKind`) - 화면 훅에 따로 된 재시도 판정은 없다.
   const [failureKinds, setFailureKinds] = useState<ReadonlyMap<string, SendFailureKind>>(
     () => new Map(),
   );
   const syncFailureKinds = useCallback(() => {
     const next = new Map<string, SendFailureKind>();
-    for (const [id, record] of failuresRef.current) {
-      if (record.kind !== null) next.set(id, record.kind);
+    for (const row of pendingRef.current) {
+      if (!isFailedRow(row)) continue;
+      const kind = sendLineFailureKind(row.clientMsgId);
+      if (kind !== null) next.set(row.clientMsgId, kind);
     }
-    setFailureKinds(next);
+    // 줄이 스스로 다시 보내는 동안 사건이 잦다: 같은 내용이면 같은 지도를 둬서 목록 전체를 다시 그리지 않는다.
+    setFailureKinds(current =>
+      current.size === next.size &&
+      [...next].every(([id, kind]) => current.get(id) === kind)
+        ? current
+        : next,
+    );
   }, []);
-  // 채널을 떠날 때 아직 날아가던 요청의 열쇠. 그 요청이 실패로 끝나면 이 기기에 남겨 돌아왔을 때 실패 행이 되게 한다.
-  const orphansRef = useRef(new Set<string>());
-  /** 이 글은 끝났다(보냈다·지웠다·서버가 이미 받았다): 장부와 이 기기의 저장본에서 지운다. */
+  // 사람이 누른 보내기 · 다시 보내기의 진동 자리(글 열쇠 → 그때 잡은 범위). 그 글이 끝내 실패하면 한 번 울리고, 그 사이 화면 · 앱을 떠났다 돌아왔으면
+  // 울리지 않는다(`hapticScope`). 묶음은 머리 행에만 둔다: 한 번 누른 일에 한 번이다.
+  const failureFeedbackRef = useRef(new Map<string, (event: HapticEvent) => void>());
+  const armFailureFeedback = useCallback((row: Pick<PendingMessage, 'clientMsgId' | 'channelId'>) => {
+    const epoch = sendEpochRef.current;
+    failureFeedbackRef.current.set(
+      row.clientMsgId,
+      hapticScope(() => sendEpochRef.current === epoch && channelRef.current === row.channelId),
+    );
+  }, []);
+  /** 이 글은 끝났다(지웠다·서버가 이미 받았다): 보내기 줄과 이 기기의 저장본에서 지운다. */
   const forgetRow = useCallback(
     (row: Pick<PendingMessage, 'clientMsgId' | 'channelId'>) => {
-      orphansRef.current.delete(row.clientMsgId);
+      sendLineDiscard(row.clientMsgId);
       forgetFailedSend(workspaceId, row.channelId, row.clientMsgId);
-      if (failuresRef.current.delete(row.clientMsgId)) syncFailureKinds();
     },
-    [workspaceId, syncFailureKinds],
+    [workspaceId],
   );
 
-  const post = useCallback(
-    async (row: PendingMessage, automatic = false): Promise<boolean> => {
-      const epoch = sendEpochRef.current;
-      const feedback = hapticScope(() =>
-        sendEpochRef.current === epoch && channelRef.current === row.channelId,
-      );
-      try {
-        const rootId = row.rootId;
-        const attachmentIds = row.attachments?.map(attachment => attachment.id);
-        // 입력칸 ✕로 끈 채 보낸 메시지의 재시도도 **같은 요청**이다(#5016). 서버는 이미 저장된 메시지의 재시도에서 이
-        // 필드를 다시 판단하지 않으므로, 여기서 떨구는 순간 사람이 끈 카드가 되살아난다. 켠 때만 키가 간다.
-        const suppress = row.suppressUnfurl === true ? {suppressUnfurl: true as const} : {};
-        const attached =
-          attachmentIds === undefined || attachmentIds.length === 0 ? {} : {attachmentIds};
-        const replyOptions = {...attached, ...suppress};
-        const confirmed = await (rootId === undefined
-          ? sendMessage(workspaceId, row.channelId, row.clientMsgId, row.body, {
-              ...(row.replyToId === undefined
-                ? {}
-                : {replyToId: row.replyToId}),
-              ...attached,
-              ...suppress,
-            })
-          : sendThreadReply(
-              workspaceId,
-              row.channelId,
-              rootId,
-              row.clientMsgId,
-              row.body,
-              // 아무것도 싣지 않는 답글은 예전과 같은 호출(옵션 자리가 비어 있음)이다.
-              Object.keys(replyOptions).length === 0 ? undefined : replyOptions,
-            ));
-        // The response IS the committed server echo (seq-authoritative), so
-        // merging it is not optimistic rendering: it is the same reconcile the
-        // realtime frame gets, and whichever arrives second dedupes by seq.
-        if (channelRef.current === row.channelId) applyBatch([confirmed]);
-        expressionStore?.recordSuccess(`message:${row.clientMsgId}`, row.body);
-        updatePending(list => removePending(list, row.clientMsgId));
-        forgetRow(row);
-        return true;
-      } catch (error: unknown) {
-        // ADR-0177 증보 2026-11-14 D17: 같은 키의 글이 이미 내 읽기 하한 아래에 저장돼 있다(나가기 전 대화의 글). 실패 행·실패
-        // 기록·이 기기의 못 보낸 글·진동 없이 조용히 지운다.
-        if (isMessageBeforeLeave(error)) {
-          updatePending(list => pendingAfterSendFailure(list, row.clientMsgId, error).list);
-          forgetRow(row);
-          return false;
+  // 보내기 줄의 사건을 이 대화의 행에 옮긴다. 다른 대화의 글은 이 목록에 없어 지나간다(줄은 그 글을 계속 보낸다).
+  //   단계가 바뀜   보내는 모양 하나다(줄 서는 중 · 보내는 중 · 다음 시도를 기다리는 중) - 스스로 다시 보내는 동안 실패 모양과 오가지 않는다.
+  //   확정         서버의 확정본을 같은 합류(`applyBatch`)로 들인 **뒤에** 행을 뺀다(에코의 시각을 잇는 장부가 대기 목록을 읽는다).
+  //   실패         지금의 실패 줄이다. 진동은 사람이 누른 보내기의 이 마지막 실패에 한 번이고, 스스로 다시 보낸 시도의 실패에는 사건이 없다. 되살린 글은
+  //                누른 범위가 없어 울리지 않는다.
+  //   조용히 지움 · 사라짐   행만 뺀다(나가기 전 대화의 글 · 저장본이 지워진 글).
+  useEffect(
+    () =>
+      listenSendLine(event => {
+        const listed = pendingRef.current.find(p => p.clientMsgId === event.clientMsgId);
+        switch (event.type) {
+          case 'confirmed': {
+            const message = event.result as Message | undefined;
+            const channel = event.row?.channelId ?? message?.channelId;
+            if (message !== undefined && channelRef.current !== null && uuidEq(channelRef.current, channel)) {
+              applyBatch([message]);
+            }
+            if (event.row !== null) {
+              expressionStore?.recordSuccess(`message:${event.clientMsgId}`, event.row.body);
+            }
+            failureFeedbackRef.current.delete(event.clientMsgId);
+            if (listed !== undefined) {
+              updatePending(list => removePending(list, event.clientMsgId));
+              syncFailureKinds();
+            }
+            return;
+          }
+          case 'dropped':
+          case 'gone':
+            failureFeedbackRef.current.delete(event.clientMsgId);
+            if (listed !== undefined) {
+              updatePending(list => removePending(list, event.clientMsgId));
+              syncFailureKinds();
+            }
+            return;
+          case 'stage':
+            if (listed !== undefined && !isSendingRow(listed)) {
+              updatePending(list => retryPending(list, event.clientMsgId));
+              syncFailureKinds();
+            }
+            return;
+          case 'failed': {
+            const feedback = failureFeedbackRef.current.get(event.clientMsgId);
+            failureFeedbackRef.current.delete(event.clientMsgId);
+            if (listed === undefined) return;
+            updatePending(list => failPending(list, event.clientMsgId));
+            syncFailureKinds();
+            feedback?.('actionFailed');
+            return;
+          }
         }
-        // The row stays where it is and states 전송 실패 with a retry, in place.
-        // No toast: a failure reported far from the message it belongs to makes
-        // the person hunt for which message failed.
-        const record = recordSendFailure(
-          failuresRef.current.get(row.clientMsgId),
-          error,
-          deviceOnlineNow(),
-          Date.now(),
-          automatic,
-        );
-        const listed = pendingRef.current.some(p => p.clientMsgId === row.clientMsgId);
-        const orphan = orphansRef.current.delete(row.clientMsgId);
-        // 목록에도 없고 떠난 채널의 고아도 아니면 서버의 echo 가 이미 정착시킨 행이다(응답만 늦게 실패했다): 글은 서버에 있으므로
-        // 되살릴 것이 없다.
-        if (listed || orphan) {
-          failuresRef.current.set(row.clientMsgId, record);
-          syncFailureKinds();
-          if (listed) updatePending(list => failPending(list, row.clientMsgId));
-          // 스레드 답글(`rootId` 가 있는 행)도 대화의 글과 똑같이 남긴다(#5262): 행이 뿌리(`rootId`)를 싣고 다녀서
-          // 되살린 행이 스스로 어느 스레드의 답글인지 안다. 돌아온 행은 스레드 화면(`repliesPending`)과 대화 목록(실패한 답글은 목록에도
-          // 선다, `isChannelListEcho`) 어느 쪽에서나 기존 실패 행 그대로 그려지고, 다시 보내기는 `post` 가 뿌리로 답글 길을 탄다.
-          rememberFailedSend(workspaceId, row, record.kind);
-        }
-        // 저절로 다시 보낸 시도가 실패한 것은 소리 없이 지나간다: 사람이 누르지 않은 일에 진동을 주지 않는다.
-        if (!automatic) feedback('actionFailed');
-        return false;
-      }
-    },
-    [workspaceId, applyBatch, updatePending, expressionStore, forgetRow, syncFailureKinds],
-  );
-
-  // 이모티콘 + 글 묶음의 앞 메시지가 나가지 못했다(#5452): 보내지 않은 뒤 메시지를 실패 모양으로 맞춘다. 글을 잃지 않게 행은 남기고, 이유 한 줄은 앞 메시지와 같다(같은 실패다).
-  // 이 기기에도 남겨서 앱을 다시 켠 뒤에도 같은 순서 규칙(`after`)이 돌아온다.
-  const heldRows = useCallback(
-    (rows: PendingMessage[], because: PendingMessage) => {
-      const record = failuresRef.current.get(because.clientMsgId);
-      updatePending(list => failBundleTail(list, because.clientMsgId));
-      for (const row of rows) {
-        if (record !== undefined) {
-          failuresRef.current.set(
-            row.clientMsgId,
-            recordSendFailure(
-              failuresRef.current.get(row.clientMsgId),
-              record.failure,
-              deviceOnlineNow(),
-              Date.now(),
-              false,
-            ),
-          );
-        }
-        rememberFailedSend(workspaceId, row, record?.kind ?? null);
-      }
-      syncFailureKinds();
-    },
-    [workspaceId, updatePending, syncFailureKinds],
-  );
-
-  /** 머리 행을 보내고, 묶음이면 뒤 행을 이어서 보낸다. 처음 보내기·다시·모두 다시·저절로 다시가 모두 이 한 길을 지난다(순서 문은 코어 `postBundleInOrder`). */
-  const postChain = useCallback(
-    (head: PendingMessage, automatic: boolean): Promise<boolean> => {
-      const poster: BundlePoster = {
-        list: () => pendingRef.current,
-        post: row => post(row, automatic),
-        held: heldRows,
-      };
-      return postBundleInOrder(head, poster);
-    },
-    [post, heldRows],
+      }),
+    [applyBatch, expressionStore, updatePending, syncFailureKinds],
   );
 
   /**
-   * 보내기의 한 길: 행을 대기 목록에 세우고 머리 행부터 보낸다. 채널 글(`send`)과 스레드 답글(`sendReply`)이 같은 길이다(#5490) - 표현이 있으면 행이 둘이고 순서·멱등·실패 규칙은 둘 다 코어 묶음 규칙 하나다.
+   * 보내기의 한 길: 행을 대기 목록에 세우고 보내기 줄에 넘긴다. 채널 글(`send`)과 스레드 답글(`sendReply`)이 같은 길이다(#5490) - 표현이 있으면 행이 둘이고 순서·멱등·실패 규칙은 둘 다 코어 묶음 규칙 하나다.
    * 답글이면 **모든 행이** `rootId` 를 싣는다(큰 그림도 같은 스레드에 달린다). 인용·첨부·링크 미리보기 끄기는 마지막 행만 나른다.
    */
   const sendRows = useCallback(
@@ -773,10 +716,13 @@ export function useTimeline(
                 message.after,
               ),
             );
+      // 목록에 먼저 세운다: 줄의 사건(단계 · 거절 실패)은 넘기는 그 자리에서 온다.
       updatePending(list => rows.reduce(addPending, list));
-      await postChain(rows[0], false);
+      armFailureFeedback(rows[0]);
+      // 묶음의 뒤 메시지는 앞 메시지가 확정되기 전에는 나가지 않는다(줄이 코어 `bundleMayPost` 로 지킨다).
+      for (const row of rows) sendLineSend(workspaceId, row);
     },
-    [channelId, authorMemberId, postChain, updatePending],
+    [workspaceId, channelId, authorMemberId, updatePending, armFailureFeedback],
   );
 
   const send = useCallback(
@@ -799,120 +745,55 @@ export function useTimeline(
     [applyBatch],
   );
 
+  // The key is REUSED on purpose: a failed POST may still have committed (a dropped response, a timeout), and the
+  // idempotency key is exactly what turns that ambiguity into "the server returns the original message". 손으로 다시 보내면
+  // 새 5분이고, 이모티콘 + 글 묶음의 뒤 메시지에서 눌러도 앞 메시지부터다(#5452, 줄의 코어 `resendSend`).
   const resend = useCallback(
     async (clientMsgId: string) => {
       const row = pendingRef.current.find(p => p.clientMsgId === clientMsgId);
       if (!row || isSendingRow(row)) return;
-      // 이모티콘 + 글 묶음의 뒤 메시지에서 눌러도 앞 메시지부터다(#5452): 뒤가 앞지르지 못한다. 묶음이 아니면 머리는 이 행 자신이다.
-      const head = bundleHead(pendingRef.current, row);
-      if (isSendingRow(head)) return;
-      // The key is REUSED on purpose: a failed POST may still have committed
-      // (a dropped response, a timeout), and the idempotency key is exactly what
-      // turns that ambiguity into "the server returns the original message".
-      updatePending(list => retryBundleTail(list, head.clientMsgId));
-      await postChain(head, false);
+      // 묶음의 뒤 메시지에서 눌러도 앞 메시지부터 나간다: 진동은 그 머리 행의 끝에 한 번이다.
+      const head = pendingRef.current.find(p => p.clientMsgId === row.after && isFailedRow(p)) ?? row;
+      armFailureFeedback(head);
+      if (sendLineResend(clientMsgId)) return;
+      // 줄이 모르는 실패 행(줄이 그사이 거둬졌다)은 같은 행으로 새로 세운다.
+      if (sendLineEntry(clientMsgId) === undefined) {
+        updatePending(list => retryPending(list, clientMsgId));
+        syncFailureKinds();
+        sendLineSend(workspaceId, row);
+      }
     },
-    [postChain, updatePending],
+    [workspaceId, updatePending, syncFailureKinds, armFailureFeedback],
   );
 
-  // 「모두 다시 보내기」(#5222): 이 대화의 실패한 글 전부를, 보낸 순서대로, 각자 **같은 멱등 키로 한 번씩**, 앞의 글이 끝난 뒤에 다음
-  // 글을 보낸다(서버가 도착 순서로 seq 를 매기므로 뒤의 글이 앞서 나가지 않게). 네트워크로 또 실패하면 멈춘다: 서버에 닿지 못하는데 뒤의
-  // 글을 계속 두드려도 같은 실패만 쌓인다. 서버가 거절한 글은 그 글만 실패로 남기고 이어 간다(`resendAllContinuesAfter`, 웹과 같은 판정).
-  // 도는 동안 사람이 한 줄을 지웠거나 이미 나간 줄은 건너뛴다(그때그때 지금의 행을 다시 읽는다). 대상은 대화 화면 목록이 그리는 실패 행 전부다
-  // (`isChannelListEcho`: 밀어서 보낸 답글의 실패 행도 목록에 서므로 포함한다, #4888) - 단추가 센 수와 보내는 수가 같다. 답글은 `post` 가 행의 `rootId` 로 답글 길을 탄다.
+  // 「모두 다시 보내기」(#5222): 이 대화의 실패한 글 전부를, 보낸 순서대로, 각자 **같은 멱등 키로** 줄에 다시 세운다. 한 대화에서는 앞의 글이 끝난 뒤에
+  // 다음 글이 나가고(서버가 도착 순서로 seq 를 매긴다), 서버에 닿지 못하면 줄이 스스로 다시 보낸다. 서버가 거절한 글은 그 글만 실패로 남고 뒤의 글은 이어서
+  // 나간다. 대상은 대화 화면 목록이 그리는 실패 행 전부다(`isChannelListEcho`: 밀어서 보낸 답글의 실패 행도 목록에 서므로 포함한다, #4888) - 단추가 센 수와
+  // 보내는 수가 같다. 답글은 줄이 행의 `rootId` 로 답글 길을 탄다.
   const resendAll = useCallback(async () => {
     const failed = pendingRef.current.filter(
       row => isFailedRow(row) && isChannelListEcho(row),
     );
     for (const snapshot of failed) {
       const row = pendingRef.current.find(p => p.clientMsgId === snapshot.clientMsgId);
+      // 묶음의 뒤 메시지는 앞 메시지를 다시 보낼 때 함께 줄에 섰다(지금은 보내는 모양이다).
       if (!row || !isFailedRow(row)) continue;
-      // 묶음의 뒤 메시지는 앞 메시지의 차례에 함께 나간다(#5452). 앞이 서버에 거절돼 남아 있어도 뒤가 앞지르지 않는다.
-      if (!bundleMayPost(row, pendingRef.current)) continue;
-      updatePending(list => retryBundleTail(list, row.clientMsgId));
-      const sent = await postChain(row, false);
-      if (!sent && !resendAllContinuesAfter(failuresRef.current.get(row.clientMsgId))) break;
+      await resend(row.clientMsgId);
     }
-  }, [postChain, updatePending]);
-
-  // 결정 ⑤: 네트워크로 못 보낸 글만 연결이 돌아오면 같은 멱등 키로 저절로 다시 보낸다(한 글 3회·5분). 한 번에 한 행이고, 실패하면
-  // 다음 신호까지 쉰다. 기기가 꺼져 있다고 알면 신호를 기다린다. 판정은 코어 `pickAutoResends`(→ `judgeAutoResend`) 하나다.
-  const autoRunningRef = useRef(false);
-  const autoResendPass = useCallback(async () => {
-    if (autoRunningRef.current || deviceOnlineNow() === false) return;
-    autoRunningRef.current = true;
-    try {
-      for (;;) {
-        const [id] = pickAutoResends(pendingRef.current, failuresRef.current, Date.now());
-        const row = id === undefined ? undefined : pendingRef.current.find(p => p.clientMsgId === id);
-        if (row === undefined) return;
-        updatePending(list => retryBundleTail(list, row.clientMsgId));
-        if (!(await postChain(row, true))) return;
-      }
-    } finally {
-      autoRunningRef.current = false;
-    }
-  }, [postChain, updatePending]);
-
-  // 「연결이 돌아왔다」는 신호 둘: 기기가 꺼졌다 켜졌다(NetInfo), 서버가 답했다(5xx 응답은 아니다). 실패한 행이 없으면 콜백은 아무 일도
-  // 하지 않는다. S-A 모델이 「서버에 닿음」을 선언·해제하는 것과 같은 사실이다.
-  useEffect(() => {
-    const trigger = () => {
-      void autoResendPass();
-    };
-    let wasOnline: boolean | null = null;
-    const unsubscribeNet = NetInfo.addEventListener(netState => {
-      const online = isOnlineFromNetInfo(netState);
-      if (wasOnline === false && online) trigger();
-      wasOnline = online;
-    });
-    const unsubscribeRest = subscribeRestOutcome(outcome => {
-      if (isServerAnswer(outcome)) trigger();
-    });
-    return () => {
-      unsubscribeNet();
-      unsubscribeRest();
-    };
-  }, [autoResendPass]);
+  }, [resend]);
 
   const discard = useCallback(
     (clientMsgId: string): PendingMessage | null => {
       const result = discardPending(pendingRef.current, clientMsgId);
       if (result.discarded === null) return null;
       updatePending(() => result.list);
-      // 지운 글은 이 기기의 저장본과 장부에서도 지운다(#5222): 지우지 않으면 다음에 이 채널을 열 때 되살아난다.
+      // 지운 글은 보내기 줄과 이 기기의 저장본에서도 지운다(#5222): 지우지 않으면 다음에 이 채널을 열 때 되살아난다.
       forgetRow(result.discarded);
+      syncFailureKinds();
       return result.discarded;
     },
-    [updatePending, forgetRow],
+    [updatePending, forgetRow, syncFailureKinds],
   );
-
-  // 이 채널을 떠날 때(채널 이동·화면 닫힘)와 앱이 뒤로 갈 때(프로세스가 죽을 수 있다): 아직 날아가는 요청의 결과는 알 수 없다. 그 글을
-  // 이 기기에 「못 보낸 글」로 남겨 돌아왔을 때 같은 키의 실패 행이 되게 한다(서버가 이미 받았다면 채널을 열 때 확정 메시지와 만나 정리된다).
-  // 이미 실패한 행은 실패한 순간에 남겨 두었다. 스레드 답글의 행도 같다(#5262, `post` 의 같은 이유).
-  useEffect(() => {
-    if (!channelId) return;
-    // 장부는 한 번 만든 Map 하나를 끝까지 쓴다(다시 대입하지 않는다). 정리 함수가 같은 Map 을 읽는다.
-    const failures = failuresRef.current;
-    const keepInFlight = (leaving: boolean) => {
-      for (const row of pendingRef.current) {
-        if (row.channelId !== channelId || !isSendingRow(row)) continue;
-        if (leaving) orphansRef.current.add(row.clientMsgId);
-        rememberFailedSend(workspaceId, row, null);
-      }
-    };
-    const stopWatching = onAppBackground(() => keepInFlight(false));
-    return () => {
-      stopWatching();
-      keepInFlight(true);
-      // 떠난 채널 행의 기록은 더 읽는 곳이 없다(돌아오면 남겨 둔 저장본에서 새로 만든다).
-      let changed = false;
-      for (const row of pendingRef.current) {
-        if (row.channelId === channelId && failures.delete(row.clientMsgId)) changed = true;
-      }
-      if (changed) syncFailureKinds();
-    };
-  }, [workspaceId, channelId, syncFailureKinds]);
 
   // ---- message actions (goal RN-C5) -----------------------------------------
 
@@ -1184,25 +1065,11 @@ export function useTimeline(
     knownIdsRef.current = new Set();
     replayWatchRef.current = null;
     markerCounterRef.current = 0;
-    // 이 기기가 남겨 둔 이 채널의 못 보낸 글을 실패 행으로 되살린다(#5222). 되살린 행은 자동 재전송 대상이 아니다(처음 실패한 때를 몰라
-    // 5분을 셀 수 없다): 장부에는 원인 한 줄의 종류만 남긴다. 다른 채널·지난 목록의 기록은 걷는다.
-    const restored = readFailedSends(workspaceId, channelId, authorMemberId);
-    const restoredIds = new Set(restored.map(r => r.row.clientMsgId));
-    for (const id of [...failuresRef.current.keys()]) {
-      if (!restoredIds.has(id)) failuresRef.current.delete(id);
-    }
-    for (const {row, kind} of restored) {
-      if (!failuresRef.current.has(row.clientMsgId)) {
-        failuresRef.current.set(row.clientMsgId, {
-          failure: null,
-          kind,
-          firstFailedAt: row.createdAtMs,
-          autoAttempts: 0,
-        });
-      }
-    }
+    // 이 기기가 남겨 둔 이 채널의 글을 보내기 줄에 되살리고(#5222, #6805), 줄이 아는 이 채널의 글을 행으로 세운다. 처음 보낸 때로부터 5분 안의 글은
+    // 줄이 이어 보내고(보내는 모양), 넘었거나 거절됐거나 옛 꼴로 남은 글은 실패 행이다. 이미 줄에 있는 글(다른 대화로 갔다 돌아옴)은 그대로 이어진다.
+    restoreSendLine(workspaceId, readStoredSends(workspaceId, authorMemberId, channelId));
+    updatePending(() => sendLineRows(workspaceId, channelId, authorMemberId));
     syncFailureKinds();
-    updatePending(() => restored.map(r => r.row));
     setState(emptyTimeline());
     setStatus('loading');
     setLoadedChannelId(null);

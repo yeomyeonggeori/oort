@@ -1,3 +1,4 @@
+import {stopSendLine} from '../src/features/conversation/sendLine';
 import {DM_LEAVE_KEYS, resetDmLeaveFoldForTest} from '@momo/core/features/channels/dmLeave';
 import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
 import {createMessageService} from '@momo/core/i18n/service';
@@ -1234,3 +1235,6 @@ describe('개인 채널 이음매 — 열린 대화가 그 방의 옮겨 온 프
     });
   });
 });
+
+// 보내기 줄은 세션에 하나라(#6805) 시험 사이에 거둔다: 앞 시험이 남긴 글이 다음 시험의 요청 수에 섞이지 않게.
+afterEach(() => stopSendLine());

@@ -21,7 +21,7 @@ import { PanelHeader as AgentWorkPanelHeader } from "@/features/agents/AgentWork
 import { AttachmentDownloadButton } from "@/features/attachments/AttachmentDownloadButton";
 import { AttachmentOpenPdfButton } from "@/features/attachments/AttachmentOpenPdfButton";
 import { ComposerLinkPreview } from "@/features/chat/ComposerLinkPreview";
-import { DmAgentsMenu } from "@/features/chat/DmAgentsMenu";
+import { ChannelHeaderMenu } from "@/features/chat/ChannelHeaderMenu";
 import { CloseButton as MemberProfileCloseButton } from "@/features/directory/MemberProfileDialog";
 import { DownloadPanel } from "@/features/downloads/DownloadPanel";
 import { DraftRow } from "@/features/drafts/DraftsRoute";
@@ -482,7 +482,7 @@ function buildMigratedSitePairs(): SitePair[] {
     ],
   ]);
 
-  // 4. features/chat (ComposerLinkPreview + DmAgentsMenu)
+  // 4. features/chat (ComposerLinkPreview + 대화 머리 ⋮ — DM 에이전트 내보내기는 #6680에서 이 ⋮ 안으로 합쳤다)
   const linkPreviewAfter = renderHtml(
     createElement(ComposerLinkPreview, {
       cards: [
@@ -526,21 +526,30 @@ function buildMigratedSitePairs(): SitePair[] {
     name: "dm",
     memberIds: [ME, AGENT_ID],
   } as unknown as Channel;
-  const dmAgentsMenuAfter = renderHtml(
+  const headerMenuAfter = renderHtml(
     createElement(
-      "div",
-      { className: "flex items-center gap-1 p-2" },
-      createElement(DmAgentsMenu, {
-        workspaceId: WS,
-        channel: dmChannel,
-        directory: dmDirectory,
-        onChanged: async () => undefined,
-      })
+      MemoryRouter,
+      null,
+      createElement(
+        "div",
+        { className: "flex items-center gap-1 p-2" },
+        createElement(ChannelHeaderMenu, {
+          workspaceId: WS,
+          channel: dmChannel,
+          title: "도우미",
+          selfMemberId: ME,
+          selfRole: "member" as const,
+          dmAgents: {
+            directory: dmDirectory,
+            onChanged: async () => undefined,
+          },
+        })
+      )
     )
   );
-  const dmAgentsMenuBefore = replaceButtonClass(dmAgentsMenuAfter, [
+  const headerMenuBefore = replaceButtonClass(headerMenuAfter, [
     [
-      '[data-testid="dm-agent-menu"]',
+      '[data-testid="channel-title-menu"]',
       "flex shrink-0 items-center justify-center rounded-md border press focus-visible:focus-ring aria-disabled:cursor-default aria-disabled:active:transform-none size-icon-button border-line text-ink-muted hover:bg-surface-hover active:bg-surface-pressed contrast-more:border-line-strong data-[state=open]:bg-surface-hover data-[state=open]:text-ink aria-disabled:hover:bg-transparent aria-disabled:active:bg-transparent",
     ],
   ]);
@@ -933,13 +942,13 @@ function buildMigratedSitePairs(): SitePair[] {
       beforeHtml: linkPreviewBefore,
     },
     {
-      id: "chat-dm-agents-menu",
+      id: "chat-header-menu",
       folder: "features/chat",
       expectedPx: 34,
       expectedRadiusPx: 10,
-      afterSelector: '[data-testid="dm-agent-menu"]',
-      afterHtml: dmAgentsMenuAfter,
-      beforeHtml: dmAgentsMenuBefore,
+      afterSelector: '[data-testid="channel-title-menu"]',
+      afterHtml: headerMenuAfter,
+      beforeHtml: headerMenuBefore,
     },
     {
       id: "directory-profile-close",

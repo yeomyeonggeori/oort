@@ -15,6 +15,7 @@ import {
   sessionPort,
 } from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
+import {pinReduceMotion} from './fixtures/reduceMotion';
 
 // =============================================================================
 // The signed-in shell, from the network boundary up.
@@ -398,6 +399,8 @@ describe('the four states of the 대화 list', () => {
 
 describe('opening a conversation', () => {
   it('opens the conversation surface, and comes back', async () => {
+    // 이 시험의 「comes back」은 누른 즉시 걷힘이다 — 대화 층의 물러나는 움직임(#6150, 180ms)은 `conversationLayerMotion.test.tsx` 가 잰다.
+    const releaseMotion = await pinReduceMotion(true);
     installFetch();
     renderShell();
     await waitFor(() => expect(screen.getByTestId('sidebar-list')).toBeTruthy());
@@ -412,6 +415,7 @@ describe('opening a conversation', () => {
 
     fireEvent.press(screen.getByTestId('header-back'));
     expect(screen.queryByTestId('composer-input')).toBeNull();
+    releaseMotion();
   });
 
   // #4972 S9 — 도우미의 「작업 요청 열기」 카드는 대화 안에서 셸의 「내 맥에 보내기」 시트를 글·도구가

@@ -238,6 +238,19 @@ export const NON_SECRET_KEYS = {
    * 다만 타인이 이 폰에 들어왔을 때 앞사람의 검색어가 비치면 안 되므로, 열쇠에 멤버를 넣고 로그아웃이 통째로 비운다.
    */
   searchRecents: 'momo.mobile.search.recents.v1',
+  /**
+   * 폰 온보딩 끝 장(P3 「준비됐어요」, ADR-0193 증보 2026-12-10 D27 · #6785)을 이 폰에서 이미 본 계정 (멤버 id 목록의 JSON, 최근이 뒤 · 정원
+   * 있음). 「이미 본 계정에는 서지 않는다」의 기억이다. 멤버 id 뿐이고 비밀이 아니다(멤버 id 는 `sessionMetadata` 에도 평문으로 있다). 로그아웃이
+   * 지우지 않는다 — 같은 사람이 다시 들어와도 끝 장을 다시 보이지 않는다. 잃으면 다음에 새로 들어올 때 한 번 더 볼 뿐이다
+   * (`features/onboarding/phoneOnboardingMarks.ts`).
+   */
+  phoneFinishSeen: 'momo.mobile.onboarding.phone-finish-seen.v1',
+  /**
+   * 첫 화면(P4)의 「에이전트 연결은 맥 앱에서」 카드를 닫은 자리 (`워크스페이스:멤버` 목록의 JSON, 정원 있음, #6785). id 둘뿐이고 비밀이
+   * 아니다. 닫은 카드는 이 기기 · 이 워크스페이스 · 이 사람에게 다시 서지 않는다. 로그아웃이 지우지 않는다(이 기기의 선택이다). 잃으면
+   * 카드가 한 번 더 설 뿐이다(`features/onboarding/phoneOnboardingMarks.ts`).
+   */
+  phoneMacAgentCardClosed: 'momo.mobile.onboarding.mac-agent-card-closed.v1',
 } as const;
 
 export type NonSecretKey = (typeof NON_SECRET_KEYS)[keyof typeof NON_SECRET_KEYS];

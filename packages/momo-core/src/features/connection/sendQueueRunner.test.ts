@@ -38,6 +38,8 @@ class FakeServer {
   others = 0;
   sendReply: (seen: Seen, nth: number) => Reply = () => ({ kind: "ok" });
   otherReply: () => Reply = () => ({ kind: "ok" });
+  /** 보내기 길의 답이 이만큼 늦게 온다(요청은 그때 서버에 닿은 것으로 센다 - 저장도 그때). 0이면 곧바로. */
+  sendDelayMs = 0;
 
   install(): void {
     vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
@@ -49,6 +51,7 @@ class FakeServer {
         this.posts.push(seen);
         const nth = this.posts.filter((one) => one.key === seen.key).length;
         const reply = this.sendReply(seen, nth);
+        if (this.sendDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, this.sendDelayMs));
         return this.answer(reply, () => {
           if (!this.stored.includes(seen.key)) this.stored.push(seen.key);
         });
@@ -627,6 +630,68 @@ describe("같은 저장소를 보는 실행기 둘", () => {
     expect(server.posts.length).toBe(count);
     expect(a.events.some((event) => event.type === "gone" && event.clientMsgId === "a")).toBe(true);
     expect(a.runner.queue().entries).toEqual([]);
+  });
+
+  it("다른 쪽의 요청이 날아가는 동안은 지우기를 거절하고(표지의 「보내는 중」), 날아가는 요청이 끝난 뒤에 지우면 그쪽 요청 0건 (#6804)", async () => {
+    // A의 요청은 3초 뒤에 서버에 닿는다(그때 저장). 그 사이 B가 지우면 지운 글이 서버에 들어간다 - 그래서 거절해야 한다.
+    server.sendDelayMs = 3_000;
+    server.sendReply = () => ({ kind: "refused" });
+    const store = memoryStore();
+    const a = start({ owner: "tab-a", store });
+    a.runner.send(row("a"));
+    const b = start({ owner: "tab-b", store });
+    b.runner.restore([store.read("a") as StoredFailedSend]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    // A의 첫 요청이 날아가는 중: 저장된 표지에 적혀 있고, B는 지우지 않는다.
+    expect(store.read("a")?.send).toMatchObject({ owner: "tab-a", inFlight: true });
+    expect(b.runner.discard("a")).toEqual({ discarded: false, refused: "sending" });
+    expect(store.read("a")).not.toBeNull();
+    // 요청이 끝나 A가 기다리는 중이 되면 표지에서 내려가고, 그때는 지울 수 있다. 지운 뒤 A의 요청은 0건이다.
+    await vi.advanceTimersByTimeAsync(2_100);
+    expect(store.read("a")?.send?.inFlight).toBeUndefined();
+    const discardedAt = Date.now();
+    expect(b.runner.discard("a")).toEqual({ discarded: true });
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(server.posts.filter((one) => one.at >= discardedAt)).toEqual([]);
+    expect(server.stored).toEqual([]);
+    expect(a.runner.queue().entries).toEqual([]);
+  });
+
+  it("「보내는 중」 표지도 주인이 20초 넘게 소식이 없으면 보지 않는다(지울 수 있다) (#6804)", async () => {
+    const store = memoryStore();
+    const first = T0 - 30_000;
+    store.write({
+      row: row("a", { createdAtMs: first }),
+      kind: null,
+      atMs: first,
+      send: { firstSentAt: first, attempts: 1, serverErrors: 0, state: "active", reason: null, owner: "tab-z", aliveAt: first, inFlight: true },
+    });
+    const b = start({ owner: "tab-b", store, online: false });
+    b.runner.restore([store.read("a") as StoredFailedSend]);
+    expect(b.runner.discard("a")).toEqual({ discarded: true });
+    expect(store.read("a")).toBeNull();
+  });
+
+  it("다른 쪽이 이미 다시 보내는 글은 이쪽의 손 다시 보내기가 표지를 가로채지 않는다 (#6804)", async () => {
+    server.sendReply = () => ({ kind: "refused" });
+    const store = memoryStore();
+    const first = T0;
+    // B는 이 글을 실패로 들고 있고(옛 저장본에서 되살림), A는 그 사이 다시 보내기 시작했다.
+    const b = start({ owner: "tab-b", store, online: false });
+    store.write({
+      row: row("a", { createdAtMs: first }),
+      kind: "server",
+      atMs: first,
+      send: { firstSentAt: first - 400_000, attempts: 3, serverErrors: 0, state: "failed", reason: "server", owner: "tab-b", aliveAt: first },
+    });
+    b.runner.restore([store.read("a") as StoredFailedSend]);
+    const taken = store.read("a") as StoredFailedSend;
+    store.write({ ...taken, send: { ...(taken.send as NonNullable<StoredFailedSend["send"]>), state: "active", owner: "tab-a", aliveAt: Date.now() } });
+    expect(b.runner.resend("a")).toBe(false);
+    expect(store.read("a")?.send?.owner).toBe("tab-a");
+    // 양성 대조: 그 주인이 20초 넘게 소식이 없으면 이쪽이 다시 보낼 수 있다.
+    await vi.advanceTimersByTimeAsync(20_001);
+    expect(b.runner.resend("a")).toBe(true);
   });
 
   it("늦게 깬 옛 주인은 다른 주인의 표지를 덮지 않고 물러난다", async () => {
