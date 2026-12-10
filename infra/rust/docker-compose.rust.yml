@@ -586,6 +586,11 @@ services:
       MOMO_UNFURL_ENABLED: ${MOMO_UNFURL_ENABLED:-0}
       # ADR-0171: exact lowercase `true` only. Unset/anything else = no doorbell drain.
       MOMO_DOORBELL_ENABLED: ${MOMO_DOORBELL_ENABLED:-}
+      # ADR-0171 증보 (#6712): narrow automatic doorbell wakes to work/run notices
+      # (default on: unset/blank/`true`; any other value restores every-message wakes)
+      # and bound automatic fires per connection per sliding hour (default 30, min 1).
+      MOMO_DOORBELL_WORK_ONLY: ${MOMO_DOORBELL_WORK_ONLY:-}
+      MOMO_DOORBELL_HOURLY_CAP: ${MOMO_DOORBELL_HOURLY_CAP:-}
       # Same optional pass-through as api. Sender drain consumes inbox rows the
       # api only writes when this gate is open; without the variable here the
       # two processes cannot be inspected or restarted as one unit.

@@ -74,6 +74,14 @@ pub struct SenderConfig {
     pub doorbell_timeout: Duration,
     /// Retries after the first attempt (D5 ≤2). Total attempts = 1 + this.
     pub doorbell_retries: u32,
+    /// ADR-0171 증보 (#6712): narrow automatic doorbell wakes to delegated work
+    /// (`agent_job`) and run notices (`agent_run`), ignoring plain channel
+    /// messages. Default ON (`MOMO_DOORBELL_WORK_ONLY` unset/blank/`true`); any
+    /// other value restores legacy every-message wakes.
+    pub doorbell_work_only: bool,
+    /// ADR-0171 증보 (#6712): maximum automatic doorbell fires per connection in
+    /// any sliding 1-hour window (`MOMO_DOORBELL_HOURLY_CAP`). Never below 1.
+    pub doorbell_hourly_cap: u32,
 }
 
 impl std::fmt::Debug for SenderConfig {
@@ -94,6 +102,8 @@ impl std::fmt::Debug for SenderConfig {
             .field("doorbell_enabled", &self.doorbell_enabled)
             .field("doorbell_cooldown", &self.doorbell_cooldown)
             .field("doorbell_urgent_gap", &self.doorbell_urgent_gap)
+            .field("doorbell_work_only", &self.doorbell_work_only)
+            .field("doorbell_hourly_cap", &self.doorbell_hourly_cap)
             .finish_non_exhaustive()
     }
 }
@@ -110,6 +120,13 @@ fn env_number<T: std::str::FromStr>(key: &'static str, fallback: T) -> Result<T,
         Some(raw) => raw.parse::<T>().map_err(|_| ConfigError::NotANumber(key)),
         None => Ok(fallback),
     }
+}
+
+/// Default-on kill-switch parser matching the workspace convention
+/// (`MOMO_SUBSCRIPTION_AGENTS_ENABLED`, `MOMO_HOSTED_INPLACE_GRANT_ENABLED`, …):
+/// unset, blank, or exact `"true"` (after trim) = on; any other value = off.
+pub fn doorbell_work_only_from_value(value: Option<&str>) -> bool {
+    matches!(value.map(str::trim), None | Some("") | Some("true"))
 }
 
 impl SenderConfig {
@@ -151,6 +168,14 @@ impl SenderConfig {
                 env_number("MOMO_DOORBELL_TIMEOUT_MS", 10_000u64)?.max(1),
             ),
             doorbell_retries: env_number("MOMO_DOORBELL_RETRIES", 2u32)?.min(2),
+            doorbell_work_only: doorbell_work_only_from_value(
+                env("MOMO_DOORBELL_WORK_ONLY").as_deref(),
+            ),
+            doorbell_hourly_cap: env_number(
+                "MOMO_DOORBELL_HOURLY_CAP",
+                momo_webhook::DEFAULT_DOORBELL_HOURLY_CAP,
+            )?
+            .max(1),
         })
     }
 
@@ -174,11 +199,23 @@ impl SenderConfig {
             doorbell_urgent_gap: Duration::from_secs(10),
             doorbell_timeout: Duration::from_secs(10),
             doorbell_retries: 2,
+            doorbell_work_only: true,
+            doorbell_hourly_cap: momo_webhook::DEFAULT_DOORBELL_HOURLY_CAP,
         }
     }
 
     pub fn with_doorbell_enabled(mut self, enabled: bool) -> SenderConfig {
         self.doorbell_enabled = enabled;
+        self
+    }
+
+    pub fn with_doorbell_work_only(mut self, work_only: bool) -> SenderConfig {
+        self.doorbell_work_only = work_only;
+        self
+    }
+
+    pub fn with_doorbell_hourly_cap(mut self, cap: u32) -> SenderConfig {
+        self.doorbell_hourly_cap = cap.max(1);
         self
     }
 }
@@ -309,5 +346,85 @@ mod tests {
         );
         assert!(!rendered.contains("hunter2"), "{rendered}");
         assert!(!rendered.contains("super-secret-master-key"), "{rendered}");
+    }
+
+    // -- ADR-0171 증보 / #6712 --------------------------------------------
+
+    #[test]
+    fn doorbell_work_only_switch_defaults_on_and_turns_off_for_non_true_values() {
+        assert!(doorbell_work_only_from_value(None));
+        assert!(doorbell_work_only_from_value(Some("")));
+        assert!(doorbell_work_only_from_value(Some("   ")));
+        assert!(doorbell_work_only_from_value(Some("true")));
+        assert!(doorbell_work_only_from_value(Some(" true ")));
+        assert!(!doorbell_work_only_from_value(Some("false")));
+        assert!(!doorbell_work_only_from_value(Some("0")));
+        assert!(!doorbell_work_only_from_value(Some("off")));
+        assert!(!doorbell_work_only_from_value(Some("True")));
+    }
+
+    #[test]
+    fn doorbell_narrowing_and_hourly_cap_env_contract() {
+        let guard = SENDER_ENV_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let restore: Vec<(&str, Option<String>)> = [
+            "WEBHOOK_SENDER_DATABASE_URL",
+            "RELAY_DATABASE_URL",
+            "DATABASE_URL",
+            "OUTBOUND_WEBHOOK_MASTER_KEY",
+            "MOMO_DOORBELL_ENABLED",
+            "MOMO_DOORBELL_WORK_ONLY",
+            "MOMO_DOORBELL_HOURLY_CAP",
+        ]
+        .iter()
+        .map(|key| (*key, std::env::var(key).ok()))
+        .collect();
+
+        std::env::set_var(
+            "WEBHOOK_SENDER_DATABASE_URL",
+            "postgres://momo_relay:fixture@127.0.0.1:1/momo",
+        );
+        std::env::set_var("OUTBOUND_WEBHOOK_MASTER_KEY", "outbound-key");
+        std::env::remove_var("MOMO_DOORBELL_ENABLED");
+        std::env::remove_var("MOMO_DOORBELL_WORK_ONLY");
+        std::env::remove_var("MOMO_DOORBELL_HOURLY_CAP");
+
+        // Fresh install defaults: doorbell gate stays OFF (Out of scope),
+        // narrowing is ON, hourly cap is DEFAULT_DOORBELL_HOURLY_CAP.
+        let defaults = SenderConfig::from_env().expect("defaults");
+        assert!(!defaults.doorbell_enabled);
+        assert!(defaults.doorbell_work_only);
+        assert_eq!(
+            defaults.doorbell_hourly_cap,
+            momo_webhook::DEFAULT_DOORBELL_HOURLY_CAP
+        );
+
+        // AC6: kill switch turns narrowing off; AC3: hourly cap is configurable.
+        std::env::set_var("MOMO_DOORBELL_WORK_ONLY", "false");
+        std::env::set_var("MOMO_DOORBELL_HOURLY_CAP", "12");
+        let custom = SenderConfig::from_env().expect("custom");
+        assert!(!custom.doorbell_work_only);
+        assert_eq!(custom.doorbell_hourly_cap, 12);
+
+        // Fail-closed: 0 never disables the cap (clamped to 1).
+        std::env::set_var("MOMO_DOORBELL_HOURLY_CAP", "0");
+        let clamped = SenderConfig::from_env().expect("clamped");
+        assert_eq!(clamped.doorbell_hourly_cap, 1);
+
+        // Non-numeric hourly cap fails boot rather than silently falling back.
+        std::env::set_var("MOMO_DOORBELL_HOURLY_CAP", "unlimited");
+        assert!(matches!(
+            SenderConfig::from_env(),
+            Err(ConfigError::NotANumber("MOMO_DOORBELL_HOURLY_CAP"))
+        ));
+
+        for (key, value) in restore {
+            match value {
+                Some(value) => std::env::set_var(key, value),
+                None => std::env::remove_var(key),
+            }
+        }
+        drop(guard);
     }
 }

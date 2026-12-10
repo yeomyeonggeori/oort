@@ -9,9 +9,10 @@ use chrono::{TimeDelta, Utc};
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::{DbError, PgPool};
 use momo_webhook::{
-    claim_doorbell_batch, coalesce_action_with_jobs, consume_for_fire_in_tx, doorbell_body,
-    mark_trailing_in_tx, open_claimed_secret, parse_outbound_url, record_doorbell_fire_in_tx,
-    record_doorbell_rung_in_tx, CoalesceAction, DoorbellClaim,
+    advance_seen_only_in_tx, claim_doorbell_batch, consume_for_fire_in_tx, decide_doorbell_action,
+    doorbell_body, mark_trailing_in_tx, open_claimed_secret, parse_outbound_url,
+    record_doorbell_fire_in_tx, record_doorbell_rung_in_tx, suppress_for_cap_in_tx, CoalesceAction,
+    DoorbellClaim, DoorbellDecisionInput,
 };
 use serde_json::json;
 use uuid::Uuid;
@@ -30,6 +31,12 @@ pub struct DoorbellDrainStats {
     pub urgent: usize,
     /// #3822: job wakes held back by the urgent minimum gap (re-decided next poll).
     pub deferred: usize,
+    /// #6712: plain-message-only inbox updates consumed without ringing while
+    /// `doorbell_work_only` is on.
+    pub filtered: usize,
+    /// #6712: automatic wakes suppressed because the connection reached its
+    /// sliding 1-hour fire cap.
+    pub capped: usize,
 }
 
 pub struct DoorbellWorker<T: DoorbellTransport> {
@@ -58,36 +65,44 @@ impl<T: DoorbellTransport> DoorbellWorker<T> {
             .doorbell_urgent_gap
             .min(self.config.doorbell_cooldown);
         let urgent_gap_ms = urgent_gap.as_millis() as i64;
+        let hourly_cap = self.config.doorbell_hourly_cap.max(1);
         let mut tx = self.pool.begin().await.map_err(DbError::from)?;
         let claims = claim_doorbell_batch(
             &mut tx,
             self.config.claim_batch_size,
             cooldown_ms,
             urgent_gap_ms,
+            i64::from(hourly_cap),
         )
         .await?;
         let mut stats = DoorbellDrainStats {
             claimed: claims.len(),
             ..DoorbellDrainStats::default()
         };
-        let now = Utc::now();
         let mut to_fire = Vec::new();
         for claim in claims {
-            let new_events = claim.inbox_last_seq > claim.last_seen_inbox_seq;
-            let window_open =
-                window_still_open(claim.window_started_at, self.config.doorbell_cooldown, now);
-            let urgent_gap_open = window_still_open(
+            let has_any_new_event = claim.inbox_last_seq > claim.last_seen_inbox_seq;
+            let manual_ring_pending = claim.pending_trailing && claim.window_started_at.is_none();
+            let window_open = window_still_open(
                 claim.window_started_at,
-                self.config.doorbell_urgent_gap,
-                now,
+                self.config.doorbell_cooldown,
+                claim.db_now,
             );
-            let action = coalesce_action_with_jobs(
-                new_events,
-                claim.has_new_job,
-                claim.pending_trailing,
+            let urgent_gap_open =
+                window_still_open(claim.window_started_at, urgent_gap, claim.db_now);
+            let action = decide_doorbell_action(DoorbellDecisionInput {
+                has_any_new_event,
+                has_new_wake_event: claim.has_new_wake_event,
+                has_new_job_event: claim.has_new_job,
+                pending_trailing: claim.pending_trailing,
+                manual_ring_pending,
                 window_open,
                 urgent_gap_open,
-            );
+                work_only: self.config.doorbell_work_only,
+                fires_in_last_hour: u32::try_from(claim.fires_in_last_hour.max(0))
+                    .unwrap_or(u32::MAX),
+                hourly_cap,
+            });
             match action {
                 CoalesceAction::MarkTrailing => {
                     mark_trailing_in_tx(
@@ -100,17 +115,39 @@ impl<T: DoorbellTransport> DoorbellWorker<T> {
                     stats.coalesced += 1;
                 }
                 CoalesceAction::Leading | CoalesceAction::Trailing | CoalesceAction::Urgent => {
+                    let record_hourly_fire = !manual_ring_pending;
                     consume_for_fire_in_tx(
                         &mut tx,
                         claim.workspace_id,
                         claim.connection_id,
                         claim.inbox_last_seq,
+                        record_hourly_fire,
                     )
                     .await?;
                     if action == CoalesceAction::Urgent {
                         stats.urgent += 1;
                     }
                     to_fire.push((claim, action));
+                }
+                CoalesceAction::AdvanceOnly => {
+                    advance_seen_only_in_tx(
+                        &mut tx,
+                        claim.workspace_id,
+                        claim.connection_id,
+                        claim.inbox_last_seq,
+                    )
+                    .await?;
+                    stats.filtered += 1;
+                }
+                CoalesceAction::CapSuppressed => {
+                    suppress_for_cap_in_tx(
+                        &mut tx,
+                        claim.workspace_id,
+                        claim.connection_id,
+                        claim.inbox_last_seq,
+                    )
+                    .await?;
+                    stats.capped += 1;
                 }
                 CoalesceAction::Defer => stats.deferred += 1,
                 CoalesceAction::Idle => stats.skipped += 1,
@@ -139,10 +176,17 @@ impl<T: DoorbellTransport> DoorbellWorker<T> {
                     total.skipped += stats.skipped;
                     total.urgent += stats.urgent;
                     total.deferred += stats.deferred;
+                    total.filtered += stats.filtered;
+                    total.capped += stats.capped;
                     // a pass that consumed nothing would be identical to the next one: wait for the
                     // next poll instead of spinning on rows that are being held back
                     if (stats.claimed as i64) < self.config.claim_batch_size
-                        || stats.fired + stats.failed + stats.coalesced == 0
+                        || stats.fired
+                            + stats.failed
+                            + stats.coalesced
+                            + stats.filtered
+                            + stats.capped
+                            == 0
                     {
                         return total;
                     }
@@ -164,6 +208,8 @@ impl<T: DoorbellTransport> DoorbellWorker<T> {
         tracing::info!(
             cooldown_ms = self.config.doorbell_cooldown.as_millis() as u64,
             timeout_ms = self.config.doorbell_timeout.as_millis() as u64,
+            work_only = self.config.doorbell_work_only,
+            hourly_cap = self.config.doorbell_hourly_cap,
             "doorbell drain starting"
         );
         let mut ticker = tokio::time::interval(self.config.poll_interval);
