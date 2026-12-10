@@ -143,5 +143,9 @@
   "myTools.installOnly.webNote": "請在桌面應用程式中查看安裝狀態。",
   "myTools.installOnly.grokGuide": "開啟官方指南",
   "myTools.installOnly.geminiGuide": "開啟 API 金鑰官方指南",
-  "myTools.installOnly.openFailed": "無法在瀏覽器中開啟官方指南。"
+  "myTools.installOnly.openFailed": "無法在瀏覽器中開啟官方指南。",
+  "myTools.onlyMe.band": "這裡的內容只有你自己使用。團隊代理不會使用你的訂閱。",
+  "myTools.web.loginBand": "請在桌面應用程式中登入。為避免登入資訊進入瀏覽器，只透過 Mac 上安裝的官方工具登入。",
+  "myTools.defaults.title": "我的三項預設設定",
+  "myTools.defaults.detail": "用語音修改應用程式設定、我的 Mac 終端機、在手機上開始的工作，都在「模型與金鑰」的「僅限我」分組裡。"
 }

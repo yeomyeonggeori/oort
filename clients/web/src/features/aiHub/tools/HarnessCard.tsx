@@ -19,7 +19,9 @@ import {
 } from "@momo/core/features/ai/harnessCard";
 import { Card } from "@/design/ui/card";
 import { Button } from "@/design/ui/button";
-import { AiLogo, AiPill, AiSource } from "@/features/settings/aiAccountsParts";
+import { StatusChip } from "@/design/ui/status-chip";
+import { ToolMarkTile } from "./toolCardParts";
+import { AI_PILL_CHIP_TONE, aiPillChipIcon } from "./toolCardTone";
 import { HarnessLoginDialog } from "@/features/welcome/harnessLogin/HarnessLoginDialog";
 import type { LoginController, LoginControllerState } from "@/features/welcome/harnessLogin/loginController";
 import type { UnlinkController, UnlinkControllerState } from "@/features/welcome/harnessLogin/unlinkController";
@@ -102,9 +104,25 @@ export interface HarnessCardProps {
   /** 호스트 목록을 다시 읽는다(읽기 실패 줄의 「다시 읽기」). */
   onRetryHost: () => void;
   personal: Omit<PersonalAgentRowProps, "harness" | "title">;
+  /**
+   * 이 카드의 「로그인」(또는 그 다시 시도)이 화면의 주 단추인가(시안 10 H8: 지금 해야 할 한 가지만 주 단추).
+   * 로그인이 필요한 카드가 여럿이면 화면이 앞 카드 하나에만 준다. 기본값은 주 단추(카드 하나만 세우는 곳).
+   */
+  primaryAction?: boolean;
 }
 
-export function HarnessCard({ harness, desktop, pill, host, sessions, sessionsVersion, onRecheck, onRetryHost, personal }: HarnessCardProps) {
+export function HarnessCard({
+  harness,
+  desktop,
+  pill,
+  host,
+  sessions,
+  sessionsVersion,
+  onRecheck,
+  onRetryHost,
+  personal,
+  primaryAction = true,
+}: HarnessCardProps) {
   const formatMessage = useFormatMessage();
   void sessionsVersion; // 보관소가 바뀌면 이 카드가 다시 그려진다.
   const loginCtl = sessions.getSnapshot().login(harness);
@@ -182,7 +200,7 @@ export function HarnessCard({ harness, desktop, pill, host, sessions, sessionsVe
 
   return (
     <Card
-      className="flex min-w-0 flex-col gap-3 p-card"
+      className="flex min-w-0 flex-1 flex-col gap-admin-card-gap p-card"
       data-testid={`tool-card-${harness}`}
       data-login={desktop ? view : "remote"}
       data-host={host}
@@ -192,16 +210,16 @@ export function HarnessCard({ harness, desktop, pill, host, sessions, sessionsVe
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
         <div className="flex min-w-0 flex-1 basis-full items-center gap-3 sm:basis-0">
-          <AiLogo mark={formatMessage(AI_CONNECT_ROW_COPY[harness].markKey)} />
+          <ToolMarkTile mark={formatMessage(AI_CONNECT_ROW_COPY[harness].markKey)} />
           <div className="flex min-w-0 flex-1 flex-col">
             <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               <span id={titleId} className="break-keep text-body font-semibold text-ink">
                 {name}
               </span>
               {personalOn && (
-                <span data-testid={`tool-card-${harness}-personal-badge`}>
-                  <AiSource>{formatMessage(PERSONAL_AGENT_KEYS.badge)}</AiSource>
-                </span>
+                <StatusChip tone="agent" testId={`tool-card-${harness}-personal-badge`}>
+                  {formatMessage(PERSONAL_AGENT_KEYS.badge)}
+                </StatusChip>
               )}
               {personalOn && personal.agent && (
                 <span className="break-all text-meta text-ink-muted" data-testid={`tool-card-${harness}-alias`}>
@@ -214,13 +232,19 @@ export function HarnessCard({ harness, desktop, pill, host, sessions, sessionsVe
         <div className="ms-auto flex shrink-0 flex-wrap items-center gap-2">
           {desktop && (
             <span data-testid={`tool-card-${harness}-login-pill`} data-view={view}>
-              <AiPill tone={harnessLoginTone(view)}>
+              <StatusChip
+                tone={AI_PILL_CHIP_TONE[harnessLoginTone(view)]}
+                data-tone={harnessLoginTone(view)}
+                icon={aiPillChipIcon(harnessLoginTone(view))}
+              >
                 {formatMessage(HARNESS_LOGIN_VIEW_KEYS[view])}
-              </AiPill>
+              </StatusChip>
             </span>
           )}
           <span data-testid={`tool-card-${harness}-host-pill`} data-view={host}>
-            <AiPill tone={hostTone(host)}>{formatMessage(HOST_VIEW_KEYS[host])}</AiPill>
+            <StatusChip tone={AI_PILL_CHIP_TONE[hostTone(host)]} data-tone={hostTone(host)} icon={aiPillChipIcon(hostTone(host))}>
+              {formatMessage(HOST_VIEW_KEYS[host])}
+            </StatusChip>
           </span>
         </div>
       </div>
@@ -228,19 +252,17 @@ export function HarnessCard({ harness, desktop, pill, host, sessions, sessionsVe
       {hostDetail !== null && (
         <p className="break-keep text-meta text-ink-muted" data-testid={`tool-card-${harness}-host-detail`}>
           {formatMessage(hostDetail)}
-          {host === "unregistered" && desktop && (
-            <>
-              {" "}
-              <Link
-                to="/settings?section=devices"
-                className="press underline underline-offset-2 focus-visible:focus-ring"
-                data-testid={`tool-card-${harness}-register-host`}
-              >
-                {formatMessage(TOOLS_KEYS.registerHost)}
-              </Link>
-            </>
-          )}
         </p>
+      )}
+      {/* 밑줄 글 링크 대신 조용한 단추(시안 10 H8 · H9). */}
+      {hostDetail !== null && host === "unregistered" && desktop && (
+        <div>
+          <Button asChild variant="ghost" size="sm" className="tap-target">
+            <Link to="/settings?section=devices" data-testid={`tool-card-${harness}-register-host`}>
+              {formatMessage(TOOLS_KEYS.registerHost)}
+            </Link>
+          </Button>
+        </div>
       )}
 
       {host === "unknown" && (
@@ -323,6 +345,7 @@ export function HarnessCard({ harness, desktop, pill, host, sessions, sessionsVe
             <Button
               type="button"
               size="sm"
+              variant={primaryAction ? "default" : "secondary"}
               className="tap-target"
               onClick={startLogin}
               data-focus-slot="login"
@@ -336,6 +359,7 @@ export function HarnessCard({ harness, desktop, pill, host, sessions, sessionsVe
               <Button
                 type="button"
                 size="sm"
+                variant={primaryAction ? "default" : "secondary"}
                 className="tap-target"
                 onClick={() => {
                   sessions.dismissLogin(harness);

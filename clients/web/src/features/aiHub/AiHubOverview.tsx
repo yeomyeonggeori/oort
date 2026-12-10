@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { Bot, Brain, ChevronRight, KeyRound, Plug, Sparkles, Terminal } from "lucide-react";
 import { Button } from "@/design/ui/button";
 import { Card } from "@/design/ui/card";
@@ -7,7 +7,6 @@ import { CardHead } from "@/design/ui/card-head";
 import { PermissionIndicator } from "@/design/ui/permission-indicator";
 import { StatusChip, type StatusChipTone } from "@/design/ui/status-chip";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
-import { InlineBanner } from "@/features/common/States";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import type { ChipTone, HubCardId, HubCardView, RespondingAgentItem } from "./aiHubOverviewModel";
 import { useAiHubOverview } from "./useAiHubOverview";
@@ -142,15 +141,12 @@ function SectionCard({ card }: { card: HubCardView }) {
   );
 }
 
-function PersonalToolsRow({
-  card,
-  nudge,
-}: {
-  card: HubCardView;
-  nudge: boolean;
-}) {
+/**
+ * 격자 아래 한 줄 「내 도구」 카드. 로그인이 풀린 도구를 알리는 띠는 개요 맨 위 「챙길 것」 카드로 옮겼다
+ * (시안 10 H2 — 이 카드에는 칩만 선다).
+ */
+function PersonalToolsRow({ card }: { card: HubCardView }) {
   const formatMessage = useFormatMessage();
-  const navigate = useNavigate();
   const headingId = `ai-hub-card-${card.id}`;
   return (
     <Card
@@ -198,19 +194,6 @@ function PersonalToolsRow({
           ))}
         </ul>
       ) : null}
-      {nudge ? (
-        <InlineBanner
-          variant="band"
-          tone="warn"
-          message={formatMessage("aiHub.overview.nudgeTitle")}
-          detail={formatMessage("aiHub.overview.nudgeDetail")}
-          actionLabel={formatMessage("aiHub.overview.nudgeAction")}
-          onAction={() => {
-            navigate(card.to);
-          }}
-          testId="ai-hub-nudge"
-        />
-      ) : null}
     </Card>
   );
 }
@@ -237,7 +220,7 @@ export function AiHubOverview() {
           <SectionCard key={card.id} card={card} />
         ))}
       </div>
-      {accounts ? <PersonalToolsRow card={accounts} nudge={overview.nudge} /> : null}
+      {accounts ? <PersonalToolsRow card={accounts} /> : null}
     </div>
   );
 }

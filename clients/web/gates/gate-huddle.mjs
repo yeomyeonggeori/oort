@@ -324,13 +324,12 @@ async function assertJoinedHeaderFits(page, { width, height, requireDrawer }) {
     const menu = document
       .querySelector("[data-testid='channel-title-menu']")
       ?.getBoundingClientRect();
-    const workToggle = document
-      .querySelector("[data-testid='open-terminal-dock']")
+    const searchBtn = document
+      .querySelector("[data-testid='channel-search']")
       ?.getBoundingClientRect();
     const controlIds = [
       "open-sidebar-drawer",
-      "open-terminal-dock",
-      "open-pin-list",
+      "channel-search",
       "channel-member-count",
       "huddle-live",
       "huddle-microphone",
@@ -386,10 +385,8 @@ async function assertJoinedHeaderFits(page, { width, height, requireDrawer }) {
       groupRight: group?.right ?? Number.POSITIVE_INFINITY,
       liveRight: live?.right ?? Number.POSITIVE_INFINITY,
       menuRight: menu?.right ?? Number.POSITIVE_INFINITY,
-      // #2753: the dock toggle sits behind isSurfaceProvided("work"), which
-      // huddle-gate does not declare (its fixture serves no work sessions).
-      // Absent is a legal header, so it is measured only when it is drawn.
-      workToggleRight: workToggle ? workToggle.right : null,
+      // #6680: 머리 돋보기 단추가 뷰포트 안에 남는다.
+      searchRight: searchBtn ? searchBtn.right : null,
       hashRight: hash?.right ?? 0,
       toggleRight: toggle?.right ?? 0,
       overlapsToggle: overlap(group, toggle),
@@ -410,9 +407,9 @@ async function assertJoinedHeaderFits(page, { width, height, requireDrawer }) {
       `control group escaped viewport at ${width}: ${JSON.stringify(geometry)}`
     );
   }
-  if (geometry.workToggleRight !== null && geometry.workToggleRight > width + 0.5) {
+  if (geometry.searchRight !== null && geometry.searchRight > width + 0.5) {
     throw new Error(
-      `terminal-dock toggle escaped viewport at ${width}: ${JSON.stringify(geometry)}`
+      `channel-search control escaped viewport at ${width}: ${JSON.stringify(geometry)}`
     );
   }
   if (geometry.overlapsHash) {

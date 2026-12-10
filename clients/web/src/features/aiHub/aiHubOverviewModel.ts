@@ -81,7 +81,7 @@ export type AccountsInput =
   | { kind: "web" }
   | { kind: "desktop"; probes: readonly LocalHarnessProbe[] | null };
 
-const HARNESS_BY_PROBE = { claude: "claude_code", codex: "codex" } as const;
+export const HARNESS_BY_PROBE = { claude: "claude_code", codex: "codex" } as const;
 
 export function accountsCard(
   input: AccountsInput,

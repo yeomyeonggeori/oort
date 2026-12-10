@@ -2,10 +2,78 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "aiHub.agents.tagline": [
+    {
+      "type": 0,
+      "value": "Miembros de IA que llamas con @. Selecciona una fila para abrir el perfil y el historial de ese agente."
+    }
+  ],
+  "aiHub.attention.summaryUnsetDetail": [
+    {
+      "type": 0,
+      "value": "No se crean resúmenes de canales ni resúmenes nuevos de la memoria del equipo."
+    }
+  ],
+  "aiHub.attention.summaryUnsetTitle": [
+    {
+      "type": 0,
+      "value": "No hay una AI elegida para resúmenes."
+    }
+  ],
+  "aiHub.attention.title": [
+    {
+      "type": 0,
+      "value": "Requiere atención"
+    }
+  ],
+  "aiHub.attention.toolLoginDetail": [
+    {
+      "type": 0,
+      "value": "Vuelve a iniciar sesión en Mis herramientas. Solo la usas tú."
+    }
+  ],
+  "aiHub.attention.toolLoginExpired": [
+    {
+      "type": 0,
+      "value": "Se cerró la sesión de "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "aiHub.cohosted.promptLaterNote": [
     {
       "type": 0,
       "value": "Puedes conectarlo más tarde desde Resumen o Modelos y claves en AI."
+    }
+  ],
+  "aiHub.external.codeHostSummary": [
+    {
+      "type": 0,
+      "value": "Las Mac y los servidores donde corre Mi trabajo están en Configuración."
+    }
+  ],
+  "aiHub.external.codeHostTitle": [
+    {
+      "type": 0,
+      "value": "Hosts de ejecución de código"
+    }
+  ],
+  "aiHub.external.collapse": [
+    {
+      "type": 0,
+      "value": "Contraer"
+    }
+  ],
+  "aiHub.external.listLabel": [
+    {
+      "type": 0,
+      "value": "Otras conexiones"
     }
   ],
   "aiHub.hero.agentBrainPair": [
@@ -284,6 +352,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Qué se recuerda"
+    }
+  ],
+  "aiHub.modelsKeys.groupMineNote": [
+    {
+      "type": 0,
+      "value": "Se guarda solo en este dispositivo"
+    }
+  ],
+  "aiHub.modelsKeys.keyMore": [
+    {
+      "type": 0,
+      "value": "Más opciones para esta clave"
+    }
+  ],
+  "aiHub.modelsKeys.readOnlyFoot": [
+    {
+      "type": 0,
+      "value": "Las filas del equipo son solo de lectura. Solo el operador puede cambiarlas."
+    }
+  ],
+  "aiHub.modelsKeys.summaryRestingReason": [
+    {
+      "type": 0,
+      "value": "Los resúmenes de canal no se crean hasta que elijas una AI aquí. La memoria del equipo tampoco agrega resúmenes nuevos."
+    }
+  ],
+  "aiHub.modelsKeys.tableDescription": [
+    {
+      "type": 0,
+      "value": "La AI que cada función usa primero. Cada fila indica qué pasa si no eliges una."
+    }
+  ],
+  "aiHub.modelsKeys.tableTitle": [
+    {
+      "type": 0,
+      "value": "Qué AI usa cada función"
     }
   ],
   "aiHub.overview.agentsDescription": [
@@ -738,6 +842,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "El host de trabajo de tu Mac no permite esta herramienta. Vuelve a registrar el host de trabajo."
+    }
+  ],
+  "auth.deviceLink.qrInstruction": [
+    {
+      "type": 0,
+      "value": "En la app de Mac, abre Configuración › Dispositivos › Vincular teléfono para crear el código QR y colócalo dentro del recuadro."
+    }
+  ],
+  "auth.deviceLink.qrLabel": [
+    {
+      "type": 0,
+      "value": "Escanea el código QR de la app de Mac"
     }
   ],
   "auth.field.optionalMarker": [
@@ -2208,6 +2324,72 @@ export const catalog: MessageCatalog = {
       "value": "Requiere atención"
     }
   ],
+  "connect.phoneWelcome.backToEntryHint": [
+    {
+      "type": 0,
+      "value": "Vuelve a la pantalla de dirección y enlace de invitación."
+    }
+  ],
+  "connect.phoneWelcome.cameraDeniedDetail": [
+    {
+      "type": 0,
+      "value": "Puedes entrar de inmediato con una dirección o enlace de invitación."
+    }
+  ],
+  "connect.phoneWelcome.cameraHint": [
+    {
+      "type": 0,
+      "value": "Enciende la cámara."
+    }
+  ],
+  "connect.phoneWelcome.enterByAddressOrInvite": [
+    {
+      "type": 0,
+      "value": "Entrar con dirección o enlace de invitación"
+    }
+  ],
+  "connect.phoneWelcome.entryClaimUnsupported": [
+    {
+      "type": 0,
+      "value": "Abre los enlaces de claim en la web o la app de Mac. Ingresa aquí una dirección o enlace de invitación."
+    }
+  ],
+  "connect.phoneWelcome.entryDetail": [
+    {
+      "type": 0,
+      "value": "Ingresa la dirección del espacio de trabajo o un enlace de invitación."
+    }
+  ],
+  "connect.phoneWelcome.entryPlaceholder": [
+    {
+      "type": 0,
+      "value": "team.example.com o enlace de invitación"
+    }
+  ],
+  "connect.phoneWelcome.entryTitle": [
+    {
+      "type": 0,
+      "value": "Entrar con una dirección"
+    }
+  ],
+  "connect.phoneWelcome.line": [
+    {
+      "type": 0,
+      "value": "Empezar con oort"
+    }
+  ],
+  "connect.phoneWelcome.scan": [
+    {
+      "type": 0,
+      "value": "Iniciar sesión con QR"
+    }
+  ],
+  "connect.phoneWelcome.scannerClose": [
+    {
+      "type": 0,
+      "value": "Cerrar escáner"
+    }
+  ],
   "desktop.adeDrawer.close": [
     {
       "type": 0,
@@ -2667,6 +2849,74 @@ export const catalog: MessageCatalog = {
       "value": "Activación enviada"
     }
   ],
+  "downloads.action.retryDownload": [
+    {
+      "type": 0,
+      "value": "Volver a descargar"
+    }
+  ],
+  "downloads.announcement.missing": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " se eliminó"
+    }
+  ],
+  "downloads.card.downloaded": [
+    {
+      "type": 0,
+      "value": "Descargado"
+    }
+  ],
+  "downloads.card.savedLocation": [
+    {
+      "type": 0,
+      "value": "Guardado en Descargas"
+    }
+  ],
+  "downloads.card.savedLocationNamed": [
+    {
+      "type": 0,
+      "value": "Descargas · "
+    },
+    {
+      "type": 1,
+      "value": "fileName"
+    }
+  ],
+  "expressions.approval.adminsDecide": [
+    {
+      "type": 0,
+      "value": "Los propietarios y administradores pueden decidirlo."
+    }
+  ],
+  "expressions.approval.approveRetry": [
+    {
+      "type": 0,
+      "value": "No se pudo registrar. Inténtalo de nuevo en un momento."
+    }
+  ],
+  "expressions.approval.decisionForbidden": [
+    {
+      "type": 0,
+      "value": "No tienes permiso para decidir esta solicitud."
+    }
+  ],
+  "expressions.approval.declineRetry": [
+    {
+      "type": 0,
+      "value": "No se pudo rechazar. Inténtalo de nuevo en un momento."
+    }
+  ],
+  "expressions.approval.guestsCannotDecide": [
+    {
+      "type": 0,
+      "value": "Los invitados no pueden decidir esta solicitud."
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -2809,6 +3059,333 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "mobile.attachmentSave.savedToFiles": [
+    {
+      "type": 0,
+      "value": "Guardado en Archivos"
+    }
+  ],
+  "mobile.attachmentSave.savedToPhotos": [
+    {
+      "type": 0,
+      "value": "Guardado en Fotos"
+    }
+  ],
+  "mobile.attachmentSave.saving": [
+    {
+      "type": 0,
+      "value": "Guardando"
+    }
+  ],
+  "mobile.attachmentSave.toFiles": [
+    {
+      "type": 0,
+      "value": "Guardar en Archivos"
+    }
+  ],
+  "mobile.attachmentSave.toPhotos": [
+    {
+      "type": 0,
+      "value": "Guardar en Fotos"
+    }
+  ],
+  "mobile.fileCard.announceDownloaded": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " descargado"
+    }
+  ],
+  "mobile.fileCard.announceFailed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "mobile.fileCard.ariaDownloading": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ", descargando"
+    }
+  ],
+  "mobile.fileCard.ariaFailed": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    },
+    {
+      "type": 0,
+      "value": ", reintentar"
+    }
+  ],
+  "mobile.fileCard.ariaIdle": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ", descargar"
+    }
+  ],
+  "mobile.fileCard.ariaReady": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ", descargado, abrir"
+    }
+  ],
+  "mobile.fileCard.download": [
+    {
+      "type": 0,
+      "value": "Descargar"
+    }
+  ],
+  "mobile.fileCard.downloaded": [
+    {
+      "type": 0,
+      "value": "Descargado"
+    }
+  ],
+  "mobile.fileCard.downloading": [
+    {
+      "type": 0,
+      "value": "Descargando"
+    }
+  ],
+  "mobile.fileCard.downloadingPercent": [
+    {
+      "type": 0,
+      "value": "Descargando "
+    },
+    {
+      "type": 2,
+      "value": "percent",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "mobile.fileCard.failAuth": [
+    {
+      "type": 0,
+      "value": "La sesión terminó, no se pudo descargar"
+    }
+  ],
+  "mobile.fileCard.failDownload": [
+    {
+      "type": 0,
+      "value": "No se pudo descargar el archivo"
+    }
+  ],
+  "mobile.fileCard.failNoApp": [
+    {
+      "type": 0,
+      "value": "Ninguna app puede abrir este archivo"
+    }
+  ],
+  "mobile.fileCard.failOffline": [
+    {
+      "type": 0,
+      "value": "No se pudo descargar sin conexión"
+    }
+  ],
+  "mobile.fileCard.failOpen": [
+    {
+      "type": 0,
+      "value": "No se pudo abrir el archivo"
+    }
+  ],
+  "mobile.fileCard.failSaveFiles": [
+    {
+      "type": 0,
+      "value": "No se pudo guardar en Archivos"
+    }
+  ],
+  "mobile.fileCard.failSavePhotos": [
+    {
+      "type": 0,
+      "value": "No se pudo guardar en Fotos"
+    }
+  ],
+  "mobile.fileCard.failShare": [
+    {
+      "type": 0,
+      "value": "No se pudo abrir la hoja para compartir"
+    }
+  ],
+  "mobile.fileCard.failStorage": [
+    {
+      "type": 0,
+      "value": "No hay suficiente espacio para descargar"
+    }
+  ],
+  "mobile.fileCard.failUnavailable": [
+    {
+      "type": 0,
+      "value": "El archivo no está disponible o no tienes acceso"
+    }
+  ],
+  "mobile.fileCard.open": [
+    {
+      "type": 0,
+      "value": "Abrir"
+    }
+  ],
+  "mobile.fileCard.opening": [
+    {
+      "type": 0,
+      "value": "Abriendo"
+    }
+  ],
+  "mobile.fileCard.openNamed": [
+    {
+      "type": 0,
+      "value": "Abrir "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "mobile.fileCard.openSettings": [
+    {
+      "type": 0,
+      "value": "Abrir Configuración"
+    }
+  ],
+  "mobile.fileCard.photosDenied": [
+    {
+      "type": 0,
+      "value": "El acceso a Fotos está desactivado"
+    }
+  ],
+  "mobile.fileCard.retry": [
+    {
+      "type": 0,
+      "value": "Reintentar"
+    }
+  ],
+  "mobile.fileCard.retryNamed": [
+    {
+      "type": 0,
+      "value": "Reintentar "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "mobile.fileCard.saveToFilesNamed": [
+    {
+      "type": 0,
+      "value": "Guardar "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " en Archivos"
+    }
+  ],
+  "mobile.fileCard.saveToPhotosNamed": [
+    {
+      "type": 0,
+      "value": "Guardar "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " en Fotos"
+    }
+  ],
+  "mobile.fileCard.share": [
+    {
+      "type": 0,
+      "value": "Compartir"
+    }
+  ],
+  "mobile.fileCard.shareNamed": [
+    {
+      "type": 0,
+      "value": "Compartir "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "mobile.fileCard.sharing": [
+    {
+      "type": 0,
+      "value": "Abriendo hoja para compartir"
+    }
+  ],
   "mobile.huddleBand.cancel": [
     {
       "type": 0,
@@ -2903,6 +3480,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Comprueba el estado de inicio de sesión en tu Mac."
+    }
+  ],
+  "myTools.defaults.detail": [
+    {
+      "type": 0,
+      "value": "Cambiar ajustes de la app con la voz, la terminal de tu Mac y el trabajo iniciado en el teléfono están en el grupo Solo yo de Modelos y claves."
+    }
+  ],
+  "myTools.defaults.title": [
+    {
+      "type": 0,
+      "value": "Mis tres valores predeterminados"
     }
   ],
   "myTools.disconnect.failedLogout": [
@@ -3119,6 +3708,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Comprobando el inicio de sesión."
+    }
+  ],
+  "myTools.onlyMe.band": [
+    {
+      "type": 0,
+      "value": "Todo lo de aquí es solo para ti. Los agentes del equipo nunca usan tus suscripciones."
     }
   ],
   "myTools.overview.toolChip": [
@@ -3749,6 +4344,12 @@ export const catalog: MessageCatalog = {
       "value": "Obtener la app de escritorio"
     }
   ],
+  "myTools.web.loginBand": [
+    {
+      "type": 0,
+      "value": "Inicia sesión desde la app de escritorio. Solo se inicia sesión con las herramientas oficiales instaladas en tu Mac, así los datos de acceso nunca llegan al navegador."
+    }
+  ],
   "myTools.web.openApp": [
     {
       "type": 0,
@@ -4055,6 +4656,60 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Herramientas en esta computadora"
+    }
+  ],
+  "onboarding.phoneFinish.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "Al conectarlos en la app de Mac, también puedes llamarlos desde el teléfono."
+    }
+  ],
+  "onboarding.phoneFinish.macAgentTitle": [
+    {
+      "type": 0,
+      "value": "Conecta agentes en la app de Mac"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOff": [
+    {
+      "type": 0,
+      "value": "Activa las notificaciones en Perfil › Notificaciones"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOn": [
+    {
+      "type": 0,
+      "value": "Notificaciones permitidas"
+    }
+  ],
+  "onboarding.phoneFinish.start": [
+    {
+      "type": 0,
+      "value": "Empezar a usar oort"
+    }
+  ],
+  "onboarding.phoneFinish.title": [
+    {
+      "type": 0,
+      "value": "Todo listo"
+    }
+  ],
+  "onboarding.phoneHome.agentAnswersWhenMacOn": [
+    {
+      "type": 0,
+      "value": "Responde mientras tu Mac está encendida"
+    }
+  ],
+  "onboarding.phoneHome.macAgentClose": [
+    {
+      "type": 0,
+      "value": "Cerrar aviso de conexión de agentes"
+    }
+  ],
+  "onboarding.phoneHome.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "Los agentes que conectes en la app de Mac aparecen aquí."
     }
   ],
   "scheduled.action.rowMenu": [
@@ -5766,10 +6421,22 @@ export const catalog: MessageCatalog = {
       "value": "Primero agrega este agente como miembro de este canal."
     }
   ],
+  "timeline.approval.channelRosterUnread": [
+    {
+      "type": 0,
+      "value": "Podrás elegirlo cuando se comprueben los miembros."
+    }
+  ],
   "timeline.approval.channelsRefused": [
     {
       "type": 0,
       "value": "Algunos de los canales que elegiste no se pueden conectar ahora. Revisa la lista de nuevo."
+    }
+  ],
+  "timeline.approval.rosterUnread": [
+    {
+      "type": 0,
+      "value": "No se pudieron comprobar los miembros del canal."
     }
   ],
   "timeline.approvalRole.agentEditor": [

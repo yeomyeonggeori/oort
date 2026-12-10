@@ -7,6 +7,7 @@ import type {InfiniteData, QueryClient} from '@tanstack/react-query';
 import {clearChannelSurfaces} from '../attachments/draftStore';
 import {clearDraft, clearDraftsOfChannel, readDrafts, threadDraftKey} from '../conversation/drafts';
 import {blockFailedSendsBefore, forgetFailedSend, readFailedSends} from '../conversation/failedSends';
+import {sendLineDiscardChannel} from '../conversation/sendLine';
 import {workspaceKeys} from '../workspace/queries';
 
 // =============================================================================
@@ -163,6 +164,8 @@ export function phoneDmLeaveCleanupPort({
       }
       // 보내는 중이던 글이 정리 **뒤에** 못 보낸 글로 다시 적히지 않게 문을 닫는다(대화가 걷힐 때·늦은 실패 - `failedSends.ts`).
       blockFailedSendsBefore(workspaceId, channelId);
+      // 보내기 줄도 그 방의 글을 더 보내지 않는다(#6805). 날아가 있던 요청은 끝난 뒤 저장본이 없어 멈춘다.
+      sendLineDiscardChannel(workspaceId, channelId);
     },
   };
 }

@@ -152,6 +152,7 @@ import {
 import type {MessageRowActions} from '../features/conversation/MessageRow';
 import type {WorkRequestOpen} from '@momo/core/features/timeline/commandSuggest';
 import {ThreadPanel} from '../features/conversation/ThreadPanel';
+import {useLayerClose} from '../nav/EdgeSwipeBack';
 import {
   MakeLandingContext,
   useLandOnMadeDm,
@@ -434,6 +435,9 @@ export default function ConversationScreen({
   onDmLeftReceipt?: (message: string) => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  // 머리의 ‹ 는 층을 닫는 공용 길을 탄다(#6150): 대화 층이 오른쪽으로 물러난 **뒤에** `onBack` 이 한 번 불린다. 셸 밖(하네스·시험)에서는 제 `onBack`.
+  // 나간 대화를 걷는 길(`onMenuChannelLeft`)은 사람이 누른 뒤로가 아니라서 그대로 바로 걷는다.
+  const backFromHeader = useLayerClose() ?? onBack;
   const {member, workspaceId} = useSession();
   // 소켓이 살아 있는가를 묻는 자리(`railLive`)는 `status` 를 읽는다. 사람에게 **말하는** 것(첫 1초 침묵 #4949 · 「연결 중」 ·
   // 끊김의 원인 · 「다시 연결됐어요」)은 코어 연결 상태 모델이 정하고 아래 `band` 로 온다(#5222).
@@ -2378,7 +2382,7 @@ export default function ConversationScreen({
         peerStatusTone={peerStatus?.tone ?? null}
         peerStatusLabel={peerStatus?.label}
         directory={directory}
-        onBack={onBack}
+        onBack={backFromHeader}
         onOpenMenu={openMenu}
         // 정보 페이지는 종류를 알 때만 연다 — 채널 목록이 오기 전에는 무엇의 정보인지 모른다(알약은 단추가 아니라 이름만 선다).
         onOpenInfo={channel !== null ? openInfo : undefined}

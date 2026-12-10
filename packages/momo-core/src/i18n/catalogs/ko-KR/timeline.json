@@ -384,6 +384,8 @@
   "timeline.workRequest.sheetHint": "열린 시트에서 글을 확인하고 직접 보내 주세요.",
   "timeline.approval.channelNeedsMember": "먼저 이 채널에 에이전트를 멤버로 추가해 주세요.",
   "timeline.approval.channelAgentIn": "이 에이전트가 이미 이 채널에 들어가 있어요.",
+  "timeline.approval.channelRosterUnread": "멤버를 확인한 뒤에 고를 수 있어요.",
+  "timeline.approval.rosterUnread": "채널 멤버를 확인하지 못했어요.",
   "timeline.approval.channelsRefused": "고른 채널 가운데 지금은 연결할 수 없는 채널이 있어요. 목록을 다시 확인해 주세요.",
   "timeline.actionFailure.generic": "요청을 끝내지 못했습니다. 잠시 뒤에 다시 시도하세요.",
   "timeline.actionFailure.editDeleted": "이미 삭제된 메시지는 고칠 수 없습니다.",

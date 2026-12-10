@@ -5,7 +5,6 @@ import type {Directory} from '@momo/core/features/workspace/directory';
 import {
   fetchWorkHosts,
   fetchWorkSessions,
-  sendMessage,
   uuidEq,
   type Channel,
   type Message,
@@ -18,6 +17,7 @@ import {useWorkSessions} from '../agents/queries';
 import {lazyPhoneSigner} from '../work/ask/phoneSpawnPort';
 import {findSpawnedSession} from '../work/ask/model';
 import {spawnPort} from '../work/ask/spawnPort';
+import {sendLineSend} from './sendLine';
 import {
   personalAgentCallTarget,
   runPersonalAgentCall,
@@ -173,18 +173,22 @@ export function usePersonalAgentCall(input: {
       const live = latest.current;
       if (run.kind === 'plain' || run.kind === 'unsent') {
         // 그 사이 사람이 다른 방으로 옮겨 갔을 수 있다(화면은 방마다 새로 마운트되지 않는다).
-        // 타임라인의 `send`는 지금 방으로 가므로 쓰지 않고, 쓰던 방으로 직접 보낸다(보안 검수 H1).
+        // 타임라인의 `send`는 지금 방으로 가므로 쓰지 않고, 쓰던 방으로 직접 보낸다(보안 검수 H1). 직접 보내도 세션의 보내기 줄을 지난다(#6805):
+        // 잠깐 끊긴 사이라면 같은 키로 스스로 다시 보내고, 같은 5분 선이다.
         if (live.channel !== null && uuidEq(live.channel.id, channelId)) {
           if (suppress) live.sendPlain(body, run.clientMsgId, {suppressUnfurl: true});
           else live.sendPlain(body, run.clientMsgId);
         } else {
-          void sendMessage(
-            workspaceId,
+          sendLineSend(workspaceId, {
+            clientMsgId: run.clientMsgId,
             channelId,
-            run.clientMsgId,
+            authorMemberId: current.selfId,
             body,
-            suppress ? {suppressUnfurl: true} : undefined,
-          ).catch(() => undefined);
+            createdAtMs: Date.now(),
+            sinceSeq: null,
+            status: 'sending',
+            ...(suppress ? {suppressUnfurl: true} : {}),
+          });
         }
         if (run.kind === 'plain') {
           setNotice({text: failureMessageText(formatRef.current, run.message), tone: 'info'});

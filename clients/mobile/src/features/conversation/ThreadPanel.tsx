@@ -13,7 +13,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {ErrorState, NoticeBlock, Screen} from '../../design/atoms';
 import type {Palette} from '../../design/tokens';
 import {useStyles} from '../../design/theme';
-import {EdgeSwipeBack} from '../../nav/EdgeSwipeBack';
+import {EdgeSwipeBack, useLayerClose} from '../../nav/EdgeSwipeBack';
 import {Composer, type ComposerSendOptions} from './Composer';
 import {ConversationHeader} from './ConversationHeader';
 import {CONV} from './convDesign';
@@ -450,9 +450,15 @@ export function ThreadPanel({
   if (status === 'error') {
     return (
       // 실패 화면도 대화를 통째로 덮는다 — 낭독 경계는 아래 본 화면과 같다(#5544).
-      <EdgeSwipeBack accessibilityViewIsModal style={styles.overlay} onBack={onClose}>
+      <EdgeSwipeBack
+        accessibilityViewIsModal
+        style={styles.overlay}
+        onBack={onClose}
+        enter="push"
+        enterStill={landOn !== undefined}
+        enterKey={root.id}>
         <Screen style={styles.screen}>
-          <ConversationHeader
+          <ThreadHeader
             title={formatMessage('chat.thread.title')}
             kind={undefined}
             directory={directory}
@@ -483,10 +489,20 @@ export function ThreadPanel({
     // `conversation-column`(채널 머리의 ‹·이름 알약·돋보기·⋮, 목록, 채널 입력창)이 낭독에서 빠진다. 안 걸면 판 뒤의 보이지 않는
     // 채널 ‹·⋮ 에 낭독 초점이 닿는다 — 스레드를 닫는다고 믿고 대화를 나갈 수 있다. 같은 층의 정보 페이지(`ConversationInfoPage`)와 같은 자리다.
     // 이 플래그는 iOS 전용이라 목록·채널 입력창은 `ConversationScreen` 의 `conversation-layout-wrap` 이 두 플랫폼에서 따로 뺀다.
-    <EdgeSwipeBack accessibilityViewIsModal style={styles.overlay} onBack={onClose}>
+    //
+    // 들어오고 나가는 움직임(#6150, 시안 1 P4): 대화 위로 오른쪽에서 밀려 들어오고, 머리의 ‹ 는 오른쪽으로 물러난 뒤에 닫는다
+    // (`ThreadHeader`). 알림이 연 스레드(`landOn`)는 밀려 들어오지 않고 처음부터 자리에 선다. 다른 스레드로 바뀌면(`enterKey`)
+    // 들어옴을 다시 돌린다. 위 실패 화면과 **같은 자리·같은 props** 다 — 다시 시도로 갈려도 같은 층이라 들어옴이 다시 돌지 않는다.
+    <EdgeSwipeBack
+      accessibilityViewIsModal
+      style={styles.overlay}
+      onBack={onClose}
+      enter="push"
+      enterStill={landOn !== undefined}
+      enterKey={root.id}>
       <Screen style={styles.screen}>
         <View pointerEvents="box-none" style={styles.headerOverlay} onLayout={onHeaderLayout} testID="thread-header-overlay">
-          <ConversationHeader
+          <ThreadHeader
             title={formatMessage('chat.thread.title')}
             kind={undefined}
             directory={directory}
@@ -598,6 +614,16 @@ export function ThreadPanel({
       </Screen>
     </EdgeSwipeBack>
   );
+}
+
+/**
+ * 스레드 머리 — ‹ 가 스레드 층을 닫는 공용 길(`useLayerClose`)을 탄다(#6150): 층이 물러난 **뒤에** `onBack` 이 한 번 불린다.
+ * 훅은 층 **안쪽** 컴포넌트에서 불러야 이 층의 닫기를 받는다 — `ThreadPanel` 의 몸에서 부르면 바깥 대화 층의 닫기가 와서 대화가 통째로
+ * 닫힌다. 층 밖(하네스)에서는 받은 `onBack` 그대로다.
+ */
+function ThreadHeader({onBack, ...header}: React.ComponentProps<typeof ConversationHeader>): React.JSX.Element {
+  const closeLayer = useLayerClose();
+  return <ConversationHeader {...header} onBack={closeLayer ?? onBack} />;
 }
 
 const buildStyles = (color: Palette) => StyleSheet.create({

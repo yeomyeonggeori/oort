@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Card } from "@/design/ui/card";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { Check, Loader2 } from "lucide-react";
@@ -166,9 +167,10 @@ export function TeamAiNextStepCard({
       helperName
     );
     return (
+      <Card className="min-w-0 p-card">
       <section
         aria-labelledby={titleId}
-        className="flex min-w-0 flex-col gap-3 rounded-lg border border-line bg-surface p-4"
+        className="flex min-w-0 flex-col gap-3"
         data-testid="team-ai-next-step"
         data-state="enabled"
       >
@@ -239,6 +241,7 @@ export function TeamAiNextStepCard({
           </div>
         )}
       </section>
+      </Card>
     );
   }
 
@@ -259,9 +262,10 @@ export function TeamAiNextStepCard({
     .join(" ");
 
   return (
+    <Card className="min-w-0 p-card">
     <section
       aria-labelledby={titleId}
-      className="flex min-w-0 flex-col gap-4 rounded-lg border border-line bg-surface p-4"
+      className="flex min-w-0 flex-col gap-4"
       data-testid="team-ai-next-step"
       data-state="steps"
     >
@@ -347,6 +351,7 @@ export function TeamAiNextStepCard({
         </p>
       </div>
     </section>
+    </Card>
   );
 }
 

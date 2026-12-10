@@ -14,7 +14,8 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@momo/core/design/objets", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@momo/core/design/objets")>();
-  const table: Record<string, boolean> = { ...actual.OBJET_TABLE, orbit: true, flag: true };
+  // #6727 부터 실제 표는 스무 이름이 모두 참이라, 「표가 거짓」 갈래(bell)는 여기서 거짓으로 둔다.
+  const table: Record<string, boolean> = { ...actual.OBJET_TABLE, orbit: true, flag: true, bell: false };
   return { ...actual, objetHasArt: (name: string) => table[name] === true };
 });
 

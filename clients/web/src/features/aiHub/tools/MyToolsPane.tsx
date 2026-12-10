@@ -1,15 +1,18 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { RefreshCw } from "lucide-react";
-import { TOOLS_KEYS, PERSONAL_HARNESS_WIRE, myHostView } from "@momo/core/features/ai/harnessCard";
+import { Link } from "react-router-dom";
+import { ChevronRight, RefreshCw, SlidersHorizontal, User } from "lucide-react";
+import { TOOLS_KEYS, PERSONAL_HARNESS_WIRE, harnessLoginView, myHostView } from "@momo/core/features/ai/harnessCard";
 import { MY_TOOLS_RESCAN_KEYS, myToolsScanStatusKey } from "@momo/core/features/ai/localTools";
 import {
   INSTALL_ONLY_TOOL_IDS,
   LOCAL_HARNESS_IDS,
 } from "@momo/core/features/hostedAgents/detect";
-import { AI_HUB_DESKTOP_APP } from "@momo/core/features/ai/aiHubModel";
+import { AI_HUB_DESKTOP_APP, aiHubSection } from "@momo/core/features/ai/aiHubModel";
 import { useSession } from "@/app/session";
 import { Button } from "@/design/ui/button";
+import { Card } from "@/design/ui/card";
+import { InlineBanner } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
 import { useWorkHosts } from "@/features/settings/workHostsQuery";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -68,18 +71,37 @@ export function MyToolsPane({
     session.member.id
   );
 
+  // 화면의 주 단추는 지금 해야 할 한 가지다(시안 10 H8): 로그인이 필요한 맨 앞 도구의 「로그인」 하나.
+  // 다 연결돼 있으면 주 단추가 없다. 판정은 카드와 같은 코어 함수(알약 기준, 진행 중인 로그인 · 끊기 없음)다.
+  const primaryHarness = desktop
+    ? (LOCAL_HARNESS_IDS.find((harness) => {
+        const view = harnessLoginView({ pill: watch.pill(harness), login: null, disconnect: { phase: "idle" } });
+        return view === "reauth" || view === "disconnected" || view === "unknown";
+      }) ?? null)
+    : null;
+
   const personalRead = (): PersonalRead => {
     if (personal.isPending) return "loading";
     if (personal.isError) return "error";
     return personal.data.state;
   };
 
+  const defaultsTitleId = "my-tools-defaults-title";
   return (
-    <div className="flex min-w-0 flex-col gap-6" data-testid="ai-tools-pane" data-desktop={desktop ? "" : undefined}>
+    <div className="flex min-w-0 flex-col gap-4" data-testid="ai-tools-pane" data-desktop={desktop ? "" : undefined}>
+      {/* 「나만」 띠 하나(시안 10 H8): 탭 줄의 사람 아이콘 · 이 띠가 같은 말을 한다. 면은 에이전트 뜻의 옅은 면이다. */}
+      <InlineBanner
+        variant="band"
+        tone="neutral"
+        icon={<User aria-hidden="true" className="text-agent" />}
+        message={formatMessage("myTools.onlyMe.band")}
+        className="bg-agent-soft"
+        testId="my-tools-only-me"
+      />
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-3" data-testid="ai-hub-pane-accounts">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h2 className="text-display font-bold text-ink">{formatMessage(TOOLS_KEYS.title)}</h2>
-          <p className="max-w-2xl break-keep text-body text-ink-muted">
+          <h2 className="sr-only">{formatMessage(TOOLS_KEYS.title)}</h2>
+          <p className="max-w-2xl break-keep text-label text-ink-muted">
             {formatMessage(desktop ? TOOLS_KEYS.desktopSubtitle : TOOLS_KEYS.webSubtitle)}
           </p>
           {desktop && (
@@ -125,23 +147,33 @@ export function MyToolsPane({
         )}
       </div>
 
+      {/* 브라우저(시안 10 H8 웹): 막다른 길이 아니게 「데스크탑 앱 받기」가 이 화면의 주 단추다. 도구 카드는 보기만 한다. */}
       {!desktop && (
-        <div className="flex flex-wrap items-center gap-2" data-testid="ai-accounts-web-notice">
-          <Button asChild size="sm" className="tap-target">
-            <a href={AI_HUB_DESKTOP_APP.downloadUrl} target="_blank" rel="noreferrer" data-testid="ai-accounts-get-app">
-              {formatMessage(TOOLS_KEYS.webGetApp)}
-            </a>
-          </Button>
-          <Button asChild size="sm" variant="ghost" className="tap-target">
-            <a href={AI_HUB_DESKTOP_APP.openUrl} data-testid="ai-accounts-open-app">
-              {formatMessage(TOOLS_KEYS.webOpenApp)}
-            </a>
-          </Button>
+        <div className="flex min-w-0 flex-col gap-3" data-testid="ai-accounts-web-notice">
+          <InlineBanner
+            variant="band"
+            tone="neutral"
+            message={formatMessage("myTools.web.loginBand")}
+            testId="my-tools-web-band"
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild size="sm" className="tap-target">
+              <a href={AI_HUB_DESKTOP_APP.downloadUrl} target="_blank" rel="noreferrer" data-testid="ai-accounts-get-app">
+                {formatMessage(TOOLS_KEYS.webGetApp)}
+              </a>
+            </Button>
+            <Button asChild size="sm" variant="ghost" className="tap-target">
+              <a href={AI_HUB_DESKTOP_APP.openUrl} data-testid="ai-accounts-open-app">
+                {formatMessage(TOOLS_KEYS.webOpenApp)}
+              </a>
+            </Button>
+          </div>
         </div>
       )}
 
+      {/* 두 칸 격자의 도구 카드(시안 10 H8 · H9: 좁은 창에서는 한 칸). 찾는 도구 넷과 그 동작은 그대로다. */}
       <ul
-        className="flex min-w-0 flex-col gap-3"
+        className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2"
         aria-label={formatMessage(TOOLS_KEYS.title)}
         data-testid="tool-cards"
       >
@@ -150,7 +182,7 @@ export function MyToolsPane({
           const agent =
             personal.data?.state === "ok" ? (personal.data.agents.find((a) => a.harness === wire) ?? null) : null;
           return (
-            <li key={harness} className="min-w-0">
+            <li key={harness} className="flex min-w-0">
               <HarnessCard
                 harness={harness}
                 desktop={desktop}
@@ -161,12 +193,13 @@ export function MyToolsPane({
                 onRecheck={watch.recheck}
                 onRetryHost={() => void hosts.refetch()}
                 personal={{ read: personalRead(), agent, port, onChanged: reload, offline }}
+                primaryAction={primaryHarness === harness}
               />
             </li>
           );
         })}
         {INSTALL_ONLY_TOOL_IDS.map((tool) => (
-          <li key={tool} className="min-w-0">
+          <li key={tool} className="flex min-w-0">
             <InstallOnlyToolCard
               tool={tool}
               desktop={desktop}
@@ -178,6 +211,37 @@ export function MyToolsPane({
       </ul>
 
       <MyPersonalKeysSection offline={offline} />
+
+      {/* 「내 기본값 셋」 줄: 「모델과 키」의 「나만」 묶음으로 간다(시안 10 H8). */}
+      <Card
+        role="group"
+        aria-labelledby={defaultsTitleId}
+        className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 px-card py-2"
+        data-testid="my-tools-defaults"
+      >
+        <span
+          aria-hidden="true"
+          className="flex size-admin-tile shrink-0 items-center justify-center rounded-md bg-agent-soft text-agent [&_svg]:size-4"
+        >
+          <SlidersHorizontal />
+        </span>
+        <div className="flex min-w-0 flex-1 basis-pane-sm flex-col">
+          <h3 id={defaultsTitleId} className="break-keep text-label font-semibold text-ink">
+            {formatMessage("myTools.defaults.title")}
+          </h3>
+          <p className="break-keep text-meta text-ink-muted">{formatMessage("myTools.defaults.detail")}</p>
+        </div>
+        <Button asChild variant="ghost" size="sm" className="ms-auto tap-target">
+          <Link
+            to={aiHubSection("teamKeys").path}
+            aria-label={formatMessage("aiHub.overview.openSection", { title: formatMessage("myTools.defaults.title") })}
+            data-testid="my-tools-defaults-open"
+          >
+            {formatMessage("aiHub.overview.open")}
+            <ChevronRight aria-hidden="true" />
+          </Link>
+        </Button>
+      </Card>
     </div>
   );
 }

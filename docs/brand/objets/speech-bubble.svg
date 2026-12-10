@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" stroke="#16171b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>말풍선</title>
+  <path d="M15 11H49A7 7 0 0 1 56 18V36A7 7 0 0 1 49 43H29L18.5 53V43H15A7 7 0 0 1 8 36V18A7 7 0 0 1 15 11Z" fill="#fffefc"/>
+  <path d="M18 23H40"/>
+  <path d="M18 31H32"/>
+  <circle cx="45" cy="30" r="3.6" fill="#ff8a3d" stroke="none"/>
+</svg>

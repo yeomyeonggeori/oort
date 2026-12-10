@@ -231,7 +231,7 @@ export function PauseBanner({
           {offline ? null : (
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="sm"
               className="shrink-0"
               aria-busy={pending || undefined}

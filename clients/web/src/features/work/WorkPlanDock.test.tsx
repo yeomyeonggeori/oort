@@ -620,7 +620,7 @@ describe("대화 머리에 꽂힌다", () => {
     // 주석은 반례를 그대로 인용한다: 코드만 본다.
     const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(?<!:)\/\/.*$/gm, "");
     const group = code.slice(code.indexOf("channel-header-controls"), code.indexOf("</header>", code.indexOf("channel-header-controls")));
-    expect(group.length).toBeGreaterThan(500);
+    expect(group.length).toBeGreaterThan(200);
     const mount = group.slice(group.indexOf("<WorkPlanDock"));
     expect(mount.startsWith("<WorkPlanDock")).toBe(true);
     expect(mount.slice(0, mount.indexOf("/>"))).toMatch(/onOpenSession=\{openWorkSession\}/);

@@ -22,6 +22,7 @@ const PREVIEW_CACHE_LIMIT = 60;
 
 const cached = new Map<string, File>();
 const inflight = new Map<string, Promise<File>>();
+const inflightProgress = new Map<string, Set<(progress: number | null) => void>>();
 
 // =============================================================================
 // 첨부 그림의 **잰 크기** (#4455 design-review r2 H2).
@@ -112,6 +113,7 @@ export function forgetAttachmentContent(): void {
   contentGeneration += 1;
   cached.clear();
   inflight.clear();
+  inflightProgress.clear();
   for (const listener of forgottenListeners) listener();
 }
 
@@ -136,14 +138,16 @@ function cacheKey(
   return `${account}|${workspaceId}:${channelId}:${attachmentId}`.toLowerCase();
 }
 
-function safeFileName(name: string): string {
-  const cleaned = Array.from(name.normalize('NFC').replace(/[\\/:]/g, '-'))
+export function safeFileName(name: string): string {
+  // `#`·`?`·`%` 는 `file://` URL 로 넘길 때 조각·질의·이중 인코딩 함정이 되고, 선두 `.` 은 숨김 파일·상위 경로 조각이 된다(#6675).
+  const cleaned = Array.from(name.normalize('NFC').replace(/[\\/:#?%]/g, '-'))
     .map(character => {
       const codePoint = character.codePointAt(0) ?? 0;
       return codePoint <= 31 || codePoint === 127 ? '-' : character;
     })
     .join('')
-    .trim();
+    .trim()
+    .replace(/^\.+/, '');
   return cleaned === '' ? 'attachment' : cleaned.slice(0, 120);
 }
 
@@ -246,6 +250,25 @@ export async function fetchToFile(
 }
 
 /**
+ * 지금 세션에서 이미 캐시에 받아 둔 파일이 디스크에 살아 있으면 돌려준다. 없으면 `null`.
+ * OS 캐시 정리로 사라진 파일은 기억에서도 걷어 낸다(#6675).
+ */
+export function cachedAttachmentFile(
+  workspaceId: string,
+  channelId: string,
+  attachmentId: string,
+): File | null {
+  const key = cacheKey(workspaceId, channelId, attachmentId);
+  const hit = cached.get(key);
+  if (hit === undefined) return null;
+  if (!hit.exists) {
+    cached.delete(key);
+    return null;
+  }
+  return hit;
+}
+
+/**
  * 첨부 한 건을 캐시로 받는다. 미리보기와 공유시트가 같은 파일을 재사용하고,
  * 채널 타임라인과 스레드가 동시에 같은 첨부를 그려도 네트워크 요청은 하나다.
  */
@@ -261,16 +284,41 @@ export async function downloadAttachmentFile(
     onProgress?.(1);
     return hit;
   }
+  if (hit !== undefined) {
+    cached.delete(key);
+  }
 
   const active = inflight.get(key);
-  if (active !== undefined) return active;
+  if (active !== undefined) {
+    if (onProgress !== undefined) {
+      let listeners = inflightProgress.get(key);
+      if (listeners === undefined) {
+        listeners = new Set();
+        inflightProgress.set(key, listeners);
+      }
+      listeners.add(onProgress);
+      // 진행률 구독만 걷어 낸다. 성공 · 실패 둘 다 같은 정리라서 `then(detach, detach)`로 받아 곁가지 약속이 거절로
+      // 남지 않게 한다 — 원 요청의 결과(실패 포함)는 아래 `return active`로 부른 쪽에 그대로 간다.
+      const detach = (): void => {
+        listeners?.delete(onProgress);
+      };
+      void active.then(detach, detach);
+    }
+    return active;
+  }
+
+  const listeners = new Set<(progress: number | null) => void>();
+  if (onProgress !== undefined) listeners.add(onProgress);
+  inflightProgress.set(key, listeners);
 
   const destination = destinationFor(attachment);
   const generation = contentGeneration;
   const request: Promise<File> = fetchToFile(
     contentUrl(workspaceId, channelId, attachment.id),
     destination,
-    onProgress,
+    progress => {
+      for (const listener of listeners) listener(progress);
+    },
   )
     .then(file => {
       // 세션 경계를 지난 늦은 답은 기억하지 않는다(부른 쪽에는 그대로 돌려준다 — 그 쪽도 자기 세대를 본다).
@@ -284,7 +332,10 @@ export async function downloadAttachmentFile(
       return file;
     })
     .finally(() => {
-      if (inflight.get(key) === request) inflight.delete(key);
+      if (inflight.get(key) === request) {
+        inflight.delete(key);
+        inflightProgress.delete(key);
+      }
     });
 
   inflight.set(key, request);
@@ -331,8 +382,7 @@ export function useAttachmentPreview(
 
 /** 테스트 사이에 모듈 전역 캐시가 바이트 상태를 흘리지 않게 한다. */
 export function resetAttachmentContentForTest(): void {
-  cached.clear();
-  inflight.clear();
+  forgetAttachmentContent();
   measuredSizes.clear();
   attachmentSizeMemory.clearForTest();
 }
