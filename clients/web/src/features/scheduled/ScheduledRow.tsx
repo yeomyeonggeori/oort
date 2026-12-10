@@ -29,6 +29,8 @@ import {
 import type { ScheduledMessage } from "@momo/core/features/scheduled/types";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
+import { IconButton } from "@/design/ui/icon-button";
+import { Tooltip } from "@/design/ui/tooltip";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -338,17 +340,20 @@ export function ScheduledRow({ row, place, nowMs, offline, busy, error, onAction
             </div>
             <div className="shrink-0">
               <DropdownMenu modal={false}>
-                <DropdownMenuTrigger asChild>
-                  <button
-                    ref={triggerRef}
-                    type="button"
-                    aria-label={menuName}
-                    data-testid="scheduled-row-menu"
-                    className="tap-target flex size-control items-center justify-center rounded-md text-ink-muted press hover:bg-surface-hover hover:text-ink focus-visible:focus-ring data-[state=open]:bg-surface-hover data-[state=open]:text-ink"
-                  >
-                    <MoreHorizontal className="size-4" aria-hidden="true" />
-                  </button>
-                </DropdownMenuTrigger>
+                <Tooltip label={menuName} side="bottom">
+                  <DropdownMenuTrigger asChild>
+                    <IconButton
+                      ref={triggerRef}
+                      size="md"
+                      label={menuName}
+                      tooltip={false}
+                      data-testid="scheduled-row-menu"
+                      className="tap-target rounded-md text-ink-muted hover:text-ink data-[state=open]:bg-surface-hover data-[state=open]:text-ink"
+                    >
+                      <MoreHorizontal className="size-4" aria-hidden="true" />
+                    </IconButton>
+                  </DropdownMenuTrigger>
+                </Tooltip>
                 <DropdownMenuContent
                   align="end"
                   data-testid="scheduled-row-menu-panel"

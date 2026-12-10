@@ -106,6 +106,7 @@ export const messageKeys = [
   "app.shortcutHelp.reopenHint",
   "app.shortcutHelp.resultCount",
   "app.shortcutHelp.search",
+  "app.shortcutHelp.tooltip",
   "attachments.action.attach",
   "attachments.action.clearAll",
   "attachments.action.download",
@@ -277,6 +278,13 @@ export const messageKeys = [
   "attachments.viewer.photoThumbLabel",
   "attachments.viewer.share",
   "attachments.viewer.zoomed",
+  "auth.callReady.hostOffline",
+  "auth.callReady.noHelper",
+  "auth.callReady.noQuestionFolder",
+  "auth.callReady.notDesktopApp",
+  "auth.callReady.notSigningDevice",
+  "auth.callReady.registeredElsewhere",
+  "auth.callReady.toolNotAllowed",
   "auth.claim.expired",
   "auth.claim.invalidLink",
   "auth.claim.passwordRecheck",
@@ -500,7 +508,9 @@ export const messageKeys = [
   "auth.personalCall.agentNotAllowed",
   "auth.personalCall.callDefault",
   "auth.personalCall.channelMemberOnly",
+  "auth.personalCall.classificationPending",
   "auth.personalCall.folderNotFound",
+  "auth.personalCall.groupDmConsent",
   "auth.personalCall.hostAmbiguous",
   "auth.personalCall.hostNotFound",
   "auth.personalCall.inputInvalid",
@@ -512,6 +522,7 @@ export const messageKeys = [
   "auth.personalCall.poolFull",
   "auth.personalCall.promptInvalid",
   "auth.personalCall.spawnDisabled",
+  "auth.personalCall.toolDisabled",
   "auth.phoneKey.title",
   "auth.phoneKeyAction.enroll",
   "auth.phoneKeyAction.openSettings",
@@ -1175,9 +1186,11 @@ export const messageKeys = [
   "chat.pending.sending",
   "chat.personalAgent.received",
   "chat.personalCall.channelAudience",
+  "chat.personalCall.destination",
   "chat.personalCall.dismiss",
   "chat.personalCall.dmAudience",
   "chat.personalCall.messageOnly",
+  "chat.personalCall.openDeviceSettings",
   "chat.personalCall.replayed",
   "chat.personalCall.retry",
   "chat.personalCall.retrying",
@@ -1523,6 +1536,8 @@ export const messageKeys = [
   "connection.upload.failedNoArchive",
   "connection.upload.failedOffline",
   "connection.upload.failedServer",
+  "desktop.adeDrawer.close",
+  "desktop.agentWorkPanel.close",
   "desktop.menu.close",
   "desktop.menu.copy",
   "desktop.menu.cut",
@@ -1544,6 +1559,13 @@ export const messageKeys = [
   "desktop.notify.threadSummary",
   "desktop.notify.workPermission",
   "desktop.notify.workPermissionTitle",
+  "desktop.sessionList.groupByRepo",
+  "desktop.sessionList.groupByStatus",
+  "desktop.sessionList.search",
+  "desktop.terminalDock.close",
+  "desktop.terminalDock.expand",
+  "desktop.terminalDock.shortNotice",
+  "desktop.terminalDock.timelineAtMin",
   "desktop.tray.closeNotice",
   "desktop.tray.more",
   "desktop.tray.newMessage",
@@ -1556,6 +1578,8 @@ export const messageKeys = [
   "desktop.tray.running",
   "desktop.tray.stateBlocked",
   "desktop.tray.stateWorking",
+  "desktop.workConsole.expandDetail",
+  "desktop.workConsole.showSessionList",
   "desktop.workJobs.approvalHintInList",
   "desktop.workJobs.newAsksCount",
   "desktop.workJobs.openToAnswer",
@@ -1569,6 +1593,9 @@ export const messageKeys = [
   "desktop.workJobs.viewGrid",
   "desktop.workJobs.viewGroup",
   "desktop.workJobs.viewTable",
+  "desktop.workPanel.close",
+  "desktop.workPanel.expandWide",
+  "desktop.workPanel.narrowPanel",
   "desktop.workPermission.allowInApp",
   "desktop.workSession.backAria",
   "desktop.workSession.backLabel",
@@ -3894,6 +3921,7 @@ export const messageKeys = [
   "settings.agentUsage.withMissingSubscription",
   "settings.agentUsage.withSubscription",
   "settings.agentUsage.workspaceLine",
+  "settings.aiAside.close",
   "settings.aiLimits.ceilingDelegations",
   "settings.aiLimits.ceilingSearches",
   "settings.aiLimits.ceilingTokens",
@@ -4173,6 +4201,7 @@ export const messageKeys = [
   "settings.myTheme.unchanged",
   "settings.notifications.alwaysDetail",
   "settings.notifications.checking",
+  "settings.notifications.openSystemSettings",
   "settings.notifications.phoneDelayDescription",
   "settings.notifications.phoneDelayFiveMinutes",
   "settings.notifications.phoneDelayLabel",
@@ -5604,6 +5633,7 @@ export const argumentSpecs = {
     "count": "number"
   },
   "app.shortcutHelp.search": {},
+  "app.shortcutHelp.tooltip": {},
   "attachments.action.attach": {},
   "attachments.action.clearAll": {},
   "attachments.action.download": {},
@@ -5899,6 +5929,13 @@ export const argumentSpecs = {
   },
   "attachments.viewer.share": {},
   "attachments.viewer.zoomed": {},
+  "auth.callReady.hostOffline": {},
+  "auth.callReady.noHelper": {},
+  "auth.callReady.noQuestionFolder": {},
+  "auth.callReady.notDesktopApp": {},
+  "auth.callReady.notSigningDevice": {},
+  "auth.callReady.registeredElsewhere": {},
+  "auth.callReady.toolNotAllowed": {},
   "auth.claim.expired": {},
   "auth.claim.invalidLink": {},
   "auth.claim.passwordRecheck": {},
@@ -6188,7 +6225,9 @@ export const argumentSpecs = {
   "auth.personalCall.agentNotAllowed": {},
   "auth.personalCall.callDefault": {},
   "auth.personalCall.channelMemberOnly": {},
+  "auth.personalCall.classificationPending": {},
   "auth.personalCall.folderNotFound": {},
+  "auth.personalCall.groupDmConsent": {},
   "auth.personalCall.hostAmbiguous": {},
   "auth.personalCall.hostNotFound": {},
   "auth.personalCall.inputInvalid": {},
@@ -6200,6 +6239,7 @@ export const argumentSpecs = {
   "auth.personalCall.poolFull": {},
   "auth.personalCall.promptInvalid": {},
   "auth.personalCall.spawnDisabled": {},
+  "auth.personalCall.toolDisabled": {},
   "auth.phoneKey.title": {},
   "auth.phoneKeyAction.enroll": {},
   "auth.phoneKeyAction.openSettings": {},
@@ -7081,9 +7121,14 @@ export const argumentSpecs = {
   "chat.pending.sending": {},
   "chat.personalAgent.received": {},
   "chat.personalCall.channelAudience": {},
+  "chat.personalCall.destination": {
+    "host": "string",
+    "tool": "string"
+  },
   "chat.personalCall.dismiss": {},
   "chat.personalCall.dmAudience": {},
   "chat.personalCall.messageOnly": {},
+  "chat.personalCall.openDeviceSettings": {},
   "chat.personalCall.replayed": {},
   "chat.personalCall.retry": {},
   "chat.personalCall.retrying": {},
@@ -7536,6 +7581,8 @@ export const argumentSpecs = {
   "connection.upload.failedNoArchive": {},
   "connection.upload.failedOffline": {},
   "connection.upload.failedServer": {},
+  "desktop.adeDrawer.close": {},
+  "desktop.agentWorkPanel.close": {},
   "desktop.menu.close": {},
   "desktop.menu.copy": {},
   "desktop.menu.cut": {},
@@ -7561,6 +7608,13 @@ export const argumentSpecs = {
     "session": "string"
   },
   "desktop.notify.workPermissionTitle": {},
+  "desktop.sessionList.groupByRepo": {},
+  "desktop.sessionList.groupByStatus": {},
+  "desktop.sessionList.search": {},
+  "desktop.terminalDock.close": {},
+  "desktop.terminalDock.expand": {},
+  "desktop.terminalDock.shortNotice": {},
+  "desktop.terminalDock.timelineAtMin": {},
   "desktop.tray.closeNotice": {},
   "desktop.tray.more": {
     "count": "number"
@@ -7582,6 +7636,8 @@ export const argumentSpecs = {
   "desktop.tray.running": {},
   "desktop.tray.stateBlocked": {},
   "desktop.tray.stateWorking": {},
+  "desktop.workConsole.expandDetail": {},
+  "desktop.workConsole.showSessionList": {},
   "desktop.workJobs.approvalHintInList": {},
   "desktop.workJobs.newAsksCount": {
     "count": "string"
@@ -7605,6 +7661,9 @@ export const argumentSpecs = {
   "desktop.workJobs.viewGrid": {},
   "desktop.workJobs.viewGroup": {},
   "desktop.workJobs.viewTable": {},
+  "desktop.workPanel.close": {},
+  "desktop.workPanel.expandWide": {},
+  "desktop.workPanel.narrowPanel": {},
   "desktop.workPermission.allowInApp": {},
   "desktop.workSession.backAria": {},
   "desktop.workSession.backLabel": {},
@@ -10756,6 +10815,7 @@ export const argumentSpecs = {
   "settings.agentUsage.workspaceLine": {
     "line": "string"
   },
+  "settings.aiAside.close": {},
   "settings.aiLimits.ceilingDelegations": {
     "limit": "number"
   },
@@ -11121,6 +11181,7 @@ export const argumentSpecs = {
   "settings.myTheme.unchanged": {},
   "settings.notifications.alwaysDetail": {},
   "settings.notifications.checking": {},
+  "settings.notifications.openSystemSettings": {},
   "settings.notifications.phoneDelayDescription": {},
   "settings.notifications.phoneDelayFiveMinutes": {},
   "settings.notifications.phoneDelayLabel": {},
@@ -13157,6 +13218,7 @@ export interface MessageArgs {
   "app.shortcutHelp.reopenHint": { key: string };
   "app.shortcutHelp.resultCount": { count: number };
   "app.shortcutHelp.search": Record<string, never>;
+  "app.shortcutHelp.tooltip": Record<string, never>;
   "attachments.action.attach": Record<string, never>;
   "attachments.action.clearAll": Record<string, never>;
   "attachments.action.download": Record<string, never>;
@@ -13328,6 +13390,13 @@ export interface MessageArgs {
   "attachments.viewer.photoThumbLabel": { position: number };
   "attachments.viewer.share": Record<string, never>;
   "attachments.viewer.zoomed": Record<string, never>;
+  "auth.callReady.hostOffline": Record<string, never>;
+  "auth.callReady.noHelper": Record<string, never>;
+  "auth.callReady.noQuestionFolder": Record<string, never>;
+  "auth.callReady.notDesktopApp": Record<string, never>;
+  "auth.callReady.notSigningDevice": Record<string, never>;
+  "auth.callReady.registeredElsewhere": Record<string, never>;
+  "auth.callReady.toolNotAllowed": Record<string, never>;
   "auth.claim.expired": Record<string, never>;
   "auth.claim.invalidLink": Record<string, never>;
   "auth.claim.passwordRecheck": Record<string, never>;
@@ -13551,7 +13620,9 @@ export interface MessageArgs {
   "auth.personalCall.agentNotAllowed": Record<string, never>;
   "auth.personalCall.callDefault": Record<string, never>;
   "auth.personalCall.channelMemberOnly": Record<string, never>;
+  "auth.personalCall.classificationPending": Record<string, never>;
   "auth.personalCall.folderNotFound": Record<string, never>;
+  "auth.personalCall.groupDmConsent": Record<string, never>;
   "auth.personalCall.hostAmbiguous": Record<string, never>;
   "auth.personalCall.hostNotFound": Record<string, never>;
   "auth.personalCall.inputInvalid": Record<string, never>;
@@ -13563,6 +13634,7 @@ export interface MessageArgs {
   "auth.personalCall.poolFull": Record<string, never>;
   "auth.personalCall.promptInvalid": Record<string, never>;
   "auth.personalCall.spawnDisabled": Record<string, never>;
+  "auth.personalCall.toolDisabled": Record<string, never>;
   "auth.phoneKey.title": Record<string, never>;
   "auth.phoneKeyAction.enroll": Record<string, never>;
   "auth.phoneKeyAction.openSettings": Record<string, never>;
@@ -14226,9 +14298,11 @@ export interface MessageArgs {
   "chat.pending.sending": Record<string, never>;
   "chat.personalAgent.received": Record<string, never>;
   "chat.personalCall.channelAudience": Record<string, never>;
+  "chat.personalCall.destination": { host: string; tool: string };
   "chat.personalCall.dismiss": Record<string, never>;
   "chat.personalCall.dmAudience": Record<string, never>;
   "chat.personalCall.messageOnly": Record<string, never>;
+  "chat.personalCall.openDeviceSettings": Record<string, never>;
   "chat.personalCall.replayed": Record<string, never>;
   "chat.personalCall.retry": Record<string, never>;
   "chat.personalCall.retrying": Record<string, never>;
@@ -14574,6 +14648,8 @@ export interface MessageArgs {
   "connection.upload.failedNoArchive": Record<string, never>;
   "connection.upload.failedOffline": Record<string, never>;
   "connection.upload.failedServer": Record<string, never>;
+  "desktop.adeDrawer.close": Record<string, never>;
+  "desktop.agentWorkPanel.close": Record<string, never>;
   "desktop.menu.close": Record<string, never>;
   "desktop.menu.copy": Record<string, never>;
   "desktop.menu.cut": Record<string, never>;
@@ -14595,6 +14671,13 @@ export interface MessageArgs {
   "desktop.notify.threadSummary": { count: number };
   "desktop.notify.workPermission": { session: string };
   "desktop.notify.workPermissionTitle": Record<string, never>;
+  "desktop.sessionList.groupByRepo": Record<string, never>;
+  "desktop.sessionList.groupByStatus": Record<string, never>;
+  "desktop.sessionList.search": Record<string, never>;
+  "desktop.terminalDock.close": Record<string, never>;
+  "desktop.terminalDock.expand": Record<string, never>;
+  "desktop.terminalDock.shortNotice": Record<string, never>;
+  "desktop.terminalDock.timelineAtMin": Record<string, never>;
   "desktop.tray.closeNotice": Record<string, never>;
   "desktop.tray.more": { count: number };
   "desktop.tray.newMessage": Record<string, never>;
@@ -14607,6 +14690,8 @@ export interface MessageArgs {
   "desktop.tray.running": Record<string, never>;
   "desktop.tray.stateBlocked": Record<string, never>;
   "desktop.tray.stateWorking": Record<string, never>;
+  "desktop.workConsole.expandDetail": Record<string, never>;
+  "desktop.workConsole.showSessionList": Record<string, never>;
   "desktop.workJobs.approvalHintInList": Record<string, never>;
   "desktop.workJobs.newAsksCount": { count: string };
   "desktop.workJobs.openToAnswer": Record<string, never>;
@@ -14620,6 +14705,9 @@ export interface MessageArgs {
   "desktop.workJobs.viewGrid": Record<string, never>;
   "desktop.workJobs.viewGroup": Record<string, never>;
   "desktop.workJobs.viewTable": Record<string, never>;
+  "desktop.workPanel.close": Record<string, never>;
+  "desktop.workPanel.expandWide": Record<string, never>;
+  "desktop.workPanel.narrowPanel": Record<string, never>;
   "desktop.workPermission.allowInApp": Record<string, never>;
   "desktop.workSession.backAria": Record<string, never>;
   "desktop.workSession.backLabel": Record<string, never>;
@@ -16945,6 +17033,7 @@ export interface MessageArgs {
   "settings.agentUsage.withMissingSubscription": { line: string };
   "settings.agentUsage.withSubscription": { cost: string; line: string };
   "settings.agentUsage.workspaceLine": { line: string };
+  "settings.aiAside.close": Record<string, never>;
   "settings.aiLimits.ceilingDelegations": { limit: number };
   "settings.aiLimits.ceilingSearches": { limit: number };
   "settings.aiLimits.ceilingTokens": { limit: number };
@@ -17224,6 +17313,7 @@ export interface MessageArgs {
   "settings.myTheme.unchanged": Record<string, never>;
   "settings.notifications.alwaysDetail": Record<string, never>;
   "settings.notifications.checking": Record<string, never>;
+  "settings.notifications.openSystemSettings": Record<string, never>;
   "settings.notifications.phoneDelayDescription": Record<string, never>;
   "settings.notifications.phoneDelayFiveMinutes": Record<string, never>;
   "settings.notifications.phoneDelayLabel": Record<string, never>;
