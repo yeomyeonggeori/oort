@@ -25,7 +25,7 @@
 //! **No host-supplied text reaches a line.** The host's refusal label is a
 //! 1–120 character string the server does not control
 //! (`work_control::validated_error_label`); it is mapped onto
-//! [`SpawnRefusalReason`]'s six words here and only the word is stored. An exit
+//! [`SpawnRefusalReason`]'s eight words here and only the word is stored. An exit
 //! code is a number. A permission request contributes its id, never its tool,
 //! title or preview (ADR-0188 D5: the preview is the owner's to read).
 //!
@@ -79,18 +79,26 @@ pub enum SpawnRefusalReason {
     ModeRefused,
     /// 설정 확인 실패 — the host could not verify its own or the project's configuration.
     ConfigUnverified,
-    /// Any other refusal (a tool the host does not allow, the agent did not start,
-    /// a device signature the host did not accept …).
+    /// 허용 목록에 없음 — the Mac's work host was not set up to run this tool
+    /// (its allowlist is written when the Mac registers, #6743).
+    ToolNotAllowed,
+    /// 도구를 띄우지 못함 — the adapter did not start or did not finish its
+    /// handshake (#6743).
+    StartFailed,
+    /// Any other refusal (an adapter that is not the one its entry names, a
+    /// device signature the host did not accept …).
     Other,
 }
 
 impl SpawnRefusalReason {
-    pub const ALL: [SpawnRefusalReason; 6] = [
+    pub const ALL: [SpawnRefusalReason; 8] = [
         Self::LoginRequired,
         Self::FolderMissing,
         Self::HostBusy,
         Self::ModeRefused,
         Self::ConfigUnverified,
+        Self::ToolNotAllowed,
+        Self::StartFailed,
         Self::Other,
     ];
 
@@ -109,6 +117,8 @@ impl SpawnRefusalReason {
                 | "profile_not_found"
                 | "profile_refused",
             ) => Self::ConfigUnverified,
+            Some("tool_not_allowlisted") => Self::ToolNotAllowed,
+            Some("agent_start_failed") => Self::StartFailed,
             _ => Self::Other,
         }
     }
@@ -121,6 +131,8 @@ impl SpawnRefusalReason {
             Self::HostBusy => "host_busy",
             Self::ModeRefused => "mode_refused",
             Self::ConfigUnverified => "config_unverified",
+            Self::ToolNotAllowed => "tool_not_allowed",
+            Self::StartFailed => "start_failed",
             Self::Other => "other",
         }
     }
@@ -135,6 +147,10 @@ impl SpawnRefusalReason {
             }
             Self::ModeRefused => "맥에서 작업을 시작하지 못했어요 — 권한 모드가 맞지 않아요",
             Self::ConfigUnverified => "맥에서 작업을 시작하지 못했어요 — 설정을 확인하지 못했어요",
+            Self::ToolNotAllowed => {
+                "맥에서 작업을 시작하지 못했어요 — 이 맥은 아직 이 도구를 돌리게 돼 있지 않아요. 맥 앱의 설정에서 맞춰 주세요"
+            }
+            Self::StartFailed => "맥에서 작업을 시작하지 못했어요 — 도구를 띄우지 못했어요",
             Self::Other => "맥에서 작업을 시작하지 못했어요",
         }
     }
@@ -545,8 +561,18 @@ mod tests {
             ),
             ("profile_not_found", SpawnRefusalReason::ConfigUnverified),
             ("profile_refused", SpawnRefusalReason::ConfigUnverified),
-            ("agent_start_failed", SpawnRefusalReason::Other),
+            ("tool_not_allowlisted", SpawnRefusalReason::ToolNotAllowed),
+            // #6743: was `Other` until the start failure got its own word.
+            ("agent_start_failed", SpawnRefusalReason::StartFailed),
             ("device_signature_invalid", SpawnRefusalReason::Other),
+            ("adapter_mismatch", SpawnRefusalReason::Other),
+            ("session_create_failed", SpawnRefusalReason::Other),
+            ("shell_refused", SpawnRefusalReason::Other),
+            // Exact matches only: a near-miss of a known label is `Other`.
+            ("tool_not_allowlisted_x", SpawnRefusalReason::Other),
+            ("TOOL_NOT_ALLOWLISTED", SpawnRefusalReason::Other),
+            ("agent_start", SpawnRefusalReason::Other),
+            ("agent_start_failed:claude", SpawnRefusalReason::Other),
             ("host_busy; rm -rf ~ <script>", SpawnRefusalReason::Other),
         ];
         for (label, expected) in cases {
@@ -655,5 +681,90 @@ mod tests {
             SpawnRefusalReason::ALL.iter().map(|r| r.body()).collect();
         assert_eq!(codes.len(), SpawnRefusalReason::ALL.len());
         assert_eq!(bodies.len(), SpawnRefusalReason::ALL.len());
+    }
+
+    fn read_repo_file(rel: &str) -> String {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../..")
+            .join(rel);
+        std::fs::read_to_string(&path)
+            .unwrap_or_else(|err| panic!("read {}: {err}", path.display()))
+    }
+
+    /// The backticked words of the sentence in `doc` that starts at `marker` and runs to the
+    /// first `stop` after it, with the YAML line breaks folded away.
+    fn backticked_after(doc: &str, marker: &str, stop: char) -> Vec<String> {
+        let folded = doc.split_whitespace().collect::<Vec<_>>().join(" ");
+        let start = folded
+            .find(marker)
+            .unwrap_or_else(|| panic!("{marker:?} is not in the document"));
+        let rest = &folded[start + marker.len()..];
+        let end = rest.find(stop).expect("the sentence ends");
+        rest[..end]
+            .split('`')
+            .skip(1)
+            .step_by(2)
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// #6743: the closed `code` and `reason` words are the public API document's — a word
+    /// added, renamed or dropped on one side only turns this red.
+    #[test]
+    fn the_closed_words_match_the_public_api_document() {
+        let spec = read_repo_file("docs/api/openapi.yaml");
+        let reasons = backticked_after(
+            &spec,
+            "A `spawn_refused` line carries `reason`, one of",
+            ';',
+        );
+        let expected: Vec<String> = SpawnRefusalReason::ALL
+            .iter()
+            .map(|reason| reason.code().to_string())
+            .collect();
+        assert_eq!(
+            reasons, expected,
+            "openapi Message.props work_session_notice reason"
+        );
+        let codes = backticked_after(&spec, "work_session_notice` line's `code` is one of", '.');
+        assert_eq!(
+            codes,
+            CODES.map(str::to_string).to_vec(),
+            "openapi work_session_notice code"
+        );
+    }
+
+    /// #6743: every host label that maps onto a word of its own is a label `momo-workd` really
+    /// sends (`policy::Refusal::label`) — a label renamed on the Mac's side would otherwise fall
+    /// silently back to `Other`.
+    #[test]
+    fn every_mapped_host_label_is_one_the_mac_sends() {
+        let policy = read_repo_file("server-rust/bins/momo-workd/src/policy.rs");
+        for label in [
+            "codex_login_required",
+            "profile_login_required",
+            "workdir_unavailable",
+            "folder_unknown",
+            "folder_unsafe",
+            "host_busy",
+            "permission_mode_refused",
+            "codex_config_unverified",
+            "codex_home_refused",
+            "project_config_refused",
+            "profile_not_found",
+            "profile_refused",
+            "tool_not_allowlisted",
+            "agent_start_failed",
+        ] {
+            assert_ne!(
+                SpawnRefusalReason::from_host_label(Some(label)),
+                SpawnRefusalReason::Other,
+                "{label}"
+            );
+            assert!(
+                policy.contains(&format!("=> \"{label}\",")),
+                "momo-workd no longer sends {label:?}"
+            );
+        }
     }
 }
