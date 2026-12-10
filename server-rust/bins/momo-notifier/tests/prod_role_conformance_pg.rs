@@ -64,6 +64,7 @@ use momo_notifier::avatar_reclaim::AvatarReclaimer;
 use momo_notifier::inbox_retention_sweep::sweep_read_inbox_items;
 use momo_notifier::push::PushDrain;
 use momo_notifier::share_retention_sweep::sweep_expired_shares;
+use momo_notifier::webhook_payload_retention_sweep::sweep_expired_webhook_raw_payloads;
 use momo_notifier::{
     approval_sweep, control_window_sweep, work_permission_sweep, FixedAdapterResolver, Notifier,
     NotifierConfig, PushConfig,
@@ -606,6 +607,12 @@ async fn every_notifier_job_iteration_runs_as_its_production_role() {
         "inbox retention sweep",
         "momo_notifier + momo_app",
         sweep_read_inbox_items(&notifier, &app, 32).await,
+    );
+    // loop 2c''' — webhook raw payload retention (#6711): candidate read (notifier, column-scoped) + delete (app, RLS).
+    report.check(
+        "webhook raw payload retention sweep",
+        "momo_notifier + momo_app",
+        sweep_expired_webhook_raw_payloads(&notifier, &app, 32).await,
     );
     // loop 2d — huddle ghost sweep: the candidate read on the notifier pool.
     report.check(
@@ -1948,7 +1955,7 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
     // lockdown, measured by `expression_self_register_pg::only_the_api_holds_the_grant_tables`), `message_ref` (#6184
     // lockdown, measured by `message_ref_origin_pg::only_the_api_reads_and_appends_the_ref_table`), `work_item` and
     // `work_item_counter` (#6101 lockdown, measured by `work_item_pg::only_the_api_reads_creates_and_updates_work_items`),
-    // `work_item_handoff`, `work_item_handoff_notification`, and `work_item_held_question` (#6499 lockdown, measured by `work_item_handoff_pg::two_workspaces_isolate_handoffs_notifications_and_rls_force`), `file_collection` and `file_collection_item` (#6648 lockdown, see below), and the four `expression_set*` tables (#5459 S1a lockdown, see below) are the only tables
+    // `work_item_handoff`, `work_item_handoff_notification`, and `work_item_held_question` (#6499 lockdown, measured by `work_item_handoff_pg::two_workspaces_isolate_handoffs_notifications_and_rls_force`), `file_collection` and `file_collection_item` (#6648 lockdown, see below), `webhook_raw_payload` (#6711 lockdown, see below), and the four `expression_set*` tables (#5459 S1a lockdown, see below) are the only tables
     // outside the rule; everything else must be readable and writable by the three ALL-TABLES roles.
     let missing: Vec<String> = sqlx::query_scalar(
         "SELECT format('%s:%s:%s', r.rolname, c.relname, p.priv) \
@@ -1969,6 +1976,7 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
             AND c.relname <> 'message_ref' \
             AND c.relname NOT IN ('work_item', 'work_item_counter', 'work_item_event', 'work_item_event_counter', 'work_item_handoff', 'work_item_handoff_notification', 'work_item_held_question') \
             AND c.relname NOT IN ('file_collection', 'file_collection_item') \
+            AND c.relname <> 'webhook_raw_payload' \
             AND c.relname NOT LIKE 'expression\\_set%' \
             AND NOT has_table_privilege(r.rolname, c.oid, p.priv) \
           ORDER BY 1",
@@ -2252,6 +2260,50 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
     .fetch_one(&db.su)
     .await
     .expect("file collections table count");
+    // `webhook-raw-payload-lockdown` (bootstrap_runtime_roles.sql, #6711):
+    // redacted inbound raw JSON payloads stay behind RLS-bound `momo_app` (SELECT/INSERT/DELETE,
+    // no UPDATE); `momo_notifier` reads only (workspace_id, expires_at) by column for the
+    // two-pool retention sweep; every other role holds nothing.
+    let webhook_raw_payload_drift: Vec<String> = sqlx::query_scalar(
+        "SELECT format('%s:%s:%s has=%s', r.rolname, c.relname, p.priv, \
+                       has_table_privilege(r.rolname, c.oid, p.priv)) \
+           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+           CROSS JOIN (SELECT rolname FROM pg_roles WHERE rolname IN ('momo_app', 'momo_relay', 'momo_worker', \
+                       'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory')) AS r \
+           CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) AS p(priv) \
+          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
+            AND c.relname = 'webhook_raw_payload' \
+            AND has_table_privilege(r.rolname, c.oid, p.priv) \
+                IS DISTINCT FROM (r.rolname = 'momo_app' AND p.priv IN ('SELECT', 'INSERT', 'DELETE')) \
+          ORDER BY 1",
+    )
+    .fetch_all(&db.su)
+    .await
+    .expect("webhook raw payload privilege scan");
+    let webhook_raw_payload_column_drift: Vec<String> = sqlx::query_scalar(
+        "SELECT format('%s:%s.%s has=%s', r.rolname, c.relname, a.attname, \
+                       has_column_privilege(r.rolname, c.oid, a.attnum, 'SELECT')) \
+           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+           JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped \
+           CROSS JOIN (SELECT rolname FROM pg_roles WHERE rolname IN ('momo_app', 'momo_relay', 'momo_worker', \
+                       'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory')) AS r \
+          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relname = 'webhook_raw_payload' \
+            AND has_column_privilege(r.rolname, c.oid, a.attnum, 'SELECT') \
+                IS DISTINCT FROM (r.rolname = 'momo_app' \
+                                  OR (r.rolname = 'momo_notifier' AND a.attname IN ('workspace_id', 'expires_at'))) \
+          ORDER BY 1",
+    )
+    .fetch_all(&db.su)
+    .await
+    .expect("webhook raw payload column privilege scan");
+    let webhook_raw_payload_tables: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
+            AND c.relname = 'webhook_raw_payload'",
+    )
+    .fetch_one(&db.su)
+    .await
+    .expect("webhook raw payload table count");
     // `expression-set-lockdown` (bootstrap_runtime_roles.sql, #5459 S1a; ADR-0218 증보 6 §12 L10.1):
     // the set tables hold what the team AI planned and made before any person approved it, the writer
     // is the BYPASSRLS `momo_worker`, and the BYPASSRLS roles skip RLS, so their table privileges are
@@ -2432,6 +2484,20 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
         file_collections_drift.is_empty(),
         "file_collection* privileges drifted from the lockdown (momo_app alone holds SELECT/INSERT/UPDATE/DELETE): \
          {file_collections_drift:?}"
+    );
+    assert_eq!(
+        webhook_raw_payload_tables, 1,
+        "the scan must actually see the webhook_raw_payload table, or it proves nothing"
+    );
+    assert!(
+        webhook_raw_payload_drift.is_empty(),
+        "webhook_raw_payload privileges drifted from the lockdown (momo_app alone holds SELECT/INSERT/DELETE): \
+         {webhook_raw_payload_drift:?}"
+    );
+    assert!(
+        webhook_raw_payload_column_drift.is_empty(),
+        "webhook_raw_payload column privileges drifted (momo_notifier reads workspace_id and expires_at alone): \
+         {webhook_raw_payload_column_drift:?}"
     );
 }
 
