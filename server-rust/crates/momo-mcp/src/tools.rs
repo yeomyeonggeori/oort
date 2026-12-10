@@ -2183,6 +2183,10 @@ pub struct ToolView {
     surface: ToolSurface,
     /// Tools this view still lets a call reach but does not list (#6069, [`ToolView::hide`]).
     hidden: Vec<&'static str>,
+    /// ADR-0162 증보 12 EV1 (#6767): whether this caller may see and use the event
+    /// door (`events` capability · `events/*`). Off in every constructor; only
+    /// [`ToolView::with_events`] turns it on.
+    events: bool,
 }
 
 impl ToolView {
@@ -2192,6 +2196,7 @@ impl ToolView {
             visible: Vec::new(),
             surface: ToolSurface::AgentPort,
             hidden: Vec::new(),
+            events: false,
         }
     }
 
@@ -2216,6 +2221,7 @@ impl ToolView {
                 .collect(),
             surface,
             hidden: Vec::new(),
+            events: false,
         }
     }
 
@@ -2259,6 +2265,7 @@ impl ToolView {
             visible,
             surface: ToolSurface::AgentPort,
             hidden: Vec::new(),
+            events: false,
         }
     }
 
@@ -2266,6 +2273,20 @@ impl ToolView {
     /// (#6069, ADR-0218 증보 13 §19 Y2.2): a door whose standing is read from the database is hidden
     /// while it is closed, and a call that reaches it anyway is refused by the tool's own judgement in
     /// its own transaction with one closed answer — the listing is not the boundary, the call is.
+    /// ADR-0162 증보 12 EV1 (#6767): open or close the event door for this view. The
+    /// adapter passes `true` only when the caller's connection meets EV2 ① and both
+    /// switches are on; everything else keeps the door closed, which answers the
+    /// three methods exactly like an unknown method.
+    pub fn with_events(mut self, open: bool) -> ToolView {
+        self.events = open;
+        self
+    }
+
+    /// Is the event door open for this view?
+    pub fn events_open(&self) -> bool {
+        self.events
+    }
+
     pub fn hide(mut self, names: &[&'static str]) -> ToolView {
         for name in names {
             if !self.hidden.contains(name) {

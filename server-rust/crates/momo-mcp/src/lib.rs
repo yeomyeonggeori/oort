@@ -11,6 +11,8 @@ use serde::de::{MapAccess, SeqAccess, Visitor};
 use serde::Deserialize;
 use serde_json::Value;
 
+pub mod events;
+pub use events::EventsCall;
 pub mod handle;
 /// ADR-0216 D5 / #4661 — the human MCP's tool catalog (`POST /v1/mcp/me`).
 pub mod human;
@@ -258,11 +260,41 @@ pub enum Outcome {
 /// input is the structural reason the advertised catalog and the callable
 /// catalog cannot disagree.
 pub fn dispatch_with_tools(request: HttpRequest<'_>, view: &ToolView) -> Outcome {
+    match dispatch_with_view(request, view) {
+        ViewOutcome::Response(response) => Outcome::Response(response),
+        ViewOutcome::Tool(call) => Outcome::Tool(call),
+        // Unreachable unless the view's event door is open, which only the Agent Port
+        // adapter (through [`dispatch_with_view`]) does. Answered like an unknown method.
+        ViewOutcome::Events(call) => Outcome::Response(error(
+            400,
+            call.id().clone(),
+            -32601,
+            "method not found",
+            None,
+        )),
+    }
+}
+
+/// The three things one validated POST can become when the caller's view may
+/// carry the event door (ADR-0162 증보 12 EV1, #6767).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ViewOutcome {
+    Response(HttpResponse),
+    Tool(ToolCall),
+    /// A validated `events/subscribe` or `events/unsubscribe` the adapter must run.
+    Events(events::EventsCall),
+}
+
+/// [`dispatch_with_tools`] plus the event door. With [`ToolView::events_open`]
+/// false the answer is byte-identical to [`dispatch_with_tools`].
+pub fn dispatch_with_view(request: HttpRequest<'_>, view: &ToolView) -> ViewOutcome {
     let mut call = None;
-    let response = dispatch_inner(request, view, &mut call);
-    match call {
-        Some(call) => Outcome::Tool(call),
-        None => Outcome::Response(response),
+    let mut events_call = None;
+    let response = dispatch_inner(request, view, &mut call, &mut events_call);
+    match (call, events_call) {
+        (Some(call), _) => ViewOutcome::Tool(call),
+        (None, Some(events_call)) => ViewOutcome::Events(events_call),
+        (None, None) => ViewOutcome::Response(response),
     }
 }
 
@@ -608,6 +640,8 @@ pub const REFUSAL_REASONS: &[(&str, &str)] = &[
     ("method params contain an unknown field", "method_params"),
     ("method params must be empty", "method_params"),
     ("invalid tools/call params", "tools_call_params"),
+    // ADR-0162 증보 12 EV-T12 (#6767): the one closed refusal of the event methods.
+    ("invalid events params", "events_params"),
     ("tools/call name is required", "tools_call_params"),
     ("method not found", "method_not_found"),
     // The tool.
@@ -674,6 +708,7 @@ fn dispatch_inner(
     request: HttpRequest<'_>,
     view: &ToolView,
     call: &mut Option<ToolCall>,
+    events_call: &mut Option<events::EventsCall>,
 ) -> HttpResponse {
     // The body limit: 64 KiB for every call. Past it, only an `expression.create` proposal or an
     // `oort_expression_assemble` call within the one 6 MiB budget is let through, and that is
@@ -790,7 +825,7 @@ fn dispatch_inner(
     }
 
     match select_era(request.protocol_version, object) {
-        Ok(Era::Modern) => dispatch_modern(request, object, method, view, call),
+        Ok(Era::Modern) => dispatch_modern(request, object, method, view, call, events_call),
         Ok(Era::Legacy) => dispatch_legacy(request, object, method, view, call),
         Err(response) => response,
     }
@@ -845,6 +880,7 @@ fn dispatch_modern(
     method: &str,
     view: &ToolView,
     call: &mut Option<ToolCall>,
+    events_call: &mut Option<events::EventsCall>,
 ) -> HttpResponse {
     let id = request_id_from_object(object);
     if request.protocol_version != Some(MODERN_PROTOCOL_VERSION) {
@@ -947,7 +983,11 @@ fn dispatch_modern(
                 id,
                 serde_json::json!({
                     "protocolVersion": MODERN_PROTOCOL_VERSION,
-                    "capabilities": {"tools": {"listChanged": false}},
+                    "capabilities": if view.events_open() {
+                        serde_json::json!({"tools": {"listChanged": false}, "events": events::capability()})
+                    } else {
+                        serde_json::json!({"tools": {"listChanged": false}})
+                    },
                     "serverInfo": view.surface().server_info(),
                     "resultType": "server/discover",
                     "cache": {"ttlSeconds": 300, "scope": "private"}
@@ -966,6 +1006,42 @@ fn dispatch_modern(
             ),
         ),
         "tools/call" => admit_tool_call(id, ToolEra::Modern, params, body_name, view, call),
+        // ADR-0162 증보 12 EV1 · EV2 ① (#6767): the event methods exist only behind an open door.
+        // Closed, they fall through to the unknown-method arm below **before** any of their own
+        // validation, so the answer is the same bytes an unknown method gets.
+        "events/list" if view.events_open() => {
+            if !events::valid_list_params(params) {
+                return error(400, id, -32602, "invalid events params", None);
+            }
+            HttpResponse::json(
+                200,
+                success(
+                    id,
+                    serde_json::json!({
+                        "events": events::listing(),
+                        "resultType": "events/list",
+                    }),
+                ),
+            )
+        }
+        "events/subscribe" if view.events_open() => {
+            match events::parse_subscribe(id.clone(), params) {
+                Some(parsed) => {
+                    *events_call = Some(parsed);
+                    error(400, id, -32601, "method not found", None)
+                }
+                None => error(400, id, -32602, "invalid events params", None),
+            }
+        }
+        "events/unsubscribe" if view.events_open() => {
+            match events::parse_unsubscribe(id.clone(), params) {
+                Some(parsed) => {
+                    *events_call = Some(parsed);
+                    error(400, id, -32601, "method not found", None)
+                }
+                None => error(400, id, -32602, "invalid events params", None),
+            }
+        }
         _ => error(400, id, -32601, "method not found", None),
     }
 }
