@@ -441,6 +441,16 @@ export function useTimeline(
   const newestSeqRef = useRef<number | null>(null);
   // 레일 없이 기록만 읽은 채널. 레일이 뒤늦게 와서 효과가 다시 돌 때 화면의 기록을 지우지 않는다.
   const restOnlyChannelRef = useRef<string | null>(null);
+  // 지금 대화를 여는 머리 · 반응 읽기(#6708). 레일만 늦게 와 효과가 다시 돌 때 이 읽기를 끊지 않고 이어 쓴다. `key` 는 그 읽기를 연 대화 ·
+  // 계정 · 다시 읽기 차례, `failed` 는 머리 읽기가 실패했는가.
+  const coldReadRef = useRef<{ key: string | null; cancelled: boolean; failed: boolean } | null>(null);
+  useEffect(
+    () => () => {
+      if (coldReadRef.current) coldReadRef.current.cancelled = true;
+      coldReadRef.current = null;
+    },
+    []
+  );
   // 받아 둔 글이 있으면(= 머리 읽기가 실패했어도 레일이 글을 줬다) 다시 읽기가 그 글을 비우지 않는다. 비우면 「받아 둔 글은
   // 유지」가 다시 시도를 누르는 순간 깨진다.
   const keepOnReloadRef = useRef(false);
@@ -1026,6 +1036,21 @@ export function useTimeline(
 
   useEffect(() => {
     setStateChannelId(channelId);
+    // #6708: 레일만 늦게 온 같은 대화의 재실행이면 머리 · 반응 · 고정을 다시 읽지 않고 구독만 붙인다. 앞 실행의 읽기가 끝났거나
+    // 아직 날아가는 중이면 그 답을 그대로 쓴다(그래서 그 읽기는 효과 정리가 아니라 다음 「여는」 실행 · 언마운트가 끊는다). 앞 읽기가
+    // 실패했으면 지금처럼 레일이 온 김에 다시 읽는다. 구독과 머리 읽기 사이에 온 글은 첫 구독의 꼬리 읽기(`backfillAfter`)가 메운다.
+    const readKey = channelId ? [accountSlot, workspaceId, channelId, authorMemberId, reloadNonce].join("\u0000") : null;
+    const prevRead = coldReadRef.current;
+    const railArrived =
+      realtime !== null &&
+      restOnlyChannelRef.current === channelId &&
+      prevRead !== null &&
+      prevRead.key === readKey &&
+      !prevRead.failed;
+    if (!railArrived && prevRead !== null) {
+      prevRead.cancelled = true;
+      coldReadRef.current = null;
+    }
     if (!channelId) return;
     let cancelled = false;
     // #3676: 기록(REST 머리)은 실시간 레일과 무관하게 읽을 수 있다. 레일이 아직 없거나 끝내 안 와도
@@ -1035,90 +1060,95 @@ export function useTimeline(
     const keepLoaded = restOnlyChannelRef.current === channelId || keepOnReloadRef.current;
     keepOnReloadRef.current = false;
     restOnlyChannelRef.current = realtime ? null : channelId;
-    setLoadCause(null);
-    firstSubscribeRef.current = true;
-    newestSeqRef.current = null;
-    markerCounterRef.current = 0;
-    heldIdsRef.current = new Set();
-    replayWatchRef.current = null;
-    consumedArrivalIdsRef.current = new Set();
-    playOnMountRef.current = new Set();
-    // 다른 채널의 행은 비우고, 이 채널의 행은 남긴다(같은 채널에서 이 효과만 다시 도는 경우: 레일이 늦게 와 구독을
-    // 붙일 때). 여기에 이 기기가 남겨 둔 이 채널의 못 보낸 글을 더한다(#5221). 되살린 행은 자동 재전송 대상이
-    // 아니다(처음 실패한 때를 몰라 5분을 셀 수 없다): 장부에는 원인 한 줄의 종류만 남긴다.
-    const restored = readFailedSends(workspaceId, channelId, authorMemberId, Date.now(), accountSlot);
-    updatePending((list) => {
-      const mine = list.filter((p) => p.channelId === channelId);
-      const have = new Set(mine.map((p) => p.clientMsgId));
-      const back = restored.filter((r) => !have.has(r.row.clientMsgId));
-      for (const { row, kind } of back) {
-        if (!failuresRef.current.has(row.clientMsgId)) {
-          failuresRef.current.set(row.clientMsgId, {
-            failure: null,
-            kind,
-            firstFailedAt: row.createdAtMs,
-            autoAttempts: 0,
-          });
+    if (!railArrived) {
+      const openRead = { key: readKey, cancelled: false, failed: false };
+      coldReadRef.current = openRead;
+      setLoadCause(null);
+      firstSubscribeRef.current = true;
+      newestSeqRef.current = null;
+      markerCounterRef.current = 0;
+      heldIdsRef.current = new Set();
+      replayWatchRef.current = null;
+      consumedArrivalIdsRef.current = new Set();
+      playOnMountRef.current = new Set();
+      // 다른 채널의 행은 비우고, 이 채널의 행은 남긴다(같은 채널에서 이 효과만 다시 도는 경우: 레일이 늦게 와 구독을
+      // 붙일 때). 여기에 이 기기가 남겨 둔 이 채널의 못 보낸 글을 더한다(#5221). 되살린 행은 자동 재전송 대상이
+      // 아니다(처음 실패한 때를 몰라 5분을 셀 수 없다): 장부에는 원인 한 줄의 종류만 남긴다.
+      const restored = readFailedSends(workspaceId, channelId, authorMemberId, Date.now(), accountSlot);
+      updatePending((list) => {
+        const mine = list.filter((p) => p.channelId === channelId);
+        const have = new Set(mine.map((p) => p.clientMsgId));
+        const back = restored.filter((r) => !have.has(r.row.clientMsgId));
+        for (const { row, kind } of back) {
+          if (!failuresRef.current.has(row.clientMsgId)) {
+            failuresRef.current.set(row.clientMsgId, {
+              failure: null,
+              kind,
+              firstFailedAt: row.createdAtMs,
+              autoAttempts: 0,
+            });
+          }
         }
+        return [...mine, ...back.map((r) => r.row)].sort((a, b) => a.createdAtMs - b.createdAtMs);
+      });
+      syncFailureKinds();
+      if (!keepLoaded) {
+        setState(emptyTimeline());
+        setStatus("loading");
+        setReachedStart(false);
+        setOlderFailed(false);
+        olderFailuresRef.current = { count: 0, atMs: 0 };
+        olderVisitRef.current += 1;
       }
-      return [...mine, ...back.map((r) => r.row)].sort((a, b) => a.createdAtMs - b.createdAtMs);
-    });
-    syncFailureKinds();
-    if (!keepLoaded) {
-      setState(emptyTimeline());
-      setStatus("loading");
-      setReachedStart(false);
-      setOlderFailed(false);
-      olderFailuresRef.current = { count: 0, atMs: 0 };
-      olderVisitRef.current += 1;
+      setRecoveryMarkers([]);
+      setResume({ lastRecovered: null, lastBackfillCount: 0, resubscribeCount: 0 });
+      reactionsRef.current = emptyReactions();
+      setReactions(reactionsRef.current);
+      applyPins(emptyPins());
+      unfurlReadsRef.current = new Set();
+      applyUnfurls(emptyUnfurls());
+      visibleRangeRef.current = null;
+
+      // 1) REST head (descending page; merge is order-agnostic).
+      fetchMessages(workspaceId, channelId, { limit: HEAD_LIMIT })
+        .then((page) => {
+          if (openRead.cancelled) return;
+          applyBatch(page.messages);
+          hydrateUnfurls(page.messages, channelId);
+          setReachedStart(page.nextBefore === undefined);
+          setStatus("ready");
+        })
+        .catch((error: unknown) => {
+          if (openRead.cancelled) return;
+          openRead.failed = true;
+          setLoadCause(causeOfFailure(error, deviceOnlineNow()));
+          setStatus("error");
+        });
+
+      // 1b) The channel's reaction map, in parallel and deliberately not fatal.
+      // A channel whose messages loaded but whose chips did not is a channel you
+      // can still read and still send in; turning that into the error state would
+      // trade the whole surface for an annotation.
+      fetchReactionSnapshot(workspaceId, channelId)
+        .then((wire) => {
+          if (openRead.cancelled) return;
+          // Merge rather than replace: a reaction that arrived on the realtime
+          // rail while this request was in flight would otherwise be erased by an
+          // older snapshot.
+          const cold = normalizeReactionSnapshot(wire);
+          reactionsRef.current = { ...cold, ...reactionsRef.current };
+          setReactions(reactionsRef.current);
+        })
+        .catch(() => {
+          /* chips stay empty; the channel is still fully usable */
+        });
+
+      // 1c) The channel's pins, on the same terms as the snapshot above: in
+      // parallel, and not fatal. A header list that failed to load is an absent
+      // accessory; a channel that refuses to open because of one is a broken app.
+      // 이슈 #1146 M2 — "absent" is now something the list can say out loud.
+      loadPins(channelId);
     }
-    setRecoveryMarkers([]);
-    setResume({ lastRecovered: null, lastBackfillCount: 0, resubscribeCount: 0 });
-    reactionsRef.current = emptyReactions();
-    setReactions(reactionsRef.current);
-    applyPins(emptyPins());
-    unfurlReadsRef.current = new Set();
-    applyUnfurls(emptyUnfurls());
-    visibleRangeRef.current = null;
-
-    // 1) REST head (descending page; merge is order-agnostic).
-    fetchMessages(workspaceId, channelId, { limit: HEAD_LIMIT })
-      .then((page) => {
-        if (cancelled) return;
-        applyBatch(page.messages);
-        hydrateUnfurls(page.messages, channelId);
-        setReachedStart(page.nextBefore === undefined);
-        setStatus("ready");
-      })
-      .catch((error: unknown) => {
-        if (cancelled) return;
-        setLoadCause(causeOfFailure(error, deviceOnlineNow()));
-        setStatus("error");
-      });
-
-    // 1b) The channel's reaction map, in parallel and deliberately not fatal.
-    // A channel whose messages loaded but whose chips did not is a channel you
-    // can still read and still send in; turning that into the error state would
-    // trade the whole surface for an annotation.
-    fetchReactionSnapshot(workspaceId, channelId)
-      .then((wire) => {
-        if (cancelled) return;
-        // Merge rather than replace: a reaction that arrived on the realtime
-        // rail while this request was in flight would otherwise be erased by an
-        // older snapshot.
-        const cold = normalizeReactionSnapshot(wire);
-        reactionsRef.current = { ...cold, ...reactionsRef.current };
-        setReactions(reactionsRef.current);
-      })
-      .catch(() => {
-        /* chips stay empty; the channel is still fully usable */
-      });
-
-    // 1c) The channel's pins, on the same terms as the snapshot above: in
-    // parallel, and not fatal. A header list that failed to load is an absent
-    // accessory; a channel that refuses to open because of one is a broken app.
-    // 이슈 #1146 M2 — "absent" is now something the list can say out loud.
-    loadPins(channelId);
 
     // 2) Realtime rail with resume healing.
     if (!realtime) {
