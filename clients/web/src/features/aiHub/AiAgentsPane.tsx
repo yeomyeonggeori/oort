@@ -103,7 +103,7 @@ function AgentRow({
               to={`/agents?agent=${encodeURIComponent(row.id)}`}
               data-agent-link={row.id}
               data-testid={`ai-agent-link-${row.handle}`}
-              className="break-keep text-label font-semibold text-ink after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:focus-ring group-data-wide:whitespace-nowrap"
+              className="break-keep text-label font-semibold text-ink press after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:focus-ring group-data-wide:whitespace-nowrap"
             >
               {row.name}
             </Link>
