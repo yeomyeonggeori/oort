@@ -77,21 +77,23 @@ describe("말풍선 문장 (표정만 있고 문장이 빈 사용 거부)", () =
 });
 
 describe("진행 점 흐름 모델 (ADR-0193 D10)", () => {
-  it("counts dots per route: login 1~2, invite 2, claim 5", () => {
+  it("counts dots per route: login 1~2, invite 2, claim 3", () => {
     expect(onboardingDotScreens("login")).toHaveLength(1);
     expect(onboardingDotScreens("login", { aiConnect: true })).toHaveLength(2);
     expect(onboardingDotScreens("invite")).toHaveLength(2);
-    expect(onboardingDotScreens("claim")).toHaveLength(5);
+    // 초대 · 팀 AI는 첫 대화의 시작 카드로 내려갔다(ADR-0185 2026-12-10 증보, #6840): 5 → 3.
+    expect(onboardingDotScreens("claim")).toHaveLength(3);
   });
 
   it("shares one line from before sign-in through AI 연결 on the claim route", () => {
     expect(onboardingDotScreens("claim")).toEqual([
       "claim",
       "workspace-profile",
-      "invite",
-      "team-ai",
       "ai-connect",
     ]);
+    // 초대 · 팀 AI는 더는 claim 경로의 화면이 아니다(시작 카드, #6840).
+    expect(onboardingDotScreens("claim")).not.toContain("invite");
+    expect(onboardingDotScreens("claim")).not.toContain("team-ai");
     expect(onboardingDotScreens("invite").at(-1)).toBe("ai-connect");
   });
 
@@ -109,13 +111,16 @@ describe("진행 점 흐름 모델 (ADR-0193 D10)", () => {
 
   it("marks done / current / todo and names the step for a screen reader", () => {
     expect(onboardingDots("claim", "workspace-profile")).toEqual({
-      total: 5,
+      total: 3,
       current: 2,
-      dots: ["done", "current", "todo", "todo", "todo"],
-      labelRef: { key: "onboarding.guide.stepLabel", values: { total: "5", current: "2" } },
+      dots: ["done", "current", "todo"],
+      labelRef: { key: "onboarding.guide.stepLabel", values: { total: "3", current: "2" } },
     });
-    expect(stepLabel(onboardingDots("claim", "workspace-profile"))).toBe("5단계 중 2단계");
-    expect(stepLabel(onboardingDots("claim", "team-ai"))).toBe("5단계 중 4단계");
+    expect(stepLabel(onboardingDots("claim", "workspace-profile"))).toBe("3단계 중 2단계");
+    expect(stepLabel(onboardingDots("claim", "ai-connect"))).toBe("3단계 중 3단계");
+    // 내려간 단계에는 점이 없다(그 장이 서면 점 줄 밖이라는 뜻, #6840).
+    expect(onboardingDots("claim", "team-ai")).toBeNull();
+    expect(onboardingDots("claim", "invite")).toBeNull();
     expect(onboardingDots("invite", "team-ai")).toBeNull();
     expect(onboardingDots("invite", "join")).toEqual({
       total: 2,
@@ -126,9 +131,8 @@ describe("진행 점 흐름 모델 (ADR-0193 D10)", () => {
     expect(stepLabel(onboardingDots("login", "sign-in", { aiConnect: true }))).toBe(
       "2단계 중 1단계"
     );
+    // claim 경로는 claim · S1 · AI 연결 셋(초대 · 팀 AI는 시작 카드로, #6840).
     expect(onboardingDots("claim", "ai-connect")?.dots).toEqual([
-      "done",
-      "done",
       "done",
       "done",
       "current",

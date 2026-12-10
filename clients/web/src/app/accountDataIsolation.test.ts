@@ -131,6 +131,7 @@ async function bootAppModules() {
   const notifPref = await import("@/features/notifications/preference");
   const firstAgent = await import("@/features/welcome/firstAgentStore");
   const phoneLink = await import("@/features/welcome/phoneLinkCardStore");
+  const startCards = await import("@/features/welcome/startCardsStore");
   const welcomeKickoff = await import("@/features/welcome/welcomeKickoff");
   const agentPanes = await import("@/features/workbench/agent/agentPanes");
   const repoChannel = await import("@/features/workbench/local/share/repoChannelStore");
@@ -160,6 +161,7 @@ async function bootAppModules() {
     notifPref,
     firstAgent,
     phoneLink,
+    startCards,
     welcomeKickoff,
     agentPanes,
     repoChannel,
@@ -302,6 +304,7 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
       notifPref,
       firstAgent,
       phoneLink,
+      startCards,
       welcomeKickoff,
       agentPanes,
       repoChannel,
@@ -339,6 +342,8 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
     firstAgent.markFirstAgentPending(WS2);
     firstAgent.writeFirstAgentMarker(WS2, "done");
     phoneLink.dismissPhoneLinkCard(WS2);
+    startCards.markStartCardsPending(WS2);
+    startCards.markStartCard(WS2, "invite", "done");
     welcomeKickoff.writeShownMarker(WS2, M2);
     agentPanes.agentPaneStore().bind("pane-2", "session-2");
     repoChannel.rememberChannelFor(WS2, "repo-2", CH);
@@ -375,6 +380,8 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
     firstAgent.markFirstAgentPending(WS1);
     firstAgent.writeFirstAgentMarker(WS1, "done");
     phoneLink.dismissPhoneLinkCard(WS1);
+    startCards.markStartCardsPending(WS1);
+    startCards.markStartCard(WS1, "ai", "dismissed");
     welcomeKickoff.writeShownMarker(WS1, M1);
     agentPanes.agentPaneStore().bind("pane-1", "session-1");
     repoChannel.rememberChannelFor(WS1, "repo-1", CH);
@@ -422,6 +429,7 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
     expect(localStorage.getItem(firstAgent.firstAgentMarkerKey(WS2, 2))).toBeNull();
     expect(sessionStorage.getItem(slotScopedName("momo.web.firstAgentPending.v1", 2))).toBeNull();
     expect(localStorage.getItem(phoneLink.phoneLinkCardKey(WS2, 2))).toBeNull();
+    expect(localStorage.getItem(startCards.startCardsKey(WS2, 2))).toBeNull();
     expect(localStorage.getItem(welcomeKickoff.welcomeShownKey(WS2, M2, 2))).toBeNull();
     expect(localStorage.getItem(agentPanes.agentPaneStorageKey(2))).toBeNull();
     expect(cache2.getQueryData(["probe"])).toBeUndefined();
@@ -452,6 +460,7 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
     expect(notifPref.desktopNotificationKinds()["thread-reply"]).toBe(false);
     expect(firstAgent.readFirstAgentMarker(WS1)).toBe("done");
     expect(phoneLink.readPhoneLinkCard(WS1)).toBe("dismissed");
+    expect(startCards.readStartCards(WS1)).toEqual({ ai: "dismissed" });
     expect(welcomeKickoff.readShownMarker(WS1, M1)).toBe(true);
     expect(agentPanes.agentPaneStore().get()["pane-1"]).toBe("session-1");
     expect(repoChannel.lastChannelFor(WS1, "repo-1")).toBe(CH);

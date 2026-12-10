@@ -1,20 +1,21 @@
 // =============================================================================
 // Post-claim owner onboarding pending flags (ADR-0185 §8, R3).
 //
-// Session is already in localStorage at claim success. The key holds three
-// independent flags: `workspace-profile` (S1), `invite` (S2) and `team-ai` (the
-// skippable team AI stage, #4945). A reload
-// during S1 must re-enter S1; after S1 it must re-enter S2 rather than the
-// first-run ladder. S2 complete/skip clears ONLY `invite` and opens `team-ai`;
-// team AI complete/skip clears `team-ai`. `workspace-profile`
-// is cleared by S1 completion (both saves OK) or by both settings doors
-// succeeding later. The doc is durable per account+server (durableSlot.ts,
+// Session is already in localStorage at claim success. The key holds the
+// `workspace-profile` (S1) flag and its two settings-door marks. A reload during
+// S1 must re-enter S1. `workspace-profile` is cleared by S1 completion (both
+// saves OK) or by both settings doors succeeding later.
+//
+// 2026-12-10 증보(#6840, ADR-0185 · ADR-0193 D26): 초대(S2) · 팀 AI 단계는 첫 대화의 시작 카드로
+// 내려갔다. 그 전 판이 남긴 `invite` · `team-ai` 표지는 읽지 않는다(읽으면 S1을 끝낸 주인에게 S1이
+// 다시 선다). 다음 쓰기 때 문서에서 빠진다. The doc is durable per account+server (durableSlot.ts,
 // #3696) so quitting the desktop app mid-S1 still re-offers S1; a JS-heap
 // dismiss covers "this load, go to the shell" without dropping S1's re-offer.
 // =============================================================================
 
 import {
   isOwnerOnboardingStage,
+  OWNER_ONBOARDING_STAGES,
   type OwnerOnboardingStage,
 } from "@/features/auth/onboardingFlow";
 import { readDurable, removeDurable, writeDurable } from "./durableSlot";
@@ -26,8 +27,6 @@ export const OWNER_ONBOARDING_KEY = "oort.onboarding.v1";
 
 type PendingDoc = {
   "workspace-profile"?: boolean;
-  invite?: boolean;
-  "team-ai"?: boolean;
   "settings-workspace"?: boolean;
   "settings-profile"?: boolean;
 };
@@ -61,8 +60,6 @@ function readDoc(): PendingDoc {
     const record = parsed as Record<string, unknown>;
     const doc: PendingDoc = {};
     if (record["workspace-profile"] === true) doc["workspace-profile"] = true;
-    if (record.invite === true) doc.invite = true;
-    if (record["team-ai"] === true) doc["team-ai"] = true;
     if (record["settings-workspace"] === true) doc["settings-workspace"] = true;
     if (record["settings-profile"] === true) doc["settings-profile"] = true;
     return doc;
@@ -74,8 +71,6 @@ function readDoc(): PendingDoc {
 function writeDoc(doc: PendingDoc): void {
   const next: PendingDoc = {};
   if (doc["workspace-profile"]) next["workspace-profile"] = true;
-  if (doc.invite) next.invite = true;
-  if (doc["team-ai"]) next["team-ai"] = true;
   if (doc["settings-workspace"]) next["settings-workspace"] = true;
   if (doc["settings-profile"]) next["settings-profile"] = true;
   if (Object.keys(next).length === 0) removeDurable(OWNER_ONBOARDING_KEY);
@@ -86,11 +81,7 @@ function writeDoc(doc: PendingDoc): void {
 export function markOwnerOnboardingPending(): void {
   dismissedThisLoad = false;
   claimedThisLoad = true;
-  writeDoc({
-    "workspace-profile": true,
-    invite: true,
-    "team-ai": true,
-  });
+  writeDoc({ "workspace-profile": true });
 }
 
 function dropWorkspaceProfile(doc: PendingDoc): void {
@@ -99,26 +90,10 @@ function dropWorkspaceProfile(doc: PendingDoc): void {
   doc["settings-profile"] = false;
 }
 
-/**
- * `stage` becomes the pending stage; the stages before it are done. S1's flag is
- * dropped on the way (S1 completed) unless the caller says S1 was only skipped:
- * a skipped S1 keeps its flag so a reload offers it again (ADR-0185 §5-1).
- */
-export function markOwnerOnboardingStage(
-  stage: OwnerOnboardingStage,
-  options: { keepWorkspaceProfile?: boolean } = {}
-): void {
+/** `stage` becomes the pending stage. S1 is the only stage left (#6840). */
+export function markOwnerOnboardingStage(stage: OwnerOnboardingStage): void {
   const doc = readDoc();
-  if (stage === "invite") {
-    if (!options.keepWorkspaceProfile) dropWorkspaceProfile(doc);
-    doc.invite = true;
-  } else if (stage === "team-ai") {
-    if (!options.keepWorkspaceProfile) dropWorkspaceProfile(doc);
-    doc.invite = false;
-    doc["team-ai"] = true;
-  } else {
-    doc["workspace-profile"] = true;
-  }
+  doc[stage] = true;
   writeDoc(doc);
 }
 
@@ -128,9 +103,7 @@ export function hasOwnerOnboardingFlag(flag: OwnerOnboardingStage): boolean {
 
 export function clearOwnerOnboardingFlag(flag: OwnerOnboardingStage): void {
   const doc = readDoc();
-  if (flag === "invite") doc.invite = false;
-  else if (flag === "team-ai") doc["team-ai"] = false;
-  else {
+  if (flag === "workspace-profile") {
     dropWorkspaceProfile(doc);
     clearS1Draft();
   }
@@ -149,21 +122,16 @@ export function hasOwnerOnboardingSettingsDoor(
 export function readOwnerOnboardingStage(): OwnerOnboardingStage | null {
   const doc = readDoc();
   if (doc["workspace-profile"]) return "workspace-profile";
-  if (doc.invite) return "invite";
-  if (doc["team-ai"]) return "team-ai";
   return null;
 }
 
 /**
- * 세 표지의 한 줄 요약(예: 「011」). 어느 표지가 바뀌어도 값이 달라져서, 이 값을 구독한 화면이 다시 그려진다.
- * 「첫 표지가 무엇인가」(`readOwnerOnboardingStage`)만 구독하면, S1을 건너뛴 채 이어 가는 동안(S1 표지가 계속
- * 첫 표지다) 뒤 단계의 표지가 바뀌어도 값이 그대로라 화면이 움직이지 않는다.
+ * 단계 표지의 한 줄 요약(예: 「1」). 표지가 바뀌면 값이 달라져서, 이 값을 구독한 화면이 다시 그려진다.
+ * 단계가 하나가 된 뒤에도(#6840) 구독하는 쪽의 꼴은 그대로 둔다.
  */
 export function readOwnerOnboardingFlagKey(): string {
   const doc = readDoc();
-  return [doc["workspace-profile"], doc.invite, doc["team-ai"]]
-    .map((flag) => (flag ? 1 : 0))
-    .join("");
+  return OWNER_ONBOARDING_STAGES.map((stage) => (doc[stage] ? 1 : 0)).join("");
 }
 
 export function ownerOnboardingIsPending(): boolean {
@@ -180,12 +148,12 @@ export function dismissOwnerOnboardingThisLoad(): void {
 }
 
 /**
- * The end of the claim path: clears the stages after S1 (`invite`, `team-ai`) and dismisses
- * this load. A skipped S1 keeps its own flag. The name is from when S2 was the last stage.
+ * The end of the claim path: dismisses this load. A skipped S1 keeps its own flag so the next
+ * load offers it again (ADR-0185 §5-1). The write drops the flags an older build left
+ * (`invite`, `team-ai`, #6840). The name is from when S2 was the last stage.
  */
 export function finishOwnerOnboardingInvite(): void {
-  clearOwnerOnboardingFlag("invite");
-  clearOwnerOnboardingFlag("team-ai");
+  writeDoc(readDoc());
   dismissOwnerOnboardingThisLoad();
 }
 

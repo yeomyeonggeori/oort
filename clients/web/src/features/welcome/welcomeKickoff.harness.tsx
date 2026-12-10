@@ -2,7 +2,6 @@ import {
   createElement,
   useEffect,
   useState,
-  useSyncExternalStore,
   type ReactElement,
 } from "react";
 import { createRoot } from "react-dom/client";
@@ -16,13 +15,8 @@ import { Timeline } from "@/features/timeline/Timeline";
 import { useTimeline } from "@/features/timeline/useTimeline";
 import type { RealtimeHandle } from "@/lib/realtime";
 import { markFreshSignup } from "./freshSignup";
-import {
-  holdKickoffForFreshSignup,
-  peekKickoffSettled,
-  subscribeFirstRun,
-} from "./firstRunGate";
-import { shouldMountPhoneLinkCard } from "./phoneLinkCard";
-import { PhoneLinkChannelCard } from "./PhoneLinkChannelCard";
+import { holdKickoffForFreshSignup } from "./firstRunGate";
+import { StartCards } from "./StartCards";
 import { markPhoneLinkCardPending } from "./phoneLinkCardStore";
 import { useWelcomeKickoff } from "./useWelcomeKickoff";
 import { WelcomeKickoffStage } from "./WelcomeKickoffStage";
@@ -30,10 +24,11 @@ import { WELCOME_KICKOFF_TEST_DATA } from "./fixtures/welcomeKickoffData";
 
 /**
  * UX-R2b / #2817 Chromium probe. Not a product route. Mounts the shipped
- * Timeline + useTimeline + useWelcomeKickoff chain, and below it the same
- * composition ChatShell has above the composer: the kickoff band, then the
- * 「폰에서도」 card (#2818) behind `shouldMountPhoneLinkCard`. Timestamps come
- * off the product wiring, not a test that adds classes itself.
+ * Timeline + useTimeline + useWelcomeKickoff chain in the same composition
+ * ChatShell has (#6840, ADR-0193 D26): the start-card group above the list
+ * (here only the 「폰에서도」 card — no new-arrival doc), the list, then the
+ * kickoff band above the composer. Timestamps come off the product wiring, not
+ * a test that adds classes itself.
  *
  * It cannot import ChatShell (Session + channel queries + shell chrome); the
  * ChatShell binding is guarded by arrivalWiring.test.ts.
@@ -240,19 +235,15 @@ function WelcomeTimeline(): ReactElement {
     directory,
     realtime,
   });
-  const kickoffSettled = useSyncExternalStore(
-    subscribeFirstRun,
-    peekKickoffSettled,
-    peekKickoffSettled
-  );
-  const phoneCard = shouldMountPhoneLinkCard({
-    channel: { kind: "public", name: "general" },
-    kickoffPhase: welcome.phase,
-    kickoffSettled,
-  });
   return createElement(
     "div",
     { className: "flex h-full flex-col" },
+    createElement(StartCards, {
+      workspaceId: WS,
+      roster: "ready",
+      role: "member",
+      hasPersonalAgent: true,
+    }),
     createElement(
       "div",
       { className: "relative min-h-0 flex-1" },
@@ -276,8 +267,7 @@ function WelcomeTimeline(): ReactElement {
           reducedMotion: welcome.reducedMotion,
           speaker: welcome.speaker,
           onExitComplete: welcome.onExitComplete,
-        }),
-    phoneCard ? createElement(PhoneLinkChannelCard, { workspaceId: WS }) : null
+        })
   );
 }
 

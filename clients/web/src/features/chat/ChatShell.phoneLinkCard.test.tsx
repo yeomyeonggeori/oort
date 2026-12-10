@@ -306,8 +306,9 @@ afterEach(() => {
 
 
 // =============================================================================
-// #2818 (ADR-0193 D7): ChatShell 이 「폰에서도」 카드를 어디에, 언제 세우는가.
-// 첫 대화 채널(general)에서만, 킥오프가 끝난 뒤, 타임라인 아래·컴포저 위.
+// #2818 (ADR-0193 D7) → #6840 (ADR-0193 D26): ChatShell 이 「폰에서도」 카드를 어디에, 언제 세우는가.
+// 첫 대화 채널(general)에서만. 이제 카드는 글 목록 **위**의 「시작 카드」 묶음 안에 서고(차례: 카드 묶음 →
+// 글 → 킥오프 띠 → 입력창), 킥오프 띠와 함께 설 수 있다. 명부를 읽는 중이면 묶음 자리는 비어 있다.
 // =============================================================================
 
 function order(root: HTMLElement, ids: string[]): number[] {
@@ -317,49 +318,98 @@ function order(root: HTMLElement, ids: string[]): number[] {
   return ids.map((id) => all.indexOf(id));
 }
 
-describe("ChatShell 폰 연결 카드 (#2818)", () => {
-  it("general 에서 pending 이면 타임라인 아래·컴포저 위에 선다", () => {
+function rosterLoaded() {
+  directoryState.isPending = false;
+  directoryState.isFetching = false;
+}
+
+describe("ChatShell 폰 연결 카드 (#2818 → 시작 카드 #6840)", () => {
+  // 옛: 「타임라인 아래 · 컴포저 위」. 새: 카드 묶음 안, 묶음은 글 목록 위(가상 목록 밖) · 컴포저보다 앞.
+  it("general 에서 pending 이면 글 목록 위의 시작 카드 묶음 안에 선다", () => {
+    rosterLoaded();
     markPhoneLinkCardPending(WS);
     const root = mountShell();
     expect(root.querySelector("[data-testid='phone-link-card']")).not.toBeNull();
-    const [timeline, card, composer] = order(root, [
-      "timeline-virtuoso",
+    const [cards, card, timeline, composer] = order(root, [
+      "start-cards",
       "phone-link-card",
+      "timeline-virtuoso",
       "composer-input",
     ]);
-    expect(timeline).toBeGreaterThanOrEqual(0);
-    expect(card).toBeGreaterThan(timeline!);
-    expect(composer).toBeGreaterThan(card!);
+    expect(cards).toBeGreaterThanOrEqual(0);
+    expect(card).toBeGreaterThan(cards!);
+    expect(timeline).toBeGreaterThan(card!);
+    expect(composer).toBeGreaterThan(timeline!);
+    expect(
+      root.querySelector("[data-testid='start-cards'] [data-testid='phone-link-card']")
+    ).not.toBeNull();
     // 카드는 타임라인 안(가상 목록의 행)이 아니다: 오프너 행을 밀거나 덮지 않는다.
     const list = root.querySelector("[data-testid='timeline-virtuoso']");
     expect(list?.querySelector("[data-testid='phone-link-card']")).toBeNull();
   });
 
   it("다른 채널에는 서지 않는다", () => {
+    rosterLoaded();
     shownChannel.name = "엔진";
     markPhoneLinkCardPending(WS);
     const root = mountShell();
     expect(root.querySelector("[data-testid='phone-link-card']")).toBeNull();
+    expect(root.querySelector("[data-testid='start-cards']")).toBeNull();
   });
 
-  it("pending 이 없으면 서지 않는다", () => {
+  it("pending 이 없으면 서지 않고, 카드가 0장이면 묶음 머리도 없다", () => {
+    rosterLoaded();
     const root = mountShell();
     expect(root.querySelector("[data-testid='phone-link-card']")).toBeNull();
     expect(
       root.querySelector("[data-testid='phone-link-card-collapsed']")
     ).toBeNull();
+    expect(root.querySelector("[data-testid='start-cards']")).toBeNull();
   });
 
-  it("새 가입의 킥오프 홀드 동안은 서지 않고, 홀드가 풀리면 선다", () => {
+  // 옛: 「킥오프 홀드 동안은 서지 않고, 홀드가 풀리면 선다」(오프너 뒤). ADR-0193 D26이 차례를 바꿨다: 묶음은 글 목록
+  // 위라 띠와 겹치지 않고 함께 선다. 같은 두 순간(홀드 중 · 홀드 뒤)에 카드가 서 있는지를 잰다.
+  it("새 가입의 킥오프 홀드 동안에도 서고(띠와 함께), 홀드가 풀린 뒤에도 그대로다", () => {
+    rosterLoaded();
     markPhoneLinkCardPending(WS);
     markFreshSignup({ workspaceId: WS, memberId: ME });
     holdKickoffForFreshSignup();
     const root = mountShell();
-    expect(root.querySelector("[data-testid='phone-link-card']")).toBeNull();
+    expect(root.querySelector("[data-testid='phone-link-card']")).not.toBeNull();
+    const [cards, timeline, composer] = order(root, [
+      "start-cards",
+      "timeline-virtuoso",
+      "composer-input",
+    ]);
+    expect(timeline).toBeGreaterThan(cards!);
+    expect(composer).toBeGreaterThan(timeline!);
     act(() => {
       clearFreshSignup();
       settleKickoffHold();
     });
     expect(root.querySelector("[data-testid='phone-link-card']")).not.toBeNull();
+  });
+
+  it("명부를 읽는 중이면 묶음 자리가 비고(골격 없음), 읽으면 선다", () => {
+    markPhoneLinkCardPending(WS);
+    const root = mountShell();
+    expect(root.querySelector("[data-testid='start-cards']")).toBeNull();
+    expect(root.querySelector("[data-testid='phone-link-card']")).toBeNull();
+    act(() => {
+      rosterLoaded();
+    });
+    mountShell();
+    expect(root.querySelector("[data-testid='phone-link-card']")).not.toBeNull();
+  });
+
+  it("명부를 못 읽으면 카드를 세우지 않고 오류 띠도 두지 않는다", () => {
+    markPhoneLinkCardPending(WS);
+    directoryState.isPending = false;
+    directoryState.isFetching = false;
+    directoryState.error = new Error("roster down");
+    const root = mountShell();
+    expect(root.querySelector("[data-testid='start-cards']")).toBeNull();
+    expect(root.querySelector("[data-testid='phone-link-card']")).toBeNull();
+    expect(root.querySelector("[data-testid='start-cards'] [role='alert']")).toBeNull();
   });
 });

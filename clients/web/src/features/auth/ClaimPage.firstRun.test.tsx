@@ -17,6 +17,7 @@ import {
   writeFirstAgentMarker,
 } from "@/features/welcome/firstAgentStore";
 import { clearFreshSignup, peekFreshSignup } from "@/features/welcome/freshSignup";
+import { forgetStartCards, readStartCards } from "@/features/welcome/startCardsStore";
 import {
   decideFirstRunForSession,
   resetKickoffHoldForTests,
@@ -38,6 +39,8 @@ import {
 //   markPhoneLinkCardPending 누락     → 폰 카드 저장소가 "pending" 이 아니다
 //                                       (폰은 게이트 칸이 아니라 첫 대화 채널
 //                                       카드다, #2818 ADR-0193 D7)
+//   markStartCardsPending 누락        → 시작 카드 문서가 null(새로 들어온 사람의
+//                                       첫 대화 카드가 서지 않는다, #6840 D26)
 // =============================================================================
 
 const claimOwnerPassword = vi.hoisted(() => vi.fn());
@@ -98,6 +101,7 @@ beforeAll(() => {
 function resetFirstRunState() {
   sessionStorage.clear();
   clearPhoneLinkCardForTests(session.member.workspaceId);
+  forgetStartCards(1, session.member.workspaceId);
   clearAllFirstAgentMarkers();
   clearFreshSignup();
   resetKickoffHoldForTests();
@@ -232,16 +236,18 @@ describe("claim → first-run 사다리 (#2301)", () => {
         document.querySelector('[data-testid="onboarding-s1"]')
       ).not.toBeNull();
     });
-    // Markers are written at claim success, before S1/S2 (ConnectPage S3 order).
-    // S1 does not rewrite them. onLoggedIn waits for S2 skip/continue.
+    // Markers are written at claim success, before S1 (ConnectPage S3 order).
+    // S1 does not rewrite them. onLoggedIn waits for S1 (the only owner stage, #6840).
     expect(onLoggedIn).not.toHaveBeenCalled();
     expect(peekFreshSignup()).toEqual({
       workspaceId: session.member.workspaceId,
       memberId: session.member.id,
     });
     expect(sessionStorage.getItem("oort.onboarding.v1")).toBe(
-      JSON.stringify({ "workspace-profile": true, invite: true, "team-ai": true })
+      JSON.stringify({ "workspace-profile": true })
     );
+    // 초대 · 팀 AI는 첫 대화의 시작 카드다(#6840): claim이 새로 들어온 사람의 카드 문서를 찍는다.
+    expect(readStartCards(session.member.workspaceId)).toEqual({});
     expect(claimOwnerPassword).toHaveBeenCalledWith(TOKEN, PASSWORD);
 
     fill("onboarding-s1-workspace-name", "새벽");
@@ -250,29 +256,15 @@ describe("claim → first-run 사다리 (#2301)", () => {
     await act(async () => {
       click("onboarding-s1-submit");
     });
+    // S1 다음에 초대 · 팀 AI 장이 서지 않고 곧장 세션을 넘긴다(#6840, ADR-0185 2026-12-10 증보).
     await vi.waitFor(() => {
-      expect(
-        document.querySelector('[data-testid="onboarding-s2"]')
-      ).not.toBeNull();
+      expect(onLoggedIn).toHaveBeenCalledTimes(1);
     });
-    expect(onLoggedIn).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-testid="onboarding-s2"]')).toBeNull();
+    expect(document.querySelector('[data-testid="onboarding-team-ai-skip"]')).toBeNull();
     expect(peekFreshSignup()).toEqual({
       workspaceId: session.member.workspaceId,
       memberId: session.member.id,
-    });
-    expect(sessionStorage.getItem("oort.onboarding.v1")).toBe(
-      JSON.stringify({ invite: true, "team-ai": true })
-    );
-
-    click("onboarding-s2-skip");
-    // S2 다음은 건너뛸 수 있는 팀 AI 단계다(#4945). 건너뛰면 서버에 쓰지 않고 세션을 넘긴다.
-    await vi.waitFor(() => {
-      expect(document.querySelector('[data-testid="onboarding-team-ai-skip"]')).not.toBeNull();
-    });
-    expect(onLoggedIn).not.toHaveBeenCalled();
-    click("onboarding-team-ai-skip");
-    await vi.waitFor(() => {
-      expect(onLoggedIn).toHaveBeenCalledTimes(1);
     });
     expect(onLoggedIn).toHaveBeenCalledWith({
       ...session,
@@ -316,6 +308,7 @@ describe("claim → first-run 사다리 (#2301)", () => {
     expect(peekFreshSignup()).toBeNull();
     expect(firstAgentIsPending(session.member.workspaceId)).toBe(false);
     expect(readPhoneLinkCard(session.member.workspaceId)).toBeNull();
+    expect(readStartCards(session.member.workspaceId)).toBeNull();
     expect(sessionStorage.getItem("oort.onboarding.v1")).toBeNull();
     expect(decide()).toBe("app");
   });
