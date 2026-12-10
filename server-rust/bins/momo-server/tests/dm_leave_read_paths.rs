@@ -172,6 +172,7 @@ const PATHS: &[(&str, &str, &str, usize, Class, &str)] = &[
     ("crates/momo-messaging/src/message.rs", "patch_message_props_in_tx", "message", 1, Write, "card props write"),
     ("crates/momo-messaging/src/message.rs", "thread_replies_sql", "message", 1, Floor, "thread replies"),
     ("crates/momo-messaging/src/message.rs", "thread_root_state_in_tx", "message", 1, Write, "reply root check (404 below the floor)"),
+    ("crates/momo-messaging/src/message_origin.rs", "MESSAGE_ORIGIN_SQL", "message", 1, Machine, "Agent Port message origin projection (#6710)"),
     ("crates/momo-messaging/src/message_ref.rs", "RESOLVE_MESSAGE_REFS_SQL", "message", 1, Floor, "structured message ref resolution (ADR-0226 D5/I8): source and target share one visible_message CTE under the bound requester floor"),
     ("crates/momo-messaging/src/read_state.rs", "record_mentions_in_tx", "message", 2, Write, "quoted author and mention list at send"),
     ("crates/momo-messaging/src/read_state.rs", "update_read_cursor_with_intent_in_tx", "message", 2, Floor, "mention recount on read"),
