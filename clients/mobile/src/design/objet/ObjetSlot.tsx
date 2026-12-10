@@ -29,7 +29,9 @@ const sides = StyleSheet.create({
   small: {width: OBJET_SIDE_PX.small, height: OBJET_SIDE_PX.small},
 });
 
-const styles = StyleSheet.create({
+// 색이 없는 틀 스타일뿐이라 스킴마다 다시 만들 것이 없다(색은 그림에 팔레트로 넘긴다). 그래서 팩토리가 아닌
+// 상수로 두되, 색을 담는 `styles` 한 벌과 헷갈리지 않게 이름을 따로 둔다(다른 폰 부품의 `layout` · `inset`과 같은 꼴).
+const frame = StyleSheet.create({
   box: {flexShrink: 0, overflow: 'hidden'},
 });
 
@@ -53,7 +55,7 @@ export function ObjetFrame({
     <View
       testID={`objet-${name}`}
       pointerEvents="none"
-      style={[styles.box, sides[size]]}
+      style={[frame.box, sides[size]]}
       accessible={spoken !== undefined}
       accessibilityRole={spoken !== undefined ? 'image' : undefined}
       accessibilityLabel={spoken}
