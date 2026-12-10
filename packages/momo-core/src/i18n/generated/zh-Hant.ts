@@ -4343,6 +4343,60 @@ export const catalog: MessageCatalog = {
       "value": "這台電腦上的工具"
     }
   ],
+  "onboarding.phoneFinish.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "在 Mac 應用程式中連接後，也能在手機上呼叫。"
+    }
+  ],
+  "onboarding.phoneFinish.macAgentTitle": [
+    {
+      "type": 0,
+      "value": "請在 Mac 應用程式中連接代理"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOff": [
+    {
+      "type": 0,
+      "value": "可在 個人資料 › 通知 中開啟通知"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOn": [
+    {
+      "type": 0,
+      "value": "已允許通知"
+    }
+  ],
+  "onboarding.phoneFinish.start": [
+    {
+      "type": 0,
+      "value": "開始使用 oort"
+    }
+  ],
+  "onboarding.phoneFinish.title": [
+    {
+      "type": 0,
+      "value": "準備就緒"
+    }
+  ],
+  "onboarding.phoneHome.agentAnswersWhenMacOn": [
+    {
+      "type": 0,
+      "value": "Mac 開著時會回覆"
+    }
+  ],
+  "onboarding.phoneHome.macAgentClose": [
+    {
+      "type": 0,
+      "value": "關閉代理連接提示"
+    }
+  ],
+  "onboarding.phoneHome.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "在 Mac 應用程式中連接後會顯示在這裡。"
+    }
+  ],
   "scheduled.action.rowMenu": [
     {
       "type": 1,

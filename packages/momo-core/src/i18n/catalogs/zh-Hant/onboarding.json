@@ -30,5 +30,14 @@
   "onboarding.localAgent.aliasDialogDetail": "只有你能在頻道中以 @別名 呼叫它。僅在這台電腦開機時回覆。",
   "onboarding.localAgent.aliasConfirm": "連接",
   "onboarding.localAgent.aliasConnecting": "連接中",
-  "onboarding.localAgent.commandStatus": "開啟這台電腦上的代理"
+  "onboarding.localAgent.commandStatus": "開啟這台電腦上的代理",
+  "onboarding.phoneFinish.title": "準備就緒",
+  "onboarding.phoneFinish.notificationsOn": "已允許通知",
+  "onboarding.phoneFinish.notificationsOff": "可在 個人資料 › 通知 中開啟通知",
+  "onboarding.phoneFinish.start": "開始使用 oort",
+  "onboarding.phoneFinish.macAgentTitle": "請在 Mac 應用程式中連接代理",
+  "onboarding.phoneFinish.macAgentDetail": "在 Mac 應用程式中連接後，也能在手機上呼叫。",
+  "onboarding.phoneHome.macAgentDetail": "在 Mac 應用程式中連接後會顯示在這裡。",
+  "onboarding.phoneHome.macAgentClose": "關閉代理連接提示",
+  "onboarding.phoneHome.agentAnswersWhenMacOn": "Mac 開著時會回覆"
 }

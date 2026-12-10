@@ -4556,6 +4556,60 @@ export const catalog: MessageCatalog = {
       "value": "Outils sur cet ordinateur"
     }
   ],
+  "onboarding.phoneFinish.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "Une fois connectés dans l’app Mac, vous pouvez aussi les appeler depuis votre téléphone."
+    }
+  ],
+  "onboarding.phoneFinish.macAgentTitle": [
+    {
+      "type": 0,
+      "value": "Connectez les agents dans l’app Mac"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOff": [
+    {
+      "type": 0,
+      "value": "Activez les notifications dans Profil › Notifications"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOn": [
+    {
+      "type": 0,
+      "value": "Notifications autorisées"
+    }
+  ],
+  "onboarding.phoneFinish.start": [
+    {
+      "type": 0,
+      "value": "Commencer avec oort"
+    }
+  ],
+  "onboarding.phoneFinish.title": [
+    {
+      "type": 0,
+      "value": "Tout est prêt"
+    }
+  ],
+  "onboarding.phoneHome.agentAnswersWhenMacOn": [
+    {
+      "type": 0,
+      "value": "Répond quand votre Mac est allumé"
+    }
+  ],
+  "onboarding.phoneHome.macAgentClose": [
+    {
+      "type": 0,
+      "value": "Fermer l’aide sur la connexion des agents"
+    }
+  ],
+  "onboarding.phoneHome.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "Les agents connectés dans l’app Mac apparaissent ici."
+    }
+  ],
   "scheduled.action.rowMenu": [
     {
       "type": 0,
