@@ -19,6 +19,10 @@
 
 use std::time::Duration;
 
+use momo_outbox::{
+    DEFAULT_WEBHOOK_LEASE_SECONDS, MAX_WEBHOOK_LEASE_SECONDS, MIN_WEBHOOK_LEASE_SECONDS,
+};
+
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
     #[error(
@@ -60,6 +64,10 @@ pub struct SenderConfig {
     pub disable_after_server_failures: i32,
     /// Per-request timeout. Swift's `HTTPClient.execute(timeout: .seconds(5))`.
     pub request_timeout: Duration,
+    /// Duration a `processing` `webhook_delivery` row is held before reclaim
+    /// returns it to `pending` (`WEBHOOK_SENDER_STUCK_AFTER_SECONDS`, default
+    /// `DEFAULT_WEBHOOK_LEASE_SECONDS`, floor 1 s, #6691).
+    pub processing_timeout: Duration,
     /// `MOMO_ENV=local` **and** `MOMO_EVENT_SUBSCRIPTION_ALLOW_HTTP=1`. Both
     /// halves required, so the flag cannot be effective in staging or prod.
     pub allow_development_http: bool,
@@ -90,6 +98,7 @@ impl std::fmt::Debug for SenderConfig {
                 &self.disable_after_server_failures,
             )
             .field("request_timeout", &self.request_timeout)
+            .field("processing_timeout", &self.processing_timeout)
             .field("allow_development_http", &self.allow_development_http)
             .field("doorbell_enabled", &self.doorbell_enabled)
             .field("doorbell_cooldown", &self.doorbell_cooldown)
@@ -122,6 +131,10 @@ impl SenderConfig {
             env("OUTBOUND_WEBHOOK_MASTER_KEY").ok_or(ConfigError::MissingSigningKey)?;
         let poll_ms: u64 = env_number("WEBHOOK_SENDER_POLL_INTERVAL_MS", 300u64)?;
         let timeout_ms: u64 = env_number("WEBHOOK_SENDER_TIMEOUT_MS", 5_000u64)?;
+        let stuck_after_secs: u64 = env_number(
+            "WEBHOOK_SENDER_STUCK_AFTER_SECONDS",
+            DEFAULT_WEBHOOK_LEASE_SECONDS as u64,
+        )?;
 
         Ok(SenderConfig {
             database_url,
@@ -132,6 +145,10 @@ impl SenderConfig {
             max_attempts: env_number("WEBHOOK_SENDER_MAX_ATTEMPTS", 8i32)?,
             disable_after_server_failures: env_number("WEBHOOK_DISABLE_AFTER_5XX", 5i32)?.max(1),
             request_timeout: Duration::from_millis(timeout_ms.max(1)),
+            processing_timeout: Duration::from_secs(stuck_after_secs.clamp(
+                MIN_WEBHOOK_LEASE_SECONDS as u64,
+                MAX_WEBHOOK_LEASE_SECONDS as u64,
+            )),
             allow_development_http: env("MOMO_ENV")
                 .unwrap_or_else(|| "local".to_string())
                 .trim()
@@ -168,6 +185,7 @@ impl SenderConfig {
             max_attempts: 8,
             disable_after_server_failures: 5,
             request_timeout: Duration::from_secs(5),
+            processing_timeout: Duration::from_secs(DEFAULT_WEBHOOK_LEASE_SECONDS as u64),
             allow_development_http: false,
             doorbell_enabled: false,
             doorbell_cooldown: Duration::from_secs(60),
@@ -309,5 +327,59 @@ mod tests {
         );
         assert!(!rendered.contains("hunter2"), "{rendered}");
         assert!(!rendered.contains("super-secret-master-key"), "{rendered}");
+    }
+
+    #[test]
+    fn processing_timeout_defaults_and_clamps_to_bounds() {
+        let guard = SENDER_ENV_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let restore: Vec<(&str, Option<String>)> = [
+            "WEBHOOK_SENDER_DATABASE_URL",
+            "OUTBOUND_WEBHOOK_MASTER_KEY",
+            "WEBHOOK_SENDER_STUCK_AFTER_SECONDS",
+        ]
+        .iter()
+        .map(|key| (*key, std::env::var(key).ok()))
+        .collect();
+
+        std::env::set_var(
+            "WEBHOOK_SENDER_DATABASE_URL",
+            "postgres://momo_relay:fixture@127.0.0.1:1/momo",
+        );
+        std::env::set_var("OUTBOUND_WEBHOOK_MASTER_KEY", "outbound-key");
+
+        std::env::remove_var("WEBHOOK_SENDER_STUCK_AFTER_SECONDS");
+        let default_cfg = SenderConfig::from_env().expect("default config");
+        assert_eq!(
+            default_cfg.processing_timeout,
+            Duration::from_secs(DEFAULT_WEBHOOK_LEASE_SECONDS as u64)
+        );
+
+        std::env::set_var("WEBHOOK_SENDER_STUCK_AFTER_SECONDS", "0");
+        let floored = SenderConfig::from_env().expect("floored config");
+        assert_eq!(
+            floored.processing_timeout,
+            Duration::from_secs(MIN_WEBHOOK_LEASE_SECONDS as u64)
+        );
+
+        std::env::set_var("WEBHOOK_SENDER_STUCK_AFTER_SECONDS", "999999");
+        let capped = SenderConfig::from_env().expect("capped config");
+        assert_eq!(
+            capped.processing_timeout,
+            Duration::from_secs(MAX_WEBHOOK_LEASE_SECONDS as u64)
+        );
+
+        std::env::set_var("WEBHOOK_SENDER_STUCK_AFTER_SECONDS", "45");
+        let custom = SenderConfig::from_env().expect("custom config");
+        assert_eq!(custom.processing_timeout, Duration::from_secs(45));
+
+        for (key, value) in restore {
+            match value {
+                Some(value) => std::env::set_var(key, value),
+                None => std::env::remove_var(key),
+            }
+        }
+        drop(guard);
     }
 }

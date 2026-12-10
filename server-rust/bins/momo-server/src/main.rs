@@ -75,6 +75,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         rate_limit_huddle_start_per_member = config.rate_limit.huddle_start_per_member_limit,
         rate_limit_group_dm_create_per_member = config.rate_limit.group_dm_create_per_member_limit,
         rate_limit_group_dm_rename_per_member = config.rate_limit.group_dm_rename_per_member_limit,
+        rate_limit_message_search_per_member = config.rate_limit.message_search_per_member_limit,
         rate_limit_group_dm_create_per_hour = config.rate_limit.group_dm_create_per_hour_limit,
         rate_limit_group_dm_create_per_day = config.rate_limit.group_dm_create_per_day_limit,
         rate_limit_group_dm_create_pair_per_day =
@@ -265,6 +266,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "RATE_LIMIT_GROUP_DM_RENAME_PER_MEMBER",
             config.rate_limit.group_dm_rename_per_member_limit,
             "renaming a group DM",
+        ),
+        (
+            "RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER",
+            config.rate_limit.message_search_per_member_limit,
+            "searching workspace or channel messages",
         ),
     ] {
         if limit == 0 {
@@ -510,6 +516,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(livekit) => state.with_livekit(livekit),
         None => state,
     };
+    // ADR-0229 D3 (#6646): the channel access layer ships off; exact `true` opens new
+    // direct-add read-tier grants while preserving already-stored tiers and revocations.
+    let state = state.with_channel_access_layer_enabled(
+        momo_server::config::channel_access_layer_enabled_from_env(),
+    );
     // ADR-0156 D4-④: attached only when one was actually built, so "no managed
     // substrate here" stays distinguishable from "one that cannot be reached".
     let state = match t3_provisioner {

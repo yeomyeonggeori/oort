@@ -8,6 +8,7 @@
 > 증보 포인터: 2026-11-12 [ADR-0222](0222-work-ledger-and-orchestrator-view.md) 증보(#5687)의 「행동 권한」은 D8·D12·O5 (a)를 바꾸지 않는다. 「허용」으로 둔 행동도 요청자가 게스트이거나 방에 게스트가 있으면 실행하지 않고(D8), 에이전트가 방금 만든 새 채널에 넣기의 대상에서 게스트를 뺀다(게스트를 넣는 손은 관리자뿐). 작업의 멈춤 조건을 거는 사람에서도 게스트를 뺀다. 본문은 바꾸지 않았다.
 > 증보 포인터: 2026-11-14 [ADR-0128](0128-membership-permission-lifecycle.md) D3 증보(#5814)는 D2 「사람」 행의 「비게스트 viewer: 활성 멤버 누구나」 옆에 관리 명부 하나를 둔다. HTTP 명부에 한해, 요청이 `include=suspended`를 달면 소유자·관리자인 사람에게는 정지된 사람도 상태 `suspended`로 싣는다. 게스트에게는 넓히지 않아 게스트 좁히기와 만나지 않는다. `visible_person`이 답할 「말을 걸 수 있는 사람」(DM 열기·멘션·후보)은 그대로 활성만이다. 본문은 바꾸지 않았다.
 > 증보 포인터: 2026-11-30 [ADR-0151](0151-attachments-v0-drive-contract-port.md) 증보 11(#6146, Accepted 2026-12-01 owner 승인)이 한 대화의 사진 · 동영상 목록을 주는 사람용 읽기 길을 더한다. 그 길의 문장은 `message`와 `attachment`를 모두 읽으므로 둘째 벽(GS-17)이 들어올 때 전수 시험(D11)의 대상에 더한다. 본문은 바꾸지 않았다.
+> 증보 포인터: 2026-12-10 [ADR-0216 증보](0216-oort-cli-terminal-access.md)(#6694) D29에 따라 게스트는 `members` 스위치에서 읽기 범위만 가진 개발자 연결을 만들 수 있다. 이에 따라 D3의 「개발자 토큰·CLI 불가」와 D5·D11 `GUEST-5`의 장기 자격 금지는 「읽기 전용 개발자 연결 제외」로 좁혀지고, 개발자 연결(`kind='dev'` 카드·로그인 계보 및 대기 로그인 코드)은 GS-9의 `token` 만료 상한 트리거(D5-1)·기간 단축(D5-4)·만료 술어(D5-3)·만료 시 폐기·T4 발급 문 표 대상에 포함한다. 게스트의 기록 하한(GS-12)과 둘째 벽(GS-17)이 들어오면 연결 경로에도 같은 값이 걸린다. 본문은 바꾸지 않았다.
 > Consumes: [ADR-0100](0100-decision-governance.md), [ADR-0128](0128-membership-permission-lifecycle.md), [ADR-0214](0214-security-claims-need-tests.md), [ADR-0215](0215-login-recovery-v2-password-change-and-reset.md), [ADR-0208](0208-scheduled-messages.md), [ADR-0216](0216-oort-cli-terminal-access.md), [ADR-0217](0217-consented-agent-group-dm.md), [ADR-0186](0186-agent-workspace-actions.md), [ADR-0196](0196-team-memory-v2.md), [ADR-0194](0194-work-links-team-tracking.md), [ADR-0195](0195-passkey-login.md), [ADR-0181](0181-welcome-kickoff-agent-opener.md), [ADR-0213](0213-internationalization-foundation.md), [ADR-0117](0117-multi-workspace-creation-membership.md), [ADR-0132](0132-agent-interaction-safety-contract.md), [ADR-0162](0162-external-agent-reception-agent-port.md), [ADR-0201](0201-team-ai-fast-path-for-simple-workspace-requests.md), [ADR-0204](0204-phone-notifications-v2.md)
 
 ## 1. 결정의 근거와 범위
@@ -128,6 +129,8 @@
 | 내부 링크 펼치기 | 서버에 없다. 생기면 「링크는 id만, 카드는 보는 사람마다 조회」([ADR-0194](0194-work-links-team-tracking.md) D2), 경계 밖이면 같은 문구 하나 | B3, 감사 X-2 |
 
 **증보 포인터(2026-11-14, #5820).** 위 표의 「공개 채널 둘러보기·스스로 참여」 줄의 「없다」는 [ADR-0224](0224-public-channel-browse-and-self-join.md)로 「생겼고, 게스트는 뺐다」가 됐다. 둘러보기·스스로 참여·참여 전 미리 보기 세 라우트 모두 게스트와 에이전트를 거절하고, 판정은 워크스페이스 역할로 한다(ADR-0224 D8·D11). 게스트의 「초대된 채널만」은 그대로다. 본문은 바꾸지 않았다.
+
+**증보 포인터(2026-12-10, #6694) → 증보.** 위 표의 「개발자 토큰·CLI」 「불가」는 [ADR-0216 증보](0216-oort-cli-terminal-access.md) D29로 「`members` 스위치에서 읽기 전용 개발자 연결만 허용(쓰기 · 검색 · 명부 · 업무는 계속 불가)」으로 좁혀졌다(세부는 파일 머리 증보 포인터와 ADR-0216 증보 D29 · I-16 · R32). 본문은 바꾸지 않았다.
 
 ### D4. 초대와 입구
 

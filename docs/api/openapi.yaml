@@ -3548,6 +3548,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >
+            Conflict when `readTier` is supplied: channel access layer switch
+            is off (`channel_access_layer_disabled`), channel is archived
+            (`channel_archived`), target agent classification is pending
+            (`classification_pending`), target agent is personal
+            (`personal_agent_direct_grant_forbidden`), or a live seat/grant
+            already exists (`read_grant_already_exists` /
+            `read_tier_upgrade_not_allowed`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "422":
           description: >
             The body is not an add-member payload (missing `memberId`,
@@ -3557,6 +3570,97 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/workspaces/{workspaceId}/channels/{channelId}/agents/{agentId}/read-grant:
+    get:
+      tags: [membership]
+      operationId: getChannelAgentReadGrant
+      summary: Inspect an agent's effective channel read tier and stored grant (ADR-0229 D3 · R24 · R31).
+      description: >
+        Returns the effective read tier (`mention_thread` | `since_approved` |
+        `history`), the live `agent_channel_read_grant` row when one exists,
+        and the latest revocation timestamp. Full human app session only;
+        authorized for this channel's admin or a workspace admin seated in this
+        channel (with R24's fallback to workspace admin when neither exists on
+        a public channel). Remains readable while `MOMO_CHANNEL_ACCESS_LAYER_ENABLED`
+        is off so stored tiers and revocations are preserved.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/ChannelId"
+        - name: agentId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+          description: Target agent member id.
+      responses:
+        "200":
+          description: Current effective read tier and grant state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelReadGrantResponse"
+        "400":
+          description: Invalid channel or agent id.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Non-human/narrow session, guest, or caller lacks channel approval authority.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "404":
+          description: Unknown channel/agent, DM, or private channel outside caller visibility.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+    patch:
+      tags: [membership]
+      operationId: downgradeChannelAgentReadGrant
+      summary: Lower an agent's channel read tier without changing approvedAt (ADR-0229 D3 · R24).
+      description: >
+        Downgrades a live grant strictly toward a narrower tier (`history` ->
+        `since_approved` -> `mention_thread`) while keeping `approvedAt` and
+        `approvedByMemberId` immutable. Widening is always refused (`409`).
+        Allowed on archived channels and while `MOMO_CHANNEL_ACCESS_LAYER_ENABLED`
+        is off (safety narrowing). Full human app session only; ordinary
+        members, neighbor-channel admins, guests, and the agent itself are
+        refused with zero writes and zero audit rows. Successful downgrades
+        record one audit entry (`channel.agent_read_grant.downgraded`).
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/ChannelId"
+        - name: agentId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+          description: Target agent member id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DowngradeChannelReadGrantRequest"
+      responses:
+        "200":
+          description: Updated (or unchanged idempotent) read-grant tier.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DowngradeChannelReadGrantResponse"
+        "400":
+          description: Invalid id or unrecognized `tier`.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Non-human/narrow session, guest, ordinary member, neighbor-channel admin, or outside workspace admin when an in-channel approver exists.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "404":
+          description: Unknown channel/agent, DM, or private channel outside caller visibility.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "409":
+          description: Attempted tier widening (`read_tier_upgrade_not_allowed`, `channel_archived`, or `channel_access_layer_disabled`).
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "422":
+          description: Malformed JSON body or unknown key.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
 
   /v1/workspaces/{workspaceId}/channels/{channelId}/members/me:
     post:
@@ -14206,7 +14310,9 @@ paths:
         index. Results exclude deleted/body-less messages and channels where the
         caller has left. Ordering is newest first by created time, then channel
         sequence; the opaque cursor preserves that keyset across new inserts.
-        Search is limited to 30 requests per authenticated member per minute.
+        Search is limited per authenticated member per window
+        (`RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER`, default 30 per 60 seconds, `0` disables;
+        in-process sliding window shared across the member's sessions and credentials).
         `channel` narrows the search to one channel the caller belongs to
         (#1931); its absence is the workspace-wide search this route has always
         been. The cursor carries the scope it was minted under, so a page cannot
@@ -14278,15 +14384,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "429":
-          description: Search member rate limit exceeded.
-          headers:
-            Retry-After:
-              schema:
-                type: integer
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
+          $ref: "#/components/responses/RateLimited"
 
   /v1/workspaces/{workspaceId}/message-refs/resolve:
     post:
@@ -22541,6 +22639,86 @@ components:
           enum: [admin, member, guest]
           description: >
             Optional; absent defaults to `member`. `owner` is 400.
+        readTier:
+          $ref: "#/components/schemas/ChannelReadTier"
+          description: >
+            Optional initial read tier when directly adding a classified team
+            agent (ADR-0229 R30). Requires `MOMO_CHANNEL_ACCESS_LAYER_ENABLED=true`,
+            a full human session, and both workspace-admin and channel-approval
+            authority. The server also accepts `read_tier`.
+
+    ChannelReadTier:
+      type: string
+      enum: [mention_thread, since_approved, history]
+      description: >
+        Three channel read tiers (ADR-0229 D3 · R25~R27): `mention_thread` (①),
+        `since_approved` (②), `history` (③).
+
+    ChannelReadGrant:
+      type: object
+      required:
+        - id
+        - workspaceId
+        - channelId
+        - agentMemberId
+        - tier
+        - grantSource
+        - approvedByMemberId
+        - approvedAtMs
+        - revokedByMemberId
+        - revokedAtMs
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        workspaceId: {type: string, format: uuid}
+        channelId: {type: string, format: uuid}
+        agentMemberId: {type: string, format: uuid}
+        tier: {$ref: "#/components/schemas/ChannelReadTier"}
+        grantSource:
+          type: string
+          enum: [legacy_team_migration, direct_channel_add]
+        approvedByMemberId: {type: string, format: uuid, nullable: true}
+        approvedAtMs: {type: integer, format: int64}
+        revokedByMemberId: {type: string, format: uuid, nullable: true}
+        revokedAtMs: {type: integer, format: int64, nullable: true}
+
+    ChannelReadGrantResponse:
+      type: object
+      required: [channelId, agentMemberId, effectiveTier, grant, lastRevokedAtMs]
+      additionalProperties: false
+      properties:
+        channelId: {type: string, format: uuid}
+        agentMemberId: {type: string, format: uuid}
+        effectiveTier: {$ref: "#/components/schemas/ChannelReadTier"}
+        grant:
+          oneOf:
+            - $ref: "#/components/schemas/ChannelReadGrant"
+            - nullable: true
+              enum: [null]
+        lastRevokedAtMs: {type: integer, format: int64, nullable: true}
+
+    DowngradeChannelReadGrantRequest:
+      type: object
+      required: [tier]
+      additionalProperties: false
+      properties:
+        tier: {$ref: "#/components/schemas/ChannelReadTier"}
+
+    DowngradeChannelReadGrantResponse:
+      type: object
+      required: [channelId, agentMemberId, previousTier, effectiveTier, changed, grant]
+      additionalProperties: false
+      properties:
+        channelId: {type: string, format: uuid}
+        agentMemberId: {type: string, format: uuid}
+        previousTier: {$ref: "#/components/schemas/ChannelReadTier"}
+        effectiveTier: {$ref: "#/components/schemas/ChannelReadTier"}
+        changed: {type: boolean}
+        grant:
+          oneOf:
+            - $ref: "#/components/schemas/ChannelReadGrant"
+            - nullable: true
+              enum: [null]
 
     ChannelMembershipResponse:
       type: object
@@ -22549,6 +22727,8 @@ components:
       properties:
         membership:
           $ref: "#/components/schemas/ChannelMembership"
+        readGrant:
+          $ref: "#/components/schemas/ChannelReadGrant"
 
     AuditEvent:
       type: object

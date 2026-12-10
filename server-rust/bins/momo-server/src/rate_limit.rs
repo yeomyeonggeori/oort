@@ -1124,6 +1124,11 @@ pub enum MemberWrite {
     /// `PATCH …/dms/{ch}` (ADR-0221 D2 ⑤ · D3, #5390): short-window per-member write budget on
     /// group DM renames (each rename writes a channel update, system line, and audit row).
     GroupDmRename,
+    /// `GET …/search/messages` (#6677, ADR-0208 D10 증보 후속 ②): workspace/channel trigram
+    /// message search. A read with a per-member sliding-window budget mounted ahead of query
+    /// parsing and Postgres, keyed on `member_id` (all devices and credentials of a member share
+    /// one bucket; separate key space from writes and other reads).
+    MessageSearch,
 }
 
 impl MemberWrite {
@@ -1147,6 +1152,7 @@ impl MemberWrite {
             MemberWrite::HuddleStart => "huddle_start",
             MemberWrite::GroupDmCreate => "group_dm_create",
             MemberWrite::GroupDmRename => "group_dm_rename",
+            MemberWrite::MessageSearch => "message_search",
         }
     }
 
@@ -1170,6 +1176,7 @@ impl MemberWrite {
             MemberWrite::HuddleStart => "write:huddle_start",
             MemberWrite::GroupDmCreate => "write:group_dm_create",
             MemberWrite::GroupDmRename => "write:group_dm_rename",
+            MemberWrite::MessageSearch => "read:message_search",
         }
     }
 }
@@ -1209,6 +1216,7 @@ pub fn member_write_limit(
         (MemberWrite::HuddleStart, _) => config.huddle_start_per_member_limit,
         (MemberWrite::GroupDmCreate, _) => config.group_dm_create_per_member_limit,
         (MemberWrite::GroupDmRename, _) => config.group_dm_rename_per_member_limit,
+        (MemberWrite::MessageSearch, _) => config.message_search_per_member_limit,
     }
 }
 
@@ -2436,6 +2444,7 @@ mod tests {
             huddle_start_per_member_limit: 155,
             group_dm_create_per_member_limit: 177,
             group_dm_rename_per_member_limit: 188,
+            message_search_per_member_limit: 199,
             ..RateLimitConfig::default()
         }
     }
@@ -2527,6 +2536,11 @@ mod tests {
                 188,
                 "group dm rename budget is its own number"
             );
+            assert_eq!(
+                limit(MemberWrite::MessageSearch, kind),
+                199,
+                "message search holds human, agent, and work-host credentials to one shared limit"
+            );
         }
     }
 
@@ -2552,13 +2566,14 @@ mod tests {
             (MemberWrite::HuddleStart, "huddle_start"),
             (MemberWrite::GroupDmCreate, "group_dm_create"),
             (MemberWrite::GroupDmRename, "group_dm_rename"),
+            (MemberWrite::MessageSearch, "message_search"),
         ];
         let mut keys = std::collections::HashSet::new();
         for (surface, label) in surfaces {
             assert_eq!(surface.label(), label);
             assert!(keys.insert(member_write_key(surface, member)));
         }
-        assert_eq!(keys.len(), 16);
+        assert_eq!(keys.len(), 17);
         assert_ne!(
             member_write_key(MemberWrite::MessageSend, member),
             member_write_key(MemberWrite::MessageSend, Uuid::from_u128(8)),
@@ -2665,6 +2680,130 @@ mod tests {
         for _ in 0..15 {
             assert!(
                 spend_member_write(&unlimited, MemberWrite::HuddleStart, &anyone)
+                    .await
+                    .is_ok()
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn message_search_spend_shares_devices_and_credentials_and_isolates_members_and_surfaces()
+    {
+        let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+            .acquire_timeout(Duration::from_millis(50))
+            .connect_lazy("postgres://unused:unused@127.0.0.1:1/unused")
+            .expect("lazy pool");
+        let state = AppState::new(
+            pool,
+            "message-search-budget-test-secret".to_string(),
+            "ws://127.0.0.1:8000/connection/websocket".to_string(),
+        )
+        .with_rate_limit(RateLimitConfig {
+            window_seconds: 60,
+            message_search_per_member_limit: 2,
+            message_send_per_member_limit: 50,
+            message_send_per_agent_limit: 100,
+            attachment_list_per_member_limit: 50,
+            ..RateLimitConfig::default()
+        });
+        let principal_of = |member_id: Uuid, token_id: Uuid, kind: PrincipalKind| Principal {
+            member_id,
+            workspace_id: Uuid::from_u128(1),
+            token_id: Some(token_id),
+            scopes: Vec::new(),
+            kind,
+        };
+
+        // Two distinct device sessions (token_id) of the same member share one bucket.
+        let alice_id = Uuid::new_v4();
+        let alice_dev1 = principal_of(alice_id, Uuid::new_v4(), PrincipalKind::Human);
+        let alice_dev2 = principal_of(alice_id, Uuid::new_v4(), PrincipalKind::Human);
+        assert!(
+            spend_member_write(&state, MemberWrite::MessageSearch, &alice_dev1)
+                .await
+                .is_ok()
+        );
+        assert!(
+            spend_member_write(&state, MemberWrite::MessageSearch, &alice_dev2)
+                .await
+                .is_ok()
+        );
+        let retry_after = spend_member_write(&state, MemberWrite::MessageSearch, &alice_dev1)
+            .await
+            .expect_err("3rd search across two device sessions must be refused");
+        assert!(
+            (1..=60).contains(&retry_after),
+            "Retry-After must stay inside the configured window: {retry_after}"
+        );
+
+        // Switching credential kind for the same member_id cannot bypass the bucket.
+        let alice_as_agent = principal_of(alice_id, Uuid::new_v4(), PrincipalKind::Agent);
+        assert!(
+            spend_member_write(&state, MemberWrite::MessageSearch, &alice_as_agent)
+                .await
+                .is_err(),
+            "same member_id with another credential kind shares the message_search bucket"
+        );
+
+        // Positive control: another member and other surfaces stay untouched.
+        let bob = principal_of(Uuid::new_v4(), Uuid::new_v4(), PrincipalKind::Human);
+        assert!(
+            spend_member_write(&state, MemberWrite::MessageSearch, &bob)
+                .await
+                .is_ok(),
+            "spending Alice's search budget must not affect Bob"
+        );
+        for other_surface in [
+            MemberWrite::MessageSend,
+            MemberWrite::AttachmentList,
+            MemberWrite::MessageRefResolve,
+        ] {
+            assert!(
+                spend_member_write(&state, other_surface, &alice_dev1)
+                    .await
+                    .is_ok(),
+                "spending MessageSearch must not spend {other_surface:?}"
+            );
+        }
+
+        // Positive control: Agent and WorkHost credentials are held to the same search limit.
+        for kind in [PrincipalKind::Agent, PrincipalKind::WorkHost] {
+            let member = principal_of(Uuid::new_v4(), Uuid::new_v4(), kind);
+            assert!(
+                spend_member_write(&state, MemberWrite::MessageSearch, &member)
+                    .await
+                    .is_ok()
+            );
+            assert!(
+                spend_member_write(&state, MemberWrite::MessageSearch, &member)
+                    .await
+                    .is_ok()
+            );
+            assert!(
+                spend_member_write(&state, MemberWrite::MessageSearch, &member)
+                    .await
+                    .is_err(),
+                "{kind:?} must be refused past message_search_per_member_limit"
+            );
+        }
+
+        // Positive control: limit 0 disables the search axis.
+        let unlimited = AppState::new(
+            momo_db::sqlx::postgres::PgPoolOptions::new()
+                .acquire_timeout(Duration::from_millis(50))
+                .connect_lazy("postgres://unused:unused@127.0.0.1:1/unused")
+                .expect("lazy pool"),
+            "message-search-budget-test-secret".to_string(),
+            "ws://127.0.0.1:8000/connection/websocket".to_string(),
+        )
+        .with_rate_limit(RateLimitConfig {
+            message_search_per_member_limit: 0,
+            ..RateLimitConfig::default()
+        });
+        let anyone = principal_of(Uuid::new_v4(), Uuid::new_v4(), PrincipalKind::Human);
+        for _ in 0..10 {
+            assert!(
+                spend_member_write(&unlimited, MemberWrite::MessageSearch, &anyone)
                     .await
                     .is_ok()
             );
