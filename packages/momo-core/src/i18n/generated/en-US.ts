@@ -24685,6 +24685,234 @@ export const catalog: MessageCatalog = {
       "value": "Tools on this computer"
     }
   ],
+  "onboarding.look.detail": [
+    {
+      "type": 0,
+      "value": "Choose a color mode and a theme. You can change them anytime in Settings."
+    }
+  ],
+  "onboarding.look.loadFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t load the theme list, so only the built-in themes are shown. Find the rest in Settings › Appearance."
+    }
+  ],
+  "onboarding.look.noticeAdjusted": [
+    {
+      "type": 0,
+      "value": "This theme only comes in "
+    },
+    {
+      "type": 5,
+      "value": "mode",
+      "options": {
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "light"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "dark"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": ", so the color mode is now "
+    },
+    {
+      "type": 5,
+      "value": "mode",
+      "options": {
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Light"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dark"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "onboarding.look.noticeMovedMode": [
+    {
+      "type": 0,
+      "value": "That theme has no "
+    },
+    {
+      "type": 5,
+      "value": "mode",
+      "options": {
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "light"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "dark"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " version, so we switched to "
+    },
+    {
+      "type": 1,
+      "value": "theme"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "onboarding.look.noticeMovedPair": [
+    {
+      "type": 0,
+      "value": "That theme only comes in one brightness, so we switched to "
+    },
+    {
+      "type": 1,
+      "value": "theme"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "onboarding.look.reelLabel": [
+    {
+      "type": 0,
+      "value": "Choose a theme"
+    }
+  ],
+  "onboarding.look.reelNext": [
+    {
+      "type": 0,
+      "value": "Show later themes"
+    }
+  ],
+  "onboarding.look.reelPrev": [
+    {
+      "type": 0,
+      "value": "Show earlier themes"
+    }
+  ],
+  "onboarding.look.schemeDark": [
+    {
+      "type": 0,
+      "value": "Dark"
+    }
+  ],
+  "onboarding.look.schemeLegend": [
+    {
+      "type": 0,
+      "value": "Color mode"
+    }
+  ],
+  "onboarding.look.schemeLight": [
+    {
+      "type": 0,
+      "value": "Light"
+    }
+  ],
+  "onboarding.look.schemeSystem": [
+    {
+      "type": 0,
+      "value": "Auto"
+    }
+  ],
+  "onboarding.look.themeCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " theme"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " themes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "onboarding.look.themeDawnsky": [
+    {
+      "type": 0,
+      "value": "Dawn Sky"
+    }
+  ],
+  "onboarding.look.themeGraphite": [
+    {
+      "type": 0,
+      "value": "Graphite"
+    }
+  ],
+  "onboarding.look.themeLabel": [
+    {
+      "type": 0,
+      "value": "Theme"
+    }
+  ],
+  "onboarding.look.themeNoeul": [
+    {
+      "type": 0,
+      "value": "Sunset Band"
+    }
+  ],
+  "onboarding.look.title": [
+    {
+      "type": 0,
+      "value": "Pick a look"
+    }
+  ],
   "onboarding.phoneAiCard.close": [
     {
       "type": 0,
@@ -25005,6 +25233,134 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Work is complete"
+    }
+  ],
+  "onboarding.startCards.agentAction": [
+    {
+      "type": 0,
+      "value": "Connect"
+    }
+  ],
+  "onboarding.startCards.agentDetail": [
+    {
+      "type": 0,
+      "value": "Skipped it earlier? Connect it here."
+    }
+  ],
+  "onboarding.startCards.agentReentry": [
+    {
+      "type": 0,
+      "value": "You can open it again anytime from the command palette: “Agents on this computer”."
+    }
+  ],
+  "onboarding.startCards.agentTitle": [
+    {
+      "type": 0,
+      "value": "Agents on this computer"
+    }
+  ],
+  "onboarding.startCards.aiAction": [
+    {
+      "type": 0,
+      "value": "Open"
+    }
+  ],
+  "onboarding.startCards.aiDetail": [
+    {
+      "type": 0,
+      "value": "See the AI everyone on the team can call and the agents only you call, in one place."
+    }
+  ],
+  "onboarding.startCards.aiDone": [
+    {
+      "type": 0,
+      "value": "AI page opened"
+    }
+  ],
+  "onboarding.startCards.aiReentry": [
+    {
+      "type": 0,
+      "value": "You can open it again anytime from Settings › AI."
+    }
+  ],
+  "onboarding.startCards.aiTitle": [
+    {
+      "type": 0,
+      "value": "Add AI"
+    }
+  ],
+  "onboarding.startCards.close": [
+    {
+      "type": 0,
+      "value": "Dismiss the “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” card"
+    }
+  ],
+  "onboarding.startCards.foldNote": [
+    {
+      "type": 0,
+      "value": "Finished cards fold up"
+    }
+  ],
+  "onboarding.startCards.heading": [
+    {
+      "type": 0,
+      "value": "Getting started"
+    }
+  ],
+  "onboarding.startCards.inviteAction": [
+    {
+      "type": 0,
+      "value": "Invite"
+    }
+  ],
+  "onboarding.startCards.inviteDetail": [
+    {
+      "type": 0,
+      "value": "Send a link or invite by email."
+    }
+  ],
+  "onboarding.startCards.inviteDone": [
+    {
+      "type": 0,
+      "value": "Invite link created"
+    }
+  ],
+  "onboarding.startCards.inviteReentry": [
+    {
+      "type": 0,
+      "value": "You can invite people anytime in Settings › Members and invites."
+    }
+  ],
+  "onboarding.startCards.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Invite teammates"
+    }
+  ],
+  "onboarding.startCards.sidebarAgents": [
+    {
+      "type": 0,
+      "value": "Agents"
+    }
+  ],
+  "onboarding.startCards.sidebarConnect": [
+    {
+      "type": 0,
+      "value": "Connect an agent"
+    }
+  ],
+  "onboarding.startCards.sidebarOnlyMe": [
+    {
+      "type": 0,
+      "value": "Only me"
     }
   ],
   "onboarding.subscriptionRegisterCalm.badgeDisabled": [

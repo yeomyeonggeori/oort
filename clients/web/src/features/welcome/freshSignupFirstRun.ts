@@ -4,6 +4,7 @@ import { markFreshSignup } from "./freshSignup";
 import { holdKickoffForFreshSignup } from "./firstRunGate";
 import { onboardingSeenOnThisDevice, shouldOfferOnboardingAfterLogin } from "./onboardingFlowStore";
 import { markPhoneLinkCardPending } from "./phoneLinkCardStore";
+import { markStartCardsPending } from "./startCardsStore";
 import { IS_TAURI } from "@/lib/env";
 
 // =============================================================================
@@ -33,6 +34,9 @@ export function recordFirstRunPending(workspaceId: string): void {
  */
 export function recordFreshSignupFirstRun(session: LoginResponse): void {
   recordFirstRunPending(session.member.workspaceId);
+  // 첫 대화의 시작 카드(#6840, ADR-0193 D26)는 새로 들어온 사람에게만 선다. 같은 링크로 다시 들어온
+  // 기존 멤버(`createdMember=false`)와 로그인만 한 사람은 이 길을 지나지 않는다.
+  markStartCardsPending(session.member.workspaceId);
   markFreshSignup({
     workspaceId: session.member.workspaceId,
     memberId: session.member.id,

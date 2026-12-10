@@ -59,6 +59,15 @@ vi.mock("./FirstAgentStage", async () => {
   };
 });
 
+// 모양 장(O2)은 자기 시험(`OnboardingLookStep.test.tsx`)이 잰다. 여기서는 제목 하나만 선 가짜 장이다.
+vi.mock("./OnboardingLookStep", async () => {
+  const { createElement: h } = await import("react");
+  return {
+    OnboardingLookStep: ({ headingId }: { headingId: string }) =>
+      h("section", { "data-testid": "onboarding-look" }, h("h1", { tabIndex: -1, id: headingId }, "look")),
+  };
+});
+
 vi.mock("./useWelcomeChannel", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./useWelcomeChannel")>();
   return { ...actual, useWelcomeChannelId: () => "welcome-channel" };
@@ -181,10 +190,15 @@ describe("온보딩 틀 — 위쪽 점 · 아래 줄 (#6816)", () => {
     expect(byId("onboarding-flow-next")?.textContent).toBe("Continue");
 
     click("onboarding-flow-next");
-    expect(step()).toBe("local-agent");
+    expect(step()).toBe("look");
     expect(footButtons()).toEqual(["onboarding-flow-skip", "onboarding-flow-back", "onboarding-flow-next"]);
     expect(byId("onboarding-flow-back")?.getAttribute("aria-label")).toBe("Back");
     expect(byId("onboarding-dots-label")?.textContent).toBe(`Step 2 of ${ONBOARDING_FLOW_STEPS.length}`);
+
+    click("onboarding-flow-next");
+    expect(step()).toBe("local-agent");
+    expect(footButtons()).toEqual(["onboarding-flow-skip", "onboarding-flow-back", "onboarding-flow-next"]);
+    expect(byId("onboarding-dots-label")?.textContent).toBe(`Step 3 of ${ONBOARDING_FLOW_STEPS.length}`);
 
     click("onboarding-flow-next");
     expect(step()).toBe("done");
@@ -196,6 +210,8 @@ describe("온보딩 틀 — 위쪽 점 · 아래 줄 (#6816)", () => {
   it("Tab 차례: 내용 → 건너뛰기 → 이전 → 계속(DOM 차례), 양수 tabindex 0개", () => {
     mount(vi.fn());
     click("onboarding-flow-next");
+    click("onboarding-flow-next");
+    expect(step()).toBe("local-agent");
     const flow = byId("onboarding-flow")!;
     const focusables = [...flow.querySelectorAll<HTMLElement>("button, [href], input, [tabindex]")].filter(
       (el) => el.tabIndex >= 0
@@ -209,7 +225,12 @@ describe("온보딩 틀 — 위쪽 점 · 아래 줄 (#6816)", () => {
     mount(vi.fn());
     expect(document.activeElement?.id).toBe("onboarding-welcome-heading");
     click("onboarding-flow-next");
+    expect(document.activeElement?.id).toBe("onboarding-look-heading");
+    click("onboarding-flow-next");
     expect(document.activeElement?.id).toBe("first-agent-heading");
+    click("onboarding-flow-back");
+    expect(step()).toBe("look");
+    expect(document.activeElement?.id).toBe("onboarding-look-heading");
     click("onboarding-flow-back");
     expect(step()).toBe("welcome");
     expect(document.activeElement?.id).toBe("onboarding-welcome-heading");
@@ -218,6 +239,8 @@ describe("온보딩 틀 — 위쪽 점 · 아래 줄 (#6816)", () => {
   it("Enter는 주 단추다. 장 안의 단추 · 대화 상자 · 한글 조합 중의 Enter는 주 단추로 가지 않는다", () => {
     mount(vi.fn());
     pressEnter(document.getElementById("onboarding-welcome-heading")!);
+    expect(step()).toBe("look");
+    pressEnter(document.getElementById("onboarding-look-heading")!);
     expect(step()).toBe("local-agent");
 
     pressEnter(byId("stage-inner-button")!);
@@ -238,6 +261,8 @@ describe("온보딩 틀 — 위쪽 점 · 아래 줄 (#6816)", () => {
     const onLeave = vi.fn();
     mount(onLeave);
     click("onboarding-flow-next");
+    click("onboarding-flow-next");
+    expect(stageSlot.primary).toBe(0);
     click("onboarding-flow-next");
     expect(stageSlot.primary).toBe(1);
     expect(step()).toBe("done");
@@ -308,6 +333,7 @@ describe("환영 장(O1) · 끝 장(O5) (#6816)", () => {
     mount(vi.fn());
     click("onboarding-flow-next");
     click("onboarding-flow-next");
+    click("onboarding-flow-next");
     expect(byId("onboarding-done-connected")?.textContent).toBe("Connected · @jihu-claude");
 
     act(() => root?.unmount());
@@ -316,6 +342,7 @@ describe("환영 장(O1) · 끝 장(O5) (#6816)", () => {
     stageSlot.connected = null;
     writeOnboardingFlowStep("welcome");
     mount(vi.fn());
+    click("onboarding-flow-next");
     click("onboarding-flow-next");
     click("onboarding-flow-next");
     expect(step()).toBe("done");
@@ -328,6 +355,7 @@ describe("환영 장(O1) · 끝 장(O5) (#6816)", () => {
     expect(byId("onboarding-flow")?.textContent ?? "").not.toMatch(HANGUL);
     click("onboarding-flow-next");
     click("onboarding-flow-next");
+    click("onboarding-flow-next");
     expect(step()).toBe("done");
     expect(byId("onboarding-flow")?.textContent ?? "").not.toMatch(HANGUL);
   });
@@ -335,6 +363,7 @@ describe("환영 장(O1) · 끝 장(O5) (#6816)", () => {
   it("큰 그림 자리: O1은 코메토, O5는 이름으로 부른 오브제 자리(그림이 없으면 같은 크기의 빈 자리)", () => {
     mount(vi.fn());
     expect(byId("onboarding-welcome")?.querySelector('[data-testid="onboarding-flow-art"] [data-testid="kometto-face"]')).not.toBeNull();
+    click("onboarding-flow-next");
     click("onboarding-flow-next");
     click("onboarding-flow-next");
     const art = byId("onboarding-done")?.querySelector('[data-testid="onboarding-flow-art"] [data-objet="flag"]');

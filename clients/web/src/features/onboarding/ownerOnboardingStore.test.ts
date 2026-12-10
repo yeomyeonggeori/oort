@@ -8,7 +8,6 @@ import {
   hasOwnerOnboardingFlag,
   hasOwnerOnboardingSettingsDoor,
   markOwnerOnboardingPending,
-  markOwnerOnboardingStage,
   ownerOnboardingIsPending,
   ownerOnboardingShouldMount,
   OWNER_ONBOARDING_KEY,
@@ -23,32 +22,27 @@ afterEach(() => {
 });
 
 describe("owner onboarding pending flags", () => {
-  it("starts with three flags and advances S1 without clearing invite or the team AI stage", () => {
+  // 2026-12-10 증보(#6840): 초대 · 팀 AI 단계가 첫 대화의 시작 카드로 내려가 표지는 S1 하나다. 옛 시험이
+  // 재던 「claim이 표지를 찍는다 · S1을 끝내면 대기가 풀린다 · 끝냄이 이번 실행을 닫는다」를 새 꼴로 잰다.
+  it("starts with the S1 flag only; finishing S1 clears pending", () => {
     expect(ownerOnboardingIsPending()).toBe(false);
     markOwnerOnboardingPending();
     expect(ownerOnboardingIsPending()).toBe(true);
     expect(readOwnerOnboardingStage()).toBe("workspace-profile");
     expect(hasOwnerOnboardingFlag("workspace-profile")).toBe(true);
-    expect(hasOwnerOnboardingFlag("invite")).toBe(true);
-    expect(hasOwnerOnboardingFlag("team-ai")).toBe(true);
     expect(sessionStorage.getItem(OWNER_ONBOARDING_KEY)).toBe(
-      JSON.stringify({ "workspace-profile": true, invite: true, "team-ai": true })
+      JSON.stringify({ "workspace-profile": true })
     );
-    markOwnerOnboardingStage("invite");
-    expect(ownerOnboardingIsPending()).toBe(true);
-    expect(readOwnerOnboardingStage()).toBe("invite");
-    expect(hasOwnerOnboardingFlag("workspace-profile")).toBe(false);
-    expect(hasOwnerOnboardingFlag("invite")).toBe(true);
+    clearOwnerOnboardingFlag("workspace-profile");
     finishOwnerOnboardingInvite();
-    expect(hasOwnerOnboardingFlag("invite")).toBe(false);
     expect(ownerOnboardingIsPending()).toBe(false);
     expect(readOwnerOnboardingStage()).toBeNull();
+    expect(sessionStorage.getItem(OWNER_ONBOARDING_KEY)).toBeNull();
   });
 
-  it("S2 finish clears only invite so a skipped S1 remains", () => {
+  it("finishing the claim path keeps a skipped S1 for the next load", () => {
     markOwnerOnboardingPending();
     finishOwnerOnboardingInvite();
-    expect(hasOwnerOnboardingFlag("invite")).toBe(false);
     expect(hasOwnerOnboardingFlag("workspace-profile")).toBe(true);
     expect(readOwnerOnboardingStage()).toBe("workspace-profile");
     expect(ownerOnboardingShouldMount()).toBe(false);
@@ -56,16 +50,35 @@ describe("owner onboarding pending flags", () => {
     expect(ownerOnboardingShouldMount()).toBe(true);
   });
 
+  it("flags an older build left (invite · team-ai) do not re-open onboarding and drop on the next write", () => {
+    // 앞 판: S1을 끝내고 초대 장에서 앱을 껐다.
+    sessionStorage.setItem(OWNER_ONBOARDING_KEY, JSON.stringify({ invite: true, "team-ai": true }));
+    expect(readOwnerOnboardingStage()).toBeNull();
+    expect(ownerOnboardingIsPending()).toBe(false);
+    expect(ownerOnboardingShouldMount()).toBe(false);
+    // 앞 판: S1을 건너뛰고 초대 장에 있었다 → S1만 다시 묻는다.
+    sessionStorage.setItem(
+      OWNER_ONBOARDING_KEY,
+      JSON.stringify({ "workspace-profile": true, invite: true, "team-ai": true })
+    );
+    expect(readOwnerOnboardingStage()).toBe("workspace-profile");
+    finishOwnerOnboardingInvite();
+    expect(sessionStorage.getItem(OWNER_ONBOARDING_KEY)).toBe(
+      JSON.stringify({ "workspace-profile": true })
+    );
+  });
+
   it("legacy string values still resume the matching stage", () => {
+    sessionStorage.setItem(OWNER_ONBOARDING_KEY, "workspace-profile");
+    expect(readOwnerOnboardingStage()).toBe("workspace-profile");
+    expect(hasOwnerOnboardingFlag("workspace-profile")).toBe(true);
+    // 내려간 단계의 옛 글자 값은 단계가 아니다.
     sessionStorage.setItem(OWNER_ONBOARDING_KEY, "invite");
-    expect(readOwnerOnboardingStage()).toBe("invite");
-    expect(hasOwnerOnboardingFlag("invite")).toBe(true);
-    expect(hasOwnerOnboardingFlag("workspace-profile")).toBe(false);
+    expect(readOwnerOnboardingStage()).toBeNull();
   });
 
   it("clears workspace-profile only after both settings doors succeed", () => {
     markOwnerOnboardingPending();
-    clearOwnerOnboardingFlag("invite");
     recordOwnerOnboardingSettingsSave("workspace");
     expect(hasOwnerOnboardingFlag("workspace-profile")).toBe(true);
     expect(hasOwnerOnboardingSettingsDoor("workspace")).toBe(true);
@@ -85,15 +98,11 @@ describe("owner onboarding pending flags", () => {
     expect(hasOwnerOnboardingSettingsDoor("profile")).toBe(true);
     clearOwnerOnboardingFlag("workspace-profile");
     expect(hasOwnerOnboardingSettingsDoor("profile")).toBe(false);
-    expect(sessionStorage.getItem(OWNER_ONBOARDING_KEY)).toBe(
-      JSON.stringify({ invite: true, "team-ai": true })
-    );
+    expect(sessionStorage.getItem(OWNER_ONBOARDING_KEY)).toBeNull();
   });
 
   it("both settings doors succeeding remove the door flags from the marker", () => {
     markOwnerOnboardingPending();
-    clearOwnerOnboardingFlag("invite");
-    clearOwnerOnboardingFlag("team-ai");
     recordOwnerOnboardingSettingsSave("workspace");
     recordOwnerOnboardingSettingsSave("profile");
     expect(hasOwnerOnboardingFlag("workspace-profile")).toBe(false);

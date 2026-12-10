@@ -60,7 +60,9 @@ const CEILING: Readonly<Record<string, Partial<Record<Kind, number>>>> = {
   // features/sidebar: #6657 시안 5 K1 레일 타일(20)에서 #6673 아이콘 단추 9곳을 IconButton으로 옮겨 11.
   "features/sidebar": { button: 11, input: 1, dialogPad: 5 },
   "features/timeline": { button: 20, input: 1, textarea: 2, dialogPad: 3 },
-  "features/welcome": { button: 4, input: 1, dialogPad: 3 },
+  // features/welcome: #6839 모양 장(O2)의 그림 카드 라디오 둘(색 구성 카드 · 목록을 못 받았을 때의 기본 테마 타일).
+  // 공용 부품에 그림 카드 라디오가 없고, 설정 갤러리 타일(`ThemeTile`)과 같은 `radio-cover` 꼴이다.
+  "features/welcome": { button: 4, input: 2, dialogPad: 3 },
   "features/work": { button: 9, textarea: 1 },
   "features/workbench": { button: 9, input: 1, textarea: 2, dialogPad: 2 },
   "features/workConsole": { button: 1 },

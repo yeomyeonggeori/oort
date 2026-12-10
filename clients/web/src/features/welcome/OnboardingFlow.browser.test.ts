@@ -121,7 +121,7 @@ function doc(
   return `<!doctype html><html lang="${options.lang ?? "en"}"${fontSize}><head><style>${css}\nhtml, body { margin: 0; }</style></head><body class="bg-canvas text-ink">${framed}</body></html>`;
 }
 
-const STEPS = ["welcome", "local-agent", "done"] as const;
+const STEPS = ["welcome", "look", "local-agent", "done"] as const;
 
 /** 장 넘김 움직임이 끝난 뒤에 잰다(움직이는 중의 이동 값은 자리 값이 아니다). */
 async function settleAnimations(tab: import("playwright").Page): Promise<void> {

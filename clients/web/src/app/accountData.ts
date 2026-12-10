@@ -33,6 +33,7 @@ import { clearApprovalAvatarPreviews } from "@/features/timeline/useApprovalAvat
 import { forgetFirstAgentStore, resetFirstAgentPendingMemory } from "@/features/welcome/firstAgentStore";
 import { resetKickoffHold } from "@/features/welcome/firstRunGate";
 import { forgetPhoneLinkCard } from "@/features/welcome/phoneLinkCardStore";
+import { forgetStartCards } from "@/features/welcome/startCardsStore";
 import { forgetWelcomeKickoff } from "@/features/welcome/welcomeKickoff";
 import { forgetAgentPanes } from "@/features/workbench/agent/agentPanes";
 import { forgetChannelChoices } from "@/features/workbench/local/share/repoChannelStore";
@@ -99,6 +100,7 @@ function installAccountDataEraser(): void {
       forgetReminderWatermark(slot, workspaceId);
       forgetFirstAgentStore(slot, workspaceId);
       forgetPhoneLinkCard(slot, workspaceId);
+      forgetStartCards(slot, workspaceId);
       forgetWelcomeKickoff(slot, workspaceId, memberId);
       if (workspaceId) {
         forgetChannelChoices(account);
