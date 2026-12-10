@@ -633,6 +633,18 @@ export const catalog: MessageCatalog = {
       "value": "件"
     }
   ],
+  "auth.deviceLink.qrInstruction": [
+    {
+      "type": 0,
+      "value": "Macアプリで「設定 › デバイス › スマホ連携」を開いてQRを作成し、枠内に合わせてください。"
+    }
+  ],
+  "auth.deviceLink.qrLabel": [
+    {
+      "type": 0,
+      "value": "MacアプリのQRをスキャンします"
+    }
+  ],
   "auth.field.optionalMarker": [
     {
       "type": 0,
@@ -1974,6 +1986,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "確認が必要"
+    }
+  ],
+  "connect.phoneWelcome.backToEntryHint": [
+    {
+      "type": 0,
+      "value": "アドレスや招待リンクの入力画面に戻ります。"
+    }
+  ],
+  "connect.phoneWelcome.cameraDeniedDetail": [
+    {
+      "type": 0,
+      "value": "アドレスまたは招待リンクですぐに入れます。"
+    }
+  ],
+  "connect.phoneWelcome.cameraHint": [
+    {
+      "type": 0,
+      "value": "カメラが起動します。"
+    }
+  ],
+  "connect.phoneWelcome.enterByAddressOrInvite": [
+    {
+      "type": 0,
+      "value": "アドレス・招待リンクで入る"
+    }
+  ],
+  "connect.phoneWelcome.entryClaimUnsupported": [
+    {
+      "type": 0,
+      "value": "claimリンクはWebまたはMacアプリで開いてください。ここにはワークスペースのアドレスか招待リンクを入力します。"
+    }
+  ],
+  "connect.phoneWelcome.entryDetail": [
+    {
+      "type": 0,
+      "value": "ワークスペースのアドレスまたは招待リンクを入力してください。"
+    }
+  ],
+  "connect.phoneWelcome.entryPlaceholder": [
+    {
+      "type": 0,
+      "value": "team.example.com または招待リンク"
+    }
+  ],
+  "connect.phoneWelcome.entryTitle": [
+    {
+      "type": 0,
+      "value": "アドレスで入る"
+    }
+  ],
+  "connect.phoneWelcome.line": [
+    {
+      "type": 0,
+      "value": "oortをはじめる"
+    }
+  ],
+  "connect.phoneWelcome.scan": [
+    {
+      "type": 0,
+      "value": "QRでログイン"
+    }
+  ],
+  "connect.phoneWelcome.scannerClose": [
+    {
+      "type": 0,
+      "value": "スキャナーを閉じる"
     }
   ],
   "directory.lifecycle.suspendHint": [

@@ -692,6 +692,18 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "auth.deviceLink.qrInstruction": [
+    {
+      "type": 0,
+      "value": "En la app de Mac, abre Configuración › Dispositivos › Vincular teléfono para crear el código QR y colócalo dentro del recuadro."
+    }
+  ],
+  "auth.deviceLink.qrLabel": [
+    {
+      "type": 0,
+      "value": "Escanea el código QR de la app de Mac"
+    }
+  ],
   "auth.field.optionalMarker": [
     {
       "type": 0,
@@ -2116,6 +2128,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Requiere atención"
+    }
+  ],
+  "connect.phoneWelcome.backToEntryHint": [
+    {
+      "type": 0,
+      "value": "Vuelve a la pantalla de dirección y enlace de invitación."
+    }
+  ],
+  "connect.phoneWelcome.cameraDeniedDetail": [
+    {
+      "type": 0,
+      "value": "Puedes entrar de inmediato con una dirección o enlace de invitación."
+    }
+  ],
+  "connect.phoneWelcome.cameraHint": [
+    {
+      "type": 0,
+      "value": "Enciende la cámara."
+    }
+  ],
+  "connect.phoneWelcome.enterByAddressOrInvite": [
+    {
+      "type": 0,
+      "value": "Entrar con dirección o enlace de invitación"
+    }
+  ],
+  "connect.phoneWelcome.entryClaimUnsupported": [
+    {
+      "type": 0,
+      "value": "Abre los enlaces de claim en la web o la app de Mac. Ingresa aquí una dirección o enlace de invitación."
+    }
+  ],
+  "connect.phoneWelcome.entryDetail": [
+    {
+      "type": 0,
+      "value": "Ingresa la dirección del espacio de trabajo o un enlace de invitación."
+    }
+  ],
+  "connect.phoneWelcome.entryPlaceholder": [
+    {
+      "type": 0,
+      "value": "team.example.com o enlace de invitación"
+    }
+  ],
+  "connect.phoneWelcome.entryTitle": [
+    {
+      "type": 0,
+      "value": "Entrar con una dirección"
+    }
+  ],
+  "connect.phoneWelcome.line": [
+    {
+      "type": 0,
+      "value": "Empezar con oort"
+    }
+  ],
+  "connect.phoneWelcome.scan": [
+    {
+      "type": 0,
+      "value": "Iniciar sesión con QR"
+    }
+  ],
+  "connect.phoneWelcome.scannerClose": [
+    {
+      "type": 0,
+      "value": "Cerrar escáner"
     }
   ],
   "directory.lifecycle.suspendHint": [

@@ -629,6 +629,18 @@ export const catalog: MessageCatalog = {
       "value": " 个快捷键"
     }
   ],
+  "auth.deviceLink.qrInstruction": [
+    {
+      "type": 0,
+      "value": "在 Mac 应用中打开「设置 › 设备 › 连接手机」生成二维码，然后将其对准框内。"
+    }
+  ],
+  "auth.deviceLink.qrLabel": [
+    {
+      "type": 0,
+      "value": "扫描 Mac 应用的二维码"
+    }
+  ],
   "auth.field.optionalMarker": [
     {
       "type": 0,
@@ -1978,6 +1990,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "需要查看"
+    }
+  ],
+  "connect.phoneWelcome.backToEntryHint": [
+    {
+      "type": 0,
+      "value": "返回地址或邀请链接输入界面。"
+    }
+  ],
+  "connect.phoneWelcome.cameraDeniedDetail": [
+    {
+      "type": 0,
+      "value": "可以通过地址或邀请链接直接进入。"
+    }
+  ],
+  "connect.phoneWelcome.cameraHint": [
+    {
+      "type": 0,
+      "value": "将打开相机。"
+    }
+  ],
+  "connect.phoneWelcome.enterByAddressOrInvite": [
+    {
+      "type": 0,
+      "value": "通过地址或邀请链接进入"
+    }
+  ],
+  "connect.phoneWelcome.entryClaimUnsupported": [
+    {
+      "type": 0,
+      "value": "请在网页或 Mac 应用中打开 claim 链接。此处请输入工作区地址或邀请链接。"
+    }
+  ],
+  "connect.phoneWelcome.entryDetail": [
+    {
+      "type": 0,
+      "value": "输入工作区地址或邀请链接。"
+    }
+  ],
+  "connect.phoneWelcome.entryPlaceholder": [
+    {
+      "type": 0,
+      "value": "team.example.com 或邀请链接"
+    }
+  ],
+  "connect.phoneWelcome.entryTitle": [
+    {
+      "type": 0,
+      "value": "通过地址进入"
+    }
+  ],
+  "connect.phoneWelcome.line": [
+    {
+      "type": 0,
+      "value": "开始使用 oort"
+    }
+  ],
+  "connect.phoneWelcome.scan": [
+    {
+      "type": 0,
+      "value": "二维码登录"
+    }
+  ],
+  "connect.phoneWelcome.scannerClose": [
+    {
+      "type": 0,
+      "value": "关闭扫描器"
     }
   ],
   "directory.lifecycle.suspendHint": [

@@ -3418,13 +3418,13 @@ export const catalog: MessageCatalog = {
   "auth.deviceLink.qrInstruction": [
     {
       "type": 0,
-      "value": "데스크탑 화면의 QR을 카메라에 맞추세요."
+      "value": "맥 앱에서 설정 › 기기 › 폰 연결을 열어 QR을 만들고, 네모 안에 비춰요."
     }
   ],
   "auth.deviceLink.qrLabel": [
     {
       "type": 0,
-      "value": "QR로 연결"
+      "value": "맥 앱의 QR을 찍어요"
     }
   ],
   "auth.deviceLink.retryLabel": [
@@ -10490,6 +10490,12 @@ export const catalog: MessageCatalog = {
       "value": "직접 시작한 연결일 때만 확인하세요."
     }
   ],
+  "connect.phoneWelcome.backToEntryHint": [
+    {
+      "type": 0,
+      "value": "주소나 초대 링크 입력 화면으로 돌아갑니다."
+    }
+  ],
   "connect.phoneWelcome.cameraDenied": [
     {
       "type": 0,
@@ -10499,25 +10505,49 @@ export const catalog: MessageCatalog = {
   "connect.phoneWelcome.cameraDeniedDetail": [
     {
       "type": 0,
-      "value": "주소로 로그인하면 바로 들어갈 수 있어요."
+      "value": "주소 · 초대 링크로 바로 들어갈 수 있어요."
     }
   ],
   "connect.phoneWelcome.cameraHint": [
     {
       "type": 0,
-      "value": "카메라로 데스크탑의 QR을 찍습니다."
+      "value": "카메라가 켜져요."
     }
   ],
-  "connect.phoneWelcome.detail": [
+  "connect.phoneWelcome.enterByAddressOrInvite": [
     {
       "type": 0,
-      "value": "데스크탑 설정 › 기기 › 폰 연결에 있어요."
+      "value": "주소 · 초대 링크로 들어가기"
+    }
+  ],
+  "connect.phoneWelcome.entryClaimUnsupported": [
+    {
+      "type": 0,
+      "value": "claim 링크는 웹이나 맥 앱에서 열어 주세요. 이 칸에는 워크스페이스 주소나 초대 링크를 넣습니다."
+    }
+  ],
+  "connect.phoneWelcome.entryDetail": [
+    {
+      "type": 0,
+      "value": "워크스페이스 주소나 초대 링크를 넣어요."
+    }
+  ],
+  "connect.phoneWelcome.entryPlaceholder": [
+    {
+      "type": 0,
+      "value": "team.example.com 또는 초대 링크"
+    }
+  ],
+  "connect.phoneWelcome.entryTitle": [
+    {
+      "type": 0,
+      "value": "주소로 들어가기"
     }
   ],
   "connect.phoneWelcome.line": [
     {
       "type": 0,
-      "value": "데스크탑의 QR을 찍어 연결해요."
+      "value": "oort 시작하기"
     }
   ],
   "connect.phoneWelcome.linkFailed": [
@@ -10529,19 +10559,19 @@ export const catalog: MessageCatalog = {
   "connect.phoneWelcome.scan": [
     {
       "type": 0,
-      "value": "QR 찍기"
+      "value": "QR로 로그인"
+    }
+  ],
+  "connect.phoneWelcome.scannerClose": [
+    {
+      "type": 0,
+      "value": "스캐너 닫기"
     }
   ],
   "connect.phoneWelcome.settingsHint": [
     {
       "type": 0,
       "value": "iOS 설정의 이 앱 화면을 엽니다."
-    }
-  ],
-  "connect.phoneWelcome.signInByAddress": [
-    {
-      "type": 0,
-      "value": "주소로 로그인"
     }
   ],
   "connect.rememberEmail.hint": [

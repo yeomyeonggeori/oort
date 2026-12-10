@@ -561,6 +561,12 @@ jest.mock('expo-camera', () => {
   const {View} = require('react-native');
   const state = {
     permission: {granted: true, canAskAgain: true, status: 'granted'},
+    permissionAnswer: null,
+    requestCalls: 0,
+    getCalls: 0,
+    cameraMounts: 0,
+    cameraUnmounts: 0,
+    cameraActive: 0,
     onBarcodeScanned: null,
     onMountError: null,
     onCameraReady: null,
@@ -569,6 +575,12 @@ jest.mock('expo-camera', () => {
     __state: state,
     __reset: () => {
       state.permission = {granted: true, canAskAgain: true, status: 'granted'};
+      state.permissionAnswer = null;
+      state.requestCalls = 0;
+      state.getCalls = 0;
+      state.cameraMounts = 0;
+      state.cameraUnmounts = 0;
+      state.cameraActive = 0;
       state.onBarcodeScanned = null;
       state.onMountError = null;
       state.onCameraReady = null;
@@ -576,14 +588,44 @@ jest.mock('expo-camera', () => {
     __scan: data => {
       state.onBarcodeScanned?.({data});
     },
-    useCameraPermissions: () => [
-      state.permission,
-      async () => state.permission,
-    ],
+    useCameraPermissions: (options = {}) => {
+      const [status, setStatus] = React.useState(
+        options.get === false ? null : state.permission,
+      );
+      const requestPermission = React.useCallback(async () => {
+        state.requestCalls += 1;
+        if (state.permissionAnswer !== null) {
+          state.permission = state.permissionAnswer;
+        }
+        setStatus(state.permission);
+        return state.permission;
+      }, []);
+      const getPermission = React.useCallback(async () => {
+        state.getCalls += 1;
+        setStatus(state.permission);
+        return state.permission;
+      }, []);
+      React.useEffect(() => {
+        if (options.request) {
+          void requestPermission();
+        } else if (options.get !== false) {
+          void getPermission();
+        }
+      }, [options.get, options.request, requestPermission, getPermission]);
+      return [status, requestPermission, getPermission];
+    },
     CameraView: props => {
       state.onBarcodeScanned = props.onBarcodeScanned ?? null;
       state.onMountError = props.onMountError ?? null;
       state.onCameraReady = props.onCameraReady ?? null;
+      React.useEffect(() => {
+        state.cameraMounts += 1;
+        state.cameraActive += 1;
+        return () => {
+          state.cameraUnmounts += 1;
+          state.cameraActive -= 1;
+        };
+      }, []);
       return React.createElement(View, {testID: props.testID ?? 'qr-camera-view'});
     },
     __ready: () => {
