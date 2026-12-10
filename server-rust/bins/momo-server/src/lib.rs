@@ -2322,6 +2322,12 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/hosted-agent-connections/{connection}/channels/{channel}/teammate-call",
             put(routes::hosted_agent_connections::put_teammate_call),
         )
+        // #6760 fix2 (ADR-0193 D19 증보 T1) — the per-channel teammate-call values of the
+        // personal external connections seated in a channel, for a person who reads it now.
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/teammate-calls",
+            get(routes::hosted_agent_connections::get_channel_teammate_calls),
+        )
         // #6760 (ADR-0162 증보 13 PX2 · ADR-0229 R91 · R92) — the owner requests a seat; today's
         // channel approver (a workspace admin in that channel, never the owner) decides it.
         .route(

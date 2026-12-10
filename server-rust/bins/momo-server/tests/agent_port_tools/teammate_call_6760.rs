@@ -1206,7 +1206,9 @@ async fn t_t3_a_call_edited_after_its_request_is_closed_not_forwarded() {
 /// PX1: a member's own external connection answers only while its owner
 /// is an active non-guest person of the workspace. Made a guest or suspended, the owner's
 /// connection gets the dead-credential answer for every call (a read, a claim) and nothing is
-/// read; back to a member, it answers again (the connection itself is not torn down here).
+/// read; back to a member, it answers again. The flips here are direct row writes, so this
+/// measures the per-request judgment alone; the membership routes also retire the connection in
+/// the same transaction (the `px_t8_…` tests below), after which nothing answers again.
 #[tokio::test]
 #[ignore = "needs verifier-owned isolated PostgreSQL 18"]
 async fn px1_a_personal_connection_answers_only_while_its_owner_is_an_active_non_guest_member() {
@@ -1344,4 +1346,897 @@ async fn px1_a_personal_connection_answers_only_while_its_owner_is_an_active_non
     set_status("active").await;
     let (status, again) = read().await;
     assert_eq!(status, 200, "{again}");
+}
+
+// ---- PX1 끝 문장 (#6760 fix2): the owner's departure stops the connection in the same tx ----
+
+/// A member-owned variant of [`seed_px_6760`]: the personal connection belongs to a plain member
+/// (so the workspace owner in the fixture can remove · suspend · demote them), with one waiting
+/// 「확인 뒤 전달」 request and one waiting seat request on it. `personal = false` keeps the same
+/// agent with `owner_human_id` = that member but no personal-external owner (the negative control:
+/// selection is by the personal-external owner only).
+struct Departing6760 {
+    px: Px,
+    owner: Uuid,
+    owner_jwt: String,
+}
+
+async fn seed_departing_6760(
+    su: &PgPool,
+    client: &reqwest::Client,
+    base: &str,
+    personal: bool,
+) -> Departing6760 {
+    let px = seed_px_6760(su).await;
+    let (owner, owner_jwt) = seed_human_2915(su, &px.fixture, "member", "OwnerM").await;
+    add_member_2915(su, px.workspace, px.channel_a, owner).await;
+    sqlx::query(
+        "UPDATE agent SET owner_human_id=$3, personal_external_owner_id=$4 \
+          WHERE workspace_id=$1 AND member_id=$2",
+    )
+    .bind(px.workspace)
+    .bind(px.agent)
+    .bind(owner)
+    .bind(if personal { Some(owner) } else { None })
+    .execute(su)
+    .await
+    .expect("hand the agent to the member owner");
+    say_2915(
+        client,
+        base,
+        &px.teammate_jwt,
+        px.workspace,
+        px.channel_a,
+        "PX1-6760-call",
+    )
+    .await;
+    let message: Uuid = sqlx::query_scalar(
+        "SELECT id FROM message WHERE workspace_id=$1 AND channel_id=$2 ORDER BY seq DESC LIMIT 1",
+    )
+    .bind(px.workspace)
+    .bind(px.channel_a)
+    .fetch_one(su)
+    .await
+    .expect("a message in channel A");
+    sqlx::query(
+        "INSERT INTO hosted_teammate_forward \
+           (workspace_id, agent_member_id, connection_id, channel_id, message_id, \
+            requester_member_id, expires_at, body_sha256) \
+         VALUES ($1,$2,$3,$4,$5,$6, now() + interval '1 hour', sha256(convert_to('x','UTF8')))",
+    )
+    .bind(px.workspace)
+    .bind(px.agent)
+    .bind(px.connection)
+    .bind(px.channel_a)
+    .bind(message)
+    .bind(px.teammate)
+    .execute(su)
+    .await
+    .expect("seed a waiting forward");
+    let (seat_channel, _) = seed_public_channel_6760(su, px.workspace, "px1-seat").await;
+    sqlx::query(
+        "INSERT INTO hosted_seat_request \
+           (workspace_id, connection_id, agent_member_id, channel_id, requested_by_member_id) \
+         VALUES ($1,$2,$3,$4,$5)",
+    )
+    .bind(px.workspace)
+    .bind(px.connection)
+    .bind(px.agent)
+    .bind(seat_channel)
+    .bind(owner)
+    .execute(su)
+    .await
+    .expect("seed a waiting seat request");
+    Departing6760 {
+        px,
+        owner,
+        owner_jwt,
+    }
+}
+
+/// The facts PX1 names, read with the superuser: connection status, live credentials of the
+/// connection, the dedicated agent's pause, waiting forwards and seat requests.
+#[derive(Debug, PartialEq, Eq)]
+struct Retired6760 {
+    status: String,
+    live_credentials: i64,
+    paused: bool,
+    pending_forwards: i64,
+    pending_seats: i64,
+}
+
+async fn retired_facts_6760(su: &PgPool, px: &Px) -> Retired6760 {
+    let status: String = sqlx::query_scalar(
+        "SELECT status::text FROM hosted_agent_connection WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(px.workspace)
+    .bind(px.connection)
+    .fetch_one(su)
+    .await
+    .expect("connection status");
+    let live_credentials: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM token WHERE workspace_id=$1 AND hosted_connection_id=$2 \
+            AND revoked_at IS NULL",
+    )
+    .bind(px.workspace)
+    .bind(px.connection)
+    .fetch_one(su)
+    .await
+    .expect("live credentials");
+    let paused: bool = sqlx::query_scalar(
+        "SELECT paused FROM agent_profile WHERE workspace_id=$1 AND agent_member_id=$2",
+    )
+    .bind(px.workspace)
+    .bind(px.agent)
+    .fetch_one(su)
+    .await
+    .expect("agent pause");
+    let pending_forwards: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM hosted_teammate_forward \
+          WHERE workspace_id=$1 AND agent_member_id=$2 AND status='pending'",
+    )
+    .bind(px.workspace)
+    .bind(px.agent)
+    .fetch_one(su)
+    .await
+    .expect("pending forwards");
+    let pending_seats: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM hosted_seat_request \
+          WHERE workspace_id=$1 AND agent_member_id=$2 AND status='pending'",
+    )
+    .bind(px.workspace)
+    .bind(px.agent)
+    .fetch_one(su)
+    .await
+    .expect("pending seat requests");
+    Retired6760 {
+        status,
+        live_credentials,
+        paused,
+        pending_forwards,
+        pending_seats,
+    }
+}
+
+fn standing_6760() -> Retired6760 {
+    Retired6760 {
+        status: "active".into(),
+        live_credentials: 1,
+        paused: false,
+        pending_forwards: 1,
+        pending_seats: 1,
+    }
+}
+
+fn retired_6760() -> Retired6760 {
+    Retired6760 {
+        status: "cleanup_pending".into(),
+        live_credentials: 0,
+        paused: true,
+        pending_forwards: 0,
+        pending_seats: 0,
+    }
+}
+
+async fn send_6760(
+    client: &reqwest::Client,
+    method: reqwest::Method,
+    url: String,
+    jwt: &str,
+    body: Option<Value>,
+) -> (u16, String) {
+    let mut request = client.request(method, url).bearer_auth(jwt);
+    if let Some(body) = body {
+        request = request.json(&body);
+    }
+    let response = request.send().await.expect("request");
+    let status = response.status().as_u16();
+    (status, response.text().await.unwrap_or_default())
+}
+
+/// One owner-departure path end to end at its real route: before, the connection stands and
+/// reads (positive control); the route answers 200; after, PX1's four effects hold (connection
+/// `cleanup_pending`, live credentials 0, agent paused, waiting forward · seat requests 0), the
+/// bearer is refused, and exactly one departure audit row names the cause. `undo` (when given)
+/// restores the person — the connection stays retired and the bearer stays refused.
+/// A membership request at a route: method, url, the caller's token, an optional body.
+type RouteCall6760 = (reqwest::Method, String, String, Option<Value>);
+
+async fn assert_departure_retires_6760(
+    path: &str,
+    leave: impl FnOnce(&Departing6760, &str) -> RouteCall6760,
+    undo: Option<fn(&Departing6760, &str) -> RouteCall6760>,
+) {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let base = start_server(app, true).await;
+    let client = reqwest::Client::new();
+    let d = seed_departing_6760(&su, &client, &base, true).await;
+    let read = || {
+        call_text_6760(
+            &client,
+            &base,
+            &d.px.bearer,
+            "oort_conversation_read",
+            json!({"channelId": d.px.channel_a}),
+        )
+    };
+    assert_eq!(
+        retired_facts_6760(&su, &d.px).await,
+        standing_6760(),
+        "{path}: before"
+    );
+    let (status, body) = read().await;
+    assert_eq!(
+        status, 200,
+        "{path}: the owner stands, the connection reads: {body}"
+    );
+
+    let (method, url, jwt, body) = leave(&d, &base);
+    let (status, answer) = send_6760(&client, method, url, &jwt, body).await;
+    assert_eq!(status, 200, "{path}: {answer}");
+    assert_eq!(
+        retired_facts_6760(&su, &d.px).await,
+        retired_6760(),
+        "{path}: after"
+    );
+    let (status, refused) = read().await;
+    assert_ne!(status, 200, "{path}: the bearer is dead: {refused}");
+    assert_eq!(
+        audit_count_6760(
+            &su,
+            d.px.workspace,
+            "hosted_agent.personal_external.owner_departed",
+            "cause",
+            path,
+        )
+        .await,
+        1,
+        "{path}: one departure row"
+    );
+    assert_eq!(
+        audit_count_6760(
+            &su,
+            d.px.workspace,
+            "hosted_agent.connection.disconnect_started",
+            "trigger",
+            path,
+        )
+        .await,
+        1,
+        "{path}: one disconnect row with the cause as its trigger"
+    );
+
+    if let Some(undo) = undo {
+        let (method, url, jwt, body) = undo(&d, &base);
+        let (status, answer) = send_6760(&client, method, url, &jwt, body).await;
+        assert_eq!(status, 200, "{path} undo: {answer}");
+        assert_eq!(
+            retired_facts_6760(&su, &d.px).await,
+            retired_6760(),
+            "{path}: the person is back, the connection is not"
+        );
+        let (status, refused) = read().await;
+        assert_ne!(
+            status, 200,
+            "{path}: still refused after the undo: {refused}"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn px_t8_removing_the_owner_retires_their_connection_in_the_same_transaction() {
+    assert_departure_retires_6760(
+        "owner_removed",
+        |d, base| {
+            (
+                reqwest::Method::DELETE,
+                format!(
+                    "{base}/v1/workspaces/{}/members/{}",
+                    d.px.workspace, d.owner
+                ),
+                d.px.fixture.human_jwt.clone(),
+                None,
+            )
+        },
+        None,
+    )
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn px_t8_suspending_the_owner_retires_their_connection_and_reinstating_does_not_revive_it() {
+    assert_departure_retires_6760(
+        "owner_suspended",
+        |d, base| {
+            (
+                reqwest::Method::POST,
+                format!(
+                    "{base}/v1/workspaces/{}/members/{}/suspend",
+                    d.px.workspace, d.owner
+                ),
+                d.px.fixture.human_jwt.clone(),
+                None,
+            )
+        },
+        Some(|d, base| {
+            (
+                reqwest::Method::POST,
+                format!(
+                    "{base}/v1/workspaces/{}/members/{}/reinstate",
+                    d.px.workspace, d.owner
+                ),
+                d.px.fixture.human_jwt.clone(),
+                None,
+            )
+        }),
+    )
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn px_t8_making_the_owner_a_guest_retires_their_connection_and_promoting_does_not_revive_it()
+{
+    assert_departure_retires_6760(
+        "owner_made_guest",
+        |d, base| {
+            (
+                reqwest::Method::PATCH,
+                format!(
+                    "{base}/v1/workspaces/{}/members/{}/role",
+                    d.px.workspace, d.owner
+                ),
+                d.px.fixture.human_jwt.clone(),
+                Some(json!({"role": "guest"})),
+            )
+        },
+        Some(|d, base| {
+            (
+                reqwest::Method::PATCH,
+                format!(
+                    "{base}/v1/workspaces/{}/members/{}/role",
+                    d.px.workspace, d.owner
+                ),
+                d.px.fixture.human_jwt.clone(),
+                Some(json!({"role": "member"})),
+            )
+        }),
+    )
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn px_t8_the_owner_leaving_retires_their_connection_in_the_same_transaction() {
+    assert_departure_retires_6760(
+        "owner_left",
+        |d, base| {
+            (
+                reqwest::Method::DELETE,
+                format!("{base}/v1/workspaces/{}/members/me", d.px.workspace),
+                d.owner_jwt.clone(),
+                None,
+            )
+        },
+        None,
+    )
+    .await;
+}
+
+/// The negative controls: a change that does not end the owner's standing (another member
+/// suspended, the owner promoted to admin) and the same suspension of a member whose agent is
+/// **not** a personal external connection (owner_human_id only) leave the connection standing
+/// and reading, with no departure row.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn px_t8_other_membership_changes_and_team_connections_are_untouched() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let base = start_server(app, true).await;
+    let client = reqwest::Client::new();
+
+    // (a) another member suspended · the owner made an admin.
+    let d = seed_departing_6760(&su, &client, &base, true).await;
+    let ws = d.px.workspace;
+    let (status, body) = send_6760(
+        &client,
+        reqwest::Method::POST,
+        format!(
+            "{base}/v1/workspaces/{ws}/members/{}/suspend",
+            d.px.teammate
+        ),
+        &d.px.fixture.human_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    let (status, body) = send_6760(
+        &client,
+        reqwest::Method::PATCH,
+        format!("{base}/v1/workspaces/{ws}/members/{}/role", d.owner),
+        &d.px.fixture.human_jwt,
+        Some(json!({"role": "admin"})),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(retired_facts_6760(&su, &d.px).await, standing_6760());
+    let (status, body) = call_text_6760(
+        &client,
+        &base,
+        &d.px.bearer,
+        "oort_conversation_read",
+        json!({"channelId": d.px.channel_a}),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+
+    // (b) the agent's owner_human_id is the suspended member, but it is not a personal external
+    // connection: nothing of it is retired.
+    let t = seed_departing_6760(&su, &client, &base, false).await;
+    let (status, body) = send_6760(
+        &client,
+        reqwest::Method::POST,
+        format!(
+            "{base}/v1/workspaces/{}/members/{}/suspend",
+            t.px.workspace, t.owner
+        ),
+        &t.px.fixture.human_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    let facts = retired_facts_6760(&su, &t.px).await;
+    assert_eq!(facts.status, "active");
+    assert_eq!(facts.live_credentials, 1);
+    assert!(!facts.paused);
+    for px in [&d.px, &t.px] {
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM audit_log WHERE workspace_id=$1 \
+                  AND action='hosted_agent.personal_external.owner_departed'",
+            )
+            .bind(px.workspace)
+            .fetch_one(&su)
+            .await
+            .expect("departure rows"),
+            0
+        );
+    }
+}
+
+// ---- T3 끝 (#6760 fix2): the sweep closes a request past its deadline once, and the teammate ----
+// ---- is told once for every end that is not a forward.                                       ----
+
+async fn end_notices_6760(su: &PgPool, workspace: Uuid, forward: Uuid) -> Vec<(Value, String)> {
+    sqlx::query_as(
+        "SELECT props, COALESCE(body, '') FROM message \
+          WHERE workspace_id=$1 AND props->>'source' = 'server.teammate_forward_end.v1' \
+            AND props->>'forward_id' = $2::text",
+    )
+    .bind(workspace)
+    .bind(forward)
+    .fetch_all(su)
+    .await
+    .expect("end notices")
+}
+
+async fn forward_status_6760(su: &PgPool, workspace: Uuid, forward: Uuid) -> String {
+    sqlx::query_scalar("SELECT status FROM hosted_teammate_forward WHERE workspace_id=$1 AND id=$2")
+        .bind(workspace)
+        .bind(forward)
+        .fetch_one(su)
+        .await
+        .expect("forward status")
+}
+
+/// The confirm card carries its deadline; a request nobody decided is closed by the periodic
+/// pass (`expired`, job 0) exactly once — a second pass and a later decision add no audit row and
+/// no second line — and its teammate gets one line naming the call and the reason, never the
+/// call's text. A declined request gets its one line too; a forwarded one gets none.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn t_t3_b_a_request_past_its_deadline_is_closed_by_the_sweep_once_and_its_teammate_told_once()
+{
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let px = seed_px_6760(&su).await;
+    let base = start_server(app.clone(), true).await;
+    let client = reqwest::Client::new();
+    let ws = px.workspace;
+    sqlx::query(
+        "UPDATE hosted_channel_call_policy SET value='confirm_first' \
+          WHERE workspace_id=$1 AND agent_member_id=$2 AND channel_id=$3",
+    )
+    .bind(ws)
+    .bind(px.agent)
+    .bind(px.channel_a)
+    .execute(&su)
+    .await
+    .expect("confirm first in A");
+    let ask = |n: u32| {
+        let client = client.clone();
+        let base = base.clone();
+        let jwt = px.teammate_jwt.clone();
+        let channel = px.channel_a;
+        let body = format!("@{} {ASK_A} {n}", px.handle_name);
+        async move { say_2915(&client, &base, &jwt, ws, channel, &body).await }
+    };
+    let newest_pending = || {
+        let su = su.clone();
+        async move {
+            sqlx::query_scalar::<_, Uuid>(
+                "SELECT id FROM hosted_teammate_forward WHERE workspace_id=$1 AND status='pending' \
+                  ORDER BY created_at DESC LIMIT 1",
+            )
+            .bind(ws)
+            .fetch_one(&su)
+            .await
+            .expect("a pending forward")
+        }
+    };
+    let decide = |id: Uuid, forward: bool| {
+        let client = client.clone();
+        let base = base.clone();
+        let jwt = px.owner_jwt.clone();
+        async move {
+            post_json_6760(
+                &client,
+                &base,
+                &jwt,
+                &format!("/v1/workspaces/{ws}/teammate-forwards/{id}/decision"),
+                json!({"forward": forward}),
+            )
+            .await
+        }
+    };
+    let expired_rows = || audit_count_6760(&su, ws, "agent.teammate_call", "outcome", "expired");
+    let touched = momo_server::attachment_reclaim::TouchedWorkspaces::default();
+    touched.touch(ws);
+
+    // (1) the card carries its deadline.
+    ask(1).await;
+    let first = newest_pending().await;
+    let (card_deadline, stored_deadline): (Option<i64>, i64) = sqlx::query_as(
+        "SELECT (m.props->>'expires_at_ms')::bigint, \
+                (extract(epoch FROM f.expires_at) * 1000)::bigint \
+           FROM message m JOIN hosted_teammate_forward f \
+             ON f.workspace_id = m.workspace_id AND f.id::text = m.props->>'forward_id' \
+          WHERE m.workspace_id=$1 AND f.id=$2 \
+            AND m.props->>'source' = 'server.teammate_forward.v1'",
+    )
+    .bind(ws)
+    .bind(first)
+    .fetch_one(&su)
+    .await
+    .expect("the confirm card");
+    let card_deadline = card_deadline.expect("the card names its deadline");
+    assert!(
+        (card_deadline - stored_deadline).abs() <= 1,
+        "{card_deadline} vs {stored_deadline}"
+    );
+
+    // (2) before its deadline the pass leaves it alone (negative control).
+    let mut cursor = None;
+    momo_server::status_reaction_sweep::sweep_once(&touched, &app, &mut cursor).await;
+    assert_eq!(forward_status_6760(&su, ws, first).await, "pending");
+    assert_eq!(expired_rows().await, 0);
+    assert!(end_notices_6760(&su, ws, first).await.is_empty());
+
+    // (3) past its deadline: one pass closes it, one row, one line; a second pass adds nothing.
+    sqlx::query(
+        "UPDATE hosted_teammate_forward SET expires_at = now() - interval '1 second' \
+          WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(ws)
+    .bind(first)
+    .execute(&su)
+    .await
+    .expect("age the request");
+    let mut cursor = None;
+    momo_server::status_reaction_sweep::sweep_once(&touched, &app, &mut cursor).await;
+    assert_eq!(forward_status_6760(&su, ws, first).await, "expired");
+    assert_eq!(expired_rows().await, 1);
+    let mut cursor = None;
+    momo_server::status_reaction_sweep::sweep_once(&touched, &app, &mut cursor).await;
+    assert_eq!(
+        expired_rows().await,
+        1,
+        "a second pass closes nothing twice"
+    );
+    let notices = end_notices_6760(&su, ws, first).await;
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    let (props, body) = &notices[0];
+    assert_eq!(props["reason"], "expired");
+    assert_eq!(props["notice_for_member_id"], json!(px.teammate));
+    assert!(props["trigger_message_id"].is_string());
+    assert!(
+        !body.contains(ASK_A) && !props.to_string().contains(ASK_A),
+        "no call text"
+    );
+    // A decision after the sweep changes nothing either.
+    let (status, late) = decide(first, true).await;
+    assert_eq!(status, 200, "{late}");
+    assert_eq!(late["status"], "decided", "{late}");
+    assert_eq!(expired_rows().await, 1);
+    assert_eq!(end_notices_6760(&su, ws, first).await.len(), 1);
+    assert_eq!(agent_jobs_6760(&su, &px).await, 0);
+
+    // (4) declined: one line with its reason; (5) forwarded: none.
+    ask(2).await;
+    let second = newest_pending().await;
+    let (status, declined) = decide(second, false).await;
+    assert_eq!(status, 200, "{declined}");
+    let notices = end_notices_6760(&su, ws, second).await;
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    assert_eq!(notices[0].0["reason"], "declined");
+    ask(3).await;
+    let third = newest_pending().await;
+    let (status, forwarded) = decide(third, true).await;
+    assert_eq!(status, 200, "{forwarded}");
+    assert_eq!(forwarded["status"], "forwarded", "{forwarded}");
+    assert!(
+        end_notices_6760(&su, ws, third).await.is_empty(),
+        "a forward is not told"
+    );
+    // The forwarded run reads as forwarded by the owner on the people's progress read.
+    let third_message: Uuid = sqlx::query_scalar(
+        "SELECT message_id FROM hosted_teammate_forward WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(ws)
+    .bind(third)
+    .fetch_one(&su)
+    .await
+    .expect("the forwarded call");
+    let (status, progress) = get_json_6760(
+        &client,
+        &base,
+        &px.owner_jwt,
+        &format!(
+            "/v1/workspaces/{ws}/channels/{}/agent-runs/progress",
+            px.channel_a
+        ),
+    )
+    .await;
+    assert_eq!(status, 200, "{progress}");
+    let run = progress["runs"]
+        .as_array()
+        .expect("runs")
+        .iter()
+        .find(|run| run["triggerMessageId"] == json!(third_message))
+        .cloned()
+        .expect("the forwarded run is listed");
+    assert_eq!(run["invokerRelation"], "teammate", "{run}");
+    assert_eq!(run["forwardedByOwner"], true, "{run}");
+
+    // (6) a request whose channel was archived since: the sweep still closes it (one row), the
+    // line is skipped, and the pass is not stuck on it.
+    ask(4).await;
+    let fourth = newest_pending().await;
+    sqlx::query(
+        "UPDATE hosted_teammate_forward SET expires_at = now() - interval '1 second' \
+          WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(ws)
+    .bind(fourth)
+    .execute(&su)
+    .await
+    .expect("age the fourth request");
+    sqlx::query("UPDATE channel SET archived_at = now() WHERE workspace_id=$1 AND id=$2")
+        .bind(ws)
+        .bind(px.channel_a)
+        .execute(&su)
+        .await
+        .expect("archive A");
+    let mut cursor = None;
+    momo_server::status_reaction_sweep::sweep_once(&touched, &app, &mut cursor).await;
+    assert_eq!(forward_status_6760(&su, ws, fourth).await, "expired");
+    assert_eq!(expired_rows().await, 2);
+    assert!(end_notices_6760(&su, ws, fourth).await.is_empty());
+}
+
+async fn get_json_6760(
+    client: &reqwest::Client,
+    base: &str,
+    jwt: &str,
+    path: &str,
+) -> (u16, Value) {
+    let response = client
+        .get(format!("{base}{path}"))
+        .bearer_auth(jwt)
+        .send()
+        .await
+        .expect("request");
+    let status = response.status().as_u16();
+    (status, response.json().await.unwrap_or(Value::Null))
+}
+
+/// The reads the settings screen and the mention picker use (#6760 fix2): a channel's
+/// teammate-call values go to a person who reads the channel now — the owner and a teammate in
+/// it — with the agent, its owner and the value only; a guest in the channel and a member outside
+/// it get the not-found answer. The run progress read carries the caller (owner / teammate and the
+/// name) for a member's own external connection's run, and nothing once the agent is not one.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn t1_px3_channel_values_and_run_callers_are_read_by_channel_readers_only() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let px = seed_px_6760(&su).await;
+    let base = start_server(app, true).await;
+    let client = reqwest::Client::new();
+    let ws = px.workspace;
+    let values = |channel: Uuid| format!("/v1/workspaces/{ws}/channels/{channel}/teammate-calls");
+
+    // (가) the owner and a teammate in A read the same three fields; B (no row) reads owner_only.
+    let expected_a = json!([{
+        "agentMemberId": px.agent,
+        "ownerMemberId": px.fixture.human,
+        "value": "teammates",
+    }]);
+    for jwt in [&px.owner_jwt, &px.teammate_jwt] {
+        let (status, body) = get_json_6760(&client, &base, jwt, &values(px.channel_a)).await;
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(body["channelId"], json!(px.channel_a));
+        assert_eq!(body["agents"], expected_a, "{body}");
+    }
+    let (status, body) = get_json_6760(&client, &base, &px.owner_jwt, &values(px.channel_b)).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["agents"][0]["value"], "owner_only", "{body}");
+    // The teammate is not in B: the answer a missing channel gets.
+    let (status, body) =
+        get_json_6760(&client, &base, &px.teammate_jwt, &values(px.channel_b)).await;
+    assert_eq!(status, 404, "{body}");
+    // A guest in A: no owner is named to a guest.
+    let (guest, guest_jwt) = seed_human_2915(&su, &px.fixture, "guest", "Guest").await;
+    add_member_2915(&su, ws, px.channel_a, guest).await;
+    let (status, body) = get_json_6760(&client, &base, &guest_jwt, &values(px.channel_a)).await;
+    assert_eq!(status, 404, "{body}");
+    assert!(!body.to_string().contains(&px.fixture.human.to_string()));
+
+    // (다) the run progress read names the caller of the personal connection's runs.
+    say_2915(
+        &client,
+        &base,
+        &px.owner_jwt,
+        ws,
+        px.channel_a,
+        &format!("@{} owner ask", px.handle_name),
+    )
+    .await;
+    say_2915(
+        &client,
+        &base,
+        &px.teammate_jwt,
+        ws,
+        px.channel_a,
+        &format!("@{} {ASK_A}", px.handle_name),
+    )
+    .await;
+    let progress = format!(
+        "/v1/workspaces/{ws}/channels/{}/agent-runs/progress",
+        px.channel_a
+    );
+    let callers = |body: &Value| -> Vec<(Value, Value, Value)> {
+        body["runs"]
+            .as_array()
+            .expect("runs")
+            .iter()
+            .filter(|run| run["agentMemberId"] == json!(px.agent))
+            .map(|run| {
+                (
+                    run["invokerRelation"].clone(),
+                    run["invokerDisplayName"].clone(),
+                    run["forwardedByOwner"].clone(),
+                )
+            })
+            .collect()
+    };
+    let (status, body) = get_json_6760(&client, &base, &px.teammate_jwt, &progress).await;
+    assert_eq!(status, 200, "{body}");
+    let mut seen = callers(&body);
+    seen.sort_by_key(|caller| caller.0.to_string());
+    assert_eq!(seen.len(), 2, "{body}");
+    assert_eq!(seen[0].0, "owner");
+    assert_eq!(seen[1].0, "teammate");
+    assert_eq!(seen[1].1, "Teammate");
+    assert!(
+        seen.iter().all(|caller| caller.2.is_null()),
+        "no forward here: {body}"
+    );
+    // A guest in A sees the same runs but no caller: no owner is named to a guest.
+    let (status, body) = get_json_6760(&client, &base, &guest_jwt, &progress).await;
+    assert_eq!(status, 200, "{body}");
+    let seen = callers(&body);
+    assert_eq!(seen.len(), 2, "{body}");
+    assert!(
+        seen.iter()
+            .all(|caller| caller.0.is_null() && caller.1.is_null()),
+        "{body}"
+    );
+    // (control) the same runs once the agent is not a personal external connection: no caller.
+    set_personal_owner_6760(&su, &px, None).await;
+    let (status, body) = get_json_6760(&client, &base, &px.teammate_jwt, &progress).await;
+    assert_eq!(status, 200, "{body}");
+    let seen = callers(&body);
+    assert_eq!(seen.len(), 2, "{body}");
+    assert!(
+        seen.iter()
+            .all(|caller| caller.0.is_null() && caller.1.is_null()),
+        "{body}"
+    );
+}
+
+/// PX1 끝 문장 for the two other live states: a `detected` personal connection goes through the
+/// same disconnect start (`cleanup_pending`, credentials 0, agent paused), a `pairing_pending` one
+/// through the pairing lifecycle's retire (`expired`), when its owner is removed.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn px_t8_a_detected_or_pairing_connection_is_retired_too() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let base = start_server(app, true).await;
+    let client = reqwest::Client::new();
+    for (state, retired) in [
+        ("detected", "cleanup_pending"),
+        ("pairing_pending", "expired"),
+    ] {
+        let d = seed_departing_6760(&su, &client, &base, true).await;
+        let ws = d.px.workspace;
+        if state == "detected" {
+            sqlx::query(
+                "UPDATE hosted_agent_connection SET status='detected' \
+                  WHERE workspace_id=$1 AND id=$2",
+            )
+            .bind(ws)
+            .bind(d.px.connection)
+            .execute(&su)
+            .await
+            .expect("make the connection detected");
+        } else {
+            sqlx::query(
+                "UPDATE token SET revoked_at = now() WHERE workspace_id=$1 AND hosted_connection_id=$2",
+            )
+            .bind(ws)
+            .bind(d.px.connection)
+            .execute(&su)
+            .await
+            .expect("no credential while pairing");
+            sqlx::query(
+                "UPDATE hosted_agent_connection SET status='pairing_pending', active_token_id=NULL, \
+                   pairing_consumed_at=NULL, detected_at=NULL, detected_by=NULL, \
+                   confirmed_by=NULL, confirmed_at=NULL, proved_at=NULL, proved_by=NULL, \
+                   pairing_challenge_hash=digest($3::text,'sha256'), \
+                   pairing_expires_at=now() + interval '1 hour' \
+                  WHERE workspace_id=$1 AND id=$2",
+            )
+            .bind(ws)
+            .bind(d.px.connection)
+            .bind(format!("pairing-{}", Uuid::new_v4()))
+            .execute(&su)
+            .await
+            .expect("make the connection pairing_pending");
+        }
+        let (status, body) = send_6760(
+            &client,
+            reqwest::Method::DELETE,
+            format!("{base}/v1/workspaces/{ws}/members/{}", d.owner),
+            &d.px.fixture.human_jwt,
+            None,
+        )
+        .await;
+        assert_eq!(status, 200, "{state}: {body}");
+        let facts = retired_facts_6760(&su, &d.px).await;
+        assert_eq!(facts.status, retired, "{state}");
+        assert_eq!(facts.live_credentials, 0, "{state}");
+        assert!(facts.paused, "{state}");
+        assert_eq!(facts.pending_forwards, 0, "{state}");
+        assert_eq!(facts.pending_seats, 0, "{state}");
+    }
 }

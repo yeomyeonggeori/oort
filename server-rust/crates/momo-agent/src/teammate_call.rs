@@ -572,6 +572,53 @@ pub async fn channel_call_value_in_tx(
     Ok(raw.map(|raw| TeammateCallValue::from_stored(Some(&raw))))
 }
 
+/// 한 채널에 앉은 개인 바깥 연결 하나의 팀원 호출 값 — 읽는 응답(설정 화면 · 멘션 고르개)이 싣는
+/// 것은 이 셋뿐이다: 어느 에이전트인가, 누가 주인인가, 지금 값.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChannelCallValue {
+    pub agent_member_id: Uuid,
+    pub owner_member_id: Uuid,
+    pub value: TeammateCallValue,
+}
+
+/// 그 채널에 지금 앉아 있는(활성 연결의 채널 집합 안) 개인 바깥 연결마다의 값. 값 행이 없으면
+/// 「주인만」. 누가 읽어도 되는지는 부르는 라우트가 먼저 본다(그 채널을 지금 읽는 비게스트 멤버).
+pub async fn channel_call_values_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+) -> Result<Vec<ChannelCallValue>, DbError> {
+    let rows = sqlx::query(
+        "SELECT a.member_id AS agent_member_id, a.personal_external_owner_id AS owner_member_id, \
+                p.value \
+           FROM agent a \
+           JOIN hosted_agent_connection hc \
+             ON hc.workspace_id = a.workspace_id AND hc.agent_member_id = a.member_id \
+            AND hc.status = 'active' \
+           LEFT JOIN hosted_channel_call_policy p \
+             ON p.workspace_id = a.workspace_id AND p.agent_member_id = a.member_id \
+            AND p.channel_id = $2 \
+          WHERE a.workspace_id = $1 AND a.personal_external_owner_id IS NOT NULL \
+            AND $2 = ANY(hosted_connection_channel_ids(hc.workspace_id, hc.id)) \
+          ORDER BY a.member_id",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
+    rows.iter()
+        .map(|row| {
+            let value: Option<String> = row.try_get("value").map_err(DbError::from)?;
+            Ok(ChannelCallValue {
+                agent_member_id: row.try_get("agent_member_id").map_err(DbError::from)?,
+                owner_member_id: row.try_get("owner_member_id").map_err(DbError::from)?,
+                value: TeammateCallValue::from_stored(value.as_deref()),
+            })
+        })
+        .collect()
+}
+
 /// 값 바꾸기의 결과.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SetValueOutcome {
@@ -696,6 +743,45 @@ pub async fn cancel_pending_forwards_in_tx(
     Ok(result.rows_affected())
 }
 
+/// 주인이 더는 활성 비게스트 멤버가 아니게 된 트랜잭션에서(PX1 끝 문장) 그 주인의 모든 개인 바깥
+/// 연결에 걸린 기다리는 요청을 닫는다 — 「확인 뒤 전달」 요청(넘기지 않은 채 `cancelled`)과 앉히기
+/// 요청(`cancelled`). 돌려주는 값은 (닫은 확인 요청 수, 닫은 앉히기 요청 수).
+pub async fn close_owner_pending_requests_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    owner_member_id: Uuid,
+) -> Result<(u64, u64), DbError> {
+    let forwards = sqlx::query(
+        "UPDATE hosted_teammate_forward f \
+            SET status = 'cancelled', decided_at = now() \
+           FROM agent a \
+          WHERE f.workspace_id = $1 AND a.workspace_id = f.workspace_id \
+            AND a.member_id = f.agent_member_id AND a.personal_external_owner_id = $2 \
+            AND f.status = 'pending'",
+    )
+    .bind(workspace_id)
+    .bind(owner_member_id)
+    .execute(&mut *conn)
+    .await
+    .map_err(DbError::from)?
+    .rows_affected();
+    let seats = sqlx::query(
+        "UPDATE hosted_seat_request r \
+            SET status = 'cancelled', decided_at = now() \
+           FROM agent a \
+          WHERE r.workspace_id = $1 AND a.workspace_id = r.workspace_id \
+            AND a.member_id = r.agent_member_id AND a.personal_external_owner_id = $2 \
+            AND r.status = 'pending'",
+    )
+    .bind(workspace_id)
+    .bind(owner_member_id)
+    .execute(&mut *conn)
+    .await
+    .map_err(DbError::from)?
+    .rows_affected();
+    Ok((forwards, seats))
+}
+
 /// 한 「확인 뒤 전달」 요청.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ForwardRequest {
@@ -709,6 +795,7 @@ pub struct ForwardRequest {
 }
 
 /// 확인 요청 하나를 만든다(T3). 같은 글 · 같은 에이전트에는 하나뿐이다(`None` = 이미 있음).
+/// 돌려주는 값은 (요청 id, 끝나는 때) — 확인 카드가 끝나는 때를 싣는다.
 /// 일감 · 받은함 줄 · 신호는 만들지 않는다. 저장된 부른 글의 지금 본문 해시를 요청 행에 못 박는다 —
 /// 넘길 때 본문이 다르면 넘기지 않는다([`forward_body_unchanged_in_tx`]). 그 글을 못 읽으면 요청도 0.
 #[allow(clippy::too_many_arguments)]
@@ -721,8 +808,8 @@ pub async fn create_forward_request_in_tx(
     message_id: Uuid,
     root_id: Option<Uuid>,
     requester_member_id: Uuid,
-) -> Result<Option<Uuid>, DbError> {
-    sqlx::query_scalar(
+) -> Result<Option<(Uuid, chrono::DateTime<chrono::Utc>)>, DbError> {
+    sqlx::query_as(
         "INSERT INTO hosted_teammate_forward \
            (workspace_id, agent_member_id, connection_id, channel_id, message_id, root_id, \
             requester_member_id, expires_at, body_sha256) \
@@ -731,7 +818,7 @@ pub async fn create_forward_request_in_tx(
            FROM message m \
           WHERE m.workspace_id = $1 AND m.channel_id = $4 AND m.id = $5 \
          ON CONFLICT (workspace_id, agent_member_id, message_id) DO NOTHING \
-         RETURNING id",
+         RETURNING id, expires_at",
     )
     .bind(workspace_id)
     .bind(agent_member_id)
@@ -744,6 +831,51 @@ pub async fn create_forward_request_in_tx(
     .fetch_optional(&mut *conn)
     .await
     .map_err(DbError::from)
+}
+
+/// 한 번의 훑기에서 한 공간의 기한 지난 확인 요청을 닫는 수의 상한.
+pub const FORWARD_SWEEP_BATCH: i64 = 50;
+
+/// 기한이 지났는데 아무도 결정하지 않은 확인 요청을 닫는다(`pending` → `expired`, 일감 0).
+/// 한 문장의 UPDATE라 같은 요청은 한 번만 닫히고(결정 라우트와 겨뤄도 `status = 'pending'`을
+/// 먼저 바꾼 쪽만 행을 돌려받는다), 다른 트랜잭션이 잠근 행은 건너뛰어 다음 훑기에 맡긴다.
+/// 돌려받은 요청마다 부르는 쪽이 감사 줄(`expired`)과 끝 알림을 남긴다.
+pub async fn expire_overdue_forwards_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    limit: i64,
+) -> Result<Vec<ForwardRequest>, DbError> {
+    let rows = sqlx::query(
+        "UPDATE hosted_teammate_forward f \
+            SET status = 'expired', decided_at = now() \
+          WHERE f.workspace_id = $1 AND f.status = 'pending' \
+            AND f.id IN (SELECT o.id FROM hosted_teammate_forward o \
+                          WHERE o.workspace_id = $1 AND o.status = 'pending' \
+                            AND o.expires_at <= now() \
+                          ORDER BY o.expires_at, o.id \
+                          LIMIT $2 \
+                          FOR UPDATE SKIP LOCKED) \
+        RETURNING f.id, f.agent_member_id, f.connection_id, f.channel_id, f.message_id, \
+                  f.root_id, f.requester_member_id",
+    )
+    .bind(workspace_id)
+    .bind(limit.max(0))
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
+    rows.iter()
+        .map(|row| {
+            Ok(ForwardRequest {
+                id: row.try_get("id").map_err(DbError::from)?,
+                agent_member_id: row.try_get("agent_member_id").map_err(DbError::from)?,
+                connection_id: row.try_get("connection_id").map_err(DbError::from)?,
+                channel_id: row.try_get("channel_id").map_err(DbError::from)?,
+                message_id: row.try_get("message_id").map_err(DbError::from)?,
+                root_id: row.try_get("root_id").map_err(DbError::from)?,
+                requester_member_id: row.try_get("requester_member_id").map_err(DbError::from)?,
+            })
+        })
+        .collect()
 }
 
 /// 주인의 결정 결과.
@@ -1156,6 +1288,76 @@ pub async fn forward_body_unchanged_in_tx(
     .fetch_one(&mut *conn)
     .await
     .map_err(DbError::from)
+}
+
+/// 사람이 읽는 실행 응답의 호출자 칸(PX3의 사람 쪽, #6760 fix2) — 저장된 사실에서만: 실행의 부른 글
+/// 작성자 · 에이전트의 개인 바깥 연결 주인 · 넘김 기록.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunInvoker {
+    pub relation: InvokerRelation,
+    pub display_name: String,
+    /// 「확인 뒤 전달」로 주인이 넘겨 생긴 실행.
+    pub forwarded_by_owner: bool,
+}
+
+/// 실행 id들 가운데 개인 바깥 연결의 실행이면서 부른 글이 있는 것만 호출자 칸을 돌려준다(그 밖은 없음 —
+/// 팀 연결 · 다른 에이전트의 응답 꼴은 그대로). 읽는 사람이 게스트(공간 또는 그 채널)면 없음 — 게스트에게
+/// 주인이 누구인지 보이지 않는다(채널 값 읽기의 404와 같은 규칙). 부르는 라우트는 그 채널을 읽는 사람의 트랜잭션에서
+/// 부른다(실행 행 자체가 이미 그 사람에게 보이는 것만).
+pub async fn run_invokers_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    viewer_member_id: Uuid,
+    run_ids: &[Uuid],
+) -> Result<std::collections::HashMap<Uuid, RunInvoker>, DbError> {
+    if run_ids.is_empty() {
+        return Ok(std::collections::HashMap::new());
+    }
+    let rows = sqlx::query(
+        "SELECT r.id AS run_id, \
+                (m.author_member_id = a.personal_external_owner_id) AS is_owner, \
+                COALESCE(au.display_name, '') AS display_name, \
+                EXISTS (SELECT 1 FROM hosted_teammate_forward f \
+                         WHERE f.workspace_id = r.workspace_id \
+                           AND f.agent_member_id = r.agent_member_id \
+                           AND f.message_id = r.trigger_message_id \
+                           AND f.status = 'forwarded') AS forwarded \
+           FROM agent_run r \
+           JOIN agent a ON a.workspace_id = r.workspace_id AND a.member_id = r.agent_member_id \
+            AND a.personal_external_owner_id IS NOT NULL \
+           JOIN message m ON m.id = r.trigger_message_id AND m.channel_id = r.channel_id \
+           JOIN member au ON au.workspace_id = r.workspace_id AND au.id = m.author_member_id \
+          WHERE r.workspace_id = $1 AND r.id = ANY($2) \
+            AND EXISTS (SELECT 1 FROM workspace_membership vw \
+                          JOIN membership vm \
+                            ON vm.workspace_id = vw.workspace_id AND vm.member_id = vw.member_id \
+                           AND vm.channel_id = r.channel_id AND vm.left_at IS NULL \
+                         WHERE vw.workspace_id = r.workspace_id AND vw.member_id = $3 \
+                           AND vw.role <> 'guest' AND COALESCE(vm.role::text, '') <> 'guest')",
+    )
+    .bind(workspace_id)
+    .bind(run_ids)
+    .bind(viewer_member_id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
+    let mut invokers = std::collections::HashMap::with_capacity(rows.len());
+    for row in &rows {
+        let is_owner: bool = row.try_get("is_owner").map_err(DbError::from)?;
+        invokers.insert(
+            row.try_get::<Uuid, _>("run_id").map_err(DbError::from)?,
+            RunInvoker {
+                relation: if is_owner {
+                    InvokerRelation::Owner
+                } else {
+                    InvokerRelation::Teammate
+                },
+                display_name: row.try_get("display_name").map_err(DbError::from)?,
+                forwarded_by_owner: row.try_get("forwarded").map_err(DbError::from)?,
+            },
+        );
+    }
+    Ok(invokers)
 }
 
 /// 주인이 읽는 부른 사람별 작업 수와 때(R76 · 이슈 「일감 표시」 넷째 줄).

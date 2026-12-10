@@ -897,7 +897,7 @@ pub async fn progress(
     Ok(Json(AgentRunProgressPageResponse {
         runs: rows
             .into_iter()
-            .map(|(row, bundle)| progress_dto(&row, bundle))
+            .map(|(row, bundle, invoker)| progress_dto(&row, bundle, invoker))
             .collect(),
     }))
 }
@@ -916,7 +916,14 @@ async fn assemble_progress_in_tx(
     member_id: Uuid,
     base: Vec<RunProgressBase>,
     now: chrono::DateTime<Utc>,
-) -> Result<Vec<(RunProgressRow, Option<AgentRunBundleDto>)>, momo_db::DbError> {
+) -> Result<
+    Vec<(
+        RunProgressRow,
+        Option<AgentRunBundleDto>,
+        Option<momo_agent::teammate_call::RunInvoker>,
+    )>,
+    momo_db::DbError,
+> {
     let wanting_job: Vec<(Uuid, Uuid)> = base
         .iter()
         .filter(|run| matches!(run.summary.status, RunStatus::Queued | RunStatus::Running))
@@ -968,12 +975,19 @@ async fn assemble_progress_in_tx(
     // grouped read for the whole page, keyed by run id and by nothing else.
     let mut spent =
         momo_agent::team_ai_task::spent_by_run_in_tx(conn, workspace_id, &run_ids).await?;
+    // #6760 fix2 (ADR-0162 증보 13 PX3, the people's side): who called a member's own external
+    // connection's run — from the stored trigger author, the agent's owner and the forward record.
+    // Absent for every other agent's run.
+    let mut invokers =
+        momo_agent::teammate_call::run_invokers_in_tx(conn, workspace_id, member_id, &run_ids)
+            .await?;
     Ok(rows
         .into_iter()
         .map(|mut row| {
             row.spent = spent.remove(&row.summary.id);
             let bundle = bundles.remove(&row.summary.id);
-            (row, bundle)
+            let invoker = invokers.remove(&row.summary.id);
+            (row, bundle, invoker)
         })
         .collect())
 }
@@ -1003,8 +1017,19 @@ async fn job_facts_in_tx(
     )
 }
 
-fn progress_dto(row: &RunProgressRow, bundle: Option<AgentRunBundleDto>) -> AgentRunProgressDto {
+fn progress_dto(
+    row: &RunProgressRow,
+    bundle: Option<AgentRunBundleDto>,
+    invoker: Option<momo_agent::teammate_call::RunInvoker>,
+) -> AgentRunProgressDto {
     AgentRunProgressDto {
+        invoker_relation: invoker
+            .as_ref()
+            .map(|invoker| invoker.relation.as_wire().to_string()),
+        invoker_display_name: invoker.as_ref().map(|invoker| invoker.display_name.clone()),
+        forwarded_by_owner: invoker
+            .as_ref()
+            .and_then(|invoker| invoker.forwarded_by_owner.then_some(true)),
         id: row.summary.id.to_string(),
         channel_id: row.summary.channel_id.to_string(),
         agent_member_id: row.agent_member_id.to_string(),
@@ -1185,7 +1210,7 @@ pub async fn active(
     Ok(Json(AgentRunActivePageResponse {
         runs: rows
             .into_iter()
-            .map(|(row, bundle)| progress_dto(&row, bundle))
+            .map(|(row, bundle, invoker)| progress_dto(&row, bundle, invoker))
             .collect(),
         agents,
         next_cursor: next_cursor.map(|id| id.to_string()),

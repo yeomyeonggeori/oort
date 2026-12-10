@@ -611,8 +611,8 @@ pub(crate) async fn route_agent_mentions_in_tx(
                     send.author_member_id,
                 )
                 .await?;
-                if let Some(forward_id) = created {
-                    forward_card(&mut *conn, &send, agent, forward_id).await?;
+                if let Some((forward_id, expires_at)) = created {
+                    forward_card(&mut *conn, &send, agent, forward_id, expires_at).await?;
                 }
             }
             record_teammate_call(
@@ -2046,6 +2046,7 @@ async fn forward_card(
     send: &MentionSend<'_>,
     agent: &MentionCandidate,
     forward_id: Uuid,
+    expires_at: chrono::DateTime<chrono::Utc>,
 ) -> Result<(), DbError> {
     let Some(personal) = agent.personal_external.as_ref() else {
         return Ok(());
@@ -2065,6 +2066,9 @@ async fn forward_card(
                 "notice_for_member_id": personal.owner_member_id,
                 "requester_member_id": send.author_member_id,
                 "trigger_message_id": send.message_id,
+                // When the request closes on its own (#6760 fix2): after this the owner can no
+                // longer forward it and the sweep closes it.
+                "expires_at_ms": expires_at.timestamp_millis(),
             }),
             root_id: Some(notice_root(send.message_id, send.root_id)),
             reply_to_id: None,
@@ -2076,6 +2080,158 @@ async fn forward_card(
     )
     .await?;
     Ok(())
+}
+
+/// `message.props.source` of the line that tells a teammate their 「확인 뒤 전달」 call ended
+/// without being forwarded (#6760 fix2, ADR-0193 D19 증보 T3).
+pub(crate) const TEAMMATE_FORWARD_END_SOURCE: &str = "server.teammate_forward_end.v1";
+
+/// Why a 「확인 뒤 전달」 call ended without a job — the three ends its teammate is told about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ForwardEnd {
+    /// The owner chose not to forward it.
+    Declined,
+    /// Nobody decided before its deadline.
+    Expired,
+    /// The called message was edited after the request, so what the owner saw is not what
+    /// would leave.
+    BodyChanged,
+}
+
+impl ForwardEnd {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Declined => "declined",
+            Self::Expired => "expired",
+            Self::BodyChanged => "body_changed",
+        }
+    }
+
+    /// The audit outcome a teammate-call row carries, back to the end it names.
+    pub(crate) fn from_outcome(outcome: &str) -> Option<Self> {
+        match outcome {
+            "declined" => Some(Self::Declined),
+            "expired" => Some(Self::Expired),
+            "body_changed" => Some(Self::BodyChanged),
+            _ => None,
+        }
+    }
+
+    fn sentence(self) -> &'static str {
+        match self {
+            Self::Declined => "주인이 이 부름을 넘기지 않았어요.",
+            Self::Expired => "주인이 정해진 때까지 확인하지 않아 이 부름이 닫혔어요.",
+            Self::BodyChanged => "부른 글이 바뀌어 이 부름은 넘기지 않았어요. 다시 불러 주세요.",
+        }
+    }
+}
+
+/// Tell the teammate, once, that their 「확인 뒤 전달」 call ended without being forwarded (#6760
+/// fix2). One system line in the called thread through the single message path, in the agent's
+/// name, addressed to the requester (`notice_for_member_id`), naming which call
+/// (`trigger_message_id`) and why (`reason`) — never the call's text. `client_msg_id` is the
+/// forward's own id, so a second close of the same request cannot add a second line (the card
+/// already uses the trigger's id for the same author). A forwarded call gets no line: its work
+/// shows.
+///
+/// The line never undoes the close it reports: a channel archived or a call deleted since gets no
+/// line, and a write that fails anyway is rolled back to a savepoint and logged — the request
+/// stays closed, its audit row stays, and a sweep does not stall on it. Returns whether a line was
+/// written.
+pub(crate) async fn forward_end_notice_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    request: &teammate_call::ForwardRequest,
+    end: ForwardEnd,
+) -> Result<bool, DbError> {
+    let place_live: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM channel c \
+                          JOIN message m ON m.workspace_id = c.workspace_id \
+                           AND m.channel_id = c.id AND m.id = $3 AND m.deleted_at IS NULL \
+                         WHERE c.workspace_id = $1 AND c.id = $2 AND c.archived_at IS NULL)",
+    )
+    .bind(workspace_id)
+    .bind(request.channel_id)
+    .bind(request.message_id)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
+    if !place_live {
+        return Ok(false);
+    }
+    let mut savepoint = sqlx::Connection::begin(&mut *conn)
+        .await
+        .map_err(DbError::from)?;
+    let sent = send_thread_notice_in_tx(
+        &mut savepoint,
+        workspace_id,
+        NewMessage {
+            channel_id: request.channel_id,
+            author_member_id: request.agent_member_id,
+            message_type: MessageType::System,
+            body: Some(end.sentence().to_string()),
+            props: serde_json::json!({
+                "source": TEAMMATE_FORWARD_END_SOURCE,
+                "forward_id": request.id,
+                "agent_member_id": request.agent_member_id,
+                "notice_for_member_id": request.requester_member_id,
+                "trigger_message_id": request.message_id,
+                "reason": end.as_str(),
+            }),
+            root_id: Some(notice_root(request.message_id, request.root_id)),
+            reply_to_id: None,
+            client_msg_id: Some(request.id),
+            run_id: None,
+            hlc_ts: None,
+            hlc_count: None,
+        },
+    )
+    .await;
+    match sent {
+        Ok(_) => {
+            savepoint.commit().await.map_err(DbError::from)?;
+            Ok(true)
+        }
+        Err(error) => {
+            tracing::warn!(%workspace_id, forward_id = %request.id, %error,
+                "teammate forward end line not written; the request stays closed");
+            savepoint.rollback().await.map_err(DbError::from)?;
+            Ok(false)
+        }
+    }
+}
+
+/// The periodic close of 「확인 뒤 전달」 requests nobody decided before their deadline (#6760
+/// fix2): at most [`teammate_call::FORWARD_SWEEP_BATCH`] per workspace per pass, each moved
+/// `pending` → `expired` once (one UPDATE; a request the owner is deciding right now is skipped
+/// and left to that decision), each with one teammate-call audit row (outcome `expired`, no body)
+/// and one end line to its teammate. Returns how many were closed.
+pub(crate) async fn close_expired_forwards_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+) -> Result<usize, DbError> {
+    let expired = teammate_call::expire_overdue_forwards_in_tx(
+        &mut *conn,
+        workspace_id,
+        teammate_call::FORWARD_SWEEP_BATCH,
+    )
+    .await?;
+    for request in &expired {
+        teammate_call::record_teammate_call_in_tx(
+            &mut *conn,
+            workspace_id,
+            request.requester_member_id,
+            request.channel_id,
+            request.agent_member_id,
+            Some(request.connection_id),
+            Some(teammate_call::TeammateCallValue::ConfirmFirst),
+            ForwardEnd::Expired.as_str(),
+            None,
+        )
+        .await?;
+        forward_end_notice_in_tx(&mut *conn, workspace_id, request, ForwardEnd::Expired).await?;
+    }
+    Ok(expired.len())
 }
 
 /// An audited no-op — Swift `insertMentionDiagnostic` (:2195-2228).

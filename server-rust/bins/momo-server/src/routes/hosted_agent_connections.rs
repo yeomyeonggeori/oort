@@ -18,7 +18,7 @@ use momo_auth::{
     validate_artifact_seeds, validate_artifact_status, validate_channel_ids,
     validate_hosted_scopes, HostedArtifact, HostedArtifactAck, HostedArtifactAcknowledgement,
     HostedArtifactSeed, HostedConnection, HostedDisconnectCompletion, HostedDisconnectStart,
-    HostedMutation, Principal,
+    HostedDisconnectStarted, HostedMutation, Principal,
 };
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_settings::{
@@ -940,6 +940,60 @@ pub async fn put_teammate_call(
     })))
 }
 
+/// `GET /v1/workspaces/{ws}/channels/{ch}/teammate-calls` (#6760 fix2, ADR-0193 D19 증보 T1).
+///
+/// The per-channel teammate-call value of every member's own external connection seated in this
+/// channel — what the owner's settings screen and the mention picker read. Only a person who reads
+/// this channel now (an active non-guest member of it, the channel not archived) gets an answer;
+/// anyone else — a guest included, so no owner is named to a guest — gets the not-found answer a
+/// missing channel gets. Each entry is the agent, its owner and the value: nothing else (no
+/// connection, no counts, no seat state beyond "seated here").
+pub async fn get_channel_teammate_calls(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    Path((workspace, channel)): Path<(String, String)>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    require_human(&principal, "a member of this channel is required")?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let channel_id = path_uuid(&channel, "invalid channel id")?;
+    let actor = principal.member_id;
+    let values = settle_db(
+        "hosted_agent_connections.get_channel_teammate_calls",
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                if !momo_agent::teammate_call::member_reads_channel_now_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    actor,
+                )
+                .await?
+                {
+                    return Ok(Err(ApiError::not_found("channel not found")));
+                }
+                Ok(Ok(momo_agent::teammate_call::channel_call_values_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                )
+                .await?))
+            })
+        })
+        .await,
+    )?;
+    Ok(Json(json!({
+        "channelId": channel_id,
+        "agents": values
+            .iter()
+            .map(|entry| json!({
+                "agentMemberId": entry.agent_member_id,
+                "ownerMemberId": entry.owner_member_id,
+                "value": entry.value.as_wire(),
+            }))
+            .collect::<Vec<_>>(),
+    })))
+}
+
 /// `message.props.source` of the seat-request card a personal connection's owner raises (PX2).
 pub(crate) const SEAT_REQUEST_CARD_SOURCE: &str = "server.hosted_seat_request.v1";
 
@@ -1287,6 +1341,18 @@ pub async fn decide_teammate_forward(
                     None,
                 )
                 .await?;
+                // #6760 fix2 (T3): the teammate is told once when their call ends without being
+                // forwarded — not forwarded, past its deadline, or the called message changed.
+                if let Some(end) = crate::routes::agent_mentions::ForwardEnd::from_outcome(outcome)
+                {
+                    crate::routes::agent_mentions::forward_end_notice_in_tx(
+                        conn,
+                        workspace_id,
+                        &request,
+                        end,
+                    )
+                    .await?;
+                }
                 Ok(Ok(match outcome {
                     "forwarded" => "forwarded",
                     "declined" => "declined",
@@ -1499,6 +1565,208 @@ pub async fn agent_liveness(
     Ok(Json(dto))
 }
 
+/// What follows a disconnect start that changed something, in the same tenant transaction
+/// (HAP-E6): work already handed out to the agent stops here (jobs suppressed, leases
+/// released), the eye of a run no longer taken comes off, and one `disconnect_started` audit
+/// row names the trigger. Shared by the operator's disconnect and the owner-departure retire
+/// below, so the two cannot drift.
+async fn settle_disconnect_started_in_tx(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    started: &HostedDisconnectStarted,
+    actor: Uuid,
+    via_token_id: Option<Uuid>,
+    trigger: &str,
+) -> Result<(), momo_db::DbError> {
+    let agent_member_id = started.connection.agent_member_id;
+    let suppression =
+        momo_outbox::suppress_hosted_agent_jobs_in_tx(conn, workspace_id, agent_member_id)
+            .await
+            .map_err(momo_db::DbError::from)?;
+    // ADR-0200 증보 8 L3 (#6067): a lease handed back (or a job closed) — the eye of a run no
+    // longer taken comes off, in this tx.
+    momo_messaging::status_reaction::on_agent_jobs_released_in_tx(
+        conn,
+        workspace_id,
+        agent_member_id,
+    )
+    .await?;
+    write_audit(
+        conn,
+        &AuditEntry::new(workspace_id, "hosted_agent.connection.disconnect_started")
+            .by(actor)
+            .about(agent_member_id)
+            .target("hosted_agent_connection", started.connection.id)
+            .via_token(via_token_id)
+            .with_schema(
+                "momo.hosted_agent.connection.disconnect_started.v1",
+                json!({
+                    "status": "cleanup_pending",
+                    "revoked_credential_count": started.revoked_credential_count,
+                    "suppressed_job_count": suppression.suppressed_jobs,
+                    "released_lease_count": suppression.released_leases,
+                    "artifact_count": started.artifacts.len(),
+                    "trigger": trigger
+                }),
+            ),
+    )
+    .await?;
+    Ok(())
+}
+
+/// Why a personal external connection's owner stopped being an active non-guest member
+/// (ADR-0162 증보 13 PX1 끝 문장, #6760).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OwnerDeparture {
+    /// The owner left the workspace (`DELETE …/members/me`).
+    Left,
+    /// An admin removed the owner (`DELETE …/members/{member}`).
+    Removed,
+    /// An admin suspended the owner (`POST …/members/{member}/suspend`).
+    Suspended,
+    /// An admin made the owner a guest (`PATCH …/members/{member}/role` to `guest`).
+    MadeGuest,
+}
+
+impl OwnerDeparture {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Left => "owner_left",
+            Self::Removed => "owner_removed",
+            Self::Suspended => "owner_suspended",
+            Self::MadeGuest => "owner_made_guest",
+        }
+    }
+}
+
+/// `audit_log.action` of one owner departure that retired at least one personal connection or
+/// closed at least one waiting request.
+pub(crate) const OWNER_DEPARTED_ACTION: &str = "hosted_agent.personal_external.owner_departed";
+
+/// ADR-0162 증보 13 PX1 끝 문장 (#6760): the owner of a member's own external connection stops
+/// being an active non-guest member — in **the same transaction** as that change, every such
+/// connection of theirs stops:
+///
+/// * `detected` / `active` → the operator's own disconnect start (`start_hosted_disconnect_in_tx`):
+///   every credential of the connection revoked (static bearer and OAuth access · refresh alike,
+///   they all carry `hosted_connection_id`), the dedicated agent paused, the doorbell cleared, the
+///   connection `cleanup_pending` with its manifest, then [`settle_disconnect_started_in_tx`]
+///   (jobs suppressed, leases released, one audit row with this cause as its trigger). An
+///   authorization code not yet exchanged dies with it: the exchange needs a `detected` connection.
+/// * `pairing_pending` → the pairing lifecycle's own retire (`invalidate_hosted_lifecycle_in_tx`,
+///   under the connection's `FOR UPDATE`): `expired`, so the pairing value can never be used.
+/// * every waiting 「확인 뒤 전달」 and seat request of the owner's agents → `cancelled` (no job).
+///
+/// Nothing here comes back on its own: a reinstated or re-promoted owner finds a connection that
+/// is `cleanup_pending` / `expired`, and turning one on again is the owner's own act (a new
+/// connection). Any failure rolls the whole membership change back with it (`?`, no savepoint).
+/// Selection is by `agent.personal_external_owner_id` only — a team connection an admin made is
+/// never touched by its maker leaving. Returns how many connections were retired.
+pub(crate) async fn retire_departed_owner_connections_in_tx(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    owner_member_id: Uuid,
+    actor_member_id: Uuid,
+    via_token_id: Option<Uuid>,
+    cause: OwnerDeparture,
+) -> Result<u64, momo_db::DbError> {
+    let live: Vec<(Uuid, Uuid, String)> = momo_db::sqlx::query_as(
+        "SELECT hc.id, hc.agent_member_id, hc.status::text \
+           FROM hosted_agent_connection hc \
+           JOIN agent a ON a.workspace_id = hc.workspace_id AND a.member_id = hc.agent_member_id \
+          WHERE hc.workspace_id = $1 AND a.personal_external_owner_id = $2 \
+            AND hc.status IN ('pairing_pending', 'detected', 'active') \
+          ORDER BY hc.id",
+    )
+    .bind(workspace_id)
+    .bind(owner_member_id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(momo_db::DbError::from)?;
+    let mut retired: Vec<serde_json::Value> = Vec::with_capacity(live.len());
+    for (connection_id, agent_member_id, status) in live {
+        let mut revoked_credential_count = 0_i64;
+        let mut changed = false;
+        if status == "pairing_pending" {
+            let locked: Option<String> = momo_db::sqlx::query_scalar(
+                "SELECT status::text FROM hosted_agent_connection \
+                  WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+            )
+            .bind(workspace_id)
+            .bind(connection_id)
+            .fetch_optional(&mut *conn)
+            .await
+            .map_err(momo_db::DbError::from)?;
+            if locked.as_deref() == Some("pairing_pending") {
+                momo_auth::hosted_connection::invalidate_hosted_lifecycle_in_tx(
+                    conn,
+                    workspace_id,
+                    connection_id,
+                    agent_member_id,
+                )
+                .await
+                .map_err(momo_db::DbError::from)?;
+                changed = true;
+            }
+        } else if let HostedDisconnectStart::Applied(started) =
+            start_hosted_disconnect_in_tx(conn, workspace_id, connection_id, actor_member_id, &[])
+                .await
+                .map_err(momo_db::DbError::from)?
+        {
+            if started.changed {
+                revoked_credential_count = started.revoked_credential_count;
+                settle_disconnect_started_in_tx(
+                    conn,
+                    workspace_id,
+                    &started,
+                    actor_member_id,
+                    via_token_id,
+                    cause.as_str(),
+                )
+                .await?;
+                changed = true;
+            }
+        }
+        if changed {
+            retired.push(json!({
+                "connection_id": connection_id,
+                "agent_member_id": agent_member_id,
+                "previous_status": status,
+                "revoked_credential_count": revoked_credential_count,
+            }));
+        }
+    }
+    let (cancelled_forwards, cancelled_seat_requests) =
+        momo_agent::teammate_call::close_owner_pending_requests_in_tx(
+            conn,
+            workspace_id,
+            owner_member_id,
+        )
+        .await?;
+    let count = retired.len() as u64;
+    if count > 0 || cancelled_forwards > 0 || cancelled_seat_requests > 0 {
+        write_audit(
+            conn,
+            &AuditEntry::new(workspace_id, OWNER_DEPARTED_ACTION)
+                .by(actor_member_id)
+                .about(owner_member_id)
+                .target("member", owner_member_id)
+                .via_token(via_token_id)
+                .with_schema(
+                    "momo.hosted_agent.personal_external_owner_departed.v1",
+                    json!({
+                        "cause": cause.as_str(),
+                        "connections": retired,
+                        "cancelled_forwards": cancelled_forwards,
+                        "cancelled_seat_requests": cancelled_seat_requests,
+                    }),
+                ),
+        )
+        .await?;
+    }
+    Ok(count)
+}
+
 /// `POST /v1/workspaces/{ws}/hosted-agent-connections/{connection}/disconnect`.
 ///
 /// One transaction, five effects (ADR-0162 HAP-E6): the connection's live
@@ -1579,44 +1847,13 @@ pub async fn disconnect(
                     }
                 };
                 if started.changed {
-                    // The same tenant transaction: work that was already handed
-                    // out stops here, not on the next poll.
-                    let suppression = momo_outbox::suppress_hosted_agent_jobs_in_tx(
+                    settle_disconnect_started_in_tx(
                         conn,
                         workspace_id,
-                        started.connection.agent_member_id,
-                    )
-                    .await
-                    .map_err(momo_db::DbError::from)?;
-                    // ADR-0200 증보 8 L3 (#6067): a lease handed back (or a job closed) — the eye of a run no
-                    // longer taken comes off, in this tx.
-                    momo_messaging::status_reaction::on_agent_jobs_released_in_tx(
-                        conn,
-                        workspace_id,
-                        started.connection.agent_member_id,
-                    )
-                    .await?;
-                    write_audit(
-                        conn,
-                        &AuditEntry::new(
-                            workspace_id,
-                            "hosted_agent.connection.disconnect_started",
-                        )
-                        .by(actor)
-                        .about(started.connection.agent_member_id)
-                        .target("hosted_agent_connection", connection_id)
-                        .via_token(via_token_id)
-                        .with_schema(
-                            "momo.hosted_agent.connection.disconnect_started.v1",
-                            json!({
-                                "status": "cleanup_pending",
-                                "revoked_credential_count": started.revoked_credential_count,
-                                "suppressed_job_count": suppression.suppressed_jobs,
-                                "released_lease_count": suppression.released_leases,
-                                "artifact_count": started.artifacts.len(),
-                                "trigger": "operator"
-                            }),
-                        ),
+                        &started,
+                        actor,
+                        via_token_id,
+                        "operator",
                     )
                     .await?;
                 } else if started.merged_artifact_count > 0 {

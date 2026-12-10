@@ -596,7 +596,11 @@ pub(crate) async fn hosted_identity_is_live_in_tx(
 /// credential that somehow survived on a retired connection is inert anyway:
 /// [`prove_hosted_binding_in_tx`] admits a bearer only while it still IS its
 /// connection's `active_token_id` and that connection is `detected`/`active`.
-async fn invalidate_hosted_lifecycle_in_tx(
+///
+/// Public for one more caller (#6760, ADR-0162 증보 13 PX1): a member's own external connection
+/// still `pairing_pending` when its owner stops standing is retired here, under the same
+/// precondition — the caller locks the connection row `FOR UPDATE` first.
+pub async fn invalidate_hosted_lifecycle_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     connection_id: Uuid,

@@ -2627,6 +2627,18 @@ pub struct AgentRunProgressDto {
     pub spent: Option<AgentRunSpentDto>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub end_reason: Option<String>,
+    /// #6760 (ADR-0162 증보 13 PX3): for a run of a member's own external connection, whether
+    /// its caller is the owner or a teammate (`owner` | `teammate`), from the stored trigger
+    /// author. Absent for every other agent's run.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub invoker_relation: Option<String>,
+    /// The caller's display name, beside `invokerRelation`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub invoker_display_name: Option<String>,
+    /// `true` when the owner forwarded a teammate's 「확인 뒤 전달」 call into this run; absent
+    /// otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub forwarded_by_owner: Option<bool>,
     /// 1 = next to be claimed. Absent unless the run is unclaimed and claimable.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub queue_position: Option<i64>,
