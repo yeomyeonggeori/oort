@@ -2489,6 +2489,44 @@ export const catalog: MessageCatalog = {
       "value": "Réveil envoyé"
     }
   ],
+  "downloads.action.retryDownload": [
+    {
+      "type": 0,
+      "value": "Télécharger à nouveau"
+    }
+  ],
+  "downloads.announcement.missing": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " a été supprimé"
+    }
+  ],
+  "downloads.card.downloaded": [
+    {
+      "type": 0,
+      "value": "Téléchargé"
+    }
+  ],
+  "downloads.card.savedLocation": [
+    {
+      "type": 0,
+      "value": "Enregistré dans Téléchargements"
+    }
+  ],
+  "downloads.card.savedLocationNamed": [
+    {
+      "type": 0,
+      "value": "Téléchargements · "
+    },
+    {
+      "type": 1,
+      "value": "fileName"
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,

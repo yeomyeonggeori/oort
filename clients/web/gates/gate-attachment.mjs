@@ -70,7 +70,11 @@ function koText(key) {
         "utf8"
       )
     );
-  const catalog = { ...read("attachments.json"), ...read("common.json") };
+  const catalog = {
+    ...read("attachments.json"),
+    ...read("common.json"),
+    ...read("downloads.json"),
+  };
   const value = catalog[key];
   if (typeof value !== "string") throw new Error(`사전에 ${key}가 없다`);
   return value;
@@ -171,6 +175,8 @@ const MIME_LABEL_TEXT = mimeLabelText();
 const MISMATCH_COPY = issueCopy("mismatch");
 const TOO_LARGE_COPY = issueCopy("too-large");
 const TOO_LARGE_NEXT = issueNext("too-large");
+const DOWNLOADED_COPY = koText("downloads.card.downloaded");
+const RETRY_DOWNLOAD_COPY = koText("downloads.action.retryDownload");
 
 const port = Number(process.env.ATTACH_GATE_PORT || 5199);
 /** 인터셉트되지 않는 진짜 업로드 목적지 (B-3). */
@@ -1367,6 +1373,159 @@ async function exercisePreview(browser) {
   console.log("     PDF 는 opener 없는 application/pdf 창으로 열린다 (#2701)");
 }
 
+// ---- #6674. 파일 카드 · 사진 미리보기 · 라이트박스 내려받기 상태 -----------
+
+async function exerciseDownloadCard(browser) {
+  const archive = createArchive();
+  const context = await browser.newContext({
+    locale: "ko-KR",
+    viewport: { width: 1280, height: 900 },
+    reducedMotion: "reduce",
+  });
+  const page_ = await context.newPage();
+  await installRealtimeSocket(page_);
+  await installRoutes(context, archive);
+  await login(page_);
+  await openChannel(page_);
+
+  const fileRow = page_.locator(
+    `[data-testid="timeline-message"][data-message-id="${FILE_MSG.toLowerCase()}"]`
+  );
+  const imageRow = page_.locator(
+    `[data-testid="timeline-message"][data-message-id="${IMAGE_MSG.toLowerCase()}"]`
+  );
+  const pdfRow = page_.locator(
+    `[data-testid="timeline-message"][data-message-id="${PDF_MSG.toLowerCase()}"]`
+  );
+  await fileRow.waitFor({ timeout: 10_000 });
+  await imageRow.waitFor({ timeout: 10_000 });
+  await page_.waitForFunction(
+    (id) =>
+      document
+        .querySelector(
+          `[data-testid="timeline-message"][data-message-id="${id}"] [data-testid="attachment-image"]`
+        )
+        ?.getAttribute("data-preview") === "ready",
+    IMAGE_MSG.toLowerCase(),
+    { timeout: 15_000 }
+  );
+
+  // ① 받는 중(장면 ②): 카드 크기 · 이웃 자리 이동 0px + 진행 막대와 진행 글자.
+  let releaseFile;
+  const fileHeld = new Promise((done) => {
+    releaseFile = done;
+  });
+  await page_.route(`**/${FILE_ATTACHMENT.id}/content`, async (route) => {
+    await fileHeld;
+    await route.fulfill({
+      status: 200,
+      contentType: "text/plain",
+      body: "line 1\nline 2\n",
+    });
+  });
+
+  const card = fileRow.getByTestId("attachment-card");
+  const beforeCard = await card.boundingBox();
+  const beforeNextRow = await imageRow.boundingBox();
+  expect(beforeCard !== null && beforeNextRow !== null, "파일 카드/이웃 행 상자를 못 읽었다");
+
+  await card.hover();
+  await card.getByTestId("attachment-download").click();
+  await card.getByTestId("attachment-download-progress").waitFor({ timeout: 5_000 });
+
+  const duringCard = await card.boundingBox();
+  const duringNextRow = await imageRow.boundingBox();
+  expect(
+    Math.abs(duringCard.width - beforeCard.width) === 0 &&
+      Math.abs(duringCard.height - beforeCard.height) === 0,
+    `받는 중 카드 크기가 변했다 (${beforeCard.width}x${beforeCard.height} → ${duringCard.width}x${duringCard.height})`
+  );
+  expect(
+    Math.abs(duringNextRow.y - beforeNextRow.y) === 0,
+    `받는 중 이웃 행 자리가 움직였다 (y ${beforeNextRow.y} → ${duringNextRow.y})`
+  );
+  expect(
+    (await card.getByTestId("attachment-download-progress-label").innerText()).trim() !== "",
+    "받는 중 진행 글자가 비어 있다"
+  );
+
+  // ② 다 받음 · 브라우저(장면 ④): 「내려받았어요」만 서고 열기 · Finder에서 보기 0개.
+  releaseFile();
+  await card.getByTestId("attachment-download-done").waitFor({ timeout: 10_000 });
+  expect(
+    (await card.getByTestId("attachment-download-done").innerText()).includes(DOWNLOADED_COPY),
+    "브라우저 완료 표시가 서지 않았다"
+  );
+  expect(
+    (await card.getByTestId("attachment-download-open").count()) === 0 &&
+      (await card.getByTestId("attachment-download-reveal").count()) === 0,
+    "브라우저 카드에 열기 또는 Finder에서 보기가 섰다"
+  );
+
+  // ③ 실패 · 다시 받기(장면 ⑤): 500 실패 → 까닭 + 「다시 받기」 → 재시도 성공.
+  let pdfAttempts = 0;
+  await page_.route(`**/${PDF_ATTACHMENT.id}/content`, async (route) => {
+    pdfAttempts += 1;
+    if (pdfAttempts === 1) {
+      await route.fulfill({ status: 500, contentType: "text/plain", body: "boom" });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/pdf",
+      body: "%PDF-1.4\n%%EOF\n",
+    });
+  });
+
+  const pdfCard = pdfRow.getByTestId("attachment-card");
+  await pdfCard.hover();
+  await pdfCard.getByTestId("attachment-download").click();
+  await pdfCard.getByTestId("attachment-download-failed").waitFor({ timeout: 10_000 });
+  const retryBtn = pdfCard.getByTestId("attachment-download-retry");
+  expect(
+    (await retryBtn.count()) === 1 && (await retryBtn.innerText()).includes(RETRY_DOWNLOAD_COPY),
+    "실패 카드에 다시 받기 단추가 서지 않았다"
+  );
+  await retryBtn.click();
+  await pdfCard.getByTestId("attachment-download-done").waitFor({ timeout: 10_000 });
+
+  // ④ 사진 미리보기 · 라이트박스 공용 상태.
+  let releaseImage;
+  const imageHeld = new Promise((done) => {
+    releaseImage = done;
+  });
+  await page_.route(`**/${IMAGE_ATTACHMENT.id}/content`, async (route) => {
+    await imageHeld;
+    await route.fulfill({ status: 200, contentType: "image/png", body: PREVIEW_PNG });
+  });
+
+  const figure = imageRow.getByTestId("attachment-image");
+  await figure.hover();
+  await figure.getByTestId("attachment-download").click();
+  await figure.getByTestId("attachment-image-download-status").waitFor({ timeout: 5_000 });
+
+  await figure.locator("button").first().click();
+  const lightbox = page_.getByTestId("image-lightbox");
+  await lightbox.getByTestId("image-lightbox-download-status").waitFor({ timeout: 5_000 });
+
+  releaseImage();
+  await lightbox.getByTestId("image-lightbox-download-done").waitFor({ timeout: 10_000 });
+  expect(
+    (await lightbox.getByTestId("attachment-download-open").count()) === 0 &&
+      (await lightbox.getByTestId("attachment-download-reveal").count()) === 0,
+    "브라우저 라이트박스에 열기 또는 Finder에서 보기가 섰다"
+  );
+  await page_.keyboard.press("Escape");
+  await lightbox.waitFor({ state: "detached", timeout: 5_000 });
+  expect(
+    (await figure.getByTestId("attachment-download-done").count()) === 1,
+    "라이트박스 완료 상태가 사진 미리보기에 공유되지 않았다"
+  );
+
+  await context.close();
+  console.log("[6c] 카드 내려받기: 받는 중 0px 이동 · 브라우저 완료 · 실패/다시 받기 · 사진/라이트박스 공유 (#6674)");
+}
+
 // ---- #4775·#4841. 사진 열기·닫기 hero 전환 --------------------------------
 //
 // `gates/flows/photo-hero.mjs` 는 「인증된 대화 화면」과 「그 사진의 여는 버튼」만 받는 흐름인데 어느 게이트에도 이어져
@@ -1994,6 +2153,42 @@ async function captureShots(browser) {
       await context.close();
     }
 
+    // ⑩b #6674 파일 카드 내려받기 상태 (밝게 · 어둡게 · 좁은 폭 390).
+    for (const width of [1280, 390]) {
+      const { context, page_ } = await openBoard({ scheme, viewport: { width, height: 900 } });
+      const fileRow = page_.locator(
+        `[data-testid="timeline-message"][data-message-id="${FILE_MSG.toLowerCase()}"]`
+      );
+      const pdfRow = page_.locator(
+        `[data-testid="timeline-message"][data-message-id="${PDF_MSG.toLowerCase()}"]`
+      );
+      await fileRow.waitFor({ timeout: 10_000 });
+      let releaseSlow;
+      const slowHeld = new Promise((done) => {
+        releaseSlow = done;
+      });
+      await page_.route(`**/${FILE_ATTACHMENT.id}/content`, async (route) => {
+        await slowHeld;
+        await route.fulfill({ status: 200, contentType: "text/plain", body: "line\n" });
+      });
+      await page_.route(`**/${PDF_ATTACHMENT.id}/content`, (route) =>
+        route.fulfill({ status: 500, contentType: "text/plain", body: "error" })
+      );
+      const fileCard = fileRow.getByTestId("attachment-card");
+      await fileCard.hover();
+      await fileCard.getByTestId("attachment-download").click();
+      await fileCard.getByTestId("attachment-download-progress").waitFor({ timeout: 5_000 });
+      const pdfCard = pdfRow.getByTestId("attachment-card");
+      await pdfCard.hover();
+      await pdfCard.getByTestId("attachment-download").click();
+      await pdfCard.getByTestId("attachment-download-failed").waitFor({ timeout: 10_000 });
+      await shot(page_, width === 390 ? `download-card-narrow-${scheme}` : `download-card-active-${scheme}`);
+      releaseSlow();
+      await fileCard.getByTestId("attachment-download-done").waitFor({ timeout: 10_000 });
+      if (width === 1280) await shot(page_, `download-card-done-${scheme}`);
+      await context.close();
+    }
+
     // ⑨ 드래그 강조 (앞 판 증거에 없던 상태).
     {
       const { context, page_ } = await openBoard({ scheme });
@@ -2042,6 +2237,7 @@ async function main() {
       await run("failure", exerciseFailure);
       await run("timeline", exerciseTimeline);
       await run("preview", exercisePreview);
+      await run("download", exerciseDownloadCard);
       await run("hero", exerciseHero);
       if (process.env.ATTACH_GATE_SHOTS === "1") await captureShots(browser);
     } finally {

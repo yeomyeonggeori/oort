@@ -1,21 +1,24 @@
-import { Download, Loader2 } from "lucide-react";
-import { useState } from "react";
+import { Check, Download, Loader2 } from "lucide-react";
 import { cn } from "@/design/lib/cn";
-import { downloadAttachment } from "@/features/attachments/content";
+import {
+  useAttachmentDownload,
+  type DownloadableAttachment,
+} from "@/features/attachments/attachmentDownloadStore";
+import {
+  cardDownloadProgressText,
+  DOWNLOAD_COPY,
+} from "@/features/downloads/downloadsCopy";
 import {
   ATTACH_COPY,
   attachmentDisplayName,
-  type MessageAttachment,
 } from "@momo/core/features/attachments/model";
 import { Tooltip } from "@/design/ui/tooltip";
 import { useRowTipSide } from "@/features/timeline/rowTipSide";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
-// 타임라인 카드와 라이트박스가 같은 내려받기 상태를 쓴다. 바쁜 동안에도 버튼을
-// 비활성화하지 않는 이유는 AttachmentList의 기존 계약 그대로다: 비활성은
-// 「할 수 없음」이고, 이 상태는 「하고 있음」이다. 이 버튼이 아는 것은 하고 있다/끝났다/
-// 못 했다 셋뿐이라 퍼센트를 그리지 않는다: 잰 값 없이 퍼센트를 만들지 않는다. 잰 진행(받은
-// 바이트)은 데스크탑 셸의 다운로드 매니저가 들고 상단 오른쪽 패널이 보여 준다(#4587).
+// 타임라인 카드 · 사진 미리보기 · 라이트박스가 같은 내려받기 상태(`useAttachmentDownload`)를 쓴다.
+// 바쁜 동안에도 버튼을 비활성화하지 않는 이유는 AttachmentList의 기존 계약 그대로다:
+// 비활성은 「할 수 없음」이고, 이 상태는 「하고 있음」이다(비활성화는 포커스를 <body>로 던진다).
 export function AttachmentDownloadButton({
   workspaceId,
   channelId,
@@ -23,6 +26,7 @@ export function AttachmentDownloadButton({
   joinsMessageRow = false,
   busy: controlledBusy,
   tapTarget = false,
+  showDoneIcon = false,
   tooltipSide = "bottom",
   className,
   onBusyChange,
@@ -31,13 +35,15 @@ export function AttachmentDownloadButton({
 }: {
   workspaceId: string;
   channelId: string;
-  attachment: MessageAttachment;
+  attachment: DownloadableAttachment & { mime: string };
   /** 메시지 행의 단일 로빙 포커스 그룹에 들어가는 카드 버튼인가. */
   joinsMessageRow?: boolean;
-  /** 같은 버튼 인스턴스에서 첨부가 바뀌는 표면은 첨부 ID별 상태를 주입한다. */
+  /** 외부에서 바쁨 상태를 강제 덮어쓸 때만 사용한다. 기본은 공용 내려받기 스토어 상태다. */
   busy?: boolean;
   /** 좁은 화면에서도 독립 조작점인 경우 44px 터치 타깃을 보장한다. */
   tapTarget?: boolean;
+  /** 완료 상태에서 체크 아이콘을 보인다(라이트박스 위쪽 원형 단추). */
+  showDoneIcon?: boolean;
   /**
    * 툴팁 방향. 아래에 알약 높이만큼의 자리가 없는 자리는 위로 돌린다(#5965). `row`는 대화 줄의 파일 카드: 열릴 때 단추 자리로
    * 가른다 — 스크롤 칸 맨 위 띠에 걸리면 아래, 그 밖은 위(#5980, `rowTipSide.ts`).
@@ -50,17 +56,33 @@ export function AttachmentDownloadButton({
   onFailed?: () => void;
 }) {
   const formatMessage = useFormatMessage();
-  const [localBusy, setLocalBusy] = useState(false);
-  const busy = controlledBusy ?? localBusy;
+  const download = useAttachmentDownload(workspaceId, channelId, attachment);
+  const busy = controlledBusy ?? download.status.phase === "downloading";
+  const done = download.status.phase === "done";
   const tip = useRowTipSide();
   const byRow = tooltipSide === "row";
-  const setBusy = (next: boolean) => {
-    if (controlledBusy === undefined) setLocalBusy(next);
-    onBusyChange?.(next);
-  };
+
+  const tooltipLabel =
+    download.status.phase === "downloading"
+      ? cardDownloadProgressText(formatMessage, download.status)
+      : busy
+        ? formatMessage(ATTACH_COPY.downloading)
+        : done
+          ? formatMessage(DOWNLOAD_COPY.redownload)
+          : formatMessage(ATTACH_COPY.download);
+
+  const displayName = attachmentDisplayName(formatMessage, attachment);
+  const ariaLabel = done
+    ? formatMessage("downloads.row.actionLabel", {
+        title: displayName,
+        action: formatMessage(DOWNLOAD_COPY.redownload),
+      })
+    : formatMessage("attachments.action.downloadNamed", {
+        name: displayName,
+      });
 
   return (
-    <Tooltip label={formatMessage(busy ? ATTACH_COPY.downloading : ATTACH_COPY.download)} side={byRow ? tip.side : tooltipSide}>
+    <Tooltip label={tooltipLabel} side={byRow ? tip.side : tooltipSide}>
       <button
         type="button"
         aria-busy={busy || undefined}
@@ -71,16 +93,16 @@ export function AttachmentDownloadButton({
           // 한다. 비활성화는 포커스를 <body>로 던지고 돌려주지 않는다.
           if (busy) return;
           onStarted?.();
-          setBusy(true);
-          void downloadAttachment(workspaceId, channelId, attachment)
+          onBusyChange?.(true);
+          void download
+            .start()
             .catch(() => onFailed?.())
-            .finally(() => setBusy(false));
+            .finally(() => onBusyChange?.(false));
         }}
-        aria-label={formatMessage("attachments.action.downloadNamed", {
-          name: attachmentDisplayName(formatMessage, attachment),
-        })}
+        aria-label={ariaLabel}
         data-testid="attachment-download"
         data-busy={busy ? "" : undefined}
+        data-download-phase={download.status.phase}
         data-row-action={joinsMessageRow ? "" : undefined}
         className={cn(
           tapTarget ? "tap-target" : "touch-target",
@@ -91,6 +113,8 @@ export function AttachmentDownloadButton({
       >
         {busy ? (
           <Loader2 aria-hidden="true" className="size-4 spinner-busy" />
+        ) : done && showDoneIcon ? (
+          <Check aria-hidden="true" className="size-4" />
         ) : (
           <Download aria-hidden="true" className="size-4" />
         )}

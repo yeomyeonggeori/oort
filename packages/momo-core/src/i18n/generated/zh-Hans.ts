@@ -2309,6 +2309,44 @@ export const catalog: MessageCatalog = {
       "value": "已唤醒"
     }
   ],
+  "downloads.action.retryDownload": [
+    {
+      "type": 0,
+      "value": "重新下载"
+    }
+  ],
+  "downloads.announcement.missing": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 已被删除"
+    }
+  ],
+  "downloads.card.downloaded": [
+    {
+      "type": 0,
+      "value": "已下载"
+    }
+  ],
+  "downloads.card.savedLocation": [
+    {
+      "type": 0,
+      "value": "已保存到下载文件夹"
+    }
+  ],
+  "downloads.card.savedLocationNamed": [
+    {
+      "type": 0,
+      "value": "下载 · "
+    },
+    {
+      "type": 1,
+      "value": "fileName"
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,

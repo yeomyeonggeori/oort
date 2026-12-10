@@ -1739,15 +1739,20 @@ export const messageKeys = [
   "directory.wake.wokenLead",
   "downloads.action.open",
   "downloads.action.redownload",
+  "downloads.action.retryDownload",
   "downloads.action.reveal",
   "downloads.announcement.failed",
   "downloads.announcement.finished",
+  "downloads.announcement.missing",
   "downloads.button.done",
   "downloads.button.failed",
   "downloads.button.progress",
   "downloads.button.progressDone",
   "downloads.button.progressFailed",
   "downloads.button.title",
+  "downloads.card.downloaded",
+  "downloads.card.savedLocation",
+  "downloads.card.savedLocationNamed",
   "downloads.error.folderFailed",
   "downloads.error.notOpenable",
   "downloads.error.openFailed",
@@ -7836,11 +7841,15 @@ export const argumentSpecs = {
   "directory.wake.wokenLead": {},
   "downloads.action.open": {},
   "downloads.action.redownload": {},
+  "downloads.action.retryDownload": {},
   "downloads.action.reveal": {},
   "downloads.announcement.failed": {
     "name": "string"
   },
   "downloads.announcement.finished": {
+    "name": "string"
+  },
+  "downloads.announcement.missing": {
     "name": "string"
   },
   "downloads.button.done": {
@@ -7858,6 +7867,11 @@ export const argumentSpecs = {
     "activeCount": "number"
   },
   "downloads.button.title": {},
+  "downloads.card.downloaded": {},
+  "downloads.card.savedLocation": {},
+  "downloads.card.savedLocationNamed": {
+    "fileName": "string"
+  },
   "downloads.error.folderFailed": {},
   "downloads.error.notOpenable": {},
   "downloads.error.openFailed": {},
@@ -14724,15 +14738,20 @@ export interface MessageArgs {
   "directory.wake.wokenLead": Record<string, never>;
   "downloads.action.open": Record<string, never>;
   "downloads.action.redownload": Record<string, never>;
+  "downloads.action.retryDownload": Record<string, never>;
   "downloads.action.reveal": Record<string, never>;
   "downloads.announcement.failed": { name: string };
   "downloads.announcement.finished": { name: string };
+  "downloads.announcement.missing": { name: string };
   "downloads.button.done": { unseenCount: number };
   "downloads.button.failed": Record<string, never>;
   "downloads.button.progress": { activeCount: number };
   "downloads.button.progressDone": { activeCount: number; unseenCount: number };
   "downloads.button.progressFailed": { activeCount: number };
   "downloads.button.title": Record<string, never>;
+  "downloads.card.downloaded": Record<string, never>;
+  "downloads.card.savedLocation": Record<string, never>;
+  "downloads.card.savedLocationNamed": { fileName: string };
   "downloads.error.folderFailed": Record<string, never>;
   "downloads.error.notOpenable": Record<string, never>;
   "downloads.error.openFailed": Record<string, never>;
