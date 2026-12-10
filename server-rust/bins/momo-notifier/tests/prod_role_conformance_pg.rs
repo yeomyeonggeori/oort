@@ -1968,7 +1968,7 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
             AND c.relname NOT IN ('expression_agent_grant', 'expression_agent_call') \
             AND c.relname <> 'message_ref' \
             AND c.relname NOT IN ('work_item', 'work_item_counter', 'work_item_event', 'work_item_event_counter', 'work_item_handoff', 'work_item_handoff_notification', 'work_item_held_question') \
-            AND c.relname NOT IN ('file_collection', 'file_collection_item') \
+            AND c.relname NOT IN ('file_collection', 'file_collection_item', 'file_vault_original', 'file_collection_event') \
             AND c.relname NOT LIKE 'expression\\_set%' \
             AND NOT has_table_privilege(r.rolname, c.oid, p.priv) \
           ORDER BY 1",
@@ -2236,7 +2236,7 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
                        'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory')) AS r \
            CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) AS p(priv) \
           WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
-            AND c.relname IN ('file_collection', 'file_collection_item') \
+            AND c.relname IN ('file_collection', 'file_collection_item', 'file_vault_original', 'file_collection_event') \
             AND has_table_privilege(r.rolname, c.oid, p.priv) \
                 IS DISTINCT FROM (r.rolname = 'momo_app' AND p.priv IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE')) \
           ORDER BY 1",
@@ -2247,7 +2247,7 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
     let file_collections_tables: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
           WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
-            AND c.relname IN ('file_collection', 'file_collection_item')",
+            AND c.relname IN ('file_collection', 'file_collection_item', 'file_vault_original', 'file_collection_event')",
     )
     .fetch_one(&db.su)
     .await
@@ -2425,8 +2425,8 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
          {agent_upload_token_drift:?}"
     );
     assert_eq!(
-        file_collections_tables, 2,
-        "the scan must actually see both file_collection and file_collection_item, or it proves nothing"
+        file_collections_tables, 4,
+        "the scan must actually see file_collection, file_collection_item, file_vault_original, and file_collection_event, or it proves nothing"
     );
     assert!(
         file_collections_drift.is_empty(),

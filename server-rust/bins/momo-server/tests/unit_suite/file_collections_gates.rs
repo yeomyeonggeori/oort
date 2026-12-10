@@ -555,7 +555,7 @@ fn openapi_spec_declares_file_collection_routes_schemas_and_workspace_switch() {
                 confirmed_by_member_id: None,
                 reason: None,
                 added_at_ms: 1_700_000_000_050,
-                message: FileMessageRefDto {
+                message: Some(FileMessageRefDto {
                     id: Uuid::new_v4().to_string(),
                     channel_id: CHANNEL.to_string(),
                     channel_name: None,
@@ -563,7 +563,8 @@ fn openapi_spec_declares_file_collection_routes_schemas_and_workspace_switch() {
                     author_member_id: MEMBER.to_string(),
                     created_at_ms: 1_700_000_000_000,
                     root_id: Some(Uuid::new_v4().to_string()),
-                },
+                }),
+                vault_original: None,
             }],
         }],
         next_cursor: None,

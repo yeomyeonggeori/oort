@@ -929,7 +929,25 @@ pub struct ChannelFileListResponse {
     pub total_capped: bool,
 }
 
+/// Vault-original reference carried on collection items whose source is a messageless
+/// workspace vault original (ADR-0231 증보 #6249 · #6702).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultFileOriginRefDto {
+    pub id: String,
+    pub source: String,
+    pub anchor_channel_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anchor_channel_name: Option<String>,
+    pub version_no: i32,
+    pub published_by_member_id: String,
+    pub published_by_active: bool,
+    pub published_at_ms: i64,
+}
+
 /// One authorized item inside a `FileCollectionDto`.
+///
+/// Exactly one of `message` or `vault_original` is present.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileCollectionItemDto {
@@ -943,7 +961,84 @@ pub struct FileCollectionItemDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     pub added_at_ms: i64,
-    pub message: FileMessageRefDto,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<FileMessageRefDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vault_original: Option<VaultFileOriginRefDto>,
+}
+
+/// `GET /v1/workspaces/{ws}/file-vault/originals` query (ADR-0231 증보 #6249 · #6702).
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultFileOriginalsQuery {
+    pub channel_id: Option<String>,
+    pub source: Option<String>,
+    pub kind: Option<String>,
+    pub uploader_id: Option<String>,
+    pub from_ms: Option<String>,
+    pub to_ms: Option<String>,
+    pub q: Option<String>,
+    pub limit: Option<String>,
+    pub cursor: Option<String>,
+}
+
+/// One authorized messageless workspace vault original (ADR-0231 증보 #6249 · #6702).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultFileOriginalDto {
+    pub id: String,
+    pub source: String,
+    pub anchor_channel_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anchor_channel_name: Option<String>,
+    pub version_no: i32,
+    pub published_by_member_id: String,
+    pub published_by_active: bool,
+    pub published_at_ms: i64,
+    pub attachment: momo_messaging::MessageAttachment,
+}
+
+/// Page response for `GET /v1/workspaces/{ws}/file-vault/originals` (ADR-0231 증보 #6249 · #6702).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultFileOriginalListResponse {
+    pub items: Vec<VaultFileOriginalDto>,
+    pub next_cursor: Option<String>,
+    pub total: i64,
+}
+
+/// Deletion eligibility and confirmation preview for
+/// `GET /v1/workspaces/{ws}/file-vault/originals/{id}/deletion-check`.
+///
+/// For `mode = "workspace_admin_fallback"` (all 3 primary deleters absent), `file_name`,
+/// `anchor_channel_id`, and `anchor_channel_name` are ALWAYS omitted.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultFileOriginalDeletionCheckResponse {
+    pub original_id: String,
+    pub version_no: i32,
+    pub can_delete: bool,
+    pub mode: String,
+    pub open_reference_count: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anchor_channel_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anchor_channel_name: Option<String>,
+}
+
+/// Response for `DELETE /v1/workspaces/{ws}/file-vault/originals/{id}`.
+///
+/// Deliberately carries no file name or anchor channel name.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeleteVaultFileOriginalResponse {
+    pub original_id: String,
+    pub version_no: i32,
+    pub deleted_at_ms: i64,
+    pub closed_reference_count: i64,
+    pub mode: String,
 }
 
 /// One authorized collection with its readable item count and readable items (ADR-0231 D1 · D7).
