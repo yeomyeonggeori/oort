@@ -23,9 +23,11 @@ import type { AppLocale } from "@/i18n/localeStore";
 
 const readPermission = vi.hoisted(() => vi.fn());
 const requestPermission = vi.hoisted(() => vi.fn());
+const openSettings = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/tauri", () => ({
   isDesktop: () => true,
+  openNotificationSettings: () => openSettings() as Promise<boolean>,
 }));
 
 vi.mock("@/features/notifications/permission", async (importOriginal) => {
@@ -54,6 +56,8 @@ beforeAll(async () => {
 beforeEach(() => {
   readPermission.mockReset();
   requestPermission.mockReset();
+  openSettings.mockReset();
+  openSettings.mockResolvedValue(true);
   readPermission.mockResolvedValue("default");
   localStorage.clear();
   reloadDesktopNotificationKindsForTest(localStorage);
@@ -165,6 +169,62 @@ describe("DesktopNotificationPermissionPanel", () => {
     expect(DESKTOP_NOTIFICATION_DENIED_MESSAGE).not.toContain("새로고침");
   });
 
+  // #2684: macOS는 한 번 정한 앱에 다시 묻지 않는다. 막혔을 때 길은 시스템 설정뿐이라 그 단추가 배너 안에 선다.
+  it("denied in the desktop app: 「시스템 설정 열기」 opens the OS settings", () => {
+    const onOpenSettings = vi.fn();
+    const host = mount(
+      createElement(LocaleProvider, {
+        locale: ko,
+        children: createElement(DesktopNotificationPermissionPanel, {
+          permission: "denied",
+          requesting: false,
+          onRequest: () => undefined,
+          onOpenSettings,
+        }),
+      })
+    );
+    const banner = host.querySelector('[data-testid="desktop-notifications-denied"]');
+    const button = banner?.querySelector("button");
+    expect(button?.textContent).toBe("시스템 설정 열기");
+    expect(host.querySelector('[data-testid="desktop-notifications-enable"]')).toBeNull();
+    act(() => button?.click());
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("denied in a browser tab: no 「시스템 설정 열기」, even when a handler is passed", () => {
+    const host = mount(
+      createElement(DesktopNotificationPermissionPanel, {
+        permission: "denied",
+        requesting: false,
+        onRequest: () => undefined,
+        surface: "browser",
+        onOpenSettings: () => undefined,
+      })
+    );
+    expect(host.querySelector('[data-testid="desktop-notifications-denied"] button')).toBeNull();
+  });
+
+  it("granted and default show no settings button", () => {
+    for (const permission of ["granted", "default"] as const) {
+      const host = mount(
+        createElement(LocaleProvider, {
+          locale: ko,
+          children: createElement(DesktopNotificationPermissionPanel, {
+            permission,
+            requesting: false,
+            onRequest: () => undefined,
+            onOpenSettings: () => undefined,
+          }),
+        })
+      );
+      const labels = Array.from(host.querySelectorAll("button"), (b) => b.textContent);
+      expect(labels, permission).not.toContain("시스템 설정 열기");
+      expect(host.textContent, permission).not.toContain("시스템 설정 열기");
+      act(() => mountedRoot?.unmount());
+      mountedRoot = null;
+    }
+  });
+
   it("shows the unsupported banner for a webview without the shell", () => {
     const host = mount(
       createElement(DesktopNotificationPermissionPanel, {
@@ -229,6 +289,27 @@ describe("DesktopNotificationGroup", () => {
     expect(host.textContent).toContain(DESKTOP_NOTIFICATION_GRANTED_LABEL);
     expect(document.activeElement).toBe(granted);
     expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it("denied: the settings button asks the shell to open 시스템 설정 › 알림 (#2684)", async () => {
+    readPermission.mockResolvedValue("denied");
+    const host = mount(
+      createElement(LocaleProvider, { locale: ko, children: createElement(DesktopNotificationGroup) })
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const button = host.querySelector(
+      '[data-testid="desktop-notifications-denied"] button'
+    ) as HTMLButtonElement | null;
+    expect(button?.textContent).toBe("시스템 설정 열기");
+    await act(async () => {
+      button?.click();
+      await Promise.resolve();
+    });
+    expect(openSettings).toHaveBeenCalledTimes(1);
+    // 여는 것은 권한을 묻는 일이 아니다.
+    expect(requestPermission).not.toHaveBeenCalled();
   });
 
   it("re-reads permission when the window is focused again", async () => {

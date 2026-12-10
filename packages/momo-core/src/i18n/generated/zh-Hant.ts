@@ -5192,6 +5192,12 @@ export const catalog: MessageCatalog = {
       "value": "沒有修改顏色"
     }
   ],
+  "settings.notifications.openSystemSettings": [
+    {
+      "type": 0,
+      "value": "打開系統設定"
+    }
+  ],
   "settings.sidebarColor.hint": [
     {
       "type": 0,

@@ -33764,6 +33764,12 @@ export const catalog: MessageCatalog = {
       "value": "Checking your notification settings."
     }
   ],
+  "settings.notifications.openSystemSettings": [
+    {
+      "type": 0,
+      "value": "Open System Settings"
+    }
+  ],
   "settings.notifications.phoneDelayDescription": [
     {
       "type": 0,

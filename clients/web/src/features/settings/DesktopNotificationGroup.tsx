@@ -3,7 +3,7 @@ import type { MessageArgs, MessageKey, MessageService } from "@momo/core/i18n";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { Button } from "@/design/ui/button";
 import { cn } from "@/design/lib/cn";
-import { isDesktop } from "@/lib/tauri";
+import { isDesktop, openNotificationSettings } from "@/lib/tauri";
 import { readBrowserPermission } from "@/features/notifications/browserNotify";
 import { CHIP_CLASS } from "@/features/common/chip";
 import { InlineBanner, Skeleton } from "@/features/common/States";
@@ -132,6 +132,7 @@ export function DesktopNotificationPermissionPanel({
   onRequest,
   unsupportedReasonId,
   surface = "desktop",
+  onOpenSettings,
 }: {
   surface?: NotificationSurface;
   permission: DesktopNotificationPermissionView | "loading";
@@ -139,7 +140,13 @@ export function DesktopNotificationPermissionPanel({
   onRequest: () => void;
   /** Shared lock reason for the kind toggles when this surface cannot notify. */
   unsupportedReasonId?: string;
+  /**
+   * 데스크탑 앱에서 OS가 막았을 때(`denied`) 「시스템 설정 열기」(#2684). macOS는 한 번 정한 앱에 다시 묻지 않아서
+   * 「알림 켜기」 단추가 아무것도 못 한다 — 길은 시스템 설정뿐이다. 브라우저 탭에는 없다(주소창의 사이트 설정이 길이다).
+   */
+  onOpenSettings?: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   const grantedRef = useRef<HTMLDivElement>(null);
   const prevPermission = useRef(permission);
 
@@ -165,6 +172,7 @@ export function DesktopNotificationPermissionPanel({
   }
 
   if (permission === "denied") {
+    const openSettings = surface === "desktop" ? onOpenSettings : undefined;
     return (
       <div data-testid="desktop-notifications-permission" data-state="denied">
         <InlineBanner
@@ -174,6 +182,10 @@ export function DesktopNotificationPermissionPanel({
               ? BROWSER_NOTIFICATION_DENIED_MESSAGE
               : DESKTOP_NOTIFICATION_DENIED_MESSAGE
           }
+          actionLabel={
+            openSettings ? formatMessage("settings.notifications.openSystemSettings") : undefined
+          }
+          onAction={openSettings}
           testId="desktop-notifications-denied"
         />
       </div>
@@ -348,6 +360,7 @@ export function DesktopNotificationGroup() {
             onRequest={() => void onRequest()}
             unsupportedReasonId={unsupportedReasonId}
             surface={surface}
+            onOpenSettings={desktop ? () => void openNotificationSettings() : undefined}
           />
         </div>
       </SettingsSection>
