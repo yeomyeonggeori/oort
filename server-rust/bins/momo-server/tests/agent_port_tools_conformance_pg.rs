@@ -44,6 +44,9 @@ mod hosted_approval_connection;
 // #4656 / ADR-0200 증보 7: the agent's activity report (its own file: this one is 32,000 lines).
 #[path = "agent_port_tools/run_activity_4656.rs"]
 mod run_activity_4656;
+// #6760 / ADR-0162 증보 13 PX5 · PX6: a teammate's job on a member's own external connection.
+#[path = "agent_port_tools/teammate_call_6760.rs"]
+mod teammate_call_6760;
 
 /// The **`momo_notifier`** pool — the posture `momo-notifier` actually runs its
 /// sweep in.

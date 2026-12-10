@@ -240,6 +240,24 @@ pub async fn create(
                         )));
                     }
                 }
+                // #6760 (ADR-0162 증보 13 PX1) — a member's own external connection takes a work
+                // request from its owner only: a work run has no channel message, so no channel's
+                // teammate-call value can let anyone else in. Before every write.
+                if let Some(owner) = momo_agent::teammate_call::personal_external_owner_in_tx(
+                    conn,
+                    workspace_id,
+                    agent_member_id,
+                )
+                .await?
+                {
+                    if owner != actor_member_id {
+                        return Ok(Err(ApiError::coded(
+                            StatusCode::FORBIDDEN,
+                            momo_agent::teammate_call::SKIP_PERSONAL_EXTERNAL_NON_OWNER,
+                            "this agent is a member's own connection and takes work requests from its owner only",
+                        )));
+                    }
+                }
                 // ADR-0193 D4·D6 (#2815) — a work request is a call, and a
                 // subscription agent takes calls from its owner only (and from
                 // nobody while the operator's switch is off). Checked before

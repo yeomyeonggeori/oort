@@ -168,10 +168,32 @@ fn the_connector_closure_inside_the_claim_is_followed_by_a_release_sweep() {
         .find(|(file, _)| file.ends_with(VIA_CLAIM))
         .expect("gateway.rs");
     let closures = production(&gateway.1).matches("UPDATE agent_run").count();
+    // #6760: the connector closure and the teammate-call closure, both run only inside the claim
+    // (`claim_gateway_jobs` calls them back to back), so the release sweep below covers both.
     assert_eq!(
-        closures, 1,
-        "momo-outbox gateway.rs: one terminal CTE expected"
+        closures, 2,
+        "momo-outbox gateway.rs: two terminal CTEs expected (connector · teammate call)"
     );
+    let claim_body = production(&gateway.1);
+    let connector = claim_body
+        .find("close_connector_foreign_jobs_in_tx(&mut *conn")
+        .expect("the claim closes connector-foreign jobs");
+    let teammate = claim_body
+        .find("close_teammate_call_refused_jobs_in_tx(&mut *conn")
+        .expect("the claim closes refused teammate-call jobs");
+    assert!(
+        teammate > connector && teammate - connector < 400,
+        "the teammate-call closure sits beside the connector closure inside the claim"
+    );
+    for (file, text) in &sources {
+        if file.ends_with(VIA_CLAIM) || file.contains("momo-outbox/src/lib.rs") {
+            continue;
+        }
+        assert!(
+            !production(text).contains("close_teammate_call_refused_jobs_in_tx("),
+            "{file}: the teammate-call closure runs only inside the claim"
+        );
+    }
     let mut claims = 0;
     for (file, text) in &sources {
         if file.ends_with(VIA_CLAIM) || file.contains("momo-outbox/src/lib.rs") {

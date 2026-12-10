@@ -139,7 +139,9 @@ BEGIN
     FROM (VALUES ('workspace'), ('member'), ('channel'), ('membership'), ('message'),
                  ('invite_code'), ('work_session'),
                  ('file_collection'), ('file_collection_item'),
-                 ('agent_channel_read_grant'), ('agent_channel_read_migration')) AS v(relname)
+                 ('agent_channel_read_grant'), ('agent_channel_read_migration'),
+                 ('hosted_channel_call_policy'), ('hosted_teammate_forward'),
+                 ('hosted_seat_request')) AS v(relname)
     LEFT JOIN pg_class c ON c.relname = v.relname
    WHERE c.oid IS NULL
       OR NOT c.relrowsecurity
