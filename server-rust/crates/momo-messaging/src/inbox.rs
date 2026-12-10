@@ -211,23 +211,53 @@ pub fn make_preview(body: Option<&str>) -> String {
 /// The joins + predicate every read of "what this member can see" shares.
 /// `$1` workspace, `$2` member, `$3` show-muted.
 ///
-/// A `CASE WHEN` gates `dm_is_group(c)` behind the cheap column checks
-/// (`COALESCE(cs.last_readable_seq, 0) = 0`, `c.kind = 'dm'`,
-/// `c.created_by IS DISTINCT FROM $2`): PostgreSQL guarantees `CASE` does not
-/// evaluate `THEN` when `WHEN` is false, so active rooms and non-DM channels
-/// never invoke `dm_is_group(c)` (#6585).
+/// Why the channel/sequence hide guard sits inside a `LATERAL (... LIMIT 1)`
+/// probe (the same join-order fence pattern as `search.rs`, #6693):
+///   * Without a fence, PostgreSQL can plan `channel c LEFT JOIN channel_seq cs`
+///     ahead of `inbox_item i` (e.g. a hash/merge join from a small `channel`
+///     table into a larger `inbox_item` table as table statistics shift), causing
+///     `dm_is_group(c)` to run on empty DMs that have no matching `inbox_item`.
+///   * Referencing `i.channel_id` and `ms.channel_id` inside `JOIN LATERAL`
+///     with `LIMIT 1` prevents subquery pull-up and forces the probe to run only
+///     for channels already matched by `inbox_item i` and active `membership ms`,
+///     while explicitly pinning `c.workspace_id = $1` and `cs.workspace_id = $1`.
+///   * Inside the probe, a `CASE WHEN` gates `dm_is_group(c)` behind the cheap
+///     column checks (`COALESCE(cs.last_readable_seq, 0) = 0`, `c.kind = 'dm'`,
+///     `c.created_by IS DISTINCT FROM $2`): PostgreSQL guarantees `CASE` does
+///     not evaluate `THEN` when `WHEN` is false, so active rooms and non-DM
+///     channels never invoke `dm_is_group(c)` (#6585).
 const VISIBLE_FROM_WHERE: &str = "\
   FROM inbox_item i \
   JOIN membership ms \
-    ON ms.channel_id = i.channel_id \
+    ON ms.workspace_id = i.workspace_id \
+   AND ms.channel_id = i.channel_id \
    AND ms.member_id = i.member_id \
    AND ms.left_at IS NULL \
-  JOIN channel c ON c.id = i.channel_id \
-  LEFT JOIN channel_seq cs \
-    ON cs.workspace_id = c.workspace_id \
-   AND cs.channel_id = c.id \
-  JOIN message m ON m.id = i.message_id \
-  LEFT JOIN message q ON q.id = m.reply_to_id AND q.channel_id = m.channel_id \
+  JOIN LATERAL ( \
+    SELECT c.id, c.kind, c.name \
+      FROM channel c \
+      LEFT JOIN channel_seq cs \
+        ON cs.workspace_id = $1 \
+       AND cs.channel_id = c.id \
+     WHERE c.id = i.channel_id \
+       AND c.id = ms.channel_id \
+       AND c.workspace_id = $1 \
+       AND CASE \
+             WHEN COALESCE(cs.last_readable_seq, 0) = 0 \
+              AND c.kind = 'dm' \
+              AND c.created_by IS DISTINCT FROM $2 \
+             THEN NOT dm_is_group(c) \
+             ELSE TRUE \
+           END \
+     LIMIT 1 \
+  ) c ON TRUE \
+  JOIN message m \
+    ON m.workspace_id = i.workspace_id \
+   AND m.id = i.message_id \
+  LEFT JOIN message q \
+    ON q.workspace_id = m.workspace_id \
+   AND q.id = m.reply_to_id \
+   AND q.channel_id = m.channel_id \
   LEFT JOIN notification_pref np \
     ON np.workspace_id = i.workspace_id \
    AND np.member_id = i.member_id \
@@ -237,13 +267,6 @@ const VISIBLE_FROM_WHERE: &str = "\
    AND nr.member_id = i.member_id \
  WHERE i.workspace_id = $1 \
    AND i.member_id = $2 \
-   AND CASE \
-         WHEN COALESCE(cs.last_readable_seq, 0) = 0 \
-          AND c.kind = 'dm' \
-          AND c.created_by IS DISTINCT FROM $2 \
-         THEN NOT dm_is_group(c) \
-         ELSE TRUE \
-       END \
    AND ($3 OR NOT ( \
          np.member_id IS NOT NULL \
          AND (np.muted_until IS NULL OR np.muted_until > now()) \
@@ -761,15 +784,46 @@ mod tests {
         assert!(payload["data"]["payload"].get("body").is_none());
     }
 
-    /// #6585 Acceptance #2: `VISIBLE_FROM_WHERE` must gate `dm_is_group(c)` inside
-    /// a `CASE WHEN` whose cheap `COALESCE(cs.last_readable_seq, 0) = 0` check
-    /// runs first, so readable items never pay for `dm_is_group(c)`.
+    /// #6585 Acceptance #2 + #6693 join-order fence: `VISIBLE_FROM_WHERE` must
+    /// isolate `channel`/`channel_seq` and `dm_is_group(c)` inside a
+    /// `JOIN LATERAL (... LIMIT 1)` probe keyed on matched `i.channel_id` and
+    /// `ms.channel_id` with explicit workspace pins on every join, and gate
+    /// `dm_is_group(c)` behind `CASE WHEN COALESCE(cs.last_readable_seq, 0) = 0`
+    /// so readable items never pay for `dm_is_group(c)` regardless of join order.
     #[test]
     fn inbox_guard_checks_readable_seq_before_dm_is_group() {
-        let case_pos = VISIBLE_FROM_WHERE
+        assert!(
+            VISIBLE_FROM_WHERE.contains("ON ms.workspace_id = i.workspace_id"),
+            "membership join must pin ms.workspace_id = i.workspace_id"
+        );
+        assert!(
+            VISIBLE_FROM_WHERE.contains("ON m.workspace_id = i.workspace_id"),
+            "message join must pin m.workspace_id = i.workspace_id"
+        );
+        assert!(
+            VISIBLE_FROM_WHERE.contains("ON q.workspace_id = m.workspace_id"),
+            "quoted message join must pin q.workspace_id = m.workspace_id"
+        );
+        let lateral_pos = VISIBLE_FROM_WHERE
+            .find("JOIN LATERAL")
+            .expect("VISIBLE_FROM_WHERE must probe channel/channel_seq via JOIN LATERAL");
+        let probe = &VISIBLE_FROM_WHERE[lateral_pos..];
+        let cs_ws_pos = probe
+            .find("ON cs.workspace_id = $1")
+            .expect("LATERAL probe must pin cs.workspace_id = $1");
+        let item_ch_pos = probe
+            .find("WHERE c.id = i.channel_id")
+            .expect("LATERAL probe must correlate with i.channel_id");
+        let member_ch_pos = probe
+            .find("AND c.id = ms.channel_id")
+            .expect("LATERAL probe must correlate with ms.channel_id");
+        let ch_ws_pos = probe
+            .find("AND c.workspace_id = $1")
+            .expect("LATERAL probe must pin c.workspace_id = $1");
+        let case_pos = probe
             .find("AND CASE")
-            .expect("VISIBLE_FROM_WHERE must guard dm_is_group(c) with CASE WHEN");
-        let guard = &VISIBLE_FROM_WHERE[case_pos..];
+            .expect("LATERAL probe must guard dm_is_group(c) with CASE WHEN");
+        let guard = &probe[case_pos..];
         let readable_pos = guard
             .find("WHEN COALESCE(cs.last_readable_seq, 0) = 0")
             .expect("CASE WHEN must check last_readable_seq = 0 first");
@@ -785,10 +839,22 @@ mod tests {
         let else_pos = guard
             .find("ELSE TRUE")
             .expect("CASE must fall through to ELSE TRUE");
+        let limit_pos = guard
+            .find("LIMIT 1")
+            .expect("LATERAL probe must keep LIMIT 1 to prevent subquery pull-up");
+        let close_pos = guard
+            .find(") c ON TRUE")
+            .expect("LATERAL probe must close as alias c ON TRUE");
+        assert!(cs_ws_pos < item_ch_pos);
+        assert!(item_ch_pos < member_ch_pos);
+        assert!(member_ch_pos < ch_ws_pos);
+        assert!(ch_ws_pos < case_pos);
         assert!(readable_pos < kind_pos);
         assert!(kind_pos < creator_pos);
         assert!(creator_pos < then_pos);
         assert!(then_pos < else_pos);
+        assert!(else_pos < limit_pos);
+        assert!(limit_pos < close_pos);
         assert_eq!(
             VISIBLE_FROM_WHERE.matches("dm_is_group").count(),
             1,

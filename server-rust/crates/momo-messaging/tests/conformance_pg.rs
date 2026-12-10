@@ -222,6 +222,20 @@ async fn d2_1_sot_message_and_outbox_persist_in_pg() {
         broadcast_count, 1,
         "idempotent retry must not double-broadcast"
     );
+
+    // #6719: idempotent retry must not advance channel_seq.last_seq past the
+    // highest persisted message seq (otherwise unread counts inflate and later
+    // messages get seq gaps).
+    let last_seq: i64 =
+        sqlx::query_scalar("SELECT last_seq FROM channel_seq WHERE channel_id = $1")
+            .bind(channel.id)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    assert_eq!(
+        last_seq, 1,
+        "idempotent retry must not advance channel_seq.last_seq"
+    );
 }
 
 // ---------------------------------------------------------------------------
