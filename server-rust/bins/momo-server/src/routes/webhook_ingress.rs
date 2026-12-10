@@ -882,7 +882,7 @@ mod tests {
     /// REST-only strip, included — and the rest of its props still ride.
     #[test]
     fn a_webhook_cannot_write_a_server_only_kind() {
-        for kind in ["completion_report", "dm_agent_membership"]
+        for kind in ["completion_report", "dm_agent_membership", "agent_invited"]
             .into_iter()
             .chain(crate::routes::messages::SERVER_ONLY_PROPS_KINDS)
         {

@@ -1955,6 +1955,7 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
     // lockdown, measured by `expression_self_register_pg::only_the_api_holds_the_grant_tables`), `message_ref` (#6184
     // lockdown, measured by `message_ref_origin_pg::only_the_api_reads_and_appends_the_ref_table`), `work_item` and
     // `work_item_counter` (#6101 lockdown, measured by `work_item_pg::only_the_api_reads_creates_and_updates_work_items`),
+    // `work_item_handoff`, `work_item_handoff_notification`, and `work_item_held_question` (#6499 lockdown, measured by `work_item_handoff_pg::two_workspaces_isolate_handoffs_notifications_and_rls_force`), `file_collection` and `file_collection_item` (#6648 lockdown, see below), `agent_channel_read_grant` and `agent_channel_read_migration` (#6646 lockdown, measured by `channel_read_grant_pg` and `tenant_catalog_pg::the_real_database_locks_down_agent_channel_read_grant_tables_and_backfill`), and the four `expression_set*` tables (#5459 S1a lockdown, see below) are the only tables
     // `work_item_handoff`, `work_item_handoff_notification`, and `work_item_held_question` (#6499 lockdown, measured by `work_item_handoff_pg::two_workspaces_isolate_handoffs_notifications_and_rls_force`), `file_collection` and `file_collection_item` (#6648 lockdown, see below), `webhook_raw_payload` (#6711 lockdown, see below), and the four `expression_set*` tables (#5459 S1a lockdown, see below) are the only tables
     // outside the rule; everything else must be readable and writable by the three ALL-TABLES roles.
     let missing: Vec<String> = sqlx::query_scalar(
@@ -1975,7 +1976,9 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
             AND c.relname NOT IN ('expression_agent_grant', 'expression_agent_call') \
             AND c.relname <> 'message_ref' \
             AND c.relname NOT IN ('work_item', 'work_item_counter', 'work_item_event', 'work_item_event_counter', 'work_item_handoff', 'work_item_handoff_notification', 'work_item_held_question') \
+            AND c.relname <> 'workspace_dev_access_policy' \
             AND c.relname NOT IN ('file_collection', 'file_collection_item') \
+            AND c.relname NOT IN ('agent_channel_read_grant', 'agent_channel_read_migration') \
             AND c.relname <> 'webhook_raw_payload' \
             AND c.relname NOT LIKE 'expression\\_set%' \
             AND NOT has_table_privilege(r.rolname, c.oid, p.priv) \
@@ -2260,6 +2263,11 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
     .fetch_one(&db.su)
     .await
     .expect("file collections table count");
+    // `dev-access-policy-lockdown` (bootstrap_runtime_roles.sql, #6695; ADR-0216 D3 · 증보 D16):
+    // only the RLS-bound api role (`momo_app`) holds SELECT/INSERT/UPDATE on
+    // `workspace_dev_access_policy` (no DELETE); all BYPASSRLS runtime roles and SET ROLE targets
+    // hold zero privileges.
+    let dev_access_policy_drift: Vec<String> = sqlx::query_scalar(
     // `webhook-raw-payload-lockdown` (bootstrap_runtime_roles.sql, #6711):
     // redacted inbound raw JSON payloads stay behind RLS-bound `momo_app` (SELECT/INSERT/DELETE,
     // no UPDATE); `momo_notifier` reads only (workspace_id, expires_at) by column for the
@@ -2272,6 +2280,9 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
                        'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory')) AS r \
            CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) AS p(priv) \
           WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
+            AND c.relname = 'workspace_dev_access_policy' \
+            AND has_table_privilege(r.rolname, c.oid, p.priv) \
+                IS DISTINCT FROM (r.rolname = 'momo_app' AND p.priv IN ('SELECT', 'INSERT', 'UPDATE')) \
             AND c.relname = 'webhook_raw_payload' \
             AND has_table_privilege(r.rolname, c.oid, p.priv) \
                 IS DISTINCT FROM (r.rolname = 'momo_app' AND p.priv IN ('SELECT', 'INSERT', 'DELETE')) \
@@ -2279,6 +2290,14 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
     )
     .fetch_all(&db.su)
     .await
+    .expect("dev access policy privilege scan");
+    let dev_access_policy_tables: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relname = 'workspace_dev_access_policy'",
+    )
+    .fetch_one(&db.su)
+    .await
+    .expect("dev access policy table count");
     .expect("webhook raw payload privilege scan");
     let webhook_raw_payload_column_drift: Vec<String> = sqlx::query_scalar(
         "SELECT format('%s:%s.%s has=%s', r.rolname, c.relname, a.attname, \
@@ -2486,6 +2505,13 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
          {file_collections_drift:?}"
     );
     assert_eq!(
+        dev_access_policy_tables, 1,
+        "the scan must actually see the workspace_dev_access_policy table, or it proves nothing"
+    );
+    assert!(
+        dev_access_policy_drift.is_empty(),
+        "workspace_dev_access_policy privileges drifted from the lockdown (momo_app alone holds SELECT/INSERT/UPDATE): \
+         {dev_access_policy_drift:?}"
         webhook_raw_payload_tables, 1,
         "the scan must actually see the webhook_raw_payload table, or it proves nothing"
     );

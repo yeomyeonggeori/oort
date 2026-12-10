@@ -1163,6 +1163,10 @@ const COPY_TABLES: &[(&str, &str)] = &[
 /// the policy; the definers are the team memory plane, which a human 1:1 never enters.
 const MESSAGE_FUNCTIONS: &[(&str, &str)] = &[
     (
+        "event_subscription_delivery_eligible",
+        "webhook eligibility check, runs as the caller (SECURITY INVOKER); live public channels only, returns boolean (#6690)",
+    ),
+    (
         "inbox_item_guard_insert",
         "inbox trigger, runs as the writer",
     ),

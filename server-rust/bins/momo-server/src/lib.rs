@@ -288,6 +288,11 @@ pub struct AppState {
     /// (`MOMO_CHANNEL_ARCHIVE_ENABLED`, default **off**). Off answers 404 before any DB access
     /// while preserving already-archived channels and last-member-leave auto-archive.
     pub channel_archive_enabled: bool,
+    /// ADR-0229 D3 (#6646) — the operator's switch for the three-tier channel access layer
+    /// (`MOMO_CHANNEL_ACCESS_LAYER_ENABLED`, default **off**). While off, new grants and tier
+    /// upgrades are refused (0 writes), already-stored tiers and revocations remain preserved,
+    /// and existing read paths stay unchanged.
+    pub channel_access_layer_enabled: bool,
     /// ADR-0221 (#6454) — the operator's switch for group DM creation and rename
     /// (`POST …/dms/groups`, `PATCH …/dms/{ch}`). **Off** by default, read once at start-up
     /// (`MOMO_GROUP_DM_ENABLED=true` opens it); off, neither route is mounted and both answer
@@ -434,6 +439,10 @@ pub struct AppState {
     /// **default** egress policy (public addresses only); `main.rs` replaces
     /// it with the operator's policy, tests with a loopback-permitting one.
     pub provider_probe: Arc<routes::provider_link::ProviderProbeState>,
+    /// ADR-0228 D4 금1 ②-1 (#6665) — mutually-authenticated internal client
+    /// that delegates model key sealing to `momo-agent-worker`. Default `None`
+    /// (fails closed with 503 `model_vault_sealer_unavailable` and 0 DB writes).
+    pub model_vault_sealer: Option<Arc<dyn momo_provider_probe::ModelVaultSealClient>>,
     /// ADR-0203 (#3883) — the operator's declaration about a co-hosted agent
     /// (`HERMES_BASE_URL` set, tool-lock attested). Default: nothing declared,
     /// which keeps the whole feature silent and offline.
@@ -491,6 +500,7 @@ impl AppState {
             message_refs_enabled: true,
             work_item_handoff_notifications_enabled: false,
             channel_archive_enabled: false,
+            channel_access_layer_enabled: false,
             group_dm_enabled: false,
             memory_topic_read_enabled: false,
             scheduler_blocked: Arc::new(std::sync::atomic::AtomicBool::new(false)),
@@ -535,6 +545,7 @@ impl AppState {
                     routes::provider_link::PROBE_TIMEOUT,
                 ),
             ))),
+            model_vault_sealer: None,
             github: Arc::new(routes::github_app::GithubAppState::default()),
             login_relay: Arc::new(routes::login_relay::LoginRelayState::new(
                 config::LoginRelayConfig::default(),
@@ -563,6 +574,16 @@ impl AppState {
         table: momo_expressions::media::RenditionTable,
     ) -> Self {
         self.expression_rendition_table = table;
+        self
+    }
+
+    /// ADR-0228 D4 금1 ②-1 (#6665) — attach the internal model vault seal client
+    /// talking to `momo-agent-worker`.
+    pub fn with_model_vault_sealer(
+        mut self,
+        sealer: Arc<dyn momo_provider_probe::ModelVaultSealClient>,
+    ) -> Self {
+        self.model_vault_sealer = Some(sealer);
         self
     }
 
@@ -923,6 +944,12 @@ impl AppState {
     /// Set the channel archive / unarchive switch (ADR-0229 D3 · R19). Default: off.
     pub fn with_channel_archive_enabled(mut self, enabled: bool) -> Self {
         self.channel_archive_enabled = enabled;
+        self
+    }
+
+    /// Set the channel access layer switch (ADR-0229 D3, #6646). Default: off.
+    pub fn with_channel_access_layer_enabled(mut self, enabled: bool) -> Self {
+        self.channel_access_layer_enabled = enabled;
         self
     }
 
@@ -1387,6 +1414,13 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/channels/{ch}/members/{member}/role",
             patch(routes::member_lifecycle::change_channel_role),
         )
+        // ADR-0229 D3 · R24 (#6646) — inspect or downgrade one agent's channel read grant.
+        // Full human app session only; never on agent or developer token route tables.
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/agents/{agent}/read-grant",
+            get(routes::channels::get_agent_read_grant)
+                .patch(routes::channels::downgrade_agent_read_grant),
+        )
         // B4.1 — the roster. Not a feature: without it every message, mention
         // and sidebar row is labelled with a uuid prefix (diff matrix D-1).
         // Swift serves the same handler at both paths (`RosterRoutes.swift:18-19`).
@@ -1491,7 +1525,7 @@ pub fn build_app(state: AppState) -> Router {
         // must stay byte-identical to `momo_auth::dev_token::DEV_ROUTE_TABLE`.
         .route(
             "/v1/workspaces/{ws}/dev-access",
-            get(routes::dev_access::policy),
+            get(routes::dev_access::policy).patch(routes::dev_access::update_policy),
         )
         .route(
             "/v1/workspaces/{ws}/dev-access/credentials",
@@ -2729,6 +2763,13 @@ pub fn build_app(state: AppState) -> Router {
         // operator's configuration.
         .route(
             "/.well-known/oauth-protected-resource/v1/mcp/agent-port",
+            get(routes::agent_port_oauth::protected_resource),
+        )
+        // ADR-0162 증보 11 OA2: the path-less address a client tries after the path-ful one
+        // serves the same one document (the Agent Port's resource and no other), and is 404
+        // exactly when that one is.
+        .route(
+            "/.well-known/oauth-protected-resource",
             get(routes::agent_port_oauth::protected_resource),
         )
         .route(
