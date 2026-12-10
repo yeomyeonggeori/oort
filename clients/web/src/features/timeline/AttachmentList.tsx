@@ -36,7 +36,7 @@ import {
   showsInlinePreview,
   type MessageAttachment,
 } from "@momo/core/features/attachments/model";
-import { Tooltip } from "@/design/ui/tooltip";
+import { IconButton } from "@/design/ui/icon-button";
 import { themeFileCardIds } from "@momo/core/design/themeFileCard";
 import { ThemeFileCard } from "./ThemeFileCard";
 
@@ -294,18 +294,18 @@ function ImageTile({
             onStarted={() => setFailed(false)}
             onFailed={() => setFailed(true)}
           />
-          <Tooltip label={formatMessage(ATTACH_COPY.expandImage)} side="bottom">
-            <button
-              type="button"
-              data-row-action=""
-              data-testid="attachment-expand"
-              onClick={(event) => onOpen(event.currentTarget)}
-              aria-label={actionName}
-              className="touch-target flex size-control shrink-0 items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover hover:text-ink focus-visible:focus-ring"
-            >
-              <Expand aria-hidden="true" className="size-4" />
-            </button>
-          </Tooltip>
+          <IconButton
+            size="md"
+            data-row-action=""
+            data-testid="attachment-expand"
+            onClick={(event) => onOpen(event.currentTarget)}
+            label={actionName}
+            tooltip={formatMessage(ATTACH_COPY.expandImage)}
+            tooltipSide="bottom"
+            className="touch-target rounded-sm text-ink-muted hover:text-ink"
+          >
+            <Expand aria-hidden="true" className="size-4" />
+          </IconButton>
         </div>
       )}
       {failed && (

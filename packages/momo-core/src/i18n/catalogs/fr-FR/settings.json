@@ -149,6 +149,7 @@
   "settings.appearance.threadLayoutFocus": "Superposé",
   "settings.invite.roleDetailMember": "Lit et écrit dans les canaux.",
   "settings.invite.roleDetailAdmin": "Gère les invitations et les paramètres de l'espace de travail.",
+  "settings.aiAside.close": "Fermer le panneau de détails",
   "settings.font.systemDefault": "Police système (par défaut)",
   "settings.font.systemMonoDefault": "Police à chasse fixe du système (par défaut)",
   "settings.font.systemName": "Police système",

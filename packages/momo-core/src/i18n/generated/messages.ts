@@ -106,6 +106,7 @@ export const messageKeys = [
   "app.shortcutHelp.reopenHint",
   "app.shortcutHelp.resultCount",
   "app.shortcutHelp.search",
+  "app.shortcutHelp.tooltip",
   "attachments.action.attach",
   "attachments.action.clearAll",
   "attachments.action.download",
@@ -1523,6 +1524,8 @@ export const messageKeys = [
   "connection.upload.failedNoArchive",
   "connection.upload.failedOffline",
   "connection.upload.failedServer",
+  "desktop.adeDrawer.close",
+  "desktop.agentWorkPanel.close",
   "desktop.menu.close",
   "desktop.menu.copy",
   "desktop.menu.cut",
@@ -1544,6 +1547,13 @@ export const messageKeys = [
   "desktop.notify.threadSummary",
   "desktop.notify.workPermission",
   "desktop.notify.workPermissionTitle",
+  "desktop.sessionList.groupByRepo",
+  "desktop.sessionList.groupByStatus",
+  "desktop.sessionList.search",
+  "desktop.terminalDock.close",
+  "desktop.terminalDock.expand",
+  "desktop.terminalDock.shortNotice",
+  "desktop.terminalDock.timelineAtMin",
   "desktop.tray.closeNotice",
   "desktop.tray.more",
   "desktop.tray.newMessage",
@@ -1556,6 +1566,8 @@ export const messageKeys = [
   "desktop.tray.running",
   "desktop.tray.stateBlocked",
   "desktop.tray.stateWorking",
+  "desktop.workConsole.expandDetail",
+  "desktop.workConsole.showSessionList",
   "desktop.workJobs.approvalHintInList",
   "desktop.workJobs.newAsksCount",
   "desktop.workJobs.openToAnswer",
@@ -1569,6 +1581,9 @@ export const messageKeys = [
   "desktop.workJobs.viewGrid",
   "desktop.workJobs.viewGroup",
   "desktop.workJobs.viewTable",
+  "desktop.workPanel.close",
+  "desktop.workPanel.expandWide",
+  "desktop.workPanel.narrowPanel",
   "desktop.workPermission.allowInApp",
   "desktop.workSession.backAria",
   "desktop.workSession.backLabel",
@@ -3894,6 +3909,7 @@ export const messageKeys = [
   "settings.agentUsage.withMissingSubscription",
   "settings.agentUsage.withSubscription",
   "settings.agentUsage.workspaceLine",
+  "settings.aiAside.close",
   "settings.aiLimits.ceilingDelegations",
   "settings.aiLimits.ceilingSearches",
   "settings.aiLimits.ceilingTokens",
@@ -5605,6 +5621,7 @@ export const argumentSpecs = {
     "count": "number"
   },
   "app.shortcutHelp.search": {},
+  "app.shortcutHelp.tooltip": {},
   "attachments.action.attach": {},
   "attachments.action.clearAll": {},
   "attachments.action.download": {},
@@ -7537,6 +7554,8 @@ export const argumentSpecs = {
   "connection.upload.failedNoArchive": {},
   "connection.upload.failedOffline": {},
   "connection.upload.failedServer": {},
+  "desktop.adeDrawer.close": {},
+  "desktop.agentWorkPanel.close": {},
   "desktop.menu.close": {},
   "desktop.menu.copy": {},
   "desktop.menu.cut": {},
@@ -7562,6 +7581,13 @@ export const argumentSpecs = {
     "session": "string"
   },
   "desktop.notify.workPermissionTitle": {},
+  "desktop.sessionList.groupByRepo": {},
+  "desktop.sessionList.groupByStatus": {},
+  "desktop.sessionList.search": {},
+  "desktop.terminalDock.close": {},
+  "desktop.terminalDock.expand": {},
+  "desktop.terminalDock.shortNotice": {},
+  "desktop.terminalDock.timelineAtMin": {},
   "desktop.tray.closeNotice": {},
   "desktop.tray.more": {
     "count": "number"
@@ -7583,6 +7609,8 @@ export const argumentSpecs = {
   "desktop.tray.running": {},
   "desktop.tray.stateBlocked": {},
   "desktop.tray.stateWorking": {},
+  "desktop.workConsole.expandDetail": {},
+  "desktop.workConsole.showSessionList": {},
   "desktop.workJobs.approvalHintInList": {},
   "desktop.workJobs.newAsksCount": {
     "count": "string"
@@ -7606,6 +7634,9 @@ export const argumentSpecs = {
   "desktop.workJobs.viewGrid": {},
   "desktop.workJobs.viewGroup": {},
   "desktop.workJobs.viewTable": {},
+  "desktop.workPanel.close": {},
+  "desktop.workPanel.expandWide": {},
+  "desktop.workPanel.narrowPanel": {},
   "desktop.workPermission.allowInApp": {},
   "desktop.workSession.backAria": {},
   "desktop.workSession.backLabel": {},
@@ -10757,6 +10788,7 @@ export const argumentSpecs = {
   "settings.agentUsage.workspaceLine": {
     "line": "string"
   },
+  "settings.aiAside.close": {},
   "settings.aiLimits.ceilingDelegations": {
     "limit": "number"
   },
@@ -13159,6 +13191,7 @@ export interface MessageArgs {
   "app.shortcutHelp.reopenHint": { key: string };
   "app.shortcutHelp.resultCount": { count: number };
   "app.shortcutHelp.search": Record<string, never>;
+  "app.shortcutHelp.tooltip": Record<string, never>;
   "attachments.action.attach": Record<string, never>;
   "attachments.action.clearAll": Record<string, never>;
   "attachments.action.download": Record<string, never>;
@@ -14576,6 +14609,8 @@ export interface MessageArgs {
   "connection.upload.failedNoArchive": Record<string, never>;
   "connection.upload.failedOffline": Record<string, never>;
   "connection.upload.failedServer": Record<string, never>;
+  "desktop.adeDrawer.close": Record<string, never>;
+  "desktop.agentWorkPanel.close": Record<string, never>;
   "desktop.menu.close": Record<string, never>;
   "desktop.menu.copy": Record<string, never>;
   "desktop.menu.cut": Record<string, never>;
@@ -14597,6 +14632,13 @@ export interface MessageArgs {
   "desktop.notify.threadSummary": { count: number };
   "desktop.notify.workPermission": { session: string };
   "desktop.notify.workPermissionTitle": Record<string, never>;
+  "desktop.sessionList.groupByRepo": Record<string, never>;
+  "desktop.sessionList.groupByStatus": Record<string, never>;
+  "desktop.sessionList.search": Record<string, never>;
+  "desktop.terminalDock.close": Record<string, never>;
+  "desktop.terminalDock.expand": Record<string, never>;
+  "desktop.terminalDock.shortNotice": Record<string, never>;
+  "desktop.terminalDock.timelineAtMin": Record<string, never>;
   "desktop.tray.closeNotice": Record<string, never>;
   "desktop.tray.more": { count: number };
   "desktop.tray.newMessage": Record<string, never>;
@@ -14609,6 +14651,8 @@ export interface MessageArgs {
   "desktop.tray.running": Record<string, never>;
   "desktop.tray.stateBlocked": Record<string, never>;
   "desktop.tray.stateWorking": Record<string, never>;
+  "desktop.workConsole.expandDetail": Record<string, never>;
+  "desktop.workConsole.showSessionList": Record<string, never>;
   "desktop.workJobs.approvalHintInList": Record<string, never>;
   "desktop.workJobs.newAsksCount": { count: string };
   "desktop.workJobs.openToAnswer": Record<string, never>;
@@ -14622,6 +14666,9 @@ export interface MessageArgs {
   "desktop.workJobs.viewGrid": Record<string, never>;
   "desktop.workJobs.viewGroup": Record<string, never>;
   "desktop.workJobs.viewTable": Record<string, never>;
+  "desktop.workPanel.close": Record<string, never>;
+  "desktop.workPanel.expandWide": Record<string, never>;
+  "desktop.workPanel.narrowPanel": Record<string, never>;
   "desktop.workPermission.allowInApp": Record<string, never>;
   "desktop.workSession.backAria": Record<string, never>;
   "desktop.workSession.backLabel": Record<string, never>;
@@ -16947,6 +16994,7 @@ export interface MessageArgs {
   "settings.agentUsage.withMissingSubscription": { line: string };
   "settings.agentUsage.withSubscription": { cost: string; line: string };
   "settings.agentUsage.workspaceLine": { line: string };
+  "settings.aiAside.close": Record<string, never>;
   "settings.aiLimits.ceilingDelegations": { limit: number };
   "settings.aiLimits.ceilingSearches": { limit: number };
   "settings.aiLimits.ceilingTokens": { limit: number };

@@ -721,6 +721,12 @@ export const catalog: MessageCatalog = {
       "value": "단축키 찾기"
     }
   ],
+  "app.shortcutHelp.tooltip": [
+    {
+      "type": 0,
+      "value": "단축키 도움말 (?)"
+    }
+  ],
   "attachments.action.attach": [
     {
       "type": 0,
@@ -11074,6 +11080,18 @@ export const catalog: MessageCatalog = {
       "value": "서버가 응답하지 않아 올리지 못했어요"
     }
   ],
+  "desktop.adeDrawer.close": [
+    {
+      "type": 0,
+      "value": "작업 목록 닫기"
+    }
+  ],
+  "desktop.agentWorkPanel.close": [
+    {
+      "type": 0,
+      "value": "작업 패널 닫기"
+    }
+  ],
   "desktop.menu.close": [
     {
       "type": 0,
@@ -11213,6 +11231,48 @@ export const catalog: MessageCatalog = {
       "value": "응답 필요"
     }
   ],
+  "desktop.sessionList.groupByRepo": [
+    {
+      "type": 0,
+      "value": "묶기: 저장소"
+    }
+  ],
+  "desktop.sessionList.groupByStatus": [
+    {
+      "type": 0,
+      "value": "묶기: 상태"
+    }
+  ],
+  "desktop.sessionList.search": [
+    {
+      "type": 0,
+      "value": "세션 찾기"
+    }
+  ],
+  "desktop.terminalDock.close": [
+    {
+      "type": 0,
+      "value": "터미널 닫기"
+    }
+  ],
+  "desktop.terminalDock.expand": [
+    {
+      "type": 0,
+      "value": "터미널 크게 보기"
+    }
+  ],
+  "desktop.terminalDock.shortNotice": [
+    {
+      "type": 0,
+      "value": "창이 낮아 터미널을 접었습니다"
+    }
+  ],
+  "desktop.terminalDock.timelineAtMin": [
+    {
+      "type": 0,
+      "value": "타임라인이 이미 최소입니다"
+    }
+  ],
   "desktop.tray.closeNotice": [
     {
       "type": 0,
@@ -11330,6 +11390,18 @@ export const catalog: MessageCatalog = {
       "value": "작업 중"
     }
   ],
+  "desktop.workConsole.expandDetail": [
+    {
+      "type": 0,
+      "value": "세션 상세 넓게 보기"
+    }
+  ],
+  "desktop.workConsole.showSessionList": [
+    {
+      "type": 0,
+      "value": "세션 목록 보이기"
+    }
+  ],
   "desktop.workJobs.approvalHintInList": [
     {
       "type": 0,
@@ -11438,6 +11510,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "표"
+    }
+  ],
+  "desktop.workPanel.close": [
+    {
+      "type": 0,
+      "value": "작업 세션 닫기"
+    }
+  ],
+  "desktop.workPanel.expandWide": [
+    {
+      "type": 0,
+      "value": "패널 넓게 보기"
+    }
+  ],
+  "desktop.workPanel.narrowPanel": [
+    {
+      "type": 0,
+      "value": "패널 좁게 보기"
     }
   ],
   "desktop.workPermission.allowInApp": [
@@ -29088,6 +29178,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "line"
+    }
+  ],
+  "settings.aiAside.close": [
+    {
+      "type": 0,
+      "value": "곁판 닫기"
     }
   ],
   "settings.aiLimits.ceilingDelegations": [

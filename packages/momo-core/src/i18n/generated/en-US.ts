@@ -784,6 +784,12 @@ export const catalog: MessageCatalog = {
       "value": "Search shortcuts"
     }
   ],
+  "app.shortcutHelp.tooltip": [
+    {
+      "type": 0,
+      "value": "Keyboard shortcuts (?)"
+    }
+  ],
   "attachments.action.attach": [
     {
       "type": 0,
@@ -12499,6 +12505,18 @@ export const catalog: MessageCatalog = {
       "value": "Couldn't upload because the server isn't responding"
     }
   ],
+  "desktop.adeDrawer.close": [
+    {
+      "type": 0,
+      "value": "Close task list"
+    }
+  ],
+  "desktop.agentWorkPanel.close": [
+    {
+      "type": 0,
+      "value": "Close work panel"
+    }
+  ],
   "desktop.menu.close": [
     {
       "type": 0,
@@ -12653,6 +12671,48 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Waiting for you"
+    }
+  ],
+  "desktop.sessionList.groupByRepo": [
+    {
+      "type": 0,
+      "value": "Group by: Repository"
+    }
+  ],
+  "desktop.sessionList.groupByStatus": [
+    {
+      "type": 0,
+      "value": "Group by: Status"
+    }
+  ],
+  "desktop.sessionList.search": [
+    {
+      "type": 0,
+      "value": "Search sessions"
+    }
+  ],
+  "desktop.terminalDock.close": [
+    {
+      "type": 0,
+      "value": "Close terminal"
+    }
+  ],
+  "desktop.terminalDock.expand": [
+    {
+      "type": 0,
+      "value": "Expand terminal"
+    }
+  ],
+  "desktop.terminalDock.shortNotice": [
+    {
+      "type": 0,
+      "value": "Terminal folded because the window is too short"
+    }
+  ],
+  "desktop.terminalDock.timelineAtMin": [
+    {
+      "type": 0,
+      "value": "Timeline is already at minimum height"
     }
   ],
   "desktop.tray.closeNotice": [
@@ -12848,6 +12908,18 @@ export const catalog: MessageCatalog = {
       "value": "Working"
     }
   ],
+  "desktop.workConsole.expandDetail": [
+    {
+      "type": 0,
+      "value": "Expand session details"
+    }
+  ],
+  "desktop.workConsole.showSessionList": [
+    {
+      "type": 0,
+      "value": "Show session list"
+    }
+  ],
   "desktop.workJobs.approvalHintInList": [
     {
       "type": 0,
@@ -12956,6 +13028,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Table"
+    }
+  ],
+  "desktop.workPanel.close": [
+    {
+      "type": 0,
+      "value": "Close work sessions"
+    }
+  ],
+  "desktop.workPanel.expandWide": [
+    {
+      "type": 0,
+      "value": "Widen panel"
+    }
+  ],
+  "desktop.workPanel.narrowPanel": [
+    {
+      "type": 0,
+      "value": "Narrow panel"
     }
   ],
   "desktop.workPermission.allowInApp": [
@@ -31611,6 +31701,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "line"
+    }
+  ],
+  "settings.aiAside.close": [
+    {
+      "type": 0,
+      "value": "Close detail panel"
     }
   ],
   "settings.aiLimits.ceilingDelegations": [

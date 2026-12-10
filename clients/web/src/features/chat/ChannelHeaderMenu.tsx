@@ -8,6 +8,7 @@ import {
   DropdownMenuTrigger,
 } from "@/design/ui/dropdown-menu";
 import { type DialogFocusTarget } from "@/design/ui/dialog";
+import { IconButton } from "@/design/ui/icon-button";
 import { Tooltip } from "@/design/ui/tooltip";
 import { ChannelTopicDialog } from "@/features/channels/ChannelContextControls";
 import { RenameChannelDialog } from "@/features/channels/RenameChannelDialog";
@@ -158,15 +159,16 @@ export function ChannelHeaderMenu({
             오른쪽 끝을 맞춘다(`align="end"`): 가운데 정렬이면 판의 오른쪽 여백 18을 넘어 잘린다. */}
         <Tooltip label={menuLabel} side="bottom" align="end">
           <DropdownMenuTrigger asChild>
-            <button
+            <IconButton
               ref={triggerRef}
-              type="button"
+              size="default"
+              label={menuLabel}
+              tooltip={false}
               data-testid="channel-title-menu"
-              aria-label={menuLabel}
               className={channelHeaderControlClass()}
             >
               <EllipsisVertical className="size-4" aria-hidden="true" />
-            </button>
+            </IconButton>
           </DropdownMenuTrigger>
         </Tooltip>
         <DropdownMenuContent

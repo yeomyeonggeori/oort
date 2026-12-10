@@ -50,5 +50,19 @@
   "desktop.workJobs.revealNewAsks": "새 요청 {count} · 보기",
   "desktop.workJobs.newAsksCount": "새 요청 {count}",
   "desktop.workJobs.sectionWithNewAsks": "{section} {count}개 · 새 요청 {pending}",
-  "desktop.workJobs.reportedTitle": "에이전트 보고: {summary}"
+  "desktop.workJobs.reportedTitle": "에이전트 보고: {summary}",
+  "desktop.adeDrawer.close": "작업 목록 닫기",
+  "desktop.agentWorkPanel.close": "작업 패널 닫기",
+  "desktop.terminalDock.expand": "터미널 크게 보기",
+  "desktop.terminalDock.shortNotice": "창이 낮아 터미널을 접었습니다",
+  "desktop.terminalDock.timelineAtMin": "타임라인이 이미 최소입니다",
+  "desktop.terminalDock.close": "터미널 닫기",
+  "desktop.workPanel.expandWide": "패널 넓게 보기",
+  "desktop.workPanel.narrowPanel": "패널 좁게 보기",
+  "desktop.workPanel.close": "작업 세션 닫기",
+  "desktop.workConsole.expandDetail": "세션 상세 넓게 보기",
+  "desktop.workConsole.showSessionList": "세션 목록 보이기",
+  "desktop.sessionList.search": "세션 찾기",
+  "desktop.sessionList.groupByRepo": "묶기: 저장소",
+  "desktop.sessionList.groupByStatus": "묶기: 상태"
 }

@@ -28,6 +28,7 @@ import {
 import { errorMessage, isOperatorDenied, maskedBearer } from "@momo/core/features/settings/model";
 import { teamCheckClock, teamCheckResult, teamCheckSince } from "@momo/core/features/settings/teamKeyForm";
 import { Button } from "@/design/ui/button";
+import { IconButton } from "@/design/ui/icon-button";
 import { cn } from "@/design/lib/cn";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { Skeleton } from "@/features/common/States";
@@ -392,15 +393,15 @@ export function AiConnectCard({
             <ExternalLink className="size-3 shrink-0" aria-hidden="true" />
             <span className="ai-card-wide">{AI_HUB_NAV_COPY.openAiAction}</span>
           </button>
-          <button
-            type="button"
+          <IconButton
+            size="default"
             onClick={onClose}
-            aria-label={formatMessage("chat.aiCard.close")}
-            className="tap-target press grid size-icon-button shrink-0 place-items-center rounded-full text-icon hover:bg-surface-hover focus-visible:focus-ring"
+            label={formatMessage("chat.aiCard.close")}
+            className="tap-target text-icon"
             data-testid="ai-connect-card-close"
           >
             <X className="size-4" aria-hidden="true" />
-          </button>
+          </IconButton>
         </div>
         {showMine && <MineSection only={line === "claude" || line === "codex" ? line : null} />}
         {showTeam && (
