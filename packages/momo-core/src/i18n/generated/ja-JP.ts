@@ -2593,6 +2593,44 @@ export const catalog: MessageCatalog = {
       "value": "起動しました"
     }
   ],
+  "downloads.action.retryDownload": [
+    {
+      "type": 0,
+      "value": "もう一度ダウンロード"
+    }
+  ],
+  "downloads.announcement.missing": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " は削除されました"
+    }
+  ],
+  "downloads.card.downloaded": [
+    {
+      "type": 0,
+      "value": "ダウンロードしました"
+    }
+  ],
+  "downloads.card.savedLocation": [
+    {
+      "type": 0,
+      "value": "ダウンロードフォルダに保存しました"
+    }
+  ],
+  "downloads.card.savedLocationNamed": [
+    {
+      "type": 0,
+      "value": "ダウンロード · "
+    },
+    {
+      "type": 1,
+      "value": "fileName"
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,

@@ -2597,6 +2597,44 @@ export const catalog: MessageCatalog = {
       "value": "已喚醒"
     }
   ],
+  "downloads.action.retryDownload": [
+    {
+      "type": 0,
+      "value": "重新下載"
+    }
+  ],
+  "downloads.announcement.missing": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 已被刪除"
+    }
+  ],
+  "downloads.card.downloaded": [
+    {
+      "type": 0,
+      "value": "已下載"
+    }
+  ],
+  "downloads.card.savedLocation": [
+    {
+      "type": 0,
+      "value": "已儲存到下載資料夾"
+    }
+  ],
+  "downloads.card.savedLocationNamed": [
+    {
+      "type": 0,
+      "value": "下載 · "
+    },
+    {
+      "type": 1,
+      "value": "fileName"
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,

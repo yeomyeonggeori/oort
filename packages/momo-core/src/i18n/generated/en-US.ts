@@ -14645,6 +14645,12 @@ export const catalog: MessageCatalog = {
       "value": "Download again"
     }
   ],
+  "downloads.action.retryDownload": [
+    {
+      "type": 0,
+      "value": "Retry download"
+    }
+  ],
   "downloads.action.reveal": [
     {
       "type": 0,
@@ -14669,6 +14675,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "downloads.announcement.missing": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " was deleted"
     }
   ],
   "downloads.button.done": [
@@ -14863,6 +14879,28 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Downloads"
+    }
+  ],
+  "downloads.card.downloaded": [
+    {
+      "type": 0,
+      "value": "Downloaded"
+    }
+  ],
+  "downloads.card.savedLocation": [
+    {
+      "type": 0,
+      "value": "Saved to Downloads"
+    }
+  ],
+  "downloads.card.savedLocationNamed": [
+    {
+      "type": 0,
+      "value": "Downloads · "
+    },
+    {
+      "type": 1,
+      "value": "fileName"
     }
   ],
   "downloads.error.folderFailed": [

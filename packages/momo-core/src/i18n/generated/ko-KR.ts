@@ -12987,6 +12987,12 @@ export const catalog: MessageCatalog = {
       "value": "다시 다운로드"
     }
   ],
+  "downloads.action.retryDownload": [
+    {
+      "type": 0,
+      "value": "다시 받기"
+    }
+  ],
   "downloads.action.reveal": [
     {
       "type": 0,
@@ -13011,6 +13017,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 받기를 마쳤어요"
+    }
+  ],
+  "downloads.announcement.missing": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 파일이 지워졌어요"
     }
   ],
   "downloads.button.done": [
@@ -13092,6 +13108,28 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "다운로드"
+    }
+  ],
+  "downloads.card.downloaded": [
+    {
+      "type": 0,
+      "value": "내려받았어요"
+    }
+  ],
+  "downloads.card.savedLocation": [
+    {
+      "type": 0,
+      "value": "다운로드 폴더에 저장했어요"
+    }
+  ],
+  "downloads.card.savedLocationNamed": [
+    {
+      "type": 0,
+      "value": "다운로드 폴더 · "
+    },
+    {
+      "type": 1,
+      "value": "fileName"
     }
   ],
   "downloads.error.folderFailed": [

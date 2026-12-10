@@ -2781,6 +2781,44 @@ export const catalog: MessageCatalog = {
       "value": "Activación enviada"
     }
   ],
+  "downloads.action.retryDownload": [
+    {
+      "type": 0,
+      "value": "Volver a descargar"
+    }
+  ],
+  "downloads.announcement.missing": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " se eliminó"
+    }
+  ],
+  "downloads.card.downloaded": [
+    {
+      "type": 0,
+      "value": "Descargado"
+    }
+  ],
+  "downloads.card.savedLocation": [
+    {
+      "type": 0,
+      "value": "Guardado en Descargas"
+    }
+  ],
+  "downloads.card.savedLocationNamed": [
+    {
+      "type": 0,
+      "value": "Descargas · "
+    },
+    {
+      "type": 1,
+      "value": "fileName"
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
