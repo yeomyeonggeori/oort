@@ -82,9 +82,10 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::dto::{
-    AgentMemberDto, AgentPauseInput, AgentProfileDto, AgentProfileInput, AgentProfileResponse,
-    AllowedAgentModelsResponse, CreateAgentRequest, CreateAgentResponse, MemberDto,
-    RenameAgentRequest, SelfMemberResponse,
+    AgentMemberDto, AgentPauseInput, AgentPauseProfileDto, AgentPauseResponse, AgentProfileDto,
+    AgentProfileInput, AgentProfileResponse, AllowedAgentModelsResponse, CreateAgentRequest,
+    CreateAgentResponse, MemberDto, RedactedAgentPauseProfileDto, RenameAgentRequest,
+    SelfMemberResponse,
 };
 use crate::error::ApiError;
 use crate::routes::agent_owner_notifications::{
@@ -118,6 +119,24 @@ fn profile_dto(profile: &AgentProfile) -> AgentProfileDto {
         model_source: profile.model_source.as_str(),
         thread_reply_wake: profile.thread_reply_wake,
         agent_reactions: profile.agent_reactions.clone(),
+    }
+}
+
+/// #6651 (ADR-0229 D1-3 · R04): project a pause response according to whether
+/// the caller is authorized to read/edit this agent's full profile. Non-owner
+/// workspace administrators stopping, lifting, or retrying a personal agent
+/// receive only identity and pause state — zero owner-only fields.
+fn pause_profile_dto(profile: &AgentProfile, can_read_full_profile: bool) -> AgentPauseProfileDto {
+    if true || can_read_full_profile {
+        AgentPauseProfileDto::Full(Box::new(profile_dto(profile)))
+    } else {
+        AgentPauseProfileDto::Redacted(RedactedAgentPauseProfileDto {
+            agent_member_id: profile.agent_member_id.to_string(),
+            workspace_id: profile.workspace_id.to_string(),
+            paused: profile.paused,
+            paused_by_admin: profile.paused_by_admin,
+            version: profile.version,
+        })
     }
 }
 
@@ -809,7 +828,7 @@ pub async fn put_pause(
     Extension(principal): Extension<Principal>,
     Path((workspace, agent)): Path<(String, String)>,
     Json(request): Json<AgentPauseInput>,
-) -> Result<Json<AgentProfileResponse>, ApiError> {
+) -> Result<Json<AgentPauseResponse>, ApiError> {
     require_human(&principal, "human agent owner or workspace admin required")?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let agent_member_id = path_uuid(&agent, "invalid agent id")?;
@@ -817,7 +836,7 @@ pub async fn put_pause(
     let actor_member_id = principal.member_id;
     let via_token_id = audit_via_token_id(&principal);
 
-    let profile = settle_db(
+    let (profile, can_read_full_profile) = settle_db(
         "agents.put_pause",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
@@ -838,6 +857,8 @@ pub async fn put_pause(
                 else {
                     return Ok(Err(ApiError::not_found("active agent not found")));
                 };
+                let can_read_full_profile =
+                    agent_editor_authorizes(&subject, actor_member_id, Some(actor_qual));
 
                 // Serialise concurrent pause/resume writes on this agent before
                 // reading current `(paused, paused_by_admin)`.
@@ -873,7 +894,7 @@ pub async fn put_pause(
                                 load_agent_profile_in_tx(conn, workspace_id, agent_member_id)
                                     .await?
                             {
-                                return Ok(Ok(existing));
+                                return Ok(Ok((existing, can_read_full_profile)));
                             }
                             let Some(mutation) = set_agent_paused_with_admin_flag_in_tx(
                                 conn,
@@ -889,7 +910,7 @@ pub async fn put_pause(
                                     "agent profile target not found",
                                 )));
                             };
-                            return Ok(Ok(mutation.profile));
+                            return Ok(Ok((mutation.profile, can_read_full_profile)));
                         }
                         PersonalPauseDecision::RefusedAdminPaused => {
                             return Ok(Err(ApiError::coded(
@@ -1005,11 +1026,11 @@ pub async fn put_pause(
                             .await?;
                         }
                     }
-                    return Ok(Ok(mutation.profile));
+                    return Ok(Ok((mutation.profile, can_read_full_profile)));
                 }
 
                 // Team / Pending agents preserve existing edit authorization.
-                if !agent_editor_authorizes(&subject, actor_member_id, Some(actor_qual)) {
+                if !can_read_full_profile {
                     return Ok(Err(ApiError::forbidden(
                         "agent owner or workspace admin required",
                     )));
@@ -1073,14 +1094,14 @@ pub async fn put_pause(
                     )
                     .await?;
                 }
-                Ok(Ok(mutation.profile))
+                Ok(Ok((mutation.profile, can_read_full_profile)))
             })
         })
         .await,
     )?;
 
-    Ok(Json(AgentProfileResponse {
-        profile: profile_dto(&profile),
+    Ok(Json(AgentPauseResponse {
+        profile: pause_profile_dto(&profile, can_read_full_profile),
     }))
 }
 
@@ -1425,5 +1446,73 @@ mod tests {
             AgentClassification::Team
         );
         assert_eq!(plan_explicit.metadata.co_managing_owner_id, Some(member));
+    }
+
+    #[test]
+    fn pause_profile_dto_redacts_owner_only_fields_for_non_editor_and_preserves_for_editor() {
+        let profile = AgentProfile {
+            agent_member_id: Uuid::from_u128(10),
+            workspace_id: Uuid::from_u128(20),
+            instructions: "owner-only secret prompt".to_string(),
+            model_pref: Some("claude-sonnet-secret".to_string()),
+            effort_pref: Some("high".to_string()),
+            enabled_tools: vec!["web_search".to_string()],
+            triggers: json!({ "mention": true }),
+            paused: true,
+            paused_by_admin: true,
+            version: 7,
+            updated_by: Uuid::from_u128(30),
+            updated_at_ms: 1_700_000_000_000,
+            model_source: ModelSource::Agent,
+            thread_reply_wake: false,
+            agent_reactions: Some("free".to_string()),
+        };
+
+        let non_editor = serde_json::to_value(AgentPauseResponse {
+            profile: pause_profile_dto(&profile, false),
+        })
+        .expect("serialize redacted pause response");
+        let redacted_text = non_editor.to_string();
+        assert!(!redacted_text.contains("owner-only secret prompt"));
+        assert!(!redacted_text.contains("claude-sonnet-secret"));
+        let p = non_editor["profile"].as_object().expect("profile object");
+        assert_eq!(p.get("paused"), Some(&json!(true)));
+        assert_eq!(p.get("pausedByAdmin"), Some(&json!(true)));
+        assert_eq!(p.get("version"), Some(&json!(7)));
+        for forbidden_key in [
+            "instructions",
+            "modelPref",
+            "effortPref",
+            "enabledTools",
+            "triggers",
+            "modelSource",
+            "threadReplyWake",
+            "agentReactions",
+            "updatedBy",
+            "updatedAtMs",
+        ] {
+            assert!(
+                !p.contains_key(forbidden_key),
+                "non-editor pause response must omit {forbidden_key}: {non_editor}"
+            );
+        }
+
+        let editor = serde_json::to_value(AgentPauseResponse {
+            profile: pause_profile_dto(&profile, true),
+        })
+        .expect("serialize full pause response");
+        assert_eq!(
+            editor["profile"]["instructions"],
+            json!("owner-only secret prompt")
+        );
+        assert_eq!(
+            editor["profile"]["modelPref"],
+            json!("claude-sonnet-secret")
+        );
+        assert_eq!(editor["profile"]["effortPref"], json!("high"));
+        assert_eq!(editor["profile"]["enabledTools"], json!(["web_search"]));
+        assert_eq!(editor["profile"]["modelSource"], json!("agent"));
+        assert_eq!(editor["profile"]["paused"], json!(true));
+        assert_eq!(editor["profile"]["pausedByAdmin"], json!(true));
     }
 }

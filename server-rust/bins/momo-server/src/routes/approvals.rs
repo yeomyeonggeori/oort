@@ -1315,10 +1315,11 @@ async fn keep_allowing_stands_in_tx(
     input: &DecisionInput<'_>,
     now: chrono::DateTime<Utc>,
 ) -> Result<Result<Uuid, Decision>, momo_db::DbError> {
-    if !momo_expressions::self_register::active_admin_in_tx(
+    if !momo_expressions::self_register::may_give_grant_in_tx(
         conn,
         input.workspace_id,
         input.member_id,
+        approval.requested_by,
     )
     .await
     .map_err(expression_db_error)?

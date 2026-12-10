@@ -9,8 +9,9 @@
 //! | `owner_notification_lockdown_block_matches_across_bootstrap_role_files` | static role lockdown | drift or drop `agent-owner-notification-lockdown` between bootstrap role files |
 //! | `openapi_declares_agent_owner_notifications_and_paused_by_admin` | static contract | drop `/agent-owner-notifications` or `pausedByAdmin` from `docs/api/openapi.yaml` |
 //! | `owner_positive_three_paths_direct_rename_name_card_and_mixed_profile_card` (`#[ignore]`) | AC #1 · #3 | break owner check on direct rename, `agent.rename`, or mixed `agent.profile.update`, or apply mixed fields before human decision |
-//! | `non_owner_admin_is_refused_across_all_edit_card_and_settings_doors_with_zero_writes` (`#[ignore]`) | AC #2 · #9 | remove personal owner-only branch from `agent_editor_authorizes`, `agent_connection_manager_authorizes`, or reject/push gates |
-//! | `admin_stop_blocks_owner_resume_and_alias_enable_while_owner_pause_clears_and_retries_are_idempotent` (`#[ignore]`) | AC #4 · #5 · #9 | drop `paused_by_admin` check in `put_pause` / `personal_agents::enable`, allow duplicate audits/notifications on retry, or drop ADR-0128 hierarchy |
+//! | `non_owner_admin_is_refused_across_all_edit_card_and_settings_doors_with_zero_writes` (`#[ignore]`) | AC #2 · #9 | remove personal owner-only branch from `agent_editor_authorizes`, `agent_connection_manager_authorizes`, `agent_provider_pin::AgentFacts::allows_operator`, `momo_expressions::self_register::may_give_grant_in_tx`, doorbell/OAuth gates, or reject/push gates |
+//! | `admin_stop_blocks_owner_resume_and_alias_enable_while_owner_pause_clears_and_retries_are_idempotent` (`#[ignore]`) | AC #4 · #5 · #7 · #9 | drop `paused_by_admin` check in `put_pause` / `personal_agents::enable`, omit `pause_profile_dto` redaction on non-editor pause/lift/retry, allow duplicate audits/notifications on retry, or drop ADR-0128 hierarchy |
+//! | `personal_provider_pin_clear_and_expression_grant_write_enforce_owner_only_and_preserve_team` (`#[ignore]`) | AC #2 · #8 · #9 | allow non-owner operator to clear personal provider pin, allow non-owner admin to write personal expression grant, or regress team clear/grant paths |
 //! | `departed_owner_and_other_workspace_owner_edits_are_refused` (`#[ignore]`) | AC #6 · #9 | drop active/non-deleted human qualification or workspace scope check |
 //! | `three_role_read_comparison_hides_instructions_model_and_connection_from_admin_and_member` (`#[ignore]`) | AC #7 | expose `agentModel` on roster or allow non-owner admin/member reads on profile, allowed-models, hosted connections, liveness, or credentials |
 //! | `team_agent_regression_and_pending_classification_guard_remain_intact` (`#[ignore]`) | AC #8 | break admin/co-owner team editing or weaken `#6521` pending guards |
@@ -27,8 +28,12 @@ use momo_db::sqlx::{self, Row};
 use momo_db::tenant::with_tenant_tx;
 use momo_db::PgPool;
 use momo_push::approvers::{may_approve_in_tx, ApprovalCard};
-use momo_server::config::{AgentPortConfig, RateLimitConfig};
+use momo_server::config::{
+    AgentPortConfig, AgentPortOauthConfig, RateLimitConfig, RegisteredOauthClient, SettingsConfig,
+    WebhookSettings,
+};
 use momo_server::AppState;
+use momo_settings::{ProviderConfig, ProviderMode};
 use momo_test_support::{ensure_schema_and_roles, momo_app_password, role_pool, superuser_pool};
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -106,6 +111,76 @@ async fn start_test_server(app_pool: PgPool) -> String {
     })
     .with_agent_port(port_config);
     common::serve_state_with_connect_info(state).await
+}
+
+const TEST_OAUTH_ISSUER: &str = "https://oort.p6651.test";
+const TEST_OAUTH_CONSENT_URL: &str = "https://app.oort.p6651.test/oauth/consent";
+const TEST_OAUTH_CLIENT_ID: &str = "p6651-oauth-client";
+const TEST_OAUTH_REDIRECT_URI: &str = "https://client.p6651.test/callback";
+const TEST_OAUTH_CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+const TEST_ENV_PROVIDER_URL: &str = "http://hermes.railway.internal:8642/v1";
+
+/// Test server with doorbell, OAuth consent, and operator provider-pin surfaces enabled
+/// so negative door checks prove the owner gate itself (not a disabled feature flag).
+async fn start_test_server_with_surfaces(app_pool: PgPool, operator_emails: Vec<String>) -> String {
+    let port_config = AgentPortConfig {
+        per_token_limit: 0,
+        per_agent_limit: 0,
+        per_ip_limit: 0,
+        hosted_delivery_enabled: true,
+        subscription_agents_enabled: true,
+        claude_subscription_agents_enabled: true,
+        oauth: AgentPortOauthConfig::for_tests(
+            TEST_OAUTH_ISSUER,
+            TEST_OAUTH_CONSENT_URL,
+            vec![RegisteredOauthClient {
+                client_id: TEST_OAUTH_CLIENT_ID.to_string(),
+                redirect_uris: vec![TEST_OAUTH_REDIRECT_URI.to_string()],
+            }],
+        ),
+        ..AgentPortConfig::default()
+    };
+    let state = AppState::new(
+        app_pool,
+        common::TEST_JWT_SECRET.to_string(),
+        common::DEFAULT_REALTIME_URL.to_string(),
+    )
+    .with_rate_limit(RateLimitConfig {
+        per_ip_limit: 0,
+        claim_per_ip_limit: 0,
+        ..RateLimitConfig::default()
+    })
+    .with_agent_port(port_config)
+    .with_webhook(WebhookSettings {
+        ingress_master_key: "p6651-test-ingress-master-key".to_string(),
+        outbound_master_key: "p6651-test-outbound-master-key".to_string(),
+        allow_development_http: false,
+        doorbell_enabled: true,
+        per_installation_limit: 60,
+    })
+    .with_settings(SettingsConfig {
+        provider_link_master_key: Some("p6651-test-provider-master-key".to_string()),
+        env_provider: ProviderConfig {
+            mode: ProviderMode::ExternalHermes,
+            base_url: TEST_ENV_PROVIDER_URL.to_string(),
+            bearer: "p6651-test-env-key".to_string(),
+            allow_local_loopback: true,
+        },
+        platform_admin_emails: operator_emails,
+        environment: "local".to_string(),
+    });
+    common::serve_state_with_connect_info(state).await
+}
+
+async fn verify_human_email(su: &PgPool, ws: Uuid, member_id: Uuid) {
+    sqlx::query(
+        "UPDATE human SET email_verified = true WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(ws)
+    .bind(member_id)
+    .execute(su)
+    .await
+    .expect("verify human email");
 }
 
 async fn seed_workspace(su: &PgPool, tag: &str) -> Uuid {
@@ -389,6 +464,262 @@ async fn seed_hosted_connection(su: &PgPool, ws: Uuid, agent: Uuid, created_by: 
     .await
     .expect("seed hosted_agent_connection");
     conn_id
+}
+
+async fn seed_detected_hosted_connection(
+    su: &PgPool,
+    ws: Uuid,
+    agent: Uuid,
+    created_by: Uuid,
+) -> Uuid {
+    let conn_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO hosted_agent_connection \
+           (id, workspace_id, agent_member_id, status, auth_mode, audience, \
+            pairing_consumed_at, detected_at, detected_by, \
+            approved_channel_ids, approved_scopes, created_by) \
+         VALUES ($1, $2, $3, 'detected', 'static_bearer', '/v1/mcp/agent-port', \
+                 now(), now(), $4, \
+                 '{}'::uuid[], ARRAY[]::text[], $4)",
+    )
+    .bind(conn_id)
+    .bind(ws)
+    .bind(agent)
+    .bind(created_by)
+    .execute(su)
+    .await
+    .expect("seed detected hosted_agent_connection");
+    conn_id
+}
+
+async fn seed_active_hosted_connection(
+    su: &PgPool,
+    ws: Uuid,
+    agent: Uuid,
+    owner: Uuid,
+    channel: Uuid,
+) -> Uuid {
+    let conn_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO hosted_agent_connection \
+           (id, workspace_id, agent_member_id, status, auth_mode, \
+            pairing_consumed_at, detected_at, detected_by, \
+            confirmed_by, confirmed_at, approved_channel_ids, approved_scopes, created_by) \
+         VALUES ($1, $2, $3, 'detected', 'static_bearer', \
+                 now(), now(), $4, \
+                 $4, now(), $5, \
+                 ARRAY['agent:port:connect','agent:inbox:read','messages:read','messages:write', \
+                       'agent:jobs:read','agent:runs:callback']::text[], $4)",
+    )
+    .bind(conn_id)
+    .bind(ws)
+    .bind(agent)
+    .bind(owner)
+    .bind(vec![channel])
+    .execute(su)
+    .await
+    .expect("seed active-prep hosted_agent_connection");
+    let raw_bearer = format!(
+        "momo_agent_v1.{ws}.{}{}",
+        Uuid::new_v4().simple(),
+        Uuid::new_v4().simple()
+    );
+    let token_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO token \
+           (workspace_id, kind, actor_member_id, token_hash, scopes, label, \
+            credential_class, hosted_connection_id, audience, created_by) \
+         VALUES ($1, 'agent_bearer', $2, digest($3::text, 'sha256'), \
+                 ARRAY['agent:port:connect','agent:inbox:read','messages:read','messages:write', \
+                       'agent:jobs:read','agent:runs:callback']::text[], 'hosted', \
+                 'hosted_active', $4, '/v1/mcp/agent-port', $5) \
+         RETURNING id",
+    )
+    .bind(ws)
+    .bind(agent)
+    .bind(&raw_bearer)
+    .bind(conn_id)
+    .bind(owner)
+    .fetch_one(su)
+    .await
+    .expect("seed active hosted bearer");
+    sqlx::query(
+        "UPDATE hosted_agent_connection \
+            SET status = 'active', active_token_id = $3, proved_at = now(), proved_by = $4 \
+          WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(ws)
+    .bind(conn_id)
+    .bind(token_id)
+    .bind(agent)
+    .execute(su)
+    .await
+    .expect("activate hosted_agent_connection");
+    conn_id
+}
+
+async fn seed_oauth_pending_connection(
+    su: &PgPool,
+    ws: Uuid,
+    agent: Uuid,
+    created_by: Uuid,
+) -> Uuid {
+    let conn_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO hosted_agent_connection \
+           (id, workspace_id, agent_member_id, status, auth_mode, created_by) \
+         VALUES ($1, $2, $3, 'pairing_pending', 'oauth', $4)",
+    )
+    .bind(conn_id)
+    .bind(ws)
+    .bind(agent)
+    .bind(created_by)
+    .execute(su)
+    .await
+    .expect("seed oauth pairing_pending connection");
+    conn_id
+}
+
+async fn seed_doorbell(su: &PgPool, ws: Uuid, conn_id: Uuid, registered_by: Uuid) {
+    let sealed = vec![0xABu8; 40];
+    sqlx::query(
+        "INSERT INTO hosted_agent_doorbell \
+           (workspace_id, connection_id, url, secret_sealed, secret_masked, registered_by) \
+         VALUES ($1, $2, 'https://doorbell.example.invalid/wake', $3, '****1234', $4)",
+    )
+    .bind(ws)
+    .bind(conn_id)
+    .bind(&sealed)
+    .bind(registered_by)
+    .execute(su)
+    .await
+    .expect("seed hosted_agent_doorbell");
+}
+
+async fn seed_legacy_provider_pin(su: &PgPool, ws: Uuid, agent: Uuid, pinned_by: Uuid) {
+    sqlx::query(
+        "INSERT INTO agent_provider_pin (agent_member_id, workspace_id, kind, pinned_by) \
+         VALUES ($1, $2, 'operator_env', $3)",
+    )
+    .bind(agent)
+    .bind(ws)
+    .bind(pinned_by)
+    .execute(su)
+    .await
+    .expect("seed legacy agent_provider_pin");
+}
+
+fn percent_decode_query(value: &str) -> String {
+    let bytes = value.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).expect("ascii hex");
+            out.push(u8::from_str_radix(hex, 16).expect("valid hex"));
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).expect("utf-8 query value")
+}
+
+async fn obtain_oauth_request_envelope(base: &str) -> String {
+    let no_redirect = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .expect("build no-redirect client");
+    let resource = format!("{TEST_OAUTH_ISSUER}/v1/mcp/agent-port");
+    let params = [
+        ("response_type", "code"),
+        ("client_id", TEST_OAUTH_CLIENT_ID),
+        ("redirect_uri", TEST_OAUTH_REDIRECT_URI),
+        ("scope", "agent:port:connect messages:read"),
+        ("state", "p6651-state"),
+        ("code_challenge", TEST_OAUTH_CHALLENGE),
+        ("code_challenge_method", "S256"),
+        ("resource", resource.as_str()),
+    ];
+    let query = params
+        .iter()
+        .map(|(k, v)| {
+            format!(
+                "{}={}",
+                momo_mcp::oauth::percent_encode_query_value(k),
+                momo_mcp::oauth::percent_encode_query_value(v)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("&");
+    let resp = no_redirect
+        .get(format!("{base}/v1/oauth/authorize?{query}"))
+        .send()
+        .await
+        .expect("oauth authorize");
+    assert_eq!(resp.status().as_u16(), 302, "oauth authorize must redirect");
+    let location = resp
+        .headers()
+        .get("location")
+        .and_then(|v| v.to_str().ok())
+        .expect("consent redirect location");
+    let (_, raw_envelope) = location
+        .split_once("request=")
+        .expect("consent redirect carries request envelope");
+    percent_decode_query(raw_envelope)
+}
+
+fn assert_pause_response_redacted(
+    label: &str,
+    raw_text: &str,
+    body: &Value,
+    secret_instructions: &str,
+    secret_model: &str,
+    expected_paused: bool,
+    expected_paused_by_admin: bool,
+) {
+    assert!(
+        !raw_text.contains(secret_instructions),
+        "{label}: non-owner pause response leaked instructions: {raw_text}"
+    );
+    assert!(
+        !raw_text.contains(secret_model),
+        "{label}: non-owner pause response leaked modelPref: {raw_text}"
+    );
+    let profile = body["profile"]
+        .as_object()
+        .unwrap_or_else(|| panic!("{label}: missing profile object: {body}"));
+    assert_eq!(
+        profile.get("paused"),
+        Some(&json!(expected_paused)),
+        "{label}: paused mismatch: {body}"
+    );
+    assert_eq!(
+        profile.get("pausedByAdmin"),
+        Some(&json!(expected_paused_by_admin)),
+        "{label}: pausedByAdmin mismatch: {body}"
+    );
+    assert!(
+        profile.get("version").and_then(Value::as_i64).is_some(),
+        "{label}: version must be present: {body}"
+    );
+    for forbidden_key in [
+        "instructions",
+        "modelPref",
+        "effortPref",
+        "enabledTools",
+        "triggers",
+        "modelSource",
+        "threadReplyWake",
+        "agentReactions",
+        "updatedBy",
+        "updatedAtMs",
+    ] {
+        assert!(
+            !profile.contains_key(forbidden_key),
+            "{label}: non-owner pause response must omit {forbidden_key}: {body}"
+        );
+    }
 }
 
 async fn seed_run_and_approval_card(
@@ -796,12 +1127,13 @@ async fn non_owner_admin_is_refused_across_all_edit_card_and_settings_doors_with
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let app = role_pool("momo_app", &momo_app_password()).await;
-    let base = start_test_server(app).await;
     let http = reqwest::Client::new();
 
     let ws = seed_workspace(&su, "ac2").await;
     let (admin_id, admin_email) = seed_human(&su, ws, "owner", "공간관리자", "admin").await;
+    verify_human_email(&su, ws, admin_id).await;
     let (owner_id, owner_email) = seed_human(&su, ws, "member", "주인", "owner").await;
+    let base = start_test_server_with_surfaces(app, vec![admin_email.to_ascii_lowercase()]).await;
     let ch = seed_channel(&su, ws, "general", admin_id).await;
     join_channel(&su, ws, ch, admin_id, "owner").await;
     join_channel(&su, ws, ch, owner_id, "member").await;
@@ -830,6 +1162,52 @@ async fn non_owner_admin_is_refused_across_all_edit_card_and_settings_doors_with
         seed_personal_hosted_agent(&su, ws, "secrethost", "호스트개인비서", owner_id).await;
     join_channel(&su, ws, ch, hosted_agent_id, "member").await;
     let conn_id = seed_hosted_connection(&su, ws, hosted_agent_id, owner_id).await;
+
+    // Additional personal hosted agents for confirm (`detected`), doorbell + expression-grant (`active`),
+    // and OAuth preview/approve/deny (`pairing_pending` + `auth_mode='oauth'`).
+    let (detected_hosted_id, _) =
+        seed_personal_hosted_agent(&su, ws, "detechost", "감지개인비서", owner_id).await;
+    join_channel(&su, ws, ch, detected_hosted_id, "member").await;
+    let detected_conn_id =
+        seed_detected_hosted_connection(&su, ws, detected_hosted_id, owner_id).await;
+
+    let (active_hosted_id, _) =
+        seed_personal_hosted_agent(&su, ws, "acthost", "활성개인비서", owner_id).await;
+    join_channel(&su, ws, ch, active_hosted_id, "member").await;
+    seed_profile(&su, ws, active_hosted_id, owner_id, "활성비서지시", None).await;
+    let active_conn_id =
+        seed_active_hosted_connection(&su, ws, active_hosted_id, owner_id, ch).await;
+    seed_doorbell(&su, ws, active_conn_id, owner_id).await;
+
+    let (oauth_hosted_id, _) =
+        seed_personal_hosted_agent(&su, ws, "oauthhost", "오스개인비서", owner_id).await;
+    join_channel(&su, ws, ch, oauth_hosted_id, "member").await;
+    let oauth_conn_id = seed_oauth_pending_connection(&su, ws, oauth_hosted_id, owner_id).await;
+
+    // Personal classified agent (`workspace` scope) carrying a legacy provider pin so we prove
+    // that non-owner listed operators cannot read, overwrite, or clear it.
+    let (pin_personal_id, _) = seed_classified_agent(
+        &su,
+        ws,
+        AgentSeed {
+            handle_prefix: "pinpers",
+            display_name: "고정개인비서",
+            model: "claude-sonnet-4-5",
+            base_url: DEFAULT_AGENT_BASE_URL,
+            owner: Some(owner_id),
+            classification: Some("personal"),
+            classification_status: "classified",
+            classification_source: Some("self_registration"),
+            co_managing_owner: None,
+            invocation_scope: "workspace",
+            subscription_harness: None,
+            uses_owner_key: false,
+            config: json!({}),
+        },
+    )
+    .await;
+    join_channel(&su, ws, ch, pin_personal_id, "member").await;
+    seed_legacy_provider_pin(&su, ws, pin_personal_id, owner_id).await;
 
     // Seed three pending cards: name-only (`agent.rename`), mixed (`displayName`+`roleLabel`+image), tagline+preset.
     let (rename_card, _) = seed_run_and_approval_card(
@@ -872,7 +1250,30 @@ async fn non_owner_admin_is_refused_across_all_edit_card_and_settings_doors_with
     .await;
 
     let admin_jwt = login(&http, &base, ws, &admin_email).await;
-    let _owner_jwt = login(&http, &base, ws, &owner_email).await;
+    let owner_jwt = login(&http, &base, ws, &owner_email).await;
+
+    // Owner issues one generic bearer credential on their personal key agent so revoke below
+    // targets a real active credential (and proves owner positive create).
+    let owner_cred_resp = http
+        .post(format!(
+            "{base}/v1/workspaces/{ws}/agents/{agent_id}/credentials"
+        ))
+        .bearer_auth(&owner_jwt)
+        .json(&json!({ "scopes": ["messages:write"], "label": "owner-cred" }))
+        .send()
+        .await
+        .expect("owner issue credential");
+    assert_eq!(
+        owner_cred_resp.status().as_u16(),
+        201,
+        "personal agent owner must be able to issue generic credential"
+    );
+    let owner_cred_body: Value = owner_cred_resp.json().await.unwrap();
+    let owner_cred_id: Uuid = owner_cred_body["credential"]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
 
     let audits_before = count_audits(&su, ws, None).await;
     let notifs_before = count_owner_notifications(&su, ws, None).await;
@@ -1026,6 +1427,274 @@ async fn non_owner_admin_is_refused_across_all_edit_card_and_settings_doors_with
         "non-owner admin GET personal liveness must be 404"
     );
 
+    // 6b. Negative matrix rows: credentials create/revoke, hosted confirm,
+    // doorbell register/unregister/ring, OAuth preview/approve/deny,
+    // provider-pin get/clear/put, and expression-grant put.
+    let cred_create = http
+        .post(format!(
+            "{base}/v1/workspaces/{ws}/agents/{agent_id}/credentials"
+        ))
+        .bearer_auth(&admin_jwt)
+        .json(&json!({ "scopes": ["messages:write"], "label": "admin-try" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        cred_create.status().as_u16(),
+        403,
+        "non-owner admin POST personal credentials must be 403"
+    );
+    let cred_create_body: Value = cred_create.json().await.unwrap();
+    assert_eq!(cred_create_body["error"]["message"], "agent owner required");
+
+    let cred_revoke = http
+        .post(format!(
+            "{base}/v1/workspaces/{ws}/agents/{agent_id}/credentials/{owner_cred_id}/revoke"
+        ))
+        .bearer_auth(&admin_jwt)
+        .json(&json!({ "reason": "admin-try" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        cred_revoke.status().as_u16(),
+        403,
+        "non-owner admin POST personal credential revoke must be 403"
+    );
+    let cred_revoke_body: Value = cred_revoke.json().await.unwrap();
+    assert_eq!(cred_revoke_body["error"]["message"], "agent owner required");
+
+    let confirm_resp = http
+        .post(format!(
+            "{base}/v1/workspaces/{ws}/hosted-agent-connections/{detected_conn_id}/confirm"
+        ))
+        .bearer_auth(&admin_jwt)
+        .json(&json!({
+            "agentMemberId": detected_hosted_id,
+            "audience": "/v1/mcp/agent-port",
+            "approvedChannelIds": [ch],
+            "approvedScopes": ["agent:port:connect"],
+            "authMode": "static_bearer",
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        confirm_resp.status().as_u16(),
+        403,
+        "non-owner admin POST hosted confirm must be 403"
+    );
+    let confirm_body: Value = confirm_resp.json().await.unwrap();
+    assert_eq!(confirm_body["error"]["message"], "agent owner required");
+
+    let bell_put = http
+        .put(format!(
+            "{base}/v1/workspaces/{ws}/hosted-agent-connections/{active_conn_id}/doorbell"
+        ))
+        .bearer_auth(&admin_jwt)
+        .json(&json!({
+            "url": "https://doorbell.example.invalid/overwrite",
+            "secret": "crsr_live_admin_try_doorbell_secret",
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        bell_put.status().as_u16(),
+        403,
+        "non-owner admin PUT personal doorbell must be 403"
+    );
+    let bell_put_body: Value = bell_put.json().await.unwrap();
+    assert_eq!(bell_put_body["error"]["message"], "agent owner required");
+
+    let bell_del = http
+        .delete(format!(
+            "{base}/v1/workspaces/{ws}/hosted-agent-connections/{active_conn_id}/doorbell"
+        ))
+        .bearer_auth(&admin_jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        bell_del.status().as_u16(),
+        403,
+        "non-owner admin DELETE personal doorbell must be 403"
+    );
+    let bell_del_body: Value = bell_del.json().await.unwrap();
+    assert_eq!(bell_del_body["error"]["message"], "agent owner required");
+
+    let bell_ring = http
+        .post(format!(
+            "{base}/v1/workspaces/{ws}/hosted-agent-connections/{active_conn_id}/doorbell/ring"
+        ))
+        .bearer_auth(&admin_jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        bell_ring.status().as_u16(),
+        404,
+        "non-owner admin POST personal doorbell ring must be non-disclosing 404"
+    );
+    let bell_ring_body: Value = bell_ring.json().await.unwrap();
+    assert_eq!(
+        bell_ring_body["error"]["message"],
+        "hosted connection not found"
+    );
+
+    let oauth_req = obtain_oauth_request_envelope(&base).await;
+    let encoded_oauth_req = momo_mcp::oauth::percent_encode_query_value(&oauth_req);
+    let owner_preview_resp = http
+        .get(format!(
+            "{base}/v1/workspaces/{ws}/oauth/authorization-requests/preview?request={encoded_oauth_req}"
+        ))
+        .bearer_auth(&owner_jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        owner_preview_resp.status().as_u16(),
+        200,
+        "personal agent owner must preview their OAuth candidate"
+    );
+    let owner_preview: Value = owner_preview_resp.json().await.unwrap();
+    assert!(
+        owner_preview["candidates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["connectionId"] == json!(oauth_conn_id.to_string())),
+        "owner OAuth preview must list their personal connection: {owner_preview}"
+    );
+    let admin_preview_resp = http
+        .get(format!(
+            "{base}/v1/workspaces/{ws}/oauth/authorization-requests/preview?request={encoded_oauth_req}"
+        ))
+        .bearer_auth(&admin_jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(admin_preview_resp.status().as_u16(), 200);
+    let admin_preview: Value = admin_preview_resp.json().await.unwrap();
+    assert!(
+        admin_preview["candidates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|c| c["connectionId"] != json!(oauth_conn_id.to_string())),
+        "non-owner admin OAuth preview must hide others' personal connections: {admin_preview}"
+    );
+
+    let oauth_approve = http
+        .post(format!(
+            "{base}/v1/workspaces/{ws}/oauth/authorization-requests/approve"
+        ))
+        .bearer_auth(&admin_jwt)
+        .json(&json!({
+            "request": oauth_req,
+            "connectionId": oauth_conn_id,
+            "approvedScopes": ["agent:port:connect"],
+            "approvedChannelIds": [ch],
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        oauth_approve.status().as_u16(),
+        404,
+        "non-owner admin POST OAuth approve on personal connection must be 404"
+    );
+    let oauth_approve_body: Value = oauth_approve.json().await.unwrap();
+    assert_eq!(oauth_approve_body["error"]["message"], "not found");
+
+    let oauth_deny = http
+        .post(format!(
+            "{base}/v1/workspaces/{ws}/oauth/authorization-requests/deny"
+        ))
+        .bearer_auth(&admin_jwt)
+        .json(&json!({
+            "request": oauth_req,
+            "connectionId": oauth_conn_id,
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        oauth_deny.status().as_u16(),
+        404,
+        "non-owner admin POST OAuth deny on personal connection must be 404"
+    );
+    let oauth_deny_body: Value = oauth_deny.json().await.unwrap();
+    assert_eq!(oauth_deny_body["error"]["message"], "not found");
+
+    // Provider-pin read, clear, and write by a listed non-owner operator must all be 403.
+    let pin_get = http
+        .get(format!(
+            "{base}/v1/workspaces/{ws}/agents/{pin_personal_id}/provider-pin"
+        ))
+        .bearer_auth(&admin_jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        pin_get.status().as_u16(),
+        403,
+        "non-owner listed operator GET personal provider-pin must be 403"
+    );
+    let pin_get_body: Value = pin_get.json().await.unwrap();
+    assert_eq!(pin_get_body["error"]["message"], "agent owner required");
+
+    let pin_clear = http
+        .put(format!(
+            "{base}/v1/workspaces/{ws}/agents/{pin_personal_id}/provider-pin"
+        ))
+        .bearer_auth(&admin_jwt)
+        .json(&json!({ "kind": "default" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        pin_clear.status().as_u16(),
+        403,
+        "non-owner listed operator clearing personal provider-pin must be 403"
+    );
+    let pin_clear_body: Value = pin_clear.json().await.unwrap();
+    assert_eq!(pin_clear_body["error"]["message"], "agent owner required");
+
+    let pin_put = http
+        .put(format!(
+            "{base}/v1/workspaces/{ws}/agents/{pin_personal_id}/provider-pin"
+        ))
+        .bearer_auth(&admin_jwt)
+        .json(&json!({ "kind": "operator_env" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        pin_put.status().as_u16(),
+        403,
+        "non-owner listed operator writing personal provider-pin must be 403"
+    );
+    let pin_put_body: Value = pin_put.json().await.unwrap();
+    assert_eq!(pin_put_body["error"]["message"], "agent owner required");
+
+    // Expression-grant write on another person's personal agent must be 403.
+    let expr_grant = http
+        .put(format!(
+            "{base}/v1/workspaces/{ws}/agents/{active_hosted_id}/expression-grant"
+        ))
+        .bearer_auth(&admin_jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        expr_grant.status().as_u16(),
+        403,
+        "non-owner admin PUT personal expression-grant must be 403"
+    );
+    let expr_grant_body: Value = expr_grant.json().await.unwrap();
+    assert_eq!(expr_grant_body["error"]["code"], "expression_role_required");
+
     // 7. Push approval audience agrees: owner=true, non-owner admin=false.
     let card = ApprovalCard {
         approval_id: rename_card,
@@ -1090,6 +1759,101 @@ async fn non_owner_admin_is_refused_across_all_edit_card_and_settings_doors_with
     .await
     .unwrap();
     assert_eq!(pending_count, 3, "all three cards must remain pending");
+
+    // Verify zero storage writes across all added doors (credentials, confirm, doorbell, OAuth, pin, expression-grant).
+    let active_cred_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM token \
+          WHERE workspace_id = $1 AND actor_member_id = $2 \
+            AND kind = 'agent_bearer' AND revoked_at IS NULL",
+    )
+    .bind(ws)
+    .bind(agent_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        active_cred_count, 1,
+        "refused admin create/revoke must leave only the owner's active credential"
+    );
+    let detected_status: String = sqlx::query_scalar(
+        "SELECT status FROM hosted_agent_connection WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(ws)
+    .bind(detected_conn_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(detected_status, "detected");
+    let (bell_url, bell_pending): (String, bool) = sqlx::query_as(
+        "SELECT url, pending_trailing FROM hosted_agent_doorbell \
+          WHERE workspace_id = $1 AND connection_id = $2",
+    )
+    .bind(ws)
+    .bind(active_conn_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(bell_url, "https://doorbell.example.invalid/wake");
+    assert!(
+        !bell_pending,
+        "refused doorbell ring must not arm trailing flag"
+    );
+    let ring_rows: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM hosted_agent_doorbell_ring WHERE workspace_id = $1 AND connection_id = $2",
+    )
+    .bind(ws)
+    .bind(active_conn_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(ring_rows, 0, "refused doorbell ring must write 0 ring rows");
+    let oauth_req_rows: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM hosted_oauth_authorization_request WHERE workspace_id = $1",
+    )
+    .bind(ws)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        oauth_req_rows, 0,
+        "refused OAuth approve/deny must write 0 rows"
+    );
+    let oauth_status: String = sqlx::query_scalar(
+        "SELECT status FROM hosted_agent_connection WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(ws)
+    .bind(oauth_conn_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(oauth_status, "pairing_pending");
+    let pin_rows: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_provider_pin \
+          WHERE workspace_id = $1 AND agent_member_id = $2 AND kind = 'operator_env'",
+    )
+    .bind(ws)
+    .bind(pin_personal_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        pin_rows, 1,
+        "refused non-owner provider-pin clear/put must leave the legacy pin untouched"
+    );
+    let expr_grant_rows: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM expression_agent_grant \
+          WHERE workspace_id = $1 AND agent_member_id = $2",
+    )
+    .bind(ws)
+    .bind(active_hosted_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        expr_grant_rows, 0,
+        "refused non-owner expression-grant put must write 0 rows"
+    );
+
     assert_eq!(
         count_audits(&su, ws, None).await,
         audits_before,
@@ -1144,7 +1908,31 @@ async fn admin_stop_blocks_owner_resume_and_alias_enable_while_owner_pause_clear
     let enabled: Value = enabled_resp.json().await.unwrap();
     let agent_id: Uuid = enabled["agent"]["id"].as_str().unwrap().parse().unwrap();
 
-    // 1. Owner pauses and clears their own pause; 0 owner notifications.
+    // Seed owner-only profile settings so every pause/lift/retry response below proves
+    // positive inclusion for the owner and zero-field redaction for a non-owner admin.
+    let secret_pause_instructions = "주인전용비밀지시6651H1";
+    let secret_pause_model = "claude-sonnet-secret-h1";
+    sqlx::query(
+        "INSERT INTO agent_profile \
+           (agent_member_id, workspace_id, instructions, model_pref, effort_pref, enabled_tools, updated_by) \
+         VALUES ($1, $2, $3, $4, 'high', '[\"web_search\"]'::jsonb, $5) \
+         ON CONFLICT (agent_member_id) DO UPDATE \
+           SET instructions = EXCLUDED.instructions, \
+               model_pref = EXCLUDED.model_pref, \
+               effort_pref = EXCLUDED.effort_pref, \
+               enabled_tools = EXCLUDED.enabled_tools, \
+               updated_by = EXCLUDED.updated_by",
+    )
+    .bind(agent_id)
+    .bind(ws)
+    .bind(secret_pause_instructions)
+    .bind(secret_pause_model)
+    .bind(owner_id)
+    .execute(&su)
+    .await
+    .expect("seed personal profile for pause redaction test");
+
+    // 1. Owner pauses and clears their own pause; owner response keeps full profile; 0 owner notifications.
     let r = http
         .put(format!("{base}/v1/workspaces/{ws}/agents/{agent_id}/pause"))
         .bearer_auth(&owner_jwt)
@@ -1156,6 +1944,10 @@ async fn admin_stop_blocks_owner_resume_and_alias_enable_while_owner_pause_clear
     let body: Value = r.json().await.unwrap();
     assert_eq!(body["profile"]["paused"], true);
     assert_eq!(body["profile"]["pausedByAdmin"], false);
+    assert_eq!(body["profile"]["instructions"], secret_pause_instructions);
+    assert_eq!(body["profile"]["modelPref"], secret_pause_model);
+    assert_eq!(body["profile"]["effortPref"], "high");
+    assert_eq!(body["profile"]["enabledTools"], json!(["web_search"]));
     assert_eq!(count_owner_notifications(&su, ws, Some(owner_id)).await, 0);
 
     let r = http
@@ -1168,6 +1960,7 @@ async fn admin_stop_blocks_owner_resume_and_alias_enable_while_owner_pause_clear
     assert_eq!(r.status().as_u16(), 200);
     let body: Value = r.json().await.unwrap();
     assert_eq!(body["profile"]["paused"], false);
+    assert_eq!(body["profile"]["instructions"], secret_pause_instructions);
 
     // 2. Owner disables alias; non-owner admin cannot reinstate an owner-disabled alias; owner re-enables.
     let r = http
@@ -1201,7 +1994,7 @@ async fn admin_stop_blocks_owner_resume_and_alias_enable_while_owner_pause_clear
         .unwrap();
     assert_eq!(reenabled.status().as_u16(), 200);
 
-    // 3. Admin pause TWICE → 1 actual change, 1 audit, 1 notification, 1 outbox event.
+    // 3. Admin pause TWICE → 1 actual change, 1 audit, 1 notification, AND 0 owner-only fields leaked on apply + NoOp retry.
     let pause_audits_before = count_audits(&su, ws, Some("agent.profile.paused")).await;
     let first_admin_pause = http
         .put(format!("{base}/v1/workspaces/{ws}/agents/{agent_id}/pause"))
@@ -1211,9 +2004,17 @@ async fn admin_stop_blocks_owner_resume_and_alias_enable_while_owner_pause_clear
         .await
         .unwrap();
     assert_eq!(first_admin_pause.status().as_u16(), 200);
-    let first_body: Value = first_admin_pause.json().await.unwrap();
-    assert_eq!(first_body["profile"]["paused"], true);
-    assert_eq!(first_body["profile"]["pausedByAdmin"], true);
+    let first_raw = first_admin_pause.text().await.unwrap();
+    let first_body: Value = serde_json::from_str(&first_raw).unwrap();
+    assert_pause_response_redacted(
+        "ApplyAdminPause",
+        &first_raw,
+        &first_body,
+        secret_pause_instructions,
+        secret_pause_model,
+        true,
+        true,
+    );
     let version_after_first = first_body["profile"]["version"].as_i64().unwrap();
 
     let second_admin_pause = http
@@ -1224,7 +2025,17 @@ async fn admin_stop_blocks_owner_resume_and_alias_enable_while_owner_pause_clear
         .await
         .unwrap();
     assert_eq!(second_admin_pause.status().as_u16(), 200);
-    let second_body: Value = second_admin_pause.json().await.unwrap();
+    let second_raw = second_admin_pause.text().await.unwrap();
+    let second_body: Value = serde_json::from_str(&second_raw).unwrap();
+    assert_pause_response_redacted(
+        "NoOpAdminPauseRetry",
+        &second_raw,
+        &second_body,
+        secret_pause_instructions,
+        secret_pause_model,
+        true,
+        true,
+    );
     assert_eq!(
         second_body["profile"]["version"].as_i64(),
         Some(version_after_first),
@@ -1316,6 +2127,77 @@ async fn admin_stop_blocks_owner_resume_and_alias_enable_while_owner_pause_clear
             "{label} must not see owner's notifications: {seen}"
         );
     }
+
+    // 4b. Admin lifts the active admin pause (200, redacted); repeating `paused: false` once no
+    // admin pause remains is refused (403, ADR-0229 R05/R06) with 0 writes, 0 audits, and 0 leaks.
+    let resume_audits_before = count_audits(&su, ws, Some("agent.profile.resumed")).await;
+    let admin_lift = http
+        .put(format!("{base}/v1/workspaces/{ws}/agents/{agent_id}/pause"))
+        .bearer_auth(&ws_owner_jwt)
+        .json(&json!({ "paused": false }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(admin_lift.status().as_u16(), 200);
+    let lift_raw = admin_lift.text().await.unwrap();
+    let lift_body: Value = serde_json::from_str(&lift_raw).unwrap();
+    assert_pause_response_redacted(
+        "ApplyAdminLift",
+        &lift_raw,
+        &lift_body,
+        secret_pause_instructions,
+        secret_pause_model,
+        false,
+        false,
+    );
+    let version_after_lift = lift_body["profile"]["version"].as_i64().unwrap();
+    assert_eq!(
+        count_audits(&su, ws, Some("agent.profile.resumed")).await - resume_audits_before,
+        1,
+        "admin lift must write exactly 1 resume audit"
+    );
+
+    let admin_lift_retry = http
+        .put(format!("{base}/v1/workspaces/{ws}/agents/{agent_id}/pause"))
+        .bearer_auth(&ws_owner_jwt)
+        .json(&json!({ "paused": false }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        admin_lift_retry.status().as_u16(),
+        403,
+        "repeating paused=false after admin pause is already cleared must be refused"
+    );
+    let lift_retry_raw = admin_lift_retry.text().await.unwrap();
+    assert!(
+        !lift_retry_raw.contains(secret_pause_instructions)
+            && !lift_retry_raw.contains(secret_pause_model),
+        "refused admin lift retry must not leak owner-only profile fields: {lift_retry_raw}"
+    );
+    assert_eq!(
+        count_audits(&su, ws, Some("agent.profile.resumed")).await - resume_audits_before,
+        1,
+        "refused admin lift retry must write 0 additional audits"
+    );
+    assert_eq!(
+        count_owner_notifications(&su, ws, Some(owner_id)).await,
+        1,
+        "admin lift and refused retry must write 0 owner notifications"
+    );
+    let (paused_after_retry, paused_by_admin_after_retry, version_after_retry): (bool, bool, i32) =
+        sqlx::query_as(
+            "SELECT paused, paused_by_admin, version FROM agent_profile \
+              WHERE workspace_id = $1 AND agent_member_id = $2",
+        )
+        .bind(ws)
+        .bind(agent_id)
+        .fetch_one(&su)
+        .await
+        .unwrap();
+    assert!(!paused_after_retry);
+    assert!(!paused_by_admin_after_retry);
+    assert_eq!(i64::from(version_after_retry), version_after_lift);
 
     // 5. Admin suspend TWICE → 1 actual change, 1 audit, 1 notification; alias enable fails.
     let susp_audits_before = count_audits(&su, ws, Some("member.suspended")).await;
@@ -2184,5 +3066,258 @@ async fn agent_owner_notification_rls_force_and_role_lockdown() {
     assert_eq!(
         count_empty_guc, 0,
         "RLS must yield 0 rows when app.workspace_id is empty"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Provider-pin clear & expression-grant write: personal owner-only + team intact
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated PostgreSQL 18 (#6651)"]
+async fn personal_provider_pin_clear_and_expression_grant_write_enforce_owner_only_and_preserve_team(
+) {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = role_pool("momo_app", &momo_app_password()).await;
+    let http = reqwest::Client::new();
+
+    let ws = seed_workspace(&su, "pinexpr").await;
+    let (ws_owner_id, ws_owner_email) = seed_human(&su, ws, "owner", "공간대표", "peown").await;
+    let (ws_admin_id, ws_admin_email) = seed_human(&su, ws, "admin", "공간관리자", "peadm").await;
+    let (member_id, member_email) = seed_human(&su, ws, "member", "일반팀원", "pemem").await;
+    verify_human_email(&su, ws, ws_owner_id).await;
+    verify_human_email(&su, ws, ws_admin_id).await;
+    let base = start_test_server_with_surfaces(
+        app,
+        vec![
+            ws_owner_email.to_ascii_lowercase(),
+            ws_admin_email.to_ascii_lowercase(),
+        ],
+    )
+    .await;
+
+    let ch = seed_channel(&su, ws, "general", ws_owner_id).await;
+    join_channel(&su, ws, ch, ws_owner_id, "owner").await;
+    join_channel(&su, ws, ch, ws_admin_id, "admin").await;
+    join_channel(&su, ws, ch, member_id, "member").await;
+
+    // 1. Personal agent with a legacy provider pin owned by `ws_owner_id`.
+    let (own_personal_pin_agent, _) = seed_classified_agent(
+        &su,
+        ws,
+        AgentSeed {
+            handle_prefix: "ownpin",
+            display_name: "대표개인고정",
+            model: "claude-sonnet-4-5",
+            base_url: DEFAULT_AGENT_BASE_URL,
+            owner: Some(ws_owner_id),
+            classification: Some("personal"),
+            classification_status: "classified",
+            classification_source: Some("self_registration"),
+            co_managing_owner: None,
+            invocation_scope: "workspace",
+            subscription_harness: None,
+            uses_owner_key: false,
+            config: json!({}),
+        },
+    )
+    .await;
+    seed_legacy_provider_pin(&su, ws, own_personal_pin_agent, ws_owner_id).await;
+
+    // 2. Team agent with a provider pin (owned/co-managed by `member_id`).
+    let (team_pin_agent, _) = seed_classified_agent(
+        &su,
+        ws,
+        AgentSeed {
+            handle_prefix: "teampin",
+            display_name: "팀고정봇",
+            model: "gpt-4o",
+            base_url: DEFAULT_AGENT_BASE_URL,
+            owner: Some(member_id),
+            classification: Some("team"),
+            classification_status: "classified",
+            classification_source: Some("team_registration"),
+            co_managing_owner: Some(member_id),
+            invocation_scope: "workspace",
+            subscription_harness: None,
+            uses_owner_key: false,
+            config: json!({}),
+        },
+    )
+    .await;
+    seed_legacy_provider_pin(&su, ws, team_pin_agent, ws_owner_id).await;
+
+    // 3. Personal hosted agent (active connection) owned by `ws_owner_id`.
+    let (own_personal_hosted, _) =
+        seed_personal_hosted_agent(&su, ws, "ownhost", "대표개인호스트", ws_owner_id).await;
+    join_channel(&su, ws, ch, own_personal_hosted, "member").await;
+    seed_profile(
+        &su,
+        ws,
+        own_personal_hosted,
+        ws_owner_id,
+        "대표개인호스트지시",
+        None,
+    )
+    .await;
+    let _own_personal_conn =
+        seed_active_hosted_connection(&su, ws, own_personal_hosted, ws_owner_id, ch).await;
+
+    // 4. Team hosted agent (active connection) co-managed by `member_id`.
+    let (team_hosted, _) = seed_classified_agent(
+        &su,
+        ws,
+        AgentSeed {
+            handle_prefix: "teamexhost",
+            display_name: "팀표현호스트",
+            model: HOSTED_SENTINEL_MODEL,
+            base_url: HOSTED_SENTINEL_BASE_URL,
+            owner: Some(member_id),
+            classification: Some("team"),
+            classification_status: "classified",
+            classification_source: Some("team_registration"),
+            co_managing_owner: Some(member_id),
+            invocation_scope: "workspace",
+            subscription_harness: None,
+            uses_owner_key: false,
+            config: json!({ "execution_mode": "hosted_dial_in" }),
+        },
+    )
+    .await;
+    join_channel(&su, ws, ch, team_hosted, "member").await;
+    seed_profile(&su, ws, team_hosted, ws_owner_id, "팀호스트지시", None).await;
+    let _team_conn = seed_active_hosted_connection(&su, ws, team_hosted, ws_owner_id, ch).await;
+
+    let ws_owner_jwt = login(&http, &base, ws, &ws_owner_email).await;
+    let ws_admin_jwt = login(&http, &base, ws, &ws_admin_email).await;
+    let member_jwt = login(&http, &base, ws, &member_email).await;
+
+    // --- Provider-pin clear: non-owner listed operator refused (0 writes / 0 audits), owner succeeds, team clear stays open ---
+    let audits_pre_pin = count_audits(&su, ws, Some("agent.provider_pin.updated")).await;
+    let non_owner_clear = http
+        .put(format!(
+            "{base}/v1/workspaces/{ws}/agents/{own_personal_pin_agent}/provider-pin"
+        ))
+        .bearer_auth(&ws_admin_jwt)
+        .json(&json!({ "kind": "default" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(non_owner_clear.status().as_u16(), 403);
+    assert_eq!(
+        count_audits(&su, ws, Some("agent.provider_pin.updated")).await,
+        audits_pre_pin,
+        "refused personal pin clear must write 0 audits"
+    );
+    let pin_still_there: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_provider_pin WHERE workspace_id = $1 AND agent_member_id = $2",
+    )
+    .bind(ws)
+    .bind(own_personal_pin_agent)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(pin_still_there, 1);
+
+    let owner_get_pin = http
+        .get(format!(
+            "{base}/v1/workspaces/{ws}/agents/{own_personal_pin_agent}/provider-pin"
+        ))
+        .bearer_auth(&ws_owner_jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(owner_get_pin.status().as_u16(), 200);
+    let owner_get_body: Value = owner_get_pin.json().await.unwrap();
+    assert_eq!(owner_get_body["pin"]["kind"], "operator_env");
+
+    let owner_clear = http
+        .put(format!(
+            "{base}/v1/workspaces/{ws}/agents/{own_personal_pin_agent}/provider-pin"
+        ))
+        .bearer_auth(&ws_owner_jwt)
+        .json(&json!({ "kind": "default" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(owner_clear.status().as_u16(), 200);
+    let owner_clear_body: Value = owner_clear.json().await.unwrap();
+    assert!(owner_clear_body["pin"].is_null());
+
+    // Team agent clear stays open for a non-owner listed operator.
+    let team_clear = http
+        .put(format!(
+            "{base}/v1/workspaces/{ws}/agents/{team_pin_agent}/provider-pin"
+        ))
+        .bearer_auth(&ws_admin_jwt)
+        .json(&json!({ "kind": "default" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(team_clear.status().as_u16(), 200);
+    let team_clear_body: Value = team_clear.json().await.unwrap();
+    assert!(team_clear_body["pin"].is_null());
+
+    // --- Expression-grant write: non-owner admin refused (0 writes / 0 audits), owner succeeds, team admin succeeds ---
+    let grant_audits_before = count_audits(&su, ws, Some("expression.grant.given")).await;
+    let non_owner_grant = http
+        .put(format!(
+            "{base}/v1/workspaces/{ws}/agents/{own_personal_hosted}/expression-grant"
+        ))
+        .bearer_auth(&ws_admin_jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(non_owner_grant.status().as_u16(), 403);
+    let non_owner_grant_body: Value = non_owner_grant.json().await.unwrap();
+    assert_eq!(
+        non_owner_grant_body["error"]["code"],
+        "expression_role_required"
+    );
+    assert_eq!(
+        count_audits(&su, ws, Some("expression.grant.given")).await,
+        grant_audits_before,
+        "refused personal expression-grant write must write 0 audits"
+    );
+
+    let owner_grant = http
+        .put(format!(
+            "{base}/v1/workspaces/{ws}/agents/{own_personal_hosted}/expression-grant"
+        ))
+        .bearer_auth(&ws_owner_jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(owner_grant.status().as_u16(), 200);
+    let owner_grant_body: Value = owner_grant.json().await.unwrap();
+    assert_eq!(owner_grant_body["granted"], true);
+
+    // Team agent expression-grant remains admin-writable and member-refused.
+    let team_admin_grant = http
+        .put(format!(
+            "{base}/v1/workspaces/{ws}/agents/{team_hosted}/expression-grant"
+        ))
+        .bearer_auth(&ws_admin_jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(team_admin_grant.status().as_u16(), 200);
+    let team_admin_grant_body: Value = team_admin_grant.json().await.unwrap();
+    assert_eq!(team_admin_grant_body["granted"], true);
+
+    let team_member_grant = http
+        .put(format!(
+            "{base}/v1/workspaces/{ws}/agents/{team_hosted}/expression-grant"
+        ))
+        .bearer_auth(&member_jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(team_member_grant.status().as_u16(), 403);
+    let team_member_grant_body: Value = team_member_grant.json().await.unwrap();
+    assert_eq!(
+        team_member_grant_body["error"]["code"],
+        "expression_role_required"
     );
 }

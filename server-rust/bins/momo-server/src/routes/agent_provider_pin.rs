@@ -208,6 +208,15 @@ struct AgentFacts {
     owner_human_id: Option<Uuid>,
 }
 
+impl AgentFacts {
+    /// #6651 (ADR-0229 D1-1 · R04): an operator who does not own a personal
+    /// agent may neither read nor write/clear its provider pin. Clearing stays
+    /// open on team / pending agents as the way back.
+    fn allows_operator(&self, actor_member_id: Uuid) -> bool {
+        !self.is_personal || self.owner_human_id == Some(actor_member_id)
+    }
+}
+
 type AgentFactsRow = (String, String, Option<String>, String, Option<Uuid>);
 
 async fn read_agent_facts(
@@ -266,7 +275,7 @@ pub async fn get(
                 };
                 // #6651 (ADR-0229 D1-1 · R04): an operator who does not own a
                 // personal agent cannot read its provider connection settings.
-                if facts.is_personal && facts.owner_human_id != Some(actor_member_id) {
+                if !facts.allows_operator(actor_member_id) {
                     return Ok(Err(Refusal::OwnerRequired));
                 }
                 let pin = read_agent_pin(conn, workspace_id, agent_member_id)
@@ -340,12 +349,18 @@ pub async fn put(
                     else {
                         return Ok(Err(Refusal::NotFound));
                     };
+                    // #6651 (ADR-0229 D1-1 · R04): a non-owner operator cannot
+                    // write or clear a personal agent's provider pin.
+                    if !facts.allows_operator(actor) {
+                        return Ok(Err(Refusal::OwnerRequired));
+                    }
                     let link = read_link(conn).await?;
                     let chain = read_chain(conn).await?;
                     let before = read_agent_pin(conn, workspace_id, agent_member_id)
                         .await
                         .map_err(pin_read_error)?;
-                    // Clearing a pin must work on any agent: it is the way back.
+                    // Clearing a pin stays open on team / pending agents (and
+                    // for a personal agent's own owner): it is the way back.
                     if change != PinChange::Clear
                         && (facts.invocation_scope == "owner_only" || facts.is_personal)
                     {
@@ -564,5 +579,28 @@ mod tests {
         assert!(pin_dto(&pin, "http://hermes.railway.internal:8642/v1", None, &[]).link_resolved);
         assert!(!pin_dto(&pin, "", None, &[]).link_resolved);
         assert!(!pin_dto(&pin, "  ", None, &[]).link_resolved);
+    }
+
+    #[test]
+    fn personal_agent_pin_blocks_non_owner_operator_while_preserving_owner_and_team() {
+        let owner = Uuid::from_u128(1);
+        let other_operator = Uuid::from_u128(2);
+        let personal = AgentFacts {
+            invocation_scope: "workspace".to_string(),
+            model_source: "agent".to_string(),
+            is_personal: true,
+            owner_human_id: Some(owner),
+        };
+        assert!(personal.allows_operator(owner));
+        assert!(!personal.allows_operator(other_operator));
+
+        let team = AgentFacts {
+            invocation_scope: "workspace".to_string(),
+            model_source: "agent".to_string(),
+            is_personal: false,
+            owner_human_id: Some(owner),
+        };
+        assert!(team.allows_operator(owner));
+        assert!(team.allows_operator(other_operator));
     }
 }

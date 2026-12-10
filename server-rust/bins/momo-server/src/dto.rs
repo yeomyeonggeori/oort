@@ -6198,6 +6198,37 @@ pub struct AgentProfileResponse {
     pub profile: AgentProfileDto,
 }
 
+/// #6651 (ADR-0229 D1-3 · R04): narrow pause projection returned by
+/// `PUT /v1/workspaces/{ws}/agents/{agent}/pause` when the caller does not
+/// satisfy profile-edit authorization (a non-owner workspace administrator
+/// stopping, lifting, or retrying a personal agent). Carries only identity and
+/// pause state so owner-only fields (`instructions`, `modelPref`,
+/// `effortPref`, `enabledTools`, `triggers`, `modelSource`, `threadReplyWake`,
+/// `agentReactions`) are absent from the serialized JSON.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RedactedAgentPauseProfileDto {
+    pub agent_member_id: String,
+    pub workspace_id: String,
+    pub paused: bool,
+    pub paused_by_admin: bool,
+    pub version: i32,
+}
+
+/// Payload under `profile` for `PUT /v1/workspaces/{ws}/agents/{agent}/pause`.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub enum AgentPauseProfileDto {
+    Full(Box<AgentProfileDto>),
+    Redacted(RedactedAgentPauseProfileDto),
+}
+
+/// Response envelope for `PUT /v1/workspaces/{ws}/agents/{agent}/pause`.
+#[derive(Debug, Serialize)]
+pub struct AgentPauseResponse {
+    pub profile: AgentPauseProfileDto,
+}
+
 /// `PUT …/agents/{agent}/pause` request (Swift `AgentPauseInput` :457-476).
 ///
 /// One key, and closed-world for a reason that is not symmetry: pause is the
