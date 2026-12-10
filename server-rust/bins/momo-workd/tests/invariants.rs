@@ -2202,7 +2202,7 @@ fn pin(h: &Harness, root: &Device) {
 
 /// `root`'s `device_endorse.v1` for `target`, as the server would relay it.
 fn endorsement(h: &Harness, root: &Device, target: &Device) -> Value {
-    let label = "성재의 iPhone";
+    let label = "업무용 iPhone";
     let bytes = DeviceEndorse {
         workspace_id: h.workspace,
         member_id: h.owner,
@@ -2828,7 +2828,7 @@ async fn inv_24_r2_revocations_from_the_app_and_relayed_by_the_server() {
     h.server.revocations.lock().unwrap().push({
         // A field the server may add later does not drop the revocation.
         let mut relayed = revocation(&h, &root, &laptop, true);
-        relayed["label"] = json!("성재의 MacBook Air");
+        relayed["label"] = json!("작업실 MacBook Air");
         relayed
     });
     // The server relays the root's revocation of the phone.

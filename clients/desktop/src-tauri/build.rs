@@ -42,6 +42,9 @@ const APP_COMMANDS: &[&str] = &[
     // which needs no grant (`core:default` carries `core:event:allow-listen`).
     "notification_click_supported",
     "notification_show_clickable",
+    // 시스템 설정 › 알림 at this app (#2684): the way back after 허용 안 함. Zero arguments,
+    // desktop only; granted to the main window in capabilities/default.json.
+    "notification_settings_open",
     // Dock badge = the web side's needs-me count (#3339). Desktop only;
     // granted to the main window in capabilities/default.json.
     "dock_badge_set",
@@ -53,6 +56,9 @@ const APP_COMMANDS: &[&str] = &[
     // Desktop only; granted to the main window in capabilities/default.json.
     "window_vibrancy_set",
     "app_theme_set",
+    // Installed font family names on this Mac (#6603): zero arguments, family names
+    // only (no paths, no bytes). Granted only by capabilities/fonts.json.
+    "installed_fonts_list",
     "keychain_available",
     // Desktop: the webview's handle for the stored token (#3106).
     "keychain_refresh_token_handle",

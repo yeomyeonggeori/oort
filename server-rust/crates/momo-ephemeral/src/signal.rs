@@ -124,7 +124,7 @@ const _: () = assert!(
 ///
 /// The **server never aggregates** — it holds no state, so it does not know how
 /// many people are typing (guard 4). It publishes one signal per person and the
-/// client counts the live ones: 1 → "김성재 님이 작성 중", 2 → both names,
+/// client counts the live ones: 1 → "멤버 A 님이 작성 중", 2 → both names,
 /// 3+ → "3명이 작성 중". Three is where the two-name form stops fitting a
 /// composer-width line in Korean, and where individual names stop being the
 /// information anyone actually wants.

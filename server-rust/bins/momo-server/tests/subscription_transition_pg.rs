@@ -1,4 +1,4 @@
-//! #3567 T2 — converting `kwak-claude` to a personal agent and retiring `@claude-code`
+//! #3567 T2 — converting `owner-claude` to a personal agent and retiring `@claude-code`
 //! (ADR-0198 증보 1 D2 변경·D7). Every statement here runs as the **production**
 //! `momo_app` role (`NOBYPASSRLS`, no superuser) on a database provisioned the way
 //! Railway's api pre-deploy does: `bootstrap_runtime_roles.sql`, the migrations,
@@ -181,8 +181,8 @@ struct Fx {
     workspace: Uuid,
     owner: Uuid,
     /// `owner_only` Claude Code subscription agent, `pairing_pending`, with a device slot.
-    kwak_claude: Uuid,
-    kwak_connection: Uuid,
+    owner_claude: Uuid,
+    owner_connection: Uuid,
     /// workspace-scope hosted entry named after a harness, `pairing_pending`.
     claude_code: Uuid,
     channel: Uuid,
@@ -248,15 +248,15 @@ async fn seed(db: &ProdDb) -> Fx {
         .execute(su)
         .await
         .expect("workspace");
-    let owner = seed_human(su, workspace, "kwak", "owner").await;
+    let owner = seed_human(su, workspace, "owner-a", "owner").await;
 
     // The real provisioning functions, as `momo_app` in a tenant transaction.
-    let (kwak_claude, kwak_connection, claude_code) =
+    let (owner_claude, owner_connection, claude_code) =
         with_tenant_tx(&db.app, workspace, move |conn| {
             Box::pin(async move {
                 let mut ids = Vec::new();
                 for (handle, harness) in [
-                    ("kwak-claude", Some(SubscriptionHarness::ClaudeCode)),
+                    ("owner-claude", Some(SubscriptionHarness::ClaudeCode)),
                     ("claude-code", None),
                 ] {
                     let AgentCreation::Created(member) = momo_agent::create_agent_identity_in_tx(
@@ -325,14 +325,21 @@ async fn seed(db: &ProdDb) -> Fx {
         .await
         .expect("channel_seq");
     // Past messages by every author, so "the author is unchanged" has something to lose.
-    seed_message(su, workspace, channel, owner, "@kwak-claude 안녕").await;
-    seed_message(su, workspace, channel, kwak_claude, "kwak-claude의 예전 답").await;
+    seed_message(su, workspace, channel, owner, "@owner-claude 안녕").await;
+    seed_message(
+        su,
+        workspace,
+        channel,
+        owner_claude,
+        "owner-claude의 예전 답",
+    )
+    .await;
     seed_message(su, workspace, channel, claude_code, "claude-code의 예전 글").await;
     Fx {
         workspace,
         owner,
-        kwak_claude,
-        kwak_connection,
+        owner_claude,
+        owner_connection,
         claude_code,
         channel,
     }
@@ -413,7 +420,7 @@ async fn run(
         transition,
         handle,
         execute,
-        "성재 승인 2026-10-10 (#3567 시험)",
+        "owner 승인 2026-10-10 (#3567 시험)",
         "test-host",
     )
     .await
@@ -430,10 +437,10 @@ async fn run(
 async fn a_dry_run_writes_nothing_and_says_what_it_would_do() {
     let db = ProdDb::create().await;
     let fx = seed(&db).await;
-    seed_live_token(&db.su, fx.workspace, fx.kwak_claude).await;
+    seed_live_token(&db.su, fx.workspace, fx.owner_claude).await;
     let before = snapshot(&db.su, fx.workspace).await;
 
-    let convert = run(&db, &fx, Transition::Convert, "kwak-claude", false).await;
+    let convert = run(&db, &fx, Transition::Convert, "owner-claude", false).await;
     let retire = run(&db, &fx, Transition::Retire, "claude-code", false).await;
 
     assert_eq!(convert.verdict, Verdict::Proceed);
@@ -508,11 +515,11 @@ async fn a_dry_run_is_read_only_in_its_own_transaction_and_an_execute_is_not() {
 async fn another_workspace_with_the_same_handles_is_never_touched() {
     let db = ProdDb::create().await;
     let a = seed(&db).await;
-    let b = seed(&db).await; // same handles: kwak-claude, claude-code, kwak
+    let b = seed(&db).await; // same handles: owner-claude, claude-code, owner-a
     assert_ne!(a.workspace, b.workspace);
     let b_before = snapshot(&db.su, b.workspace).await;
 
-    let convert = run(&db, &a, Transition::Convert, "kwak-claude", true).await;
+    let convert = run(&db, &a, Transition::Convert, "owner-claude", true).await;
     let retire = run(&db, &a, Transition::Retire, "claude-code", true).await;
     assert_eq!(convert.verdict, Verdict::Proceed);
     assert_eq!(retire.verdict, Verdict::Proceed);
@@ -526,11 +533,11 @@ async fn another_workspace_with_the_same_handles_is_never_touched() {
         .is_empty());
 
     // B still has the full pre-conversion shape and converts on its own.
-    let b_dry = run(&db, &b, Transition::Convert, "kwak-claude", false).await;
+    let b_dry = run(&db, &b, Transition::Convert, "owner-claude", false).await;
     assert_eq!(b_dry.verdict, Verdict::Proceed, "{}", b_dry.render());
     // A tenant transaction for A cannot see B's agent by B's member id either.
     let cross = with_tenant_tx(&db.app, a.workspace, move |conn| {
-        let b_agent = b.kwak_claude;
+        let b_agent = b.owner_claude;
         Box::pin(async move {
             let n: i64 = sqlx::query_scalar("SELECT count(*) FROM agent WHERE member_id = $1")
                 .bind(b_agent)
@@ -550,10 +557,10 @@ async fn another_workspace_with_the_same_handles_is_never_touched() {
 async fn convert_keeps_the_member_and_every_message_and_closes_every_door() {
     let db = ProdDb::create().await;
     let fx = seed(&db).await;
-    let token = seed_live_token(&db.su, fx.workspace, fx.kwak_claude).await;
+    let token = seed_live_token(&db.su, fx.workspace, fx.owner_claude).await;
     let messages_before = authors(&db.su, fx.workspace).await;
 
-    let report = run(&db, &fx, Transition::Convert, "kwak-claude", true).await;
+    let report = run(&db, &fx, Transition::Convert, "owner-claude", true).await;
     assert_eq!(report.verdict, Verdict::Proceed, "{}", report.render());
     let c = &report.changes;
     assert_eq!(
@@ -572,13 +579,13 @@ async fn convert_keeps_the_member_and_every_message_and_closes_every_door() {
     let (handle, kind, status, deleted): (String, String, String, bool) = sqlx::query_as(
         "SELECT handle, kind::text, status::text, deleted_at IS NOT NULL FROM member WHERE id = $1",
     )
-    .bind(fx.kwak_claude)
+    .bind(fx.owner_claude)
     .fetch_one(&db.su)
     .await
     .unwrap();
     assert_eq!(
         (handle.as_str(), kind.as_str(), status.as_str(), deleted),
-        ("kwak-claude", "agent", "active", false)
+        ("owner-claude", "agent", "active", false)
     );
     // The D7 shape P2 reads and T5 accepts.
     let (personal, disabled, scope, harness, owner, mode, device): (
@@ -595,7 +602,7 @@ async fn convert_keeps_the_member_and_every_message_and_closes_every_door() {
                 subscription_device_id \
            FROM agent WHERE member_id = $1",
     )
-    .bind(fx.kwak_claude)
+    .bind(fx.owner_claude)
     .fetch_one(&db.su)
     .await
     .unwrap();
@@ -626,7 +633,7 @@ async fn convert_keeps_the_member_and_every_message_and_closes_every_door() {
         "SELECT status::text, pairing_challenge_hash IS NOT NULL, pairing_expires_at IS NOT NULL \
            FROM hosted_agent_connection WHERE id = $1",
     )
-    .bind(fx.kwak_connection)
+    .bind(fx.owner_connection)
     .fetch_one(&db.su)
     .await
     .unwrap();
@@ -635,7 +642,7 @@ async fn convert_keeps_the_member_and_every_message_and_closes_every_door() {
         "SELECT count(*) FROM token WHERE workspace_id = $1 AND actor_member_id = $2 AND revoked_at IS NULL",
     )
     .bind(fx.workspace)
-    .bind(fx.kwak_claude)
+    .bind(fx.owner_claude)
     .fetch_one(&db.su)
     .await
     .unwrap();
@@ -651,15 +658,15 @@ async fn convert_keeps_the_member_and_every_message_and_closes_every_door() {
     // One audit row, attributable and carrying the approval citation.
     let rows = audit_rows(&db.su, fx.workspace, AUDIT_CONVERTED).await;
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0]["note"], "성재 승인 2026-10-10 (#3567 시험)");
-    assert_eq!(rows[0]["handle"], "kwak-claude");
+    assert_eq!(rows[0]["note"], "owner 승인 2026-10-10 (#3567 시험)");
+    assert_eq!(rows[0]["handle"], "owner-claude");
     assert_eq!(rows[0]["messages_kept"], 1);
     // L2: who ran it, from where.
     assert_eq!(rows[0]["db_user"], "momo_app");
     assert_eq!(rows[0]["operator_host"], "test-host");
     // L9: the dry-run/execute text names the owner to confirm.
     let text = report.render();
-    assert!(text.contains("owner: kwak ("), "{text}");
+    assert!(text.contains("owner: owner-a ("), "{text}");
     assert!(text.contains("이 소유자가 맞는지 확인하세요"), "{text}");
     let target: Uuid = sqlx::query_scalar(
         "SELECT target_id FROM audit_log WHERE workspace_id = $1 AND action = $2",
@@ -669,11 +676,11 @@ async fn convert_keeps_the_member_and_every_message_and_closes_every_door() {
     .fetch_one(&db.su)
     .await
     .unwrap();
-    assert_eq!(target, fx.kwak_claude);
+    assert_eq!(target, fx.owner_claude);
 
     // The read paths P2/P1 use see a personal agent, not a hosted one.
     let (found, facts) = with_tenant_tx(&db.app, fx.workspace, move |conn| {
-        let (workspace, owner, agent) = (fx.workspace, fx.owner, fx.kwak_claude);
+        let (workspace, owner, agent) = (fx.workspace, fx.owner, fx.owner_claude);
         Box::pin(async move {
             let found = momo_agent::find_owner_personal_agent_in_tx(
                 conn,
@@ -691,7 +698,7 @@ async fn convert_keeps_the_member_and_every_message_and_closes_every_door() {
     let found = found.expect("the owner's personal agent");
     assert_eq!(
         (found.id, found.handle.as_str(), found.enabled),
-        (fx.kwak_claude, "kwak-claude", true)
+        (fx.owner_claude, "owner-claude", true)
     );
     let facts = &facts[0];
     assert!(facts.personal.is_some(), "{facts:?}");
@@ -717,11 +724,11 @@ async fn the_old_lane_stays_shut_after_a_conversion_or_a_retirement() {
                 .await
                 .unwrap();
         vec![
-            (fx.kwak_claude, fx.kwak_connection),
+            (fx.owner_claude, fx.owner_connection),
             (fx.claude_code, claude_code_connection),
         ]
     };
-    run(&db, &fx, Transition::Convert, "kwak-claude", true).await;
+    run(&db, &fx, Transition::Convert, "owner-claude", true).await;
     run(&db, &fx, Transition::Retire, "claude-code", true).await;
 
     // An administrator's 「다시 연결」: `expired` -> `pairing_pending` (M2: refused up front).
@@ -788,14 +795,14 @@ async fn the_old_lane_stays_shut_after_a_conversion_or_a_retirement() {
         }
     };
     let guard_text = "cannot hold a live hosted connection";
-    // (kwak-claude is also guarded by the sentinel trigger once `config` leaves
+    // (owner-claude is also guarded by the sentinel trigger once `config` leaves
     // `hosted_dial_in`; the retired `claude-code` keeps its config, so it is the
     // row only migration 125's trigger protects.)
     let error = new_connection(fx.claude_code)
         .await
         .expect_err("a retired agent gets no new connection");
     assert!(error.to_string().contains(guard_text), "{error}");
-    let error = detect(fx.kwak_connection)
+    let error = detect(fx.owner_connection)
         .await
         .expect_err("a personal agent's connection cannot become detected");
     assert!(error.to_string().contains(guard_text), "{error}");
@@ -807,13 +814,13 @@ async fn the_old_lane_stays_shut_after_a_conversion_or_a_retirement() {
         .await
         .unwrap();
     assert!(matches!(
-        regenerate(fx.kwak_connection).await,
+        regenerate(fx.owner_connection).await,
         momo_auth::HostedMutation::WrongState
     ));
     new_connection(fx.claude_code)
         .await
         .expect("without migration 125's trigger a new connection can be armed");
-    detect(fx.kwak_connection)
+    detect(fx.owner_connection)
         .await
         .expect("without migration 125's trigger a converted agent's connection can be revived");
     db.finish().await;
@@ -824,12 +831,12 @@ async fn the_old_lane_stays_shut_after_a_conversion_or_a_retirement() {
 async fn a_second_run_is_a_noop_with_no_second_audit_row() {
     let db = ProdDb::create().await;
     let fx = seed(&db).await;
-    run(&db, &fx, Transition::Convert, "kwak-claude", true).await;
+    run(&db, &fx, Transition::Convert, "owner-claude", true).await;
     run(&db, &fx, Transition::Retire, "claude-code", true).await;
     let after_first = snapshot(&db.su, fx.workspace).await;
 
     for execute in [false, true] {
-        let again = run(&db, &fx, Transition::Convert, "kwak-claude", execute).await;
+        let again = run(&db, &fx, Transition::Convert, "owner-claude", execute).await;
         assert_eq!(again.verdict, Verdict::AlreadyDone, "{}", again.render());
         assert!(again.changes.audit_id.is_none());
         let again = run(&db, &fx, Transition::Retire, "claude-code", execute).await;
@@ -923,7 +930,7 @@ async fn retire_suspends_marks_and_keeps_the_author_and_nobody_can_mention_it() 
     // After: it is no longer a candidate for a mention, but the other agent still is.
     let after = candidates(&db, fx.workspace, fx.channel).await;
     assert!(!after.contains(&"claude-code".to_string()), "{after:?}");
-    assert!(after.contains(&"kwak-claude".to_string()), "{after:?}");
+    assert!(after.contains(&"owner-claude".to_string()), "{after:?}");
 
     // The read contract carries the 「이전 구독 에이전트」 marker.
     let facts = with_tenant_tx(&db.app, fx.workspace, move |conn| {
@@ -958,7 +965,7 @@ async fn the_tool_refuses_what_it_must_not_fake_and_writes_nothing() {
         "{}",
         wrong.render()
     );
-    let wrong = run(&db, &fx, Transition::Retire, "kwak-claude", true).await;
+    let wrong = run(&db, &fx, Transition::Retire, "owner-claude", true).await;
     assert!(
         matches!(
             wrong.verdict,
@@ -975,7 +982,7 @@ async fn the_tool_refuses_what_it_must_not_fake_and_writes_nothing() {
         &db.app,
         fx.workspace,
         Transition::Convert,
-        "kwak",
+        "owner-a",
         true,
         "x",
         "h",
@@ -988,7 +995,7 @@ async fn the_tool_refuses_what_it_must_not_fake_and_writes_nothing() {
         &db.app,
         Uuid::new_v4(),
         Transition::Convert,
-        "kwak-claude",
+        "owner-claude",
         true,
         "x",
         "h",
@@ -1002,13 +1009,13 @@ async fn the_tool_refuses_what_it_must_not_fake_and_writes_nothing() {
         "UPDATE hosted_agent_connection SET status = 'cleanup_pending', pairing_consumed_at = now(), \
                 detected_at = now(), detected_by = $2 WHERE id = $1",
     )
-    .bind(fx.kwak_connection)
+    .bind(fx.owner_connection)
     .bind(fx.owner)
     .execute(&db.su)
     .await
     .unwrap();
     let mid_snapshot = snapshot(&db.su, fx.workspace).await;
-    let blocked = run(&db, &fx, Transition::Convert, "kwak-claude", true).await;
+    let blocked = run(&db, &fx, Transition::Convert, "owner-claude", true).await;
     assert!(
         matches!(
             blocked.verdict,
@@ -1029,16 +1036,16 @@ async fn the_tool_refuses_what_it_must_not_fake_and_writes_nothing() {
 
     // An administrator-suspended agent is not this tool's to switch back on.
     sqlx::query("UPDATE hosted_agent_connection SET status = 'pairing_pending', pairing_consumed_at = NULL, detected_at = NULL, detected_by = NULL WHERE id = $1")
-        .bind(fx.kwak_connection)
+        .bind(fx.owner_connection)
         .execute(&db.su)
         .await
         .unwrap();
     sqlx::query("UPDATE member SET status = 'suspended' WHERE id = $1")
-        .bind(fx.kwak_claude)
+        .bind(fx.owner_claude)
         .execute(&db.su)
         .await
         .unwrap();
-    let suspended = run(&db, &fx, Transition::Convert, "kwak-claude", true).await;
+    let suspended = run(&db, &fx, Transition::Convert, "owner-claude", true).await;
     assert!(
         matches!(
             suspended.verdict,
@@ -1080,7 +1087,7 @@ async fn the_binary_runs_only_as_the_application_role_and_executes_only_with_a_n
 
     // Dry-run is the default: exit 0, the plan on stdout, nothing written.
     let (code, out, err) = run_bin(
-        &["convert", "--workspace", &ws, "--handle", "@kwak-claude"],
+        &["convert", "--workspace", &ws, "--handle", "@owner-claude"],
         &app_url,
     );
     assert_eq!(code, 0, "{out}\n{err}");
@@ -1098,7 +1105,7 @@ async fn the_binary_runs_only_as_the_application_role_and_executes_only_with_a_n
             "--workspace",
             &ws,
             "--handle",
-            "kwak-claude",
+            "owner-claude",
             "--execute",
         ],
         &app_url,
@@ -1125,7 +1132,7 @@ async fn the_binary_runs_only_as_the_application_role_and_executes_only_with_a_n
                 "--workspace",
                 &ws,
                 "--handle",
-                "kwak-claude",
+                "owner-claude",
                 "--execute",
                 "--note",
                 "승인",
@@ -1148,10 +1155,10 @@ async fn the_binary_runs_only_as_the_application_role_and_executes_only_with_a_n
             "--workspace",
             &ws,
             "--handle",
-            "kwak-claude",
+            "owner-claude",
             "--execute",
             "--note",
-            "성재 승인 2026-10-10",
+            "owner 승인 2026-10-10",
         ],
         &app_url,
     );
@@ -1166,7 +1173,7 @@ async fn the_binary_runs_only_as_the_application_role_and_executes_only_with_a_n
             "claude-code",
             "--execute",
             "--note",
-            "성재 승인 2026-10-10",
+            "owner 승인 2026-10-10",
         ],
         &app_url,
     );
@@ -1189,7 +1196,7 @@ async fn the_binary_runs_only_as_the_application_role_and_executes_only_with_a_n
             "--workspace",
             &ws,
             "--handle",
-            "kwak-claude",
+            "owner-claude",
             "--execute",
             "--note",
             "again",
@@ -1207,7 +1214,7 @@ async fn the_binary_runs_only_as_the_application_role_and_executes_only_with_a_n
 
     // A refusal exits 3 and names the code.
     let (code, out, _) = run_bin(
-        &["retire", "--workspace", &ws, "--handle", "kwak-claude"],
+        &["retire", "--workspace", &ws, "--handle", "owner-claude"],
         &app_url,
     );
     assert_eq!(code, 3, "{out}");

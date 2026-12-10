@@ -303,7 +303,7 @@ describe("AI 화면 「기억」 구획 (시안 10 H5)", () => {
     expect(el.querySelector('[data-testid="ai-memory-pick-ai"]')).toBeNull();
   });
 
-  it("요약 빔에서 운영자 조회가 늦게 끝나면 확인 전에는 단추를 숨기고 응답 뒤에 「AI 고르기」를 세운다", async () => {
+  it("요약 빔에서 운영자 조회가 늦게 끝나면 확인 전에는 단추를 숨긴 채 비대화형 예약 자리만 세우고 응답 뒤에 「AI 고르기」로 바꾼다", async () => {
     let resolveLink: ((value: typeof OPERATOR_LINK) => void) | null = null;
     mocks.fetchProviderLink.mockImplementation(
       () =>
@@ -318,11 +318,45 @@ describe("AI 화면 「기억」 구획 (시안 10 H5)", () => {
 
     await waitFor(() => expect(el.querySelector('[data-testid="ai-memory-summary-banner"]')).not.toBeNull());
     expect(el.querySelector('[data-testid="ai-memory-pick-ai"]')).toBeNull();
+    expect(el.querySelector('a[href="/ai/team-keys"]')).toBeNull();
+    const slot = el.querySelector<HTMLElement>('[data-testid="ai-memory-pick-ai-slot"]');
+    expect(slot).not.toBeNull();
+    expect(slot?.tagName).toBe("SPAN");
+    expect(slot?.getAttribute("aria-hidden")).toBe("true");
+    expect(slot?.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["invisible", "pointer-events-none", "h-control-sm", "shrink-0"])
+    );
 
     act(() => {
       resolveLink?.(OPERATOR_LINK);
     });
     await waitFor(() => expect(el.querySelector('[data-testid="ai-memory-pick-ai"]')).not.toBeNull());
+    expect(el.querySelector('[data-testid="ai-memory-pick-ai-slot"]')).toBeNull();
+  });
+
+  it("요약 빔에서 운영자 조회가 403으로 끝나면 예약 자리와 단추를 모두 걷고 키 · 모델 값은 0이다", async () => {
+    let rejectLink: ((reason: unknown) => void) | null = null;
+    mocks.fetchProviderLink.mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectLink = reject;
+        })
+    );
+    mocks.getMemoryNotice.mockResolvedValue(
+      makeNotice({ enabled: true, paused: false, configured: false })
+    );
+    const el = mountPane();
+
+    await waitFor(() => expect(el.querySelector('[data-testid="ai-memory-pick-ai-slot"]')).not.toBeNull());
+    expect(el.querySelector('[data-testid="ai-memory-pick-ai"]')).toBeNull();
+
+    act(() => {
+      rejectLink?.(new ApiError(403, "operator required"));
+    });
+    await waitFor(() => expect(el.querySelector('[data-testid="ai-memory-pick-ai-slot"]')).toBeNull());
+    expect(el.querySelector('[data-testid="ai-memory-pick-ai"]')).toBeNull();
+    expect(el.querySelector('a[href="/ai/team-keys"]')).toBeNull();
+    expect(el.textContent).not.toContain("9f4a");
   });
 
   it.each([

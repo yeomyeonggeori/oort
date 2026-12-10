@@ -1,6 +1,6 @@
 import { Bell, BellOff } from "lucide-react";
 import type { ThreadFollowCopy, ThreadFollowView } from "@momo/core/features/timeline/threadFollow";
-import { Tooltip } from "@/design/ui/tooltip";
+import { IconButton } from "@/design/ui/icon-button";
 import { channelHeaderControlClass } from "@/features/chat/channelHeaderControl";
 
 // =============================================================================
@@ -26,18 +26,18 @@ export function ThreadFollowButton({
 }) {
   const Icon = view.following ? Bell : BellOff;
   return (
-    <Tooltip label={copy.action} side="bottom">
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-label={copy.label}
-        aria-busy={view.pending || undefined}
-        data-testid="thread-follow"
-        data-following={String(view.following)}
-        className={channelHeaderControlClass({ pressed: view.following })}
-      >
-        <Icon className="size-4" aria-hidden="true" />
-      </button>
-    </Tooltip>
+    <IconButton
+      size="default"
+      onClick={onToggle}
+      label={copy.label}
+      tooltip={copy.action}
+      tooltipSide="bottom"
+      aria-busy={view.pending || undefined}
+      data-testid="thread-follow"
+      data-following={String(view.following)}
+      className={channelHeaderControlClass({ pressed: view.following })}
+    >
+      <Icon className="size-4" aria-hidden="true" />
+    </IconButton>
   );
 }

@@ -721,6 +721,12 @@ export const catalog: MessageCatalog = {
       "value": "단축키 찾기"
     }
   ],
+  "app.shortcutHelp.tooltip": [
+    {
+      "type": 0,
+      "value": "단축키 도움말 (?)"
+    }
+  ],
   "attachments.action.attach": [
     {
       "type": 0,
@@ -2149,6 +2155,48 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "확대됨"
+    }
+  ],
+  "auth.callReady.hostOffline": [
+    {
+      "type": 0,
+      "value": "내 맥의 작업 호스트가 꺼져 있거나 서버에 닿지 않아요."
+    }
+  ],
+  "auth.callReady.noHelper": [
+    {
+      "type": 0,
+      "value": "이 맥에 작업 호스트 프로그램이나 ACP 어댑터가 없어요."
+    }
+  ],
+  "auth.callReady.noQuestionFolder": [
+    {
+      "type": 0,
+      "value": "내 맥이 질문용 폴더를 아직 알리지 않았어요. 잠시 뒤 다시 확인해 주세요."
+    }
+  ],
+  "auth.callReady.notDesktopApp": [
+    {
+      "type": 0,
+      "value": "웹에서는 메시지만 보내져요. 데스크탑·폰에서 불러 주세요."
+    }
+  ],
+  "auth.callReady.notSigningDevice": [
+    {
+      "type": 0,
+      "value": "이 맥이 이 워크스페이스의 지시 서명 기기로 등록돼 있지 않아요."
+    }
+  ],
+  "auth.callReady.registeredElsewhere": [
+    {
+      "type": 0,
+      "value": "이 맥은 다른 계정이나 워크스페이스의 작업 호스트로 등록돼 있어요."
+    }
+  ],
+  "auth.callReady.toolNotAllowed": [
+    {
+      "type": 0,
+      "value": "내 맥의 작업 호스트가 이 도구를 허용하지 않아요. 작업 호스트를 다시 등록해 주세요."
     }
   ],
   "auth.claim.expired": [
@@ -3855,10 +3903,22 @@ export const catalog: MessageCatalog = {
       "value": "이 채널의 멤버만 부를 수 있어요."
     }
   ],
+  "auth.personalCall.classificationPending": [
+    {
+      "type": 0,
+      "value": "이 개인 에이전트의 분류가 아직 정해지지 않아 부를 수 없어요. 분류가 정해진 뒤 다시 불러 주세요."
+    }
+  ],
   "auth.personalCall.folderNotFound": [
     {
       "type": 0,
       "value": "내 맥이 이 작업 폴더를 허용하고 있지 않아요. 맥 앱에서 폴더를 확인해 주세요."
+    }
+  ],
+  "auth.personalCall.groupDmConsent": [
+    {
+      "type": 0,
+      "value": "이 그룹 대화에서는 개인 에이전트가 일을 시작할 수 없어요. 에이전트와 나만 있는 대화에서 불러 주세요."
     }
   ],
   "auth.personalCall.hostAmbiguous": [
@@ -3925,6 +3985,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이 서버는 아직 내 맥으로 보내는 호출을 받지 않아요."
+    }
+  ],
+  "auth.personalCall.toolDisabled": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스에서 이 도구가 꺼져 있어요. 관리자에게 도구를 켜 달라고 해 주세요."
     }
   ],
   "auth.phoneKey.title": [
@@ -8622,6 +8688,24 @@ export const catalog: MessageCatalog = {
       "value": "이 채널 멤버가 요청과 답을 읽어요"
     }
   ],
+  "chat.personalCall.destination": [
+    {
+      "type": 0,
+      "value": "내 맥 · "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
   "chat.personalCall.dismiss": [
     {
       "type": 0,
@@ -8638,6 +8722,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "메시지만 보냈어요"
+    }
+  ],
+  "chat.personalCall.openDeviceSettings": [
+    {
+      "type": 0,
+      "value": "설정 › 기기 열기"
     }
   ],
   "chat.personalCall.replayed": [
@@ -11074,6 +11164,18 @@ export const catalog: MessageCatalog = {
       "value": "서버가 응답하지 않아 올리지 못했어요"
     }
   ],
+  "desktop.adeDrawer.close": [
+    {
+      "type": 0,
+      "value": "작업 목록 닫기"
+    }
+  ],
+  "desktop.agentWorkPanel.close": [
+    {
+      "type": 0,
+      "value": "작업 패널 닫기"
+    }
+  ],
   "desktop.menu.close": [
     {
       "type": 0,
@@ -11213,6 +11315,48 @@ export const catalog: MessageCatalog = {
       "value": "응답 필요"
     }
   ],
+  "desktop.sessionList.groupByRepo": [
+    {
+      "type": 0,
+      "value": "묶기: 저장소"
+    }
+  ],
+  "desktop.sessionList.groupByStatus": [
+    {
+      "type": 0,
+      "value": "묶기: 상태"
+    }
+  ],
+  "desktop.sessionList.search": [
+    {
+      "type": 0,
+      "value": "세션 찾기"
+    }
+  ],
+  "desktop.terminalDock.close": [
+    {
+      "type": 0,
+      "value": "터미널 닫기"
+    }
+  ],
+  "desktop.terminalDock.expand": [
+    {
+      "type": 0,
+      "value": "터미널 크게 보기"
+    }
+  ],
+  "desktop.terminalDock.shortNotice": [
+    {
+      "type": 0,
+      "value": "창이 낮아 터미널을 접었습니다"
+    }
+  ],
+  "desktop.terminalDock.timelineAtMin": [
+    {
+      "type": 0,
+      "value": "타임라인이 이미 최소입니다"
+    }
+  ],
   "desktop.tray.closeNotice": [
     {
       "type": 0,
@@ -11330,6 +11474,18 @@ export const catalog: MessageCatalog = {
       "value": "작업 중"
     }
   ],
+  "desktop.workConsole.expandDetail": [
+    {
+      "type": 0,
+      "value": "세션 상세 넓게 보기"
+    }
+  ],
+  "desktop.workConsole.showSessionList": [
+    {
+      "type": 0,
+      "value": "세션 목록 보이기"
+    }
+  ],
   "desktop.workJobs.approvalHintInList": [
     {
       "type": 0,
@@ -11438,6 +11594,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "표"
+    }
+  ],
+  "desktop.workPanel.close": [
+    {
+      "type": 0,
+      "value": "작업 세션 닫기"
+    }
+  ],
+  "desktop.workPanel.expandWide": [
+    {
+      "type": 0,
+      "value": "패널 넓게 보기"
+    }
+  ],
+  "desktop.workPanel.narrowPanel": [
+    {
+      "type": 0,
+      "value": "패널 좁게 보기"
     }
   ],
   "desktop.workPermission.allowInApp": [
@@ -29379,6 +29553,12 @@ export const catalog: MessageCatalog = {
       "value": "line"
     }
   ],
+  "settings.aiAside.close": [
+    {
+      "type": 0,
+      "value": "곁판 닫기"
+    }
+  ],
   "settings.aiLimits.ceilingDelegations": [
     {
       "type": 0,
@@ -30595,6 +30775,205 @@ export const catalog: MessageCatalog = {
       "value": "창 숨김"
     }
   ],
+  "settings.font.defaultBadge": [
+    {
+      "type": 0,
+      "value": "기본"
+    }
+  ],
+  "settings.font.groupChineseSimplified": [
+    {
+      "type": 0,
+      "value": "중국어 간체 글꼴"
+    }
+  ],
+  "settings.font.groupChineseTraditional": [
+    {
+      "type": 0,
+      "value": "중국어 번체 글꼴"
+    }
+  ],
+  "settings.font.groupInstalled": [
+    {
+      "type": 0,
+      "value": "이 기기에 설치된 글꼴"
+    }
+  ],
+  "settings.font.groupInstalledMac": [
+    {
+      "type": 0,
+      "value": "이 맥에 설치된 글꼴"
+    }
+  ],
+  "settings.font.groupJapanese": [
+    {
+      "type": 0,
+      "value": "일본어 글꼴"
+    }
+  ],
+  "settings.font.groupKorean": [
+    {
+      "type": 0,
+      "value": "한글 글꼴"
+    }
+  ],
+  "settings.font.listDenied": [
+    {
+      "type": 0,
+      "value": "글꼴 목록을 볼 권한이 없어요. 브라우저의 사이트 설정에서 허용해 주세요."
+    }
+  ],
+  "settings.font.listEmpty": [
+    {
+      "type": 0,
+      "value": "불러올 수 있는 설치 글꼴이 없어요."
+    }
+  ],
+  "settings.font.listError": [
+    {
+      "type": 0,
+      "value": "글꼴 목록을 불러오지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "settings.font.listIdleBrowser": [
+    {
+      "type": 0,
+      "value": "이 기기의 글꼴 목록을 불러와 위 목록에 보여 줘요. 브라우저가 허용을 물을 수 있어요."
+    }
+  ],
+  "settings.font.listLoading": [
+    {
+      "type": 0,
+      "value": "설치된 글꼴을 불러오고 있어요."
+    }
+  ],
+  "settings.font.listReadyBrowser": [
+    {
+      "type": 0,
+      "value": "설치된 글꼴 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개를 불러왔어요. 위 목록에서 고를 수 있어요."
+    }
+  ],
+  "settings.font.listRetry": [
+    {
+      "type": 0,
+      "value": "다시 시도"
+    }
+  ],
+  "settings.font.listUnsupported": [
+    {
+      "type": 0,
+      "value": "이 브라우저에서는 설치된 글꼴 목록을 읽을 수 없어, 시스템 서체와 목록에 보이는 글꼴만 고를 수 있어요."
+    }
+  ],
+  "settings.font.missingMonoNotice": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」 글꼴이 이 기기에 없어 시스템 고정폭 서체로 보여요."
+    }
+  ],
+  "settings.font.missingNotice": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」 글꼴이 이 기기에 없어 시스템 서체로 보여요."
+    }
+  ],
+  "settings.font.notInstalled": [
+    {
+      "type": 0,
+      "value": "이 기기에 없음"
+    }
+  ],
+  "settings.font.pickerBodyLabel": [
+    {
+      "type": 0,
+      "value": "본문 글꼴 목록"
+    }
+  ],
+  "settings.font.pickerCodeLabel": [
+    {
+      "type": 0,
+      "value": "코드 글꼴 목록"
+    }
+  ],
+  "settings.font.samplePreview": [
+    {
+      "type": 0,
+      "value": "가나다 Aa 123"
+    }
+  ],
+  "settings.font.searchClear": [
+    {
+      "type": 0,
+      "value": "찾기 지우기"
+    }
+  ],
+  "settings.font.searchEmpty": [
+    {
+      "type": 0,
+      "value": "맞는 글꼴이 없어요."
+    }
+  ],
+  "settings.font.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "글꼴 이름 찾기"
+    }
+  ],
+  "settings.font.searchResultsGroup": [
+    {
+      "type": 0,
+      "value": "찾은 글꼴"
+    }
+  ],
+  "settings.font.systemDefault": [
+    {
+      "type": 0,
+      "value": "시스템 서체 (기본)"
+    }
+  ],
+  "settings.font.systemMonoDefault": [
+    {
+      "type": 0,
+      "value": "시스템 고정폭 서체 (기본)"
+    }
+  ],
+  "settings.font.systemMonoName": [
+    {
+      "type": 0,
+      "value": "시스템 고정폭 서체"
+    }
+  ],
+  "settings.font.systemName": [
+    {
+      "type": 0,
+      "value": "시스템 서체"
+    }
+  ],
   "settings.invite.guestInvitesPaused": [
     {
       "type": 0,
@@ -31174,6 +31553,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "알림 설정을 확인하는 중이에요."
+    }
+  ],
+  "settings.notifications.openSystemSettings": [
+    {
+      "type": 0,
+      "value": "시스템 설정 열기"
     }
   ],
   "settings.notifications.phoneDelayDescription": [
@@ -32315,6 +32700,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "채널 목록 닫기"
+    }
+  ],
+  "sidebar.action.openChannelList": [
+    {
+      "type": 0,
+      "value": "채널 목록 열기"
     }
   ],
   "sidebar.action.searchAndNavigate": [

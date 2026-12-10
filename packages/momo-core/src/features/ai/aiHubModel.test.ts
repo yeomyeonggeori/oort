@@ -470,7 +470,7 @@ describe("에이전트 기본 이름", () => {
   it("겹치면 -2, -3 (대소문자 무시, 앞뒤 공백 무시)", () => {
     expect(defaultAgentName({ ...base, takenNames: ["민수-claude"] })).toBe("민수-claude-2");
     expect(defaultAgentName({ ...base, takenNames: ["민수-claude", " 민수-claude-2 "] })).toBe("민수-claude-3");
-    expect(defaultAgentName({ ...base, displayName: "Sj", takenNames: ["SJ-CLAUDE"] })).toBe("Sj-claude-2");
+    expect(defaultAgentName({ ...base, displayName: "Dev", takenNames: ["DEV-CLAUDE"] })).toBe("Dev-claude-2");
   });
   it("다른 종류의 같은 사람 이름은 겹침이 아니다", () => {
     expect(defaultAgentName({ ...base, takenNames: ["민수-codex"] })).toBe("민수-claude");
@@ -489,7 +489,7 @@ describe("에이전트 기본 이름", () => {
   });
   it("공백은 -, 앞의 @ 는 제거, 비면 me", () => {
     expect(defaultAgentName({ ...base, displayName: "  Kim  Ha " })).toBe("Kim-Ha-claude");
-    expect(defaultAgentName({ ...base, displayName: "@sj" })).toBe("sj-claude");
+    expect(defaultAgentName({ ...base, displayName: "@dev" })).toBe("dev-claude");
     expect(defaultAgentName({ ...base, displayName: "   " })).toBe("me-claude");
   });
   it("100자 한도 안에서 표시이름을 깎고 꼬리는 지킨다", () => {

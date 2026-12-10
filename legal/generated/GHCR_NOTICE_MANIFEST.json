@@ -7,14 +7,14 @@
   "format": "ghcr-notice-bundle/v1",
   "generator": "scripts/generate_ghcr_notice_bundle.py",
   "image_files": {
-    "GHCR_THIRD_PARTY_NOTICES.txt": "d913c44d5db8d61dc385d14ebe3ce9af97ef927ed4297131534b279cca341ad6",
+    "GHCR_THIRD_PARTY_NOTICES.txt": "c82d11bde061e6f39d4fc12a5fb2de73424741bdf1c0b8fbef6596151d9b5e07",
     "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "NOTICE": "8e4a63949329ee9628cf4ef659c4f80eb62506d7cd15fac97a8c76f120be38be",
-    "THIRD_PARTY_NOTICES.md": "5956b555463ef5d4f7793e2acc7d67910d20a4cd4d28bb35af799f3d09cfba2b"
+    "THIRD_PARTY_NOTICES.md": "b721a1ba82a0a0ef0882d5106f385515d8c867e7cfae0a9ad5a02d712299e791"
   },
   "inputs": {
     "clarify_sha256": "06d582a72150cf2c0d3604f47640a3eee3cc9e84ad06d41e48adcd413f1affad",
-    "clients_web_package_lock_sha256": "5dbaecbe54e0644b1ac71d8717834d7465308f3b0ffc985e6dd23ab0037f2540",
+    "clients_web_package_lock_sha256": "1fcf981901fafa27522e0ed27aac192b995cbf0c22a68cd5380b1b73424bfa26",
     "server_rust_cargo_lock_sha256": "59881dbb42bf6bd198172994b7de2c5bf1102c92870a570984f30f9cafeabd91",
     "spdx_texts_sha256": {
       "0BSD.txt": "3662a9adfe6feddb077f96dfad3cb30408540a2a3eae5a656b7ff4375e622be0",
@@ -29,8 +29,8 @@
     }
   },
   "outputs": {
-    "bundle_sha256": "d913c44d5db8d61dc385d14ebe3ce9af97ef927ed4297131534b279cca341ad6",
-    "sha256_manifest_sha256": "dd5eb7283ccbf4c19697eded07f0e3565d071ead568b3565266009f861c48ec8"
+    "bundle_sha256": "c82d11bde061e6f39d4fc12a5fb2de73424741bdf1c0b8fbef6596151d9b5e07",
+    "sha256_manifest_sha256": "ba49080e073efb7b6df13568fed70acaf97be40b5d133a0e753a5c0bfe7ab36a"
   },
   "packages": [
     {
@@ -15324,7 +15324,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "BSD-3-Clause",
-      "version": "7.6.5"
+      "version": "7.6.6"
     },
     {
       "copyright": "Copyright Mathias Bynens <https://mathiasbynens.be/>",

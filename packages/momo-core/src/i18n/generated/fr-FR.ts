@@ -692,10 +692,76 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "app.shortcutHelp.tooltip": [
+    {
+      "type": 0,
+      "value": "Aide des raccourcis (?)"
+    }
+  ],
+  "auth.callReady.hostOffline": [
+    {
+      "type": 0,
+      "value": "L'hôte de travail de votre Mac est éteint ou n'atteint pas le serveur."
+    }
+  ],
+  "auth.callReady.noHelper": [
+    {
+      "type": 0,
+      "value": "Ce Mac n'a ni le programme d'hôte de travail ni d'adaptateur ACP."
+    }
+  ],
+  "auth.callReady.noQuestionFolder": [
+    {
+      "type": 0,
+      "value": "Votre Mac n'a pas encore signalé son dossier de questions. Revérifiez dans un instant."
+    }
+  ],
+  "auth.callReady.notDesktopApp": [
+    {
+      "type": 0,
+      "value": "Sur le web, seul le message est envoyé. Appelez depuis l'ordinateur ou le téléphone."
+    }
+  ],
+  "auth.callReady.notSigningDevice": [
+    {
+      "type": 0,
+      "value": "Ce Mac n'est pas l'appareil de signature des instructions de cet espace de travail."
+    }
+  ],
+  "auth.callReady.registeredElsewhere": [
+    {
+      "type": 0,
+      "value": "Ce Mac est enregistré comme hôte de travail d'un autre compte ou espace de travail."
+    }
+  ],
+  "auth.callReady.toolNotAllowed": [
+    {
+      "type": 0,
+      "value": "L'hôte de travail de votre Mac n'autorise pas cet outil. Enregistrez à nouveau l'hôte de travail."
+    }
+  ],
   "auth.field.optionalMarker": [
     {
       "type": 0,
       "value": " (facultatif)"
+    }
+  ],
+  "auth.personalCall.classificationPending": [
+    {
+      "type": 0,
+      "value": "Le type de cet agent personnel n'est pas encore fixé, il ne peut donc pas être appelé. Rappelez-le une fois fixé."
+    }
+  ],
+  "auth.personalCall.groupDmConsent": [
+    {
+      "type": 0,
+      "value": "Un agent personnel ne peut pas commencer à travailler dans cette conversation de groupe. Appelez-le dans une conversation entre vous et l'agent."
+    }
+  ],
+  "auth.personalCall.toolDisabled": [
+    {
+      "type": 0,
+      "value": "Cet outil est désactivé dans cet espace de travail. Demandez à un administrateur de l'activer."
     }
   ],
   "auth.signIn.defaultWorkspaceHint": [
@@ -1640,6 +1706,30 @@ export const catalog: MessageCatalog = {
       "value": "Renommer le canal"
     }
   ],
+  "chat.personalCall.destination": [
+    {
+      "type": 0,
+      "value": "Votre Mac · "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "chat.personalCall.openDeviceSettings": [
+    {
+      "type": 0,
+      "value": "Ouvrir Réglages › Appareils"
+    }
+  ],
   "chat.typing.many": [
     {
       "type": 1,
@@ -2112,6 +2202,90 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "À vérifier"
+    }
+  ],
+  "desktop.adeDrawer.close": [
+    {
+      "type": 0,
+      "value": "Fermer la liste des tâches"
+    }
+  ],
+  "desktop.agentWorkPanel.close": [
+    {
+      "type": 0,
+      "value": "Fermer le panneau de travail"
+    }
+  ],
+  "desktop.sessionList.groupByRepo": [
+    {
+      "type": 0,
+      "value": "Regrouper par : Dépôt"
+    }
+  ],
+  "desktop.sessionList.groupByStatus": [
+    {
+      "type": 0,
+      "value": "Regrouper par : Statut"
+    }
+  ],
+  "desktop.sessionList.search": [
+    {
+      "type": 0,
+      "value": "Rechercher des sessions"
+    }
+  ],
+  "desktop.terminalDock.close": [
+    {
+      "type": 0,
+      "value": "Fermer le terminal"
+    }
+  ],
+  "desktop.terminalDock.expand": [
+    {
+      "type": 0,
+      "value": "Agrandir le terminal"
+    }
+  ],
+  "desktop.terminalDock.shortNotice": [
+    {
+      "type": 0,
+      "value": "Le terminal est replié car la fenêtre est trop basse"
+    }
+  ],
+  "desktop.terminalDock.timelineAtMin": [
+    {
+      "type": 0,
+      "value": "La chronologie est déjà à sa hauteur minimale"
+    }
+  ],
+  "desktop.workConsole.expandDetail": [
+    {
+      "type": 0,
+      "value": "Agrandir les détails de la session"
+    }
+  ],
+  "desktop.workConsole.showSessionList": [
+    {
+      "type": 0,
+      "value": "Afficher la liste des sessions"
+    }
+  ],
+  "desktop.workPanel.close": [
+    {
+      "type": 0,
+      "value": "Fermer les sessions de travail"
+    }
+  ],
+  "desktop.workPanel.expandWide": [
+    {
+      "type": 0,
+      "value": "Élargir le panneau"
+    }
+  ],
+  "desktop.workPanel.narrowPanel": [
+    {
+      "type": 0,
+      "value": "Rétrécir le panneau"
     }
   ],
   "directory.lifecycle.suspendHint": [
@@ -4496,6 +4670,12 @@ export const catalog: MessageCatalog = {
       "value": "Programmer l'envoi"
     }
   ],
+  "settings.aiAside.close": [
+    {
+      "type": 0,
+      "value": "Fermer le panneau de détails"
+    }
+  ],
   "settings.appearance.jumpBackdrop": [
     {
       "type": 0,
@@ -4928,6 +5108,201 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Attention"
+    }
+  ],
+  "settings.font.defaultBadge": [
+    {
+      "type": 0,
+      "value": "Par défaut"
+    }
+  ],
+  "settings.font.groupChineseSimplified": [
+    {
+      "type": 0,
+      "value": "Polices chinoises simplifiées"
+    }
+  ],
+  "settings.font.groupChineseTraditional": [
+    {
+      "type": 0,
+      "value": "Polices chinoises traditionnelles"
+    }
+  ],
+  "settings.font.groupInstalled": [
+    {
+      "type": 0,
+      "value": "Installées sur cet appareil"
+    }
+  ],
+  "settings.font.groupInstalledMac": [
+    {
+      "type": 0,
+      "value": "Installées sur ce Mac"
+    }
+  ],
+  "settings.font.groupJapanese": [
+    {
+      "type": 0,
+      "value": "Polices japonaises"
+    }
+  ],
+  "settings.font.groupKorean": [
+    {
+      "type": 0,
+      "value": "Polices coréennes"
+    }
+  ],
+  "settings.font.listDenied": [
+    {
+      "type": 0,
+      "value": "L’autorisation d’afficher les polices installées a été refusée. Autorisez l’accès dans les paramètres du site de votre navigateur."
+    }
+  ],
+  "settings.font.listEmpty": [
+    {
+      "type": 0,
+      "value": "Aucune police installée n’a été trouvée."
+    }
+  ],
+  "settings.font.listError": [
+    {
+      "type": 0,
+      "value": "Impossible de charger la liste des polices. Veuillez réessayer."
+    }
+  ],
+  "settings.font.listIdleBrowser": [
+    {
+      "type": 0,
+      "value": "Chargez les polices de cet appareil pour les afficher dans la liste ci-dessus. Votre navigateur peut demander votre autorisation."
+    }
+  ],
+  "settings.font.listLoading": [
+    {
+      "type": 0,
+      "value": "Chargement des polices installées."
+    }
+  ],
+  "settings.font.listReadyBrowser": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " polices installées chargées. Choisissez-en une dans la liste ci-dessus."
+    }
+  ],
+  "settings.font.listRetry": [
+    {
+      "type": 0,
+      "value": "Réessayer"
+    }
+  ],
+  "settings.font.listUnsupported": [
+    {
+      "type": 0,
+      "value": "Ce navigateur ne peut pas lire les polices installées ; seules la police système et celles affichées dans la liste sont disponibles."
+    }
+  ],
+  "settings.font.missingMonoNotice": [
+    {
+      "type": 0,
+      "value": "« "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " » n’est pas installée sur cet appareil ; la police à chasse fixe du système s’affiche à la place."
+    }
+  ],
+  "settings.font.missingNotice": [
+    {
+      "type": 0,
+      "value": "« "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " » n’est pas installée sur cet appareil ; la police système s’affiche à la place."
+    }
+  ],
+  "settings.font.notInstalled": [
+    {
+      "type": 0,
+      "value": "Non installée"
+    }
+  ],
+  "settings.font.pickerBodyLabel": [
+    {
+      "type": 0,
+      "value": "Liste des polices du corps"
+    }
+  ],
+  "settings.font.pickerCodeLabel": [
+    {
+      "type": 0,
+      "value": "Liste des polices de code"
+    }
+  ],
+  "settings.font.samplePreview": [
+    {
+      "type": 0,
+      "value": "Aa Éé 123"
+    }
+  ],
+  "settings.font.searchClear": [
+    {
+      "type": 0,
+      "value": "Effacer la recherche"
+    }
+  ],
+  "settings.font.searchEmpty": [
+    {
+      "type": 0,
+      "value": "Aucune police correspondante."
+    }
+  ],
+  "settings.font.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "Rechercher une police"
+    }
+  ],
+  "settings.font.searchResultsGroup": [
+    {
+      "type": 0,
+      "value": "Polices trouvées"
+    }
+  ],
+  "settings.font.systemDefault": [
+    {
+      "type": 0,
+      "value": "Police système (par défaut)"
+    }
+  ],
+  "settings.font.systemMonoDefault": [
+    {
+      "type": 0,
+      "value": "Police à chasse fixe du système (par défaut)"
+    }
+  ],
+  "settings.font.systemMonoName": [
+    {
+      "type": 0,
+      "value": "Police à chasse fixe du système"
+    }
+  ],
+  "settings.font.systemName": [
+    {
+      "type": 0,
+      "value": "Police système"
     }
   ],
   "settings.invite.roleDetailAdmin": [
@@ -5493,6 +5868,12 @@ export const catalog: MessageCatalog = {
       "value": "Aucune couleur modifiée"
     }
   ],
+  "settings.notifications.openSystemSettings": [
+    {
+      "type": 0,
+      "value": "Ouvrir Réglages Système"
+    }
+  ],
   "settings.sidebarColor.hint": [
     {
       "type": 0,
@@ -5515,6 +5896,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Aucune"
+    }
+  ],
+  "sidebar.action.openChannelList": [
+    {
+      "type": 0,
+      "value": "Ouvrir la liste des canaux"
     }
   ],
   "sidebar.destinations.agents": [

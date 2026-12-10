@@ -55,6 +55,7 @@ import {
 } from "@momo/core/features/reminders/presets";
 import { RemindDialog } from "./RemindDialog";
 import { useReminderMutations, useReminders } from "./useReminders";
+import { IconButton } from "@/design/ui/icon-button";
 import { Tooltip } from "@/design/ui/tooltip";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
@@ -330,9 +331,9 @@ export function RemindersPanel() {
 const overflowBowlClass =
   "rounded-md border border-line-strong bg-surface-raised p-px shadow-lg";
 const overflowTriggerClass =
-  "tap-target flex size-control items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover hover:text-ink focus-visible:focus-ring data-[state=open]:bg-surface-hover data-[state=open]:text-ink";
+  "tap-target rounded-sm text-ink-muted hover:text-ink data-[state=open]:bg-surface-hover data-[state=open]:text-ink";
 
-function ReminderRow({
+export function ReminderRow({
   reminder,
   channelLabel: sourceLabel,
   nowMs,
@@ -455,15 +456,16 @@ function ReminderRow({
                 >
                   <Tooltip label={menuLabel} side="bottom">
                     <DropdownMenuTrigger asChild>
-                      <button
-                        type="button"
-                        aria-label={menuLabel}
+                      <IconButton
+                        label={menuLabel}
+                        tooltip={false}
+                        size="md"
                         data-testid="reminder-row-menu"
                         data-row-action="primary"
                         className={overflowTriggerClass}
                       >
-                        <MoreHorizontal className="size-4" />
-                      </button>
+                        <MoreHorizontal className="size-4" aria-hidden="true" />
+                      </IconButton>
                     </DropdownMenuTrigger>
                   </Tooltip>
                   <DropdownMenuContent

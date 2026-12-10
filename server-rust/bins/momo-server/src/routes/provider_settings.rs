@@ -199,7 +199,7 @@ mod tests {
     }
 
     /// SRV-B3: the measured upstream catalog reaches the wire as its own
-    /// provider group, and the two levels 성재 could not select are on it.
+    /// provider group, including the two levels that were previously unselectable.
     ///
     /// This asserts the *serialized* shape rather than the constant, because the
     /// composer's 강도 상자 is built from this JSON: a projection that dropped

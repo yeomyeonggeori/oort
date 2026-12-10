@@ -598,6 +598,7 @@ const CSS_FILES = [
   "src/design/ui/listbox-select.tsx",
   "src/design/ui/underline-tabs.tsx",
   "src/design/ui/button.tsx",
+  "src/design/ui/tooltip.tsx",
   "src/design/Gallery.tsx",
 ];
 
@@ -1100,10 +1101,9 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                     ariaLabel: a.getAttribute("aria-label")?.trim() ?? "",
                     text: a.textContent?.trim() ?? "",
                   }));
-                  // 셸 공용 서랍 단추는 모든 화면 머리에 서는 부품이라 이 화면의 낭독 이름 대조에서 뺀다.
-                  const ariaLabels = [...route.querySelectorAll<HTMLElement>("[aria-label]")]
-                    .filter((el) => el.dataset.testid !== "open-sidebar-drawer")
-                    .map((el) => el.getAttribute("aria-label") ?? "");
+                  const ariaLabels = [...route.querySelectorAll<HTMLElement>("[aria-label]")].map(
+                    (el) => el.getAttribute("aria-label") ?? ""
+                  );
                   const routeClone = route.cloneNode(true) as HTMLElement;
                   for (const avatar of routeClone.querySelectorAll('[data-testid="member-avatar"]')) avatar.remove();
                   return {
@@ -1136,6 +1136,7 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                 for (const label of en.ariaLabels) {
                   expect(label, `en ${role} aria-label zero hangul`).not.toMatch(/[가-힣]/);
                 }
+                expect(en.ariaLabels, `en ${role} drawer aria-label`).toContain("Open channel list");
                 expect(en.openLinks, `en ${role} open links`).toHaveLength(5);
                 expect(
                   new Set(en.openLinks.map((link) => link.ariaLabel || link.text)).size,
@@ -1332,6 +1333,23 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                     expect(narrow.overlapsSelectPerm, `${tag} select overlaps permission`).toBe(false);
                     expect(narrow.modelSelectWithinCard, `${tag} select within card`).toBe(true);
                     expect(narrow.permWithinCard, `${tag} permission within card`).toBe(true);
+                    if (width === 390) {
+                      const expectedDrawerLabel = lang === "en-US" ? "Open channel list" : "채널 목록 열기";
+                      const drawerBtn = page.locator('[data-testid="open-sidebar-drawer"]');
+                      const drawerAria = await drawerBtn.getAttribute("aria-label");
+                      expect(drawerAria, `${tag} drawer aria-label`).toBe(expectedDrawerLabel);
+                      await drawerBtn.hover();
+                      const tip = page.locator('[data-testid="tooltip"]');
+                      await tip.waitFor({ state: "visible", timeout: 2000 });
+                      const tipText = (await tip.textContent())?.trim() ?? "";
+                      expect(tipText, `${tag} drawer tooltip`).toBe(expectedDrawerLabel);
+                      if (lang === "en-US") {
+                        expect(drawerAria ?? "", `${tag} drawer aria zero hangul`).not.toMatch(/[가-힣]/);
+                        expect(tipText, `${tag} drawer tooltip zero hangul`).not.toMatch(/[가-힣]/);
+                      }
+                      await page.keyboard.press("Escape");
+                      await page.mouse.move(0, 0);
+                    }
                     if (captureDir) {
                       await page.screenshot({
                         path: join(captureDir, `overview-operator-${lang}-${width}-${scheme}.png`),

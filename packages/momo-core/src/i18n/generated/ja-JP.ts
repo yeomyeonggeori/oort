@@ -633,10 +633,76 @@ export const catalog: MessageCatalog = {
       "value": "件"
     }
   ],
+  "app.shortcutHelp.tooltip": [
+    {
+      "type": 0,
+      "value": "ショートカットヘルプ (?)"
+    }
+  ],
+  "auth.callReady.hostOffline": [
+    {
+      "type": 0,
+      "value": "Macの作業ホストがオフになっているか、サーバーに接続できません。"
+    }
+  ],
+  "auth.callReady.noHelper": [
+    {
+      "type": 0,
+      "value": "このMacには作業ホストプログラムもACPアダプターもありません。"
+    }
+  ],
+  "auth.callReady.noQuestionFolder": [
+    {
+      "type": 0,
+      "value": "Macが質問用フォルダーをまだ通知していません。しばらくしてからもう一度確認してください。"
+    }
+  ],
+  "auth.callReady.notDesktopApp": [
+    {
+      "type": 0,
+      "value": "Webではメッセージだけが送信されます。デスクトップまたはスマートフォンから呼び出してください。"
+    }
+  ],
+  "auth.callReady.notSigningDevice": [
+    {
+      "type": 0,
+      "value": "このMacはこのワークスペースの指示署名デバイスとして登録されていません。"
+    }
+  ],
+  "auth.callReady.registeredElsewhere": [
+    {
+      "type": 0,
+      "value": "このMacは別のアカウントまたはワークスペースの作業ホストとして登録されています。"
+    }
+  ],
+  "auth.callReady.toolNotAllowed": [
+    {
+      "type": 0,
+      "value": "Macの作業ホストがこのツールを許可していません。作業ホストを登録し直してください。"
+    }
+  ],
   "auth.field.optionalMarker": [
     {
       "type": 0,
       "value": " (任意)"
+    }
+  ],
+  "auth.personalCall.classificationPending": [
+    {
+      "type": 0,
+      "value": "このパーソナルエージェントの分類がまだ決まっていないため、呼び出せません。分類が決まってからもう一度呼び出してください。"
+    }
+  ],
+  "auth.personalCall.groupDmConsent": [
+    {
+      "type": 0,
+      "value": "このグループ会話では、パーソナルエージェントは作業を開始できません。エージェントと自分だけの会話で呼び出してください。"
+    }
+  ],
+  "auth.personalCall.toolDisabled": [
+    {
+      "type": 0,
+      "value": "このワークスペースではこのツールがオフになっています。管理者にオンにするよう依頼してください。"
     }
   ],
   "auth.signIn.defaultWorkspaceHint": [
@@ -1527,6 +1593,30 @@ export const catalog: MessageCatalog = {
       "value": "チャンネル名を変更"
     }
   ],
+  "chat.personalCall.destination": [
+    {
+      "type": 0,
+      "value": "自分のMac · "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "chat.personalCall.openDeviceSettings": [
+    {
+      "type": 0,
+      "value": "設定 › デバイスを開く"
+    }
+  ],
   "chat.typing.many": [
     {
       "type": 1,
@@ -1974,6 +2064,90 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "確認が必要"
+    }
+  ],
+  "desktop.adeDrawer.close": [
+    {
+      "type": 0,
+      "value": "作業一覧を閉じる"
+    }
+  ],
+  "desktop.agentWorkPanel.close": [
+    {
+      "type": 0,
+      "value": "作業パネルを閉じる"
+    }
+  ],
+  "desktop.sessionList.groupByRepo": [
+    {
+      "type": 0,
+      "value": "グループ化: リポジトリ"
+    }
+  ],
+  "desktop.sessionList.groupByStatus": [
+    {
+      "type": 0,
+      "value": "グループ化: ステータス"
+    }
+  ],
+  "desktop.sessionList.search": [
+    {
+      "type": 0,
+      "value": "セッションを検索"
+    }
+  ],
+  "desktop.terminalDock.close": [
+    {
+      "type": 0,
+      "value": "ターミナルを閉じる"
+    }
+  ],
+  "desktop.terminalDock.expand": [
+    {
+      "type": 0,
+      "value": "ターミナルを拡大"
+    }
+  ],
+  "desktop.terminalDock.shortNotice": [
+    {
+      "type": 0,
+      "value": "ウィンドウの高さが足りないためターミナルを折りたたみました"
+    }
+  ],
+  "desktop.terminalDock.timelineAtMin": [
+    {
+      "type": 0,
+      "value": "タイムラインはすでに最小の高さです"
+    }
+  ],
+  "desktop.workConsole.expandDetail": [
+    {
+      "type": 0,
+      "value": "セッション詳細を広く表示"
+    }
+  ],
+  "desktop.workConsole.showSessionList": [
+    {
+      "type": 0,
+      "value": "セッション一覧を表示"
+    }
+  ],
+  "desktop.workPanel.close": [
+    {
+      "type": 0,
+      "value": "作業セッションを閉じる"
+    }
+  ],
+  "desktop.workPanel.expandWide": [
+    {
+      "type": 0,
+      "value": "パネルを広く表示"
+    }
+  ],
+  "desktop.workPanel.narrowPanel": [
+    {
+      "type": 0,
+      "value": "パネルを狭く表示"
     }
   ],
   "directory.lifecycle.suspendHint": [
@@ -4195,6 +4369,12 @@ export const catalog: MessageCatalog = {
       "value": "送信予約"
     }
   ],
+  "settings.aiAside.close": [
+    {
+      "type": 0,
+      "value": "詳細パネルを閉じる"
+    }
+  ],
   "settings.appearance.jumpBackdrop": [
     {
       "type": 0,
@@ -4627,6 +4807,205 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "注意"
+    }
+  ],
+  "settings.font.defaultBadge": [
+    {
+      "type": 0,
+      "value": "デフォルト"
+    }
+  ],
+  "settings.font.groupChineseSimplified": [
+    {
+      "type": 0,
+      "value": "簡体字中国語フォント"
+    }
+  ],
+  "settings.font.groupChineseTraditional": [
+    {
+      "type": 0,
+      "value": "繁体字中国語フォント"
+    }
+  ],
+  "settings.font.groupInstalled": [
+    {
+      "type": 0,
+      "value": "このデバイスにインストール済み"
+    }
+  ],
+  "settings.font.groupInstalledMac": [
+    {
+      "type": 0,
+      "value": "このMacにインストール済み"
+    }
+  ],
+  "settings.font.groupJapanese": [
+    {
+      "type": 0,
+      "value": "日本語フォント"
+    }
+  ],
+  "settings.font.groupKorean": [
+    {
+      "type": 0,
+      "value": "韓国語フォント"
+    }
+  ],
+  "settings.font.listDenied": [
+    {
+      "type": 0,
+      "value": "フォント一覧を見る権限がありません。ブラウザのサイト設定で許可してください。"
+    }
+  ],
+  "settings.font.listEmpty": [
+    {
+      "type": 0,
+      "value": "読み込めるインストール済みフォントが見つかりませんでした。"
+    }
+  ],
+  "settings.font.listError": [
+    {
+      "type": 0,
+      "value": "フォント一覧を読み込めませんでした。もう一度お試しください。"
+    }
+  ],
+  "settings.font.listIdleBrowser": [
+    {
+      "type": 0,
+      "value": "このデバイスのフォント一覧を読み込んで上の一覧に表示します。ブラウザが許可を求める場合があります。"
+    }
+  ],
+  "settings.font.listLoading": [
+    {
+      "type": 0,
+      "value": "インストール済みフォントを読み込んでいます。"
+    }
+  ],
+  "settings.font.listReadyBrowser": [
+    {
+      "type": 0,
+      "value": "インストール済みフォント "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 件を読み込みました。上の一覧から選べます。"
+    }
+  ],
+  "settings.font.listRetry": [
+    {
+      "type": 0,
+      "value": "再試行"
+    }
+  ],
+  "settings.font.listUnsupported": [
+    {
+      "type": 0,
+      "value": "このブラウザではインストール済みフォント一覧を読み取れないため、システムフォントと一覧にあるフォントだけ選べます。"
+    }
+  ],
+  "settings.font.missingMonoNotice": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」はこのデバイスにないため、システム等幅フォントで表示しています。"
+    }
+  ],
+  "settings.font.missingNotice": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」はこのデバイスにないため、システムフォントで表示しています。"
+    }
+  ],
+  "settings.font.notInstalled": [
+    {
+      "type": 0,
+      "value": "未インストール"
+    }
+  ],
+  "settings.font.pickerBodyLabel": [
+    {
+      "type": 0,
+      "value": "本文フォント一覧"
+    }
+  ],
+  "settings.font.pickerCodeLabel": [
+    {
+      "type": 0,
+      "value": "コードフォント一覧"
+    }
+  ],
+  "settings.font.samplePreview": [
+    {
+      "type": 0,
+      "value": "あいう Aa 123"
+    }
+  ],
+  "settings.font.searchClear": [
+    {
+      "type": 0,
+      "value": "検索をクリア"
+    }
+  ],
+  "settings.font.searchEmpty": [
+    {
+      "type": 0,
+      "value": "一致するフォントがありません。"
+    }
+  ],
+  "settings.font.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "フォント名で探す"
+    }
+  ],
+  "settings.font.searchResultsGroup": [
+    {
+      "type": 0,
+      "value": "見つかったフォント"
+    }
+  ],
+  "settings.font.systemDefault": [
+    {
+      "type": 0,
+      "value": "システムフォント (デフォルト)"
+    }
+  ],
+  "settings.font.systemMonoDefault": [
+    {
+      "type": 0,
+      "value": "システム等幅フォント (デフォルト)"
+    }
+  ],
+  "settings.font.systemMonoName": [
+    {
+      "type": 0,
+      "value": "システム等幅フォント"
+    }
+  ],
+  "settings.font.systemName": [
+    {
+      "type": 0,
+      "value": "システムフォント"
     }
   ],
   "settings.invite.roleDetailAdmin": [
@@ -5192,6 +5571,12 @@ export const catalog: MessageCatalog = {
       "value": "変えた色はありません"
     }
   ],
+  "settings.notifications.openSystemSettings": [
+    {
+      "type": 0,
+      "value": "システム設定を開く"
+    }
+  ],
   "settings.sidebarColor.hint": [
     {
       "type": 0,
@@ -5214,6 +5599,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "なし"
+    }
+  ],
+  "sidebar.action.openChannelList": [
+    {
+      "type": 0,
+      "value": "チャンネル一覧を開く"
     }
   ],
   "sidebar.destinations.agents": [

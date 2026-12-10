@@ -115,7 +115,7 @@ async fn seed_workspace(su: &PgPool, app: &PgPool) -> (Seeded, Uuid) {
     let member = Uuid::new_v4();
     sqlx::query(
         "INSERT INTO member (id, workspace_id, kind, display_name, handle) \
-         VALUES ($1, $2, 'human', '성재', $3)",
+         VALUES ($1, $2, 'human', '멤버 A', $3)",
     )
     .bind(member)
     .bind(workspace)

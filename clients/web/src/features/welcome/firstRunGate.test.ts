@@ -12,6 +12,8 @@ import {
   resetKickoffHoldForTests,
   settleKickoffHold,
 } from "./firstRunGate";
+import { clearAllFirstAgentMarkers, writeFirstAgentMarker } from "./firstAgentStore";
+import { clearOnboardingFlowStep, writeOnboardingFlowStep } from "./onboardingFlowStore";
 import {
   clearPhoneLinkCardForTests,
   markPhoneLinkCardPending,
@@ -25,13 +27,21 @@ describe("first-run 게이트 순서", () => {
   beforeEach(() => {
     clearFreshSignup();
     resetKickoffHoldForTests();
+    clearAllFirstAgentMarkers();
+    clearOnboardingFlowStep();
   });
 
-  it("렌더 순서는 킥오프 홀드 → 첫 에이전트 → 앱이다(폰은 게이트 단계가 아니다, #2818)", () => {
+  it("렌더 순서는 온보딩(첫 에이전트) → 킥오프 홀드 → 앱이다(#6725, 폰은 게이트 단계가 아니다, #2818)", () => {
     expect(firstRunStageOrder()).toEqual(FIRST_AGENT_STAGE_ORDER);
+    expect(firstRunStageOrder()).toEqual(["first-agent", "kickoff"]);
     expect(firstRunStageOrder()).not.toContain("phone-link");
+    // 가입 직후(킥오프 홀드와 온보딩이 둘 다 걸림): 온보딩이 먼저 — 앱이 잠깐 보였다가 덮이지 않는다.
     expect(
       decideFirstRun({ kickoffSettled: false, firstAgentPending: true })
+    ).toBe("first-agent");
+    // 온보딩을 끝낸 뒤: 앱이 서고 킥오프는 그 안에서 돈다.
+    expect(
+      decideFirstRun({ kickoffSettled: false, firstAgentPending: false })
     ).toBe("kickoff-hold");
     expect(
       decideFirstRun({ kickoffSettled: true, firstAgentPending: true })
@@ -39,6 +49,15 @@ describe("first-run 게이트 순서", () => {
     expect(
       decideFirstRun({ kickoffSettled: true, firstAgentPending: false })
     ).toBe("app");
+  });
+
+  it("멈춘 장이 남아 있으면 그 장의 표지와 상관없이 온보딩이 선다(이어 하기, #6725)", () => {
+    expect(decideFirstRunForSession({ workspaceId: WS })).toBe("app");
+    writeFirstAgentMarker(WS, "done");
+    writeOnboardingFlowStep("local-agent");
+    expect(decideFirstRunForSession({ workspaceId: WS })).toBe("first-agent");
+    clearOnboardingFlowStep();
+    expect(decideFirstRunForSession({ workspaceId: WS })).toBe("app");
   });
 
   it("폰 카드가 pending 이어도 첫 에이전트 뒤에는 곧장 앱이다(ADR-0193 D7)", () => {

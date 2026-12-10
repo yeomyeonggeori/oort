@@ -1,5 +1,7 @@
 {
   "chat.typing.one": "{name} が入力中",
   "chat.typing.two": "{name}、{second} が入力中",
-  "chat.typing.many": "{name} ほか{count, number}名が入力中"
+  "chat.typing.many": "{name} ほか{count, number}名が入力中",
+  "chat.personalCall.destination": "自分のMac · {host} · {tool}",
+  "chat.personalCall.openDeviceSettings": "設定 › デバイスを開く"
 }

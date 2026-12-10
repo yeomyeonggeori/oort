@@ -16,6 +16,7 @@ import {
 import * as declareModule from '@momo/core/features/attachments/declareImageSize';
 import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
 import {createMessageCopy} from '@momo/core/testkit';
+import type {LocalePreferencePort} from '@momo/core/i18n';
 import {ApiError} from '@momo/core/lib/api';
 import * as api from '@momo/core/lib/api';
 import {NetworkError} from '@momo/core/lib/http';
@@ -39,6 +40,8 @@ import {
   space,
 } from '../src/design/tokens';
 import {FixedScheme} from '../src/design/theme';
+import {createMobileLocaleController} from '../src/i18n/controller';
+import {MobileLocaleProvider} from '../src/i18n/LocaleProvider';
 import {MENU_CLOSE_WATCHDOG_MS} from '../src/design/motion';
 import {ATTACH_MENU} from '../src/features/attachments/AttachMenu';
 import {AttachmentTray} from '../src/features/attachments/AttachmentTray';
@@ -568,7 +571,12 @@ describe('Composer 첨부 렌더·발송', () => {
     fireEvent.changeText(screen.getByTestId('composer-input'), '검토 부탁해요');
     await openPicker('file');
     await waitFor(() =>
-      expect(screen.getByText(new RegExp(ATTACH_COPY.uploaded))).toBeTruthy(),
+      expect(
+        screen.getByTestId('attachment-draft').props.accessibilityLabel,
+      ).toMatch(new RegExp(ATTACH_COPY.uploaded)),
+    );
+    expect(screen.getByTestId('attachment-draft-status').props.children).toBe(
+      '8 B',
     );
     fireEvent.press(screen.getByTestId('composer-send'));
 
@@ -1006,7 +1014,12 @@ describe('Composer 첨부 렌더·발송', () => {
     fileSystem.__state.uploadStatus = 200;
     fireEvent.press(screen.getByTestId('attachment-draft-retry'));
     await waitFor(() =>
-      expect(screen.getByText(new RegExp(ATTACH_COPY.uploaded))).toBeTruthy(),
+      expect(
+        screen.getByTestId('attachment-draft').props.accessibilityLabel,
+      ).toMatch(new RegExp(ATTACH_COPY.uploaded)),
+    );
+    expect(screen.getByTestId('attachment-draft-status').props.children).toBe(
+      '8 B',
     );
 
     expect(createUpload).toHaveBeenCalledTimes(2);
@@ -1289,6 +1302,174 @@ describe('#1703 M-2 후속 폴리시', () => {
     );
     expect(status).toBe(ATTACH_COPY.queued);
     expect(status).not.toContain('0 B');
+  });
+
+  it('올리는 중인 파일 칩은 이름 · 크기 · 진행 막대만 보이고, 진행률은 낭독에 남으며, 끝나면 막대가 사라지고 높이 변화 0 (#6678)', () => {
+    const ready = draft('q5', {
+      name: '보고서.pdf',
+      mime: 'application/pdf',
+      sizeBytes: 2048,
+      sizeKnown: true,
+    });
+    const uploading = beginUpload([ready], ready.localId)[0];
+    const view = renderTray([uploading]);
+
+    // 첫 측정 전: 보이는 글은 크기만, 진행 막대 indeterminate + 낭독 이름 유지
+    expect(screen.getByTestId('attachment-draft-status').props.children).toBe(
+      '2 KB',
+    );
+    expect(
+      String(screen.getByTestId('attachment-draft-status').props.children),
+    ).not.toContain(ATTACH_COPY.uploading);
+    expect(
+      String(screen.getByTestId('attachment-draft-status').props.children),
+    ).not.toContain('%');
+    expect(
+      screen.getByTestId('attachment-draft').props.accessibilityLabel,
+    ).toContain(ATTACH_COPY.uploading);
+    expect(
+      screen.getByTestId('attachment-draft-progress').props.accessibilityLabel,
+    ).toBe('보고서.pdf 업로드 중');
+    const uploadingChipStyle = flatten(
+      screen.getByTestId('attachment-draft').props.style,
+    );
+    const uploadingSlotStyle = flatten(
+      screen.getByTestId('attachment-draft-progress-slot').props.style,
+    );
+    expect(uploadingSlotStyle.position).toBe('absolute');
+
+    // 측정 후: 보이는 글은 여전히 크기만(진행률 글 0), 낭독 이름과 progressbar 값에 42% 유지
+    const measured = progressUpload([uploading], ready.localId, 0.42)[0];
+    view.rerenderDrafts([measured]);
+    expect(screen.getByTestId('attachment-draft-status').props.children).toBe(
+      '2 KB',
+    );
+    expect(
+      String(screen.getByTestId('attachment-draft-status').props.children),
+    ).not.toContain(ATTACH_COPY.uploading);
+    expect(
+      String(screen.getByTestId('attachment-draft-status').props.children),
+    ).not.toContain('42%');
+    expect(
+      screen.getByTestId('attachment-draft').props.accessibilityLabel,
+    ).toContain('42%');
+    expect(
+      screen.getByTestId('attachment-draft-status').props.accessibilityLabel,
+    ).toContain('42%');
+    expect(
+      screen.getByTestId('attachment-draft-progress').props.accessibilityValue,
+    ).toEqual({min: 0, max: 100, now: 42});
+
+    // 완료: 막대 사라짐, 보이는 글은 크기만 그대로, 칩 최소 높이와 절대 배치 슬롯 유지(높이 변화 0)
+    const done = completeDraftUpload([measured], ready.localId, 'att-q5')[0];
+    view.rerenderDrafts([done]);
+    expect(screen.queryByTestId('attachment-draft-progress')).toBeNull();
+    expect(screen.getByTestId('attachment-draft-status').props.children).toBe(
+      '2 KB',
+    );
+    expect(
+      screen.getByTestId('attachment-draft-status').props.accessibilityLabel,
+    ).toContain(ATTACH_COPY.uploaded);
+    expect(
+      screen.getByTestId('attachment-draft').props.accessibilityLabel,
+    ).toContain(ATTACH_COPY.uploaded);
+    expect(
+      flatten(screen.getByTestId('attachment-draft').props.style).minHeight,
+    ).toBe(uploadingChipStyle.minHeight);
+    expect(
+      flatten(screen.getByTestId('attachment-draft-progress-slot').props.style),
+    ).toEqual(uploadingSlotStyle);
+
+    // 실패: 실패 문장과 「다시 시도」 단추가 그대로 선다
+    const failed = failUpload([ready], ready.localId, 'unavailable')[0];
+    view.rerenderDrafts([failed]);
+    expect(
+      String(screen.getByTestId('attachment-draft-status').props.children),
+    ).toContain(uploadIssueCopy('unavailable'));
+    expect(screen.getByTestId('attachment-draft-retry')).toBeTruthy();
+
+    // 크기 미측정 + 업로드 중: 0 B도 진행률 글도 보이지 않고 낭독에만 남는다
+    const unknownUploading = progressUpload(
+      beginUpload(
+        [draft('q5-unk', {sizeBytes: 0, sizeKnown: false})],
+        'q5-unk',
+      ),
+      'q5-unk',
+      0.5,
+    )[0];
+    view.rerenderDrafts([unknownUploading]);
+    expect(screen.getByTestId('attachment-draft-status').props.children).toBe(
+      '',
+    );
+    expect(
+      screen.getByTestId('attachment-draft').props.accessibilityLabel,
+    ).toContain(ATTACH_COPY.uploading);
+    expect(
+      screen.getByTestId('attachment-draft').props.accessibilityLabel,
+    ).toContain('50%');
+
+    // 대기 중 · 확인 중은 진행 막대 없이 상태 문장을 그대로 보인다
+    const verifying = {
+      ...verifyUpload([measured], ready.localId)[0],
+      localId: 'q5-verifying',
+    };
+    view.rerenderDrafts([ready, verifying]);
+    expect(screen.queryByTestId('attachment-draft-progress')).toBeNull();
+    const statuses = screen.getAllByTestId('attachment-draft-status');
+    expect(String(statuses[0].props.children)).toContain(ATTACH_COPY.queued);
+    expect(String(statuses[1].props.children)).toContain(ATTACH_COPY.verifying);
+  });
+
+  it('영어 기기의 올리는 중 파일 칩에는 한글 0, 보이는 진행률 글 0, 낭독 이름 유지 (#6678)', async () => {
+    const enPort: LocalePreferencePort = {
+      readPreference: () => 'system',
+      writePreference: () => {},
+      readDevice: () => ({languages: ['en-US'], timeZone: 'UTC'}),
+    };
+    const uploading = progressUpload(
+      beginUpload(
+        [
+          draft('q5-en', {
+            name: 'report.pdf',
+            mime: 'application/pdf',
+            sizeBytes: 2048,
+            sizeKnown: true,
+          }),
+        ],
+        'q5-en',
+      ),
+      'q5-en',
+      0.65,
+    )[0];
+    render(
+      <MobileLocaleProvider
+        createController={() => createMobileLocaleController({port: enPort})}>
+        <FixedScheme scheme="light">
+          <AttachmentTray
+            drafts={[uploading]}
+            pickerIssue={null}
+            onRemove={jest.fn()}
+            onRetry={jest.fn()}
+            onClear={jest.fn()}
+          />
+        </FixedScheme>
+      </MobileLocaleProvider>,
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByTestId('attachment-draft-progress').props
+          .accessibilityLabel,
+      ).toBe('Uploading report.pdf'),
+    );
+    expect(screen.getByTestId('attachment-draft-status').props.children).toBe(
+      '2 KB',
+    );
+    const chipLabel = String(
+      screen.getByTestId('attachment-draft').props.accessibilityLabel,
+    );
+    expect(chipLabel).toContain('Uploading');
+    expect(chipLabel).toContain('65%');
+    expect(chipLabel).not.toMatch(/[가-힣]/);
   });
 
   it('트레이 상한은 TOUCH_TARGET 대신 명명 측정을 소비한다', () => {
