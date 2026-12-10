@@ -5252,6 +5252,12 @@ export const catalog: MessageCatalog = {
       "value": "変えた色はありません"
     }
   ],
+  "settings.notifications.openSystemSettings": [
+    {
+      "type": 0,
+      "value": "システム設定を開く"
+    }
+  ],
   "settings.sidebarColor.hint": [
     {
       "type": 0,

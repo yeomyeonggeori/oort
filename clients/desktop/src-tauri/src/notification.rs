@@ -15,6 +15,14 @@
 // `show()` is fire-and-forget. `notification_show_clickable` is the path that
 // can, on macOS (`notification_click.rs`, #5059); everything else, and every
 // banner that cannot wait, goes through the plugin as before.
+//
+// The permission is the OS's own answer where the shell can read it (#2684). The plugin's desktop
+// half answers `Granted` without asking anyone, so on macOS it said "granted" after 허용 안 함 and
+// the first banner of a new install was spent on the OS permission alert (#2676, measured). On
+// macOS, inside an app bundle, the three permission paths below read and request through
+// `UNUserNotificationCenter` instead (`notification_auth.rs`); everywhere else (another OS, a
+// binary that is not inside a `.app`, a read that did not answer in time) they keep the plugin's
+// answer, which is what they did before.
 
 use serde::Serialize;
 use tauri::plugin::PermissionState;
@@ -43,23 +51,84 @@ impl From<PermissionState> for NotificationPermission {
     }
 }
 
-/// Current permission, without prompting.
-#[tauri::command]
-pub fn notification_permission<R: Runtime>(
-    app: AppHandle<R>,
-) -> Result<NotificationPermission, String> {
+/// `UNAuthorizationStatus`'s raw value in the web vocabulary (#2684). A pure function so the mapping
+/// is tested on every OS: NotDetermined (0) → `default`, Denied (1) → `denied`, Authorized (2),
+/// Provisional (3) and Ephemeral (4) → `granted`. A value a later macOS adds reads as `default`:
+/// the web side then asks, and asking an app whose answer is already decided returns at once
+/// without a dialog, so the worst case is one extra read.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn permission_from_status(raw: isize) -> NotificationPermission {
+    match raw {
+        1 => NotificationPermission::Denied,
+        2..=4 => NotificationPermission::Granted,
+        _ => NotificationPermission::Default,
+    }
+}
+
+/// The OS's own answer, or `None` where this shell cannot read one (see the module header). The
+/// read waits on a completion handler, so it runs on a blocking thread, never on the main thread a
+/// synchronous command would hold.
+async fn os_permission() -> Option<NotificationPermission> {
+    #[cfg(target_os = "macos")]
+    if crate::notification_auth::readable() {
+        return tauri::async_runtime::spawn_blocking(crate::notification_auth::read)
+            .await
+            .ok()
+            .flatten();
+    }
+    None
+}
+
+fn plugin_permission<R: Runtime>(app: &AppHandle<R>) -> Result<NotificationPermission, String> {
     app.notification()
         .permission_state()
         .map(NotificationPermission::from)
         .map_err(|error| error.to_string())
 }
 
-/// Requests permission, prompting if the platform needs it. Desktop grants
-/// unconditionally; the call still exists so the web side has one code path.
+/// What every permission path here answers: the OS's word first, the plugin's otherwise.
+async fn current_permission<R: Runtime>(
+    app: &AppHandle<R>,
+) -> Result<NotificationPermission, String> {
+    match os_permission().await {
+        Some(permission) => Ok(permission),
+        None => plugin_permission(app),
+    }
+}
+
+/// Current permission, without prompting.
+///
+/// `async` (#2684): on macOS the answer comes from a completion handler, and a synchronous command
+/// would wait for it on the main thread.
 #[tauri::command]
-pub fn notification_request_permission<R: Runtime>(
+pub async fn notification_permission<R: Runtime>(
     app: AppHandle<R>,
 ) -> Result<NotificationPermission, String> {
+    current_permission(&app).await
+}
+
+/// Requests permission, prompting if the platform needs it, and answers with the state after it.
+///
+/// On macOS inside an app bundle this is the OS permission alert itself (#2684), so the web side
+/// can ask before the first banner instead of the first banner being spent on the alert. The wait
+/// is bounded (`notification_auth::REQUEST_WAIT`): an alert nobody answers leaves `default`.
+/// Asking an app whose answer is already decided shows nothing and returns that answer.
+/// Elsewhere the plugin's answer, as before (desktop: `granted`, no prompt).
+#[tauri::command]
+pub async fn notification_request_permission<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<NotificationPermission, String> {
+    #[cfg(target_os = "macos")]
+    if crate::notification_auth::readable() {
+        let answered =
+            tauri::async_runtime::spawn_blocking(crate::notification_auth::request_and_read)
+                .await
+                .ok()
+                .flatten();
+        if let Some(permission) = answered {
+            return Ok(permission);
+        }
+    }
     app.notification()
         .request_permission()
         .map(NotificationPermission::from)
@@ -72,28 +141,26 @@ pub fn notification_request_permission<R: Runtime>(
 /// a normal state, not a failure, and the caller should not have to distinguish
 /// "the user said no" from "the notification centre broke" in a catch block.
 ///
-/// On desktop the plugin reports `Granted` without asking the OS, so this is
-/// `Ok(true)` even when macOS drops the banner: the first banner of a new
-/// bundle raises the OS permission alert instead of showing, and after
-/// 허용 안 함 none show (measured, #2676; `clients/desktop/README.md`).
+/// "Granted" is the OS's answer on macOS inside an app bundle (#2684): after 허용 안 함, or with
+/// oort switched off in 시스템 설정 › 알림, this is `Ok(false)` instead of a banner macOS drops.
+/// Where the OS answer cannot be read the plugin's `Granted` stands, as before (#2676).
 #[tauri::command]
-pub fn notification_show<R: Runtime>(
+pub async fn notification_show<R: Runtime>(
     app: AppHandle<R>,
     title: String,
     body: Option<String>,
 ) -> Result<bool, String> {
-    if !permission_granted(&app)? {
+    if !permission_granted(&app).await? {
         return Ok(false);
     }
     show_plain(&app, title, body)?;
     Ok(true)
 }
 
-fn permission_granted<R: Runtime>(app: &AppHandle<R>) -> Result<bool, String> {
-    app.notification()
-        .permission_state()
-        .map(|state| matches!(state, PermissionState::Granted))
-        .map_err(|error| error.to_string())
+async fn permission_granted<R: Runtime>(app: &AppHandle<R>) -> Result<bool, String> {
+    current_permission(app)
+        .await
+        .map(|permission| permission == NotificationPermission::Granted)
 }
 
 /// One banner through the plugin: fire-and-forget, no way to learn of a click. The fallback for
@@ -149,14 +216,14 @@ pub fn notification_click_supported() -> bool {
 #[cfg(desktop)]
 #[tauri::command]
 #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
-pub fn notification_show_clickable<R: Runtime>(
+pub async fn notification_show_clickable<R: Runtime>(
     app: AppHandle<R>,
     title: String,
     body: Option<String>,
     id: String,
     target: String,
 ) -> Result<ClickableOutcome, String> {
-    if !permission_granted(&app)? {
+    if !permission_granted(&app).await? {
         return Ok(ClickableOutcome::Refused);
     }
 
@@ -196,6 +263,59 @@ pub fn dock_badge_set<R: Runtime>(
         .map_err(|error| error.to_string())
 }
 
+/// System Settings' notification pane (#2684). Fixed, so the page cannot choose what is opened.
+#[cfg(desktop)]
+const NOTIFICATION_SETTINGS_URL: &str =
+    "x-apple.systempreferences:com.apple.Notifications-Settings.extension";
+
+/// The address `notification_settings_open` hands to `open`: the notification pane, at this app's
+/// row when the identifier is a plain bundle identifier (letters, digits, `.` and `-`, at most
+/// 255 bytes). Anything else opens the pane without the row rather than putting it in a URL.
+/// The `?id=` form is `runtime-unverified` on a real Mac; the pane itself opens either way.
+#[cfg(desktop)]
+fn notification_settings_url(identifier: &str) -> String {
+    let plain = !identifier.is_empty()
+        && identifier.len() <= 255
+        && identifier
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-');
+    if plain {
+        format!("{NOTIFICATION_SETTINGS_URL}?id={identifier}")
+    } else {
+        NOTIFICATION_SETTINGS_URL.to_string()
+    }
+}
+
+/// Opens 시스템 설정 › 알림 at oort (#2684): the way back after 허용 안 함, which macOS never asks
+/// again. No arguments — the address is fixed and the identifier is the shell's own
+/// (`tauri.conf.json`), so a page cannot use it to open anything else. `async` and
+/// `spawn_blocking` for the same reason as `open_external_url`. macOS only; elsewhere an error
+/// the settings panel reads as "nothing opened".
+#[cfg(desktop)]
+#[tauri::command]
+#[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
+pub async fn notification_settings_open<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let url = notification_settings_url(&app.config().identifier);
+        let status = tauri::async_runtime::spawn_blocking(move || {
+            std::process::Command::new("/usr/bin/open")
+                .arg("--")
+                .arg(url)
+                .status()
+        })
+        .await
+        .map_err(|error| format!("settings launcher did not run: {error}"))?;
+        match status {
+            Ok(status) if status.success() => Ok(()),
+            Ok(status) => Err(format!("settings launcher failed: {status}")),
+            Err(error) => Err(format!("settings launcher failed: {error}")),
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    Err("notification settings: macOS only".to_string())
+}
+
 /// `None` clears the badge; anything else is clamped to [`DOCK_BADGE_MAX`].
 #[cfg(desktop)]
 fn badge_value(count: u32) -> Option<i64> {
@@ -232,6 +352,75 @@ mod click_tests {
         assert!(notification_click_supported());
         #[cfg(not(target_os = "macos"))]
         assert!(!notification_click_supported());
+    }
+}
+
+#[cfg(test)]
+mod permission_tests {
+    use super::{permission_from_status, NotificationPermission};
+
+    /// The three words the web side reads, from each `UNAuthorizationStatus` value. A status read
+    /// as `granted` that is really `denied` is the #2676 bug again; one read as `denied` that is
+    /// really `granted` would silence every banner.
+    #[test]
+    fn os_statuses_map_to_the_web_words() {
+        for (raw, expected, word) in [
+            (0, NotificationPermission::Default, "default"),
+            (1, NotificationPermission::Denied, "denied"),
+            (2, NotificationPermission::Granted, "granted"),
+            (3, NotificationPermission::Granted, "granted"),
+            (4, NotificationPermission::Granted, "granted"),
+        ] {
+            let permission = permission_from_status(raw);
+            assert_eq!(permission, expected, "status {raw}");
+            assert_eq!(serde_json::to_value(permission).unwrap(), word);
+        }
+    }
+
+    /// A status a later macOS adds is not taken as a yes.
+    #[test]
+    fn an_unknown_status_is_not_granted() {
+        for raw in [-1, 5, 99] {
+            assert_eq!(
+                permission_from_status(raw),
+                NotificationPermission::Default,
+                "status {raw}"
+            );
+        }
+    }
+}
+
+#[cfg(all(test, desktop))]
+mod settings_url_tests {
+    use super::notification_settings_url;
+
+    #[test]
+    fn the_app_row_is_named_by_its_bundle_identifier() {
+        assert_eq!(
+            notification_settings_url("app.momo.desktop"),
+            "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=app.momo.desktop"
+        );
+    }
+
+    /// Only the fixed pane is ever opened: an identifier that is not a plain bundle identifier
+    /// never reaches the URL.
+    #[test]
+    fn anything_but_a_plain_identifier_opens_the_pane_only() {
+        let long = "a".repeat(256);
+        for identifier in [
+            "",
+            "app.momo&x=1",
+            "app momo",
+            "app/../x",
+            "app?id=x",
+            long.as_str(),
+        ] {
+            assert_eq!(
+                notification_settings_url(identifier),
+                "x-apple.systempreferences:com.apple.Notifications-Settings.extension",
+                "{identifier:?}"
+            );
+        }
     }
 }
 

@@ -1365,7 +1365,8 @@ export async function notificationPermission(): Promise<DesktopNotificationPermi
   }
 }
 
-let permissionPromise: Promise<DesktopNotificationPermission> | null = null;
+/** The one ask of this run (#2684): set by the first ask, from a banner or from settings, and kept. */
+let askPromise: Promise<DesktopNotificationPermission> | null = null;
 
 /**
  * Ensure permission, asking at most once per app run.
@@ -1373,15 +1374,22 @@ let permissionPromise: Promise<DesktopNotificationPermission> | null = null;
  * The prompt is deliberately not fired at boot: an OS permission dialog before
  * someone has any reason to want notifications is the fastest way to get a
  * permanent "no". Call this at the moment a notification is first worth showing.
+ * On macOS the shell's ask is the OS permission alert itself (#2684), so the
+ * banner that asked waits for the answer and is shown after 허용 instead of
+ * being spent on the alert.
+ *
+ * Only the ask is kept for the run; the state is read every time. The shell
+ * reports the OS decision, which the person can change in 시스템 설정 › 알림
+ * while the app runs, and a kept answer would keep banners off after they
+ * turned them back on (or keep asking the shell to show what macOS drops).
  */
 export async function ensureNotificationPermission(): Promise<DesktopNotificationPermission> {
   if (!IS_TAURI) return "denied";
-  permissionPromise ??= (async () => {
-    const current = await notificationPermission();
-    if (current !== "default") return current;
-    return requestNotificationPermission();
-  })();
-  return permissionPromise;
+  const current = await notificationPermission();
+  if (current !== "default") return current;
+  // Concurrent first banners share the one ask; after it, an undecided state stays undecided.
+  askPromise ??= requestNotificationPermission();
+  return askPromise;
 }
 
 /**
@@ -1389,8 +1397,8 @@ export async function ensureNotificationPermission(): Promise<DesktopNotificatio
  * path still goes through `ensureNotificationPermission` so a first banner can
  * prompt when nobody opened settings.
  *
- * The result replaces the per-run cache, so a grant from settings is what
- * `showNotification` sees on the next event.
+ * An ask from settings counts as this run's ask, so a banner after it does not
+ * raise the OS alert a second time.
  */
 export async function requestNotificationPermission(): Promise<DesktopNotificationPermission> {
   if (!IS_TAURI) return "denied";
@@ -1402,8 +1410,23 @@ export async function requestNotificationPermission(): Promise<DesktopNotificati
   } catch {
     next = "denied";
   }
-  permissionPromise = Promise.resolve(next);
+  askPromise = Promise.resolve(next);
   return next;
+}
+
+/**
+ * Open 시스템 설정 › 알림 at oort (#2684) — the only way back after 허용 안 함,
+ * because macOS never asks a decided app again. `false` when nothing opened:
+ * a browser tab, another OS, or a shell build without the command.
+ */
+export async function openNotificationSettings(): Promise<boolean> {
+  if (!IS_TAURI) return false;
+  try {
+    await invoke("notification_settings_open");
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**

@@ -4201,6 +4201,7 @@ export const messageKeys = [
   "settings.myTheme.unchanged",
   "settings.notifications.alwaysDetail",
   "settings.notifications.checking",
+  "settings.notifications.openSystemSettings",
   "settings.notifications.phoneDelayDescription",
   "settings.notifications.phoneDelayFiveMinutes",
   "settings.notifications.phoneDelayLabel",
@@ -11180,6 +11181,7 @@ export const argumentSpecs = {
   "settings.myTheme.unchanged": {},
   "settings.notifications.alwaysDetail": {},
   "settings.notifications.checking": {},
+  "settings.notifications.openSystemSettings": {},
   "settings.notifications.phoneDelayDescription": {},
   "settings.notifications.phoneDelayFiveMinutes": {},
   "settings.notifications.phoneDelayLabel": {},
@@ -17311,6 +17313,7 @@ export interface MessageArgs {
   "settings.myTheme.unchanged": Record<string, never>;
   "settings.notifications.alwaysDetail": Record<string, never>;
   "settings.notifications.checking": Record<string, never>;
+  "settings.notifications.openSystemSettings": Record<string, never>;
   "settings.notifications.phoneDelayDescription": Record<string, never>;
   "settings.notifications.phoneDelayFiveMinutes": Record<string, never>;
   "settings.notifications.phoneDelayLabel": Record<string, never>;
