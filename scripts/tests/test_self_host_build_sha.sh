@@ -172,7 +172,7 @@ $(cat "$legacy/compose")"
 fi
 pass "existing env without MOMO_BUILD_SHA is left alone (compose treats unknown)"
 
-# Railway canonical set is the generator heredoc + public-edge keys (47; #2066 +2, #3947 +1, #6552 +1).
+# Railway canonical set is the generator heredoc + public-edge keys (48; #2066 +2, #3947 +1, #6552 +1, #6665 +1).
 # T2 stdout adds MOMO_SELF_HOST_PLATFORM outside the heredoc (not compared
 # here). MOMO_BUILD_SHA is appended after the heredoc and must not appear.
 canonical_keys() {
@@ -224,10 +224,10 @@ if ! diff -u "$TMP/canonical.keys" "$TMP/railway.canonical.keys" >"$TMP/keys.dif
   fail "Railway key-set diff not empty"
 fi
 key_count="$(grep -c . "$TMP/canonical.keys" | tr -d ' ')"
-[ "$key_count" = "47" ] || fail "Railway canonical key set must stay 47, got $key_count"
-pass "Railway canonical key set unchanged (47, no MOMO_BUILD_SHA; stamp outside)"
+[ "$key_count" = "48" ] || fail "Railway canonical key set must stay 48, got $key_count"
+pass "Railway canonical key set unchanged (48, no MOMO_BUILD_SHA; stamp outside)"
 
-# #2438 — --railway --claim is the same 47 with one key swapped, plus stamp.
+# #2438 — --railway --claim is the same 48 with one key swapped, plus stamp.
 claim_out="$TMP/railway-claim.env"
 set +e
 env \
@@ -263,8 +263,8 @@ if grep -Fxq 'MOMO_BUILD_SHA' "$TMP/railway-claim.keys"; then
   fail "MOMO_BUILD_SHA leaked into Railway --claim output"
 fi
 claim_count="$(grep -c . "$TMP/claim.canonical.keys" | tr -d ' ')"
-[ "$claim_count" = "47" ] || fail "Railway --claim canonical key set must stay 47, got $claim_count"
-pass "Railway --claim canonical key set 47 (password variant $key_count; 1:1 swap; no MOMO_BUILD_SHA)"
+[ "$claim_count" = "48" ] || fail "Railway --claim canonical key set must stay 48, got $claim_count"
+pass "Railway --claim canonical key set 48 (password variant $key_count; 1:1 swap; no MOMO_BUILD_SHA)"
 
 # Compose interpolation: build.args only, never service environment.
 local_fix="$(make_fixture compose-local)"

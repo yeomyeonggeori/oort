@@ -3,6 +3,7 @@
 > Status: Accepted — Option A (성재 승인, 2026-07-10)
 > Date: 2026-07-10
 > Related: ADR-0100, ADR-0102(두 공식 실행 경로의 bearer 수렴과 legacy 폐기 게이트), ADR-0004(provider 자격증명 경계 — 본 ADR과 직교, 그대로 유지), 2026-07-09 진단 §5
+> 증보 포인터: 2026-12-10 [ADR-0201](0201-team-ai-fast-path-for-simple-workspace-requests.md) 증보(#6774, **Accepted(2026-12-11)** — 그 절의 상태를 따른다) KM2 · KM7: 새 워크스페이스에 서버가 앉히는 팀 AI 멤버(코메토)도 이 ADR의 에이전트 신원이다 — 1급 멤버이고, 키가 없을 때의 정해진 말도 그 멤버가 쓴 글이며 시스템 줄로 흉내 내지 않는다. 같은 멤버가 팀 AI 키가 풀리면 모델로 답한다. 본문은 바꾸지 않았다.
 
 ## Context
 

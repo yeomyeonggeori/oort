@@ -399,7 +399,10 @@ pub async fn leave(
         })
         .await;
 
-    Ok(Json(settle_db("workspaces.leave", outcome)?))
+    Ok(Json(super::work_item_handoffs::settle_work_item_db(
+        "workspaces.leave",
+        outcome,
+    )?))
 }
 
 #[cfg(test)]

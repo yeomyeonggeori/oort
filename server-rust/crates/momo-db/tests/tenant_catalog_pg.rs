@@ -309,6 +309,102 @@ async fn the_real_database_locks_down_agent_classification_backfill_function() {
 
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a migrated pgvector/pg18 DB"]
+async fn the_real_database_locks_down_agent_channel_read_grant_tables_and_backfill() {
+    let _guard = lock().await;
+    let pool = pool().await;
+
+    for table in ["agent_channel_read_grant", "agent_channel_read_migration"] {
+        let row: Option<(bool, bool, bool)> = sqlx::query_as(
+            "SELECT c.relrowsecurity, \
+                    c.relforcerowsecurity, \
+                    EXISTS ( \
+                      SELECT 1 FROM pg_policy p \
+                       WHERE p.polrelid = c.oid \
+                         AND p.polname = 'ws_isolation' \
+                    ) \
+               FROM pg_class c \
+               JOIN pg_namespace n ON n.oid = c.relnamespace \
+              WHERE n.nspname = 'public' AND c.relname = $1",
+        )
+        .bind(table)
+        .fetch_optional(&pool)
+        .await
+        .expect("inspect channel read grant table RLS");
+        let (rls_enabled, rls_forced, has_policy) =
+            row.unwrap_or_else(|| panic!("public.{table} must exist in catalog (#6646)"));
+        assert!(
+            rls_enabled && rls_forced && has_policy,
+            "public.{table} must have ENABLE + FORCE RLS and ws_isolation policy (got rls={rls_enabled}, force={rls_forced}, policy={has_policy})"
+        );
+
+        let expected_app_privs: &[&str] = if table == "agent_channel_read_grant" {
+            &["SELECT", "INSERT", "UPDATE"]
+        } else {
+            &["SELECT", "INSERT"]
+        };
+        for role in [
+            "momo_app",
+            "momo_relay",
+            "momo_worker",
+            "momo_notifier",
+            "momo_platform_admin",
+            "momo_helper_read",
+            "momo_memory",
+        ] {
+            let role_exists: bool =
+                sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)")
+                    .bind(role)
+                    .fetch_one(&pool)
+                    .await
+                    .expect("check role existence");
+            if !role_exists {
+                continue;
+            }
+            for priv_name in [
+                "SELECT",
+                "INSERT",
+                "UPDATE",
+                "DELETE",
+                "TRUNCATE",
+                "REFERENCES",
+                "TRIGGER",
+            ] {
+                let has_priv: bool =
+                    sqlx::query_scalar("SELECT has_table_privilege($1, 'public.' || $2, $3)")
+                        .bind(role)
+                        .bind(table)
+                        .bind(priv_name)
+                        .fetch_one(&pool)
+                        .await
+                        .expect("check table privilege");
+                let should_have = role == APP_ROLE && expected_app_privs.contains(&priv_name);
+                assert_eq!(
+                    has_priv, should_have,
+                    "role {role} privilege {priv_name} on public.{table}: expected {should_have}, got {has_priv}"
+                );
+            }
+        }
+    }
+
+    let sig = "public.backfill_workspace_agent_channel_read_grants(uuid)";
+    let exists: bool = sqlx::query_scalar("SELECT to_regprocedure($1) IS NOT NULL")
+        .bind(sig)
+        .fetch_one(&pool)
+        .await
+        .expect("check channel read grant backfill function exists");
+    assert!(exists, "{sig} must exist in catalog (#6646)");
+
+    let public_can_execute: bool =
+        sqlx::query_scalar("SELECT has_function_privilege('public', $1::regprocedure, 'EXECUTE')")
+            .bind(sig)
+            .fetch_one(&pool)
+            .await
+            .expect("check PUBLIC execute privilege");
+    assert!(
+        !public_can_execute,
+        "PUBLIC must not hold EXECUTE on {sig} (#6646)"
+    );
+
 async fn the_real_database_locks_down_agent_team_memory_grant_table() {
     let _guard = lock().await;
     let pool = pool().await;
@@ -381,6 +477,36 @@ async fn the_real_database_locks_down_agent_team_memory_grant_table() {
         if !role_exists {
             continue;
         }
+        let can_execute: bool =
+            sqlx::query_scalar("SELECT has_function_privilege($1, $2::regprocedure, 'EXECUTE')")
+                .bind(role)
+                .bind(sig)
+                .fetch_one(&pool)
+                .await
+                .expect("check role execute privilege");
+        assert_eq!(
+            can_execute,
+            role == APP_ROLE,
+            "role {role} EXECUTE mismatch on {sig}: expected {}, got {can_execute}",
+            role == APP_ROLE
+        );
+    }
+
+    // Zero new BYPASSRLS roles beyond the pre-existing four background/admin roles.
+    let unexpected_bypass_roles: Vec<String> = sqlx::query_scalar(
+        "SELECT rolname::text \
+           FROM pg_roles \
+          WHERE rolbypassrls \
+            AND NOT rolsuper \
+            AND rolname NOT IN ('momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin') \
+          ORDER BY 1",
+    )
+    .fetch_all(&pool)
+    .await
+    .expect("scan BYPASSRLS roles");
+    assert!(
+        unexpected_bypass_roles.is_empty(),
+        "no new BYPASSRLS roles may exist (#6646): {unexpected_bypass_roles:?}"
         for priv_name in [
             "SELECT",
             "INSERT",
