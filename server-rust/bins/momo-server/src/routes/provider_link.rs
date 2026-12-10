@@ -13,10 +13,11 @@
 //!
 //! ## Three things this module holds on to
 //!
-//! 1. **The bearer is write-only.** It arrives in a PUT body, is sealed by
-//!    `momo_settings::seal_bearer` before any statement runs, and is never
-//!    logged, audited, or echoed. Responses carry `bearerConfigured` plus at most
-//!    a 4-character tail.
+//! 1. **The bearer is write-only.** It arrives in a PUT body, is forwarded to
+//!    `momo-agent-worker`'s authenticated internal seal door (ADR-0228 D4 금1
+//!    ②-1, #6665) without API-side sealing, and is never logged, audited, or
+//!    echoed. Responses carry `bearerConfigured` plus at most a 4-character
+//!    tail returned by the worker.
 //! 2. **Authorization completes before the GUC.** `require_instance_operator`
 //!    runs its read in the operator's own tenant transaction; only afterwards
 //!    does `with_provider_link_admin_tx` unlock the `provider_link` policy.
@@ -61,18 +62,21 @@ use axum::{Extension, Json};
 use momo_auth::Principal;
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::with_provider_link_admin_tx;
-use momo_provider_probe::{ProbeCache, ProbeCredential, ProbeReport, ProbeTarget, ProviderProbe};
+use momo_provider_probe::{
+    ModelVaultSealClient, ProbeCache, ProbeCredential, ProbeReport, ProbeTarget, ProviderProbe,
+    SealClientError,
+};
 use momo_settings::{
     attemptable_hops, cascade_plan, classify_probe_reason, decrypt_chain_entry_for_vault,
     decrypt_link_for_vault, delete_all_chain_entries, delete_link, masked_tail, read_chain,
-    read_link, redacted_endpoint_label, replace_chain_entries, requires_strict_external_provider,
-    resolve_link, same_origin, seal_bearer, seal_v2, upsert_link, upsert_link_envelope,
-    validated_base_url, CascadeHop, CascadeSource, ChainEntryInput, ChainWriteEntry,
-    DecryptedChainEntry, DecryptedProviderLink, LinkCredential, ModelCredentialPurpose,
-    ModelCredentialScope, ModelEnvelopeColumns, ModelOpenError, ModelVaultBinding,
-    ModelVaultConfig, NewProviderLinkEnvelope, ProviderConfig, ProviderFormat, ProviderMode,
-    ProviderSource, ResolvedProvider, SealedModelEnvelope, StoredChainEntry, StoredProviderLink,
-    ATTRIBUTION_NOTICE_KO, MAX_CHAIN_ENTRIES, MODEL_ENVELOPE_VERSION_V2, PROVIDER_PRESETS,
+    read_link, redacted_endpoint_label, requires_strict_external_provider, resolve_link,
+    validated_base_url, CascadeHop, CascadeSource, ChainEntryInput, DecryptedChainEntry,
+    DecryptedProviderLink, LinkCredential, ModelCredentialPurpose, ModelOpenError,
+    ModelVaultConfig, ModelVaultSealRequest, ModelVaultSealResponse, ProviderConfig,
+    ProviderFormat, ProviderMode, ProviderSource, ResolvedProvider, SealAuditContext, SealPayload,
+    SealPlaintext, SealedTeamChainResult, SealedTeamPrimaryResult, StoredChainEntry,
+    StoredProviderLink, TeamFallbackSealEntry, ATTRIBUTION_NOTICE_KO, MAX_CHAIN_ENTRIES,
+    PROVIDER_PRESETS,
 };
 use uuid::Uuid;
 
@@ -124,8 +128,124 @@ impl ProviderProbeState {
 /// Machine error code returned when a v2 / unknown-format / unknown-generation
 /// model envelope cannot be opened (ADR-0228 D4 / #6456: fail closed, 0 fallback).
 pub const MODEL_VAULT_CLOSED_CODE: &str = "model_vault_closed";
-/// Machine error code returned when new-envelope write is ON without `MOMO_INSTANCE_ID`.
+/// Machine error code returned when `MOMO_INSTANCE_ID` is absent for vault sealing.
 pub const MODEL_VAULT_INSTALLATION_ID_REQUIRED_CODE: &str = "model_vault_installation_id_required";
+/// Machine error code returned when `momo-agent-worker`'s internal model vault
+/// seal door is unconfigured, unreachable, or fails mutual authentication
+/// (ADR-0228 D4 금1 ②-1, #6665: fail closed, 0 API-side fallback sealing).
+pub const MODEL_VAULT_SEALER_UNAVAILABLE_CODE: &str = "model_vault_sealer_unavailable";
+
+pub(crate) fn require_model_vault_sealer(
+    state: &AppState,
+) -> Result<&Arc<dyn ModelVaultSealClient>, ApiError> {
+    state.model_vault_sealer.as_ref().ok_or_else(|| {
+        ApiError::coded(
+            StatusCode::SERVICE_UNAVAILABLE,
+            MODEL_VAULT_SEALER_UNAVAILABLE_CODE,
+            "모델 금고 봉인 담당에 연결할 수 없어 키를 저장할 수 없어요. 인스턴스 운영자에게 문의해 주세요.",
+        )
+    })
+}
+
+pub(crate) fn require_seal_installation_id(state: &AppState) -> Result<&str, ApiError> {
+    state
+        .model_vault
+        .installation_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| {
+            ApiError::coded(
+                StatusCode::SERVICE_UNAVAILABLE,
+                MODEL_VAULT_INSTALLATION_ID_REQUIRED_CODE,
+                "MOMO_INSTANCE_ID가 설정되어 있지 않아 내부 모델 금고 봉인 요청을 보낼 수 없어요.",
+            )
+        })
+}
+
+pub(crate) fn map_seal_client_error(context: &'static str, error: SealClientError) -> ApiError {
+    match error {
+        SealClientError::WorkerRefused {
+            status,
+            code,
+            message,
+            position,
+            from,
+            to,
+        } => {
+            if code == MODEL_VAULT_INSTALLATION_ID_REQUIRED_CODE {
+                return ApiError::coded(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    MODEL_VAULT_INSTALLATION_ID_REQUIRED_CODE,
+                    "새 모델 금고 봉투 쓰기가 켜져 있지만 MOMO_INSTANCE_ID가 설정되어 있지 않아 저장할 수 없어요.",
+                );
+            }
+            if code == KEY_REQUIRED_FOR_NEW_ORIGIN {
+                if let (Some(position), Some(from), Some(to)) = (position, from, to) {
+                    return ChainKeyRefusal::OriginChanged { position, from, to }.into_api_error();
+                }
+            }
+            if code == "chain_bearer_required_for_new_position" {
+                if let Some(position) = position {
+                    return ChainKeyRefusal::NewPosition(position).into_api_error();
+                }
+            }
+            if code == "owner_not_human" {
+                return ApiError::bad_request(
+                    "ownerMemberId must reference an active human in this workspace",
+                );
+            }
+            if code == "personal_key_owner_has_active_key" {
+                return ApiError::coded(
+                    StatusCode::CONFLICT,
+                    "personal_key_owner_has_active_key",
+                    "this member already has an active personal key; revoke it first",
+                );
+            }
+            if code == "personal_key_already_attached" {
+                return ApiError::coded(
+                    StatusCode::CONFLICT,
+                    "personal_key_already_attached",
+                    "this key is already attached to a member; one key belongs to one member",
+                );
+            }
+            if status == 400 {
+                return ApiError::bad_request(message);
+            }
+            if status == 409 {
+                return ApiError::new(StatusCode::CONFLICT, message);
+            }
+            tracing::error!(
+                context,
+                status,
+                code = %code,
+                "internal model vault seal worker refused request"
+            );
+            ApiError::coded(
+                StatusCode::SERVICE_UNAVAILABLE,
+                MODEL_VAULT_SEALER_UNAVAILABLE_CODE,
+                "모델 금고 봉인 담당이 요청을 처리할 수 없어 키 저장을 중단했어요.",
+            )
+        }
+        other => {
+            let reason = match other {
+                SealClientError::Unreachable => "unreachable",
+                SealClientError::Unauthorized => "unauthorized",
+                SealClientError::InstallationMismatch => "installation_mismatch",
+                SealClientError::ResponseAuthFailed => "response_auth_failed",
+                SealClientError::BadResponse => "bad_response",
+                SealClientError::RequestPrepFailed => "request_prep_failed",
+                SealClientError::WorkerRefused { .. } => unreachable!(),
+            };
+            tracing::error!(context, reason, "internal model vault seal call failed");
+            ApiError::coded(
+                StatusCode::SERVICE_UNAVAILABLE,
+                MODEL_VAULT_SEALER_UNAVAILABLE_CODE,
+                "모델 금고 봉인 담당에 닿지 못해 키 저장을 중단했어요.",
+            )
+        }
+    }
+}
 
 /// Every route in this module needs the AES-GCM master key: without it the
 /// stored ciphertext cannot be opened and a new one cannot be sealed. Answering
@@ -543,13 +663,139 @@ pub async fn get(
     )))
 }
 
+/// Build `ProviderLinkResponse` directly from the worker's masked seal response
+/// without re-opening or decrypting the stored envelope (#6665).
+fn link_response_from_sealed(
+    state: &AppState,
+    res: &SealedTeamPrimaryResult,
+) -> ProviderLinkResponse {
+    let mode = ProviderMode::from_label(&res.mode).unwrap_or(ProviderMode::ExternalHermes);
+    let strict = requires_strict_external_provider(&state.settings.environment);
+    let synthetic = ProviderConfig {
+        mode,
+        base_url: res.base_url.clone(),
+        bearer: String::new(),
+        allow_local_loopback: state.settings.env_provider.allow_local_loopback,
+    };
+    let diagnostics = synthetic.validation_errors_with_key_state(
+        strict || mode == ProviderMode::ExternalHermes,
+        None,
+        res.bearer_configured,
+        res.bearer_unsafe,
+    );
+    let availability = synthetic
+        .availability_with_key_state(res.bearer_configured, res.bearer_unsafe)
+        .to_string();
+    ProviderLinkResponse {
+        schema: LINK_SCHEMA,
+        configured: true,
+        source: ProviderSource::Database.as_str().to_string(),
+        mode: mode.as_str().to_string(),
+        base_url: res.base_url.clone(),
+        endpoint_label: res.endpoint_label.clone(),
+        bearer_configured: res.bearer_configured,
+        bearer_last4: res.bearer_last4.clone(),
+        availability,
+        key_configured: res.bearer_configured,
+        updated_at_ms: Some(res.updated_at_ms),
+        updated_by: res.updated_by.map(|member| member.to_string()),
+        diagnostics,
+        credential_kind: Some(res.credential_kind.clone()),
+        format: ProviderFormat::from_label(Some(&res.provider_format)).map(ProviderFormat::as_str),
+        presets: &PROVIDER_PRESETS,
+        credential_meta: None,
+    }
+}
+
+/// Build `ProviderChainResponse` directly from the worker's masked chain seal
+/// response without opening any envelope in `momo-server` (#6665).
+fn chain_response_from_sealed(
+    state: &AppState,
+    res: &SealedTeamChainResult,
+) -> ProviderChainResponse {
+    let head_vault_closed = res.head.as_ref().is_some_and(|head| head.vault_closed);
+    let head_from_database = res
+        .head
+        .as_ref()
+        .is_some_and(|head| head.usable || head.vault_closed);
+
+    let (head_entry, head_attemptable) = if head_from_database {
+        let head = res
+            .head
+            .as_ref()
+            .expect("head_from_database implies head is Some");
+        let entry = ProviderChainEntryDto {
+            position: 0,
+            source: CascadeSource::ProviderLink.as_str().to_string(),
+            mode: head.mode.clone(),
+            base_url: head.base_url.clone(),
+            endpoint_label: head.endpoint_label.clone(),
+            enabled: true,
+            bearer_configured: head.bearer_configured,
+            bearer_unavailable: head.bearer_unavailable,
+            bearer_last4: head.bearer_last4.clone(),
+            updated_at_ms: Some(head.updated_at_ms),
+            updated_by: head.updated_by.map(|id| id.to_string()),
+        };
+        (entry, head.usable && !head.vault_closed)
+    } else {
+        let env = &state.settings.env_provider;
+        let entry = ProviderChainEntryDto {
+            position: 0,
+            source: CascadeSource::Environment.as_str().to_string(),
+            mode: env.mode.as_str().to_string(),
+            base_url: env.base_url.clone(),
+            endpoint_label: redacted_endpoint_label(&env.base_url),
+            enabled: true,
+            bearer_configured: env.key_configured(),
+            bearer_unavailable: false,
+            bearer_last4: None,
+            updated_at_ms: None,
+            updated_by: None,
+        };
+        let attemptable = !env.base_url.trim().is_empty() && !env.bearer.trim().is_empty();
+        (entry, attemptable)
+    };
+
+    let mut entries = Vec::with_capacity(res.entries.len() + 1);
+    entries.push(head_entry);
+    let mut attemptable_count = usize::from(head_attemptable);
+    for row in &res.entries {
+        if row.enabled && row.usable && !row.vault_closed {
+            attemptable_count += 1;
+        }
+        entries.push(ProviderChainEntryDto {
+            position: row.position,
+            source: CascadeSource::Chain.as_str().to_string(),
+            mode: row.mode.clone(),
+            base_url: row.base_url.clone(),
+            endpoint_label: row.endpoint_label.clone(),
+            enabled: row.enabled,
+            bearer_configured: row.bearer_configured,
+            bearer_unavailable: row.bearer_unavailable,
+            bearer_last4: row.bearer_last4.clone(),
+            updated_at_ms: Some(row.updated_at_ms),
+            updated_by: row.updated_by.map(|id| id.to_string()),
+        });
+    }
+    if head_vault_closed || res.enabled_chain_vault_closed {
+        attemptable_count = 0;
+    }
+
+    ProviderChainResponse {
+        schema: CHAIN_SCHEMA,
+        fallback_count: entries.len() - 1,
+        attemptable_count,
+        entries,
+    }
+}
+
 pub async fn put(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
     Json(request): Json<PutProviderLinkRequest>,
 ) -> Result<Json<ProviderLinkResponse>, ApiError> {
     require_instance_operator(&state, &principal).await?;
-    let key = master_key(&state)?.to_string();
 
     let base_url = validated_base_url(
         &request.base_url,
@@ -561,123 +807,42 @@ pub async fn put(
         .ok_or_else(|| ApiError::bad_request("format must be one of openai, anthropic"))?;
     let credential = requested_credential(&request)?;
     let mode = resolved_mode(request.mode.as_deref())?;
-    let credential_kind = credential.kind_label();
 
-    let vault_cfg = state.model_vault.as_ref();
-    let sealed_write = if vault_cfg.new_envelope_write_enabled {
-        let Some(installation_id) = vault_cfg.installation_id.clone() else {
-            return Err(ApiError::coded(
-                StatusCode::SERVICE_UNAVAILABLE,
-                MODEL_VAULT_INSTALLATION_ID_REQUIRED_CODE,
-                "새 모델 금고 봉투 쓰기가 켜져 있지만 MOMO_INSTANCE_ID가 설정되어 있지 않아 저장할 수 없어요.",
-            ));
-        };
-        let credential_id = Uuid::new_v4();
-        let active_key = vault_cfg
-            .active_master_key(&key)
-            .map_err(|error| ApiError::internal("provider_link.vault_key", error))?;
-        let binding = ModelVaultBinding {
-            installation_id,
-            purpose: ModelCredentialPurpose::InstanceTeamPrimary,
-            credential_row_id: credential_id,
+    let sealer = require_model_vault_sealer(&state)?;
+    let installation_id = require_seal_installation_id(&state)?;
+    let seal_request = ModelVaultSealRequest {
+        installation_id: installation_id.to_string(),
+        purpose: ModelCredentialPurpose::InstanceTeamPrimary,
+        workspace_id: None,
+        owner_member_id: None,
+        audit: SealAuditContext {
+            audit_workspace_id: principal.workspace_id,
+            actor_member_id: principal.member_id,
+            via_token_id: audit_via_token_id(&principal),
+        },
+        payload: SealPayload::TeamPrimary {
+            credential_row_id: Uuid::new_v4(),
             provider: format.as_str().to_string(),
-            allowed_destination: base_url.clone(),
-            envelope_format: MODEL_ENVELOPE_VERSION_V2,
-            body_generation: 1,
-            scope: ModelCredentialScope::Installation,
-        };
-        let envelope = seal_v2(&credential.to_sealed_plaintext(), &binding, &active_key)
-            .map_err(|error| ApiError::internal("provider_link.seal_v2", error))?;
-        SealedPrimaryWrite::EnvelopeV2 {
-            credential_id,
-            provider_format: format.as_str().to_string(),
-            envelope,
-        }
-    } else {
-        let ciphertext = seal_bearer(&credential.to_sealed_plaintext(), &key)
-            .map_err(|error| ApiError::internal("provider_link.seal", error))?;
-        SealedPrimaryWrite::Legacy(ciphertext)
+            allowed_destination: base_url,
+            mode: mode.as_str().to_string(),
+            plaintext: SealPlaintext::new(credential.presentable_bearer()),
+        },
     };
+    drop(credential);
 
-    // provider_link is instance-global (no `:ws` segment); the audit row is
-    // attributed to the acting operator's home workspace, which is also the GUC
-    // this transaction binds.
-    let workspace_id = principal.workspace_id;
-    let member_id = principal.member_id;
-    let via_token = audit_via_token_id(&principal);
-    let endpoint_label = redacted_endpoint_label(&base_url);
-
-    let stored = with_provider_link_admin_tx(&state.pool, workspace_id, move |conn| {
-        Box::pin(async move {
-            let saved = match sealed_write {
-                SealedPrimaryWrite::Legacy(ciphertext) => {
-                    upsert_link(conn, &base_url, &ciphertext, mode.as_str(), member_id).await?
-                }
-                SealedPrimaryWrite::EnvelopeV2 {
-                    credential_id,
-                    provider_format,
-                    envelope,
-                } => {
-                    upsert_link_envelope(
-                        conn,
-                        &NewProviderLinkEnvelope {
-                            credential_id,
-                            base_url: &base_url,
-                            mode: mode.as_str(),
-                            provider_format: &provider_format,
-                            envelope: &envelope,
-                            updated_by: member_id,
-                        },
-                    )
-                    .await?
-                }
-            };
-            write_audit(
-                conn,
-                &AuditEntry::new(workspace_id, "provider_link.updated")
-                    .by(member_id)
-                    .via_token(via_token)
-                    .with_schema(
-                        "momo.provider_link.audit.v1",
-                        serde_json::json!({
-                            "mode": mode.as_str(),
-                            // Endpoint LABEL only — never the base_url's query or
-                            // userinfo, and never the bearer (ADR-0004 evidence rule).
-                            "endpoint_label": endpoint_label,
-                            "bearer_configured": true,
-                            // Which KIND of credential was stored. Non-secret, and
-                            // the fact an auditor needs to see that an instance
-                            // moved onto the ADR-0147 subscription path.
-                            "credential_kind": credential_kind,
-                        }),
-                    ),
-            )
-            .await?;
-            Ok(saved)
-        })
-    })
-    .await
-    .map_err(|error| ApiError::internal("provider_link.put", error))?;
-
-    let reader = vault_cfg
-        .reader(&key)
-        .map_err(|error| ApiError::internal("provider_link.vault_reader", error))?;
-    let mut vault_closed = false;
-    let decrypted = match decrypt_link_for_vault(&stored, &reader) {
-        Ok(link) => Some(link),
-        Err(ModelOpenError::LegacyUnreadable(_)) => None,
-        Err(ModelOpenError::VaultClosed(error)) => {
-            tracing::error!(%error, "provider_link.put readback model vault envelope closed");
-            vault_closed = true;
-            None
-        }
+    let sealed = sealer
+        .seal(&seal_request)
+        .await
+        .map_err(|error| map_seal_client_error("provider_link.put", error))?;
+    let ModelVaultSealResponse::TeamPrimary(result) = sealed else {
+        tracing::error!("internal model vault seal returned mismatched variant for team_primary");
+        return Err(ApiError::coded(
+            StatusCode::SERVICE_UNAVAILABLE,
+            MODEL_VAULT_SEALER_UNAVAILABLE_CODE,
+            "모델 금고 봉인 담당 응답 형식이 맞지 않아 저장을 확인할 수 없어요.",
+        ));
     };
-    Ok(Json(link_response(
-        &state,
-        Some(&stored),
-        decrypted.as_ref(),
-        vault_closed,
-    )))
+    Ok(Json(link_response_from_sealed(&state, &result)))
 }
 
 pub async fn delete(
@@ -998,209 +1163,54 @@ pub async fn put_chain(
     Json(request): Json<PutProviderChainRequest>,
 ) -> Result<Json<ProviderChainResponse>, ApiError> {
     require_instance_operator(&state, &principal).await?;
-    let key = master_key(&state)?.to_string();
     let inputs = validated_chain_entries(
         &state.settings.environment,
         state.settings.env_provider.allow_local_loopback,
         &request,
     )?;
 
-    // Seal every supplied bearer BEFORE the transaction opens. Two reasons: the
-    // plaintext's lifetime stays as short as possible, and a crypto failure can
-    // then be an ordinary 500 instead of something the transaction closure has to
-    // smuggle out through its own error type.
-    let vault_cfg = state.model_vault.as_ref();
-    let active_v2 = if vault_cfg.new_envelope_write_enabled {
-        let Some(installation_id) = vault_cfg.installation_id.clone() else {
-            return Err(ApiError::coded(
-                StatusCode::SERVICE_UNAVAILABLE,
-                MODEL_VAULT_INSTALLATION_ID_REQUIRED_CODE,
-                "새 모델 금고 봉투 쓰기가 켜져 있지만 MOMO_INSTANCE_ID가 설정되어 있지 않아 저장할 수 없어요.",
-            ));
-        };
-        let active_key = vault_cfg
-            .active_master_key(&key)
-            .map_err(|error| ApiError::internal("provider_chain.vault_key", error))?;
-        Some((installation_id, active_key))
-    } else {
-        None
-    };
-
-    let mut sealed: Vec<PreparedChainHop> = Vec::with_capacity(inputs.len());
-    for input in &inputs {
-        let secret = match (input.bearer.as_deref(), &active_v2) {
-            (None, _) => PreparedChainSecret::KeepExisting,
-            (Some(bearer), None) => PreparedChainSecret::Legacy(
-                seal_bearer(bearer, &key)
-                    .map_err(|error| ApiError::internal("provider_chain.seal", error))?,
-            ),
-            (Some(bearer), Some((installation_id, active_key))) => {
-                let row_id = Uuid::new_v4();
-                let binding = ModelVaultBinding {
-                    installation_id: installation_id.clone(),
-                    purpose: ModelCredentialPurpose::InstanceTeamFallback,
-                    credential_row_id: row_id,
-                    provider: ProviderFormat::Openai.as_str().to_string(),
-                    allowed_destination: input.base_url.clone(),
-                    envelope_format: MODEL_ENVELOPE_VERSION_V2,
-                    body_generation: 1,
-                    scope: ModelCredentialScope::Installation,
-                };
-                let envelope = seal_v2(bearer, &binding, active_key)
-                    .map_err(|error| ApiError::internal("provider_chain.seal_v2", error))?;
-                PreparedChainSecret::EnvelopeV2 {
-                    row_id,
-                    provider_format: ProviderFormat::Openai.as_str().to_string(),
-                    envelope,
-                }
-            }
-        };
-        sealed.push(PreparedChainHop {
+    let sealer = require_model_vault_sealer(&state)?;
+    let installation_id = require_seal_installation_id(&state)?;
+    let entries = inputs
+        .into_iter()
+        .map(|input| TeamFallbackSealEntry {
             position: input.position,
-            base_url: input.base_url.clone(),
-            secret,
+            credential_row_id: Uuid::new_v4(),
+            provider: ProviderFormat::Openai.as_str().to_string(),
+            allowed_destination: input.base_url,
             mode: input.mode.as_str().to_string(),
             enabled: input.enabled,
-        });
-    }
-
-    let workspace_id = principal.workspace_id;
-    let member_id = principal.member_id;
-    let via_token = audit_via_token_id(&principal);
-
-    let (stored_link, stored_chain) =
-        with_provider_link_admin_tx(&state.pool, workspace_id, move |conn| {
-            Box::pin(async move {
-                // Existing ciphertexts keyed by POSITION, so an operator can
-                // park a hop or edit its path without re-typing its write-only
-                // bearer — but only while the hop stays on the ORIGIN the key
-                // was typed for (#3040), and for v2 rows while the exact bound
-                // destination stays unchanged. Preserved hops retain their
-                // immutable `id` so v2 row bindings stay valid across edits.
-                let existing = read_chain(conn).await?;
-                let mut rows: Vec<ChainWriteEntry> = Vec::with_capacity(sealed.len());
-                let mut origin_changes: Vec<serde_json::Value> = Vec::new();
-                for hop in sealed {
-                    let stored = existing.iter().find(|row| row.position == hop.position);
-                    let write_entry = match (hop.secret, stored) {
-                        (PreparedChainSecret::Legacy(fresh), stored) => {
-                            if let Some(stored) =
-                                stored.filter(|row| !same_origin(&row.base_url, &hop.base_url))
-                            {
-                                origin_changes.push(serde_json::json!({
-                                    "position": hop.position,
-                                    "from": redacted_endpoint_label(&stored.base_url),
-                                    "to": redacted_endpoint_label(&hop.base_url),
-                                }));
-                            }
-                            ChainWriteEntry {
-                                id: Uuid::new_v4(),
-                                position: hop.position,
-                                base_url: hop.base_url,
-                                bearer_ciphertext: Some(fresh),
-                                mode: hop.mode,
-                                enabled: hop.enabled,
-                                provider_format: None,
-                                envelope: ModelEnvelopeColumns::legacy_unmigrated(),
-                            }
-                        }
-                        (
-                            PreparedChainSecret::EnvelopeV2 {
-                                row_id,
-                                provider_format,
-                                envelope,
-                            },
-                            stored,
-                        ) => {
-                            if let Some(stored) =
-                                stored.filter(|row| !same_origin(&row.base_url, &hop.base_url))
-                            {
-                                origin_changes.push(serde_json::json!({
-                                    "position": hop.position,
-                                    "from": redacted_endpoint_label(&stored.base_url),
-                                    "to": redacted_endpoint_label(&hop.base_url),
-                                }));
-                            }
-                            ChainWriteEntry {
-                                id: row_id,
-                                position: hop.position,
-                                base_url: hop.base_url,
-                                bearer_ciphertext: None,
-                                mode: hop.mode,
-                                enabled: hop.enabled,
-                                provider_format: Some(provider_format),
-                                envelope: envelope.into_columns(),
-                            }
-                        }
-                        (PreparedChainSecret::KeepExisting, Some(stored)) => {
-                            let destination_compatible = if stored.is_confirmed_unmigrated() {
-                                same_origin(&stored.base_url, &hop.base_url)
-                            } else {
-                                stored.base_url == hop.base_url
-                            };
-                            if !destination_compatible {
-                                return Ok(Err(ChainKeyRefusal::OriginChanged {
-                                    position: hop.position,
-                                    from: redacted_endpoint_label(&stored.base_url),
-                                    to: redacted_endpoint_label(&hop.base_url),
-                                }));
-                            }
-                            ChainWriteEntry {
-                                id: stored.id,
-                                position: hop.position,
-                                base_url: hop.base_url,
-                                bearer_ciphertext: (!stored.bearer_ciphertext.is_empty())
-                                    .then(|| stored.bearer_ciphertext.clone()),
-                                mode: hop.mode,
-                                enabled: hop.enabled,
-                                provider_format: stored.provider_format.clone(),
-                                envelope: stored.envelope.clone(),
-                            }
-                        }
-                        (PreparedChainSecret::KeepExisting, None) => {
-                            return Ok(Err(ChainKeyRefusal::NewPosition(hop.position)))
-                        }
-                    };
-                    rows.push(write_entry);
-                }
-
-                let saved = replace_chain_entries(conn, &rows, member_id).await?;
-                write_audit(
-                    conn,
-                    &AuditEntry::new(workspace_id, "provider_link_chain.updated")
-                        .by(member_id)
-                        .via_token(via_token)
-                        .with_schema(
-                            "momo.provider_link_chain.audit.v1",
-                            serde_json::json!({
-                                "positions": saved.iter().map(|row| row.position).collect::<Vec<_>>(),
-                                // Endpoint labels only — never a base_url query or
-                                // userinfo, never a bearer.
-                                "endpoint_labels": saved
-                                    .iter()
-                                    .map(|row| redacted_endpoint_label(&row.base_url))
-                                    .collect::<Vec<_>>(),
-                                // #3040: hops whose origin moved, which is only
-                                // possible with a freshly typed key. Labels only.
-                                "origin_changed": origin_changes,
-                            }),
-                        ),
-                )
-                .await?;
-                let link = read_link(conn).await?;
-                Ok(Ok((link, saved)))
-            })
+            plaintext: input.bearer.map(SealPlaintext::new),
         })
-        .await
-        .map_err(|error| ApiError::internal("provider_chain.put", error))?
-        .map_err(ChainKeyRefusal::into_api_error)?;
+        .collect();
+    let seal_request = ModelVaultSealRequest {
+        installation_id: installation_id.to_string(),
+        purpose: ModelCredentialPurpose::InstanceTeamFallback,
+        workspace_id: None,
+        owner_member_id: None,
+        audit: SealAuditContext {
+            audit_workspace_id: principal.workspace_id,
+            actor_member_id: principal.member_id,
+            via_token_id: audit_via_token_id(&principal),
+        },
+        payload: SealPayload::TeamFallbackChain { entries },
+    };
 
-    Ok(Json(chain_response(
-        &state,
-        &key,
-        stored_link.as_ref(),
-        &stored_chain,
-    )))
+    let sealed = sealer
+        .seal(&seal_request)
+        .await
+        .map_err(|error| map_seal_client_error("provider_chain.put", error))?;
+    let ModelVaultSealResponse::TeamFallbackChain(result) = sealed else {
+        tracing::error!(
+            "internal model vault seal returned mismatched variant for team_fallback_chain"
+        );
+        return Err(ApiError::coded(
+            StatusCode::SERVICE_UNAVAILABLE,
+            MODEL_VAULT_SEALER_UNAVAILABLE_CODE,
+            "모델 금고 봉인 담당 응답 형식이 맞지 않아 예비 키 저장을 확인할 수 없어요.",
+        ));
+    };
+    Ok(Json(chain_response_from_sealed(&state, &result)))
 }
 
 pub async fn delete_chain(
@@ -1279,33 +1289,6 @@ impl ChainKeyRefusal {
             ),
         }
     }
-}
-
-enum SealedPrimaryWrite {
-    Legacy(Vec<u8>),
-    EnvelopeV2 {
-        credential_id: Uuid,
-        provider_format: String,
-        envelope: SealedModelEnvelope,
-    },
-}
-
-enum PreparedChainSecret {
-    KeepExisting,
-    Legacy(Vec<u8>),
-    EnvelopeV2 {
-        row_id: Uuid,
-        provider_format: String,
-        envelope: SealedModelEnvelope,
-    },
-}
-
-struct PreparedChainHop {
-    position: i32,
-    base_url: String,
-    secret: PreparedChainSecret,
-    mode: String,
-    enabled: bool,
 }
 
 /// Pure validation of the replace-all body (Swift `validatedChainEntries`
@@ -1436,6 +1419,10 @@ mod tests {
 
     use super::*;
     use crate::dto::PutProviderChainEntry;
+    use momo_settings::{
+        seal_bearer, seal_v2, ModelCredentialScope, ModelEnvelopeColumns, ModelVaultBinding,
+        MODEL_ENVELOPE_VERSION_V2,
+    };
 
     fn validate(
         entries: Vec<PutProviderChainEntry>,
