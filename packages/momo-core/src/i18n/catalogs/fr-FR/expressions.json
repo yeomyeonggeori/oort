@@ -3,5 +3,10 @@
   "expressions.draft.linkHint": "En approuvant, l’image est récupérée une fois, vérifiée, puis enregistrée dans la bibliothèque de l’équipe.",
   "expressions.draft.linkApprove": "Récupérer et enregistrer",
   "expressions.draft.linkFetching": "Récupération",
-  "expressions.draft.linkBusy": "Beaucoup d’images sont en cours de récupération. Appuyez de nouveau dans un instant."
+  "expressions.draft.linkBusy": "Beaucoup d’images sont en cours de récupération. Appuyez de nouveau dans un instant.",
+  "expressions.approval.approveRetry": "Impossible de l’enregistrer. Réessayez dans un instant.",
+  "expressions.approval.declineRetry": "Impossible de refuser. Réessayez dans un instant.",
+  "expressions.approval.decisionForbidden": "Vous n’avez pas l’autorisation de trancher cette demande.",
+  "expressions.approval.adminsDecide": "Les propriétaires et les administrateurs peuvent en décider.",
+  "expressions.approval.guestsCannotDecide": "Les invités ne peuvent pas trancher cette demande."
 }

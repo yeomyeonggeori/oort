@@ -2399,6 +2399,36 @@ export const catalog: MessageCatalog = {
       "value": "已唤醒"
     }
   ],
+  "expressions.approval.adminsDecide": [
+    {
+      "type": 0,
+      "value": "所有者和管理员可以决定。"
+    }
+  ],
+  "expressions.approval.approveRetry": [
+    {
+      "type": 0,
+      "value": "无法登记。请稍后再试。"
+    }
+  ],
+  "expressions.approval.decisionForbidden": [
+    {
+      "type": 0,
+      "value": "你没有决定此请求的权限。"
+    }
+  ],
+  "expressions.approval.declineRetry": [
+    {
+      "type": 0,
+      "value": "无法拒绝。请稍后再试。"
+    }
+  ],
+  "expressions.approval.guestsCannotDecide": [
+    {
+      "type": 0,
+      "value": "访客无法决定此请求。"
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -5305,10 +5335,22 @@ export const catalog: MessageCatalog = {
       "value": "请先将此智能体添加为该频道的成员。"
     }
   ],
+  "timeline.approval.channelRosterUnread": [
+    {
+      "type": 0,
+      "value": "确认成员后即可选择。"
+    }
+  ],
   "timeline.approval.channelsRefused": [
     {
       "type": 0,
       "value": "所选频道中有当前无法连接的频道。请重新检查列表。"
+    }
+  ],
+  "timeline.approval.rosterUnread": [
+    {
+      "type": 0,
+      "value": "无法确认频道成员。"
     }
   ],
   "timeline.approvalRole.agentEditor": [

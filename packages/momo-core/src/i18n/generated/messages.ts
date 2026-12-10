@@ -1846,9 +1846,14 @@ export const messageKeys = [
   "expressions.add.offlineHint",
   "expressions.add.trigger",
   "expressions.add.triggerHint",
+  "expressions.approval.adminsDecide",
+  "expressions.approval.approveRetry",
   "expressions.approval.composerOccupied",
   "expressions.approval.decisionFailed",
+  "expressions.approval.decisionForbidden",
   "expressions.approval.decline",
+  "expressions.approval.declineRetry",
+  "expressions.approval.guestsCannotDecide",
   "expressions.approval.label",
   "expressions.approval.libraryUnavailable",
   "expressions.approval.pickOne",
@@ -4735,6 +4740,7 @@ export const messageKeys = [
   "timeline.approval.approve",
   "timeline.approval.channelAgentIn",
   "timeline.approval.channelNeedsMember",
+  "timeline.approval.channelRosterUnread",
   "timeline.approval.channelsRefused",
   "timeline.approval.failed",
   "timeline.approval.inviteLink",
@@ -4743,6 +4749,7 @@ export const messageKeys = [
   "timeline.approval.reproposeBusy",
   "timeline.approval.reproposeSeeded",
   "timeline.approval.required",
+  "timeline.approval.rosterUnread",
   "timeline.approval.sending",
   "timeline.approvalDecision.decidedElsewhere",
   "timeline.approvalDecision.expiredFirst",
@@ -8007,9 +8014,14 @@ export const argumentSpecs = {
   "expressions.add.offlineHint": {},
   "expressions.add.trigger": {},
   "expressions.add.triggerHint": {},
+  "expressions.approval.adminsDecide": {},
+  "expressions.approval.approveRetry": {},
   "expressions.approval.composerOccupied": {},
   "expressions.approval.decisionFailed": {},
+  "expressions.approval.decisionForbidden": {},
   "expressions.approval.decline": {},
+  "expressions.approval.declineRetry": {},
+  "expressions.approval.guestsCannotDecide": {},
   "expressions.approval.label": {},
   "expressions.approval.libraryUnavailable": {},
   "expressions.approval.pickOne": {},
@@ -11900,6 +11912,7 @@ export const argumentSpecs = {
   "timeline.approval.approve": {},
   "timeline.approval.channelAgentIn": {},
   "timeline.approval.channelNeedsMember": {},
+  "timeline.approval.channelRosterUnread": {},
   "timeline.approval.channelsRefused": {},
   "timeline.approval.failed": {},
   "timeline.approval.inviteLink": {},
@@ -11908,6 +11921,7 @@ export const argumentSpecs = {
   "timeline.approval.reproposeBusy": {},
   "timeline.approval.reproposeSeeded": {},
   "timeline.approval.required": {},
+  "timeline.approval.rosterUnread": {},
   "timeline.approval.sending": {},
   "timeline.approvalDecision.decidedElsewhere": {},
   "timeline.approvalDecision.expiredFirst": {},
@@ -14929,9 +14943,14 @@ export interface MessageArgs {
   "expressions.add.offlineHint": Record<string, never>;
   "expressions.add.trigger": Record<string, never>;
   "expressions.add.triggerHint": Record<string, never>;
+  "expressions.approval.adminsDecide": Record<string, never>;
+  "expressions.approval.approveRetry": Record<string, never>;
   "expressions.approval.composerOccupied": Record<string, never>;
   "expressions.approval.decisionFailed": Record<string, never>;
+  "expressions.approval.decisionForbidden": Record<string, never>;
   "expressions.approval.decline": Record<string, never>;
+  "expressions.approval.declineRetry": Record<string, never>;
+  "expressions.approval.guestsCannotDecide": Record<string, never>;
   "expressions.approval.label": Record<string, never>;
   "expressions.approval.libraryUnavailable": Record<string, never>;
   "expressions.approval.pickOne": Record<string, never>;
@@ -17818,6 +17837,7 @@ export interface MessageArgs {
   "timeline.approval.approve": Record<string, never>;
   "timeline.approval.channelAgentIn": Record<string, never>;
   "timeline.approval.channelNeedsMember": Record<string, never>;
+  "timeline.approval.channelRosterUnread": Record<string, never>;
   "timeline.approval.channelsRefused": Record<string, never>;
   "timeline.approval.failed": Record<string, never>;
   "timeline.approval.inviteLink": Record<string, never>;
@@ -17826,6 +17846,7 @@ export interface MessageArgs {
   "timeline.approval.reproposeBusy": Record<string, never>;
   "timeline.approval.reproposeSeeded": Record<string, never>;
   "timeline.approval.required": Record<string, never>;
+  "timeline.approval.rosterUnread": Record<string, never>;
   "timeline.approval.sending": Record<string, never>;
   "timeline.approvalDecision.decidedElsewhere": Record<string, never>;
   "timeline.approvalDecision.expiredFirst": Record<string, never>;

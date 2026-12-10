@@ -2395,6 +2395,36 @@ export const catalog: MessageCatalog = {
       "value": "起動しました"
     }
   ],
+  "expressions.approval.adminsDecide": [
+    {
+      "type": 0,
+      "value": "オーナーと管理者が決定できます。"
+    }
+  ],
+  "expressions.approval.approveRetry": [
+    {
+      "type": 0,
+      "value": "登録できませんでした。少し待ってからもう一度お試しください。"
+    }
+  ],
+  "expressions.approval.decisionForbidden": [
+    {
+      "type": 0,
+      "value": "このリクエストを決定する権限がありません。"
+    }
+  ],
+  "expressions.approval.declineRetry": [
+    {
+      "type": 0,
+      "value": "拒否できませんでした。少し待ってからもう一度お試しください。"
+    }
+  ],
+  "expressions.approval.guestsCannotDecide": [
+    {
+      "type": 0,
+      "value": "ゲストはこのリクエストを決定できません。"
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -5277,10 +5307,22 @@ export const catalog: MessageCatalog = {
       "value": "先にこのチャンネルにエージェントをメンバーとして追加してください。"
     }
   ],
+  "timeline.approval.channelRosterUnread": [
+    {
+      "type": 0,
+      "value": "メンバーを確認してから選べます。"
+    }
+  ],
   "timeline.approval.channelsRefused": [
     {
       "type": 0,
       "value": "選んだチャンネルの中に、今は接続できないものがあります。一覧をもう一度確認してください。"
+    }
+  ],
+  "timeline.approval.rosterUnread": [
+    {
+      "type": 0,
+      "value": "チャンネルのメンバーを確認できませんでした。"
     }
   ],
   "timeline.approvalRole.agentEditor": [

@@ -15225,6 +15225,18 @@ export const catalog: MessageCatalog = {
       "value": "Import a picture or make one with AI"
     }
   ],
+  "expressions.approval.adminsDecide": [
+    {
+      "type": 0,
+      "value": "Owners and admins can decide this."
+    }
+  ],
+  "expressions.approval.approveRetry": [
+    {
+      "type": 0,
+      "value": "Could not register it. Try again in a moment."
+    }
+  ],
   "expressions.approval.composerOccupied": [
     {
       "type": 0,
@@ -15237,10 +15249,28 @@ export const catalog: MessageCatalog = {
       "value": "Could not submit the decision. Check your permissions and the new preview, then try again."
     }
   ],
+  "expressions.approval.decisionForbidden": [
+    {
+      "type": 0,
+      "value": "You don't have permission to decide this request."
+    }
+  ],
   "expressions.approval.decline": [
     {
       "type": 0,
       "value": "Decline"
+    }
+  ],
+  "expressions.approval.declineRetry": [
+    {
+      "type": 0,
+      "value": "Could not decline it. Try again in a moment."
+    }
+  ],
+  "expressions.approval.guestsCannotDecide": [
+    {
+      "type": 0,
+      "value": "Guests can't decide this request."
     }
   ],
   "expressions.approval.label": [
@@ -38153,6 +38183,12 @@ export const catalog: MessageCatalog = {
       "value": "First add this agent to this channel as a member."
     }
   ],
+  "timeline.approval.channelRosterUnread": [
+    {
+      "type": 0,
+      "value": "You can choose this once the members are checked."
+    }
+  ],
   "timeline.approval.channelsRefused": [
     {
       "type": 0,
@@ -38199,6 +38235,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "This action requires approval."
+    }
+  ],
+  "timeline.approval.rosterUnread": [
+    {
+      "type": 0,
+      "value": "Couldn't check the channel members."
     }
   ],
   "timeline.approval.sending": [
