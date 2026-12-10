@@ -178,5 +178,6 @@
   "settings.font.searchPlaceholder": "Buscar fuentes por nombre",
   "settings.font.searchClear": "Limpiar búsqueda",
   "settings.font.searchResultsGroup": "Fuentes encontradas",
-  "settings.font.searchEmpty": "No hay fuentes que coincidan."
+  "settings.font.searchEmpty": "No hay fuentes que coincidan.",
+  "settings.notifications.openSystemSettings": "Abrir Configuración del Sistema"
 }

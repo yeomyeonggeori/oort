@@ -65,11 +65,17 @@ export function CohostedAgentCard({
   offline,
   workspaceId,
   variant = "default",
+  surface = "plain",
 }: {
   offline: boolean;
   workspaceId: string;
   /** `default`: 「모델과 키」 구획의 기존 카드. `overview`: AI 개요 머리 카드(시안 10 H2, #6625). */
   variant?: "default" | "overview";
+  /**
+   * `default` 판의 면. `plain`(기본): 설정 › AI의 절 그대로. `card`: 「모델과 키」 탭의 셋째 구획 카드(시안 10 H4, #6741) —
+   * 속은 그대로 두고 공용 카드 면만 두른다. 그리지 않는 때(읽는 중 · 운영자 아님 · 선언 없음)에는 빈 카드도 없다.
+   */
+  surface?: "plain" | "card";
 }) {
   const status = useQuery({
     queryKey: ["cohosted-agent", workspaceId],
@@ -103,7 +109,8 @@ export function CohostedAgentCard({
         </Card>
       );
     }
-    return (
+    return withSurface(
+      surface,
       <AiSection labelledBy={HEADING_ID} testId="ai-cohosted">
         <AiSectionHead id={HEADING_ID} title={COPY.title} scope="이 서버" locked />
         {/* `fetchCohostedStatus`가 오류를 접어 돌려준다(서버가 답한 5xx·읽을 수 없는 답 = `unknown`): 이 카드의 실패는 서버가 직접 답한
@@ -121,7 +128,17 @@ export function CohostedAgentCard({
   if (variant === "overview") {
     return <OverviewHeroBody status={status.data.status} offline={offline} workspaceId={workspaceId} />;
   }
-  return <CardBody status={status.data.status} offline={offline} workspaceId={workspaceId} />;
+  return withSurface(surface, <CardBody status={status.data.status} offline={offline} workspaceId={workspaceId} />);
+}
+
+/** `surface="card"`일 때만 공용 카드 면을 두른다(속은 그대로). */
+function withSurface(surface: "plain" | "card", body: React.ReactElement): React.ReactElement {
+  if (surface === "plain") return body;
+  return (
+    <Card className="min-w-0 p-card" data-cohosted-surface="card">
+      {body}
+    </Card>
+  );
 }
 
 function openChecklist(event: React.MouseEvent<HTMLAnchorElement>) {
@@ -293,13 +310,12 @@ function CardBody({
                 >
                   {COPY.openDm}
                 </Button>
-                <Link
-                  to={`/agents?agent=${encodeURIComponent(connected)}`}
-                  className="press rounded-sm text-body text-ink underline underline-offset-4 focus-visible:focus-ring"
-                  data-testid="ai-cohosted-open-agent"
-                >
-                  {COPY.openAgent}
-                </Link>
+                {/* 밑줄 글이 아니라 조용한 단추(시안 10 H4 · H9 「밑줄 링크 0」, #6741). 가는 곳 · 글은 그대로다. */}
+                <Button asChild variant="ghost" size="sm" className="tap-target">
+                  <Link to={`/agents?agent=${encodeURIComponent(connected)}`} data-testid="ai-cohosted-open-agent">
+                    {COPY.openAgent}
+                  </Link>
+                </Button>
               </span>
             }
           >

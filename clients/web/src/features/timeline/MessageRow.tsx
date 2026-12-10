@@ -32,7 +32,7 @@ import { MemoryReceiptChip } from "@/features/memory/MemoryReceiptChip";
 import { receiptRunIdFor } from "@/features/memory/receiptGate";
 import { RunProposalCards } from "@/features/memory/ProposalCard";
 import { rowPresentation } from "@momo/core/features/timeline/rowModel";
-import { streamStopMarkKey } from "@momo/core/features/timeline/streamStop";
+import { streamMarker, streamStopMarkKey } from "@momo/core/features/timeline/streamStop";
 // 구분선의 판정은 코어가 갖는다 — 폰이 같은 값을 소비한다 (U1 M-2).
 import {
   dayDividerLabel,
@@ -1177,6 +1177,10 @@ export function MessageRow({
               directory={directory}
               foldKey={message.id}
               selfMemberId={actions?.myMemberId}
+              // 큰 이모지(R-9, #6768): 확정된 글 본문만. 에이전트의 글이 흘러나오는 동안은 보통 크기이고(고치는 중에는 이 가지가 아니라
+              // 편집기가 선다), 인용 카드가 싼 본문도 보통 크기다. 튐은 이 글 id 로 허락받은 때만(`bigEmojiPop.ts`).
+              bigEmoji={drawnQuote === null && message.type === "text" && streamMarker(message)?.streaming !== true}
+              bigEmojiPopId={message.id}
             />
           ) : (
             // 살릴 본문이 없으면 칸을 만들지 않는다 (이슈 #1465 · 코어

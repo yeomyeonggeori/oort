@@ -28,6 +28,7 @@ import {
   deviceLinkFailureCopy,
   deviceLinkSasDigits,
 } from '@momo/core/features/auth/deviceLinkModel';
+import {classifyEntry} from '@momo/core/features/auth/entryInput';
 import type {DeviceLinkPrefill} from '@momo/core/features/auth/deepLink';
 import {useCameraPermissions} from 'expo-camera';
 import {displayNameFromEmail} from '@momo/core/lib/api';
@@ -81,9 +82,13 @@ import {
   QrGlyph,
 } from '../features/onboarding/OnboardingControls';
 import {
-  ADDRESS_LOGIN_LABEL_KEY,
+  BACK_TO_ENTRY_HINT_KEY,
   CAMERA_DENIED_DETAIL_KEY,
   CAMERA_DENIED_LINE_KEY,
+  ENTRY_CLAIM_UNSUPPORTED_KEY,
+  ENTRY_DETAIL_KEY,
+  ENTRY_PLACEHOLDER_KEY,
+  ENTRY_TITLE_KEY,
   LINK_FAILED_LINE_KEY,
   noteConnectRoute,
   OFFLINE_LINE_KEY,
@@ -93,7 +98,7 @@ import {
   SAS_LINE_KEY,
   SAS_MISMATCH_LABEL_KEY,
   SIGN_IN_LINE_KEY,
-  WELCOME_DETAIL_KEY,
+  WELCOME_ADDRESS_ENTRY_LABEL_KEY,
   WELCOME_LINE_KEY,
   WELCOME_QR_LABEL_KEY,
   WELCOME_TAGLINE_KEY,
@@ -102,7 +107,7 @@ import {formRevealOffset, type RevealSpan} from '../lib/formReveal';
 import {useReduceMotionRef} from '../lib/useReduceMotion';
 import {isOnlineFromNetInfo} from '../query/queryClient';
 import {CONNECTION_KEYS} from '@momo/core/features/connection/copyKeys';
-import {failureMessageText} from '@momo/core/features/auth/failureMessage';
+import {failureMessageText, type FailureMessage} from '@momo/core/features/auth/failureMessage';
 import {useFormatMessage} from '../i18n/useFormatMessage';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {createMobileRememberedLogin} from '../storage/rememberedLogin';
@@ -125,10 +130,14 @@ import {
 // now the same flow cut into the screens of the onboarding 2.0 mockup. Nothing
 // new is asked, and every path below is one this file already had:
 //
-//   M0  welcome     QR is the lead. Small links under it: 초대 링크로 참여 ·
-//                   주소로 로그인. A camera refusal turns Kometto flustered and
-//                   points at the address path (M1 거부).
-//   M1  scanner     `QrScannerSheet`, unchanged (camera is the lead, one read).
+//   P1a welcome     Quiet start screen (#6728). Primary button 「QR로 로그인」
+//                   requests camera permission and opens the scanner only when
+//                   pressed. One small link underneath: 「주소 · 초대 링크로 들어가기」.
+//                   A camera refusal turns Kometto flustered and points at the
+//                   entry screen (M1 거부).
+//   P1b scanner     `QrScannerSheet` (mounted only after 「QR로 로그인」).
+//   entry           One-field classifier (`classifyEntry` from `@momo/core`):
+//                   routes workspace addresses to M-b and invite links to M-a.
 //   M2  SAS         Kometto thinking + the four digits; 취소 and 번호가 달라요 drop
 //                   the voucher and return to M0. Poll, TTL 120s and the expiry
 //                   banner are untouched.
@@ -243,10 +252,17 @@ export default function ConnectScreen({
   const deviceLinkArrival = useDeviceLinkArrival();
 
   const [mode, setMode] = useState<ConnectMode>('signIn');
-  // M0 or the form (#2819). The SAS wait (M2) is drawn over both by `sasWait`.
-  const [step, setStep] = useState<'welcome' | 'form'>(() =>
+  // P1a 시작('welcome') · 한 칸 입력('entry') · 로그인/참여 폼('form').
+  // 확인 번호(M2)는 `sasWait`로 위에서 덮는다(#2819 · #6728).
+  const [step, setStep] = useState<'welcome' | 'entry' | 'form'>(() =>
     sessionExpired ? 'form' : 'welcome',
   );
+  // 폼에 들어온 경로: 한 칸을 거쳤으면 뒤로 갈 때 한 칸으로, 딥링크/만료로 바로 왔으면 P1a로 돌아간다.
+  const [formOrigin, setFormOrigin] = useState<'entry' | 'direct'>('direct');
+  // 한 칸 입력의 동기 로컬 상태(IME 조합 안전). 저장된 서버가 있으면 채우고, 첫 설치는 비운다.
+  const [entry, setEntry] = useState(() => getServerBase() ?? '');
+  const [entryError, setEntryError] = useState<FailureMessage | null>(null);
+  const [entryFocused, setEntryFocused] = useState(false);
   // An invite link filled the address and the code: they show as one chip.
   const [linkFilled, setLinkFilled] = useState(false);
   // Synchronous local state. See the note above before changing any of these.
@@ -283,9 +299,15 @@ export default function ConnectScreen({
     unreachable: boolean;
   } | null>(null);
   const consumedLink = useRef<string | null>(null);
-  const [cameraPermission, requestCameraPermission] = useCameraPermissions();
+  // P1a가 서는 것만으로 카메라를 켜거나 권한을 묻지 않는다(#6728).
+  // 권한 확인과 요청은 「QR로 로그인」을 누른 바로 그때 한다.
+  const [, requestCameraPermission, getCameraPermission] =
+    useCameraPermissions({get: false, request: false});
 
   const fields = useRef<Partial<Record<FormRow, TextInput | null>>>({});
+  const entryInputRef = useRef<React.ElementRef<typeof TextInput> | null>(null);
+  const pendingEntryFocus = useRef(false);
+  const openingScannerRef = useRef(false);
   // A focus asked for before the form is on screen (a link arriving on M0, the
   // camera-refusal fallback). Taken by the effect below once the field exists.
   const pendingFocus = useRef<FormRow | null>(null);
@@ -425,7 +447,8 @@ export default function ConnectScreen({
       // typed over it stays a field they can see and fix.
       setLinkFilled(prefill.serverUrl !== '' && nextServer === prefill.serverUrl);
     }
-    // A link skips M0 (ADR-0193 D7).
+    // A link skips P1a/entry (ADR-0193 D7).
+    setFormOrigin('direct');
     setStep('form');
     setPhase(IDLE);
     // Where the cursor goes is the core's decision, not this screen's: land on
@@ -440,11 +463,25 @@ export default function ConnectScreen({
   }, [prefill, prefillApplied, serverTyped, serverUrl, email, password]);
 
   useEffect(() => {
+    if (step !== 'entry' || !pendingEntryFocus.current) return;
+    pendingEntryFocus.current = false;
+    focusTextInput(entryInputRef.current);
+  });
+
+  useEffect(() => {
     if (step !== 'form' || pendingFocus.current === null) return;
     const target = pendingFocus.current;
     pendingFocus.current = null;
     focusTextInput(fields.current[target]);
   });
+
+  useEffect(() => {
+    if (entryError) {
+      AccessibilityInfo.announceForAccessibility(
+        failureMessageText(formatMessage, entryError),
+      );
+    }
+  }, [entryError, formatMessage]);
 
   // Derived during render from the core, never stored. There is no second copy
   // of this answer to fall out of step with the field.
@@ -547,7 +584,7 @@ export default function ConnectScreen({
     forgetJoinRows();
   }, [forgetJoinRows, forgetWorkspaceRow]);
 
-  /** M0 → M-b / M-a. */
+  /** P1a/entry → M-b / M-a. */
   const openForm = useCallback(
     (next: ConnectMode, focus?: FormRow) => {
       setMode(next);
@@ -561,16 +598,84 @@ export default function ConnectScreen({
     [forgetJoinRows, forgetWorkspaceRow],
   );
 
-  /** The form → M0. What was typed stays: coming back should not cost it. */
+  /** P1a → 주소 · 초대 링크 한 칸 입력 화면 (#6728). */
+  const openEntry = useCallback((focus = false) => {
+    setEntryError(null);
+    setLinkFailure(null);
+    pendingEntryFocus.current = focus;
+    setStep('entry');
+  }, []);
+
+  /** 한 칸 입력 판별: 웹과 같은 `@momo/core/features/auth/entryInput` 규칙으로 가른다. */
+  const onEntrySubmit = useCallback(() => {
+    setEntryError(null);
+    const decision = classifyEntry(entry);
+    switch (decision.kind) {
+      case 'empty': {
+        setEntryError({key: 'auth.entry.addressRequired'});
+        focusTextInput(entryInputRef.current);
+        return;
+      }
+      case 'server': {
+        setServerUrl(decision.base);
+        setServerTyped(true);
+        setLinkFilled(false);
+        setFormOrigin('entry');
+        const recalled = emailTyped.current
+          ? email
+          : (remembered.recall(decision.base) ?? '');
+        openForm('signIn', recalled.trim() === '' ? 'email' : 'password');
+        return;
+      }
+      case 'invite': {
+        const hasServer = decision.serverUrl !== '';
+        if (hasServer) {
+          setServerUrl(decision.serverUrl);
+          setServerTyped(true);
+        }
+        setInviteCode(decision.inviteCode);
+        setLinkFilled(hasServer);
+        setFormOrigin('entry');
+        openForm('join', hasServer ? 'email' : 'server');
+        return;
+      }
+      case 'claim': {
+        // 폰에는 claim 화면이 없다. 토큰 원문은 오류 문구에 싣지 않는다.
+        setEntryError({key: ENTRY_CLAIM_UNSUPPORTED_KEY});
+        focusTextInput(entryInputRef.current);
+        return;
+      }
+      case 'invalid': {
+        setEntryError(decision.message);
+        focusTextInput(entryInputRef.current);
+        return;
+      }
+    }
+  }, [email, entry, openForm, remembered]);
+
+  /** entry → P1a. 입력한 글자는 남긴다. */
   const backToWelcome = useCallback(() => {
     Keyboard.dismiss();
     setPhase(IDLE);
+    setEntryError(null);
+    setEntryFocused(false);
     setLinkFilled(false);
     focusedRef.current = null;
     setFocusRow(null);
     room.current = {viewport: 0, offset: 0, rows: {}};
     setStep('welcome');
   }, []);
+
+  /** The form → entry(한 칸에서 왔을 때) 또는 P1a(딥링크/만료). What was typed stays. */
+  const backFromForm = useCallback(() => {
+    Keyboard.dismiss();
+    setPhase(IDLE);
+    setLinkFilled(false);
+    focusedRef.current = null;
+    setFocusRow(null);
+    room.current = {viewport: 0, offset: 0, rows: {}};
+    setStep(formOrigin === 'entry' ? 'entry' : 'welcome');
+  }, [formOrigin]);
 
   /** M2 → M0 (취소 · 번호가 달라요): the voucher is dropped, nothing is kept. */
   const leaveSas = useCallback(() => {
@@ -581,20 +686,39 @@ export default function ConnectScreen({
     setStep('welcome');
   }, []);
 
-  const openScanner = useCallback(async () => {
-    setLinkFailure(null);
-    const current =
-      cameraPermission?.granted === true
-        ? cameraPermission
-        : await requestCameraPermission();
-    if (current.granted) {
-      setPermissionDenied(false);
-      setScannerOpen(true);
-      return;
-    }
+  const closeScanner = useCallback(() => {
     setScannerOpen(false);
-    setPermissionDenied(true);
-  }, [cameraPermission, requestCameraPermission]);
+    setStep('welcome');
+  }, []);
+
+  useEffect(() => {
+    if (step !== 'entry') setEntryFocused(false);
+  }, [step]);
+
+  const openScanner = useCallback(async () => {
+    if (openingScannerRef.current) return;
+    openingScannerRef.current = true;
+    Keyboard.dismiss();
+    setEntryFocused(false);
+    setLinkFailure(null);
+    try {
+      const known = await getCameraPermission();
+      const current =
+        known?.granted === true
+          ? known
+          : await requestCameraPermission();
+      if (current.granted) {
+        setPermissionDenied(false);
+        setScannerOpen(true);
+        return;
+      }
+      setScannerOpen(false);
+      setPermissionDenied(true);
+      setStep('welcome');
+    } finally {
+      openingScannerRef.current = false;
+    }
+  }, [getCameraPermission, requestCameraPermission]);
 
   const retryQr = useCallback(() => {
     leaveSas();
@@ -630,6 +754,7 @@ export default function ConnectScreen({
         setServerBase(previousBase);
         setServerUrl(previousField);
         setLinkFailure(deviceLinkFailureCopy(error));
+        setStep(current => (current === 'entry' ? 'welcome' : current));
       }
     },
     [serverUrl],
@@ -640,7 +765,9 @@ export default function ConnectScreen({
       if (arrival.kind === 'malformed') {
         setScannerOpen(false);
         setSasWait(null);
+        setPermissionDenied(false);
         setLinkFailure(deviceLinkFailureCopy(new DeviceLinkFormatError()));
+        setStep(current => (current === 'entry' ? 'welcome' : current));
         return;
       }
       const key = `${arrival.prefill.serverUrl}\0${arrival.prefill.token}`;
@@ -762,7 +889,14 @@ export default function ConnectScreen({
   const {scheme} = useTheme();
   const insets = useSafeAreaInsets();
   const scanner = scannerOpen ? (
-    <QrScannerSheet onClose={() => setScannerOpen(false)} onScan={onScan} />
+    <QrScannerSheet
+      onClose={closeScanner}
+      onScan={onScan}
+      onAddressFallback={() => {
+        setScannerOpen(false);
+        openEntry(true);
+      }}
+    />
   ) : null;
 
   // ---- M2 확인 번호 -----------------------------------------------------------
@@ -856,7 +990,7 @@ export default function ConnectScreen({
     );
   }
 
-  // ---- M0 환영 -----------------------------------------------------------------
+  // ---- P1a 시작 (M0 환영) ------------------------------------------------------
   if (step === 'welcome') {
     const dark = scheme === 'dark';
     // 한 번에 한 상태. 거부 > 연결 실패 > 오프라인 > 기다림 (D11 표정-상태 1:1).
@@ -866,7 +1000,7 @@ export default function ConnectScreen({
         ? {expression: 'flustered' as const, line: formatMessage(LINK_FAILED_LINE_KEY), detail: undefined}
         : !online
           ? {expression: 'flustered' as const, line: formatMessage(OFFLINE_LINE_KEY), detail: formatMessage(CONNECTION_KEYS.bootOfflineQrDetail)}
-          : {expression: 'idle' as const, line: formatMessage(WELCOME_LINE_KEY), detail: formatMessage(WELCOME_DETAIL_KEY)};
+          : {expression: 'idle' as const, line: formatMessage(WELCOME_LINE_KEY), detail: undefined};
     const guideTestID = permissionDenied
       ? 'qr-permission-denied'
       : !linkFailure && !online
@@ -876,14 +1010,15 @@ export default function ConnectScreen({
       <OnboardingPhoneScreen
         testID="connect-welcome"
         mainStyle={styles.welcomeMain}
+        pinBottom
         top={<OnboardingTopBar dots={null} right={<LanguageChip />} />}
         decoration={dark ? <Stars /> : null}
         bottom={
           <>
             {permissionDenied ? (
               <PrimaryButton
-                label={formatMessage(ADDRESS_LOGIN_LABEL_KEY)}
-                onPress={() => openForm('signIn', 'server')}
+                label={formatMessage(WELCOME_ADDRESS_ENTRY_LABEL_KEY)}
+                onPress={() => openEntry(true)}
                 testID="qr-permission-fallback"
               />
             ) : (
@@ -903,16 +1038,10 @@ export default function ConnectScreen({
                   accessibilityHint={formatMessage('connect.phoneWelcome.settingsHint')}
                   testID="qr-permission-settings"
                 />
-              ) : null}
-              <OnboardingLink
-                label={formatMessage(INVITE_LINK_LABEL_KEY)}
-                onPress={() => openForm('join')}
-                testID="welcome-invite"
-              />
-              {permissionDenied ? null : (
+              ) : (
                 <OnboardingLink
-                  label={formatMessage(ADDRESS_LOGIN_LABEL_KEY)}
-                  onPress={() => openForm('signIn')}
+                  label={formatMessage(WELCOME_ADDRESS_ENTRY_LABEL_KEY)}
+                  onPress={() => openEntry()}
                   testID="welcome-address"
                 />
               )}
@@ -943,7 +1072,7 @@ export default function ConnectScreen({
             }
           />
         </View>
-        {linkFailure ? (
+        {!permissionDenied && linkFailure ? (
           <FailureBanner
             message={failureMessageText(formatMessage, linkFailure.message)}
             retryLabel={formatMessage(DEVICE_LINK_RETRY_KEY)}
@@ -955,11 +1084,107 @@ export default function ConnectScreen({
     );
   }
 
+  // ---- 주소 · 초대 링크 한 칸 입력 (#6728) ------------------------------------
+  if (step === 'entry') {
+    return (
+      <OnboardingCanvas key="entry">
+        {scanner}
+        <View style={[styles.flex, {paddingTop: insets.top}]}>
+          <KeyboardAvoidingView
+            style={styles.flex}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+            <ScrollView
+              style={styles.flex}
+              contentContainerStyle={styles.content}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              testID="connect-entry">
+              <OnboardingTopBar
+                left={
+                  <QuietButton
+                    flush="start"
+                    label={formatMessage('auth.navigation.back')}
+                    onPress={backToWelcome}
+                    accessibilityHint={formatMessage('connect.phoneSignIn.backHint')}
+                    testID="entry-back"
+                  />
+                }
+                dots={null}
+                right={<LanguageChip />}
+              />
+
+              <KomettoGuide
+                expression={entryError || !online ? 'flustered' : 'idle'}
+                line={formatMessage(ENTRY_TITLE_KEY)}
+                detail={formatMessage(ENTRY_DETAIL_KEY)}
+                header
+              />
+
+              {!online ? (
+                <NoticeBlock
+                  headline={formatMessage(CONNECTION_KEYS.offlineTitle)}
+                  detail={formatMessage(CONNECTION_KEYS.bootOfflineDetail)}
+                  testID="connect-offline"
+                />
+              ) : null}
+
+              <Field label={formatMessage('auth.entry.addressLabel')}>
+                <TextInput
+                  ref={entryInputRef}
+                  style={[styles.input, entryFocused && styles.inputFocus]}
+                  value={entry}
+                  onChangeText={next => {
+                    setEntry(next);
+                    if (entryError !== null) setEntryError(null);
+                  }}
+                  placeholder={formatMessage(ENTRY_PLACEHOLDER_KEY)}
+                  placeholderTextColor={palette.textMuted}
+                  keyboardAppearance={keyboardAppearance}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="url"
+                  keyboardType="url"
+                  accessibilityLabel={formatMessage('auth.entry.addressLabel')}
+                  returnKeyType="go"
+                  onSubmitEditing={onEntrySubmit}
+                  onFocus={() => setEntryFocused(true)}
+                  onBlur={() => setEntryFocused(false)}
+                  testID="entry-input"
+                />
+                {entryError ? (
+                  <Sentence style={styles.hintBad} testID="entry-error">
+                    {failureMessageText(formatMessage, entryError)}
+                  </Sentence>
+                ) : null}
+              </Field>
+
+              <PrimaryButton
+                label={formatMessage('auth.navigation.continue')}
+                onPress={onEntrySubmit}
+                testID="entry-continue"
+              />
+
+              <OnboardingLinkRow>
+                <OnboardingLink
+                  label={formatMessage(WELCOME_QR_LABEL_KEY)}
+                  icon={<QrGlyph color={palette.textMuted} />}
+                  onPress={() => void openScanner()}
+                  accessibilityHint={formatMessage('connect.phoneWelcome.cameraHint')}
+                  testID="entry-qr-link"
+                />
+              </OnboardingLinkRow>
+            </ScrollView>
+          </KeyboardAvoidingView>
+        </View>
+      </OnboardingCanvas>
+    );
+  }
+
   // ---- M-b 로그인 · M-a 초대 ----------------------------------------------------
   const route = joining ? 'join' : 'signIn';
   const derivedName = email.trim() === '' ? '' : displayNameFromEmail(email.trim().toLowerCase());
   return (
-    <OnboardingCanvas>
+    <OnboardingCanvas key="form">
       {scanner}
       <View style={[styles.flex, {paddingTop: insets.top}]}>
         <KeyboardAvoidingView
@@ -980,8 +1205,12 @@ export default function ConnectScreen({
                 <QuietButton
                   flush="start"
                   label={formatMessage('auth.navigation.back')}
-                  onPress={backToWelcome}
-                  accessibilityHint={formatMessage('connect.phoneSignIn.backHint')}
+                  onPress={backFromForm}
+                  accessibilityHint={formatMessage(
+                    formOrigin === 'entry'
+                      ? BACK_TO_ENTRY_HINT_KEY
+                      : 'connect.phoneSignIn.backHint',
+                  )}
                   testID="connect-back"
                 />
               }
@@ -1318,7 +1547,6 @@ export default function ConnectScreen({
 }
 
 // ---- 이 화면의 문장 (「초대」는 이 파일에만 산다, #1584) ------------------------
-const INVITE_LINK_LABEL_KEY = 'connect.phoneJoin.inviteLink';
 const INVITE_CODE_LABEL_KEY = 'connect.phoneJoin.inviteCode';
 const JOIN_LINE_KEY = 'connect.phoneJoin.line';
 const JOIN_DETAIL_KEY = 'auth.connectGuide.joinDetail';

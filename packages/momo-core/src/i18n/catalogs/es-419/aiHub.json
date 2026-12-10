@@ -75,5 +75,11 @@
   "aiHub.memory.errorLoadFailed": "No se pudo cargar el estado de la memoria. Vuelve a intentarlo en unos momentos.",
   "aiHub.memory.errorRetry": "Reintentar",
   "aiHub.memory.errorForbidden": "Solo las personas del espacio pueden ver el estado de la memoria del equipo.",
-  "aiHub.memory.offlineCached": "Sin conexión. Se muestra el último estado de memoria recibido."
+  "aiHub.memory.offlineCached": "Sin conexión. Se muestra el último estado de memoria recibido.",
+  "aiHub.modelsKeys.tableTitle": "Qué AI usa cada función",
+  "aiHub.modelsKeys.tableDescription": "La AI que cada función usa primero. Cada fila indica qué pasa si no eliges una.",
+  "aiHub.modelsKeys.groupMineNote": "Se guarda solo en este dispositivo",
+  "aiHub.modelsKeys.summaryRestingReason": "Los resúmenes de canal no se crean hasta que elijas una AI aquí. La memoria del equipo tampoco agrega resúmenes nuevos.",
+  "aiHub.modelsKeys.keyMore": "Más opciones para esta clave",
+  "aiHub.modelsKeys.readOnlyFoot": "Las filas del equipo son solo de lectura. Solo el operador puede cambiarlas."
 }

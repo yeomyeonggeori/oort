@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { Card } from "@/design/ui/card";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { renameAgent, uuidEq, type RosterMember } from "@momo/core/lib/api";
 import { memberFor } from "@momo/core/features/workspace/directory";
@@ -172,12 +173,13 @@ export function TeamAiHelperCard({ workspaceId }: { workspaceId: string }) {
   const nameDescribedBy = renameKind === null ? nameHintId : `${nameHintId} ${nameErrorId}`;
 
   return (
+    <Card className="min-w-0 p-card">
     <section
       aria-labelledby={titleId}
       className="flex min-w-0 flex-col gap-4"
       data-testid="team-ai-helper"
     >
-      <div className="flex min-w-0 flex-wrap items-baseline gap-3 border-b border-line pb-2">
+      <div className="flex min-w-0 flex-wrap items-baseline gap-3">
         <h3 id={titleId} className="text-body font-bold text-ink" data-testid="team-ai-helper-title">
           {helperName}
         </h3>
@@ -284,5 +286,6 @@ export function TeamAiHelperCard({ workspaceId }: { workspaceId: string }) {
         )}
       </section>
     </section>
+    </Card>
   );
 }

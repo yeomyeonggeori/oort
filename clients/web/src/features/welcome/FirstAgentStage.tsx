@@ -164,11 +164,14 @@ function channelHref(channelId: string): string {
 
 export function FirstAgentStage({
   onContinue,
+  onSkip,
   mode = "onboarding",
   reentryFrom = "agents",
   port: portOverride,
 }: {
   onContinue: () => void;
+  /** 「지금은 건너뛰기」를 따로 받는 자리(#6725, 온보딩 단계 목록). 없으면 `onContinue`가 받는다. */
+  onSkip?: () => void;
   /**
    * `reentry`(#2870 · #6616): 건너뛴 뒤 ⌘K · 에이전트 화면에서 다시 연 같은 단계.
    * first-run 표지를 쓰지 않고, 진행 점 대신 [뒤로]를 두고, 닫으면 출발지로 돌아간다.
@@ -355,8 +358,8 @@ export function FirstAgentStage({
     }
     setFirstAgentResumeHash(`#${channelHref(welcomeChannelId)}`);
     writeFirstAgentMarker(workspaceId, "skipped");
-    onContinue();
-  }, [closeReentry, onContinue, reentry, welcomeChannelId, workspaceId]);
+    (onSkip ?? onContinue)();
+  }, [closeReentry, onContinue, onSkip, reentry, welcomeChannelId, workspaceId]);
 
   const handleContinue = useCallback(() => {
     if (reentry) {

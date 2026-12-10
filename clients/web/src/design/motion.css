@@ -214,6 +214,69 @@
     var(--motion-ease-arrival) 1 both;
 }
 
+/* 큰 이모지가 튄다(R-9, #6768). 반응 스프링(강성 900 · 감쇠 31 · 질량 1)을 사다리 standard 창(240ms)에서 15ms마다 뜬 표본,
+ * 70% → 약 104.5% → 100%. 표본 사이는 linear, 마지막 표본은 정확히 100%다. 채움은 `backwards`: 늦춤(`--motion-delay`, 표면이
+ * `motion.ts` `BIG_EMOJI_ARRIVE_DELAY_MS` 를 CSSOM 으로 내려 쓴다) 동안 70%에 서 있고, 끝난 뒤 변형을 남기지 않는다.
+ * 동작 줄이기에서는 길이가 0이고 표면이 `motion-reduce:animate-none` 을 함께 단다(늦춤도 0).
+ * 값 칸(#6738)의 `motion-big-emoji-pop` 이 트랙에 서면 그 이름으로 바꾸고 이 블록을 지운다. */
+@keyframes motion-big-emoji-arrive {
+  0% {
+    transform: scale(0.7);
+  }
+  6.25% {
+    transform: scale(0.7257);
+  }
+  12.5% {
+    transform: scale(0.7856);
+  }
+  18.75% {
+    transform: scale(0.8573);
+  }
+  25% {
+    transform: scale(0.9251);
+  }
+  31.25% {
+    transform: scale(0.9796);
+  }
+  37.5% {
+    transform: scale(1.0171);
+  }
+  43.75% {
+    transform: scale(1.0379);
+  }
+  50% {
+    transform: scale(1.0449);
+  }
+  56.25% {
+    transform: scale(1.0422);
+  }
+  62.5% {
+    transform: scale(1.0338);
+  }
+  68.75% {
+    transform: scale(1.0231);
+  }
+  75% {
+    transform: scale(1.0127);
+  }
+  81.25% {
+    transform: scale(1.0042);
+  }
+  87.5% {
+    transform: scale(0.9981);
+  }
+  93.75% {
+    transform: scale(0.9946);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@utility motion-big-emoji-arrive {
+  animation: motion-big-emoji-arrive var(--motion-standard) linear backwards;
+  animation-delay: var(--motion-delay, 0ms);
+}
+
 /* D6: floating-surface scrim. Named so surfaces never write blur-[5px]. */
 @utility scrim-blur {
   backdrop-filter: blur(5px);

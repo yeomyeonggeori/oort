@@ -1,4 +1,7 @@
+import { Link } from "react-router-dom";
 import { CALL_NOT_DELIVERED_KEY } from "@momo/core/features/auth/personalAgentCall";
+import { CALL_READINESS_SETTINGS_STEPS } from "@momo/core/features/auth/callReadiness";
+import { rememberSettingsOpener } from "@/features/settings/settingsFocus";
 import { failureMessageText } from "@momo/core/features/auth/failureMessage";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { Button } from "@/design/ui/button";
@@ -17,9 +20,17 @@ export const CALL_RETRYING_KEY = "chat.personalCall.retrying" as const;
 
 const ROW = "flex min-h-8 flex-wrap items-center gap-x-2 px-4 py-1 text-meta";
 
-export function PersonalCallPreview({ spec }: { spec: Pick<PersonalCallSpec, "agent" | "host" | "signer" | "audience"> }) {
+/** 걸음이 설정 › 기기에서 끝나면 그 자리로 가는 길(#6739). */
+const DEVICE_SETTINGS_HREF = "/settings?section=devices";
+
+export function PersonalCallPreview({
+  spec,
+}: {
+  spec: Pick<PersonalCallSpec, "agent" | "host" | "signer" | "audience" | "readiness">;
+}) {
   const formatMessage = useFormatMessage();
   const preview = previewFor(spec);
+  const settingsStep = preview.step !== null && CALL_READINESS_SETTINGS_STEPS.has(preview.step);
   const readers = preview.audience === "channel"
     ? formatMessage("chat.personalCall.channelAudience")
     : formatMessage("chat.personalCall.dmAudience");
@@ -32,14 +43,26 @@ export function PersonalCallPreview({ spec }: { spec: Pick<PersonalCallSpec, "ag
       {preview.destination !== null ? (
         <>
           <span className="font-medium text-ink" data-testid="composer-call-destination">
-            {preview.destination}
+            {formatMessage("chat.personalCall.destination", preview.destination)}
           </span>
           <span>{readers}</span>
         </>
       ) : (
-        <span data-testid="composer-call-blocked">
-          {preview.blocked === null ? null : failureMessageText(formatMessage, preview.blocked)}
-        </span>
+        <>
+          <span data-testid="composer-call-blocked" data-call-step={preview.step ?? undefined}>
+            {preview.blocked === null ? null : failureMessageText(formatMessage, preview.blocked)}
+          </span>
+          {settingsStep && (
+            <Link
+              to={DEVICE_SETTINGS_HREF}
+              onClick={(event) => rememberSettingsOpener(event.currentTarget)}
+              className="press text-ink underline underline-offset-2 focus-visible:focus-ring"
+              data-testid="composer-call-settings"
+            >
+              {formatMessage("chat.personalCall.openDeviceSettings")}
+            </Link>
+          )}
+        </>
       )}
     </p>
   );
