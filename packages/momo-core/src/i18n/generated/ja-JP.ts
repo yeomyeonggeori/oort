@@ -675,10 +675,70 @@ export const catalog: MessageCatalog = {
       "value": "ショートカットヘルプ (?)"
     }
   ],
+  "auth.callReady.hostOffline": [
+    {
+      "type": 0,
+      "value": "Macの作業ホストがオフになっているか、サーバーに接続できません。"
+    }
+  ],
+  "auth.callReady.noHelper": [
+    {
+      "type": 0,
+      "value": "このMacには作業ホストプログラムもACPアダプターもありません。"
+    }
+  ],
+  "auth.callReady.noQuestionFolder": [
+    {
+      "type": 0,
+      "value": "Macが質問用フォルダーをまだ通知していません。しばらくしてからもう一度確認してください。"
+    }
+  ],
+  "auth.callReady.notDesktopApp": [
+    {
+      "type": 0,
+      "value": "Webではメッセージだけが送信されます。デスクトップまたはスマートフォンから呼び出してください。"
+    }
+  ],
+  "auth.callReady.notSigningDevice": [
+    {
+      "type": 0,
+      "value": "このMacはこのワークスペースの指示署名デバイスとして登録されていません。"
+    }
+  ],
+  "auth.callReady.registeredElsewhere": [
+    {
+      "type": 0,
+      "value": "このMacは別のアカウントまたはワークスペースの作業ホストとして登録されています。"
+    }
+  ],
+  "auth.callReady.toolNotAllowed": [
+    {
+      "type": 0,
+      "value": "Macの作業ホストがこのツールを許可していません。作業ホストを登録し直してください。"
+    }
+  ],
   "auth.field.optionalMarker": [
     {
       "type": 0,
       "value": " (任意)"
+    }
+  ],
+  "auth.personalCall.classificationPending": [
+    {
+      "type": 0,
+      "value": "このパーソナルエージェントの分類がまだ決まっていないため、呼び出せません。分類が決まってからもう一度呼び出してください。"
+    }
+  ],
+  "auth.personalCall.groupDmConsent": [
+    {
+      "type": 0,
+      "value": "このグループ会話では、パーソナルエージェントは作業を開始できません。エージェントと自分だけの会話で呼び出してください。"
+    }
+  ],
+  "auth.personalCall.toolDisabled": [
+    {
+      "type": 0,
+      "value": "このワークスペースではこのツールがオフになっています。管理者にオンにするよう依頼してください。"
     }
   ],
   "auth.signIn.defaultWorkspaceHint": [
@@ -1567,6 +1627,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "チャンネル名を変更"
+    }
+  ],
+  "chat.personalCall.destination": [
+    {
+      "type": 0,
+      "value": "自分のMac · "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "chat.personalCall.openDeviceSettings": [
+    {
+      "type": 0,
+      "value": "設定 › デバイスを開く"
     }
   ],
   "chat.typing.many": [
@@ -5202,6 +5286,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "変えた色はありません"
+    }
+  ],
+  "settings.notifications.openSystemSettings": [
+    {
+      "type": 0,
+      "value": "システム設定を開く"
     }
   ],
   "settings.sidebarColor.hint": [

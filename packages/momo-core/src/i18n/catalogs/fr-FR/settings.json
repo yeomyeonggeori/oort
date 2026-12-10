@@ -178,5 +178,6 @@
   "settings.font.searchPlaceholder": "Rechercher une police",
   "settings.font.searchClear": "Effacer la recherche",
   "settings.font.searchResultsGroup": "Polices trouvées",
-  "settings.font.searchEmpty": "Aucune police correspondante."
+  "settings.font.searchEmpty": "Aucune police correspondante.",
+  "settings.notifications.openSystemSettings": "Ouvrir Réglages Système"
 }

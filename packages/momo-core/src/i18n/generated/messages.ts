@@ -284,6 +284,13 @@ export const messageKeys = [
   "attachments.viewer.photoThumbLabel",
   "attachments.viewer.share",
   "attachments.viewer.zoomed",
+  "auth.callReady.hostOffline",
+  "auth.callReady.noHelper",
+  "auth.callReady.noQuestionFolder",
+  "auth.callReady.notDesktopApp",
+  "auth.callReady.notSigningDevice",
+  "auth.callReady.registeredElsewhere",
+  "auth.callReady.toolNotAllowed",
   "auth.claim.expired",
   "auth.claim.invalidLink",
   "auth.claim.passwordRecheck",
@@ -507,7 +514,9 @@ export const messageKeys = [
   "auth.personalCall.agentNotAllowed",
   "auth.personalCall.callDefault",
   "auth.personalCall.channelMemberOnly",
+  "auth.personalCall.classificationPending",
   "auth.personalCall.folderNotFound",
+  "auth.personalCall.groupDmConsent",
   "auth.personalCall.hostAmbiguous",
   "auth.personalCall.hostNotFound",
   "auth.personalCall.inputInvalid",
@@ -519,6 +528,7 @@ export const messageKeys = [
   "auth.personalCall.poolFull",
   "auth.personalCall.promptInvalid",
   "auth.personalCall.spawnDisabled",
+  "auth.personalCall.toolDisabled",
   "auth.phoneKey.title",
   "auth.phoneKeyAction.enroll",
   "auth.phoneKeyAction.openSettings",
@@ -1182,9 +1192,11 @@ export const messageKeys = [
   "chat.pending.sending",
   "chat.personalAgent.received",
   "chat.personalCall.channelAudience",
+  "chat.personalCall.destination",
   "chat.personalCall.dismiss",
   "chat.personalCall.dmAudience",
   "chat.personalCall.messageOnly",
+  "chat.personalCall.openDeviceSettings",
   "chat.personalCall.replayed",
   "chat.personalCall.retry",
   "chat.personalCall.retrying",
@@ -4195,6 +4207,7 @@ export const messageKeys = [
   "settings.myTheme.unchanged",
   "settings.notifications.alwaysDetail",
   "settings.notifications.checking",
+  "settings.notifications.openSystemSettings",
   "settings.notifications.phoneDelayDescription",
   "settings.notifications.phoneDelayFiveMinutes",
   "settings.notifications.phoneDelayLabel",
@@ -5928,6 +5941,13 @@ export const argumentSpecs = {
   },
   "attachments.viewer.share": {},
   "attachments.viewer.zoomed": {},
+  "auth.callReady.hostOffline": {},
+  "auth.callReady.noHelper": {},
+  "auth.callReady.noQuestionFolder": {},
+  "auth.callReady.notDesktopApp": {},
+  "auth.callReady.notSigningDevice": {},
+  "auth.callReady.registeredElsewhere": {},
+  "auth.callReady.toolNotAllowed": {},
   "auth.claim.expired": {},
   "auth.claim.invalidLink": {},
   "auth.claim.passwordRecheck": {},
@@ -6217,7 +6237,9 @@ export const argumentSpecs = {
   "auth.personalCall.agentNotAllowed": {},
   "auth.personalCall.callDefault": {},
   "auth.personalCall.channelMemberOnly": {},
+  "auth.personalCall.classificationPending": {},
   "auth.personalCall.folderNotFound": {},
+  "auth.personalCall.groupDmConsent": {},
   "auth.personalCall.hostAmbiguous": {},
   "auth.personalCall.hostNotFound": {},
   "auth.personalCall.inputInvalid": {},
@@ -6229,6 +6251,7 @@ export const argumentSpecs = {
   "auth.personalCall.poolFull": {},
   "auth.personalCall.promptInvalid": {},
   "auth.personalCall.spawnDisabled": {},
+  "auth.personalCall.toolDisabled": {},
   "auth.phoneKey.title": {},
   "auth.phoneKeyAction.enroll": {},
   "auth.phoneKeyAction.openSettings": {},
@@ -7110,9 +7133,14 @@ export const argumentSpecs = {
   "chat.pending.sending": {},
   "chat.personalAgent.received": {},
   "chat.personalCall.channelAudience": {},
+  "chat.personalCall.destination": {
+    "host": "string",
+    "tool": "string"
+  },
   "chat.personalCall.dismiss": {},
   "chat.personalCall.dmAudience": {},
   "chat.personalCall.messageOnly": {},
+  "chat.personalCall.openDeviceSettings": {},
   "chat.personalCall.replayed": {},
   "chat.personalCall.retry": {},
   "chat.personalCall.retrying": {},
@@ -11165,6 +11193,7 @@ export const argumentSpecs = {
   "settings.myTheme.unchanged": {},
   "settings.notifications.alwaysDetail": {},
   "settings.notifications.checking": {},
+  "settings.notifications.openSystemSettings": {},
   "settings.notifications.phoneDelayDescription": {},
   "settings.notifications.phoneDelayFiveMinutes": {},
   "settings.notifications.phoneDelayLabel": {},
@@ -13379,6 +13408,13 @@ export interface MessageArgs {
   "attachments.viewer.photoThumbLabel": { position: number };
   "attachments.viewer.share": Record<string, never>;
   "attachments.viewer.zoomed": Record<string, never>;
+  "auth.callReady.hostOffline": Record<string, never>;
+  "auth.callReady.noHelper": Record<string, never>;
+  "auth.callReady.noQuestionFolder": Record<string, never>;
+  "auth.callReady.notDesktopApp": Record<string, never>;
+  "auth.callReady.notSigningDevice": Record<string, never>;
+  "auth.callReady.registeredElsewhere": Record<string, never>;
+  "auth.callReady.toolNotAllowed": Record<string, never>;
   "auth.claim.expired": Record<string, never>;
   "auth.claim.invalidLink": Record<string, never>;
   "auth.claim.passwordRecheck": Record<string, never>;
@@ -13602,7 +13638,9 @@ export interface MessageArgs {
   "auth.personalCall.agentNotAllowed": Record<string, never>;
   "auth.personalCall.callDefault": Record<string, never>;
   "auth.personalCall.channelMemberOnly": Record<string, never>;
+  "auth.personalCall.classificationPending": Record<string, never>;
   "auth.personalCall.folderNotFound": Record<string, never>;
+  "auth.personalCall.groupDmConsent": Record<string, never>;
   "auth.personalCall.hostAmbiguous": Record<string, never>;
   "auth.personalCall.hostNotFound": Record<string, never>;
   "auth.personalCall.inputInvalid": Record<string, never>;
@@ -13614,6 +13652,7 @@ export interface MessageArgs {
   "auth.personalCall.poolFull": Record<string, never>;
   "auth.personalCall.promptInvalid": Record<string, never>;
   "auth.personalCall.spawnDisabled": Record<string, never>;
+  "auth.personalCall.toolDisabled": Record<string, never>;
   "auth.phoneKey.title": Record<string, never>;
   "auth.phoneKeyAction.enroll": Record<string, never>;
   "auth.phoneKeyAction.openSettings": Record<string, never>;
@@ -14277,9 +14316,11 @@ export interface MessageArgs {
   "chat.pending.sending": Record<string, never>;
   "chat.personalAgent.received": Record<string, never>;
   "chat.personalCall.channelAudience": Record<string, never>;
+  "chat.personalCall.destination": { host: string; tool: string };
   "chat.personalCall.dismiss": Record<string, never>;
   "chat.personalCall.dmAudience": Record<string, never>;
   "chat.personalCall.messageOnly": Record<string, never>;
+  "chat.personalCall.openDeviceSettings": Record<string, never>;
   "chat.personalCall.replayed": Record<string, never>;
   "chat.personalCall.retry": Record<string, never>;
   "chat.personalCall.retrying": Record<string, never>;
@@ -17290,6 +17331,7 @@ export interface MessageArgs {
   "settings.myTheme.unchanged": Record<string, never>;
   "settings.notifications.alwaysDetail": Record<string, never>;
   "settings.notifications.checking": Record<string, never>;
+  "settings.notifications.openSystemSettings": Record<string, never>;
   "settings.notifications.phoneDelayDescription": Record<string, never>;
   "settings.notifications.phoneDelayFiveMinutes": Record<string, never>;
   "settings.notifications.phoneDelayLabel": Record<string, never>;

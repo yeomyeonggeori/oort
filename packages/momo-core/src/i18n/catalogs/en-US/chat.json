@@ -219,6 +219,8 @@
   "chat.personalCall.dmAudience": "Only the other person in this conversation can read it",
   "chat.personalCall.retry": "Send again",
   "chat.personalCall.dismiss": "Dismiss notification",
+  "chat.personalCall.destination": "Your Mac · {host} · {tool}",
+  "chat.personalCall.openDeviceSettings": "Open Settings › Devices",
   "chat.aiCard.teamDenied": "Only operators can change and check the team key.",
   "chat.aiCard.teamEmpty": "Not set yet. Team agents need a key to respond",
   "chat.aiCard.operatorFoot": "Only operators can see this field. The key is sealed in the server vault and is write-only.",
