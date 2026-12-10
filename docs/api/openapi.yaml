@@ -30995,6 +30995,22 @@ components:
             시작했습니다」, then 「허들 · N분」 or 「허들 · 1분 미만」). A client
             that meets another `kind` or a higher `v` draws `body` as an
             ordinary system line, and ignores props fields it does not know.
+            #5594 and #6743 (ADR-0220 P2 ③ and P3 (b), ADR-0188 D7 and D8): when
+            a work session stops, or the Mac does not start it, the server
+            writes one **server-owned** `type: system` line with `kind:
+            work_session_notice` and `schema: momo.work_session.notice.v1`. A
+            `work_session_notice` line's `code` is one of `host_lost`,
+            `spawn_refused`, `failed`, `permission_expired`. A
+            `spawn_refused` line carries `reason`, one of `login_required`,
+            `folder_missing`, `host_busy`, `mode_refused`,
+            `config_unverified`, `tool_not_allowed`, `start_failed`, `other`;
+            the Mac's own `errorLabel` (`POST …/work-controls/{workControlId}/ack`
+            with `ok: false`) becomes a reason only when it equals a label the
+            server knows, and its text is never copied into the line. `body` is
+            the fixed Korean sentence for the code and the reason, and each fact
+            has one line. A client that meets a `code` or `reason` it does not
+            know draws `body` as an ordinary system line and never shows the
+            raw value.
         runId:
           type: string
           format: uuid
