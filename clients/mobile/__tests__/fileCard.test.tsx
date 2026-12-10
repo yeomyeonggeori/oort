@@ -1,7 +1,7 @@
 import type {MessageAttachment} from '@momo/core/lib/api';
 import {NetworkError} from '@momo/core/lib/http';
 import {installCoreHost, resetCoreHost, type SessionPort} from '@momo/core/runtime/host';
-import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
+import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 import React from 'react';
 import {AccessibilityInfo, Share} from 'react-native';
 
@@ -9,6 +9,7 @@ import {FixedScheme} from '../src/design/theme';
 import {TOUCH_TARGET} from '../src/design/tokens';
 import {AttachmentList} from '../src/features/attachments/AttachmentList';
 import {
+  cachedAttachmentFile,
   downloadAttachmentFile,
   forgetAttachmentContent,
   resetAttachmentContentForTest,
@@ -47,6 +48,13 @@ jest.mock('../src/session/useSession', () => ({
 }));
 
 interface FileSystemMock {
+  File: {
+    downloadFileAsync: (
+      url: string,
+      destination: {uri: string},
+      options: {onProgress?: (value: {bytesWritten: number; totalBytes: number}) => void},
+    ) => Promise<{uri: string}>;
+  };
   __files: Set<string>;
   __reset: () => void;
   __state: {
@@ -58,6 +66,7 @@ interface FileSystemMock {
       };
     }>;
     failure: Error | null;
+    failures: Error[];
     progress: Array<{bytesWritten: number; totalBytes: number}>;
     pick: {directory: string; cancel: boolean; failure: Error | null};
     pickCalls: number;
@@ -529,12 +538,111 @@ describe('보안 · 계정 격리 · 안전한 파일 경로 (음성 대조 + �
     expect(screen.getByTestId('attachment-download-ready')).toBeTruthy();
     sameAccount.unmount();
 
-    // 음성 대조: 세션 경계(로그아웃/계정 전환) 후 계정 B 는 장면 ① 부터 시작해야 한다.
-    forgetAttachmentContent();
+    // 음성 대조 1: 기억을 비우지 않은 채 계정만 B 로 바뀌어도 A 의 「받았어요」는 B 에게 보이지 않는다(기억의 키가 계정마다 따로다).
     signInAs('seoyeon');
+    const otherAccount = render(<AttachmentList channelId="ch" attachments={[PDF]} />);
+    expect(screen.getByTestId('attachment-download-idle')).toBeTruthy();
+    expect(screen.queryByTestId('attachment-download-ready')).toBeNull();
+    expect(screen.queryByTestId('attachment-ready-actions')).toBeNull();
+    otherAccount.unmount();
+
+    // 음성 대조 2: 세션 경계(로그아웃 · 만료 · 계정 교체)를 지나면 같은 계정 A 로 돌아와도 장면 ① 부터 시작한다.
+    forgetAttachmentContent();
+    signInAs('doyun');
     render(<AttachmentList channelId="ch" attachments={[PDF]} />);
     expect(screen.getByTestId('attachment-download-idle')).toBeTruthy();
     expect(screen.queryByTestId('attachment-ready-actions')).toBeNull();
+  });
+
+  it.each([
+    ['받기 성공', true],
+    ['받기 실패', false],
+  ])(
+    '세션 경계 뒤 늦게 온 답(%s)은 카드에 그리지도 기억하지도 않는다',
+    async (_label, succeeds) => {
+      const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+      let reportProgress: (value: {bytesWritten: number; totalBytes: number}) => void = () => {};
+      let settle: () => void = () => {};
+      jest
+        .spyOn(fileSystem.File, 'downloadFileAsync')
+        .mockImplementationOnce(
+          (_url, destination, options) =>
+            new Promise((resolve, reject) => {
+              reportProgress = value => options.onProgress?.(value);
+              settle = () => {
+                if (succeeds) {
+                  fileSystem.__files.add(destination.uri);
+                  resolve(destination);
+                } else {
+                  reject(new Error('server 500'));
+                }
+              };
+            }),
+        );
+
+      // 계정 A 가 받기를 시작한다(답은 아직 오지 않음).
+      signInAs('doyun');
+      const first = render(<AttachmentList channelId="ch" attachments={[PDF]} />);
+      fireEvent.press(screen.getByTestId('attachment-item'));
+      expect(screen.getByTestId('attachment-downloading')).toBeTruthy();
+
+      // 세션 경계 → 계정 B.
+      act(() => {
+        forgetAttachmentContent();
+      });
+      signInAs('seoyeon');
+      first.unmount();
+      announce.mockClear();
+      const other = render(<AttachmentList channelId="ch" attachments={[PDF]} />);
+      expect(screen.getByTestId('attachment-download-idle')).toBeTruthy();
+
+      // A 의 요청에 늦은 진행률과 답이 온다.
+      await act(async () => {
+        reportProgress({bytesWritten: 1, totalBytes: 2});
+        settle();
+        await new Promise(resolve => setImmediate(resolve));
+      });
+
+      // B 의 카드는 그대로 장면 ①, 받음 · 실패 알림도 없다.
+      expect(screen.getByTestId('attachment-download-idle')).toBeTruthy();
+      expect(screen.queryByTestId('attachment-ready-actions')).toBeNull();
+      expect(announce).not.toHaveBeenCalled();
+      other.unmount();
+
+      // 다시 계정 A 로 돌아와도 늦은 답은 기억에 남지 않았다 — 장면 ① 이고 받은 파일 기억도 없다.
+      signInAs('doyun');
+      render(<AttachmentList channelId="ch" attachments={[PDF]} />);
+      expect(screen.getByTestId('attachment-download-idle')).toBeTruthy();
+      expect(screen.queryByTestId('attachment-downloading')).toBeNull();
+      expect(screen.queryByTestId('attachment-download-ready')).toBeNull();
+      expect(screen.queryByTestId('attachment-download-failed')).toBeNull();
+      expect(cachedAttachmentFile('ws', 'ch', PDF.id)).toBeNull();
+    },
+  );
+
+  it('같은 첨부를 두 곳이 동시에 받다 실패하면 두 곳 모두 같은 실패를 받고, 처리 안 된 거절이 남지 않으며, 다음 시도는 새 요청이다', async () => {
+    const failure = new Error('server 500');
+    fileSystem.__state.failures = [failure];
+
+    // 타임라인과 스레드가 같은 첨부를 같은 순간에 받는다 — 둘째는 첫째 요청에 합류한다.
+    const timeline = downloadAttachmentFile('ws', 'ch', PDF, () => {});
+    const thread = downloadAttachmentFile('ws', 'ch', PDF, () => {});
+    const [fromTimeline, fromThread] = await Promise.allSettled([timeline, thread]);
+    expect(fileSystem.__state.downloads).toHaveLength(1);
+    expect(fromTimeline.status).toBe('rejected');
+    expect(fromThread.status).toBe('rejected');
+    expect((fromTimeline as PromiseRejectedResult).reason).toBe(failure);
+    expect((fromThread as PromiseRejectedResult).reason).toBe(failure);
+
+    // 처리 안 된 거절은 마이크로태스크가 다 돈 뒤에 알려지고, 시험 러너가 그것을 이 시험의 실패로 올린다.
+    // 그래서 이 시험이 끝나기 전에 두 차례 더 기다린다.
+    await new Promise(resolve => setImmediate(resolve));
+    await new Promise(resolve => setImmediate(resolve));
+
+    // 다음 시도는 실패한 요청을 이어받지 않고 새로 받는다.
+    const retried = await downloadAttachmentFile('ws', 'ch', PDF, () => {});
+    expect(fileSystem.__state.downloads).toHaveLength(2);
+    expect(fileSystem.__files.has(retried.uri)).toBe(true);
   });
 
   it('파일명의 # · ? · % · 선두 점은 캐시 경로에서 안전하게 치환된다', async () => {

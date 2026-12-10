@@ -297,9 +297,12 @@ export async function downloadAttachmentFile(
         inflightProgress.set(key, listeners);
       }
       listeners.add(onProgress);
-      void active.finally(() => {
+      // 진행률 구독만 걷어 낸다. 성공 · 실패 둘 다 같은 정리라서 `then(detach, detach)`로 받아 곁가지 약속이 거절로
+      // 남지 않게 한다 — 원 요청의 결과(실패 포함)는 아래 `return active`로 부른 쪽에 그대로 간다.
+      const detach = (): void => {
         listeners?.delete(onProgress);
-      });
+      };
+      void active.then(detach, detach);
     }
     return active;
   }
