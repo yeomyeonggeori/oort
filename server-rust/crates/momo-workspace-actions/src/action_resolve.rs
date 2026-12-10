@@ -17,9 +17,10 @@ use momo_messaging::name_guard::{
     validated_agent_status_emoji, validated_agent_status_text, validated_agent_tagline, RosterName,
 };
 use momo_messaging::{
-    load_roster_names_in_tx, lock_display_name_namespace_in_tx, normalize_channel_kind,
-    normalize_channel_name, normalize_channel_topic, read_agent_card_in_tx, AgentCard, FieldPatch,
-    PinAction,
+    create_hits_general_lock, fold_channel_name, load_roster_names_in_tx,
+    lock_display_name_namespace_in_tx, normalize_channel_kind, normalize_channel_name,
+    normalize_channel_topic, read_agent_card_in_tx, AgentCard, FieldPatch, PinAction,
+    LOCKED_CHANNEL_NAME,
 };
 use momo_settings::{
     is_valid_handle, merge_workspace_settings, normalized_invite_role, read_workspace_settings,
@@ -775,6 +776,12 @@ pub fn channel_create_args(args: &Value) -> Result<ValidatedActionArgs, ActionRe
         optional_string(object, "name")?.ok_or_else(|| ActionRejection::new("name is required"))?;
     let name = normalize_channel_name(raw_name)
         .map_err(|invalid| ActionRejection::new(invalid.to_string()))?;
+    // ADR-0225 D10 (#6550): archiving `general` never frees the name for a new channel.
+    if create_hits_general_lock(&name) {
+        return Err(ActionRejection::new(
+            "the general channel cannot be renamed or taken as a name",
+        ));
+    }
     // Private unless the proposal says otherwise, and `dm` is not a kind here.
     let kind_raw = optional_string(object, "kind")?;
     if let Some(kind) = kind_raw {
@@ -2437,11 +2444,34 @@ pub async fn resolve_visible_channel_in_tx(
     }))
 }
 
-/// ADR-0225 D7: a live public or private channel whose name is a **different** name
-/// that reads the same as the proposed `name`
+/// ADR-0225 D7 · D10 (#6594): whether `proposed` looks like the reserved
+/// `general` channel name ([`LOCKED_CHANNEL_NAME`]).
+///
+/// Checked on agent `channel.create` proposals and decisions even when the
+/// workspace's `general` channel is archived (or absent), matching the create
+/// path's post-archive `general` lock while leaving look-alikes of other
+/// archived channels allowed.
+pub fn proposed_channel_name_looks_like_general(proposed: &str) -> bool {
+    channel_names_look_alike(LOCKED_CHANNEL_NAME, proposed)
+}
+
+/// What [`lookalike_channel_in_tx`] matched.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LookalikeChannelMatch {
+    /// A concrete public/private channel row in this workspace (live, or an
+    /// archived `general` channel).
+    Channel(Uuid),
+    /// The reserved `general` channel name (`LOCKED_CHANNEL_NAME`), when no
+    /// `general` row exists in the workspace.
+    LockedGeneral,
+}
+
+/// ADR-0225 D7 · D10: a live public or private channel — or the workspace's
+/// archived/reserved `general` channel (#6594) — whose name is a **different**
+/// name that reads the same as the proposed `name`
 /// ([`channel_names_look_alike`]), or `None`.
 ///
-/// Which channels are compared depends on when this runs — here and nowhere else:
+/// Which live channels are compared depends on when this runs — here and nowhere else:
 ///
 /// * on the **proposal**, the channels the proposer can see (open to people, or the
 ///   agent a live member — the [`resolve_visible_channel_in_tx`] rule). A
@@ -2452,13 +2482,18 @@ pub async fn resolve_visible_channel_in_tx(
 ///   The tap is then refused like a name taken since the proposal
 ///   (`action_args_invalid`), which tells nobody more than that, and a look-alike
 ///   made between the proposal and the tap is caught.
+/// * in **both** stages, `LOCKED_CHANNEL_NAME` (`"general"`) is always compared
+///   even after the workspace's `general` channel has been archived, so archiving
+///   `general` never lets an agent raise an approval card for a `general`
+///   look-alike. Because `"general"` is a fixed reserved name, refusing its
+///   look-alikes reveals nothing about any private channel.
 async fn lookalike_channel_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     proposer_member_id: Uuid,
     name: &str,
     origin: ArgsOrigin,
-) -> Result<Option<Uuid>, momo_db::DbError> {
+) -> Result<Option<LookalikeChannelMatch>, momo_db::DbError> {
     let seen_by = match origin {
         ArgsOrigin::Proposal => Some(proposer_member_id),
         ArgsOrigin::Stored => None,
@@ -2476,10 +2511,35 @@ async fn lookalike_channel_in_tx(
         .bind(seen_by)
         .fetch_all(&mut *conn)
         .await?;
-    Ok(rows
+    if let Some((id, _)) = rows
         .into_iter()
         .find(|(_, existing)| channel_names_look_alike(existing, name))
-        .map(|(id, _)| id))
+    {
+        return Ok(Some(LookalikeChannelMatch::Channel(id)));
+    }
+
+    if proposed_channel_name_looks_like_general(name) {
+        let rows: Vec<(Uuid, String)> = momo_db::sqlx::query_as(
+            "SELECT c.id, c.name FROM channel c \
+              WHERE c.workspace_id = $1 \
+                AND c.kind IN ('public', 'private') \
+                AND c.name IS NOT NULL \
+              ORDER BY (c.archived_at IS NULL) DESC, c.id",
+        )
+        .bind(workspace_id)
+        .fetch_all(&mut *conn)
+        .await?;
+        let general_id = rows
+            .into_iter()
+            .find(|(_, existing)| fold_channel_name(existing) == LOCKED_CHANNEL_NAME)
+            .map(|(id, _)| id);
+        return Ok(Some(match general_id {
+            Some(id) => LookalikeChannelMatch::Channel(id),
+            None => LookalikeChannelMatch::LockedGeneral,
+        }));
+    }
+
+    Ok(None)
 }
 
 /// Look `handles` up among the workspace's active members.
@@ -3186,9 +3246,13 @@ pub async fn resolve_action_with_origin_in_tx(
                                 ArgsOrigin::Proposal => "proposal",
                                 ArgsOrigin::Stored => "decision",
                             },
-                            // An id, never a name: who reads the audit log may not be
-                            // in that private channel.
-                            "similar_channel_id": similar.to_string(),
+                            // An id (or null for the reserved `general` lock with no row),
+                            // never a name: who reads the audit log may not be in that
+                            // private channel.
+                            "similar_channel_id": match similar {
+                                LookalikeChannelMatch::Channel(id) => Value::String(id.to_string()),
+                                LookalikeChannelMatch::LockedGeneral => Value::Null,
+                            },
                         }),
                     ),
                 )
@@ -4976,6 +5040,68 @@ mod tests {
             long_domain.as_str(),
         ] {
             assert!(!plausible_egress_domain(bad), "{bad:?}");
+        }
+    }
+
+    /// ADR-0225 D10 (#6550): an agent cannot propose `channel.create` for `general`
+    /// under any folded spelling, while ordinary names and D7 lookalikes still pass
+    /// the pure argument check.
+    #[test]
+    fn channel_create_args_locks_every_folded_general_spelling_and_allows_others() {
+        for locked in [
+            "general",
+            "General",
+            "  GENERAL  ",
+            "\u{FF47}\u{FF45}\u{FF4E}\u{FF45}\u{FF52}\u{FF41}\u{FF4C}",
+        ] {
+            for kind in [None, Some("public"), Some("private")] {
+                let mut payload = json!({ "name": locked });
+                if let Some(kind) = kind {
+                    payload["kind"] = json!(kind);
+                }
+                let err = channel_create_args(&payload)
+                    .expect_err("general channel.create proposal must be refused");
+                assert_eq!(err.status, 400, "{payload}");
+            }
+        }
+        for allowed in ["general-2", "lounge", "g\u{0435}neral"] {
+            assert!(
+                channel_create_args(&json!({ "name": allowed })).is_ok(),
+                "{allowed:?} should pass pure channel.create validation"
+            );
+        }
+    }
+
+    /// ADR-0225 D7 · D10 (#6594): `general` look-alikes are detected regardless of
+    /// whether the workspace's `general` channel is live or archived, while ordinary
+    /// names and look-alikes of other names pass.
+    #[test]
+    fn proposed_channel_name_looks_like_general_blocks_lookalikes_and_allows_others() {
+        for lookalike in [
+            "g\u{0435}neral",
+            "gen\u{0435}r\u{0430}l",
+            "g\u{04bd}neral",
+            "g\u{0435}ne\u{0433}al",
+            "  G\u{0415}NERAL  ",
+        ] {
+            assert!(
+                proposed_channel_name_looks_like_general(lookalike),
+                "{lookalike:?} must be caught as a general look-alike"
+            );
+        }
+        for allowed in [
+            "general-2",
+            "general_chat",
+            "lounge",
+            "l\u{0435}gacy",
+            // Exact folded `general` is caught by `create_hits_general_lock`, not D7 look-alike.
+            "general",
+            "General",
+        ] {
+            assert!(
+                !proposed_channel_name_looks_like_general(allowed),
+                "{allowed:?} must not trigger the archived-general look-alike guard"
+            );
         }
     }
 }

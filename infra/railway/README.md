@@ -82,8 +82,8 @@ from `WORKER_POSTGRES_PASSWORD` and `POSTGRES_DB` (hand-mapped table below).
 
 `scripts/self_host_env.sh --platform railway` (alias `--railway`; the two are
 byte-identical) reads `RAILWAY_PUBLIC_DOMAIN` and `DATABASE_URL` and prints the
-canonical generator key set (heredoc keys + `oort_public_edge_env_keys`, 45)
-plus `MOMO_SELF_HOST_PLATFORM=railway` outside the heredoc (46). The team
+canonical generator key set (heredoc keys + `oort_public_edge_env_keys`, 47)
+plus `MOMO_SELF_HOST_PLATFORM=railway` outside the heredoc (48). The team
 instance uses `--claim` (zero-base onboarding: the first owner sets their own
 password). Write it outside the repo and outside any scratch directory:
 
@@ -99,9 +99,10 @@ Missing `RAILWAY_PUBLIC_DOMAIN` or `DATABASE_URL` is a hard fail (the compose
 
 | Key | Source |
 |---|---|
-| heredoc + `OORT_SITE_ADDRESS` + `OORT_CSP_CONNECT_SRC` | generator (45) |
+| heredoc + `OORT_SITE_ADDRESS` + `OORT_CSP_CONNECT_SRC` | generator (47) |
 | `MOMO_SELF_HOST_PLATFORM=railway` | stamp outside the heredoc (#2328). `railway.json` `notes.platformStamp`. |
 | `NOTIFIER_POSTGRES_PASSWORD` / `NOTIFIER_DATABASE_URL` | generator (#2193). Role `momo_notifier`, BYPASSRLS, table-scoped GRANTs. |
+| `MOMO_INSTANCE_ID` | generator (#6552). Shared identically by `api` and `agent-worker` via `${{shared.MOMO_INSTANCE_ID}}`; trailing newlines or control characters stop boot. |
 
 1. Paste the file into **Project Settings → Shared Variables** (Raw Editor).
    Then open `OORT_CSP_CONNECT_SRC` and `CENTRIFUGO_ALLOWED_ORIGINS` and check

@@ -14,14 +14,19 @@ mod common;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use common::{serve_state, DEFAULT_REALTIME_URL, TEST_JWT_SECRET, TEST_PASSWORD};
+use momo_agent::{create_agent_run_in_tx, NewAgentRun, RunTrigger};
 use momo_agent_worker::oauth::{MockTokenRefresher, RefreshError, RefreshedTokens, TokenRefresher};
-use momo_agent_worker::provider::MockChatProvider;
-use momo_agent_worker::{AgentWorker, WorkerConfig, VAULT_CLOSED_SOURCE};
+use momo_agent_worker::provider::{ChatProvider, MockChatProvider};
+use momo_agent_worker::summary::SummaryModel;
+use momo_agent_worker::{AgentWorker, DrainStats, WorkerConfig, VAULT_CLOSED_SOURCE};
 use momo_db::sqlx;
-use momo_db::{with_tenant_tx, PgPool};
+use momo_db::{with_provider_link_admin_tx, with_tenant_tx, PgPool};
+use momo_messaging::{send_message_in_tx, NewMessage};
+use momo_outbox::{emit_outbox, OutboxKind};
 use momo_provider_probe::{ProbeMethod, ProbeOutcome, ProbeReport, ProbeTarget, ProviderProbe};
 use momo_server::config::SettingsConfig;
 use momo_server::routes::provider_link::MODEL_VAULT_CLOSED_CODE;
@@ -29,16 +34,17 @@ use momo_server::AppState;
 use momo_settings::{
     collect_model_vault_legacy_inventory, decrypt_chain_entry_for_vault, decrypt_link_for_vault,
     decrypt_personal_link_for_vault, key_fingerprint, open_bearer, read_chain, read_link,
-    read_owner_key_for_agent, reseal_link_envelope, seal_bearer, seal_v2, upsert_link,
-    upsert_link_envelope, EgressPolicy, LegacyOwnerScope, LinkCredential, ModelCredentialPurpose,
-    ModelCredentialScope, ModelOpenError, ModelVaultBinding, ModelVaultConfig, ModelVaultMasterKey,
-    NewProviderLinkEnvelope, OpenAiOAuthCredential, ProviderConfig, ProviderMode, QuarantineReason,
-    ResealProviderLinkEnvelope, MODEL_ENVELOPE_FORMAT_LEGACY, MODEL_ENVELOPE_FORMAT_V2,
-    MODEL_ENVELOPE_VERSION_V2,
+    read_owner_key_for_agent, redacted_endpoint_label, reseal_link_envelope, seal_bearer, seal_v2,
+    upsert_agent_pin, upsert_default_ai, upsert_link, upsert_link_envelope, DefaultAiRole,
+    EgressPolicy, LegacyOwnerScope, LinkCredential, ModelCredentialPurpose, ModelCredentialScope,
+    ModelOpenError, ModelVaultBinding, ModelVaultConfig, ModelVaultMasterKey,
+    NewProviderLinkEnvelope, OpenAiOAuthCredential, PinKind, ProviderConfig, ProviderMode,
+    ProviderSource, QuarantineReason, ResealProviderLinkEnvelope, MODEL_ENVELOPE_FORMAT_LEGACY,
+    MODEL_ENVELOPE_FORMAT_V2, MODEL_ENVELOPE_VERSION_V2, MODEL_VAULT_INVENTORY_ROLE,
 };
 use momo_test_support::{
-    database_url, ensure_schema_and_roles, momo_app_pool, momo_worker_pool, superuser_pool,
-    test_lock,
+    database_url, ensure_schema_and_roles, momo_app_pool, momo_relay_pool, momo_worker_pool,
+    superuser_pool, test_lock,
 };
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -55,7 +61,21 @@ struct Fixture {
 }
 
 async fn clear_model_vault_tables(su: &PgPool) {
+    // Ensure `momo_worker` can read `provider_link` even if an earlier test
+    // panicked while exercising the first-read DB error window (#6552).
+    sqlx::query("GRANT SELECT ON TABLE provider_link TO momo_worker")
+        .execute(su)
+        .await
+        .expect("restore momo_worker SELECT on provider_link");
+    sqlx::query(
+        "UPDATE outbox SET status = 'done', processed_at = now() \
+          WHERE kind = 'agent_job' AND status IN ('pending', 'processing')",
+    )
+    .execute(su)
+    .await
+    .expect("sweep residual agent_jobs");
     for table in [
+        "agent_provider_pin",
         "provider_default_ai",
         "provider_link_chain",
         "provider_link",
@@ -124,9 +144,11 @@ async fn seed_operator_and_personal_agent(su: &PgPool, tag: &str) -> Fixture {
     sqlx::query(
         "INSERT INTO agent (member_id, workspace_id, model, model_source, base_url, \
                             owner_human_id, invocation_scope, uses_owner_key, \
-                            max_concurrent_runs, max_run_steps) \
+                            classification, classification_status, classification_source, \
+                            classified_at, max_concurrent_runs, max_run_steps) \
          VALUES ($1, $2, 'personal-model', 'instance_default', 'https://personal.invalid/v1', \
-                 $3, 'owner_only', true, 4, 50)",
+                 $3, 'owner_only', true, 'personal', 'classified', 'legacy_assigned_key', \
+                 now(), 4, 50)",
     )
     .bind(personal_agent)
     .bind(workspace)
@@ -1053,15 +1075,111 @@ async fn legacy_inventory_counts_synthetic_pg_rows_quarantines_mismatches_and_ke
     .await
     .unwrap();
 
-    let mut conn = su.acquire().await.unwrap();
+    // #6476 Acceptance #2: run legacy inventory under the designated operational
+    // role (`momo_worker`, NOSUPERUSER BYPASSRLS), and verify that ordinary
+    // `momo_app` (direct, tenant tx, and provider_link_admin tx), unrelated
+    // `momo_relay`, and superuser connections are all refused rather than
+    // silently undercounting.
+    let worker_pool = momo_worker_pool().await;
+    let relay_pool = momo_relay_pool().await;
+
+    let mut worker_conn = worker_pool.acquire().await.unwrap();
+    let (worker_role, worker_super, worker_bypass): (String, bool, bool) = sqlx::query_as(
+        "SELECT current_user::text, rolsuper, rolbypassrls \
+           FROM pg_roles WHERE rolname = current_user",
+    )
+    .fetch_one(&mut *worker_conn)
+    .await
+    .unwrap();
+    assert_eq!(worker_role, MODEL_VAULT_INVENTORY_ROLE);
+    assert!(!worker_super, "momo_worker must not be superuser");
+    assert!(worker_bypass, "momo_worker must hold BYPASSRLS");
+
     let report = collect_model_vault_legacy_inventory(
-        &mut conn,
+        &mut worker_conn,
         "production",
         false,
         &EgressPolicy::default(),
     )
     .await
-    .expect("collect inventory");
+    .expect("collect inventory as designated momo_worker role");
+
+    // Negative controls: ordinary `momo_app`, unrelated `momo_relay`, and superuser
+    // MUST fail explicitly instead of silently returning 0 / partial counts.
+    {
+        let mut app_conn = app_pool.acquire().await.unwrap();
+        let (app_role, app_super, app_bypass): (String, bool, bool) = sqlx::query_as(
+            "SELECT current_user::text, rolsuper, rolbypassrls \
+               FROM pg_roles WHERE rolname = current_user",
+        )
+        .fetch_one(&mut *app_conn)
+        .await
+        .unwrap();
+        assert_eq!(app_role, "momo_app");
+        assert!(!app_super && !app_bypass);
+        collect_model_vault_legacy_inventory(
+            &mut app_conn,
+            "production",
+            false,
+            &EgressPolicy::default(),
+        )
+        .await
+        .expect_err("momo_app must be refused rather than silently undercounting");
+    }
+    let tenant_err = with_tenant_tx(&app_pool, fx.workspace, |conn| {
+        Box::pin(async move {
+            collect_model_vault_legacy_inventory(
+                conn,
+                "production",
+                false,
+                &EgressPolicy::default(),
+            )
+            .await
+        })
+    })
+    .await;
+    assert!(
+        tenant_err.is_err(),
+        "momo_app inside tenant tx must still be refused by inventory role gate"
+    );
+    let admin_guc_err = with_provider_link_admin_tx(&app_pool, fx.workspace, |conn| {
+        Box::pin(async move {
+            collect_model_vault_legacy_inventory(
+                conn,
+                "production",
+                false,
+                &EgressPolicy::default(),
+            )
+            .await
+        })
+    })
+    .await;
+    assert!(
+        admin_guc_err.is_err(),
+        "momo_app with provider_link_admin GUC must still be refused (personal_provider_link is cross-tenant)"
+    );
+    {
+        let mut relay_conn = relay_pool.acquire().await.unwrap();
+        collect_model_vault_legacy_inventory(
+            &mut relay_conn,
+            "production",
+            false,
+            &EgressPolicy::default(),
+        )
+        .await
+        .expect_err("momo_relay must be refused even though it holds BYPASSRLS");
+    }
+    {
+        let mut su_conn = su.acquire().await.unwrap();
+        collect_model_vault_legacy_inventory(
+            &mut su_conn,
+            "production",
+            false,
+            &EgressPolicy::default(),
+        )
+        .await
+        .expect_err("superuser must be refused so tests/ops always use momo_worker");
+    }
 
     assert_eq!(report.counts.primary, 1);
     assert_eq!(report.counts.disabled_fallback, 2);
@@ -1382,6 +1500,1237 @@ async fn worker_oauth_refresh_preserves_legacy_format_when_switch_on_and_round_t
         .expect_err("v2 refresh without installation_id must fail closed");
     assert!(matches!(err, RefreshError::VaultClosed(_)));
     assert!(no_inst_refresher.calls().is_empty());
+
+    clear_model_vault_tables(&su).await;
+}
+
+struct TurnFixture {
+    workspace: Uuid,
+    human: Uuid,
+    channel: Uuid,
+    pinned_agent: Uuid,
+    default_ai_agent: Uuid,
+}
+
+async fn seed_turn_fixture(su: &PgPool, tag: &str) -> TurnFixture {
+    let workspace = Uuid::new_v4();
+    let human = Uuid::new_v4();
+    let channel = Uuid::new_v4();
+    let pinned_agent = Uuid::new_v4();
+    let default_ai_agent = Uuid::new_v4();
+
+    sqlx::query("INSERT INTO workspace (id, slug, name) VALUES ($1, $2, $2)")
+        .bind(workspace)
+        .bind(format!("{tag}-{workspace}"))
+        .execute(su)
+        .await
+        .expect("workspace");
+
+    for (id, kind, display, handle) in [
+        (human, "human", "operator", format!("op-{}", human.simple())),
+        (
+            pinned_agent,
+            "agent",
+            "pinned-bot",
+            format!("pinned-{}", pinned_agent.simple()),
+        ),
+        (
+            default_ai_agent,
+            "agent",
+            "default-bot",
+            format!("default-{}", default_ai_agent.simple()),
+        ),
+    ] {
+        sqlx::query(
+            "INSERT INTO member (id, workspace_id, kind, status, display_name, handle) \
+             VALUES ($1, $2, $3::member_kind, 'active', $4, $5)",
+        )
+        .bind(id)
+        .bind(workspace)
+        .bind(kind)
+        .bind(display)
+        .bind(handle)
+        .execute(su)
+        .await
+        .expect("member");
+        sqlx::query(
+            "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+             VALUES ($1, $2, 'owner')",
+        )
+        .bind(workspace)
+        .bind(id)
+        .execute(su)
+        .await
+        .expect("workspace_membership");
+    }
+
+    for (agent_id, model, model_source) in [
+        (pinned_agent, "pinned-model", "agent"),
+        (default_ai_agent, "hermes-agent", "instance_default"),
+    ] {
+        sqlx::query(
+            "INSERT INTO agent (member_id, workspace_id, model, model_source, base_url, \
+                                owner_human_id, max_concurrent_runs, max_run_steps) \
+             VALUES ($1, $2, $3, $4, 'https://gateway.invalid/v1', $5, 4, 50)",
+        )
+        .bind(agent_id)
+        .bind(workspace)
+        .bind(model)
+        .bind(model_source)
+        .bind(human)
+        .execute(su)
+        .await
+        .expect("agent");
+    }
+
+    sqlx::query("INSERT INTO channel (id, workspace_id, kind, name) VALUES ($1, $2, 'public', $3)")
+        .bind(channel)
+        .bind(workspace)
+        .bind(format!("c6476-{}", &channel.simple().to_string()[..8]))
+        .execute(su)
+        .await
+        .expect("channel");
+    sqlx::query("INSERT INTO channel_seq (channel_id, workspace_id, last_seq) VALUES ($1, $2, 0)")
+        .bind(channel)
+        .bind(workspace)
+        .execute(su)
+        .await
+        .expect("channel_seq");
+    for member in [human, pinned_agent, default_ai_agent] {
+        sqlx::query(
+            "INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3)",
+        )
+        .bind(workspace)
+        .bind(channel)
+        .bind(member)
+        .execute(su)
+        .await
+        .expect("membership");
+    }
+
+    TurnFixture {
+        workspace,
+        human,
+        channel,
+        pinned_agent,
+        default_ai_agent,
+    }
+}
+
+async fn enqueue_agent_mention(
+    pool: &PgPool,
+    fx: &TurnFixture,
+    agent_id: Uuid,
+    model: &str,
+    model_source: Option<&str>,
+) -> Uuid {
+    let (workspace_id, channel_id, human) = (fx.workspace, fx.channel, fx.human);
+    let model = model.to_string();
+    let model_source = model_source.map(str::to_string);
+    with_tenant_tx(pool, workspace_id, move |conn| {
+        Box::pin(async move {
+            let sent = send_message_in_tx(
+                conn,
+                workspace_id,
+                NewMessage::text(channel_id, human, "답해 줘".to_string()),
+            )
+            .await?;
+            let created = create_agent_run_in_tx(
+                conn,
+                workspace_id,
+                NewAgentRun {
+                    channel_id,
+                    trigger: RunTrigger::Mention {
+                        message_id: sent.message.id,
+                        agent_member_id: agent_id,
+                    },
+                    parent_run_id: None,
+                    max_steps: 50,
+                    depth: 0,
+                    input: json!({
+                        "schema": "momo.agent_run.input.v0",
+                        "surface": "mention",
+                        "prompt": "답해 줘",
+                        "depth": 0,
+                    }),
+                },
+            )
+            .await?;
+            emit_outbox(
+                &mut *conn,
+                workspace_id,
+                OutboxKind::AgentJob,
+                "publish",
+                &json!({
+                    "run_id": created.id,
+                    "workspace_id": workspace_id,
+                    "channel_id": channel_id,
+                    "agent_member_id": agent_id,
+                    "author_member_id": human,
+                    "trigger_message_id": sent.message.id,
+                    "trigger_message_seq": sent.message.seq,
+                    "model": model,
+                    "model_source": model_source,
+                    "prompt": "답해 줘",
+                    "recent_messages": [{
+                        "message_id": sent.message.id,
+                        "channel_id": channel_id,
+                        "seq": sent.message.seq,
+                        "author_member_id": human,
+                        "author_kind": "human",
+                        "author_display": "operator",
+                        "type": "text",
+                        "body": "답해 줘",
+                    }],
+                    "max_output_tokens": 256,
+                    "depth": 0,
+                    "delivery": "worker",
+                    "created_from": "server.message_send.agent_mention.v0",
+                }),
+                Some(agent_id),
+            )
+            .await
+            .map_err(momo_db::DbError::from)?;
+            Ok(created.id)
+        })
+    })
+    .await
+    .expect("enqueue mention")
+}
+
+async fn drain_worker_jobs(worker: &AgentWorker) -> DrainStats {
+    let mut total = DrainStats::default();
+    for _ in 0..8 {
+        let stats = worker.drain_once().await.expect("drain_once");
+        total.claimed += stats.claimed;
+        total.answered += stats.answered;
+        total.skipped += stats.skipped;
+        total.failed += stats.failed;
+        if stats.claimed == 0 {
+            break;
+        }
+    }
+    total
+}
+
+fn build_worker_with_provider(
+    worker_pool: PgPool,
+    provider: Arc<MockChatProvider>,
+    master_key: Option<&str>,
+    model_vault: ModelVaultConfig,
+    env_provider: ProviderConfig,
+) -> AgentWorker {
+    let mut cfg = WorkerConfig::for_target(database_url()).with_model_vault(model_vault);
+    cfg.claim_batch_size = 10;
+    cfg.provider_link_master_key = master_key.map(str::to_string);
+    cfg.provider = env_provider;
+    AgentWorker::new(worker_pool, provider as Arc<dyn ChatProvider>, cfg)
+}
+
+/// #6476 Acceptance #1: when the worker has NO `PROVIDER_LINK_MASTER_KEY`,
+/// an empty `provider_link` or confirmed unmigrated legacy v1 row keeps env
+/// fallback (matching `expression_photo`), while ANY v2 / unknown-format /
+/// corrupt-leading-byte row closes with `VAULT_CLOSED_SOURCE` and 0 env calls.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + #6456 migration applied"]
+async fn worker_without_master_key_closes_on_non_legacy_row_and_keeps_legacy_env_fallback() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let worker_pool = momo_worker_pool().await;
+    clear_model_vault_tables(&su).await;
+    let fx = seed_turn_fixture(&su, "no-mk").await;
+
+    let env_provider = ProviderConfig {
+        mode: ProviderMode::ExternalHermes,
+        base_url: "https://env-6476.example.com/v1".to_string(),
+        bearer: "sk-env-6476-must-not-run-on-v2".to_string(),
+        allow_local_loopback: false,
+    };
+    let vault_cfg = ModelVaultConfig {
+        new_envelope_write_enabled: false,
+        installation_id: Some(INSTALLATION_ID.to_string()),
+        master_key_ref: MASTER_KEY_REF.to_string(),
+        wrap_generation: 1,
+    };
+
+    // (1) Positive control: empty `provider_link` without master key -> env fallback.
+    let provider_empty = Arc::new(MockChatProvider::echo());
+    let worker_empty = build_worker_with_provider(
+        worker_pool.clone(),
+        Arc::clone(&provider_empty),
+        None,
+        vault_cfg.clone(),
+        env_provider.clone(),
+    );
+    let t_empty = worker_empty.resolve_transport().await;
+    assert_eq!(
+        t_empty.endpoint.source,
+        ProviderSource::Environment.as_str()
+    );
+    assert_eq!(t_empty.endpoint.bearer, env_provider.bearer);
+
+    // (2) Positive control: confirmed unmigrated legacy v1 row without master key -> env fallback.
+    let legacy_ct = seal_bearer("sk-legacy-6476-v1", MASTER_KEY).unwrap();
+    sqlx::query(
+        "INSERT INTO provider_link (id, base_url, bearer_ciphertext, mode, updated_by) \
+         VALUES (true, 'https://api.openai.com/v1', $1, 'external-hermes', $2)",
+    )
+    .bind(&legacy_ct)
+    .bind(fx.human)
+    .execute(&su)
+    .await
+    .expect("seed legacy primary");
+    let provider_legacy = Arc::new(MockChatProvider::echo());
+    let worker_legacy = build_worker_with_provider(
+        worker_pool.clone(),
+        Arc::clone(&provider_legacy),
+        None,
+        vault_cfg.clone(),
+        env_provider.clone(),
+    );
+    let t_legacy = worker_legacy.resolve_transport().await;
+    assert_eq!(
+        t_legacy.endpoint.source,
+        ProviderSource::Environment.as_str()
+    );
+    assert_eq!(t_legacy.endpoint.bearer, env_provider.bearer);
+
+    // #6552 Acceptance #4: positive-control real turn on confirmed unmigrated
+    // legacy v1 row without master key MUST invoke the env provider once and
+    // settle `agent_run.status = 'succeeded'`. Use a fresh cold worker so the
+    // turn itself performs the first DB read too.
+    let provider_legacy_turn = Arc::new(MockChatProvider::echo());
+    let worker_legacy_turn = build_worker_with_provider(
+        worker_pool.clone(),
+        Arc::clone(&provider_legacy_turn),
+        None,
+        vault_cfg.clone(),
+        env_provider.clone(),
+    );
+    let legacy_run_id = enqueue_agent_mention(
+        &su,
+        &fx,
+        fx.default_ai_agent,
+        "hermes-agent",
+        Some("instance_default"),
+    )
+    .await;
+    let legacy_stats = drain_worker_jobs(&worker_legacy_turn).await;
+    assert_eq!(
+        legacy_stats.answered, 1,
+        "unmigrated legacy v1 row without master key must answer via env provider"
+    );
+    let legacy_calls = provider_legacy_turn.calls();
+    assert_eq!(
+        legacy_calls.len(),
+        1,
+        "unmigrated legacy v1 row + real turn must call env provider exactly once: {legacy_calls:?}"
+    );
+    assert_eq!(legacy_calls[0].base_url, env_provider.base_url);
+    assert_eq!(legacy_calls[0].bearer, env_provider.bearer);
+    let legacy_run_status: String =
+        sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id = $1")
+            .bind(legacy_run_id)
+            .fetch_one(&su)
+            .await
+            .expect("legacy positive turn agent_run status");
+    assert_eq!(legacy_run_status, "succeeded");
+
+    // (3) Negative controls: v2 row, unknown format 99, and format-1 corrupt leading byte
+    //     MUST all close (`VAULT_CLOSED_SOURCE`) with 0 env fallback and 0 model calls.
+    let cred_id = Uuid::new_v4();
+    let mk = vault_cfg.active_master_key(MASTER_KEY).unwrap();
+    let binding = ModelVaultBinding {
+        installation_id: INSTALLATION_ID.to_string(),
+        purpose: ModelCredentialPurpose::InstanceTeamPrimary,
+        credential_row_id: cred_id,
+        provider: "openai".to_string(),
+        allowed_destination: "https://api.openai.com/v1".to_string(),
+        envelope_format: MODEL_ENVELOPE_VERSION_V2,
+        body_generation: 1,
+        scope: ModelCredentialScope::Installation,
+    };
+    let v2_bytes = seal_v2("sk-v2-6476-no-master", &binding, &mk)
+        .unwrap()
+        .bytes;
+
+    struct NoMasterCase {
+        label: &'static str,
+        fmt: i16,
+        body_gen: Option<i32>,
+        wrap_gen: Option<i32>,
+        key_ref: Option<&'static str>,
+        legacy_bytes: Option<Vec<u8>>,
+        sealed_bytes: Option<Vec<u8>>,
+    }
+    let cases = [
+        NoMasterCase {
+            label: "valid_v2_row_without_master_key",
+            fmt: MODEL_ENVELOPE_FORMAT_V2,
+            body_gen: Some(1),
+            wrap_gen: Some(1),
+            key_ref: Some(MASTER_KEY_REF),
+            legacy_bytes: None,
+            sealed_bytes: Some(v2_bytes),
+        },
+        NoMasterCase {
+            label: "unknown_format_99_without_master_key",
+            fmt: 99,
+            body_gen: None,
+            wrap_gen: None,
+            key_ref: None,
+            legacy_bytes: None,
+            sealed_bytes: Some(vec![99u8; 64]),
+        },
+        NoMasterCase {
+            label: "corrupt_v1_leading_byte_without_master_key",
+            fmt: MODEL_ENVELOPE_FORMAT_LEGACY,
+            body_gen: None,
+            wrap_gen: None,
+            key_ref: None,
+            legacy_bytes: Some(vec![0x99u8; 48]),
+            sealed_bytes: None,
+        },
+    ];
+
+    for case in &cases {
+        sqlx::query("DELETE FROM provider_link")
+            .execute(&su)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO provider_link \
+               (id, credential_id, base_url, bearer_ciphertext, mode, provider_format, \
+                envelope_format, envelope_body_generation, envelope_wrap_generation, \
+                envelope_master_key_ref, sealed_envelope, updated_by) \
+             VALUES (true, $1, 'https://api.openai.com/v1', $2, 'external-hermes', 'openai', \
+                     $3, $4, $5, $6, $7, $8)",
+        )
+        .bind(cred_id)
+        .bind(&case.legacy_bytes)
+        .bind(case.fmt)
+        .bind(case.body_gen)
+        .bind(case.wrap_gen)
+        .bind(case.key_ref)
+        .bind(&case.sealed_bytes)
+        .bind(fx.human)
+        .execute(&su)
+        .await
+        .unwrap();
+
+        let provider = Arc::new(MockChatProvider::echo());
+        let worker = build_worker_with_provider(
+            worker_pool.clone(),
+            Arc::clone(&provider),
+            None,
+            vault_cfg.clone(),
+            env_provider.clone(),
+        );
+        let closed = worker.resolve_transport().await;
+        assert_eq!(
+            closed.endpoint.source, VAULT_CLOSED_SOURCE,
+            "{}: worker without master key must close instead of using env",
+            case.label
+        );
+        assert!(closed.endpoint.bearer.is_empty(), "{}", case.label);
+
+        // Cached second call stays closed.
+        let closed_cached = worker.resolve_transport().await;
+        assert_eq!(
+            closed_cached.endpoint.source, VAULT_CLOSED_SOURCE,
+            "{}: cached transport must stay closed",
+            case.label
+        );
+
+        // A real agent mention turn makes 0 model calls (env key never fires).
+        let run_id = enqueue_agent_mention(
+            &su,
+            &fx,
+            fx.default_ai_agent,
+            "hermes-agent",
+            Some("instance_default"),
+        )
+        .await;
+        let _ = drain_worker_jobs(&worker).await;
+        assert!(
+            provider.calls().is_empty(),
+            "{}: 0 model calls when vault is closed (env key must not run)",
+            case.label
+        );
+        let run_status: String =
+            sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id = $1")
+                .bind(run_id)
+                .fetch_one(&su)
+                .await
+                .unwrap();
+        assert_eq!(
+            run_status, "failed",
+            "{}: run must settle failed",
+            case.label
+        );
+    }
+
+    clear_model_vault_tables(&su).await;
+}
+
+/// #6476 Acceptance #4: isolated PG proof that BOTH per-agent pinned chain hops
+/// (`agent_provider_pin`, position >= 1) and 「기본 AI」 chain hops
+/// (`provider_default_ai`, `team_agent` + `summary`, position >= 1) open a valid
+/// v2 hop (positive control) and fail closed with 0 model calls and 0 fallback
+/// to head / env / other hops on v2 auth failure, unknown format, unknown wrap
+/// generation, row-binding mismatch, or missing master key.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + #6456 migration applied"]
+async fn pin_and_default_ai_chain_hops_open_valid_v2_and_close_on_v2_errors() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let worker_pool = momo_worker_pool().await;
+    clear_model_vault_tables(&su).await;
+    let fx = seed_turn_fixture(&su, "hop-v2").await;
+
+    const HEAD_URL: &str = "https://head-6476.example.com/v1";
+    const HEAD_SECRET: &str = "sk-head-6476-must-not-fallback";
+    const HOP1_URL: &str = "https://hop1-6476.example.com/v1";
+    const HOP1_SECRET: &str = "sk-hop1-6476-v2-target";
+    const HOP2_URL: &str = "https://hop2-6476.example.com/v1";
+    const HOP2_SECRET: &str = "sk-hop2-6476-must-not-fallback";
+    const ENV_URL: &str = "https://env-6476.example.com/v1";
+    const ENV_SECRET: &str = "sk-env-6476-must-not-fallback";
+
+    let env_provider = ProviderConfig {
+        mode: ProviderMode::ExternalHermes,
+        base_url: ENV_URL.to_string(),
+        bearer: ENV_SECRET.to_string(),
+        allow_local_loopback: false,
+    };
+    let vault_cfg = ModelVaultConfig {
+        new_envelope_write_enabled: true,
+        installation_id: Some(INSTALLATION_ID.to_string()),
+        master_key_ref: MASTER_KEY_REF.to_string(),
+        wrap_generation: 1,
+    };
+    let mk1 = vault_cfg.active_master_key(MASTER_KEY).unwrap();
+
+    // Seed valid v2 head link + valid v2 backup hop at position 2 (both live
+    // fallbacks that MUST NOT be used when position 1 fails).
+    let head_id = Uuid::new_v4();
+    let head_env = seal_v2(
+        HEAD_SECRET,
+        &ModelVaultBinding {
+            installation_id: INSTALLATION_ID.to_string(),
+            purpose: ModelCredentialPurpose::InstanceTeamPrimary,
+            credential_row_id: head_id,
+            provider: "openai".to_string(),
+            allowed_destination: HEAD_URL.to_string(),
+            envelope_format: MODEL_ENVELOPE_VERSION_V2,
+            body_generation: 1,
+            scope: ModelCredentialScope::Installation,
+        },
+        &mk1,
+    )
+    .unwrap();
+    {
+        let mut conn = worker_pool.acquire().await.unwrap();
+        upsert_link_envelope(
+            &mut conn,
+            &NewProviderLinkEnvelope {
+                credential_id: head_id,
+                base_url: HEAD_URL,
+                mode: "external-hermes",
+                provider_format: "openai",
+                envelope: &head_env,
+                updated_by: fx.human,
+            },
+        )
+        .await
+        .expect("seed valid v2 head");
+    }
+
+    let hop2_id = Uuid::new_v4();
+    let hop2_env = seal_v2(
+        HOP2_SECRET,
+        &ModelVaultBinding {
+            installation_id: INSTALLATION_ID.to_string(),
+            purpose: ModelCredentialPurpose::InstanceTeamFallback,
+            credential_row_id: hop2_id,
+            provider: "openai".to_string(),
+            allowed_destination: HOP2_URL.to_string(),
+            envelope_format: MODEL_ENVELOPE_VERSION_V2,
+            body_generation: 1,
+            scope: ModelCredentialScope::Installation,
+        },
+        &mk1,
+    )
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO provider_link_chain \
+           (id, position, base_url, bearer_ciphertext, mode, enabled, provider_format, \
+            envelope_format, envelope_body_generation, envelope_wrap_generation, \
+            envelope_master_key_ref, sealed_envelope, updated_by) \
+         VALUES ($1, 2, $2, NULL, 'external-hermes', true, 'openai', \
+                 2, 1, 1, $3, $4, $5)",
+    )
+    .bind(hop2_id)
+    .bind(HOP2_URL)
+    .bind(MASTER_KEY_REF)
+    .bind(&hop2_env.bytes)
+    .bind(fx.human)
+    .execute(&su)
+    .await
+    .expect("seed valid v2 hop 2");
+
+    // Seed valid v2 hop 1 and bind both pin + default AI (team_agent & summary) to position 1.
+    let hop1_id = Uuid::new_v4();
+    let hop1_binding = ModelVaultBinding {
+        installation_id: INSTALLATION_ID.to_string(),
+        purpose: ModelCredentialPurpose::InstanceTeamFallback,
+        credential_row_id: hop1_id,
+        provider: "openai".to_string(),
+        allowed_destination: HOP1_URL.to_string(),
+        envelope_format: MODEL_ENVELOPE_VERSION_V2,
+        body_generation: 1,
+        scope: ModelCredentialScope::Installation,
+    };
+    let valid_hop1 = seal_v2(HOP1_SECRET, &hop1_binding, &mk1).unwrap();
+    sqlx::query(
+        "INSERT INTO provider_link_chain \
+           (id, position, base_url, bearer_ciphertext, mode, enabled, provider_format, \
+            envelope_format, envelope_body_generation, envelope_wrap_generation, \
+            envelope_master_key_ref, sealed_envelope, updated_by) \
+         VALUES ($1, 1, $2, NULL, 'external-hermes', true, 'openai', \
+                 2, 1, 1, $3, $4, $5)",
+    )
+    .bind(hop1_id)
+    .bind(HOP1_URL)
+    .bind(MASTER_KEY_REF)
+    .bind(&valid_hop1.bytes)
+    .bind(fx.human)
+    .execute(&su)
+    .await
+    .expect("seed valid v2 hop 1");
+
+    let hop1_label = redacted_endpoint_label(HOP1_URL);
+    {
+        let mut conn = worker_pool.acquire().await.unwrap();
+        upsert_agent_pin(
+            &mut conn,
+            fx.workspace,
+            fx.pinned_agent,
+            PinKind::TeamLink,
+            Some(1),
+            Some(&hop1_label),
+            fx.human,
+        )
+        .await
+        .expect("pin agent to hop 1");
+        upsert_default_ai(
+            &mut conn,
+            DefaultAiRole::TeamAgent,
+            1,
+            &hop1_label,
+            Some("default-v2-model"),
+            fx.human,
+        )
+        .await
+        .expect("set default_ai team_agent to hop 1");
+        upsert_default_ai(
+            &mut conn,
+            DefaultAiRole::Summary,
+            1,
+            &hop1_label,
+            Some("summary-v2-model"),
+            fx.human,
+        )
+        .await
+        .expect("set default_ai summary to hop 1");
+    }
+
+    // --- Positive control: valid v2 hop 1 serves pinned agent, default AI team_agent, and summary ---
+    {
+        let provider = Arc::new(MockChatProvider::echo());
+        let worker = build_worker_with_provider(
+            worker_pool.clone(),
+            Arc::clone(&provider),
+            Some(MASTER_KEY),
+            vault_cfg.clone(),
+            env_provider.clone(),
+        );
+        let pin_run =
+            enqueue_agent_mention(&su, &fx, fx.pinned_agent, "pinned-model", Some("agent")).await;
+        let def_run = enqueue_agent_mention(
+            &su,
+            &fx,
+            fx.default_ai_agent,
+            "hermes-agent",
+            Some("instance_default"),
+        )
+        .await;
+        let stats = drain_worker_jobs(&worker).await;
+        assert_eq!(stats.answered, 2, "both valid v2 hop turns must answer");
+
+        let calls = provider.calls();
+        assert_eq!(calls.len(), 2);
+        assert!(
+            calls
+                .iter()
+                .all(|c| c.base_url == HOP1_URL && c.bearer == HOP1_SECRET),
+            "both positive-control turns must call hop 1 directly: {calls:?}"
+        );
+        assert!(calls.iter().any(|c| c.model == "pinned-model"));
+        assert!(calls.iter().any(|c| c.model == "default-v2-model"));
+
+        for run_id in [pin_run, def_run] {
+            let status: String =
+                sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id = $1")
+                    .bind(run_id)
+                    .fetch_one(&su)
+                    .await
+                    .unwrap();
+            assert_eq!(status, "succeeded");
+        }
+
+        match worker.resolve_summary_model().await {
+            SummaryModel::Ready { transport, model } => {
+                assert_eq!(transport.endpoint.base_url, HOP1_URL);
+                assert_eq!(transport.endpoint.bearer, HOP1_SECRET);
+                assert_eq!(model, "summary-v2-model");
+            }
+            SummaryModel::NotConfigured { reason, .. } => {
+                panic!("expected valid v2 summary hop Ready, got NotConfigured({reason})")
+            }
+            SummaryModel::Transient(err) => {
+                panic!("expected valid v2 summary hop Ready, got Transient({err})")
+            }
+        }
+    }
+
+    // --- Negative controls: v2 errors on hop 1 MUST close pin, default_ai, and summary ---
+    let mut tampered_bytes = valid_hop1.bytes.clone();
+    let last = tampered_bytes.len() - 1;
+    tampered_bytes[last] ^= 0x01;
+
+    let future_mk = ModelVaultMasterKey::new(MASTER_KEY_REF, 99, MASTER_KEY).unwrap();
+    let future_gen_bytes = seal_v2(HOP1_SECRET, &hop1_binding, &future_mk)
+        .unwrap()
+        .bytes;
+
+    let other_inst_bytes = seal_v2(
+        HOP1_SECRET,
+        &ModelVaultBinding {
+            installation_id: "inst-other-6476".to_string(),
+            ..hop1_binding.clone()
+        },
+        &mk1,
+    )
+    .unwrap()
+    .bytes;
+
+    struct HopFaultCase {
+        label: &'static str,
+        fmt: i16,
+        body_gen: Option<i32>,
+        wrap_gen: Option<i32>,
+        key_ref: Option<&'static str>,
+        sealed_bytes: Vec<u8>,
+        worker_master_key: Option<&'static str>,
+        head_is_legacy_v1: bool,
+    }
+    let fault_cases = [
+        HopFaultCase {
+            label: "tampered_v2_auth",
+            fmt: MODEL_ENVELOPE_FORMAT_V2,
+            body_gen: Some(1),
+            wrap_gen: Some(1),
+            key_ref: Some(MASTER_KEY_REF),
+            sealed_bytes: tampered_bytes,
+            worker_master_key: Some(MASTER_KEY),
+            head_is_legacy_v1: false,
+        },
+        HopFaultCase {
+            label: "unknown_format_99",
+            fmt: 99,
+            body_gen: None,
+            wrap_gen: None,
+            key_ref: None,
+            sealed_bytes: vec![99u8; 64],
+            worker_master_key: Some(MASTER_KEY),
+            head_is_legacy_v1: false,
+        },
+        HopFaultCase {
+            label: "unknown_wrap_gen_99",
+            fmt: MODEL_ENVELOPE_FORMAT_V2,
+            body_gen: Some(1),
+            wrap_gen: Some(99),
+            key_ref: Some(MASTER_KEY_REF),
+            sealed_bytes: future_gen_bytes,
+            worker_master_key: Some(MASTER_KEY),
+            head_is_legacy_v1: false,
+        },
+        HopFaultCase {
+            label: "installation_id_binding_mismatch",
+            fmt: MODEL_ENVELOPE_FORMAT_V2,
+            body_gen: Some(1),
+            wrap_gen: Some(1),
+            key_ref: Some(MASTER_KEY_REF),
+            sealed_bytes: other_inst_bytes,
+            worker_master_key: Some(MASTER_KEY),
+            head_is_legacy_v1: false,
+        },
+        HopFaultCase {
+            label: "valid_v2_hop_without_master_key_v2_head",
+            fmt: MODEL_ENVELOPE_FORMAT_V2,
+            body_gen: Some(1),
+            wrap_gen: Some(1),
+            key_ref: Some(MASTER_KEY_REF),
+            sealed_bytes: valid_hop1.bytes.clone(),
+            worker_master_key: None,
+            head_is_legacy_v1: false,
+        },
+        HopFaultCase {
+            label: "valid_v2_hop_without_master_key_legacy_head",
+            fmt: MODEL_ENVELOPE_FORMAT_V2,
+            body_gen: Some(1),
+            wrap_gen: Some(1),
+            key_ref: Some(MASTER_KEY_REF),
+            sealed_bytes: valid_hop1.bytes.clone(),
+            worker_master_key: None,
+            head_is_legacy_v1: true,
+        },
+    ];
+
+    for case in &fault_cases {
+        if case.head_is_legacy_v1 {
+            // Confirmed legacy v1 head lets resolve_transport() reach env_transport(),
+            // proving resolve_default_ai_role() itself closes hop 1 with
+            // provider_default_ai.unresolved when master_key is absent.
+            let legacy_head_ct = seal_bearer(HEAD_SECRET, MASTER_KEY).unwrap();
+            let mut conn = worker_pool.acquire().await.unwrap();
+            upsert_link(
+                &mut conn,
+                HEAD_URL,
+                &legacy_head_ct,
+                "external-hermes",
+                fx.human,
+            )
+            .await
+            .expect("swap head to legacy v1");
+        }
+        sqlx::query(
+            "UPDATE provider_link_chain \
+                SET envelope_format = $2, \
+                    envelope_body_generation = $3, \
+                    envelope_wrap_generation = $4, \
+                    envelope_master_key_ref = $5, \
+                    sealed_envelope = $6, \
+                    bearer_ciphertext = NULL \
+              WHERE id = $1",
+        )
+        .bind(hop1_id)
+        .bind(case.fmt)
+        .bind(case.body_gen)
+        .bind(case.wrap_gen)
+        .bind(case.key_ref)
+        .bind(&case.sealed_bytes)
+        .execute(&su)
+        .await
+        .unwrap();
+
+        let provider = Arc::new(MockChatProvider::echo());
+        let worker = build_worker_with_provider(
+            worker_pool.clone(),
+            Arc::clone(&provider),
+            case.worker_master_key,
+            vault_cfg.clone(),
+            env_provider.clone(),
+        );
+
+        let pin_run =
+            enqueue_agent_mention(&su, &fx, fx.pinned_agent, "pinned-model", Some("agent")).await;
+        let def_run = enqueue_agent_mention(
+            &su,
+            &fx,
+            fx.default_ai_agent,
+            "hermes-agent",
+            Some("instance_default"),
+        )
+        .await;
+        let _ = drain_worker_jobs(&worker).await;
+
+        // 0 provider calls across both turns (no head, env, or hop-2 fallback).
+        assert!(
+            provider.calls().is_empty(),
+            "{}: faulty v2 chain hop must make 0 model calls (no fallback to head/env/hop2): {:?}",
+            case.label,
+            provider.calls()
+        );
+
+        // Both runs settled as failed with explicit unresolved audit records.
+        let pin_status: String =
+            sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id = $1")
+                .bind(pin_run)
+                .fetch_one(&su)
+                .await
+                .unwrap();
+        assert_eq!(pin_status, "failed", "{}: pinned run failed", case.label);
+
+        let pin_audit: Option<Value> = sqlx::query_scalar(
+            "SELECT detail FROM audit_log \
+              WHERE workspace_id = $1 AND action = 'agent.provider_pin.unresolved' \
+                AND detail->>'run_id' = $2",
+        )
+        .bind(fx.workspace)
+        .bind(pin_run.to_string())
+        .fetch_optional(&su)
+        .await
+        .unwrap();
+        let pin_audit = pin_audit.unwrap_or_else(|| {
+            panic!(
+                "{}: expected agent.provider_pin.unresolved audit for run {pin_run}",
+                case.label
+            )
+        });
+        assert_eq!(pin_audit["reason"], "team_link_unusable", "{}", case.label);
+        assert_eq!(pin_audit["link_position"], 1, "{}", case.label);
+
+        let def_status: String =
+            sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id = $1")
+                .bind(def_run)
+                .fetch_one(&su)
+                .await
+                .unwrap();
+        assert_eq!(
+            def_status, "failed",
+            "{}: default_ai run failed",
+            case.label
+        );
+
+        let def_audit: Option<Value> = sqlx::query_scalar(
+            "SELECT detail FROM audit_log \
+              WHERE workspace_id = $1 AND action = 'provider_default_ai.unresolved' \
+                AND detail->>'run_id' = $2",
+        )
+        .bind(fx.workspace)
+        .bind(def_run.to_string())
+        .fetch_optional(&su)
+        .await
+        .unwrap();
+        if case.worker_master_key.is_some() || case.head_is_legacy_v1 {
+            let def_audit = def_audit.unwrap_or_else(|| {
+                panic!(
+                    "{}: expected provider_default_ai.unresolved audit for run {def_run}",
+                    case.label
+                )
+            });
+            assert_eq!(def_audit["role"], "team_agent", "{}", case.label);
+            assert_eq!(def_audit["link_position"], 1, "{}", case.label);
+        }
+
+        // Summary default AI on hop 1 also closes (never Ready).
+        assert!(
+            matches!(
+                worker.resolve_summary_model().await,
+                SummaryModel::NotConfigured { .. }
+            ),
+            "{}: summary model on faulty v2 hop must be NotConfigured",
+            case.label
+        );
+    }
+
+    clear_model_vault_tables(&su).await;
+}
+
+/// #6552 Acceptance #1: when `provider_link` cannot be read from Postgres on
+/// the worker's first (cold) read, the worker MUST fail closed
+/// (`VAULT_CLOSED_SOURCE`, 0 provider calls, `agent_run.status = 'failed'`)
+/// instead of falling back to the env key — identically with or without
+/// `PROVIDER_LINK_MASTER_KEY` — and recover cleanly once DB access returns.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + #6456 migration applied"]
+async fn worker_first_db_read_error_closes_without_env_fallback() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let worker_pool = momo_worker_pool().await;
+    clear_model_vault_tables(&su).await;
+    let fx = seed_turn_fixture(&su, "cold-db-err").await;
+
+    const DB_PRIMARY_URL: &str = "https://db-primary-6552.example.com/v1";
+    const DB_PRIMARY_SECRET: &str = "sk-db-primary-6552-real";
+
+    let env_provider = ProviderConfig {
+        mode: ProviderMode::ExternalHermes,
+        base_url: "https://env-6552-must-not-run.example.com/v1".to_string(),
+        bearer: "sk-env-6552-must-not-run".to_string(),
+        allow_local_loopback: false,
+    };
+    let vault_cfg = ModelVaultConfig {
+        new_envelope_write_enabled: false,
+        installation_id: Some(INSTALLATION_ID.to_string()),
+        master_key_ref: MASTER_KEY_REF.to_string(),
+        wrap_generation: 1,
+    };
+
+    let cred_id = Uuid::new_v4();
+    let mk = vault_cfg.active_master_key(MASTER_KEY).unwrap();
+    let binding = ModelVaultBinding {
+        installation_id: INSTALLATION_ID.to_string(),
+        purpose: ModelCredentialPurpose::InstanceTeamPrimary,
+        credential_row_id: cred_id,
+        provider: "openai".to_string(),
+        allowed_destination: DB_PRIMARY_URL.to_string(),
+        envelope_format: MODEL_ENVELOPE_VERSION_V2,
+        body_generation: 1,
+        scope: ModelCredentialScope::Installation,
+    };
+    let v2_env = seal_v2(DB_PRIMARY_SECRET, &binding, &mk).unwrap();
+    {
+        let mut conn = worker_pool.acquire().await.expect("worker conn");
+        upsert_link_envelope(
+            &mut conn,
+            &NewProviderLinkEnvelope {
+                credential_id: cred_id,
+                base_url: DB_PRIMARY_URL,
+                mode: "external-hermes",
+                provider_format: "openai",
+                envelope: &v2_env,
+                updated_by: fx.human,
+            },
+        )
+        .await
+        .expect("seed valid v2 primary");
+    }
+
+    // Revoke SELECT on `provider_link` only so every other turn table
+    // (`outbox`, `agent`, `agent_run`, `agent_provider_pin`) works while
+    // `read_link(&mut conn)` inside `resolve_transport()` hits a real PG 42501 error.
+    sqlx::query("REVOKE SELECT ON TABLE provider_link FROM momo_worker")
+        .execute(&su)
+        .await
+        .expect("revoke SELECT on provider_link");
+
+    let provider_with_mk = Arc::new(MockChatProvider::echo());
+    let worker_with_mk = build_worker_with_provider(
+        worker_pool.clone(),
+        Arc::clone(&provider_with_mk),
+        Some(MASTER_KEY),
+        vault_cfg.clone(),
+        env_provider.clone(),
+    );
+    let provider_without_mk = Arc::new(MockChatProvider::echo());
+    let worker_without_mk = build_worker_with_provider(
+        worker_pool.clone(),
+        Arc::clone(&provider_without_mk),
+        None,
+        vault_cfg.clone(),
+        env_provider.clone(),
+    );
+
+    let run_with_mk = enqueue_agent_mention(
+        &su,
+        &fx,
+        fx.default_ai_agent,
+        "hermes-agent",
+        Some("instance_default"),
+    )
+    .await;
+    let _ = drain_worker_jobs(&worker_with_mk).await;
+    let t_with_mk = worker_with_mk.resolve_transport().await;
+
+    let run_without_mk = enqueue_agent_mention(
+        &su,
+        &fx,
+        fx.default_ai_agent,
+        "hermes-agent",
+        Some("instance_default"),
+    )
+    .await;
+    let _ = drain_worker_jobs(&worker_without_mk).await;
+    let t_without_mk = worker_without_mk.resolve_transport().await;
+
+    // Restore privileges immediately BEFORE assertions so a failure can never
+    // leave `momo_worker` without SELECT on `provider_link`.
+    sqlx::query("GRANT SELECT ON TABLE provider_link TO momo_worker")
+        .execute(&su)
+        .await
+        .expect("restore SELECT on provider_link");
+
+    for (label, transport, provider, run_id) in [
+        ("with_master_key", t_with_mk, &provider_with_mk, run_with_mk),
+        (
+            "without_master_key",
+            t_without_mk,
+            &provider_without_mk,
+            run_without_mk,
+        ),
+    ] {
+        assert_eq!(
+            transport.endpoint.source, VAULT_CLOSED_SOURCE,
+            "{label}: first DB read error must close instead of using env"
+        );
+        assert!(transport.endpoint.bearer.is_empty(), "{label}");
+        assert!(
+            provider.calls().is_empty(),
+            "{label}: provider must be called 0 times when first DB read fails: {:?}",
+            provider.calls()
+        );
+        let status: String = sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id = $1")
+            .bind(run_id)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+        assert_eq!(status, "failed", "{label}: run must settle failed");
+    }
+
+    // Positive recovery control: after SELECT returns, the SAME worker (whose
+    // cache remained empty on cold DB error) opens the v2 row and answers once.
+    let recovery_run = enqueue_agent_mention(
+        &su,
+        &fx,
+        fx.default_ai_agent,
+        "hermes-agent",
+        Some("instance_default"),
+    )
+    .await;
+    let recovery_stats = drain_worker_jobs(&worker_with_mk).await;
+    assert_eq!(recovery_stats.answered, 1);
+    let recovery_calls = provider_with_mk.calls();
+    assert_eq!(recovery_calls.len(), 1);
+    assert_eq!(recovery_calls[0].base_url, DB_PRIMARY_URL);
+    assert_eq!(recovery_calls[0].bearer, DB_PRIMARY_SECRET);
+    let recovery_status: String =
+        sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id = $1")
+            .bind(recovery_run)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    assert_eq!(recovery_status, "succeeded");
+
+    clear_model_vault_tables(&su).await;
+}
+
+/// #6552 Acceptance #3: cached open and closed `provider_link` decisions expire
+/// after `max_decision_age` and force a fresh evaluation even when `updated_at`
+/// in Postgres is unchanged.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + #6456 migration applied"]
+async fn worker_link_cache_decision_expires_with_unchanged_updated_at() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let worker_pool = momo_worker_pool().await;
+    clear_model_vault_tables(&su).await;
+    let fx = seed_turn_fixture(&su, "cache-ttl").await;
+
+    const CACHE_URL: &str = "https://cache-6552.example.com/v1";
+    const CACHE_SECRET: &str = "sk-cache-6552-valid";
+
+    let env_provider = ProviderConfig {
+        mode: ProviderMode::ExternalHermes,
+        base_url: "https://env-cache-6552.example.com/v1".to_string(),
+        bearer: "sk-env-cache-6552".to_string(),
+        allow_local_loopback: false,
+    };
+    let vault_cfg = ModelVaultConfig {
+        new_envelope_write_enabled: false,
+        installation_id: Some(INSTALLATION_ID.to_string()),
+        master_key_ref: MASTER_KEY_REF.to_string(),
+        wrap_generation: 1,
+    };
+
+    let cred_id = Uuid::new_v4();
+    let mk = vault_cfg.active_master_key(MASTER_KEY).unwrap();
+    let binding = ModelVaultBinding {
+        installation_id: INSTALLATION_ID.to_string(),
+        purpose: ModelCredentialPurpose::InstanceTeamPrimary,
+        credential_row_id: cred_id,
+        provider: "openai".to_string(),
+        allowed_destination: CACHE_URL.to_string(),
+        envelope_format: MODEL_ENVELOPE_VERSION_V2,
+        body_generation: 1,
+        scope: ModelCredentialScope::Installation,
+    };
+    let valid_v2 = seal_v2(CACHE_SECRET, &binding, &mk).unwrap();
+    let mut tampered_bytes = valid_v2.bytes.clone();
+    let last = tampered_bytes.len() - 1;
+    tampered_bytes[last] ^= 0x01;
+
+    let initial_updated_at_ms = {
+        let mut conn = worker_pool.acquire().await.expect("worker conn");
+        upsert_link_envelope(
+            &mut conn,
+            &NewProviderLinkEnvelope {
+                credential_id: cred_id,
+                base_url: CACHE_URL,
+                mode: "external-hermes",
+                provider_format: "openai",
+                envelope: &valid_v2,
+                updated_by: fx.human,
+            },
+        )
+        .await
+        .expect("seed valid v2 primary")
+        .updated_at_ms
+    };
+
+    let worker = build_worker_with_provider(
+        worker_pool.clone(),
+        Arc::new(MockChatProvider::echo()),
+        Some(MASTER_KEY),
+        vault_cfg,
+        env_provider,
+    )
+    .with_link_cache_timings(Duration::from_millis(25), Duration::from_millis(80));
+
+    // (1) Open decision cached.
+    let open = worker.resolve_transport().await;
+    assert_eq!(open.endpoint.source, ProviderSource::Database.as_str());
+    assert_eq!(open.endpoint.bearer, CACHE_SECRET);
+
+    // (2) Corrupt `sealed_envelope` in-place while keeping `updated_at` identical.
+    sqlx::query("UPDATE provider_link SET sealed_envelope = $1 WHERE id = true")
+        .bind(&tampered_bytes)
+        .execute(&su)
+        .await
+        .expect("tamper sealed_envelope without changing updated_at");
+    let ts_after_tamper: i64 = sqlx::query_scalar(
+        "SELECT floor(extract(epoch from updated_at) * 1000)::bigint FROM provider_link WHERE id = true",
+    )
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(ts_after_tamper, initial_updated_at_ms);
+
+    // After max_decision_age (80 ms), worker MUST re-evaluate and close despite identical updated_at.
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let closed = worker.resolve_transport().await;
+    assert_eq!(
+        closed.endpoint.source, VAULT_CLOSED_SOURCE,
+        "expired open decision must re-evaluate and close even with identical updated_at"
+    );
+    assert!(closed.endpoint.bearer.is_empty());
+
+    // (3) Repair `sealed_envelope` in-place while keeping `updated_at` identical.
+    sqlx::query("UPDATE provider_link SET sealed_envelope = $1 WHERE id = true")
+        .bind(&valid_v2.bytes)
+        .execute(&su)
+        .await
+        .expect("repair sealed_envelope without changing updated_at");
+
+    // Immediately within TTL (< 25 ms): closed decision is still served from cache.
+    let still_closed = worker.resolve_transport().await;
+    assert_eq!(still_closed.endpoint.source, VAULT_CLOSED_SOURCE);
+
+    // After max_decision_age (80 ms): worker MUST re-evaluate closed decision and re-open.
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let reopened = worker.resolve_transport().await;
+    assert_eq!(
+        reopened.endpoint.source,
+        ProviderSource::Database.as_str(),
+        "expired closed decision must re-evaluate and open even with identical updated_at"
+    );
+    assert_eq!(reopened.endpoint.bearer, CACHE_SECRET);
 
     clear_model_vault_tables(&su).await;
 }

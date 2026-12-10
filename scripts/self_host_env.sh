@@ -159,6 +159,7 @@ SELF_HOST_DRIVE_LOCAL_DIR="/var/lib/oort/drive"
 
 fail() { printf '[self-host] %s\n' "$*" >&2; exit 1; }
 gen() { openssl rand -hex 24; }
+gen_instance_id() { printf 'inst-%s' "$(openssl rand -hex 16)"; }
 
 # Canonical public-edge env key names (#1926). The Caddyfile placeholders,
 # caddy.override.yml interpolation, and docs/SELF_HOST.md all derive from
@@ -787,6 +788,21 @@ validate_project_name() {
     fail "COMPOSE_PROJECT_NAME은 63자 이하 소문자 영숫자·_·- 형식이어야 한다."
 }
 
+# ADR-0146 / ADR-0228 D4 (#6552) — api와 agent-worker가 공유하는 설치 식별자.
+# 서버·워커 부팅 파서(momo_settings::parse_installation_id)와 같은 규칙으로
+# 1..=256바이트·공백 전용 불가·제어 문자(LF/CR 포함) 불가를 강제한다.
+validate_instance_id() {
+  local id="$1" byte_len trimmed
+  validate_env_scalar MOMO_INSTANCE_ID "$id"
+  if printf '%s' "$id" | LC_ALL=C grep -q '[[:cntrl:]]'; then
+    fail "MOMO_INSTANCE_ID 값에는 제어 문자를 넣을 수 없다."
+  fi
+  trimmed="$(printf '%s' "$id" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+  byte_len="$(LC_ALL=C printf '%s' "$trimmed" | wc -c | tr -d '[:space:]')"
+  [ "$byte_len" -ge 1 ] && [ "$byte_len" -le 256 ] ||
+    fail "MOMO_INSTANCE_ID는 공백을 제외하고 1..256바이트여야 한다."
+}
+
 normalize_port() {
   local key="$1" raw="$2" port
   validate_env_scalar "$key" "$raw"
@@ -1171,6 +1187,33 @@ ensure_github_app_master_key() {
   } >>"$ENV_FILE"
   printf '[self-host] GitHub 앱 마스터키 백필: 1키 추가(GITHUB_APP_MASTER_KEY). 값은 출력하지 않는다.\n' >&2
   printf '[self-host] 이미 떠 있는 스택이라면 api를 재시작해야 반영된다: %s\n' \
+    "$(stack_restart_hint)" >&2
+}
+
+# ADR-0146 / ADR-0228 D4 (#6552) — api와 agent-worker가 공유하는 설치 식별자 백필.
+# add-only: 이미 정해진 MOMO_INSTANCE_ID는 절대 덮어쓰지 않는다(바꾸면 기존 모델 금고
+# 새 봉투 결합과 기기 키 서명문이 어긋난다).
+ensure_instance_id() {
+  local count value existing
+  count="$(env_key_count MOMO_INSTANCE_ID)"
+  [ "$count" -le 1 ] ||
+    fail "${ENV_FILE}의 MOMO_INSTANCE_ID 항목은 최대 한 번만 있어야 한다."
+  if [ "$count" -eq 1 ]; then
+    existing="$(env_value_once MOMO_INSTANCE_ID)"
+    if [ -n "$existing" ]; then
+      validate_instance_id "$existing"
+    fi
+    return 0
+  fi
+  value="${MOMO_INSTANCE_ID:-$(gen_instance_id)}"
+  validate_instance_id "$value"
+  {
+    printf '\n# --- 설치 식별자 (#6552 / ADR-0146 · ADR-0228 D4, 기존 env에 추가) ---------\n'
+    printf '# api와 agent-worker가 같은 출처에서 읽는 설치 식별자다. 이미 쓰던 값은 바꾸지 않는다.\n'
+    printf 'MOMO_INSTANCE_ID=%s\n' "$(quote_env_file_value "$value")"
+  } >>"$ENV_FILE"
+  printf '[self-host] 설치 식별자 백필: 1키 추가(MOMO_INSTANCE_ID).\n' >&2
+  printf '[self-host] 이미 떠 있는 스택이라면 api · agent-worker를 함께 재시작해야 반영된다: %s\n' \
     "$(stack_restart_hint)" >&2
 }
 
@@ -1971,6 +2014,7 @@ platform_value_for() {
     CENT_API_KEY) printf '%s' "$CENT_API_SECRET" ;;
     CENT_PROXY_SECRET) printf '%s' "$CENT_PROXY_SECRET_VALUE" ;;
     PROVIDER_LINK_MASTER_KEY) printf '%s' "$PROVIDER_LINK_SECRET" ;;
+    MOMO_INSTANCE_ID) printf '%s' "$INSTANCE_ID" ;;
     GITHUB_APP_MASTER_KEY) printf '%s' "$GITHUB_APP_SECRET" ;;
     WEBHOOK_INGRESS_MASTER_KEY) printf '%s' "$WEBHOOK_INGRESS_SECRET" ;;
     OUTBOUND_WEBHOOK_MASTER_KEY) printf '%s' "$OUTBOUND_WEBHOOK_SECRET" ;;
@@ -2052,6 +2096,9 @@ emit_managed_platform_env() {
   CENT_API_SECRET="$(platform_secret CENT_API_KEY)"
   CENT_PROXY_SECRET_VALUE="$(platform_secret CENT_PROXY_SECRET)"
   PROVIDER_LINK_SECRET="$(platform_secret PROVIDER_LINK_MASTER_KEY)"
+  # ADR-0146 / ADR-0228 D4 (#6552): shared installation id for api and agent-worker.
+  INSTANCE_ID="${MOMO_INSTANCE_ID:-$(gen_instance_id)}"
+  validate_instance_id "$INSTANCE_ID"
   # ADR-0205 D1 (#3947): independent sealing key for the GitHub App credential.
   GITHUB_APP_SECRET="$(platform_secret GITHUB_APP_MASTER_KEY)"
   # ADR-0004 증보 4 D1 (#2066). Independent from JWT_HMAC and from each other on
@@ -2076,7 +2123,7 @@ emit_managed_platform_env() {
 
   for key in PROJECT IMAGE APP_PASSWORD RELAY_PASSWORD WORKER_PASSWORD \
              NOTIFIER_PASSWORD JWT_SECRET CENT_TOKEN_SECRET CENT_API_SECRET \
-             CENT_PROXY_SECRET_VALUE PROVIDER_LINK_SECRET GITHUB_APP_SECRET \
+             CENT_PROXY_SECRET_VALUE PROVIDER_LINK_SECRET INSTANCE_ID GITHUB_APP_SECRET \
              WEBHOOK_INGRESS_SECRET OUTBOUND_WEBHOOK_SECRET OWNER_EMAIL SITE_HOST \
              CSP CENTRIFUGO_ORIGINS APP_DATABASE_URL RELAY_DB_URL NOTIFIER_DB_URL; do
     validate_env_scalar "$key" "$(eval "printf '%s' \"\${$key}\"")"
@@ -2558,6 +2605,7 @@ if [ -e "$ENV_FILE" ]; then
   # `--ensure-managed-keys`) is the backfill ADR-0004 증보 4 D2(a) promises.
   ensure_webhook_master_keys
   ensure_github_app_master_key
+  ensure_instance_id
   if [ "$REQUESTED_ACTION" = "ensure-managed-keys" ]; then
     exit 0
   fi
@@ -2676,6 +2724,9 @@ CENT_TOKEN_SECRET="$(gen)"
 CENT_API_SECRET="$(gen)"
 CENT_PROXY_SECRET_VALUE="$(gen)"
 PROVIDER_LINK_SECRET="$(gen)"
+# ADR-0146 / ADR-0228 D4 (#6552) — api와 agent-worker가 공유하는 설치 식별자.
+INSTANCE_ID="${MOMO_INSTANCE_ID:-$(gen_instance_id)}"
+validate_instance_id "$INSTANCE_ID"
 # ADR-0205 D1 (#3947) — GitHub 앱 봉인 키, 새 설치는 처음부터 독립 난수.
 GITHUB_APP_SECRET="$(gen)"
 # ADR-0004 증보 4 D1 (#2066) — 새 설치는 처음부터 독립 난수 2개.
@@ -2702,7 +2753,7 @@ fi
 # Keep every interpolation used by the env-file sink on the same scalar guard.
 for key in MODE IMAGE PG_PASSWORD APP_PASSWORD RELAY_PASSWORD WORKER_PASSWORD \
            NOTIFIER_PASSWORD JWT_SECRET CENT_TOKEN_SECRET CENT_API_SECRET \
-           CENT_PROXY_SECRET_VALUE PROVIDER_LINK_SECRET GITHUB_APP_SECRET WEB_PORT API_PORT \
+           CENT_PROXY_SECRET_VALUE PROVIDER_LINK_SECRET INSTANCE_ID GITHUB_APP_SECRET WEB_PORT API_PORT \
            CENT_PORT OWNER_EMAIL SELF_HOST_DESKTOP_CORS_ORIGINS \
            SELF_HOST_DESKTOP_CENTRIFUGO_ORIGINS CENTRIFUGO_ORIGINS \
            DRIVE_LOCAL_DIR DRIVE_VOLUME DRIVE_LOCAL_BASE PG_HOST PG_PORT; do
@@ -2749,6 +2800,9 @@ CENT_TOKEN_HMAC=$CENT_TOKEN_SECRET
 CENT_API_KEY=$CENT_API_SECRET
 CENT_PROXY_SECRET=$CENT_PROXY_SECRET_VALUE
 PROVIDER_LINK_MASTER_KEY=$PROVIDER_LINK_SECRET
+# ADR-0146 / ADR-0228 D4 (#6552) — api와 agent-worker가 같은 출처에서 읽는 설치 식별자.
+# 모델 금고 새 봉투 결합과 기기 키 서명에 쓰이므로 이미 사용 중인 값은 바꾸지 않는다.
+MOMO_INSTANCE_ID=$INSTANCE_ID
 # ADR-0205 D1 (#3947) — GitHub 앱 개인키·webhook secret 을 DB 에 봉인하는 독립 키.
 # 비어 있으면 GitHub 알림 표면만 503 이다. 다른 마스터키와 같은 값은 기동 거부.
 GITHUB_APP_MASTER_KEY=$GITHUB_APP_SECRET

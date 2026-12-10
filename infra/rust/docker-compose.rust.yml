@@ -389,6 +389,11 @@ services:
       # a row. The provider key itself does not: it lives in the database and the
       # worker re-reads it within its 2 s cache window (docs/SELF_HOST.md §5).
       PROVIDER_LINK_MASTER_KEY: ${PROVIDER_LINK_MASTER_KEY:-}
+      # ADR-0146 / ADR-0228 D4 (#6476): shared installation identifier read by both
+      # api and agent-worker through `momo_settings::ModelVaultConfig::from_env()`.
+      # Optional `:-`: empty keeps installation_id unset; the exact same expression
+      # is declared on agent-worker below so v2 row bindings never diverge.
+      MOMO_INSTANCE_ID: ${MOMO_INSTANCE_ID:-}
       # ADR-0205 D1 / #3947 — seals the GitHub App private key and webhook
       # secret. Optional `:-`: unset ⇒ only the GitHub 알림 surface answers 503,
       # every other route is untouched. api ONLY: agent-worker and hermes never
@@ -621,6 +626,9 @@ services:
       MOMO_DRIVE_SHARED_DRIVE_ID: ${MOMO_DRIVE_SHARED_DRIVE_ID:-}
       MOMO_DRIVE_LOCAL_DIR: ${MOMO_DRIVE_LOCAL_DIR:-}
       PROVIDER_LINK_MASTER_KEY: ${PROVIDER_LINK_MASTER_KEY:?set PROVIDER_LINK_MASTER_KEY}
+      # ADR-0228 D4 (#6476): exact same installation identifier source as api above
+      # so model vault v2 envelopes sealed by api open identically in agent-worker.
+      MOMO_INSTANCE_ID: ${MOMO_INSTANCE_ID:-}
       # SH-6a-e / #2215 — same two keys as api. The worker is the process that
       # actually dials the host provider; extra_hosts below makes
       # host.docker.internal resolve on Linux.

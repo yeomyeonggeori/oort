@@ -924,12 +924,18 @@ mod tests {
     /// open work item, held question cards) under workspace RLS FORCE.
     /// 207 (#6504, ADR-0196 addendum) adds the topic-read decision layer: SECURITY DEFINER functions only
     /// (owner-only cores plus two momo_app entry points and two worker entry points). No new tenant table.
+    /// 208 (#6548 · ADR-0225 증보 2026-11-30 I1~I3): 채널의 모두에게 보이는 아이콘 열(닫힌 모양 CHECK). 새 테넌트 표 없음.
+    /// 209 (#6544): mem topic read follow-up — judgment cap, sealed cursor, DB-derived restricted flag.
+    /// 210 (#6521 · ADR-0229 D1-2 · R01 · R02, ADR-0198 증보 3 D8): 사람 자격 트리거 좁히기 · 백필 함수의 함께 관리하는 주인 자격 · 기존 행 정리 · 백필 함수 PUBLIC 실행 회수. 새 테넌트 표 없음.
+    /// 211 (#6575 · ADR-0225 증보 2026-11-30 I1 · I3 후속): 채널 아이콘 CHECK를 종류 값과 종류별 키 집합까지 조임. 새 테넌트 표 없음.
+    /// 212 is #6517's workspace-admin vault status read (ADR-0228 D5): a least-privilege definer role with column-level SELECT and one read function; no new tenant table.
+    /// 213 (#6599 · ADR-0225 증보 후속 3): 채널 아이콘 CHECK에 닮은꼴 이모지 거절 · 태그 깃발 셋 한정 · 정규 UUID를 더함. 새 테넌트 표 없음.
     #[test]
-    fn discovers_contiguous_migrations_001_to_207() {
+    fn discovers_contiguous_migrations_001_to_213() {
         let dir = default_migrations_dir();
         let migrations = discover_migrations(&dir).expect("migrations directory readable");
 
-        let expected: Vec<i64> = (1..=207).collect();
+        let expected: Vec<i64> = (1..=213).collect();
         let found: Vec<i64> = migrations
             .iter()
             .map(|migration| migration.version)
@@ -937,7 +943,7 @@ mod tests {
         assert_eq!(
             found,
             expected,
-            "expected contiguous 001..=207 under {}",
+            "expected contiguous 001..=213 under {}",
             dir.display()
         );
         assert!(migrations.first().unwrap().name.starts_with("001_init"));
@@ -945,7 +951,7 @@ mod tests {
             .last()
             .unwrap()
             .name
-            .starts_with("207_mem_topic_read"));
+            .starts_with("213_channel_icon_check_lookalikes"));
     }
 
     #[test]

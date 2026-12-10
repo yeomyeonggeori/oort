@@ -110,7 +110,8 @@ pub const WRITE_TX_LOCK_TIMEOUT: &str = "2s";
 pub const WRITE_TX_STATEMENT_TIMEOUT: &str = "4s";
 
 /// `Retry-After` (whole seconds) attached to retryable `409 Conflict` responses when an HTTP
-/// event write exceeds [`WRITE_TX_LOCK_TIMEOUT`] or [`WRITE_TX_STATEMENT_TIMEOUT`] (#6463).
+/// event write exceeds [`WRITE_TX_LOCK_TIMEOUT`], loses a Postgres deadlock (`40P01`), or hits
+/// [`WRITE_TX_STATEMENT_TIMEOUT`] / query cancellation (#6463, #6482).
 pub const WRITE_TIMEOUT_RETRY_AFTER_SECONDS: u64 = 1;
 
 static OVERLAP_LATE_COMMITS_CAUGHT: AtomicU64 = AtomicU64::new(0);
@@ -245,13 +246,18 @@ const CLOSED_WORK_ITEM_INTERMEDIATE: &str =
     "cannot write intermediate agent events on a closed work item";
 const DURABLE_EVENT_LIMIT_REACHED: &str = "work item durable event limit reached";
 const WORK_ITEM_EVENT_LOCK_TIMEOUT_MSG: &str =
-    "work item is busy (lock wait timed out); nothing was written, retry shortly";
+    "work item is busy (lock contention); nothing was written, retry shortly";
 const WORK_ITEM_EVENT_STATEMENT_TIMEOUT_MSG: &str =
-    "work item event write timed out; nothing was written, retry shortly";
+    "work item event write timed out or was canceled; nothing was written, retry shortly";
 
-/// Postgres SQLSTATE `55P03` (`lock_not_available`): exceeded `SET LOCAL lock_timeout`.
+/// Postgres SQLSTATE `55P03` (`lock_not_available`): waiting on any lock inside the write
+/// transaction exceeded `SET LOCAL lock_timeout`.
 const SQLSTATE_LOCK_NOT_AVAILABLE: &str = "55P03";
-/// Postgres SQLSTATE `57014` (`query_canceled`): exceeded `SET LOCAL statement_timeout`.
+/// Postgres SQLSTATE `40P01` (`deadlock_detected`): the deadlock detector chose the write
+/// transaction as victim (#6482).
+const SQLSTATE_DEADLOCK_DETECTED: &str = "40P01";
+/// Postgres SQLSTATE `57014` (`query_canceled`): a statement inside the write transaction exceeded
+/// `SET LOCAL statement_timeout` or was canceled.
 const SQLSTATE_QUERY_CANCELED: &str = "57014";
 
 const WORK_ITEM_EVENT_FRAME_TYPE: &str = "work_item.event";
@@ -1996,21 +2002,32 @@ pub async fn append_event(
     Ok((StatusCode::CREATED, Json(WorkItemEventResponse { event })))
 }
 
-/// Map Postgres write-timeout SQLSTATEs raised inside `append_event_in_tx` (`55P03` lock wait
-/// timeout, `57014` statement timeout) to closed, retryable `409 Conflict` responses carrying
-/// `Retry-After` (#6463). The enclosing tenant transaction rolled back whole (0 rows written,
-/// 0 realtime frames); every other DB failure stays an opaque 500 via [`settle_db`].
+/// Map retryable Postgres lock-contention / timeout / cancellation SQLSTATEs raised inside
+/// `append_event_in_tx` (`55P03` lock wait timeout on any lock, `40P01` deadlock detected,
+/// `57014` statement timeout or query canceled) to closed, retryable `409 Conflict` responses
+/// carrying `Retry-After` (#6463, #6482). The enclosing tenant transaction rolled back whole
+/// (0 rows written, 0 realtime frames); every other DB failure stays an opaque 500 via
+/// [`settle_db`].
+///
+/// `40P01` reuses [`CODE_WORK_ITEM_EVENT_LOCK_TIMEOUT`] without adding a new error code and emits
+/// a warning carrying the raw SQLSTATE so lock-order regressions stay observable.
 fn map_write_timeout_db_error(context: &str, error: &DbError) -> Option<ApiError> {
     let DbError::Sqlx(sqlx::Error::Database(db)) = error else {
         return None;
     };
     match db.code().as_deref()? {
-        SQLSTATE_LOCK_NOT_AVAILABLE => {
+        sqlstate @ (SQLSTATE_LOCK_NOT_AVAILABLE | SQLSTATE_DEADLOCK_DETECTED) => {
+            let reason = if sqlstate == SQLSTATE_DEADLOCK_DETECTED {
+                "deadlock_detected"
+            } else {
+                "lock_timeout"
+            };
             tracing::warn!(
                 context,
-                sqlstate = SQLSTATE_LOCK_NOT_AVAILABLE,
+                sqlstate,
                 code = CODE_WORK_ITEM_EVENT_LOCK_TIMEOUT,
-                "work item event write exceeded lock_timeout; answering retryable 409"
+                reason,
+                "work item event write lost a lock race; answering retryable 409"
             );
             Some(
                 ApiError::coded(
@@ -2026,7 +2043,7 @@ fn map_write_timeout_db_error(context: &str, error: &DbError) -> Option<ApiError
                 context,
                 sqlstate = SQLSTATE_QUERY_CANCELED,
                 code = CODE_WORK_ITEM_EVENT_STATEMENT_TIMEOUT,
-                "work item event write exceeded statement_timeout; answering retryable 409"
+                "work item event write timed out or was canceled; answering retryable 409"
             );
             Some(
                 ApiError::coded(
@@ -3666,7 +3683,7 @@ mod tests {
         }
 
         // Negative control: unrelated DB errors remain opaque 500 with no code and no Retry-After.
-        for sqlstate in ["23505", "42501", "40001", "40P01", "XX000"] {
+        for sqlstate in ["23505", "42501", "40001", "08006", "XX000"] {
             let err = settle_append_event_db("work_item_events.append", fake_db_outcome(sqlstate))
                 .expect_err(sqlstate);
             assert_eq!(
@@ -3699,5 +3716,99 @@ mod tests {
             settle_append_event_db("work_item_events.append", Ok(Ok(42usize))).unwrap(),
             42
         );
+    }
+
+    #[derive(Clone)]
+    struct LogCapture(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+    impl std::io::Write for LogCapture {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for LogCapture {
+        type Writer = LogCapture;
+        fn make_writer(&'a self) -> Self::Writer {
+            self.clone()
+        }
+    }
+
+    /// #6482 Acceptance #2: Postgres deadlock (`40P01`) on `POST .../events` is grouped into the
+    /// existing retryable `409 Conflict` (`work_item_event_lock_timeout`) with `Retry-After` and
+    /// emits a `WARN` log carrying the raw SQLSTATE `40P01`. Same-class `40001` stays 500.
+    #[tokio::test]
+    async fn deadlock_sqlstate_maps_to_retryable_lock_conflict_and_logs_sqlstate() {
+        use axum::response::IntoResponse as _;
+
+        let logs = std::sync::Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(LogCapture(logs.clone()))
+            .with_max_level(tracing::Level::WARN)
+            .with_ansi(false)
+            .finish();
+
+        let err = tracing::subscriber::with_default(subscriber, || {
+            settle_append_event_db(
+                "work_item_events.append",
+                fake_db_outcome(SQLSTATE_DEADLOCK_DETECTED),
+            )
+            .expect_err("40P01 must map to retryable 409")
+        });
+
+        assert_eq!(err.status, StatusCode::CONFLICT);
+        assert_eq!(err.code, Some(CODE_WORK_ITEM_EVENT_LOCK_TIMEOUT));
+        assert_eq!(
+            err.retry_after_seconds,
+            Some(WRITE_TIMEOUT_RETRY_AFTER_SECONDS)
+        );
+
+        let resp = err.into_response();
+        assert_eq!(resp.status(), StatusCode::CONFLICT);
+        assert_eq!(
+            resp.headers()
+                .get("retry-after")
+                .and_then(|v| v.to_str().ok()),
+            Some(WRITE_TIMEOUT_RETRY_AFTER_SECONDS.to_string().as_str()),
+            "wire response must carry Retry-After header for 40P01"
+        );
+        let bytes = axum::body::to_bytes(resp.into_body(), 16 * 1024)
+            .await
+            .unwrap();
+        let json: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(
+            json["error"]["code"].as_str(),
+            Some(CODE_WORK_ITEM_EVENT_LOCK_TIMEOUT)
+        );
+        let msg = json["error"]["message"].as_str().unwrap_or_default();
+        assert!(
+            !msg.contains(SQLSTATE_DEADLOCK_DETECTED) && !msg.contains("work_item_event"),
+            "client error message must not leak raw SQLSTATE or table names: {msg}"
+        );
+
+        let log_text = String::from_utf8_lossy(&logs.lock().unwrap()).into_owned();
+        assert!(
+            log_text.contains("WARN"),
+            "deadlock conflict must emit a WARN log: {log_text}"
+        );
+        assert!(
+            log_text.contains(SQLSTATE_DEADLOCK_DETECTED),
+            "deadlock warning log must record SQLSTATE 40P01: {log_text}"
+        );
+        assert!(
+            log_text.contains(CODE_WORK_ITEM_EVENT_LOCK_TIMEOUT),
+            "deadlock warning log must record the mapped 409 code: {log_text}"
+        );
+
+        // Negative control: serialization failure (40001) shares class 40 but must stay 500.
+        let ser_err = settle_append_event_db("work_item_events.append", fake_db_outcome("40001"))
+            .expect_err("40001 must remain 500");
+        assert_eq!(ser_err.status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(ser_err.code, None);
+        assert_eq!(ser_err.retry_after_seconds, None);
     }
 }

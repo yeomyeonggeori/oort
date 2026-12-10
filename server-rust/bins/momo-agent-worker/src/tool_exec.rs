@@ -189,8 +189,8 @@ async fn card_suggest(
     let channel_id = context.channel_id;
     let agent_member_id = context.agent_member_id;
     let client_msg_id = worker_card_client_msg_id(run_id, &call.call_id);
-    let label = suggestion.label;
-    let command_id = suggestion.command_id;
+    let label = suggestion.label();
+    let command_id = suggestion.command_id();
 
     let posted = momo_db::with_tenant_tx(pool, workspace_id, move |conn| {
         Box::pin(async move {
@@ -231,7 +231,7 @@ async fn card_suggest(
                     channel_id,
                     author_member_id: agent_member_id,
                     message_type: MessageType::Text,
-                    body: Some(suggestion.body.clone()),
+                    body: Some(suggestion.body().to_string()),
                     props,
                     root_id,
                     reply_to_id: None,

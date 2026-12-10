@@ -285,6 +285,17 @@ const OUTCOME_SUGGESTED_CARD: &str = "suggested_card";
 /// `team_ai.turn`'s `outcome` for a turn that ended with an approval card (#5873).
 const OUTCOME_PROPOSED: &str = "proposed";
 
+/// Pending `card_suggest` payload carried into [`AgentWorker::team_ai_finish`] so props assembly
+/// and every transaction-scoped precondition (e.g. wallpaper provenance) run through
+/// `momo_workspace_actions::card_suggest::command_suggest_props_in_tx` inside the finishing
+/// tenant transaction (#6543).
+#[derive(Clone)]
+struct SuggestedCard {
+    suggestion: momo_agent::card_suggest::ValidatedSuggestion,
+    requester_member_id: Uuid,
+    fallback_props: Value,
+}
+
 /// How a settled team-AI turn ends the run.
 enum Ending {
     /// A reply was posted and the run succeeded.
@@ -292,12 +303,13 @@ enum Ending {
     /// A reply was posted and the run succeeded, and the reply is a refusal of the card the model
     /// proposed: the audit row's `outcome` is this reason code.
     Refused(&'static str),
-    /// A reply was posted with a `card_suggest` card — the payload is the command's registry id
-    /// (`work.request.open`) — and the run succeeded. **The finishing transaction judges the card
-    /// once more** against the role switches as they are by then (B13-I5, the wall a suggestion has
-    /// in place of the proposal transaction's): a bundle switched off while the model thought
-    /// turns the card into the refusal sentence, and the audit row says so.
-    Suggested(&'static str),
+    /// A reply was posted with a `card_suggest` card and the run succeeded. **The finishing
+    /// transaction judges the card once more** against the role switches as they are by then
+    /// (B13-I5, the wall a suggestion has in place of the proposal transaction's) and builds its
+    /// props through `command_suggest_props_in_tx`: a bundle switched off while the model thought
+    /// turns the card into the refusal sentence, and a tx-gate refusal turns it into the hand-off
+    /// line.
+    Suggested(Box<SuggestedCard>),
     /// The run ends as a hand-off / refusal (`failed` with a code), nothing else to do.
     Closed(&'static str),
 }
@@ -1467,8 +1479,9 @@ impl AgentWorker {
     /// * anything else illegal (a command the helper never gives, an argument the normaliser
     ///   refuses — the prompt included) is the model failing to build a card: the hand-off line;
     /// * a legal card goes through [`Self::team_ai_finish`], whose transaction reads the switches
-    ///   once more ([`Ending::Suggested`]) and posts `command_suggest_props` — five server-built
-    ///   keys, `for_member_id` the run's requester — with the model's one sentence as the body.
+    ///   once more ([`Ending::Suggested`]) and builds the five server-built props keys via
+    ///   `command_suggest_props_in_tx` (`for_member_id` the run's requester) with the model's one
+    ///   sentence as the body.
     ///
     /// No approval row and no `action.*` audit row are written: a suggestion is a message. The
     /// turn's own `team_ai.turn` row carries the command id, never the prompt (H9-I10).
@@ -1487,7 +1500,7 @@ impl AgentWorker {
         trace: &TurnTrace,
     ) -> Settlement {
         use momo_agent::card_suggest::{
-            command_suggest_props, validate_suggestion_among, TEAM_AI_SUGGESTABLE_COMMAND_IDS,
+            validate_suggestion_among, TEAM_AI_SUGGESTABLE_COMMAND_IDS,
         };
         let arguments = call.arguments_json();
         // The helper-list command the model named, as the registry spells it (`None` for any
@@ -1532,17 +1545,28 @@ impl AgentWorker {
             }
         };
         let mut trace = trace.clone();
-        trace.suggested_command = Some(suggestion.command_id);
-        let props = command_suggest_props(&suggestion, requester.member_id);
+        trace.suggested_command = Some(suggestion.command_id());
+        let body = suggestion.body().to_string();
+        let fallback_props = team_ai::fallback_props(
+            FallbackReason::CouldNotPropose,
+            payload.agent_member_id,
+            requester.member_id,
+            payload.trigger_message_id,
+            candidates,
+        );
         self.team_ai_finish(
             job,
             payload,
             run_id,
-            Some(suggestion.body.clone()),
-            props,
+            Some(body),
+            json!({}),
             usage,
             model,
-            Ending::Suggested(suggestion.command_id),
+            Ending::Suggested(Box::new(SuggestedCard {
+                suggestion,
+                requester_member_id: requester.member_id,
+                fallback_props,
+            })),
             Some(trace),
         )
         .await
@@ -1759,18 +1783,29 @@ impl AgentWorker {
         let channel_id = payload.channel_id;
         let model = model.to_string();
         let ledger = usage.map(|usage| ledger_report(Some(usage), &model, payload));
-        // B13-I5 for a suggestion: the command the card names, so the transaction below can judge
-        // it against the switches as they are when it commits.
-        let suggested_command: Option<&'static str> = match &ending {
-            Ending::Suggested(command) => Some(*command),
-            _ => None,
+        // B13-I5 + #6543 for a suggestion: the validated suggestion carried into the transaction
+        // so the switches are re-read and props go through `command_suggest_props_in_tx`.
+        let (succeeded, error_code, outcome, task_end_reason, suggested_card) = match ending {
+            Ending::Answered => (
+                true,
+                None,
+                "answered",
+                momo_agent::team_ai_task::END_DONE,
+                None,
+            ),
+            Ending::Refused(reason) => (true, None, reason, reason, None),
+            Ending::Suggested(card) => (
+                true,
+                None,
+                OUTCOME_SUGGESTED_CARD,
+                momo_agent::team_ai_task::END_DONE,
+                Some(card),
+            ),
+            Ending::Closed(code) => (false, Some(code), code, code, None),
         };
-        let (succeeded, error_code, outcome) = match ending {
-            Ending::Answered => (true, None, "answered"),
-            Ending::Refused(reason) => (true, None, reason),
-            Ending::Suggested(_) => (true, None, OUTCOME_SUGGESTED_CARD),
-            Ending::Closed(code) => (false, Some(code), code),
-        };
+        let suggested_command: Option<&'static str> = suggested_card
+            .as_ref()
+            .map(|card| card.suggestion.command_id());
         // H2-8 / H9-I9: whoever answers to `@claude`, the line says which model on
         // which wire actually spoke (a plain id — no key, no URL).
         let label = trace
@@ -1780,14 +1815,10 @@ impl AgentWorker {
             .as_ref()
             .map(|trace| trace.audit_detail(usage, outcome));
         // What the audit row says instead when the card is refused in the transaction.
-        let refused_audit_detail = suggested_command.and_then(|command| {
-            trace.as_ref().map(|trace| {
-                let mut trace = trace.clone();
-                trace.suggested_command = None;
-                trace.refused_action = Some(command);
-                trace.audit_detail(usage, OUTCOME_REFUSED_ROLE_OFF)
-            })
-        });
+        let (refused_audit_detail, fallback_audit_detail) = match suggested_command {
+            Some(command) => suggested_card_refusal_audits(trace.as_ref(), usage, command),
+            None => (None, None),
+        };
         let searches = trace.as_ref().map(|trace| trace.web_searches).unwrap_or(0);
         // ADR-0201 증보 v4 P11 (#5370): how the delegation ended — one `team_ai.delegate` row (kind, closed
         // code, ms, the target agent's id; never the request sentence, a result or a picture), the marker's
@@ -1811,18 +1842,12 @@ impl AgentWorker {
         let task_progress = trace
             .as_ref()
             .and_then(|trace| trace.task_step.map(|step| (step, task::step_counts(trace))));
-        // B5 (#4967): the code a task row is closed with — the run's own ending, by its word.
-        let task_end_reason: &'static str = match &ending {
-            // A `card_suggest` card is a first-turn ending (a step is offered no card tool), and it
-            // is a successful one: were a row ever open here, it would end done like an answer.
-            Ending::Answered | Ending::Suggested(_) => momo_agent::team_ai_task::END_DONE,
-            Ending::Refused(reason) => reason,
-            Ending::Closed(code) => code,
-        };
         let result = with_tenant_tx(&self.pool, workspace_id, move |conn| {
             let label = label.clone();
             let mut audit_detail = audit_detail.clone();
             let refused_audit_detail = refused_audit_detail.clone();
+            let fallback_audit_detail = fallback_audit_detail.clone();
+            let suggested_card = suggested_card.clone();
             let body = body.clone();
             let props = props.clone();
             let ledger = ledger.clone();
@@ -1841,7 +1866,7 @@ impl AgentWorker {
                         momo_agent::team_ai_task::END_AGENT_GONE,
                     )
                     .await?;
-                    return Ok(false);
+                    return Ok(error_code);
                 };
                 // B5-2: a run with a task row is in task mode — its ledger rows are per step and
                 // its row ends with it.
@@ -1883,23 +1908,54 @@ impl AgentWorker {
                         )
                         .await?;
                     }
-                    return Ok(false);
+                    return Ok(error_code);
                 }
                 // A suggestion is judged against the switches **as they are now**: the bundle that
                 // owns the command was on when the request began and may have been switched off
                 // while the model thought. Then the person gets the refusal sentence, not the
                 // card, and the audit row says `refused_role_off` with the command's id.
-                let (body, props) = match suggested_command {
-                    Some(command) => {
+                // Otherwise its props are built through the shared tx gate
+                // (`command_suggest_props_in_tx`), so any future command with tx-scoped
+                // preconditions (such as `appearance.wallpaper`) passes through one gate (#6543).
+                let (body, props, succeeded, error_code, task_end_reason) = match suggested_card {
+                    Some(card) => {
                         let roles = team_ai::read_roles_in_tx(conn, workspace_id).await?;
-                        if roles.command_allowed(command) {
-                            (body, props)
+                        let props_result = if roles.command_allowed(card.suggestion.command_id()) {
+                            Some(
+                                momo_workspace_actions::card_suggest::command_suggest_props_in_tx(
+                                    conn,
+                                    workspace_id,
+                                    channel_id,
+                                    card.requester_member_id,
+                                    agent,
+                                    &card.suggestion,
+                                )
+                                .await?,
+                            )
                         } else {
-                            audit_detail = refused_audit_detail;
-                            (Some(team_ai::ROLE_OFF_SENTENCE.to_string()), json!({}))
-                        }
+                            None
+                        };
+                        let resolved = resolve_suggested_card_outcome(
+                            body,
+                            card.fallback_props,
+                            props_result,
+                            audit_detail,
+                            refused_audit_detail,
+                            fallback_audit_detail,
+                            succeeded,
+                            error_code,
+                            task_end_reason,
+                        );
+                        audit_detail = resolved.audit_detail;
+                        (
+                            resolved.body,
+                            resolved.props,
+                            resolved.succeeded,
+                            resolved.error_code,
+                            resolved.task_end_reason,
+                        )
                     }
-                    None => (body, props),
+                    None => (body, props, succeeded, error_code, task_end_reason),
                 };
                 let mut message_id: Option<Uuid> = None;
                 // `false` only when the run's picture was written and binding it was refused (the answer then
@@ -2118,13 +2174,13 @@ impl AgentWorker {
                         .await?;
                     }
                 }
-                Ok(true)
+                Ok(error_code)
             })
         })
         .await;
         match result {
-            Ok(_) => {
-                self.settle_done(job.id, error_code).await;
+            Ok(final_error_code) => {
+                self.settle_done(job.id, final_error_code).await;
                 Settlement::Answered {
                     delegated: 0,
                     blocked: 0,
@@ -2137,6 +2193,90 @@ impl AgentWorker {
                     &crate::personal::neutral_endpoint(),
                 )
                 .await
+            }
+        }
+    }
+}
+
+/// Outcome of resolving a [`SuggestedCard`] inside [`AgentWorker::team_ai_finish`] once the
+/// finishing transaction has re-read role switches and (when allowed) run
+/// `command_suggest_props_in_tx` (#6570).
+struct SuggestedCardResolution {
+    body: Option<String>,
+    props: Value,
+    succeeded: bool,
+    error_code: Option<&'static str>,
+    task_end_reason: &'static str,
+    audit_detail: Option<Value>,
+}
+
+/// Audit payloads for the two in-transaction refusal branches of [`Ending::Suggested`]:
+/// role bundle switched off while thinking (`refused_role_off`) and shared tx-gate refusal
+/// (`could_not_propose`).
+fn suggested_card_refusal_audits(
+    trace: Option<&TurnTrace>,
+    usage: Option<Spend>,
+    command_id: &'static str,
+) -> (Option<Value>, Option<Value>) {
+    let refused_audit_detail = trace.map(|trace| {
+        let mut trace = trace.clone();
+        trace.suggested_command = None;
+        trace.refused_action = Some(command_id);
+        trace.audit_detail(usage, OUTCOME_REFUSED_ROLE_OFF)
+    });
+    let fallback_audit_detail = trace.map(|trace| {
+        let mut trace = trace.clone();
+        trace.suggested_command = None;
+        trace.audit_detail(usage, FallbackReason::CouldNotPropose.as_str())
+    });
+    (refused_audit_detail, fallback_audit_detail)
+}
+
+/// Decide the final message, run outcome, and audit payload for [`Ending::Suggested`] given
+/// the finishing transaction's role check and `command_suggest_props_in_tx` result (#6570).
+#[allow(clippy::too_many_arguments)]
+fn resolve_suggested_card_outcome(
+    body: Option<String>,
+    fallback_props: Value,
+    props_result: Option<Result<Value, momo_agent::SuggestionRefusal>>,
+    audit_detail: Option<Value>,
+    refused_audit_detail: Option<Value>,
+    fallback_audit_detail: Option<Value>,
+    succeeded: bool,
+    error_code: Option<&'static str>,
+    task_end_reason: &'static str,
+) -> SuggestedCardResolution {
+    match props_result {
+        // Role bundle switched off while the model thought.
+        None => SuggestedCardResolution {
+            body: Some(team_ai::ROLE_OFF_SENTENCE.to_string()),
+            props: json!({}),
+            succeeded,
+            error_code,
+            task_end_reason,
+            audit_detail: refused_audit_detail,
+        },
+        // Shared tx gate approved and built the five-key card props.
+        Some(Ok(card_props)) => SuggestedCardResolution {
+            body,
+            props: card_props,
+            succeeded,
+            error_code,
+            task_end_reason,
+            audit_detail,
+        },
+        // Shared tx gate refused a precondition (e.g. attachment provenance):
+        // hand off with the fixed sentence, zero suggestion cards, failed run, and
+        // `could_not_propose` audit row without `suggested_command`.
+        Some(Err(_refusal)) => {
+            let reason = FallbackReason::CouldNotPropose;
+            SuggestedCardResolution {
+                body: Some(reason.sentence().to_string()),
+                props: fallback_props,
+                succeeded: false,
+                error_code: Some(reason.as_str()),
+                task_end_reason: reason.as_str(),
+                audit_detail: fallback_audit_detail,
             }
         }
     }
@@ -2580,5 +2720,554 @@ mod audit_row_size_tests_5873 {
             row.contains("\"truncated\":true"),
             "anti-vacuity: the cap was reached"
         );
+    }
+}
+
+/// #6570: team AI helper door's tx-gate refusal branch (`command_suggest_props_in_tx` returning
+/// `Err(...)` inside `team_ai_finish`): hand-off sentence, zero suggestion cards, failed run, and
+/// `could_not_propose` audit row without `suggested_command` — plus role-off and accepted controls.
+#[cfg(test)]
+mod suggested_card_gate_tests_6570 {
+    use super::*;
+    use momo_agent::SuggestionRefusal;
+    use momo_workspace_actions::team_ai_tools::ReadAudit;
+
+    fn sample_trace(command_id: &'static str) -> TurnTrace {
+        TurnTrace {
+            model: "test-model".to_string(),
+            wire: ProviderWire::AnthropicMessages.as_str(),
+            tools: Vec::new(),
+            tool_codes: Vec::new(),
+            reads: ReadAudit::default(),
+            model_calls: 1,
+            web_searches: 0,
+            latency_ms: 42,
+            refused_action: None,
+            task_step: None,
+            suggested_command: Some(command_id),
+            hermes: None,
+        }
+    }
+
+    #[test]
+    fn suggested_card_tx_gate_refusal_hands_off_with_zero_cards_failed_run_and_audit_row() {
+        let agent = Uuid::from_u128(0x6570_0001);
+        let requester = Uuid::from_u128(0x6570_0002);
+        let trigger = Uuid::from_u128(0x6570_0003);
+        let run_id = Uuid::from_u128(0x6570_0004);
+        let candidate = Uuid::from_u128(0x6570_0005);
+        let command_id = momo_agent::card_suggest::COMMAND_APPEARANCE_WALLPAPER;
+        let card_body = "이 그림을 배경화면으로 바꿔 볼까요?";
+        let fallback_props = team_ai::fallback_props(
+            FallbackReason::CouldNotPropose,
+            agent,
+            requester,
+            Some(trigger),
+            &[(candidate, "helper-2".to_string(), "보조 봇".to_string())],
+        );
+        let trace = sample_trace(command_id);
+        let spend = Some(Spend {
+            usage: ChatUsage {
+                prompt_tokens: 12,
+                completion_tokens: 8,
+                ..ChatUsage::default()
+            },
+            estimated: false,
+        });
+        let accepted_audit = Some(trace.audit_detail(spend, OUTCOME_SUGGESTED_CARD));
+        let (refused_audit, fallback_audit) =
+            suggested_card_refusal_audits(Some(&trace), spend, command_id);
+
+        // Negative controls: both `SuggestionRefusal` variants from `command_suggest_props_in_tx`
+        // produce the hand-off sentence, zero suggestion cards, a failed run, and the
+        // `could_not_propose` audit row with `suggested_command` cleared.
+        for refusal in [
+            SuggestionRefusal::InvalidArguments,
+            SuggestionRefusal::NoHumanRequester,
+        ] {
+            let resolved = resolve_suggested_card_outcome(
+                Some(card_body.to_string()),
+                fallback_props.clone(),
+                Some(Err(refusal)),
+                accepted_audit.clone(),
+                refused_audit.clone(),
+                fallback_audit.clone(),
+                true,
+                None,
+                momo_agent::team_ai_task::END_DONE,
+            );
+            assert_eq!(
+                resolved.body.as_deref(),
+                Some(FallbackReason::CouldNotPropose.sentence()),
+                "{refusal:?}: must post the hand-off sentence"
+            );
+            assert_eq!(
+                resolved.props, fallback_props,
+                "{refusal:?}: must carry fallback hand-off props"
+            );
+            assert!(
+                resolved.props.get("momo.command_suggest").is_none(),
+                "{refusal:?}: zero suggestion cards"
+            );
+            let final_props = answer_props(
+                resolved.props,
+                run_id,
+                answer_model_label(&trace.model, trace.wire),
+            );
+            assert!(
+                final_props.get("momo.command_suggest").is_none(),
+                "{refusal:?}: answer_props must not carry a suggestion card"
+            );
+            assert_eq!(final_props["source"], json!("team_ai_fallback"));
+            assert_eq!(final_props["reason"], json!("could_not_propose"));
+            assert_eq!(final_props["run_id"], json!(run_id));
+            assert!(!resolved.succeeded, "{refusal:?}: run must end failed");
+            assert_eq!(
+                resolved.error_code,
+                Some("could_not_propose"),
+                "{refusal:?}: run error code must be could_not_propose"
+            );
+            assert_eq!(
+                resolved.task_end_reason, "could_not_propose",
+                "{refusal:?}: task end reason must be could_not_propose"
+            );
+            let audit = resolved
+                .audit_detail
+                .expect("audit detail must be recorded on tx-gate refusal");
+            assert_eq!(audit["outcome"], json!("could_not_propose"));
+            assert!(
+                audit.get("suggested_command").is_none(),
+                "refused suggestion must clear suggested_command: {audit}"
+            );
+            assert!(
+                audit.get("refused_action").is_none(),
+                "tx-gate refusal is not a role-off refusal: {audit}"
+            );
+            assert!(
+                !audit.to_string().contains(card_body),
+                "audit row must never leak card body text"
+            );
+        }
+
+        // Role-off refusal control: role-off sentence, empty props (0 cards), succeeded run,
+        // `refused_role_off` audit row naming `refused_action`.
+        let role_off = resolve_suggested_card_outcome(
+            Some(card_body.to_string()),
+            fallback_props.clone(),
+            None,
+            accepted_audit.clone(),
+            refused_audit.clone(),
+            fallback_audit.clone(),
+            true,
+            None,
+            momo_agent::team_ai_task::END_DONE,
+        );
+        assert_eq!(role_off.body.as_deref(), Some(team_ai::ROLE_OFF_SENTENCE));
+        assert_eq!(role_off.props, json!({}));
+        assert!(role_off.succeeded);
+        assert_eq!(role_off.error_code, None);
+        let role_off_audit = role_off.audit_detail.expect("role-off audit");
+        assert_eq!(role_off_audit["outcome"], json!(OUTCOME_REFUSED_ROLE_OFF));
+        assert_eq!(role_off_audit["refused_action"], json!(command_id));
+        assert!(role_off_audit.get("suggested_command").is_none());
+
+        // Positive control: approved props keep the card body, card props, succeeded run, and
+        // `suggested_card` audit row with `suggested_command`.
+        let approved_props = json!({"momo.command_suggest": {"v": 1, "command_id": command_id}});
+        let accepted = resolve_suggested_card_outcome(
+            Some(card_body.to_string()),
+            fallback_props,
+            Some(Ok(approved_props.clone())),
+            accepted_audit,
+            refused_audit,
+            fallback_audit,
+            true,
+            None,
+            momo_agent::team_ai_task::END_DONE,
+        );
+        assert_eq!(accepted.body.as_deref(), Some(card_body));
+        assert_eq!(accepted.props, approved_props);
+        assert!(accepted.succeeded);
+        assert_eq!(accepted.error_code, None);
+        assert_eq!(accepted.task_end_reason, momo_agent::team_ai_task::END_DONE);
+        let ok_audit = accepted.audit_detail.expect("accepted audit");
+        assert_eq!(ok_audit["outcome"], json!(OUTCOME_SUGGESTED_CARD));
+        assert_eq!(ok_audit["suggested_command"], json!(command_id));
+    }
+
+    /// #6570: end-to-end PostgreSQL proof of `team_ai_finish`'s tx-gate refusal branch (and
+    /// matching positive control) without opening `appearance.*` in `TEAM_AI_SUGGESTABLE_COMMAND_IDS`.
+    ///
+    /// * Negative control: `Ending::Suggested` carrying a validated `appearance.wallpaper` card
+    ///   pointing at an unowned/missing `attachment:<uuid>` is refused by the real
+    ///   `command_suggest_props_in_tx` inside `team_ai_finish` — writing the hand-off sentence,
+    ///   0 `momo.command_suggest` cards, a `failed` run (`error.code = "could_not_propose"`), and
+    ///   a `team_ai.turn` audit row with `outcome = "could_not_propose"` and no `suggested_command`.
+    /// * Positive control: the same `team_ai_finish` path with the requester's own completed PNG
+    ///   attachment in the same channel writes 1 suggestion card, a `succeeded` run, and a
+    ///   `team_ai.turn` audit row with `outcome = "suggested_card"`.
+    #[tokio::test]
+    #[ignore = "requires an isolated PostgreSQL 18"]
+    async fn team_ai_finish_tx_gate_refusal_writes_handoff_no_card_failed_run_and_audit_pg() {
+        use crate::WorkerConfig;
+        use momo_agent::{create_agent_run_in_tx, NewAgentRun, RunTrigger};
+        use momo_messaging::send_message_in_tx;
+        use momo_outbox::{emit_outbox, OutboxKind};
+        use momo_test_support::{
+            database_url, ensure_schema_and_roles, momo_worker_pool, superuser_pool,
+        };
+        use std::sync::Arc;
+
+        ensure_schema_and_roles();
+        let su = superuser_pool().await;
+        let pool = momo_worker_pool().await;
+        let workspace_id = Uuid::new_v4();
+        let owner_id = Uuid::new_v4();
+        let requester_id = Uuid::new_v4();
+        let channel_id = Uuid::new_v4();
+        let channel_name = format!("c6570-{}", &channel_id.simple().to_string()[..8]);
+
+        sqlx::query("INSERT INTO workspace (id, slug, name) VALUES ($1, $2, $2)")
+            .bind(workspace_id)
+            .bind(workspace_id.to_string())
+            .execute(&su)
+            .await
+            .expect("workspace");
+        for (id, display, role) in [
+            (owner_id, "관리자", "owner"),
+            (requester_id, "구성원", "member"),
+        ] {
+            sqlx::query(
+                "INSERT INTO member (id, workspace_id, kind, status, display_name, handle) \
+                 VALUES ($1, $2, 'human'::member_kind, 'active', $3, $4)",
+            )
+            .bind(id)
+            .bind(workspace_id)
+            .bind(display)
+            .bind(format!("h{}", &id.simple().to_string()[..8]))
+            .execute(&su)
+            .await
+            .expect("member");
+            sqlx::query(
+                "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+                 VALUES ($1, $2, $3::membership_role)",
+            )
+            .bind(workspace_id)
+            .bind(id)
+            .bind(role)
+            .execute(&su)
+            .await
+            .expect("workspace_membership");
+        }
+        sqlx::query(
+            "INSERT INTO channel (id, workspace_id, kind, name) VALUES ($1, $2, 'public', $3)",
+        )
+        .bind(channel_id)
+        .bind(workspace_id)
+        .bind(&channel_name)
+        .execute(&su)
+        .await
+        .expect("channel");
+        sqlx::query(
+            "INSERT INTO channel_seq (channel_id, workspace_id, last_seq) VALUES ($1, $2, 0)",
+        )
+        .bind(channel_id)
+        .bind(workspace_id)
+        .execute(&su)
+        .await
+        .expect("channel_seq");
+
+        let agent_id = with_tenant_tx(&pool, workspace_id, move |conn| {
+            Box::pin(async move { team_ai::enable_in_tx(conn, workspace_id, owner_id).await })
+        })
+        .await
+        .expect("enable team AI");
+        for member in [owner_id, requester_id, agent_id] {
+            sqlx::query(
+                "INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3)",
+            )
+            .bind(workspace_id)
+            .bind(channel_id)
+            .bind(member)
+            .execute(&su)
+            .await
+            .expect("membership");
+        }
+
+        let worker = AgentWorker::new(
+            pool.clone(),
+            Arc::new(crate::provider::MockChatProvider::echo()),
+            WorkerConfig::for_target(database_url()),
+        );
+
+        let seed_run_and_job = |prompt_text: &'static str| {
+            let pool = pool.clone();
+            async move {
+                with_tenant_tx(&pool, workspace_id, move |conn| {
+                    Box::pin(async move {
+                        let trigger = send_message_in_tx(
+                            conn,
+                            workspace_id,
+                            NewMessage::text(channel_id, requester_id, prompt_text.to_string()),
+                        )
+                        .await?;
+                        let created = create_agent_run_in_tx(
+                            conn,
+                            workspace_id,
+                            NewAgentRun {
+                                channel_id,
+                                trigger: RunTrigger::Mention {
+                                    message_id: trigger.message.id,
+                                    agent_member_id: agent_id,
+                                },
+                                parent_run_id: None,
+                                max_steps: 50,
+                                depth: 0,
+                                input: json!({
+                                    "schema": "momo.agent_run.input.v0",
+                                    "surface": "mention",
+                                    "prompt": prompt_text,
+                                    "depth": 0,
+                                }),
+                            },
+                        )
+                        .await?;
+                        let payload_json = json!({
+                            "run_id": created.id,
+                            "agent_member_id": agent_id,
+                            "channel_id": channel_id,
+                            "author_member_id": requester_id,
+                            "trigger_message_id": trigger.message.id,
+                            "trigger_message_seq": trigger.message.seq,
+                            "model": "test-model",
+                            "prompt": prompt_text,
+                        });
+                        let job_id = emit_outbox(
+                            &mut *conn,
+                            workspace_id,
+                            OutboxKind::AgentJob,
+                            "publish",
+                            &payload_json,
+                            Some(agent_id),
+                        )
+                        .await
+                        .map_err(DbError::from)?;
+                        let payload: AgentJobPayload = serde_json::from_value(payload_json.clone())
+                            .expect("valid AgentJobPayload");
+                        let job = ClaimedAgentJob {
+                            id: job_id,
+                            workspace_id,
+                            attempts: 1,
+                            method: "publish".to_string(),
+                            payload: payload_json.to_string(),
+                            partition_key: Some(agent_id),
+                            lease_id: Uuid::new_v4(),
+                            lease_expires_at: chrono::Utc::now() + chrono::Duration::seconds(60),
+                            created_at: chrono::Utc::now(),
+                        };
+                        Ok((trigger.message.id, created.id, job, payload))
+                    })
+                })
+                .await
+                .expect("seed run and outbox job")
+            }
+        };
+
+        // ---- Negative control: missing/foreign attachment refused by command_suggest_props_in_tx
+        let (bad_trigger, bad_run, bad_job, bad_payload) =
+            seed_run_and_job("@oort-helper 남의 사진으로 배경 바꿔 줘").await;
+        let missing_att = Uuid::new_v4();
+        let bad_card_body = "이 그림을 배경화면으로 바꿔 볼까요?";
+        let bad_suggestion = momo_agent::validate_suggestion(
+            &json!({
+                "commandId": momo_agent::card_suggest::COMMAND_APPEARANCE_WALLPAPER,
+                "args": {"wallpaper": format!("attachment:{missing_att}")},
+                "body": bad_card_body,
+            }),
+            &[],
+        )
+        .expect("syntactically valid wallpaper suggestion");
+        let fallback_props = team_ai::fallback_props(
+            FallbackReason::CouldNotPropose,
+            agent_id,
+            requester_id,
+            Some(bad_trigger),
+            &[],
+        );
+        worker
+            .team_ai_finish(
+                &bad_job,
+                &bad_payload,
+                bad_run,
+                Some(bad_card_body.to_string()),
+                json!({}),
+                None,
+                "test-model",
+                Ending::Suggested(Box::new(SuggestedCard {
+                    suggestion: bad_suggestion,
+                    requester_member_id: requester_id,
+                    fallback_props,
+                })),
+                Some(sample_trace(
+                    momo_agent::card_suggest::COMMAND_APPEARANCE_WALLPAPER,
+                )),
+            )
+            .await;
+
+        let card_count: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM message WHERE workspace_id = $1 AND props ? 'momo.command_suggest'",
+        )
+        .bind(workspace_id)
+        .fetch_one(&su)
+        .await
+        .expect("count cards");
+        assert_eq!(card_count, 0, "tx-gate refusal must post zero cards");
+
+        let (posted_body, posted_props): (String, Value) = sqlx::query_as(
+            "SELECT body, props FROM message WHERE workspace_id = $1 AND run_id = $2",
+        )
+        .bind(workspace_id)
+        .bind(bad_run)
+        .fetch_one(&su)
+        .await
+        .expect("hand-off message");
+        assert_eq!(posted_body, FallbackReason::CouldNotPropose.sentence());
+        assert!(posted_props.get("momo.command_suggest").is_none());
+        assert_eq!(posted_props["source"], json!("team_ai_fallback"));
+        assert_eq!(posted_props["reason"], json!("could_not_propose"));
+
+        let (run_status, run_error): (String, Option<Value>) = sqlx::query_as(
+            "SELECT status::text, error FROM agent_run WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(workspace_id)
+        .bind(bad_run)
+        .fetch_one(&su)
+        .await
+        .expect("run row");
+        assert_eq!(run_status, "failed");
+        assert_eq!(
+            run_error.as_ref().and_then(|e| e.get("code")),
+            Some(&json!("could_not_propose")),
+            "run error: {run_error:?}"
+        );
+
+        let audit: Value = sqlx::query_scalar(
+            "SELECT detail FROM audit_log \
+              WHERE workspace_id = $1 AND run_id = $2 AND action = 'team_ai.turn'",
+        )
+        .bind(workspace_id)
+        .bind(bad_run)
+        .fetch_one(&su)
+        .await
+        .expect("team_ai.turn audit row");
+        assert_eq!(audit["outcome"], json!("could_not_propose"));
+        assert!(audit.get("suggested_command").is_none(), "{audit}");
+        assert!(audit.get("refused_action").is_none(), "{audit}");
+
+        // ---- Positive control: requester's own completed PNG in the same channel succeeds
+        let (ok_trigger, ok_run, ok_job, ok_payload) =
+            seed_run_and_job("@oort-helper 내 사진으로 배경 바꿔 줘").await;
+        let ok_att: Uuid = sqlx::query_scalar(
+            "INSERT INTO attachment (workspace_id, channel_id, uploader_member_id, message_id, \
+                drive_file_id, name, mime, size_bytes, status) \
+             VALUES ($1,$2,$3,$4,'drive-6570-ok-png','ok.png','image/png',70,'complete') RETURNING id",
+        )
+        .bind(workspace_id)
+        .bind(channel_id)
+        .bind(requester_id)
+        .bind(ok_trigger)
+        .fetch_one(&su)
+        .await
+        .expect("seed requester png");
+        let ok_card_body = "올리신 그림을 배경으로 바꿔 볼까요?";
+        let ok_suggestion = momo_agent::validate_suggestion(
+            &json!({
+                "commandId": momo_agent::card_suggest::COMMAND_APPEARANCE_WALLPAPER,
+                "args": {"wallpaper": format!("attachment:{ok_att}")},
+                "body": ok_card_body,
+            }),
+            &[],
+        )
+        .expect("valid wallpaper suggestion");
+        let ok_fallback = team_ai::fallback_props(
+            FallbackReason::CouldNotPropose,
+            agent_id,
+            requester_id,
+            Some(ok_trigger),
+            &[],
+        );
+        worker
+            .team_ai_finish(
+                &ok_job,
+                &ok_payload,
+                ok_run,
+                Some(ok_card_body.to_string()),
+                json!({}),
+                None,
+                "test-model",
+                Ending::Suggested(Box::new(SuggestedCard {
+                    suggestion: ok_suggestion,
+                    requester_member_id: requester_id,
+                    fallback_props: ok_fallback,
+                })),
+                Some(sample_trace(
+                    momo_agent::card_suggest::COMMAND_APPEARANCE_WALLPAPER,
+                )),
+            )
+            .await;
+
+        let card_count_after: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM message WHERE workspace_id = $1 AND props ? 'momo.command_suggest'",
+        )
+        .bind(workspace_id)
+        .fetch_one(&su)
+        .await
+        .expect("count cards after positive");
+        assert_eq!(card_count_after, 1, "positive control must post one card");
+
+        let (ok_body, ok_props): (String, Value) = sqlx::query_as(
+            "SELECT body, props FROM message WHERE workspace_id = $1 AND run_id = $2",
+        )
+        .bind(workspace_id)
+        .bind(ok_run)
+        .fetch_one(&su)
+        .await
+        .expect("positive card message");
+        assert_eq!(ok_body, ok_card_body);
+        assert_eq!(
+            ok_props["momo.command_suggest"]["command_id"],
+            json!("appearance.wallpaper")
+        );
+        assert_eq!(
+            ok_props["momo.command_suggest"]["args"],
+            json!({"wallpaper": format!("attachment:{ok_att}")})
+        );
+        assert_eq!(
+            ok_props["momo.command_suggest"]["for_member_id"],
+            json!(requester_id.to_string())
+        );
+
+        let (ok_status, ok_error): (String, Option<Value>) = sqlx::query_as(
+            "SELECT status::text, error FROM agent_run WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(workspace_id)
+        .bind(ok_run)
+        .fetch_one(&su)
+        .await
+        .expect("positive run row");
+        assert_eq!(ok_status, "succeeded");
+        assert_eq!(ok_error, None);
+
+        let ok_audit: Value = sqlx::query_scalar(
+            "SELECT detail FROM audit_log \
+              WHERE workspace_id = $1 AND run_id = $2 AND action = 'team_ai.turn'",
+        )
+        .bind(workspace_id)
+        .bind(ok_run)
+        .fetch_one(&su)
+        .await
+        .expect("positive team_ai.turn audit row");
+        assert_eq!(ok_audit["outcome"], json!(OUTCOME_SUGGESTED_CARD));
+        assert_eq!(ok_audit["suggested_command"], json!("appearance.wallpaper"));
     }
 }

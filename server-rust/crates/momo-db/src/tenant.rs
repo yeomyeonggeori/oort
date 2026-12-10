@@ -228,8 +228,13 @@ where
 ///
 /// Sets `REPEATABLE READ, READ ONLY` before any query runs so PostgreSQL itself
 /// refuses writes inside the transaction, then binds `app.workspace_id` and
-/// `app.provider_link_admin`. Callers must still verify the caller's role in a
-/// plain tenant transaction before opening this one.
+/// `app.provider_link_admin`.
+///
+/// **Installation-operator paths only (#6517).** Callers MUST verify
+/// installation-operator authority in a plain tenant transaction before opening
+/// this one. Workspace-admin paths read server-configured team key references
+/// through `momo_vault_private.workspace_visible_server_team_keys()` inside a
+/// plain `READ ONLY` tenant transaction without setting `app.provider_link_admin`.
 pub async fn with_provider_link_admin_readonly_tx<T, F>(
     pool: &PgPool,
     workspace_id: Uuid,

@@ -613,6 +613,36 @@ pub struct RateLimitConfig {
     /// start/leave push floods are bounded. Per ADR-0208 D10-b, human, agent and work-host
     /// credentials share this single limit.
     pub huddle_start_per_member_limit: u32,
+    /// `RATE_LIMIT_GROUP_DM_CREATE_PER_MEMBER` (default 30 per window). 0 disables.
+    /// `POST …/dms/groups` (ADR-0221 D2 ⑤, #5390): short-window per-member write budget mounted
+    /// as a route layer ahead of JSON parsing and Postgres so invalid/replay floods cannot hammer
+    /// the database, while leaving headroom above the 20/hour creation cap so ordinary creation
+    /// plus retries meet the hourly cap cleanly.
+    pub group_dm_create_per_member_limit: u32,
+    /// `RATE_LIMIT_GROUP_DM_RENAME_PER_MEMBER` (default 30 per window). 0 disables.
+    /// `PATCH …/dms/{ch}` (ADR-0221 D2 ⑤ · D3, #5390): short-window per-member write budget on
+    /// group DM renames (each rename writes a `channel` update, a `renamed` system line, and an
+    /// audit row).
+    pub group_dm_rename_per_member_limit: u32,
+    /// `RATE_LIMIT_GROUP_DM_CREATE_PER_HOUR` (default 20 per fixed 1-hour window). **No off
+    /// switch**: 0 or an unparseable value keeps the default (ADR-0221 D2 ①·④, #5390).
+    /// Enforced both by the dedicated in-process hourly limiter and by the DB hard cap under
+    /// the creator's transaction advisory lock (survives restarts and multi-replica deploys).
+    pub group_dm_create_per_hour_limit: u32,
+    /// `RATE_LIMIT_GROUP_DM_CREATE_PER_DAY` (default 60 per fixed 24-hour window). **No off
+    /// switch**: 0 or an unparseable value keeps the default (ADR-0221 D2 ①, #5390).
+    /// Enforced both by the dedicated in-process daily limiter and by the DB 24-hour backstop.
+    pub group_dm_create_per_day_limit: u32,
+    /// `RATE_LIMIT_GROUP_DM_CREATE_PAIR_PER_DAY` (default 5 per fixed 24-hour window). **No off
+    /// switch**: 0 or an unparseable value keeps the default (ADR-0221 D2 ②, #5390).
+    /// DB-backed cap per `(creator, recipient)` pair so one creator cannot spam one recipient
+    /// with repeated new group DMs (leaving or archiving earlier rooms does not reset the count).
+    pub group_dm_create_pair_per_day_limit: u32,
+    /// `RATE_LIMIT_GROUP_DM_MAX_PENDING_ADMISSION_ROOMS` (default 3 live rooms). **No off
+    /// switch**: 0 or an unparseable value keeps the default (ADR-0221 D2 ③, #5390).
+    /// DB-backed cap on distinct non-archived DM rooms in which this creator currently has a
+    /// pending `dm_agent_admission` request.
+    pub group_dm_max_pending_admission_rooms: u32,
 }
 
 impl Default for RateLimitConfig {
@@ -642,11 +672,29 @@ impl Default for RateLimitConfig {
             work_item_create_per_member_limit: 60,
             message_ref_resolve_per_member_limit: 60,
             huddle_start_per_member_limit: 10,
+            group_dm_create_per_member_limit: 30,
+            group_dm_rename_per_member_limit: 30,
+            group_dm_create_per_hour_limit: momo_messaging::GROUP_DM_DEFAULT_MAX_PER_HOUR,
+            group_dm_create_per_day_limit: momo_messaging::GROUP_DM_DEFAULT_MAX_PER_DAY,
+            group_dm_create_pair_per_day_limit: momo_messaging::GROUP_DM_DEFAULT_MAX_PAIR_PER_DAY,
+            group_dm_max_pending_admission_rooms:
+                momo_messaging::GROUP_DM_DEFAULT_MAX_PENDING_ADMISSION_ROOMS,
         }
     }
 }
 
 impl RateLimitConfig {
+    /// Fail-closed view of the group DM abuse caps for both in-process and DB checks.
+    pub fn group_dm_creation_caps(&self) -> momo_messaging::GroupDmCreationCaps {
+        momo_messaging::GroupDmCreationCaps {
+            max_per_hour: self.group_dm_create_per_hour_limit,
+            max_per_day: self.group_dm_create_per_day_limit,
+            max_pair_per_day: self.group_dm_create_pair_per_day_limit,
+            max_pending_admission_rooms: self.group_dm_max_pending_admission_rooms,
+        }
+        .effective()
+    }
+
     pub fn from_env() -> RateLimitConfig {
         Self::from_lookup(env)
     }
@@ -740,6 +788,31 @@ impl RateLimitConfig {
             huddle_start_per_member_limit: lookup("RATE_LIMIT_HUDDLE_START_PER_MEMBER")
                 .and_then(|value| value.trim().parse::<u32>().ok())
                 .unwrap_or(defaults.huddle_start_per_member_limit),
+            group_dm_create_per_member_limit: lookup("RATE_LIMIT_GROUP_DM_CREATE_PER_MEMBER")
+                .and_then(|value| value.trim().parse::<u32>().ok())
+                .unwrap_or(defaults.group_dm_create_per_member_limit),
+            group_dm_rename_per_member_limit: lookup("RATE_LIMIT_GROUP_DM_RENAME_PER_MEMBER")
+                .and_then(|value| value.trim().parse::<u32>().ok())
+                .unwrap_or(defaults.group_dm_rename_per_member_limit),
+            // No off switch in env (ADR-0221 D2): 0 or unparseable falls back to default.
+            group_dm_create_per_hour_limit: lookup("RATE_LIMIT_GROUP_DM_CREATE_PER_HOUR")
+                .and_then(|value| value.trim().parse::<u32>().ok())
+                .filter(|limit| *limit > 0)
+                .unwrap_or(defaults.group_dm_create_per_hour_limit),
+            group_dm_create_per_day_limit: lookup("RATE_LIMIT_GROUP_DM_CREATE_PER_DAY")
+                .and_then(|value| value.trim().parse::<u32>().ok())
+                .filter(|limit| *limit > 0)
+                .unwrap_or(defaults.group_dm_create_per_day_limit),
+            group_dm_create_pair_per_day_limit: lookup("RATE_LIMIT_GROUP_DM_CREATE_PAIR_PER_DAY")
+                .and_then(|value| value.trim().parse::<u32>().ok())
+                .filter(|limit| *limit > 0)
+                .unwrap_or(defaults.group_dm_create_pair_per_day_limit),
+            group_dm_max_pending_admission_rooms: lookup(
+                "RATE_LIMIT_GROUP_DM_MAX_PENDING_ADMISSION_ROOMS",
+            )
+            .and_then(|value| value.trim().parse::<u32>().ok())
+            .filter(|limit| *limit > 0)
+            .unwrap_or(defaults.group_dm_max_pending_admission_rooms),
         }
     }
 }
@@ -2436,7 +2509,8 @@ impl DeviceKeySettings {
             Some(raw) => RefreshProofMode::parse(&raw),
         };
         DeviceKeySettings {
-            instance_id: lookup("MOMO_INSTANCE_ID").map(|value| value.trim().to_string()),
+            instance_id: lookup(momo_settings::MOMO_INSTANCE_ID_ENV)
+                .map(|value| value.trim().to_string()),
             host_register_signature_required: lookup("MOMO_HOST_REGISTER_SIGNATURE_REQUIRED")
                 .is_some_and(|value| value.trim() == "true"),
             refresh_reuse_sweep_all_sessions: refresh_reuse_sweep_all_sessions_on(
@@ -3498,8 +3572,18 @@ impl Config {
 
         let (turn, turn_ttl_clamped_from) = turn_policy_from_env();
 
+        // ADR-0228 D4 금1 (#6456, #6476): parse model vault settings (including
+        // the shared `MOMO_INSTANCE_ID` source) strictly so malformed key ref,
+        // wrap generation, or installation id refuses boot instead of silently
+        // falling back to defaults.
+        let model_vault = model_vault_from_env()?;
+
         // ADR-0146 개정 (#3022): a signature requirement nobody can meet.
-        let device_keys = DeviceKeySettings::from_env();
+        // Feed `device_keys.instance_id` from the exact same `MOMO_INSTANCE_ID`
+        // parse as `model_vault` so server and worker share one installation id
+        // source (#6476).
+        let mut device_keys = DeviceKeySettings::from_env();
+        device_keys.instance_id = model_vault.installation_id.clone();
         if let Some(message) = device_keys.boot_error() {
             return Err(ConfigError::InvalidSecurity(message));
         }
@@ -3526,7 +3610,7 @@ impl Config {
             scheduler: SchedulerSettings::from_env(),
             attachment_reclaim: AttachmentReclaimSettings::from_env(),
             device_keys,
-            model_vault: momo_settings::ModelVaultConfig::from_env(),
+            model_vault,
             cloud_box: CloudBoxConfig::from_env(),
             // ADR-0149: never fatal. An instance that was not given the
             // Centrifugo publish credential keeps 휘발 신호 off and answers 503
@@ -3557,6 +3641,20 @@ impl Config {
             turn_ttl_clamped_from,
         })
     }
+}
+
+/// Parse model vault settings from the process environment, surfacing invalid
+/// `MOMO_INSTANCE_ID`, `MODEL_VAULT_MASTER_KEY_REF`, or `MODEL_VAULT_WRAP_GENERATION`
+/// values as boot errors instead of silently defaulting (#6476).
+fn model_vault_from_env() -> Result<momo_settings::ModelVaultConfig, ConfigError> {
+    model_vault_from_lookup_os(|name| std::env::var_os(name))
+}
+
+fn model_vault_from_lookup_os(
+    lookup: impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> Result<momo_settings::ModelVaultConfig, ConfigError> {
+    momo_settings::ModelVaultConfig::from_lookup_os(lookup)
+        .map_err(|err| ConfigError::InvalidSecurity(err.static_message()))
 }
 
 /// Build the api-role pool config. `DATABASE_URL` wins (the same variable the
@@ -4761,6 +4859,18 @@ mod tests {
             defaults.huddle_start_per_member_limit, 10,
             "a default changed: update ADR-0208 증보 1 (#6405 for huddle start), docs/api/openapi.yaml and infra/.env.example with it"
         );
+        assert_eq!(
+            (
+                defaults.group_dm_create_per_member_limit,
+                defaults.group_dm_rename_per_member_limit,
+                defaults.group_dm_create_per_hour_limit,
+                defaults.group_dm_create_per_day_limit,
+                defaults.group_dm_create_pair_per_day_limit,
+                defaults.group_dm_max_pending_admission_rooms,
+            ),
+            (30, 30, 20, 60, 5, 3),
+            "a group DM rate-limit default changed: update ADR-0221 D2 (#5390), docs/api/openapi.yaml and infra/.env.example with it"
+        );
         for (name, limit) in [
             (
                 "message send, human",
@@ -4786,12 +4896,26 @@ mod tests {
                 defaults.message_ref_resolve_per_member_limit,
             ),
             ("huddle start", defaults.huddle_start_per_member_limit),
+            ("group dm create", defaults.group_dm_create_per_member_limit),
+            ("group dm rename", defaults.group_dm_rename_per_member_limit),
         ] {
             assert!(
                 limit > 0,
                 "a default of 0 would ship the {name} surface unguarded"
             );
         }
+        assert!(
+            defaults.group_dm_create_per_member_limit >= defaults.group_dm_create_per_hour_limit,
+            "the 60s write budget must not mask the 1-hour group DM creation cap"
+        );
+        assert!(
+            defaults.group_dm_create_per_day_limit >= defaults.group_dm_create_per_hour_limit,
+            "the 24-hour group DM cap must be at least the 1-hour cap"
+        );
+        assert!(
+            defaults.group_dm_create_pair_per_day_limit <= defaults.group_dm_create_per_hour_limit,
+            "the per-pair 24-hour cap must be at most the hourly creator cap"
+        );
         assert!(
             i64::from(defaults.scheduled_write_per_member_limit)
                 >= momo_messaging::SCHEDULE_PENDING_LIMIT,
@@ -4953,12 +5077,90 @@ mod tests {
             },
             "the huddle start name moves its own field and nothing else"
         );
-        // 0 is the operator's off switch; a value that is not a number is not one.
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_GROUP_DM_CREATE_PER_MEMBER", "42")),
+            RateLimitConfig {
+                group_dm_create_per_member_limit: 42,
+                ..defaults
+            },
+            "the group DM create member-write name moves its own field and nothing else"
+        );
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_GROUP_DM_RENAME_PER_MEMBER", "43")),
+            RateLimitConfig {
+                group_dm_rename_per_member_limit: 43,
+                ..defaults
+            },
+            "the group DM rename member-write name moves its own field and nothing else"
+        );
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_GROUP_DM_CREATE_PER_HOUR", "15")),
+            RateLimitConfig {
+                group_dm_create_per_hour_limit: 15,
+                ..defaults
+            },
+            "the group DM hourly cap name moves its own field and nothing else"
+        );
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_GROUP_DM_CREATE_PER_DAY", "45")),
+            RateLimitConfig {
+                group_dm_create_per_day_limit: 45,
+                ..defaults
+            },
+            "the group DM daily cap name moves its own field and nothing else"
+        );
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_GROUP_DM_CREATE_PAIR_PER_DAY", "4")),
+            RateLimitConfig {
+                group_dm_create_pair_per_day_limit: 4,
+                ..defaults
+            },
+            "the group DM pair cap name moves its own field and nothing else"
+        );
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup(
+                "RATE_LIMIT_GROUP_DM_MAX_PENDING_ADMISSION_ROOMS",
+                "2"
+            )),
+            RateLimitConfig {
+                group_dm_max_pending_admission_rooms: 2,
+                ..defaults
+            },
+            "the group DM pending admission rooms cap name moves its own field and nothing else"
+        );
+        // 0 is the operator's off switch for member-write budgets; group DM abuse caps have no off switch.
         assert_eq!(
             RateLimitConfig::from_lookup(lookup("RATE_LIMIT_HUDDLE_START_PER_MEMBER", "0"))
                 .huddle_start_per_member_limit,
             0
         );
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_GROUP_DM_CREATE_PER_MEMBER", "0"))
+                .group_dm_create_per_member_limit,
+            0
+        );
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_GROUP_DM_RENAME_PER_MEMBER", "0"))
+                .group_dm_rename_per_member_limit,
+            0
+        );
+        for no_off_switch in [
+            "RATE_LIMIT_GROUP_DM_CREATE_PER_HOUR",
+            "RATE_LIMIT_GROUP_DM_CREATE_PER_DAY",
+            "RATE_LIMIT_GROUP_DM_CREATE_PAIR_PER_DAY",
+            "RATE_LIMIT_GROUP_DM_MAX_PENDING_ADMISSION_ROOMS",
+        ] {
+            assert_eq!(
+                RateLimitConfig::from_lookup(lookup(no_off_switch, "0")),
+                defaults,
+                "{no_off_switch}=0 must keep default (no off switch)"
+            );
+            assert_eq!(
+                RateLimitConfig::from_lookup(lookup(no_off_switch, "many")),
+                defaults,
+                "{no_off_switch}=many must keep default"
+            );
+        }
         assert_eq!(
             RateLimitConfig::from_lookup(lookup("RATE_LIMIT_MESSAGE_SEND_PER_AGENT", "0"))
                 .message_send_per_agent_limit,
@@ -5913,6 +6115,39 @@ mod tests {
         assert!(memory_topic_read_gate_open(Some(" true ")));
         for closed in ["", "false", "0", "1", "yes", "True", "TRUE", "on"] {
             assert!(!memory_topic_read_gate_open(Some(closed)), "{closed}");
+        }
+    }
+
+    /// Invalid model vault key ref, wrap generation, or installation id must
+    /// refuse server boot with `ConfigError::InvalidSecurity` instead of
+    /// silently falling back to defaults.
+    #[test]
+    fn model_vault_config_fails_boot_on_invalid_values() {
+        let ok = model_vault_from_lookup_os(|k| match k {
+            momo_settings::MOMO_INSTANCE_ID_ENV => Some("inst-srv-6476".into()),
+            momo_settings::MODEL_VAULT_MASTER_KEY_REF_ENV => Some("vault-key-v2".into()),
+            momo_settings::MODEL_VAULT_WRAP_GENERATION_ENV => Some("2".into()),
+            _ => None,
+        })
+        .expect("valid model vault settings boot");
+        assert_eq!(ok.installation_id.as_deref(), Some("inst-srv-6476"));
+        assert_eq!(ok.master_key_ref, "vault-key-v2");
+        assert_eq!(ok.wrap_generation, 2);
+
+        for (env_key, bad_val) in [
+            (momo_settings::MODEL_VAULT_MASTER_KEY_REF_ENV, "bad\nref"),
+            (momo_settings::MODEL_VAULT_MASTER_KEY_REF_ENV, "   "),
+            (momo_settings::MODEL_VAULT_WRAP_GENERATION_ENV, "0"),
+            (momo_settings::MODEL_VAULT_WRAP_GENERATION_ENV, "not-a-num"),
+            (momo_settings::MOMO_INSTANCE_ID_ENV, "inst\nbad"),
+        ] {
+            let err = model_vault_from_lookup_os(|k| (k == env_key).then(|| bad_val.into()))
+                .expect_err("invalid model vault setting must refuse server boot");
+            let msg = err.to_string();
+            assert!(
+                matches!(err, ConfigError::InvalidSecurity(_)) && msg.contains(env_key),
+                "expected InvalidSecurity naming {env_key}, got {msg}"
+            );
         }
     }
 }

@@ -43,6 +43,8 @@ pub enum ConfigError {
     MissingDatabaseUrl,
     #[error("{0} must be a number")]
     NotANumber(&'static str),
+    #[error("invalid model vault config: {0}")]
+    InvalidModelVault(&'static str),
 }
 
 #[derive(Debug, Clone)]
@@ -822,6 +824,17 @@ pub fn egress_policy(
     }
 }
 
+fn model_vault_from_env() -> Result<momo_settings::ModelVaultConfig, ConfigError> {
+    model_vault_from_lookup_os(|name| std::env::var_os(name))
+}
+
+fn model_vault_from_lookup_os(
+    lookup: impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> Result<momo_settings::ModelVaultConfig, ConfigError> {
+    momo_settings::ModelVaultConfig::from_lookup_os(lookup)
+        .map_err(|err| ConfigError::InvalidModelVault(err.static_message()))
+}
+
 impl WorkerConfig {
     pub fn from_env() -> Result<WorkerConfig, ConfigError> {
         let database_url = env("WORKER_DATABASE_URL")
@@ -836,6 +849,7 @@ impl WorkerConfig {
             env("HERMES_BASE_URL").is_some(),
             momo_settings::EgressPolicy::from_env,
         );
+        let model_vault = model_vault_from_env()?;
 
         Ok(WorkerConfig {
             database_url,
@@ -849,7 +863,7 @@ impl WorkerConfig {
             // An all-whitespace key is no key: treating it as one would make the
             // decrypt fail in a way that reads as "wrong key" instead of "unset".
             provider_link_master_key: env("PROVIDER_LINK_MASTER_KEY"),
-            model_vault: momo_settings::ModelVaultConfig::from_env(),
+            model_vault,
             request_timeout: Duration::from_millis(timeout_ms.max(1)),
             default_model: env("AGENT_MODEL").unwrap_or_else(|| "hermes-agent".to_string()),
             max_output_tokens: env_number("AGENT_MAX_OUTPUT_TOKENS", 1024i32)?.max(1),
@@ -1637,5 +1651,40 @@ mod tests {
             WorkerConfig::for_target("postgres://x/y").team_ai_hermes_daily_cap,
             HermesCeiling::NoCeiling
         );
+    }
+
+    /// #6476 Acceptance #3: worker model vault config rejects invalid key ref,
+    /// wrap generation, and installation id at boot (never silently defaulting)
+    /// and reads installation id from the exact same `MOMO_INSTANCE_ID` source
+    /// as `momo-server`.
+    #[test]
+    fn model_vault_config_fails_worker_boot_on_invalid_values_and_reads_shared_instance_id() {
+        let ok = model_vault_from_lookup_os(|k| match k {
+            momo_settings::MOMO_INSTANCE_ID_ENV => Some("inst-worker-6476".into()),
+            momo_settings::MODEL_VAULT_MASTER_KEY_REF_ENV => Some("vault-key-v2".into()),
+            momo_settings::MODEL_VAULT_WRAP_GENERATION_ENV => Some("3".into()),
+            _ => None,
+        })
+        .expect("valid model vault settings boot worker");
+        assert_eq!(ok.installation_id.as_deref(), Some("inst-worker-6476"));
+        assert_eq!(ok.master_key_ref, "vault-key-v2");
+        assert_eq!(ok.wrap_generation, 3);
+
+        for (env_key, bad_val) in [
+            (momo_settings::MODEL_VAULT_MASTER_KEY_REF_ENV, "bad\nref"),
+            (momo_settings::MODEL_VAULT_MASTER_KEY_REF_ENV, "   "),
+            (momo_settings::MODEL_VAULT_WRAP_GENERATION_ENV, "0"),
+            (momo_settings::MODEL_VAULT_WRAP_GENERATION_ENV, "-2"),
+            (momo_settings::MODEL_VAULT_WRAP_GENERATION_ENV, "abc"),
+            (momo_settings::MOMO_INSTANCE_ID_ENV, "inst\nbad"),
+        ] {
+            let err = model_vault_from_lookup_os(|k| (k == env_key).then(|| bad_val.into()))
+                .expect_err("invalid model vault setting must refuse worker boot");
+            let msg = err.to_string();
+            assert!(
+                matches!(err, ConfigError::InvalidModelVault(_)) && msg.contains(env_key),
+                "expected InvalidModelVault naming {env_key}, got {msg}"
+            );
+        }
     }
 }

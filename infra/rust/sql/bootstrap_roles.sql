@@ -377,6 +377,115 @@ END
 $$;
 -- END scheduled-message-lockdown
 
+-- BEGIN vault-workspace-server-keys-lockdown (#6517; ADR-0228 D5). Identical in the migration,
+-- bootstrap_roles.sql and bootstrap_runtime_roles.sql; tests compare the text between the markers.
+-- Idempotent and order-proof: a pass before the migration (no schema, no function) or before the
+-- runtime roles exist finishes what it can; the pass after lands the rest. Only momo_app may call
+-- the function; PUBLIC and every BYPASSRLS role hold zero privileges on the schema or function.
+DO $$
+DECLARE
+  r text;
+  f text := 'momo_vault_private.workspace_visible_server_team_keys()';
+  sealed text[] := ARRAY['momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin'];
+  forbidden_col text;
+BEGIN
+  IF to_regnamespace('momo_vault_private') IS NOT NULL THEN
+    REVOKE ALL ON SCHEMA momo_vault_private FROM PUBLIC;
+    FOREACH r IN ARRAY sealed LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      EXECUTE format('REVOKE ALL ON SCHEMA momo_vault_private FROM %I', r);
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_app') THEN
+      GRANT USAGE ON SCHEMA momo_vault_private TO momo_app;
+    END IF;
+  END IF;
+
+  IF to_regprocedure(f) IS NOT NULL THEN
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOREACH r IN ARRAY sealed LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_app') THEN
+      EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO momo_app', f);
+    END IF;
+  END IF;
+
+  -- Self-checks (fail closed).
+  IF to_regnamespace('momo_vault_private') IS NOT NULL THEN
+    IF has_schema_privilege('public', 'momo_vault_private', 'USAGE') THEN
+      RAISE EXCEPTION 'PUBLIC must not use schema momo_vault_private';
+    END IF;
+    FOREACH r IN ARRAY sealed LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      IF has_schema_privilege(r, 'momo_vault_private', 'USAGE') THEN
+        RAISE EXCEPTION 'role % must not use schema momo_vault_private', r;
+      END IF;
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_app')
+       AND NOT has_schema_privilege('momo_app', 'momo_vault_private', 'USAGE') THEN
+      RAISE EXCEPTION 'momo_app must use schema momo_vault_private';
+    END IF;
+  END IF;
+
+  IF to_regprocedure(f) IS NOT NULL THEN
+    IF has_function_privilege('public', f, 'EXECUTE') THEN
+      RAISE EXCEPTION 'PUBLIC must not execute %', f;
+    END IF;
+    FOREACH r IN ARRAY sealed LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      IF has_function_privilege(r, f, 'EXECUTE') THEN
+        RAISE EXCEPTION 'role % must not execute %', r, f;
+      END IF;
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_app')
+       AND NOT has_function_privilege('momo_app', f, 'EXECUTE') THEN
+      RAISE EXCEPTION 'momo_app must execute %', f;
+    END IF;
+    IF NOT EXISTS (
+         SELECT 1 FROM pg_proc p JOIN pg_roles o ON o.oid = p.proowner
+          WHERE p.oid = to_regprocedure(f)
+            AND p.prosecdef
+            AND o.rolname = 'momo_vault_ref_definer'
+            AND NOT (o.rolsuper OR o.rolbypassrls OR o.rolcanlogin)
+       ) THEN
+      RAISE EXCEPTION '% must be SECURITY DEFINER owned by NOLOGIN NOSUPERUSER NOBYPASSRLS role momo_vault_ref_definer', f;
+    END IF;
+    FOREACH forbidden_col IN ARRAY ARRAY[
+      'bearer_ciphertext', 'sealed_envelope', 'mode', 'updated_by',
+      'credential_id', 'provider_format', 'envelope_format',
+      'envelope_body_generation', 'envelope_wrap_generation', 'envelope_master_key_ref'
+    ] LOOP
+      IF EXISTS (
+           SELECT 1 FROM pg_attribute
+            WHERE attrelid = 'public.provider_link'::regclass
+              AND attname = forbidden_col
+              AND NOT attisdropped
+         )
+         AND has_column_privilege('momo_vault_ref_definer', 'public.provider_link', forbidden_col, 'SELECT') THEN
+        RAISE EXCEPTION 'momo_vault_ref_definer must not read provider_link.%', forbidden_col;
+      END IF;
+      IF EXISTS (
+           SELECT 1 FROM pg_attribute
+            WHERE attrelid = 'public.provider_link_chain'::regclass
+              AND attname = forbidden_col
+              AND NOT attisdropped
+         )
+         AND has_column_privilege('momo_vault_ref_definer', 'public.provider_link_chain', forbidden_col, 'SELECT') THEN
+        RAISE EXCEPTION 'momo_vault_ref_definer must not read provider_link_chain.%', forbidden_col;
+      END IF;
+    END LOOP;
+    FOREACH r IN ARRAY (sealed || ARRAY['momo_app']) LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      IF pg_has_role(r, 'momo_vault_ref_definer', 'MEMBER') THEN
+        RAISE EXCEPTION 'runtime role % must not be a member of momo_vault_ref_definer', r;
+      END IF;
+    END LOOP;
+  END IF;
+END
+$$;
+-- END vault-workspace-server-keys-lockdown
+
 -- #3212 (migration 110): the memory reset and the team-notice read are API entry points reserved for momo_app
 -- (not PUBLIC). Migration 110 can run before the runtime roles exist, so reassert the grant here.
 DO $$
@@ -1206,5 +1315,36 @@ BEGIN
   END LOOP;
 END $$;
 -- END work-item-handoff-lockdown
+
+-- BEGIN agent-classification-backfill-lockdown (#6521; ADR-0229 D1-2 · ADR-0198 증보 3 D8).
+-- Identical in the follow-up migration, infra/rust/sql/bootstrap_roles.sql and
+-- infra/rust/sql/bootstrap_runtime_roles.sql. Revokes PUBLIC EXECUTE on
+-- public.backfill_workspace_agent_classifications(uuid) and keeps EXECUTE closed to the
+-- RLS-bound application role (momo_app) and the function owner; all BYPASSRLS runtime roles
+-- and SET ROLE targets hold no EXECUTE privilege.
+DO $$
+DECLARE
+  r text;
+  f text := 'public.backfill_workspace_agent_classifications(uuid)';
+BEGIN
+  IF to_regprocedure(f) IS NULL THEN
+    RETURN;
+  END IF;
+  EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+  IF has_function_privilege('public', f, 'EXECUTE') THEN
+    RAISE EXCEPTION 'PUBLIC must not hold EXECUTE on %', f;
+  END IF;
+  FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+    IF r = 'momo_app' THEN
+      EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', f, r);
+    END IF;
+    IF has_function_privilege(r, f, 'EXECUTE') IS DISTINCT FROM (r = 'momo_app') THEN
+      RAISE EXCEPTION 'role % function EXECUTE mismatch on %', r, f;
+    END IF;
+  END LOOP;
+END $$;
+-- END agent-classification-backfill-lockdown
 
 COMMIT;

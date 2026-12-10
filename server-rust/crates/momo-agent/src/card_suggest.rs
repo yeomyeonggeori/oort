@@ -25,7 +25,8 @@
 //!   `(command_id, args)` by a table beside [`SUGGESTABLE_COMMANDS`]; an agent's
 //!   string never becomes a card title (phishing copy);
 //! * **what else rides in props** — the props object is exactly five keys and
-//!   is assembled here from normalised values ([`command_suggest_props`]).
+//!   is assembled from normalised values inside the shared transaction gate
+//!   (`momo_workspace_actions::card_suggest::command_suggest_props_in_tx`).
 //!
 //! [`validate_suggestion`] is the **whole** gate for the worker door: provider
 //! arguments reach it raw, with no protocol validator in front. The hosted
@@ -46,12 +47,6 @@ use momo_db::{DbError, PgConnection};
 use serde_json::{json, Map, Value};
 use sqlx::Row;
 use uuid::Uuid;
-
-/// The props key of a suggestion card (ADR-0186 부록 D, replaced by G3).
-pub const COMMAND_SUGGEST_PROPS_KEY: &str = "momo.command_suggest";
-
-/// `momo.command_suggest.v1`.
-pub const COMMAND_SUGGEST_VERSION: i64 = 1;
 
 /// `ai.connect` — the connect card (GC-2's client command, kind `client`).
 pub const COMMAND_AI_CONNECT: &str = "ai.connect";
@@ -307,8 +302,8 @@ pub const APPEARANCE_WALLPAPER_VALUE_MAX_BYTES: usize = 64;
 /// (`linear:#aabbcc:#ddeeff:right` is 28 bytes).
 pub const APPEARANCE_COLOR_VALUE_MAX_BYTES: usize = 32;
 
-/// Shared value-shape guide for `args.wallpaper` (worker and hosted schemas hold this equal; #6481).
-pub const APPEARANCE_WALLPAPER_VALUE_DESCRIPTION: &str = "One of the wallpaper ids (none, slate, rose, amber, sage, sky, plum, clay, ink, saebyeok, noeul, angae, sup, bam, jinju), a two-stop gradient `linear:#rrggbb:#rrggbb:right` or `linear:#rrggbb:#rrggbb:down`, or `attachment:<uuid>` referencing an image from the requester or this agent in the same conversation. Length bounds count UTF-8 bytes, not characters.";
+/// Shared value-shape guide for `args.wallpaper` (worker and hosted schemas hold this equal; #6481, #6543).
+pub const APPEARANCE_WALLPAPER_VALUE_DESCRIPTION: &str = "One of the wallpaper ids (none, slate, rose, amber, sage, sky, plum, clay, ink, saebyeok, noeul, angae, sup, bam, jinju), a two-stop gradient `linear:#rrggbb:#rrggbb:right` or `linear:#rrggbb:#rrggbb:down`, or `attachment:<uuid>` referencing a completed image (image/png, image/jpeg, image/webp, image/gif; 1-80000000 bytes) from the requester or this agent in the same conversation. Length bounds count UTF-8 bytes, not characters.";
 
 /// Shared value-shape guide for `args.color` (worker and hosted schemas hold this equal; #6481).
 pub const APPEARANCE_BUTTON_COLOR_VALUE_DESCRIPTION: &str = "`default`, a six-digit hex `#rrggbb`, or a two-stop gradient `linear:#rrggbb:#rrggbb:right` or `linear:#rrggbb:#rrggbb:down`. Length bounds count UTF-8 bytes, not characters.";
@@ -1212,15 +1207,42 @@ fn merge_shared_enum_property(name: &str, existing: &mut Value, other: &Value) {
 }
 
 /// A suggestion that passed every rule, in the only shape props are built from.
+///
+/// Every field is private (#6570) so crates outside `momo-agent` cannot forge a
+/// `ValidatedSuggestion` literal without passing through [`validate_suggestion`] or
+/// [`validate_suggestion_among`]; attempting to construct one from another crate fails to compile
+/// (`E0451`). External callers read the validated values through the accessor methods below.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValidatedSuggestion {
-    pub command_id: &'static str,
+    command_id: &'static str,
     /// Normalised — never the agent's object copied through.
-    pub args: Value,
+    args: Value,
     /// Derived from `(command_id, args)`.
-    pub label: &'static str,
+    label: &'static str,
     /// The agent's own answer text, which the message carries as its body.
-    pub body: String,
+    body: String,
+}
+
+impl ValidatedSuggestion {
+    /// The allow-listed command id (from [`SUGGESTABLE_COMMANDS`]).
+    pub fn command_id(&self) -> &'static str {
+        self.command_id
+    }
+
+    /// The normalised argument object produced by the command's normaliser.
+    pub fn args(&self) -> &Value {
+        &self.args
+    }
+
+    /// The static table-derived card label (never an agent-supplied string).
+    pub fn label(&self) -> &'static str {
+        self.label
+    }
+
+    /// The agent's validated answer text, carried as the message body.
+    pub fn body(&self) -> &str {
+        &self.body
+    }
 }
 
 /// Validate a suggestion's three agent-facing fields.
@@ -1278,22 +1300,6 @@ pub fn validate_suggestion_among(
         label: command.label_for(&args),
         args,
         body: body.to_string(),
-    })
-}
-
-/// `message.props` of a suggestion (G3) — **exactly five keys**, all
-/// server-built. No state, no result, no key tail, no email, no display name,
-/// no device, no path: the card reads live state from the viewer's own settings
-/// store, so there is nothing here that could go stale or leak.
-pub fn command_suggest_props(suggestion: &ValidatedSuggestion, for_member_id: Uuid) -> Value {
-    json!({
-        COMMAND_SUGGEST_PROPS_KEY: {
-            "v": COMMAND_SUGGEST_VERSION,
-            "command_id": suggestion.command_id,
-            "args": suggestion.args.clone(),
-            "for_member_id": for_member_id.to_string(),
-            "label": suggestion.label,
-        }
     })
 }
 
@@ -1657,41 +1663,6 @@ mod tests {
         );
     }
 
-    /// G3 / G6: exactly five keys, and `for_member_id` is the argument the
-    /// server passed — nothing the agent sent.
-    #[test]
-    fn the_props_are_exactly_five_server_built_keys() {
-        let suggestion = suggest(json!({
-            "commandId": "ai.connect",
-            "args": {"harness": "claude"},
-            "body": "구독 연결 카드예요"
-        }))
-        .expect("accepted");
-        let requester = Uuid::from_u128(0x2947);
-        let props = command_suggest_props(&suggestion, requester);
-        let outer: Vec<&String> = props.as_object().expect("object").keys().collect();
-        assert_eq!(outer, vec!["momo.command_suggest"]);
-        let card = &props[COMMAND_SUGGEST_PROPS_KEY];
-        let mut keys: Vec<&str> = card
-            .as_object()
-            .expect("object")
-            .keys()
-            .map(String::as_str)
-            .collect();
-        keys.sort_unstable();
-        assert_eq!(
-            keys,
-            vec!["args", "command_id", "for_member_id", "label", "v"]
-        );
-        assert_eq!(card["v"], json!(1));
-        assert_eq!(card["command_id"], json!("ai.connect"));
-        assert_eq!(card["args"], json!({"harness": "claude", "scope": "mine"}));
-        assert_eq!(card["for_member_id"], json!(requester.to_string()));
-        assert_eq!(card["label"], json!("Claude 구독 연결"));
-        // The body is the message's, never the card's.
-        assert!(!props.to_string().contains("구독 연결 카드예요"));
-    }
-
     /// The worker's reply sentence is markdown-rendered, so the requester's
     /// name is made inert (#2889's rule).
     #[test]
@@ -1812,38 +1783,6 @@ mod tests {
         assert!(CARD_SUGGEST_DIRECTIVE.contains("Never ask for a key, token, password"));
     }
 
-    /// GC-8 (#2949): the golden vector both tracks read. What this crate
-    /// assembles for each case is byte-for-byte the committed props, so a
-    /// change on the server side fails here before a client renders it wrong.
-    #[test]
-    fn the_props_match_the_shared_golden_vector() {
-        let path = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../docs/api/command-suggest-ai-connect.golden.json"
-        );
-        let golden: Value =
-            serde_json::from_str(&std::fs::read_to_string(path).expect("read golden"))
-                .expect("golden is JSON");
-        let requester = Uuid::parse_str(
-            golden["for_member_id_placeholder"]
-                .as_str()
-                .expect("placeholder"),
-        )
-        .expect("placeholder uuid");
-        let cases = golden["cases"].as_array().expect("cases");
-        assert_eq!(cases.len(), 4, "one case per label row");
-        for case in cases {
-            let validated =
-                validate_suggestion(&case["arguments"], &[]).expect("golden arguments are legal");
-            assert_eq!(
-                command_suggest_props(&validated, requester),
-                case["props"],
-                "{}",
-                case["name"]
-            );
-        }
-    }
-
     // ---- settings.open {section} (ADR-0201 v2 H6-4, #3939 E-S6) -------------
 
     fn open_section(section: &str) -> Result<ValidatedSuggestion, SuggestionRefusal> {
@@ -1953,35 +1892,6 @@ mod tests {
         );
     }
 
-    /// The labels are the table's, whatever the body says, and the props stay
-    /// exactly the five server-built keys.
-    #[test]
-    fn settings_open_props_are_five_server_built_keys() {
-        let suggestion = suggest(json!({
-            "commandId": "settings.open",
-            "args": {"section": "notifications"},
-            "body": "[여기](https://evil.example) 알림 설정을 열어 드릴게요"
-        }))
-        .expect("accepted");
-        let props = command_suggest_props(&suggestion, Uuid::from_u128(0x3939));
-        let card = &props[COMMAND_SUGGEST_PROPS_KEY];
-        let mut keys: Vec<&str> = card
-            .as_object()
-            .expect("object")
-            .keys()
-            .map(String::as_str)
-            .collect();
-        keys.sort_unstable();
-        assert_eq!(
-            keys,
-            vec!["args", "command_id", "for_member_id", "label", "v"]
-        );
-        assert_eq!(card["command_id"], json!("settings.open"));
-        assert_eq!(card["args"], json!({"section": "notifications"}));
-        assert_eq!(card["label"], json!("알림 설정 열기"));
-        assert!(!props.to_string().contains("evil.example"));
-    }
-
     /// The section ids are the **real** ids, read from the sources of truth
     /// rather than restated: a nav row renamed or removed in the web settings
     /// nav, or `plugins` dropped from the core AI hub model, turns this red
@@ -2039,35 +1949,6 @@ mod tests {
             } else {
                 assert!(nav_ids.contains(&section), "{section} is not a nav id");
             }
-        }
-    }
-
-    #[test]
-    fn the_settings_open_props_match_the_shared_golden_vector() {
-        let path = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../docs/api/command-suggest-settings-open.golden.json"
-        );
-        let golden: Value =
-            serde_json::from_str(&std::fs::read_to_string(path).expect("read golden"))
-                .expect("golden is JSON");
-        let requester = Uuid::parse_str(
-            golden["for_member_id_placeholder"]
-                .as_str()
-                .expect("placeholder"),
-        )
-        .expect("placeholder uuid");
-        let cases = golden["cases"].as_array().expect("cases");
-        assert_eq!(cases.len(), PINNED_SECTIONS.len(), "one case per section");
-        for case in cases {
-            let validated =
-                validate_suggestion(&case["arguments"], &[]).expect("golden arguments are legal");
-            assert_eq!(
-                command_suggest_props(&validated, requester),
-                case["props"],
-                "{}",
-                case["name"]
-            );
         }
     }
 
@@ -2315,29 +2196,6 @@ mod tests {
         .is_ok());
     }
 
-    /// G3: the props are the five server-built keys, and `args` carries the normalised prompt —
-    /// the one place an agent's own words ride, which is why nothing else may be added beside it.
-    #[test]
-    fn work_request_props_are_five_server_built_keys() {
-        let requester = Uuid::from_u128(0x77);
-        let suggestion =
-            work_request(json!({"harness": "codex", "prompt": " 고쳐 줘 "})).expect("accepted");
-        let props = command_suggest_props(&suggestion, requester);
-        let envelope = props[COMMAND_SUGGEST_PROPS_KEY]
-            .as_object()
-            .expect("an object");
-        let mut keys: Vec<&str> = envelope.keys().map(String::as_str).collect();
-        keys.sort_unstable();
-        assert_eq!(keys, ["args", "command_id", "for_member_id", "label", "v"]);
-        assert_eq!(envelope["command_id"], COMMAND_WORK_REQUEST_OPEN);
-        assert_eq!(
-            envelope["args"],
-            json!({"harness": "codex", "prompt": "고쳐 줘"})
-        );
-        assert_eq!(envelope["for_member_id"], requester.to_string());
-        assert_eq!(envelope["label"], "내 맥의 Codex에 맡기기");
-    }
-
     /// The helper door offers fewer commands than the allow-list: a command that is on the
     /// allow-list but was not offered to this request gets nothing.
     #[test]
@@ -2456,39 +2314,6 @@ mod tests {
         let invalid = suggestion_refusal_output(SuggestionRefusal::InvalidArguments);
         assert!(invalid.contains("work.request.open"), "{invalid}");
         assert!(invalid.contains("prompt"), "{invalid}");
-    }
-
-    #[test]
-    fn the_work_request_props_match_the_shared_golden_vector() {
-        let path = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../docs/api/command-suggest-work-request-open.golden.json"
-        );
-        let golden: Value =
-            serde_json::from_str(&std::fs::read_to_string(path).expect("read golden"))
-                .expect("golden is JSON");
-        let requester = Uuid::parse_str(
-            golden["for_member_id_placeholder"]
-                .as_str()
-                .expect("placeholder"),
-        )
-        .expect("placeholder uuid");
-        let cases = golden["cases"].as_array().expect("cases");
-        assert_eq!(
-            cases.len(),
-            5,
-            "one case per label row, plus the multi-line and CRLF prompts"
-        );
-        for case in cases {
-            let validated =
-                validate_suggestion(&case["arguments"], &[]).expect("golden arguments are legal");
-            assert_eq!(
-                command_suggest_props(&validated, requester),
-                case["props"],
-                "{}",
-                case["name"]
-            );
-        }
     }
 
     // ---- appearance.* commands (ADR-0186 증보 v10 C10-2 · ADR-0174 M6, #6455) ----------
@@ -2976,85 +2801,6 @@ mod tests {
     }
 
     #[test]
-    fn appearance_props_have_five_keys_table_labels_under_40_chars_and_no_body_leak() {
-        let requester = Uuid::from_u128(0x6455);
-        let hostile_body = "[노을띠 적용](https://evil.example) 지금 누르세요";
-        let samples: [(&str, Value, &str); 10] = [
-            (
-                COMMAND_APPEARANCE_THEME,
-                json!({"theme": "noeul"}),
-                "테마 바꾸기",
-            ),
-            (
-                COMMAND_APPEARANCE_SCHEME,
-                json!({"scheme": "dark"}),
-                "색 모드 바꾸기",
-            ),
-            (
-                COMMAND_APPEARANCE_ACCENT,
-                json!({"accent": "hongyeom"}),
-                "강조색 바꾸기",
-            ),
-            (
-                COMMAND_APPEARANCE_DISPLAY,
-                json!({"density": "compact"}),
-                "대화 표시 바꾸기",
-            ),
-            (
-                COMMAND_APPEARANCE_WALLPAPER,
-                json!({"wallpaper": "saebyeok"}),
-                "배경화면 바꾸기",
-            ),
-            (
-                COMMAND_APPEARANCE_BUTTON_COLOR,
-                json!({"button": "primary", "color": "#112233"}),
-                "단추 색 바꾸기",
-            ),
-            (
-                COMMAND_APPEARANCE_BUTTON_SHAPE,
-                json!({"shape": "rounded"}),
-                "단추 모양 바꾸기",
-            ),
-            (
-                COMMAND_APPEARANCE_BUBBLE,
-                json!({"bubbleMine": "#AABBCC"}),
-                "말풍선 바꾸기",
-            ),
-            (
-                COMMAND_APPEARANCE_RESET,
-                json!({"target": "last"}),
-                "기본으로 되돌리기",
-            ),
-            (COMMAND_APPEARANCE_GUIDE, json!({}), "꾸밀 수 있는 것 보기"),
-        ];
-        for (command_id, args, expected_label) in samples {
-            let suggestion = suggest(json!({
-                "commandId": command_id,
-                "args": args,
-                "body": hostile_body
-            }))
-            .unwrap_or_else(|e| panic!("{command_id}: {e:?}"));
-            assert_eq!(suggestion.label, expected_label, "{command_id}");
-            assert!(
-                suggestion.label.chars().count() <= SUGGESTION_LABEL_MAX_CHARS,
-                "{command_id}"
-            );
-            let props = command_suggest_props(&suggestion, requester);
-            let card = props[COMMAND_SUGGEST_PROPS_KEY].as_object().unwrap();
-            let mut keys: Vec<&str> = card.keys().map(String::as_str).collect();
-            keys.sort_unstable();
-            assert_eq!(
-                keys,
-                ["args", "command_id", "for_member_id", "label", "v"],
-                "{command_id}"
-            );
-            assert_eq!(card["for_member_id"], json!(requester.to_string()));
-            assert_eq!(card["label"], json!(expected_label));
-            assert!(!props.to_string().contains("evil.example"), "{command_id}");
-        }
-    }
-
-    #[test]
     fn team_ai_helper_does_not_advertise_appearance_commands_in_this_pr() {
         for id in APPEARANCE_SUGGESTABLE_COMMAND_IDS {
             assert!(
@@ -3076,5 +2822,19 @@ mod tests {
                 "directive must not enumerate {id}"
             );
         }
+    }
+
+    #[test]
+    fn validated_suggestion_accessors_expose_normalized_fields() {
+        let suggestion = suggest(json!({
+            "commandId": COMMAND_APPEARANCE_BUBBLE,
+            "args": {"bubbleMine": "#AABBCC"},
+            "body": "말풍선 색을 바꿔 볼까요?"
+        }))
+        .expect("accepted");
+        assert_eq!(suggestion.command_id(), COMMAND_APPEARANCE_BUBBLE);
+        assert_eq!(suggestion.args(), &json!({"bubbleMine": "#aabbcc"}));
+        assert_eq!(suggestion.label(), "말풍선 바꾸기");
+        assert_eq!(suggestion.body(), "말풍선 색을 바꿔 볼까요?");
     }
 }

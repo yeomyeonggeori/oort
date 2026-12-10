@@ -375,10 +375,11 @@ run_generator() {
   ) >"$output" 2>&1
 }
 
-# Canonical 46 = heredoc KEY= lines + public-edge keys. --claim swaps
-# MOMO_INITIAL_OWNER_PASSWORD ↔ MOMO_BOOTSTRAP_CLAIM (count stays 46).
+# Canonical 47 = heredoc KEY= lines + public-edge keys. --claim swaps
+# MOMO_INITIAL_OWNER_PASSWORD ↔ MOMO_BOOTSTRAP_CLAIM (count stays 47).
 # 43 → 45 at #2066: WEBHOOK_INGRESS_MASTER_KEY + OUTBOUND_WEBHOOK_MASTER_KEY
-# became managed keys (ADR-0004 증보 4 D1).
+# became managed keys (ADR-0004 증보 4 D1); 45 → 46 at #3947 (GITHUB_APP_MASTER_KEY);
+# 46 → 47 at #6552 (MOMO_INSTANCE_ID).
 canonical_keys_from_generator() {
   {
     awk '
@@ -531,7 +532,7 @@ run_huddle_knob_contract() {
   local idem_fix idem_env custom_yaml noturn_fix
   local combo_fix pub_fix pub_env neg_fix sab_strip sab_noop
 
-  # Canonical 46-key set stays untouched (no huddle keys in heredoc).
+  # Canonical 47-key set stays untouched (no huddle keys in heredoc).
   canon_tmp="$TMP_ROOT/huddle-canonical.keys"
   canonical_keys_from_generator >"$canon_tmp"
   if grep -Eq '^(MOMO_LIVEKIT_API_KEY|MOMO_LIVEKIT_API_SECRET|MOMO_LIVEKIT_URL|COMPOSE_PROFILES)$' "$canon_tmp"; then
@@ -708,6 +709,118 @@ if [ "$HUDDLE_ONLY" -eq 1 ]; then
   exit 0
 fi
 
+# ---------------------------------------------------------------------------
+# Compose `MOMO_INSTANCE_ID` parity guard: `api` and `agent-worker` must each
+# declare the exact `MOMO_INSTANCE_ID: ${MOMO_INSTANCE_ID:-}` line under
+# `environment:` so both services share one installation identifier source.
+# ---------------------------------------------------------------------------
+check_compose_instance_id_parity() {
+  local compose_file="$1"
+  python3 - "$compose_file" <<'PY'
+import sys
+
+path = sys.argv[1]
+lines = open(path, encoding="utf-8").read().splitlines()
+expected_line = "      MOMO_INSTANCE_ID: ${MOMO_INSTANCE_ID:-}"
+
+
+def service_env_lines(service: str) -> list[str]:
+    header = f"  {service}:"
+    try:
+        start = lines.index(header)
+    except ValueError as exc:
+        raise SystemExit(f"compose service {service} missing in {path}") from exc
+    in_env = False
+    collected: list[str] = []
+    for line in lines[start + 1 :]:
+        if (line.startswith("  ") and len(line) > 2 and line[2].isalpha()) or (
+            line and line[0].isalpha()
+        ):
+            break
+        if line == "    environment:":
+            in_env = True
+            continue
+        if in_env and line.startswith("    ") and len(line) > 4 and line[4].isalpha():
+            in_env = False
+        if in_env:
+            collected.append(line)
+    return collected
+
+
+errors = []
+for service in ("api", "agent-worker"):
+    matches = [line for line in service_env_lines(service) if line == expected_line]
+    if len(matches) != 1:
+        errors.append(
+            f"{service} must declare `{expected_line}` exactly once under environment (found {len(matches)})"
+        )
+if errors:
+    sys.stderr.write("compose MOMO_INSTANCE_ID parity: " + "; ".join(errors) + "\n")
+    sys.exit(1)
+PY
+}
+
+check_compose_instance_id_parity "$ROOT/infra/rust/docker-compose.rust.yml"
+
+compose_instance_id_sabotage() {
+  local name="$1" service="$2" mode="$3"
+  local broken="$TMP_ROOT/compose-instance-id-sabotage-${name}.yml"
+  python3 - "$ROOT/infra/rust/docker-compose.rust.yml" "$broken" "$service" "$mode" <<'PY'
+import sys
+
+src, dst, target_service, mode = sys.argv[1:5]
+lines = open(src, encoding="utf-8").read().splitlines(keepends=True)
+target_header = f"  {target_service}:"
+expected = "      MOMO_INSTANCE_ID: ${MOMO_INSTANCE_ID:-}"
+
+in_target = False
+in_env = False
+mutated = 0
+out = []
+for line in lines:
+    stripped = line.rstrip("\r\n")
+    if stripped == target_header:
+        in_target = True
+        in_env = False
+        out.append(line)
+        continue
+    if in_target and (
+        (stripped.startswith("  ") and len(stripped) > 2 and stripped[2].isalpha())
+        or (stripped and stripped[0].isalpha())
+    ):
+        in_target = False
+        in_env = False
+    if in_target and stripped == "    environment:":
+        in_env = True
+        out.append(line)
+        continue
+    if in_target and in_env and stripped.startswith("    ") and len(stripped) > 4 and stripped[4].isalpha():
+        in_env = False
+    if in_target and in_env and stripped == expected:
+        mutated += 1
+        if mode == "drop":
+            continue
+        if mode == "drift":
+            out.append("      MOMO_INSTANCE_ID: ${MOMO_INSTANCE_ID:-drift}\n")
+            continue
+        raise SystemExit(f"unknown sabotage mode: {mode}")
+    out.append(line)
+
+if mutated != 1:
+    raise SystemExit(f"sabotage {target_service}/{mode} expected 1 line, touched {mutated}")
+open(dst, "w", encoding="utf-8").writelines(out)
+PY
+  if check_compose_instance_id_parity "$broken" 2>/dev/null; then
+    echo "compose MOMO_INSTANCE_ID parity sabotage '$name' still passed — check is not load-bearing" >&2
+    exit 1
+  fi
+}
+
+compose_instance_id_sabotage api-dropped api drop
+compose_instance_id_sabotage worker-dropped agent-worker drop
+compose_instance_id_sabotage worker-drifted agent-worker drift
+echo "compose MOMO_INSTANCE_ID parity: api and agent-worker declare identical MOMO_INSTANCE_ID: \${MOMO_INSTANCE_ID:-}; 3 sabotages RED"
+
 local_fixture="$(make_fixture local)"
 local_output="$local_fixture/output"
 run_generator "$local_fixture" "$local_output" 49100 --local-build
@@ -825,6 +938,7 @@ ambient_marker="review-ambient-secret-marker"
     MOMO_CENTRIFUGO_WS_URL="wss://$ambient_marker.invalid/connection" \
     MOMO_WEB_PORT=59990 MOMO_RUST_API_PORT=59991 CENT_HOST_PORT=59992 \
     MOMO_RUST_IMAGE=busybox:latest MOMO_CADDY_IMAGE=busybox:latest \
+    MOMO_INSTANCE_ID="$ambient_marker" \
     COMPOSE_PROJECT_NAME=ambient-project COMPOSE_FILE=/does/not/exist \
     COMPOSE_ENV_FILES=/also/missing COMPOSE_PROFILES=ambient-profile \
     bash scripts/self_host_env.sh --compose config --format json
@@ -840,6 +954,7 @@ expected_ws_url="$(sed -n 's/^MOMO_CENTRIFUGO_WS_URL=//p' "$published_fixture/in
 # env file and never reaches the container".
 expected_operator="$(sed -n 's/^PLATFORM_ADMIN_EMAILS=//p' "$published_fixture/infra/rust/local.secrets.env")"
 expected_master_key="$(sed -n 's/^PROVIDER_LINK_MASTER_KEY=//p' "$published_fixture/infra/rust/local.secrets.env")"
+expected_instance_id="$(sed -n 's/^MOMO_INSTANCE_ID=//p' "$published_fixture/infra/rust/local.secrets.env")"
 expected_cors="$(sed -n 's/^MOMO_CORS_ALLOWED_ORIGINS=//p' "$published_fixture/infra/rust/local.secrets.env")"
 expected_centrifugo="$(sed -n 's/^CENTRIFUGO_ALLOWED_ORIGINS=//p' "$published_fixture/infra/rust/local.secrets.env")"
 expected_drive_backend="$(sed -n 's/^MOMO_DRIVE_ARCHIVE_BACKEND=//p' "$published_fixture/infra/rust/local.secrets.env")"
@@ -848,6 +963,7 @@ expected_drive_base="$(sed -n 's/^MOMO_DRIVE_ARCHIVE_LOCAL_BASE_URL=//p' "$publi
 expected_drive_volume="$(sed -n 's/^DRIVE_VOLUME_NAME=//p' "$published_fixture/infra/rust/local.secrets.env")"
 test -n "$expected_operator"
 test -n "$expected_master_key"
+test -n "$expected_instance_id"
 test "$expected_cors" = "tauri://localhost,http://tauri.localhost"
 test "$expected_centrifugo" = "http://localhost:49200 http://127.0.0.1:49200 tauri://localhost http://tauri.localhost"
 test "$expected_drive_backend" = "local"
@@ -861,6 +977,7 @@ jq -e \
   --arg ws "$expected_ws_url" \
   --arg operator "$expected_operator" \
   --arg master "$expected_master_key" \
+  --arg instance_id "$expected_instance_id" \
   --arg cors "$expected_cors" \
   --arg centrifugo "$expected_centrifugo" \
   --arg drive_backend "$expected_drive_backend" \
@@ -877,8 +994,10 @@ jq -e \
     .services.migrate.environment.MOMO_PITR_BOOTSTRAP_EMPTY == "0" and
     .services.api.environment.PLATFORM_ADMIN_EMAILS == $operator and
     .services.api.environment.PROVIDER_LINK_MASTER_KEY == $master and
+    .services.api.environment.MOMO_INSTANCE_ID == $instance_id and
     .services.api.environment.MOMO_CORS_ALLOWED_ORIGINS == $cors and
     .services["agent-worker"].environment.PROVIDER_LINK_MASTER_KEY == $master and
+    .services["agent-worker"].environment.MOMO_INSTANCE_ID == $instance_id and
     (.services.api.environment | has("GITHUB_APP_MASTER_KEY")) and
     ([.services | to_entries[] | select(.key != "api") | select(.value.environment | type == "object") | select(.value.environment | has("GITHUB_APP_MASTER_KEY"))] | length == 0) and
     .services.centrifugo.environment.CENTRIFUGO_CLIENT_ALLOWED_ORIGINS == $centrifugo and
@@ -1617,12 +1736,12 @@ canonical_keys_from_generator >"$TMP_ROOT/canonical.keys"
 claim_swapped_canonical_keys >"$TMP_ROOT/claim.canonical.keys"
 canon_count="$(grep -c . "$TMP_ROOT/canonical.keys" | tr -d ' ')"
 claim_canon_count="$(grep -c . "$TMP_ROOT/claim.canonical.keys" | tr -d ' ')"
-[ "$canon_count" = "46" ] || {
-  echo "canonical key set must stay 46, got $canon_count" >&2
+[ "$canon_count" = "47" ] || {
+  echo "canonical key set must stay 47, got $canon_count" >&2
   exit 1
 }
-[ "$claim_canon_count" = "46" ] || {
-  echo "claim-swapped canonical key set must stay 46, got $claim_canon_count" >&2
+[ "$claim_canon_count" = "47" ] || {
+  echo "claim-swapped canonical key set must stay 47, got $claim_canon_count" >&2
   exit 1
 }
 # #2066 — the two webhook master keys are part of the contract, not incidental.
@@ -1630,6 +1749,8 @@ grep -Fxq 'WEBHOOK_INGRESS_MASTER_KEY' "$TMP_ROOT/canonical.keys"
 grep -Fxq 'OUTBOUND_WEBHOOK_MASTER_KEY' "$TMP_ROOT/canonical.keys"
 # #3947 — GITHUB_APP_MASTER_KEY (ADR-0205 D1) is a managed key too: 45 → 46.
 grep -Fxq 'GITHUB_APP_MASTER_KEY' "$TMP_ROOT/canonical.keys"
+# #6552 — MOMO_INSTANCE_ID (ADR-0146 / ADR-0228 D4) is shared by api and agent-worker: 46 → 47.
+grep -Fxq 'MOMO_INSTANCE_ID' "$TMP_ROOT/canonical.keys"
 grep -Fxq 'MOMO_INITIAL_OWNER_PASSWORD' "$TMP_ROOT/canonical.keys"
 grep -Fxq 'MOMO_BOOTSTRAP_CLAIM' "$TMP_ROOT/claim.canonical.keys"
 if grep -Fxq 'MOMO_BOOTSTRAP_CLAIM' "$TMP_ROOT/canonical.keys"; then
@@ -1857,6 +1978,67 @@ test "$(sed -n 's/^GITHUB_APP_MASTER_KEY=//p' "$whk_env")" = "$ghk_hand" || {
 }
 echo "github app master key backfill: 독립 난수 1개, add-only, 멱등, 값 비유입"
 
+# #6552 / ADR-0228 D4 — MOMO_INSTANCE_ID 생성·백필: api와 agent-worker가 같은
+# 출처에서 읽도록 heredoc에 들어가고, 기존 env에는 add-only 백필하며 이미 정해진
+# 값은 절대 덮어쓰지 않고 줄바꿈/제어 문자는 거절한다.
+grep -Fxq 'MOMO_INSTANCE_ID=$INSTANCE_ID' "$ROOT/scripts/self_host_env.sh" || {
+  echo "generator heredoc no longer carries MOMO_INSTANCE_ID" >&2
+  exit 1
+}
+iid_pre="$(sed -n 's/^MOMO_INSTANCE_ID=//p' "$whk_env")"
+[ -n "$iid_pre" ] || {
+  echo "fresh generator env has no MOMO_INSTANCE_ID value" >&2
+  exit 1
+}
+grep -v '^MOMO_INSTANCE_ID=' "$whk_env" >"$whk/pre6552.env"
+cp "$whk/pre6552.env" "$whk_env"
+run_generator "$whk" "$whk/iid-backfill-output" 49770 --ensure-managed-keys || {
+  echo "--ensure-managed-keys failed (instance id):
+$(cat "$whk/iid-backfill-output")" >&2
+  exit 1
+}
+test "$(grep -c '^MOMO_INSTANCE_ID=' "$whk_env" | tr -d ' ')" = "1" || {
+  echo "instance id backfill did not write exactly one line" >&2
+  exit 1
+}
+iid_new="$(sed -n 's/^MOMO_INSTANCE_ID=//p' "$whk_env" | tr -d "'\"")"
+[ -n "$iid_new" ] || {
+  echo "instance id backfill wrote an empty value" >&2
+  exit 1
+}
+grep -Fq '설치 식별자 백필: 1키 추가(MOMO_INSTANCE_ID)' "$whk/iid-backfill-output" || {
+  echo "instance id backfill did not report exactly 1 added key" >&2
+  exit 1
+}
+iid_hash="$(hash_file "$whk_env")"
+run_generator "$whk" "$whk/iid-backfill-again" 49770 --ensure-managed-keys
+test "$iid_hash" = "$(hash_file "$whk_env")" || {
+  echo "second instance id backfill rewrote the env" >&2
+  exit 1
+}
+iid_hand='hand-set-instance-id-6552'
+grep -v '^MOMO_INSTANCE_ID=' "$whk_env" >"$whk/hand6552.env"
+printf 'MOMO_INSTANCE_ID=%s\n' "$iid_hand" >>"$whk/hand6552.env"
+cp "$whk/hand6552.env" "$whk_env"
+run_generator "$whk" "$whk/iid-backfill-hand" 49770 --ensure-managed-keys
+test "$(sed -n 's/^MOMO_INSTANCE_ID=//p' "$whk_env")" = "$iid_hand" || {
+  echo "instance id backfill overwrote an operator-set MOMO_INSTANCE_ID" >&2
+  exit 1
+}
+# Negative control: control character (CR/LF) in MOMO_INSTANCE_ID is rejected.
+iid_bad_fixture="$(make_fixture instance-id-bad)"
+if (
+  cd "$iid_bad_fixture"
+  PATH="$iid_bad_fixture/fake-bin:/usr/bin:/bin" \
+    MOMO_INSTANCE_ID=$'bad-id\n' \
+    MOMO_WEB_PORT=49774 MOMO_RUST_API_PORT=49775 CENT_HOST_PORT=49776 \
+    bash scripts/self_host_env.sh --local-build
+) >"$iid_bad_fixture/out" 2>&1; then
+  echo "MOMO_INSTANCE_ID with trailing newline unexpectedly succeeded" >&2
+  exit 1
+fi
+echo "instance id backfill: 생성·add-only·멱등·줄바꿈 거절"
+
 # Existing password env + --claim must refuse (never silently convert).
 password_to_claim="$(make_fixture password-to-claim)"
 run_generator "$password_to_claim" "$password_to_claim/first-output" 49752 --local-build
@@ -1992,8 +2174,12 @@ cmp "$alias_fixture/railway.out" "$alias_fixture/platform.out" || {
   exit 1
 }
 grep -Fxq 'OORT_SITE_ADDRESS=platform.example.test' "$alias_fixture/platform.out"
-grep -Fq -e '--platform railway 키 47개를 stdout에 썼다' "$alias_fixture/platform.err"
-# #2438 — --railway --claim ≡ --platform railway --claim; 1:1 key swap; count 47.
+grep -q '^MOMO_INSTANCE_ID=inst-' "$alias_fixture/platform.out" || {
+  echo "--platform railway stdout missing MOMO_INSTANCE_ID" >&2
+  exit 1
+}
+grep -Fq -e '--platform railway 키 48개를 stdout에 썼다' "$alias_fixture/platform.err"
+# #2438 — --railway --claim ≡ --platform railway --claim; 1:1 key swap; count 48 (#6552: +1).
 run_platform_stdout "$alias_fixture" "$alias_fixture/railway-claim.out" \
   "$alias_fixture/railway-claim.err" --railway --claim || {
   cat "$alias_fixture/railway-claim.err" >&2
@@ -2027,16 +2213,16 @@ if ! diff -u "$alias_fixture/claim.expected.keys" "$alias_fixture/claim.keys" \
   exit 1
 fi
 claim_t2_count="$(grep -c . "$alias_fixture/claim.keys" | tr -d ' ')"
-[ "$claim_t2_count" = "47" ] || {
-  echo "--railway --claim key-set count expected 47 got $claim_t2_count" >&2
+[ "$claim_t2_count" = "48" ] || {
+  echo "--railway --claim key-set count expected 48 got $claim_t2_count" >&2
   exit 1
 }
-grep -Fq -e '--platform railway 키 47개를 stdout에 썼다' "$alias_fixture/platform-claim.err"
-echo "T2 --claim stdout count=$claim_t2_count (password variant 47; 1:1 swap)"
+grep -Fq -e '--platform railway 키 48개를 stdout에 썼다' "$alias_fixture/platform-claim.err"
+echo "T2 --claim stdout count=$claim_t2_count (password variant 48; 1:1 swap)"
 # The hand-set keys and the internal hostname suffix come from the same row.
 grep -Fq 'CENT_API_URL,WORKER_DATABASE_URL,CENTRIFUGO_CHANNEL_PROXY_SUBSCRIBE_HTTP_STATIC_HEADERS' "$alias_fixture/platform.err"
 grep -Fq '.railway.internal' "$alias_fixture/platform.err"
-# T2 stdout is the canonical 46 plus the stamp outside the heredoc. No
+# T2 stdout is the canonical 47 plus the stamp outside the heredoc. No
 # hosted-delivery key, no file. --railway is byte-identical by construction.
 grep -Fxq 'MOMO_SELF_HOST_PLATFORM=railway' "$alias_fixture/platform.out"
 test "$(grep -c '^MOMO_SELF_HOST_PLATFORM=' "$alias_fixture/platform.out")" = "1"
@@ -2145,7 +2331,7 @@ if awk '
   grab && index($0, "MOMO_SELF_HOST_PLATFORM=") == 1 { found = 1 }
   END { exit !found }
 ' "$ROOT/scripts/self_host_env.sh"; then
-  echo "MOMO_SELF_HOST_PLATFORM moved into the heredoc — the canonical 46-key set would grow" >&2
+  echo "MOMO_SELF_HOST_PLATFORM moved into the heredoc — the canonical 47-key set would grow" >&2
   exit 1
 fi
 

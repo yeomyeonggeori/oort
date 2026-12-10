@@ -46,6 +46,8 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine as _;
 use momo_auth::{active_workspace_role, Principal, WorkspaceRole};
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::{DbError, PgConnection, PgPool};
@@ -64,6 +66,7 @@ use momo_messaging::{
     MemServing, MemSettingsRow, MemTopicEvidenceRef, MemTopicRead, ProposalListFilter,
     TopicListFilter, MEM_ITEM_KINDS,
 };
+use momo_settings::crypto::{open_domain, seal_domain};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -2273,25 +2276,89 @@ fn group_topics_by_channel(rows: &[MemTopicRead]) -> Vec<ChannelTopicsGroupDto> 
     groups
 }
 
-/// `"<latestItemAtMicros>.<topicId>"` — the last visible topic of the previous page.
-/// Carries zero hidden/total counts.
-fn parse_topic_cursor(raw: &str) -> Result<(chrono::DateTime<chrono::Utc>, Uuid), ApiError> {
-    let invalid = || ApiError::bad_request("invalid memory topic cursor");
-    let (micros, id) = raw.split_once('.').ok_or_else(invalid)?;
-    let at = micros
-        .parse::<i64>()
-        .ok()
-        .and_then(chrono::DateTime::<chrono::Utc>::from_timestamp_micros)
-        .ok_or_else(invalid)?;
-    Ok((at, Uuid::parse_str(id).map_err(|_| invalid())?))
+const TOPIC_CURSOR_PREFIX: &str = "mtc1.";
+const TOPIC_CURSOR_DOMAIN: &[u8] = b"momo.memory_topic_cursor.v1";
+// Fixed-size plaintext (73 bytes) bound to (workspace, member, channel_opt) with zero counts:
+//   [0..16]  workspace_id
+//   [16..32] member_id
+//   [32]     has_channel (0 = workspace list, 1 = single channel list)
+//   [33..49] channel_id (Uuid::nil() when workspace list)
+//   [49..57] before_at_micros (i64 big-endian)
+//   [57..73] before_id
+const TOPIC_CURSOR_PLAIN_BYTES: usize = 73;
+const TOPIC_CURSOR_MAX_WIRE_BYTES: usize = 256;
+
+/// AEAD-sealed opaque continuation cursor (#6544).
+///
+/// Carries zero hidden/total/scanned counts and encrypts the scan watermark so that stopping at
+/// the DB's per-request judgment cap never reveals a hidden topic id or timestamp.
+fn encode_topic_cursor(
+    workspace_id: Uuid,
+    member_id: Uuid,
+    channel_id: Option<Uuid>,
+    before_at: chrono::DateTime<chrono::Utc>,
+    before_id: Uuid,
+    secret: &str,
+) -> Result<String, ApiError> {
+    let mut plaintext = Vec::with_capacity(TOPIC_CURSOR_PLAIN_BYTES);
+    plaintext.extend_from_slice(workspace_id.as_bytes());
+    plaintext.extend_from_slice(member_id.as_bytes());
+    match channel_id {
+        Some(ch) => {
+            plaintext.push(1);
+            plaintext.extend_from_slice(ch.as_bytes());
+        }
+        None => {
+            plaintext.push(0);
+            plaintext.extend_from_slice(Uuid::nil().as_bytes());
+        }
+    }
+    plaintext.extend_from_slice(&before_at.timestamp_micros().to_be_bytes());
+    plaintext.extend_from_slice(before_id.as_bytes());
+    debug_assert_eq!(plaintext.len(), TOPIC_CURSOR_PLAIN_BYTES);
+    let sealed = seal_domain(TOPIC_CURSOR_DOMAIN, &plaintext, secret)
+        .map_err(|error| ApiError::internal("memory.encode_topic_cursor", error))?;
+    Ok(format!(
+        "{TOPIC_CURSOR_PREFIX}{}",
+        URL_SAFE_NO_PAD.encode(sealed)
+    ))
 }
 
-fn topic_cursor(topic: &MemTopicRead) -> String {
-    format!(
-        "{}.{}",
-        topic.latest_item_at.timestamp_micros(),
-        topic.topic_id
-    )
+fn decode_topic_cursor(
+    raw: &str,
+    expected_workspace: Uuid,
+    expected_member: Uuid,
+    expected_channel: Option<Uuid>,
+    secret: &str,
+) -> Result<(chrono::DateTime<chrono::Utc>, Uuid), ApiError> {
+    let invalid = || ApiError::bad_request("invalid memory topic cursor");
+    if raw.len() > TOPIC_CURSOR_MAX_WIRE_BYTES {
+        return Err(invalid());
+    }
+    let encoded = raw.strip_prefix(TOPIC_CURSOR_PREFIX).ok_or_else(invalid)?;
+    let sealed = URL_SAFE_NO_PAD.decode(encoded).map_err(|_| invalid())?;
+    let plain = open_domain(TOPIC_CURSOR_DOMAIN, &sealed, secret).map_err(|_| invalid())?;
+    if plain.len() != TOPIC_CURSOR_PLAIN_BYTES {
+        return Err(invalid());
+    }
+    let workspace_id = Uuid::from_slice(&plain[0..16]).map_err(|_| invalid())?;
+    let member_id = Uuid::from_slice(&plain[16..32]).map_err(|_| invalid())?;
+    let has_channel = plain[32];
+    let channel_id = Uuid::from_slice(&plain[33..49]).map_err(|_| invalid())?;
+    let expected_pair = match expected_channel {
+        Some(ch) => (1u8, ch),
+        None => (0u8, Uuid::nil()),
+    };
+    if workspace_id != expected_workspace
+        || member_id != expected_member
+        || (has_channel, channel_id) != expected_pair
+    {
+        return Err(invalid());
+    }
+    let micros = i64::from_be_bytes(plain[49..57].try_into().map_err(|_| invalid())?);
+    let at = chrono::DateTime::<chrono::Utc>::from_timestamp_micros(micros).ok_or_else(invalid)?;
+    let id = Uuid::from_slice(&plain[57..73]).map_err(|_| invalid())?;
+    Ok((at, id))
 }
 
 /// `GET /v1/workspaces/{ws}/channels/{ch}/memory/topics` — readable memory topics of one channel.
@@ -2310,13 +2377,20 @@ pub async fn list_channel_topics(
     require_human(&principal, HUMAN_ONLY)?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let channel_id = path_uuid(&channel, "invalid channel id")?;
+    let member_id = principal.member_id;
+    let secret = state.jwt_secret.clone();
     let before = match trimmed(&query.cursor) {
-        Some(raw) => Some(parse_topic_cursor(raw)?),
+        Some(raw) => Some(decode_topic_cursor(
+            raw,
+            workspace_id,
+            member_id,
+            Some(channel_id),
+            &secret,
+        )?),
         None => None,
     };
     let requested = query.limit.as_deref().and_then(|raw| raw.parse().ok());
     let limit = clamp_mem_topic_limit(requested);
-    let member_id = principal.member_id;
 
     let outcome: DbRejectable<ChannelTopicListResponse> =
         memory_tenant_tx(&state.pool, workspace_id, member_id, move |conn| {
@@ -2324,23 +2398,31 @@ pub async fn list_channel_topics(
                 if let Err(rejection) = require_live_human(conn, workspace_id, member_id).await? {
                     return Ok(Err(rejection));
                 }
-                let mut rows = list_topics_in_tx(
+                let page = list_topics_in_tx(
                     conn,
                     &TopicListFilter {
                         channel_id: Some(channel_id),
                         before,
-                        limit: limit + 1,
+                        limit,
                     },
                 )
                 .await?;
-                let next_cursor = if rows.len() as i64 > limit {
-                    rows.pop();
-                    rows.last().map(topic_cursor)
-                } else {
-                    None
+                let next_cursor = match page.next_before {
+                    Some((at, id)) => match encode_topic_cursor(
+                        workspace_id,
+                        member_id,
+                        Some(channel_id),
+                        at,
+                        id,
+                        &secret,
+                    ) {
+                        Ok(token) => Some(token),
+                        Err(err) => return Ok(Err(err)),
+                    },
+                    None => None,
                 };
                 Ok(Ok(ChannelTopicListResponse {
-                    topics: rows.iter().map(topic_dto).collect(),
+                    topics: page.topics.iter().map(topic_dto).collect(),
                     next_cursor,
                 }))
             })
@@ -2364,13 +2446,20 @@ pub async fn list_workspace_topics(
     }
     require_human(&principal, HUMAN_ONLY)?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
+    let member_id = principal.member_id;
+    let secret = state.jwt_secret.clone();
     let before = match trimmed(&query.cursor) {
-        Some(raw) => Some(parse_topic_cursor(raw)?),
+        Some(raw) => Some(decode_topic_cursor(
+            raw,
+            workspace_id,
+            member_id,
+            None,
+            &secret,
+        )?),
         None => None,
     };
     let requested = query.limit.as_deref().and_then(|raw| raw.parse().ok());
     let limit = clamp_mem_topic_limit(requested);
-    let member_id = principal.member_id;
 
     let outcome: DbRejectable<WorkspaceTopicListResponse> =
         memory_tenant_tx(&state.pool, workspace_id, member_id, move |conn| {
@@ -2378,23 +2467,26 @@ pub async fn list_workspace_topics(
                 if let Err(rejection) = require_live_human(conn, workspace_id, member_id).await? {
                     return Ok(Err(rejection));
                 }
-                let mut rows = list_topics_in_tx(
+                let page = list_topics_in_tx(
                     conn,
                     &TopicListFilter {
                         channel_id: None,
                         before,
-                        limit: limit + 1,
+                        limit,
                     },
                 )
                 .await?;
-                let next_cursor = if rows.len() as i64 > limit {
-                    rows.pop();
-                    rows.last().map(topic_cursor)
-                } else {
-                    None
+                let next_cursor = match page.next_before {
+                    Some((at, id)) => {
+                        match encode_topic_cursor(workspace_id, member_id, None, at, id, &secret) {
+                            Ok(token) => Some(token),
+                            Err(err) => return Ok(Err(err)),
+                        }
+                    }
+                    None => None,
                 };
                 Ok(Ok(WorkspaceTopicListResponse {
-                    channels: group_topics_by_channel(&rows),
+                    channels: group_topics_by_channel(&page.topics),
                     next_cursor,
                 }))
             })
@@ -2693,13 +2785,79 @@ mod tests {
     }
 
     #[test]
-    fn topic_cursor_round_trips_and_rejects_garbage() {
+    fn topic_cursor_round_trips_hides_watermark_binds_scope_and_rejects_garbage() {
+        let ws = Uuid::from_u128(10);
+        let other_ws = Uuid::from_u128(11);
+        let member = Uuid::from_u128(20);
+        let other_member = Uuid::from_u128(21);
+        let ch = Uuid::from_u128(30);
+        let other_ch = Uuid::from_u128(31);
         let id = Uuid::new_v4();
-        let (at, parsed) = parse_topic_cursor(&format!("1700000000123456.{id}")).unwrap();
-        assert_eq!(parsed, id);
-        assert_eq!(at.timestamp_micros(), 1_700_000_000_123_456);
-        for bad in ["", "1", "x.y", "1700000000123456.not-a-uuid", "..", ".x"] {
-            assert!(parse_topic_cursor(bad).is_err(), "{bad:?} must be refused");
+        let at = chrono::DateTime::<chrono::Utc>::from_timestamp_micros(1_700_000_000_123_456)
+            .expect("valid micros");
+        let secret = "topic-cursor-test-secret";
+
+        let ws_tok = encode_topic_cursor(ws, member, None, at, id, secret).expect("encode ws");
+        let ch_tok =
+            encode_topic_cursor(ws, member, Some(ch), at, id, secret).expect("encode channel");
+        assert!(ws_tok.starts_with(TOPIC_CURSOR_PREFIX));
+        assert_eq!(
+            ws_tok.len(),
+            ch_tok.len(),
+            "sealed cursor wire length must be constant across scopes"
+        );
+        // Opacity: raw topic UUID and microsecond timestamp must not appear in plaintext.
+        assert!(!ws_tok.contains(&id.to_string()));
+        assert!(!ws_tok.contains(&id.simple().to_string()));
+        assert!(!ws_tok.contains("1700000000123456"));
+
+        let (dec_at, dec_id) =
+            decode_topic_cursor(&ws_tok, ws, member, None, secret).expect("decode ws");
+        assert_eq!(dec_at.timestamp_micros(), 1_700_000_000_123_456);
+        assert_eq!(dec_id, id);
+
+        let (dec_ch_at, dec_ch_id) =
+            decode_topic_cursor(&ch_tok, ws, member, Some(ch), secret).expect("decode ch");
+        assert_eq!(dec_ch_at.timestamp_micros(), 1_700_000_000_123_456);
+        assert_eq!(dec_ch_id, id);
+
+        // Scope binding: wrong workspace, wrong member, wrong channel, workspace vs channel swap, wrong secret.
+        assert!(decode_topic_cursor(&ws_tok, other_ws, member, None, secret).is_err());
+        assert!(decode_topic_cursor(&ws_tok, ws, other_member, None, secret).is_err());
+        assert!(decode_topic_cursor(&ws_tok, ws, member, Some(ch), secret).is_err());
+        assert!(decode_topic_cursor(&ch_tok, ws, member, None, secret).is_err());
+        assert!(decode_topic_cursor(&ch_tok, ws, member, Some(other_ch), secret).is_err());
+        assert!(decode_topic_cursor(&ws_tok, ws, member, None, "wrong-secret").is_err());
+
+        // Bit-flip tamper and oversized tokens rejected.
+        let mut tampered = ws_tok.clone().into_bytes();
+        let last = tampered.len() - 1;
+        tampered[last] = if tampered[last] == b'A' { b'B' } else { b'A' };
+        let tampered = String::from_utf8(tampered).expect("ascii");
+        assert!(decode_topic_cursor(&tampered, ws, member, None, secret).is_err());
+        let oversized = format!(
+            "{TOPIC_CURSOR_PREFIX}{}",
+            "A".repeat(TOPIC_CURSOR_MAX_WIRE_BYTES)
+        );
+        assert!(decode_topic_cursor(&oversized, ws, member, None, secret).is_err());
+
+        // Legacy plaintext and garbage tokens rejected.
+        let plaintext_legacy = format!("1700000000123456.{id}");
+        for bad in [
+            "",
+            "1",
+            "x.y",
+            "1700000000123456.not-a-uuid",
+            "..",
+            ".x",
+            plaintext_legacy.as_str(),
+            "mtc1.",
+            "mtc1.!!!",
+        ] {
+            assert!(
+                decode_topic_cursor(bad, ws, member, None, secret).is_err(),
+                "{bad:?} must be refused"
+            );
         }
     }
 

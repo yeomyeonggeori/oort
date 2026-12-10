@@ -267,6 +267,33 @@ pub fn connector_owner_notice_body(owner_display_name: &str) -> String {
     format!("이 에이전트는 {name}님의 앱 권한으로 움직여서, {name}님만 부를 수 있어요.")
 }
 
+/// Guest-safe nameless copy for [`SubscriptionNoticeKind::NonOwner`] (#6521).
+/// Carries 0 chars of owner display name or id.
+pub const GUEST_NON_OWNER_NOTICE_BODY: &str =
+    "개인 에이전트예요. 팀이 함께 부르는 에이전트는 AI 화면에서 만들 수 있어요.";
+
+/// Guest-safe nameless copy for [`SubscriptionNoticeKind::ConnectorNonOwner`] (#6521).
+/// Carries 0 chars of owner display name or id.
+pub const GUEST_CONNECTOR_NON_OWNER_NOTICE_BODY: &str =
+    "이 에이전트는 주인의 앱 권한으로 움직여서, 주인만 부를 수 있어요.";
+
+/// Returns the guest-safe nameless sentence for notice kinds that otherwise
+/// name the agent's owner (`NonOwner`, `ConnectorNonOwner`), or `None` when
+/// `kind` never interpolates an owner name (#6521).
+pub const fn guest_subscription_notice_body(kind: SubscriptionNoticeKind) -> Option<&'static str> {
+    match kind {
+        SubscriptionNoticeKind::NonOwner => Some(GUEST_NON_OWNER_NOTICE_BODY),
+        SubscriptionNoticeKind::ConnectorNonOwner => Some(GUEST_CONNECTOR_NON_OWNER_NOTICE_BODY),
+        SubscriptionNoticeKind::OfflineQueued
+        | SubscriptionNoticeKind::OfflineNotQueued
+        | SubscriptionNoticeKind::Disabled
+        | SubscriptionNoticeKind::ClaudePaused
+        | SubscriptionNoticeKind::ConnectorTrialMembers
+        | SubscriptionNoticeKind::ConnectorTrialApps
+        | SubscriptionNoticeKind::ConnectorTrialAttest => None,
+    }
+}
+
 /// Decide whether an addressed `owner_only` agent may be called at all.
 ///
 /// `None` = not refused here (not `owner_only`, or the owner with the path on);
@@ -816,7 +843,25 @@ pub async fn load_agent_read_facts_in_tx(
                 a.owner_human_id, a.uses_owner_key, \
                 a.personal_agent, (m.status = 'active') AS member_active, \
                 (a.subscription_retired_at IS NOT NULL) AS subscription_retired, \
-                a.classification, a.classification_status, a.co_managing_owner_id, \
+                a.classification, a.classification_status, \
+                CASE WHEN a.classification_status = 'classified' \
+                      AND a.classification = 'team' \
+                      AND EXISTS ( \
+                        SELECT 1 \
+                          FROM member cm \
+                          JOIN workspace_membership cwm \
+                            ON cwm.workspace_id = cm.workspace_id \
+                           AND cwm.member_id = cm.id \
+                         WHERE cm.workspace_id = m.workspace_id \
+                           AND cm.id = a.co_managing_owner_id \
+                           AND cm.kind = 'human' \
+                           AND cm.status = 'active' \
+                           AND cm.deleted_at IS NULL \
+                           AND cwm.role <> 'guest' \
+                      ) \
+                     THEN a.co_managing_owner_id \
+                     ELSE NULL \
+                END AS co_managing_owner_id, \
                 a.base_url, COALESCE(a.config->>'execution_mode', '') AS execution_mode, \
                 COALESCE(a.config->>'execution_mode', '') = 'hosted_dial_in' AS config_hosted, \
                 EXISTS (SELECT 1 FROM agent_provider_pin p \
