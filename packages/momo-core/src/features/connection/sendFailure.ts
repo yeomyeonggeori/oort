@@ -130,3 +130,5 @@ export function isServerAnswer(outcome: RestOutcome): boolean {
 /** 연결이 돌아왔다는 브라우저 사건과, 페이지를 떠나는 사건의 이름. 화면 훅이 구독한다. */
 export const BROWSER_ONLINE_EVENT = "online";
 export const PAGE_LEAVE_EVENT = "pagehide";
+/** 기기가 오프라인이 됐다는 브라우저 사건(#6804). 보내기 줄이 구독한다. */
+export const BROWSER_OFFLINE_EVENT = "offline";

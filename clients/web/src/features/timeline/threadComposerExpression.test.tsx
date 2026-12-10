@@ -441,11 +441,11 @@ describe("실패: 첫째가 실패하면 둘째는 나가지 않고, 둘째만 �
     expect(textarea().disabled).toBe(false);
     expect(q("thread-composer-error")?.textContent).toContain("이 채널의 멤버만 답글을 달 수 있습니다.");
     expect(onSent).not.toHaveBeenCalled();
-    // 다시 보내면 처음부터(그림 → 글)다: 앞 시도의 열쇠를 되살리지 않는다.
+    // 다시 보내면 처음부터(그림 → 글)다. #6804: 글 · 그림을 고치지 않고 다시 누르면 실패한 그 열쇠로 나간다(서버가 받고 답만 잃었던 답글이 두 번 서지 않게).
     await click(sendButton());
     expect(calls).toHaveLength(2);
     expect(calls[1]?.body).toBe(":cheers_still:");
-    expect(calls[1]?.clientMsgId).not.toBe(calls[0]?.clientMsgId);
+    expect(calls[1]?.clientMsgId).toBe(calls[0]?.clientMsgId);
   });
 
   it("첫째는 되고 둘째만 실패하면 미리 보기는 비고 글은 남는다 - 다시 보내면 글만 나간다(그림이 두 번 나가지 않는다)", async () => {
@@ -455,13 +455,16 @@ describe("실패: 첫째가 실패하면 둘째는 나가지 않고, 둘째만 �
     await click(sendButton());
     await accept(0);
     expect(calls).toHaveLength(2);
-    await refuse(1, new ApiError(500, "boom"));
+    // #6804: 서버가 직접 낸 5xx는 입력창이 붙든 10초 동안 스스로 다시 보낸다. 곧바로 실패로 끝나는 거절(422)로 둘째만 실패시킨다.
+    await refuse(1, new ApiError(422, "unprocessable"));
     expect(q(PREVIEW)).toBeNull();
     expect(textarea().value).toBe("글만 실패해요");
     expect(q("thread-composer-error")?.textContent).toContain("답글을 보내지 못했습니다.");
     await click(sendButton());
     expect(calls).toHaveLength(3);
     expect(calls[2]?.body).toBe("글만 실패해요");
+    // 고치지 않고 다시 눌렀다: 실패한 둘째의 열쇠 그대로다.
+    expect(calls[2]?.clientMsgId).toBe(calls[1]?.clientMsgId);
     await accept(2);
     expect(calls.map((call) => call.body)).toEqual([":cheers_still:", "글만 실패해요", "글만 실패해요"]);
     expect(textarea().value).toBe("");
