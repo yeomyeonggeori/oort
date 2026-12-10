@@ -1132,7 +1132,23 @@ impl Notifier {
             }
         };
 
+        let heartbeat_pool = self.pool.clone();
+        let heartbeat_push_enabled = self.push.is_some();
+        let heartbeat_task = tokio::spawn(async move {
+            let mut ticker = tokio::time::interval(momo_db::default_heartbeat_interval());
+            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                ticker.tick().await;
+                if let Err(error) =
+                    beat_notifier_heartbeat(&heartbeat_pool, heartbeat_push_enabled).await
+                {
+                    tracing::warn!(error = %error, "notifier heartbeat upsert failed");
+                }
+            }
+        });
+
         shutdown.await;
+        heartbeat_task.abort();
         reconcile_task.abort();
         sweep_task.abort();
         lease_task.abort();
@@ -1162,6 +1178,48 @@ impl Notifier {
         }
         tracing::info!("momo notifier stopped");
     }
+
+    /// Record one heartbeat row for `notifier` in `public.worker_heartbeat` (ADR-0234 D2 · #6713).
+    pub async fn beat_heartbeat_once(
+        &self,
+    ) -> Result<momo_db::WorkerHeartbeatUpdate, NotifierError> {
+        beat_notifier_heartbeat(&self.pool, self.push.is_some()).await
+    }
+}
+
+async fn beat_notifier_heartbeat(
+    pool: &PgPool,
+    push_enabled: bool,
+) -> Result<momo_db::WorkerHeartbeatUpdate, NotifierError> {
+    let update = if push_enabled {
+        match momo_outbox::query_push_queue_stats(pool, momo_db::DEFAULT_RECENT_FAILURE_WINDOW_SECS)
+            .await
+        {
+            Ok(stats) => momo_db::WorkerHeartbeatUpdate::from_queue_stats(
+                momo_db::WorkerService::Notifier,
+                stats.pending,
+                stats.oldest_pending_seconds,
+                stats.recent_failures,
+                momo_db::DEFAULT_LAG_DEGRADED_SECS,
+                momo_db::HeartbeatErrorCode::PushFailed,
+            ),
+            Err(error) => {
+                tracing::warn!(error = %error, "notifier heartbeat stats query failed");
+                momo_db::WorkerHeartbeatUpdate::stats_error(momo_db::WorkerService::Notifier)
+            }
+        }
+    } else {
+        momo_db::WorkerHeartbeatUpdate {
+            service: momo_db::WorkerService::Notifier,
+            status: momo_db::HeartbeatStatus::Ok,
+            pending_count: 0,
+            oldest_pending_seconds: 0,
+            recent_failure_count: 0,
+            last_error_code: None,
+        }
+    };
+    momo_db::upsert_worker_heartbeat(pool, &update).await?;
+    Ok(update)
 }
 
 /// Build the push drain for this configuration, or `None` when it is off.

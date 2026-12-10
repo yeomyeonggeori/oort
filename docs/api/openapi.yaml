@@ -215,6 +215,57 @@ tags:
       (ADR-0181).
 
 paths:
+  # ADR-0234 D1 · D2 (#6713): installation status endpoint (default off behind OORT_STATUS_ENABLED=true).
+  /v1/status:
+    get:
+      operationId: getInstallationStatus
+      summary: Installation health summary (public one-line) or detailed counters (operator status token)
+      description: >
+        Default-off installation status route (`OORT_STATUS_ENABLED=true` opens it; off answers 404).
+        Without credentials, returns a cached two-field summary (`status`, `checked_at`) only.
+        With `X-Oort-Status-Token` matching `OORT_STATUS_TOKEN`, returns per-component health and
+        aggregate queue counters with zero tenant identifiers, URLs, keys, or raw error text.
+        Invalid tokens or `Authorization` headers are refused with `401` and per-IP rate limiting (`429`).
+      security: []
+      parameters:
+      - in: header
+        name: X-Oort-Status-Token
+        required: false
+        schema:
+          type: string
+        description: Optional read-only operator status token for detailed component counters.
+      responses:
+        '200':
+          description: Installation is `ok` or `degraded` (two-field public shape without token; detailed shape with valid operator status token).
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/PublicStatusResponse'
+                - $ref: '#/components/schemas/DetailedStatusResponse'
+        '401':
+          description: Invalid `X-Oort-Status-Token` or disallowed `Authorization` header.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Route closed (`OORT_STATUS_ENABLED` is off).
+        '429':
+          description: Per-IP failed status token rate limit exceeded (`Retry-After` header set).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Installation core path (`database` or `relay`) is `down`.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/PublicStatusResponse'
+                - $ref: '#/components/schemas/DetailedStatusResponse'
+
   # ADR-0218: direct expression storage. Import/actions are #4829.
   /v1/workspaces/{ws}/expressions:
     parameters:
@@ -33764,3 +33815,123 @@ components:
         value:
           type: object
           nullable: true
+
+    # ADR-0234 D1 · D2 (#6713): installation status responses.
+    PublicStatusResponse:
+      type: object
+      additionalProperties: false
+      required: [status, checked_at]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded, down]
+        checked_at:
+          type: string
+          format: date-time
+
+    StatusErrorCode:
+      type: string
+      enum:
+        - db_error
+        - upstream_error
+        - publish_failed
+        - delivery_failed
+        - push_failed
+        - job_failed
+        - queue_lagging
+        - heartbeat_stale
+        - heartbeat_missing
+        - scheduler_blocked
+        - storage_unavailable
+
+    StatusDatabaseComponent:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded, down, inactive]
+        migrations_applied:
+          type: integer
+          format: int64
+          minimum: 0
+        last_error_code:
+          $ref: '#/components/schemas/StatusErrorCode'
+
+    StatusWorkerComponent:
+      type: object
+      additionalProperties: false
+      required: [status, pending, oldest_pending_seconds, recent_failures]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded, down, inactive]
+        pending:
+          type: integer
+          format: int64
+          minimum: 0
+        oldest_pending_seconds:
+          type: integer
+          format: int64
+          minimum: 0
+        recent_failures:
+          type: integer
+          format: int64
+          minimum: 0
+        last_seen_seconds:
+          type: integer
+          format: int64
+          minimum: 0
+        last_error_code:
+          $ref: '#/components/schemas/StatusErrorCode'
+
+    StatusStorageComponent:
+      type: object
+      additionalProperties: false
+      required: [status, backend]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded, down, inactive]
+        backend:
+          type: string
+          enum: [local, google, stub, unavailable, other]
+        last_error_code:
+          $ref: '#/components/schemas/StatusErrorCode'
+
+    InstallationStatusComponents:
+      type: object
+      additionalProperties: false
+      required: [database, relay, webhook-sender, notifier, agent-worker, scheduler, storage]
+      properties:
+        database:
+          $ref: '#/components/schemas/StatusDatabaseComponent'
+        relay:
+          $ref: '#/components/schemas/StatusWorkerComponent'
+        webhook-sender:
+          $ref: '#/components/schemas/StatusWorkerComponent'
+        notifier:
+          $ref: '#/components/schemas/StatusWorkerComponent'
+        agent-worker:
+          $ref: '#/components/schemas/StatusWorkerComponent'
+        scheduler:
+          $ref: '#/components/schemas/StatusWorkerComponent'
+        storage:
+          $ref: '#/components/schemas/StatusStorageComponent'
+
+    DetailedStatusResponse:
+      type: object
+      additionalProperties: false
+      required: [status, version, checked_at, components]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded, down]
+        version:
+          type: string
+        checked_at:
+          type: string
+          format: date-time
+        components:
+          $ref: '#/components/schemas/InstallationStatusComponents'

@@ -342,4 +342,25 @@ set -e
 expect_red "find inventory sees .DS_Store" "infra/railway/.DS_Store"
 pass "sabotage Coverage 3 inventory back to find → .DS_Store RED"
 
+# =============================================================================
+# Case 11 — #6713 (ADR-0234 D1): OORT_STATUS_ENABLED / OORT_STATUS_TOKEN are
+# optional pass-throughs on api ONLY; OORT_STATUS_TOKEN must never be passed to
+# any worker, centrifugo, or hermes service.
+# =============================================================================
+python3 - "$REPO_ROOT/infra/rust/docker-compose.rust.yml" <<'PY' || fail "OORT_STATUS_TOKEN isolation failed in infra/rust/docker-compose.rust.yml"
+import sys
+from pathlib import Path
+
+text = Path(sys.argv[1]).read_text(encoding="utf-8")
+api_start = text.find("\n  api:\n")
+relay_start = text.find("\n  relay:\n")
+assert api_start != -1 and relay_start != -1 and api_start < relay_start, "api/relay sections not found"
+api_block = text[api_start:relay_start]
+outside_api = text[:api_start] + text[relay_start:]
+assert "OORT_STATUS_ENABLED: ${OORT_STATUS_ENABLED:-}" in api_block, "api missing optional OORT_STATUS_ENABLED"
+assert "OORT_STATUS_TOKEN: ${OORT_STATUS_TOKEN:-}" in api_block, "api missing optional OORT_STATUS_TOKEN"
+assert "OORT_STATUS_TOKEN" not in outside_api, "OORT_STATUS_TOKEN leaked outside api service"
+PY
+pass "OORT_STATUS_ENABLED and OORT_STATUS_TOKEN are optional pass-throughs on api only (#6713)"
+
 echo "[compose-env-test] PASS: $CASES case(s)"

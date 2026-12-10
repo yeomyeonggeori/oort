@@ -47,6 +47,7 @@ pub mod gateway;
 pub mod push;
 pub mod relay;
 pub mod stalled;
+pub mod stats;
 pub mod webhook;
 
 pub use agent_job::{
@@ -88,6 +89,10 @@ pub use stalled::{
     woken_expire_seconds_from_minutes, workspaces_with_stalled_hosted_runs,
     workspaces_with_woken_candidates, StallKind, StallPolicy, StalledRun,
     DEFAULT_WOKEN_EXPIRE_MINUTES, MAX_WOKEN_EXPIRE_MINUTES, MIN_WOKEN_EXPIRE_MINUTES,
+};
+pub use stats::{
+    query_agent_job_queue_stats, query_broadcast_queue_stats, query_push_queue_stats,
+    query_webhook_queue_stats, OutboxQueueStats,
 };
 pub use webhook::{
     claim_webhook_delivery_batch, mark_done_in_tx, mark_failed_in_tx, requeue_in_tx,
