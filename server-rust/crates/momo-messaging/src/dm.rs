@@ -90,7 +90,7 @@ pub const GROUP_DM_DAILY_WINDOW_SECS: u64 = 86_400;
 
 /// Group DM lifecycle system-line `props.kind` values (ADR-0221 D12).
 ///
-/// Single source of truth shared between the writers (`create_group_dm_in_tx`,
+/// Single source of truth shared between the writers (`commit_group_dm_in_tx`,
 /// `rename_group_dm_in_tx`, and follow-up admission/leave writers) and the DM
 /// push judgment filter (`momo-push/src/judgment.rs`).
 pub const DM_SYSTEM_KIND_GROUP_CREATED: &str = "group_created";
@@ -670,11 +670,29 @@ pub fn pick_stricter_group_dm_cap(
     }
 }
 
-/// Outcome of [`create_group_dm_in_tx`].
+/// Validated, rate-limit-checked group DM creation plan ready to commit in the
+/// same transaction (after the caller proves any selected `agent_ids`).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CreatedGroupDm {
-    /// A brand-new group DM room was created (`201 Created`, `created: true`).
-    Created { channel: DirectMessage },
+pub struct ReadyGroupDm {
+    pub workspace_id: Uuid,
+    pub actor_member_id: Uuid,
+    /// Validated active non-guest human recipients (excluding creator), sorted.
+    pub human_ids: Vec<Uuid>,
+    /// Validated active agent recipients (not inserted into `membership` — require
+    /// unanimous pre-admission consent per ADR-0221 D6), sorted.
+    pub agent_ids: Vec<Uuid>,
+    pub normalized_name: Option<String>,
+    pub client_request_id: String,
+    pub fingerprint: String,
+}
+
+/// Outcome of [`prepare_group_dm_in_tx`] — zero writes performed yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PreparedGroupDm {
+    /// Creator lock held, replay missed, rate limits and recipient identities passed.
+    /// The caller must prove `ready.agent_ids` (if non-empty) before calling
+    /// [`commit_group_dm_in_tx`] so a rejected agent commits zero writes.
+    Ready(ReadyGroupDm),
     /// An identical retry with the same `clientRequestId` and fingerprint (`200 OK`, `created: false`).
     Replayed { channel: DirectMessage },
     /// Same `clientRequestId` was already used with a different recipient set or normalized name (`409`).
@@ -683,12 +701,18 @@ pub enum CreatedGroupDm {
     ReplayUnavailable,
     /// Self, duplicate, inactive, suspended, deleted, nonexistent, foreign, or workspace guest (`404`, uniform).
     RecipientNotFound,
-    /// At least one recipient is an active agent before server-2 pre-admission lands (`400`, uniform).
-    AgentsNotSupportedYet,
     /// No human recipient present (`400`).
     NoHumanRecipient,
     /// A group DM abuse-control limit refused creating a new room (`429`, zero writes).
     RateLimited(GroupDmCapExceeded),
+}
+
+/// Result of [`commit_group_dm_in_tx`]: the newly created room (humans only) and
+/// the creator's display name for any subsequent `agent_invited` system lines.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommittedGroupDm {
+    pub channel: DirectMessage,
+    pub creator_name: String,
 }
 
 /// Outcome of [`rename_group_dm_in_tx`].
@@ -1050,8 +1074,10 @@ async fn load_direct_message_in_tx(
     decode_direct_message(&row).map_err(DbError::from)
 }
 
-/// Create a new group DM or replay an identical retry by `client_request_id`
-/// in one tenant transaction (ADR-0221 D1~D5 · D8 · D11, #6454 · #5390).
+/// Phase 1 of creating a group DM inside one tenant transaction (ADR-0221
+/// D1~D7 · D11, #6454 · #5390 · #5391): takes the creator advisory lock, checks
+/// replay by `client_request_id`, enforces all abuse-control caps, and validates
+/// recipients (partitioning humans and agents) **without writing any row**.
 ///
 /// The caller must already have validated `recipient_ids` count (2..=9),
 /// `client_request_id` format, and `normalized_name` (D3), and confirmed
@@ -1062,8 +1088,12 @@ async fn load_direct_message_in_tx(
 /// creation limits, while new creations are stopped by the in-process front-end
 /// before the DB count/recipient queries and backed by DB hard caps under the
 /// same advisory lock.
+///
+/// When [`PreparedGroupDm::Ready`] is returned, the caller proves every agent in
+/// `ready.agent_ids` (D7) before calling [`commit_group_dm_in_tx`] so a rejected
+/// agent produces zero writes.
 #[allow(clippy::too_many_arguments)]
-pub async fn create_group_dm_in_tx<F>(
+pub async fn prepare_group_dm_in_tx<F>(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     actor_member_id: Uuid,
@@ -1073,7 +1103,7 @@ pub async fn create_group_dm_in_tx<F>(
     client_request_id: &str,
     caps: GroupDmCreationCaps,
     check_in_process_caps: F,
-) -> Result<CreatedGroupDm, DbError>
+) -> Result<PreparedGroupDm, DbError>
 where
     F: FnOnce() -> Option<GroupDmCapExceeded>,
 {
@@ -1123,26 +1153,26 @@ where
         let actor_live: bool = row.try_get("actor_live")?;
 
         if stored_fp.as_deref() != Some(fingerprint.as_str()) {
-            return Ok(CreatedGroupDm::RequestConflict);
+            return Ok(PreparedGroupDm::RequestConflict);
         }
         if archived || !actor_live {
-            return Ok(CreatedGroupDm::ReplayUnavailable);
+            return Ok(PreparedGroupDm::ReplayUnavailable);
         }
         let channel =
             load_direct_message_in_tx(&mut *conn, workspace_id, actor_member_id, existing_id)
                 .await?;
-        return Ok(CreatedGroupDm::Replayed { channel });
+        return Ok(PreparedGroupDm::Replayed { channel });
     }
 
     // Pre-ADR-0219 guest rule (ADR-0221 D11): until `visible_person` lands,
     // creator and every human recipient must be non-guest by workspace role.
     if actor_role == WorkspaceRole::Guest {
-        return Ok(CreatedGroupDm::RecipientNotFound);
+        return Ok(PreparedGroupDm::RecipientNotFound);
     }
 
     // D2 ①: in-process hourly/daily front-end (runs only for non-replay attempts).
     if let Some(exceeded) = check_in_process_caps() {
-        return Ok(CreatedGroupDm::RateLimited(exceeded));
+        return Ok(PreparedGroupDm::RateLimited(exceeded));
     }
 
     // D2 ④ (and ① daily backstop): DB-backed 1h hard cap + 24h backstop under
@@ -1150,7 +1180,7 @@ where
     if let Some(exceeded) =
         check_group_dm_db_window_caps_in_tx(&mut *conn, workspace_id, actor_member_id, caps).await?
     {
-        return Ok(CreatedGroupDm::RateLimited(exceeded));
+        return Ok(PreparedGroupDm::RateLimited(exceeded));
     }
 
     // D2 ③: concurrent rooms with pending agent admission requests per creator.
@@ -1162,14 +1192,14 @@ where
     )
     .await?
     {
-        return Ok(CreatedGroupDm::RateLimited(exceeded));
+        return Ok(PreparedGroupDm::RateLimited(exceeded));
     }
 
     // Self or duplicate recipient ids answer the same uniform 404 as unknown/inactive ids.
     let mut unique = BTreeSet::new();
     for &id in recipient_ids {
         if id == actor_member_id || !unique.insert(id) {
-            return Ok(CreatedGroupDm::RecipientNotFound);
+            return Ok(PreparedGroupDm::RecipientNotFound);
         }
     }
 
@@ -1193,32 +1223,30 @@ where
     .await?;
 
     if rows.len() != recipient_vec.len() {
-        return Ok(CreatedGroupDm::RecipientNotFound);
+        return Ok(PreparedGroupDm::RecipientNotFound);
     }
 
-    let mut has_agent = false;
-    let mut human_count = 0usize;
+    let mut human_ids = Vec::new();
+    let mut agent_ids = Vec::new();
     for row in &rows {
+        let id: Uuid = row.try_get("id")?;
         let kind: String = row.try_get("kind")?;
         let ws_role: Option<String> = row.try_get("workspace_role")?;
         if kind == "agent" {
-            has_agent = true;
+            agent_ids.push(id);
         } else {
             match ws_role.as_deref() {
-                Some("owner" | "admin" | "member") => human_count += 1,
+                Some("owner" | "admin" | "member") => human_ids.push(id),
                 // Workspace guest (`workspace_membership.role = 'guest'`) or missing membership.
-                _ => return Ok(CreatedGroupDm::RecipientNotFound),
+                _ => return Ok(PreparedGroupDm::RecipientNotFound),
             }
         }
     }
+    human_ids.sort();
+    agent_ids.sort();
 
-    // Pre-server-2 (ADR-0221 D2): refuse any agent id uniformly (team, personal,
-    // owner-only, paused) without creating a room, membership, or request.
-    if has_agent {
-        return Ok(CreatedGroupDm::AgentsNotSupportedYet);
-    }
-    if human_count == 0 {
-        return Ok(CreatedGroupDm::NoHumanRecipient);
+    if human_ids.is_empty() {
+        return Ok(PreparedGroupDm::NoHumanRecipient);
     }
 
     // D2 ②: 24-hour cap per (creator, recipient) pair — runs on validated
@@ -1232,8 +1260,30 @@ where
     )
     .await?
     {
-        return Ok(CreatedGroupDm::RateLimited(exceeded));
+        return Ok(PreparedGroupDm::RateLimited(exceeded));
     }
+
+    Ok(PreparedGroupDm::Ready(ReadyGroupDm {
+        workspace_id,
+        actor_member_id,
+        human_ids,
+        agent_ids,
+        normalized_name: normalized_name.map(str::to_string),
+        client_request_id: client_request_id.to_string(),
+        fingerprint,
+    }))
+}
+
+/// Phase 2 of creating a group DM inside the same tenant transaction (ADR-0221
+/// D2 · D4 · D6 · D8): inserts the channel (`group:<id>`), `channel_seq`,
+/// **human-only** `membership` rows (selected agents are never seated before
+/// unanimous consent), and the `group_created` system line.
+pub async fn commit_group_dm_in_tx(
+    conn: &mut PgConnection,
+    ready: &ReadyGroupDm,
+) -> Result<CommittedGroupDm, DbError> {
+    let workspace_id = ready.workspace_id;
+    let actor_member_id = ready.actor_member_id;
 
     // Create channel with `dm_key = 'group:' || id::text` from birth.
     let channel_id: Uuid = sqlx::query_scalar(
@@ -1245,10 +1295,10 @@ where
          RETURNING id",
     )
     .bind(workspace_id)
-    .bind(normalized_name)
+    .bind(ready.normalized_name.as_deref())
     .bind(actor_member_id)
-    .bind(client_request_id)
-    .bind(&fingerprint)
+    .bind(&ready.client_request_id)
+    .bind(&ready.fingerprint)
     .fetch_one(&mut *conn)
     .await?;
 
@@ -1260,10 +1310,12 @@ where
         .execute(&mut *conn)
         .await?;
 
-    let mut all_members: Vec<Uuid> = Vec::with_capacity(recipient_vec.len() + 1);
-    all_members.push(actor_member_id);
-    all_members.extend_from_slice(&recipient_vec);
-    all_members.sort_by_key(|id| id.to_string());
+    // ADR-0221 D6: only humans are seated at creation; selected agents stay out
+    // of `membership` until every other human consents.
+    let mut human_members: Vec<Uuid> = Vec::with_capacity(ready.human_ids.len() + 1);
+    human_members.push(actor_member_id);
+    human_members.extend_from_slice(&ready.human_ids);
+    human_members.sort_by_key(|id| id.to_string());
 
     sqlx::query(
         "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
@@ -1272,7 +1324,7 @@ where
     )
     .bind(workspace_id)
     .bind(channel_id)
-    .bind(&all_members)
+    .bind(&human_members)
     .execute(&mut *conn)
     .await?;
 
@@ -1285,7 +1337,8 @@ where
 
     // System line stays in the same transaction; migration 146 keeps
     // `channel_seq.last_readable_seq = 0`, so non-creators do not see the room
-    // until the first readable message lands (ADR-0221 D2 · D8).
+    // until the first readable message (or pre-admission approval card) lands
+    // (ADR-0221 D2 · D8).
     send_message_in_tx(
         &mut *conn,
         workspace_id,
@@ -1310,7 +1363,10 @@ where
 
     let channel =
         load_direct_message_in_tx(&mut *conn, workspace_id, actor_member_id, channel_id).await?;
-    Ok(CreatedGroupDm::Created { channel })
+    Ok(CommittedGroupDm {
+        channel,
+        creator_name,
+    })
 }
 
 /// Rename (or clear the name of) a group DM inside one tenant transaction (ADR-0221 D3).

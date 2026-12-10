@@ -207,11 +207,20 @@ pub(crate) async fn tool_view_for(state: &AppState, caller: HostedCaller) -> Too
         ToolCapability::WITHOUT_PICTURES
     };
     let view = match hosted_identity(&state.pool, caller).await {
-        Ok(Some(identity)) => ToolView::intersect(
-            &identity.approved_scopes,
-            &identity.token_scopes,
-            capability,
-        ),
+        Ok(Some(identity)) => {
+            let view = ToolView::intersect(
+                &identity.approved_scopes,
+                &identity.token_scopes,
+                capability,
+            );
+            // ADR-0162 증보 11 OA4 (P-A): an OAuth connection's listing carries the read-only
+            // hint; a static connection's keeps its bytes. The hint is not read by any call.
+            if identity.oauth {
+                view.with_read_only_hints()
+            } else {
+                view
+            }
+        }
         Ok(None) => ToolView::empty(),
         Err(error) => {
             // Never the raw error at the boundary, and never the bearer: this
@@ -5550,6 +5559,7 @@ mod tests {
             token_scopes: Vec::new(),
             approved_scopes: Vec::new(),
             approved_channel_ids: vec![approved_channel],
+            oauth: false,
         };
         let handle = encode_lease_handle(
             LeaseHandle {
@@ -5626,6 +5636,7 @@ mod tests {
             token_scopes: scopes.iter().map(|scope| (*scope).to_string()).collect(),
             approved_scopes: scopes.iter().map(|scope| (*scope).to_string()).collect(),
             approved_channel_ids: Vec::new(),
+            oauth: false,
         };
         let conversational = full(&[
             "agent:port:connect",
@@ -5697,6 +5708,7 @@ mod tests {
             token_scopes: vec!["messages:write".into()],
             approved_scopes: vec!["messages:write".into()],
             approved_channel_ids: Vec::new(),
+            oauth: false,
         };
         assert!(has_scope(&identity, "messages:write"));
         assert!(!has_scope(&identity, "messages:read"));
