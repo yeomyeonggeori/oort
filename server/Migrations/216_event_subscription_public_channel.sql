@@ -1,5 +1,5 @@
 -- =============================================================================
--- event_subscription_public_channel.sql — #6690
+-- 216_event_subscription_public_channel.sql — #6690
 --   (ADR-0211 D7 · ADR-0229 D1/R22 · ADR-0113 aug.2 E8)
 --
 -- Workspace-scoped outbound event subscriptions (`event_subscription`) may

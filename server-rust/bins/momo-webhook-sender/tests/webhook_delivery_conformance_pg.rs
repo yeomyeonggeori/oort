@@ -36,6 +36,10 @@ use axum::Router;
 use momo_db::sqlx;
 use momo_db::sqlx::Row;
 use momo_db::PgPool;
+use momo_outbox::{
+    backoff_seconds, claim_webhook_delivery_batch, mark_done_in_tx, mark_failed_in_tx,
+    reclaim_stuck_webhook_deliveries, requeue_in_tx,
+};
 use momo_test_support::{database_url, ensure_schema_and_roles as ensure_schema, superuser_pool};
 use momo_webhook::{OutboundUrl, SystemHostResolver};
 use momo_webhook_sender::delivery::{classify, DeliveryResult, WebhookTransport};
@@ -619,4 +623,724 @@ async fn the_verifier_rejects_a_wrongly_signed_payload() {
     assert_eq!(status, 401);
     assert_eq!(subscriber.forged.load(Ordering::SeqCst), 1);
     assert_eq!(subscriber.received.load(Ordering::SeqCst), 0);
+}
+
+// ---------------------------------------------------------------------------
+// 4. stuck processing reclaim, retry preservation, and concurrency (#6691)
+// ---------------------------------------------------------------------------
+
+/// Bind a loopback subscriber already holding `secret` and point `subscription`
+/// at it.
+async fn bind_verified_subscriber(
+    su: &PgPool,
+    subscription: Uuid,
+    secret: String,
+    initial_status: u16,
+) -> (String, Subscriber) {
+    let state = Subscriber {
+        secret,
+        status: Arc::new(AtomicU16::new(initial_status)),
+        received: Arc::new(AtomicUsize::new(0)),
+        log: Arc::new(Mutex::new(Vec::new())),
+        forged: Arc::new(AtomicUsize::new(0)),
+    };
+    let app = Router::new()
+        .route("/hook", post(receive))
+        .with_state(state.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind verified subscriber");
+    let address: SocketAddr = listener.local_addr().expect("subscriber address");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    let url = format!("http://{address}/hook");
+    sqlx::query("UPDATE event_subscription SET url = $2 WHERE id = $1")
+        .bind(subscription)
+        .bind(&url)
+        .execute(su)
+        .await
+        .expect("update subscription url");
+    (url, state)
+}
+
+/// Keep stray `webhook_delivery` rows from earlier runs out of this test's
+/// cross-tenant claim/reclaim counts without altering their status.
+async fn focus_deliveries(su: &PgPool, keep_workspace: Uuid) {
+    sqlx::query(
+        "UPDATE outbox \
+            SET available_at = clock_timestamp() + interval '1 hour' \
+          WHERE kind = 'webhook_delivery' \
+            AND status = 'pending' \
+            AND workspace_id <> $1",
+    )
+    .bind(keep_workspace)
+    .execute(su)
+    .await
+    .expect("park foreign pending webhook deliveries");
+    sqlx::query(
+        "UPDATE outbox \
+            SET lease_owner = COALESCE(lease_owner, uuidv7()), \
+                lease_acquired_at = COALESCE(lease_acquired_at, now()), \
+                lease_expires_at = clock_timestamp() + interval '1 hour' \
+          WHERE kind = 'webhook_delivery' \
+            AND status = 'processing' \
+            AND workspace_id <> $1",
+    )
+    .bind(keep_workspace)
+    .execute(su)
+    .await
+    .expect("park foreign processing webhook deliveries");
+}
+
+async fn outbox_ids(su: &PgPool, subscription: Uuid) -> Vec<i64> {
+    sqlx::query_scalar(
+        "SELECT id FROM outbox \
+          WHERE kind = 'webhook_delivery' AND partition_key = $1 ORDER BY id",
+    )
+    .bind(subscription)
+    .fetch_all(su)
+    .await
+    .expect("read outbox ids")
+}
+
+/// #6691 Acceptance 1 + 4:
+/// - A `processing` row whose lease has expired is reclaimed and redelivered
+///   (exercised through `WebhookSender::run` boot reclaim so removing the boot
+///   reclaim or the SQL makes this test RED).
+/// - A `processing` row whose lease is still live is NOT reclaimed and NOT
+///   claimed a second time concurrently.
+/// - Legacy rows stranded with `lease_expires_at IS NULL` follow the same time
+///   boundary (`available_at <= now() - timeout` reclaimed; fresh untouched).
+/// - Stuck `processing` rows of other outbox kinds (`broadcast`, `agent_job`,
+///   `push_candidate`) are never touched by webhook reclaim.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_stuck_processing_delivery_is_reclaimed_after_timeout_and_fresh_or_foreign_rows_stay_untouched(
+) {
+    ensure_schema();
+    let su = superuser_pool().await;
+    let tenant = seed(&su).await;
+    focus_deliveries(&su, tenant.workspace).await;
+
+    let (subscription, secret) =
+        install_subscription(&su, &tenant, "http://127.0.0.1:9/placeholder", &["mention"]).await;
+    let (_url, subscriber) = bind_verified_subscriber(&su, subscription, secret, 200).await;
+
+    post_mention(&su, &tenant, 1, "first crashed delivery").await;
+    post_mention(&su, &tenant, 2, "second normal delivery").await;
+    let ids = outbox_ids(&su, subscription).await;
+    assert_eq!(ids.len(), 2);
+    let (stuck_id, normal_id) = (ids[0], ids[1]);
+
+    // Simulate Sender A claiming row 1 and still holding a live 120 s lease.
+    let first_claimed = claim_webhook_delivery_batch(&su, 1, 120)
+        .await
+        .expect("claim first row");
+    assert_eq!(first_claimed.len(), 1);
+    assert_eq!(first_claimed[0].id, stuck_id);
+    assert_eq!(first_claimed[0].attempts, 1);
+
+    let mut cfg = harness_config();
+    cfg.processing_timeout = std::time::Duration::from_secs(60);
+    cfg.poll_interval = std::time::Duration::from_millis(50);
+    let sender = WebhookSender::new(su.clone(), LoopbackTransport, cfg);
+
+    // Negative control: live processing row MUST NOT be reclaimed or claimed again.
+    assert_eq!(
+        sender.reclaim_stuck().await,
+        0,
+        "a processing row within its lease must not be reclaimed early"
+    );
+    let drain_stats = sender.drain_once().await.expect("drain second row");
+    assert_eq!(
+        drain_stats.claimed, 1,
+        "only the pending second row may be claimed while row 1 holds a live lease"
+    );
+    assert_eq!(drain_stats.delivered, 1);
+    let row1_status: (String, i32) =
+        sqlx::query_as("SELECT status::text, attempts FROM outbox WHERE id = $1")
+            .bind(stuck_id)
+            .fetch_one(&su)
+            .await
+            .expect("read row 1");
+    assert_eq!(row1_status, ("processing".to_string(), 1));
+    let row2_status: String = sqlx::query_scalar("SELECT status::text FROM outbox WHERE id = $1")
+        .bind(normal_id)
+        .fetch_one(&su)
+        .await
+        .expect("read row 2");
+    assert_eq!(row2_status, "done");
+
+    // Seed expired processing rows for other consumers; webhook reclaim must ignore them.
+    let mut foreign_ids = Vec::new();
+    for kind in ["broadcast", "agent_job", "push_candidate"] {
+        let foreign_id: i64 = sqlx::query_scalar(
+            "INSERT INTO outbox \
+               (workspace_id, kind, status, method, payload, partition_key, \
+                lease_owner, lease_acquired_at, lease_expires_at) \
+             VALUES ($1, $2::outbox_kind, 'processing', 'publish', '{}'::jsonb, $3, \
+                     uuidv7(), now() - interval '10 minutes', now() - interval '5 minutes') \
+             RETURNING id",
+        )
+        .bind(tenant.workspace)
+        .bind(kind)
+        .bind(tenant.channel)
+        .fetch_one(&su)
+        .await
+        .expect("seed foreign processing row");
+        foreign_ids.push(foreign_id);
+    }
+
+    // Positive control: expire row 1's lease and start `run()` — boot reclaim
+    // must recover row 1 and the drain loop must deliver it.
+    sqlx::query(
+        "UPDATE outbox \
+            SET lease_acquired_at = now() - interval '5 minutes', \
+                lease_expires_at = now() - interval '1 minute' \
+          WHERE id = $1",
+    )
+    .bind(stuck_id)
+    .execute(&su)
+    .await
+    .expect("expire row 1 lease");
+
+    let shutdown = Arc::new(tokio::sync::Notify::new());
+    let shutdown_wait = Arc::clone(&shutdown);
+    let watch_subscriber = subscriber.clone();
+    let waiter = tokio::spawn(async move {
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+        while watch_subscriber.received.load(Ordering::SeqCst) < 2 {
+            if tokio::time::Instant::now() >= deadline {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        shutdown_wait.notify_one();
+    });
+    sender.run(shutdown.notified()).await;
+    waiter.await.expect("waiter task");
+
+    assert_eq!(
+        subscriber.received.load(Ordering::SeqCst),
+        2,
+        "boot reclaim must return the expired processing row to pending and deliver it"
+    );
+    assert_eq!(subscriber.forged.load(Ordering::SeqCst), 0);
+    let settled: (String, i32, Option<Uuid>) =
+        sqlx::query_as("SELECT status::text, attempts, lease_owner FROM outbox WHERE id = $1")
+            .bind(stuck_id)
+            .fetch_one(&su)
+            .await
+            .expect("read settled row 1");
+    assert_eq!(
+        settled,
+        ("done".to_string(), 2, None),
+        "reclaimed row must settle done with attempts=2 and cleared lease"
+    );
+
+    // Foreign-kind rows MUST remain untouched in `processing`.
+    for foreign_id in &foreign_ids {
+        let status: String = sqlx::query_scalar("SELECT status::text FROM outbox WHERE id = $1")
+            .bind(foreign_id)
+            .fetch_one(&su)
+            .await
+            .expect("read foreign row");
+        assert_eq!(
+            status, "processing",
+            "webhook reclaim must never touch non-webhook_delivery rows"
+        );
+    }
+
+    // Legacy pre-upgrade rows (`lease_expires_at IS NULL`): stale is reclaimed, fresh is not.
+    post_mention(&su, &tenant, 3, "legacy fresh").await;
+    post_mention(&su, &tenant, 4, "legacy stale").await;
+    let all_ids = outbox_ids(&su, subscription).await;
+    let (legacy_fresh_id, legacy_stale_id) = (all_ids[2], all_ids[3]);
+    sqlx::query(
+        "UPDATE outbox \
+            SET status = 'processing', attempts = 1, available_at = now(), \
+                lease_owner = NULL, lease_acquired_at = NULL, lease_expires_at = NULL \
+          WHERE id = $1",
+    )
+    .bind(legacy_fresh_id)
+    .execute(&su)
+    .await
+    .expect("seed legacy fresh processing row");
+    sqlx::query(
+        "UPDATE outbox \
+            SET status = 'processing', attempts = 1, \
+                available_at = now() - interval '5 minutes', \
+                lease_owner = NULL, lease_acquired_at = NULL, lease_expires_at = NULL \
+          WHERE id = $1",
+    )
+    .bind(legacy_stale_id)
+    .execute(&su)
+    .await
+    .expect("seed legacy stale processing row");
+
+    let reclaimed_legacy = sender.reclaim_stuck().await;
+    assert_eq!(
+        reclaimed_legacy, 1,
+        "only the legacy row older than processing_timeout may be reclaimed"
+    );
+    let legacy_fresh_status: String =
+        sqlx::query_scalar("SELECT status::text FROM outbox WHERE id = $1")
+            .bind(legacy_fresh_id)
+            .fetch_one(&su)
+            .await
+            .expect("read legacy fresh");
+    let legacy_stale_status: (String, i32) =
+        sqlx::query_as("SELECT status::text, attempts FROM outbox WHERE id = $1")
+            .bind(legacy_stale_id)
+            .fetch_one(&su)
+            .await
+            .expect("read legacy stale");
+    assert_eq!(legacy_fresh_status, "processing");
+    assert_eq!(legacy_stale_status, ("pending".to_string(), 1));
+
+    // Clean up intentionally-stuck test rows so subsequent tests see a clean slate.
+    sqlx::query(
+        "UPDATE outbox \
+            SET status = 'done', lease_owner = NULL, lease_acquired_at = NULL, lease_expires_at = NULL \
+          WHERE workspace_id = $1 AND status <> 'done'",
+    )
+    .bind(tenant.workspace)
+    .execute(&su)
+    .await
+    .expect("cleanup test rows");
+}
+
+/// #6691 Acceptance 2:
+/// Reclaiming a stuck row preserves its `attempts` count, exponential backoff
+/// (`backoff_seconds(attempts)`), and `max_attempts` terminal failure bound.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_reclaimed_delivery_keeps_its_attempt_count_backoff_and_max_attempts() {
+    ensure_schema();
+    let su = superuser_pool().await;
+    let tenant = seed(&su).await;
+    focus_deliveries(&su, tenant.workspace).await;
+
+    let (subscription, secret) =
+        install_subscription(&su, &tenant, "http://127.0.0.1:9/placeholder", &["mention"]).await;
+    let (_url, _subscriber) = bind_verified_subscriber(&su, subscription, secret, 503).await;
+
+    post_mention(&su, &tenant, 1, "retry rules after crash").await;
+    let row_id = outbox_ids(&su, subscription).await[0];
+
+    // Crash on attempt 1.
+    let claimed = claim_webhook_delivery_batch(&su, 1, 120)
+        .await
+        .expect("claim attempt 1");
+    assert_eq!(claimed.len(), 1);
+    assert_eq!(claimed[0].id, row_id);
+    assert_eq!(claimed[0].attempts, 1);
+
+    sqlx::query(
+        "UPDATE outbox \
+            SET lease_acquired_at = now() - interval '130 seconds', \
+                lease_expires_at = now() - interval '10 seconds' \
+          WHERE id = $1",
+    )
+    .bind(row_id)
+    .execute(&su)
+    .await
+    .expect("expire attempt 1 lease");
+
+    let mut cfg = harness_config();
+    cfg.max_attempts = 3;
+    cfg.disable_after_server_failures = 10;
+    let sender = WebhookSender::new(su.clone(), LoopbackTransport, cfg);
+
+    assert_eq!(sender.reclaim_stuck().await, 1);
+    let after_reclaim: (String, i32, Option<Uuid>) =
+        sqlx::query_as("SELECT status::text, attempts, lease_owner FROM outbox WHERE id = $1")
+            .bind(row_id)
+            .fetch_one(&su)
+            .await
+            .expect("read row after reclaim");
+    assert_eq!(
+        after_reclaim,
+        ("pending".to_string(), 1, None),
+        "reclaim must return row to pending without resetting or double-counting attempts"
+    );
+
+    // Attempt 2 hits 503 → requeued with backoff_seconds(2) = 4 s.
+    let stats = sender.drain_once().await.expect("drain attempt 2");
+    assert_eq!(stats.requeued, 1, "{stats:?}");
+    let after_attempt2: (String, i32, Option<String>, Option<Uuid>, f64) = sqlx::query_as(
+        "SELECT status::text, attempts, last_error, lease_owner, \
+                EXTRACT(EPOCH FROM (available_at - now()))::float8 \
+           FROM outbox WHERE id = $1",
+    )
+    .bind(row_id)
+    .fetch_one(&su)
+    .await
+    .expect("read row after attempt 2");
+    assert_eq!(after_attempt2.0, "pending");
+    assert_eq!(after_attempt2.1, 2);
+    assert_eq!(after_attempt2.2.as_deref(), Some("HTTP 503"));
+    assert_eq!(after_attempt2.3, None);
+    let expected_backoff = backoff_seconds(2) as f64;
+    assert!(
+        after_attempt2.4 > expected_backoff - 1.5 && after_attempt2.4 <= expected_backoff + 2.0,
+        "backoff after reclaimed attempt 2 must match backoff_seconds(2)={expected_backoff}s, got {}s",
+        after_attempt2.4
+    );
+
+    // Attempt 3 reaches max_attempts=3 → settled permanently failed.
+    sqlx::query("UPDATE outbox SET available_at = now() WHERE id = $1")
+        .bind(row_id)
+        .execute(&su)
+        .await
+        .expect("make attempt 3 due");
+    let stats = sender.drain_once().await.expect("drain attempt 3");
+    assert_eq!(stats.failed, 1, "{stats:?}");
+    let after_attempt3: (String, i32, Option<String>, Option<Uuid>) = sqlx::query_as(
+        "SELECT status::text, attempts, last_error, lease_owner FROM outbox WHERE id = $1",
+    )
+    .bind(row_id)
+    .fetch_one(&su)
+    .await
+    .expect("read row after attempt 3");
+    assert_eq!(after_attempt3.0, "failed");
+    assert_eq!(after_attempt3.1, 3);
+    assert_eq!(after_attempt3.2.as_deref(), Some("max attempts: HTTP 503"));
+    assert_eq!(after_attempt3.3, None);
+}
+
+/// #6691 Acceptance 1 (concurrency & lease fencing):
+/// - Two senders draining concurrently never deliver the same row twice.
+/// - Once a stuck row is reclaimed and claimed by a new sender, the old
+///   sender's stale lease cannot overwrite or requeue the active delivery.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn concurrent_senders_do_not_deliver_the_same_row_twice_and_stale_lease_cannot_clobber_takeover(
+) {
+    ensure_schema();
+    let su = superuser_pool().await;
+    let tenant = seed(&su).await;
+    focus_deliveries(&su, tenant.workspace).await;
+
+    let (subscription, secret) =
+        install_subscription(&su, &tenant, "http://127.0.0.1:9/placeholder", &["mention"]).await;
+    let (_url, subscriber) = bind_verified_subscriber(&su, subscription, secret, 200).await;
+
+    post_mention(&su, &tenant, 1, "single concurrent delivery").await;
+    let sender_a = sender(su.clone());
+    let sender_b = sender(su.clone());
+    let (res_a, res_b) = tokio::join!(sender_a.drain_once(), sender_b.drain_once());
+    let (stats_a, stats_b) = (res_a.expect("sender a"), res_b.expect("sender b"));
+    assert_eq!(
+        stats_a.claimed + stats_b.claimed,
+        1,
+        "FOR UPDATE SKIP LOCKED must hand the row to exactly one sender: a={stats_a:?} b={stats_b:?}"
+    );
+    assert_eq!(stats_a.delivered + stats_b.delivered, 1);
+    assert_eq!(
+        subscriber.received.load(Ordering::SeqCst),
+        1,
+        "the same delivery row must not be sent twice concurrently"
+    );
+
+    // Lease fencing: a stale owner cannot settle or requeue after takeover.
+    post_mention(&su, &tenant, 2, "lease fencing check").await;
+    let row_id = outbox_ids(&su, subscription).await[1];
+    let first = claim_webhook_delivery_batch(&su, 1, 120)
+        .await
+        .expect("first claim");
+    assert_eq!(first.len(), 1);
+    let stale_owner = first[0].lease_owner;
+
+    sqlx::query(
+        "UPDATE outbox \
+            SET lease_acquired_at = now() - interval '5 minutes', \
+                lease_expires_at = now() - interval '1 minute' \
+          WHERE id = $1",
+    )
+    .bind(row_id)
+    .execute(&su)
+    .await
+    .expect("expire first claim");
+    assert_eq!(
+        reclaim_stuck_webhook_deliveries(&su, 120)
+            .await
+            .expect("reclaim"),
+        1
+    );
+
+    let second = claim_webhook_delivery_batch(&su, 1, 120)
+        .await
+        .expect("second claim");
+    assert_eq!(second.len(), 1);
+    let live_owner = second[0].lease_owner;
+    assert_ne!(stale_owner, live_owner);
+
+    let mut conn = su.acquire().await.expect("conn");
+    assert!(
+        !requeue_in_tx(&mut conn, row_id, stale_owner, 4, "stale requeue")
+            .await
+            .expect("stale requeue call"),
+        "stale lease owner must not requeue a row held by another sender"
+    );
+    assert!(
+        !mark_done_in_tx(&mut conn, row_id, stale_owner, None)
+            .await
+            .expect("stale done call"),
+        "stale lease owner must not mark done a row held by another sender"
+    );
+    assert!(
+        !mark_failed_in_tx(&mut conn, row_id, stale_owner, "stale failed")
+            .await
+            .expect("stale failed call"),
+        "stale lease owner must not mark failed a row held by another sender"
+    );
+
+    let current: (String, Option<Uuid>) =
+        sqlx::query_as("SELECT status::text, lease_owner FROM outbox WHERE id = $1")
+            .bind(row_id)
+            .fetch_one(&su)
+            .await
+            .expect("read row after stale attempts");
+    assert_eq!(current, ("processing".to_string(), Some(live_owner)));
+
+    assert!(
+        mark_done_in_tx(&mut conn, row_id, live_owner, None)
+            .await
+            .expect("live done call"),
+        "the current lease owner must still settle the row"
+    );
+    let settled: (String, Option<Uuid>) =
+        sqlx::query_as("SELECT status::text, lease_owner FROM outbox WHERE id = $1")
+            .bind(row_id)
+            .fetch_one(&su)
+            .await
+            .expect("read settled row");
+    assert_eq!(settled, ("done".to_string(), None));
+}
+
+struct GatedTransport {
+    entered: Arc<tokio::sync::Notify>,
+    release: Arc<tokio::sync::Notify>,
+    result: DeliveryResult,
+}
+
+impl WebhookTransport for GatedTransport {
+    async fn deliver(
+        &self,
+        _url: &OutboundUrl,
+        _delivery_id: &str,
+        _event_kind: &str,
+        _secret: &str,
+        _body: &[u8],
+    ) -> DeliveryResult {
+        self.entered.notify_one();
+        self.release.notified().await;
+        self.result.clone()
+    }
+}
+
+/// #6691 review regression proof:
+/// If Sender A stalls past `lease_expires_at` and Sender B reclaims + claims the
+/// row, Sender A's late 5xx settlement MUST roll back its `register_delivery_failure`
+/// transaction (no failure-count increment, no auto-disable, no audit row, and
+/// Sender B's live `processing` row stays untouched).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_stale_sender_that_loses_its_lease_rolls_back_failure_ledger_and_does_not_clobber_takeover(
+) {
+    ensure_schema();
+    let su = superuser_pool().await;
+    let tenant = seed(&su).await;
+    focus_deliveries(&su, tenant.workspace).await;
+
+    let (subscription, _secret) =
+        install_subscription(&su, &tenant, "http://127.0.0.1:9/hook", &["mention"]).await;
+    post_mention(&su, &tenant, 1, "stale sender 5xx rollback").await;
+    let row_id = outbox_ids(&su, subscription).await[0];
+
+    let entered = Arc::new(tokio::sync::Notify::new());
+    let release = Arc::new(tokio::sync::Notify::new());
+    let transport = GatedTransport {
+        entered: Arc::clone(&entered),
+        release: Arc::clone(&release),
+        result: DeliveryResult::ServerFailure(503),
+    };
+    let mut cfg = harness_config();
+    cfg.disable_after_server_failures = 1;
+    let sender_a = WebhookSender::new(su.clone(), transport, cfg);
+
+    let sender_task = tokio::spawn(async move { sender_a.drain_once().await });
+    entered.notified().await;
+
+    // Sender A is mid-delivery. Expire its lease, reclaim, and let Sender B claim.
+    sqlx::query(
+        "UPDATE outbox \
+            SET lease_acquired_at = now() - interval '5 minutes', \
+                lease_expires_at = now() - interval '1 minute' \
+          WHERE id = $1",
+    )
+    .bind(row_id)
+    .execute(&su)
+    .await
+    .expect("expire sender A lease");
+    assert_eq!(
+        reclaim_stuck_webhook_deliveries(&su, 120)
+            .await
+            .expect("reclaim expired row"),
+        1
+    );
+    let takeover = claim_webhook_delivery_batch(&su, 1, 120)
+        .await
+        .expect("sender B claim");
+    assert_eq!(takeover.len(), 1);
+    assert_eq!(takeover[0].id, row_id);
+    let live_owner = takeover[0].lease_owner;
+
+    // Wake Sender A with a 503 that would auto-disable the subscription if not rolled back.
+    release.notify_one();
+    let stats_a = sender_task
+        .await
+        .expect("sender A join")
+        .expect("sender A drain");
+    assert_eq!(
+        (stats_a.skipped, stats_a.failed, stats_a.requeued),
+        (1, 0, 0),
+        "a stale sender that lost its lease must skip settlement: {stats_a:?}"
+    );
+
+    let ledger: (i32, bool, Option<String>) = sqlx::query_as(
+        "SELECT delivery_failure_count, enabled, disabled_reason \
+           FROM event_subscription WHERE id = $1",
+    )
+    .bind(subscription)
+    .fetch_one(&su)
+    .await
+    .expect("read subscription ledger");
+    assert_eq!(
+        ledger,
+        (0, true, None),
+        "stale 5xx settlement must roll back register_delivery_failure"
+    );
+    let auto_disabled: i64 = sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM audit_log \
+          WHERE workspace_id = $1 AND action = 'event_subscription.auto_disabled'",
+    )
+    .bind(tenant.workspace)
+    .fetch_one(&su)
+    .await
+    .expect("count auto_disabled audits");
+    assert_eq!(auto_disabled, 0);
+
+    let row_state: (String, Option<Uuid>) =
+        sqlx::query_as("SELECT status::text, lease_owner FROM outbox WHERE id = $1")
+            .bind(row_id)
+            .fetch_one(&su)
+            .await
+            .expect("read row after stale 5xx");
+    assert_eq!(row_state, ("processing".to_string(), Some(live_owner)));
+
+    let mut conn = su.acquire().await.expect("conn");
+    assert!(
+        mark_done_in_tx(&mut conn, row_id, live_owner, None)
+            .await
+            .expect("settle live owner"),
+        "Sender B must still settle its live lease cleanly"
+    );
+}
+
+/// #6691 review regression proof:
+/// An already-running sender reclaims a peer's expired `processing` row on its
+/// periodic `reclaim_ticker` without needing a restart.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_running_sender_reclaims_a_stuck_delivery_on_its_periodic_tick_without_restart() {
+    ensure_schema();
+    let su = superuser_pool().await;
+    let tenant = seed(&su).await;
+    focus_deliveries(&su, tenant.workspace).await;
+
+    let (subscription, secret) =
+        install_subscription(&su, &tenant, "http://127.0.0.1:9/placeholder", &["mention"]).await;
+    let (_url, subscriber) = bind_verified_subscriber(&su, subscription, secret, 200).await;
+
+    let mut cfg = harness_config();
+    cfg.processing_timeout = std::time::Duration::from_secs(1);
+    cfg.poll_interval = std::time::Duration::from_millis(50);
+    let sender = WebhookSender::new(su.clone(), LoopbackTransport, cfg);
+
+    let shutdown = Arc::new(tokio::sync::Notify::new());
+    let shutdown_runner = Arc::clone(&shutdown);
+    let runner = tokio::spawn(async move {
+        sender.run(shutdown_runner.notified()).await;
+    });
+
+    // Wait past boot reclaim before inserting and stranding the row.
+    // Insert the mention and strand its outbox row in one transaction so the
+    // running sender's LISTEN/poll loop can never claim it while `pending`.
+    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    let mut tx = su.begin().await.expect("begin strand tx");
+    sqlx::query(
+        "INSERT INTO message \
+           (id, workspace_id, channel_id, seq, hlc_ts, author_member_id, type, body, props) \
+         VALUES ($1, $2, $3, $4, $5, $6, 'text', $7, \
+                 jsonb_build_object('mention_member_ids', jsonb_build_array($6::text)))",
+    )
+    .bind(Uuid::new_v4())
+    .bind(tenant.workspace)
+    .bind(tenant.channel)
+    .bind(1i64)
+    .bind(chrono::Utc::now().timestamp_millis())
+    .bind(tenant.member)
+    .bind("periodic reclaim after peer crash")
+    .execute(&mut *tx)
+    .await
+    .expect("post mention in strand tx");
+    let row_id: i64 = sqlx::query_scalar(
+        "SELECT id FROM outbox \
+          WHERE kind = 'webhook_delivery' AND partition_key = $1 ORDER BY id",
+    )
+    .bind(subscription)
+    .fetch_one(&mut *tx)
+    .await
+    .expect("read stranded outbox id");
+    sqlx::query(
+        "UPDATE outbox \
+            SET status = 'processing', \
+                attempts = 1, \
+                lease_owner = uuidv7(), \
+                lease_acquired_at = now() - interval '5 seconds', \
+                lease_expires_at = now() - interval '1 second' \
+          WHERE id = $1",
+    )
+    .bind(row_id)
+    .execute(&mut *tx)
+    .await
+    .expect("strand row after sender boot");
+    tx.commit().await.expect("commit strand tx");
+
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+    while subscriber.received.load(Ordering::SeqCst) < 1 {
+        if tokio::time::Instant::now() >= deadline {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    shutdown.notify_one();
+    runner.await.expect("runner join");
+
+    assert_eq!(
+        subscriber.received.load(Ordering::SeqCst),
+        1,
+        "periodic reclaim tick must recover a row stranded after startup"
+    );
+    assert_eq!(subscriber.forged.load(Ordering::SeqCst), 0);
+    let settled: (String, i32, Option<Uuid>) =
+        sqlx::query_as("SELECT status::text, attempts, lease_owner FROM outbox WHERE id = $1")
+            .bind(row_id)
+            .fetch_one(&su)
+            .await
+            .expect("read settled periodic row");
+    assert_eq!(settled, ("done".to_string(), 2, None));
 }
