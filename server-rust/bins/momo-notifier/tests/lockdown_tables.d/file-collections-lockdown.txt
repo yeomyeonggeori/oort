@@ -1,0 +1,4 @@
+# file-collections-lockdown (#6648; ADR-0231 D6 · D7): momo_app alone holds SELECT/INSERT/UPDATE/DELETE;
+# measured by the file_collection* drift scan in the same test.
+file_collection
+file_collection_item
