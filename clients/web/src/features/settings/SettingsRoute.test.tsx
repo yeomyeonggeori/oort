@@ -346,6 +346,19 @@ describe("SettingsRoute 전면 레이아웃", () => {
     expect(aiRows).toHaveLength(1);
   });
 
+  it("기억 줄은 「기억 열기」 링크 한 줄만 남고, 누르면 설정에서 들어왔다는 표지와 함께 기억 설정으로 간다 (#6679)", () => {
+    const host = mountRoute("/settings?section=profile");
+    const row = host.querySelector('[data-testid="settings-nav-memory"]') as HTMLButtonElement;
+    expect(row.getAttribute("data-link")).toBe("memory-settings");
+    expect(row.querySelector("svg")).not.toBeNull();
+    act(() => row.click());
+    expect(navigate).toHaveBeenCalledWith("/memory/settings", {
+      state: { memorySettingsOrigin: "settings", memorySettingsCanGoBack: true },
+    });
+    expect(host.querySelector("h1")?.textContent).toBe("프로필");
+    expect(row.getAttribute("aria-current")).toBeNull();
+  });
+
   it("사이드바에서 기존 섹션에 모두 도달한다 (합친 페이지는 옛 본문을 이어 붙인다)", () => {
     const host = mountRoute("/settings?section=profile");
     expect(host.querySelector('[data-testid="logout"]')).not.toBeNull();
@@ -376,7 +389,9 @@ describe("SettingsRoute 전면 레이아웃", () => {
     ["plugins", "/ai/external/apps"],
     ["webhooks", "/ai/external/incoming"],
     ["events", "/ai/external/outgoing"],
-  ])("옛 딥링크 ?section=%s 는 %s 로 바꿔 보낸다 (AIH-8)", (section, target) => {
+    ["memory", "/memory/settings"],
+    ["memory-settings", "/memory/settings"],
+  ])("옛 딥링크 ?section=%s 는 %s 로 바꿔 보낸다 (AIH-8 · #6679)", (section, target) => {
     const client = new QueryClient();
     const host = document.createElement("div");
     document.body.append(host);

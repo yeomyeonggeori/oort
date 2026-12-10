@@ -4111,6 +4111,100 @@ export const catalog: MessageCatalog = {
       "value": "インストール済み: oortアプリを開く"
     }
   ],
+  "onboarding.flow.back": [
+    {
+      "type": 0,
+      "value": "戻る"
+    }
+  ],
+  "onboarding.flow.connectedChip": [
+    {
+      "type": 0,
+      "value": "接続済み · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "onboarding.flow.continue": [
+    {
+      "type": 0,
+      "value": "続ける"
+    }
+  ],
+  "onboarding.flow.doneDetail": [
+    {
+      "type": 0,
+      "value": "覚えておくと便利なショートカットです。"
+    }
+  ],
+  "onboarding.flow.doneTitle": [
+    {
+      "type": 0,
+      "value": "準備ができました"
+    }
+  ],
+  "onboarding.flow.shortcutSearch": [
+    {
+      "type": 0,
+      "value": "検索と移動"
+    }
+  ],
+  "onboarding.flow.shortcutSidebar": [
+    {
+      "type": 0,
+      "value": "サイドバーの折りたたみと展開"
+    }
+  ],
+  "onboarding.flow.shortcutTerminal": [
+    {
+      "type": 0,
+      "value": "ターミナルを開く"
+    }
+  ],
+  "onboarding.flow.skip": [
+    {
+      "type": 0,
+      "value": "今はスキップ"
+    }
+  ],
+  "onboarding.flow.start": [
+    {
+      "type": 0,
+      "value": "oortを始める"
+    }
+  ],
+  "onboarding.flow.welcomeAccess": [
+    {
+      "type": 0,
+      "value": "連携と権限"
+    }
+  ],
+  "onboarding.flow.welcomeAgent": [
+    {
+      "type": 0,
+      "value": "エージェントを接続"
+    }
+  ],
+  "onboarding.flow.welcomeDetail": [
+    {
+      "type": 0,
+      "value": "見た目を選び、権限を許可し、このコンピューターのエージェントを接続します。1分ほどで終わります。"
+    }
+  ],
+  "onboarding.flow.welcomeLook": [
+    {
+      "type": 0,
+      "value": "見た目を選ぶ"
+    }
+  ],
+  "onboarding.flow.welcomeTitle": [
+    {
+      "type": 0,
+      "value": "oortを始める"
+    }
+  ],
   "onboarding.localAgent.actionConnect": [
     {
       "type": 0,
@@ -4317,6 +4411,60 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "このコンピューターのツール"
+    }
+  ],
+  "onboarding.phoneFinish.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "Macアプリで接続すると、スマートフォンからも呼べます。"
+    }
+  ],
+  "onboarding.phoneFinish.macAgentTitle": [
+    {
+      "type": 0,
+      "value": "エージェントの接続はMacアプリで"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOff": [
+    {
+      "type": 0,
+      "value": "通知はプロフィール › 通知でオンにできます"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOn": [
+    {
+      "type": 0,
+      "value": "通知を許可済み"
+    }
+  ],
+  "onboarding.phoneFinish.start": [
+    {
+      "type": 0,
+      "value": "oortを始める"
+    }
+  ],
+  "onboarding.phoneFinish.title": [
+    {
+      "type": 0,
+      "value": "準備ができました"
+    }
+  ],
+  "onboarding.phoneHome.agentAnswersWhenMacOn": [
+    {
+      "type": 0,
+      "value": "Macがオンの間に返信します"
+    }
+  ],
+  "onboarding.phoneHome.macAgentClose": [
+    {
+      "type": 0,
+      "value": "エージェント接続の案内を閉じる"
+    }
+  ],
+  "onboarding.phoneHome.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "Macアプリで接続するとここに表示されます。"
     }
   ],
   "scheduled.action.rowMenu": [
@@ -5288,6 +5436,54 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "チャンネルの閲覧と投稿ができます。"
+    }
+  ],
+  "settings.memory.backToMemory": [
+    {
+      "type": 0,
+      "value": "記憶"
+    }
+  ],
+  "settings.memory.backToMemoryAria": [
+    {
+      "type": 0,
+      "value": "記憶に戻る"
+    }
+  ],
+  "settings.memory.backToPrevious": [
+    {
+      "type": 0,
+      "value": "戻る"
+    }
+  ],
+  "settings.memory.backToSettings": [
+    {
+      "type": 0,
+      "value": "設定"
+    }
+  ],
+  "settings.memory.backToSettingsAria": [
+    {
+      "type": 0,
+      "value": "設定に戻る"
+    }
+  ],
+  "settings.memory.entryButton": [
+    {
+      "type": 0,
+      "value": "設定"
+    }
+  ],
+  "settings.memory.openRow": [
+    {
+      "type": 0,
+      "value": "記憶を開く"
+    }
+  ],
+  "settings.memory.title": [
+    {
+      "type": 0,
+      "value": "記憶設定"
     }
   ],
   "settings.myTheme.adjusted": [

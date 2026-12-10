@@ -2984,6 +2984,21 @@ export const messageKeys = [
   "onboarding.firstAgent.runHarness",
   "onboarding.firstAgent.runOnAgent",
   "onboarding.firstAgent.unnamedAgent",
+  "onboarding.flow.back",
+  "onboarding.flow.connectedChip",
+  "onboarding.flow.continue",
+  "onboarding.flow.doneDetail",
+  "onboarding.flow.doneTitle",
+  "onboarding.flow.shortcutSearch",
+  "onboarding.flow.shortcutSidebar",
+  "onboarding.flow.shortcutTerminal",
+  "onboarding.flow.skip",
+  "onboarding.flow.start",
+  "onboarding.flow.welcomeAccess",
+  "onboarding.flow.welcomeAgent",
+  "onboarding.flow.welcomeDetail",
+  "onboarding.flow.welcomeLook",
+  "onboarding.flow.welcomeTitle",
   "onboarding.guide.expressionFlustered",
   "onboarding.guide.expressionHappy",
   "onboarding.guide.expressionIdle",
@@ -3107,17 +3122,23 @@ export const messageKeys = [
   "onboarding.phoneAiTeam.savedDate",
   "onboarding.phoneAiTeam.shortDate",
   "onboarding.phoneAiTeam.statusLabel",
+  "onboarding.phoneFinish.macAgentDetail",
+  "onboarding.phoneFinish.macAgentTitle",
+  "onboarding.phoneFinish.notificationsOff",
+  "onboarding.phoneFinish.notificationsOn",
+  "onboarding.phoneFinish.start",
+  "onboarding.phoneFinish.title",
+  "onboarding.phoneHome.agentAnswersWhenMacOn",
+  "onboarding.phoneHome.macAgentClose",
+  "onboarding.phoneHome.macAgentDetail",
   "onboarding.phoneNotifications.always",
   "onboarding.phoneNotifications.alwaysAccessibility",
   "onboarding.phoneNotifications.approval",
   "onboarding.phoneNotifications.approvalNote",
-  "onboarding.phoneNotifications.declinedDetail",
-  "onboarding.phoneNotifications.declinedLine",
   "onboarding.phoneNotifications.mentions",
   "onboarding.phoneNotifications.permissionDetail",
   "onboarding.phoneNotifications.permissionHint",
   "onboarding.phoneNotifications.question",
-  "onboarding.phoneNotifications.start",
   "onboarding.phoneNotificationSample.approvalBody",
   "onboarding.phoneNotificationSample.author",
   "onboarding.phoneNotificationSample.mentionBody",
@@ -4189,6 +4210,14 @@ export const messageKeys = [
   "settings.invite.guestInvitesPaused",
   "settings.invite.roleDetailAdmin",
   "settings.invite.roleDetailMember",
+  "settings.memory.backToMemory",
+  "settings.memory.backToMemoryAria",
+  "settings.memory.backToPrevious",
+  "settings.memory.backToSettings",
+  "settings.memory.backToSettingsAria",
+  "settings.memory.entryButton",
+  "settings.memory.openRow",
+  "settings.memory.title",
   "settings.myTheme.adjusted",
   "settings.myTheme.applyHint",
   "settings.myTheme.blocked",
@@ -9614,6 +9643,23 @@ export const argumentSpecs = {
   },
   "onboarding.firstAgent.runOnAgent": {},
   "onboarding.firstAgent.unnamedAgent": {},
+  "onboarding.flow.back": {},
+  "onboarding.flow.connectedChip": {
+    "handle": "string"
+  },
+  "onboarding.flow.continue": {},
+  "onboarding.flow.doneDetail": {},
+  "onboarding.flow.doneTitle": {},
+  "onboarding.flow.shortcutSearch": {},
+  "onboarding.flow.shortcutSidebar": {},
+  "onboarding.flow.shortcutTerminal": {},
+  "onboarding.flow.skip": {},
+  "onboarding.flow.start": {},
+  "onboarding.flow.welcomeAccess": {},
+  "onboarding.flow.welcomeAgent": {},
+  "onboarding.flow.welcomeDetail": {},
+  "onboarding.flow.welcomeLook": {},
+  "onboarding.flow.welcomeTitle": {},
   "onboarding.guide.expressionFlustered": {},
   "onboarding.guide.expressionHappy": {},
   "onboarding.guide.expressionIdle": {},
@@ -9771,19 +9817,25 @@ export const argumentSpecs = {
   "onboarding.phoneAiTeam.statusLabel": {
     "status": "string"
   },
+  "onboarding.phoneFinish.macAgentDetail": {},
+  "onboarding.phoneFinish.macAgentTitle": {},
+  "onboarding.phoneFinish.notificationsOff": {},
+  "onboarding.phoneFinish.notificationsOn": {},
+  "onboarding.phoneFinish.start": {},
+  "onboarding.phoneFinish.title": {},
+  "onboarding.phoneHome.agentAnswersWhenMacOn": {},
+  "onboarding.phoneHome.macAgentClose": {},
+  "onboarding.phoneHome.macAgentDetail": {},
   "onboarding.phoneNotifications.always": {},
   "onboarding.phoneNotifications.alwaysAccessibility": {
     "label": "string"
   },
   "onboarding.phoneNotifications.approval": {},
   "onboarding.phoneNotifications.approvalNote": {},
-  "onboarding.phoneNotifications.declinedDetail": {},
-  "onboarding.phoneNotifications.declinedLine": {},
   "onboarding.phoneNotifications.mentions": {},
   "onboarding.phoneNotifications.permissionDetail": {},
   "onboarding.phoneNotifications.permissionHint": {},
   "onboarding.phoneNotifications.question": {},
-  "onboarding.phoneNotifications.start": {},
   "onboarding.phoneNotificationSample.approvalBody": {},
   "onboarding.phoneNotificationSample.author": {},
   "onboarding.phoneNotificationSample.mentionBody": {},
@@ -11248,6 +11300,14 @@ export const argumentSpecs = {
   "settings.invite.guestInvitesPaused": {},
   "settings.invite.roleDetailAdmin": {},
   "settings.invite.roleDetailMember": {},
+  "settings.memory.backToMemory": {},
+  "settings.memory.backToMemoryAria": {},
+  "settings.memory.backToPrevious": {},
+  "settings.memory.backToSettings": {},
+  "settings.memory.backToSettingsAria": {},
+  "settings.memory.entryButton": {},
+  "settings.memory.openRow": {},
+  "settings.memory.title": {},
   "settings.myTheme.adjusted": {
     "input": "string",
     "used": "string"
@@ -16270,6 +16330,21 @@ export interface MessageArgs {
   "onboarding.firstAgent.runHarness": { name: string };
   "onboarding.firstAgent.runOnAgent": Record<string, never>;
   "onboarding.firstAgent.unnamedAgent": Record<string, never>;
+  "onboarding.flow.back": Record<string, never>;
+  "onboarding.flow.connectedChip": { handle: string };
+  "onboarding.flow.continue": Record<string, never>;
+  "onboarding.flow.doneDetail": Record<string, never>;
+  "onboarding.flow.doneTitle": Record<string, never>;
+  "onboarding.flow.shortcutSearch": Record<string, never>;
+  "onboarding.flow.shortcutSidebar": Record<string, never>;
+  "onboarding.flow.shortcutTerminal": Record<string, never>;
+  "onboarding.flow.skip": Record<string, never>;
+  "onboarding.flow.start": Record<string, never>;
+  "onboarding.flow.welcomeAccess": Record<string, never>;
+  "onboarding.flow.welcomeAgent": Record<string, never>;
+  "onboarding.flow.welcomeDetail": Record<string, never>;
+  "onboarding.flow.welcomeLook": Record<string, never>;
+  "onboarding.flow.welcomeTitle": Record<string, never>;
   "onboarding.guide.expressionFlustered": Record<string, never>;
   "onboarding.guide.expressionHappy": Record<string, never>;
   "onboarding.guide.expressionIdle": Record<string, never>;
@@ -16393,17 +16468,23 @@ export interface MessageArgs {
   "onboarding.phoneAiTeam.savedDate": { date: string; mask: string };
   "onboarding.phoneAiTeam.shortDate": { day: string; month: string };
   "onboarding.phoneAiTeam.statusLabel": { status: string };
+  "onboarding.phoneFinish.macAgentDetail": Record<string, never>;
+  "onboarding.phoneFinish.macAgentTitle": Record<string, never>;
+  "onboarding.phoneFinish.notificationsOff": Record<string, never>;
+  "onboarding.phoneFinish.notificationsOn": Record<string, never>;
+  "onboarding.phoneFinish.start": Record<string, never>;
+  "onboarding.phoneFinish.title": Record<string, never>;
+  "onboarding.phoneHome.agentAnswersWhenMacOn": Record<string, never>;
+  "onboarding.phoneHome.macAgentClose": Record<string, never>;
+  "onboarding.phoneHome.macAgentDetail": Record<string, never>;
   "onboarding.phoneNotifications.always": Record<string, never>;
   "onboarding.phoneNotifications.alwaysAccessibility": { label: string };
   "onboarding.phoneNotifications.approval": Record<string, never>;
   "onboarding.phoneNotifications.approvalNote": Record<string, never>;
-  "onboarding.phoneNotifications.declinedDetail": Record<string, never>;
-  "onboarding.phoneNotifications.declinedLine": Record<string, never>;
   "onboarding.phoneNotifications.mentions": Record<string, never>;
   "onboarding.phoneNotifications.permissionDetail": Record<string, never>;
   "onboarding.phoneNotifications.permissionHint": Record<string, never>;
   "onboarding.phoneNotifications.question": Record<string, never>;
-  "onboarding.phoneNotifications.start": Record<string, never>;
   "onboarding.phoneNotificationSample.approvalBody": Record<string, never>;
   "onboarding.phoneNotificationSample.author": Record<string, never>;
   "onboarding.phoneNotificationSample.mentionBody": Record<string, never>;
@@ -17475,6 +17556,14 @@ export interface MessageArgs {
   "settings.invite.guestInvitesPaused": Record<string, never>;
   "settings.invite.roleDetailAdmin": Record<string, never>;
   "settings.invite.roleDetailMember": Record<string, never>;
+  "settings.memory.backToMemory": Record<string, never>;
+  "settings.memory.backToMemoryAria": Record<string, never>;
+  "settings.memory.backToPrevious": Record<string, never>;
+  "settings.memory.backToSettings": Record<string, never>;
+  "settings.memory.backToSettingsAria": Record<string, never>;
+  "settings.memory.entryButton": Record<string, never>;
+  "settings.memory.openRow": Record<string, never>;
+  "settings.memory.title": Record<string, never>;
   "settings.myTheme.adjusted": { input: string; used: string };
   "settings.myTheme.applyHint": Record<string, never>;
   "settings.myTheme.blocked": { count: number };

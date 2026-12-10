@@ -23939,6 +23939,100 @@ export const catalog: MessageCatalog = {
       "value": "An agent"
     }
   ],
+  "onboarding.flow.back": [
+    {
+      "type": 0,
+      "value": "Back"
+    }
+  ],
+  "onboarding.flow.connectedChip": [
+    {
+      "type": 0,
+      "value": "Connected · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "onboarding.flow.continue": [
+    {
+      "type": 0,
+      "value": "Continue"
+    }
+  ],
+  "onboarding.flow.doneDetail": [
+    {
+      "type": 0,
+      "value": "A few shortcuts worth knowing."
+    }
+  ],
+  "onboarding.flow.doneTitle": [
+    {
+      "type": 0,
+      "value": "You're all set"
+    }
+  ],
+  "onboarding.flow.shortcutSearch": [
+    {
+      "type": 0,
+      "value": "Search and jump"
+    }
+  ],
+  "onboarding.flow.shortcutSidebar": [
+    {
+      "type": 0,
+      "value": "Collapse or expand the sidebar"
+    }
+  ],
+  "onboarding.flow.shortcutTerminal": [
+    {
+      "type": 0,
+      "value": "Open the terminal"
+    }
+  ],
+  "onboarding.flow.skip": [
+    {
+      "type": 0,
+      "value": "Skip for now"
+    }
+  ],
+  "onboarding.flow.start": [
+    {
+      "type": 0,
+      "value": "Start using oort"
+    }
+  ],
+  "onboarding.flow.welcomeAccess": [
+    {
+      "type": 0,
+      "value": "Connections and permissions"
+    }
+  ],
+  "onboarding.flow.welcomeAgent": [
+    {
+      "type": 0,
+      "value": "Connect an agent"
+    }
+  ],
+  "onboarding.flow.welcomeDetail": [
+    {
+      "type": 0,
+      "value": "Pick a look, allow permissions, and connect the agent on your computer. It takes about a minute."
+    }
+  ],
+  "onboarding.flow.welcomeLook": [
+    {
+      "type": 0,
+      "value": "Pick a look"
+    }
+  ],
+  "onboarding.flow.welcomeTitle": [
+    {
+      "type": 0,
+      "value": "Get started with oort"
+    }
+  ],
   "onboarding.guide.expressionFlustered": [
     {
       "type": 0,
@@ -24765,6 +24859,60 @@ export const catalog: MessageCatalog = {
       "value": "status"
     }
   ],
+  "onboarding.phoneFinish.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "Once connected in the Mac app, you can call them from your phone too."
+    }
+  ],
+  "onboarding.phoneFinish.macAgentTitle": [
+    {
+      "type": 0,
+      "value": "Connect agents in the Mac app"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOff": [
+    {
+      "type": 0,
+      "value": "Turn on notifications in Profile › Notifications"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOn": [
+    {
+      "type": 0,
+      "value": "Notifications allowed"
+    }
+  ],
+  "onboarding.phoneFinish.start": [
+    {
+      "type": 0,
+      "value": "Start using oort"
+    }
+  ],
+  "onboarding.phoneFinish.title": [
+    {
+      "type": 0,
+      "value": "You're all set"
+    }
+  ],
+  "onboarding.phoneHome.agentAnswersWhenMacOn": [
+    {
+      "type": 0,
+      "value": "Replies while your Mac is on"
+    }
+  ],
+  "onboarding.phoneHome.macAgentClose": [
+    {
+      "type": 0,
+      "value": "Dismiss agent connection tip"
+    }
+  ],
+  "onboarding.phoneHome.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "Agents you connect in the Mac app show up here."
+    }
+  ],
   "onboarding.phoneNotifications.always": [
     {
       "type": 0,
@@ -24793,18 +24941,6 @@ export const catalog: MessageCatalog = {
       "value": "Respond from the Lock Screen"
     }
   ],
-  "onboarding.phoneNotifications.declinedDetail": [
-    {
-      "type": 0,
-      "value": "You can turn them on in Profile › Notifications."
-    }
-  ],
-  "onboarding.phoneNotifications.declinedLine": [
-    {
-      "type": 0,
-      "value": "Start without notifications."
-    }
-  ],
   "onboarding.phoneNotifications.mentions": [
     {
       "type": 0,
@@ -24827,12 +24963,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Which notifications would you like to receive?"
-    }
-  ],
-  "onboarding.phoneNotifications.start": [
-    {
-      "type": 0,
-      "value": "Get started"
     }
   ],
   "onboarding.phoneNotificationSample.approvalBody": [
@@ -33802,6 +33932,54 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Read and post in channels."
+    }
+  ],
+  "settings.memory.backToMemory": [
+    {
+      "type": 0,
+      "value": "Memory"
+    }
+  ],
+  "settings.memory.backToMemoryAria": [
+    {
+      "type": 0,
+      "value": "Back to Memory"
+    }
+  ],
+  "settings.memory.backToPrevious": [
+    {
+      "type": 0,
+      "value": "Back"
+    }
+  ],
+  "settings.memory.backToSettings": [
+    {
+      "type": 0,
+      "value": "Settings"
+    }
+  ],
+  "settings.memory.backToSettingsAria": [
+    {
+      "type": 0,
+      "value": "Back to Settings"
+    }
+  ],
+  "settings.memory.entryButton": [
+    {
+      "type": 0,
+      "value": "Settings"
+    }
+  ],
+  "settings.memory.openRow": [
+    {
+      "type": 0,
+      "value": "Open Memory"
+    }
+  ],
+  "settings.memory.title": [
+    {
+      "type": 0,
+      "value": "Memory settings"
     }
   ],
   "settings.myTheme.adjusted": [

@@ -12,7 +12,7 @@ name: ensure-signed-in
 - runFlow: dismiss-system-alerts.yaml
 - extendedWaitUntil:
     visible:
-      id: "qr-connect-button|server-url-input|notify-primer-continue|sidebar-list"
+      id: "qr-connect-button|server-url-input|notify-primer-continue|phone-finish-start|sidebar-list"
     timeout: 180000
 # M3 left over from a sign-in that never tapped 「계속」 (#2820).
 - runFlow:
@@ -22,6 +22,14 @@ name: ensure-signed-in
     commands:
       - runFlow: pass-notify-primer.yaml
       - runFlow: dismiss-system-alerts.yaml
+# P3 「준비됐어요」 left over from a sign-in that never tapped 「oort 시작하기」 (#6785).
+- runFlow:
+    when:
+      visible:
+        id: "phone-finish-start"
+    commands:
+      - tapOn:
+          id: "phone-finish-start"
 # P1a 시작 (#2819 · #6728): the single-field address/invite entry is behind
 # 「주소 · 초대 링크로 들어가기」. A session that EXPIRED opens straight on the
 # form, so this is conditional.

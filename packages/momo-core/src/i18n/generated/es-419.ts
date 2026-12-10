@@ -4356,6 +4356,100 @@ export const catalog: MessageCatalog = {
       "value": "Ya instalada: abrir la app de oort"
     }
   ],
+  "onboarding.flow.back": [
+    {
+      "type": 0,
+      "value": "Atrás"
+    }
+  ],
+  "onboarding.flow.connectedChip": [
+    {
+      "type": 0,
+      "value": "Conectado · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "onboarding.flow.continue": [
+    {
+      "type": 0,
+      "value": "Continuar"
+    }
+  ],
+  "onboarding.flow.doneDetail": [
+    {
+      "type": 0,
+      "value": "Algunos atajos que conviene conocer."
+    }
+  ],
+  "onboarding.flow.doneTitle": [
+    {
+      "type": 0,
+      "value": "Todo listo"
+    }
+  ],
+  "onboarding.flow.shortcutSearch": [
+    {
+      "type": 0,
+      "value": "Buscar e ir"
+    }
+  ],
+  "onboarding.flow.shortcutSidebar": [
+    {
+      "type": 0,
+      "value": "Contraer o expandir la barra lateral"
+    }
+  ],
+  "onboarding.flow.shortcutTerminal": [
+    {
+      "type": 0,
+      "value": "Abrir la terminal"
+    }
+  ],
+  "onboarding.flow.skip": [
+    {
+      "type": 0,
+      "value": "Omitir por ahora"
+    }
+  ],
+  "onboarding.flow.start": [
+    {
+      "type": 0,
+      "value": "Empezar a usar oort"
+    }
+  ],
+  "onboarding.flow.welcomeAccess": [
+    {
+      "type": 0,
+      "value": "Conexiones y permisos"
+    }
+  ],
+  "onboarding.flow.welcomeAgent": [
+    {
+      "type": 0,
+      "value": "Conectar un agente"
+    }
+  ],
+  "onboarding.flow.welcomeDetail": [
+    {
+      "type": 0,
+      "value": "Elige un aspecto, concede permisos y conecta el agente de tu computadora. Toma cerca de un minuto."
+    }
+  ],
+  "onboarding.flow.welcomeLook": [
+    {
+      "type": 0,
+      "value": "Elegir un aspecto"
+    }
+  ],
+  "onboarding.flow.welcomeTitle": [
+    {
+      "type": 0,
+      "value": "Empieza con oort"
+    }
+  ],
   "onboarding.localAgent.actionConnect": [
     {
       "type": 0,
@@ -4562,6 +4656,60 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Herramientas en esta computadora"
+    }
+  ],
+  "onboarding.phoneFinish.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "Al conectarlos en la app de Mac, también puedes llamarlos desde el teléfono."
+    }
+  ],
+  "onboarding.phoneFinish.macAgentTitle": [
+    {
+      "type": 0,
+      "value": "Conecta agentes en la app de Mac"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOff": [
+    {
+      "type": 0,
+      "value": "Activa las notificaciones en Perfil › Notificaciones"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOn": [
+    {
+      "type": 0,
+      "value": "Notificaciones permitidas"
+    }
+  ],
+  "onboarding.phoneFinish.start": [
+    {
+      "type": 0,
+      "value": "Empezar a usar oort"
+    }
+  ],
+  "onboarding.phoneFinish.title": [
+    {
+      "type": 0,
+      "value": "Todo listo"
+    }
+  ],
+  "onboarding.phoneHome.agentAnswersWhenMacOn": [
+    {
+      "type": 0,
+      "value": "Responde mientras tu Mac está encendida"
+    }
+  ],
+  "onboarding.phoneHome.macAgentClose": [
+    {
+      "type": 0,
+      "value": "Cerrar aviso de conexión de agentes"
+    }
+  ],
+  "onboarding.phoneHome.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "Los agentes que conectes en la app de Mac aparecen aquí."
     }
   ],
   "scheduled.action.rowMenu": [
@@ -5605,6 +5753,54 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Lee y escribe en los canales."
+    }
+  ],
+  "settings.memory.backToMemory": [
+    {
+      "type": 0,
+      "value": "Memoria"
+    }
+  ],
+  "settings.memory.backToMemoryAria": [
+    {
+      "type": 0,
+      "value": "Volver a Memoria"
+    }
+  ],
+  "settings.memory.backToPrevious": [
+    {
+      "type": 0,
+      "value": "Volver"
+    }
+  ],
+  "settings.memory.backToSettings": [
+    {
+      "type": 0,
+      "value": "Configuración"
+    }
+  ],
+  "settings.memory.backToSettingsAria": [
+    {
+      "type": 0,
+      "value": "Volver a Configuración"
+    }
+  ],
+  "settings.memory.entryButton": [
+    {
+      "type": 0,
+      "value": "Configuración"
+    }
+  ],
+  "settings.memory.openRow": [
+    {
+      "type": 0,
+      "value": "Abrir memoria"
+    }
+  ],
+  "settings.memory.title": [
+    {
+      "type": 0,
+      "value": "Configuración de memoria"
     }
   ],
   "settings.myTheme.adjusted": [

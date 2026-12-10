@@ -4348,6 +4348,100 @@ export const catalog: MessageCatalog = {
       "value": "Déjà installée : ouvrir l'application oort"
     }
   ],
+  "onboarding.flow.back": [
+    {
+      "type": 0,
+      "value": "Retour"
+    }
+  ],
+  "onboarding.flow.connectedChip": [
+    {
+      "type": 0,
+      "value": "Connecté · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "onboarding.flow.continue": [
+    {
+      "type": 0,
+      "value": "Continuer"
+    }
+  ],
+  "onboarding.flow.doneDetail": [
+    {
+      "type": 0,
+      "value": "Quelques raccourcis utiles à connaître."
+    }
+  ],
+  "onboarding.flow.doneTitle": [
+    {
+      "type": 0,
+      "value": "Tout est prêt"
+    }
+  ],
+  "onboarding.flow.shortcutSearch": [
+    {
+      "type": 0,
+      "value": "Rechercher et naviguer"
+    }
+  ],
+  "onboarding.flow.shortcutSidebar": [
+    {
+      "type": 0,
+      "value": "Replier ou déplier la barre latérale"
+    }
+  ],
+  "onboarding.flow.shortcutTerminal": [
+    {
+      "type": 0,
+      "value": "Ouvrir le terminal"
+    }
+  ],
+  "onboarding.flow.skip": [
+    {
+      "type": 0,
+      "value": "Passer pour l’instant"
+    }
+  ],
+  "onboarding.flow.start": [
+    {
+      "type": 0,
+      "value": "Commencer avec oort"
+    }
+  ],
+  "onboarding.flow.welcomeAccess": [
+    {
+      "type": 0,
+      "value": "Connexions et autorisations"
+    }
+  ],
+  "onboarding.flow.welcomeAgent": [
+    {
+      "type": 0,
+      "value": "Connecter un agent"
+    }
+  ],
+  "onboarding.flow.welcomeDetail": [
+    {
+      "type": 0,
+      "value": "Choisissez une apparence, accordez les autorisations et connectez l’agent de votre ordinateur. Cela prend environ une minute."
+    }
+  ],
+  "onboarding.flow.welcomeLook": [
+    {
+      "type": 0,
+      "value": "Choisir une apparence"
+    }
+  ],
+  "onboarding.flow.welcomeTitle": [
+    {
+      "type": 0,
+      "value": "Bien démarrer avec oort"
+    }
+  ],
   "onboarding.localAgent.actionConnect": [
     {
       "type": 0,
@@ -4554,6 +4648,60 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Outils sur cet ordinateur"
+    }
+  ],
+  "onboarding.phoneFinish.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "Une fois connectés dans l’app Mac, vous pouvez aussi les appeler depuis votre téléphone."
+    }
+  ],
+  "onboarding.phoneFinish.macAgentTitle": [
+    {
+      "type": 0,
+      "value": "Connectez les agents dans l’app Mac"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOff": [
+    {
+      "type": 0,
+      "value": "Activez les notifications dans Profil › Notifications"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOn": [
+    {
+      "type": 0,
+      "value": "Notifications autorisées"
+    }
+  ],
+  "onboarding.phoneFinish.start": [
+    {
+      "type": 0,
+      "value": "Commencer avec oort"
+    }
+  ],
+  "onboarding.phoneFinish.title": [
+    {
+      "type": 0,
+      "value": "Tout est prêt"
+    }
+  ],
+  "onboarding.phoneHome.agentAnswersWhenMacOn": [
+    {
+      "type": 0,
+      "value": "Répond quand votre Mac est allumé"
+    }
+  ],
+  "onboarding.phoneHome.macAgentClose": [
+    {
+      "type": 0,
+      "value": "Fermer l’aide sur la connexion des agents"
+    }
+  ],
+  "onboarding.phoneHome.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "Les agents connectés dans l’app Mac apparaissent ici."
     }
   ],
   "scheduled.action.rowMenu": [
@@ -5585,6 +5733,54 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Lit et écrit dans les canaux."
+    }
+  ],
+  "settings.memory.backToMemory": [
+    {
+      "type": 0,
+      "value": "Mémoire"
+    }
+  ],
+  "settings.memory.backToMemoryAria": [
+    {
+      "type": 0,
+      "value": "Retour à Mémoire"
+    }
+  ],
+  "settings.memory.backToPrevious": [
+    {
+      "type": 0,
+      "value": "Retour"
+    }
+  ],
+  "settings.memory.backToSettings": [
+    {
+      "type": 0,
+      "value": "Paramètres"
+    }
+  ],
+  "settings.memory.backToSettingsAria": [
+    {
+      "type": 0,
+      "value": "Retour à Paramètres"
+    }
+  ],
+  "settings.memory.entryButton": [
+    {
+      "type": 0,
+      "value": "Paramètres"
+    }
+  ],
+  "settings.memory.openRow": [
+    {
+      "type": 0,
+      "value": "Ouvrir la mémoire"
+    }
+  ],
+  "settings.memory.title": [
+    {
+      "type": 0,
+      "value": "Paramètres de mémoire"
     }
   ],
   "settings.myTheme.adjusted": [

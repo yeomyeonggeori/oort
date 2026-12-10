@@ -21598,6 +21598,100 @@ export const catalog: MessageCatalog = {
       "value": "에이전트"
     }
   ],
+  "onboarding.flow.back": [
+    {
+      "type": 0,
+      "value": "이전"
+    }
+  ],
+  "onboarding.flow.connectedChip": [
+    {
+      "type": 0,
+      "value": "연결됨 · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "onboarding.flow.continue": [
+    {
+      "type": 0,
+      "value": "계속"
+    }
+  ],
+  "onboarding.flow.doneDetail": [
+    {
+      "type": 0,
+      "value": "알아 두면 좋은 단축키예요."
+    }
+  ],
+  "onboarding.flow.doneTitle": [
+    {
+      "type": 0,
+      "value": "준비됐어요"
+    }
+  ],
+  "onboarding.flow.shortcutSearch": [
+    {
+      "type": 0,
+      "value": "검색과 이동"
+    }
+  ],
+  "onboarding.flow.shortcutSidebar": [
+    {
+      "type": 0,
+      "value": "사이드바 접기 · 펼치기"
+    }
+  ],
+  "onboarding.flow.shortcutTerminal": [
+    {
+      "type": 0,
+      "value": "터미널 열기"
+    }
+  ],
+  "onboarding.flow.skip": [
+    {
+      "type": 0,
+      "value": "지금은 건너뛰기"
+    }
+  ],
+  "onboarding.flow.start": [
+    {
+      "type": 0,
+      "value": "oort 시작하기"
+    }
+  ],
+  "onboarding.flow.welcomeAccess": [
+    {
+      "type": 0,
+      "value": "연동과 권한"
+    }
+  ],
+  "onboarding.flow.welcomeAgent": [
+    {
+      "type": 0,
+      "value": "에이전트 연결"
+    }
+  ],
+  "onboarding.flow.welcomeDetail": [
+    {
+      "type": 0,
+      "value": "모양을 고르고, 권한을 허용하고, 내 컴퓨터의 에이전트를 연결해요. 1분이면 끝나요."
+    }
+  ],
+  "onboarding.flow.welcomeLook": [
+    {
+      "type": 0,
+      "value": "모양 고르기"
+    }
+  ],
+  "onboarding.flow.welcomeTitle": [
+    {
+      "type": 0,
+      "value": "oort 시작하기"
+    }
+  ],
   "onboarding.guide.expressionFlustered": [
     {
       "type": 0,
@@ -22432,6 +22526,60 @@ export const catalog: MessageCatalog = {
       "value": "status"
     }
   ],
+  "onboarding.phoneFinish.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "맥 앱에서 연결하면 폰에서도 부를 수 있어요."
+    }
+  ],
+  "onboarding.phoneFinish.macAgentTitle": [
+    {
+      "type": 0,
+      "value": "에이전트 연결은 맥 앱에서"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOff": [
+    {
+      "type": 0,
+      "value": "알림은 프로필 › 알림에서 켜요"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOn": [
+    {
+      "type": 0,
+      "value": "알림 허용됨"
+    }
+  ],
+  "onboarding.phoneFinish.start": [
+    {
+      "type": 0,
+      "value": "oort 시작하기"
+    }
+  ],
+  "onboarding.phoneFinish.title": [
+    {
+      "type": 0,
+      "value": "준비됐어요"
+    }
+  ],
+  "onboarding.phoneHome.agentAnswersWhenMacOn": [
+    {
+      "type": 0,
+      "value": "맥이 켜져 있을 때 답해요"
+    }
+  ],
+  "onboarding.phoneHome.macAgentClose": [
+    {
+      "type": 0,
+      "value": "에이전트 연결 안내 닫기"
+    }
+  ],
+  "onboarding.phoneHome.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "맥 앱에서 연결하면 여기에 나타나요."
+    }
+  ],
   "onboarding.phoneNotifications.always": [
     {
       "type": 0,
@@ -22460,18 +22608,6 @@ export const catalog: MessageCatalog = {
       "value": "잠금 화면에서 바로"
     }
   ],
-  "onboarding.phoneNotifications.declinedDetail": [
-    {
-      "type": 0,
-      "value": "프로필 › 알림에서 켤 수 있어요."
-    }
-  ],
-  "onboarding.phoneNotifications.declinedLine": [
-    {
-      "type": 0,
-      "value": "알림 없이 시작해요."
-    }
-  ],
   "onboarding.phoneNotifications.mentions": [
     {
       "type": 0,
@@ -22494,12 +22630,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "어떤 알림을 받을까요?"
-    }
-  ],
-  "onboarding.phoneNotifications.start": [
-    {
-      "type": 0,
-      "value": "시작하기"
     }
   ],
   "onboarding.phoneNotificationSample.approvalBody": [
@@ -31212,6 +31342,54 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "채널을 읽고 써요."
+    }
+  ],
+  "settings.memory.backToMemory": [
+    {
+      "type": 0,
+      "value": "기억"
+    }
+  ],
+  "settings.memory.backToMemoryAria": [
+    {
+      "type": 0,
+      "value": "기억으로 돌아가기"
+    }
+  ],
+  "settings.memory.backToPrevious": [
+    {
+      "type": 0,
+      "value": "돌아가기"
+    }
+  ],
+  "settings.memory.backToSettings": [
+    {
+      "type": 0,
+      "value": "설정"
+    }
+  ],
+  "settings.memory.backToSettingsAria": [
+    {
+      "type": 0,
+      "value": "설정으로 돌아가기"
+    }
+  ],
+  "settings.memory.entryButton": [
+    {
+      "type": 0,
+      "value": "설정"
+    }
+  ],
+  "settings.memory.openRow": [
+    {
+      "type": 0,
+      "value": "기억 열기"
+    }
+  ],
+  "settings.memory.title": [
+    {
+      "type": 0,
+      "value": "기억 설정"
     }
   ],
   "settings.myTheme.adjusted": [
