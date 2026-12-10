@@ -59,7 +59,8 @@ const CEILING: Readonly<Record<string, Partial<Record<Kind, number>>>> = {
   "features/scheduled": { button: 2, textarea: 1, dialogPad: 4 },
   "features/search": { outline: 3 },
   "features/settings": { button: 12, input: 13, textarea: 1, dialogPad: 5 },
-  "features/sidebar": { button: 19, input: 1, dialogPad: 5, outline: 7 },
+  // features/sidebar button 19 → 20: #6657 시안 5 K1 다중 워크스페이스 레일 타일(고유 44×44 아바타 색 짝 + 안쪽 1px 선 표면).
+  "features/sidebar": { button: 20, input: 1, dialogPad: 5, outline: 7 },
   "features/timeline": { button: 30, input: 1, textarea: 2, dialogPad: 3, outline: 5 },
   "features/welcome": { button: 6, input: 1, dialogPad: 3, outline: 7 },
   "features/work": { button: 13, textarea: 1 },

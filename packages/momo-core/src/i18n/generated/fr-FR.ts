@@ -5444,5 +5444,107 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": "Nouveaux messages"
     }
+  ],
+  "workspace.rail.reauthLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", reconnexion requise"
+    }
+  ],
+  "workspace.rail.switchingLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", changement en cours"
+    }
+  ],
+  "workspace.switch.dismiss": [
+    {
+      "type": 0,
+      "value": "Fermer"
+    }
+  ],
+  "workspace.switch.failedReauth": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " nécessite une nouvelle connexion. Retour à l'espace de travail précédent."
+    }
+  ],
+  "workspace.switch.failedUnreachable": [
+    {
+      "type": 0,
+      "value": "Impossible de joindre "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", retour à l'espace de travail précédent. Vérifiez votre connexion et réessayez."
+    }
+  ],
+  "workspace.switch.loading": [
+    {
+      "type": 0,
+      "value": "Changement d'espace de travail"
+    }
+  ],
+  "workspace.switch.loadingNamed": [
+    {
+      "type": 0,
+      "value": "Passage à "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workspace.switch.reauthAction": [
+    {
+      "type": 0,
+      "value": "Se reconnecter"
+    }
+  ],
+  "workspace.switch.reauthReplaceBlocked": [
+    {
+      "type": 0,
+      "value": "Un autre compte est déjà connecté à cet espace de travail. Connectez-vous avec le compte d'origine."
+    }
+  ],
+  "workspace.switch.reauthSlotsFull": [
+    {
+      "type": 0,
+      "value": "Cet appareil peut enregistrer jusqu'à 9 espaces de travail connectés."
+    }
+  ],
+  "workspace.switch.retry": [
+    {
+      "type": 0,
+      "value": "Réessayer"
+    }
+  ],
+  "workspace.switch.returnPrevious": [
+    {
+      "type": 0,
+      "value": "Revenir à l'espace précédent"
+    }
+  ],
+  "workspace.switch.slow": [
+    {
+      "type": 0,
+      "value": "Le changement prend plus de temps que d'habitude. Vérifiez votre connexion ou revenez à l'espace de travail précédent."
+    }
   ]
 };

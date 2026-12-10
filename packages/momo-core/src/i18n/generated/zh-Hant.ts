@@ -5187,5 +5187,107 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": "新訊息"
     }
+  ],
+  "workspace.rail.reauthLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，需要重新登入"
+    }
+  ],
+  "workspace.rail.switchingLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，正在切換"
+    }
+  ],
+  "workspace.switch.dismiss": [
+    {
+      "type": 0,
+      "value": "關閉"
+    }
+  ],
+  "workspace.switch.failedReauth": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "需要重新登入，已返回上一個工作區。"
+    }
+  ],
+  "workspace.switch.failedUnreachable": [
+    {
+      "type": 0,
+      "value": "無法連線至"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，已返回上一個工作區。請檢查網路後重試。"
+    }
+  ],
+  "workspace.switch.loading": [
+    {
+      "type": 0,
+      "value": "正在切換工作區"
+    }
+  ],
+  "workspace.switch.loadingNamed": [
+    {
+      "type": 0,
+      "value": "正在切換至"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workspace.switch.reauthAction": [
+    {
+      "type": 0,
+      "value": "重新登入"
+    }
+  ],
+  "workspace.switch.reauthReplaceBlocked": [
+    {
+      "type": 0,
+      "value": "此工作區已使用其他帳號登入。請使用原帳號重新登入。"
+    }
+  ],
+  "workspace.switch.reauthSlotsFull": [
+    {
+      "type": 0,
+      "value": "此裝置最多只能登入 9 個工作區。"
+    }
+  ],
+  "workspace.switch.retry": [
+    {
+      "type": 0,
+      "value": "重試"
+    }
+  ],
+  "workspace.switch.returnPrevious": [
+    {
+      "type": 0,
+      "value": "返回上一個工作區"
+    }
+  ],
+  "workspace.switch.slow": [
+    {
+      "type": 0,
+      "value": "切換耗時比平時更長。您可以檢查網路連線，或返回上一個工作區。"
+    }
   ]
 };

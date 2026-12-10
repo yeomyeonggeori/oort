@@ -5460,5 +5460,107 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": "Mensajes nuevos"
     }
+  ],
+  "workspace.rail.reauthLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", requiere iniciar sesión"
+    }
+  ],
+  "workspace.rail.switchingLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", cambiando"
+    }
+  ],
+  "workspace.switch.dismiss": [
+    {
+      "type": 0,
+      "value": "Cerrar"
+    }
+  ],
+  "workspace.switch.failedReauth": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " requiere iniciar sesión de nuevo. Volviste al espacio de trabajo anterior."
+    }
+  ],
+  "workspace.switch.failedUnreachable": [
+    {
+      "type": 0,
+      "value": "No se pudo conectar con "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", así que volviste al espacio de trabajo anterior. Revisa tu conexión e inténtalo de nuevo."
+    }
+  ],
+  "workspace.switch.loading": [
+    {
+      "type": 0,
+      "value": "Cambiando de espacio de trabajo"
+    }
+  ],
+  "workspace.switch.loadingNamed": [
+    {
+      "type": 0,
+      "value": "Cambiando a "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workspace.switch.reauthAction": [
+    {
+      "type": 0,
+      "value": "Iniciar sesión de nuevo"
+    }
+  ],
+  "workspace.switch.reauthReplaceBlocked": [
+    {
+      "type": 0,
+      "value": "Ya hay otra cuenta iniciada en este espacio de trabajo. Inicia sesión con la cuenta original."
+    }
+  ],
+  "workspace.switch.reauthSlotsFull": [
+    {
+      "type": 0,
+      "value": "Este dispositivo admite hasta 9 espacios de trabajo con sesión iniciada."
+    }
+  ],
+  "workspace.switch.retry": [
+    {
+      "type": 0,
+      "value": "Reintentar"
+    }
+  ],
+  "workspace.switch.returnPrevious": [
+    {
+      "type": 0,
+      "value": "Volver al espacio de trabajo anterior"
+    }
+  ],
+  "workspace.switch.slow": [
+    {
+      "type": 0,
+      "value": "El cambio está tardando más de lo habitual. Revisa tu conexión o vuelve al espacio de trabajo anterior."
+    }
   ]
 };

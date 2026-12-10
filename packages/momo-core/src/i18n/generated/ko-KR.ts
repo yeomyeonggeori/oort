@@ -40731,6 +40731,26 @@ export const catalog: MessageCatalog = {
       "value": "바뀌었어요."
     }
   ],
+  "workspace.rail.reauthLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 다시 로그인 필요"
+    }
+  ],
+  "workspace.rail.switchingLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 전환 중"
+    }
+  ],
   "workspace.serverAddress.copied": [
     {
       "type": 0,
@@ -40771,6 +40791,84 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "기본이 아닌 워크스페이스는 ID도 필요해요."
+    }
+  ],
+  "workspace.switch.dismiss": [
+    {
+      "type": 0,
+      "value": "닫기"
+    }
+  ],
+  "workspace.switch.failedReauth": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 계정은 다시 로그인이 필요해요. 이전 워크스페이스로 돌아왔어요."
+    }
+  ],
+  "workspace.switch.failedUnreachable": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에 연결하지 못해 이전 워크스페이스로 돌아왔어요. 네트워크를 확인하고 다시 시도하세요."
+    }
+  ],
+  "workspace.switch.loading": [
+    {
+      "type": 0,
+      "value": "워크스페이스를 바꾸고 있어요"
+    }
+  ],
+  "workspace.switch.loadingNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 워크스페이스로 옮기고 있어요"
+    }
+  ],
+  "workspace.switch.reauthAction": [
+    {
+      "type": 0,
+      "value": "다시 로그인"
+    }
+  ],
+  "workspace.switch.reauthReplaceBlocked": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스에 다른 계정으로 이미 로그인돼 있어요. 기존 계정으로 다시 로그인하세요."
+    }
+  ],
+  "workspace.switch.reauthSlotsFull": [
+    {
+      "type": 0,
+      "value": "이 기기에는 최대 9개의 워크스페이스만 로그인할 수 있어요."
+    }
+  ],
+  "workspace.switch.retry": [
+    {
+      "type": 0,
+      "value": "다시 시도"
+    }
+  ],
+  "workspace.switch.returnPrevious": [
+    {
+      "type": 0,
+      "value": "이전 워크스페이스로 돌아가기"
+    }
+  ],
+  "workspace.switch.slow": [
+    {
+      "type": 0,
+      "value": "전환이 평소보다 오래 걸리고 있어요. 연결 상태를 확인하거나 이전 워크스페이스로 돌아갈 수 있어요."
     }
   ]
 };
