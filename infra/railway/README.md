@@ -82,8 +82,8 @@ from `WORKER_POSTGRES_PASSWORD` and `POSTGRES_DB` (hand-mapped table below).
 
 `scripts/self_host_env.sh --platform railway` (alias `--railway`; the two are
 byte-identical) reads `RAILWAY_PUBLIC_DOMAIN` and `DATABASE_URL` and prints the
-canonical generator key set (heredoc keys + `oort_public_edge_env_keys`, 47)
-plus `MOMO_SELF_HOST_PLATFORM=railway` outside the heredoc (48). The team
+canonical generator key set (heredoc keys + `oort_public_edge_env_keys`, 48)
+plus `MOMO_SELF_HOST_PLATFORM=railway` outside the heredoc (49). The team
 instance uses `--claim` (zero-base onboarding: the first owner sets their own
 password). Write it outside the repo and outside any scratch directory:
 
@@ -99,10 +99,11 @@ Missing `RAILWAY_PUBLIC_DOMAIN` or `DATABASE_URL` is a hard fail (the compose
 
 | Key | Source |
 |---|---|
-| heredoc + `OORT_SITE_ADDRESS` + `OORT_CSP_CONNECT_SRC` | generator (47) |
+| heredoc + `OORT_SITE_ADDRESS` + `OORT_CSP_CONNECT_SRC` | generator (48) |
 | `MOMO_SELF_HOST_PLATFORM=railway` | stamp outside the heredoc (#2328). `railway.json` `notes.platformStamp`. |
 | `NOTIFIER_POSTGRES_PASSWORD` / `NOTIFIER_DATABASE_URL` | generator (#2193). Role `momo_notifier`, BYPASSRLS, table-scoped GRANTs. |
 | `MOMO_INSTANCE_ID` | generator (#6552). Shared identically by `api` and `agent-worker` via `${{shared.MOMO_INSTANCE_ID}}`; trailing newlines or control characters stop boot. |
+| `MODEL_VAULT_INTERNAL_AUTH_KEY` | generator (#6665). Shared strictly by `api` and `agent-worker` via `${{shared.MODEL_VAULT_INTERNAL_AUTH_KEY}}` for mutual authentication on the private model-vault seal door; must differ from `PROVIDER_LINK_MASTER_KEY` and all other master keys. |
 
 1. Paste the file into **Project Settings → Shared Variables** (Raw Editor).
    Then open `OORT_CSP_CONNECT_SRC` and `CENTRIFUGO_ALLOWED_ORIGINS` and check
@@ -139,9 +140,12 @@ compose's default (`${CENTRIFUGO_LOG_LEVEL:-info}`). Paste them decoded, e.g.
 | api | `RAILWAY_RUN_UID` | `0` — the start command drops to uid 10001 itself (see Drive) |
 | api | `MOMO_ATTACHMENT_RECLAIM` | (선택, 기본 꺼짐) 로컬 볼륨 첨부 청소(#4443, ADR-0151 증보 2)를 켠다. **정확히 `1`일 때만 지운다**(`true`·`yes`·빈 값은 꺼짐). 꺼진 채로도 틱마다 지울 수 있는 파일 수·바이트를 로그 한 줄로 남긴다. 켜기 전에 `infra/rust/sql/attachment_reclaim_check.sql`로 대조한다(위 Drive 절). 주기 `MOMO_ATTACHMENT_RECLAIM_INTERVAL_MS`(기본 600000, 최소 10000), 틱당 `MOMO_ATTACHMENT_RECLAIM_BATCH`(기본 50, 1..500). `local` 백엔드에서만 도는 api 프로세스의 잡이고 Google Drive는 notifier가 한다 |
 | api | `CENT_API_URL` | `http://centrifugo.railway.internal:8000/api` |
+| api | `MODEL_VAULT_SEAL_ORIGIN` | `http://agent-worker.railway.internal:8091` — `agent-worker`'s private internal seal door (`privateHostname` + `port`, plain `http` on Railway's private network, never public). `api` delegates all model key sealing here instead of sealing directly (#6665, ADR-0228 D4). api only |
 | api | `MOMO_PUBLIC_BASE_URL` | `https://${{shared.OORT_SITE_ADDRESS}}` — the address GitHub is told to call (ADR-0205 D2) and the origin of the invite links an approval decision answers with (ADR-0186); api only. The generator does not write this key: the scheme is typed here, the host is the one already declared for this edge (see "GitHub App on this instance") |
 | relay | `CENT_API_URL` | `http://centrifugo.railway.internal:8000/api` |
 | agent-worker | `WORKER_DATABASE_URL` | `postgres://momo_worker:${{shared.WORKER_POSTGRES_PASSWORD}}@postgres.railway.internal:5432/${{shared.POSTGRES_DB}}` |
+| agent-worker | `MODEL_VAULT_SEAL_HOST` | `0.0.0.0` — listen host for the private model-vault seal door on Railway's internal network (`public: false`, 0 public ports; #6665). agent-worker only |
+| agent-worker | `MODEL_VAULT_SEAL_PORT` | `8091` — private port for the internal model-vault seal door (`agent-worker.railway.internal:8091`; #6665). agent-worker only |
 | agent-worker | `OORT_SELF_MEDIA_ORIGIN` | `https://${{shared.OORT_SITE_ADDRESS}}` — this edge's own public origin under the worker's own name (`MOMO_PUBLIC_BASE_URL` stays api only, ADR-0205 D1). With it the worker hands a co-hosted-Hermes turn whose request message carries a photo ONE short-lived (5 min), single-use address of that photo (`/v1/self-media/{workspace}/{token}`); without it no address is minted (#4820 C2a). The same value goes to `hermes` |
 | hermes | `OORT_SELF_MEDIA_ORIGIN` | `https://${{shared.OORT_SITE_ADDRESS}}` — the ONE origin the oort image guard lets `image_url` carry. `lockgate.py` refuses a value that is not `https://<lowercase host>[:port]` (no trailing slash, no `:443`) and refuses the name in the volume's `.env` (the file has an allow-list, #4950); unset or empty means the exception is off and every address stays refused (#4820 C2a). The same value as agent-worker |
 | agent-worker | `OORT_API_INTERNAL_ORIGIN` | `http://api.railway.internal:8080` — the api's own private address (`privateHostname` + `port` of the api service above), plain `http` on Railway's private network and **never the public edge**. With it the worker reads the picture a person sent (the one the team AI turns into their profile image) **through the api**: it mints a single-use, 60-second address for that one attachment in the database and spends it itself at `{origin}/v1/self-media/{workspace}/{token}`; the api re-judges ownership (the requester's own complete image in that conversation) and answers the bytes. A Railway volume attaches to one service, so the worker cannot mount api's drive volume, and no `MOMO_DRIVE_*` variable is needed on it (#4934, ADR-0151 증보 3). Unset or not a bare `http(s)://host[:port]` the worker reads its own `MOMO_DRIVE_*` archive as before (on Railway that means it cannot, and the proposal falls back to a plain answer). agent-worker only |
