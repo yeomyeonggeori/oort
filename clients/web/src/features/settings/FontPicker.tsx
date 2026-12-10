@@ -22,15 +22,16 @@ import {
 // =============================================================================
 // 글꼴 고르개 (#6603, 시안 8 C9 ④).
 //
-// - 첫 묶음(`role="group"`, `data-font-group="korean"`): 첫 줄 「시스템 서체」+「기본」,
-//   이어 이 기기에 설치된 한글 글꼴. 이 기기에 없는 글꼴은 그리지 않되, 지금 저장된 글꼴이
-//   이 기기에 없을 때만 그 한 줄을 「이 기기에 없음」(글 색으로 흐리게, 대비 ≥ 4.5:1)으로 둔다.
-// - 둘째 묶음(`role="group"`, `data-font-group="installed"`): 맥 앱은 「이 맥에 설치된 글꼴 · N」,
-//   브라우저 길은 불러온 뒤에만 「이 기기에 설치된 글꼴 · N」.
+// - 맨 위: 「시스템 서체」+「기본」. 예전에 저장해 둔 글꼴이 이 기기에 없을 때만 바로 아래에
+//   그 한 줄을 「이 기기에 없음」(견본 없음, 글 색으로 흐리게, 대비 ≥ 4.5:1)으로 둔다.
+// - 언어 묶음(`role="group"`, `data-font-group="language"`): 앱 언어가 한국어 · 일본어 ·
+//   중국어 간체 · 중국어 번체이고 그 언어의 설치 글꼴이 있으면 「시스템 서체」 바로 아래 첫
+//   묶음으로 세운다. 영어 · 스페인어 · 프랑스어 등은 언어 묶음 없이 다음 묶음이 바로 선다.
+// - 설치 글꼴 묶음(`role="group"`, `data-font-group="installed"`): 맥 앱은 「이 맥에 설치된
+//   글꼴 · N」, 브라우저 길은 불러온 뒤에만 「이 기기에 설치된 글꼴 · N」.
 // - 줄마다 견본: 보이는 줄(과 가까운 줄)만 IntersectionObserver로 그 줄의 글꼴을
 //   `fontStack(normalizeFontName(name))` → CSSOM `setProperty`로 그려 200줄+ 목록의 비용과
-//   레이아웃 흔들림(0px)을 막는다. 견본 문구(「가나다 Aa 123」)는 한글·라틴·숫자 조화를
-//   한눈에 비교하는 시안 8 C9 ④ 고정 견본이라 모든 언어에서 같은 글을 쓴다.
+//   레이아웃 흔들림(0px)을 막는다. 견본 문구는 앱 언어의 사전 키(`settings.font.samplePreview`)다.
 // - 키보드: 단추에서 ↓·↑·Enter·Space로 열고, 목록에서 ↑·↓·Home·End·글자 키(타이프어헤드)로
 //   이동하며 Enter·Space로 고르고 Esc로 단추에 복귀, Tab·Shift+Tab은 닫고 여는 단추 다음·앞
 //   초점 대상으로 옮긴다.
@@ -68,9 +69,10 @@ export interface FontPickerProps {
   defaultOptionLabel: string;
   /** 목록 첫 줄 오른쪽 작은 글(예: 「기본」). */
   defaultBadgeLabel: string;
-  /** 줄마다 그 글꼴로 그릴 견본 문구(예: 「가나다 Aa 123」). */
+  /** 줄마다 그 글꼴로 그릴 앱 언어별 견본 문구(예: 「가나다 Aa 123」). */
   samplePreviewLabel: string;
-  koreanGroupLabel: string;
+  /** 현재 앱 언어의 글꼴 묶음 머리 글. 영어 · 스페인어 · 프랑스어 등 언어 묶음이 없으면 undefined. */
+  languageGroupLabel?: string;
   installedGroupLabel: string;
   /** 둘째 묶음 헤더를 그릴지 여부. 브라우저 불러오기 전(idle)과 API 없음(unsupported)은 false. */
   showInstalledGroup: boolean;
@@ -106,7 +108,7 @@ export function FontPicker({
   defaultOptionLabel,
   defaultBadgeLabel,
   samplePreviewLabel,
-  koreanGroupLabel,
+  languageGroupLabel,
   installedGroupLabel,
   showInstalledGroup,
   notInstalledLabel,
@@ -119,7 +121,7 @@ export function FontPicker({
 }: FontPickerProps) {
   const reactId = React.useId();
   const listId = `${reactId}-list`;
-  const koreanHeadingId = `${reactId}-korean`;
+  const languageHeadingId = `${reactId}-language`;
   const installedHeadingId = `${reactId}-installed`;
   const optionId = (index: number) => `${reactId}-opt-${index}`;
   const fallbackVar: "--font-sans" | "--font-mono" = kind === "mono" ? "--font-mono" : "--font-sans";
@@ -142,12 +144,16 @@ export function FontPicker({
 
   const selectedKey = value !== undefined ? normalizeFontKey(value) : "";
 
+  const showLanguageGroup = Boolean(
+    groups.languageGroup && languageGroupLabel && groups.language.length > 0
+  );
+
   const hasSavedMissingRow = React.useMemo(() => {
     if (!selectedMissing || value === undefined) return false;
-    const existsInKorean = groups.korean.some((opt) => normalizeFontKey(opt.name) === selectedKey);
+    const existsInLanguage = groups.language.some((opt) => normalizeFontKey(opt.name) === selectedKey);
     const existsInInstalled = groups.installed.some((opt) => normalizeFontKey(opt.name) === selectedKey);
-    return !existsInKorean && !existsInInstalled;
-  }, [selectedMissing, value, selectedKey, groups.korean, groups.installed]);
+    return !existsInLanguage && !existsInInstalled;
+  }, [selectedMissing, value, selectedKey, groups.language, groups.installed]);
 
   const flatOptions = React.useMemo<FlatOption[]>(() => {
     const items: FlatOption[] = [
@@ -159,15 +165,6 @@ export function FontPicker({
         rightText: defaultBadgeLabel,
       },
     ];
-    for (const option of groups.korean) {
-      items.push({
-        value: option.name,
-        label: option.name,
-        disabled: !option.installed,
-        rightKind: option.installed ? "sample" : "missing",
-        rightText: option.installed ? undefined : notInstalledLabel,
-      });
-    }
     if (hasSavedMissingRow && value !== undefined) {
       items.push({
         value,
@@ -176,6 +173,17 @@ export function FontPicker({
         rightKind: "missing",
         rightText: notInstalledLabel,
       });
+    }
+    if (showLanguageGroup) {
+      for (const option of groups.language) {
+        items.push({
+          value: option.name,
+          label: option.name,
+          disabled: !option.installed,
+          rightKind: option.installed ? "sample" : "missing",
+          rightText: option.installed ? undefined : notInstalledLabel,
+        });
+      }
     }
     if (showInstalledGroup) {
       for (const option of groups.installed) {
@@ -191,17 +199,18 @@ export function FontPicker({
   }, [
     defaultOptionLabel,
     defaultBadgeLabel,
-    groups.korean,
-    groups.installed,
     hasSavedMissingRow,
     value,
     notInstalledLabel,
+    showLanguageGroup,
+    groups.language,
     showInstalledGroup,
+    groups.installed,
   ]);
 
-  const koreanStart = 1;
-  const missingRowIndex = hasSavedMissingRow ? koreanStart + groups.korean.length : -1;
-  const installedStart = koreanStart + groups.korean.length + (hasSavedMissingRow ? 1 : 0);
+  const missingRowIndex = hasSavedMissingRow ? 1 : -1;
+  const languageStart = 1 + (hasSavedMissingRow ? 1 : 0);
+  const installedStart = languageStart + (showLanguageGroup ? groups.language.length : 0);
 
   const selectedIndex =
     selectedKey === ""
@@ -545,28 +554,35 @@ export function FontPicker({
           onKeyDown={onListKeyDown}
           className="flex flex-col gap-px rounded-md outline-none focus-visible:focus-ring"
         >
-          <div
-            role="group"
-            aria-labelledby={koreanHeadingId}
-            data-font-group="korean"
-            data-testid={`${testId}-group-korean`}
-            className="flex flex-col gap-px"
-          >
+          {renderOption(flatOptions[0], 0)}
+          {missingRowIndex >= 0
+            ? renderOption(flatOptions[missingRowIndex], missingRowIndex, false)
+            : null}
+          {showLanguageGroup ? (
             <div
-              id={koreanHeadingId}
-              role="presentation"
-              className="px-3 py-1 text-meta font-semibold text-ink-muted"
+              role="group"
+              aria-labelledby={languageHeadingId}
+              data-font-group="language"
+              data-font-language={groups.languageGroup ?? undefined}
+              data-testid={`${testId}-group-language`}
+              className="mt-1 flex flex-col gap-px border-t border-line pt-1"
             >
-              {koreanGroupLabel}
+              <div
+                id={languageHeadingId}
+                role="presentation"
+                className="px-3 py-1 text-meta font-semibold text-ink-muted"
+              >
+                {languageGroupLabel}
+              </div>
+              {groups.language.map((option, offset) =>
+                renderOption(
+                  flatOptions[languageStart + offset],
+                  languageStart + offset,
+                  option.installed
+                )
+              )}
             </div>
-            {renderOption(flatOptions[0], 0)}
-            {groups.korean.map((option, offset) =>
-              renderOption(flatOptions[koreanStart + offset], koreanStart + offset, option.installed)
-            )}
-            {missingRowIndex >= 0
-              ? renderOption(flatOptions[missingRowIndex], missingRowIndex, false)
-              : null}
-          </div>
+          ) : null}
           {showInstalledGroup ? (
             <div
               role="group"

@@ -17,11 +17,13 @@ import { browserLaunchBlocked } from "@/testing/agentSandbox";
  *    가로 넘침 0 · 바깥 네트워크 요청 0건).
  * 2. [Blocker 회귀] 긴 목록(220줄)의 끝 쪽 줄을 고른 뒤 마우스 · 키보드로 다시 열었을 때
  *    활성 줄의 윗변 · 아랫변이 목록 창 안에 서는지(`FontPicker` + 공용 `ListboxSelect`).
- * 3. [High 회귀] 줄마다 그 글꼴로 견본(「가나다 Aa 123」)이 그려지고, 화면 밖 줄은 지연 적용되며,
+ * 3. [High 회귀] 줄마다 그 글꼴로 앱 언어 견본이 그려지고, 화면 밖 줄은 지연 적용되며,
  *    견본 적용 전후 줄 높이 · 폭이 0px 변하는지.
- * 4. 열린 목록에서 Tab은 닫고 여는 단추 다음 초점 대상으로, Shift+Tab은 앞 초점 대상으로 가는지.
- * 5. 저장된 글꼴 이름이 이 기기에 없을 때 시스템 서체로 그려지고 1줄 알림과 목록 안
- *    「이 기기에 없음」 한 줄(opacity 1, 글 색 흐림)이 서는지.
+ * 4. 앱 언어에 따라 묶음 차례가 바뀌는지(한국어 · 일본어 · 중국어는 언어 묶음 우선, 영어는 언어 묶음 없음)
+ *    및 「이름으로 적기」 입력 칸이 없는지.
+ * 5. 열린 목록에서 Tab은 닫고 여는 단추 다음 초점 대상으로, Shift+Tab은 앞 초점 대상으로 가는지.
+ * 6. 저장된 글꼴 이름이 이 기기에 없을 때 시스템 서체로 그려지고 1줄 알림과 목록 안
+ *    「이 기기에 없음」 한 줄(견본 없음, opacity 1, 글 색 흐림)이 서는지.
  */
 
 const require_ = createRequire(import.meta.url);
@@ -86,8 +88,14 @@ function quotedClassTokens(source: string, fileName = "source.tsx"): string[] {
 const HARNESS_ENTRY = `
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
+import {
+  createLocaleService,
+  loadMessageCatalog,
+  resolveLocaleContext,
+  type SupportedLocale,
+} from "@momo/core/i18n";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
-import { createAppLocale } from "@/i18n/localeStore";
+import type { AppLocale, LocaleSnapshot } from "@/i18n/localeStore";
 import { initTheme } from "@/design/theme";
 import { Button } from "@/design/ui/button";
 import { ListboxSelect } from "@/design/ui/listbox-select";
@@ -97,6 +105,7 @@ import { SettingsSection } from "./shell/SettingsSection";
 declare global {
   interface Window {
     __fontHarnessReady?: boolean;
+    __fontHarnessLocale?: SupportedLocale;
   }
 }
 
@@ -114,7 +123,7 @@ function HarnessApp() {
           이전 단추
         </Button>
       </div>
-      <SettingsSection id="font-section" title="글꼴" description="이 기기에 설치된 글꼴을 고르거나 이름으로 적어요.">
+      <SettingsSection id="font-section" title="글꼴" description="이 기기에 설치된 글꼴을 목록에서 고릅니다.">
         <FontFamilyRows />
       </SettingsSection>
       <div className="flex items-center gap-2">
@@ -141,14 +150,25 @@ function HarnessApp() {
 
 async function boot() {
   initTheme();
-  const locale = await createAppLocale(
-    {
-      readPreference: () => "ko-KR",
-      writePreference: () => {},
-      readDevice: () => ({ languages: ["ko-KR"], timeZone: "Asia/Seoul" }),
-    },
-    { applyLang: () => {} }
-  );
+  const targetLocale: SupportedLocale = window.__fontHarnessLocale ?? "ko-KR";
+  const catalog = await loadMessageCatalog(targetLocale);
+  const ctx = resolveLocaleContext(targetLocale, { languages: [targetLocale], timeZone: "Asia/Seoul" });
+  const service = createLocaleService({ ...ctx, catalog });
+  const snapshot: LocaleSnapshot = {
+    preference: targetLocale,
+    context: service.context,
+    status: "ready",
+    hasError: false,
+    needsReload: false,
+  };
+  const locale: AppLocale = {
+    service,
+    getSnapshot: () => snapshot,
+    subscribe: () => () => {},
+    setPreference: async () => {},
+    retry: async () => {},
+    refresh: async () => {},
+  };
   const rootEl = document.getElementById("root")!;
   createRoot(rootEl).render(
     <LocaleProvider locale={locale}>
@@ -226,6 +246,7 @@ afterAll(async () => {
 async function openHarness(
   scheme: "light" | "dark",
   options: {
+    locale?: string;
     savedFontSans?: string;
     families?: string[];
     viewport?: { width: number; height: number };
@@ -271,6 +292,7 @@ async function openHarness(
       Object.defineProperty(window, "localStorage", { value: memory() });
       Object.defineProperty(window, "sessionStorage", { value: memory() });
       window.__viteGlob = () => ({});
+      window.__fontHarnessLocale = ${JSON.stringify(options.locale ?? "ko-KR")};
       window.localStorage.setItem("momo.web.appearance.v2", ${JSON.stringify(JSON.stringify(initialRecord))});
       const families = ${JSON.stringify(options.families ?? null)};
       if (Array.isArray(families)) {
@@ -326,11 +348,11 @@ describe.skipIf(missing !== null)("FontPicker browser measurement (#6603)", () =
         const metrics = await page.evaluate(() => {
           const trig = document.querySelector<HTMLElement>('[data-testid="font-sans-picker"]')!;
           const box = document.querySelector<HTMLElement>('[data-testid="font-sans-listbox"]')!;
-          const korean = document.querySelector<HTMLElement>('[data-testid="font-sans-group-korean"]')!;
+          const languageGroup = document.querySelector<HTMLElement>('[data-testid="font-sans-group-language"]')!;
           const installed = document.querySelector<HTMLElement>('[data-testid="font-sans-group-installed"]')!;
-          const heading = korean.firstElementChild as HTMLElement;
-          const sysOpt = korean.querySelector<HTMLElement>('[role="option"][data-value=""]')!;
-          const sampleOpt = korean.querySelector<HTMLElement>('[role="option"][data-value="Apple SD Gothic Neo"]')!;
+          const heading = languageGroup.firstElementChild as HTMLElement;
+          const sysOpt = box.querySelector<HTMLElement>('[role="option"][data-value=""]')!;
+          const sampleOpt = languageGroup.querySelector<HTMLElement>('[role="option"][data-value="Apple SD Gothic Neo"]')!;
           const sampleEl = sampleOpt.querySelector<HTMLElement>("[data-font-sample]")!;
           const farSampleEl = installed.querySelector<HTMLElement>('[data-font-sample="Sample Font 215"]')!;
           const headStyle = getComputedStyle(heading);
@@ -341,6 +363,8 @@ describe.skipIf(missing !== null)("FontPicker browser measurement (#6603)", () =
           const farRect = farOpt.getBoundingClientRect();
           return {
             overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            hasManualToggle: Boolean(document.querySelector('[data-testid="font-sans-manual-toggle"]')),
+            hasManualInput: Boolean(document.querySelector('[data-testid="font-sans-input"]')),
             triggerHeight: trig.getBoundingClientRect().height,
             headingFontSize: headStyle.fontSize,
             headingLineHeight: headStyle.lineHeight,
@@ -359,6 +383,8 @@ describe.skipIf(missing !== null)("FontPicker browser measurement (#6603)", () =
         });
 
         expect(metrics.overflowX).toBe(0);
+        expect(metrics.hasManualToggle).toBe(false);
+        expect(metrics.hasManualInput).toBe(false);
         expect(metrics.triggerHeight).toBeGreaterThanOrEqual(34);
         // Spec 8 C9 ④: row height 36px, heading 12/18 weight 600, installed group has count.
         expect(metrics.sysOptionHeight).toBeGreaterThanOrEqual(35);
@@ -488,8 +514,8 @@ describe.skipIf(missing !== null)("FontPicker browser measurement (#6603)", () =
           const padBottom = parseFloat(style.paddingBottom) || 0;
           const activeId = box.getAttribute("aria-activedescendant");
           const activeEl = activeId ? document.getElementById(activeId) : null;
-          const korean = document.querySelector<HTMLElement>('[data-testid="font-sans-group-korean"]')!;
-          const heading = korean.firstElementChild as HTMLElement;
+          const languageGroup = document.querySelector<HTMLElement>('[data-testid="font-sans-group-language"]')!;
+          const heading = languageGroup.firstElementChild as HTMLElement;
           const cRect = scroller.getBoundingClientRect();
           const viewTop = cRect.top + scroller.clientTop;
           const viewBottom = viewTop + scroller.clientHeight;
@@ -547,13 +573,13 @@ describe.skipIf(missing !== null)("FontPicker browser measurement (#6603)", () =
       const trigger = page.locator('[data-testid="font-sans-picker"]');
       const listbox = page.locator('[data-testid="font-sans-listbox"]');
 
-      // Tab from open FontPicker -> closes and lands on font-sans-manual-toggle
+      // Tab from open FontPicker -> closes and lands on font-mono-picker (no manual toggle)
       await trigger.click();
       await listbox.waitFor({ state: "visible" });
       await page.keyboard.press("Tab");
       await listbox.waitFor({ state: "hidden" });
       expect(await page.evaluate(() => document.activeElement?.getAttribute("data-testid"))).toBe(
-        "font-sans-manual-toggle"
+        "font-mono-picker"
       );
 
       // Shift+Tab from open FontPicker -> closes and lands on before-picker-btn
@@ -616,6 +642,7 @@ describe.skipIf(missing !== null)("FontPicker browser measurement (#6603)", () =
             noticeText: noticeEl.textContent ?? "",
             noticeHeight: noticeEl.getBoundingClientRect().height,
             missingRowCount: missingRows.length,
+            missingRowHasSample: Boolean(missingRows[0]?.querySelector("[data-font-sample]")),
             missingRowOpacity: missingRows[0] ? getComputedStyle(missingRows[0]).opacity : null,
           };
         });
@@ -624,12 +651,81 @@ describe.skipIf(missing !== null)("FontPicker browser measurement (#6603)", () =
         expect(result.noticeText).toContain("NoSuchFontOnThisMachineXYZ");
         expect(result.noticeHeight).toBeGreaterThan(0);
         expect(result.missingRowCount).toBe(1);
+        expect(result.missingRowHasSample).toBe(false);
         expect(result.missingRowOpacity).toBe("1");
         expect(requests).toEqual([]);
         expect(errors).toEqual([]);
       } finally {
         await close();
       }
+    }
+  }, 30_000);
+
+  it("orders language group by app locale in Chromium (ja-JP shows Japanese group, en-US skips language group) with localized samples", async () => {
+    const families = ["Apple SD Gothic Neo", "Arial", "Hiragino Sans", "Menlo", "PingFang SC"];
+
+    // Japanese locale -> Japanese group first below System font, Japanese sample text
+    const ja = await openHarness("light", { locale: "ja-JP", families });
+    try {
+      await ja.page.locator('[data-testid="font-list-load"]').click();
+      await ja.page.locator('[data-testid="font-sans-picker"]').click();
+      await ja.page.locator('[data-testid="font-sans-listbox"]').waitFor({ state: "visible" });
+      await ja.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+      const jaResult = await ja.page.evaluate(() => {
+        const box = document.querySelector<HTMLElement>('[data-testid="font-sans-listbox"]')!;
+        const groups = [...box.querySelectorAll<HTMLElement>('[role="group"]')];
+        const lang = box.querySelector<HTMLElement>('[data-testid="font-sans-group-language"]');
+        const sample = lang?.querySelector<HTMLElement>("[data-font-sample]");
+        return {
+          groupTypes: groups.map((g) => g.getAttribute("data-font-group")),
+          languageId: lang?.getAttribute("data-font-language"),
+          headingText: lang?.firstElementChild?.textContent,
+          firstValue: lang?.querySelector('[role="option"]')?.getAttribute("data-value"),
+          sampleText: sample?.textContent,
+          overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      });
+      expect(jaResult.groupTypes).toEqual(["language", "installed"]);
+      expect(jaResult.languageId).toBe("ja");
+      expect(jaResult.headingText).toBe("日本語フォント");
+      expect(jaResult.firstValue).toBe("Hiragino Sans");
+      expect(jaResult.sampleText).toBe("あいう Aa 123");
+      expect(jaResult.overflowX).toBe(0);
+      expect(ja.requests).toEqual([]);
+      expect(ja.errors).toEqual([]);
+    } finally {
+      await ja.close();
+    }
+
+    // English locale -> no language group, installed group immediately after System font
+    const en = await openHarness("light", { locale: "en-US", families });
+    try {
+      await en.page.locator('[data-testid="font-list-load"]').click();
+      await en.page.locator('[data-testid="font-sans-picker"]').click();
+      await en.page.locator('[data-testid="font-sans-listbox"]').waitFor({ state: "visible" });
+      await en.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+      const enResult = await en.page.evaluate(() => {
+        const box = document.querySelector<HTMLElement>('[data-testid="font-sans-listbox"]')!;
+        const groups = [...box.querySelectorAll<HTMLElement>('[role="group"]')];
+        const installed = box.querySelector<HTMLElement>('[data-testid="font-sans-group-installed"]');
+        const sample = installed?.querySelector<HTMLElement>("[data-font-sample]");
+        return {
+          groupTypes: groups.map((g) => g.getAttribute("data-font-group")),
+          installedCount: installed?.querySelectorAll('[role="option"]').length ?? 0,
+          sampleText: sample?.textContent,
+          overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      });
+      expect(enResult.groupTypes).toEqual(["installed"]);
+      expect(enResult.installedCount).toBe(families.length);
+      expect(enResult.sampleText).toBe("Aa Bb 123");
+      expect(enResult.overflowX).toBe(0);
+      expect(en.requests).toEqual([]);
+      expect(en.errors).toEqual([]);
+    } finally {
+      await en.close();
     }
   }, 30_000);
 });

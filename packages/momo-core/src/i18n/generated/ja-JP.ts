@@ -4228,10 +4228,16 @@ export const catalog: MessageCatalog = {
       "value": "デフォルト"
     }
   ],
-  "settings.font.enterByName": [
+  "settings.font.groupChineseSimplified": [
     {
       "type": 0,
-      "value": "名前で入力"
+      "value": "簡体字中国語フォント"
+    }
+  ],
+  "settings.font.groupChineseTraditional": [
+    {
+      "type": 0,
+      "value": "繁体字中国語フォント"
     }
   ],
   "settings.font.groupInstalled": [
@@ -4268,34 +4274,34 @@ export const catalog: MessageCatalog = {
       "style": null
     }
   ],
+  "settings.font.groupJapanese": [
+    {
+      "type": 0,
+      "value": "日本語フォント"
+    }
+  ],
   "settings.font.groupKorean": [
     {
       "type": 0,
       "value": "韓国語フォント"
     }
   ],
-  "settings.font.installedEmpty": [
-    {
-      "type": 0,
-      "value": "読み込んだインストール済みフォントはありません。"
-    }
-  ],
   "settings.font.listDenied": [
     {
       "type": 0,
-      "value": "フォント一覧を見る権限がありません。ブラウザのサイト設定で許可するか、名前を直接入力してください。"
+      "value": "フォント一覧を見る権限がありません。ブラウザのサイト設定で許可してください。"
     }
   ],
   "settings.font.listEmpty": [
     {
       "type": 0,
-      "value": "読み込めるフォントがありません。名前を直接入力してください。"
+      "value": "読み込めるインストール済みフォントが見つかりませんでした。"
     }
   ],
   "settings.font.listError": [
     {
       "type": 0,
-      "value": "フォント一覧を読み込めませんでした。もう一度試すか、名前を直接入力してください。"
+      "value": "フォント一覧を読み込めませんでした。もう一度お試しください。"
     }
   ],
   "settings.font.listIdleBrowser": [
@@ -4322,22 +4328,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 件を読み込みました。上の一覧から選ぶか、名前で入力できます。"
-    }
-  ],
-  "settings.font.listReadyDesktop": [
-    {
-      "type": 0,
-      "value": "このMacにインストールされているフォント "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": " 件を読み込みました。上の一覧から選ぶか、名前で入力できます。"
+      "value": " 件を読み込みました。上の一覧から選べます。"
     }
   ],
   "settings.font.listRetry": [
@@ -4349,13 +4340,7 @@ export const catalog: MessageCatalog = {
   "settings.font.listUnsupported": [
     {
       "type": 0,
-      "value": "この環境ではインストール済みフォント一覧を取得できません。フォント名を直接入力してください。"
-    }
-  ],
-  "settings.font.manualGuide": [
-    {
-      "type": 0,
-      "value": "一覧にないフォントは名前を直接入力できます。このデバイスにない場合はシステムフォントで表示されます。"
+      "value": "このブラウザではインストール済みフォント一覧を読み取れないため、システムフォントと一覧にあるフォントだけ選べます。"
     }
   ],
   "settings.font.missingMonoNotice": [
@@ -4407,7 +4392,7 @@ export const catalog: MessageCatalog = {
   "settings.font.samplePreview": [
     {
       "type": 0,
-      "value": "가나다 Aa 123"
+      "value": "あいう Aa 123"
     }
   ],
   "settings.font.systemDefault": [

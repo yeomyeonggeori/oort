@@ -4248,10 +4248,16 @@ export const catalog: MessageCatalog = {
       "value": "默认"
     }
   ],
-  "settings.font.enterByName": [
+  "settings.font.groupChineseSimplified": [
     {
       "type": 0,
-      "value": "按名称输入"
+      "value": "简体中文字体"
+    }
+  ],
+  "settings.font.groupChineseTraditional": [
+    {
+      "type": 0,
+      "value": "繁体中文字体"
     }
   ],
   "settings.font.groupInstalled": [
@@ -4288,34 +4294,34 @@ export const catalog: MessageCatalog = {
       "style": null
     }
   ],
+  "settings.font.groupJapanese": [
+    {
+      "type": 0,
+      "value": "日文字体"
+    }
+  ],
   "settings.font.groupKorean": [
     {
       "type": 0,
       "value": "韩文字体"
     }
   ],
-  "settings.font.installedEmpty": [
-    {
-      "type": 0,
-      "value": "未加载已安装的字体。"
-    }
-  ],
   "settings.font.listDenied": [
     {
       "type": 0,
-      "value": "没有查看已安装字体列表的权限。请在浏览器的站点设置中允许，或直接输入字体名称。"
+      "value": "没有查看已安装字体列表的权限。请在浏览器的站点设置中允许。"
     }
   ],
   "settings.font.listEmpty": [
     {
       "type": 0,
-      "value": "未找到可加载的字体。请直接输入名称。"
+      "value": "未找到可加载的已安装字体。"
     }
   ],
   "settings.font.listError": [
     {
       "type": 0,
-      "value": "无法加载字体列表。请重试或直接输入字体名称。"
+      "value": "无法加载字体列表。请重试。"
     }
   ],
   "settings.font.listIdleBrowser": [
@@ -4342,22 +4348,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 款已安装的字体。可从上方列表选择，或按名称输入。"
-    }
-  ],
-  "settings.font.listReadyDesktop": [
-    {
-      "type": 0,
-      "value": "已加载此 Mac 上安装的 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": " 款字体。可从上方列表选择，或按名称输入。"
+      "value": " 款已安装的字体。可从上方列表中选择。"
     }
   ],
   "settings.font.listRetry": [
@@ -4369,13 +4360,7 @@ export const catalog: MessageCatalog = {
   "settings.font.listUnsupported": [
     {
       "type": 0,
-      "value": "此环境不支持读取已安装的字体列表。请直接输入字体名称。"
-    }
-  ],
-  "settings.font.manualGuide": [
-    {
-      "type": 0,
-      "value": "列表中没有的字体可直接输入名称。如果此设备未安装，则会以系统字体显示。"
+      "value": "此浏览器无法读取已安装的字体列表，因此只能选择系统字体和列表中显示的字体。"
     }
   ],
   "settings.font.missingMonoNotice": [
@@ -4427,7 +4412,7 @@ export const catalog: MessageCatalog = {
   "settings.font.samplePreview": [
     {
       "type": 0,
-      "value": "가나다 Aa 123"
+      "value": "汉字 Aa 123"
     }
   ],
   "settings.font.systemDefault": [

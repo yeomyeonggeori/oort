@@ -32756,10 +32756,16 @@ export const catalog: MessageCatalog = {
       "value": "Default"
     }
   ],
-  "settings.font.enterByName": [
+  "settings.font.groupChineseSimplified": [
     {
       "type": 0,
-      "value": "Enter by name"
+      "value": "Simplified Chinese fonts"
+    }
+  ],
+  "settings.font.groupChineseTraditional": [
+    {
+      "type": 0,
+      "value": "Traditional Chinese fonts"
     }
   ],
   "settings.font.groupInstalled": [
@@ -32796,34 +32802,34 @@ export const catalog: MessageCatalog = {
       "style": null
     }
   ],
+  "settings.font.groupJapanese": [
+    {
+      "type": 0,
+      "value": "Japanese fonts"
+    }
+  ],
   "settings.font.groupKorean": [
     {
       "type": 0,
       "value": "Korean fonts"
     }
   ],
-  "settings.font.installedEmpty": [
-    {
-      "type": 0,
-      "value": "No installed fonts loaded."
-    }
-  ],
   "settings.font.listDenied": [
     {
       "type": 0,
-      "value": "Permission to view installed fonts was denied. Allow access in your browser's site settings or enter a font name directly."
+      "value": "Permission to view installed fonts was denied. Allow access in your browser's site settings."
     }
   ],
   "settings.font.listEmpty": [
     {
       "type": 0,
-      "value": "No installed fonts were found. Enter a font name directly."
+      "value": "No installed fonts were found."
     }
   ],
   "settings.font.listError": [
     {
       "type": 0,
-      "value": "Couldn't load the font list. Try again or enter a font name directly."
+      "value": "Couldn't load the font list. Try again."
     }
   ],
   "settings.font.listIdleBrowser": [
@@ -32850,22 +32856,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " installed fonts. Pick from the list above or enter a name."
-    }
-  ],
-  "settings.font.listReadyDesktop": [
-    {
-      "type": 0,
-      "value": "Loaded "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": " fonts installed on this Mac. Pick from the list above or enter a name."
+      "value": " installed fonts. Pick one from the list above."
     }
   ],
   "settings.font.listRetry": [
@@ -32877,13 +32868,7 @@ export const catalog: MessageCatalog = {
   "settings.font.listUnsupported": [
     {
       "type": 0,
-      "value": "This browser doesn't support reading installed fonts. Enter a font name directly."
-    }
-  ],
-  "settings.font.manualGuide": [
-    {
-      "type": 0,
-      "value": "You can enter a font name not in the list. If it isn't installed on this device, the system font is shown instead."
+      "value": "This browser can't read installed fonts, so only the system font and fonts shown in the list are available."
     }
   ],
   "settings.font.missingMonoNotice": [
@@ -32935,7 +32920,7 @@ export const catalog: MessageCatalog = {
   "settings.font.samplePreview": [
     {
       "type": 0,
-      "value": "가나다 Aa 123"
+      "value": "Aa Bb 123"
     }
   ],
   "settings.font.systemDefault": [

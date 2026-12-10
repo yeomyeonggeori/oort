@@ -6,6 +6,12 @@ import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  createLocaleService,
+  loadMessageCatalog,
+  resolveLocaleContext,
+  type SupportedLocale,
+} from "@momo/core/i18n";
+import {
   APPEARANCE_STORAGE_KEY,
   getAppearance,
   reloadAppearanceForTest,
@@ -15,7 +21,7 @@ import { setMissingUserFontNames, type FontAvailability } from "@/design/userFon
 import { ListboxSelect, scrollOptionIntoContainer } from "@/design/ui/listbox-select";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
-import type { AppLocale } from "@/i18n/localeStore";
+import type { AppLocale, LocaleSnapshot } from "@/i18n/localeStore";
 import { FontFamilyRows } from "./FontFamilyRows";
 
 const actEnv = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -45,6 +51,50 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+
+async function localeForTest(initial: SupportedLocale): Promise<{
+  appLocale: AppLocale;
+  switchTo: (next: SupportedLocale) => Promise<void>;
+}> {
+  const initialCatalog = await loadMessageCatalog(initial);
+  const initialCtx = resolveLocaleContext(initial, { languages: [initial] });
+  const service = createLocaleService({ ...initialCtx, catalog: initialCatalog });
+  const listeners = new Set<() => void>();
+  let snapshot: LocaleSnapshot = {
+    preference: initial,
+    context: service.context,
+    status: "ready",
+    hasError: false,
+    needsReload: false,
+  };
+  const switchTo = async (next: SupportedLocale) => {
+    const catalog = await loadMessageCatalog(next);
+    const ctx = resolveLocaleContext(next, { languages: [next] });
+    service.updateContext({ ...ctx, catalog });
+    snapshot = {
+      preference: next,
+      context: service.context,
+      status: "ready",
+      hasError: false,
+      needsReload: false,
+    };
+    listeners.forEach((listener) => listener());
+  };
+  const appLocale: AppLocale = {
+    service,
+    getSnapshot: () => snapshot,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    setPreference: async (pref) => {
+      if (pref !== "system") await switchTo(pref);
+    },
+    retry: async () => {},
+    refresh: async () => {},
+  };
+  return { appLocale, switchTo };
+}
 
 function mount(tree: ReactElement): HTMLElement {
   const host = document.createElement("div");
@@ -125,8 +175,8 @@ function contrastRatio(fgHex: string, bgHex: string): number {
   return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 }
 
-describe("FontFamilyRows #6603: 시안 8 C9 ④ 묶음 · 견본 · 왼쪽 체크 · 유령 단추", () => {
-  it("puts System font (Default) first inside the Korean group, omits uninstalled fonts, hides installed group before load, and paints per-row samples", async () => {
+describe("FontFamilyRows #6603: 묶음 · 견본 · 왼쪽 체크 · 이름 입력 제거", () => {
+  it("puts System font at top, Korean group first under ko-KR, omits uninstalled fonts and manual input, and paints per-row samples", async () => {
     const fetchSpy = vi.fn(() => {
       throw new Error("unexpected network call while picking a font");
     });
@@ -140,34 +190,44 @@ describe("FontFamilyRows #6603: 시안 8 C9 ④ 묶음 · 견본 · 왼쪽 체�
 
     const host = mountKorean();
 
-    // Before loading installed fonts on browser path, second group must not exist.
+    // Before loading installed fonts on browser path, installed group must not exist.
     const trigger = byId<HTMLButtonElement>(host, "font-sans-picker");
     expect(trigger.getAttribute("role")).toBe("combobox");
     expect(trigger.textContent).toContain("시스템 서체 (기본)");
     act(() => trigger.click());
     expect(document.querySelector('[data-testid="font-sans-group-installed"]')).toBeNull();
-    // Close before loading
     pressKey(byId<HTMLElement>(document, "font-sans-listbox"), "Escape");
 
-    // Manual input is collapsed by default; guide line and ghost toggle are shown.
+    // Manual entry section is completely removed.
     expect(host.querySelector('[data-testid="font-sans-input"]')).toBeNull();
-    expect(byId(host, "font-sans-manual-guide").textContent).toContain("목록에 없는 글꼴은 이름을 직접 적을 수 있어요");
-    expect(byId(host, "font-sans-manual-toggle").textContent).toBe("이름으로 적기");
+    expect(host.querySelector('[data-testid="font-sans-manual-guide"]')).toBeNull();
+    expect(host.querySelector('[data-testid="font-sans-manual-toggle"]')).toBeNull();
+    expect(host.querySelector('[data-testid="font-sans-apply"]')).toBeNull();
 
     // Load installed fonts
     await act(async () => byId<HTMLButtonElement>(host, "font-list-load").click());
     act(() => trigger.click());
 
     const listbox = byId<HTMLElement>(document, "font-sans-listbox");
+    // System font row sits at the very top, directly above the language group.
+    const allOptions = [...listbox.querySelectorAll<HTMLElement>('[role="option"]')];
+    const sysRow = allOptions[0]!;
+    expect(sysRow.getAttribute("data-value")).toBe("");
+    expect(sysRow.closest('[role="group"]')).toBeNull();
+    expect(sysRow.firstElementChild?.hasAttribute("data-font-check-slot")).toBe(true);
+    expect(sysRow.firstElementChild?.querySelector("svg")).not.toBeNull();
+    expect(sysRow.querySelector('[data-font-row-meta="badge"]')?.textContent).toBe("기본");
+    expect(sysRow.querySelector("[data-font-sample]")).toBeNull();
+
     const groups = [...listbox.querySelectorAll<HTMLElement>('[role="group"]')];
-    expect(groups.map((g) => g.getAttribute("data-font-group"))).toEqual(["korean", "installed"]);
+    expect(groups.map((g) => g.getAttribute("data-font-group"))).toEqual(["language", "installed"]);
+    expect(groups[0]?.getAttribute("data-font-language")).toBe("ko");
     expect(groups[0]?.firstElementChild?.textContent).toBe("한글 글꼴");
     expect(groups[1]?.firstElementChild?.textContent).toBe("이 기기에 설치된 글꼴 · 2");
 
-    // First group starts with System font + Default badge, followed by installed Korean fonts only.
+    // First group contains installed Korean fonts only.
     const koreanOptions = [...groups[0]!.querySelectorAll<HTMLElement>('[role="option"]')];
     expect(koreanOptions.map((opt) => opt.getAttribute("data-value"))).toEqual([
-      "",
       "Apple SD Gothic Neo",
       "나눔고딕",
     ]);
@@ -175,22 +235,15 @@ describe("FontFamilyRows #6603: 시안 8 C9 ④ 묶음 · 견본 · 왼쪽 체�
     expect(koreanOptions.some((opt) => opt.getAttribute("data-value") === "Pretendard")).toBe(false);
     expect(koreanOptions.some((opt) => opt.getAttribute("data-value") === "Malgun Gothic")).toBe(false);
 
-    // System font row has left check slot with svg and right "기본" badge, no sample.
-    const sysRow = koreanOptions[0]!;
-    expect(sysRow.firstElementChild?.hasAttribute("data-font-check-slot")).toBe(true);
-    expect(sysRow.firstElementChild?.querySelector("svg")).not.toBeNull();
-    expect(sysRow.querySelector('[data-font-row-meta="badge"]')?.textContent).toBe("기본");
-    expect(sysRow.querySelector("[data-font-sample]")).toBeNull();
-
     // Installed font rows have empty left check slot and right sample painted via CSSOM fontStack.
-    const appleSd = koreanOptions[1]!;
+    const appleSd = koreanOptions[0]!;
     expect(appleSd.firstElementChild?.hasAttribute("data-font-check-slot")).toBe(true);
     expect(appleSd.firstElementChild?.querySelector("svg")).toBeNull();
     const sample = appleSd.querySelector<HTMLElement>("[data-font-sample]")!;
     expect(sample.textContent).toBe("가나다 Aa 123");
     expect(sample.style.getPropertyValue("font-family")).toBe('"Apple SD Gothic Neo", var(--font-sans)');
 
-    // Installed group has only remaining installed fonts, no duplicates from the Korean group.
+    // Installed group has only remaining installed fonts, no duplicates from the language group.
     const installedOptions = [...groups[1]!.querySelectorAll<HTMLElement>('[role="option"]')];
     expect(installedOptions.map((opt) => opt.getAttribute("data-value"))).toEqual(["Arial", "Menlo"]);
 
@@ -227,39 +280,139 @@ describe("FontFamilyRows #6603: 시안 8 C9 ④ 묶음 · 견본 · 왼쪽 체�
     expect(loadFonts).toHaveBeenCalledTimes(1);
   });
 
-  it("expands the manual input only when toggled or when the stored font is not in the list", async () => {
-    vi.stubGlobal("queryLocalFonts", async () => [
-      { family: "Apple SD Gothic Neo" },
-      { family: "Menlo" },
-    ]);
+  it("orders language group by app locale (ko/ja/zh-Hans/zh-Hant vs en/es/fr), localizes samples, and preserves chosen font across locale switches", async () => {
+    const allFamilies = [
+      "Apple SD Gothic Neo",
+      "Arial",
+      "BiauKaiTC",
+      "Hiragino Sans",
+      "Hiragino Sans GB",
+      "Menlo",
+      "PingFang SC",
+      "PingFang TC",
+      "YuGothic",
+    ];
+    const loadFonts = vi.fn(async () => ({ status: "ok" as const, families: allFamilies }));
+    const { appLocale, switchTo } = await localeForTest("ko-KR");
 
-    const host = mountKorean();
-    expect(host.querySelector('[data-testid="font-sans-input"]')).toBeNull();
-    act(() => byId<HTMLButtonElement>(host, "font-sans-manual-toggle").click());
-    expect(host.querySelector('[data-testid="font-sans-input"]')).not.toBeNull();
-    act(() => byId<HTMLButtonElement>(host, "font-sans-manual-toggle").click());
-    expect(host.querySelector('[data-testid="font-sans-input"]')).toBeNull();
-
-    // Unmount and remount with a stored font not in the list -> starts expanded.
-    act(() => root?.unmount());
-    root = null;
-    hostEl?.remove();
-    hostEl = null;
-
-    localStorage.setItem(
-      APPEARANCE_STORAGE_KEY,
-      JSON.stringify({
-        v: 2,
-        scheme: "light",
-        theme: "dawnsky",
-        signal: null,
-        density: "comfortable",
-        fontSans: "CustomOffListFont",
-      })
+    const host = mount(
+      <LocaleProvider locale={appLocale}>
+        <FontFamilyRows installedSourceOverride="desktop" loadFontsOverride={loadFonts} />
+      </LocaleProvider>
     );
-    reloadAppearanceForTest();
-    const host2 = mountKorean(() => "missing");
-    expect(byId<HTMLInputElement>(host2, "font-sans-input").value).toBe("CustomOffListFont");
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    // Pick a Korean font under ko-KR
+    act(() => byId<HTMLButtonElement>(host, "font-sans-picker").click());
+    const koListbox = byId<HTMLElement>(document, "font-sans-listbox");
+    expect(
+      koListbox.querySelector('[data-testid="font-sans-group-language"]')?.firstElementChild
+        ?.textContent
+    ).toBe("한글 글꼴");
+    expect(koListbox.querySelector("[data-font-sample]")?.textContent).toBe("가나다 Aa 123");
+    act(() =>
+      koListbox
+        .querySelector<HTMLElement>('[role="option"][data-value="Apple SD Gothic Neo"]')!
+        .click()
+    );
+    expect(getAppearance().fontSans).toBe("Apple SD Gothic Neo");
+
+    const cases: Array<{
+      locale: SupportedLocale;
+      expectedGroup: string | null;
+      expectedHeading: string | null;
+      expectedFirstInGroup: string | null;
+      expectedSample: string;
+    }> = [
+      {
+        locale: "ja-JP",
+        expectedGroup: "ja",
+        expectedHeading: "日本語フォント",
+        expectedFirstInGroup: "Hiragino Sans",
+        expectedSample: "あいう Aa 123",
+      },
+      {
+        locale: "zh-Hans",
+        expectedGroup: "zh-Hans",
+        expectedHeading: "简体中文字体",
+        expectedFirstInGroup: "PingFang SC",
+        expectedSample: "汉字 Aa 123",
+      },
+      {
+        locale: "zh-Hant",
+        expectedGroup: "zh-Hant",
+        expectedHeading: "繁體中文字體",
+        expectedFirstInGroup: "PingFang TC",
+        expectedSample: "漢字 Aa 123",
+      },
+      {
+        locale: "en-US",
+        expectedGroup: null,
+        expectedHeading: null,
+        expectedFirstInGroup: null,
+        expectedSample: "Aa Bb 123",
+      },
+      {
+        locale: "es-419",
+        expectedGroup: null,
+        expectedHeading: null,
+        expectedFirstInGroup: null,
+        expectedSample: "Aa Ññ 123",
+      },
+      {
+        locale: "fr-FR",
+        expectedGroup: null,
+        expectedHeading: null,
+        expectedFirstInGroup: null,
+        expectedSample: "Aa Éé 123",
+      },
+    ];
+
+    for (const c of cases) {
+      await act(async () => {
+        await switchTo(c.locale);
+      });
+      // Chosen font stays intact across app language switches.
+      expect(getAppearance().fontSans, c.locale).toBe("Apple SD Gothic Neo");
+      expect(byId<HTMLButtonElement>(host, "font-sans-picker").getAttribute("data-value"), c.locale).toBe(
+        "Apple SD Gothic Neo"
+      );
+
+      act(() => byId<HTMLButtonElement>(host, "font-sans-picker").click());
+      const listbox = byId<HTMLElement>(document, "font-sans-listbox");
+      const langGroup = listbox.querySelector<HTMLElement>('[data-testid="font-sans-group-language"]');
+      const installedGroup = byId<HTMLElement>(listbox, "font-sans-group-installed");
+
+      if (c.expectedGroup !== null) {
+        expect(langGroup, c.locale).not.toBeNull();
+        expect(langGroup!.getAttribute("data-font-language"), c.locale).toBe(c.expectedGroup);
+        expect(langGroup!.firstElementChild?.textContent, c.locale).toBe(c.expectedHeading);
+        const firstOpt = langGroup!.querySelector<HTMLElement>('[role="option"]');
+        expect(firstOpt?.getAttribute("data-value"), c.locale).toBe(c.expectedFirstInGroup);
+      } else {
+        expect(langGroup, c.locale).toBeNull();
+        const groups = [...listbox.querySelectorAll<HTMLElement>('[role="group"]')];
+        expect(groups.map((g) => g.getAttribute("data-font-group")), c.locale).toEqual(["installed"]);
+        expect(
+          installedGroup.querySelectorAll('[role="option"]').length,
+          c.locale
+        ).toBe(allFamilies.length);
+      }
+
+      // Per-row sample text follows the active app locale.
+      const sampleEl = listbox.querySelector<HTMLElement>("[data-font-sample]");
+      expect(sampleEl?.textContent, c.locale).toBe(c.expectedSample);
+
+      // Selected font remains marked selected in whichever group it lands in.
+      const selectedRow = listbox.querySelector<HTMLElement>(
+        '[role="option"][data-value="Apple SD Gothic Neo"]'
+      );
+      expect(selectedRow?.getAttribute("aria-selected"), c.locale).toBe("true");
+
+      pressKey(listbox, "Escape");
+    }
   });
 
   it("ships zero font files under clients/web", () => {
@@ -272,7 +425,7 @@ describe("FontFamilyRows #6603: 시안 8 C9 ④ 묶음 · 견본 · 왼쪽 체�
 });
 
 describe("FontFamilyRows #6603: 없는 글꼴이면 시스템 서체 + 1줄 알림 + 목록 예외 1줄 대비 >= 4.5:1", () => {
-  it("falls back to the system font, shows one missing row without opacity reduction, and keeps contrast >= 4.5:1 in light and dark", async () => {
+  it("falls back to the system font, shows one missing row without sample or opacity reduction, and keeps contrast >= 4.5:1 in light and dark", async () => {
     localStorage.setItem(
       APPEARANCE_STORAGE_KEY,
       JSON.stringify({
@@ -299,12 +452,13 @@ describe("FontFamilyRows #6603: 없는 글꼴이면 시스템 서체 + 1줄 알�
 
     // Stored choice is preserved while a single status notice explains the fallback.
     expect(getAppearance().fontSans).toBe("NoSuchFontOnThisDevice");
+    expect(host.querySelector('[data-testid="font-sans-input"]')).toBeNull();
     const notice = byId<HTMLElement>(host, "font-sans-missing");
     expect(notice.getAttribute("role")).toBe("status");
     expect(notice.textContent).toContain("NoSuchFontOnThisDevice");
     expect(notice.textContent).toContain("시스템 서체");
 
-    // Inside the picker, ONLY the saved missing font appears as a disabled row with ink-muted text (no opacity-50).
+    // Inside the picker, ONLY the saved missing font appears as a disabled row without a sample.
     act(() => byId<HTMLButtonElement>(host, "font-sans-picker").click());
     const listbox = byId<HTMLElement>(document, "font-sans-listbox");
     const disabledRows = [...listbox.querySelectorAll<HTMLElement>('[role="option"][aria-disabled="true"]')];
@@ -312,6 +466,7 @@ describe("FontFamilyRows #6603: 없는 글꼴이면 시스템 서체 + 1줄 알�
     const missingRow = disabledRows[0]!;
     expect(missingRow.getAttribute("data-value")).toBe("NoSuchFontOnThisDevice");
     expect(missingRow.textContent).toContain("이 기기에 없음");
+    expect(missingRow.querySelector("[data-font-sample]")).toBeNull();
     expect(missingRow.className).not.toContain("opacity-50");
     expect(missingRow.className).toContain("text-ink-muted");
 
@@ -360,7 +515,7 @@ describe("FontFamilyRows #6603: 없는 글꼴이면 시스템 서체 + 1줄 알�
 
     // Picking an installed Korean body font clears only the body missing notice.
     act(() => byId<HTMLButtonElement>(host, "font-sans-picker").click());
-    const apple = byId<HTMLElement>(document, "font-sans-group-korean").querySelector<HTMLElement>(
+    const apple = byId<HTMLElement>(document, "font-sans-group-language").querySelector<HTMLElement>(
       '[role="option"][data-value="Apple SD Gothic Neo"]'
     )!;
     act(() => apple.click());
@@ -388,7 +543,7 @@ describe("FontFamilyRows #6603: 목록 안 상태 글 5종 분리 + 읽기 실�
     expect(byId(hostUnsupported, "font-list").textContent).toContain(unsupportedText);
     seen.set("unsupported", unsupportedText);
 
-    // 2) loading -> error (+retry) -> empty(0) -> ok
+    // 2) loading -> empty(0) -> error (+retry) -> denied
     act(() => root?.unmount());
     root = null;
     hostEl?.remove();
@@ -462,7 +617,7 @@ describe("FontFamilyRows #6603: 키보드 전용 조작 · Tab/Shift+Tab 초점 
 
     const beforeBtn = byId<HTMLButtonElement>(host, "before-font-btn");
     const trigger = byId<HTMLButtonElement>(host, "font-sans-picker");
-    const manualToggle = byId<HTMLButtonElement>(host, "font-sans-manual-toggle");
+    const nextPicker = byId<HTMLButtonElement>(host, "font-mono-picker");
     act(() => trigger.focus());
 
     // Open with ArrowDown
@@ -502,12 +657,12 @@ describe("FontFamilyRows #6603: 키보드 전용 조작 · Tab/Shift+Tab 초점 
     expect(getAppearance().fontSans).toBe("Menlo");
     expect(document.activeElement).toBe(trigger);
 
-    // Tab closes the list and moves focus to the NEXT focusable control after trigger (not body)
+    // Tab closes the list and moves focus to the NEXT focusable control after trigger (font-mono-picker)
     pressKey(trigger, "ArrowDown");
     listbox = byId<HTMLElement>(document, "font-sans-listbox");
     pressKey(listbox, "Tab");
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
-    expect(document.activeElement).toBe(manualToggle);
+    expect(document.activeElement).toBe(nextPicker);
 
     // Shift+Tab closes the list and moves focus to the PREVIOUS focusable control before trigger
     act(() => trigger.focus());
@@ -611,7 +766,7 @@ describe("FontFamilyRows #6603: 키보드 전용 조작 · Tab/Shift+Tab 초점 
 });
 
 describe("FontFamilyRows #6603: 다국어 사전 7개 언어 완비", () => {
-  it("renders English dictionary copy by default without a Korean provider", () => {
+  it("renders English dictionary copy without a language group or manual input when using default en-US locale", () => {
     localStorage.setItem(
       APPEARANCE_STORAGE_KEY,
       JSON.stringify({
@@ -627,18 +782,22 @@ describe("FontFamilyRows #6603: 다국어 사전 7개 언어 완비", () => {
     const host = mount(<FontFamilyRows probeFont={() => "missing"} />);
 
     expect(byId(host, "font-sans-missing").textContent).toContain("isn't installed on this device");
-    expect(host.textContent).toContain("Enter by name");
+    expect(host.textContent).not.toContain("Enter by name");
+    expect(host.querySelector('[data-testid="font-sans-manual-toggle"]')).toBeNull();
 
     act(() => byId<HTMLButtonElement>(host, "font-sans-picker").click());
     const listbox = byId<HTMLElement>(document, "font-sans-listbox");
     expect(listbox.textContent).toContain("System font");
     expect(listbox.textContent).toContain("Default");
-    expect(listbox.textContent).toContain("Korean fonts");
+    expect(listbox.textContent).not.toContain("Korean fonts");
+    expect(listbox.querySelector('[data-testid="font-sans-group-language"]')).toBeNull();
     expect(listbox.textContent).toContain("Not installed");
-    expect(byId(document, "font-sans-installed-status").textContent).toContain("doesn't support reading installed fonts");
+    expect(byId(document, "font-sans-installed-status").textContent).toContain(
+      "can't read installed fonts"
+    );
   });
 
-  it("carries every settings.font.* key in all seven locale catalogs", () => {
+  it("carries every active settings.font.* key and omits removed manual-entry keys in all seven locale catalogs", () => {
     const locales = ["ko-KR", "en-US", "ja-JP", "zh-Hans", "zh-Hant", "es-419", "fr-FR"];
     const requiredKeys = [
       "settings.font.systemDefault",
@@ -648,6 +807,9 @@ describe("FontFamilyRows #6603: 다국어 사전 7개 언어 완비", () => {
       "settings.font.defaultBadge",
       "settings.font.samplePreview",
       "settings.font.groupKorean",
+      "settings.font.groupJapanese",
+      "settings.font.groupChineseSimplified",
+      "settings.font.groupChineseTraditional",
       "settings.font.groupInstalled",
       "settings.font.groupInstalledCount",
       "settings.font.groupInstalledMac",
@@ -655,12 +817,8 @@ describe("FontFamilyRows #6603: 다국어 사전 7개 언어 완비", () => {
       "settings.font.notInstalled",
       "settings.font.missingNotice",
       "settings.font.missingMonoNotice",
-      "settings.font.enterByName",
-      "settings.font.manualGuide",
       "settings.font.pickerBodyLabel",
       "settings.font.pickerCodeLabel",
-      "settings.font.installedEmpty",
-      "settings.font.listReadyDesktop",
       "settings.font.listIdleBrowser",
       "settings.font.listReadyBrowser",
       "settings.font.listLoading",
@@ -670,6 +828,12 @@ describe("FontFamilyRows #6603: 다국어 사전 7개 언어 완비", () => {
       "settings.font.listUnsupported",
       "settings.font.listEmpty",
     ];
+    const removedKeys = [
+      "settings.font.enterByName",
+      "settings.font.manualGuide",
+      "settings.font.installedEmpty",
+      "settings.font.listReadyDesktop",
+    ];
     const catalogRoot = resolve(resolveWebRoot(), "../../packages/momo-core/src/i18n/catalogs");
     for (const locale of locales) {
       const json = JSON.parse(
@@ -678,6 +842,9 @@ describe("FontFamilyRows #6603: 다국어 사전 7개 언어 완비", () => {
       for (const key of requiredKeys) {
         expect(typeof json[key], `${locale}:${key}`).toBe("string");
         expect(json[key].trim().length, `${locale}:${key}`).toBeGreaterThan(0);
+      }
+      for (const key of removedKeys) {
+        expect(json[key], `${locale}:${key} removed`).toBeUndefined();
       }
     }
   });

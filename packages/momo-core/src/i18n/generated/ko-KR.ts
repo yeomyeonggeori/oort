@@ -30224,10 +30224,16 @@ export const catalog: MessageCatalog = {
       "value": "기본"
     }
   ],
-  "settings.font.enterByName": [
+  "settings.font.groupChineseSimplified": [
     {
       "type": 0,
-      "value": "이름으로 적기"
+      "value": "중국어 간체 글꼴"
+    }
+  ],
+  "settings.font.groupChineseTraditional": [
+    {
+      "type": 0,
+      "value": "중국어 번체 글꼴"
     }
   ],
   "settings.font.groupInstalled": [
@@ -30264,34 +30270,34 @@ export const catalog: MessageCatalog = {
       "style": null
     }
   ],
+  "settings.font.groupJapanese": [
+    {
+      "type": 0,
+      "value": "일본어 글꼴"
+    }
+  ],
   "settings.font.groupKorean": [
     {
       "type": 0,
       "value": "한글 글꼴"
     }
   ],
-  "settings.font.installedEmpty": [
-    {
-      "type": 0,
-      "value": "불러온 설치 글꼴이 없어요."
-    }
-  ],
   "settings.font.listDenied": [
     {
       "type": 0,
-      "value": "글꼴 목록을 볼 권한이 없어요. 브라우저의 사이트 설정에서 허용하거나, 이름을 직접 입력해 주세요."
+      "value": "글꼴 목록을 볼 권한이 없어요. 브라우저의 사이트 설정에서 허용해 주세요."
     }
   ],
   "settings.font.listEmpty": [
     {
       "type": 0,
-      "value": "불러올 수 있는 글꼴이 없어요. 이름을 직접 입력해 주세요."
+      "value": "불러올 수 있는 설치 글꼴이 없어요."
     }
   ],
   "settings.font.listError": [
     {
       "type": 0,
-      "value": "글꼴 목록을 불러오지 못했어요. 다시 시도하거나, 이름을 직접 입력해 주세요."
+      "value": "글꼴 목록을 불러오지 못했어요. 다시 시도해 주세요."
     }
   ],
   "settings.font.listIdleBrowser": [
@@ -30318,22 +30324,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "개를 불러왔어요. 위 목록에서 고르거나 이름으로 적을 수 있어요."
-    }
-  ],
-  "settings.font.listReadyDesktop": [
-    {
-      "type": 0,
-      "value": "이 맥에 설치된 글꼴 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": "개를 불러왔어요. 위 목록에서 고르거나 이름으로 적을 수 있어요."
+      "value": "개를 불러왔어요. 위 목록에서 고를 수 있어요."
     }
   ],
   "settings.font.listRetry": [
@@ -30345,13 +30336,7 @@ export const catalog: MessageCatalog = {
   "settings.font.listUnsupported": [
     {
       "type": 0,
-      "value": "이 앱에서는 설치된 글꼴 목록을 볼 수 없어요. 글꼴 이름을 직접 입력해 주세요."
-    }
-  ],
-  "settings.font.manualGuide": [
-    {
-      "type": 0,
-      "value": "목록에 없는 글꼴은 이름을 직접 적을 수 있어요. 이 기기에 없는 글꼴이면 시스템 서체로 보여요."
+      "value": "이 브라우저에서는 설치된 글꼴 목록을 읽을 수 없어, 시스템 서체와 목록에 보이는 글꼴만 고를 수 있어요."
     }
   ],
   "settings.font.missingMonoNotice": [

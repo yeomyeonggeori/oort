@@ -4050,23 +4050,22 @@ export const messageKeys = [
   "settings.connectionLog.wakeLate",
   "settings.connectionLog.windowHidden",
   "settings.font.defaultBadge",
-  "settings.font.enterByName",
+  "settings.font.groupChineseSimplified",
+  "settings.font.groupChineseTraditional",
   "settings.font.groupInstalled",
   "settings.font.groupInstalledCount",
   "settings.font.groupInstalledMac",
   "settings.font.groupInstalledMacCount",
+  "settings.font.groupJapanese",
   "settings.font.groupKorean",
-  "settings.font.installedEmpty",
   "settings.font.listDenied",
   "settings.font.listEmpty",
   "settings.font.listError",
   "settings.font.listIdleBrowser",
   "settings.font.listLoading",
   "settings.font.listReadyBrowser",
-  "settings.font.listReadyDesktop",
   "settings.font.listRetry",
   "settings.font.listUnsupported",
-  "settings.font.manualGuide",
   "settings.font.missingMonoNotice",
   "settings.font.missingNotice",
   "settings.font.notInstalled",
@@ -10918,7 +10917,8 @@ export const argumentSpecs = {
   "settings.connectionLog.wakeLate": {},
   "settings.connectionLog.windowHidden": {},
   "settings.font.defaultBadge": {},
-  "settings.font.enterByName": {},
+  "settings.font.groupChineseSimplified": {},
+  "settings.font.groupChineseTraditional": {},
   "settings.font.groupInstalled": {},
   "settings.font.groupInstalledCount": {
     "count": "number"
@@ -10927,8 +10927,8 @@ export const argumentSpecs = {
   "settings.font.groupInstalledMacCount": {
     "count": "number"
   },
+  "settings.font.groupJapanese": {},
   "settings.font.groupKorean": {},
-  "settings.font.installedEmpty": {},
   "settings.font.listDenied": {},
   "settings.font.listEmpty": {},
   "settings.font.listError": {},
@@ -10937,12 +10937,8 @@ export const argumentSpecs = {
   "settings.font.listReadyBrowser": {
     "count": "number"
   },
-  "settings.font.listReadyDesktop": {
-    "count": "number"
-  },
   "settings.font.listRetry": {},
   "settings.font.listUnsupported": {},
-  "settings.font.manualGuide": {},
   "settings.font.missingMonoNotice": {
     "name": "string"
   },
@@ -16996,23 +16992,22 @@ export interface MessageArgs {
   "settings.connectionLog.wakeLate": Record<string, never>;
   "settings.connectionLog.windowHidden": Record<string, never>;
   "settings.font.defaultBadge": Record<string, never>;
-  "settings.font.enterByName": Record<string, never>;
+  "settings.font.groupChineseSimplified": Record<string, never>;
+  "settings.font.groupChineseTraditional": Record<string, never>;
   "settings.font.groupInstalled": Record<string, never>;
   "settings.font.groupInstalledCount": { count: number };
   "settings.font.groupInstalledMac": Record<string, never>;
   "settings.font.groupInstalledMacCount": { count: number };
+  "settings.font.groupJapanese": Record<string, never>;
   "settings.font.groupKorean": Record<string, never>;
-  "settings.font.installedEmpty": Record<string, never>;
   "settings.font.listDenied": Record<string, never>;
   "settings.font.listEmpty": Record<string, never>;
   "settings.font.listError": Record<string, never>;
   "settings.font.listIdleBrowser": Record<string, never>;
   "settings.font.listLoading": Record<string, never>;
   "settings.font.listReadyBrowser": { count: number };
-  "settings.font.listReadyDesktop": { count: number };
   "settings.font.listRetry": Record<string, never>;
   "settings.font.listUnsupported": Record<string, never>;
-  "settings.font.manualGuide": Record<string, never>;
   "settings.font.missingMonoNotice": { name: string };
   "settings.font.missingNotice": { name: string };
   "settings.font.notInstalled": Record<string, never>;

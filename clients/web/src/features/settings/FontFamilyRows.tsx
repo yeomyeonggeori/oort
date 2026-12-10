@@ -1,46 +1,55 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { resetUserFonts, setUserFonts, useFontMono, useFontSans } from "@/design/theme";
 import {
   applyUserFonts,
   buildFontPickerGroups,
   effectiveUserFonts,
-  FONT_NAME_MAX,
   installedFontsSource,
   loadAvailableFontFamilies,
-  normalizeFontKey,
   parseFontName,
   probeFontInstalled,
   resolveFontAvailability,
   setMissingUserFontNames,
   type FontKind,
+  type FontLanguageGroup,
   type FontProbe,
   type InstalledFontsResult,
   type InstalledFontsSource,
 } from "@/design/userFont";
 import { Button } from "@/design/ui/button";
-import { Input } from "@/design/ui/input";
-import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
 import { FontPicker, type FontPickerListStatus } from "./FontPicker";
 import { SettingsRow } from "./shell/SettingsRow";
 
 // =============================================================================
 // 설정 > 모양 > 글꼴 (#3774 단계 2, #6603 시안 8 C9 ④).
 //
-// 기본은 시스템 서체다. 본문·코드 두 줄에서 목록(위에 한글 글꼴 묶음, 아래에 이 기기에
-// 설치된 글꼴)으로 고르거나 유령 단추 「이름으로 적기」를 펼쳐 이름을 직접 적는다
-// (글꼴 파일 0개, 바깥 요청 0건).
+// 기본은 시스템 서체다. 본문·코드 두 줄에서 목록(글꼴 파일 0개, 바깥 요청 0건)으로만 고른다.
+// 묶음 차례는 앱 언어에 맞춘다:
+//   - 한국어 · 일본어 · 중국어 간체 · 중국어 번체: 「시스템 서체」 아래 해당 언어 글꼴 묶음 →
+//     이 기기에 설치된 글꼴 묶음.
+//   - 영어 · 스페인어 · 프랑스어 등: 언어 묶음 없이 「시스템 서체」 다음에 설치된 글꼴 묶음.
 //
 // 설치된 글꼴 목록:
 //   - 맥 데스크탑 앱: 옛 「설치된 글꼴」 줄은 없애고, 0-인자 `installed_fonts_list` 명령으로
 //     진입·목록 열림 때 스스로 이름만 조회한다.
 //   - 브라우저: `queryLocalFonts`가 있는 곳에서는 권한 몸짓이 필요하므로 「설치된 글꼴 불러오기」
-//     단추를 남기고, 불러온 목록을 위 고르기에 채운다.
-//   - 저장된 글꼴이 이 기기에 없으면 시스템 서체로 그리고 그 줄에 한 줄 알림을 세운다.
+//     단추를 남기고, 목록을 읽을 수 없는 브라우저에서는 선택 가능한 범위를 한 줄 안내로 말한다.
+//   - 예전에 저장해 둔 글꼴이 이 기기에 없으면 시스템 서체로 그리고 그 줄에 한 줄 알림과 목록 안
+//     「이 기기에 없음」 줄을 세우며, 「기본으로 되돌리기」로 지울 수 있다.
 // =============================================================================
 
-const REASON: Record<"chars" | "long", string> = {
-  chars: "글꼴 이름에는 글자, 숫자, 공백, 점, 밑줄, 하이픈, +, &만 쓸 수 있어요.",
-  long: `글꼴 이름은 ${FONT_NAME_MAX}자까지만 쓸 수 있어요.`,
+const LANGUAGE_GROUP_HEADING_KEY: Record<
+  FontLanguageGroup,
+  | "settings.font.groupKorean"
+  | "settings.font.groupJapanese"
+  | "settings.font.groupChineseSimplified"
+  | "settings.font.groupChineseTraditional"
+> = {
+  ko: "settings.font.groupKorean",
+  ja: "settings.font.groupJapanese",
+  "zh-Hans": "settings.font.groupChineseSimplified",
+  "zh-Hant": "settings.font.groupChineseTraditional",
 };
 
 type ListState = { status: "idle" } | { status: "loading" } | InstalledFontsResult;
@@ -59,10 +68,11 @@ export function FontFamilyRows({
   installedSourceOverride,
   loadFontsOverride,
 }: FontFamilyRowsProps = {}) {
-  const t = useFormatMessage();
+  const localeService = useLocaleService();
+  const t = localeService.formatMessage;
+  const appLocale = localeService.context.messageLocale;
   const fontSans = useFontSans();
   const fontMono = useFontMono();
-  const listId = useId();
   const source: InstalledFontsSource = installedSourceOverride ?? installedFontsSource();
   const fetchFonts = loadFontsOverride ?? loadAvailableFontFamilies;
   const [families, setFamilies] = useState<string[]>([]);
@@ -129,12 +139,24 @@ export function FontFamilyRows({
   }, [fontSans, fontMono, sansAvailability, monoAvailability, sansMissing, monoMissing]);
 
   const sansGroups = useMemo(
-    () => buildFontPickerGroups({ kind: "sans", installedFamilies: authoritativeFamilies, probe: probeFont }),
-    [authoritativeFamilies, probeFont]
+    () =>
+      buildFontPickerGroups({
+        kind: "sans",
+        locale: appLocale,
+        installedFamilies: authoritativeFamilies,
+        probe: probeFont,
+      }),
+    [appLocale, authoritativeFamilies, probeFont]
   );
   const monoGroups = useMemo(
-    () => buildFontPickerGroups({ kind: "mono", installedFamilies: authoritativeFamilies, probe: probeFont }),
-    [authoritativeFamilies, probeFont]
+    () =>
+      buildFontPickerGroups({
+        kind: "mono",
+        locale: appLocale,
+        installedFamilies: authoritativeFamilies,
+        probe: probeFont,
+      }),
+    [appLocale, authoritativeFamilies, probeFont]
   );
 
   // 줄 밖 안내와 목록 안 상태 문구는 같은 사전 키(같은 낱말)를 쓴다.
@@ -175,12 +197,13 @@ export function FontFamilyRows({
   }, [list.status, families.length, t]);
 
   const installedGroupInfo = (installedCount: number) => {
-    // 브라우저 불러오기 전(idle)과 API 없음(unsupported)은 둘째 묶음 헤더를 그리지 않는다.
+    // 브라우저 불러오기 전(idle)과 API 없음(unsupported)은 설치 글꼴 묶음 헤더를 그리지 않는다.
     const showGroup =
       source === "desktop"
         ? installedCount > 0 || list.status !== "ok" || families.length === 0
         : source === "browser"
-          ? list.status !== "idle" && (installedCount > 0 || list.status !== "ok" || families.length === 0)
+          ? list.status !== "idle" &&
+            (installedCount > 0 || list.status !== "ok" || families.length === 0)
           : false;
     const label =
       source === "desktop"
@@ -199,14 +222,9 @@ export function FontFamilyRows({
 
   return (
     <>
-      <datalist id={listId}>
-        {families.map((family) => (
-          <option key={family} value={family} />
-        ))}
-      </datalist>
       <SettingsRow
         label="본문 글꼴"
-        description="메시지와 설정 같은 앱 전체 글자에 써요. 비워 두면 시스템 서체예요."
+        description="메시지와 설정 같은 앱 전체 글자에 써요. 기본은 시스템 서체예요."
         labelId="font-sans-label"
         descriptionId="font-sans-hint"
         stack
@@ -222,15 +240,12 @@ export function FontFamilyRows({
           installedStatusLabel={listStatusMessage}
           onPickerOpen={onPickerOpen}
           onRetryList={loadList}
-          listId={listId}
-          families={families}
-          placeholder="예: Pretendard"
           testId="font-sans"
         />
       </SettingsRow>
       <SettingsRow
         label="코드 글꼴"
-        description="코드 블록, 명령어, 숫자 열에 써요. 비워 두면 시스템 고정폭 서체예요."
+        description="코드 블록, 명령어, 숫자 열에 써요. 기본은 시스템 고정폭 서체예요."
         labelId="font-mono-label"
         descriptionId="font-mono-hint"
         stack
@@ -246,9 +261,6 @@ export function FontFamilyRows({
           installedStatusLabel={listStatusMessage}
           onPickerOpen={onPickerOpen}
           onRetryList={loadList}
-          listId={listId}
-          families={families}
-          placeholder="예: D2Coding"
           testId="font-mono"
         />
       </SettingsRow>
@@ -275,7 +287,12 @@ export function FontFamilyRows({
           ) : null}
         </SettingsRow>
       ) : null}
-      <SettingsRow label="미리보기" description="적용한 글꼴이 이렇게 보여요." stack testId="font-preview-row">
+      <SettingsRow
+        label="미리보기"
+        description="적용한 글꼴이 이렇게 보여요."
+        stack
+        testId="font-preview-row"
+      >
         <div
           data-testid="font-preview"
           className="flex w-full min-w-0 flex-col gap-2 rounded-lg bg-surface-muted p-4"
@@ -288,7 +305,11 @@ export function FontFamilyRows({
           </code>
         </div>
       </SettingsRow>
-      <SettingsRow label="되돌리기" description="두 칸을 비우고 시스템 서체로 돌아가요." testId="font-reset-row">
+      <SettingsRow
+        label="되돌리기"
+        description="본문과 코드 글꼴을 시스템 서체로 되돌려요."
+        testId="font-reset-row"
+      >
         <Button
           type="button"
           variant="secondary"
@@ -304,18 +325,6 @@ export function FontFamilyRows({
   );
 }
 
-function isStoredFontInGroups(
-  stored: string | undefined,
-  groups: ReturnType<typeof buildFontPickerGroups>
-): boolean {
-  if (stored === undefined) return true;
-  const key = normalizeFontKey(stored);
-  return (
-    groups.korean.some((opt) => opt.installed && normalizeFontKey(opt.name) === key) ||
-    groups.installed.some((opt) => opt.installed && normalizeFontKey(opt.name) === key)
-  );
-}
-
 function FontField({
   kind,
   stored,
@@ -327,9 +336,6 @@ function FontField({
   installedStatusLabel,
   onPickerOpen,
   onRetryList,
-  listId,
-  families,
-  placeholder,
   testId,
 }: {
   kind: FontKind;
@@ -342,79 +348,24 @@ function FontField({
   installedStatusLabel: string | undefined;
   onPickerOpen: () => void;
   onRetryList: () => Promise<void>;
-  listId: string;
-  families: string[];
-  placeholder: string;
   testId: string;
 }) {
-  const t = useFormatMessage();
-  const errorId = useId();
+  const localeService = useLocaleService();
+  const t = localeService.formatMessage;
   const missingId = useId();
-  const inputId = useId();
-  const manualFormId = useId();
-  const manualToggleId = useId();
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  const storedInList = useMemo(() => isStoredFontInGroups(stored, groups), [stored, groups]);
-  const shouldStartManualOpen = Boolean(stored && listStatus !== "loading" && !storedInList);
-
-  const [manualOpen, setManualOpen] = useState(shouldStartManualOpen);
-  const [draft, setDraft] = useState(stored ?? "");
-  const [problem, setProblem] = useState<string | null>(null);
-  const lastAutoKeyRef = useRef(`${stored ?? ""}|${listStatus}|${storedInList}`);
-
-  // 저장값이 목록에 없는 이름으로 바뀌거나 목록 로딩 후 목록 밖으로 판명되면 입력 칸을 펼친다.
-  useEffect(() => {
-    const nextKey = `${stored ?? ""}|${listStatus}|${storedInList}`;
-    if (nextKey === lastAutoKeyRef.current) return;
-    lastAutoKeyRef.current = nextKey;
-    if (stored && listStatus !== "loading" && !storedInList) {
-      setManualOpen(true);
-    }
-  }, [stored, listStatus, storedInList]);
-
-  // 되돌리기나 다른 탭의 변경이 저장값을 바꾸면 칸도 따라간다.
-  useEffect(() => {
-    setDraft(stored ?? "");
-    setProblem(null);
-  }, [stored]);
 
   function commit(value: string) {
     const result = parseFontName(value);
-    if (!result.ok) {
-      setProblem(REASON[result.reason]);
-      return;
-    }
-    setProblem(null);
-    setUserFonts(kind === "sans" ? { fontSans: result.name ?? null } : { fontMono: result.name ?? null });
+    if (!result.ok) return;
+    setUserFonts(
+      kind === "sans" ? { fontSans: result.name ?? null } : { fontMono: result.name ?? null }
+    );
   }
 
-  function onSubmit(event: FormEvent) {
-    event.preventDefault();
-    commit(draft);
-  }
-
-  function toggleManual() {
-    setManualOpen((prev) => {
-      const next = !prev;
-      if (next) {
-        requestAnimationFrame(() => inputRef.current?.focus());
-      }
-      return next;
-    });
-  }
-
-  const applied = parseFontName(draft);
-  const unchanged = applied.ok && applied.name === stored;
-
+  const languageGroupLabel = groups.languageGroup
+    ? t(LANGUAGE_GROUP_HEADING_KEY[groups.languageGroup])
+    : undefined;
   const pickerDescribedBy = missing ? `font-${kind}-hint ${missingId}` : `font-${kind}-hint`;
-  const inputDescribedBy = [
-    `font-${kind}-hint`,
-    missing ? missingId : null,
-    problem ? errorId : null,
-  ]
-    .filter(Boolean)
-    .join(" ");
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-2">
@@ -433,13 +384,11 @@ function FontField({
             : t("settings.font.systemMonoDefault")
         }
         defaultOptionLabel={
-          kind === "sans"
-            ? t("settings.font.systemName")
-            : t("settings.font.systemMonoName")
+          kind === "sans" ? t("settings.font.systemName") : t("settings.font.systemMonoName")
         }
         defaultBadgeLabel={t("settings.font.defaultBadge")}
         samplePreviewLabel={t("settings.font.samplePreview")}
-        koreanGroupLabel={t("settings.font.groupKorean")}
+        languageGroupLabel={languageGroupLabel}
         installedGroupLabel={installedGroupLabel}
         showInstalledGroup={showInstalledGroup}
         notInstalledLabel={t("settings.font.notInstalled")}
@@ -454,57 +403,6 @@ function FontField({
         ariaDescribedBy={pickerDescribedBy}
         testId={testId}
       />
-      <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-2">
-        <p className="min-w-0 flex-1 break-keep text-meta text-ink-muted" data-testid={`${testId}-manual-guide`}>
-          {t("settings.font.manualGuide")}
-        </p>
-        <Button
-          id={manualToggleId}
-          type="button"
-          variant="ghost"
-          size="sm"
-          aria-expanded={manualOpen}
-          aria-controls={manualFormId}
-          onClick={toggleManual}
-          data-testid={`${testId}-manual-toggle`}
-          className="shrink-0"
-        >
-          {t("settings.font.enterByName")}
-        </Button>
-      </div>
-      {manualOpen ? (
-        <form id={manualFormId} onSubmit={onSubmit} className="flex w-full min-w-0 flex-col gap-1" noValidate>
-          <div className="flex min-w-0 items-center gap-2">
-            <Input
-              ref={inputRef}
-              id={inputId}
-              type="text"
-              value={draft}
-              list={listId}
-              placeholder={placeholder}
-              autoComplete="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              maxLength={FONT_NAME_MAX * 2}
-              aria-labelledby={`font-${kind}-label ${manualToggleId}`}
-              aria-describedby={inputDescribedBy}
-              aria-invalid={problem ? true : undefined}
-              className={problem ? "border-danger" : undefined}
-              data-testid={`${testId}-input`}
-              onChange={(event) => {
-                const value = event.target.value;
-                setDraft(value);
-                setProblem(null);
-                // 후보를 골랐다면(목록과 정확히 같은 이름) 바로 적용한다.
-                if (families.includes(value)) commit(value);
-              }}
-            />
-            <Button type="submit" size="sm" disabled={unchanged} data-testid={`${testId}-apply`}>
-              글꼴 적용하기
-            </Button>
-          </div>
-        </form>
-      ) : null}
       {missing && stored ? (
         <p
           id={missingId}
@@ -515,11 +413,6 @@ function FontField({
           {kind === "sans"
             ? t("settings.font.missingNotice", { name: stored })
             : t("settings.font.missingMonoNotice", { name: stored })}
-        </p>
-      ) : null}
-      {problem ? (
-        <p id={errorId} role="alert" className="break-keep text-meta text-danger" data-testid={`${testId}-error`}>
-          {problem}
         </p>
       ) : null}
     </div>

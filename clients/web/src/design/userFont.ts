@@ -25,16 +25,37 @@ import {
   parseFontName,
   type FontNameResult,
 } from "@momo/core/design/fontName";
+import {
+  FONT_GROUP_CANDIDATES,
+  KOREAN_MONO_FONT_CANDIDATES,
+  KOREAN_SANS_FONT_CANDIDATES,
+  fontLanguageGroupForLocale,
+  isLanguageFontFamily,
+  languageFontCandidates,
+  normalizeFontKey,
+  type FontKind,
+  type FontLanguageGroup,
+} from "@momo/core/design/fontGroups";
 import { isMacDesktop, listDesktopInstalledFonts } from "@/lib/tauri";
 
-// 이름 규칙(허용 목록·길이 상한·거절 이유)은 core `fontName.ts`로 옮겼다(AP-1a #4186): 외양
-// 레코드 v2가 글꼴을 같이 들고 가야 해서 레코드를 읽는 core가 같은 규칙으로 값을 거른다.
-// 이 파일은 그것을 다시 내보내고 적용(CSSOM 변수 + 속성), 설치된 글꼴 목록, 한글 글꼴 묶음,
-// 없는 글꼴 판정을 맡는다.
-export { FONT_NAME_MAX, FONT_NAME_PATTERN, normalizeFontName, parseFontName };
-export type { FontNameResult };
+// 이름 규칙(허용 목록·길이 상한·거절 이유)과 앱 언어별 글꼴 묶음 상수는 core(`fontName.ts`·
+// `fontGroups.ts`)에 둔다. 이 파일은 그것을 다시 내보내고 적용(CSSOM 변수 + 속성), 설치된 글꼴 목록,
+// 앱 언어별 글꼴 묶음 구성, 없는 글꼴 판정을 맡는다.
+export {
+  FONT_GROUP_CANDIDATES,
+  FONT_NAME_MAX,
+  FONT_NAME_PATTERN,
+  KOREAN_MONO_FONT_CANDIDATES,
+  KOREAN_SANS_FONT_CANDIDATES,
+  fontLanguageGroupForLocale,
+  isLanguageFontFamily,
+  languageFontCandidates,
+  normalizeFontKey,
+  normalizeFontName,
+  parseFontName,
+};
+export type { FontKind, FontLanguageGroup, FontNameResult };
 
-export type FontKind = "sans" | "mono";
 export type FontAvailability = "installed" | "missing" | "unknown";
 
 const FONT_SANS_VARIABLE = "--font-user-sans";
@@ -145,94 +166,6 @@ export function applyUserFonts(
   applyOne(target.documentElement, mono, FONT_MONO_VARIABLE, FONT_MONO_ATTRIBUTE, "--font-mono");
 }
 
-// ---- 한글 글꼴 묶음 (이름만, 글꼴 파일 0개, #6603) ---------------------------
-
-/** 본문 한글 글꼴 추천 이름 목록. 파일은 싣지도 내려받지도 않는다. */
-export const KOREAN_SANS_FONT_CANDIDATES: readonly string[] = [
-  "Apple SD Gothic Neo",
-  "Pretendard",
-  "Noto Sans KR",
-  "IBM Plex Sans KR",
-  "SUIT",
-  "Spoqa Han Sans Neo",
-  "Nanum Gothic",
-  "Malgun Gothic",
-];
-
-/** 코드(고정폭) 한글 글꼴 추천 이름 목록. 파일은 싣지도 내려받지도 않는다. */
-export const KOREAN_MONO_FONT_CANDIDATES: readonly string[] = [
-  "D2Coding",
-  "NanumGothicCoding",
-  "Noto Sans Mono CJK KR",
-  "Sarasa Mono K",
-];
-
-const EXTRA_KOREAN_SANS_KEYS = new Set(
-  [
-    "AppleGothic",
-    "AppleMyungjo",
-    "Batang",
-    "Dotum",
-    "Gowun Batang",
-    "Gowun Dodum",
-    "Gulim",
-    "GungSeo",
-    "Gungsuh",
-    "HeadLineA",
-    "KoPubWorldBatang",
-    "KoPubWorldDotum",
-    "MaruBuri",
-    "Nanum Myeongjo",
-    "NanumBarunGothic",
-    "NanumGothic",
-    "NanumMyeongjo",
-    "NanumSquare",
-    "NanumSquare Neo",
-    "Noto Sans CJK KR",
-    "Noto Serif KR",
-    "Paperlogy",
-    "PCMyungjo",
-    "PilGi",
-    "Pretendard JP",
-    "Pretendard STD",
-    "Pretendard Variable",
-    "RIDIBatang",
-    "Spoqa Han Sans",
-    "SUIT Variable",
-    "Wanted Sans",
-    "Wanted Sans Variable",
-  ].map((name) => normalizeFontKey(name))
-);
-
-const EXTRA_KOREAN_MONO_KEYS = new Set(
-  ["D2CodingLigature", "Nanum Gothic Coding", "Sarasa Fixed K", "Sarasa Term K"].map((name) =>
-    normalizeFontKey(name)
-  )
-);
-
-const HANGUL_FONT_NAME_RE = /[\u1100-\u11FF\u3130-\u318F\uAC00-\uD7A3]/;
-
-/** 대소문자·NFC 정규화 차이를 흡수하는 비교 키. */
-export function normalizeFontKey(name: string): string {
-  return name.normalize("NFC").toLocaleLowerCase();
-}
-
-export function koreanFontCandidates(kind: FontKind): readonly string[] {
-  return kind === "sans" ? KOREAN_SANS_FONT_CANDIDATES : KOREAN_MONO_FONT_CANDIDATES;
-}
-
-/** 설치된 글꼴 이름이 한글 글꼴 묶음에 오를 만한 이름인지 판정한다. */
-export function isKoreanFontFamily(name: string, kind: FontKind): boolean {
-  const key = normalizeFontKey(name);
-  if (koreanFontCandidates(kind).some((candidate) => normalizeFontKey(candidate) === key)) {
-    return true;
-  }
-  if (kind === "sans") {
-    return HANGUL_FONT_NAME_RE.test(name) || EXTRA_KOREAN_SANS_KEYS.has(key);
-  }
-  return EXTRA_KOREAN_MONO_KEYS.has(key);
-}
-
 // ---- 이 기기 설치 여부 판정 (네트워크 0건, #6603) ----------------------------
 
 export interface MeasureTextContext {
@@ -243,13 +176,15 @@ export interface MeasureTextContext {
 export type FontProbe = (family: string) => FontAvailability;
 
 const PROBE_BASES = ["monospace", "sans-serif", "serif"] as const;
-// 라틴·한글 글리프를 섞어 두 문자열로 비교해 우연한 폭 일치를 피한다.
-// direct-copy 랫칫이 문구로 오인하지 않도록 한글 샘플은 코드포인트로 조립한다.
+// 라틴·한글·가나·한자 글리프를 섞어 두 문자열로 비교해 우연한 폭 일치를 피한다.
+// direct-copy 랫칫이 문구로 오인하지 않도록 비라틴 샘플은 코드포인트로 조립한다.
 const PROBE_HANGUL_A = String.fromCodePoint(0xac00, 0xb098, 0xb2e4, 0xb77c, 0xb9c8, 0xbc14, 0xc0ac);
 const PROBE_HANGUL_B = String.fromCodePoint(0xd55c, 0xae00, 0xae00, 0xaf34, 0xd655, 0xc778);
+const PROBE_KANA = String.fromCodePoint(0x3042, 0x3044, 0x3046, 0x3048, 0x304a);
+const PROBE_HAN = String.fromCodePoint(0x6c49, 0x6f22, 0x5b57, 0x6c38, 0x548c);
 const PROBE_SAMPLES = [
-  `mmmmmmmmmmlli 0123456789 ${PROBE_HANGUL_A}`,
-  `WWWWWWiiiiii gq!@# ${PROBE_HANGUL_B}`,
+  `mmmmmmmmmmlli 0123456789 ${PROBE_HANGUL_A} ${PROBE_KANA}`,
+  `WWWWWWiiiiii gq!@# ${PROBE_HANGUL_B} ${PROBE_HAN}`,
 ] as const;
 
 let cachedProbeCanvas: HTMLCanvasElement | null = null;
@@ -321,23 +256,30 @@ export interface FontPickerOption {
 }
 
 export interface FontPickerGroups {
-  /** 첫 묶음: 이 기기에 설치된 한글 글꼴(추천 순 + 추가 설치 한글 글꼴). 없는 글꼴은 그리지 않는다. */
-  korean: FontPickerOption[];
-  /** 둘째 묶음: 이 기기에 설치된 나머지 글꼴(가나다·알파벳순, 첫 묶음과 중복 0). */
+  /** 현재 앱 언어에 해당하는 글꼴 묶음 ID. 영어 · 스페인어 · 프랑스어 등은 null. */
+  languageGroup: FontLanguageGroup | null;
+  /** 첫 묶음: 현재 앱 언어의 설치된 글꼴(추천 순 + 추가 설치 글꼴). 없는 글꼴은 그리지 않는다. */
+  language: FontPickerOption[];
+  /** 다음 묶음: 이 기기에 설치된 나머지 글꼴(가나다·알파벳순, 첫 묶음과 중복 0). */
   installed: FontPickerOption[];
 }
 
 /**
- * 글꼴 고르개 목록의 두 묶음을 만든다(#6603, 시안 8 C9 ④).
- * - 첫 묶음: 이 기기에 설치된 한글 글꼴만 담는다(이 기기에 없는 추천 글꼴은 그리지 않는다).
- * - 둘째 묶음: 이 기기에 설치된 나머지 글꼴(중복 없음).
+ * 글꼴 고르개 목록의 묶음을 앱 언어에 맞춰 만든다(#6603).
+ * - 한국어 · 일본어 · 중국어 간체 · 중국어 번체: 해당 언어의 설치된 글꼴을 첫 묶음에 담고,
+ *   나머지 설치 글꼴을 다음 묶음에 담는다(이 기기에 없는 글꼴은 그리지 않는다).
+ * - 영어 · 스페인어 · 프랑스어 등 나머지 언어: 언어 묶음 없이(`languageGroup: null`, `language: []`)
+ *   설치된 모든 글꼴을 `installed` 묶음에 담는다.
  */
 export function buildFontPickerGroups(params: {
   kind: FontKind;
+  locale?: string | null;
   installedFamilies: readonly string[] | null;
   probe?: FontProbe;
 }): FontPickerGroups {
-  const { kind, installedFamilies, probe = probeFontInstalled } = params;
+  const { kind, locale, installedFamilies, probe = probeFontInstalled } = params;
+  const languageGroup = fontLanguageGroupForLocale(locale);
+
   const installedByKey = new Map<string, string>();
   if (installedFamilies !== null) {
     for (const raw of installedFamilies) {
@@ -349,36 +291,38 @@ export function buildFontPickerGroups(params: {
     }
   }
 
-  const koreanSeen = new Set<string>();
-  const koreanInstalled: FontPickerOption[] = [];
+  const languageSeen = new Set<string>();
+  const languageInstalled: FontPickerOption[] = [];
 
-  for (const candidate of koreanFontCandidates(kind)) {
-    const key = normalizeFontKey(candidate);
-    if (koreanSeen.has(key)) continue;
-    koreanSeen.add(key);
+  if (languageGroup !== null) {
+    for (const candidate of languageFontCandidates(languageGroup, kind)) {
+      const key = normalizeFontKey(candidate);
+      if (languageSeen.has(key)) continue;
+      languageSeen.add(key);
+
+      if (installedFamilies !== null) {
+        const matched = installedByKey.get(key);
+        if (matched !== undefined) {
+          languageInstalled.push({ name: matched, installed: true });
+        }
+      } else if (probe(candidate) === "installed") {
+        languageInstalled.push({ name: candidate, installed: true });
+      }
+    }
 
     if (installedFamilies !== null) {
-      const matched = installedByKey.get(key);
-      if (matched !== undefined) {
-        koreanInstalled.push({ name: matched, installed: true });
+      const extraLanguage: string[] = [];
+      for (const [key, family] of installedByKey.entries()) {
+        if (languageSeen.has(key)) continue;
+        if (isLanguageFontFamily(family, languageGroup, kind)) {
+          languageSeen.add(key);
+          extraLanguage.push(family);
+        }
       }
-    } else if (probe(candidate) === "installed") {
-      koreanInstalled.push({ name: candidate, installed: true });
-    }
-  }
-
-  if (installedFamilies !== null) {
-    const extraKorean: string[] = [];
-    for (const [key, family] of installedByKey.entries()) {
-      if (koreanSeen.has(key)) continue;
-      if (isKoreanFontFamily(family, kind)) {
-        koreanSeen.add(key);
-        extraKorean.push(family);
+      extraLanguage.sort((a, b) => a.localeCompare(b));
+      for (const family of extraLanguage) {
+        languageInstalled.push({ name: family, installed: true });
       }
-    }
-    extraKorean.sort((a, b) => a.localeCompare(b));
-    for (const family of extraKorean) {
-      koreanInstalled.push({ name: family, installed: true });
     }
   }
 
@@ -386,7 +330,7 @@ export function buildFontPickerGroups(params: {
   if (installedFamilies !== null) {
     const remaining: string[] = [];
     for (const [key, family] of installedByKey.entries()) {
-      if (!koreanSeen.has(key)) remaining.push(family);
+      if (!languageSeen.has(key)) remaining.push(family);
     }
     remaining.sort((a, b) => a.localeCompare(b));
     for (const family of remaining) {
@@ -395,7 +339,8 @@ export function buildFontPickerGroups(params: {
   }
 
   return {
-    korean: koreanInstalled,
+    languageGroup,
+    language: languageInstalled,
     installed: restInstalled,
   };
 }

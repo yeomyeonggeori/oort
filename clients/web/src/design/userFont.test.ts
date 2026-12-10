@@ -4,6 +4,7 @@ import {
   buildFontPickerGroups,
   canQueryLocalFonts,
   effectiveUserFonts,
+  FONT_GROUP_CANDIDATES,
   FONT_NAME_MAX,
   FONT_NAME_PATTERN,
   fontStack,
@@ -212,45 +213,99 @@ describe("missing font fallback & availability (#6603)", () => {
 });
 
 describe("buildFontPickerGroups (#6603)", () => {
-  it("puts only installed Korean fonts in the first group, drops uninstalled/Windows-only names, and puts remaining installed fonts below", () => {
+  it("puts only installed Korean fonts in the language group for ko-KR and puts remaining installed fonts below", () => {
     const groups = buildFontPickerGroups({
       kind: "sans",
+      locale: "ko-KR",
       installedFamilies: [
         "Menlo",
         "Arial",
         "Apple SD Gothic Neo",
         "AppleMyungjo",
         "나눔바른고딕",
+        "Hiragino Sans",
         ".AppleSystemUIFont",
       ],
     });
 
-    expect(groups.korean).toEqual([
+    expect(groups.languageGroup).toBe("ko");
+    expect(groups.language).toEqual([
       { name: "Apple SD Gothic Neo", installed: true },
       { name: "AppleMyungjo", installed: true },
       { name: "나눔바른고딕", installed: true },
     ]);
     // Uninstalled recommendations (including Windows-only Malgun Gothic) are not drawn.
-    expect(groups.korean.some((item) => item.name === "Pretendard")).toBe(false);
-    expect(groups.korean.some((item) => item.name === "Malgun Gothic")).toBe(false);
+    expect(groups.language.some((item) => item.name === "Pretendard")).toBe(false);
+    expect(groups.language.some((item) => item.name === "Malgun Gothic")).toBe(false);
 
     // Second group has only the remaining installed fonts, sorted, with zero duplicates or hidden fonts.
     expect(groups.installed).toEqual([
       { name: "Arial", installed: true },
+      { name: "Hiragino Sans", installed: true },
       { name: "Menlo", installed: true },
     ]);
   });
 
-  it("places installed Korean monospace candidates first for code fonts and drops absent candidates", () => {
+  it("matches the language group to ja-JP, zh-Hans, and zh-Hant and omits it for en-US, es-419, and fr-FR", () => {
+    const families = [
+      "Apple SD Gothic Neo",
+      "Arial",
+      "BiauKaiTC",
+      "Hiragino Sans",
+      "Hiragino Sans GB",
+      "Menlo",
+      "PingFang SC",
+      "PingFang TC",
+      "YuGothic",
+    ];
+
+    const ja = buildFontPickerGroups({ kind: "sans", locale: "ja-JP", installedFamilies: families });
+    expect(ja.languageGroup).toBe("ja");
+    expect(ja.language.map((item) => item.name)).toEqual(["Hiragino Sans", "YuGothic"]);
+    expect(ja.installed.map((item) => item.name)).not.toContain("Hiragino Sans");
+    expect(ja.installed.map((item) => item.name)).toContain("Apple SD Gothic Neo");
+
+    const sc = buildFontPickerGroups({ kind: "sans", locale: "zh-Hans", installedFamilies: families });
+    expect(sc.languageGroup).toBe("zh-Hans");
+    expect(sc.language.map((item) => item.name)).toEqual(["PingFang SC", "Hiragino Sans GB"]);
+    expect(sc.installed.map((item) => item.name)).toContain("PingFang TC");
+
+    const tc = buildFontPickerGroups({ kind: "sans", locale: "zh-Hant", installedFamilies: families });
+    expect(tc.languageGroup).toBe("zh-Hant");
+    expect(tc.language.map((item) => item.name)).toEqual(["PingFang TC", "BiauKaiTC"]);
+    expect(tc.installed.map((item) => item.name)).toContain("PingFang SC");
+
+    for (const latinLocale of ["en-US", "es-419", "fr-FR"] as const) {
+      const latin = buildFontPickerGroups({
+        kind: "sans",
+        locale: latinLocale,
+        installedFamilies: families,
+      });
+      expect(latin.languageGroup, latinLocale).toBeNull();
+      expect(latin.language, latinLocale).toEqual([]);
+      expect(latin.installed.map((item) => item.name), latinLocale).toEqual(
+        [...families].sort((a, b) => a.localeCompare(b))
+      );
+    }
+  });
+
+  it("places installed language monospace candidates first for code fonts and drops absent candidates", () => {
     const groups = buildFontPickerGroups({
       kind: "mono",
+      locale: "ko-KR",
       installedFamilies: ["Menlo", "D2Coding", "SF Mono"],
     });
-    expect(groups.korean).toEqual([{ name: "D2Coding", installed: true }]);
+    expect(groups.languageGroup).toBe("ko");
+    expect(groups.language).toEqual([{ name: "D2Coding", installed: true }]);
     expect(groups.installed.map((item) => item.name)).toEqual(["Menlo", "SF Mono"]);
   });
 
   it("uses the curated lists with valid names only and makes zero network references", async () => {
+    for (const groupLists of Object.values(FONT_GROUP_CANDIDATES)) {
+      for (const name of [...groupLists.sans, ...groupLists.mono]) {
+        expect(parseFontName(name), name).toEqual({ ok: true, name });
+      }
+    }
     for (const name of [...KOREAN_SANS_FONT_CANDIDATES, ...KOREAN_MONO_FONT_CANDIDATES]) {
       expect(parseFontName(name), name).toEqual({ ok: true, name });
     }

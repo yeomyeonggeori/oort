@@ -4471,10 +4471,16 @@ export const catalog: MessageCatalog = {
       "value": "Par défaut"
     }
   ],
-  "settings.font.enterByName": [
+  "settings.font.groupChineseSimplified": [
     {
       "type": 0,
-      "value": "Saisir par nom"
+      "value": "Polices chinoises simplifiées"
+    }
+  ],
+  "settings.font.groupChineseTraditional": [
+    {
+      "type": 0,
+      "value": "Polices chinoises traditionnelles"
     }
   ],
   "settings.font.groupInstalled": [
@@ -4511,34 +4517,34 @@ export const catalog: MessageCatalog = {
       "style": null
     }
   ],
+  "settings.font.groupJapanese": [
+    {
+      "type": 0,
+      "value": "Polices japonaises"
+    }
+  ],
   "settings.font.groupKorean": [
     {
       "type": 0,
       "value": "Polices coréennes"
     }
   ],
-  "settings.font.installedEmpty": [
-    {
-      "type": 0,
-      "value": "Aucune police installée chargée."
-    }
-  ],
   "settings.font.listDenied": [
     {
       "type": 0,
-      "value": "Accès à la liste des polices refusé. Autorisez-le dans les paramètres du site de votre navigateur ou saisissez le nom."
+      "value": "L’autorisation d’afficher les polices installées a été refusée. Autorisez l’accès dans les paramètres du site de votre navigateur."
     }
   ],
   "settings.font.listEmpty": [
     {
       "type": 0,
-      "value": "Aucune police disponible à charger. Saisissez le nom directement."
+      "value": "Aucune police installée n’a été trouvée."
     }
   ],
   "settings.font.listError": [
     {
       "type": 0,
-      "value": "Impossible de charger la liste des polices. Réessayez ou saisissez le nom directement."
+      "value": "Impossible de charger la liste des polices. Veuillez réessayer."
     }
   ],
   "settings.font.listIdleBrowser": [
@@ -4561,18 +4567,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " polices installées chargées. Choisissez dans la liste ci-dessus ou saisissez un nom."
-    }
-  ],
-  "settings.font.listReadyDesktop": [
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": " polices installées sur ce Mac chargées. Choisissez dans la liste ou saisissez un nom."
+      "value": " polices installées chargées. Choisissez-en une dans la liste ci-dessus."
     }
   ],
   "settings.font.listRetry": [
@@ -4584,13 +4579,7 @@ export const catalog: MessageCatalog = {
   "settings.font.listUnsupported": [
     {
       "type": 0,
-      "value": "Cet environnement ne permet pas de lire les polices installées. Saisissez le nom de la police."
-    }
-  ],
-  "settings.font.manualGuide": [
-    {
-      "type": 0,
-      "value": "Vous pouvez saisir le nom d’une police absente de la liste. Si elle n’est pas installée sur cet appareil, la police système s’affiche."
+      "value": "Ce navigateur ne peut pas lire les polices installées ; seules la police système et celles affichées dans la liste sont disponibles."
     }
   ],
   "settings.font.missingMonoNotice": [
@@ -4642,7 +4631,7 @@ export const catalog: MessageCatalog = {
   "settings.font.samplePreview": [
     {
       "type": 0,
-      "value": "가나다 Aa 123"
+      "value": "Aa Éé 123"
     }
   ],
   "settings.font.systemDefault": [

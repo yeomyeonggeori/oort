@@ -4483,10 +4483,16 @@ export const catalog: MessageCatalog = {
       "value": "Predeterminada"
     }
   ],
-  "settings.font.enterByName": [
+  "settings.font.groupChineseSimplified": [
     {
       "type": 0,
-      "value": "Escribir por nombre"
+      "value": "Fuentes chinas simplificadas"
+    }
+  ],
+  "settings.font.groupChineseTraditional": [
+    {
+      "type": 0,
+      "value": "Fuentes chinas tradicionales"
     }
   ],
   "settings.font.groupInstalled": [
@@ -4523,34 +4529,34 @@ export const catalog: MessageCatalog = {
       "style": null
     }
   ],
+  "settings.font.groupJapanese": [
+    {
+      "type": 0,
+      "value": "Fuentes japonesas"
+    }
+  ],
   "settings.font.groupKorean": [
     {
       "type": 0,
       "value": "Fuentes coreanas"
     }
   ],
-  "settings.font.installedEmpty": [
-    {
-      "type": 0,
-      "value": "No se cargaron fuentes instaladas."
-    }
-  ],
   "settings.font.listDenied": [
     {
       "type": 0,
-      "value": "No hay permiso para ver la lista de fuentes. Permítelo en la configuración del sitio del navegador o escribe el nombre."
+      "value": "No tienes permiso para ver las fuentes instaladas. Permite el acceso en la configuración del sitio del navegador."
     }
   ],
   "settings.font.listEmpty": [
     {
       "type": 0,
-      "value": "No se encontraron fuentes para cargar. Escribe el nombre."
+      "value": "No se encontraron fuentes instaladas."
     }
   ],
   "settings.font.listError": [
     {
       "type": 0,
-      "value": "No se pudo cargar la lista de fuentes. Intenta de nuevo o escribe el nombre."
+      "value": "No se pudo cargar la lista de fuentes. Inténtalo de nuevo."
     }
   ],
   "settings.font.listIdleBrowser": [
@@ -4577,22 +4583,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " fuentes instaladas. Elige de la lista de arriba o escribe un nombre."
-    }
-  ],
-  "settings.font.listReadyDesktop": [
-    {
-      "type": 0,
-      "value": "Se cargaron "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": " fuentes instaladas en esta Mac. Elige de la lista o escribe un nombre."
+      "value": " fuentes instaladas. Puedes elegir una de la lista de arriba."
     }
   ],
   "settings.font.listRetry": [
@@ -4604,13 +4595,7 @@ export const catalog: MessageCatalog = {
   "settings.font.listUnsupported": [
     {
       "type": 0,
-      "value": "Este entorno no permite ver las fuentes instaladas. Escribe el nombre de la fuente."
-    }
-  ],
-  "settings.font.manualGuide": [
-    {
-      "type": 0,
-      "value": "Puedes escribir el nombre de una fuente que no esté en la lista. Si no está instalada en este dispositivo, se muestra la fuente del sistema."
+      "value": "Este navegador no puede leer las fuentes instaladas, así que solo puedes elegir la fuente del sistema y las fuentes de la lista."
     }
   ],
   "settings.font.missingMonoNotice": [
@@ -4662,7 +4647,7 @@ export const catalog: MessageCatalog = {
   "settings.font.samplePreview": [
     {
       "type": 0,
-      "value": "가나다 Aa 123"
+      "value": "Aa Ññ 123"
     }
   ],
   "settings.font.systemDefault": [
