@@ -4032,13 +4032,13 @@ export const catalog: MessageCatalog = {
   "auth.deviceLink.qrInstruction": [
     {
       "type": 0,
-      "value": "Point the camera at the QR code on the desktop screen."
+      "value": "In the Mac app, open Settings › Devices › Link phone to create a QR code, then fit it inside the frame."
     }
   ],
   "auth.deviceLink.qrLabel": [
     {
       "type": 0,
-      "value": "Connect with QR"
+      "value": "Scan the Mac app QR code"
     }
   ],
   "auth.deviceLink.retryLabel": [
@@ -11983,6 +11983,12 @@ export const catalog: MessageCatalog = {
       "value": "Only confirm if you started this connection."
     }
   ],
+  "connect.phoneWelcome.backToEntryHint": [
+    {
+      "type": 0,
+      "value": "Returns to the address and invite link screen."
+    }
+  ],
   "connect.phoneWelcome.cameraDenied": [
     {
       "type": 0,
@@ -11992,25 +11998,49 @@ export const catalog: MessageCatalog = {
   "connect.phoneWelcome.cameraDeniedDetail": [
     {
       "type": 0,
-      "value": "You can sign in now with the server address."
+      "value": "You can enter right away with an address or invite link."
     }
   ],
   "connect.phoneWelcome.cameraHint": [
     {
       "type": 0,
-      "value": "Uses the camera to scan the QR code on your desktop."
+      "value": "Turns on the camera."
     }
   ],
-  "connect.phoneWelcome.detail": [
+  "connect.phoneWelcome.enterByAddressOrInvite": [
     {
       "type": 0,
-      "value": "Find it in desktop Settings › Devices › Link phone."
+      "value": "Enter with an address or invite link"
+    }
+  ],
+  "connect.phoneWelcome.entryClaimUnsupported": [
+    {
+      "type": 0,
+      "value": "Open claim links in the web or Mac app. Enter a workspace address or invite link here."
+    }
+  ],
+  "connect.phoneWelcome.entryDetail": [
+    {
+      "type": 0,
+      "value": "Enter a workspace address or an invite link."
+    }
+  ],
+  "connect.phoneWelcome.entryPlaceholder": [
+    {
+      "type": 0,
+      "value": "team.example.com or invite link"
+    }
+  ],
+  "connect.phoneWelcome.entryTitle": [
+    {
+      "type": 0,
+      "value": "Enter with an address"
     }
   ],
   "connect.phoneWelcome.line": [
     {
       "type": 0,
-      "value": "Scan the QR code on your desktop to connect."
+      "value": "Get started with oort"
     }
   ],
   "connect.phoneWelcome.linkFailed": [
@@ -12022,19 +12052,19 @@ export const catalog: MessageCatalog = {
   "connect.phoneWelcome.scan": [
     {
       "type": 0,
-      "value": "Scan QR code"
+      "value": "Sign in with QR"
+    }
+  ],
+  "connect.phoneWelcome.scannerClose": [
+    {
+      "type": 0,
+      "value": "Close scanner"
     }
   ],
   "connect.phoneWelcome.settingsHint": [
     {
       "type": 0,
       "value": "Opens oort’s page in iOS Settings."
-    }
-  ],
-  "connect.phoneWelcome.signInByAddress": [
-    {
-      "type": 0,
-      "value": "Sign in with an address"
     }
   ],
   "connect.rememberEmail.hint": [

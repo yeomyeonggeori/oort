@@ -696,6 +696,7 @@
     "clients/mobile/src/features/deviceKey/DeviceKeyLinkSheet.tsx": {"ko": 0, "en": 0},
     "clients/mobile/src/features/deviceKey/DeviceKeyPanel.tsx": {"ko": 0, "en": 0},
     "clients/mobile/src/features/deviceKey/copy.ts": {"ko": 0, "en": 0},
+    "clients/mobile/src/features/deviceLink/QrScannerSheet.tsx": {"ko": 0, "en": 0},
     "clients/mobile/src/features/directory/AvatarViewer.tsx": {"ko": 0, "en": 0},
     "clients/mobile/src/features/directory/MemberProfileSheet.tsx": {"ko": 0, "en": 0},
     "clients/mobile/src/features/directory/profileHero.tsx": {"ko": 0, "en": 0},
