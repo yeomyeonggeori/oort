@@ -1914,9 +1914,12 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/inbox/{item}/read",
             put(routes::inbox::read_item),
         )
+        // #6677 (ADR-0208 D10 증보 후속 ②): per-member message search budget ahead of query/cursor
+        // parsing and Postgres (`RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER`, default 30/60s).
         .route(
             "/v1/workspaces/{ws}/search/messages",
-            get(routes::search::messages),
+            get(routes::search::messages)
+                .route_layer(member_write(rate_limit::MemberWrite::MessageSearch)),
         )
         // APNs devices (ADR-0120 D4, P2). Workspace-scoped like every other
         // tenant-data surface: `device`/`push_token` carry a NOT NULL
