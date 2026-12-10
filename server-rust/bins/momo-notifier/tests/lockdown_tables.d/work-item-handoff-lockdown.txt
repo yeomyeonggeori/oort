@@ -1,0 +1,5 @@
+# work-item-handoff-lockdown (#6499); measured by
+# work_item_handoff_pg::two_workspaces_isolate_handoffs_notifications_and_rls_force.
+work_item_handoff
+work_item_handoff_notification
+work_item_held_question

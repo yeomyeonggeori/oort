@@ -514,22 +514,23 @@ adapt_stdin() {
 }
 
 strip_header_line() {
-  # usage: strip_header_line <line without tabs> <out>; exactly 4 must go
+  # usage: strip_header_line <line without tabs> <out>; exactly 7 must go (the four api blocks plus the
+  # three OAuth discovery paths, ADR-0162 증보 11 OA2 / #6793)
   python3 - "$CADDYFILE_RAILWAY" "$2" "$1" <<'PY'
 from pathlib import Path
 import sys
 src, dst, line = Path(sys.argv[1]), Path(sys.argv[2]), "\t\t\t%s\n" % sys.argv[3]
 text = src.read_text()
-if text.count(line) != 4:
-    raise SystemExit("expected 4 %r lines to strip, found %d" % (line.strip(), text.count(line)))
+if text.count(line) != 7:
+    raise SystemExit("expected 7 %r lines to strip, found %d" % (line.strip(), text.count(line)))
 dst.write_text(text.replace(line, ""))
 PY
 }
 
 edge_counts="$(edge_header_counts "$ADAPT_JSON")"
-[ "$edge_counts" = "4 0 4 0" ] || \
-  fail "Caddyfile.railway: api reverse_proxy blocks XFP ok/missing XFF ok/missing = ${edge_counts} (want 4 0 4 0)"
-pass "adapt JSON: all 4 api reverse_proxy blocks set X-Forwarded-Proto https and X-Forwarded-For ${XFF_FROM_EDGE}"
+[ "$edge_counts" = "7 0 7 0" ] || \
+  fail "Caddyfile.railway: api reverse_proxy blocks XFP ok/missing XFF ok/missing = ${edge_counts} (want 7 0 7 0)"
+pass "adapt JSON: all 7 api reverse_proxy blocks set X-Forwarded-Proto https and X-Forwarded-For ${XFF_FROM_EDGE}"
 
 XFP_STRIPPED="$TMP_ROOT/Caddyfile.no-xfp"
 XFF_STRIPPED="$TMP_ROOT/Caddyfile.no-xff"
@@ -537,8 +538,8 @@ strip_header_line 'header_up X-Forwarded-Proto https' "$XFP_STRIPPED"
 strip_header_line "header_up X-Forwarded-For ${XFF_FROM_EDGE}" "$XFF_STRIPPED"
 for variant in no-xfp no-xff; do
   src="$XFP_STRIPPED"
-  want="0 4 4 0"
-  [ "$variant" = no-xff ] && { src="$XFF_STRIPPED"; want="4 0 0 4"; }
+  want="0 7 7 0"
+  [ "$variant" = no-xff ] && { src="$XFF_STRIPPED"; want="7 0 0 7"; }
   adapt_stdin "$src" >"$TMP_ROOT/adapt-${variant}.json" 2>"$TMP_ROOT/adapt-${variant}.err" || {
     cat "$TMP_ROOT/adapt-${variant}.err" >&2
     fail "caddy adapt of the ${variant} copy failed"
@@ -547,7 +548,7 @@ for variant in no-xfp no-xff; do
   [ "$got" = "$want" ] || \
     fail "sabotage (${variant}) counted ${got} (want ${want}) — the header check is not load-bearing"
 done
-pass "sabotage strip X-Forwarded-Proto line → adapt JSON 0/4 (RED); strip X-Forwarded-For line → 0/4 (RED)"
+pass "sabotage strip X-Forwarded-Proto line → adapt JSON 0/7 (RED); strip X-Forwarded-For line → 0/7 (RED)"
 
 assert_403_order() {
   # $2 is the path the exclusive 403 guards (default: the Centrifugo subscribe callback, ADR-0002;
@@ -772,7 +773,10 @@ until [ -n "$(edge_seen "$EDGE_PORT" /healthz)" ] && [ -n "$(edge_seen "$EDGE_NO
   [ "$i" -lt 50 ] || fail "live edge probe: edge/echo containers did not answer"
   sleep 0.2
 done
-for path in /v1/xff-probe /hooks/xff-probe /__momo_stub/drive/uploads/xff-probe /healthz; do
+# ADR-0162 증보 11 OA2 (#6793): the three OAuth discovery documents ride the same api route.
+for path in /v1/xff-probe /hooks/xff-probe /__momo_stub/drive/uploads/xff-probe /healthz \
+  /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/v1/mcp/agent-port \
+  /.well-known/oauth-authorization-server; do
   seen="$(edge_seen "$EDGE_PORT" "$path")"
   printf '[test-railway-template] edge committed %s → api sees XFP/XFF/URI=%s\n' "$path" "$seen"
   [ "$seen" = "https ${EDGE_CLIENT_IP} ${path}" ] || \
@@ -795,7 +799,17 @@ done
 seen="$(edge_seen "$EDGE_PORT" /v1/xff-probe no-real-ip)"
 printf '[test-railway-template] edge committed without X-Real-IP → api sees XFP/XFF/URI=%s (empty XFF → client_ip uses its socket peer)\n' "$seen"
 [ "$seen" = "https  /v1/xff-probe" ] || fail "committed edge without X-Real-IP: api saw '${seen}' (want an empty XFF, never the forged one)"
-pass "live: committed edge gives the api X-Forwarded-Proto=https, X-Forwarded-For=X-Real-IP and the unchanged path on /v1, /hooks, /__momo_stub, /healthz (forged XFF dropped); without either header line RED"
+# Only those exact three: a neighbouring well-known address still gets the SPA document (no prefix route).
+for path in /.well-known/oauth-protected-resource/v1/mcp/me /.well-known/openid-configuration \
+  /.well-known/oauth-authorization-server/extra; do
+  seen="$(edge_seen "$EDGE_PORT" "$path")"
+  printf '[test-railway-template] edge committed %s → %s\n' "$path" "$seen"
+  case "$seen" in
+    *"<title>spa</title>"*) ;;
+    *) fail "committed Caddyfile.railway on ${path}: '${seen}' (want the SPA document — only the three exact OAuth discovery paths reach the api)" ;;
+  esac
+done
+pass "live: committed edge gives the api X-Forwarded-Proto=https, X-Forwarded-For=X-Real-IP and the unchanged path on /v1, /hooks, /__momo_stub, /healthz and the three OAuth discovery paths (forged XFF dropped); neighbouring well-known paths stay on the SPA; without either header line RED"
 
 # ---------------------------------------------------------------------------
 # ⑤b local-archive upload route (#2205 stage 2, measured on Railway). The

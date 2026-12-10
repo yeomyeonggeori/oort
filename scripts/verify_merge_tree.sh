@@ -27,10 +27,19 @@
 #                    락파일이 병합으로 바뀌면 자동으로 이 모드가 된다.
 #   --typecheck-only 스위트를 건너뛰고 3종 컴파일만 본다(빠른 사전 확인용).
 #   --keep           끝나고 임시 워크트리를 남긴다(디버깅 전용).
+#   --rust-check     병합 결과에서 server-rust 를 cargo check 한다(#6808). 명령은
+#                    PR CI `rust` 잡의 같은 단계와 글자까지 같다. target 폴더는
+#                    MERGE_TREE_CARGO_TARGET(절대 경로), 없으면 임시 나무 밖의
+#                    ${XDG_CACHE_HOME:-~/.cache}/momo-merge-tree/cargo-target 이라
+#                    다음 실행이 이어 쓴다.
+#   --i18n-check     병합 결과에서 코어의 `npm run i18n:check`(사전 생성물 확인 +
+#                    직접 문구 장부 확인)를 그대로 부른다(#6808). 새 판정 로직은 없다.
 #
 # 판정: 어느 한 갈래라도 실패하면 exit 1 이고, 실행표를 이름으로 찍는다.
 # "안 돌린 것"과 "초록"이 구별되지 않는 상태는 만들지 않는다 — 건너뛴 갈래는
-# skip 과 사유로 표에 남는다.
+# skip 과 사유로 표에 남는다. 두 확인 줄(--rust-check · --i18n-check)은 기본으로
+# 꺼져 있다. 둘 다 없으면 실행표는 그 줄들이 생기기 전과 글자까지 같고, 하나라도
+# 켜면 두 줄 모두 표에 오른다 — 켠 줄은 green/RED, 끈 줄은 skip 과 사유로.
 # =============================================================================
 set -euo pipefail
 
@@ -43,6 +52,9 @@ HEAD_REF="${MERGE_TREE_HEAD:-HEAD}"
 DO_INSTALL=0
 TYPECHECK_ONLY=0
 KEEP=0
+RUST_CHECK=0
+I18N_CHECK=0
+CARGO_TARGET=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -51,7 +63,9 @@ while [ $# -gt 0 ]; do
     --install) DO_INSTALL=1; shift ;;
     --typecheck-only) TYPECHECK_ONLY=1; shift ;;
     --keep) KEEP=1; shift ;;
-    -h|--help) sed -n '3,35p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --rust-check) RUST_CHECK=1; shift ;;
+    --i18n-check) I18N_CHECK=1; shift ;;
+    -h|--help) sed -n '3,44p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "[merge-tree] unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -64,6 +78,17 @@ need() {
 }
 need git
 need npm
+if [ "$RUST_CHECK" = "1" ]; then
+  need cargo
+  # 기본값은 이 줄을 켤 때만 푼다 — 끈 호출은 HOME 같은 값에 새로 기대지 않는다.
+  CARGO_TARGET="${MERGE_TREE_CARGO_TARGET:-${XDG_CACHE_HOME:-$HOME/.cache}/momo-merge-tree/cargo-target}"
+  # 상대 경로는 cargo 가 임시 나무 안에서 풀어 버린다 — 그러면 정리 때 지워져
+  # 「다음 실행이 이어 쓴다」가 거짓말이 된다.
+  case "$CARGO_TARGET" in
+    /*) ;;
+    *) echo "[merge-tree] MERGE_TREE_CARGO_TARGET 은 절대 경로여야 한다: $CARGO_TARGET" >&2; exit 2 ;;
+  esac
+fi
 
 # The ancestry gate below is only meaningful against fresh remote refs. Always
 # refresh main plus any origin/* base/head actually requested. This preserves
@@ -275,6 +300,37 @@ run_lane "copy scan (web + core)" "." bash scripts/design_preflight_web.sh
 # react-hooks/exhaustive-deps 1. 그 12건까지 빨갛게 만들면 이 레인은 첫날부터
 # 우회되는 레인이 된다.
 run_lane "web lint (eslint)" "clients/web" npm run lint
+
+# 병합 결과의 가벼운 확인 둘 (#6808).
+#
+# 위 줄들은 코어·웹·폰의 타입만 본다. 그래서 (1) 서버 PR 둘이 각자 초록인데 합치면
+# 컴파일이 깨지는 것, (2) 화면 PR 둘이 사전 키를 더해 글자로는 합쳐지지만 생성물 ·
+# 직접 문구 장부가 다시 만든 결과와 어긋나는 것은 PR CI 재실행 말고는 볼 길이 없었다.
+# 두 줄 모두 **이 병합 커밋의 임시 나무**에서 돈다 — 같은 내용의 나무를 다른 자리에
+# 다시 쓰지 않는다(잰 것 = 병합 결과).
+#
+# 기본은 꺼짐이다. 둘 다 없으면 표에 아무 줄도 더하지 않는다(지금의 호출과 글자까지
+# 같은 실행표). 하나라도 켜면 끈 쪽도 skip 과 사유로 표에 남는다.
+if [ "$RUST_CHECK" = "1" ] || [ "$I18N_CHECK" = "1" ]; then
+  if [ "$I18N_CHECK" = "1" ]; then
+    # 코어 package.json 의 확인 명령을 그대로 부른다: 사전 생성물(generate --check)과
+    # 직접 문구 장부(direct-copy check). 둘 다 읽기만 한다.
+    run_lane "i18n check (generated + direct-copy ledger)" "packages/momo-core" npm run i18n:check
+  else
+    RESULTS+=("skip   i18n check (--i18n-check 꺼짐)")
+  fi
+  if [ "$RUST_CHECK" = "1" ]; then
+    # 명령은 .github/workflows/pr-ci.yml `rust` 잡의 같은 단계와 글자까지 같다
+    # (scripts/tests/test_verify_merge_tree_lanes.sh 가 두 글자를 견준다).
+    mkdir -p "$CARGO_TARGET"
+    echo "[merge-tree] cargo target $CARGO_TARGET"
+    rust_started=$SECONDS
+    run_lane "rust check (cargo check)" "." env CARGO_TARGET_DIR="$CARGO_TARGET" cargo check --workspace --all-targets --locked --manifest-path server-rust/Cargo.toml
+    echo "[merge-tree] rust check 걸린 시간 $((SECONDS - rust_started))초"
+  else
+    RESULTS+=("skip   rust check (--rust-check 꺼짐)")
+  fi
+fi
 
 echo ""
 echo "[merge-tree] ===== 실행표 (병합 결과 $(git rev-parse --short "$MERGE_TREE_OID")) ====="

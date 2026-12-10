@@ -1,0 +1,3 @@
+# team-ai-task-lockdown (#4967 r1 M1, v2 #5370): momo_app UPDATE and SELECT by column, momo_worker
+# SELECT/INSERT/UPDATE; measured by the team_ai_task drift scans in the same test.
+team_ai_task
