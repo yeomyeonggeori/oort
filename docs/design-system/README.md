@@ -282,6 +282,10 @@ OmD가 읽는 루트 `DESIGN.md`와 `.omd/system/*`는 이 정본을 Core v2로 
 | `--motion-ease-arrival` | `cubic-bezier(0.16, 1, 0.3, 1)` | 도착 전용 |
 | `--motion-distance-arrival` | 0.75rem | 도착 translateY (값만. 재생은 UX-R1) |
 | `--motion-blur-arrival` | 2px | 도착 blur (값만) |
+| 반응 스프링 `REACTION_SPRING` ([ADR-0179](../adr/0179-expression-axes-motion-press-elevation-density.md) 증보 2026-12-10 O1, #6738) | 강성 900 · 감쇠 31 · 질량 1 (감쇠비 ≈ 0.517) | 가감속 두 곡선 곁의 **셋째 곡선 하나**. 일부러 넘친다(60% → 100%에서 약 106%, 첫 꼭대기 약 122ms). 웹은 `--motion-standard` 240ms 창을 16칸으로 나눠 뜬 표본 키프레임(`motion-reaction-spring` · `motion-big-emoji-spring`, 표본 사이 linear, 마지막 표본은 정확히 100%)이고 폰은 같은 값의 네이티브 스프링(넘침 막기 끔)을 진행값 0 → 1에 걸고, 끝 문턱 `REACTION_SPRING_REST`(거리 0.025 · 속도 0.4/s)로 웹 창과 같은 때(240 ± 16ms)에 끝값에 선다. 새 길이 칸 0. 쓰는 자리는 R-1 첫 칩 · R-8 ✅ · R-9 큰 이모지뿐 |
+| 넘쳐도 되는 자리 (같은 증보 O2) | 칩 +6% · 이모지 +22% 상한 | 닫힌 목록이다: 내 손이 방금 단 첫 칩(`motion-reaction-pop`) · 내 손이 올린 칩 안의 이모지(`motion-reaction-emoji-bump`: 진행값 35%에 122% · 70%에 97%, 240ms — 꼭대기 약 24ms) · 웹 고르개의 이모지(`motion-reaction-emoji-raise` 115%, 120ms · `motion-reaction-emoji-press` 진행값 40%에 90%, 180ms — 약 21ms) · 폰 시트에서 누른 이모지(진행값 50%에 120%, 240ms — 약 38ms) · 큰 이모지 글자(`motion-big-emoji-pop`, 70% → 100%) · 에이전트의 ✅가 👀 자리에 앉음(`motion-reaction-pop`: 같은 스프링 + 불투명도 `--motion-instant` 120ms). 스프링이 아닌 모양은 시안처럼 표준 가감속(`--motion-ease-standard`)을 **움직임 전체**에 건다 — 지점은 시간의 %가 아니라 가감속을 지난 진행값의 자리다. 웹은 그 진행값을 6.25% 격자 + 꼭짓점으로 뜬 표본 키프레임(표본 사이 linear, 모양 표 `REACTION_EMOJI_BUMP_SHAPE` · `REACTION_EMOJI_PRESS_SHAPE`)이고, 폰은 `Animated.timing(진행값, {easing: REACTION_SHAPE_EASING})`에 모양 표를 `interpolate`로 붙인다. 그 밖의 반응 움직임은 넘치지 않는다: 남의 반응 도착 `motion-reaction-arrive`(90% · 0 → 100% · 1, 180ms) · 뗌 `motion-reaction-leave`(→ 90% · 0, 120ms) · 👀 빠짐 `motion-reaction-emoji-out`(→ 60% · 0, 120ms). 허들 칩 스프링(폰, #6423)은 이 목록과 따로 그대로다. 패널 · 메뉴 · 시트 · 글 줄은 넘치지 않는다 |
+| 숫자 한 칸 (같은 증보 O3) | `--motion-fast` 180ms | 반응 칩의 숫자가 한 번 바뀌면 새 값이 자기 높이만큼 한 칸 넘어 들어온다(`motion-count-up-in` · `-up-out` · `-down-in` · `-down-out`, 오를 때는 아래에서 위로). 사이 값을 굴리지 않는다 — 여러 칸 셈 연출은 계속 금지. 자리는 반응 칩의 숫자뿐 |
+| 어긋남 값 (같은 증보 O4) | 차례 간격 15 · 40 / 늦춤 60 · 80 / 「방금」 창 1000 (ms) | **길이가 아니다** — 사다리를 늘리지 않는다. 웹은 `motion.ts`의 이름(`REACTION_SHEET_STAGGER_MS` · `REACTION_CHIP_STAGGER_MS` · `REACTION_FOLLOW_DELAY_MS` · `REACTION_PAUSE_DELAY_MS` · `REACTION_RECENT_WINDOW_MS`)이고 `motion.css`에는 적지 않는다. CSS에서 늦춤이 필요하면 표면이 그 상수를 `--motion-delay`로 내려 쓰고, 동작 줄이기에서는 `--motion-delay-scale`이 그 늦춤도 0으로 만든다. 폰은 같은 이름이 `clients/mobile/src/design/motion.ts`에 있다 |
 
 비대칭: 사라짐은 나타남보다 짧다. 모달만 열림 200 / 닫힘 150. 온보딩 예외 블록(`tokens.css` `Onboarding S0 motion` … 다음 `@layer base`)의 사다리 밖 값:
 
@@ -291,17 +295,17 @@ OmD가 읽는 루트 `DESIGN.md`와 `.omd/system/*`는 이 정본을 Core v2로 
 | 760ms | mask-reveal |
 | 300ms ×3 | `onboarding-fade-in` (wordmark · tagline · fade effect) |
 
-**이 목록 말고 사다리 밖 값을 늘리지 마라.**
+**이 목록 말고 사다리 밖 값을 늘리지 마라.** 반응 움직임의 어긋남 값(위 표 마지막 줄)은 길이가 아니라 이 목록에 들지 않는다 — 움직임 CSS에 숫자로 적지 않고 `motion.ts`의 이름으로만 쓴다([ADR-0179](../adr/0179-expression-axes-motion-press-elevation-density.md) 증보 2026-12-10 O4).
 
 눌림(D5): Button 전 variant는 `.press`(`transform: scale(0.98)` + instant, 색 전이 목록 포함, `outline-color` 없음)만 든다. `transition-colors`와 함께 두지 않는다. 행·칩 상속은 DS-1. 본문 텍스트를 드래그로 고를 수 있어야 하는 표면에는 `.press`를 얹지 않는다(#1743 B-4). 텍스트 링크는 `<a>`/`<button>`/`Link`/`NavLink`의 렌더가 글자뿐인 것 — 밑줄 또는 `hover:text-` 이고 **채움과 상자(어떤 `border*` 클래스·배경 상자)가 없는** 것이다. 패딩만 있는 터치 타깃은 상자가 아니다. 이름 있는 눌림 어휘는 `tokens.css` 에서 파생한다: `@utility` 의 `:active` 가 `--surface-pressed` 또는 눌림 전이(`--motion-instant`)를 쓰는 이름(지금 `press-instant-fill` · `scrim-press` · `plugin-marketplace-row`)에 `.press` 와 `active:bg-surface-pressed` 를 더한 집합이다. 갤러리 `MOTION_VOCABULARY` 는 그 파생 집합을 포함한다. `:active` 만 있는 익명 유틸은 눌림이 아니다. `hover:text-X` 의 X 가 rest `text-*` 와 같으면 호버가 아니다. 전폭은 폭이다: 상호작용 행/카드의 렌더 폭이 480px 이상이거나 그 콘텐츠 열의 50% 이상이면 채움만 (`hover:bg-surface-hover` / `active:bg-surface-pressed` / `press-instant-fill`, `.press` 스케일 없음). 선택 행은 hover 에서 선택 채움을 유지하고 press 에서 눌림 채움을 낸다. 변형은 그 폭 문턱 아래 컨트롤에만. 메뉴 행은 `.press-instant-fill`.
 
-reduced-motion(D9): 사다리 네 duration과 모달 200/150은 `0ms`가 된다. 모션을 끄는 것이 아니라 0으로 만든다 — 상태는 착지한다. 온보딩 rAF 필드는 현행대로 시작하지 않는다.
+reduced-motion(D9): 사다리 네 duration과 모달 200/150은 `0ms`가 된다. 모션을 끄는 것이 아니라 0으로 만든다 — 상태는 착지한다. 반응 움직임 이름도 전부 0ms이고 늦춤(`--motion-delay`)도 0이 된다. 웹 고르개의 이모지는 커지지 않고 바탕만 바뀐다(R-5). 온보딩 rAF 필드는 현행대로 시작하지 않는다.
 
 루프 애니메이션(캐럿 1.1s, 스피너 0.9s/1.6s, 업로드 드리프트 1.1s/3.2s, 오르트 로더 1.8s)은 사다리가 아니라 **정보가 곧 움직임인 자리**라 초 단위로 남는다(SKILL §4).
 
 오르트 로더(#3961, 시안 A 「공전」, owner 2026-10-17)는 연결 끊김·다시 연결 중·첫 로딩에서 도는 브랜드 표시다. 링은 가만히 있고 위성이 홈에서 나와 한 바퀴 돌고 다시 꽂힌다(한 주기 1.8s). 움직이는 속성은 `transform`·`opacity`뿐이다. 감소된 동작에서는 회전 대신 정지 마크 + 투명도 1↔0.5이고, 진행 중이 아닌 자리(오프라인·재시도 실패)는 정지 마크다(움직임이 곧 「지금 시도 중」이라는 주장이라서). 마크 사용 규칙은 `docs/brand/mark/README.md` 「로더」.
 
-**폰에는 이 사다리가 없다.** `clients/mobile/src/design/motion.ts`는 사다리 이름 없이 기능마다 상수를 둔다(탭 페이드 150 · 메뉴 180 · 층 200/150/240/180 · 보내기 300 등). 웹 사다리의 이름은 그 주석이 근거를 말할 때만 나온다(예: `LANDED_TINT_FADE_MS`는 `standard` 240과 같은 값). 폰 전용 `send-arrive` 300ms는 값이 아니라 관계 `standard < send-arrive < arrival` 을 `sendArrival.test.tsx` 가 단정한다(§6 「폰에 값을 더할 때」). 2026-07-28 권고 `instant 0 / fast 120 / standard 180 / slow 240`은 이 결정이 대체한다 — `instant 0`은 값이 아니라 reduced-motion 상태다. 폰 `tokens.ts` 파생은 M1a(아직 안 했다 — 위 문장대로 폰 코드에 사다리가 없다).
+**폰에는 이 사다리가 없다.** `clients/mobile/src/design/motion.ts`는 사다리 이름 없이 기능마다 상수를 둔다(탭 페이드 150 · 메뉴 180 · 층 200/150/240/180 · 보내기 300 등). 웹 사다리의 이름은 그 주석이 근거를 말할 때만 나온다(예: `LANDED_TINT_FADE_MS`는 `standard` 240과 같은 값). 폰 전용 `send-arrive` 300ms는 값이 아니라 관계 `standard < send-arrive < arrival` 을 `sendArrival.test.tsx` 가 단정한다(§6 「폰에 값을 더할 때」). 예외는 반응 움직임 값(#6738)이다: 폰 `REACTION_*` 상수(스프링 · 길이 120 · 180 · 240 · 모양 · 어긋남 값)는 웹 짝이 있어 `__tests__/designSystem.test.ts` 「움직임 — 반응 값의 웹 짝」이 웹 `motion.ts` · `motion.css`를 읽어 바이트로 대조한다. 그 밖의 폰 움직임 값은 지금처럼 짝이 없다. 2026-07-28 권고 `instant 0 / fast 120 / standard 180 / slow 240`은 이 결정이 대체한다 — `instant 0`은 값이 아니라 reduced-motion 상태다. 폰 `tokens.ts` 파생은 M1a(아직 안 했다 — 위 문장대로 폰 코드에 사다리가 없다).
 
 아직 이 축이 안 재는 것(owed, 이 PR이 닫지 않음):
 
@@ -818,7 +822,7 @@ owner 물음 「우리 저 부분 디자인 시스템에서 컴포넌트로 구�
 | **창 띠·머리 컨트롤** (§2.9) | `desktopShell.band.browser.test.ts`(WebKit·Chromium 계산 기하: 띠 40 · 토글 중심 20 · 판 위쪽 셸 40/웹 8 · 머리 선 0 · `--head-edge` · 단추 선 `--line` · 툴팁 알약 · 전체 화면 인셋 · 판 바깥 = 사이드바 색 픽셀(팔레트 3 × 스킴 2 × 장면 4) · 노을띠 「내 작업」 윗줄 픽셀) + `AppTitlebar.shell.test.tsx`(셸 끌기 판정, 다운로드 단추를 채운 오른쪽 자리) + `features/downloads/*.test.*`(진행·기록·단추 상태·웹에서 숨김·셸과 번들의 약속) + `ChatShell.header.test.ts`·`channelHeaderControls.tooltip.test.tsx`(머리 단추는 전부 툴팁, `title` 없음) | 비해당(폰은 창 띠가 없다) | — |
 | **좁은 웹 창의 본문 바닥** (§2.15) | `shellNarrowFloor.browser.test.ts`(WebKit·Chromium 계산 기하: 사이드바 = min(324, 창 − 306) · 접힘 56 · 컴포저 입력 바닥 240 · 접힘 `transitionend`, 폭 7 × 상태 2) + `desktopShell.ds2.test.ts`(양보 선언이 셸의 넓은 창 계층에 있다) + `gate:work-panel`의 `narrow-shell-*`(렌더된 앱: 폭 7 × 사이드바 펼침·접힘 × 스레드 닫힘·열림, red proof `WORK_PANEL_GATE_PROVE_RED_SIDEBAR`; **게이트 미배선** §5.4 — 사람이 `npm run gate:work-panel`을 돌린다) | ❌ (폰은 서랍이라 열이 서지 않는다) | — |
 | **대화 안 에이전트 작업 표시** ([agent-work-display.md](agent-work-display.md)) | 코어 `runExceptionChipParity.test`(카드·줄·칩·레일이 **같은 시각에 같은 판정·같은 낱말**, 시간 초과·신호 소실은 칩도 줄과 같은 낱말·경고 톤, 박자 3종 × phase 9 × 종료 코드 9 × 시각 11) + `ActivityRail.browser.test`(레일 칸의 바닥 행 y 이동 0, 끊긴 레일의 한정 문장이 안 잘리고 에이전트 글은 접힘·이름만·전문 중 하나라 낱말 중간에서 끊기지 않음(14폭), `popover-fit`의 폭 계산, 줄의 누르는 면 = 칸 24, WebKit·Chromium × 두 스킴) + `composerRailReservation.browser.test`(**진짜 `Composer` 마크업**: 에이전트 대화 간격 24 불변 · 사람만 있는 대화 8(폰 13) 불변) + `TriggerChip.browser.test`(칩 폭·높이 고정, 낱말·아이콘 두 모양, 좁은 줄 383/384 경계, 요청 묶음을 여는 칩의 누르는 면 +4px) + `MessageRow.triggerChip.browser.test`(**진짜 `MessageRow` 마크업**: 이름 2~40자 × 열 폭 6종 줄바꿈 0 · 이름 열 글자 이상 · 칩 자리가 비어도(성공) 머리 줄 높이·줄바꿈 0 불변 · 거터 칩의 행 높이 불변·hover 양보·터치) + `runStatus.test`(칩 대상) + `MessageRunStatus.test`(행동은 요청자·owner/admin에게만, 취소 영수증) + `iconSystem.test`(칩 글리프는 전부 lucide) | 폰은 같은 코어 모델을 #4620이 읽는다([§10](agent-work-display.md): jest만 — 실측·캡처는 검증 줄) | 낱말·판정은 코어 한 곳(`runWaiting`·`runException`·`triggerChip`) |
-| **모션** | `motion.test.ts`(사다리·상수·눌림·reduced-motion) + 프리플라이트 `raw_motion`·`motion_lib_scope`. 데스크톱 사이드바 접기(셸 상태 변화) = `--motion-standard` 240 · 390 오버레이 드로어·스크림(`--elevation-float` 표면) = `--motion-fast` 180 대칭 | ❌ (M1a) | 값 파생은 M1a |
+| **모션** | `motion.test.ts`(사다리·상수·눌림·reduced-motion) + 프리플라이트 `raw_motion`·`motion_lib_scope`. 데스크톱 사이드바 접기(셸 상태 변화) = `--motion-standard` 240 · 390 오버레이 드로어·스크림(`--elevation-float` 표면) = `--motion-fast` 180 대칭. 반응 움직임(#6738): `motion.test.ts`가 스프링 표본을 식과 대조(첫 꼭대기 · 넘침 상한 · 마지막 표본 100%)하고, 모양 표본을 「모양(가감속(t))」과 대조해 꼭짓점 시각(이모지 튐 약 24ms · 누름 약 21ms)을 재고, 실제 엔진에서 튀어 나온 칩의 2% 눌림과 동작 줄이기의 길이 · 늦춤 0ms를 잰다 | 반응 값만 ✅ — `designSystem.test.ts` 「움직임 — 반응 값의 웹 짝」(스프링 · 길이 · 모양 · 어긋남 값을 웹 파일에서 읽어 대조) · 「반응 박자가 웹과 한 프레임 안이다」(꼭대기 시각 · 넘침 · 끝나는 때). 그 밖은 ❌ (M1a) | 그 밖의 값 파생은 M1a |
 | **터치 44** | `capture-screens.mjs`의 `assertTapTargets`(**손으로 유지되는 12개 목록**) | `conversationHygiene.test.tsx:148` (렌더 트리 실측) + `conversationA11y.test.tsx:330` + `designSystem.test.ts`(손으로 적은 슬롭 잔량 3, 늘면 빨강) | `designSystem.test.ts` — `TOUCH_TARGET` ↔ `--tap-target` ✅ (#1211) |
 | **컨트롤 경계 3:1** | `tokens.contrast.test.ts`(토큰) + `designSystem.test.ts`(프리미티브 층) | `paletteContrast.test.ts`(토큰) | — |
 | **위계** | §3.3 표 | 동 | — |
@@ -964,6 +968,8 @@ owner(2026-11-14, Buzz 우클릭 메뉴 대조): 「버즈에선 우클릭했을
 ### 폰에 값을 더할 때
 
 웹에 짝이 있으면 **바이트로** 같게 하고 `clients/mobile/__tests__/designSystem.test.ts`의 짝 표에 등록한다. 짝이 없으면 그 값이 지키는 **관계**를 적고 그 관계를 단정한다 — 값이 아니라 관계여야 웹이 다시 움직여도 산다(#1163·#1186).
+
+움직임 값도 같다(#6738): 반응 움직임의 폰 상수는 같은 파일의 「움직임 — 반응 값의 웹 짝」에 등록돼 있다. 스프링 · 출발 크기 · 어긋남 값 · 모양 표 · 가감속 점은 웹 `motion.ts` · `motion.css`의 같은 값을, 길이는 웹 `motion.css` 유틸이 도는 사다리 칸을 읽어 대조한다(읽지 못하면 터진다). 지점 값만 대조하면 가감속을 거는 범위가 갈라져도 초록이라, 박자는 「움직임 — 반응 박자가 웹과 한 프레임 안이다」가 웹 표본 키프레임을 시간에서 읽어 폰 곡선과 대조한다: 꼭대기 시각 · 넘침 · 끝나는 때가 한 프레임(16ms) 안. 시트처럼 웹에 짝이 없는 값은 「사다리 칸 위」라는 관계로 잰다.
 
 ### 새 강제 기제를 넣을 때
 

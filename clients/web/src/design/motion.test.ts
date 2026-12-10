@@ -5,12 +5,28 @@ import { fileURLToPath } from "node:url";
 import { compile } from "tailwindcss";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  BIG_EMOJI_POP_FROM,
   ENTER_CONVERSATION_ANIMATION_NAME,
   ENTER_CONVERSATION_CLASS,
   MODAL_CONTENT_MOTION,
   MODAL_OVERLAY_MOTION,
   POPOVER_MOTION,
   PRESS_CLASS,
+  REACTION_CHIP_STAGGER_MS,
+  REACTION_EMOJI_BUMP_SHAPE,
+  REACTION_EMOJI_PRESS_SHAPE,
+  REACTION_FOLLOW_DELAY_MS,
+  REACTION_MOTION,
+  REACTION_PAUSE_DELAY_MS,
+  REACTION_POP_FROM,
+  REACTION_RECENT_WINDOW_MS,
+  REACTION_SHAPE_EASE,
+  REACTION_SHEET_STAGGER_MS,
+  REACTION_SPRING,
+  REACTION_SPRING_WINDOW_MS,
+  cubicBezierProgress,
+  shapeValue,
+  springProgress,
 } from "./motion";
 import { buttonVariants } from "./ui/button";
 import { browserLaunchBlocked } from "@/testing/agentSandbox";
@@ -642,4 +658,455 @@ describe("ADR-0179 D10 사다리 밖 ms 리터럴", () => {
     const found = msLiterals(codeOnly(stripOnboardingException(TOKENS_CSS)));
     expect(found).toEqual([]);
   });
+});
+
+/**
+ * ADR-0179 증보 2026-12-10 (#6738) — 반응 움직임 값. 스프링 하나(O1) · 넘쳐도 되는 자리의 모양(O2) · 숫자 한 칸(O3) ·
+ * 어긋남 값(O4). 표본은 `motion.css` 에서 읽는다: 식만 재면 CSS 가 갈라져도 아무것도 빨개지지 않는다.
+ *
+ * red proof:
+ *   - `REACTION_SPRING.damping` 을 31 → 40 → 감쇠비 · 표본 대조가 붉다
+ *   - `motion-reaction-spring` 표본 한 칸의 값을 바꾸면 → 식 대조가 붉다
+ *   - 마지막 표본을 식 값(0.9911)으로 두면 → 「마지막 표본은 정확히 1」이 붉다
+ *   - 나타남 채움을 `both` 로 → 「튀어 나온 칩을 누르면 2% 눌린다」(브라우저)가 붉다
+ *   - `--motion-delay-scale` 의 동작 줄이기 0 을 지우면 → 「늦춤도 0」(브라우저)이 붉다
+ *   - 이모지 튐의 꼭대기 표본(10.09% 1.22)을 옛 자리(35%)로 → 「꼭대기 시각」 · 식 대조가 붉다(폰 짝 시험도 붉다)
+ *   - 모양 유틸의 `linear` 를 `var(--motion-ease-standard)` 로 → 이름 표가 붉다(가감속이 두 번 걸린다)
+ */
+
+type Stop = { at: number; scale: number | null; opacity: number | null; translateY: string | null };
+
+/** `@keyframes name` 의 지점들. from/to 는 0/100 이다. 이름이 없으면 터진다. */
+function keyframeStops(css: string, name: string): Stop[] {
+  const block = lastAtKeyframeBlock(css, name);
+  const body = block.slice(block.indexOf("{") + 1, block.lastIndexOf("}"));
+  const stops: Stop[] = [];
+  for (const match of body.matchAll(/(from|to|[\d.]+%)\s*\{([^}]*)\}/g)) {
+    const at =
+      match[1] === "from" ? 0 : match[1] === "to" ? 100 : Number(match[1].slice(0, -1));
+    const decl = match[2];
+    const scale = /scale\(\s*([\d.]+)\s*\)/.exec(decl);
+    const none = /transform:\s*none/.test(decl);
+    const opacity = /opacity:\s*([\d.]+)/.exec(decl);
+    const translate = /translateY\(\s*([^)]+)\)/.exec(decl);
+    stops.push({
+      at,
+      scale: scale ? Number(scale[1]) : none ? 1 : null,
+      opacity: opacity ? Number(opacity[1]) : null,
+      translateY: translate ? translate[1].trim() : none ? "0" : null,
+    });
+  }
+  if (stops.length === 0) throw new Error(`@keyframes ${name} 에 지점이 없다`);
+  return stops;
+}
+
+/** `@utility name { … }` 본문(주석 제외). 없으면 터진다. */
+function utilityBody(css: string, name: string): string {
+  const re = new RegExp(`@utility\\s+${name}\\s*\\{`);
+  const found = re.exec(css);
+  if (!found) throw new Error(`@utility ${name} 이 없다`);
+  const open = found.index + found[0].length - 1;
+  let depth = 0;
+  for (let i = open; i < css.length; i += 1) {
+    if (css[i] === "{") depth += 1;
+    else if (css[i] === "}") {
+      depth -= 1;
+      if (depth === 0) return codeOnly(css.slice(open + 1, i)).replace(/\s+/g, " ");
+    }
+  }
+  throw new Error(`@utility ${name} 이 닫히지 않는다`);
+}
+
+function ladderMs(name: string): number {
+  const found = new RegExp(`--motion-${name}:\\s*(\\d+)ms`).exec(MOTION_CSS);
+  if (!found) throw new Error(`--motion-${name} 이 없다`);
+  return Number(found[1]);
+}
+
+const dampingRatio = (s: { stiffness: number; damping: number; mass: number }) =>
+  s.damping / (2 * Math.sqrt(s.stiffness * s.mass));
+
+describe("ADR-0179 증보 O1 반응 스프링 (#6738)", () => {
+  it("강성 900 · 감쇠 31 · 질량 1, 감쇠비 0.5 ~ 0.55", () => {
+    expect({ ...REACTION_SPRING }).toEqual({ stiffness: 900, damping: 31, mass: 1 });
+    const zeta = dampingRatio(REACTION_SPRING);
+    expect(zeta).toBeGreaterThanOrEqual(0.5);
+    expect(zeta).toBeLessThanOrEqual(0.55);
+  });
+
+  it("표본 창은 사다리 standard 칸이다 (새 길이 칸 0)", () => {
+    expect(REACTION_SPRING_WINDOW_MS).toBe(ladderMs("standard"));
+    expect(REACTION_SPRING_WINDOW_MS).toBe(240);
+  });
+
+  it.each([
+    ["motion-reaction-spring", REACTION_POP_FROM, 0.6],
+    ["motion-big-emoji-spring", BIG_EMOJI_POP_FROM, 0.7],
+  ] as const)("%s 의 표본이 식과 같고 마지막 표본은 정확히 1이다", (name, from, expectedFrom) => {
+    expect(from).toBe(expectedFrom);
+    const stops = keyframeStops(MOTION_CSS, name);
+    expect(stops.length).toBe(17);
+    stops.forEach((stop, i) => {
+      expect(stop.at, `${name} 지점 ${i}`).toBeCloseTo((i * 100) / 16, 6);
+      expect(stop.scale, `${name} 지점 ${i} 의 크기`).not.toBeNull();
+    });
+    expect(stops[0].scale).toBe(from);
+    for (let i = 1; i < stops.length - 1; i += 1) {
+      const tMs = (stops[i].at / 100) * REACTION_SPRING_WINDOW_MS;
+      const want = from + (1 - from) * springProgress(REACTION_SPRING, tMs);
+      expect(Math.abs((stops[i].scale as number) - want), `${name} ${tMs}ms`).toBeLessThan(6e-5);
+    }
+    expect(stops[stops.length - 1].scale).toBe(1);
+    const block = lastAtKeyframeBlock(MOTION_CSS, name);
+    expect(block).toMatch(/100%\s*\{\s*transform:\s*scale\(1\);/);
+  });
+
+  it("60% → 100% 표본: 첫 꼭대기 110 ~ 135ms · 꼭대기 105 ~ 107% · 240ms 지점(자르기 전 값) 99 ~ 101%", () => {
+    const stops = keyframeStops(MOTION_CSS, "motion-reaction-spring");
+    const series = stops.map((stop) => ({
+      tMs: (stop.at / 100) * REACTION_SPRING_WINDOW_MS,
+      scale: stop.scale as number,
+    }));
+    const peakIdx = series.findIndex(
+      (point, i) => i > 0 && i < series.length - 1 && point.scale >= series[i - 1].scale && point.scale > series[i + 1].scale
+    );
+    expect(peakIdx, "꼭대기가 없다").toBeGreaterThan(0);
+    expect(series[peakIdx].tMs).toBeGreaterThanOrEqual(110);
+    expect(series[peakIdx].tMs).toBeLessThanOrEqual(135);
+    expect(series[peakIdx].scale).toBeGreaterThanOrEqual(1.05);
+    expect(series[peakIdx].scale).toBeLessThanOrEqual(1.07);
+    // 마지막 표본은 1로 고정돼 있어 그것을 재면 늘 통과한다 — 잘라 낸 자리의 값은 식에서 읽는다.
+    const cut = REACTION_POP_FROM + (1 - REACTION_POP_FROM) * springProgress(REACTION_SPRING, REACTION_SPRING_WINDOW_MS);
+    expect(cut).toBeGreaterThanOrEqual(0.99);
+    expect(cut).toBeLessThanOrEqual(1.01);
+    // 그 앞 표본도 1% 안이라 마지막 칸에서 튀지 않는다.
+    expect(Math.abs(series[series.length - 2].scale - 1)).toBeLessThan(0.01);
+  });
+
+  it("칩의 넘침 상한 +6% (O2)", () => {
+    const max = Math.max(...keyframeStops(MOTION_CSS, "motion-reaction-spring").map((s) => s.scale as number));
+    expect(max).toBeGreaterThan(1.05);
+    expect(max).toBeLessThanOrEqual(1.06);
+  });
+});
+
+describe("ADR-0179 증보 O2 스프링이 아닌 모양 (#6738)", () => {
+  it("모양의 가감속은 사다리 --motion-ease-standard 와 같은 점이다", () => {
+    const found =
+      /--motion-ease-standard:\s*cubic-bezier\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)/.exec(
+        MOTION_CSS
+      );
+    expect(found, "--motion-ease-standard 가 없다").not.toBeNull();
+    expect([...REACTION_SHAPE_EASE]).toEqual(found!.slice(1, 5).map(Number));
+    expect(REACTION_EMOJI_BUMP_SHAPE).toEqual({ inputRange: [0, 0.35, 0.7, 1], outputRange: [1, 1.22, 0.97, 1] });
+    expect(REACTION_EMOJI_PRESS_SHAPE).toEqual({ inputRange: [0, 0.4, 1], outputRange: [1.15, 0.9, 1.15] });
+  });
+
+  // 시안은 가감속을 움직임 전체에 건다: 지점은 시간의 % 가 아니라 가감속을 지난 진행값의 자리다. CSS 는 가감속을 지점 사이마다
+  // 걸므로 표본(6.25% 격자 + 꼭짓점, 사이 linear)으로 옮긴다. 지점 값만 재면 두 방식이 다 초록이라 시각을 잰다.
+  it.each([
+    ["motion-reaction-emoji-bump", REACTION_EMOJI_BUMP_SHAPE, ladderMs("standard"), 1.22, "max", 24.22],
+    ["motion-reaction-emoji-press", REACTION_EMOJI_PRESS_SHAPE, ladderMs("fast"), 0.9, "min", 21.31],
+  ] as const)(
+    "%s: 표본이 「모양(가감속(t))」과 같고, 꼭짓점이 시안 시각에 정확한 값으로 선다",
+    (name, shape, durationMs, extreme, kind, extremeMs) => {
+      const stops = keyframeStops(MOTION_CSS, name);
+      // 6.25% 격자 17개 + 양 끝이 아닌 꼭짓점.
+      expect(stops.length).toBe(17 + shape.inputRange.length - 2);
+      expect(stops[0]).toMatchObject({ at: 0, scale: shape.outputRange[0] });
+      expect(stops.at(-1)).toMatchObject({ at: 100, scale: shape.outputRange.at(-1) });
+      for (const stop of stops) {
+        const want = shapeValue(shape, cubicBezierProgress(REACTION_SHAPE_EASE, stop.at / 100));
+        expect(Math.abs((stop.scale as number) - want), `${name} ${stop.at}%`).toBeLessThan(6e-5);
+      }
+      // 꼭짓점: 진행값이 지점에 닿는 시각(0.01% 안)에 그 지점의 값 그대로.
+      for (let i = 1; i < shape.inputRange.length - 1; i += 1) {
+        const at = stops.find((stop) => stop.scale === shape.outputRange[i]);
+        expect(at, `${name} 꼭짓점 ${shape.outputRange[i]}`).toBeDefined();
+        expect(cubicBezierProgress(REACTION_SHAPE_EASE, at!.at / 100)).toBeCloseTo(shape.inputRange[i], 3);
+      }
+      const scales = stops.map((stop) => stop.scale as number);
+      const target = kind === "max" ? Math.max(...scales) : Math.min(...scales);
+      expect(target).toBe(extreme);
+      const extremeAt = (stops[scales.indexOf(target)].at / 100) * durationMs;
+      expect(Math.abs(extremeAt - extremeMs), `${name} 꼭짓점 ${extremeAt}ms`).toBeLessThan(0.5);
+    }
+  );
+
+  it("이모지 튐의 넘침 상한 +22% (O2)", () => {
+    const stops = keyframeStops(MOTION_CSS, "motion-reaction-emoji-bump");
+    expect(Math.max(...stops.map((s) => s.scale as number))).toBeLessThanOrEqual(1.22);
+  });
+
+  it("고르개 이모지 올림: 가리키면 115%, 동작 줄이기에서는 커지지 않는다", () => {
+    const body = utilityBody(MOTION_CSS, REACTION_MOTION.emojiRaise);
+    expect(body).toMatch(/transition-property: transform;/);
+    expect(body).toMatch(/transition-duration: var\(--motion-instant\);/);
+    expect(body).toMatch(
+      /@media \(hover: hover\) and \(prefers-reduced-motion: no-preference\) \{ &:hover \{ transform: scale\(1\.15\); \} \}/
+    );
+  });
+
+  it("칩 조용히 뜸 90% · 0 → 100% · 1, 사라짐 100% · 1 → 90% · 0, 👀 빠짐 → 60% · 0", () => {
+    const arrive = keyframeStops(MOTION_CSS, "motion-reaction-arrive-in");
+    expect(arrive.map((s) => [s.at, s.scale, s.opacity])).toEqual([
+      [0, 0.9, 0],
+      [100, 1, 1],
+    ]);
+    const leave = keyframeStops(MOTION_CSS, "motion-reaction-leave-out");
+    expect(leave.map((s) => [s.at, s.scale, s.opacity])).toEqual([
+      [0, 1, 1],
+      [100, 0.9, 0],
+    ]);
+    const out = keyframeStops(MOTION_CSS, "motion-reaction-emoji-out");
+    expect(out.map((s) => [s.at, s.scale, s.opacity])).toEqual([
+      [0, 1, 1],
+      [100, 0.6, 0],
+    ]);
+  });
+});
+
+describe("ADR-0179 증보 O3 숫자 한 칸 (#6738)", () => {
+  it.each([
+    ["motion-count-from-below", "100%", 0, 1],
+    ["motion-count-from-above", "-100%", 0, 1],
+  ] as const)("%s: 자기 높이만큼 떨어진 곳 · 0 → 제자리 · 1, 사이 지점 없음", (name, offset, o0, o1) => {
+    const stops = keyframeStops(MOTION_CSS, name);
+    expect(stops.map((s) => [s.at, s.translateY, s.opacity])).toEqual([
+      [0, offset, o0],
+      [100, "0", o1],
+    ]);
+  });
+
+  it.each([
+    ["motion-count-to-above", "-100%"],
+    ["motion-count-to-below", "100%"],
+  ] as const)("%s: 제자리 · 1 → 반대쪽 자기 높이 · 0", (name, offset) => {
+    const stops = keyframeStops(MOTION_CSS, name);
+    expect(stops.map((s) => [s.at, s.translateY, s.opacity])).toEqual([
+      [0, "0", 1],
+      [100, offset, 0],
+    ]);
+  });
+
+  it("오를 때 새 숫자는 아래에서 오고 옛 숫자는 위로 간다; 내릴 때는 반대다", () => {
+    expect(utilityBody(MOTION_CSS, REACTION_MOTION.countUpIn)).toMatch(/motion-count-from-below /);
+    expect(utilityBody(MOTION_CSS, REACTION_MOTION.countUpOut)).toMatch(/motion-count-to-above /);
+    expect(utilityBody(MOTION_CSS, REACTION_MOTION.countDownIn)).toMatch(/motion-count-from-above /);
+    expect(utilityBody(MOTION_CSS, REACTION_MOTION.countDownOut)).toMatch(/motion-count-to-below /);
+  });
+});
+
+/** 이름 · 키프레임 · 사다리 칸 · 곡선 · 채움. 나타남은 backwards(끝난 뒤 변형 0), 사라짐은 both. */
+const REACTION_UTILITY_TABLE = [
+  [REACTION_MOTION.pop, "motion-reaction-spring", "standard", "linear", "backwards"],
+  [REACTION_MOTION.arrive, "motion-reaction-arrive-in", "fast", "var(--motion-ease-standard)", "backwards"],
+  [REACTION_MOTION.leave, "motion-reaction-leave-out", "instant", "var(--motion-ease-standard)", "both"],
+  [REACTION_MOTION.countUpIn, "motion-count-from-below", "fast", "var(--motion-ease-standard)", "backwards"],
+  [REACTION_MOTION.countUpOut, "motion-count-to-above", "fast", "var(--motion-ease-standard)", "both"],
+  [REACTION_MOTION.countDownIn, "motion-count-from-above", "fast", "var(--motion-ease-standard)", "backwards"],
+  [REACTION_MOTION.countDownOut, "motion-count-to-below", "fast", "var(--motion-ease-standard)", "both"],
+  [REACTION_MOTION.emojiBump, "motion-reaction-emoji-bump", "standard", "linear", "backwards"],
+  [REACTION_MOTION.emojiPress, "motion-reaction-emoji-press", "fast", "linear", "backwards"],
+  [REACTION_MOTION.emojiOut, "motion-reaction-emoji-out", "instant", "var(--motion-ease-standard)", "both"],
+  [REACTION_MOTION.bigEmojiPop, "motion-big-emoji-spring", "standard", "linear", "backwards"],
+] as const;
+
+describe("ADR-0179 증보 반응 움직임 이름 (#6738)", () => {
+  it("이름 표가 REACTION_MOTION 전부를 덮는다 (올림은 전이라 따로)", () => {
+    const covered = new Set<string>([
+      ...REACTION_UTILITY_TABLE.map(([name]) => name),
+      REACTION_MOTION.emojiRaise,
+    ]);
+    expect([...covered].sort()).toEqual(Object.values(REACTION_MOTION).sort());
+  });
+
+  it.each(REACTION_UTILITY_TABLE)(
+    "%s = %s · --motion-%s · %s · %s",
+    async (name, keyframes, ladder, ease, fill) => {
+      const body = utilityBody(MOTION_CSS, name);
+      expect(body).toContain(`${keyframes} var(--motion-${ladder}) ${ease} ${fill}`);
+      expect(body, `${name}: ms 숫자를 들지 않는다`).not.toMatch(/[1-9]\d*ms/);
+      const css = await buildCss([name]);
+      expect(css.includes(escapedClassSelector(name)), `${name} 이 규칙을 내지 않는다`).toBe(true);
+    }
+  );
+
+  it("튀어 나옴은 불투명도를 instant 로 함께 올린다", () => {
+    expect(utilityBody(MOTION_CSS, REACTION_MOTION.pop)).toContain(
+      "motion-fade-in var(--motion-instant) var(--motion-ease-standard) backwards"
+    );
+  });
+
+  it("늦춤을 받는 이름은 --motion-delay 에 --motion-delay-scale 을 곱하고, 동작 줄이기에서 그 배수가 0이다", () => {
+    for (const name of [REACTION_MOTION.pop, REACTION_MOTION.arrive, REACTION_MOTION.bigEmojiPop]) {
+      expect(utilityBody(MOTION_CSS, name)).toContain(
+        "animation-delay: calc(var(--motion-delay, 0ms) * var(--motion-delay-scale));"
+      );
+    }
+    expect(MOTION_CSS).toMatch(/:root\s*\{\s*--motion-delay-scale:\s*1;/);
+    expect(MOTION_CSS).toMatch(
+      /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{\s*:root\s*\{\s*--motion-delay-scale:\s*0;/
+    );
+  });
+});
+
+describe("ADR-0179 증보 O4 어긋남 값 (#6738)", () => {
+  it("차례 간격 15 · 40, 늦춤 60 · 80, 「방금」 창 1000 은 motion.ts 의 이름이다", () => {
+    expect([
+      REACTION_SHEET_STAGGER_MS,
+      REACTION_CHIP_STAGGER_MS,
+      REACTION_FOLLOW_DELAY_MS,
+      REACTION_PAUSE_DELAY_MS,
+      REACTION_RECENT_WINDOW_MS,
+    ]).toEqual([15, 40, 60, 80, 1000]);
+  });
+
+  it("어긋남 값은 움직임 CSS 에 숫자로 적히지 않는다", () => {
+    const found = msLiterals(codeOnly(MOTION_CSS));
+    for (const value of ["15ms", "40ms", "60ms", "80ms", "1000ms"]) {
+      expect(found, `motion.css 에 ${value}`).not.toContain(value);
+    }
+  });
+});
+
+/** 페이지에 반응 이름 CSS 를 싣는다. */
+async function reactionPage(reducedMotion: "reduce" | "no-preference", body: string, classes: string[]) {
+  const css = await buildCss(classes);
+  const browser = await getBrowser();
+  const context = await browser.newContext({ reducedMotion });
+  const page = await context.newPage();
+  await page.setContent(
+    `<!doctype html><html><head><style>${css}</style></head><body>${body}</body></html>`
+  );
+  return { context, page };
+}
+
+describe("ADR-0179 증보 반응 움직임 — 실제 엔진 (#6738)", () => {
+  it.skipIf(!chromiumAvailable)(
+    "튀어 나온 칩(·조용히 뜬 칩)을 누르면 2% 눌린다 — 끝난 뒤 변형을 남기지 않는다",
+    async () => {
+      for (const motion of [REACTION_MOTION.pop, REACTION_MOTION.arrive]) {
+        const { context, page } = await reactionPage(
+          "no-preference",
+          `<button id="chip" class="press ${motion}" style="padding:8px 12px">👍 1</button>`,
+          ["press", motion]
+        );
+        try {
+          const settled = await page.evaluate(async () => {
+            const el = document.getElementById("chip");
+            if (!el) throw new Error("chip missing");
+            const animations = el.getAnimations();
+            await Promise.all(animations.map((animation) => animation.finished));
+            return { count: animations.length, transform: getComputedStyle(el).transform };
+          });
+          expect(settled.count, `${motion}: 움직임이 돌지 않았다`).toBeGreaterThan(0);
+          expect(settled.transform, `${motion}: 끝난 뒤 변형이 남았다`).toBe("none");
+          const box = await page.locator("#chip").boundingBox();
+          if (!box) throw new Error("chip box missing");
+          await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+          await page.mouse.down();
+          const pressed = await page.evaluate(
+            (budgetMs) =>
+              new Promise<number>((resolve) => {
+                const el = document.getElementById("chip") as HTMLElement;
+                const deadline = performance.now() + budgetMs;
+                const read = () => {
+                  const matrix = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+                  if (Math.abs(matrix.a - 0.98) < 0.0005 || performance.now() > deadline) {
+                    resolve(matrix.a);
+                    return;
+                  }
+                  requestAnimationFrame(read);
+                };
+                read();
+              }),
+            TRANSITION_RUN_BUDGET_MS
+          );
+          expect(pressed, `${motion}: 눌린 크기`).toBeCloseTo(0.98, 3);
+          await page.mouse.up();
+        } finally {
+          await context.close();
+        }
+      }
+    },
+    30_000
+  );
+
+  const ALL = Object.values(REACTION_MOTION);
+
+  async function computedTimings(reducedMotion: "reduce" | "no-preference") {
+    const body = ALL.map(
+      (name) => `<span id="${name}" class="${name}" style="--motion-delay: 40ms; display:inline-block">x</span>`
+    ).join("");
+    const { context, page } = await reactionPage(reducedMotion, body, ALL);
+    try {
+      return await page.evaluate((names) => {
+        return names.map((name) => {
+          const style = getComputedStyle(document.getElementById(name) as HTMLElement);
+          return {
+            name,
+            animationName: style.animationName,
+            animationDuration: style.animationDuration,
+            animationDelay: style.animationDelay,
+            transitionDuration: style.transitionDuration,
+          };
+        });
+      }, ALL);
+    } finally {
+      await context.close();
+    }
+  }
+
+  it.skipIf(!chromiumAvailable)(
+    "동작 줄이기에서 새 이름 전부의 계산된 길이 · 늦춤이 0ms 다 (대조: 줄이지 않으면 0이 아니다)",
+    async () => {
+      const normal = await computedTimings("no-preference");
+      const reduced = await computedTimings("reduce");
+      const zero = (list: string) => list.split(",").every((v) => v.trim() === "0s");
+      for (const row of normal) {
+        if (row.name === REACTION_MOTION.emojiRaise) {
+          expect(row.transitionDuration, row.name).toBe("0.12s");
+          continue;
+        }
+        expect(row.animationName, row.name).not.toBe("none");
+        expect(zero(row.animationDuration), `${row.name} ${row.animationDuration}`).toBe(false);
+      }
+      expect(normal.find((row) => row.name === REACTION_MOTION.pop)?.animationDelay).toBe("0.04s");
+      for (const row of reduced) {
+        expect(zero(row.animationDuration), `${row.name} 길이 ${row.animationDuration}`).toBe(true);
+        expect(zero(row.animationDelay), `${row.name} 늦춤 ${row.animationDelay}`).toBe(true);
+        expect(zero(row.transitionDuration), `${row.name} 전이 ${row.transitionDuration}`).toBe(true);
+      }
+    },
+    30_000
+  );
+
+  it.skipIf(!chromiumAvailable)(
+    "이모지 올림: 가리키면 115%, 동작 줄이기에서는 그대로 100% (R-5 바탕만)",
+    async () => {
+      for (const [reducedMotion, want] of [
+        ["no-preference", 1.15],
+        ["reduce", 1],
+      ] as const) {
+        const { context, page } = await reactionPage(
+          reducedMotion,
+          `<button id="e" class="${REACTION_MOTION.emojiRaise}" style="padding:8px">👍</button>`,
+          [REACTION_MOTION.emojiRaise]
+        );
+        try {
+          await page.hover("#e");
+          const scale = await page.evaluate(async () => {
+            const el = document.getElementById("e") as HTMLElement;
+            await Promise.all(el.getAnimations().map((animation) => animation.finished));
+            return new DOMMatrixReadOnly(getComputedStyle(el).transform).a;
+          });
+          expect(scale, reducedMotion).toBeCloseTo(want, 3);
+        } finally {
+          await context.close();
+        }
+      }
+    },
+    30_000
+  );
 });
