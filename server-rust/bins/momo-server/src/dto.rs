@@ -3791,6 +3791,59 @@ pub struct AddChannelMemberRequest {
     pub member_id: Uuid,
     #[serde(default)]
     pub role: Option<String>,
+    /// Optional initial channel read tier when adding a team agent directly
+    /// (ADR-0229 R30, #6646): `mention_thread` | `since_approved` | `history`.
+    /// Omitted keeps legacy membership-only add behavior (0 grant rows).
+    #[serde(default, alias = "read_tier")]
+    pub read_tier: Option<String>,
+}
+
+/// Persisted channel read-grant row (`agent_channel_read_grant`, ADR-0229 D3 ·
+/// R24 · R30 · R31, #6646).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChannelReadGrantDto {
+    pub id: String,
+    pub workspace_id: String,
+    pub channel_id: String,
+    pub agent_member_id: String,
+    pub tier: String,
+    pub grant_source: String,
+    pub approved_by_member_id: Option<String>,
+    pub approved_at_ms: i64,
+    pub revoked_by_member_id: Option<String>,
+    pub revoked_at_ms: Option<i64>,
+}
+
+/// `GET /v1/workspaces/{ws}/channels/{ch}/agents/{agent}/read-grant` response (#6646).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChannelReadGrantResponse {
+    pub channel_id: String,
+    pub agent_member_id: String,
+    pub effective_tier: String,
+    pub grant: Option<ChannelReadGrantDto>,
+    pub last_revoked_at_ms: Option<i64>,
+}
+
+/// `PATCH /v1/workspaces/{ws}/channels/{ch}/agents/{agent}/read-grant` request
+/// (downgrade only, ADR-0229 R24, #6646).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DowngradeChannelReadGrantRequest {
+    pub tier: String,
+}
+
+/// `PATCH /v1/workspaces/{ws}/channels/{ch}/agents/{agent}/read-grant` response (#6646).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DowngradeChannelReadGrantResponse {
+    pub channel_id: String,
+    pub agent_member_id: String,
+    pub previous_tier: String,
+    pub effective_tier: String,
+    pub changed: bool,
+    pub grant: Option<ChannelReadGrantDto>,
 }
 
 /// Swift `ChannelMembershipResponse` (`DTOs.swift:553-555`) — the body of both
@@ -3798,8 +3851,11 @@ pub struct AddChannelMemberRequest {
 /// `leftAtMs`) rather than an empty 204, so a client can render "removed at …"
 /// without a re-read.
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ChannelMembershipResponse {
     pub membership: ChannelMembershipDto,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read_grant: Option<ChannelReadGrantDto>,
 }
 
 // ---------------------------------------------------------------------------
@@ -4508,7 +4564,17 @@ pub struct CreateGroupDirectMessageRequest {
     pub client_request_id: String,
 }
 
-/// `POST /v1/workspaces/{ws}/dms/groups` response (ADR-0221 D2, #6454).
+/// One pre-admission agent consent request raised when creating a group DM (ADR-0221 D6, #5391).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupDmAgentRequestDto {
+    pub admission_id: String,
+    pub agent_member_id: String,
+    pub approval_ids: Vec<String>,
+    pub expires_at_ms: i64,
+}
+
+/// `POST /v1/workspaces/{ws}/dms/groups` response (ADR-0221 D2 · D6, #6454 · #5391).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateGroupDirectMessageResponse {
@@ -4516,9 +4582,8 @@ pub struct CreateGroupDirectMessageResponse {
     /// `true` when this call created a new group DM (`201`), `false` on an
     /// identical retry of the same `clientRequestId` (`200`).
     pub created: bool,
-    /// Pre-admission agent requests raised at creation (ADR-0221 D6). Empty
-    /// until server-2 lands.
-    pub agent_requests: Vec<serde_json::Value>,
+    /// Pre-admission agent requests raised at creation (ADR-0221 D6).
+    pub agent_requests: Vec<GroupDmAgentRequestDto>,
 }
 
 /// `PATCH /v1/workspaces/{ws}/dms/{ch}` response (ADR-0221 D3, #6454).
@@ -5872,6 +5937,11 @@ pub struct HostedAgentConnectionDto {
     pub active_credential_id: Option<String>,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
+    /// ADR-0162 증보 11 OA1 — the consent deadline of a waiting `oauth`
+    /// connection (`authMode: "oauth"` + `status: "pairing_pending"`). Omitted on
+    /// every other row, so a static connection reads byte-identical to before.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub authorization_expires_at_ms: Option<i64>,
     /// ADR-0171. Omitted when no doorbell is registered so a flag-off GET is
     /// byte-identical to the pre-doorbell response.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -6052,6 +6122,17 @@ pub struct CreateHostedAgentConnectionResponse {
     pub pairing_expires_at_ms: i64,
 }
 
+/// ADR-0162 증보 11 OA1 — a waiting `oauth` connection. No credential of any
+/// kind: the connection is completed by the resource owner's consent and the
+/// client's code exchange, never by a value carried in this response.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateHostedOauthAgentConnectionResponse {
+    pub connection: HostedAgentConnectionDto,
+    /// The consent deadline; past it the connection is `expired`.
+    pub authorization_expires_at_ms: i64,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HostedAgentConnectionResponse {
@@ -6065,6 +6146,11 @@ pub struct HostedAgentConnectionResponse {
 #[derive(Debug, Serialize)]
 pub struct HostedAgentConnectionListResponse {
     pub connections: Vec<HostedAgentConnectionDto>,
+    /// ADR-0162 증보 11 OA1 · P2 — `true` when this server's OAuth arm is open
+    /// (switch on, issuer and consent surface set, at least one registered
+    /// client). Omitted while it is closed. Admin-only, like the list itself.
+    #[serde(rename = "oauthAvailable", skip_serializing_if = "Option::is_none")]
+    pub oauth_available: Option<bool>,
 }
 
 /// One provider artifact a disconnect must account for (ADR-0162 HAP-E6).
@@ -8745,16 +8831,46 @@ pub struct CloudBoxReconcileResponse {
 // redact it, so a `{:?}` in a log line cannot print one.
 // ---------------------------------------------------------------------------
 
-/// `GET …/dev-access`: the workspace switch (D3) and what it means for the caller.
+/// `GET …/dev-access`: the workspace switch (D3), scope ceiling (증보 D16), and what
+/// they mean for the caller.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DevAccessPolicyResponse {
-    /// `admins` | `members` | `off`. #4660 ships `admins` as a constant.
+    /// `admins` | `members` | `off` (absent in DB = `admins`).
     pub policy: &'static str,
+    /// Scopes currently allowed by the workspace ceiling (absent in DB = all `dev:` scopes).
+    /// Always includes `dev:identity`.
+    pub allowed_scopes: Vec<String>,
     /// The caller's role is one the switch admits, so the create button is live.
     pub can_create: bool,
-    /// Owner or admin: may list every member's credentials and revoke down the ladder.
+    /// Owner or admin: may update policy/cap, list every member's credentials and revoke down the ladder.
     pub can_manage_all: bool,
+}
+
+/// `PATCH …/dev-access` (ADR-0216 D3 · 증보 D16, #6695). Closed: any unknown key is a 400.
+///
+/// Both fields are optional, at least one must be provided, and an explicit `null` is a 400
+/// (never quietly treated as omitted or reset).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateDevAccessPolicyRequest {
+    /// `admins` | `members` | `off`. Omitted = unchanged; explicit `null` = 400.
+    #[serde(default, deserialize_with = "deserialize_optional_patch")]
+    pub policy: OptionalPatch<String>,
+    /// Allowed scope ceiling. Omitted = unchanged; explicit `null`, `[]`, missing
+    /// `dev:identity`, or unknown/reserved scope = 400.
+    #[serde(default, deserialize_with = "deserialize_optional_patch")]
+    pub allowed_scopes: OptionalPatch<Vec<String>>,
+}
+
+/// `PATCH …/dev-access` 200 response: the updated policy/cap and how many live
+/// developer token rows were revoked in the same transaction on narrowing.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateDevAccessPolicyResponse {
+    pub policy: &'static str,
+    pub allowed_scopes: Vec<String>,
+    pub revoked_tokens: u64,
 }
 
 /// `POST …/dev-access/credentials` (D6-가). Closed: any other key is a 400.
@@ -8895,7 +9011,11 @@ pub struct DevAccessSelfResponse {
     pub tool: Option<String>,
     pub workspace_id: String,
     pub member_id: String,
+    /// Scopes granted to this credential (`dev:*`, always including `dev:identity`).
     pub scopes: Vec<String>,
+    /// Subset of `scopes` currently blocked by the workspace's scope ceiling (ADR-0216 증보 D16).
+    /// Empty when none of this credential's scopes are capped.
+    pub capped_scopes: Vec<String>,
     pub channel_restricted: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub device_name: Option<String>,

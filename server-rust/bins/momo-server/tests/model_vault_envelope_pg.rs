@@ -211,7 +211,7 @@ async fn boot_server(
     })
     .with_model_vault(model_vault)
     .with_provider_probe(Arc::new(CountingProbe { calls: probe_calls }));
-    serve_state(state).await
+    serve_state(common::with_real_worker_sealer(state).await).await
 }
 
 fn build_worker(

@@ -336,6 +336,12 @@ oort_doctor_check_env() {
     if [ "$key" = "MOMO_INSTANCE_ID" ]; then
       continue
     fi
+    # ADR-0228 D4 금1 ②-1 / #6665: generated on new installs and backfilled by
+    # `--ensure-managed-keys`; existing env files without it boot fail-closed on
+    # model key registration until backfilled.
+    if [ "$key" = "MODEL_VAULT_INTERNAL_AUTH_KEY" ]; then
+      continue
+    fi
     if ! oort_doctor_has "$key"; then
       missing="${missing} ${key}"
     fi
