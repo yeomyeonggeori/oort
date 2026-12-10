@@ -2849,25 +2849,26 @@ paths:
     get:
       tags: [dev-access]
       operationId: getDevAccessPolicy
-      summary: Read the developer-access switch and what it lets the caller do.
+      summary: Read the developer-access switch, allowed scope ceiling, and what they let the caller do.
       description: >
-        ADR-0216 D3 (#4660). A person's app session only: a developer token is
-        refused with 403 `dev_route_not_allowed`, first by the closed route table
-        of the developer door and again by this handler. `policy` is the
-        workspace's switch, `admins` | `members` | `off`. #4660 ships it as the
-        constant `admins` — the stored switch, the route that changes it and its
-        UI are a later item — so the answer is `admins` until then. `canCreate`
-        says whether the switch admits the caller's role today (under `admins`:
-        owner and admin; a guest or an agent member never), and `canManageAll`
-        whether the caller is an owner or admin, who may list every member's
-        developer tokens and revoke down the ladder (`revokeDevCredential`).
+        ADR-0216 D3 · amendment D16 (#4660, #6695). A person's app session only: a
+        developer token is refused with 403 `dev_route_not_allowed`, first by the
+        closed route table of the developer door and again by this handler.
+        `policy` is the workspace's stored switch, `admins` | `members` | `off`
+        (defaults to `admins` when no row is stored). `allowedScopes` is the
+        workspace's stored scope ceiling (defaults to all `DevScope` values when
+        no cap is stored). `canCreate` says whether the switch admits the caller's
+        role today (a guest or an agent member never), and `canManageAll` whether
+        the caller is an owner or admin, who may list every member's developer
+        tokens, revoke down the ladder (`revokeDevCredential`), and change this
+        switch and ceiling (`updateDevAccessPolicy`).
       security:
         - bearerAuth: []
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
       responses:
         "200":
-          description: The switch, and what it lets the caller do.
+          description: The switch, allowed scope ceiling, and what they let the caller do.
           content:
             application/json:
               schema:
@@ -2885,6 +2886,64 @@ paths:
             A developer token (`error.code` `dev_route_not_allowed`), a caller that
             is not a person, a workspace scope mismatch, or a caller that is not an
             active member of the workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      tags: [dev-access]
+      operationId: updateDevAccessPolicy
+      summary: Update the workspace developer-access switch and/or allowed scope ceiling.
+      description: >
+        ADR-0216 D3 · amendment D16 (#6695). Dedicated route for workspace owners
+        and admins using a full person app session only: refused for non-admin
+        members, guests, agent credentials, developer tokens (`dev_route_not_allowed`),
+        signed work hosts, push tokens, general workspace settings PATCH, and Team AI
+        actions. Narrowing the switch (`members -> admins`, `members -> off`,
+        `admins -> off`) atomically revokes affected members' live developer tokens
+        and pending browser-login authorizations in the same transaction; re-widening
+        never revives them. Narrowing `allowedScopes` does not revoke existing
+        credentials; blocked scopes are refused on creation (400 `dev_scope_capped`)
+        and on use (403 `dev_scope_capped`, omitted from human MCP `tools/list`) from
+        the next request. Removing `dev:identity` from `allowedScopes` is refused (400).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateDevAccessPolicyRequest"
+      responses:
+        "200":
+          description: The updated switch, allowed scope ceiling, and count of revoked tokens.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateDevAccessPolicyResponse"
+        "400":
+          description: >
+            Invalid workspace id, empty/malformed body, unknown field, invalid
+            policy value, unknown scope, or an `allowedScopes` list that omits
+            `dev:identity`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: >
+            Caller is not an active workspace owner/admin with a full person app
+            session, or used a developer token (`error.code` `dev_route_not_allowed`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Workspace membership mutation lock is busy; retry after `Retry-After`.
           content:
             application/json:
               schema:
@@ -3369,9 +3428,11 @@ paths:
         "400":
           description: >
             Not one JSON object of the documented shape, an unknown key, `invalid
-            currentPassword`, or `invalid approvedScopes` (outside the request, not in
-            the `dev:` vocabulary, empty or `null`). No `error.code`. Nothing is stored
-            and no password attempt is spent for a bad `approvedScopes`.
+            currentPassword`, `invalid approvedScopes` (outside the request, not in
+            the `dev:` vocabulary, empty or `null` — no `error.code`), or `error.code`
+            `dev_scope_capped` (an approved scope is currently disabled by the
+            workspace's allowed scope ceiling). Nothing is stored and no password
+            attempt is spent for a bad or capped `approvedScopes`.
           content:
             application/json:
               schema:
@@ -20463,6 +20524,10 @@ components:
                 `{workspaceId}` that is not its own; it is also what the four
                 person-only `dev-access` routes answer a developer token),
                 `dev_scope_denied` (a live token without the route's scope),
+                `dev_scope_capped` (400 when issuing/approving a scope outside the
+                workspace ceiling; 403 when a live token calls a route whose scope is
+                currently outside the workspace ceiling — ADR-0216 amendment D16,
+                #6695),
                 `dev_access_denied` (the workspace's developer-access switch does
                 not admit the member's role — on a live token, or when making
                 one), `dev_credential_required` (an app session on `GET` or
@@ -20976,7 +21041,7 @@ components:
     DevAccessPolicyResponse:
       type: object
       additionalProperties: false
-      required: [policy, canCreate, canManageAll]
+      required: [policy, allowedScopes, canCreate, canManageAll]
       properties:
         policy:
           type: string
@@ -20984,8 +21049,16 @@ components:
           description: >
             The workspace's 「명령줄·AI 도구 접근」 switch (ADR-0216 D3): `admins`
             (owner and admin), `members` (also members) or `off` (nobody). A guest
-            or an agent member is admitted under no value. #4660 ships `admins` as
-            a constant; the other two arrive with the stored switch.
+            or an agent member is admitted under no value. Defaults to `admins`
+            when no policy row is stored.
+        allowedScopes:
+          type: array
+          items:
+            $ref: "#/components/schemas/DevScope"
+          description: >
+            The workspace's allowed developer scope ceiling (ADR-0216 amendment D16).
+            Defaults to all `DevScope` values when no cap is stored, and always
+            includes `dev:identity`.
         canCreate:
           type: boolean
           description: The switch admits the caller's role today, so the create button is live.
@@ -20993,7 +21066,53 @@ components:
           type: boolean
           description: >
             The caller is an owner or admin: may list every member's developer
-            tokens (`?scope=all`) and revoke down the ladder.
+            tokens (`?scope=all`), revoke down the ladder, and update the switch
+            and scope ceiling (`PATCH …/dev-access`).
+
+    UpdateDevAccessPolicyRequest:
+      type: object
+      additionalProperties: false
+      description: >
+        Closed partial update for `PATCH /v1/workspaces/{workspaceId}/dev-access`
+        (ADR-0216 D3 · amendment D16, #6695). At least one of `policy` or
+        `allowedScopes` must be supplied. Explicit `null` on either field is
+        refused (400) so a missing client value never silently widens access;
+        passing all current `DevScope` values saves that explicit allow-list
+        rather than resetting the workspace back to unconfigured.
+      properties:
+        policy:
+          type: string
+          enum: [admins, members, "off"]
+          description: New workspace developer-access switch value.
+        allowedScopes:
+          type: array
+          items:
+            $ref: "#/components/schemas/DevScope"
+          description: >
+            New allowed scope ceiling. Must be a subset of `DevScope` that includes
+            `dev:identity` (omitting `dev:identity` or passing `null` returns 400).
+            Saved as an explicit allow-list even when all current `DevScope` values
+            are included, so scopes added later remain closed by default.
+
+    UpdateDevAccessPolicyResponse:
+      type: object
+      additionalProperties: false
+      required: [policy, allowedScopes, revokedTokens]
+      properties:
+        policy:
+          type: string
+          enum: [admins, members, "off"]
+        allowedScopes:
+          type: array
+          items:
+            $ref: "#/components/schemas/DevScope"
+        revokedTokens:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >
+            Number of developer token rows revoked in the same transaction because
+            the switch narrowed or turned off (0 when the switch did not narrow).
 
     CreateDevCredentialRequest:
       type: object
@@ -21192,7 +21311,7 @@ components:
     DevAccessSelfResponse:
       type: object
       additionalProperties: false
-      required: [id, kind, name, workspaceId, memberId, scopes, channelRestricted, createdAtMs, expiresAtMs]
+      required: [id, kind, name, workspaceId, memberId, scopes, cappedScopes, channelRestricted, createdAtMs, expiresAtMs]
       description: The calling developer token itself (`oort whoami`). No secret, no hash, no channel ids.
       properties:
         id:
@@ -21219,6 +21338,15 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/DevScope"
+          description: Scopes granted to this credential (unchanged when the workspace cap narrows).
+        cappedScopes:
+          type: array
+          items:
+            $ref: "#/components/schemas/DevScope"
+          description: >
+            Subset of `scopes` currently blocked by the workspace's `allowedScopes`
+            ceiling (ADR-0216 amendment D16). Empty when none of the credential's
+            scopes are capped.
         channelRestricted:
           type: boolean
         deviceName:
@@ -30867,6 +30995,22 @@ components:
             시작했습니다」, then 「허들 · N분」 or 「허들 · 1분 미만」). A client
             that meets another `kind` or a higher `v` draws `body` as an
             ordinary system line, and ignores props fields it does not know.
+            #5594 and #6743 (ADR-0220 P2 ③ and P3 (b), ADR-0188 D7 and D8): when
+            a work session stops, or the Mac does not start it, the server
+            writes one **server-owned** `type: system` line with `kind:
+            work_session_notice` and `schema: momo.work_session.notice.v1`. A
+            `work_session_notice` line's `code` is one of `host_lost`,
+            `spawn_refused`, `failed`, `permission_expired`. A
+            `spawn_refused` line carries `reason`, one of `login_required`,
+            `folder_missing`, `host_busy`, `mode_refused`,
+            `config_unverified`, `tool_not_allowed`, `start_failed`, `other`;
+            the Mac's own `errorLabel` (`POST …/work-controls/{workControlId}/ack`
+            with `ok: false`) becomes a reason only when it equals a label the
+            server knows, and its text is never copied into the line. `body` is
+            the fixed Korean sentence for the code and the reason, and each fact
+            has one line. A client that meets a `code` or `reason` it does not
+            know draws `body` as an ordinary system line and never shows the
+            raw value.
         runId:
           type: string
           format: uuid

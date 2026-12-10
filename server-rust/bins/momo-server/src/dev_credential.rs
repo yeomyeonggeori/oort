@@ -22,7 +22,8 @@
 use momo_auth::dev_token::DevForm;
 use uuid::Uuid;
 
-/// What the door learned from the verified `token` row, handed to the handlers.
+/// What the door learned from the verified `token` row and current workspace policy,
+/// handed to the handlers.
 #[derive(Debug, Clone)]
 pub struct DevCredential {
     /// The `token` row that authenticated this request (the card, or the session's
@@ -30,8 +31,12 @@ pub struct DevCredential {
     pub token_id: Uuid,
     /// `card` or `access` (the door accepts nothing else).
     pub form: DevForm,
-    /// The row's scopes (`dev:*` only, `dev:identity` always present).
+    /// Effective scopes for this request: the token's granted scopes intersected with the
+    /// workspace's current scope ceiling (`dev:*` only, `dev:identity` always present).
     pub scopes: Vec<String>,
+    /// Granted scopes currently blocked by the workspace's scope ceiling (ADR-0216 증보 D16).
+    /// Disjoint from `scopes`; empty when nothing on this token is capped.
+    pub capped_scopes: Vec<String>,
     /// `None` = no channel restriction. `Some(list)` = the 1..=50 channel ids the
     /// token was issued for; handlers intersect it with the member's **current**
     /// memberships on every request and never trust the stored list alone.
@@ -64,6 +69,7 @@ mod tests {
             token_id: Uuid::from_u128(1),
             form: DevForm::Card,
             scopes: vec!["dev:identity".to_string()],
+            capped_scopes: Vec::new(),
             channel_ids,
         }
     }
