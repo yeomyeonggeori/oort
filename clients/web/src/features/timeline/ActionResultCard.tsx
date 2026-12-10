@@ -132,7 +132,7 @@ export function ActionResultBody({
             // 없다.
             <Button
               asChild
-              variant="outline"
+              variant="secondary"
               size="sm"
               className="tap-target mt-2"
             >

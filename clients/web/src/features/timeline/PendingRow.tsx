@@ -248,7 +248,7 @@ export function PendingRow({
           <div className="mt-2">
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="sm"
               data-testid="pending-resend-all"
               aria-busy={resendingAll || undefined}

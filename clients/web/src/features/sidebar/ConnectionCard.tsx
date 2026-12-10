@@ -65,7 +65,7 @@ export function ConnectionCard() {
         {shown.canReconnect ? (
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             size="sm"
             className="self-start"
             data-testid="connection-card-action"

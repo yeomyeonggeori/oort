@@ -636,7 +636,7 @@ function AddWorkspacePanel({
           <div className="flex items-center justify-end gap-2 border-t border-line p-4">
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="sm"
               onClick={() => onOpenChange(false)}
               data-testid="add-workspace-cancel"
@@ -692,7 +692,7 @@ function AddWorkspacePanel({
           <div className="flex items-center justify-end gap-2 border-t border-line p-4">
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="sm"
               onClick={() => backToChoose("join")}
               data-testid="add-workspace-back"
@@ -760,7 +760,7 @@ function AddWorkspacePanel({
           <div className="flex items-center justify-end gap-2 border-t border-line p-4">
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="sm"
               onClick={() => goTo("join", "join")}
               data-testid="add-workspace-confirm-back"
@@ -904,7 +904,7 @@ function AddWorkspacePanel({
           <div className="flex items-center justify-end gap-2">
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="sm"
               onClick={() => {
                 create.reset();
@@ -916,7 +916,7 @@ function AddWorkspacePanel({
             </Button>
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="sm"
               onClick={() => onOpenChange(false)}
               data-testid="add-workspace-close"
@@ -1011,7 +1011,7 @@ function AddWorkspacePanel({
           <div className="flex items-center justify-end gap-2 border-t border-line p-4">
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="sm"
               disabled={create.isPending}
               onClick={() => backToChoose("create")}

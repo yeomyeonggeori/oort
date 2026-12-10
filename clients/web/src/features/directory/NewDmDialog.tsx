@@ -265,7 +265,7 @@ function NewDmPanel({ onOpenChange }: { onOpenChange: (open: boolean) => void })
         headline={t("memberList.noMatch.headline")}
         detail={t("memberList.newDm.noMatchDetail", { query: query.trim() })}
         actions={
-          <Button variant="outline" size="sm" onClick={() => setQuery("")}>
+          <Button variant="secondary" size="sm" onClick={() => setQuery("")}>
             {t("memberList.noMatch.clear")}
           </Button>
         }
@@ -340,7 +340,7 @@ function NewDmPanel({ onOpenChange }: { onOpenChange: (open: boolean) => void })
       <div className="flex items-center justify-end gap-2 border-t border-line p-4">
         <Button
           type="button"
-          variant="outline"
+          variant="secondary"
           size="sm"
           disabled={busy}
           onClick={() => onOpenChange(false)}

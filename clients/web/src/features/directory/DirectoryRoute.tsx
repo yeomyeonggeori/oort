@@ -253,7 +253,7 @@ export function DirectoryRoute() {
               { query: searched }
             )}
             actions={
-              <Button variant="outline" size="sm" onClick={() => setQuery("")}>
+              <Button variant="secondary" size="sm" onClick={() => setQuery("")}>
                 {t("memberList.noMatch.clear")}
               </Button>
             }

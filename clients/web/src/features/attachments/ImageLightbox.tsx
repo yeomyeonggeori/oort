@@ -530,7 +530,7 @@ export function ImageLightbox({
               actions={
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   className="tap-target"
                   onClick={requestClose}
