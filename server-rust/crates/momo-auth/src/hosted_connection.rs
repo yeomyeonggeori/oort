@@ -1067,6 +1067,10 @@ pub struct HostedToolIdentity {
     /// What a human actually confirmed on this connection.
     pub approved_scopes: Vec<String>,
     pub approved_channel_ids: Vec<Uuid>,
+    /// ADR-0162 증보 11 OA4 (P-A): the connection was made for OAuth (`auth_mode='oauth'`).
+    /// Its `tools/list` carries the read-only hint; a static connection's does not. A listing
+    /// fact only — no authorization reads it.
+    pub oauth: bool,
 }
 
 /// Resolve the connection behind an already-authenticated Agent Port bearer, or
@@ -1094,7 +1098,7 @@ pub async fn resolve_hosted_tool_identity_in_tx(
     token_id: Uuid,
 ) -> Result<Option<HostedToolIdentity>, sqlx::Error> {
     let row = sqlx::query(
-        "SELECT hc.id AS connection_id, hc.agent_member_id, t.id AS token_id,                 t.scopes AS token_scopes, hc.approved_scopes, hosted_connection_channel_ids(hc.workspace_id, hc.id) AS approved_channel_ids            FROM hosted_agent_connection hc            JOIN token t ON t.workspace_id=hc.workspace_id AND t.id=hc.active_token_id            JOIN member m ON m.workspace_id=hc.workspace_id AND m.id=hc.agent_member_id            JOIN workspace_membership wm              ON wm.workspace_id=hc.workspace_id AND wm.member_id=hc.agent_member_id            JOIN agent_profile ap              ON ap.workspace_id=hc.workspace_id AND ap.agent_member_id=hc.agent_member_id           WHERE hc.workspace_id=$1 AND hc.agent_member_id=$2 AND t.id=$3             AND hc.status='active' AND hc.proved_at IS NOT NULL             AND t.kind='agent_bearer'             AND t.credential_class IN ('hosted_active','hosted_oauth_access')             AND t.revoked_at IS NULL             AND (t.expires_at IS NULL OR t.expires_at > now())             AND t.hosted_connection_id=hc.id AND t.actor_member_id=hc.agent_member_id             AND t.audience=$4             AND 'agent:port:connect'=ANY(t.scopes)             AND 'agent:port:connect'=ANY(hc.approved_scopes)             AND m.kind='agent' AND m.status='active' AND m.deleted_at IS NULL             AND ap.paused=false           FOR SHARE OF hc,t,m,wm,ap",
+        "SELECT hc.id AS connection_id, hc.agent_member_id, t.id AS token_id,                 t.scopes AS token_scopes, hc.approved_scopes, hosted_connection_channel_ids(hc.workspace_id, hc.id) AS approved_channel_ids,                 hc.auth_mode='oauth' AS oauth            FROM hosted_agent_connection hc            JOIN token t ON t.workspace_id=hc.workspace_id AND t.id=hc.active_token_id            JOIN member m ON m.workspace_id=hc.workspace_id AND m.id=hc.agent_member_id            JOIN workspace_membership wm              ON wm.workspace_id=hc.workspace_id AND wm.member_id=hc.agent_member_id            JOIN agent_profile ap              ON ap.workspace_id=hc.workspace_id AND ap.agent_member_id=hc.agent_member_id           WHERE hc.workspace_id=$1 AND hc.agent_member_id=$2 AND t.id=$3             AND hc.status='active' AND hc.proved_at IS NOT NULL             AND t.kind='agent_bearer'             AND t.credential_class IN ('hosted_active','hosted_oauth_access')             AND t.revoked_at IS NULL             AND (t.expires_at IS NULL OR t.expires_at > now())             AND t.hosted_connection_id=hc.id AND t.actor_member_id=hc.agent_member_id             AND t.audience=$4             AND 'agent:port:connect'=ANY(t.scopes)             AND 'agent:port:connect'=ANY(hc.approved_scopes)             AND m.kind='agent' AND m.status='active' AND m.deleted_at IS NULL             AND ap.paused=false           FOR SHARE OF hc,t,m,wm,ap",
     )
     .bind(workspace_id)
     .bind(agent_member_id)
@@ -1110,6 +1114,7 @@ pub async fn resolve_hosted_tool_identity_in_tx(
         token_scopes: row.try_get("token_scopes")?,
         approved_scopes: row.try_get("approved_scopes")?,
         approved_channel_ids: row.try_get("approved_channel_ids")?,
+        oauth: row.try_get("oauth")?,
     }))
 }
 

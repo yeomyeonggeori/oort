@@ -14,9 +14,10 @@
 //!
 //! * [`the_static_bearer_path_is_byte_identical_with_the_flag_on_and_off`] runs
 //!   the same four static-bearer requests against two servers that differ only
-//!   in the OAuth flag and compares the responses byte for byte, including the
-//!   `WWW-Authenticate` challenges — which are additionally pinned to frozen
-//!   literals so a change on both sides cannot pass silently;
+//!   in the OAuth flag and compares the responses byte for byte — the 401
+//!   challenges differ by exactly the `resource_metadata` pointer ADR-0162
+//!   증보 11 OA2 adds on the enabled server — and pins both servers' challenges
+//!   to frozen literals so a change on both sides cannot pass silently;
 //! * [`the_three_credential_families_do_not_substitute_for_each_other`] takes
 //!   each credential's secret and re-labels it as every other envelope;
 //! * [`the_database_refuses_a_credential_class_its_connection_did_not_choose`]
@@ -49,6 +50,8 @@ const CLIENT_ID: &str = "oort-conformance-client";
 const REDIRECT_URI: &str = "https://client.conformance.test/callback";
 const OTHER_REDIRECT_URI: &str = "https://client.conformance.test/second";
 const PRM_PATH: &str = "/.well-known/oauth-protected-resource/v1/mcp/agent-port";
+/// ADR-0162 증보 11 OA2: the path-less address, the same one document as [`PRM_PATH`].
+const PRM_PATHLESS: &str = "/.well-known/oauth-protected-resource";
 const ASM_PATH: &str = "/.well-known/oauth-authorization-server";
 
 /// PKCE pair, fixed so the test is a byte-level canary rather than a
@@ -663,7 +666,7 @@ async fn every_oauth_surface_is_absent_while_the_flag_is_off() {
     let base = start_server(pool, false).await;
     let client = client();
 
-    for path in [PRM_PATH, ASM_PATH] {
+    for path in [PRM_PATH, PRM_PATHLESS, ASM_PATH] {
         let response = client
             .get(format!("{base}{path}"))
             .send()
@@ -740,11 +743,25 @@ async fn the_static_bearer_path_is_byte_identical_with_the_flag_on_and_off() {
         ),
     ];
 
+    // ADR-0162 증보 11 OA2 narrows "byte identical" to two sentences: ① the disabled server's
+    // answers are what they always were (pinned to frozen literals below), and ② on the enabled
+    // server the ONLY difference is the 401's `WWW-Authenticate`, which gains exactly
+    // `, resource_metadata="<the configured metadata address>"`. Status, Cache-Control and body
+    // stay byte-compared for all four; the 403 and the live call compare their challenge too.
+    let pointer = format!(", resource_metadata=\"{ISSUER}{PRM_PATH}\"");
     for (label, bearer, method, extra) in &scenarios {
         let off = port_call(&client, &disabled, *bearer, method, extra.clone()).await;
         let on = port_call(&client, &enabled, *bearer, method, extra.clone()).await;
         assert_eq!(off.0, on.0, "{label}: status differs with the OAuth flag");
-        assert_eq!(off.1, on.1, "{label}: WWW-Authenticate differs");
+        if off.0 == 401 {
+            assert_eq!(
+                on.1,
+                format!("{}{pointer}", off.1),
+                "{label}: the enabled 401 adds the metadata pointer and nothing else"
+            );
+        } else {
+            assert_eq!(off.1, on.1, "{label}: WWW-Authenticate differs");
+        }
         assert_eq!(off.2, on.2, "{label}: Cache-Control differs");
         assert_eq!(
             off.3, on.3,
@@ -753,12 +770,47 @@ async fn the_static_bearer_path_is_byte_identical_with_the_flag_on_and_off() {
     }
 
     // Frozen literals, so a change applied to BOTH servers still fails here.
-    // These are the exact bytes HAP-E2 sealed and HAP-E7 must not move.
+    // The disabled server keeps the exact bytes HAP-E2 sealed (sentence ①).
     let (status, challenge, cache, _) =
-        port_call(&client, &enabled, None, "server/discover", json!({})).await;
+        port_call(&client, &disabled, None, "server/discover", json!({})).await;
     assert_eq!(status, 401);
     assert_eq!(challenge, "Bearer scope=\"agent:port:connect\"");
     assert_eq!(cache, "private, no-store");
+    let (status, challenge, _, _) = port_call(
+        &client,
+        &disabled,
+        Some("not-a-credential"),
+        "server/discover",
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, 401);
+    assert_eq!(
+        challenge,
+        "Bearer error=\"invalid_token\", scope=\"agent:port:connect\""
+    );
+    // And the enabled server's two 401s, spelled out (sentence ②).
+    let (status, challenge, cache, _) =
+        port_call(&client, &enabled, None, "server/discover", json!({})).await;
+    assert_eq!(status, 401);
+    assert_eq!(
+        challenge,
+        "Bearer scope=\"agent:port:connect\", resource_metadata=\"https://oort.conformance.test/.well-known/oauth-protected-resource/v1/mcp/agent-port\""
+    );
+    assert_eq!(cache, "private, no-store");
+    let (status, challenge, _, _) = port_call(
+        &client,
+        &enabled,
+        Some("not-a-credential"),
+        "server/discover",
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, 401);
+    assert_eq!(
+        challenge,
+        "Bearer error=\"invalid_token\", scope=\"agent:port:connect\", resource_metadata=\"https://oort.conformance.test/.well-known/oauth-protected-resource/v1/mcp/agent-port\""
+    );
     let (status, challenge, _, _) = port_call(
         &client,
         &enabled,
@@ -992,6 +1044,384 @@ async fn metadata_names_the_configured_issuer_and_no_unimplemented_capability() 
         );
     }
     assert_eq!(CHALLENGE, challenge_for(VERIFIER), "PKCE fixture drifted");
+}
+
+// ---------------------------------------------------------------------------
+// 3b. ADR-0162 증보 11 (#6793): an OAuth-only host finds the door
+// ---------------------------------------------------------------------------
+
+/// A server with only the human-subject arm (`oort login`) open: same issuer, hosted arm closed.
+async fn start_dev_login_only_server(pool: PgPool) -> String {
+    let state = AppState::new(
+        pool,
+        TEST_JWT_SECRET.to_string(),
+        "ws://127.0.0.1:8000/connection/websocket".to_string(),
+    )
+    .with_agent_port(AgentPortConfig {
+        external_origin: None,
+        window_seconds: 60,
+        per_token_limit: 0,
+        per_agent_limit: 0,
+        per_ip_limit: 0,
+        hosted_delivery_enabled: false,
+        hosted_lease_seconds: momo_outbox::HOSTED_LEASE_SECONDS_DEFAULT,
+        subscription_agents_enabled: true,
+        claude_subscription_agents_enabled: false,
+        oauth: AgentPortOauthConfig::for_tests_dev_login(
+            ISSUER,
+            "https://app.oort.conformance.test/oauth/cli",
+        ),
+    });
+    serve_state_with_connect_info(state).await
+}
+
+/// One Agent Port POST with extra request headers; the challenge only.
+async fn challenge_with_headers(
+    client: &reqwest::Client,
+    base: &str,
+    bearer: Option<&str>,
+    headers: &[(&str, &str)],
+) -> (u16, String) {
+    let mut request = client
+        .post(format!("{base}{PORT_PATH}"))
+        .header("content-type", "application/json")
+        .header("accept", "application/json, text/event-stream")
+        .header("mcp-protocol-version", MODERN_VERSION)
+        .header("mcp-method", "server/discover");
+    for (name, value) in headers {
+        request = request.header(*name, *value);
+    }
+    if let Some(bearer) = bearer {
+        request = request.bearer_auth(bearer);
+    }
+    let response = request
+        .json(&modern_body("server/discover", json!({})))
+        .send()
+        .await
+        .expect("agent port responds");
+    let status = response.status().as_u16();
+    let challenge = response
+        .headers()
+        .get("www-authenticate")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_string();
+    (status, challenge)
+}
+
+/// The `resource_metadata="…"` of a challenge.
+fn pointed_metadata(challenge: &str) -> Option<String> {
+    let start = challenge.find("resource_metadata=\"")? + "resource_metadata=\"".len();
+    let rest = &challenge[start..];
+    Some(rest[..rest.find('"')?].to_string())
+}
+
+/// OA-T6 · P3 · invariant 4: on an enabled server both 401s (no credential, a wrong one) point at
+/// the configured metadata address, and no `Host` / `Forwarded` / `X-Forwarded-*` moves it. The
+/// 403 is unchanged. A server whose hosted arm is closed but whose `oort login` arm is open shares
+/// the issuer and still points at nothing (negative control: the pointer follows the hosted arm).
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn an_enabled_401_points_at_the_configured_metadata_and_no_header_moves_it() {
+    ensure_schema_and_roles();
+    let super_pool = superuser_pool().await;
+    let fixture = seed(&super_pool).await;
+    let client = client();
+    let enabled = start_server(momo_app_pool().await, true).await;
+    let expected = format!("{ISSUER}{PRM_PATH}");
+    let spoofed: &[(&str, &str)] = &[
+        ("host", "evil.example"),
+        ("x-forwarded-host", "evil.example"),
+        ("x-forwarded-proto", "http"),
+        ("forwarded", "host=evil.example;proto=http"),
+    ];
+    for headers in [&[][..], spoofed] {
+        for bearer in [None, Some("not-a-credential")] {
+            let (status, challenge) =
+                challenge_with_headers(&client, &enabled, bearer, headers).await;
+            assert_eq!(status, 401, "{bearer:?} {headers:?}");
+            assert_eq!(
+                pointed_metadata(&challenge).as_deref(),
+                Some(expected.as_str()),
+                "{bearer:?} {headers:?}: {challenge}"
+            );
+            assert!(!challenge.contains("evil.example"), "{challenge}");
+        }
+    }
+    let (status, challenge) = challenge_with_headers(
+        &client,
+        &enabled,
+        Some(fixture.connect_only_bearer.as_str()),
+        &[],
+    )
+    .await;
+    assert_eq!(status, 403);
+    assert_eq!(
+        challenge,
+        "Bearer error=\"insufficient_scope\", scope=\"agent:port:connect\""
+    );
+
+    let dev_only = start_dev_login_only_server(momo_app_pool().await).await;
+    let (status, challenge) = challenge_with_headers(&client, &dev_only, None, &[]).await;
+    assert_eq!(status, 401);
+    assert_eq!(challenge, "Bearer scope=\"agent:port:connect\"");
+    for path in [PRM_PATH, PRM_PATHLESS] {
+        let response = client
+            .get(format!("{dev_only}{path}"))
+            .send()
+            .await
+            .expect("well-known responds");
+        assert_eq!(
+            response.status().as_u16(),
+            404,
+            "{path} on a dev-login-only server"
+        );
+    }
+    let response = client
+        .get(format!("{dev_only}{ASM_PATH}"))
+        .send()
+        .await
+        .expect("authorization server metadata responds");
+    assert_eq!(
+        response.status().as_u16(),
+        200,
+        "the oort login arm keeps its own metadata (positive control)"
+    );
+}
+
+/// OA-T7: the path-less address serves the very bytes of the path-ful one (one canonical resource,
+/// from configuration even under a spoofed `Host`), and neither advertises self-registration, a
+/// client metadata document or a client secret.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn the_pathless_metadata_is_the_pathful_document() {
+    ensure_schema_and_roles();
+    let client = client();
+    let base = start_server(momo_app_pool().await, true).await;
+    let mut documents = Vec::new();
+    for path in [PRM_PATH, PRM_PATHLESS] {
+        let response = client
+            .get(format!("{base}{path}"))
+            .header("host", "evil.example")
+            .header("x-forwarded-host", "evil.example")
+            .send()
+            .await
+            .expect("metadata responds");
+        assert_eq!(response.status().as_u16(), 200, "{path}");
+        documents.push(response.bytes().await.expect("body").to_vec());
+    }
+    assert_eq!(documents[0], documents[1], "one document at both addresses");
+    let document: Value = serde_json::from_slice(&documents[0]).expect("JSON");
+    assert_eq!(document["resource"], json!(resource()));
+    assert_eq!(document["authorization_servers"], json!([ISSUER]));
+    let rendered = document.to_string();
+    for absent in [
+        "registration_endpoint",
+        "client_id_metadata_document",
+        "client_secret",
+        "evil.example",
+    ] {
+        assert!(
+            !rendered.contains(absent),
+            "{absent} must not appear: {rendered}"
+        );
+    }
+}
+
+/// Approve the fixture's OAuth connection for `scopes` (asked for in the authorization request
+/// too) and exchange the code; the access credential.
+async fn oauth_access_for(
+    client: &reqwest::Client,
+    base: &str,
+    fixture: &Fixture,
+    resource_value: &str,
+    scopes: &[&str],
+) -> String {
+    let asked = scopes.join(" ");
+    let (status, location) = authorize(
+        client,
+        base,
+        &[("scope", asked.as_str()), ("resource", resource_value)],
+    )
+    .await;
+    assert_eq!(status, 302, "authorize redirects to the consent surface");
+    let (status, decision) = decide(
+        client,
+        base,
+        fixture,
+        &fixture.owner_jwt,
+        "approve",
+        json!({
+            "request": request_envelope(&location),
+            "connectionId": fixture.oauth_connection,
+            "approvedScopes": scopes,
+            "approvedChannelIds": [fixture.channel],
+        }),
+    )
+    .await;
+    assert_eq!(status, 200, "owner approval succeeds: {decision}");
+    let code = query_param(decision["redirectTo"].as_str().expect("redirectTo"), "code")
+        .expect("approval returns a code");
+    let (status, body, _) = post_token(
+        client,
+        base,
+        &[
+            ("grant_type", "authorization_code"),
+            ("client_id", CLIENT_ID),
+            ("code", &code),
+            ("code_verifier", VERIFIER),
+            ("redirect_uri", REDIRECT_URI),
+            ("resource", resource_value),
+        ],
+    )
+    .await;
+    assert_eq!(status, 200, "token exchange succeeds: {body}");
+    body["access_token"]
+        .as_str()
+        .expect("access token")
+        .to_string()
+}
+
+/// `tools/list` as `(name, annotations)` pairs, and the raw body.
+async fn listed_tools(
+    client: &reqwest::Client,
+    base: &str,
+    bearer: &str,
+) -> (Vec<(String, Option<Value>)>, String) {
+    let (status, _, _, bytes) =
+        port_call(client, base, Some(bearer), "tools/list", json!({})).await;
+    assert_eq!(status, 200);
+    let body: Value = serde_json::from_slice(&bytes).expect("JSON");
+    let tools = body["result"]["tools"]
+        .as_array()
+        .expect("tools array")
+        .iter()
+        .map(|tool| {
+            (
+                tool["name"].as_str().expect("name").to_string(),
+                tool.get("annotations").cloned(),
+            )
+        })
+        .collect();
+    (tools, String::from_utf8(bytes).expect("utf-8"))
+}
+
+/// The whole road an OAuth-only host walks (ADR-0162 증보 11, MCP authorization order), on one
+/// enabled server and with nothing but what each answer says: call without a credential → read the
+/// 401's pointer → that metadata (and the path-less twin) → the authorization server metadata it
+/// names → authorize → the person's consent → code exchange → `tools/list`. Then OA-T8 on the
+/// list: every tool carries `annotations` with `readOnlyHint` alone, true for exactly the reading
+/// tools, while the static connection's list on the same server carries no `annotations` key.
+///
+/// The connection is the fixture's seeded waiting OAuth connection: making one over HTTP is
+/// #3524's road, outside this issue.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn an_oauth_only_host_walks_from_an_anonymous_call_to_a_hinted_tool_list() {
+    ensure_schema_and_roles();
+    let super_pool = superuser_pool().await;
+    let fixture = seed(&super_pool).await;
+    let client = client();
+    let base = start_server(momo_app_pool().await, true).await;
+
+    // 1 · 2: no credential, and the 401 names the metadata by the configured issuer.
+    let (status, challenge, _, _) =
+        port_call(&client, &base, None, "server/discover", json!({})).await;
+    assert_eq!(status, 401);
+    let pointed = pointed_metadata(&challenge).expect("the 401 points at the metadata");
+    let path = pointed
+        .strip_prefix(ISSUER)
+        .expect("the pointer is on the configured issuer")
+        .to_string();
+    assert_eq!(path, PRM_PATH);
+
+    // 3: the metadata at that path, and the path-less twin a client tries next, agree.
+    let prm: Value = client
+        .get(format!("{base}{path}"))
+        .send()
+        .await
+        .expect("metadata responds")
+        .json()
+        .await
+        .expect("metadata JSON");
+    let twin: Value = client
+        .get(format!("{base}{PRM_PATHLESS}"))
+        .send()
+        .await
+        .expect("path-less metadata responds")
+        .json()
+        .await
+        .expect("path-less metadata JSON");
+    assert_eq!(prm, twin);
+    let resource_value = prm["resource"].as_str().expect("resource").to_string();
+    assert_eq!(resource_value, resource());
+    let issuer = prm["authorization_servers"][0]
+        .as_str()
+        .expect("an authorization server")
+        .to_string();
+    assert_eq!(issuer, ISSUER);
+
+    // 4: the authorization server's own metadata, at the RFC 8414 address of that issuer.
+    let asm: Value = client
+        .get(format!("{base}{ASM_PATH}"))
+        .send()
+        .await
+        .expect("authorization server metadata responds")
+        .json()
+        .await
+        .expect("ASM JSON");
+    assert_eq!(asm["issuer"], json!(issuer));
+    assert_eq!(asm["code_challenge_methods_supported"], json!(["S256"]));
+    assert!(asm.get("registration_endpoint").is_none());
+
+    // 5 · 6 · 7: authorize → consent → exchange → the tool list, with the reading scopes and one
+    // writing scope so both answers of the hint are on the wire.
+    let access = oauth_access_for(
+        &client,
+        &base,
+        &fixture,
+        &resource_value,
+        &[
+            "agent:port:connect",
+            "agent:inbox:read",
+            "messages:read",
+            "messages:write",
+        ],
+    )
+    .await;
+    let (tools, _) = listed_tools(&client, &base, &access).await;
+    let names: Vec<&str> = tools.iter().map(|(name, _)| name.as_str()).collect();
+    for must in [
+        "oort_inbox_read",
+        "oort_conversation_read",
+        "oort_message_post",
+        "oort_ping",
+    ] {
+        assert!(names.contains(&must), "{must} is listed: {names:?}");
+    }
+    let reading = [
+        "oort_inbox_read",
+        "oort_conversation_read",
+        "oort_expression_names",
+    ];
+    for (name, annotations) in &tools {
+        let annotations = annotations
+            .as_ref()
+            .unwrap_or_else(|| panic!("{name}: an OAuth listing carries annotations"));
+        assert_eq!(
+            annotations,
+            &json!({ "readOnlyHint": reading.contains(&name.as_str()) }),
+            "{name}"
+        );
+    }
+
+    // P-A: the static connection on the very same enabled server lists no annotations at all.
+    let (static_tools, raw) = listed_tools(&client, &base, &fixture.static_bearer).await;
+    assert!(
+        !static_tools.is_empty(),
+        "the static connection lists tools"
+    );
+    assert!(!raw.contains("annotations"), "{raw}");
 }
 
 // ---------------------------------------------------------------------------
