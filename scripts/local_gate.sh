@@ -612,10 +612,11 @@ docs_pr_step_rule() {
       ;;
     "migration number uniqueness")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="server/Migrations/* | scripts/check_migration_numbers.sh"
+      DOCS_STEP_RULE="server/Migrations/* | scripts/check_migration_numbers.sh | scripts/migration_number.sh"
       DOCS_STEP_PATTERNS=(
         "server/Migrations/*"
         "scripts/check_migration_numbers.sh"
+        "scripts/migration_number.sh"
       )
       ;;
     "cargo fmt --all --check (server-rust + clients/desktop/src-tauri)")

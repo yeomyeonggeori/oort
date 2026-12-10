@@ -809,11 +809,31 @@ secret을 DB에 봉인한다. 이 단계는 자격증명 저장·봉인까지이
   거부하고 `oort doctor`가 blocker로 알린다. **api에만** 전달한다 —
   agent-worker와 Hermes에는 넘기지 않는다.
 
-**앱이 요청하는 권한**(읽기만): `metadata`, `issues`, `pull_requests`,
-`checks`, `contents`. 쓰기 권한은 없다. 설치할 때는 “All repositories”가 아니라
-**“Only select repositories”** 로 한다. `contents: read`는 설치 화면에서 계정
-소유자에게 그대로 보이고, 좁게 설치하면 자격증명이 새도 읽히는 범위가 그
-저장소들로 줄어든다.
+**앱이 요청하는 권한**(정확히 다섯 줄, ADR-0205 증보 2026-12-10): `metadata`,
+`issues`, `checks`는 **읽기**, `contents`와 `pull_requests`는 **쓰기**다 —
+`contents: write`는 가지를 만들고 커밋하려고, `pull_requests: write`는 PR을
+열려고 받는다(신호 흐름, ADR-0235). 그 밖의 권한(`workflows`, `administration`,
+`secrets`, `actions`, `deployments`, 이슈 쓰기)은 받지 않는다. 설치할 때는
+“All repositories”가 아니라 **“Only select repositories”** 로 한다. 두 쓰기
+권한은 설치 화면에서 계정 소유자에게 그대로 보이고, 좁게 설치하면 자격증명이
+새도 닿는 범위가 그 저장소들로 줄어든다.
+
+**이 변경 전에 등록한 앱의 권한 올리기.** GitHub는 매니페스트를 앱을 등록할 때
+한 번만 읽는다. 그래서 oort를 올려도 이미 등록한 앱의 권한은 **저절로 오르지
+않는다.** GitHub에서 두 걸음이 필요하다.
+
+1. 앱 등록 소유자가 앱 설정 → 「Permissions & events」에서 **Contents**와
+   **Pull requests**를 **Read and write**로 바꾸고(다른 권한은 그대로 둔다)
+   저장한다.
+2. 앱을 설치한 계정마다 그 계정의 소유자가 새 권한을 승인한다(GitHub가 검토
+   요청 메일을 보낸다).
+
+2단계 전까지 GitHub는 옛 읽기 권한을 그대로 둔다. 알림은 계속 오고, oort는 그
+설치를 「아직」으로 적는다(`GET /v1/workspaces/{ws}/github`의
+`writePermissionsAccepted: false`). 서명된 `installation.new_permissions_accepted`
+사건이 두 쓰기 권한을 보여 주면 「승인됨」으로 적는다. **다시 내리려면** 앱
+설정에서 Contents와 Pull requests를 「Read-only」로 되돌린다 — 권한을 내리는
+것은 승인 없이 모든 설치에 바로 적용된다.
 
 **서버가 내려가 있는 동안의 이벤트는 사라진다(1단계).** GitHub는 실패한 전달을
 자동으로 다시 보내지 않는다. 놓친 전달 재조회는 2단계 기능이다.
@@ -824,7 +844,8 @@ secret을 DB에 봉인한다. 이 단계는 자격증명 저장·봉인까지이
 봉인한 값은 열리지 않으므로 다시 입력). 값만 바꾸고 옛 행이 열리길 기대하지 마라.
 
 **키와 DB 덤프가 함께 유출되면** 설치된 모든 저장소의 PR·이슈·체크와 **코드**
-(`contents`)를 읽을 수 있다. 대응 순서:
+(`contents`)를 읽을 수 있고, 쓰기 권한을 승인한 설치에서는 **쓸** 수도 있다(가지 ·
+커밋 · PR — 기본 가지는 가지 보호만이 막는다). 대응 순서:
 
 1. GitHub에서 앱 개인키를 지우고 webhook secret을 교체한다.
 2. oort에서 새 `GITHUB_APP_MASTER_KEY`를 넣고 api를 재시작한 뒤 새 자격증명을
