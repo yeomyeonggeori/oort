@@ -352,6 +352,42 @@ export const catalog: MessageCatalog = {
       "value": "What is remembered"
     }
   ],
+  "aiHub.modelsKeys.groupMineNote": [
+    {
+      "type": 0,
+      "value": "Saved on this device only"
+    }
+  ],
+  "aiHub.modelsKeys.keyMore": [
+    {
+      "type": 0,
+      "value": "More for this key"
+    }
+  ],
+  "aiHub.modelsKeys.readOnlyFoot": [
+    {
+      "type": 0,
+      "value": "Team rows are view-only. Only the operator can change them."
+    }
+  ],
+  "aiHub.modelsKeys.summaryRestingReason": [
+    {
+      "type": 0,
+      "value": "Channel summaries aren't made until an AI is chosen here. Team memory isn't adding new summaries either."
+    }
+  ],
+  "aiHub.modelsKeys.tableDescription": [
+    {
+      "type": 0,
+      "value": "The AI each feature tries first. Each row says what happens if you don't choose one."
+    }
+  ],
+  "aiHub.modelsKeys.tableTitle": [
+    {
+      "type": 0,
+      "value": "Which AI does what"
+    }
+  ],
   "aiHub.overview.agentsDescription": [
     {
       "type": 0,

@@ -352,6 +352,42 @@ export const catalog: MessageCatalog = {
       "value": "무엇이 기억되나"
     }
   ],
+  "aiHub.modelsKeys.groupMineNote": [
+    {
+      "type": 0,
+      "value": "이 기기에만 저장돼요"
+    }
+  ],
+  "aiHub.modelsKeys.keyMore": [
+    {
+      "type": 0,
+      "value": "이 키의 다른 작업"
+    }
+  ],
+  "aiHub.modelsKeys.readOnlyFoot": [
+    {
+      "type": 0,
+      "value": "팀 줄은 볼 수만 있어요. 바꾸는 건 운영자가 해요."
+    }
+  ],
+  "aiHub.modelsKeys.summaryRestingReason": [
+    {
+      "type": 0,
+      "value": "채널 요약은 여기서 AI를 고를 때까지 만들지 않아요. 팀 기억도 새 요약을 쌓지 않아요."
+    }
+  ],
+  "aiHub.modelsKeys.tableDescription": [
+    {
+      "type": 0,
+      "value": "기능마다 먼저 쓸 AI예요. 고르지 않으면 어떻게 되는지는 줄마다 적혀 있어요."
+    }
+  ],
+  "aiHub.modelsKeys.tableTitle": [
+    {
+      "type": 0,
+      "value": "무엇에 어느 AI를 쓰나"
+    }
+  ],
   "aiHub.overview.agentsDescription": [
     {
       "type": 0,

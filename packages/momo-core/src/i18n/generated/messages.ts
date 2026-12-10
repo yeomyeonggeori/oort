@@ -55,6 +55,12 @@ export const messageKeys = [
   "aiHub.memory.whatControlsInSettings",
   "aiHub.memory.whatDmExcluded",
   "aiHub.memory.whatTitle",
+  "aiHub.modelsKeys.groupMineNote",
+  "aiHub.modelsKeys.keyMore",
+  "aiHub.modelsKeys.readOnlyFoot",
+  "aiHub.modelsKeys.summaryRestingReason",
+  "aiHub.modelsKeys.tableDescription",
+  "aiHub.modelsKeys.tableTitle",
   "aiHub.overview.agentsDescription",
   "aiHub.overview.callableEveryone",
   "aiHub.overview.callableOnePerson",
@@ -5558,6 +5564,12 @@ export const argumentSpecs = {
   "aiHub.memory.whatControlsInSettings": {},
   "aiHub.memory.whatDmExcluded": {},
   "aiHub.memory.whatTitle": {},
+  "aiHub.modelsKeys.groupMineNote": {},
+  "aiHub.modelsKeys.keyMore": {},
+  "aiHub.modelsKeys.readOnlyFoot": {},
+  "aiHub.modelsKeys.summaryRestingReason": {},
+  "aiHub.modelsKeys.tableDescription": {},
+  "aiHub.modelsKeys.tableTitle": {},
   "aiHub.overview.agentsDescription": {},
   "aiHub.overview.callableEveryone": {
     "count": "number"
@@ -13167,6 +13179,12 @@ export interface MessageArgs {
   "aiHub.memory.whatControlsInSettings": Record<string, never>;
   "aiHub.memory.whatDmExcluded": Record<string, never>;
   "aiHub.memory.whatTitle": Record<string, never>;
+  "aiHub.modelsKeys.groupMineNote": Record<string, never>;
+  "aiHub.modelsKeys.keyMore": Record<string, never>;
+  "aiHub.modelsKeys.readOnlyFoot": Record<string, never>;
+  "aiHub.modelsKeys.summaryRestingReason": Record<string, never>;
+  "aiHub.modelsKeys.tableDescription": Record<string, never>;
+  "aiHub.modelsKeys.tableTitle": Record<string, never>;
   "aiHub.overview.agentsDescription": Record<string, never>;
   "aiHub.overview.callableEveryone": { count: number };
   "aiHub.overview.callableOnePerson": { count: number };

@@ -286,6 +286,42 @@ export const catalog: MessageCatalog = {
       "value": "會記住哪些內容"
     }
   ],
+  "aiHub.modelsKeys.groupMineNote": [
+    {
+      "type": 0,
+      "value": "只儲存在這部裝置上"
+    }
+  ],
+  "aiHub.modelsKeys.keyMore": [
+    {
+      "type": 0,
+      "value": "此金鑰的更多操作"
+    }
+  ],
+  "aiHub.modelsKeys.readOnlyFoot": [
+    {
+      "type": 0,
+      "value": "團隊列僅供檢視。只有營運者可以變更。"
+    }
+  ],
+  "aiHub.modelsKeys.summaryRestingReason": [
+    {
+      "type": 0,
+      "value": "在這裡選擇 AI 之前，不會產生頻道摘要。團隊記憶也不會加入新的摘要。"
+    }
+  ],
+  "aiHub.modelsKeys.tableDescription": [
+    {
+      "type": 0,
+      "value": "每項功能優先使用的 AI。不選擇時會怎樣，每一列都寫明了。"
+    }
+  ],
+  "aiHub.modelsKeys.tableTitle": [
+    {
+      "type": 0,
+      "value": "哪項功能用哪個 AI"
+    }
+  ],
   "aiHub.overview.agentsDescription": [
     {
       "type": 0,
