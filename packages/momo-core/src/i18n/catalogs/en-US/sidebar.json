@@ -77,6 +77,7 @@
   "sidebar.destinations.needsMeCount": "{count, plural, one {# item needs me} other {# items need me}}",
   "sidebar.destinations.sessionsNeedResponse": "{count, plural, one {# session needs a response} other {# sessions need a response}}",
   "sidebar.destinations.localSession": "{name} · This device",
+  "sidebar.action.openChannelList": "Open channel list",
   "sidebar.action.closeChannelList": "Close channel list",
   "sidebar.action.searchAndNavigate": "Search and navigate",
   "sidebar.action.acknowledge": "Got it",

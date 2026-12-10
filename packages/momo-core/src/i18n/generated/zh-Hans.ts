@@ -4921,6 +4921,12 @@ export const catalog: MessageCatalog = {
       "value": "无"
     }
   ],
+  "sidebar.action.openChannelList": [
+    {
+      "type": 0,
+      "value": "打开频道列表"
+    }
+  ],
   "sidebar.destinations.agents": [
     {
       "type": 0,

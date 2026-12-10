@@ -34744,6 +34744,12 @@ export const catalog: MessageCatalog = {
       "value": "Close channel list"
     }
   ],
+  "sidebar.action.openChannelList": [
+    {
+      "type": 0,
+      "value": "Open channel list"
+    }
+  ],
   "sidebar.action.searchAndNavigate": [
     {
       "type": 0,

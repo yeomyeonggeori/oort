@@ -6,5 +6,6 @@
   "sidebar.now.queued": "排隊中",
   "sidebar.now.claimed": "已接取",
   "sidebar.now.awaitingApproval": "需要核准",
-  "sidebar.now.stale": "連線已中斷，更新已暫停。目前顯示的是最後確認的狀態。"
+  "sidebar.now.stale": "連線已中斷，更新已暫停。目前顯示的是最後確認的狀態。",
+  "sidebar.action.openChannelList": "開啟頻道清單"
 }

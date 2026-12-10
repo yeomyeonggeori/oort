@@ -22,7 +22,9 @@ import { compileTokensCss, ENGINES, type EngineName } from "@/design/appearance/
 //       밑줄 링크 0, 스위치 0, 초기화 0) 계산값을 밝게 · 어둡게 둘 다 잰다.
 //   (6) 좁은 폭(390 · 320) × 한국어 · 영어 × 밝게 · 어둡게에서 기억 화면 머리의 설명 글 폭이
 //       바닥 치수(192px) 이상이고 단추 묶음이 설명 아래 줄로 내려가 겹치지 않음을 계산값으로 잰다.
-//       운영자 확인 응답이 늦을 때 까닭 띠 높이가 응답 전 · 후 같음을 함께 잰다.
+//       운영자 확인 응답이 늦을 때 1280 · 390 · 320(밝게 · 어둡게, 한국어 · 영어) 모두에서
+//       까닭 띠 높이와 아래 카드 y좌표가 응답 전 · 후 같고(0px 이동), 비운영자(403)는 응답 뒤
+//       예약 자리 · 단추 · 키/모델이 모두 0임을 함께 잰다.
 // =============================================================================
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -1083,65 +1085,181 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
               }
             }
 
-            // (2) 운영자 확인(`/v1/provider/link`) 응답 지연 중 띠 높이 유지 (fail-closed 유지 + 흔들림 0px)
-            for (const locale of ["ko-KR", "en-US"] as const) {
-              const ctx = await browser.newContext({
-                viewport: { width: 1280, height: 820 },
-                colorScheme: "light",
-                locale,
-              });
-              const page = await ctx.newPage();
-              const pageErrors: string[] = [];
-              page.on("pageerror", (err) => pageErrors.push(err.stack ?? err.message));
-              await page.route("http://oort.test/**", (route) => {
-                const url = new URL(route.request().url());
-                if (url.pathname === "/harness.js") {
-                  return route.fulfill({
-                    status: 200,
-                    contentType: "application/javascript; charset=utf-8",
-                    body: harnessJs,
-                  });
-                }
-                return route.fulfill({
-                  status: 200,
-                  contentType: "text/html; charset=utf-8",
-                  body: shellPageHtml(css, "light", "operator", "/ai/memory", "summary-unset", {
-                    locale,
-                    delayProviderLink: true,
-                  }),
+            // (2) 운영자 확인(`/v1/provider/link`) 응답 지연 중 1280 · 390 · 320 × 한국어 · 영어 × 밝게 · 어둡게
+            //     띠 높이와 아래 카드 y좌표 유지 (fail-closed 유지 + 흔들림 0px)
+            for (const scheme of ["light", "dark"] as const) {
+              for (const locale of ["ko-KR", "en-US"] as const) {
+                const ctx = await browser.newContext({
+                  viewport: { width: 1280, height: 844 },
+                  colorScheme: scheme,
+                  locale,
                 });
-              });
-              await page.goto("http://oort.test/", { waitUntil: "load" });
-              await page.waitForFunction(
-                () => Boolean((window as unknown as { __aiHubMounted?: boolean }).__aiHubMounted),
-                undefined,
-                { timeout: 5_000 }
-              );
-              await page.waitForSelector('[data-testid="ai-memory-summary-banner"]', { timeout: 5_000 });
-              const before = await page.evaluate(() => {
-                const banner = document.querySelector<HTMLElement>('[data-testid="ai-memory-summary-banner"]')!;
-                return {
-                  height: Math.round(banner.getBoundingClientRect().height),
-                  pickAiCount: document.querySelectorAll('[data-testid="ai-memory-pick-ai"]').length,
-                };
-              });
-              expect(before.pickAiCount, `delay ${locale} fail-closed`).toBe(0);
+                try {
+                  const page = await ctx.newPage();
+                  const pageErrors: string[] = [];
+                  page.on("pageerror", (err) => pageErrors.push(err.stack ?? err.message));
+                  await page.route("http://oort.test/**", (route) => {
+                    const url = new URL(route.request().url());
+                    if (url.pathname === "/harness.js") {
+                      return route.fulfill({
+                        status: 200,
+                        contentType: "application/javascript; charset=utf-8",
+                        body: harnessJs,
+                      });
+                    }
+                    return route.fulfill({
+                      status: 200,
+                      contentType: "text/html; charset=utf-8",
+                      body: shellPageHtml(css, scheme, "operator", "/ai/memory", "summary-unset", {
+                        locale,
+                        delayProviderLink: true,
+                      }),
+                    });
+                  });
 
-              await page.evaluate(() => {
-                (window as unknown as { __releaseProviderLink?: () => void }).__releaseProviderLink?.();
-              });
-              await page.waitForSelector('[data-testid="ai-memory-pick-ai"]', { timeout: 5_000 });
-              const after = await page.evaluate(() => {
-                const banner = document.querySelector<HTMLElement>('[data-testid="ai-memory-summary-banner"]')!;
-                return {
-                  height: Math.round(banner.getBoundingClientRect().height),
-                  pickAiCount: document.querySelectorAll('[data-testid="ai-memory-pick-ai"]').length,
-                };
-              });
-              expect(pageErrors, `delay ${locale} errors`).toEqual([]);
-              expect(after.pickAiCount, `delay ${locale} pickAi ready`).toBe(1);
-              expect(after.height, `delay ${locale} banner height stable`).toBe(before.height);
-              await ctx.close();
+                  for (const width of [320, 390, 1280] as const) {
+                    await page.setViewportSize({ width, height: 844 });
+                    await page.goto("http://oort.test/", { waitUntil: "load" });
+                    await page.waitForFunction(
+                      () => Boolean((window as unknown as { __aiHubMounted?: boolean }).__aiHubMounted),
+                      undefined,
+                      { timeout: 5_000 }
+                    );
+                    await page.waitForSelector('[data-testid="ai-memory-summary-banner"]', { timeout: 5_000 });
+                    const before = await page.evaluate(() => {
+                      const pane = document.querySelector<HTMLElement>('[data-testid="ai-hub-pane-memory"]')!;
+                      const banner = pane.querySelector<HTMLElement>('[data-testid="ai-memory-summary-banner"]')!;
+                      const card = pane.querySelector<HTMLElement>("[data-ui-card]")!;
+                      const slot = pane.querySelector<HTMLElement>('[data-testid="ai-memory-pick-ai-slot"]');
+                      const slotCs = slot ? getComputedStyle(slot) : null;
+                      return {
+                        height: Math.round(banner.getBoundingClientRect().height),
+                        cardTop: Math.round(card.getBoundingClientRect().top),
+                        pickAiCount: pane.querySelectorAll('[data-testid="ai-memory-pick-ai"]').length,
+                        pickAiLinkCount: pane.querySelectorAll('a[href="/ai/team-keys"]').length,
+                        slotCount: pane.querySelectorAll('[data-testid="ai-memory-pick-ai-slot"]').length,
+                        slotHidden:
+                          slot !== null &&
+                          slot.getAttribute("aria-hidden") === "true" &&
+                          slotCs?.visibility === "hidden" &&
+                          slotCs?.pointerEvents === "none",
+                        docOverflow: document.documentElement.scrollWidth > window.innerWidth,
+                      };
+                    });
+                    const tag = `delay ${scheme}@${width} ${locale}`;
+                    expect(before.pickAiCount, `${tag} fail-closed button`).toBe(0);
+                    expect(before.pickAiLinkCount, `${tag} fail-closed link`).toBe(0);
+                    expect(before.docOverflow, `${tag} before overflow`).toBe(false);
+
+                    await page.evaluate(() => {
+                      (window as unknown as { __releaseProviderLink?: () => void }).__releaseProviderLink?.();
+                    });
+                    await page.waitForSelector('[data-testid="ai-memory-pick-ai"]', { timeout: 5_000 });
+                    const after = await page.evaluate(() => {
+                      const pane = document.querySelector<HTMLElement>('[data-testid="ai-hub-pane-memory"]')!;
+                      const banner = pane.querySelector<HTMLElement>('[data-testid="ai-memory-summary-banner"]')!;
+                      const card = pane.querySelector<HTMLElement>("[data-ui-card]")!;
+                      return {
+                        height: Math.round(banner.getBoundingClientRect().height),
+                        cardTop: Math.round(card.getBoundingClientRect().top),
+                        pickAiCount: pane.querySelectorAll('[data-testid="ai-memory-pick-ai"]').length,
+                        slotCount: pane.querySelectorAll('[data-testid="ai-memory-pick-ai-slot"]').length,
+                        docOverflow: document.documentElement.scrollWidth > window.innerWidth,
+                        hangulInPane: (pane.textContent?.match(/[가-힣]/g) ?? []).length,
+                      };
+                    });
+                    expect(pageErrors, `${tag} errors`).toEqual([]);
+                    expect(after.pickAiCount, `${tag} pickAi ready`).toBe(1);
+                    expect(after.height, `${tag} banner height stable`).toBe(before.height);
+                    expect(after.cardTop, `${tag} card top stable`).toBe(before.cardTop);
+                    expect(before.slotCount, `${tag} reserved slot present`).toBe(1);
+                    expect(before.slotHidden, `${tag} reserved slot hidden`).toBe(true);
+                    expect(after.slotCount, `${tag} reserved slot replaced`).toBe(0);
+                    expect(after.docOverflow, `${tag} after overflow`).toBe(false);
+                    if (locale === "en-US") {
+                      expect(after.hangulInPane, `${tag} no hangul in English`).toBe(0);
+                    }
+                  }
+                } finally {
+                  await ctx.close();
+                }
+
+                // (2b) 음성 대조: 비운영자 멤버(403)는 응답 전 단추 0 · 응답 뒤 예약 자리와 단추 모두 0
+                const mCtx = await browser.newContext({
+                  viewport: { width: 390, height: 844 },
+                  colorScheme: scheme,
+                  locale,
+                });
+                try {
+                  const mPage = await mCtx.newPage();
+                  const mErrors: string[] = [];
+                  mPage.on("pageerror", (err) => mErrors.push(err.stack ?? err.message));
+                  await mPage.route("http://oort.test/**", (route) => {
+                    const url = new URL(route.request().url());
+                    if (url.pathname === "/harness.js") {
+                      return route.fulfill({
+                        status: 200,
+                        contentType: "application/javascript; charset=utf-8",
+                        body: harnessJs,
+                      });
+                    }
+                    return route.fulfill({
+                      status: 200,
+                      contentType: "text/html; charset=utf-8",
+                      body: shellPageHtml(css, scheme, "member", "/ai/memory", "summary-unset", {
+                        locale,
+                        delayProviderLink: true,
+                      }),
+                    });
+                  });
+                  await mPage.goto("http://oort.test/", { waitUntil: "load" });
+                  await mPage.waitForFunction(
+                    () => Boolean((window as unknown as { __aiHubMounted?: boolean }).__aiHubMounted),
+                    undefined,
+                    { timeout: 5_000 }
+                  );
+                  await mPage.waitForSelector('[data-testid="ai-memory-summary-banner"]', { timeout: 5_000 });
+                  const memberBefore = await mPage.evaluate(() => {
+                    const pane = document.querySelector<HTMLElement>('[data-testid="ai-hub-pane-memory"]')!;
+                    return {
+                      pickAiCount: pane.querySelectorAll('[data-testid="ai-memory-pick-ai"]').length,
+                      pickAiLinkCount: pane.querySelectorAll('a[href="/ai/team-keys"]').length,
+                      slotCount: pane.querySelectorAll('[data-testid="ai-memory-pick-ai-slot"]').length,
+                    };
+                  });
+                  const mTag = `delay-member ${scheme}@390 ${locale}`;
+                  expect(memberBefore.pickAiCount, `${mTag} before button`).toBe(0);
+                  expect(memberBefore.pickAiLinkCount, `${mTag} before link`).toBe(0);
+                  expect(memberBefore.slotCount, `${mTag} before slot`).toBe(1);
+
+                  await mPage.evaluate(() => {
+                    (window as unknown as { __releaseProviderLink?: () => void }).__releaseProviderLink?.();
+                  });
+                  await mPage.waitForFunction(
+                    () => document.querySelectorAll('[data-testid="ai-memory-pick-ai-slot"]').length === 0,
+                    undefined,
+                    { timeout: 5_000 }
+                  );
+                  const memberAfter = await mPage.evaluate(() => {
+                    const pane = document.querySelector<HTMLElement>('[data-testid="ai-hub-pane-memory"]')!;
+                    return {
+                      pickAiCount: pane.querySelectorAll('[data-testid="ai-memory-pick-ai"]').length,
+                      pickAiLinkCount: pane.querySelectorAll('a[href="/ai/team-keys"]').length,
+                      slotCount: pane.querySelectorAll('[data-testid="ai-memory-pick-ai-slot"]').length,
+                      text: pane.textContent ?? "",
+                      docOverflow: document.documentElement.scrollWidth > window.innerWidth,
+                    };
+                  });
+                  expect(mErrors, `${mTag} errors`).toEqual([]);
+                  expect(memberAfter.pickAiCount, `${mTag} after button`).toBe(0);
+                  expect(memberAfter.pickAiLinkCount, `${mTag} after link`).toBe(0);
+                  expect(memberAfter.slotCount, `${mTag} after slot cleared`).toBe(0);
+                  expect(memberAfter.text, `${mTag} no key leak`).not.toContain("7c1e");
+                  expect(memberAfter.docOverflow, `${mTag} overflow`).toBe(false);
+                } finally {
+                  await mCtx.close();
+                }
+              }
             }
           } finally {
             await browser.close();
