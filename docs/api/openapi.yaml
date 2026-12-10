@@ -31763,7 +31763,7 @@ components:
         admissionId:
           type: string
           format: uuid
-          description: `dm_agent_admission.id` for this pre-admission request.
+          description: "`dm_agent_admission.id` for this pre-admission request."
         agentMemberId:
           type: string
           format: uuid
