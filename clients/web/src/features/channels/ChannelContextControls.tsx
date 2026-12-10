@@ -120,7 +120,7 @@ export function ChannelTopicDialog({
         <div className="flex justify-end">
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             size="sm"
             onClick={() => onOpenChange(false)}
             data-testid="channel-topic-close"
@@ -730,7 +730,7 @@ function ChannelMemberPanelBody({
         {!showEmpty && (
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             size="sm"
             onClick={onAddMember}
             aria-label={formatMessage("channels.memberAdd.title")}
@@ -741,7 +741,7 @@ function ChannelMemberPanelBody({
         )}
         <Button
           type="button"
-          variant="outline"
+          variant="secondary"
           size="sm"
           onClick={onClose}
           data-testid="channel-member-close"

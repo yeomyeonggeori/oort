@@ -558,7 +558,7 @@ function ChannelBrowsePanel({
         headline={formatMessage("channels.browse.noMatch", { query: typedQuery })}
         actions={
           <Button
-            variant="outline"
+            variant="secondary"
             size="sm"
             onClick={() => {
               setTyped("");
@@ -636,7 +636,7 @@ function ChannelBrowsePanel({
                   </p>
                 )}
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   busy={query.isFetchingNextPage}
                   aria-label={query.isFetchNextPageError ? formatMessage("channels.browse.loadMoreRetryAria") : undefined}
@@ -738,7 +738,7 @@ function ChannelBrowsePanel({
       <div className="flex items-center justify-end gap-2 border-t border-line p-4">
         <Button
           type="button"
-          variant="outline"
+          variant="secondary"
           size="sm"
           disabled={anyPending}
           onClick={onClose}

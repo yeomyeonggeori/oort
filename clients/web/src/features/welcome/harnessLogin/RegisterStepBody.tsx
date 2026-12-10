@@ -194,7 +194,7 @@ export function RegisterStepBody({
         <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             className="ai-connect-secondary"
             onClick={onClose}
             data-testid="register-later"
@@ -265,7 +265,7 @@ export function RegisterStepBody({
         <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             className="ai-connect-secondary"
             onClick={() => {
               onClose();
@@ -365,7 +365,7 @@ export function RegisterStepBody({
       <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
         <Button
           type="button"
-          variant="outline"
+          variant="secondary"
           className="ai-connect-secondary"
           onClick={onClose}
           data-testid="register-close"
