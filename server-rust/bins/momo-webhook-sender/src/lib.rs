@@ -515,12 +515,7 @@ impl<T: WebhookTransport> WebhookSender<T> {
 async fn beat_webhook_sender_heartbeat(
     pool: &PgPool,
 ) -> Result<momo_db::WorkerHeartbeatUpdate, SenderError> {
-    let update = match momo_outbox::query_webhook_queue_stats(
-        pool,
-        momo_db::DEFAULT_RECENT_FAILURE_WINDOW_SECS,
-    )
-    .await
-    {
+    let update = match momo_outbox::query_webhook_queue_stats(pool).await {
         Ok(stats) => momo_db::WorkerHeartbeatUpdate::from_queue_stats(
             momo_db::WorkerService::WebhookSender,
             stats.pending,

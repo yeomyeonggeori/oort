@@ -3212,6 +3212,43 @@ pub const MAX_STATUS_TOKEN_BYTES: usize = 256;
 /// repetitions like `"a".repeat(64)`.
 pub const MIN_STATUS_TOKEN_DISTINCT_BYTES: usize = 8;
 
+/// Environment variable naming the workers this installation deliberately does not run
+/// (comma-separated closed names: `webhook-sender`, `notifier`, `agent-worker`). A listed worker
+/// is left out of the health judgment: its missing or stale heartbeat row shows as `inactive`
+/// (off) and never counts as an outage. `relay` carries the core message path and can never be
+/// listed (review M2 · #6713).
+pub const STATUS_DISABLED_WORKERS_ENV: &str = "OORT_STATUS_DISABLED_WORKERS";
+
+/// Parse [`STATUS_DISABLED_WORKERS_ENV`]. Blank entries are ignored; an unknown name or `relay`
+/// is a boot error so a typo never silently hides an outage.
+pub fn parse_status_disabled_workers(
+    raw: Option<&str>,
+) -> Result<std::collections::BTreeSet<momo_db::WorkerService>, &'static str> {
+    let mut out = std::collections::BTreeSet::new();
+    for entry in raw.unwrap_or_default().split(',') {
+        let name = entry.trim();
+        if name.is_empty() {
+            continue;
+        }
+        match momo_db::WorkerService::parse(name) {
+            Some(momo_db::WorkerService::Relay) => {
+                return Err(
+                    "OORT_STATUS_DISABLED_WORKERS must not list relay (the core message path)",
+                );
+            }
+            Some(service) => {
+                out.insert(service);
+            }
+            None => {
+                return Err(
+                    "OORT_STATUS_DISABLED_WORKERS accepts only webhook-sender, notifier, agent-worker",
+                );
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// ADR-0234 D1 · H2 (#6713) — installation status endpoint (`GET /v1/status`).
 ///
 /// * **Default off (`OORT_STATUS_ENABLED=true` opens it)**: when off, `/v1/status` is not mounted
@@ -3227,6 +3264,10 @@ pub struct StatusSettings {
     pub stale_after_seconds: i64,
     pub failed_token_per_ip_limit: u32,
     pub version: String,
+    /// Workers this installation does not run ([`STATUS_DISABLED_WORKERS_ENV`]).
+    pub disabled_workers: std::collections::BTreeSet<momo_db::WorkerService>,
+    /// Parse failure of [`STATUS_DISABLED_WORKERS_ENV`], surfaced by [`Self::boot_error`].
+    pub disabled_workers_error: Option<&'static str>,
 }
 
 impl Default for StatusSettings {
@@ -3238,6 +3279,8 @@ impl Default for StatusSettings {
             stale_after_seconds: momo_db::DEFAULT_HEARTBEAT_STALE_SECS,
             failed_token_per_ip_limit: DEFAULT_STATUS_FAILED_TOKEN_PER_IP_LIMIT,
             version: env!("CARGO_PKG_VERSION").to_string(),
+            disabled_workers: std::collections::BTreeSet::new(),
+            disabled_workers_error: None,
         }
     }
 }
@@ -3252,6 +3295,8 @@ impl std::fmt::Debug for StatusSettings {
             .field("stale_after_seconds", &self.stale_after_seconds)
             .field("failed_token_per_ip_limit", &self.failed_token_per_ip_limit)
             .field("version", &self.version)
+            .field("disabled_workers", &self.disabled_workers)
+            .field("disabled_workers_error", &self.disabled_workers_error)
             .finish()
     }
 }
@@ -3271,10 +3316,17 @@ impl StatusSettings {
             lookup("MOMO_VERSION").as_deref(),
             lookup("MOMO_BUILD_SHA").as_deref(),
         );
+        let (disabled_workers, disabled_workers_error) =
+            match parse_status_disabled_workers(lookup(STATUS_DISABLED_WORKERS_ENV).as_deref()) {
+                Ok(set) => (set, None),
+                Err(message) => (std::collections::BTreeSet::new(), Some(message)),
+            };
         Self {
             enabled,
             token,
             version,
+            disabled_workers,
+            disabled_workers_error,
             ..Self::default()
         }
     }
@@ -3297,6 +3349,9 @@ impl StatusSettings {
         ephemeral: &EphemeralSettings,
         agent_gateway: &AgentGatewaySettings,
     ) -> Option<&'static str> {
+        if let Some(message) = self.disabled_workers_error {
+            return Some(message);
+        }
         let token = self.token.as_deref()?;
         if token.len() < MIN_STATUS_TOKEN_BYTES {
             return Some("OORT_STATUS_TOKEN must be at least 32 bytes");

@@ -22,8 +22,11 @@ pub const DEFAULT_HEARTBEAT_INTERVAL_SECS: u64 = 30;
 /// is strictly older than this threshold (`last_seen_seconds > 90`) is treated as `down`.
 pub const DEFAULT_HEARTBEAT_STALE_SECS: i64 = 90;
 
-/// Default lookback window (seconds) for counting recent outbox failures (15 minutes).
-pub const DEFAULT_RECENT_FAILURE_WINDOW_SECS: i64 = 900;
+/// Drain-progress threshold (seconds) for `relay`. The relay beats from a task beside its drain
+/// loop, so a fresh beat alone does not prove messages move. Each beat also carries how long ago
+/// the drain loop last finished one iteration; when that is strictly older than this threshold the
+/// relay is judged stopped (`down`) even though its beat is fresh (review M3 · #6713).
+pub const DEFAULT_RELAY_DRAIN_STALL_SECS: i64 = 300;
 
 /// Default queue age threshold (seconds) above which a live worker reports `degraded`.
 pub const DEFAULT_LAG_DEGRADED_SECS: i64 = 60;
@@ -141,6 +144,10 @@ pub struct WorkerHeartbeatUpdate {
     pub oldest_pending_seconds: i64,
     pub recent_failure_count: i64,
     pub last_error_code: Option<HeartbeatErrorCode>,
+    /// Whole seconds since the worker's drain loop last finished one iteration, measured on the
+    /// worker's monotonic clock at beat time. Only `relay` reports it; `None` for the others.
+    /// Stored as `now() - age` so the reader judges it with the database clock.
+    pub drain_progress_age_seconds: Option<i64>,
 }
 
 impl WorkerHeartbeatUpdate {
@@ -176,7 +183,14 @@ impl WorkerHeartbeatUpdate {
             oldest_pending_seconds: oldest,
             recent_failure_count: failures,
             last_error_code,
+            drain_progress_age_seconds: None,
         }
+    }
+
+    /// Attach the drain-progress age (seconds since the last finished drain iteration).
+    pub fn with_drain_progress_age(mut self, age_seconds: i64) -> Self {
+        self.drain_progress_age_seconds = Some(age_seconds.max(0));
+        self
     }
 
     /// Build a degraded heartbeat when the worker is alive but its queue stats query failed.
@@ -188,7 +202,63 @@ impl WorkerHeartbeatUpdate {
             oldest_pending_seconds: 0,
             recent_failure_count: 0,
             last_error_code: Some(HeartbeatErrorCode::DbError),
+            drain_progress_age_seconds: None,
         }
+    }
+}
+
+/// In-process drain-progress marker shared by a drain loop and its heartbeat task.
+///
+/// The drain loop calls [`DrainProgress::mark`] after every finished iteration; the heartbeat task
+/// reads [`DrainProgress::age_seconds`] and sends it with the beat. A drain loop that hangs or
+/// keeps failing stops marking, so the age grows while the beat stays fresh.
+#[derive(Debug)]
+pub struct DrainProgress {
+    last: std::sync::Mutex<std::time::Instant>,
+}
+
+impl Default for DrainProgress {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl DrainProgress {
+    /// Start the clock now (a loop that never finishes an iteration still ages from here).
+    pub fn new() -> Self {
+        Self {
+            last: std::sync::Mutex::new(std::time::Instant::now()),
+        }
+    }
+
+    /// Record that one drain iteration just finished.
+    pub fn mark(&self) {
+        self.mark_at(std::time::Instant::now());
+    }
+
+    /// [`Self::mark`] with an injected clock (tests).
+    pub fn mark_at(&self, at: std::time::Instant) {
+        let mut last = self
+            .last
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if at > *last {
+            *last = at;
+        }
+    }
+
+    /// Whole seconds since the last finished iteration.
+    pub fn age_seconds(&self) -> i64 {
+        self.age_seconds_at(std::time::Instant::now())
+    }
+
+    /// [`Self::age_seconds`] with an injected clock (tests).
+    pub fn age_seconds_at(&self, now: std::time::Instant) -> i64 {
+        let last = *self
+            .last
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        i64::try_from(now.saturating_duration_since(last).as_secs()).unwrap_or(i64::MAX)
     }
 }
 
@@ -203,6 +273,9 @@ pub struct WorkerHeartbeatRow {
     pub last_error_code: Option<HeartbeatErrorCode>,
     /// Elapsed whole seconds since `last_seen_at`, computed by PostgreSQL `now()`.
     pub last_seen_seconds: i64,
+    /// Elapsed whole seconds since `last_drain_progress_at` (database clock); `None` when the
+    /// worker does not report drain progress.
+    pub drain_progress_age_seconds: Option<i64>,
 }
 
 /// Default worker heartbeat interval as a [`Duration`].
@@ -219,8 +292,8 @@ pub async fn upsert_worker_heartbeat(
     sqlx::query(
         "INSERT INTO public.worker_heartbeat \
            (service, last_seen_at, status, pending_count, oldest_pending_seconds, \
-            recent_failure_count, last_error_code, updated_at) \
-         VALUES ($1, now(), $2, $3, $4, $5, $6, now()) \
+            recent_failure_count, last_error_code, last_drain_progress_at, updated_at) \
+         VALUES ($1, now(), $2, $3, $4, $5, $6, now() - ($7::bigint * interval '1 second'), now()) \
          ON CONFLICT (service) DO UPDATE \
            SET last_seen_at = now(), \
                status = EXCLUDED.status, \
@@ -228,6 +301,7 @@ pub async fn upsert_worker_heartbeat(
                oldest_pending_seconds = EXCLUDED.oldest_pending_seconds, \
                recent_failure_count = EXCLUDED.recent_failure_count, \
                last_error_code = EXCLUDED.last_error_code, \
+               last_drain_progress_at = EXCLUDED.last_drain_progress_at, \
                updated_at = now()",
     )
     .bind(update.service.as_str())
@@ -236,6 +310,7 @@ pub async fn upsert_worker_heartbeat(
     .bind(update.oldest_pending_seconds.max(0))
     .bind(update.recent_failure_count.max(0))
     .bind(update.last_error_code.map(HeartbeatErrorCode::as_str))
+    .bind(update.drain_progress_age_seconds.map(|age| age.max(0)))
     .execute(pool)
     .await?;
     Ok(())
@@ -250,7 +325,10 @@ pub async fn list_worker_heartbeats(pool: &PgPool) -> Result<Vec<WorkerHeartbeat
                 oldest_pending_seconds, \
                 recent_failure_count, \
                 last_error_code, \
-                GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (now() - last_seen_at))))::bigint AS last_seen_seconds \
+                GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (now() - last_seen_at))))::bigint AS last_seen_seconds, \
+                CASE WHEN last_drain_progress_at IS NULL THEN NULL \
+                     ELSE GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (now() - last_drain_progress_at))))::bigint \
+                END AS drain_progress_age_seconds \
            FROM public.worker_heartbeat \
           ORDER BY service",
     )
@@ -273,6 +351,9 @@ pub async fn list_worker_heartbeats(pool: &PgPool) -> Result<Vec<WorkerHeartbeat
             .as_deref()
             .and_then(HeartbeatErrorCode::parse);
         let last_seen_seconds: i64 = row.try_get::<i64, _>("last_seen_seconds")?.max(0);
+        let drain_progress_age_seconds: Option<i64> = row
+            .try_get::<Option<i64>, _>("drain_progress_age_seconds")?
+            .map(|age| age.max(0));
 
         out.push(WorkerHeartbeatRow {
             service,
@@ -282,6 +363,7 @@ pub async fn list_worker_heartbeats(pool: &PgPool) -> Result<Vec<WorkerHeartbeat
             recent_failure_count,
             last_error_code,
             last_seen_seconds,
+            drain_progress_age_seconds,
         });
     }
     Ok(out)
@@ -367,6 +449,36 @@ mod tests {
         assert_eq!(
             failing.last_error_code,
             Some(HeartbeatErrorCode::DeliveryFailed)
+        );
+    }
+
+    #[test]
+    fn drain_progress_ages_until_marked_and_never_moves_backwards() {
+        let progress = DrainProgress::new();
+        let start = std::time::Instant::now();
+        progress.mark_at(start);
+        let later = start + std::time::Duration::from_secs(301);
+        assert_eq!(progress.age_seconds_at(later), 301);
+        // An older mark never rewinds the marker.
+        progress.mark_at(start);
+        assert_eq!(progress.age_seconds_at(later), 301);
+        progress.mark_at(later);
+        assert_eq!(progress.age_seconds_at(later), 0);
+
+        let update = WorkerHeartbeatUpdate::from_queue_stats(
+            WorkerService::Relay,
+            0,
+            0,
+            0,
+            60,
+            HeartbeatErrorCode::PublishFailed,
+        );
+        assert_eq!(update.drain_progress_age_seconds, None);
+        assert_eq!(
+            update
+                .with_drain_progress_age(-4)
+                .drain_progress_age_seconds,
+            Some(0)
         );
     }
 

@@ -7,6 +7,8 @@
 //! | `stale_worker_heartbeat_transitions_component_down_and_updates_overall_status` | #5 · #11 / H4 | 90초 만료 분기(`last_seen > stale_after_seconds`)나 핵심(`relay`→`down`)·보조(`webhook-sender`→`degraded`) 집계를 뺌 |
 //! | `status_token_is_read_only_isolated_from_user_jwt_rate_limited_and_switch_off_returns_404` | #6 · #10 · #11 / H2 · H8 | 틀린 토큰을 공개 200으로 내리거나 관리자 JWT로 자세한 답을 열거나 상태 토큰으로 일반 API가 열리거나 스위치 꺼짐 가드를 뺌 |
 //! | `worker_heartbeat_table_role_lockdown_enforces_least_privilege_and_zero_new_bypassrls_roles` | #7 / H5 | `worker-heartbeat-lockdown`을 빼거나 `momo_app`에 쓰기 또는 워커에 `DELETE`/`TRUNCATE` 또는 새 `BYPASSRLS` 역할을 줌 |
+//! | `queue_stats_queries_use_the_pending_partial_index` | 보안 검수 M1 | 통계 SQL에서 `status = 'pending'` 조건을 빼거나 끝난 줄(`failed` · `processed_at`)을 다시 셈(부분 인덱스를 못 타 표 전체 훑기) |
+//! | `relay_drain_mark_round_trips_on_the_db_clock_and_a_stale_mark_answers_down` | 보안 검수 M3 / H4 | 박동 줄에 드레인 표지를 싣지 않거나 api가 드레인 진행 판정을 뺌(박동만 새것이면 `ok`로 남음) |
 //!
 //! `#[ignore]` — 격리 PostgreSQL 18 (`DATABASE_URL`)에 신규 `worker_heartbeat` migration과
 //! `bootstrap_roles.sql`을 적용한 뒤 실행한다:
@@ -167,6 +169,8 @@ async fn seed_all_four_fresh_heartbeats(
                 oldest_pending_seconds: 0,
                 recent_failure_count: 0,
                 last_error_code: None,
+                // A live relay always reports a fresh drain mark (review M3).
+                drain_progress_age_seconds: (service == WorkerService::Relay).then_some(0),
             },
         )
         .await
@@ -215,6 +219,7 @@ async fn unauthenticated_status_returns_exact_two_fields_is_cached_and_healthz_i
             stale_after_seconds: 90,
             failed_token_per_ip_limit: 5,
             version: "0.1.48-pg".to_string(),
+            ..StatusSettings::default()
         },
     )
     .await;
@@ -386,15 +391,36 @@ async fn operator_token_returns_detailed_counters_with_zero_tenant_secret_or_raw
     .execute(&su)
     .await
     .expect("seed failed canary outbox row");
+    // A waiting row that already failed once and is backing off for a retry: the stats count it
+    // as a recent failure (finished `failed` rows are never scanned, review M1). Retrying canary
+    // rows left by an earlier run on the same test DB are settled first so their age cannot turn
+    // the verdict into `queue_lagging`.
+    sqlx::query(
+        "UPDATE outbox SET status = 'done', processed_at = now() \
+          WHERE kind = 'webhook_delivery' AND status = 'pending' AND payload ? 'canary'",
+    )
+    .execute(&su)
+    .await
+    .expect("settle retrying canary rows from an earlier run");
+    sqlx::query(
+        "INSERT INTO outbox (workspace_id, kind, status, method, payload, attempts, last_error, available_at) \
+         VALUES ($1, 'webhook_delivery', 'pending', 'publish', $2, 1, $3, now() + interval '1 hour')",
+    )
+    .bind(ws)
+    .bind(json!({"canary": canary_raw_error}))
+    .bind(canary_raw_error)
+    .execute(&su)
+    .await
+    .expect("seed retrying canary outbox row");
 
     // Upsert fresh worker heartbeats using the real worker queue stats helper.
     seed_all_four_fresh_heartbeats(&relay_pool, &worker_pool, &notifier_pool).await;
-    let wh_stats = momo_outbox::query_webhook_queue_stats(&relay_pool, 900)
+    let wh_stats = momo_outbox::query_webhook_queue_stats(&relay_pool)
         .await
         .expect("query webhook queue stats");
     assert!(
         wh_stats.recent_failures >= 1,
-        "failed webhook outbox row counted"
+        "retrying webhook outbox row counted as a recent failure"
     );
     upsert_worker_heartbeat(
         &relay_pool,
@@ -419,6 +445,7 @@ async fn operator_token_returns_detailed_counters_with_zero_tenant_secret_or_raw
             stale_after_seconds: 90,
             failed_token_per_ip_limit: 5,
             version: "0.1.48-pg".to_string(),
+            ..StatusSettings::default()
         },
     )
     .await;
@@ -518,6 +545,7 @@ async fn stale_worker_heartbeat_transitions_component_down_and_updates_overall_s
             stale_after_seconds: 90,
             failed_token_per_ip_limit: 5,
             version: "0.1.48-pg".to_string(),
+            ..StatusSettings::default()
         },
     )
     .await;
@@ -704,6 +732,7 @@ async fn status_token_is_read_only_isolated_from_user_jwt_rate_limited_and_switc
             stale_after_seconds: 90,
             failed_token_per_ip_limit: 3,
             version: "0.1.48-pg".to_string(),
+            ..StatusSettings::default()
         },
     )
     .await;
@@ -867,6 +896,7 @@ async fn worker_heartbeat_table_role_lockdown_enforces_least_privilege_and_zero_
                 oldest_pending_seconds: 2,
                 recent_failure_count: 0,
                 last_error_code: None,
+                drain_progress_age_seconds: (service == WorkerService::Relay).then_some(0),
             },
         )
         .await
@@ -905,6 +935,7 @@ async fn worker_heartbeat_table_role_lockdown_enforces_least_privilege_and_zero_
             oldest_pending_seconds: 0,
             recent_failure_count: 0,
             last_error_code: None,
+            drain_progress_age_seconds: Some(0),
         },
     )
     .await;
@@ -972,4 +1003,237 @@ async fn worker_heartbeat_table_role_lockdown_enforces_least_privilege_and_zero_
             "{name} must remain blocked from reading scheduled_message"
         );
     }
+}
+
+/// Collect every plan node that scans `outbox` (node type) and every index name in the plan.
+fn collect_outbox_scans(node: &Value, scans: &mut Vec<String>, indexes: &mut Vec<String>) {
+    match node {
+        Value::Object(map) => {
+            if map.get("Relation Name").and_then(Value::as_str) == Some("outbox") {
+                if let Some(kind) = map.get("Node Type").and_then(Value::as_str) {
+                    scans.push(kind.to_string());
+                }
+            }
+            if let Some(index) = map.get("Index Name").and_then(Value::as_str) {
+                indexes.push(index.to_string());
+            }
+            for child in map.values() {
+                collect_outbox_scans(child, scans, indexes);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                collect_outbox_scans(item, scans, indexes);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Review M1 (#6713): every heartbeat queue-stats statement reads waiting rows through the
+/// `status = 'pending'` partial indexes and never walks finished outbox history. Sequential scans
+/// are switched off for the plan so a tiny test table cannot hide a missing index condition: a
+/// statement that cannot use a pending partial index shows a `Seq Scan` (or another index) and
+/// fails. The real statements exported from `momo-outbox` are planned, never copies. The four
+/// stats helpers also run for real (each sets its own statement time limit inside its transaction).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pgvector/pg18 DB"]
+async fn queue_stats_queries_use_the_pending_partial_index() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+
+    // Every index on outbox whose partial predicate is the waiting-row condition, read from the
+    // catalog rather than named here, so a new pending partial index is accepted too.
+    let pending_partial_indexes: BTreeSet<String> = sqlx::query_scalar::<_, String>(
+        "SELECT indexname FROM pg_indexes \
+          WHERE schemaname = 'public' AND tablename = 'outbox' \
+            AND indexdef LIKE '%WHERE%' \
+            AND indexdef LIKE '%status = ''pending''%'",
+    )
+    .fetch_all(&su)
+    .await
+    .expect("list pending partial indexes on outbox")
+    .into_iter()
+    .collect();
+    assert!(
+        pending_partial_indexes.contains("outbox_pending_idx"),
+        "outbox_pending_idx must exist: {pending_partial_indexes:?}"
+    );
+    let mut tx = su.begin().await.expect("begin plan tx");
+    sqlx::query("SET LOCAL enable_seqscan = off")
+        .execute(&mut *tx)
+        .await
+        .expect("disable seq scans for the plan check");
+    for (label, sql) in momo_outbox::QUEUE_STATS_QUERIES {
+        let explain = format!("EXPLAIN (FORMAT JSON) {sql}");
+        let query = sqlx::query_scalar::<_, Value>(&explain);
+        let query = if sql.contains("$1") {
+            query.bind(momo_outbox::agent_job_stats_methods())
+        } else {
+            query
+        };
+        let plan = query
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap_or_else(|e| panic!("EXPLAIN {label} stats query: {e}"));
+        let mut scans = Vec::new();
+        let mut indexes = Vec::new();
+        collect_outbox_scans(&plan, &mut scans, &mut indexes);
+        assert!(
+            !scans.is_empty() || !indexes.is_empty(),
+            "{label}: plan must read outbox: {plan}"
+        );
+        assert!(
+            !scans.iter().any(|kind| kind == "Seq Scan"),
+            "{label}: stats query must not walk the whole outbox table: {plan}"
+        );
+        assert!(
+            !indexes.is_empty()
+                && indexes
+                    .iter()
+                    .all(|index| pending_partial_indexes.contains(index.as_str())),
+            "{label}: stats query must read through a status = 'pending' partial index, got {indexes:?}: {plan}"
+        );
+    }
+    tx.rollback().await.expect("rollback plan tx");
+
+    momo_outbox::query_broadcast_queue_stats(&su)
+        .await
+        .expect("broadcast stats run under their statement time limit");
+    momo_outbox::query_webhook_queue_stats(&su)
+        .await
+        .expect("webhook stats run under their statement time limit");
+    momo_outbox::query_push_queue_stats(&su)
+        .await
+        .expect("push stats run under their statement time limit");
+    momo_outbox::query_agent_job_queue_stats(&su)
+        .await
+        .expect("agent job stats run under their statement time limit");
+    let leaked: String = sqlx::query_scalar("SHOW statement_timeout")
+        .fetch_one(&su)
+        .await
+        .expect("read statement_timeout");
+    assert_ne!(
+        leaked,
+        format!("{}ms", momo_outbox::QUEUE_STATS_STATEMENT_TIMEOUT_MS),
+        "the stats time limit must stay inside its own transaction"
+    );
+}
+
+/// Review M3 (#6713): the relay drain mark is stored on the database clock (`now() - age`) and
+/// read back as an age; the api answers `down` (503) when relay beats fresh but its drain mark is
+/// older than `DEFAULT_RELAY_DRAIN_STALL_SECS`, and `ok` again once the mark is fresh.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pgvector/pg18 DB"]
+async fn relay_drain_mark_round_trips_on_the_db_clock_and_a_stale_mark_answers_down() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+
+    let app_pool = role_pool(
+        "momo_app",
+        &role_password("MOMO_APP_PASSWORD", "momo_app_dev_pw"),
+    )
+    .await;
+    let relay_pool = role_pool(
+        "momo_relay",
+        &role_password("RELAY_POSTGRES_PASSWORD", "momo_relay_dev_pw"),
+    )
+    .await;
+    let worker_pool = role_pool(
+        "momo_worker",
+        &role_password("WORKER_POSTGRES_PASSWORD", "momo_worker_dev_pw"),
+    )
+    .await;
+    let notifier_pool = role_pool(
+        "momo_notifier",
+        &role_password("NOTIFIER_POSTGRES_PASSWORD", "momo_notifier_dev_pw"),
+    )
+    .await;
+    seed_all_four_fresh_heartbeats(&relay_pool, &worker_pool, &notifier_pool).await;
+
+    let stalled_age = momo_db::DEFAULT_RELAY_DRAIN_STALL_SECS + 60;
+    upsert_worker_heartbeat(
+        &relay_pool,
+        &WorkerHeartbeatUpdate::from_queue_stats(
+            WorkerService::Relay,
+            0,
+            0,
+            0,
+            60,
+            momo_db::HeartbeatErrorCode::PublishFailed,
+        )
+        .with_drain_progress_age(stalled_age),
+    )
+    .await
+    .expect("relay upserts a fresh beat with an old drain mark");
+
+    let rows = momo_db::list_worker_heartbeats(&app_pool)
+        .await
+        .expect("momo_app reads heartbeats");
+    let relay = rows
+        .iter()
+        .find(|row| row.service == WorkerService::Relay)
+        .expect("relay row");
+    assert!(relay.last_seen_seconds <= 5, "beat is fresh: {relay:?}");
+    let age = relay
+        .drain_progress_age_seconds
+        .expect("relay drain mark read back");
+    assert!(
+        (stalled_age..=stalled_age + 5).contains(&age),
+        "drain mark age read on the DB clock: {age}"
+    );
+    let sender = rows
+        .iter()
+        .find(|row| row.service == WorkerService::WebhookSender)
+        .expect("webhook-sender row");
+    assert_eq!(sender.drain_progress_age_seconds, None);
+
+    let (base, _cache) = spawn_server(
+        app_pool,
+        StatusSettings {
+            enabled: true,
+            token: Some(TEST_STATUS_TOKEN.to_string()),
+            cache_ttl: Duration::ZERO,
+            stale_after_seconds: 90,
+            failed_token_per_ip_limit: 5,
+            version: "0.1.48-pg".to_string(),
+            ..StatusSettings::default()
+        },
+    )
+    .await;
+    let http = reqwest::Client::new();
+
+    let resp = http
+        .get(format!("{base}/v1/status"))
+        .header(STATUS_TOKEN_HEADER, TEST_STATUS_TOKEN)
+        .send()
+        .await
+        .expect("GET detailed status");
+    assert_eq!(resp.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let body: Value = resp.json().await.expect("detailed json");
+    assert_eq!(body["status"], "down");
+    assert_eq!(body["components"]["relay"]["status"], "down");
+    assert_eq!(
+        body["components"]["relay"]["last_error_code"],
+        "drain_stalled"
+    );
+
+    let public = http
+        .get(format!("{base}/v1/status"))
+        .send()
+        .await
+        .expect("GET public status");
+    assert_eq!(public.status(), StatusCode::SERVICE_UNAVAILABLE);
+
+    seed_all_four_fresh_heartbeats(&relay_pool, &worker_pool, &notifier_pool).await;
+    let recovered = http
+        .get(format!("{base}/v1/status"))
+        .header(STATUS_TOKEN_HEADER, TEST_STATUS_TOKEN)
+        .send()
+        .await
+        .expect("GET detailed status after recovery");
+    assert_eq!(recovered.status(), StatusCode::OK);
+    let body: Value = recovered.json().await.expect("detailed json");
+    assert_eq!(body["components"]["relay"]["status"], "ok");
 }

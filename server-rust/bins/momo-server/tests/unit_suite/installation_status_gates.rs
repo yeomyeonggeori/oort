@@ -50,6 +50,7 @@ fn enabled_settings(token: Option<&str>) -> StatusSettings {
         stale_after_seconds: 90,
         failed_token_per_ip_limit: 3,
         version: "0.1.48-test".to_string(),
+        ..StatusSettings::default()
     }
 }
 
@@ -81,6 +82,8 @@ fn fresh_row(service: WorkerService, last_seen_seconds: i64) -> WorkerHeartbeatR
         recent_failure_count: 0,
         last_error_code: None,
         last_seen_seconds,
+        // Only relay reports drain progress; a healthy relay finished an iteration just now.
+        drain_progress_age_seconds: (service == WorkerService::Relay).then_some(1),
     }
 }
 
@@ -107,6 +110,8 @@ fn healthy_inputs() -> StatusProbeInputs {
         storage_backend: "local",
         storage_healthy: Some(true),
         stale_after_seconds: 90,
+        drain_stall_after_seconds: momo_db::DEFAULT_RELAY_DRAIN_STALL_SECS,
+        disabled_workers: BTreeSet::new(),
         version: "0.1.48".to_string(),
         checked_at: "2026-12-10T09:00:00Z".to_string(),
     }
@@ -669,6 +674,163 @@ fn heartbeat_staleness_boundary_and_overall_aggregation_match_adr_0234() {
         ComponentStatus::Inactive
     );
     assert_eq!(res_storage_off.status, OverallStatus::Ok);
+}
+
+/// Review M3 (#6713) / ADR-0234 D1 `down`: relay beats from a task beside its drain loop, so a
+/// fresh beat with drain progress older than the stall threshold must still mean relay stopped
+/// (`down`, overall `down` 503). At the threshold it is still fine; a relay row without any
+/// progress mark is judged stopped; other workers are never judged on drain progress.
+#[test]
+fn relay_with_fresh_beat_but_stale_drain_progress_is_down() {
+    let threshold = momo_db::DEFAULT_RELAY_DRAIN_STALL_SECS;
+    assert_eq!(threshold, 300);
+
+    let mut at_threshold = healthy_inputs();
+    at_threshold.heartbeats[0].last_seen_seconds = 5;
+    at_threshold.heartbeats[0].drain_progress_age_seconds = Some(threshold);
+    let res_ok = evaluate_installation_status(at_threshold);
+    assert_eq!(res_ok.components.relay.status, ComponentStatus::Ok);
+    assert_eq!(res_ok.status, OverallStatus::Ok);
+
+    let mut stalled = healthy_inputs();
+    stalled.heartbeats[0].last_seen_seconds = 5;
+    stalled.heartbeats[0].drain_progress_age_seconds = Some(threshold + 1);
+    let res = evaluate_installation_status(stalled);
+    assert_eq!(res.components.relay.status, ComponentStatus::Down);
+    assert_eq!(
+        res.components.relay.last_error_code,
+        Some(StatusErrorCode::DrainStalled)
+    );
+    assert_eq!(res.components.relay.last_seen_seconds, Some(5));
+    assert_eq!(res.status, OverallStatus::Down);
+    assert_eq!(res.status.http_status(), StatusCode::SERVICE_UNAVAILABLE);
+
+    // A queue that also lags does not soften the verdict to `degraded`.
+    let mut stalled_lagging = healthy_inputs();
+    stalled_lagging.heartbeats[0].status = HeartbeatStatus::Degraded;
+    stalled_lagging.heartbeats[0].last_error_code = Some(HeartbeatErrorCode::QueueLagging);
+    stalled_lagging.heartbeats[0].drain_progress_age_seconds = Some(threshold * 4);
+    assert_eq!(
+        evaluate_installation_status(stalled_lagging).status,
+        OverallStatus::Down
+    );
+
+    let mut no_mark = healthy_inputs();
+    no_mark.heartbeats[0].drain_progress_age_seconds = None;
+    let res_no_mark = evaluate_installation_status(no_mark);
+    assert_eq!(res_no_mark.components.relay.status, ComponentStatus::Down);
+    assert_eq!(
+        res_no_mark.components.relay.last_error_code,
+        Some(StatusErrorCode::DrainStalled)
+    );
+
+    // Drain progress is a relay-only judgment.
+    let mut sender_old_mark = healthy_inputs();
+    sender_old_mark.heartbeats[1].drain_progress_age_seconds = Some(threshold * 10);
+    assert_eq!(
+        evaluate_installation_status(sender_old_mark).status,
+        OverallStatus::Ok
+    );
+
+    let openapi = std::fs::read_to_string(
+        PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../.."))
+            .join("docs/api/openapi.yaml"),
+    )
+    .expect("read docs/api/openapi.yaml");
+    assert!(
+        openapi.contains("        - drain_stalled\n"),
+        "openapi StatusErrorCode must list drain_stalled"
+    );
+}
+
+/// Review M2 (#6713): a worker the operator declared off (`OORT_STATUS_DISABLED_WORKERS`) is left
+/// out of the judgment. Its old row, however stale or failing, shows as `inactive` and the whole
+/// installation stays `ok`; a declared-off worker with no row is not `heartbeat_missing` either.
+/// `relay` can never be declared off, and an unknown name refuses boot.
+#[test]
+fn workers_declared_off_are_left_out_even_with_old_heartbeat_rows() {
+    // Control: an old notifier row that is NOT declared off still degrades the installation.
+    let mut stale_notifier = healthy_inputs();
+    stale_notifier.heartbeats[2].last_seen_seconds = 86_400;
+    assert_eq!(
+        evaluate_installation_status(stale_notifier).status,
+        OverallStatus::Degraded
+    );
+
+    let mut declared_off = healthy_inputs();
+    declared_off.heartbeats[2].last_seen_seconds = 86_400;
+    declared_off.heartbeats[2].status = HeartbeatStatus::Down;
+    declared_off.heartbeats[2].last_error_code = Some(HeartbeatErrorCode::PushFailed);
+    declared_off.heartbeats[2].recent_failure_count = 7;
+    declared_off
+        .heartbeats
+        .retain(|row| row.service != WorkerService::AgentWorker);
+    declared_off.disabled_workers =
+        BTreeSet::from([WorkerService::Notifier, WorkerService::AgentWorker]);
+    let res = evaluate_installation_status(declared_off);
+    assert_eq!(res.components.notifier.status, ComponentStatus::Inactive);
+    assert_eq!(res.components.notifier.last_error_code, None);
+    assert_eq!(res.components.notifier.recent_failures, 0);
+    assert_eq!(res.components.notifier.last_seen_seconds, Some(86_400));
+    assert_eq!(
+        res.components.agent_worker.status,
+        ComponentStatus::Inactive
+    );
+    assert_eq!(res.components.agent_worker.last_error_code, None);
+    assert_eq!(res.components.agent_worker.last_seen_seconds, None);
+    assert_eq!(res.status, OverallStatus::Ok);
+    assert_eq!(res.status.http_status(), StatusCode::OK);
+
+    // Relay is judged even if a list somehow names it.
+    let mut relay_listed = healthy_inputs();
+    relay_listed.heartbeats[0].last_seen_seconds = 91;
+    relay_listed.disabled_workers = BTreeSet::from([WorkerService::Relay]);
+    assert_eq!(
+        evaluate_installation_status(relay_listed).status,
+        OverallStatus::Down
+    );
+
+    // Config parse: closed names only, never relay; a bad list refuses boot.
+    let from = |raw: Option<&str>| {
+        StatusSettings::from_lookup(|name| match name {
+            "OORT_STATUS_DISABLED_WORKERS" => raw.map(str::to_string),
+            _ => None,
+        })
+    };
+    let parsed = from(Some(" notifier , agent-worker,, "));
+    assert_eq!(
+        parsed.disabled_workers,
+        BTreeSet::from([WorkerService::Notifier, WorkerService::AgentWorker])
+    );
+    assert_eq!(parsed.disabled_workers_error, None);
+    assert!(from(None).disabled_workers.is_empty());
+    assert!(from(Some("")).disabled_workers.is_empty());
+
+    let webhook = WebhookSettings::default();
+    let realtime = RealtimeSettings::default();
+    let ephemeral = EphemeralSettings::default();
+    let agent_gateway = AgentGatewaySettings::default();
+    for bad in ["relay", "notifier,relay", "push", "Notifier"] {
+        let settings = from(Some(bad));
+        assert!(
+            settings.disabled_workers_error.is_some(),
+            "{bad} must not parse"
+        );
+        assert!(
+            settings
+                .boot_error(
+                    "jwt-signing-secret-for-status-unit-tests-0123456789",
+                    &webhook,
+                    None,
+                    None,
+                    &realtime,
+                    &ephemeral,
+                    &agent_gateway,
+                )
+                .is_some(),
+            "{bad} must refuse boot"
+        );
+    }
 }
 
 /// Acceptance #8: public unauthenticated response is cached for `cache_ttl` (default 5s) so

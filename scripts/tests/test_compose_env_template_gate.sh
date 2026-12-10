@@ -359,6 +359,7 @@ api_block = text[api_start:relay_start]
 outside_api = text[:api_start] + text[relay_start:]
 assert "OORT_STATUS_ENABLED: ${OORT_STATUS_ENABLED:-}" in api_block, "api missing optional OORT_STATUS_ENABLED"
 assert "OORT_STATUS_TOKEN: ${OORT_STATUS_TOKEN:-}" in api_block, "api missing optional OORT_STATUS_TOKEN"
+assert "OORT_STATUS_DISABLED_WORKERS: ${OORT_STATUS_DISABLED_WORKERS:-}" in api_block, "api missing optional OORT_STATUS_DISABLED_WORKERS"
 assert "OORT_STATUS_TOKEN" not in outside_api, "OORT_STATUS_TOKEN leaked outside api service"
 PY
 pass "OORT_STATUS_ENABLED and OORT_STATUS_TOKEN are optional pass-throughs on api only (#6713)"

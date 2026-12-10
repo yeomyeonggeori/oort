@@ -1192,9 +1192,7 @@ async fn beat_notifier_heartbeat(
     push_enabled: bool,
 ) -> Result<momo_db::WorkerHeartbeatUpdate, NotifierError> {
     let update = if push_enabled {
-        match momo_outbox::query_push_queue_stats(pool, momo_db::DEFAULT_RECENT_FAILURE_WINDOW_SECS)
-            .await
-        {
+        match momo_outbox::query_push_queue_stats(pool).await {
             Ok(stats) => momo_db::WorkerHeartbeatUpdate::from_queue_stats(
                 momo_db::WorkerService::Notifier,
                 stats.pending,
@@ -1216,6 +1214,7 @@ async fn beat_notifier_heartbeat(
             oldest_pending_seconds: 0,
             recent_failure_count: 0,
             last_error_code: None,
+            drain_progress_age_seconds: None,
         }
     };
     momo_db::upsert_worker_heartbeat(pool, &update).await?;

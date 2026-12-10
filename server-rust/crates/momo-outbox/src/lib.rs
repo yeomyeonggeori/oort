@@ -91,8 +91,10 @@ pub use stalled::{
     DEFAULT_WOKEN_EXPIRE_MINUTES, MAX_WOKEN_EXPIRE_MINUTES, MIN_WOKEN_EXPIRE_MINUTES,
 };
 pub use stats::{
-    query_agent_job_queue_stats, query_broadcast_queue_stats, query_push_queue_stats,
-    query_webhook_queue_stats, OutboxQueueStats,
+    agent_job_stats_methods, query_agent_job_queue_stats, query_broadcast_queue_stats,
+    query_push_queue_stats, query_webhook_queue_stats, OutboxQueueStats, AGENT_JOB_QUEUE_STATS_SQL,
+    BROADCAST_QUEUE_STATS_SQL, PUSH_QUEUE_STATS_SQL, QUEUE_STATS_QUERIES,
+    QUEUE_STATS_STATEMENT_TIMEOUT_MS, WEBHOOK_QUEUE_STATS_SQL,
 };
 pub use webhook::{
     claim_webhook_delivery_batch, mark_done_in_tx, mark_failed_in_tx, requeue_in_tx,

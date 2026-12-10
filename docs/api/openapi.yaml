@@ -33841,6 +33841,7 @@ components:
         - queue_lagging
         - heartbeat_stale
         - heartbeat_missing
+        - drain_stalled
         - scheduler_blocked
         - storage_unavailable
 

@@ -4665,12 +4665,7 @@ impl AgentWorker {
 
     /// Record one heartbeat row for `agent-worker` in `public.worker_heartbeat` (ADR-0234 D2 · #6713).
     pub async fn beat_heartbeat_once(&self) -> Result<momo_db::WorkerHeartbeatUpdate, WorkerError> {
-        let update = match momo_outbox::query_agent_job_queue_stats(
-            &self.pool,
-            momo_db::DEFAULT_RECENT_FAILURE_WINDOW_SECS,
-        )
-        .await
-        {
+        let update = match momo_outbox::query_agent_job_queue_stats(&self.pool).await {
             Ok(stats) => momo_db::WorkerHeartbeatUpdate::from_queue_stats(
                 momo_db::WorkerService::AgentWorker,
                 stats.pending,

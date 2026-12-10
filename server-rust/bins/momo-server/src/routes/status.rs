@@ -21,7 +21,7 @@
 //! * Default-off behind `OORT_STATUS_ENABLED=true`: when off, the route is not mounted at all and
 //!   answers the exact same `404` as an unknown path.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -94,6 +94,9 @@ pub enum StatusErrorCode {
     QueueLagging,
     HeartbeatStale,
     HeartbeatMissing,
+    /// `relay` still beats but its drain loop has not finished an iteration for longer than
+    /// [`momo_db::DEFAULT_RELAY_DRAIN_STALL_SECS`] (review M3 · #6713).
+    DrainStalled,
     SchedulerBlocked,
     StorageUnavailable,
 }
@@ -188,6 +191,10 @@ pub struct StatusProbeInputs {
     pub storage_backend: &'static str,
     pub storage_healthy: Option<bool>,
     pub stale_after_seconds: i64,
+    /// Drain-progress age (seconds) above which `relay` is judged stopped even with a fresh beat.
+    pub drain_stall_after_seconds: i64,
+    /// Workers the operator declared off (`OORT_STATUS_DISABLED_WORKERS`); never `relay`.
+    pub disabled_workers: BTreeSet<WorkerService>,
     pub version: String,
     pub checked_at: String,
 }
@@ -281,30 +288,29 @@ pub fn evaluate_installation_status(inputs: StatusProbeInputs) -> DetailedStatus
 
     // Base stack always runs relay, webhook-sender, and agent-worker; notifier runs when the
     // push or huddle overlay is enabled, so it is tracked once it has reported a heartbeat row.
-    let relay = evaluate_worker(
-        inputs.db_reachable && inputs.heartbeats_loaded,
-        by_service.get(&WorkerService::Relay).copied(),
-        true,
-        stale_after,
-    );
-    let webhook_sender = evaluate_worker(
-        inputs.db_reachable && inputs.heartbeats_loaded,
-        by_service.get(&WorkerService::WebhookSender).copied(),
-        true,
-        stale_after,
-    );
-    let notifier = evaluate_worker(
-        inputs.db_reachable && inputs.heartbeats_loaded,
-        by_service.get(&WorkerService::Notifier).copied(),
-        false,
-        stale_after,
-    );
-    let agent_worker = evaluate_worker(
-        inputs.db_reachable && inputs.heartbeats_loaded,
-        by_service.get(&WorkerService::AgentWorker).copied(),
-        true,
-        stale_after,
-    );
+    // A worker the operator declared off is left out of the judgment entirely (review M2): its
+    // old row or its missing row shows as `inactive` and never counts as an outage. `relay`
+    // is the core message path and is always judged, including its drain progress (review M3).
+    let heartbeats_readable = inputs.db_reachable && inputs.heartbeats_loaded;
+    let drain_stall_after = inputs.drain_stall_after_seconds.max(1);
+    let judge = |service: WorkerService, required_by_default: bool| {
+        let row = by_service.get(&service).copied();
+        if service != WorkerService::Relay && inputs.disabled_workers.contains(&service) {
+            return evaluate_disabled_worker(row);
+        }
+        let drain_stall = (service == WorkerService::Relay).then_some(drain_stall_after);
+        evaluate_worker(
+            heartbeats_readable,
+            row,
+            required_by_default,
+            stale_after,
+            drain_stall,
+        )
+    };
+    let relay = judge(WorkerService::Relay, true);
+    let webhook_sender = judge(WorkerService::WebhookSender, true);
+    let notifier = judge(WorkerService::Notifier, false);
+    let agent_worker = judge(WorkerService::AgentWorker, true);
 
     let scheduler = evaluate_scheduler(
         inputs.db_reachable,
@@ -336,11 +342,35 @@ pub fn evaluate_installation_status(inputs: StatusProbeInputs) -> DetailedStatus
     }
 }
 
+/// A worker declared off: reported as `inactive` whatever its (possibly old) row says. The last
+/// beat age is kept so the operator can see an old row exists; counters are not judged.
+fn evaluate_disabled_worker(row: Option<WorkerHeartbeatRow>) -> WorkerComponentStatus {
+    WorkerComponentStatus {
+        status: ComponentStatus::Inactive,
+        pending: 0,
+        oldest_pending_seconds: 0,
+        recent_failures: 0,
+        last_seen_seconds: row.map(|row| row.last_seen_seconds.max(0)),
+        last_error_code: None,
+    }
+}
+
+/// True when a worker that must show drain progress has none newer than the threshold. A row
+/// without a progress mark counts as stalled: every relay that writes a row also writes the mark.
+fn drain_stalled(progress_age_seconds: Option<i64>, stall_after_seconds: Option<i64>) -> bool {
+    match (stall_after_seconds, progress_age_seconds) {
+        (None, _) => false,
+        (Some(_), None) => true,
+        (Some(threshold), Some(age)) => age.max(0) > threshold,
+    }
+}
+
 fn evaluate_worker(
     heartbeats_readable: bool,
     row: Option<WorkerHeartbeatRow>,
     required_by_default: bool,
     stale_after_seconds: i64,
+    drain_stall_after_seconds: Option<i64>,
 ) -> WorkerComponentStatus {
     if !heartbeats_readable {
         return WorkerComponentStatus {
@@ -377,6 +407,8 @@ fn evaluate_worker(
     let last_seen = row.last_seen_seconds.max(0);
     let (status, error_code) = if last_seen > stale_after_seconds {
         (ComponentStatus::Down, Some(StatusErrorCode::HeartbeatStale))
+    } else if drain_stalled(row.drain_progress_age_seconds, drain_stall_after_seconds) {
+        (ComponentStatus::Down, Some(StatusErrorCode::DrainStalled))
     } else {
         match row.status {
             HeartbeatStatus::Ok => (ComponentStatus::Ok, row.last_error_code.map(Into::into)),
@@ -596,6 +628,8 @@ async fn probe_installation_status(state: &AppState) -> DetailedStatusResponse {
         storage_backend,
         storage_healthy,
         stale_after_seconds: state.status.stale_after_seconds,
+        drain_stall_after_seconds: momo_db::DEFAULT_RELAY_DRAIN_STALL_SECS,
+        disabled_workers: state.status.disabled_workers.clone(),
         version: state.status.version.clone(),
         checked_at,
     })

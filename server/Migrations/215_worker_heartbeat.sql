@@ -35,6 +35,11 @@ CREATE TABLE public.worker_heartbeat (
           'queue_lagging'
         )
       ),
+  -- When the worker's drain loop last finished one iteration (relay only; NULL for workers that
+  -- do not report it). Written as `now() - <age>` so it shares the database clock with
+  -- last_seen_at: a fresh beat with an old drain mark means the beat task lives but the drain
+  -- loop is stuck.
+  last_drain_progress_at timestamptz,
   updated_at             timestamptz NOT NULL DEFAULT now()
 );
 

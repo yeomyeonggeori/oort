@@ -36,6 +36,7 @@ pub mod config;
 
 use std::collections::HashSet;
 use std::future::Future;
+use std::sync::Arc;
 
 use momo_db::sqlx::postgres::PgListener;
 use momo_db::PgPool;
@@ -76,6 +77,10 @@ pub struct Relay {
     pool: PgPool,
     publisher: CentrifugoClient,
     config: RelayConfig,
+    /// Marked after every finished drain iteration and sent with each heartbeat, so a drain loop
+    /// that hangs or keeps failing shows as stopped even while the beat task still writes
+    /// (ADR-0234 D1 `down` = the core message path is not moving; review M3 · #6713).
+    progress: Arc<momo_db::DrainProgress>,
 }
 
 impl Relay {
@@ -92,6 +97,7 @@ impl Relay {
             pool,
             publisher,
             config,
+            progress: Arc::new(momo_db::DrainProgress::new()),
         })
     }
 
@@ -101,6 +107,7 @@ impl Relay {
             pool,
             publisher,
             config,
+            progress: Arc::new(momo_db::DrainProgress::new()),
         }
     }
 
@@ -177,6 +184,7 @@ impl Relay {
         loop {
             match self.drain_once().await {
                 Ok(stats) => {
+                    self.progress.mark();
                     total.claimed += stats.claimed;
                     total.published += stats.published;
                     total.requeued += stats.requeued;
@@ -354,7 +362,7 @@ impl Relay {
 
     /// Record one heartbeat row for `relay` in `public.worker_heartbeat` (ADR-0234 D2 · #6713).
     pub async fn beat_heartbeat_once(&self) -> Result<momo_db::WorkerHeartbeatUpdate, RelayError> {
-        beat_relay_heartbeat(&self.pool).await
+        beat_relay_heartbeat(&self.pool, &self.progress).await
     }
 
     /// Run until `shutdown` resolves: NOTIFY-driven drains with a poll fallback.
@@ -369,7 +377,12 @@ impl Relay {
         // pending"; each drain runs to empty, so nothing is left behind.
         let (wake_tx, mut wake_rx) = mpsc::channel::<()>(1);
         let listener = tokio::spawn(listen_loop(self.config.database_url.clone(), wake_tx));
-        let heartbeat = tokio::spawn(heartbeat_loop(self.pool.clone()));
+        // The drain clock starts now: a loop that never finishes its first iteration still ages.
+        self.progress.mark();
+        let heartbeat = tokio::spawn(heartbeat_loop(
+            self.pool.clone(),
+            Arc::clone(&self.progress),
+        ));
 
         let mut ticker = tokio::time::interval(self.config.poll_interval);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -391,13 +404,11 @@ impl Relay {
     }
 }
 
-async fn beat_relay_heartbeat(pool: &PgPool) -> Result<momo_db::WorkerHeartbeatUpdate, RelayError> {
-    let update = match momo_outbox::query_broadcast_queue_stats(
-        pool,
-        momo_db::DEFAULT_RECENT_FAILURE_WINDOW_SECS,
-    )
-    .await
-    {
+async fn beat_relay_heartbeat(
+    pool: &PgPool,
+    progress: &momo_db::DrainProgress,
+) -> Result<momo_db::WorkerHeartbeatUpdate, RelayError> {
+    let update = match momo_outbox::query_broadcast_queue_stats(pool).await {
         Ok(stats) => momo_db::WorkerHeartbeatUpdate::from_queue_stats(
             momo_db::WorkerService::Relay,
             stats.pending,
@@ -410,17 +421,18 @@ async fn beat_relay_heartbeat(pool: &PgPool) -> Result<momo_db::WorkerHeartbeatU
             tracing::warn!(error = %error, "relay heartbeat stats query failed");
             momo_db::WorkerHeartbeatUpdate::stats_error(momo_db::WorkerService::Relay)
         }
-    };
+    }
+    .with_drain_progress_age(progress.age_seconds());
     momo_db::upsert_worker_heartbeat(pool, &update).await?;
     Ok(update)
 }
 
-async fn heartbeat_loop(pool: PgPool) {
+async fn heartbeat_loop(pool: PgPool, progress: Arc<momo_db::DrainProgress>) {
     let mut ticker = tokio::time::interval(momo_db::default_heartbeat_interval());
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         ticker.tick().await;
-        if let Err(error) = beat_relay_heartbeat(&pool).await {
+        if let Err(error) = beat_relay_heartbeat(&pool, &progress).await {
             tracing::warn!(error = %error, "relay heartbeat upsert failed");
         }
     }
