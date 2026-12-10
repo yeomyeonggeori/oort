@@ -216,7 +216,7 @@ export function springProgress(
   const omega = Math.sqrt(stiffness / mass);
   const zeta = damping / (2 * Math.sqrt(stiffness * mass));
   if (zeta >= 1) {
-    throw new Error(`springProgress: 감쇠비 ${zeta}, 넘치는(부족감쇠) 스프링만 다룬다`);
+    throw new Error(`springProgress: damping ratio ${zeta} — only underdamped (overshooting) springs are supported`);
   }
   const t = tMs / 1000;
   const omegaD = omega * Math.sqrt(1 - zeta * zeta);

@@ -373,10 +373,11 @@ export const REACTION_SPRING = {stiffness: 900, damping: 31, mass: 1, overshootC
  * 반응 스프링이 「끝났다」고 알리는 문턱 — 웹이 스프링을 자르는 240ms 창(사다리 standard)과 같은 때에 끝나게 한다.
  * **진행값 0 → 1 에 걸고 크기는 `interpolate` 로 만든다**(문턱은 그 진행값의 단위다 — 크기 0.6 → 1 에 바로 걸면 출발 크기마다 끝나는 때가 달라진다).
  * 기본값(0.001)이면 눈에 안 보이는 꼬리를 약 600ms 까지 기다린다. 첫 골(약 245ms)에서 진행값은 끝값의 2.2% 안이고 속도가 0 을 지나므로,
- * 속도 0.25/s · 거리 0.025 안이면 약 234 ~ 261ms 사이의 첫 프레임에 끝값으로 선다(60Hz 234 ~ 251ms · 120Hz 234 ~ 242ms — 240 ± 16ms, 시험이 잰다).
+ * 속도 0.4/s · 거리 0.025 안이면 약 229ms 부터 줄곧 조건이 참이라 그 뒤 첫 프레임에 끝값으로 선다(60Hz 229 ~ 245ms · 120Hz 229 ~ 237ms — 240 ± 16ms, 시험이 잰다).
+ * 속도 문턱이 0.25 이면 조건이 234 ~ 261ms 에만 참이어서 프레임 하나를 놓치면 끝이 330ms 쯤으로 밀린다. 되튐 속도의 최댓값(약 0.364)보다 10% 위인 0.4 로 둔다.
  * 꼭대기(약 122ms)에서는 속도가 0 이어도 거리가 0.15 라 멈추지 않는다.
  */
-export const REACTION_SPRING_REST = {restDisplacementThreshold: 0.025, restSpeedThreshold: 0.25} as const;
+export const REACTION_SPRING_REST = {restDisplacementThreshold: 0.025, restSpeedThreshold: 0.4} as const;
 
 /**
  * 스프링이 아닌 모양(이모지 튐 · 시트 누름)의 가감속 — 웹 사다리 `--motion-ease-standard` 와 같은 점이다.

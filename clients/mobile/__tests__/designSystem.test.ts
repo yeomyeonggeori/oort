@@ -1051,7 +1051,7 @@ describe('움직임 — 반응 박자가 웹과 한 프레임 안이다 (#6738)'
     // 대조: RN 기본 문턱(0.001)이면 한참 뒤에 선다 — 이 문턱이 박자를 만든다.
     const defaultEnd = phoneSpringEndMs(1000 / 60, 1000 / 60, {restDisplacementThreshold: 0.001, restSpeedThreshold: 0.001});
     expect(defaultEnd).toBeGreaterThan(windowMs + ONE_FRAME_MS);
-    expect(REACTION_SPRING_REST).toEqual({restDisplacementThreshold: 0.025, restSpeedThreshold: 0.25});
+    expect(REACTION_SPRING_REST).toEqual({restDisplacementThreshold: 0.025, restSpeedThreshold: 0.4});
   });
 });
 
