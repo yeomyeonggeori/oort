@@ -30,10 +30,11 @@ import {
 // ClaimPage 가 markFreshSignup 하나만 찍던 동안 게이트는 곧장 "app" 이었다.
 // 여기서는 App.tsx 가 게이트에 넘기는 입력 그대로 물어, 네 마커 중 하나라도
 // 빠지면 사다리의 한 칸이 무너지게 잰다:
-//   holdKickoffForFreshSignup 누락    → 1칸 "kickoff-hold" 가 "first-agent"
-//   markFreshSignup 누락              → 1칸 "kickoff-hold" 가 "first-agent"
+// 차례는 온보딩 → 킥오프 → 앱이다(#6725):
+//   markFirstAgentPending 누락        → 1칸 "first-agent" 가 "kickoff-hold"
+//   holdKickoffForFreshSignup 누락    → 2칸 "kickoff-hold" 가 "app"
+//   markFreshSignup 누락              → 2칸 "kickoff-hold" 가 "app"
 //                                       (fresh 마커 부재는 settled 로 읽힌다)
-//   markFirstAgentPending 누락        → 2칸 "first-agent" 가 "app"
 //   markPhoneLinkCardPending 누락     → 폰 카드 저장소가 "pending" 이 아니다
 //                                       (폰은 게이트 칸이 아니라 첫 대화 채널
 //                                       카드다, #2818 ADR-0193 D7)
@@ -217,7 +218,7 @@ async function submitClaim(
 }
 
 describe("claim → first-run 사다리 (#2301)", () => {
-  it("claim 성공 뒤 게이트가 kickoff-hold → first-agent → app 순으로 열고, 폰 카드는 pending 으로 남는다", async () => {
+  it("claim 성공 뒤 게이트가 first-agent(온보딩) → kickoff-hold → app 순으로 열고, 폰 카드는 pending 으로 남는다(#6725)", async () => {
     // 전제: 마커가 없는 세션은 곧장 앱. 아래 단정이 헛돌지 않게 먼저 잰다.
     expect(decide()).toBe("app");
 
@@ -281,23 +282,25 @@ describe("claim → first-run 사다리 (#2301)", () => {
     expect(sessionStorage.getItem("oort.onboarding.v1")).toBeNull();
 
     // 마커는 세션을 넘기기 전에 다 찍혀 있다 — App 이 첫 렌더에서 "app" 을 보지 않게.
-    expect(surfacesAtHandoff).toEqual(["kickoff-hold"]);
+    // 넘기는 순간 첫 렌더가 이미 온보딩이다 — 앱이 먼저 보이지 않는다(#6725).
+    expect(surfacesAtHandoff).toEqual(["first-agent"]);
 
-    // 1칸: 킥오프 홀드. fresh-signup 마커와 홀드가 짝으로 있어야 선다.
+    // 1칸: 온보딩(첫 에이전트, #2216). 킥오프 홀드는 걸린 채 기다린다.
+    expect(firstAgentIsPending(session.member.workspaceId)).toBe(true);
     expect(peekFreshSignup()).toEqual({
       workspaceId: session.member.workspaceId,
       memberId: session.member.id,
     });
-    expect(decide()).toBe("kickoff-hold");
-
-    // 2칸: 첫 에이전트 (#2216).
-    settleKickoffHold();
-    expect(firstAgentIsPending(session.member.workspaceId)).toBe(true);
     expect(decide()).toBe("first-agent");
+
+    // 2칸: 킥오프 홀드. 온보딩을 끝낸 뒤 앱이 서고 첫 대화에서 킥오프가 돈다.
+    // fresh-signup 마커와 홀드가 짝으로 있어야 선다.
+    writeFirstAgentMarker(session.member.workspaceId, "done");
+    expect(decide()).toBe("kickoff-hold");
 
     // 3칸: 앱. 폰 연결은 게이트 칸이 아니다 — 첫 대화 채널 카드가 저장소의
     // pending 을 읽는다(#2818, ADR-0193 D7).
-    writeFirstAgentMarker(session.member.workspaceId, "done");
+    settleKickoffHold();
     expect(readPhoneLinkCard(session.member.workspaceId)).toBe("pending");
     expect(decide()).toBe("app");
   });

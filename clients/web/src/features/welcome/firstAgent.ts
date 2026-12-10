@@ -19,12 +19,13 @@ import { FIRST_AGENT_CAPTURE_NAMES } from "./fixtures/captureNames";
 // =============================================================================
 
 /**
- * 로그인 뒤 first-run 순서. 킥오프는 웰컴 채널, 그 다음 이 스테이지. 폰 연결은
- * 게이트 단계가 아니라 첫 대화 채널 카드다(#2818, ADR-0193 D7).
+ * 로그인 뒤 first-run 순서(#6725). 온보딩(이 스테이지가 든 단계 목록)이 앱보다 먼저이고,
+ * 킥오프는 그 다음 웰컴 채널에서 돈다. 폰 연결은 게이트 단계가 아니라 첫 대화 채널
+ * 카드다(#2818, ADR-0193 D7).
  */
 export const FIRST_AGENT_STAGE_ORDER = [
-  "kickoff",
   "first-agent",
+  "kickoff",
 ] as const;
 
 export type FirstAgentStageId = (typeof FIRST_AGENT_STAGE_ORDER)[number];

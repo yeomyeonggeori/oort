@@ -42,6 +42,8 @@ const DEVICE_KEYS: ReadonlyArray<readonly [string, string]> = [
   ["momo.emoji.skinTone.v1", "1f3fb"],
   ["momo.web.recentServers.v1", JSON.stringify([SERVER])],
   ["momo.web.rememberedLogin.v1", JSON.stringify({ server: SERVER, email: "alpha@example.test" })],
+  // 이 기기의 온보딩 「본 것」 표지(#6725): 계정을 지워도 남아야 다시 로그인했을 때 온보딩이 서지 않는다.
+  ["oort.onboarding.deviceSeen.v1", "1"],
 ];
 
 function memberOf(id: string, workspaceId: string, handle: string, displayName: string) {
