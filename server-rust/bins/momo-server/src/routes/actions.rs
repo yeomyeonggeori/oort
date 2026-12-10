@@ -531,6 +531,89 @@ mod tests {
         }
     }
 
+    /// **ADR-0186 증보 v10 C10-5 · C10-12 7 (#6653) — the helper's suggestable list, the
+    /// card-suggest allow-list, and the OpenAPI enum stay aligned.**
+    ///
+    /// * `TEAM_AI_SUGGESTABLE_COMMAND_IDS` is an order-preserving subset of both
+    ///   `SUGGESTABLE_COMMANDS` and OpenAPI `SuggestableCommandId`, containing exactly
+    ///   `work.request.open` plus the ten `appearance.*` commands (and excluding `ai.connect` and
+    ///   `settings.open`).
+    /// * `TeamAiRoles::default()` advertises all 11; `TeamAiRoles::all_off()` advertises only the
+    ///   10 `appearance.*` commands; `TeamAiRoles::unreadable()` advertises 0 and drops the tool.
+    /// * The helper's `card_suggest_definition` enum matches `advertised_command_ids()` for every
+    ///   state, and the helper prompt carries the appearance sentence iff appearance commands are
+    ///   offered.
+    #[test]
+    fn the_team_ai_suggestable_ids_match_card_suggest_and_openapi() {
+        use momo_agent::card_suggest::{
+            APPEARANCE_SUGGESTABLE_COMMAND_IDS, COMMAND_AI_CONNECT, COMMAND_SETTINGS_OPEN,
+            COMMAND_WORK_REQUEST_OPEN, TEAM_AI_SUGGESTABLE_COMMAND_IDS,
+        };
+        use momo_agent::team_ai_roles::TeamAiRoles;
+        use momo_agent::tools::card_suggest_definition;
+
+        let registry: Vec<String> = momo_agent::suggestable_command_ids()
+            .into_iter()
+            .map(String::from)
+            .collect();
+        let spec_enum = openapi_enum("SuggestableCommandId");
+        assert_eq!(spec_enum, registry);
+
+        let helper_list: Vec<String> = TEAM_AI_SUGGESTABLE_COMMAND_IDS
+            .iter()
+            .map(|id| (*id).to_string())
+            .collect();
+        let mut expected_helper = vec![COMMAND_WORK_REQUEST_OPEN.to_string()];
+        expected_helper.extend(
+            APPEARANCE_SUGGESTABLE_COMMAND_IDS
+                .iter()
+                .map(|id| (*id).to_string()),
+        );
+        assert_eq!(helper_list, expected_helper);
+        assert!(!helper_list.iter().any(|id| id == COMMAND_AI_CONNECT));
+        assert!(!helper_list.iter().any(|id| id == COMMAND_SETTINGS_OPEN));
+
+        // Helper list is an order-preserving subset of both `SUGGESTABLE_COMMANDS` and OpenAPI.
+        let filtered_registry: Vec<String> = registry
+            .iter()
+            .filter(|id| helper_list.contains(id))
+            .cloned()
+            .collect();
+        let filtered_spec: Vec<String> = spec_enum
+            .iter()
+            .filter(|id| helper_list.contains(id))
+            .cloned()
+            .collect();
+        assert_eq!(filtered_registry, helper_list);
+        assert_eq!(filtered_spec, helper_list);
+
+        let tool_enum = |ids: &[&str]| -> Option<Vec<String>> {
+            let def = card_suggest_definition(ids)?;
+            Some(
+                def.parameters["properties"]["commandId"]["enum"]
+                    .as_array()
+                    .expect("enum")
+                    .iter()
+                    .map(|v| v.as_str().expect("str").to_string())
+                    .collect(),
+            )
+        };
+
+        let default_ids = TeamAiRoles::default().advertised_command_ids();
+        assert_eq!(tool_enum(&default_ids), Some(expected_helper));
+
+        let all_off_ids = TeamAiRoles::all_off().advertised_command_ids();
+        let expected_appearance: Vec<String> = APPEARANCE_SUGGESTABLE_COMMAND_IDS
+            .iter()
+            .map(|id| (*id).to_string())
+            .collect();
+        assert_eq!(tool_enum(&all_off_ids), Some(expected_appearance));
+
+        let unreadable_ids = TeamAiRoles::unreadable().advertised_command_ids();
+        assert!(unreadable_ids.is_empty());
+        assert_eq!(tool_enum(&unreadable_ids), None);
+    }
+
     /// The hosted tool bounds `args` exactly as the registry's schema does — the
     /// protocol crate's copy of the `ai.connect` vocabulary (`grok`-free) is
     /// measured key by key, so a harness added on one side only fails here.
@@ -1727,12 +1810,91 @@ mod tests {
             json!({"welcome_agent_member_id": Uuid::new_v4()}),
             json!({"welcome_prompt": "snake"}),
             json!({"welcomePrompt": "ok", "allowedAgentModels": ["x"]}),
+            json!({"defaultAppearance": {"theme": "graphite"}}),
+            json!({"default_appearance": {"theme": "graphite"}}),
+            json!({"defaultAppearance": Value::Null}),
+            json!({"welcomePrompt": "ok", "defaultAppearance": {"theme": "catalog:nord"}}),
             json!([]),
         ] {
             let error = validated_action_args(settings(), &refused, NOW_MS)
                 .expect_err(&format!("{refused} must be refused"));
             assert_eq!(error.status, 400, "{refused}");
         }
+    }
+
+    /// ADR-0174 증보 2026-11-30 W2 (#6647): `default_appearance` / `defaultAppearance` never
+    /// appears in the agent action registry, MCP tool schema, or OpenAPI `WorkspaceActionId`
+    /// arguments, while OpenAPI adds `DefaultAppearance` and optional `WorkspaceDto.defaultAppearance`
+    /// without altering existing required fields.
+    #[test]
+    fn default_appearance_is_absent_from_agent_action_surfaces_and_additive_in_openapi() {
+        let action = settings();
+        let action_schema = action.args_schema().to_string();
+        assert!(
+            !action_schema.contains("defaultAppearance")
+                && !action_schema.contains("default_appearance"),
+            "action registry schema must not expose default appearance: {action_schema}"
+        );
+
+        let propose = momo_mcp::TOOL_CATALOG
+            .iter()
+            .find(|tool| tool.name == momo_mcp::TOOL_ACTION_PROPOSE)
+            .expect("the propose tool is in the catalog");
+        let mcp_branch = propose.input_schema()["properties"]["args"]["oneOf"]
+            .as_array()
+            .expect("oneOf")
+            .iter()
+            .find(|branch| branch["title"] == "workspace.settings.update")
+            .expect("workspace.settings.update branch")
+            .to_string();
+        assert!(
+            !mcp_branch.contains("defaultAppearance") && !mcp_branch.contains("default_appearance"),
+            "MCP tool branch must not expose default appearance: {mcp_branch}"
+        );
+
+        let spec = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../docs/api/openapi.yaml"
+        ))
+        .expect("read docs/api/openapi.yaml");
+
+        // WorkspaceActionId section must carry zero mentions of default appearance.
+        let action_id_start = spec
+            .find("\n    WorkspaceActionId:\n")
+            .expect("WorkspaceActionId schema");
+        let action_id_end = spec[action_id_start + 1..]
+            .find("\n    InitiativeActionId:\n")
+            .expect("InitiativeActionId schema")
+            + action_id_start
+            + 1;
+        let action_id_block = &spec[action_id_start..action_id_end];
+        assert!(
+            !action_id_block.contains("defaultAppearance")
+                && !action_id_block.contains("default_appearance"),
+            "OpenAPI WorkspaceActionId must not mention default appearance"
+        );
+
+        // Additive OpenAPI contracts exist and existing WorkspaceDto required fields stay intact.
+        assert!(spec.contains("\n    DefaultAppearance:\n"));
+        let dto_start = spec
+            .find("\n    WorkspaceDto:\n")
+            .expect("WorkspaceDto schema");
+        let dto_end = spec[dto_start + 1..]
+            .find("\n    WorkspaceResponse:\n")
+            .expect("WorkspaceResponse schema")
+            + dto_start
+            + 1;
+        let dto_block = &spec[dto_start..dto_end];
+        assert!(
+            dto_block.contains(
+                "required: [id, slug, name, updatedAtMs, roleLabels, welcomePrompt, subscriptionAgentsEnabled]"
+            ),
+            "existing WorkspaceDto required fields must stay unchanged"
+        );
+        assert!(
+            dto_block.contains("\n        defaultAppearance:\n"),
+            "WorkspaceDto must add optional defaultAppearance"
+        );
     }
 
     /// A multi-line prompt is fine, and a value cannot dress itself as structure on

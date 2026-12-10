@@ -279,12 +279,23 @@ pub fn notice_for(bundle_id: &str) -> Option<&'static str> {
 pub struct TeamAiRoles {
     /// Bit `i` set = `BUNDLES[i]` is **off**. All zero = everything on (the default).
     off: u8,
+    /// `true` when workspace settings could not be read (absent row or non-object `settings` /
+    /// `team_ai_roles`). Distinguished from [`Self::all_off`] (an admin explicitly switching every
+    /// bundle off on a readable settings row): an unreadable turn advertises **zero**
+    /// `card_suggest` commands (not even unbundled `appearance.*`), whereas a readable all-off
+    /// turn keeps the ten `appearance.*` commands (ADR-0186 증보 v10 C10-5 · C10-12 7 · C10-14 3).
+    unreadable: bool,
 }
 
 impl TeamAiRoles {
     /// Read the switches from a `workspace.settings` bag: an absent key or field is on, a
     /// literal `false` is off, and anything else that is *present* (not a boolean) is off.
+    /// A non-object `settings` bag or non-object `team_ai_roles` value is unreadable
+    /// ([`Self::unreadable`]).
     pub fn from_settings(settings: &Value) -> Self {
+        if !settings.is_object() {
+            return Self::unreadable();
+        }
         Self::from_value(settings.get(SETTINGS_KEY))
     }
 
@@ -301,18 +312,44 @@ impl TeamAiRoles {
                     }
                 }
             }
-            // Not an object at all: the switches are unreadable, so none of them is "on".
-            Some(_) => roles.off = (1u8 << BUNDLES.len()) - 1,
+            // Not an object at all: the switches are unreadable, so none of them is "on" and no
+            // unbundled `card_suggest` command is advertised either (ADR-0186 v10 C10-5).
+            Some(_) => return Self::unreadable(),
         }
         roles
     }
 
-    /// Every switch off. What a reader answers with when it could not read the settings and the
-    /// answer decides a *refusal* (the decision route): unreadable never reads as "on".
-    pub const fn none_on() -> Self {
+    /// Every switchable bundle explicitly turned off by an administrator on readable workspace
+    /// settings. Unbundled `appearance.*` commands stay advertised (ADR-0186 증보 v10 C10-5);
+    /// contrast with [`Self::unreadable`].
+    pub const fn all_off() -> Self {
         TeamAiRoles {
             off: (1u8 << BUNDLES.len()) - 1,
+            unreadable: false,
         }
+    }
+
+    /// Settings could not be read (absent row or malformed settings/roles value). Every switchable
+    /// bundle is off **and** no `card_suggest` command — not even unbundled `appearance.*` — is
+    /// advertised or allowed (ADR-0186 증보 v10 C10-5 · C10-12 7 · C10-14 3).
+    pub const fn unreadable() -> Self {
+        TeamAiRoles {
+            off: (1u8 << BUNDLES.len()) - 1,
+            unreadable: true,
+        }
+    }
+
+    /// Every switch off on an unreadable settings read — alias for [`Self::unreadable`]. What a
+    /// reader answers with when it could not read the settings and the answer decides a *refusal*
+    /// (the decision route): unreadable never reads as "on".
+    pub const fn none_on() -> Self {
+        Self::unreadable()
+    }
+
+    /// `true` when this value came from an unreadable settings source rather than a readable
+    /// workspace settings object.
+    pub const fn is_settings_unreadable(&self) -> bool {
+        self.unreadable
     }
 
     /// Is this bundle on? [`CHAT_READ`] is always on; an id that is not a bundle is **not**.
@@ -382,21 +419,31 @@ impl TeamAiRoles {
             .collect()
     }
 
-    /// May the helper's `card_suggest` name this command right now? A command no bundle owns is
-    /// not bundle-gated (the helper allow-list, [`TEAM_AI_SUGGESTABLE_COMMAND_IDS`], is a separate
-    /// check).
+    /// May the helper's `card_suggest` name this command right now? On an unreadable-settings turn
+    /// (`self.unreadable`), **no** command is allowed — not even unbundled `appearance.*`
+    /// (ADR-0186 증보 v10 C10-5 · C10-12 7 · C10-14 3). On a readable turn, a command no bundle
+    /// owns is not bundle-gated (the helper allow-list, [`TEAM_AI_SUGGESTABLE_COMMAND_IDS`], is a
+    /// separate check).
     pub fn command_allowed(&self, command_id: &str) -> bool {
+        if self.unreadable {
+            return false;
+        }
         match bundle_of_command(command_id) {
             Some(bundle) => self.is_on(bundle.id),
             None => true,
         }
     }
 
-    /// The `commandId`s the helper's `card_suggest` may be offered: the helper allow-list minus the
-    /// ids of every bundle that is off. Empty means the tool is not offered at all. **The one
-    /// function the tool schema, the system prompt and the suggestion check all read**, like
-    /// [`Self::advertised_action_ids`] for the proposal tool, so they cannot disagree.
+    /// The `commandId`s the helper's `card_suggest` may be offered: empty on an unreadable-settings
+    /// turn; otherwise the helper allow-list minus the ids of every bundle that is off (so when an
+    /// administrator turns every switchable bundle off, the ten unbundled `appearance.*` commands
+    /// remain). Empty means the tool is not offered at all. **The one function the tool schema,
+    /// the system prompt and the suggestion check all read**, like [`Self::advertised_action_ids`]
+    /// for the proposal tool, so they cannot disagree.
     pub fn advertised_command_ids(&self) -> Vec<&'static str> {
+        if self.unreadable {
+            return Vec::new();
+        }
         TEAM_AI_SUGGESTABLE_COMMAND_IDS
             .iter()
             .copied()
@@ -769,31 +816,124 @@ mod tests {
         assert!(bundle_of_action(ACTION_TEAM_AI_ROLES_SET).is_none());
     }
 
-    /// #4972 (S9): the `code` bundle owns the work-request card, and nothing but `code` gates it.
+    /// #4972 (S9) · #6653 (ADR-0186 증보 v10 C10-5 · C10-12 7 · C10-14 3):
+    /// * the `code` bundle owns `work.request.open`, and nothing but `code` gates it;
+    /// * the ten `appearance.*` commands belong to no bundle, so they stay advertised when every
+    ///   switchable bundle is turned off on a readable settings row (`all_off()` / `off(ALL)`);
+    /// * an unreadable-settings turn (`unreadable()` / `none_on()`, or malformed settings) is a
+    ///   distinct value that advertises **zero** commands and allows **zero** commands.
     #[test]
     fn the_work_request_card_follows_the_code_bundle_alone() {
+        use crate::card_suggest::APPEARANCE_SUGGESTABLE_COMMAND_IDS;
+
+        let mut all_eleven = vec![COMMAND_WORK_REQUEST_OPEN];
+        all_eleven.extend_from_slice(&APPEARANCE_SUGGESTABLE_COMMAND_IDS);
+        assert_eq!(TeamAiRoles::default().advertised_command_ids(), all_eleven);
+
+        // `code` off removes only `work.request.open`; the ten unbundled appearance commands stay.
         assert_eq!(
-            TeamAiRoles::default().advertised_command_ids(),
-            [COMMAND_WORK_REQUEST_OPEN]
+            off(&[CODE]).advertised_command_ids(),
+            APPEARANCE_SUGGESTABLE_COMMAND_IDS
         );
-        assert!(off(&[CODE]).advertised_command_ids().is_empty());
         assert!(!off(&[CODE]).command_allowed(COMMAND_WORK_REQUEST_OPEN));
-        // Every other bundle off changes nothing for it.
+        for id in APPEARANCE_SUGGESTABLE_COMMAND_IDS {
+            assert!(bundle_of_command(id).is_none(), "{id} belongs to no bundle");
+            assert!(off(&[CODE]).command_allowed(id), "{id}");
+        }
+
+        // Every other bundle off changes nothing for `work.request.open` or appearance.
         let others = off(&[WORKSPACE_ADMIN, INVITE_ACCESS, LONG_RESEARCH, FILES, MEMORY]);
-        assert_eq!(others.advertised_command_ids(), [COMMAND_WORK_REQUEST_OPEN]);
+        assert_eq!(others.advertised_command_ids(), all_eleven);
         assert_eq!(
             bundle_of_command(COMMAND_WORK_REQUEST_OPEN).map(|bundle| bundle.id),
             Some(CODE)
         );
-        // Unreadable settings never read as "on".
+
+        // Unreadable settings never read as "on" — zero advertised commands and zero allowed.
         assert!(TeamAiRoles::none_on().advertised_command_ids().is_empty());
-        // A command the helper does not give is not advertised, bundle on or off; a command no
-        // bundle owns is not bundle-gated (the allow-list is the separate check).
+        assert!(TeamAiRoles::unreadable()
+            .advertised_command_ids()
+            .is_empty());
+        for id in APPEARANCE_SUGGESTABLE_COMMAND_IDS {
+            assert!(!TeamAiRoles::unreadable().command_allowed(id), "{id}");
+        }
+        assert!(!TeamAiRoles::none_on().command_allowed("settings.open"));
+
+        // A command the helper does not give is not advertised, bundle on or off; on a readable
+        // turn, a command no bundle owns is not bundle-gated (the allow-list is the separate check).
         assert!(!TeamAiRoles::default()
             .advertised_command_ids()
             .contains(&"settings.open"));
         assert!(bundle_of_command("settings.open").is_none());
-        assert!(TeamAiRoles::none_on().command_allowed("settings.open"));
+        assert!(TeamAiRoles::all_off().command_allowed("settings.open"));
+    }
+
+    /// ADR-0186 증보 v10 C10-5 · C10-12 7 · C10-14 3 (#6653): "settings could not be read" and
+    /// "admin turned every switchable bundle off" are distinct values with opposite `card_suggest`
+    /// results (0 vs 10 appearance commands, and 0 bundled admin/invite actions in both).
+    #[test]
+    fn unreadable_settings_and_all_bundles_off_are_distinct_values() {
+        use crate::card_suggest::APPEARANCE_SUGGESTABLE_COMMAND_IDS;
+
+        let all_off_from_settings = TeamAiRoles::from_settings(&json!({
+            "team_ai_roles": {
+                "workspace_admin": false,
+                "invite_access": false,
+                "long_research": false,
+                "files": false,
+                "memory": false,
+                "code": false,
+                "hermes": false
+            }
+        }));
+        let all_off_by_with = off(&SWITCHABLE_BUNDLES);
+        let all_off_const = TeamAiRoles::all_off();
+        assert_eq!(all_off_from_settings, all_off_const);
+        assert_eq!(all_off_by_with, all_off_const);
+        assert!(!all_off_const.is_settings_unreadable());
+
+        let unreadable_const = TeamAiRoles::unreadable();
+        let unreadable_alias = TeamAiRoles::none_on();
+        let unreadable_roles_value =
+            TeamAiRoles::from_settings(&json!({"team_ai_roles": "broken"}));
+        let unreadable_settings_bag = TeamAiRoles::from_settings(&json!("not-an-object"));
+        assert_eq!(unreadable_const, unreadable_alias);
+        assert_eq!(unreadable_roles_value, unreadable_const);
+        assert_eq!(unreadable_settings_bag, unreadable_const);
+        assert!(unreadable_const.is_settings_unreadable());
+
+        // Distinct values even though both report every switchable bundle as off.
+        assert_ne!(all_off_const, unreadable_const);
+        assert_eq!(all_off_const.off_bundles(), SWITCHABLE_BUNDLES);
+        assert_eq!(unreadable_const.off_bundles(), SWITCHABLE_BUNDLES);
+
+        // Unreadable turn: 0 advertised commands, every command refused.
+        assert!(unreadable_const.advertised_command_ids().is_empty());
+        assert!(!unreadable_const.command_allowed(COMMAND_WORK_REQUEST_OPEN));
+        for id in APPEARANCE_SUGGESTABLE_COMMAND_IDS {
+            assert!(!unreadable_const.command_allowed(id), "{id}");
+        }
+
+        // All-bundles-off turn: exactly the 10 appearance commands, 0 bundled commands, 0 bundled
+        // workspace-admin or invite actions.
+        assert_eq!(
+            all_off_const.advertised_command_ids(),
+            APPEARANCE_SUGGESTABLE_COMMAND_IDS
+        );
+        assert!(!all_off_const.command_allowed(COMMAND_WORK_REQUEST_OPEN));
+        for id in APPEARANCE_SUGGESTABLE_COMMAND_IDS {
+            assert!(all_off_const.command_allowed(id), "{id}");
+        }
+        for bundle in BUNDLES {
+            for action_id in bundle.action_ids {
+                assert!(
+                    !all_off_const
+                        .advertised_action_ids(false)
+                        .contains(action_id),
+                    "bundled admin/invite action {action_id} must be absent when all bundles are off"
+                );
+            }
+        }
     }
 
     /// A bundle that names a command nobody offers filters nothing: the table must not carry one,
