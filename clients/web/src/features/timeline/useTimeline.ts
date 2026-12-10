@@ -107,6 +107,7 @@ import {
   type PersonalCallSpec,
 } from "@/features/work/personalAgentCalling";
 import { prefersReducedMotion } from "@/app/sidebarPane";
+import { grantBigEmojiPop } from "./bigEmojiPop";
 import {
   applyReactionDelta,
   clearMessageReactions,
@@ -510,7 +511,11 @@ export function useTimeline(
           alreadyHeld: heldIdsRef.current.has(key),
           reducedMotion,
         });
-        if (play === 1) playOnMountRef.current.add(key);
+        if (play === 1) {
+          playOnMountRef.current.add(key);
+          // 큰 이모지의 튐(R-9)도 같은 도착에서만 허락한다. 줄 등장의 상한(동시 3)과 따로 세고, 1초 안에 처음 그려질 때만 쓴다.
+          grantBigEmojiPop(message.id);
+        }
         heldIdsRef.current.add(key);
       }
       // Same-tick Centrifugo bursts call applyBatch once per publication
