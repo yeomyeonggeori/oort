@@ -516,6 +516,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(livekit) => state.with_livekit(livekit),
         None => state,
     };
+    // ADR-0229 D3 (#6646): the channel access layer ships off; exact `true` opens new
+    // direct-add read-tier grants while preserving already-stored tiers and revocations.
+    let state = state.with_channel_access_layer_enabled(
+        momo_server::config::channel_access_layer_enabled_from_env(),
+    );
     // ADR-0156 D4-④: attached only when one was actually built, so "no managed
     // substrate here" stays distinguishable from "one that cannot be reached".
     let state = match t3_provisioner {

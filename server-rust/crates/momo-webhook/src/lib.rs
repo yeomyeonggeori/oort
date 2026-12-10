@@ -92,9 +92,11 @@ pub use payload::{
 };
 pub use subscriptions::{
     create_subscription, delete_subscription, disable_subscription_for_gone_endpoint,
-    list_subscriptions, load_delivery_target, load_subscription_format, record_delivery_audit,
+    extract_delivery_event_scope, is_delivery_eligible, list_subscriptions, load_delivery_target,
+    load_subscription_format, props_has_connector_marker, record_delivery_audit,
     register_delivery_failure, reset_delivery_failures, update_subscription, validated_kinds,
-    DeliveryTarget, EventKind, GoneDisableOutcome, RegisteredFailure, SubscriptionDestination,
-    SubscriptionFormat, SubscriptionRow, UpdateDestination, DISABLED_REASON_DESTINATION_GONE,
-    EVENT_KINDS, SUBSCRIPTION_FORMATS,
+    DeliveryEventKind, DeliveryEventScope, DeliveryScopeRejection, DeliveryTarget, EventKind,
+    GoneDisableOutcome, RegisteredFailure, SubscriptionDestination, SubscriptionFormat,
+    SubscriptionRow, UpdateDestination, DISABLED_REASON_DESTINATION_GONE, EVENT_KINDS,
+    SUBSCRIPTION_FORMATS,
 };

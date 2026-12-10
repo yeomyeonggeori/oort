@@ -1,0 +1,1327 @@
+//! **Workspace outbound event subscriptions — public-channel-only boundary (#6690)**
+//!
+//! Covers every Acceptance line with real Postgres triggers, real runtime roles,
+//! and the real `WebhookSender` loop against a loopback verifier:
+//!
+//! 1. **Negative controls per channel kind**: private channel, 1:1 DM, group DM
+//!    (`group:` prefix, `admitted:` prefix, and 3-member cumulative DM),
+//!    and archived public channel (`archived_at IS NOT NULL`) produce **0**
+//!    `webhook_delivery` outbox rows for `mention` (INSERT & props UPDATE),
+//!    `approval_request`, and `work.status_changed`.
+//! 2. **Negative controls for connector markers (ADR-0211 D7 / ADR-0113 E8)**:
+//!    messages carrying server-owned `props.appsUsed` or `props.apps_used`
+//!    produce **0** `webhook_delivery` outbox rows (both `mention` and
+//!    `approval_request`, plus `work.status_changed` on a connector-marked
+//!    root message), while clean public messages (including `appsUsed: []` and
+//!    `requestedApps`) still enqueue and deliver.
+//! 3. **Positive controls**: live public channels deliver
+//!    `mention`, `approval_request`, and `work.status_changed` with verified HMAC
+//!    signatures and body-free delivery audit rows.
+//! 4. **Conversion & send-time double-check**: once a public channel turns
+//!    private or archived — or a queued message gains a connector marker or is
+//!    soft-deleted — new events enqueue 0 rows AND already-queued pending
+//!    outbox rows are skipped at send time (`status = 'done'`, 0 HTTP requests,
+//!    0 audit rows, `delivery_failure_count` unchanged).
+//! 5. **Cross-channel / cross-workspace forged rows**: directly inserted outbox
+//!    rows bypassing the enqueue trigger are still blocked by the sender's
+//!    double-check.
+//! 6. **Production runtime roles**: `momo_app` (NOBYPASSRLS + `with_tenant_tx`),
+//!    `momo_notifier` (table-scoped BYPASSRLS), and `momo_relay` (sender) all
+//!    execute the single canonical predicate cleanly.
+//!
+//! `#[ignore]` because it requires an isolated PostgreSQL 18 instance with the
+//! #6690 migration applied:
+//!
+//! ```text
+//! DATABASE_URL=postgres://postgres:momo_dev@127.0.0.1:15690/momo_test \
+//!   cargo test -p momo-webhook-sender --test event_subscription_public_channel_pg \
+//!   -- --ignored --test-threads=1
+//! ```
+
+use std::net::SocketAddr;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+use axum::extract::State;
+use axum::http::{HeaderMap, StatusCode};
+use axum::routing::post;
+use axum::Router;
+use momo_db::sqlx;
+use momo_db::sqlx::Row;
+use momo_db::{with_tenant_tx, PgPool};
+use momo_test_support::{
+    database_url, ensure_schema_and_roles, momo_app_pool, momo_notifier_pool, momo_relay_pool,
+    superuser_pool, test_lock,
+};
+use momo_webhook::OutboundUrl;
+use momo_webhook_sender::delivery::{classify, DeliveryResult, WebhookTransport};
+use momo_webhook_sender::{SenderConfig, WebhookSender};
+use serde_json::{json, Value};
+use uuid::Uuid;
+
+const TEST_MASTER_KEY: &str = "public-channel-boundary-outbound-master-key";
+
+#[derive(Clone)]
+struct Subscriber {
+    secret: String,
+    received: Arc<AtomicUsize>,
+    forged: Arc<AtomicUsize>,
+    log: Arc<Mutex<Vec<(String, String, Value)>>>,
+}
+
+async fn receive(State(state): State<Subscriber>, headers: HeaderMap, body: String) -> StatusCode {
+    let header = |name: &str| {
+        headers
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default()
+            .to_string()
+    };
+    let timestamp = header("x-momo-timestamp");
+    let presented = header("x-momo-signature");
+    let expected = format!(
+        "v1={}",
+        momo_webhook::delivery_signature(&state.secret, &timestamp, body.as_bytes())
+    );
+    if presented != expected {
+        state.forged.fetch_add(1, Ordering::SeqCst);
+        return StatusCode::UNAUTHORIZED;
+    }
+    state.received.fetch_add(1, Ordering::SeqCst);
+    let parsed: Value = serde_json::from_str(&body).unwrap_or_else(|_| json!(body));
+    state
+        .log
+        .lock()
+        .unwrap()
+        .push((header("x-momo-delivery"), header("x-momo-event"), parsed));
+    StatusCode::OK
+}
+
+async fn start_subscriber(secret: &str) -> (String, Subscriber) {
+    let state = Subscriber {
+        secret: secret.to_string(),
+        received: Arc::new(AtomicUsize::new(0)),
+        forged: Arc::new(AtomicUsize::new(0)),
+        log: Arc::new(Mutex::new(Vec::new())),
+    };
+    let app = Router::new()
+        .route("/hook", post(receive))
+        .with_state(state.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind loopback subscriber");
+    let address: SocketAddr = listener.local_addr().expect("subscriber address");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    (format!("http://{address}/hook"), state)
+}
+
+struct LoopbackTransport;
+
+impl WebhookTransport for LoopbackTransport {
+    async fn deliver(
+        &self,
+        url: &OutboundUrl,
+        delivery_id: &str,
+        event_kind: &str,
+        secret: &str,
+        body: &[u8],
+    ) -> DeliveryResult {
+        let timestamp = chrono::Utc::now().timestamp().to_string();
+        let signature = momo_webhook::delivery_signature(secret, &timestamp, body);
+        let response = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(std::time::Duration::from_secs(5))
+            .build()
+            .expect("reqwest client")
+            .post(&url.absolute)
+            .header("Content-Type", "application/json")
+            .header("User-Agent", "momo-outbound-webhook/1")
+            .header("X-Momo-Delivery", delivery_id)
+            .header("X-Momo-Event", event_kind)
+            .header("X-Momo-Timestamp", &timestamp)
+            .header("X-Momo-Signature", format!("v1={signature}"))
+            .body(body.to_vec())
+            .send()
+            .await;
+        match response {
+            Ok(response) => classify(response.status().as_u16()),
+            Err(_) => DeliveryResult::Transient {
+                reason: "request failed".to_string(),
+                status: None,
+            },
+        }
+    }
+}
+
+struct WorkspaceSeed {
+    workspace: Uuid,
+    owner: Uuid,
+    peer_a: Uuid,
+    peer_b: Uuid,
+    host_id: Uuid,
+}
+
+async fn seed_workspace(su: &PgPool, tag: &str) -> WorkspaceSeed {
+    let workspace = Uuid::new_v4();
+    sqlx::query("INSERT INTO workspace (id, slug, name) VALUES ($1, $2, $2)")
+        .bind(workspace)
+        .bind(format!("sub6690-{tag}-{workspace}"))
+        .execute(su)
+        .await
+        .expect("seed workspace");
+
+    let mut members = Vec::new();
+    for (idx, role) in ["owner", "member", "member"].iter().enumerate() {
+        let member = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO member (id, workspace_id, kind, display_name, handle) \
+             VALUES ($1, $2, 'human', $3, $3)",
+        )
+        .bind(member)
+        .bind(workspace)
+        .bind(format!("u{idx}-{member}"))
+        .execute(su)
+        .await
+        .expect("seed member");
+        sqlx::query(
+            "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+             VALUES ($1, $2, $3::membership_role)",
+        )
+        .bind(workspace)
+        .bind(member)
+        .bind(*role)
+        .execute(su)
+        .await
+        .expect("seed workspace_membership");
+        members.push(member);
+    }
+
+    let host_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO work_host (id, workspace_id, scope, owner_member_id, type, display_name, \
+                                public_key, capabilities, last_seen_at) \
+         VALUES ($1, $2, 'member', $3, 'app', 'workstation', $4, '{}'::jsonb, clock_timestamp())",
+    )
+    .bind(host_id)
+    .bind(workspace)
+    .bind(members[0])
+    .bind("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+    .execute(su)
+    .await
+    .expect("seed work_host");
+
+    WorkspaceSeed {
+        workspace,
+        owner: members[0],
+        peer_a: members[1],
+        peer_b: members[2],
+        host_id,
+    }
+}
+
+async fn install_subscription(
+    su: &PgPool,
+    ws: &WorkspaceSeed,
+    kinds: &[&str],
+) -> (Uuid, Subscriber) {
+    let secret_ref = momo_webhook::random_reference();
+    let secret = momo_webhook::outbound_secret(TEST_MASTER_KEY, &secret_ref);
+    let (url, subscriber) = start_subscriber(&secret).await;
+    let kinds: Vec<String> = kinds.iter().map(|kind| (*kind).to_string()).collect();
+    let id: Uuid = sqlx::query_scalar(
+        "INSERT INTO event_subscription \
+           (workspace_id, url, secret_ref, event_kinds, enabled, created_by, updated_by) \
+         VALUES ($1, $2, $3, $4, true, $5, $5) RETURNING id",
+    )
+    .bind(ws.workspace)
+    .bind(&url)
+    .bind(&secret_ref)
+    .bind(&kinds)
+    .bind(ws.owner)
+    .fetch_one(su)
+    .await
+    .expect("install subscription");
+    (id, subscriber)
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn seed_channel(
+    su: &PgPool,
+    ws: &WorkspaceSeed,
+    kind: &str,
+    name: Option<&str>,
+    dm_key: Option<&str>,
+    archived: bool,
+    members: &[Uuid],
+) -> Uuid {
+    let channel = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO channel \
+           (id, workspace_id, kind, name, dm_key, created_by, archived_at) \
+         VALUES ($1, $2, $3::channel_kind, $4, $5, $6, CASE WHEN $7 THEN now() ELSE NULL END)",
+    )
+    .bind(channel)
+    .bind(ws.workspace)
+    .bind(kind)
+    .bind(name)
+    .bind(dm_key)
+    .bind(ws.owner)
+    .bind(archived)
+    .execute(su)
+    .await
+    .expect("seed channel");
+    sqlx::query("INSERT INTO channel_seq (channel_id, workspace_id, last_seq) VALUES ($1, $2, 0)")
+        .bind(channel)
+        .bind(ws.workspace)
+        .execute(su)
+        .await
+        .expect("seed channel_seq");
+    for member in members {
+        sqlx::query(
+            "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+             VALUES ($1, $2, $3, 'member')",
+        )
+        .bind(ws.workspace)
+        .bind(channel)
+        .bind(*member)
+        .execute(su)
+        .await
+        .expect("seed membership");
+    }
+    channel
+}
+
+async fn next_seq(su: &PgPool, channel: Uuid) -> i64 {
+    sqlx::query_scalar(
+        "UPDATE channel_seq SET last_seq = last_seq + 1 WHERE channel_id = $1 RETURNING last_seq",
+    )
+    .bind(channel)
+    .fetch_one(su)
+    .await
+    .expect("advance channel_seq")
+}
+
+async fn insert_mention_direct(
+    su: &PgPool,
+    ws: &WorkspaceSeed,
+    channel: Uuid,
+    body: &str,
+    extra_props: Value,
+) -> Uuid {
+    let seq = next_seq(su, channel).await;
+    let id = Uuid::new_v4();
+    let mut props = json!({
+        "mention_member_ids": [ws.peer_a.to_string()],
+    });
+    if let (Some(target), Some(extra)) = (props.as_object_mut(), extra_props.as_object()) {
+        for (k, v) in extra {
+            target.insert(k.clone(), v.clone());
+        }
+    }
+    sqlx::query(
+        "INSERT INTO message \
+           (id, workspace_id, channel_id, seq, hlc_ts, author_member_id, type, body, props) \
+         VALUES ($1, $2, $3, $4, $5, $6, 'text', $7, $8)",
+    )
+    .bind(id)
+    .bind(ws.workspace)
+    .bind(channel)
+    .bind(seq)
+    .bind(chrono::Utc::now().timestamp_millis())
+    .bind(ws.owner)
+    .bind(body)
+    .bind(props)
+    .execute(su)
+    .await
+    .expect("insert direct mention");
+    id
+}
+
+/// Mimics REST `send_message_with_mentions_in_tx`: INSERT with empty mentions,
+/// then UPDATE OF props adding `mention_member_ids`.
+async fn insert_mention_via_props_update(
+    su: &PgPool,
+    ws: &WorkspaceSeed,
+    channel: Uuid,
+    body: &str,
+    initial_props: Value,
+) -> Uuid {
+    let seq = next_seq(su, channel).await;
+    let id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO message \
+           (id, workspace_id, channel_id, seq, hlc_ts, author_member_id, type, body, props) \
+         VALUES ($1, $2, $3, $4, $5, $6, 'text', $7, $8)",
+    )
+    .bind(id)
+    .bind(ws.workspace)
+    .bind(channel)
+    .bind(seq)
+    .bind(chrono::Utc::now().timestamp_millis())
+    .bind(ws.owner)
+    .bind(body)
+    .bind(initial_props)
+    .execute(su)
+    .await
+    .expect("insert base message");
+
+    sqlx::query(
+        "UPDATE message \
+            SET props = props || jsonb_build_object('mention_member_ids', jsonb_build_array($2::text)) \
+          WHERE id = $1",
+    )
+    .bind(id)
+    .bind(ws.peer_a.to_string())
+    .execute(su)
+    .await
+    .expect("update props with mention");
+    id
+}
+
+async fn insert_approval_request(
+    su: &PgPool,
+    ws: &WorkspaceSeed,
+    channel: Uuid,
+    body: &str,
+    props: Value,
+) -> Uuid {
+    let seq = next_seq(su, channel).await;
+    let id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO message \
+           (id, workspace_id, channel_id, seq, hlc_ts, author_member_id, type, body, props) \
+         VALUES ($1, $2, $3, $4, $5, $6, 'approval_request', $7, $8)",
+    )
+    .bind(id)
+    .bind(ws.workspace)
+    .bind(channel)
+    .bind(seq)
+    .bind(chrono::Utc::now().timestamp_millis())
+    .bind(ws.owner)
+    .bind(body)
+    .bind(props)
+    .execute(su)
+    .await
+    .expect("insert approval_request");
+    id
+}
+
+async fn seed_and_end_work_session(
+    su: &PgPool,
+    ws: &WorkspaceSeed,
+    channel: Uuid,
+    root_extra_props: Value,
+) -> Uuid {
+    let seq = next_seq(su, channel).await;
+    let mut props = json!({"kind": "work.session"});
+    if let (Some(target), Some(extra)) = (props.as_object_mut(), root_extra_props.as_object()) {
+        for (k, v) in extra {
+            target.insert(k.clone(), v.clone());
+        }
+    }
+    let root_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO message \
+           (workspace_id, channel_id, seq, hlc_ts, author_member_id, type, props) \
+         VALUES ($1, $2, $3, $4, $5, 'system', $6) RETURNING id",
+    )
+    .bind(ws.workspace)
+    .bind(channel)
+    .bind(seq)
+    .bind(chrono::Utc::now().timestamp_millis())
+    .bind(ws.owner)
+    .bind(props)
+    .fetch_one(su)
+    .await
+    .expect("seed work session root message");
+
+    let session_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO work_session \
+           (workspace_id, channel_id, member_id, host_id, root_message_id, tool, label) \
+         VALUES ($1, $2, $3, $4, $5, 'claude', 'build') RETURNING id",
+    )
+    .bind(ws.workspace)
+    .bind(channel)
+    .bind(ws.owner)
+    .bind(ws.host_id)
+    .bind(root_id)
+    .fetch_one(su)
+    .await
+    .expect("seed work_session");
+
+    sqlx::query("UPDATE work_session SET status = 'ended', ended_at = now() WHERE id = $1")
+        .bind(session_id)
+        .execute(su)
+        .await
+        .expect("end work_session");
+    session_id
+}
+
+fn sender_for(pool: PgPool) -> WebhookSender<LoopbackTransport> {
+    let mut config = SenderConfig::for_target(database_url(), TEST_MASTER_KEY);
+    config.allow_development_http = true;
+    WebhookSender::new(pool, LoopbackTransport, config)
+}
+
+async fn outbox_rows(su: &PgPool, subscription: Uuid) -> Vec<(i64, String, Option<String>)> {
+    sqlx::query(
+        "SELECT id, status::text, last_error FROM outbox \
+          WHERE kind = 'webhook_delivery' AND partition_key = $1 ORDER BY id",
+    )
+    .bind(subscription)
+    .fetch_all(su)
+    .await
+    .expect("read outbox")
+    .into_iter()
+    .map(|row| (row.get(0), row.get(1), row.get(2)))
+    .collect()
+}
+
+async fn delivery_audits(su: &PgPool, workspace: Uuid) -> Vec<Value> {
+    sqlx::query(
+        "SELECT detail FROM audit_log \
+          WHERE workspace_id = $1 AND action = 'event_subscription.delivered' \
+          ORDER BY created_at, id",
+    )
+    .bind(workspace)
+    .fetch_all(su)
+    .await
+    .expect("read delivery audits")
+    .into_iter()
+    .map(|row| row.get::<Value, _>(0))
+    .collect()
+}
+
+async fn clear_other_pending_webhooks(su: &PgPool) {
+    sqlx::query(
+        "UPDATE outbox SET status = 'done', processed_at = now(), last_error = 'test cleanup' \
+          WHERE kind = 'webhook_delivery' AND status = 'pending'",
+    )
+    .execute(su)
+    .await
+    .expect("clear leftover pending webhook rows");
+}
+
+// ---------------------------------------------------------------------------
+// Acceptance #1 + #6: every non-public channel kind is excluded at enqueue
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pg18 DB with #6690 migration + bootstrap_roles.sql"]
+async fn acc1_non_public_channels_never_enqueue_mentions_approvals_or_work_status() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    clear_other_pending_webhooks(&su).await;
+
+    let ws = seed_workspace(&su, "acc1").await;
+    let (sub_id, subscriber) = install_subscription(
+        &su,
+        &ws,
+        &["mention", "approval_request", "work.status_changed"],
+    )
+    .await;
+
+    let private_ch = seed_channel(
+        &su,
+        &ws,
+        "private",
+        Some("secret-ops"),
+        None,
+        false,
+        &[ws.owner, ws.peer_a],
+    )
+    .await;
+    let dm_1to1 = seed_channel(
+        &su,
+        &ws,
+        "dm",
+        None,
+        Some(&format!("dm:{}", Uuid::new_v4())),
+        false,
+        &[ws.owner, ws.peer_a],
+    )
+    .await;
+    let group_dm_prefixed = seed_channel(
+        &su,
+        &ws,
+        "dm",
+        Some("group-chat"),
+        Some(&format!("group:{}", Uuid::new_v4())),
+        false,
+        &[ws.owner, ws.peer_a, ws.peer_b],
+    )
+    .await;
+    let group_dm_admitted = seed_channel(
+        &su,
+        &ws,
+        "dm",
+        Some("admitted-group"),
+        Some(&format!("admitted:{}", Uuid::new_v4())),
+        false,
+        &[ws.owner, ws.peer_a, ws.peer_b],
+    )
+    .await;
+    let archived_public = seed_channel(
+        &su,
+        &ws,
+        "public",
+        Some("public-archived"),
+        None,
+        true,
+        &[ws.owner, ws.peer_a],
+    )
+    .await;
+
+    for (label, ch) in [
+        ("private", private_ch),
+        ("dm-1to1", dm_1to1),
+        ("group-dm", group_dm_prefixed),
+        ("group-dm-admitted", group_dm_admitted),
+        ("archived-public", archived_public),
+    ] {
+        insert_mention_direct(&su, &ws, ch, &format!("canary-{label}-direct"), json!({})).await;
+        insert_mention_via_props_update(&su, &ws, ch, &format!("canary-{label}-update"), json!({}))
+            .await;
+        insert_approval_request(
+            &su,
+            &ws,
+            ch,
+            &format!("canary-{label}-approval"),
+            json!({"approval_id": Uuid::new_v4().to_string()}),
+        )
+        .await;
+        seed_and_end_work_session(&su, &ws, ch, json!({})).await;
+
+        assert_eq!(
+            outbox_rows(&su, sub_id).await.len(),
+            0,
+            "{label} channel must enqueue 0 webhook_delivery rows"
+        );
+    }
+
+    let stats = sender_for(momo_relay_pool().await).drain_to_empty().await;
+    assert_eq!(stats.delivered, 0);
+    assert_eq!(subscriber.received.load(Ordering::SeqCst), 0);
+    assert_eq!(delivery_audits(&su, ws.workspace).await.len(), 0);
+
+    // Positive control in the same workspace: a live public channel DOES enqueue & deliver.
+    let public_ch = seed_channel(
+        &su,
+        &ws,
+        "public",
+        Some("general"),
+        None,
+        false,
+        &[ws.owner, ws.peer_a],
+    )
+    .await;
+    insert_mention_direct(&su, &ws, public_ch, "@peer public ok", json!({})).await;
+    assert_eq!(outbox_rows(&su, sub_id).await.len(), 1);
+    let stats = sender_for(momo_relay_pool().await).drain_to_empty().await;
+    assert_eq!(stats.delivered, 1);
+    assert_eq!(subscriber.received.load(Ordering::SeqCst), 1);
+    assert_eq!(subscriber.forged.load(Ordering::SeqCst), 0);
+}
+
+// ---------------------------------------------------------------------------
+// Acceptance #2 + #6: connector-marked messages are excluded (props.appsUsed/apps_used)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pg18 DB with #6690 migration + bootstrap_roles.sql"]
+async fn acc2_connector_marked_messages_never_enqueue_while_clean_public_messages_do() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    clear_other_pending_webhooks(&su).await;
+
+    let ws = seed_workspace(&su, "acc2").await;
+    let (sub_id, subscriber) = install_subscription(
+        &su,
+        &ws,
+        &["mention", "approval_request", "work.status_changed"],
+    )
+    .await;
+    let public_ch = seed_channel(
+        &su,
+        &ws,
+        "public",
+        Some("public-connector-test"),
+        None,
+        false,
+        &[ws.owner, ws.peer_a],
+    )
+    .await;
+
+    let apps_used_val = json!([{"pluginId": "google-drive", "tool": "read_file", "calls": 1}]);
+
+    // Existing server-owned `props.appsUsed` and `props.apps_used` (ADR-0113 E8)
+    insert_mention_direct(
+        &su,
+        &ws,
+        public_ch,
+        "appsUsed direct",
+        json!({"appsUsed": apps_used_val}),
+    )
+    .await;
+    insert_mention_via_props_update(
+        &su,
+        &ws,
+        public_ch,
+        "appsUsed update",
+        json!({"appsUsed": apps_used_val}),
+    )
+    .await;
+    insert_mention_direct(
+        &su,
+        &ws,
+        public_ch,
+        "apps_used direct",
+        json!({"apps_used": apps_used_val}),
+    )
+    .await;
+    insert_approval_request(
+        &su,
+        &ws,
+        public_ch,
+        "appsUsed approval",
+        json!({"approval_id": Uuid::new_v4().to_string(), "appsUsed": apps_used_val}),
+    )
+    .await;
+    insert_approval_request(
+        &su,
+        &ws,
+        public_ch,
+        "apps_used approval",
+        json!({"approval_id": Uuid::new_v4().to_string(), "apps_used": apps_used_val}),
+    )
+    .await;
+    seed_and_end_work_session(&su, &ws, public_ch, json!({"appsUsed": apps_used_val})).await;
+
+    assert_eq!(
+        outbox_rows(&su, sub_id).await.len(),
+        0,
+        "connector-marked messages must enqueue 0 webhook_delivery rows"
+    );
+
+    // Positive controls: clean public messages (including empty `appsUsed: []` and `requestedApps`)
+    let msg_empty_arr = insert_mention_direct(
+        &su,
+        &ws,
+        public_ch,
+        "empty appsUsed ok",
+        json!({"appsUsed": []}),
+    )
+    .await;
+    let msg_requested = insert_mention_direct(
+        &su,
+        &ws,
+        public_ch,
+        "requestedApps chip ok",
+        json!({"requestedApps": ["gmail"]}),
+    )
+    .await;
+
+    assert_eq!(outbox_rows(&su, sub_id).await.len(), 2);
+    let stats = sender_for(momo_relay_pool().await).drain_to_empty().await;
+    assert_eq!(stats.delivered, 2);
+    assert_eq!(subscriber.received.load(Ordering::SeqCst), 2);
+    assert_eq!(subscriber.forged.load(Ordering::SeqCst), 0);
+    let log = subscriber.log.lock().unwrap().clone();
+    let ids: Vec<String> = log
+        .iter()
+        .map(|(_, _, body)| body["id"].as_str().unwrap_or_default().to_string())
+        .collect();
+    assert_eq!(
+        ids,
+        vec![msg_empty_arr.to_string(), msg_requested.to_string()]
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Acceptance #3: public channel positive controls for all three event kinds
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pg18 DB with #6690 migration + bootstrap_roles.sql"]
+async fn acc3_public_channel_mentions_approvals_and_work_status_deliver_with_valid_signatures() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    clear_other_pending_webhooks(&su).await;
+
+    let ws = seed_workspace(&su, "acc3").await;
+    let (sub_id, subscriber) = install_subscription(
+        &su,
+        &ws,
+        &["mention", "approval_request", "work.status_changed"],
+    )
+    .await;
+    let public_ch = seed_channel(
+        &su,
+        &ws,
+        "public",
+        Some("releases"),
+        None,
+        false,
+        &[ws.owner, ws.peer_a],
+    )
+    .await;
+
+    let mention_id =
+        insert_mention_via_props_update(&su, &ws, public_ch, "@peer release ready", json!({}))
+            .await;
+    let approval_id = insert_approval_request(
+        &su,
+        &ws,
+        public_ch,
+        "approve deploy",
+        json!({"approval_id": Uuid::new_v4().to_string()}),
+    )
+    .await;
+    let session_id = seed_and_end_work_session(&su, &ws, public_ch, json!({})).await;
+
+    let queued = outbox_rows(&su, sub_id).await;
+    assert_eq!(queued.len(), 3, "all three public events must enqueue");
+    assert!(queued.iter().all(|(_, status, _)| status == "pending"));
+
+    let stats = sender_for(momo_relay_pool().await).drain_to_empty().await;
+    assert_eq!(stats.delivered, 3);
+    assert_eq!(stats.skipped, 0);
+    assert_eq!(stats.failed, 0);
+    assert_eq!(subscriber.received.load(Ordering::SeqCst), 3);
+    assert_eq!(subscriber.forged.load(Ordering::SeqCst), 0);
+
+    let log = subscriber.log.lock().unwrap().clone();
+    let pairs: Vec<(String, String)> = log
+        .iter()
+        .map(|(_, kind, body)| (kind.clone(), body["id"].as_str().unwrap().to_string()))
+        .collect();
+    assert_eq!(
+        pairs,
+        vec![
+            ("mention".to_string(), mention_id.to_string()),
+            ("approval_request".to_string(), approval_id.to_string()),
+            ("work.status_changed".to_string(), session_id.to_string()),
+        ]
+    );
+
+    let audits = delivery_audits(&su, ws.workspace).await;
+    assert_eq!(audits.len(), 3);
+    for detail in &audits {
+        let rendered = detail.to_string();
+        assert!(!rendered.contains("release ready"));
+        assert!(!rendered.contains("approve deploy"));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Acceptance #4 + #5: conversion (public → private / archived /
+// connector-marked / deleted) stops new rows AND blocks already-pending rows
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pg18 DB with #6690 migration + bootstrap_roles.sql"]
+async fn acc4_acc5_public_to_private_and_pending_queue_double_check_blocks_egress() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    clear_other_pending_webhooks(&su).await;
+
+    let ws = seed_workspace(&su, "acc4").await;
+    let (sub_id, subscriber) = install_subscription(
+        &su,
+        &ws,
+        &["mention", "approval_request", "work.status_changed"],
+    )
+    .await;
+
+    // 1. Public channel → enqueue 3 pending deliveries → convert to private
+    let ch_to_private = seed_channel(
+        &su,
+        &ws,
+        "public",
+        Some("turning-private"),
+        None,
+        false,
+        &[ws.owner, ws.peer_a],
+    )
+    .await;
+    insert_mention_direct(&su, &ws, ch_to_private, "pending before private", json!({})).await;
+    insert_approval_request(
+        &su,
+        &ws,
+        ch_to_private,
+        "pending approval before private",
+        json!({"approval_id": Uuid::new_v4().to_string()}),
+    )
+    .await;
+    seed_and_end_work_session(&su, &ws, ch_to_private, json!({})).await;
+    assert_eq!(outbox_rows(&su, sub_id).await.len(), 3);
+
+    sqlx::query(
+        "UPDATE channel SET kind = 'private', browse_listed = false, is_default = false \
+          WHERE id = $1",
+    )
+    .bind(ch_to_private)
+    .execute(&su)
+    .await
+    .expect("convert public channel to private");
+
+    // Events after conversion must not even enqueue.
+    insert_mention_direct(
+        &su,
+        &ws,
+        ch_to_private,
+        "after private conversion",
+        json!({}),
+    )
+    .await;
+    insert_approval_request(
+        &su,
+        &ws,
+        ch_to_private,
+        "approval after private conversion",
+        json!({"approval_id": Uuid::new_v4().to_string()}),
+    )
+    .await;
+    seed_and_end_work_session(&su, &ws, ch_to_private, json!({})).await;
+    assert_eq!(
+        outbox_rows(&su, sub_id).await.len(),
+        3,
+        "events after public -> private conversion must enqueue 0 new rows"
+    );
+
+    // 2. Public channel → enqueue pending → archive channel
+    let ch_to_arch = seed_channel(
+        &su,
+        &ws,
+        "public",
+        Some("turning-archived"),
+        None,
+        false,
+        &[ws.owner, ws.peer_a],
+    )
+    .await;
+    insert_mention_direct(&su, &ws, ch_to_arch, "before archive", json!({})).await;
+    sqlx::query("UPDATE channel SET archived_at = now() WHERE id = $1")
+        .bind(ch_to_arch)
+        .execute(&su)
+        .await
+        .expect("archive channel");
+
+    // 3. Public channel → enqueue 2 pending messages → patch appsUsed / soft-delete
+    let ch_live = seed_channel(
+        &su,
+        &ws,
+        "public",
+        Some("still-public"),
+        None,
+        false,
+        &[ws.owner, ws.peer_a],
+    )
+    .await;
+    let m_apps = insert_mention_direct(&su, &ws, ch_live, "appsUsed later", json!({})).await;
+    let m_del = insert_mention_direct(&su, &ws, ch_live, "deleted later", json!({})).await;
+    sqlx::query(
+        "UPDATE message SET props = props || '{\"appsUsed\":[{\"pluginId\":\"gmail\",\"tool\":\"get\",\"calls\":1}]}'::jsonb \
+          WHERE id = $1",
+    )
+    .bind(m_apps)
+    .execute(&su)
+    .await
+    .expect("patch appsUsed onto message");
+    sqlx::query("UPDATE message SET deleted_at = now() WHERE id = $1")
+        .bind(m_del)
+        .execute(&su)
+        .await
+        .expect("soft-delete message");
+
+    // All 6 queued rows are now ineligible; draining must skip every single one.
+    assert_eq!(outbox_rows(&su, sub_id).await.len(), 6);
+    let stats = sender_for(momo_relay_pool().await).drain_to_empty().await;
+    assert_eq!(stats.claimed, 6, "{stats:?}");
+    assert_eq!(stats.skipped, 6, "{stats:?}");
+    assert_eq!(stats.delivered, 0, "{stats:?}");
+    assert_eq!(stats.failed, 0, "{stats:?}");
+    assert_eq!(subscriber.received.load(Ordering::SeqCst), 0);
+    assert_eq!(delivery_audits(&su, ws.workspace).await.len(), 0);
+
+    for (_, status, reason) in outbox_rows(&su, sub_id).await {
+        assert_eq!(status, "done");
+        assert_eq!(
+            reason.as_deref(),
+            Some("event not eligible for workspace subscription")
+        );
+    }
+
+    let failure_count: i32 =
+        sqlx::query_scalar("SELECT delivery_failure_count FROM event_subscription WHERE id = $1")
+            .bind(sub_id)
+            .fetch_one(&su)
+            .await
+            .expect("read delivery_failure_count");
+    assert_eq!(
+        failure_count, 0,
+        "skipping ineligible deliveries must not penalize the subscription's failure ledger"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Acceptance #5: send-time double-check defeats forged / bypassed outbox rows
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pg18 DB with #6690 migration + bootstrap_roles.sql"]
+async fn acc5_double_check_blocks_forged_cross_channel_and_cross_workspace_outbox_rows() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    clear_other_pending_webhooks(&su).await;
+
+    let ws_a = seed_workspace(&su, "acc5-a").await;
+    let ws_b = seed_workspace(&su, "acc5-b").await;
+    let (sub_a, subscriber_a) = install_subscription(
+        &su,
+        &ws_a,
+        &["mention", "approval_request", "work.status_changed"],
+    )
+    .await;
+    let (sub_b, subscriber_b) = install_subscription(
+        &su,
+        &ws_b,
+        &["mention", "approval_request", "work.status_changed"],
+    )
+    .await;
+
+    let pub_a = seed_channel(
+        &su,
+        &ws_a,
+        "public",
+        Some("pub-a"),
+        None,
+        false,
+        &[ws_a.owner, ws_a.peer_a],
+    )
+    .await;
+    let priv_a = seed_channel(
+        &su,
+        &ws_a,
+        "private",
+        Some("priv-a"),
+        None,
+        false,
+        &[ws_a.owner, ws_a.peer_a],
+    )
+    .await;
+    let pub_b = seed_channel(
+        &su,
+        &ws_b,
+        "public",
+        Some("pub-b"),
+        None,
+        false,
+        &[ws_b.owner, ws_b.peer_a],
+    )
+    .await;
+
+    let priv_msg = insert_mention_direct(&su, &ws_a, priv_a, "private secret", json!({})).await;
+    let priv_sess = seed_and_end_work_session(&su, &ws_a, priv_a, json!({})).await;
+    let pub_b_msg = insert_mention_direct(&su, &ws_b, pub_b, "ws-b msg", json!({})).await;
+    // Clear ws_b's legitimate delivery so only the forged rows below are tested.
+    clear_other_pending_webhooks(&su).await;
+
+    let forged_payloads = [
+        // 1. Spoofed channel_id: claims public channel, points at private message
+        (
+            ws_a.workspace,
+            sub_a,
+            json!({
+                "schema": "momo.webhook_delivery.v1",
+                "subscription_id": sub_a,
+                "event": {
+                    "schema": "momo.event.v0",
+                    "id": priv_msg,
+                    "kind": "mention",
+                    "workspace_id": ws_a.workspace,
+                    "occurred_at": "2026-12-10T00:00:00Z",
+                    "data": { "message_id": priv_msg, "channel_id": pub_a, "body": "private secret" }
+                }
+            }),
+        ),
+        // 2. Spoofed channel_id on work.status_changed: claims public channel, points at private session
+        (
+            ws_a.workspace,
+            sub_a,
+            json!({
+                "schema": "momo.webhook_delivery.v1",
+                "subscription_id": sub_a,
+                "event": {
+                    "schema": "momo.event.v0",
+                    "id": priv_sess,
+                    "kind": "work.status_changed",
+                    "workspace_id": ws_a.workspace,
+                    "occurred_at": "2026-12-10T00:00:00Z",
+                    "data": { "work_session_id": priv_sess, "channel_id": pub_a, "status": "ended" }
+                }
+            }),
+        ),
+        // 3. Cross-workspace event.workspace_id mismatch
+        (
+            ws_a.workspace,
+            sub_a,
+            json!({
+                "schema": "momo.webhook_delivery.v1",
+                "subscription_id": sub_a,
+                "event": {
+                    "schema": "momo.event.v0",
+                    "id": pub_b_msg,
+                    "kind": "mention",
+                    "workspace_id": ws_b.workspace,
+                    "occurred_at": "2026-12-10T00:00:00Z",
+                    "data": { "message_id": pub_b_msg, "channel_id": pub_b, "body": "ws-b msg" }
+                }
+            }),
+        ),
+        // 4. Cross-workspace subscription_id mismatch
+        (
+            ws_a.workspace,
+            sub_b,
+            json!({
+                "schema": "momo.webhook_delivery.v1",
+                "subscription_id": sub_b,
+                "event": {
+                    "schema": "momo.event.v0",
+                    "id": pub_b_msg,
+                    "kind": "mention",
+                    "workspace_id": ws_a.workspace,
+                    "occurred_at": "2026-12-10T00:00:00Z",
+                    "data": { "message_id": pub_b_msg, "channel_id": pub_a, "body": "cross sub" }
+                }
+            }),
+        ),
+        // 5. Missing channel_id in payload
+        (
+            ws_a.workspace,
+            sub_a,
+            json!({
+                "schema": "momo.webhook_delivery.v1",
+                "subscription_id": sub_a,
+                "event": {
+                    "schema": "momo.event.v0",
+                    "id": priv_msg,
+                    "kind": "mention",
+                    "workspace_id": ws_a.workspace,
+                    "occurred_at": "2026-12-10T00:00:00Z",
+                    "data": { "message_id": priv_msg, "body": "no channel" }
+                }
+            }),
+        ),
+        // 6. Connector-marked approval_request payload even if DB row looked clean
+        (
+            ws_a.workspace,
+            sub_a,
+            json!({
+                "schema": "momo.webhook_delivery.v1",
+                "subscription_id": sub_a,
+                "event": {
+                    "schema": "momo.event.v0",
+                    "id": priv_msg,
+                    "kind": "approval_request",
+                    "workspace_id": ws_a.workspace,
+                    "occurred_at": "2026-12-10T00:00:00Z",
+                    "data": {
+                        "message_id": priv_msg,
+                        "channel_id": pub_a,
+                        "props": {
+                            "appsUsed": [{"pluginId": "gmail", "tool": "read", "calls": 1}]
+                        }
+                    }
+                }
+            }),
+        ),
+    ];
+
+    for (workspace_id, sub_id, payload) in forged_payloads {
+        sqlx::query(
+            "INSERT INTO outbox (workspace_id, kind, method, payload, partition_key) \
+             VALUES ($1, 'webhook_delivery', 'post', $2, $3)",
+        )
+        .bind(workspace_id)
+        .bind(payload)
+        .bind(sub_id)
+        .execute(&su)
+        .await
+        .expect("insert forged outbox row");
+    }
+
+    let stats = sender_for(momo_relay_pool().await).drain_to_empty().await;
+    assert_eq!(stats.claimed, 6, "{stats:?}");
+    assert_eq!(stats.delivered, 0, "{stats:?}");
+    assert_eq!(stats.skipped + stats.failed, 6, "{stats:?}");
+    assert_eq!(subscriber_a.received.load(Ordering::SeqCst), 0);
+    assert_eq!(subscriber_b.received.load(Ordering::SeqCst), 0);
+    assert_eq!(delivery_audits(&su, ws_a.workspace).await.len(), 0);
+    assert_eq!(delivery_audits(&su, ws_b.workspace).await.len(), 0);
+}
+
+// ---------------------------------------------------------------------------
+// Production runtime roles: momo_app (RLS) + momo_notifier + momo_relay
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pg18 DB with #6690 migration + bootstrap_roles.sql"]
+async fn acc5_runtime_roles_momo_app_momo_notifier_and_momo_relay_enforce_same_gate() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    clear_other_pending_webhooks(&su).await;
+
+    let ws = seed_workspace(&su, "roles").await;
+    let (sub_id, subscriber) = install_subscription(
+        &su,
+        &ws,
+        &["mention", "approval_request", "work.status_changed"],
+    )
+    .await;
+
+    let public_ch = seed_channel(
+        &su,
+        &ws,
+        "public",
+        Some("role-public"),
+        None,
+        false,
+        &[ws.owner, ws.peer_a],
+    )
+    .await;
+    let private_ch = seed_channel(
+        &su,
+        &ws,
+        "private",
+        Some("role-private"),
+        None,
+        false,
+        &[ws.owner, ws.peer_a],
+    )
+    .await;
+
+    // 1. momo_app (NOBYPASSRLS + SET LOCAL app.workspace_id): write through tenant tx
+    let app_pool = momo_app_pool().await;
+    let owner = ws.owner;
+    let peer = ws.peer_a;
+    let workspace_id = ws.workspace;
+    with_tenant_tx(&app_pool, workspace_id, move |conn| {
+        Box::pin(async move {
+            let clean_props = json!({
+                "mention_member_ids": [peer.to_string()],
+            });
+            let connector_props = json!({
+                "mention_member_ids": [peer.to_string()],
+                "appsUsed": [{"pluginId": "gmail", "tool": "read", "calls": 1}],
+            });
+            for (ch, props, body) in [
+                (private_ch, clean_props.clone(), "app-private"),
+                (public_ch, connector_props, "app-apps-used"),
+                (public_ch, clean_props, "app-public-ok"),
+            ] {
+                let seq: i64 = sqlx::query_scalar(
+                    "UPDATE channel_seq SET last_seq = last_seq + 1 WHERE channel_id = $1 RETURNING last_seq",
+                )
+                .bind(ch)
+                .fetch_one(&mut *conn)
+                .await?;
+                sqlx::query(
+                    "INSERT INTO message \
+                       (workspace_id, channel_id, seq, hlc_ts, author_member_id, type, body, props) \
+                     VALUES ($1, $2, $3, $4, $5, 'text', $6, $7)",
+                )
+                .bind(workspace_id)
+                .bind(ch)
+                .bind(seq)
+                .bind(chrono::Utc::now().timestamp_millis())
+                .bind(owner)
+                .bind(body)
+                .bind(props)
+                .execute(&mut *conn)
+                .await?;
+            }
+            Ok::<(), momo_db::DbError>(())
+        })
+    })
+    .await
+    .expect("momo_app tenant writes succeed");
+
+    // 2. momo_notifier (table-scoped BYPASSRLS): transition work_session in private & public
+    let pub_root_seq = next_seq(&su, public_ch).await;
+    let pub_root: Uuid = sqlx::query_scalar(
+        "INSERT INTO message (workspace_id, channel_id, seq, hlc_ts, author_member_id, type, props) \
+         VALUES ($1, $2, $3, $4, $5, 'system', '{\"kind\":\"work.session\"}'::jsonb) RETURNING id",
+    )
+    .bind(ws.workspace)
+    .bind(public_ch)
+    .bind(pub_root_seq)
+    .bind(chrono::Utc::now().timestamp_millis())
+    .bind(ws.owner)
+    .fetch_one(&su)
+    .await
+    .expect("pub root");
+    let pub_sess: Uuid = sqlx::query_scalar(
+        "INSERT INTO work_session (workspace_id, channel_id, member_id, host_id, root_message_id, tool, label) \
+         VALUES ($1, $2, $3, $4, $5, 'claude', 'pub') RETURNING id",
+    )
+    .bind(ws.workspace)
+    .bind(public_ch)
+    .bind(ws.owner)
+    .bind(ws.host_id)
+    .bind(pub_root)
+    .fetch_one(&su)
+    .await
+    .expect("pub work_session");
+
+    let priv_root_seq = next_seq(&su, private_ch).await;
+    let priv_root: Uuid = sqlx::query_scalar(
+        "INSERT INTO message (workspace_id, channel_id, seq, hlc_ts, author_member_id, type, props) \
+         VALUES ($1, $2, $3, $4, $5, 'system', '{\"kind\":\"work.session\"}'::jsonb) RETURNING id",
+    )
+    .bind(ws.workspace)
+    .bind(private_ch)
+    .bind(priv_root_seq)
+    .bind(chrono::Utc::now().timestamp_millis())
+    .bind(ws.owner)
+    .fetch_one(&su)
+    .await
+    .expect("priv root");
+    let priv_sess: Uuid = sqlx::query_scalar(
+        "INSERT INTO work_session (workspace_id, channel_id, member_id, host_id, root_message_id, tool, label) \
+         VALUES ($1, $2, $3, $4, $5, 'claude', 'priv') RETURNING id",
+    )
+    .bind(ws.workspace)
+    .bind(private_ch)
+    .bind(ws.owner)
+    .bind(ws.host_id)
+    .bind(priv_root)
+    .fetch_one(&su)
+    .await
+    .expect("priv work_session");
+
+    let notifier_pool = momo_notifier_pool().await;
+    for sess in [priv_sess, pub_sess] {
+        sqlx::query("UPDATE work_session SET status = 'ended', ended_at = now() WHERE id = $1")
+            .bind(sess)
+            .execute(&notifier_pool)
+            .await
+            .expect("momo_notifier work_session status transition");
+    }
+
+    // Only the 2 clean public-channel events (1 mention + 1 work.status_changed) were enqueued.
+    assert_eq!(outbox_rows(&su, sub_id).await.len(), 2);
+
+    // 3. momo_relay drains and delivers both eligible events.
+    let stats = sender_for(momo_relay_pool().await).drain_to_empty().await;
+    assert_eq!(stats.delivered, 2, "{stats:?}");
+    assert_eq!(subscriber.received.load(Ordering::SeqCst), 2);
+    assert_eq!(subscriber.forged.load(Ordering::SeqCst), 0);
+}
