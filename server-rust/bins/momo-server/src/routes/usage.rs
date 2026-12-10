@@ -182,9 +182,19 @@ async fn load_visibility(
         .map(|member| member.id)
         .collect::<Vec<_>>()
     } else {
+        // Require a matching `agent` row so dedicated non-login system authors
+        // (`member.kind = 'agent'` with no `agent` row, #6534 · #6564) never enter the usage list.
         sqlx::query_scalar::<_, Uuid>(
-            "SELECT id FROM member WHERE workspace_id = $1 AND kind = 'agent' AND deleted_at IS NULL ORDER BY id",
-        ).bind(workspace_id).fetch_all(&mut *conn).await?
+            "SELECT m.id \
+               FROM member m \
+               JOIN agent a \
+                 ON a.workspace_id = m.workspace_id AND a.member_id = m.id \
+              WHERE m.workspace_id = $1 AND m.kind = 'agent' AND m.deleted_at IS NULL \
+              ORDER BY m.id",
+        )
+        .bind(workspace_id)
+        .fetch_all(&mut *conn)
+        .await?
     };
     let facts = momo_agent::load_agent_read_facts_in_tx(conn, workspace_id, &ids).await?;
     let hidden_personal_agents = facts
