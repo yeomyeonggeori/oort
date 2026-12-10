@@ -286,6 +286,42 @@ export const catalog: MessageCatalog = {
       "value": "Qué se recuerda"
     }
   ],
+  "aiHub.modelsKeys.groupMineNote": [
+    {
+      "type": 0,
+      "value": "Se guarda solo en este dispositivo"
+    }
+  ],
+  "aiHub.modelsKeys.keyMore": [
+    {
+      "type": 0,
+      "value": "Más opciones para esta clave"
+    }
+  ],
+  "aiHub.modelsKeys.readOnlyFoot": [
+    {
+      "type": 0,
+      "value": "Las filas del equipo son solo de lectura. Solo el operador puede cambiarlas."
+    }
+  ],
+  "aiHub.modelsKeys.summaryRestingReason": [
+    {
+      "type": 0,
+      "value": "Los resúmenes de canal no se crean hasta que elijas una AI aquí. La memoria del equipo tampoco agrega resúmenes nuevos."
+    }
+  ],
+  "aiHub.modelsKeys.tableDescription": [
+    {
+      "type": 0,
+      "value": "La AI que cada función usa primero. Cada fila indica qué pasa si no eliges una."
+    }
+  ],
+  "aiHub.modelsKeys.tableTitle": [
+    {
+      "type": 0,
+      "value": "Qué AI usa cada función"
+    }
+  ],
   "aiHub.overview.agentsDescription": [
     {
       "type": 0,
@@ -692,6 +728,54 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "app.shortcutHelp.tooltip": [
+    {
+      "type": 0,
+      "value": "Ayuda de atajos (?)"
+    }
+  ],
+  "auth.callReady.hostOffline": [
+    {
+      "type": 0,
+      "value": "El host de trabajo de tu Mac está apagado o no llega al servidor."
+    }
+  ],
+  "auth.callReady.noHelper": [
+    {
+      "type": 0,
+      "value": "Esta Mac no tiene el programa del host de trabajo ni un adaptador ACP."
+    }
+  ],
+  "auth.callReady.noQuestionFolder": [
+    {
+      "type": 0,
+      "value": "Tu Mac aún no informó su carpeta de preguntas. Vuelve a revisar en un momento."
+    }
+  ],
+  "auth.callReady.notDesktopApp": [
+    {
+      "type": 0,
+      "value": "En la web solo se envía el mensaje. Llama desde el escritorio o el teléfono."
+    }
+  ],
+  "auth.callReady.notSigningDevice": [
+    {
+      "type": 0,
+      "value": "Esta Mac no es el dispositivo de firma de instrucciones de este espacio de trabajo."
+    }
+  ],
+  "auth.callReady.registeredElsewhere": [
+    {
+      "type": 0,
+      "value": "Esta Mac está registrada como host de trabajo de otra cuenta o espacio de trabajo."
+    }
+  ],
+  "auth.callReady.toolNotAllowed": [
+    {
+      "type": 0,
+      "value": "El host de trabajo de tu Mac no permite esta herramienta. Vuelve a registrar el host de trabajo."
+    }
+  ],
   "auth.deviceLink.qrInstruction": [
     {
       "type": 0,
@@ -708,6 +792,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " (opcional)"
+    }
+  ],
+  "auth.personalCall.classificationPending": [
+    {
+      "type": 0,
+      "value": "Aún no se definió el tipo de este agente personal, así que no se puede llamar. Vuelve a llamarlo cuando esté definido."
+    }
+  ],
+  "auth.personalCall.groupDmConsent": [
+    {
+      "type": 0,
+      "value": "Un agente personal no puede empezar a trabajar en esta conversación grupal. Llámalo en una conversación solo entre tú y el agente."
+    }
+  ],
+  "auth.personalCall.toolDisabled": [
+    {
+      "type": 0,
+      "value": "Esta herramienta está desactivada en este espacio de trabajo. Pide a un administrador que la active."
     }
   ],
   "auth.signIn.defaultWorkspaceHint": [
@@ -1656,6 +1758,30 @@ export const catalog: MessageCatalog = {
       "value": "Cambiar nombre del canal"
     }
   ],
+  "chat.personalCall.destination": [
+    {
+      "type": 0,
+      "value": "Tu Mac · "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "chat.personalCall.openDeviceSettings": [
+    {
+      "type": 0,
+      "value": "Abrir Configuración › Dispositivos"
+    }
+  ],
   "chat.typing.many": [
     {
       "type": 1,
@@ -2194,6 +2320,90 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Cerrar escáner"
+    }
+  ],
+  "desktop.adeDrawer.close": [
+    {
+      "type": 0,
+      "value": "Cerrar lista de tareas"
+    }
+  ],
+  "desktop.agentWorkPanel.close": [
+    {
+      "type": 0,
+      "value": "Cerrar panel de trabajo"
+    }
+  ],
+  "desktop.sessionList.groupByRepo": [
+    {
+      "type": 0,
+      "value": "Agrupar por: Repositorio"
+    }
+  ],
+  "desktop.sessionList.groupByStatus": [
+    {
+      "type": 0,
+      "value": "Agrupar por: Estado"
+    }
+  ],
+  "desktop.sessionList.search": [
+    {
+      "type": 0,
+      "value": "Buscar sesiones"
+    }
+  ],
+  "desktop.terminalDock.close": [
+    {
+      "type": 0,
+      "value": "Cerrar terminal"
+    }
+  ],
+  "desktop.terminalDock.expand": [
+    {
+      "type": 0,
+      "value": "Ampliar terminal"
+    }
+  ],
+  "desktop.terminalDock.shortNotice": [
+    {
+      "type": 0,
+      "value": "La terminal se plegó porque la ventana es muy baja"
+    }
+  ],
+  "desktop.terminalDock.timelineAtMin": [
+    {
+      "type": 0,
+      "value": "La línea de tiempo ya está en la altura mínima"
+    }
+  ],
+  "desktop.workConsole.expandDetail": [
+    {
+      "type": 0,
+      "value": "Ampliar detalles de la sesión"
+    }
+  ],
+  "desktop.workConsole.showSessionList": [
+    {
+      "type": 0,
+      "value": "Mostrar lista de sesiones"
+    }
+  ],
+  "desktop.workPanel.close": [
+    {
+      "type": 0,
+      "value": "Cerrar sesiones de trabajo"
+    }
+  ],
+  "desktop.workPanel.expandWide": [
+    {
+      "type": 0,
+      "value": "Ampliar panel"
+    }
+  ],
+  "desktop.workPanel.narrowPanel": [
+    {
+      "type": 0,
+      "value": "Estrechar panel"
     }
   ],
   "directory.lifecycle.suspendHint": [
@@ -4259,6 +4469,12 @@ export const catalog: MessageCatalog = {
       "value": "Programar envío"
     }
   ],
+  "settings.aiAside.close": [
+    {
+      "type": 0,
+      "value": "Cerrar panel de detalles"
+    }
+  ],
   "settings.appearance.jumpBackdrop": [
     {
       "type": 0,
@@ -4717,32 +4933,10 @@ export const catalog: MessageCatalog = {
       "value": "Instaladas en este dispositivo"
     }
   ],
-  "settings.font.groupInstalledCount": [
-    {
-      "type": 0,
-      "value": "Instaladas en este dispositivo · "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
   "settings.font.groupInstalledMac": [
     {
       "type": 0,
       "value": "Instaladas en esta Mac"
-    }
-  ],
-  "settings.font.groupInstalledMacCount": [
-    {
-      "type": 0,
-      "value": "Instaladas en esta Mac · "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
     }
   ],
   "settings.font.groupJapanese": [
@@ -4864,6 +5058,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Aa Ññ 123"
+    }
+  ],
+  "settings.font.searchClear": [
+    {
+      "type": 0,
+      "value": "Limpiar búsqueda"
+    }
+  ],
+  "settings.font.searchEmpty": [
+    {
+      "type": 0,
+      "value": "No hay fuentes que coincidan."
+    }
+  ],
+  "settings.font.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "Buscar fuentes por nombre"
+    }
+  ],
+  "settings.font.searchResultsGroup": [
+    {
+      "type": 0,
+      "value": "Fuentes encontradas"
     }
   ],
   "settings.font.systemDefault": [
@@ -5451,6 +5669,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Sin colores cambiados"
+    }
+  ],
+  "settings.notifications.openSystemSettings": [
+    {
+      "type": 0,
+      "value": "Abrir Configuración del Sistema"
     }
   ],
   "settings.sidebarColor.hint": [

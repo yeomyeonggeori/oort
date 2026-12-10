@@ -196,6 +196,7 @@
   "settings.notifications.phoneDelaySaveFailed": "Couldn't save the phone alert delay. Try again in a moment.",
   "settings.notifications.threadReplyName": "New replies in followed threads",
   "settings.notifications.threadReplyDescription": "New replies from others in threads you follow.",
+  "settings.notifications.openSystemSettings": "Open System Settings",
   "settings.myTheme.title": "My themes",
   "settings.myTheme.description": "Start from your current look, change colors, and save it under a name. Saved on this device only.",
   "settings.myTheme.count": "{count, number} / {max, number}",
@@ -434,6 +435,7 @@
   "settings.bubble.swatchLabel": "{group}, {name}",
   "settings.invite.roleDetailMember": "Read and post in channels.",
   "settings.invite.roleDetailAdmin": "Manage invites and workspace settings.",
+  "settings.aiAside.close": "Close detail panel",
   "settings.font.systemDefault": "System font (default)",
   "settings.font.systemMonoDefault": "System monospace font (default)",
   "settings.font.systemName": "System font",
@@ -445,9 +447,7 @@
   "settings.font.groupChineseSimplified": "Simplified Chinese fonts",
   "settings.font.groupChineseTraditional": "Traditional Chinese fonts",
   "settings.font.groupInstalled": "Installed on this device",
-  "settings.font.groupInstalledCount": "Installed on this device · {count, number}",
   "settings.font.groupInstalledMac": "Installed on this Mac",
-  "settings.font.groupInstalledMacCount": "Installed on this Mac · {count, number}",
   "settings.font.notInstalled": "Not installed",
   "settings.font.missingNotice": "\"{name}\" isn't installed on this device, so the system font is shown instead.",
   "settings.font.missingMonoNotice": "\"{name}\" isn't installed on this device, so the system monospace font is shown instead.",
@@ -460,5 +460,9 @@
   "settings.font.listRetry": "Try again",
   "settings.font.listDenied": "Permission to view installed fonts was denied. Allow access in your browser's site settings.",
   "settings.font.listUnsupported": "This browser can't read installed fonts, so only the system font and fonts shown in the list are available.",
-  "settings.font.listEmpty": "No installed fonts were found."
+  "settings.font.listEmpty": "No installed fonts were found.",
+  "settings.font.searchPlaceholder": "Search font names",
+  "settings.font.searchClear": "Clear search",
+  "settings.font.searchResultsGroup": "Matching fonts",
+  "settings.font.searchEmpty": "No matching fonts."
 }

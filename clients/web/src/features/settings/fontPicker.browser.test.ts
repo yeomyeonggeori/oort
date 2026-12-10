@@ -9,20 +9,22 @@ import { compileTokensCss } from "@/design/appearance/compileTokensTestKit";
 import { browserLaunchBlocked } from "@/testing/agentSandbox";
 
 /**
- * 글꼴 고르기(시안 8 C9 ④, #6603)의 실제 컴포넌트 Chromium 시험.
+ * 글꼴 고르기(시안 8 C9 ④ #6603 · 시안 12-10 F1~F4 #6703)의 실제 컴포넌트 Chromium 시험.
  *
  * 실제 `FontFamilyRows` · `FontPicker` · `ListboxSelect` · `SettingsSection`과 출하 `tokens.css`를
  * Chromium에 올려 다음을 실측한다:
- * 1. 밝게 · 어둡게에서 시안 치수(줄 높이 36 · 묶음 머리 12/18 굵기 600 · 왼쪽 체크 자리 ·
- *    가로 넘침 0 · 바깥 네트워크 요청 0건).
+ * 1. 밝게 · 어둡게 · 좁은 폭에서 시안 치수(줄 높이 36 · 견본 칸 96 · 묶음 머리 12/18 굵기 600 ·
+ *    묶음 머리 오른쪽 끝 옅은 글꼴 수 · 「· N」 0 · 왼쪽 체크 자리 · 가로 넘침 0 · 바깥 요청 0건).
  * 2. [Blocker 회귀] 긴 목록(220줄)의 끝 쪽 줄을 고른 뒤 마우스 · 키보드로 다시 열었을 때
  *    활성 줄의 윗변 · 아랫변이 목록 창 안에 서는지(`FontPicker` + 공용 `ListboxSelect`).
  * 3. [High 회귀] 줄마다 그 글꼴로 앱 언어 견본이 그려지고, 화면 밖 줄은 지연 적용되며,
  *    견본 적용 전후 줄 높이 · 폭이 0px 변하는지.
- * 4. 앱 언어에 따라 묶음 차례가 바뀌는지(한국어 · 일본어 · 중국어는 언어 묶음 우선, 영어는 언어 묶음 없음)
- *    및 「이름으로 적기」 입력 칸이 없는지.
- * 5. 열린 목록에서 Tab은 닫고 여는 단추 다음 초점 대상으로, Shift+Tab은 앞 초점 대상으로 가는지.
- * 6. 저장된 글꼴 이름이 이 기기에 없을 때 시스템 서체로 그려지고 1줄 알림과 목록 안
+ * 4. 목록 맨 위 찾기 칸(F2 · F3): 열면 바로 입력 가능, ↓로 목록 이동, 찾는 중 평면 「찾은 글꼴 n」 +
+ *    `<mark>` 강조(한·영 검색), 0건 한 줄 안내, 찾기를 지우면 고른 줄이 다시 창 안에 서는지.
+ * 5. 앱 언어에 따라 묶음 차례가 바뀌는지(한국어 · 일본어 · 중국어는 언어 묶음 우선, 영어는 언어 묶음 없음,
+ *    영어 화면 한글 0) 및 「이름으로 적기」 입력 칸이 없는지.
+ * 6. 열린 목록에서 Tab은 닫고 여는 단추 다음 초점 대상으로, Shift+Tab은 앞 초점 대상으로 가는지.
+ * 7. 저장된 글꼴 이름이 이 기기에 없을 때 시스템 서체로 그려지고 1줄 알림과 목록 안
  *    「이 기기에 없음」 한 줄(견본 없음, opacity 1, 글 색 흐림)이 서는지.
  */
 
@@ -351,12 +353,17 @@ describe.skipIf(missing !== null)("FontPicker browser measurement (#6603)", () =
           const languageGroup = document.querySelector<HTMLElement>('[data-testid="font-sans-group-language"]')!;
           const installed = document.querySelector<HTMLElement>('[data-testid="font-sans-group-installed"]')!;
           const heading = languageGroup.firstElementChild as HTMLElement;
+          const installedHeading = installed.firstElementChild as HTMLElement;
+          const installedTitle = installedHeading.querySelector<HTMLElement>("[data-font-group-title]")!;
+          const installedCount = installedHeading.querySelector<HTMLElement>("[data-font-group-count]")!;
           const sysOpt = box.querySelector<HTMLElement>('[role="option"][data-value=""]')!;
           const sampleOpt = languageGroup.querySelector<HTMLElement>('[role="option"][data-value="Apple SD Gothic Neo"]')!;
           const sampleEl = sampleOpt.querySelector<HTMLElement>("[data-font-sample]")!;
           const farSampleEl = installed.querySelector<HTMLElement>('[data-font-sample="Sample Font 215"]')!;
           const headStyle = getComputedStyle(heading);
+          const countStyle = getComputedStyle(installedCount);
           const optRectBefore = sampleOpt.getBoundingClientRect();
+          const sampleRect = sampleEl.getBoundingClientRect();
           const sampleStyle = getComputedStyle(sampleEl);
           // Compare row dimensions against an option with system font only (no custom font-family applied).
           const farOpt = farSampleEl.closest<HTMLElement>('[role="option"]')!;
@@ -369,10 +376,16 @@ describe.skipIf(missing !== null)("FontPicker browser measurement (#6603)", () =
             headingFontSize: headStyle.fontSize,
             headingLineHeight: headStyle.lineHeight,
             headingFontWeight: headStyle.fontWeight,
-            installedHeadingText: installed.firstElementChild?.textContent ?? "",
+            installedTitleText: installedTitle.textContent ?? "",
+            installedCountText: installedCount.textContent ?? "",
+            installedHeadingText: installedHeading.textContent ?? "",
+            installedCountWeight: countStyle.fontWeight,
+            installedTitleRight: installedTitle.getBoundingClientRect().right,
+            installedCountLeft: installedCount.getBoundingClientRect().left,
             sysOptionHeight: sysOpt.getBoundingClientRect().height,
             sampleOptionHeight: optRectBefore.height,
             sampleOptionWidth: optRectBefore.width,
+            sampleBoxWidth: sampleRect.width,
             farOptionHeight: farRect.height,
             farOptionWidth: farRect.width,
             sampleFontFamily: sampleStyle.fontFamily,
@@ -386,17 +399,23 @@ describe.skipIf(missing !== null)("FontPicker browser measurement (#6603)", () =
         expect(metrics.hasManualToggle).toBe(false);
         expect(metrics.hasManualInput).toBe(false);
         expect(metrics.triggerHeight).toBeGreaterThanOrEqual(34);
-        // Spec 8 C9 ④: row height 36px, heading 12/18 weight 600, installed group has count.
+        // Spec 8 C9 ④ + 12-10 F1: row height 36px, sample slot 96px, heading 12/18 weight 600,
+        // trailing dimmed count on right edge with zero "· N" inline count.
         expect(metrics.sysOptionHeight).toBeGreaterThanOrEqual(35);
         expect(metrics.sysOptionHeight).toBeLessThanOrEqual(37);
         expect(metrics.sampleOptionHeight).toBeGreaterThanOrEqual(35);
         expect(metrics.sampleOptionHeight).toBeLessThanOrEqual(37);
+        expect(metrics.sampleBoxWidth).toBeGreaterThanOrEqual(95);
+        expect(metrics.sampleBoxWidth).toBeLessThanOrEqual(97);
         expect(metrics.sampleOptionHeight - metrics.farOptionHeight).toBe(0);
         expect(metrics.sampleOptionWidth - metrics.farOptionWidth).toBe(0);
         expect(metrics.headingFontSize).toBe("12px");
         expect(metrics.headingLineHeight).toBe("18px");
         expect(Number(metrics.headingFontWeight)).toBeGreaterThanOrEqual(600);
-        expect(metrics.installedHeadingText).toContain("· 222");
+        expect(metrics.installedHeadingText).not.toContain("·");
+        expect(metrics.installedCountText).toBe("222");
+        expect(metrics.installedCountLeft).toBeGreaterThanOrEqual(metrics.installedTitleRight);
+        expect(Number(metrics.installedCountWeight)).toBeLessThan(Number(metrics.headingFontWeight));
         // Visible row sample applied with its own font; off-screen far row deferred.
         expect(metrics.sampleApplied).toBe("true");
         expect(metrics.sampleFontFamily).toContain("Apple SD Gothic Neo");
@@ -680,7 +699,7 @@ describe.skipIf(missing !== null)("FontPicker browser measurement (#6603)", () =
         return {
           groupTypes: groups.map((g) => g.getAttribute("data-font-group")),
           languageId: lang?.getAttribute("data-font-language"),
-          headingText: lang?.firstElementChild?.textContent,
+          headingText: lang?.querySelector("[data-font-group-title]")?.textContent,
           firstValue: lang?.querySelector('[role="option"]')?.getAttribute("data-value"),
           sampleText: sample?.textContent,
           overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -728,4 +747,112 @@ describe.skipIf(missing !== null)("FontPicker browser measurement (#6603)", () =
       await en.close();
     }
   }, 30_000);
+
+  it("supports top in-list search (F2), empty line + scroll restore on clear (F3), and stays 0px overflow across light, dark, and narrow 390px viewports (#6703)", async () => {
+    const viewports: Array<{
+      label: string;
+      scheme: "light" | "dark";
+      viewport: { width: number; height: number };
+    }> = [
+      { label: "light-wide", scheme: "light", viewport: { width: 1280, height: 800 } },
+      { label: "dark-wide", scheme: "dark", viewport: { width: 1280, height: 800 } },
+      { label: "light-narrow", scheme: "light", viewport: { width: 390, height: 800 } },
+    ];
+
+    for (const cfg of viewports) {
+      const { page, requests, errors, close } = await openHarness(cfg.scheme, {
+        families: makeLongFamilies(),
+        savedFontSans: "Sample Font 215",
+        viewport: cfg.viewport,
+      });
+      try {
+        await page.locator('[data-testid="font-list-load"]').click();
+        await page.locator('[data-testid="font-sans-picker"]').click();
+        const search = page.locator('[data-testid="font-sans-search"]');
+        await search.waitFor({ state: "visible" });
+
+        // Focus starts directly in the search input.
+        expect(
+          await page.evaluate(() => document.activeElement?.getAttribute("data-testid")),
+          cfg.label
+        ).toBe("font-sans-search");
+
+        // Korean alias search matches English-named Apple SD Gothic Neo with <mark> highlight and flat group.
+        await page.keyboard.type("산돌");
+        await page.locator('[data-testid="font-sans-group-search"]').waitFor({ state: "visible" });
+        const koSearch = await page.evaluate(() => {
+          const group = document.querySelector<HTMLElement>('[data-testid="font-sans-group-search"]')!;
+          const opt = group.querySelector<HTMLElement>('[role="option"]')!;
+          const mark = opt.querySelector<HTMLElement>("mark[data-font-match]");
+          const sample = opt.querySelector<HTMLElement>("[data-font-sample]");
+          return {
+            title: group.querySelector("[data-font-group-title]")?.textContent,
+            count: group.querySelector("[data-font-group-count]")?.textContent,
+            value: opt.getAttribute("data-value"),
+            markText: mark?.textContent,
+            optHeight: opt.getBoundingClientRect().height,
+            sampleWidth: sample?.getBoundingClientRect().width ?? 0,
+            overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          };
+        });
+        expect(koSearch.title, cfg.label).toBe("찾은 글꼴");
+        expect(koSearch.count, cfg.label).toBe("1");
+        expect(koSearch.value, cfg.label).toBe("Apple SD Gothic Neo");
+        expect(koSearch.markText, cfg.label).toBe("산돌");
+        expect(koSearch.optHeight, cfg.label).toBeGreaterThanOrEqual(35);
+        expect(koSearch.optHeight, cfg.label).toBeLessThanOrEqual(cfg.viewport.width < 600 ? 45 : 37);
+        expect(koSearch.sampleWidth, cfg.label).toBeGreaterThanOrEqual(95);
+        expect(koSearch.sampleWidth, cfg.label).toBeLessThanOrEqual(97);
+        expect(koSearch.overflowX, cfg.label).toBe(0);
+
+        // Zero matches -> single-line empty notice (F3).
+        await search.fill("zzzz-no-such-font");
+        const emptyLine = page.locator('[data-testid="font-sans-search-empty"]');
+        await emptyLine.waitFor({ state: "visible" });
+        expect(await emptyLine.textContent(), cfg.label).toBe("맞는 글꼴이 없어요.");
+
+        // Clear search -> previously chosen row ("Sample Font 215") scrolls back inside viewport (F3).
+        await page.locator('[data-testid="font-sans-search-clear"]').click();
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        const restored = await page.evaluate(() => {
+          const box = document.querySelector<HTMLElement>('[data-testid="font-sans-listbox"]')!;
+          const scroller = box.parentElement!;
+          const activeId = box.getAttribute("aria-activedescendant");
+          const activeEl = activeId ? document.getElementById(activeId) : null;
+          if (!activeEl) return null;
+          const cRect = scroller.getBoundingClientRect();
+          const viewTop = cRect.top + scroller.clientTop;
+          const viewBottom = viewTop + scroller.clientHeight;
+          const oRect = activeEl.getBoundingClientRect();
+          return {
+            activeValue: activeEl.getAttribute("data-value"),
+            scrollTop: scroller.scrollTop,
+            top: oRect.top,
+            bottom: oRect.bottom,
+            viewTop,
+            viewBottom,
+          };
+        });
+        expect(restored, cfg.label).not.toBeNull();
+        expect(restored!.activeValue, cfg.label).toBe("Sample Font 215");
+        expect(restored!.scrollTop, cfg.label).toBeGreaterThan(0);
+        expect(restored!.top, cfg.label).toBeGreaterThanOrEqual(restored!.viewTop - 1);
+        expect(restored!.bottom, cfg.label).toBeLessThanOrEqual(restored!.viewBottom + 1);
+
+        // ArrowDown moves focus from search input to listbox, then Escape closes cleanly.
+        await page.keyboard.press("ArrowDown");
+        expect(
+          await page.evaluate(() => document.activeElement?.getAttribute("data-testid")),
+          cfg.label
+        ).toBe("font-sans-listbox");
+        await page.keyboard.press("Escape");
+        await page.locator('[data-testid="font-sans-listbox"]').waitFor({ state: "hidden" });
+
+        expect(requests, cfg.label).toEqual([]);
+        expect(errors, cfg.label).toEqual([]);
+      } finally {
+        await close();
+      }
+    }
+  }, 45_000);
 });

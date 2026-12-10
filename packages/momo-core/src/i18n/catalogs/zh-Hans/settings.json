@@ -149,6 +149,7 @@
   "settings.appearance.threadLayoutFocus": "覆盖",
   "settings.invite.roleDetailMember": "可阅读并在频道中发言。",
   "settings.invite.roleDetailAdmin": "管理邀请和工作区设置。",
+  "settings.aiAside.close": "关闭详情面板",
   "settings.font.systemDefault": "系统字体 (默认)",
   "settings.font.systemMonoDefault": "系统等宽字体 (默认)",
   "settings.font.systemName": "系统字体",
@@ -160,9 +161,7 @@
   "settings.font.groupChineseSimplified": "简体中文字体",
   "settings.font.groupChineseTraditional": "繁体中文字体",
   "settings.font.groupInstalled": "此设备已安装的字体",
-  "settings.font.groupInstalledCount": "此设备已安装的字体 · {count, number}",
   "settings.font.groupInstalledMac": "此 Mac 已安装的字体",
-  "settings.font.groupInstalledMacCount": "此 Mac 已安装的字体 · {count, number}",
   "settings.font.notInstalled": "未安装",
   "settings.font.missingNotice": "此设备未安装“{name}”，因此改用系统字体显示。",
   "settings.font.missingMonoNotice": "此设备未安装“{name}”，因此改用系统等宽字体显示。",
@@ -175,5 +174,10 @@
   "settings.font.listRetry": "重试",
   "settings.font.listDenied": "没有查看已安装字体列表的权限。请在浏览器的站点设置中允许。",
   "settings.font.listUnsupported": "此浏览器无法读取已安装的字体列表，因此只能选择系统字体和列表中显示的字体。",
-  "settings.font.listEmpty": "未找到可加载的已安装字体。"
+  "settings.font.listEmpty": "未找到可加载的已安装字体。",
+  "settings.font.searchPlaceholder": "搜索字体名称",
+  "settings.font.searchClear": "清除搜索",
+  "settings.font.searchResultsGroup": "找到的字体",
+  "settings.font.searchEmpty": "没有匹配的字体。",
+  "settings.notifications.openSystemSettings": "打开系统设置"
 }

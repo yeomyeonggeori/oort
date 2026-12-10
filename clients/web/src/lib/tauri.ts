@@ -247,31 +247,71 @@ export async function setAppTheme(scheme: "light" | "dark" | "system"): Promise<
   }
 }
 
-// ---- installed font families (#6603) -----------------------------------------
+// ---- installed font families (#6603, #6703) ----------------------------------
+
+import type { FontLanguageGroup } from "@momo/core/design/fontGroups";
+
+export interface DesktopInstalledFont {
+  name: string;
+  localizedName?: string;
+  languages: FontLanguageGroup[];
+}
 
 export type DesktopInstalledFontsResult =
-  | { status: "ok"; families: string[] }
+  | { status: "ok"; families: string[]; fonts: DesktopInstalledFont[] }
   | { status: "unsupported" }
   | { status: "error" };
 
 /**
- * Read font family names installed on this Mac (`installed_fonts_list`, #6603).
- * Takes zero arguments and returns sanitized family name strings only (no file
- * paths, no bytes). Off macOS desktop this resolves immediately to
- * `{ status: "unsupported" }` without requesting `@tauri-apps/api/core`.
+ * Read installed font family names and supported CJK language markers on this
+ * Mac (`installed_fonts_list`, #6603, #6703). Takes zero arguments and returns
+ * sanitized family names, optional localized names, and closed language tags
+ * only (no file paths, no URLs, no bytes). Off macOS desktop this resolves
+ * immediately to `{ status: "unsupported" }` without requesting
+ * `@tauri-apps/api/core`.
  */
 export async function listDesktopInstalledFonts(): Promise<DesktopInstalledFontsResult> {
   if (!isMacDesktop()) return { status: "unsupported" };
   try {
     const raw = await invoke<unknown>("installed_fonts_list");
     if (!Array.isArray(raw)) return { status: "error" };
-    const { normalizeFontName } = await import("@momo/core/design/fontName");
-    const seen = new Set<string>();
+    const [{ normalizeFontName }, { normalizeFontKey, normalizeFontLanguageTags }] =
+      await Promise.all([
+        import("@momo/core/design/fontName"),
+        import("@momo/core/design/fontGroups"),
+      ]);
+    const byKey = new Map<string, DesktopInstalledFont>();
     for (const item of raw) {
-      const name = normalizeFontName(item);
-      if (name !== undefined && !name.startsWith(".")) seen.add(name);
+      if (typeof item !== "object" || item === null) continue;
+      const record = item as { name?: unknown; localizedName?: unknown; languages?: unknown };
+      if (!Array.isArray(record.languages)) continue;
+      const name = normalizeFontName(record.name);
+      if (name === undefined || name.startsWith(".")) continue;
+      const key = normalizeFontKey(name);
+      const rawLocalized = normalizeFontName(record.localizedName);
+      const localizedName =
+        rawLocalized !== undefined &&
+        !rawLocalized.startsWith(".") &&
+        normalizeFontKey(rawLocalized) !== key
+          ? rawLocalized
+          : undefined;
+      const languages = normalizeFontLanguageTags(record.languages);
+      const existing = byKey.get(key);
+      if (existing) {
+        if (!existing.localizedName && localizedName) existing.localizedName = localizedName;
+        if (languages.length > 0) {
+          existing.languages = normalizeFontLanguageTags([...existing.languages, ...languages]);
+        }
+      } else {
+        byKey.set(key, localizedName ? { name, localizedName, languages } : { name, languages });
+      }
     }
-    return { status: "ok", families: [...seen].sort((a, b) => a.localeCompare(b)) };
+    const fonts = [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name, "en"));
+    return {
+      status: "ok",
+      families: fonts.map((font) => font.name),
+      fonts,
+    };
   } catch {
     return { status: "error" };
   }
@@ -1325,7 +1365,8 @@ export async function notificationPermission(): Promise<DesktopNotificationPermi
   }
 }
 
-let permissionPromise: Promise<DesktopNotificationPermission> | null = null;
+/** The one ask of this run (#2684): set by the first ask, from a banner or from settings, and kept. */
+let askPromise: Promise<DesktopNotificationPermission> | null = null;
 
 /**
  * Ensure permission, asking at most once per app run.
@@ -1333,15 +1374,22 @@ let permissionPromise: Promise<DesktopNotificationPermission> | null = null;
  * The prompt is deliberately not fired at boot: an OS permission dialog before
  * someone has any reason to want notifications is the fastest way to get a
  * permanent "no". Call this at the moment a notification is first worth showing.
+ * On macOS the shell's ask is the OS permission alert itself (#2684), so the
+ * banner that asked waits for the answer and is shown after 허용 instead of
+ * being spent on the alert.
+ *
+ * Only the ask is kept for the run; the state is read every time. The shell
+ * reports the OS decision, which the person can change in 시스템 설정 › 알림
+ * while the app runs, and a kept answer would keep banners off after they
+ * turned them back on (or keep asking the shell to show what macOS drops).
  */
 export async function ensureNotificationPermission(): Promise<DesktopNotificationPermission> {
   if (!IS_TAURI) return "denied";
-  permissionPromise ??= (async () => {
-    const current = await notificationPermission();
-    if (current !== "default") return current;
-    return requestNotificationPermission();
-  })();
-  return permissionPromise;
+  const current = await notificationPermission();
+  if (current !== "default") return current;
+  // Concurrent first banners share the one ask; after it, an undecided state stays undecided.
+  askPromise ??= requestNotificationPermission();
+  return askPromise;
 }
 
 /**
@@ -1349,8 +1397,8 @@ export async function ensureNotificationPermission(): Promise<DesktopNotificatio
  * path still goes through `ensureNotificationPermission` so a first banner can
  * prompt when nobody opened settings.
  *
- * The result replaces the per-run cache, so a grant from settings is what
- * `showNotification` sees on the next event.
+ * An ask from settings counts as this run's ask, so a banner after it does not
+ * raise the OS alert a second time.
  */
 export async function requestNotificationPermission(): Promise<DesktopNotificationPermission> {
   if (!IS_TAURI) return "denied";
@@ -1362,8 +1410,23 @@ export async function requestNotificationPermission(): Promise<DesktopNotificati
   } catch {
     next = "denied";
   }
-  permissionPromise = Promise.resolve(next);
+  askPromise = Promise.resolve(next);
   return next;
+}
+
+/**
+ * Open 시스템 설정 › 알림 at oort (#2684) — the only way back after 허용 안 함,
+ * because macOS never asks a decided app again. `false` when nothing opened:
+ * a browser tab, another OS, or a shell build without the command.
+ */
+export async function openNotificationSettings(): Promise<boolean> {
+  if (!IS_TAURI) return false;
+  try {
+    await invoke("notification_settings_open");
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**

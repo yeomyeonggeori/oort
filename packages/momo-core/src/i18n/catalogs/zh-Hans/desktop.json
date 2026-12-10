@@ -1,1 +1,16 @@
-{}
+{
+  "desktop.adeDrawer.close": "关闭任务列表",
+  "desktop.agentWorkPanel.close": "关闭工作面板",
+  "desktop.terminalDock.expand": "展开终端",
+  "desktop.terminalDock.shortNotice": "窗口高度不足，已折叠终端",
+  "desktop.terminalDock.timelineAtMin": "时间线已达到最小高度",
+  "desktop.terminalDock.close": "关闭终端",
+  "desktop.workPanel.expandWide": "加宽面板",
+  "desktop.workPanel.narrowPanel": "缩窄面板",
+  "desktop.workPanel.close": "关闭工作会话",
+  "desktop.workConsole.expandDetail": "展开会话详情",
+  "desktop.workConsole.showSessionList": "显示会话列表",
+  "desktop.sessionList.search": "搜索会话",
+  "desktop.sessionList.groupByRepo": "分组方式: 仓库",
+  "desktop.sessionList.groupByStatus": "分组方式: 状态"
+}

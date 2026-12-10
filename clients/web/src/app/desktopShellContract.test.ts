@@ -277,9 +277,17 @@ describe("설치된 글꼴 목록 명령 계약 (#6603)", () => {
     expect(buildRs).toContain('"installed_fonts_list"');
   });
 
-  it("Rust 명령은 받는 인자 0개이고 문자열 목록만 돌려준다", () => {
+  it("Rust 명령은 받는 인자 0개이고 이름 · 지원 언어 표지만 담은 닫힌 구조체 목록을 돌려준다", () => {
     expect(installedFontsRs).toContain(
-      "pub async fn installed_fonts_list() -> Result<Vec<String>, String>"
+      "pub async fn installed_fonts_list() -> Result<Vec<InstalledFont>, String>"
     );
+    expect(installedFontsRs).toContain("pub struct InstalledFont");
+    expect(installedFontsRs).toContain("pub name: String");
+    expect(installedFontsRs).toContain("pub localized_name: Option<String>");
+    expect(installedFontsRs).toContain("pub languages: Vec<String>");
+    const prodCode = installedFontsRs.split("#[cfg(test)]")[0] ?? "";
+    expect(prodCode).not.toContain("kCTFontURLAttribute");
+    expect(prodCode).not.toContain("CFURL");
+    expect(prodCode).not.toContain("std::fs");
   });
 });

@@ -190,7 +190,7 @@ window.fetch = async (input: RequestInfo | URL) => {
   if (pathname.endsWith("/provider/default-ai")) {
     if (!isOperator) return forbiddenRes();
     return jsonRes({
-      schema: "momo.default_ai.v0",
+      schema: "momo.provider.default_ai.v0",
       teamAgent: null,
       summary: null,
       guardrail: null,
@@ -443,6 +443,15 @@ const CSS_FILES = [
   "src/design/ui/listbox-select.tsx",
   "src/design/ui/underline-tabs.tsx",
   "src/design/ui/button.tsx",
+  // 「모델과 키」(시안 10 H4, #6741): 표 · 키 카드 · 나머지 카드의 클래스도 컴파일한다.
+  "src/features/settings/AiDefaultsTable.tsx",
+  "src/features/aiHub/KeyConsoleLink.tsx",
+  "src/features/aiHub/TeamAiNextStepCard.tsx",
+  "src/features/aiHub/TeamAiHelperCard.tsx",
+  "src/features/aiHub/PersonalKeysOperatorSection.tsx",
+  "src/features/settings/TeamAiLimitsSection.tsx",
+  "src/design/ui/icon-button.tsx",
+  "src/design/ui/dropdown-menu.tsx",
 ];
 
 describe.skipIf(ACTIVE_ENGINES.length === 0)(
@@ -1266,6 +1275,154 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
           }
         },
         120_000
+      );
+
+      it(
+        `${engineName}: 「모델과 키」 카드 차례 · 묶음 둘 · 요약 쉬는 줄(칩 · 띠 · 탭 점) · 창 900 두 층 · 운영자/멤버 (시안 10 H4)`,
+        async () => {
+          const candidates = new Set<string>(["bg-canvas", "bg-surface", "text-ink", "app-pane", "route-region", "flex", "min-h-0", "min-w-0", "flex-1", "flex-col", "@container"]);
+          for (const rel of CSS_FILES) {
+            const src = readFileSync(join(WEB_ROOT, rel), "utf8");
+            for (const tok of quotedClassTokens(src)) candidates.add(tok);
+          }
+          const [css, harnessJs, playwright] = await Promise.all([compileTokensCss(candidates), buildHarnessJs(), import("playwright")]);
+          // 캡처는 MOMO_CAPTURE_DIR이 있을 때만 남긴다(시험 자체는 잰 값으로 판정).
+          const captureDir = process.env.MOMO_CAPTURE_DIR?.trim() || null;
+          const browser = await playwright[engineName].launch({ headless: true });
+          try {
+            const scenes: ReadonlyArray<{
+              role: "operator" | "member";
+              memory: "on" | "summary-unset";
+              width: number;
+            }> = [
+              { role: "operator", memory: "on", width: 1280 },
+              { role: "operator", memory: "summary-unset", width: 1280 },
+              { role: "member", memory: "on", width: 1280 },
+              { role: "member", memory: "summary-unset", width: 1280 },
+              { role: "operator", memory: "summary-unset", width: 900 },
+            ];
+            for (const scene of scenes) {
+              for (const scheme of ["light", "dark"] as const) {
+                const tag = `${scene.role}/${scene.memory}/${scene.width}/${scheme}`;
+                const ctx = await browser.newContext({ viewport: { width: scene.width, height: 1400 }, colorScheme: scheme, locale: "ko-KR" });
+                try {
+                  const page = await ctx.newPage();
+                  const pageErrors: string[] = [];
+                  page.on("pageerror", (err) => pageErrors.push(err.stack ?? err.message));
+                  await page.route("http://oort.test/**", (route) => {
+                    const url = new URL(route.request().url());
+                    if (url.pathname === "/harness.js") {
+                      return route.fulfill({ status: 200, contentType: "application/javascript; charset=utf-8", body: harnessJs });
+                    }
+                    return route.fulfill({
+                      status: 200,
+                      contentType: "text/html; charset=utf-8",
+                      body: shellPageHtml(css, scheme, scene.role, "/ai/team-keys", scene.memory),
+                    });
+                  });
+                  await page.goto("http://oort.test/", { waitUntil: "load" });
+                  await page.waitForFunction(() => Boolean((window as unknown as { __aiHubMounted?: boolean }).__aiHubMounted), undefined, { timeout: 5_000 });
+                  await page.waitForSelector('[data-testid="ai-defaults"] [data-testid="ai-default-summary"]', { timeout: 5000 });
+                  await page.waitForSelector(scene.role === "operator" ? '[data-testid="ai-link-row"]' : '[data-testid="operator-notice"]', { timeout: 5000 });
+                  if (scene.role === "operator") await page.waitForSelector('[data-testid="ai-cohosted"]', { timeout: 5000 });
+                  if (scene.memory === "summary-unset") await page.waitForSelector('[data-testid="ai-default-summary-resting-band"]', { timeout: 5000 });
+                  else await page.waitForTimeout(120);
+                  const m = await page.evaluate(() => {
+                    const pane = document.querySelector<HTMLElement>('[data-testid="ai-team-keys"]')!;
+                    const top = [...pane.children] as HTMLElement[];
+                    const testIdOf = (el: HTMLElement) => el.dataset.testid ?? el.querySelector<HTMLElement>("[data-testid]")?.dataset.testid ?? "?";
+                    const px = (v: string) => Math.round(parseFloat(v));
+                    const rows = [...document.querySelectorAll<HTMLElement>('[data-testid="ai-defaults-table"] li[data-audience]')];
+                    const rowGeom = rows.map((li) => {
+                      const f = li.querySelector<HTMLElement>('[data-slot="feature"]')!.getBoundingClientRect();
+                      const c = li.querySelector<HTMLElement>('[data-slot="choice"]')!.getBoundingClientRect();
+                      return { id: li.dataset.testid, twoLayers: c.top >= f.bottom - 1, sideBySide: Math.abs(c.top - f.top) < 2 && c.left > f.left };
+                    });
+                    const controls = [...document.querySelectorAll<HTMLElement>('[data-testid="ai-defaults-table"] [role="combobox"], [data-testid="ai-defaults-table"] [data-readonly-value]')].map((el) => {
+                      const cs = getComputedStyle(el);
+                      return { kind: el.matches("[data-readonly-value]") ? "readonly" : "select", h: Math.round(el.getBoundingClientRect().height), border: cs.borderTopStyle === "none" || px(cs.borderTopWidth) === 0 ? 0 : px(cs.borderTopWidth), bg: cs.backgroundColor, padL: cs.paddingLeft };
+                    });
+                    const groupHeads = [...document.querySelectorAll<HTMLElement>('section[data-testid^="ai-defaults-group-"] > [data-defaults-group-head] h3')].map((h) => {
+                      const cs = getComputedStyle(h);
+                      return { text: h.textContent, size: cs.fontSize, weight: cs.fontWeight };
+                    });
+                    const chip = document.querySelector<HTMLElement>('[data-testid="ai-default-summary-resting-chip"]');
+                    const band = document.querySelector<HTMLElement>('[data-testid="ai-default-summary-resting-band"]');
+                    const surfaceMuted = getComputedStyle(document.documentElement).getPropertyValue("--surface-muted").trim();
+                    // 같은 화면의 `--surface-muted` 면(표 카드 머리의 아이콘 칸)에서 계산된 색을 읽는다(런타임 스타일 쓰기 0).
+                    const tile = document.querySelector<HTMLElement>('[data-testid="ai-defaults"] [data-card-head-icon]')!;
+                    const surfaceMutedRgb = getComputedStyle(tile).backgroundColor;
+                    const row = document.querySelector<HTMLElement>('[data-testid="ai-link-row"]');
+                    return {
+                      order: top.map(testIdOf),
+                      allCards: top.every((el) => el.hasAttribute("data-ui-card")),
+                      groupHeads,
+                      rowCount: rows.length,
+                      rowGeom,
+                      controls,
+                      surfaceMuted,
+                      surfaceMutedRgb,
+                      chipCount: document.querySelectorAll('[data-testid="ai-defaults"] [data-status-chip]').length,
+                      chip: chip ? { h: Math.round(chip.getBoundingClientRect().height), size: getComputedStyle(chip).fontSize, weight: getComputedStyle(chip).fontWeight, padL: getComputedStyle(chip).paddingLeft } : null,
+                      bandCount: document.querySelectorAll('[data-testid$="-resting-band"]').length,
+                      band: band ? { h: Math.round(band.getBoundingClientRect().height) } : null,
+                      tabDot: document.querySelectorAll('[data-testid="ai-hub-tab-teamKeys"] [data-underline-tab-dot]').length,
+                      dashed: [...pane.querySelectorAll<HTMLElement>("*")].filter((el) => getComputedStyle(el).borderTopStyle === "dashed").length,
+                      underlinedLinks: [...pane.querySelectorAll<HTMLElement>("a")].filter((a) => getComputedStyle(a).textDecorationLine.includes("underline")).map((a) => `${a.closest("[data-testid]")?.getAttribute("data-testid")}:${a.textContent}`),
+                      rowButtons: row ? [...row.querySelectorAll<HTMLElement>("button")].filter((b) => b.dataset.testid !== "ai-link-row-more").map((b) => b.dataset.testid) : null,
+                      keyText: pane.textContent?.includes("7c1e") ?? false,
+                      docOverflow: document.documentElement.scrollWidth > window.innerWidth,
+                      paneWidth: Math.round(pane.getBoundingClientRect().width),
+                    };
+                  });
+                  expect(pageErrors, `${tag} errors`).toEqual([]);
+                  expect(m.order[0], `${tag} first card`).toBe("ai-defaults");
+                  expect(m.order[1], `${tag} second card`).toBe("ai-hub-pane-teamKeys");
+                  if (scene.role === "operator") expect(m.order[2], `${tag} third card`).toBe("ai-cohosted");
+                  else expect(m.order, `${tag} no hermes`).not.toContain("ai-cohosted");
+                  expect(m.allCards, `${tag} cards only`).toBe(true);
+                  expect(m.groupHeads.map((g) => g.text), `${tag} heads`).toEqual(["팀 모두", "나만"]);
+                  for (const g of m.groupHeads) expect([g.size, g.weight], `${tag} head type`).toEqual(["12px", "600"]);
+                  expect(m.rowCount, `${tag} rows`).toBe(6);
+                  for (const c of m.controls) expect(c.h, `${tag} control ${c.kind} height`).toBe(36);
+                  for (const c of m.controls.filter((x) => x.kind === "readonly")) {
+                    expect(c.border, `${tag} readonly border`).toBe(0);
+                    expect(c.bg, `${tag} readonly face`).toBe(m.surfaceMutedRgb);
+                  }
+                  const resting = scene.memory === "summary-unset";
+                  expect([m.chipCount, m.bandCount, m.tabDot], `${tag} resting`).toEqual(resting ? [1, 1, 1] : [0, 0, 0]);
+                  expect(m.dashed, `${tag} dashed`).toBe(0);
+                  expect(m.underlinedLinks, `${tag} underline`).toEqual([]);
+                  expect(m.docOverflow, `${tag} overflow`).toBe(false);
+                  if (scene.role === "operator") {
+                    expect(m.rowButtons, `${tag} key row buttons`).toEqual(["ai-link-check"]);
+                    expect(m.controls.some((c) => c.kind === "select"), `${tag} operator selects`).toBe(true);
+                  } else {
+                    expect(m.keyText, `${tag} no key value`).toBe(false);
+                    expect(m.rowButtons, `${tag} no key row`).toBeNull();
+                  }
+                  if (scene.width === 900) {
+                    for (const r of m.rowGeom) expect(r.twoLayers, `${tag} ${r.id} two layers`).toBe(true);
+                  } else {
+                    for (const r of m.rowGeom) expect(r.sideBySide, `${tag} ${r.id} side by side`).toBe(true);
+                  }
+                  if (captureDir) {
+                    const { mkdirSync, writeFileSync } = await import("node:fs");
+                    mkdirSync(captureDir, { recursive: true });
+                    const name = `${engineName}-${scene.role}-${scene.memory}-${scene.width}-${scheme}`;
+                    await page.screenshot({ path: join(captureDir, `${name}.png`), fullPage: true });
+                    writeFileSync(join(captureDir, `${name}.json`), JSON.stringify(m, null, 2));
+                  }
+                } finally {
+                  await ctx.close();
+                }
+              }
+            }
+          } finally {
+            await browser.close();
+          }
+        },
+        180_000
       );
     }
   }

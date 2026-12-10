@@ -2,6 +2,7 @@ import { forwardRef, useId, useImperativeHandle, useRef, useState, type Keyboard
 import { X } from "lucide-react";
 import { isComposingEvent, suggestRowKey } from "@momo/core/features/chat/composerKeys";
 import type { Expression } from "@momo/core/features/expressions/types";
+import { IconButton } from "@/design/ui/icon-button";
 import { moveTarget, rovingStop } from "@/features/attachments/trayModel";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { ExpressionImage } from "./ExpressionImage";
@@ -124,18 +125,18 @@ export const ComposerExpressionSuggest = forwardRef<
             </button>
           ))}
         </div>
-        <button
+        <IconButton
           ref={register(muteStop)}
-          type="button"
+          size="sm"
           tabIndex={stop === muteStop ? 0 : -1}
-          aria-label={formatMessage("expressions.suggest.mute")}
+          label={formatMessage("expressions.suggest.mute")}
           data-testid={muteTestId}
-          className="tap-target flex size-control-sm shrink-0 items-center justify-center rounded-full text-ink-muted press hover:bg-surface-hover hover:text-ink focus-visible:focus-ring"
+          className="tap-target text-ink-muted hover:text-ink"
           onFocus={() => setRemembered(muteStop)}
           onClick={onMute}
         >
           <X className="size-4" aria-hidden="true" />
-        </button>
+        </IconButton>
       </div>
     </div>
   );

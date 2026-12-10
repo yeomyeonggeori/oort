@@ -259,12 +259,31 @@ describe("what is signed from what was typed", () => {
       "spawn_prompt_invalid",
       "spawn_nonce_reused",
       "pool_exhausted",
+      "spawn_tool_invalid",
+      "classification_pending",
+      "dm_agent_consent_required",
       "never_heard_of_it",
     ]) {
       const line = callFailureLine(new ApiError(409, "x", code));
       expect(line, code).toMatch(/요\.$/);
       expect(line, code).not.toContain(code);
     }
+  });
+});
+
+describe("the refusal table has no empty row (#6739)", () => {
+  it("classification pending, a group DM without consent and a tool that is off each say their own sentence", () => {
+    const fallback = callFailureLine(new ApiError(409, "x", "never_heard_of_it"));
+    const prompt = callFailureLine(new ApiError(400, "x", "spawn_prompt_invalid"));
+    const pending = callFailureLine(new ApiError(409, "x", "classification_pending"));
+    const consent = callFailureLine(new ApiError(409, "x", "dm_agent_consent_required"));
+    const toolOff = callFailureLine(new ApiError(400, "x", "spawn_tool_invalid"));
+    expect(pending).toBe("이 개인 에이전트의 분류가 아직 정해지지 않아 부를 수 없어요. 분류가 정해진 뒤 다시 불러 주세요.");
+    expect(consent).toBe("이 그룹 대화에서는 개인 에이전트가 일을 시작할 수 없어요. 에이전트와 나만 있는 대화에서 불러 주세요.");
+    expect(toolOff).toBe("이 워크스페이스에서 이 도구가 꺼져 있어요. 관리자에게 도구를 켜 달라고 해 주세요.");
+    expect(new Set([fallback, prompt, pending, consent, toolOff]).size).toBe(5);
+    // An unknown code keeps today's default sentence.
+    expect(fallback).toBe("내 맥을 부르지 못했어요. 연결을 확인한 뒤 다시 불러 주세요.");
   });
 });
 

@@ -196,6 +196,7 @@
   "settings.notifications.phoneDelaySaveFailed": "폰 알림 늦추기를 저장하지 못했어요. 잠시 후 다시 시도하세요.",
   "settings.notifications.threadReplyName": "참여한 스레드의 새 답글",
   "settings.notifications.threadReplyDescription": "따라가는 스레드에 남이 쓴 새 답글이에요.",
+  "settings.notifications.openSystemSettings": "시스템 설정 열기",
   "settings.myTheme.title": "내 테마",
   "settings.myTheme.description": "지금 모양에서 시작해 색을 고치고 이름을 붙여 저장해요. 이 기기에만 저장돼요.",
   "settings.myTheme.count": "{count, number} / {max, number}",
@@ -434,6 +435,7 @@
   "settings.bubble.swatchLabel": "{group}, {name}",
   "settings.invite.roleDetailMember": "채널을 읽고 써요.",
   "settings.invite.roleDetailAdmin": "초대와 워크스페이스 설정을 다뤄요.",
+  "settings.aiAside.close": "곁판 닫기",
   "settings.font.systemDefault": "시스템 서체 (기본)",
   "settings.font.systemMonoDefault": "시스템 고정폭 서체 (기본)",
   "settings.font.systemName": "시스템 서체",
@@ -445,9 +447,7 @@
   "settings.font.groupChineseSimplified": "중국어 간체 글꼴",
   "settings.font.groupChineseTraditional": "중국어 번체 글꼴",
   "settings.font.groupInstalled": "이 기기에 설치된 글꼴",
-  "settings.font.groupInstalledCount": "이 기기에 설치된 글꼴 · {count, number}",
   "settings.font.groupInstalledMac": "이 맥에 설치된 글꼴",
-  "settings.font.groupInstalledMacCount": "이 맥에 설치된 글꼴 · {count, number}",
   "settings.font.notInstalled": "이 기기에 없음",
   "settings.font.missingNotice": "「{name}」 글꼴이 이 기기에 없어 시스템 서체로 보여요.",
   "settings.font.missingMonoNotice": "「{name}」 글꼴이 이 기기에 없어 시스템 고정폭 서체로 보여요.",
@@ -460,5 +460,9 @@
   "settings.font.listRetry": "다시 시도",
   "settings.font.listDenied": "글꼴 목록을 볼 권한이 없어요. 브라우저의 사이트 설정에서 허용해 주세요.",
   "settings.font.listUnsupported": "이 브라우저에서는 설치된 글꼴 목록을 읽을 수 없어, 시스템 서체와 목록에 보이는 글꼴만 고를 수 있어요.",
-  "settings.font.listEmpty": "불러올 수 있는 설치 글꼴이 없어요."
+  "settings.font.listEmpty": "불러올 수 있는 설치 글꼴이 없어요.",
+  "settings.font.searchPlaceholder": "글꼴 이름 찾기",
+  "settings.font.searchClear": "찾기 지우기",
+  "settings.font.searchResultsGroup": "찾은 글꼴",
+  "settings.font.searchEmpty": "맞는 글꼴이 없어요."
 }

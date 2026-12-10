@@ -242,4 +242,54 @@ describe("IconButton 런타임 계약", () => {
     expect(idleRun.onSubmit).toHaveBeenCalledTimes(1);
     expect(idleRun.onOuterClick).toHaveBeenCalledTimes(1);
   });
+
+  it("빈 이름(빈 문자열 · 공백)은 개발 모드에서 경고하고, 정상 이름은 경고하지 않는다 (#6673)", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const cleanupMount = () => {
+      act(() => root?.unmount());
+      host?.remove();
+      root = null;
+      host = null;
+    };
+    try {
+      mountIconButton({ label: "검색 열기" });
+      expect(warn).not.toHaveBeenCalled();
+      cleanupMount();
+
+      mountIconButton({ label: "" });
+      expect(warn).toHaveBeenCalledTimes(1);
+      cleanupMount();
+
+      mountIconButton({ label: "   " });
+      expect(warn).toHaveBeenCalledTimes(2);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("넘겨받은 속성(...props)이 label(aria-label)을 덮거나 네이티브 title을 붙이지 못한다 (#6673)", () => {
+    const injected = {
+      label: "원래 이름",
+      "aria-label": "덮어쓴 이름",
+      title: "기본 툴팁",
+    } as unknown as Omit<IconButtonProps, "children">;
+    const { button } = mountIconButton(injected);
+    expect(button.getAttribute("aria-label")).toBe("원래 이름");
+    expect(button.hasAttribute("title")).toBe(false);
+  });
+
+  it("규격 문서 상태 절에 진행 중(busy) 낭독의 「사용할 수 없음」 동작이 적혀 있다 (#6673)", () => {
+    const section = /^## 아이콘 단추[^\n]*\n([\s\S]*?)(?=^## )/m.exec(LEDGER)?.[1] ?? "";
+    const statusSection = /^### 상태\n([\s\S]*?)(?=^### )/m.exec(section)?.[1] ?? "";
+    expect(statusSection).toContain("사용할 수 없음");
+  });
+
+  it("규격 문서 크기 절에 기본 원과 자리별 허용 반경 토큰이 적혀 있다 (#6673)", () => {
+    const section = /^## 아이콘 단추[^\n]*\n([\s\S]*?)(?=^## )/m.exec(LEDGER)?.[1] ?? "";
+    const sizeSection = /^### 크기\n([\s\S]*?)(?=^### )/m.exec(section)?.[1] ?? "";
+    expect(sizeSection).toContain("rounded-full");
+    expect(sizeSection).toContain("rounded-sm");
+    expect(sizeSection).toContain("rounded-md");
+    expect(sizeSection).toContain("rounded-lg");
+  });
 });
