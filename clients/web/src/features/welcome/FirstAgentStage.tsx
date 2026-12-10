@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   AppWindow,
   ArrowLeft,
@@ -65,7 +65,6 @@ import { OnboardingFrame } from "@/features/onboarding/guide/OnboardingFrame";
 import {
   memberFor,
   rosterQueryKey,
-  useChannels,
   useDirectory,
   workspaceIdentityKey,
 } from "@/features/workspace/useWorkspace";
@@ -90,8 +89,9 @@ import {
   HarnessLoginDialog,
   type HarnessLoginFixture,
 } from "./harnessLogin/HarnessLoginDialog";
+import { useOnboardingFlowSlot } from "./onboardingFlowSlot";
 import { PersonalAgentAliasDialog } from "./PersonalAgentAliasDialog";
-import { isDefaultWelcomeChannel } from "./welcomeKickoff";
+import { useWelcomeChannelId, welcomeChannelHash } from "./useWelcomeChannel";
 
 // Reading this as: onboarding (첫 실행 「내 컴퓨터의 에이전트」, #6616 · 시안 12 L1 ·
 // ADR-0228 로2) for internal team users on web+Tauri, density 6/10, motion 1/10.
@@ -158,10 +158,6 @@ function captureFixture(pose: FirstAgentCapturePose | null): {
   }
 }
 
-function channelHref(channelId: string): string {
-  return channelId === "" ? "/" : `/c/${channelId}`;
-}
-
 export function FirstAgentStage({
   onContinue,
   onSkip,
@@ -182,6 +178,10 @@ export function FirstAgentStage({
   port?: PersonalAgentPort;
 }) {
   const reentry = mode === "reentry";
+  // 들어온 뒤 온보딩 틀 안(#6816): 머리 줄 · 진행 점 · 「건너뛰기」 · 「계속」을 틀이 그린다.
+  // 이 장은 그 단추가 눌렸을 때 돌 자기 손만 틀에 맡긴다(같은 단추가 두 벌 서지 않게).
+  const flowSlot = useOnboardingFlowSlot();
+  const framed = flowSlot !== null && !reentry;
   const formatMessage = useFormatMessage();
   const { workspaceId, session } = useSession();
   const queryClient = useQueryClient();
@@ -213,7 +213,6 @@ export function FirstAgentStage({
   >(null);
 
   const { directory } = useDirectory(workspaceId);
-  const { groups } = useChannels(workspaceId);
   const self = memberFor(directory, session.member.id);
   const canConnectPersonal = memberCanConnectPersonalAgent(self ?? session.member);
 
@@ -284,8 +283,10 @@ export function FirstAgentStage({
       const row = rowRefs.current[intent.harness];
       if (row?.isConnected) {
         row.focus();
+      } else if (continueButtonRef.current) {
+        continueButtonRef.current.focus();
       } else {
-        continueButtonRef.current?.focus();
+        flowSlot?.focusPrimary();
       }
       return;
     }
@@ -295,18 +296,9 @@ export function FirstAgentStage({
     if (opener?.isConnected) {
       opener.focus();
     }
-  }, [aliasFor]);
+  }, [aliasFor, flowSlot]);
 
-  const welcomeChannel = useMemo(() => {
-    return (
-      groups.channels.find((channel) =>
-        isDefaultWelcomeChannel({ kind: channel.kind, name: channel.name })
-      ) ??
-      groups.channels[0] ??
-      null
-    );
-  }, [groups.channels]);
-  const welcomeChannelId = welcomeChannel?.id ?? "";
+  const welcomeChannelId = useWelcomeChannelId(workspaceId);
 
   const dots =
     reentry || self == null
@@ -356,7 +348,7 @@ export function FirstAgentStage({
       closeReentry();
       return;
     }
-    setFirstAgentResumeHash(`#${channelHref(welcomeChannelId)}`);
+    setFirstAgentResumeHash(welcomeChannelHash(welcomeChannelId));
     writeFirstAgentMarker(workspaceId, "skipped");
     (onSkip ?? onContinue)();
   }, [closeReentry, onContinue, onSkip, reentry, welcomeChannelId, workspaceId]);
@@ -370,11 +362,26 @@ export function FirstAgentStage({
       seedComposerText(workspaceId, welcomeChannelId, firstMentionDraft(lastConnected.handle));
       markFirstAgentFocusTarget();
     }
-    const href = `#${channelHref(welcomeChannelId)}`;
-    setFirstAgentResumeHash(href);
+    setFirstAgentResumeHash(welcomeChannelHash(welcomeChannelId));
     writeFirstAgentMarker(workspaceId, "done");
     onContinue();
   }, [closeReentry, lastConnected, onContinue, reentry, welcomeChannelId, workspaceId]);
+
+  // 틀 안이면 틀의 「계속」 · 「지금은 건너뛰기」가 이 장의 손을 부른다(#6816).
+  useEffect(() => {
+    if (!framed || flowSlot === null) return;
+    flowSlot.setStepActions({ primary: handleContinue, skip: handleSkip });
+    return () => flowSlot.setStepActions(null);
+  }, [flowSlot, framed, handleContinue, handleSkip]);
+
+  // 끝 장의 「연결됨 · @이름」 칩은 이 장의 줄이 「연결됨」을 그리는 값과 같은 값을 읽는다:
+  // 이번에 연결한 에이전트, 없으면 서버가 켜진 것으로 돌려준 내 개인 에이전트.
+  const connectedForFlow =
+    lastConnected?.handle ?? personalAgents.find((agent) => agent.enabled)?.handle ?? null;
+  useEffect(() => {
+    if (!framed || flowSlot === null || connectedForFlow === null || connectedForFlow === "") return;
+    flowSlot.reportConnected(connectedForFlow);
+  }, [connectedForFlow, flowSlot, framed]);
 
   const HeaderIcon = view === "browser" ? AppWindow : Laptop;
 
@@ -405,8 +412,10 @@ export function FirstAgentStage({
             }
           : null;
 
+  const StageShell = framed ? FlowStageShell : OnboardingFrame;
+
   return (
-    <OnboardingFrame
+    <StageShell
       top={
         <header
           className="onboarding-step-chrome"
@@ -482,16 +491,18 @@ export function FirstAgentStage({
                   <p className="local-agent-empty-detail">
                     {formatMessage(emptyStateCopy.detailKey)}
                   </p>
-                  <Button
-                    ref={continueButtonRef}
-                    type="button"
-                    size="sm"
-                    className="tap-target"
-                    onClick={handleContinue}
-                    data-testid="first-agent-continue"
-                  >
-                    {formatMessage(LOCAL_AGENT_STAGE_KEYS.continue)}
-                  </Button>
+                  {!framed && (
+                    <Button
+                      ref={continueButtonRef}
+                      type="button"
+                      size="sm"
+                      className="tap-target"
+                      onClick={handleContinue}
+                      data-testid="first-agent-continue"
+                    >
+                      {formatMessage(LOCAL_AGENT_STAGE_KEYS.continue)}
+                    </Button>
+                  )}
                 </div>
               </Card>
             ) : (
@@ -721,30 +732,32 @@ export function FirstAgentStage({
                   {formatMessage(LOCAL_AGENT_STAGE_KEYS.loginHelp)}
                 </p>
 
-                <div className="local-agent-foot">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="tap-target"
-                    onClick={handleSkip}
-                    data-testid="first-agent-skip"
-                  >
-                    {formatMessage(
-                      reentry ? LOCAL_AGENT_STAGE_KEYS.close : LOCAL_AGENT_STAGE_KEYS.skip
-                    )}
-                  </Button>
-                  <Button
-                    ref={continueButtonRef}
-                    type="button"
-                    size="sm"
-                    className="tap-target"
-                    onClick={handleContinue}
-                    data-testid="first-agent-continue"
-                  >
-                    {formatMessage(LOCAL_AGENT_STAGE_KEYS.continue)}
-                  </Button>
-                </div>
+                {!framed && (
+                  <div className="local-agent-foot">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="tap-target"
+                      onClick={handleSkip}
+                      data-testid="first-agent-skip"
+                    >
+                      {formatMessage(
+                        reentry ? LOCAL_AGENT_STAGE_KEYS.close : LOCAL_AGENT_STAGE_KEYS.skip
+                      )}
+                    </Button>
+                    <Button
+                      ref={continueButtonRef}
+                      type="button"
+                      size="sm"
+                      className="tap-target"
+                      onClick={handleContinue}
+                      data-testid="first-agent-continue"
+                    >
+                      {formatMessage(LOCAL_AGENT_STAGE_KEYS.continue)}
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -777,6 +790,11 @@ export function FirstAgentStage({
           setForbiddenRefused(true);
         }}
       />
-    </OnboardingFrame>
+    </StageShell>
   );
+}
+
+/** 틀 안의 장(#6816): 바닥 · 머리 줄은 틀이 그리므로 내용만 세운다. */
+function FlowStageShell({ children }: { top?: ReactNode; children: ReactNode }) {
+  return <>{children}</>;
 }

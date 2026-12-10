@@ -39,5 +39,20 @@
   "onboarding.phoneFinish.macAgentDetail": "Une fois connectés dans l’app Mac, vous pouvez aussi les appeler depuis votre téléphone.",
   "onboarding.phoneHome.macAgentDetail": "Les agents connectés dans l’app Mac apparaissent ici.",
   "onboarding.phoneHome.macAgentClose": "Fermer l’aide sur la connexion des agents",
-  "onboarding.phoneHome.agentAnswersWhenMacOn": "Répond quand votre Mac est allumé"
+  "onboarding.phoneHome.agentAnswersWhenMacOn": "Répond quand votre Mac est allumé",
+  "onboarding.flow.back": "Retour",
+  "onboarding.flow.continue": "Continuer",
+  "onboarding.flow.start": "Commencer avec oort",
+  "onboarding.flow.skip": "Passer pour l’instant",
+  "onboarding.flow.welcomeTitle": "Bien démarrer avec oort",
+  "onboarding.flow.welcomeDetail": "Choisissez une apparence, accordez les autorisations et connectez l’agent de votre ordinateur. Cela prend environ une minute.",
+  "onboarding.flow.welcomeLook": "Choisir une apparence",
+  "onboarding.flow.welcomeAccess": "Connexions et autorisations",
+  "onboarding.flow.welcomeAgent": "Connecter un agent",
+  "onboarding.flow.doneTitle": "Tout est prêt",
+  "onboarding.flow.doneDetail": "Quelques raccourcis utiles à connaître.",
+  "onboarding.flow.shortcutSearch": "Rechercher et naviguer",
+  "onboarding.flow.shortcutSidebar": "Replier ou déplier la barre latérale",
+  "onboarding.flow.shortcutTerminal": "Ouvrir le terminal",
+  "onboarding.flow.connectedChip": "Connecté · @{handle}"
 }

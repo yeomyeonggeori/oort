@@ -39,5 +39,20 @@
   "onboarding.phoneFinish.macAgentDetail": "在 Mac 應用程式中連接後，也能在手機上呼叫。",
   "onboarding.phoneHome.macAgentDetail": "在 Mac 應用程式中連接後會顯示在這裡。",
   "onboarding.phoneHome.macAgentClose": "關閉代理連接提示",
-  "onboarding.phoneHome.agentAnswersWhenMacOn": "Mac 開著時會回覆"
+  "onboarding.phoneHome.agentAnswersWhenMacOn": "Mac 開著時會回覆",
+  "onboarding.flow.back": "返回",
+  "onboarding.flow.continue": "繼續",
+  "onboarding.flow.start": "開始使用 oort",
+  "onboarding.flow.skip": "暫時略過",
+  "onboarding.flow.welcomeTitle": "開始使用 oort",
+  "onboarding.flow.welcomeDetail": "選擇外觀、允許權限，並連接本機上的智慧代理。大約一分鐘就能完成。",
+  "onboarding.flow.welcomeLook": "選擇外觀",
+  "onboarding.flow.welcomeAccess": "連結與權限",
+  "onboarding.flow.welcomeAgent": "連接智慧代理",
+  "onboarding.flow.doneTitle": "一切就緒",
+  "onboarding.flow.doneDetail": "幾個值得記住的快速鍵。",
+  "onboarding.flow.shortcutSearch": "搜尋與跳轉",
+  "onboarding.flow.shortcutSidebar": "收合或展開側邊欄",
+  "onboarding.flow.shortcutTerminal": "開啟終端機",
+  "onboarding.flow.connectedChip": "已連接 · @{handle}"
 }

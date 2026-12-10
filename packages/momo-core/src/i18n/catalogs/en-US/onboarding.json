@@ -320,5 +320,20 @@
   "onboarding.phoneFinish.macAgentDetail": "Once connected in the Mac app, you can call them from your phone too.",
   "onboarding.phoneHome.macAgentDetail": "Agents you connect in the Mac app show up here.",
   "onboarding.phoneHome.macAgentClose": "Dismiss agent connection tip",
-  "onboarding.phoneHome.agentAnswersWhenMacOn": "Replies while your Mac is on"
+  "onboarding.phoneHome.agentAnswersWhenMacOn": "Replies while your Mac is on",
+  "onboarding.flow.back": "Back",
+  "onboarding.flow.continue": "Continue",
+  "onboarding.flow.start": "Start using oort",
+  "onboarding.flow.skip": "Skip for now",
+  "onboarding.flow.welcomeTitle": "Get started with oort",
+  "onboarding.flow.welcomeDetail": "Pick a look, allow permissions, and connect the agent on your computer. It takes about a minute.",
+  "onboarding.flow.welcomeLook": "Pick a look",
+  "onboarding.flow.welcomeAccess": "Connections and permissions",
+  "onboarding.flow.welcomeAgent": "Connect an agent",
+  "onboarding.flow.doneTitle": "You're all set",
+  "onboarding.flow.doneDetail": "A few shortcuts worth knowing.",
+  "onboarding.flow.shortcutSearch": "Search and jump",
+  "onboarding.flow.shortcutSidebar": "Collapse or expand the sidebar",
+  "onboarding.flow.shortcutTerminal": "Open the terminal",
+  "onboarding.flow.connectedChip": "Connected · @{handle}"
 }

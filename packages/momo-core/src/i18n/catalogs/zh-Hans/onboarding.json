@@ -39,5 +39,20 @@
   "onboarding.phoneFinish.macAgentDetail": "在 Mac 应用中连接后，也可以在手机上调用。",
   "onboarding.phoneHome.macAgentDetail": "在 Mac 应用中连接后会显示在这里。",
   "onboarding.phoneHome.macAgentClose": "关闭智能体连接提示",
-  "onboarding.phoneHome.agentAnswersWhenMacOn": "Mac 开着时会回复"
+  "onboarding.phoneHome.agentAnswersWhenMacOn": "Mac 开着时会回复",
+  "onboarding.flow.back": "返回",
+  "onboarding.flow.continue": "继续",
+  "onboarding.flow.start": "开始使用 oort",
+  "onboarding.flow.skip": "暂时跳过",
+  "onboarding.flow.welcomeTitle": "开始使用 oort",
+  "onboarding.flow.welcomeDetail": "选择外观、允许权限，并连接本机上的智能体。大约一分钟即可完成。",
+  "onboarding.flow.welcomeLook": "选择外观",
+  "onboarding.flow.welcomeAccess": "连接与权限",
+  "onboarding.flow.welcomeAgent": "连接智能体",
+  "onboarding.flow.doneTitle": "一切就绪",
+  "onboarding.flow.doneDetail": "几个值得记住的快捷键。",
+  "onboarding.flow.shortcutSearch": "搜索与跳转",
+  "onboarding.flow.shortcutSidebar": "折叠或展开侧边栏",
+  "onboarding.flow.shortcutTerminal": "打开终端",
+  "onboarding.flow.connectedChip": "已连接 · @{handle}"
 }

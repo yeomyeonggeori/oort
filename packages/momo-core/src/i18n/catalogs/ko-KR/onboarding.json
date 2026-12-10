@@ -320,5 +320,20 @@
   "onboarding.phoneFinish.macAgentDetail": "맥 앱에서 연결하면 폰에서도 부를 수 있어요.",
   "onboarding.phoneHome.macAgentDetail": "맥 앱에서 연결하면 여기에 나타나요.",
   "onboarding.phoneHome.macAgentClose": "에이전트 연결 안내 닫기",
-  "onboarding.phoneHome.agentAnswersWhenMacOn": "맥이 켜져 있을 때 답해요"
+  "onboarding.phoneHome.agentAnswersWhenMacOn": "맥이 켜져 있을 때 답해요",
+  "onboarding.flow.back": "이전",
+  "onboarding.flow.continue": "계속",
+  "onboarding.flow.start": "oort 시작하기",
+  "onboarding.flow.skip": "지금은 건너뛰기",
+  "onboarding.flow.welcomeTitle": "oort 시작하기",
+  "onboarding.flow.welcomeDetail": "모양을 고르고, 권한을 허용하고, 내 컴퓨터의 에이전트를 연결해요. 1분이면 끝나요.",
+  "onboarding.flow.welcomeLook": "모양 고르기",
+  "onboarding.flow.welcomeAccess": "연동과 권한",
+  "onboarding.flow.welcomeAgent": "에이전트 연결",
+  "onboarding.flow.doneTitle": "준비됐어요",
+  "onboarding.flow.doneDetail": "알아 두면 좋은 단축키예요.",
+  "onboarding.flow.shortcutSearch": "검색과 이동",
+  "onboarding.flow.shortcutSidebar": "사이드바 접기 · 펼치기",
+  "onboarding.flow.shortcutTerminal": "터미널 열기",
+  "onboarding.flow.connectedChip": "연결됨 · @{handle}"
 }
