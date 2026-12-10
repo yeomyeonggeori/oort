@@ -127,6 +127,7 @@ function HuddleIconButton({
   label,
   busy,
   disabled,
+  grouped,
   onClick,
   children,
 }: {
@@ -134,15 +135,16 @@ function HuddleIconButton({
   label: string;
   busy?: boolean;
   disabled?: boolean;
+  grouped?: boolean;
   onClick: () => void;
   children: ReactNode;
 }) {
-  // 다른 머리 단추와 같은 문법이다(#4591): 같은 클래스 함수(34px 둥근 사각 + 연한 선 + 상태 토큰)와 디자인 시스템
+  // 다른 머리 단추와 같은 문법이다(#4591 · #6680): 같은 클래스 함수와 디자인 시스템
   // 툴팁(아래 방향). 네이티브 `title`은 두지 않는다.
   const blocked = Boolean(busy || disabled);
   return (
     <IconButton
-      size="default"
+      size={grouped ? "md" : "default"}
       label={label}
       tooltipSide="bottom"
       onClick={() => {
@@ -152,7 +154,7 @@ function HuddleIconButton({
       aria-busy={busy || undefined}
       aria-disabled={blocked || undefined}
       data-testid={testId}
-      className={channelHeaderControlClass()}
+      className={channelHeaderControlClass({ grouped })}
     >
       {children}
     </IconButton>
@@ -185,14 +187,16 @@ export function HuddleHeaderState({
 export function HuddleHeaderControl({
   huddle,
   offline,
+  grouped = false,
 }: {
   huddle: HuddleController;
   offline: boolean;
+  grouped?: boolean;
 }) {
   const busy = huddle.busy !== null;
   const formatMessage = useFormatMessage();
 
-  // 「아무것도 그리지 않는다」의 판단은 모델 한 곳이다(`huddleControlShown`): ChatShell이 ⋮를 이 컨트롤과 묶을지 같은 판단으로 정한다.
+  // 「아무것도 그리지 않는다」의 판단은 모델 한 곳이다(`huddleControlShown`): ChatShell이 그릇에 허들을 담을지 같은 판단으로 정한다.
   // 오프라인과 허들 없는 서버(unconfigured)는 여기서 걸러진다(아래 가지들은 그 둘을 다시 묻지 않는다).
   if (!huddleControlShown(huddle, offline)) return null;
 
@@ -215,12 +219,16 @@ export function HuddleHeaderControl({
     );
   }
 
-  // 처음 읽기 표지도 시작 단추와 같은 바깥 크기(34px · size-icon-button)와 1px 테두리 자리를 맞춰
-  // 처음 읽기 → 준비 전환에서도 옆 컨트롤이 밀리지 않게 한다(#6468).
+  // 처음 읽기 표지도 시작 단추와 같은 바깥 크기(그릇 안 32px · 단독 34px)를 맞춰
+  // 처음 읽기 → 준비 전환에서도 옆 컨트롤이 밀리지 않게 한다(#6468 · #6680).
   if (huddle.status === "loading") {
     return (
       <p
-        className="flex size-icon-button shrink-0 items-center justify-center rounded-md border border-transparent text-ink-muted"
+        className={
+          grouped
+            ? "flex size-control shrink-0 items-center justify-center rounded-md text-ink-muted"
+            : "flex size-icon-button shrink-0 items-center justify-center rounded-md border border-transparent text-ink-muted"
+        }
         aria-busy="true"
         data-testid="huddle-loading"
       >
@@ -238,6 +246,7 @@ export function HuddleHeaderControl({
       <HuddleIconButton
         testId="huddle-error-retry"
         label={formatMessage("common.action.reload")}
+        grouped={grouped}
         onClick={huddle.retry}
       >
         <RotateCw aria-hidden="true" className="size-4" />
@@ -266,8 +275,8 @@ export function HuddleHeaderControl({
           />
         </>
       ) : (
-        // 준비된 채널(허들 없음)을 다시 읽는 동안에도 같은 34px 테두리 `<button>`과 아이콘 모양을 유지해
-        // 깜빡임 · 2px 자리 밀림 · 키보드 초점 떨어짐을 막고, 누름과 단축키만 조용히 막는다(#6468 · #6545).
+        // 준비된 채널(허들 없음)을 다시 읽는 동안에도 같은 크기 `<button>`과 아이콘 모양을 유지해
+        // 깜빡임 · 자리 밀림 · 키보드 초점 떨어짐을 막고, 누름과 단축키만 조용히 막는다(#6468 · #6545).
         // 막힌 동안 가리킴 · 눌림 표시는 `aria-disabled` 변형이 끄고, 툴팁 · 낭독이 「허들 다시 확인 중」 까닭을 전한다.
         <HuddleIconButton
           testId="huddle-start"
@@ -278,6 +287,7 @@ export function HuddleHeaderControl({
           )}
           busy={huddle.busy === "start-or-join" || Boolean(huddle.refreshing)}
           disabled={Boolean(huddle.refreshing)}
+          grouped={grouped}
           onClick={() => void huddle.startOrJoin()}
         >
           {huddle.busy === "start-or-join" ? (

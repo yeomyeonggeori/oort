@@ -18,6 +18,12 @@ const RESUME_HASH_SLOT = "momo.web.firstAgentResumeHash.v1";
 const DEFER_DISMISS_SLOT = "momo.web.firstAgentDeferDismiss.v1";
 const FOCUS_TARGET_SLOT = "momo.web.firstAgentFocusTarget.v1";
 
+/**
+ * 저장소가 막혀 대기 표지를 쓰지 못했을 때의 이번 실행 몫(#6725). 이 값이 있으면 온보딩은
+ * 이번 실행에서 그대로 서고, 끝 · 건너뜀 · 계정 전환 때 비운다. 저장소가 되면 쓰지 않는다.
+ */
+let pendingInMemory: string | null = null;
+
 function markerPrefix(slot: number = getCurrentSlot()): string {
   return `${slotScopedName(MARKER_PREFIX_BASE, slot)}:`;
 }
@@ -98,6 +104,10 @@ export function markFirstAgentPending(workspaceId: string): void {
   if (marker === "done" || marker === "skipped") return;
   // 계정·서버 단위 영속(#3696): 앱을 껐다 켜도 첫 에이전트 화면이 이어진다.
   writeDurable(PENDING_SLOT, workspaceId);
+  // 막힌 저장소(#6725): 써지지 않았으면 이번 실행에서만 기억해 온보딩은 선다.
+  const stored = readDurable(PENDING_SLOT);
+  pendingInMemory =
+    typeof stored === "string" && uuidEq(stored, workspaceId) ? null : workspaceId;
 }
 
 export function dismissFirstAgentDeferred(slot: number = getCurrentSlot()): void {
@@ -121,12 +131,19 @@ export function firstAgentIsPending(workspaceId: string): boolean {
   if (marker === "done" || marker === "skipped") return false;
   if (firstAgentDeferDismissed()) return false;
   if (marker === "deferred") return true;
+  if (pendingInMemory !== null && uuidEq(pendingInMemory, workspaceId)) return true;
   const pending = readDurable(PENDING_SLOT);
   return typeof pending === "string" && uuidEq(pending, workspaceId);
 }
 
 export function clearFirstAgentPending(): void {
+  pendingInMemory = null;
   removeDurable(PENDING_SLOT);
+}
+
+/** 계정을 바꾸거나 지울 때 이번 실행 몫의 대기 표지를 비운다(다른 계정으로 새지 않게). */
+export function resetFirstAgentPendingMemory(): void {
+  pendingInMemory = null;
 }
 
 export function setFirstAgentResumeHash(hash: string, slot: number = getCurrentSlot()): void {
@@ -192,6 +209,7 @@ export function applyFirstAgentFocus(): void {
 
 /** 계정이 기기에서 지워질 때 그 칸의 첫 에이전트 표지와 탭 임시 값만 지운다(ADR-0227 D5 · I-5). */
 export function forgetFirstAgentStore(slot: number, workspaceId: string | null): void {
+  if (slot === getCurrentSlot()) pendingInMemory = null;
   const store = localStore();
   if (store) {
     try {

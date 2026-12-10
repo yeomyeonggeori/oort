@@ -33,6 +33,11 @@
   "aiHub.overview.nudgeTitle": "Sign-in needed in My tools.",
   "aiHub.overview.nudgeDetail": "Sign in again to use your Claude Code or Codex subscription.",
   "aiHub.overview.nudgeAction": "Open My tools",
+  "aiHub.attention.title": "Needs attention",
+  "aiHub.attention.summaryUnsetTitle": "No AI is chosen for summaries.",
+  "aiHub.attention.summaryUnsetDetail": "Channel summaries and new team memory summaries are not being created.",
+  "aiHub.attention.toolLoginExpired": "{tool} is signed out.",
+  "aiHub.attention.toolLoginDetail": "Sign in again in My tools. Only you use it.",
   "aiHub.hero.answeringTitle": "Responding agents",
   "aiHub.hero.cohostedSubtitle": "Runs on this server · Shared with the team",
   "aiHub.hero.openDm": "Open chat",
@@ -75,5 +80,11 @@
   "aiHub.memory.errorLoadFailed": "Could not load memory status. Please try again shortly.",
   "aiHub.memory.errorRetry": "Try again",
   "aiHub.memory.errorForbidden": "Only human members can view team memory status.",
-  "aiHub.memory.offlineCached": "Offline. Showing the last loaded memory status."
+  "aiHub.memory.offlineCached": "Offline. Showing the last loaded memory status.",
+  "aiHub.modelsKeys.tableTitle": "Which AI does what",
+  "aiHub.modelsKeys.tableDescription": "The AI each feature tries first. Each row says what happens if you don't choose one.",
+  "aiHub.modelsKeys.groupMineNote": "Saved on this device only",
+  "aiHub.modelsKeys.summaryRestingReason": "Channel summaries aren't made until an AI is chosen here. Team memory isn't adding new summaries either.",
+  "aiHub.modelsKeys.keyMore": "More for this key",
+  "aiHub.modelsKeys.readOnlyFoot": "Team rows are view-only. Only the operator can change them."
 }

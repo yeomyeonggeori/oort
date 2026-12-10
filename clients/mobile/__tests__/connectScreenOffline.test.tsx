@@ -77,6 +77,8 @@ describe.each([
   it('주소로 로그인하는 폼: 오프라인이면 안내 상자의 제목과 설명이 사전 문장이다', async () => {
     await renderIn(language);
     fireEvent.press(screen.getByTestId('welcome-address'));
+    fireEvent.changeText(screen.getByTestId('entry-input'), 'team.example.com');
+    fireEvent.press(screen.getByTestId('entry-continue'));
     expect(screen.queryByTestId('connect-offline')).toBeNull();
     await goOffline();
     const notice = screen.getByTestId('connect-offline');

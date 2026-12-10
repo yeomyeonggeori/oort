@@ -423,26 +423,54 @@ async function exercise(browser) {
   if ((await page.getByTestId("channel-topic").count()) !== 0) {
     throw new Error("the channel topic was still drawn in the always-visible header");
   }
-  const controlOrder = await page.evaluate(() => {
-    const group = document.querySelector('[data-testid="channel-header-controls"]');
-    if (!group) return [];
-    const ids = [];
-    const walk = (root) => {
-      for (const child of root.children) {
-        const id = child.getAttribute("data-testid");
-        if (id) ids.push(id);
-        else walk(child);
-      }
+  const controlLayout = await page.evaluate(() => {
+    const controls = document.querySelector('[data-testid="channel-header-controls"]');
+    if (!controls) return { vesselIds: [], outsideIds: [], vesselHasMenu: false };
+    const vessel = controls.querySelector('[data-testid="channel-header-action-group"]');
+    const collect = (root, skip) => {
+      const ids = [];
+      if (!root) return ids;
+      const walk = (node) => {
+        for (const child of node.children) {
+          if (child === skip) continue;
+          const id = child.getAttribute("data-testid");
+          if (id) ids.push(id);
+          else walk(child);
+        }
+      };
+      walk(root);
+      return ids;
     };
-    walk(group);
-    return ids;
+    const vesselIds = collect(vessel, null);
+    const outsideIds = collect(controls, vessel);
+    const menu = controls.querySelector('[data-testid="channel-title-menu"]');
+    const vesselRect = vessel?.getBoundingClientRect() ?? null;
+    const menuRect = menu?.getBoundingClientRect() ?? null;
+    return {
+      vesselIds,
+      outsideIds,
+      vesselHasMenu: Boolean(vessel && menu && vessel.contains(menu)),
+      menuRightOfVessel: Boolean(
+        vesselRect && menuRect && menuRect.left >= vesselRect.right - 0.5
+      ),
+    };
   });
-  const memberIdx = controlOrder.indexOf("channel-member-count");
-  const huddleIdx = controlOrder.indexOf("huddle-surface");
-  const menuIdx = controlOrder.indexOf("channel-title-menu");
-  if (!(memberIdx >= 0 && huddleIdx > memberIdx && menuIdx > huddleIdx)) {
+  const searchIdx = controlLayout.vesselIds.indexOf("channel-search");
+  const memberIdx = controlLayout.vesselIds.indexOf("channel-member-count");
+  const huddleIdx = controlLayout.vesselIds.indexOf("huddle-surface");
+  const menuIdx = controlLayout.outsideIds.indexOf("channel-title-menu");
+  if (
+    !(
+      searchIdx >= 0 &&
+      memberIdx > searchIdx &&
+      huddleIdx > memberIdx &&
+      menuIdx >= 0 &&
+      !controlLayout.vesselHasMenu &&
+      controlLayout.menuRightOfVessel
+    )
+  ) {
     throw new Error(
-      `control group order must be members, huddle, overflow; got ${JSON.stringify(controlOrder)}`
+      `control group order must be [search, members, huddle] in vessel + overflow outside; got ${JSON.stringify(controlLayout)}`
     );
   }
   const huddleStart = page.getByTestId("huddle-start");

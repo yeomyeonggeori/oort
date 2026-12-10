@@ -7,6 +7,10 @@
   "downloads.action.open": "Open",
   "downloads.action.reveal": "Show in Finder",
   "downloads.action.redownload": "Download again",
+  "downloads.action.retryDownload": "Retry download",
+  "downloads.card.downloaded": "Downloaded",
+  "downloads.card.savedLocation": "Saved to Downloads",
+  "downloads.card.savedLocationNamed": "Downloads · {fileName}",
   "downloads.row.missing": "File was deleted",
   "downloads.row.receiving": "Downloading {title}",
   "downloads.row.actionLabel": "{action} {title}",
@@ -28,5 +32,6 @@
   "downloads.button.progressFailed": "Downloads, downloading {activeCount, plural, one {# file} other {# files}}, some files couldn't be downloaded",
   "downloads.button.progressDone": "Downloads, downloading {activeCount, plural, one {# file} other {# files}}, {unseenCount, plural, one {# new file} other {# new files}}",
   "downloads.announcement.finished": "Finished downloading {name}",
-  "downloads.announcement.failed": "Couldn't download {name}"
+  "downloads.announcement.failed": "Couldn't download {name}",
+  "downloads.announcement.missing": "{name} was deleted"
 }

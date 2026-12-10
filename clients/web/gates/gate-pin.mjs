@@ -714,6 +714,8 @@ async function closeAnyMenu(page) {
 }
 
 async function openPinList(page) {
+  await page.getByTestId("channel-title-menu").click();
+  await page.getByTestId("open-pin-list").waitFor();
   await page.getByTestId("open-pin-list").click();
   await page.getByTestId("pin-list").waitFor();
 }
@@ -743,7 +745,7 @@ async function exercise(browser) {
   await login(page);
 
   // ---- 1. 콜드 로드: 채널당 한 번 --------------------------------------------
-  await page.getByTestId("open-pin-list").waitFor();
+  await page.getByTestId("channel-title-menu").waitFor();
   if (traffic.pinReads.length !== 1) {
     throw new Error(
       `the header list must be read exactly once per channel, saw ${traffic.pinReads.length}: ${traffic.pinReads.join(", ")}`
@@ -1107,11 +1109,10 @@ async function exercise(browser) {
     `[stop] "${stopText.trim()}" · "${failedText.trim()}" · ${tones.stop} (=수정됨)`
   );
 
-  // ---- 7. 헤더 버튼은 하나의 이름을 갖는다 ------------------------------------
-  // #4591: 이름은 `aria-label` 하나이고, 눈으로 보는 툴팁은 디자인 시스템 `Tooltip`이 **같은 문구**를 말한다.
-  // 예전에는 네이티브 `title`이 그 자리였고 이 단정이 `aria-label === title`을 쟀다. `title`을 같이 두면
-  // 운영체제 툴팁과 디자인 시스템 툴팁이 둘 다 떠서 한 컨트롤에 이름이 둘이다.
-  const trigger = page.getByTestId("open-pin-list");
+  // ---- 7. 헤더 ⋮ 버튼은 하나의 이름을 갖는다 (#4591 · #6680) --------------------
+  // #6680: 고정 목록은 ⋮ 안으로 옮겼다. ⋮ 단추의 `aria-label === Tooltip`과
+  // 네이티브 `title` 부재를 확인하고, ⋮ 안 `open-pin-list` 항목에도 네이티브 `title`이 없음을 확인한다.
+  const trigger = page.getByTestId("channel-title-menu");
   const [ariaLabel, title] = await Promise.all([
     trigger.getAttribute("aria-label"),
     trigger.getAttribute("title"),
@@ -1130,6 +1131,13 @@ async function exercise(browser) {
       `two names for one control is two controls to a reader: aria-label "${ariaLabel}" vs tooltip "${tooltipText}"`
     );
   }
+  await trigger.click();
+  const pinRow = page.getByTestId("open-pin-list");
+  await pinRow.waitFor();
+  if ((await pinRow.getAttribute("title")) !== null) {
+    throw new Error("open-pin-list menu item must not carry a native title");
+  }
+  await page.keyboard.press("Escape");
 
   await context.close();
 }
@@ -1176,7 +1184,19 @@ async function exerciseHonesty(browser) {
   });
   await login(page);
 
-  await openPinList(page);
+  // 그리고 메뉴 항목과 목록 이름 모두 수를 말하지 않는다. 목록 안에서 고친 거짓말이
+  // ⋮ 메뉴 항목으로 옮겨 가면 고쳐진 것이 아니다 (#6680).
+  await page.getByTestId("channel-title-menu").click();
+  await page.getByTestId("open-pin-list").waitFor();
+  const failedRowLabel =
+    (await page.getByTestId("open-pin-list").getAttribute("aria-label")) ?? "";
+  if (/\d/.test(failedRowLabel)) {
+    throw new Error(
+      `the menu row must not count what it could not read, read "${failedRowLabel}"`
+    );
+  }
+  await page.getByTestId("open-pin-list").click();
+  await page.getByTestId("pin-list").waitFor();
   const failedText =
     (await page.getByTestId("pin-list").textContent()) ?? "";
   if (failedText.includes("고정한 메시지가 없습니다")) {
@@ -1190,13 +1210,11 @@ async function exerciseHonesty(browser) {
   if ((await listedIds(page)).length !== 0) {
     throw new Error("the failed read produced entries out of nowhere");
   }
-  // 그리고 버튼도 수를 말하지 않는다. 목록 안에서 고친 거짓말이 헤더로 옮겨 가면
-  // 고쳐진 것이 아니다.
-  const failedTrigger =
-    (await page.getByTestId("open-pin-list").getAttribute("aria-label")) ?? "";
-  if (/\d/.test(failedTrigger)) {
+  const failedListLabel =
+    (await page.getByTestId("pin-list").getAttribute("aria-label")) ?? "";
+  if (/\d/.test(failedListLabel)) {
     throw new Error(
-      `the header must not count what it could not read, read "${failedTrigger}"`
+      `the pin list must not count what it could not read, read "${failedListLabel}"`
     );
   }
 

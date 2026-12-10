@@ -487,7 +487,7 @@ function LoginDialogBody({
             <Button
               ref={spawnFailed ? primaryRef : undefined}
               type="button"
-              variant="outline"
+              variant="secondary"
               className="ai-connect-secondary"
               onClick={onClose}
               data-testid="harness-login-close"
@@ -521,7 +521,7 @@ function LoginDialogBody({
           <Button
             ref={primaryRef}
             type="button"
-            variant="outline"
+            variant="secondary"
             className="ai-connect-secondary"
             onClick={(event) => {
               // [다시 시도]를 두 번 누르면 둘째 누름이 같은 자리에 새로 선 [취소]에
@@ -647,7 +647,7 @@ function CodeField({
         />
         <Button
           type="submit"
-          variant="outline"
+          variant="secondary"
           disabled={code.trim() === ""}
           data-testid="harness-login-code-submit"
         >
@@ -688,7 +688,7 @@ function FallbackRow({
       </code>
       <Button
         type="button"
-        variant="outline"
+        variant="secondary"
         size="sm"
         className="ai-connect-term-action ai-connect-secondary"
         onClick={() => {

@@ -33,6 +33,11 @@
   "aiHub.overview.nudgeTitle": "Connexion requise dans Mes outils.",
   "aiHub.overview.nudgeDetail": "Reconnectez-vous pour utiliser votre abonnement Claude Code ou Codex.",
   "aiHub.overview.nudgeAction": "Ouvrir Mes outils",
+  "aiHub.attention.title": "À vérifier",
+  "aiHub.attention.summaryUnsetTitle": "Aucune AI n'est choisie pour les résumés.",
+  "aiHub.attention.summaryUnsetDetail": "Les résumés de canal et les nouveaux résumés de la mémoire d'équipe ne sont pas créés.",
+  "aiHub.attention.toolLoginExpired": "{tool} est déconnecté.",
+  "aiHub.attention.toolLoginDetail": "Reconnectez-vous dans Mes outils. Vous seul l'utilisez.",
   "aiHub.hero.answeringTitle": "Agents qui répondent",
   "aiHub.hero.cohostedSubtitle": "Exécuté sur ce serveur · Partagé avec l'équipe",
   "aiHub.hero.openDm": "Ouvrir le chat",
@@ -75,5 +80,11 @@
   "aiHub.memory.errorLoadFailed": "Impossible de charger l'état de la mémoire. Veuillez réessayer sous peu.",
   "aiHub.memory.errorRetry": "Réessayer",
   "aiHub.memory.errorForbidden": "Seuls les membres humains peuvent consulter l'état de la mémoire d'équipe.",
-  "aiHub.memory.offlineCached": "Hors ligne. Affichage du dernier état de mémoire reçu."
+  "aiHub.memory.offlineCached": "Hors ligne. Affichage du dernier état de mémoire reçu.",
+  "aiHub.modelsKeys.tableTitle": "Quelle AI pour quoi",
+  "aiHub.modelsKeys.tableDescription": "L'AI que chaque fonction utilise en premier. Chaque ligne indique ce qui se passe si vous n'en choisissez pas.",
+  "aiHub.modelsKeys.groupMineNote": "Enregistré sur cet appareil uniquement",
+  "aiHub.modelsKeys.summaryRestingReason": "Les résumés de canal ne sont pas créés tant qu'aucune AI n'est choisie ici. La mémoire d'équipe n'ajoute pas non plus de nouveaux résumés.",
+  "aiHub.modelsKeys.keyMore": "Plus d'actions pour cette clé",
+  "aiHub.modelsKeys.readOnlyFoot": "Les lignes de l'équipe sont en lecture seule. Seul l'opérateur peut les modifier."
 }

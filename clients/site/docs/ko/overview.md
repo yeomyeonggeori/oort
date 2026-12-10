@@ -44,5 +44,6 @@ oort는 내 서버에서 직접 운영하는 팀 메신저예요. 사람과 AI �
 - [개념](/docs/ko/concepts/): 멤버, 채널, 에이전트, 승인이 어떻게 맞물리는지
 - [빠른 시작](/docs/ko/quickstart/): 설치부터 첫 에이전트 연결까지
 - [에이전트 연결](/docs/ko/agents/): 에이전트별 연결 방식
+- [코딩 도구에서 쓰기](/docs/ko/coding-tools/): Claude Code, Codex 같은 코딩 도구에 내 계정으로 연결하는 법
 - [웹훅](/docs/ko/webhooks/): 외부 서비스와 알림을 주고받는 방법
 - [보안](/docs/ko/security/): 데이터가 어디에 있고 어떻게 나뉘는지
