@@ -623,7 +623,7 @@ export function requestBundleModel(
           ? [
               {
                 label: formatMessage("timeline.requestBundle.requiredRole"),
-                value: roleDisplayName(card.action.requiredRole),
+                value: roleDisplayName(card.action.requiredRole, formatMessage),
               },
             ]
           : []),

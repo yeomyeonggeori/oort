@@ -1,4 +1,10 @@
-import { useRef, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from "react";
 import { Link } from "react-router-dom";
 import { Bot, Inbox, ListChecks, MessageSquare, Plus } from "lucide-react";
 import { cn } from "@/design/lib/cn";
@@ -7,10 +13,15 @@ import { AGENTS_NAV } from "./workspaceNav";
 import { AttentionDot, AttentionPill } from "./AttentionBadge";
 import type { DestinationMark, DestinationMarks } from "./sidebarBadge";
 import { useOpenAddWorkspace } from "@/features/workspace/useAddWorkspace";
+import { avatarFillClass } from "@/features/common/avatarTone";
+import { takePendingRailFocusSlot } from "@/app/workspaceSwitch";
 import { useWorkspaceAvatar } from "./useWorkspaceAvatar";
 import {
+  buildWorkspaceRailTiles,
+  roveWorkspaceRailTiles,
   workspaceRailTile,
   type WorkspaceNameState,
+  type WorkspaceRailAccountInput,
 } from "./workspaceRailModel";
 import { Tooltip } from "@/design/ui/tooltip";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -35,6 +46,10 @@ export function WorkspaceRail({
   workspace,
   workspaceId,
   avatarUrl,
+  accounts,
+  currentSlot = 1,
+  switchingSlot = null,
+  onSelectSlot,
   active,
   collapsed = false,
   marks,
@@ -53,6 +68,14 @@ export function WorkspaceRail({
    * `data:` URL — an `<img src>` to the proxy cannot authenticate.
    */
   avatarUrl?: string;
+  /** 이 기기 장부의 계정 묶음(최대 9개, 시안 5 K1 · #6657). 1개 이하이면 기존 단일 타일 그대로다(ADR-0227 I-6). */
+  accounts?: readonly WorkspaceRailAccountInput[];
+  /** 이 탭의 지금 칸 번호. */
+  currentSlot?: number;
+  /** 전환 진행 중인 목적지 칸 번호(있으면 그 타일이 지금·불러오는 중 상태). */
+  switchingSlot?: number | null;
+  /** 다중 타일에서 다른 워크스페이스 타일을 클릭하거나 Enter로 골랐을 때 호출한다. */
+  onSelectSlot?: (slot: number, label: string, viaKeyboard: boolean) => void;
   /** 지금 있는 목적지(`aria-current`). 다섯 밖의 화면(활동·멤버·설정 등)이면 null. */
   active: RailDestination | null;
   /** 목록 열이 접혀 있다(⌘B). 접힌 동안에만 목적지 아이콘 다섯이 레일에 선다. */
@@ -70,6 +93,48 @@ export function WorkspaceRail({
   const avatarDataUrl = useWorkspaceAvatar(avatarUrl);
   const openAddWorkspace = useOpenAddWorkspace();
   const addWorkspaceRef = useRef<HTMLButtonElement>(null);
+  const tileListRef = useRef<HTMLUListElement>(null);
+
+  const tiles =
+    accounts && accounts.length > 1
+      ? buildWorkspaceRailTiles(formatMessage, {
+          accounts,
+          currentSlot,
+          currentWorkspace: workspace,
+          currentWorkspaceId: workspaceId,
+          switchingSlot,
+        })
+      : [];
+  const isMultiTile = tiles.length > 1;
+  const activeTileSlot =
+    tiles.find((item) => item.current)?.slot ?? currentSlot;
+  const [focusedSlot, setFocusedSlot] = useState<number>(activeTileSlot);
+
+  // 현재 타일이 바뀌면 로빙 초점의 기본 자리도 새 현재 타일에 맞춘다.
+  useEffect(() => {
+    setFocusedSlot(activeTileSlot);
+  }, [activeTileSlot]);
+
+  // 키보드(Enter · Space 등 비포인터 활성화)로 전환이 끝난 뒤 새로 열린 워크스페이스의 현재 타일에 초점을 돌려준다.
+  useEffect(() => {
+    if (!isMultiTile || switchingSlot !== null) return;
+    const focusTarget = takePendingRailFocusSlot(currentSlot);
+    if (focusTarget === null) return;
+    const button = tileListRef.current?.querySelector<HTMLButtonElement>(
+      `[data-workspace-slot="${focusTarget}"]`
+    );
+    button?.focus();
+  }, [isMultiTile, currentSlot, switchingSlot]);
+
+  const roveSlot = tiles.some((item) => item.slot === focusedSlot)
+    ? focusedSlot
+    : activeTileSlot;
+
+  const onTileListKeyDown = (event: ReactKeyboardEvent<HTMLUListElement>) => {
+    const movedSlot = roveWorkspaceRailTiles(tileListRef.current, event);
+    if (movedSlot !== null) setFocusedSlot(movedSlot);
+  };
+
   return (
     // 56px 레일 열 (`--spacing-rail`). 안쪽 nav 는 44px 타일만 감싸므로
     // 셸 게이트는 이 래퍼(`workspace-rail`)를 잰다 — nav 를 재면 44가 나온다.
@@ -81,23 +146,88 @@ export function WorkspaceRail({
     >
       <nav
         aria-label={formatMessage("workspace.menu.fallbackTitle")}
-        className="flex flex-col items-center gap-2"
+        className="flex shrink-0 flex-col items-center gap-2"
       >
-      {/* 현재 워크스페이스 (R-1 §1). Discord's grammar: the active tile wears the
-          long left accent bar AND the lit (selected) surface, so it cannot be
-          mistaken for a tile that merely happens to be under the cursor. The
-          [+] below rests on a quiet fill; this one is lifted on the white
-          surface with the rest shadow, the same "selected" grammar as the
-          sidebar row (DS2-6, owner 2026-09-26: never amber), and it
-          carries `aria-current` so a screen reader knows which one is current
-          without seeing the bar. */}
-      {/* `isolate` (#2485 R1 B-2): the marker below carries `z-10` so it stands
-          over the avatar, and without a stacking context here that 10 resolved
-          against the document root — measured punching through the D6 scrim as
-          the one crisp amber edge in an otherwise blurred strip. The tile is
-          what the marker competes inside, so the tile owns the context. It does
-          not clip (that was the 3R regression the comment below records);
-          `isolation` only scopes z. */}
+      {isMultiTile ? (
+        /* 다중 워크스페이스 타일 (시안 5 K1 · #6657): 타일 44×44 · 모서리 10 · 사이 8 · 17/24 600.
+         * 바탕은 워크스페이스마다 아바타 색 짝, 지금 표시는 왼쪽 바깥 3×24 막대 + 안쪽 1px 선,
+         * 호버는 안쪽 1px 진한 선, 초점은 안쪽 2px 신호색 고리. 화살표 · Enter로 이동한다. */
+        <ul
+          ref={tileListRef}
+          onKeyDown={onTileListKeyDown}
+          data-testid="workspace-tile-list"
+          className="flex flex-col items-center gap-2"
+        >
+          {tiles.map((item) => {
+            const isCurrent = item.current;
+            const showAvatar = isCurrent && !item.switching && avatarDataUrl;
+            const toneClass = avatarFillClass(item.workspaceId);
+            return (
+              <li key={item.slot}>
+                <Tooltip label={item.label} side="right">
+                  <button
+                    type="button"
+                    tabIndex={item.slot === roveSlot ? 0 : -1}
+                    aria-current={isCurrent ? "true" : undefined}
+                    aria-busy={item.loading || undefined}
+                    aria-label={item.label}
+                    data-workspace-tile=""
+                    data-workspace-slot={item.slot}
+                    data-account-state={item.state}
+                    data-testid={
+                      isCurrent
+                        ? "workspace-current"
+                        : `workspace-tile-${item.slot}`
+                    }
+                    onFocus={() => setFocusedSlot(item.slot)}
+                    onClick={(event) =>
+                      onSelectSlot?.(item.slot, item.name, event.detail === 0)
+                    }
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        onSelectSlot?.(item.slot, item.name, true);
+                      }
+                    }}
+                    className={cn(
+                      "relative isolate flex size-rail-tile shrink-0 items-center justify-center rounded-md text-title font-semibold press rail-tile-multi focus-visible:focus-ring",
+                      toneClass,
+                      item.state === "reauth" &&
+                        "border border-dashed border-line-strong"
+                    )}
+                  >
+                    {isCurrent && (
+                      <span
+                        aria-hidden="true"
+                        data-testid="workspace-current-marker"
+                        className="rail-marker-multi absolute -left-1 z-10"
+                      />
+                    )}
+                    {showAvatar ? (
+                      <img
+                        src={avatarDataUrl}
+                        alt=""
+                        className="size-full rounded-md border border-avatar-edge object-cover"
+                        data-testid="workspace-avatar-image"
+                      />
+                    ) : (
+                      item.initial
+                    )}
+                  </button>
+                </Tooltip>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+      /* 현재 워크스페이스 (R-1 §1 · ADR-0227 I-6: 타일이 하나일 때는 기존과 픽셀째 같다).
+          Discord's grammar: the active tile wears the long left accent bar AND the
+          lit (selected) surface, so it cannot be mistaken for a tile that merely
+          happens to be under the cursor. The [+] below rests on a quiet fill; this
+          one is lifted on the white surface with the rest shadow, the same
+          "selected" grammar as the sidebar row (DS2-6, owner 2026-09-26: never
+          amber), and it carries `aria-current` so a screen reader knows which one
+          is current without seeing the bar. */
       <Tooltip label={tile.label} side="right">
         <span
           aria-current="true"
@@ -145,6 +275,7 @@ export function WorkspaceRail({
           )}
         </span>
       </Tooltip>
+      )}
 
       {/* [+] 는 워크스페이스를 추가한다 (#4a-2). 셸이 소유한 다이얼로그를 액션
           자리에서 연다. 윤곽선은 컨트롤 윤곽선이라 --line 이 아니라 --line-strong(3:1)
@@ -154,12 +285,13 @@ export function WorkspaceRail({
         <button
           ref={addWorkspaceRef}
           type="button"
+          disabled={switchingSlot !== null}
           onClick={() => openAddWorkspace(addWorkspaceRef.current)}
           aria-label={formatMessage("workspace.add.title")}
           data-testid="add-workspace"
           // DS2-6: 손으로 그린 3:1 테두리 대신 채움 문법(ADR-0189 D6 「버튼은 채움,
           // 테두리는 입력 그릇에만」). 쉴 때는 옅은 채움, 호버에서 한 단 짙다.
-          className="flex size-rail-tile items-center justify-center rounded-md bg-surface-hover text-ink-muted press hover:bg-surface-pressed focus-visible:focus-ring"
+          className="flex size-rail-tile shrink-0 items-center justify-center rounded-md bg-surface-hover text-ink-muted press hover:bg-surface-pressed focus-visible:focus-ring disabled:opacity-50"
         >
           <Plus className="size-6" aria-hidden="true" />
         </button>

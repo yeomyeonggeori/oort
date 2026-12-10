@@ -12647,6 +12647,94 @@ export const catalog: MessageCatalog = {
       "value": "이용 정지됨"
     }
   ],
+  "directory.wake.cooldownMinutes": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "분 뒤에 다시 깨울 수 있어요"
+    }
+  ],
+  "directory.wake.cooldownSeconds": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "초 뒤에 다시 깨울 수 있어요"
+    }
+  ],
+  "directory.wake.failureConflict": [
+    {
+      "type": 0,
+      "value": "깨울 수 없어요. 연결이 꺼져 있거나 도어벨이 등록되어 있지 않아요."
+    }
+  ],
+  "directory.wake.failureForbidden": [
+    {
+      "type": 0,
+      "value": "이 에이전트를 깨울 권한이 없어요."
+    }
+  ],
+  "directory.wake.failureNotFound": [
+    {
+      "type": 0,
+      "value": "깨우지 못했어요. 이 서버가 도어벨을 쓰지 않거나, 깨울 권한이 없을 수 있어요."
+    }
+  ],
+  "directory.wake.failureUnknown": [
+    {
+      "type": 0,
+      "value": "다시 깨우지 못했어요. 잠시 뒤에 다시 해 주세요."
+    }
+  ],
+  "directory.wake.label": [
+    {
+      "type": 0,
+      "value": "다시 깨우기"
+    }
+  ],
+  "directory.wake.limitedHourly": [
+    {
+      "type": 0,
+      "value": "시간당 깨우기 한도에 닿았어요."
+    }
+  ],
+  "directory.wake.limitedHourlyShort": [
+    {
+      "type": 0,
+      "value": "시간당 깨우기 한도에 닿았어요"
+    }
+  ],
+  "directory.wake.limitedRecent": [
+    {
+      "type": 0,
+      "value": "방금 깨웠어요."
+    }
+  ],
+  "directory.wake.limitedRecentShort": [
+    {
+      "type": 0,
+      "value": "방금 깨웠어요"
+    }
+  ],
+  "directory.wake.requestedSentence": [
+    {
+      "type": 0,
+      "value": "깨우는 신호를 보냈어요. 에이전트가 일을 가져가는지는 잠시 뒤 라벨이 알려 줘요."
+    }
+  ],
+  "directory.wake.wokenLead": [
+    {
+      "type": 0,
+      "value": "깨웠어요"
+    }
+  ],
   "downloads.action.open": [
     {
       "type": 0,
@@ -30421,6 +30509,18 @@ export const catalog: MessageCatalog = {
       "value": "게스트 초대는 채널별 초대가 준비될 때까지 잠시 멈춰 있어요."
     }
   ],
+  "settings.invite.roleDetailAdmin": [
+    {
+      "type": 0,
+      "value": "초대와 워크스페이스 설정을 다뤄요."
+    }
+  ],
+  "settings.invite.roleDetailMember": [
+    {
+      "type": 0,
+      "value": "채널을 읽고 써요."
+    }
+  ],
   "settings.myTheme.adjusted": [
     {
       "type": 0,
@@ -32125,6 +32225,12 @@ export const catalog: MessageCatalog = {
       "value": "채널 목록 닫기"
     }
   ],
+  "sidebar.action.openChannelList": [
+    {
+      "type": 0,
+      "value": "채널 목록 열기"
+    }
+  ],
   "sidebar.action.searchAndNavigate": [
     {
       "type": 0,
@@ -32732,6 +32838,24 @@ export const catalog: MessageCatalog = {
       "value": "새 DM"
     }
   ],
+  "sidebar.now.awaitingApproval": [
+    {
+      "type": 0,
+      "value": "승인 필요"
+    }
+  ],
+  "sidebar.now.claimed": [
+    {
+      "type": 0,
+      "value": "가져감"
+    }
+  ],
+  "sidebar.now.connectionMaybeOff": [
+    {
+      "type": 0,
+      "value": "연결이 꺼져 있을 수 있어요"
+    }
+  ],
   "sidebar.now.more": [
     {
       "type": 0,
@@ -32832,6 +32956,33 @@ export const catalog: MessageCatalog = {
       "value": "status"
     }
   ],
+  "sidebar.now.queued": [
+    {
+      "type": 0,
+      "value": "대기 중"
+    }
+  ],
+  "sidebar.now.queuedPosition": [
+    {
+      "type": 0,
+      "value": "대기 "
+    },
+    {
+      "type": 2,
+      "value": "position",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "번째"
+    }
+  ],
+  "sidebar.now.stale": [
+    {
+      "type": 0,
+      "value": "연결이 끊겨 갱신이 멈췄어요. 마지막으로 확인된 상태예요."
+    }
+  ],
   "sidebar.now.stepNotStarted": [
     {
       "type": 0,
@@ -32854,6 +33005,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "결정을 기다림"
+    }
+  ],
+  "sidebar.now.uncollected": [
+    {
+      "type": 0,
+      "value": "아직 받지 않았어요"
     }
   ],
   "sidebar.now.working": [
@@ -35130,6 +35287,86 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "다른 참여자의 허락을 기다려요"
+    }
+  ],
+  "timeline.approvalRole.agentEditor": [
+    {
+      "type": 0,
+      "value": "대상 에이전트의 소유자 또는 관리자"
+    }
+  ],
+  "timeline.approvalRole.dmParticipant": [
+    {
+      "type": 0,
+      "value": "카드에 표시된 대화 참여자"
+    }
+  ],
+  "timeline.approvalRole.onlyCanApprove": [
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": "만 승인할 수 있어요."
+    }
+  ],
+  "timeline.approvalRole.requestingMember": [
+    {
+      "type": 0,
+      "value": "요청한 본인"
+    }
+  ],
+  "timeline.approvalRole.requiredKnown": [
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 승인해야 해요. 이 요청은 아직 대기 중이니 결정할 수 있는 사람에게 알려 주세요."
+    }
+  ],
+  "timeline.approvalRole.requiredUnknown": [
+    {
+      "type": 0,
+      "value": "승인하려면 "
+    },
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": " 역할이 필요해요. 이 요청은 아직 대기 중이니 결정할 수 있는 사람에게 알려 주세요."
+    }
+  ],
+  "timeline.approvalRole.workspaceOperator": [
+    {
+      "type": 0,
+      "value": "워크스페이스 운영자(관리자)"
     }
   ],
   "timeline.artifact.branch": [
@@ -40697,6 +40934,26 @@ export const catalog: MessageCatalog = {
       "value": "바뀌었어요."
     }
   ],
+  "workspace.rail.reauthLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 다시 로그인 필요"
+    }
+  ],
+  "workspace.rail.switchingLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 전환 중"
+    }
+  ],
   "workspace.serverAddress.copied": [
     {
       "type": 0,
@@ -40737,6 +40994,84 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "기본이 아닌 워크스페이스는 ID도 필요해요."
+    }
+  ],
+  "workspace.switch.dismiss": [
+    {
+      "type": 0,
+      "value": "닫기"
+    }
+  ],
+  "workspace.switch.failedReauth": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 계정은 다시 로그인이 필요해요. 이전 워크스페이스로 돌아왔어요."
+    }
+  ],
+  "workspace.switch.failedUnreachable": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에 연결하지 못해 이전 워크스페이스로 돌아왔어요. 네트워크를 확인하고 다시 시도하세요."
+    }
+  ],
+  "workspace.switch.loading": [
+    {
+      "type": 0,
+      "value": "워크스페이스를 바꾸고 있어요"
+    }
+  ],
+  "workspace.switch.loadingNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 워크스페이스로 옮기고 있어요"
+    }
+  ],
+  "workspace.switch.reauthAction": [
+    {
+      "type": 0,
+      "value": "다시 로그인"
+    }
+  ],
+  "workspace.switch.reauthReplaceBlocked": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스에 다른 계정으로 이미 로그인돼 있어요. 기존 계정으로 다시 로그인하세요."
+    }
+  ],
+  "workspace.switch.reauthSlotsFull": [
+    {
+      "type": 0,
+      "value": "이 기기에는 최대 9개의 워크스페이스만 로그인할 수 있어요."
+    }
+  ],
+  "workspace.switch.retry": [
+    {
+      "type": 0,
+      "value": "다시 시도"
+    }
+  ],
+  "workspace.switch.returnPrevious": [
+    {
+      "type": 0,
+      "value": "이전 워크스페이스로 돌아가기"
+    }
+  ],
+  "workspace.switch.slow": [
+    {
+      "type": 0,
+      "value": "전환이 평소보다 오래 걸리고 있어요. 연결 상태를 확인하거나 이전 워크스페이스로 돌아갈 수 있어요."
     }
   ]
 };

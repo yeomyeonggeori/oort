@@ -1721,7 +1721,7 @@ function ApprovalActionRows({
       {action.requiredRole !== null ? (
         <FactRow
           label={formatMessage('chat.card.decisionRole')}
-          value={approvalRoleCopy(action.requiredRole)}
+          value={approvalRoleCopy(action.requiredRole, formatMessage)}
           styles={styles}
           testID="approval-action-role"
         />
@@ -2056,7 +2056,7 @@ function AgentCard({
             deadlinePassed={deadlinePassed(approval, nowMs)}
             forbiddenCopy={
               card.action?.requiredRole
-                ? roleRequiredCopy(card.action.requiredRole)
+                ? roleRequiredCopy(card.action.requiredRole, formatMessage)
                 : null
             }
             // 누가 결정할 수 있는지는 행동 승인에서 사실 행(「결정 권한」)이

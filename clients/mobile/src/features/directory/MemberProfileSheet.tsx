@@ -147,7 +147,9 @@ export function MemberProfileSheet({
   // ---- 상태 칩 · 한 줄 상태 · 이름 아래 한 줄 ---------------------------------
   const chip = memberChip(formatMessage, member, status);
   const custom = memberCustomStatus(member, nowMs);
-  const kindWord = isAgent ? formatMessage('directory.profile.kindAgent') : roleLabel(member, roleLabels);
+  const kindWord = isAgent
+    ? formatMessage('directory.profile.kindAgent')
+    : roleLabel(member, roleLabels, formatMessage);
 
   // ---- 멘션 복사 영수증 -------------------------------------------------------
   const [copy, setCopy] = useState<'idle' | 'done' | 'failed'>('idle');

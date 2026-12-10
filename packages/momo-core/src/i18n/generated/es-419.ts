@@ -2355,6 +2355,144 @@ export const catalog: MessageCatalog = {
       "value": "Propietario"
     }
   ],
+  "directory.wake.cooldownMinutes": [
+    {
+      "type": 0,
+      "value": "Puedes despertarlo de nuevo en "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minuto"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minutos"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "directory.wake.cooldownSeconds": [
+    {
+      "type": 0,
+      "value": "Puedes despertarlo de nuevo en "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " segundo"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " segundos"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "directory.wake.failureConflict": [
+    {
+      "type": 0,
+      "value": "No se puede despertar. La conexión está desactivada o no hay ningún timbre registrado."
+    }
+  ],
+  "directory.wake.failureForbidden": [
+    {
+      "type": 0,
+      "value": "No tienes permiso para despertar a este agente."
+    }
+  ],
+  "directory.wake.failureNotFound": [
+    {
+      "type": 0,
+      "value": "No se pudo despertar. Es posible que este servidor no use timbre o que no tengas permiso para despertarlo."
+    }
+  ],
+  "directory.wake.failureUnknown": [
+    {
+      "type": 0,
+      "value": "No se pudo volver a despertar. Inténtalo de nuevo en un momento."
+    }
+  ],
+  "directory.wake.label": [
+    {
+      "type": 0,
+      "value": "Despertar de nuevo"
+    }
+  ],
+  "directory.wake.limitedHourly": [
+    {
+      "type": 0,
+      "value": "Se alcanzó el límite de activaciones por hora."
+    }
+  ],
+  "directory.wake.limitedHourlyShort": [
+    {
+      "type": 0,
+      "value": "Se alcanzó el límite de activaciones por hora"
+    }
+  ],
+  "directory.wake.limitedRecent": [
+    {
+      "type": 0,
+      "value": "Se acaba de activar."
+    }
+  ],
+  "directory.wake.limitedRecentShort": [
+    {
+      "type": 0,
+      "value": "Se acaba de activar"
+    }
+  ],
+  "directory.wake.requestedSentence": [
+    {
+      "type": 0,
+      "value": "Se envió la señal de activación. La etiqueta mostrará en breve si el agente toma el trabajo."
+    }
+  ],
+  "directory.wake.wokenLead": [
+    {
+      "type": 0,
+      "value": "Activación enviada"
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -4674,6 +4812,18 @@ export const catalog: MessageCatalog = {
       "value": "Fuente del sistema"
     }
   ],
+  "settings.invite.roleDetailAdmin": [
+    {
+      "type": 0,
+      "value": "Administra las invitaciones y la configuración del espacio de trabajo."
+    }
+  ],
+  "settings.invite.roleDetailMember": [
+    {
+      "type": 0,
+      "value": "Lee y escribe en los canales."
+    }
+  ],
   "settings.myTheme.adjusted": [
     {
       "type": 0,
@@ -5249,10 +5399,63 @@ export const catalog: MessageCatalog = {
       "value": "Ninguno"
     }
   ],
+  "sidebar.action.openChannelList": [
+    {
+      "type": 0,
+      "value": "Abrir lista de canales"
+    }
+  ],
   "sidebar.destinations.agents": [
     {
       "type": 0,
       "value": "Agentes"
+    }
+  ],
+  "sidebar.now.awaitingApproval": [
+    {
+      "type": 0,
+      "value": "Requiere aprobación"
+    }
+  ],
+  "sidebar.now.claimed": [
+    {
+      "type": 0,
+      "value": "Tomado"
+    }
+  ],
+  "sidebar.now.connectionMaybeOff": [
+    {
+      "type": 0,
+      "value": "La conexión puede estar desactivada"
+    }
+  ],
+  "sidebar.now.queued": [
+    {
+      "type": 0,
+      "value": "En cola"
+    }
+  ],
+  "sidebar.now.queuedPosition": [
+    {
+      "type": 0,
+      "value": "En cola n.º "
+    },
+    {
+      "type": 2,
+      "value": "position",
+      "style": null
+    }
+  ],
+  "sidebar.now.stale": [
+    {
+      "type": 0,
+      "value": "Se perdió la conexión y se pausaron las actualizaciones. Se muestra el último estado conocido."
+    }
+  ],
+  "sidebar.now.uncollected": [
+    {
+      "type": 0,
+      "value": "Aún sin tomar"
     }
   ],
   "timeline.addMember.createdDescriptionPublic": [
@@ -5285,6 +5488,80 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Algunos de los canales que elegiste no se pueden conectar ahora. Revisa la lista de nuevo."
+    }
+  ],
+  "timeline.approvalRole.agentEditor": [
+    {
+      "type": 0,
+      "value": "Propietario del agente o administrador"
+    }
+  ],
+  "timeline.approvalRole.dmParticipant": [
+    {
+      "type": 0,
+      "value": "Participante de la conversación en esta tarjeta"
+    }
+  ],
+  "timeline.approvalRole.onlyCanApprove": [
+    {
+      "type": 0,
+      "value": "Solo "
+    },
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": " puede aprobar esto."
+    }
+  ],
+  "timeline.approvalRole.requestingMember": [
+    {
+      "type": 0,
+      "value": "Persona solicitante"
+    }
+  ],
+  "timeline.approvalRole.requiredKnown": [
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": " debe aprobar esto. La solicitud sigue pendiente; avisa a alguien que pueda decidir."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.approvalRole.requiredUnknown": [
+    {
+      "type": 0,
+      "value": "Se necesita el rol "
+    },
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": " para aprobar esto. La solicitud sigue pendiente; avisa a alguien que pueda decidir."
+    }
+  ],
+  "timeline.approvalRole.workspaceOperator": [
+    {
+      "type": 0,
+      "value": "Operador del espacio de trabajo (administrador)"
     }
   ],
   "timeline.channelLeave.bodyPublicBrowse": [
@@ -5385,6 +5662,108 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Mensajes nuevos"
+    }
+  ],
+  "workspace.rail.reauthLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", requiere iniciar sesión"
+    }
+  ],
+  "workspace.rail.switchingLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", cambiando"
+    }
+  ],
+  "workspace.switch.dismiss": [
+    {
+      "type": 0,
+      "value": "Cerrar"
+    }
+  ],
+  "workspace.switch.failedReauth": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " requiere iniciar sesión de nuevo. Volviste al espacio de trabajo anterior."
+    }
+  ],
+  "workspace.switch.failedUnreachable": [
+    {
+      "type": 0,
+      "value": "No se pudo conectar con "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", así que volviste al espacio de trabajo anterior. Revisa tu conexión e inténtalo de nuevo."
+    }
+  ],
+  "workspace.switch.loading": [
+    {
+      "type": 0,
+      "value": "Cambiando de espacio de trabajo"
+    }
+  ],
+  "workspace.switch.loadingNamed": [
+    {
+      "type": 0,
+      "value": "Cambiando a "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workspace.switch.reauthAction": [
+    {
+      "type": 0,
+      "value": "Iniciar sesión de nuevo"
+    }
+  ],
+  "workspace.switch.reauthReplaceBlocked": [
+    {
+      "type": 0,
+      "value": "Ya hay otra cuenta iniciada en este espacio de trabajo. Inicia sesión con la cuenta original."
+    }
+  ],
+  "workspace.switch.reauthSlotsFull": [
+    {
+      "type": 0,
+      "value": "Este dispositivo admite hasta 9 espacios de trabajo con sesión iniciada."
+    }
+  ],
+  "workspace.switch.retry": [
+    {
+      "type": 0,
+      "value": "Reintentar"
+    }
+  ],
+  "workspace.switch.returnPrevious": [
+    {
+      "type": 0,
+      "value": "Volver al espacio de trabajo anterior"
+    }
+  ],
+  "workspace.switch.slow": [
+    {
+      "type": 0,
+      "value": "El cambio está tardando más de lo habitual. Revisa tu conexión o vuelve al espacio de trabajo anterior."
     }
   ]
 };

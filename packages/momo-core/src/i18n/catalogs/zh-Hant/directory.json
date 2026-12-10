@@ -33,5 +33,18 @@
   "directory.liveness.meaningQuiet": "已有一段時間沒有新訊號。可能會恢復。",
   "directory.liveness.meaningUnresponsive": "很長時間沒有任何訊號。",
   "directory.liveness.meaningError": "伺服器拒絕了此代理的呼叫。",
-  "directory.liveness.meaningInactive": "此代理的連線已關閉。"
+  "directory.liveness.meaningInactive": "此代理的連線已關閉。",
+  "directory.wake.label": "再次喚醒",
+  "directory.wake.requestedSentence": "已發送喚醒訊號。代理是否接取工作，稍後會在標籤中顯示。",
+  "directory.wake.wokenLead": "已喚醒",
+  "directory.wake.cooldownSeconds": "{count, number}秒後可再次喚醒",
+  "directory.wake.cooldownMinutes": "{count, number}分鐘後可再次喚醒",
+  "directory.wake.limitedHourly": "已達到每小時喚醒上限。",
+  "directory.wake.limitedHourlyShort": "已達到每小時喚醒上限",
+  "directory.wake.limitedRecent": "剛剛已喚醒。",
+  "directory.wake.limitedRecentShort": "剛剛已喚醒",
+  "directory.wake.failureNotFound": "未能喚醒。此伺服器可能未啟用門鈴，或者你沒有喚醒權限。",
+  "directory.wake.failureConflict": "無法喚醒。連線已關閉或未註冊門鈴。",
+  "directory.wake.failureForbidden": "你沒有權限喚醒此代理。",
+  "directory.wake.failureUnknown": "未能再次喚醒。請稍後再試。"
 }

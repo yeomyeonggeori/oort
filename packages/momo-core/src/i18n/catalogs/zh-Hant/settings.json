@@ -147,6 +147,8 @@
   "settings.appearance.threadLayoutHint": "選擇討論串與工作面板在對話旁並排開啟或重疊開啟。選並排時，視窗較窄也會自動重疊開啟。",
   "settings.appearance.threadLayoutSplit": "並排",
   "settings.appearance.threadLayoutFocus": "重疊",
+  "settings.invite.roleDetailMember": "可閱讀並在頻道中發言。",
+  "settings.invite.roleDetailAdmin": "管理邀請與工作區設定。",
   "settings.font.systemDefault": "系統字體 (預設)",
   "settings.font.systemMonoDefault": "系統等寬字體 (預設)",
   "settings.font.systemName": "系統字體",

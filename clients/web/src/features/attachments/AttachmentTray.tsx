@@ -72,8 +72,8 @@ import { Tooltip } from "@/design/ui/tooltip";
 //
 //   대기 · 확인 중 · 완료   조용하다. 문장은 sr-only (낭독은 live region 이 한다).
 //   업로드 중              카드 아래 가장자리에 진행 막대. 아직 못 잰 동안은 흐르는 줄
-//                          (indeterminate), 첫 측정부터 값 있는 막대 + 퍼센트.
-//   파일 카드의 두 번째 줄  끝나면 크기, 진행 중에는 「크기 · 낱말 퍼센트」.
+//                          (indeterminate), 첫 측정부터 값 있는 막대. 낭독에는 진행률 문장을 남긴다.
+//   파일 카드의 두 번째 줄  업로드 중 · 완료에는 크기만 보이고(QA 12-09 Q5 ②), 대기 · 확인 중에는 「크기 · 낱말」.
 //
 // 지켜진 앞 판의 규율: 「확인 중」에서 막대를 100% 로 세우지 않고 첫 측정 전에 0 짜리
 // 막대를 그리지 않는다(B-3), 이름은 가운데에서 생략한다(N-A), 20개를 채워도 창을
@@ -310,10 +310,13 @@ function DraftCard({
                 className="min-w-0 truncate text-meta text-ink-muted"
                 data-testid="attachment-chip-status"
               >
-                {settled ? (
+                {settled || uploading ? (
                   <>
-                    <span aria-hidden="true">{size}</span>
-                    <span className="sr-only">{line.text}</span>
+                    <span aria-hidden="true">{size === "" ? NBSP : size}</span>
+                    <span className="sr-only">
+                      {line.text}
+                      {percent}
+                    </span>
                   </>
                 ) : (
                   <>

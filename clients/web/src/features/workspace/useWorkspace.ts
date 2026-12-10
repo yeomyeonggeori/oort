@@ -73,9 +73,12 @@ export interface ChannelGroups {
   dms: Channel[];
 }
 
+export const channelsQueryKey = (workspaceId: string) =>
+  ["channels", workspaceId] as const;
+
 export function useChannels(workspaceId: string) {
   const query = useQuery({
-    queryKey: ["channels", workspaceId],
+    queryKey: channelsQueryKey(workspaceId),
     queryFn: () => listChannels(workspaceId),
   });
   const groups = useMemo<ChannelGroups>(() => {

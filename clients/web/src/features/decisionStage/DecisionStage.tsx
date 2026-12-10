@@ -258,7 +258,7 @@ export function DecisionStage({ request, open, onClose }: {
                   {/* 타임라인 카드의 「자세히」는 펼침 단추다. 무대의 펼침은 위의 「생각 줄 · 자세히」 하나뿐이라, 같은
                       글자를 눌리지 않는 줄에 또 그리지 않는다(#4986). */}
                   {current.bundle.remainingLine ? <p className="break-keep text-meta text-ink-muted" data-testid="decision-stage-remaining">{current.bundle.remainingLine}</p> : null}
-                  {entry.card.action?.requiredRole ? <p className="text-meta text-ink-muted">{approvalRoleCopy(entry.card.action.requiredRole)}</p> : null}
+                  {entry.card.action?.requiredRole ? <p className="text-meta text-ink-muted">{approvalRoleCopy(entry.card.action.requiredRole, formatMessage)}</p> : null}
                   {entry.card.isReversible !== undefined ? <p className="text-meta">{formatMessage(entry.card.isReversible ? "timeline.decisionStage.reversible" : "timeline.decisionStage.irreversible")}</p> : null}
                   {estimatedMicroUsd !== undefined ? <p className="text-meta">{beforeCost}<span data-numeric="" className="font-mono">{formatMicroUsd(estimatedMicroUsd, formatMessage, "inline")}</span>{afterCost}</p> : null}
                   {current.bundle.waitingFor ? <p role="status" className="text-meta text-ink-muted">{current.bundle.waitingFor}</p> : null}
@@ -280,7 +280,7 @@ export function DecisionStage({ request, open, onClose }: {
               <div className="glass w-full max-w-pane-md rounded-2xl">
                 <ApprovalActions key={current.id} approvalId={current.bundle.approvalId!} execution={entry?.card.execution}
                   lead={formatMessage("timeline.decisionStage.decideHint")} className="p-3" testIdPrefix="decision-stage"
-                  forbiddenCopy={entry?.card.action?.requiredRole ? roleRequiredCopy(entry.card.action.requiredRole) : null}
+                  forbiddenCopy={entry?.card.action?.requiredRole ? roleRequiredCopy(entry.card.action.requiredRole, formatMessage) : null}
                   onSettled={(outcome, accountKey) => settled(current.id, outcome, accountKey)} />
               </div>
             ) : null}

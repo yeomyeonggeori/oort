@@ -77,6 +77,7 @@
   "sidebar.destinations.needsMeCount": "나에게 필요한 일 {count, number}개",
   "sidebar.destinations.sessionsNeedResponse": "응답이 필요한 세션 {count, number}개",
   "sidebar.destinations.localSession": "{name} · 이 기기",
+  "sidebar.action.openChannelList": "채널 목록 열기",
   "sidebar.action.closeChannelList": "채널 목록 닫기",
   "sidebar.action.searchAndNavigate": "검색과 이동",
   "sidebar.action.acknowledge": "확인",
@@ -181,5 +182,12 @@
   "sidebar.profile.phoneAccessible": "내 프로필, {name}",
   "sidebar.section.phoneAccessible": "{title} 섹션",
   "sidebar.nameFilter.emptyHeadline": "''{query}'' 검색 결과가 없습니다.",
-  "sidebar.now.phoneOtherWork": " · 그 밖에 {count}건"
+  "sidebar.now.phoneOtherWork": " · 그 밖에 {count}건",
+  "sidebar.now.uncollected": "아직 받지 않았어요",
+  "sidebar.now.connectionMaybeOff": "연결이 꺼져 있을 수 있어요",
+  "sidebar.now.queuedPosition": "대기 {position, number}번째",
+  "sidebar.now.queued": "대기 중",
+  "sidebar.now.claimed": "가져감",
+  "sidebar.now.awaitingApproval": "승인 필요",
+  "sidebar.now.stale": "연결이 끊겨 갱신이 멈췄어요. 마지막으로 확인된 상태예요."
 }

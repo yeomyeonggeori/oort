@@ -1,3 +1,11 @@
 {
-  "sidebar.destinations.agents": "智能体"
+  "sidebar.destinations.agents": "智能体",
+  "sidebar.now.uncollected": "尚未接取",
+  "sidebar.now.connectionMaybeOff": "连接可能已关闭",
+  "sidebar.now.queuedPosition": "排队第 {position, number} 位",
+  "sidebar.now.queued": "排队中",
+  "sidebar.now.claimed": "已接取",
+  "sidebar.now.awaitingApproval": "需要批准",
+  "sidebar.now.stale": "连接已断开，更新已暂停。当前显示的是最后确认的状态。",
+  "sidebar.action.openChannelList": "打开频道列表"
 }

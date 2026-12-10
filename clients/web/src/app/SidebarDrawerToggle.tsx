@@ -1,6 +1,7 @@
 import { Menu } from "lucide-react";
 import { useShellNav } from "@/app/shellNav";
 import { Tooltip } from "@/design/ui/tooltip";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 /**
  * 표면 헤더의 첫 컨트롤 (폰 전용). 여는 것만 한다: 열려 있는 동안 이 버튼은
@@ -13,13 +14,15 @@ import { Tooltip } from "@/design/ui/tooltip";
  */
 export function SidebarDrawerToggle() {
   const { drawerOpen, openDrawer } = useShellNav();
+  const formatMessage = useFormatMessage();
+  const label = formatMessage("sidebar.action.openChannelList");
   return (
-    <Tooltip label="채널 목록 열기" side="bottom" className="mobile-only">
+    <Tooltip label={label} side="bottom" className="mobile-only">
       <button
         type="button"
         className="mobile-only tap-target -ml-2 flex size-control shrink-0 items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring"
         onClick={(event) => openDrawer(event.currentTarget)}
-        aria-label="채널 목록 열기"
+        aria-label={label}
         aria-expanded={drawerOpen}
         aria-controls="sidebar-drawer"
         data-testid="open-sidebar-drawer"

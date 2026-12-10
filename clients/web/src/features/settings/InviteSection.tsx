@@ -109,7 +109,7 @@ export function InviteSection({
     });
   }
 
-  const roles = inviteRoles(workspace.data?.roleLabels);
+  const roles = inviteRoles(workspace.data?.roleLabels, formatMessage);
 
   const description =
     "초대 링크를 발급해 사람을 이 워크스페이스로 불러요. 코드는 발급 직후 한 번만 보여요. 서버는 해시만 보관해요.";
@@ -183,7 +183,7 @@ export function InviteSection({
                   </span>
                   <StatusChip tone={status.tone}>{status.label}</StatusChip>
                   <span className="text-meta text-ink-muted">
-                    {inviteRoleName(invite.role, workspace.data?.roleLabels)}
+                    {inviteRoleName(invite.role, workspace.data?.roleLabels, formatMessage)}
                   </span>
                   <span className="text-meta text-ink-muted" data-numeric>
                     {invite.usedCount}/{invite.maxUses}명 사용

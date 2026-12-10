@@ -688,7 +688,7 @@ function ApprovalBody({
             execution={card.execution}
             forbiddenCopy={
               card.action?.requiredRole
-                ? roleRequiredCopy(card.action.requiredRole)
+                ? roleRequiredCopy(card.action.requiredRole, formatMessage)
                 : null
             }
             onSettled={(outcome, accountKey) => {
@@ -809,7 +809,7 @@ function ApprovalBody({
           // 권한 없는 사람은 누르고 나서야 403 을 만나고, 그 실패는 화면이 미리
           // 알 수 있었던 것이다.
           <LabeledRow label={formatMessage("timeline.card.decisionRole")} testId="approval-action-role">
-            {approvalRoleCopy(card.action.requiredRole)}
+            {approvalRoleCopy(card.action.requiredRole, formatMessage)}
           </LabeledRow>
         )}
       {card.isReversible !== undefined && (

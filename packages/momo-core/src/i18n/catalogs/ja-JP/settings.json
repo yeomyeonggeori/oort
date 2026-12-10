@@ -147,6 +147,8 @@
   "settings.appearance.threadLayoutHint": "スレッドと作業パネルを会話の横に並べて開くか、重ねて開くかを選びます。並べて表示でもウィンドウが狭いときは自動で重なります。",
   "settings.appearance.threadLayoutSplit": "並べて表示",
   "settings.appearance.threadLayoutFocus": "重ねて表示",
+  "settings.invite.roleDetailMember": "チャンネルの閲覧と投稿ができます。",
+  "settings.invite.roleDetailAdmin": "招待とワークスペース設定を管理します。",
   "settings.font.systemDefault": "システムフォント (デフォルト)",
   "settings.font.systemMonoDefault": "システム等幅フォント (デフォルト)",
   "settings.font.systemName": "システムフォント",

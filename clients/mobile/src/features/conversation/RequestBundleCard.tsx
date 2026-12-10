@@ -343,7 +343,7 @@ export function RequestBundleCard({
             decisionRef={decision}
             forbiddenCopy={
               card.action?.requiredRole
-                ? roleRequiredCopy(card.action.requiredRole)
+                ? roleRequiredCopy(card.action.requiredRole, formatMessage)
                 : null
             }
             onSettled={outcome => onSettled?.(gate.approvalId, outcome)}

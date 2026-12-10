@@ -77,6 +77,7 @@
   "sidebar.destinations.needsMeCount": "{count, plural, one {# item needs me} other {# items need me}}",
   "sidebar.destinations.sessionsNeedResponse": "{count, plural, one {# session needs a response} other {# sessions need a response}}",
   "sidebar.destinations.localSession": "{name} · This device",
+  "sidebar.action.openChannelList": "Open channel list",
   "sidebar.action.closeChannelList": "Close channel list",
   "sidebar.action.searchAndNavigate": "Search and navigate",
   "sidebar.action.acknowledge": "Got it",
@@ -181,5 +182,12 @@
   "sidebar.profile.phoneAccessible": "My profile, {name}",
   "sidebar.section.phoneAccessible": "{title} section",
   "sidebar.nameFilter.emptyHeadline": "No matches for “{query}”.",
-  "sidebar.now.phoneOtherWork": " · {count} other items"
+  "sidebar.now.phoneOtherWork": " · {count} other items",
+  "sidebar.now.uncollected": "Not picked up yet",
+  "sidebar.now.connectionMaybeOff": "Connection may be off",
+  "sidebar.now.queuedPosition": "Queued #{position, number}",
+  "sidebar.now.queued": "Queued",
+  "sidebar.now.claimed": "Picked up",
+  "sidebar.now.awaitingApproval": "Needs approval",
+  "sidebar.now.stale": "Disconnected, so updates paused. Showing the last known status."
 }
