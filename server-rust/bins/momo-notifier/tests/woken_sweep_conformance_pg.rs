@@ -973,3 +973,63 @@ async fn a_hosted_agent_silent_for_days_is_not_handed_the_welcome_opener() {
         "RED: the new-connection exception (ADR-0185 D-C c2) was lost"
     );
 }
+
+/// ADR-0229 R22 (#6666): **a stalled run in an archived channel still ends.** The channel takes
+/// no new line, so only the line is left out: the run closes `timed_out`, the audit row and the
+/// ledger end are written, and the job is retired. A stalled run in a live channel, swept in the
+/// same pass, still gets its line (positive control).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn r22_a_stalled_run_in_an_archived_channel_ends_without_a_line() {
+    let _guard = serial().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let archived_host = seed_hosted(&su).await;
+    let archived = queue_run(&su, &archived_host, Kind::Chat).await;
+    ring_ok(&su, &archived_host).await;
+    let live_host = seed_hosted(&su).await;
+    let live = queue_run(&su, &live_host, Kind::Chat).await;
+    ring_ok(&su, &live_host).await;
+    sqlx::query("UPDATE channel SET archived_at = now() WHERE id = $1")
+        .bind(archived_host.channel)
+        .execute(&su)
+        .await
+        .expect("archive the channel");
+    let_the_window_pass().await;
+    sweep(1).await;
+
+    assert_eq!(
+        state(&su, archived.run).await,
+        ("timed_out".into(), Some("woken_not_collected".into())),
+        "the run closes in an archived channel"
+    );
+    assert_eq!(
+        count(&su, LINES, archived_host.workspace, archived.run).await,
+        0,
+        "no new line in an archived channel"
+    );
+    assert_eq!(
+        count(&su, AUDIT, archived_host.workspace, archived.run).await,
+        1
+    );
+    assert_eq!(
+        count(&su, LEDGER_ENDS, archived_host.workspace, archived.run).await,
+        1
+    );
+    let job_status: String = sqlx::query_scalar("SELECT status::text FROM outbox WHERE id = $1")
+        .bind(archived.job)
+        .fetch_one(&su)
+        .await
+        .unwrap();
+    assert_eq!(job_status, "done", "the delivery job is retired");
+
+    assert_eq!(
+        state(&su, live.run).await,
+        ("timed_out".into(), Some("woken_not_collected".into()))
+    );
+    assert_eq!(
+        count(&su, LINES, live_host.workspace, live.run).await,
+        1,
+        "a live channel still gets the line"
+    );
+}

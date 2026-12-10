@@ -81,8 +81,8 @@
       "action": "예약된 글의 전송",
       "door": "scheduler tick and POST …/scheduled-messages/{id}/send-now",
       "closedAt": "momo-messaging message.rs insert_message_in_tx → DeliverRefusal::Send(ChannelArchived) → failed not_allowed",
-      "negativeTest": "runtime-unverified",
-      "positiveTest": "runtime-unverified"
+      "negativeTest": "server-rust/bins/momo-server/tests/scheduled_message_conformance_pg.rs#r22_a_due_schedule_into_an_archived_channel_fails_and_keeps_its_row · server-rust/bins/momo-server/tests/scheduled_message_conformance_pg.rs#r22_send_now_into_an_archived_channel_is_409_and_closes_the_row",
+      "positiveTest": "server-rust/bins/momo-server/tests/scheduled_message_conformance_pg.rs#r22_a_due_schedule_into_an_archived_channel_fails_and_keeps_its_row"
     },
     {
       "id": "agent.post",
@@ -105,8 +105,8 @@
       "action": "보관 전에 줄 선 에이전트 일의 시작",
       "door": "momo-agent-worker process() claim",
       "closedAt": "momo-agent-worker lib.rs channel_archived → settle_channel_archived",
-      "negativeTest": "runtime-unverified",
-      "positiveTest": "runtime-unverified"
+      "negativeTest": "server-rust/bins/momo-server/tests/agent_run_cancel_conformance_pg.rs#r22_a_queued_worker_job_in_an_archived_channel_calls_no_model",
+      "positiveTest": "server-rust/bins/momo-server/tests/agent_run_cancel_conformance_pg.rs#r22_a_queued_worker_job_in_an_archived_channel_calls_no_model"
     },
     {
       "id": "agent.answer_commit",
@@ -115,6 +115,30 @@
       "closedAt": "momo-agent-worker lib.rs commit_turn (under the run lock) + spine",
       "negativeTest": "runtime-unverified",
       "positiveTest": "runtime-unverified"
+    },
+    {
+      "id": "agent.gateway_claim",
+      "action": "보관 전에 줄 선 일을 바깥 에이전트(게이트웨이 · 호스팅)에게 내주기",
+      "door": "GET …/agents/{agent}/gateway/jobs/pending · Agent Port oort_jobs_claim · oort_job_start",
+      "closedAt": "momo-outbox gateway.rs CLAIMABLE_JOB_PREDICATE (archived_channel_job_sql) + close_archived_channel_jobs_in_tx (run cancelled channel_archived, job done)",
+      "negativeTest": "server-rust/crates/momo-agent/tests/conformance_pg.rs#r22_gateway_claim_withholds_and_closes_jobs_of_an_archived_channel · server-rust/bins/momo-server/tests/agent_port_tools_conformance_pg.rs#r22_archived_channel_work_never_reaches_a_hosted_agent",
+      "positiveTest": "server-rust/crates/momo-agent/tests/conformance_pg.rs#r22_gateway_claim_withholds_and_closes_jobs_of_an_archived_channel · server-rust/bins/momo-server/tests/agent_port_tools_conformance_pg.rs#r22_archived_channel_work_never_reaches_a_hosted_agent"
+    },
+    {
+      "id": "agent.hosted_inbox",
+      "action": "호스팅 에이전트 받은함에 보관 채널의 글 · 일 참조 보이기",
+      "door": "Agent Port oort_inbox_read",
+      "closedAt": "momo-messaging hosted_inbox.rs list_hosted_inbox_in_tx (visible column) + agent_port_tools.rs inbox_read (close_archived_channel_jobs_in_tx)",
+      "negativeTest": "server-rust/crates/momo-messaging/tests/hosted_inbox_pg.rs#r22_hosted_inbox_hides_references_from_an_archived_channel · server-rust/bins/momo-server/tests/agent_port_tools_conformance_pg.rs#r22_archived_channel_work_never_reaches_a_hosted_agent",
+      "positiveTest": "server-rust/crates/momo-messaging/tests/hosted_inbox_pg.rs#r22_hosted_inbox_hides_references_from_an_archived_channel"
+    },
+    {
+      "id": "agent.hosted_resume",
+      "action": "보관 전에 받아 간 일의 다시 들어가기(lease handle)",
+      "door": "Agent Port oort_job_start {leaseHandle}",
+      "closedAt": "momo-server agent_port_tools.rs job_start (archived → run cancelled channel_archived, closed run_settled, no work · no conversation)",
+      "negativeTest": "server-rust/bins/momo-server/tests/agent_port_tools_conformance_pg.rs#r22_archived_channel_work_never_reaches_a_hosted_agent",
+      "positiveTest": "server-rust/bins/momo-server/tests/agent_port_tools_conformance_pg.rs#r22_archived_channel_work_never_reaches_a_hosted_agent"
     },
     {
       "id": "connector.write_tool",

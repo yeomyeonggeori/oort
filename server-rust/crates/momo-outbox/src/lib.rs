@@ -59,16 +59,18 @@ pub use agent_job::{
 pub use emit::{emit_outbox, emit_outbox_batch, OutboxKind};
 pub use gateway::{
     claim_gateway_jobs_in_tx, claim_hosted_gateway_jobs_in_tx, clamp_claim_limit,
-    clamp_hosted_lease_seconds, close_connector_foreign_jobs_in_tx, gateway_lease_authorized,
-    gateway_lease_authorized_hosted, list_claimable_hosted_jobs_in_tx, lock_gateway_lease_in_tx,
-    lock_woken_job_facts_in_tx, pending_job_facts_for_runs_in_tx, read_hosted_leased_job_in_tx,
-    release_gateway_lease_in_tx, renew_gateway_lease_in_tx, renew_hosted_gateway_lease_in_tx,
+    clamp_hosted_lease_seconds, close_archived_channel_jobs_in_tx,
+    close_connector_foreign_jobs_in_tx, gateway_lease_authorized, gateway_lease_authorized_hosted,
+    list_claimable_hosted_jobs_in_tx, lock_gateway_lease_in_tx, lock_woken_job_facts_in_tx,
+    pending_job_facts_for_runs_in_tx, read_hosted_leased_job_in_tx, release_gateway_lease_in_tx,
+    renew_gateway_lease_in_tx, renew_hosted_gateway_lease_in_tx,
     retire_settled_run_hosted_jobs_in_tx, settle_gateway_job_in_tx,
     suppress_hosted_agent_jobs_in_tx, ClaimableGatewayJob, ClaimedGatewayJob, GatewayJobStatus,
     GatewayLeaseBinding, GatewayLeaseSnapshot, HostedWorkSuppression, RunJobFacts, WokenJobFacts,
-    CLAIM_LIMIT_DEFAULT, CLAIM_LIMIT_MAX, CONNECTOR_OWNER_JOB_CLOSED_ACTION,
-    CONNECTOR_OWNER_ONLY_JOB_LAST_ERROR, GATEWAY_LEASE_SECONDS, HOSTED_DISCONNECT_JOB_LAST_ERROR,
-    HOSTED_LEASE_SECONDS_DEFAULT, HOSTED_LEASE_SECONDS_MAX, HOSTED_LEASE_SECONDS_MIN,
+    CHANNEL_ARCHIVED_JOB_LAST_ERROR, CHANNEL_ARCHIVED_RUN_CODE, CLAIM_LIMIT_DEFAULT,
+    CLAIM_LIMIT_MAX, CONNECTOR_OWNER_JOB_CLOSED_ACTION, CONNECTOR_OWNER_ONLY_JOB_LAST_ERROR,
+    GATEWAY_LEASE_SECONDS, HOSTED_DISCONNECT_JOB_LAST_ERROR, HOSTED_LEASE_SECONDS_DEFAULT,
+    HOSTED_LEASE_SECONDS_MAX, HOSTED_LEASE_SECONDS_MIN,
 };
 pub use push::{
     claim_push_candidate_batch, claim_push_system_batch, defer_push_candidate,
