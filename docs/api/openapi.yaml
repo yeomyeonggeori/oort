@@ -12712,7 +12712,10 @@ paths:
         link-local, multicast, and reserved ranges before the row is created.
         Production requires HTTPS. The secret is derived from a non-secret
         random reference and returned only by this response; list/update/delete
-        never expose either the secret or reference.
+        never expose either the secret or reference. Workspace subscriptions
+        deliver events from live public channels only; private channels, DMs,
+        group DMs, archived channels, and connector-marked messages are
+        excluded at both enqueue and delivery time.
       security:
         - bearerAuth: []
       parameters:
