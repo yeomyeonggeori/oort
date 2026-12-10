@@ -205,7 +205,7 @@
         "bins/momo-server/src/routes/agent_runs.rs": 1,
         "bins/momo-server/src/routes/approvals.rs": 1,
         "bins/momo-server/src/routes/deliver.rs": 2,
-        "bins/momo-server/src/routes/dm_agents.rs": 2,
+        "bins/momo-server/src/routes/dm_agents.rs": 3,
         "bins/momo-server/src/routes/github_ingress.rs": 1,
         "bins/momo-server/src/routes/messages.rs": 1,
         "bins/momo-server/src/routes/push_reply.rs": 1,

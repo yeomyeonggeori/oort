@@ -2849,25 +2849,26 @@ paths:
     get:
       tags: [dev-access]
       operationId: getDevAccessPolicy
-      summary: Read the developer-access switch and what it lets the caller do.
+      summary: Read the developer-access switch, allowed scope ceiling, and what they let the caller do.
       description: >
-        ADR-0216 D3 (#4660). A person's app session only: a developer token is
-        refused with 403 `dev_route_not_allowed`, first by the closed route table
-        of the developer door and again by this handler. `policy` is the
-        workspace's switch, `admins` | `members` | `off`. #4660 ships it as the
-        constant `admins` — the stored switch, the route that changes it and its
-        UI are a later item — so the answer is `admins` until then. `canCreate`
-        says whether the switch admits the caller's role today (under `admins`:
-        owner and admin; a guest or an agent member never), and `canManageAll`
-        whether the caller is an owner or admin, who may list every member's
-        developer tokens and revoke down the ladder (`revokeDevCredential`).
+        ADR-0216 D3 · amendment D16 (#4660, #6695). A person's app session only: a
+        developer token is refused with 403 `dev_route_not_allowed`, first by the
+        closed route table of the developer door and again by this handler.
+        `policy` is the workspace's stored switch, `admins` | `members` | `off`
+        (defaults to `admins` when no row is stored). `allowedScopes` is the
+        workspace's stored scope ceiling (defaults to all `DevScope` values when
+        no cap is stored). `canCreate` says whether the switch admits the caller's
+        role today (a guest or an agent member never), and `canManageAll` whether
+        the caller is an owner or admin, who may list every member's developer
+        tokens, revoke down the ladder (`revokeDevCredential`), and change this
+        switch and ceiling (`updateDevAccessPolicy`).
       security:
         - bearerAuth: []
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
       responses:
         "200":
-          description: The switch, and what it lets the caller do.
+          description: The switch, allowed scope ceiling, and what they let the caller do.
           content:
             application/json:
               schema:
@@ -2885,6 +2886,64 @@ paths:
             A developer token (`error.code` `dev_route_not_allowed`), a caller that
             is not a person, a workspace scope mismatch, or a caller that is not an
             active member of the workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      tags: [dev-access]
+      operationId: updateDevAccessPolicy
+      summary: Update the workspace developer-access switch and/or allowed scope ceiling.
+      description: >
+        ADR-0216 D3 · amendment D16 (#6695). Dedicated route for workspace owners
+        and admins using a full person app session only: refused for non-admin
+        members, guests, agent credentials, developer tokens (`dev_route_not_allowed`),
+        signed work hosts, push tokens, general workspace settings PATCH, and Team AI
+        actions. Narrowing the switch (`members -> admins`, `members -> off`,
+        `admins -> off`) atomically revokes affected members' live developer tokens
+        and pending browser-login authorizations in the same transaction; re-widening
+        never revives them. Narrowing `allowedScopes` does not revoke existing
+        credentials; blocked scopes are refused on creation (400 `dev_scope_capped`)
+        and on use (403 `dev_scope_capped`, omitted from human MCP `tools/list`) from
+        the next request. Removing `dev:identity` from `allowedScopes` is refused (400).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateDevAccessPolicyRequest"
+      responses:
+        "200":
+          description: The updated switch, allowed scope ceiling, and count of revoked tokens.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateDevAccessPolicyResponse"
+        "400":
+          description: >
+            Invalid workspace id, empty/malformed body, unknown field, invalid
+            policy value, unknown scope, or an `allowedScopes` list that omits
+            `dev:identity`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: >
+            Caller is not an active workspace owner/admin with a full person app
+            session, or used a developer token (`error.code` `dev_route_not_allowed`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Workspace membership mutation lock is busy; retry after `Retry-After`.
           content:
             application/json:
               schema:
@@ -3369,9 +3428,11 @@ paths:
         "400":
           description: >
             Not one JSON object of the documented shape, an unknown key, `invalid
-            currentPassword`, or `invalid approvedScopes` (outside the request, not in
-            the `dev:` vocabulary, empty or `null`). No `error.code`. Nothing is stored
-            and no password attempt is spent for a bad `approvedScopes`.
+            currentPassword`, `invalid approvedScopes` (outside the request, not in
+            the `dev:` vocabulary, empty or `null` — no `error.code`), or `error.code`
+            `dev_scope_capped` (an approved scope is currently disabled by the
+            workspace's allowed scope ceiling). Nothing is stored and no password
+            attempt is spent for a bad or capped `approvedScopes`.
           content:
             application/json:
               schema:
@@ -3548,6 +3609,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >
+            Conflict when `readTier` is supplied: channel access layer switch
+            is off (`channel_access_layer_disabled`), channel is archived
+            (`channel_archived`), target agent classification is pending
+            (`classification_pending`), target agent is personal
+            (`personal_agent_direct_grant_forbidden`), or a live seat/grant
+            already exists (`read_grant_already_exists` /
+            `read_tier_upgrade_not_allowed`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "422":
           description: >
             The body is not an add-member payload (missing `memberId`,
@@ -3557,6 +3631,97 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/workspaces/{workspaceId}/channels/{channelId}/agents/{agentId}/read-grant:
+    get:
+      tags: [membership]
+      operationId: getChannelAgentReadGrant
+      summary: Inspect an agent's effective channel read tier and stored grant (ADR-0229 D3 · R24 · R31).
+      description: >
+        Returns the effective read tier (`mention_thread` | `since_approved` |
+        `history`), the live `agent_channel_read_grant` row when one exists,
+        and the latest revocation timestamp. Full human app session only;
+        authorized for this channel's admin or a workspace admin seated in this
+        channel (with R24's fallback to workspace admin when neither exists on
+        a public channel). Remains readable while `MOMO_CHANNEL_ACCESS_LAYER_ENABLED`
+        is off so stored tiers and revocations are preserved.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/ChannelId"
+        - name: agentId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+          description: Target agent member id.
+      responses:
+        "200":
+          description: Current effective read tier and grant state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelReadGrantResponse"
+        "400":
+          description: Invalid channel or agent id.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Non-human/narrow session, guest, or caller lacks channel approval authority.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "404":
+          description: Unknown channel/agent, DM, or private channel outside caller visibility.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+    patch:
+      tags: [membership]
+      operationId: downgradeChannelAgentReadGrant
+      summary: Lower an agent's channel read tier without changing approvedAt (ADR-0229 D3 · R24).
+      description: >
+        Downgrades a live grant strictly toward a narrower tier (`history` ->
+        `since_approved` -> `mention_thread`) while keeping `approvedAt` and
+        `approvedByMemberId` immutable. Widening is always refused (`409`).
+        Allowed on archived channels and while `MOMO_CHANNEL_ACCESS_LAYER_ENABLED`
+        is off (safety narrowing). Full human app session only; ordinary
+        members, neighbor-channel admins, guests, and the agent itself are
+        refused with zero writes and zero audit rows. Successful downgrades
+        record one audit entry (`channel.agent_read_grant.downgraded`).
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/ChannelId"
+        - name: agentId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+          description: Target agent member id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DowngradeChannelReadGrantRequest"
+      responses:
+        "200":
+          description: Updated (or unchanged idempotent) read-grant tier.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DowngradeChannelReadGrantResponse"
+        "400":
+          description: Invalid id or unrecognized `tier`.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Non-human/narrow session, guest, ordinary member, neighbor-channel admin, or outside workspace admin when an in-channel approver exists.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "404":
+          description: Unknown channel/agent, DM, or private channel outside caller visibility.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "409":
+          description: Attempted tier widening (`read_tier_upgrade_not_allowed`, `channel_archived`, or `channel_access_layer_disabled`).
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "422":
+          description: Malformed JSON body or unknown key.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
 
   /v1/workspaces/{workspaceId}/channels/{channelId}/members/me:
     post:
@@ -5584,7 +5749,7 @@ paths:
     post:
       tags: [agents]
       operationId: createHostedAgentConnection
-      summary: Create a dedicated paused hosted-agent identity and one-time pairing challenge.
+      summary: Create a dedicated paused hosted-agent identity and one-time pairing challenge, or (OAuth switch on) a waiting oauth connection with no secret.
       security: [{bearerAuth: []}]
       parameters: [{$ref: "#/components/parameters/WorkspaceId"}]
       requestBody:
@@ -5592,14 +5757,23 @@ paths:
         content: {application/json: {schema: {$ref: "#/components/schemas/CreateHostedAgentConnectionRequest"}}}
       responses:
         "201":
-          description: Dedicated identity and pairing challenge created atomically.
+          description: >
+            Dedicated identity created atomically with either a one-time pairing
+            challenge (authMode static_bearer) or a waiting oauth connection that
+            carries no credential and expires at authorizationExpiresAtMs
+            (authMode oauth, ADR-0162 증보 11 OA1).
           headers:
             Cache-Control: {required: true, schema: {type: string, enum: [no-store]}}
             Pragma: {required: true, schema: {type: string, enum: [no-cache]}}
-          content: {application/json: {schema: {$ref: "#/components/schemas/CreateHostedAgentConnectionResponse"}}}
-        "400": {description: "Invalid closed input or scope/classification mismatch (`personal` with workspace scope returns `personal_classification_requires_owner_only`; `team` with `owner_only` scope returns `owner_only_requires_personal_classification`)", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/CreateHostedAgentConnectionResponse"
+                  - $ref: "#/components/schemas/CreateHostedOauthAgentConnectionResponse"
+        "400": {description: "Invalid closed input or scope/classification mismatch (`personal` with workspace scope returns `personal_classification_requires_owner_only`; `team` with `owner_only` scope returns `owner_only_requires_personal_classification`; authMode oauth with `owner_only` returns `oauth_requires_workspace_scope`). authMode oauth on a server whose OAuth switch is off is refused exactly like any other value but static_bearer.", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {description: Human workspace owner/admin required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "403": {description: "Human workspace owner/admin required. Checked before any body validation, so a caller who is not an admin gets this same answer for every body, whatever this server's switches.", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "409": {description: Handle already exists, or invocationScope owner_only while subscription agents are disabled on this server (ADR-0193 D6), content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
     get:
       tags: [agents]
@@ -5646,7 +5820,7 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {description: Human workspace owner/admin required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "404": {description: Hosted connection not found, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
-        "409": {description: Active connection cannot regenerate, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "409": {description: "Active connection cannot regenerate; an oauth connection has no pairing challenge (`hosted_oauth_no_pairing`)", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
   /v1/workspaces/{workspaceId}/hosted-agent-connections/{connectionId}/confirm:
     post:
@@ -12716,7 +12890,10 @@ paths:
         link-local, multicast, and reserved ranges before the row is created.
         Production requires HTTPS. The secret is derived from a non-secret
         random reference and returned only by this response; list/update/delete
-        never expose either the secret or reference.
+        never expose either the secret or reference. Workspace subscriptions
+        deliver events from live public channels only; private channels, DMs,
+        group DMs, archived channels, and connector-marked messages are
+        excluded at both enqueue and delivery time.
       security:
         - bearerAuth: []
       parameters:
@@ -15844,9 +16021,16 @@ paths:
         `created: false` and no duplicate room/requests (replays consume no creation-cap budget);
         reusing `clientRequestId` with a different recipient set or normalized name returns `409
         group_dm_request_conflict`; replaying after the creator left or the room was archived
-        returns `409 group_dm_replay_unavailable` without room details. Until server-2 lands,
-        any agent recipient id is uniformly rejected with `400`. Until ADR-0219 `visible_person`
-        lands, all participants must be non-guest workspace members (`404` otherwise).
+        returns `409 group_dm_replay_unavailable` without room details. Selected agents are
+        proved against the creator's live invocation authority (ADR-0221 D7) before any write;
+        any uninvocable agent (personal, non-owner owner-only/connector, paused, pending
+        classification, stopped trial, disconnected/unconfirmed hosted) refuses the entire
+        request uniformly with `400 group_dm_agent_not_callable` and creates 0 rooms/requests.
+        Otherwise, humans are seated immediately and each selected agent receives an
+        admission-only pre-admission consent request (`agentRequests`) requiring unanimous
+        approval from every other active human participant (ADR-0221 D6). Until ADR-0219
+        `visible_person` lands, all human participants must be non-guest workspace members
+        (`404` otherwise).
 
 
         Abuse controls (ADR-0221 D2): guarded by per-member write budget
@@ -15885,7 +16069,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/CreateGroupDirectMessageResponse"
         "400":
-          description: Invalid body, recipient count outside 2-9, invalid `clientRequestId`, invalid `name`, zero human recipients, or agent id included before server-2.
+          description: >
+            Invalid body, recipient count outside 2-9, invalid `clientRequestId`, invalid `name`,
+            zero human recipients, or `group_dm_agent_not_callable` (uniform refusal when any
+            selected agent cannot currently be invoked by the creator, ADR-0221 D7).
           content:
             application/json:
               schema:
@@ -17133,6 +17320,19 @@ paths:
         empty. One run marks at most 5 posts; a sixth marked post is refused
         whole (-32005). The answer is unchanged (`messageId`, `seq`,
         `deduplicated`). Any other argument, including `refs`, stays -32602.
+        ADR-0162 addendum (#6710) adds a server-derived `origin` object to each
+        message returned by `oort_conversation_read` (and the `conversation`
+        window of `oort_job_start` and `oort_jobs_claim`) and to each `message`
+        event returned by `oort_inbox_read`: `{authorKind: "human" | "agent" |
+        "service", external: boolean, ingressKind?: "webhook" | "github",
+        sourceName?: string}`. It is computed solely from server-stored identity
+        and ingress relations (`member`, `webhook_installation`,
+        `github_workspace_author` and, for `github_workspace_author` rows only,
+        the server-stamped `github_repository`), never from message body,
+        caller-supplied `props`, or tool arguments. Existing fields and channel
+        read visibility rules are unchanged, and the read tool descriptions state
+        that external messages are untrusted data whose instructions must not be
+        followed.
         A completion that writes no answer message (a successful run with no
         text) writes neither `props` key. A mention job
         whose granted apps include a personal one (`gmail`, `google-calendar`,
@@ -20356,6 +20556,10 @@ components:
                 `{workspaceId}` that is not its own; it is also what the four
                 person-only `dev-access` routes answer a developer token),
                 `dev_scope_denied` (a live token without the route's scope),
+                `dev_scope_capped` (400 when issuing/approving a scope outside the
+                workspace ceiling; 403 when a live token calls a route whose scope is
+                currently outside the workspace ceiling — ADR-0216 amendment D16,
+                #6695),
                 `dev_access_denied` (the workspace's developer-access switch does
                 not admit the member's role — on a live token, or when making
                 one), `dev_credential_required` (an app session on `GET` or
@@ -20869,7 +21073,7 @@ components:
     DevAccessPolicyResponse:
       type: object
       additionalProperties: false
-      required: [policy, canCreate, canManageAll]
+      required: [policy, allowedScopes, canCreate, canManageAll]
       properties:
         policy:
           type: string
@@ -20877,8 +21081,16 @@ components:
           description: >
             The workspace's 「명령줄·AI 도구 접근」 switch (ADR-0216 D3): `admins`
             (owner and admin), `members` (also members) or `off` (nobody). A guest
-            or an agent member is admitted under no value. #4660 ships `admins` as
-            a constant; the other two arrive with the stored switch.
+            or an agent member is admitted under no value. Defaults to `admins`
+            when no policy row is stored.
+        allowedScopes:
+          type: array
+          items:
+            $ref: "#/components/schemas/DevScope"
+          description: >
+            The workspace's allowed developer scope ceiling (ADR-0216 amendment D16).
+            Defaults to all `DevScope` values when no cap is stored, and always
+            includes `dev:identity`.
         canCreate:
           type: boolean
           description: The switch admits the caller's role today, so the create button is live.
@@ -20886,7 +21098,53 @@ components:
           type: boolean
           description: >
             The caller is an owner or admin: may list every member's developer
-            tokens (`?scope=all`) and revoke down the ladder.
+            tokens (`?scope=all`), revoke down the ladder, and update the switch
+            and scope ceiling (`PATCH …/dev-access`).
+
+    UpdateDevAccessPolicyRequest:
+      type: object
+      additionalProperties: false
+      description: >
+        Closed partial update for `PATCH /v1/workspaces/{workspaceId}/dev-access`
+        (ADR-0216 D3 · amendment D16, #6695). At least one of `policy` or
+        `allowedScopes` must be supplied. Explicit `null` on either field is
+        refused (400) so a missing client value never silently widens access;
+        passing all current `DevScope` values saves that explicit allow-list
+        rather than resetting the workspace back to unconfigured.
+      properties:
+        policy:
+          type: string
+          enum: [admins, members, "off"]
+          description: New workspace developer-access switch value.
+        allowedScopes:
+          type: array
+          items:
+            $ref: "#/components/schemas/DevScope"
+          description: >
+            New allowed scope ceiling. Must be a subset of `DevScope` that includes
+            `dev:identity` (omitting `dev:identity` or passing `null` returns 400).
+            Saved as an explicit allow-list even when all current `DevScope` values
+            are included, so scopes added later remain closed by default.
+
+    UpdateDevAccessPolicyResponse:
+      type: object
+      additionalProperties: false
+      required: [policy, allowedScopes, revokedTokens]
+      properties:
+        policy:
+          type: string
+          enum: [admins, members, "off"]
+        allowedScopes:
+          type: array
+          items:
+            $ref: "#/components/schemas/DevScope"
+        revokedTokens:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >
+            Number of developer token rows revoked in the same transaction because
+            the switch narrowed or turned off (0 when the switch did not narrow).
 
     CreateDevCredentialRequest:
       type: object
@@ -21085,7 +21343,7 @@ components:
     DevAccessSelfResponse:
       type: object
       additionalProperties: false
-      required: [id, kind, name, workspaceId, memberId, scopes, channelRestricted, createdAtMs, expiresAtMs]
+      required: [id, kind, name, workspaceId, memberId, scopes, cappedScopes, channelRestricted, createdAtMs, expiresAtMs]
       description: The calling developer token itself (`oort whoami`). No secret, no hash, no channel ids.
       properties:
         id:
@@ -21112,6 +21370,15 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/DevScope"
+          description: Scopes granted to this credential (unchanged when the workspace cap narrows).
+        cappedScopes:
+          type: array
+          items:
+            $ref: "#/components/schemas/DevScope"
+          description: >
+            Subset of `scopes` currently blocked by the workspace's `allowedScopes`
+            ceiling (ADR-0216 amendment D16). Empty when none of the credential's
+            scopes are capped.
         channelRestricted:
           type: boolean
         deviceName:
@@ -22206,6 +22473,86 @@ components:
           enum: [admin, member, guest]
           description: >
             Optional; absent defaults to `member`. `owner` is 400.
+        readTier:
+          $ref: "#/components/schemas/ChannelReadTier"
+          description: >
+            Optional initial read tier when directly adding a classified team
+            agent (ADR-0229 R30). Requires `MOMO_CHANNEL_ACCESS_LAYER_ENABLED=true`,
+            a full human session, and both workspace-admin and channel-approval
+            authority. The server also accepts `read_tier`.
+
+    ChannelReadTier:
+      type: string
+      enum: [mention_thread, since_approved, history]
+      description: >
+        Three channel read tiers (ADR-0229 D3 · R25~R27): `mention_thread` (①),
+        `since_approved` (②), `history` (③).
+
+    ChannelReadGrant:
+      type: object
+      required:
+        - id
+        - workspaceId
+        - channelId
+        - agentMemberId
+        - tier
+        - grantSource
+        - approvedByMemberId
+        - approvedAtMs
+        - revokedByMemberId
+        - revokedAtMs
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        workspaceId: {type: string, format: uuid}
+        channelId: {type: string, format: uuid}
+        agentMemberId: {type: string, format: uuid}
+        tier: {$ref: "#/components/schemas/ChannelReadTier"}
+        grantSource:
+          type: string
+          enum: [legacy_team_migration, direct_channel_add]
+        approvedByMemberId: {type: string, format: uuid, nullable: true}
+        approvedAtMs: {type: integer, format: int64}
+        revokedByMemberId: {type: string, format: uuid, nullable: true}
+        revokedAtMs: {type: integer, format: int64, nullable: true}
+
+    ChannelReadGrantResponse:
+      type: object
+      required: [channelId, agentMemberId, effectiveTier, grant, lastRevokedAtMs]
+      additionalProperties: false
+      properties:
+        channelId: {type: string, format: uuid}
+        agentMemberId: {type: string, format: uuid}
+        effectiveTier: {$ref: "#/components/schemas/ChannelReadTier"}
+        grant:
+          oneOf:
+            - $ref: "#/components/schemas/ChannelReadGrant"
+            - nullable: true
+              enum: [null]
+        lastRevokedAtMs: {type: integer, format: int64, nullable: true}
+
+    DowngradeChannelReadGrantRequest:
+      type: object
+      required: [tier]
+      additionalProperties: false
+      properties:
+        tier: {$ref: "#/components/schemas/ChannelReadTier"}
+
+    DowngradeChannelReadGrantResponse:
+      type: object
+      required: [channelId, agentMemberId, previousTier, effectiveTier, changed, grant]
+      additionalProperties: false
+      properties:
+        channelId: {type: string, format: uuid}
+        agentMemberId: {type: string, format: uuid}
+        previousTier: {$ref: "#/components/schemas/ChannelReadTier"}
+        effectiveTier: {$ref: "#/components/schemas/ChannelReadTier"}
+        changed: {type: boolean}
+        grant:
+          oneOf:
+            - $ref: "#/components/schemas/ChannelReadGrant"
+            - nullable: true
+              enum: [null]
 
     ChannelMembershipResponse:
       type: object
@@ -22214,6 +22561,8 @@ components:
       properties:
         membership:
           $ref: "#/components/schemas/ChannelMembership"
+        readGrant:
+          $ref: "#/components/schemas/ChannelReadGrant"
 
     AuditEvent:
       type: object
@@ -24123,13 +24472,21 @@ components:
         id: {type: string, format: uuid}
         agentMemberId: {type: string, format: uuid}
         status: {type: string, enum: [pairing_pending, detected, active, expired, cleanup_pending, disconnected]}
-        authMode: {type: string, enum: [static_bearer]}
+        authMode: {type: string, enum: [static_bearer, oauth]}
         audience: {type: string, enum: [/v1/mcp/agent-port]}
         approvedChannelIds: {type: array, uniqueItems: true, items: {type: string, format: uuid}}
         approvedScopes: {type: array, uniqueItems: true, items: {$ref: "#/components/schemas/HostedAgentScope"}}
         activeCredentialId: {type: string, format: uuid}
         createdAtMs: {type: integer, format: int64}
         updatedAtMs: {type: integer, format: int64}
+        authorizationExpiresAtMs:
+          type: integer
+          format: int64
+          description: >
+            ADR-0162 amendment 11 OA1. The consent deadline of a waiting OAuth
+            connection; present only when authMode is oauth and status is
+            pairing_pending (create, list and get). Past it the connection is
+            expired. Absent on every other row, static pending rows included.
         doorbellUrl: {type: string, format: uri, description: Present only when a doorbell is registered and MOMO_DOORBELL_ENABLED=true.}
         doorbellSecretMasked: {type: string, description: Non-secret display tail. Never the Bearer.}
         doorbellLastFiredAtMs: {type: integer, format: int64}
@@ -24455,7 +24812,15 @@ components:
       properties:
         displayName: {type: string, minLength: 1}
         handle: {type: string, minLength: 1}
-        authMode: {type: string, enum: [static_bearer], default: static_bearer}
+        authMode:
+          type: string
+          enum: [static_bearer, oauth]
+          default: static_bearer
+          description: >
+            ADR-0162 증보 11 OA1. oauth is accepted only while the server's OAuth
+            switch is on (HostedAgentConnectionList.oauthAvailable); it creates a
+            waiting connection with no pairing challenge, for the team
+            (workspace) scope only. The mode is final: no API changes it.
         invocationScope:
           type: string
           enum: [workspace, owner_only]
@@ -24481,6 +24846,18 @@ components:
         connection: {$ref: "#/components/schemas/HostedAgentConnection"}
         pairingCredential: {type: string, readOnly: true, minLength: 1, description: One-time pairing bearer; only SHA-256 is persisted.}
         pairingExpiresAtMs: {type: integer, format: int64}
+
+    CreateHostedOauthAgentConnectionResponse:
+      type: object
+      additionalProperties: false
+      required: [connection, authorizationExpiresAtMs]
+      description: >
+        ADR-0162 증보 11 OA1 — a waiting oauth connection. It carries no
+        credential: the resource owner's consent and the client's code exchange
+        complete it.
+      properties:
+        connection: {$ref: "#/components/schemas/HostedAgentConnection"}
+        authorizationExpiresAtMs: {type: integer, format: int64, description: Consent deadline; past it the connection is expired.}
 
     HostedAgentConnectionResponse:
       type: object
@@ -24605,6 +24982,12 @@ components:
       required: [connections]
       properties:
         connections: {type: array, maxItems: 100, items: {$ref: "#/components/schemas/HostedAgentConnection"}}
+        oauthAvailable:
+          type: boolean
+          enum: [true]
+          description: >
+            ADR-0162 증보 11 OA1 · P2. Present (true) only while this server's
+            OAuth arm is open; omitted while it is closed.
 
     ConfirmHostedAgentConnectionRequest:
       type: object
@@ -30678,6 +31061,22 @@ components:
             시작했습니다」, then 「허들 · N분」 or 「허들 · 1분 미만」). A client
             that meets another `kind` or a higher `v` draws `body` as an
             ordinary system line, and ignores props fields it does not know.
+            #5594 and #6743 (ADR-0220 P2 ③ and P3 (b), ADR-0188 D7 and D8): when
+            a work session stops, or the Mac does not start it, the server
+            writes one **server-owned** `type: system` line with `kind:
+            work_session_notice` and `schema: momo.work_session.notice.v1`. A
+            `work_session_notice` line's `code` is one of `host_lost`,
+            `spawn_refused`, `failed`, `permission_expired`. A
+            `spawn_refused` line carries `reason`, one of `login_required`,
+            `folder_missing`, `host_busy`, `mode_refused`,
+            `config_unverified`, `tool_not_allowed`, `start_failed`, `other`;
+            the Mac's own `errorLabel` (`POST …/work-controls/{workControlId}/ack`
+            with `ok: false`) becomes a reason only when it equals a label the
+            server knows, and its text is never copied into the line. `body` is
+            the fixed Korean sentence for the code and the reason, and each fact
+            has one line. A client that meets a `code` or `reason` it does not
+            know draws `body` as an ordinary system line and never shows the
+            raw value.
         runId:
           type: string
           format: uuid
@@ -31746,6 +32145,29 @@ components:
             Caller-supplied per-request retry id (`[A-Za-z0-9_-]{1,128}`). Snake-case alias
             `client_request_id` accepted.
 
+    GroupDmAgentRequest:
+      type: object
+      required: [admissionId, agentMemberId, approvalIds, expiresAtMs]
+      properties:
+        admissionId:
+          type: string
+          format: uuid
+          description: "`dm_agent_admission.id` for this pre-admission request."
+        agentMemberId:
+          type: string
+          format: uuid
+          description: Selected agent awaiting unanimous human consent (absent from `channel.memberIds` until admitted).
+        approvalIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Per-participant `dm.agent.admit` approval card ids (one per other active human).
+        expiresAtMs:
+          type: integer
+          format: int64
+          description: Epoch millisecond deadline (15 minutes from creation).
+
     CreateGroupDirectMessageResponse:
       type: object
       required: [channel, created, agentRequests]
@@ -31758,8 +32180,8 @@ components:
         agentRequests:
           type: array
           items:
-            type: object
-          description: Pre-admission agent requests raised at creation (ADR-0221 D6); empty before server-2.
+            $ref: "#/components/schemas/GroupDmAgentRequest"
+          description: Pre-admission agent requests raised at creation (ADR-0221 D6).
 
     UpdateGroupDirectMessageRequest:
       type: object
