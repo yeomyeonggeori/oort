@@ -1,3 +1,4 @@
+import {stopSendLine} from '../src/features/conversation/sendLine';
 import {act, cleanup, renderHook} from '@testing-library/react-native';
 import {sendMessage, sendThreadReply, type Message} from '@momo/core/lib/api';
 
@@ -176,3 +177,6 @@ describe('useTimeline.discard — 보내지 못한 메시지를 이 기기에서
     expect(view.result.current.repliesPending('root')).toEqual([]);
   });
 });
+
+// 보내기 줄은 세션에 하나라(#6805) 시험 사이에 거둔다: 앞 시험이 남긴 글이 다음 시험의 요청 수에 섞이지 않게.
+afterEach(() => stopSendLine());

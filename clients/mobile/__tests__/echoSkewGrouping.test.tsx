@@ -1,6 +1,7 @@
 // #5624 — 폰도 웹과 같은 흔들림이었다: 에코(기기 시계)와 확정본(서버 시계)의 분이 다르면 같은 분 묶음(#5603)이 갈려, 이어 보낸 내 글에
 // 머리가 섰다가 확정 때 접혔다. 실제 폰 훅(`useTimeline`)으로 보내고 렌더마다 목록이 그릴 묶음을 적어, 한 글의 머리/이어짐이 보내는
 // 동안 한 번도 바뀌지 않는지를 잰다. 판정은 웹과 같은 코어 함수(`buildTimelineItems`·`pinSettledEchoes`·`serverClock`)다.
+import {stopSendLine} from '../src/features/conversation/sendLine';
 import {act, cleanup, renderHook} from '@testing-library/react-native';
 import {sendMessage, type Message} from '@momo/core/lib/api';
 import {buildTimelineItems} from '@momo/core/features/timeline/model';
@@ -131,3 +132,6 @@ describe('#5624 폰: 내 글의 머리/이어짐은 에코에서 확정본으로
     expect(heads('둘')).toEqual([false]);
   });
 });
+
+// 보내기 줄은 세션에 하나라(#6805) 시험 사이에 거둔다: 앞 시험이 남긴 글이 다음 시험의 요청 수에 섞이지 않게.
+afterEach(() => stopSendLine());

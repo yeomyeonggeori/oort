@@ -1,3 +1,4 @@
+import {stopSendLine} from '../src/features/conversation/sendLine';
 import type {Member} from '@momo/core/lib/api';
 import * as memoryApi from '@momo/core/features/memory/api';
 import {
@@ -1017,3 +1018,6 @@ describe('연결 띠는 목록의 높이를 바꾸지 않는다', () => {
     expect(climbed.filter(zIndex => zIndex !== undefined)).toEqual([]);
   });
 });
+
+// 보내기 줄은 세션에 하나라(#6805) 시험 사이에 거둔다: 앞 시험이 남긴 글이 다음 시험의 요청 수에 섞이지 않게.
+afterEach(() => stopSendLine());
