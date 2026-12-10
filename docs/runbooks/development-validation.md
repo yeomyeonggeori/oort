@@ -58,6 +58,24 @@ scripts/tests/test_goal_status_board.sh
 
 PG18·Centrifugo는 격리 환경에서 실행한다. 구체적 기동 계약은 [infra/rust/README](../../infra/rust/README.md), self-host 절차는 [SELF_HOST](../SELF_HOST.md)를 따른다. 실제 provider/APNs 등의 외부 의존과 mock 결과는 따로 표시한다. DB 없는 skip은 runtime PASS가 아니다.
 
+## DB migration 번호
+새 migration을 더하는 칸은 번호를 칸을 띄울 때 한 곳에서 받는다(#6827). 트랙에 먼저 들어온 migration이 더 작은 번호를 가져야 한다(착륙 차례 = 적용 차례). 러너는 아직 적용하지 않은 파일을 번호 차례로 적용하는데, 같은 함수·권한을 다시 정의하는 migration이 많아서 차례가 뒤집히면 새 DB와 이미 돌던 DB의 결과가 달라진다.
+
+1. **칸을 띄울 때** `next`: GitHub에서 읽은 트랙 끝의 가장 큰 번호와, 그 트랙을 향해 열린 PR들이 더한 번호를 모두 보고 그다음 번호를 낸다. 그 번호를 이슈 본문에 적는다(예: `migration 번호: 220`).
+2. **PR을 열기 전에** `check <가지>`: 그 가지가 더한 번호가 트랙의 번호보다 크고 다른 열린 PR과 겹치지 않는지 답한다. 겹치면 돌릴 `move` 한 줄을 낸다.
+3. **겹치면** 그 가지의 작업 폴더에서 `move <옛 번호> <새 번호>`를 돌리고 다시 `check`한다.
+
+```bash
+scripts/migration_number.sh next
+scripts/migration_number.sh check <가지>
+scripts/migration_number.sh move <옛 번호> <새 번호>
+```
+
+- `next`·`check`는 읽기만 한다(GitHub·git). GitHub를 못 읽거나 GitHub의 트랙 끝 커밋이 이 복제에 없으면 번호를 내지 않고 실패한다. 그때는 트랙을 가져온 뒤 다시 돌린다.
+- `move`는 파일 이름과, 그 이름을 글자로 적은 이 가지의 새 파일(그 migration의 머리 줄·자기 시험)만 바꾼다. 트랙이나 main에 이미 있는 파일이 그 이름을 적었으면 목록만 내고 아무것도 바꾸지 않는다. 트랙·main에 이미 있는 migration은 어느 명령으로도 이름이 바뀌지 않는다. `move`는 로컬의 `origin/track/engine`·`origin/main`을 읽으니 먼저 가져온다.
+- `next`는 PR이 열린 번호만 본다. 칸 여럿을 한 번에 띄우면 첫 칸에 `next`의 번호를, 다음 칸부터 하나씩 더한 번호를 준다.
+- 가지의 번호 아래에 트랙에 아직 없는 번호가 있으면 `check`가 `note` 줄로 알린다. 지금의 연속 번호 시험(`server-rust/crates/momo-db/src/migrate.rs`)은 그 아래 번호가 착륙하기 전까지 이 가지의 PR CI를 빨갛게 하므로, 아래 번호부터 착륙시킨다.
+
 ## 완료·증거
 - Issue Acceptance, 기존 패킷/ADR, 관련 게이트를 충족한다. 스키마 확장은 신규 migration으로만 하고 원본 schema_v0.sql은 보존한다.
 - clean HEAD에서 실행 시간·commit·명령·결과·실제 환경·미검증 범위를 남긴다. 수정·환경 차이가 없고 관련 증거가 유효하면 같은 테스트를 관성적으로 반복하지 않는다. 병합으로 생긴 차이는 검증한다.

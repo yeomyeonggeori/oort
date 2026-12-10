@@ -359,6 +359,8 @@ Rust 바이너리는 prod compose가 쓰는 **이름 그대로** 읽는다.
 | `MOMO_UNFURL_ENABLED` | ✅ (기본 0 — 옵트인). `1` 일 때만 링크 언퍼얼 drain 이 OG/Twitter fetch 를 한다 (ADR-0170). 워크스페이스 설정 off 는 fetch 자체를 생략한다 |
 | `MOMO_HOSTED_DELIVERY_ENABLED` | ✅ (기본 off — 옵트인). 소문자 `true` 일 때만 멘션이 hosted inbox 로 라우팅된다. 도어벨의 선행 게이트. `True`/`1`/`yes` 는 닫힘. compose 는 `${VAR:-}` 이라 이 기능을 안 쓰는 스택에는 필수가 아니다 |
 | `MOMO_DOORBELL_ENABLED` | ✅ (기본 off — 옵트인). 소문자 `true` 일 때만 hosted 커넥션 도어벨 등록 REST와 sender drain 이 열린다 (ADR-0171 D6). `True`/`1`/`yes` 는 닫힘 |
+| `MOMO_DOORBELL_WORK_ONLY` | ✅ (기본 **on** — ADR-0171 증보, #6712). 미설정·빈값·`true`만 켬, 그 밖의 값은 끔. 켜져 있으면 맡긴 일(`agent_job`)과 실행 알림(`agent_run`)에만 울리고 일반 글은 받은함에만 쌓인다. 끄면 예전처럼 승인 채널의 모든 새 글에 울린다 |
+| `MOMO_DOORBELL_HOURLY_CAP` | ✅ (기본 `30`, 최소 `1` — ADR-0171 증보, #6712). 연결마다 슬라이딩 1시간 창에서 자동 초인종이 울릴 수 있는 최대 횟수. 넘친 시간에는 울리지 않고 받은함에만 쌓인다. 사람의 「다시 깨우기」 제한(60초 · 시간당 5회)은 별도로 유지된다 |
 
 migrate/runtime-roles는 prod의 스위치를 그대로 읽는다: `DATABASE_URL`,
 `MOMO_RUNTIME_ROLE_PROVISION`(0|1), `MOMO_BOOTSTRAP_RUNTIME_ROLES`(0|1),

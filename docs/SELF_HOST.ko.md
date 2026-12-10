@@ -525,6 +525,41 @@ env 는 백필하지 않는다. `--platform railway`(별칭 `--railway`)는 이 
 `_meta` 에다 `mcp-name` 요청 헤더가 필요하다
 ([`SELF_HOST_AGENT.md`](SELF_HOST_AGENT.md) §3.3.17.4).
 
+#### OAuth 만 받는 호스트 (`MOMO_AGENT_PORT_OAUTH_*`)
+
+어떤 MCP 호스트는 OAuth 로만 붙는다(고정 자격을 넣는 칸이 없다). 그런
+호스트를 위해 Agent Port 는 자기 OAuth 2.1 인가 서버를 갖고 있다(ADR-0162
+증보 1 · 11). 아래 api 변수 넷을 모두 쓰기 전에는 **꺼져** 있다. compose 는
+이 넷을 **api** 에 건네고, 비어 있으면 아무것도 바뀌지 않는다.
+
+```text
+MOMO_AGENT_PORT_OAUTH_ENABLED=true
+MOMO_AGENT_PORT_OAUTH_ISSUER=https://oort.example.com
+MOMO_AGENT_PORT_OAUTH_CONSENT_URL=https://oort.example.com/oauth/consent
+MOMO_AGENT_PORT_OAUTH_CLIENTS=client-id=https://host.example/callback
+```
+
+- **발급자** — 고정 https 주소 하나, 사람들이 여는 공개 주소다(경로 없음,
+  끝 `/` 없음). 서버가 알리는 OAuth 주소는 모두 이 값에서만 만들어지고
+  요청 헤더에서 오지 않는다. 그래서 호스트가 닿는 주소여야 한다.
+- **동의 화면 주소** — 웹 앱의 동의 화면: 발급자 뒤에 `/oauth/consent`.
+- **클라이언트 목록** — 허용할 호스트를 운영자가 적는다: `id=돌아갈주소`,
+  한 클라이언트의 돌아갈 주소 여럿은 `|`, 클라이언트 여럿은 `;` 로 잇는다.
+  id 는 200자 이하의 영숫자와 `- . _ ~ :` 이다(`oort-cli` 는 예약).
+  돌아갈 주소는 조각(`#`) 없는 정확한 https 주소(로컬 앱은
+  `http://127.0.0.1:<포트>` / `http://[::1]:<포트>`)이고 글자 그대로 비교한다.
+  스스로 등록하는 클라이언트도, 클라이언트 비밀도 없다.
+- **틀리면 서버가 뜨지 않는다**: `ENABLED=true` 인데 발급자가 https 주소
+  하나가 아니거나, 동의 화면 주소가 절대 https 주소가 아니거나, 클라이언트
+  목록이 읽히지 않으면(비어 있어도) api 가 기동을 거부한다. 정확히 소문자
+  `true` 만 켠다.
+- **api** 를 재시작하면 엣지가 세 주소를 api 로 넘긴다:
+  `/.well-known/oauth-protected-resource`,
+  `/.well-known/oauth-protected-resource/v1/mcp/agent-port`,
+  `/.well-known/oauth-authorization-server`. OAuth 가 꺼져 있으면 셋 다 404
+  다. 켜면 자격 없는 Agent Port 호출의 401 이 첫 문서를 가리키고, OAuth
+  연결의 `tools/list` 가 도구마다 읽기 전용인지 싣는다.
+
 #### 구독 에이전트 킬 스위치 (`MOMO_SUBSCRIPTION_AGENTS_ENABLED`)
 
 구독 경로(자기 맥의 Claude Code·Codex를 자기 요금제로 로그인해 붙인 것)로

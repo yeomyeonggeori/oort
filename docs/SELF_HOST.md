@@ -578,6 +578,46 @@ here.
 the same `_meta` plus the `mcp-name` request header
 ([`SELF_HOST_AGENT.md`](SELF_HOST_AGENT.md) §3.3.17.4).
 
+#### OAuth-only hosts (`MOMO_AGENT_PORT_OAUTH_*`)
+
+Some MCP hosts connect only through OAuth (they have no field for a static
+bearer). For them the Agent Port carries its own OAuth 2.1 authorization
+server (ADR-0162 amendments 1 and 11). It is **off** until you set all four
+api variables below; the compose file passes them to **api** and nothing
+else changes while they are blank.
+
+```text
+MOMO_AGENT_PORT_OAUTH_ENABLED=true
+MOMO_AGENT_PORT_OAUTH_ISSUER=https://oort.example.com
+MOMO_AGENT_PORT_OAUTH_CONSENT_URL=https://oort.example.com/oauth/consent
+MOMO_AGENT_PORT_OAUTH_CLIENTS=client-id=https://host.example/callback
+```
+
+- **Issuer** — one fixed https origin, the public origin people open (no
+  path, no trailing slash). Every OAuth address the server advertises is
+  built from this value alone, never from request headers, so it must be
+  the address the host reaches.
+- **Consent URL** — the web app's consent screen: the issuer followed by
+  `/oauth/consent`.
+- **Clients** — the hosts you allow, written by you: `id=redirect`, several
+  redirects of one client joined by `|`, several clients joined by `;`. An id
+  is at most 200 characters of letters, digits and `- . _ ~ :` (`oort-cli` is
+  reserved). A redirect is an exact https URL (or `http://127.0.0.1:<port>`
+  / `http://[::1]:<port>` for a local app) with no fragment, and is compared
+  character for character. No client registers itself and no client secret
+  exists.
+- **A wrong value stops the server**: with `ENABLED=true`, an issuer that is
+  not one https origin, a consent URL that is not an absolute https URL, or a
+  client list that does not parse (or is empty) makes the api refuse to start.
+  Only the exact lowercase `true` turns it on.
+- After a restart of **api** the edge hands three addresses to the api:
+  `/.well-known/oauth-protected-resource`,
+  `/.well-known/oauth-protected-resource/v1/mcp/agent-port` and
+  `/.well-known/oauth-authorization-server`. While OAuth is off they answer
+  404. With it on, an unauthenticated Agent Port call's 401 points at the
+  first document, and an OAuth connection's `tools/list` marks each tool
+  read-only or not.
+
 #### Subscription agents kill switch (`MOMO_SUBSCRIPTION_AGENTS_ENABLED`)
 
 An agent that joins through the subscription path (the person's own Claude

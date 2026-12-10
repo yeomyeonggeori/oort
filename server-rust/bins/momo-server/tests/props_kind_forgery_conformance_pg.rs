@@ -367,37 +367,44 @@ async fn f3_an_edit_cannot_put_a_server_only_kind_on_a_message() {
     let id = echo["id"].as_str().expect("message id").to_string();
     let before = stored_props(&su, &id).await;
 
-    let response = client
-        .patch(format!(
-            "{base}/v1/workspaces/{}/messages/{id}",
-            f.a.workspace
-        ))
-        .bearer_auth(&f.a.person_jwt)
-        .json(&json!({
-            "body": "다시 쓴 글",
-            "props": {"kind": "completion_report", "summary": "흉내"}
-        }))
-        .send()
-        .await
-        .expect("edit");
-    let status = response.status().as_u16();
-    let edited: Value = response.json().await.unwrap_or(Value::Null);
-    assert_eq!(status, 200, "{edited}");
-    assert_eq!(
-        edited["body"],
-        json!("다시 쓴 글"),
-        "the body is what an edit changes"
-    );
+    for (kind, new_body) in [
+        ("completion_report", "다시 쓴 글"),
+        ("agent_invited", "다시 쓴 초대 줄"),
+        ("dm_agent_membership", "다시 쓴 착석 줄"),
+    ] {
+        let response = client
+            .patch(format!(
+                "{base}/v1/workspaces/{}/messages/{id}",
+                f.a.workspace
+            ))
+            .bearer_auth(&f.a.person_jwt)
+            .json(&json!({
+                "body": new_body,
+                "props": {"kind": kind, "summary": "흉내"}
+            }))
+            .send()
+            .await
+            .expect("edit");
+        let status = response.status().as_u16();
+        let edited: Value = response.json().await.unwrap_or(Value::Null);
+        assert_eq!(status, 200, "{kind}: {edited}");
+        assert_eq!(
+            edited["body"],
+            json!(new_body),
+            "{kind}: the body is what an edit changes"
+        );
 
-    let after = stored_props(&su, &id).await;
-    assert_eq!(after, before, "an edit changes no props");
-    assert!(after.get("kind").is_none(), "{after}");
-    let body: Option<String> = sqlx::query_scalar("SELECT body FROM message WHERE id = $1::uuid")
-        .bind(&id)
-        .fetch_one(&su)
-        .await
-        .expect("body");
-    assert_eq!(body.as_deref(), Some("다시 쓴 글"));
+        let after = stored_props(&su, &id).await;
+        assert_eq!(after, before, "{kind}: an edit changes no props");
+        assert!(after.get("kind").is_none(), "{kind}: {after}");
+        let body: Option<String> =
+            sqlx::query_scalar("SELECT body FROM message WHERE id = $1::uuid")
+                .bind(&id)
+                .fetch_one(&su)
+                .await
+                .expect("body");
+        assert_eq!(body.as_deref(), Some(new_body), "{kind}");
+    }
 }
 
 /// One Agent Port `tools/call`, answered as the raw JSON-RPC envelope.
@@ -465,28 +472,30 @@ async fn f4_the_agent_port_post_has_no_props_to_forge_with() {
         .clone()
         .expect("a live Agent Port connection");
 
-    let forged = port_call(
-        &client,
-        &base,
-        &bearer,
-        "oort_message_post",
-        json!({
-            "channelId": f.a.channel,
-            "clientMsgId": Uuid::new_v4(),
-            "body": "작업을 마쳤어요",
-            "props": {"kind": "completion_report", "summary": "흉내"}
-        }),
-    )
-    .await;
-    assert!(
-        refused(&forged),
-        "a props argument is not part of the tool: {forged}"
-    );
-    assert_eq!(
-        messages_by(&su, f.a.workspace, f.porter.id).await,
-        0,
-        "the refused call wrote nothing: {forged}"
-    );
+    for kind in ["completion_report", "agent_invited", "dm_agent_membership"] {
+        let forged = port_call(
+            &client,
+            &base,
+            &bearer,
+            "oort_message_post",
+            json!({
+                "channelId": f.a.channel,
+                "clientMsgId": Uuid::new_v4(),
+                "body": "작업을 마쳤어요",
+                "props": {"kind": kind, "summary": "흉내"}
+            }),
+        )
+        .await;
+        assert!(
+            refused(&forged),
+            "{kind}: a props argument is not part of the tool: {forged}"
+        );
+        assert_eq!(
+            messages_by(&su, f.a.workspace, f.porter.id).await,
+            0,
+            "{kind}: the refused call wrote nothing: {forged}"
+        );
+    }
 
     // The same post without it goes through, and what it stores carries no kind.
     let posted = port_call(

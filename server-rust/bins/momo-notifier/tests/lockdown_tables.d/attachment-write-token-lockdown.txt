@@ -1,0 +1,3 @@
+# attachment-write-token-lockdown (#5371; ADR-0151 증보 8 W1); measured by the attachment_write_token
+# drift scan in the same test.
+attachment_write_token

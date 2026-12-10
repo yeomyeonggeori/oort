@@ -2,7 +2,7 @@
 
 - Status: **Accepted** (2026-12-03, owner 승인)
 - 증보 2026-12-03 (#6249): **Accepted** (2026-12-05). 공간 보관함에 팀 자료를 가져오는 세 길과 직접 올린 원본의 독자·판·회수를 정한다.
-- 포인터(2026-12-10, `#6709`, Proposed): 기밀 채널은 워크스페이스 · 채널 어느 구독으로도 걸 수 없고([ADR-0233](0233-outbound-events-contract.md) D4), 들어오는 웹훅 주소도 둘 수 없다([ADR-0115](0115-signed-webhook-ingress.md) 증보 1 · [ADR-0235](0235-signals-inbound-triage-auto-pr.md) D2). 본문은 바꾸지 않았다.
+- 포인터(2026-12-10, `#6709`, 가리키는 결정은 모두 Accepted 2026-12-11): 기밀 채널은 워크스페이스 · 채널 어느 구독으로도 걸 수 없고([ADR-0233](0233-outbound-events-contract.md) D4), 들어오는 웹훅 주소도 둘 수 없다([ADR-0115](0115-signed-webhook-ingress.md) 증보 1 · [ADR-0235](0235-signals-inbound-triage-auto-pr.md) D2). 본문은 바꾸지 않았다.
 - Date: 2026-12-03
 - Issue: [#6221](https://github.com/yeomyeonggeori/oort/issues/6221)
 - 관련 결정: [ADR-0151](0151-attachments-v0-drive-contract-port.md)·[ADR-0169](0169-selfhost-local-drive-archive.md)의 첨부 저장과 읽기, [ADR-0219](0219-workspace-guests.md)의 게스트 경계를 잇는다. 실행 자리·모델 이용권·금고는 [ADR-0228](https://github.com/yeomyeonggeori/oort/issues/6179), 요청·승인·회수와 읽은 기록은 [ADR-0229](https://github.com/yeomyeonggeori/oort/issues/6180) R23~R34가 정본이다.
