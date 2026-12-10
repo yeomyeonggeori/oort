@@ -30306,6 +30306,203 @@ export const catalog: MessageCatalog = {
       "value": "창 숨김"
     }
   ],
+  "settings.font.defaultBadge": [
+    {
+      "type": 0,
+      "value": "기본"
+    }
+  ],
+  "settings.font.groupChineseSimplified": [
+    {
+      "type": 0,
+      "value": "중국어 간체 글꼴"
+    }
+  ],
+  "settings.font.groupChineseTraditional": [
+    {
+      "type": 0,
+      "value": "중국어 번체 글꼴"
+    }
+  ],
+  "settings.font.groupInstalled": [
+    {
+      "type": 0,
+      "value": "이 기기에 설치된 글꼴"
+    }
+  ],
+  "settings.font.groupInstalledCount": [
+    {
+      "type": 0,
+      "value": "이 기기에 설치된 글꼴 · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "settings.font.groupInstalledMac": [
+    {
+      "type": 0,
+      "value": "이 맥에 설치된 글꼴"
+    }
+  ],
+  "settings.font.groupInstalledMacCount": [
+    {
+      "type": 0,
+      "value": "이 맥에 설치된 글꼴 · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "settings.font.groupJapanese": [
+    {
+      "type": 0,
+      "value": "일본어 글꼴"
+    }
+  ],
+  "settings.font.groupKorean": [
+    {
+      "type": 0,
+      "value": "한글 글꼴"
+    }
+  ],
+  "settings.font.listDenied": [
+    {
+      "type": 0,
+      "value": "글꼴 목록을 볼 권한이 없어요. 브라우저의 사이트 설정에서 허용해 주세요."
+    }
+  ],
+  "settings.font.listEmpty": [
+    {
+      "type": 0,
+      "value": "불러올 수 있는 설치 글꼴이 없어요."
+    }
+  ],
+  "settings.font.listError": [
+    {
+      "type": 0,
+      "value": "글꼴 목록을 불러오지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "settings.font.listIdleBrowser": [
+    {
+      "type": 0,
+      "value": "이 기기의 글꼴 목록을 불러와 위 목록에 보여 줘요. 브라우저가 허용을 물을 수 있어요."
+    }
+  ],
+  "settings.font.listLoading": [
+    {
+      "type": 0,
+      "value": "설치된 글꼴을 불러오고 있어요."
+    }
+  ],
+  "settings.font.listReadyBrowser": [
+    {
+      "type": 0,
+      "value": "설치된 글꼴 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개를 불러왔어요. 위 목록에서 고를 수 있어요."
+    }
+  ],
+  "settings.font.listRetry": [
+    {
+      "type": 0,
+      "value": "다시 시도"
+    }
+  ],
+  "settings.font.listUnsupported": [
+    {
+      "type": 0,
+      "value": "이 브라우저에서는 설치된 글꼴 목록을 읽을 수 없어, 시스템 서체와 목록에 보이는 글꼴만 고를 수 있어요."
+    }
+  ],
+  "settings.font.missingMonoNotice": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」 글꼴이 이 기기에 없어 시스템 고정폭 서체로 보여요."
+    }
+  ],
+  "settings.font.missingNotice": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」 글꼴이 이 기기에 없어 시스템 서체로 보여요."
+    }
+  ],
+  "settings.font.notInstalled": [
+    {
+      "type": 0,
+      "value": "이 기기에 없음"
+    }
+  ],
+  "settings.font.pickerBodyLabel": [
+    {
+      "type": 0,
+      "value": "본문 글꼴 목록"
+    }
+  ],
+  "settings.font.pickerCodeLabel": [
+    {
+      "type": 0,
+      "value": "코드 글꼴 목록"
+    }
+  ],
+  "settings.font.samplePreview": [
+    {
+      "type": 0,
+      "value": "가나다 Aa 123"
+    }
+  ],
+  "settings.font.systemDefault": [
+    {
+      "type": 0,
+      "value": "시스템 서체 (기본)"
+    }
+  ],
+  "settings.font.systemMonoDefault": [
+    {
+      "type": 0,
+      "value": "시스템 고정폭 서체 (기본)"
+    }
+  ],
+  "settings.font.systemMonoName": [
+    {
+      "type": 0,
+      "value": "시스템 고정폭 서체"
+    }
+  ],
+  "settings.font.systemName": [
+    {
+      "type": 0,
+      "value": "시스템 서체"
+    }
+  ],
   "settings.invite.guestInvitesPaused": [
     {
       "type": 0,
@@ -32026,6 +32223,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "채널 목록 닫기"
+    }
+  ],
+  "sidebar.action.openChannelList": [
+    {
+      "type": 0,
+      "value": "채널 목록 열기"
     }
   ],
   "sidebar.action.searchAndNavigate": [

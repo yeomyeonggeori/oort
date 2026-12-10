@@ -17,6 +17,7 @@ import {
   CLEAR_ALL_MIN_DRAFTS,
   draftAnnouncement,
   draftStatusLine,
+  formatBytes,
   isImageMime,
   isRetryableIssue,
   MAX_ATTACHMENTS_PER_MESSAGE,
@@ -242,7 +243,7 @@ export function AttachmentTray({
 /**
  * 칩 (#3820, Buzz 레퍼런스). 웹 트레이와 같은 규칙이다.
  *   이미지(정상·진행 중)  썸네일만 있는 둥근 정사각형. 이름·상태는 낭독 라벨에만.
- *   그 밖(파일·실패)      아이콘 + 짧은 이름 + 상태 한 줄. 실패면 다시 시도.
+ *   그 밖(파일·실패)      아이콘 + 짧은 이름 + 두 번째 줄(업로드 중·완료는 크기만, 실패·대기·확인은 상태 문장). 실패면 다시 시도.
  * 진행 막대는 칩 아래 가장자리에 붙고, 자리(progress slot)는 늘 예약돼 있다.
  */
 function DraftRow({
@@ -267,9 +268,14 @@ function DraftRow({
     draft.issue !== undefined &&
     isRetryableIssue(draft.issue);
   const uploading = draft.status === 'uploading';
+  const settled = draft.status === 'uploaded';
+  const size = draft.sizeKnown ? formatBytes(draft.sizeBytes) : '';
   const statusText = `${status.text}${
     status.percent === null ? '' : ` ${status.percent}%`
   }`;
+  // 업로드 중에는 진행 막대가 상태를 말하므로 화면에는 크기만 남기고, 낭독 이름(`accessibilityLabel`·`progressbar`)에 진행률을 유지한다(QA 12-09 Q5).
+  // 완료(`uploaded`)도 웹과 같이 크기만 보여 막대가 사라질 때 글 줄이 늘어나지 않는다(높이 변화 0).
+  const visibleStatus = uploading || settled ? size : statusText;
   const thumbUri =
     draft.status !== 'failed' && showsDraftThumbnail(draft)
       ? draftPickedUri(draft.localId)
@@ -280,6 +286,9 @@ function DraftRow({
       {uploading ? (
         <View
           accessibilityRole="progressbar"
+          accessibilityLabel={formatMessage('attachments.status.uploadingNamed', {
+            name: label,
+          })}
           accessibilityValue={
             status.percent === null
               ? {text: formatMessage(ATTACH_COPY.uploading)}
@@ -370,10 +379,11 @@ function DraftRow({
           {name.tail ? <Text style={styles.nameTail}>{name.tail}</Text> : null}
         </View>
         <Text
+          accessibilityLabel={uploading || settled ? statusText : undefined}
           style={[styles.status, status.danger && styles.statusDanger]}
           testID="attachment-draft-status"
         >
-          {statusText}
+          {visibleStatus}
         </Text>
       </View>
       {retryable ? (
@@ -496,6 +506,7 @@ const buildStyles = (color: Palette) =>
       color: color.text,
     },
     status: {
+      minHeight: line.meta,
       fontSize: font.meta,
       lineHeight: line.meta,
       color: color.textMuted,

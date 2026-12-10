@@ -4330,6 +4330,203 @@ export const catalog: MessageCatalog = {
       "value": "注意"
     }
   ],
+  "settings.font.defaultBadge": [
+    {
+      "type": 0,
+      "value": "默认"
+    }
+  ],
+  "settings.font.groupChineseSimplified": [
+    {
+      "type": 0,
+      "value": "简体中文字体"
+    }
+  ],
+  "settings.font.groupChineseTraditional": [
+    {
+      "type": 0,
+      "value": "繁体中文字体"
+    }
+  ],
+  "settings.font.groupInstalled": [
+    {
+      "type": 0,
+      "value": "此设备已安装的字体"
+    }
+  ],
+  "settings.font.groupInstalledCount": [
+    {
+      "type": 0,
+      "value": "此设备已安装的字体 · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "settings.font.groupInstalledMac": [
+    {
+      "type": 0,
+      "value": "此 Mac 已安装的字体"
+    }
+  ],
+  "settings.font.groupInstalledMacCount": [
+    {
+      "type": 0,
+      "value": "此 Mac 已安装的字体 · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "settings.font.groupJapanese": [
+    {
+      "type": 0,
+      "value": "日文字体"
+    }
+  ],
+  "settings.font.groupKorean": [
+    {
+      "type": 0,
+      "value": "韩文字体"
+    }
+  ],
+  "settings.font.listDenied": [
+    {
+      "type": 0,
+      "value": "没有查看已安装字体列表的权限。请在浏览器的站点设置中允许。"
+    }
+  ],
+  "settings.font.listEmpty": [
+    {
+      "type": 0,
+      "value": "未找到可加载的已安装字体。"
+    }
+  ],
+  "settings.font.listError": [
+    {
+      "type": 0,
+      "value": "无法加载字体列表。请重试。"
+    }
+  ],
+  "settings.font.listIdleBrowser": [
+    {
+      "type": 0,
+      "value": "加载此设备已安装的字体并显示在上方列表中。浏览器可能会请求权限。"
+    }
+  ],
+  "settings.font.listLoading": [
+    {
+      "type": 0,
+      "value": "正在加载已安装的字体。"
+    }
+  ],
+  "settings.font.listReadyBrowser": [
+    {
+      "type": 0,
+      "value": "已加载 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 款已安装的字体。可从上方列表中选择。"
+    }
+  ],
+  "settings.font.listRetry": [
+    {
+      "type": 0,
+      "value": "重试"
+    }
+  ],
+  "settings.font.listUnsupported": [
+    {
+      "type": 0,
+      "value": "此浏览器无法读取已安装的字体列表，因此只能选择系统字体和列表中显示的字体。"
+    }
+  ],
+  "settings.font.missingMonoNotice": [
+    {
+      "type": 0,
+      "value": "此设备未安装“"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”，因此改用系统等宽字体显示。"
+    }
+  ],
+  "settings.font.missingNotice": [
+    {
+      "type": 0,
+      "value": "此设备未安装“"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”，因此改用系统字体显示。"
+    }
+  ],
+  "settings.font.notInstalled": [
+    {
+      "type": 0,
+      "value": "未安装"
+    }
+  ],
+  "settings.font.pickerBodyLabel": [
+    {
+      "type": 0,
+      "value": "正文字体列表"
+    }
+  ],
+  "settings.font.pickerCodeLabel": [
+    {
+      "type": 0,
+      "value": "代码字体列表"
+    }
+  ],
+  "settings.font.samplePreview": [
+    {
+      "type": 0,
+      "value": "汉字 Aa 123"
+    }
+  ],
+  "settings.font.systemDefault": [
+    {
+      "type": 0,
+      "value": "系统字体 (默认)"
+    }
+  ],
+  "settings.font.systemMonoDefault": [
+    {
+      "type": 0,
+      "value": "系统等宽字体 (默认)"
+    }
+  ],
+  "settings.font.systemMonoName": [
+    {
+      "type": 0,
+      "value": "系统等宽字体"
+    }
+  ],
+  "settings.font.systemName": [
+    {
+      "type": 0,
+      "value": "系统字体"
+    }
+  ],
   "settings.invite.roleDetailAdmin": [
     {
       "type": 0,
@@ -4919,6 +5116,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "无"
+    }
+  ],
+  "sidebar.action.openChannelList": [
+    {
+      "type": 0,
+      "value": "打开频道列表"
     }
   ],
   "sidebar.destinations.agents": [

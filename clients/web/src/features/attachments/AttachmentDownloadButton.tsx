@@ -1,4 +1,4 @@
-import { Download, Loader2 } from "lucide-react";
+import { Download } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/design/lib/cn";
 import { downloadAttachment } from "@/features/attachments/content";
@@ -7,7 +7,7 @@ import {
   attachmentDisplayName,
   type MessageAttachment,
 } from "@momo/core/features/attachments/model";
-import { Tooltip } from "@/design/ui/tooltip";
+import { IconButton } from "@/design/ui/icon-button";
 import { useRowTipSide } from "@/features/timeline/rowTipSide";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
@@ -60,41 +60,36 @@ export function AttachmentDownloadButton({
   };
 
   return (
-    <Tooltip label={formatMessage(busy ? ATTACH_COPY.downloading : ATTACH_COPY.download)} side={byRow ? tip.side : tooltipSide}>
-      <button
-        type="button"
-        aria-busy={busy || undefined}
-        onPointerEnter={byRow ? tip.probe : undefined}
-        onFocus={byRow ? tip.probe : undefined}
-        onClick={() => {
-          // 두 번 누르면 두 번 받는다. 막는 대신 같은 요청을 다시 보내지 않게만
-          // 한다. 비활성화는 포커스를 <body>로 던지고 돌려주지 않는다.
-          if (busy) return;
-          onStarted?.();
-          setBusy(true);
-          void downloadAttachment(workspaceId, channelId, attachment)
-            .catch(() => onFailed?.())
-            .finally(() => setBusy(false));
-        }}
-        aria-label={formatMessage("attachments.action.downloadNamed", {
-          name: attachmentDisplayName(formatMessage, attachment),
-        })}
-        data-testid="attachment-download"
-        data-busy={busy ? "" : undefined}
-        data-row-action={joinsMessageRow ? "" : undefined}
-        className={cn(
-          tapTarget ? "tap-target" : "touch-target",
-          "flex size-control shrink-0 items-center justify-center rounded-sm text-ink-muted",
-          "press hover:bg-surface-hover hover:text-ink focus-visible:focus-ring",
-          className
-        )}
-      >
-        {busy ? (
-          <Loader2 aria-hidden="true" className="size-4 spinner-busy" />
-        ) : (
-          <Download aria-hidden="true" className="size-4" />
-        )}
-      </button>
-    </Tooltip>
+    <IconButton
+      size="md"
+      variant="ghost"
+      busy={busy}
+      label={formatMessage("attachments.action.downloadNamed", {
+        name: attachmentDisplayName(formatMessage, attachment),
+      })}
+      tooltip={formatMessage(busy ? ATTACH_COPY.downloading : ATTACH_COPY.download)}
+      tooltipSide={byRow ? tip.side : tooltipSide}
+      onPointerEnter={byRow ? tip.probe : undefined}
+      onFocus={byRow ? tip.probe : undefined}
+      onClick={() => {
+        // 두 번 누르면 두 번 받는다. 막는 대신 같은 요청을 다시 보내지 않게만
+        // 한다. 비활성화는 포커스를 <body>로 던지고 돌려주지 않는다.
+        if (busy) return;
+        onStarted?.();
+        setBusy(true);
+        void downloadAttachment(workspaceId, channelId, attachment)
+          .catch(() => onFailed?.())
+          .finally(() => setBusy(false));
+      }}
+      data-testid="attachment-download"
+      data-row-action={joinsMessageRow ? "" : undefined}
+      className={cn(
+        tapTarget ? "tap-target" : "touch-target",
+        "rounded-sm text-ink-muted hover:text-ink",
+        className
+      )}
+    >
+      <Download aria-hidden="true" className="size-4" />
+    </IconButton>
   );
 }

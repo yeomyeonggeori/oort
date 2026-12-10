@@ -6,5 +6,6 @@
   "sidebar.now.queued": "En file",
   "sidebar.now.claimed": "Pris en charge",
   "sidebar.now.awaitingApproval": "Approbation requise",
-  "sidebar.now.stale": "Déconnecté, les mises à jour sont en pause. Dernier état connu affiché."
+  "sidebar.now.stale": "Déconnecté, les mises à jour sont en pause. Dernier état connu affiché.",
+  "sidebar.action.openChannelList": "Ouvrir la liste des canaux"
 }

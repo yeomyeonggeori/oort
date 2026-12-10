@@ -77,6 +77,7 @@
   "sidebar.destinations.needsMeCount": "나에게 필요한 일 {count, number}개",
   "sidebar.destinations.sessionsNeedResponse": "응답이 필요한 세션 {count, number}개",
   "sidebar.destinations.localSession": "{name} · 이 기기",
+  "sidebar.action.openChannelList": "채널 목록 열기",
   "sidebar.action.closeChannelList": "채널 목록 닫기",
   "sidebar.action.searchAndNavigate": "검색과 이동",
   "sidebar.action.acknowledge": "확인",

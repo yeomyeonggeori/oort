@@ -14,7 +14,7 @@ import {
 } from "@momo/core/features/capabilities/serverSurfaces";
 import { fetchProviderLink } from "@momo/core/features/settings/api";
 import { cn } from "@/design/lib/cn";
-import { Button } from "@/design/ui/button";
+import { Button, buttonVariants } from "@/design/ui/button";
 import { Card } from "@/design/ui/card";
 import { CHIP_CLASS } from "@/features/common/chip";
 import { InlineBanner, Skeleton } from "@/features/common/States";
@@ -145,6 +145,17 @@ export function AiMemoryPane({ offline, workspaceId }: AiMemoryPaneProps) {
                 {formatMessage("aiHub.memory.bannerPickAi")}
               </Link>
             </Button>
+          ) : providerLink.isPending ? (
+            <span
+              aria-hidden="true"
+              data-testid="ai-memory-pick-ai-slot"
+              className={cn(
+                buttonVariants({ variant: "secondary", size: "sm" }),
+                "invisible pointer-events-none shrink-0 select-none"
+              )}
+            >
+              {formatMessage("aiHub.memory.bannerPickAi")}
+            </span>
           ) : null}
         </div>
       ) : null}

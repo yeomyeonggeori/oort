@@ -4603,6 +4603,199 @@ export const catalog: MessageCatalog = {
       "value": "Attention"
     }
   ],
+  "settings.font.defaultBadge": [
+    {
+      "type": 0,
+      "value": "Par défaut"
+    }
+  ],
+  "settings.font.groupChineseSimplified": [
+    {
+      "type": 0,
+      "value": "Polices chinoises simplifiées"
+    }
+  ],
+  "settings.font.groupChineseTraditional": [
+    {
+      "type": 0,
+      "value": "Polices chinoises traditionnelles"
+    }
+  ],
+  "settings.font.groupInstalled": [
+    {
+      "type": 0,
+      "value": "Installées sur cet appareil"
+    }
+  ],
+  "settings.font.groupInstalledCount": [
+    {
+      "type": 0,
+      "value": "Installées sur cet appareil · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "settings.font.groupInstalledMac": [
+    {
+      "type": 0,
+      "value": "Installées sur ce Mac"
+    }
+  ],
+  "settings.font.groupInstalledMacCount": [
+    {
+      "type": 0,
+      "value": "Installées sur ce Mac · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "settings.font.groupJapanese": [
+    {
+      "type": 0,
+      "value": "Polices japonaises"
+    }
+  ],
+  "settings.font.groupKorean": [
+    {
+      "type": 0,
+      "value": "Polices coréennes"
+    }
+  ],
+  "settings.font.listDenied": [
+    {
+      "type": 0,
+      "value": "L’autorisation d’afficher les polices installées a été refusée. Autorisez l’accès dans les paramètres du site de votre navigateur."
+    }
+  ],
+  "settings.font.listEmpty": [
+    {
+      "type": 0,
+      "value": "Aucune police installée n’a été trouvée."
+    }
+  ],
+  "settings.font.listError": [
+    {
+      "type": 0,
+      "value": "Impossible de charger la liste des polices. Veuillez réessayer."
+    }
+  ],
+  "settings.font.listIdleBrowser": [
+    {
+      "type": 0,
+      "value": "Chargez les polices de cet appareil pour les afficher dans la liste ci-dessus. Votre navigateur peut demander votre autorisation."
+    }
+  ],
+  "settings.font.listLoading": [
+    {
+      "type": 0,
+      "value": "Chargement des polices installées."
+    }
+  ],
+  "settings.font.listReadyBrowser": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " polices installées chargées. Choisissez-en une dans la liste ci-dessus."
+    }
+  ],
+  "settings.font.listRetry": [
+    {
+      "type": 0,
+      "value": "Réessayer"
+    }
+  ],
+  "settings.font.listUnsupported": [
+    {
+      "type": 0,
+      "value": "Ce navigateur ne peut pas lire les polices installées ; seules la police système et celles affichées dans la liste sont disponibles."
+    }
+  ],
+  "settings.font.missingMonoNotice": [
+    {
+      "type": 0,
+      "value": "« "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " » n’est pas installée sur cet appareil ; la police à chasse fixe du système s’affiche à la place."
+    }
+  ],
+  "settings.font.missingNotice": [
+    {
+      "type": 0,
+      "value": "« "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " » n’est pas installée sur cet appareil ; la police système s’affiche à la place."
+    }
+  ],
+  "settings.font.notInstalled": [
+    {
+      "type": 0,
+      "value": "Non installée"
+    }
+  ],
+  "settings.font.pickerBodyLabel": [
+    {
+      "type": 0,
+      "value": "Liste des polices du corps"
+    }
+  ],
+  "settings.font.pickerCodeLabel": [
+    {
+      "type": 0,
+      "value": "Liste des polices de code"
+    }
+  ],
+  "settings.font.samplePreview": [
+    {
+      "type": 0,
+      "value": "Aa Éé 123"
+    }
+  ],
+  "settings.font.systemDefault": [
+    {
+      "type": 0,
+      "value": "Police système (par défaut)"
+    }
+  ],
+  "settings.font.systemMonoDefault": [
+    {
+      "type": 0,
+      "value": "Police à chasse fixe du système (par défaut)"
+    }
+  ],
+  "settings.font.systemMonoName": [
+    {
+      "type": 0,
+      "value": "Police à chasse fixe du système"
+    }
+  ],
+  "settings.font.systemName": [
+    {
+      "type": 0,
+      "value": "Police système"
+    }
+  ],
   "settings.invite.roleDetailAdmin": [
     {
       "type": 0,
@@ -5188,6 +5381,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Aucune"
+    }
+  ],
+  "sidebar.action.openChannelList": [
+    {
+      "type": 0,
+      "value": "Ouvrir la liste des canaux"
     }
   ],
   "sidebar.destinations.agents": [

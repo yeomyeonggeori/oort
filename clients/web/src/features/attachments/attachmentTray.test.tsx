@@ -273,28 +273,110 @@ describe("올리는 중·실패", () => {
     expect(status).toContain("더 작은 파일을 고르세요");
   });
 
-  it("올라가는 중인 파일 카드는 진행 막대와 「크기 · 낱말」을 보이고, 끝나면 크기만 보인다", () => {
-    const uploading: AttachmentDraft = {
-      ...draftFor("u", { name: "큰-영상.mp4", mime: "video/mp4", sizeBytes: 4_400_000 }),
-      status: "uploading",
-      progress: 0.42,
+  it("올라가는 중인 파일 카드는 이름 · 크기 · 진행 막대만 보이고, 진행률 글은 낭독에만 남으며, 끝나면 막대가 사라진다 (#6678)", () => {
+    const visibleText = (node: HTMLElement): string => {
+      const clone = node.cloneNode(true) as HTMLElement;
+      clone.querySelectorAll(".sr-only").forEach((el) => el.remove());
+      return clone.textContent ?? "";
     };
+    const base = draftFor("u", { name: "큰-영상.mp4", mime: "video/mp4", sizeBytes: 4_400_000 });
+    const unmeasured: AttachmentDraft = { ...base, status: "uploading", progress: 0 };
+    const measured: AttachmentDraft = { ...base, status: "uploading", progress: 0.42 };
+    const done = completeUpload([measured], "u", "att-u")[0] as AttachmentDraft;
+    const noop = vi.fn();
+
     const { rerender } = render(
       <LocaleProvider locale={locale}>
-        <AttachmentTray drafts={[uploading]} rejected={0} folders={0} onRemove={vi.fn()} onRetry={vi.fn()} onClear={vi.fn()} onAcknowledgeNotices={vi.fn()} />
+        <AttachmentTray drafts={[unmeasured]} rejected={0} folders={0} onRemove={noop} onRetry={noop} onClear={noop} onAcknowledgeNotices={noop} />
       </LocaleProvider>
     );
-    expect(screen.getByTestId("attachment-chip-progress").getAttribute("value")).toBe("0.42");
-    expect(screen.getByTestId("attachment-chip-status").textContent).toContain(ATTACH_COPY.uploading);
-    expect(screen.getByTestId("attachment-chip-percent").textContent).toBe("42%");
+    const progressBefore = screen.getByTestId("attachment-chip-progress");
+    expect(progressBefore.hasAttribute("value")).toBe(false);
+    expect(progressBefore.getAttribute("aria-label")).toBe("큰-영상.mp4 업로드 중");
+    const statusBefore = screen.getByTestId("attachment-chip-status");
+    expect(visibleText(statusBefore)).toBe("4.2 MB");
+    expect(visibleText(statusBefore)).not.toContain(ATTACH_COPY.uploading);
+    expect(visibleText(statusBefore)).not.toContain("%");
+    expect(statusBefore.querySelector(".sr-only")?.textContent).toContain(ATTACH_COPY.uploading);
+    expect(screen.queryByTestId("attachment-chip-percent")).toBeNull();
+
     rerender(
       <LocaleProvider locale={locale}>
-        <AttachmentTray drafts={[completeUpload([uploading], "u", "att-u")[0] as AttachmentDraft]} rejected={0} folders={0} onRemove={vi.fn()} onRetry={vi.fn()} onClear={vi.fn()} onAcknowledgeNotices={vi.fn()} />
+        <AttachmentTray drafts={[measured]} rejected={0} folders={0} onRemove={noop} onRetry={noop} onClear={noop} onAcknowledgeNotices={noop} />
+      </LocaleProvider>
+    );
+    const progress = screen.getByTestId("attachment-chip-progress");
+    expect(progress.getAttribute("value")).toBe("0.42");
+    expect(progress.getAttribute("max")).toBe("1");
+    expect(progress.getAttribute("aria-label")).toBe("큰-영상.mp4 업로드 중");
+    const statusUploading = screen.getByTestId("attachment-chip-status");
+    expect(visibleText(statusUploading)).toBe("4.2 MB");
+    expect(visibleText(statusUploading)).not.toContain(ATTACH_COPY.uploading);
+    expect(visibleText(statusUploading)).not.toContain("%");
+    expect(statusUploading.querySelector(".sr-only")?.textContent).toContain(ATTACH_COPY.uploading);
+    expect(statusUploading.querySelector(".sr-only")?.textContent).toContain("42%");
+    expect(screen.getByTestId("attachment-chip-percent").closest(".sr-only")).not.toBeNull();
+    expect(cards()[0]?.className).toContain("h-tray-card");
+
+    rerender(
+      <LocaleProvider locale={locale}>
+        <AttachmentTray drafts={[done]} rejected={0} folders={0} onRemove={noop} onRetry={noop} onClear={noop} onAcknowledgeNotices={noop} />
       </LocaleProvider>
     );
     expect(screen.queryByTestId("attachment-chip-progress")).toBeNull();
+    expect(cards()[0]?.className).toContain("h-tray-card");
     const visible = within(screen.getByTestId("attachment-chip-status")).getByText("4.2 MB");
     expect(visible.getAttribute("aria-hidden")).toBe("true");
+    expect(screen.getByTestId("attachment-chip-status").querySelector(".sr-only")?.textContent).toContain(ATTACH_COPY.uploaded);
+  });
+
+  it("영어 화면의 올리는 중 파일 카드에는 한글 0, 보이는 진행률 글 0, 낭독 이름 유지 (#6678)", () => {
+    const uploading: AttachmentDraft = {
+      ...draftFor("en-u", { name: "report.pdf", mime: "application/pdf", sizeBytes: 2_400_000 }),
+      status: "uploading",
+      progress: 0.65,
+    };
+    renderTray([uploading], { provider: false });
+    const card = cards()[0] as HTMLElement;
+    expect(card.textContent).not.toMatch(/[가-힣]/);
+    const status = screen.getByTestId("attachment-chip-status");
+    const clone = status.cloneNode(true) as HTMLElement;
+    clone.querySelectorAll(".sr-only").forEach((el) => el.remove());
+    expect(clone.textContent).toBe("2.3 MB");
+    expect(clone.textContent).not.toContain("Uploading");
+    expect(clone.textContent).not.toContain("%");
+    const srText = status.querySelector(".sr-only")?.textContent ?? "";
+    expect(srText).toContain("Uploading");
+    expect(srText).toContain("65%");
+    expect(screen.getByTestId("attachment-chip-progress").getAttribute("aria-label")).toBe("Uploading report.pdf");
+  });
+
+  it("크기를 모르는 올리는 중 파일 카드는 0 B나 진행률 글을 보이지 않고 줄 자리만 지킨다 (#6678)", () => {
+    const unknown: AttachmentDraft = {
+      ...draftFor("unk", { name: "stream.bin", mime: "application/octet-stream", sizeBytes: 0, sizeKnown: false }),
+      status: "uploading",
+      progress: 0.5,
+    };
+    renderTray([unknown]);
+    const status = screen.getByTestId("attachment-chip-status");
+    const clone = status.cloneNode(true) as HTMLElement;
+    clone.querySelectorAll(".sr-only").forEach((el) => el.remove());
+    expect(clone.textContent).toBe("\u00a0");
+    expect(clone.textContent).not.toContain("0 B");
+    expect(clone.textContent).not.toContain(ATTACH_COPY.uploading);
+    expect(clone.textContent).not.toContain("%");
+    expect(status.querySelector(".sr-only")?.textContent).toContain(ATTACH_COPY.uploading);
+    expect(status.querySelector(".sr-only")?.textContent).toContain("50%");
+  });
+
+  it("대기 중 · 확인 중 파일 카드는 진행 막대 없이 상태 문장을 그대로 보인다", () => {
+    const queued = draftFor("q", { name: "a.pdf", mime: "application/pdf", sizeBytes: 1024 });
+    const verifying: AttachmentDraft = { ...queued, localId: "v", status: "verifying", progress: 1 };
+    renderTray([queued, verifying]);
+    expect(screen.queryByTestId("attachment-chip-progress")).toBeNull();
+    const statuses = screen.getAllByTestId("attachment-chip-status");
+    expect(statuses[0]?.textContent).toContain(ATTACH_COPY.queued);
+    expect(statuses[1]?.textContent).toContain(ATTACH_COPY.verifying);
   });
 
   it("막힘 안내 줄은 비어도 자리를 지킨다(공백 한 칸) — 사라지면서 대화를 밀지 않는다", () => {
