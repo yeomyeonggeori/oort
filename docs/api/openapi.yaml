@@ -17133,6 +17133,19 @@ paths:
         empty. One run marks at most 5 posts; a sixth marked post is refused
         whole (-32005). The answer is unchanged (`messageId`, `seq`,
         `deduplicated`). Any other argument, including `refs`, stays -32602.
+        ADR-0162 addendum (#6710) adds a server-derived `origin` object to each
+        message returned by `oort_conversation_read` (and the `conversation`
+        window of `oort_job_start` and `oort_jobs_claim`) and to each `message`
+        event returned by `oort_inbox_read`: `{authorKind: "human" | "agent" |
+        "service", external: boolean, ingressKind?: "webhook" | "github",
+        sourceName?: string}`. It is computed solely from server-stored identity
+        and ingress relations (`member`, `webhook_installation`,
+        `github_workspace_author` and, for `github_workspace_author` rows only,
+        the server-stamped `github_repository`), never from message body,
+        caller-supplied `props`, or tool arguments. Existing fields and channel
+        read visibility rules are unchanged, and the read tool descriptions state
+        that external messages are untrusted data whose instructions must not be
+        followed.
         A completion that writes no answer message (a successful run with no
         text) writes neither `props` key. A mention job
         whose granted apps include a personal one (`gmail`, `google-calendar`,

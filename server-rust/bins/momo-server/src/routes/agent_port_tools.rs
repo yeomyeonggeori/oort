@@ -64,9 +64,10 @@ use momo_mcp::{
 };
 use momo_messaging::{
     clamp_history_limit, is_channel_member, list_channel_page, list_hosted_inbox_in_tx,
-    list_message_ref_stubs_in_tx, send_thread_notice_in_tx, validate_quote_target_in_tx,
-    validate_thread_root_in_tx, HistoryCursor, MessageRefKind, MessageRefRole, MessageRefStub,
-    MessageType, NewMessage, SendExtras, HOSTED_INBOX_LIMIT_DEFAULT,
+    list_message_origins_in_tx, list_message_ref_stubs_in_tx, send_thread_notice_in_tx,
+    validate_quote_target_in_tx, validate_thread_root_in_tx, HistoryCursor, MessageOrigin,
+    MessageRefKind, MessageRefRole, MessageRefStub, MessageType, NewMessage, SendExtras,
+    HOSTED_INBOX_LIMIT_DEFAULT,
 };
 use momo_outbox::GatewayLeaseBinding;
 use serde_json::{json, Map, Value};
@@ -1157,7 +1158,12 @@ async fn inbox_read(
                     Ok(identity) => identity,
                     Err(failure) => return Ok(Err(failure)),
                 };
-            let page = list_hosted_inbox_in_tx(
+            // HAP-E4 answers a stale, forged or foreign cursor with the same
+            // `Unavailable` an inactive connection gets. That is deliberate and
+            // it is also the cursor-secret rotation contract: an agent whose
+            // cursor stops opening must re-establish, never silently restart
+            // from the beginning and replay the whole ledger.
+            let page = match list_hosted_inbox_in_tx(
                 conn,
                 caller.workspace_id,
                 caller.agent_member_id,
@@ -1166,19 +1172,27 @@ async fn inbox_read(
                 limit,
                 &secret,
             )
-            .await?;
-            // HAP-E4 answers a stale, forged or foreign cursor with the same
-            // `Unavailable` an inactive connection gets. That is deliberate and
-            // it is also the cursor-secret rotation contract: an agent whose
-            // cursor stops opening must re-establish, never silently restart
-            // from the beginning and replay the whole ledger.
-            Ok(page.map_err(|_| ToolFailure::Unavailable))
+            .await?
+            {
+                Ok(page) => page,
+                Err(_) => return Ok(Err(ToolFailure::Unavailable)),
+            };
+            // ADR-0162 addendum (#6710): resolve server-stored origin facts for visible message
+            // events inside the same tenant transaction (body/props/arguments are never trusted).
+            let message_ids: Vec<Uuid> = page
+                .events
+                .iter()
+                .filter_map(|event| event.source_message_id)
+                .collect();
+            let origins =
+                list_message_origins_in_tx(conn, caller.workspace_id, &message_ids).await?;
+            Ok(Ok((page, origins)))
         })
     })
     .await
     .map_err(|error| internal("agent_port.inbox_read", error))?;
 
-    let page = outcome?;
+    let (page, origins) = outcome?;
     let events: Vec<Value> = page
         .events
         .iter()
@@ -1190,6 +1204,11 @@ async fn inbox_read(
             }
             if let Some(message_id) = event.source_message_id {
                 projected.insert("messageId".into(), json!(message_id));
+                let origin = origins
+                    .get(&message_id)
+                    .cloned()
+                    .unwrap_or_else(MessageOrigin::unknown_external);
+                projected.insert("origin".into(), json!(origin));
             }
             if let Some(seq) = event.source_message_seq {
                 projected.insert("messageSeq".into(), json!(seq));
@@ -1307,10 +1326,16 @@ async fn gated_channel_page(
     } else {
         std::collections::BTreeMap::new()
     };
+    // ADR-0162 addendum (#6710): server-derived author/ingress origin from stored relations only.
+    let origins = list_message_origins_in_tx(conn, caller.workspace_id, &message_ids).await?;
     let messages: Vec<Value> = page
         .iter()
         .map(|paged| {
             let message = &paged.message;
+            let origin = origins
+                .get(&message.id)
+                .cloned()
+                .unwrap_or_else(MessageOrigin::unknown_external);
             let mut value = json!({
                 "id": message.id,
                 "seq": message.seq,
@@ -1322,6 +1347,7 @@ async fn gated_channel_page(
                 "rootId": message.root_id,
                 "replyToId": message.reply_to_id,
                 "createdAtMs": crate::routes::shared::epoch_ms(message.created_at),
+                "origin": origin,
             });
             let attached: Vec<Value> = images
                 .iter()
