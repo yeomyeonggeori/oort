@@ -28,16 +28,17 @@
 //! | `legacy_dm_with_three_or_more_cumulative_memberships_blocks_unseated_agent_notice_while_1to1_allows_it` (#6485 #4) | drop `dm_is_group(c)` from `dm_agent_can_speak` or over-broaden it to 1:1 DMs |
 //! | `concurrent_group_dm_renames_stay_serialized_and_do_not_block_channel_key_share` (#6485 #5) | revert `FOR NO KEY UPDATE OF c` to `FOR UPDATE OF c` in `rename_group_dm_in_tx` (blocks on `FOR KEY SHARE`) or drop row lock serialization |
 //! | `narrow_human_tokens_push_action_push_fetch_and_dev_cannot_create_or_rename_group_dm` (#6485 #6, #6547 #2) | add group DM routes to dev/push-action/push-fetch tables (door message check goes RED even if Layer 2 still returns 403) or remove `FullPersonSession` check in `create_group`/`rename_group` |
-//! | `concurrent_agent_admissions_hitting_10_member_cap_seat_one_and_refuse_other_with_409` (#6547 #3, #6585 #1) | remove `lock_room` in `routes::dm_agents::vote_in_tx` (waiters skip `channel_seq` and hit trigger -> 500) or remove `dm_room_at_member_cap_in_tx` (losing request hits DB trigger -> 500 instead of 409) |
+//! | `concurrent_agent_admissions_hitting_10_member_cap_seat_one_and_refuse_other_with_409` (#6547 #3, #6585 #1, #6609) | remove `lock_room` in `routes::dm_agents::vote_in_tx` (waiters acquire `membership` write lock before `channel_seq` and hit trigger -> 500) or remove `dm_room_at_member_cap_in_tx` (losing request hits DB trigger -> 500 instead of 409) |
 //! | `search_and_unread_badge_skip_dm_is_group_when_last_readable_seq_nonzero` (#6547 #1) | revert `CASE WHEN COALESCE(cs.last_readable_seq, 0) = 0 ... THEN NOT dm_is_group(c)` back to unguarded `dm_is_group(c) AND ...` (`dm_is_group` call count jumps from 0 / 2 to 50+ / 2000+) |
-//! | `inbox_read_state_dm_and_channel_lists_skip_dm_is_group_outside_empty_other_dms` (#6585 #2) | revert `CASE WHEN ... THEN NOT dm_is_group(c)` in `inbox.rs` / `read_state.rs` / `dm.rs` / `channel.rs` (call counts jump across all rooms/items) or drop the hide guard / `c.kind = 'dm'` projection guard |
+//! | `inbox_read_state_dm_and_channel_lists_skip_dm_is_group_outside_empty_other_dms` (#6585 #2, #6693) | revert `CASE WHEN ... THEN NOT dm_is_group(c)` in `inbox.rs` / `read_state.rs` / `dm.rs` / `channel.rs` (call counts jump across all rooms/items), remove the `JOIN LATERAL (... LIMIT 1)` fence in `inbox.rs` (hash/merge join under `enable_nestloop = off` calls `dm_is_group` on unmatched empty DMs -> RED), or drop the hide guard / `c.kind = 'dm'` projection guard |
 //! | `group_dm_rate_limit_windows_replay_zero_cost_and_restart_db_hard_cap` (#5390 D2 ①·④·⑥) | drop `GroupDmCreateLimiter` hourly/daily front-end, drop `check_group_dm_db_window_caps_in_tx` (post-restart DB 1h/24h cap), consume budget on `clientRequestId` replay, or drop `rate_limit.exceeded` audit |
 //! | `group_dm_pair_24h_cap_survives_restart_and_leave_while_other_pairs_stay_open` (#5390 D2 ②·⑥) | drop `check_group_dm_pair_cap_in_tx` or filter out departed/archived memberships from the 24h pair count |
 //! | `group_dm_pending_admission_rooms_cap_blocks_fourth_and_reopens_when_settled` (#5390 D2 ③·⑥) | drop `check_group_dm_pending_admission_rooms_in_tx` or count rows instead of distinct rooms |
 //! | `group_dm_member_write_budgets_enforce_create_and_rename_with_audit_and_zero_writes` (#5390 D2 ⑤·⑥) | remove `.route_layer(member_write(GroupDmCreate))` or `.route_layer(member_write(GroupDmRename))` from `lib.rs` |
 //! | `dm_list_orders_by_latest_readable_activity_and_caps_at_500_dropping_501st_oldest` (#5390 `DM_LIST_LIMIT`) | revert `list_direct_messages` `ORDER BY` back to `c.created_at DESC` or drop `LIMIT 500` |
 //! | `group_dm_system_lines_and_adr0217_result_lines_push_zero_while_approval_cards_and_approvals_pending_stay_live` (#5390 D12) | remove any kind/event from `GROUP_DM_SILENT_SYSTEM_KINDS`/`DM_AGENT_MEMBERSHIP_SILENT_EVENTS` (that system line pushes > 0 -> RED), widen `dm` filter back to all `system` messages (1:1 agent DM timeout/failure lines drop to 0 -> RED), or widen filter to `approval_request` (cards & `approvalsPending` break -> RED) |
-//! | `group_dm_concurrent_distinct_creates_at_cap_boundary_serialize_under_creator_lock` (#5390 D2 ④) | remove `pg_advisory_xact_lock` in `create_group_dm_in_tx` (both distinct requests commit 201 past cap `n` -> RED) |
+//! | `group_dm_concurrent_distinct_creates_at_cap_boundary_serialize_under_creator_lock` (#5390 D2 ④, #6609) | remove `pg_advisory_xact_lock` in `create_group_dm_in_tx` (both distinct requests commit 201 past cap `n` -> RED) |
+//! | `group_dm_forged_lifecycle_system_lines_strip_kind_and_still_push_dm` (#6609) | remove any of the four `GROUP_DM_SILENT_SYSTEM_KINDS` entries from `routes::messages::SERVER_ONLY_PROPS_KINDS` (REST-sent system message keeps `props.kind` and suppresses DM push to 0 -> RED) |
 
 mod common;
 
@@ -4134,16 +4135,17 @@ async fn concurrent_agent_admissions_hitting_10_member_cap_seat_one_and_refuse_o
 
     // Hold `channel_seq FOR UPDATE` on `w.su` so both HTTP requests clear auth,
     // lock their own disjoint `approval` rows, and contend head-to-head on
-    // `lock_room`. Record `gate_pid` so we observe BOTH waiters queued behind
-    // this exact lock in `pg_stat_activity` before releasing it — never a fixed
-    // sleep that a sequential execution or a missing `lock_room` could slip past.
+    // `lock_room`. Record `gate_pid` and the locked `channel_seq` tuple `ctid`
+    // so we observe BOTH waiters queued on that exact `channel_seq` lock in
+    // `pg_locks` before releasing it — never a fixed sleep or SQL text matching
+    // that a sequential execution or a missing `lock_room` could slip past (#6609).
     let mut gate_tx = w.su.begin().await.expect("begin channel_seq gate tx");
     let gate_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
         .fetch_one(&mut *gate_tx)
         .await
         .expect("read gate backend pid");
-    let locked: Uuid = sqlx::query_scalar(
-        "SELECT channel_id FROM channel_seq \
+    let (locked, locked_ctid): (Uuid, String) = sqlx::query_as(
+        "SELECT channel_id, ctid::text FROM channel_seq \
           WHERE workspace_id = $1 AND channel_id = $2 FOR UPDATE",
     )
     .bind(ws)
@@ -4203,46 +4205,101 @@ async fn concurrent_agent_admissions_hitting_10_member_cap_seat_one_and_refuse_o
     });
 
     // Follow the blocking chain recursively from `gate_pid`: on a row-level
-    // `FOR UPDATE` contention, waiter #1 holds the tuple lock and waits on
-    // `gate_pid`'s transactionid, while waiter #2 waits on waiter #1's tuple
-    // lock (`B -> A -> gate_pid`). A plain 1-hop `pg_blocking_pids` query only
-    // sees waiter #1; the recursive query observes both queued requests.
+    // `FOR UPDATE` contention (`LockTupleExclusive`), PostgreSQL acquires a
+    // heavyweight `tuple` `AccessExclusiveLock` (not `ExclusiveLock`, which is
+    // `FOR NO KEY UPDATE`): waiter #1 holds that tuple lock (`granted = true`)
+    // and waits on `gate_pid`'s `transactionid`, while waiter #2 waits on
+    // waiter #1's tuple lock (`granted = false`, `B -> A -> gate_pid`).
+    // Inspect `pg_locks` directly instead of matching SQL text in
+    // `pg_stat_activity.query` (#6609 / #6585 Low):
+    //   - `RowShareLock` on `public.channel_seq` (table lock of `FOR UPDATE`)
+    //   - `AccessExclusiveLock` on the exact `public.channel_seq` tuple `ctid`
+    //     (granted on waiter #1, waiting on waiter #2)
+    //   - NO `RowExclusiveLock` on `public.membership` (proves both requests
+    //     blocked in `lock_room` BEFORE `INSERT INTO membership` / trigger).
     let wait_deadline = std::time::Instant::now() + Duration::from_secs(10);
-    let mut waiter_queries: Vec<String> = Vec::new();
+    let mut waiter_locks: Vec<(i32, bool, bool, bool, String)> = Vec::new();
     let mut finished_early = false;
     loop {
         if req_a.is_finished() || req_b.is_finished() {
             finished_early = true;
             break;
         }
-        let queries: Vec<String> = sqlx::query_scalar(
-            "WITH RECURSIVE blocked(pid, query) AS ( \
-               SELECT a.pid, COALESCE(a.query, '') \
+        let locks: Vec<(i32, bool, bool, bool, String)> = sqlx::query_as(
+            "WITH RECURSIVE blocked(pid) AS ( \
+               SELECT a.pid \
                  FROM pg_stat_activity a \
                 WHERE a.datname = current_database() \
                   AND a.wait_event_type = 'Lock' \
                   AND a.pid <> $1 \
                   AND $1 = ANY(pg_blocking_pids(a.pid)) \
                UNION \
-               SELECT a.pid, COALESCE(a.query, '') \
+               SELECT a.pid \
                  FROM pg_stat_activity a \
                  JOIN blocked b ON b.pid = ANY(pg_blocking_pids(a.pid)) \
                 WHERE a.datname = current_database() \
                   AND a.wait_event_type = 'Lock' \
                   AND a.pid <> $1 \
              ) \
-             SELECT query FROM blocked",
+             SELECT b.pid, \
+                    EXISTS ( \
+                      SELECT 1 FROM pg_locks l \
+                       WHERE l.pid = b.pid \
+                         AND l.locktype = 'relation' \
+                         AND l.relation = 'public.channel_seq'::regclass \
+                         AND l.mode = 'RowShareLock' \
+                         AND l.granted \
+                    ) AS holds_channel_seq_row_share, \
+                    EXISTS ( \
+                      SELECT 1 FROM pg_locks l \
+                       WHERE l.pid = b.pid \
+                         AND l.locktype = 'tuple' \
+                         AND l.relation = 'public.channel_seq'::regclass \
+                         AND l.mode = 'AccessExclusiveLock' \
+                         AND format('(%s,%s)', l.page, l.tuple) = $2 \
+                    ) AS on_channel_seq_tuple, \
+                    EXISTS ( \
+                      SELECT 1 FROM pg_locks l \
+                       WHERE l.pid = b.pid \
+                         AND l.locktype = 'relation' \
+                         AND l.relation = 'public.membership'::regclass \
+                         AND l.mode = 'RowExclusiveLock' \
+                         AND l.granted \
+                    ) AS holds_membership_write, \
+                    COALESCE( \
+                      (SELECT string_agg( \
+                         format( \
+                           '%s:%s:%s:(%s,%s)', \
+                           l.locktype, \
+                           l.mode, \
+                           l.granted, \
+                           COALESCE(l.page::text, ''), \
+                           COALESCE(l.tuple::text, '') \
+                         ), \
+                         ',' \
+                       ) \
+                         FROM pg_locks l \
+                        WHERE l.pid = b.pid \
+                          AND (l.locktype = 'tuple' \
+                               OR l.relation IN ( \
+                                 'public.channel_seq'::regclass, \
+                                 'public.membership'::regclass \
+                               ))), \
+                      '' \
+                    ) AS lock_diag \
+               FROM blocked b",
         )
         .bind(gate_pid)
+        .bind(&locked_ctid)
         .fetch_all(&w.su)
         .await
-        .expect("read pg_stat_activity lock waiters");
-        if queries.len() >= 2 {
-            waiter_queries = queries;
+        .expect("read pg_locks for queued lock waiters");
+        if locks.len() >= 2 {
+            waiter_locks = locks;
             break;
         }
         if std::time::Instant::now() >= wait_deadline {
-            waiter_queries = queries;
+            waiter_locks = locks;
             break;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
@@ -4265,14 +4322,16 @@ async fn concurrent_agent_admissions_hitting_10_member_cap_seat_one_and_refuse_o
         "at least one concurrent approval finished before channel_seq gate was released (did not queue on lock_room): a=({st_a}, {res_a}), b=({st_b}, {res_b})"
     );
     assert_eq!(
-        waiter_queries.len(),
+        waiter_locks.len(),
         2,
-        "expected both concurrent approval requests to queue on gate_pid={gate_pid} before release, saw {} ({waiter_queries:?}); a=({st_a}, {res_a}), b=({st_b}, {res_b})",
-        waiter_queries.len()
+        "expected both concurrent approval requests to queue on gate_pid={gate_pid} (channel_seq ctid={locked_ctid}) before release, saw {} ({waiter_locks:?}); a=({st_a}, {res_a}), b=({st_b}, {res_b})",
+        waiter_locks.len()
     );
     assert!(
-        waiter_queries.iter().all(|q| q.contains("channel_seq")),
-        "expected both queued waiters to be blocked in lock_room (channel_seq), not a later write/trigger: {waiter_queries:?}; a=({st_a}, {res_a}), b=({st_b}, {res_b})"
+        waiter_locks
+            .iter()
+            .all(|(_, row_share, on_tuple, mem_write, _)| *row_share && *on_tuple && !*mem_write),
+        "expected both queued waiters to wait on public.channel_seq lock (ctid={locked_ctid}) in lock_room before any membership write: {waiter_locks:?}; a=({st_a}, {res_a}), b=({st_b}, {res_b})"
     );
 
     // Exactly one request wins seat #10 (200 approved) and the other is refused
@@ -5464,6 +5523,45 @@ async fn inbox_read_state_dm_and_channel_lists_skip_dm_is_group_outside_empty_ot
     assert_eq!(st_other, 201, "{gdm_other}");
     let gdm_other_empty = uuid_field(&gdm_other, "/channel/id");
 
+    // 8. Noise workspace with 5 empty other-created group DMs (#6693): ensures
+    //    cross-workspace empty DMs are present in `channel`/`channel_seq` even
+    //    when this test runs standalone (matching full-suite DB state).
+    let ws_noise = w.workspace("gdm-lists-noise").await;
+    let noise_creator = w.human(ws_noise, "member", "다른공간만든이").await;
+    for _ in 0..5 {
+        let ch_id = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO channel (id, workspace_id, kind, dm_key, created_by) \
+             VALUES ($1, $2, 'dm', $3, $4)",
+        )
+        .bind(ch_id)
+        .bind(ws_noise)
+        .bind(format!("group:{ch_id}"))
+        .bind(noise_creator.id)
+        .execute(&w.su)
+        .await
+        .expect("seed noise workspace empty group DM");
+        sqlx::query(
+            "INSERT INTO channel_seq (channel_id, workspace_id, last_seq, last_readable_seq) \
+             VALUES ($1, $2, 1, 0)",
+        )
+        .bind(ch_id)
+        .bind(ws_noise)
+        .execute(&w.su)
+        .await
+        .expect("seed noise workspace channel_seq");
+        sqlx::query(
+            "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+             VALUES ($1, $2, $3, 'member')",
+        )
+        .bind(ws_noise)
+        .bind(ch_id)
+        .bind(noise_creator.id)
+        .execute(&w.su)
+        .await
+        .expect("seed noise workspace membership");
+    }
+
     sqlx::query(
         "ANALYZE message, channel, channel_seq, membership, member, read_state, inbox_item",
     )
@@ -5546,6 +5644,99 @@ async fn inbox_read_state_dm_and_channel_lists_skip_dm_is_group_outside_empty_ot
     assert_eq!(
         bob_inbox_unread_calls, 0,
         "inbox_unread_count_in_tx across 1,200 readable items must call dm_is_group 0 times, got {bob_inbox_unread_calls}"
+    );
+
+    // #6693 join-order-invariance contract: with `enable_nestloop = off`, an
+    // unfenced `JOIN channel c LEFT JOIN channel_seq cs` plans `(c LEFT JOIN cs)`
+    // ahead of `inbox_item i` via hash/merge join and calls `dm_is_group(c)` on
+    // `dm_other_empty` / `gdm_other_empty` (and noise-workspace DMs if workspace
+    // pins are missing). With the `JOIN LATERAL (... LIMIT 1)` fence, both
+    // production queries still make 0 calls and return identical results.
+    let (bob_inbox_hash_page, bob_inbox_hash_calls) = {
+        let mut tx = w.su.begin().await.expect("begin inbox hash-join tx");
+        sqlx::query("SET LOCAL track_functions = 'all'")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query("SET LOCAL enable_nestloop = off")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+            .bind(ws.to_string())
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let base: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        let page = list_inbox_in_tx(&mut tx, ws, bob.id, InboxFilter::All, None, 50, true)
+            .await
+            .expect("list_inbox_in_tx under enable_nestloop = off");
+        let after: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        tx.rollback().await.unwrap();
+        (page, after - base)
+    };
+    assert_eq!(
+        bob_inbox_hash_calls, 0,
+        "list_inbox_in_tx under enable_nestloop = off must still call dm_is_group 0 times, got {bob_inbox_hash_calls}"
+    );
+    assert_eq!(
+        bob_inbox_hash_page, bob_inbox_page,
+        "list_inbox_in_tx result (order, items, cursor, unread_count) must stay identical under alternate join order"
+    );
+
+    let (bob_inbox_unread_hash, bob_inbox_unread_hash_calls) = {
+        let mut tx = w.su.begin().await.expect("begin inbox unread hash-join tx");
+        sqlx::query("SET LOCAL track_functions = 'all'")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query("SET LOCAL enable_nestloop = off")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+            .bind(ws.to_string())
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let base: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        let count = inbox_unread_count_in_tx(&mut tx, ws, bob.id, true)
+            .await
+            .expect("inbox_unread_count_in_tx under enable_nestloop = off");
+        let after: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        tx.rollback().await.unwrap();
+        (count, after - base)
+    };
+    assert_eq!(bob_inbox_unread_hash, bob_inbox_unread);
+    assert_eq!(
+        bob_inbox_unread_hash_calls, 0,
+        "inbox_unread_count_in_tx under enable_nestloop = off must still call dm_is_group 0 times, got {bob_inbox_unread_hash_calls}"
+    );
+
+    // Parity check under the real runtime NOBYPASSRLS role (`momo_app`).
+    let bob_app_inbox_page = with_tenant_tx(&w.app, ws, move |conn| {
+        let bob_id = bob.id;
+        Box::pin(async move {
+            list_inbox_in_tx(conn, ws, bob_id, InboxFilter::All, None, 50, true).await
+        })
+    })
+    .await
+    .expect("list_inbox_in_tx as momo_app");
+    assert_eq!(
+        bob_app_inbox_page, bob_inbox_page,
+        "list_inbox_in_tx under momo_app RLS must match superuser page"
     );
 
     // --- (b) Read state: list_read_state_projection ---
@@ -5783,7 +5974,7 @@ async fn inbox_read_state_dm_and_channel_lists_skip_dm_is_group_outside_empty_ot
         ELSE TRUE \
     END";
 
-    let measure_sql_calls = |sql: String| {
+    let measure_sql_calls_opts = |sql: String, disable_nestloop: bool| {
         let su = w.su.clone();
         async move {
             let mut tx = su.begin().await.expect("begin baseline compare tx");
@@ -5791,6 +5982,12 @@ async fn inbox_read_state_dm_and_channel_lists_skip_dm_is_group_outside_empty_ot
                 .execute(&mut *tx)
                 .await
                 .unwrap();
+            if disable_nestloop {
+                sqlx::query("SET LOCAL enable_nestloop = off")
+                    .execute(&mut *tx)
+                    .await
+                    .unwrap();
+            }
             sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
                 .bind(ws.to_string())
                 .execute(&mut *tx)
@@ -5814,19 +6011,43 @@ async fn inbox_read_state_dm_and_channel_lists_skip_dm_is_group_outside_empty_ot
             (plan.join("\n"), after - base)
         }
     };
+    let measure_sql_calls = |sql: String| measure_sql_calls_opts(sql, false);
 
-    let inbox_sql = |pred: &str| {
+    let inbox_sql_unfenced = |pred: &str| {
         format!(
             "EXPLAIN (ANALYZE, BUFFERS) \
              SELECT count(*) FROM ( \
                SELECT 1 FROM inbox_item i \
-                 JOIN membership ms ON ms.channel_id = i.channel_id \
+                 JOIN membership ms ON ms.workspace_id = i.workspace_id \
+                  AND ms.channel_id = i.channel_id \
                   AND ms.member_id = i.member_id AND ms.left_at IS NULL \
-                 JOIN channel c ON c.id = i.channel_id \
+                 JOIN channel c ON c.workspace_id = i.workspace_id AND c.id = i.channel_id \
                  LEFT JOIN channel_seq cs ON cs.workspace_id = c.workspace_id AND cs.channel_id = c.id \
-                 JOIN message m ON m.id = i.message_id \
+                 JOIN message m ON m.workspace_id = i.workspace_id AND m.id = i.message_id \
                 WHERE i.workspace_id = $1 AND i.member_id = $2 \
                   AND {pred} \
+                  AND i.read_at IS NULL \
+                LIMIT 1001 \
+             ) capped"
+        )
+    };
+    let inbox_sql_fenced = |pred: &str| {
+        format!(
+            "EXPLAIN (ANALYZE, BUFFERS) \
+             SELECT count(*) FROM ( \
+               SELECT 1 FROM inbox_item i \
+                 JOIN membership ms ON ms.workspace_id = i.workspace_id \
+                  AND ms.channel_id = i.channel_id \
+                  AND ms.member_id = i.member_id AND ms.left_at IS NULL \
+                 JOIN LATERAL ( \
+                   SELECT c.id FROM channel c \
+                     LEFT JOIN channel_seq cs ON cs.workspace_id = $1 AND cs.channel_id = c.id \
+                    WHERE c.id = i.channel_id AND c.id = ms.channel_id AND c.workspace_id = $1 \
+                      AND {pred} \
+                    LIMIT 1 \
+                 ) c ON TRUE \
+                 JOIN message m ON m.workspace_id = i.workspace_id AND m.id = i.message_id \
+                WHERE i.workspace_id = $1 AND i.member_id = $2 \
                   AND i.read_at IS NULL \
                 LIMIT 1001 \
              ) capped"
@@ -5866,8 +6087,13 @@ async fn inbox_read_state_dm_and_channel_lists_skip_dm_is_group_outside_empty_ot
         )
     };
 
-    let (inbox_plan_before, inbox_calls_before) = measure_sql_calls(inbox_sql(OLD_PRED)).await;
-    let (inbox_plan_after, inbox_calls_after) = measure_sql_calls(inbox_sql(NEW_PRED)).await;
+    let (inbox_plan_before, inbox_calls_before) =
+        measure_sql_calls(inbox_sql_unfenced(OLD_PRED)).await;
+    let (inbox_plan_after, inbox_calls_after) = measure_sql_calls(inbox_sql_fenced(NEW_PRED)).await;
+    let (inbox_plan_unfenced_hash, inbox_calls_unfenced_hash) =
+        measure_sql_calls_opts(inbox_sql_unfenced(NEW_PRED), true).await;
+    let (inbox_plan_fenced_hash, inbox_calls_fenced_hash) =
+        measure_sql_calls_opts(inbox_sql_fenced(NEW_PRED), true).await;
     let (rs_plan_before, rs_calls_before) = measure_sql_calls(rs_sql(OLD_PRED)).await;
     let (rs_plan_after, rs_calls_after) = measure_sql_calls(rs_sql(NEW_PRED)).await;
     let (dm_plan_before, dm_calls_before) = measure_sql_calls(dm_sql(OLD_PRED)).await;
@@ -5882,7 +6108,9 @@ async fn inbox_read_state_dm_and_channel_lists_skip_dm_is_group_outside_empty_ot
 
     eprintln!(
         "\n=== #6585 INBOX BEFORE (dm_is_group calls = {inbox_calls_before}) ===\n{inbox_plan_before}\n\
-         === #6585 INBOX AFTER (dm_is_group calls = {inbox_calls_after}) ===\n{inbox_plan_after}\n\
+         === #6693 INBOX FENCED AFTER (dm_is_group calls = {inbox_calls_after}) ===\n{inbox_plan_after}\n\
+         === #6693 INBOX UNFENCED HASH-JOIN (dm_is_group calls = {inbox_calls_unfenced_hash}) ===\n{inbox_plan_unfenced_hash}\n\
+         === #6693 INBOX FENCED HASH-JOIN (dm_is_group calls = {inbox_calls_fenced_hash}) ===\n{inbox_plan_fenced_hash}\n\
          === #6585 READ_STATE BEFORE (dm_is_group calls = {rs_calls_before}) ===\n{rs_plan_before}\n\
          === #6585 READ_STATE AFTER (dm_is_group calls = {rs_calls_after}) ===\n{rs_plan_after}\n\
          === #6585 DM_LIST BEFORE (dm_is_group calls = {dm_calls_before}) ===\n{dm_plan_before}\n\
@@ -5896,6 +6124,14 @@ async fn inbox_read_state_dm_and_channel_lists_skip_dm_is_group_outside_empty_ot
         "baseline inbox unread query across 51 readable DMs should invoke dm_is_group at least 40 times, got {inbox_calls_before}"
     );
     assert_eq!(inbox_calls_after, 0);
+    assert!(
+        inbox_calls_unfenced_hash >= 2,
+        "without the LATERAL (... LIMIT 1) fence, hash/merge join evaluates dm_is_group on the 2 unmatched empty other DMs (>= 2), got {inbox_calls_unfenced_hash}"
+    );
+    assert_eq!(
+        inbox_calls_fenced_hash, 0,
+        "fenced inbox query must stay at 0 dm_is_group calls even with enable_nestloop = off, got {inbox_calls_fenced_hash}"
+    );
     assert!(
         rs_calls_before >= 75,
         "baseline read_state query should invoke dm_is_group across all 75 rooms, got {rs_calls_before}"
@@ -5986,6 +6222,47 @@ async fn inbox_read_state_dm_and_channel_lists_skip_dm_is_group_outside_empty_ot
     assert!(
         (2..=4).contains(&defense_calls),
         "defense-in-depth list_inbox_in_tx may call dm_is_group only on the 2 empty other DMs across items + unread_count (2..=4), got {defense_calls}"
+    );
+
+    let (defense_hash_page, defense_hash_calls) = {
+        let mut tx =
+            w.su.begin()
+                .await
+                .expect("begin inbox defense hash-join tx");
+        sqlx::query("SET LOCAL track_functions = 'all'")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query("SET LOCAL enable_nestloop = off")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+            .bind(ws.to_string())
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let base: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        let page = list_inbox_in_tx(&mut tx, ws, bob.id, InboxFilter::All, None, 10, true)
+            .await
+            .expect("list_inbox_in_tx defense-in-depth under enable_nestloop = off");
+        let after: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        tx.rollback().await.unwrap();
+        (page, after - base)
+    };
+    assert_eq!(
+        defense_hash_page, defense_page,
+        "defense-in-depth inbox page must match under enable_nestloop = off"
+    );
+    assert!(
+        (2..=4).contains(&defense_hash_calls),
+        "defense-in-depth list_inbox_in_tx under enable_nestloop = off must stay within 2..=4 calls, got {defense_hash_calls}"
     );
 }
 
@@ -7534,109 +7811,169 @@ async fn group_dm_concurrent_distinct_creates_at_cap_boundary_serialize_under_cr
     .await
     .expect("create hold trg");
 
-    let mut gate_tx = w2.su.begin().await.expect("begin gate tx");
-    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))")
-        .bind(&gate_key)
-        .execute(&mut *gate_tx)
-        .await
-        .expect("acquire gate lock");
-    let gate_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
-        .fetch_one(&mut *gate_tx)
-        .await
-        .expect("read gate pid");
-
-    let req_a_handle = {
+    // Run the gate lock, concurrent requests, and wait inside an isolated task
+    // so the test trigger and function are ALWAYS dropped even if polling,
+    // rollback, or request awaiting fails, times out, or panics (#6609).
+    let run_result = tokio::spawn({
         let w2 = std::sync::Arc::clone(&w2);
         let path = path.clone();
         let token = alice.token.clone();
-        let body = json!({
-            "memberIds": [bob.id, dave.id],
-            "clientRequestId": req_a_id,
-        });
-        tokio::spawn(async move {
-            w2.call_json_with_retry_after(Method::POST, &path, &token, Some(&body))
+        let bob_id = bob.id;
+        let carol_id = carol.id;
+        let dave_id = dave.id;
+        let req_a_id = req_a_id.clone();
+        let req_b_id = req_b_id.clone();
+        let gate_key = gate_key.clone();
+        async move {
+            let mut gate_tx = w2
+                .su
+                .begin()
                 .await
-        })
-    };
-
-    let mut req_a_pid: Option<i32> = None;
-    for _ in 0..500 {
-        req_a_pid = sqlx::query_scalar(
-            "SELECT pid FROM pg_stat_activity \
-              WHERE datname = current_database() \
-                AND wait_event_type = 'Lock' \
-                AND wait_event = 'advisory' \
-                AND $1 = ANY(pg_blocking_pids(pid)) \
-              LIMIT 1",
-        )
-        .bind(gate_pid)
-        .fetch_optional(&w2.su)
-        .await
-        .expect("poll req_a gate wait");
-        if req_a_pid.is_some() || req_a_handle.is_finished() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-
-    let req_b_handle = {
-        let w2 = std::sync::Arc::clone(&w2);
-        let path = path.clone();
-        let token = alice.token.clone();
-        let body = json!({
-            "memberIds": [carol.id, dave.id],
-            "clientRequestId": req_b_id,
-        });
-        tokio::spawn(async move {
-            w2.call_json_with_retry_after(Method::POST, &path, &token, Some(&body))
+                .map_err(|e| format!("begin gate tx: {e}"))?;
+            sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))")
+                .bind(&gate_key)
+                .execute(&mut *gate_tx)
                 .await
-        })
-    };
+                .map_err(|e| format!("acquire gate lock: {e}"))?;
+            let gate_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+                .fetch_one(&mut *gate_tx)
+                .await
+                .map_err(|e| format!("read gate pid: {e}"))?;
 
-    let mut saw_creator_lock_wait = false;
-    if let Some(a_pid) = req_a_pid {
-        for _ in 0..500 {
-            let b_waiting: Option<i32> = sqlx::query_scalar(
-                "SELECT pid FROM pg_stat_activity \
-                  WHERE datname = current_database() \
-                    AND wait_event_type = 'Lock' \
-                    AND wait_event = 'advisory' \
-                    AND $1 = ANY(pg_blocking_pids(pid)) \
-                  LIMIT 1",
-            )
-            .bind(a_pid)
-            .fetch_optional(&w2.su)
-            .await
-            .expect("poll req_b creator lock wait");
-            if b_waiting.is_some() {
-                saw_creator_lock_wait = true;
-                break;
+            let mut req_a_handle = {
+                let w2 = std::sync::Arc::clone(&w2);
+                let path = path.clone();
+                let token = token.clone();
+                let body = json!({
+                    "memberIds": [bob_id, dave_id],
+                    "clientRequestId": req_a_id,
+                });
+                tokio::spawn(async move {
+                    w2.call_json_with_retry_after(Method::POST, &path, &token, Some(&body))
+                        .await
+                })
+            };
+
+            let mut req_a_pid: Option<i32> = None;
+            let mut poll_err: Option<String> = None;
+            for _ in 0..500 {
+                match sqlx::query_scalar::<_, i32>(
+                    "SELECT pid FROM pg_stat_activity \
+                      WHERE datname = current_database() \
+                        AND wait_event_type = 'Lock' \
+                        AND wait_event = 'advisory' \
+                        AND $1 = ANY(pg_blocking_pids(pid)) \
+                      LIMIT 1",
+                )
+                .bind(gate_pid)
+                .fetch_optional(&w2.su)
+                .await
+                {
+                    Ok(pid) => req_a_pid = pid,
+                    Err(e) => {
+                        poll_err = Some(format!("poll req_a gate wait: {e}"));
+                        break;
+                    }
+                }
+                if req_a_pid.is_some() || req_a_handle.is_finished() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
             }
-            if req_b_handle.is_finished() {
-                break;
+
+            let mut req_b_handle = {
+                let w2 = std::sync::Arc::clone(&w2);
+                let path = path.clone();
+                let token = token.clone();
+                let body = json!({
+                    "memberIds": [carol_id, dave_id],
+                    "clientRequestId": req_b_id,
+                });
+                tokio::spawn(async move {
+                    w2.call_json_with_retry_after(Method::POST, &path, &token, Some(&body))
+                        .await
+                })
+            };
+
+            let mut saw_creator_lock_wait = false;
+            if poll_err.is_none() {
+                if let Some(a_pid) = req_a_pid {
+                    for _ in 0..500 {
+                        match sqlx::query_scalar::<_, i32>(
+                            "SELECT pid FROM pg_stat_activity \
+                              WHERE datname = current_database() \
+                                AND wait_event_type = 'Lock' \
+                                AND wait_event = 'advisory' \
+                                AND $1 = ANY(pg_blocking_pids(pid)) \
+                              LIMIT 1",
+                        )
+                        .bind(a_pid)
+                        .fetch_optional(&w2.su)
+                        .await
+                        {
+                            Ok(Some(_)) => {
+                                saw_creator_lock_wait = true;
+                                break;
+                            }
+                            Ok(None) => {}
+                            Err(e) => {
+                                poll_err = Some(format!("poll req_b creator lock wait: {e}"));
+                                break;
+                            }
+                        }
+                        if req_b_handle.is_finished() {
+                            break;
+                        }
+                        tokio::time::sleep(Duration::from_millis(20)).await;
+                    }
+                }
             }
-            tokio::time::sleep(Duration::from_millis(20)).await;
+
+            let rollback_res = gate_tx
+                .rollback()
+                .await
+                .map_err(|e| format!("release gate tx: {e}"));
+            let res_a = match tokio::time::timeout(Duration::from_secs(30), &mut req_a_handle).await
+            {
+                Ok(Ok(v)) => Ok(v),
+                Ok(Err(e)) => Err(format!("req_a join: {e}")),
+                Err(_) => {
+                    req_a_handle.abort();
+                    Err("req_a timed out".to_string())
+                }
+            };
+            let res_b = match tokio::time::timeout(Duration::from_secs(30), &mut req_b_handle).await
+            {
+                Ok(Ok(v)) => Ok(v),
+                Ok(Err(e)) => Err(format!("req_b join: {e}")),
+                Err(_) => {
+                    req_b_handle.abort();
+                    Err("req_b timed out".to_string())
+                }
+            };
+
+            if let Some(err) = poll_err {
+                return Err(err);
+            }
+            rollback_res?;
+            Ok::<_, String>((req_a_pid, saw_creator_lock_wait, res_a?, res_b?))
         }
-    }
+    })
+    .await;
 
-    gate_tx.rollback().await.expect("release gate tx");
-    let res_a = tokio::time::timeout(Duration::from_secs(30), req_a_handle)
-        .await
-        .expect("req_a timed out")
-        .expect("req_a join");
-    let res_b = tokio::time::timeout(Duration::from_secs(30), req_b_handle)
-        .await
-        .expect("req_b timed out")
-        .expect("req_b join");
+    let drop_trg =
+        sqlx::query("DROP TRIGGER IF EXISTS test_hold_group_dm_create_5390_trg ON channel")
+            .execute(&w2.su)
+            .await;
+    let drop_fn = sqlx::query("DROP FUNCTION IF EXISTS public.test_hold_group_dm_create_5390()")
+        .execute(&w2.su)
+        .await;
+    drop_trg.expect("drop hold trg");
+    drop_fn.expect("drop hold fn");
 
-    sqlx::query("DROP TRIGGER IF EXISTS test_hold_group_dm_create_5390_trg ON channel")
-        .execute(&w2.su)
-        .await
-        .expect("drop hold trg");
-    sqlx::query("DROP FUNCTION IF EXISTS public.test_hold_group_dm_create_5390()")
-        .execute(&w2.su)
-        .await
-        .expect("drop hold fn");
+    let (req_a_pid, saw_creator_lock_wait, res_a, res_b) = run_result
+        .expect("concurrent create test task panicked")
+        .unwrap_or_else(|e| panic!("{e}"));
 
     assert!(
         req_a_pid.is_some(),
@@ -7671,4 +8008,230 @@ async fn group_dm_concurrent_distinct_creates_at_cap_boundary_serialize_under_cr
         (1..=3600).contains(&retry_after),
         "Retry-After={retry_after}"
     );
+}
+
+// ---------------------------------------------------------------------------
+// 28. #6609 — forged group DM lifecycle system lines strip `kind` & still push DM
+// ---------------------------------------------------------------------------
+
+/// ADR-0221 D12 (#6609): a DM participant sending `type: "system"` with any of
+/// the four group DM lifecycle `props.kind` values over REST must get `201` with
+/// `props.kind` stripped (ordinary keys kept) and still trigger a DM push to the
+/// recipient(s), closing the self-muting forgery path. Server-written system
+/// lines of the same kinds keep `props.kind` and produce 0 DM push rows.
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB with group_dm migration + bootstrap_roles.sql"]
+async fn group_dm_forged_lifecycle_system_lines_strip_kind_and_still_push_dm() {
+    let _guard = test_lock().await;
+    let w = World::boot(true).await;
+    let notifier = momo_notifier_pool().await;
+    let ws = w.workspace("gdm-forged-kind-push").await;
+
+    let alice = w.human(ws, "member", "앨리스").await;
+    let bob = w.human(ws, "member", "밥").await;
+    let carol = w.human(ws, "member", "캐롤").await;
+    for member_id in [alice.id, bob.id, carol.id] {
+        w.seed_push_device(ws, member_id).await;
+    }
+
+    // Active group DM [alice, bob, carol] with a readable message so D8's
+    // empty-room filter is inactive.
+    let (st_grp, grp) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/dms/groups"),
+            &alice.token,
+            Some(&json!({
+                "memberIds": [bob.id, carol.id],
+                "clientRequestId": "forged-kind-group-dm",
+            })),
+        )
+        .await;
+    assert_eq!(st_grp, 201, "{grp}");
+    let group_ch = uuid_field(&grp, "/channel/id");
+
+    let (st_seed_grp, seed_grp) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/channels/{group_ch}/messages"),
+            &alice.token,
+            Some(&json!({
+                "body": "그룹 DM 첫 읽을 글",
+                "clientMsgId": Uuid::new_v4(),
+            })),
+        )
+        .await;
+    assert_eq!(st_seed_grp, 201, "{seed_grp}");
+
+    // Active 1:1 DM [alice, bob] so we also assert the exact 1-recipient case.
+    let (st_dm1, dm1) = w
+        .call_json(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/dms"),
+            &alice.token,
+            Some(&json!({"memberId": bob.id})),
+        )
+        .await;
+    assert!(st_dm1 == 200 || st_dm1 == 201, "open 1:1 DM: {dm1}");
+    let dm1_ch = uuid_field(&dm1, "/channel/id");
+
+    let mut nconn = notifier.acquire().await.expect("notifier conn");
+    let lifecycle_kinds = ["group_created", "member_left", "renamed", "agent_invited"];
+
+    // 1. Negative control (attack blocked): DM participant forges `type: "system"`
+    //    + each lifecycle `props.kind` over REST -> 201, `kind` stripped from both
+    //    echo and stored row (ordinary keys preserved), and recipients receive DM push.
+    for kind in lifecycle_kinds {
+        // 1a. 1:1 DM: single recipient `bob` receives 1 DM push.
+        let (st_1to1, echo_1to1) = w
+            .call_json(
+                Method::POST,
+                &format!("/v1/workspaces/{ws}/channels/{dm1_ch}/messages"),
+                &alice.token,
+                Some(&json!({
+                    "clientMsgId": Uuid::new_v4(),
+                    "type": "system",
+                    "body": format!("1:1 수명 줄 흉내 ({kind})"),
+                    "props": {
+                        "kind": kind,
+                        "note": "kept",
+                    },
+                })),
+            )
+            .await;
+        assert_eq!(st_1to1, 201, "1:1 forged {kind}: {echo_1to1}");
+        assert!(
+            echo_1to1["props"].get("kind").is_none(),
+            "1:1 forged {kind}: echo must strip server-only kind: {echo_1to1}"
+        );
+        assert_eq!(
+            echo_1to1["props"]["note"],
+            json!("kept"),
+            "1:1 forged {kind}: ordinary prop must stay: {echo_1to1}"
+        );
+        let msg_1to1_id = uuid_field(&echo_1to1, "/id");
+        let (stored_type, stored_props): (String, Value) =
+            sqlx::query_as("SELECT type::text, props FROM message WHERE id = $1")
+                .bind(msg_1to1_id)
+                .fetch_one(&w.su)
+                .await
+                .expect("read stored 1:1 forged message");
+        assert_eq!(stored_type, "system");
+        assert!(
+            stored_props.get("kind").is_none(),
+            "1:1 forged {kind}: stored row must have 0 server-only kind: {stored_props}"
+        );
+        assert_eq!(stored_props["note"], json!("kept"));
+
+        let targets_1to1 = judge_targets(&mut nconn, ws, msg_1to1_id)
+            .await
+            .unwrap_or_else(|e| panic!("judge 1:1 forged {kind}: {e}"));
+        assert_eq!(
+            targets_1to1.len(),
+            1,
+            "1:1 forged {kind}: recipient bob must still receive 1 DM push: {targets_1to1:?}"
+        );
+        assert_eq!(targets_1to1[0].member_id, bob.id);
+        assert_eq!(targets_1to1[0].reason, PushReason::Dm);
+
+        // 1b. Group DM: every other active human (`bob`, `carol`) receives 1 DM push.
+        let (st_grp_msg, echo_grp) = w
+            .call_json(
+                Method::POST,
+                &format!("/v1/workspaces/{ws}/channels/{group_ch}/messages"),
+                &alice.token,
+                Some(&json!({
+                    "clientMsgId": Uuid::new_v4(),
+                    "type": "system",
+                    "body": format!("그룹 DM 수명 줄 흉내 ({kind})"),
+                    "props": {
+                        "kind": kind,
+                        "note": "kept",
+                    },
+                })),
+            )
+            .await;
+        assert_eq!(st_grp_msg, 201, "group forged {kind}: {echo_grp}");
+        assert!(
+            echo_grp["props"].get("kind").is_none(),
+            "group forged {kind}: echo must strip server-only kind: {echo_grp}"
+        );
+        assert_eq!(echo_grp["props"]["note"], json!("kept"));
+        let msg_grp_id = uuid_field(&echo_grp, "/id");
+        let (grp_type, grp_props): (String, Value) =
+            sqlx::query_as("SELECT type::text, props FROM message WHERE id = $1")
+                .bind(msg_grp_id)
+                .fetch_one(&w.su)
+                .await
+                .expect("read stored group forged message");
+        assert_eq!(grp_type, "system");
+        assert!(
+            grp_props.get("kind").is_none(),
+            "group forged {kind}: stored row must have 0 server-only kind: {grp_props}"
+        );
+        assert_eq!(grp_props["note"], json!("kept"));
+
+        let targets_grp = judge_targets(&mut nconn, ws, msg_grp_id)
+            .await
+            .unwrap_or_else(|e| panic!("judge group forged {kind}: {e}"));
+        let recipients: BTreeSet<Uuid> = targets_grp.iter().map(|t| t.member_id).collect();
+        assert_eq!(
+            recipients,
+            BTreeSet::from([bob.id, carol.id]),
+            "group forged {kind}: both other participants must receive DM push: {targets_grp:?}"
+        );
+        assert!(targets_grp.iter().all(|t| t.reason == PushReason::Dm));
+    }
+
+    // 2. Positive control: server-written lifecycle system lines of the exact same
+    //    four kinds (via `send_message_in_tx`) preserve `props.kind` and produce 0
+    //    DM push rows (mirrors test #26).
+    for kind in lifecycle_kinds {
+        let kind_owned = kind.to_string();
+        let inserted = with_tenant_tx(&w.app, ws, move |conn| {
+            Box::pin(async move {
+                send_message_in_tx(
+                    conn,
+                    ws,
+                    NewMessage {
+                        channel_id: group_ch,
+                        author_member_id: alice.id,
+                        message_type: MessageType::System,
+                        body: Some(format!("서버가 직접 쓴 수명 줄 ({kind_owned})")),
+                        props: json!({
+                            "kind": kind_owned,
+                            "actor_member_id": alice.id,
+                        }),
+                        root_id: None,
+                        reply_to_id: None,
+                        client_msg_id: None,
+                        run_id: None,
+                        hlc_ts: None,
+                        hlc_count: None,
+                    },
+                )
+                .await
+            })
+        })
+        .await
+        .unwrap_or_else(|e| panic!("server write {kind}: {e}"));
+        let stored_props: Value = sqlx::query_scalar("SELECT props FROM message WHERE id = $1")
+            .bind(inserted.message.id)
+            .fetch_one(&w.su)
+            .await
+            .expect("read server-written lifecycle props");
+        assert_eq!(
+            stored_props["kind"],
+            json!(kind),
+            "server-written {kind} must keep its kind"
+        );
+        let server_targets = judge_targets(&mut nconn, ws, inserted.message.id)
+            .await
+            .unwrap_or_else(|e| panic!("judge server-written {kind}: {e}"));
+        assert_eq!(
+            server_targets.len(),
+            0,
+            "server-written {kind} must still produce 0 DM push rows: {server_targets:?}"
+        );
+    }
 }

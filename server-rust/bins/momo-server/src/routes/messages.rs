@@ -232,7 +232,8 @@ pub(crate) fn is_server_provenance_entry(key: &str, value: &str) -> bool {
 ///   「서버가 잰 사실」 that the server never measured (ADR-0220 P1·P3, ADR-0186 D5).
 /// * a server reader decides on it: the push judgment's arms (`resume_offer` is always sent to
 ///   the `owner_member_id` the props name; `work_session_idle` and `work_session_event` pick an arm
-///   that wakes nobody else), the team memory and the model-bound projection
+///   that wakes nobody else; `GROUP_DM_SILENT_SYSTEM_KINDS` suppresses DM push for group DM
+///   lifecycle outcome lines, ADR-0221 D12 / #6609), the team memory and the model-bound projection
 ///   (`team_ai_invite_link`), the DM admission state (`dm_agent_membership`).
 ///
 /// **What happens to a client's.** The entry is dropped and the send stays a 201 with every other
@@ -244,7 +245,7 @@ pub(crate) fn is_server_provenance_entry(key: &str, value: &str) -> bool {
 /// **Keeping it whole.** A kind the server starts writing onto a message joins this list in the
 /// same change; `every_kind_the_server_writes_is_server_only` pins each writer this list was drawn
 /// from, and the PG suite `props_kind_forgery_conformance_pg` holds its own copy of the list.
-pub(crate) const SERVER_ONLY_PROPS_KINDS: [&str; 17] = [
+pub(crate) const SERVER_ONLY_PROPS_KINDS: [&str; 21] = [
     // Cards the core draws.
     "completion_report", // the worker's report (`momo_agent_worker::completion_report`)
     momo_agent::approval::LOGIN_HANDOFF_PROPS_KIND, // an approval card variant (LIVE-4)
@@ -253,11 +254,15 @@ pub(crate) const SERVER_ONLY_PROPS_KINDS: [&str; 17] = [
     // Lines the clients and the server's readers tell apart by `kind`.
     momo_messaging::invite_link::PROPS_KIND, // the helper's invite-link message (#4965)
     momo_messaging::DM_SYSTEM_KIND_AGENT_MEMBERSHIP, // DM admission (`dm_agents.rs`, #4792)
+    momo_messaging::DM_SYSTEM_KIND_GROUP_CREATED, // group DM lifecycle (`dm.rs`, ADR-0221 D12, #6609)
+    momo_messaging::DM_SYSTEM_KIND_MEMBER_LEFT,   // group DM lifecycle (ADR-0221 D12, #6609)
+    momo_messaging::DM_SYSTEM_KIND_RENAMED, // group DM lifecycle (`dm.rs`, ADR-0221 D12, #6609)
+    momo_messaging::DM_SYSTEM_KIND_AGENT_INVITED, // group DM lifecycle (ADR-0221 D12, #6609)
     crate::routes::agent_runs::CANCEL_PROPS_KIND, // 「사람이 실행을 중단했어요」
-    "agent_paused",                          // `momo_agent::mention::paused_mention_props`
-    "work_session",                          // the session card (`momo_t3::card_props`)
-    "work_session_idle",                     // `work_sessions.rs`, the push's work_run_done arm
-    "work_session_event",                    // `work_sessions.rs`, the push's work_permission arm
+    "agent_paused",                         // `momo_agent::mention::paused_mention_props`
+    "work_session",                         // the session card (`momo_t3::card_props`)
+    "work_session_idle",                    // `work_sessions.rs`, the push's work_run_done arm
+    "work_session_event",                   // `work_sessions.rs`, the push's work_permission arm
     momo_t3::work_notice::PROPS_KIND, // #5594 stop notices; the push's work_notice / resume_offer arm
     momo_agent::HOSTED_SKIP_NOTICE_KIND, // a hosted agent's skip notice
     "agent_run_timed_out",            // the notifier's stall sweep
@@ -2592,6 +2597,22 @@ mod tests {
                 Value::from(momo_messaging::DM_SYSTEM_KIND_AGENT_MEMBERSHIP),
             ),
             (
+                "group DM created line (ADR-0221 D12, #6609)",
+                Value::from(momo_messaging::DM_SYSTEM_KIND_GROUP_CREATED),
+            ),
+            (
+                "group DM member left line (ADR-0221 D12, #6609)",
+                Value::from(momo_messaging::DM_SYSTEM_KIND_MEMBER_LEFT),
+            ),
+            (
+                "group DM renamed line (ADR-0221 D12, #6609)",
+                Value::from(momo_messaging::DM_SYSTEM_KIND_RENAMED),
+            ),
+            (
+                "group DM agent invited line (ADR-0221 D12, #6609)",
+                Value::from(momo_messaging::DM_SYSTEM_KIND_AGENT_INVITED),
+            ),
+            (
                 "work session stop notice (#5594)",
                 momo_t3::work_notice::WorkNotice::Failed {
                     session_id: id,
@@ -2611,6 +2632,12 @@ mod tests {
                 "{writer} writes {kind}, which a client could then write too"
             );
         }
+        for kind in momo_messaging::GROUP_DM_SILENT_SYSTEM_KINDS {
+            assert!(
+                is_server_owned_props_entry("kind", kind),
+                "GROUP_DM_SILENT_SYSTEM_KINDS entry {kind} suppresses DM push, so a client must not be able to write it"
+            );
+        }
 
         let worker = |file: &str| -> &'static str {
             match file {
@@ -2621,6 +2648,10 @@ mod tests {
                 "run_stall_sweep.rs" => include_str!(concat!(
                     env!("CARGO_MANIFEST_DIR"),
                     "/../momo-notifier/src/run_stall_sweep.rs"
+                )),
+                "dm.rs" => include_str!(concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/../../crates/momo-messaging/src/dm.rs"
                 )),
                 "dm_agents.rs" => include_str!("dm_agents.rs"),
                 "work_sessions.rs" => include_str!("work_sessions.rs"),
@@ -2650,6 +2681,34 @@ mod tests {
             worker("dm_agents.rs").contains("DM_SYSTEM_KIND_AGENT_MEMBERSHIP"),
             "dm_agents.rs must write its kind through DM_SYSTEM_KIND_AGENT_MEMBERSHIP"
         );
+        let dm_compact = worker("dm.rs").replace(' ', "");
+        for const_name in ["DM_SYSTEM_KIND_GROUP_CREATED", "DM_SYSTEM_KIND_RENAMED"] {
+            assert!(
+                dm_compact.contains(&format!("\"kind\":{const_name}")),
+                "dm.rs must write its lifecycle kind through {const_name}"
+            );
+        }
+
+        // #6609 — the PG forgery suite holds its own copy of SERVER_ONLY_PROPS_KINDS so dropping
+        // a kind from the server list turns the PG suite red; pin both the count and every entry.
+        let forgery_suite = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/props_kind_forgery_conformance_pg.rs"
+        ));
+        assert!(
+            forgery_suite.contains(&format!(
+                "const SERVER_ONLY_KINDS: [(&str, &str); {}]",
+                SERVER_ONLY_PROPS_KINDS.len()
+            )),
+            "props_kind_forgery_conformance_pg.rs SERVER_ONLY_KINDS copy must match SERVER_ONLY_PROPS_KINDS length ({})",
+            SERVER_ONLY_PROPS_KINDS.len()
+        );
+        for kind in SERVER_ONLY_PROPS_KINDS {
+            assert!(
+                forgery_suite.contains(&format!("(\"{kind}\",")),
+                "props_kind_forgery_conformance_pg.rs SERVER_ONLY_KINDS copy is missing {kind:?}"
+            );
+        }
 
         // No writer today, still trusted by readers: the push sorts it as work and its judgment
         // sends it to `owner_member_id` whatever that person's settings say.

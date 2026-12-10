@@ -22,6 +22,8 @@ mod attachment_media_image_contract;
 mod channel_archive_gates;
 #[path = "unit_suite/channel_icon_contract.rs"]
 mod channel_icon_contract;
+#[path = "unit_suite/channel_read_grant_gates.rs"]
+mod channel_read_grant_gates;
 #[path = "unit_suite/dev_access_policy_gates.rs"]
 mod dev_access_policy_gates;
 #[path = "unit_suite/dm_closure_gates.rs"]
@@ -30,6 +32,8 @@ mod dm_closure_gates;
 mod dm_leave_gates;
 #[path = "unit_suite/drive_upload_edge.rs"]
 mod drive_upload_edge;
+#[path = "unit_suite/file_collections_gates.rs"]
+mod file_collections_gates;
 #[path = "unit_suite/permission_matrix_contract.rs"]
 mod permission_matrix_contract;
 #[path = "unit_suite/presence_activity_gates.rs"]

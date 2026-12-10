@@ -151,6 +151,10 @@ PATH_ROUTING_TABLE=(
   "self-host local-build/published-digest mode contract|scripts/self_host_env.sh|$NEGATIVE_DOC"
   "self-host local-build/published-digest mode contract|scripts/tests/test_self_host_stack_collision_docker.sh|$NEGATIVE_DOC"
   "self-host local-build/published-digest mode contract|server-rust/bins/momo-server/src/host_platform.rs|$NEGATIVE_DOC"
+  "self-host local-build/published-digest mode contract|docs/SELF_HOST.md|$NEGATIVE_DOC"
+  "self-host local-build/published-digest mode contract|docs/SELF_HOST.ko.md|$NEGATIVE_DOC"
+  "self-host local-build/published-digest mode contract|scripts/lib/oort_doctor.sh|$NEGATIVE_DOC"
+  "self-host local-build/published-digest mode contract|server-rust/bins/momo-server/src/config.rs|$NEGATIVE_DOC"
   # 23. self-host MOMO_BUILD_SHA
   "self-host MOMO_BUILD_SHA build-arg/Dockerfile stamp contract (#2258, #6011)|server-rust/Dockerfile|$NEGATIVE_DOC"
   "self-host MOMO_BUILD_SHA build-arg/Dockerfile stamp contract (#2258, #6011)|server-rust/docker-entrypoint.sh|$NEGATIVE_DOC"
@@ -177,6 +181,14 @@ PATH_ROUTING_TABLE=(
   "hermes adapter contracts|research/11-agent-runtime/fixtures/hermes-adapter-contract-v0/platform_adapter_event_mapping.json|$NEGATIVE_DOC"
   "prime adapter contracts|adapters/prime/adapter.py|$NEGATIVE_DOC"
   "prime adapter contracts|docs/api/harness-refine-client-msg-id.golden.json|$NEGATIVE_DOC"
+  # 31b. oort coding-tool plugin bundle (#6696)
+  "oort coding-tool plugin bundle contract (#6696)|adapters/oort-plugin/.mcp.json|$NEGATIVE_DOC"
+  "oort coding-tool plugin bundle contract (#6696)|server-rust/crates/momo-mcp/src/human.rs|$NEGATIVE_DOC"
+  "oort coding-tool plugin bundle contract (#6696)|scripts/check_oort_plugin.py|$NEGATIVE_DOC"
+  "oort coding-tool plugin bundle gate regression (red proofs)|adapters/oort-plugin/skills/oort/SKILL.md|$NEGATIVE_DOC"
+  "oort coding-tool plugin bundle gate regression (red proofs)|server-rust/crates/momo-mcp/src/human.rs|$NEGATIVE_DOC"
+  "oort coding-tool plugin bundle gate regression (red proofs)|scripts/check_oort_plugin.py|$NEGATIVE_DOC"
+  "oort coding-tool plugin bundle gate regression (red proofs)|scripts/tests/test_oort_plugin_gate.sh|$NEGATIVE_DOC"
   # 32-37. cleanup ownership contracts
   "Hosted Agent Port cleanup ownership contract|scripts/verify_agent_port.sh|$NEGATIVE_DOC"
   "Hosted Agent Port cleanup ownership contract|scripts/lib/isolated_pg_runner.sh|$NEGATIVE_DOC"

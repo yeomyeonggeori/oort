@@ -288,6 +288,11 @@ pub struct AppState {
     /// (`MOMO_CHANNEL_ARCHIVE_ENABLED`, default **off**). Off answers 404 before any DB access
     /// while preserving already-archived channels and last-member-leave auto-archive.
     pub channel_archive_enabled: bool,
+    /// ADR-0229 D3 (#6646) — the operator's switch for the three-tier channel access layer
+    /// (`MOMO_CHANNEL_ACCESS_LAYER_ENABLED`, default **off**). While off, new grants and tier
+    /// upgrades are refused (0 writes), already-stored tiers and revocations remain preserved,
+    /// and existing read paths stay unchanged.
+    pub channel_access_layer_enabled: bool,
     /// ADR-0221 (#6454) — the operator's switch for group DM creation and rename
     /// (`POST …/dms/groups`, `PATCH …/dms/{ch}`). **Off** by default, read once at start-up
     /// (`MOMO_GROUP_DM_ENABLED=true` opens it); off, neither route is mounted and both answer
@@ -491,6 +496,7 @@ impl AppState {
             message_refs_enabled: true,
             work_item_handoff_notifications_enabled: false,
             channel_archive_enabled: false,
+            channel_access_layer_enabled: false,
             group_dm_enabled: false,
             memory_topic_read_enabled: false,
             scheduler_blocked: Arc::new(std::sync::atomic::AtomicBool::new(false)),
@@ -926,6 +932,12 @@ impl AppState {
         self
     }
 
+    /// Set the channel access layer switch (ADR-0229 D3, #6646). Default: off.
+    pub fn with_channel_access_layer_enabled(mut self, enabled: bool) -> Self {
+        self.channel_access_layer_enabled = enabled;
+        self
+    }
+
     /// Set the group DM creation and rename switch (ADR-0221, #6454). Default: off.
     pub fn with_group_dm_enabled(mut self, enabled: bool) -> Self {
         self.group_dm_enabled = enabled;
@@ -1260,6 +1272,21 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/channels/{ch}/attachments/{attachment}/poster",
             get(routes::attachment_media::poster),
         )
+        // ADR-0231 D1 · D6 · D7 (#6648) — channel file list and channel/workspace file collection
+        // reads. Default-off behind `workspace.settings.file_collections`; full human app session
+        // only (absent from agent, developer-token, push, and work-host tables).
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/files",
+            get(routes::file_collections::list_channel_files),
+        )
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/file-collections",
+            get(routes::file_collections::list_channel_collections),
+        )
+        .route(
+            "/v1/workspaces/{ws}/file-collections",
+            get(routes::file_collections::list_workspace_collections),
+        )
         // ADR-0122 / HD-1 — PostgreSQL lifecycle + transactional outbox;
         // LiveKit is only the optional media plane and grant verifier.
         .route(
@@ -1364,6 +1391,13 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/channels/{ch}/members/{member}/role",
             patch(routes::member_lifecycle::change_channel_role),
+        )
+        // ADR-0229 D3 · R24 (#6646) — inspect or downgrade one agent's channel read grant.
+        // Full human app session only; never on agent or developer token route tables.
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/agents/{agent}/read-grant",
+            get(routes::channels::get_agent_read_grant)
+                .patch(routes::channels::downgrade_agent_read_grant),
         )
         // B4.1 — the roster. Not a feature: without it every message, mention
         // and sidebar row is labelled with a uuid prefix (diff matrix D-1).
@@ -1880,9 +1914,12 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/inbox/{item}/read",
             put(routes::inbox::read_item),
         )
+        // #6677 (ADR-0208 D10 증보 후속 ②): per-member message search budget ahead of query/cursor
+        // parsing and Postgres (`RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER`, default 30/60s).
         .route(
             "/v1/workspaces/{ws}/search/messages",
-            get(routes::search::messages),
+            get(routes::search::messages)
+                .route_layer(member_write(rate_limit::MemberWrite::MessageSearch)),
         )
         // APNs devices (ADR-0120 D4, P2). Workspace-scoped like every other
         // tenant-data surface: `device`/`push_token` carry a NOT NULL

@@ -1948,7 +1948,7 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
     // lockdown, measured by `expression_self_register_pg::only_the_api_holds_the_grant_tables`), `message_ref` (#6184
     // lockdown, measured by `message_ref_origin_pg::only_the_api_reads_and_appends_the_ref_table`), `work_item` and
     // `work_item_counter` (#6101 lockdown, measured by `work_item_pg::only_the_api_reads_creates_and_updates_work_items`),
-    // `work_item_handoff`, `work_item_handoff_notification`, and `work_item_held_question` (#6499 lockdown, measured by `work_item_handoff_pg::two_workspaces_isolate_handoffs_notifications_and_rls_force`), and the four `expression_set*` tables (#5459 S1a lockdown, see below) are the only tables
+    // `work_item_handoff`, `work_item_handoff_notification`, and `work_item_held_question` (#6499 lockdown, measured by `work_item_handoff_pg::two_workspaces_isolate_handoffs_notifications_and_rls_force`), `file_collection` and `file_collection_item` (#6648 lockdown, see below), `agent_channel_read_grant` and `agent_channel_read_migration` (#6646 lockdown, measured by `channel_read_grant_pg` and `tenant_catalog_pg::the_real_database_locks_down_agent_channel_read_grant_tables_and_backfill`), and the four `expression_set*` tables (#5459 S1a lockdown, see below) are the only tables
     // outside the rule; everything else must be readable and writable by the three ALL-TABLES roles.
     let missing: Vec<String> = sqlx::query_scalar(
         "SELECT format('%s:%s:%s', r.rolname, c.relname, p.priv) \
@@ -1969,6 +1969,8 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
             AND c.relname <> 'message_ref' \
             AND c.relname NOT IN ('work_item', 'work_item_counter', 'work_item_event', 'work_item_event_counter', 'work_item_handoff', 'work_item_handoff_notification', 'work_item_held_question') \
             AND c.relname <> 'workspace_dev_access_policy' \
+            AND c.relname NOT IN ('file_collection', 'file_collection_item') \
+            AND c.relname NOT IN ('agent_channel_read_grant', 'agent_channel_read_migration') \
             AND c.relname NOT LIKE 'expression\\_set%' \
             AND NOT has_table_privilege(r.rolname, c.oid, p.priv) \
           ORDER BY 1",
@@ -2225,6 +2227,33 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
     .fetch_one(&db.su)
     .await
     .expect("agent upload token table count");
+    // `file-collections-lockdown` (bootstrap_runtime_roles.sql, #6648; ADR-0231 D1 · D6):
+    // collection names and attachment references carry channel-scoped metadata, so the BYPASSRLS
+    // roles hold nothing on them. Only `momo_app` (subject to FORCE RLS) holds DML.
+    let file_collections_drift: Vec<String> = sqlx::query_scalar(
+        "SELECT format('%s:%s:%s has=%s', r.rolname, c.relname, p.priv, \
+                       has_table_privilege(r.rolname, c.oid, p.priv)) \
+           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+           CROSS JOIN (SELECT rolname FROM pg_roles WHERE rolname IN ('momo_app', 'momo_relay', 'momo_worker', \
+                       'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory')) AS r \
+           CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) AS p(priv) \
+          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
+            AND c.relname IN ('file_collection', 'file_collection_item') \
+            AND has_table_privilege(r.rolname, c.oid, p.priv) \
+                IS DISTINCT FROM (r.rolname = 'momo_app' AND p.priv IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE')) \
+          ORDER BY 1",
+    )
+    .fetch_all(&db.su)
+    .await
+    .expect("file collections privilege scan");
+    let file_collections_tables: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
+            AND c.relname IN ('file_collection', 'file_collection_item')",
+    )
+    .fetch_one(&db.su)
+    .await
+    .expect("file collections table count");
     // `dev-access-policy-lockdown` (bootstrap_runtime_roles.sql, #6695; ADR-0216 D3 · 증보 D16):
     // only the RLS-bound api role (`momo_app`) holds SELECT/INSERT/UPDATE on
     // `workspace_dev_access_policy` (no DELETE); all BYPASSRLS runtime roles and SET ROLE targets
@@ -2423,6 +2452,15 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
         agent_upload_token_drift.is_empty(),
         "agent_upload_token privileges drifted from the lockdown (momo_app alone holds SELECT/INSERT/UPDATE/DELETE): \
          {agent_upload_token_drift:?}"
+    );
+    assert_eq!(
+        file_collections_tables, 2,
+        "the scan must actually see both file_collection and file_collection_item, or it proves nothing"
+    );
+    assert!(
+        file_collections_drift.is_empty(),
+        "file_collection* privileges drifted from the lockdown (momo_app alone holds SELECT/INSERT/UPDATE/DELETE): \
+         {file_collections_drift:?}"
     );
     assert_eq!(
         dev_access_policy_tables, 1,

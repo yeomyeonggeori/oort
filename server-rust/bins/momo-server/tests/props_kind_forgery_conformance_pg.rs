@@ -13,10 +13,10 @@
 //! | test | proves | goes red if |
 //! |---|---|---|
 //! | `f1_a_completion_report_card_cannot_be_forged_over_rest` | a person (session JWT) and an agent (REST `messages:write` bearer) each post `kind: completion_report` + `summary` → 201, and neither the echo, the row nor the history page carries `kind`; the ordinary keys ride on | `completion_report` leaves the server-only list, or `props_value` stops consulting it |
-//! | `f2_every_server_only_kind_is_stripped_and_a_clients_own_kind_is_kept` | all 15 server-only kinds, each with the message type its reader expects, from both principals → `kind` stripped; a client's own `kind` (`deploy_notice`) is stored as sent | any kind leaves the list (the list here is the test's own, not the server's) |
+//! | `f2_every_server_only_kind_is_stripped_and_a_clients_own_kind_is_kept` | all 21 server-only kinds, each with the message type its reader expects, from both principals → `kind` stripped; a client's own `kind` (`deploy_notice`) is stored as sent | any kind leaves the list (the list here is the test's own, not the server's) |
 //! | `f3_an_edit_cannot_put_a_server_only_kind_on_a_message` | `PATCH …/messages/{id}` with a `props` block rewrites the body and nothing else | the edit request grows a props field that reaches the row |
 //! | `f4_the_agent_port_post_has_no_props_to_forge_with` | `oort_message_post` with a `props` argument is refused and writes nothing; without it the stored props carry no `kind` | the tool's input schema opens, or the handler stops writing `{}` |
-//! | `f5_the_servers_own_writes_keep_their_kind` | false positives 0: the send spine every server writer uses (`send_message_in_tx`, as `momo_app`) stores each of the 15 kinds as written and the history page returns them; tenant B's card never shows in tenant A | the filter moves into the spine (the worker's and the routes' own cards would vanish) |
+//! | `f5_the_servers_own_writes_keep_their_kind` | false positives 0: the send spine every server writer uses (`send_message_in_tx`, as `momo_app`) stores each of the 21 kinds as written and the history page returns them; tenant B's card never shows in tenant A | the filter moves into the spine (the worker's and the routes' own cards would vanish) |
 //!
 //! ```text
 //! DATABASE_URL=postgres://postgres:postgres@127.0.0.1:<port>/postgres \
@@ -41,12 +41,16 @@ const MODERN_VERSION: &str = "2026-07-28";
 /// server: a kind that leaves the server's list must turn this suite red, which it could not do if
 /// the suite iterated the list it is checking. Each is paired with the message type its reader
 /// expects, so a forged one would actually be drawn (or judged) the way the server's is.
-const SERVER_ONLY_KINDS: [(&str, &str); 17] = [
+const SERVER_ONLY_KINDS: [(&str, &str); 21] = [
     ("completion_report", "text"),
     ("login_handoff", "approval_request"),
     ("resume_offer", "approval_request"),
     ("team_ai_invite_link", "text"),
     ("dm_agent_membership", "system"),
+    ("group_created", "system"),
+    ("member_left", "system"),
+    ("renamed", "system"),
+    ("agent_invited", "system"),
     ("agent_run_cancelled", "system"),
     ("agent_paused", "system"),
     ("work_session", "system"),
