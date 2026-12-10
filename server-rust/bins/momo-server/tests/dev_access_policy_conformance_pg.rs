@@ -18,6 +18,7 @@
 //! | `scope_cap_enforced_on_create_rest_human_mcp_whoami_and_restores_on_widen` | AC-5, AC-6, AC-7, AC-11: `dev:identity` non-cappable (400); create returns 400 `dev_scope_capped`; existing token stays live, REST returns 403 `dev_scope_capped`, human MCP hides and refuses capped tool, `whoami` reports `scopes` + `cappedScopes`; widening restores next request | use-time scope-cap check is removed, MCP ignores effective scopes, or `whoami` omits `cappedScopes` |
 //! | `browser_login_approve_and_code_exchange_enforce_scope_cap` | AC-6 on browser login (`oort login`): `approve` refuses capped scope (400 `dev_scope_capped`) and code exchange refuses if cap narrowed in flight (`invalid_grant` + burned) | OAuth consent or redeem ignores the stored scope cap |
 //! | `policy_and_scope_cap_changes_write_exact_audit_rows_without_secrets` | AC-8: each switch/cap change writes one audit row (actor, before, after), no-op writes 0, no secrets/message bodies appear | audit emission drops or leaks secrets |
+//! | `widening_scope_cap_to_all_scopes_keeps_explicit_allow_list_in_db` | D16: switch-only update keeps `allowed_scopes = NULL`; narrowing then widening to all current scopes (or saving all current scopes directly) stores an explicit `text[]` allow-list instead of collapsing to `NULL`, while keeping GET/PATCH wire responses unchanged | full scope list collapses back to `NULL` or `None -> Some(all)` is treated as a no-op |
 //! | `workspace_dev_access_policy_enforces_rls_force_check_constraints_and_momo_app_grants` | AC-10: FORCE RLS, cross-tenant isolation, empty `app.workspace_id` returns 0 rows, CHECKs reject invalid policy/scopes, `momo_app` has no DELETE | RLS/FORCE/CHECK/lockdown is weakened |
 
 #[path = "common/apps_pg.rs"]
@@ -33,9 +34,9 @@ use apps_pg::{
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use momo_auth::{
-    issue_dev_login_with_policy_in_tx, DevAccessPolicy, DevTool, NewDevLogin,
-    WorkspaceDevAccessPolicy, DEV_SCOPES, SCOPE_DEV_CHANNELS_READ, SCOPE_DEV_IDENTITY,
-    SCOPE_DEV_INBOX_READ, SCOPE_DEV_MESSAGES_READ, SCOPE_DEV_MESSAGES_WRITE,
+    issue_dev_login_with_policy_in_tx, load_workspace_dev_access_policy_in_tx, DevAccessPolicy,
+    DevTool, NewDevLogin, WorkspaceDevAccessPolicy, DEV_SCOPES, SCOPE_DEV_CHANNELS_READ,
+    SCOPE_DEV_IDENTITY, SCOPE_DEV_INBOX_READ, SCOPE_DEV_MESSAGES_READ, SCOPE_DEV_MESSAGES_WRITE,
 };
 use momo_db::sqlx::{self, Row};
 use momo_db::{with_tenant_tx, DbError, PgPool};
@@ -1226,7 +1227,7 @@ async fn scope_cap_enforced_on_create_rest_human_mcp_whoami_and_restores_on_wide
         "self-logout still works under cap",
     );
 
-    // (e) Re-widen cap (pass full DEV_SCOPES -> stored as NULL, all scopes allowed): next request works again!
+    // (e) Re-widen cap (pass full DEV_SCOPES -> stored as explicit allow-list, not NULL; all current scopes allowed): next request works again!
     let clear_cap = w
         .patch_policy(&owner.jwt, json!({"allowedScopes": all_scopes()}))
         .await;
@@ -1577,6 +1578,165 @@ async fn policy_and_scope_cap_changes_write_exact_audit_rows_without_secrets() {
             "audit must not contain dev token secret"
         );
     }
+}
+
+// ---------------------------------------------------------------------------
+// 6b. D16 — explicit full allow-list stays stored as a list (never NULL)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#6695)"]
+async fn widening_scope_cap_to_all_scopes_keeps_explicit_allow_list_in_db() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let owner = w.person("owner", "공간 소유자").await;
+
+    let expected_all: Vec<String> = all_scopes().into_iter().map(str::to_string).collect();
+    let expected_read_only: Vec<String> =
+        read_only_scopes().into_iter().map(str::to_string).collect();
+
+    // (1) Switch-only PATCH on a workspace whose scope cap was never touched leaves
+    // `allowed_scopes` as SQL NULL while returning all current scopes on GET.
+    expect_status(
+        &w.patch_policy(&owner.jwt, json!({"policy": "members"}))
+            .await,
+        200,
+        "switch-only PATCH keeps scope cap untouched",
+    );
+    let stored_untouched: Option<Vec<String>> = sqlx::query_scalar(
+        "SELECT allowed_scopes FROM workspace_dev_access_policy WHERE workspace_id = $1",
+    )
+    .bind(w.ws)
+    .fetch_one(&w.su)
+    .await
+    .expect("read untouched allowed_scopes");
+    assert_eq!(
+        stored_untouched, None,
+        "workspace that never configured a scope cap must keep allowed_scopes = NULL"
+    );
+
+    // (2) Narrow cap -> stored as explicit read-only list.
+    expect_status(
+        &w.patch_policy(&owner.jwt, json!({"allowedScopes": read_only_scopes()}))
+            .await,
+        200,
+        "narrow cap to read-only",
+    );
+    let stored_narrowed: Option<Vec<String>> = sqlx::query_scalar(
+        "SELECT allowed_scopes FROM workspace_dev_access_policy WHERE workspace_id = $1",
+    )
+    .bind(w.ws)
+    .fetch_one(&w.su)
+    .await
+    .expect("read narrowed allowed_scopes");
+    assert_eq!(stored_narrowed, Some(expected_read_only));
+
+    // (3) Widen back to all current scopes -> stored column MUST stay Some(all_scopes),
+    // NOT NULL, so scopes added in future releases remain closed by default.
+    let widened = w
+        .patch_policy(&owner.jwt, json!({"allowedScopes": all_scopes()}))
+        .await;
+    expect_status(&widened, 200, "widen cap back to all current scopes");
+    assert_eq!(
+        widened.json(),
+        json!({
+            "policy": "members",
+            "allowedScopes": all_scopes(),
+            "revokedTokens": 0,
+        })
+    );
+
+    let stored_widened: Option<Vec<String>> = sqlx::query_scalar(
+        "SELECT allowed_scopes FROM workspace_dev_access_policy WHERE workspace_id = $1",
+    )
+    .bind(w.ws)
+    .fetch_one(&w.su)
+    .await
+    .expect("read widened allowed_scopes");
+    assert_eq!(
+        stored_widened,
+        Some(expected_all.clone()),
+        "widening back to all current scopes must persist the explicit allow-list instead of collapsing to NULL"
+    );
+
+    // Domain loader and GET response both read back the explicit list cleanly.
+    let loaded = with_tenant_tx(&w.app, w.ws, move |conn| {
+        let ws = w.ws;
+        Box::pin(async move {
+            load_workspace_dev_access_policy_in_tx(conn, ws)
+                .await
+                .map_err(DbError::from)
+        })
+    })
+    .await
+    .expect("load policy through momo_app");
+    assert_eq!(loaded.allowed_scopes, Some(expected_all.clone()));
+    assert_eq!(loaded.effective_allowed_scopes(), expected_all);
+
+    let get_after_widen = w.get_policy(&owner).await;
+    expect_status(&get_after_widen, 200, "GET /dev-access after widen");
+    assert_eq!(
+        get_after_widen.json(),
+        json!({
+            "policy": "members",
+            "allowedScopes": all_scopes(),
+            "canCreate": true,
+            "canManageAll": true,
+        })
+    );
+
+    // (4) Directly saving all current scopes on an untouched workspace transitions
+    // NULL -> Some(all_scopes) (persisted, not skipped as a no-op), and repeating it
+    // writes zero additional audit rows.
+    let ws_direct = seed_workspace(&w.su).await;
+    let owner_direct = w.person_in(ws_direct, "owner", "둘째 소유자").await;
+    let direct_patch = w
+        .send(
+            Method::PATCH,
+            &dev_path(ws_direct, ""),
+            Some(&owner_direct.jwt),
+            Some(json!({"allowedScopes": all_scopes()})),
+        )
+        .await;
+    expect_status(
+        &direct_patch,
+        200,
+        "direct full allow-list PATCH on untouched workspace",
+    );
+    let stored_direct: Option<Vec<String>> = sqlx::query_scalar(
+        "SELECT allowed_scopes FROM workspace_dev_access_policy WHERE workspace_id = $1",
+    )
+    .bind(ws_direct)
+    .fetch_one(&w.su)
+    .await
+    .expect("read direct full allowed_scopes");
+    assert_eq!(
+        stored_direct,
+        Some(expected_all),
+        "saving all current scopes directly must persist the explicit allow-list instead of leaving NULL"
+    );
+
+    let repeat_patch = w
+        .send(
+            Method::PATCH,
+            &dev_path(ws_direct, ""),
+            Some(&owner_direct.jwt),
+            Some(json!({"allowedScopes": all_scopes()})),
+        )
+        .await;
+    expect_status(&repeat_patch, 200, "repeat identical full allow-list PATCH");
+    let direct_cap_audits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_log \
+          WHERE workspace_id = $1 AND action = 'dev_token.scope_cap_updated'",
+    )
+    .bind(ws_direct)
+    .fetch_one(&w.su)
+    .await
+    .expect("count direct scope cap audits");
+    assert_eq!(
+        direct_cap_audits, 1,
+        "NULL -> Some(all) writes 1 audit row; repeating Some(all) writes 0 more"
+    );
 }
 
 // ---------------------------------------------------------------------------

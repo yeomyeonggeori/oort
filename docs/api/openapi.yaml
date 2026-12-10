@@ -20682,7 +20682,8 @@ components:
         (ADR-0216 D3 · amendment D16, #6695). At least one of `policy` or
         `allowedScopes` must be supplied. Explicit `null` on either field is
         refused (400) so a missing client value never silently widens access;
-        pass all `DevScope` values explicitly to clear the ceiling.
+        passing all current `DevScope` values saves that explicit allow-list
+        rather than resetting the workspace back to unconfigured.
       properties:
         policy:
           type: string
@@ -20695,7 +20696,8 @@ components:
           description: >
             New allowed scope ceiling. Must be a subset of `DevScope` that includes
             `dev:identity` (omitting `dev:identity` or passing `null` returns 400).
-            Pass all `DevScope` values to remove the ceiling.
+            Saved as an explicit allow-list even when all current `DevScope` values
+            are included, so scopes added later remain closed by default.
 
     UpdateDevAccessPolicyResponse:
       type: object

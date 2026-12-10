@@ -28,9 +28,9 @@ use axum::Json;
 use momo_agent::actions;
 use momo_auth::{
     normalized_dev_scope_cap, push_action_route, push_fetch_route_allowed, required_agent_scope,
-    required_dev_scope, DevAccessPolicy, DevForm, DevScopeCapError, Principal, PrincipalKind,
-    WorkspaceDevAccessPolicy, DEV_SCOPES, SCOPE_DEV_CHANNELS_READ, SCOPE_DEV_IDENTITY,
-    SCOPE_DEV_INBOX_READ, SCOPE_DEV_MESSAGES_READ, SCOPE_DEV_MESSAGES_WRITE,
+    required_dev_scope, stored_dev_scope_cap, DevAccessPolicy, DevForm, DevScopeCapError,
+    Principal, PrincipalKind, WorkspaceDevAccessPolicy, DEV_SCOPES, SCOPE_DEV_CHANNELS_READ,
+    SCOPE_DEV_IDENTITY, SCOPE_DEV_INBOX_READ, SCOPE_DEV_MESSAGES_READ, SCOPE_DEV_MESSAGES_WRITE,
 };
 use momo_mcp::human::{human_view, TOOL_CHANNELS, TOOL_INBOX, TOOL_POST, TOOL_READ, TOOL_WHOAMI};
 use momo_server::auth::FullPersonSession;
@@ -409,10 +409,25 @@ fn scope_cap_validation_and_human_mcp_projection_contract() {
         assert!(capped_names.contains(&kept), "{kept} must stay visible");
     }
 
-    // Re-widening restores `oort_me_post` on the very next request without modifying the token.
+    // Re-widening to all current scopes keeps an explicit allow-list (never collapses back to
+    // None) while restoring `oort_me_post` on the very next request without modifying the token.
+    let full_cap = normalized_dev_scope_cap(&granted).expect("valid full cap");
+    let stored_full = stored_dev_scope_cap(full_cap.clone());
+    assert_eq!(stored_full, Some(full_cap));
+    let widened_policy = WorkspaceDevAccessPolicy {
+        policy: DevAccessPolicy::Admins,
+        allowed_scopes: stored_full,
+    };
+    assert_eq!(
+        widened_policy.effective_allowed_scopes(),
+        default_policy.effective_allowed_scopes()
+    );
+    assert!(widened_policy.capped_scopes_for(&granted).is_empty());
     assert!(default_policy.capped_scopes_for(&granted).is_empty());
-    let uncapped_view = human_view(&granted);
-    assert!(uncapped_view.callable(TOOL_POST).is_some());
+    let widened_effective = widened_policy.effective_scopes_for(&granted);
+    let widened_view = human_view(&widened_effective);
+    assert!(widened_view.callable(TOOL_POST).is_some());
+    assert!(!widened_policy.allows_scope("dev:search"));
 }
 
 #[test]

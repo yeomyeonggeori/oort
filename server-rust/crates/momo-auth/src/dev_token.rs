@@ -328,9 +328,11 @@ impl DevAccessPolicy {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorkspaceDevAccessPolicy {
     pub policy: DevAccessPolicy,
-    /// `None` when uncapped (all [`DEV_SCOPES`] allowed); `Some(list)` when
-    /// narrowed, canonicalized in [`DEV_SCOPES`] order and always containing
-    /// [`SCOPE_DEV_IDENTITY`].
+    /// `None` when the workspace has never configured a scope cap (all
+    /// [`DEV_SCOPES`] allowed, including scopes added later); `Some(list)` when
+    /// an explicit allow-list has been saved (even if it currently names every
+    /// scope in [`DEV_SCOPES`]), canonicalized in [`DEV_SCOPES`] order and
+    /// always containing [`SCOPE_DEV_IDENTITY`].
     pub allowed_scopes: Option<Vec<String>>,
 }
 
@@ -352,13 +354,12 @@ impl WorkspaceDevAccessPolicy {
         }
     }
 
-    /// The effective list of scopes this workspace currently allows, in
-    /// canonical [`DEV_SCOPES`] order and always containing
-    /// [`SCOPE_DEV_IDENTITY`].
-    pub fn effective_allowed_scopes(&self) -> Vec<String> {
+    /// Project the allowed scopes against a given vocabulary, keeping canonical
+    /// `vocabulary` order and always preserving [`SCOPE_DEV_IDENTITY`].
+    fn effective_allowed_scopes_in(&self, vocabulary: &[&str]) -> Vec<String> {
         match &self.allowed_scopes {
-            None => DEV_SCOPES.iter().map(|s| (*s).to_string()).collect(),
-            Some(allowed) => DEV_SCOPES
+            None => vocabulary.iter().map(|s| (*s).to_string()).collect(),
+            Some(allowed) => vocabulary
                 .iter()
                 .filter(|scope| {
                     **scope == SCOPE_DEV_IDENTITY || allowed.iter().any(|a| a == *scope)
@@ -368,20 +369,34 @@ impl WorkspaceDevAccessPolicy {
         }
     }
 
-    /// Whether `scope` is currently permitted by this workspace's scope ceiling.
-    /// [`SCOPE_DEV_IDENTITY`] is never capped (D16: self-check and self-revoke
-    /// stay reachable).
-    pub fn allows_scope(&self, scope: &str) -> bool {
+    /// The effective list of scopes this workspace currently allows, in
+    /// canonical [`DEV_SCOPES`] order and always containing
+    /// [`SCOPE_DEV_IDENTITY`].
+    pub fn effective_allowed_scopes(&self) -> Vec<String> {
+        self.effective_allowed_scopes_in(&DEV_SCOPES)
+    }
+
+    /// Check whether `scope` is permitted against `vocabulary`: `None` admits
+    /// every scope in `vocabulary` (including scopes added later), while an
+    /// explicit `Some(allow_list)` stays closed to any scope not listed.
+    fn allows_scope_in(&self, scope: &str, vocabulary: &[&str]) -> bool {
         if scope == SCOPE_DEV_IDENTITY {
             return true;
         }
-        if !DEV_SCOPES.contains(&scope) {
+        if !vocabulary.contains(&scope) {
             return false;
         }
         match &self.allowed_scopes {
             None => true,
             Some(allowed) => allowed.iter().any(|s| s == scope),
         }
+    }
+
+    /// Whether `scope` is currently permitted by this workspace's scope ceiling.
+    /// [`SCOPE_DEV_IDENTITY`] is never capped (D16: self-check and self-revoke
+    /// stay reachable).
+    pub fn allows_scope(&self, scope: &str) -> bool {
+        self.allows_scope_in(scope, &DEV_SCOPES)
     }
 
     /// The subset of `token_scopes` currently allowed by the workspace cap.
@@ -440,19 +455,15 @@ pub fn normalized_dev_scope_cap(raw: &[String]) -> Result<Vec<String>, DevScopeC
         .collect())
 }
 
-/// Collapse a canonical cap that allows every scope in [`DEV_SCOPES`] to `None`
-/// (uncapped in storage), while keeping narrower subsets as `Some(canonical)`.
+/// Keep an admin-supplied canonical scope cap as an explicit stored allow-list
+/// (`Some(canonical)`), even when it currently names every scope in [`DEV_SCOPES`].
+///
+/// `None` (`NULL` in `workspace_dev_access_policy.allowed_scopes`) is reserved
+/// for workspaces that have never configured a scope cap, so a workspace that
+/// narrowed and later widened back to all current scopes stays closed to new
+/// scopes added later (ADR-0216 amendment D16).
 pub fn stored_dev_scope_cap(canonical: Vec<String>) -> Option<Vec<String>> {
-    let is_all = canonical.len() == DEV_SCOPES.len()
-        && DEV_SCOPES
-            .iter()
-            .zip(&canonical)
-            .all(|(expected, actual)| *expected == actual.as_str());
-    if is_all {
-        None
-    } else {
-        Some(canonical)
-    }
+    Some(canonical)
 }
 
 // ---------------------------------------------------------------------------
@@ -2066,6 +2077,32 @@ pub async fn revoke_disallowed_dev_tokens_in_tx(
     Ok(total)
 }
 
+/// Compute the next persisted policy and whether the switch or stored scope
+/// cap changed.
+///
+/// `scope_cap_changed` compares the stored representation (`Option<Vec<String>>`)
+/// rather than only `effective_allowed_scopes()`, so transitioning an untouched
+/// workspace (`None`) to an explicit allow-list containing all current scopes
+/// (`Some(all)`) persists the list instead of silently leaving `NULL`.
+fn plan_policy_update(
+    before: &WorkspaceDevAccessPolicy,
+    next_policy: Option<DevAccessPolicy>,
+    next_allowed_scopes: Option<Vec<String>>,
+) -> (WorkspaceDevAccessPolicy, bool, bool) {
+    let after_policy = next_policy.unwrap_or(before.policy);
+    let after_allowed_scopes = match next_allowed_scopes {
+        Some(canonical) => stored_dev_scope_cap(canonical),
+        None => before.allowed_scopes.clone(),
+    };
+    let after = WorkspaceDevAccessPolicy {
+        policy: after_policy,
+        allowed_scopes: after_allowed_scopes,
+    };
+    let policy_changed = after.policy != before.policy;
+    let scope_cap_changed = after.allowed_scopes != before.allowed_scopes;
+    (after, policy_changed, scope_cap_changed)
+}
+
 /// Persist a workspace's developer-access switch and/or scope cap, and — when
 /// the switch narrowed (`members -> admins`, `members -> off`, `admins -> off`)
 /// — revoke every now-disallowed member's live developer tokens and pending
@@ -2094,18 +2131,8 @@ pub async fn update_workspace_dev_access_policy_in_tx(
         None => WorkspaceDevAccessPolicy::default_unconfigured(),
     };
 
-    let after_policy = next_policy.unwrap_or(before.policy);
-    let after_allowed_scopes = match next_allowed_scopes {
-        Some(canonical) => stored_dev_scope_cap(canonical),
-        None => before.allowed_scopes.clone(),
-    };
-    let after = WorkspaceDevAccessPolicy {
-        policy: after_policy,
-        allowed_scopes: after_allowed_scopes,
-    };
-
-    let policy_changed = after.policy != before.policy;
-    let scope_cap_changed = after.effective_allowed_scopes() != before.effective_allowed_scopes();
+    let (after, policy_changed, scope_cap_changed) =
+        plan_policy_update(&before, next_policy, next_allowed_scopes);
 
     if policy_changed || scope_cap_changed {
         sqlx::query(UPSERT_WORKSPACE_DEV_ACCESS_POLICY_SQL)
@@ -2646,14 +2673,87 @@ mod tests {
                 .collect::<Vec<_>>(),
         )
         .unwrap();
-        assert_eq!(stored_dev_scope_cap(full), None);
+        // Explicit full allow-list is stored as Some(full), never collapsed to None.
+        let stored_full = stored_dev_scope_cap(full.clone());
+        assert_eq!(stored_full, Some(full.clone()));
+
+        let token_scopes: Vec<String> = DEV_SCOPES.iter().map(|s| (*s).to_string()).collect();
+
+        // Read-side parity for current DEV_SCOPES + closed-by-default for scopes added later.
+        let full_cap_policy = WorkspaceDevAccessPolicy {
+            policy: DevAccessPolicy::Admins,
+            allowed_scopes: stored_full,
+        };
+        assert_eq!(full_cap_policy.allowed_scopes.as_ref(), Some(&full));
+        assert_eq!(
+            full_cap_policy.effective_allowed_scopes(),
+            default_policy.effective_allowed_scopes()
+        );
+        assert_eq!(
+            full_cap_policy.effective_scopes_for(&token_scopes),
+            default_policy.effective_scopes_for(&token_scopes)
+        );
+        assert!(full_cap_policy.capped_scopes_for(&token_scopes).is_empty());
+        for scope in DEV_SCOPES {
+            assert!(full_cap_policy.allows_scope(scope), "{scope}");
+        }
+        assert!(!full_cap_policy.allows_scope(DEV_SCOPE_SEARCH_RESERVED));
+        assert!(!full_cap_policy.allows_scope("dev:future"));
+
+        // When a new scope joins the vocabulary later, an untouched workspace (None) admits it
+        // while a workspace with an explicit saved allow-list (even all today's scopes) refuses it.
+        let expanded_vocab = [
+            SCOPE_DEV_IDENTITY,
+            SCOPE_DEV_CHANNELS_READ,
+            SCOPE_DEV_MESSAGES_READ,
+            SCOPE_DEV_MESSAGES_WRITE,
+            SCOPE_DEV_INBOX_READ,
+            DEV_SCOPE_SEARCH_RESERVED,
+        ];
+        assert!(default_policy.allows_scope_in(DEV_SCOPE_SEARCH_RESERVED, &expanded_vocab));
+        assert!(!full_cap_policy.allows_scope_in(DEV_SCOPE_SEARCH_RESERVED, &expanded_vocab));
+        assert_eq!(
+            default_policy
+                .effective_allowed_scopes_in(&expanded_vocab)
+                .len(),
+            expanded_vocab.len()
+        );
+        assert_eq!(
+            full_cap_policy.effective_allowed_scopes_in(&expanded_vocab),
+            full
+        );
+
+        // Policy update planning preserves None only when allowed_scopes was never touched,
+        // marks None -> Some(full) as changed, keeps Some(full) on narrow -> widen, and treats
+        // repeating Some(full) as a no-op.
+        let (switch_only, policy_changed, cap_changed) =
+            plan_policy_update(&default_policy, Some(DevAccessPolicy::Members), None);
+        assert_eq!(switch_only.allowed_scopes, None);
+        assert!(policy_changed);
+        assert!(!cap_changed);
+
+        let (direct_full, policy_changed, cap_changed) =
+            plan_policy_update(&default_policy, None, Some(full.clone()));
+        assert_eq!(direct_full.allowed_scopes, Some(full.clone()));
+        assert!(!policy_changed);
+        assert!(cap_changed);
+
+        let (repeat_full, policy_changed, cap_changed) =
+            plan_policy_update(&direct_full, None, Some(full.clone()));
+        assert_eq!(repeat_full.allowed_scopes, Some(full.clone()));
+        assert!(!policy_changed);
+        assert!(!cap_changed);
 
         // Partitioning token scopes against a narrowed cap: effective ∩ capped = ∅, union = token.
         let capped_policy = WorkspaceDevAccessPolicy {
             policy: DevAccessPolicy::Members,
             allowed_scopes: Some(narrowed),
         };
-        let token_scopes: Vec<String> = DEV_SCOPES.iter().map(|s| (*s).to_string()).collect();
+        let (widened_back, policy_changed, cap_changed) =
+            plan_policy_update(&capped_policy, None, Some(full.clone()));
+        assert_eq!(widened_back.allowed_scopes, Some(full));
+        assert!(!policy_changed);
+        assert!(cap_changed);
         assert_eq!(
             capped_policy.effective_scopes_for(&token_scopes),
             vec!["dev:identity", "dev:channels:read", "dev:inbox:read"]

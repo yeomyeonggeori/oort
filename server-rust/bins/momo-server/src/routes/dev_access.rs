@@ -1631,24 +1631,34 @@ mod tests {
     #[test]
     fn the_shipped_switch_lets_owners_and_admins_create() {
         let default_policy = WorkspaceDevAccessPolicy::default_unconfigured();
+        let explicit_full = WorkspaceDevAccessPolicy {
+            policy: DevAccessPolicy::Admins,
+            allowed_scopes: Some(
+                momo_auth::DEV_SCOPES
+                    .iter()
+                    .map(|s| (*s).to_string())
+                    .collect(),
+            ),
+        };
         for (role, can_create, can_manage_all) in [
             (WorkspaceRole::Owner, true, true),
             (WorkspaceRole::Admin, true, true),
             (WorkspaceRole::Member, false, false),
             (WorkspaceRole::Guest, false, false),
         ] {
+            let expected = json!({
+                "policy": "admins",
+                "allowedScopes": momo_auth::DEV_SCOPES,
+                "canCreate": can_create,
+                "canManageAll": can_manage_all,
+            });
             let view =
                 serde_json::to_value(policy_view(&default_policy, role)).expect("serializes");
-            assert_eq!(
-                view,
-                json!({
-                    "policy": "admins",
-                    "allowedScopes": momo_auth::DEV_SCOPES,
-                    "canCreate": can_create,
-                    "canManageAll": can_manage_all,
-                }),
-                "{role:?}"
-            );
+            assert_eq!(view, expected, "{role:?}");
+            // Explicit full allow-list renders the exact same policy response shape as NULL.
+            let full_view =
+                serde_json::to_value(policy_view(&explicit_full, role)).expect("serializes");
+            assert_eq!(full_view, expected, "explicit full {role:?}");
         }
     }
 

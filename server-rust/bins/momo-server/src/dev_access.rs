@@ -1068,12 +1068,30 @@ mod tests {
             check_door_scope(&full_identity, &uncapped, SCOPE_DEV_MESSAGES_WRITE),
             Ok(())
         );
+        let uncapped_partition = apply_scope_cap(&full_identity.scopes, &uncapped);
         assert_eq!(
-            apply_scope_cap(&full_identity.scopes, &uncapped),
+            uncapped_partition,
             (
                 DEV_SCOPES.iter().map(|s| (*s).to_string()).collect(),
                 Vec::new()
             )
+        );
+
+        // Explicit full allow-list matches unconfigured `None` for every current scope.
+        let explicit_full = WorkspaceDevAccessPolicy {
+            policy: DevAccessPolicy::Admins,
+            allowed_scopes: Some(DEV_SCOPES.iter().map(|s| (*s).to_string()).collect()),
+        };
+        for scope in DEV_SCOPES {
+            assert_eq!(
+                check_door_scope(&full_identity, &explicit_full, scope),
+                check_door_scope(&full_identity, &uncapped, scope),
+                "{scope}"
+            );
+        }
+        assert_eq!(
+            apply_scope_cap(&full_identity.scopes, &explicit_full),
+            uncapped_partition
         );
 
         // Narrowed cap (disabling messages:write and inbox:read):
