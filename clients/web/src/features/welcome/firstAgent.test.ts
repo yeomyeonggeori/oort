@@ -159,8 +159,8 @@ describe("첫 에이전트 카드 4종", () => {
 });
 
 describe("로그인 뒤 first-run 순서", () => {
-  it("렌더 계약은 킥오프 → 첫 에이전트다(폰 연결은 첫 대화 채널 카드, #2818)", () => {
-    expect(FIRST_AGENT_STAGE_ORDER).toEqual(["kickoff", "first-agent"]);
+  it("렌더 계약은 온보딩(첫 에이전트) → 킥오프다(#6725, 폰 연결은 첫 대화 채널 카드, #2818)", () => {
+    expect(FIRST_AGENT_STAGE_ORDER).toEqual(["first-agent", "kickoff"]);
   });
 });
 

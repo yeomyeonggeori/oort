@@ -66,9 +66,15 @@ export function AiHubRoute() {
       id: tab.id,
       to: tab.path,
       label: formatMessage(tab.labelKey),
-      attention: tab.id === "memory" ? memoryVerdict?.showTabDot === true : undefined,
+      // 「요약 쉬는 중」은 「기억」과 「모델과 키」(요약 AI를 고르는 표가 있는 곳, 시안 10 H4) 두 탭에 점으로 선다. 같은 판정이다.
+      attention:
+        tab.id === "memory"
+          ? memoryVerdict?.showTabDot === true
+          : tab.id === "teamKeys"
+            ? memoryVerdict?.summaryPaused === true
+            : undefined,
       attentionLabel:
-        tab.id === "memory" && memoryVerdict?.tabDotLabelKey
+        (tab.id === "memory" || tab.id === "teamKeys") && memoryVerdict?.tabDotLabelKey
           ? formatMessage(memoryVerdict.tabDotLabelKey)
           : undefined,
       testId: `ai-hub-tab-${tab.id}`,
@@ -125,18 +131,27 @@ export function AiHubRoute() {
           {/* 개요 맨 위 「챙길 것」(시안 10 H2, #6742): 탭의 점과 같은 기억 판정을 넘긴다. 줄이 0이면 아무것도 서지 않는다. */}
           {activeTab === "overview" ? <AiHubAttentionCard memoryVerdict={memoryVerdict} /> : null}
           {/* 같은 서버의 Hermes(ADR-0203 증보 2026-12-05, #6554): 개요 머리와 「모델과 키」 두 곳에만 세운다.
-              운영자가 아니거나 서버에 선언이 없으면 아무것도 그리지 않는다. 처음 한 번 창도 여기서 뜬다. */}
-          {showsCohostedHermesInAiHubTab(activeTab) ? (
-            <CohostedAgentCard
-              variant={activeTab === "overview" ? "overview" : "default"}
-              offline={offline}
-              workspaceId={workspaceId}
-            />
+              운영자가 아니거나 서버에 선언이 없으면 아무것도 그리지 않는다. 처음 한 번 창도 여기서 뜬다.
+              개요는 맨 위, 「모델과 키」는 표 · 키 다음 셋째 자리(시안 10 H4, #6741)라 그 탭에는 자리로 넘긴다. */}
+          {activeTab === "overview" && showsCohostedHermesInAiHubTab(activeTab) ? (
+            <CohostedAgentCard variant="overview" offline={offline} workspaceId={workspaceId} />
           ) : null}
           <Routes>
             <Route index element={<AiHubOverview />} />
             <Route path="accounts" element={<AiAccountsPane />} />
-            <Route path="team-keys" element={<AiTeamKeysPane {...pane} />} />
+            <Route
+              path="team-keys"
+              element={
+                <AiTeamKeysPane
+                  {...pane}
+                  cohosted={
+                    showsCohostedHermesInAiHubTab(activeTab) ? (
+                      <CohostedAgentCard surface="card" offline={offline} workspaceId={workspaceId} />
+                    ) : null
+                  }
+                />
+              }
+            />
             <Route path="agents" element={<AiAgentsPane />} />
             <Route path="external/*" element={<AiExternalPane {...pane} />} />
             {memoryAvailable ? (

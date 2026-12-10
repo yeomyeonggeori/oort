@@ -178,5 +178,6 @@
   "settings.font.searchPlaceholder": "搜尋字體名稱",
   "settings.font.searchClear": "清除搜尋",
   "settings.font.searchResultsGroup": "找到的字體",
-  "settings.font.searchEmpty": "沒有相符的字體。"
+  "settings.font.searchEmpty": "沒有相符的字體。",
+  "settings.notifications.openSystemSettings": "打開系統設定"
 }

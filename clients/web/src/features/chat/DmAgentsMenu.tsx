@@ -1,33 +1,37 @@
-import { useState } from "react";
-import { EllipsisVertical } from "lucide-react";
+import { useId, useState } from "react";
+import { UserMinus } from "lucide-react";
 import { removeDmAgent, type Channel } from "@momo/core/lib/api";
 import { removableDmAgents } from "@momo/core/features/agents/dmAdmission";
 import type { Directory } from "@momo/core/features/workspace/directory";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuTrigger,
+  DropdownMenuSeparator,
 } from "@/design/ui/dropdown-menu";
-import { IconButton } from "@/design/ui/icon-button";
-import { Tooltip } from "@/design/ui/tooltip";
-import { channelHeaderControlClass } from "./channelHeaderControl";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
-export function DmAgentsMenu({
+/**
+ * DM 헤더 ⋮ 메뉴 안에 붙는 에이전트 내보내기 구역(#6680).
+ * 내보낼 수 있는 에이전트가 없으면 아무것도 그리지 않는다(일반 1:1 · 그룹 DM에는 0줄).
+ */
+export function DmAgentsMenuSection({
   workspaceId,
   channel,
   directory,
   onChanged,
+  onDone,
+  showSeparator = true,
 }: {
   workspaceId: string;
   channel: Channel;
   directory: Directory;
   onChanged: () => Promise<unknown>;
+  onDone: () => void;
+  showSeparator?: boolean;
 }) {
   const formatMessage = useFormatMessage();
-  const [open, setOpen] = useState(false);
+  const labelId = useId();
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const agents = removableDmAgents(channel, directory);
@@ -38,7 +42,7 @@ export function DmAgentsMenu({
     try {
       await removeDmAgent(workspaceId, channel.id, agentId);
       await onChanged();
-      setOpen(false);
+      onDone();
     } catch {
       setError(formatMessage("chat.dmAgents.removeFailed"));
     } finally {
@@ -46,31 +50,23 @@ export function DmAgentsMenu({
     }
   }
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
-      <Tooltip label={formatMessage("chat.dmAgents.manage")} side="bottom" align="end">
-        <DropdownMenuTrigger asChild>
-          <IconButton
-            size="default"
-            label={formatMessage("chat.dmAgents.manage")}
-            tooltip={false}
-            className={channelHeaderControlClass()}
-            data-testid="dm-agent-menu"
-          >
-            <EllipsisVertical className="size-4" aria-hidden="true" />
-          </IconButton>
-        </DropdownMenuTrigger>
-      </Tooltip>
-      <DropdownMenuContent align="end">
-        <DropdownMenuLabel>{formatMessage("chat.dmAgents.description")}</DropdownMenuLabel>
+    <>
+      {showSeparator && <DropdownMenuSeparator />}
+      <DropdownMenuGroup aria-labelledby={labelId}>
+        <DropdownMenuLabel id={labelId} data-testid="dm-agent-section">
+          {formatMessage("chat.dmAgents.description")}
+        </DropdownMenuLabel>
         {agents.map((agent) => (
           <DropdownMenuItem
             key={agent.id}
             disabled={pending !== null}
+            data-testid="dm-agent-remove"
             onSelect={(event) => {
               event.preventDefault();
               void remove(agent.id);
             }}
           >
+            <UserMinus className="size-4 shrink-0" aria-hidden="true" />
             {pending === agent.id
               ? formatMessage("chat.dmAgents.removing")
               : formatMessage("chat.dmAgents.remove", {
@@ -84,7 +80,7 @@ export function DmAgentsMenu({
             {error}
           </p>
         ) : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </DropdownMenuGroup>
+    </>
   );
 }

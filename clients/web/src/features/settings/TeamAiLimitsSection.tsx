@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { Card } from "@/design/ui/card";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isOperatorDenied } from "@momo/core/features/settings/model";
 import {
@@ -316,8 +317,9 @@ export function TeamAiLimitsSection({
       : null;
 
   return (
+    <Card className="min-w-0 p-card">
     <section aria-labelledby={titleId} className="flex min-w-0 flex-col" data-testid="team-ai-limits">
-      <div className="flex min-w-0 flex-wrap items-baseline gap-3 border-b border-line pb-2">
+      <div className="flex min-w-0 flex-wrap items-baseline gap-3 pb-2">
         <h3 id={titleId} className="text-body font-bold text-ink">
           {formatMessage("settings.aiLimits.title")}
         </h3>
@@ -362,5 +364,6 @@ export function TeamAiLimitsSection({
         )}
       </ul>
     </section>
+    </Card>
   );
 }

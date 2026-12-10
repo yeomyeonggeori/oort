@@ -18,13 +18,13 @@ import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestK
 //   1. 멤버 13명 · 고정 2개 (`/` · `/c/:id`): 숫자 자리 수(0 → 두 자리, 0 → 한 자리)가 늦게 와도 이동 <= 0.5px.
 //   2. 멤버 5명 · 고정 0개 (`/` · `/c/:id`): 한 자리 멤버 · 고정 0개에서도 이동 <= 0.5px.
 //   3. 1:1 DM (`/` · `/c/:id`): 방 종류 기억으로 멤버 수 슬롯을 잡지 않아 이동 <= 0.5px.
-//   4. 그룹 DM (`/` · `/c/:id`): 방 종류 기억으로 멤버 수 · ⋮ 슬롯을 잡지 않아 이동 <= 0.5px.
+//   4. 그룹 DM (`/` · `/c/:id`): 방 종류 기억으로 멤버 수 슬롯을 잡지 않고 돋보기 · 허들 · ⋮를 예약해 이동 <= 0.5px (#6680).
 //   5. 허들 꺼짐 (`/` · `/c/:id`): 허들 미구성(503) 서버에서 허들 슬롯/로딩을 처음부터 잡지 않아 이동 <= 0.5px.
-//   6. 빈 방(`/`): 방이 하나도 없을 때도 예약 슬롯 0개로 이동 <= 0.5px.
+//   6. 빈 방(`/`): 방이 하나도 없을 때도 그릇 · 예약 슬롯 0개로 이동 <= 0.5px.
 //   7. 세 자리 숫자(`128명 · 고정 100개`): 세 자리까지 폭이 0 → 한 자리 → 두 자리 → 세 자리와 같다(<= 0.5px).
 //   8. 좁은 머리(390 · 320 · 사이드바가 열린 720, `channel-head < 29rem`): 채널 · 1:1 DM · 그룹 DM에서
-//      숫자 응답을 늦췄다 풀어도 터미널 · 고정 · 멤버 · 허들 · ⋮의 왼쪽 가장자리 이동 <= 0.5px,
-//      고정 · 멤버 단추 폭이 다른 아이콘 단추(34px)와 같고 숫자는 화면에 그리지 않으며 낭독 이름에 수가 남는다.
+//      숫자 응답을 늦췄다 풀어도 돋보기 · 멤버 · 허들 · ⋮의 왼쪽 가장자리 이동 <= 0.5px,
+//      멤버 단추 폭이 그릇 안 다른 아이콘 단추(돋보기 32px)와 같고 숫자는 화면에 그리지 않으며 낭독 이름에 수가 남는다.
 //      320폭 확인 창은 화면 가장자리에서 좌우 여백(>= 15px)을 지킨다.
 // =============================================================================
 
@@ -248,9 +248,9 @@ const FAKE_SOCKET = `
 const FRAME_TRACKER_SCRIPT = `
 (() => {
   const IDS = [
-    "open-terminal-dock",
-    "open-pin-list",
-    "open-pin-list-slot",
+    "channel-header-action-group",
+    "channel-search",
+    "channel-search-slot",
     "channel-member-count",
     "channel-member-count-slot",
     "huddle-loading",
@@ -580,10 +580,10 @@ describe.skipIf(ENGINES.length === 0)(
                 });
               });
 
-              await page.getByTestId("open-terminal-dock").waitFor({ state: "visible" });
+              await page.getByTestId("channel-search-slot").waitFor({ state: "visible" });
               await page.waitForFunction(() => {
                 const snaps = (window as unknown as { __headerTrack: HeaderTrackHandle }).__headerTrack.snapshot();
-                return snaps.filter((f) => Boolean(f["open-terminal-dock"]) && !f["channel-title-menu"]).length >= 3;
+                return snaps.filter((f) => Boolean(f["channel-search-slot"]) && !f["channel-title-menu"]).length >= 3;
               });
 
               gates.channels!.release();
@@ -593,7 +593,6 @@ describe.skipIf(ENGINES.length === 0)(
 
               gates.pins!.release();
               gates.pins = null;
-              await page.locator('[data-testid="open-pin-list"][data-pin-count="2"]').waitFor({ state: "visible" });
               await waitFrames(page, 3);
 
               gates.roster!.release();
@@ -612,8 +611,7 @@ describe.skipIf(ENGINES.length === 0)(
                 (window as unknown as { __headerTrack: HeaderTrackHandle }).__headerTrack.stop()
               );
               const tracks = {
-                terminal: measureTrack(frames, ["open-terminal-dock"]),
-                pin: measureTrack(frames, ["open-pin-list-slot", "open-pin-list"]),
+                search: measureTrack(frames, ["channel-search-slot", "channel-search"]),
                 members: measureTrack(frames, ["channel-member-count-slot", "channel-member-count"]),
                 huddle: measureTrack(frames, ["huddle-control-slot", "huddle-loading", "huddle-start"]),
                 menu: measureTrack(frames, ["channel-title-menu-slot", "channel-title-menu"]),
@@ -625,12 +623,12 @@ describe.skipIf(ENGINES.length === 0)(
                   `${rig.engine} 13명·고정2 / ${name} x 이동: ${stat.first}→${stat.last} (Δ${stat.shift}px)`
                 ).toBeLessThanOrEqual(MAX_SHIFT_PX);
               }
-              expect(tracks.pin.widthShift, `${rig.engine} 13명·고정2 핀 폭 변화`).toBeLessThanOrEqual(MAX_SHIFT_PX);
+              expect(tracks.search.widthShift, `${rig.engine} 13명·고정2 돋보기 폭 변화`).toBeLessThanOrEqual(MAX_SHIFT_PX);
               expect(tracks.members.widthShift, `${rig.engine} 13명·고정2 멤버 폭 변화`).toBeLessThanOrEqual(
                 MAX_SHIFT_PX
               );
               summary.push(
-                `${rig.engine} [1: 13명·고정2 /]: terminal Δ${tracks.terminal.shift}px, pin w=${tracks.pin.widthMin}→${tracks.pin.widthMax} (Δ${tracks.pin.shift}px), members w=${tracks.members.widthMin}→${tracks.members.widthMax} (Δ${tracks.members.shift}px), huddle Δ${tracks.huddle.shift}px, ⋮ Δ${tracks.menu.shift}px`
+                `${rig.engine} [1: 13명·고정2 /]: search w=${tracks.search.widthMin}→${tracks.search.widthMax} (Δ${tracks.search.shift}px), members w=${tracks.members.widthMin}→${tracks.members.widthMax} (Δ${tracks.members.shift}px), huddle Δ${tracks.huddle.shift}px, ⋮ Δ${tracks.menu.shift}px`
               );
             } finally {
               await page.close();
@@ -662,9 +660,6 @@ describe.skipIf(ENGINES.length === 0)(
 
               gates.pins!.release();
               gates.pins = null;
-              await threeDigitPage.locator('[data-testid="open-pin-list"][data-pin-count="100"]').waitFor({
-                state: "visible",
-              });
               await waitFrames(threeDigitPage, 3);
 
               gates.roster!.release();
@@ -683,8 +678,7 @@ describe.skipIf(ENGINES.length === 0)(
                 (window as unknown as { __headerTrack: HeaderTrackHandle }).__headerTrack.stop()
               );
               const tracks = {
-                terminal: measureTrack(frames, ["open-terminal-dock"]),
-                pin: measureTrack(frames, ["open-pin-list"]),
+                search: measureTrack(frames, ["channel-search"]),
                 members: measureTrack(frames, ["channel-member-count"]),
                 huddle: measureTrack(frames, ["huddle-loading", "huddle-start"]),
                 menu: measureTrack(frames, ["channel-title-menu"]),
@@ -697,7 +691,7 @@ describe.skipIf(ENGINES.length === 0)(
                 ).toBeLessThanOrEqual(MAX_SHIFT_PX);
               }
               summary.push(
-                `${rig.engine} [세 자리 128명·고정100]: terminal Δ${tracks.terminal.shift}px, pin w=${tracks.pin.widthMin}→${tracks.pin.widthMax}, members w=${tracks.members.widthMin}→${tracks.members.widthMax}`
+                `${rig.engine} [세 자리 128명·고정100]: search Δ${tracks.search.shift}px, members w=${tracks.members.widthMin}→${tracks.members.widthMax}`
               );
             } finally {
               await threeDigitPage.close();
@@ -745,8 +739,7 @@ describe.skipIf(ENGINES.length === 0)(
                 (window as unknown as { __headerTrack: HeaderTrackHandle }).__headerTrack.stop()
               );
               const tracks = {
-                terminal: measureTrack(frames, ["open-terminal-dock"]),
-                pin: measureTrack(frames, ["open-pin-list"]),
+                search: measureTrack(frames, ["channel-search"]),
                 members: measureTrack(frames, ["channel-member-count"]),
                 huddle: measureTrack(frames, ["huddle-loading", "huddle-start"]),
                 menu: measureTrack(frames, ["channel-title-menu"]),
@@ -758,7 +751,7 @@ describe.skipIf(ENGINES.length === 0)(
                 );
               }
               summary.push(
-                `${rig.engine} [2: 5명·고정0]: terminal Δ${tracks.terminal.shift}px, pin Δ${tracks.pin.shift}px, members Δ${tracks.members.shift}px, huddle Δ${tracks.huddle.shift}px, ⋮ Δ${tracks.menu.shift}px`
+                `${rig.engine} [2: 5명·고정0]: search Δ${tracks.search.shift}px, members Δ${tracks.members.shift}px, huddle Δ${tracks.huddle.shift}px, ⋮ Δ${tracks.menu.shift}px`
               );
             } finally {
               await fiveZeroPage.close();
@@ -804,7 +797,7 @@ describe.skipIf(ENGINES.length === 0)(
               await dmIndexPage.evaluate(() => {
                 (window as unknown as { __headerTrack: HeaderTrackHandle }).__headerTrack.start();
               });
-              await dmIndexPage.getByTestId("open-terminal-dock").waitFor({ state: "visible" });
+              await dmIndexPage.getByTestId("channel-search-slot").waitFor({ state: "visible" });
               await expect.poll(() => gates.workHostsAnswered).toBeGreaterThan(beforeHosts);
               await waitFrames(dmIndexPage, 4);
 
@@ -815,9 +808,6 @@ describe.skipIf(ENGINES.length === 0)(
 
               gates.pins!.release();
               gates.pins = null;
-              await dmIndexPage.locator('[data-testid="open-pin-list"][data-pin-count="2"]').waitFor({
-                state: "visible",
-              });
               gates.roster!.release();
               gates.roster = null;
               gates.huddle!.release();
@@ -831,8 +821,7 @@ describe.skipIf(ENGINES.length === 0)(
               const memberPresence = measureTrack(frames, ["channel-member-count-slot", "channel-member-count"]);
               expect(memberPresence.count, `${rig.engine} 1:1 DM 멤버 슬롯 0프레임`).toBe(0);
               const tracks = {
-                terminal: measureTrack(frames, ["open-terminal-dock"]),
-                pin: measureTrack(frames, ["open-pin-list-slot", "open-pin-list"]),
+                search: measureTrack(frames, ["channel-search-slot", "channel-search"]),
                 huddle: measureTrack(frames, ["huddle-control-slot", "huddle-loading", "huddle-start"]),
                 menu: measureTrack(frames, ["channel-title-menu-slot", "channel-title-menu"]),
               };
@@ -843,7 +832,7 @@ describe.skipIf(ENGINES.length === 0)(
                 );
               }
               summary.push(
-                `${rig.engine} [3: 1:1 DM /]: terminal Δ${tracks.terminal.shift}px, pin Δ${tracks.pin.shift}px, huddle Δ${tracks.huddle.shift}px, ⋮ Δ${tracks.menu.shift}px`
+                `${rig.engine} [3: 1:1 DM /]: search Δ${tracks.search.shift}px, huddle Δ${tracks.huddle.shift}px, ⋮ Δ${tracks.menu.shift}px`
               );
             } finally {
               await dmIndexPage.close();
@@ -868,7 +857,7 @@ describe.skipIf(ENGINES.length === 0)(
             const seedPage = await preparePage(context);
             try {
               await signIn(seedPage);
-              await seedPage.getByTestId("open-pin-list").waitFor({ state: "visible" });
+              await seedPage.getByTestId("channel-title-menu").waitFor({ state: "visible" });
               await seedPage.getByTestId("huddle-start").waitFor({ state: "visible" });
               await waitFrames(seedPage, 3);
             } finally {
@@ -887,20 +876,17 @@ describe.skipIf(ENGINES.length === 0)(
               await groupPage.evaluate(() => {
                 (window as unknown as { __headerTrack: HeaderTrackHandle }).__headerTrack.start();
               });
-              await groupPage.getByTestId("open-terminal-dock").waitFor({ state: "visible" });
+              await groupPage.getByTestId("channel-search-slot").waitFor({ state: "visible" });
               await expect.poll(() => gates.workHostsAnswered).toBeGreaterThan(beforeHosts);
               await waitFrames(groupPage, 4);
 
               gates.channels!.release();
               gates.channels = null;
-              await groupPage.getByTestId("open-pin-list").waitFor({ state: "visible" });
+              await groupPage.getByTestId("channel-title-menu").waitFor({ state: "visible" });
               await waitFrames(groupPage, 3);
 
               gates.pins!.release();
               gates.pins = null;
-              await groupPage.locator('[data-testid="open-pin-list"][data-pin-count="2"]').waitFor({
-                state: "visible",
-              });
               gates.roster!.release();
               gates.roster = null;
               gates.huddle!.release();
@@ -915,14 +901,10 @@ describe.skipIf(ENGINES.length === 0)(
                 measureTrack(frames, ["channel-member-count-slot", "channel-member-count"]).count,
                 `${rig.engine} 그룹 DM 멤버 슬롯 0프레임`
               ).toBe(0);
-              expect(
-                measureTrack(frames, ["channel-title-menu-slot", "channel-title-menu"]).count,
-                `${rig.engine} 그룹 DM ⋮ 슬롯 0프레임`
-              ).toBe(0);
               const tracks = {
-                terminal: measureTrack(frames, ["open-terminal-dock"]),
-                pin: measureTrack(frames, ["open-pin-list-slot", "open-pin-list"]),
+                search: measureTrack(frames, ["channel-search-slot", "channel-search"]),
                 huddle: measureTrack(frames, ["huddle-control-slot", "huddle-loading", "huddle-start"]),
+                menu: measureTrack(frames, ["channel-title-menu-slot", "channel-title-menu"]),
               };
               for (const [name, stat] of Object.entries(tracks)) {
                 expect(stat.count, `${rig.engine} 그룹 DM / ${name}`).toBeGreaterThanOrEqual(8);
@@ -931,7 +913,7 @@ describe.skipIf(ENGINES.length === 0)(
                 );
               }
               summary.push(
-                `${rig.engine} [4: 그룹 DM /]: terminal Δ${tracks.terminal.shift}px, pin Δ${tracks.pin.shift}px, huddle Δ${tracks.huddle.shift}px`
+                `${rig.engine} [4: 그룹 DM /]: search Δ${tracks.search.shift}px, huddle Δ${tracks.huddle.shift}px, ⋮ Δ${tracks.menu.shift}px`
               );
             } finally {
               await groupPage.close();
@@ -979,7 +961,7 @@ describe.skipIf(ENGINES.length === 0)(
               await noHuddlePage.evaluate(() => {
                 (window as unknown as { __headerTrack: HeaderTrackHandle }).__headerTrack.start();
               });
-              await noHuddlePage.getByTestId("open-terminal-dock").waitFor({ state: "visible" });
+              await noHuddlePage.getByTestId("channel-search-slot").waitFor({ state: "visible" });
               await expect.poll(() => gates.workHostsAnswered).toBeGreaterThan(beforeHosts);
               await waitFrames(noHuddlePage, 4);
 
@@ -990,9 +972,6 @@ describe.skipIf(ENGINES.length === 0)(
 
               gates.pins!.release();
               gates.pins = null;
-              await noHuddlePage.locator('[data-testid="open-pin-list"][data-pin-count="2"]').waitFor({
-                state: "visible",
-              });
               gates.roster!.release();
               gates.roster = null;
               await noHuddlePage.locator('[data-testid="channel-member-count"][data-roster-status="ready"]').waitFor({
@@ -1008,8 +987,7 @@ describe.skipIf(ENGINES.length === 0)(
               const huddlePresence = measureTrack(frames, ["huddle-control-slot", "huddle-loading", "huddle-start"]);
               expect(huddlePresence.count, `${rig.engine} 허들 꺼짐 서버 허들 단추 0프레임`).toBe(0);
               const tracks = {
-                terminal: measureTrack(frames, ["open-terminal-dock"]),
-                pin: measureTrack(frames, ["open-pin-list-slot", "open-pin-list"]),
+                search: measureTrack(frames, ["channel-search-slot", "channel-search"]),
                 members: measureTrack(frames, ["channel-member-count-slot", "channel-member-count"]),
                 menu: measureTrack(frames, ["channel-title-menu-slot", "channel-title-menu"]),
               };
@@ -1020,7 +998,7 @@ describe.skipIf(ENGINES.length === 0)(
                 );
               }
               summary.push(
-                `${rig.engine} [5: 허들 꺼짐 /]: huddle 0프레임, terminal Δ${tracks.terminal.shift}px, pin Δ${tracks.pin.shift}px, members Δ${tracks.members.shift}px, ⋮ Δ${tracks.menu.shift}px`
+                `${rig.engine} [5: 허들 꺼짐 /]: huddle 0프레임, search Δ${tracks.search.shift}px, members Δ${tracks.members.shift}px, ⋮ Δ${tracks.menu.shift}px`
               );
             } finally {
               await noHuddlePage.close();
@@ -1045,7 +1023,7 @@ describe.skipIf(ENGINES.length === 0)(
             const seedPage = await preparePage(context);
             try {
               await signIn(seedPage);
-              await seedPage.getByTestId("open-terminal-dock").waitFor({ state: "visible" });
+              await seedPage.getByTestId("channel-header").waitFor({ state: "visible" });
               await waitFrames(seedPage, 4);
             } finally {
               await seedPage.close();
@@ -1060,7 +1038,7 @@ describe.skipIf(ENGINES.length === 0)(
               await emptyPage.evaluate(() => {
                 (window as unknown as { __headerTrack: HeaderTrackHandle }).__headerTrack.start();
               });
-              await emptyPage.getByTestId("open-terminal-dock").waitFor({ state: "visible" });
+              await emptyPage.getByTestId("channel-header").waitFor({ state: "visible" });
               await expect.poll(() => gates.workHostsAnswered).toBeGreaterThan(beforeHosts);
               await waitFrames(emptyPage, 4);
 
@@ -1073,19 +1051,15 @@ describe.skipIf(ENGINES.length === 0)(
               );
               expect(
                 measureTrack(frames, [
-                  "open-pin-list-slot",
+                  "channel-header-action-group",
+                  "channel-search-slot",
                   "channel-member-count-slot",
                   "huddle-control-slot",
                   "channel-title-menu-slot",
                 ]).count,
                 `${rig.engine} 빈 방 예약 슬롯 0프레임`
               ).toBe(0);
-              const terminal = measureTrack(frames, ["open-terminal-dock"]);
-              expect(terminal.count).toBeGreaterThanOrEqual(8);
-              expect(terminal.shift, `${rig.engine} 빈 방 terminal Δ${terminal.shift}px`).toBeLessThanOrEqual(
-                MAX_SHIFT_PX
-              );
-              summary.push(`${rig.engine} [6: 빈 방 /]: 슬롯 0프레임, terminal Δ${terminal.shift}px`);
+              summary.push(`${rig.engine} [6: 빈 방 /]: 그릇 · 슬롯 0프레임`);
             } finally {
               await emptyPage.close();
             }
@@ -1099,7 +1073,7 @@ describe.skipIf(ENGINES.length === 0)(
       console.info(`[#6644 머리 단추 프레임 이동 실측]\n${summary.join("\n")}`);
     }, 240_000);
 
-    it("좁은 머리(390 · 320 · 사이드바 열린 720)에서도 채널 · DM · 그룹 DM 이동 0.5px 이하, 고정 · 멤버 단추 34px 아이콘만 + 낭독 수 유지, 320 확인 창 여백을 지킨다 (#6644)", async () => {
+    it("좁은 머리(390 · 320 · 사이드바 열린 720)에서도 채널 · DM · 그룹 DM 이동 0.5px 이하, 멤버 단추 32px 아이콘만 + 낭독 수 유지, 320 확인 창 여백을 지킨다 (#6644 · #6680)", async () => {
       const lines: string[] = [];
       const scenarios: Array<{
         kind: "channel" | "dm" | "group-dm";
@@ -1151,7 +1125,7 @@ describe.skipIf(ENGINES.length === 0)(
                   .locator('[data-testid="channel-member-count"][data-roster-status="ready"]')
                   .waitFor({ state: "visible" });
               } else {
-                await seedPage.getByTestId("open-pin-list").waitFor({ state: "visible" });
+                await seedPage.getByTestId("channel-title-menu").waitFor({ state: "visible" });
               }
               await seedPage.getByTestId("huddle-start").waitFor({ state: "visible" });
               await waitFrames(seedPage, 3);
@@ -1173,24 +1147,17 @@ describe.skipIf(ENGINES.length === 0)(
                 await page.evaluate(() => {
                   (window as unknown as { __headerTrack: HeaderTrackHandle }).__headerTrack.start();
                 });
-                await page.getByTestId("open-terminal-dock").waitFor({ state: "visible" });
+                await page.getByTestId("channel-search-slot").waitFor({ state: "visible" });
                 await expect.poll(() => gates.workHostsAnswered).toBeGreaterThan(beforeHosts);
                 await waitFrames(page, 4);
 
                 gates.channels!.release();
                 gates.channels = null;
-                if (scenario.kind === "group-dm") {
-                  await page.getByTestId("open-pin-list").waitFor({ state: "visible" });
-                } else {
-                  await page.getByTestId("channel-title-menu").waitFor({ state: "visible" });
-                }
+                await page.getByTestId("channel-title-menu").waitFor({ state: "visible" });
                 await waitFrames(page, 3);
 
                 gates.pins!.release();
                 gates.pins = null;
-                await page.locator('[data-testid="open-pin-list"][data-pin-count="2"]').waitFor({
-                  state: "visible",
-                });
                 await waitFrames(page, 3);
 
                 gates.roster!.release();
@@ -1212,9 +1179,9 @@ describe.skipIf(ENGINES.length === 0)(
                 );
 
                 const expectedTracks: Record<string, TrackStat> = {
-                  terminal: measureTrack(frames, ["open-terminal-dock"]),
-                  pin: measureTrack(frames, ["open-pin-list-slot", "open-pin-list"]),
+                  search: measureTrack(frames, ["channel-search-slot", "channel-search"]),
                   huddle: measureTrack(frames, ["huddle-control-slot", "huddle-loading", "huddle-start"]),
+                  menu: measureTrack(frames, ["channel-title-menu-slot", "channel-title-menu"]),
                 };
                 if (scenario.kind === "channel") {
                   expectedTracks.members = measureTrack(frames, [
@@ -1225,14 +1192,6 @@ describe.skipIf(ENGINES.length === 0)(
                   expect(
                     measureTrack(frames, ["channel-member-count-slot", "channel-member-count"]).count,
                     `${rig.engine} ${width}px ${scenario.label} 멤버 슬롯 0프레임`
-                  ).toBe(0);
-                }
-                if (scenario.kind !== "group-dm") {
-                  expectedTracks.menu = measureTrack(frames, ["channel-title-menu-slot", "channel-title-menu"]);
-                } else {
-                  expect(
-                    measureTrack(frames, ["channel-title-menu-slot", "channel-title-menu"]).count,
-                    `${rig.engine} ${width}px ${scenario.label} ⋮ 슬롯 0프레임`
                   ).toBe(0);
                 }
 
@@ -1246,8 +1205,8 @@ describe.skipIf(ENGINES.length === 0)(
                   ).toBeLessThanOrEqual(MAX_SHIFT_PX);
                 }
                 expect(
-                  expectedTracks.pin!.widthShift,
-                  `${rig.engine} ${width}px ${scenario.label} 고정 단추 폭 변화`
+                  expectedTracks.search!.widthShift,
+                  `${rig.engine} ${width}px ${scenario.label} 돋보기 단추 폭 변화`
                 ).toBeLessThanOrEqual(MAX_SHIFT_PX);
                 if (expectedTracks.members) {
                   expect(
@@ -1260,10 +1219,9 @@ describe.skipIf(ENGINES.length === 0)(
                   const round = (n: number) => Math.round(n * 100) / 100;
                   const header = document.querySelector('[data-testid="channel-header"]')!.getBoundingClientRect();
                   const title = document.querySelector(".channel-head-body")!.getBoundingClientRect();
-                  const terminal = document.querySelector('[data-testid="open-terminal-dock"]')!.getBoundingClientRect();
-                  const pinEl = document.querySelector<HTMLElement>('[data-testid="open-pin-list"]')!;
-                  const pinRect = pinEl.getBoundingClientRect();
-                  const pinNum = pinEl.querySelector<HTMLElement>("[data-numeric]");
+                  const searchRect = document.querySelector('[data-testid="channel-search"]')!.getBoundingClientRect();
+                  const vessel = document.querySelector('[data-testid="channel-header-action-group"]')!.getBoundingClientRect();
+                  const menu = document.querySelector('[data-testid="channel-title-menu"]')!.getBoundingClientRect();
                   const membersEl = document.querySelector<HTMLElement>('[data-testid="channel-member-count"]');
                   const membersRect = membersEl?.getBoundingClientRect() ?? null;
                   const membersNum = membersEl?.querySelector<HTMLElement>("[data-numeric]") ?? null;
@@ -1271,12 +1229,9 @@ describe.skipIf(ENGINES.length === 0)(
                     headerLeft: round(header.left),
                     headerWidth: round(header.width),
                     titleWidth: round(title.width),
-                    terminalWidth: round(terminal.width),
-                    pinWidth: round(pinRect.width),
-                    pinAriaLabel: pinEl.getAttribute("aria-label") ?? "",
-                    pinNumericExists: pinNum !== null,
-                    pinNumericDisplay: pinNum ? getComputedStyle(pinNum).display : null,
-                    pinNumericRects: pinNum ? pinNum.getClientRects().length : 0,
+                    searchWidth: round(searchRect.width),
+                    vesselHeight: round(vessel.height),
+                    menuHeight: round(menu.height),
                     membersWidth: membersRect ? round(membersRect.width) : null,
                     membersAriaLabel: membersEl?.getAttribute("aria-label") ?? null,
                     membersNumericExists: membersNum !== null,
@@ -1290,31 +1245,17 @@ describe.skipIf(ENGINES.length === 0)(
                 if (width === 720) {
                   expect(measured.headerLeft, `${rig.engine} 720px 사이드바 열림`).toBeGreaterThanOrEqual(200);
                 }
-                // 좁은 머리에서는 고정 · 멤버 단추가 다른 아이콘 단추(34px 정사각)와 같은 폭이고 숫자를 그리지 않는다.
+                // 그릇 바깥 높이(34px)는 그릇 밖 ⋮ 단추 높이(34px)와 같다.
                 expect(
-                  Math.abs(measured.pinWidth - measured.terminalWidth),
-                  `${rig.engine} ${width}px ${scenario.label} 고정 단추 폭(${measured.pinWidth}) == 아이콘 단추(${measured.terminalWidth})`
+                  Math.abs(measured.vesselHeight - measured.menuHeight),
+                  `${rig.engine} ${width}px ${scenario.label} 그릇 높이(${measured.vesselHeight}) == ⋮ 높이(${measured.menuHeight})`
                 ).toBeLessThanOrEqual(MAX_SHIFT_PX);
-                expect(measured.pinNumericExists, `${rig.engine} ${width}px ${scenario.label} 고정 숫자 노드`).toBe(
-                  true
-                );
-                expect(
-                  measured.pinNumericDisplay,
-                  `${rig.engine} ${width}px ${scenario.label} 좁은 머리 고정 숫자 미표시`
-                ).toBe("none");
-                expect(
-                  measured.pinNumericRects,
-                  `${rig.engine} ${width}px ${scenario.label} 좁은 머리 고정 숫자 상자 0`
-                ).toBe(0);
-                expect(
-                  measured.pinAriaLabel,
-                  `${rig.engine} ${width}px ${scenario.label} 고정 낭독 이름에 수(2) 포함`
-                ).toContain("2");
 
                 if (scenario.kind === "channel") {
+                  // 좁은 머리에서는 멤버 단추가 그릇 안 다른 아이콘 단추(돋보기, 32px 정사각)와 같은 폭이고 숫자를 그리지 않는다.
                   expect(
-                    Math.abs(measured.membersWidth! - measured.terminalWidth),
-                    `${rig.engine} ${width}px ${scenario.label} 멤버 단추 폭(${measured.membersWidth}) == 아이콘 단추(${measured.terminalWidth})`
+                    Math.abs(measured.membersWidth! - measured.searchWidth),
+                    `${rig.engine} ${width}px ${scenario.label} 멤버 단추 폭(${measured.membersWidth}) == 돋보기 단추(${measured.searchWidth})`
                   ).toBeLessThanOrEqual(MAX_SHIFT_PX);
                   expect(
                     measured.membersNumericExists,
@@ -1335,13 +1276,11 @@ describe.skipIf(ENGINES.length === 0)(
                 }
 
                 lines.push(
-                  `${rig.engine} ${width}px [${scenario.label}]: head=${measured.headerWidth}px, title=${measured.titleWidth}px, term=${measured.terminalWidth}px(Δ${expectedTracks.terminal!.shift}px), pin=${measured.pinWidth}px(Δ${expectedTracks.pin!.shift}px)${
+                  `${rig.engine} ${width}px [${scenario.label}]: head=${measured.headerWidth}px, title=${measured.titleWidth}px, search=${measured.searchWidth}px(Δ${expectedTracks.search!.shift}px)${
                     expectedTracks.members
                       ? `, members=${measured.membersWidth}px(Δ${expectedTracks.members.shift}px)`
                       : ""
-                  }, huddle Δ${expectedTracks.huddle!.shift}px${
-                    expectedTracks.menu ? `, ⋮ Δ${expectedTracks.menu.shift}px` : ""
-                  }`
+                  }, huddle Δ${expectedTracks.huddle!.shift}px, ⋮ Δ${expectedTracks.menu!.shift}px`
                 );
 
                 if (scenario.kind === "channel" && width === 320) {

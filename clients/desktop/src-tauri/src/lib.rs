@@ -67,6 +67,11 @@ mod notification;
 // shows a plain banner and the web layer keeps its focus approximation.
 #[cfg(target_os = "macos")]
 mod notification_click;
+// The OS's own notification decision (#2684): read and requested through
+// `UNUserNotificationCenter` inside an app bundle, so a denial is no longer reported as
+// `granted`. macOS only; elsewhere the plugin's answer stands.
+#[cfg(target_os = "macos")]
+mod notification_auth;
 // The shell's own refresh rotation with the refresh-key proof (#3106,
 // ADR-0146 D-7 증보 #3079): the webview asks for a rotation and gets the
 // access token and a handle, never the refresh token.
@@ -233,6 +238,7 @@ pub fn run() {
             notification::notification_show,
             notification::notification_click_supported,
             notification::notification_show_clickable,
+            notification::notification_settings_open,
             notification::dock_badge_set,
             tray::tray_status_set,
             window_vibrancy::window_vibrancy_set,

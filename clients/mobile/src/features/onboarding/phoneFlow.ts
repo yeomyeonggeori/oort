@@ -4,9 +4,10 @@ import type {PlainMessageKey} from '@momo/core/i18n';
 //
 // 폰은 새 단계를 만들지 않는다(§6). 같은 연결 경로의 겉만 나눈다.
 //
-//   M0 환영 ──[QR 찍기]──> M1 스캔 ─> M2 확인 번호 ─┐
-//      ├──[주소로 로그인]──> M-b 로그인 ─────────────┼─> M3 알림 미리 안내 ─> 앱
-//      └──[초대 링크로 참여]─> M-a 초대 ──────────────┘   (권한이 이미 정해졌으면 건너뜀)
+//   P1a 시작 ──[QR로 로그인]──> P1b 카메라 ─> M2 확인 번호 ─────┐
+//      └──[주소 · 초대 링크로 들어가기]──> 한 칸 판별              ├─> M3 알림 미리 안내 ─> 앱
+//            ├── 주소 ──> M-b 로그인 ───────────────────────────┘   (권한이 이미 정해졌으면 건너뜀)
+//            └── 초대 ──> M-a 초대 ─────────────────────────────┘
 //
 // 진행 점은 경로마다 한 줄이다(D10). 첫 화면(M0)에는 점이 없다. M3은 세션이 선
 // 뒤라 연결 화면이 이미 내려갔으므로, 어느 경로로 왔는지는 아래 한 칸이 들고
@@ -153,12 +154,17 @@ export function shouldAskNotifications(settings: PermissionSnapshot): boolean {
 // ---- 문장 --------------------------------------------------------------------
 // 코메토의 말은 해요체 한 문장, 폼 라벨·오류는 합니다체다(D11).
 
-/** M0 (시안 프레임 6). */
+/** M0 / P1a 시작 · P1b 카메라 · 주소·초대 한 칸 (#6728). */
 export const WELCOME_TAGLINE_KEY = 'auth.entry.tagline';
 export const WELCOME_LINE_KEY = 'connect.phoneWelcome.line';
-export const WELCOME_DETAIL_KEY = 'connect.phoneWelcome.detail';
 export const WELCOME_QR_LABEL_KEY = 'connect.phoneWelcome.scan';
-export const ADDRESS_LOGIN_LABEL_KEY = 'connect.phoneWelcome.signInByAddress';
+export const WELCOME_ADDRESS_ENTRY_LABEL_KEY = 'connect.phoneWelcome.enterByAddressOrInvite';
+export const SCANNER_CLOSE_LABEL_KEY = 'connect.phoneWelcome.scannerClose';
+export const ENTRY_TITLE_KEY = 'connect.phoneWelcome.entryTitle';
+export const ENTRY_DETAIL_KEY = 'connect.phoneWelcome.entryDetail';
+export const ENTRY_PLACEHOLDER_KEY = 'connect.phoneWelcome.entryPlaceholder';
+export const ENTRY_CLAIM_UNSUPPORTED_KEY = 'connect.phoneWelcome.entryClaimUnsupported';
+export const BACK_TO_ENTRY_HINT_KEY = 'connect.phoneWelcome.backToEntryHint';
 
 /** M0에서 카메라가 거부됐을 때(M1 거부, 당황). */
 export const CAMERA_DENIED_LINE_KEY = 'connect.phoneWelcome.cameraDenied';
