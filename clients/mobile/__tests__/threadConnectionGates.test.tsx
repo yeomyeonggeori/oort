@@ -1,3 +1,4 @@
+import {stopSendLine} from '../src/features/conversation/sendLine';
 import NetInfo from '@react-native-community/netinfo';
 import {DISPLAY_GRACE_MS, HEALED_MS} from '@momo/core/features/connection/thresholds';
 import {fetchWithDeadline} from '@momo/core/lib/http';
@@ -282,3 +283,6 @@ describe('스레드 안 승인 카드와 입력창은 연결 모델이 막는 �
     expect(within(screen.getByTestId('composer-root')).queryByTestId('composer-offline')).toBeNull();
   });
 });
+
+// 보내기 줄은 세션에 하나라(#6805) 시험 사이에 거둔다: 앞 시험이 남긴 글이 다음 시험의 요청 수에 섞이지 않게.
+afterEach(() => stopSendLine());

@@ -61,6 +61,7 @@ export const REGISTRY_FILES = Object.freeze({
   serverSurfaces: "packages/momo-core/src/features/capabilities/serverSurfaces.ts",
   releaseNotesModel: "packages/momo-core/src/features/releaseNotes/model.ts",
   releaseNotesKoCatalog: "packages/momo-core/src/i18n/catalogs/ko-KR/releaseNotes.json",
+  settingsKoCatalog: "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
 });
 
 export const ALLOWED_REGISTRY_FILE_SET = new Set(Object.values(REGISTRY_FILES));
@@ -1408,6 +1409,8 @@ function extractScreens(read, surfaces, aiHub, clientCommands) {
   const rnPageId = getConstValue(rnModelSf, rnModelConsts, "RELEASE_NOTES_SETTINGS_PAGE").value;
   const rnCatalogRaw = read(REGISTRY_FILES.releaseNotesKoCatalog);
   const rnCatalog = JSON.parse(rnCatalogRaw);
+  const settingsCatalogRaw = read(REGISTRY_FILES.settingsKoCatalog);
+  const settingsCatalog = JSON.parse(settingsCatalogRaw);
 
   const scopeLabels = getConstValue(settingsSf, settingsConsts, "SCOPE_LABELS").value;
   const legacyAliasMap = getConstValue(settingsSf, settingsConsts, "LEGACY_SECTION_ALIAS").value;
@@ -1447,7 +1450,7 @@ function extractScreens(read, surfaces, aiHub, clientCommands) {
       throw new Error(`Unresolved section id at ${settingsFile} (SETTINGS_SECTIONS[${idx}])`);
     }
     const isLink = val.link !== undefined;
-    if (isLink && val.link !== "ai-hub") {
+    if (isLink && val.link !== "ai-hub" && val.link !== "memory-settings") {
       throw new Error(`Unknown link target "${val.link}" for "${val.id}" at ${settingsFile} (SETTINGS_SECTIONS[${idx}])`);
     }
     if (!isLink) allSettingsSectionIds.push(val.id);
@@ -1455,16 +1458,23 @@ function extractScreens(read, surfaces, aiHub, clientCommands) {
     const sources = [{ file: settingsFile, symbol: `SETTINGS_SECTIONS:${val.id}` }];
     let title = val.label;
     if (title === undefined && val.labelKey !== undefined) {
-      if (typeof val.labelKey !== "string" || !Object.prototype.hasOwnProperty.call(rnCatalog, val.labelKey)) {
+      if (typeof val.labelKey === "string" && Object.prototype.hasOwnProperty.call(rnCatalog, val.labelKey)) {
+        title = rnCatalog[val.labelKey];
+        sources.push({
+          file: REGISTRY_FILES.releaseNotesKoCatalog,
+          symbol: val.labelKey,
+        });
+      } else if (typeof val.labelKey === "string" && Object.prototype.hasOwnProperty.call(settingsCatalog, val.labelKey)) {
+        title = settingsCatalog[val.labelKey];
+        sources.push({
+          file: REGISTRY_FILES.settingsKoCatalog,
+          symbol: val.labelKey,
+        });
+      } else {
         throw new Error(
           `Unknown labelKey "${val.labelKey}" for "${val.id}" at ${settingsFile} (SETTINGS_SECTIONS[${idx}])`
         );
       }
-      title = rnCatalog[val.labelKey];
-      sources.push({
-        file: REGISTRY_FILES.releaseNotesKoCatalog,
-        symbol: val.labelKey,
-      });
     }
     if (typeof title !== "string" || !title.trim()) {
       throw new Error(`Unresolved label for "${val.id}" at ${settingsFile} (SETTINGS_SECTIONS[${idx}])`);
@@ -1479,7 +1489,12 @@ function extractScreens(read, surfaces, aiHub, clientCommands) {
       throw new Error(`Unknown scope "${scope}" for "${val.id}" at ${settingsFile} (SETTINGS_SECTIONS[${idx}])`);
     }
     const scopeLabel = scope ? scopeLabels[scope] : null;
-    const route = isLink ? aiHub.aiHubPath : `/settings?section=${val.id}`;
+    const route =
+      val.link === "ai-hub"
+        ? aiHub.aiHubPath
+        : val.link === "memory-settings"
+          ? "/memory/settings"
+          : `/settings?section=${val.id}`;
     const linkTarget = val.link === "ai-hub" ? "screens/app/ai" : null;
     const summary = scopeLabel ?? val.group ?? title;
 
@@ -2616,6 +2631,7 @@ export function extractAllRegistries(options = {}) {
     { file: REGISTRY_FILES.workTab, symbol: "WORK_NAV" },
     { file: REGISTRY_FILES.serverSurfaces, symbol: "SURFACES" },
     { file: REGISTRY_FILES.releaseNotesKoCatalog, symbol: "releaseNotes.page.title" },
+    { file: REGISTRY_FILES.settingsKoCatalog, symbol: "settings.memory.openRow" },
   ];
   if (permissionMatrix !== null) {
     registries.push(

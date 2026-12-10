@@ -36,6 +36,7 @@ import {
   installAppClock,
   SHELL_WAIT_TEST_TIMEOUT_MS,
 } from './fixtures/fakeClock';
+import {pinReduceMotion} from './fixtures/reduceMotion';
 
 // =============================================================================
 // 「버벅임」을 숫자로 잠근다 (goal RN-P2a / #997)
@@ -553,6 +554,10 @@ describe('대화 화면이 다시 그려질 때 메시지 행이 치르는 값',
     // 방향의 안전성은 코얼레싱 자체의 논거가 이미 증명한다: 서버가 클램프하고
     // 뒤로 가지 않으므로 **일찍 보내는 것은 언제나 안전**하다. 위험한 것은 안
     // 보내는 쪽뿐이다.
+    //
+    // 「떠난다」는 누른 즉시 화면이 걷히는 것이다 — 대화 층의 물러나는 움직임(#6150, 180ms)이 끼면 아래 50ms 안에 언마운트가 오지 않는다.
+    // 그 움직임은 `conversationLayerMotion.test.tsx` 가 잰다.
+    const releaseMotion = await pinReduceMotion(true);
     await openConversation();
     const fetchMock = globalThis.fetch as unknown as jest.Mock;
     const cursorPuts = () =>
@@ -586,6 +591,7 @@ describe('대화 화면이 다시 그려질 때 메시지 행이 치르는 값',
 
     // 타이머가 울릴 시간은 없었다. 그래도 보고돼야 한다.
     expect(cursorPuts()).toBe(before + 1);
+    releaseMotion();
   });
 
   // ===========================================================================

@@ -33,6 +33,11 @@
   "aiHub.overview.nudgeTitle": "需要在「我的工具」中登录。",
   "aiHub.overview.nudgeDetail": "请先重新认证，才能使用 Claude Code 或 Codex 订阅。",
   "aiHub.overview.nudgeAction": "打开我的工具",
+  "aiHub.attention.title": "待处理",
+  "aiHub.attention.summaryUnsetTitle": "尚未选择用于摘要的 AI。",
+  "aiHub.attention.summaryUnsetDetail": "不会生成频道摘要和团队记忆的新摘要。",
+  "aiHub.attention.toolLoginExpired": "{tool} 已退出登录。",
+  "aiHub.attention.toolLoginDetail": "在「我的工具」中重新登录即可。仅自己使用。",
   "aiHub.hero.answeringTitle": "响应智能体",
   "aiHub.hero.cohostedSubtitle": "在同一服务器运行 · 团队共用",
   "aiHub.hero.openDm": "打开对话",
@@ -81,5 +86,10 @@
   "aiHub.modelsKeys.groupMineNote": "仅保存在此设备上",
   "aiHub.modelsKeys.summaryRestingReason": "在这里选择 AI 之前，不会生成频道摘要。团队记忆也不会添加新的摘要。",
   "aiHub.modelsKeys.keyMore": "此密钥的更多操作",
-  "aiHub.modelsKeys.readOnlyFoot": "团队行仅可查看。只有运营者可以更改。"
+  "aiHub.modelsKeys.readOnlyFoot": "团队行仅可查看。只有运营者可以更改。",
+  "aiHub.agents.tagline": "用 @ 呼叫的 AI 成员。点击一行即可打开该智能体的资料和记录。",
+  "aiHub.external.collapse": "收起",
+  "aiHub.external.codeHostTitle": "代码运行主机",
+  "aiHub.external.codeHostSummary": "运行「我的工作」的 Mac 和服务器在设置里。",
+  "aiHub.external.listLabel": "其他连接"
 }

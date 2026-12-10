@@ -160,7 +160,7 @@ export function SectionNameDialog({
             <div className="flex items-center justify-end gap-2 pt-2">
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 onClick={() => {
                   onOpenChange(false);
@@ -235,7 +235,7 @@ export function SectionDeleteConfirmDialog({
           <div className="flex items-center justify-end gap-2">
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="sm"
               onClick={() => {
                 onOpenChange(false);

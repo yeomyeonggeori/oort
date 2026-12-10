@@ -1,13 +1,17 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@momo/core/lib/api";
+import { KeyRound } from "lucide-react";
 import { Button } from "@/design/ui/button";
+import { Card } from "@/design/ui/card";
+import { CardHead } from "@/design/ui/card-head";
+import { StatusChip } from "@/design/ui/status-chip";
 import { Input } from "@/design/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/design/ui/dialog";
 import { cn } from "@/design/lib/cn";
 import { useSession } from "@/app/session";
 import { InlineBanner, Skeleton } from "@/features/common/States";
-import { AiPill, AiSection, AiSectionHead } from "@/features/settings/aiAccountsParts";
+import { AI_PILL_CHIP_TONE } from "./tools/toolCardTone";
 import { rosterQueryKey, useDirectory } from "@/features/workspace/useWorkspace";
 import {
   createPersonalKeyAgent,
@@ -81,13 +85,26 @@ export function MyPersonalKeysSection({ offline }: { offline: boolean }) {
     : null;
   const revokeBodyRef = revoking ? personalKeyRevokeBody(session.member.displayName) : null;
   return (
-    <AiSection labelledBy="ai-my-personal-keys-title" testId="ai-my-personal-keys">
-      <AiSectionHead
-        id="ai-my-personal-keys-title"
+    // 「받은 개인 키」 카드(시안 10 H8): 카드 머리 · 「나만」 칩 · 한 줄 설명. 키 줄 사이만 옅은 선이다.
+    <Card
+      role="region"
+      aria-labelledby="ai-my-personal-keys-title"
+      className="flex min-w-0 flex-col gap-admin-card-gap p-card"
+      data-testid="ai-my-personal-keys"
+    >
+      <CardHead
+        icon={<KeyRound aria-hidden="true" />}
+        iconTone="agent"
+        as="h3"
+        titleId="ai-my-personal-keys-title"
         title={formatMessage(KEYS.heading)}
-        scope={formatMessage(KEYS.scope)}
+        chip={
+          <StatusChip tone="agent" testId="ai-my-personal-keys-scope">
+            {formatMessage(KEYS.scope)}
+          </StatusChip>
+        }
       />
-      <p className="max-w-2xl break-keep pt-3 text-meta text-ink-muted">{formatMessage(KEYS.body)}</p>
+      <p className="max-w-2xl break-keep text-label text-ink-muted">{formatMessage(KEYS.body)}</p>
       {createdMsg && (
         <p className="break-keep pt-2 text-meta text-ink" role="status" data-testid="ai-my-personal-keys-created">
           {formatMessage(createdMsg.key, createdMsg.values)}
@@ -112,7 +129,7 @@ export function MyPersonalKeysSection({ offline }: { offline: boolean }) {
         </p>
       ) : (
         <ul
-          className="flex min-w-0 flex-col"
+          className="flex min-w-0 flex-col divide-y divide-line"
           aria-label={formatMessage(KEYS.heading)}
           data-testid="ai-my-personal-keys-list"
         >
@@ -125,15 +142,18 @@ export function MyPersonalKeysSection({ offline }: { offline: boolean }) {
             return (
               <li
                 key={key.id}
-                className="flex min-w-0 flex-col gap-2 border-b border-line px-2 py-3"
+                className="flex min-w-0 flex-col gap-2 py-3"
                 data-testid="ai-my-personal-key-row"
                 data-status={key.status}
               >
                 <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                   <span className="text-body font-semibold text-ink">{companyOfKey(key)}</span>
-                  <AiPill tone={key.status === "active" ? "ok" : "mute"}>
+                  <StatusChip
+                    tone={AI_PILL_CHIP_TONE[key.status === "active" ? "ok" : "mute"]}
+                    data-tone={key.status === "active" ? "ok" : "mute"}
+                  >
                     {formatMessage(PERSONAL_KEY_STATUS_KEYS[key.status])}
-                  </AiPill>
+                  </StatusChip>
                   <span className="text-meta text-ink-muted">
                     {formatMessage(dateRef.key, dateRef.values)}
                   </span>
@@ -151,6 +171,7 @@ export function MyPersonalKeysSection({ offline }: { offline: boolean }) {
                       <Button
                         type="button"
                         size="sm"
+                        variant="secondary"
                         aria-haspopup="dialog"
                         className={cn("tap-target", offline && "opacity-50 hover:opacity-50")}
                         aria-disabled={offline || undefined}
@@ -223,7 +244,7 @@ export function MyPersonalKeysSection({ offline }: { offline: boolean }) {
           if (revoking && !revoke.isPending && !offline) revoke.mutate(revoking.id);
         }}
       />
-    </AiSection>
+    </Card>
   );
 }
 

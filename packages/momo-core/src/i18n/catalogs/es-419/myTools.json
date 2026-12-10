@@ -143,5 +143,9 @@
   "myTools.installOnly.webNote": "Comprueba el estado de instalación en la app de escritorio.",
   "myTools.installOnly.grokGuide": "Abrir guía oficial",
   "myTools.installOnly.geminiGuide": "Abrir guía de clave API",
-  "myTools.installOnly.openFailed": "No se pudo abrir la guía oficial en el navegador."
+  "myTools.installOnly.openFailed": "No se pudo abrir la guía oficial en el navegador.",
+  "myTools.onlyMe.band": "Todo lo de aquí es solo para ti. Los agentes del equipo nunca usan tus suscripciones.",
+  "myTools.web.loginBand": "Inicia sesión desde la app de escritorio. Solo se inicia sesión con las herramientas oficiales instaladas en tu Mac, así los datos de acceso nunca llegan al navegador.",
+  "myTools.defaults.title": "Mis tres valores predeterminados",
+  "myTools.defaults.detail": "Cambiar ajustes de la app con la voz, la terminal de tu Mac y el trabajo iniciado en el teléfono están en el grupo Solo yo de Modelos y claves."
 }

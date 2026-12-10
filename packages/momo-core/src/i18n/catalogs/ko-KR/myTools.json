@@ -143,5 +143,9 @@
   "myTools.installOnly.webNote": "설치 상태는 데스크탑 앱에서 확인해요.",
   "myTools.installOnly.grokGuide": "공식 안내 보기",
   "myTools.installOnly.geminiGuide": "API 키 공식 안내 보기",
-  "myTools.installOnly.openFailed": "브라우저에서 공식 안내를 열지 못했어요."
+  "myTools.installOnly.openFailed": "브라우저에서 공식 안내를 열지 못했어요.",
+  "myTools.onlyMe.band": "여기 있는 것은 나만 써요. 팀 에이전트는 내 구독을 쓰지 않아요.",
+  "myTools.web.loginBand": "로그인은 데스크탑 앱에서 해요. 로그인 정보가 브라우저로 오지 않도록, 내 맥에 설치한 공식 도구로만 로그인해요.",
+  "myTools.defaults.title": "내 기본값 셋",
+  "myTools.defaults.detail": "말로 앱 설정 바꾸기 · 내 맥 터미널 · 폰에서 시작한 작업은 「모델과 키」의 「나만」 묶음에 있어요."
 }

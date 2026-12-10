@@ -2,10 +2,78 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "aiHub.agents.tagline": [
+    {
+      "type": 0,
+      "value": "Miembros de IA que llamas con @. Selecciona una fila para abrir el perfil y el historial de ese agente."
+    }
+  ],
+  "aiHub.attention.summaryUnsetDetail": [
+    {
+      "type": 0,
+      "value": "No se crean resúmenes de canales ni resúmenes nuevos de la memoria del equipo."
+    }
+  ],
+  "aiHub.attention.summaryUnsetTitle": [
+    {
+      "type": 0,
+      "value": "No hay una AI elegida para resúmenes."
+    }
+  ],
+  "aiHub.attention.title": [
+    {
+      "type": 0,
+      "value": "Requiere atención"
+    }
+  ],
+  "aiHub.attention.toolLoginDetail": [
+    {
+      "type": 0,
+      "value": "Vuelve a iniciar sesión en Mis herramientas. Solo la usas tú."
+    }
+  ],
+  "aiHub.attention.toolLoginExpired": [
+    {
+      "type": 0,
+      "value": "Se cerró la sesión de "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "aiHub.cohosted.promptLaterNote": [
     {
       "type": 0,
       "value": "Puedes conectarlo más tarde desde Resumen o Modelos y claves en AI."
+    }
+  ],
+  "aiHub.external.codeHostSummary": [
+    {
+      "type": 0,
+      "value": "Las Mac y los servidores donde corre Mi trabajo están en Configuración."
+    }
+  ],
+  "aiHub.external.codeHostTitle": [
+    {
+      "type": 0,
+      "value": "Hosts de ejecución de código"
+    }
+  ],
+  "aiHub.external.collapse": [
+    {
+      "type": 0,
+      "value": "Contraer"
+    }
+  ],
+  "aiHub.external.listLabel": [
+    {
+      "type": 0,
+      "value": "Otras conexiones"
     }
   ],
   "aiHub.hero.agentBrainPair": [
@@ -2781,6 +2849,74 @@ export const catalog: MessageCatalog = {
       "value": "Activación enviada"
     }
   ],
+  "downloads.action.retryDownload": [
+    {
+      "type": 0,
+      "value": "Volver a descargar"
+    }
+  ],
+  "downloads.announcement.missing": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " se eliminó"
+    }
+  ],
+  "downloads.card.downloaded": [
+    {
+      "type": 0,
+      "value": "Descargado"
+    }
+  ],
+  "downloads.card.savedLocation": [
+    {
+      "type": 0,
+      "value": "Guardado en Descargas"
+    }
+  ],
+  "downloads.card.savedLocationNamed": [
+    {
+      "type": 0,
+      "value": "Descargas · "
+    },
+    {
+      "type": 1,
+      "value": "fileName"
+    }
+  ],
+  "expressions.approval.adminsDecide": [
+    {
+      "type": 0,
+      "value": "Los propietarios y administradores pueden decidirlo."
+    }
+  ],
+  "expressions.approval.approveRetry": [
+    {
+      "type": 0,
+      "value": "No se pudo registrar. Inténtalo de nuevo en un momento."
+    }
+  ],
+  "expressions.approval.decisionForbidden": [
+    {
+      "type": 0,
+      "value": "No tienes permiso para decidir esta solicitud."
+    }
+  ],
+  "expressions.approval.declineRetry": [
+    {
+      "type": 0,
+      "value": "No se pudo rechazar. Inténtalo de nuevo en un momento."
+    }
+  ],
+  "expressions.approval.guestsCannotDecide": [
+    {
+      "type": 0,
+      "value": "Los invitados no pueden decidir esta solicitud."
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -3346,6 +3482,18 @@ export const catalog: MessageCatalog = {
       "value": "Comprueba el estado de inicio de sesión en tu Mac."
     }
   ],
+  "myTools.defaults.detail": [
+    {
+      "type": 0,
+      "value": "Cambiar ajustes de la app con la voz, la terminal de tu Mac y el trabajo iniciado en el teléfono están en el grupo Solo yo de Modelos y claves."
+    }
+  ],
+  "myTools.defaults.title": [
+    {
+      "type": 0,
+      "value": "Mis tres valores predeterminados"
+    }
+  ],
   "myTools.disconnect.failedLogout": [
     {
       "type": 0,
@@ -3560,6 +3708,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Comprobando el inicio de sesión."
+    }
+  ],
+  "myTools.onlyMe.band": [
+    {
+      "type": 0,
+      "value": "Todo lo de aquí es solo para ti. Los agentes del equipo nunca usan tus suscripciones."
     }
   ],
   "myTools.overview.toolChip": [
@@ -4190,10 +4344,110 @@ export const catalog: MessageCatalog = {
       "value": "Obtener la app de escritorio"
     }
   ],
+  "myTools.web.loginBand": [
+    {
+      "type": 0,
+      "value": "Inicia sesión desde la app de escritorio. Solo se inicia sesión con las herramientas oficiales instaladas en tu Mac, así los datos de acceso nunca llegan al navegador."
+    }
+  ],
   "myTools.web.openApp": [
     {
       "type": 0,
       "value": "Ya instalada: abrir la app de oort"
+    }
+  ],
+  "onboarding.flow.back": [
+    {
+      "type": 0,
+      "value": "Atrás"
+    }
+  ],
+  "onboarding.flow.connectedChip": [
+    {
+      "type": 0,
+      "value": "Conectado · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "onboarding.flow.continue": [
+    {
+      "type": 0,
+      "value": "Continuar"
+    }
+  ],
+  "onboarding.flow.doneDetail": [
+    {
+      "type": 0,
+      "value": "Algunos atajos que conviene conocer."
+    }
+  ],
+  "onboarding.flow.doneTitle": [
+    {
+      "type": 0,
+      "value": "Todo listo"
+    }
+  ],
+  "onboarding.flow.shortcutSearch": [
+    {
+      "type": 0,
+      "value": "Buscar e ir"
+    }
+  ],
+  "onboarding.flow.shortcutSidebar": [
+    {
+      "type": 0,
+      "value": "Contraer o expandir la barra lateral"
+    }
+  ],
+  "onboarding.flow.shortcutTerminal": [
+    {
+      "type": 0,
+      "value": "Abrir la terminal"
+    }
+  ],
+  "onboarding.flow.skip": [
+    {
+      "type": 0,
+      "value": "Omitir por ahora"
+    }
+  ],
+  "onboarding.flow.start": [
+    {
+      "type": 0,
+      "value": "Empezar a usar oort"
+    }
+  ],
+  "onboarding.flow.welcomeAccess": [
+    {
+      "type": 0,
+      "value": "Conexiones y permisos"
+    }
+  ],
+  "onboarding.flow.welcomeAgent": [
+    {
+      "type": 0,
+      "value": "Conectar un agente"
+    }
+  ],
+  "onboarding.flow.welcomeDetail": [
+    {
+      "type": 0,
+      "value": "Elige un aspecto, concede permisos y conecta el agente de tu computadora. Toma cerca de un minuto."
+    }
+  ],
+  "onboarding.flow.welcomeLook": [
+    {
+      "type": 0,
+      "value": "Elegir un aspecto"
+    }
+  ],
+  "onboarding.flow.welcomeTitle": [
+    {
+      "type": 0,
+      "value": "Empieza con oort"
     }
   ],
   "onboarding.localAgent.actionConnect": [
@@ -4402,6 +4656,60 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Herramientas en esta computadora"
+    }
+  ],
+  "onboarding.phoneFinish.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "Al conectarlos en la app de Mac, también puedes llamarlos desde el teléfono."
+    }
+  ],
+  "onboarding.phoneFinish.macAgentTitle": [
+    {
+      "type": 0,
+      "value": "Conecta agentes en la app de Mac"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOff": [
+    {
+      "type": 0,
+      "value": "Activa las notificaciones en Perfil › Notificaciones"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOn": [
+    {
+      "type": 0,
+      "value": "Notificaciones permitidas"
+    }
+  ],
+  "onboarding.phoneFinish.start": [
+    {
+      "type": 0,
+      "value": "Empezar a usar oort"
+    }
+  ],
+  "onboarding.phoneFinish.title": [
+    {
+      "type": 0,
+      "value": "Todo listo"
+    }
+  ],
+  "onboarding.phoneHome.agentAnswersWhenMacOn": [
+    {
+      "type": 0,
+      "value": "Responde mientras tu Mac está encendida"
+    }
+  ],
+  "onboarding.phoneHome.macAgentClose": [
+    {
+      "type": 0,
+      "value": "Cerrar aviso de conexión de agentes"
+    }
+  ],
+  "onboarding.phoneHome.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "Los agentes que conectes en la app de Mac aparecen aquí."
     }
   ],
   "scheduled.action.rowMenu": [
@@ -5447,6 +5755,54 @@ export const catalog: MessageCatalog = {
       "value": "Lee y escribe en los canales."
     }
   ],
+  "settings.memory.backToMemory": [
+    {
+      "type": 0,
+      "value": "Memoria"
+    }
+  ],
+  "settings.memory.backToMemoryAria": [
+    {
+      "type": 0,
+      "value": "Volver a Memoria"
+    }
+  ],
+  "settings.memory.backToPrevious": [
+    {
+      "type": 0,
+      "value": "Volver"
+    }
+  ],
+  "settings.memory.backToSettings": [
+    {
+      "type": 0,
+      "value": "Configuración"
+    }
+  ],
+  "settings.memory.backToSettingsAria": [
+    {
+      "type": 0,
+      "value": "Volver a Configuración"
+    }
+  ],
+  "settings.memory.entryButton": [
+    {
+      "type": 0,
+      "value": "Configuración"
+    }
+  ],
+  "settings.memory.openRow": [
+    {
+      "type": 0,
+      "value": "Abrir memoria"
+    }
+  ],
+  "settings.memory.title": [
+    {
+      "type": 0,
+      "value": "Configuración de memoria"
+    }
+  ],
   "settings.myTheme.adjusted": [
     {
       "type": 0,
@@ -6113,10 +6469,22 @@ export const catalog: MessageCatalog = {
       "value": "Primero agrega este agente como miembro de este canal."
     }
   ],
+  "timeline.approval.channelRosterUnread": [
+    {
+      "type": 0,
+      "value": "Podrás elegirlo cuando se comprueben los miembros."
+    }
+  ],
   "timeline.approval.channelsRefused": [
     {
       "type": 0,
       "value": "Algunos de los canales que elegiste no se pueden conectar ahora. Revisa la lista de nuevo."
+    }
+  ],
+  "timeline.approval.rosterUnread": [
+    {
+      "type": 0,
+      "value": "No se pudieron comprobar los miembros del canal."
     }
   ],
   "timeline.approvalRole.agentEditor": [

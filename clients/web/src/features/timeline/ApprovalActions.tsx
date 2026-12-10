@@ -434,7 +434,7 @@ export function ApprovalActions({
         <span className="flex shrink-0 items-center gap-2">
           {approveButton}
           <Button
-            variant="outline"
+            variant="secondary"
             size="sm"
             aria-disabled={busy || undefined}
             data-busy={sending === "reject" ? "" : undefined}

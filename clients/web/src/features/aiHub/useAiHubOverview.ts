@@ -14,11 +14,8 @@ import { useSession } from "@/app/session";
 import { hostedListQuery } from "@/features/hostedAgents/hostedCredentialScope";
 import { useMemoryNotice } from "@/features/memory/useMemory";
 import { webhookListQuery } from "@/features/settings/webhookCredentialScope";
-import { readProbeFixture } from "@/features/settings/aiMyAccountsModel";
-import { useLocalHarnessWatch } from "@/features/welcome/useLocalHarnessWatch";
 import { useDirectory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
-import { IS_TAURI } from "@/lib/env";
 import {
   READ_ABSENT,
   READ_LOADING,
@@ -38,6 +35,7 @@ import {
   type Read,
   type RespondingAgentItem,
 } from "./aiHubOverviewModel";
+import { useOverviewToolsInput } from "./useOverviewTools";
 
 /** react-query 결과에서 이 파일이 읽는 칸. */
 interface ReadableQuery<T> {
@@ -164,13 +162,7 @@ export function useAiHubOverview(): AiHubOverview {
   const memoryProvided = isSurfaceProvided("teamMemory");
   const memoryNotice = useMemoryNotice(workspaceId, memoryProvided);
   const { input: externalInput, hosted } = useExternalReads();
-  const probeFixture = readProbeFixture();
-  const harness = useLocalHarnessWatch({
-    enabled: IS_TAURI,
-    fixture: probeFixture ? { probes: probeFixture } : null,
-  });
-  const accountsInput: AccountsInput =
-    IS_TAURI || probeFixture ? { kind: "desktop", probes: harness.probes } : { kind: "web" };
+  const accountsInput: AccountsInput = useOverviewToolsInput();
 
   {
     const members = directory.directory?.members ?? [];

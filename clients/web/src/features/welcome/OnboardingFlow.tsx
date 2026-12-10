@@ -1,36 +1,98 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import {
   currentOnboardingStep,
+  finishOnboardingFlow,
   nextOnboardingStep,
   ONBOARDING_FLOW_STEPS,
+  onboardingFlowProgress,
+  previousOnboardingStep,
   resumeOnboardingFlow,
   skipOnboardingFlow,
   type OnboardingFlowState,
   type OnboardingFlowStepId,
 } from "@momo/core/features/onboarding/flow";
+import { useSession } from "@/app/session";
+import { titlebarDragProps } from "@/app/sidebarPane";
+import { Button } from "@/design/ui/button";
+import { OnboardingSlideTransition } from "@/features/auth/OnboardingSlideTransition";
+import type { OnboardingTransitionDirection } from "@/features/auth/onboardingFlow";
+import { OnboardingDots } from "@/features/onboarding/guide/OnboardingDots";
+import { usePrefersReducedMotion } from "@/design/hooks/usePrefersReducedMotion";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { isDesktop } from "@/lib/tauri";
 import { FirstAgentStage } from "./FirstAgentStage";
+import { setFirstAgentResumeHash, writeFirstAgentMarker } from "./firstAgentStore";
+import { OnboardingDoneStep } from "./OnboardingDoneStep";
+import {
+  OnboardingFlowSlotContext,
+  type OnboardingFlowSlot,
+  type OnboardingStepActions,
+} from "./onboardingFlowSlot";
 import {
   clearOnboardingFlowStep,
   markOnboardingSeenOnThisDevice,
   readOnboardingFlowStep,
   writeOnboardingFlowStep,
 } from "./onboardingFlowStore";
+import { OnboardingWelcomeStep } from "./OnboardingWelcomeStep";
+import { useWelcomeChannelId, welcomeChannelHash } from "./useWelcomeChannel";
 
 // =============================================================================
-// 들어온 뒤 온보딩의 문(#6725). 앱보다 앞에 서서 단계 목록(`ONBOARDING_FLOW_STEPS`)을
-// 차례로 세우고, 끝나거나 건너뛰면 `onLeave`로 앱(첫 대화)에 넘긴다.
+// 들어온 뒤 온보딩의 틀 (#6725 뼈대 → #6816 틀, ADR-0193 2026-12-10 증보 D20 · D21 · D22).
+// 앱보다 앞에 서서 단계 목록(`ONBOARDING_FLOW_STEPS`)을 한 틀 안에서 차례로 세우고, 끝나거나
+// 건너뛰면 `onLeave`로 앱(첫 대화)에 넘긴다.
 //
-// 이 칸은 뼈대다: 화면 틀은 그대로이고 장은 지금 있는 「내 컴퓨터의 에이전트」 하나다.
-// 장마다 스스로의 표지(첫 에이전트 표지 · 넘길 주소)는 그 장이 쓰고, 이 문은 멈춘 장 ·
-// 이 기기의 「본 것」 표지만 쓴다.
+// - 위쪽: 단계 점만(창 머리 줄 · 로고 없음). 점 수 = 단계 목록의 수, 낭독은 「N단계 가운데 M단계」.
+//   맥 앱에서는 이 줄이 창을 끄는 자리다(신호등이 그 위에 뜬다).
+// - 가운데: 장. 장이 바뀌면 초점은 새 장의 제목(h1)으로 간다. 넘김 움직임은 「움직임 줄이기」에서 꺼진다.
+// - 아래: 「지금은 건너뛰기」 · 「이전」 · 「계속」(끝 장은 「oort 시작하기」). 첫 장에는 「이전」이,
+//   끝 장에는 「지금은 건너뛰기」가 없다. DOM 차례가 곧 Tab 차례다(내용 → 건너뛰기 → 이전 → 계속).
+//   보이는 차례는 CSS가 정한다(이동 줄이 위, 건너뛰기가 아래).
+// - Enter: 장의 단추 · 입력 · 대화 상자 밖에서 누르면 주 단추다.
+//
+// 끝 · 건너뜀의 표지(첫 에이전트 표지 · 첫 대화 주소)는 이 틀이 떠날 때 한 번 쓴다. 장이 자기 일로
+// 먼저 쓴 표지는 그대로 둔다(끝냄이 건너뜀보다 강하다, `writeFirstAgentMarker`).
 // =============================================================================
 
 type Step = OnboardingFlowStepId;
 
+const HEADING_ID: Readonly<Record<Exclude<Step, "local-agent">, string>> = {
+  welcome: "onboarding-welcome-heading",
+  done: "onboarding-done-heading",
+};
+
+const INTERACTIVE_TARGET =
+  'button, a[href], input, textarea, select, summary, [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="menuitem"], [role="option"], [contenteditable=""], [contenteditable="true"]';
+
+/** Enter가 주 단추로 갈 자리인가. 단추 · 입력 · 대화 상자 안의 Enter는 그 자리의 것이다. */
+function enterGoesToPrimary(event: KeyboardEvent<HTMLElement>): boolean {
+  if (event.key !== "Enter") return false;
+  if (event.defaultPrevented || event.nativeEvent.isComposing) return false;
+  // 누르고 있는 Enter의 되풀이는 장을 연달아 넘겨 끝까지 가 버린다(끝냄 표지까지). 한 번 누름만 받는다.
+  if (event.repeat) return false;
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
+  const target = event.target;
+  if (!(target instanceof Element)) return true;
+  if (target.closest('[role="dialog"], [role="alertdialog"]') !== null) return false;
+  return target.closest(INTERACTIVE_TARGET) === null;
+}
+
 export function OnboardingFlow({ onLeave }: { onLeave: () => void }) {
+  const formatMessage = useFormatMessage();
+  const { workspaceId } = useSession();
+  const welcomeChannelId = useWelcomeChannelId(workspaceId);
+  const desktop = isDesktop();
+  const reducedMotion = usePrefersReducedMotion();
   const [state, setState] = useState<OnboardingFlowState<Step>>(() =>
     resumeOnboardingFlow(ONBOARDING_FLOW_STEPS, readOnboardingFlowStep())
   );
+  const [direction, setDirection] = useState<OnboardingTransitionDirection>("forward");
+  const [connectedHandle, setConnectedHandle] = useState<string | null>(null);
+
+  const stepActionsRef = useRef<OnboardingStepActions | null>(null);
+  const primaryRef = useRef<HTMLButtonElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
 
   // 넘기는 손은 부르는 쪽이 렌더마다 새로 만든다. 끝난 흐름을 두 번 넘기지 않게 한 번만 부른다.
   const leaveRef = useRef(onLeave);
@@ -38,6 +100,10 @@ export function OnboardingFlow({ onLeave }: { onLeave: () => void }) {
     leaveRef.current = onLeave;
   }, [onLeave]);
   const leftRef = useRef(false);
+  const welcomeChannelRef = useRef(welcomeChannelId);
+  useEffect(() => {
+    welcomeChannelRef.current = welcomeChannelId;
+  }, [welcomeChannelId]);
 
   useEffect(() => {
     const step = currentOnboardingStep(state);
@@ -45,25 +111,169 @@ export function OnboardingFlow({ onLeave }: { onLeave: () => void }) {
       writeOnboardingFlowStep(step);
       return;
     }
-    if (leftRef.current) return;
+    if (leftRef.current || state.kind !== "finished") return;
     leftRef.current = true;
-    // 끝 · 건너뜀: 멈춘 장을 지우고 이 기기에 「본 것」을 남긴 뒤 앱(첫 대화)으로.
+    // 끝 · 건너뜀: 첫 에이전트 표지(게이트가 읽는다)와 첫 대화 주소를 남기고, 멈춘 장을 지우고,
+    // 이 기기에 「본 것」을 남긴 뒤 앱(첫 대화)으로. 어느 장에서 떠나도 같은 차례다.
+    writeFirstAgentMarker(workspaceId, state.how === "done" ? "done" : "skipped");
+    setFirstAgentResumeHash(welcomeChannelHash(welcomeChannelRef.current));
     clearOnboardingFlowStep();
     markOnboardingSeenOnThisDevice();
     leaveRef.current();
-  }, [state]);
+  }, [state, workspaceId]);
 
   const next = useCallback(() => {
+    setDirection("forward");
     setState((current) => nextOnboardingStep(ONBOARDING_FLOW_STEPS, current));
+  }, []);
+  const back = useCallback(() => {
+    setDirection("backward");
+    setState((current) => previousOnboardingStep(ONBOARDING_FLOW_STEPS, current));
   }, []);
   const skip = useCallback(() => {
     setState((current) => skipOnboardingFlow(current));
   }, []);
+  const finish = useCallback(() => {
+    setState((current) => finishOnboardingFlow(current));
+  }, []);
 
   const step = currentOnboardingStep(state);
+  const progress = onboardingFlowProgress(ONBOARDING_FLOW_STEPS, state);
+  const isLast = progress?.isLast ?? false;
+
+  const primary = useCallback(() => {
+    if (step === "local-agent" && stepActionsRef.current) {
+      stepActionsRef.current.primary();
+      return;
+    }
+    if (isLast) {
+      finish();
+      return;
+    }
+    next();
+  }, [finish, isLast, next, step]);
+
+  const skipFromFrame = useCallback(() => {
+    if (step === "local-agent" && stepActionsRef.current) {
+      stepActionsRef.current.skip();
+      return;
+    }
+    skip();
+  }, [skip, step]);
+
+  const slot = useMemo<OnboardingFlowSlot>(
+    () => ({
+      setStepActions: (actions) => {
+        stepActionsRef.current = actions;
+      },
+      focusPrimary: () => primaryRef.current?.focus(),
+      reportConnected: (handle) => {
+        setConnectedHandle((prev) => (prev === handle ? prev : handle));
+      },
+    }),
+    []
+  );
+
+  // 장이 바뀌면(처음 설 때도) 초점은 새 장의 제목으로 간다.
+  useEffect(() => {
+    if (step === null) return;
+    stageRef.current?.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
+  }, [step]);
+
+  const onKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLDivElement>) => {
+      if (!enterGoesToPrimary(event)) return;
+      event.preventDefault();
+      primary();
+    },
+    [primary]
+  );
+
   if (step === null) return null;
+
+  let content;
   switch (step) {
+    case "welcome":
+      content = <OnboardingWelcomeStep headingId={HEADING_ID.welcome} />;
+      break;
     case "local-agent":
-      return <FirstAgentStage onContinue={next} onSkip={skip} mode="onboarding" />;
+      content = <FirstAgentStage onContinue={next} onSkip={skip} mode="onboarding" />;
+      break;
+    case "done":
+      content = (
+        <OnboardingDoneStep
+          headingId={HEADING_ID.done}
+          desktop={desktop}
+          connectedHandle={connectedHandle}
+        />
+      );
+      break;
   }
+
+  const canGoBack = progress?.canGoBack ?? false;
+  return (
+    <OnboardingFlowSlotContext.Provider value={slot}>
+      <div
+        className="onboarding-flow onboarding-canvas text-ink"
+        data-testid="onboarding-flow"
+        data-step={step}
+        onKeyDown={onKeyDown}
+      >
+        <div className="onboarding-canvas-stars" aria-hidden="true" />
+        <div className="onboarding-flow-top" data-testid="onboarding-flow-top" {...titlebarDragProps(desktop)}>
+          <OnboardingDots dots={progress} />
+        </div>
+        <div className="onboarding-flow-stage" ref={stageRef} data-testid="onboarding-flow-stage">
+          <OnboardingSlideTransition
+            transitionKey={step}
+            direction={direction}
+            effect={reducedMotion ? "none" : "line-slide"}
+            className="onboarding-flow-content"
+          >
+            {content}
+          </OnboardingSlideTransition>
+        </div>
+        <div className="onboarding-flow-foot" data-testid="onboarding-flow-foot">
+          {!isLast && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="tap-target text-ink-muted"
+              onClick={skipFromFrame}
+              data-testid="onboarding-flow-skip"
+            >
+              {formatMessage("onboarding.flow.skip")}
+            </Button>
+          )}
+          <div className="onboarding-flow-nav">
+            {canGoBack && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="tap-target bg-surface shadow-sm"
+                aria-label={formatMessage("onboarding.flow.back")}
+                onClick={back}
+                data-testid="onboarding-flow-back"
+              >
+                <ArrowLeft aria-hidden="true" />
+              </Button>
+            )}
+            <Button
+              ref={primaryRef}
+              type="button"
+              size={isLast ? "lg" : "default"}
+              onClick={primary}
+              data-testid="onboarding-flow-next"
+              data-last={isLast ? "true" : undefined}
+            >
+              {formatMessage(isLast ? "onboarding.flow.start" : "onboarding.flow.continue")}
+              {!isLast && <ArrowRight aria-hidden="true" />}
+            </Button>
+          </div>
+        </div>
+      </div>
+    </OnboardingFlowSlotContext.Provider>
+  );
 }

@@ -2,6 +2,7 @@ jest.mock('expo-modules-core', () => ({
   requireOptionalNativeModule: () => null,
 }));
 
+import {stopSendLine} from '../src/features/conversation/sendLine';
 import {failureMessageText} from '@momo/core/features/auth/failureMessage';
 import {callPersonalAgent} from '@momo/core/features/auth/personalAgentCall';
 import {createLocaleService, resolveLocaleContext} from '@momo/core/i18n';
@@ -591,6 +592,31 @@ describe('usePersonalAgentCall — 컴포저에서', () => {
     expect(messagePosts()[0]?.body).toMatchObject({clientMsgId: 'client-msg-1'});
   });
 
+  it('방을 옮긴 뒤의 폴백 전송도 보내기 줄을 지난다 (#6805): 첫 요청이 서버에 닿지 못하면 같은 키로 쓰던 방에 스스로 다시 보낸다', async () => {
+    const answered = globalThis.fetch;
+    let dropped = false;
+    globalThis.fetch = jest.fn(async (url: string, init?: {method?: string; body?: string}) => {
+      if (!dropped && url.endsWith('/messages') && init?.method === 'POST') {
+        dropped = true;
+        wire.push({method: 'POST', path: url.replace(BASE, ''), body: JSON.parse(init.body ?? '{}')});
+        throw new TypeError('Network request failed');
+      }
+      return (answered as unknown as (u: string, i?: unknown) => Promise<Response>)(url, init);
+    }) as unknown as typeof fetch;
+    const h = mountHook({hosts: [mac({online: false})]});
+    act(() => {
+      h.probe.current?.tryCall('@my-claude 봐줘');
+      h.moveTo({...CHANNEL, id: 'other-room', name: 'other'});
+    });
+    await waitFor(() => expect(messagePosts()).toHaveLength(2), {timeout: 3_000});
+    expect(h.sendPlain).not.toHaveBeenCalled();
+    expect(messagePosts().map(post => post.path.includes(CH))).toEqual([true, true]);
+    expect(messagePosts().map(post => (post.body as {clientMsgId: string}).clientMsgId)).toEqual([
+      'client-msg-1',
+      'client-msg-1',
+    ]);
+  });
+
   it('안내는 방을 옮기면 걷힌다 (이전 방의 실패 문장이 다른 방에 남지 않는다)', async () => {
     const h = mountHook({hosts: [mac({online: false})]});
     act(() => {
@@ -648,3 +674,6 @@ describe('usePersonalAgentCall — ✕로 미리보기를 끈 호출 (#5037)', (
     });
   });
 });
+
+// 보내기 줄은 세션에 하나라(#6805) 시험 사이에 거둔다: 앞 시험이 남긴 글이 다음 시험의 요청 수에 섞이지 않게.
+afterEach(() => stopSendLine());

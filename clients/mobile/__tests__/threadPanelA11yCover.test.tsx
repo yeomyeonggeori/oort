@@ -1,3 +1,4 @@
+import {stopSendLine} from '../src/features/conversation/sendLine';
 import type {Member} from '@momo/core/lib/api';
 import {THREAD_COMPOSER_PLACEHOLDER_KEY} from '@momo/core/features/chat/composerCopy';
 import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
@@ -214,3 +215,6 @@ describe('스레드 판이 열린 동안 판 뒤의 채널 화면은 화면 낭�
     expectChannelReachable();
   });
 });
+
+// 보내기 줄은 세션에 하나라(#6805) 시험 사이에 거둔다: 앞 시험이 남긴 글이 다음 시험의 요청 수에 섞이지 않게.
+afterEach(() => stopSendLine());

@@ -14,7 +14,7 @@ name: pass-notify-primer
 # (or uninstall the app).
 - extendedWaitUntil:
     visible:
-      id: "notify-primer-continue|sidebar-list"
+      id: "notify-primer-continue|phone-finish-start|sidebar-list"
     timeout: 60000
 - runFlow:
     when:
@@ -23,3 +23,15 @@ name: pass-notify-primer
     commands:
       - tapOn:
           id: "notify-primer-continue"
+# P3 「준비됐어요」 (#6785, ADR-0193 amendment D27) stands after every fresh
+# sign-in — at once when the permission was already decided (no M3), or after
+# the iOS prompt above is answered. Its overlay hides `sidebar-list`, so it is
+# tapped here when it is already up; the later `dismiss-system-alerts.yaml`
+# loops tap it when it rises after the prompt.
+- runFlow:
+    when:
+      visible:
+        id: "phone-finish-start"
+    commands:
+      - tapOn:
+          id: "phone-finish-start"

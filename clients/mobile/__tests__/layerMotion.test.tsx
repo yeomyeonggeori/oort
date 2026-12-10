@@ -251,3 +251,107 @@ describe('나가는 동안 가장자리 밀기는 두 번째 onBack 을 만들�
     expect(onBack).toHaveBeenCalledTimes(1); // 나가는 한 번뿐
   });
 });
+
+
+// =============================================================================
+// #6150 (시안 1 P4) — 대화 층과 스레드 층이 쓰는 두 이음매.
+//   · `enterStill`: 들어올 때만 움직이지 않는다(알림 입구). 나감은 `enter` 의 길 그대로 물러난다.
+//   · `enterKey`: 마운트된 채 내용만 바뀌는 층(대화 판)이 「새로 들어왔다」를 알린다 — 들어옴을 다시 돌리고, 나가던 중이면 그 나감을 거둔다.
+// =============================================================================
+
+async function mountKeyed(
+  props: {enterKey?: string; enterStill?: boolean},
+  reduceMotion = false,
+) {
+  release = await pinReduceMotion(reduceMotion);
+  const onBack = jest.fn();
+  const tree = (next: {enterKey?: string; enterStill?: boolean}) => (
+    <EdgeSwipeBack onBack={onBack} enter="push" enterKey={next.enterKey} enterStill={next.enterStill}>
+      <Probe />
+    </EdgeSwipeBack>
+  );
+  const utils = render(tree(props));
+  return {onBack, swap: (next: {enterKey?: string; enterStill?: boolean}) => utils.rerender(tree(next)), ...utils};
+}
+
+describe('enterStill — 알림 입구는 들어올 때만 움직이지 않는다 (#6150)', () => {
+  it('처음부터 자리에 서고 들어오는 애니메이션이 없다', async () => {
+    await mountKeyed({enterKey: 'a', enterStill: true});
+    expect(timing).not.toHaveBeenCalled();
+    expect(transformOf()).toEqual({translateX: 0});
+  });
+
+  it('나감은 그대로 오른쪽으로 180ms 물러나고, 그 뒤에 onBack 이 한 번이다', async () => {
+    const {onBack} = await mountKeyed({enterKey: 'a', enterStill: true});
+    act(() => layerClose?.());
+    expect(timing).toHaveBeenCalledTimes(1);
+    expect(timing.mock.calls[0][1]).toMatchObject({toValue: WIDTH, duration: LAYER_POP_MS, easing: EASE_OUT});
+    act(() => {
+      jest.advanceTimersByTime(LAYER_POP_MS - 1);
+    });
+    expect(onBack).not.toHaveBeenCalled();
+    act(() => {
+      jest.advanceTimersByTime(1);
+    });
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('enterKey — 내용이 바뀌면 들어옴을 다시 돌린다 (#6150)', () => {
+  it('값이 바뀌면 화면 너비에서 다시 시작해 240ms 로 밀려 들어온다', async () => {
+    const {swap} = await mountKeyed({enterKey: 'a'});
+    timing.mockClear();
+    swap({enterKey: 'b'});
+    expect(transformOf()).toEqual({translateX: WIDTH});
+    expect(timing).toHaveBeenCalledTimes(1);
+    expect(timing.mock.calls[0][1]).toMatchObject({
+      toValue: 0,
+      duration: LAYER_PUSH_MS,
+      easing: EASE_OUT,
+      useNativeDriver: true,
+    });
+    expect(startedCount(0)).toBe(1);
+  });
+
+  it('같은 값으로 다시 그리면 아무 움직임도 없다 — 같은 대화의 다른 자리로 가는 것은 들어옴이 아니다', async () => {
+    const {swap} = await mountKeyed({enterKey: 'a'});
+    timing.mockClear();
+    swap({enterKey: 'a'});
+    expect(timing).not.toHaveBeenCalled();
+  });
+
+  it('새 내용이 알림 입구면(enterStill) 밀려 들어오지 않고 제자리에 선다', async () => {
+    const {swap} = await mountKeyed({enterKey: 'a'});
+    timing.mockClear();
+    swap({enterKey: 'b', enterStill: true});
+    expect(timing).not.toHaveBeenCalled();
+    expect(transformOf()).toEqual({translateX: 0});
+  });
+
+  it('동작 줄이기면 값이 바뀌어도 움직임이 0 이다', async () => {
+    const {swap} = await mountKeyed({enterKey: 'a'}, true);
+    swap({enterKey: 'b'});
+    expect(timing).not.toHaveBeenCalled();
+    expect(transformOf()).toEqual({translateX: 0});
+  });
+
+  it('물러나는 도중에 값이 바뀌면 그 나감을 거둔다 — 새 내용을 닫지 않고, 다음 ‹ 는 다시 한 번만 닫는다', async () => {
+    const {onBack, swap} = await mountKeyed({enterKey: 'a'});
+    act(() => layerClose?.());
+    act(() => {
+      jest.advanceTimersByTime(LAYER_POP_MS / 2);
+    });
+    swap({enterKey: 'b'});
+    act(() => {
+      jest.advanceTimersByTime(LAYER_POP_MS * 3);
+    });
+    // 물러나던 타이머가 새로 들어온 내용을 닫지 않았다.
+    expect(onBack).not.toHaveBeenCalled();
+    // 거둔 뒤에도 닫는 길은 살아 있다(나가는 중 표시가 남아 두 번째 부름을 삼키지 않는다).
+    act(() => layerClose?.());
+    act(() => {
+      jest.advanceTimersByTime(LAYER_POP_MS);
+    });
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+});
