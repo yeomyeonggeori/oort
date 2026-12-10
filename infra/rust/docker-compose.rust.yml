@@ -333,6 +333,11 @@ services:
       # every /cloud-boxes route answers 404 before any database read. `:-` so existing
       # stacks keep it closed without a new required key.
       MOMO_CLOUD_BOX_ENABLED: ${MOMO_CLOUD_BOX_ENABLED:-}
+      # #6499 · #6564 (ADR-0222 F1 · ADR-0229 D3): work-item departure handoff notifications.
+      # OFF by default; only exact lowercase `true` enables new departure handoff dispatches and
+      # no-admin channel fallback notices. `:-` keeps existing stacks off without a new required
+      # key. Read at start-up.
+      MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED: ${MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED:-}
       # ADR-0110: the ONLY authority for the realtime address handed to clients.
       # No default — a wrong guess silently points every client at nothing.
       MOMO_CENTRIFUGO_WS_URL: ${MOMO_CENTRIFUGO_WS_URL:?set MOMO_CENTRIFUGO_WS_URL}
@@ -389,6 +394,16 @@ services:
       # Optional `:-`: empty keeps installation_id unset; the exact same expression
       # is declared on agent-worker below so v2 row bindings never diverge.
       MOMO_INSTANCE_ID: ${MOMO_INSTANCE_ID:-}
+      # ADR-0228 D4 금1 ②-1 (#6665): private internal-only seal door hosted by
+      # agent-worker. api delegates model key sealing here instead of sealing
+      # directly. `-` (no colon): unset gets the compose service default, empty
+      # disables it; host-network overlay points it at 127.0.0.1.
+      MODEL_VAULT_SEAL_ORIGIN: ${MODEL_VAULT_SEAL_ORIGIN-http://agent-worker:8091}
+      # ADR-0228 D4 금1 ②-1 (#6665): mutual HMAC secret shared strictly between
+      # api and agent-worker (distinct from PROVIDER_LINK_MASTER_KEY). Optional
+      # `:-` so un-updated env files still render cleanly while keeping key
+      # registration fail-closed until backfilled (`scripts/oort upgrade`).
+      MODEL_VAULT_INTERNAL_AUTH_KEY: ${MODEL_VAULT_INTERNAL_AUTH_KEY:-}
       # ADR-0205 D1 / #3947 — seals the GitHub App private key and webhook
       # secret. Optional `:-`: unset ⇒ only the GitHub 알림 surface answers 503,
       # every other route is untouched. api ONLY: agent-worker and hermes never
@@ -629,6 +644,12 @@ services:
       # ADR-0228 D4 (#6476): exact same installation identifier source as api above
       # so model vault v2 envelopes sealed by api open identically in agent-worker.
       MOMO_INSTANCE_ID: ${MOMO_INSTANCE_ID:-}
+      # ADR-0228 D4 금1 ②-1 (#6665): private internal-only model vault seal door
+      # listening on the `private` network only (0 published ports; host-network
+      # overlay binds 127.0.0.1). Shares MODEL_VAULT_INTERNAL_AUTH_KEY with api.
+      MODEL_VAULT_SEAL_HOST: ${MODEL_VAULT_SEAL_HOST:-0.0.0.0}
+      MODEL_VAULT_SEAL_PORT: ${MODEL_VAULT_SEAL_PORT:-8091}
+      MODEL_VAULT_INTERNAL_AUTH_KEY: ${MODEL_VAULT_INTERNAL_AUTH_KEY:-}
       # SH-6a-e / #2215 — same two keys as api. The worker is the process that
       # actually dials the host provider; extra_hosts below makes
       # host.docker.internal resolve on Linux.

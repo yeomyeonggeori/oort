@@ -3994,6 +3994,7 @@ mod tests {
             token_id: Uuid::from_u128(0xd0),
             form: momo_auth::dev_token::DevForm::Card,
             scopes: vec!["dev:identity".into(), "dev:messages:write".into()],
+            capped_scopes: Vec::new(),
             channel_ids,
         }
     }

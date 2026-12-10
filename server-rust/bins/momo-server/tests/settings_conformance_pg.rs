@@ -90,7 +90,7 @@ async fn start_server(pool: PgPool, operator_email: &str) -> String {
             std::time::Duration::from_secs(5),
         ),
     ));
-    serve_state(state).await
+    serve_state(common::with_real_worker_sealer(state).await).await
 }
 
 /// A resolver with no answers (#2960 — see `start_server`).

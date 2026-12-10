@@ -92,6 +92,150 @@ if [ "$((profile_t1_count + 1))" != "$profile_total" ]; then
 fi
 echo "platform stamp drift guard: T2={railway}; T1={$(printf '%s' "$profile_t1" | tr '\n' ' ' | sed 's/ $//; s/ /, /g')} = the server's COMPOSE_STAMPS"
 
+# ---------------------------------------------------------------------------
+# #6564 (ADR-0222 F1 · ADR-0229 D3, 수용 기준 1) — 일감 인계 알림 스위치 이름 드리프트 가드.
+#
+# The server reads `WORK_ITEM_HANDOFF_NOTIFICATIONS_ENV` in
+# `server-rust/bins/momo-server/src/config.rs`. Keep the switch name identical
+# across docs/SELF_HOST.md, docs/SELF_HOST.ko.md, infra/rust/docker-compose.rust.yml
+# (`api.environment` passthrough), scripts/self_host_env.sh (commented hint +
+# validation), scripts/lib/oort_doctor.sh (`env.bool.work_item_handoff`), and
+# the server constant, with negative controls proving a misspelled key fails.
+# ---------------------------------------------------------------------------
+HANDOFF_CONFIG_RS="$ROOT/server-rust/bins/momo-server/src/config.rs"
+if [ ! -f "$HANDOFF_CONFIG_RS" ]; then
+  echo "work-item handoff switch drift guard: $HANDOFF_CONFIG_RS is missing" >&2
+  exit 1
+fi
+
+extract_doc_section_switch_name() {
+  local doc_path="$1" heading_prefix="$2"
+  awk -v prefix="$heading_prefix" '
+    substr($0, 1, 3) == "## " {
+      if (in_section) exit
+      if (index($0, prefix) == 1) in_section = 1
+      next
+    }
+    !in_section { next }
+    {
+      if (match($0, /`MOMO_[A-Z0-9_]+`/)) {
+        print substr($0, RSTART + 1, RLENGTH - 2)
+        exit
+      }
+    }
+  ' "$doc_path"
+}
+
+extract_compose_api_env_lines() {
+  local compose_path="$1"
+  awk '
+    $0 == "services:" { in_services = 1; next }
+    !in_services { next }
+    $0 ~ /^[^ #]/ { exit }
+    $0 == "  api:" { in_api = 1; next }
+    in_api && $0 ~ /^  [^ #]/ { exit }
+    in_api && $0 == "    environment:" { in_env = 1; next }
+    in_env {
+      if ($0 ~ /^    [^ #]/) exit
+      line = $0
+      sub(/^[[:space:]]+/, "", line)
+      sub(/[[:space:]]+$/, "", line)
+      if (line != "" && substr(line, 1, 1) != "#") print line
+    }
+  ' "$compose_path"
+}
+
+check_work_item_handoff_switch_contract() {
+  local en_doc="$1" ko_doc="$2" compose_yml="$3" self_host_sh="$4" doctor_sh="$5" config_rs="$6"
+  local const_count server_name en_name ko_name api_env expected_compose_line compose_matches
+
+  const_count="$(grep -Ec '^[[:space:]]*pub const WORK_ITEM_HANDOFF_NOTIFICATIONS_ENV:[[:space:]]*&str[[:space:]]*=' "$config_rs" || true)"
+  if [ "$const_count" != "1" ]; then
+    echo "work-item handoff switch drift guard: expected 1 WORK_ITEM_HANDOFF_NOTIFICATIONS_ENV definition in $config_rs, got $const_count" >&2
+    return 1
+  fi
+  server_name="$(
+    grep -A 1 -E '^[[:space:]]*pub const WORK_ITEM_HANDOFF_NOTIFICATIONS_ENV:[[:space:]]*&str[[:space:]]*=' "$config_rs" \
+      | awk 'match($0, /"MOMO_[A-Z0-9_]+";/) { print substr($0, RSTART + 1, RLENGTH - 3); exit }'
+  )"
+  if [ -z "$server_name" ]; then
+    echo "work-item handoff switch drift guard: could not read WORK_ITEM_HANDOFF_NOTIFICATIONS_ENV literal from $config_rs" >&2
+    return 1
+  fi
+
+  en_name="$(extract_doc_section_switch_name "$en_doc" "## Work-item handoff notifications")"
+  ko_name="$(extract_doc_section_switch_name "$ko_doc" "## 일감 인계 알림")"
+  if [ -z "$en_name" ] || [ "$en_name" != "$server_name" ]; then
+    echo "work-item handoff switch drift guard: $en_doc switch name '$en_name' != server constant '$server_name'" >&2
+    return 1
+  fi
+  if [ -z "$ko_name" ] || [ "$ko_name" != "$server_name" ]; then
+    echo "work-item handoff switch drift guard: $ko_doc switch name '$ko_name' != server constant '$server_name'" >&2
+    return 1
+  fi
+
+  api_env="$(extract_compose_api_env_lines "$compose_yml")"
+  expected_compose_line="${en_name}: \${${en_name}:-}"
+  compose_matches="$(printf '%s\n' "$api_env" | grep -Fxc -- "$expected_compose_line" || true)"
+  if [ "$compose_matches" != "1" ]; then
+    echo "work-item handoff switch drift guard: $compose_yml api.environment must pass exact line '$expected_compose_line' once (got $compose_matches)" >&2
+    return 1
+  fi
+  if printf '%s\n' "$api_env" | grep -Eq '^MOMO_WORK_ITEM_HANDOFF_TYPO:'; then
+    echo "work-item handoff switch drift guard: unexpected typo key in api.environment" >&2
+    return 1
+  fi
+
+  if ! grep -Fq -- "# ${server_name}=true" "$self_host_sh" \
+    || ! grep -Fq -- "env_key_count ${server_name}" "$self_host_sh" \
+    || ! grep -Fq -- "validate_env_scalar ${server_name}" "$self_host_sh"; then
+    echo "work-item handoff switch drift guard: $self_host_sh must document (commented off) and validate '$server_name'" >&2
+    return 1
+  fi
+
+  if ! grep -Fq -- "oort_doctor_check_true_gate env.bool.work_item_handoff ${server_name}" "$doctor_sh"; then
+    echo "work-item handoff switch drift guard: $doctor_sh must inspect '$server_name' with oort_doctor_check_true_gate" >&2
+    return 1
+  fi
+}
+
+check_work_item_handoff_switch_contract \
+  "$ROOT/docs/SELF_HOST.md" \
+  "$ROOT/docs/SELF_HOST.ko.md" \
+  "$ROOT/infra/rust/docker-compose.rust.yml" \
+  "$ROOT/scripts/self_host_env.sh" \
+  "$ROOT/scripts/lib/oort_doctor.sh" \
+  "$HANDOFF_CONFIG_RS"
+
+# Negative controls: a misspelled switch key in compose or docs must fail.
+handoff_typo_compose="$TMP_ROOT/handoff-typo-compose.yml"
+sed 's/MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED/MOMO_WORK_ITEM_HANDOFF_TYPO/g' \
+  "$ROOT/infra/rust/docker-compose.rust.yml" >"$handoff_typo_compose"
+if check_work_item_handoff_switch_contract \
+  "$ROOT/docs/SELF_HOST.md" \
+  "$ROOT/docs/SELF_HOST.ko.md" \
+  "$handoff_typo_compose" \
+  "$ROOT/scripts/self_host_env.sh" \
+  "$ROOT/scripts/lib/oort_doctor.sh" \
+  "$HANDOFF_CONFIG_RS" 2>/dev/null; then
+  echo "work-item handoff switch drift guard: negative control (misspelled compose key) unexpectedly passed" >&2
+  exit 1
+fi
+handoff_typo_doc="$TMP_ROOT/handoff-typo-doc.md"
+sed 's/MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED/MOMO_WORK_ITEM_HANDOFF_TYPO/g' \
+  "$ROOT/docs/SELF_HOST.ko.md" >"$handoff_typo_doc"
+if check_work_item_handoff_switch_contract \
+  "$ROOT/docs/SELF_HOST.md" \
+  "$handoff_typo_doc" \
+  "$ROOT/infra/rust/docker-compose.rust.yml" \
+  "$ROOT/scripts/self_host_env.sh" \
+  "$ROOT/scripts/lib/oort_doctor.sh" \
+  "$HANDOFF_CONFIG_RS" 2>/dev/null; then
+  echo "work-item handoff switch drift guard: negative control (misspelled doc key) unexpectedly passed" >&2
+  exit 1
+fi
+echo "work-item handoff switch drift guard: docs (en/ko) = compose api = self_host_env.sh = oort_doctor.sh = server config.rs (negative controls RED)"
+
 make_fixture() {
   local name="$1"
   local fixture="$TMP_ROOT/$name"
@@ -1143,6 +1287,28 @@ if grep -Fxq 'MOMO_HOSTED_DELIVERY_ENABLED=true' "$hosted_sabotage"; then
   exit 1
 fi
 
+# #6564 — work-item handoff notifications switch: ships OFF (commented hint only,
+# not an active key), stays off on re-run, accepts lowercase `true` when opted in,
+# rejects duplicate lines, and matches the compose api passthrough line.
+grep -Fxq '# MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED=true' "$local_fixture/infra/rust/local.secrets.env"
+if grep -q '^MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED=' "$local_fixture/infra/rust/local.secrets.env"; then
+  echo "fresh env unexpectedly enabled MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED" >&2
+  exit 1
+fi
+grep -Eq '^[[:space:]]*MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED:[[:space:]]*\$\{MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED:-\}[[:space:]]*$' \
+  "$local_fixture/infra/rust/docker-compose.rust.yml"
+handoff_optin_fixture="$(make_fixture handoff-optin)"
+run_generator "$handoff_optin_fixture" "$handoff_optin_fixture/init-output" 49398 --local-build
+handoff_optin_env="$handoff_optin_fixture/infra/rust/local.secrets.env"
+printf 'MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED=true\n' >>"$handoff_optin_env"
+run_generator "$handoff_optin_fixture" "$handoff_optin_fixture/rerun-output" 49398 --local-build
+grep -Fxq 'MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED=true' "$handoff_optin_env"
+printf 'MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED=true\n' >>"$handoff_optin_env"
+if run_generator "$handoff_optin_fixture" "$handoff_optin_fixture/dup-output" 49398 --local-build; then
+  echo "duplicate MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED unexpectedly succeeded" >&2
+  exit 1
+fi
+
 # Reject arithmetic expressions before Bash arithmetic or /dev/tcp sees them.
 port_fixture="$(make_fixture malicious-port)"
 port_marker="$port_fixture/arithmetic-executed"
@@ -1570,12 +1736,12 @@ canonical_keys_from_generator >"$TMP_ROOT/canonical.keys"
 claim_swapped_canonical_keys >"$TMP_ROOT/claim.canonical.keys"
 canon_count="$(grep -c . "$TMP_ROOT/canonical.keys" | tr -d ' ')"
 claim_canon_count="$(grep -c . "$TMP_ROOT/claim.canonical.keys" | tr -d ' ')"
-[ "$canon_count" = "47" ] || {
-  echo "canonical key set must stay 47, got $canon_count" >&2
+[ "$canon_count" = "48" ] || {
+  echo "canonical key set must stay 48, got $canon_count" >&2
   exit 1
 }
-[ "$claim_canon_count" = "47" ] || {
-  echo "claim-swapped canonical key set must stay 47, got $claim_canon_count" >&2
+[ "$claim_canon_count" = "48" ] || {
+  echo "claim-swapped canonical key set must stay 48, got $claim_canon_count" >&2
   exit 1
 }
 # #2066 — the two webhook master keys are part of the contract, not incidental.
@@ -1585,6 +1751,8 @@ grep -Fxq 'OUTBOUND_WEBHOOK_MASTER_KEY' "$TMP_ROOT/canonical.keys"
 grep -Fxq 'GITHUB_APP_MASTER_KEY' "$TMP_ROOT/canonical.keys"
 # #6552 — MOMO_INSTANCE_ID (ADR-0146 / ADR-0228 D4) is shared by api and agent-worker: 46 → 47.
 grep -Fxq 'MOMO_INSTANCE_ID' "$TMP_ROOT/canonical.keys"
+# #6665 — MODEL_VAULT_INTERNAL_AUTH_KEY (ADR-0228 D4 금1 ②-1) is shared by api and agent-worker: 47 → 48.
+grep -Fxq 'MODEL_VAULT_INTERNAL_AUTH_KEY' "$TMP_ROOT/canonical.keys"
 grep -Fxq 'MOMO_INITIAL_OWNER_PASSWORD' "$TMP_ROOT/canonical.keys"
 grep -Fxq 'MOMO_BOOTSTRAP_CLAIM' "$TMP_ROOT/claim.canonical.keys"
 if grep -Fxq 'MOMO_BOOTSTRAP_CLAIM' "$TMP_ROOT/canonical.keys"; then
@@ -1873,6 +2041,126 @@ if (
 fi
 echo "instance id backfill: 생성·add-only·멱등·줄바꿈 거절"
 
+# #6665 / ADR-0228 D4 금1 ②-1 — MODEL_VAULT_INTERNAL_AUTH_KEY 생성·백필:
+# 1) 정적 계약: fake openssl 픽스처는 모든 호출에 같은 문자열을 돌려주므로,
+#    생성기가 PROVIDER_LINK_SECRET과 MODEL_VAULT_INTERNAL_AUTH_SECRET을 서로 다른
+#    독립 $(gen) 호출로 만들어 heredoc에 싣는지 확인한다.
+for mv_contract in \
+  'PROVIDER_LINK_SECRET="$(gen)"' \
+  'MODEL_VAULT_INTERNAL_AUTH_SECRET="$(gen)"' \
+  'PROVIDER_LINK_MASTER_KEY=$PROVIDER_LINK_SECRET' \
+  'MODEL_VAULT_INTERNAL_AUTH_KEY=$MODEL_VAULT_INTERNAL_AUTH_SECRET'
+do
+  grep -Fq "$mv_contract" "$ROOT/scripts/self_host_env.sh" || {
+    echo "generator no longer carries: $mv_contract" >&2
+    exit 1
+  }
+done
+# 2) 실제 openssl 생성 검증: 새 설치 env에서 MODEL_VAULT_INTERNAL_AUTH_KEY가
+#    48자 hex로 만들어지고 PROVIDER_LINK_MASTER_KEY 및 다른 마스터키와 겹치지 않는다.
+mv_real_openssl_dir="$(dirname -- "$(command -v openssl)")"
+mv_real="$(make_fixture model-vault-real-openssl)"
+mkdir -p "$mv_real/docker-only-bin"
+cp "$mv_real/fake-bin/docker" "$mv_real/docker-only-bin/docker"
+chmod +x "$mv_real/docker-only-bin/docker"
+(
+  cd "$mv_real"
+  PATH="$mv_real/docker-only-bin:$mv_real_openssl_dir:/usr/bin:/bin" \
+    MOMO_WEB_PORT=49777 MOMO_RUST_API_PORT=49778 CENT_HOST_PORT=49779 \
+    bash scripts/self_host_env.sh --local-build
+) >"$mv_real/create-output" 2>&1 || {
+  echo "fresh generator with real openssl failed:
+$(cat "$mv_real/create-output")" >&2
+  exit 1
+}
+mv_real_env="$mv_real/infra/rust/local.secrets.env"
+mv_real_auth="$(sed -n 's/^MODEL_VAULT_INTERNAL_AUTH_KEY=//p' "$mv_real_env")"
+mv_real_pl="$(sed -n 's/^PROVIDER_LINK_MASTER_KEY=//p' "$mv_real_env")"
+mv_real_jwt="$(sed -n 's/^JWT_HMAC=//p' "$mv_real_env")"
+mv_real_gh="$(sed -n 's/^GITHUB_APP_MASTER_KEY=//p' "$mv_real_env")"
+mv_real_wi="$(sed -n 's/^WEBHOOK_INGRESS_MASTER_KEY=//p' "$mv_real_env")"
+mv_real_wo="$(sed -n 's/^OUTBOUND_WEBHOOK_MASTER_KEY=//p' "$mv_real_env")"
+[[ "$mv_real_auth" =~ ^[0-9a-f]{48}$ ]] || {
+  echo "fresh generator env missing 48-hex MODEL_VAULT_INTERNAL_AUTH_KEY" >&2
+  exit 1
+}
+for mv_other in "$mv_real_pl" "$mv_real_jwt" "$mv_real_gh" "$mv_real_wi" "$mv_real_wo"; do
+  [ -n "$mv_other" ] && [ "$mv_real_auth" != "$mv_other" ] || {
+    echo "fresh generator env missing distinct MODEL_VAULT_INTERNAL_AUTH_KEY" >&2
+    exit 1
+  }
+done
+# 3) 기존 env 백필: fake openssl 픽스처에서는 PROVIDER_LINK_MASTER_KEY를
+#    구분되는 기존 값으로 두고 백필이 독립 값 추가·add-only·멱등·값 비유입을
+#    지키는지 확인한다.
+grep -q '^MODEL_VAULT_INTERNAL_AUTH_KEY=.' "$whk_env" || {
+  echo "fresh generator env has no MODEL_VAULT_INTERNAL_AUTH_KEY value" >&2
+  exit 1
+}
+pl_pre="pre6665-""provider-link-""master-key-""0a1b2c3d4e5f"
+grep -v '^MODEL_VAULT_INTERNAL_AUTH_KEY=' "$whk_env" | \
+  sed -e "s/^PROVIDER_LINK_MASTER_KEY=.*/PROVIDER_LINK_MASTER_KEY=$pl_pre/" >"$whk/pre6665.env"
+cp "$whk/pre6665.env" "$whk_env"
+run_generator "$whk" "$whk/mv-backfill-output" 49770 --ensure-managed-keys || {
+  echo "--ensure-managed-keys failed (model vault internal auth key):
+$(cat "$whk/mv-backfill-output")" >&2
+  exit 1
+}
+test "$(grep -c '^MODEL_VAULT_INTERNAL_AUTH_KEY=' "$whk_env" | tr -d ' ')" = "1" || {
+  echo "model vault internal auth key backfill did not write exactly one line" >&2
+  exit 1
+}
+mv_new="$(sed -n 's/^MODEL_VAULT_INTERNAL_AUTH_KEY=//p' "$whk_env" | tr -d "'\"")"
+[ -n "$mv_new" ] && [ "$mv_new" != "$pl_pre" ] || {
+  echo "model vault internal auth key backfill wrote empty or reused PROVIDER_LINK_MASTER_KEY" >&2
+  exit 1
+}
+grep -Fq '모델 금고 내부 인증 키 백필: 1키 추가(MODEL_VAULT_INTERNAL_AUTH_KEY)' "$whk/mv-backfill-output" || {
+  echo "model vault internal auth key backfill did not report 1 added key" >&2
+  exit 1
+}
+if grep -Fq "$mv_new" "$whk/mv-backfill-output"; then
+  echo "model vault internal auth key backfill leaked secret value" >&2
+  exit 1
+fi
+mv_hash="$(hash_file "$whk_env")"
+run_generator "$whk" "$whk/mv-backfill-again" 49770 --ensure-managed-keys
+test "$mv_hash" = "$(hash_file "$whk_env")" || {
+  echo "second model vault internal auth key backfill rewrote the env" >&2
+  exit 1
+}
+# add-only: 운영자가 이미 정한 값은 덮어쓰지 않는다.
+mv_hand="hand-set-""model-vault-""internal-auth-""key-6665"
+grep -v '^MODEL_VAULT_INTERNAL_AUTH_KEY=' "$whk_env" >"$whk/hand6665.env"
+printf 'MODEL_VAULT_INTERNAL_AUTH_KEY=%s\n' "$mv_hand" >>"$whk/hand6665.env"
+cp "$whk/hand6665.env" "$whk_env"
+run_generator "$whk" "$whk/mv-backfill-hand" 49770 --ensure-managed-keys
+test "$(sed -n 's/^MODEL_VAULT_INTERNAL_AUTH_KEY=//p' "$whk_env")" = "$mv_hand" || {
+  echo "model vault internal auth key backfill overwrote an operator-set key" >&2
+  exit 1
+}
+# 음성 대조군: 명시 env가 PROVIDER_LINK_MASTER_KEY와 같으면 백필을 거절한다.
+cp "$whk/pre6665.env" "$whk_env"
+if (
+  cd "$whk"
+  PATH="$whk/fake-bin:/usr/bin:/bin" \
+    MODEL_VAULT_INTERNAL_AUTH_KEY="$pl_pre" \
+    MOMO_WEB_PORT=49770 MOMO_RUST_API_PORT=49771 CENT_HOST_PORT=49772 \
+    bash scripts/self_host_env.sh --ensure-managed-keys
+) >"$whk/mv-same-env-output" 2>&1; then
+  echo "backfill with MODEL_VAULT_INTERNAL_AUTH_KEY == PROVIDER_LINK_MASTER_KEY unexpectedly succeeded" >&2
+  exit 1
+fi
+# 음성 대조군: RNG가 PROVIDER_LINK_MASTER_KEY와 같은 값만 계속 낼 때 무한 루프 없이 거절한다.
+mv_stuck_pl="$(PATH="$whk/fake-bin:/usr/bin:/bin" openssl rand -hex 24)"
+sed -e "s/^PROVIDER_LINK_MASTER_KEY=.*/PROVIDER_LINK_MASTER_KEY=$mv_stuck_pl/" \
+  "$whk/pre6665.env" >"$whk_env"
+if run_generator "$whk" "$whk/mv-stuck-rng-output" 49770 --ensure-managed-keys; then
+  echo "backfill with stuck RNG equal to PROVIDER_LINK_MASTER_KEY unexpectedly succeeded" >&2
+  exit 1
+fi
+echo "model vault internal auth key backfill: 독립 난수·add-only·멱등·값 비유입·동일키 거절"
+
 # Existing password env + --claim must refuse (never silently convert).
 password_to_claim="$(make_fixture password-to-claim)"
 run_generator "$password_to_claim" "$password_to_claim/first-output" 49752 --local-build
@@ -2012,8 +2300,12 @@ grep -q '^MOMO_INSTANCE_ID=inst-' "$alias_fixture/platform.out" || {
   echo "--platform railway stdout missing MOMO_INSTANCE_ID" >&2
   exit 1
 }
-grep -Fq -e '--platform railway 키 48개를 stdout에 썼다' "$alias_fixture/platform.err"
-# #2438 — --railway --claim ≡ --platform railway --claim; 1:1 key swap; count 48 (#6552: +1).
+grep -Eq '^MODEL_VAULT_INTERNAL_AUTH_KEY=[0-9a-f]{48}$' "$alias_fixture/platform.out" || {
+  echo "--platform railway stdout missing MODEL_VAULT_INTERNAL_AUTH_KEY" >&2
+  exit 1
+}
+grep -Fq -e '--platform railway 키 49개를 stdout에 썼다' "$alias_fixture/platform.err"
+# #2438 — --railway --claim ≡ --platform railway --claim; 1:1 key swap; count 49 (#6552: +1, #6665: +1).
 run_platform_stdout "$alias_fixture" "$alias_fixture/railway-claim.out" \
   "$alias_fixture/railway-claim.err" --railway --claim || {
   cat "$alias_fixture/railway-claim.err" >&2
@@ -2047,12 +2339,12 @@ if ! diff -u "$alias_fixture/claim.expected.keys" "$alias_fixture/claim.keys" \
   exit 1
 fi
 claim_t2_count="$(grep -c . "$alias_fixture/claim.keys" | tr -d ' ')"
-[ "$claim_t2_count" = "48" ] || {
-  echo "--railway --claim key-set count expected 48 got $claim_t2_count" >&2
+[ "$claim_t2_count" = "49" ] || {
+  echo "--railway --claim key-set count expected 49 got $claim_t2_count" >&2
   exit 1
 }
-grep -Fq -e '--platform railway 키 48개를 stdout에 썼다' "$alias_fixture/platform-claim.err"
-echo "T2 --claim stdout count=$claim_t2_count (password variant 48; 1:1 swap)"
+grep -Fq -e '--platform railway 키 49개를 stdout에 썼다' "$alias_fixture/platform-claim.err"
+echo "T2 --claim stdout count=$claim_t2_count (password variant 49; 1:1 swap)"
 # The hand-set keys and the internal hostname suffix come from the same row.
 grep -Fq 'CENT_API_URL,WORKER_DATABASE_URL,CENTRIFUGO_CHANNEL_PROXY_SUBSCRIBE_HTTP_STATIC_HEADERS' "$alias_fixture/platform.err"
 grep -Fq '.railway.internal' "$alias_fixture/platform.err"
