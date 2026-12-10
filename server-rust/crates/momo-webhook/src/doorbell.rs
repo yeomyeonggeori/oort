@@ -18,6 +18,14 @@ pub const DOORBELL_BODY: &[u8] = br#"{"kind":"oort.doorbell.v1"}"#;
 
 pub const DOORBELL_KIND: &str = "oort.doorbell.v1";
 
+/// ADR-0171 증보 (#6712): inbox event kinds that represent delegated work or
+/// run-state notices (everything except plain `'message'` chatter).
+pub const DOORBELL_WAKE_EVENT_KINDS: [&str; 2] = ["agent_job", "agent_run"];
+
+/// ADR-0171 증보 (#6712): default maximum automatic doorbell fires per
+/// connection in any sliding 1-hour window (`MOMO_DOORBELL_HOURLY_CAP`).
+pub const DEFAULT_DOORBELL_HOURLY_CAP: u32 = 30;
+
 /// GET/list projection. **There is no sealed or plaintext secret field.**
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DoorbellProjection {
@@ -41,6 +49,14 @@ pub enum CoalesceAction {
     /// #3822: an `agent_job` arrived inside the urgent minimum gap. Nothing is
     /// consumed; the next poll re-decides (so the job fires as soon as the gap ends).
     Defer,
+    /// #6712: only plain `'message'` events arrived while work-only narrowing is on.
+    /// Advance `last_seen_inbox_seq` without ringing or changing `pending_trailing`
+    /// / `window_started_at`.
+    AdvanceOnly,
+    /// #6712: an automatic wake would have fired (or armed a trailing wake), but
+    /// this connection has reached its sliding 1-hour cap. Consume the watermark
+    /// and clear automatic `pending_trailing` without ringing.
+    CapSuppressed,
     /// Nothing to do.
     Idle,
 }
@@ -109,6 +125,81 @@ pub fn unguarded_fire_every_new_event(new_events: bool) -> bool {
     new_events
 }
 
+/// Inputs to [`decide_doorbell_action`] (ADR-0171 증보 / #6712).
+///
+/// Every narrowing, coalescing, manual-ring, and hourly-cap input is explicit
+/// so unit tests and tamper proofs can falsify one condition at a time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DoorbellDecisionInput {
+    /// Any new inbox event (`inbox_last_seq > last_seen_inbox_seq`).
+    pub has_any_new_event: bool,
+    /// New `'agent_job'` or `'agent_run'` event since `last_seen_inbox_seq`.
+    pub has_new_wake_event: bool,
+    /// New `'agent_job'` event since `last_seen_inbox_seq`.
+    pub has_new_job_event: bool,
+    /// `hosted_agent_doorbell.pending_trailing`.
+    pub pending_trailing: bool,
+    /// True only when a human requested 「다시 깨우기」 (`pending_trailing && window_started_at.is_none()`).
+    /// Manual rings have their own 60 s / 5-per-hour bound (`hosted_agent_doorbell_ring`)
+    /// and are never suppressed by plain-message narrowing or the automatic hourly cap.
+    pub manual_ring_pending: bool,
+    /// Inside the D4 cooldown window (`window_started_at` within `doorbell_cooldown`).
+    pub window_open: bool,
+    /// Inside the #3822 urgent minimum gap (`window_started_at` within `doorbell_urgent_gap`).
+    pub urgent_gap_open: bool,
+    /// #6712: when true, plain `'message'` events alone never ring.
+    pub work_only: bool,
+    /// #6712: number of automatic fires recorded for this connection in the last hour.
+    pub fires_in_last_hour: u32,
+    /// #6712: configured maximum automatic fires per connection per sliding hour.
+    pub hourly_cap: u32,
+}
+
+/// Full per-claim doorbell decision composing ADR-0171 D4, #3822 urgent jobs,
+/// ADR-0200 D4 manual rings, and #6712 work-only narrowing + sliding hourly cap.
+pub fn decide_doorbell_action(input: DoorbellDecisionInput) -> CoalesceAction {
+    if input.manual_ring_pending {
+        return CoalesceAction::Trailing;
+    }
+
+    let effective_new_events = if input.work_only {
+        input.has_new_wake_event
+    } else {
+        input.has_any_new_event
+    };
+
+    let base = coalesce_action_with_jobs(
+        effective_new_events,
+        input.has_new_job_event,
+        input.pending_trailing,
+        input.window_open,
+        input.urgent_gap_open,
+    );
+
+    let hourly_cap_reached = input.fires_in_last_hour >= input.hourly_cap;
+    match base {
+        CoalesceAction::Leading
+        | CoalesceAction::Trailing
+        | CoalesceAction::Urgent
+        | CoalesceAction::MarkTrailing
+        | CoalesceAction::Defer => {
+            if hourly_cap_reached {
+                CoalesceAction::CapSuppressed
+            } else {
+                base
+            }
+        }
+        CoalesceAction::Idle => {
+            if input.has_any_new_event {
+                CoalesceAction::AdvanceOnly
+            } else {
+                CoalesceAction::Idle
+            }
+        }
+        CoalesceAction::AdvanceOnly | CoalesceAction::CapSuppressed => base,
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DoorbellClaim {
     pub workspace_id: Uuid,
@@ -121,6 +212,12 @@ pub struct DoorbellClaim {
     pub inbox_last_seq: i64,
     /// An `agent_job` inbox event newer than `last_seen_inbox_seq` exists (#3822).
     pub has_new_job: bool,
+    /// An `agent_job` or `agent_run` inbox event newer than `last_seen_inbox_seq` exists (#6712).
+    pub has_new_wake_event: bool,
+    /// Number of automatic fires recorded for this connection in the last hour (#6712).
+    pub fires_in_last_hour: i64,
+    /// Database transaction clock (`now()`), so window/gap math matches SQL timestamps.
+    pub db_now: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -424,15 +521,18 @@ fn decode_projection(row: &sqlx::postgres::PgRow) -> Result<DoorbellProjection, 
 /// Claim doorbells that have new inbox events or an expired trailing window.
 ///
 /// `urgent_gap_ms` keeps a connection whose only news is a job inside the urgent gap out of the
-/// claim set altogether (the sender would `Defer` it without consuming anything, and a batch of
-/// such rows would be re-claimed in a hot loop, starving the connections behind them).
+/// claim set altogether when it is still below `hourly_cap` (the sender would `Defer` it without
+/// consuming anything, and a batch of such rows would be re-claimed in a hot loop, starving the
+/// connections behind them). Connections already at or above `hourly_cap` are still claimed once
+/// so the sender can consume their watermark via `CapSuppressed` without firing.
 /// `cooldown_ms` is the D4 window. The sender re-checks `window_open` in
-/// process because the SQL prefilter is a wake set, not the decision.
+/// process against `db_now` because the SQL prefilter is a wake set, not the decision.
 pub async fn claim_doorbell_batch(
     conn: &mut PgConnection,
     batch_size: i64,
     cooldown_ms: i64,
     urgent_gap_ms: i64,
+    hourly_cap: i64,
 ) -> Result<Vec<DoorbellClaim>, sqlx::Error> {
     let rows = sqlx::query(
         "WITH claimed AS ( \
@@ -452,10 +552,14 @@ pub async fn claim_doorbell_batch(
                 ) \
                 AND NOT ( \
                       COALESCE(d.window_started_at > now() - ($3::bigint * interval '1 millisecond'), false) \
+                  AND (SELECT count(*)::bigint \
+                         FROM unnest(d.recent_fired_at) AS ts \
+                        WHERE ts > now() - interval '1 hour') < $4 \
                   AND EXISTS (SELECT 1 FROM hosted_agent_inbox_event je \
                                WHERE je.workspace_id = d.workspace_id \
                                  AND je.connection_id = d.connection_id \
                                  AND je.inbox_seq > d.last_seen_inbox_seq \
+                                 AND je.inbox_seq <= COALESCE(c.last_seq, 0) \
                                  AND je.event_kind = 'agent_job') \
                 ) \
               ORDER BY d.connection_id \
@@ -469,7 +573,18 @@ pub async fn claim_doorbell_batch(
                          WHERE e.workspace_id = d.workspace_id \
                            AND e.connection_id = d.connection_id \
                            AND e.inbox_seq > d.last_seen_inbox_seq \
-                           AND e.event_kind = 'agent_job') AS has_new_job \
+                           AND e.inbox_seq <= COALESCE(c.last_seq, 0) \
+                           AND e.event_kind = 'agent_job') AS has_new_job, \
+                EXISTS (SELECT 1 FROM hosted_agent_inbox_event e \
+                         WHERE e.workspace_id = d.workspace_id \
+                           AND e.connection_id = d.connection_id \
+                           AND e.inbox_seq > d.last_seen_inbox_seq \
+                           AND e.inbox_seq <= COALESCE(c.last_seq, 0) \
+                           AND e.event_kind IN ('agent_job', 'agent_run')) AS has_new_wake_event, \
+                (SELECT count(*)::bigint \
+                   FROM unnest(d.recent_fired_at) AS ts \
+                  WHERE ts > now() - interval '1 hour') AS fires_in_last_hour, \
+                now() AS db_now \
            FROM hosted_agent_doorbell d \
            JOIN claimed x ON x.connection_id = d.connection_id \
            LEFT JOIN hosted_agent_inbox_counter c \
@@ -478,6 +593,7 @@ pub async fn claim_doorbell_batch(
     .bind(batch_size)
     .bind(cooldown_ms)
     .bind(urgent_gap_ms)
+    .bind(hourly_cap.max(1))
     .fetch_all(&mut *conn)
     .await?;
     let mut out = Vec::with_capacity(rows.len());
@@ -492,6 +608,9 @@ pub async fn claim_doorbell_batch(
             window_started_at: row.try_get("window_started_at")?,
             inbox_last_seq: row.try_get("inbox_last_seq")?,
             has_new_job: row.try_get("has_new_job")?,
+            has_new_wake_event: row.try_get("has_new_wake_event")?,
+            fires_in_last_hour: row.try_get("fires_in_last_hour")?,
+            db_now: row.try_get("db_now")?,
         });
     }
     Ok(out)
@@ -525,10 +644,10 @@ pub async fn mark_trailing_in_tx(
     Ok(())
 }
 
-/// Consume the wake and start the cooldown window **before** the HTTP hop, so
-/// two senders cannot both fire the same leading edge. `last_fired_at` is
-/// written afterwards by [`record_doorbell_fire_in_tx`].
-pub async fn consume_for_fire_in_tx(
+/// Advance `last_seen_inbox_seq` for plain-message-only updates when work-only
+/// narrowing is on (#6712). Preserves `pending_trailing`, `window_started_at`,
+/// `recent_fired_at`, and `last_fired_at`.
+pub async fn advance_seen_only_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     connection_id: Uuid,
@@ -536,15 +655,81 @@ pub async fn consume_for_fire_in_tx(
 ) -> Result<(), DbError> {
     sqlx::query(
         "UPDATE hosted_agent_doorbell \
-            SET last_seen_inbox_seq = $3, \
-                pending_trailing = false, \
-                window_started_at = now(), \
+            SET last_seen_inbox_seq = GREATEST(last_seen_inbox_seq, $3), \
                 updated_at = now() \
           WHERE workspace_id = $1 AND connection_id = $2",
     )
     .bind(workspace_id)
     .bind(connection_id)
     .bind(last_seen_inbox_seq)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Suppress an automatic wake because the connection has reached its sliding
+/// 1-hour fire cap (#6712). Advances `last_seen_inbox_seq` and clears automatic
+/// `pending_trailing` so events stay in the inbox without ringing; leaves
+/// `window_started_at`, `recent_fired_at`, and `last_fired_at` untouched.
+pub async fn suppress_for_cap_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+    last_seen_inbox_seq: i64,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE hosted_agent_doorbell \
+            SET last_seen_inbox_seq = GREATEST(last_seen_inbox_seq, $3), \
+                pending_trailing = false, \
+                updated_at = now() \
+          WHERE workspace_id = $1 AND connection_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(connection_id)
+    .bind(last_seen_inbox_seq)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Consume the wake and start the cooldown window **before** the HTTP hop, so
+/// two senders cannot both fire the same leading edge. `last_fired_at` is
+/// written afterwards by [`record_doorbell_fire_in_tx`]. When
+/// `record_hourly_fire` is true (automatic fires, not manual 「다시 깨우기」),
+/// prunes timestamps older than 1 hour from `recent_fired_at` and appends
+/// `now()` in the same statement (#6712).
+pub async fn consume_for_fire_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+    last_seen_inbox_seq: i64,
+    record_hourly_fire: bool,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE hosted_agent_doorbell \
+            SET last_seen_inbox_seq = $3, \
+                pending_trailing = false, \
+                window_started_at = now(), \
+                recent_fired_at = CASE \
+                  WHEN $4 THEN array_append( \
+                    COALESCE( \
+                      ARRAY( \
+                        SELECT ts FROM unnest(recent_fired_at) AS ts \
+                         WHERE ts > now() - interval '1 hour' \
+                      ), \
+                      '{}'::timestamptz[] \
+                    ), \
+                    now() \
+                  ) \
+                  ELSE recent_fired_at \
+                END, \
+                updated_at = now() \
+          WHERE workspace_id = $1 AND connection_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(connection_id)
+    .bind(last_seen_inbox_seq)
+    .bind(record_hourly_fire)
     .execute(&mut *conn)
     .await?;
     Ok(())
@@ -674,8 +859,11 @@ mod tests {
                 }
                 CoalesceAction::MarkTrailing => pending = true,
                 CoalesceAction::Idle => {}
-                CoalesceAction::Urgent | CoalesceAction::Defer => {
-                    unreachable!("coalesce_action never returns the job-only actions")
+                CoalesceAction::Urgent
+                | CoalesceAction::Defer
+                | CoalesceAction::AdvanceOnly
+                | CoalesceAction::CapSuppressed => {
+                    unreachable!("coalesce_action never returns job-only or #6712 actions")
                 }
             }
             if i == 0 {
@@ -795,5 +983,178 @@ mod tests {
             !lower.contains("enqueue_"),
             "AC7: 080 must not grow an enqueue helper"
         );
+    }
+
+    // -- ADR-0171 증보 (#6712): work-only narrowing + sliding hourly cap ----
+
+    fn base_decision() -> DoorbellDecisionInput {
+        DoorbellDecisionInput {
+            has_any_new_event: false,
+            has_new_wake_event: false,
+            has_new_job_event: false,
+            pending_trailing: false,
+            manual_ring_pending: false,
+            window_open: false,
+            urgent_gap_open: false,
+            work_only: true,
+            fires_in_last_hour: 0,
+            hourly_cap: DEFAULT_DOORBELL_HOURLY_CAP,
+        }
+    }
+
+    /// AC1 + AC7: plain message-only inbox updates never ring when work_only is on
+    /// (both outside and inside an open cooldown window), and advance the watermark
+    /// without arming a trailing wake. Removing the `work_only` check turns this RED.
+    #[test]
+    fn plain_message_only_does_not_ring_when_narrowing_is_on() {
+        let mut outside = base_decision();
+        outside.has_any_new_event = true;
+        assert_eq!(
+            decide_doorbell_action(outside),
+            CoalesceAction::AdvanceOnly,
+            "AC1/AC7 red: removing work_only narrowing would return Leading"
+        );
+        assert_eq!(decide_doorbell_action(outside).edge(), None);
+
+        let mut inside_window = base_decision();
+        inside_window.has_any_new_event = true;
+        inside_window.window_open = true;
+        assert_eq!(
+            decide_doorbell_action(inside_window),
+            CoalesceAction::AdvanceOnly,
+            "AC1/AC7 red: plain messages inside an open window must not arm MarkTrailing"
+        );
+
+        // An existing pending trailing wake from an earlier agent_run still fires once the
+        // window expires, even if only a plain message arrived meanwhile.
+        let mut prior_trailing_due = base_decision();
+        prior_trailing_due.has_any_new_event = true;
+        prior_trailing_due.pending_trailing = true;
+        prior_trailing_due.window_open = false;
+        assert_eq!(
+            decide_doorbell_action(prior_trailing_due),
+            CoalesceAction::Trailing
+        );
+    }
+
+    /// AC2: delegated work (`agent_job`) and run notices (`agent_run`) keep the
+    /// exact existing cadence rules when narrowing is on.
+    #[test]
+    fn work_jobs_and_run_notices_keep_existing_cadence_when_narrowing_is_on() {
+        // agent_job: window closed -> Leading
+        let mut job = base_decision();
+        job.has_any_new_event = true;
+        job.has_new_wake_event = true;
+        job.has_new_job_event = true;
+        assert_eq!(decide_doorbell_action(job), CoalesceAction::Leading);
+
+        // agent_job: window open + urgent_gap open -> Defer
+        job.window_open = true;
+        job.urgent_gap_open = true;
+        assert_eq!(decide_doorbell_action(job), CoalesceAction::Defer);
+
+        // agent_job: window open + urgent_gap closed -> Urgent
+        job.urgent_gap_open = false;
+        assert_eq!(decide_doorbell_action(job), CoalesceAction::Urgent);
+
+        // agent_run (cancel / approval decision): window closed -> Leading
+        let mut run_notice = base_decision();
+        run_notice.has_any_new_event = true;
+        run_notice.has_new_wake_event = true;
+        assert_eq!(decide_doorbell_action(run_notice), CoalesceAction::Leading);
+
+        // agent_run: window open -> MarkTrailing, then Trailing when window expires
+        run_notice.window_open = true;
+        assert_eq!(
+            decide_doorbell_action(run_notice),
+            CoalesceAction::MarkTrailing
+        );
+        let mut run_trailing = base_decision();
+        run_trailing.pending_trailing = true;
+        assert_eq!(
+            decide_doorbell_action(run_trailing),
+            CoalesceAction::Trailing
+        );
+    }
+
+    /// AC3 + AC7: once `fires_in_last_hour >= hourly_cap`, every automatic wake
+    /// path (Leading, Urgent, Trailing, MarkTrailing, Defer) is suppressed without
+    /// firing. Removing the hourly cap check turns this RED.
+    #[test]
+    fn hourly_cap_suppresses_automatic_wakes_once_reached() {
+        let cap = 3;
+        let mut fires = 0_u32;
+        let mut suppressed = 0_u32;
+        for _ in 0..5 {
+            let mut input = base_decision();
+            input.has_any_new_event = true;
+            input.has_new_wake_event = true;
+            input.has_new_job_event = true;
+            input.fires_in_last_hour = fires;
+            input.hourly_cap = cap;
+            match decide_doorbell_action(input) {
+                CoalesceAction::Leading => fires += 1,
+                CoalesceAction::CapSuppressed => suppressed += 1,
+                other => panic!("unexpected {other:?}"),
+            }
+        }
+        assert_eq!(
+            fires, cap,
+            "AC3/AC7 red: removing the hourly cap guard would fire 5 times"
+        );
+        assert_eq!(suppressed, 2);
+
+        // At cap: Urgent, Trailing, MarkTrailing, and Defer all settle to CapSuppressed.
+        for (job, pending, window_open, urgent_gap_open) in [
+            (true, false, true, false),  // would be Urgent
+            (true, false, true, true),   // would be Defer
+            (false, false, true, false), // would be MarkTrailing (agent_run)
+            (false, true, false, false), // would be Trailing
+        ] {
+            let input = DoorbellDecisionInput {
+                has_any_new_event: !pending,
+                has_new_wake_event: !pending,
+                has_new_job_event: job,
+                pending_trailing: pending,
+                manual_ring_pending: false,
+                window_open,
+                urgent_gap_open,
+                work_only: true,
+                fires_in_last_hour: cap,
+                hourly_cap: cap,
+            };
+            assert_eq!(
+                decide_doorbell_action(input),
+                CoalesceAction::CapSuppressed,
+                "case ({job}, {pending}, {window_open}, {urgent_gap_open})"
+            );
+        }
+    }
+
+    /// AC5: human 「다시 깨우기」 keeps its own 60 s / 5-per-hour bound and still
+    /// rings even when narrowing is on with no inbox events or when the automatic
+    /// hourly cap has been reached.
+    #[test]
+    fn manual_ring_is_unaffected_by_narrowing_or_automatic_hourly_cap() {
+        assert_eq!(RING_COOLDOWN_SECONDS, 60);
+        assert_eq!(RING_HOURLY_LIMIT, 5);
+
+        let mut manual = base_decision();
+        manual.pending_trailing = true;
+        manual.manual_ring_pending = true;
+        manual.fires_in_last_hour = DEFAULT_DOORBELL_HOURLY_CAP;
+        assert_eq!(decide_doorbell_action(manual), CoalesceAction::Trailing);
+    }
+
+    /// AC6: turning `work_only` off restores the legacy every-message behavior.
+    #[test]
+    fn disabling_narrowing_restores_plain_message_wakes() {
+        let mut plain = base_decision();
+        plain.work_only = false;
+        plain.has_any_new_event = true;
+        assert_eq!(decide_doorbell_action(plain), CoalesceAction::Leading);
+
+        plain.window_open = true;
+        assert_eq!(decide_doorbell_action(plain), CoalesceAction::MarkTrailing);
     }
 }
