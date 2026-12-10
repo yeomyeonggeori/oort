@@ -41,6 +41,11 @@ export interface SendMark {
   readonly owner: string;
   /** 주인이 마지막으로 살아 있던 때(epoch ms). 다른 실행기는 이로부터 20초가 넘어야 이어받는다. */
   readonly aliveAt: number;
+  /**
+   * #6804(덧붙임): 주인의 요청이 지금 날아가는 중이다. 다른 창은 이 글을 지우지 않는다(서버가 받았을 수 있다). 주인이 낡으면(20초) 보지 않는다.
+   * 없으면 날아가는 요청이 없다(옛 꼴도 같다).
+   */
+  readonly inFlight?: boolean;
 }
 
 const KINDS: readonly string[] = ["offline", "server", "rejected"];
@@ -80,6 +85,7 @@ function parseSendMark(value: unknown): SendMark | undefined {
     reason,
     owner: m.owner,
     aliveAt: m.aliveAt,
+    ...(m.inFlight === true ? { inFlight: true } : {}),
   };
 }
 

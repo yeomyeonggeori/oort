@@ -1568,6 +1568,17 @@ export function refreshSession(): Promise<boolean> {
   return refreshSessionOutcome().then((outcome) => outcome === "rotated");
 }
 
+/**
+ * One rotation of a given account's token, through that account's own single
+ * flight and host lock (ADR-0227 D10, #6829): the idle-workspace check renews
+ * a slot this context is not showing. The rules are every rotation's — a
+ * refusal ends only that account (`markAuthExpired` on its own port), and
+ * `unreachable` declares nothing.
+ */
+export function rotateAccountOutcome(account: AccountPort): Promise<RefreshOutcome> {
+  return rotateSession(account).then((rotation) => rotation.outcome);
+}
+
 /** How long to wait before retrying a bind refresh nothing answered. */
 export const BIND_RETRY_MS = 30_000;
 /** Bind retries after the first attempt; all land well inside 10 minutes. */
@@ -3408,7 +3419,7 @@ export async function fetchReadStates(
 }
 
 /** The rows of a `read_states` array that have the six required fields, as domain rows. */
-function readStatesFromWire(states: readonly unknown[] | null): ReadState[] {
+export function readStatesFromWire(states: readonly unknown[] | null): ReadState[] {
   return states === null ? [] : states.filter((state): state is WireReadState => {
     return typeof state === "object" && state !== null &&
       typeof (state as Record<string, unknown>).channel_id === "string" &&
