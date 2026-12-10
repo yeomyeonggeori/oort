@@ -18,8 +18,10 @@
 #   3. a merged PR whose head is the tip                             -> landed
 #      (even when the goal issue is still open: a slice landed)
 #   4. the goal issue <kind>/<number>-... is still open              -> HOLD
-#   5. ancestor of a landing base                                    -> landed
-#   6. anything else (commits after a merged PR, no PR in the --since
+#   5. no issue number in the name (fix/foo, chore/release-x,
+#      a detached worktree): ancestry alone never lands it            -> HOLD
+#   6. ancestor of a landing base                                    -> landed
+#   7. anything else (commits after a merged PR, no PR in the --since
 #      window, gh unavailable)                                       -> HOLD
 #
 # Classification per worktree:
@@ -28,11 +30,15 @@
 #   RECLAIM  — landed and the tree is clean. Removed by --cleanup.
 #   JUNK     — landed, dirty ONLY with junk (node_modules, .DS_Store, target/,
 #              dist/, *.log). Removed only with --cleanup --include-junk-dirty.
-#   HOLD     — not landed, carries real uncommitted work, or state unknown.
+#   HOLD     — not landed, carries real uncommitted work, state unknown, or
+#              (with --cleanup) a process has its working directory inside
+#              the worktree or the process check (lsof) is unavailable.
 #              Never removed; listed for human triage.
 # Branches (--branches: local branches with no worktree; --remote-branches:
 # branches on origin) are RECLAIM when landed and HOLD otherwise; they are
-# deleted only together with --cleanup.
+# deleted only together with --cleanup. A remote branch is deleted only when
+# its tip, read again with git ls-remote right before each delete push, is
+# still the judged tip; a moved or vanished name is skipped.
 #
 # gh is called at most three times per run, whatever the number of worktrees
 # and branches: the open PR list, the open issue list and — only when an
@@ -206,13 +212,14 @@ FILENAME == ARGV[3] { if ($3 != "true") { attip[$1 SUBSEP $2] = $4; anypr[$1] = 
     num = substr(name, RSTART, RLENGTH); sub(/^[a-z-]*\//, "", num); sub(/-$/, "", num)
   }
   if (mode == "need") {
-    if (!(name in openpr) && (anc == "-" || (num != "" && (num in openiss)))) need = 1
+    if (!(name in openpr) && (anc == "-" || num == "" || (num in openiss))) need = 1
     next
   }
   if (open_ok != "ok") { v = "HOLD"; r = "gh unavailable: open PRs and issues unknown" }
   else if (name in openpr) { v = "HOLD"; r = openpr[name] }
   else if (merged_ok == "ok" && ((name SUBSEP tip) in attip)) { v = "LANDED"; r = "PR #" attip[name SUBSEP tip] " merged at this tip" }
   else if (num != "" && (num in openiss)) { v = "HOLD"; r = "goal issue #" num " still open, no merged PR at this tip since " since }
+  else if (num == "") { v = "HOLD"; r = "no issue number in the name: ancestry alone does not reclaim it" }
   else if (anc != "-") { v = "LANDED"; r = "ancestor of " remote "/" anc }
   else if (merged_ok != "ok") { v = "HOLD"; r = "not an ancestor; merged PR list unavailable" }
   else if (name in anypr) { v = "HOLD"; r = "tip differs from merged PR #" anypr[name] " head: commits after the merge" }
@@ -278,6 +285,22 @@ is_junk_path() { # untracked path considered disposable build/junk output
   esac
 }
 
+# Working directories of all processes, read with one lsof call into
+# $WORK/cwds.tsv (pid<TAB>cwd). Returns 1 when lsof is missing, fails or
+# reports nothing; the caller then removes nothing.
+read_process_cwds() {
+  : >"$WORK/cwds.tsv"
+  command -v lsof >/dev/null 2>&1 || return 1
+  lsof -n -P -w -d cwd -Fpn >"$WORK/cwds.raw" 2>/dev/null || return 1
+  awk '/^p/ { pid = substr($0, 2) } /^n/ { print pid "\t" substr($0, 2) }' "$WORK/cwds.raw" >"$WORK/cwds.tsv"
+  [ -s "$WORK/cwds.tsv" ]
+}
+
+pid_inside() { # $1 = resolved dir; prints the first pid whose cwd is $1 or below it
+  D="$1" awk 'BEGIN { FS = "\t"; d = ENVIRON["D"] } $2 == d || index($2, d "/") == 1 { print $1; exit }' \
+    "$WORK/cwds.tsv"
+}
+
 checked_out_branches() {
   git -C "$REPO_ROOT" worktree list --porcelain \
     | awk '/^branch refs\/heads\//{ sub(/^branch refs\/heads\//, ""); print }' >"$WORK/checked_out.txt"
@@ -296,7 +319,7 @@ echo "landing bases:$(for b in $BASE_REFS; do printf ' %s/%s' "$REMOTE" "$b"; do
 # --------------------------------------------------------------------------
 # Worktrees
 # --------------------------------------------------------------------------
-wt_reclaim=0 wt_junk=0 wt_hold=0 wt_keep=0 removed=0
+wt_reclaim=0 wt_junk=0 wt_hold=0 wt_keep=0 wt_busy=0 removed=0
 : >"$WORK/wt.tsv"; : >"$WORK/wt.cands"
 while read -r dir; do
   [ "$dir" = "$PRIMARY" ] && continue
@@ -353,6 +376,22 @@ while IFS=$'\t' read -r dir branch head size td ru ju pre; do
       fi
     else
       class="HOLD" reason="$vreason"
+    fi
+  fi
+  # Right before a removal: never remove a worktree that a process works in.
+  # One lsof read of every process's cwd; any failure keeps the worktree.
+  if [ "$MODE" = "cleanup" ] && { [ "$class" = "RECLAIM" ] || { [ "$class" = "JUNK" ] && [ "$INCLUDE_JUNK" -eq 1 ]; }; }; then
+    real_dir="$(cd "$dir" 2>/dev/null && pwd -P || true)"
+    if read_process_cwds; then cwds_ok=1; else cwds_ok=0; fi
+    if [ -z "$real_dir" ] || [ "$cwds_ok" -eq 0 ]; then
+      class="HOLD" reason="process check unavailable (lsof missing or failed) — not removed"
+      wt_busy=$((wt_busy+1))
+    else
+      busy="$(pid_inside "$real_dir")"
+      if [ -n "$busy" ]; then
+        class="HOLD" reason="in use: process $busy has its working directory inside — skipped"
+        wt_busy=$((wt_busy+1))
+      fi
     fi
   fi
   case "$class" in
@@ -413,7 +452,35 @@ fi
 # --------------------------------------------------------------------------
 # Remote branches (tips read live; a stale remote-tracking ref never decides)
 # --------------------------------------------------------------------------
-rb_reclaim=0 rb_hold=0 rb_deleted=0
+rb_reclaim=0 rb_hold=0 rb_deleted=0 rb_skipped=0
+
+# Deletes one batch file of name<TAB>judged-tip lines. The heads are read
+# again right before the push; a name whose live tip is no longer the judged
+# tip (moved or gone) is skipped. No force of any kind; refs/heads/ prefix so
+# a tag with the same name is never matched.
+delete_remote_batch() {
+  local name tip now
+  local refs=()
+  if ! git -C "$REPO_ROOT" ls-remote --heads "$REMOTE" >"$WORK/ls.now"; then
+    echo "warning: re-reading $REMOTE heads failed; this batch is not deleted" >&2
+    return 0
+  fi
+  awk 'BEGIN { FS = OFS = "\t" }
+       FNR == NR { live[$2] = $1; next }
+       { r = "refs/heads/" $1; print $1, $2, ((r in live) ? live[r] : "gone") }' "$WORK/ls.now" "$1" >"$WORK/rb.recheck"
+  while IFS=$'\t' read -r name tip now; do
+    if [ "$now" != "$tip" ]; then
+      printf '%-8s %-10s %s  tip changed since the judgment (now %s) — skipped\n' SKIP "${tip:0:10}" "$name" "${now:0:10}"
+      rb_skipped=$((rb_skipped+1))
+      continue
+    fi
+    refs+=("refs/heads/$name")
+  done <"$WORK/rb.recheck"
+  [ "${#refs[@]}" -gt 0 ] || return 0
+  if git -C "$REPO_ROOT" push "$REMOTE" --delete "${refs[@]}"; then
+    rb_deleted=$((rb_deleted+${#refs[@]}))
+  fi
+}
 if [ "$DO_REMOTE" -eq 1 ]; then
   checked_out_branches
   git -C "$REPO_ROOT" ls-remote --heads "$REMOTE" >"$WORK/ls.raw" \
@@ -459,22 +526,17 @@ if [ "$DO_REMOTE" -eq 1 ]; then
   while IFS=$'\t' read -r name tip verdict reason; do
     if [ "$verdict" = "LANDED" ]; then
       class="RECLAIM"; rb_reclaim=$((rb_reclaim+1))
-      printf '%s\n' "$name" >>"$WORK/rb.delete"
+      printf '%s\t%s\n' "$name" "$tip" >>"$WORK/rb.delete"
     else class="HOLD"; rb_hold=$((rb_hold+1)); fi
     printf '%-8s %-10s %s  %s\n' "$class" "${tip:0:10}" "$name" "$reason"
   done < <(cat "$WORK/rb.pre" "$WORK/rb.verdict")
   if [ "$MODE" = "cleanup" ] && [ -s "$WORK/rb.delete" ]; then
-    batch=()
-    while IFS= read -r name; do
-      batch+=("$name")
-      if [ "${#batch[@]}" -ge 50 ]; then
-        git -C "$REPO_ROOT" push "$REMOTE" --delete "${batch[@]}" && rb_deleted=$((rb_deleted+${#batch[@]}))
-        batch=()
-      fi
+    : >"$WORK/rb.batch"; n=0
+    while IFS= read -r line; do
+      printf '%s\n' "$line" >>"$WORK/rb.batch"; n=$((n+1))
+      if [ "$n" -ge 50 ]; then delete_remote_batch "$WORK/rb.batch"; : >"$WORK/rb.batch"; n=0; fi
     done <"$WORK/rb.delete"
-    if [ "${#batch[@]}" -gt 0 ]; then
-      git -C "$REPO_ROOT" push "$REMOTE" --delete "${batch[@]}" && rb_deleted=$((rb_deleted+${#batch[@]}))
-    fi
+    [ "$n" -eq 0 ] || delete_remote_batch "$WORK/rb.batch"
   fi
 fi
 
@@ -483,7 +545,7 @@ summary="summary: worktrees reclaim=$wt_reclaim junk=$wt_junk hold=$wt_hold keep
 [ "$DO_REMOTE" -eq 0 ] || summary="$summary; remote branches reclaim=$rb_reclaim hold=$rb_hold"
 echo "$summary; gh calls=$GH_CALLS"
 if [ "$MODE" = "cleanup" ]; then
-  echo "removed worktrees=$removed deleted local branches=$lb_deleted deleted remote branches=$rb_deleted (DIRTY column = tracked/real-untracked/junk-untracked)"
+  echo "removed worktrees=$removed (in use or unchecked, kept=$wt_busy) deleted local branches=$lb_deleted deleted remote branches=$rb_deleted (tip changed, skipped=$rb_skipped) (DIRTY column = tracked/real-untracked/junk-untracked)"
 else
   echo "dry-run only. Re-run with --cleanup to remove RECLAIM (add --include-junk-dirty for JUNK)."
 fi

@@ -15,7 +15,11 @@ WT="$SANDBOX/wt"
 STATE="$SANDBOX/state"
 BIN="$SANDBOX/bin"
 OUT="$SANDBOX/out"
-cleanup() { rm -rf "$SANDBOX"; }
+BUSY_PID=""
+cleanup() {
+  if [ -n "$BUSY_PID" ]; then kill "$BUSY_PID" 2>/dev/null || true; fi
+  rm -rf "$SANDBOX"
+}
 trap cleanup EXIT INT TERM
 mkdir -p "$STATE" "$BIN" "$WT"
 
@@ -53,7 +57,19 @@ jq ".[:\$limit]" "\$file"
 EOF
 chmod +x "$BIN/gh"
 
-G() { git -C "$FIXTURE" "$@"; }
+# lsof shim: the real lsof unless FAKE_LSOF_FAIL=1, which makes the process
+# check fail the way a missing or broken lsof would.
+REAL_LSOF="$(command -v lsof || true)"
+[ -n "$REAL_LSOF" ] || fail "lsof is required for the in-use proofs"
+cat >"$BIN/lsof" <<EOF
+#!/usr/bin/env bash
+[ "\${FAKE_LSOF_FAIL:-0}" = "1" ] && { echo "fake lsof: failing on purpose" >&2; exit 1; }
+exec "$REAL_LSOF" "\$@"
+EOF
+chmod +x "$BIN/lsof"
+
+REAL_GIT="$(command -v git)"
+G() { "$REAL_GIT" -C "$FIXTURE" "$@"; }
 
 git init -q --bare "$SANDBOX/origin.git"
 git init -q "$FIXTURE"
@@ -100,12 +116,24 @@ T303A="$(c "$BASE" r303a)"; squash_engine "$T303A"
 T305="$(c "$BASE" r305)"; merge_engine "$T305"
 T306A="$(c "$BASE" r306a)"; squash_engine "$T306A"; T306B="$(c "$T306A" r306b)"
 T307="$(c "$BASE" r307)"; merge_engine "$T307"      # landed, but an open PR targets it
+# Pushed only in the race proof (section 9): 310 moves between the judgment
+# and the delete push, 311 stays put (and shares its name with a tag), 312
+# vanishes.
+T310="$(c "$BASE" r310)"; merge_engine "$T310"; T310B="$(c "$T310" r310b)"
+T311="$(c "$BASE" r311)"; merge_engine "$T311"
+T312="$(c "$BASE" r312)"; merge_engine "$T312"
+# Worktree that a process works in (section 10).
+T110="$(c "$BASE" w110)"; merge_engine "$T110"
+# A numberless release branch whose merged PR head is its tip: the one way a
+# name without an issue number is reclaimed.
+TREL="$(c "$BASE" rel)"; squash_engine "$TREL"
 
 G push -q origin "$ENG:refs/heads/track/engine" "$UX:refs/heads/track/uxui" \
   "$T301:refs/heads/feat/301-merged" "$T302:refs/heads/feat/302-squash" \
   "$T303A:refs/heads/feat/303-moved" "$ENG:refs/heads/feat/304-claim" \
   "$T305:refs/heads/feat/305-openpr" "$T306B:refs/heads/feat/306-after" \
-  "$T307:refs/heads/feat/307-base"
+  "$T307:refs/heads/feat/307-base" "$BASE:refs/heads/docs/readme-pass" \
+  "$T310B:refs/park/310b"
 G fetch -q origin
 [ "$(G rev-parse main)" = "$BASE" ] || fail "fixture: local main must stay stale"
 
@@ -123,12 +151,17 @@ wt feat/42-alpha 42 "$T42"
 wt feat/421-beta 421 "$T421"
 wt feat/108-here 108 "$T108"
 wt feat/109-junk 109 "$T109"
+# Numberless names cut fresh from the origin/main tip: ancestors, yet HOLD.
+wt chore/tidy tidy "$BASE"
+G worktree add -q --detach "$WT/detached" "$BASE"
 mkdir -p "$WT/109/node_modules/pkg"; printf 'x\n' >"$WT/109/node_modules/pkg/index.js"
 G branch feat/201-merged "$T201"
 G branch feat/202-squash "$T202"
 G branch feat/203-unmerged "$T203"
 G branch feat/204-openpr "$T204"
 G branch feat/205-after "$T205B"
+G branch chore/notes "$BASE"
+G branch chore/release-0150 "$TREL"
 
 # After the fixture's last fetch, another clone moves feat/303-moved past the
 # merged PR head. The fixture's origin/feat/303-moved is now stale at T303A.
@@ -146,7 +179,7 @@ jq -n '[{number: 9105, headRefName: "feat/105-open", baseRefName: "track/engine"
         {number: 9307, headRefName: "feat/399-stacked", baseRefName: "feat/307-base"}]' >"$STATE/open_prs.json"
 jq -n '[{number: 106}, {number: 107}, {number: 304}, {number: 999}]' >"$STATE/open_issues.json"
 jq -n --arg a "$T104A" --arg b "$T106" --arg c "$T202" --arg d "$T205A" \
-      --arg e "$T302" --arg f "$T303A" --arg g "$T203" --arg h "$T306A" '[
+      --arg e "$T302" --arg f "$T303A" --arg g "$T203" --arg h "$T306A" --arg i "$TREL" '[
   {number: 8104, headRefName: "fix/104-after", headRefOid: $a, isCrossRepository: false},
   {number: 8106, headRefName: "feat/106-slice", headRefOid: $b, isCrossRepository: false},
   {number: 8202, headRefName: "feat/202-squash", headRefOid: $c, isCrossRepository: false},
@@ -154,7 +187,8 @@ jq -n --arg a "$T104A" --arg b "$T106" --arg c "$T202" --arg d "$T205A" \
   {number: 8302, headRefName: "feat/302-squash", headRefOid: $e, isCrossRepository: false},
   {number: 8303, headRefName: "feat/303-moved", headRefOid: $f, isCrossRepository: false},
   {number: 8306, headRefName: "feat/306-after", headRefOid: $h, isCrossRepository: false},
-  {number: 8203, headRefName: "feat/203-unmerged", headRefOid: $g, isCrossRepository: true}
+  {number: 8203, headRefName: "feat/203-unmerged", headRefOid: $g, isCrossRepository: true},
+  {number: 8150, headRefName: "chore/release-0150", headRefOid: $i, isCrossRepository: false}
 ]' >"$STATE/merged.json"
 
 run_jan() { # runs from inside worktree 108, so 108 is "the current worktree"
@@ -208,7 +242,13 @@ expect_row HOLD feat/304-claim "goal issue #304 still open"
 expect_row HOLD feat/305-openpr "open PR #9305"
 expect_row HOLD feat/306-after "commits after the merge"     # remote tip differs from PR head
 expect_row HOLD feat/307-base "base of open PR #9307"        # deleting a PR's base closes the PR
+expect_row HOLD chore/tidy "no issue number"                 # numberless worktree at origin/main
+expect_row HOLD chore/notes "no issue number"                # numberless local branch at origin/main
+expect_row HOLD docs/readme-pass "no issue number"           # numberless remote branch at origin/main
+expect_row RECLAIM chore/release-0150 "PR #8150 merged"      # numberless, but a merged PR head is its tip
+grep -Eq '^HOLD .*\[\(detached\)\] no issue number' "$OUT" || fail "a detached worktree must be HOLD"
 for name in main track/engine track/uxui feat/103-dirty fix/104-after feat/105-open \
+            chore/tidy chore/notes docs/readme-pass \
             feat/107-claim feat/108-here feat/203-unmerged feat/204-openpr feat/205-after \
             feat/303-moved feat/304-claim feat/305-openpr feat/306-after feat/307-base; do
   expect_no_reclaim "$name"
@@ -256,11 +296,12 @@ gh_calls_at_most 3
 # 6. --cleanup --branches: landed worktrees go, then landed local branches go.
 run_jan --cleanup --branches || fail "--cleanup --branches exited non-zero"
 for d in 101 102 106 421; do [ ! -d "$WT/$d" ] || fail "worktree $d must be reclaimed"; done
-for d in 103 104 105 107 108 109 track-engine; do [ -d "$WT/$d" ] || fail "worktree $d must stay"; done
-for b in feat/201-merged feat/202-squash feat/101-landed feat/42-alpha; do
+for d in 103 104 105 107 108 109 track-engine tidy detached; do [ -d "$WT/$d" ] || fail "worktree $d must stay"; done
+for b in feat/201-merged feat/202-squash feat/101-landed feat/42-alpha chore/release-0150; do
   if G rev-parse -q --verify "refs/heads/$b" >/dev/null; then fail "local branch $b must be deleted"; fi
 done
-for b in main track/engine feat/203-unmerged feat/204-openpr feat/205-after feat/103-dirty feat/107-claim; do
+for b in main track/engine feat/203-unmerged feat/204-openpr feat/205-after feat/103-dirty feat/107-claim \
+         chore/notes chore/tidy; do
   G rev-parse -q --verify "refs/heads/$b" >/dev/null || fail "local branch $b must stay"
 done
 git --git-dir="$SANDBOX/origin.git" rev-parse -q --verify refs/heads/feat/301-merged >/dev/null \
@@ -273,7 +314,8 @@ o() { git --git-dir="$SANDBOX/origin.git" rev-parse -q --verify "refs/heads/$1" 
 for b in feat/301-merged feat/302-squash; do
   if o "$b"; then fail "remote branch $b must be deleted"; fi
 done
-for b in main track/engine track/uxui feat/303-moved feat/304-claim feat/305-openpr feat/306-after feat/307-base; do
+for b in main track/engine track/uxui feat/303-moved feat/304-claim feat/305-openpr feat/306-after feat/307-base \
+         docs/readme-pass; do
   o "$b" || fail "remote branch $b must stay"
 done
 gh_calls_at_most 3
@@ -284,5 +326,69 @@ run_jan --cleanup --include-junk-dirty || fail "--cleanup --include-junk-dirty e
 [ ! -d "$WT/109" ] || fail "--include-junk-dirty must remove the junk-only worktree"
 [ -d "$WT/103" ] || fail "--include-junk-dirty must keep a worktree with tracked edits"
 [ -d "$WT/107" ] || fail "--include-junk-dirty must keep the fresh claim"
+
+# 9. Remote tips are read again right before the delete push. A git shim
+#    lets the first ls-remote (the judgment) return, then moves 310 and
+#    deletes 312 on the origin. 310 must survive at its new tip, 312 is
+#    skipped, 311 (unchanged) is deleted while its same-name tag stays.
+cat >"$BIN/git" <<EOF
+#!/usr/bin/env bash
+if [ "\${FAKE_GIT_RACE:-0}" = "1" ] && [ ! -e "$STATE/race.done" ]; then
+  for a in "\$@"; do
+    if [ "\$a" = ls-remote ]; then
+      "$REAL_GIT" "\$@"; rc=\$?
+      : >"$STATE/race.done"
+      "$REAL_GIT" --git-dir="$SANDBOX/origin.git" update-ref refs/heads/feat/310-race "$T310B"
+      "$REAL_GIT" --git-dir="$SANDBOX/origin.git" update-ref -d refs/heads/feat/312-gone
+      exit "\$rc"
+    fi
+  done
+fi
+exec "$REAL_GIT" "\$@"
+EOF
+chmod +x "$BIN/git"
+G push -q origin "$T310:refs/heads/feat/310-race" "$T311:refs/heads/feat/311-steady" \
+  "$T312:refs/heads/feat/312-gone" "$T311:refs/tags/feat/311-steady"
+G fetch -q origin
+export FAKE_GIT_RACE=1
+run_jan --cleanup --remote-branches || fail "--cleanup --remote-branches (race) exited non-zero"
+unset FAKE_GIT_RACE
+[ -e "$STATE/race.done" ] || fail "fixture: the race shim never fired"
+expect_row RECLAIM feat/310-race                              # judged on the old tip
+[ "$(git --git-dir="$SANDBOX/origin.git" rev-parse -q --verify refs/heads/feat/310-race || true)" = "$T310B" ] \
+  || fail "a remote branch whose tip moved after the judgment must stay at its new tip"
+grep -Eq '^SKIP .* feat/310-race  tip changed' "$OUT" || fail "the moved branch must be reported as skipped"
+grep -Eq '^SKIP .* feat/312-gone  tip changed' "$OUT" || fail "the vanished branch must be reported as skipped"
+if o feat/311-steady; then fail "an unchanged landed remote branch must be deleted"; fi
+git --git-dir="$SANDBOX/origin.git" rev-parse -q --verify refs/tags/feat/311-steady >/dev/null \
+  || fail "deleting a branch must not touch a tag with the same name"
+grep -Fq "skipped=2" "$OUT" || fail "summary must count two skipped remote branches"
+
+# 10. A worktree that a process works in is never removed; a failing process
+#     check also keeps it. Once the process is gone, it is removed.
+wt feat/110-busy 110 "$T110"
+# The process works in a subfolder (an empty one keeps the tree clean), so
+# both "the folder itself" and "below it" are proven by the match.
+mkdir -p "$WT/110/sub"
+(cd "$WT/110/sub" && exec sleep 300) &
+BUSY_PID=$!
+REAL_110="$(cd "$WT/110/sub" && pwd -P)"
+seen=0
+for _ in $(seq 1 50); do
+  if "$REAL_LSOF" -a -p "$BUSY_PID" -d cwd -Fn 2>/dev/null | grep -qxF "n$REAL_110"; then seen=1; break; fi
+  sleep 0.1
+done
+[ "$seen" -eq 1 ] || fail "fixture: the busy process never showed its cwd"
+run_jan --issue 110 --cleanup || fail "--issue 110 --cleanup (busy) exited non-zero"
+[ -d "$WT/110" ] || fail "a worktree a process works in must stay"
+expect_row HOLD feat/110-busy "in use: process $BUSY_PID"
+kill "$BUSY_PID"; wait "$BUSY_PID" 2>/dev/null || true; BUSY_PID=""
+export FAKE_LSOF_FAIL=1
+run_jan --issue 110 --cleanup || fail "--issue 110 --cleanup (lsof failing) exited non-zero"
+unset FAKE_LSOF_FAIL
+[ -d "$WT/110" ] || fail "a failing process check must keep the worktree"
+expect_row HOLD feat/110-busy "process check unavailable"
+run_jan --issue 110 --cleanup || fail "--issue 110 --cleanup (idle) exited non-zero"
+[ ! -d "$WT/110" ] || fail "an idle landed worktree must be removed"
 
 echo "[worktree-janitor-test] PASS: worktree/branch reclaim proofs are green"
