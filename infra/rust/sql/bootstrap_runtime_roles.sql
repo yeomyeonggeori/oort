@@ -1688,6 +1688,14 @@ BEGIN
 END $$;
 -- END agent-channel-read-grant-lockdown
 
+-- BEGIN dev-access-policy-lockdown (#6695; ADR-0216 D3 · 증보 D16). Identical in the
+-- workspace_dev_access_policy migration, infra/rust/sql/bootstrap_roles.sql and
+-- infra/rust/sql/bootstrap_runtime_roles.sql; tests compare the text between the markers. Only the
+-- RLS-bound API role (momo_app) holds table privileges on workspace_dev_access_policy (SELECT,
+-- INSERT, UPDATE — no DELETE; workspace cascade runs as the table owner). Every BYPASSRLS runtime
+-- role (momo_relay, momo_worker, momo_notifier, momo_platform_admin) and every SET ROLE target
+-- (momo_helper_read, momo_memory) holds zero privileges. Idempotent and order-proof: a pass before
+-- the table or roles exist finishes what it can, and the pass after lands the rest.
 -- BEGIN file-vault-originals-lockdown (#6702; ADR-0231 D6 · D7 · 증보 #6249). Identical in the
 -- file_vault_originals migration, infra/rust/sql/bootstrap_roles.sql and
 -- infra/rust/sql/bootstrap_runtime_roles.sql; tests compare the text between the markers. Only the
@@ -1703,12 +1711,14 @@ DECLARE
   p text;
   allowed text[];
 BEGIN
+  FOREACH t IN ARRAY ARRAY['workspace_dev_access_policy'] LOOP
   FOREACH t IN ARRAY ARRAY['file_vault_original', 'file_collection_event'] LOOP
     CONTINUE WHEN to_regclass('public.' || t) IS NULL;
     EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
     FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
       CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
       allowed := CASE
+        WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
         WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']
         ELSE ARRAY[]::text[]
       END;
@@ -1725,6 +1735,7 @@ BEGIN
     END LOOP;
   END LOOP;
 END $$;
+-- END dev-access-policy-lockdown
 -- END file-vault-originals-lockdown
 
 COMMIT;
