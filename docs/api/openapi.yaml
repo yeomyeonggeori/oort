@@ -4939,6 +4939,57 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/agent-owner-notifications:
+    get:
+      tags: [agents]
+      operationId: listAgentOwnerNotifications
+      summary: List personal-agent owner notifications recorded when a workspace admin stopped or removed the caller's personal agent.
+      description: >
+        ADR-0229 D1-3 · R06 (#6651). Human workspace members only. Always binds
+        `recipient_member_id` to the authenticated caller so non-owners (including
+        workspace admins and teammates) never read another person's notifications.
+        Each entry carries only the public state change summary and audit reference —
+        never instructions, model settings, or connection credentials.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: agentMemberId
+          in: query
+          required: false
+          description: Optional personal agent member UUID filter.
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of rows to return, 1…200 (default 50).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: Notifications addressed to the authenticated personal-agent owner.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentOwnerNotificationListResponse"
+        "400":
+          description: Invalid `agentMemberId` query parameter.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not an active human workspace member, or workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/workspaces/{workspaceId}/cloud-box-runners:
     post:
       tags: [cloud-box]
@@ -22941,9 +22992,42 @@ components:
           items: {type: string}
         triggers: {$ref: "#/components/schemas/AgentProfileTriggers"}
         paused: {type: boolean}
+        pausedByAdmin:
+          type: boolean
+          description: >-
+            #6651 (ADR-0229 D1-3 · R06) — true when the active pause was imposed
+            by a workspace administrator on a personal agent; blocks owner resume
+            and alias re-enable until cleared.
         version: {type: integer, minimum: 1}
         updatedBy: {type: string, format: uuid}
         updatedAtMs: {type: integer, format: int64}
+
+    AgentOwnerNotification:
+      type: object
+      additionalProperties: false
+      required:
+        [id, workspaceId, agentMemberId, actorMemberId, action, auditLogId, summaryLine, createdAtMs]
+      properties:
+        id: {type: string, format: uuid}
+        workspaceId: {type: string, format: uuid}
+        agentMemberId: {type: string, format: uuid}
+        actorMemberId: {type: string, format: uuid}
+        action:
+          type: string
+          enum: [paused, suspended, removed]
+        auditLogId: {type: string, format: uuid}
+        summaryLine: {type: string}
+        createdAtMs: {type: integer, format: int64}
+        readAtMs: {type: integer, format: int64}
+
+    AgentOwnerNotificationListResponse:
+      type: object
+      additionalProperties: false
+      required: [notifications]
+      properties:
+        notifications:
+          type: array
+          items: {$ref: "#/components/schemas/AgentOwnerNotification"}
 
     AgentProfileResponse:
       type: object

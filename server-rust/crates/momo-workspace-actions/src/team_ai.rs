@@ -1449,13 +1449,8 @@ pub(crate) async fn requester_could_approve_in_tx(
     Ok(match action.required_role {
         RequiredRole::Admin | RequiredRole::WorkspaceOperator => is_admin,
         RequiredRole::AgentEditor => {
-            if is_admin {
-                true
-            } else if let GateSubject::Agent(target) = subject {
-                matches!(
-                    momo_agent::provisioning::agent_owner_in_tx(conn, workspace_id, target).await?,
-                    Some(Some(owner)) if owner == requester
-                )
+            if let GateSubject::Agent(target) = subject {
+                momo_agent::agent_editor_allows_in_tx(conn, workspace_id, target, requester).await?
             } else {
                 false
             }

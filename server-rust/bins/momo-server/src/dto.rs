@@ -6177,6 +6177,9 @@ pub struct AgentProfileDto {
     pub enabled_tools: Vec<String>,
     pub triggers: Value,
     pub paused: bool,
+    /// #6651 (ADR-0229 D1-3 · R06): `true` when the active pause was imposed by
+    /// a workspace administrator on a personal agent.
+    pub paused_by_admin: bool,
     pub version: i32,
     pub updated_by: String,
     pub updated_at_ms: i64,
@@ -9303,4 +9306,38 @@ pub struct WorkItemEventListResponse {
     /// Opaque server-sealed cursor; present only when more rows follow.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,
+}
+
+// ---------------------------------------------------------------------------
+// Personal-agent owner notifications (#6651 · ADR-0229 D1-3 · R06)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentOwnerNotificationQuery {
+    #[serde(default)]
+    pub agent_member_id: Option<String>,
+    #[serde(default)]
+    pub limit: Option<i64>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentOwnerNotificationDto {
+    pub id: String,
+    pub workspace_id: String,
+    pub agent_member_id: String,
+    pub actor_member_id: String,
+    pub action: String,
+    pub audit_log_id: String,
+    pub summary_line: String,
+    pub created_at_ms: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read_at_ms: Option<i64>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentOwnerNotificationListResponse {
+    pub notifications: Vec<AgentOwnerNotificationDto>,
 }

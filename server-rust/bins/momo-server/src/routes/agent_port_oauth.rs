@@ -30,7 +30,7 @@ use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Form, Json};
 use momo_auth::{
-    active_workspace_role, approve_hosted_oauth_request_in_tx, consume_hosted_oauth_code_in_tx,
+    approve_hosted_oauth_request_in_tx, consume_hosted_oauth_code_in_tx,
     deny_hosted_oauth_request_in_tx, hosted_oauth_access_workspace_id,
     hosted_oauth_code_workspace_id, hosted_oauth_refresh_workspace_id, hosted_oauth_request_key,
     list_oauth_candidates_in_tx, lock_hosted_oauth_code_in_tx,
@@ -357,23 +357,6 @@ fn verified_claims(
         .map_err(|_| ApiError::not_found("not found"))
 }
 
-async fn require_admin(
-    conn: &mut momo_db::PgConnection,
-    workspace_id: uuid::Uuid,
-    actor_member_id: uuid::Uuid,
-) -> Result<Result<(), ApiError>, momo_db::DbError> {
-    if active_workspace_role(conn, workspace_id, actor_member_id)
-        .await?
-        .is_some_and(|role| role.is_admin())
-    {
-        Ok(Ok(()))
-    } else {
-        // Non-enumerable: an ordinary member learns nothing about whether a
-        // pending authorization request exists.
-        Ok(Err(ApiError::not_found("not found")))
-    }
-}
-
 /// `GET /v1/workspaces/{ws}/oauth/authorization-requests/preview`
 pub async fn preview(
     State(state): State<AppState>,
@@ -398,10 +381,40 @@ pub async fn preview(
         "hosted_oauth.preview",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                if let Err(error) = require_admin(conn, workspace_id, actor_member_id).await? {
-                    return Ok(Err(error));
+                let Some(qual) =
+                    momo_agent::member_qualification_in_tx(conn, workspace_id, actor_member_id)
+                        .await?
+                else {
+                    return Ok(Err(ApiError::not_found("not found")));
+                };
+                if !qual.is_active_non_guest_human() {
+                    return Ok(Err(ApiError::not_found("not found")));
                 }
-                Ok(Ok(list_oauth_candidates_in_tx(conn, workspace_id).await?))
+                let is_admin = qual.role.is_some_and(|role| role.is_admin());
+                let all_candidates = list_oauth_candidates_in_tx(conn, workspace_id).await?;
+                let mut candidates = Vec::with_capacity(all_candidates.len());
+                for candidate in all_candidates {
+                    let Some(subject) = momo_agent::load_agent_subject_any_status_in_tx(
+                        conn,
+                        workspace_id,
+                        candidate.agent_member_id,
+                    )
+                    .await?
+                    else {
+                        continue;
+                    };
+                    if momo_agent::agent_connection_manager_authorizes(
+                        &subject,
+                        actor_member_id,
+                        Some(qual),
+                    ) {
+                        candidates.push(candidate);
+                    }
+                }
+                if !is_admin && candidates.is_empty() {
+                    return Ok(Err(ApiError::not_found("not found")));
+                }
+                Ok(Ok(candidates))
             })
         })
         .await,
@@ -495,8 +508,16 @@ async fn decide(
         "hosted_oauth.decide",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                if let Err(error) = require_admin(conn, workspace_id, actor_member_id).await? {
-                    return Ok(Err(error));
+                if crate::routes::hosted_agent_connections::require_hosted_connection_manager_in_tx(
+                    conn,
+                    workspace_id,
+                    connection_id,
+                    actor_member_id,
+                )
+                .await?
+                .is_err()
+                {
+                    return Ok(Err(ApiError::not_found("not found")));
                 }
                 if !approve {
                     let denied = deny_hosted_oauth_request_in_tx(

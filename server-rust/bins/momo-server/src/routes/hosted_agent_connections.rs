@@ -7,7 +7,9 @@ use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use momo_agent::{
-    create_agent_identity_in_tx, set_agent_paused_in_tx, AgentCreation, NewAgentMember,
+    agent_connection_manager_authorizes, agent_editor_authorizes, create_agent_identity_in_tx,
+    load_agent_edit_subject_in_tx, load_agent_subject_any_status_in_tx, member_qualification_in_tx,
+    set_agent_paused_in_tx, AgentCreation, NewAgentMember,
 };
 use momo_auth::{
     acknowledge_hosted_artifact_in_tx, active_workspace_role, artifact_audit_detail,
@@ -365,6 +367,64 @@ pub(crate) async fn require_admin(
     }
 }
 
+/// Unified connection-management gate (#6651 · ADR-0229 D1-3 · R04):
+///
+/// * `(Classified, Personal)`: **ONLY** the active, non-deleted, non-guest
+///   human owner may read or mutate the connection (non-owner workspace admins
+///   and teammates are refused with 403).
+/// * `(Classified, Team)` / `(Pending, None)`: active workspace admin only.
+/// * Non-existence oracle defense: a non-admin caller naming a missing or
+///   foreign connection receives 403 (`workspace admin required`), while an
+///   admin receives 404 (`hosted connection not found`).
+pub(crate) async fn require_hosted_connection_manager_in_tx(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+    actor_member_id: Uuid,
+) -> Result<Result<Uuid, ApiError>, momo_db::DbError> {
+    let Some(qual) = member_qualification_in_tx(conn, workspace_id, actor_member_id).await? else {
+        return Ok(Err(ApiError::forbidden("not an active workspace member")));
+    };
+    if !qual.is_human || !qual.is_active || !qual.is_not_deleted {
+        return Ok(Err(ApiError::forbidden("not an active workspace member")));
+    }
+    let Some(role) = qual.role else {
+        return Ok(Err(ApiError::forbidden("not an active workspace member")));
+    };
+    let agent_member_id: Option<Uuid> = momo_db::sqlx::query_scalar(
+        "SELECT agent_member_id \
+           FROM hosted_agent_connection \
+          WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace_id)
+    .bind(connection_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(agent_member_id) = agent_member_id else {
+        if role.is_admin() {
+            return Ok(Err(ApiError::not_found("hosted connection not found")));
+        }
+        return Ok(Err(ApiError::forbidden("workspace admin required")));
+    };
+    let Some(subject) =
+        load_agent_subject_any_status_in_tx(conn, workspace_id, agent_member_id).await?
+    else {
+        if role.is_admin() {
+            return Ok(Err(ApiError::not_found("hosted connection not found")));
+        }
+        return Ok(Err(ApiError::forbidden("workspace admin required")));
+    };
+    if !agent_connection_manager_authorizes(&subject, actor_member_id, Some(qual)) {
+        let message = if subject.is_personal() {
+            "agent owner required"
+        } else {
+            "workspace admin required"
+        };
+        return Ok(Err(ApiError::forbidden(message)));
+    }
+    Ok(Ok(agent_member_id))
+}
+
 /// What [`provision_hosted_agent_in_tx`] decided.
 pub(crate) enum Provisioned {
     Created(
@@ -603,7 +663,7 @@ pub async fn list(
     Extension(principal): Extension<Principal>,
     Path(workspace): Path<String>,
 ) -> Result<Json<HostedAgentConnectionListResponse>, ApiError> {
-    require_human(&principal, "human workspace admin required")?;
+    require_human(&principal, "human workspace member required")?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let actor = principal.member_id;
     let doorbell_enabled = state.webhook.doorbell_enabled;
@@ -613,11 +673,36 @@ pub async fn list(
         "hosted_agent_connections.list",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                if let Err(error) = require_admin(conn, workspace_id, actor).await? {
-                    return Ok(Err(error));
+                let Some(qual) = member_qualification_in_tx(conn, workspace_id, actor).await?
+                else {
+                    return Ok(Err(ApiError::forbidden("not an active workspace member")));
+                };
+                if !qual.is_active_non_guest_human() {
+                    return Ok(Err(ApiError::forbidden(
+                        "active non-guest workspace member required",
+                    )));
                 }
-                let rows = list_hosted_connections_in_tx(conn, workspace_id).await?;
-                let doorbells = if doorbell_enabled {
+                let all_rows = list_hosted_connections_in_tx(conn, workspace_id).await?;
+                // #6651 (ADR-0229 D1-3 · R04 · Acceptance #2 · #7): filter rows
+                // BEFORE attaching doorbell/liveness so non-owner admins and
+                // teammates receive 0 personal connections belonging to others,
+                // while personal owners (even non-admin members) see their own.
+                let mut rows = Vec::with_capacity(all_rows.len());
+                for row in all_rows {
+                    let Some(subject) = load_agent_subject_any_status_in_tx(
+                        conn,
+                        workspace_id,
+                        row.agent_member_id,
+                    )
+                    .await?
+                    else {
+                        continue;
+                    };
+                    if agent_connection_manager_authorizes(&subject, actor, Some(qual)) {
+                        rows.push(row);
+                    }
+                }
+                let doorbells = if doorbell_enabled && !rows.is_empty() {
                     momo_webhook::list_doorbell_projections_in_tx(conn, workspace_id).await?
                 } else {
                     Vec::new()
@@ -649,7 +734,7 @@ pub async fn get(
     Extension(principal): Extension<Principal>,
     Path((workspace, connection)): Path<(String, String)>,
 ) -> Result<Json<HostedAgentConnectionResponse>, ApiError> {
-    require_human(&principal, "human workspace admin required")?;
+    require_human(&principal, "human workspace member required")?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let connection_id = path_uuid(&connection, "invalid hosted connection id")?;
     let actor = principal.member_id;
@@ -660,7 +745,14 @@ pub async fn get(
         "hosted_agent_connections.get",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                if let Err(error) = require_admin(conn, workspace_id, actor).await? {
+                if let Err(error) = require_hosted_connection_manager_in_tx(
+                    conn,
+                    workspace_id,
+                    connection_id,
+                    actor,
+                )
+                .await?
+                {
                     return Ok(Err(error));
                 }
                 let Some(row) =
@@ -729,6 +821,19 @@ pub async fn agent_liveness(
                 else {
                     return Ok(Err(ApiError::not_found("agent not found")));
                 };
+                // #6651 (ADR-0229 R04 · ADR-0162 N1): connection liveness of a
+                // personal agent is visible to its active non-guest owner only;
+                // non-owners receive the same non-disclosing 404.
+                if let Some(subject) =
+                    load_agent_edit_subject_in_tx(conn, workspace_id, agent_id).await?
+                {
+                    if subject.is_personal() {
+                        let qual = member_qualification_in_tx(conn, workspace_id, viewer).await?;
+                        if !agent_editor_authorizes(&subject, viewer, qual) {
+                            return Ok(Err(ApiError::not_found("agent not found")));
+                        }
+                    }
+                }
                 let rows =
                     momo_agent::load_liveness_rows_in_tx(conn, workspace_id, &[connection_id])
                         .await?;
@@ -822,7 +927,14 @@ pub async fn disconnect(
         "hosted_agent_connections.disconnect",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                if let Err(error) = require_admin(conn, workspace_id, actor).await? {
+                if let Err(error) = require_hosted_connection_manager_in_tx(
+                    conn,
+                    workspace_id,
+                    connection_id,
+                    actor,
+                )
+                .await?
+                {
                     return Ok(Err(error));
                 }
                 let started = match start_hosted_disconnect_in_tx(
@@ -981,7 +1093,14 @@ pub async fn acknowledge_cleanup_artifact(
         "hosted_agent_connections.acknowledge_cleanup_artifact",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                if let Err(error) = require_admin(conn, workspace_id, actor).await? {
+                if let Err(error) = require_hosted_connection_manager_in_tx(
+                    conn,
+                    workspace_id,
+                    connection_id,
+                    actor,
+                )
+                .await?
+                {
                     return Ok(Err(error));
                 }
                 let acknowledged = match acknowledge_hosted_artifact_in_tx(
@@ -1070,7 +1189,14 @@ pub async fn complete_disconnect(
         "hosted_agent_connections.complete_disconnect",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                if let Err(error) = require_admin(conn, workspace_id, actor).await? {
+                if let Err(error) = require_hosted_connection_manager_in_tx(
+                    conn,
+                    workspace_id,
+                    connection_id,
+                    actor,
+                )
+                .await?
+                {
                     return Ok(Err(error));
                 }
                 let (row, changed) =
@@ -1151,7 +1277,14 @@ pub async fn regenerate(
         "hosted_agent_connections.regenerate",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                if let Err(error) = require_admin(conn, workspace_id, actor).await? {
+                if let Err(error) = require_hosted_connection_manager_in_tx(
+                    conn,
+                    workspace_id,
+                    connection_id,
+                    actor,
+                )
+                .await?
+                {
                     return Ok(Err(error));
                 }
                 match regenerate_pairing_in_tx(conn, workspace_id, connection_id).await? {
@@ -1229,7 +1362,14 @@ pub async fn confirm(
         "hosted_agent_connections.confirm",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                if let Err(error) = require_admin(conn, workspace_id, actor).await? {
+                if let Err(error) = require_hosted_connection_manager_in_tx(
+                    conn,
+                    workspace_id,
+                    connection_id,
+                    actor,
+                )
+                .await?
+                {
                     return Ok(Err(error));
                 }
                 let scopes = match validate_hosted_scopes(&request.approved_scopes) {

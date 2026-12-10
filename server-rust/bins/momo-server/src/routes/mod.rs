@@ -9,6 +9,8 @@ pub mod agent_gateway;
 pub mod agent_initiative;
 pub mod agent_media;
 pub mod agent_mentions;
+/// #6651 (ADR-0229 D1-3 · R06) — owner notifications when a workspace admin stops or removes a personal agent.
+pub mod agent_owner_notifications;
 /// ADR-0162 / HAP-E2 — stateless dual-era MCP Agent Port.
 pub mod agent_port;
 pub mod agent_port_oauth;

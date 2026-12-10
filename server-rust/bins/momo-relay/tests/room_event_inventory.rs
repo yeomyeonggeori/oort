@@ -40,6 +40,7 @@ const SITES: &[Site] = &[
     ("bins/momo-notifier/src/run_stall_sweep.rs", "settle_stalled_run_in_tx", 1, &[("agent", "agent.status")]),
     ("bins/momo-notifier/src/share_retention_sweep.rs", "sweep_workspace_in_tx", 1, &[("ch", "work.session.share_changed")]),
     ("bins/momo-server/src/routes/agent_mentions.rs", "enqueue_turn_in_tx", 1, &[("agentwork", "agent.job")]),
+    ("bins/momo-server/src/routes/agent_owner_notifications.rs", "emit_owner_notification_frame_in_tx", 1, &[("user", "agent.owner_notified")]),
     ("bins/momo-server/src/routes/agent_runs.rs", "cancel_run_and_cleanup_in_tx", 1, &[("ch", "approval.decided")]),
     ("bins/momo-server/src/routes/agent_runs.rs", "create", 1, &[("agentwork", "agent.job")]),
     ("bins/momo-server/src/routes/approvals.rs", "decide_in_tx", 2, &[("ch", "approval.decided")]),

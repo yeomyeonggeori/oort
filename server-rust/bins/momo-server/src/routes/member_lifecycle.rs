@@ -25,6 +25,10 @@ use crate::dto::{
     WorkspaceBanDto, WorkspaceBanListResponse, WorkspaceBanResponse,
 };
 use crate::error::ApiError;
+use crate::routes::agent_owner_notifications::{
+    record_personal_agent_owner_notification_in_tx, resolve_owner_notification_target_in_tx,
+    OwnerNoticeAction,
+};
 use crate::routes::shared::{
     agent_tenant_tx, audit_via_token_id, path_uuid, require_human, settle_db, workspace_scope,
     DbRejectable,
@@ -46,7 +50,10 @@ fn lifecycle_http(error: MembershipLifecycleError) -> ApiError {
         MembershipLifecycleError::InvalidStoredRole => {
             ApiError::internal("membership_lifecycle.stored_role", message)
         }
-        MembershipLifecycleError::AgentRoleImmutable => ApiError::forbidden(message),
+        MembershipLifecycleError::AgentRoleImmutable
+        | MembershipLifecycleError::OwnerDisabledCannotAdminReinstate => {
+            ApiError::forbidden(message)
+        }
         _ => ApiError::forbidden(message),
     }
 }
@@ -265,26 +272,61 @@ async fn set_status(
                             )
                             .await?;
                         }
-                        write_audit(
+                        let notice_target = if transition == StatusTransition::Suspend {
+                            Some(
+                                resolve_owner_notification_target_in_tx(
+                                    conn,
+                                    workspace_id,
+                                    target_id,
+                                    actor_id,
+                                )
+                                .await?,
+                            )
+                        } else {
+                            None
+                        };
+                        let mut detail = serde_json::json!({
+                            "old": applied.old_status,
+                            "new": applied.new_status,
+                            "tokens_revoked": applied.revoked.total.to_string(),
+                            "agent_credentials_revoked":
+                                applied.revoked.agent_bearers.to_string(),
+                            "credentials_restored": "false",
+                        });
+                        if let Some(extra) = notice_target
+                            .as_ref()
+                            .and_then(|target| target.audit_fields())
+                        {
+                            if let (Some(dst), Some(src)) =
+                                (detail.as_object_mut(), extra.as_object())
+                            {
+                                for (key, value) in src {
+                                    dst.insert(key.clone(), value.clone());
+                                }
+                            }
+                        }
+                        let audit_log_id = write_audit(
                             conn,
                             &AuditEntry::new(workspace_id, transition.action())
                                 .by(actor_id)
                                 .about(target_id)
                                 .target("member", target_id)
                                 .via_token(via_token)
-                                .with_schema(
-                                    "momo.membership.status.v1",
-                                    serde_json::json!({
-                                        "old": applied.old_status,
-                                        "new": applied.new_status,
-                                        "tokens_revoked": applied.revoked.total.to_string(),
-                                        "agent_credentials_revoked":
-                                            applied.revoked.agent_bearers.to_string(),
-                                        "credentials_restored": "false",
-                                    }),
-                                ),
+                                .with_schema("momo.membership.status.v1", detail),
                         )
                         .await?;
+                        if let Some(target) = &notice_target {
+                            record_personal_agent_owner_notification_in_tx(
+                                conn,
+                                workspace_id,
+                                target_id,
+                                actor_id,
+                                OwnerNoticeAction::Suspended,
+                                audit_log_id,
+                                target,
+                            )
+                            .await?;
+                        }
                         Ok(Ok(MembershipLifecycleResponse {
                             member_id: target_id.to_string(),
                             status: applied.new_status,
@@ -360,6 +402,30 @@ pub async fn remove(
                             RevocationCause::Removed,
                         )
                         .await?;
+                        let notice_target = resolve_owner_notification_target_in_tx(
+                            conn,
+                            workspace_id,
+                            target_id,
+                            actor_id,
+                        )
+                        .await?;
+                        let mut detail = serde_json::json!({
+                            "old": applied.old_status,
+                            "new": "deleted",
+                            "ban": if applied.banned { "true" } else { "false" },
+                            "tokens_revoked": applied.revoked.total.to_string(),
+                            "agent_credentials_revoked":
+                                applied.revoked.agent_bearers.to_string(),
+                        });
+                        if let Some(extra) = notice_target.audit_fields() {
+                            if let (Some(dst), Some(src)) =
+                                (detail.as_object_mut(), extra.as_object())
+                            {
+                                for (key, value) in src {
+                                    dst.insert(key.clone(), value.clone());
+                                }
+                            }
+                        }
                         let departure_id = write_audit(
                             conn,
                             &AuditEntry::new(workspace_id, "member.removed")
@@ -367,17 +433,17 @@ pub async fn remove(
                                 .about(target_id)
                                 .target("member", target_id)
                                 .via_token(via_token)
-                                .with_schema(
-                                    "momo.membership.removed.v1",
-                                    serde_json::json!({
-                                        "old": applied.old_status,
-                                        "new": "deleted",
-                                        "ban": if applied.banned { "true" } else { "false" },
-                                        "tokens_revoked": applied.revoked.total.to_string(),
-                                        "agent_credentials_revoked":
-                                            applied.revoked.agent_bearers.to_string(),
-                                    }),
-                                ),
+                                .with_schema("momo.membership.removed.v1", detail),
+                        )
+                        .await?;
+                        record_personal_agent_owner_notification_in_tx(
+                            conn,
+                            workspace_id,
+                            target_id,
+                            actor_id,
+                            OwnerNoticeAction::Removed,
+                            departure_id,
+                            &notice_target,
                         )
                         .await?;
                         // ADR-0222 증보 F1 · ADR-0229 R62 (#6499): record one pending handoff per

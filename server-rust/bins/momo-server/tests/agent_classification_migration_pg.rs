@@ -6,7 +6,7 @@
 //!
 //! | test | acceptance covered | sabotage that makes it red |
 //! |---|---|---|
-//! | `existing_call_edit_and_usage_permission_gates_do_not_branch_on_classification` | **informational-only** (excluded from verification evidence count, #6521) | branch on `classification` inside `owner_only_gate`, `require_profile_editor_in_tx`, or `usage::visible` |
+//! | `existing_call_edit_and_usage_permission_gates_do_not_branch_on_classification` | **informational-only** (excluded from verification evidence count, #6521; edit gate wired in #6651) | branch on `classification` inside `owner_only_gate` or `usage::visible` |
 //! | `classification_parser_does_not_inspect_invocation_scope_or_subscription_login` | #6470 #5 (structural) | read `invocation_scope` or `subscription_harness` inside `parse_stored_classification` |
 //! | `backfill_lockdown_block_matches_across_bootstrap_role_files` | #6521 AC3 (static) | drift or drop the `agent-classification-backfill-lockdown` block in bootstrap role files |
 //! | `guest_notice_constants_match_between_agent_and_messaging_crates` | #6521 AC4 (static) | diverge `GUEST_NON_OWNER_NOTICE_BODY` / `SUBSCRIPTION_NOTICE_SOURCE` between `momo-agent` and `momo-messaging` |
@@ -55,8 +55,9 @@ use uuid::Uuid;
 // ---------------------------------------------------------------------------
 
 /// Informational-only source check (excluded from security verification
-/// evidence count per #6521): notes that existing call, profile-edit, and
-/// usage-visibility helpers do not yet branch on `classification`.
+/// evidence count per #6521): notes that call and usage-visibility helpers do
+/// not yet branch on `classification`. (`require_profile_editor_in_tx` was
+/// wired to `classification` in #6651 / ADR-0229 R03 · R04.)
 #[test]
 fn existing_call_edit_and_usage_permission_gates_do_not_branch_on_classification() {
     let subscription_src = include_str!("../../../crates/momo-agent/src/subscription.rs");
@@ -70,19 +71,6 @@ fn existing_call_edit_and_usage_permission_gates_do_not_branch_on_classification
     assert!(
         !gate_body.contains("classification"),
         "owner_only_gate must not change call permission judgement in #6470"
-    );
-
-    let agents_src = include_str!("../src/routes/agents.rs");
-    let edit_start = agents_src
-        .find("pub(crate) async fn require_profile_editor_in_tx(")
-        .expect("require_profile_editor_in_tx present");
-    let edit_end = agents_src[edit_start..]
-        .find("pub async fn rename(")
-        .expect("rename fn present");
-    let edit_body = &agents_src[edit_start..edit_start + edit_end];
-    assert!(
-        !edit_body.contains("classification"),
-        "require_profile_editor_in_tx must not change edit permission judgement in #6470"
     );
 
     let usage_src = include_str!("../src/routes/usage.rs");

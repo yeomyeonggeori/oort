@@ -228,19 +228,23 @@ pub use card_suggest::{
     COMMAND_AI_CONNECT, SUGGESTABLE_COMMANDS,
 };
 pub use classification::{
-    active_co_managing_owner_in_tx, authorize_agent_registration, classify_legacy_agent_row,
-    co_managing_owner_authorizes, is_active_co_managing_owner_in_tx,
-    is_active_non_guest_human_in_tx, load_agent_classification_in_tx, member_qualification_in_tx,
+    active_co_managing_owner_in_tx, admin_can_manage_personal_agent_owner,
+    agent_connection_manager_authorizes, agent_editor_allows_in_tx, agent_editor_authorizes,
+    authorize_agent_registration, classify_legacy_agent_row, co_managing_owner_authorizes,
+    decide_personal_agent_pause, is_active_co_managing_owner_in_tx,
+    is_active_non_guest_human_in_tx, load_agent_classification_in_tx,
+    load_agent_edit_subject_in_tx, load_agent_subject_any_status_in_tx, member_qualification_in_tx,
     parse_stored_classification, pending_guard_allows, registrant_qualifies, resolve_agent_axes,
     resolve_auth_location, resolve_execution_place, AgentAuthLocation, AgentAuthLocationInput,
-    AgentAxisInput, AgentClassification, AgentClassificationStatus, AgentExecutionPlace,
-    AgentInvocationScope, AgentReadAxes, AgentRegistrationMetadata, AgentRegistrationPlan,
-    ClassificationPendingReason, ClassificationSource, LegacyAgentEvidence,
+    AgentAxisInput, AgentClassification, AgentClassificationStatus, AgentEditSubject,
+    AgentExecutionPlace, AgentInvocationScope, AgentReadAxes, AgentRegistrationMetadata,
+    AgentRegistrationPlan, ClassificationPendingReason, ClassificationSource, LegacyAgentEvidence,
     LegacyClassificationDecision, MemberQualificationFacts, PendingBlockedAction,
-    RegistrationCallerRole, RegistrationRefusal, CODE_CLASSIFICATION_PENDING,
-    CODE_OWNER_ONLY_REQUIRES_PERSONAL_CLASSIFICATION,
-    CODE_PERSONAL_CLASSIFICATION_REQUIRES_OWNER_ONLY, COHOSTED_HERMES_BASE_URL,
-    EXECUTION_MODE_DEDICATED_RUNNER, EXECUTION_MODE_HOSTED_DIAL_IN, EXECUTION_MODE_MEMBER_HOST,
+    PersonalPauseDecision, RegistrationCallerRole, RegistrationRefusal,
+    CODE_CLASSIFICATION_PENDING, CODE_OWNER_ONLY_REQUIRES_PERSONAL_CLASSIFICATION,
+    CODE_PERSONAL_AGENT_ADMIN_PAUSED, CODE_PERSONAL_CLASSIFICATION_REQUIRES_OWNER_ONLY,
+    COHOSTED_HERMES_BASE_URL, EXECUTION_MODE_DEDICATED_RUNNER, EXECUTION_MODE_HOSTED_DIAL_IN,
+    EXECUTION_MODE_MEMBER_HOST,
 };
 pub use decider::{
     action_required_role, decider_gate, gate_plan, pinned_expression_subject, pinned_target_agent,
@@ -320,11 +324,13 @@ pub use personal::{
 };
 pub use provisioning::{
     agent_owner_in_tx, create_agent_identity_in_tx, default_enabled_tools,
-    load_agent_model_policy_in_tx, load_agent_profile_in_tx, normalized_model,
-    normalized_system_prompt, reject_credential_shaped_fields, set_agent_model_source_in_tx,
-    set_agent_paused_in_tx, set_agent_thread_reply_wake_in_tx, upsert_agent_profile_in_tx,
-    validate_agent_profile, validated_config, AgentCreation, AgentMember, AgentProfile,
-    AgentProfileSpec, AgentSpecInvalid, ModelSource, NewAgentMember, DEFAULT_ENABLED_TOOLS,
+    is_agent_admin_paused_in_tx, load_agent_model_policy_in_tx, load_agent_profile_in_tx,
+    lock_agent_pause_state_in_tx, normalized_model, normalized_system_prompt,
+    reject_credential_shaped_fields, set_agent_model_source_in_tx, set_agent_paused_in_tx,
+    set_agent_paused_with_admin_flag_in_tx, set_agent_thread_reply_wake_in_tx,
+    upsert_agent_profile_in_tx, validate_agent_profile, validated_config, AgentCreation,
+    AgentMember, AgentPauseMutation, AgentPauseState, AgentProfile, AgentProfileSpec,
+    AgentSpecInvalid, ModelSource, NewAgentMember, DEFAULT_ENABLED_TOOLS,
 };
 pub use routing::{
     validate_request_routing, RequestedRouting, RoutingInvalid, MAX_ROUTING_MODEL_LENGTH,
