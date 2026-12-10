@@ -286,6 +286,36 @@ export const catalog: MessageCatalog = {
       "value": "Ce qui est mémorisé"
     }
   ],
+  "aiHub.modelsKeys.groupMineNote": [
+    {
+      "type": 0,
+      "value": "Enregistré sur cet appareil uniquement"
+    }
+  ],
+  "aiHub.modelsKeys.keyMore": [
+    {
+      "type": 0,
+      "value": "Plus d'actions pour cette clé"
+    }
+  ],
+  "aiHub.modelsKeys.summaryRestingReason": [
+    {
+      "type": 0,
+      "value": "Les résumés de canal ne sont pas créés tant qu'aucune AI n'est choisie ici. La mémoire d'équipe n'ajoute pas non plus de nouveaux résumés."
+    }
+  ],
+  "aiHub.modelsKeys.tableDescription": [
+    {
+      "type": 0,
+      "value": "L'AI que chaque fonction utilise en premier. Chaque ligne indique ce qui se passe si vous n'en choisissez pas."
+    }
+  ],
+  "aiHub.modelsKeys.tableTitle": [
+    {
+      "type": 0,
+      "value": "Quelle AI pour quoi"
+    }
+  ],
   "aiHub.overview.agentsDescription": [
     {
       "type": 0,

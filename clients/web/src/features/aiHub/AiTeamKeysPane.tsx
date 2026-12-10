@@ -1,8 +1,18 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Plus } from "lucide-react";
+import { ChevronRight, KeyRound, MoreHorizontal, Plus, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/design/ui/button";
+import { Card } from "@/design/ui/card";
+import { CardHead } from "@/design/ui/card-head";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/design/ui/dropdown-menu";
+import { IconButton } from "@/design/ui/icon-button";
+import { PermissionIndicator } from "@/design/ui/permission-indicator";
+import { Tooltip } from "@/design/ui/tooltip";
 import { cn } from "@/design/lib/cn";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useMemoryNotice } from "@/features/memory/useMemory";
+import { judgeAiMemoryStatus } from "@momo/core/features/ai/aiHubMemoryModel";
+import { isSurfaceProvided, serverSaysAbsent } from "@momo/core/features/capabilities/serverSurfaces";
 import { InlineBanner, Skeleton } from "@/features/common/States";
 import {
   AI_TEAM_KEYS_COPY,
@@ -60,10 +70,15 @@ import { TeamAiNextStepCard } from "./TeamAiNextStepCard";
 import { BlockedReason, type BlockedFrame } from "@/features/common/BlockedReason";
 
 // =============================================================================
-// 「팀 AI 키」 구획 (AIH-6, #3400, 플랜 §8-6, 시안 panel-team-keys).
+// 「모델과 키」 탭 (AIH-6, #3400, 플랜 §8-6 · 시안 10 H4, #6741).
 //
-// 위: 넣어 둔 키 표(AI 회사 · 키 · 쓰는 곳 · 상태). 가운데: 기본 AI 표(기능마다 누구를
-// 위한 것인지, 어떤 AI로, 고르지 않으면 무슨 일이 일어나는지). 아래: 「개인 API 키」(운영자 발급·회수, #3469).
+// 카드 차례(문서 차례 그대로): ① 「무엇에 어느 AI를 쓰나」 표(기능마다 어떤 AI로, 고르지 않으면
+// 무슨 일이 일어나는지 — 「팀 모두」 / 「나만」 묶음) ② 팀 AI 키(넣어 둔 키 표: AI 회사 · 키 · 쓰는 곳 · 상태)
+// ③ 같은 서버의 Hermes(라우트가 넘긴 자리, ADR-0203 증보 2026-12-05) ④ 다음 걸음 · 도우미 · 한도 ·
+// 「개인 API 키」(운영자 발급·회수, #3469). ④는 속을 그대로 두고 면만 구획 카드다.
+//
+// 「첫 인사 · 채널 요약」 줄의 「요약 쉬는 중」은 기억 탭 · 탭의 점과 같은 판정(`judgeAiMemoryStatus`)을 읽는다:
+// 기억 고지(모든 사람 멤버가 읽음)라 운영자가 아닌 멤버도 같은 사실을 본다. 새 요청은 없다(라우트와 같은 캐시).
 //
 // 새 API는 없다. 쿼리 키와 함수는 AI(`AiLinkSection`)과 같아서 두 화면이 같은
 // 캐시를 본다. 폼(`TeamKeyForm`)·끊기 확인(`TeamUnlinkDialog`)·확인 결과(`ProbeAnswer`)도 같은
@@ -93,20 +108,25 @@ interface PaneProps {
   offline: boolean;
   workspaceId: string;
   memberId: string;
+  /**
+   * 셋째 카드 자리: 같은 서버의 Hermes(ADR-0203 증보 2026-12-05). 보일지는 라우트(`showsCohostedHermesInAiHubTab`)와
+   * 카드 자신(서버 답: 운영자가 아니면 그리지 않음)이 정한다. 이 탭은 자리만 준다.
+   */
+  cohosted?: ReactNode;
 }
 
-function PaneHead() {
-  const entry = glossaryEntry(aiHubSection("teamKeys").glossaryId);
-  return (
-    <div className="mb-6 flex min-w-0 flex-col gap-1" data-testid="ai-hub-pane-teamKeys">
-      <h2 className="text-display font-bold text-ink">{entry.term}</h2>
-      <p className="max-w-2xl break-keep text-body text-ink-muted">{entry.meaning}</p>
-    </div>
-  );
-}
-
-export function AiTeamKeysPane({ offline, workspaceId, memberId }: PaneProps) {
+export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null }: PaneProps) {
   const client = useQueryClient();
+  const formatMessage = useFormatMessage();
+  const keysEntry = glossaryEntry(aiHubSection("teamKeys").glossaryId);
+  // 「요약 쉬는 중」(시안 10 H4): 기억 탭 · 탭의 점과 한 판정. 기억을 싣지 않는 서버에서는 서지 않는다.
+  const memoryProvided = isSurfaceProvided("teamMemory");
+  const memoryNotice = useMemoryNotice(workspaceId, memoryProvided);
+  const summaryResting =
+    memoryProvided &&
+    !serverSaysAbsent(memoryNotice.error) &&
+    memoryNotice.data !== undefined &&
+    judgeAiMemoryStatus(memoryNotice.data).summaryPaused;
   const browserTab = myAccountsBrowserTab(useSubscriptionEntryState(), IS_TAURI);
   const linkQuery = useQuery({ queryKey: ["settings", "provider-link"], queryFn: fetchProviderLink, retry: false });
   const operator = linkQuery.isSuccess;
@@ -136,12 +156,12 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId }: PaneProps) {
   const [chainOpen, setChainOpen] = useState(false);
   const [chainPending, setChainPending] = useState(false);
   const addRef = useRef<HTMLButtonElement>(null);
-  const editRef = useRef<HTMLButtonElement>(null);
-  const unlinkRef = useRef<HTMLButtonElement>(null);
+  // 「키 바꾸기 · 연결 끊기」는 ⋯ 메뉴 안에 있다: 폼이 닫히거나 끊기 창이 닫히면 초점은 ⋯ 단추로 돌아온다.
+  const moreRef = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(false);
 
   useEffect(() => {
-    if (wasEditing.current && !editing) (editRef.current ?? addRef.current)?.focus({ preventScroll: true });
+    if (wasEditing.current && !editing) (moreRef.current ?? addRef.current)?.focus({ preventScroll: true });
     wasEditing.current = editing;
   }, [editing]);
 
@@ -249,11 +269,65 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId }: PaneProps) {
     check.mutate();
   }
 
+  const showAdd = operator && link !== undefined && !hasRow && !editing;
+
   return (
-    <div className="flex min-w-0 flex-col gap-8" data-testid="ai-team-keys">
-      <div className="flex min-w-0 flex-col">
-        <PaneHead />
-        {offline && <AiOfflineBanner />}
+    <div className="flex min-w-0 flex-col gap-4" data-testid="ai-team-keys">
+      {offline && <AiOfflineBanner />}
+
+      {/* ① 무엇에 어느 AI를 쓰나 — 이 탭의 첫 카드(시안 10 H4). */}
+      <Card
+        role="group"
+        aria-labelledby="ai-team-defaults-title"
+        className="flex min-w-0 flex-col gap-admin-card-gap p-card"
+        data-testid="ai-defaults"
+      >
+        <CardHead
+          icon={<SlidersHorizontal aria-hidden="true" />}
+          title={formatMessage("aiHub.modelsKeys.tableTitle")}
+          titleId="ai-team-defaults-title"
+        />
+        <p className="break-keep text-label text-ink-muted">{formatMessage("aiHub.modelsKeys.tableDescription")}</p>
+        <AiDefaultsTable
+          variant="hub"
+          teamKey={defaultsTeamKey}
+          operator={operatorAnswer}
+          browserTab={browserTab}
+          team={teamDefaults}
+          summaryResting={summaryResting}
+        />
+      </Card>
+
+      {/* ② 팀 AI 키 — 카드 제목은 용어집 낱말 그대로(ADR-0198 증보 3). */}
+      <Card
+        role="group"
+        aria-labelledby="ai-team-keys-card-title"
+        className="flex min-w-0 flex-col gap-admin-card-gap p-card"
+        data-testid="ai-hub-pane-teamKeys"
+      >
+        <CardHead
+          icon={<KeyRound aria-hidden="true" />}
+          title={keysEntry.term}
+          titleId="ai-team-keys-card-title"
+          trailing={
+            showAdd ? (
+              <Button
+                ref={addRef}
+                type="button"
+                size="sm"
+                className="tap-target"
+                onClick={() => setEditing(true)}
+                data-testid="ai-team-add"
+              >
+                <Plus aria-hidden="true" />
+                {AI_TEAM_KEYS_COPY.addKey}
+              </Button>
+            ) : (
+              <PermissionIndicator scope="operator" testId="ai-team-keys-permission" />
+            )
+          }
+        />
+        <p className="max-w-2xl break-keep text-label text-ink-muted">{keysEntry.meaning}</p>
         {linkQuery.isPending ? (
           <Skeleton ready={false} rows={3} className="py-3" />
         ) : denied ? (
@@ -266,27 +340,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId }: PaneProps) {
             testId="ai-team-keys-error"
           />
         ) : link ? (
-          <section aria-labelledby="ai-team-keys-title" className="flex min-w-0 flex-col" data-testid="ai-team-keys-table">
-            <div className="flex min-w-0 flex-wrap items-center gap-3 border-b border-line pb-2">
-              <h3 id="ai-team-keys-title" className="text-body font-bold text-ink">
-                {AI_TEAM_KEYS_COPY.keysHeading}
-              </h3>
-              <span className="text-meta text-ink-muted">{AI_TEAM_KEYS_COPY.keysSubtitle}</span>
-              <span className="flex-1" />
-              {!hasRow && !editing && (
-                <Button
-                  ref={addRef}
-                  type="button"
-                  size="sm"
-                  className="tap-target"
-                  onClick={() => setEditing(true)}
-                  data-testid="ai-team-add"
-                >
-                  <Plus aria-hidden="true" />
-                  {AI_TEAM_KEYS_COPY.addKey}
-                </Button>
-              )}
-            </div>
+          <div className="flex min-w-0 flex-col" data-testid="ai-team-keys-table">
             <div
               className={cn("hidden gap-3 border-b border-line px-2 py-2 text-meta text-ink-muted", hasRow && "sm:grid", COLS)}
               aria-hidden="true"
@@ -324,60 +378,73 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId }: PaneProps) {
                   actions={
                     editing ? null : (
                       <>
+                        {/* 키 줄 밖에 서는 단추는 「연결 확인」 하나다. 바꾸기 · 끊기는 ⋯ 메뉴 안(시안 10 H4). */}
                         {!legacy && (
-                          <>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              aria-disabled={checkLocked || undefined}
-                              aria-busy={check.isPending || undefined}
-                              aria-describedby={offline ? OFFLINE_NOTE_ID : undefined}
-                              className={cn("tap-target bg-surface shadow-sm", checkLocked && "opacity-50")}
-                              onClick={() => {
-                                if (checkLocked || check.isPending) return;
-                                setJustSaved(false);
-                                check.mutate();
-                              }}
-                              data-testid="ai-link-check"
-                            >
-                              {check.isPending ? "확인 중" : probe && probe.reason !== PROBE_NOT_RUN ? "다시 확인" : "연결 확인"}
-                            </Button>
-                            <Button
-                              ref={editRef}
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              aria-disabled={offline || undefined}
-                              aria-describedby={offline ? OFFLINE_NOTE_ID : undefined}
-                              className={cn("tap-target bg-surface shadow-sm", offline && "opacity-50")}
-                              onClick={() => {
-                                if (!offline) setEditing(true);
-                              }}
-                              data-testid="ai-link-edit"
-                            >
-                              {configured ? "키 바꾸기" : AI_TEAM_KEYS_COPY.addKey}
-                            </Button>
-                          </>
-                        )}
-                        {configured && (
                           <Button
-                            ref={unlinkRef}
                             type="button"
                             variant="ghost"
                             size="sm"
-                            aria-disabled={unlinkLocked || undefined}
-                            aria-haspopup="dialog"
-                            className={cn("tap-target bg-surface text-danger shadow-sm", unlinkLocked && "opacity-50")}
+                            aria-disabled={checkLocked || undefined}
+                            aria-busy={check.isPending || undefined}
+                            aria-describedby={offline ? OFFLINE_NOTE_ID : undefined}
+                            className={cn("tap-target bg-surface shadow-sm", checkLocked && "opacity-50")}
                             onClick={() => {
-                              if (unlinkLocked) return;
-                              unlink.reset();
-                              setUnlinkOpen(true);
+                              if (checkLocked || check.isPending) return;
+                              setJustSaved(false);
+                              check.mutate();
                             }}
-                            data-testid="ai-link-unlink"
+                            data-testid="ai-link-check"
                           >
-                            연결 끊기
+                            {check.isPending ? "확인 중" : probe && probe.reason !== PROBE_NOT_RUN ? "다시 확인" : "연결 확인"}
                           </Button>
+                        )}
+                        {(!legacy || configured) && (
+                          <DropdownMenu>
+                            <Tooltip label={formatMessage("aiHub.modelsKeys.keyMore")} side="bottom">
+                              <DropdownMenuTrigger asChild>
+                                <IconButton
+                                  ref={moreRef}
+                                  size="sm"
+                                  variant="ghost"
+                                  label={formatMessage("aiHub.modelsKeys.keyMore")}
+                                  tooltip={false}
+                                  className="tap-target rounded-md"
+                                  data-testid="ai-link-row-more"
+                                >
+                                  <MoreHorizontal className="size-4" aria-hidden="true" />
+                                </IconButton>
+                              </DropdownMenuTrigger>
+                            </Tooltip>
+                            <DropdownMenuContent align="end" data-testid="ai-link-row-menu">
+                              {!legacy && (
+                                <DropdownMenuItem
+                                  disabled={offline}
+                                  aria-describedby={offline ? OFFLINE_NOTE_ID : undefined}
+                                  onSelect={() => {
+                                    if (!offline) setEditing(true);
+                                  }}
+                                  data-testid="ai-link-edit"
+                                >
+                                  {configured ? "키 바꾸기" : AI_TEAM_KEYS_COPY.addKey}
+                                </DropdownMenuItem>
+                              )}
+                              {configured && (
+                                <DropdownMenuItem
+                                  tone="danger"
+                                  disabled={unlinkLocked}
+                                  aria-describedby={offline ? OFFLINE_NOTE_ID : undefined}
+                                  onSelect={() => {
+                                    if (unlinkLocked) return;
+                                    unlink.reset();
+                                    setUnlinkOpen(true);
+                                  }}
+                                  data-testid="ai-link-unlink"
+                                >
+                                  연결 끊기
+                                </DropdownMenuItem>
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         )}
                       </>
                     )
@@ -483,7 +550,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId }: PaneProps) {
                   if (!open && unlink.isPending) return;
                   setUnlinkOpen(open);
                 }}
-                opener={unlinkRef}
+                opener={moreRef}
                 workspaceId={workspaceId}
                 rowName={rowName}
                 legacy={legacy}
@@ -496,28 +563,16 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId }: PaneProps) {
                 }}
               />
             )}
-          </section>
+          </div>
         ) : null}
-      </div>
+      </Card>
 
+      {/* ③ 같은 서버의 Hermes — 라우트가 이 탭에 넘긴 자리. */}
+      {cohosted}
+
+      {/* ④ 나머지: 속은 그대로, 면만 구획 카드. */}
       <TeamAiNextStepCard workspaceId={workspaceId} offline={offline} />
       <TeamAiHelperCard workspaceId={workspaceId} />
-      <section aria-labelledby="ai-team-defaults-title" className="flex min-w-0 flex-col" data-testid="ai-defaults">
-        <div className="flex min-w-0 flex-wrap items-baseline gap-3 border-b border-line pb-2">
-          <h3 id="ai-team-defaults-title" className="text-body font-bold text-ink">
-            {AI_TEAM_KEYS_COPY.defaultsHeading}
-          </h3>
-          <span className="text-meta text-ink-muted">{AI_TEAM_KEYS_COPY.defaultsSubtitle}</span>
-        </div>
-        <AiDefaultsTable
-          variant="hub"
-          teamKey={defaultsTeamKey}
-          operator={operatorAnswer}
-          browserTab={browserTab}
-          team={teamDefaults}
-        />
-      </section>
-
       <TeamAiLimitsSection workspaceId={workspaceId} offline={offline} />
 
       {link && !denied && !linkQuery.isError && !linkQuery.isPending && (
@@ -617,7 +672,7 @@ function NonOperatorNotice({ workspaceId, memberId }: { workspaceId: string; mem
   );
   const first = operators[0];
   return (
-    <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-line bg-surface p-4" role="status" data-testid="operator-notice">
+    <div className="flex min-w-0 flex-col gap-3" role="status" data-testid="operator-notice">
       <p className="break-keep text-body text-ink" data-testid="ai-team-keys-readonly">
         {teamKeyOperatorOnlyNotice(operators.length === 1 ? first.displayName : null)}
       </p>

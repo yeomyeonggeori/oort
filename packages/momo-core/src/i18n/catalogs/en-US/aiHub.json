@@ -75,5 +75,10 @@
   "aiHub.memory.errorLoadFailed": "Could not load memory status. Please try again shortly.",
   "aiHub.memory.errorRetry": "Try again",
   "aiHub.memory.errorForbidden": "Only human members can view team memory status.",
-  "aiHub.memory.offlineCached": "Offline. Showing the last loaded memory status."
+  "aiHub.memory.offlineCached": "Offline. Showing the last loaded memory status.",
+  "aiHub.modelsKeys.tableTitle": "Which AI does what",
+  "aiHub.modelsKeys.tableDescription": "The AI each feature tries first. Each row says what happens if you don't choose one.",
+  "aiHub.modelsKeys.groupMineNote": "Saved on this device only",
+  "aiHub.modelsKeys.summaryRestingReason": "Channel summaries aren't made until an AI is chosen here. Team memory isn't adding new summaries either.",
+  "aiHub.modelsKeys.keyMore": "More for this key"
 }

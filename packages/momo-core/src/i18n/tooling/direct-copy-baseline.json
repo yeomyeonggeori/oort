@@ -898,7 +898,7 @@
     "clients/web/src/features/workspace/shared/StaleWorkspaceNameConflict.tsx": {"ko": 0, "en": 0},
     "packages/momo-core/src/design/wallpaper.ts": {"ko": 37, "en": 0},
     "packages/momo-core/src/features/agents/runPhase.ts": {"ko": 37, "en": 0},
-    "packages/momo-core/src/features/ai/aiHubModel.ts": {"ko": 429, "en": 0},
+    "packages/momo-core/src/features/ai/aiHubModel.ts": {"ko": 426, "en": 0},
     "packages/momo-core/src/features/ai/harnessCard.ts": {"ko": 0, "en": 0},
     "packages/momo-core/src/features/ai/personalKeys.ts": {"ko": 34, "en": 0},
     "packages/momo-core/src/features/attachments/model.ts": {"ko": 0, "en": 0},

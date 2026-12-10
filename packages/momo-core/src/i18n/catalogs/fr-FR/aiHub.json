@@ -75,5 +75,10 @@
   "aiHub.memory.errorLoadFailed": "Impossible de charger l'état de la mémoire. Veuillez réessayer sous peu.",
   "aiHub.memory.errorRetry": "Réessayer",
   "aiHub.memory.errorForbidden": "Seuls les membres humains peuvent consulter l'état de la mémoire d'équipe.",
-  "aiHub.memory.offlineCached": "Hors ligne. Affichage du dernier état de mémoire reçu."
+  "aiHub.memory.offlineCached": "Hors ligne. Affichage du dernier état de mémoire reçu.",
+  "aiHub.modelsKeys.tableTitle": "Quelle AI pour quoi",
+  "aiHub.modelsKeys.tableDescription": "L'AI que chaque fonction utilise en premier. Chaque ligne indique ce qui se passe si vous n'en choisissez pas.",
+  "aiHub.modelsKeys.groupMineNote": "Enregistré sur cet appareil uniquement",
+  "aiHub.modelsKeys.summaryRestingReason": "Les résumés de canal ne sont pas créés tant qu'aucune AI n'est choisie ici. La mémoire d'équipe n'ajoute pas non plus de nouveaux résumés.",
+  "aiHub.modelsKeys.keyMore": "Plus d'actions pour cette clé"
 }

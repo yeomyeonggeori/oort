@@ -286,6 +286,36 @@ export const catalog: MessageCatalog = {
       "value": "何が記憶されるか"
     }
   ],
+  "aiHub.modelsKeys.groupMineNote": [
+    {
+      "type": 0,
+      "value": "このデバイスにだけ保存されます"
+    }
+  ],
+  "aiHub.modelsKeys.keyMore": [
+    {
+      "type": 0,
+      "value": "このキーのその他の操作"
+    }
+  ],
+  "aiHub.modelsKeys.summaryRestingReason": [
+    {
+      "type": 0,
+      "value": "ここで AI を選ぶまで、チャンネルの要約は作成されません。チームの記憶にも新しい要約は追加されません。"
+    }
+  ],
+  "aiHub.modelsKeys.tableDescription": [
+    {
+      "type": 0,
+      "value": "機能ごとに最初に使う AI です。選ばなかった場合にどうなるかは各行に書かれています。"
+    }
+  ],
+  "aiHub.modelsKeys.tableTitle": [
+    {
+      "type": 0,
+      "value": "どの機能にどの AI を使うか"
+    }
+  ],
   "aiHub.overview.agentsDescription": [
     {
       "type": 0,

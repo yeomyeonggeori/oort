@@ -4231,6 +4231,30 @@
 @container (width >= 520px) {
   .ai-default-row > [data-slot="who"] { justify-self: start; }
 }
+/* 「모델과 키」의 「무엇에 어느 AI를 쓰나」 줄 (시안 10 H4, #6741): 이름 / 고르개 두 칸, 그 밑에 까닭 띠(있을 때).
+ * 폭 판정은 묶음 목록(`@container`)이다: 640 아래(창 900의 본문 카드)에서는 이름 위 · 고르개 아래 두 층으로 접힌다.
+ * 누구 몫인지는 줄이 아니라 묶음 머리가 말해서 「누구」 칸이 없다. */
+@utility ai-default-row-hub {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "feature"
+    "choice"
+    "band";
+  column-gap: var(--spacing-4);
+  row-gap: var(--spacing-2);
+  align-items: start;
+
+  @container (width >= 640px) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    grid-template-areas:
+      "feature choice"
+      "band band";
+  }
+}
+.ai-default-row-hub > [data-slot="feature"] { grid-area: feature; }
+.ai-default-row-hub > [data-slot="choice"] { grid-area: choice; }
+.ai-default-row-hub > [data-slot="band"] { grid-area: band; }
 /* 로고 칸 36 / 곁판 머리 44 (시안 `.lg`, `.ah .lg`). */
 @utility ai-logo {
   inline-size: 36px;

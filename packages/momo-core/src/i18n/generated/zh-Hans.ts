@@ -286,6 +286,36 @@ export const catalog: MessageCatalog = {
       "value": "会记住哪些内容"
     }
   ],
+  "aiHub.modelsKeys.groupMineNote": [
+    {
+      "type": 0,
+      "value": "仅保存在此设备上"
+    }
+  ],
+  "aiHub.modelsKeys.keyMore": [
+    {
+      "type": 0,
+      "value": "此密钥的更多操作"
+    }
+  ],
+  "aiHub.modelsKeys.summaryRestingReason": [
+    {
+      "type": 0,
+      "value": "在这里选择 AI 之前，不会生成频道摘要。团队记忆也不会添加新的摘要。"
+    }
+  ],
+  "aiHub.modelsKeys.tableDescription": [
+    {
+      "type": 0,
+      "value": "每项功能优先使用的 AI。不选择时会怎样，每一行都写明了。"
+    }
+  ],
+  "aiHub.modelsKeys.tableTitle": [
+    {
+      "type": 0,
+      "value": "哪项功能用哪个 AI"
+    }
+  ],
   "aiHub.overview.agentsDescription": [
     {
       "type": 0,
