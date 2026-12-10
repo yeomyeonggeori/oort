@@ -45,6 +45,8 @@ pub use tools::{
 };
 // #6069 (ADR-0218 증보 13 §19, ADR-0162 D3): the register tool, its refusal words and its body budget.
 pub use tools::{RegisterRefusal, TOOL_EXPRESSION_REGISTER};
+// ADR-0162 증보 11 OA4 (#6793): the one place an Agent Port tool's read-only hint is derived.
+pub use tools::{agent_port_read_only, AGENT_PORT_READ_SCOPES, AGENT_PORT_READ_SCOPE_WRITERS};
 // #6068 (ADR-0162 증보 8): the agent's own reaction and the expression names it may use.
 pub use tools::{
     ReactionRefusal, AGENT_REACTION_TOOLS, MAX_REACTION_EMOJI_BYTES, REACTION_REFUSAL_REASONS,

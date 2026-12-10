@@ -32,7 +32,7 @@ const EXPECTED_ROLE_LABELS_KO: [&str; 7] = [
     "운영자",
 ];
 
-const EXPECTED_ROW_COUNT: usize = 78;
+const EXPECTED_ROW_COUNT: usize = 95;
 const EXPECTED_ROLE_COUNT: usize = 7;
 const EXPECTED_CELL_COUNT: usize = EXPECTED_ROW_COUNT * EXPECTED_ROLE_COUNT;
 const MIN_VERIFIED_ROWS: usize = 5;
@@ -535,7 +535,7 @@ fn validate_matrix_doc(
         || doc.source.role_count != EXPECTED_ROLE_COUNT
         || doc.source.cell_count != EXPECTED_CELL_COUNT
     {
-        errors.push("source counts must be 78 / 7 / 546".to_string());
+        errors.push("source counts must be 95 / 7 / 665".to_string());
     }
 
     // Messenger map header contract (AC7)
@@ -732,7 +732,7 @@ fn validate_matrix_doc(
         }
     }
     if actual_ids.len() == EXPECTED_ROW_COUNT && actual_ids != expected_ids {
-        errors.push("rows must be ordered R01..R78".to_string());
+        errors.push("rows must be ordered R01..R95".to_string());
     }
     if total_cells != EXPECTED_CELL_COUNT {
         errors.push(format!(
@@ -786,11 +786,11 @@ fn permission_matrix_golden_file_satisfies_schema_ledger_and_real_test_refs() {
     let doc = load_golden();
     let stats = validate_matrix_doc(&doc, &server_rust_root())
         .unwrap_or_else(|errs| panic!("permission matrix validation failed:\n{}", errs.join("\n")));
-    assert_eq!(stats.rows, 78);
-    assert_eq!(stats.cells, 546);
-    assert_eq!(stats.conditional_rows, 57);
+    assert_eq!(stats.rows, 95);
+    assert_eq!(stats.cells, 665);
+    assert_eq!(stats.conditional_rows, 69);
     assert_eq!(stats.verified_rows, 8);
-    assert_eq!(stats.unverified_rows, 70);
+    assert_eq!(stats.unverified_rows, 87);
     assert_eq!(stats.passing_rows, stats.verified_rows);
 }
 
@@ -931,11 +931,11 @@ fn negative_control_mixed_ledger_and_duplicate_or_missing_rows_are_rejected() {
         .iter()
         .any(|e| e.contains("must not list verified tests")));
 
-    // 3. duplicate row (replacing R78 with R77)
+    // 3. duplicate row (replacing R95 with R94)
     let mut doc = load_golden();
-    let r77 = doc.rows[76].clone();
-    doc.rows[77] = r77;
+    let r94 = doc.rows[93].clone();
+    doc.rows[94] = r94;
     let errs = validate_matrix_doc(&doc, &server_rust_root()).unwrap_err();
-    assert!(errs.iter().any(|e| e.contains("duplicate row id: R77")));
-    assert!(errs.iter().any(|e| e.contains("missing row id: R78")));
+    assert!(errs.iter().any(|e| e.contains("duplicate row id: R94")));
+    assert!(errs.iter().any(|e| e.contains("missing row id: R95")));
 }
