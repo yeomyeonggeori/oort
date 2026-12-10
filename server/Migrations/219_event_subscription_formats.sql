@@ -1,3 +1,4 @@
+-- 나가는 이벤트 구독의 받는 꼴(oort · Slack · Discord)과 Slack · Discord 주소의 봉인 저장 — event_subscription에 열 · CHECK만 더함 (#6714, ADR-0233 D9)
 -- =============================================================================
 -- Outbound event subscription formats (`oort` | `slack` | `discord`) and
 -- AEAD-sealed webhook URLs for unsigned third-party formats (#6714 / ADR-0233 D9).

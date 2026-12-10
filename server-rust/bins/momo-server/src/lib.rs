@@ -439,6 +439,10 @@ pub struct AppState {
     /// **default** egress policy (public addresses only); `main.rs` replaces
     /// it with the operator's policy, tests with a loopback-permitting one.
     pub provider_probe: Arc<routes::provider_link::ProviderProbeState>,
+    /// ADR-0228 D4 금1 ②-1 (#6665) — mutually-authenticated internal client
+    /// that delegates model key sealing to `momo-agent-worker`. Default `None`
+    /// (fails closed with 503 `model_vault_sealer_unavailable` and 0 DB writes).
+    pub model_vault_sealer: Option<Arc<dyn momo_provider_probe::ModelVaultSealClient>>,
     /// ADR-0203 (#3883) — the operator's declaration about a co-hosted agent
     /// (`HERMES_BASE_URL` set, tool-lock attested). Default: nothing declared,
     /// which keeps the whole feature silent and offline.
@@ -541,6 +545,7 @@ impl AppState {
                     routes::provider_link::PROBE_TIMEOUT,
                 ),
             ))),
+            model_vault_sealer: None,
             github: Arc::new(routes::github_app::GithubAppState::default()),
             login_relay: Arc::new(routes::login_relay::LoginRelayState::new(
                 config::LoginRelayConfig::default(),
@@ -569,6 +574,16 @@ impl AppState {
         table: momo_expressions::media::RenditionTable,
     ) -> Self {
         self.expression_rendition_table = table;
+        self
+    }
+
+    /// ADR-0228 D4 금1 ②-1 (#6665) — attach the internal model vault seal client
+    /// talking to `momo-agent-worker`.
+    pub fn with_model_vault_sealer(
+        mut self,
+        sealer: Arc<dyn momo_provider_probe::ModelVaultSealClient>,
+    ) -> Self {
+        self.model_vault_sealer = Some(sealer);
         self
     }
 
@@ -1503,7 +1518,7 @@ pub fn build_app(state: AppState) -> Router {
         // must stay byte-identical to `momo_auth::dev_token::DEV_ROUTE_TABLE`.
         .route(
             "/v1/workspaces/{ws}/dev-access",
-            get(routes::dev_access::policy),
+            get(routes::dev_access::policy).patch(routes::dev_access::update_policy),
         )
         .route(
             "/v1/workspaces/{ws}/dev-access/credentials",
@@ -2741,6 +2756,13 @@ pub fn build_app(state: AppState) -> Router {
         // operator's configuration.
         .route(
             "/.well-known/oauth-protected-resource/v1/mcp/agent-port",
+            get(routes::agent_port_oauth::protected_resource),
+        )
+        // ADR-0162 증보 11 OA2: the path-less address a client tries after the path-ful one
+        // serves the same one document (the Agent Port's resource and no other), and is 404
+        // exactly when that one is.
+        .route(
+            "/.well-known/oauth-protected-resource",
             get(routes::agent_port_oauth::protected_resource),
         )
         .route(
