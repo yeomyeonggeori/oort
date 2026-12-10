@@ -1260,6 +1260,21 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/channels/{ch}/attachments/{attachment}/poster",
             get(routes::attachment_media::poster),
         )
+        // ADR-0231 D1 · D6 · D7 (#6648) — channel file list and channel/workspace file collection
+        // reads. Default-off behind `workspace.settings.file_collections`; full human app session
+        // only (absent from agent, developer-token, push, and work-host tables).
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/files",
+            get(routes::file_collections::list_channel_files),
+        )
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/file-collections",
+            get(routes::file_collections::list_channel_collections),
+        )
+        .route(
+            "/v1/workspaces/{ws}/file-collections",
+            get(routes::file_collections::list_workspace_collections),
+        )
         // ADR-0122 / HD-1 — PostgreSQL lifecycle + transactional outbox;
         // LiveKit is only the optional media plane and grant verifier.
         .route(

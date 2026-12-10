@@ -1347,4 +1347,43 @@ BEGIN
 END $$;
 -- END agent-classification-backfill-lockdown
 
+-- BEGIN file-collections-lockdown (#6648; ADR-0231 D6 · D7). Identical in the file_collections
+-- migration, infra/rust/sql/bootstrap_roles.sql and infra/rust/sql/bootstrap_runtime_roles.sql;
+-- tests compare the text between the markers. Only the RLS-bound API role (momo_app) holds table
+-- privileges on file_collection and file_collection_item (SELECT, INSERT, UPDATE, DELETE). Every
+-- BYPASSRLS runtime role (momo_relay, momo_worker, momo_notifier, momo_platform_admin) and every
+-- SET ROLE target (momo_helper_read, momo_memory) holds zero privileges. Idempotent and
+-- order-proof: a pass before the tables or roles exist finishes what it can, and the pass after
+-- lands the rest.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['file_collection', 'file_collection_item'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END file-collections-lockdown
+
 COMMIT;

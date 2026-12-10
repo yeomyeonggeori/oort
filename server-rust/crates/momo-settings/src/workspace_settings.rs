@@ -60,6 +60,11 @@ pub const ALLOWED_SETTINGS_KEYS: &[&str] = &[
     // an agent's `workspace.settings.update` names two other keys. Projected on `WorkspaceDto` as
     // `defaultAppearance` (omitted when absent).
     "default_appearance",
+    // ADR-0231 D4 · D7, ADR-0229 D3 (#6648): the workspace-level "파일 묶음" switch.
+    // Default is **off** (absent = false; only literal `true` opens the file-collections surface).
+    // Written only by a workspace owner/admin from a person's full app session
+    // ([`FILE_COLLECTIONS_SETTING`]); an agent's `workspace.settings.update` names two other keys.
+    "file_collections",
 ];
 
 /// The workspace settings key of the workspace default appearance (ADR-0174 증보 2026-11-30 W1·W2, #6647).
@@ -70,6 +75,22 @@ pub const DEFAULT_APPEARANCE_KEYS: [&str; 3] = ["theme", "accent", "wallpaper"];
 
 /// Maximum length (in ASCII bytes / characters) of a `default_appearance` id value (ADR-0174 W1).
 pub const MAX_DEFAULT_APPEARANCE_ID_BYTES: usize = 64;
+
+/// The workspace settings key of the "파일 묶음" switch (ADR-0231 D4 · D7, ADR-0229 D3, #6648).
+/// Default is **off** (fail-closed): absent, `false`, `null`, non-boolean, or missing workspace
+/// row all read as `false` via [`file_collections_enabled`]. Written by a workspace owner/admin
+/// through `PATCH …/settings` on a person's full app session only.
+pub const FILE_COLLECTIONS_SETTING: &str = "file_collections";
+
+/// Whether the workspace-level "파일 묶음" feature switch is **on** (ADR-0231 D4 · D7,
+/// ADR-0229 D3, #6648). Fails closed: absent key, `false`, `null`, non-boolean, or `None`
+/// (workspace hidden) all return `false`. Only literal JSON `true` returns `true`.
+pub fn file_collections_enabled(settings: Option<&Value>) -> bool {
+    settings
+        .and_then(|bag| bag.get(FILE_COLLECTIONS_SETTING))
+        .and_then(Value::as_bool)
+        == Some(true)
+}
 
 /// The workspace settings key of the agent's own expressions switch (ADR-0218 증보 13 §19 Y3, #6069).
 /// `momo_expressions::self_register::SWITCH_SETTING` spells the same key for the reader (absent = on, a
@@ -259,6 +280,8 @@ pub enum WorkspaceSettingsInvalid {
     AgentReactionsShape,
     #[error("agent_self_expressions must be true or false")]
     AgentSelfExpressionsShape,
+    #[error("file_collections must be true or false")]
+    FileCollectionsShape,
     #[error("team_ai_roles must be an object of bundle → true or false")]
     TeamAiRolesShape,
     #[error("unknown team_ai_roles bundle: {0}")]
@@ -398,6 +421,14 @@ fn validate_settings_value(key: &str, value: &Value) -> Result<(), WorkspaceSett
             }
         }
         DEFAULT_APPEARANCE_SETTING => validate_default_appearance(value),
+        // ADR-0231 D4 · D7, ADR-0229 D3 (#6648): literal boolean only; reader fails closed to off.
+        FILE_COLLECTIONS_SETTING => {
+            if value.is_boolean() {
+                Ok(())
+            } else {
+                Err(WorkspaceSettingsInvalid::FileCollectionsShape)
+            }
+        }
         _ => Err(WorkspaceSettingsInvalid::UnknownKey(key.to_string())),
     }
 }
@@ -1226,6 +1257,42 @@ mod tests {
             cleaned["team_ai_limits"],
             json!({"dailyTokens": 5, "dailySearches": 2})
         );
+    }
+
+    #[test]
+    fn file_collections_switch_defaults_off_and_accepts_only_literal_boolean() {
+        assert!(ALLOWED_SETTINGS_KEYS.contains(&FILE_COLLECTIONS_SETTING));
+        // Fail closed when absent, false, null, missing workspace, or non-boolean.
+        assert!(!file_collections_enabled(None));
+        assert!(!file_collections_enabled(Some(&json!({}))));
+        assert!(!file_collections_enabled(Some(
+            &json!({"file_collections": false})
+        )));
+        assert!(!file_collections_enabled(Some(
+            &json!({"file_collections": null})
+        )));
+        for non_bool in [json!("true"), json!(1), json!([]), json!({})] {
+            assert!(
+                !file_collections_enabled(Some(&json!({"file_collections": non_bool}))),
+                "non-boolean {non_bool} must fail closed"
+            );
+            assert_eq!(
+                merge_workspace_settings(&json!({}), &json!({"file_collections": non_bool})),
+                Err(WorkspaceSettingsInvalid::FileCollectionsShape),
+                "non-boolean {non_bool} must be refused on PATCH"
+            );
+        }
+        // Positive control: literal true opens; false/null closes.
+        let enabled = merge_workspace_settings(&json!({}), &json!({"file_collections": true}))
+            .expect("true accepted");
+        assert!(file_collections_enabled(Some(&enabled)));
+        let disabled = merge_workspace_settings(&enabled, &json!({"file_collections": false}))
+            .expect("false accepted");
+        assert!(!file_collections_enabled(Some(&disabled)));
+        let deleted = merge_workspace_settings(&enabled, &json!({"file_collections": null}))
+            .expect("null deletes key");
+        assert!(deleted.get(FILE_COLLECTIONS_SETTING).is_none());
+        assert!(!file_collections_enabled(Some(&deleted)));
     }
 
     /// ADR-0174 증보 2026-11-30 W1·W2 (#6647): closed three-key object (`theme`, `accent`,
