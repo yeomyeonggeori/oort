@@ -1,0 +1,1832 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "adr": "docs/adr/0229-who-can-do-what.md",
+    "section": "D2",
+    "rowCount": 78,
+    "roleCount": 7,
+    "cellCount": 546
+  },
+  "messengerMapContract": {
+    "description": "ADR-0230 D1(도구와 권한 표) · D2 1 소비 계약. 메신저 지도 생성기와 권한 시험이 이 단일 정본 파일을 함께 읽는다.",
+    "includePredicate": "rows[i].status == 'verified' (status == 'unverified' 줄은 지도 목차·검색·본문에서 제외)",
+    "rowSchema": {
+      "rowId": "rows[i].id (R01..R78)",
+      "role": "roles[*].key 및 rows[i].roles의 일곱 고정 역할 키 (workspace_admin, channel_admin, member, guest, owner, self_agent, operator)",
+      "conditions": "rows[i].conditions (◐ 줄은 1개 이상의 비어있지 않은 조건 목록)",
+      "expectation": "rows[i].roles[roleKey] (○ 허용 | ◐ 조건부 허용 | × 거절) + rows[i].action + rows[i].adrActionAndCondition"
+    },
+    "verdictSymbols": {
+      "○": "allow (해당 역할에 허용)",
+      "◐": "conditional (conditions의 관계와 조건을 모두 갖추면 허용, 하나라도 빠지면 거절)",
+      "×": "deny (거절)"
+    },
+    "excludedFields": [
+      "rows[i].status == 'unverified'인 줄 전체",
+      "rows[i].ledger (tests · evidence · ownerSlot)",
+      "summary",
+      "실제 공간·멤버·에이전트 명부 및 동의·연결 실값"
+    ]
+  },
+  "roles": [
+    {
+      "key": "workspace_admin",
+      "labelKo": "공간 관리자",
+      "description": "대상 공간의 활성 owner 또는 admin (에이전트 주인 자격 없이 판정)"
+    },
+    {
+      "key": "channel_admin",
+      "labelKo": "채널 관리자",
+      "description": "대상 채널의 활성 채널 관리자 (에이전트 주인 자격 없이 판정)"
+    },
+    {
+      "key": "member",
+      "labelKo": "멤버",
+      "description": "대상 공간의 일반 활성 비게스트 멤버 (에이전트 주인 자격 없이 판정)"
+    },
+    {
+      "key": "guest",
+      "labelKo": "게스트",
+      "description": "대상 공간의 활성 게스트 멤버 (에이전트 주인 자격 없이 판정)"
+    },
+    {
+      "key": "owner",
+      "labelKo": "주인",
+      "description": "개인 에이전트 주인 또는 팀을 함께 관리하는 활성 주인 (개인 등록에서는 자기 것으로 등록하는 당사자)"
+    },
+    {
+      "key": "self_agent",
+      "labelKo": "자신",
+      "description": "에이전트 자격 또는 그 에이전트에 배정된 실행"
+    },
+    {
+      "key": "operator",
+      "labelKo": "운영자",
+      "description": "설치 운영 자격만 있는 경우 (공간 관리권·에이전트 소유권 없음)"
+    }
+  ],
+  "summary": {
+    "totalRows": 78,
+    "roleCount": 7,
+    "totalCells": 546,
+    "verifiedRows": 8,
+    "unverifiedRows": 70
+  },
+  "rows": [
+    {
+      "id": "R01",
+      "section": "등록·편집·호출 (ADR-0198 D7~D9, 0186 Q1·Q2, 0193 D19)",
+      "action": "관리자가 팀 등록·팀용 바깥 연결 만들기",
+      "adrActionAndCondition": "관리자가 팀 등록·팀용 바깥 연결 만들기",
+      "conditions": [],
+      "roles": {
+        "workspace_admin": "○",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "아10 · 분류 이관"
+      }
+    },
+    {
+      "id": "R02",
+      "section": "등록·편집·호출 (ADR-0198 D7~D9, 0186 Q1·Q2, 0193 D19)",
+      "action": "비게스트가 자기 것으로 개인 등록·내 컴퓨터 별칭 켜기",
+      "adrActionAndCondition": "비게스트가 자기 것으로 개인 등록·내 컴퓨터 별칭 켜기 (공간 관리자도 자기 것으로 넣을 때 허용)",
+      "conditions": [
+        "호출자가 해당 공간의 활성 비게스트 본인이어야 함",
+        "공간 관리자도 자기 것으로 등록할 때만 개인으로 허용",
+        "기존 별칭의 재개는 해당 별칭의 주인 자격을 확인"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "아10 · 분류 이관"
+      }
+    },
+    {
+      "id": "R03",
+      "section": "등록·편집·호출 (ADR-0198 D7~D9, 0186 Q1·Q2, 0193 D19)",
+      "action": "개인 이름·소개·상태·역할 라벨·사진 직접 수정 또는 카드 결정",
+      "adrActionAndCondition": "개인 이름·소개·상태·역할 라벨·사진 직접 수정 또는 카드 결정",
+      "conditions": [],
+      "roles": {
+        "workspace_admin": "×",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "○",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "아11·아12 · 개인 관리"
+      }
+    },
+    {
+      "id": "R04",
+      "section": "등록·편집·호출 (ADR-0198 D7~D9, 0186 Q1·Q2, 0193 D19)",
+      "action": "개인 지시·모델·연결의 설정 읽기·쓰기",
+      "adrActionAndCondition": "개인 지시·모델·연결의 설정 읽기·쓰기",
+      "conditions": [],
+      "roles": {
+        "workspace_admin": "×",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "○",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "아11·아12 · 개인 관리"
+      }
+    },
+    {
+      "id": "R05",
+      "section": "등록·편집·호출 (ADR-0198 D7~D9, 0186 Q1·Q2, 0193 D19)",
+      "action": "개인 에이전트 쉬게 하기·본인이 건 멈춤 풀기·공간에서 빼기",
+      "adrActionAndCondition": "개인 에이전트 쉬게 하기·본인이 건 멈춤 풀기·공간에서 빼기 (활성 주인). 게스트 전환 때 자동으로 쉬며, 게스트인 주인은 빼기만 가능. 다시 팀원이 된 주인이 깨움(ADR-0198 D9)",
+      "conditions": [
+        "활성 주인이어야 하며, 게스트로 전환되면 자동으로 쉬고 게스트인 주인은 공간에서 빼기만 가능",
+        "다시 팀원(비게스트)이 된 주인만 깨울 수 있음 (ADR-0198 D9)",
+        "관리자가 건 상위 정지는 주인이 풀 수 없음"
+      ],
+      "roles": {
+        "workspace_admin": "×",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "개인 주인의 게스트 전환 · R05"
+      }
+    },
+    {
+      "id": "R06",
+      "section": "등록·편집·호출 (ADR-0198 D7~D9, 0186 Q1·Q2, 0193 D19)",
+      "action": "남의 개인 에이전트를 자기 공간에서 멈추기·내보내기",
+      "adrActionAndCondition": "남의 개인 에이전트를 자기 공간에서 멈추기·내보내기 (ADR-0128 서열 충족)",
+      "conditions": [
+        "호출자가 자기 공간의 관리자이며 ADR-0128 서열 조건을 충족해야 함"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "아11·아12 · 개인 관리"
+      }
+    },
+    {
+      "id": "R07",
+      "section": "등록·편집·호출 (ADR-0198 D7~D9, 0186 Q1·Q2, 0193 D19)",
+      "action": "개인의 팀원 호출 켜기·끄기",
+      "adrActionAndCondition": "개인의 팀원 호출 켜기·끄기 (켤 때 주인 구독·키 부담 표시). 서버·주인의 바깥 연결에 허용. 주인 컴퓨터의 구독 별칭은 빈 폴더에서 답만 하고 주인의 폴더·도구·허락 동작을 막는 등 ADR-0198 D8 ①~④를 지킬 때만 허용",
+      "conditions": [
+        "켤 때 주인 구독·키 부담 표시를 확인해야 함",
+        "서버 실행 및 주인의 바깥 연결에 허용",
+        "주인 컴퓨터의 구독 별칭은 빈 폴더에서 답만 하고 주인의 폴더·도구·허락 동작을 막는 등 ADR-0198 D8 ①~④를 지킬 때만 허용"
+      ],
+      "roles": {
+        "workspace_admin": "×",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "팀원 호출 · 로8·로9"
+      }
+    },
+    {
+      "id": "R08",
+      "section": "등록·편집·호출 (ADR-0198 D7~D9, 0186 Q1·Q2, 0193 D19)",
+      "action": "개인 에이전트 호출",
+      "adrActionAndCondition": "개인 에이전트 호출 (주인 또는 R07로 팀원 호출을 켠 대상의 팀원. 주인 구독은 팀원별 횟수 제한 없이 쓰며 방·연결·비용 조건 충족)",
+      "conditions": [
+        "주인 본인이거나 R07로 팀원 호출을 켠 대상의 활성 비게스트 팀원이어야 함",
+        "대상 방 참여·연결 상태·비용 조건을 모두 충족해야 함"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "팀원 호출 · 로8·로9"
+      }
+    },
+    {
+      "id": "R09",
+      "section": "등록·편집·호출 (ADR-0198 D7~D9, 0186 Q1·Q2, 0193 D19)",
+      "action": "팀 에이전트 호출",
+      "adrActionAndCondition": "팀 에이전트 호출 (그 방의 참여자, 연결·호출 조건 충족. 게스트는 ADR-0219 D8 범위)",
+      "conditions": [
+        "대상 방의 현재 참여자여야 함",
+        "연결 및 호출 조건(구독 대기·횟수 제한 포함)을 충족해야 함",
+        "게스트는 ADR-0219 D8 범위 안에서만 허용"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "◐",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "팀원 호출 · 로8·로9"
+      }
+    },
+    {
+      "id": "R10",
+      "section": "등록·편집·호출 (ADR-0198 D7~D9, 0186 Q1·Q2, 0193 D19)",
+      "action": "팀 이름·소개·사진·실행 프로필 수정",
+      "adrActionAndCondition": "팀 이름·소개·사진·실행 프로필 수정",
+      "conditions": [],
+      "roles": {
+        "workspace_admin": "○",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "○",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "아21 · 팀 관리"
+      }
+    },
+    {
+      "id": "R11",
+      "section": "등록·편집·호출 (ADR-0198 D7~D9, 0186 Q1·Q2, 0193 D19)",
+      "action": "프로필 변경 제안",
+      "adrActionAndCondition": "프로필 변경 제안 (자기 또는 같은 활성 주인 아래 관리 가능한 대상)",
+      "conditions": [
+        "자기 자신 또는 같은 활성 주인 아래 관리 가능한 대상에 대한 제안이어야 함",
+        "제안자는 자기 제안을 스스로 승인할 수 없음 (ADR-0186 V4-M·V3-1)"
+      ],
+      "roles": {
+        "workspace_admin": "×",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "◐",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "아21 · 팀 관리"
+      }
+    },
+    {
+      "id": "R12",
+      "section": "등록·편집·호출 (ADR-0198 D7~D9, 0186 Q1·Q2, 0193 D19)",
+      "action": "명부 카드 읽기",
+      "adrActionAndCondition": "명부 카드 읽기 (활성 명부. 게스트는 공유 채널·보이는 필드만)",
+      "conditions": [
+        "활성 명부 대상이어야 함",
+        "게스트는 현재 공유 채널과 보이는 필드만 허용"
+      ],
+      "roles": {
+        "workspace_admin": "○",
+        "channel_admin": "○",
+        "member": "○",
+        "guest": "◐",
+        "owner": "○",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "아8·아9 · 명부"
+      }
+    },
+    {
+      "id": "R13",
+      "section": "승격과 보관 (ADR-0198 D8·D9, 0162 N1·N2)",
+      "action": "개인 → 팀 승격 제안",
+      "adrActionAndCondition": "개인 → 팀 승격 제안",
+      "conditions": [],
+      "roles": {
+        "workspace_admin": "○",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "○",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "승2·승3 · 승격·양도"
+      }
+    },
+    {
+      "id": "R14",
+      "section": "승격과 보관 (ADR-0198 D8·D9, 0162 N1·N2)",
+      "action": "같은 승격 제안에 상대 자격으로 동의",
+      "adrActionAndCondition": "같은 승격 제안에 상대 자격으로 동의 (관리자 제안에는 주인, 주인 제안에는 관리자). 유일한 공간 관리자가 주인이면 두 자격의 결정을 따로 기록",
+      "conditions": [
+        "관리자 제안에는 주인 자격으로, 주인 제안에는 공간 관리자 자격으로 동의해야 함",
+        "유일한 공간 관리자가 주인이면 두 자격의 결정을 따로 기록해야 함"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "승2·승3 · 승격·양도"
+      }
+    },
+    {
+      "id": "R15",
+      "section": "승격과 보관 (ADR-0198 D8·D9, 0162 N1·N2)",
+      "action": "승격 때 각 개인 구독·키·앱 연결 떼기 또는 유지 선택",
+      "adrActionAndCondition": "승격 때 각 개인 구독·키·앱 연결 떼기 또는 유지 선택 (남길 때 주인 부담 재확인)",
+      "conditions": [
+        "개인 연결을 남길 때 주인 부담을 재확인해야 함"
+      ],
+      "roles": {
+        "workspace_admin": "×",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "○",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "승2·승3 · 승격·양도"
+      }
+    },
+    {
+      "id": "R16",
+      "section": "승격과 보관 (ADR-0198 D8·D9, 0162 N1·N2)",
+      "action": "함께 관리하는 주인이 팀에 양도 또는 승격으로 팀이 된 에이전트를 개인으로 되돌리기",
+      "adrActionAndCondition": "함께 관리하는 주인이 팀에 양도 또는 승격으로 팀이 된 에이전트를 개인으로 되돌리기",
+      "conditions": [
+        "함께 관리하는 활성 주인이어야 함 (양도한 옛 주인은 거절)",
+        "개인으로 되돌리기는 승격으로 팀이 된 에이전트에만 허용"
+      ],
+      "roles": {
+        "workspace_admin": "×",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "승2·승3 · 승격·양도"
+      }
+    },
+    {
+      "id": "R17",
+      "section": "승격과 보관 (ADR-0198 D8·D9, 0162 N1·N2)",
+      "action": "팀 에이전트 쉬게 하기·깨우기",
+      "adrActionAndCondition": "팀 에이전트 쉬게 하기·깨우기 (공간 관리자 또는 함께 관리하는 주인, 상위 정지 유효 시 깨우기 거절)",
+      "conditions": [
+        "공간 관리자 또는 함께 관리하는 활성 주인이어야 함",
+        "상위 정지가 유효하면 깨우기는 거절"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "팀 에이전트 보관"
+      }
+    },
+    {
+      "id": "R18",
+      "section": "승격과 보관 (ADR-0198 D8·D9, 0162 N1·N2)",
+      "action": "팀 에이전트 보관·되살리기",
+      "adrActionAndCondition": "팀 에이전트 보관·되살리기 (공간 관리자 또는 함께 관리하는 주인)",
+      "conditions": [
+        "주인 역할은 함께 관리하는 활성 주인일 때만 허용 (양도한 옛 주인은 거절)"
+      ],
+      "roles": {
+        "workspace_admin": "○",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "팀 에이전트 보관"
+      }
+    },
+    {
+      "id": "R19",
+      "section": "승격과 보관 (ADR-0198 D8·D9, 0162 N1·N2)",
+      "action": "채널 보관·되살리기",
+      "adrActionAndCondition": "채널 보관·되살리기 (공개 채널은 공간 관리자 또는 그 채널 관리자, 비공개 채널은 그 채널 안에 있는 공간 관리자 또는 그 채널 관리자)",
+      "conditions": [
+        "공개 채널은 공간 관리자 또는 그 채널의 관리자여야 함",
+        "비공개 채널은 그 채널 안에 있는 공간 관리자 또는 그 채널의 관리자여야 함"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "○",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "verified",
+      "ledger": {
+        "tests": [
+          "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r19_channel_archive_and_unarchive_matrix"
+        ],
+        "evidence": "POST /v1/workspaces/{ws}/channels/{ch}/archive 및 /unarchive 실제 입구에서 공개·비공개 채널 각각 7역할(공간 관리자 ◐ 채널 안/밖 비공개 대조, 채널 관리자 ○, 멤버·게스트·주인·자신·운영자 ×) 검증"
+      }
+    },
+    {
+      "id": "R20",
+      "section": "승격과 보관 (ADR-0198 D8·D9, 0162 N1·N2)",
+      "action": "보관한 채널의 글 읽기·검색",
+      "adrActionAndCondition": "보관한 채널의 글 읽기·검색 (현재 멤버와 기존 글별 읽기 범위)",
+      "conditions": [
+        "호출자가 그 채널의 현재 멤버여야 함",
+        "기존 글별 읽기 범위(입장 시각·바닥 등)를 충족해야 함"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "◐",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "채널 보관"
+      }
+    },
+    {
+      "id": "R21",
+      "section": "승격과 보관 (ADR-0198 D8·D9, 0162 N1·N2)",
+      "action": "보관한 채널에서 에이전트가 읽기",
+      "adrActionAndCondition": "보관한 채널에서 에이전트가 읽기 (자리·보관 전 승인 단계·현재 읽기 조건 모두 충족)",
+      "conditions": [
+        "에이전트가 그 채널에 자리를 유지하고 있어야 함",
+        "보관 전 승인 단계와 현재 읽기 조건을 모두 충족해야 함"
+      ],
+      "roles": {
+        "workspace_admin": "×",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "◐",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "채널 보관"
+      }
+    },
+    {
+      "id": "R22",
+      "section": "승격과 보관 (ADR-0198 D8·D9, 0162 N1·N2)",
+      "action": "보관한 채널에 새 글·알림·호출 보내기",
+      "adrActionAndCondition": "보관한 채널에 새 글·알림·호출 보내기",
+      "conditions": [],
+      "roles": {
+        "workspace_admin": "×",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "채널 보관"
+      }
+    },
+    {
+      "id": "R23",
+      "section": "채널 접근·파일 묶음 (ADR-0162 N2)",
+      "action": "채널 접근 요청 또는 배정된 에이전트의 제안",
+      "adrActionAndCondition": "그 채널에서 호출할 수 있는 비게스트의 명시적 접근 요청 또는 그 요청에 배정된 에이전트의 제안",
+      "conditions": [
+        "사람은 그 채널에서 호출할 수 있는 활성 비게스트의 명시적 접근 요청이어야 함",
+        "에이전트는 그 요청에 배정된 실행의 제안이어야 함"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "◐",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "접근 요청·승인"
+      }
+    },
+    {
+      "id": "R24",
+      "section": "채널 접근·파일 묶음 (ADR-0162 N2)",
+      "action": "요청 카드 승인·거절 또는 기존 승인 단계 낮추기",
+      "adrActionAndCondition": "요청 카드 승인·거절 또는 기존 승인 단계 낮추기 (그 채널 관리자 또는 채널 안 공간 관리자. 둘 다 없을 때만 공간 관리자에게)",
+      "conditions": [
+        "대상 채널의 관리자 또는 그 채널 안에 있는 공간 관리자여야 함",
+        "둘 다 없을 때만 채널 밖 공간 관리자에게 대리 결정 허용"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "접근 요청·승인"
+      }
+    },
+    {
+      "id": "R25",
+      "section": "채널 접근·파일 묶음 (ADR-0162 N2)",
+      "action": "① 부른 글과 그 스레드 또는 부른 사람과의 실제 1:1 읽기",
+      "adrActionAndCondition": "① 부른 글과 그 스레드 또는 부른 사람과의 실제 1:1 읽기 (해당 호출·자리·동의 유효)",
+      "conditions": [
+        "해당 호출·채널 자리·동의가 모두 유효해야 함"
+      ],
+      "roles": {
+        "workspace_admin": "×",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "◐",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "접근 요청·승인"
+      }
+    },
+    {
+      "id": "R26",
+      "section": "채널 접근·파일 묶음 (ADR-0162 N2)",
+      "action": "② 승인 시점부터 그 채널의 글 읽기",
+      "adrActionAndCondition": "② 승인 시점부터 그 채널의 글 읽기 (②·③ 유효 승인)",
+      "conditions": [
+        "대상 채널에 ② 또는 ③ 유효 승인이 있어야 함"
+      ],
+      "roles": {
+        "workspace_admin": "×",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "◐",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "접근 요청·승인"
+      }
+    },
+    {
+      "id": "R27",
+      "section": "채널 접근·파일 묶음 (ADR-0162 N2)",
+      "action": "③ 지난 글 읽기",
+      "adrActionAndCondition": "③ 지난 글 읽기 (③ 유효 승인. 파일은 아래 묶음 줄 적용)",
+      "conditions": [
+        "대상 채널에 ③ 유효 승인이 있어야 함 (파일은 R34 묶음 규칙 적용)"
+      ],
+      "roles": {
+        "workspace_admin": "×",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "◐",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "접근 요청·승인"
+      }
+    },
+    {
+      "id": "R28",
+      "section": "채널 접근·파일 묶음 (ADR-0162 N2)",
+      "action": "채널 승인 회수",
+      "adrActionAndCondition": "채널 승인 회수 (그 채널의 승인권자 또는 대상 주인)",
+      "conditions": [
+        "대상 채널의 승인권자(채널 관리자 또는 채널 안 공간 관리자, 둘 다 없을 때 공간 관리자) 또는 대상 에이전트의 활성 주인이어야 함"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "×",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "접근 회수·기록"
+      }
+    },
+    {
+      "id": "R29",
+      "section": "채널 접근·파일 묶음 (ADR-0162 N2)",
+      "action": "90일 다시 확인 알림 받기",
+      "adrActionAndCondition": "90일 다시 확인 알림 받기 (승인한 관리자와 현재 주인)",
+      "conditions": [
+        "해당 채널을 승인한 관리자 또는 대상 에이전트의 현재 활성 주인이어야 함"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "×",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "접근 회수·기록"
+      }
+    },
+    {
+      "id": "R30",
+      "section": "채널 접근·파일 묶음 (ADR-0162 N2)",
+      "action": "팀 에이전트를 채널에 직접 넣으면서 단계 승인",
+      "adrActionAndCondition": "팀 에이전트를 채널에 직접 넣으면서 단계 승인 (추가권과 그 채널 승인권 모두 충족)",
+      "conditions": [
+        "채널 멤버 추가권과 그 채널의 승인권을 모두 충족하는 공간 관리자여야 함"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "접근 요청·승인"
+      }
+    },
+    {
+      "id": "R31",
+      "section": "채널 접근·파일 묶음 (ADR-0162 N2)",
+      "action": "기존 팀 에이전트의 채널 승인 이관 결과로 읽기",
+      "adrActionAndCondition": "기존 팀 에이전트의 채널 승인 이관 결과로 읽기 (올린 날 이미 있던 팀 자리·기존 유효 범위 안)",
+      "conditions": [
+        "올린 날 이미 있던 팀 에이전트 자리여야 함",
+        "기존 유효 읽기 범위 안이어야 함"
+      ],
+      "roles": {
+        "workspace_admin": "×",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "◐",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "팀 이관·도우미·기억"
+      }
+    },
+    {
+      "id": "R32",
+      "section": "채널 접근·파일 묶음 (ADR-0162 N2)",
+      "action": "팀 도우미가 호출자 권한으로 다른 채널까지 찾아 읽기",
+      "adrActionAndCondition": "팀 도우미가 호출자 권한으로 다른 채널까지 찾아 읽기 (호출자와 답 자리 독자 모두 허용)",
+      "conditions": [
+        "팀 도우미의 서버 안 도구 실행이어야 함",
+        "호출자와 답 자리 독자 모두에게 허용된 범위여야 함"
+      ],
+      "roles": {
+        "workspace_admin": "×",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "◐",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "팀 이관·도우미·기억"
+      }
+    },
+    {
+      "id": "R33",
+      "section": "채널 접근·파일 묶음 (ADR-0162 N2)",
+      "action": "읽은 자리와 때 열람",
+      "adrActionAndCondition": "읽은 자리와 때 열람 (자기 공간 관리자 또는 그 에이전트 주인)",
+      "conditions": [
+        "자기 공간 관리자 또는 그 에이전트의 활성 주인이어야 함"
+      ],
+      "roles": {
+        "workspace_admin": "○",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "○",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "접근 회수·기록"
+      }
+    },
+    {
+      "id": "R34",
+      "section": "채널 접근·파일 묶음 (ADR-0162 N2)",
+      "action": "채널에 딸린 파일 묶음 읽기",
+      "adrActionAndCondition": "채널에 딸린 파일 묶음 읽기 (채널의 ③과 해당 묶음 허용이 유효한 에이전트)",
+      "conditions": [
+        "대상 채널의 ③ 승인이 유효한 에이전트여야 함",
+        "해당 파일 묶음 허용이 유효해야 함"
+      ],
+      "roles": {
+        "workspace_admin": "×",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "◐",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "파일 묶음 결정(후속 ADR)"
+      }
+    },
+    {
+      "id": "R35",
+      "section": "키와 비용 (ADR-0135·0147, ADR-0228)",
+      "action": "서버 전체 기본 키 관리",
+      "adrActionAndCondition": "서버 전체 기본 키 관리",
+      "conditions": [],
+      "roles": {
+        "workspace_admin": "×",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "×",
+        "operator": "○"
+      },
+      "status": "verified",
+      "ledger": {
+        "tests": [
+          "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r35_server_default_key_management_matrix"
+        ],
+        "evidence": "GET·PUT·DELETE /v1/provider/link 실제 입구에서 설치 운영자 ○(200)와 공간 관리자·채널 관리자·멤버·게스트·주인·자신 ×(403) 검증"
+      }
+    },
+    {
+      "id": "R36",
+      "section": "키와 비용 (ADR-0135·0147, ADR-0228)",
+      "action": "공간 팀 키 넣기·교체·차례 변경·끊기 및 팀 키별 쓸 곳 세 가지 켜기·끄기",
+      "adrActionAndCondition": "공간 팀 키 넣기·교체·차례 변경·끊기(등록 때 청구 조직 명시), 팀 키마다 쓸 곳 세 가지 켜기·끄기",
+      "conditions": [
+        "등록 때 청구 조직을 명시해야 함"
+      ],
+      "roles": {
+        "workspace_admin": "○",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "팀 키 표시·쓸 곳"
+      }
+    },
+    {
+      "id": "R37",
+      "section": "키와 비용 (ADR-0135·0147, ADR-0228)",
+      "action": "한도 방식 고르기·공간 전체 월 상한 설정·사람별 월 한도 설정·발급 권한 회수",
+      "adrActionAndCondition": "한도 방식 고르기(처음은 「자유롭게」)·공간 전체 월 상한 설정 또는 비우기·「사람별 한도」의 월 한도 정하기·개별 변경·발급 권한 회수",
+      "conditions": [],
+      "roles": {
+        "workspace_admin": "○",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "팀 키·자유롭게"
+      }
+    },
+    {
+      "id": "R38",
+      "section": "키와 비용 (ADR-0135·0147, ADR-0228)",
+      "action": "「사람별 한도」에서 서버의 자동 발급 대상 되기",
+      "adrActionAndCondition": "「사람별 한도」에서 서버의 자동 발급 대상 되기 (전환·팀 키 등록 때의 활성 비게스트와 새로 가입한 비게스트)",
+      "conditions": [
+        "한도 방식 전환·팀 키 등록 시점의 활성 비게스트이거나 새로 가입한 활성 비게스트여야 함"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "발급 키·사람별 한도"
+      }
+    },
+    {
+      "id": "R39",
+      "section": "키와 비용 (ADR-0135·0147, ADR-0228)",
+      "action": "팀 크레딧으로 호출·한도 올리기 요청",
+      "adrActionAndCondition": "팀 크레딧으로 호출·한도 올리기 요청 (활성 비게스트. 호출은 쓸 곳이 켜진 키로 서버 예약 성공. 「사람별 한도」에서는 유효한 본인 발급 키로 호출하며 본인 한도에 닿으면 올리기를 요청)",
+      "conditions": [
+        "호출자가 해당 공간의 활성 비게스트여야 함",
+        "호출은 쓸 곳이 켜진 키로 서버 예약에 성공해야 함",
+        "「사람별 한도」에서는 유효한 본인 발급 키로 호출하며 본인 한도에 닿으면 올리기를 요청"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "발급 키·사람별 한도"
+      }
+    },
+    {
+      "id": "R40",
+      "section": "키와 비용 (ADR-0135·0147, ADR-0228)",
+      "action": "사람 없는 예약 작업에서 팀 크레딧 쓰기",
+      "adrActionAndCondition": "사람 없는 예약 작업에서 팀 크레딧 쓰기 (지정된 활성 책임자 몫으로 서버 예약. 「사람별 한도」에서는 그 사람의 잔액 안에서만 허용)",
+      "conditions": [
+        "지정된 활성 책임자 몫으로 서버 예약에 성공해야 함",
+        "「사람별 한도」에서는 지정 책임자의 잔액 안에서만 허용"
+      ],
+      "roles": {
+        "workspace_admin": "×",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "◐",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "발급 키·사람별 한도"
+      }
+    },
+    {
+      "id": "R41",
+      "section": "키와 비용 (ADR-0135·0147, ADR-0228)",
+      "action": "구독을 쓰는 팀 에이전트의 사람별 요청 수·동시 실행 제한 조정",
+      "adrActionAndCondition": "구독을 쓰는 팀 에이전트의 같은 구독에 걸린 사람별 요청 수·동시 실행 제한 조정",
+      "conditions": [],
+      "roles": {
+        "workspace_admin": "○",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "팀원 호출 · 로8·로9"
+      }
+    },
+    {
+      "id": "R42",
+      "section": "키와 비용 (ADR-0135·0147, ADR-0228)",
+      "action": "종전 배정 키의 발급·배정 목록 열람",
+      "adrActionAndCondition": "종전 배정 키의 발급·배정 목록 열람",
+      "conditions": [],
+      "roles": {
+        "workspace_admin": "○",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "verified",
+      "ledger": {
+        "tests": [
+          "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r42_legacy_assigned_key_issue_and_list_matrix"
+        ],
+        "evidence": "POST·GET /v1/workspaces/{ws}/personal-keys 실제 입구에서 공간 관리자 ○(201/200)와 채널 관리자·멤버·게스트·주인·자신·운영자 ×(403) 검증"
+      }
+    },
+    {
+      "id": "R43",
+      "section": "키와 비용 (ADR-0135·0147, ADR-0228)",
+      "action": "종전 배정 키 회수",
+      "adrActionAndCondition": "종전 배정 키 회수 (공간 관리자 또는 유효한 배정을 받은 본인). 게스트 전환 때 배정을 회수",
+      "conditions": [
+        "공간 관리자이거나 해당 키의 유효한 배정을 받은 비게스트 본인이어야 함",
+        "게스트 전환 때 배정을 회수함"
+      ],
+      "roles": {
+        "workspace_admin": "○",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "키 차례·금고 권한"
+      }
+    },
+    {
+      "id": "R44",
+      "section": "키와 비용 (ADR-0135·0147, ADR-0228)",
+      "action": "직접 넣는 개인 키 등록",
+      "adrActionAndCondition": "직접 넣는 개인 키 등록 (비게스트 본인, 허용된 주소와 청구 조직)",
+      "conditions": [
+        "호출자가 활성 비게스트 본인이어야 함",
+        "허용된 주소와 청구 조직 조건을 충족해야 함"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "키 차례·금고 권한"
+      }
+    },
+    {
+      "id": "R45",
+      "section": "키와 비용 (ADR-0135·0147, ADR-0228)",
+      "action": "직접 넣은 개인 키 삭제",
+      "adrActionAndCondition": "직접 넣은 개인 키 삭제 (연결 본인). 게스트 전환 때 끊고 지움",
+      "conditions": [
+        "해당 연결의 비게스트 본인이어야 함",
+        "게스트 전환 때 끊고 지움"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "키 차례·금고 권한"
+      }
+    },
+    {
+      "id": "R46",
+      "section": "키와 비용 (ADR-0135·0147, ADR-0228)",
+      "action": "타인이 직접 넣은 키의 자기 공간 새 사용 중지·개인 연결 유무와 공간 중지 상태 확인",
+      "adrActionAndCondition": "타인이 직접 넣은 키의 자기 공간 새 사용 중지·개인 연결의 유무와 공간 중지 상태 확인",
+      "conditions": [],
+      "roles": {
+        "workspace_admin": "○",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "키 차례·금고 권한"
+      }
+    },
+    {
+      "id": "R47",
+      "section": "앱·기억·지도 (ADR-0113·0211·0196, 메신저 지도 ADR-0230 기안)",
+      "action": "공간 앱 설치·켜기·끄기·제거",
+      "adrActionAndCondition": "공간 앱 설치·켜기·끄기·제거",
+      "conditions": [],
+      "roles": {
+        "workspace_admin": "○",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "verified",
+      "ledger": {
+        "tests": [
+          "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r47_workspace_app_install_toggle_uninstall_matrix"
+        ],
+        "evidence": "POST·DELETE /v1/workspaces/{ws}/plugins/{plugin}/install 실제 입구에서 설치(enabled:true)·끄기(enabled:false)·켜기(enabled:true)·제거 네 동작 모두 공간 관리자 ○(201/200)와 채널 관리자·멤버·게스트·주인·자신·운영자 ×(403) 검증"
+      }
+    },
+    {
+      "id": "R48",
+      "section": "앱·기억·지도 (ADR-0113·0211·0196, 메신저 지도 ADR-0230 기안)",
+      "action": "설치된 앱에 본인 권한 동의",
+      "adrActionAndCondition": "설치된 앱에 본인 권한 동의 (활성 비게스트)",
+      "conditions": [
+        "호출자가 해당 공간의 활성 비게스트 본인이어야 함",
+        "대상 앱이 공간에 설치되어 켜져 있어야 함"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "개인 앱 읽기"
+      }
+    },
+    {
+      "id": "R49",
+      "section": "앱·기억·지도 (ADR-0113·0211·0196, 메신저 지도 ADR-0230 기안)",
+      "action": "내 앱 동의 철회",
+      "adrActionAndCondition": "내 앱 동의 철회 (연결 본인)",
+      "conditions": [
+        "해당 앱 동의의 연결 본인이어야 함 (게스트가 된 뒤에도 본인 동의 철회 가능)"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "◐",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "개인 앱 읽기"
+      }
+    },
+    {
+      "id": "R50",
+      "section": "앱·기억·지도 (ADR-0113·0211·0196, 메신저 지도 ADR-0230 기안)",
+      "action": "개인 앱 연결 회수",
+      "adrActionAndCondition": "개인 앱 연결 회수 (본인 또는 자기 공간 관리자 강제 해제)",
+      "conditions": [
+        "연결 본인이거나 자기 공간 관리자의 강제 해제여야 함"
+      ],
+      "roles": {
+        "workspace_admin": "○",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "◐",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "개인 앱 읽기"
+      }
+    },
+    {
+      "id": "R51",
+      "section": "앱·기억·지도 (ADR-0113·0211·0196, 메신저 지도 ADR-0230 기안)",
+      "action": "개인 에이전트 한 곳의 앱 사용 허용·끊기",
+      "adrActionAndCondition": "개인 에이전트 한 곳의 앱 사용 허용·끊기 (연결·에이전트 주인 일치, 실행 자리에서 집행 가능)",
+      "conditions": [
+        "앱 연결 주인과 개인 에이전트 주인이 일치해야 함",
+        "실행 자리에서 앱 사용 제한을 집행 가능해야 함"
+      ],
+      "roles": {
+        "workspace_admin": "×",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "개인 앱 읽기"
+      }
+    },
+    {
+      "id": "R52",
+      "section": "앱·기억·지도 (ADR-0113·0211·0196, 메신저 지도 ADR-0230 기안)",
+      "action": "본인 1:1에서 개인 앱 결과 요청·읽기",
+      "adrActionAndCondition": "본인 1:1에서 개인 앱 결과 요청·읽기 (원글 작성자·요청자·연결 주인·에이전트 주인이 같고, 서버에서 도는 개인 키 에이전트이며 실행 자리·모델·독자가 허용됨)",
+      "conditions": [
+        "원글 작성자·요청자·연결 주인·에이전트 주인이 모두 같고 실제 1:1이어야 함",
+        "서버에서 도는 개인 키 에이전트이며 실행 자리·모델·독자가 허용돼야 함",
+        "공간 설치·본인 동의·에이전트별 허용이 모두 유효해야 함"
+      ],
+      "roles": {
+        "workspace_admin": "×",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "◐",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "개인 앱 읽기"
+      }
+    },
+    {
+      "id": "R53",
+      "section": "앱·기억·지도 (ADR-0113·0211·0196, 메신저 지도 ADR-0230 기안)",
+      "action": "기억 주제·수·요약·근거 보기",
+      "adrActionAndCondition": "기억 주제·수·요약·근거 보기 (모든 근거를 현재 읽을 수 있고 개인 기억은 본인)",
+      "conditions": [
+        "해당 기억의 모든 근거를 호출자가 현재 읽을 수 있어야 함",
+        "개인 기억은 본인에게만 허용"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "◐",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "팀 이관·도우미·기억"
+      }
+    },
+    {
+      "id": "R54",
+      "section": "앱·기억·지도 (ADR-0113·0211·0196, 메신저 지도 ADR-0230 기안)",
+      "action": "기억 수락·편집·잊기",
+      "adrActionAndCondition": "기억 수락·편집·잊기 (모든 근거가 보이는 비게스트, 개인 기억은 본인)",
+      "conditions": [
+        "호출자가 모든 근거가 보이는 활성 비게스트여야 함",
+        "개인 기억은 본인에게만 허용"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "팀 이관·도우미·기억"
+      }
+    },
+    {
+      "id": "R55",
+      "section": "앱·기억·지도 (ADR-0113·0211·0196, 메신저 지도 ADR-0230 기안)",
+      "action": "에이전트별 팀 기억 읽기 허용·회수",
+      "adrActionAndCondition": "에이전트별 팀 기억 읽기 허용·회수",
+      "conditions": [],
+      "roles": {
+        "workspace_admin": "○",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "팀 이관·도우미·기억"
+      }
+    },
+    {
+      "id": "R56",
+      "section": "앱·기억·지도 (ADR-0113·0211·0196, 메신저 지도 ADR-0230 기안)",
+      "action": "자기 에이전트의 팀 기억 끄기·다시 받기",
+      "adrActionAndCondition": "자기 에이전트의 팀 기억 끄기·다시 받기 (다시 받기는 관리자 허용이 유효할 때)",
+      "conditions": [
+        "대상 에이전트의 활성 주인이어야 함",
+        "다시 받기는 공간 관리자의 팀 기억 허용이 유효할 때만 허용"
+      ],
+      "roles": {
+        "workspace_admin": "×",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "팀 이관·도우미·기억"
+      }
+    },
+    {
+      "id": "R57",
+      "section": "앱·기억·지도 (ADR-0113·0211·0196, 메신저 지도 ADR-0230 기안)",
+      "action": "사람이 부른 답에 팀 기억 싣기·도구로 찾기·읽기·주제 목차 보기",
+      "adrActionAndCondition": "사람이 부른 답에 팀 기억 싣기·도구로 찾기·읽기·주제 목차 보기 (R55의 에이전트별 관리자 허용, 주인 끄기 해제, 호출자·독자·실행 자리 범위). 허용 뒤 주인이 팀원 호출을 켜면 허용한 관리자에게 알리고 부른 팀원이 읽을 수 있는 팀 기억을 계속 싣는다",
+      "conditions": [
+        "R55의 에이전트별 공간 관리자 허용이 유효하고 주인 끄기가 해제돼 있어야 함",
+        "호출자·답 자리 독자·실행 자리(서버 밖 실행 별도 허용 포함) 범위를 모두 충족해야 함"
+      ],
+      "roles": {
+        "workspace_admin": "×",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "◐",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "팀 이관·도우미·기억"
+      }
+    },
+    {
+      "id": "R58",
+      "section": "앱·기억·지도 (ADR-0113·0211·0196, 메신저 지도 ADR-0230 기안)",
+      "action": "메신저 지도 찾기·읽기",
+      "adrActionAndCondition": "메신저 지도 찾기·읽기 (지도 도구가 허용된 실행)",
+      "conditions": [
+        "지도 도구가 허용된 활성 에이전트 실행이어야 함"
+      ],
+      "roles": {
+        "workspace_admin": "×",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "◐",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "지도 도구"
+      }
+    },
+    {
+      "id": "R59",
+      "section": "업무·꾸미기·DM (ADR-0222 D2·F1, 0186 v10, 0217·0219·0221)",
+      "action": "업무 읽기",
+      "adrActionAndCondition": "업무 읽기 (보관되지 않은 홈 채널의 현재 멤버)",
+      "conditions": [
+        "홈 채널이 보관되지 않은 상태여야 함",
+        "호출자가 그 홈 채널의 현재 활성 멤버여야 함"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "◐",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "verified",
+      "ledger": {
+        "tests": [
+          "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r59_work_item_read_matrix"
+        ],
+        "evidence": "GET /v1/workspaces/{ws}/work-items 및 /{number} 실제 입구에서 사람 5역할(공간 관리자·채널 관리자·멤버·게스트·주인 ◐: 두 조건 충족 200, 홈 채널 보관 404, 홈 채널 밖 404)과 자신·운영자 ×(403) 검증"
+      }
+    },
+    {
+      "id": "R60",
+      "section": "업무·꾸미기·DM (ADR-0222 D2·F1, 0186 v10, 0217·0219·0221)",
+      "action": "사람 본인이 담당할 일감 만들기",
+      "adrActionAndCondition": "사람 본인이 담당할 일감 만들기 (홈 채널의 비게스트)",
+      "conditions": [
+        "호출자가 해당 홈 채널의 현재 활성 비게스트 멤버여야 함",
+        "대상 홈 채널이 보관되지 않은 상태여야 함"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "verified",
+      "ledger": {
+        "tests": [
+          "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r60_work_item_create_matrix"
+        ],
+        "evidence": "POST /v1/workspaces/{ws}/work-items 실제 입구에서 비게스트 4역할(공간 관리자·채널 관리자·멤버·주인 ◐: 홈 채널 안 비보관 201, 홈 채널 밖 404, 홈 채널 보관 404)과 게스트·자신·운영자 ×(403) 검증"
+      }
+    },
+    {
+      "id": "R61",
+      "section": "업무·꾸미기·DM (ADR-0222 D2·F1, 0186 v10, 0217·0219·0221)",
+      "action": "열린 일감 재배정·완료·취소",
+      "adrActionAndCondition": "열린 일감 재배정·완료·취소 (홈 채널 안의 공간 관리자 또는 현재 담당 비게스트)",
+      "conditions": [
+        "대상 일감이 열린 상태(open)여야 함",
+        "호출자가 보관되지 않은 홈 채널의 현재 멤버여야 함",
+        "홈 채널 안의 공간 관리자이거나 현재 담당 활성 비게스트여야 함 (인계 대기 없는 일감의 비담당 채널 관리자는 거절)"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "verified",
+      "ledger": {
+        "tests": [
+          "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r61_open_work_item_reassign_and_close_matrix"
+        ],
+        "evidence": "PUT /v1/workspaces/{ws}/work-items/{number}/assignee 및 POST .../close(done/cancelled) 실제 입구에서 비게스트 4역할 ◐(충족 200, 채널 밖 404, 비담당 채널 관리자/멤버/주인 403, 닫힌 일감 409)와 게스트(강등 담당자 포함)·자신·운영자 ×(403) 검증"
+      }
+    },
+    {
+      "id": "R62",
+      "section": "업무·꾸미기·DM (ADR-0222 D2·F1, 0186 v10, 0217·0219·0221)",
+      "action": "퇴장한 담당자의 일감 인계 알림 받기",
+      "adrActionAndCondition": "퇴장한 담당자의 일감 인계 알림 받기 (그 홈 채널 안의 관리자)",
+      "conditions": [
+        "호출자가 그 홈 채널 안의 활성 관리자(공간 관리자 또는 그 채널 관리자)여야 함"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "업1 · 일감 인계"
+      }
+    },
+    {
+      "id": "R63",
+      "section": "업무·꾸미기·DM (ADR-0222 D2·F1, 0186 v10, 0217·0219·0221)",
+      "action": "배정받은 실행의 진행·결과 보고",
+      "adrActionAndCondition": "배정받은 실행의 진행·결과 보고 (자기 실행의 유효한 임대)",
+      "conditions": [
+        "자기 실행에 유효한 임대가 있어야 함"
+      ],
+      "roles": {
+        "workspace_admin": "×",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "◐",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "작업 보고 · ADR-0162 D11·D12"
+      }
+    },
+    {
+      "id": "R64",
+      "section": "업무·꾸미기·DM (ADR-0222 D2·F1, 0186 v10, 0217·0219·0221)",
+      "action": "꾸미기 카드 제안",
+      "adrActionAndCondition": "꾸미기 카드 제안 (사람이 직접 부른 실행에서 그 사람에게)",
+      "conditions": [
+        "사람이 직접 부른 실행에서 그 호출자에게 보내는 제안이어야 함",
+        "ADR-0186 v10 C10-2·C10-5의 닫힌 명령·값과 호출 기기 서명 조건을 충족해야 함"
+      ],
+      "roles": {
+        "workspace_admin": "×",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "◐",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "꾸미기 · ADR-0186 v10"
+      }
+    },
+    {
+      "id": "R65",
+      "section": "업무·꾸미기·DM (ADR-0222 D2·F1, 0186 v10, 0217·0219·0221)",
+      "action": "자기가 부른 실행의 꾸미기 카드를 눌러 자기 기기에 적용",
+      "adrActionAndCondition": "자기가 부른 실행의 꾸미기 카드를 눌러 자기 기기에 적용",
+      "conditions": [
+        "호출자가 원래 실행을 직접 부른 사람 본인이어야 함",
+        "본인 기기(호출 서명 기기 조건 포함)에 적용해야 함"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "◐",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "꾸미기 · ADR-0186 v10"
+      }
+    },
+    {
+      "id": "R66",
+      "section": "업무·꾸미기·DM (ADR-0222 D2·F1, 0186 v10, 0217·0219·0221)",
+      "action": "DM 참여자가 호출 가능한 에이전트의 착석 요청",
+      "adrActionAndCondition": "DM 참여자가 호출 가능한 에이전트의 착석 요청 (게스트는 0219 D8·D-4, 기기 개인 별칭 제외)",
+      "conditions": [
+        "호출자가 해당 DM의 참여자이며 대상 에이전트를 호출할 수 있어야 함",
+        "기기 개인 별칭은 제외하며 게스트는 ADR-0219 D8·D-4 조건 충족"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "◐",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "DM · ADR-0217·0221"
+      }
+    },
+    {
+      "id": "R67",
+      "section": "업무·꾸미기·DM (ADR-0222 D2·F1, 0186 v10, 0217·0219·0221)",
+      "action": "본인 DM 카드 결정·참여 중인 방에서 에이전트 내보내기",
+      "adrActionAndCondition": "본인 DM 카드 결정·참여 중인 방에서 에이전트 내보내기",
+      "conditions": [
+        "본인 앞의 DM 카드 결정이거나 호출자가 현재 참여 중인 DM 방이어야 함"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "◐",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "DM · ADR-0217·0221"
+      }
+    },
+    {
+      "id": "R68",
+      "section": "업무·꾸미기·DM (ADR-0222 D2·F1, 0186 v10, 0217·0219·0221)",
+      "action": "그룹 DM 만들기",
+      "adrActionAndCondition": "그룹 DM 만들기 (사람을 포함한 받는 사람 2~9명, 게스트는 D11 착륙 뒤 보이는 쌍·호출 조건 모두 충족)",
+      "conditions": [
+        "사람을 포함한 받는 사람이 2~9명이어야 함",
+        "게스트는 ADR-0221 D11 착륙 뒤 보이는 쌍·호출 조건을 모두 충족해야 함"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "◐",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "DM · ADR-0217·0221"
+      }
+    },
+    {
+      "id": "R69",
+      "section": "업무·꾸미기·DM (ADR-0222 D2·F1, 0186 v10, 0217·0219·0221)",
+      "action": "바깥 연결에서 타인의 1:1 호출 승인·철회",
+      "adrActionAndCondition": "바깥 연결에서 타인의 1:1 호출 승인·철회 (방별 승인이 가능한 연결의 주인)",
+      "conditions": [
+        "방별 승인이 가능한 바깥 연결의 활성 주인이어야 함",
+        "주인만 부르는 구독은 제외"
+      ],
+      "roles": {
+        "workspace_admin": "×",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "DM · ADR-0217·0221"
+      }
+    },
+    {
+      "id": "R70",
+      "section": "예약·인계·금고에서 확인하는 권한 (ADR-0222 F1, ADR-0228, ADR-0147)",
+      "action": "예약 책임자 지정·변경",
+      "adrActionAndCondition": "예약을 만든 비게스트 본인이 기본 책임자. 다른 활성 비게스트를 지정·변경할 때는 그 사람의 수락이 필요",
+      "conditions": [
+        "예약을 만든 활성 비게스트 본인이 기본 책임자여야 함",
+        "다른 활성 비게스트를 지정·변경할 때는 그 사람의 수락이 필요"
+      ],
+      "roles": {
+        "workspace_admin": "×",
+        "channel_admin": "×",
+        "member": "◐",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "발급 키·사람별 한도"
+      }
+    },
+    {
+      "id": "R71",
+      "section": "예약·인계·금고에서 확인하는 권한 (ADR-0222 F1, ADR-0228, ADR-0147)",
+      "action": "담당자 퇴장으로 인계 대기 중인 열린 일감을 같은 홈 채널의 활성 비게스트 사람에게 다시 맡기기",
+      "adrActionAndCondition": "담당자 퇴장으로 인계 대기 중인 열린 일감을 같은 홈 채널의 활성 비게스트 사람에게 다시 맡기기",
+      "conditions": [
+        "대상 일감이 담당자 퇴장으로 인계 대기 중인 열린 상태여야 함",
+        "호출자가 보관되지 않은 그 홈 채널 안의 공간 관리자 또는 그 채널 관리자여야 함",
+        "새 담당자가 같은 홈 채널의 활성 비게스트 사람이어야 함"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "verified",
+      "ledger": {
+        "tests": [
+          "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r71_departure_handoff_reassignment_matrix"
+        ],
+        "evidence": "PUT /v1/workspaces/{ws}/work-items/{number}/assignee 실제 입구에서 공간 관리자·채널 관리자 ◐(인계 대기 중 홈 채널 안 200, 채널 밖 404, 인계 대기 없음 403, 비적격 대상 400)와 멤버·게스트·주인·자신·운영자 ×(403) 검증"
+      }
+    },
+    {
+      "id": "R72",
+      "section": "예약·인계·금고에서 확인하는 권한 (ADR-0222 F1, ADR-0228, ADR-0147)",
+      "action": "자기 공간의 전용 실행 자리를 만들 활성 비게스트 지정·해제",
+      "adrActionAndCondition": "자기 공간의 전용 실행 자리를 만들 활성 비게스트 지정·해제",
+      "conditions": [],
+      "roles": {
+        "workspace_admin": "○",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "전용 실행 자리 · ADR-0228 D2"
+      }
+    },
+    {
+      "id": "R73",
+      "section": "예약·인계·금고에서 확인하는 권한 (ADR-0222 F1, ADR-0228, ADR-0147)",
+      "action": "공동 실행기에 자기 프로필을 만들 활성 비게스트 지정·해제",
+      "adrActionAndCondition": "공동 실행기에 자기 프로필을 만들 활성 비게스트 지정·해제",
+      "conditions": [],
+      "roles": {
+        "workspace_admin": "○",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "전용 실행 자리 · ADR-0228 D2"
+      }
+    },
+    {
+      "id": "R74",
+      "section": "예약·인계·금고에서 확인하는 권한 (ADR-0222 F1, ADR-0228, ADR-0147)",
+      "action": "자기 공간 팀 기계 예산의 금액·기간 정하기",
+      "adrActionAndCondition": "자기 공간 팀 기계 예산의 금액·기간 정하기",
+      "conditions": [],
+      "roles": {
+        "workspace_admin": "○",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "전용 실행 자리 · ADR-0228 D2"
+      }
+    },
+    {
+      "id": "R75",
+      "section": "예약·인계·금고에서 확인하는 권한 (ADR-0222 F1, ADR-0228, ADR-0147)",
+      "action": "자기 공간의 사람별 팀 부담 장부 읽기",
+      "adrActionAndCondition": "자기 공간의 사람별 팀 부담 장부 읽기 (「자유롭게」에서도 사람별 쓰임 기록)",
+      "conditions": [],
+      "roles": {
+        "workspace_admin": "○",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "비용 읽기"
+      }
+    },
+    {
+      "id": "R76",
+      "section": "예약·인계·금고에서 확인하는 권한 (ADR-0222 F1, ADR-0228, ADR-0147)",
+      "action": "에이전트별 쓰임 읽기",
+      "adrActionAndCondition": "에이전트별 쓰임 읽기 (공간 관리자는 자기 공간의 모든 개인·팀 줄, 다른 사람은 팀 줄 또는 자기 개인 줄, 게스트는 현재 공유 채널의 명부 범위)",
+      "conditions": [
+        "공간 관리자는 자기 공간의 모든 개인·팀 줄 허용",
+        "다른 비게스트 사람은 팀 줄 또는 자기 개인 줄만 허용",
+        "게스트는 현재 공유 채널의 명부 범위만 허용"
+      ],
+      "roles": {
+        "workspace_admin": "○",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "◐",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "비용 읽기"
+      }
+    },
+    {
+      "id": "R77",
+      "section": "예약·인계·금고에서 확인하는 권한 (ADR-0222 F1, ADR-0228, ADR-0147)",
+      "action": "불명 시도의 근거를 확인해 요청자별 키 정지 닫기",
+      "adrActionAndCondition": "불명 시도의 근거를 확인해 요청자별 키 정지 닫기 (개인 키는 연결 본인, 팀 키는 해당 공간 관리자)",
+      "conditions": [
+        "개인 키는 해당 연결 본인이어야 함",
+        "팀 키는 해당 공간 관리자여야 함"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "키 차례·금고 권한"
+      }
+    },
+    {
+      "id": "R78",
+      "section": "예약·인계·금고에서 확인하는 권한 (ADR-0222 F1, ADR-0228, ADR-0147)",
+      "action": "자기 공간의 한 멤버가 직접 넣는 개인 키 전부의 새 사용 중지",
+      "adrActionAndCondition": "자기 공간의 한 멤버가 직접 넣는 개인 키 전부의 새 사용 중지",
+      "conditions": [],
+      "roles": {
+        "workspace_admin": "○",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "키 차례·금고 권한"
+      }
+    }
+  ]
+}

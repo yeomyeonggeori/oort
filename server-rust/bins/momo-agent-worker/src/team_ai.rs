@@ -221,9 +221,9 @@ struct TurnTrace {
     /// first turn that starts a task). A task's replies are answers the whole task read for, so
     /// they never get link previews, whatever this one step called.
     task_step: Option<i32>,
-    /// The `card_suggest` command id of the card this turn ended with (`work.request.open`): the
-    /// registry's `&'static str`, so a count of suggestions needs no text. **Never the prompt**
-    /// the card carries, and never the card's label or body (H9-I10).
+    /// The `card_suggest` command id of the card this turn ended with (`work.request.open` or
+    /// `appearance.*`): the registry's `&'static str`, so a count of suggestions needs no text.
+    /// **Never the prompt** the card carries, and never the card's label or body (H9-I10).
     suggested_command: Option<&'static str>,
     /// ADR-0201 증보 v4 (#5369): what the delegation door offered and how a call of `ask_hermes` went.
     /// `None` (the default, and every request of an instance that did not open the delegation) adds
@@ -617,8 +617,10 @@ impl AgentWorker {
         } else {
             team_ai::TaskPrompt::Off
         };
-        // B8 C1: the `card_suggest` commands this request is offered (`code` on = the work-request
-        // card). The tool, the prompt and the check on what the model names all read this one list.
+        // B8 C1 · ADR-0186 증보 v10 C10-5 (#6653): the `card_suggest` commands this request is
+        // offered (`code` on = `work.request.open` + 10 `appearance.*`; all bundles off = 10
+        // `appearance.*`; unreadable settings = 0). The tool, the prompt and the check on what the
+        // model names all read this one list.
         let card_commands = roles.advertised_command_ids();
         let hermes_prompt = |tainted: bool| match &door {
             Some(door) => door.prompt(tainted),
@@ -2896,7 +2898,7 @@ mod suggested_card_gate_tests_6570 {
     }
 
     /// #6570: end-to-end PostgreSQL proof of `team_ai_finish`'s tx-gate refusal branch (and
-    /// matching positive control) without opening `appearance.*` in `TEAM_AI_SUGGESTABLE_COMMAND_IDS`.
+    /// matching positive control) directly against `Ending::Suggested`.
     ///
     /// * Negative control: `Ending::Suggested` carrying a validated `appearance.wallpaper` card
     ///   pointing at an unowned/missing `attachment:<uuid>` is refused by the real

@@ -3901,6 +3901,11 @@ pub struct WorkspaceDto {
     /// An instance setting, served on every workspace read so a member can see
     /// it without an operator-only surface.
     pub subscription_agents_enabled: bool,
+    /// Member-readable projection of `workspace.settings.default_appearance`
+    /// (ADR-0174 증보 2026-11-30 W2, #6647). Omitted when unset or empty; the
+    /// rest of the settings bag is never carried on this DTO.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_appearance: Option<serde_json::Value>,
 }
 
 /// Swift `WorkspaceResponse` (`DTOs.swift:777-779`). The client unwraps

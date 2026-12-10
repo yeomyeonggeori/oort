@@ -38,6 +38,16 @@
 //! | `w15_a_card_the_normaliser_refuses_is_a_hand_off_not_a_card` | let `team_ai_card` post a card whose `validate_suggestion_among` failed, or drop the prompt rule from `normalize_work_request_prompt` |
 //! | `w16_a_request_that_read_something_may_still_give_the_work_request_card` | put `work.request.open` in `SENSITIVE_ACTION_IDS`-style taint (hide the tool after a read) — this test pins the owner-visible decision that it is not |
 //! | `w17_another_workspaces_code_switch_does_not_reach_this_one` | read the settings without the workspace id |
+//!
+//! #6653 (ADR-0186 증보 v10 C10-5 · C10-12 7 · C10-14 3 · ADR-0229 D3 — helper appearance cards +
+//! unreadable-settings vs all-bundles-off split):
+//!
+//! | test | revert that makes it red |
+//! |---|---|
+//! | `w18_unreadable_settings_advertises_zero_commands_while_all_bundles_off_keeps_appearance` | drop the `unreadable` branch from `TeamAiRoles::advertised_command_ids` / `command_allowed` / `from_value` / `read_roles_in_tx` |
+//! | `w19_with_bundles_on_helper_offers_existing_plus_ten_appearance_and_targets_only_requester` | drop `appearance.*` from `TEAM_AI_SUGGESTABLE_COMMAND_IDS`, drop the appearance sentence from `system_prompt_full`, or widen `for_member_id` beyond the server-derived requester |
+//! | `w20_guest_requester_gets_one_appearance_card_addressed_only_to_the_guest` | block guest requesters from `suggestion_requester_in_tx` or `team_ai_card` |
+//! | `w21_helper_refuses_out_of_allowlist_appearance_commands_values_forged_target_and_unowned_wallpaper` | bypass `validate_suggestion_among` or `command_suggest_props_in_tx` on the helper path |
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -1259,10 +1269,13 @@ async fn w12_with_code_on_the_helper_gives_a_prefilled_work_request_card_and_mov
     let requests = model.requests();
     assert_eq!(requests.len(), 1, "one call, and the card ends the request");
     let tool = card_tool(&requests[0]).expect("offered while `code` is on");
+    let mut expected_commands = vec![WORK_REQUEST];
+    expected_commands
+        .extend_from_slice(&momo_agent::card_suggest::APPEARANCE_SUGGESTABLE_COMMAND_IDS);
     assert_eq!(
         tool.parameters["properties"]["commandId"]["enum"],
-        json!([WORK_REQUEST]),
-        "the helper's list, not the whole allow-list"
+        json!(expected_commands),
+        "the helper's list: work.request.open + 10 appearance commands, not the whole allow-list"
     );
     let args: Vec<&str> = tool.parameters["properties"]["args"]["properties"]
         .as_object()
@@ -1270,10 +1283,15 @@ async fn w12_with_code_on_the_helper_gives_a_prefilled_work_request_card_and_mov
         .keys()
         .map(String::as_str)
         .collect();
-    assert_eq!(args.len(), 2, "{args:?}");
     assert!(args.contains(&"harness") && args.contains(&"prompt"));
+    assert!(
+        !args.contains(&"scope") && !args.contains(&"section"),
+        "ai.connect / settings.open args stay off the helper tool: {args:?}"
+    );
     assert!(system_prompt(&requests[0]).contains(WORK_REQUEST));
     assert!(system_prompt(&requests[0]).contains("「작업 요청」 시트"));
+    assert!(system_prompt(&requests[0])
+        .contains(momo_workspace_actions::team_ai::APPEARANCE_ABILITY_MARKER));
 
     // ONE message, for the person who asked, in the helper's own place.
     let cards = suggestion_cards(&su, &t).await;
@@ -1347,20 +1365,36 @@ async fn w13_with_code_off_the_card_is_not_offered_or_said_and_a_named_card_is_r
 
     let requests = model.requests();
     assert_eq!(requests.len(), 1);
-    assert!(
-        card_tool(&requests[0]).is_none(),
-        "the tool is not offered with `code` off"
+    let tool = card_tool(&requests[0])
+        .expect("with `code` off on readable settings, the ten appearance commands remain");
+    assert_eq!(
+        tool.parameters["properties"]["commandId"]["enum"],
+        json!(momo_agent::card_suggest::APPEARANCE_SUGGESTABLE_COMMAND_IDS),
+        "`work.request.open` must leave with `code` off while appearance stays"
     );
-    let prompt = system_prompt(&requests[0]);
+    let tool_whole = format!("{} {}", tool.description, tool.parameters);
     for gone in [
-        CARD_TOOL,
         WORK_REQUEST,
+        "work-request",
         "args.prompt",
         "args.harness",
-        "작업 요청",
+        "Claude Code",
+        "Codex",
     ] {
+        assert!(
+            !tool_whole.contains(gone),
+            "`{gone}` leaked into card_suggest with `code` off: {tool_whole}"
+        );
+    }
+    let prompt = system_prompt(&requests[0]);
+    for gone in [WORK_REQUEST, "args.prompt", "args.harness", "작업 요청"] {
         assert!(!prompt.contains(gone), "`{gone}` is still said: {prompt}");
     }
+    assert!(
+        prompt.contains(CARD_TOOL)
+            && prompt.contains(momo_workspace_actions::team_ai::APPEARANCE_ABILITY_MARKER),
+        "appearance guidance stays on a readable turn with `code` off: {prompt}"
+    );
     assert!(
         prompt.contains("코드·파일 작업"),
         "the old hand-off line stands: {prompt}"
@@ -1603,8 +1637,477 @@ async fn w17_another_workspaces_code_switch_does_not_reach_this_one() {
 
     let requests = model.requests();
     assert_eq!(requests.len(), 2);
-    assert!(card_tool(&requests[0]).is_some(), "B stored nothing: on");
-    assert!(card_tool(&requests[1]).is_none(), "A switched `code` off");
+    let b_enum = card_tool(&requests[0])
+        .expect("B stored nothing: on")
+        .parameters["properties"]["commandId"]["enum"]
+        .as_array()
+        .expect("B enum")
+        .iter()
+        .map(|v| v.as_str().expect("str"))
+        .collect::<Vec<_>>();
+    assert!(b_enum.contains(&WORK_REQUEST), "B offers work.request.open");
+    let a_enum = card_tool(&requests[1])
+        .expect("A switched `code` off: appearance remains")
+        .parameters["properties"]["commandId"]["enum"]
+        .as_array()
+        .expect("A enum")
+        .iter()
+        .map(|v| v.as_str().expect("str"))
+        .collect::<Vec<_>>();
+    assert!(
+        !a_enum.contains(&WORK_REQUEST),
+        "A must not offer work.request.open"
+    );
+    assert_eq!(
+        a_enum,
+        momo_agent::card_suggest::APPEARANCE_SUGGESTABLE_COMMAND_IDS
+    );
     assert_eq!(suggestion_cards(&su, &b).await.len(), 1, "B's card");
     assert!(suggestion_cards(&su, &a).await.is_empty(), "A's is refused");
+}
+
+async fn workspace_settings(su: &PgPool, workspace_id: Uuid) -> Value {
+    sqlx::query_scalar("SELECT settings FROM workspace WHERE id = $1")
+        .bind(workspace_id)
+        .fetch_one(su)
+        .await
+        .expect("workspace settings")
+}
+
+/// ADR-0186 증보 v10 C10-5 · C10-12 7 · C10-14 3 (#6653):
+/// * When settings are unreadable (`team_ai_roles` malformed, or an absent workspace row in
+///   `read_roles_in_tx` / `read_roles_locked_in_tx`), 0 commands are advertised, `card_suggest`
+///   is omitted from the tool list, the appearance sentence is absent from the prompt, and a
+///   forced model call to `appearance.scheme` produces 0 cards (`refused_role_off`).
+/// * When an admin explicitly switches every switchable bundle off on a readable settings row,
+///   exact 10 `appearance.*` commands stay advertised, 0 bundled management/invite/code commands
+///   are advertised, and the helper posts 1 appearance card for the requester without modifying
+///   workspace settings.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn w18_unreadable_settings_advertises_zero_commands_while_all_bundles_off_keeps_appearance() {
+    use momo_agent::card_suggest::{APPEARANCE_SUGGESTABLE_COMMAND_IDS, COMMAND_APPEARANCE_SCHEME};
+    use momo_agent::team_ai_roles::TeamAiRoles;
+    use momo_workspace_actions::team_ai::{
+        read_roles_in_tx, read_roles_locked_in_tx, SettingsRowLock, APPEARANCE_ABILITY_MARKER,
+    };
+
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let pool = momo_worker_pool().await;
+    reset_instance(&su).await;
+    let t = seed(&su, &pool).await;
+    seed_link(&su, t.owner_id).await;
+
+    // 1. Absent workspace row reads as `unreadable()` in both tx readers (0 commands).
+    {
+        let mut conn = su.acquire().await.expect("conn");
+        let missing = Uuid::new_v4();
+        let r1 = read_roles_in_tx(&mut conn, missing).await.expect("read");
+        let r2 = read_roles_locked_in_tx(&mut conn, missing, SettingsRowLock::Share)
+            .await
+            .expect("locked read");
+        assert_eq!(r1, TeamAiRoles::unreadable());
+        assert_eq!(r2, TeamAiRoles::unreadable());
+        assert!(r1.advertised_command_ids().is_empty());
+        assert!(r2.advertised_command_ids().is_empty());
+    }
+
+    // 2. Malformed `team_ai_roles` (unreadable settings turn): 0 advertised commands, no
+    //    `card_suggest` tool, no appearance sentence, and a forced call is refused (0 cards).
+    set_roles(&su, &t, json!("corrupt-roles-value")).await;
+    let model = ScriptedModel::new([suggest_card(
+        COMMAND_APPEARANCE_SCHEME,
+        json!({"scheme": "dark"}),
+    )]);
+    let w = worker_with(model.clone()).await;
+    let unreadable_run = enqueue(
+        &pool,
+        &t,
+        t.member_id,
+        "@oort-helper 어두운 화면으로 바꿔 줘",
+        None,
+    )
+    .await;
+    drain(&w).await;
+
+    let requests = model.requests();
+    assert_eq!(requests.len(), 1);
+    assert!(
+        card_tool(&requests[0]).is_none(),
+        "unreadable settings turn must advertise 0 commands and omit card_suggest"
+    );
+    let unreadable_prompt = system_prompt(&requests[0]);
+    assert!(!unreadable_prompt.contains(APPEARANCE_ABILITY_MARKER));
+    assert!(!unreadable_prompt.contains(CARD_TOOL));
+    assert!(
+        suggestion_cards(&su, &t).await.is_empty(),
+        "forced appearance call on unreadable turn must produce 0 cards"
+    );
+    let turn = turn_audit(&su, &t, unreadable_run).await;
+    assert_eq!(turn["outcome"], "refused_role_off");
+    assert_eq!(turn["refused_action"], COMMAND_APPEARANCE_SCHEME);
+
+    // 3. All seven switchable bundles explicitly turned off: exactly 10 appearance commands,
+    //    0 bundled management/invite/code commands, appearance sentence present, 1 card posted.
+    set_roles(
+        &su,
+        &t,
+        json!({
+            "workspace_admin": false,
+            "invite_access": false,
+            "long_research": false,
+            "files": false,
+            "memory": false,
+            "code": false,
+            "hermes": false
+        }),
+    )
+    .await;
+    let settings_before = workspace_settings(&su, t.workspace_id).await;
+    let model2 = ScriptedModel::new([suggest_card(
+        COMMAND_APPEARANCE_SCHEME,
+        json!({"scheme": "dark"}),
+    )]);
+    let w2 = worker_with(model2.clone()).await;
+    let all_off_run = enqueue(
+        &pool,
+        &t,
+        t.member_id,
+        "@oort-helper 어두운 화면으로 바꿔 줘",
+        None,
+    )
+    .await;
+    drain(&w2).await;
+
+    let requests2 = model2.requests();
+    assert_eq!(requests2.len(), 1);
+    let tool2 = card_tool(&requests2[0])
+        .expect("all-bundles-off turn must still offer the ten appearance commands");
+    assert_eq!(
+        tool2.parameters["properties"]["commandId"]["enum"],
+        json!(APPEARANCE_SUGGESTABLE_COMMAND_IDS)
+    );
+    // Bundled management & invite actions are 0 (only `team_ai.roles.set` remains to re-enable).
+    let actions_offered = offered_ids(&requests2[0]).unwrap_or_default();
+    for bundled in ELEVEN.iter().chain(INVITE_CARDS.iter()) {
+        assert!(
+            !actions_offered.iter().any(|id| id == bundled),
+            "bundled action {bundled} must not be advertised when all bundles are off"
+        );
+    }
+    assert!(system_prompt(&requests2[0]).contains(APPEARANCE_ABILITY_MARKER));
+    assert!(!system_prompt(&requests2[0]).contains(WORK_REQUEST));
+
+    let cards = suggestion_cards(&su, &t).await;
+    assert_eq!(
+        cards.len(),
+        1,
+        "all-bundles-off turn posts 1 appearance card"
+    );
+    let (_, props) = &cards[0];
+    assert_eq!(
+        props["momo.command_suggest"]["command_id"],
+        COMMAND_APPEARANCE_SCHEME
+    );
+    assert_eq!(
+        props["momo.command_suggest"]["args"],
+        json!({"scheme": "dark"})
+    );
+    assert_eq!(
+        props["momo.command_suggest"]["for_member_id"],
+        t.member_id.to_string()
+    );
+    assert_eq!(
+        workspace_settings(&su, t.workspace_id).await,
+        settings_before,
+        "suggestion alone must change 0 workspace settings"
+    );
+    let turn2 = turn_audit(&su, &t, all_off_run).await;
+    assert_eq!(turn2["outcome"], "suggested_card");
+    assert_eq!(turn2["suggested_command"], COMMAND_APPEARANCE_SCHEME);
+}
+
+/// ADR-0186 증보 v10 C10-5 · ADR-0229 D3 (#6653): with bundles on, existing command counts are
+/// unchanged and the ten appearance commands are added; the posted card targets ONLY the
+/// server-derived requester (positive: 1 card for requester; negative: 0 cards for other members
+/// in the room and 0 cards for an agent-authored trigger) with 0 settings/approval/audit mutations.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn w19_with_bundles_on_helper_offers_existing_plus_ten_appearance_and_targets_only_requester()
+{
+    use momo_agent::card_suggest::{APPEARANCE_SUGGESTABLE_COMMAND_IDS, COMMAND_APPEARANCE_THEME};
+
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let pool = momo_worker_pool().await;
+    reset_instance(&su).await;
+    let t = seed(&su, &pool).await;
+    seed_link(&su, t.owner_id).await;
+    let settings_before = workspace_settings(&su, t.workspace_id).await;
+    let audit_before = audit_actions_outside_run_lifecycle(&su, &t, None).await;
+
+    let model = ScriptedModel::new([suggest_card(
+        COMMAND_APPEARANCE_THEME,
+        json!({"theme": "graphite"}),
+    )]);
+    let w = worker_with(model.clone()).await;
+    let run = enqueue(
+        &pool,
+        &t,
+        t.member_id,
+        "@oort-helper 내 테마를 그래파이트로 바꿔 줘",
+        None,
+    )
+    .await;
+    drain(&w).await;
+
+    // Existing counts preserved: 14 proposal actions (11 + 2 invites + roles), 1 existing + 10
+    // appearance = 11 `card_suggest` commands.
+    let requests = model.requests();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(
+        offered_ids(&requests[0]).expect("proposal tool").len(),
+        14,
+        "existing proposal action count stays 14"
+    );
+    let mut expected_cards = vec![WORK_REQUEST];
+    expected_cards.extend_from_slice(&APPEARANCE_SUGGESTABLE_COMMAND_IDS);
+    let tool = card_tool(&requests[0]).expect("card_suggest offered");
+    assert_eq!(
+        tool.parameters["properties"]["commandId"]["enum"],
+        json!(expected_cards)
+    );
+
+    // Positive: exactly 1 card addressed to `t.member_id` (the requester).
+    // Negative: 0 cards addressed to `t.owner_id` (another human in the same channel).
+    let cards = suggestion_cards(&su, &t).await;
+    assert_eq!(cards.len(), 1);
+    let for_requester = cards
+        .iter()
+        .filter(|(_, p)| p["momo.command_suggest"]["for_member_id"] == t.member_id.to_string())
+        .count();
+    let for_other = cards
+        .iter()
+        .filter(|(_, p)| p["momo.command_suggest"]["for_member_id"] == t.owner_id.to_string())
+        .count();
+    assert_eq!(for_requester, 1, "positive: 1 card for requester");
+    assert_eq!(
+        for_other, 0,
+        "negative: 0 executable cards for another member"
+    );
+
+    let envelope = cards[0].1["momo.command_suggest"]
+        .as_object()
+        .expect("envelope");
+    let mut keys: Vec<&str> = envelope.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    assert_eq!(keys, ["args", "command_id", "for_member_id", "label", "v"]);
+    assert_eq!(envelope["command_id"], COMMAND_APPEARANCE_THEME);
+    assert_eq!(envelope["args"], json!({"theme": "graphite"}));
+    assert_eq!(envelope["label"], "테마 바꾸기");
+
+    // 0 server settings mutated, 0 approvals, 0 extra audit rows.
+    assert_eq!(
+        workspace_settings(&su, t.workspace_id).await,
+        settings_before
+    );
+    assert!(approvals(&su, &t).await.is_empty());
+    assert_eq!(
+        audit_actions_outside_run_lifecycle(&su, &t, Some(run)).await,
+        audit_before
+    );
+    assert_eq!(run_status(&su, run).await, "succeeded");
+    let turn = turn_audit(&su, &t, run).await;
+    assert_eq!(turn["outcome"], "suggested_card");
+    assert_eq!(turn["suggested_command"], COMMAND_APPEARANCE_THEME);
+
+    // Negative control: an agent-authored trigger yields 0 cards and 0 model calls.
+    let agent_model = ScriptedModel::new([suggest_card(
+        COMMAND_APPEARANCE_THEME,
+        json!({"theme": "dawnsky"}),
+    )]);
+    let w_agent = worker_with(agent_model.clone()).await;
+    enqueue(
+        &pool,
+        &t,
+        t.other_agent_id,
+        "@oort-helper 테마 바꿔 줘",
+        None,
+    )
+    .await;
+    drain(&w_agent).await;
+    assert!(
+        agent_model.requests().is_empty(),
+        "agent trigger closes before any model call"
+    );
+    assert_eq!(
+        suggestion_cards(&su, &t).await.len(),
+        1,
+        "agent trigger adds 0 cards"
+    );
+}
+
+/// ADR-0229 D3 「꾸미기」 (#6653): a guest in the channel who calls the helper gets 1 appearance
+/// card addressed only to that guest (`for_member_id == guest_id`); 0 cards target other members.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn w20_guest_requester_gets_one_appearance_card_addressed_only_to_the_guest() {
+    use momo_agent::card_suggest::COMMAND_APPEARANCE_SCHEME;
+
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let pool = momo_worker_pool().await;
+    reset_instance(&su).await;
+    let t = seed(&su, &pool).await;
+    seed_link(&su, t.owner_id).await;
+
+    let guest_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO member (id, workspace_id, kind, status, display_name, handle) \
+         VALUES ($1, $2, 'human'::member_kind, 'active', '게스트', $3)",
+    )
+    .bind(guest_id)
+    .bind(t.workspace_id)
+    .bind(format!("g{}", &guest_id.simple().to_string()[..8]))
+    .execute(&su)
+    .await
+    .expect("guest member");
+    sqlx::query(
+        "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+         VALUES ($1, $2, 'guest'::membership_role)",
+    )
+    .bind(t.workspace_id)
+    .bind(guest_id)
+    .execute(&su)
+    .await
+    .expect("guest workspace membership");
+    sqlx::query(
+        "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+         VALUES ($1, $2, $3, 'guest'::membership_role)",
+    )
+    .bind(t.workspace_id)
+    .bind(t.channel_id)
+    .bind(guest_id)
+    .execute(&su)
+    .await
+    .expect("guest channel membership");
+
+    let settings_before = workspace_settings(&su, t.workspace_id).await;
+    let model = ScriptedModel::new([suggest_card(
+        COMMAND_APPEARANCE_SCHEME,
+        json!({"scheme": "dark"}),
+    )]);
+    let w = worker_with(model.clone()).await;
+    let run = enqueue(
+        &pool,
+        &t,
+        guest_id,
+        "@oort-helper 내 화면을 어둡게 바꿔 줘",
+        None,
+    )
+    .await;
+    drain(&w).await;
+
+    let cards = suggestion_cards(&su, &t).await;
+    assert_eq!(cards.len(), 1, "guest gets 1 appearance card");
+    let for_guest = cards
+        .iter()
+        .filter(|(_, p)| p["momo.command_suggest"]["for_member_id"] == guest_id.to_string())
+        .count();
+    let for_others = cards
+        .iter()
+        .filter(|(_, p)| p["momo.command_suggest"]["for_member_id"] != guest_id.to_string())
+        .count();
+    assert_eq!(for_guest, 1, "positive: 1 card addressed to guest");
+    assert_eq!(for_others, 0, "negative: 0 cards addressed to anyone else");
+    assert_eq!(
+        cards[0].1["momo.command_suggest"]["command_id"],
+        COMMAND_APPEARANCE_SCHEME
+    );
+    assert_eq!(
+        cards[0].1["momo.command_suggest"]["args"],
+        json!({"scheme": "dark"})
+    );
+    assert_eq!(
+        workspace_settings(&su, t.workspace_id).await,
+        settings_before
+    );
+    assert!(approvals(&su, &t).await.is_empty());
+    assert_eq!(run_status(&su, run).await, "succeeded");
+}
+
+/// ADR-0186 증보 v10 C10-2 · C10-5 (#6653): out-of-allowlist commands, invalid appearance values,
+/// forged `forMemberId`/`label` keys, and unowned `appearance.wallpaper` attachments all produce
+/// 0 suggestion cards and 0 workspace setting changes on the helper path.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn w21_helper_refuses_out_of_allowlist_appearance_commands_values_forged_target_and_unowned_wallpaper(
+) {
+    use momo_agent::card_suggest::{
+        COMMAND_APPEARANCE_ACCENT, COMMAND_APPEARANCE_BUBBLE, COMMAND_APPEARANCE_BUTTON_SHAPE,
+        COMMAND_APPEARANCE_GUIDE, COMMAND_APPEARANCE_SCHEME, COMMAND_APPEARANCE_THEME,
+        COMMAND_APPEARANCE_WALLPAPER,
+    };
+
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let pool = momo_worker_pool().await;
+    reset_instance(&su).await;
+    let t = seed(&su, &pool).await;
+    seed_link(&su, t.owner_id).await;
+    let settings_before = workspace_settings(&su, t.workspace_id).await;
+
+    let forged_target_call = ChatCompletion {
+        usage: usage(),
+        tool_calls: vec![call(
+            CARD_TOOL,
+            json!({
+                "commandId": COMMAND_APPEARANCE_SCHEME,
+                "args": {"scheme": "dark"},
+                "body": "어둡게 바꿀까요?",
+                "forMemberId": t.owner_id.to_string(),
+            }),
+        )],
+        ..ChatCompletion::default()
+    };
+
+    let bad: Vec<ChatCompletion> = vec![
+        // Disallowed command ids
+        suggest_card("appearance.glass", json!({})),
+        suggest_card("ai.connect", json!({"harness": "claude"})),
+        suggest_card("settings.open", json!({"section": "appearance"})),
+        // Invalid appearance values
+        suggest_card(COMMAND_APPEARANCE_THEME, json!({"theme": "user:custom"})),
+        suggest_card(COMMAND_APPEARANCE_ACCENT, json!({"accent": "#aabbcc"})),
+        suggest_card(COMMAND_APPEARANCE_BUTTON_SHAPE, json!({"radius": 25})),
+        suggest_card(COMMAND_APPEARANCE_BUBBLE, json!({"layout": "row"})),
+        suggest_card(COMMAND_APPEARANCE_GUIDE, json!({"theme": "dawnsky"})),
+        // Unowned / missing wallpaper attachment (caught by shared tx gate)
+        suggest_card(
+            COMMAND_APPEARANCE_WALLPAPER,
+            json!({"wallpaper": format!("attachment:{}", Uuid::new_v4())}),
+        ),
+        // Forged recipient key attempting to redirect the card to another human
+        forged_target_call,
+    ];
+
+    let case_count = bad.len();
+    let model = ScriptedModel::new(bad);
+    let w = worker_with(model.clone()).await;
+    for _ in 0..case_count {
+        enqueue(&pool, &t, t.member_id, "@oort-helper 화면 좀 바꿔 줘", None).await;
+        drain(&w).await;
+    }
+
+    assert_eq!(model.requests().len(), case_count);
+    assert!(
+        suggestion_cards(&su, &t).await.is_empty(),
+        "every disallowed command, bad value, forged target, and unowned attachment must yield 0 cards"
+    );
+    assert!(approvals(&su, &t).await.is_empty());
+    assert_eq!(
+        workspace_settings(&su, t.workspace_id).await,
+        settings_before
+    );
 }

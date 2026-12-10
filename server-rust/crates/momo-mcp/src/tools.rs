@@ -4336,9 +4336,18 @@ mod tests {
             json!({"roleLabels": {"agent": "봇"}}),
             json!({"roleLabels": {"owner": ""}}),
             json!({"welcomePrompt": 5}),
+            json!({"defaultAppearance": {"theme": "graphite"}}),
+            json!({"default_appearance": {"theme": "graphite"}}),
+            json!({"defaultAppearance": Value::Null}),
+            json!({"welcomePrompt": "hi", "defaultAppearance": {"accent": "seongun"}}),
         ] {
             assert!(validate_against(&settings, &refused).is_err(), "{refused}");
         }
+        let encoded = settings.to_string();
+        assert!(
+            !encoded.contains("defaultAppearance") && !encoded.contains("default_appearance"),
+            "MCP workspace.settings.update tool schema must not expose default appearance: {encoded}"
+        );
     }
 
     /// Arrays are bounded in length and every element is held to `items`.
