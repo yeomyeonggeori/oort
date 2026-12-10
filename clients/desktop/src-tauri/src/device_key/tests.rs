@@ -531,7 +531,7 @@ fn the_endorse_dialog_names_the_key_id() {
             target_key_id: Uuid::from_u128(0xabcdef12),
             target_alg: "p256".into(),
             target_public_key: KEY_A.into(),
-            label: "성재의 iPhone".into(),
+            label: "업무용 iPhone".into(),
         },
     };
     assert!(statement.summary(None).body.contains("키 abcdef12"));
@@ -695,7 +695,7 @@ fn host_key_b64() -> String {
 fn host_register_ask() -> HostRegisterAsk {
     HostRegisterAsk {
         workspace_id: Uuid::from_u128(1),
-        label: "성재의 맥".into(),
+        label: "작업실 맥".into(),
         host_public_key: host_key_b64(),
         instance_id: Some("inst_1".into()),
         server_time_ms: Some(NOW),
@@ -730,7 +730,7 @@ fn the_host_register_dialog_shows_the_host_key_the_whole_host_id_and_the_label()
     assert!(shown
         .body
         .contains(&Uuid::from_u128(0xabcdef0123456789).to_string()));
-    assert!(shown.body.contains("「성재의 맥」"));
+    assert!(shown.body.contains("「작업실 맥」"));
     assert!(shown.full_text.unwrap().contains(&host_key_b64()));
     assert!(
         !shown.body.contains("다른 호스트"),
@@ -789,7 +789,7 @@ fn a_host_register_dialog_missing_a_field_is_refused() {
         (
             "label",
             Summary {
-                body: full.body.replace("성재의 맥", "…"),
+                body: full.body.replace("작업실 맥", "…"),
                 ..full.clone()
             },
         ),
@@ -852,7 +852,7 @@ fn the_ask_becomes_a_statement_on_the_servers_clock_for_five_minutes() {
     assert!(matches!(
         &request.content,
         ControlContent::HostRegister { host_id, label, .. }
-            if *host_id == Uuid::from_u128(9) && label == "성재의 맥"
+            if *host_id == Uuid::from_u128(9) && label == "작업실 맥"
     ));
     assert_eq!(request.session_id, None);
 }

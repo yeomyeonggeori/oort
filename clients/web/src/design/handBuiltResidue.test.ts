@@ -43,6 +43,7 @@ const CEILING: Readonly<Record<string, Partial<Record<Kind, number>>>> = {
   "features/chat": { button: 6, textarea: 1 },
   "features/common": { button: 1, outline: 3 },
   "features/directory": { button: 2, outline: 4 },
+  "features/downloads": { button: 2 },
   "features/emoji": { button: 4, dialogPad: 1, outline: 1 },
   "features/expressions": { button: 7, input: 5, textarea: 2 },
   "features/github": { input: 3, textarea: 1, dialogPad: 1 },

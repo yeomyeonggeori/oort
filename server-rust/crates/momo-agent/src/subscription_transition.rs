@@ -3,7 +3,7 @@
 //! Two operator-run transitions, each **dry-run first** and **idempotent**:
 //!
 //! * [`Transition::Convert`] — the owner's own `owner_only` subscription agent
-//!   (`kwak-claude`) becomes a D7 personal agent **in place**: same member id,
+//!   (`owner-claude`) becomes a D7 personal agent **in place**: same member id,
 //!   same handle, every past message keeps its author. Its hosted connection is
 //!   closed (`expired`, the pairing value is nulled), every live credential is
 //!   revoked, the device slot is released and `config.execution_mode` leaves
@@ -883,13 +883,13 @@ mod tests {
     fn base() -> Inspection {
         Inspection {
             agent_member_id: Uuid::nil(),
-            handle: "kwak-claude".into(),
-            display_name: "kwak-claude".into(),
+            handle: "owner-claude".into(),
+            display_name: "owner-claude".into(),
             member_status: "active".into(),
             member_deleted: false,
             invocation_scope: INVOCATION_SCOPE_OWNER_ONLY.into(),
             harness: Some(SubscriptionHarness::ClaudeCode),
-            owner: Some((Uuid::from_u128(1), "kwak".into())),
+            owner: Some((Uuid::from_u128(1), "owner".into())),
             personal_agent: false,
             retired: false,
             uses_owner_key: false,
@@ -912,7 +912,7 @@ mod tests {
             handle: "claude-code".into(),
             invocation_scope: crate::subscription::INVOCATION_SCOPE_WORKSPACE.into(),
             harness: None,
-            owner: Some((Uuid::from_u128(1), "kwak".into())),
+            owner: Some((Uuid::from_u128(1), "owner".into())),
             ..base()
         }
     }
@@ -1045,7 +1045,7 @@ mod tests {
             Verdict::Refused { code, .. } => code,
             other => panic!("expected a refusal, got {other:?}"),
         };
-        // kwak-claude is converted, never retired.
+        // owner-claude is converted, never retired.
         assert_eq!(code(base()), "not_a_hosted_workspace_agent");
         assert_eq!(
             code(Inspection {
@@ -1078,8 +1078,8 @@ mod tests {
         assert!(validate_note("a\nb").is_err());
         assert!(validate_note(&"x".repeat(501)).is_err());
         assert_eq!(
-            validate_note(" 성재 승인 2026-10-10 ").unwrap(),
-            "성재 승인 2026-10-10"
+            validate_note(" owner 승인 2026-10-10 ").unwrap(),
+            "owner 승인 2026-10-10"
         );
     }
 

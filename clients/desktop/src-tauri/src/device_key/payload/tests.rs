@@ -581,7 +581,7 @@ fn an_endorsement_needs_a_real_compressed_point_and_a_clean_label() {
         target_key_id: Uuid::from_u128(4),
         target_alg: "p256".into(),
         target_public_key: "A2sX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKW".into(),
-        label: "성재의 iPhone".into(),
+        label: "업무용 iPhone".into(),
     };
     assert!(endorse_bytes(&signer, &good).is_ok());
     for (field, bad) in [
@@ -703,7 +703,8 @@ fn the_dialog_shows_what_is_signed_and_nothing_that_can_spoof_it() {
         summary.body.starts_with(&format!("지문: {fp}\n")),
         "{summary:?}"
     );
-    assert!(summary.body.contains("「성재의 iPhone」"));
+    let expected_label = case["fields"]["label"].as_str().unwrap();
+    assert!(summary.body.contains(&format!("「{expected_label}」")));
 
     // Revoke: the fingerprint of the key the host will drop (the one the
     // v2 letter signs), first.

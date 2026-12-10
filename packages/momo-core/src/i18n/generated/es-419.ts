@@ -4711,6 +4711,205 @@ export const catalog: MessageCatalog = {
       "value": "Aviso"
     }
   ],
+  "settings.font.defaultBadge": [
+    {
+      "type": 0,
+      "value": "Predeterminada"
+    }
+  ],
+  "settings.font.groupChineseSimplified": [
+    {
+      "type": 0,
+      "value": "Fuentes chinas simplificadas"
+    }
+  ],
+  "settings.font.groupChineseTraditional": [
+    {
+      "type": 0,
+      "value": "Fuentes chinas tradicionales"
+    }
+  ],
+  "settings.font.groupInstalled": [
+    {
+      "type": 0,
+      "value": "Instaladas en este dispositivo"
+    }
+  ],
+  "settings.font.groupInstalledMac": [
+    {
+      "type": 0,
+      "value": "Instaladas en esta Mac"
+    }
+  ],
+  "settings.font.groupJapanese": [
+    {
+      "type": 0,
+      "value": "Fuentes japonesas"
+    }
+  ],
+  "settings.font.groupKorean": [
+    {
+      "type": 0,
+      "value": "Fuentes coreanas"
+    }
+  ],
+  "settings.font.listDenied": [
+    {
+      "type": 0,
+      "value": "No tienes permiso para ver las fuentes instaladas. Permite el acceso en la configuración del sitio del navegador."
+    }
+  ],
+  "settings.font.listEmpty": [
+    {
+      "type": 0,
+      "value": "No se encontraron fuentes instaladas."
+    }
+  ],
+  "settings.font.listError": [
+    {
+      "type": 0,
+      "value": "No se pudo cargar la lista de fuentes. Inténtalo de nuevo."
+    }
+  ],
+  "settings.font.listIdleBrowser": [
+    {
+      "type": 0,
+      "value": "Carga las fuentes de este dispositivo para mostrarlas en la lista de arriba. El navegador puede pedir permiso."
+    }
+  ],
+  "settings.font.listLoading": [
+    {
+      "type": 0,
+      "value": "Cargando fuentes instaladas."
+    }
+  ],
+  "settings.font.listReadyBrowser": [
+    {
+      "type": 0,
+      "value": "Se cargaron "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " fuentes instaladas. Puedes elegir una de la lista de arriba."
+    }
+  ],
+  "settings.font.listRetry": [
+    {
+      "type": 0,
+      "value": "Reintentar"
+    }
+  ],
+  "settings.font.listUnsupported": [
+    {
+      "type": 0,
+      "value": "Este navegador no puede leer las fuentes instaladas, así que solo puedes elegir la fuente del sistema y las fuentes de la lista."
+    }
+  ],
+  "settings.font.missingMonoNotice": [
+    {
+      "type": 0,
+      "value": "\""
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\" no está instalada en este dispositivo; se muestra la fuente monoespaciada del sistema."
+    }
+  ],
+  "settings.font.missingNotice": [
+    {
+      "type": 0,
+      "value": "\""
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\" no está instalada en este dispositivo; se muestra la fuente del sistema."
+    }
+  ],
+  "settings.font.notInstalled": [
+    {
+      "type": 0,
+      "value": "No instalada"
+    }
+  ],
+  "settings.font.pickerBodyLabel": [
+    {
+      "type": 0,
+      "value": "Lista de fuentes de texto"
+    }
+  ],
+  "settings.font.pickerCodeLabel": [
+    {
+      "type": 0,
+      "value": "Lista de fuentes de código"
+    }
+  ],
+  "settings.font.samplePreview": [
+    {
+      "type": 0,
+      "value": "Aa Ññ 123"
+    }
+  ],
+  "settings.font.searchClear": [
+    {
+      "type": 0,
+      "value": "Limpiar búsqueda"
+    }
+  ],
+  "settings.font.searchEmpty": [
+    {
+      "type": 0,
+      "value": "No hay fuentes que coincidan."
+    }
+  ],
+  "settings.font.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "Buscar fuentes por nombre"
+    }
+  ],
+  "settings.font.searchResultsGroup": [
+    {
+      "type": 0,
+      "value": "Fuentes encontradas"
+    }
+  ],
+  "settings.font.systemDefault": [
+    {
+      "type": 0,
+      "value": "Fuente del sistema (predeterminada)"
+    }
+  ],
+  "settings.font.systemMonoDefault": [
+    {
+      "type": 0,
+      "value": "Fuente monoespaciada del sistema (predeterminada)"
+    }
+  ],
+  "settings.font.systemMonoName": [
+    {
+      "type": 0,
+      "value": "Fuente monoespaciada del sistema"
+    }
+  ],
+  "settings.font.systemName": [
+    {
+      "type": 0,
+      "value": "Fuente del sistema"
+    }
+  ],
   "settings.invite.roleDetailAdmin": [
     {
       "type": 0,

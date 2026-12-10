@@ -76,7 +76,7 @@ function local(over: Partial<LocalWorkHostStatus> = {}): LocalWorkHostStatus {
       { key: "claude", executable: "/opt/homebrew/bin/claude-agent-acp", found: true },
       { key: "codex", executable: "codex-acp", found: false },
     ],
-    workFolder: "/Users/sj/oort-work",
+    workFolder: "/Users/me/oort-work",
     displayNameSuggestion: "지후의 MacBook Pro",
     ...over,
   };
@@ -159,7 +159,7 @@ describe("이 맥 — 네 상태가 서로 다른 문장과 행동을 갖는다"
     expect(container.textContent).toContain("이 맥은 아직 작업 호스트가 아니에요.");
     expect(container.textContent).toContain("claude");
     expect(container.textContent).not.toContain("codex,");
-    expect(container.textContent).toContain("/Users/sj/oort-work");
+    expect(container.textContent).toContain("/Users/me/oort-work");
     expect(byTestId("this-mac-register-submit")?.textContent).toBe("이 맥을 호스트로 등록");
   });
 

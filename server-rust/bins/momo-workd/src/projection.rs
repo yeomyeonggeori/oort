@@ -675,7 +675,7 @@ mod tests {
         let hostile = "a\u{202E}b\u{2066}c\u{200B}d\u{FEFF}e\u{1b}[31mf\u{0}g\r\nh\ti";
         assert_eq!(sanitize_text(hostile), "abcde[31mfg\nh\ti");
         // ZWJ emoji and Hangul survive.
-        assert_eq!(sanitize_text("👩\u{200D}💻 성재"), "👩\u{200D}💻 성재");
+        assert_eq!(sanitize_text("👩\u{200D}💻 멤버 A"), "👩\u{200D}💻 멤버 A");
     }
 
     // Synthetic credentials: well-formed, never real.

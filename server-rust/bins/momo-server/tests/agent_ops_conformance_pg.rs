@@ -233,7 +233,7 @@ async fn seed_tenant(su: &PgPool, app: &PgPool) -> Tenant {
         .await
         .expect("seed workspace");
     // Owner: `POST …/agents` and the membership writes are admin surfaces.
-    let (human, email) = seed_human(su, workspace, "owner", "성재").await;
+    let (human, email) = seed_human(su, workspace, "owner", "멤버 A").await;
 
     // `create_channel` seeds the creator's `membership` row (as owner), so the
     // human is already in the channel and the send's membership gate passes.
@@ -1038,7 +1038,7 @@ async fn b53a_3_a_routing_block_reaches_the_run_and_its_job() {
 /// **A workspace that never configured an allow-list reaches its provider's
 /// other models — and the send path agrees.**
 ///
-/// 성재's review said the picker offered only `sol`. This is that report as a
+/// Owner review reported that the picker offered only `sol`. This is that report as a
 /// test. The setup is deliberately the *live* shape: an agent whose
 /// `agent.model` is a measured provider id, and a `workspace.settings` with no
 /// `allowed_agent_models` key at all — which is every workspace on this server,
@@ -1390,7 +1390,7 @@ async fn b53a_4_the_operating_surface_refuses_the_unauthorized() {
 ///
 /// `paused_mention_body` wrote `루나은(는) 지금 일시정지돼 있어요.` into the
 /// channel — a durable `message.body`, not a label — where the particle was
-/// fully decidable from 나. Every agent 성재 actually runs is named in Hangul,
+/// fully decidable from 나. Most active agents in Korean workspaces are named in Hangul,
 /// so the hedge was on screen every time an agent was paused.
 ///
 /// | revert | how it goes red |

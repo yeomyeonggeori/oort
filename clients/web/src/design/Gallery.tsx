@@ -102,7 +102,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/design/ui/popover";
-import { ListboxSelect } from "@/design/ui/listbox-select";
+import { ListboxSelect, ListboxTrigger } from "@/design/ui/listbox-select";
 import { ConfirmDialog, ConfirmStage } from "@/design/ui/confirm-dialog";
 import { useMessages } from "@/i18n/useMessages";
 import { Select } from "@/design/ui/select";
@@ -1691,21 +1691,36 @@ function GalleryBody() {
         states={FIELD_STATES}
         note="앱이 목록을 그리는 선택 칸. 열린 목록은 Popover 판이다."
       >
-        {(state) => (
-          <Export name="ListboxSelect">
-            <ListboxSelect
-              aria-label="갤러리 목록 선택"
-              {...controlProps(state)}
-              value="hermes"
-              placeholder="고르세요"
-              onValueChange={() => undefined}
-              options={[
-                { value: "hermes", label: "hermes-agent" },
-                { value: "mini", label: "hermes-agent-mini", hint: "더 가벼워요" },
-              ]}
-            />
-          </Export>
-        )}
+        {(state) => {
+          const listLabel = "갤러리 목록 선택";
+          const primaryLabel = "hermes-agent";
+          return (
+            <div className="flex w-full min-w-0 flex-col gap-2">
+              <Export name="ListboxSelect">
+                <ListboxSelect
+                  aria-label={listLabel}
+                  {...controlProps(state)}
+                  value="hermes"
+                  placeholder="고르세요"
+                  onValueChange={() => undefined}
+                  options={[
+                    { value: "hermes", label: primaryLabel },
+                    { value: "mini", label: "hermes-agent-mini", hint: "더 가벼워요" },
+                  ]}
+                />
+              </Export>
+              <Export name="ListboxTrigger">
+                <ListboxTrigger
+                  aria-label={listLabel}
+                  {...controlProps(state)}
+                  open={false}
+                  hasValue
+                  displayText={primaryLabel}
+                />
+              </Export>
+            </div>
+          );
+        }}
       </StateRow>
 
       <ListboxSelectGallery />
