@@ -6,6 +6,7 @@ import {
   SEND_GIVE_UP_MS,
   SEND_ONE_AT_A_TIME_PER_CHANNEL,
   SEND_PULL_GAP_FROM_ANY_ATTEMPT,
+  SEND_PULL_MAX_PER_SEND,
   SEND_PULL_MIN_GAP_MS,
   SEND_QUIET_MS,
   SEND_RETRY_JITTER,
@@ -63,6 +64,8 @@ export interface SendEntry {
   readonly lastAttemptAt: number | null;
   /** 마지막으로 신호가 당겨 보낸 때. */
   readonly lastPullAt: number | null;
+  /** 이번 5분 안에 신호가 당겨 보낸 횟수(`SEND_PULL_MAX_PER_SEND`까지). */
+  readonly pulls: number;
   /** `waiting`일 때 다음 시도를 낼 수 있는 가장 이른 때. */
   readonly nextAt: number | null;
   /** `nextAt`이 서버가 말한 기다림(429)이다. 신호로도 당기지 않는다. */
@@ -117,6 +120,7 @@ function freshEntry(item: EnqueueSend, now: number, resume?: SendResume): SendEn
     serverErrors: resume?.serverErrors ?? 0,
     lastAttemptAt: null,
     lastPullAt: null,
+    pulls: 0,
     nextAt: null,
     serverWait: false,
     reason: null,
@@ -274,7 +278,8 @@ export type SendSettleResult =
  *
  *   다시 보냄       5분 안이면 사다리 간격 뒤에(그 간격이 5분을 넘어도 기다린다 - 실패는 `expireSends`가 정확히 5분에 세운다).
  *                   이미 5분이 지났으면 곧바로 실패다.
- *   서버가 말한 기다림  그만큼 뒤에. 그때가 5분을 넘으면 그 자리에서 실패다.
+ *   서버가 말한 기다림  그만큼 뒤에, 다만 사다리 간격보다 짧게는 기다리지 않는다(「0초 뒤에 다시」가 와도 답마다 곧바로 두드리지 않게).
+ *                   서버가 말한 때가 5분을 넘으면 그 자리에서 실패다(사다리 바닥 때문에 넘는 것은 `expireSends`가 정확히 5분에 세운다).
  *   세 번까지만     세 번째 5xx면 실패(뒤 글은 이어서 나간다), 아니면 사다리 간격 뒤에.
  *   거절            곧바로 실패 · 거절(뒤 글은 이어서 나간다).
  *   조용히 지움     줄에서 뺀다.
@@ -321,9 +326,9 @@ export function settleSend(
       };
     }
     case "retryAfter": {
-      const nextAt = now + verdict.waitMs;
-      if (nextAt > deadline) return { queue: failWindow(queue, entry, "busy"), result: "failed" };
-      return wait({ nextAt, serverWait: true, reason: "busy" });
+      if (now >= deadline || now + verdict.waitMs > deadline) return { queue: failWindow(queue, entry, "busy"), result: "failed" };
+      const floorMs = sendRetryDelayMs(entry.attempts, random);
+      return wait({ nextAt: now + Math.max(verdict.waitMs, floorMs), serverWait: true, reason: "busy" });
     }
     case "retry": {
       if (now >= deadline) return { queue: failWindow(queue, entry, verdict.reason), result: "failed" };
@@ -350,7 +355,7 @@ export function expireSends(queue: SendQueue, now: number, deviceOnline: boolean
 
 /**
  * 「연결이 돌아왔다」: 기다리는 글의 남은 간격을 버리고 곧바로 보내게 한다. 서버가 말한 기다림(429)은 줄이지 않는다.
- * 당겨 보낸 시도 사이에는 `SEND_PULL_MIN_GAP_MS`의 틈을 둔다(`SEND_PULL_GAP_FROM_ANY_ATTEMPT`).
+ * 당겨 보낸 시도 사이에는 `SEND_PULL_MIN_GAP_MS`의 틈을 두고, 한 글을 이번 5분 안에 `SEND_PULL_MAX_PER_SEND`번까지만 당긴다(그 뒤로는 사다리).
  * 「닿지 못함 → 닿음」으로 바뀐 때에만 부르는 것은 실행기의 몫이다.
  */
 export function pullSends(queue: SendQueue, now: number): SendQueue {
@@ -360,8 +365,9 @@ export function pullSends(queue: SendQueue, now: number): SendQueue {
     if (entry.nextAt !== null && entry.nextAt <= now) return entry;
     const since = SEND_PULL_GAP_FROM_ANY_ATTEMPT ? entry.lastAttemptAt : entry.lastPullAt;
     if (since !== null && now - since < SEND_PULL_MIN_GAP_MS) return entry;
+    if (entry.pulls >= SEND_PULL_MAX_PER_SEND) return entry;
     changed = true;
-    return { ...entry, nextAt: now, lastPullAt: now };
+    return { ...entry, nextAt: now, lastPullAt: now, pulls: entry.pulls + 1 };
   });
   return changed ? { entries } : queue;
 }

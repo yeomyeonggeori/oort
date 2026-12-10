@@ -665,3 +665,105 @@ describe("같은 저장소를 보는 실행기 둘", () => {
     expect(new Set(server.postsOf("a").map((one) => JSON.parse(one.body).body))).toEqual(new Set(["본문 a"]));
   });
 });
+
+describe("서버가 「0초 뒤에 다시」를 줘도 사다리보다 자주 두드리지 않는다", () => {
+  for (const [name, random] of [["가장 짧은 간격", MIN], ["가장 긴 간격", MAX]] as const) {
+    it(`429 Retry-After: 0이 내내 와도 · ${name}: 5분 동안 요청 20건 이하, 실패는 정확히 5분에(이유 busy)`, async () => {
+      let h: Harness | null = null;
+      server.sendReply = (_seen, nth) => {
+        // 답마다 곧바로 다시 나가는 줄은 가짜 시계가 한 칸도 가지 않은 채 끝없이 돈다: 50건에서 끊어 시험이 빨갛게 끝나게 한다.
+        if (nth > 50) h?.runner.stop();
+        return { kind: "status", status: 429, retryAfter: "0" };
+      };
+      h = start({ random });
+      h.runner.send(row("a"));
+      // 처음 2초에 사다리만큼(0 · 0.4~0.6 · 1.2~1.8초) - 답마다 곧바로 다시 나가면 여기서 수천 건이다.
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(server.postsOf("a").length).toBeLessThanOrEqual(3);
+      await vi.advanceTimersByTimeAsync(297_999);
+      expect(failedEvents(h)).toEqual([]);
+      await vi.advanceTimersByTimeAsync(2);
+      expect(failedEvents(h, "a")).toEqual([expect.objectContaining({ stage: "failed", reason: "busy", at: T0 + 300_000 })]);
+      const posts = server.postsOf("a");
+      expect(posts.length).toBeLessThanOrEqual(20);
+      expect(posts.length).toBeGreaterThanOrEqual(10);
+      if (random === MIN) expect(posts.slice(0, 5).map((one) => one.at - T0)).toEqual([0, 400, 1_200, 2_800, 6_000]);
+    });
+  }
+});
+
+describe("「닿지 못함 · 닿음」이 짧게 오가도 한 글의 요청 수에는 굳은 상한이 있다", () => {
+  for (const [name, random] of [["가장 짧은 간격", MIN], ["가장 긴 간격", MAX]] as const) {
+    it(`소켓이 2초마다 끊겼다 붙는 5분 · ${name}: 한 글의 요청 20건 이하, 실패는 5분에`, async () => {
+      server.sendReply = () => ({ kind: "refused" });
+      const h = start({ random });
+      let connected = true;
+      const flapper = setInterval(() => {
+        connected = !connected;
+        h.runner.socketChanged(connected);
+      }, 1_000);
+      h.runner.send(row("a"));
+      await vi.advanceTimersByTimeAsync(299_999);
+      expect(failedEvents(h)).toEqual([]);
+      await vi.advanceTimersByTimeAsync(2);
+      clearInterval(flapper);
+      const failed = failedEvents(h, "a");
+      expect(failed).toHaveLength(1);
+      // 5분 그 순간에 신호가 겹치면 그 신호가 부른 다음 차례(1ms 뒤)에 실패로 선다.
+      expect(failed[0].at - T0).toBeGreaterThanOrEqual(300_000);
+      expect(failed[0].at - T0).toBeLessThanOrEqual(300_001);
+      expect(server.postsOf("a").length).toBeLessThanOrEqual(20);
+    });
+  }
+});
+
+describe("주인 표지 · 이어받기의 가장자리", () => {
+  function staleRecord(owner: string, aliveAt: number, firstSentAt: number): StoredFailedSend {
+    return {
+      row: row("a", { createdAtMs: firstSentAt }),
+      kind: null,
+      atMs: firstSentAt,
+      send: { firstSentAt, attempts: 1, serverErrors: 0, state: "active", reason: "server", owner, aliveAt },
+    };
+  }
+
+  it("이어받으려고 표지를 쓴 바로 뒤에 다른 실행기의 표지가 서면 물러난다(요청 0건, 그쪽 표지 그대로)", async () => {
+    const store = memoryStore();
+    store.write(staleRecord("tab-z", T0 - 30_000, T0 - 30_000));
+    let rivalPlanted = false;
+    const racing: SendStore = {
+      read: (key) => store.read(key),
+      remove: (key) => store.remove(key),
+      write: (entry) => {
+        const ok = store.write(entry);
+        if (!rivalPlanted && entry.send?.owner === "tab-b") {
+          // 같은 때 낡은 표지를 본 다른 창이 곧이어 자기 표지를 적었다.
+          rivalPlanted = true;
+          store.write({ ...entry, send: { ...entry.send, owner: "tab-y", aliveAt: Date.now() } });
+        }
+        return ok;
+      },
+    };
+    const b = start({ owner: "tab-b", store: racing });
+    b.runner.restore([store.read("a") as StoredFailedSend]);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(rivalPlanted).toBe(true);
+    expect(server.posts.filter((one) => one.owner === "tab-b")).toEqual([]);
+    expect(store.read("a")?.send?.owner).toBe("tab-y");
+    // 그쪽이 소식이 없으면 20초 뒤에는 이어받는다(영영 멈추지 않는다).
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(server.posts.filter((one) => one.owner === "tab-b")).toHaveLength(1);
+    expect(confirmedAt(b, "a")).toBeDefined();
+  });
+
+  it("기기 시계가 뒤로 가 살아 있음 시각이 한 시간 뒤로 적혀 있어도 주인이 없으면 곧바로 이어받는다", async () => {
+    const store = memoryStore();
+    store.write(staleRecord("tab-z", T0 + 3_600_000, T0 - 1_000));
+    const b = start({ owner: "tab-b", store });
+    b.runner.restore([store.read("a") as StoredFailedSend]);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(server.posts.filter((one) => one.owner === "tab-b")).toHaveLength(1);
+    expect(confirmedAt(b, "a")).toBe(T0);
+    expect(failedEvents(b)).toEqual([]);
+  });
+});

@@ -55,7 +55,8 @@ import { SEND_OWNER_HEARTBEAT_MS, SEND_OWNER_STALE_MS } from "./thresholds";
 //
 // 주인 표지(창이 여럿인 웹): 저장된 글마다 「어느 실행기의 것인가 · 마지막으로 살아 있던 때」(`SendMark.owner` · `aliveAt`)가 있다.
 // 매 시도 전에 저장본을 다시 읽는다: 저장본이 사라졌으면(다른 창이 지웠거나 확정했다) 멈추고, 다른 주인이 20초 안에 살아 있었으면 보내지
-// 않고 기다리며, 그보다 오래 소식이 없으면 이어받는다. 주인은 날아갈 글이 있는 동안 5초마다 살아 있음을 적는다.
+// 않고 기다리며, 그보다 오래 소식이 없으면 이어받는다(이어받으려 쓴 표지는 다시 읽어 확인하고, 그새 다른 표지가 섰으면 물러난다).
+// 주인은 날아갈 글이 있는 동안 5초마다 살아 있음을 적는다.
 // 저장소가 글을 받지 않으면(비밀 키 모양 · 개인 에이전트 호출) 그 글은 이 실행기의 기억에서만 다시 보낸다.
 // =============================================================================
 
@@ -223,6 +224,20 @@ export function startSendQueue(deps: SendRunnerDeps): SendQueueRunner {
   }
 
   /**
+   * 다른 주인이 아직 살아 있나(마지막 살아 있음이 20초 안). 살아 있음 시각이 지금보다 뒤(기기 시계가 뒤로 갔다)면 낡은 것으로 본다:
+   * 창들은 같은 시계를 보므로 미래 값은 시계가 돌아간 뒤로 주인이 한 번도 적지 않았다는 뜻이고, 0으로 자르면 그 값이 남아 있는 동안 이어받기가 내내 미뤄진다.
+   */
+  function ownerAlive(mark: SendMark, now: number): boolean {
+    return mark.aliveAt <= now && now - mark.aliveAt <= SEND_OWNER_STALE_MS;
+  }
+
+  /** 다른 주인의 글: 보내지 않고 그 주인이 낡을 때 다시 본다. */
+  function holdFor(clientMsgId: string, mark: SendMark, now: number): void {
+    owned.delete(clientMsgId);
+    heldUntil.set(clientMsgId, Math.min(mark.aliveAt, now) + SEND_OWNER_STALE_MS + 1);
+  }
+
+  /**
    * 보내기 전에 저장본을 다시 읽는다. 보내도 되면 참. 사라졌으면 멈추고, 다른 주인이 살아 있으면 기다리고, 주인이 20초 넘게 소식이 없으면
    * 그 기록을 이어받는다.
    */
@@ -240,9 +255,9 @@ export function startSendQueue(deps: SendRunnerDeps): SendQueueRunner {
         setQueue(failSend(queue, clientMsgId, mark.state, mark.reason ?? reasonOfKind(stored.kind) ?? "server"), now);
         return false;
       }
-      if (now - mark.aliveAt <= SEND_OWNER_STALE_MS) {
-        owned.delete(clientMsgId);
-        heldUntil.set(clientMsgId, mark.aliveAt + SEND_OWNER_STALE_MS + 1);
+      // 저장본을 읽은 뒤의 시각으로 잰다: 이 차례가 시작된 때(`now`)와 읽은 때 사이에 산 주인이 적은 살아 있음이 미래로 보이지 않게.
+      if (ownerAlive(mark, Math.max(now, deps.now()))) {
+        holdFor(clientMsgId, mark, now);
         return false;
       }
       queue = adoptSendRecord(queue, clientMsgId, mark);
@@ -257,6 +272,16 @@ export function startSendQueue(deps: SendRunnerDeps): SendQueueRunner {
       const entry = findSend(queue, clientMsgId);
       const record = entry === undefined ? null : recordOf(entry, now);
       if (record !== null) store.write(record);
+      // 쓴 뒤 한 번 더 읽는다: 같은 때 낡은 표지를 본 다른 실행기가 그 뒤에 자기 표지를 적었으면 그쪽이 주인이고 이쪽은 물러난다.
+      const after = store.read(clientMsgId);
+      if (after === null) {
+        vanish(clientMsgId);
+        return false;
+      }
+      if (after.send !== undefined && after.send.owner !== deps.ownerId) {
+        holdFor(clientMsgId, after.send, now);
+        return false;
+      }
     }
     heldUntil.delete(clientMsgId);
     owned.add(clientMsgId);

@@ -120,6 +120,12 @@ export const SEND_PULL_MIN_GAP_MS = 2_000;
  */
 export const SEND_PULL_GAP_FROM_ANY_ATTEMPT = false;
 
+/**
+ * 한 글이 이번 5분 안에 신호로 당겨 보내지는 횟수의 상한. 이만큼 당긴 뒤로는 신호가 와도 사다리의 다음 때까지 기다린다.
+ * 「닿지 못함 → 닿음」이 짧게 오가는 동안(끊겼다 붙기를 되풀이하는 연결) 한 글의 요청이 사다리보다 크게 늘지 않게 한다.
+ */
+export const SEND_PULL_MAX_PER_SEND = 6;
+
 /** 저장된 글의 주인(실행기)이 이 시간 넘게 소식이 없을 때만 다른 실행기가 이어받는다. 한 번의 마감(15초)보다 길다. */
 export const SEND_OWNER_STALE_MS = 20_000;
 
