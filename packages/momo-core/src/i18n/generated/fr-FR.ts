@@ -286,6 +286,42 @@ export const catalog: MessageCatalog = {
       "value": "Ce qui est mémorisé"
     }
   ],
+  "aiHub.modelsKeys.groupMineNote": [
+    {
+      "type": 0,
+      "value": "Enregistré sur cet appareil uniquement"
+    }
+  ],
+  "aiHub.modelsKeys.keyMore": [
+    {
+      "type": 0,
+      "value": "Plus d'actions pour cette clé"
+    }
+  ],
+  "aiHub.modelsKeys.readOnlyFoot": [
+    {
+      "type": 0,
+      "value": "Les lignes de l'équipe sont en lecture seule. Seul l'opérateur peut les modifier."
+    }
+  ],
+  "aiHub.modelsKeys.summaryRestingReason": [
+    {
+      "type": 0,
+      "value": "Les résumés de canal ne sont pas créés tant qu'aucune AI n'est choisie ici. La mémoire d'équipe n'ajoute pas non plus de nouveaux résumés."
+    }
+  ],
+  "aiHub.modelsKeys.tableDescription": [
+    {
+      "type": 0,
+      "value": "L'AI que chaque fonction utilise en premier. Chaque ligne indique ce qui se passe si vous n'en choisissez pas."
+    }
+  ],
+  "aiHub.modelsKeys.tableTitle": [
+    {
+      "type": 0,
+      "value": "Quelle AI pour quoi"
+    }
+  ],
   "aiHub.overview.agentsDescription": [
     {
       "type": 0,
@@ -698,10 +734,82 @@ export const catalog: MessageCatalog = {
       "value": "Aide des raccourcis (?)"
     }
   ],
+  "auth.callReady.hostOffline": [
+    {
+      "type": 0,
+      "value": "L'hôte de travail de votre Mac est éteint ou n'atteint pas le serveur."
+    }
+  ],
+  "auth.callReady.noHelper": [
+    {
+      "type": 0,
+      "value": "Ce Mac n'a ni le programme d'hôte de travail ni d'adaptateur ACP."
+    }
+  ],
+  "auth.callReady.noQuestionFolder": [
+    {
+      "type": 0,
+      "value": "Votre Mac n'a pas encore signalé son dossier de questions. Revérifiez dans un instant."
+    }
+  ],
+  "auth.callReady.notDesktopApp": [
+    {
+      "type": 0,
+      "value": "Sur le web, seul le message est envoyé. Appelez depuis l'ordinateur ou le téléphone."
+    }
+  ],
+  "auth.callReady.notSigningDevice": [
+    {
+      "type": 0,
+      "value": "Ce Mac n'est pas l'appareil de signature des instructions de cet espace de travail."
+    }
+  ],
+  "auth.callReady.registeredElsewhere": [
+    {
+      "type": 0,
+      "value": "Ce Mac est enregistré comme hôte de travail d'un autre compte ou espace de travail."
+    }
+  ],
+  "auth.callReady.toolNotAllowed": [
+    {
+      "type": 0,
+      "value": "L'hôte de travail de votre Mac n'autorise pas cet outil. Enregistrez à nouveau l'hôte de travail."
+    }
+  ],
+  "auth.deviceLink.qrInstruction": [
+    {
+      "type": 0,
+      "value": "Dans l’app Mac, ouvrez Paramètres › Appareils › Associer le téléphone pour créer le code QR, puis placez-le dans le cadre."
+    }
+  ],
+  "auth.deviceLink.qrLabel": [
+    {
+      "type": 0,
+      "value": "Scannez le code QR de l’app Mac"
+    }
+  ],
   "auth.field.optionalMarker": [
     {
       "type": 0,
       "value": " (facultatif)"
+    }
+  ],
+  "auth.personalCall.classificationPending": [
+    {
+      "type": 0,
+      "value": "Le type de cet agent personnel n'est pas encore fixé, il ne peut donc pas être appelé. Rappelez-le une fois fixé."
+    }
+  ],
+  "auth.personalCall.groupDmConsent": [
+    {
+      "type": 0,
+      "value": "Un agent personnel ne peut pas commencer à travailler dans cette conversation de groupe. Appelez-le dans une conversation entre vous et l'agent."
+    }
+  ],
+  "auth.personalCall.toolDisabled": [
+    {
+      "type": 0,
+      "value": "Cet outil est désactivé dans cet espace de travail. Demandez à un administrateur de l'activer."
     }
   ],
   "auth.signIn.defaultWorkspaceHint": [
@@ -1646,6 +1754,30 @@ export const catalog: MessageCatalog = {
       "value": "Renommer le canal"
     }
   ],
+  "chat.personalCall.destination": [
+    {
+      "type": 0,
+      "value": "Votre Mac · "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "chat.personalCall.openDeviceSettings": [
+    {
+      "type": 0,
+      "value": "Ouvrir Réglages › Appareils"
+    }
+  ],
   "chat.typing.many": [
     {
       "type": 1,
@@ -2118,6 +2250,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "À vérifier"
+    }
+  ],
+  "connect.phoneWelcome.backToEntryHint": [
+    {
+      "type": 0,
+      "value": "Revient à l’écran d’adresse et de lien d’invitation."
+    }
+  ],
+  "connect.phoneWelcome.cameraDeniedDetail": [
+    {
+      "type": 0,
+      "value": "Vous pouvez accéder immédiatement avec une adresse ou un lien d’invitation."
+    }
+  ],
+  "connect.phoneWelcome.cameraHint": [
+    {
+      "type": 0,
+      "value": "Active l’appareil photo."
+    }
+  ],
+  "connect.phoneWelcome.enterByAddressOrInvite": [
+    {
+      "type": 0,
+      "value": "Accéder par adresse ou lien d’invitation"
+    }
+  ],
+  "connect.phoneWelcome.entryClaimUnsupported": [
+    {
+      "type": 0,
+      "value": "Ouvrez les liens de réclamation sur le web ou dans l’app Mac. Saisissez ici une adresse ou un lien d’invitation."
+    }
+  ],
+  "connect.phoneWelcome.entryDetail": [
+    {
+      "type": 0,
+      "value": "Saisissez l’adresse de l’espace de travail ou un lien d’invitation."
+    }
+  ],
+  "connect.phoneWelcome.entryPlaceholder": [
+    {
+      "type": 0,
+      "value": "team.example.com ou lien d’invitation"
+    }
+  ],
+  "connect.phoneWelcome.entryTitle": [
+    {
+      "type": 0,
+      "value": "Accéder avec une adresse"
+    }
+  ],
+  "connect.phoneWelcome.line": [
+    {
+      "type": 0,
+      "value": "Commencer avec oort"
+    }
+  ],
+  "connect.phoneWelcome.scan": [
+    {
+      "type": 0,
+      "value": "Se connecter par QR"
+    }
+  ],
+  "connect.phoneWelcome.scannerClose": [
+    {
+      "type": 0,
+      "value": "Fermer le scanner"
     }
   ],
   "desktop.adeDrawer.close": [
@@ -2719,6 +2917,333 @@ export const catalog: MessageCatalog = {
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "mobile.attachmentSave.savedToFiles": [
+    {
+      "type": 0,
+      "value": "Enregistré dans Fichiers"
+    }
+  ],
+  "mobile.attachmentSave.savedToPhotos": [
+    {
+      "type": 0,
+      "value": "Enregistré dans Photos"
+    }
+  ],
+  "mobile.attachmentSave.saving": [
+    {
+      "type": 0,
+      "value": "Enregistrement"
+    }
+  ],
+  "mobile.attachmentSave.toFiles": [
+    {
+      "type": 0,
+      "value": "Enregistrer dans Fichiers"
+    }
+  ],
+  "mobile.attachmentSave.toPhotos": [
+    {
+      "type": 0,
+      "value": "Enregistrer dans Photos"
+    }
+  ],
+  "mobile.fileCard.announceDownloaded": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " téléchargé"
+    }
+  ],
+  "mobile.fileCard.announceFailed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " : "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "mobile.fileCard.ariaDownloading": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ", téléchargement"
+    }
+  ],
+  "mobile.fileCard.ariaFailed": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    },
+    {
+      "type": 0,
+      "value": ", réessayer"
+    }
+  ],
+  "mobile.fileCard.ariaIdle": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ", télécharger"
+    }
+  ],
+  "mobile.fileCard.ariaReady": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ", téléchargé, ouvrir"
+    }
+  ],
+  "mobile.fileCard.download": [
+    {
+      "type": 0,
+      "value": "Télécharger"
+    }
+  ],
+  "mobile.fileCard.downloaded": [
+    {
+      "type": 0,
+      "value": "Téléchargé"
+    }
+  ],
+  "mobile.fileCard.downloading": [
+    {
+      "type": 0,
+      "value": "Téléchargement"
+    }
+  ],
+  "mobile.fileCard.downloadingPercent": [
+    {
+      "type": 0,
+      "value": "Téléchargement "
+    },
+    {
+      "type": 2,
+      "value": "percent",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "mobile.fileCard.failAuth": [
+    {
+      "type": 0,
+      "value": "Session expirée, téléchargement impossible"
+    }
+  ],
+  "mobile.fileCard.failDownload": [
+    {
+      "type": 0,
+      "value": "Impossible de télécharger le fichier"
+    }
+  ],
+  "mobile.fileCard.failNoApp": [
+    {
+      "type": 0,
+      "value": "Aucune app ne peut ouvrir ce fichier"
+    }
+  ],
+  "mobile.fileCard.failOffline": [
+    {
+      "type": 0,
+      "value": "Téléchargement impossible hors ligne"
+    }
+  ],
+  "mobile.fileCard.failOpen": [
+    {
+      "type": 0,
+      "value": "Impossible d’ouvrir le fichier"
+    }
+  ],
+  "mobile.fileCard.failSaveFiles": [
+    {
+      "type": 0,
+      "value": "Impossible d’enregistrer dans Fichiers"
+    }
+  ],
+  "mobile.fileCard.failSavePhotos": [
+    {
+      "type": 0,
+      "value": "Impossible d’enregistrer dans Photos"
+    }
+  ],
+  "mobile.fileCard.failShare": [
+    {
+      "type": 0,
+      "value": "Impossible d’ouvrir le menu de partage"
+    }
+  ],
+  "mobile.fileCard.failStorage": [
+    {
+      "type": 0,
+      "value": "Espace insuffisant pour télécharger"
+    }
+  ],
+  "mobile.fileCard.failUnavailable": [
+    {
+      "type": 0,
+      "value": "Fichier introuvable ou accès refusé"
+    }
+  ],
+  "mobile.fileCard.open": [
+    {
+      "type": 0,
+      "value": "Ouvrir"
+    }
+  ],
+  "mobile.fileCard.opening": [
+    {
+      "type": 0,
+      "value": "Ouverture"
+    }
+  ],
+  "mobile.fileCard.openNamed": [
+    {
+      "type": 0,
+      "value": "Ouvrir "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "mobile.fileCard.openSettings": [
+    {
+      "type": 0,
+      "value": "Ouvrir Réglages"
+    }
+  ],
+  "mobile.fileCard.photosDenied": [
+    {
+      "type": 0,
+      "value": "L’accès à Photos est désactivé"
+    }
+  ],
+  "mobile.fileCard.retry": [
+    {
+      "type": 0,
+      "value": "Réessayer"
+    }
+  ],
+  "mobile.fileCard.retryNamed": [
+    {
+      "type": 0,
+      "value": "Réessayer "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "mobile.fileCard.saveToFilesNamed": [
+    {
+      "type": 0,
+      "value": "Enregistrer "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " dans Fichiers"
+    }
+  ],
+  "mobile.fileCard.saveToPhotosNamed": [
+    {
+      "type": 0,
+      "value": "Enregistrer "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " dans Photos"
+    }
+  ],
+  "mobile.fileCard.share": [
+    {
+      "type": 0,
+      "value": "Partager"
+    }
+  ],
+  "mobile.fileCard.shareNamed": [
+    {
+      "type": 0,
+      "value": "Partager "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "mobile.fileCard.sharing": [
+    {
+      "type": 0,
+      "value": "Ouverture du menu de partage"
     }
   ],
   "mobile.huddleBand.cancel": [
@@ -5455,6 +5980,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Aucune couleur modifiée"
+    }
+  ],
+  "settings.notifications.openSystemSettings": [
+    {
+      "type": 0,
+      "value": "Ouvrir Réglages Système"
     }
   ],
   "settings.sidebarColor.hint": [

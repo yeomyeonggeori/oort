@@ -1,0 +1,338 @@
+import { describe, expect, it } from "vitest";
+import type { WorkHost } from "../../lib/api";
+import type { DeviceKey } from "./deviceKeys";
+import {
+  CALL_READINESS_MESSAGE,
+  CALL_READINESS_STEPS,
+  callReadiness,
+  signingDeviceState,
+  type CallReadinessInput,
+  type CallReadinessStep,
+  type SigningDeviceLocal,
+} from "./callReadiness";
+import { thisMacState, type LocalWorkHostStatus } from "../settings/thisMacHost";
+
+// 「부를 준비」 표본 표 (#6739). 모두 선 표본 하나와, 걸음마다 그 걸음 하나만 빠진 표본 하나씩.
+// 판정의 줄 하나를 빼면 그 줄의 표본이 빨개진다.
+
+const WS = "00000000-0000-7000-8000-000000000001";
+const ME = "00000000-0000-7000-8000-00000000000a";
+const OTHER = "00000000-0000-7000-8000-00000000000b";
+const HOST = "00000000-0000-7000-8000-00000000f001";
+const KEY = "00000000-0000-7000-8000-00000000d001";
+const ORIGIN = "https://team.example.test";
+const PUBLIC_KEY = "Al5MJdwsIiT7groXgUDS9kC6VMwSS1QutnuZEZlbxi5S";
+
+function rootRow(over: Partial<DeviceKey> = {}): DeviceKey {
+  return {
+    id: KEY,
+    workspaceId: WS,
+    memberId: ME,
+    alg: "p256",
+    publicKey: PUBLIC_KEY,
+    platform: "macos",
+    label: "Mac",
+    state: "root",
+    canInstruct: true,
+    current: true,
+    lineageLive: true,
+    createdAtMs: 0,
+    ...over,
+  };
+}
+
+function deviceLocal(over: Partial<SigningDeviceLocal> = {}): SigningDeviceLocal {
+  return { support: "ready", publicKey: PUBLIC_KEY, root: { keyId: KEY }, ...over };
+}
+
+function macStatus(over: Partial<LocalWorkHostStatus> = {}): LocalWorkHostStatus {
+  return {
+    sidecar: true,
+    registered: { hostId: HOST, workspaceId: WS, ownerMemberId: ME, serverUrl: ORIGIN },
+    running: true,
+    heartbeat: { lastOkAtMs: 1, failing: false },
+    adapters: [{ key: "claude", executable: "claude-agent-acp", found: true }],
+    workFolder: "/tmp/w",
+    displayNameSuggestion: "Mac",
+    ...over,
+  };
+}
+
+function host(over: Partial<WorkHost> = {}): WorkHost {
+  return {
+    id: HOST,
+    workspaceId: WS,
+    scope: "member",
+    ownerMemberId: ME,
+    type: "app",
+    displayName: "Mac",
+    capabilities: {},
+    createdAtMs: 0,
+    online: true,
+    defaultFolderId: "fld_0123456789abcdef0123",
+    ...over,
+  } as WorkHost;
+}
+
+/** 모두 선 맥 앱: 서버가 받고 · 이 맥이 서명 기기 · 이 맥이 등록된 실행 자리 · 도구 허용 · 온라인 · 폴더. */
+function ready(over: Partial<CallReadinessInput> = {}): CallReadinessInput {
+  return {
+    client: "desktop",
+    signatureRequired: true,
+    signingDevice: { kind: "value", value: { local: deviceLocal(), keys: [rootRow()] } },
+    localHost: {
+      kind: "value",
+      value: { status: macStatus(), ownership: { kind: "mine" }, allowedTools: ["claude"] },
+    },
+    hosts: [host()],
+    selfId: ME,
+    workspaceId: WS,
+    serverOrigin: ORIGIN,
+    harness: "claude_code",
+    ...over,
+  };
+}
+
+/** 등록 안 된 맥(내 실행 자리 0): 서버 목록은 비었고 이 맥은 어댑터를 찾은 상태. */
+function unregisteredMac(status: Partial<LocalWorkHostStatus> = {}, ownership: { kind: "none" | "other" | "orphan"; slot?: number } = { kind: "none" }): Partial<CallReadinessInput> {
+  return {
+    hosts: [],
+    localHost: {
+      kind: "value",
+      value: {
+        status: macStatus({ registered: null, running: false, heartbeat: null, ...status }),
+        ownership: ownership.kind === "other" ? { kind: "other", slot: ownership.slot ?? 2 } : { kind: ownership.kind },
+      },
+    },
+  };
+}
+
+const ONE_MISSING: ReadonlyArray<[CallReadinessStep, Partial<CallReadinessInput>]> = [
+  ["server_not_accepting", { signatureRequired: false }],
+  ["not_desktop_app", { client: "browser", signingDevice: { kind: "none" } }],
+  ["not_signing_device", { signingDevice: { kind: "value", value: { local: deviceLocal({ root: null }), keys: [] } } }],
+  ["no_helper", unregisteredMac({ adapters: [{ key: "claude", executable: "claude-agent-acp", found: false }] })],
+  ["host_not_registered", unregisteredMac()],
+  [
+    "registered_elsewhere",
+    unregisteredMac({ registered: { hostId: HOST, workspaceId: WS, ownerMemberId: OTHER, serverUrl: ORIGIN } }, { kind: "other" }),
+  ],
+  [
+    "tool_not_allowed",
+    { localHost: { kind: "value", value: { status: macStatus(), ownership: { kind: "mine" }, allowedTools: ["codex"] } } },
+  ],
+  [
+    "host_offline",
+    {
+      hosts: [host({ online: false })],
+      localHost: {
+        kind: "value",
+        value: { status: macStatus({ running: false }), ownership: { kind: "mine" }, allowedTools: ["claude"] },
+      },
+    },
+  ],
+  ["no_question_folder", { hosts: [host({ defaultFolderId: undefined })] }],
+];
+
+describe("callReadiness — the sample table", () => {
+  it("the all-ready sample has no step left, nothing unknown, nothing waiting", () => {
+    const result = callReadiness(ready());
+    expect(result).toMatchObject({ remaining: [], unknown: [], waiting: [], first: null, ready: true });
+    expect(result.checks.map((check) => check.step)).toEqual([...CALL_READINESS_STEPS]);
+    expect(result.checks.every((check) => check.status === "done")).toBe(true);
+  });
+
+  it("covers every step of the closed list exactly once", () => {
+    expect(ONE_MISSING.map(([step]) => step)).toEqual([...CALL_READINESS_STEPS]);
+  });
+
+  for (const [step, over] of ONE_MISSING) {
+    it(`missing only 「${step}」 leaves exactly that step, and it is the first`, () => {
+      const result = callReadiness(ready(over));
+      expect(result.remaining).toEqual([step]);
+      expect(result.first).toBe(step);
+      expect(result.ready).toBe(false);
+    });
+  }
+
+  it("a step that cannot be judged before an earlier one waits, it is not counted as done", () => {
+    const noHelper = callReadiness(ready(ONE_MISSING[3]![1]));
+    const status = (step: CallReadinessStep) => noHelper.checks.find((check) => check.step === step)?.status;
+    expect(status("host_not_registered")).toBe("waiting");
+    expect(status("host_offline")).toBe("waiting");
+    expect(status("no_question_folder")).toBe("waiting");
+    const elsewhere = callReadiness(ready(ONE_MISSING[5]![1]));
+    expect(elsewhere.checks.find((check) => check.step === "host_not_registered")?.status).toBe("waiting");
+  });
+
+  it("the steps come in the order of the closed list", () => {
+    const result = callReadiness(
+      ready({
+        signatureRequired: false,
+        signingDevice: { kind: "value", value: { local: deviceLocal({ root: null }), keys: [] } },
+        hosts: [host({ online: false, defaultFolderId: undefined })],
+        localHost: { kind: "value", value: { status: macStatus({ running: false }), ownership: { kind: "mine" }, allowedTools: [] } },
+      })
+    );
+    expect(result.remaining).toEqual([
+      "server_not_accepting",
+      "not_signing_device",
+      "tool_not_allowed",
+      "host_offline",
+      "no_question_folder",
+    ]);
+  });
+});
+
+describe("callReadiness — a material that could not be read is unknown, never done", () => {
+  it("the server's flag unknown", () => {
+    const result = callReadiness(ready({ signatureRequired: null }));
+    expect(result.unknown).toEqual(["server_not_accepting"]);
+    expect(result.remaining).toEqual([]);
+    expect(result.ready).toBe(false);
+  });
+
+  it("the shell's signing key unknown, and a binding the server's key list was not read for", () => {
+    expect(callReadiness(ready({ signingDevice: { kind: "unknown" } })).unknown).toEqual(["not_signing_device"]);
+    const notRead = callReadiness(ready({ signingDevice: { kind: "value", value: { local: deviceLocal(), keys: undefined } } }));
+    expect(notRead.unknown).toEqual(["not_signing_device"]);
+    expect(notRead.ready).toBe(false);
+  });
+
+  it("the server's host list unknown", () => {
+    const result = callReadiness(ready({ hosts: undefined }));
+    expect(result.unknown).toEqual([
+      "no_helper",
+      "host_not_registered",
+      "registered_elsewhere",
+      "tool_not_allowed",
+      "host_offline",
+      "no_question_folder",
+    ]);
+    expect(result.remaining).toEqual([]);
+  });
+
+  it("the host's allowlist not told (the shell does not report it yet)", () => {
+    const result = callReadiness(
+      ready({ localHost: { kind: "value", value: { status: macStatus(), ownership: { kind: "mine" } } } })
+    );
+    expect(result.unknown).toEqual(["tool_not_allowed"]);
+    expect(result.remaining).toEqual([]);
+  });
+
+  it("this Mac's work host unknown while none of my Macs is a host", () => {
+    const result = callReadiness(ready({ hosts: [], localHost: { kind: "unknown" } }));
+    expect(result.remaining).toEqual(["host_not_registered"]);
+    expect(result.unknown).toEqual(expect.arrayContaining(["no_helper", "registered_elsewhere"]));
+  });
+});
+
+describe("callReadiness — other clients and other Macs", () => {
+  it("the phone passes none for the shell materials and is not 「not the Mac app」", () => {
+    const result = callReadiness(ready({ client: "phone", signingDevice: { kind: "none" }, localHost: { kind: "none" } }));
+    expect(result.remaining).toEqual([]);
+    expect(result.checks.find((check) => check.step === "not_desktop_app")?.status).toBe("done");
+    expect(result.unknown).toEqual(["not_signing_device", "tool_not_allowed"]);
+  });
+
+  it("another of my Macs is the host: this Mac's own registration does not block", () => {
+    const result = callReadiness(
+      ready({
+        hosts: [host({ id: "00000000-0000-7000-8000-00000000f0ff" })],
+        localHost: { kind: "value", value: { status: macStatus({ registered: null }), ownership: { kind: "none" } } },
+      })
+    );
+    expect(result.remaining).toEqual([]);
+  });
+
+  it("never counts a teammate's host, a workspace host or a revoked host as mine", () => {
+    for (const other of [host({ ownerMemberId: OTHER }), host({ scope: "workspace" } as Partial<WorkHost>), host({ revokedAtMs: 5 })]) {
+      expect(callReadiness(ready({ ...unregisteredMac(), hosts: [other] })).remaining).toEqual(["host_not_registered"]);
+    }
+  });
+
+  it("a fresh registration reads online from the shell's heartbeat before the server's list says so", () => {
+    const result = callReadiness(ready({ hosts: [host({ online: false })] }));
+    expect(result.remaining).toEqual([]);
+  });
+
+  it("every step has its own sentence", () => {
+    expect(Object.keys(CALL_READINESS_MESSAGE).sort()).toEqual([...CALL_READINESS_STEPS].sort());
+  });
+});
+
+// 설정 카드와 어긋나지 않음 — 같은 표본을 카드가 쓰는 함수로도 잰다.
+describe("the settings cards read the same samples the same way", () => {
+  it("지시 서명: the card's bound / rebind (it calls signingDeviceState)", () => {
+    const table: Array<[string, SigningDeviceLocal, DeviceKey[] | undefined, ReturnType<typeof signingDeviceState>]> = [
+      ["bound", deviceLocal(), [rootRow()], "bound"],
+      ["sign-in ended", deviceLocal(), [rootRow({ lineageLive: false })], "rebind"],
+      ["no binding", deviceLocal({ root: null }), [rootRow()], "unregistered"],
+      ["bound to another row", deviceLocal({ root: { keyId: "other" } }), [rootRow()], "unregistered"],
+      ["no row", deviceLocal(), [], "unregistered"],
+      ["unsigned build", deviceLocal({ support: "unsigned_build", root: null }), [], "unsupported"],
+      ["list not read", deviceLocal(), undefined, "unknown"],
+    ];
+    for (const [name, local, keys, expected] of table) {
+      expect(signingDeviceState(local, keys), name).toBe(expected);
+      const result = callReadiness(ready({ signingDevice: { kind: "value", value: { local, keys } } }));
+      const status = result.checks.find((check) => check.step === "not_signing_device")?.status;
+      expect(status, name).toBe(expected === "bound" ? "done" : expected === "unknown" ? "unknown" : "missing");
+    }
+  });
+
+  it("이 맥: each card state maps to one step", () => {
+    const table: Array<[string, Partial<CallReadinessInput>, ReturnType<typeof thisMacState>["kind"], CallReadinessStep | null]> = [
+      ["no sidecar", unregisteredMac({ sidecar: false }), "no_sidecar", "no_helper"],
+      ["no adapter", ONE_MISSING[3]![1], "not_registered", "no_helper"],
+      ["ready to register", unregisteredMac(), "not_registered", "host_not_registered"],
+      [
+        "another workspace",
+        unregisteredMac({ registered: { hostId: HOST, workspaceId: "00000000-0000-7000-8000-0000000000ff", ownerMemberId: ME, serverUrl: ORIGIN } }, { kind: "orphan" }),
+        "elsewhere",
+        "registered_elsewhere",
+      ],
+      ["revoked", unregisteredMac({ registered: { hostId: HOST, workspaceId: WS, ownerMemberId: ME, serverUrl: ORIGIN }, running: true }), "revoked", "host_not_registered"],
+      ["offline", ONE_MISSING[7]![1], "offline", "host_offline"],
+      ["online", {}, "online", null],
+    ];
+    for (const [name, over, cardKind, step] of table) {
+      const input = ready(over);
+      if (input.localHost.kind !== "value") throw new Error(name);
+      const registry = (input.hosts ?? []) as WorkHost[];
+      expect(thisMacState(input.localHost.value.status, registry, WS, ORIGIN).kind, name).toBe(cardKind);
+      expect(callReadiness(input).first, name).toBe(step);
+    }
+  });
+
+  // 카드는 `thisMacState` 앞에서 `workHostOwnership`을 먼저 본다(unreadable · other · orphan이면 「지우기」만).
+  // 판정은 부름이 실제로 갈 맥으로 잰다: 서버 목록에 내 실행 자리가 있으면 그 맥의 소유 기록은 부름을 막지
+  // 않는다고 읽는다. 카드와 말이 다른 세 줄(서버 행이 있을 때)은 인계의 「planner가 정할 것」에 적었다.
+  it("이 맥: the card's ownership gate, with and without a server row of mine", () => {
+    const registered = { registered: { hostId: HOST, workspaceId: WS, ownerMemberId: ME, serverUrl: ORIGIN } };
+    const owned = (kind: "other" | "orphan" | "unreadable", withRow: boolean): CallReadinessInput =>
+      ready({
+        hosts: withRow ? [host()] : [],
+        localHost: {
+          kind: "value",
+          value: {
+            status: macStatus(registered),
+            ownership: kind === "other" ? { kind: "other", slot: 2 } : { kind },
+            allowedTools: ["claude"],
+          },
+        },
+      });
+    const table: Array<[string, CallReadinessInput, CallReadinessStep | null]> = [
+      ["other, no row of mine", owned("other", false), "registered_elsewhere"],
+      ["orphan, no row of mine", owned("orphan", false), "registered_elsewhere"],
+      ["unreadable, no row of mine", owned("unreadable", false), "host_not_registered"],
+      // 카드와 다른 줄: 카드는 「다른 계정」 · 「지우기」를 보이고, 판정은 서버 행이 살아 있어 걸음이 없다.
+      ["other, a live row of mine", owned("other", true), null],
+      ["orphan, a live row of mine", owned("orphan", true), null],
+      ["unreadable, a live row of mine", owned("unreadable", true), null],
+    ];
+    for (const [name, input, step] of table) {
+      expect(callReadiness(input).first, name).toBe(step);
+    }
+  });
+});
