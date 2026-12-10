@@ -629,10 +629,76 @@ export const catalog: MessageCatalog = {
       "value": " 个快捷键"
     }
   ],
+  "app.shortcutHelp.tooltip": [
+    {
+      "type": 0,
+      "value": "快捷键帮助 (?)"
+    }
+  ],
+  "auth.callReady.hostOffline": [
+    {
+      "type": 0,
+      "value": "你的 Mac 的工作主机已关闭或无法连接服务器。"
+    }
+  ],
+  "auth.callReady.noHelper": [
+    {
+      "type": 0,
+      "value": "这台 Mac 上没有工作主机程序或 ACP 适配器。"
+    }
+  ],
+  "auth.callReady.noQuestionFolder": [
+    {
+      "type": 0,
+      "value": "你的 Mac 尚未报告提问文件夹。请稍后再查看。"
+    }
+  ],
+  "auth.callReady.notDesktopApp": [
+    {
+      "type": 0,
+      "value": "在网页上只会发送消息。请从桌面端或手机调用。"
+    }
+  ],
+  "auth.callReady.notSigningDevice": [
+    {
+      "type": 0,
+      "value": "这台 Mac 不是此工作区的指令签名设备。"
+    }
+  ],
+  "auth.callReady.registeredElsewhere": [
+    {
+      "type": 0,
+      "value": "这台 Mac 已注册为其他账户或工作区的工作主机。"
+    }
+  ],
+  "auth.callReady.toolNotAllowed": [
+    {
+      "type": 0,
+      "value": "你的 Mac 的工作主机不允许此工具。请重新注册工作主机。"
+    }
+  ],
   "auth.field.optionalMarker": [
     {
       "type": 0,
       "value": "（可选）"
+    }
+  ],
+  "auth.personalCall.classificationPending": [
+    {
+      "type": 0,
+      "value": "此个人代理的分类尚未确定，无法调用。分类确定后请再次调用。"
+    }
+  ],
+  "auth.personalCall.groupDmConsent": [
+    {
+      "type": 0,
+      "value": "在此群组对话中，个人代理无法开始工作。请在只有你和代理的对话中调用。"
+    }
+  ],
+  "auth.personalCall.toolDisabled": [
+    {
+      "type": 0,
+      "value": "此工作区已关闭该工具。请让管理员将其打开。"
     }
   ],
   "auth.signIn.defaultWorkspaceHint": [
@@ -1531,6 +1597,30 @@ export const catalog: MessageCatalog = {
       "value": "重命名频道"
     }
   ],
+  "chat.personalCall.destination": [
+    {
+      "type": 0,
+      "value": "我的 Mac · "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "chat.personalCall.openDeviceSettings": [
+    {
+      "type": 0,
+      "value": "打开设置 › 设备"
+    }
+  ],
   "chat.typing.many": [
     {
       "type": 1,
@@ -1978,6 +2068,90 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "需要查看"
+    }
+  ],
+  "desktop.adeDrawer.close": [
+    {
+      "type": 0,
+      "value": "关闭任务列表"
+    }
+  ],
+  "desktop.agentWorkPanel.close": [
+    {
+      "type": 0,
+      "value": "关闭工作面板"
+    }
+  ],
+  "desktop.sessionList.groupByRepo": [
+    {
+      "type": 0,
+      "value": "分组方式: 仓库"
+    }
+  ],
+  "desktop.sessionList.groupByStatus": [
+    {
+      "type": 0,
+      "value": "分组方式: 状态"
+    }
+  ],
+  "desktop.sessionList.search": [
+    {
+      "type": 0,
+      "value": "搜索会话"
+    }
+  ],
+  "desktop.terminalDock.close": [
+    {
+      "type": 0,
+      "value": "关闭终端"
+    }
+  ],
+  "desktop.terminalDock.expand": [
+    {
+      "type": 0,
+      "value": "展开终端"
+    }
+  ],
+  "desktop.terminalDock.shortNotice": [
+    {
+      "type": 0,
+      "value": "窗口高度不足，已折叠终端"
+    }
+  ],
+  "desktop.terminalDock.timelineAtMin": [
+    {
+      "type": 0,
+      "value": "时间线已达到最小高度"
+    }
+  ],
+  "desktop.workConsole.expandDetail": [
+    {
+      "type": 0,
+      "value": "展开会话详情"
+    }
+  ],
+  "desktop.workConsole.showSessionList": [
+    {
+      "type": 0,
+      "value": "显示会话列表"
+    }
+  ],
+  "desktop.workPanel.close": [
+    {
+      "type": 0,
+      "value": "关闭工作会话"
+    }
+  ],
+  "desktop.workPanel.expandWide": [
+    {
+      "type": 0,
+      "value": "加宽面板"
+    }
+  ],
+  "desktop.workPanel.narrowPanel": [
+    {
+      "type": 0,
+      "value": "缩窄面板"
     }
   ],
   "directory.lifecycle.suspendHint": [
@@ -3896,6 +4070,12 @@ export const catalog: MessageCatalog = {
       "value": "定时发送"
     }
   ],
+  "settings.aiAside.close": [
+    {
+      "type": 0,
+      "value": "关闭详情面板"
+    }
+  ],
   "settings.appearance.jumpBackdrop": [
     {
       "type": 0,
@@ -5094,6 +5274,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "没有修改颜色"
+    }
+  ],
+  "settings.notifications.openSystemSettings": [
+    {
+      "type": 0,
+      "value": "打开系统设置"
     }
   ],
   "settings.sidebarColor.hint": [

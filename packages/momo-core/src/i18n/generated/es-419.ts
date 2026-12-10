@@ -692,10 +692,76 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "app.shortcutHelp.tooltip": [
+    {
+      "type": 0,
+      "value": "Ayuda de atajos (?)"
+    }
+  ],
+  "auth.callReady.hostOffline": [
+    {
+      "type": 0,
+      "value": "El host de trabajo de tu Mac está apagado o no llega al servidor."
+    }
+  ],
+  "auth.callReady.noHelper": [
+    {
+      "type": 0,
+      "value": "Esta Mac no tiene el programa del host de trabajo ni un adaptador ACP."
+    }
+  ],
+  "auth.callReady.noQuestionFolder": [
+    {
+      "type": 0,
+      "value": "Tu Mac aún no informó su carpeta de preguntas. Vuelve a revisar en un momento."
+    }
+  ],
+  "auth.callReady.notDesktopApp": [
+    {
+      "type": 0,
+      "value": "En la web solo se envía el mensaje. Llama desde el escritorio o el teléfono."
+    }
+  ],
+  "auth.callReady.notSigningDevice": [
+    {
+      "type": 0,
+      "value": "Esta Mac no es el dispositivo de firma de instrucciones de este espacio de trabajo."
+    }
+  ],
+  "auth.callReady.registeredElsewhere": [
+    {
+      "type": 0,
+      "value": "Esta Mac está registrada como host de trabajo de otra cuenta o espacio de trabajo."
+    }
+  ],
+  "auth.callReady.toolNotAllowed": [
+    {
+      "type": 0,
+      "value": "El host de trabajo de tu Mac no permite esta herramienta. Vuelve a registrar el host de trabajo."
+    }
+  ],
   "auth.field.optionalMarker": [
     {
       "type": 0,
       "value": " (opcional)"
+    }
+  ],
+  "auth.personalCall.classificationPending": [
+    {
+      "type": 0,
+      "value": "Aún no se definió el tipo de este agente personal, así que no se puede llamar. Vuelve a llamarlo cuando esté definido."
+    }
+  ],
+  "auth.personalCall.groupDmConsent": [
+    {
+      "type": 0,
+      "value": "Un agente personal no puede empezar a trabajar en esta conversación grupal. Llámalo en una conversación solo entre tú y el agente."
+    }
+  ],
+  "auth.personalCall.toolDisabled": [
+    {
+      "type": 0,
+      "value": "Esta herramienta está desactivada en este espacio de trabajo. Pide a un administrador que la active."
     }
   ],
   "auth.signIn.defaultWorkspaceHint": [
@@ -1644,6 +1710,30 @@ export const catalog: MessageCatalog = {
       "value": "Cambiar nombre del canal"
     }
   ],
+  "chat.personalCall.destination": [
+    {
+      "type": 0,
+      "value": "Tu Mac · "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "chat.personalCall.openDeviceSettings": [
+    {
+      "type": 0,
+      "value": "Abrir Configuración › Dispositivos"
+    }
+  ],
   "chat.typing.many": [
     {
       "type": 1,
@@ -2116,6 +2206,90 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Requiere atención"
+    }
+  ],
+  "desktop.adeDrawer.close": [
+    {
+      "type": 0,
+      "value": "Cerrar lista de tareas"
+    }
+  ],
+  "desktop.agentWorkPanel.close": [
+    {
+      "type": 0,
+      "value": "Cerrar panel de trabajo"
+    }
+  ],
+  "desktop.sessionList.groupByRepo": [
+    {
+      "type": 0,
+      "value": "Agrupar por: Repositorio"
+    }
+  ],
+  "desktop.sessionList.groupByStatus": [
+    {
+      "type": 0,
+      "value": "Agrupar por: Estado"
+    }
+  ],
+  "desktop.sessionList.search": [
+    {
+      "type": 0,
+      "value": "Buscar sesiones"
+    }
+  ],
+  "desktop.terminalDock.close": [
+    {
+      "type": 0,
+      "value": "Cerrar terminal"
+    }
+  ],
+  "desktop.terminalDock.expand": [
+    {
+      "type": 0,
+      "value": "Ampliar terminal"
+    }
+  ],
+  "desktop.terminalDock.shortNotice": [
+    {
+      "type": 0,
+      "value": "La terminal se plegó porque la ventana es muy baja"
+    }
+  ],
+  "desktop.terminalDock.timelineAtMin": [
+    {
+      "type": 0,
+      "value": "La línea de tiempo ya está en la altura mínima"
+    }
+  ],
+  "desktop.workConsole.expandDetail": [
+    {
+      "type": 0,
+      "value": "Ampliar detalles de la sesión"
+    }
+  ],
+  "desktop.workConsole.showSessionList": [
+    {
+      "type": 0,
+      "value": "Mostrar lista de sesiones"
+    }
+  ],
+  "desktop.workPanel.close": [
+    {
+      "type": 0,
+      "value": "Cerrar sesiones de trabajo"
+    }
+  ],
+  "desktop.workPanel.expandWide": [
+    {
+      "type": 0,
+      "value": "Ampliar panel"
+    }
+  ],
+  "desktop.workPanel.narrowPanel": [
+    {
+      "type": 0,
+      "value": "Estrechar panel"
     }
   ],
   "directory.lifecycle.suspendHint": [
@@ -4181,6 +4355,12 @@ export const catalog: MessageCatalog = {
       "value": "Programar envío"
     }
   ],
+  "settings.aiAside.close": [
+    {
+      "type": 0,
+      "value": "Cerrar panel de detalles"
+    }
+  ],
   "settings.appearance.jumpBackdrop": [
     {
       "type": 0,
@@ -5375,6 +5555,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Sin colores cambiados"
+    }
+  ],
+  "settings.notifications.openSystemSettings": [
+    {
+      "type": 0,
+      "value": "Abrir Configuración del Sistema"
     }
   ],
   "settings.sidebarColor.hint": [

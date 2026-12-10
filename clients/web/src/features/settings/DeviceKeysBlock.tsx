@@ -29,8 +29,10 @@ import {
   type DesktopHostDelivery,
   type DesktopHostPin,
 } from "@/lib/tauri";
+import { signingDeviceState } from "@momo/core/features/auth/callReadiness";
 import {
   autoRebindTried,
+  DEVICE_KEY_LOCAL_QUERY_KEY,
   DEVICE_KEYS_POLL_MS,
   DEVICE_KEYS_QUERY_KEY,
   deviceKeyFingerprint,
@@ -72,8 +74,7 @@ import { BlockedReason, useBlockedReason } from "@/features/common/BlockedReason
 // says why and leaves the button.
 // =============================================================================
 
-const LOCAL_KEY = (workspaceId: string) =>
-  ["settings", "device-key-local", workspaceId] as const;
+const LOCAL_KEY = DEVICE_KEY_LOCAL_QUERY_KEY;
 
 /** How often the half state is read again (#3129). workd polls every ~2 s. */
 const HALF_STATE_POLL_MS = 5_000;
@@ -205,10 +206,11 @@ function DeviceKeysBody({
 }) {
   const found = local.publicKey ? rootRowFor(keys, local.publicKey) : undefined;
   const rootRow = found?.row;
-  // A root row on an ended sign-in signs nothing: never 「뿌리」 (#3103).
-  const mute = found !== undefined && !found.lineageLive;
-  const bound =
-    !mute && local.root !== null && rootRow !== undefined && rootRow.id === local.root.keyId;
+  // A root row on an ended sign-in signs nothing: never 「뿌리」 (#3103). The same
+  // judgment the composer's 「부를 준비」 reads (#6739), so the two never disagree.
+  const signing = signingDeviceState(local, keys);
+  const mute = signing === "rebind";
+  const bound = signing === "bound";
   const phones = phoneKeys(keys);
   // #3129: waiting phones no root may approve (#3119) are shown, not hidden,
   // with why — the phone says 「QR 연결 필요」 and the person looks for it here.

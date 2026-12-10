@@ -48,6 +48,7 @@ import {
   DropdownMenuTrigger,
 } from "@/design/ui/dropdown-menu";
 import { Button } from "@/design/ui/button";
+import { IconButton } from "@/design/ui/icon-button";
 import { Tooltip } from "@/design/ui/tooltip";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
 
@@ -464,52 +465,49 @@ export function MessageHoverToolbar({
         <div className={toolbarDividerClass} aria-hidden="true" />
       )}
       {hasReactMore && (
-        <Tooltip label={formatMessage("timeline.actions.moreReactions")} side={tipSide}>
-          <button
-            type="button"
-            data-toolbar-item=""
-            data-row-action=""
-            data-testid="toolbar-react-more"
-            aria-label={formatMessage("timeline.actions.moreReactions")}
-            onClick={(event) => onOpenPicker(event.currentTarget)}
-            className={toolbarItemClass}
-          >
-            <SmilePlus className={toolbarIconClass} aria-hidden="true" />
-          </button>
-        </Tooltip>
+        <IconButton
+          size="md"
+          data-toolbar-item=""
+          data-row-action=""
+          data-testid="toolbar-react-more"
+          label={formatMessage("timeline.actions.moreReactions")}
+          tooltipSide={tipSide}
+          onClick={(event) => onOpenPicker(event.currentTarget)}
+          className={toolbarItemClass}
+        >
+          <SmilePlus className={toolbarIconClass} aria-hidden="true" />
+        </IconButton>
       )}
       {hasReply && (
-        <Tooltip label={formatMessage("timeline.actions.reply")} side={tipSide}>
-          <button
-            type="button"
-            data-toolbar-item=""
-            data-row-action=""
-            data-testid="toolbar-reply"
-            aria-label={formatMessage("timeline.actions.reply")}
-            onClick={() => callbacks.onReply()}
-            className={toolbarItemClass}
-          >
-            <MessageSquareReply
-              className={toolbarIconClass}
-              aria-hidden="true"
-            />
-          </button>
-        </Tooltip>
+        <IconButton
+          size="md"
+          data-toolbar-item=""
+          data-row-action=""
+          data-testid="toolbar-reply"
+          label={formatMessage("timeline.actions.reply")}
+          tooltipSide={tipSide}
+          onClick={() => callbacks.onReply()}
+          className={toolbarItemClass}
+        >
+          <MessageSquareReply
+            className={toolbarIconClass}
+            aria-hidden="true"
+          />
+        </IconButton>
       )}
       {editCopy && (
-        <Tooltip label={editLabel} side={tipSide}>
-          <button
-            type="button"
-            data-toolbar-item=""
-            data-row-action=""
-            data-testid="toolbar-edit"
-            aria-label={editLabel}
-            onClick={() => callbacks.onEdit()}
-            className={toolbarItemClass}
-          >
-            <Pencil className={toolbarIconClass} aria-hidden="true" />
-          </button>
-        </Tooltip>
+        <IconButton
+          size="md"
+          data-toolbar-item=""
+          data-row-action=""
+          data-testid="toolbar-edit"
+          label={editLabel}
+          tooltipSide={tipSide}
+          onClick={() => callbacks.onEdit()}
+          className={toolbarItemClass}
+        >
+          <Pencil className={toolbarIconClass} aria-hidden="true" />
+        </IconButton>
       )}
       {hasMenu && (
         <DropdownMenu
@@ -519,13 +517,14 @@ export function MessageHoverToolbar({
         >
           <Tooltip label={formatMessage("timeline.actions.more")} side={tipSide} align="end">
             <DropdownMenuTrigger asChild>
-              <button
-                type="button"
+              <IconButton
+                size="md"
                 ref={triggerRef}
                 data-toolbar-item=""
                 data-testid="message-actions-trigger"
                 data-row-action="primary"
-                aria-label={formatMessage("timeline.actions.more")}
+                label={formatMessage("timeline.actions.more")}
+                tooltip={false}
                 className={cn(
                   toolbarItemClass,
                   "data-[state=open]:bg-surface-hover data-[state=open]:text-ink"
@@ -535,7 +534,7 @@ export function MessageHoverToolbar({
                   className={toolbarIconClass}
                   aria-hidden="true"
                 />
-              </button>
+              </IconButton>
             </DropdownMenuTrigger>
           </Tooltip>
           <DropdownMenuContent

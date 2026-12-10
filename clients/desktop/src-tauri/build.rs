@@ -42,6 +42,9 @@ const APP_COMMANDS: &[&str] = &[
     // which needs no grant (`core:default` carries `core:event:allow-listen`).
     "notification_click_supported",
     "notification_show_clickable",
+    // 시스템 설정 › 알림 at this app (#2684): the way back after 허용 안 함. Zero arguments,
+    // desktop only; granted to the main window in capabilities/default.json.
+    "notification_settings_open",
     // Dock badge = the web side's needs-me count (#3339). Desktop only;
     // granted to the main window in capabilities/default.json.
     "dock_badge_set",

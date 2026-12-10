@@ -40,7 +40,7 @@ import { Button } from "@/design/ui/button";
 import { ConfirmStage } from "@/design/ui/confirm-dialog";
 import { useInlineConfirm } from "@/design/ui/inlineConfirm";
 import { ListboxSelect } from "@/design/ui/listbox-select";
-import { Tooltip } from "@/design/ui/tooltip";
+import { IconButton } from "@/design/ui/icon-button";
 import {
   Dialog,
   DialogContent,
@@ -343,18 +343,18 @@ function IconAction({
   testId: string;
 }) {
   return (
-    <Tooltip label={label} side="top" align="end">
-      <button
-        type="button"
-        aria-label={label}
-        onClick={onClick}
-        data-testid={testId}
-        data-done={done ? "" : undefined}
-        className="tap-target press grid size-control shrink-0 place-items-center rounded-full text-ink-muted hover:bg-surface-hover focus-visible:focus-ring"
-      >
-        {done ? <Check aria-hidden="true" className="size-4" /> : <Copy aria-hidden="true" className="size-4" />}
-      </button>
-    </Tooltip>
+    <IconButton
+      size="md"
+      label={label}
+      tooltipSide="top"
+      tooltipAlign="end"
+      onClick={onClick}
+      data-testid={testId}
+      data-done={done ? "" : undefined}
+      className="tap-target text-ink-muted"
+    >
+      {done ? <Check aria-hidden="true" className="size-4" /> : <Copy aria-hidden="true" className="size-4" />}
+    </IconButton>
   );
 }
 
@@ -1179,20 +1179,20 @@ function ReadyProfile({
   );
 }
 
-function CloseButton({ label, onClose }: { label: string; onClose: () => void }) {
+export function CloseButton({ label, onClose }: { label: string; onClose: () => void }) {
   return (
     <div className="absolute right-3 top-3">
-      <Tooltip label={label} side="bottom" align="end">
-        <button
-          type="button"
-          aria-label={label}
-          onClick={onClose}
-          data-testid="member-profile-close"
-          className="tap-target press grid size-icon-button place-items-center rounded-full text-ink-muted hover:bg-surface-hover focus-visible:focus-ring"
-        >
-          <X aria-hidden="true" className="size-4" />
-        </button>
-      </Tooltip>
+      <IconButton
+        size="default"
+        label={label}
+        tooltipSide="bottom"
+        tooltipAlign="end"
+        onClick={onClose}
+        data-testid="member-profile-close"
+        className="tap-target text-ink-muted"
+      >
+        <X aria-hidden="true" className="size-4" />
+      </IconButton>
     </div>
   );
 }

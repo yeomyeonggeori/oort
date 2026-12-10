@@ -721,6 +721,12 @@ export const catalog: MessageCatalog = {
       "value": "단축키 찾기"
     }
   ],
+  "app.shortcutHelp.tooltip": [
+    {
+      "type": 0,
+      "value": "단축키 도움말 (?)"
+    }
+  ],
   "attachments.action.attach": [
     {
       "type": 0,
@@ -2149,6 +2155,48 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "확대됨"
+    }
+  ],
+  "auth.callReady.hostOffline": [
+    {
+      "type": 0,
+      "value": "내 맥의 작업 호스트가 꺼져 있거나 서버에 닿지 않아요."
+    }
+  ],
+  "auth.callReady.noHelper": [
+    {
+      "type": 0,
+      "value": "이 맥에 작업 호스트 프로그램이나 ACP 어댑터가 없어요."
+    }
+  ],
+  "auth.callReady.noQuestionFolder": [
+    {
+      "type": 0,
+      "value": "내 맥이 질문용 폴더를 아직 알리지 않았어요. 잠시 뒤 다시 확인해 주세요."
+    }
+  ],
+  "auth.callReady.notDesktopApp": [
+    {
+      "type": 0,
+      "value": "웹에서는 메시지만 보내져요. 데스크탑·폰에서 불러 주세요."
+    }
+  ],
+  "auth.callReady.notSigningDevice": [
+    {
+      "type": 0,
+      "value": "이 맥이 이 워크스페이스의 지시 서명 기기로 등록돼 있지 않아요."
+    }
+  ],
+  "auth.callReady.registeredElsewhere": [
+    {
+      "type": 0,
+      "value": "이 맥은 다른 계정이나 워크스페이스의 작업 호스트로 등록돼 있어요."
+    }
+  ],
+  "auth.callReady.toolNotAllowed": [
+    {
+      "type": 0,
+      "value": "내 맥의 작업 호스트가 이 도구를 허용하지 않아요. 작업 호스트를 다시 등록해 주세요."
     }
   ],
   "auth.claim.expired": [
@@ -3855,10 +3903,22 @@ export const catalog: MessageCatalog = {
       "value": "이 채널의 멤버만 부를 수 있어요."
     }
   ],
+  "auth.personalCall.classificationPending": [
+    {
+      "type": 0,
+      "value": "이 개인 에이전트의 분류가 아직 정해지지 않아 부를 수 없어요. 분류가 정해진 뒤 다시 불러 주세요."
+    }
+  ],
   "auth.personalCall.folderNotFound": [
     {
       "type": 0,
       "value": "내 맥이 이 작업 폴더를 허용하고 있지 않아요. 맥 앱에서 폴더를 확인해 주세요."
+    }
+  ],
+  "auth.personalCall.groupDmConsent": [
+    {
+      "type": 0,
+      "value": "이 그룹 대화에서는 개인 에이전트가 일을 시작할 수 없어요. 에이전트와 나만 있는 대화에서 불러 주세요."
     }
   ],
   "auth.personalCall.hostAmbiguous": [
@@ -3925,6 +3985,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이 서버는 아직 내 맥으로 보내는 호출을 받지 않아요."
+    }
+  ],
+  "auth.personalCall.toolDisabled": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스에서 이 도구가 꺼져 있어요. 관리자에게 도구를 켜 달라고 해 주세요."
     }
   ],
   "auth.phoneKey.title": [
@@ -8622,6 +8688,24 @@ export const catalog: MessageCatalog = {
       "value": "이 채널 멤버가 요청과 답을 읽어요"
     }
   ],
+  "chat.personalCall.destination": [
+    {
+      "type": 0,
+      "value": "내 맥 · "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
   "chat.personalCall.dismiss": [
     {
       "type": 0,
@@ -8638,6 +8722,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "메시지만 보냈어요"
+    }
+  ],
+  "chat.personalCall.openDeviceSettings": [
+    {
+      "type": 0,
+      "value": "설정 › 기기 열기"
     }
   ],
   "chat.personalCall.replayed": [
@@ -11074,6 +11164,18 @@ export const catalog: MessageCatalog = {
       "value": "서버가 응답하지 않아 올리지 못했어요"
     }
   ],
+  "desktop.adeDrawer.close": [
+    {
+      "type": 0,
+      "value": "작업 목록 닫기"
+    }
+  ],
+  "desktop.agentWorkPanel.close": [
+    {
+      "type": 0,
+      "value": "작업 패널 닫기"
+    }
+  ],
   "desktop.menu.close": [
     {
       "type": 0,
@@ -11213,6 +11315,48 @@ export const catalog: MessageCatalog = {
       "value": "응답 필요"
     }
   ],
+  "desktop.sessionList.groupByRepo": [
+    {
+      "type": 0,
+      "value": "묶기: 저장소"
+    }
+  ],
+  "desktop.sessionList.groupByStatus": [
+    {
+      "type": 0,
+      "value": "묶기: 상태"
+    }
+  ],
+  "desktop.sessionList.search": [
+    {
+      "type": 0,
+      "value": "세션 찾기"
+    }
+  ],
+  "desktop.terminalDock.close": [
+    {
+      "type": 0,
+      "value": "터미널 닫기"
+    }
+  ],
+  "desktop.terminalDock.expand": [
+    {
+      "type": 0,
+      "value": "터미널 크게 보기"
+    }
+  ],
+  "desktop.terminalDock.shortNotice": [
+    {
+      "type": 0,
+      "value": "창이 낮아 터미널을 접었습니다"
+    }
+  ],
+  "desktop.terminalDock.timelineAtMin": [
+    {
+      "type": 0,
+      "value": "타임라인이 이미 최소입니다"
+    }
+  ],
   "desktop.tray.closeNotice": [
     {
       "type": 0,
@@ -11330,6 +11474,18 @@ export const catalog: MessageCatalog = {
       "value": "작업 중"
     }
   ],
+  "desktop.workConsole.expandDetail": [
+    {
+      "type": 0,
+      "value": "세션 상세 넓게 보기"
+    }
+  ],
+  "desktop.workConsole.showSessionList": [
+    {
+      "type": 0,
+      "value": "세션 목록 보이기"
+    }
+  ],
   "desktop.workJobs.approvalHintInList": [
     {
       "type": 0,
@@ -11438,6 +11594,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "표"
+    }
+  ],
+  "desktop.workPanel.close": [
+    {
+      "type": 0,
+      "value": "작업 세션 닫기"
+    }
+  ],
+  "desktop.workPanel.expandWide": [
+    {
+      "type": 0,
+      "value": "패널 넓게 보기"
+    }
+  ],
+  "desktop.workPanel.narrowPanel": [
+    {
+      "type": 0,
+      "value": "패널 좁게 보기"
     }
   ],
   "desktop.workPermission.allowInApp": [
@@ -29090,6 +29264,12 @@ export const catalog: MessageCatalog = {
       "value": "line"
     }
   ],
+  "settings.aiAside.close": [
+    {
+      "type": 0,
+      "value": "곁판 닫기"
+    }
+  ],
   "settings.aiLimits.ceilingDelegations": [
     {
       "type": 0,
@@ -31084,6 +31264,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "알림 설정을 확인하는 중이에요."
+    }
+  ],
+  "settings.notifications.openSystemSettings": [
+    {
+      "type": 0,
+      "value": "시스템 설정 열기"
     }
   ],
   "settings.notifications.phoneDelayDescription": [

@@ -629,10 +629,76 @@ export const catalog: MessageCatalog = {
       "value": " 個快捷鍵"
     }
   ],
+  "app.shortcutHelp.tooltip": [
+    {
+      "type": 0,
+      "value": "快速鍵說明 (?)"
+    }
+  ],
+  "auth.callReady.hostOffline": [
+    {
+      "type": 0,
+      "value": "你的 Mac 的工作主機已關閉或無法連上伺服器。"
+    }
+  ],
+  "auth.callReady.noHelper": [
+    {
+      "type": 0,
+      "value": "這台 Mac 上沒有工作主機程式或 ACP 轉接器。"
+    }
+  ],
+  "auth.callReady.noQuestionFolder": [
+    {
+      "type": 0,
+      "value": "你的 Mac 尚未回報提問資料夾。請稍後再查看。"
+    }
+  ],
+  "auth.callReady.notDesktopApp": [
+    {
+      "type": 0,
+      "value": "在網頁上只會傳送訊息。請從桌面版或手機呼叫。"
+    }
+  ],
+  "auth.callReady.notSigningDevice": [
+    {
+      "type": 0,
+      "value": "這台 Mac 不是此工作區的指令簽署裝置。"
+    }
+  ],
+  "auth.callReady.registeredElsewhere": [
+    {
+      "type": 0,
+      "value": "這台 Mac 已註冊為其他帳號或工作區的工作主機。"
+    }
+  ],
+  "auth.callReady.toolNotAllowed": [
+    {
+      "type": 0,
+      "value": "你的 Mac 的工作主機不允許此工具。請重新註冊工作主機。"
+    }
+  ],
   "auth.field.optionalMarker": [
     {
       "type": 0,
       "value": "（選填）"
+    }
+  ],
+  "auth.personalCall.classificationPending": [
+    {
+      "type": 0,
+      "value": "此個人代理的分類尚未確定，無法呼叫。分類確定後請再次呼叫。"
+    }
+  ],
+  "auth.personalCall.groupDmConsent": [
+    {
+      "type": 0,
+      "value": "在此群組對話中，個人代理無法開始工作。請在只有你和代理的對話中呼叫。"
+    }
+  ],
+  "auth.personalCall.toolDisabled": [
+    {
+      "type": 0,
+      "value": "此工作區已關閉該工具。請管理員將其開啟。"
     }
   ],
   "auth.signIn.defaultWorkspaceHint": [
@@ -1531,6 +1597,30 @@ export const catalog: MessageCatalog = {
       "value": "重新命名頻道"
     }
   ],
+  "chat.personalCall.destination": [
+    {
+      "type": 0,
+      "value": "我的 Mac · "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "chat.personalCall.openDeviceSettings": [
+    {
+      "type": 0,
+      "value": "開啟設定 › 裝置"
+    }
+  ],
   "chat.typing.many": [
     {
       "type": 1,
@@ -1978,6 +2068,90 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "需要查看"
+    }
+  ],
+  "desktop.adeDrawer.close": [
+    {
+      "type": 0,
+      "value": "關閉工作清單"
+    }
+  ],
+  "desktop.agentWorkPanel.close": [
+    {
+      "type": 0,
+      "value": "關閉工作面板"
+    }
+  ],
+  "desktop.sessionList.groupByRepo": [
+    {
+      "type": 0,
+      "value": "分組方式: 儲存庫"
+    }
+  ],
+  "desktop.sessionList.groupByStatus": [
+    {
+      "type": 0,
+      "value": "分組方式: 狀態"
+    }
+  ],
+  "desktop.sessionList.search": [
+    {
+      "type": 0,
+      "value": "搜尋工作階段"
+    }
+  ],
+  "desktop.terminalDock.close": [
+    {
+      "type": 0,
+      "value": "關閉終端機"
+    }
+  ],
+  "desktop.terminalDock.expand": [
+    {
+      "type": 0,
+      "value": "展開終端機"
+    }
+  ],
+  "desktop.terminalDock.shortNotice": [
+    {
+      "type": 0,
+      "value": "視窗高度不足，已摺疊終端機"
+    }
+  ],
+  "desktop.terminalDock.timelineAtMin": [
+    {
+      "type": 0,
+      "value": "時間軸已達最小高度"
+    }
+  ],
+  "desktop.workConsole.expandDetail": [
+    {
+      "type": 0,
+      "value": "展開工作階段詳情"
+    }
+  ],
+  "desktop.workConsole.showSessionList": [
+    {
+      "type": 0,
+      "value": "顯示工作階段清單"
+    }
+  ],
+  "desktop.workPanel.close": [
+    {
+      "type": 0,
+      "value": "關閉工作階段"
+    }
+  ],
+  "desktop.workPanel.expandWide": [
+    {
+      "type": 0,
+      "value": "加寬面板"
+    }
+  ],
+  "desktop.workPanel.narrowPanel": [
+    {
+      "type": 0,
+      "value": "縮窄面板"
     }
   ],
   "directory.lifecycle.suspendHint": [
@@ -3896,6 +4070,12 @@ export const catalog: MessageCatalog = {
       "value": "排程傳送"
     }
   ],
+  "settings.aiAside.close": [
+    {
+      "type": 0,
+      "value": "關閉詳細面板"
+    }
+  ],
   "settings.appearance.jumpBackdrop": [
     {
       "type": 0,
@@ -5094,6 +5274,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "沒有修改顏色"
+    }
+  ],
+  "settings.notifications.openSystemSettings": [
+    {
+      "type": 0,
+      "value": "打開系統設定"
     }
   ],
   "settings.sidebarColor.hint": [
