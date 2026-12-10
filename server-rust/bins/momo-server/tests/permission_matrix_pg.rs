@@ -8,8 +8,9 @@
 //!   - `◐` (conditional): positive allow when all conditions hold AND negative refusal
 //!     when each required condition is dropped one at a time.
 //!
-//! Covered `verified` rows (8 rows):
+//! Covered `verified` rows (9 rows):
 //!   - `R19` (`r19_channel_archive_and_unarchive_matrix`)
+//!   - `R22` (`r22_archived_channel_new_post_matrix`)
 //!   - `R35` (`r35_server_default_key_management_matrix`)
 //!   - `R42` (`r42_legacy_assigned_key_issue_and_list_matrix`)
 //!   - `R47` (`r47_workspace_app_install_toggle_uninstall_matrix`)
@@ -713,6 +714,228 @@ async fn r19_channel_archive_and_unarchive_matrix() {
     );
 
     assert_all_seven_roles_measured("R19", &tested);
+}
+
+// ===========================================================================
+// R22: 보관한 채널에 새 글·알림·호출 보내기 (× × × × × × ×) — ADR-0229 권1: 일곱 거절과
+// 보관 해제 뒤 권한 있는 멤버의 쓰기 성공을 짝짓는다 (#6666).
+// ===========================================================================
+
+async fn r22_message_count(su: &PgPool, channel: Uuid) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM message WHERE channel_id = $1")
+        .bind(channel)
+        .fetch_one(su)
+        .await
+        .expect("count messages")
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (#6666 archived channel writes)"]
+async fn r22_archived_channel_new_post_matrix() {
+    let _guard = test_lock().await;
+    let row = load_verified_row("R22", "r22_archived_channel_new_post_matrix");
+    let rig = boot_rig("r22").await;
+    let ws = rig.actors.workspace;
+    let mut tested = BTreeSet::new();
+
+    let ch = seed_channel(
+        &rig.su,
+        ws,
+        "public",
+        "r22-public",
+        false,
+        rig.actors.workspace_admin.0.id,
+    )
+    .await;
+    join_channel(&rig.su, ws, ch, rig.actors.workspace_admin.0.id, "owner").await;
+    join_channel(&rig.su, ws, ch, rig.actors.channel_admin.0.id, "admin").await;
+    join_channel(&rig.su, ws, ch, rig.actors.member.0.id, "member").await;
+    join_channel(&rig.su, ws, ch, rig.actors.guest.0.id, "member").await;
+    join_channel(&rig.su, ws, ch, rig.actors.owner.0.id, "member").await;
+    join_channel(&rig.su, ws, ch, rig.actors.self_agent.0, "member").await;
+    join_channel(
+        &rig.su,
+        ws,
+        ch,
+        rig.actors.ws_member_operator.0.id,
+        "member",
+    )
+    .await;
+    // A private channel the plain member does not sit in: its answer must not change.
+    let hidden = seed_channel(
+        &rig.su,
+        ws,
+        "private",
+        "r22-hidden",
+        false,
+        rig.actors.workspace_admin.0.id,
+    )
+    .await;
+    join_channel(
+        &rig.su,
+        ws,
+        hidden,
+        rig.actors.workspace_admin.0.id,
+        "owner",
+    )
+    .await;
+
+    let send_url = |ch: Uuid| format!("{}/v1/workspaces/{ws}/channels/{ch}/messages", rig.base);
+    let history_url = format!("{}/v1/workspaces/{ws}/channels/{ch}/messages", rig.base);
+    let send_body = |label: &str| json!({ "clientMsgId": Uuid::new_v4(), "body": label });
+    let in_channel = [
+        "workspace_admin",
+        "channel_admin",
+        "member",
+        "guest",
+        "owner",
+        "self_agent",
+    ];
+
+    // Positive control BEFORE the archive: every seated role can post here, so each refusal
+    // below is the archive's and nothing else's.
+    for role in in_channel {
+        let (st, body) = call_json(
+            &rig.http,
+            Method::POST,
+            send_url(ch),
+            rig.actors.token(role),
+            Some(send_body("before")),
+        )
+        .await;
+        assert_eq!(st, 201, "R22 {role} posts before archive: {body}");
+    }
+    let (hidden_before_status, hidden_before_body) = call_json(
+        &rig.http,
+        Method::POST,
+        send_url(hidden),
+        rig.actors.token("member"),
+        Some(send_body("hidden")),
+    )
+    .await;
+    let (st, history_before) = call_json(
+        &rig.http,
+        Method::GET,
+        history_url.clone(),
+        rig.actors.token("member"),
+        None,
+    )
+    .await;
+    assert_eq!(st, 200);
+
+    for target in [ch, hidden] {
+        let (st, body) = call_json(
+            &rig.http,
+            Method::POST,
+            format!("{}/v1/workspaces/{ws}/channels/{target}/archive", rig.base),
+            rig.actors.token("workspace_admin"),
+            None,
+        )
+        .await;
+        assert_eq!(st, 200, "R22 archive {target}: {body}");
+    }
+    let stored = r22_message_count(&rig.su, ch).await;
+
+    // × for all seven: 409 channel_archived and zero rows written.
+    for role in in_channel {
+        expect_verdict(&row, role, "×", &mut tested);
+        let (st, body) = call_json(
+            &rig.http,
+            Method::POST,
+            send_url(ch),
+            rig.actors.token(role),
+            Some(send_body("after")),
+        )
+        .await;
+        assert_eq!(
+            st, 409,
+            "R22 {role} must be refused in an archived channel: {body}"
+        );
+        assert_eq!(
+            body["error"]["code"], "channel_archived",
+            "R22 {role}: {body}"
+        );
+    }
+    expect_verdict(&row, "operator", "×", &mut tested);
+    let (st, body) = call_json(
+        &rig.http,
+        Method::POST,
+        send_url(ch),
+        rig.actors.token("operator"),
+        Some(send_body("operator")),
+    )
+    .await;
+    assert!(
+        (400..500).contains(&st),
+        "R22 an installation operator posts nothing: {st} {body}"
+    );
+    let (st, body) = call_json(
+        &rig.http,
+        Method::POST,
+        send_url(ch),
+        &rig.actors.ws_member_operator.1,
+        Some(send_body("ws operator")),
+    )
+    .await;
+    assert_eq!(
+        st, 409,
+        "R22 in-workspace member with operator credentials: {body}"
+    );
+    assert_eq!(
+        r22_message_count(&rig.su, ch).await,
+        stored,
+        "R22 refused posts store nothing"
+    );
+
+    // A private channel's non-member gets the same answer before and after the archive.
+    let (st, body) = call_json(
+        &rig.http,
+        Method::POST,
+        send_url(hidden),
+        rig.actors.token("member"),
+        Some(send_body("hidden")),
+    )
+    .await;
+    assert_eq!(
+        (st, body),
+        (hidden_before_status, hidden_before_body),
+        "R22 a non-member must not learn that the private channel is archived"
+    );
+
+    // Reading is unchanged by the archive.
+    let (st, history_after) = call_json(
+        &rig.http,
+        Method::GET,
+        history_url,
+        rig.actors.token("member"),
+        None,
+    )
+    .await;
+    assert_eq!(st, 200);
+    assert_eq!(history_after, history_before, "R22 reads are unchanged");
+
+    // Restored: the same member's same request succeeds.
+    let (st, body) = call_json(
+        &rig.http,
+        Method::POST,
+        format!("{}/v1/workspaces/{ws}/channels/{ch}/unarchive", rig.base),
+        rig.actors.token("workspace_admin"),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(st, 200, "R22 unarchive: {body}");
+    let (st, body) = call_json(
+        &rig.http,
+        Method::POST,
+        send_url(ch),
+        rig.actors.token("member"),
+        Some(send_body("restored")),
+    )
+    .await;
+    assert_eq!(st, 201, "R22 member posts after unarchive: {body}");
+    assert_eq!(r22_message_count(&rig.su, ch).await, stored + 1);
+
+    assert_all_seven_roles_measured("R22", &tested);
 }
 
 // ===========================================================================

@@ -117,6 +117,10 @@ fn failure_of_refusal(refusal: &DeliverRefusal) -> ScheduleFailure {
         // The scheduler runs without a requester (ADR-0177 증보 D17), so no row is hidden from it
         // by a read floor; named so the match stays exhaustive.
         | DeliverRefusal::Send(SendRejected::BeforeHistoryFloor)
+        // ADR-0229 R22 (#6666): an archived channel. The row closes `failed` and keeps its body
+        // (nothing is deleted); restoring the channel does not re-arm it — the author can.
+        // `failure_reason` is a CHECK-closed set (migration 145), so no new value is written here.
+        | DeliverRefusal::Send(SendRejected::ChannelArchived)
         | DeliverRefusal::QuoteTarget(_)
         | DeliverRefusal::RunBinding(_)
         | DeliverRefusal::NoSigningKey
