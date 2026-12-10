@@ -30,5 +30,20 @@
   "onboarding.localAgent.aliasDialogDetail": "只有你能在頻道中以 @別名 呼叫它。僅在這台電腦開機時回覆。",
   "onboarding.localAgent.aliasConfirm": "連接",
   "onboarding.localAgent.aliasConnecting": "連接中",
-  "onboarding.localAgent.commandStatus": "開啟這台電腦上的代理"
+  "onboarding.localAgent.commandStatus": "開啟這台電腦上的代理",
+  "onboarding.flow.back": "返回",
+  "onboarding.flow.continue": "繼續",
+  "onboarding.flow.start": "開始使用 oort",
+  "onboarding.flow.skip": "暫時略過",
+  "onboarding.flow.welcomeTitle": "開始使用 oort",
+  "onboarding.flow.welcomeDetail": "選擇外觀、允許權限，並連接本機上的智慧代理。大約一分鐘就能完成。",
+  "onboarding.flow.welcomeLook": "選擇外觀",
+  "onboarding.flow.welcomeAccess": "連結與權限",
+  "onboarding.flow.welcomeAgent": "連接智慧代理",
+  "onboarding.flow.doneTitle": "一切就緒",
+  "onboarding.flow.doneDetail": "幾個值得記住的快速鍵。",
+  "onboarding.flow.shortcutSearch": "搜尋與跳轉",
+  "onboarding.flow.shortcutSidebar": "收合或展開側邊欄",
+  "onboarding.flow.shortcutTerminal": "開啟終端機",
+  "onboarding.flow.connectedChip": "已連接 · @{handle}"
 }

@@ -7741,3 +7741,226 @@ progress[data-upload-progress]:indeterminate::-webkit-progress-bar {
     margin-inline-start: auto;
   }
 }
+
+/* =============================================================================
+ * 들어온 뒤 온보딩의 틀 (#6816, ADR-0193 2026-12-10 증보 D21 · D22, 시안 O1 · O5).
+ *
+ * 창 높이 안에 세 줄: 위쪽 단계 점(창 머리 줄 · 로고 없음, 맥 앱에서는 창을 끄는 자리) · 가운데 장
+ * (넘치면 이 줄만 스크롤) · 아래 이동 줄(늘 화면 안). 아래 줄의 DOM 차례는 건너뛰기 → 이전 → 계속
+ * (Tab 차례)이고, 보이는 차례는 이동 줄이 위 · 건너뛰기가 아래(시안 `.foot`)다.
+ * 큰 그림 자리는 오브제 큰 자리(96)와 같은 정사각이라 그림이 있든 없든 제목이 같은 자리에 선다.
+ * ============================================================================= */
+/* 높이는 앱 자리(`main.tsx`: 배너 아래 남은 높이, `.onboarding-landing`과 같은 계약)를 채운다. 창 높이(dvh)로
+ * 두면 배너가 선 날 아래 줄이 배너 높이만큼 화면 밖으로 밀린다. */
+.onboarding-flow {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+  min-block-size: 0;
+  overflow: hidden;
+}
+
+.onboarding-flow-top {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--spacing-onboarding-top);
+  padding-inline: var(--spacing-4);
+}
+
+.onboarding-flow-stage {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-block-size: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding-inline: var(--spacing-6);
+}
+
+/* 짧은 장은 가운데, 긴 장(에이전트 목록)은 위에서부터 서고 이 줄 안에서 스크롤한다. */
+.onboarding-flow-stage > .onboarding-slide {
+  margin-block: auto;
+}
+
+.onboarding-flow-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+
+.onboarding-flow-foot {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: var(--spacing-2);
+  padding: var(--spacing-3) var(--spacing-4) var(--spacing-4);
+}
+
+.onboarding-flow-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-2);
+}
+
+.onboarding-flow-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-3);
+  inline-size: 100%;
+  max-inline-size: var(--spacing-onboarding-col);
+  min-inline-size: 0;
+  padding-block: var(--spacing-2);
+  text-align: center;
+}
+
+.onboarding-flow-art {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--spacing-objet-large);
+  block-size: var(--spacing-objet-large);
+}
+
+.onboarding-flow-art > .kometto-face {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.onboarding-flow-title {
+  margin-block-start: var(--spacing-1);
+  font-size: var(--text-display);
+  line-height: var(--text-display--line-height);
+  letter-spacing: -0.015em;
+  font-weight: 700;
+  color: var(--ink);
+  text-wrap: balance;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.onboarding-flow-sub {
+  max-inline-size: 44ch;
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+  color: var(--ink-muted);
+  text-wrap: balance;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+/* O1 할 일 세 줄. 안내일 뿐 단추가 아니다: 누름 · 올림 표시가 없다. */
+.onboarding-flow-peek {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--spacing-2);
+  margin: var(--spacing-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.onboarding-flow-peek-item {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+  padding: var(--spacing-1) var(--spacing-3) var(--spacing-1) var(--spacing-2);
+  border-radius: 999px;
+  background-color: var(--surface);
+  box-shadow: var(--shadow-sm);
+  font-size: var(--text-label);
+  line-height: var(--text-label--line-height);
+  font-weight: 500;
+  color: var(--ink);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+/* O5 단축키 줄(시안 `.keys` · `.krow`). */
+.onboarding-flow-keys {
+  inline-size: 100%;
+  max-inline-size: 400px;
+  margin: 0;
+  padding: var(--spacing-1) var(--spacing-4);
+  border-radius: var(--radius-2xl);
+  background-color: var(--surface);
+  box-shadow: var(--shadow-sm);
+  text-align: start;
+}
+
+.onboarding-flow-key-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-3);
+  padding-block: var(--spacing-3);
+  border-block-start: 1px solid var(--line);
+  font-size: var(--text-label);
+  line-height: var(--text-label--line-height);
+  color: var(--ink);
+}
+
+.onboarding-flow-key-row:first-child {
+  border-block-start: 0;
+}
+
+.onboarding-flow-key-row > dt {
+  min-inline-size: 0;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.onboarding-flow-key-caps {
+  display: flex;
+  flex: none;
+  gap: var(--spacing-1);
+  margin: 0;
+}
+
+.onboarding-flow-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  min-block-size: 26px;
+  padding-inline: 10px;
+  border-radius: 999px;
+  background-color: var(--ok-soft);
+  color: var(--ok);
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.onboarding-flow-chip > svg {
+  flex: none;
+  inline-size: 13px;
+  block-size: 13px;
+}
+
+@media (width < 600px) {
+  .onboarding-flow-stage {
+    padding-inline: var(--spacing-4);
+  }
+}
+
+/* 장 넘김은 「움직임 줄이기」에서 꺼진다. 틀은 그때 넘김 효과를 「none」으로 고르고(JS), 이 규칙은 효과
+ * 이름과 상관없이 장의 움직임을 지운다(같은 특이도의 넘김 규칙보다 뒤에 서서 이긴다). */
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-flow .onboarding-transition-line[data-onboarding-effect] > .onboarding-transition-content {
+    animation: none;
+    transform: none;
+  }
+}

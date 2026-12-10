@@ -3755,6 +3755,100 @@ export const catalog: MessageCatalog = {
       "value": "Ya instalada: abrir la app de oort"
     }
   ],
+  "onboarding.flow.back": [
+    {
+      "type": 0,
+      "value": "Atrás"
+    }
+  ],
+  "onboarding.flow.connectedChip": [
+    {
+      "type": 0,
+      "value": "Conectado · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "onboarding.flow.continue": [
+    {
+      "type": 0,
+      "value": "Continuar"
+    }
+  ],
+  "onboarding.flow.doneDetail": [
+    {
+      "type": 0,
+      "value": "Algunos atajos que conviene conocer."
+    }
+  ],
+  "onboarding.flow.doneTitle": [
+    {
+      "type": 0,
+      "value": "Todo listo"
+    }
+  ],
+  "onboarding.flow.shortcutSearch": [
+    {
+      "type": 0,
+      "value": "Buscar e ir"
+    }
+  ],
+  "onboarding.flow.shortcutSidebar": [
+    {
+      "type": 0,
+      "value": "Contraer o expandir la barra lateral"
+    }
+  ],
+  "onboarding.flow.shortcutTerminal": [
+    {
+      "type": 0,
+      "value": "Abrir la terminal"
+    }
+  ],
+  "onboarding.flow.skip": [
+    {
+      "type": 0,
+      "value": "Omitir por ahora"
+    }
+  ],
+  "onboarding.flow.start": [
+    {
+      "type": 0,
+      "value": "Empezar a usar oort"
+    }
+  ],
+  "onboarding.flow.welcomeAccess": [
+    {
+      "type": 0,
+      "value": "Conexiones y permisos"
+    }
+  ],
+  "onboarding.flow.welcomeAgent": [
+    {
+      "type": 0,
+      "value": "Conectar un agente"
+    }
+  ],
+  "onboarding.flow.welcomeDetail": [
+    {
+      "type": 0,
+      "value": "Elige un aspecto, concede permisos y conecta el agente de tu computadora. Toma cerca de un minuto."
+    }
+  ],
+  "onboarding.flow.welcomeLook": [
+    {
+      "type": 0,
+      "value": "Elegir un aspecto"
+    }
+  ],
+  "onboarding.flow.welcomeTitle": [
+    {
+      "type": 0,
+      "value": "Empieza con oort"
+    }
+  ],
   "onboarding.localAgent.actionConnect": [
     {
       "type": 0,

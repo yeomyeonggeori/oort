@@ -2917,6 +2917,21 @@ export const messageKeys = [
   "onboarding.firstAgent.runHarness",
   "onboarding.firstAgent.runOnAgent",
   "onboarding.firstAgent.unnamedAgent",
+  "onboarding.flow.back",
+  "onboarding.flow.connectedChip",
+  "onboarding.flow.continue",
+  "onboarding.flow.doneDetail",
+  "onboarding.flow.doneTitle",
+  "onboarding.flow.shortcutSearch",
+  "onboarding.flow.shortcutSidebar",
+  "onboarding.flow.shortcutTerminal",
+  "onboarding.flow.skip",
+  "onboarding.flow.start",
+  "onboarding.flow.welcomeAccess",
+  "onboarding.flow.welcomeAgent",
+  "onboarding.flow.welcomeDetail",
+  "onboarding.flow.welcomeLook",
+  "onboarding.flow.welcomeTitle",
   "onboarding.guide.expressionFlustered",
   "onboarding.guide.expressionHappy",
   "onboarding.guide.expressionIdle",
@@ -9442,6 +9457,23 @@ export const argumentSpecs = {
   },
   "onboarding.firstAgent.runOnAgent": {},
   "onboarding.firstAgent.unnamedAgent": {},
+  "onboarding.flow.back": {},
+  "onboarding.flow.connectedChip": {
+    "handle": "string"
+  },
+  "onboarding.flow.continue": {},
+  "onboarding.flow.doneDetail": {},
+  "onboarding.flow.doneTitle": {},
+  "onboarding.flow.shortcutSearch": {},
+  "onboarding.flow.shortcutSidebar": {},
+  "onboarding.flow.shortcutTerminal": {},
+  "onboarding.flow.skip": {},
+  "onboarding.flow.start": {},
+  "onboarding.flow.welcomeAccess": {},
+  "onboarding.flow.welcomeAgent": {},
+  "onboarding.flow.welcomeDetail": {},
+  "onboarding.flow.welcomeLook": {},
+  "onboarding.flow.welcomeTitle": {},
   "onboarding.guide.expressionFlustered": {},
   "onboarding.guide.expressionHappy": {},
   "onboarding.guide.expressionIdle": {},
@@ -16029,6 +16061,21 @@ export interface MessageArgs {
   "onboarding.firstAgent.runHarness": { name: string };
   "onboarding.firstAgent.runOnAgent": Record<string, never>;
   "onboarding.firstAgent.unnamedAgent": Record<string, never>;
+  "onboarding.flow.back": Record<string, never>;
+  "onboarding.flow.connectedChip": { handle: string };
+  "onboarding.flow.continue": Record<string, never>;
+  "onboarding.flow.doneDetail": Record<string, never>;
+  "onboarding.flow.doneTitle": Record<string, never>;
+  "onboarding.flow.shortcutSearch": Record<string, never>;
+  "onboarding.flow.shortcutSidebar": Record<string, never>;
+  "onboarding.flow.shortcutTerminal": Record<string, never>;
+  "onboarding.flow.skip": Record<string, never>;
+  "onboarding.flow.start": Record<string, never>;
+  "onboarding.flow.welcomeAccess": Record<string, never>;
+  "onboarding.flow.welcomeAgent": Record<string, never>;
+  "onboarding.flow.welcomeDetail": Record<string, never>;
+  "onboarding.flow.welcomeLook": Record<string, never>;
+  "onboarding.flow.welcomeTitle": Record<string, never>;
   "onboarding.guide.expressionFlustered": Record<string, never>;
   "onboarding.guide.expressionHappy": Record<string, never>;
   "onboarding.guide.expressionIdle": Record<string, never>;

@@ -30,5 +30,20 @@
   "onboarding.localAgent.aliasDialogDetail": "チャンネルで @エイリアス として自分だけが呼べます。このコンピューターがオンの間だけ返信します。",
   "onboarding.localAgent.aliasConfirm": "接続する",
   "onboarding.localAgent.aliasConnecting": "接続中",
-  "onboarding.localAgent.commandStatus": "このコンピューターのエージェントを開く"
+  "onboarding.localAgent.commandStatus": "このコンピューターのエージェントを開く",
+  "onboarding.flow.back": "戻る",
+  "onboarding.flow.continue": "続ける",
+  "onboarding.flow.start": "oortを始める",
+  "onboarding.flow.skip": "今はスキップ",
+  "onboarding.flow.welcomeTitle": "oortを始める",
+  "onboarding.flow.welcomeDetail": "見た目を選び、権限を許可し、このコンピューターのエージェントを接続します。1分ほどで終わります。",
+  "onboarding.flow.welcomeLook": "見た目を選ぶ",
+  "onboarding.flow.welcomeAccess": "連携と権限",
+  "onboarding.flow.welcomeAgent": "エージェントを接続",
+  "onboarding.flow.doneTitle": "準備ができました",
+  "onboarding.flow.doneDetail": "覚えておくと便利なショートカットです。",
+  "onboarding.flow.shortcutSearch": "検索と移動",
+  "onboarding.flow.shortcutSidebar": "サイドバーの折りたたみと展開",
+  "onboarding.flow.shortcutTerminal": "ターミナルを開く",
+  "onboarding.flow.connectedChip": "接続済み · @{handle}"
 }

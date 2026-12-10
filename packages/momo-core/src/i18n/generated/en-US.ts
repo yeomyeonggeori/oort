@@ -23420,6 +23420,100 @@ export const catalog: MessageCatalog = {
       "value": "An agent"
     }
   ],
+  "onboarding.flow.back": [
+    {
+      "type": 0,
+      "value": "Back"
+    }
+  ],
+  "onboarding.flow.connectedChip": [
+    {
+      "type": 0,
+      "value": "Connected · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "onboarding.flow.continue": [
+    {
+      "type": 0,
+      "value": "Continue"
+    }
+  ],
+  "onboarding.flow.doneDetail": [
+    {
+      "type": 0,
+      "value": "A few shortcuts worth knowing."
+    }
+  ],
+  "onboarding.flow.doneTitle": [
+    {
+      "type": 0,
+      "value": "You're all set"
+    }
+  ],
+  "onboarding.flow.shortcutSearch": [
+    {
+      "type": 0,
+      "value": "Search and jump"
+    }
+  ],
+  "onboarding.flow.shortcutSidebar": [
+    {
+      "type": 0,
+      "value": "Collapse or expand the sidebar"
+    }
+  ],
+  "onboarding.flow.shortcutTerminal": [
+    {
+      "type": 0,
+      "value": "Open the terminal"
+    }
+  ],
+  "onboarding.flow.skip": [
+    {
+      "type": 0,
+      "value": "Skip for now"
+    }
+  ],
+  "onboarding.flow.start": [
+    {
+      "type": 0,
+      "value": "Start using oort"
+    }
+  ],
+  "onboarding.flow.welcomeAccess": [
+    {
+      "type": 0,
+      "value": "Connections and permissions"
+    }
+  ],
+  "onboarding.flow.welcomeAgent": [
+    {
+      "type": 0,
+      "value": "Connect an agent"
+    }
+  ],
+  "onboarding.flow.welcomeDetail": [
+    {
+      "type": 0,
+      "value": "Pick a look, allow permissions, and connect the agent on your computer. It takes about a minute."
+    }
+  ],
+  "onboarding.flow.welcomeLook": [
+    {
+      "type": 0,
+      "value": "Pick a look"
+    }
+  ],
+  "onboarding.flow.welcomeTitle": [
+    {
+      "type": 0,
+      "value": "Get started with oort"
+    }
+  ],
   "onboarding.guide.expressionFlustered": [
     {
       "type": 0,

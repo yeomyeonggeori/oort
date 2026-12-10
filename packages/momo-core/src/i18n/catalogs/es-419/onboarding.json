@@ -30,5 +30,20 @@
   "onboarding.localAgent.aliasDialogDetail": "Solo tú puedes mencionar @alias en los canales. Solo responde mientras esta computadora esté encendida.",
   "onboarding.localAgent.aliasConfirm": "Conectar",
   "onboarding.localAgent.aliasConnecting": "Conectando",
-  "onboarding.localAgent.commandStatus": "Abrir Agentes en esta computadora"
+  "onboarding.localAgent.commandStatus": "Abrir Agentes en esta computadora",
+  "onboarding.flow.back": "Atrás",
+  "onboarding.flow.continue": "Continuar",
+  "onboarding.flow.start": "Empezar a usar oort",
+  "onboarding.flow.skip": "Omitir por ahora",
+  "onboarding.flow.welcomeTitle": "Empieza con oort",
+  "onboarding.flow.welcomeDetail": "Elige un aspecto, concede permisos y conecta el agente de tu computadora. Toma cerca de un minuto.",
+  "onboarding.flow.welcomeLook": "Elegir un aspecto",
+  "onboarding.flow.welcomeAccess": "Conexiones y permisos",
+  "onboarding.flow.welcomeAgent": "Conectar un agente",
+  "onboarding.flow.doneTitle": "Todo listo",
+  "onboarding.flow.doneDetail": "Algunos atajos que conviene conocer.",
+  "onboarding.flow.shortcutSearch": "Buscar e ir",
+  "onboarding.flow.shortcutSidebar": "Contraer o expandir la barra lateral",
+  "onboarding.flow.shortcutTerminal": "Abrir la terminal",
+  "onboarding.flow.connectedChip": "Conectado · @{handle}"
 }

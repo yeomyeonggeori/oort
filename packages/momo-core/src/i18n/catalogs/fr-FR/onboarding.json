@@ -30,5 +30,20 @@
   "onboarding.localAgent.aliasDialogDetail": "Vous seul pouvez mentionner @alias dans les canaux. Il ne répond que lorsque cet ordinateur est allumé.",
   "onboarding.localAgent.aliasConfirm": "Connecter",
   "onboarding.localAgent.aliasConnecting": "Connexion en cours",
-  "onboarding.localAgent.commandStatus": "Ouvrir Agents sur cet ordinateur"
+  "onboarding.localAgent.commandStatus": "Ouvrir Agents sur cet ordinateur",
+  "onboarding.flow.back": "Retour",
+  "onboarding.flow.continue": "Continuer",
+  "onboarding.flow.start": "Commencer avec oort",
+  "onboarding.flow.skip": "Passer pour l’instant",
+  "onboarding.flow.welcomeTitle": "Bien démarrer avec oort",
+  "onboarding.flow.welcomeDetail": "Choisissez une apparence, accordez les autorisations et connectez l’agent de votre ordinateur. Cela prend environ une minute.",
+  "onboarding.flow.welcomeLook": "Choisir une apparence",
+  "onboarding.flow.welcomeAccess": "Connexions et autorisations",
+  "onboarding.flow.welcomeAgent": "Connecter un agent",
+  "onboarding.flow.doneTitle": "Tout est prêt",
+  "onboarding.flow.doneDetail": "Quelques raccourcis utiles à connaître.",
+  "onboarding.flow.shortcutSearch": "Rechercher et naviguer",
+  "onboarding.flow.shortcutSidebar": "Replier ou déplier la barre latérale",
+  "onboarding.flow.shortcutTerminal": "Ouvrir le terminal",
+  "onboarding.flow.connectedChip": "Connecté · @{handle}"
 }

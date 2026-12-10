@@ -165,7 +165,8 @@ describe("App post-login first-agent (#2216) · 폰은 채널 카드 (#2818)", (
     expect(appSrc).toContain("createRealtime(");
     expect(appSrc).toContain("resolveSpikeRealtimeUrl");
     expect(appSrc).not.toMatch(/connStatus:\s*"connected"/);
-    expect(host.querySelector('[data-testid="first-agent-stage"]')).not.toBeNull();
+    // 들어온 뒤 온보딩 틀이 선다(#6816: 첫 장은 환영, 그다음 장이 「내 컴퓨터의 에이전트」).
+    expect(host.querySelector('[data-testid="onboarding-flow"]')).not.toBeNull();
     expect(host.querySelector('[data-testid="channel-list"]')).toBeNull();
   });
 });
