@@ -890,6 +890,7 @@
     "clients/web/src/features/work/TerminalDock.tsx": {"ko": 6, "en": 0},
     "clients/web/src/features/work/WorkPanel.tsx": {"ko": 35, "en": 0},
     "clients/web/src/features/work/WorkSessionDetail.tsx": {"ko": 49, "en": 6},
+    "clients/web/src/features/work/personalAgentCalling.ts": {"ko": 0, "en": 0},
     "clients/web/src/features/workConsole/WorkConsoleRoute.tsx": {"ko": 32, "en": 0},
     "clients/web/src/features/workbench/agent/AgentProgressView.tsx": {"ko": 54, "en": 0},
     "clients/web/src/features/workbench/agent/agentPaneFixtures.tsx": {"ko": 25, "en": 5},

@@ -698,10 +698,70 @@ export const catalog: MessageCatalog = {
       "value": "Aide des raccourcis (?)"
     }
   ],
+  "auth.callReady.hostOffline": [
+    {
+      "type": 0,
+      "value": "L'hôte de travail de votre Mac est éteint ou n'atteint pas le serveur."
+    }
+  ],
+  "auth.callReady.noHelper": [
+    {
+      "type": 0,
+      "value": "Ce Mac n'a ni le programme d'hôte de travail ni d'adaptateur ACP."
+    }
+  ],
+  "auth.callReady.noQuestionFolder": [
+    {
+      "type": 0,
+      "value": "Votre Mac n'a pas encore signalé son dossier de questions. Revérifiez dans un instant."
+    }
+  ],
+  "auth.callReady.notDesktopApp": [
+    {
+      "type": 0,
+      "value": "Sur le web, seul le message est envoyé. Appelez depuis l'ordinateur ou le téléphone."
+    }
+  ],
+  "auth.callReady.notSigningDevice": [
+    {
+      "type": 0,
+      "value": "Ce Mac n'est pas l'appareil de signature des instructions de cet espace de travail."
+    }
+  ],
+  "auth.callReady.registeredElsewhere": [
+    {
+      "type": 0,
+      "value": "Ce Mac est enregistré comme hôte de travail d'un autre compte ou espace de travail."
+    }
+  ],
+  "auth.callReady.toolNotAllowed": [
+    {
+      "type": 0,
+      "value": "L'hôte de travail de votre Mac n'autorise pas cet outil. Enregistrez à nouveau l'hôte de travail."
+    }
+  ],
   "auth.field.optionalMarker": [
     {
       "type": 0,
       "value": " (facultatif)"
+    }
+  ],
+  "auth.personalCall.classificationPending": [
+    {
+      "type": 0,
+      "value": "Le type de cet agent personnel n'est pas encore fixé, il ne peut donc pas être appelé. Rappelez-le une fois fixé."
+    }
+  ],
+  "auth.personalCall.groupDmConsent": [
+    {
+      "type": 0,
+      "value": "Un agent personnel ne peut pas commencer à travailler dans cette conversation de groupe. Appelez-le dans une conversation entre vous et l'agent."
+    }
+  ],
+  "auth.personalCall.toolDisabled": [
+    {
+      "type": 0,
+      "value": "Cet outil est désactivé dans cet espace de travail. Demandez à un administrateur de l'activer."
     }
   ],
   "auth.signIn.defaultWorkspaceHint": [
@@ -1644,6 +1704,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Renommer le canal"
+    }
+  ],
+  "chat.personalCall.destination": [
+    {
+      "type": 0,
+      "value": "Votre Mac · "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "chat.personalCall.openDeviceSettings": [
+    {
+      "type": 0,
+      "value": "Ouvrir Réglages › Appareils"
     }
   ],
   "chat.typing.many": [
