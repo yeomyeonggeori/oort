@@ -1,8 +1,8 @@
 # ADR-0229: 누가 무엇을 할 수 있나 — 에이전트의 주인과 공간의 권한 표
 
 - Status: **Accepted** (2026-12-03 owner 승인, #6180).
-- 증보 2026-12-10 (`#6709`, **Proposed** — owner 2026-12-10 결정 반영, 독립 설계(보안) 검수 · Accepted 뒤 구현 머지): D2에 웹훅 · 구독 · 신호 · 설치 상태 여덟 줄(`R79`~`R86`, 86줄 · 602칸)을 더하고, D3 읽는 단계 ①에 신호 글과 그 스레드를, 「처음 값은 꺼짐」에 신호 자동 실행 · 채널 구독 · 설치 상태 주소를 더했다. 권한 표 파일 `docs/api/permission-matrix.golden.json`도 같은 PR에서 맞췄다. 세부는 파일 끝 「증보 2026-12-10 (#6709)」 절.
-- 증보 2026-12-10 (`#6744`, **Proposed** — owner 2026-12-10 결정 반영, 독립 설계(보안) 검수 · Accepted 뒤 구현 머지): D2에 바깥 연결의 개인 등록 · 팀원 호출 · 사건 구독 아홉 줄(`R87`~`R95`, 95줄 · 665칸)을 더하고, D3 「처음 값은 꺼짐」에 멤버의 개인 바깥 연결 등록 · 사건 구독을 더했다. 권한 표 파일도 같은 PR에서 맞췄다. 세부는 파일 끝 「증보 2026-12-10 (#6744)」 절.
+- 증보 2026-12-10 (`#6709`, **Accepted** 2026-12-11, `#6821` — owner 2026-12-10 결정 반영 · 독립 설계(보안) 검수 Blocker 0 · High 0, 채택됨 — 구현 칸의 머지 조건이 충족됨): D2에 웹훅 · 구독 · 신호 · 설치 상태 여덟 줄(`R79`~`R86`, 86줄 · 602칸)을 더하고, D3 읽는 단계 ①에 신호 글과 그 스레드를, 「처음 값은 꺼짐」에 신호 자동 실행 · 채널 구독 · 설치 상태 주소를 더했다. 권한 표 파일 `docs/api/permission-matrix.golden.json`도 같은 PR에서 맞췄다. 세부는 파일 끝 「증보 2026-12-10 (#6709)」 절.
+- 증보 2026-12-10 (`#6744`, **Accepted** 2026-12-11, `#6821` — owner 2026-12-10 결정 반영 · 독립 설계(보안) 검수 Blocker 0 · High 0, 채택됨 — 구현 칸의 머지 조건이 충족됨): D2에 바깥 연결의 개인 등록 · 팀원 호출 · 사건 구독 아홉 줄(`R87`~`R95`, 95줄 · 665칸)을 더하고, D3 「처음 값은 꺼짐」에 멤버의 개인 바깥 연결 등록 · 사건 구독을 더했다. 권한 표 파일도 같은 PR에서 맞췄다. 세부는 파일 끝 「증보 2026-12-10 (#6744)」 절.
 - owner(2026-12-02): 등록한 사람과 용도로 개인·팀을 가르고, 승격·자료 접근·팀 비용·보관은 각각 권한 표로 정한다.
 - 함께 읽을 증보는 [등록과 승격 D8·D9](0198-agents-vs-harnesses-work-request-routing.md), [명부와 채널 읽기 N1·N2](0162-external-agent-reception-agent-port.md), [호출과 비용 D19](0193-onboarding-2-subscription-agent-boundary.md), [프로필 결정 Q1·Q2](0186-agent-workspace-actions.md), [열린 일감의 인계 F1](0222-work-ledger-and-orchestrator-view.md), [사람의 개발자 연결 — 범위 · 상한 · 게스트는 읽기만](0216-oort-cli-terminal-access.md)이다.
 
@@ -293,7 +293,7 @@
 
 ## 증보 2026-12-10 (#6709) — 웹훅 · 구독 · 신호 · 설치 상태 (`R79`~`R86`)
 
-- Status: **Proposed** (2026-12-10 기안, 이슈 `#6709` · 묶음 `v0.1.48`). owner의 2026-12-10 결정을 반영했다. 독립 설계(보안) 검수(Blocker 0 · High 0)와 **Accepted** 뒤에 구현 칸을 머지한다([ADR-0100](0100-decision-governance.md)).
+- Status: **Accepted** (2026-12-11 채택, 이슈 `#6821`. 2026-12-10 기안, 이슈 `#6709` · 묶음 `v0.1.48`). owner의 2026-12-10 결정을 반영했고, 독립 설계(보안) 검수가 Blocker 0 · High 0으로 끝났다. 채택됨 — 구현 칸의 머지 조건이 충족됐다([ADR-0100](0100-decision-governance.md)).
 - 코드 기준 `[V]`: `track/engine` `486d6394f` (`server-rust/bins/momo-server/src/routes/webhooks.rs:68-81`, `server-rust/bins/momo-server/src/routes/event_subscriptions.rs:82-91`, `docs/api/permission-matrix.golden.json`).
 
 ### 맥락
@@ -342,7 +342,7 @@
 
 ## 증보 2026-12-10 (#6744) — 바깥 연결의 개인 등록 · 팀원 호출 · 사건 구독 (`R87`~`R95`)
 
-- Status: **Proposed** (2026-12-10 기안, 이슈 `#6744` · 묶음 `v0.1.48`). 독립 설계(보안) 검수(Blocker 0 · High 0)와 **Accepted** 뒤에 구현 칸을 머지한다([ADR-0100](0100-decision-governance.md)). 이 절은 #6709 증보(`R79`~`R86`) 뒤에 얹는다.
+- Status: **Accepted** (2026-12-11 채택, 이슈 `#6821`. 2026-12-10 기안, 이슈 `#6744` · 묶음 `v0.1.48`). 독립 설계(보안) 검수가 Blocker 0 · High 0으로 끝났다. 채택됨 — 구현 칸의 머지 조건이 충족됐다([ADR-0100](0100-decision-governance.md)). 이 절은 #6709 증보(`R79`~`R86`) 뒤에 얹는다.
 - 정본 결정: [ADR-0162](0162-external-agent-reception-agent-port.md) 증보 12(사건 구독) · 증보 13(개인 바깥 연결), [ADR-0193](0193-onboarding-2-subscription-agent-boundary.md) D19 증보(#6744, 채널 단위 팀원 호출).
 
 ### 맥락
