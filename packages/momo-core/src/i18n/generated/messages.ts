@@ -1724,6 +1724,19 @@ export const messageKeys = [
   "directory.status.inactive",
   "directory.status.invited",
   "directory.status.suspended",
+  "directory.wake.cooldownMinutes",
+  "directory.wake.cooldownSeconds",
+  "directory.wake.failureConflict",
+  "directory.wake.failureForbidden",
+  "directory.wake.failureNotFound",
+  "directory.wake.failureUnknown",
+  "directory.wake.label",
+  "directory.wake.limitedHourly",
+  "directory.wake.limitedHourlyShort",
+  "directory.wake.limitedRecent",
+  "directory.wake.limitedRecentShort",
+  "directory.wake.requestedSentence",
+  "directory.wake.wokenLead",
   "downloads.action.open",
   "downloads.action.redownload",
   "downloads.action.reveal",
@@ -4050,6 +4063,8 @@ export const messageKeys = [
   "settings.connectionLog.wakeLate",
   "settings.connectionLog.windowHidden",
   "settings.invite.guestInvitesPaused",
+  "settings.invite.roleDetailAdmin",
+  "settings.invite.roleDetailMember",
   "settings.myTheme.adjusted",
   "settings.myTheme.applyHint",
   "settings.myTheme.blocked",
@@ -4379,6 +4394,9 @@ export const messageKeys = [
   "sidebar.newDm.openConversationHint",
   "sidebar.newDm.recipient",
   "sidebar.newDm.title",
+  "sidebar.now.awaitingApproval",
+  "sidebar.now.claimed",
+  "sidebar.now.connectionMaybeOff",
   "sidebar.now.more",
   "sidebar.now.moreInline",
   "sidebar.now.otherWorkAccessible",
@@ -4388,10 +4406,14 @@ export const messageKeys = [
   "sidebar.now.phoneSeeAllAccessible",
   "sidebar.now.phoneWorkTitle",
   "sidebar.now.progressAccessible",
+  "sidebar.now.queued",
+  "sidebar.now.queuedPosition",
+  "sidebar.now.stale",
   "sidebar.now.stepNotStarted",
   "sidebar.now.stepResponding",
   "sidebar.now.stepStarted",
   "sidebar.now.stepWaiting",
+  "sidebar.now.uncollected",
   "sidebar.now.working",
   "sidebar.plus.aiHint",
   "sidebar.plus.newChannelHint",
@@ -4695,6 +4717,13 @@ export const messageKeys = [
   "timeline.approvalNote.offline",
   "timeline.approvalNote.waitingNamed",
   "timeline.approvalNote.waitingOther",
+  "timeline.approvalRole.agentEditor",
+  "timeline.approvalRole.dmParticipant",
+  "timeline.approvalRole.onlyCanApprove",
+  "timeline.approvalRole.requestingMember",
+  "timeline.approvalRole.requiredKnown",
+  "timeline.approvalRole.requiredUnknown",
+  "timeline.approvalRole.workspaceOperator",
   "timeline.artifact.branch",
   "timeline.artifact.changeSummary",
   "timeline.artifact.changeSummaryProvisional",
@@ -5383,13 +5412,26 @@ export const messageKeys = [
   "workspace.name.staleParticle",
   "workspace.name.stalePrefix",
   "workspace.name.staleSuffix",
+  "workspace.rail.reauthLabel",
+  "workspace.rail.switchingLabel",
   "workspace.serverAddress.copied",
   "workspace.serverAddress.copiedName",
   "workspace.serverAddress.copy",
   "workspace.serverAddress.copyFailed",
   "workspace.serverAddress.copyName",
   "workspace.serverAddress.label",
-  "workspace.serverAddress.note"
+  "workspace.serverAddress.note",
+  "workspace.switch.dismiss",
+  "workspace.switch.failedReauth",
+  "workspace.switch.failedUnreachable",
+  "workspace.switch.loading",
+  "workspace.switch.loadingNamed",
+  "workspace.switch.reauthAction",
+  "workspace.switch.reauthReplaceBlocked",
+  "workspace.switch.reauthSlotsFull",
+  "workspace.switch.retry",
+  "workspace.switch.returnPrevious",
+  "workspace.switch.slow"
 ] as const;
 
 export type MessageKey = typeof messageKeys[number];
@@ -7776,6 +7818,23 @@ export const argumentSpecs = {
   "directory.status.inactive": {},
   "directory.status.invited": {},
   "directory.status.suspended": {},
+  "directory.wake.cooldownMinutes": {
+    "count": "number"
+  },
+  "directory.wake.cooldownSeconds": {
+    "count": "number"
+  },
+  "directory.wake.failureConflict": {},
+  "directory.wake.failureForbidden": {},
+  "directory.wake.failureNotFound": {},
+  "directory.wake.failureUnknown": {},
+  "directory.wake.label": {},
+  "directory.wake.limitedHourly": {},
+  "directory.wake.limitedHourlyShort": {},
+  "directory.wake.limitedRecent": {},
+  "directory.wake.limitedRecentShort": {},
+  "directory.wake.requestedSentence": {},
+  "directory.wake.wokenLead": {},
   "downloads.action.open": {},
   "downloads.action.redownload": {},
   "downloads.action.reveal": {},
@@ -10891,6 +10950,8 @@ export const argumentSpecs = {
   "settings.connectionLog.wakeLate": {},
   "settings.connectionLog.windowHidden": {},
   "settings.invite.guestInvitesPaused": {},
+  "settings.invite.roleDetailAdmin": {},
+  "settings.invite.roleDetailMember": {},
   "settings.myTheme.adjusted": {
     "input": "string",
     "used": "string"
@@ -11326,6 +11387,9 @@ export const argumentSpecs = {
   "sidebar.newDm.openConversationHint": {},
   "sidebar.newDm.recipient": {},
   "sidebar.newDm.title": {},
+  "sidebar.now.awaitingApproval": {},
+  "sidebar.now.claimed": {},
+  "sidebar.now.connectionMaybeOff": {},
   "sidebar.now.more": {
     "count": "number"
   },
@@ -11346,10 +11410,16 @@ export const argumentSpecs = {
     "status": "string",
     "step": "string"
   },
+  "sidebar.now.queued": {},
+  "sidebar.now.queuedPosition": {
+    "position": "number"
+  },
+  "sidebar.now.stale": {},
   "sidebar.now.stepNotStarted": {},
   "sidebar.now.stepResponding": {},
   "sidebar.now.stepStarted": {},
   "sidebar.now.stepWaiting": {},
+  "sidebar.now.uncollected": {},
   "sidebar.now.working": {},
   "sidebar.plus.aiHint": {},
   "sidebar.plus.newChannelHint": {},
@@ -11763,6 +11833,20 @@ export const argumentSpecs = {
     "name": "string"
   },
   "timeline.approvalNote.waitingOther": {},
+  "timeline.approvalRole.agentEditor": {},
+  "timeline.approvalRole.dmParticipant": {},
+  "timeline.approvalRole.onlyCanApprove": {
+    "role": "string"
+  },
+  "timeline.approvalRole.requestingMember": {},
+  "timeline.approvalRole.requiredKnown": {
+    "josa": "string",
+    "role": "string"
+  },
+  "timeline.approvalRole.requiredUnknown": {
+    "role": "string"
+  },
+  "timeline.approvalRole.workspaceOperator": {},
   "timeline.artifact.branch": {},
   "timeline.artifact.changeSummary": {
     "additions": "string",
@@ -12870,13 +12954,36 @@ export const argumentSpecs = {
   },
   "workspace.name.stalePrefix": {},
   "workspace.name.staleSuffix": {},
+  "workspace.rail.reauthLabel": {
+    "name": "string"
+  },
+  "workspace.rail.switchingLabel": {
+    "name": "string"
+  },
   "workspace.serverAddress.copied": {},
   "workspace.serverAddress.copiedName": {},
   "workspace.serverAddress.copy": {},
   "workspace.serverAddress.copyFailed": {},
   "workspace.serverAddress.copyName": {},
   "workspace.serverAddress.label": {},
-  "workspace.serverAddress.note": {}
+  "workspace.serverAddress.note": {},
+  "workspace.switch.dismiss": {},
+  "workspace.switch.failedReauth": {
+    "name": "string"
+  },
+  "workspace.switch.failedUnreachable": {
+    "name": "string"
+  },
+  "workspace.switch.loading": {},
+  "workspace.switch.loadingNamed": {
+    "name": "string"
+  },
+  "workspace.switch.reauthAction": {},
+  "workspace.switch.reauthReplaceBlocked": {},
+  "workspace.switch.reauthSlotsFull": {},
+  "workspace.switch.retry": {},
+  "workspace.switch.returnPrevious": {},
+  "workspace.switch.slow": {}
 } as const;
 
 export interface MessageArgs {
@@ -14604,6 +14711,19 @@ export interface MessageArgs {
   "directory.status.inactive": Record<string, never>;
   "directory.status.invited": Record<string, never>;
   "directory.status.suspended": Record<string, never>;
+  "directory.wake.cooldownMinutes": { count: number };
+  "directory.wake.cooldownSeconds": { count: number };
+  "directory.wake.failureConflict": Record<string, never>;
+  "directory.wake.failureForbidden": Record<string, never>;
+  "directory.wake.failureNotFound": Record<string, never>;
+  "directory.wake.failureUnknown": Record<string, never>;
+  "directory.wake.label": Record<string, never>;
+  "directory.wake.limitedHourly": Record<string, never>;
+  "directory.wake.limitedHourlyShort": Record<string, never>;
+  "directory.wake.limitedRecent": Record<string, never>;
+  "directory.wake.limitedRecentShort": Record<string, never>;
+  "directory.wake.requestedSentence": Record<string, never>;
+  "directory.wake.wokenLead": Record<string, never>;
   "downloads.action.open": Record<string, never>;
   "downloads.action.redownload": Record<string, never>;
   "downloads.action.reveal": Record<string, never>;
@@ -16930,6 +17050,8 @@ export interface MessageArgs {
   "settings.connectionLog.wakeLate": Record<string, never>;
   "settings.connectionLog.windowHidden": Record<string, never>;
   "settings.invite.guestInvitesPaused": Record<string, never>;
+  "settings.invite.roleDetailAdmin": Record<string, never>;
+  "settings.invite.roleDetailMember": Record<string, never>;
   "settings.myTheme.adjusted": { input: string; used: string };
   "settings.myTheme.applyHint": Record<string, never>;
   "settings.myTheme.blocked": { count: number };
@@ -17259,6 +17381,9 @@ export interface MessageArgs {
   "sidebar.newDm.openConversationHint": Record<string, never>;
   "sidebar.newDm.recipient": Record<string, never>;
   "sidebar.newDm.title": Record<string, never>;
+  "sidebar.now.awaitingApproval": Record<string, never>;
+  "sidebar.now.claimed": Record<string, never>;
+  "sidebar.now.connectionMaybeOff": Record<string, never>;
   "sidebar.now.more": { count: number };
   "sidebar.now.moreInline": { count: number };
   "sidebar.now.otherWorkAccessible": { count: string };
@@ -17268,10 +17393,14 @@ export interface MessageArgs {
   "sidebar.now.phoneSeeAllAccessible": Record<string, never>;
   "sidebar.now.phoneWorkTitle": Record<string, never>;
   "sidebar.now.progressAccessible": { status: string; step: string };
+  "sidebar.now.queued": Record<string, never>;
+  "sidebar.now.queuedPosition": { position: number };
+  "sidebar.now.stale": Record<string, never>;
   "sidebar.now.stepNotStarted": Record<string, never>;
   "sidebar.now.stepResponding": Record<string, never>;
   "sidebar.now.stepStarted": Record<string, never>;
   "sidebar.now.stepWaiting": Record<string, never>;
+  "sidebar.now.uncollected": Record<string, never>;
   "sidebar.now.working": Record<string, never>;
   "sidebar.plus.aiHint": Record<string, never>;
   "sidebar.plus.newChannelHint": Record<string, never>;
@@ -17575,6 +17704,13 @@ export interface MessageArgs {
   "timeline.approvalNote.offline": Record<string, never>;
   "timeline.approvalNote.waitingNamed": { name: string };
   "timeline.approvalNote.waitingOther": Record<string, never>;
+  "timeline.approvalRole.agentEditor": Record<string, never>;
+  "timeline.approvalRole.dmParticipant": Record<string, never>;
+  "timeline.approvalRole.onlyCanApprove": { role: string };
+  "timeline.approvalRole.requestingMember": Record<string, never>;
+  "timeline.approvalRole.requiredKnown": { josa: string; role: string };
+  "timeline.approvalRole.requiredUnknown": { role: string };
+  "timeline.approvalRole.workspaceOperator": Record<string, never>;
   "timeline.artifact.branch": Record<string, never>;
   "timeline.artifact.changeSummary": { additions: string; deletions: string };
   "timeline.artifact.changeSummaryProvisional": { additions: string; deletions: string };
@@ -18263,6 +18399,8 @@ export interface MessageArgs {
   "workspace.name.staleParticle": { particle: string };
   "workspace.name.stalePrefix": Record<string, never>;
   "workspace.name.staleSuffix": Record<string, never>;
+  "workspace.rail.reauthLabel": { name: string };
+  "workspace.rail.switchingLabel": { name: string };
   "workspace.serverAddress.copied": Record<string, never>;
   "workspace.serverAddress.copiedName": Record<string, never>;
   "workspace.serverAddress.copy": Record<string, never>;
@@ -18270,4 +18408,15 @@ export interface MessageArgs {
   "workspace.serverAddress.copyName": Record<string, never>;
   "workspace.serverAddress.label": Record<string, never>;
   "workspace.serverAddress.note": Record<string, never>;
+  "workspace.switch.dismiss": Record<string, never>;
+  "workspace.switch.failedReauth": { name: string };
+  "workspace.switch.failedUnreachable": { name: string };
+  "workspace.switch.loading": Record<string, never>;
+  "workspace.switch.loadingNamed": { name: string };
+  "workspace.switch.reauthAction": Record<string, never>;
+  "workspace.switch.reauthReplaceBlocked": Record<string, never>;
+  "workspace.switch.reauthSlotsFull": Record<string, never>;
+  "workspace.switch.retry": Record<string, never>;
+  "workspace.switch.returnPrevious": Record<string, never>;
+  "workspace.switch.slow": Record<string, never>;
 }

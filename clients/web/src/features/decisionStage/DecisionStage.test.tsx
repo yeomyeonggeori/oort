@@ -499,3 +499,42 @@ it("renders estimated cost and decision controls in English", () => {
   expect(amount.classList.contains("font-mono")).toBe(true);
   expect(amount.parentElement?.textContent).toBe("Estimated cost: under $0.001");
 });
+
+it("#6473: renders approval required role and 403 role-required copy in English with zero Hangul", async () => {
+  transport.decide.mockResolvedValue({
+    kind: "error",
+    errorCode: "forbidden",
+  } satisfies DecisionOutcome);
+  render(<DecisionStageHost />);
+  act(() => {
+    openDecisionStage(
+      request({
+        cards: [
+          {
+            id: "first",
+            card: approval("first", {
+              title: "Pin channel guide",
+              summary: "Keep the guide easy to find",
+              action: {
+                id: "channel.pin",
+                rows: [{ label: "Channel", value: "launch-prep" }],
+                omittedRows: 0,
+                rationale: "Keep the guide at the top",
+                requiredRole: "admin",
+              },
+              detail: { rows: [], withheld: 0 },
+            }),
+          },
+        ],
+      })
+    );
+  });
+  const roleNote = screen.getByText("Only Admin can approve this.");
+  expect(roleNote.textContent ?? "").not.toMatch(/[가-힣]/);
+
+  await clickDecision(true);
+  const forbiddenNote = screen.getByText(
+    "Admin must approve this. This request is still pending, so let someone who can decide know."
+  );
+  expect(forbiddenNote.textContent ?? "").not.toMatch(/[가-힣]/);
+});

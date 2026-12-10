@@ -381,7 +381,7 @@ export function DecisionStage({
           lead={formatMessage('timeline.decisionStage.decideHint')}
           forbiddenCopy={
             entry.card.action?.requiredRole
-              ? roleRequiredCopy(entry.card.action.requiredRole)
+              ? roleRequiredCopy(entry.card.action.requiredRole, formatMessage)
               : null
           }
           testIDPrefix="decision-stage"

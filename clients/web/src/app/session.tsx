@@ -9,7 +9,10 @@ import {
   useSyncExternalStore,
 } from "react";
 import { BOOT_RESTORE_BUDGET_MS } from "@/app/boot";
+import { currentQueryClient } from "@/app/queryClient";
+import { rowOf } from "@momo/core/lib/accountSet";
 import {
+  listChannels,
   logout,
   restoreSession,
   type LoginResponse,
@@ -18,12 +21,26 @@ import {
 } from "@momo/core/lib/api";
 import {
   clearSession,
+  ensureSlotStoreReady,
+  getAccountLedger,
   getAuthExpired,
   getCurrentSlot,
   hasPersistedSession,
   replacePersistedMember,
   subscribeSession,
 } from "@/lib/session";
+import { channelsQueryKey } from "@/features/workspace/useWorkspace";
+import {
+  clearRevertSession,
+  completeWorkspaceSwitch,
+  dismissWorkspaceSwitchError,
+  failWorkspaceSwitch,
+  getWorkspaceSwitchState,
+  isActiveWorkspaceSwitchTarget,
+  isCurrentSwitchRequest,
+  peekRevertSession,
+  useWorkspaceSwitch,
+} from "@/app/workspaceSwitch";
 import {
   sessionRestoreHeld,
   subscribeSessionRestoreHold,
@@ -106,10 +123,16 @@ export interface SessionLifecycle {
  * synchronously while `logout()` wipes local state and revokes server-side.
  */
 export function useRestoredSession(): SessionLifecycle {
-  const [session, setSession] = useState<LoginResponse | null>(null);
-  const [status, setStatus] = useState<SessionRestoreStatus>(() =>
-    hasPersistedSession() ? "restoring" : "anonymous"
-  );
+  const switchState = useWorkspaceSwitch();
+  const [session, setSession] = useState<LoginResponse | null>(() => {
+    if (getWorkspaceSwitchState().phase === "switching") return null;
+    return peekRevertSession(getCurrentSlot());
+  });
+  const [status, setStatus] = useState<SessionRestoreStatus>(() => {
+    if (getWorkspaceSwitchState().phase === "switching") return "restoring";
+    if (peekRevertSession(getCurrentSlot()) !== null) return "signed-in";
+    return hasPersistedSession() ? "restoring" : "anonymous";
+  });
 
   // DESK-1: whether there is something to resume is a LIVE question, not a
   // one-shot read. Boot no longer blocks the first paint on the desktop keychain
@@ -124,11 +147,89 @@ export function useRestoredSession(): SessionLifecycle {
   // One resume attempt per app lifetime. Without this the effect would re-fire
   // on the store notification that a fresh sign-in emits, and rotate a token
   // that was issued one millisecond ago.
-  const attempted = useRef(false);
+  const attempted = useRef(
+    getWorkspaceSwitchState().phase === "switching" ||
+      peekRevertSession(getCurrentSlot()) !== null
+  );
   // Counts sign-ins on this screen. A restore that answers after the person
   // signed in (the boot budget opened the login screen meanwhile) leaves the
   // newer sign-in's screen alone (ADR-0227 I-2, #6176).
   const signIns = useRef(0);
+
+  // 워크스페이스 전환 중(ADR-0227 D4 · #6657): 부팅 2.5초 예산 대신 새 칸의 접근 토큰
+  // 복원(⑥)과 첫 내용(⑦ 레일 아래 채널 목록) 응답까지 기다린다. ⑥이 실패하면 앞 워크스페이스로
+  // 되돌리고, ⑦이 실패하면 새 워크스페이스에 남아 기존 연결 · 불러오기 실패 표시를 쓴다.
+  const switchRequestId =
+    switchState.phase === "switching" ? switchState.requestId : null;
+  const switchTargetSlot =
+    switchState.phase === "switching" ? switchState.targetSlot : null;
+
+  useEffect(() => {
+    if (switchRequestId === null || switchTargetSlot === null) return;
+    let cancelled = false;
+    attempted.current = true;
+    setSession(null);
+    setStatus("restoring");
+    void (async () => {
+      let restored: LoginResponse | null = null;
+      try {
+        await ensureSlotStoreReady(switchTargetSlot);
+        if (cancelled || !isCurrentSwitchRequest(switchRequestId)) return;
+        restored = await restoreSession();
+        if (cancelled || !isCurrentSwitchRequest(switchRequestId)) return;
+        if (!restored) {
+          failWorkspaceSwitch(switchRequestId);
+          return;
+        }
+      } catch {
+        if (!cancelled && isCurrentSwitchRequest(switchRequestId)) {
+          failWorkspaceSwitch(switchRequestId);
+        }
+        return;
+      }
+
+      try {
+        await currentQueryClient().fetchQuery({
+          queryKey: channelsQueryKey(restored.member.workspaceId),
+          queryFn: () => listChannels(restored!.member.workspaceId),
+          retry: false,
+        });
+      } catch {
+        if (cancelled || !isCurrentSwitchRequest(switchRequestId)) return;
+        if (
+          getAuthExpired() ||
+          rowOf(getAccountLedger(), switchTargetSlot)?.state === "reauth"
+        ) {
+          failWorkspaceSwitch(switchRequestId, "reauth");
+          return;
+        }
+      }
+      if (cancelled || !isCurrentSwitchRequest(switchRequestId)) return;
+
+      openDraftsForSignIn(restored.member.id, switchTargetSlot);
+      clearSessionNotices();
+      clearApprovalAvatarPreviews();
+      completeWorkspaceSwitch(switchRequestId);
+      setSession(restored);
+      setStatus("signed-in");
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [switchRequestId, switchTargetSlot]);
+
+  // 실패 · 취소 복귀로 돌아온 앞 세션을 한 번 적용하고 소비한다.
+  useEffect(() => {
+    if (switchState.phase !== "idle") return;
+    const slot = getCurrentSlot();
+    const reverted = peekRevertSession(slot);
+    if (!reverted) return;
+    clearRevertSession(slot);
+    attempted.current = true;
+    openDraftsForSignIn(reverted.member.id, slot);
+    setSession(reverted);
+    setStatus("signed-in");
+  }, [switchState.phase, switchState.revertSeq]);
 
   useEffect(() => {
     // Join applyLogin persists before S3 calls onLoggedIn. Without this hold
@@ -140,7 +241,14 @@ export function useRestoredSession(): SessionLifecycle {
     // after onLoggedIn. Measured in design-review #2088 R1 (sabotage S5:
     // deleting the S3 release left 38/38 green). S3 still releases on every
     // exit and on unmount so the next edit cannot inherit a stuck hold.
-    if (attempted.current || !resumable || restoreHeld) return;
+    if (
+      attempted.current ||
+      !resumable ||
+      restoreHeld ||
+      switchState.phase === "switching"
+    ) {
+      return;
+    }
     attempted.current = true;
     let cancelled = false;
     let settled = false;
@@ -194,14 +302,14 @@ export function useRestoredSession(): SessionLifecycle {
       // 「복원 중」이 된다. 끝난 시도(`settled`)의 상태는 `.then`·`.catch`가 이미 정했으니 건드리지 않는다.
       if (!settled) leaveRestoring();
     };
-  }, [resumable, restoreHeld]);
+  }, [resumable, restoreHeld, switchState.phase]);
 
   // A 401 that survived a rotation means the refresh token is gone for good.
   // Returning to the login form is the honest response; leaving the shell up to
   // fail every request one surface at a time is not.
   const expired = useSyncExternalStore(subscribeSession, getAuthExpired);
   useEffect(() => {
-    if (!expired) return;
+    if (!expired || isActiveWorkspaceSwitchTarget(getCurrentSlot())) return;
     const slot = getCurrentSlot();
     // 비우면 `authExpired`도 같이 꺼지므로 로그인 화면이 말할 사실은 **비우기 전에** 남긴다(#5221).
     markSessionExpiredNotice();
@@ -255,6 +363,7 @@ export function useRestoredSession(): SessionLifecycle {
     // call resolves, and a failed revoke cannot pin them inside the app.
     clearDurableForCurrentAccount(); // 세션이 지워지기 전에: 계정 꼬리가 필요하다(#3696).
     clearSessionNotices(); // 직접 나간 사람에게 만료·서버 안내는 맞지 않는다.
+    dismissWorkspaceSwitchError();
     // 초안도 함께 지운다 (U4-f · ADR-0227 D5 · #6368). 이 칸의 쓰다 만 글만 지우고 그 칸의 다음 로그인까지 닫는다(#5799):
     // 열려 있던 입력창은 이 함수가 끝난 **뒤에** 내려가며 마지막 글을 다시 남기려 한다. 세션을 비우기 전에 닫고, 다른 칸은 건드리지 않는다.
     closeDraftsForSignOut(slot);

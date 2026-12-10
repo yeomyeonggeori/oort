@@ -2345,6 +2345,42 @@
     var(--elevation-rest),
     inset 0 0 0 1px var(--selected-edge);
 }
+/* 다중 워크스페이스 레일 막대 · 타일 (시안 5 K1 · #6657).
+ * 타일이 둘 이상일 때만 쓴다(하나일 때는 기존 `rail-tile-current` + `w-marker` 그대로, ADR-0227 I-6).
+ *   - 막대: 왼쪽 바깥 3 × 24(모서리 6 · 본문 글자색). 3px는 기존 토큰 합(--spacing-marker + --spacing-px)으로
+ *     표현해 새 측정값이나 다른 축 토큰을 빌리지 않는다.
+ *   - 타일: 아바타 색 짝 바탕. 지금 타일은 안쪽 1px 선(--line-base), 호버는 안쪽 1px 진한 선(--line-strong),
+ *     초점은 공용 `focus-visible:focus-ring`(안쪽 2px 신호색 고리). inset box-shadow와 absolute 막대라
+ *     상태가 바뀌어도 타일과 이웃의 자리 이동 0px. 동작 줄이기에서는 전이 0. */
+@utility rail-marker-multi {
+  inline-size: calc(var(--spacing-marker) + var(--spacing-px));
+  block-size: var(--spacing-rail-marker);
+  border-radius: var(--radius-sm);
+  background-color: var(--on-band, var(--ink-base));
+}
+@utility rail-tile-multi {
+  box-shadow: none;
+  transition-property: transform, box-shadow, color, background-color, border-color;
+  transition-duration: var(--motion-instant);
+  transition-timing-function: var(--motion-ease-standard);
+
+  &[aria-current="true"] {
+    box-shadow: inset 0 0 0 var(--spacing-px) var(--line-base);
+  }
+
+  &:hover,
+  &:active {
+    box-shadow: inset 0 0 0 var(--spacing-px) var(--line-strong);
+  }
+
+  @media (prefers-contrast: more) {
+    box-shadow: inset 0 0 0 var(--spacing-px) var(--line-strong);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
 @utility rail-item-selected {
   background-color: var(--surface);
   box-shadow:

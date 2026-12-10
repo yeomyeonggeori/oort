@@ -147,5 +147,18 @@
   "directory.liveness.meaningQuiet": "한동안 새 신호가 없어요. 돌아올 수 있어요.",
   "directory.liveness.meaningUnresponsive": "오랫동안 아무 신호가 없어요.",
   "directory.liveness.meaningError": "서버가 에이전트의 호출을 거절했어요.",
-  "directory.liveness.meaningInactive": "이 에이전트의 연결이 꺼져 있어요."
+  "directory.liveness.meaningInactive": "이 에이전트의 연결이 꺼져 있어요.",
+  "directory.wake.label": "다시 깨우기",
+  "directory.wake.requestedSentence": "깨우는 신호를 보냈어요. 에이전트가 일을 가져가는지는 잠시 뒤 라벨이 알려 줘요.",
+  "directory.wake.wokenLead": "깨웠어요",
+  "directory.wake.cooldownSeconds": "{count, number}초 뒤에 다시 깨울 수 있어요",
+  "directory.wake.cooldownMinutes": "{count, number}분 뒤에 다시 깨울 수 있어요",
+  "directory.wake.limitedHourly": "시간당 깨우기 한도에 닿았어요.",
+  "directory.wake.limitedHourlyShort": "시간당 깨우기 한도에 닿았어요",
+  "directory.wake.limitedRecent": "방금 깨웠어요.",
+  "directory.wake.limitedRecentShort": "방금 깨웠어요",
+  "directory.wake.failureNotFound": "깨우지 못했어요. 이 서버가 도어벨을 쓰지 않거나, 깨울 권한이 없을 수 있어요.",
+  "directory.wake.failureConflict": "깨울 수 없어요. 연결이 꺼져 있거나 도어벨이 등록되어 있지 않아요.",
+  "directory.wake.failureForbidden": "이 에이전트를 깨울 권한이 없어요.",
+  "directory.wake.failureUnknown": "다시 깨우지 못했어요. 잠시 뒤에 다시 해 주세요."
 }

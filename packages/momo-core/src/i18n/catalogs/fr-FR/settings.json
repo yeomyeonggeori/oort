@@ -146,5 +146,7 @@
   "settings.appearance.threadLayoutLabel": "Disposition des fils",
   "settings.appearance.threadLayoutHint": "Choisissez si les fils et volets de travail s’ouvrent à côté de la conversation ou par-dessus. Côte à côte se superpose automatiquement dans les fenêtres étroites.",
   "settings.appearance.threadLayoutSplit": "Côte à côte",
-  "settings.appearance.threadLayoutFocus": "Superposé"
+  "settings.appearance.threadLayoutFocus": "Superposé",
+  "settings.invite.roleDetailMember": "Lit et écrit dans les canaux.",
+  "settings.invite.roleDetailAdmin": "Gère les invitations et les paramètres de l'espace de travail."
 }

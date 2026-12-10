@@ -1,5 +1,9 @@
-import { DEFAULT_ROLE_LABELS, ROLE_KEYS, type RoleKey } from "../directory/model";
-import { attachParticle } from "../../lib/koreanParticle";
+import type { LocaleService } from "../../i18n/context";
+import type { PlainMessageKey } from "../../i18n/keys";
+import { attachParticle, takesFinalForm } from "../../lib/koreanParticle";
+import { ROLE_KEYS, roleKeyLabel, type RoleKey } from "../directory/model";
+
+type FormatMessage = LocaleService["formatMessage"];
 
 // =============================================================================
 // 「누가 결정할 수 있는가」의 낱말 (ADR-0186 부록 A `required_role` · §5 의 403)
@@ -60,6 +64,13 @@ const COMPOSITE_ROLE_NAMES: Readonly<Record<string, string>> = {
   dm_participant: "카드에 표시된 대화 참여자",
 };
 
+const COMPOSITE_ROLE_KEYS: Readonly<Record<string, PlainMessageKey>> = {
+  agent_editor: "timeline.approvalRole.agentEditor",
+  workspace_operator: "timeline.approvalRole.workspaceOperator",
+  requesting_member: "timeline.approvalRole.requestingMember",
+  dm_participant: "timeline.approvalRole.dmParticipant",
+};
+
 function isCompositeRole(role: string): boolean {
   return Object.prototype.hasOwnProperty.call(COMPOSITE_ROLE_NAMES, role);
 }
@@ -68,9 +79,11 @@ function isCompositeRole(role: string): boolean {
  * 역할의 사람 이름. 모르는 역할은 **원문 그대로** 지나간다 — 서버가 내일 역할을
  * 하나 더 만들어도 화면이 그것을 감추지 않는다(`TIER_LABEL` 과 같은 규율).
  */
-export function roleDisplayName(role: string): string {
-  if (isRoleKey(role)) return DEFAULT_ROLE_LABELS[role];
-  if (isCompositeRole(role)) return COMPOSITE_ROLE_NAMES[role];
+export function roleDisplayName(role: string, formatMessage?: FormatMessage): string {
+  if (isRoleKey(role)) return roleKeyLabel(role, undefined, formatMessage);
+  if (isCompositeRole(role)) {
+    return formatMessage ? formatMessage(COMPOSITE_ROLE_KEYS[role]) : COMPOSITE_ROLE_NAMES[role];
+  }
   return role;
 }
 
@@ -80,8 +93,12 @@ export function roleDisplayName(role: string): string {
  * 「만」은 받침을 타지 않는 보조사라 모르는 토큰 뒤에서도 문장이 깨지지 않는다.
  * 그래서 이 한 줄만은 아는 역할과 모르는 역할이 같은 모양을 쓴다.
  */
-export function approvalRoleCopy(role: string): string {
-  return `${roleDisplayName(role)}만 승인할 수 있어요.`;
+export function approvalRoleCopy(role: string, formatMessage?: FormatMessage): string {
+  const name = roleDisplayName(role, formatMessage);
+  if (formatMessage) {
+    return formatMessage("timeline.approvalRole.onlyCanApprove", { role: name });
+  }
+  return `${name}만 승인할 수 있어요.`;
 }
 
 /**
@@ -94,11 +111,21 @@ export function approvalRoleCopy(role: string): string {
 const STILL_PENDING =
   "이 요청은 아직 대기 중이니 결정할 수 있는 사람에게 알려 주세요.";
 
-export function roleRequiredCopy(role: string): string {
+export function roleRequiredCopy(role: string, formatMessage?: FormatMessage): string {
   if (!isKnownRole(role)) {
+    if (formatMessage) {
+      return formatMessage("timeline.approvalRole.requiredUnknown", { role });
+    }
     // 원문 토큰은 주어가 되지 못한다(위 `isKnownRole` 참고). 조사를 붙이는 대신
     // 「역할」이라는 한국어 낱말에 조사를 달고, 서버가 보낸 값은 그 앞에 둔다.
     return `승인하려면 ${role} 역할이 필요해요. ${STILL_PENDING}`;
   }
-  return `${attachParticle(roleDisplayName(role), "subject")} 승인해야 해요. ${STILL_PENDING}`;
+  const name = roleDisplayName(role, formatMessage);
+  if (formatMessage) {
+    return formatMessage("timeline.approvalRole.requiredKnown", {
+      role: name,
+      josa: takesFinalForm(name) ? "final" : "other",
+    });
+  }
+  return `${attachParticle(name, "subject")} 승인해야 해요. ${STILL_PENDING}`;
 }

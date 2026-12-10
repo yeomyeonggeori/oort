@@ -1,4 +1,11 @@
 {
   "sidebar.destinations.agents": "エージェント",
+  "sidebar.now.uncollected": "まだ受け取られていません",
+  "sidebar.now.connectionMaybeOff": "接続がオフになっている可能性があります",
+  "sidebar.now.queuedPosition": "待機 {position, number}番目",
+  "sidebar.now.queued": "待機中",
+  "sidebar.now.claimed": "受け取り済み",
+  "sidebar.now.awaitingApproval": "承認が必要",
+  "sidebar.now.stale": "接続が切れて更新が止まっています。最後に確認された状態です。",
   "sidebar.action.openChannelList": "チャンネル一覧を開く"
 }

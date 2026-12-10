@@ -57,6 +57,13 @@ export const UNCOLLECTED_AFTER_MS = 5 * 60_000;
  */
 export const UNCOLLECTED_WORD = "아직 받지 않았어요";
 
+/** 「아직 받지 않았어요」. 사전 전달이 없으면 한국어 기본 상수. */
+export function uncollectedWord(
+  formatMessage?: MessageService["formatMessage"]
+): string {
+  return formatMessage ? formatMessage("sidebar.now.uncollected") : UNCOLLECTED_WORD;
+}
+
 /**
  * 에이전트의 확인 박자(#4621 「확인 박자 추정」, ADR-0200 증보). 루틴형 에이전트는 실시간으로
  * 연결돼 있지 않고 정해진 간격으로 깨어나 일을 가져간다 — 그래서 「연결이 꺼져 있을 수 있어요」는
@@ -208,22 +215,25 @@ export function runStateWord(
 export function waitingLead(
   liveness: Pick<AgentLiveness, "state" | "lastSignalAtMs"> | null | undefined,
   nowMs: number,
-  form: "text" | "short" = "text"
+  form: "text" | "short" = "text",
+  formatMessage?: MessageService["formatMessage"]
 ): string | undefined {
   if (liveness === null || liveness === undefined) return undefined;
-  const view = livenessView(liveness, nowMs);
+  const view = livenessView(liveness, nowMs, formatMessage);
   if (view.tone !== "warn" && liveness.state !== "inactive") return undefined;
   return form === "short" ? view.short : view.text;
 }
 
 /** 「연결이 꺼져 있을 수 있어요」가 서는가. 외부 에이전트(`liveness` 있음)의 서버 판정에 근거가 있을 때만. */
 export function uncollectedReason(
-  liveness: Pick<AgentLiveness, "state"> | null | undefined
+  liveness: Pick<AgentLiveness, "state"> | null | undefined,
+  formatMessage?: MessageService["formatMessage"]
 ): string | undefined {
   if (liveness === null || liveness === undefined) return undefined;
-  return CONNECTION_DOUBT_STATES.has(liveness.state)
-    ? CONNECTION_MAYBE_OFF_SENTENCE
-    : undefined;
+  if (!CONNECTION_DOUBT_STATES.has(liveness.state)) return undefined;
+  return formatMessage
+    ? formatMessage("sidebar.now.connectionMaybeOff")
+    : CONNECTION_MAYBE_OFF_SENTENCE;
 }
 
 export interface QueuedWaitCopy {
@@ -262,18 +272,18 @@ export function queuedWaitCopy(formatMessage: MessageService["formatMessage"], {
 }): QueuedWaitCopy | null {
   if (!isUntakenHumanRun(facts)) return null;
   const uncollected = isUncollected(facts, nowMs, routine);
-  const pieces = [waitingLead(liveness, nowMs, form), runPhaseDetail(facts, nowMs, formatMessage)];
+  const pieces = [waitingLead(liveness, nowMs, form, formatMessage), runPhaseDetail(facts, nowMs, formatMessage)];
   const detail = pieces
     .filter((piece): piece is string => piece !== undefined && piece !== "")
     .join(" · ");
   return {
     uncollected,
-    word: runStateWord(facts, nowMs, routine),
+    word: uncollected ? uncollectedWord(formatMessage) : runPhaseLabel(facts),
     detail: detail === "" ? undefined : detail,
     reason: uncollected
       ? routine !== undefined
         ? routineWaitText(routine)
-        : uncollectedReason(liveness)
+        : uncollectedReason(liveness, formatMessage)
       : undefined,
   };
 }

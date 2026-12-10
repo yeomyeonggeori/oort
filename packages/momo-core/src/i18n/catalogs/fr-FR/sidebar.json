@@ -1,4 +1,11 @@
 {
   "sidebar.destinations.agents": "Agents",
+  "sidebar.now.uncollected": "Pas encore pris en charge",
+  "sidebar.now.connectionMaybeOff": "La connexion est peut-être désactivée",
+  "sidebar.now.queuedPosition": "En file n° {position, number}",
+  "sidebar.now.queued": "En file",
+  "sidebar.now.claimed": "Pris en charge",
+  "sidebar.now.awaitingApproval": "Approbation requise",
+  "sidebar.now.stale": "Déconnecté, les mises à jour sont en pause. Dernier état connu affiché.",
   "sidebar.action.openChannelList": "Ouvrir la liste des canaux"
 }

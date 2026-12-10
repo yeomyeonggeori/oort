@@ -2221,6 +2221,94 @@ export const catalog: MessageCatalog = {
       "value": "所有者"
     }
   ],
+  "directory.wake.cooldownMinutes": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "分钟后可再次唤醒"
+    }
+  ],
+  "directory.wake.cooldownSeconds": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "秒后可再次唤醒"
+    }
+  ],
+  "directory.wake.failureConflict": [
+    {
+      "type": 0,
+      "value": "无法唤醒。连接已关闭或未注册门铃。"
+    }
+  ],
+  "directory.wake.failureForbidden": [
+    {
+      "type": 0,
+      "value": "你没有权限唤醒此代理。"
+    }
+  ],
+  "directory.wake.failureNotFound": [
+    {
+      "type": 0,
+      "value": "未能唤醒。此服务器可能未启用门铃，或者你没有唤醒权限。"
+    }
+  ],
+  "directory.wake.failureUnknown": [
+    {
+      "type": 0,
+      "value": "未能再次唤醒。请稍后再试。"
+    }
+  ],
+  "directory.wake.label": [
+    {
+      "type": 0,
+      "value": "再次唤醒"
+    }
+  ],
+  "directory.wake.limitedHourly": [
+    {
+      "type": 0,
+      "value": "已达到每小时唤醒上限。"
+    }
+  ],
+  "directory.wake.limitedHourlyShort": [
+    {
+      "type": 0,
+      "value": "已达到每小时唤醒上限"
+    }
+  ],
+  "directory.wake.limitedRecent": [
+    {
+      "type": 0,
+      "value": "刚刚已唤醒。"
+    }
+  ],
+  "directory.wake.limitedRecentShort": [
+    {
+      "type": 0,
+      "value": "刚刚已唤醒"
+    }
+  ],
+  "directory.wake.requestedSentence": [
+    {
+      "type": 0,
+      "value": "已发送唤醒信号。代理是否接取任务，稍后会在标签中显示。"
+    }
+  ],
+  "directory.wake.wokenLead": [
+    {
+      "type": 0,
+      "value": "已唤醒"
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -4242,6 +4330,18 @@ export const catalog: MessageCatalog = {
       "value": "注意"
     }
   ],
+  "settings.invite.roleDetailAdmin": [
+    {
+      "type": 0,
+      "value": "管理邀请和工作区设置。"
+    }
+  ],
+  "settings.invite.roleDetailMember": [
+    {
+      "type": 0,
+      "value": "可阅读并在频道中发言。"
+    }
+  ],
   "settings.myTheme.adjusted": [
     {
       "type": 0,
@@ -4833,6 +4933,57 @@ export const catalog: MessageCatalog = {
       "value": "智能体"
     }
   ],
+  "sidebar.now.awaitingApproval": [
+    {
+      "type": 0,
+      "value": "需要批准"
+    }
+  ],
+  "sidebar.now.claimed": [
+    {
+      "type": 0,
+      "value": "已接取"
+    }
+  ],
+  "sidebar.now.connectionMaybeOff": [
+    {
+      "type": 0,
+      "value": "连接可能已关闭"
+    }
+  ],
+  "sidebar.now.queued": [
+    {
+      "type": 0,
+      "value": "排队中"
+    }
+  ],
+  "sidebar.now.queuedPosition": [
+    {
+      "type": 0,
+      "value": "排队第 "
+    },
+    {
+      "type": 2,
+      "value": "position",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 位"
+    }
+  ],
+  "sidebar.now.stale": [
+    {
+      "type": 0,
+      "value": "连接已断开，更新已暂停。当前显示的是最后确认的状态。"
+    }
+  ],
+  "sidebar.now.uncollected": [
+    {
+      "type": 0,
+      "value": "尚未接取"
+    }
+  ],
   "timeline.addMember.createdDescriptionPublic": [
     {
       "type": 0,
@@ -4863,6 +5014,84 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "所选频道中有当前无法连接的频道。请重新检查列表。"
+    }
+  ],
+  "timeline.approvalRole.agentEditor": [
+    {
+      "type": 0,
+      "value": "目标代理的所有者或管理员"
+    }
+  ],
+  "timeline.approvalRole.dmParticipant": [
+    {
+      "type": 0,
+      "value": "卡片中显示的对话参与者"
+    }
+  ],
+  "timeline.approvalRole.onlyCanApprove": [
+    {
+      "type": 0,
+      "value": "只有"
+    },
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": "可以批准。"
+    }
+  ],
+  "timeline.approvalRole.requestingMember": [
+    {
+      "type": 0,
+      "value": "发起请求者本人"
+    }
+  ],
+  "timeline.approvalRole.requiredKnown": [
+    {
+      "type": 0,
+      "value": "需要"
+    },
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": "批准。此请求仍在等待处理，请通知有权限决定的人。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.approvalRole.requiredUnknown": [
+    {
+      "type": 0,
+      "value": "需要 "
+    },
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": " 角色才能批准。此请求仍在等待处理，请通知有权限决定的人。"
+    }
+  ],
+  "timeline.approvalRole.workspaceOperator": [
+    {
+      "type": 0,
+      "value": "工作区运营者（管理员）"
     }
   ],
   "timeline.channelLeave.bodyPublicBrowse": [
@@ -4963,6 +5192,108 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "新消息"
+    }
+  ],
+  "workspace.rail.reauthLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，需要重新登录"
+    }
+  ],
+  "workspace.rail.switchingLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，正在切换"
+    }
+  ],
+  "workspace.switch.dismiss": [
+    {
+      "type": 0,
+      "value": "关闭"
+    }
+  ],
+  "workspace.switch.failedReauth": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "需要重新登录，已返回上一个工作区。"
+    }
+  ],
+  "workspace.switch.failedUnreachable": [
+    {
+      "type": 0,
+      "value": "无法连接到"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，已返回上一个工作区。请检查网络后重试。"
+    }
+  ],
+  "workspace.switch.loading": [
+    {
+      "type": 0,
+      "value": "正在切换工作区"
+    }
+  ],
+  "workspace.switch.loadingNamed": [
+    {
+      "type": 0,
+      "value": "正在切换到"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workspace.switch.reauthAction": [
+    {
+      "type": 0,
+      "value": "重新登录"
+    }
+  ],
+  "workspace.switch.reauthReplaceBlocked": [
+    {
+      "type": 0,
+      "value": "此工作区已使用其他账号登录。请使用原账号重新登录。"
+    }
+  ],
+  "workspace.switch.reauthSlotsFull": [
+    {
+      "type": 0,
+      "value": "此设备最多只能登录 9 个工作区。"
+    }
+  ],
+  "workspace.switch.retry": [
+    {
+      "type": 0,
+      "value": "重试"
+    }
+  ],
+  "workspace.switch.returnPrevious": [
+    {
+      "type": 0,
+      "value": "返回上一个工作区"
+    }
+  ],
+  "workspace.switch.slow": [
+    {
+      "type": 0,
+      "value": "切换耗时比平时更长。您可以检查网络连接，或返回上一个工作区。"
     }
   ]
 };

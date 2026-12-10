@@ -2221,6 +2221,94 @@ export const catalog: MessageCatalog = {
       "value": "擁有者"
     }
   ],
+  "directory.wake.cooldownMinutes": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "分鐘後可再次喚醒"
+    }
+  ],
+  "directory.wake.cooldownSeconds": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "秒後可再次喚醒"
+    }
+  ],
+  "directory.wake.failureConflict": [
+    {
+      "type": 0,
+      "value": "無法喚醒。連線已關閉或未註冊門鈴。"
+    }
+  ],
+  "directory.wake.failureForbidden": [
+    {
+      "type": 0,
+      "value": "你沒有權限喚醒此代理。"
+    }
+  ],
+  "directory.wake.failureNotFound": [
+    {
+      "type": 0,
+      "value": "未能喚醒。此伺服器可能未啟用門鈴，或者你沒有喚醒權限。"
+    }
+  ],
+  "directory.wake.failureUnknown": [
+    {
+      "type": 0,
+      "value": "未能再次喚醒。請稍後再試。"
+    }
+  ],
+  "directory.wake.label": [
+    {
+      "type": 0,
+      "value": "再次喚醒"
+    }
+  ],
+  "directory.wake.limitedHourly": [
+    {
+      "type": 0,
+      "value": "已達到每小時喚醒上限。"
+    }
+  ],
+  "directory.wake.limitedHourlyShort": [
+    {
+      "type": 0,
+      "value": "已達到每小時喚醒上限"
+    }
+  ],
+  "directory.wake.limitedRecent": [
+    {
+      "type": 0,
+      "value": "剛剛已喚醒。"
+    }
+  ],
+  "directory.wake.limitedRecentShort": [
+    {
+      "type": 0,
+      "value": "剛剛已喚醒"
+    }
+  ],
+  "directory.wake.requestedSentence": [
+    {
+      "type": 0,
+      "value": "已發送喚醒訊號。代理是否接取工作，稍後會在標籤中顯示。"
+    }
+  ],
+  "directory.wake.wokenLead": [
+    {
+      "type": 0,
+      "value": "已喚醒"
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -4242,6 +4330,18 @@ export const catalog: MessageCatalog = {
       "value": "注意"
     }
   ],
+  "settings.invite.roleDetailAdmin": [
+    {
+      "type": 0,
+      "value": "管理邀請與工作區設定。"
+    }
+  ],
+  "settings.invite.roleDetailMember": [
+    {
+      "type": 0,
+      "value": "可閱讀並在頻道中發言。"
+    }
+  ],
   "settings.myTheme.adjusted": [
     {
       "type": 0,
@@ -4833,6 +4933,57 @@ export const catalog: MessageCatalog = {
       "value": "代理"
     }
   ],
+  "sidebar.now.awaitingApproval": [
+    {
+      "type": 0,
+      "value": "需要核准"
+    }
+  ],
+  "sidebar.now.claimed": [
+    {
+      "type": 0,
+      "value": "已接取"
+    }
+  ],
+  "sidebar.now.connectionMaybeOff": [
+    {
+      "type": 0,
+      "value": "連線可能已關閉"
+    }
+  ],
+  "sidebar.now.queued": [
+    {
+      "type": 0,
+      "value": "排隊中"
+    }
+  ],
+  "sidebar.now.queuedPosition": [
+    {
+      "type": 0,
+      "value": "排隊第 "
+    },
+    {
+      "type": 2,
+      "value": "position",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 位"
+    }
+  ],
+  "sidebar.now.stale": [
+    {
+      "type": 0,
+      "value": "連線已中斷，更新已暫停。目前顯示的是最後確認的狀態。"
+    }
+  ],
+  "sidebar.now.uncollected": [
+    {
+      "type": 0,
+      "value": "尚未接取"
+    }
+  ],
   "timeline.addMember.createdDescriptionPublic": [
     {
       "type": 0,
@@ -4863,6 +5014,84 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "所選頻道中有目前無法連線的頻道。請重新檢查清單。"
+    }
+  ],
+  "timeline.approvalRole.agentEditor": [
+    {
+      "type": 0,
+      "value": "目標代理的擁有者或管理員"
+    }
+  ],
+  "timeline.approvalRole.dmParticipant": [
+    {
+      "type": 0,
+      "value": "卡片中顯示的對話參與者"
+    }
+  ],
+  "timeline.approvalRole.onlyCanApprove": [
+    {
+      "type": 0,
+      "value": "只有"
+    },
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": "可以核准。"
+    }
+  ],
+  "timeline.approvalRole.requestingMember": [
+    {
+      "type": 0,
+      "value": "發起請求者本人"
+    }
+  ],
+  "timeline.approvalRole.requiredKnown": [
+    {
+      "type": 0,
+      "value": "需要"
+    },
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": "核准。此請求仍在等待處理，請通知有權限決定的人。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.approvalRole.requiredUnknown": [
+    {
+      "type": 0,
+      "value": "需要 "
+    },
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": " 角色才能核准。此請求仍在等待處理，請通知有權限決定的人。"
+    }
+  ],
+  "timeline.approvalRole.workspaceOperator": [
+    {
+      "type": 0,
+      "value": "工作區營運者（管理員）"
     }
   ],
   "timeline.channelLeave.bodyPublicBrowse": [
@@ -4963,6 +5192,108 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "新訊息"
+    }
+  ],
+  "workspace.rail.reauthLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，需要重新登入"
+    }
+  ],
+  "workspace.rail.switchingLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，正在切換"
+    }
+  ],
+  "workspace.switch.dismiss": [
+    {
+      "type": 0,
+      "value": "關閉"
+    }
+  ],
+  "workspace.switch.failedReauth": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "需要重新登入，已返回上一個工作區。"
+    }
+  ],
+  "workspace.switch.failedUnreachable": [
+    {
+      "type": 0,
+      "value": "無法連線至"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，已返回上一個工作區。請檢查網路後重試。"
+    }
+  ],
+  "workspace.switch.loading": [
+    {
+      "type": 0,
+      "value": "正在切換工作區"
+    }
+  ],
+  "workspace.switch.loadingNamed": [
+    {
+      "type": 0,
+      "value": "正在切換至"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workspace.switch.reauthAction": [
+    {
+      "type": 0,
+      "value": "重新登入"
+    }
+  ],
+  "workspace.switch.reauthReplaceBlocked": [
+    {
+      "type": 0,
+      "value": "此工作區已使用其他帳號登入。請使用原帳號重新登入。"
+    }
+  ],
+  "workspace.switch.reauthSlotsFull": [
+    {
+      "type": 0,
+      "value": "此裝置最多只能登入 9 個工作區。"
+    }
+  ],
+  "workspace.switch.retry": [
+    {
+      "type": 0,
+      "value": "重試"
+    }
+  ],
+  "workspace.switch.returnPrevious": [
+    {
+      "type": 0,
+      "value": "返回上一個工作區"
+    }
+  ],
+  "workspace.switch.slow": [
+    {
+      "type": 0,
+      "value": "切換耗時比平時更長。您可以檢查網路連線，或返回上一個工作區。"
     }
   ]
 };

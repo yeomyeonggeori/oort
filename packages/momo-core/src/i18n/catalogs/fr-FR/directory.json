@@ -33,5 +33,18 @@
   "directory.liveness.meaningQuiet": "Aucun nouveau signal depuis un moment. Il peut revenir.",
   "directory.liveness.meaningUnresponsive": "Aucun signal depuis longtemps.",
   "directory.liveness.meaningError": "Le serveur a refusé un appel de cet agent.",
-  "directory.liveness.meaningInactive": "La connexion de cet agent est désactivée."
+  "directory.liveness.meaningInactive": "La connexion de cet agent est désactivée.",
+  "directory.wake.label": "Réveiller à nouveau",
+  "directory.wake.requestedSentence": "Signal de réveil envoyé. L'étiquette indiquera bientôt si l'agent reprend la tâche.",
+  "directory.wake.wokenLead": "Réveil envoyé",
+  "directory.wake.cooldownSeconds": "Vous pourrez le réveiller dans {count, plural, one {# seconde} other {# secondes}}",
+  "directory.wake.cooldownMinutes": "Vous pourrez le réveiller dans {count, plural, one {# minute} other {# minutes}}",
+  "directory.wake.limitedHourly": "Limite horaire de réveils atteinte.",
+  "directory.wake.limitedHourlyShort": "Limite horaire de réveils atteinte",
+  "directory.wake.limitedRecent": "Réveil envoyé à l'instant.",
+  "directory.wake.limitedRecentShort": "Réveil envoyé à l'instant",
+  "directory.wake.failureNotFound": "Impossible de le réveiller. Ce serveur n'utilise peut-être pas de sonnette, ou vous n'avez pas l'autorisation de le réveiller.",
+  "directory.wake.failureConflict": "Impossible de le réveiller. La connexion est désactivée ou aucune sonnette n'est enregistrée.",
+  "directory.wake.failureForbidden": "Vous n'avez pas l'autorisation de réveiller cet agent.",
+  "directory.wake.failureUnknown": "Impossible de le réveiller à nouveau. Réessayez dans un instant."
 }

@@ -1,1 +1,15 @@
-{}
+{
+  "workspace.rail.reauthLabel": "{name}, requiere iniciar sesión",
+  "workspace.rail.switchingLabel": "{name}, cambiando",
+  "workspace.switch.loading": "Cambiando de espacio de trabajo",
+  "workspace.switch.loadingNamed": "Cambiando a {name}",
+  "workspace.switch.slow": "El cambio está tardando más de lo habitual. Revisa tu conexión o vuelve al espacio de trabajo anterior.",
+  "workspace.switch.returnPrevious": "Volver al espacio de trabajo anterior",
+  "workspace.switch.failedUnreachable": "No se pudo conectar con {name}, así que volviste al espacio de trabajo anterior. Revisa tu conexión e inténtalo de nuevo.",
+  "workspace.switch.failedReauth": "{name} requiere iniciar sesión de nuevo. Volviste al espacio de trabajo anterior.",
+  "workspace.switch.retry": "Reintentar",
+  "workspace.switch.reauthAction": "Iniciar sesión de nuevo",
+  "workspace.switch.reauthReplaceBlocked": "Ya hay otra cuenta iniciada en este espacio de trabajo. Inicia sesión con la cuenta original.",
+  "workspace.switch.reauthSlotsFull": "Este dispositivo admite hasta 9 espacios de trabajo con sesión iniciada.",
+  "workspace.switch.dismiss": "Cerrar"
+}

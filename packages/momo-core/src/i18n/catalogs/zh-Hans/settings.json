@@ -146,5 +146,7 @@
   "settings.appearance.threadLayoutLabel": "话题布局",
   "settings.appearance.threadLayoutHint": "选择话题和工作面板在对话旁并排打开还是覆盖打开。选择并排时，窗口较窄也会自动覆盖打开。",
   "settings.appearance.threadLayoutSplit": "并排",
-  "settings.appearance.threadLayoutFocus": "覆盖"
+  "settings.appearance.threadLayoutFocus": "覆盖",
+  "settings.invite.roleDetailMember": "可阅读并在频道中发言。",
+  "settings.invite.roleDetailAdmin": "管理邀请和工作区设置。"
 }
