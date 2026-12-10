@@ -286,12 +286,13 @@ async fn seed(pool: &PgPool) -> Fixture {
     }
 
     // The OAuth arm's starting point: `pairing_pending`, `auth_mode='oauth'`,
-    // and — per migration 074 — no pairing challenge at all.
+    // and — per migration 074 — no pairing challenge at all. The consent
+    // deadline is the one ADR-0162 증보 11 OA1 gives every waiting connection.
     let oauth_connection = Uuid::new_v4();
     sqlx::query(
         "INSERT INTO hosted_agent_connection( \
-           id,workspace_id,agent_member_id,status,auth_mode,created_by) \
-         VALUES($1,$2,$3,'pairing_pending','oauth',$4)",
+           id,workspace_id,agent_member_id,status,auth_mode,pairing_expires_at,created_by) \
+         VALUES($1,$2,$3,'pairing_pending','oauth',now() + interval '15 minutes',$4)",
     )
     .bind(oauth_connection)
     .bind(workspace)
@@ -2463,65 +2464,1318 @@ async fn an_oauth_credential_is_not_a_principal_on_any_generic_rest_route() {
 }
 
 // ---------------------------------------------------------------------------
-// 9. the admin API still refuses to hand anyone an `oauth` connection
+// 9. ADR-0162 증보 11 OA1 — the waiting OAuth connection's starting point
 // ---------------------------------------------------------------------------
+//
+// Test names carry the OA-T row of the amendment's acceptance table they close.
+// What each one turns red on is written above it.
 
-/// ADR-0162's "UI/API가 아직 구현되지 않은 `oauth`를 선택하거나 자동 fallback하지
-/// 않는다", proved with the authorization server **switched on**.
+/// The one sentence a disabled server refuses every non-static mode with. It is
+/// the sentence the create route answered before the OAuth arm existed.
+const STATIC_ONLY_SENTENCE: &str = "authMode must equal static_bearer";
+
+/// The prefixes of every secret the hosted arms mint. None may appear in a
+/// create answer for an OAuth connection, nor in any audit row.
+const SECRET_PREFIXES: [&str; 5] = [
+    "momo_pair_v1",
+    "momo_agent_v1",
+    "momo_oauth_code_v1",
+    "momo_oauth_at_v1",
+    "momo_oauth_rt_v1",
+];
+
+fn create_body(auth_mode: &str) -> Value {
+    json!({
+        "displayName": "Hosted",
+        "handle": fresh_handle(),
+        "authMode": auth_mode,
+    })
+}
+
+/// A handle inside the join rule (2-32 of a-z, 0-9, `_`, `-`), unique per call.
+fn fresh_handle() -> String {
+    format!("h{}", &Uuid::new_v4().simple().to_string()[..12])
+}
+
+/// `POST …/hosted-agent-connections` → (status, body, Cache-Control, raw text).
+async fn create_hosted(
+    client: &reqwest::Client,
+    base: &str,
+    workspace: Uuid,
+    jwt: &str,
+    body: Value,
+) -> (u16, Value, String, String) {
+    let response = client
+        .post(format!(
+            "{base}/v1/workspaces/{workspace}/hosted-agent-connections"
+        ))
+        .bearer_auth(jwt)
+        .json(&body)
+        .send()
+        .await
+        .expect("create responds");
+    let status = response.status().as_u16();
+    let cache = response
+        .headers()
+        .get("cache-control")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_string();
+    let text = response.text().await.expect("create body");
+    let value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    (status, value, cache, text)
+}
+
+/// A created waiting OAuth connection's (connection id, dedicated agent id).
+async fn create_oauth_connection(
+    client: &reqwest::Client,
+    base: &str,
+    workspace: Uuid,
+    jwt: &str,
+) -> (Uuid, Uuid) {
+    let (status, value, _, text) =
+        create_hosted(client, base, workspace, jwt, create_body("oauth")).await;
+    assert_eq!(status, 201, "the OAuth create succeeds: {text}");
+    let id = |key: &str| {
+        Uuid::parse_str(value["connection"][key].as_str().expect("an id")).expect("a uuid")
+    };
+    (id("id"), id("agentMemberId"))
+}
+
+/// One call on the workspace API → (status, body, raw text).
+async fn workspace_call(
+    client: &reqwest::Client,
+    method: reqwest::Method,
+    url: String,
+    jwt: Option<&str>,
+    body: Option<Value>,
+) -> (u16, Value, String) {
+    let mut request = client.request(method, url);
+    if let Some(jwt) = jwt {
+        request = request.bearer_auth(jwt);
+    }
+    if let Some(body) = body {
+        request = request.json(&body);
+    }
+    let response = request.send().await.expect("workspace route responds");
+    let status = response.status().as_u16();
+    let text = response.text().await.expect("body");
+    let value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    (status, value, text)
+}
+
+async fn list_hosted(
+    client: &reqwest::Client,
+    base: &str,
+    workspace: Uuid,
+    jwt: Option<&str>,
+) -> (u16, Value, String) {
+    workspace_call(
+        client,
+        reqwest::Method::GET,
+        format!("{base}/v1/workspaces/{workspace}/hosted-agent-connections"),
+        jwt,
+        None,
+    )
+    .await
+}
+
+/// The consent preview's candidate connection ids for one request envelope.
+async fn preview_candidates(
+    client: &reqwest::Client,
+    base: &str,
+    workspace: Uuid,
+    jwt: &str,
+    envelope: &str,
+) -> (u16, Vec<Uuid>) {
+    let (status, value, _) = workspace_call(
+        client,
+        reqwest::Method::GET,
+        format!(
+            "{base}/v1/workspaces/{workspace}/oauth/authorization-requests/preview?request={}",
+            momo_mcp::oauth::percent_encode_query_value(envelope)
+        ),
+        Some(jwt),
+        None,
+    )
+    .await;
+    let candidates = value["candidates"]
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| item["connectionId"].as_str())
+                .filter_map(|id| Uuid::parse_str(id).ok())
+                .collect()
+        })
+        .unwrap_or_default();
+    (status, candidates)
+}
+
+/// Rows a create could have written: connections, agents, credentials.
+async fn hosted_rows(pool: &PgPool, workspace: Uuid) -> (i64, i64, i64) {
+    sqlx::query_as(
+        "SELECT (SELECT count(*) FROM hosted_agent_connection WHERE workspace_id=$1), \
+                (SELECT count(*) FROM agent WHERE workspace_id=$1), \
+                (SELECT count(*) FROM token WHERE workspace_id=$1)",
+    )
+    .bind(workspace)
+    .fetch_one(pool)
+    .await
+    .expect("count hosted rows")
+}
+
+/// (status, auth_mode, challenge hash is NULL, updated_at in µs) of one connection.
+async fn connection_row(pool: &PgPool, workspace: Uuid, id: Uuid) -> (String, String, bool, i64) {
+    sqlx::query_as(
+        "SELECT status::text, auth_mode, pairing_challenge_hash IS NULL, \
+                (EXTRACT(EPOCH FROM updated_at) * 1000000)::bigint \
+           FROM hosted_agent_connection WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(workspace)
+    .bind(id)
+    .fetch_one(pool)
+    .await
+    .expect("read the connection")
+}
+
+/// Every credential ever minted for one connection, by class.
+async fn connection_tokens(pool: &PgPool, workspace: Uuid, id: Uuid) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT credential_class FROM token WHERE workspace_id=$1 AND hosted_connection_id=$2 \
+          ORDER BY credential_class",
+    )
+    .bind(workspace)
+    .bind(id)
+    .fetch_all(pool)
+    .await
+    .expect("read the connection's credentials")
+}
+
+async fn audit_count(pool: &PgPool, workspace: Uuid, action: &str, target: Uuid) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM audit_log WHERE workspace_id=$1 AND action=$2 AND target_id=$3",
+    )
+    .bind(workspace)
+    .bind(action)
+    .bind(target)
+    .fetch_one(pool)
+    .await
+    .expect("count audit rows")
+}
+
+/// Audit rows of the workspace whose detail contains any of `needles`.
+async fn audit_rows_naming(pool: &PgPool, workspace: Uuid, needles: &[&str]) -> i64 {
+    let needles: Vec<String> = needles.iter().map(|needle| needle.to_string()).collect();
+    sqlx::query_scalar(
+        "SELECT count(*) FROM audit_log a WHERE a.workspace_id=$1 \
+           AND EXISTS (SELECT 1 FROM unnest($2::text[]) n WHERE strpos(a.detail::text, n) > 0)",
+    )
+    .bind(workspace)
+    .bind(needles)
+    .fetch_one(pool)
+    .await
+    .expect("scan audit rows")
+}
+
+async fn agent_paused(pool: &PgPool, workspace: Uuid, agent: Uuid) -> bool {
+    sqlx::query_scalar(
+        "SELECT paused FROM agent_profile WHERE workspace_id=$1 AND agent_member_id=$2",
+    )
+    .bind(workspace)
+    .bind(agent)
+    .fetch_one(pool)
+    .await
+    .expect("read the profile")
+}
+
+async fn move_deadline_past(pool: &PgPool, workspace: Uuid, id: Uuid) {
+    sqlx::query(
+        "UPDATE hosted_agent_connection SET pairing_expires_at = now() - interval '1 second' \
+          WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(workspace)
+    .bind(id)
+    .execute(pool)
+    .await
+    .expect("move the deadline");
+}
+
+/// A response with the values that differ per call (ids, times, the one-time
+/// secret) replaced, so two answers can be compared for everything else.
+fn volatile_free(value: &Value) -> Value {
+    match value {
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .map(|(key, item)| {
+                    let item = if key.ends_with("AtMs") {
+                        json!(0)
+                    } else if key == "pairingCredential" {
+                        json!("<secret>")
+                    } else {
+                        volatile_free(item)
+                    };
+                    (key.clone(), item)
+                })
+                .collect(),
+        ),
+        Value::Array(items) => Value::Array(items.iter().map(volatile_free).collect()),
+        Value::String(text) if Uuid::parse_str(text).is_ok() => json!("<uuid>"),
+        other => other.clone(),
+    }
+}
+
+fn signed_claims(scopes: &[&str]) -> momo_auth::HostedOauthRequestClaims {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock after the epoch")
+        .as_secs() as usize;
+    momo_auth::HostedOauthRequestClaims {
+        jti: Uuid::new_v4().to_string(),
+        cid: CLIENT_ID.to_string(),
+        ru: REDIRECT_URI.to_string(),
+        res: resource(),
+        scp: scopes.iter().map(|scope| scope.to_string()).collect(),
+        cc: CHALLENGE.to_string(),
+        ccm: "S256".to_string(),
+        st: None,
+        iat: now,
+        exp: now + 600,
+        typ: momo_auth::HOSTED_OAUTH_REQUEST_TYP.to_string(),
+    }
+}
+
+/// An Agent Port `tools/call` with the modern wire's routing headers.
+async fn port_tool_call(
+    client: &reqwest::Client,
+    base: &str,
+    bearer: &str,
+    name: &str,
+    arguments: Value,
+) -> (u16, Value) {
+    let body = modern_body("tools/call", json!({"name": name, "arguments": arguments}));
+    let response = client
+        .post(format!("{base}{PORT_PATH}"))
+        .header("content-type", "application/json")
+        .header("accept", "application/json, text/event-stream")
+        .header("mcp-protocol-version", MODERN_VERSION)
+        .header("mcp-method", "tools/call")
+        .header("mcp-name", name)
+        .bearer_auth(bearer)
+        .json(&body)
+        .send()
+        .await
+        .expect("agent port responds");
+    let status = response.status().as_u16();
+    (
+        status,
+        response.json::<Value>().await.unwrap_or(Value::Null),
+    )
+}
+
+/// OA-T1 — a disabled server: `oauth` is refused with the bytes any unknown mode
+/// gets, and nothing is written. Red if the switch check in
+/// `requested_oauth_mode` goes (a 201 and three new rows), or if the disabled
+/// sentence or its position moves (the byte comparison).
 ///
-/// HAP-E7 builds the authorization server; #1360/#1369 build the wizard that
-/// creates an `oauth` connection and walks a person through consent. Until that
-/// lands, `POST .../hosted-agent-connections` refuses `authMode: "oauth"`
-/// unconditionally — the flag does not widen it — so there is no way for a
-/// client to obtain an OAuth connection it could not then complete.
+/// Before ADR-0162 증보 11 this test also refused `oauth` on an **enabled**
+/// server; that half is what the amendment reverses, and the enabled server's
+/// refusals of the malformed modes moved to the OA-T2 test below.
 #[tokio::test]
 #[ignore = "needs verifier-owned isolated PostgreSQL 18"]
-async fn the_admin_api_refuses_an_oauth_connection_even_with_the_server_enabled() {
+async fn oa_t1_a_disabled_server_refuses_oauth_create_byte_for_byte_and_writes_nothing() {
+    ensure_schema_and_roles();
+    let super_pool = superuser_pool().await;
+    let fixture = seed(&super_pool).await;
+    let client = client();
+    let disabled = start_server(momo_app_pool().await, false).await;
+
+    let before = hosted_rows(&super_pool, fixture.workspace).await;
+    let mut bodies = Vec::new();
+    for auth_mode in ["oauth", "OAUTH", "oauth ", "static_bearer_or_oauth"] {
+        let (status, value, _, text) = create_hosted(
+            &client,
+            &disabled,
+            fixture.workspace,
+            &fixture.owner_jwt,
+            create_body(auth_mode),
+        )
+        .await;
+        assert_eq!(status, 400, "authMode {auth_mode:?} must be refused");
+        assert_eq!(
+            value,
+            json!({"error": {"message": STATIC_ONLY_SENTENCE}}),
+            "{auth_mode:?}"
+        );
+        bodies.push(text);
+    }
+    assert!(
+        bodies.iter().all(|body| body == &bodies[0]),
+        "oauth is refused with exactly the bytes of a mode that never existed: {bodies:?}"
+    );
+    assert_eq!(
+        hosted_rows(&super_pool, fixture.workspace).await,
+        before,
+        "a refused create leaves no connection, agent or credential behind"
+    );
+
+    // OA2 ①: a disabled server's list carries no `oauthAvailable` cell at all.
+    let (status, list, text) = list_hosted(
+        &client,
+        &disabled,
+        fixture.workspace,
+        Some(&fixture.owner_jwt),
+    )
+    .await;
+    assert_eq!(status, 200, "{text}");
+    assert_eq!(
+        list.as_object().map(|object| object.len()),
+        Some(1),
+        "only `connections`: {text}"
+    );
+}
+
+/// OA-T1 (the static half) — a static create answers the same with the switch
+/// on and off: status, `no-store`, and every key and value but ids, times and
+/// the one-time challenge. Red if the OAuth arm leaks into the static answer.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn oa_t1_a_static_create_answers_the_same_with_the_switch_on_and_off() {
+    ensure_schema_and_roles();
+    let super_pool = superuser_pool().await;
+    let fixture = seed(&super_pool).await;
+    let client = client();
+    let disabled = start_server(momo_app_pool().await, false).await;
+    let enabled = start_server(momo_app_pool().await, true).await;
+
+    let mut answers = Vec::new();
+    for base in [&disabled, &enabled] {
+        for body in [
+            create_body("static_bearer"),
+            // `authMode` omitted defaults to the static arm on both servers.
+            json!({"displayName": "Hosted", "handle": fresh_handle()}),
+        ] {
+            let (status, value, cache, text) =
+                create_hosted(&client, base, fixture.workspace, &fixture.owner_jwt, body).await;
+            assert_eq!(status, 201, "{text}");
+            assert_eq!(cache, "no-store");
+            assert!(value["pairingCredential"]
+                .as_str()
+                .expect("a pairing challenge")
+                .starts_with("momo_pair_v1."));
+            assert_eq!(value["connection"]["authMode"], json!("static_bearer"));
+            answers.push(volatile_free(&value));
+        }
+    }
+    assert!(
+        answers.iter().all(|answer| answer == &answers[0]),
+        "the static answer does not depend on the OAuth switch: {answers:?}"
+    );
+}
+
+/// OA-T2 — an enabled server makes a waiting `oauth` connection: `pairing_pending`,
+/// no challenge hash, a deadline, a paused agent, zero credentials, a `created`
+/// audit naming the mode, and an answer with no secret in it. The creator's
+/// rule (workspace admin) and the closed modes are the static arm's.
+///
+/// Red if the create mints a pairing challenge (hash, `pairingCredential`), if
+/// the deadline is not P1's fifteen minutes, if the agent is unpaused, if the
+/// admin check is skipped, or if the audit names the wrong mode.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn oa_t2_an_enabled_server_creates_a_waiting_oauth_connection_with_no_secret() {
     ensure_schema_and_roles();
     let super_pool = superuser_pool().await;
     let fixture = seed(&super_pool).await;
     let client = client();
     let base = start_server(momo_app_pool().await, true).await;
 
-    let before: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM hosted_agent_connection WHERE workspace_id = $1")
-            .bind(fixture.workspace)
-            .fetch_one(&super_pool)
-            .await
-            .expect("count connections");
+    let before = hosted_rows(&super_pool, fixture.workspace).await;
+    // The creator's rule is the static arm's: a workspace admin. Permission comes
+    // before input: a member learns neither the body rules nor the OAuth switch.
+    // A valid body, a malformed mode and a malformed handle all get the same
+    // 403 bytes from an enabled and a disabled server. Red if any input check
+    // (or the switch-dependent mode sentence) answers before the admin check.
+    let disabled = start_server(momo_app_pool().await, false).await;
+    let mut member_answers = Vec::new();
+    for server in [&base, &disabled] {
+        for body in [
+            create_body("oauth"),
+            create_body("OAUTH"),
+            json!({"displayName": "Hosted", "handle": "H!", "authMode": "oauth"}),
+        ] {
+            let (status, value, _, text) = create_hosted(
+                &client,
+                server,
+                fixture.workspace,
+                &fixture.member_jwt,
+                body,
+            )
+            .await;
+            assert_eq!(status, 403, "a member who is not an admin: {text}");
+            assert_eq!(
+                value["error"]["message"],
+                json!("workspace admin required"),
+                "{text}"
+            );
+            member_answers.push(text);
+        }
+    }
+    assert!(
+        member_answers
+            .iter()
+            .all(|answer| answer == &member_answers[0]),
+        "a member's refusal does not depend on the body or the switch: {member_answers:?}"
+    );
+    // Malformed modes stay refused on an enabled server.
+    for auth_mode in ["OAUTH", "oauth ", "static_bearer_or_oauth", ""] {
+        let (status, _, _, text) = create_hosted(
+            &client,
+            &base,
+            fixture.workspace,
+            &fixture.owner_jwt,
+            create_body(auth_mode),
+        )
+        .await;
+        assert_eq!(status, 400, "authMode {auth_mode:?}: {text}");
+    }
+    // The OAuth arm is the team connection's: no subscription (`owner_only`) shape.
+    let (status, value, _, text) = create_hosted(
+        &client,
+        &base,
+        fixture.workspace,
+        &fixture.owner_jwt,
+        json!({
+            "displayName": "Hosted",
+            "handle": fresh_handle(),
+            "authMode": "oauth",
+            "invocationScope": "owner_only",
+            "subscriptionHarness": "codex",
+        }),
+    )
+    .await;
+    assert_eq!(status, 400, "{text}");
+    assert_eq!(
+        value["error"]["code"],
+        json!("oauth_requires_workspace_scope")
+    );
+    assert_eq!(
+        hosted_rows(&super_pool, fixture.workspace).await,
+        before,
+        "every refusal above wrote nothing"
+    );
 
-    for auth_mode in ["oauth", "OAUTH", "oauth ", "static_bearer_or_oauth"] {
-        let response = client
-            .post(format!(
-                "{base}/v1/workspaces/{}/hosted-agent-connections",
-                fixture.workspace
-            ))
-            .bearer_auth(&fixture.owner_jwt)
-            .json(&json!({
-                "displayName": "Hosted",
-                "handle": format!("h{}", Uuid::new_v4().simple()),
-                "authMode": auth_mode,
-            }))
-            .send()
+    let (status, value, cache, text) = create_hosted(
+        &client,
+        &base,
+        fixture.workspace,
+        &fixture.owner_jwt,
+        create_body("oauth"),
+    )
+    .await;
+    assert_eq!(status, 201, "{text}");
+    assert_eq!(cache, "no-store");
+    let keys: std::collections::BTreeSet<&str> = value
+        .as_object()
+        .expect("an object")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        keys,
+        std::collections::BTreeSet::from(["authorizationExpiresAtMs", "connection"]),
+        "no credential of any kind in the answer: {text}"
+    );
+    for prefix in SECRET_PREFIXES {
+        assert!(!text.contains(prefix), "{prefix} in {text}");
+    }
+    let connection = &value["connection"];
+    assert_eq!(connection["authMode"], json!("oauth"));
+    assert_eq!(connection["status"], json!("pairing_pending"));
+    assert_eq!(connection["activeCredentialId"], Value::Null);
+    assert_eq!(connection["approvedScopes"], json!([]));
+    assert_eq!(connection["invocationScope"], json!("workspace"));
+    assert_eq!(connection["classification"], json!("team"));
+    assert_eq!(
+        value["authorizationExpiresAtMs"].as_i64(),
+        connection["createdAtMs"]
+            .as_i64()
+            .map(|created| created + 15 * 60 * 1000),
+        "the consent deadline is P1's fifteen minutes from creation"
+    );
+    let connection_id = Uuid::parse_str(connection["id"].as_str().expect("id")).expect("uuid");
+    let agent =
+        Uuid::parse_str(connection["agentMemberId"].as_str().expect("agent")).expect("uuid");
+
+    // The consent deadline is read back on the waiting connection itself: the
+    // create's own row, the admin list and the detail all carry the same value.
+    let deadline = value["authorizationExpiresAtMs"].clone();
+    assert!(deadline.is_i64(), "{text}");
+    assert_eq!(connection["authorizationExpiresAtMs"], deadline, "{text}");
+    let (status, list, list_text) =
+        list_hosted(&client, &base, fixture.workspace, Some(&fixture.owner_jwt)).await;
+    assert_eq!(status, 200, "{list_text}");
+    let listed = list["connections"]
+        .as_array()
+        .expect("rows")
+        .iter()
+        .find(|row| row["id"] == connection["id"])
+        .expect("the new connection is listed");
+    assert_eq!(listed["authorizationExpiresAtMs"], deadline, "{list_text}");
+    let (status, detail, detail_text) = workspace_call(
+        &client,
+        reqwest::Method::GET,
+        format!(
+            "{base}/v1/workspaces/{}/hosted-agent-connections/{connection_id}",
+            fixture.workspace
+        ),
+        Some(&fixture.owner_jwt),
+        None,
+    )
+    .await;
+    assert_eq!(status, 200, "{detail_text}");
+    assert_eq!(
+        detail["connection"]["authorizationExpiresAtMs"], deadline,
+        "{detail_text}"
+    );
+
+    let (hash_null, ttl_seconds): (bool, i64) = sqlx::query_as(
+        "SELECT pairing_challenge_hash IS NULL, \
+                EXTRACT(EPOCH FROM pairing_expires_at - created_at)::bigint \
+           FROM hosted_agent_connection WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(fixture.workspace)
+    .bind(connection_id)
+    .fetch_one(&super_pool)
+    .await
+    .expect("read the stored connection");
+    assert!(hash_null, "no pairing challenge is stored");
+    assert_eq!(ttl_seconds, 15 * 60);
+    assert!(
+        agent_paused(&super_pool, fixture.workspace, agent).await,
+        "the dedicated agent waits paused"
+    );
+    let minted: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM token WHERE workspace_id=$1 \
+           AND (actor_member_id=$2 OR hosted_connection_id=$3)",
+    )
+    .bind(fixture.workspace)
+    .bind(agent)
+    .bind(connection_id)
+    .fetch_one(&super_pool)
+    .await
+    .expect("count credentials");
+    assert_eq!(minted, 0, "a waiting OAuth connection has no credential");
+
+    let created: Vec<Value> = sqlx::query_scalar(
+        "SELECT detail FROM audit_log WHERE workspace_id=$1 \
+           AND action='hosted_agent.connection.created' AND target_id=$2",
+    )
+    .bind(fixture.workspace)
+    .bind(connection_id)
+    .fetch_all(&super_pool)
+    .await
+    .expect("read the created audit");
+    assert_eq!(created.len(), 1, "{created:?}");
+    assert_eq!(created[0]["auth_mode"], json!("oauth"));
+    assert_eq!(created[0]["status"], json!("pairing_pending"));
+    assert_eq!(
+        audit_rows_naming(&super_pool, fixture.workspace, &SECRET_PREFIXES).await,
+        0
+    );
+
+    // It is a consent candidate.
+    let (_, location) = authorize(&client, &base, &[]).await;
+    let envelope = request_envelope(&location);
+    let (status, candidates) = preview_candidates(
+        &client,
+        &base,
+        fixture.workspace,
+        &fixture.owner_jwt,
+        &envelope,
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert!(candidates.contains(&connection_id), "{candidates:?}");
+
+    // A waiting static connection has a pairing deadline too, but the consent
+    // deadline cell is the OAuth row's only: absent on create, list and detail.
+    let (status, static_value, _, text) = create_hosted(
+        &client,
+        &base,
+        fixture.workspace,
+        &fixture.owner_jwt,
+        create_body("static_bearer"),
+    )
+    .await;
+    assert_eq!(status, 201, "{text}");
+    let static_connection = &static_value["connection"];
+    assert_eq!(static_connection["status"], json!("pairing_pending"));
+    assert!(
+        static_connection.get("authorizationExpiresAtMs").is_none(),
+        "{text}"
+    );
+    let (_, list, list_text) =
+        list_hosted(&client, &base, fixture.workspace, Some(&fixture.owner_jwt)).await;
+    let static_row = list["connections"]
+        .as_array()
+        .expect("rows")
+        .iter()
+        .find(|row| row["id"] == static_connection["id"])
+        .expect("the static connection is listed");
+    assert!(
+        static_row.get("authorizationExpiresAtMs").is_none(),
+        "{list_text}"
+    );
+    let (status, detail, detail_text) = workspace_call(
+        &client,
+        reqwest::Method::GET,
+        format!(
+            "{base}/v1/workspaces/{}/hosted-agent-connections/{}",
+            fixture.workspace,
+            static_connection["id"].as_str().expect("id")
+        ),
+        Some(&fixture.owner_jwt),
+        None,
+    )
+    .await;
+    assert_eq!(status, 200, "{detail_text}");
+    assert!(
+        detail["connection"]
+            .get("authorizationExpiresAtMs")
+            .is_none(),
+        "{detail_text}"
+    );
+}
+
+/// OA-T2 · the issue's end-to-end walk — create over HTTP → the consent preview
+/// lists it → approve → code exchange → `tools/list` and the first `tools/call`
+/// → disconnect on the static arm's route. Red wherever the chain breaks: a
+/// create that is not a candidate, a consent that does not bind it, an exchange
+/// that does not activate it, or a disconnect that leaves its credential live.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn oa_t2_a_created_oauth_connection_walks_from_create_to_its_first_tool_call() {
+    ensure_schema_and_roles();
+    let super_pool = superuser_pool().await;
+    let fixture = seed(&super_pool).await;
+    let client = client();
+    let base = start_server(momo_app_pool().await, true).await;
+
+    let (connection_id, agent) =
+        create_oauth_connection(&client, &base, fixture.workspace, &fixture.owner_jwt).await;
+
+    let scopes = ["agent:port:connect", "agent:inbox:read", "messages:read"];
+    let scope_param = scopes.join(" ");
+    let (status, location) = authorize(&client, &base, &[("scope", &scope_param)]).await;
+    assert_eq!(status, 302, "{location}");
+    let envelope = request_envelope(&location);
+    let (status, candidates) = preview_candidates(
+        &client,
+        &base,
+        fixture.workspace,
+        &fixture.owner_jwt,
+        &envelope,
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert!(candidates.contains(&connection_id), "{candidates:?}");
+    let (status, decision) = decide(
+        &client,
+        &base,
+        &fixture,
+        &fixture.owner_jwt,
+        "approve",
+        json!({
+            "request": envelope,
+            "connectionId": connection_id,
+            "approvedScopes": scopes,
+            "approvedChannelIds": [fixture.channel],
+        }),
+    )
+    .await;
+    assert_eq!(status, 200, "{decision}");
+    let code = query_param(decision["redirectTo"].as_str().expect("redirectTo"), "code")
+        .expect("approval returns a code");
+    let (status, issuance, _) = post_token(
+        &client,
+        &base,
+        &[
+            ("grant_type", "authorization_code"),
+            ("client_id", CLIENT_ID),
+            ("code", &code),
+            ("code_verifier", VERIFIER),
+            ("redirect_uri", REDIRECT_URI),
+            ("resource", &resource()),
+        ],
+    )
+    .await;
+    assert_eq!(status, 200, "{issuance}");
+    let access = issuance["access_token"]
+        .as_str()
+        .expect("access")
+        .to_string();
+
+    let (status, _, _, _) = connection_row(&super_pool, fixture.workspace, connection_id).await;
+    assert_eq!(status, "active");
+    assert!(
+        !agent_paused(&super_pool, fixture.workspace, agent).await,
+        "the exchange unpaused the dedicated agent"
+    );
+    // Past consent there is no consent deadline to report.
+    let (status, list, list_text) =
+        list_hosted(&client, &base, fixture.workspace, Some(&fixture.owner_jwt)).await;
+    assert_eq!(status, 200, "{list_text}");
+    let row = list["connections"]
+        .as_array()
+        .expect("rows")
+        .iter()
+        .find(|row| row["id"] == json!(connection_id.to_string()))
+        .expect("the connection is listed");
+    assert_eq!(row["status"], json!("active"), "{list_text}");
+    assert!(row.get("authorizationExpiresAtMs").is_none(), "{list_text}");
+
+    let (status, _, _, listing) =
+        port_call(&client, &base, Some(&access), "tools/list", json!({})).await;
+    assert_eq!(status, 200, "{}", String::from_utf8_lossy(&listing));
+    let (status, ping) = port_tool_call(
+        &client,
+        &base,
+        &access,
+        "oort_ping",
+        json!({"state": "idle"}),
+    )
+    .await;
+    assert_eq!(status, 200, "{ping}");
+    assert!(ping["result"].is_object(), "a JSON-RPC result: {ping}");
+    assert!(ping.get("error").is_none(), "{ping}");
+    assert_ne!(ping["result"]["isError"], json!(true), "{ping}");
+
+    // Disconnect takes the static arm's route and transition.
+    let (status, value, text) = workspace_call(
+        &client,
+        reqwest::Method::POST,
+        format!(
+            "{base}/v1/workspaces/{}/hosted-agent-connections/{connection_id}/disconnect",
+            fixture.workspace
+        ),
+        Some(&fixture.owner_jwt),
+        Some(json!({"artifacts": []})),
+    )
+    .await;
+    assert_eq!(status, 200, "{text}");
+    assert_eq!(value["connection"]["status"], json!("cleanup_pending"));
+    let live: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM token WHERE workspace_id=$1 AND hosted_connection_id=$2 \
+           AND revoked_at IS NULL",
+    )
+    .bind(fixture.workspace)
+    .bind(connection_id)
+    .fetch_one(&super_pool)
+    .await
+    .expect("count live credentials");
+    assert_eq!(live, 0, "access and refresh are both revoked");
+    assert!(agent_paused(&super_pool, fixture.workspace, agent).await);
+    let (status, _, _, _) = port_call(&client, &base, Some(&access), "tools/list", json!({})).await;
+    assert_eq!(status, 401, "the disconnected credential opens nothing");
+    assert_eq!(
+        audit_rows_naming(
+            &super_pool,
+            fixture.workspace,
+            &[code.as_str(), access.as_str(), VERIFIER]
+        )
+        .await,
+        0,
+        "no code, token or verifier in any audit row"
+    );
+}
+
+/// OA-T3 — a waiting OAuth connection past its deadline is `expired`: no
+/// candidate, no late approval or denial, one `expired` audit row however
+/// often it is looked at.
+///
+/// Two guards, each with its own red: the ledger predicate (direct ledger calls
+/// on an un-swept past-deadline row — red if `pairing_expires_at > now()` leaves
+/// `list_oauth_candidates_in_tx` or the `in_time` check leaves approve/deny),
+/// and the sweep (red if the preview or the list stops calling it: the status
+/// stays `pairing_pending` and no audit row appears).
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn oa_t3_a_waiting_oauth_connection_expires_by_itself_and_takes_no_late_consent() {
+    ensure_schema_and_roles();
+    let super_pool = superuser_pool().await;
+    let fixture = seed(&super_pool).await;
+    let client = client();
+    let base = start_server(momo_app_pool().await, true).await;
+
+    let (late, late_agent) =
+        create_oauth_connection(&client, &base, fixture.workspace, &fixture.owner_jwt).await;
+    let (listed, _) =
+        create_oauth_connection(&client, &base, fixture.workspace, &fixture.owner_jwt).await;
+    move_deadline_past(&super_pool, fixture.workspace, late).await;
+
+    // The ledger predicate, with no sweep in front of it.
+    {
+        let mut tx = super_pool.begin().await.expect("begin");
+        let ids: Vec<Uuid> = momo_auth::list_oauth_candidates_in_tx(&mut tx, fixture.workspace)
             .await
-            .expect("create responds");
-        assert_eq!(
-            response.status().as_u16(),
-            400,
-            "authMode {auth_mode:?} must be refused"
+            .expect("list candidates")
+            .iter()
+            .map(|candidate| candidate.connection_id)
+            .collect();
+        assert!(!ids.contains(&late), "past its deadline: {ids:?}");
+        assert!(
+            ids.contains(&listed),
+            "control, inside its deadline: {ids:?}"
         );
+        let approved = momo_auth::approve_hosted_oauth_request_in_tx(
+            &mut tx,
+            fixture.workspace,
+            late,
+            fixture.owner,
+            &signed_claims(&["agent:port:connect"]),
+            &["agent:port:connect".to_string()],
+            &[],
+        )
+        .await
+        .expect("approve runs");
+        assert_eq!(
+            approved.map(|_| ()),
+            Err(momo_auth::HostedOauthRefusal::DeadlinePassed)
+        );
+        let denied = momo_auth::deny_hosted_oauth_request_in_tx(
+            &mut tx,
+            fixture.workspace,
+            late,
+            fixture.owner,
+            &signed_claims(&["agent:port:connect"]),
+        )
+        .await
+        .expect("deny runs");
+        assert_eq!(
+            denied.map(|_| ()),
+            Err(momo_auth::HostedOauthRefusal::DeadlinePassed)
+        );
+        tx.rollback().await.expect("rollback");
+    }
+    let (status, _, _, _) = connection_row(&super_pool, fixture.workspace, late).await;
+    assert_eq!(
+        status, "pairing_pending",
+        "the ledger refusal moves nothing"
+    );
+
+    // The sweep: the consent preview expires it, once.
+    let (_, location) = authorize(&client, &base, &[]).await;
+    let envelope = request_envelope(&location);
+    for _ in 0..2 {
+        let (status, candidates) = preview_candidates(
+            &client,
+            &base,
+            fixture.workspace,
+            &fixture.owner_jwt,
+            &envelope,
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert!(!candidates.contains(&late), "{candidates:?}");
+        assert!(candidates.contains(&listed), "{candidates:?}");
+    }
+    let (status, _, _, _) = connection_row(&super_pool, fixture.workspace, late).await;
+    assert_eq!(status, "expired");
+    assert_eq!(
+        audit_count(
+            &super_pool,
+            fixture.workspace,
+            "hosted_agent.connection.expired",
+            late
+        )
+        .await,
+        1,
+        "expired once, audited once"
+    );
+    assert!(agent_paused(&super_pool, fixture.workspace, late_agent).await);
+
+    // A late approval and a late denial are refused and write nothing.
+    let requests = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM hosted_oauth_authorization_request WHERE workspace_id=$1",
+        )
+        .bind(fixture.workspace)
+        .fetch_one(&super_pool)
+        .await
+        .expect("count authorization requests")
+    };
+    let before = requests().await;
+    for verb in ["approve", "deny"] {
+        let (status, body) = decide(
+            &client,
+            &base,
+            &fixture,
+            &fixture.owner_jwt,
+            verb,
+            json!({
+                "request": envelope,
+                "connectionId": late,
+                "approvedScopes": ["agent:port:connect"],
+                "approvedChannelIds": [],
+            }),
+        )
+        .await;
+        assert_eq!(status, 409, "{verb}: {body}");
+    }
+    assert_eq!(requests().await, before);
+    assert!(connection_tokens(&super_pool, fixture.workspace, late)
+        .await
+        .is_empty());
+
+    // The admin list sweeps too.
+    move_deadline_past(&super_pool, fixture.workspace, listed).await;
+    let (status, list, text) =
+        list_hosted(&client, &base, fixture.workspace, Some(&fixture.owner_jwt)).await;
+    assert_eq!(status, 200, "{text}");
+    let shown = list["connections"]
+        .as_array()
+        .expect("connections")
+        .iter()
+        .find(|row| row["id"] == json!(listed.to_string()))
+        .expect("the connection is listed")
+        .clone();
+    assert_eq!(shown["status"], json!("expired"), "{shown}");
+    assert_eq!(
+        audit_count(
+            &super_pool,
+            fixture.workspace,
+            "hosted_agent.connection.expired",
+            listed
+        )
+        .await,
+        1
+    );
+    assert_eq!(
+        audit_rows_naming(&super_pool, fixture.workspace, &SECRET_PREFIXES).await,
+        0
+    );
+}
+
+/// OA-T4 — the mode is chosen once. On an `oauth` connection: regenerating a
+/// pairing challenge is refused with the closed code and changes nothing; a
+/// static confirm mints nothing and changes nothing (also after consent and
+/// past the deadline — the static arm's `detected` expiry must not touch it);
+/// a failed exchange leaves no static path; the generic credential API refuses
+/// the dedicated member. And the reverse: a static connection is never an OAuth
+/// consent target.
+///
+/// Red if the route's mode check goes (the ledger answers a code-less 409),
+/// if the ledger's goes (the direct `regenerate_pairing_in_tx` call below
+/// revokes and then trips migration 074's CHECK), or if
+/// `expire_stale_detected_in_tx` loses its `auth_mode` predicate (the consented
+/// row turns `expired`).
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn oa_t4_an_oauth_connection_has_no_static_path_and_no_mode_change() {
+    ensure_schema_and_roles();
+    let super_pool = superuser_pool().await;
+    let fixture = seed(&super_pool).await;
+    let client = client();
+    let base = start_server(momo_app_pool().await, true).await;
+    let (connection_id, agent) =
+        create_oauth_connection(&client, &base, fixture.workspace, &fixture.owner_jwt).await;
+    let connection_url = |tail: &str| {
+        format!(
+            "{base}/v1/workspaces/{}/hosted-agent-connections/{connection_id}{tail}",
+            fixture.workspace
+        )
+    };
+    let regenerate_url = connection_url("/pairing-challenge/regenerate");
+    let confirm_url = connection_url("/confirm");
+    let confirm_body = |auth_mode: &str| {
+        json!({
+            "agentMemberId": agent,
+            "audience": AUDIENCE,
+            "approvedChannelIds": [],
+            "approvedScopes": ["agent:port:connect"],
+            "authMode": auth_mode,
+        })
+    };
+    let post = |url: &str, body: Option<Value>| {
+        workspace_call(
+            &client,
+            reqwest::Method::POST,
+            url.to_string(),
+            Some(fixture.owner_jwt.as_str()),
+            body,
+        )
+    };
+
+    let waiting = connection_row(&super_pool, fixture.workspace, connection_id).await;
+    let (status, value, text) = post(&regenerate_url, None).await;
+    assert_eq!(status, 409, "{text}");
+    assert_eq!(value["error"]["code"], json!("hosted_oauth_no_pairing"));
+    let (status, _, text) = post(&confirm_url, Some(confirm_body("static_bearer"))).await;
+    assert_eq!(status, 409, "{text}");
+    let (status, _, text) = post(&confirm_url, Some(confirm_body("oauth"))).await;
+    assert_eq!(status, 400, "the confirm route has no oauth arm: {text}");
+    assert_eq!(
+        connection_row(&super_pool, fixture.workspace, connection_id).await,
+        waiting,
+        "nothing about the waiting connection moved"
+    );
+    assert!(
+        connection_tokens(&super_pool, fixture.workspace, connection_id)
+            .await
+            .is_empty()
+    );
+
+    // The ledger refuses on its own too, before its revoke: the other two
+    // callers of `regenerate_pairing_in_tx` do not pass through the route.
+    {
+        let mut tx = super_pool.begin().await.expect("begin");
+        let outcome =
+            momo_auth::regenerate_pairing_in_tx(&mut tx, fixture.workspace, connection_id)
+                .await
+                .expect("regenerate runs without tripping the shape CHECK");
+        assert!(
+            matches!(outcome, momo_auth::HostedMutation::WrongState),
+            "{outcome:?}"
+        );
+        tx.rollback().await.expect("rollback");
     }
 
-    let after: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM hosted_agent_connection WHERE workspace_id = $1")
-            .bind(fixture.workspace)
-            .fetch_one(&super_pool)
-            .await
-            .expect("count connections");
+    // Consent (→ detected), then the deadline passes: a static confirm must
+    // neither expire nor credential the consented connection.
+    let (_, location) = authorize(&client, &base, &[]).await;
+    let (status, decision) = decide(
+        &client,
+        &base,
+        &fixture,
+        &fixture.owner_jwt,
+        "approve",
+        json!({
+            "request": request_envelope(&location),
+            "connectionId": connection_id,
+            "approvedScopes": ["agent:port:connect"],
+            "approvedChannelIds": [],
+        }),
+    )
+    .await;
+    assert_eq!(status, 200, "{decision}");
+    let code =
+        query_param(decision["redirectTo"].as_str().expect("redirectTo"), "code").expect("a code");
+    move_deadline_past(&super_pool, fixture.workspace, connection_id).await;
+    let consented = connection_row(&super_pool, fixture.workspace, connection_id).await;
+    assert_eq!(consented.0, "detected");
+    let (status, _, text) = post(&confirm_url, Some(confirm_body("static_bearer"))).await;
+    assert_eq!(status, 409, "{text}");
     assert_eq!(
-        before, after,
-        "a refused create leaves no connection behind"
+        connection_row(&super_pool, fixture.workspace, connection_id).await,
+        consented,
+        "a static confirm leaves a consented OAuth connection as it found it"
     );
+
+    // A failed exchange has nowhere to fall back to.
+    let (status, body, _) = post_token(
+        &client,
+        &base,
+        &[
+            ("grant_type", "authorization_code"),
+            ("client_id", CLIENT_ID),
+            ("code", &code),
+            (
+                "code_verifier",
+                "not-the-verifier-the-challenge-names-0123456789abcdef",
+            ),
+            ("redirect_uri", REDIRECT_URI),
+            ("resource", &resource()),
+        ],
+    )
+    .await;
+    assert_eq!(status, 400, "{body}");
+    let (status, value, text) = post(&regenerate_url, None).await;
+    assert_eq!(status, 409, "{text}");
+    assert_eq!(value["error"]["code"], json!("hosted_oauth_no_pairing"));
+    assert!(
+        connection_tokens(&super_pool, fixture.workspace, connection_id)
+            .await
+            .iter()
+            .all(|class| class != "hosted_active"),
+        "no static credential on an oauth connection"
+    );
+
+    // The generic credential API does not mint for the dedicated member (D4).
+    let (status, value, text) = post(
+        &format!(
+            "{base}/v1/workspaces/{}/agents/{agent}/credentials",
+            fixture.workspace
+        ),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(status, 409, "{text}");
+    assert_eq!(value["error"]["code"], json!("hosted_connection_managed"));
+
+    // The mode itself never moved.
+    let (_, mode, _, _) = connection_row(&super_pool, fixture.workspace, connection_id).await;
+    assert_eq!(mode, "oauth");
+
+    // The reverse: a static connection is no OAuth consent target.
+    let before = connection_row(&super_pool, fixture.workspace, fixture.static_connection).await;
+    let (_, location) = authorize(&client, &base, &[]).await;
+    let (status, body) = decide(
+        &client,
+        &base,
+        &fixture,
+        &fixture.owner_jwt,
+        "approve",
+        json!({
+            "request": request_envelope(&location),
+            "connectionId": fixture.static_connection,
+            "approvedScopes": ["agent:port:connect"],
+            "approvedChannelIds": [],
+        }),
+    )
+    .await;
+    assert_eq!(status, 404, "{body}");
+    assert_eq!(
+        connection_row(&super_pool, fixture.workspace, fixture.static_connection).await,
+        before
+    );
+}
+
+/// OA-T5 — `oauthAvailable` is read by a logged-in workspace admin and nobody
+/// else; a disabled server omits it. Red if the list stops requiring an admin
+/// (a member reads it), or if the cell is written while the switch is off.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn oa_t5_oauth_available_is_read_by_a_logged_in_admin_only() {
+    ensure_schema_and_roles();
+    let super_pool = superuser_pool().await;
+    let fixture = seed(&super_pool).await;
+    let client = client();
+    let enabled = start_server(momo_app_pool().await, true).await;
+    let disabled = start_server(momo_app_pool().await, false).await;
+
+    let (status, list, text) = list_hosted(
+        &client,
+        &enabled,
+        fixture.workspace,
+        Some(&fixture.owner_jwt),
+    )
+    .await;
+    assert_eq!(status, 200, "{text}");
+    assert_eq!(list["oauthAvailable"], json!(true), "{text}");
+
+    for (label, jwt) in [
+        ("member", Some(fixture.member_jwt.as_str())),
+        ("no credential", None),
+        ("not a credential", Some("not-a-token")),
+    ] {
+        let (status, _, text) = list_hosted(&client, &enabled, fixture.workspace, jwt).await;
+        assert!(status == 401 || status == 403, "{label}: {status} {text}");
+        assert!(!text.contains("oauthAvailable"), "{label}: {text}");
+    }
+
+    let (status, list, text) = list_hosted(
+        &client,
+        &disabled,
+        fixture.workspace,
+        Some(&fixture.owner_jwt),
+    )
+    .await;
+    assert_eq!(status, 200, "{text}");
+    assert!(list.get("oauthAvailable").is_none(), "{text}");
+}
+
+/// The issue's tenancy line — another workspace's waiting connection is no
+/// candidate and cannot be approved. The route half runs as `momo_app` under
+/// FORCE RLS; the ledger half runs on the superuser pool, where RLS does not
+/// bind, so the `workspace_id = $1` predicates themselves are tested (red if
+/// either leaves `list_oauth_candidates_in_tx` or the approve lock).
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn a_waiting_oauth_connection_is_invisible_to_another_workspace() {
+    ensure_schema_and_roles();
+    let super_pool = superuser_pool().await;
+    let ours = seed(&super_pool).await;
+    let theirs = seed(&super_pool).await;
+    let client = client();
+    let base = start_server(momo_app_pool().await, true).await;
+    let (foreign, _) =
+        create_oauth_connection(&client, &base, theirs.workspace, &theirs.owner_jwt).await;
+    let foreign_before = connection_row(&super_pool, theirs.workspace, foreign).await;
+
+    let (_, location) = authorize(&client, &base, &[]).await;
+    let envelope = request_envelope(&location);
+    let (status, candidates) =
+        preview_candidates(&client, &base, ours.workspace, &ours.owner_jwt, &envelope).await;
+    assert_eq!(status, 200);
+    assert!(!candidates.contains(&foreign), "{candidates:?}");
+    assert!(
+        candidates.contains(&ours.oauth_connection),
+        "control: {candidates:?}"
+    );
+    let (status, body) = decide(
+        &client,
+        &base,
+        &ours,
+        &ours.owner_jwt,
+        "approve",
+        json!({
+            "request": envelope,
+            "connectionId": foreign,
+            "approvedScopes": ["agent:port:connect"],
+            "approvedChannelIds": [],
+        }),
+    )
+    .await;
+    assert_eq!(status, 404, "{body}");
+    assert_eq!(
+        connection_row(&super_pool, theirs.workspace, foreign).await,
+        foreign_before
+    );
+    // Our admin cannot address their workspace at all.
+    let (status, _) =
+        preview_candidates(&client, &base, theirs.workspace, &ours.owner_jwt, &envelope).await;
+    assert!(status == 403 || status == 404, "{status}");
+
+    {
+        let mut tx = super_pool.begin().await.expect("begin");
+        let ids: Vec<Uuid> = momo_auth::list_oauth_candidates_in_tx(&mut tx, ours.workspace)
+            .await
+            .expect("list candidates")
+            .iter()
+            .map(|candidate| candidate.connection_id)
+            .collect();
+        assert!(!ids.contains(&foreign), "{ids:?}");
+        assert!(ids.contains(&ours.oauth_connection), "control: {ids:?}");
+        let approved = momo_auth::approve_hosted_oauth_request_in_tx(
+            &mut tx,
+            ours.workspace,
+            foreign,
+            ours.owner,
+            &signed_claims(&["agent:port:connect"]),
+            &["agent:port:connect".to_string()],
+            &[],
+        )
+        .await
+        .expect("approve runs");
+        assert_eq!(
+            approved.map(|_| ()),
+            Err(momo_auth::HostedOauthRefusal::NotFound)
+        );
+        tx.rollback().await.expect("rollback");
+    }
+
+    // Positive control: their own admin sees it.
+    let (status, candidates) = preview_candidates(
+        &client,
+        &base,
+        theirs.workspace,
+        &theirs.owner_jwt,
+        &envelope,
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert!(candidates.contains(&foreign), "{candidates:?}");
 }
 
 // ---------------------------------------------------------------------------

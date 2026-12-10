@@ -30,24 +30,25 @@ use axum::{Extension, Json};
 use momo_auth::Principal;
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_messaging::{
-    active_workspace_role, create_group_dm_in_tx, list_direct_messages, normalize_group_dm_name,
-    open_direct_message_in_tx, rename_group_dm_in_tx, validate_client_request_id,
-    validate_direct_message_target, validate_group_dm_recipient_count, CreatedGroupDm,
-    DirectMessage, GroupDmCapExceeded, OpenedDirectMessage, RenamedGroupDm,
+    active_workspace_role, commit_group_dm_in_tx, list_direct_messages, normalize_group_dm_name,
+    open_direct_message_in_tx, prepare_group_dm_in_tx, rename_group_dm_in_tx,
+    validate_client_request_id, validate_direct_message_target, validate_group_dm_recipient_count,
+    DirectMessage, GroupDmCapExceeded, OpenedDirectMessage, PreparedGroupDm, RenamedGroupDm,
 };
 use serde_json::{json, Value};
 
 use crate::auth::FullPersonSession;
 use crate::dto::{
     ChannelDto, CreateGroupDirectMessageRequest, CreateGroupDirectMessageResponse,
-    OpenDirectMessageRequest, OpenDirectMessageResponse, UpdateGroupDirectMessageResponse,
-    WorkspaceChannelsResponse,
+    GroupDmAgentRequestDto, OpenDirectMessageRequest, OpenDirectMessageResponse,
+    UpdateGroupDirectMessageResponse, WorkspaceChannelsResponse,
 };
 use crate::error::ApiError;
 use crate::rate_limit::{record_group_dm_denial, too_many_requests};
+use crate::routes::dm_agents::PreAdmissionCreated;
 use crate::routes::shared::{
-    agent_tenant_tx, audit_via_token_id, path_uuid, require_human, settle_db, workspace_scope,
-    DbRejectable,
+    agent_tenant_tx, audit_via_token_id, epoch_ms, path_uuid, require_human, settle_db,
+    workspace_scope, DbRejectable,
 };
 use crate::AppState;
 
@@ -55,6 +56,34 @@ const CREATE_HUMAN_ONLY: &str = "creating a group DM requires a human bearer";
 const RENAME_HUMAN_ONLY: &str = "renaming a group DM requires a human bearer";
 const AUDIT_GROUP_DM_CREATED: &str = "dm.group.created";
 const AUDIT_GROUP_DM_RENAMED: &str = "dm.group.renamed";
+const GROUP_DM_AGENT_NOT_CALLABLE_CODE: &str = "group_dm_agent_not_callable";
+const GROUP_DM_AGENT_NOT_CALLABLE_MESSAGE: &str =
+    "one or more selected agents cannot be invited to this conversation";
+
+/// Uniform refusal for any active workspace agent the creator cannot currently
+/// invoke (personal agent, non-owner `owner_only`/connector agent, paused,
+/// pending classification, stopped trial, disconnected/unconfirmed hosted —
+/// ADR-0221 D7). Byte-identical so callers cannot probe another person's agent.
+fn agent_not_callable_error() -> ApiError {
+    ApiError::coded(
+        StatusCode::BAD_REQUEST,
+        GROUP_DM_AGENT_NOT_CALLABLE_CODE,
+        GROUP_DM_AGENT_NOT_CALLABLE_MESSAGE,
+    )
+}
+
+fn agent_request_dto(request: &PreAdmissionCreated) -> GroupDmAgentRequestDto {
+    GroupDmAgentRequestDto {
+        admission_id: request.admission_id.to_string(),
+        agent_member_id: request.agent_member_id.to_string(),
+        approval_ids: request
+            .approval_ids
+            .iter()
+            .map(|id| id.to_string())
+            .collect(),
+        expires_at_ms: epoch_ms(request.expires_at),
+    }
+}
 
 /// Second layer behind the closed route tables: refuse non-human principals
 /// and narrow human tokens (`push_action`, `push_fetch`, developer tokens) that
@@ -263,12 +292,14 @@ pub async fn create_group(
     let via_token_id = audit_via_token_id(&principal);
     let caps = state.rate_limit.config.group_dm_creation_caps();
     let rate_limit = state.rate_limit.clone();
+    let state_tx = state.clone();
     let actor_member_id = principal.member_id;
 
     enum CreateGroupTxOutcome {
         Settled {
             channel: DirectMessage,
             created: bool,
+            agent_requests: Vec<PreAdmissionCreated>,
         },
         RateLimited(GroupDmCapExceeded),
     }
@@ -281,7 +312,7 @@ pub async fn create_group(
                 else {
                     return Ok(Err(not_a_workspace_member()));
                 };
-                match create_group_dm_in_tx(
+                match prepare_group_dm_in_tx(
                     conn,
                     workspace_id,
                     actor_member_id,
@@ -298,51 +329,88 @@ pub async fn create_group(
                 )
                 .await?
                 {
-                    CreatedGroupDm::Created { channel } => {
+                    PreparedGroupDm::Ready(ready) => {
+                        // ADR-0221 D7: prove EVERY selected agent before the first write so
+                        // any invocation refusal commits 0 rooms, 0 memberships, and 0 requests.
+                        let proved_agents =
+                            match crate::routes::agent_mentions::prove_group_dm_agents_in_tx(
+                                conn,
+                                &state_tx,
+                                workspace_id,
+                                actor_member_id,
+                                &ready.agent_ids,
+                            )
+                            .await?
+                            {
+                                Some(agents) => agents,
+                                None => return Ok(Err(agent_not_callable_error())),
+                            };
+                        let committed = commit_group_dm_in_tx(conn, &ready).await?;
+                        let mut agent_requests = Vec::with_capacity(proved_agents.len());
+                        for agent in &proved_agents {
+                            let req = crate::routes::dm_agents::propose_pre_admission_in_tx(
+                                conn,
+                                workspace_id,
+                                committed.channel.id,
+                                actor_member_id,
+                                &committed.creator_name,
+                                agent,
+                            )
+                            .await?;
+                            agent_requests.push(req);
+                        }
                         write_audit(
                             conn,
                             &AuditEntry::new(workspace_id, AUDIT_GROUP_DM_CREATED)
                                 .by(actor_member_id)
-                                .target("channel", channel.id)
+                                .target("channel", committed.channel.id)
                                 .via_token(via_token_id)
                                 .with_schema(
                                     "momo.dm.group.created.v1",
                                     json!({
-                                        "member_count": channel.member_ids.len(),
-                                        "has_name": channel.name.is_some(),
+                                        "member_count": committed.channel.member_ids.len(),
+                                        "has_name": committed.channel.name.is_some(),
                                     }),
                                 ),
                         )
                         .await?;
                         Ok(Ok(CreateGroupTxOutcome::Settled {
-                            channel,
+                            channel: committed.channel,
                             created: true,
+                            agent_requests,
                         }))
                     }
-                    CreatedGroupDm::Replayed { channel } => Ok(Ok(CreateGroupTxOutcome::Settled {
-                        channel,
-                        created: false,
-                    })),
-                    CreatedGroupDm::RateLimited(exceeded) => {
+                    PreparedGroupDm::Replayed { channel } => {
+                        let agent_requests = crate::routes::dm_agents::load_pre_admissions_in_tx(
+                            conn,
+                            workspace_id,
+                            channel.id,
+                            actor_member_id,
+                        )
+                        .await?;
+                        Ok(Ok(CreateGroupTxOutcome::Settled {
+                            channel,
+                            created: false,
+                            agent_requests,
+                        }))
+                    }
+                    PreparedGroupDm::RateLimited(exceeded) => {
                         Ok(Ok(CreateGroupTxOutcome::RateLimited(exceeded)))
                     }
-                    CreatedGroupDm::RequestConflict => Ok(Err(ApiError::coded(
+                    PreparedGroupDm::RequestConflict => Ok(Err(ApiError::coded(
                         StatusCode::CONFLICT,
                         "group_dm_request_conflict",
                         "clientRequestId was already used with a different request",
                     ))),
-                    CreatedGroupDm::ReplayUnavailable => Ok(Err(ApiError::coded(
+                    PreparedGroupDm::ReplayUnavailable => Ok(Err(ApiError::coded(
                         StatusCode::CONFLICT,
                         "group_dm_replay_unavailable",
                         "group conversation is no longer accessible",
                     ))),
-                    CreatedGroupDm::RecipientNotFound => Ok(Err(ApiError::not_found(
+                    PreparedGroupDm::RecipientNotFound => Ok(Err(ApiError::not_found(
                         "active workspace member not found",
                     ))),
-                    CreatedGroupDm::AgentsNotSupportedYet => Ok(Err(ApiError::bad_request(
-                        "agents cannot be included when creating a group DM yet",
-                    ))),
-                    CreatedGroupDm::NoHumanRecipient => Ok(Err(ApiError::bad_request(
+                    PreparedGroupDm::NoHumanRecipient => Ok(Err(ApiError::bad_request(
                         "group DM requires at least one other human recipient",
                     ))),
                 }
@@ -355,7 +423,11 @@ pub async fn create_group(
             record_group_dm_denial(&state, &principal, exceeded).await;
             Ok(too_many_requests(exceeded.retry_after_seconds))
         }
-        CreateGroupTxOutcome::Settled { channel, created } => {
+        CreateGroupTxOutcome::Settled {
+            channel,
+            created,
+            agent_requests,
+        } => {
             if created {
                 state
                     .rate_limit
@@ -372,7 +444,7 @@ pub async fn create_group(
                 Json(CreateGroupDirectMessageResponse {
                     channel: channel_dto(&channel),
                     created,
-                    agent_requests: Vec::new(),
+                    agent_requests: agent_requests.iter().map(agent_request_dto).collect(),
                 }),
             )
                 .into_response())
@@ -949,6 +1021,8 @@ mod tests {
             "isGroup:",
             "CreateGroupDirectMessageRequest:",
             "CreateGroupDirectMessageResponse:",
+            "GroupDmAgentRequest:",
+            "group_dm_agent_not_callable",
             "UpdateGroupDirectMessageRequest:",
             "UpdateGroupDirectMessageResponse:",
             "RATE_LIMIT_GROUP_DM_CREATE_PER_MEMBER",
