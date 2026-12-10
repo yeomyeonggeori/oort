@@ -80,6 +80,14 @@ window-vibrancy = "0.6"
 # backend under tauri-plugin-notification, so no crate is added, only this edge (and the NOTICE
 # row). MIT OR Apache-2.0.
 mac-notification-sys = "0.6"
+# The OS's own notification decision (#2684): `UNUserNotificationCenter`'s settings read and
+# authorization request (`src/notification_auth.rs`), so a macOS denial stops reading as
+# `granted`. Both crates are already in the graph (objc2-user-notifications 0.3.2 under
+# objc2-ui-kit, block2 0.6.2 under objc2-foundation and others), so no crate is added: these are two
+# dependency edges, and objc2-user-notifications gains its own `bitflags` and `block2` edges for the
+# two features (and NOTICE rows). Zlib OR Apache-2.0 OR MIT / MIT.
+objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNNotificationSettings", "UNUserNotificationCenter"] }
+block2 = { version = "0.6", default-features = false, features = ["std"] }
 # The menu-bar icon and its menu (#5193): built in Rust only (`src/tray.rs`), macOS only (the other
 # desktops get no tray in this stage). `tray-icon` is tauri's own optional edge to the `tray-icon`
 # crate, which `Cargo.lock` already carries (0.24.1, MIT OR Apache-2.0), so this is a feature flag

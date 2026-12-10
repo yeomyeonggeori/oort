@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 // SH-12d-w (#2335): 0 agents → FirstAgentStage ≤2s, backstop 0.
 // 1 agent → kickoff hold + opener path unchanged.
+// #6725: 온보딩(첫 에이전트)이 앱보다 먼저다. 끝내거나 건너뛴 뒤 첫 대화가 서고 킥오프가
+// 그때 결정된다 — 에이전트 0명이면 홀드가 2초 안에 풀리고 backstop 0, 1명이면 밴드가 선다.
 
 import {
   act,
@@ -36,6 +38,7 @@ import { koreanLocale } from "@/testing/koLocale";
 import { WelcomeKickoffStage } from "./WelcomeKickoffStage";
 import {
   clearAllFirstAgentMarkers,
+  writeFirstAgentMarker,
 } from "./firstAgentStore";
 import { clearFreshSignup } from "./freshSignup";
 import { recordFreshSignupFirstRun } from "./freshSignupFirstRun";
@@ -326,15 +329,38 @@ function WelcomeTimeline(props: {
   );
 }
 
+/** App.tsx 의 갈래 그대로: 온보딩이 서 있으면 앱(타임라인)은 마운트되지 않는다. */
+let rejudgeSurface: (() => void) | null = null;
+
 function AfterClaimSurface(props: {
   directory: ReturnType<typeof makeDirectory>;
 }): ReactElement {
   useSyncExternalStore(subscribeFirstRun, peekKickoffSettled, peekKickoffSettled);
+  const [, setTick] = useState(0);
+  useLayoutEffect(() => {
+    rejudgeSurface = () => setTick((n) => n + 1);
+    return () => {
+      rejudgeSurface = null;
+    };
+  }, []);
   const firstRun = decide();
   if (firstRun === "first-agent") {
-    return createElement(FirstAgentStage, { onContinue: () => undefined });
+    return createElement(FirstAgentStage, { onContinue: () => setTick((n) => n + 1) });
   }
   return createElement(WelcomeTimeline, { directory: props.directory });
+}
+
+/** 온보딩을 끝내거나 건너뛴 다음: 게이트를 다시 묻고, 선 첫 대화의 채널 구독을 연다. */
+async function leaveOnboarding(kind: "done" | "skipped"): Promise<void> {
+  await act(async () => {
+    writeFirstAgentMarker(WS, kind);
+    rejudgeSurface?.();
+  });
+  await settle();
+  await act(async () => {
+    rail.handlers?.onSubscribed({ recovered: false });
+  });
+  await settle();
 }
 
 async function settle(): Promise<void> {
@@ -511,12 +537,21 @@ afterEach(() => {
 });
 
 describe("no-active-agent hold (#2335)", () => {
-  it("0 agents after claim/login: FirstAgentStage within 2s, backstop 0 times", async () => {
+  it("0 agents after claim/login: FirstAgentStage first, then the app within 2s, backstop 0 times", async () => {
     vi.useFakeTimers();
     recordFreshSignupFirstRun(session);
-    expect(decide()).toBe("kickoff-hold");
+    expect(decide()).toBe("first-agent");
 
     const root = await mountAfterClaim(makeDirectory([humanMember()]));
+
+    // 온보딩이 먼저 선다(#6725): 첫 대화 · 킥오프는 아직 마운트되지 않는다.
+    expect(root.querySelector("[data-testid='first-agent-stage']")).not.toBeNull();
+    expect(root.textContent).toContain(koLocale.service.formatMessage(LOCAL_AGENT_STAGE_KEYS.title));
+    expect(root.querySelector("[data-testid='welcome-kickoff-stage']")).toBeNull();
+    expect(peekKickoffSettled()).toBe(false);
+
+    await leaveOnboarding("skipped");
+    expect(decide()).not.toBe("first-agent");
 
     await act(async () => {
       await Promise.resolve();
@@ -524,24 +559,30 @@ describe("no-active-agent hold (#2335)", () => {
     });
     await settle();
 
-    expect(root.querySelector("[data-testid='first-agent-stage']")).not.toBeNull();
-    expect(root.textContent).toContain(koLocale.service.formatMessage(LOCAL_AGENT_STAGE_KEYS.title));
+    // 에이전트 0명: 킥오프 홀드는 2초 안에 풀리고 backstop 은 한 번도 서지 않는다.
+    expect(root.querySelector("[data-testid='first-agent-stage']")).toBeNull();
     expect(root.querySelector("[data-testid='welcome-kickoff-stage']")).toBeNull();
     expect(root.querySelectorAll("[data-testid='welcome-kickoff-backstop']")).toHaveLength(
       0
     );
     expect(backstopSeen).toBe(0);
-    expect(decide()).toBe("first-agent");
+    expect(peekKickoffSettled()).toBe(true);
+    expect(decide()).toBe("app");
   });
 
-  it("1 agent: hold kept, kickoff stage mounts, opener still exits the stage", async () => {
+  it("1 agent: onboarding first, then hold kept, kickoff stage mounts, opener still exits the stage", async () => {
     vi.useFakeTimers();
     recordFreshSignupFirstRun(session);
-    expect(decide()).toBe("kickoff-hold");
+    expect(decide()).toBe("first-agent");
 
     const root = await mountAfterClaim(
       makeDirectory([humanMember(), agentMember()])
     );
+    expect(root.querySelector("[data-testid='first-agent-stage']")).not.toBeNull();
+    expect(root.querySelector("[data-testid='welcome-kickoff-stage']")).toBeNull();
+
+    await leaveOnboarding("done");
+    expect(decide()).toBe("kickoff-hold");
 
     await act(async () => {
       await Promise.resolve();

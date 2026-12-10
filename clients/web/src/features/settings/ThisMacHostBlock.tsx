@@ -32,6 +32,7 @@ import { SettingsRow } from "./shell/SettingsRow";
 import { SettingsSection } from "./shell/SettingsSection";
 import { CardBody } from "./workTierPolicy";
 import { BlockedReason } from "@/features/common/BlockedReason";
+import { THIS_MAC_QUERY_KEY } from "./deviceKeysShared";
 
 // =============================================================================
 // 이 맥 (ADR-0188 D2 · R1, #2778): the desktop's own door to becoming a work
@@ -50,8 +51,6 @@ import { BlockedReason } from "@/features/common/BlockedReason";
 
 /** The shell answers from local files and one socket call; cheap to poll. */
 const LOCAL_POLL_MS = 15_000;
-
-const THIS_MAC_QUERY_KEY = ["settings", "this-mac-host"] as const;
 
 const TITLE = "이 맥의 작업 호스트";
 const DESCRIPTION =

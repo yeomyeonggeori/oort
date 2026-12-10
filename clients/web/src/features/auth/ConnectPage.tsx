@@ -45,6 +45,7 @@ import { RuntimeBadge } from "@/app/RuntimeBadge";
 import {
   recordFirstRunPending,
   recordFreshSignupFirstRun,
+  recordLoginFirstRun,
 } from "@/features/welcome/freshSignupFirstRun";
 import { titlebarDragProps } from "@/app/sidebarPane";
 import { UpdateNotice } from "@/features/updates/UpdateNotice";
@@ -483,6 +484,8 @@ export function ConnectPage({
       if (!mountedRef.current) return;
       // 로그인에 성공한 뒤에만 기억한다(오타는 남기지 않는다). 꺼져 있으면 아무것도 쓰지 않는다.
       remembered.remember(absoluteApiBase(), email);
+      // 이미 계정이 있는 사람의 맥 앱 로그인: 이 기기에 「본 것」 표지가 없으면 온보딩이 한 번 선다(#6725).
+      recordLoginFirstRun(session);
       onLoggedIn(session);
     } catch (err) {
       if (!mountedRef.current) return;
