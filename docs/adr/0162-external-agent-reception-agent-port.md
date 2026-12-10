@@ -11,6 +11,7 @@
 - 증보: **증보 6 — 끝난 run의 죽은 job 재배달 차단·`oort_job_start` 닫힘 답·낡은 handle의 상태 배지 (2026-10-16, #3903) · Accepted (근거: 성재 제보 「그록 기준으로 지금 호출이 거절됨이라고 뜨는데 이유 분석해주고」, 위임 「남은 작업 알아서 진행해줘. 어차피 테스트니까 니가 알아서 해봐.」 2026-10-16).** 새 도구·scope·오류 코드·마이그레이션 없음. 파일 끝 「증보 6」 절.
 - 증보: **증보 7 — 그림 올리기 도구 `oort_picture_upload_begin`과 `oort_message_post.attachmentIds` (2026-11-22, #6051) · Accepted (owner 승인 「결정문서는 대충 봤어. 승인해줄게.」 2026-11-23 — 등급 2 독립 보안 검수 r1 · r2 PASS).** D3 도구 표에 한 줄. 새 scope 없음(기존 `messages:write`), 운영자 스위치가 켜졌을 때만 광고. 경계·상한·위협·수용 기준은 [ADR-0151](0151-attachments-v0-drive-contract-port.md) 증보 10이 정본이다. 파일 끝 「증보 7」 절.
 - 증보: **증보 8 — 에이전트가 스스로 고르는 반응 `oort_reaction_set`과 팀 이모티콘 이름 읽기 `oort_expression_names` (2026-11-22, #6052) · Accepted (owner 승인 「결정문서는 대충 봤어. 승인해줄게.」 2026-11-23 — 등급 2 독립 보안 검수 r1 FAIL(High 1) → 수리 → r2 PASS).** 맡은 run 안에서만·그 run의 대화 안 사람 글에만·글 하나에 1개·run 하나에 3번·눈과 체크, 그와 닮은 것(상태로 읽히는 닫힌 묶음·카드 없이 등록된 팀 이모티콘)은 못 씀. 새 scope 없음(기존 `messages:write`), 설정이 「자유롭게」일 때만 광고, REST 반응 길은 계속 닫힘. 서버가 다는 눈·체크와 끄는 설정은 [ADR-0200](0200-honest-agent-run-state-and-liveness.md) 증보 8. 파일 끝 「증보 8」 절.
+- 증보: **증보 10 — 글 출처 칸 · 깨운 까닭 `signal` · 신호 실행 도구 닫힌 목록 · 받은함 기다리는 읽기 (2026-12-10, `#6709`) · Proposed (owner 2026-12-10 결정 반영, 독립 설계(보안) 검수 · Accepted 뒤 구현 머지).** 파일 끝 「증보 10」 절([ADR-0235](0235-signals-inbound-triage-auto-pr.md) · [ADR-0171](0171-hosted-agent-doorbell-webhook.md) 증보와 함께 읽음). 본문은 고치지 않았다.
 - 역방향: 2026-10-16 **D16** — 앱(커넥터)을 붙인 호스팅 에이전트는 `agent.connector_owner_human_id` 배달 규칙을 따른다. 소유자 본인만 부를 수 있어서 D16의 「채널 승인 뒤 다른 멤버의 요청」 노출은 그 에이전트에는 열리지 않는다([ADR-0113](0113-connector-credential-plugin-boundary.md) 증보 2 E3, 구현 C-S2 #3938). D16 본문은 고치지 않았다.
 - 역방향: 2026-10-28 [ADR-0216](0216-oort-cli-terminal-access.md)(#4660)이 개인 개발자 도구에 한해 이 문장을 좁힌다. 가리키는 곳은 D4의 「shared auth는 일반 REST route-scope dispatch보다 먼저 credential class·connection·audience를 검사하고 … generic non-hosted bearer의 기존 REST 권한은 유지한다」(에이전트 자격·generic 에이전트 문)와 증보 1 A3의 「세 credential은 서로 승격되지 않는다」다. 사람이 자기 이름으로 쓰는 CLI·AI 도구는 에이전트 자격이 아니라 사람의 개발자 토큰(`momo_dev_v1`, `token_kind='dev'`)이라는 별도 문으로 붙는다. credential class에 이 개발자 토큰이 더해지고, Agent Port는 이를 모르는 문자열(`invalid_token`)로 거절하며 에이전트 자격·pairing·hosted OAuth도 그 문에 들어가지 못한다(A3와 같은 원리, 서로 승격되지 않는다). Agent Port와 generic 에이전트 자격의 본문 결정은 바꾸지 않았다. OAuth 서버를 「사람 주체」로 넓히는 일은 ADR-0216의 체크리스트(증보 대기)다. → 2026-10-28 #4700이 ADR-0216 D6 (나)로 구현했다: 내장 공개 클라이언트 `oort-cli`·고정 루프백 후보·별도 원장(migration 153)·별도 봉투 키와 코드 접두(`momo_devc_v1`)·`MOMO_DEV_LOGIN_OAUTH_ENABLED`(호스티드 flag와 독립, 기본 닫힘). 호스티드 arm의 경로·응답·접근자는 바뀌지 않았고, 이 증보 1의 별도 증보 전문은 쓰지 않았다(ADR-0216 D6이 이 면을 Accepted로 정했다). 임의 포트·`localhost`·CIMD는 여전히 증보 대기다.
 - 증보 포인터: 2026-11-12 [ADR-0222](0222-work-ledger-and-orchestrator-view.md) 증보(#5687) E3이 채널 승인의 쓰임 한 가지를 더한다. 에이전트가 방금 만든 새 채널(글 0건, 서버가 판정)에 이미 워크스페이스 멤버인 다른 에이전트를 넣을 때, 그 에이전트 connection의 승인 채널에 그 채널 하나를 올린다. 「채널 승인 권한 주체는 관리자」는 그대로다(관리자가 직접 부른 run 안이거나 관리자가 카드로 승인할 때만 실행된다. 앞의 경우 관리자는 그 넣기를 따로 확인하지 않는다). confirm·DM 승인·승인 scope는 건드리지 않고, 「새 채널」 판정에 맞지 않는 채널로 넓히는 길은 열지 않는다. owner 확인을 기다리는 줄이고(그 절의 「결재 기록」), owner가 확인하기 전에는 구현하지 않는다. 본문은 바꾸지 않았다.
@@ -853,3 +854,55 @@ D12의 `artifacts`에 키를 더한다. `additionalProperties:false`는 유지�
 승인은 기한 없이 유지하고 관리자 또는 주인이 언제든 회수한다. 승인한 관리자와 주인에게 90일마다 다시 확인하라는 알림을 보낸다. 알림은 연장·자동 만료·단계 변경을 일으키지 않는다. 낮추거나 회수하면 자격으로 직접 읽기, Agent Port의 대화·받은함, 모델 문맥, 대기 중인 전달과 게시에도 즉시 적용한다. 관리자는 자기 공간, 주인은 자기 에이전트의 읽은 자리(채널·파일 묶음·기억)와 때를 본다. 보는 사람이 지금 읽을 수 있는 자리만 이름을 보인다. 나머지는 「볼 수 없는 자리」와 때만 보이고, 본문이나 자리를 알아볼 번호는 주지 않는다. 팀원이 남의 개인 에이전트를 불러 팀 기억을 읽은 기록에는 「팀원이 부름」도 표시한다(ADR-0229 R33).
 
 팀 도우미만 자기가 없는 채널도 호출자와 답을 볼 사람들이 모두 읽을 수 있는 범위에서 찾아 읽고, 읽은 자리를 남긴다. 도우미가 답하는 방의 주변 글 문맥은 기존 독자 범위 안에서 그대로 둔다. 파일·기억의 별도 조건은 그대로다. 보관한 채널에서는 보관 전에 승인받은 단계와 지금 유효한 읽기 범위를 함께 적용한다. 보관 중에는 새 승인과 단계 올리기를 막고 낮추기와 회수는 받는다. 사람과 에이전트 모두 글을 쓸 수 없고 새 호출·알림도 생기지 않는다.
+
+---
+
+## 증보 10 (2026-12-10, #6709) — 글 출처 칸 · 깨운 까닭 `signal` · 신호 실행 도구 목록 · 받은함 기다리는 읽기
+
+- Status: **Proposed** (2026-12-10 기안, 이슈 `#6709` · 묶음 `v0.1.48`). owner의 2026-12-10 결정을 반영했다. 독립 설계(보안) 검수(Blocker 0 · High 0)와 **Accepted** 뒤에 구현 칸(`SG1` · `SG2` · `DB2`)을 머지한다([ADR-0100](0100-decision-governance.md)).
+- 관계: [ADR-0235](0235-signals-inbound-triage-auto-pr.md)(신호 모형과 닫힌 자격), [ADR-0171](0171-hosted-agent-doorbell-webhook.md) 증보(초인종 좁히기와 닷츠 닫힌 조건), [ADR-0229](0229-who-can-do-what.md) `R84` · `R85`.
+- 코드 기준 `[V]`: `track/engine` `486d6394f` (`server-rust/bins/momo-server/src/routes/agent_port_tools.rs:1310-1328` — 대화 읽기 출처 칸 부재, `server-rust/crates/momo-mcp/src/tools.rs:370-378` — `oort_inbox_read`에 기다리는 인자 부재, `server-rust/crates/momo-agent/src/thread_wake.rs:25-28` — `wake_reason` 선례).
+
+### 맥락
+
+1. 현재 `oort_conversation_read`와 `oort_inbox_read`는 글이 사람 · 에이전트 · 바깥 웹훅 중 어디서 왔는지 출처 칸을 주지 않아, 에이전트가 믿지 않는 바깥 글을 구별할 수 없다.
+2. 신호 흐름([ADR-0235](0235-signals-inbound-triage-auto-pr.md))의 일감을 배포된 루틴을 깨지 않고 전달하고, 신호 실행에 열리는 도구를 닫힌 목록으로 묶어야 한다.
+3. 늘 떠 있는 바깥 프로세스가 초인종 없이도 주기 지연 없이 받은함을 읽을 수 있는 짧은 기다리기 인자가 필요하다.
+
+### 결정
+
+1. **글마다 서버 소유 출처 칸(`SG1`)**: `oort_conversation_read`와 `oort_inbox_read`가 돌려주는 글마다 서버 소유 출처 칸(글쓴이 종류 `human` · `agent` · `service`, 바깥에서 온 글이면 주소 이름과 받는 방식)을 더한다. 서버가 DB에서 직접 채우며 도구 인자나 글 본문으로 바꿀 수 없다.
+2. **깨운 까닭 `signal` (`SG2`)**: 받은함 항목 종류는 기존 `agent_job`(맡긴 일)을 유지하고 `wakeReason`에 `signal`을 더한다(스레드 답 깨우기 `thread_reply`와 같은 방식).
+3. **신호 실행의 도구 닫힌 목록 (`SG2` · `SG3` · `GH1` · `GH2`)**: [ADR-0235](0235-signals-inbound-triage-auto-pr.md) D8의 닫힌 목록(신호 읽기 · 그 스레드 읽기 · 그 스레드에 글 쓰기 · 단계 보고 · 업무 열기 · 허용 목록 안 저장소 읽기 · 서버의 가지/PR 문 · 끝 보고)을 실행 경로에 맞게 두 층으로 강제한다(새 scope는 만들지 않고 기존 승인 scope · 채널 승인 · 유효 임대 경계를 그대로 따른다):
+   - **서버 관리 실행기(`momo-agent-worker`)**: `wakeReason = signal` 실행마다 모델 도구 스키마 조립 단계에서 닫힌 목록 밖 도구를 빼고, 호출 단계에서도 거절한다.
+   - **무상태 Agent Port(`agent_port.rs:384-389`)**: `tools/list`는 연결 단위로 계산되므로(`params: {}`), 신호 전용 도구는 유효한 `wakeReason = signal` `leaseHandle`을 필수로 받으며, **해당 `leaseHandle`이 실린 모든 `tools/call`은 닫힌 목록 밖 도구를 거절**한다. 범용 바깥 연결에서 `leaseHandle` 없이 부르는 기존 연결 도구는 연결 승인 범위로만 제한되며 이는 [ADR-0235](0235-signals-inbound-triage-auto-pr.md) 남는 위험 6에 해당한다(완전 격리가 필요하면 신호 전용 연결을 사용한다).
+4. **받은함 기다리는 읽기 (`DB2`)**: `oort_inbox_read`에 선택 인자 `waitSeconds`(최대 N초, 처음 값 최대 25초 · 기본 0초)를 더한다.
+   - 연결마다 **동시에 최대 1개**의 기다리는 읽기만 허용한다(두 번째 동시 대기는 거절 또는 `waitSeconds = 0` 즉시 반환).
+   - **대기 중 DB 연결 · 트랜잭션 점유 0**: 대기 진입 전에 DB 트랜잭션을 닫아 `PgPool` 고갈을 막는다.
+   - **인스턴스 · 워크스페이스 동시 대기 상한**: 전체 동시 대기 상한을 두고 초과 시 `waitSeconds = 0` 즉시 반환 또는 거절한다(기존 Agent Port 호출 제한과 별도로 센다).
+   - **깨어난 직후 재검증**: 대기 도중 연결 해지 · 에이전트 정지/보관 · 채널 승인 회수가 일어날 수 있으므로, 깨어난 직후 새 짧은 트랜잭션에서 연결 · 권한 · 채널 승인을 다시 확인한 뒤 항목을 돌려준다(회수됐으면 거절 또는 제외).
+   - D2의 무상태 원칙(긴 연결 · 세션 id · 서버 푸시 스트림 없음)을 유지한다: 타임아웃 뒤 클라이언트가 커서로 다시 호출한다.
+   - `[공식 원문 2026-12-10]` OpenAI MCP Events(`developers.openai.com/plugins/build/mcp-events`, `events/list` · `events/subscribe` · `events/unsubscribe`, Standard Webhooks 전달)가 닷츠를 대상으로 공식 문서화되어 있으나, Agent Port에 해당 메서드 셋을 여는 것은 [ADR-0171](0171-hosted-agent-doorbell-webhook.md) 증보의 닫힌 조건과 실측(`MD6` · `MD7`) 뒤에 별도 증보로 다룬다(이 증보 범위 밖).
+
+### 하지 않는 것
+
+- Agent Port에 긴 연결(SSE/WebSocket)이나 서버가 먼저 보내는 알림 스트림 도입(D2 유지).
+- 신호 실행에 닫힌 목록 밖 도구(개인 앱 연결 · 팀 기억 · 워크스페이스 행동 · 허용 목록 밖 저장소) 열기.
+- `oort_inbox_read` 기다리는 읽기가 대기 중 DB 연결을 쥐거나 다른 연결 · 다른 워크스페이스 · 권한 없는 채널의 변화를 알려 주기.
+
+### 불변식
+
+1. 출처 칸은 글 본문이나 `props`의 주장과 무관하게 서버가 기록한 값만 내려간다.
+2. `momo-agent-worker` 신호 실행은 모델 도구 스키마와 호출 양쪽에서, 무상태 Agent Port는 `wakeReason = signal` `leaseHandle`이 실린 모든 `tools/call`에서 닫힌 목록 밖 도구를 거절한다.
+3. 기다리는 읽기는 대기 중 DB 연결/트랜잭션 점유 0, 연결당 동시 대기 1개 및 인스턴스 · 워크스페이스 상한 준수, 본인 연결의 권한 범위 안 변화만 깨움, 깨어난 직후 연결 · 권한 · 채널 승인 재확인 후 응답한다.
+
+### 되돌리기
+
+- 출처 칸은 추가 전용 필드라 남겨도 무해하다.
+- 깨운 까닭 `signal`과 기다리는 읽기 인자는 각각 스위치로 끈다(끄면 `waitSeconds` 무시 또는 0초 즉시 반환, 신호 일감 0).
+
+### 수용 기준 (되돌리면 빨개지는 것)
+
+- **출처 칸**: 사람 글 · 에이전트 글 · 웹훅 글(본문에 위조 출처 포함)을 `oort_conversation_read`로 읽을 때 각각 서버 소유 `human` · `agent` · `service`(+ 주소 이름 · 방식)가 내려간다(출처 매핑을 빼면 빨강).
+- **신호 도구 닫힌 목록**: `momo-agent-worker` 신호 실행 스키마에 목록 밖 도구가 0이고, Agent Port에서 `wakeReason = signal` `leaseHandle`로 목록 밖 도구를 부르면 거절된다(필터를 빼면 빨강).
+- **기다리는 읽기 격리 · 동시성 · 재검증**: 타 연결 · 미승인 채널 글이 쓰여도 대기 중인 `oort_inbox_read`가 깨어나지 않으며, 대기 중 DB 풀 점유 0, 같은 연결의 2번째 동시 대기와 전체 상한 초과 요청이 제한되고, 대기 중 연결 해지 · 채널 승인 회수 시 깨어난 뒤 거절/제외된다(격리 · 상한 · 재검증 가드를 빼면 빨강).
