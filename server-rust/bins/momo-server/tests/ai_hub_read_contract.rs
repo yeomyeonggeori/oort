@@ -64,7 +64,7 @@ fn facts(brain: AgentBrain) -> AgentReadFacts {
         } else {
             CALLABLE_BY_EVERYONE
         },
-        owner: (brain == AgentBrain::Subscription).then(|| (Uuid::nil(), "성재".to_string())),
+        owner: (brain == AgentBrain::Subscription).then(|| (Uuid::nil(), "멤버 A".to_string())),
         host_online: Some(true),
         subscription_harness: (brain == AgentBrain::Subscription)
             .then_some(SubscriptionHarness::ClaudeCode),

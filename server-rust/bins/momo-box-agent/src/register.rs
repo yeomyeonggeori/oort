@@ -145,10 +145,10 @@ mod tests {
     fn the_request_is_a_member_scope_cloud_host_and_carries_the_code_once() {
         let code = PairingCode::new("  PAIR-1234  ").unwrap();
         assert_eq!(format!("{code:?}"), "PairingCode([redacted])");
-        let body = registration_request("box-1", " 성재의 클라우드 ", "KEY", code);
+        let body = registration_request("box-1", " 작업실 클라우드 ", "KEY", code);
         assert_eq!(body["scope"], "member");
         assert_eq!(body["type"], "cloud");
-        assert_eq!(body["displayName"], "성재의 클라우드");
+        assert_eq!(body["displayName"], "작업실 클라우드");
         assert_eq!(body["capabilities"]["acp"], false);
         assert_eq!(body["capabilities"]["terminal_attach"], true);
         assert_eq!(body["pairing"]["code"], "PAIR-1234");

@@ -270,7 +270,7 @@ mod tests {
             "system_prompt": "you are hermes",
             "recent_messages": [
                 {"message_id": Uuid::from_u128(6), "seq": 42, "author_member_id": Uuid::from_u128(5),
-                 "author_kind": "human", "author_display": "성재", "type": "text", "body": "@hermes 안녕"}
+                 "author_kind": "human", "author_display": "멤버 A", "type": "text", "body": "@hermes 안녕"}
             ],
             // keys this batch does not consume — must not fail the decode
             "tools": {"type": "function"},
@@ -298,7 +298,7 @@ mod tests {
         assert_eq!(payload.recent_messages.len(), 1);
         assert_eq!(
             payload.recent_messages[0].author_display.as_deref(),
-            Some("성재")
+            Some("멤버 A")
         );
     }
 

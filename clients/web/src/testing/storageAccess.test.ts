@@ -54,6 +54,7 @@ const TABLE: Readonly<Record<string, { kind: Kind; what: string; erased?: Erased
   "web:features/pwa/store.ts": { kind: "device", what: "설치 안내" },
   "web:features/pwa/sw.js": { kind: "device", what: "서비스 워커 정적 캐시(데이터 요청은 건드리지 않음)" },
   "web:features/releaseNotes/seenStore.ts": { kind: "device", what: "본 업데이트 소식" },
+  "web:features/welcome/onboardingFlowStore.ts": { kind: "device", what: "이 기기에서 온보딩을 본 표시(#6725) — 멈춘 장은 영속 슬롯(계정 것)" },
   "web:features/timeline/LongPressHint.tsx": { kind: "device", what: "길게 누르기 손버릇" },
   "web:features/timeline/linkPreviewPreference.ts": { kind: "device", what: "링크 미리 보기 접힘(모양)" },
   "web:features/workTab/jobs/useWorkJobs.ts": { kind: "device", what: "업무 탭 보기 방식" },

@@ -90,9 +90,19 @@ export function callFailureMessage(error: unknown): FailureMessage {
     case "spawn_prompt_invalid":
     case "spawn_slash_command":
     case "spawn_label_invalid":
-    case "spawn_tool_invalid":
     case "spawn_folder_required":
       return { key: "auth.personalCall.promptInvalid" };
+    // The client signs the tool key it derives (`toolKeyForHarness`), so the
+    // server's `work tool is not registered or enabled` is what this code means
+    // in practice (#6739).
+    case "spawn_tool_invalid":
+      return { key: "auth.personalCall.toolDisabled" };
+    // The agent's classification is not settled as personal yet (ADR-0198 증보 3 D8).
+    case "classification_pending":
+      return { key: "auth.personalCall.classificationPending" };
+    // A personal agent in a group DM without its consent.
+    case "dm_agent_consent_required":
+      return { key: "auth.personalCall.groupDmConsent" };
     case "spawn_nonce_reused":
       return { key: "auth.personalCall.nonceReused" };
     case "pool_exhausted":

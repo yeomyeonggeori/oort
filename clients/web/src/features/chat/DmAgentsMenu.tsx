@@ -10,6 +10,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/design/ui/dropdown-menu";
+import { IconButton } from "@/design/ui/icon-button";
 import { Tooltip } from "@/design/ui/tooltip";
 import { channelHeaderControlClass } from "./channelHeaderControl";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -48,14 +49,15 @@ export function DmAgentsMenu({
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <Tooltip label={formatMessage("chat.dmAgents.manage")} side="bottom" align="end">
         <DropdownMenuTrigger asChild>
-          <button
-            type="button"
+          <IconButton
+            size="default"
+            label={formatMessage("chat.dmAgents.manage")}
+            tooltip={false}
             className={channelHeaderControlClass()}
-            aria-label={formatMessage("chat.dmAgents.manage")}
             data-testid="dm-agent-menu"
           >
             <EllipsisVertical className="size-4" aria-hidden="true" />
-          </button>
+          </IconButton>
         </DropdownMenuTrigger>
       </Tooltip>
       <DropdownMenuContent align="end">

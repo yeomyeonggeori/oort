@@ -2586,7 +2586,7 @@ async fn seed_personal_agent(su: &PgPool) -> (Uuid, Uuid, Uuid) {
     let agent = Uuid::new_v4();
     sqlx::query(
         "INSERT INTO member (id, workspace_id, kind, display_name, handle) \
-         VALUES ($1, $2, 'agent', 'kwak-claude', 'kwak-claude')",
+         VALUES ($1, $2, 'agent', 'owner-claude', 'owner-claude')",
     )
     .bind(agent)
     .bind(workspace)

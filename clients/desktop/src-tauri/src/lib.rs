@@ -67,6 +67,11 @@ mod notification;
 // shows a plain banner and the web layer keeps its focus approximation.
 #[cfg(target_os = "macos")]
 mod notification_click;
+// The OS's own notification decision (#2684): read and requested through
+// `UNUserNotificationCenter` inside an app bundle, so a denial is no longer reported as
+// `granted`. macOS only; elsewhere the plugin's answer stands.
+#[cfg(target_os = "macos")]
+mod notification_auth;
 // The shell's own refresh rotation with the refresh-key proof (#3106,
 // ADR-0146 D-7 증보 #3079): the webview asks for a rotation and gets the
 // access token and a handle, never the refresh token.
@@ -133,6 +138,11 @@ mod tray;
 // 네이티브 appearance(`app_theme_set`). macOS가 아니면 둘 다 `Ok(())`다. 데스크탑 표에만 있다.
 #[cfg(desktop)]
 mod window_vibrancy;
+// Installed font family names on this Mac (#6603, 시안 8 C9 ④): zero-argument
+// CoreText family-name list (no paths, no file bytes). Private module, granted
+// only by `capabilities/fonts.json` to the local `main` webview.
+#[cfg(desktop)]
+mod installed_fonts;
 // This Mac as a work host (ADR-0188 D2 · R1, #2778): the `momo-workd` sidecar,
 // its registration and its user-only control socket. Reachable only through
 // the five `work_host_*` commands, which only `capabilities/work-host.json`
@@ -228,10 +238,12 @@ pub fn run() {
             notification::notification_show,
             notification::notification_click_supported,
             notification::notification_show_clickable,
+            notification::notification_settings_open,
             notification::dock_badge_set,
             tray::tray_status_set,
             window_vibrancy::window_vibrancy_set,
             window_vibrancy::app_theme_set,
+            installed_fonts::installed_fonts_list,
             keychain::keychain_available,
             keychain::keychain_refresh_token_handle,
             keychain::keychain_store_refresh_token,

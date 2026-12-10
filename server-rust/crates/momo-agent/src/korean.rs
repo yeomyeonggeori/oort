@@ -12,7 +12,7 @@
 //!
 //! `은(는)` is not a localised string; it is a machine declining to decide
 //! something it can decide. For a Hangul ending the choice is *fully*
-//! determined by the last syllable, and every agent 성재 actually runs — 루나,
+//! determined by the last syllable, and active agents in Korean workspaces — 루나,
 //! 오르트, 김인턴 — is named in Hangul.
 //!
 //! ## The rule, shared with the clients on purpose
@@ -135,7 +135,7 @@ pub fn attach_particle(word: &str, pair: ParticlePair) -> String {
 mod tests {
     use super::*;
 
-    /// The agents 성재 actually runs, which is the whole reason this exists.
+    /// Active Korean-named agent roster examples that motivated this rule.
     #[test]
     fn the_real_roster_reads_like_korean() {
         assert_eq!(attach_particle("루나", ParticlePair::Topic), "루나는");

@@ -131,14 +131,14 @@ describe("이름", () => {
       harness: "claude_code",
       deviceId: "oort-abcdef012345",
     });
-    expect(handleToSend("sj-bot", "kim-claude")).toBe("sj-bot");
+    expect(handleToSend("team-bot", "kim-claude")).toBe("team-bot");
     expect(
-      registerRequestBody({ ...base, typedHandle: "sj-bot", deviceLabel: "mbp" })
+      registerRequestBody({ ...base, typedHandle: "team-bot", deviceLabel: "mbp" })
     ).toEqual({
       harness: "claude_code",
       deviceId: "oort-abcdef012345",
       deviceLabel: "mbp",
-      handle: "sj-bot",
+      handle: "team-bot",
     });
   });
 
@@ -156,18 +156,18 @@ describe("이름", () => {
 
 describe("문장", () => {
   it("질문은 시안 문장이고 조사가 맞다", () => {
-    expect(confirmTitle("claude", "sj-claude")).toBe(
-      "이 맥의 Claude Code를 @sj-claude로 부를 수 있게 할까요?"
+    expect(confirmTitle("claude", "team-claude")).toBe(
+      "이 맥의 Claude Code를 @team-claude로 부를 수 있게 할까요?"
     );
     // 라틴 글자는 받침 없음으로 읽는다(저장소 규칙, koreanParticle).
-    expect(confirmTitle("codex", "sj-bot")).toBe(
-      "이 맥의 Codex를 @sj-bot로 부를 수 있게 할까요?"
+    expect(confirmTitle("codex", "team-bot")).toBe(
+      "이 맥의 Codex를 @team-bot로 부를 수 있게 할까요?"
     );
     expect(attachInstrument("영일")).toBe("영일로");
     expect(attachInstrument("민수")).toBe("민수로");
     expect(attachInstrument("한솔")).toBe("한솔로");
     expect(attachInstrument("김밥")).toBe("김밥으로");
-    expect(confirmCreateLabel("sj-claude")).toBe("@sj-claude 만들기");
+    expect(confirmCreateLabel("team-claude")).toBe("@team-claude 만들기");
   });
 
   it("상시 줄: 로그인 정보는 저장하지 않는다, 나만 부른다, 비용은 내 구독", () => {

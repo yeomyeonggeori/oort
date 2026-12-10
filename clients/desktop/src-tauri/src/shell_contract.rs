@@ -252,10 +252,12 @@ fn app_commands_are_gated_by_the_capability() {
         .resolve_access("dock_badge_set", "other", "other", &local)
         .is_none());
     // The banner pair that reports a click (#5059) is the main window's alone too. The click
-    // itself is an event the window listens to, which `core:default` already allows.
+    // itself is an event the window listens to, which `core:default` already allows. So is the
+    // way to 시스템 설정 › 알림 (#2684).
     for command in [
         "notification_click_supported",
         "notification_show_clickable",
+        "notification_settings_open",
     ] {
         assert!(
             authority
@@ -1467,6 +1469,7 @@ fn only_the_local_terminal_capability_grants_pty_and_none_is_remote() {
             "default.json",
             "device-key.json",
             "downloads.json",
+            "fonts.json",
             "git-read.json",
             "harness-profile.json",
             "pty.json",
@@ -1629,6 +1632,26 @@ fn only_the_local_terminal_capability_grants_pty_and_none_is_remote() {
             );
         } else {
             assert!(download.is_empty(), "{name} grants {download:?}");
+        }
+        let fonts: Vec<&str> = permission_ids(cap)
+            .into_iter()
+            .filter(|p| p.contains("installed-fonts"))
+            .collect();
+        if name == "fonts.json" {
+            assert_eq!(fonts, ["allow-installed-fonts-list"]);
+            assert_eq!(
+                permission_ids(cap).len(),
+                1,
+                "fonts.json grants one command"
+            );
+            assert_eq!(cap["webviews"], serde_json::json!(["main"]));
+            assert_eq!(cap["platforms"], serde_json::json!(["macOS"]));
+            assert!(
+                cap.get("windows").is_none(),
+                "a window grant covers child webviews"
+            );
+        } else {
+            assert!(fonts.is_empty(), "{name} grants {fonts:?}");
         }
         if name == "pty.json" {
             assert_eq!(
@@ -2446,4 +2469,116 @@ fn the_source_filter_sees_through_comments_and_strings() {
     );
     assert!(strings.contains("invoke('pty_spawn')"), "{strings}");
     assert_eq!(strings.matches("pty_").count(), 1, "{strings}");
+}
+
+// ---------------------------------------------------------------------------
+// Installed font family names (#6603, 시안 8 C9 ④)
+// ---------------------------------------------------------------------------
+
+/// Tauri's resolver: `installed_fonts_list` answers the main webview's bundled
+/// origin only — not a remote page loaded into the main window, not another
+/// window, not a child/embedded webview.
+#[test]
+fn tauri_grants_installed_fonts_list_to_the_local_main_webview_only() {
+    let manifest = quoted_list(BUILD_RS, "const APP_COMMANDS");
+    let blocks = handler_blocks(LIB_RS);
+    let desktop = blocks
+        .iter()
+        .find(|b| b.contains(&"updater_check".to_string()))
+        .expect("desktop handler table");
+    let command = "installed_fonts_list";
+    assert!(
+        manifest.iter().any(|c| c == command),
+        "{command} not in build.rs APP_COMMANDS"
+    );
+    assert!(desktop.iter().any(|c| c == command), "{command} desktop");
+
+    let fonts_cap: Value = serde_json::from_str(include_str!("../capabilities/fonts.json"))
+        .expect("capabilities/fonts.json");
+    assert_eq!(
+        fonts_cap.get("webviews"),
+        Some(&serde_json::json!(["main"]))
+    );
+    assert_eq!(fonts_cap.get("windows"), None);
+    assert_eq!(
+        fonts_cap.get("platforms"),
+        Some(&serde_json::json!(["macOS"]))
+    );
+    assert_eq!(fonts_cap.get("remote"), None);
+    assert_eq!(
+        fonts_cap.get("permissions"),
+        Some(&serde_json::json!(["allow-installed-fonts-list"]))
+    );
+
+    let mut context = crate::context();
+    let authority = context.runtime_authority_mut();
+    let local = tauri::ipc::Origin::Local;
+    assert!(
+        authority
+            .resolve_access(command, "main", "main", &local)
+            .is_some(),
+        "{command} local main webview"
+    );
+    for url in [
+        "https://evil.example/",
+        "https://oort-team.up.railway.app/",
+        "http://127.0.0.1:8080/",
+    ] {
+        let remote = tauri::ipc::Origin::Remote {
+            url: url.parse().unwrap(),
+        };
+        assert!(
+            authority
+                .resolve_access(command, "main", "main", &remote)
+                .is_none(),
+            "{command} from {url}"
+        );
+    }
+    assert!(authority
+        .resolve_access(command, "other", "other", &local)
+        .is_none());
+    assert!(authority
+        .resolve_access(command, "main", "embedded", &local)
+        .is_none());
+}
+
+/// Zero paths outside the webview invoke handler can call `installed_fonts_list`:
+/// the module is private in `lib.rs`, `main.rs` has zero references, and no other
+/// shell module calls into it.
+#[test]
+fn installed_fonts_list_has_zero_callers_outside_the_webview_command_table() {
+    let lib = code_only(LIB_RS);
+    assert!(
+        lib.contains("mod installed_fonts;"),
+        "installed_fonts module missing in lib.rs"
+    );
+    assert!(
+        !lib.contains("pub mod installed_fonts"),
+        "installed_fonts must stay private to the crate"
+    );
+    assert_eq!(
+        lib.matches("installed_fonts_list").count(),
+        1,
+        "installed_fonts_list may appear only in generate_handler!"
+    );
+
+    const MAIN_RS: &str = include_str!("main.rs");
+    assert!(
+        !code_only(MAIN_RS).contains("installed_fonts"),
+        "main.rs must not expose a CLI path to installed_fonts"
+    );
+
+    for (name, src) in crate_sources() {
+        if matches!(
+            name.as_str(),
+            "installed_fonts.rs" | "lib.rs" | "shell_contract.rs"
+        ) {
+            continue;
+        }
+        let code = code_only(&src);
+        assert!(
+            !code.contains("installed_fonts"),
+            "{name} calls installed_fonts outside the webview command table"
+        );
+    }
 }

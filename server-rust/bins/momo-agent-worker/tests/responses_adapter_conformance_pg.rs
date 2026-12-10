@@ -179,7 +179,7 @@ async fn clear_provider_link(worker_pool: &PgPool) {
 // ---------------------------------------------------------------------------
 
 const AGENT_MODEL: &str = "gpt-5.4-codex";
-const HUMAN_DISPLAY: &str = "성재";
+const HUMAN_DISPLAY: &str = "멤버 A";
 const SYSTEM_PROMPT: &str = "너는 hermes다";
 const MASTER_KEY: &str = "b54b-conformance-master-key";
 
@@ -886,8 +886,8 @@ fn live_credential(provider: &MockProvider, access_token: &str) -> OpenAiOAuthCr
     let mut credential = OpenAiOAuthCredential::from_refresh_token("rt-seeded");
     credential.access_token = Some(access_token.to_string());
     credential.expires_at_ms = Some(now_ms() + 3_600_000);
-    credential.account_id = Some("acct-seongjae".to_string());
-    credential.account_label = Some("성재 개인 ChatGPT 구독".to_string());
+    credential.account_id = Some("acct-member-a".to_string());
+    credential.account_label = Some("멤버 A 개인 ChatGPT 구독".to_string());
     credential.token_endpoint = Some(provider.token_endpoint());
     credential
 }
@@ -947,7 +947,7 @@ async fn b54b_1_a_mention_is_answered_through_the_responses_wire() {
         assert_eq!(call.authorization, "Bearer at-live");
         assert_eq!(
             call.account_id.as_deref(),
-            Some("acct-seongjae"),
+            Some("acct-member-a"),
             "chatgpt-account-id names which subscription pays — it rides BOTH wires"
         );
         assert!(
@@ -1245,7 +1245,7 @@ async fn b54b_4_the_responses_request_carries_the_measured_wire_fields() {
     );
 
     // --- and the header the subscription needs, on this wire too ---
-    assert_eq!(call.account_id.as_deref(), Some("acct-seongjae"));
+    assert_eq!(call.account_id.as_deref(), Some("acct-member-a"));
 }
 
 // ---------------------------------------------------------------------------
@@ -1310,7 +1310,7 @@ async fn b54c_1_the_streamed_deltas_are_exactly_the_committed_body() {
     // Split so that a naive "join with a space" or "join with a newline" is
     // visible, and so the answer spans several events.
     state.reply_deltas = vec![
-        "성재님".to_string(),
+        "멤버 A님".to_string(),
         ", 스트리밍".to_string(),
         "으로 답합니다".to_string(),
         " 🌊".to_string(),

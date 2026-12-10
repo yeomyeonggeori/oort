@@ -254,6 +254,7 @@ const FONT_SIZE_ALLOW: Array<{ decl: RegExp; why: string }> = [
   { decl: /^font-size:\s*40px;/, why: "S0 환영 화면 워드마크(스케일 밖 의도된 예외, ADR-0193)" },
   { decl: /^font-size:\s*calc\(var\(--spacing-avatar-hero\)/, why: "히어로 아바타 이니셜은 아바타 크기의 비율" },
   { decl: /^font-size:\s*calc\(var\(--text-title\) \* 20 \/ 17\);/, why: "줄 도구 막대의 빠른 반응 이모지 20px(#4324): 역할을 늘리지 않고 --text-title의 20/17배" },
+  { decl: /^font-size:\s*calc\(var\(--text-body\) \* 2\);/, why: "큰 이모지(R-9, #6768): 이모지만 보낸 글 줄, 역할을 늘리지 않고 --text-body의 두 배(기본 30px)" },
   { decl: /^font-size:\s*clamp\(/, why: "S0 워드마크 유동 크기(--font-onboarding-wordmark)" },
   { decl: /^font-size:\s*var\(--field-text-floor\);/, why: "입력 칸 16px 바닥(플랫폼 문턱, 롤 아님)" },
   { decl: /^font-size:\s*var\(--session-text-/, why: "세션 목록 지역 별칭, 값은 --text-*에 묶인다(아래 별도 시험)" },
@@ -365,6 +366,7 @@ describe("반경 축", () => {
  */
 const CONTROL_PRIMITIVES = [
   "button.tsx",
+  "icon-button.tsx",
   "input.tsx",
   "listbox-select.tsx",
   "segmented-control.tsx",
@@ -375,9 +377,8 @@ const CONTROL_PRIMITIVES = [
 ] as const;
 
 /**
- * 컨테이너 프리미티브 — 담는 상자. 경계는 나누는 선이므로 `--line` 이 옳다.
- * (감사: *"card.tsx·dialog.tsx·dropdown-menu.tsx 도 border-line 이지만 그것들은
- * 컨테이너라 정당하다"*.)
+ * 컨테이너 프리미티브 — 담는 상자. 경계는 나누는 선이므로 `--line` 이 옳다
+ * (`card.tsx`·`dialog.tsx`·`dropdown-menu.tsx` 의 `border-line` 은 컨테이너 경계로 허용).
  */
 const CONTAINER_PRIMITIVES = [
   "calendar.tsx",

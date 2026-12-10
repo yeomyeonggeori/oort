@@ -269,7 +269,7 @@ async fn seed_tenant(su: &PgPool, app: &PgPool) -> Tenant {
         .execute(su)
         .await
         .expect("seed workspace");
-    let (owner, owner_email) = seed_human(su, workspace, "owner", "성재").await;
+    let (owner, owner_email) = seed_human(su, workspace, "owner", "멤버 A").await;
     let channel = create_channel(
         app,
         workspace,
@@ -532,7 +532,7 @@ impl SignedRequest {
 /// The owner's own desktop: member-scoped, the `app` tier — what #2778's
 /// 「이 맥」 registration makes.
 async fn own_desktop(su: &PgPool, tenant: &Tenant) -> (Uuid, [u8; 32]) {
-    seed_host(su, tenant, tenant.owner, "member", "app", "성재의 맥").await
+    seed_host(su, tenant, tenant.owner, "member", "app", "작업실 맥").await
 }
 
 fn sessions_url(base: &str, tenant: &Tenant) -> String {
@@ -939,7 +939,7 @@ async fn b1_a_member_sees_shared_and_agent_sessions_newest_first() {
     assert_eq!(session["label"], "최근");
     assert_eq!(session["folderLabel"], "momo");
     assert_eq!(session["owner"]["memberId"], b.tenant.owner.to_string());
-    assert_eq!(session["owner"]["displayName"], "성재");
+    assert_eq!(session["owner"]["displayName"], "멤버 A");
     assert_eq!(session["homeChannel"]["id"], b.tenant.channel.to_string());
     assert!(session["homeChannel"]["name"].is_string());
     assert_eq!(session["repo"], "momo");
@@ -1760,7 +1760,7 @@ async fn b9_a_hosted_work_run_is_a_run_item_only_when_asked_and_shows_no_detail(
     assert_eq!(item["state"], "done");
     assert_eq!(item["owner"]["memberId"], b.tenant.agent.to_string());
     assert_eq!(item["requestedBy"]["memberId"], b.tenant.owner.to_string());
-    assert_eq!(item["requestedBy"]["displayName"], "성재");
+    assert_eq!(item["requestedBy"]["displayName"], "멤버 A");
     assert_eq!(item["homeChannel"]["id"], b.tenant.channel.to_string());
     assert_eq!(item["stages"], json!(["원인 찾음", "수정 커밋", "PR 올림"]));
     assert_eq!(item["stepCount"], 3);

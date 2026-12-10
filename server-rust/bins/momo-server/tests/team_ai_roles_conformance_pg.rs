@@ -175,7 +175,7 @@ async fn harness_with(
         .execute(su)
         .await
         .expect("workspace");
-    for (id, display, role) in [(owner, "성재", "owner"), (member, "민수", "member")] {
+    for (id, display, role) in [(owner, "멤버 A", "owner"), (member, "민수", "member")] {
         sqlx::query(
             "INSERT INTO member (id, workspace_id, kind, display_name, handle) \
              VALUES ($1, $2, 'human', $3, $4)",

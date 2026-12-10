@@ -510,7 +510,7 @@ mod tests {
         credential.access_token = Some("at-current".to_string());
         credential.expires_at_ms = Some(1_800_000_000_000);
         credential.account_id = Some("acct-1".to_string());
-        credential.account_label = Some("성재 개인 구독".to_string());
+        credential.account_label = Some("멤버 A 개인 구독".to_string());
         credential.client_id = Some("client-local".to_string());
         credential.token_endpoint = Some("https://auth.example/oauth/token".to_string());
 
@@ -522,7 +522,7 @@ mod tests {
         assert_eq!(sealed.account_id(), Some("acct-1"));
     }
 
-    /// ADR-0147's two labels are the constraint 성재 accepted. A link that
+    /// ADR-0147's two labels are the constraint the owner accepted. A link that
     /// somehow reached the vault without them must still read as personal and
     /// internal-only, never as an unlabelled production credential.
     #[test]
@@ -607,13 +607,13 @@ mod tests {
     fn debugging_a_credential_never_prints_a_token() {
         let mut credential = oauth("rt-supersecret");
         credential.access_token = Some("at-supersecret".to_string());
-        credential.account_label = Some("성재 개인 구독".to_string());
+        credential.account_label = Some("멤버 A 개인 구독".to_string());
         let rendered = format!("{credential:?}");
         assert!(!rendered.contains("rt-supersecret"), "{rendered}");
         assert!(!rendered.contains("at-supersecret"), "{rendered}");
         assert!(rendered.contains("<redacted>"), "{rendered}");
         assert!(
-            rendered.contains("성재 개인 구독"),
+            rendered.contains("멤버 A 개인 구독"),
             "the non-secret owner label is the point of the field"
         );
 

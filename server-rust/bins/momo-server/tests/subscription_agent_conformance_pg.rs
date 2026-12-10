@@ -55,7 +55,7 @@ const AUDIENCE: &str = "/v1/mcp/agent-port";
 const NOTICE_SOURCE: &str = "server.subscription_agent.notice.v1";
 
 const NON_OWNER_BODY: &str =
-    "성재의 개인 에이전트예요. 팀이 함께 부르는 에이전트는 AI 화면에서 만들 수 있어요.";
+    "멤버 A의 개인 에이전트예요. 팀이 함께 부르는 에이전트는 AI 화면에서 만들 수 있어요.";
 const OFFLINE_QUEUED_BODY: &str =
     "지금은 오프라인이에요. 맥에서 Claude Code를 다시 열면 이어서 답할게요.";
 const OFFLINE_NOT_QUEUED_BODY: &str =
@@ -311,7 +311,7 @@ async fn seed_with_harness(pool: &PgPool, harness: &str) -> Fixture {
         .execute(pool)
         .await
         .expect("workspace");
-    let (owner, owner_jwt) = insert_human(pool, workspace, "성재", "owner").await;
+    let (owner, owner_jwt) = insert_human(pool, workspace, "멤버 A", "owner").await;
     let (teammate, teammate_jwt) = insert_human(pool, workspace, "동료", "member").await;
 
     let agent = Uuid::new_v4();
@@ -1974,7 +1974,7 @@ async fn the_roster_reports_brain_callable_by_owner_and_host_online() {
     assert_eq!(sub["brain"], "subscription");
     assert_eq!(sub["callableBy"], "owner_only");
     assert_eq!(sub["owner"]["id"], json!(f.owner.to_string()));
-    assert_eq!(sub["owner"]["displayName"], "성재");
+    assert_eq!(sub["owner"]["displayName"], "멤버 A");
     assert_eq!(sub["hostOnline"], true, "the fixture's token was just used");
     let row = roster_row(&roster, team);
     assert_eq!(
@@ -2029,7 +2029,7 @@ async fn the_roster_reports_brain_callable_by_owner_and_host_online() {
         .expect("fixture connection");
     assert_eq!(connection["brain"], "subscription");
     assert_eq!(connection["callableBy"], "owner_only");
-    assert_eq!(connection["owner"]["displayName"], "성재");
+    assert_eq!(connection["owner"]["displayName"], "멤버 A");
 
     // Someone from another workspace sees nothing of it.
     let other = Uuid::new_v4();
@@ -2277,7 +2277,7 @@ async fn register_is_closed_for_an_owner_whose_cli_is_personal_or_retired() {
     };
 
     // An owner registers a Claude agent, which the tool then converts in place.
-    let (owner, jwt) = insert_human(&su, f.workspace, "성재", "owner").await;
+    let (owner, jwt) = insert_human(&su, f.workspace, "멤버 A", "owner").await;
     let (status, first, _) = register(
         &client,
         &base,

@@ -252,7 +252,7 @@ async fn seed_tenant(su: &PgPool, app: &PgPool) -> Tenant {
         .execute(su)
         .await
         .expect("seed workspace");
-    let (insider, insider_email) = seed_human(su, workspace, "owner", "성재").await;
+    let (insider, insider_email) = seed_human(su, workspace, "owner", "멤버 A").await;
     let (outsider, outsider_email) = seed_human(su, workspace, "member", "동료").await;
 
     let open_channel = seed_channel(su, app, workspace, insider).await;

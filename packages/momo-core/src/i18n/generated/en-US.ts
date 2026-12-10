@@ -784,6 +784,12 @@ export const catalog: MessageCatalog = {
       "value": "Search shortcuts"
     }
   ],
+  "app.shortcutHelp.tooltip": [
+    {
+      "type": 0,
+      "value": "Keyboard shortcuts (?)"
+    }
+  ],
   "attachments.action.attach": [
     {
       "type": 0,
@@ -2467,6 +2473,48 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Zoomed in"
+    }
+  ],
+  "auth.callReady.hostOffline": [
+    {
+      "type": 0,
+      "value": "Your Mac's work host is off or can't reach the server."
+    }
+  ],
+  "auth.callReady.noHelper": [
+    {
+      "type": 0,
+      "value": "This Mac doesn't have the work host program or an ACP adapter."
+    }
+  ],
+  "auth.callReady.noQuestionFolder": [
+    {
+      "type": 0,
+      "value": "Your Mac hasn't reported its question folder yet. Check again in a moment."
+    }
+  ],
+  "auth.callReady.notDesktopApp": [
+    {
+      "type": 0,
+      "value": "On the web, only the message is sent. Call from the desktop or phone."
+    }
+  ],
+  "auth.callReady.notSigningDevice": [
+    {
+      "type": 0,
+      "value": "This Mac isn't this workspace's instruction-signing device."
+    }
+  ],
+  "auth.callReady.registeredElsewhere": [
+    {
+      "type": 0,
+      "value": "This Mac is registered as a work host for another account or workspace."
+    }
+  ],
+  "auth.callReady.toolNotAllowed": [
+    {
+      "type": 0,
+      "value": "Your Mac's work host doesn't allow this tool. Register the work host again."
     }
   ],
   "auth.claim.expired": [
@@ -4411,10 +4459,22 @@ export const catalog: MessageCatalog = {
       "value": "Only members of this channel can call it."
     }
   ],
+  "auth.personalCall.classificationPending": [
+    {
+      "type": 0,
+      "value": "This personal agent's type isn't settled yet, so it can't be called. Call again once it's settled."
+    }
+  ],
   "auth.personalCall.folderNotFound": [
     {
       "type": 0,
       "value": "Your Mac doesn't allow this work folder. Check the folder in the Mac app."
+    }
+  ],
+  "auth.personalCall.groupDmConsent": [
+    {
+      "type": 0,
+      "value": "A personal agent can't start work in this group conversation. Call it in a conversation with just you."
     }
   ],
   "auth.personalCall.hostAmbiguous": [
@@ -4481,6 +4541,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "This server doesn't accept calls to your Mac yet."
+    }
+  ],
+  "auth.personalCall.toolDisabled": [
+    {
+      "type": 0,
+      "value": "This tool is turned off in this workspace. Ask an admin to turn it on."
     }
   ],
   "auth.phoneKey.title": [
@@ -9574,6 +9640,24 @@ export const catalog: MessageCatalog = {
       "value": "Request in channel"
     }
   ],
+  "chat.personalCall.destination": [
+    {
+      "type": 0,
+      "value": "Your Mac · "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
   "chat.personalCall.dismiss": [
     {
       "type": 0,
@@ -9590,6 +9674,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Sent message only"
+    }
+  ],
+  "chat.personalCall.openDeviceSettings": [
+    {
+      "type": 0,
+      "value": "Open Settings › Devices"
     }
   ],
   "chat.personalCall.replayed": [
@@ -12499,6 +12589,18 @@ export const catalog: MessageCatalog = {
       "value": "Couldn't upload because the server isn't responding"
     }
   ],
+  "desktop.adeDrawer.close": [
+    {
+      "type": 0,
+      "value": "Close task list"
+    }
+  ],
+  "desktop.agentWorkPanel.close": [
+    {
+      "type": 0,
+      "value": "Close work panel"
+    }
+  ],
   "desktop.menu.close": [
     {
       "type": 0,
@@ -12653,6 +12755,48 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Waiting for you"
+    }
+  ],
+  "desktop.sessionList.groupByRepo": [
+    {
+      "type": 0,
+      "value": "Group by: Repository"
+    }
+  ],
+  "desktop.sessionList.groupByStatus": [
+    {
+      "type": 0,
+      "value": "Group by: Status"
+    }
+  ],
+  "desktop.sessionList.search": [
+    {
+      "type": 0,
+      "value": "Search sessions"
+    }
+  ],
+  "desktop.terminalDock.close": [
+    {
+      "type": 0,
+      "value": "Close terminal"
+    }
+  ],
+  "desktop.terminalDock.expand": [
+    {
+      "type": 0,
+      "value": "Expand terminal"
+    }
+  ],
+  "desktop.terminalDock.shortNotice": [
+    {
+      "type": 0,
+      "value": "Terminal folded because the window is too short"
+    }
+  ],
+  "desktop.terminalDock.timelineAtMin": [
+    {
+      "type": 0,
+      "value": "Timeline is already at minimum height"
     }
   ],
   "desktop.tray.closeNotice": [
@@ -12848,6 +12992,18 @@ export const catalog: MessageCatalog = {
       "value": "Working"
     }
   ],
+  "desktop.workConsole.expandDetail": [
+    {
+      "type": 0,
+      "value": "Expand session details"
+    }
+  ],
+  "desktop.workConsole.showSessionList": [
+    {
+      "type": 0,
+      "value": "Show session list"
+    }
+  ],
   "desktop.workJobs.approvalHintInList": [
     {
       "type": 0,
@@ -12956,6 +13112,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Table"
+    }
+  ],
+  "desktop.workPanel.close": [
+    {
+      "type": 0,
+      "value": "Close work sessions"
+    }
+  ],
+  "desktop.workPanel.expandWide": [
+    {
+      "type": 0,
+      "value": "Widen panel"
+    }
+  ],
+  "desktop.workPanel.narrowPanel": [
+    {
+      "type": 0,
+      "value": "Narrow panel"
     }
   ],
   "desktop.workPermission.allowInApp": [
@@ -31613,6 +31787,12 @@ export const catalog: MessageCatalog = {
       "value": "line"
     }
   ],
+  "settings.aiAside.close": [
+    {
+      "type": 0,
+      "value": "Close detail panel"
+    }
+  ],
   "settings.aiLimits.ceilingDelegations": [
     {
       "type": 0,
@@ -32888,6 +33068,205 @@ export const catalog: MessageCatalog = {
       "value": "Window hidden"
     }
   ],
+  "settings.font.defaultBadge": [
+    {
+      "type": 0,
+      "value": "Default"
+    }
+  ],
+  "settings.font.groupChineseSimplified": [
+    {
+      "type": 0,
+      "value": "Simplified Chinese fonts"
+    }
+  ],
+  "settings.font.groupChineseTraditional": [
+    {
+      "type": 0,
+      "value": "Traditional Chinese fonts"
+    }
+  ],
+  "settings.font.groupInstalled": [
+    {
+      "type": 0,
+      "value": "Installed on this device"
+    }
+  ],
+  "settings.font.groupInstalledMac": [
+    {
+      "type": 0,
+      "value": "Installed on this Mac"
+    }
+  ],
+  "settings.font.groupJapanese": [
+    {
+      "type": 0,
+      "value": "Japanese fonts"
+    }
+  ],
+  "settings.font.groupKorean": [
+    {
+      "type": 0,
+      "value": "Korean fonts"
+    }
+  ],
+  "settings.font.listDenied": [
+    {
+      "type": 0,
+      "value": "Permission to view installed fonts was denied. Allow access in your browser's site settings."
+    }
+  ],
+  "settings.font.listEmpty": [
+    {
+      "type": 0,
+      "value": "No installed fonts were found."
+    }
+  ],
+  "settings.font.listError": [
+    {
+      "type": 0,
+      "value": "Couldn't load the font list. Try again."
+    }
+  ],
+  "settings.font.listIdleBrowser": [
+    {
+      "type": 0,
+      "value": "Load fonts installed on this device to show them in the list above. Your browser may ask for permission."
+    }
+  ],
+  "settings.font.listLoading": [
+    {
+      "type": 0,
+      "value": "Loading installed fonts."
+    }
+  ],
+  "settings.font.listReadyBrowser": [
+    {
+      "type": 0,
+      "value": "Loaded "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " installed fonts. Pick one from the list above."
+    }
+  ],
+  "settings.font.listRetry": [
+    {
+      "type": 0,
+      "value": "Try again"
+    }
+  ],
+  "settings.font.listUnsupported": [
+    {
+      "type": 0,
+      "value": "This browser can't read installed fonts, so only the system font and fonts shown in the list are available."
+    }
+  ],
+  "settings.font.missingMonoNotice": [
+    {
+      "type": 0,
+      "value": "\""
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\" isn't installed on this device, so the system monospace font is shown instead."
+    }
+  ],
+  "settings.font.missingNotice": [
+    {
+      "type": 0,
+      "value": "\""
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\" isn't installed on this device, so the system font is shown instead."
+    }
+  ],
+  "settings.font.notInstalled": [
+    {
+      "type": 0,
+      "value": "Not installed"
+    }
+  ],
+  "settings.font.pickerBodyLabel": [
+    {
+      "type": 0,
+      "value": "Body font list"
+    }
+  ],
+  "settings.font.pickerCodeLabel": [
+    {
+      "type": 0,
+      "value": "Code font list"
+    }
+  ],
+  "settings.font.samplePreview": [
+    {
+      "type": 0,
+      "value": "Aa Bb 123"
+    }
+  ],
+  "settings.font.searchClear": [
+    {
+      "type": 0,
+      "value": "Clear search"
+    }
+  ],
+  "settings.font.searchEmpty": [
+    {
+      "type": 0,
+      "value": "No matching fonts."
+    }
+  ],
+  "settings.font.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "Search font names"
+    }
+  ],
+  "settings.font.searchResultsGroup": [
+    {
+      "type": 0,
+      "value": "Matching fonts"
+    }
+  ],
+  "settings.font.systemDefault": [
+    {
+      "type": 0,
+      "value": "System font (default)"
+    }
+  ],
+  "settings.font.systemMonoDefault": [
+    {
+      "type": 0,
+      "value": "System monospace font (default)"
+    }
+  ],
+  "settings.font.systemMonoName": [
+    {
+      "type": 0,
+      "value": "System monospace font"
+    }
+  ],
+  "settings.font.systemName": [
+    {
+      "type": 0,
+      "value": "System font"
+    }
+  ],
   "settings.invite.guestInvitesPaused": [
     {
       "type": 0,
@@ -33467,6 +33846,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Checking your notification settings."
+    }
+  ],
+  "settings.notifications.openSystemSettings": [
+    {
+      "type": 0,
+      "value": "Open System Settings"
     }
   ],
   "settings.notifications.phoneDelayDescription": [
