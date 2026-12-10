@@ -83,6 +83,7 @@ export function ObjetSlot({name, size, label}: ObjetSlotProps) {
         Art ? (
           <Art
             side={OBJET_SIDE_PX[size]}
+            size={size}
             ink={palette.text}
             paper={palette.surface}
             accent={palette.accent}

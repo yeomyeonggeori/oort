@@ -31,6 +31,7 @@ vi.mock("@/features/attachments/content", async (importOriginal) => {
 });
 
 const { AttachmentList } = await import("../timeline/AttachmentList");
+const { resetBrowserDownloadsForTest } = await import("./attachmentDownloadStore");
 const { lightboxPositionLabel, lightboxSentAtLabel, lightboxZoomLabel } = await import("./imageLightboxModel");
 const HASH = "geGngQxZ3pLmK9aVbT2wRq-pQ";
 const img = (id: string, name = `${HASH}.webp`) => ({
@@ -102,6 +103,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  resetBrowserDownloadsForTest();
 });
 
 describe("timeline attachments, Buzz style", () => {

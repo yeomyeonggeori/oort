@@ -4,6 +4,8 @@
   "timeline.channelLeave.bodyPublicBrowse": "{name} disparaîtra de votre barre latérale. Vous pourrez revenir à tout moment depuis le navigateur de canaux.",
   "timeline.approval.channelNeedsMember": "Ajoutez d'abord cet agent comme membre de ce canal.",
   "timeline.approval.channelAgentIn": "Cet agent est déjà dans ce canal.",
+  "timeline.approval.channelRosterUnread": "Vous pourrez le choisir une fois les membres vérifiés.",
+  "timeline.approval.rosterUnread": "Impossible de vérifier les membres du canal.",
   "timeline.approval.channelsRefused": "Certains des canaux choisis ne peuvent pas être connectés pour le moment. Vérifiez à nouveau la liste.",
   "timeline.memberPanel.phaseReceived": "Reçu",
   "timeline.memberPanel.phaseWoken": "Réveillé",

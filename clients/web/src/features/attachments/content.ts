@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { hasPdfSignature } from "@momo/core/features/attachments/model";
-import { fetchAttachmentContent } from "@momo/core/lib/api";
+import { fetchAttachmentContent, type AttachmentProgress } from "@momo/core/lib/api";
 import { downloads } from "@/features/downloads/downloadsStore";
 import { IS_TAURI } from "@/lib/env";
 import { subscribeAccountErased } from "@/lib/session";
@@ -216,17 +216,23 @@ export function useAttachmentPreview(
 export async function downloadAttachment(
   workspaceId: string,
   channelId: string,
-  attachment: { id: string; name: string; mime?: string; sizeBytes?: number }
+  attachment: { id: string; name: string; mime?: string; sizeBytes?: number },
+  onProgress?: AttachmentProgress
 ): Promise<void> {
   if (IS_TAURI) {
     await downloads.start({ workspaceId, channelId, attachment });
     return;
   }
-  const blob = await fetchAttachmentContent(
-    workspaceId,
-    channelId,
-    attachment.id
-  );
+  const blob =
+    onProgress === undefined
+      ? await fetchAttachmentContent(workspaceId, channelId, attachment.id)
+      : await fetchAttachmentContent(
+          workspaceId,
+          channelId,
+          attachment.id,
+          undefined,
+          onProgress
+        );
   const href = URL.createObjectURL(blob);
   try {
     const anchor = document.createElement("a");

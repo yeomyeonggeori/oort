@@ -63,6 +63,49 @@ export function tooltipFit(
   return { shift: left - natural, maxWidth };
 }
 
+export type TooltipVerticalSide = "top" | "bottom";
+
+/**
+ * 위·아래 툴팁이 설 방향 (#5966, 시안 11 X5-가 「자리가 없으면 뒤집기」).
+ *
+ * 고른 방향(`side`)에 알약 높이 + 틈만큼의 자리가 있으면 그대로다. 없고 **반대쪽에는 있으면** 반대쪽으로 뒤집는다. 양쪽 다 없으면
+ * 고른 방향 그대로다(뒤집어도 잘리기는 마찬가지라 소스가 정한 방향을 지킨다). 판정은 늘 **고른 방향**에서 시작하므로, 뒤집힌 뒤
+ * 다시 재도 같은 답이다(왔다 갔다 하지 않는다).
+ *
+ * 경계는 줄 안 세 단추의 방향 판정(`rowTipSide`, #5980)과 같다: 남은 자리가 높이 + 틈 이상이면 선다(34.3px에서 위 · 잘림 0).
+ * 높이가 0이면(jsdom, 아직 안 그려짐) 뒤집지 않는다.
+ */
+export function tooltipVerticalSide(
+  anchor: { top: number; bottom: number },
+  height: number,
+  side: TooltipVerticalSide,
+  bounds: { top: number; bottom: number },
+  gap: number
+): TooltipVerticalSide {
+  if (!(height > 0) || !(bounds.bottom - bounds.top > 0)) return side;
+  const need = height + gap;
+  const above = anchor.top - bounds.top;
+  const below = bounds.bottom - anchor.bottom;
+  const fits = (which: TooltipVerticalSide) => (which === "top" ? above : below) >= need;
+  if (fits(side)) return side;
+  const other: TooltipVerticalSide = side === "top" ? "bottom" : "top";
+  return fits(other) ? other : side;
+}
+
+/** 툴팁을 자르는 세로 범위: 창과, `overflow-y`가 visible이 아닌 모든 조상의 교집합(`clipRange`의 세로판). */
+export function clipRangeY(el: HTMLElement): { top: number; bottom: number } {
+  let top = 0;
+  let bottom = window.innerHeight;
+  for (let node = el.parentElement; node !== null; node = node.parentElement) {
+    // 가로와 같은 규칙을 세로 축에 따로 읽는다: 가로로만 스크롤하는 띠는 세로로 자르지 않는다고 말하지 않는다(브라우저가 둘을 함께 바꾼다).
+    if (NOT_CLIPPING.test(getComputedStyle(node).overflowY)) continue;
+    const box = node.getBoundingClientRect();
+    top = Math.max(top, box.top);
+    bottom = Math.min(bottom, box.bottom);
+  }
+  return { top, bottom };
+}
+
 /** 툴팁을 자르는 가로 범위: 창과, overflow가 visible이 아닌 모든 조상(`clip`·`hidden`·`auto`·`scroll`)의 교집합. */
 export function clipRange(el: HTMLElement): { left: number; right: number } {
   let left = 0;
