@@ -123,8 +123,11 @@ export const SEND_PULL_GAP_FROM_ANY_ATTEMPT = false;
 /**
  * 한 글이 이번 5분 안에 신호로 당겨 보내지는 횟수의 상한. 이만큼 당긴 뒤로는 신호가 와도 사다리의 다음 때까지 기다린다.
  * 「닿지 못함 → 닿음」이 짧게 오가는 동안(끊겼다 붙기를 되풀이하는 연결) 한 글의 요청이 사다리보다 크게 늘지 않게 한다.
+ * #6804: 웹에서 실제 신호(기기 온라인 · 소켓 · 다른 요청의 답)를 이은 채 2초마다 오가게 해 쟀다 - 처음부터 오가면 6일 때 21건, 오가기
+ * 시작하는 때를 0 ~ 290초로 훑으면 3일 때 21건 · 2일 때 20건이 가장 나쁜 값이라 2로 내렸다(한 글의 요청 20건 이하,
+ * `clients/web/src/features/timeline/sendLine.test.ts`).
  */
-export const SEND_PULL_MAX_PER_SEND = 6;
+export const SEND_PULL_MAX_PER_SEND = 2;
 
 /** 저장된 글의 주인(실행기)이 이 시간 넘게 소식이 없을 때만 다른 실행기가 이어받는다. 한 번의 마감(15초)보다 길다. */
 export const SEND_OWNER_STALE_MS = 20_000;

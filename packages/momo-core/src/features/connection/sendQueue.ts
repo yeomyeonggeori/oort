@@ -86,6 +86,11 @@ export function isActiveStage(stage: SendStage): boolean {
   return stage === "queued" || stage === "sending" || stage === "waiting";
 }
 
+/** 요청이 날아가는 중인가(#6804). 화면 쪽이 단계 낱말을 직접 적지 않게 한다. */
+export function isInFlightStage(stage: SendStage): boolean {
+  return stage === "sending";
+}
+
 /** 대기 줄의 `status` 두 값으로 접는다. 실패 둘만 `failed`이고 나머지는 `sending`이다. */
 export function pendingStatusOf(stage: SendStage): PendingMessage["status"] {
   return isActiveStage(stage) ? "sending" : "failed";
