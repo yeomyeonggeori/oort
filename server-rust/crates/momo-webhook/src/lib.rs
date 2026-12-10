@@ -88,7 +88,9 @@ pub use payload::{
     MAXIMUM_BODY_BYTES, MAXIMUM_MESSAGE_CHARACTERS,
 };
 pub use subscriptions::{
-    create_subscription, delete_subscription, list_subscriptions, load_delivery_target,
-    record_delivery_audit, register_delivery_failure, reset_delivery_failures, update_subscription,
-    validated_kinds, DeliveryTarget, EventKind, RegisteredFailure, SubscriptionRow, EVENT_KINDS,
+    create_subscription, delete_subscription, extract_delivery_event_scope, is_delivery_eligible,
+    list_subscriptions, load_delivery_target, props_has_connector_marker, record_delivery_audit,
+    register_delivery_failure, reset_delivery_failures, update_subscription, validated_kinds,
+    DeliveryEventKind, DeliveryEventScope, DeliveryScopeRejection, DeliveryTarget, EventKind,
+    RegisteredFailure, SubscriptionRow, EVENT_KINDS,
 };
