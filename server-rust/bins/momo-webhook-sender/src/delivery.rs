@@ -24,7 +24,75 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use momo_webhook::{OutboundUrl, SystemHostResolver};
+use momo_webhook::{FailureClass, OutboundUrl, SystemHostResolver};
+
+/// The transient reason a send that ran out of time carries. One spelling, so
+/// [`failure_class`] can tell a timeout from a connection failure (#6746).
+pub const TIMEOUT_REASON: &str = "request timed out";
+
+/// Everything one signed POST needs (#6746). `secrets` is current first; a
+/// second entry exists only while a rotated secret's overlap is open.
+#[derive(Debug, Clone, Copy)]
+pub struct OutboundRequest<'a> {
+    pub delivery_id: &'a str,
+    pub event_kind: &'a str,
+    pub secrets: &'a [&'a str],
+    pub body: &'a [u8],
+    /// An admin re-queued this event; the receiver sees `X-Momo-Redelivery: true`.
+    pub redelivery: bool,
+}
+
+/// The headers of one outbound POST, in order. Outside an overlap and not a
+/// re-delivery this is exactly the pre-#6746 header set.
+pub fn request_headers(
+    request: &OutboundRequest<'_>,
+    timestamp: &str,
+) -> Vec<(&'static str, String)> {
+    let mut headers = vec![
+        ("Content-Type", "application/json".to_string()),
+        ("User-Agent", "momo-outbound-webhook/1".to_string()),
+        ("X-Momo-Delivery", request.delivery_id.to_string()),
+        ("X-Momo-Event", request.event_kind.to_string()),
+        ("X-Momo-Timestamp", timestamp.to_string()),
+        (
+            "X-Momo-Signature",
+            momo_webhook::signature_header(request.secrets, timestamp, request.body),
+        ),
+    ];
+    if request.redelivery {
+        headers.push(("X-Momo-Redelivery", "true".to_string()));
+    }
+    headers
+}
+
+/// What kind of failure an answer was, or `None` for a success (#6746).
+pub fn failure_class(result: &DeliveryResult) -> Option<FailureClass> {
+    match result {
+        DeliveryResult::Ok(_) => None,
+        DeliveryResult::ServerFailure(_) => Some(FailureClass::ServerError),
+        DeliveryResult::Transient {
+            status: Some(429), ..
+        } => Some(FailureClass::RateLimited),
+        DeliveryResult::Transient {
+            status: Some(_), ..
+        } => Some(FailureClass::Timeout),
+        DeliveryResult::Transient {
+            status: None,
+            reason,
+        } => Some(if reason == TIMEOUT_REASON {
+            FailureClass::Timeout
+        } else {
+            FailureClass::Connect
+        }),
+        DeliveryResult::Permanent {
+            status: Some(410), ..
+        } => Some(FailureClass::Gone),
+        DeliveryResult::Permanent {
+            status: Some(_), ..
+        } => Some(FailureClass::ClientError),
+        DeliveryResult::Permanent { status: None, .. } => Some(FailureClass::Refused),
+    }
+}
 
 /// What one delivery attempt did. Ported from Swift `WebhookDeliveryResult`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,6 +139,26 @@ pub trait WebhookTransport: Send + Sync {
         secret: &str,
         body: &[u8],
     ) -> DeliveryResult;
+
+    /// #6746: the sender's call. The default signs with the current secret only
+    /// and sends no re-delivery marker, so a transport written before #6746
+    /// keeps working unchanged; the real transport overrides it to send every
+    /// header [`request_headers`] builds.
+    async fn deliver_with(
+        &self,
+        url: &OutboundUrl,
+        request: &OutboundRequest<'_>,
+    ) -> DeliveryResult {
+        let current = request.secrets.first().copied().unwrap_or_default();
+        self.deliver(
+            url,
+            request.delivery_id,
+            request.event_kind,
+            current,
+            request.body,
+        )
+        .await
+    }
 }
 
 /// Doorbell hop (ADR-0171 D2): Bearer POST of a constant body. Distinct from
@@ -123,6 +211,24 @@ impl WebhookTransport for SafeWebhookTransport {
         secret: &str,
         body: &[u8],
     ) -> DeliveryResult {
+        self.deliver_with(
+            url,
+            &OutboundRequest {
+                delivery_id,
+                event_kind,
+                secrets: &[secret],
+                body,
+                redelivery: false,
+            },
+        )
+        .await
+    }
+
+    async fn deliver_with(
+        &self,
+        url: &OutboundUrl,
+        request: &OutboundRequest<'_>,
+    ) -> DeliveryResult {
         let Some(address) = self.checked_address(url).await else {
             // Nothing left the process: no status, and therefore no delivery
             // audit row. `outbox.last_error` is where this lives.
@@ -148,18 +254,11 @@ impl WebhookTransport for SafeWebhookTransport {
         };
 
         let timestamp = chrono::Utc::now().timestamp().to_string();
-        let signature = momo_webhook::delivery_signature(secret, &timestamp, body);
-        let response = client
-            .post(&url.absolute)
-            .header("Content-Type", "application/json")
-            .header("User-Agent", "momo-outbound-webhook/1")
-            .header("X-Momo-Delivery", delivery_id)
-            .header("X-Momo-Event", event_kind)
-            .header("X-Momo-Timestamp", &timestamp)
-            .header("X-Momo-Signature", format!("v1={signature}"))
-            .body(body.to_vec())
-            .send()
-            .await;
+        let mut builder = client.post(&url.absolute);
+        for (name, value) in request_headers(request, &timestamp) {
+            builder = builder.header(name, value);
+        }
+        let response = builder.body(request.body.to_vec()).send().await;
 
         match response {
             Ok(response) => {
@@ -173,7 +272,7 @@ impl WebhookTransport for SafeWebhookTransport {
                 // The request may or may not have reached the host — an audit
                 // row either way would be a guess.
                 reason: if error.is_timeout() {
-                    "request timed out".to_string()
+                    TIMEOUT_REASON.to_string()
                 } else {
                     "request failed".to_string()
                 },
@@ -332,6 +431,101 @@ mod tests {
             }
             .delivered_status(),
             None
+        );
+    }
+
+    /// #6746: outside an overlap and not a re-delivery, the header set is the
+    /// pre-#6746 one byte for byte; the marker and the second signature appear
+    /// only when asked for.
+    #[test]
+    fn headers_change_only_for_overlap_and_redelivery() {
+        let body = br#"{"kind":"mention"}"#;
+        let plain = request_headers(
+            &OutboundRequest {
+                delivery_id: "42",
+                event_kind: "mention",
+                secrets: &["current"],
+                body,
+                redelivery: false,
+            },
+            "1700000000",
+        );
+        let names: Vec<&str> = plain.iter().map(|(name, _)| *name).collect();
+        assert_eq!(
+            names,
+            [
+                "Content-Type",
+                "User-Agent",
+                "X-Momo-Delivery",
+                "X-Momo-Event",
+                "X-Momo-Timestamp",
+                "X-Momo-Signature"
+            ]
+        );
+        assert_eq!(
+            plain[5].1,
+            format!(
+                "v1={}",
+                momo_webhook::delivery_signature("current", "1700000000", body)
+            )
+        );
+
+        let overlap = request_headers(
+            &OutboundRequest {
+                delivery_id: "43",
+                event_kind: "mention",
+                secrets: &["current", "previous"],
+                body,
+                redelivery: true,
+            },
+            "1700000000",
+        );
+        let signature = &overlap
+            .iter()
+            .find(|(name, _)| *name == "X-Momo-Signature")
+            .expect("signature")
+            .1;
+        assert!(signature.contains(&momo_webhook::delivery_signature(
+            "previous",
+            "1700000000",
+            body
+        )));
+        assert!(overlap
+            .iter()
+            .any(|(name, value)| *name == "X-Momo-Redelivery" && value == "true"));
+    }
+
+    /// Every answer maps to the class the #6746 rule is written in.
+    #[test]
+    fn every_answer_has_its_failure_class() {
+        use momo_webhook::FailureClass as F;
+        assert_eq!(failure_class(&classify(200)), None);
+        assert_eq!(failure_class(&classify(410)), Some(F::Gone));
+        assert_eq!(failure_class(&classify(404)), Some(F::ClientError));
+        assert_eq!(failure_class(&classify(302)), Some(F::ClientError));
+        assert_eq!(failure_class(&classify(408)), Some(F::Timeout));
+        assert_eq!(failure_class(&classify(429)), Some(F::RateLimited));
+        assert_eq!(failure_class(&classify(503)), Some(F::ServerError));
+        assert_eq!(
+            failure_class(&DeliveryResult::Transient {
+                reason: TIMEOUT_REASON.into(),
+                status: None
+            }),
+            Some(F::Timeout)
+        );
+        assert_eq!(
+            failure_class(&DeliveryResult::Transient {
+                reason: "request failed".into(),
+                status: None
+            }),
+            Some(F::Connect)
+        );
+        assert_eq!(
+            failure_class(&DeliveryResult::Permanent {
+                reason: "SSRF guard rejected destination".into(),
+                status: None
+            }),
+            Some(F::Refused)
         );
     }
 }

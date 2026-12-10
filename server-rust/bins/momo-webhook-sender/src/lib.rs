@@ -55,16 +55,28 @@ use momo_db::sqlx::postgres::PgListener;
 use momo_db::PgPool;
 use momo_outbox::{
     backoff_seconds, claim_webhook_delivery_batch, clamp_webhook_lease_seconds, mark_done_in_tx,
-    mark_failed_in_tx, reclaim_stuck_webhook_deliveries, requeue_in_tx, ClaimedWebhookDelivery,
-    MAX_WEBHOOK_LEASE_SECONDS, NOTIFY_CHANNEL,
+    mark_failed_in_tx, purge_finished_webhook_deliveries, reclaim_stuck_webhook_deliveries,
+    renew_webhook_lease, requeue_in_tx, ClaimedWebhookDelivery, MAX_WEBHOOK_LEASE_SECONDS,
+    NOTIFY_CHANNEL,
 };
-use momo_webhook::{DeliveryTarget, RegisteredFailure};
+use momo_webhook::{
+    DeliveryAttempt, DeliveryOutcome, DeliveryTarget, DisableRule, FailureClass, FailureDecision,
+    RegisteredFailure, PING_EVENT_KIND,
+};
 use serde::Deserialize;
 use tokio::sync::mpsc;
 use uuid::Uuid;
 
 pub use config::SenderConfig;
-pub use delivery::{DeliveryResult, DoorbellTransport, SafeWebhookTransport, WebhookTransport};
+pub use delivery::{
+    DeliveryResult, DoorbellTransport, OutboundRequest, SafeWebhookTransport, WebhookTransport,
+};
+
+/// #6746: how often finished deliveries past retention are purged.
+const PURGE_INTERVAL: Duration = Duration::from_secs(600);
+/// Rows deleted per purge statement, and statements per sweep.
+const PURGE_BATCH: i64 = 500;
+const PURGE_MAX_BATCHES: usize = 20;
 pub use doorbell::{DoorbellDrainStats, DoorbellWorker};
 
 /// The `momo.webhook_delivery.v1` envelope migration 033 enqueues.
@@ -78,6 +90,24 @@ struct WebhookDeliveryPayload {
     schema: String,
     subscription_id: Uuid,
     event: serde_json::Value,
+    /// #6746: set when an admin re-queued a failed delivery — the original
+    /// delivery id. The receiver sees `X-Momo-Redelivery: true`.
+    #[serde(default)]
+    redelivery_of: Option<i64>,
+    /// #6746: a test `ping` addressed to exactly this subscription.
+    #[serde(default)]
+    test: bool,
+}
+
+/// #6746: what the delivery log line of one claimed row is keyed by.
+struct LogKey {
+    outbox_id: i64,
+    workspace_id: Uuid,
+    subscription_id: Uuid,
+    event_id: Option<Uuid>,
+    redelivery_of: Option<i64>,
+    is_test: bool,
+    attempts: i32,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -188,7 +218,7 @@ impl<T: WebhookTransport> WebhookSender<T> {
                 Settlement::Delivered => stats.delivered += 1,
                 Settlement::Requeued => stats.requeued += 1,
                 Settlement::Failed => stats.failed += 1,
-                Settlement::Skipped => stats.skipped += 1,
+                Settlement::Skipped | Settlement::LeaseLost => stats.skipped += 1,
             }
         }
         Ok(stats)
@@ -265,14 +295,55 @@ impl<T: WebhookTransport> WebhookSender<T> {
                 return Settlement::Requeued;
             }
         };
-        // An admin turned it off after this row was enqueued. The decision wins.
-        if !target.enabled {
+
+        let event_kind = payload
+            .event
+            .get("kind")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("unknown")
+            .to_string();
+        let event_id = payload
+            .event
+            .get("id")
+            .and_then(serde_json::Value::as_str)
+            .and_then(|raw| Uuid::parse_str(raw).ok());
+        // #6746: a test delivery is a ping and nothing else. It names its one
+        // subscription in the envelope and carries no conversation, so an admin
+        // may test a subscription that is switched off (to check a fix before
+        // switching it back on). Any other kind flagged as a test is refused.
+        let is_test = payload.test;
+        if is_test && event_kind != PING_EVENT_KIND {
             self.settle_alone(
                 row.id,
                 row.lease_owner,
-                Terminal::Done("subscription disabled".to_string()),
+                Terminal::Failed("a test delivery must be a ping".to_string()),
             )
             .await;
+            return Settlement::Failed;
+        }
+        let log = LogKey {
+            outbox_id: row.id,
+            workspace_id: target.workspace_id,
+            subscription_id: target.id,
+            event_id,
+            redelivery_of: payload.redelivery_of,
+            is_test,
+            attempts: row.attempts,
+        };
+
+        // An admin turned it off after this row was enqueued. The decision wins.
+        if !target.enabled && !is_test {
+            let settled = self
+                .settle_alone(
+                    row.id,
+                    row.lease_owner,
+                    Terminal::Done("subscription disabled".to_string()),
+                )
+                .await;
+            if settled {
+                self.record_log(&log, &event_kind, Settlement::Skipped, None, None, None)
+                    .await;
+            }
             return Settlement::Skipped;
         }
 
@@ -295,17 +366,6 @@ impl<T: WebhookTransport> WebhookSender<T> {
             return Settlement::Failed;
         };
 
-        let event_kind = payload
-            .event
-            .get("kind")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or("unknown")
-            .to_string();
-        let event_id = payload
-            .event
-            .get("id")
-            .and_then(serde_json::Value::as_str)
-            .and_then(|raw| Uuid::parse_str(raw).ok());
         let body = match serde_json::to_vec(&payload.event) {
             Ok(body) => body,
             Err(error) => {
@@ -321,10 +381,64 @@ impl<T: WebhookTransport> WebhookSender<T> {
 
         let secret =
             momo_webhook::outbound_secret(&self.config.signing_master_key, &target.secret_ref);
-        let result = self
-            .transport
-            .deliver(&url, &row.id.to_string(), &event_kind, &secret, &body)
-            .await;
+        // #6746: while a rotated secret's overlap is open, the previous secret
+        // signs too, so a receiver still holding it keeps verifying.
+        let previous = match self.load_previous_secret_ref(target.id).await {
+            Ok(previous) => previous.map(|reference| {
+                momo_webhook::outbound_secret(&self.config.signing_master_key, &reference)
+            }),
+            Err(error) => {
+                tracing::error!(outbox_id = row.id, error = %error, "previous secret lookup failed");
+                self.settle_alone(
+                    row.id,
+                    row.lease_owner,
+                    Terminal::Requeue("previous secret lookup failed".to_string()),
+                )
+                .await;
+                return Settlement::Requeued;
+            }
+        };
+        let mut secrets: Vec<&str> = vec![secret.as_str()];
+        if let Some(previous) = previous.as_deref() {
+            secrets.push(previous);
+        }
+
+        // #6746: never send on a lease that might run out mid-send. The renewal
+        // is fenced on this process's lease and fails once the lease has
+        // expired (the row may already be another sender's); the send below is
+        // bounded by the same budget the renewal covers.
+        let send_budget = self.send_budget();
+        if !self
+            .renew_lease(&row, send_budget + config::LEASE_MARGIN)
+            .await
+        {
+            tracing::warn!(
+                outbox_id = row.id,
+                "webhook send skipped: lease expired before the send"
+            );
+            return Settlement::LeaseLost;
+        }
+
+        let delivery_id = row.id.to_string();
+        let request = OutboundRequest {
+            delivery_id: &delivery_id,
+            event_kind: &event_kind,
+            secrets: &secrets,
+            body: &body,
+            redelivery: payload.redelivery_of.is_some(),
+        };
+        let started = std::time::Instant::now();
+        let result =
+            match tokio::time::timeout(send_budget, self.transport.deliver_with(&url, &request))
+                .await
+            {
+                Ok(result) => result,
+                Err(_elapsed) => DeliveryResult::Transient {
+                    reason: delivery::TIMEOUT_REASON.to_string(),
+                    status: None,
+                },
+            };
+        let duration_ms = i32::try_from(started.elapsed().as_millis()).unwrap_or(i32::MAX);
 
         // #1204 — record that the payload left, before deciding what the queue
         // does next. The mention/approval projections carry the message BODY to
@@ -335,60 +449,133 @@ impl<T: WebhookTransport> WebhookSender<T> {
                 .await;
         }
 
-        match result {
-            DeliveryResult::Ok(_) => {
-                if self
-                    .settle_success(row.id, row.lease_owner, target.id)
-                    .await
-                {
-                    Settlement::Delivered
-                } else {
-                    Settlement::Skipped
-                }
+        let class = delivery::failure_class(&result);
+        let settlement = if is_test {
+            self.settle_test(&row, &result).await
+        } else {
+            self.settle_result(&row, &target, &result, class).await
+        };
+        if settlement != Settlement::LeaseLost {
+            self.record_log(
+                &log,
+                &event_kind,
+                settlement,
+                result.delivered_status().map(i32::from),
+                Some(duration_ms),
+                class,
+            )
+            .await;
+        }
+        settlement
+    }
+
+    /// #6746: one bounded send — the client's timeout plus the time DNS and the
+    /// address check may take before its timer starts.
+    fn send_budget(&self) -> Duration {
+        self.config.request_timeout + config::RESOLVE_BUDGET
+    }
+
+    async fn renew_lease(&self, row: &ClaimedWebhookDelivery, cover: Duration) -> bool {
+        let seconds = i64::try_from(cover.as_secs().saturating_add(1)).unwrap_or(i64::MAX);
+        match renew_webhook_lease(&self.pool, row.id, row.lease_owner, seconds).await {
+            Ok(renewed) => renewed,
+            Err(error) => {
+                tracing::error!(outbox_id = row.id, error = %error, "webhook lease renewal failed");
+                false
             }
-            DeliveryResult::ServerFailure(status) => {
-                self.settle_server_failure(&row, &target, status).await
+        }
+    }
+
+    async fn load_previous_secret_ref(
+        &self,
+        subscription_id: Uuid,
+    ) -> Result<Option<String>, momo_db::DbError> {
+        let mut conn = self.pool.acquire().await.map_err(momo_db::DbError::from)?;
+        momo_webhook::load_previous_secret_ref(&mut conn, subscription_id).await
+    }
+
+    /// A test ping: one attempt, no retry, and the subscription's failure
+    /// ledger is not touched either way — a test says nothing about the events
+    /// the subscription is actually sending.
+    async fn settle_test(
+        &self,
+        row: &ClaimedWebhookDelivery,
+        result: &DeliveryResult,
+    ) -> Settlement {
+        let (terminal, settlement) = match result {
+            DeliveryResult::Ok(_) => (Terminal::Done("test".to_string()), Settlement::Delivered),
+            DeliveryResult::ServerFailure(status) => (
+                Terminal::Failed(format!("test: HTTP {status}")),
+                Settlement::Failed,
+            ),
+            DeliveryResult::Transient { reason, .. } | DeliveryResult::Permanent { reason, .. } => {
+                (
+                    Terminal::Failed(format!("test: {reason}")),
+                    Settlement::Failed,
+                )
             }
-            DeliveryResult::Transient { reason, .. } => {
-                if row.attempts >= self.config.max_attempts {
-                    if self
-                        .settle_alone(
-                            row.id,
-                            row.lease_owner,
-                            Terminal::Failed(format!("max attempts: {reason}")),
-                        )
-                        .await
-                    {
-                        Settlement::Failed
-                    } else {
-                        Settlement::Skipped
-                    }
-                } else if self
-                    .settle_alone(
-                        row.id,
-                        row.lease_owner,
-                        Terminal::Backoff {
-                            seconds: backoff_seconds(row.attempts),
-                            reason,
-                        },
-                    )
-                    .await
-                {
-                    Settlement::Requeued
-                } else {
-                    Settlement::Skipped
-                }
+        };
+        if self.settle_alone(row.id, row.lease_owner, terminal).await {
+            settlement
+        } else {
+            Settlement::LeaseLost
+        }
+    }
+
+    /// Settle an answered (or unanswered) send of a real event.
+    async fn settle_result(
+        &self,
+        row: &ClaimedWebhookDelivery,
+        target: &DeliveryTarget,
+        result: &DeliveryResult,
+        class: Option<FailureClass>,
+    ) -> Settlement {
+        let Some(class) = class else {
+            return if self
+                .settle_success(row.id, row.lease_owner, target.id)
+                .await
+            {
+                Settlement::Delivered
+            } else {
+                Settlement::LeaseLost
+            };
+        };
+        let rule = self.config.disable_rule;
+        if momo_webhook::failure_decision(rule, class) != FailureDecision::Ignore {
+            return self
+                .settle_counted_failure(row, target, result, class)
+                .await;
+        }
+        // Not counted against the subscription: the queue row alone moves.
+        let terminal = match result {
+            DeliveryResult::Ok(_) => Terminal::Done("delivered".to_string()),
+            DeliveryResult::Permanent { reason, .. } => Terminal::Failed(reason.clone()),
+            DeliveryResult::Transient { reason, .. }
+                if row.attempts >= self.config.max_attempts =>
+            {
+                Terminal::Failed(format!("max attempts: {reason}"))
             }
-            DeliveryResult::Permanent { reason, .. } => {
-                if self
-                    .settle_alone(row.id, row.lease_owner, Terminal::Failed(reason))
-                    .await
-                {
-                    Settlement::Failed
-                } else {
-                    Settlement::Skipped
-                }
+            DeliveryResult::Transient { reason, .. } => Terminal::Backoff {
+                seconds: backoff_seconds(row.attempts),
+                reason: reason.clone(),
+            },
+            DeliveryResult::ServerFailure(status) if row.attempts >= self.config.max_attempts => {
+                Terminal::Failed(format!("max attempts: HTTP {status}"))
             }
+            DeliveryResult::ServerFailure(status) => Terminal::Backoff {
+                seconds: backoff_seconds(row.attempts),
+                reason: format!("HTTP {status}"),
+            },
+        };
+        let settlement = match &terminal {
+            Terminal::Failed(_) => Settlement::Failed,
+            Terminal::Backoff { .. } | Terminal::Requeue(_) => Settlement::Requeued,
+            Terminal::Done(_) => Settlement::Delivered,
+        };
+        if self.settle_alone(row.id, row.lease_owner, terminal).await {
+            settlement
+        } else {
+            Settlement::LeaseLost
         }
     }
 
@@ -472,29 +659,44 @@ impl<T: WebhookTransport> WebhookSender<T> {
         }
     }
 
-    /// A destination-side 5xx. One transaction: count the failure (possibly
-    /// disabling the subscription and writing the audit line that says so) and
-    /// settle the queue row accordingly.
-    async fn settle_server_failure(
+    /// A failure the disable rule counts (#6746 generalises the 5xx-only
+    /// ledger). One transaction: count the failure (possibly switching the
+    /// subscription off and writing the audit line that says why) and settle
+    /// the queue row accordingly.
+    async fn settle_counted_failure(
         &self,
         row: &ClaimedWebhookDelivery,
         target: &DeliveryTarget,
-        status: u16,
+        result: &DeliveryResult,
+        class: FailureClass,
     ) -> Settlement {
         let attempts = row.attempts;
         let max_attempts = self.config.max_attempts;
-        let disable_after = self.config.disable_after_server_failures;
+        let rule = self.config.disable_rule;
+        let disable_after = match rule {
+            DisableRule::LegacyServer5xx => self.config.disable_after_server_failures,
+            DisableRule::ConsecutiveFailures => self.config.disable_after_failures,
+        };
         let outbox_id = row.id;
         let lease_owner = row.lease_owner;
         let subscription_id = target.id;
+        let status = result.delivered_status();
+        let (retryable, reason) = match result {
+            DeliveryResult::ServerFailure(status) => (true, format!("HTTP {status}")),
+            DeliveryResult::Transient { reason, .. } => (true, reason.clone()),
+            DeliveryResult::Permanent { reason, .. } => (false, reason.clone()),
+            DeliveryResult::Ok(status) => (false, format!("HTTP {status}")),
+        };
 
         let outcome: Result<Settlement, momo_db::DbError> = async {
             let mut tx = self.pool.begin().await.map_err(momo_db::DbError::from)?;
-            let registered = momo_webhook::register_delivery_failure(
+            let registered = momo_webhook::register_failure(
                 &mut tx,
                 subscription_id,
-                i32::from(status),
+                class,
+                status.map(i32::from),
                 outbox_id,
+                rule,
                 disable_after,
             )
             .await?;
@@ -524,19 +726,24 @@ impl<T: WebhookTransport> WebhookSender<T> {
                         &mut tx,
                         outbox_id,
                         lease_owner,
-                        &format!("webhook auto-disabled after HTTP {status}"),
+                        &format!("webhook auto-disabled after {reason}"),
                     )
                     .await?,
                     Settlement::Failed,
                 ),
                 RegisteredFailure::Counted { .. } => {
-                    if attempts >= max_attempts {
+                    if !retryable {
+                        (
+                            mark_failed_in_tx(&mut tx, outbox_id, lease_owner, &reason).await?,
+                            Settlement::Failed,
+                        )
+                    } else if attempts >= max_attempts {
                         (
                             mark_failed_in_tx(
                                 &mut tx,
                                 outbox_id,
                                 lease_owner,
-                                &format!("max attempts: HTTP {status}"),
+                                &format!("max attempts: {reason}"),
                             )
                             .await?,
                             Settlement::Failed,
@@ -548,7 +755,7 @@ impl<T: WebhookTransport> WebhookSender<T> {
                                 outbox_id,
                                 lease_owner,
                                 backoff_seconds(attempts),
-                                &format!("HTTP {status}"),
+                                &reason,
                             )
                             .await?,
                             Settlement::Requeued,
@@ -561,9 +768,9 @@ impl<T: WebhookTransport> WebhookSender<T> {
                 tracing::warn!(
                     outbox_id,
                     subscription_id = %subscription_id,
-                    "webhook 5xx settlement skipped: lease already reclaimed"
+                    "webhook failure settlement skipped: lease already reclaimed"
                 );
-                return Ok(Settlement::Skipped);
+                return Ok(Settlement::LeaseLost);
             }
             tx.commit().await.map_err(momo_db::DbError::from)?;
             Ok(settlement)
@@ -573,10 +780,105 @@ impl<T: WebhookTransport> WebhookSender<T> {
         match outcome {
             Ok(settlement) => settlement,
             Err(error) => {
-                tracing::error!(outbox_id, error = %error, "webhook 5xx settlement failed");
+                tracing::error!(outbox_id, error = %error, "webhook failure settlement failed");
                 Settlement::Requeued
             }
         }
+    }
+
+    /// #6746: write (or advance) this delivery's log line. Best effort and
+    /// outside the settlement: the line describes what happened, and a failure
+    /// to write it must not change what the queue does.
+    async fn record_log(
+        &self,
+        key: &LogKey,
+        event_kind: &str,
+        settlement: Settlement,
+        http_status: Option<i32>,
+        duration_ms: Option<i32>,
+        class: Option<FailureClass>,
+    ) {
+        let outcome = match settlement {
+            Settlement::Delivered => DeliveryOutcome::Delivered,
+            Settlement::Requeued => DeliveryOutcome::Retrying,
+            Settlement::Failed => DeliveryOutcome::Failed,
+            Settlement::Skipped | Settlement::LeaseLost => DeliveryOutcome::Skipped,
+        };
+        let attempt = DeliveryAttempt {
+            outbox_id: key.outbox_id,
+            workspace_id: key.workspace_id,
+            subscription_id: key.subscription_id,
+            event_kind,
+            event_id: key.event_id,
+            redelivery_of: key.redelivery_of,
+            is_test: key.is_test,
+            outcome,
+            attempts: key.attempts,
+            http_status,
+            duration_ms,
+            failure_class: class,
+        };
+        let write = async {
+            let mut conn = self.pool.acquire().await.map_err(momo_db::DbError::from)?;
+            momo_webhook::record_delivery_attempt(&mut conn, &attempt).await
+        };
+        if let Err(error) = write.await {
+            tracing::error!(
+                outbox_id = key.outbox_id,
+                subscription_id = %key.subscription_id,
+                error = %error,
+                "webhook delivery log write failed"
+            );
+        }
+    }
+
+    /// #6746: delete finished delivery rows and log lines past the retention
+    /// window. Pending and in-flight rows are never named. Returns
+    /// `(outbox rows, log lines)` removed.
+    pub async fn purge_expired(&self) -> (u64, u64) {
+        let retention = i64::try_from(self.config.retention.as_secs()).unwrap_or(i64::MAX);
+        let mut rows = 0;
+        for _ in 0..PURGE_MAX_BATCHES {
+            match purge_finished_webhook_deliveries(&self.pool, retention, PURGE_BATCH).await {
+                Ok(count) => {
+                    rows += count;
+                    if count < PURGE_BATCH as u64 {
+                        break;
+                    }
+                }
+                Err(error) => {
+                    tracing::warn!(error = %error, "webhook delivery purge failed");
+                    break;
+                }
+            }
+        }
+        let mut lines = 0;
+        for _ in 0..PURGE_MAX_BATCHES {
+            let purge = async {
+                let mut conn = self.pool.acquire().await.map_err(momo_db::DbError::from)?;
+                momo_webhook::purge_delivery_log(&mut conn, retention, PURGE_BATCH).await
+            };
+            match purge.await {
+                Ok(count) => {
+                    lines += count;
+                    if count < PURGE_BATCH as u64 {
+                        break;
+                    }
+                }
+                Err(error) => {
+                    tracing::warn!(error = %error, "webhook delivery log purge failed");
+                    break;
+                }
+            }
+        }
+        if rows > 0 || lines > 0 {
+            tracing::info!(
+                rows,
+                lines,
+                "purged finished webhook deliveries past retention"
+            );
+        }
+        (rows, lines)
     }
 
     /// Settle the outbox row alone — used by every path that does not touch the
@@ -626,8 +928,15 @@ impl<T: WebhookTransport> WebhookSender<T> {
             claim_batch = self.config.claim_batch_size,
             disable_after_5xx = self.config.disable_after_server_failures,
             processing_timeout_secs = self.config.processing_timeout.as_secs(),
+            request_timeout_ms = self.config.request_timeout.as_millis() as u64,
+            disable_rule = self.config.disable_rule.as_str(),
             "webhook sender starting"
         );
+        // #6746: the one boot line that says a setting was corrected so a send
+        // still in flight can never be reclaimed and sent twice.
+        if let Some(correction) = &self.config.lease_correction {
+            tracing::warn!(correction = %correction, "webhook sender lease corrected");
+        }
 
         // At-least-once recovery before the first claim, matching PushDrain::reclaim_stuck.
         self.reclaim_stuck().await;
@@ -642,12 +951,18 @@ impl<T: WebhookTransport> WebhookSender<T> {
         reclaim_ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         // First tick is immediate; consume it since boot reclaim just ran above.
         reclaim_ticker.tick().await;
+        // #6746: the first purge tick is immediate, so a restart also purges.
+        let mut purge_ticker = tokio::time::interval(PURGE_INTERVAL);
+        purge_ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         tokio::pin!(shutdown);
         loop {
             tokio::select! {
                 _ = &mut shutdown => break,
                 _ = reclaim_ticker.tick() => {
                     self.reclaim_stuck().await;
+                }
+                _ = purge_ticker.tick() => {
+                    self.purge_expired().await;
                 }
                 _ = ticker.tick() => {}
                 wake = wake_rx.recv() => {
@@ -674,6 +989,9 @@ enum Settlement {
     Requeued,
     Failed,
     Skipped,
+    /// The lease was gone before the row could be settled (or sent): another
+    /// sender owns it now. Counted as skipped; no log line is written for it.
+    LeaseLost,
 }
 
 enum Terminal {

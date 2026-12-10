@@ -341,72 +341,18 @@ pub async fn register_delivery_failure(
     outbox_id: i64,
     disable_after: i32,
 ) -> Result<RegisteredFailure, DbError> {
-    let current = sqlx::query(
-        "SELECT workspace_id, delivery_failure_count, enabled \
-           FROM event_subscription WHERE id = $1 FOR UPDATE",
+    // #6746: one ledger implementation. This is the legacy (5xx-only) rule,
+    // spelled through the general one so the two cannot drift.
+    crate::deliveries::register_failure(
+        conn,
+        subscription_id,
+        crate::deliveries::FailureClass::ServerError,
+        Some(http_status),
+        outbox_id,
+        crate::deliveries::DisableRule::LegacyServer5xx,
+        disable_after,
     )
-    .bind(subscription_id)
-    .fetch_optional(&mut *conn)
-    .await?;
-    let Some(current) = current else {
-        return Ok(RegisteredFailure::Missing);
-    };
-    let workspace_id: Uuid = current.try_get("workspace_id").map_err(DbError::from)?;
-    let failure_count: i32 = current
-        .try_get("delivery_failure_count")
-        .map_err(DbError::from)?;
-    let enabled: bool = current.try_get("enabled").map_err(DbError::from)?;
-    if !enabled {
-        return Ok(RegisteredFailure::Disabled);
-    }
-
-    let next = failure_count.saturating_add(1);
-    if next >= disable_after {
-        sqlx::query(
-            "UPDATE event_subscription \
-                SET enabled = false, \
-                    delivery_failure_count = $2, \
-                    disabled_at = clock_timestamp(), \
-                    disabled_reason = 'server_5xx_threshold', \
-                    updated_at = clock_timestamp() \
-              WHERE id = $1",
-        )
-        .bind(subscription_id)
-        .bind(next)
-        .execute(&mut *conn)
-        .await?;
-        // Not `write_audit`: this row has no actor, and the shape is Swift's
-        // (`RelayService.recordWebhookServerFailure`). It is the only durable
-        // trace that oort — not a person — turned a destination off.
-        let entry =
-            momo_db::audit::AuditEntry::new(workspace_id, "event_subscription.auto_disabled")
-                .target("event_subscription", subscription_id)
-                .with_schema(
-                    "momo.event_subscription.auto_disabled.v1",
-                    serde_json::json!({
-                        "failure_count": next,
-                        "last_status": http_status,
-                        "outbox_id": outbox_id,
-                    }),
-                );
-        momo_db::audit::write_audit(conn, &entry).await?;
-        return Ok(RegisteredFailure::AutoDisabled {
-            failure_count: next,
-        });
-    }
-
-    sqlx::query(
-        "UPDATE event_subscription \
-            SET delivery_failure_count = $2, updated_at = clock_timestamp() \
-          WHERE id = $1",
-    )
-    .bind(subscription_id)
-    .bind(next)
-    .execute(&mut *conn)
-    .await?;
-    Ok(RegisteredFailure::Counted {
-        failure_count: next,
-    })
+    .await
 }
 
 /// Record that one payload left this workspace for an external host (#1204,

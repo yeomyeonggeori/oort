@@ -20,8 +20,72 @@
 use std::time::Duration;
 
 use momo_outbox::{
-    DEFAULT_WEBHOOK_LEASE_SECONDS, MAX_WEBHOOK_LEASE_SECONDS, MIN_WEBHOOK_LEASE_SECONDS,
+    DEFAULT_WEBHOOK_LEASE_SECONDS, DEFAULT_WEBHOOK_RETENTION_SECONDS, MAX_WEBHOOK_LEASE_SECONDS,
+    MIN_WEBHOOK_LEASE_SECONDS,
 };
+use momo_webhook::{DisableRule, DEFAULT_DISABLE_AFTER_FAILURES};
+
+/// Time allowed for the destination's DNS answer and the address check, which
+/// run before the HTTP client's own timer starts (#6746). A send is wrapped in
+/// `request_timeout + RESOLVE_BUDGET`, so it has a hard upper bound.
+pub const RESOLVE_BUDGET: Duration = Duration::from_secs(5);
+
+/// How much longer than one bounded send a lease must last (#6746): DB round
+/// trips around the send and clock differences between this process and
+/// Postgres.
+pub const LEASE_MARGIN: Duration = Duration::from_secs(10);
+
+/// The relationship between the "stuck after" lease and the send timeout, made
+/// concrete (#6746).
+///
+/// A row is sent only after its lease has been renewed to outlast one bounded
+/// send (`send_budget + LEASE_MARGIN`), so the lease itself must never be
+/// shorter than that: otherwise a slow-but-alive send would be reclaimed and
+/// sent a second time by another sender. If the configured lease is shorter,
+/// it is raised to the floor; if the timeout is so large that no lease within
+/// `MAX_WEBHOOK_LEASE_SECONDS` can cover it, the timeout is lowered instead.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeasePlan {
+    pub lease: Duration,
+    pub request_timeout: Duration,
+    /// One line for the boot log when a value was corrected.
+    pub correction: Option<String>,
+}
+
+/// Apply the floor. Pure, so the rule is unit-tested without a database.
+pub fn lease_plan(request_timeout: Duration, configured_lease: Duration) -> LeasePlan {
+    let max_lease = Duration::from_secs(MAX_WEBHOOK_LEASE_SECONDS as u64);
+    let mut notes = Vec::new();
+    let max_timeout = max_lease - LEASE_MARGIN - RESOLVE_BUDGET;
+    let request_timeout = if request_timeout > max_timeout {
+        notes.push(format!(
+            "WEBHOOK_SENDER_TIMEOUT_MS lowered to {} ms so a lease can cover one send",
+            max_timeout.as_millis()
+        ));
+        max_timeout
+    } else {
+        request_timeout
+    };
+    let floor = request_timeout + RESOLVE_BUDGET + LEASE_MARGIN;
+    // Whole seconds: the lease is stored and compared in seconds.
+    let floor = Duration::from_secs(floor.as_secs() + u64::from(floor.subsec_nanos() > 0));
+    let lease = if configured_lease < floor {
+        notes.push(format!(
+            "WEBHOOK_SENDER_STUCK_AFTER_SECONDS raised from {} to {} (must exceed one send: timeout + {} s)",
+            configured_lease.as_secs(),
+            floor.as_secs(),
+            (RESOLVE_BUDGET + LEASE_MARGIN).as_secs()
+        ));
+        floor
+    } else {
+        configured_lease.min(max_lease)
+    };
+    LeasePlan {
+        lease,
+        request_timeout,
+        correction: (!notes.is_empty()).then(|| notes.join("; ")),
+    }
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
@@ -43,6 +107,9 @@ has** — a sender signing with a different root than the api minted with is a s
     MissingSigningKey,
     #[error("{0} must be a number")]
     NotANumber(&'static str),
+    /// #6746: `WEBHOOK_DISABLE_RULE` is a closed word.
+    #[error("WEBHOOK_DISABLE_RULE must be consecutive_failures or legacy_5xx")]
+    InvalidDisableRule,
 }
 
 #[derive(Clone)]
@@ -60,8 +127,23 @@ pub struct SenderConfig {
     pub max_attempts: i32,
     /// Consecutive destination 5xx before the subscription is auto-disabled
     /// (`WEBHOOK_DISABLE_AFTER_5XX`, default 5, floor 1). Swift's
-    /// `webhookDisableAfterServerFailures`.
+    /// `webhookDisableAfterServerFailures`. Read only under
+    /// [`DisableRule::LegacyServer5xx`] (#6746).
     pub disable_after_server_failures: i32,
+    /// #6746: which failures switch a subscription off (`WEBHOOK_DISABLE_RULE`,
+    /// default `consecutive_failures`; `legacy_5xx` restores the 5xx-only rule).
+    pub disable_rule: DisableRule,
+    /// #6746: consecutive counted failures before the subscription is switched
+    /// off under [`DisableRule::ConsecutiveFailures`]
+    /// (`WEBHOOK_DISABLE_AFTER_FAILURES`, default 10, floor 1). 410 switches it
+    /// off at once regardless.
+    pub disable_after_failures: i32,
+    /// #6746: finished delivery rows and their log lines are deleted after this
+    /// (`WEBHOOK_DELIVERY_RETENTION_SECONDS`, default 7 days, floor 1 hour).
+    pub retention: Duration,
+    /// #6746: set by [`lease_plan`] when the env asked for a lease shorter than
+    /// one send (or a timeout no lease can cover); logged once at boot.
+    pub lease_correction: Option<String>,
     /// Per-request timeout. Swift's `HTTPClient.execute(timeout: .seconds(5))`.
     pub request_timeout: Duration,
     /// Duration a `processing` `webhook_delivery` row is held before reclaim
@@ -99,6 +181,9 @@ impl std::fmt::Debug for SenderConfig {
             )
             .field("request_timeout", &self.request_timeout)
             .field("processing_timeout", &self.processing_timeout)
+            .field("disable_rule", &self.disable_rule)
+            .field("disable_after_failures", &self.disable_after_failures)
+            .field("retention", &self.retention)
             .field("allow_development_http", &self.allow_development_http)
             .field("doorbell_enabled", &self.doorbell_enabled)
             .field("doorbell_cooldown", &self.doorbell_cooldown)
@@ -135,6 +220,21 @@ impl SenderConfig {
             "WEBHOOK_SENDER_STUCK_AFTER_SECONDS",
             DEFAULT_WEBHOOK_LEASE_SECONDS as u64,
         )?;
+        let disable_rule = match env("WEBHOOK_DISABLE_RULE") {
+            Some(raw) => DisableRule::parse(&raw).ok_or(ConfigError::InvalidDisableRule)?,
+            None => DisableRule::ConsecutiveFailures,
+        };
+        let retention_secs: u64 = env_number(
+            "WEBHOOK_DELIVERY_RETENTION_SECONDS",
+            DEFAULT_WEBHOOK_RETENTION_SECONDS as u64,
+        )?;
+        let plan = lease_plan(
+            Duration::from_millis(timeout_ms.max(1)),
+            Duration::from_secs(stuck_after_secs.clamp(
+                MIN_WEBHOOK_LEASE_SECONDS as u64,
+                MAX_WEBHOOK_LEASE_SECONDS as u64,
+            )),
+        );
 
         Ok(SenderConfig {
             database_url,
@@ -144,11 +244,16 @@ impl SenderConfig {
             claim_batch_size: env_number("WEBHOOK_SENDER_CLAIM_BATCH", 16i64)?,
             max_attempts: env_number("WEBHOOK_SENDER_MAX_ATTEMPTS", 8i32)?,
             disable_after_server_failures: env_number("WEBHOOK_DISABLE_AFTER_5XX", 5i32)?.max(1),
-            request_timeout: Duration::from_millis(timeout_ms.max(1)),
-            processing_timeout: Duration::from_secs(stuck_after_secs.clamp(
-                MIN_WEBHOOK_LEASE_SECONDS as u64,
-                MAX_WEBHOOK_LEASE_SECONDS as u64,
-            )),
+            disable_rule,
+            disable_after_failures: env_number(
+                "WEBHOOK_DISABLE_AFTER_FAILURES",
+                DEFAULT_DISABLE_AFTER_FAILURES,
+            )?
+            .max(1),
+            retention: Duration::from_secs(retention_secs.max(3_600)),
+            request_timeout: plan.request_timeout,
+            processing_timeout: plan.lease,
+            lease_correction: plan.correction,
             allow_development_http: env("MOMO_ENV")
                 .unwrap_or_else(|| "local".to_string())
                 .trim()
@@ -184,6 +289,12 @@ impl SenderConfig {
             claim_batch_size: 16,
             max_attempts: 8,
             disable_after_server_failures: 5,
+            // The pre-#6746 rule, so conformance tests written against it keep
+            // measuring it; tests of the #6746 rule opt in explicitly.
+            disable_rule: DisableRule::LegacyServer5xx,
+            disable_after_failures: DEFAULT_DISABLE_AFTER_FAILURES,
+            retention: Duration::from_secs(DEFAULT_WEBHOOK_RETENTION_SECONDS as u64),
+            lease_correction: None,
             request_timeout: Duration::from_secs(5),
             processing_timeout: Duration::from_secs(DEFAULT_WEBHOOK_LEASE_SECONDS as u64),
             allow_development_http: false,
@@ -356,12 +467,19 @@ mod tests {
             Duration::from_secs(DEFAULT_WEBHOOK_LEASE_SECONDS as u64)
         );
 
+        assert!(
+            default_cfg.lease_correction.is_none(),
+            "the default lease already outlasts one default send"
+        );
+
+        // #6746: a lease shorter than one send is raised to the floor (timeout
+        // 5 s + RESOLVE_BUDGET 5 s + LEASE_MARGIN 10 s), never left at 1 s where a
+        // send still in flight would be reclaimed and sent twice.
         std::env::set_var("WEBHOOK_SENDER_STUCK_AFTER_SECONDS", "0");
         let floored = SenderConfig::from_env().expect("floored config");
-        assert_eq!(
-            floored.processing_timeout,
-            Duration::from_secs(MIN_WEBHOOK_LEASE_SECONDS as u64)
-        );
+        assert_eq!(floored.processing_timeout, Duration::from_secs(20));
+        assert!(floored.processing_timeout > Duration::from_secs(MIN_WEBHOOK_LEASE_SECONDS as u64));
+        assert!(floored.lease_correction.is_some());
 
         std::env::set_var("WEBHOOK_SENDER_STUCK_AFTER_SECONDS", "999999");
         let capped = SenderConfig::from_env().expect("capped config");
@@ -373,6 +491,90 @@ mod tests {
         std::env::set_var("WEBHOOK_SENDER_STUCK_AFTER_SECONDS", "45");
         let custom = SenderConfig::from_env().expect("custom config");
         assert_eq!(custom.processing_timeout, Duration::from_secs(45));
+        assert!(custom.lease_correction.is_none());
+
+        for (key, value) in restore {
+            match value {
+                Some(value) => std::env::set_var(key, value),
+                None => std::env::remove_var(key),
+            }
+        }
+        drop(guard);
+    }
+
+    /// #6746: the lease is always longer than one bounded send, whichever of
+    /// the two settings moved. Removing the floor (or computing it from the
+    /// timeout alone) is RED here.
+    #[test]
+    fn the_lease_always_outlasts_one_bounded_send() {
+        for (timeout_ms, lease_s) in [
+            (5_000u64, 120u64),
+            (5_000, 1),
+            (30_000, 10),
+            (90_000, 120),
+            (1, 1),
+            (60 * 60 * 1000, 120),
+            (10 * 60 * 60 * 1000, 3_600),
+        ] {
+            let plan = lease_plan(
+                Duration::from_millis(timeout_ms),
+                Duration::from_secs(lease_s),
+            );
+            let one_send = plan.request_timeout + RESOLVE_BUDGET;
+            assert!(
+                plan.lease >= one_send + LEASE_MARGIN,
+                "timeout {timeout_ms} ms / lease {lease_s} s -> {plan:?}"
+            );
+            assert!(plan.lease <= Duration::from_secs(MAX_WEBHOOK_LEASE_SECONDS as u64));
+        }
+        let untouched = lease_plan(Duration::from_secs(5), Duration::from_secs(120));
+        assert_eq!(untouched.lease, Duration::from_secs(120));
+        assert!(untouched.correction.is_none());
+        let raised = lease_plan(Duration::from_secs(90), Duration::from_secs(60));
+        assert_eq!(raised.lease, Duration::from_secs(105));
+        assert!(raised.correction.is_some());
+        let capped = lease_plan(
+            Duration::from_secs(10 * 60 * 60),
+            Duration::from_secs(3_600),
+        );
+        assert!(capped.request_timeout < Duration::from_secs(3_600));
+        assert!(capped.correction.is_some());
+    }
+
+    #[test]
+    fn the_disable_rule_defaults_to_consecutive_failures_and_refuses_other_words() {
+        let guard = SENDER_ENV_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let restore: Vec<(&str, Option<String>)> = [
+            "WEBHOOK_SENDER_DATABASE_URL",
+            "OUTBOUND_WEBHOOK_MASTER_KEY",
+            "WEBHOOK_DISABLE_RULE",
+            "WEBHOOK_DISABLE_AFTER_FAILURES",
+        ]
+        .iter()
+        .map(|key| (*key, std::env::var(key).ok()))
+        .collect();
+        std::env::set_var(
+            "WEBHOOK_SENDER_DATABASE_URL",
+            "postgres://momo_relay:fixture@127.0.0.1:1/momo",
+        );
+        std::env::set_var("OUTBOUND_WEBHOOK_MASTER_KEY", "outbound-key");
+        std::env::remove_var("WEBHOOK_DISABLE_RULE");
+        std::env::remove_var("WEBHOOK_DISABLE_AFTER_FAILURES");
+        let default_cfg = SenderConfig::from_env().expect("default config");
+        assert_eq!(default_cfg.disable_rule, DisableRule::ConsecutiveFailures);
+        assert_eq!(default_cfg.disable_after_failures, 10);
+
+        std::env::set_var("WEBHOOK_DISABLE_RULE", "legacy_5xx");
+        let legacy = SenderConfig::from_env().expect("legacy config");
+        assert_eq!(legacy.disable_rule, DisableRule::LegacyServer5xx);
+
+        std::env::set_var("WEBHOOK_DISABLE_RULE", "never");
+        assert!(matches!(
+            SenderConfig::from_env(),
+            Err(ConfigError::InvalidDisableRule)
+        ));
 
         for (key, value) in restore {
             match value {

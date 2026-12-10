@@ -90,7 +90,10 @@ pub use stalled::{
     DEFAULT_WOKEN_EXPIRE_MINUTES, MAX_WOKEN_EXPIRE_MINUTES, MIN_WOKEN_EXPIRE_MINUTES,
 };
 pub use webhook::{
-    claim_webhook_delivery_batch, clamp_webhook_lease_seconds, mark_done_in_tx, mark_failed_in_tx,
-    reclaim_stuck_webhook_deliveries, requeue_in_tx, ClaimedWebhookDelivery,
-    DEFAULT_WEBHOOK_LEASE_SECONDS, MAX_WEBHOOK_LEASE_SECONDS, MIN_WEBHOOK_LEASE_SECONDS,
+    claim_webhook_delivery_batch, clamp_webhook_lease_seconds,
+    enqueue_single_webhook_delivery_in_tx, load_failed_webhook_delivery_in_tx, mark_done_in_tx,
+    mark_failed_in_tx, purge_finished_webhook_deliveries, reclaim_stuck_webhook_deliveries,
+    renew_webhook_lease, requeue_in_tx, ClaimedWebhookDelivery, FailedWebhookDelivery,
+    DEFAULT_WEBHOOK_LEASE_SECONDS, DEFAULT_WEBHOOK_RETENTION_SECONDS, MAX_WEBHOOK_LEASE_SECONDS,
+    MIN_WEBHOOK_LEASE_SECONDS,
 };
