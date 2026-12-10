@@ -79,6 +79,7 @@ pub mod push_relay;
 pub mod run_event_retention_sweep;
 pub mod run_stall_sweep;
 pub mod share_retention_sweep;
+pub mod webhook_payload_retention_sweep;
 pub mod work_permission_sweep;
 
 use std::future::Future;
@@ -872,6 +873,18 @@ impl Notifier {
                                     if let Err(error) = &ledger {
                                         tracing::error!(error = %error, "run event retention sweep failed");
                                     }
+                                    // #6711: expired redacted raw JSON webhook payloads. Same
+                                    // two-pool shape (column-SELECT discovery on notifier pool,
+                                    // RLS-bound DELETE on momo_app write pool).
+                                    let raw_payloads = webhook_payload_retention_sweep::sweep_expired_webhook_raw_payloads(
+                                        &shares.pool,
+                                        &write_pool,
+                                        shares.config.claim_batch_size,
+                                    )
+                                    .await;
+                                    if let Err(error) = &raw_payloads {
+                                        tracing::error!(error = %error, "webhook raw payload retention sweep failed");
+                                    }
                                     match (shared, inbox) {
                                         (Err(error), Err(inbox_error)) => {
                                             tracing::error!(error = %inbox_error, "inbox retention sweep failed");
@@ -879,7 +892,7 @@ impl Notifier {
                                         }
                                         (Err(error), Ok(_)) => Err(error),
                                         (Ok(_), Err(error)) => Err(error),
-                                        (Ok(_), Ok(_)) => ledger.map(|_| ()),
+                                        (Ok(_), Ok(_)) => ledger.and(raw_payloads).map(|_| ()),
                                     }
                                 },
                             )

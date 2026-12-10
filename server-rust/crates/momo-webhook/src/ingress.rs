@@ -12,15 +12,16 @@ use uuid::Uuid;
 use crate::crypto;
 use crate::WebhookMode;
 
-/// What a verified native or Slack-compatible installation needs to write.
+/// What a verified native, Slack-compatible, or raw-JSON installation needs to write.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IngressTarget {
     pub installation_id: Uuid,
     pub channel_id: Uuid,
     pub author_member_id: Uuid,
     pub label: String,
-    /// Native only. `None` on the Slack-compatible path (the URL token is the
-    /// credential; there is no HMAC secret to recompute).
+    pub mode: WebhookMode,
+    /// Native only. `None` on URL-token paths (`slack_compatible`, `raw_json`),
+    /// where the URL token is the credential and there is no HMAC secret.
     pub secret_ref: Option<String>,
 }
 
@@ -71,29 +72,32 @@ pub async fn load_native_ingress(
         channel_id: row.try_get("channel_id")?,
         author_member_id: row.try_get("author_member_id")?,
         label: row.try_get("label")?,
+        mode: WebhookMode::Native,
         secret_ref: Some(row.try_get("secret_ref")?),
     }))
 }
 
-/// Active Slack-compatible installation whose stored digest matches `token_hash`.
-pub async fn load_slack_ingress(
+/// Active URL-token installation (`slack_compatible` or `raw_json`) whose stored
+/// digest matches `token_hash`. Both URL-token dialects share `/hooks/{token}`
+/// and the same 404 existence-hiding contract.
+pub async fn load_url_token_ingress(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     token_hash: &str,
 ) -> Result<Option<IngressTarget>, DbError> {
     let row = sqlx::query(
-        "SELECT wi.id, wi.channel_id, wi.author_member_id, wi.label \
+        "SELECT wi.id, wi.channel_id, wi.author_member_id, wi.label, wi.mode \
            FROM webhook_secret_key wsk \
            JOIN webhook_installation wi \
              ON wi.workspace_id = wsk.workspace_id \
             AND wi.id = wsk.installation_id \
           WHERE wsk.workspace_id = $1 \
-            AND wsk.mode = 'slack_compatible' \
+            AND wsk.mode IN ('slack_compatible', 'raw_json') \
             AND wsk.token_hash = $2 \
             AND wsk.revoked_at IS NULL \
             AND wsk.valid_from <= now() \
             AND (wsk.valid_until IS NULL OR wsk.valid_until > now()) \
-            AND wi.mode = 'slack_compatible' \
+            AND wi.mode = wsk.mode \
             AND wi.revoked_at IS NULL \
           FOR SHARE",
     )
@@ -104,13 +108,29 @@ pub async fn load_slack_ingress(
     let Some(row) = row else {
         return Ok(None);
     };
+    let mode_raw: String = row.try_get("mode")?;
+    let Some(mode) = WebhookMode::parse(&mode_raw).filter(|m| m.is_url_token_mode()) else {
+        return Ok(None);
+    };
     Ok(Some(IngressTarget {
         installation_id: row.try_get("id")?,
         channel_id: row.try_get("channel_id")?,
         author_member_id: row.try_get("author_member_id")?,
         label: row.try_get("label")?,
+        mode,
         secret_ref: None,
     }))
+}
+
+/// Active Slack-compatible installation whose stored digest matches `token_hash`.
+pub async fn load_slack_ingress(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    token_hash: &str,
+) -> Result<Option<IngressTarget>, DbError> {
+    Ok(load_url_token_ingress(conn, workspace_id, token_hash)
+        .await?
+        .filter(|target| target.mode == WebhookMode::SlackCompatible))
 }
 
 /// Native replay lookup — `(workspace, installation, delivery_id)`.
@@ -136,6 +156,38 @@ pub async fn load_native_receipt(
     decode_complete_receipt(row)
 }
 
+/// URL-token replay lookup (`slack_compatible` or `raw_json`) —
+/// `(workspace, installation, mode, body hash, window)`.
+pub async fn load_url_token_receipt(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    installation_id: Uuid,
+    mode: WebhookMode,
+    body_hash: &str,
+    window_start: DateTime<Utc>,
+) -> Result<Option<IngressReceipt>, DbError> {
+    if !mode.is_url_token_mode() {
+        return Ok(None);
+    }
+    let row = sqlx::query(
+        "SELECT id, message_id, message_seq \
+           FROM webhook_receipt \
+          WHERE workspace_id = $1 \
+            AND installation_id = $2 \
+            AND mode = $3 \
+            AND body_sha256 = $4 \
+            AND dedupe_window_start = $5",
+    )
+    .bind(workspace_id)
+    .bind(installation_id)
+    .bind(mode.as_db_label())
+    .bind(body_hash)
+    .bind(window_start)
+    .fetch_optional(&mut *conn)
+    .await?;
+    decode_complete_receipt(row)
+}
+
 /// Slack replay lookup — `(workspace, installation, body hash, window)`.
 pub async fn load_slack_receipt(
     conn: &mut PgConnection,
@@ -144,22 +196,15 @@ pub async fn load_slack_receipt(
     body_hash: &str,
     window_start: DateTime<Utc>,
 ) -> Result<Option<IngressReceipt>, DbError> {
-    let row = sqlx::query(
-        "SELECT id, message_id, message_seq \
-           FROM webhook_receipt \
-          WHERE workspace_id = $1 \
-            AND installation_id = $2 \
-            AND mode = 'slack_compatible' \
-            AND body_sha256 = $3 \
-            AND dedupe_window_start = $4",
+    load_url_token_receipt(
+        conn,
+        workspace_id,
+        installation_id,
+        WebhookMode::SlackCompatible,
+        body_hash,
+        window_start,
     )
-    .bind(workspace_id)
-    .bind(installation_id)
-    .bind(body_hash)
-    .bind(window_start)
-    .fetch_optional(&mut *conn)
-    .await?;
-    decode_complete_receipt(row)
+    .await
 }
 
 fn decode_complete_receipt(

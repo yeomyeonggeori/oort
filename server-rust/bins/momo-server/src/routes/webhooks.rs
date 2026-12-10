@@ -31,16 +31,20 @@ use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use momo_auth::{active_workspace_role, Principal};
+use momo_messaging::begin_preview_snapshot;
 use momo_webhook::{
     active_channel_exists, create_installation, list_installations, load_installation_for_update,
-    normalized_label, receive_url, revoke_installation, rotate_installation_secret,
-    validated_overlap_seconds, InstallationRow, NewInstallation, WebhookMode,
+    load_readable_raw_payload_in_tx, normalized_label, receive_url, revoke_installation,
+    rotate_installation_secret, validated_overlap_seconds, InstallationRow, NewInstallation,
+    StoredRawPayload, WebhookMode,
 };
 use uuid::Uuid;
 
+use crate::auth::FullPersonSession;
 use crate::dto::{
     CreateWebhookRequest, RotateWebhookRequest, WebhookInstallationDto,
-    WebhookInstallationListResponse, WebhookRevokeResponse, WebhookSecretResponse,
+    WebhookInstallationListResponse, WebhookRawPayloadResponse, WebhookRevokeResponse,
+    WebhookSecretResponse,
 };
 use crate::error::ApiError;
 use crate::routes::shared::{
@@ -51,6 +55,7 @@ use crate::AppState;
 
 const SIGNATURE_VERSION: &str = "v1";
 const ALGORITHM: &str = "HMAC-SHA256";
+const WEBHOOK_RAW_PAYLOAD_PERSON_ONLY: &str = "webhook payload requires a person's app session";
 
 fn installation_dto(row: InstallationRow) -> WebhookInstallationDto {
     WebhookInstallationDto {
@@ -138,8 +143,9 @@ pub async fn create(
     // Shape first, outside the transaction: a malformed channel id, an unknown
     // mode or an over-long label is a 400 and never reaches a lock.
     let channel_id = path_uuid(&request.channel_id, "invalid channelId")?;
-    let mode = WebhookMode::parse(&request.mode)
-        .ok_or_else(|| ApiError::bad_request("mode must be native or slack_compatible"))?;
+    let mode = WebhookMode::parse(&request.mode).ok_or_else(|| {
+        ApiError::bad_request("mode must be native, slack_compatible, or raw_json")
+    })?;
     let label = normalized_label(request.label.as_deref())
         .ok_or_else(|| ApiError::bad_request("label must contain 1...80 printable characters"))?;
 
@@ -147,9 +153,10 @@ pub async fn create(
     // response are provably built from ONE value: a second `random_reference()`
     // inside the closure would be a second secret, and the one the caller was
     // shown would be the one that does not work.
-    let (secret_ref, slack_token) = match mode {
-        WebhookMode::Native => (Some(momo_webhook::random_reference()), None),
-        WebhookMode::SlackCompatible => (None, Some(momo_webhook::slack_token(workspace_id))),
+    let (secret_ref, slack_token) = if mode.is_url_token_mode() {
+        (None, Some(momo_webhook::slack_token(workspace_id)))
+    } else {
+        (Some(momo_webhook::random_reference()), None)
     };
     let token_hash = slack_token.as_deref().map(momo_webhook::token_hash);
 
@@ -244,11 +251,10 @@ pub async fn rotate(
                         "webhook installation is revoked",
                     )));
                 };
-                let (secret_ref, token_hash) = match mode {
-                    WebhookMode::Native => (Some(new_secret_ref.as_str()), None),
-                    WebhookMode::SlackCompatible => {
-                        (None, Some(momo_webhook::token_hash(&new_slack_token)))
-                    }
+                let (secret_ref, token_hash) = if mode.is_url_token_mode() {
+                    (None, Some(momo_webhook::token_hash(&new_slack_token)))
+                } else {
+                    (Some(new_secret_ref.as_str()), None)
                 };
                 let key_id = rotate_installation_secret(
                     conn,
@@ -276,7 +282,7 @@ pub async fn rotate(
         key_id,
         mode,
         matches!(mode, WebhookMode::Native).then_some(new_secret_ref.as_str()),
-        matches!(mode, WebhookMode::SlackCompatible).then_some(new_slack_token.as_str()),
+        mode.is_url_token_mode().then_some(new_slack_token.as_str()),
         Some(overlap_seconds),
     );
     Ok(no_store(Json(body).into_response()))
@@ -329,6 +335,71 @@ pub async fn revoke(
     }))
 }
 
+/// `GET /v1/workspaces/{ws}/messages/{id}/webhook-payload` (#6711).
+///
+/// Returns the redacted raw JSON payload stored for a `raw_json` webhook
+/// message. Open ONLY to a signed-in person's full app session who is an active
+/// workspace member AND a **current** member (`left_at IS NULL`) of the
+/// message's channel (subject to `history_from_seq` and `expires_at > now()`).
+/// Absent from agent, developer-token, push-fetch, and push-action route tables.
+pub async fn get_raw_payload(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
+    Path((workspace, message)): Path<(String, String)>,
+) -> Result<Response, ApiError> {
+    require_human(&principal, WEBHOOK_RAW_PAYLOAD_PERSON_ONLY)?;
+    if full.is_none() {
+        return Err(ApiError::forbidden(WEBHOOK_RAW_PAYLOAD_PERSON_ONLY));
+    }
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let message_id = path_uuid(&message, "invalid message id")?;
+    let member_id = principal.member_id;
+
+    let outcome: DbRejectable<StoredRawPayload> = momo_db::with_tenant_tx_prelude(
+        &state.pool,
+        workspace_id,
+        |conn| Box::pin(begin_preview_snapshot(conn)),
+        |_conn| Box::pin(async move { Ok(()) }),
+        move |conn| {
+            Box::pin(async move {
+                if active_workspace_role(conn, workspace_id, member_id)
+                    .await?
+                    .is_none()
+                {
+                    return Ok(Err(ApiError::forbidden(
+                        "active workspace membership required",
+                    )));
+                }
+                let Some(payload) =
+                    load_readable_raw_payload_in_tx(conn, workspace_id, message_id, member_id)
+                        .await?
+                else {
+                    return Ok(Err(ApiError::not_found("webhook payload not found")));
+                };
+                Ok(Ok(payload))
+            })
+        },
+    )
+    .await;
+
+    let payload = settle_db("webhooks.get_raw_payload", outcome)?;
+    let body = WebhookRawPayloadResponse {
+        id: payload.id.to_string(),
+        message_id: payload.message_id.to_string(),
+        channel_id: payload.channel_id.to_string(),
+        installation_id: payload.installation_id.to_string(),
+        receipt_id: payload.receipt_id.to_string(),
+        payload: payload.payload_json,
+        payload_bytes: payload.payload_bytes,
+        redacted_count: payload.redacted_count,
+        truncated_string_count: payload.truncated_string_count,
+        created_at_ms: epoch_ms(payload.created_at),
+        expires_at_ms: epoch_ms(payload.expires_at),
+    };
+    Ok(no_store(Json(body).into_response()))
+}
+
 /// Build the one-time reveal for whichever dialect this installation speaks.
 ///
 /// Native mode derives the secret from `WEBHOOK_INGRESS_MASTER_KEY` + the
@@ -367,7 +438,7 @@ fn secret_response(
             algorithm: Some(ALGORITHM.to_string()),
             overlap_seconds,
         },
-        WebhookMode::SlackCompatible => WebhookSecretResponse {
+        WebhookMode::SlackCompatible | WebhookMode::RawJson => WebhookSecretResponse {
             installation,
             key_id: key_id.to_string(),
             secret: None,
@@ -471,6 +542,27 @@ mod tests {
         assert!(slack.get("signatureVersion").is_none());
         assert_eq!(slack["url"], "/hooks/momo_hook_v1.ws.ref");
         assert_eq!(slack["overlapSeconds"], 86_400);
+
+        let mut raw_dto = dto();
+        raw_dto.mode = "raw_json".into();
+        let raw = serde_json::to_value(secret_response(
+            JWT_SECRET,
+            Uuid::from_u128(1),
+            raw_dto,
+            Uuid::from_u128(9),
+            WebhookMode::RawJson,
+            None,
+            Some("momo_hook_v1.ws.rawref"),
+            None,
+        ))
+        .expect("serialize");
+        assert!(
+            raw.get("secret").is_none(),
+            "raw_json uses the URL-secret model like slack_compatible: {raw}"
+        );
+        assert!(raw.get("signatureVersion").is_none());
+        assert!(raw.get("algorithm").is_none());
+        assert_eq!(raw["url"], "/hooks/momo_hook_v1.ws.rawref");
     }
 
     /// Every reveal must be uncacheable. A browser cache holding the one value

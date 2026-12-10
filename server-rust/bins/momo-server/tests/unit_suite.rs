@@ -42,6 +42,8 @@ mod scheduled_message_static_guards;
 mod status_reaction_writers;
 #[path = "unit_suite/vault_status_contract.rs"]
 mod vault_status_contract;
+#[path = "unit_suite/webhook_raw_json_gates.rs"]
+mod webhook_raw_json_gates;
 #[path = "unit_suite/work_board_contract.rs"]
 mod work_board_contract;
 #[path = "unit_suite/work_session_share_contract.rs"]

@@ -16852,6 +16852,47 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /v1/workspaces/{workspaceId}/messages/{messageId}/webhook-payload:
+    get:
+      tags: [webhooks]
+      operationId: getMessageWebhookPayload
+      summary: Read the redacted raw JSON payload stored for a raw_json webhook message.
+      description: >
+        Signed-in human full app session only. Returns the redacted, bounded raw JSON
+        payload stored separately from `message.body` for a `raw_json` incoming webhook
+        message, solely to a current active member (`left_at IS NULL`) of the message's
+        channel while the message is live and before the payload retention expiry.
+        Response carries `Cache-Control: no-store`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: messageId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Redacted raw JSON payload and redaction/truncation counts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookRawPayloadResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Message/payload not found, caller is not a current channel member, or payload expired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /v1/webhooks/{workspaceId}/{installationId}:
     post:
       tags: [webhooks]
@@ -16923,12 +16964,16 @@ paths:
     post:
       tags: [webhooks]
       operationId: receiveSlackCompatibleWebhook
-      summary: Receive a Slack-compatible incoming webhook.
+      summary: Receive a URL-token incoming webhook (slack_compatible or raw_json).
       description: >
         The URL token is the credential and must be treated as a secret.
-        Supported Slack/Mattermost text and legacy attachment fields are
-        rendered; identity overrides are ignored. `blocks` is explicitly
-        rejected with 400. First delivery returns 201 and a body-hash/window
+        For `slack_compatible` installations, supported Slack/Mattermost text and
+        legacy attachment fields are rendered and `blocks` is rejected with 400.
+        For `raw_json` installations, arbitrary bounded JSON objects are accepted
+        (size/depth/keys/array/key-length limits reject overflow without truncating
+        structure), secrets are redacted before separate storage, single long strings
+        are truncated with a marker, and only a server-rendered plain-text summary is
+        posted to the channel. First delivery returns 201 and a body-hash/window
         duplicate returns 200.
       security: []
       parameters:
@@ -16943,7 +16988,9 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/SlackCompatibleWebhookPayload"
+              oneOf:
+                - $ref: "#/components/schemas/SlackCompatibleWebhookPayload"
+                - $ref: "#/components/schemas/RawJsonWebhookPayload"
       responses:
         "200":
           description: Duplicate delivery; original receipt returned.
@@ -16958,7 +17005,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/WebhookIngressResponse"
         "400":
-          description: Malformed JSON, missing content, or unsupported blocks.
+          description: Malformed JSON, missing content, unsupported blocks, or raw_json structural limit exceeded.
           content:
             application/json:
               schema:
@@ -16972,7 +17019,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "413":
-          description: Body exceeds 262144 bytes.
+          description: Body exceeds the mode limit (262144 bytes for slack_compatible; 65536 bytes for raw_json).
           content:
             application/json:
               schema:
@@ -32287,7 +32334,7 @@ components:
           format: uuid
         mode:
           type: string
-          enum: [native, slack_compatible]
+          enum: [native, slack_compatible, raw_json]
         label:
           type: string
           minLength: 1
@@ -32317,7 +32364,7 @@ components:
           format: uuid
         mode:
           type: string
-          enum: [native, slack_compatible]
+          enum: [native, slack_compatible, raw_json]
         label: {type: string}
         status:
           type: string
@@ -32342,8 +32389,9 @@ components:
       type: object
       description: >
         One-time credential response. Native mode includes secret,
-        signatureVersion, and algorithm; Slack-compatible mode embeds the
-        opaque secret only in url. Absent mode-specific fields are omitted.
+        signatureVersion, and algorithm; URL-token modes (slack_compatible and
+        raw_json) embed the opaque secret only in url. Absent mode-specific
+        fields are omitted.
       required: [installation, keyId, url]
       properties:
         installation:
@@ -32425,6 +32473,65 @@ components:
             type: object
             additionalProperties: true
       additionalProperties: true
+
+    RawJsonWebhookPayload:
+      type: object
+      description: >
+        Arbitrary bounded JSON object accepted by raw_json incoming webhooks
+        (max 65536 bytes, depth 8, 128 total keys, array length 50, key length 128).
+        Secrets are redacted before storage and single long strings (>1000 chars)
+        are truncated with a marker.
+      additionalProperties: true
+
+    WebhookRawPayloadResponse:
+      type: object
+      required:
+        - id
+        - messageId
+        - channelId
+        - installationId
+        - receiptId
+        - payload
+        - payloadBytes
+        - redactedCount
+        - truncatedStringCount
+        - createdAtMs
+        - expiresAtMs
+      properties:
+        id:
+          type: string
+          format: uuid
+        messageId:
+          type: string
+          format: uuid
+        channelId:
+          type: string
+          format: uuid
+        installationId:
+          type: string
+          format: uuid
+        receiptId:
+          type: string
+          format: uuid
+        payload:
+          type: object
+          additionalProperties: true
+          description: Redacted and single-string-truncated JSON object.
+        payloadBytes:
+          type: integer
+          format: int32
+        redactedCount:
+          type: integer
+          format: int32
+        truncatedStringCount:
+          type: integer
+          format: int32
+        createdAtMs:
+          type: integer
+          format: int64
+        expiresAtMs:
+          type: integer
+          format: int64
 
     # ---- Hosted Agent Port MCP JSON-RPC (ADR-0162 / HAP-E2) ---------------
     AgentPortClientInfo:

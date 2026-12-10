@@ -1195,6 +1195,13 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/messages/{id}/unfurls",
             get(routes::unfurl::list).delete(routes::unfurl::remove),
         )
+        // #6711 — redacted raw JSON webhook payload sidecar read. Current channel
+        // member with a person's full app session only (absent from agent,
+        // developer-token, push-fetch, and push-action tables).
+        .route(
+            "/v1/workspaces/{ws}/messages/{id}/webhook-payload",
+            get(routes::webhooks::get_raw_payload),
+        )
         .route(
             "/v1/workspaces/{ws}/unfurls/{id}/image",
             get(routes::unfurl::image),
