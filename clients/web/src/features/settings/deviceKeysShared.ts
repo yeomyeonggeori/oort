@@ -1,5 +1,12 @@
 import type { DesktopHostDelivery } from "@/lib/tauri";
 
+/** This Mac's device key as the desktop shell says it (`device_key_status`). The 지시 서명 card and the composer's call line share it (#6739). */
+export const DEVICE_KEY_LOCAL_QUERY_KEY = (workspaceId: string) =>
+  ["settings", "device-key-local", workspaceId] as const;
+
+/** This Mac's work host as the desktop shell says it (`work_host_status`). The 이 맥 card and the composer's call line share it (#6739). */
+export const THIS_MAC_QUERY_KEY = ["settings", "this-mac-host"] as const;
+
 /** The server's device key list for a workspace (settings prefix: reset with it). */
 export const DEVICE_KEYS_QUERY_KEY = (workspaceId: string) =>
   ["settings", "device-keys", workspaceId] as const;

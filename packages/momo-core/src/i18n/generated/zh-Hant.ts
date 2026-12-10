@@ -635,10 +635,70 @@ export const catalog: MessageCatalog = {
       "value": "快速鍵說明 (?)"
     }
   ],
+  "auth.callReady.hostOffline": [
+    {
+      "type": 0,
+      "value": "你的 Mac 的工作主機已關閉或無法連上伺服器。"
+    }
+  ],
+  "auth.callReady.noHelper": [
+    {
+      "type": 0,
+      "value": "這台 Mac 上沒有工作主機程式或 ACP 轉接器。"
+    }
+  ],
+  "auth.callReady.noQuestionFolder": [
+    {
+      "type": 0,
+      "value": "你的 Mac 尚未回報提問資料夾。請稍後再查看。"
+    }
+  ],
+  "auth.callReady.notDesktopApp": [
+    {
+      "type": 0,
+      "value": "在網頁上只會傳送訊息。請從桌面版或手機呼叫。"
+    }
+  ],
+  "auth.callReady.notSigningDevice": [
+    {
+      "type": 0,
+      "value": "這台 Mac 不是此工作區的指令簽署裝置。"
+    }
+  ],
+  "auth.callReady.registeredElsewhere": [
+    {
+      "type": 0,
+      "value": "這台 Mac 已註冊為其他帳號或工作區的工作主機。"
+    }
+  ],
+  "auth.callReady.toolNotAllowed": [
+    {
+      "type": 0,
+      "value": "你的 Mac 的工作主機不允許此工具。請重新註冊工作主機。"
+    }
+  ],
   "auth.field.optionalMarker": [
     {
       "type": 0,
       "value": "（選填）"
+    }
+  ],
+  "auth.personalCall.classificationPending": [
+    {
+      "type": 0,
+      "value": "此個人代理的分類尚未確定，無法呼叫。分類確定後請再次呼叫。"
+    }
+  ],
+  "auth.personalCall.groupDmConsent": [
+    {
+      "type": 0,
+      "value": "在此群組對話中，個人代理無法開始工作。請在只有你和代理的對話中呼叫。"
+    }
+  ],
+  "auth.personalCall.toolDisabled": [
+    {
+      "type": 0,
+      "value": "此工作區已關閉該工具。請管理員將其開啟。"
     }
   ],
   "auth.signIn.defaultWorkspaceHint": [
@@ -1535,6 +1595,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "重新命名頻道"
+    }
+  ],
+  "chat.personalCall.destination": [
+    {
+      "type": 0,
+      "value": "我的 Mac · "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "chat.personalCall.openDeviceSettings": [
+    {
+      "type": 0,
+      "value": "開啟設定 › 裝置"
     }
   ],
   "chat.typing.many": [

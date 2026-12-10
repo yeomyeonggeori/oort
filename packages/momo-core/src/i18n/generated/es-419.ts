@@ -698,10 +698,70 @@ export const catalog: MessageCatalog = {
       "value": "Ayuda de atajos (?)"
     }
   ],
+  "auth.callReady.hostOffline": [
+    {
+      "type": 0,
+      "value": "El host de trabajo de tu Mac está apagado o no llega al servidor."
+    }
+  ],
+  "auth.callReady.noHelper": [
+    {
+      "type": 0,
+      "value": "Esta Mac no tiene el programa del host de trabajo ni un adaptador ACP."
+    }
+  ],
+  "auth.callReady.noQuestionFolder": [
+    {
+      "type": 0,
+      "value": "Tu Mac aún no informó su carpeta de preguntas. Vuelve a revisar en un momento."
+    }
+  ],
+  "auth.callReady.notDesktopApp": [
+    {
+      "type": 0,
+      "value": "En la web solo se envía el mensaje. Llama desde el escritorio o el teléfono."
+    }
+  ],
+  "auth.callReady.notSigningDevice": [
+    {
+      "type": 0,
+      "value": "Esta Mac no es el dispositivo de firma de instrucciones de este espacio de trabajo."
+    }
+  ],
+  "auth.callReady.registeredElsewhere": [
+    {
+      "type": 0,
+      "value": "Esta Mac está registrada como host de trabajo de otra cuenta o espacio de trabajo."
+    }
+  ],
+  "auth.callReady.toolNotAllowed": [
+    {
+      "type": 0,
+      "value": "El host de trabajo de tu Mac no permite esta herramienta. Vuelve a registrar el host de trabajo."
+    }
+  ],
   "auth.field.optionalMarker": [
     {
       "type": 0,
       "value": " (opcional)"
+    }
+  ],
+  "auth.personalCall.classificationPending": [
+    {
+      "type": 0,
+      "value": "Aún no se definió el tipo de este agente personal, así que no se puede llamar. Vuelve a llamarlo cuando esté definido."
+    }
+  ],
+  "auth.personalCall.groupDmConsent": [
+    {
+      "type": 0,
+      "value": "Un agente personal no puede empezar a trabajar en esta conversación grupal. Llámalo en una conversación solo entre tú y el agente."
+    }
+  ],
+  "auth.personalCall.toolDisabled": [
+    {
+      "type": 0,
+      "value": "Esta herramienta está desactivada en este espacio de trabajo. Pide a un administrador que la active."
     }
   ],
   "auth.signIn.defaultWorkspaceHint": [
@@ -1648,6 +1708,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Cambiar nombre del canal"
+    }
+  ],
+  "chat.personalCall.destination": [
+    {
+      "type": 0,
+      "value": "Tu Mac · "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "chat.personalCall.openDeviceSettings": [
+    {
+      "type": 0,
+      "value": "Abrir Configuración › Dispositivos"
     }
   ],
   "chat.typing.many": [
