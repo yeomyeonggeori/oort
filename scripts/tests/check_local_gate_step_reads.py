@@ -849,6 +849,28 @@ EXEMPTIONS: dict[tuple[str, str], str] = {
         "ORT own-image digest pin contract (#6012)",
         "docs/RELEASING.md",
     ): "Only cited in the stderr remediation hint of scripts/check_ort_own_image.sh; never opened or parsed",
+    # oort coding-tool plugin bundle (#6696): checks plugin-local README.md and LICENSE under
+    # adapters/oort-plugin/, never the repo-root README.md or LICENSE.
+    (
+        "oort coding-tool plugin bundle contract (#6696)",
+        "LICENSE",
+    ): "Refers to adapters/oort-plugin/LICENSE inside plugin_dir; repo-root LICENSE is never opened",
+    (
+        "oort coding-tool plugin bundle contract (#6696)",
+        "README.md",
+    ): "Refers to adapters/oort-plugin/README.md inside plugin_dir; repo-root README.md is never opened",
+    (
+        "oort coding-tool plugin bundle gate regression (red proofs)",
+        "LICENSE",
+    ): "Refers to adapters/oort-plugin/LICENSE inside sandboxed copies; repo-root LICENSE is never opened",
+    (
+        "oort coding-tool plugin bundle gate regression (red proofs)",
+        "README.md",
+    ): "Refers to adapters/oort-plugin/README.md inside sandboxed copies; repo-root README.md is never opened",
+    (
+        "PR CI track/contract wiring regression",
+        "scripts/check_oort_plugin.py",
+    ): "Workflow run: string asserted inside .github/workflows/pr-ci.yml (alignment job); script itself is not opened or executed by test_pr_ci_guardrails.sh",
 }
 
 # Steps whose own test fixture files intentionally enumerate synthetic repo path

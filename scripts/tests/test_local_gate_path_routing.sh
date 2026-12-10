@@ -181,6 +181,14 @@ PATH_ROUTING_TABLE=(
   "hermes adapter contracts|research/11-agent-runtime/fixtures/hermes-adapter-contract-v0/platform_adapter_event_mapping.json|$NEGATIVE_DOC"
   "prime adapter contracts|adapters/prime/adapter.py|$NEGATIVE_DOC"
   "prime adapter contracts|docs/api/harness-refine-client-msg-id.golden.json|$NEGATIVE_DOC"
+  # 31b. oort coding-tool plugin bundle (#6696)
+  "oort coding-tool plugin bundle contract (#6696)|adapters/oort-plugin/.mcp.json|$NEGATIVE_DOC"
+  "oort coding-tool plugin bundle contract (#6696)|server-rust/crates/momo-mcp/src/human.rs|$NEGATIVE_DOC"
+  "oort coding-tool plugin bundle contract (#6696)|scripts/check_oort_plugin.py|$NEGATIVE_DOC"
+  "oort coding-tool plugin bundle gate regression (red proofs)|adapters/oort-plugin/skills/oort/SKILL.md|$NEGATIVE_DOC"
+  "oort coding-tool plugin bundle gate regression (red proofs)|server-rust/crates/momo-mcp/src/human.rs|$NEGATIVE_DOC"
+  "oort coding-tool plugin bundle gate regression (red proofs)|scripts/check_oort_plugin.py|$NEGATIVE_DOC"
+  "oort coding-tool plugin bundle gate regression (red proofs)|scripts/tests/test_oort_plugin_gate.sh|$NEGATIVE_DOC"
   # 32-37. cleanup ownership contracts
   "Hosted Agent Port cleanup ownership contract|scripts/verify_agent_port.sh|$NEGATIVE_DOC"
   "Hosted Agent Port cleanup ownership contract|scripts/lib/isolated_pg_runner.sh|$NEGATIVE_DOC"
