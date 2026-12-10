@@ -60,6 +60,7 @@ function useSectionReachable(section: string | null): boolean {
   if (section === null) return false;
   const resolved = resolveSettingsSection(section);
   if (resolved.kind === "ai-hub") return true;
+  if (resolved.kind === "memory-settings") return provided("teamMemory");
   if (resolved.kind === "unknown") return false;
   return reachableSettingsSections(provided).some((item) => item.id === resolved.id);
 }

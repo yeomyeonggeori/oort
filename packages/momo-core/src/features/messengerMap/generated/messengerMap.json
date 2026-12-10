@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "a1c7969a1b33e1a6e54c1a7498534ea4d8098c34f8bb5559ff3e49814196162b",
+  "revision": "c9363d2b8e96737f15d2c7bc2c1c1509ce0efef0edc8b6da98116025c0677472",
   "categories": [
     "commands",
     "settings",
@@ -49,6 +49,10 @@
       "symbol": "releaseNotes.page.title"
     },
     {
+      "file": "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+      "symbol": "settings.memory.openRow"
+    },
+    {
       "file": "server-rust/crates/momo-agent/src/actions.rs",
       "symbol": "ACTIONS"
     },
@@ -58,7 +62,7 @@
     }
   ],
   "toc": {
-    "revision": "a1c7969a1b33e1a6e54c1a7498534ea4d8098c34f8bb5559ff3e49814196162b",
+    "revision": "c9363d2b8e96737f15d2c7bc2c1c1509ce0efef0edc8b6da98116025c0677472",
     "categories": [
       {
         "category": "commands",
@@ -78,7 +82,7 @@
     ]
   },
   "index": {
-    "revision": "a1c7969a1b33e1a6e54c1a7498534ea4d8098c34f8bb5559ff3e49814196162b",
+    "revision": "c9363d2b8e96737f15d2c7bc2c1c1509ce0efef0edc8b6da98116025c0677472",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -1322,16 +1326,15 @@
       {
         "path": "screens/settings/memory",
         "category": "screens",
-        "title": "기억",
-        "summary": "내 설정과 워크스페이스",
+        "title": "기억 열기",
+        "summary": "워크스페이스",
         "status": "live",
         "available": true,
         "keywords": [
-          "/settings?section=memory",
+          "/memory/settings",
           "memory",
           "screens",
-          "workspace-mixed",
-          "기억",
+          "기억 열기",
           "워크스페이스"
         ]
       },
@@ -4032,28 +4035,32 @@
       "path": "screens/settings/memory",
       "category": "screens",
       "id": "memory",
-      "title": "기억",
-      "summary": "내 설정과 워크스페이스",
+      "title": "기억 열기",
+      "summary": "워크스페이스",
       "status": "live",
       "available": true,
       "sources": [
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
           "symbol": "SETTINGS_SECTIONS:memory"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+          "symbol": "settings.memory.openRow"
         }
       ],
       "details": {
         "origin": "settings_nav",
         "parentPath": "screens/app/settings",
-        "route": "/settings?section=memory",
+        "route": "/memory/settings",
         "group": "워크스페이스",
-        "scope": "workspace-mixed",
-        "scopeLabel": "내 설정과 워크스페이스",
+        "scope": null,
+        "scopeLabel": null,
         "desktopOnly": false,
         "surfaceId": "teamMemory",
         "surfaceProvided": true,
         "desktopAlways": false,
-        "isLink": false,
+        "isLink": true,
         "linkTarget": null,
         "legacyAliases": []
       }
@@ -5190,13 +5197,6 @@
       "reason": "value_registry_not_in_adr_0230",
       "expectedSource": "settings/members",
       "relatedPath": "screens/settings/members"
-    },
-    {
-      "id": "settings.section.memory",
-      "category": "settings",
-      "reason": "value_registry_not_in_adr_0230",
-      "expectedSource": "settings/memory",
-      "relatedPath": "screens/settings/memory"
     },
     {
       "id": "settings.section.profile",

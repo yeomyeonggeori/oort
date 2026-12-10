@@ -30324,6 +30324,54 @@ export const catalog: MessageCatalog = {
       "value": "채널을 읽고 써요."
     }
   ],
+  "settings.memory.backToMemory": [
+    {
+      "type": 0,
+      "value": "기억"
+    }
+  ],
+  "settings.memory.backToMemoryAria": [
+    {
+      "type": 0,
+      "value": "기억으로 돌아가기"
+    }
+  ],
+  "settings.memory.backToPrevious": [
+    {
+      "type": 0,
+      "value": "돌아가기"
+    }
+  ],
+  "settings.memory.backToSettings": [
+    {
+      "type": 0,
+      "value": "설정"
+    }
+  ],
+  "settings.memory.backToSettingsAria": [
+    {
+      "type": 0,
+      "value": "설정으로 돌아가기"
+    }
+  ],
+  "settings.memory.entryButton": [
+    {
+      "type": 0,
+      "value": "설정"
+    }
+  ],
+  "settings.memory.openRow": [
+    {
+      "type": 0,
+      "value": "기억 열기"
+    }
+  ],
+  "settings.memory.title": [
+    {
+      "type": 0,
+      "value": "기억 설정"
+    }
+  ],
   "settings.myTheme.adjusted": [
     {
       "type": 0,

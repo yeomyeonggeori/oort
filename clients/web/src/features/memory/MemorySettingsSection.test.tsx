@@ -216,12 +216,12 @@ describe("설정 › 기억: 상태", () => {
   });
 });
 
-describe("설정 › 기억: 브라우저로 가는 길", () => {
-  it("기억 브라우저로 가는 링크를 준다 (권한과 무관하게)", async () => {
+describe("기억 설정: 순환 링크 없음 (#6679)", () => {
+  it("기억 화면의 하위 화면이므로 본문 안에 기억 열기 앞 링크를 다시 두지 않는다", async () => {
     for (const role of ["member", "admin"] as const) {
       unmount();
       const { host } = await render(role);
-      expect(byTestId(host, "memory-open-browser")?.getAttribute("href")).toBe("/memory");
+      expect(byTestId(host, "memory-open-browser")).toBeNull();
     }
   });
 });

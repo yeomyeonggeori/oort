@@ -148,5 +148,13 @@
   "settings.appearance.threadLayoutSplit": "Lado a lado",
   "settings.appearance.threadLayoutFocus": "Superpuesto",
   "settings.invite.roleDetailMember": "Lee y escribe en los canales.",
-  "settings.invite.roleDetailAdmin": "Administra las invitaciones y la configuración del espacio de trabajo."
+  "settings.invite.roleDetailAdmin": "Administra las invitaciones y la configuración del espacio de trabajo.",
+  "settings.memory.entryButton": "Configuración",
+  "settings.memory.title": "Configuración de memoria",
+  "settings.memory.openRow": "Abrir memoria",
+  "settings.memory.backToMemory": "Memoria",
+  "settings.memory.backToMemoryAria": "Volver a Memoria",
+  "settings.memory.backToSettings": "Configuración",
+  "settings.memory.backToSettingsAria": "Volver a Configuración",
+  "settings.memory.backToPrevious": "Volver"
 }

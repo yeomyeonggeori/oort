@@ -4627,6 +4627,54 @@ export const catalog: MessageCatalog = {
       "value": "Lee y escribe en los canales."
     }
   ],
+  "settings.memory.backToMemory": [
+    {
+      "type": 0,
+      "value": "Memoria"
+    }
+  ],
+  "settings.memory.backToMemoryAria": [
+    {
+      "type": 0,
+      "value": "Volver a Memoria"
+    }
+  ],
+  "settings.memory.backToPrevious": [
+    {
+      "type": 0,
+      "value": "Volver"
+    }
+  ],
+  "settings.memory.backToSettings": [
+    {
+      "type": 0,
+      "value": "Configuración"
+    }
+  ],
+  "settings.memory.backToSettingsAria": [
+    {
+      "type": 0,
+      "value": "Volver a Configuración"
+    }
+  ],
+  "settings.memory.entryButton": [
+    {
+      "type": 0,
+      "value": "Configuración"
+    }
+  ],
+  "settings.memory.openRow": [
+    {
+      "type": 0,
+      "value": "Abrir memoria"
+    }
+  ],
+  "settings.memory.title": [
+    {
+      "type": 0,
+      "value": "Configuración de memoria"
+    }
+  ],
   "settings.myTheme.adjusted": [
     {
       "type": 0,

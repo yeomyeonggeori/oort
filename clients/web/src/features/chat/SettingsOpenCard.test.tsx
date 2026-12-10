@@ -175,6 +175,22 @@ describe("SettingsOpenSuggestion", () => {
     expect(container.querySelector("[data-testid='settings-suggest']")).toBeNull();
   });
 
+  it("기억 섹션은 teamMemory 표면이 켜졌을 때만 카드가 서고 미제공 서버에서는 숨는다 (#6679)", () => {
+    const real = surfaces.isSurfaceProvided;
+    vi.spyOn(surfaces, "isSurfaceProvided").mockImplementation((id) =>
+      id === "teamMemory" ? false : real(id)
+    );
+    const hidden = mount(cardFor({ section: "memory" }, "기억 설정 열기"), HUMAN);
+    expect(hidden.container.querySelector("[data-testid='settings-suggest']")).toBeNull();
+    hidden.unmount();
+
+    vi.restoreAllMocks();
+    mount(cardFor({ section: "memory" }, "기억 설정 열기"), HUMAN);
+    expect(screen.getByTestId("settings-suggest-label").textContent).toContain("기억 설정");
+    fireEvent.click(screen.getByTestId("settings-suggest-open"));
+    expect(screen.getByTestId("where").textContent).toContain("/settings?section=memory");
+  });
+
   it("ai.connect 제안은 여전히 연결 카드 자리로 간다(분기가 settings.open만 가른다)", () => {
     const message = {
       id: "m2", channelId: "c1", seq: 2, hlcTs: 0, hlcCount: 0, authorMemberId: AGENT,

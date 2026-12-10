@@ -4342,6 +4342,54 @@ export const catalog: MessageCatalog = {
       "value": "可阅读并在频道中发言。"
     }
   ],
+  "settings.memory.backToMemory": [
+    {
+      "type": 0,
+      "value": "记忆"
+    }
+  ],
+  "settings.memory.backToMemoryAria": [
+    {
+      "type": 0,
+      "value": "返回记忆"
+    }
+  ],
+  "settings.memory.backToPrevious": [
+    {
+      "type": 0,
+      "value": "返回"
+    }
+  ],
+  "settings.memory.backToSettings": [
+    {
+      "type": 0,
+      "value": "设置"
+    }
+  ],
+  "settings.memory.backToSettingsAria": [
+    {
+      "type": 0,
+      "value": "返回设置"
+    }
+  ],
+  "settings.memory.entryButton": [
+    {
+      "type": 0,
+      "value": "设置"
+    }
+  ],
+  "settings.memory.openRow": [
+    {
+      "type": 0,
+      "value": "打开记忆"
+    }
+  ],
+  "settings.memory.title": [
+    {
+      "type": 0,
+      "value": "记忆设置"
+    }
+  ],
   "settings.myTheme.adjusted": [
     {
       "type": 0,

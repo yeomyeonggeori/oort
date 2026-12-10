@@ -207,14 +207,15 @@ describe("기억 브라우저: 목록", () => {
     expect(document.activeElement).toBe(byTestId(host, "memory-detail-body"));
   });
 
-  it("내 일시정지가 켜져 있으면 알리고 설정으로 보낸다", async () => {
+  it("내 일시정지가 켜져 있으면 알리고 기억 설정 하위 화면으로 보낸다", async () => {
     getMemorySettings.mockResolvedValue(settings({ me: { paused: true } }));
     const { host } = await render();
     await waitUntil(has(host, "memory-browser-paused"), "paused notice");
     expect(byTestId(host, "memory-browser-paused")?.textContent).toContain(BROWSER_PAUSED_NOTICE);
     expect(
       byTestId(host, "memory-browser-paused")?.querySelector("a")?.getAttribute("href")
-    ).toBe("/settings?section=memory");
+    ).toBe("/memory/settings");
+    expect(byTestId(host, "memory-browser-settings")?.getAttribute("href")).toBe("/memory/settings");
   });
 });
 

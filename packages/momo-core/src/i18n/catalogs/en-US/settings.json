@@ -433,5 +433,13 @@
   "settings.bubble.otherStandingRejected": "Your chosen other-bubble color cannot be used with the current settings, so the default is shown. {reason}",
   "settings.bubble.swatchLabel": "{group}, {name}",
   "settings.invite.roleDetailMember": "Read and post in channels.",
-  "settings.invite.roleDetailAdmin": "Manage invites and workspace settings."
+  "settings.invite.roleDetailAdmin": "Manage invites and workspace settings.",
+  "settings.memory.entryButton": "Settings",
+  "settings.memory.title": "Memory settings",
+  "settings.memory.openRow": "Open Memory",
+  "settings.memory.backToMemory": "Memory",
+  "settings.memory.backToMemoryAria": "Back to Memory",
+  "settings.memory.backToSettings": "Settings",
+  "settings.memory.backToSettingsAria": "Back to Settings",
+  "settings.memory.backToPrevious": "Back"
 }

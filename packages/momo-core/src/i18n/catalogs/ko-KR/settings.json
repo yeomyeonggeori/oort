@@ -433,5 +433,13 @@
   "settings.bubble.otherStandingRejected": "지금 설정에서는 고른 남 말풍선 색을 쓸 수 없어 기본 색으로 보여요. {reason}",
   "settings.bubble.swatchLabel": "{group}, {name}",
   "settings.invite.roleDetailMember": "채널을 읽고 써요.",
-  "settings.invite.roleDetailAdmin": "초대와 워크스페이스 설정을 다뤄요."
+  "settings.invite.roleDetailAdmin": "초대와 워크스페이스 설정을 다뤄요.",
+  "settings.memory.entryButton": "설정",
+  "settings.memory.title": "기억 설정",
+  "settings.memory.openRow": "기억 열기",
+  "settings.memory.backToMemory": "기억",
+  "settings.memory.backToMemoryAria": "기억으로 돌아가기",
+  "settings.memory.backToSettings": "설정",
+  "settings.memory.backToSettingsAria": "설정으로 돌아가기",
+  "settings.memory.backToPrevious": "돌아가기"
 }

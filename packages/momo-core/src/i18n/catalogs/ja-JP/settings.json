@@ -148,5 +148,13 @@
   "settings.appearance.threadLayoutSplit": "並べて表示",
   "settings.appearance.threadLayoutFocus": "重ねて表示",
   "settings.invite.roleDetailMember": "チャンネルの閲覧と投稿ができます。",
-  "settings.invite.roleDetailAdmin": "招待とワークスペース設定を管理します。"
+  "settings.invite.roleDetailAdmin": "招待とワークスペース設定を管理します。",
+  "settings.memory.entryButton": "設定",
+  "settings.memory.title": "記憶設定",
+  "settings.memory.openRow": "記憶を開く",
+  "settings.memory.backToMemory": "記憶",
+  "settings.memory.backToMemoryAria": "記憶に戻る",
+  "settings.memory.backToSettings": "設定",
+  "settings.memory.backToSettingsAria": "設定に戻る",
+  "settings.memory.backToPrevious": "戻る"
 }
