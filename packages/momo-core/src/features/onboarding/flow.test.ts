@@ -1,0 +1,107 @@
+import { describe, expect, it } from "vitest";
+import {
+  currentOnboardingStep,
+  finishOnboardingFlow,
+  nextOnboardingStep,
+  ONBOARDING_FLOW_STEPS,
+  onboardingFlowProgress,
+  previousOnboardingStep,
+  resumeOnboardingFlow,
+  skipOnboardingFlow,
+  startOnboardingFlow,
+  type OnboardingFlowState,
+} from "./flow";
+
+// 뒤 칸이 장을 끼웠을 때의 모양. 화면 이름이 아니라 차례만 재는 표본이다.
+const THREE = ["first", "middle", "last"] as const;
+type ThreeId = (typeof THREE)[number];
+
+function at(step: ThreeId): OnboardingFlowState<ThreeId> {
+  return { kind: "step", step };
+}
+
+describe("들어온 뒤 온보딩의 단계 목록 (#6725)", () => {
+  it("지금 목록은 에이전트 연결 장 하나다", () => {
+    expect(ONBOARDING_FLOW_STEPS).toEqual(["local-agent"]);
+    const state = startOnboardingFlow(ONBOARDING_FLOW_STEPS);
+    expect(currentOnboardingStep(state)).toBe("local-agent");
+    // 하나뿐이면 다음은 곧 끝이고, 이전은 제자리다.
+    expect(nextOnboardingStep(ONBOARDING_FLOW_STEPS, state)).toEqual({ kind: "finished", how: "done" });
+    expect(previousOnboardingStep(ONBOARDING_FLOW_STEPS, state)).toEqual(state);
+    const progress = onboardingFlowProgress(ONBOARDING_FLOW_STEPS, state);
+    expect(progress?.total).toBe(1);
+    expect(progress?.current).toBe(1);
+    expect(progress?.dots).toEqual(["current"]);
+    expect(progress?.canGoBack).toBe(false);
+    expect(progress?.isLast).toBe(true);
+  });
+
+  it("단계를 더하면 차례 · 점 수 · 이전/다음이 함께 맞아진다", () => {
+    let state = startOnboardingFlow(THREE);
+    expect(currentOnboardingStep(state)).toBe("first");
+    expect(onboardingFlowProgress(THREE, state)).toMatchObject({
+      total: 3,
+      current: 1,
+      dots: ["current", "todo", "todo"],
+      canGoBack: false,
+      isLast: false,
+      labelRef: { key: "onboarding.guide.stepLabel", values: { total: "3", current: "1" } },
+    });
+
+    state = nextOnboardingStep(THREE, state);
+    expect(currentOnboardingStep(state)).toBe("middle");
+    expect(onboardingFlowProgress(THREE, state)).toMatchObject({
+      current: 2,
+      dots: ["done", "current", "todo"],
+      canGoBack: true,
+      isLast: false,
+    });
+
+    state = nextOnboardingStep(THREE, state);
+    expect(currentOnboardingStep(state)).toBe("last");
+    expect(onboardingFlowProgress(THREE, state)).toMatchObject({
+      current: 3,
+      dots: ["done", "done", "current"],
+      isLast: true,
+    });
+
+    expect(previousOnboardingStep(THREE, state)).toEqual(at("middle"));
+    expect(previousOnboardingStep(THREE, at("middle"))).toEqual(at("first"));
+    expect(previousOnboardingStep(THREE, at("first"))).toEqual(at("first"));
+
+    state = nextOnboardingStep(THREE, state);
+    expect(state).toEqual({ kind: "finished", how: "done" });
+    expect(currentOnboardingStep(state)).toBeNull();
+    expect(onboardingFlowProgress(THREE, state)).toBeNull();
+  });
+
+  it("건너뛰기는 어느 단계에서든 끝(건너뜀)이고, 끝냄은 건너뜀으로 낮아지지 않는다", () => {
+    for (const step of THREE) {
+      expect(skipOnboardingFlow(at(step))).toEqual({ kind: "finished", how: "skipped" });
+    }
+    const done = finishOnboardingFlow(at("middle"));
+    expect(done).toEqual({ kind: "finished", how: "done" });
+    expect(skipOnboardingFlow(done)).toEqual(done);
+    // 끝난 흐름에서 다음 · 이전은 움직이지 않는다.
+    expect(nextOnboardingStep(THREE, done)).toEqual(done);
+    expect(previousOnboardingStep(THREE, done)).toEqual(done);
+  });
+
+  it("이어 하기는 저장된 단계 id에서다 — 목록에 없는 id와 빈 값은 처음부터", () => {
+    expect(resumeOnboardingFlow(THREE, "middle")).toEqual(at("middle"));
+    expect(resumeOnboardingFlow(THREE, "last")).toEqual(at("last"));
+    expect(resumeOnboardingFlow(THREE, "gone")).toEqual(at("first"));
+    expect(resumeOnboardingFlow(THREE, null)).toEqual(at("first"));
+    expect(resumeOnboardingFlow(THREE, undefined)).toEqual(at("first"));
+    // 앞에 장이 끼워져도 id로 이어 가므로 멈춘 장으로 돌아간다(자리 번호가 아니다).
+    const inserted = ["first", "new", "middle", "last"] as const;
+    expect(resumeOnboardingFlow(inserted, "middle")).toEqual({ kind: "step", step: "middle" });
+    expect(onboardingFlowProgress(inserted, { kind: "step", step: "middle" })?.current).toBe(3);
+  });
+
+  it("단계가 없으면 곧장 끝이다", () => {
+    const empty: readonly string[] = [];
+    expect(startOnboardingFlow(empty)).toEqual({ kind: "finished", how: "done" });
+    expect(resumeOnboardingFlow(empty, "anything")).toEqual({ kind: "finished", how: "done" });
+  });
+});

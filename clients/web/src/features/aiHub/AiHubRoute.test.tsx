@@ -178,12 +178,14 @@ const stub = (id: string) => () => createElement("div", { "data-testid": `ai-hub
 vi.mock("./AiAccountsPane", () => ({ AiAccountsPane: stub("accounts") }));
 vi.mock("./AiAgentsPane", () => ({ AiAgentsPane: stub("agents") }));
 vi.mock("./AiExternalPane", () => ({ AiExternalPane: stub("external") }));
+// 「모델과 키」는 Hermes 카드를 셋째 자리(`cohosted`)로 받는다(시안 10 H4, #6741): 대역도 그 자리를 그대로 그린다.
 vi.mock("./AiTeamKeysPane", () => ({
-  AiTeamKeysPane: () =>
+  AiTeamKeysPane: ({ cohosted }: { cohosted?: unknown }) =>
     createElement(
       "div",
       { "data-testid": "ai-hub-pane-teamKeys" },
-      createElement("h2", null, glossaryEntry(aiHubSection("teamKeys").glossaryId).term)
+      createElement("h2", null, glossaryEntry(aiHubSection("teamKeys").glossaryId).term),
+      (cohosted ?? null) as never
     ),
 }));
 
@@ -461,6 +463,27 @@ describe("AI 허브 라우트 — 한 줄 탭, 기억 탭, Hermes 카드 자리 
     expect(configuredMemoryPane.querySelector('[data-testid="ai-memory-summary-banner"]')).toBeNull();
   });
 
+  it("요약 설정이 빈 가짜 답에서 「모델과 키」 탭 이름 옆에도 점이 1개 서고(시안 10 H4), 채워진 답에서는 0이다", async () => {
+    memoryApi.getMemoryNotice.mockResolvedValue(makeNotice({ enabled: true, paused: false, configured: false }));
+    const unset = await mountAt("/ai/team-keys");
+    await waitFor(() =>
+      expect(unset.querySelectorAll('[data-testid="ai-hub-tab-teamKeys"] [data-underline-tab-dot]')).toHaveLength(1)
+    );
+    expect(unset.querySelector('[data-testid="ai-hub-tab-teamKeys"] .sr-only')?.textContent).toContain("요약 쉬는 중");
+
+    act(() => root?.unmount());
+    unset.remove();
+    root = null;
+    host = null;
+
+    memoryApi.getMemoryNotice.mockResolvedValue(makeNotice({ enabled: true, paused: false, configured: true }));
+    const configured = await mountAt("/ai/team-keys");
+    await waitFor(() =>
+      expect(configured.querySelectorAll('[data-testid="ai-hub-tab-memory"]')).toHaveLength(1)
+    );
+    expect(configured.querySelectorAll('[data-testid="ai-hub-tab-teamKeys"] [data-underline-tab-dot]')).toHaveLength(0);
+  });
+
   it.each([404, 405, 501])(
     "서버가 팀 기억을 싣지 않는 답(%d)에서 탭 수는 5개 그대로이고 개요 기억 카드는 0, /ai/memory로 직접 들어오면 개요가 선다",
     async (status) => {
@@ -515,8 +538,14 @@ describe("AI 허브 라우트 — 한 줄 탭, 기억 탭, Hermes 카드 자리 
         await waitFor(() => expect(el.querySelectorAll('[data-testid="ai-cohosted"]')).toHaveLength(1));
         const card = el.querySelector('[data-testid="ai-cohosted"]')!;
         const pane = el.querySelector(`[data-testid="${paneTestId}"]`)!;
-        expect(card.compareDocumentPosition(pane) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(card.parentElement?.firstElementChild).toBe(card);
+        if (path === "/ai/team-keys") {
+          // 「모델과 키」에서는 맨 위가 아니라 표 · 키 다음 셋째 자리(시안 10 H4, #6741): 탭이 받은 자리 안에 선다.
+          expect(pane.contains(card), path).toBe(true);
+          expect(pane.querySelector("h2")!.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        } else {
+          expect(card.compareDocumentPosition(pane) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+          expect(card.parentElement?.firstElementChild).toBe(card);
+        }
       } else {
         await act(async () => {
           await new Promise((resolve) => setTimeout(resolve, 20));

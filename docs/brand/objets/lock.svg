@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" stroke="#16171b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>자물쇠</title>
+  <path d="M22 28V20.5a10 10 0 0 1 20 0V28"/>
+  <rect x="13" y="28" width="38" height="27" rx="7" fill="#fffefc"/>
+  <circle cx="32" cy="39" r="3.8" fill="#ff8a3d" stroke="none"/>
+  <path d="M32 43V47.5"/>
+</svg>

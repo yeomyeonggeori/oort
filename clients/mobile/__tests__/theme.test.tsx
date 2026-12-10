@@ -646,6 +646,8 @@ describe('keyboardAppearance (#4526)', () => {
         </ThemeProvider>,
       );
       fireEvent.press(screen.getByTestId('welcome-address'));
+      fireEvent.changeText(screen.getByTestId('entry-input'), 'api.example.com');
+      fireEvent.press(screen.getByTestId('entry-continue'));
       await act(async () => {});
     }
 

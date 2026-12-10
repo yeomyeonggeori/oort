@@ -1,5 +1,7 @@
 {
   "chat.typing.one": "{name} 正在輸入",
   "chat.typing.two": "{name}、{second} 正在輸入",
-  "chat.typing.many": "{name} 與其他{count, number}人正在輸入"
+  "chat.typing.many": "{name} 與其他{count, number}人正在輸入",
+  "chat.personalCall.destination": "我的 Mac · {host} · {tool}",
+  "chat.personalCall.openDeviceSettings": "開啟設定 › 裝置"
 }

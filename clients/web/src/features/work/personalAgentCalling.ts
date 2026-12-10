@@ -22,6 +22,11 @@ import {
   type PersonalAgentCallResult,
 } from "@momo/core/features/auth/personalAgentCall";
 import type { FailureMessage } from "@momo/core/features/auth/failureMessage";
+import {
+  CALL_READINESS_MESSAGE,
+  type CallReadiness,
+  type CallReadinessStep,
+} from "@momo/core/features/auth/callReadiness";
 import { SignerRefusal, type HumanControlSigner } from "@momo/core/features/auth/signedControl";
 import { mentionedAgents } from "@momo/core/features/routing/mentionTargets";
 import {
@@ -129,12 +134,14 @@ export function pickCallHost(hosts: readonly WorkHost[] | undefined, selfId: str
 
 /** 전송 직전 컴포저 근처에 보이는 한 줄의 재료. */
 export interface CallPreview {
-  /** 「내 맥 · <기기> · Claude Code」 — 못 보내는 이유가 있으면 null. */
-  destination: string | null;
+  /** 「내 맥 · <기기> · Claude Code」의 재료(사전 `chat.personalCall.destination`) — 못 보내는 이유가 있으면 null. */
+  destination: { host: string; tool: string } | null;
   /** 이 글을 누가 읽는가: 채널 멤버 전부 / 대화 상대만. */
   audience: "channel" | "dm";
-  /** 보내도 일이 시작되지 않는 이유 한 문장(웹·맥 미연결)의 키나 글. 있으면 `destination`은 null. */
+  /** 보내도 일이 시작되지 않는 이유 한 문장(남은 첫 걸음)의 키나 글. 있으면 `destination`은 null. */
   blocked: FailureMessage | null;
+  /** `blocked`가 「부를 준비」의 걸음에서 왔으면 그 걸음(설정으로 가는 길을 붙일지 정한다). */
+  step: CallReadinessStep | null;
 }
 
 export const NO_MAC_MESSAGE = callFailureMessage(new ApiError(404, "", "spawn_host_not_found"));
@@ -166,22 +173,36 @@ export interface PersonalCallSpec {
   audience: "channel" | "dm";
   /** 결과가 나오면 한 번 부른다(메시지는 이미 보내진 뒤다). */
   onResult: (result: PersonalAgentCallResult) => void;
+  /**
+   * 「부를 준비」 판정(코어 `callReadiness`, #6739). 보내기 전 한 줄이 남은 첫 걸음을 말할 때만
+   * 읽는다 — 서명 · 목적지 · 보내는 길은 이 값으로 바뀌지 않는다(문은 서버다). 없으면 예전 규칙.
+   */
+  readiness?: CallReadiness | null;
 }
 
-export function previewFor(spec: Pick<PersonalCallSpec, "agent" | "host" | "signer" | "audience">): CallPreview {
+export function previewFor(
+  spec: Pick<PersonalCallSpec, "agent" | "host" | "signer" | "audience" | "readiness">
+): CallPreview {
   const { agent, host, signer, audience } = spec;
+  // 남은 첫 걸음이 있으면 그 걸음을 말한다(#6739). 걸음이 0개면 아래의 예전 규칙 그대로다.
+  const first = spec.readiness?.first ?? null;
+  if (first !== null) {
+    return { destination: null, audience, blocked: { key: CALL_READINESS_MESSAGE[first] }, step: first };
+  }
   if (signer === null) {
     return {
       destination: null,
       audience,
-      blocked: { raw: "웹에서는 메시지만 보내져요. 데스크탑·폰에서 불러 주세요." },
+      blocked: { key: CALL_READINESS_MESSAGE.not_desktop_app },
+      step: "not_desktop_app",
     };
   }
-  if (host === null) return { destination: null, audience, blocked: NO_MAC_MESSAGE };
+  if (host === null) return { destination: null, audience, blocked: NO_MAC_MESSAGE, step: null };
   return {
-    destination: `내 맥 · ${host.hostName} · ${harnessName(agent.harness)}`,
+    destination: { host: host.hostName, tool: harnessName(agent.harness) },
     audience,
     blocked: null,
+    step: null,
   };
 }
 

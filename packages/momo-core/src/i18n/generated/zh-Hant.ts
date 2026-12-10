@@ -286,6 +286,42 @@ export const catalog: MessageCatalog = {
       "value": "會記住哪些內容"
     }
   ],
+  "aiHub.modelsKeys.groupMineNote": [
+    {
+      "type": 0,
+      "value": "只儲存在這部裝置上"
+    }
+  ],
+  "aiHub.modelsKeys.keyMore": [
+    {
+      "type": 0,
+      "value": "此金鑰的更多操作"
+    }
+  ],
+  "aiHub.modelsKeys.readOnlyFoot": [
+    {
+      "type": 0,
+      "value": "團隊列僅供檢視。只有營運者可以變更。"
+    }
+  ],
+  "aiHub.modelsKeys.summaryRestingReason": [
+    {
+      "type": 0,
+      "value": "在這裡選擇 AI 之前，不會產生頻道摘要。團隊記憶也不會加入新的摘要。"
+    }
+  ],
+  "aiHub.modelsKeys.tableDescription": [
+    {
+      "type": 0,
+      "value": "每項功能優先使用的 AI。不選擇時會怎樣，每一列都寫明了。"
+    }
+  ],
+  "aiHub.modelsKeys.tableTitle": [
+    {
+      "type": 0,
+      "value": "哪項功能用哪個 AI"
+    }
+  ],
   "aiHub.overview.agentsDescription": [
     {
       "type": 0,
@@ -635,10 +671,82 @@ export const catalog: MessageCatalog = {
       "value": "快速鍵說明 (?)"
     }
   ],
+  "auth.callReady.hostOffline": [
+    {
+      "type": 0,
+      "value": "你的 Mac 的工作主機已關閉或無法連上伺服器。"
+    }
+  ],
+  "auth.callReady.noHelper": [
+    {
+      "type": 0,
+      "value": "這台 Mac 上沒有工作主機程式或 ACP 轉接器。"
+    }
+  ],
+  "auth.callReady.noQuestionFolder": [
+    {
+      "type": 0,
+      "value": "你的 Mac 尚未回報提問資料夾。請稍後再查看。"
+    }
+  ],
+  "auth.callReady.notDesktopApp": [
+    {
+      "type": 0,
+      "value": "在網頁上只會傳送訊息。請從桌面版或手機呼叫。"
+    }
+  ],
+  "auth.callReady.notSigningDevice": [
+    {
+      "type": 0,
+      "value": "這台 Mac 不是此工作區的指令簽署裝置。"
+    }
+  ],
+  "auth.callReady.registeredElsewhere": [
+    {
+      "type": 0,
+      "value": "這台 Mac 已註冊為其他帳號或工作區的工作主機。"
+    }
+  ],
+  "auth.callReady.toolNotAllowed": [
+    {
+      "type": 0,
+      "value": "你的 Mac 的工作主機不允許此工具。請重新註冊工作主機。"
+    }
+  ],
+  "auth.deviceLink.qrInstruction": [
+    {
+      "type": 0,
+      "value": "在 Mac App 中開啟「設定 › 裝置 › 連接手機」產生 QR 碼，然後將其對準框內。"
+    }
+  ],
+  "auth.deviceLink.qrLabel": [
+    {
+      "type": 0,
+      "value": "掃描 Mac App 的 QR 碼"
+    }
+  ],
   "auth.field.optionalMarker": [
     {
       "type": 0,
       "value": "（選填）"
+    }
+  ],
+  "auth.personalCall.classificationPending": [
+    {
+      "type": 0,
+      "value": "此個人代理的分類尚未確定，無法呼叫。分類確定後請再次呼叫。"
+    }
+  ],
+  "auth.personalCall.groupDmConsent": [
+    {
+      "type": 0,
+      "value": "在此群組對話中，個人代理無法開始工作。請在只有你和代理的對話中呼叫。"
+    }
+  ],
+  "auth.personalCall.toolDisabled": [
+    {
+      "type": 0,
+      "value": "此工作區已關閉該工具。請管理員將其開啟。"
     }
   ],
   "auth.signIn.defaultWorkspaceHint": [
@@ -1537,6 +1645,30 @@ export const catalog: MessageCatalog = {
       "value": "重新命名頻道"
     }
   ],
+  "chat.personalCall.destination": [
+    {
+      "type": 0,
+      "value": "我的 Mac · "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "chat.personalCall.openDeviceSettings": [
+    {
+      "type": 0,
+      "value": "開啟設定 › 裝置"
+    }
+  ],
   "chat.typing.many": [
     {
       "type": 1,
@@ -1984,6 +2116,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "需要查看"
+    }
+  ],
+  "connect.phoneWelcome.backToEntryHint": [
+    {
+      "type": 0,
+      "value": "返回地址或邀請連結輸入畫面。"
+    }
+  ],
+  "connect.phoneWelcome.cameraDeniedDetail": [
+    {
+      "type": 0,
+      "value": "可以透過地址或邀請連結直接進入。"
+    }
+  ],
+  "connect.phoneWelcome.cameraHint": [
+    {
+      "type": 0,
+      "value": "將會開啟相機。"
+    }
+  ],
+  "connect.phoneWelcome.enterByAddressOrInvite": [
+    {
+      "type": 0,
+      "value": "透過地址或邀請連結進入"
+    }
+  ],
+  "connect.phoneWelcome.entryClaimUnsupported": [
+    {
+      "type": 0,
+      "value": "請在網頁或 Mac App 中開啟 claim 連結。此處請輸入工作區地址或邀請連結。"
+    }
+  ],
+  "connect.phoneWelcome.entryDetail": [
+    {
+      "type": 0,
+      "value": "輸入工作區地址或邀請連結。"
+    }
+  ],
+  "connect.phoneWelcome.entryPlaceholder": [
+    {
+      "type": 0,
+      "value": "team.example.com 或邀請連結"
+    }
+  ],
+  "connect.phoneWelcome.entryTitle": [
+    {
+      "type": 0,
+      "value": "透過地址進入"
+    }
+  ],
+  "connect.phoneWelcome.line": [
+    {
+      "type": 0,
+      "value": "開始使用 oort"
+    }
+  ],
+  "connect.phoneWelcome.scan": [
+    {
+      "type": 0,
+      "value": "使用 QR 碼登入"
+    }
+  ],
+  "connect.phoneWelcome.scannerClose": [
+    {
+      "type": 0,
+      "value": "關閉掃描器"
     }
   ],
   "desktop.adeDrawer.close": [
@@ -5244,6 +5442,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "沒有修改顏色"
+    }
+  ],
+  "settings.notifications.openSystemSettings": [
+    {
+      "type": 0,
+      "value": "打開系統設定"
     }
   ],
   "settings.sidebarColor.hint": [

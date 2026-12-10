@@ -1,0 +1,311 @@
+// =============================================================================
+// 「부를 준비」 — can the owner call their personal agent from here, and if not,
+// which steps are left (#6739; ADR-0198 증보 1 D7 · ADR-0146 개정 D-11 ·
+// ADR-0188 D2).
+//
+// Calling a personal agent needs several things to stand at once: the server
+// takes signed calls, this client can sign (the Mac app, or an approved phone),
+// this Mac is an instruction-signing device, one of my Macs is a registered work
+// host with its helper, the host allows the tool, the host is online and it has
+// told the server its question folder. Each surface used to read one of these on
+// its own. This is the one judgment; the composer line, and later the
+// onboarding step cards, read it.
+//
+// Four materials only, each of which may be unknown:
+//   1. the server's signed-spawn flag (`signing-context`),
+//   2. this device's signing key as the desktop shell says it,
+//   3. this Mac's work host as the desktop shell says it,
+//   4. the server's list of work hosts (online, question folder).
+// Pure: no call, no timer, no storage. A material that could not be read makes
+// its checks `unknown` — never `done`. The phone passes `none` for the two
+// shell materials.
+//
+// The judgment is advisory. What is signed and where the call goes stay
+// `callPersonalAgent` and the server's (the server is the gate).
+// =============================================================================
+
+import type { WorkHost } from "../../lib/api";
+import type { PlainMessageKey } from "../../i18n/keys";
+import type { DeviceKey } from "./deviceKeys";
+import { toolKeyForHarness } from "./personalAgentCall";
+import {
+  thisMacState,
+  type LocalWorkHostStatus,
+  type WorkHostOwnership,
+} from "../settings/thisMacHost";
+
+/** The closed list of steps, in the order a person meets them. */
+export const CALL_READINESS_STEPS = [
+  /** The server does not take signed calls (its flag is off). Only an operator can change it. */
+  "server_not_accepting",
+  /** A browser tab: it holds no signing key. */
+  "not_desktop_app",
+  /** This Mac is not this workspace's instruction-signing device (or it must be reconnected, or this build cannot sign). */
+  "not_signing_device",
+  /** No work-host helper on this Mac: the build lacks it, or no ACP adapter was found. */
+  "no_helper",
+  /** None of my Macs is a registered work host. */
+  "host_not_registered",
+  /** This Mac is registered as another account's or another workspace's work host. */
+  "registered_elsewhere",
+  /** The host does not allow this tool (its allowlist was written without it). */
+  "tool_not_allowed",
+  /** The host is off or does not reach the server. */
+  "host_offline",
+  /** The host has not told the server its question folder yet. */
+  "no_question_folder",
+] as const;
+
+export type CallReadinessStep = (typeof CALL_READINESS_STEPS)[number];
+
+/**
+ * One check's state.
+ *   done     the step stands;
+ *   missing  the step is left to do;
+ *   unknown  a material it needs could not be read — not done;
+ *   waiting  it can be judged only after an earlier missing step is done
+ *            (an unregistered Mac has no online state or folder to judge).
+ */
+export type CallReadinessStatus = "done" | "missing" | "unknown" | "waiting";
+
+export interface CallReadinessCheck {
+  step: CallReadinessStep;
+  status: CallReadinessStatus;
+}
+
+export interface CallReadiness {
+  /** Every step, in order, with its state. */
+  checks: readonly CallReadinessCheck[];
+  /** The missing steps, in order. */
+  remaining: readonly CallReadinessStep[];
+  /** The steps whose material could not be read. */
+  unknown: readonly CallReadinessStep[];
+  /** The steps that wait on an earlier missing one. */
+  waiting: readonly CallReadinessStep[];
+  /** The first missing step, or null. */
+  first: CallReadinessStep | null;
+  /** Nothing missing, unknown or waiting. */
+  ready: boolean;
+}
+
+/** The desktop shell's `device_key_status`, as much as this judgment reads (structural). */
+export interface SigningDeviceLocal {
+  support: "ready" | "absent" | "unsupported" | "unsigned_build" | "entitlement_missing" | "error";
+  publicKey: string | null;
+  root: { keyId: string } | null;
+}
+
+/**
+ * This Mac's instruction-signing state — the same words the settings card
+ * 「지시 서명」 draws (`DeviceKeysBlock` reads its `bound` and `mute` from here).
+ *   bound         this Mac's root row is live and bound: it signs;
+ *   rebind        the row's sign-in ended (#3103): it signs nothing until moved;
+ *   unregistered  no live root row for this Mac's key;
+ *   unsupported   this build cannot sign;
+ *   unknown       the server's key list was not read, and the shell holds a binding.
+ * `keys` undefined = the list was not read.
+ */
+export type SigningDeviceState = "bound" | "rebind" | "unregistered" | "unsupported" | "unknown";
+
+export function signingDeviceState(
+  local: SigningDeviceLocal,
+  keys: readonly DeviceKey[] | undefined
+): SigningDeviceState {
+  if (keys !== undefined) {
+    const found = local.publicKey
+      ? keys.find(
+          (key) => key.platform === "macos" && key.publicKey === local.publicKey && key.state === "root"
+        )
+      : undefined;
+    if (found !== undefined && !found.lineageLive) return "rebind";
+    if (local.root !== null && found !== undefined && found.id === local.root.keyId) return "bound";
+  }
+  if (local.support !== "ready" && local.support !== "absent") return "unsupported";
+  // No binding in the shell: not a signing device, whatever the list says.
+  if (local.root === null) return "unregistered";
+  return keys === undefined ? "unknown" : "unregistered";
+}
+
+/** A material from the desktop shell: its value, `none` (this surface has no such value — the phone, a browser) or `unknown`. */
+export type ShellReading<T> = { kind: "value"; value: T } | { kind: "none" } | { kind: "unknown" };
+
+export interface LocalHostReading {
+  status: LocalWorkHostStatus;
+  /** Whose registration this is, from the account on screen (`workHostOwnership`). */
+  ownership: WorkHostOwnership;
+  /**
+   * The tools the registered host allows, when the shell says so. Absent or
+   * null: not told — the allowlist check is `unknown` (the shell does not
+   * report it yet; its `adapters` are what is on PATH now, not the allowlist).
+   */
+  allowedTools?: readonly string[] | null;
+}
+
+export interface CallReadinessInput {
+  /** The client calling: the Mac app, the phone, or a browser tab. */
+  client: "desktop" | "phone" | "browser";
+  /** Material 1: the server's signed-spawn flag. null = unknown. */
+  signatureRequired: boolean | null;
+  /** Material 2: this device's signing key and, when read, the server's key rows. */
+  signingDevice: ShellReading<{ local: SigningDeviceLocal; keys: readonly DeviceKey[] | undefined }>;
+  /** Material 3: this Mac's work host. */
+  localHost: ShellReading<LocalHostReading>;
+  /** Material 4: the server's work hosts. undefined = not read. */
+  hosts: readonly WorkHost[] | undefined;
+  selfId: string;
+  workspaceId: string;
+  /** The origin this client talks to (a registration on another server is elsewhere). */
+  serverOrigin: string;
+  /** The agent's harness (`claude_code`, `codex`) or tool key. */
+  harness: string;
+}
+
+function sameId(a: string, b: string): boolean {
+  return a.toLowerCase() === b.toLowerCase();
+}
+
+/**
+ * The host a call would go to — the same choice `pickCallHost` makes in the
+ * web composer (mine, member scope, not revoked; online with a folder first,
+ * then any with a folder), and when none has a folder, an online one, then any.
+ */
+function chosenHost(hosts: readonly WorkHost[], selfId: string): WorkHost | null {
+  const mine = hosts.filter(
+    (host) => host.scope === "member" && sameId(host.ownerMemberId, selfId) && host.revokedAtMs === undefined
+  );
+  const hasFolder = (host: WorkHost) => typeof host.defaultFolderId === "string" && host.defaultFolderId !== "";
+  return (
+    mine.find((host) => hasFolder(host) && host.online) ??
+    mine.find(hasFolder) ??
+    mine.find((host) => host.online) ??
+    mine[0] ??
+    null
+  );
+}
+
+/** Is this Mac registered so that it cannot serve this account here (another account, another workspace or server)? */
+function registeredElsewhere(input: CallReadinessInput, reading: LocalHostReading): boolean {
+  const { ownership, status } = reading;
+  if (ownership.kind === "other" || ownership.kind === "orphan") return true;
+  if (status.registered === null) return false;
+  return thisMacState(status, undefined, input.workspaceId, input.serverOrigin).kind === "elsewhere";
+}
+
+/** Does this Mac lack the helper it needs to become a work host? */
+function helperMissing(status: LocalWorkHostStatus): boolean {
+  if (!status.sidecar) return true;
+  return status.registered === null && !status.registrationUnreadable && !status.adapters.some((a) => a.found);
+}
+
+export function callReadiness(input: CallReadinessInput): CallReadiness {
+  const status = new Map<CallReadinessStep, CallReadinessStatus>();
+  const set = (step: CallReadinessStep, value: CallReadinessStatus) => status.set(step, value);
+
+  // 1. The server takes signed calls.
+  set(
+    "server_not_accepting",
+    input.signatureRequired === null ? "unknown" : input.signatureRequired ? "done" : "missing"
+  );
+
+  // 2. A client that can sign.
+  set("not_desktop_app", input.client === "browser" ? "missing" : "done");
+
+  // 3. This Mac signs. A browser waits on step 2; the phone's own key is not a material here.
+  if (input.client === "browser") set("not_signing_device", "waiting");
+  else if (input.signingDevice.kind !== "value") set("not_signing_device", "unknown");
+  else {
+    const state = signingDeviceState(input.signingDevice.value.local, input.signingDevice.value.keys);
+    set("not_signing_device", state === "bound" ? "done" : state === "unknown" ? "unknown" : "missing");
+  }
+
+  // 4–9. The host.
+  const hostSteps: CallReadinessStep[] = [
+    "no_helper",
+    "host_not_registered",
+    "registered_elsewhere",
+    "tool_not_allowed",
+    "host_offline",
+    "no_question_folder",
+  ];
+  if (input.hosts === undefined) {
+    for (const step of hostSteps) set(step, "unknown");
+  } else {
+    const host = chosenHost(input.hosts, input.selfId);
+    const local = input.localHost.kind === "value" ? input.localHost.value : null;
+    if (host === null) {
+      // None of my Macs is a host: this Mac's own state says why.
+      const noHelper = local === null ? "unknown" : helperMissing(local.status) ? "missing" : "done";
+      const elsewhere = local === null ? "unknown" : registeredElsewhere(input, local) ? "missing" : "done";
+      set("no_helper", noHelper);
+      set("host_not_registered", noHelper === "missing" || elsewhere === "missing" ? "waiting" : "missing");
+      set("registered_elsewhere", elsewhere);
+      set("tool_not_allowed", "waiting");
+      set("host_offline", "waiting");
+      set("no_question_folder", "waiting");
+    } else {
+      // One of my Macs is a host: the helper and the registration stand.
+      set("no_helper", "done");
+      set("host_not_registered", "done");
+      set("registered_elsewhere", "done");
+      const isThisMac =
+        local !== null && local.status.registered !== null && sameId(local.status.registered.hostId, host.id);
+      const allowed = isThisMac ? local.allowedTools : undefined;
+      set(
+        "tool_not_allowed",
+        allowed === undefined || allowed === null
+          ? "unknown"
+          : allowed.some((tool) => toolKeyForHarness(tool) === toolKeyForHarness(input.harness))
+            ? "done"
+            : "missing"
+      );
+      // Online: the server's word, or — for this Mac — the shell's live heartbeat
+      // (`thisMacState`, the settings card's rule), so a fresh registration is not off.
+      const online =
+        host.online ||
+        (isThisMac &&
+          thisMacState(local.status, input.hosts as WorkHost[], input.workspaceId, input.serverOrigin).kind ===
+            "online");
+      set("host_offline", online ? "done" : "missing");
+      set(
+        "no_question_folder",
+        typeof host.defaultFolderId === "string" && host.defaultFolderId !== "" ? "done" : "missing"
+      );
+    }
+  }
+
+  const checks = CALL_READINESS_STEPS.map((step) => ({ step, status: status.get(step) ?? "unknown" }));
+  const of = (value: CallReadinessStatus) => checks.filter((check) => check.status === value).map((check) => check.step);
+  const remaining = of("missing");
+  const unknown = of("unknown");
+  const waiting = of("waiting");
+  return {
+    checks,
+    remaining,
+    unknown,
+    waiting,
+    first: remaining[0] ?? null,
+    ready: remaining.length === 0 && unknown.length === 0 && waiting.length === 0,
+  };
+}
+
+/** The one sentence each step says (the composer line, and later the step cards). */
+export const CALL_READINESS_MESSAGE = {
+  server_not_accepting: "auth.personalCall.spawnDisabled",
+  not_desktop_app: "auth.callReady.notDesktopApp",
+  not_signing_device: "auth.callReady.notSigningDevice",
+  no_helper: "auth.callReady.noHelper",
+  host_not_registered: "auth.personalCall.hostNotFound",
+  registered_elsewhere: "auth.callReady.registeredElsewhere",
+  tool_not_allowed: "auth.callReady.toolNotAllowed",
+  host_offline: "auth.callReady.hostOffline",
+  no_question_folder: "auth.callReady.noQuestionFolder",
+} as const satisfies Record<CallReadinessStep, PlainMessageKey>;
+
+/** Steps a person finishes in 설정 › 기기 (the settings cards there). */
+export const CALL_READINESS_SETTINGS_STEPS: ReadonlySet<CallReadinessStep> = new Set<CallReadinessStep>([
+  "not_signing_device",
+  "no_helper",
+  "host_not_registered",
+  "registered_elsewhere",
+  "tool_not_allowed",
+]);

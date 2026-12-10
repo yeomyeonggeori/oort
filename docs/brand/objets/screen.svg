@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" stroke="#16171b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>화면</title>
+  <rect x="7" y="10" width="50" height="35" rx="6" fill="#fffefc"/>
+  <path d="M32 45V53"/>
+  <path d="M21 54H43"/>
+  <rect x="14" y="17.5" width="17" height="12" rx="3" fill="#ff8a3d" stroke="none"/>
+  <path d="M37 20H50"/>
+  <path d="M37 27H46"/>
+  <path d="M14 37H34"/>
+</svg>

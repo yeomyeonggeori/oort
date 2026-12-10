@@ -21,6 +21,7 @@ import { failureMessageText } from "@momo/core/features/auth/failureMessage";
 import { createLocaleService, resolveLocaleContext } from "@momo/core/i18n";
 import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
 import type { ControlToSign, HumanControlSigner } from "@momo/core/features/auth/signedControl";
+import { callReadiness } from "@momo/core/features/auth/callReadiness";
 import {
   callTargetFor,
   FLAG_OFF_MESSAGE,
@@ -191,7 +192,9 @@ describe("where it goes", () => {
   });
 
   it("shows 「내 맥 · <기기> · Claude Code」 before sending, and says why when it cannot", () => {
-    expect(previewFor(spec())).toMatchObject({ destination: "내 맥 · 지후의 MacBook · Claude Code", blocked: null, audience: "channel" });
+    const shown = previewFor(spec());
+    expect(shown).toMatchObject({ blocked: null, audience: "channel", step: null });
+    expect(formatMessage("chat.personalCall.destination", shown.destination!)).toBe("내 맥 · 지후의 MacBook · Claude Code");
     expect(previewFor(spec({ audience: "dm" })).audience).toBe("dm");
     expect(previewFor(spec({ host: null })).blocked).toEqual(NO_MAC_MESSAGE);
     expect(failureMessageText(formatMessage, NO_MAC_MESSAGE)).toContain("연결된 내 맥을 찾지 못했어요");
@@ -200,6 +203,44 @@ describe("where it goes", () => {
     expect(web.blocked === null ? "" : failureMessageText(formatMessage, web.blocked)).toContain(CALL_NEEDS_APP_LINE);
     expect(harnessName("codex")).toBe("Codex");
     expect(harnessName("some-new-tool")).toBe("some-new-tool");
+  });
+});
+
+describe("the line before sending reads 「부를 준비」 (#6739)", () => {
+  const readiness = (over: Partial<Parameters<typeof callReadiness>[0]> = {}) =>
+    callReadiness({
+      client: "desktop",
+      signatureRequired: true,
+      signingDevice: { kind: "unknown" },
+      localHost: { kind: "unknown" },
+      hosts: [host()],
+      selfId: ME,
+      workspaceId: WS,
+      serverOrigin: "https://team.example.test",
+      harness: "claude",
+      ...over,
+    });
+
+  it("says the first step left, not the destination", () => {
+    const off = previewFor(spec({ readiness: readiness({ signatureRequired: false }) }));
+    expect(off).toMatchObject({ destination: null, step: "server_not_accepting", blocked: { key: "auth.personalCall.spawnDisabled" } });
+    const folder = previewFor(spec({ readiness: readiness({ hosts: [host({ defaultFolderId: undefined })] }) }));
+    expect(folder.step).toBe("no_question_folder");
+    expect(failureMessageText(formatMessage, folder.blocked!)).toBe(
+      "내 맥이 질문용 폴더를 아직 알리지 않았어요. 잠시 뒤 다시 확인해 주세요."
+    );
+  });
+
+  it("no step left (unknowns are not steps): today's destination line", () => {
+    const shown = previewFor(spec({ readiness: readiness() }));
+    expect(shown.blocked).toBeNull();
+    expect(shown.destination).toEqual({ host: "지후의 MacBook", tool: "Claude Code" });
+  });
+
+  it("no host of mine yet and nothing else left: today's 「내 맥을 찾지 못했어요」", () => {
+    const shown = previewFor(spec({ host: null, readiness: readiness({ hosts: [] }) }));
+    expect(shown.step).toBe("host_not_registered");
+    expect(shown.blocked).toEqual(NO_MAC_MESSAGE);
   });
 });
 

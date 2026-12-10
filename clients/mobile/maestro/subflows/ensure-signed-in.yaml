@@ -30,8 +30,9 @@ name: ensure-signed-in
     commands:
       - tapOn:
           id: "phone-finish-start"
-# M0 환영 (#2819): the address form is behind 「주소로 로그인」. A session that
-# EXPIRED opens straight on the form, so this is conditional.
+# P1a 시작 (#2819 · #6728): the single-field address/invite entry is behind
+# 「주소 · 초대 링크로 들어가기」. A session that EXPIRED opens straight on the
+# form, so this is conditional.
 - runFlow:
     when:
       visible:
@@ -45,6 +46,16 @@ name: ensure-signed-in
       - runFlow: dismiss-dev-logbox.yaml
       - tapOn:
           id: "welcome-address"
+      - extendedWaitUntil:
+          visible:
+            id: "entry-input"
+          timeout: 10000
+      - tapOn:
+          id: "entry-input"
+      - eraseText
+      - inputText: ${SERVER_URL}
+      - tapOn:
+          id: "entry-continue"
       - extendedWaitUntil:
           visible:
             id: "server-url-input"
