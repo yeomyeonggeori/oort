@@ -41,7 +41,7 @@ pub const DEFAULT_IDENTITY_HANDLE: &str = "kometto";
 pub const KOMETTO_SCRIPTED_SOURCE: &str = "agent_worker.kometto.scripted.v1";
 
 /// Same person, same thread, same line: at most one scripted message per window.
-pub const SCRIPTED_THROTTLE_SECONDS: i64 = 0;
+pub const SCRIPTED_THROTTLE_SECONDS: i64 = 600;
 
 /// Audit actions of the call path (A3 · A4).
 pub const SCRIPTED_POSTED_ACTION: &str = "agent.kometto.scripted_posted";
