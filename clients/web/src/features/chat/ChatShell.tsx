@@ -1,7 +1,5 @@
 import { useAppearance } from "@/design/theme";
 import { ConversationWallpaper } from "@/design/wallpaper/WallpaperSurface";
-import { DmAgentsMenu } from "./DmAgentsMenu";
-import { removableDmAgents } from "@momo/core/features/agents/dmAdmission";
 import {
   readHeaderHuddleHint,
   readHeaderRoomKindHint,
@@ -22,7 +20,7 @@ import {
 } from "react";
 import { useRequestThreadLanding } from "@/features/timeline/useRequestThreadLanding";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { Hash, Lock, MessageSquare, SquareTerminal } from "lucide-react";
+import { Hash, Lock, MessageSquare, Search } from "lucide-react";
 import {
   fetchMessages,
   uuidEq,
@@ -82,8 +80,8 @@ import {
 } from "@momo/core/features/timeline/quote";
 import { Timeline, type TimelineJump } from "@/features/timeline/Timeline";
 import { ChannelAudienceContext } from "@/features/timeline/appsTail";
-import { PinListMenu } from "@/features/timeline/PinListMenu";
 import { ChannelHeaderMenu } from "@/features/chat/ChannelHeaderMenu";
+import { searchEntryLabel, searchRoutePath } from "@momo/core/features/search/searchModel";
 import { CascadeProvider } from "@/features/timeline/cascadeRail";
 import { ThreadPanel } from "@/features/timeline/ThreadPanel";
 import { LongPressHint } from "@/features/timeline/LongPressHint";
@@ -121,7 +119,10 @@ import {
   type ChannelMemberListStatus,
 } from "@/features/channels/ChannelContextControls";
 import { Tooltip } from "@/design/ui/tooltip";
-import { channelHeaderControlClass } from "@/features/chat/channelHeaderControl";
+import {
+  CHANNEL_HEADER_GROUP_CLASS,
+  channelHeaderControlClass,
+} from "@/features/chat/channelHeaderControl";
 import {
   HuddleHeaderBanner,
   HuddleHeaderControl,
@@ -210,24 +211,24 @@ function HeaderIconSlot({ testId }: { testId: string }) {
   );
 }
 
-/** 채널 목록이 오기 전 고정 글 단추(넓은 머리 세 자리 예약 · 좁은 머리 34px 아이콘만)의 자리를 미리 잡는다(#6644). */
-function HeaderPinSlot() {
+/** 채널 목록이 오기 전 그릇 안 아이콘 단추(32px · size-control)의 자리를 미리 잡는다(#6644 · #6680). */
+function HeaderGroupIconSlot({ testId }: { testId: string }) {
   return (
     <span
       aria-hidden="true"
-      data-testid="open-pin-list-slot"
-      className="flex size-icon-button channel-head-count-button shrink-0 items-center justify-center rounded-md border border-transparent"
+      data-testid={testId}
+      className="flex size-control shrink-0 items-center justify-center rounded-md"
     />
   );
 }
 
-/** 채널 목록이 오기 전 멤버 수 단추(넓은 머리 세 자리 예약 · 좁은 머리 34px 아이콘만)의 폭을 미리 잡는다(#5913 · #6644). */
+/** 채널 목록이 오기 전 그릇 안 멤버 수 단추(넓은 머리 세 자리 예약 · 좁은 머리 32px 아이콘만)의 폭을 미리 잡는다(#5913 · #6644 · #6680). */
 function HeaderMemberCountSlot() {
   return (
     <span
       aria-hidden="true"
       data-testid="channel-member-count-slot"
-      className="flex h-icon-button channel-head-count-button shrink-0 items-center justify-center gap-1 rounded-md border border-transparent px-2 text-meta"
+      className="flex h-control channel-head-count-button shrink-0 items-center justify-center gap-1 rounded-md px-2 text-meta"
     >
       <span className="size-4 shrink-0" />
       <span className="invisible" data-numeric>
@@ -613,7 +614,7 @@ export function ChatShell() {
   const terminalDockProvided = !localTerminal && workProvided;
   const terminalButtonShown = localTerminal || terminalDockProvided;
   const terminalPressed = localTerminal ? localDock.open : dockOpen;
-  const terminalToggleRef = useRef<HTMLButtonElement>(null);
+  const headerMenuTriggerRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => setDockOpen(false), [channelId]);
   const [workScope, setWorkScope] = useState<WorkScope>("channel");
   const [workSessionId, setWorkSessionId] = useState<string | null>(null);
@@ -654,9 +655,9 @@ export function ChatShell() {
 
   const closeDock = useCallback(() => {
     setDockOpen(false);
-    // overlayHeld lesson: the opener lives outside the dock. Restore after
-    // unmount so Escape/닫기 does not dump focus onto the document body.
-    requestAnimationFrame(() => terminalToggleRef.current?.focus());
+    // overlayHeld lesson: the opener lives outside the dock (⋮ 메뉴, #6680). Restore
+    // after unmount so Escape/닫기 does not dump focus onto the document body.
+    requestAnimationFrame(() => headerMenuTriggerRef.current?.focus());
   }, []);
 
   // A scope chip means "show me that list". The panel keeps its selected
@@ -1234,9 +1235,8 @@ export function ChatShell() {
   }, [stressCount, workspaceId, channelId, openNewestSeq, openMessages]);
 
   // 대화 머리의 「대화 나가기」(ADR-0177 증보 2026-11-14 D21, #5825): 사람끼리의 1:1 · 나가기를 싣는 서버 · 투영 준비일 때만 메뉴에 선다(D20).
-  // ⋮ 자체는 **모든 1:1**(참여자 둘, `group:`·`admitted:` 키가 아님)의 머리에 늘 선다(「알림」 + 내밀 때만 「대화 나가기」). 명부·투영이
-  // 늦게 와도 ⋮ 가 나중에 서거나 걷히며 다른 머리 단추를 밀지 않게 하려는 것이다(사람인지 에이전트인지는 명부가 와야 안다). 그룹·에이전트가
-  // 앉은 DM 은 기존 「대화 멤버 관리」 ⋮ 그대로다. 저장소의 판은 나가기 경로가 이 워크스페이스에서 접혔을 때(405·501) 다시 읽게 한다.
+  // ⋮ 자체는 모든 대화(채널 · 1:1 DM · 그룹 DM · 에이전트가 앉은 DM) 머리에 늘 선다(#6680):
+  // 고정한 메시지(· 조건부 터미널 · DM 에이전트 내보내기)가 이 안에 들므로 방 종류가 달라도 진입 자리가 같다.
   useDmLeaveStore();
   const leaveOffered =
     stressCount === 0 &&
@@ -1248,11 +1248,10 @@ export function ChatShell() {
       directory,
       selfMemberId: session.member.id,
     });
-  const headerMenuForDm = stressCount === 0 && channel?.kind === "dm" && isOneToOneDm(channel, session.member.id);
 
   // `/` 첫 진입에서 채널 목록이 오기 전(`channelId === null && channelsQuery.isLoading`)에도
   // 이 기기가 마지막으로 확인한 첫 방의 종류(채널 · 1:1 DM · 그룹 DM · 빈 방)와 서버 허들 유무에 맞춰
-  // 머리 오른쪽 단추 묶음 폭을 예약한다(#5913 · #6644). 새 서버 요청은 없다.
+  // 머리 오른쪽 단추 묶음 폭을 예약한다(#5913 · #6644 · #6680). 새 서버 요청은 없다.
   // `/c/:id` 는 목록 도착 전 `ChannelRoute` 가 `ChannelPreviewScreen`(골격)만 세우고 목록이 온 뒤에야
   // `ChatShell` 을 마운트하므로, `channelId !== null && channel === null && isLoading` 분기는 두지 않는다.
   const reservingIndexHeader =
@@ -1262,16 +1261,14 @@ export function ChatShell() {
     readHeaderRoomKindHint(workspaceId) ?? "channel";
   const reservedHuddleAvailable =
     readHeaderHuddleHint(workspaceId) !== "unconfigured";
-  const reservePin = reservingIndexHeader && reservedRoomKind !== "empty";
+  const reserveSearch = reservingIndexHeader && reservedRoomKind !== "empty";
   const reserveMembers = reservingIndexHeader && reservedRoomKind === "channel";
   const reserveHuddle =
     reservingIndexHeader &&
     reservedRoomKind !== "empty" &&
     !offline &&
     reservedHuddleAvailable;
-  const reserveMenu =
-    reservingIndexHeader &&
-    (reservedRoomKind === "channel" || reservedRoomKind === "dm");
+  const reserveMenu = reservingIndexHeader && reservedRoomKind !== "empty";
 
   // 목록이 정착하면 `/`에서 열릴 첫 방의 종류를 기기에 기억해 다음 `/` 콜드 진입의 예약에 쓴다(#6644).
   useEffect(() => {
@@ -1288,14 +1285,6 @@ export function ChatShell() {
       }
       if (isOneToOneDm(target, session.member.id)) {
         writeHeaderRoomKindHint(workspaceId, "dm");
-        return;
-      }
-      if (target.dmKey?.startsWith("admitted:")) {
-        if (!rosterReady) return;
-        writeHeaderRoomKindHint(
-          workspaceId,
-          removableDmAgents(target, directory).length > 0 ? "dm" : "group-dm"
-        );
         return;
       }
       writeHeaderRoomKindHint(workspaceId, "group-dm");
@@ -1316,15 +1305,45 @@ export function ChatShell() {
     workspaceId,
     session.member.id,
     rosterReady,
-    directory,
   ]);
 
-  // 멤버 수 · 허들 · ⋮ (컨트롤 묶음의 끝). **⋮는 혼자 한 줄에 서지 않는다** (#5206): 컨트롤 묶음이 줄을 바꿀 때(판이 좁은 600대)
-  // 맨 끝의 ⋮가 혼자 셋째 줄에 서지 않게, ⋮를 바로 앞 컨트롤과 줄바꿈 한 덩어리(`flex-nowrap`)로 묶는다. 앞 컨트롤은 허들 컨트롤이고,
-  // 허들 컨트롤이 아무것도 안 그리면(허들 없는 서버, 오프라인) 멤버 수다. 단추 순서(멤버 수 → 허들 → ⋮)와 크기는 그대로다.
-  // 멤버 수까지 한 덩어리로 묶으면 참가 중의 덩어리(멤버 수 + 칩 + 마이크 + 나가기 + ⋮)가 판 268의 줄(226)보다 넓어 덩어리 안에서
-  // 다시 ⋮가 외톨이가 된다(실측). 그래서 묶는 것은 둘뿐이다.
+  // 머리 오른쪽 컨트롤 묶음 (#6680 QA 시안 12-09 Q4 · 12-10 다 안 「한 그릇에 담기」):
+  //   - 한 그릇(`CHANNEL_HEADER_GROUP_CLASS`): 돋보기 · 멤버 수(채널) · 허들
+  //   - 그릇 밖 오른쪽: ⋮ 메뉴 (고정한 메시지 · 조건부 터미널 · 채널/DM 액션)
+  // **⋮는 혼자 한 줄에 서지 않는다** (#5206): 그릇과 ⋮를 `flex shrink-0` 한 덩어리로 묶어
+  // 계획 독 등과 줄이 나뉠 때도 ⋮가 외톨이가 되지 않는다.
+  const searchLabel = searchEntryLabel(
+    formatMessage,
+    "channel",
+    channelId === null
+      ? null
+      : {
+          channelId,
+          label: labelParts?.text ?? label,
+          isDirect: channel?.kind === "dm",
+          peer: peer?.displayName ?? null,
+        },
+    ""
+  );
   const renderControlsEnd = (huddle: HuddleController | null) => {
+    const search =
+      stressCount === 0 && channelId !== null ? (
+        // 머리 단추의 툴팁은 디자인 시스템 `Tooltip`이다(#4591). 낭독 이름 = 풍선 도움말 이름.
+        // 네이티브 `title`은 두지 않는다: 툴팁이 이미 떠서 같은 말이 두 번 뜬다.
+        <Tooltip label={searchLabel} side="bottom">
+          <button
+            type="button"
+            onClick={() => navigate(searchRoutePath("", channelId))}
+            aria-label={searchLabel}
+            data-testid="channel-search"
+            className={channelHeaderControlClass({ grouped: true })}
+          >
+            <Search className="size-4" aria-hidden="true" />
+          </button>
+        </Tooltip>
+      ) : reserveSearch ? (
+        <HeaderGroupIconSlot testId="channel-search-slot" />
+      ) : null;
     const members =
       stressCount === 0 && channel && channel.kind !== "dm" ? (
         <ChannelMemberPanel
@@ -1337,23 +1356,39 @@ export function ChatShell() {
           onAddMember={() =>
             openAddMember({ id: channel.id, name: channel.name ?? label })
           }
+          grouped
         />
       ) : reserveMembers ? (
         <HeaderMemberCountSlot />
       ) : null;
-    const huddleControl = huddle ? (
-      <HuddleHeaderControl huddle={huddle} offline={offline} />
-    ) : reserveHuddle ? (
-      <HeaderIconSlot testId="huddle-control-slot" />
-    ) : null;
+    const huddleLive =
+      huddle !== null &&
+      huddleControlShown(huddle, offline) &&
+      (huddle.joined || huddle.active !== null);
+    const huddleInGroup =
+      huddle !== null && !huddleLive ? (
+        <HuddleHeaderControl huddle={huddle} offline={offline} grouped />
+      ) : reserveHuddle ? (
+        <HeaderGroupIconSlot testId="huddle-control-slot" />
+      ) : null;
+    const huddleOutsideGroup =
+      huddle !== null && huddleLive ? (
+        <HuddleHeaderControl huddle={huddle} offline={offline} />
+      ) : null;
+    const hasHuddleInGroup =
+      (huddle !== null && !huddleLive && huddleControlShown(huddle, offline)) ||
+      reserveHuddle;
+    const hasGroupContent =
+      search !== null || members !== null || hasHuddleInGroup;
     const menu =
-      stressCount === 0 && channel && (channel.kind !== "dm" || headerMenuForDm) ? (
+      stressCount === 0 && channel !== null ? (
         <ChannelHeaderMenu
           workspaceId={workspaceId}
           channel={channel}
           title={labelParts?.text ?? label}
           selfMemberId={session.member.id}
           selfRole={memberFor(directory, session.member.id)?.role}
+          triggerRef={headerMenuTriggerRef}
           onLeaveDm={
             leaveOffered
               ? (opener) =>
@@ -1369,21 +1404,69 @@ export function ChatShell() {
                   })
               : undefined
           }
+          pins={{
+            pins: timeline.pins,
+            status: timeline.pinsStatus,
+            directory,
+            onJump: (messageId, seq) => onJumpToMessage(messageId, seq),
+            onRetry: timeline.reloadPins,
+          }}
+          terminal={
+            terminalButtonShown
+              ? {
+                  local: localTerminal,
+                  open: terminalPressed,
+                  onToggle: (opener) => {
+                    if (localTerminal) {
+                      toggleDock(opener);
+                      return;
+                    }
+                    setWorkOpen(false);
+                    setDockOpen((open) => !open);
+                  },
+                }
+              : undefined
+          }
+          dmAgents={
+            channel.kind === "dm"
+              ? {
+                  directory,
+                  onChanged: () =>
+                    Promise.all([channelsQuery.refetch(), directoryQuery.refetch()]),
+                }
+              : undefined
+          }
         />
       ) : reserveMenu ? (
         <HeaderIconSlot testId="channel-title-menu-slot" />
       ) : null;
-    return (huddle && huddleControlShown(huddle, offline)) || reserveHuddle ? (
-      <>
+    const vessel = hasGroupContent ? (
+      <div
+        className={CHANNEL_HEADER_GROUP_CLASS}
+        data-testid="channel-header-action-group"
+      >
+        {search}
         {members}
-        <div className="flex shrink-0 items-center gap-1">
-          {huddleControl}
-          {menu}
-        </div>
-      </>
-    ) : members === null && menu === null ? null : (
+        {huddleInGroup}
+      </div>
+    ) : null;
+    if (vessel === null && huddleOutsideGroup === null && menu === null) return null;
+    // 허들이 진행 중·참가 중이면 상태 칩 · 참가 알약(둥근 채움 단추)이 아이콘 그릇의 사각 테두리 안에
+    // 끼지 않게 그릇 밖으로 세우고, ⋮와 한 줄바꿈 덩어리로 묶어 ⋮ 외톨이를 막는다(#5206 · #6680).
+    if (huddleOutsideGroup !== null) {
+      return (
+        <>
+          {vessel}
+          <div className="flex shrink-0 items-center gap-1">
+            {huddleOutsideGroup}
+            {menu}
+          </div>
+        </>
+      );
+    }
+    return (
       <div className="flex shrink-0 items-center gap-1">
-        {members}
+        {vessel}
         {menu}
       </div>
     );
@@ -1434,11 +1517,9 @@ export function ChatShell() {
               서고 토픽이 그 뒤 남은 자리를 받는다. 칸의 기본 폭은 0이라 긴 이름·긴 토픽이 윗 묶음의 폭을 부풀리지
               못한다(그래서 컨트롤 묶음을 밀어내지 못한다). */}
           <div className="channel-head-body flex items-center gap-2">
-          {/* 검수 피드백 #3 ② / #1865: 채널 이름은 한 줄 제목이다. 채널을 다루는
-              메뉴는 우측 ⋮ 로 옮겼다. 진짜 채널(공개/비공개)에서만 그 메뉴가
-              선다 — DM은 이름을 바꾸거나 나갈 대상이 아니고, 스트레스 픽스처는
-              뒤에 서버 행이 없다. DM 헤더의 이름은 상대 프로필 카드를 여는
-              트리거다(#1679). */}
+          {/* 검수 피드백 #3 ② / #1865: 채널 이름은 한 줄 제목이고, 대화 메뉴는
+              우측 ⋮에 있다(#6680: 채널 · 1:1 DM · 그룹 DM 모두). DM 헤더의 이름은
+              상대 프로필 카드를 여는 트리거다(#1679). */}
           {stressCount === 0 && channel && channel.kind !== "dm" ? (
             <h1
               tabIndex={-1}
@@ -1556,57 +1637,6 @@ export function ChatShell() {
                 onOpenSession={openWorkSession}
               />
             )}
-            {/* TC-1 (#1758): 헤더 SquareTerminal 은 하단 터미널 도크만 연다.
-                채널 컨텍스트의 관전 진입은 도크가 승계한다. 이 testid 를
-                `open-work-panel` 로 남기면 게이트가 도크를 패널로 착각한다.
-                #2753: 작업 표면이 없는 서버에서는 버튼 자체를 내놓지 않는다. */}
-            {stressCount === 0 && terminalButtonShown && (
-              // 머리 단추의 툴팁은 디자인 시스템 `Tooltip`이다(#4591): 네이티브 `title`을 같이 두면 두 개가 뜬다.
-              // 키 힌트는 접근성 이름이 아니라 툴팁 문구에만 싣는다(이름은 `aria-label`, 열쇠는 `aria-keyshortcuts`).
-              <Tooltip
-                label={formatMessage(
-                  localTerminal ? "chat.shell.terminalWithShortcut" : "chat.shell.terminal"
-                )}
-                side="bottom"
-              >
-                <button
-                  ref={terminalToggleRef}
-                  type="button"
-                  onClick={(event) => {
-                    if (localTerminal) {
-                      toggleDock(event.currentTarget);
-                      return;
-                    }
-                    setWorkOpen(false);
-                    setDockOpen((open) => !open);
-                  }}
-                  aria-pressed={terminalPressed}
-                  {...(dockOpen && !localTerminal
-                    ? { "aria-controls": "channel-terminal-dock" }
-                    : {})}
-                  aria-label={formatMessage("chat.shell.terminal")}
-                  aria-keyshortcuts={localTerminal ? "Control+`" : undefined}
-                  data-testid="open-terminal-dock"
-                  className={channelHeaderControlClass({ pressed: terminalPressed })}
-                >
-                  <SquareTerminal aria-hidden="true" className="size-4" />
-                </button>
-              </Tooltip>
-            )}
-            {/* 이슈 #1112 — 고정 목록. 스트레스 픽스처에서는 뒤에 서버 행이
-                없으므로 내놓지 않는다 — 반응·액션과 같은 규칙. */}
-            {stressCount === 0 && channelId !== null ? (
-              <PinListMenu
-                pins={timeline.pins}
-                status={timeline.pinsStatus}
-                directory={directory}
-                onJump={(messageId, seq) => onJumpToMessage(messageId, seq)}
-                onRetry={timeline.reloadPins}
-              />
-            ) : reservePin ? (
-              <HeaderPinSlot />
-            ) : null}
-            {stressCount === 0 && channel?.kind === "dm" && <DmAgentsMenu workspaceId={workspaceId} channel={channel} directory={directory} onChanged={() => Promise.all([channelsQuery.refetch(), directoryQuery.refetch()])} />}
             {renderControlsEnd(huddle)}
           </div>
         </div>

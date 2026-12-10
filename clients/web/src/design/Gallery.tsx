@@ -16,13 +16,12 @@ import {
   Code,
   EllipsisVertical,
   Hash,
+  Headphones,
   Italic,
   KeyRound,
   Link,
   Moon,
-  Pin,
   Search,
-  SquareTerminal,
   Sun,
   SunMoon,
   User,
@@ -113,7 +112,10 @@ import { UnderlineTabs, type UnderlineTabItem } from "@/design/ui/underline-tabs
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { OpenMemberProfileContext } from "@/features/directory/memberProfileContext";
 import { CHIP_CLASS } from "@/features/common/chip";
-import { channelHeaderControlClass } from "@/features/chat/channelHeaderControl";
+import {
+  CHANNEL_HEADER_GROUP_CLASS,
+  channelHeaderControlClass,
+} from "@/features/chat/channelHeaderControl";
 import { ComposerFormatButton } from "@/features/chat/ComposerFormatButton";
 import {
   COMPOSER_FORMAT_BAR_CLASS,
@@ -871,8 +873,8 @@ function OverlayExamples() {
           </Export>
         </div>
 
-        {/* 대화 머리 컨트롤 (#4591): 연한 선(`--line`)의 34 둥근 사각 + 공용 툴팁(연회색 알약, 아래 방향). 숫자가 붙은
-            둘째는 너비만 늘고, 켜진 터미널은 신호 면에 투명 선이다. 가운데 단추의 툴팁만 열어 둔다. 맨 오른쪽 ⋮는
+        {/* 대화 머리 컨트롤 (#4591 · #6680): 돋보기 · 멤버 수 · 허들이 한 그릇(연한 선 `--line`, 둥근 묶음)에 서고,
+            ⋮는 그릇 밖 오른쪽에 선다. 공용 툴팁은 아래 방향. 가운데 단추의 툴팁만 열어 두고, 맨 오른쪽 ⋮는
             툴팁 오른쪽 끝을 맞춘다. */}
         <div className="flex w-max max-w-full flex-col gap-2 pb-10">
           <p className="text-meta text-ink-muted">대화 머리 컨트롤 + Tooltip</p>
@@ -880,38 +882,36 @@ function OverlayExamples() {
             className="flex items-center gap-1"
             data-gallery-specimen="channel-header-controls"
           >
-            <Tooltip label="터미널 (⌃`)" side="bottom">
-              <button
-                type="button"
-                aria-label="터미널"
-                aria-pressed="true"
-                className={channelHeaderControlClass({ pressed: true })}
-              >
-                <SquareTerminal aria-hidden="true" className="size-4" />
-              </button>
-            </Tooltip>
-            <Tooltip label="고정 3개" side="bottom">
-              <button
-                type="button"
-                aria-label="고정 3개"
-                className={channelHeaderControlClass({ wide: true })}
-              >
-                <Pin aria-hidden="true" className="size-4" />
-                <span className="text-meta" data-numeric>
-                  3
-                </span>
-              </button>
-            </Tooltip>
-            <Tooltip label="채널 멤버 12명" side="bottom" defaultOpen>
-              <button
-                type="button"
-                aria-label="채널 멤버 12명"
-                className={channelHeaderControlClass({ wide: true })}
-              >
-                <Users aria-hidden="true" className="size-4" />
-                <span data-numeric>12</span>
-              </button>
-            </Tooltip>
+            <div className={CHANNEL_HEADER_GROUP_CLASS}>
+              <Tooltip label="이 채널에서 검색" side="bottom">
+                <button
+                  type="button"
+                  aria-label="이 채널에서 검색"
+                  className={channelHeaderControlClass({ grouped: true })}
+                >
+                  <Search aria-hidden="true" className="size-4" />
+                </button>
+              </Tooltip>
+              <Tooltip label="채널 멤버 12명" side="bottom" defaultOpen>
+                <button
+                  type="button"
+                  aria-label="채널 멤버 12명"
+                  className={channelHeaderControlClass({ wide: true, grouped: true })}
+                >
+                  <Users aria-hidden="true" className="size-4" />
+                  <span data-numeric>12</span>
+                </button>
+              </Tooltip>
+              <Tooltip label="허들 시작" side="bottom">
+                <button
+                  type="button"
+                  aria-label="허들 시작"
+                  className={channelHeaderControlClass({ grouped: true })}
+                >
+                  <Headphones aria-hidden="true" className="size-4" />
+                </button>
+              </Tooltip>
+            </div>
             <Tooltip label="design-lab 채널 메뉴" side="bottom" align="end">
               <button
                 type="button"

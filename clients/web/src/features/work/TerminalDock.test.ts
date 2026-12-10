@@ -15,6 +15,11 @@ const SHELL = readFileSync(
   "utf8"
 );
 const SHELL_CODE = codeOnly(SHELL);
+const HEADER_MENU = readFileSync(
+  new URL("../chat/ChannelHeaderMenu.tsx", import.meta.url),
+  "utf8"
+);
+const HEADER_MENU_CODE = codeOnly(HEADER_MENU);
 const KO_CHAT = JSON.parse(
   readFileSync(
     new URL("../../../../../packages/momo-core/src/i18n/catalogs/ko-KR/chat.json", import.meta.url),
@@ -85,13 +90,15 @@ describe("TC-1 terminal dock is observation-only UI on the existing session mode
 });
 
 describe("channel header terminal opens the dock, not a fake input", () => {
-  it("wires the header SquareTerminal to TerminalDock", () => {
+  it("wires the ⋮ menu terminal entry to TerminalDock (#6680)", () => {
     expect(SHELL_CODE).toMatch(/<TerminalDock /);
     expect(SHELL_CODE).toMatch(/setDockOpen/);
-    expect(SHELL).toMatch(/aria-label=\{formatMessage\("chat\.shell\.terminal"\)\}/);
+    expect(HEADER_MENU).toMatch(/aria-label=\{formatMessage\("chat\.shell\.terminal"\)\}/);
     expect(KO_CHAT["chat.shell.terminal"]).toBe("터미널");
-    expect(SHELL).toMatch(/data-testid="open-terminal-dock"/);
+    expect(HEADER_MENU).toMatch(/data-testid="open-terminal-dock"/);
+    expect(SHELL_CODE).not.toMatch(/data-testid="open-terminal-dock"/);
     expect(SHELL_CODE).not.toMatch(/data-testid="open-work-panel"/);
+    expect(HEADER_MENU_CODE).not.toMatch(/data-testid="open-work-panel"/);
     expect(SHELL_CODE).toMatch(/requestAnimationFrame/);
   });
 

@@ -99,42 +99,52 @@ describe("BZ-2 channel header is one title row", () => {
   });
 });
 
-describe("BZ-2 right control group rearranges existing actions", () => {
-  it("groups terminal, pins, member count, huddle, and overflow", () => {
+describe("BZ-2 · #6680 right control group puts search, member count, huddle in one vessel and overflow outside", () => {
+  it("groups search, member count, huddle inside one vessel and places overflow outside (#6680)", () => {
     expect(SHELL_CODE).toMatch(/data-testid="channel-header-controls"/);
     expect(SHELL_CODE).toContain('aria-label={formatMessage("chat.shell.channelTools")}');
     expect(koFormat("chat.shell.channelTools")).toBe("채널 도구");
     const group = SHELL_CODE.slice(
-      SHELL_CODE.indexOf('data-testid="channel-header-controls"')
+      SHELL_CODE.indexOf('data-testid="channel-header-controls"'),
+      SHELL_CODE.indexOf("</header>")
     );
-    // 끝 묶음(멤버 수 · 허들 · ⋮)은 `renderControlsEnd`가 그린다(#5206: ⋮가 외톨이가 되지 않게 묶는 곳). 묶음은 터미널·고정 목록 뒤다.
-    const endAt = group.indexOf("renderControlsEnd(huddle)");
-    expect(endAt).toBeGreaterThan(0);
-    expect(group.indexOf("open-terminal-dock")).toBeGreaterThan(0);
-    expect(group.indexOf("<PinListMenu")).toBeGreaterThan(group.indexOf("open-terminal-dock"));
-    expect(endAt).toBeGreaterThan(group.indexOf("<PinListMenu"));
-    // 끝 묶음 안의 순서: 멤버 수 → 허들 → ⋮.
+    // 터미널 · 고정 목록 단추는 머리에서 빠지고 ⋮ 메뉴 안으로 옮겼다(#6680).
+    expect(group).not.toContain("open-terminal-dock");
+    expect(group).not.toContain("<PinListMenu");
+    expect(group).not.toContain("<DmAgentsMenu");
+    expect(group.indexOf("renderControlsEnd(huddle)")).toBeGreaterThan(0);
+
+    // 그릇 안의 순서: 돋보기 → 멤버 수 → 허들(대기 아이콘), 그릇 밖 오른쪽: (진행 중 허들 상태) · ⋮.
     const end = renderControlsEndCode();
-    const gluedAt = end.indexOf("huddleControlShown(huddle, offline)");
-    expect(gluedAt).toBeGreaterThan(0);
-    const glued = end.slice(gluedAt);
-    const memberAt = glued.indexOf("{members}");
-    const huddleAt = glued.indexOf("{huddleControl}");
-    const menuAt = glued.indexOf("{menu}");
-    expect(memberAt).toBeGreaterThan(0);
+    const vesselAt = end.indexOf('data-testid="channel-header-action-group"');
+    expect(vesselAt).toBeGreaterThan(0);
+    const vesselAndAfter = end.slice(vesselAt);
+    const searchAt = vesselAndAfter.indexOf("{search}");
+    const memberAt = vesselAndAfter.indexOf("{members}");
+    const huddleAt = vesselAndAfter.indexOf("{huddleInGroup}");
+    const vesselCloseAt = vesselAndAfter.indexOf("</div>");
+    const menuAt = vesselAndAfter.indexOf("{menu}");
+    expect(searchAt).toBeGreaterThan(0);
+    expect(memberAt).toBeGreaterThan(searchAt);
     expect(huddleAt).toBeGreaterThan(memberAt);
-    expect(menuAt).toBeGreaterThan(huddleAt);
-    // 세 단추의 실제 컴포넌트가 이 함수 안에 있다.
+    expect(vesselCloseAt).toBeGreaterThan(huddleAt);
+    expect(menuAt).toBeGreaterThan(vesselCloseAt);
+    expect(end).toContain("CHANNEL_HEADER_GROUP_CLASS");
+    expect(end).toContain('data-testid="channel-search"');
     expect(end.indexOf("<ChannelMemberPanel")).toBeGreaterThan(0);
     expect(end.indexOf("<HuddleHeaderControl")).toBeGreaterThan(end.indexOf("<ChannelMemberPanel"));
     expect(end.indexOf("<ChannelHeaderMenu")).toBeGreaterThan(end.indexOf("<HuddleHeaderControl"));
+    // 고정 목록 · 터미널은 이제 ⋮ 메뉴 안에 있다.
+    expect(MENU_CODE).toContain('data-testid="open-pin-list"');
+    expect(MENU_CODE).toContain('data-testid="open-terminal-dock"');
+    expect(MENU_CODE).toContain("<PinListMenu");
   });
 
   it("keeps the member count on the existing list surface", () => {
     expect(CONTROLS_CODE).toMatch(/data-testid="channel-member-count"/);
     expect(CONTROLS_CODE).toMatch(/members\.length/);
     expect(CONTROLS_CODE).toMatch(/channel-member-panel/);
-    expect(CONTROLS_CODE).toMatch(/channelHeaderControlClass\(\{ wide: true \}\)/);
+    expect(CONTROLS_CODE).toMatch(/channelHeaderControlClass\(\{ wide: true, grouped \}\)/);
   });
 
   it("keeps idle huddle as an icon control and active huddle as a join/locked pill with the live surface's labels", () => {
@@ -183,7 +193,7 @@ describe("BZ-2 right control group rearranges existing actions", () => {
     expect(iconStart).toBeGreaterThan(-1);
     expect(stateStart).toBeGreaterThan(iconStart);
     const iconButtonCode = HUDDLE_CODE.slice(iconStart, stateStart);
-    expect(iconButtonCode).toMatch(/channelHeaderControlClass\(\)/);
+    expect(iconButtonCode).toMatch(/channelHeaderControlClass\(\{ grouped \}\)/);
     expect(iconButtonCode).not.toMatch(/<Button\b/);
     expect(HUDDLE_CODE).toMatch(/size-4 spinner-busy/);
   });
@@ -219,6 +229,8 @@ describe("BZ-2 right control group rearranges existing actions", () => {
       MENU_CODE.indexOf("onCloseAutoFocus={"),
       MENU_CODE.indexOf("<ChannelActionMenuItems")
     );
+    expect(onClose).toMatch(/setPinListOpen\(true\)/);
+    expect(onClose).toMatch(/terminal\?\.onToggle\(/);
     expect(onClose).toMatch(/setTopicOpen\(true\)/);
     expect(onClose).toMatch(/actions\.leave\.open\(\)/);
   });
@@ -433,32 +445,28 @@ describe("#5184 허들 참가자 이름 글은 제목 칸의 꼬리에서 제목
   });
 });
 
-describe("#5206 ⋮는 혼자 한 줄에 서지 않는다: 바로 앞 컨트롤과 줄바꿈 한 덩어리다", () => {
+describe("#5206 · #6680 ⋮는 혼자 한 줄에 서지 않는다: 한 그릇과 줄바꿈 한 덩어리다", () => {
   const end = renderControlsEndCode();
 
-  it("허들 컨트롤이 있으면 허들과, 없으면 멤버 수와 한 덩어리(flex-nowrap)다", () => {
+  it("그릇(돋보기 · 멤버 수 · 대기 허들)과 ⋮가 한 덩어리이고, 진행 중 허들은 그릇 밖에서 ⋮와 한 덩어리다", () => {
     // 덩어리는 줄지 않는 flex 한 줄이다(`shrink-0`): 단추를 줄이지 않고 줄바꿈 때 통째로 움직인다.
     expect(end.match(/className="flex shrink-0 items-center gap-1"/g)).toHaveLength(2);
-    const glued = end.slice(end.indexOf("huddleControlShown(huddle, offline)"));
-    // 감싸개에는 `data-testid`가 없다: 기존 `gate:channel-header`의 순서 읽기가 testid 없는 감싸개를 투명하게 걸어 들어간다.
-    const unitOpen = '<div className="flex shrink-0 items-center gap-1">';
-    // 첫 가지: 멤버 수는 덩어리 밖, 허들 + ⋮는 덩어리 안.
-    const firstBranch = glued.slice(0, glued.indexOf(") : "));
-    expect(firstBranch).toMatch(
-      new RegExp(`\\{members\\}\\s*${unitOpen}\\s*\\{huddleControl\\}\\s*\\{menu\\}\\s*</div>`)
+    expect(end).toMatch(
+      /data-testid="channel-header-action-group"[\s\S]*\{search\}[\s\S]*\{members\}[\s\S]*\{huddleInGroup\}[\s\S]*<\/div>/
     );
-    // 둘째 가지: 멤버 수 + ⋮가 덩어리 안.
-    const secondBranch = glued.slice(glued.indexOf(") : "));
-    expect(secondBranch).toMatch(
-      new RegExp(`${unitOpen}\\s*\\{members\\}\\s*\\{menu\\}\\s*</div>`)
+    expect(end).toMatch(
+      /<div className="flex shrink-0 items-center gap-1">\s*\{huddleOutsideGroup\}\s*\{menu\}\s*<\/div>/
+    );
+    expect(end).toMatch(
+      /<div className="flex shrink-0 items-center gap-1">\s*\{vessel\}\s*\{menu\}\s*<\/div>/
     );
   });
 
   it("⋮가 덩어리 밖에 따로 서는 곳이 없다(ChannelHeaderMenu는 이 함수 안에서 한 번만 만든다)", () => {
     expect(SHELL_CODE.match(/<ChannelHeaderMenu\b/g)).toHaveLength(1);
     expect(end.match(/<ChannelHeaderMenu\b/g)).toHaveLength(1);
-    // 단추 크기·순서는 그대로: 덩어리는 단추를 줄이지 않는다.
-    expect(end).not.toMatch(/\bhidden\b/);
+    // 단추 크기·순서는 그대로: 덩어리는 단추를 숨기지 않는다(`aria-hidden` 아이콘 표지 제외).
+    expect(end).not.toMatch(/(?<!aria-)\bhidden\b/);
   });
 });
 
@@ -495,14 +503,13 @@ function indexesOf(code: string, needle: string): number[] {
 }
 
 describe("#4591 every header control wears the design-system tooltip", () => {
-  // 머리 단추를 만드는 파일들. ChatShell은 머리 컨트롤 묶음부터 머리 끝까지만 본다(그 앞의 토픽 한 줄 `title`은 단추가 아니다).
-  const CONTROL_GROUP_AT = SHELL_CODE.indexOf("channel-header-controls");
+  // 머리 단추를 만드는 파일들. ChatShell은 `renderControlsEnd`의 돋보기 단추를 본다.
+  const CONTROLS_END_CODE = renderControlsEndCode();
   const FILES: Record<string, { code: string; sites: number }> = {
-    "ChatShell.tsx(터미널)": {
-      code: SHELL_CODE.slice(CONTROL_GROUP_AT, SHELL_CODE.indexOf("</header>", CONTROL_GROUP_AT)),
+    "ChatShell.tsx(돋보기)": {
+      code: CONTROLS_END_CODE,
       sites: 1,
     },
-    "PinListMenu.tsx": { code: PIN_CODE, sites: 1 },
     "ChannelContextControls.tsx(멤버)": { code: CONTROLS_CODE, sites: 1 },
     "ChannelHeaderMenu.tsx(⋮)": { code: MENU_CODE, sites: 1 },
     "HuddleHeaderControl.tsx(허들)": { code: HUDDLE_CODE, sites: 1 },
@@ -510,9 +517,10 @@ describe("#4591 every header control wears the design-system tooltip", () => {
   };
 
   it("ChatShell의 머리 컨트롤 묶음을 실제로 잘라 냈다(빈 조각 위의 초록 방지)", () => {
-    expect(CONTROL_GROUP_AT).toBeGreaterThan(0);
-    expect(FILES["ChatShell.tsx(터미널)"].code).toContain("open-terminal-dock");
-    expect(FILES["ChatShell.tsx(터미널)"].code).toContain("<PinListMenu");
+    expect(FILES["ChatShell.tsx(돋보기)"].code).toContain('data-testid="channel-search"');
+    expect(FILES["ChatShell.tsx(돋보기)"].code).toContain('data-testid="channel-header-action-group"');
+    // PinListMenu는 ⋮ 안에서 열리는 팝오버이므로 머리 단추 툴팁을 직접 갖지 않는다(#6680).
+    expect(PIN_CODE).not.toContain("channelHeaderControlClass(");
   });
 
   for (const [name, { code, sites }] of Object.entries(FILES)) {
@@ -540,7 +548,7 @@ describe("#4591 every header control wears the design-system tooltip", () => {
   }
 
   it("툴팁은 DropdownMenuTrigger 바깥이다(안에 두면 래퍼가 Radix 트리거가 된다)", () => {
-    for (const code of [PIN_CODE, MENU_CODE, MIC_CODE]) {
+    for (const code of [MENU_CODE, MIC_CODE]) {
       const blocks = tooltipBlocks(code);
       expect(blocks).toHaveLength(1);
       expect(blocks[0].text).toMatch(/<DropdownMenuTrigger\b/);
