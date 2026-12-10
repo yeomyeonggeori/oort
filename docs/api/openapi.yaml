@@ -15560,9 +15560,16 @@ paths:
         `created: false` and no duplicate room/requests (replays consume no creation-cap budget);
         reusing `clientRequestId` with a different recipient set or normalized name returns `409
         group_dm_request_conflict`; replaying after the creator left or the room was archived
-        returns `409 group_dm_replay_unavailable` without room details. Until server-2 lands,
-        any agent recipient id is uniformly rejected with `400`. Until ADR-0219 `visible_person`
-        lands, all participants must be non-guest workspace members (`404` otherwise).
+        returns `409 group_dm_replay_unavailable` without room details. Selected agents are
+        proved against the creator's live invocation authority (ADR-0221 D7) before any write;
+        any uninvocable agent (personal, non-owner owner-only/connector, paused, pending
+        classification, stopped trial, disconnected/unconfirmed hosted) refuses the entire
+        request uniformly with `400 group_dm_agent_not_callable` and creates 0 rooms/requests.
+        Otherwise, humans are seated immediately and each selected agent receives an
+        admission-only pre-admission consent request (`agentRequests`) requiring unanimous
+        approval from every other active human participant (ADR-0221 D6). Until ADR-0219
+        `visible_person` lands, all human participants must be non-guest workspace members
+        (`404` otherwise).
 
 
         Abuse controls (ADR-0221 D2): guarded by per-member write budget
@@ -15601,7 +15608,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/CreateGroupDirectMessageResponse"
         "400":
-          description: Invalid body, recipient count outside 2-9, invalid `clientRequestId`, invalid `name`, zero human recipients, or agent id included before server-2.
+          description: >
+            Invalid body, recipient count outside 2-9, invalid `clientRequestId`, invalid `name`,
+            zero human recipients, or `group_dm_agent_not_callable` (uniform refusal when any
+            selected agent cannot currently be invoked by the creator, ADR-0221 D7).
           content:
             application/json:
               schema:
@@ -31276,6 +31286,29 @@ components:
             Caller-supplied per-request retry id (`[A-Za-z0-9_-]{1,128}`). Snake-case alias
             `client_request_id` accepted.
 
+    GroupDmAgentRequest:
+      type: object
+      required: [admissionId, agentMemberId, approvalIds, expiresAtMs]
+      properties:
+        admissionId:
+          type: string
+          format: uuid
+          description: `dm_agent_admission.id` for this pre-admission request.
+        agentMemberId:
+          type: string
+          format: uuid
+          description: Selected agent awaiting unanimous human consent (absent from `channel.memberIds` until admitted).
+        approvalIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Per-participant `dm.agent.admit` approval card ids (one per other active human).
+        expiresAtMs:
+          type: integer
+          format: int64
+          description: Epoch millisecond deadline (15 minutes from creation).
+
     CreateGroupDirectMessageResponse:
       type: object
       required: [channel, created, agentRequests]
@@ -31288,8 +31321,8 @@ components:
         agentRequests:
           type: array
           items:
-            type: object
-          description: Pre-admission agent requests raised at creation (ADR-0221 D6); empty before server-2.
+            $ref: "#/components/schemas/GroupDmAgentRequest"
+          description: Pre-admission agent requests raised at creation (ADR-0221 D6).
 
     UpdateGroupDirectMessageRequest:
       type: object

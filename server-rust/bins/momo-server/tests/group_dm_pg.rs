@@ -667,11 +667,23 @@ async fn create_group_dm_recipient_bounds_and_uniform_404_and_agent_refusals() {
     }
     assert_eq!(w.dm_count(ws).await, 0);
 
-    // 0 humans (agents only) and any agent id -> uniform 400, 0 rooms / 0 memberships / 0 approvals.
+    // 0 humans (agents only) -> 400 (NoHumanRecipient); uninvocable agents -> uniform 400
+    // (byte-identical), 0 rooms / 0 memberships / 0 approvals (ADR-0221 D2 · D7, #5391).
+    let (st_no_human, body_no_human) = w
+        .call_json(
+            Method::POST,
+            &path,
+            &creator.token,
+            Some(&json!({
+                "memberIds": [team_agent, personal_agent],
+                "clientRequestId": format!("ag-no-human-{}", Uuid::new_v4().simple()),
+            })),
+        )
+        .await;
+    assert_eq!(st_no_human, 400, "0 humans (2 agents): {body_no_human}");
+
     let mut agent_bodies = BTreeSet::new();
     for (label, ids) in [
-        ("0 humans (2 agents)", vec![team_agent, personal_agent]),
-        ("team agent", vec![peers[0].id, team_agent]),
         ("personal agent", vec![peers[0].id, personal_agent]),
         ("owner-only agent", vec![peers[0].id, owner_only_agent]),
         ("paused agent", vec![peers[0].id, paused_agent]),
@@ -690,7 +702,7 @@ async fn create_group_dm_recipient_bounds_and_uniform_404_and_agent_refusals() {
     assert_eq!(
         agent_bodies.len(),
         1,
-        "all agent rejections must share identical response bytes: {agent_bodies:?}"
+        "all uninvocable agent rejections must share identical response bytes: {agent_bodies:?}"
     );
     assert_eq!(w.dm_count(ws).await, 0);
     assert_eq!(w.approval_count(ws).await, 0);
