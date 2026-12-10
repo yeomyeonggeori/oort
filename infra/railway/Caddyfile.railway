@@ -101,6 +101,29 @@ http://{$OORT_SITE_ADDRESS} {
 			header_up X-Forwarded-For {http.request.header.X-Real-IP}
 		}
 	}
+	# ADR-0162 증보 11 OA2 (#6793): the OAuth discovery documents an OAuth-only MCP host reads
+	# before it reaches /v1/oauth/* — exactly these three paths, never a /.well-known/* prefix, so
+	# every other well-known address keeps its old answer. The api answers 404 for all three while
+	# its OAuth switches are off (the last one is shared with oort login's browser approval).
+	# Same routes on every edge: scripts/tests/test_public_edge.sh ⑥ · ⑦.
+	handle /.well-known/oauth-protected-resource {
+		reverse_proxy api.railway.internal:8080 {
+			header_up X-Forwarded-Proto https
+			header_up X-Forwarded-For {http.request.header.X-Real-IP}
+		}
+	}
+	handle /.well-known/oauth-protected-resource/v1/mcp/agent-port {
+		reverse_proxy api.railway.internal:8080 {
+			header_up X-Forwarded-Proto https
+			header_up X-Forwarded-For {http.request.header.X-Real-IP}
+		}
+	}
+	handle /.well-known/oauth-authorization-server {
+		reverse_proxy api.railway.internal:8080 {
+			header_up X-Forwarded-Proto https
+			header_up X-Forwarded-For {http.request.header.X-Real-IP}
+		}
+	}
 	# ADR-0169 — 로컬 보관소(MOMO_DRIVE_ARCHIVE_BACKEND=local) 업로드 PUT 은 같은
 	# 오리진이다. 클라가 받는 capability URL 은
 	# `$origin/__momo_stub/drive/uploads/{token}` 이다(momo-drive local.rs). 이

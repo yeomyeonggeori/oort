@@ -321,6 +321,7 @@ Rust 바이너리는 prod compose가 쓰는 **이름 그대로** 읽는다.
 | `MOMO_EVENT_SUBSCRIPTION_ALLOW_HTTP` | ✅ `webhook` (#1222, 선택) | `MOMO_ENV=local` **이면서** 이 값이 `1` 일 때만 `http://` 목적지를 받는다. 두 조건을 다 요구하므로 staging/prod 에서는 이 플래그가 효력을 가질 수 없다 |
 | `GITHUB_APP_MASTER_KEY` | ✅ `api` 만 (ADR-0205 D1 / #3947) | GitHub 앱 개인키·webhook secret 을 DB 에 봉인하는 독립 키. **선택**(`${VAR:-}`) — 비어 있으면 GitHub 알림 표면만 503 이고 나머지 라우트는 그대로다. JWT·웹훅 두 키·`PROVIDER_LINK_MASTER_KEY` 와 같은 값이면 기동 거부. `agent-worker`·Hermes 에는 넘기지 않는다(ADR-0203 D6-2) |
 | `MOMO_INSTANCE_ID`·`MODEL_VAULT_MASTER_KEY_REF`·`MODEL_VAULT_WRAP_GENERATION` | ✅ `api`·`agent-worker` (ADR-0228 D4 / #6476·#6552) | 모델 금고 새 봉투의 설치 식별자·키 참조·포장 세대 설정. `MOMO_INSTANCE_ID`는 `self_host_env.sh`가 생성하며 `api`와 `agent-worker`가 같은 출처에서 받는다. 값 끝의 줄바꿈(`\r`/`\n`)이나 제어 문자가 들어 있으면 기본값으로 넘어가지 않고 부팅을 멈춘다 |
+| `MODEL_VAULT_INTERNAL_AUTH_KEY`·`MODEL_VAULT_SEAL_ORIGIN`·`MODEL_VAULT_SEAL_HOST`·`MODEL_VAULT_SEAL_PORT` | ✅ `api`·`agent-worker` (ADR-0228 D4 금1 ②-1 / #6665) | `api`가 모델 키를 직접 봉인하지 않고 사설망(`http://agent-worker:8091`, host-network는 `127.0.0.1:8091`)을 거쳐 `agent-worker`에 봉인을 위임할 때 쓰는 내부 인증 키와 주소. `agent-worker`는 공개 포트를 열지 않으며, `MODEL_VAULT_INTERNAL_AUTH_KEY`가 `PROVIDER_LINK_MASTER_KEY`나 다른 마스터 키와 같으면 기동을 거부한다 이 문으로 모델 키 평문이 `api`에서 `agent-worker`로 지나가요. 서명은 진본성 · 신선도만 지키고 기밀성은 망이 지켜요: 둘은 같은 호스트나 암호화된 비공개 망에서만 두고, 다른 호스트로 나누려면 `https` 주소를 써요. |
 | `PROVIDER_LINK_MASTER_KEY`·`AGENT_*`·`HERMES_*`·`MEMORY_*`·`MOMO_ARCHIVE_BACKEND`·`MOMO_S3_*`·`MOMO_METRICS_*` | ❌ 미소비 | 해당 기능 배치에서 복귀. **부팅을 막지 않는다** |
 | `MOMO_CORS_ALLOWED_ORIGINS` | ✅ `cors` (DESK-1) | MOMO-605 계약 그대로 포팅. 빈값·미설정=미들웨어 미장착=완전 무변경. 이 줄이 "미소비"였던 동안 패키징된 데스크톱은 로그인이 아예 안 됐다 |
 | `MOMO_HOSTED_DELIVERY_ENABLED` | ✅ `agent_port` (HAP-E6) | 기본 off. 소문자 `true` 만 멘션→hosted inbox. 도어벨 선행 게이트. `${VAR:-}` — 미사용 스택에 필수 아님 |
@@ -361,6 +362,8 @@ Rust 바이너리는 prod compose가 쓰는 **이름 그대로** 읽는다.
 | `MOMO_UNFURL_ENABLED` | ✅ (기본 0 — 옵트인). `1` 일 때만 링크 언퍼얼 drain 이 OG/Twitter fetch 를 한다 (ADR-0170). 워크스페이스 설정 off 는 fetch 자체를 생략한다 |
 | `MOMO_HOSTED_DELIVERY_ENABLED` | ✅ (기본 off — 옵트인). 소문자 `true` 일 때만 멘션이 hosted inbox 로 라우팅된다. 도어벨의 선행 게이트. `True`/`1`/`yes` 는 닫힘. compose 는 `${VAR:-}` 이라 이 기능을 안 쓰는 스택에는 필수가 아니다 |
 | `MOMO_DOORBELL_ENABLED` | ✅ (기본 off — 옵트인). 소문자 `true` 일 때만 hosted 커넥션 도어벨 등록 REST와 sender drain 이 열린다 (ADR-0171 D6). `True`/`1`/`yes` 는 닫힘 |
+| `MOMO_DOORBELL_WORK_ONLY` | ✅ (기본 **on** — ADR-0171 증보, #6712). 미설정·빈값·`true`만 켬, 그 밖의 값은 끔. 켜져 있으면 맡긴 일(`agent_job`)과 실행 알림(`agent_run`)에만 울리고 일반 글은 받은함에만 쌓인다. 끄면 예전처럼 승인 채널의 모든 새 글에 울린다 |
+| `MOMO_DOORBELL_HOURLY_CAP` | ✅ (기본 `30`, 최소 `1` — ADR-0171 증보, #6712). 연결마다 슬라이딩 1시간 창에서 자동 초인종이 울릴 수 있는 최대 횟수. 넘친 시간에는 울리지 않고 받은함에만 쌓인다. 사람의 「다시 깨우기」 제한(60초 · 시간당 5회)은 별도로 유지된다 |
 
 migrate/runtime-roles는 prod의 스위치를 그대로 읽는다: `DATABASE_URL`,
 `MOMO_RUNTIME_ROLE_PROVISION`(0|1), `MOMO_BOOTSTRAP_RUNTIME_ROLES`(0|1),

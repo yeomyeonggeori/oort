@@ -4,12 +4,16 @@
 //! operations) and the subscription half of `relay/OutboxRelay/.../RelayService.swift`
 //! (the delivery-time read, the failure ledger, the auto-disable).
 //!
-//! ## The three boundaries migration 033 draws, restated here so a caller cannot miss them
+//! ## The three boundaries migration 033 and #6690 draw, restated here so a caller cannot miss them
 //!
-//! 1. **Scope is the workspace.** `enqueue_event_subscription_delivery` selects
-//!    `WHERE s.workspace_id = event_workspace_id` with no channel predicate, so
-//!    a subscription cannot be narrowed to one channel. Nothing in this module
-//!    accepts a channel; a parameter that could not be honoured would be a lie.
+//! 1. **Scope is the workspace, limited to live public channels (#6690).**
+//!    `enqueue_event_subscription_delivery` selects `WHERE s.workspace_id = event_workspace_id`
+//!    with no per-channel filter on the subscription row, and gates every delivery through
+//!    `event_subscription_delivery_eligible` (public channel only — no private channels,
+//!    1:1 DMs, group DMs, archived channels, or connector-marked messages). The sender
+//!    re-checks the exact same DB predicate right before HTTP egress
+//!    ([`is_delivery_eligible`]). Nothing in this module accepts a channel selector; a
+//!    parameter that could not be honoured would be a lie.
 //! 2. **The payload leaves the workspace.** The mention and approval projections
 //!    carry `body` — the message text — to a third-party address. That is
 //!    ADR-0150 / #1204 territory and the reason [`record_delivery_audit`] exists.
@@ -21,6 +25,7 @@
 
 use chrono::{DateTime, Utc};
 use momo_db::DbError;
+use serde_json::Value;
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
@@ -263,6 +268,203 @@ pub struct DeliveryTarget {
     pub enabled: bool,
 }
 
+/// The closed set of event kinds handled by workspace outbound subscriptions
+/// (#6690, matching `event_subscription_event_kinds_ck`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeliveryEventKind {
+    Mention,
+    ApprovalRequest,
+    WorkStatusChanged,
+}
+
+impl DeliveryEventKind {
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "mention" => Some(Self::Mention),
+            "approval_request" => Some(Self::ApprovalRequest),
+            "work.status_changed" => Some(Self::WorkStatusChanged),
+            _ => None,
+        }
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Mention => "mention",
+            Self::ApprovalRequest => "approval_request",
+            Self::WorkStatusChanged => "work.status_changed",
+        }
+    }
+}
+
+/// DB coordinates extracted from a `momo.webhook_delivery.v1` event envelope so
+/// the sender can re-verify channel & message eligibility immediately before
+/// HTTP egress (#6690).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DeliveryEventScope {
+    pub workspace_id: Uuid,
+    pub event_kind: DeliveryEventKind,
+    pub event_id: Uuid,
+    pub channel_id: Uuid,
+    pub message_id: Option<Uuid>,
+}
+
+/// Why [`extract_delivery_event_scope`] refused to proceed with a delivery.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeliveryScopeRejection {
+    /// Missing/malformed scope coordinates, unsupported event kind, or
+    /// workspace/id disagreement with the outbox row.
+    InvalidScope(&'static str),
+    /// The event payload itself carries a server-owned connector marker
+    /// (`appsUsed` / `apps_used`, ADR-0113 aug.2 E8 / ADR-0211 D7).
+    ConnectorMarkedPayload,
+}
+
+fn parse_uuid_field(
+    object: &serde_json::Map<String, Value>,
+    key: &str,
+    missing_reason: &'static str,
+) -> Result<Uuid, DeliveryScopeRejection> {
+    object
+        .get(key)
+        .and_then(Value::as_str)
+        .and_then(|raw| Uuid::parse_str(raw).ok())
+        .ok_or(DeliveryScopeRejection::InvalidScope(missing_reason))
+}
+
+/// Mirror of SQL `event_subscription_message_has_connector_marker` for an
+/// embedded `props` JSON object (`appsUsed` / `apps_used`).
+pub fn props_has_connector_marker(props: &Value) -> bool {
+    let Some(map) = props.as_object() else {
+        return false;
+    };
+    ["appsUsed", "apps_used"].iter().any(|key| {
+        map.get(*key).is_some_and(|value| match value {
+            Value::Null => false,
+            Value::Bool(flag) => *flag,
+            Value::Array(items) => !items.is_empty(),
+            Value::Object(obj) => !obj.is_empty(),
+            Value::String(text) => !text.is_empty(),
+            Value::Number(_) => true,
+        })
+    })
+}
+
+/// Parse and cross-check the scope coordinates of a claimed `momo.event.v0`
+/// payload against the authoritative `outbox.workspace_id` (#6690).
+///
+/// Fails closed on any missing/malformed UUID, unsupported kind, workspace or
+/// entity-id mismatch, or connector-marked `data.props`.
+pub fn extract_delivery_event_scope(
+    event: &Value,
+    row_workspace_id: Uuid,
+) -> Result<DeliveryEventScope, DeliveryScopeRejection> {
+    let event_obj = event
+        .as_object()
+        .ok_or(DeliveryScopeRejection::InvalidScope(
+            "event must be a JSON object",
+        ))?;
+
+    let event_workspace_id =
+        parse_uuid_field(event_obj, "workspace_id", "missing or invalid workspace_id")?;
+    if event_workspace_id != row_workspace_id {
+        return Err(DeliveryScopeRejection::InvalidScope(
+            "event workspace_id does not match outbox row",
+        ));
+    }
+
+    let event_kind = event_obj
+        .get("kind")
+        .and_then(Value::as_str)
+        .and_then(DeliveryEventKind::parse)
+        .ok_or(DeliveryScopeRejection::InvalidScope(
+            "unsupported or missing event kind",
+        ))?;
+
+    let event_id = parse_uuid_field(event_obj, "id", "missing or invalid event id")?;
+
+    let data_obj = event_obj.get("data").and_then(Value::as_object).ok_or(
+        DeliveryScopeRejection::InvalidScope("event data must be a JSON object"),
+    )?;
+
+    let channel_id = parse_uuid_field(data_obj, "channel_id", "missing or invalid channel_id")?;
+
+    let message_id = match event_kind {
+        DeliveryEventKind::Mention | DeliveryEventKind::ApprovalRequest => {
+            let msg_id = parse_uuid_field(data_obj, "message_id", "missing or invalid message_id")?;
+            if msg_id != event_id {
+                return Err(DeliveryScopeRejection::InvalidScope(
+                    "event message_id does not match event id",
+                ));
+            }
+            if let Some(props) = data_obj.get("props") {
+                if props_has_connector_marker(props) {
+                    return Err(DeliveryScopeRejection::ConnectorMarkedPayload);
+                }
+            }
+            Some(msg_id)
+        }
+        DeliveryEventKind::WorkStatusChanged => {
+            if let Some(raw_session_id) = data_obj.get("work_session_id") {
+                let parsed = raw_session_id
+                    .as_str()
+                    .and_then(|raw| Uuid::parse_str(raw).ok())
+                    .ok_or(DeliveryScopeRejection::InvalidScope(
+                        "invalid work_session_id",
+                    ))?;
+                if parsed != event_id {
+                    return Err(DeliveryScopeRejection::InvalidScope(
+                        "event work_session_id does not match event id",
+                    ));
+                }
+            }
+            match data_obj.get("root_message_id") {
+                None | Some(Value::Null) => None,
+                Some(raw_root) => {
+                    let parsed = raw_root
+                        .as_str()
+                        .and_then(|raw| Uuid::parse_str(raw).ok())
+                        .ok_or(DeliveryScopeRejection::InvalidScope(
+                            "invalid root_message_id",
+                        ))?;
+                    Some(parsed)
+                }
+            }
+        }
+    };
+
+    Ok(DeliveryEventScope {
+        workspace_id: row_workspace_id,
+        event_kind,
+        event_id,
+        channel_id,
+        message_id,
+    })
+}
+
+/// Re-check right before HTTP egress whether a claimed delivery is still
+/// eligible under the single canonical DB predicate (#6690).
+///
+/// Calls `public.event_subscription_delivery_eligible` — the exact same SQL
+/// function that gates `enqueue_event_subscription_delivery` — so a channel that
+/// turned private/archived or a message that became connector-marked
+/// or deleted while queued is settled `done` without sending.
+pub async fn is_delivery_eligible(
+    conn: &mut PgConnection,
+    scope: &DeliveryEventScope,
+) -> Result<bool, DbError> {
+    let eligible: bool = sqlx::query_scalar(
+        "SELECT public.event_subscription_delivery_eligible($1, $2, $3, $4, $5)",
+    )
+    .bind(scope.workspace_id)
+    .bind(scope.event_kind.as_str())
+    .bind(scope.event_id)
+    .bind(scope.channel_id)
+    .bind(scope.message_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(eligible)
+}
+
 /// Read the destination for a claimed `webhook_delivery` row.
 ///
 /// `Ok(None)` = the subscription was deleted between enqueue and drain, which is
@@ -435,5 +637,230 @@ mod tests {
             "no management response may select secret_ref: it is answered once, at create, \
              and recomputed nowhere else"
         );
+    }
+
+    #[test]
+    fn delivery_scope_accepts_all_three_event_kinds_and_preserves_coordinates() {
+        let ws = Uuid::from_u128(10);
+        let ch = Uuid::from_u128(20);
+        let msg = Uuid::from_u128(30);
+        let sess = Uuid::from_u128(40);
+
+        let mention = serde_json::json!({
+            "schema": "momo.event.v0",
+            "id": msg.to_string(),
+            "kind": "mention",
+            "workspace_id": ws.to_string(),
+            "data": {
+                "message_id": msg.to_string(),
+                "channel_id": ch.to_string(),
+                "body": "@alice hello"
+            }
+        });
+        assert_eq!(
+            extract_delivery_event_scope(&mention, ws),
+            Ok(DeliveryEventScope {
+                workspace_id: ws,
+                event_kind: DeliveryEventKind::Mention,
+                event_id: msg,
+                channel_id: ch,
+                message_id: Some(msg),
+            })
+        );
+
+        let approval = serde_json::json!({
+            "schema": "momo.event.v0",
+            "id": msg.to_string(),
+            "kind": "approval_request",
+            "workspace_id": ws.to_string(),
+            "data": {
+                "message_id": msg.to_string(),
+                "channel_id": ch.to_string(),
+                "props": { "approval_id": "abc", "appsUsed": [] }
+            }
+        });
+        assert_eq!(
+            extract_delivery_event_scope(&approval, ws),
+            Ok(DeliveryEventScope {
+                workspace_id: ws,
+                event_kind: DeliveryEventKind::ApprovalRequest,
+                event_id: msg,
+                channel_id: ch,
+                message_id: Some(msg),
+            })
+        );
+
+        let work = serde_json::json!({
+            "schema": "momo.event.v0",
+            "id": sess.to_string(),
+            "kind": "work.status_changed",
+            "workspace_id": ws.to_string(),
+            "data": {
+                "work_session_id": sess.to_string(),
+                "channel_id": ch.to_string(),
+                "root_message_id": msg.to_string(),
+                "status": "ended"
+            }
+        });
+        assert_eq!(
+            extract_delivery_event_scope(&work, ws),
+            Ok(DeliveryEventScope {
+                workspace_id: ws,
+                event_kind: DeliveryEventKind::WorkStatusChanged,
+                event_id: sess,
+                channel_id: ch,
+                message_id: Some(msg),
+            })
+        );
+
+        let work_without_root = serde_json::json!({
+            "schema": "momo.event.v0",
+            "id": sess.to_string(),
+            "kind": "work.status_changed",
+            "workspace_id": ws.to_string(),
+            "data": {
+                "work_session_id": sess.to_string(),
+                "channel_id": ch.to_string()
+            }
+        });
+        assert_eq!(
+            extract_delivery_event_scope(&work_without_root, ws),
+            Ok(DeliveryEventScope {
+                workspace_id: ws,
+                event_kind: DeliveryEventKind::WorkStatusChanged,
+                event_id: sess,
+                channel_id: ch,
+                message_id: None,
+            })
+        );
+    }
+
+    #[test]
+    fn delivery_scope_rejects_workspace_mismatch_missing_channel_and_bad_ids() {
+        let ws = Uuid::from_u128(10);
+        let other_ws = Uuid::from_u128(11);
+        let ch = Uuid::from_u128(20);
+        let msg = Uuid::from_u128(30);
+        let other_msg = Uuid::from_u128(31);
+
+        let cases = [
+            serde_json::json!("not-an-object"),
+            serde_json::json!({
+                "id": msg.to_string(),
+                "kind": "mention",
+                "workspace_id": other_ws.to_string(),
+                "data": { "message_id": msg.to_string(), "channel_id": ch.to_string() }
+            }),
+            serde_json::json!({
+                "id": msg.to_string(),
+                "kind": "unknown_kind",
+                "workspace_id": ws.to_string(),
+                "data": { "message_id": msg.to_string(), "channel_id": ch.to_string() }
+            }),
+            serde_json::json!({
+                "id": msg.to_string(),
+                "kind": "mention",
+                "workspace_id": ws.to_string(),
+                "data": { "message_id": msg.to_string() }
+            }),
+            serde_json::json!({
+                "id": msg.to_string(),
+                "kind": "mention",
+                "workspace_id": ws.to_string(),
+                "data": { "message_id": other_msg.to_string(), "channel_id": ch.to_string() }
+            }),
+            serde_json::json!({
+                "id": msg.to_string(),
+                "kind": "work.status_changed",
+                "workspace_id": ws.to_string(),
+                "data": {
+                    "work_session_id": other_msg.to_string(),
+                    "channel_id": ch.to_string()
+                }
+            }),
+            serde_json::json!({
+                "id": msg.to_string(),
+                "kind": "work.status_changed",
+                "workspace_id": ws.to_string(),
+                "data": {
+                    "work_session_id": msg.to_string(),
+                    "channel_id": ch.to_string(),
+                    "root_message_id": "not-a-uuid"
+                }
+            }),
+        ];
+        for case in cases {
+            assert!(
+                matches!(
+                    extract_delivery_event_scope(&case, ws),
+                    Err(DeliveryScopeRejection::InvalidScope(_))
+                ),
+                "expected InvalidScope for {case}"
+            );
+        }
+    }
+
+    #[test]
+    fn props_connector_marker_distinguishes_marked_and_clean_payloads() {
+        for marked in [
+            serde_json::json!({"appsUsed": [{"pluginId": "gmail", "tool": "read", "calls": 1}]}),
+            serde_json::json!({"apps_used": [{"pluginId": "google-drive", "tool": "get", "calls": 1}]}),
+            serde_json::json!({"appsUsed": true}),
+            serde_json::json!({"apps_used": "gmail"}),
+            serde_json::json!({"appsUsed": {"pluginId": "gmail"}}),
+            serde_json::json!({"appsUsed": 1}),
+        ] {
+            assert!(
+                props_has_connector_marker(&marked),
+                "expected connector marker for {marked}"
+            );
+        }
+
+        for clean in [
+            serde_json::json!({}),
+            serde_json::json!(null),
+            serde_json::json!({"appsUsed": null}),
+            serde_json::json!({"appsUsed": []}),
+            serde_json::json!({"appsUsed": false}),
+            serde_json::json!({"appsUsed": {}}),
+            serde_json::json!({"appsUsed": ""}),
+            serde_json::json!({"apps_used": []}),
+            serde_json::json!({"mention_member_ids": ["00000000-0000-0000-0000-000000000001"]}),
+            serde_json::json!({"app_notice": {"kind": "site_off"}}),
+            serde_json::json!({"requestedApps": ["gmail"]}),
+        ] {
+            assert!(
+                !props_has_connector_marker(&clean),
+                "expected clean props for {clean}"
+            );
+        }
+    }
+
+    #[test]
+    fn delivery_scope_rejects_connector_marked_approval_payload() {
+        let ws = Uuid::from_u128(10);
+        let ch = Uuid::from_u128(20);
+        let msg = Uuid::from_u128(30);
+        for key in ["appsUsed", "apps_used"] {
+            let approval = serde_json::json!({
+                "schema": "momo.event.v0",
+                "id": msg.to_string(),
+                "kind": "approval_request",
+                "workspace_id": ws.to_string(),
+                "data": {
+                    "message_id": msg.to_string(),
+                    "channel_id": ch.to_string(),
+                    "props": {
+                        "approval_id": "abc",
+                        key: [{"pluginId": "google-drive", "tool": "read_file", "calls": 1}]
+                    }
+                }
+            });
+            assert_eq!(
+                extract_delivery_event_scope(&approval, ws),
+                Err(DeliveryScopeRejection::ConnectorMarkedPayload),
+                "expected ConnectorMarkedPayload for key={key}"
+            );
+        }
     }
 }

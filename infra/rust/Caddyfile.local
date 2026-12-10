@@ -52,6 +52,20 @@
 	handle /hooks/* {
 		reverse_proxy api:8080
 	}
+	# ADR-0162 증보 11 OA2 (#6793): the OAuth discovery documents an OAuth-only MCP host reads
+	# before it reaches /v1/oauth/* — exactly these three paths, never a /.well-known/* prefix, so
+	# every other well-known address keeps its old answer. The api answers 404 for all three while
+	# its OAuth switches are off (the last one is shared with oort login's browser approval).
+	# Same routes on every edge: scripts/tests/test_public_edge.sh ⑥ · ⑦.
+	handle /.well-known/oauth-protected-resource {
+		reverse_proxy api:8080
+	}
+	handle /.well-known/oauth-protected-resource/v1/mcp/agent-port {
+		reverse_proxy api:8080
+	}
+	handle /.well-known/oauth-authorization-server {
+		reverse_proxy api:8080
+	}
 	# ADR-0169 — local archive PUT is same-origin. The capability URL the
 	# client is handed is `$origin/__momo_stub/drive/uploads/{token}`; without
 	# this matcher the catch-all SPA handle takes it and file_server answers

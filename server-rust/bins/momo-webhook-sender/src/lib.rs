@@ -8,9 +8,12 @@
 //!    `kind='webhook_delivery'` rows `FOR UPDATE SKIP LOCKED` and flips them to
 //!    `processing` in the same statement. Loss-free, and two senders can never
 //!    grab the same row.
-//! 2. **resolve** — read the subscription. Deleted or disabled ⇒ the row is
-//!    settled `done` and **nothing is sent**; a queued delivery must not
-//!    outlive the admin decision that stopped it.
+//! 2. **resolve & double-check** — read the subscription (deleted or disabled ⇒
+//!    settled `done` without sending), cross-check workspace & event scope, and
+//!    re-verify eligibility in Postgres (`momo_webhook::is_delivery_eligible`,
+//!    #6690). If the channel became private/archived or the message
+//!    gained a connector marker / was deleted while queued, settle `done` and
+//!    send nothing.
 //! 3. **send** — SSRF-guarded, address-pinned POST with an HMAC signature
 //!    (`delivery.rs`).
 //! 4. **audit** — `record_event_subscription_delivery` (#1204), *outside* the
@@ -60,8 +63,8 @@ use momo_outbox::{
     NOTIFY_CHANNEL,
 };
 use momo_webhook::{
-    DeliveryAttempt, DeliveryOutcome, DeliveryTarget, DisableRule, FailureClass, FailureDecision,
-    RegisteredFailure, PING_EVENT_KIND,
+    DeliveryAttempt, DeliveryEventScope, DeliveryOutcome, DeliveryScopeRejection, DeliveryTarget,
+    DisableRule, FailureClass, FailureDecision, RegisteredFailure, PING_EVENT_KIND,
 };
 use serde::Deserialize;
 use tokio::sync::mpsc;
@@ -123,7 +126,8 @@ pub struct DrainStats {
     pub delivered: usize,
     pub requeued: usize,
     pub failed: usize,
-    /// Settled `done` without sending: the subscription was gone or off.
+    /// Settled `done` without sending: the subscription was gone/off, or the
+    /// channel/message is no longer eligible for workspace outbound delivery.
     pub skipped: usize,
 }
 
@@ -296,6 +300,21 @@ impl<T: WebhookTransport> WebhookSender<T> {
             }
         };
 
+        if target.workspace_id != row.workspace_id {
+            tracing::warn!(
+                outbox_id = row.id,
+                subscription_id = %target.id,
+                "webhook delivery rejected: subscription workspace mismatch"
+            );
+            self.settle_alone(
+                row.id,
+                row.lease_owner,
+                Terminal::Failed("subscription workspace mismatch".to_string()),
+            )
+            .await;
+            return Settlement::Failed;
+        }
+
         let event_kind = payload
             .event
             .get("kind")
@@ -345,6 +364,101 @@ impl<T: WebhookTransport> WebhookSender<T> {
                     .await;
             }
             return Settlement::Skipped;
+        }
+
+        // #6690 send-time double-check, for every row that carries an event from a
+        // conversation. A test delivery is exempt and only it: the check above
+        // already forced it to be a `ping`, whose data is empty — it names no
+        // channel or message, so there is no scope to re-check (#6746).
+        if !is_test {
+            // (1/2): extract and cross-check event scope coordinates against the
+            // outbox row before touching the network.
+            let scope = match momo_webhook::extract_delivery_event_scope(
+                &payload.event,
+                row.workspace_id,
+            ) {
+                Ok(scope) => scope,
+                Err(DeliveryScopeRejection::ConnectorMarkedPayload) => {
+                    return self
+                        .settle_without_send(
+                            &row,
+                            &log,
+                            &event_kind,
+                            Terminal::Done(
+                                "event not eligible for workspace subscription".to_string(),
+                            ),
+                            Settlement::Skipped,
+                        )
+                        .await;
+                }
+                Err(DeliveryScopeRejection::InvalidScope(reason)) => {
+                    tracing::warn!(
+                        outbox_id = row.id,
+                        subscription_id = %target.id,
+                        reason,
+                        "webhook delivery rejected: invalid event scope"
+                    );
+                    return self
+                        .settle_without_send(
+                            &row,
+                            &log,
+                            &event_kind,
+                            Terminal::Failed(format!("invalid event scope: {reason}")),
+                            Settlement::Failed,
+                        )
+                        .await;
+                }
+            };
+
+            // (2/2): re-query Postgres through the single canonical predicate so a
+            // channel that turned private/archived or a message that became
+            // connector-marked/deleted while queued is never sent.
+            match self.check_delivery_eligibility(&scope).await {
+                Ok(true) => {}
+                Ok(false) => {
+                    return self
+                        .settle_without_send(
+                            &row,
+                            &log,
+                            &event_kind,
+                            Terminal::Done(
+                                "event not eligible for workspace subscription".to_string(),
+                            ),
+                            Settlement::Skipped,
+                        )
+                        .await;
+                }
+                Err(error) => {
+                    tracing::error!(
+                        outbox_id = row.id,
+                        subscription_id = %target.id,
+                        error = %error,
+                        "webhook eligibility check failed"
+                    );
+                    if row.attempts >= self.config.max_attempts {
+                        return self
+                            .settle_without_send(
+                                &row,
+                                &log,
+                                &event_kind,
+                                Terminal::Failed(
+                                    "max attempts: eligibility check failed".to_string(),
+                                ),
+                                Settlement::Failed,
+                            )
+                            .await;
+                    }
+                    return self
+                        .settle_without_send(
+                            &row,
+                            &log,
+                            &event_kind,
+                            Terminal::Requeue("eligibility check failed".to_string()),
+                            Settlement::Requeued,
+                        )
+                        .await;
+                }
+            }
         }
 
         // SHAPE only. The address policy belongs immediately before the socket
@@ -585,6 +699,33 @@ impl<T: WebhookTransport> WebhookSender<T> {
     ) -> Result<Option<DeliveryTarget>, momo_db::DbError> {
         let mut conn = self.pool.acquire().await.map_err(momo_db::DbError::from)?;
         momo_webhook::load_delivery_target(&mut conn, subscription_id).await
+    }
+
+    /// #6746 × #6690: settle a row the send-time double-check refused, and close its
+    /// delivery-log line the way the disabled path does — a re-delivery into a
+    /// channel that turned private must not leave a `pending` line that never
+    /// finishes, never purges and holds a re-delivery slot.
+    async fn settle_without_send(
+        &self,
+        row: &ClaimedWebhookDelivery,
+        log: &LogKey,
+        event_kind: &str,
+        terminal: Terminal,
+        settlement: Settlement,
+    ) -> Settlement {
+        if self.settle_alone(row.id, row.lease_owner, terminal).await {
+            self.record_log(log, event_kind, settlement, None, None, None)
+                .await;
+        }
+        settlement
+    }
+
+    async fn check_delivery_eligibility(
+        &self,
+        scope: &DeliveryEventScope,
+    ) -> Result<bool, momo_db::DbError> {
+        let mut conn = self.pool.acquire().await.map_err(momo_db::DbError::from)?;
+        momo_webhook::is_delivery_eligible(&mut conn, scope).await
     }
 
     async fn record_audit(
@@ -1092,6 +1233,30 @@ mod tests {
         assert_eq!(
             reclaim_poll_interval(Duration::from_secs(120)),
             Duration::from_secs(30)
+        );
+    }
+
+    /// #6690: the sender's pre-egress double-check must run before `transport.deliver`
+    /// and preserve the `verify_webhook_rust.sh` audit red-proof anchor verbatim.
+    #[test]
+    fn sender_keeps_pre_egress_eligibility_double_check_and_audit_anchor() {
+        let source = include_str!("lib.rs");
+        let scope_pos = source
+            .find("momo_webhook::extract_delivery_event_scope(")
+            .expect("scope extraction must stay in process()");
+        let check_pos = source
+            .find("self.check_delivery_eligibility(&scope)")
+            .expect("DB eligibility double-check must stay in process()");
+        let deliver_pos = source
+            .find(".deliver_with(&url,")
+            .expect("transport.deliver_with call must exist");
+        assert!(
+            scope_pos < check_pos && check_pos < deliver_pos,
+            "scope extraction and DB eligibility double-check must precede transport.deliver"
+        );
+        assert!(
+            source.contains("        if let Some(status) = result.delivered_status() {"),
+            "verify_webhook_rust.sh red-proof audit anchor must stay intact"
         );
     }
 }

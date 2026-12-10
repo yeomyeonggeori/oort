@@ -1,0 +1,3 @@
+# expression-set-lockdown (#5459 S1a; ADR-0218 증보 6 §12 L10.1): the four expression_set* tables;
+# measured by the expression_set* drift scans in the same test.
+expression_set%

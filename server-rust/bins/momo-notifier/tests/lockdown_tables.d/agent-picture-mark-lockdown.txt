@@ -1,0 +1,3 @@
+# agent-picture-mark-lockdown (#5530): momo_app alone holds SELECT/INSERT/DELETE; measured by the
+# agent_picture_mark drift scan in the same test.
+agent_picture_mark

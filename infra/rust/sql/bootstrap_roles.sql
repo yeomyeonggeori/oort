@@ -1386,6 +1386,102 @@ BEGIN
 END $$;
 -- END file-collections-lockdown
 
+-- BEGIN agent-channel-read-grant-lockdown (#6646; ADR-0229 D1-5 · D3 · R24 · R30 · R31).
+-- Identical in the agent_channel_read_grant migration, infra/rust/sql/bootstrap_roles.sql and
+-- infra/rust/sql/bootstrap_runtime_roles.sql. Only the RLS-bound application role (momo_app)
+-- holds minimal privileges: SELECT/INSERT/UPDATE on agent_channel_read_grant (no DELETE),
+-- SELECT/INSERT on agent_channel_read_migration (no UPDATE/DELETE), and EXECUTE on
+-- public.backfill_workspace_agent_channel_read_grants(uuid). PUBLIC, all BYPASSRLS runtime roles,
+-- and SET ROLE targets hold zero privileges. Zero new BYPASSRLS roles are created.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  allowed text[];
+  f text := 'public.backfill_workspace_agent_channel_read_grants(uuid)';
+BEGIN
+  FOREACH t IN ARRAY ARRAY['agent_channel_read_grant', 'agent_channel_read_migration'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN r = 'momo_app' AND t = 'agent_channel_read_grant' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+        WHEN r = 'momo_app' AND t = 'agent_channel_read_migration' THEN ARRAY['SELECT', 'INSERT']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+
+  IF to_regprocedure(f) IS NOT NULL THEN
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    IF has_function_privilege('public', f, 'EXECUTE') THEN
+      RAISE EXCEPTION 'PUBLIC must not hold EXECUTE on %', f;
+    END IF;
+    FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+      IF r = 'momo_app' THEN
+        EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', f, r);
+      END IF;
+      IF has_function_privilege(r, f, 'EXECUTE') IS DISTINCT FROM (r = 'momo_app') THEN
+        RAISE EXCEPTION 'role % function EXECUTE mismatch on %', r, f;
+      END IF;
+    END LOOP;
+  END IF;
+END $$;
+-- END agent-channel-read-grant-lockdown
+
+-- BEGIN dev-access-policy-lockdown (#6695; ADR-0216 D3 · 증보 D16). Identical in the
+-- workspace_dev_access_policy migration, infra/rust/sql/bootstrap_roles.sql and
+-- infra/rust/sql/bootstrap_runtime_roles.sql; tests compare the text between the markers. Only the
+-- RLS-bound API role (momo_app) holds table privileges on workspace_dev_access_policy (SELECT,
+-- INSERT, UPDATE — no DELETE; workspace cascade runs as the table owner). Every BYPASSRLS runtime
+-- role (momo_relay, momo_worker, momo_notifier, momo_platform_admin) and every SET ROLE target
+-- (momo_helper_read, momo_memory) holds zero privileges. Idempotent and order-proof: a pass before
+-- the table or roles exist finishes what it can, and the pass after lands the rest.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['workspace_dev_access_policy'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END dev-access-policy-lockdown
+
 -- BEGIN event-subscription-delivery-lockdown (#6746 security review r1 M1). Identical in the
 -- event_subscription_delivery migration, infra/rust/sql/bootstrap_roles.sql and
 -- infra/rust/sql/bootstrap_runtime_roles.sql; tests compare the text between the markers. The

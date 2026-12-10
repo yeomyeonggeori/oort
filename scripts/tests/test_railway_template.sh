@@ -202,12 +202,12 @@ if ! diff -u "$canon" "$got" >"$TMP_ROOT/keys.diff"; then
   fail "key-set diff not empty"
 fi
 key_count="$(wc -l <"$canon" | tr -d ' ')"
-[ "$key_count" = "48" ] || fail "key-set count expected 48 got $key_count"
+[ "$key_count" = "49" ] || fail "key-set count expected 49 got $key_count"
 grep -Fxq 'MOMO_SELF_HOST_PLATFORM=railway' "$happy_env" || \
   fail "T2 stdout missing MOMO_SELF_HOST_PLATFORM=railway stamp"
 pass "key-set equality (diff empty) count=$key_count"
 
-# #2438 — --railway --claim swaps password ↔ claim; count stays 48 (#2066: +2, #3947: +1, #6552: +1).
+# #2438 — --railway --claim swaps password ↔ claim; count stays 49 (#2066: +2, #3947: +1, #6552: +1, #6665: +1).
 claim_env="$TMP_ROOT/railway-claim.env"
 claim_ec="$(
   run_railway "$claim_env" env \
@@ -238,7 +238,7 @@ if ! diff -u "$TMP_ROOT/claim.expected.keys" "$TMP_ROOT/claim.got.keys" \
   fail "--railway --claim key-set diff not empty"
 fi
 claim_count="$(wc -l <"$TMP_ROOT/claim.got.keys" | tr -d ' ')"
-[ "$claim_count" = "48" ] || fail "--railway --claim key-set count expected 48 got $claim_count"
+[ "$claim_count" = "49" ] || fail "--railway --claim key-set count expected 49 got $claim_count"
 pass "key-set --claim equality (diff empty) count=$claim_count (password variant $key_count; 1:1 swap)"
 
 # ---------------------------------------------------------------------------
@@ -286,13 +286,17 @@ for mutation in start-bare-api start-bare-relay start-no-exec predeploy-raw \
   relay-api-internal-origin readme-row-missing-api-internal \
   api-instance-id-dropped worker-instance-id-dropped worker-instance-id-drifted hermes-instance-id \
   compose-api-instance-id-dropped compose-worker-instance-id-dropped compose-worker-instance-id-differs \
+  worker-public-seal-door api-seal-origin-dropped api-seal-origin-public-edge \
+  api-seal-auth-key-dropped worker-seal-auth-key-dropped api-seal-auth-key-reuses-master hermes-seal-auth-key \
+  compose-api-seal-auth-key-dropped compose-worker-seal-auth-key-dropped compose-worker-seal-auth-key-differs \
+  compose-worker-public-ports readme-row-missing-seal-origin \
   readme-row-missing centrifugo-json-new-key; do
   grep -Fq "mutation ${mutation} RED" "$TMP_ROOT/catalog.out" || \
     fail "catalog checker missing mutation proof: ${mutation}"
 done
 grep -Fq 'committed catalog still passes' "$TMP_ROOT/catalog.out" || \
   fail "catalog checker missing restore proof"
-pass "catalog: start commands = canonical command lists (operators, order, values), pre-deploy sh -c + root→momo drop, Centrifugo v6 names + infra/centrifugo.json parity and settings set, api volume/UID/chown -R/setpriv/env -u, PG18+pgvector image+volume, push tmpfs guard/umask order/unset, variables ⊆ compose twin, shared refs ⊆ --claim keys, README hand-mapped table, hermes private + digest + gate-first/sha-pinned + no oort secret, GitHub App key + public address on api only (#4221), the self-media origin on agent-worker and hermes only (#4820 C2a), the api's private address on agent-worker only and exactly api's own privateHostname:port (#4934), api and agent-worker carry the SAME THREE OORT_COHOSTED_AGENT_* declarations and MOMO_INSTANCE_ID in the catalog and as the same compose expression, in both directions (ADR-0201 증보 v4 G4, K-S2 flipped, #5369, #6552); 127 mutations RED"
+pass "catalog: start commands = canonical command lists (operators, order, values), pre-deploy sh -c + root→momo drop, Centrifugo v6 names + infra/centrifugo.json parity and settings set, api volume/UID/chown -R/setpriv/env -u, PG18+pgvector image+volume, push tmpfs guard/umask order/unset, variables ⊆ compose twin, shared refs ⊆ --claim keys, README hand-mapped table, hermes private + digest + gate-first/sha-pinned + no oort secret, GitHub App key + public address on api only (#4221), the self-media origin on agent-worker and hermes only (#4820 C2a), the api's private address on agent-worker only and exactly api's own privateHostname:port (#4934), api and agent-worker carry the SAME THREE OORT_COHOSTED_AGENT_* declarations, MOMO_INSTANCE_ID, and private model-vault seal door wiring (0 public ports, #6665) in the catalog and compose, in both directions (ADR-0201 증보 v4 G4, K-S2 flipped, #5369, #6552, #6665); 139 mutations RED"
 
 # ①b #4072 — the Hermes default config and the tool-lock gate's own rules. The
 # catalog above pins the start command to these files' sha256, so a gate that
@@ -510,22 +514,23 @@ adapt_stdin() {
 }
 
 strip_header_line() {
-  # usage: strip_header_line <line without tabs> <out>; exactly 4 must go
+  # usage: strip_header_line <line without tabs> <out>; exactly 7 must go (the four api blocks plus the
+  # three OAuth discovery paths, ADR-0162 증보 11 OA2 / #6793)
   python3 - "$CADDYFILE_RAILWAY" "$2" "$1" <<'PY'
 from pathlib import Path
 import sys
 src, dst, line = Path(sys.argv[1]), Path(sys.argv[2]), "\t\t\t%s\n" % sys.argv[3]
 text = src.read_text()
-if text.count(line) != 4:
-    raise SystemExit("expected 4 %r lines to strip, found %d" % (line.strip(), text.count(line)))
+if text.count(line) != 7:
+    raise SystemExit("expected 7 %r lines to strip, found %d" % (line.strip(), text.count(line)))
 dst.write_text(text.replace(line, ""))
 PY
 }
 
 edge_counts="$(edge_header_counts "$ADAPT_JSON")"
-[ "$edge_counts" = "4 0 4 0" ] || \
-  fail "Caddyfile.railway: api reverse_proxy blocks XFP ok/missing XFF ok/missing = ${edge_counts} (want 4 0 4 0)"
-pass "adapt JSON: all 4 api reverse_proxy blocks set X-Forwarded-Proto https and X-Forwarded-For ${XFF_FROM_EDGE}"
+[ "$edge_counts" = "7 0 7 0" ] || \
+  fail "Caddyfile.railway: api reverse_proxy blocks XFP ok/missing XFF ok/missing = ${edge_counts} (want 7 0 7 0)"
+pass "adapt JSON: all 7 api reverse_proxy blocks set X-Forwarded-Proto https and X-Forwarded-For ${XFF_FROM_EDGE}"
 
 XFP_STRIPPED="$TMP_ROOT/Caddyfile.no-xfp"
 XFF_STRIPPED="$TMP_ROOT/Caddyfile.no-xff"
@@ -533,8 +538,8 @@ strip_header_line 'header_up X-Forwarded-Proto https' "$XFP_STRIPPED"
 strip_header_line "header_up X-Forwarded-For ${XFF_FROM_EDGE}" "$XFF_STRIPPED"
 for variant in no-xfp no-xff; do
   src="$XFP_STRIPPED"
-  want="0 4 4 0"
-  [ "$variant" = no-xff ] && { src="$XFF_STRIPPED"; want="4 0 0 4"; }
+  want="0 7 7 0"
+  [ "$variant" = no-xff ] && { src="$XFF_STRIPPED"; want="7 0 0 7"; }
   adapt_stdin "$src" >"$TMP_ROOT/adapt-${variant}.json" 2>"$TMP_ROOT/adapt-${variant}.err" || {
     cat "$TMP_ROOT/adapt-${variant}.err" >&2
     fail "caddy adapt of the ${variant} copy failed"
@@ -543,7 +548,7 @@ for variant in no-xfp no-xff; do
   [ "$got" = "$want" ] || \
     fail "sabotage (${variant}) counted ${got} (want ${want}) — the header check is not load-bearing"
 done
-pass "sabotage strip X-Forwarded-Proto line → adapt JSON 0/4 (RED); strip X-Forwarded-For line → 0/4 (RED)"
+pass "sabotage strip X-Forwarded-Proto line → adapt JSON 0/7 (RED); strip X-Forwarded-For line → 0/7 (RED)"
 
 assert_403_order() {
   # $2 is the path the exclusive 403 guards (default: the Centrifugo subscribe callback, ADR-0002;
@@ -768,7 +773,10 @@ until [ -n "$(edge_seen "$EDGE_PORT" /healthz)" ] && [ -n "$(edge_seen "$EDGE_NO
   [ "$i" -lt 50 ] || fail "live edge probe: edge/echo containers did not answer"
   sleep 0.2
 done
-for path in /v1/xff-probe /hooks/xff-probe /__momo_stub/drive/uploads/xff-probe /healthz; do
+# ADR-0162 증보 11 OA2 (#6793): the three OAuth discovery documents ride the same api route.
+for path in /v1/xff-probe /hooks/xff-probe /__momo_stub/drive/uploads/xff-probe /healthz \
+  /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/v1/mcp/agent-port \
+  /.well-known/oauth-authorization-server; do
   seen="$(edge_seen "$EDGE_PORT" "$path")"
   printf '[test-railway-template] edge committed %s → api sees XFP/XFF/URI=%s\n' "$path" "$seen"
   [ "$seen" = "https ${EDGE_CLIENT_IP} ${path}" ] || \
@@ -791,7 +799,17 @@ done
 seen="$(edge_seen "$EDGE_PORT" /v1/xff-probe no-real-ip)"
 printf '[test-railway-template] edge committed without X-Real-IP → api sees XFP/XFF/URI=%s (empty XFF → client_ip uses its socket peer)\n' "$seen"
 [ "$seen" = "https  /v1/xff-probe" ] || fail "committed edge without X-Real-IP: api saw '${seen}' (want an empty XFF, never the forged one)"
-pass "live: committed edge gives the api X-Forwarded-Proto=https, X-Forwarded-For=X-Real-IP and the unchanged path on /v1, /hooks, /__momo_stub, /healthz (forged XFF dropped); without either header line RED"
+# Only those exact three: a neighbouring well-known address still gets the SPA document (no prefix route).
+for path in /.well-known/oauth-protected-resource/v1/mcp/me /.well-known/openid-configuration \
+  /.well-known/oauth-authorization-server/extra; do
+  seen="$(edge_seen "$EDGE_PORT" "$path")"
+  printf '[test-railway-template] edge committed %s → %s\n' "$path" "$seen"
+  case "$seen" in
+    *"<title>spa</title>"*) ;;
+    *) fail "committed Caddyfile.railway on ${path}: '${seen}' (want the SPA document — only the three exact OAuth discovery paths reach the api)" ;;
+  esac
+done
+pass "live: committed edge gives the api X-Forwarded-Proto=https, X-Forwarded-For=X-Real-IP and the unchanged path on /v1, /hooks, /__momo_stub, /healthz and the three OAuth discovery paths (forged XFF dropped); neighbouring well-known paths stay on the SPA; without either header line RED"
 
 # ---------------------------------------------------------------------------
 # ⑤b local-archive upload route (#2205 stage 2, measured on Railway). The
