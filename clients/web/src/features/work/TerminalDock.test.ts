@@ -56,7 +56,7 @@ describe("TC-1 terminal dock is observation-only UI on the existing session mode
     expect(DOCK).toMatch(/data-scroll-x=""/);
     expect(DOCK_CODE).toMatch(/terminal-dock/);
     expect(DOCK_CODE).not.toMatch(/h-pane/);
-    expect(DOCK).toMatch(/aria-label="터미널 크게 보기"/);
+    expect(DOCK).toMatch(/label="터미널 크게 보기"/);
     expect(DOCK).toMatch(/headingLevel=\{2\}/);
     expect(DOCK_CODE).toMatch(/disabled=\{!canExpand\}/);
     expect(DOCK_CODE).toMatch(/shownExpanded/);
@@ -88,7 +88,7 @@ describe("channel header terminal opens the dock, not a fake input", () => {
   it("wires the header SquareTerminal to TerminalDock", () => {
     expect(SHELL_CODE).toMatch(/<TerminalDock /);
     expect(SHELL_CODE).toMatch(/setDockOpen/);
-    expect(SHELL).toMatch(/aria-label=\{formatMessage\("chat\.shell\.terminal"\)\}/);
+    expect(SHELL).toMatch(/label=\{formatMessage\("chat\.shell\.terminal"\)\}/);
     expect(KO_CHAT["chat.shell.terminal"]).toBe("터미널");
     expect(SHELL).toMatch(/data-testid="open-terminal-dock"/);
     expect(SHELL_CODE).not.toMatch(/data-testid="open-work-panel"/);

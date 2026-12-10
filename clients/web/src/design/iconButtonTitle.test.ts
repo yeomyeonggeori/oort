@@ -106,7 +106,7 @@ function iconTitleHits(): { file: string; title: string }[] {
         const element = node.parent.parent;
         const tag = element.tagName.getText();
         const names = node.parent.properties.map((p) => (ts.isJsxAttribute(p) ? p.name.getText() : ""));
-        const isButton = tag === "button" || tag === "Button";
+        const isButton = tag === "button" || tag === "Button" || tag === "IconButton";
         const isNamedPlain = /^[a-z]/.test(tag) && names.includes("aria-label");
         if (isButton || isNamedPlain) {
           hits.push({ file: relative(SRC_DIR, full), title: node.initializer.getText().replace(/\s+/g, " ") });

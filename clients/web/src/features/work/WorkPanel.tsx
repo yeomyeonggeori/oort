@@ -82,7 +82,7 @@ import {
 import { TakeoverBlock } from "./TakeoverBlock";
 import { WorkSessionDetail } from "./WorkSessionDetail";
 import { BlockedReason } from "@/features/common/BlockedReason";
-import { Tooltip } from "@/design/ui/tooltip";
+import { IconButton } from "@/design/ui/icon-button";
 
 // =============================================================================
 // 작업 세션 패널 (AX-3 / MOMO-618). The web sibling of the mac Work Console
@@ -993,29 +993,30 @@ export function WorkPanel({
           {/* Icon only, so it carries its own name, and `aria-pressed` because
               it is a state and not a one-way action. Hidden below 900px, where
               the pane is already the whole surface (tokens.css). */}
-          <Tooltip label={wide ? "패널 좁게 보기" : "패널 넓게 보기"} side="bottom" className="pane-wide-toggle">
-            <button
-              type="button"
-              onClick={() => setWide((current) => !current)}
-              aria-pressed={wide}
-              aria-label="패널 넓게 보기"
-              data-testid="work-panel-wide"
-              // 좌측 사이드바 접기 단추(제목줄)와 같은 28px 계열이다(#3280). 아이콘은 하나이고
-              // 상태는 aria-pressed·툴팁이 말한다(이름이 상태마다 바뀌면 pressed와 겹쳐 두 번 말한다).
-              className="pane-wide-toggle flex size-control-sm shrink-0 items-center justify-center rounded-md text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring"
-            >
-              <PanelRight className="size-4" />
-            </button>
-          </Tooltip>
-          <button
-            type="button"
-            onClick={closePanel}
-            aria-label="작업 세션 닫기"
-            data-testid="work-panel-close"
-            className="flex size-control-sm shrink-0 items-center justify-center rounded-md text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring"
+          <IconButton
+            size="sm"
+            onClick={() => setWide((current) => !current)}
+            aria-pressed={wide}
+            label="패널 넓게 보기"
+            tooltip={wide ? "패널 좁게 보기" : "패널 넓게 보기"}
+            tooltipSide="bottom"
+            tooltipClassName="pane-wide-toggle"
+            data-testid="work-panel-wide"
+            // 좌측 사이드바 접기 단추(제목줄)와 같은 28px 계열이다(#3280). 아이콘은 하나이고
+            // 상태는 aria-pressed·툴팁이 말한다(이름이 상태마다 바뀌면 pressed와 겹쳐 두 번 말한다).
+            className="pane-wide-toggle rounded-md text-ink-muted"
           >
-            <X className="size-4" />
-          </button>
+            <PanelRight className="size-4" aria-hidden="true" />
+          </IconButton>
+          <IconButton
+            size="sm"
+            onClick={closePanel}
+            label="작업 세션 닫기"
+            data-testid="work-panel-close"
+            className="rounded-md text-ink-muted"
+          >
+            <X className="size-4" aria-hidden="true" />
+          </IconButton>
         </div>
         {/* The pair is one control, so it is announced as one: without the
             group a screen reader reads "#agent-lab, 눌림, 버튼" then "전체,

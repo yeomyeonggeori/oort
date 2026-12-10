@@ -64,6 +64,7 @@ import { EmptyInvite, Skeleton } from "@/features/common/States";
 import { useAdeDrawerOpen } from "@/features/ade/adeDrawerStore";
 import type { DialogFocusTarget } from "@/design/ui/dialog";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
+import { IconButton } from "@/design/ui/icon-button";
 import { cn } from "@/design/lib/cn";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { useTickingNow } from "./agentWorkingSignal";
@@ -302,7 +303,7 @@ export function AgentWorkPanel() {
   );
 }
 
-function PanelHeader({
+export function PanelHeader({
   name,
   member,
   agentId,
@@ -344,15 +345,15 @@ function PanelHeader({
         <h2 className="min-w-0 flex-1 truncate text-body font-semibold">
           {PANEL_TITLE}
         </h2>
-        <button
-          type="button"
+        <IconButton
+          size="sm"
+          label="작업 패널 닫기"
           onClick={onClose}
-          aria-label="작업 패널 닫기"
           data-testid="agent-work-panel-close"
-          className="tap-target flex size-6 shrink-0 items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring"
+          className="tap-target size-6 rounded-sm text-ink-muted"
         >
-          <X className="size-4" />
-        </button>
+          <X className="size-4" aria-hidden="true" />
+        </IconButton>
       </div>
       <div className="flex flex-wrap items-baseline gap-2 text-meta text-ink-muted">
         <span className="flex min-w-0 items-center gap-2">

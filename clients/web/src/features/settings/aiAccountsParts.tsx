@@ -3,6 +3,7 @@ import { Loader2, Lock, MoreHorizontal, WifiOff, X } from "lucide-react";
 import type { AiPillTone } from "@momo/core/features/settings/aiLinkPill";
 import { literalSegments } from "@momo/core/features/settings/teamKeyForm";
 import { cn } from "@/design/lib/cn";
+import { IconButton } from "@/design/ui/icon-button";
 import { BlockedReason } from "@/features/common/BlockedReason";
 
 // =============================================================================
@@ -223,19 +224,20 @@ export const AiAccountRow = forwardRef<
       <div data-slot="use" className="min-w-0 text-meta text-ink-muted">
         {use}
       </div>
-      <button
-        ref={moreRef}
-        type="button"
-        data-slot="more"
-        aria-label={moreLabel}
-        aria-expanded={selected}
-        aria-controls={selected ? asideId : undefined}
-        onClick={onOpen}
-        className="ai-more tap-target press grid place-items-center rounded-md text-icon hover:bg-surface-hover focus-visible:focus-ring"
-        data-testid={testId ? `${testId}-more` : undefined}
-      >
-        <MoreHorizontal className="size-4" aria-hidden="true" />
-      </button>
+      <span data-slot="more" className="inline-flex">
+        <IconButton
+          ref={moreRef}
+          size="sm"
+          label={moreLabel}
+          aria-expanded={selected}
+          aria-controls={selected ? asideId : undefined}
+          onClick={onOpen}
+          className="ai-more tap-target rounded-md text-icon"
+          data-testid={testId ? `${testId}-more` : undefined}
+        >
+          <MoreHorizontal className="size-4" aria-hidden="true" />
+        </IconButton>
+      </span>
     </div>
   );
 });
@@ -281,15 +283,15 @@ export function AiAside({
           </h3>
           <span className="break-keep text-meta text-ink-muted">{subtitle}</span>
         </div>
-        <button
-          type="button"
+        <IconButton
+          size="default"
           onClick={onClose}
-          aria-label="곁판 닫기"
-          className="tap-target press grid size-icon-button shrink-0 place-items-center rounded-md text-icon hover:bg-surface-hover focus-visible:focus-ring"
+          label="곁판 닫기"
+          className="tap-target rounded-md text-icon"
           data-testid={testId ? `${testId}-close` : undefined}
         >
           <X className="size-4" aria-hidden="true" />
-        </button>
+        </IconButton>
       </div>
       {children}
     </aside>

@@ -32,6 +32,7 @@ import {
 } from "@/features/workspace/useWorkspace";
 import { restoreDialogOpenerFocus } from "@/design/ui/dialog";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
+import { IconButton } from "@/design/ui/icon-button";
 import { useAdeControl } from "./useAdeControl";
 import {
   ADE_DRAWER_DOM_ID,
@@ -453,15 +454,15 @@ export function AdeDrawer() {
         <h2 className="min-w-0 flex-1 truncate text-body font-semibold">
           작업 목록
         </h2>
-        <button
-          type="button"
+        <IconButton
+          size="sm"
+          label="작업 목록 닫기"
           onClick={close}
-          aria-label="작업 목록 닫기"
           data-testid="ade-drawer-close"
-          className="flex size-6 shrink-0 items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring"
+          className="size-6 rounded-sm text-ink-muted"
         >
-          <X className="size-4" />
-        </button>
+          <X className="size-4" aria-hidden="true" />
+        </IconButton>
       </header>
       {sessionsFailed && (
         // 결과(아래 목록에는 에이전트 턴만 있다)가 정보라 제목 키가 그것까지 말하고, 원인은 뒤에 붙는다. 아래 턴 목록은 그대로 선다(#5279 B).

@@ -16,7 +16,7 @@ import {
 import { useShortcutBindingsVersion } from "@/app/shortcutBindings";
 import { rememberSettingsOpener } from "@/features/settings/settingsFocus";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
-import { Tooltip } from "@/design/ui/tooltip";
+import { IconButton } from "@/design/ui/icon-button";
 
 /**
  * 키캡 상자. 글꼴·모서리·그릇·색이 한 벌로 여기 한 번만 적힌다.
@@ -315,18 +315,18 @@ export function ShortcutHelpDialog() {
 
   return (
     <Dialog open={open} onOpenChange={setDialogOpen}>
-      <Tooltip label="단축키 도움말 (?)" side="top">
-        <button
-          ref={triggerRef}
-          type="button"
-          onClick={() => openFrom(triggerRef.current)}
-          aria-label="단축키 도움말 열기"
-          data-testid="shortcut-help-trigger"
-          className="tap-target flex size-control-sm items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring"
-        >
-          <CircleHelp className="size-4" aria-hidden="true" />
-        </button>
-      </Tooltip>
+      <IconButton
+        ref={triggerRef}
+        size="sm"
+        label="단축키 도움말 열기"
+        tooltip="단축키 도움말 (?)"
+        tooltipSide="top"
+        onClick={() => openFrom(triggerRef.current)}
+        data-testid="shortcut-help-trigger"
+        className="tap-target rounded-sm text-ink-muted"
+      >
+        <CircleHelp className="size-4" aria-hidden="true" />
+      </IconButton>
 
       {/* 설명 문장은 걷었다(시안 장면 2): 이 창의 이름은 제목이 말하고, 묶음 머리 · 줄이 내용을 말한다.
           Radix 는 Description 이 없으면 aria-describedby 를 비우라고 한다. 열리면 캐럿은 찾기 칸에 선다:

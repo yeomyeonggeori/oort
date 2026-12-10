@@ -51,6 +51,7 @@ import { resolveWorkbenchKey, type KeyPlatform } from "@momo/core/features/workb
 import { PANE_MARK_LABEL, rowMark, type PaneMark } from "@momo/core/features/workbench/paneStatus";
 import { SessionStateChip } from "@/features/sidebar/SessionStateChip";
 import "./sessionList.css";
+import { IconButton } from "@/design/ui/icon-button";
 import { Tooltip } from "@/design/ui/tooltip";
 
 // Reading this as: 작업 탭 세션 목록(시안 ① `.slist`) for internal team users on
@@ -350,10 +351,11 @@ export const SessionList = forwardRef<SessionListHandle, SessionListProps>(funct
         {/* 시안의 「⌘J 이동」은 저장소 머리에 있었다. 머리를 숨기는 저장소 하나일 때도 보이게 제목 옆에 둔다. */}
         <kbd aria-hidden title="세션 목록으로 이동">⌘J</kbd>
         <div className="sl-r">
-          <button
-            type="button"
-            className="sl-ibtn press focus-visible:focus-ring"
-            aria-label="세션 찾기"
+          <IconButton
+            size="default"
+            className="sl-ibtn"
+            label="세션 찾기"
+            tooltipSide="bottom"
             aria-pressed={searchOpen}
             data-testid="session-list-search-toggle"
             onClick={() => {
@@ -366,19 +368,20 @@ export const SessionList = forwardRef<SessionListHandle, SessionListProps>(funct
               }
             }}
           >
-            <Search />
-          </button>
+            <Search aria-hidden="true" />
+          </IconButton>
           <DropdownMenu>
             <Tooltip label={`묶기: ${SESSION_GROUPING_LABEL[prefs.grouping]}`} side="bottom">
               <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  className="sl-ibtn press focus-visible:focus-ring"
-                  aria-label={`묶기: ${SESSION_GROUPING_LABEL[prefs.grouping]}`}
+                <IconButton
+                  size="default"
+                  className="sl-ibtn"
+                  label={`묶기: ${SESSION_GROUPING_LABEL[prefs.grouping]}`}
+                  tooltip={false}
                   data-testid="session-list-grouping"
                 >
-                  <Layers />
-                </button>
+                  <Layers aria-hidden="true" />
+                </IconButton>
               </DropdownMenuTrigger>
             </Tooltip>
             <DropdownMenuContent align="end" data-testid="session-list-grouping-menu">

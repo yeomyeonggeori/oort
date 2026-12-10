@@ -48,6 +48,8 @@ const ROLE: Record<string, "control" | "filled" | "container"> = {
   //           destructive·secondary·outline) 채움 없는 ghost 다. 경계를 들이면
   //           「outline 테두리는 텍스트 입력 그릇에만」이 깨진다 — 아래 단정이 잰다.
   "button.tsx": "filled",
+  // 공용 아이콘 단추(DS-12 #6080): `Button`의 채움·조용한 변형을 그대로 감싸므로 경계를 들지 않는다.
+  "icon-button.tsx": "filled",
   // 세그먼트(트랙 `surface-muted` + 고른 칸 `surface` 채움)와 스위치(켬 잉크 채움, 끔
   // `line-strong` 채움 3:1)도 어포던스가 경계가 아니라 채움이다(#3578 S1).
   "segmented-control.tsx": "filled",

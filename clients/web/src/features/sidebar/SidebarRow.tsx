@@ -23,6 +23,7 @@ import type {
   SidebarDragHandleProps,
   SidebarDropZoneProps,
 } from "./sidebarDnd";
+import { IconButton } from "@/design/ui/icon-button";
 import { Tooltip } from "@/design/ui/tooltip";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
@@ -317,20 +318,21 @@ export function SidebarRow({
     );
 
   const closeButton = showClose ? (
-    <Tooltip label={formatMessage(DM_CLOSE_KEY)} side="bottom" className="absolute right-2 top-1/2 -translate-y-1/2">
-      <button
-        type="button"
-        tabIndex={-1}
-        onClick={onClose}
-        aria-label={closeLabel ?? formatMessage(DM_CLOSE_KEY)}
-        data-testid="dm-close"
-        // 자리: 오른쪽 8px(`right-2`) × 24px(`size-6`). `tokens.css` 의 `sidebar-row` 가 같은 숫자에서 이름의
-        // 오른쪽 끝(36px = 24 + 8 + 간격 4)을 도출하므로 둘은 함께 움직인다(소스 시험이 36 을 잰다).
-        className="press flex size-6 items-center justify-center rounded-sm text-ink-muted hover:bg-surface-pressed hover:text-ink focus-visible:focus-ring"
-      >
-        <X className="size-4" aria-hidden="true" />
-      </button>
-    </Tooltip>
+    <IconButton
+      size="sm"
+      tabIndex={-1}
+      onClick={onClose}
+      label={closeLabel ?? formatMessage(DM_CLOSE_KEY)}
+      tooltip={formatMessage(DM_CLOSE_KEY)}
+      tooltipSide="bottom"
+      tooltipClassName="absolute right-2 top-1/2 -translate-y-1/2"
+      data-testid="dm-close"
+      // 자리: 오른쪽 8px(`right-2`) × 24px(`size-6`). `tokens.css` 의 `sidebar-row` 가 같은 숫자에서 이름의
+      // 오른쪽 끝(36px = 24 + 8 + 간격 4)을 도출하므로 둘은 함께 움직인다(소스 시험이 36 을 잰다).
+      className="size-6 rounded-sm text-ink-muted hover:bg-surface-pressed hover:text-ink"
+    >
+      <X className="size-4" aria-hidden="true" />
+    </IconButton>
   ) : null;
   // 링크와 X 는 **같은 트리거 상자 안**에 선다: X 위의 우클릭도 행 메뉴를 연다.
   const body = closeButton ? (

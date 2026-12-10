@@ -8,6 +8,7 @@ import {
   dmReopenKeyFor,
 } from "@momo/core/features/sidebar/dmVisibility";
 import { Button } from "@/design/ui/button";
+import { IconButton } from "@/design/ui/icon-button";
 import {
   Dialog,
   DialogContent,
@@ -57,17 +58,18 @@ export function DmClosedMenu({
       <DropdownMenu onOpenChange={onOpenChange}>
         <Tooltip label={formatMessage("sidebar.dms.menuLabel")} side="bottom">
           <DropdownMenuTrigger asChild>
-            <button
+            <IconButton
               ref={trigger}
-              type="button"
-              aria-label={formatMessage("sidebar.dms.menuLabel")}
+              size="sm"
+              label={formatMessage("sidebar.dms.menuLabel")}
+              tooltip={false}
               data-section-action=""
               data-testid="dm-section-menu"
               data-closed-count={items.length}
-              className="tap-target flex size-control-sm items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring"
+              className="tap-target rounded-sm text-ink-muted"
             >
               <MoreHorizontal className="size-4" aria-hidden="true" />
-            </button>
+            </IconButton>
           </DropdownMenuTrigger>
         </Tooltip>
         <DropdownMenuContent align="end" data-testid="dm-section-menu-content">
