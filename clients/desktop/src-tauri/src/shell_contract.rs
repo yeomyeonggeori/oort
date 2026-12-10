@@ -252,10 +252,12 @@ fn app_commands_are_gated_by_the_capability() {
         .resolve_access("dock_badge_set", "other", "other", &local)
         .is_none());
     // The banner pair that reports a click (#5059) is the main window's alone too. The click
-    // itself is an event the window listens to, which `core:default` already allows.
+    // itself is an event the window listens to, which `core:default` already allows. So is the
+    // way to 시스템 설정 › 알림 (#2684).
     for command in [
         "notification_click_supported",
         "notification_show_clickable",
+        "notification_settings_open",
     ] {
         assert!(
             authority

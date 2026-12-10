@@ -27,11 +27,11 @@ import {
   font,
   line,
   radius,
-  slopTo,
   space,
   TOUCH_TARGET,
   type Palette,
 } from '../../design/tokens';
+import {OutlineButton, PrimaryButton, Sentence} from '../../design/atoms';
 import { usePalette, useStyles } from '../../design/theme';
 import {
   CONV_ICONS,
@@ -53,8 +53,14 @@ import { AttachmentViewer } from './AttachmentViewer';
 import { VideoPosterCard } from './VideoPosterCard';
 import {useHeroSources} from './heroSource';
 import type {StageRect} from '@momo/core/lib/stageTransition';
-import { saveNoticeKey, useSaveAttachment, type SaveAttachment } from './useSaveAttachment';
-import { useShareAttachment, type DownloadState } from './useShareAttachment';
+import {
+  actionFailureMessageKey,
+  downloadFailureMessageKey,
+  downloadProgressPercent,
+  fileCardHeaderAria,
+  type FileCardState,
+} from './fileCardModel';
+import {useFileCard} from './fileCardStore';
 import { themeFileCardIds } from '@momo/core/design/themeFileCard';
 import { ThemeFileCard } from './ThemeFileCard';
 
@@ -65,14 +71,16 @@ import { ThemeFileCard } from './ThemeFileCard';
 //   · 8MB 이하의 안전한 래스터 이미지: **테두리 없는 인라인 그림**. 한 장은 폭 280 ·
 //     높이 320 안에서 비율을 지키고, 여러 장은 정사각 격자(2~4장 2열, 5장부터 3열).
 //     파일명·타입·크기 줄이 없다. 탭하면 전체 화면 보기(좌우로 넘기고, 공유한다).
-//   · SVG·큰 이미지·나머지 파일(PDF 포함): 컴팩트 카드. 탭하면 앱 캐시로 스트리밍한
-//     파일을 iOS 공유시트에 넘긴다(「공유」 — 앞 판 그대로). 오른쪽 ↓ 는 **「저장」** 이다(#5209):
-//     사진·영상은 사진 보관함에 바로 추가하고, 그 밖의 파일은 파일 앱에서 위치를 골라 거기에 복사한다.
+//   · SVG·큰 이미지·나머지 파일(PDF 포함): 컴팩트 카드(QA 시안 12-09 Q2 ①~④, #6675).
+//     장면 ①에서 누르면 진행 표시와 함께 앱 캐시로 내려받고(장면 ②), 받은 뒤 「열기」 · 「공유」 ·
+//     「파일에 저장」(큰 사진은 「사진에 저장」)을 나눠 보여 준다(장면 ③). 「열기」는 앱 안 미리보기(QuickLook)로
+//     열고 미지원 형식은 「다른 앱으로 열기」로 잇는다. 시스템 창을 닫아도 「받았어요」를 지키고, 실패는 까닭과
+//     「다시」로 보여 준다(장면 ④).
 //   · 영상(mp4·mov·m4v, #5208): 앱 안에서 바로 재생한다. 보낸 기기가 포스터를 만들었으면 **포스터 카드**(`VideoPosterCard.tsx` —
 //     사진처럼 테두리 없는 그림, 한가운데 재생 표지, 오른쪽 아래 길이), 아니면 파일 카드의 모양에 **영상기 아이콘 · 길이 · ▶**.
 //     탭하면 사진과 같은 전체 화면 보기에서 구간 읽기로 재생이 시작된다(사진과 섞인 묶음은 한 줄로 넘긴다). 앱이 못 읽는 영상(WebM)만
-//     위 파일 카드로 남는다(아이콘은 영상기다 — 문서 아이콘이 아니다): 탭은 공유시트, ↓ 는 파일 앱(보관함이 WebM 을 못 받는다). 재생되는 영상의
-//     「저장」은 전체 화면 보기의 [저장]이 맡는다(#5209) — 그 카드에는 ↓ 가 없고 ▶ 가 선다.
+//     위 파일 카드로 남는다(아이콘은 영상기다 — 문서 아이콘이 아니다): 먼저 내려받은 뒤 「열기」 · 「공유」 · 「파일에 저장」을
+//     보여 준다. 재생되는 영상의 「저장」은 전체 화면 보기의 [저장]이 맡는다(#5209) — 그 카드에는 ▶ 가 선다.
 //
 // 이름은 `attachmentDisplayName` 만 거친다: 무작위 토큰 같은 이름은 「이미지」
 // 「PDF 문서」 「파일」로 갈음한다. 웹의 같은 이슈(#3820)와 같은 규칙이다.
@@ -274,101 +282,70 @@ function ImageTile({
   );
 }
 
-function DownloadStatus({
-  state,
-  saving,
-  lastBy,
-  onRetrySave,
-  gesture,
-}: {
-  state: DownloadState;
-  saving: SaveAttachment;
-  /** 마지막으로 누른 것 — 카드(공유)와 ↓(저장)의 상태가 한 줄을 나눠 쓴다. */
-  lastBy: 'save' | 'share';
-  /** 저장 실패 줄을 누르면 하는 일 — ↓ 와 같은 저장이다(`FileCard` 의 `onSave`). */
-  onRetrySave: (event?: GestureResponderEvent) => void;
-  gesture?: AttachmentGesture;
-}): React.JSX.Element {
+function FileCardStatusLine({state}: {state: FileCardState}): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
-  const savedLast = lastBy === 'save';
-  const key = savedLast ? saveNoticeKey(saving.state) : null;
-  if (key !== null) {
-    const text = formatMessage(key);
-    // 「· 동사」 줄은 누르면 그 일을 한다(#5273): 거부 → 설정 열기, 실패 → 다시 저장. 나머지(하는 중·영수증)는 읽기만 한다.
-    // 저장 실패 줄을 눌러도 카드가 쥐고 있던 탭(공유 시트)이 열리지 않는다 — 이 줄이 탭을 쥔다.
-    if (saving.state.status === 'denied') {
-      return (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={text}
-          hitSlop={{ top: slopTo(line.meta), bottom: slopTo(line.meta) }}
-          onPress={saving.openSettings}
-          testID="attachment-save-settings"
-        >
-          <Text style={styles.downloadIdle} testID="attachment-save-status">
-            {text}
-          </Text>
-        </Pressable>
-      );
-    }
-    if (saving.state.status === 'failed') {
-      return (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={text}
-          hitSlop={{ top: slopTo(line.meta), bottom: slopTo(line.meta) }}
-          // ↓ 와 같은 규율: 길게 누르기는 메시지 메뉴의 것이고, 그 뒤에 따라오는 탭은 저장을 시작하지 않는다(`onSave`).
-          {...gesture?.pressTiming}
-          onLongPress={gesture?.onLongPress}
-          onPress={onRetrySave}
-          testID="attachment-save-retry"
-        >
-          <Text style={styles.downloadFailed} testID="attachment-save-status">
-            {text}
-          </Text>
-        </Pressable>
-      );
-    }
+
+  if (state.phase === 'downloading') {
+    const percent = downloadProgressPercent(state.progress);
     return (
-      <Text style={styles.downloadBusy} testID="attachment-save-status">
-        {text}
-      </Text>
-    );
-  }
-  // 마지막으로 ↓ 를 눌렀으면 이 줄은 저장의 것이다. 앞서 공유가 남긴 실패(`state`)는 저장의 영수증이 걷힌 뒤에 되살아나지 않는다.
-  if (savedLast) {
-    return (
-      <Text style={styles.downloadIdle} testID="attachment-download-idle">
-        {formatMessage(ATTACH_COPY.download)}
-      </Text>
-    );
-  }
-  if (state.status === 'downloading') {
-    const percent =
-      state.progress === null ? null : Math.round(state.progress * 100);
-    return (
-      <Text style={styles.downloadBusy} testID="attachment-downloading">
+      <Sentence style={styles.downloadBusy} testID="attachment-downloading">
         {percent === null
-          ? formatMessage(ATTACH_COPY.downloading)
-          : formatMessage('attachments.status.downloadingPercent', { percent })}
-      </Text>
+          ? formatMessage('mobile.fileCard.downloading')
+          : formatMessage('mobile.fileCard.downloadingPercent', {percent})}
+      </Sentence>
     );
   }
-  if (state.status === 'failed') {
+
+  // 장면 ④ 실패 까닭은 좁은 머리 칸 대신 카드 전체 폭의 failedFooter 에 띄워 여러 줄 깨짐을 막는다(#6675).
+  if (state.phase === 'failed') {
+    return null;
+  }
+
+  if (state.phase === 'ready') {
+    if (state.notice?.kind === 'opening') {
+      return (
+        <Sentence style={styles.downloadBusy} testID="attachment-action-status">
+          {formatMessage('mobile.fileCard.opening')}
+        </Sentence>
+      );
+    }
+    if (state.notice?.kind === 'sharing') {
+      return (
+        <Sentence style={styles.downloadBusy} testID="attachment-action-status">
+          {formatMessage('mobile.fileCard.sharing')}
+        </Sentence>
+      );
+    }
+    if (state.notice?.kind === 'saving') {
+      return (
+        <Sentence style={styles.downloadBusy} testID="attachment-save-status">
+          {formatMessage('mobile.attachmentSave.saving')}
+        </Sentence>
+      );
+    }
+    if (state.notice?.kind === 'saved') {
+      return (
+        <Sentence style={styles.downloadOk} testID="attachment-save-status">
+          {formatMessage(
+            state.notice.route === 'photos'
+              ? 'mobile.attachmentSave.savedToPhotos'
+              : 'mobile.attachmentSave.savedToFiles',
+          )}
+        </Sentence>
+      );
+    }
     return (
-      <Text style={styles.downloadFailed} testID="attachment-download-failed">
-        {formatMessage('attachments.status.pairDot', {
-          first: formatMessage(ATTACH_COPY.downloadFailed),
-          second: formatMessage(ATTACH_COPY.retry),
-        })}
-      </Text>
+      <Sentence style={styles.downloadOk} testID="attachment-download-ready">
+        {formatMessage('mobile.fileCard.downloaded')}
+      </Sentence>
     );
   }
+
   return (
-    <Text style={styles.downloadIdle} testID="attachment-download-idle">
-      {formatMessage(ATTACH_COPY.download)}
-    </Text>
+    <Sentence style={styles.downloadIdle} testID="attachment-download-idle">
+      {formatMessage('mobile.fileCard.download')}
+    </Sentence>
   );
 }
 
@@ -384,7 +361,7 @@ function FileCard({
   channelId: string;
   attachment: MessageAttachment;
   gesture?: AttachmentGesture;
-  /** 앱 안에서 재생하는 영상일 때만 온다 — 누르면 공유시트 대신 전체 화면 재생이 열린다(#5208). */
+  /** 앱 안에서 재생하는 영상일 때만 온다 — 누르면 전체 화면 재생이 열린다(#5208). */
   onPlay?: () => void;
   /** 파일 칸 폭 상한(pt, #6188). 토큰(250)보다 좁을 때만 걸린다. */
   maxWidth?: number;
@@ -393,24 +370,22 @@ function FileCard({
   const palette = usePalette();
   const formatMessage = useFormatMessage();
   const label = attachmentDisplayName(formatMessage, attachment);
-  const [download, share] = useShareAttachment(
-    workspaceId,
-    channelId,
-    attachment,
-  );
-  const saving = useSaveAttachment(workspaceId, channelId, attachment);
-  const { save: startSave } = saving;
-  const [lastBy, setLastBy] = useState<'save' | 'share'>('share');
-  const savingNow = saving.state.status === 'working';
-  const busy = download.status === 'downloading' || savingNow;
+  const meta = attachmentMetaLine(formatMessage, attachment);
+  const card = useFileCard(workspaceId, channelId, attachment, {enabled: onPlay === undefined});
+  const isVideo = isVideoAttachment(attachment);
+  const duration = attachmentMediaOf(attachment);
+
+  const openLabel = formatMessage('mobile.fileCard.open');
+  const shareLabel = formatMessage('mobile.fileCard.share');
   const saveLabel = formatMessage(
-    saving.route === 'photos'
+    card.saveRoute === 'photos'
       ? 'mobile.attachmentSave.toPhotos'
       : 'mobile.attachmentSave.toFiles',
   );
-  const isVideo = isVideoAttachment(attachment);
+  const retryLabel = formatMessage('mobile.fileCard.retry');
+  const retryAriaLabel = formatMessage('mobile.fileCard.retryNamed', {name: label});
 
-  const onPress = useCallback(
+  const onHeaderPress = useCallback(
     (event?: GestureResponderEvent) => {
       event?.stopPropagation();
       if (gesture?.consumeTap()) return;
@@ -418,137 +393,262 @@ function FileCard({
         onPlay();
         return;
       }
-      if (savingNow) return;
-      setLastBy('share');
-      share();
+      if (card.busy) return;
+      if (card.state.phase === 'ready') {
+        card.open();
+        return;
+      }
+      card.download();
     },
-    [gesture, onPlay, savingNow, share],
+    [card, gesture, onPlay],
   );
-  // ↓ 는 「저장」이다(#5209). 카드 탭(공유)과 같은 규율: 길게 누르기는 메시지 메뉴의 것이고, 그 뒤에 따라오는 탭은 행동을 시작하지 않는다.
-  // 앱 안에서 재생하는 영상 카드에는 ↓ 가 없다(▶ 가 선다) — 그 영상의 저장은 전체 화면 보기의 [저장]이다.
-  const onSave = useCallback(
-    (event?: GestureResponderEvent) => {
+
+  const runAction = useCallback(
+    (run: () => void, event?: GestureResponderEvent) => {
       event?.stopPropagation();
       if (gesture?.consumeTap()) return;
-      if (busy) return;
-      setLastBy('save');
-      startSave();
+      run();
     },
-    [busy, gesture, startSave],
+    [gesture],
   );
-  const duration = attachmentMediaOf(attachment);
+
+  const onOpen = useCallback(
+    (event?: GestureResponderEvent) => runAction(card.open, event),
+    [card.open, runAction],
+  );
+  const onShare = useCallback(
+    (event?: GestureResponderEvent) => runAction(card.share, event),
+    [card.share, runAction],
+  );
+  const onSave = useCallback(
+    (event?: GestureResponderEvent) => runAction(card.save, event),
+    [card.save, runAction],
+  );
+  const onRetryDownload = useCallback(
+    (event?: GestureResponderEvent) => runAction(card.download, event),
+    [card.download, runAction],
+  );
+  const onRetryAction = useCallback(
+    (event?: GestureResponderEvent) => runAction(card.retryAction, event),
+    [card.retryAction, runAction],
+  );
+  const onOpenSettings = useCallback(
+    (event?: GestureResponderEvent) => runAction(card.openSettings, event),
+    [card.openSettings, runAction],
+  );
+
+  const progressPercent =
+    card.state.phase === 'downloading' ? downloadProgressPercent(card.state.progress) : null;
+  const progressFillWidth = {
+    width: (progressPercent === null ? '35%' : `${Math.max(4, progressPercent)}%`) as `${number}%`,
+  };
+  const readyNotice = card.state.phase === 'ready' ? card.state.notice : null;
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={
-        onPlay !== undefined
-          ? duration === null
-            ? formatMessage('attachments.video.cardLabelNoDuration', { name: label })
-            : formatMessage('attachments.video.cardLabel', {
-                name: label,
-                duration: formatVideoDuration(duration.durationMs),
-              })
-          : formatMessage('attachments.card.aria', {
-              label,
-              meta: attachmentMetaLine(formatMessage, attachment),
-              state:
-                download.status === 'failed'
-                  ? formatMessage('attachments.announce.pair', {
-                      first: formatMessage(ATTACH_COPY.downloadFailed),
-                      second: formatMessage(ATTACH_COPY.retry),
-                    })
-                  : download.status === 'downloading'
-                  ? formatMessage(ATTACH_COPY.downloading)
-                  : formatMessage('attachments.card.stateIdle'),
-            })
-      }
-      // 안쪽 ↓ 단추는 VoiceOver 에 따로 서지 않는다(카드가 하나의 요소다) — 저장은 로터의 동작으로 간다. 재생 카드에는 ↓ 가 없어 동작도 없다.
-      accessibilityActions={onPlay === undefined ? [{ name: 'save', label: saveLabel }] : undefined}
-      onAccessibilityAction={event => {
-        if (event.nativeEvent.actionName === 'save') onSave();
-      }}
-      accessibilityState={{ busy }}
-      {...gesture?.pressTiming}
-      onLongPress={gesture?.onLongPress}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.item,
-        styles.fileCard,
+    <View
+      style={[
+        styles.fileCardOuter,
         maxWidth !== undefined && maxWidth < CONV.fileMaxWidth ? {maxWidth} : null,
-        pressed && styles.pressed,
       ]}
-      testID="attachment-item"
+      testID="attachment-file-card"
     >
-      <View style={styles.fileIcon} testID="attachment-card-icon">
-        {isImageMime(attachment.mime) ? (
-          <Text style={styles.fileIconText}>▧</Text>
-        ) : isVideo ? (
-          // 영상은 문서 아이콘이 아니다(#5208). 포스터가 없는 영상도 영상기로 읽힌다.
-          <Image
-            source={VIDEO_ICONS.video}
-            style={[styles.videoGlyph, { tintColor: palette.textMuted }]}
-            testID="attachment-card-video-icon"
-          />
-        ) : (
-          <Image
-            source={CONV_ICONS.file}
-            style={[styles.fileGlyph, { tintColor: palette.textMuted }]}
-          />
-        )}
-      </View>
-      <View style={styles.metaRow}>
-        <View style={styles.metaText}>
-          <FileName name={label} />
-          <Text style={styles.fileMeta} testID="attachment-meta">
-            {attachmentMetaLine(formatMessage, attachment)}
-          </Text>
-          {onPlay === undefined ? (
-            <DownloadStatus
-              state={download}
-              saving={saving}
-              lastBy={lastBy}
-              onRetrySave={onSave}
-              gesture={gesture}
-            />
-          ) : null}
-        </View>
-        {onPlay !== undefined ? (
-          <View style={styles.downloadMark}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          onPlay !== undefined
+            ? duration === null
+              ? formatMessage('attachments.video.cardLabelNoDuration', {name: label})
+              : formatMessage('attachments.video.cardLabel', {
+                  name: label,
+                  duration: formatVideoDuration(duration.durationMs),
+                })
+            : fileCardHeaderAria(formatMessage, {label, meta, state: card.state})
+        }
+        accessibilityState={{busy: onPlay === undefined ? card.busy : false}}
+        {...gesture?.pressTiming}
+        onLongPress={gesture?.onLongPress}
+        onPress={onHeaderPress}
+        style={({pressed}) => [styles.fileCardHeader, pressed && styles.pressed]}
+        testID="attachment-item"
+      >
+        <View style={styles.fileIcon} testID="attachment-card-icon">
+          {isImageMime(attachment.mime) ? (
+            <Text style={styles.fileIconText}>▧</Text>
+          ) : isVideo ? (
+            // 영상은 문서 아이콘이 아니다(#5208). 포스터가 없는 영상도 영상기로 읽힌다.
             <Image
-              source={VIDEO_ICONS.play}
-              style={[styles.playGlyph, { tintColor: palette.textMuted }]}
-              testID="attachment-card-play"
+              source={VIDEO_ICONS.video}
+              style={[styles.videoGlyph, {tintColor: palette.textMuted}]}
+              testID="attachment-card-video-icon"
+            />
+          ) : (
+            <Image
+              source={CONV_ICONS.file}
+              style={[styles.fileGlyph, {tintColor: palette.textMuted}]}
+            />
+          )}
+        </View>
+        <View style={styles.metaRow}>
+          <View style={styles.metaText}>
+            <FileName name={label} />
+            <Text style={styles.fileMeta} testID="attachment-meta">
+              {meta}
+            </Text>
+            {onPlay === undefined ? <FileCardStatusLine state={card.state} /> : null}
+          </View>
+          {onPlay !== undefined ? (
+            <View style={styles.downloadMark}>
+              <Image
+                source={VIDEO_ICONS.play}
+                style={[styles.playGlyph, {tintColor: palette.textMuted}]}
+                testID="attachment-card-play"
+              />
+            </View>
+          ) : (
+            <View
+              style={styles.downloadMark}
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            >
+              {card.state.phase === 'ready' ? (
+                <Image
+                  source={CONV_ICONS.check}
+                  style={[styles.checkGlyph, {tintColor: palette.ok}]}
+                  testID="attachment-ready-check"
+                />
+              ) : (
+                <Text
+                  style={[
+                    styles.downloadMarkText,
+                    card.state.phase === 'failed' && styles.downloadMarkFailed,
+                  ]}
+                >
+                  {card.state.phase === 'downloading'
+                    ? '…'
+                    : card.state.phase === 'failed'
+                    ? '↻'
+                    : '↓'}
+                </Text>
+              )}
+            </View>
+          )}
+        </View>
+      </Pressable>
+
+      {onPlay === undefined && card.state.phase === 'downloading' ? (
+        <View
+          style={styles.progressWrap}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          testID="attachment-progress-track"
+        >
+          <View style={styles.progressTrack}>
+            <View
+              style={[styles.progressFill, progressFillWidth]}
+              testID="attachment-progress-fill"
             />
           </View>
-        ) : (
-          <Pressable
-            accessibilityLabel={saveLabel}
-            accessibilityRole="button"
-            accessibilityState={{ busy: savingNow, disabled: busy }}
-            disabled={busy}
-            hitSlop={{ left: slopTo(space.xl), right: slopTo(space.xl) }}
+        </View>
+      ) : null}
+
+      {onPlay === undefined && card.state.phase === 'ready' ? (
+        <View style={styles.readyFooter} testID="attachment-ready-actions">
+          <View style={styles.actionRow}>
+            <PrimaryButton
+              size="small"
+              label={openLabel}
+              accessibilityLabel={formatMessage('mobile.fileCard.openNamed', {name: label})}
+              busy={readyNotice?.kind === 'opening'}
+              disabled={card.busy && readyNotice?.kind !== 'opening'}
+              {...gesture?.pressTiming}
+              onLongPress={gesture?.onLongPress}
+              onPress={onOpen}
+              testID="attachment-card-open"
+            />
+            <OutlineButton
+              size="small"
+              onCard
+              label={shareLabel}
+              accessibilityLabel={formatMessage('mobile.fileCard.shareNamed', {name: label})}
+              busy={readyNotice?.kind === 'sharing'}
+              disabled={card.busy && readyNotice?.kind !== 'sharing'}
+              {...gesture?.pressTiming}
+              onLongPress={gesture?.onLongPress}
+              onPress={onShare}
+              testID="attachment-card-share"
+            />
+            <OutlineButton
+              size="small"
+              onCard
+              label={saveLabel}
+              accessibilityLabel={formatMessage(
+                card.saveRoute === 'photos'
+                  ? 'mobile.fileCard.saveToPhotosNamed'
+                  : 'mobile.fileCard.saveToFilesNamed',
+                {name: label},
+              )}
+              busy={readyNotice?.kind === 'saving'}
+              disabled={card.busy && readyNotice?.kind !== 'saving'}
+              {...gesture?.pressTiming}
+              onLongPress={gesture?.onLongPress}
+              onPress={onSave}
+              testID="attachment-card-save"
+            />
+          </View>
+          {readyNotice?.kind === 'failed' ? (
+            <View style={styles.noticeBlock} testID="attachment-action-notice">
+              <Sentence style={styles.downloadFailed} testID="attachment-action-error">
+                {formatMessage(actionFailureMessageKey(readyNotice.reason))}
+              </Sentence>
+              <OutlineButton
+                size="small"
+                onCard
+                label={retryLabel}
+                accessibilityLabel={retryAriaLabel}
+                {...gesture?.pressTiming}
+                onLongPress={gesture?.onLongPress}
+                onPress={onRetryAction}
+                testID="attachment-action-retry"
+              />
+            </View>
+          ) : null}
+          {readyNotice?.kind === 'photos_denied' ? (
+            <View style={styles.noticeBlock} testID="attachment-save-denied-box">
+              <Sentence style={styles.downloadFailed} testID="attachment-save-status">
+                {formatMessage('mobile.fileCard.photosDenied')}
+              </Sentence>
+              <OutlineButton
+                size="small"
+                onCard
+                label={formatMessage('mobile.fileCard.openSettings')}
+                {...gesture?.pressTiming}
+                onLongPress={gesture?.onLongPress}
+                onPress={onOpenSettings}
+                testID="attachment-save-settings"
+              />
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
+      {onPlay === undefined && card.state.phase === 'failed' ? (
+        <View style={styles.failedFooter} testID="attachment-failed-actions">
+          <Sentence style={styles.downloadFailed} testID="attachment-download-failed">
+            {formatMessage(downloadFailureMessageKey(card.state.reason))}
+          </Sentence>
+          <OutlineButton
+            size="small"
+            onCard
+            label={retryLabel}
+            accessibilityLabel={retryAriaLabel}
             {...gesture?.pressTiming}
             onLongPress={gesture?.onLongPress}
-            onPress={onSave}
-            style={styles.downloadMark}
-            testID="attachment-card-save"
-          >
-            <Text style={styles.downloadMarkText}>
-              {savingNow
-                ? '…'
-                : saving.state.status === 'saved'
-                ? '✓'
-                : download.status === 'downloading'
-                ? '…'
-                : download.status === 'failed'
-                ? '↻'
-                : '↓'}
-            </Text>
-          </Pressable>
-        )}
-      </View>
-    </Pressable>
+            onPress={onRetryDownload}
+            testID="attachment-download-retry"
+          />
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -754,28 +854,27 @@ const buildStyles = (color: Palette) =>
   StyleSheet.create({
     list: { paddingTop: space.xs, gap: space.sm },
     muted: { opacity: 0.7 },
-    item: {
-      width: '100%',
-      minHeight: TOUCH_TARGET,
-      borderRadius: radius.md,
-    },
     /**
-     * 파일 카드 — 시안 A `.a-file{display:flex;gap:11px;background:var(--surface);
-     * border-radius:16px;padding:10px 12px;box-shadow:var(--sh1);border:1px solid
-     * var(--line);max-width:250px}` (DS2-4 #2716).
+     * 파일 카드 — 시안 A `.a-file` 틀 위에 QA 시안 12-09 Q2 ①~④ 상태·동작을 올린다(#6675).
      */
-    fileCard: {
+    fileCardOuter: {
+      width: '100%',
       maxWidth: CONV.fileMaxWidth,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: CONV.fileGap,
-      paddingVertical: CONV.filePadY,
-      paddingHorizontal: CONV.filePadX,
       borderRadius: CONV.fileRadius,
       borderWidth: 1,
       borderColor: color.border,
       backgroundColor: color.surface,
       boxShadow: color.elevationRest,
+      overflow: 'hidden',
+    },
+    fileCardHeader: {
+      width: '100%',
+      minHeight: TOUCH_TARGET,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: CONV.fileGap,
+      paddingVertical: CONV.filePadY,
+      paddingHorizontal: CONV.filePadX,
     },
     pressed: { backgroundColor: color.surfacePressed },
     imageGroup: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
@@ -813,6 +912,7 @@ const buildStyles = (color: Palette) =>
       backgroundColor: color.surfaceMuted,
     },
     fileGlyph: { width: CONV_ICON_SIZE.file, height: CONV_ICON_SIZE.file },
+    checkGlyph: { width: CONV_ICON_SIZE.check, height: CONV_ICON_SIZE.check },
     videoGlyph: { width: VIDEO_ICON_SIZE.video, height: VIDEO_ICON_SIZE.video },
     playGlyph: { width: VIDEO_ICON_SIZE.play, height: VIDEO_ICON_SIZE.play },
     fileIconText: { fontSize: font.title, color: color.textMuted },
@@ -855,19 +955,64 @@ const buildStyles = (color: Palette) =>
       color: color.textMuted,
       fontVariant: ['tabular-nums'],
     },
+    downloadOk: {
+      fontSize: font.meta,
+      lineHeight: line.meta,
+      color: color.ok,
+    },
     downloadFailed: {
       fontSize: font.meta,
       lineHeight: line.meta,
       color: color.danger,
     },
-    // ↓ 는 「저장」 단추다(#5209): 카드 전체(공유)와 따로 눌린다. 높이는 44 이고 폭은 글리프 폭이다 — 가로 44 는 `hitSlop` 이 채운다
-    // (시안 250 폭 안에서 이름에 자리를 준다).
     downloadMark: {
       width: space.xl,
       height: TOUCH_TARGET,
       alignItems: 'center',
       justifyContent: 'center',
-      borderRadius: radius.sm,
     },
     downloadMarkText: { fontSize: font.title, color: color.textMuted },
+    downloadMarkFailed: { color: color.danger },
+    progressWrap: {
+      paddingHorizontal: space.md,
+      paddingBottom: space.sm,
+    },
+    progressTrack: {
+      height: space.xs,
+      width: '100%',
+      borderRadius: radius.pill,
+      backgroundColor: color.surfaceMuted,
+      overflow: 'hidden',
+    },
+    progressFill: {
+      height: '100%',
+      borderRadius: radius.pill,
+      backgroundColor: color.accent,
+    },
+    readyFooter: {
+      paddingHorizontal: space.md,
+      paddingTop: space.sm,
+      paddingBottom: space.md,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: color.border,
+      gap: space.sm,
+    },
+    actionRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: space.sm,
+    },
+    noticeBlock: {
+      alignItems: 'flex-start',
+      gap: space.xs,
+    },
+    failedFooter: {
+      paddingHorizontal: space.md,
+      paddingTop: space.sm,
+      paddingBottom: space.md,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: color.border,
+      alignItems: 'flex-start',
+      gap: space.xs,
+    },
   });

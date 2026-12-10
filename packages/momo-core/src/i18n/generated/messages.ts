@@ -11,6 +11,11 @@ export const messageKeys = [
   "activity.empty.mineHeadline",
   "activity.header.description",
   "activity.header.title",
+  "aiHub.attention.summaryUnsetDetail",
+  "aiHub.attention.summaryUnsetTitle",
+  "aiHub.attention.title",
+  "aiHub.attention.toolLoginDetail",
+  "aiHub.attention.toolLoginExpired",
   "aiHub.cohosted.promptLaterNote",
   "aiHub.hero.agentBrainPair",
   "aiHub.hero.answeringTitle",
@@ -55,6 +60,12 @@ export const messageKeys = [
   "aiHub.memory.whatControlsInSettings",
   "aiHub.memory.whatDmExcluded",
   "aiHub.memory.whatTitle",
+  "aiHub.modelsKeys.groupMineNote",
+  "aiHub.modelsKeys.keyMore",
+  "aiHub.modelsKeys.readOnlyFoot",
+  "aiHub.modelsKeys.summaryRestingReason",
+  "aiHub.modelsKeys.tableDescription",
+  "aiHub.modelsKeys.tableTitle",
   "aiHub.overview.agentsDescription",
   "aiHub.overview.callableEveryone",
   "aiHub.overview.callableOnePerson",
@@ -278,6 +289,13 @@ export const messageKeys = [
   "attachments.viewer.photoThumbLabel",
   "attachments.viewer.share",
   "attachments.viewer.zoomed",
+  "auth.callReady.hostOffline",
+  "auth.callReady.noHelper",
+  "auth.callReady.noQuestionFolder",
+  "auth.callReady.notDesktopApp",
+  "auth.callReady.notSigningDevice",
+  "auth.callReady.registeredElsewhere",
+  "auth.callReady.toolNotAllowed",
   "auth.claim.expired",
   "auth.claim.invalidLink",
   "auth.claim.passwordRecheck",
@@ -501,7 +519,9 @@ export const messageKeys = [
   "auth.personalCall.agentNotAllowed",
   "auth.personalCall.callDefault",
   "auth.personalCall.channelMemberOnly",
+  "auth.personalCall.classificationPending",
   "auth.personalCall.folderNotFound",
+  "auth.personalCall.groupDmConsent",
   "auth.personalCall.hostAmbiguous",
   "auth.personalCall.hostNotFound",
   "auth.personalCall.inputInvalid",
@@ -513,6 +533,7 @@ export const messageKeys = [
   "auth.personalCall.poolFull",
   "auth.personalCall.promptInvalid",
   "auth.personalCall.spawnDisabled",
+  "auth.personalCall.toolDisabled",
   "auth.phoneKey.title",
   "auth.phoneKeyAction.enroll",
   "auth.phoneKeyAction.openSettings",
@@ -1176,9 +1197,11 @@ export const messageKeys = [
   "chat.pending.sending",
   "chat.personalAgent.received",
   "chat.personalCall.channelAudience",
+  "chat.personalCall.destination",
   "chat.personalCall.dismiss",
   "chat.personalCall.dmAudience",
   "chat.personalCall.messageOnly",
+  "chat.personalCall.openDeviceSettings",
   "chat.personalCall.replayed",
   "chat.personalCall.retry",
   "chat.personalCall.retrying",
@@ -1433,15 +1456,20 @@ export const messageKeys = [
   "connect.phoneVerification.mismatchHint",
   "connect.phoneVerification.question",
   "connect.phoneVerification.safetyHint",
+  "connect.phoneWelcome.backToEntryHint",
   "connect.phoneWelcome.cameraDenied",
   "connect.phoneWelcome.cameraDeniedDetail",
   "connect.phoneWelcome.cameraHint",
-  "connect.phoneWelcome.detail",
+  "connect.phoneWelcome.enterByAddressOrInvite",
+  "connect.phoneWelcome.entryClaimUnsupported",
+  "connect.phoneWelcome.entryDetail",
+  "connect.phoneWelcome.entryPlaceholder",
+  "connect.phoneWelcome.entryTitle",
   "connect.phoneWelcome.line",
   "connect.phoneWelcome.linkFailed",
   "connect.phoneWelcome.scan",
+  "connect.phoneWelcome.scannerClose",
   "connect.phoneWelcome.settingsHint",
-  "connect.phoneWelcome.signInByAddress",
   "connect.rememberEmail.hint",
   "connect.rememberEmail.label",
   "connection.action.reconnectNow",
@@ -1754,15 +1782,20 @@ export const messageKeys = [
   "directory.wake.wokenLead",
   "downloads.action.open",
   "downloads.action.redownload",
+  "downloads.action.retryDownload",
   "downloads.action.reveal",
   "downloads.announcement.failed",
   "downloads.announcement.finished",
+  "downloads.announcement.missing",
   "downloads.button.done",
   "downloads.button.failed",
   "downloads.button.progress",
   "downloads.button.progressDone",
   "downloads.button.progressFailed",
   "downloads.button.title",
+  "downloads.card.downloaded",
+  "downloads.card.savedLocation",
+  "downloads.card.savedLocationNamed",
   "downloads.error.folderFailed",
   "downloads.error.notOpenable",
   "downloads.error.openFailed",
@@ -2536,6 +2569,38 @@ export const messageKeys = [
   "mobile.convSearch.searchAllLabel",
   "mobile.convSearch.searching",
   "mobile.convSearch.tooShort",
+  "mobile.fileCard.announceDownloaded",
+  "mobile.fileCard.announceFailed",
+  "mobile.fileCard.ariaDownloading",
+  "mobile.fileCard.ariaFailed",
+  "mobile.fileCard.ariaIdle",
+  "mobile.fileCard.ariaReady",
+  "mobile.fileCard.download",
+  "mobile.fileCard.downloaded",
+  "mobile.fileCard.downloading",
+  "mobile.fileCard.downloadingPercent",
+  "mobile.fileCard.failAuth",
+  "mobile.fileCard.failDownload",
+  "mobile.fileCard.failNoApp",
+  "mobile.fileCard.failOffline",
+  "mobile.fileCard.failOpen",
+  "mobile.fileCard.failSaveFiles",
+  "mobile.fileCard.failSavePhotos",
+  "mobile.fileCard.failShare",
+  "mobile.fileCard.failStorage",
+  "mobile.fileCard.failUnavailable",
+  "mobile.fileCard.open",
+  "mobile.fileCard.opening",
+  "mobile.fileCard.openNamed",
+  "mobile.fileCard.openSettings",
+  "mobile.fileCard.photosDenied",
+  "mobile.fileCard.retry",
+  "mobile.fileCard.retryNamed",
+  "mobile.fileCard.saveToFilesNamed",
+  "mobile.fileCard.saveToPhotosNamed",
+  "mobile.fileCard.share",
+  "mobile.fileCard.shareNamed",
+  "mobile.fileCard.sharing",
   "mobile.huddleBand.alone",
   "mobile.huddleBand.cancel",
   "mobile.huddleBand.lost",
@@ -4189,6 +4254,7 @@ export const messageKeys = [
   "settings.myTheme.unchanged",
   "settings.notifications.alwaysDetail",
   "settings.notifications.checking",
+  "settings.notifications.openSystemSettings",
   "settings.notifications.phoneDelayDescription",
   "settings.notifications.phoneDelayFiveMinutes",
   "settings.notifications.phoneDelayLabel",
@@ -5493,6 +5559,13 @@ export const argumentSpecs = {
   "activity.empty.mineHeadline": {},
   "activity.header.description": {},
   "activity.header.title": {},
+  "aiHub.attention.summaryUnsetDetail": {},
+  "aiHub.attention.summaryUnsetTitle": {},
+  "aiHub.attention.title": {},
+  "aiHub.attention.toolLoginDetail": {},
+  "aiHub.attention.toolLoginExpired": {
+    "tool": "string"
+  },
   "aiHub.cohosted.promptLaterNote": {},
   "aiHub.hero.agentBrainPair": {
     "brain": "string",
@@ -5545,6 +5618,12 @@ export const argumentSpecs = {
   "aiHub.memory.whatControlsInSettings": {},
   "aiHub.memory.whatDmExcluded": {},
   "aiHub.memory.whatTitle": {},
+  "aiHub.modelsKeys.groupMineNote": {},
+  "aiHub.modelsKeys.keyMore": {},
+  "aiHub.modelsKeys.readOnlyFoot": {},
+  "aiHub.modelsKeys.summaryRestingReason": {},
+  "aiHub.modelsKeys.tableDescription": {},
+  "aiHub.modelsKeys.tableTitle": {},
   "aiHub.overview.agentsDescription": {},
   "aiHub.overview.callableEveryone": {
     "count": "number"
@@ -5916,6 +5995,13 @@ export const argumentSpecs = {
   },
   "attachments.viewer.share": {},
   "attachments.viewer.zoomed": {},
+  "auth.callReady.hostOffline": {},
+  "auth.callReady.noHelper": {},
+  "auth.callReady.noQuestionFolder": {},
+  "auth.callReady.notDesktopApp": {},
+  "auth.callReady.notSigningDevice": {},
+  "auth.callReady.registeredElsewhere": {},
+  "auth.callReady.toolNotAllowed": {},
   "auth.claim.expired": {},
   "auth.claim.invalidLink": {},
   "auth.claim.passwordRecheck": {},
@@ -6205,7 +6291,9 @@ export const argumentSpecs = {
   "auth.personalCall.agentNotAllowed": {},
   "auth.personalCall.callDefault": {},
   "auth.personalCall.channelMemberOnly": {},
+  "auth.personalCall.classificationPending": {},
   "auth.personalCall.folderNotFound": {},
+  "auth.personalCall.groupDmConsent": {},
   "auth.personalCall.hostAmbiguous": {},
   "auth.personalCall.hostNotFound": {},
   "auth.personalCall.inputInvalid": {},
@@ -6217,6 +6305,7 @@ export const argumentSpecs = {
   "auth.personalCall.poolFull": {},
   "auth.personalCall.promptInvalid": {},
   "auth.personalCall.spawnDisabled": {},
+  "auth.personalCall.toolDisabled": {},
   "auth.phoneKey.title": {},
   "auth.phoneKeyAction.enroll": {},
   "auth.phoneKeyAction.openSettings": {},
@@ -7098,9 +7187,14 @@ export const argumentSpecs = {
   "chat.pending.sending": {},
   "chat.personalAgent.received": {},
   "chat.personalCall.channelAudience": {},
+  "chat.personalCall.destination": {
+    "host": "string",
+    "tool": "string"
+  },
   "chat.personalCall.dismiss": {},
   "chat.personalCall.dmAudience": {},
   "chat.personalCall.messageOnly": {},
+  "chat.personalCall.openDeviceSettings": {},
   "chat.personalCall.replayed": {},
   "chat.personalCall.retry": {},
   "chat.personalCall.retrying": {},
@@ -7449,15 +7543,20 @@ export const argumentSpecs = {
   "connect.phoneVerification.mismatchHint": {},
   "connect.phoneVerification.question": {},
   "connect.phoneVerification.safetyHint": {},
+  "connect.phoneWelcome.backToEntryHint": {},
   "connect.phoneWelcome.cameraDenied": {},
   "connect.phoneWelcome.cameraDeniedDetail": {},
   "connect.phoneWelcome.cameraHint": {},
-  "connect.phoneWelcome.detail": {},
+  "connect.phoneWelcome.enterByAddressOrInvite": {},
+  "connect.phoneWelcome.entryClaimUnsupported": {},
+  "connect.phoneWelcome.entryDetail": {},
+  "connect.phoneWelcome.entryPlaceholder": {},
+  "connect.phoneWelcome.entryTitle": {},
   "connect.phoneWelcome.line": {},
   "connect.phoneWelcome.linkFailed": {},
   "connect.phoneWelcome.scan": {},
+  "connect.phoneWelcome.scannerClose": {},
   "connect.phoneWelcome.settingsHint": {},
-  "connect.phoneWelcome.signInByAddress": {},
   "connect.rememberEmail.hint": {},
   "connect.rememberEmail.label": {},
   "connection.action.reconnectNow": {},
@@ -7897,11 +7996,15 @@ export const argumentSpecs = {
   "directory.wake.wokenLead": {},
   "downloads.action.open": {},
   "downloads.action.redownload": {},
+  "downloads.action.retryDownload": {},
   "downloads.action.reveal": {},
   "downloads.announcement.failed": {
     "name": "string"
   },
   "downloads.announcement.finished": {
+    "name": "string"
+  },
+  "downloads.announcement.missing": {
     "name": "string"
   },
   "downloads.button.done": {
@@ -7919,6 +8022,11 @@ export const argumentSpecs = {
     "activeCount": "number"
   },
   "downloads.button.title": {},
+  "downloads.card.downloaded": {},
+  "downloads.card.savedLocation": {},
+  "downloads.card.savedLocationNamed": {
+    "fileName": "string"
+  },
   "downloads.error.folderFailed": {},
   "downloads.error.notOpenable": {},
   "downloads.error.openFailed": {},
@@ -8952,6 +9060,68 @@ export const argumentSpecs = {
   },
   "mobile.convSearch.searching": {},
   "mobile.convSearch.tooShort": {},
+  "mobile.fileCard.announceDownloaded": {
+    "name": "string"
+  },
+  "mobile.fileCard.announceFailed": {
+    "name": "string",
+    "reason": "string"
+  },
+  "mobile.fileCard.ariaDownloading": {
+    "label": "string",
+    "meta": "string"
+  },
+  "mobile.fileCard.ariaFailed": {
+    "label": "string",
+    "meta": "string",
+    "reason": "string"
+  },
+  "mobile.fileCard.ariaIdle": {
+    "label": "string",
+    "meta": "string"
+  },
+  "mobile.fileCard.ariaReady": {
+    "label": "string",
+    "meta": "string"
+  },
+  "mobile.fileCard.download": {},
+  "mobile.fileCard.downloaded": {},
+  "mobile.fileCard.downloading": {},
+  "mobile.fileCard.downloadingPercent": {
+    "percent": "number"
+  },
+  "mobile.fileCard.failAuth": {},
+  "mobile.fileCard.failDownload": {},
+  "mobile.fileCard.failNoApp": {},
+  "mobile.fileCard.failOffline": {},
+  "mobile.fileCard.failOpen": {},
+  "mobile.fileCard.failSaveFiles": {},
+  "mobile.fileCard.failSavePhotos": {},
+  "mobile.fileCard.failShare": {},
+  "mobile.fileCard.failStorage": {},
+  "mobile.fileCard.failUnavailable": {},
+  "mobile.fileCard.open": {},
+  "mobile.fileCard.opening": {},
+  "mobile.fileCard.openNamed": {
+    "name": "string"
+  },
+  "mobile.fileCard.openSettings": {},
+  "mobile.fileCard.photosDenied": {},
+  "mobile.fileCard.retry": {},
+  "mobile.fileCard.retryNamed": {
+    "name": "string"
+  },
+  "mobile.fileCard.saveToFilesNamed": {
+    "name": "string"
+  },
+  "mobile.fileCard.saveToPhotosNamed": {
+    "name": "string"
+  },
+  "mobile.fileCard.share": {},
+  "mobile.fileCard.shareNamed": {
+    "name": "string"
+  },
+  "mobile.fileCard.sharing": {},
   "mobile.huddleBand.alone": {
     "elapsed": "string"
   },
@@ -11153,6 +11323,7 @@ export const argumentSpecs = {
   "settings.myTheme.unchanged": {},
   "settings.notifications.alwaysDetail": {},
   "settings.notifications.checking": {},
+  "settings.notifications.openSystemSettings": {},
   "settings.notifications.phoneDelayDescription": {},
   "settings.notifications.phoneDelayFiveMinutes": {},
   "settings.notifications.phoneDelayLabel": {},
@@ -13094,6 +13265,11 @@ export interface MessageArgs {
   "activity.empty.mineHeadline": Record<string, never>;
   "activity.header.description": Record<string, never>;
   "activity.header.title": Record<string, never>;
+  "aiHub.attention.summaryUnsetDetail": Record<string, never>;
+  "aiHub.attention.summaryUnsetTitle": Record<string, never>;
+  "aiHub.attention.title": Record<string, never>;
+  "aiHub.attention.toolLoginDetail": Record<string, never>;
+  "aiHub.attention.toolLoginExpired": { tool: string };
   "aiHub.cohosted.promptLaterNote": Record<string, never>;
   "aiHub.hero.agentBrainPair": { brain: string; name: string };
   "aiHub.hero.answeringTitle": Record<string, never>;
@@ -13138,6 +13314,12 @@ export interface MessageArgs {
   "aiHub.memory.whatControlsInSettings": Record<string, never>;
   "aiHub.memory.whatDmExcluded": Record<string, never>;
   "aiHub.memory.whatTitle": Record<string, never>;
+  "aiHub.modelsKeys.groupMineNote": Record<string, never>;
+  "aiHub.modelsKeys.keyMore": Record<string, never>;
+  "aiHub.modelsKeys.readOnlyFoot": Record<string, never>;
+  "aiHub.modelsKeys.summaryRestingReason": Record<string, never>;
+  "aiHub.modelsKeys.tableDescription": Record<string, never>;
+  "aiHub.modelsKeys.tableTitle": Record<string, never>;
   "aiHub.overview.agentsDescription": Record<string, never>;
   "aiHub.overview.callableEveryone": { count: number };
   "aiHub.overview.callableOnePerson": { count: number };
@@ -13361,6 +13543,13 @@ export interface MessageArgs {
   "attachments.viewer.photoThumbLabel": { position: number };
   "attachments.viewer.share": Record<string, never>;
   "attachments.viewer.zoomed": Record<string, never>;
+  "auth.callReady.hostOffline": Record<string, never>;
+  "auth.callReady.noHelper": Record<string, never>;
+  "auth.callReady.noQuestionFolder": Record<string, never>;
+  "auth.callReady.notDesktopApp": Record<string, never>;
+  "auth.callReady.notSigningDevice": Record<string, never>;
+  "auth.callReady.registeredElsewhere": Record<string, never>;
+  "auth.callReady.toolNotAllowed": Record<string, never>;
   "auth.claim.expired": Record<string, never>;
   "auth.claim.invalidLink": Record<string, never>;
   "auth.claim.passwordRecheck": Record<string, never>;
@@ -13584,7 +13773,9 @@ export interface MessageArgs {
   "auth.personalCall.agentNotAllowed": Record<string, never>;
   "auth.personalCall.callDefault": Record<string, never>;
   "auth.personalCall.channelMemberOnly": Record<string, never>;
+  "auth.personalCall.classificationPending": Record<string, never>;
   "auth.personalCall.folderNotFound": Record<string, never>;
+  "auth.personalCall.groupDmConsent": Record<string, never>;
   "auth.personalCall.hostAmbiguous": Record<string, never>;
   "auth.personalCall.hostNotFound": Record<string, never>;
   "auth.personalCall.inputInvalid": Record<string, never>;
@@ -13596,6 +13787,7 @@ export interface MessageArgs {
   "auth.personalCall.poolFull": Record<string, never>;
   "auth.personalCall.promptInvalid": Record<string, never>;
   "auth.personalCall.spawnDisabled": Record<string, never>;
+  "auth.personalCall.toolDisabled": Record<string, never>;
   "auth.phoneKey.title": Record<string, never>;
   "auth.phoneKeyAction.enroll": Record<string, never>;
   "auth.phoneKeyAction.openSettings": Record<string, never>;
@@ -14259,9 +14451,11 @@ export interface MessageArgs {
   "chat.pending.sending": Record<string, never>;
   "chat.personalAgent.received": Record<string, never>;
   "chat.personalCall.channelAudience": Record<string, never>;
+  "chat.personalCall.destination": { host: string; tool: string };
   "chat.personalCall.dismiss": Record<string, never>;
   "chat.personalCall.dmAudience": Record<string, never>;
   "chat.personalCall.messageOnly": Record<string, never>;
+  "chat.personalCall.openDeviceSettings": Record<string, never>;
   "chat.personalCall.replayed": Record<string, never>;
   "chat.personalCall.retry": Record<string, never>;
   "chat.personalCall.retrying": Record<string, never>;
@@ -14516,15 +14710,20 @@ export interface MessageArgs {
   "connect.phoneVerification.mismatchHint": Record<string, never>;
   "connect.phoneVerification.question": Record<string, never>;
   "connect.phoneVerification.safetyHint": Record<string, never>;
+  "connect.phoneWelcome.backToEntryHint": Record<string, never>;
   "connect.phoneWelcome.cameraDenied": Record<string, never>;
   "connect.phoneWelcome.cameraDeniedDetail": Record<string, never>;
   "connect.phoneWelcome.cameraHint": Record<string, never>;
-  "connect.phoneWelcome.detail": Record<string, never>;
+  "connect.phoneWelcome.enterByAddressOrInvite": Record<string, never>;
+  "connect.phoneWelcome.entryClaimUnsupported": Record<string, never>;
+  "connect.phoneWelcome.entryDetail": Record<string, never>;
+  "connect.phoneWelcome.entryPlaceholder": Record<string, never>;
+  "connect.phoneWelcome.entryTitle": Record<string, never>;
   "connect.phoneWelcome.line": Record<string, never>;
   "connect.phoneWelcome.linkFailed": Record<string, never>;
   "connect.phoneWelcome.scan": Record<string, never>;
+  "connect.phoneWelcome.scannerClose": Record<string, never>;
   "connect.phoneWelcome.settingsHint": Record<string, never>;
-  "connect.phoneWelcome.signInByAddress": Record<string, never>;
   "connect.rememberEmail.hint": Record<string, never>;
   "connect.rememberEmail.label": Record<string, never>;
   "connection.action.reconnectNow": Record<string, never>;
@@ -14837,15 +15036,20 @@ export interface MessageArgs {
   "directory.wake.wokenLead": Record<string, never>;
   "downloads.action.open": Record<string, never>;
   "downloads.action.redownload": Record<string, never>;
+  "downloads.action.retryDownload": Record<string, never>;
   "downloads.action.reveal": Record<string, never>;
   "downloads.announcement.failed": { name: string };
   "downloads.announcement.finished": { name: string };
+  "downloads.announcement.missing": { name: string };
   "downloads.button.done": { unseenCount: number };
   "downloads.button.failed": Record<string, never>;
   "downloads.button.progress": { activeCount: number };
   "downloads.button.progressDone": { activeCount: number; unseenCount: number };
   "downloads.button.progressFailed": { activeCount: number };
   "downloads.button.title": Record<string, never>;
+  "downloads.card.downloaded": Record<string, never>;
+  "downloads.card.savedLocation": Record<string, never>;
+  "downloads.card.savedLocationNamed": { fileName: string };
   "downloads.error.folderFailed": Record<string, never>;
   "downloads.error.notOpenable": Record<string, never>;
   "downloads.error.openFailed": Record<string, never>;
@@ -15619,6 +15823,38 @@ export interface MessageArgs {
   "mobile.convSearch.searchAllLabel": { query: string };
   "mobile.convSearch.searching": Record<string, never>;
   "mobile.convSearch.tooShort": Record<string, never>;
+  "mobile.fileCard.announceDownloaded": { name: string };
+  "mobile.fileCard.announceFailed": { name: string; reason: string };
+  "mobile.fileCard.ariaDownloading": { label: string; meta: string };
+  "mobile.fileCard.ariaFailed": { label: string; meta: string; reason: string };
+  "mobile.fileCard.ariaIdle": { label: string; meta: string };
+  "mobile.fileCard.ariaReady": { label: string; meta: string };
+  "mobile.fileCard.download": Record<string, never>;
+  "mobile.fileCard.downloaded": Record<string, never>;
+  "mobile.fileCard.downloading": Record<string, never>;
+  "mobile.fileCard.downloadingPercent": { percent: number };
+  "mobile.fileCard.failAuth": Record<string, never>;
+  "mobile.fileCard.failDownload": Record<string, never>;
+  "mobile.fileCard.failNoApp": Record<string, never>;
+  "mobile.fileCard.failOffline": Record<string, never>;
+  "mobile.fileCard.failOpen": Record<string, never>;
+  "mobile.fileCard.failSaveFiles": Record<string, never>;
+  "mobile.fileCard.failSavePhotos": Record<string, never>;
+  "mobile.fileCard.failShare": Record<string, never>;
+  "mobile.fileCard.failStorage": Record<string, never>;
+  "mobile.fileCard.failUnavailable": Record<string, never>;
+  "mobile.fileCard.open": Record<string, never>;
+  "mobile.fileCard.opening": Record<string, never>;
+  "mobile.fileCard.openNamed": { name: string };
+  "mobile.fileCard.openSettings": Record<string, never>;
+  "mobile.fileCard.photosDenied": Record<string, never>;
+  "mobile.fileCard.retry": Record<string, never>;
+  "mobile.fileCard.retryNamed": { name: string };
+  "mobile.fileCard.saveToFilesNamed": { name: string };
+  "mobile.fileCard.saveToPhotosNamed": { name: string };
+  "mobile.fileCard.share": Record<string, never>;
+  "mobile.fileCard.shareNamed": { name: string };
+  "mobile.fileCard.sharing": Record<string, never>;
   "mobile.huddleBand.alone": { elapsed: string };
   "mobile.huddleBand.cancel": Record<string, never>;
   "mobile.huddleBand.lost": Record<string, never>;
@@ -17272,6 +17508,7 @@ export interface MessageArgs {
   "settings.myTheme.unchanged": Record<string, never>;
   "settings.notifications.alwaysDetail": Record<string, never>;
   "settings.notifications.checking": Record<string, never>;
+  "settings.notifications.openSystemSettings": Record<string, never>;
   "settings.notifications.phoneDelayDescription": Record<string, never>;
   "settings.notifications.phoneDelayFiveMinutes": Record<string, never>;
   "settings.notifications.phoneDelayLabel": Record<string, never>;

@@ -6,6 +6,7 @@ import React from 'react';
 import {FlatList, Share, type ShareAction, type View} from 'react-native';
 
 import {Timeline} from '../src/features/conversation/Timeline';
+import {resetAttachmentContentForTest} from '../src/features/attachments/content';
 import {resetShareSheetForTest, SHARE_SHEET_TAP_GRACE_MS} from '../src/lib/shareSheet';
 import {ShareSheetTouchShield} from '../src/lib/ShareSheetTouchShield';
 import {installAppClock} from './fixtures/fakeClock';
@@ -172,6 +173,7 @@ async function settleAtBottom() {
 beforeEach(() => {
   installAppClock();
   resetShareSheetForTest();
+  resetAttachmentContentForTest();
 });
 
 afterEach(() => {
@@ -194,8 +196,10 @@ describe('공유 시트 한 주기 동안 대화 목록은 그 자리에 선다 
     toEnd.mockClear();
     toOffset.mockClear();
 
-    // 카드를 눌러 시트를 연다(내려받기는 모형이 즉시 끝낸다). 막이가 목록의 형제로 선다.
+    // 카드를 눌러 받은 뒤(모형이 즉시 끝낸다) 「공유」로 시트를 연다. 막이가 목록의 형제로 선다(#6675).
     fireEvent.press(screen.getByTestId('attachment-item'));
+    const shareButton = await screen.findByTestId('attachment-card-share');
+    fireEvent.press(shareButton);
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(screen.getByTestId('share-sheet-touch-shield')).toBeTruthy();
 
