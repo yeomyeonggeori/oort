@@ -971,7 +971,7 @@ oort_doctor_int_or_zero() {
 oort_doctor_classify_outbox() {
   local relay="${1:-0}"
   local line kind status count age row
-  local fail_n=0 info_n=0 push_pending=0
+  local fail_n=0 info_n=0 push_pending=0 webhook_fail=0 webhook_failed=0
   local fail_bits="" info_bits=""
   local stale_secs="${OORT_DOCTOR_AGENT_JOB_STALE_SECS:-300}"
 
@@ -992,7 +992,7 @@ oort_doctor_classify_outbox() {
     [ "$status" = "done" ] && continue
 
     row="${kind}|${status}|${count}"
-    if [ "$kind" = "agent_job" ] || [ "$kind" = "push_system" ]; then
+    if [ "$kind" = "agent_job" ] || [ "$kind" = "push_system" ] || { [ "$kind" = "webhook_delivery" ] && [ "$status" != "failed" ]; }; then
       row="${row} max_age=${age}s"
     fi
 
@@ -1061,6 +1061,41 @@ oort_doctor_classify_outbox() {
     fi
     # END oort-doctor-push-system
 
+    # BEGIN oort-doctor-webhook-delivery
+    if [ "$kind" = "webhook_delivery" ]; then
+      # #6691: outbound webhook deliveries are drained by webhook-sender, not relay.
+      # Permanently failed rows remain in outbox for postmortem and indicate a broken
+      # subscriber rather than a whole-outbox outage, so they are info pointing to
+      # webhook-sender logs. Pending/processing rows younger than stale_secs are in
+      # flight or retrying (info); older ones mean webhook-sender is not draining (fail).
+      if [ "$status" = "failed" ]; then
+        webhook_failed=$((webhook_failed + count))
+        info_n=$((info_n + 1))
+        if [ -n "$info_bits" ]; then
+          info_bits="${info_bits}; ${row}"
+        else
+          info_bits="$row"
+        fi
+      elif { [ "$status" = "pending" ] || [ "$status" = "processing" ]; } && [ "$age" -lt "$stale_secs" ]; then
+        info_n=$((info_n + 1))
+        if [ -n "$info_bits" ]; then
+          info_bits="${info_bits}; ${row}"
+        else
+          info_bits="$row"
+        fi
+      else
+        fail_n=$((fail_n + 1))
+        webhook_fail=$((webhook_fail + 1))
+        if [ -n "$fail_bits" ]; then
+          fail_bits="${fail_bits}; ${row}"
+        else
+          fail_bits="$row"
+        fi
+      fi
+      continue
+    fi
+    # END oort-doctor-webhook-delivery
+
     if [ "$kind" = "agent_job" ]; then
       if [ "$age" -lt "$stale_secs" ]; then
         info_n=$((info_n + 1))
@@ -1096,7 +1131,13 @@ oort_doctor_classify_outbox() {
     else
       OORT_DOCTOR_OUTBOX_DETAIL="outbox 에 done 아닌 행이 있다 (${fail_bits}${info_bits:+; info: ${info_bits}})"
     fi
-    OORT_DOCTOR_OUTBOX_FIX="pending/failed 면 relay 로그: scripts/self_host_env.sh --compose logs relay"
+    if [ "$webhook_fail" -gt 0 ] && [ "$webhook_fail" -eq "$fail_n" ]; then
+      OORT_DOCTOR_OUTBOX_FIX="webhook_delivery 정체 — webhook-sender 로그: scripts/self_host_env.sh --compose logs webhook-sender"
+    elif [ "$webhook_fail" -gt 0 ]; then
+      OORT_DOCTOR_OUTBOX_FIX="pending/failed 면 relay·webhook-sender 로그: scripts/self_host_env.sh --compose logs relay webhook-sender"
+    else
+      OORT_DOCTOR_OUTBOX_FIX="pending/failed 면 relay 로그: scripts/self_host_env.sh --compose logs relay"
+    fi
     return
   fi
 
@@ -1108,6 +1149,13 @@ oort_doctor_classify_outbox() {
       if [ -n "$info_bits" ]; then
         OORT_DOCTOR_OUTBOX_DETAIL="${OORT_DOCTOR_OUTBOX_DETAIL}; ${info_bits}"
       fi
+      if [ "$webhook_failed" -gt 0 ]; then
+        OORT_DOCTOR_OUTBOX_DETAIL="${OORT_DOCTOR_OUTBOX_DETAIL} (webhook_delivery failed=${webhook_failed}: 해당 구독 문제 — outbox 전체 장애 아님)"
+        OORT_DOCTOR_OUTBOX_FIX="끝내 실패한 전달 줄은 해당 구독의 문제다. 구독 상태와 webhook-sender 로그를 확인하라: scripts/self_host_env.sh --compose logs webhook-sender"
+      fi
+    elif [ "$webhook_failed" -gt 0 ]; then
+      OORT_DOCTOR_OUTBOX_DETAIL="외부 알림 구독 전달 실패 webhook_delivery failed=${webhook_failed} (해당 구독 문제 — outbox 전체 장애 아님; ${info_bits})"
+      OORT_DOCTOR_OUTBOX_FIX="끝내 실패한 전달 줄은 해당 구독의 문제다. 구독 상태와 webhook-sender 로그를 확인하라: scripts/self_host_env.sh --compose logs webhook-sender"
     else
       OORT_DOCTOR_OUTBOX_DETAIL="outbox 정보 (${info_bits})"
     fi
