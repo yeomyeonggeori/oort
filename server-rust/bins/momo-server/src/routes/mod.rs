@@ -63,6 +63,8 @@ pub mod event_subscriptions;
 pub mod expression_grants;
 pub mod expression_photo;
 pub mod expressions;
+/// ADR-0231 D1 · D6 · D7 (#6648) — channel file list and channel/workspace file collection reads.
+pub mod file_collections;
 pub mod github_app;
 pub mod github_ingress;
 pub mod health;
