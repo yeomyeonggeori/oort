@@ -13881,7 +13881,9 @@ paths:
         index. Results exclude deleted/body-less messages and channels where the
         caller has left. Ordering is newest first by created time, then channel
         sequence; the opaque cursor preserves that keyset across new inserts.
-        Search is limited to 30 requests per authenticated member per minute.
+        Search is limited per authenticated member per window
+        (`RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER`, default 30 per 60 seconds, `0` disables;
+        in-process sliding window shared across the member's sessions and credentials).
         `channel` narrows the search to one channel the caller belongs to
         (#1931); its absence is the workspace-wide search this route has always
         been. The cursor carries the scope it was minted under, so a page cannot
@@ -13953,15 +13955,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "429":
-          description: Search member rate limit exceeded.
-          headers:
-            Retry-After:
-              schema:
-                type: integer
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
+          $ref: "#/components/responses/RateLimited"
 
   /v1/workspaces/{workspaceId}/message-refs/resolve:
     post:

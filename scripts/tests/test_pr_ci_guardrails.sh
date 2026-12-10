@@ -170,6 +170,7 @@ alignment_job_compliant() {
   # Repo-state check, not a gate-script regression: lockfile hashes and the
   # Dockerfile COPY list can break on a PR no path filter would connect to it.
   grep -Fxq '        run: scripts/check_ghcr_notice_bundle.sh --stale-only' <<<"$alignment" || return 1
+  grep -Fxq '        run: python3 scripts/check_oort_plugin.py' <<<"$alignment" || return 1
   # Always on, like gitleaks: the gate requires `success`, never `skipped`.
   if grep -Fq '    if:' <<<"$alignment"; then
     return 1
@@ -603,6 +604,7 @@ for required in \
   'actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444' \
   'scripts/tests/test_ghcr_notice_bundle.sh' \
   'scripts/check_ghcr_notice_bundle.sh --stale-only' \
+  'run: python3 scripts/check_oort_plugin.py' \
   '  advisories:' \
   '    name: dependency advisory gate' \
   '      ADVISORIES_RESULT: ${{ needs.advisories.result }}' \
@@ -911,6 +913,7 @@ for fixture in \
 done
 mutate_in_job policy-unconditional policy "    if: needs.changes.outputs.policy == 'true'"
 mutate_in_job stale-check-dropped alignment '        run: scripts/check_ghcr_notice_bundle.sh --stale-only'
+mutate_in_job oort-plugin-check-dropped alignment '        run: python3 scripts/check_oort_plugin.py'
 mutate_in_job rust-drops-external-input-guard rust '        run: python3 scripts/tests/pr_ci_rust_external_inputs.py --check-pr-ci .github/workflows/pr-ci.yml .'
 mutate_in_job rust-drops-pr-test-targets-guard rust '        run: python3 scripts/rust_pr_test_targets.py --check --manifest-path server-rust/Cargo.toml'
 mutate_in_job rust-drops-cargo-check-all-targets rust '        run: cargo check --workspace --all-targets --locked --manifest-path server-rust/Cargo.toml'
