@@ -853,6 +853,127 @@ pub struct ChannelMediaMessageDto {
     pub root_id: Option<String>,
 }
 
+/// `GET /v1/workspaces/{ws}/channels/{ch}/files` query (ADR-0231 D7, #6648).
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChannelFilesQuery {
+    pub kind: Option<String>,
+    pub uploader_id: Option<String>,
+    pub from_ms: Option<String>,
+    pub to_ms: Option<String>,
+    pub q: Option<String>,
+    pub limit: Option<String>,
+    pub cursor: Option<String>,
+}
+
+/// `GET /v1/workspaces/{ws}/channels/{ch}/file-collections` query (ADR-0231 D7, #6648).
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChannelFileCollectionsQuery {
+    pub kind: Option<String>,
+    pub uploader_id: Option<String>,
+    pub from_ms: Option<String>,
+    pub to_ms: Option<String>,
+    pub q: Option<String>,
+    pub limit: Option<String>,
+    pub cursor: Option<String>,
+    pub item_limit: Option<String>,
+}
+
+/// `GET /v1/workspaces/{ws}/file-collections` query (ADR-0231 D7, #6648).
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceFileCollectionsQuery {
+    pub channel_id: Option<String>,
+    pub kind: Option<String>,
+    pub uploader_id: Option<String>,
+    pub from_ms: Option<String>,
+    pub to_ms: Option<String>,
+    pub q: Option<String>,
+    pub limit: Option<String>,
+    pub cursor: Option<String>,
+    pub item_limit: Option<String>,
+}
+
+/// Origin message reference carried on channel file rows and collection items (ADR-0231 D1 · D7).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileMessageRefDto {
+    pub id: String,
+    pub channel_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel_name: Option<String>,
+    pub seq: i64,
+    pub author_member_id: String,
+    pub created_at_ms: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub root_id: Option<String>,
+}
+
+/// One completed, live-message attachment row in `GET /v1/workspaces/{ws}/channels/{ch}/files`.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChannelFileItemDto {
+    pub attachment: momo_messaging::MessageAttachment,
+    pub uploader_member_id: String,
+    pub message: FileMessageRefDto,
+}
+
+/// Page response for `GET /v1/workspaces/{ws}/channels/{ch}/files` (ADR-0231 D7, #6648).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChannelFileListResponse {
+    pub items: Vec<ChannelFileItemDto>,
+    pub next_cursor: Option<String>,
+    pub total: i64,
+    pub total_capped: bool,
+}
+
+/// One authorized item inside a `FileCollectionDto`.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileCollectionItemDto {
+    pub id: String,
+    pub collection_id: String,
+    pub attachment: momo_messaging::MessageAttachment,
+    pub uploader_member_id: String,
+    pub added_by_member_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub confirmed_by_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    pub added_at_ms: i64,
+    pub message: FileMessageRefDto,
+}
+
+/// One authorized collection with its readable item count and readable items (ADR-0231 D1 · D7).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileCollectionDto {
+    pub id: String,
+    pub scope: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
+    pub name: String,
+    pub kind: String,
+    pub created_by_member_id: String,
+    pub revision: i64,
+    pub created_at_ms: i64,
+    pub updated_at_ms: i64,
+    pub item_count: i64,
+    pub items: Vec<FileCollectionItemDto>,
+}
+
+/// Page response for `GET …/channels/{ch}/file-collections` and `GET …/file-collections`.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileCollectionListResponse {
+    pub collections: Vec<FileCollectionDto>,
+    pub next_cursor: Option<String>,
+    pub total_collections: i64,
+    pub total_items: i64,
+}
+
 /// `PATCH /v1/workspaces/{ws}/messages/{id}` request body (Swift
 /// `EditMessageRequest`, `DTOs.swift:180-182`).
 ///

@@ -78,6 +78,8 @@ pub mod dm_closure;
 /// ADR-0177 증보 2026-11-14 D15~D17 / #5822 — 1:1 「대화 나가기」: the requester's own read floor.
 pub mod dm_leave;
 pub mod error;
+/// ADR-0231 D1 · D6 · D7 (#6648) — channel file list and channel/workspace file collection reads.
+pub mod file_collection;
 pub mod hosted_inbox;
 pub mod huddle;
 pub mod huddle_sweep;
@@ -244,6 +246,15 @@ pub use dm_leave::{
     DmLeaveCleanup,
 };
 pub use error::{MessagingError, ProvenanceRejected};
+pub use file_collection::{
+    clamp_file_list_limit, decode_channel_file_cursor, decode_file_collection_cursor,
+    encode_channel_file_cursor, encode_file_collection_cursor, list_channel_files_in_tx,
+    list_collections_with_items_in_tx, load_channel_file_access_in_tx, normalize_file_search_query,
+    ChannelFileAccess, ChannelFileItem, ChannelFilePage, FileCollectionItemView,
+    FileCollectionPage, FileCollectionScope, FileCollectionView, FileItemFilters, FileKindFilter,
+    FileMessageRef, CHANNEL_FILES_TOTAL_CAP, FILE_LIST_PAGE_DEFAULT, FILE_LIST_PAGE_MAX,
+    FILE_SEARCH_QUERY_MAX_CHARS,
+};
 pub use hosted_inbox::{
     append_job_reference_in_tx, append_message_reference_in_tx, append_run_reference_in_tx,
     decode_hosted_inbox_cursor, encode_hosted_inbox_cursor, fan_out_message_reference_in_tx,
