@@ -33,6 +33,11 @@
   "aiHub.overview.nudgeTitle": "내 도구에서 로그인이 필요해요.",
   "aiHub.overview.nudgeDetail": "Claude Code나 Codex 구독을 쓰려면 먼저 다시 인증해 주세요.",
   "aiHub.overview.nudgeAction": "내 도구 열기",
+  "aiHub.attention.title": "챙길 것",
+  "aiHub.attention.summaryUnsetTitle": "요약에 쓸 AI가 비어 있어요.",
+  "aiHub.attention.summaryUnsetDetail": "채널 요약과 팀 기억의 새 요약을 만들지 않아요.",
+  "aiHub.attention.toolLoginExpired": "{tool} 로그인이 풀렸어요.",
+  "aiHub.attention.toolLoginDetail": "내 도구에서 다시 로그인하면 돼요. 나만 써요.",
   "aiHub.hero.answeringTitle": "답하는 에이전트",
   "aiHub.hero.cohostedSubtitle": "같은 서버에서 돌아요 · 팀이 함께 써요",
   "aiHub.hero.openDm": "대화 열기",
@@ -75,5 +80,11 @@
   "aiHub.memory.errorLoadFailed": "기억 상태를 불러오지 못했어요. 잠시 뒤에 다시 시도해 주세요.",
   "aiHub.memory.errorRetry": "다시 시도",
   "aiHub.memory.errorForbidden": "사람 멤버만 팀 기억 상태를 볼 수 있어요.",
-  "aiHub.memory.offlineCached": "연결이 끊겨 마지막으로 받은 기억 상태를 보여 주고 있어요."
+  "aiHub.memory.offlineCached": "연결이 끊겨 마지막으로 받은 기억 상태를 보여 주고 있어요.",
+  "aiHub.modelsKeys.tableTitle": "무엇에 어느 AI를 쓰나",
+  "aiHub.modelsKeys.tableDescription": "기능마다 먼저 쓸 AI예요. 고르지 않으면 어떻게 되는지는 줄마다 적혀 있어요.",
+  "aiHub.modelsKeys.groupMineNote": "이 기기에만 저장돼요",
+  "aiHub.modelsKeys.summaryRestingReason": "채널 요약은 여기서 AI를 고를 때까지 만들지 않아요. 팀 기억도 새 요약을 쌓지 않아요.",
+  "aiHub.modelsKeys.keyMore": "이 키의 다른 작업",
+  "aiHub.modelsKeys.readOnlyFoot": "팀 줄은 볼 수만 있어요. 바꾸는 건 운영자가 해요."
 }

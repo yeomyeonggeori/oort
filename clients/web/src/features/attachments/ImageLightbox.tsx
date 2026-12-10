@@ -1,4 +1,4 @@
-import { Check, ChevronLeft, ChevronRight, Copy, Minus, Plus, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Copy, ExternalLink, FolderSearch, Minus, Plus, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { cn } from "@/design/lib/cn";
 import { applyKeyboardModality } from "@/design/focusModality";
@@ -13,8 +13,19 @@ import {
   type DialogFocusTarget,
 } from "@/design/ui/dialog";
 import { AttachmentDownloadButton } from "@/features/attachments/AttachmentDownloadButton";
+import {
+  useAttachmentDownload,
+  useAttachmentDownloadAnnouncement,
+} from "@/features/attachments/attachmentDownloadStore";
 import { useAttachmentPreview } from "@/features/attachments/content";
 import { canCopyImage, copyImageToClipboard } from "@/features/attachments/copyImage";
+import {
+  cardActionNoticeText,
+  cardDownloadProgressText,
+  cardSavedLocationText,
+  DOWNLOAD_COPY,
+  downloadFailureCopy,
+} from "@/features/downloads/downloadsCopy";
 import {
   imageLightboxViewState,
   lightboxInfoLines,
@@ -347,12 +358,7 @@ export function ImageLightbox({
 }) {
   const locale = useLocaleService();
   const closeRef = useRef<HTMLButtonElement | null>(null);
-  const [downloadBusyIds, setDownloadBusyIds] = useState<Set<string>>(
-    () => new Set()
-  );
-  const [downloadFailureIds, setDownloadFailureIds] = useState<Set<string>>(
-    () => new Set()
-  );
+  const [downloadActionNotice, setDownloadActionNotice] = useState<string | null>(null);
   const [copyFailureIds, setCopyFailureIds] = useState<Set<string>>(
     () => new Set()
   );
@@ -360,13 +366,59 @@ export function ImageLightbox({
   const selectedIndex = images.findIndex((image) => image.id === selectedId);
   const selected = selectedIndex >= 0 ? images[selectedIndex] : null;
   const multi = selected !== null && images.length > 1;
-  const downloadFailed = selected
-    ? downloadFailureIds.has(selected.id)
-    : false;
   const copyFailed = selected ? copyFailureIds.has(selected.id) : false;
   const fileName = selected
     ? attachmentDisplayName(formatMessage, selected)
     : formatMessage("attachments.lightbox.fallbackTitle");
+  const download = useAttachmentDownload(workspaceId, channelId, selected);
+  const { announcement: downloadAnnouncement, announce: announceDownload } =
+    useAttachmentDownloadAnnouncement({
+      attachmentId: selected?.id ?? null,
+      phase: download.status.phase,
+      label: fileName,
+      formatMessage,
+      enabled: open && selected !== null,
+      // 실패 배너(`InlineBanner`)가 이미 `role="alert"`를 가지므로 실패 중복 낭독을 막는다.
+      announceFailed: false,
+    });
+  const selectedIdRef = useRef<string | null>(selected?.id ?? null);
+  const openRef = useRef(open);
+  const downloadBannerRef = useRef<HTMLDivElement | null>(null);
+  const wasFocusedInDownloadBannerRef = useRef(false);
+  selectedIdRef.current = selected?.id ?? null;
+  openRef.current = open;
+  const nonRetryableFailed = download.status.phase === "failed" && !download.status.retryable;
+  const savedLocationText =
+    selected !== null && download.status.phase === "done" && download.status.desktop
+      ? cardSavedLocationText(formatMessage, selected, download.status.fileName)
+      : "";
+  useEffect(() => {
+    setDownloadActionNotice(null);
+  }, [selected?.id, download.status.phase]);
+  // 내려받기 배너 안 단추(열기 · Finder에서 보기 · 다시 받기)가 상태 전환으로 언마운트됐을 때 초점이 <body>로 빠지지 않게 닫기로 되돌린다.
+  useLayoutEffect(() => {
+    if (!wasFocusedInDownloadBannerRef.current || !open) return;
+    if (downloadBannerRef.current?.contains(document.activeElement)) return;
+    wasFocusedInDownloadBannerRef.current = false;
+    closeRef.current?.focus({ preventScroll: true });
+  }, [open, selected?.id, download.status.phase]);
+  const runDesktopAction = async (action: "open" | "reveal") => {
+    const targetId = selected?.id ?? null;
+    setDownloadActionNotice(null);
+    const result = action === "open" ? await download.open() : await download.reveal();
+    // 비동기 셸 응답이 돌아오기 전에 다른 장으로 넘겼거나 라이트박스를 닫았으면 무시한다.
+    if (!openRef.current || selectedIdRef.current !== targetId) return;
+    if (result === "missing") {
+      announceDownload(formatMessage("downloads.announcement.missing", { name: fileName }));
+      closeRef.current?.focus({ preventScroll: true });
+      return;
+    }
+    const notice = cardActionNoticeText(formatMessage, action, result);
+    if (notice !== null) {
+      setDownloadActionNotice(notice);
+      announceDownload(notice);
+    }
+  };
   const info = selected
     ? lightboxInfoLines({ senderName, sentAtMs, fileName, locale })
     : null;
@@ -490,14 +542,165 @@ export function ImageLightbox({
           data-thumbs={multi ? "" : undefined}
           onClick={closeOnStageClick}
         >
-          {/* 내려받기 실패는 사진 위 무대 흐름에 선다(전에는 머리 띠 아래 전폭 배너였다). 위 줄(칩·버튼)에 끼우면 좁은 폭이나
-              긴 이름에서 폭이 0으로 눌린다. 면은 유리가 아니라 불투명한 `surface-raised`다: 위험 글자(--danger)의 대비는 그 면과
-              짝으로만 재어져 있고, 반투명 유리 위에서는 바닥에 따라 4.5:1 아래로 내려갔다. */}
-          {downloadFailed ? (
-            <div className="pointer-events-auto mb-3 w-full max-w-pane-md shrink-0 overflow-hidden rounded-lg bg-surface-raised shadow-lg">
+          {/* 내려받기 진행 · 완료 · 실패는 사진 위 무대 흐름의 불투명 면(`surface-raised`)에 선다.
+              위 줄(칩·버튼)에 끼우면 좁은 폭이나 긴 이름에서 폭이 0으로 눌리고, 반투명 유리 위에서는
+              글자 대비가 바닥에 따라 4.5:1 아래로 내려간다. */}
+          {selected !== null && download.status.phase === "downloading" ? (
+            <div
+              data-testid="image-lightbox-download-status"
+              className={cn(
+                "pointer-events-auto mb-3 flex w-full max-w-pane-md shrink-0 flex-col gap-1 rounded-lg bg-surface-raised px-3 py-2 shadow-lg",
+                !interactive && "invisible"
+              )}
+            >
+              <span
+                data-numeric={download.status.percent !== null ? "" : undefined}
+                data-testid="attachment-download-progress-label"
+                className="text-meta text-ink"
+              >
+                {cardDownloadProgressText(formatMessage, download.status)}
+              </span>
+              <progress
+                data-upload-progress
+                data-testid="attachment-download-progress"
+                className="block h-marker w-full"
+                {...(download.status.ratio === null ? {} : { value: download.status.ratio, max: 1 })}
+                aria-label={formatMessage("downloads.row.receiving", { title: fileName })}
+              />
+            </div>
+          ) : null}
+          {selected !== null && download.status.phase === "done" && download.status.desktop ? (
+            <div
+              ref={downloadBannerRef}
+              data-testid="image-lightbox-download-done"
+              onFocusCapture={() => {
+                wasFocusedInDownloadBannerRef.current = true;
+              }}
+              onBlurCapture={(event) => {
+                if (
+                  event.relatedTarget !== null &&
+                  event.currentTarget.contains(event.relatedTarget as Node)
+                ) {
+                  return;
+                }
+                if (event.target instanceof Node && !event.target.isConnected) return;
+                wasFocusedInDownloadBannerRef.current = false;
+              }}
+              className={cn(
+                "pointer-events-auto mb-3 flex w-full max-w-pane-md shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-raised px-3 py-2 shadow-lg",
+                !interactive && "invisible"
+              )}
+            >
+              <span
+                data-testid="attachment-download-location"
+                className="flex min-w-0 items-center gap-1 text-meta text-ink-muted"
+              >
+                <Check aria-hidden="true" className="size-3 shrink-0 text-ok" />
+                <span className="min-w-0 truncate" title={savedLocationText}>
+                  {savedLocationText}
+                </span>
+              </span>
+              <span className="flex shrink-0 flex-wrap items-center gap-2">
+                {download.status.openable && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    data-testid="attachment-download-open"
+                    aria-label={formatMessage("downloads.row.actionLabel", {
+                      title: fileName,
+                      action: formatMessage(DOWNLOAD_COPY.open),
+                    })}
+                    onClick={() => void runDesktopAction("open")}
+                  >
+                    <ExternalLink aria-hidden="true" />
+                    {formatMessage(DOWNLOAD_COPY.open)}
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant={download.status.openable ? "ghost" : "secondary"}
+                  size="sm"
+                  data-testid="attachment-download-reveal"
+                  aria-label={formatMessage("downloads.row.actionLabel", {
+                    title: fileName,
+                    action: formatMessage(DOWNLOAD_COPY.reveal),
+                  })}
+                  onClick={() => void runDesktopAction("reveal")}
+                >
+                  <FolderSearch aria-hidden="true" />
+                  {formatMessage(DOWNLOAD_COPY.reveal)}
+                </Button>
+              </span>
+              {downloadActionNotice !== null ? (
+                <p
+                  data-testid="attachment-download-action-notice"
+                  className="w-full text-meta break-keep text-danger"
+                >
+                  {downloadActionNotice}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+          {selected !== null && download.status.phase === "done" && !download.status.desktop ? (
+            <div
+              data-testid="image-lightbox-download-done"
+              className={cn(
+                "pointer-events-auto mb-3 flex w-fit max-w-pane-md shrink-0 items-center gap-1 rounded-lg bg-surface-raised px-3 py-2 text-meta text-ok shadow-lg",
+                !interactive && "invisible"
+              )}
+            >
+              <Check aria-hidden="true" className="size-3 shrink-0" />
+              <span data-testid="attachment-download-done">
+                {formatMessage(DOWNLOAD_COPY.downloaded)}
+              </span>
+            </div>
+          ) : null}
+          {selected !== null && download.status.phase === "failed" ? (
+            <div
+              ref={downloadBannerRef}
+              onFocusCapture={() => {
+                wasFocusedInDownloadBannerRef.current = true;
+              }}
+              onBlurCapture={(event) => {
+                if (
+                  event.relatedTarget !== null &&
+                  event.currentTarget.contains(event.relatedTarget as Node)
+                ) {
+                  return;
+                }
+                if (event.target instanceof Node && !event.target.isConnected) return;
+                wasFocusedInDownloadBannerRef.current = false;
+              }}
+              className={cn(
+                "pointer-events-auto mb-3 w-full max-w-pane-md shrink-0 overflow-hidden rounded-lg bg-surface-raised shadow-lg",
+                !interactive && "invisible"
+              )}
+            >
               <InlineBanner
                 separator={false}
-                message={formatMessage("attachments.lightbox.downloadFailed")}
+                message={downloadFailureCopy(formatMessage, download.status.failure)}
+                actionLabel={
+                  download.status.retryable
+                    ? formatMessage(DOWNLOAD_COPY.retryDownload)
+                    : undefined
+                }
+                actionAriaLabel={
+                  download.status.retryable
+                    ? formatMessage("downloads.row.actionLabel", {
+                        title: fileName,
+                        action: formatMessage(DOWNLOAD_COPY.retryDownload),
+                      })
+                    : undefined
+                }
+                onAction={
+                  download.status.retryable
+                    ? () => {
+                        setDownloadActionNotice(null);
+                        void download.retry().catch(() => undefined);
+                      }
+                    : undefined
+                }
                 testId="image-lightbox-download-error"
               />
             </div>
@@ -530,7 +733,7 @@ export function ImageLightbox({
               actions={
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   className="tap-target"
                   onClick={requestClose}
@@ -582,29 +785,15 @@ export function ImageLightbox({
           )}
 
           <div className="flex shrink-0 items-center gap-2">
-            {selected ? (
+            {selected && !nonRetryableFailed ? (
               <AttachmentDownloadButton
                 workspaceId={workspaceId}
                 channelId={channelId}
                 attachment={selected}
-                busy={downloadBusyIds.has(selected.id)}
                 tapTarget
+                showDoneIcon
                 className="glass pointer-events-auto size-icon-button rounded-full text-ink"
-                onBusyChange={(busy) =>
-                  setDownloadBusyIds((current) =>
-                    updateAttachmentIdSet(current, selected.id, busy)
-                  )
-                }
-                onStarted={() =>
-                  setDownloadFailureIds((current) =>
-                    updateAttachmentIdSet(current, selected.id, false)
-                  )
-                }
-                onFailed={() =>
-                  setDownloadFailureIds((current) =>
-                    updateAttachmentIdSet(current, selected.id, true)
-                  )
-                }
+                onStarted={() => setDownloadActionNotice(null)}
               />
             ) : null}
             {selected && canCopyImage() ? (
@@ -763,6 +952,15 @@ export function ImageLightbox({
             </div>
           ) : null}
         </div>
+        <span
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          className="sr-only"
+          data-testid="attachment-download-announcement"
+        >
+          {downloadAnnouncement}
+        </span>
       </DialogContent>
     </Dialog>
   );

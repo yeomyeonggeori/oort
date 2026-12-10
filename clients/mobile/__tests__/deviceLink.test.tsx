@@ -325,12 +325,15 @@ describe('R2 B-1 SAS wait has an exit and a bounded poll', () => {
     await waitFor(() => expect(screen.getByTestId('qr-scanner-sheet')).toBeTruthy());
   });
 
-  it('「취소」 returns to M0, not the scanner; the address form is one tap from there', async () => {
+  it('「취소」 returns to P1a, not the scanner; the address flow is reachable from there', async () => {
     await renderPendingSas();
     fireEvent.press(screen.getByTestId('device-link-sas-cancel'));
     expect(screen.queryByTestId('qr-scanner-sheet')).toBeNull();
     expect(screen.queryByTestId('device-link-sas')).toBeNull();
     fireEvent.press(screen.getByTestId('welcome-address'));
+    expect(screen.getByTestId('entry-input')).toBeTruthy();
+    fireEvent.changeText(screen.getByTestId('entry-input'), 'https://api.example.com');
+    fireEvent.press(screen.getByTestId('entry-continue'));
     expect(screen.getByTestId('server-url-input')).toBeTruthy();
   });
 
@@ -495,10 +498,10 @@ describe('R2 M-2 permission is decided before the Modal', () => {
     focus.mockClear();
     fireEvent.press(screen.getByTestId('qr-permission-fallback'));
     expect(openSettings).toHaveBeenCalledTimes(1);
-    // The form opens and the cursor lands on the address, in-app.
-    expect(screen.getByTestId('server-url-input')).toBeTruthy();
+    // The single-field address/invite entry opens and the cursor lands on it, in-app.
+    expect(screen.getByTestId('entry-input')).toBeTruthy();
     expect(focus).toHaveBeenCalledWith(
-      expect.objectContaining({props: expect.objectContaining({testID: 'server-url-input'})}),
+      expect.objectContaining({props: expect.objectContaining({testID: 'entry-input'})}),
     );
   });
 });
@@ -581,8 +584,10 @@ describe('R2 M-7 server base is not kept on a failed redeem', () => {
         call => String(call[0]) === `${SERVER_B}/v1/auth/device-link/redeem`,
       ),
     ).toBe(true);
-    // The failure is said on M0 (#2819); the address form behind it still holds A.
+    // The failure is said on P1a (#2819 · #6728); the stored address A stays in entry and the form.
     fireEvent.press(screen.getByTestId('welcome-address'));
+    expect(screen.getByTestId('entry-input').props.value).toBe(STORED_SERVER_A);
+    fireEvent.press(screen.getByTestId('entry-continue'));
     expect(screen.getByTestId('server-url-input').props.value).toBe(STORED_SERVER_A);
     expect(mmkvStore.get('momo.mobile.server.v1')).toBe(STORED_SERVER_A);
   });

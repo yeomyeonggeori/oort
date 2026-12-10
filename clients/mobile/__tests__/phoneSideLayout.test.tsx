@@ -10,6 +10,7 @@ import {BAR_CONTROL_MAX_SCALE} from '../src/design/atoms';
 import {FixedScheme} from '../src/design/theme';
 import {CONV} from '../src/features/conversation/convDesign';
 import * as attachmentContent from '../src/features/attachments/content';
+import {resetFileCardStoreForTest} from '../src/features/attachments/fileCardStore';
 import {resetThemeFileCardsForTest} from '../src/features/attachments/ThemeFileCard';
 import {PhoneExpressions} from '../src/features/expressions/ExpressionProvider';
 import {timeLabel} from '../src/features/conversation/MessageActionSheet';
@@ -83,6 +84,7 @@ function setWidth(width: number) {
 afterEach(async () => {
   await drainRender();
   cleanup();
+  resetFileCardStoreForTest();
   Dimensions.set({window: BASE_WINDOW, screen: BASE_WINDOW});
 });
 
@@ -743,8 +745,12 @@ describe('남의 글의 덩어리 — 단독 인용 머리 · 이모티콘 줄 �
     const sent = message(1, OTHER, '', BASE + 2_000, {attachments: [pdf]});
     const view = render(timeline([sent]));
     expect(timesAt(0)).toBe(1);
-    fireEvent.press(screen.getByTestId('attachment-card-save'));
+    // #6675: 먼저 내려받아 장면 ③ 에 선 뒤 「파일에 저장」을 누른다.
+    fireEvent.press(screen.getByTestId('attachment-item'));
+    const saveButton = await screen.findByTestId('attachment-card-save');
+    fireEvent.press(saveButton);
     const busy = screen.getByTestId('attachment-save-status').props.children;
+    expect(busy).toBe('저장하는 중이에요');
     view.rerender(timeline([sent, message(2, OTHER, '하나 더 올렸어요', BASE + 10_000)]));
     expect([timesAt(0), timesAt(1)]).toEqual([0, 1]);
     expect(screen.getByTestId('attachment-save-status').props.children).toBe(busy);

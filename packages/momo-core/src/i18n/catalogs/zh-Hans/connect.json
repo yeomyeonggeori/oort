@@ -1,1 +1,13 @@
-{}
+{
+  "connect.phoneWelcome.line": "开始使用 oort",
+  "connect.phoneWelcome.scan": "二维码登录",
+  "connect.phoneWelcome.enterByAddressOrInvite": "通过地址或邀请链接进入",
+  "connect.phoneWelcome.scannerClose": "关闭扫描器",
+  "connect.phoneWelcome.entryTitle": "通过地址进入",
+  "connect.phoneWelcome.entryDetail": "输入工作区地址或邀请链接。",
+  "connect.phoneWelcome.entryPlaceholder": "team.example.com 或邀请链接",
+  "connect.phoneWelcome.entryClaimUnsupported": "请在网页或 Mac 应用中打开 claim 链接。此处请输入工作区地址或邀请链接。",
+  "connect.phoneWelcome.backToEntryHint": "返回地址或邀请链接输入界面。",
+  "connect.phoneWelcome.cameraDeniedDetail": "可以通过地址或邀请链接直接进入。",
+  "connect.phoneWelcome.cameraHint": "将打开相机。"
+}

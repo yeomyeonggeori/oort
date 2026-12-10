@@ -18,7 +18,7 @@
 // 제목·머리글·칩 낱말 가운데 끊김 0·줄 머리 문장 부호 0·문서 넘침 0, 제목·리드·칩 줄 수 기록, 탭 제목 「oort」, meta description 150자 이하·첫 문장에 oort·Mac),
 // 움직임 줄이기 정지 장면의 글자 줄 상자 화소 대비(7개 언어 × 320·360·390·768·1280 × 밝게·어둡게: 머리글 하위 2% 4.5 이상, 다른 글자도 기준 이상),
 // 폰 첫 화면 높이 5종(320×568·375×548·375×629·375×635·390×664) × 7개 언어의 주 행동이 첫 화면 안(Chromium) + WebKit iPhone SE·14,
-// 문서(#5590, /docs/ 12쪽 + 루트: 320·390·768·1280 넘침 0·표 칸 넘침 0, 배지·출처·확인 날짜, 깨진 내부 링크 0·내부 링크는 / 로 시작,
+// 문서(#5590, /docs/ 14쪽 + 루트: 320·390·768·1280 넘침 0·표 칸 넘침 0, 배지·출처·확인 날짜, 깨진 내부 링크 0·내부 링크는 / 로 시작,
 // 옆 목록·쪽마다 언어 바꾸기·noindex·하늘 캔버스 없음, 밝게·어둡게 바탕과 표지 대비, 머리 「문서」 링크(7개 언어 + 루트), /docs/ 언어 고르기,
 // 모르는 마크다운이면 빌드 RED: scripts/fixtures/md-unknown.json 의 26가지 + 바꾸지 않은 대조 GREEN).
 // 하나라도 어긋나면 exit 1.
@@ -1078,9 +1078,9 @@ async function main() {
     }
   }
 
-  // 12) 문서(#5590): /docs/ 아래 ko·en × 6쪽 + /docs/ 루트(영어 개요). build.py 가 만든 결과를 띄운 주소에서 잰다.
+  // 12) 문서(#5590): /docs/ 아래 ko·en × 7쪽 + /docs/ 루트(영어 개요). build.py 가 만든 결과를 띄운 주소에서 잰다.
   if (ONLY.has("docs")) {
-    const DOCS = ["overview", "concepts", "quickstart", "agents", "webhooks", "security"];
+    const DOCS = ["overview", "concepts", "quickstart", "agents", "coding-tools", "webhooks", "security"];
     const DOCS_LANGS = ["ko", "en"];
     const REPO_WEB = "https://github.com/yeomyeonggeori/oort/";
     const strings = JSON.parse(readFileSync(resolve(SITE, "docs/strings.json"), "utf8"));
@@ -1089,7 +1089,7 @@ async function main() {
     // 확인 날짜는 UTC 오늘 + 하루까지(build.py 와 같은 기준: 한국 새벽에 쓴 오늘 날짜가 UTC 로는 하루 뒤다)
     const today = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
 
-    // (a) 넘침: 12쪽 × 320·390·768·1280. 문서 가로 넘침, 화면 밖 요소(스크롤 칸 pre·.table-wrap 의 안쪽은 빼고), 표 칸이 가로로 스크롤되면 넘침이다.
+    // (a) 넘침: 14쪽 × 320·390·768·1280. 문서 가로 넘침, 화면 밖 요소(스크롤 칸 pre·.table-wrap 의 안쪽은 빼고), 표 칸이 가로로 스크롤되면 넘침이다.
     //     코드 블록(pre)의 가로 스크롤은 넘침이 아니라 기록이다(코드는 줄을 바꾸지 않는다, pre 는 tabindex=0 이라 키보드로 민다).
     const docsMeasure = (W) => {
       const outside = [...document.querySelectorAll("body *")].filter((el) => {
@@ -1129,7 +1129,7 @@ async function main() {
       await ctx.close();
     }
     // (a2) 표 칸의 코드가 낱말 가운데서 끊기지 않는다(#5590 검수 M1: 「{주소}/message / s」). 줄은 `/`·`-` 뒤나 빈칸에서만 바뀐다.
-    //      12쪽 × 320·390·600·768·900·1024·1280(900 은 옆 목록이 서는 첫 폭)
+    //      14쪽 × 320·390·600·768·900·1024·1280(900 은 옆 목록이 서는 첫 폭)
     const codeBreaks = () => {
       const bad = [];
       for (const code of document.querySelectorAll(".doc-body td code")) {
@@ -1172,9 +1172,9 @@ async function main() {
       }
       await ctx.close();
     }
-    check("문서 표 칸의 코드가 낱말 가운데서 끊기지 않음(12쪽 × 320·390·600·768·900·1024·1280, `/`·`-`·빈칸에서만 줄바꿈)", midBreaks.length === 0,
+    check("문서 표 칸의 코드가 낱말 가운데서 끊기지 않음(14쪽 × 320·390·600·768·900·1024·1280, `/`·`-`·빈칸에서만 줄바꿈)", midBreaks.length === 0,
       `${midBreaks.length}${midBreaks.length ? " " + midBreaks.slice(0, 5).join(" | ") : ""} · ${codeScenes}장면`);
-    check("문서 넘침 0: 12쪽 × 320·390·768·1280(문서 가로 넘침·화면 밖 요소·표 칸 스크롤)", over.length === 0, `${over.length}/${scenes}${over.length ? " " + over.slice(0, 6).join(" ") : ""}`);
+    check("문서 넘침 0: 14쪽 × 320·390·768·1280(문서 가로 넘침·화면 밖 요소·표 칸 스크롤)", over.length === 0, `${over.length}/${scenes}${over.length ? " " + over.slice(0, 6).join(" ") : ""}`);
     console.log(`문서 코드 블록 가로 스크롤(기록): ${preRec.length ? preRec.join(" ") : "없음"}`);
 
     // (b) 쪽마다 상태 배지·출처·확인 날짜, noindex, 하늘 캔버스 없음, 옆 목록(현재 쪽 하나), 언어 바꾸기(같은 쪽의 ko·en), 머리 「문서」 링크(현재)
@@ -1228,7 +1228,7 @@ async function main() {
         if (!hrefs.has(u.href)) hrefs.set(u.href, d.path);
       }
     }
-    check("문서 쪽마다 상태 배지·출처(저장소 링크)·확인한 날짜, noindex, 하늘 캔버스 없음, 옆 목록 현재 쪽 하나, 언어 바꾸기(같은 쪽 ko·en), 머리 「문서」 현재(13쪽)",
+    check("문서 쪽마다 상태 배지·출처(저장소 링크)·확인한 날짜, noindex, 하늘 캔버스 없음, 옆 목록 현재 쪽 하나, 언어 바꾸기(같은 쪽 ko·en), 머리 「문서」 현재(15쪽)",
       metaBad.length === 0 && errors.length === 0, metaBad.length || errors.length ? `${metaBad.slice(0, 3).join(" | ")}${errors.length ? " 콘솔 " + errors.slice(0, 2).join(" | ") : ""}` : `${roots.length}/${roots.length}`);
 
     // (c) 머리 「문서」 링크: 내려받기 페이지 7개 언어 + 루트에서 보이고, ko 는 /docs/ko/, 나머지는 /docs/en/ 으로 간다
@@ -1262,9 +1262,9 @@ async function main() {
       if (got.status !== 200) broken.push(`${from} → ${u.pathname} ${got.status}`);
       else if (u.hash && !new RegExp(`id="${decodeURIComponent(u.hash.slice(1)).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`).test(got.html)) broken.push(`${from} → ${u.pathname}${decodeURIComponent(u.hash)} id 없음`);
     }
-    // 링크를 하나도 못 모으면(문서가 없으면) 깨짐 0 이 아니라 실패다: 12쪽이 모두 링크로 닿아야 한다
+    // 링크를 하나도 못 모으면(문서가 없으면) 깨짐 0 이 아니라 실패다: 14쪽이 모두 링크로 닿아야 한다
     const reached = all.filter((d) => [...hrefs.keys()].some((h) => new URL(h).pathname === d.path));
-    check("문서 깨진 내부 링크 0(13쪽 + 머리 「문서」 링크, #조각 id 포함), 12쪽 모두 링크로 닿음, 문서 쪽 내부 링크는 / 나 # 로 시작", broken.length === 0 && notRooted.length === 0 && reached.length === all.length,
+    check("문서 깨진 내부 링크 0(15쪽 + 머리 「문서」 링크, #조각 id 포함), 14쪽 모두 링크로 닿음, 문서 쪽 내부 링크는 / 나 # 로 시작", broken.length === 0 && notRooted.length === 0 && reached.length === all.length,
       `링크 ${hrefs.size}개 · 닿은 쪽 ${reached.length}/${all.length} · 깨짐 ${broken.length}${broken.length ? " " + broken.slice(0, 4).join(" | ") : ""}${notRooted.length ? " · 상대 주소 " + notRooted.slice(0, 3).join(" ") : ""}`);
     await ctx.close();
 
@@ -1291,7 +1291,7 @@ async function main() {
         const pairs = ["ink", "muted", "done", "partial", "planned"].map((k) => [k, c[k] ? ratio(c[k], c.body) : 0]);
         themeRec.push(`${lang}-${scheme} ${pairs.map(([k, v]) => `${k}=${v.toFixed(2)}`).join(" ")}`);
         if (c.body !== bg || pairs.some(([, v]) => v < 4.5) || c.texts.length < 3 || c.texts.some((t) => !t)) themeBad.push(`${lang}-${scheme}: body=${c.body} ${pairs.filter(([, v]) => v < 4.5).map(([k, v]) => `${k}=${v.toFixed(2)}`).join(" ")}`);
-        if (SHOTS) for (const slug of ["overview", "agents"]) for (const w of [1280, 390]) {
+        if (SHOTS) for (const slug of ["overview", "agents", "coding-tools"]) for (const w of [1280, 390]) {
           const sc = await browser.newContext({ viewport: { width: w, height: 900 }, deviceScaleFactor: w <= 390 ? 2 : 1, colorScheme: scheme, reducedMotion: "reduce" });
           const sp = await sc.newPage();
           await sp.goto(`${BASE}${docsHref(lang, slug)}`, { waitUntil: "load" });

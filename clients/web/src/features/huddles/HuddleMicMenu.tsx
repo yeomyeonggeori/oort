@@ -87,7 +87,7 @@ export function HuddleMicMenu({
   ) : (
     <Button
       type="button"
-      variant="outline"
+      variant="secondary"
       size="icon"
       aria-label={pickerLabel}
       aria-busy={busy || undefined}

@@ -1,1 +1,7 @@
-{}
+{
+  "downloads.action.retryDownload": "もう一度ダウンロード",
+  "downloads.card.downloaded": "ダウンロードしました",
+  "downloads.card.savedLocation": "ダウンロードフォルダに保存しました",
+  "downloads.card.savedLocationNamed": "ダウンロード · {fileName}",
+  "downloads.announcement.missing": "{name} は削除されました"
+}

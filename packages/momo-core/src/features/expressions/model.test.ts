@@ -3,7 +3,7 @@ import { createMessageCopy } from "../../testkit";
 import { describe, expect, it } from "vitest";
 import { FIXTURE_EXPRESSIONS, FIXTURE_HIDDEN_DELTA, FIXTURE_LIST, FIXTURE_NOW_MS, FIXTURE_READY_DRAFT, FIXTURE_WORKSPACE_ID, fixtureManualDraft } from "./fixtures";
 import { applyExpressionList, compareExpressionVersions, emptyExpressionCache, expressionCacheNeedsRefresh, isNextExpressionVersion, sameExpressionMedia } from "./cache";
-import { expressionChoice, expressionDraftCard, matchesExpressionChoice } from "./cards";
+import { expressionChoice, expressionDecider, expressionDraftCard, matchesExpressionChoice } from "./cards";
 import { buildExpressionMessage, expressionAltText, expressionFallbackBody, expressionMessageModel, expressionResultMessage, expressionToken, isExpressionName, tokenizeExpressionReaction, tokenizeExpressions } from "./message";
 import { koreanInitials, searchExpressions } from "./search";
 import { emptyExpressionUsage, frequentExpressions, recentExpressions, recordExpressionUse, restoreExpressionUsage } from "./usage";
@@ -133,8 +133,30 @@ describe("fetch-failure approval cards and exact preview choice", () => {
     const draft = fixtureManualDraft(code);
     const card = expressionDraftCard(draft, FIXTURE_NOW_MS);
     expect(card).toMatchObject({ state: "manual_upload_required", sourceLink: "https://giphy.com/gifs/example", code, canApprove: false, canUpload: true, preview: null });
+    // The agent card's link is the site alone (#5966).
+    expect(card.sourceSiteLink).toBe("https://giphy.com/");
     expect(ko(card.uploadLabelKey)).toBe("직접 올리기");
     expect(expressionChoice(draft, FIXTURE_NOW_MS)).toBeNull();
+  });
+  it("lets only a non-guest within the add policy decide, and keeps the buttons while the role is unknown (#5966)", () => {
+    // Blocked: a guest under either policy, a plain member when only admins add.
+    expect(expressionDecider("guest", "members")).toEqual({ canDecide: false, reasonKey: "expressions.approval.guestsCannotDecide" });
+    expect(expressionDecider("guest", "admins")).toEqual({ canDecide: false, reasonKey: "expressions.approval.guestsCannotDecide" });
+    expect(expressionDecider("member", "admins")).toEqual({ canDecide: false, reasonKey: "expressions.approval.adminsDecide" });
+    // Allowed: owners and admins always, members when members add, and nobody is locked out on a role not yet read.
+    expect(expressionDecider("owner", "admins")).toEqual({ canDecide: true });
+    expect(expressionDecider("admin", "admins")).toEqual({ canDecide: true });
+    expect(expressionDecider("member", "members")).toEqual({ canDecide: true });
+    expect(expressionDecider(undefined, "admins")).toEqual({ canDecide: true });
+  });
+  it("keeps the source link to the site alone whatever the draft carries (#5966)", () => {
+    const base = fixtureManualDraft("source_unavailable");
+    const withSource = (sourceUrl: unknown) => expressionDraftCard({ ...base, origin: { ...base.origin, sourceUrl } } as typeof base, FIXTURE_NOW_MS).sourceSiteLink;
+    expect(withSource("https://user:pw@media.example.com:8443/cats/wave.gif?sig=1#x")).toBe("https://media.example.com:8443/");
+    expect(withSource("https://media.example.com/")).toBe("https://media.example.com/");
+    expect(withSource("javascript:alert(1)")).toBeNull();
+    expect(withSource("not a url")).toBeNull();
+    expect(withSource(undefined)).toBeNull();
   });
   it("requires an unexpired ready preview; replacement invalidates the viewed choice", () => {
     const choice = expressionChoice(FIXTURE_READY_DRAFT, FIXTURE_NOW_MS)!;

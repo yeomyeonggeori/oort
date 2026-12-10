@@ -1,4 +1,4 @@
-import { attachmentDisplayName, formatBytes } from "@momo/core/features/attachments/model";
+import { ATTACH_COPY, attachmentDisplayName, formatBytes } from "@momo/core/features/attachments/model";
 import type { LocaleService, PlainMessageKey } from "@momo/core/i18n";
 import {
   isActive,
@@ -9,6 +9,7 @@ import {
   type DownloadList,
   type RowAction,
 } from "./downloadsModel";
+import type { RowActionResult } from "./downloadsStore";
 
 // =============================================================================
 // 다운로드 패널의 문장 (#4587). 웹 표면이라 해요체다(합쇼체·em-dash·「-하는 중」 없음: 진행 낱말은
@@ -26,8 +27,11 @@ export const DOWNLOAD_COPY = {
   open: "downloads.action.open",
   reveal: "downloads.action.reveal",
   redownload: "downloads.action.redownload",
+  retryDownload: "downloads.action.retryDownload",
   retry: "common.action.retry",
   saving: "common.state.saving",
+  downloaded: "downloads.card.downloaded",
+  savedLocation: "downloads.card.savedLocation",
   missing: "downloads.row.missing",
   openFailed: "downloads.error.openFailed",
   revealFailed: "downloads.error.revealFailed",
@@ -145,4 +149,54 @@ export function finishedAnnouncement(
     );
   }
   return null;
+}
+
+/** 파일 카드 · 미리보기의 받는 중 한 줄. 잰 값이 없으면 퍼센트를 지어내지 않는다. */
+export function cardDownloadProgressText(
+  formatMessage: LocaleService["formatMessage"],
+  progress: { saving: boolean; percent: number | null }
+): string {
+  if (progress.saving) return formatMessage(DOWNLOAD_COPY.saving);
+  if (progress.percent !== null) {
+    return formatMessage("attachments.status.downloadingPercent", { percent: progress.percent });
+  }
+  return formatMessage(ATTACH_COPY.downloading);
+}
+
+/**
+ * 맥 앱 카드의 저장 위치 한 줄. 셸은 경로를 주지 않으므로 다운로드 폴더 기준이다.
+ * 이름 충돌 등으로 실제 저장 이름이 달라졌고 원본·충돌 접미사(` (n)`)를 뗀 이름 모두
+ * 무작위 토큰이 아닐 때만 디스크 이름을 함께 적는다.
+ */
+export function cardSavedLocationText(
+  formatMessage: LocaleService["formatMessage"],
+  attachment: { name: string; mime: string },
+  fileName: string | null
+): string {
+  const originalName = attachment.name.trim();
+  const originalHuman =
+    originalName !== "" &&
+    attachmentDisplayName(formatMessage, { name: originalName, mime: attachment.mime }) === originalName;
+  if (fileName !== null && originalHuman && fileName !== originalName) {
+    const withoutCollision = fileName.replace(/ \(\d+\)(?=\.[^.]+$|$)/u, "");
+    const savedHuman =
+      attachmentDisplayName(formatMessage, { name: fileName, mime: attachment.mime }) === fileName &&
+      attachmentDisplayName(formatMessage, { name: withoutCollision, mime: attachment.mime }) ===
+        withoutCollision;
+    if (savedHuman) {
+      return formatMessage("downloads.card.savedLocationNamed", { fileName });
+    }
+  }
+  return formatMessage(DOWNLOAD_COPY.savedLocation);
+}
+
+/** 카드 안 「열기」 · 「Finder에서 보기」 실패 안내 한 줄. 성공과 지워짐은 null이다. */
+export function cardActionNoticeText(
+  formatMessage: LocaleService["formatMessage"],
+  action: "open" | "reveal",
+  result: RowActionResult
+): string | null {
+  if (result === "ok" || result === "missing") return null;
+  if (result === "not-openable") return formatMessage(DOWNLOAD_COPY.notOpenable);
+  return formatMessage(action === "open" ? DOWNLOAD_COPY.openFailed : DOWNLOAD_COPY.revealFailed);
 }

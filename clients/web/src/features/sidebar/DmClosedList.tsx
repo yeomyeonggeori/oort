@@ -121,7 +121,7 @@ export function DmClosedMenu({
                 </span>
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   data-testid="dm-closed-list-reopen"
                   aria-label={formatMessage(
