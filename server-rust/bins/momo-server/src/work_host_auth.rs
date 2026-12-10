@@ -796,4 +796,24 @@ mod tests {
         assert_eq!(error.status, axum::http::StatusCode::UNAUTHORIZED);
         assert_eq!(error.message, "invalid work host request signature");
     }
+
+    /// ADR-0174 S4 (#6667): a signed work host must never read, write, or delete a member's
+    /// synced appearance document.
+    #[test]
+    fn a_signed_host_cannot_access_member_appearance() {
+        let ws = Uuid::from_u128(1);
+        let path = format!("/v1/workspaces/{ws}/members/me/appearance");
+        for method in [
+            Method::GET,
+            Method::PUT,
+            Method::DELETE,
+            Method::POST,
+            Method::PATCH,
+        ] {
+            assert!(
+                !is_allowed_signed_path(&method, &path),
+                "{method} {path} must never authenticate a work host"
+            );
+        }
+    }
 }

@@ -28,6 +28,8 @@ mod dm_closure_gates;
 mod dm_leave_gates;
 #[path = "unit_suite/drive_upload_edge.rs"]
 mod drive_upload_edge;
+#[path = "unit_suite/member_appearance_gates.rs"]
+mod member_appearance_gates;
 #[path = "unit_suite/permission_matrix_contract.rs"]
 mod permission_matrix_contract;
 #[path = "unit_suite/presence_activity_gates.rs"]

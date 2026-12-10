@@ -77,6 +77,9 @@ pub mod inbox;
 pub mod invites;
 pub mod join;
 pub mod login_relay;
+/// ADR-0174 증보 2026-11-30 S1~S4 · 증보 A S9 2 (#6667) — member-owned synced appearance document
+/// (human app session only, closed values <= 16KB, optimistic rev CAS, no outbox/audit).
+pub mod member_appearance;
 /// ADR-0161 증보 (#3277) — the member avatar media surface (self-only write,
 /// workspace-wide read).
 pub mod member_avatar;
