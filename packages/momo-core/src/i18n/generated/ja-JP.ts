@@ -286,6 +286,42 @@ export const catalog: MessageCatalog = {
       "value": "何が記憶されるか"
     }
   ],
+  "aiHub.modelsKeys.groupMineNote": [
+    {
+      "type": 0,
+      "value": "このデバイスにだけ保存されます"
+    }
+  ],
+  "aiHub.modelsKeys.keyMore": [
+    {
+      "type": 0,
+      "value": "このキーのその他の操作"
+    }
+  ],
+  "aiHub.modelsKeys.readOnlyFoot": [
+    {
+      "type": 0,
+      "value": "チームの行は見るだけです。変更できるのは運営者だけです。"
+    }
+  ],
+  "aiHub.modelsKeys.summaryRestingReason": [
+    {
+      "type": 0,
+      "value": "ここで AI を選ぶまで、チャンネルの要約は作成されません。チームの記憶にも新しい要約は追加されません。"
+    }
+  ],
+  "aiHub.modelsKeys.tableDescription": [
+    {
+      "type": 0,
+      "value": "機能ごとに最初に使う AI です。選ばなかった場合にどうなるかは各行に書かれています。"
+    }
+  ],
+  "aiHub.modelsKeys.tableTitle": [
+    {
+      "type": 0,
+      "value": "どの機能にどの AI を使うか"
+    }
+  ],
   "aiHub.overview.agentsDescription": [
     {
       "type": 0,
@@ -639,10 +675,82 @@ export const catalog: MessageCatalog = {
       "value": "ショートカットヘルプ (?)"
     }
   ],
+  "auth.callReady.hostOffline": [
+    {
+      "type": 0,
+      "value": "Macの作業ホストがオフになっているか、サーバーに接続できません。"
+    }
+  ],
+  "auth.callReady.noHelper": [
+    {
+      "type": 0,
+      "value": "このMacには作業ホストプログラムもACPアダプターもありません。"
+    }
+  ],
+  "auth.callReady.noQuestionFolder": [
+    {
+      "type": 0,
+      "value": "Macが質問用フォルダーをまだ通知していません。しばらくしてからもう一度確認してください。"
+    }
+  ],
+  "auth.callReady.notDesktopApp": [
+    {
+      "type": 0,
+      "value": "Webではメッセージだけが送信されます。デスクトップまたはスマートフォンから呼び出してください。"
+    }
+  ],
+  "auth.callReady.notSigningDevice": [
+    {
+      "type": 0,
+      "value": "このMacはこのワークスペースの指示署名デバイスとして登録されていません。"
+    }
+  ],
+  "auth.callReady.registeredElsewhere": [
+    {
+      "type": 0,
+      "value": "このMacは別のアカウントまたはワークスペースの作業ホストとして登録されています。"
+    }
+  ],
+  "auth.callReady.toolNotAllowed": [
+    {
+      "type": 0,
+      "value": "Macの作業ホストがこのツールを許可していません。作業ホストを登録し直してください。"
+    }
+  ],
+  "auth.deviceLink.qrInstruction": [
+    {
+      "type": 0,
+      "value": "Macアプリで「設定 › デバイス › スマホ連携」を開いてQRを作成し、枠内に合わせてください。"
+    }
+  ],
+  "auth.deviceLink.qrLabel": [
+    {
+      "type": 0,
+      "value": "MacアプリのQRをスキャンします"
+    }
+  ],
   "auth.field.optionalMarker": [
     {
       "type": 0,
       "value": " (任意)"
+    }
+  ],
+  "auth.personalCall.classificationPending": [
+    {
+      "type": 0,
+      "value": "このパーソナルエージェントの分類がまだ決まっていないため、呼び出せません。分類が決まってからもう一度呼び出してください。"
+    }
+  ],
+  "auth.personalCall.groupDmConsent": [
+    {
+      "type": 0,
+      "value": "このグループ会話では、パーソナルエージェントは作業を開始できません。エージェントと自分だけの会話で呼び出してください。"
+    }
+  ],
+  "auth.personalCall.toolDisabled": [
+    {
+      "type": 0,
+      "value": "このワークスペースではこのツールがオフになっています。管理者にオンにするよう依頼してください。"
     }
   ],
   "auth.signIn.defaultWorkspaceHint": [
@@ -1533,6 +1641,30 @@ export const catalog: MessageCatalog = {
       "value": "チャンネル名を変更"
     }
   ],
+  "chat.personalCall.destination": [
+    {
+      "type": 0,
+      "value": "自分のMac · "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "chat.personalCall.openDeviceSettings": [
+    {
+      "type": 0,
+      "value": "設定 › デバイスを開く"
+    }
+  ],
   "chat.typing.many": [
     {
       "type": 1,
@@ -1980,6 +2112,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "確認が必要"
+    }
+  ],
+  "connect.phoneWelcome.backToEntryHint": [
+    {
+      "type": 0,
+      "value": "アドレスや招待リンクの入力画面に戻ります。"
+    }
+  ],
+  "connect.phoneWelcome.cameraDeniedDetail": [
+    {
+      "type": 0,
+      "value": "アドレスまたは招待リンクですぐに入れます。"
+    }
+  ],
+  "connect.phoneWelcome.cameraHint": [
+    {
+      "type": 0,
+      "value": "カメラが起動します。"
+    }
+  ],
+  "connect.phoneWelcome.enterByAddressOrInvite": [
+    {
+      "type": 0,
+      "value": "アドレス・招待リンクで入る"
+    }
+  ],
+  "connect.phoneWelcome.entryClaimUnsupported": [
+    {
+      "type": 0,
+      "value": "claimリンクはWebまたはMacアプリで開いてください。ここにはワークスペースのアドレスか招待リンクを入力します。"
+    }
+  ],
+  "connect.phoneWelcome.entryDetail": [
+    {
+      "type": 0,
+      "value": "ワークスペースのアドレスまたは招待リンクを入力してください。"
+    }
+  ],
+  "connect.phoneWelcome.entryPlaceholder": [
+    {
+      "type": 0,
+      "value": "team.example.com または招待リンク"
+    }
+  ],
+  "connect.phoneWelcome.entryTitle": [
+    {
+      "type": 0,
+      "value": "アドレスで入る"
+    }
+  ],
+  "connect.phoneWelcome.line": [
+    {
+      "type": 0,
+      "value": "oortをはじめる"
+    }
+  ],
+  "connect.phoneWelcome.scan": [
+    {
+      "type": 0,
+      "value": "QRでログイン"
+    }
+  ],
+  "connect.phoneWelcome.scannerClose": [
+    {
+      "type": 0,
+      "value": "スキャナーを閉じる"
     }
   ],
   "desktop.adeDrawer.close": [
@@ -2494,6 +2692,325 @@ export const catalog: MessageCatalog = {
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "mobile.attachmentSave.savedToFiles": [
+    {
+      "type": 0,
+      "value": "ファイルに保存しました"
+    }
+  ],
+  "mobile.attachmentSave.savedToPhotos": [
+    {
+      "type": 0,
+      "value": "写真に保存しました"
+    }
+  ],
+  "mobile.attachmentSave.saving": [
+    {
+      "type": 0,
+      "value": "保存中"
+    }
+  ],
+  "mobile.attachmentSave.toFiles": [
+    {
+      "type": 0,
+      "value": "ファイルに保存"
+    }
+  ],
+  "mobile.attachmentSave.toPhotos": [
+    {
+      "type": 0,
+      "value": "写真に保存"
+    }
+  ],
+  "mobile.fileCard.announceDownloaded": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "をダウンロードしました"
+    }
+  ],
+  "mobile.fileCard.announceFailed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "："
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "mobile.fileCard.ariaDownloading": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": "、ダウンロード中"
+    }
+  ],
+  "mobile.fileCard.ariaFailed": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    },
+    {
+      "type": 0,
+      "value": "、再試行"
+    }
+  ],
+  "mobile.fileCard.ariaIdle": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": "、ダウンロード"
+    }
+  ],
+  "mobile.fileCard.ariaReady": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": "、ダウンロード済み、開く"
+    }
+  ],
+  "mobile.fileCard.download": [
+    {
+      "type": 0,
+      "value": "ダウンロード"
+    }
+  ],
+  "mobile.fileCard.downloaded": [
+    {
+      "type": 0,
+      "value": "ダウンロード済み"
+    }
+  ],
+  "mobile.fileCard.downloading": [
+    {
+      "type": 0,
+      "value": "ダウンロード中"
+    }
+  ],
+  "mobile.fileCard.downloadingPercent": [
+    {
+      "type": 0,
+      "value": "ダウンロード中 "
+    },
+    {
+      "type": 2,
+      "value": "percent",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "mobile.fileCard.failAuth": [
+    {
+      "type": 0,
+      "value": "セッションが終了したためダウンロードできませんでした"
+    }
+  ],
+  "mobile.fileCard.failDownload": [
+    {
+      "type": 0,
+      "value": "ファイルをダウンロードできませんでした"
+    }
+  ],
+  "mobile.fileCard.failNoApp": [
+    {
+      "type": 0,
+      "value": "このファイルを開けるアプリがありません"
+    }
+  ],
+  "mobile.fileCard.failOffline": [
+    {
+      "type": 0,
+      "value": "オフラインのためダウンロードできませんでした"
+    }
+  ],
+  "mobile.fileCard.failOpen": [
+    {
+      "type": 0,
+      "value": "ファイルを開けませんでした"
+    }
+  ],
+  "mobile.fileCard.failSaveFiles": [
+    {
+      "type": 0,
+      "value": "ファイルに保存できませんでした"
+    }
+  ],
+  "mobile.fileCard.failSavePhotos": [
+    {
+      "type": 0,
+      "value": "写真に保存できませんでした"
+    }
+  ],
+  "mobile.fileCard.failShare": [
+    {
+      "type": 0,
+      "value": "共有シートを開けませんでした"
+    }
+  ],
+  "mobile.fileCard.failStorage": [
+    {
+      "type": 0,
+      "value": "空き容量が不足しているためダウンロードできませんでした"
+    }
+  ],
+  "mobile.fileCard.failUnavailable": [
+    {
+      "type": 0,
+      "value": "ファイルが見つからないか、アクセス権がありません"
+    }
+  ],
+  "mobile.fileCard.open": [
+    {
+      "type": 0,
+      "value": "開く"
+    }
+  ],
+  "mobile.fileCard.opening": [
+    {
+      "type": 0,
+      "value": "開いています"
+    }
+  ],
+  "mobile.fileCard.openNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "を開く"
+    }
+  ],
+  "mobile.fileCard.openSettings": [
+    {
+      "type": 0,
+      "value": "設定を開く"
+    }
+  ],
+  "mobile.fileCard.photosDenied": [
+    {
+      "type": 0,
+      "value": "写真へのアクセスがオフです"
+    }
+  ],
+  "mobile.fileCard.retry": [
+    {
+      "type": 0,
+      "value": "再試行"
+    }
+  ],
+  "mobile.fileCard.retryNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "を再試行"
+    }
+  ],
+  "mobile.fileCard.saveToFilesNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "をファイルに保存"
+    }
+  ],
+  "mobile.fileCard.saveToPhotosNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "を写真に保存"
+    }
+  ],
+  "mobile.fileCard.share": [
+    {
+      "type": 0,
+      "value": "共有"
+    }
+  ],
+  "mobile.fileCard.shareNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "を共有"
+    }
+  ],
+  "mobile.fileCard.sharing": [
+    {
+      "type": 0,
+      "value": "共有シートを開いています"
     }
   ],
   "mobile.huddleBand.cancel": [
@@ -5166,6 +5683,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "変えた色はありません"
+    }
+  ],
+  "settings.notifications.openSystemSettings": [
+    {
+      "type": 0,
+      "value": "システム設定を開く"
     }
   ],
   "settings.sidebarColor.hint": [

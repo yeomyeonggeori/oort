@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" stroke="#16171b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>폰</title>
+  <rect x="19" y="5" width="26" height="54" rx="7" fill="#fffefc"/>
+  <path d="M29 11H35"/>
+  <rect x="24.5" y="20" width="15" height="10" rx="3.5" fill="#ff8a3d" stroke="none"/>
+  <path d="M24.5 37H39.5"/>
+  <path d="M24.5 44H33"/>
+</svg>

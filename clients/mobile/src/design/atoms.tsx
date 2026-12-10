@@ -7,6 +7,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type GestureResponderEvent,
   type RefreshControlProps,
   type StyleProp,
   type ViewStyle,
@@ -288,7 +289,11 @@ export type ButtonSize = 'regular' | 'small';
 /** 네 종류가 같이 받는 props. 지금 있던 `PrimaryButton` · `OutlineButton` 의 이름은 그대로이고, 나머지는 덧붙인 선택지다. */
 export interface ButtonProps {
   label: string;
-  onPress: () => void;
+  onPress: (event?: GestureResponderEvent) => void;
+  /** 길게 누르기 — 메시지 행 안 카드의 단추가 행 액션시트를 가로막지 않게 넘긴다(#6675). */
+  onLongPress?: () => void;
+  delayLongPress?: number;
+  unstable_pressDelay?: number;
   /** 진행 중에 낱말 자리에 서는 말(맨몸 — 위 주석). 없으면 `label` 이 표시기 곁에 남는다. */
   busyLabel?: string;
   busy?: boolean;
@@ -318,6 +323,9 @@ function ButtonFace({
   onCard,
   label,
   onPress,
+  onLongPress,
+  delayLongPress,
+  unstable_pressDelay,
   busyLabel,
   busy,
   disabled,
@@ -345,6 +353,9 @@ function ButtonFace({
       accessibilityHint={accessibilityHint}
       accessibilityState={{disabled: inert, busy: working}}
       disabled={inert}
+      delayLongPress={delayLongPress}
+      unstable_pressDelay={unstable_pressDelay}
+      onLongPress={onLongPress}
       onPress={onPress}
       hitSlop={small ? SMALL_SLOP : undefined}
       style={({pressed}) => [

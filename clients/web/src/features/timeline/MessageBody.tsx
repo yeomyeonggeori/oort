@@ -19,6 +19,8 @@ import { foldBlocks, foldText, foldWasOpened, rememberFoldOpen } from "./fold";
 import { FoldToggle } from "./FoldToggle";
 import { MESSAGE_LIST_ITEM_GAP_CLASS, MESSAGE_PROSE_GAP_CLASS } from "./spacing";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { BIG_EMOJI_WEB_MAX_VERSION, isBigEmojiBody } from "@momo/core/features/timeline/bigEmoji";
+import { useBigEmojiPop } from "./bigEmojiPop";
 
 // =============================================================================
 // The body of one message (goal B8 H6).
@@ -380,9 +382,70 @@ function MessageBodyContent({
   );
 }
 
-export function MessageBody(props: Parameters<typeof MessageBodyContent>[0]) {
+/**
+ * 큰 이모지(R-9, #6768): 이모지만 1 ~ 3개 보낸 글. 판정은 코어(`bigEmoji.ts`)이고 여기는 그리기만 한다.
+ *
+ * 마크다운 길을 지나지 않는다 — 키캡(`#️⃣` `*️⃣`)이 마크다운 글자로 읽히면 같은 글이 길에 따라 다른 크기로 선다. 글자는 저자가 쓴
+ * 그대로(앞뒤 빈칸만 뺌)라 화면 낭독이 읽는 글이 같다. 튀는 것은 글자를 싼 `inline-block` 상자의 변형뿐이라 줄 높이는 처음부터
+ * 큰 글자의 높이(`message-big-emoji`)이고 움직이는 동안에도 같다. 상자는 줄 위에 맞춘다(`align-top`).
+ */
+function BigEmojiBody({
+  body,
+  muted,
+  popId,
+  popSelfGrantAtMs,
+}: {
+  body: string;
+  muted: boolean;
+  popId?: string;
+  popSelfGrantAtMs?: number;
+}) {
+  const pop = useBigEmojiPop(popId, popSelfGrantAtMs);
+  return (
+    <p
+      className={cn("whitespace-pre-wrap break-words message-big-emoji", muted && "text-ink-muted")}
+      data-testid="message-big-emoji"
+    >
+      <span
+        ref={pop.ref}
+        className={cn("inline-block align-top", pop.className)}
+        data-big-emoji-pop={pop.playing ? "" : undefined}
+        onAnimationEnd={pop.onAnimationEnd}
+      >
+        {body.trim()}
+      </span>
+    </p>
+  );
+}
+
+export function MessageBody({
+  bigEmoji = false,
+  bigEmojiPopId,
+  bigEmojiPopSelfGrantAtMs,
+  ...props
+}: Parameters<typeof MessageBodyContent>[0] & {
+  /**
+   * 이 자리가 큰 이모지를 그리는 글 줄인가(R-9, #6768). 대화 목록 · 스레드 패널의 글 줄만 켠다 — 기본은 꺼짐이라 받은함 · 설정
+   * 미리 보기 같은 다른 자리는 보통 크기 그대로다. 켜도 이모지만 1 ~ 3개인 글만 커진다.
+   */
+  bigEmoji?: boolean;
+  /** 튐 장부의 열쇠(글 id, 보내는 중인 줄은 자기 열쇠). 없으면 튀지 않는다(`bigEmojiPop.ts`). */
+  bigEmojiPopId?: string;
+  /** 보내는 중인 줄의 보낸 시각. 이 줄이 스스로 튐을 허락한다. */
+  bigEmojiPopSelfGrantAtMs?: number;
+}) {
   const { cache } = useExpressions();
   const prepared = useMemo(() => prepareExpressionMarkdown(props.body, cache.items), [props.body, cache.items]);
+  if (bigEmoji && isBigEmojiBody(props.body, BIG_EMOJI_WEB_MAX_VERSION)) {
+    return (
+      <BigEmojiBody
+        body={props.body}
+        muted={props.muted ?? false}
+        {...(bigEmojiPopId !== undefined ? { popId: bigEmojiPopId } : {})}
+        {...(bigEmojiPopSelfGrantAtMs !== undefined ? { popSelfGrantAtMs: bigEmojiPopSelfGrantAtMs } : {})}
+      />
+    );
+  }
   return <ExpressionMarkdownContext.Provider value={prepared}>
     <MessageBodyContent {...props} body={prepared.text} />
   </ExpressionMarkdownContext.Provider>;

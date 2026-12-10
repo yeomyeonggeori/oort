@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" stroke="#16171b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>봉투</title>
+  <rect x="8" y="16" width="48" height="34" rx="6" fill="#fffefc"/>
+  <path d="M10 20L29 35.2a4.8 4.8 0 0 0 6 0L54 20"/>
+  <path d="M10 46L23 34"/>
+  <path d="M54 46L41 34"/>
+  <circle cx="47" cy="17" r="6.6" fill="#fffefc" stroke="none"/>
+  <circle cx="47" cy="17" r="4.6" fill="#ff8a3d" stroke="none"/>
+</svg>
