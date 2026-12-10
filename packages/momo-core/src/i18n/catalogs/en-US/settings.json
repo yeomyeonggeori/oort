@@ -464,5 +464,13 @@
   "settings.font.searchPlaceholder": "Search font names",
   "settings.font.searchClear": "Clear search",
   "settings.font.searchResultsGroup": "Matching fonts",
-  "settings.font.searchEmpty": "No matching fonts."
+  "settings.font.searchEmpty": "No matching fonts.",
+  "settings.memory.entryButton": "Settings",
+  "settings.memory.title": "Memory settings",
+  "settings.memory.openRow": "Open Memory",
+  "settings.memory.backToMemory": "Memory",
+  "settings.memory.backToMemoryAria": "Back to Memory",
+  "settings.memory.backToSettings": "Settings",
+  "settings.memory.backToSettingsAria": "Back to Settings",
+  "settings.memory.backToPrevious": "Back"
 }

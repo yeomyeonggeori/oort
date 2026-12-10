@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { useSession } from "@/app/session";
@@ -10,6 +10,7 @@ import { Input } from "@/design/ui/input";
 import { ListboxSelect } from "@/design/ui/listbox-select";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { memberFor, useChannels, useDirectory } from "@/features/workspace/useWorkspace";
 import type { MemoryItem } from "@momo/core/features/memory/model";
 import {
@@ -44,6 +45,11 @@ import {
 } from "@momo/core/features/memory/timeline";
 import { DecisionTimeline } from "./DecisionTimeline";
 import { MemoryItemDetailPane } from "./MemoryItemDetailPane";
+import {
+  MEMORY_SETTINGS_PATH,
+  consumeLeftMemorySettings,
+  memorySettingsLinkState,
+} from "./memorySettingsNavigation";
 import { useMemoryItemList, useMemorySettings } from "./useMemory";
 
 // =============================================================================
@@ -53,8 +59,8 @@ import { useMemoryItemList, useMemorySettings } from "./useMemory";
 // 훑다가 하나를 열어 근거와 이력을 보고 고친다」는 좌우 두 칸 흐름을 담을 자리가 없고,
 // 주소로 한 기억을 가리킬 수도 없다(제안 카드의 「기억 보기」, 근거 역링크가 모두 주소를
 // 쓴다). 그래서 `/memory`가 목록과 상세를 함께 들고, 상태는 전부 주소의 쿼리에 산다
-// (`channel · kind · status · q · item`). 설정 › 기억은 일시정지 스위치를 그대로 들고
-// 이 화면으로 가는 길을 준다.
+// (`channel · kind · status · q · item`). 기억 설정은 하위 화면(`/memory/settings`)
+// 으로 들어가고 「← 기억」으로 돌아온다(#6679).
 //
 // 폰 폭에서는 한 칸씩이다: 기억을 고르면 상세만 보이고 「목록으로」가 돌려준다.
 // =============================================================================
@@ -68,6 +74,8 @@ export function MemoryBrowserRoute() {
   const { workspaceId } = useSession();
   const { isMobile } = useShellNav();
   const offline = useOffline();
+  const formatMessage = useFormatMessage();
+  const settingsLinkRef = useRef<HTMLAnchorElement | null>(null);
   const [params, setParams] = useSearchParams();
   const channelId = params.get("channel") ?? "";
   const kindParam = params.get("kind");
@@ -85,6 +93,12 @@ export function MemoryBrowserRoute() {
 
   // 주소가 바뀌면(뒤로 가기) 입력 칸도 따라간다.
   useEffect(() => setSearchText(q), [q]);
+
+  // 기억 설정 하위 화면에서 돌아왔을 때 머리 오른쪽 「설정」 단추로 초점을 되돌린다 (#6679).
+  useLayoutEffect(() => {
+    if (!consumeLeftMemorySettings("memory")) return;
+    settingsLinkRef.current?.focus({ preventScroll: true });
+  }, []);
 
   // 입력이 멈춘 뒤에 주소로 옮긴다. 글자마다 요청을 보내지 않는다.
   useEffect(() => {
@@ -153,13 +167,21 @@ export function MemoryBrowserRoute() {
             <SidebarDrawerToggle />
             <h1 className="text-body font-semibold">{BROWSER_TITLE}</h1>
           </div>
-          <Link
-            to="/settings?section=memory"
-            className="tap-target inline-flex h-control-sm items-center rounded-md px-3 text-meta text-ink-muted press hover:bg-surface-hover hover:text-ink focus-visible:focus-ring"
-            data-testid="memory-browser-settings"
+          <Button
+            asChild
+            variant="ghost"
+            size="sm"
+            className="tap-target text-ink-muted hover:text-ink"
           >
-            기억 설정
-          </Link>
+            <Link
+              ref={settingsLinkRef}
+              to={MEMORY_SETTINGS_PATH}
+              state={memorySettingsLinkState("memory")}
+              data-testid="memory-browser-settings"
+            >
+              {formatMessage("settings.memory.entryButton")}
+            </Link>
+          </Button>
         </div>
       </header>
 
@@ -170,7 +192,8 @@ export function MemoryBrowserRoute() {
         >
           <p className="break-keep text-meta text-ink">{BROWSER_PAUSED_NOTICE}</p>
           <Link
-            to="/settings?section=memory"
+            to={MEMORY_SETTINGS_PATH}
+            state={memorySettingsLinkState("memory")}
             className="text-meta text-ink underline underline-offset-2 press focus-visible:focus-ring"
           >
             {BROWSER_PAUSED_LINK}

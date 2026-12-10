@@ -4210,6 +4210,14 @@ export const messageKeys = [
   "settings.invite.guestInvitesPaused",
   "settings.invite.roleDetailAdmin",
   "settings.invite.roleDetailMember",
+  "settings.memory.backToMemory",
+  "settings.memory.backToMemoryAria",
+  "settings.memory.backToPrevious",
+  "settings.memory.backToSettings",
+  "settings.memory.backToSettingsAria",
+  "settings.memory.entryButton",
+  "settings.memory.openRow",
+  "settings.memory.title",
   "settings.myTheme.adjusted",
   "settings.myTheme.applyHint",
   "settings.myTheme.blocked",
@@ -11292,6 +11300,14 @@ export const argumentSpecs = {
   "settings.invite.guestInvitesPaused": {},
   "settings.invite.roleDetailAdmin": {},
   "settings.invite.roleDetailMember": {},
+  "settings.memory.backToMemory": {},
+  "settings.memory.backToMemoryAria": {},
+  "settings.memory.backToPrevious": {},
+  "settings.memory.backToSettings": {},
+  "settings.memory.backToSettingsAria": {},
+  "settings.memory.entryButton": {},
+  "settings.memory.openRow": {},
+  "settings.memory.title": {},
   "settings.myTheme.adjusted": {
     "input": "string",
     "used": "string"
@@ -17540,6 +17556,14 @@ export interface MessageArgs {
   "settings.invite.guestInvitesPaused": Record<string, never>;
   "settings.invite.roleDetailAdmin": Record<string, never>;
   "settings.invite.roleDetailMember": Record<string, never>;
+  "settings.memory.backToMemory": Record<string, never>;
+  "settings.memory.backToMemoryAria": Record<string, never>;
+  "settings.memory.backToPrevious": Record<string, never>;
+  "settings.memory.backToSettings": Record<string, never>;
+  "settings.memory.backToSettingsAria": Record<string, never>;
+  "settings.memory.entryButton": Record<string, never>;
+  "settings.memory.openRow": Record<string, never>;
+  "settings.memory.title": Record<string, never>;
   "settings.myTheme.adjusted": { input: string; used: string };
   "settings.myTheme.applyHint": Record<string, never>;
   "settings.myTheme.blocked": { count: number };

@@ -5438,6 +5438,54 @@ export const catalog: MessageCatalog = {
       "value": "チャンネルの閲覧と投稿ができます。"
     }
   ],
+  "settings.memory.backToMemory": [
+    {
+      "type": 0,
+      "value": "記憶"
+    }
+  ],
+  "settings.memory.backToMemoryAria": [
+    {
+      "type": 0,
+      "value": "記憶に戻る"
+    }
+  ],
+  "settings.memory.backToPrevious": [
+    {
+      "type": 0,
+      "value": "戻る"
+    }
+  ],
+  "settings.memory.backToSettings": [
+    {
+      "type": 0,
+      "value": "設定"
+    }
+  ],
+  "settings.memory.backToSettingsAria": [
+    {
+      "type": 0,
+      "value": "設定に戻る"
+    }
+  ],
+  "settings.memory.entryButton": [
+    {
+      "type": 0,
+      "value": "設定"
+    }
+  ],
+  "settings.memory.openRow": [
+    {
+      "type": 0,
+      "value": "記憶を開く"
+    }
+  ],
+  "settings.memory.title": [
+    {
+      "type": 0,
+      "value": "記憶設定"
+    }
+  ],
   "settings.myTheme.adjusted": [
     {
       "type": 0,

@@ -16,6 +16,7 @@ import { aiExternalRowFromSettings, aiHubSection } from "@momo/core/features/ai/
 import { isDesktop } from "@/lib/tauri";
 import type { MessageArgs, MessageKey, MessageService } from "@momo/core/i18n";
 import { RELEASE_NOTES_SETTINGS_PAGE } from "@momo/core/features/releaseNotes/model";
+import { MEMORY_SETTINGS_PATH } from "@/features/memory/memorySettingsNavigation";
 
 export type SettingsSectionId =
   | "profile"
@@ -79,7 +80,7 @@ export interface SettingsSectionMeta {
    * 설정 안의 화면이 아니라 다른 화면으로 가는 행. 목차에서는 행으로 서되 눌러도
    * 설정 페이지가 바뀌지 않는다(끝 아이콘이 그 사실을 말한다).
    */
-  link?: "ai-hub";
+  link?: "ai-hub" | "memory-settings";
   /** Only in the desktop shell: a browser tab has no app bundle to update. */
   desktopOnly?: boolean;
   /** Hide the nav row unless this server surface is provided (#2166). */
@@ -124,13 +125,14 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
   { id: "devices", label: "기기", group: "개인", scope: "account" },
   { id: "workspace", label: "워크스페이스", group: "워크스페이스", scope: "workspace" },
   { id: "members", label: "멤버와 초대", group: "워크스페이스", scope: "workspace" },
-  // 팀 기억(ADR-0196 D9, #3165): 내 일시정지는 누구나, 팀 스위치는 관리자만 —
-  // 권한은 섹션이 서버 답과 역할로 가른다. 서버가 싣지 않으면 목차에서 접힌다.
+  // 팀 기억(ADR-0196 D9 · QA 시안 12-09 Q6, #6679): 기억 설정은 기억 화면의 하위 화면
+  // (`/memory/settings`)이다. 설정 목차에는 「기억 열기」 링크 한 줄만 남고, 거기서 들어온
+  // 사람은 기억 설정 머리의 「← 설정」으로 온 곳으로 돌아간다. 서버가 싣지 않으면 목차에서 접힌다.
   {
     id: "memory",
-    label: "기억",
+    labelKey: "settings.memory.openRow",
     group: "워크스페이스",
-    scope: "workspace-mixed",
+    link: "memory-settings",
     surface: "teamMemory",
   },
   { id: "usage", label: "사용량", group: "워크스페이스", scope: "workspace-readable" },
@@ -171,12 +173,14 @@ export const LEGACY_SECTION_ALIAS: Readonly<Record<string, SettingsSectionId>> =
 export type SettingsSectionResolution =
   | { kind: "section"; id: SettingsSectionId; alias: string | null }
   | { kind: "ai-hub"; path: string }
+  | { kind: "memory-settings"; path: string }
   | { kind: "unknown" };
 
 /**
  * `?section=` 값이 무엇을 뜻하는지 푼다. 별칭은 합쳐진 페이지로, AI 허브로 옮겨 간
- * 옛 구획(`agents`·`plugins`·`webhooks`·`events`)은 그 허브 경로로 간다. 옛 `ai`(AI 연결)도 허브 AI 계정 구획으로 간다(#4141). 목차에는 허브로 가는 링크 행 `aiHub` 하나뿐이다. 목차에
- * 서는지(서버 표면·셸 종류)는 이 함수가 묻지 않는다 — `reachableSettingsSections`가 안다.
+ * 옛 구획(`agents`·`plugins`·`webhooks`·`events`·`ai`)은 그 허브 경로로 간다.
+ * 기억 설정(`memory`·`memory-settings`)은 기억 화면의 하위 화면(`/memory/settings`)으로 간다(#6679).
+ * 목차에 서는지(서버 표면·셸 종류)는 이 함수가 묻지 않는다 — `reachableSettingsSections`가 안다.
  */
 export function resolveSettingsSection(raw: string | null | undefined): SettingsSectionResolution {
   if (raw === null || raw === undefined) return { kind: "unknown" };
@@ -184,9 +188,13 @@ export function resolveSettingsSection(raw: string | null | undefined): Settings
   if (moved) return { kind: "ai-hub", path: moved };
   // 옛 「AI 연결」 화면: 같은 서버 Hermes 카드까지 허브가 품는다. 옛 주소는 허브로 보낸다(#4141).
   if (raw === "ai") return { kind: "ai-hub", path: aiHubSection("accounts").path };
+  // 옛 「설정 › 기억」 주소(`?section=memory`): 기억 화면의 하위 화면으로 보낸다(#6679).
+  if (raw === "memory" || raw === "memory-settings") {
+    return { kind: "memory-settings", path: MEMORY_SETTINGS_PATH };
+  }
   const alias = LEGACY_SECTION_ALIAS[raw];
   if (alias !== undefined) return { kind: "section", id: alias, alias: raw };
-  // 링크 행(`aiHub`)은 가는 곳이지 `?section=` 값이 아니다.
+  // 링크 행(`aiHub` 등)은 가는 곳이지 `?section=` 값이 아니다.
   if (SETTINGS_SECTIONS.some((item) => item.id === raw && item.link === undefined)) {
     return { kind: "section", id: raw as SettingsSectionId, alias: null };
   }
@@ -230,6 +238,7 @@ export function reachableSettingsSections(
 export function isReachableSettingsSection(section: string): boolean {
   const resolved = resolveSettingsSection(section);
   if (resolved.kind === "ai-hub") return true;
+  if (resolved.kind === "memory-settings") return isSurfaceProvided("teamMemory");
   if (resolved.kind === "unknown") return false;
   return reachableSettingsSections().some((item) => item.id === resolved.id);
 }

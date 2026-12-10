@@ -30,8 +30,12 @@ import { ProfileSection } from "./ProfileSection";
 import { UsageSection } from "./UsageSection";
 import { WorkHostSection } from "./WorkHostSection";
 import { WorkspaceSection } from "./WorkspaceSection";
-import { MemorySettingsSection } from "@/features/memory/MemorySettingsSection";
-import { leaveSettings } from "./settingsReturn";
+import { leaveSettings, settingsHasInAppBack } from "./settingsReturn";
+import {
+  MEMORY_SETTINGS_PATH,
+  consumeLeftMemorySettings,
+  memorySettingsLinkState,
+} from "@/features/memory/memorySettingsNavigation";
 import { aiHubSection } from "@momo/core/features/ai/aiHubModel";
 import { RELEASE_NOTES_SETTINGS_PAGE } from "@momo/core/features/releaseNotes/model";
 import {
@@ -119,10 +123,15 @@ export function SettingsRoute() {
   const close = useCallback(() => leaveSettings(navigate), [navigate]);
 
   // 전면 전환 진입 포커스 (#1867 M-4): 현재 섹션 버튼, 없으면 h1.
+  // 기억 설정 하위 화면에서 「← 설정」으로 돌아온 직후에는 목차의 기억 줄로 되돌린다(#6679).
   useLayoutEffect(() => {
     if (didEnterFocus.current) return;
     didEnterFocus.current = true;
-    const target = navRefs.current[section] ?? headingRef.current;
+    const returnedFromMemory = consumeLeftMemorySettings("settings");
+    const target =
+      (returnedFromMemory ? navRefs.current.memory : null) ??
+      navRefs.current[section] ??
+      headingRef.current;
     target?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [section]);
@@ -215,10 +224,24 @@ export function SettingsRoute() {
   if (requestedResolution.kind === "ai-hub") {
     return <Navigate to={requestedResolution.path} replace />;
   }
+  // #6679: 기억 설정은 기억 화면의 하위 화면(`/memory/settings`)이다. 옛 `?section=memory`
+  // 주소로 들어와도 같은 화면에 닿게 바꿔 보낸다. 앱 내 뒤로 기록이 있으면 온 곳으로 돌아간다.
+  if (requestedResolution.kind === "memory-settings") {
+    const canGoBack = settingsHasInAppBack();
+    return (
+      <Navigate
+        to={requestedResolution.path}
+        replace
+        state={memorySettingsLinkState(canGoBack ? "previous" : "memory", canGoBack)}
+      />
+    );
+  }
 
   function onSelect(item: SettingsSectionMeta) {
     if (item.link === "ai-hub") navigate(aiHubSection("accounts").path);
-    else setSection(item.id);
+    else if (item.link === "memory-settings") {
+      navigate(MEMORY_SETTINGS_PATH, { state: memorySettingsLinkState("settings") });
+    } else setSection(item.id);
   }
 
   const current = sections.find((item) => item.id === section) ?? sections[0];
@@ -298,8 +321,8 @@ export function SettingsRoute() {
 
 /**
  * 한 페이지의 본문. 페이지 머리(h1)가 제목을 말하고, 본문은 모두 `SettingsSection` 카드로
- * 선다(프로필 S2, 모양 S3a, 기기·실행 호스트 S4, 알림·단축키·업데이트 S5a, 워크스페이스·멤버·
- * 기억 S5b, 사용량 S5c). 합친 페이지(프로필+계정, 모양+링크 미리보기, 단축키+터미널)는 카드
+ * 선다(프로필 S2, 모양 S3a, 기기·실행 호스트 S4, 알림·단축키·업데이트 S5a, 워크스페이스·멤버
+ * S5b, 사용량 S5c; 기억 설정은 `/memory/settings` 하위 화면으로 분리, #6679). 합친 페이지(프로필+계정, 모양+링크 미리보기, 단축키+터미널)는 카드
  * 여럿으로 잇는다.
  */
 function SectionPage({
@@ -339,10 +362,6 @@ function SectionPage({
       return <WorkspaceSection workspaceId={workspaceId} offline={offline} />;
     case "members":
       return <InviteSection workspaceId={workspaceId} offline={offline} />;
-    case "memory":
-      return (
-        <MemorySettingsSection workspaceId={workspaceId} offline={offline} />
-      );
     // No `offline` prop: 사용량 is a read, and the realtime rail being down says nothing
     // about whether this GET answers. The panel reads the browser's own offline state
     // instead (react-query fetchStatus), which is the only signal that actually stops

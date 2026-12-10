@@ -33934,6 +33934,54 @@ export const catalog: MessageCatalog = {
       "value": "Read and post in channels."
     }
   ],
+  "settings.memory.backToMemory": [
+    {
+      "type": 0,
+      "value": "Memory"
+    }
+  ],
+  "settings.memory.backToMemoryAria": [
+    {
+      "type": 0,
+      "value": "Back to Memory"
+    }
+  ],
+  "settings.memory.backToPrevious": [
+    {
+      "type": 0,
+      "value": "Back"
+    }
+  ],
+  "settings.memory.backToSettings": [
+    {
+      "type": 0,
+      "value": "Settings"
+    }
+  ],
+  "settings.memory.backToSettingsAria": [
+    {
+      "type": 0,
+      "value": "Back to Settings"
+    }
+  ],
+  "settings.memory.entryButton": [
+    {
+      "type": 0,
+      "value": "Settings"
+    }
+  ],
+  "settings.memory.openRow": [
+    {
+      "type": 0,
+      "value": "Open Memory"
+    }
+  ],
+  "settings.memory.title": [
+    {
+      "type": 0,
+      "value": "Memory settings"
+    }
+  ],
   "settings.myTheme.adjusted": [
     {
       "type": 0,
