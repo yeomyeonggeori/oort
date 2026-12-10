@@ -495,6 +495,29 @@ mod tests {
         }
     }
 
+    /// ADR-0231 D7 (#6648): a signed work host is not a person and reaches none of the three
+    /// file-list / file-collection read routes, with any verb.
+    #[test]
+    fn a_signed_host_cannot_read_file_collections() {
+        let ws = Uuid::from_u128(1);
+        let channel = Uuid::from_u128(2);
+        for path in [
+            format!("/v1/workspaces/{ws}/channels/{channel}/files"),
+            format!("/v1/workspaces/{ws}/channels/{channel}/file-collections"),
+            format!("/v1/workspaces/{ws}/file-collections"),
+        ] {
+            for method in [
+                Method::GET,
+                Method::POST,
+                Method::PUT,
+                Method::PATCH,
+                Method::DELETE,
+            ] {
+                assert!(!is_allowed_signed_path(&method, &path), "{method} {path}");
+            }
+        }
+    }
+
     /// ADR-0222 원장-1 (#6066): a signed work host is not a person and reaches no work-item
     /// route, with any verb.
     #[test]
