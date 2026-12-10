@@ -1385,8 +1385,8 @@ mod tests {
     #[test]
     fn a_display_name_is_required_and_bounded_in_characters() {
         assert_eq!(
-            normalized_join_display_name("  곽성재  ").expect("ok"),
-            "곽성재"
+            normalized_join_display_name("  멤버 A  ").expect("ok"),
+            "멤버 A"
         );
         assert_eq!(
             normalized_join_display_name(&"모".repeat(100)).expect("100 chars"),

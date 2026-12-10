@@ -300,7 +300,7 @@ async fn seed_tenant(su: &PgPool, app: &PgPool) -> Tenant {
         .execute(su)
         .await
         .expect("seed workspace");
-    let (owner, owner_email) = seed_human(su, workspace, "owner", "성재").await;
+    let (owner, owner_email) = seed_human(su, workspace, "owner", "멤버 A").await;
     let channel = create_channel(
         app,
         workspace,
@@ -411,7 +411,7 @@ async fn seed_host(
 /// The owner's own laptop: member-scoped, the `app` tier, online — the card's
 /// default by ADR-0125 D6-A's 로컬 온라인 우선.
 async fn seed_laptop(su: &PgPool, tenant: &Tenant) -> (Uuid, [u8; 32]) {
-    seed_host(su, tenant, tenant.owner, "member", "app", "성재의 맥").await
+    seed_host(su, tenant, tenant.owner, "member", "app", "작업실 맥").await
 }
 
 /// A team box: workspace-scoped, outside goal A (ADR-0188 D3).
@@ -4118,7 +4118,7 @@ async fn r0_3583_other_members_personal_host_is_listed_as_presence_only() {
         assert_eq!(theirs["scope"], json!("member"));
         assert_eq!(theirs["type"], json!("app"));
         assert_eq!(theirs["online"], json!(true));
-        assert_eq!(theirs["displayName"], json!("성재의 맥"));
+        assert_eq!(theirs["displayName"], json!("멤버 A의 맥"));
         assert!(
             theirs.get("publicKey").is_none(),
             "public key leaked: {theirs}"
@@ -4207,7 +4207,7 @@ async fn r0_3583_revoke_response_masks_another_members_personal_host() {
     let row = &body["workHost"];
     assert_eq!(row["id"], json!(laptop.to_string()));
     assert!(row["revokedAtMs"].is_number(), "it is revoked: {row}");
-    assert_eq!(row["displayName"], json!("성재의 맥"));
+    assert_eq!(row["displayName"], json!("멤버 A의 맥"));
     assert!(row.get("publicKey").is_none(), "public key leaked: {row}");
     assert!(
         row.get("capabilities").is_none(),
@@ -4249,7 +4249,7 @@ async fn r0_3583_generic_host_name_fallbacks() {
     for (host, expected) in [
         (blank_host, "팀원의 맥"),
         (gone_host, "팀원의 맥"),
-        (workd_host, "성재의 호스트"),
+        (workd_host, "멤버 A의 호스트"),
     ] {
         let row = listed_host_as(&http, &base, &tenant, &member_email, host).await;
         assert_eq!(row["displayName"], json!(expected), "row: {row}");
@@ -4420,7 +4420,7 @@ async fn r3590_2_a_host_announces_names_never_paths_and_the_default_rule_holds()
     let (laptop, seed) = seed_laptop(&su, &tenant).await;
     let base = start_server(app_pool).await;
     let http = reqwest::Client::new();
-    let path = "/Users/kwakseongjae/projects/momo";
+    let path = "/Users/member-a/projects/momo";
 
     for (label, body) in [
         (

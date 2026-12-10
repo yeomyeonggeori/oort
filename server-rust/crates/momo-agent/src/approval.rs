@@ -467,7 +467,7 @@ pub async fn lock_approval_in_tx(
 ///
 /// The 409 a late click receives must tell the truth about the **original**
 /// decision. It used to stamp the receipt with the second presser and the
-/// second press time, so a card approved at 22:52 rendered 「승인 · kwak ·
+/// second press time, so a card approved at 22:52 rendered 「승인 · owner ·
 /// 22:54」 (prod, 2026-10-13). `decided_by` is `NULL` for a system settlement
 /// (expiry, cancellation), which is preserved rather than invented.
 pub async fn decision_stamp_in_tx(

@@ -153,7 +153,7 @@ async fn clear_provider_link(worker_pool: &PgPool) {
 // ---------------------------------------------------------------------------
 
 const AGENT_MODEL: &str = "claude-sonnet-4-5";
-const HUMAN_DISPLAY: &str = "성재";
+const HUMAN_DISPLAY: &str = "멤버 A";
 const SYSTEM_PROMPT: &str = "너는 hermes다";
 const MASTER_KEY: &str = "anthropic-conformance-master-key";
 const ANTHROPIC_KEY: &str = "sk-ant-api03-conformance-LEAKCANARY-4c1d";

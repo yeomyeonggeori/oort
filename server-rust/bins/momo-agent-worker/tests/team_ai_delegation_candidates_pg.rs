@@ -157,7 +157,7 @@ async fn world(su: &PgPool, app: &PgPool) -> World {
         .await
         .expect("workspace");
     for (id, kind, display, handle, role) in [
-        (w.owner_id, "human", "성재", None, "owner"),
+        (w.owner_id, "human", "멤버 A", None, "owner"),
         (w.requester_id, "human", "민수", None, "member"),
         (w.hermes_id, "agent", "Hermes", Some("hermes"), "member"),
     ] {

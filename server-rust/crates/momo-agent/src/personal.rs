@@ -286,7 +286,7 @@ mod tests {
 
     #[test]
     fn the_label_names_the_owner() {
-        assert_eq!(personal_agent_label("kwak"), "kwak의 개인 에이전트");
-        assert_eq!(personal_agent_label("  성재 "), "성재의 개인 에이전트");
+        assert_eq!(personal_agent_label("owner"), "owner의 개인 에이전트");
+        assert_eq!(personal_agent_label("  멤버 A "), "멤버 A의 개인 에이전트");
     }
 }
