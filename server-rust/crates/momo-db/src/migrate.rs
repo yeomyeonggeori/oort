@@ -932,12 +932,13 @@ mod tests {
     /// 213 (#6599 · ADR-0225 증보 후속 3): 채널 아이콘 CHECK에 닮은꼴 이모지 거절 · 태그 깃발 셋 한정 · 정규 UUID를 더함. 새 테넌트 표 없음.
     /// 214 (#6648 · ADR-0231 D1 · D6 · D7): 파일 묶음의 두 테넌트 표(묶음 · 항목 참조)와 RLS FORCE · 역할 잠금. 원본 첨부는 옮기지 않음.
     /// 215 (#6646 · ADR-0229 D1-5 · D3): 에이전트 채널 읽기 허락과 그 이관 기록의 두 테넌트 표, RLS FORCE · 역할 잠금 · 이관 함수.
+    /// 216 (#6690): 밖으로 보내는 알림의 전달 줄은 공개 채널의 이벤트에만(판정 함수 · 트리거 교체, 새 표 · 새 열 없음).
     #[test]
-    fn discovers_contiguous_migrations_001_to_215() {
+    fn discovers_contiguous_migrations_001_to_216() {
         let dir = default_migrations_dir();
         let migrations = discover_migrations(&dir).expect("migrations directory readable");
 
-        let expected: Vec<i64> = (1..=215).collect();
+        let expected: Vec<i64> = (1..=216).collect();
         let found: Vec<i64> = migrations
             .iter()
             .map(|migration| migration.version)
@@ -945,7 +946,7 @@ mod tests {
         assert_eq!(
             found,
             expected,
-            "expected contiguous 001..=215 under {}",
+            "expected contiguous 001..=216 under {}",
             dir.display()
         );
         assert!(migrations.first().unwrap().name.starts_with("001_init"));
@@ -953,7 +954,7 @@ mod tests {
             .last()
             .unwrap()
             .name
-            .starts_with("215_agent_channel_read_grant"));
+            .starts_with("216_event_subscription_public_channel"));
     }
 
     #[test]
