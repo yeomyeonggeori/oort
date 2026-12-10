@@ -152,6 +152,12 @@ pub(crate) fn is_server_owned_props_key(key: &str) -> bool {
             key,
             "error_code" | "team_ai_model" | "tools_used" | "web_citations"
         )
+        // ADR-0201 증보 2026-12-10 (#6773, KM-V3): `scripted` is the default identity's 「정해진 말」
+        // block (line, word key, place values, doors). A screen draws the 「정해진 말」 chip and the
+        // doors off it, so only the one scripted writer (`kometto_scripted::post_scripted_in_tx`,
+        // through `send_run_line_in_tx`) may say it — a person's, an agent token's or a webhook's
+        // props cannot carry it.
+        || key == momo_workspace_actions::kometto_scripted::SCRIPTED_PROPS_KEY
 }
 
 /// The value-conditioned half of the server-owned rule: a prop whose **key** is ordinary
@@ -2877,6 +2883,25 @@ mod tests {
         for key in ["team_ai_model", "tools_used", "web_citations"] {
             assert!(is_server_owned_props_key(key), "{key}");
         }
+    }
+
+    /// #6773 (ADR-0201 증보 2026-12-10, KM-V3): the 「정해진 말」 block is server-owned — a send through
+    /// this route (a person's or an agent token's; both build their props with `props_value`) has
+    /// it dropped, as does a webhook (same `is_server_owned_props_key`), while an ordinary prop passes.
+    #[test]
+    fn the_scripted_block_is_server_owned() {
+        let key = momo_workspace_actions::kometto_scripted::SCRIPTED_PROPS_KEY;
+        assert_eq!(key, "scripted");
+        assert!(is_server_owned_props_key(key));
+        let mut client = BTreeMap::new();
+        client.insert(
+            key.to_string(),
+            r#"{"line":"A3","key":"kometto.scripted.noAi","params":{},"doors":[]}"#.to_string(),
+        );
+        client.insert("note".to_string(), "kept".to_string());
+        let stored = props_value(Some(&client));
+        assert!(stored.get(key).is_none(), "{stored}");
+        assert_eq!(stored["note"], "kept");
     }
 
     #[test]

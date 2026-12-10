@@ -23,7 +23,6 @@
 //! | `a_stored_key_that_cannot_be_opened_is_a4_and_a_wrong_master_key_reads_as_no_ai` | 7 | answer `VAULT_CLOSED_SOURCE` with A3 in `sleeping_line_for_source` |
 //! | `other_agents_and_agent_authors_get_no_kometto_line` | 9 · 10 | drop the person check in `settle_scripted_turn_in_tx` (the agent-author half), or widen `is_default_identity_in_tx` to every team AI (the old-helper half). The 「another agent called」 half rests on the send route queuing a job for the called agent only — it is a regression check, not a guard of this change |
 //! | `a_model_answer_carries_no_mark` | 4 (model side) | put the mark on a model answer |
-
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
@@ -48,8 +47,8 @@ use momo_test_support::{
     database_url, ensure_schema_and_roles, momo_app_pool, momo_worker_pool, superuser_pool,
 };
 use momo_workspace_actions::kometto_scripted::{
-    scripted_body, ScriptedLine, DEFAULT_IDENTITY_HANDLE, KOMETTO_SCRIPTED_SOURCE,
-    SCRIPTED_SKIPPED_ACTION, SCRIPTED_THROTTLED_ACTION,
+    scripted_body, ScriptedLine, SlotValues, DEFAULT_IDENTITY_HANDLE, KOMETTO_SCRIPTED_SOURCE,
+    SCRIPTED_SKIPPED_ACTION, SCRIPTED_THROTTLED_ACTION, SLOT_VALUE_MAX_CHARS,
 };
 use momo_workspace_actions::team_ai;
 use serde_json::{json, Value};
@@ -64,6 +63,12 @@ const HOP_BEARER: &str = "sk-hop-6773-d4e5f6";
 // --- harness -----------------------------------------------------------------
 
 async fn reset_instance(su: &PgPool) {
+    // The read-failure test takes the worker's read of the team link away for a while; whatever
+    // happened to it, every test starts with the read in place.
+    sqlx::query("GRANT SELECT ON provider_link TO momo_worker")
+        .execute(su)
+        .await
+        .expect("worker reads provider_link");
     sqlx::query(
         "UPDATE outbox SET status = 'done', processed_at = now() \
           WHERE kind = 'agent_job' AND status IN ('pending', 'processing')",
@@ -608,10 +613,11 @@ async fn a_keyless_workspace_greets_twice_answers_three_threads_and_calls_no_mod
         assert_eq!(line.kind, "text", "{line:?}");
         let key = line.props["scripted"]["key"].as_str().unwrap();
         let scripted = ScriptedLine::from_key(key).expect("a key from the list");
-        let name = line.props["scripted"]["params"]["name"].as_str();
+        let params = &line.props["scripted"]["params"];
+        let slots = SlotValues::new(params["self"].as_str(), params["name"].as_str(), None);
         assert_eq!(
             line.body.as_deref(),
-            Some(scripted_body(scripted, name).as_str()),
+            Some(scripted_body(scripted, &slots).as_str()),
             "the body is the list's sentence"
         );
         assert_eq!(
@@ -620,14 +626,19 @@ async fn a_keyless_workspace_greets_twice_answers_three_threads_and_calls_no_mod
             "the one write path"
         );
     }
-    // A2 carries the person's name as a place value, apart from the key.
+    // A2 carries the person's name as a place value, apart from the key; both greetings carry the
+    // default identity's own name.
     assert_eq!(lines[1].props["scripted"]["params"]["name"], json!("민수"));
     assert!(lines[1].body.as_deref().unwrap().starts_with("민수 님,"));
-    // Doors: the first owner may attach the AI; a plain member only has a personal agent.
+    for line in &lines[..2] {
+        assert_eq!(line.props["scripted"]["params"]["self"], json!("코메토"));
+    }
+    // Doors: the first owner may attach the AI; a plain member cannot invite but may attach (the
+    // screen shows them their own road) or use a personal agent.
     assert_eq!(door_kinds(&lines[0]), vec!["attach_ai"]);
     assert!(door_kinds(&lines[1]).is_empty());
     for line in &lines[2..] {
-        assert_eq!(door_kinds(line), vec!["local_agent"]);
+        assert_eq!(door_kinds(line), vec!["attach_ai", "local_agent"]);
     }
     // Three threads, three answers — each in the thread it was called in.
     for ((line, root), (trigger, run)) in lines[2..].iter().zip(&roots).zip(&triggers) {
@@ -747,8 +758,8 @@ async fn the_same_person_in_the_same_thread_is_answered_once_per_ten_minutes() {
     assert_eq!(script.calls(), 0);
 }
 
-/// Acceptance 6 — the doors are the caller's: owner and admin get all three, a plain member only
-/// 「내 컴퓨터의 에이전트」, a guest none. The sentence is the same for all four.
+/// Acceptance 6 — the doors are the caller's: owner and admin get all three, a plain member every
+/// door but 「팀원 초대」, a guest none. The sentence is the same for all four.
 #[tokio::test]
 #[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
 async fn doors_follow_the_callers_role_and_the_sentence_does_not() {
@@ -772,7 +783,7 @@ async fn doors_follow_the_callers_role_and_the_sentence_does_not() {
     assert_eq!(door_kinds(&lines[1]), all, "admin");
     assert_eq!(
         door_kinds(&lines[2]),
-        vec!["local_agent"],
+        vec!["attach_ai", "local_agent"],
         "member: cannot invite"
     );
     assert!(door_kinds(&lines[3]).is_empty(), "guest: no door");
@@ -967,7 +978,7 @@ async fn other_agents_and_agent_authors_get_no_kometto_line() {
     mention(&pool, &t, luna, t.member_id, None).await;
     drain(&w).await;
     // The other agent calls the default identity: no answer.
-    let (_, run) = mention(&pool, &t, t.agent_id, luna, None).await;
+    let (luna_call, run) = mention(&pool, &t, t.agent_id, luna, None).await;
     drain(&w).await;
 
     assert!(messages_by(&su, t.workspace_id, t.agent_id)
@@ -978,8 +989,13 @@ async fn other_agents_and_agent_authors_get_no_kometto_line() {
         audit_count(&su, t.workspace_id, SCRIPTED_SKIPPED_ACTION).await,
         1
     );
-    let luna_lines = messages_by(&su, t.workspace_id, luna).await;
-    assert_eq!(luna_lines.len(), 1);
+    // Its lines, not counting the call it wrote itself.
+    let luna_lines: Vec<Line> = messages_by(&su, t.workspace_id, luna)
+        .await
+        .into_iter()
+        .filter(|line| line.id != luna_call)
+        .collect();
+    assert_eq!(luna_lines.len(), 1, "{luna_lines:#?}");
     assert_eq!(luna_lines[0].kind, "system");
     assert_eq!(
         luna_lines[0].body.as_deref(),
@@ -1042,4 +1058,237 @@ async fn a_model_answer_carries_no_mark() {
     assert!(!is_marked(&lines[0]));
     assert!(lines[0].props.get("scripted").is_none());
     reset_instance(&su).await;
+}
+
+/// 첫 인사 차례의 상태 ② (ADR-0201 증보 2026-12-10) — the key opens but the 「기본 AI」 row the
+/// welcome speaks on no longer resolves. The default identity greets from the closed list (A1 for
+/// the first owner, A2 for anyone else), never with the line for a call (A4); no model is called,
+/// and the opener marker stays unspent so the awakening can still use it.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn a_welcome_whose_ai_row_does_not_resolve_is_a1_a2_not_a4() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let pool = momo_worker_pool().await;
+    reset_instance(&su).await;
+    let t = seed(&su, &pool, true).await;
+    {
+        let mut conn = su.acquire().await.unwrap();
+        let head = seal_bearer(HEAD_BEARER, MASTER_KEY).unwrap();
+        upsert_link(&mut conn, HEAD_URL, &head, "external-hermes", t.owner_id)
+            .await
+            .expect("head link");
+        let hop = seal_bearer(HOP_BEARER, MASTER_KEY).unwrap();
+        replace_chain(
+            &mut conn,
+            &[(
+                1,
+                HOP_URL.to_string(),
+                hop.clone(),
+                "external-hermes".to_string(),
+                true,
+            )],
+            t.owner_id,
+        )
+        .await
+        .expect("hop");
+        upsert_default_ai(
+            &mut conn,
+            DefaultAiRole::Summary,
+            1,
+            &redacted_endpoint_label(HOP_URL),
+            Some("hop-model"),
+            t.owner_id,
+        )
+        .await
+        .expect("summary row on the hop");
+        // The operator re-saved the chain with another host at the same position.
+        replace_chain(
+            &mut conn,
+            &[(
+                1,
+                "https://other-gw.example/v1".to_string(),
+                hop,
+                "external-hermes".to_string(),
+                true,
+            )],
+            t.owner_id,
+        )
+        .await
+        .expect("re-saved hop");
+    }
+    let script = Script::new(vec![]);
+    let clock = TestClock::new();
+    let w = worker_with(script.clone(), &clock).await;
+
+    welcome(&pool, &t, t.owner_id).await;
+    drain(&w).await;
+    welcome(&pool, &t, t.member_id).await;
+    drain(&w).await;
+
+    assert_eq!(script.calls(), 0, "no model on the welcome");
+    assert_eq!(ledger_rows(&su, t.workspace_id).await, 0);
+    let lines = messages_by(&su, t.workspace_id, t.agent_id).await;
+    let numbers: Vec<&str> = lines
+        .iter()
+        .map(|line| line.props["scripted"]["line"].as_str().unwrap_or("-"))
+        .collect();
+    assert_eq!(numbers, vec!["A1", "A2"], "{lines:#?}");
+    assert!(lines.iter().all(is_marked));
+    assert!(lines.iter().all(|line| line.kind == "text"));
+    for line in &lines {
+        assert_eq!(line.props["welcome_kind"], json!("provider-required"));
+    }
+    // The opener key is not spent: the awakening can still speak once the row resolves.
+    let (workspace_id, owner_id, member_id) = (t.workspace_id, t.owner_id, t.member_id);
+    let spent = with_tenant_tx(&pool, workspace_id, move |conn| {
+        Box::pin(async move {
+            Ok((
+                momo_agent::welcome_opener_already_queued_in_tx(conn, workspace_id, owner_id)
+                    .await?,
+                momo_agent::welcome_opener_already_queued_in_tx(conn, workspace_id, member_id)
+                    .await?,
+            ))
+        })
+    })
+    .await
+    .expect("opener marker");
+    assert_eq!(spent, (false, false));
+    reset_instance(&su).await;
+}
+
+/// A `provider_link` read that fails is not 「no AI」: the default identity says nothing on a guess.
+/// The call and the welcome go back through the ordinary retry (no line, no model), and once the
+/// read works again they are answered from what is really stored (nothing here: A1 and A3).
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn a_failed_link_read_is_retried_and_not_answered_as_a4() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let pool = momo_worker_pool().await;
+    reset_instance(&su).await;
+    let t = seed(&su, &pool, true).await;
+    let script = Script::new(vec![]);
+    let clock = TestClock::new();
+    let w = worker_with(script.clone(), &clock).await;
+
+    // The worker cannot read the team link for a while (a cold read: no decision cached).
+    sqlx::query("REVOKE SELECT ON provider_link FROM momo_worker")
+        .execute(&su)
+        .await
+        .expect("revoke");
+    welcome(&pool, &t, t.owner_id).await;
+    drain(&w).await;
+    let (_, run) = mention(&pool, &t, t.agent_id, t.member_id, None).await;
+    drain(&w).await;
+    let during = messages_by(&su, t.workspace_id, t.agent_id).await;
+    let waiting: Vec<(String, Option<String>)> = sqlx::query_as(
+        "SELECT status::text, last_error FROM outbox \
+          WHERE workspace_id = $1 AND kind = 'agent_job' ORDER BY id",
+    )
+    .bind(t.workspace_id)
+    .fetch_all(&su)
+    .await
+    .unwrap();
+    sqlx::query("GRANT SELECT ON provider_link TO momo_worker")
+        .execute(&su)
+        .await
+        .expect("grant back");
+
+    assert!(during.is_empty(), "no line on a failed read: {during:#?}");
+    assert_eq!(waiting.len(), 2, "{waiting:?}");
+    for (status, error) in &waiting {
+        assert_eq!(status, "pending", "{waiting:?}");
+        assert!(
+            error
+                .as_deref()
+                .unwrap_or("")
+                .contains("provider_link read failed"),
+            "{waiting:?}"
+        );
+    }
+
+    // The read works again: the retries are answered from the stored truth (no team key).
+    sqlx::query(
+        "UPDATE outbox SET available_at = now() \
+          WHERE workspace_id = $1 AND kind = 'agent_job' AND status = 'pending'",
+    )
+    .bind(t.workspace_id)
+    .execute(&su)
+    .await
+    .unwrap();
+    drain(&w).await;
+    let lines = messages_by(&su, t.workspace_id, t.agent_id).await;
+    let numbers: Vec<&str> = lines
+        .iter()
+        .map(|line| line.props["scripted"]["line"].as_str().unwrap_or("-"))
+        .collect();
+    assert_eq!(numbers, vec!["A1", "A3"], "{lines:#?}");
+    assert_eq!(run_state(&su, run).await.1["code"], "provider_required");
+    assert_eq!(script.calls(), 0);
+}
+
+/// The place values (ADR-0201 증보 2026-12-10, 자리 값) through the real path: the default identity
+/// says the name it has **now** (an admin renamed it), with the right copula, and a person's hostile
+/// display name reaches the body and the params inert — no mention, no line break, no link, capped.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn the_names_in_a_greeting_are_the_current_name_and_an_inert_person_name() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let pool = momo_worker_pool().await;
+    reset_instance(&su).await;
+    let t = seed(&su, &pool, true).await;
+    let hostile = format!(
+        "민수\n@everyone <@{}> [링크](https://e.example) {}",
+        t.owner_id,
+        "가".repeat(120)
+    );
+    sqlx::query("UPDATE member SET display_name = $2 WHERE id = $1")
+        .bind(t.agent_id)
+        .bind("별님")
+        .execute(&su)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE member SET display_name = $2 WHERE id = $1")
+        .bind(t.member_id)
+        .bind(&hostile)
+        .execute(&su)
+        .await
+        .unwrap();
+    let script = Script::new(vec![]);
+    let clock = TestClock::new();
+    let w = worker_with(script.clone(), &clock).await;
+
+    welcome(&pool, &t, t.owner_id).await;
+    drain(&w).await;
+    welcome(&pool, &t, t.member_id).await;
+    drain(&w).await;
+
+    let lines = messages_by(&su, t.workspace_id, t.agent_id).await;
+    assert_eq!(lines.len(), 2, "{lines:#?}");
+    let a1 = lines[0].body.as_deref().unwrap();
+    assert!(a1.starts_with("안녕하세요, 별님이에요."), "{a1}");
+    let a2 = lines[1].body.as_deref().unwrap();
+    assert!(a2.starts_with("민수 가"), "{a2}");
+    assert!(a2.contains(" 님, 안녕하세요. 저는 별님이고,"), "{a2}");
+    let owner_handle = format!("h{}", &t.owner_id.simple().to_string()[..8]);
+    for body in [a1, a2] {
+        assert!(!body.contains('@') && !body.contains('\n'), "{body}");
+        assert!(!body.contains("https://") && !body.contains('['), "{body}");
+        assert!(
+            !momo_messaging::contains_mention(body, &owner_handle, "첫주인", t.owner_id),
+            "{body}"
+        );
+    }
+    let params = &lines[1].props["scripted"]["params"];
+    assert_eq!(params["self"], json!("별님"));
+    let name = params["name"].as_str().unwrap();
+    assert!(name.chars().count() <= SLOT_VALUE_MAX_CHARS, "{name}");
+    assert!(
+        a2.starts_with(&format!("{name} 님,")),
+        "the params are the body's value"
+    );
+    assert_eq!(lines[0].props["scripted"]["params"]["self"], json!("별님"));
+    assert_eq!(script.calls(), 0);
 }

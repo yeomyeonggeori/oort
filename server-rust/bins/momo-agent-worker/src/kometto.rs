@@ -41,6 +41,15 @@ pub(crate) fn sleeping_line_for_source(source: &str) -> ScriptedLine {
     }
 }
 
+/// The closed-list line a refused **call** may say. A welcome turn gets none: its lines are A1 · A2
+/// (decided before its opener run, `prepare_welcome`), and A3 · A4 are the lines for a call.
+pub(crate) fn call_line(
+    payload: &crate::payload::AgentJobPayload,
+    line: ScriptedLine,
+) -> Option<ScriptedLine> {
+    (!payload.is_welcome()).then_some(line)
+}
+
 /// The facts of one refused call, as the caller read them.
 pub(crate) struct ScriptedTurn {
     pub workspace_id: Uuid,
@@ -118,6 +127,7 @@ pub(crate) async fn settle_scripted_turn_in_tx(
                         author_member_id: agent_member_id,
                         line: turn.line,
                         name: None,
+                        handle: None,
                         doors: doors_for(turn.line, role),
                         root_id,
                         // One line per run, whatever re-claims the job.
@@ -195,14 +205,13 @@ pub(crate) async fn commit_scripted_welcome_in_tx(
     } else {
         ScriptedLine::GreetingInvitee
     };
+    // The person's display name, else their handle: `post_scripted_in_tx` makes each inert and
+    // falls through to the next when one is left empty.
     let naming = momo_agent::load_member_naming_in_tx(conn, workspace_id, member_id).await?;
-    let name = naming.as_ref().map(|(display_name, handle)| {
-        if display_name.trim().is_empty() {
-            handle.as_str()
-        } else {
-            display_name.as_str()
-        }
-    });
+    let (name, handle) = match naming.as_ref() {
+        Some((display_name, handle)) => (Some(display_name.as_str()), Some(handle.as_str())),
+        None => (None, None),
+    };
     let role = reader_role_in_tx(conn, workspace_id, member_id).await?;
     post_scripted_in_tx(
         conn,
@@ -212,6 +221,7 @@ pub(crate) async fn commit_scripted_welcome_in_tx(
             author_member_id: agent_member_id,
             line,
             name,
+            handle,
             doors: doors_for(line, role),
             root_id: None,
             client_msg_id: Some(run_id),
