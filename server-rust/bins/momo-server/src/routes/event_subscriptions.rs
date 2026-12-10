@@ -707,6 +707,62 @@ mod tests {
         .is_err());
     }
 
+    /// The request DTOs hold the plaintext destination; for slack/discord the
+    /// path is the credential. Their Debug must not print it — negative check on
+    /// the secret path pieces, positive check that the other fields still show.
+    #[test]
+    fn request_debug_never_prints_the_destination_url() {
+        // Assembled from pieces so no line holds a whole credential-shaped URL.
+        let secret_tail = ["DbgMarker", "Q7x", "Z9k"].concat();
+        let url = [
+            "https://",
+            "hooks.slack",
+            ".com/services/",
+            "T0DBG/",
+            "B0DBG/",
+        ]
+        .concat()
+            + &secret_tail;
+        let create: CreateEventSubscriptionRequest = serde_json::from_value(serde_json::json!({
+            "url": url,
+            "eventKinds": ["mention"],
+            "format": "slack",
+        }))
+        .expect("decode create");
+        let update: UpdateEventSubscriptionRequest = serde_json::from_value(serde_json::json!({
+            "url": url,
+            "eventKinds": ["approval_request"],
+            "enabled": false,
+        }))
+        .expect("decode update");
+
+        for printed in [
+            format!("{create:?}"),
+            format!("{create:#?}"),
+            format!("{update:?}"),
+            format!("{update:#?}"),
+        ] {
+            for piece in [secret_tail.as_str(), "T0DBG", "B0DBG", "/services/"] {
+                assert!(
+                    !printed.contains(piece),
+                    "Debug leaked {piece:?}: {printed}"
+                );
+            }
+            assert!(printed.contains("<redacted>"), "{printed}");
+        }
+        let create_debug = format!("{create:?}");
+        assert!(create_debug.contains("mention"), "{create_debug}");
+        assert!(create_debug.contains("slack"), "{create_debug}");
+        let update_debug = format!("{update:?}");
+        assert!(update_debug.contains("approval_request"), "{update_debug}");
+        assert!(update_debug.contains("false"), "{update_debug}");
+
+        // An update without a url prints None, not the placeholder.
+        let no_url: UpdateEventSubscriptionRequest =
+            serde_json::from_str(r#"{"enabled":true}"#).expect("decode");
+        assert!(format!("{no_url:?}").contains("url: None"));
+    }
+
     #[test]
     fn an_all_null_update_is_empty() {
         let empty: UpdateEventSubscriptionRequest = serde_json::from_str("{}").expect("decode");

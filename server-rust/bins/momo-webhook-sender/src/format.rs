@@ -163,7 +163,11 @@ fn project_event(event: &Value) -> EventProjection {
     metadata.push(("종류", kind.clone()));
 
     let (headline, summary) = match kind.as_str() {
-        "mention" | "mention.created" => {
+        // Body-carrying arms are a closed list that mirrors the subscribable
+        // kinds (`EVENT_KINDS` / migration 033 CHECK). Any other spelling —
+        // aliases, case variants, future kinds — falls through to the `_` arm,
+        // which carries ids only.
+        "mention" => {
             push_opt_str(&mut metadata, "채널", data, "channel_id");
             push_opt_i64(&mut metadata, "순번", data, "seq");
             push_opt_str(&mut metadata, "글", data, "message_id");
@@ -171,7 +175,7 @@ fn project_event(event: &Value) -> EventProjection {
             let body = non_empty_str(data, "body");
             ("oort · 새 멘션", body)
         }
-        "approval_request" | "approval.requested" => {
+        "approval_request" => {
             push_opt_str(&mut metadata, "채널", data, "channel_id");
             push_opt_i64(&mut metadata, "순번", data, "seq");
             push_opt_str(&mut metadata, "글", data, "message_id");
@@ -201,16 +205,13 @@ fn project_event(event: &Value) -> EventProjection {
             };
             ("oort · 작업 상태 변경", Some(status_line))
         }
-        other => {
+        _ => {
             push_opt_str(&mut metadata, "채널", data, "channel_id");
             push_opt_str(&mut metadata, "글", data, "message_id");
-            // ADR-0233 D3 defense-in-depth: signal.* never carries raw body.
-            let body = if other.starts_with("signal.") {
-                None
-            } else {
-                non_empty_str(data, "body")
-            };
-            ("oort · 이벤트 알림", body)
+            // ADR-0233 D3: a kind outside the closed list above carries ids
+            // only — never `data.body` (this also covers `signal.*`). Widening
+            // what reaches a human-read channel must be a new explicit arm.
+            ("oort · 이벤트 알림", None)
         }
     };
 
@@ -937,5 +938,64 @@ mod tests {
         )
         .unwrap();
         assert_eq!(discord_empty["embeds"][0]["fields"][0]["value"], "unknown");
+    }
+
+    /// A kind outside the closed body list ships ids only: the marker body must
+    /// be absent from the exact bytes sent, for both formats. The known kinds
+    /// with the same marker are the positive control — the body still ships.
+    #[test]
+    fn unknown_event_kinds_ship_ids_only_while_known_kinds_keep_their_body() {
+        const MARKER: &str = "UNLISTED_KIND_BODY_MARKER_6714";
+        let with_kind = |kind: &str| {
+            json!({
+                "schema": "momo.event.v0",
+                "id": "00000000-0000-0000-0000-0000000000bb",
+                "kind": kind,
+                "workspace_id": "00000000-0000-0000-0000-000000000001",
+                "occurred_at": "2026-12-10T04:05:00Z",
+                "data": {
+                    "message_id": "00000000-0000-0000-0000-0000000000cc",
+                    "channel_id": "00000000-0000-0000-0000-000000000022",
+                    "body": MARKER,
+                }
+            })
+        };
+
+        for kind in [
+            "message.created",
+            "future.kind",
+            "MENTION",
+            "Approval_Request",
+            "mention.created",
+            "approval.requested",
+            "signal.received",
+        ] {
+            let event = with_kind(kind);
+            for fmt in [SubscriptionFormat::Slack, SubscriptionFormat::Discord] {
+                let bytes = format_delivery_body(fmt, &event).unwrap().body;
+                let rendered = String::from_utf8(bytes).unwrap();
+                assert!(
+                    !rendered.contains(MARKER),
+                    "{fmt} {kind}: unlisted kind leaked its body: {rendered}"
+                );
+                // Ids still ship so the receiver can look the event up.
+                assert!(
+                    rendered.contains("00000000-0000-0000-0000-0000000000cc"),
+                    "{fmt} {kind}: {rendered}"
+                );
+            }
+        }
+
+        for kind in ["mention", "approval_request"] {
+            let event = with_kind(kind);
+            for fmt in [SubscriptionFormat::Slack, SubscriptionFormat::Discord] {
+                let bytes = format_delivery_body(fmt, &event).unwrap().body;
+                let rendered = String::from_utf8(bytes).unwrap();
+                assert!(
+                    rendered.contains(MARKER),
+                    "{fmt} {kind}: listed kind lost its body: {rendered}"
+                );
+            }
+        }
     }
 }

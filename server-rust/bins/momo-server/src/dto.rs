@@ -7113,7 +7113,9 @@ pub struct CreatedEventSubscriptionResponse {
     pub algorithm: Option<&'static str>,
 }
 
-#[derive(Debug, Deserialize)]
+/// Debug is hand-written below: `url` is the plaintext destination (for
+/// `slack`/`discord` the URL path is the credential), so it never prints.
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateEventSubscriptionRequest {
     pub url: String,
@@ -7131,7 +7133,7 @@ pub struct CreateEventSubscriptionRequest {
 /// (`EventSubscriptionRoutes.swift:24-30`) in one attribute: a typo'd
 /// `eventkinds` must be a rejection, not a silently ignored field that leaves
 /// the subscription sending something the admin thought they had changed.
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdateEventSubscriptionRequest {
     #[serde(default)]
@@ -7145,6 +7147,31 @@ pub struct UpdateEventSubscriptionRequest {
 impl UpdateEventSubscriptionRequest {
     pub fn is_empty(&self) -> bool {
         self.url.is_none() && self.event_kinds.is_none() && self.enabled.is_none()
+    }
+}
+
+/// Stand-in printed for a request's plaintext destination. The raw string is
+/// unvalidated, so not even the host is shown.
+const REDACTED_SUBSCRIPTION_URL: &str = "<redacted>";
+
+impl std::fmt::Debug for CreateEventSubscriptionRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CreateEventSubscriptionRequest")
+            .field("url", &REDACTED_SUBSCRIPTION_URL)
+            .field("event_kinds", &self.event_kinds)
+            .field("enabled", &self.enabled)
+            .field("format", &self.format)
+            .finish()
+    }
+}
+
+impl std::fmt::Debug for UpdateEventSubscriptionRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("UpdateEventSubscriptionRequest")
+            .field("url", &self.url.as_ref().map(|_| REDACTED_SUBSCRIPTION_URL))
+            .field("event_kinds", &self.event_kinds)
+            .field("enabled", &self.enabled)
+            .finish()
     }
 }
 
