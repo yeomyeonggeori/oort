@@ -142,10 +142,13 @@ pub(super) fn found(location: &str) -> Response {
 // Metadata (RFC 9728, RFC 8414)
 // ---------------------------------------------------------------------------
 
-/// `GET /.well-known/oauth-protected-resource/v1/mcp/agent-port`
+/// `GET /.well-known/oauth-protected-resource/v1/mcp/agent-port` and
+/// `GET /.well-known/oauth-protected-resource`
 ///
 /// Path-specific per RFC 9728 §3.1: the resource identifier carries a path, so
 /// its metadata lives under the well-known prefix followed by that exact path.
+/// ADR-0162 증보 11 OA2 mounts the path-less address on this same handler, so the
+/// two answer the same bytes (the Agent Port's one resource) and are 404 together.
 /// A request for any other path never reaches this handler.
 pub async fn protected_resource(State(state): State<AppState>) -> Response {
     let oauth = &state.agent_port.config.oauth;

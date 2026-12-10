@@ -468,6 +468,15 @@ services:
       MOMO_AGENT_PORT_RATE_LIMIT_PER_TOKEN: ${MOMO_AGENT_PORT_RATE_LIMIT_PER_TOKEN:-240}
       MOMO_AGENT_PORT_RATE_LIMIT_PER_AGENT: ${MOMO_AGENT_PORT_RATE_LIMIT_PER_AGENT:-480}
       MOMO_AGENT_PORT_RATE_LIMIT_PER_IP: ${MOMO_AGENT_PORT_RATE_LIMIT_PER_IP:-1200}
+      # ADR-0162 증보 1 · 증보 11 (#6793): the Agent Port's OAuth authorization server, for
+      # hosts that only speak OAuth. Off unless ENABLED is exactly lowercase `true`; when it is,
+      # the other three must be valid or the api refuses to start (docs/SELF_HOST.md §6
+      # 「OAuth-only hosts」). `:-` keeps every existing stack as it is: blank = off, and the
+      # generator / doctor required-key set does not grow.
+      MOMO_AGENT_PORT_OAUTH_ENABLED: ${MOMO_AGENT_PORT_OAUTH_ENABLED:-}
+      MOMO_AGENT_PORT_OAUTH_ISSUER: ${MOMO_AGENT_PORT_OAUTH_ISSUER:-}
+      MOMO_AGENT_PORT_OAUTH_CONSENT_URL: ${MOMO_AGENT_PORT_OAUTH_CONSENT_URL:-}
+      MOMO_AGENT_PORT_OAUTH_CLIENTS: ${MOMO_AGENT_PORT_OAUTH_CLIENTS:-}
       # ADR-0151 — the workspace Drive archive. All three defaults are EMPTY, and
       # empty means the attachment routes answer 503 "Drive archive is not
       # configured": the surface is mounted but closed, which is what an

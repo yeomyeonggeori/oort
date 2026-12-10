@@ -1013,6 +1013,21 @@ impl AgentPortOauthConfig {
         self.issuer().map(|issuer| format!("{issuer}{path}"))
     }
 
+    /// ADR-0162 증보 11 OA2 — the absolute address of the Agent Port's protected-resource
+    /// metadata (RFC 9728 §3.1: the well-known prefix followed by the resource's path), which a
+    /// hosted-arm 401 points at with `resource_metadata`. Built from the operator's issuer alone,
+    /// like [`Self::resource`], so no request header can move it; `None` while the hosted arm is
+    /// closed (a dev-login-only server points at nothing).
+    pub fn protected_resource_metadata_url(&self) -> Option<String> {
+        self.issuer().map(|issuer| {
+            format!(
+                "{issuer}{}{}",
+                momo_mcp::oauth::PROTECTED_RESOURCE_WELL_KNOWN_PREFIX,
+                momo_auth::HOSTED_AGENT_PORT_AUDIENCE
+            )
+        })
+    }
+
     /// The registered client, or `None`. Unknown ids are indistinguishable from
     /// a disabled server.
     pub fn client(&self, client_id: &str) -> Option<&RegisteredOauthClient> {
