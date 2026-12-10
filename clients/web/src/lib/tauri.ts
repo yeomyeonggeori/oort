@@ -247,6 +247,36 @@ export async function setAppTheme(scheme: "light" | "dark" | "system"): Promise<
   }
 }
 
+// ---- installed font families (#6603) -----------------------------------------
+
+export type DesktopInstalledFontsResult =
+  | { status: "ok"; families: string[] }
+  | { status: "unsupported" }
+  | { status: "error" };
+
+/**
+ * Read font family names installed on this Mac (`installed_fonts_list`, #6603).
+ * Takes zero arguments and returns sanitized family name strings only (no file
+ * paths, no bytes). Off macOS desktop this resolves immediately to
+ * `{ status: "unsupported" }` without requesting `@tauri-apps/api/core`.
+ */
+export async function listDesktopInstalledFonts(): Promise<DesktopInstalledFontsResult> {
+  if (!isMacDesktop()) return { status: "unsupported" };
+  try {
+    const raw = await invoke<unknown>("installed_fonts_list");
+    if (!Array.isArray(raw)) return { status: "error" };
+    const { normalizeFontName } = await import("@momo/core/design/fontName");
+    const seen = new Set<string>();
+    for (const item of raw) {
+      const name = normalizeFontName(item);
+      if (name !== undefined && !name.startsWith(".")) seen.add(name);
+    }
+    return { status: "ok", families: [...seen].sort((a, b) => a.localeCompare(b)) };
+  } catch {
+    return { status: "error" };
+  }
+}
+
 // ---- deep links -------------------------------------------------------------
 
 /**

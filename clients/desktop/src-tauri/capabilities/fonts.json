@@ -1,0 +1,14 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "installed-fonts",
+  "description": "Installed font family names on this Mac (#6603): one zero-argument command returning sanitized font family name strings only (no file paths, no file bytes). For the main window's own webview (label `main`) on the bundled (local) origin only, macOS only. Scoped by webview like work-host.json so a child webview does not inherit it. No `remote` entry: a page from the network must never reach it.",
+  "webviews": [
+    "main"
+  ],
+  "platforms": [
+    "macOS"
+  ],
+  "permissions": [
+    "allow-installed-fonts-list"
+  ]
+}

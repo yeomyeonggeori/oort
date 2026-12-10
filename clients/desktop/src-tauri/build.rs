@@ -53,6 +53,9 @@ const APP_COMMANDS: &[&str] = &[
     // Desktop only; granted to the main window in capabilities/default.json.
     "window_vibrancy_set",
     "app_theme_set",
+    // Installed font family names on this Mac (#6603): zero arguments, family names
+    // only (no paths, no bytes). Granted only by capabilities/fonts.json.
+    "installed_fonts_list",
     "keychain_available",
     // Desktop: the webview's handle for the stored token (#3106).
     "keychain_refresh_token_handle",

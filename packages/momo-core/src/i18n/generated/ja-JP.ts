@@ -4310,6 +4310,203 @@ export const catalog: MessageCatalog = {
       "value": "注意"
     }
   ],
+  "settings.font.defaultBadge": [
+    {
+      "type": 0,
+      "value": "デフォルト"
+    }
+  ],
+  "settings.font.groupChineseSimplified": [
+    {
+      "type": 0,
+      "value": "簡体字中国語フォント"
+    }
+  ],
+  "settings.font.groupChineseTraditional": [
+    {
+      "type": 0,
+      "value": "繁体字中国語フォント"
+    }
+  ],
+  "settings.font.groupInstalled": [
+    {
+      "type": 0,
+      "value": "このデバイスにインストール済み"
+    }
+  ],
+  "settings.font.groupInstalledCount": [
+    {
+      "type": 0,
+      "value": "このデバイスにインストール済み · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "settings.font.groupInstalledMac": [
+    {
+      "type": 0,
+      "value": "このMacにインストール済み"
+    }
+  ],
+  "settings.font.groupInstalledMacCount": [
+    {
+      "type": 0,
+      "value": "このMacにインストール済み · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "settings.font.groupJapanese": [
+    {
+      "type": 0,
+      "value": "日本語フォント"
+    }
+  ],
+  "settings.font.groupKorean": [
+    {
+      "type": 0,
+      "value": "韓国語フォント"
+    }
+  ],
+  "settings.font.listDenied": [
+    {
+      "type": 0,
+      "value": "フォント一覧を見る権限がありません。ブラウザのサイト設定で許可してください。"
+    }
+  ],
+  "settings.font.listEmpty": [
+    {
+      "type": 0,
+      "value": "読み込めるインストール済みフォントが見つかりませんでした。"
+    }
+  ],
+  "settings.font.listError": [
+    {
+      "type": 0,
+      "value": "フォント一覧を読み込めませんでした。もう一度お試しください。"
+    }
+  ],
+  "settings.font.listIdleBrowser": [
+    {
+      "type": 0,
+      "value": "このデバイスのフォント一覧を読み込んで上の一覧に表示します。ブラウザが許可を求める場合があります。"
+    }
+  ],
+  "settings.font.listLoading": [
+    {
+      "type": 0,
+      "value": "インストール済みフォントを読み込んでいます。"
+    }
+  ],
+  "settings.font.listReadyBrowser": [
+    {
+      "type": 0,
+      "value": "インストール済みフォント "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 件を読み込みました。上の一覧から選べます。"
+    }
+  ],
+  "settings.font.listRetry": [
+    {
+      "type": 0,
+      "value": "再試行"
+    }
+  ],
+  "settings.font.listUnsupported": [
+    {
+      "type": 0,
+      "value": "このブラウザではインストール済みフォント一覧を読み取れないため、システムフォントと一覧にあるフォントだけ選べます。"
+    }
+  ],
+  "settings.font.missingMonoNotice": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」はこのデバイスにないため、システム等幅フォントで表示しています。"
+    }
+  ],
+  "settings.font.missingNotice": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」はこのデバイスにないため、システムフォントで表示しています。"
+    }
+  ],
+  "settings.font.notInstalled": [
+    {
+      "type": 0,
+      "value": "未インストール"
+    }
+  ],
+  "settings.font.pickerBodyLabel": [
+    {
+      "type": 0,
+      "value": "本文フォント一覧"
+    }
+  ],
+  "settings.font.pickerCodeLabel": [
+    {
+      "type": 0,
+      "value": "コードフォント一覧"
+    }
+  ],
+  "settings.font.samplePreview": [
+    {
+      "type": 0,
+      "value": "あいう Aa 123"
+    }
+  ],
+  "settings.font.systemDefault": [
+    {
+      "type": 0,
+      "value": "システムフォント (デフォルト)"
+    }
+  ],
+  "settings.font.systemMonoDefault": [
+    {
+      "type": 0,
+      "value": "システム等幅フォント (デフォルト)"
+    }
+  ],
+  "settings.font.systemMonoName": [
+    {
+      "type": 0,
+      "value": "システム等幅フォント"
+    }
+  ],
+  "settings.font.systemName": [
+    {
+      "type": 0,
+      "value": "システムフォント"
+    }
+  ],
   "settings.invite.roleDetailAdmin": [
     {
       "type": 0,

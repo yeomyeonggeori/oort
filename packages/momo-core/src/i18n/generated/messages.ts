@@ -4062,6 +4062,33 @@ export const messageKeys = [
   "settings.connectionLog.updateCheckFailed",
   "settings.connectionLog.wakeLate",
   "settings.connectionLog.windowHidden",
+  "settings.font.defaultBadge",
+  "settings.font.groupChineseSimplified",
+  "settings.font.groupChineseTraditional",
+  "settings.font.groupInstalled",
+  "settings.font.groupInstalledCount",
+  "settings.font.groupInstalledMac",
+  "settings.font.groupInstalledMacCount",
+  "settings.font.groupJapanese",
+  "settings.font.groupKorean",
+  "settings.font.listDenied",
+  "settings.font.listEmpty",
+  "settings.font.listError",
+  "settings.font.listIdleBrowser",
+  "settings.font.listLoading",
+  "settings.font.listReadyBrowser",
+  "settings.font.listRetry",
+  "settings.font.listUnsupported",
+  "settings.font.missingMonoNotice",
+  "settings.font.missingNotice",
+  "settings.font.notInstalled",
+  "settings.font.pickerBodyLabel",
+  "settings.font.pickerCodeLabel",
+  "settings.font.samplePreview",
+  "settings.font.systemDefault",
+  "settings.font.systemMonoDefault",
+  "settings.font.systemMonoName",
+  "settings.font.systemName",
   "settings.invite.guestInvitesPaused",
   "settings.invite.roleDetailAdmin",
   "settings.invite.roleDetailMember",
@@ -10949,6 +10976,43 @@ export const argumentSpecs = {
   "settings.connectionLog.updateCheckFailed": {},
   "settings.connectionLog.wakeLate": {},
   "settings.connectionLog.windowHidden": {},
+  "settings.font.defaultBadge": {},
+  "settings.font.groupChineseSimplified": {},
+  "settings.font.groupChineseTraditional": {},
+  "settings.font.groupInstalled": {},
+  "settings.font.groupInstalledCount": {
+    "count": "number"
+  },
+  "settings.font.groupInstalledMac": {},
+  "settings.font.groupInstalledMacCount": {
+    "count": "number"
+  },
+  "settings.font.groupJapanese": {},
+  "settings.font.groupKorean": {},
+  "settings.font.listDenied": {},
+  "settings.font.listEmpty": {},
+  "settings.font.listError": {},
+  "settings.font.listIdleBrowser": {},
+  "settings.font.listLoading": {},
+  "settings.font.listReadyBrowser": {
+    "count": "number"
+  },
+  "settings.font.listRetry": {},
+  "settings.font.listUnsupported": {},
+  "settings.font.missingMonoNotice": {
+    "name": "string"
+  },
+  "settings.font.missingNotice": {
+    "name": "string"
+  },
+  "settings.font.notInstalled": {},
+  "settings.font.pickerBodyLabel": {},
+  "settings.font.pickerCodeLabel": {},
+  "settings.font.samplePreview": {},
+  "settings.font.systemDefault": {},
+  "settings.font.systemMonoDefault": {},
+  "settings.font.systemMonoName": {},
+  "settings.font.systemName": {},
   "settings.invite.guestInvitesPaused": {},
   "settings.invite.roleDetailAdmin": {},
   "settings.invite.roleDetailMember": {},
@@ -17049,6 +17113,33 @@ export interface MessageArgs {
   "settings.connectionLog.updateCheckFailed": Record<string, never>;
   "settings.connectionLog.wakeLate": Record<string, never>;
   "settings.connectionLog.windowHidden": Record<string, never>;
+  "settings.font.defaultBadge": Record<string, never>;
+  "settings.font.groupChineseSimplified": Record<string, never>;
+  "settings.font.groupChineseTraditional": Record<string, never>;
+  "settings.font.groupInstalled": Record<string, never>;
+  "settings.font.groupInstalledCount": { count: number };
+  "settings.font.groupInstalledMac": Record<string, never>;
+  "settings.font.groupInstalledMacCount": { count: number };
+  "settings.font.groupJapanese": Record<string, never>;
+  "settings.font.groupKorean": Record<string, never>;
+  "settings.font.listDenied": Record<string, never>;
+  "settings.font.listEmpty": Record<string, never>;
+  "settings.font.listError": Record<string, never>;
+  "settings.font.listIdleBrowser": Record<string, never>;
+  "settings.font.listLoading": Record<string, never>;
+  "settings.font.listReadyBrowser": { count: number };
+  "settings.font.listRetry": Record<string, never>;
+  "settings.font.listUnsupported": Record<string, never>;
+  "settings.font.missingMonoNotice": { name: string };
+  "settings.font.missingNotice": { name: string };
+  "settings.font.notInstalled": Record<string, never>;
+  "settings.font.pickerBodyLabel": Record<string, never>;
+  "settings.font.pickerCodeLabel": Record<string, never>;
+  "settings.font.samplePreview": Record<string, never>;
+  "settings.font.systemDefault": Record<string, never>;
+  "settings.font.systemMonoDefault": Record<string, never>;
+  "settings.font.systemMonoName": Record<string, never>;
+  "settings.font.systemName": Record<string, never>;
   "settings.invite.guestInvitesPaused": Record<string, never>;
   "settings.invite.roleDetailAdmin": Record<string, never>;
   "settings.invite.roleDetailMember": Record<string, never>;
