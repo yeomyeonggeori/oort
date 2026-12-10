@@ -2273,7 +2273,11 @@ paths:
         administrator writes it here, never an agent proposal), and
         `agent_reactions` (`off` · `status` · `free`, ADR-0200 증보 8 L10 /
         #6067: absent = status; written only from a person's full app session,
-        never an agent proposal), and
+        never an agent proposal), `file_collections` (boolean, ADR-0231 D7 ·
+        ADR-0229 D3 / #6648: absent = off; literal `true` opens the channel
+        file list and channel/workspace file collection read routes; written
+        only from a workspace owner/admin's full app session, never an agent
+        proposal), and
         `team_ai_roles` (object of booleans, ADR-0201 증보 v3 B3 / #4964: which
         role bundles of the helper are on — `workspace_admin`, `invite_access`,
         `long_research`, `files`, `memory`, `code`, `hermes` (ADR-0201 증보 v4 /
@@ -13008,6 +13012,292 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /v1/workspaces/{workspaceId}/channels/{channelId}/files:
+    get:
+      tags: [attachments]
+      operationId: listChannelFiles
+      summary: Channel file list with filters, newest message first (ADR-0231 D7).
+      description: >
+        A person's full app session only. Default-off behind
+        `workspace.settings.file_collections` (off returns 404
+        `file_collections_disabled`). Lists completed attachments carried by
+        live messages in `{channelId}` (existing and new messages alike),
+        newest message first (`message.seq DESC, attachment.id DESC`). Drafts,
+        pending or failed uploads, deleted messages, and messages below the
+        caller's read floor (`membership.history_from_seq`) are excluded before
+        counting and ordering. Archived channels remain readable to their
+        current members.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/ChannelId"
+        - name: kind
+          in: query
+          required: false
+          description: Closed file category filter.
+          schema:
+            type: string
+            enum: [image, video, audio, document, archive, other]
+        - name: uploaderId
+          in: query
+          required: false
+          description: Filter by uploader member UUID.
+          schema:
+            type: string
+            format: uuid
+        - name: fromMs
+          in: query
+          required: false
+          description: Inclusive lower bound on origin message timestamp (epoch ms).
+          schema:
+            type: string
+        - name: toMs
+          in: query
+          required: false
+          description: Inclusive upper bound on origin message timestamp (epoch ms).
+          schema:
+            type: string
+        - name: q
+          in: query
+          required: false
+          description: Literal case-insensitive file-name substring (at most 120 characters).
+          schema:
+            type: string
+            maxLength: 120
+        - name: limit
+          in: query
+          required: false
+          description: Page size (default 50, clamped to 1..100).
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          required: false
+          description: Opaque keyset cursor returned as `nextCursor` on the previous page.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: One page of readable channel files and readable total.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelFileListResponse"
+        "400":
+          description: Invalid channel id, filter value, date range, query length, or cursor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a person's full app session, workspace scope mismatch, or inactive workspace member.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: >
+            Workspace switch `file_collections` is off (`file_collections_disabled`), or channel
+            does not exist / caller is not a current member (`channel not found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/workspaces/{workspaceId}/channels/{channelId}/file-collections:
+    get:
+      tags: [attachments]
+      operationId: listChannelFileCollections
+      summary: Channel file collections and readable items (ADR-0231 D1 · D7).
+      description: >
+        A person's full app session only. Default-off behind
+        `workspace.settings.file_collections` (off returns 404
+        `file_collections_disabled`). Lists named collections belonging to
+        `{channelId}` together with their readable items and origin message
+        references. Non-members, former members, and DM/group DM channels all
+        receive the same 404 (`channel not found`). Collections whose items are
+        all hidden by membership, deletion, or read floor are omitted (0 names,
+        0 counts).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/ChannelId"
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [image, video, audio, document, archive, other]
+        - name: uploaderId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: fromMs
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: toMs
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 120
+        - name: limit
+          in: query
+          required: false
+          description: Collection page size (default 50, clamped to 1..100).
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: itemLimit
+          in: query
+          required: false
+          description: Maximum items returned per collection (default 50, clamped to 1..100).
+          schema:
+            type: string
+      responses:
+        "200":
+          description: One page of readable channel file collections and readable totals.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileCollectionListResponse"
+        "400":
+          description: Invalid channel id, filter value, date range, query length, or cursor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a person's full app session, workspace scope mismatch, or inactive workspace member.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: >
+            Workspace switch `file_collections` is off (`file_collections_disabled`), or channel
+            does not exist / caller is not a current member / channel is a DM (`channel not found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/workspaces/{workspaceId}/file-collections:
+    get:
+      tags: [attachments]
+      operationId: listWorkspaceFileCollections
+      summary: Workspace vault file collections and readable items (ADR-0231 D1 · D7).
+      description: >
+        A person's full app session only. Default-off behind
+        `workspace.settings.file_collections` (off returns 404
+        `file_collections_disabled`). Workspace guests are refused with 403
+        (ADR-0231 D2). Lists workspace vault collections together with only the
+        items whose origin channel and origin message the caller can currently
+        read. Leaving a channel removes its file names and counts immediately.
+        Totals count readable items only.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: channelId
+          in: query
+          required: false
+          description: Filter items by origin channel UUID (readable channels only).
+          schema:
+            type: string
+            format: uuid
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [image, video, audio, document, archive, other]
+        - name: uploaderId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: fromMs
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: toMs
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 120
+        - name: limit
+          in: query
+          required: false
+          description: Collection page size (default 50, clamped to 1..100).
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: itemLimit
+          in: query
+          required: false
+          description: Maximum items returned per collection (default 50, clamped to 1..100).
+          schema:
+            type: string
+      responses:
+        "200":
+          description: One page of readable workspace file collections and readable totals.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileCollectionListResponse"
+        "400":
+          description: Invalid filter value, date range, query length, or cursor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a person's full app session, workspace scope mismatch, inactive member, or workspace guest.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Workspace switch `file_collections` is off (`file_collections_disabled`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /v1/workspaces/{workspaceId}/channels/{channelId}/attachments/uploads:
     post:
       tags: [attachments]
@@ -13594,7 +13884,9 @@ paths:
         index. Results exclude deleted/body-less messages and channels where the
         caller has left. Ordering is newest first by created time, then channel
         sequence; the opaque cursor preserves that keyset across new inserts.
-        Search is limited to 30 requests per authenticated member per minute.
+        Search is limited per authenticated member per window
+        (`RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER`, default 30 per 60 seconds, `0` disables;
+        in-process sliding window shared across the member's sessions and credentials).
         `channel` narrows the search to one channel the caller belongs to
         (#1931); its absence is the workspace-wide search this route has always
         been. The cursor carries the scope it was minted under, so a page cannot
@@ -13666,15 +13958,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "429":
-          description: Search member rate limit exceeded.
-          headers:
-            Retry-After:
-              schema:
-                type: integer
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
+          $ref: "#/components/responses/RateLimited"
 
   /v1/workspaces/{workspaceId}/message-refs/resolve:
     post:
@@ -20102,9 +20386,13 @@ components:
                 cause. ADR-0122 증보 2026-11-30 D-H14 (#6235, `POST
                 …/huddles/{huddleId}/join`): 409 `huddle_full` (the huddle
                 already has 15 participants; a member already in it is
-                re-issued a grant, never refused). The approval receipt
-                status `dev_cannot_decide` is a receipt's `status`, not an
-                `error.code`.
+                re-issued a grant, never refused); ADR-0231 D7 · ADR-0229 D3
+                (#6648, `GET …/channels/{channelId}/files`,
+                `GET …/channels/{channelId}/file-collections`,
+                `GET …/file-collections`): 404 `file_collections_disabled`
+                (workspace switch `workspace.settings.file_collections` is off).
+                The approval receipt status `dev_cannot_decide` is a receipt's
+                `status`, not an `error.code`.
 
     # ---- Memory Plane (ADR-0129 / MOMO-526) ---------------------------------
     MemoryScope:
@@ -29505,6 +29793,12 @@ components:
           description: >
             ADR-0200 증보 8 L10 (#6067): the agents' status-reaction switch.
             Absent = status; a stored value outside the three words reads as off.
+        file_collections:
+          type: boolean
+          description: >
+            ADR-0231 D7 · ADR-0229 D3 (#6648): the workspace-level "파일 묶음"
+            feature switch. Absent = off; only literal `true` opens the file
+            list and file collection read routes.
         team_ai_roles:
           type: object
           description: >
@@ -29639,6 +29933,15 @@ components:
             off (끔), status (상태 표시만, the default when absent) or free
             (자유롭게). null deletes the key (status). Any other value is 400.
             Written only from a person's full app session (a developer or
+            narrow token is 403), and no agent proposal can name it.
+        file_collections:
+          nullable: true
+          type: boolean
+          description: >
+            ADR-0231 D7 · ADR-0229 D3 (#6648): workspace-level "파일 묶음"
+            feature switch. Absent/false/null = off; true opens the channel
+            file list and channel/workspace file collection reads. Written only
+            from a workspace owner/admin's full app session (a developer or
             narrow token is 403), and no agent proposal can name it.
         team_ai_roles:
           nullable: true
@@ -30718,6 +31021,173 @@ components:
               type: string
               format: uuid
               description: Present only on a thread reply.
+
+    FileMessageRef:
+      type: object
+      additionalProperties: false
+      required: [id, channelId, seq, authorMemberId, createdAtMs]
+      description: Origin message reference for a channel file or collection item (ADR-0231 D1 · D7).
+      properties:
+        id:
+          type: string
+          format: uuid
+        channelId:
+          type: string
+          format: uuid
+        channelName:
+          type: string
+          description: Present when the origin channel has a non-empty name.
+        seq:
+          type: integer
+          format: int64
+        authorMemberId:
+          type: string
+          format: uuid
+        createdAtMs:
+          type: integer
+          format: int64
+        rootId:
+          type: string
+          format: uuid
+          description: Present only on a thread reply.
+
+    ChannelFileItem:
+      type: object
+      additionalProperties: false
+      required: [attachment, uploaderMemberId, message]
+      properties:
+        attachment:
+          $ref: "#/components/schemas/MessageAttachment"
+        uploaderMemberId:
+          type: string
+          format: uuid
+        message:
+          $ref: "#/components/schemas/FileMessageRef"
+
+    ChannelFileListResponse:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor, total, totalCapped]
+      description: Page response for `listChannelFiles` (ADR-0231 D7).
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChannelFileItem"
+        nextCursor:
+          type: string
+          nullable: true
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 5000
+        totalCapped:
+          type: boolean
+
+    FileCollectionItem:
+      type: object
+      additionalProperties: false
+      required: [id, collectionId, attachment, uploaderMemberId, addedByMemberId, addedAtMs, message]
+      properties:
+        id:
+          type: string
+          format: uuid
+        collectionId:
+          type: string
+          format: uuid
+        attachment:
+          $ref: "#/components/schemas/MessageAttachment"
+        uploaderMemberId:
+          type: string
+          format: uuid
+        addedByMemberId:
+          type: string
+          format: uuid
+        confirmedByMemberId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+        addedAtMs:
+          type: integer
+          format: int64
+        message:
+          $ref: "#/components/schemas/FileMessageRef"
+
+    FileCollection:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - scope
+        - name
+        - kind
+        - createdByMemberId
+        - revision
+        - createdAtMs
+        - updatedAtMs
+        - itemCount
+        - items
+      properties:
+        id:
+          type: string
+          format: uuid
+        scope:
+          type: string
+          enum: [channel, workspace]
+        channelId:
+          type: string
+          format: uuid
+          description: Present when `scope` is `channel`.
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [manual, rule, inferred]
+        createdByMemberId:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          format: int64
+          minimum: 1
+        createdAtMs:
+          type: integer
+          format: int64
+        updatedAtMs:
+          type: integer
+          format: int64
+        itemCount:
+          type: integer
+          format: int64
+          minimum: 0
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/FileCollectionItem"
+
+    FileCollectionListResponse:
+      type: object
+      additionalProperties: false
+      required: [collections, nextCursor, totalCollections, totalItems]
+      description: Page response for `listChannelFileCollections` and `listWorkspaceFileCollections` (ADR-0231 D7).
+      properties:
+        collections:
+          type: array
+          items:
+            $ref: "#/components/schemas/FileCollection"
+        nextCursor:
+          type: string
+          nullable: true
+        totalCollections:
+          type: integer
+          format: int64
+          minimum: 0
+        totalItems:
+          type: integer
+          format: int64
+          minimum: 0
 
     MessageAttachment:
       type: object

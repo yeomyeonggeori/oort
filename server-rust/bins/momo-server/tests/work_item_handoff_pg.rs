@@ -19,6 +19,11 @@
 //! | `two_workspaces_isolate_handoffs_notifications_and_rls_force` | #10 | `FORCE ROW LEVEL SECURITY`, `ws_isolation`, 또는 `work-item-handoff-lockdown`을 뺌 |
 //! | `concurrent_departure_and_assignment_leave_zero_orphaned_open_work_items` | #6534 #1 (변조 핀) | `lock_member_for_handoff_serialization_in_tx`의 `FOR SHARE`를 뺌 |
 //! | `concurrent_sole_manager_and_assignee_departure_posts_system_fallback_notice` | #6534 #2 · #4 | `eligible_handoff_recipients_in_tx`의 `FOR SHARE`, `ensure_no_admin_notices_for_channels_losing_manager_in_tx`, 또는 시스템 글쓴이를 뺌 |
+//! | `sole_manager_channel_leave_or_demotion_posts_one_notice_without_deadlock` | #6564 #2 | 채널 나가기·채널 제거·채널/공간 역할 강등의 `ensure_no_admin_notices_after_manager_loss_in_tx` 호출 또는 `L0→L1→L2→L3→L4` 잠금 순서를 뺌 |
+//! | `fallback_notice_savepoint_propagates_lock_timeout_and_skips_missing_seq` | #6564 #3 | `post_no_admin_channel_notice_guarded_in_tx`에서 `retryable_lock_sqlstate` 전파 분기를 뺌 |
+//! | `submit_work_item_question_relocks_when_assignee_changes_concurrently` | #6564 #4 | `submit_work_item_question_in_tx`의 SAVEPOINT 재잠금 루프를 빼고 미잠금 조회로 되돌림 |
+//! | `system_author_is_excluded_from_admin_agent_usage_and_workspace_roster` | #6564 #5 | `usage.rs`/`load_agent_read_facts_in_tx`의 `JOIN agent` 또는 `list_workspace_roster`의 `JOIN workspace_membership`을 뺌 |
+//! | `sole_manager_channel_leave_and_concurrent_send_never_deadlock` | #6564 H1 | `leave_channel_in_tx`의 `FOR NO KEY UPDATE OF c`를 `FOR UPDATE OF ms, c`로 되돌리거나 `load_target`의 `FOR NO KEY UPDATE OF m`을 `FOR UPDATE OF wm, m`으로 되돌림 (`message` FK `FOR KEY SHARE`와 `channel_seq`가 순환 교착 `40P01`) |
 //!
 //! `#[ignore]` — 격리 PostgreSQL (`DATABASE_URL`)에 신규 `work_item_handoff` migration과
 //! `bootstrap_roles.sql`을 적용한 뒤 실행한다:
@@ -42,10 +47,11 @@ use momo_db::sqlx;
 use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::{with_tenant_tx, PgPool};
 use momo_server::routes::work_item_handoffs::{
-    handoff_system_author_member_id, is_eligible_work_item_assignee_in_tx,
-    lock_member_for_handoff_serialization_in_tx, record_departure_handoffs_in_tx,
-    submit_work_item_question_in_tx, DepartureKind, NewWorkItemQuestion,
-    WorkItemQuestionSubmission, DEFAULT_QUESTION_RESPONSE_TTL_SECONDS, HANDOFF_NOTICE_PROPS_KIND,
+    ensure_no_admin_notices_after_manager_loss_in_tx, handoff_system_author_member_id,
+    is_eligible_work_item_assignee_in_tx, lock_member_for_handoff_serialization_in_tx,
+    record_departure_handoffs_in_tx, retryable_lock_sqlstate, submit_work_item_question_in_tx,
+    DepartureKind, NewWorkItemQuestion, WorkItemQuestionRejected, WorkItemQuestionSubmission,
+    DEFAULT_QUESTION_RESPONSE_TTL_SECONDS, HANDOFF_NOTICE_PROPS_KIND,
     HANDOFF_NO_ADMIN_CHANNEL_NOTICE, HANDOFF_SYSTEM_AUTHOR_DISPLAY_NAME,
     WORK_ITEM_HANDOFF_NOTIFIED_EVENT,
 };
@@ -746,12 +752,21 @@ async fn join_with_role(su: &PgPool, workspace: Uuid, channel: Uuid, member: Uui
 }
 
 async fn spawn_server(app_pool: PgPool, handoff_notifications_enabled: bool) -> String {
+    spawn_server_with_archive(app_pool, handoff_notifications_enabled, false).await
+}
+
+async fn spawn_server_with_archive(
+    app_pool: PgPool,
+    handoff_notifications_enabled: bool,
+    channel_archive_enabled: bool,
+) -> String {
     let state = AppState::new(
         app_pool,
         TEST_JWT_SECRET.to_string(),
         "ws://127.0.0.1:8000/connection/websocket".to_string(),
     )
-    .with_work_item_handoff_notifications_enabled(handoff_notifications_enabled);
+    .with_work_item_handoff_notifications_enabled(handoff_notifications_enabled)
+    .with_channel_archive_enabled(channel_archive_enabled);
     let app = build_app(state);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
@@ -789,14 +804,30 @@ async fn call(
     token: &str,
     body: Option<&Value>,
 ) -> (StatusCode, Value) {
+    let (status, _, json) = call_with_retry_after(http, method, url, token, body).await;
+    (status, json)
+}
+
+async fn call_with_retry_after(
+    http: &reqwest::Client,
+    method: Method,
+    url: &str,
+    token: &str,
+    body: Option<&Value>,
+) -> (StatusCode, Option<String>, Value) {
     let mut req = http.request(method, url).bearer_auth(token);
     if let Some(body) = body {
         req = req.json(body);
     }
     let resp = req.send().await.expect("http call");
     let status = resp.status();
+    let retry_after = resp
+        .headers()
+        .get("retry-after")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_string);
     let json = resp.json().await.unwrap_or(Value::Null);
-    (status, json)
+    (status, retry_after, json)
 }
 
 async fn call_bytes(
@@ -3079,4 +3110,1851 @@ async fn concurrent_sole_manager_and_assignee_departure_posts_system_fallback_no
     .await
     .unwrap();
     assert_eq!(fallback_id_5, None);
+}
+
+/// #6564 Acceptance #2: when the sole notified manager of a pending handoff leaves only the home
+/// channel, is removed from the home channel, is demoted from channel/workspace admin, or is
+/// demoted to guest, exactly ONE title-free system notice is posted (same switch rule as
+/// workspace departure), with zero deadlocks under real overlapping transactions.
+#[tokio::test]
+#[ignore = "requires isolated Postgres with migrations + bootstrap_roles.sql"]
+async fn sole_manager_channel_leave_or_demotion_posts_one_notice_without_deadlock() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app_pool = momo_app_pool().await;
+    let base = spawn_server(app_pool.clone(), true).await;
+    let http = reqwest::Client::new();
+
+    let ws = seed_workspace(&su, "sole-leave-demote").await;
+    let owner = seed_human(&su, ws, "owner", "Outside Owner").await;
+    let owner_jwt = login(&http, &base, ws, &owner).await;
+    let expected_system_author = handoff_system_author_member_id(ws);
+
+    let count_notices = |su: PgPool, ch: Uuid| async move {
+        let rows: Vec<(Uuid, Uuid, String, String)> = sqlx::query_as(
+            "SELECT id, author_member_id, COALESCE(body, ''), props::text \
+               FROM message \
+              WHERE workspace_id = $1 AND channel_id = $2 AND type = 'system' \
+                AND props->>'kind' = $3",
+        )
+        .bind(ws)
+        .bind(ch)
+        .bind(HANDOFF_NOTICE_PROPS_KIND)
+        .fetch_all(&su)
+        .await
+        .unwrap();
+        rows
+    };
+
+    // --- Case A: sole manager leaves ONLY the home channel (DELETE .../channels/{ch}/members/me) ---
+    let mgr_a = seed_human(&su, ws, "member", "Sole Ch Leave Mgr").await;
+    let assignee_a = seed_human(&su, ws, "member", "Assignee A").await;
+    let plain_a = seed_human(&su, ws, "member", "Plain A").await;
+    let ch_a = seed_channel(&su, ws, "private", "ch-leave-fallback", mgr_a.id).await;
+    join_with_role(&su, ws, ch_a, mgr_a.id, "admin").await;
+    join_with_role(&su, ws, ch_a, assignee_a.id, "member").await;
+    join_with_role(&su, ws, ch_a, plain_a.id, "member").await;
+
+    let mgr_a_jwt = login(&http, &base, ws, &mgr_a).await;
+    let assignee_a_jwt = login(&http, &base, ws, &assignee_a).await;
+    let secret_a = "Secret Title Channel Leave Case";
+    let (item_a, _) = create_item(&http, &base, ws, &assignee_a_jwt, ch_a, secret_a).await;
+
+    let (st, _) = call(
+        &http,
+        Method::DELETE,
+        &format!("{base}/v1/workspaces/{ws}/members/me"),
+        &assignee_a_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(
+        count_notices(su.clone(), ch_a).await.is_empty(),
+        "before sole manager leaves channel, 0 fallback notices exist"
+    );
+
+    let (st, _) = call(
+        &http,
+        Method::DELETE,
+        &format!("{base}/v1/workspaces/{ws}/channels/{ch_a}/members/me"),
+        &mgr_a_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let notices_a = count_notices(su.clone(), ch_a).await;
+    assert_eq!(
+        notices_a.len(),
+        1,
+        "sole manager leaving only the home channel must post exactly 1 fallback notice"
+    );
+    assert_eq!(notices_a[0].1, expected_system_author);
+    assert_eq!(notices_a[0].2, HANDOFF_NO_ADMIN_CHANNEL_NOTICE);
+    assert!(!notices_a[0].2.contains(secret_a) && !notices_a[0].3.contains(secret_a));
+    let fb_a: Option<Uuid> = sqlx::query_scalar(
+        "SELECT fallback_message_id FROM work_item_handoff \
+          WHERE workspace_id = $1 AND work_item_id = $2 AND status = 'pending'",
+    )
+    .bind(ws)
+    .bind(item_a)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(fb_a, Some(notices_a[0].0));
+
+    // --- Case B: sole channel manager is removed from the channel by an outside workspace owner ---
+    let mgr_b = seed_human(&su, ws, "member", "Sole Ch Removed Mgr").await;
+    let assignee_b = seed_human(&su, ws, "member", "Assignee B").await;
+    let plain_b = seed_human(&su, ws, "member", "Plain B").await;
+    let ch_b = seed_channel(&su, ws, "private", "ch-remove-fallback", mgr_b.id).await;
+    join_with_role(&su, ws, ch_b, mgr_b.id, "admin").await;
+    join_with_role(&su, ws, ch_b, assignee_b.id, "member").await;
+    join_with_role(&su, ws, ch_b, plain_b.id, "member").await;
+
+    let assignee_b_jwt = login(&http, &base, ws, &assignee_b).await;
+    let (item_b, _) = create_item(&http, &base, ws, &assignee_b_jwt, ch_b, "Secret B").await;
+    let (st, _) = call(
+        &http,
+        Method::DELETE,
+        &format!("{base}/v1/workspaces/{ws}/members/me"),
+        &assignee_b_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, _) = call(
+        &http,
+        Method::DELETE,
+        &format!(
+            "{base}/v1/workspaces/{ws}/channels/{ch_b}/members/{}",
+            mgr_b.id
+        ),
+        &owner_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let notices_b = count_notices(su.clone(), ch_b).await;
+    assert_eq!(
+        notices_b.len(),
+        1,
+        "removing sole notified manager from the channel must post exactly 1 fallback notice"
+    );
+    assert_eq!(notices_b[0].1, expected_system_author);
+    let fb_b: Option<Uuid> = sqlx::query_scalar(
+        "SELECT fallback_message_id FROM work_item_handoff \
+          WHERE workspace_id = $1 AND work_item_id = $2 AND status = 'pending'",
+    )
+    .bind(ws)
+    .bind(item_b)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(fb_b, Some(notices_b[0].0));
+
+    // --- Case C: sole channel manager demoted to `member` via PATCH .../channels/{ch}/members/{m}/role ---
+    let mgr_c = seed_human(&su, ws, "member", "Sole Ch Demoted Mgr").await;
+    let assignee_c = seed_human(&su, ws, "member", "Assignee C").await;
+    let ch_c = seed_channel(&su, ws, "private", "ch-demote-fallback", mgr_c.id).await;
+    join_with_role(&su, ws, ch_c, mgr_c.id, "admin").await;
+    join_with_role(&su, ws, ch_c, assignee_c.id, "member").await;
+
+    let assignee_c_jwt = login(&http, &base, ws, &assignee_c).await;
+    let (item_c, _) = create_item(&http, &base, ws, &assignee_c_jwt, ch_c, "Secret C").await;
+    let (st, _) = call(
+        &http,
+        Method::DELETE,
+        &format!("{base}/v1/workspaces/{ws}/members/me"),
+        &assignee_c_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, _) = call(
+        &http,
+        Method::PATCH,
+        &format!(
+            "{base}/v1/workspaces/{ws}/channels/{ch_c}/members/{}/role",
+            mgr_c.id
+        ),
+        &owner_jwt,
+        Some(&json!({ "role": "member" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let notices_c = count_notices(su.clone(), ch_c).await;
+    assert_eq!(
+        notices_c.len(),
+        1,
+        "demoting sole channel manager to member must post exactly 1 fallback notice"
+    );
+    assert_eq!(notices_c[0].1, expected_system_author);
+    let fb_c: Option<Uuid> = sqlx::query_scalar(
+        "SELECT fallback_message_id FROM work_item_handoff \
+          WHERE workspace_id = $1 AND work_item_id = $2 AND status = 'pending'",
+    )
+    .bind(ws)
+    .bind(item_c)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(fb_c, Some(notices_c[0].0));
+
+    // --- Case D1: sole workspace admin in channel demoted to workspace `member` ---
+    let mgr_d1 = seed_human(&su, ws, "admin", "Sole Ws Demoted Mgr").await;
+    let assignee_d1 = seed_human(&su, ws, "member", "Assignee D1").await;
+    let ch_d1 = seed_channel(&su, ws, "private", "ws-demote-fallback", mgr_d1.id).await;
+    join_with_role(&su, ws, ch_d1, mgr_d1.id, "member").await;
+    join_with_role(&su, ws, ch_d1, assignee_d1.id, "member").await;
+
+    let assignee_d1_jwt = login(&http, &base, ws, &assignee_d1).await;
+    create_item(&http, &base, ws, &assignee_d1_jwt, ch_d1, "Secret D1").await;
+    let (st, _) = call(
+        &http,
+        Method::DELETE,
+        &format!("{base}/v1/workspaces/{ws}/members/me"),
+        &assignee_d1_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, _) = call(
+        &http,
+        Method::PATCH,
+        &format!("{base}/v1/workspaces/{ws}/members/{}/role", mgr_d1.id),
+        &owner_jwt,
+        Some(&json!({ "role": "member" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(
+        count_notices(su.clone(), ch_d1).await.len(),
+        1,
+        "demoting sole in-channel workspace admin to member must post exactly 1 fallback notice"
+    );
+
+    // --- Case D2: sole channel admin (workspace member) demoted to workspace `guest` ---
+    let mgr_d2 = seed_human(&su, ws, "member", "Sole Guest Demoted Mgr").await;
+    let assignee_d2 = seed_human(&su, ws, "member", "Assignee D2").await;
+    let ch_d2 = seed_channel(&su, ws, "private", "guest-demote-fallback", mgr_d2.id).await;
+    join_with_role(&su, ws, ch_d2, mgr_d2.id, "admin").await;
+    join_with_role(&su, ws, ch_d2, assignee_d2.id, "member").await;
+
+    let assignee_d2_jwt = login(&http, &base, ws, &assignee_d2).await;
+    create_item(&http, &base, ws, &assignee_d2_jwt, ch_d2, "Secret D2").await;
+    let (st, _) = call(
+        &http,
+        Method::DELETE,
+        &format!("{base}/v1/workspaces/{ws}/members/me"),
+        &assignee_d2_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, _) = call(
+        &http,
+        Method::PATCH,
+        &format!("{base}/v1/workspaces/{ws}/members/{}/role", mgr_d2.id),
+        &owner_jwt,
+        Some(&json!({ "role": "guest" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(
+        count_notices(su.clone(), ch_d2).await.len(),
+        1,
+        "demoting sole channel admin to workspace guest must post exactly 1 fallback notice"
+    );
+
+    // --- Positive control E: channel-demoted manager who is STILL a workspace admin -> 0 notices ---
+    let dual_mgr = seed_human(&su, ws, "admin", "Dual Role Mgr").await;
+    let assignee_e = seed_human(&su, ws, "member", "Assignee E").await;
+    let ch_e = seed_channel(&su, ws, "private", "dual-role-keep", dual_mgr.id).await;
+    join_with_role(&su, ws, ch_e, dual_mgr.id, "admin").await;
+    join_with_role(&su, ws, ch_e, assignee_e.id, "member").await;
+
+    let assignee_e_jwt = login(&http, &base, ws, &assignee_e).await;
+    create_item(&http, &base, ws, &assignee_e_jwt, ch_e, "Dual Role Item").await;
+    let (st, _) = call(
+        &http,
+        Method::DELETE,
+        &format!("{base}/v1/workspaces/{ws}/members/me"),
+        &assignee_e_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, _) = call(
+        &http,
+        Method::PATCH,
+        &format!(
+            "{base}/v1/workspaces/{ws}/channels/{ch_e}/members/{}/role",
+            dual_mgr.id
+        ),
+        &owner_jwt,
+        Some(&json!({ "role": "member" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(
+        count_notices(su.clone(), ch_e).await.len(),
+        0,
+        "a manager who loses channel admin but remains a workspace admin in the channel must post 0 fallback notices"
+    );
+
+    // --- Concurrency F1: simultaneous HTTP channel-leave (sole manager) + workspace-leave (assignee) ---
+    let mgr_f1 = seed_human(&su, ws, "member", "Race F1 Mgr").await;
+    let assignee_f1 = seed_human(&su, ws, "member", "Race F1 Assignee").await;
+    let plain_f1 = seed_human(&su, ws, "member", "Race F1 Plain").await;
+    let ch_f1 = seed_channel(&su, ws, "private", "race-f1", mgr_f1.id).await;
+    join_with_role(&su, ws, ch_f1, mgr_f1.id, "admin").await;
+    join_with_role(&su, ws, ch_f1, assignee_f1.id, "member").await;
+    join_with_role(&su, ws, ch_f1, plain_f1.id, "member").await;
+
+    let mgr_f1_jwt = login(&http, &base, ws, &mgr_f1).await;
+    let assignee_f1_jwt = login(&http, &base, ws, &assignee_f1).await;
+    create_item(&http, &base, ws, &assignee_f1_jwt, ch_f1, "Race F1 Item").await;
+
+    let ch_leave_url = format!("{base}/v1/workspaces/{ws}/channels/{ch_f1}/members/me");
+    let ws_leave_url = format!("{base}/v1/workspaces/{ws}/members/me");
+    let ((s_ch_leave, _), (s_ws_leave, _)) = tokio::join!(
+        call(&http, Method::DELETE, &ch_leave_url, &mgr_f1_jwt, None),
+        call(&http, Method::DELETE, &ws_leave_url, &assignee_f1_jwt, None),
+    );
+    assert_eq!(s_ch_leave, StatusCode::OK);
+    assert_eq!(s_ws_leave, StatusCode::OK);
+    assert_eq!(
+        count_notices(su.clone(), ch_f1).await.len(),
+        1,
+        "simultaneous sole-manager channel leave and assignee workspace leave must produce 1 notice with 0 deadlocks"
+    );
+
+    // --- Concurrency F2: real overlapping tx (`oneshot`) — uncommitted channel demotion vs workspace departure ---
+    let mgr_f2 = seed_human(&su, ws, "member", "Race F2 Mgr").await;
+    let assignee_f2 = seed_human(&su, ws, "member", "Race F2 Assignee").await;
+    let plain_f2 = seed_human(&su, ws, "member", "Race F2 Plain").await;
+    let ch_f2 = seed_channel(&su, ws, "private", "race-f2", mgr_f2.id).await;
+    join_with_role(&su, ws, ch_f2, mgr_f2.id, "admin").await;
+    join_with_role(&su, ws, ch_f2, assignee_f2.id, "member").await;
+    join_with_role(&su, ws, ch_f2, plain_f2.id, "member").await;
+
+    let assignee_f2_jwt = login(&http, &base, ws, &assignee_f2).await;
+    create_item(&http, &base, ws, &assignee_f2_jwt, ch_f2, "Race F2 Item").await;
+
+    let (f2_ready_tx, f2_ready_rx) = tokio::sync::oneshot::channel::<()>();
+    let (f2_commit_tx, f2_commit_rx) = tokio::sync::oneshot::channel::<()>();
+    let f2_pool = app_pool.clone();
+    let f2_owner = owner.id;
+    let f2_mgr = mgr_f2.id;
+    let demote_task = tokio::spawn(async move {
+        with_tenant_tx(&f2_pool, ws, move |conn| {
+            Box::pin(async move {
+                let res = momo_settings::change_channel_role_in_tx(
+                    conn,
+                    ws,
+                    ch_f2,
+                    f2_owner,
+                    f2_mgr,
+                    momo_auth::WorkspaceRole::Member,
+                )
+                .await?;
+                assert!(res.is_ok(), "channel role demotion succeeds");
+                ensure_no_admin_notices_after_manager_loss_in_tx(
+                    conn,
+                    ws,
+                    f2_mgr,
+                    Uuid::new_v4(),
+                    Some(ch_f2),
+                    true,
+                )
+                .await?;
+                let _ = f2_ready_tx.send(());
+                let _ = f2_commit_rx.await;
+                Ok(())
+            })
+        })
+        .await
+    });
+    f2_ready_rx
+        .await
+        .expect("f2 demotion reached uncommitted hold point");
+
+    let dep_f2_pool = app_pool.clone();
+    let dep_f2_member = assignee_f2.id;
+    let dep_f2_task = tokio::spawn(async move {
+        with_tenant_tx(&dep_f2_pool, ws, move |conn| {
+            Box::pin(async move {
+                momo_settings::terminate_workspace_membership_in_tx(conn, ws, dep_f2_member)
+                    .await?;
+                record_departure_handoffs_in_tx(
+                    conn,
+                    ws,
+                    dep_f2_member,
+                    Uuid::new_v4(),
+                    DepartureKind::WorkspaceLeft,
+                    true,
+                )
+                .await
+            })
+        })
+        .await
+    });
+
+    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    assert!(
+        !dep_f2_task.is_finished(),
+        "record_departure_handoffs_in_tx must block on membership FOR SHARE while sole manager demotion is uncommitted"
+    );
+
+    f2_commit_tx.send(()).expect("commit f2 demotion");
+    tokio::time::timeout(std::time::Duration::from_secs(10), demote_task)
+        .await
+        .expect("f2 demote finishes")
+        .expect("f2 demote join")
+        .expect("f2 demote ok");
+
+    let report_f2 = tokio::time::timeout(std::time::Duration::from_secs(10), dep_f2_task)
+        .await
+        .expect("f2 departure finishes")
+        .expect("f2 departure join")
+        .expect("f2 departure ok (no deadlock)");
+    assert_eq!(report_f2.notifications_created, 0);
+    assert_eq!(report_f2.fallback_notices_posted, 1);
+    assert_eq!(count_notices(su.clone(), ch_f2).await.len(), 1);
+
+    // --- Concurrency F3: switch OFF keeps channel leave & demotion at 0 fallback notices ---
+    let base_off = spawn_server(app_pool.clone(), false).await;
+    let mgr_off = seed_human(&su, ws, "member", "Switch Off Mgr").await;
+    let assignee_off = seed_human(&su, ws, "member", "Switch Off Assignee").await;
+    let plain_off = seed_human(&su, ws, "member", "Switch Off Plain").await;
+    let ch_off = seed_channel(&su, ws, "private", "switch-off-ch", mgr_off.id).await;
+    join_with_role(&su, ws, ch_off, mgr_off.id, "admin").await;
+    join_with_role(&su, ws, ch_off, assignee_off.id, "member").await;
+    join_with_role(&su, ws, ch_off, plain_off.id, "member").await;
+
+    let mgr_off_jwt = login(&http, &base, ws, &mgr_off).await;
+    let assignee_off_jwt = login(&http, &base, ws, &assignee_off).await;
+    create_item(&http, &base, ws, &assignee_off_jwt, ch_off, "Off Item").await;
+    // Create pending handoff while switch is ON (base), then leave channel on switch-OFF server (base_off).
+    let (st, _) = call(
+        &http,
+        Method::DELETE,
+        &format!("{base}/v1/workspaces/{ws}/members/me"),
+        &assignee_off_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, _) = call(
+        &http,
+        Method::DELETE,
+        &format!("{base_off}/v1/workspaces/{ws}/channels/{ch_off}/members/me"),
+        &mgr_off_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(
+        count_notices(su.clone(), ch_off).await.len(),
+        0,
+        "when switch is OFF, channel leave follows the same rule as workspace departure (0 fallback notices)"
+    );
+}
+
+/// #6564 Acceptance #3: the fallback-notice inner SAVEPOINT must NEVER swallow retryable Postgres
+/// lock/deadlock errors (`55P03` / `40P01` / `40001`), while non-contention errors (such as a
+/// missing `channel_seq` row) still roll back the savepoint so departure completes.
+#[tokio::test]
+#[ignore = "requires isolated Postgres with migrations + bootstrap_roles.sql"]
+async fn fallback_notice_savepoint_propagates_lock_timeout_and_skips_missing_seq() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app_pool = momo_app_pool().await;
+    let base = spawn_server(app_pool.clone(), true).await;
+    let http = reqwest::Client::new();
+
+    let ws = seed_workspace(&su, "savepoint-lock").await;
+    let assignee = seed_human(&su, ws, "member", "Assignee Lock").await;
+    let plain = seed_human(&su, ws, "member", "Plain Lock").await;
+    let ch = seed_channel(&su, ws, "private", "no-admin-lock", assignee.id).await;
+    join_with_role(&su, ws, ch, assignee.id, "member").await;
+    join_with_role(&su, ws, ch, plain.id, "member").await;
+
+    let assignee_jwt = login(&http, &base, ws, &assignee).await;
+    let (item_id, _) = create_item(&http, &base, ws, &assignee_jwt, ch, "Lock Test Item").await;
+
+    // Hold `channel_seq FOR UPDATE` in another transaction so `send_message_in_tx` inside the
+    // fallback notice savepoint hits a real Postgres `55P03` (`lock_not_available`).
+    let (seq_locked_tx, seq_locked_rx) = tokio::sync::oneshot::channel::<()>();
+    let (seq_release_tx, seq_release_rx) = tokio::sync::oneshot::channel::<()>();
+    let su_holder = su.clone();
+    let seq_holder = tokio::spawn(async move {
+        let mut tx = su_holder.begin().await.unwrap();
+        let _: i64 = sqlx::query_scalar(
+            "SELECT last_seq FROM channel_seq \
+              WHERE workspace_id = $1 AND channel_id = $2 \
+              FOR UPDATE",
+        )
+        .bind(ws)
+        .bind(ch)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        let _ = seq_locked_tx.send(());
+        let _ = seq_release_rx.await;
+        tx.rollback().await.unwrap();
+    });
+    seq_locked_rx.await.expect("channel_seq locked");
+
+    let dep_res = with_tenant_tx(&app_pool, ws, move |conn| {
+        Box::pin(async move {
+            sqlx::query("SELECT set_config('lock_timeout', '150ms', true)")
+                .execute(&mut *conn)
+                .await?;
+            momo_settings::terminate_workspace_membership_in_tx(conn, ws, assignee.id).await?;
+            record_departure_handoffs_in_tx(
+                conn,
+                ws,
+                assignee.id,
+                Uuid::new_v4(),
+                DepartureKind::WorkspaceLeft,
+                true,
+            )
+            .await
+        })
+    })
+    .await;
+
+    seq_release_tx.send(()).expect("release channel_seq lock");
+    seq_holder.await.expect("seq holder joined");
+
+    let err = dep_res.expect_err(
+        "fallback notice SAVEPOINT must propagate 55P03 instead of swallowing it and dropping the notice",
+    );
+    assert_eq!(
+        retryable_lock_sqlstate(&err),
+        Some("55P03"),
+        "expected Postgres lock_not_available (55P03), got: {err}"
+    );
+
+    // Outer transaction must have rolled back whole: 0 partial handoffs without a notice.
+    let partial_handoffs: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM work_item_handoff WHERE workspace_id = $1 AND work_item_id = $2",
+    )
+    .bind(ws)
+    .bind(item_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        partial_handoffs, 0,
+        "outer departure transaction must roll back when fallback notice hits 55P03"
+    );
+
+    // Positive control: a non-contention error (missing channel_seq row) is still guarded by the
+    // savepoint so workspace departure completes.
+    let assignee2 = seed_human(&su, ws, "member", "Assignee Missing Seq").await;
+    let plain2 = seed_human(&su, ws, "member", "Plain Missing Seq").await;
+    let ch2 = seed_channel(&su, ws, "private", "missing-seq-ch", assignee2.id).await;
+    join_with_role(&su, ws, ch2, assignee2.id, "member").await;
+    join_with_role(&su, ws, ch2, plain2.id, "member").await;
+    let assignee2_jwt = login(&http, &base, ws, &assignee2).await;
+    create_item(&http, &base, ws, &assignee2_jwt, ch2, "Missing Seq Item").await;
+    sqlx::query("DELETE FROM channel_seq WHERE workspace_id = $1 AND channel_id = $2")
+        .bind(ws)
+        .bind(ch2)
+        .execute(&su)
+        .await
+        .unwrap();
+
+    let report2 = with_tenant_tx(&app_pool, ws, move |conn| {
+        Box::pin(async move {
+            momo_settings::terminate_workspace_membership_in_tx(conn, ws, assignee2.id).await?;
+            record_departure_handoffs_in_tx(
+                conn,
+                ws,
+                assignee2.id,
+                Uuid::new_v4(),
+                DepartureKind::WorkspaceLeft,
+                true,
+            )
+            .await
+        })
+    })
+    .await
+    .expect("non-contention missing channel_seq error must remain guarded so departure completes");
+    assert_eq!(report2.handoffs_created, 1);
+    assert_eq!(report2.fallback_notices_posted, 0);
+}
+
+/// #6564 Acceptance #4: `submit_work_item_question_in_tx` must re-lock inside a SAVEPOINT loop
+/// until `locked_assignee == read_assignee`. If a concurrent reassignment changes assignee A -> B
+/// between peek and `work_item FOR UPDATE` while B is departing uncommitted, the submission must
+/// block on `member(B) FOR SHARE` and never dispatch a question card to departed B.
+#[tokio::test]
+#[ignore = "requires isolated Postgres with migrations + bootstrap_roles.sql"]
+async fn submit_work_item_question_relocks_when_assignee_changes_concurrently() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app_pool = momo_app_pool().await;
+    let base = spawn_server(app_pool.clone(), true).await;
+    let http = reqwest::Client::new();
+
+    let ws = seed_workspace(&su, "question-relock").await;
+    let owner = seed_human(&su, ws, "owner", "Relock Owner").await;
+    let alice = seed_human(&su, ws, "member", "Alice Initial").await;
+    let bob = seed_human(&su, ws, "member", "Bob Reassigned Departing").await;
+    let carol = seed_human(&su, ws, "member", "Carol Active Positive").await;
+    let agent = seed_agent(&su, ws, owner.id).await;
+
+    let ch = seed_channel(&su, ws, "private", "relock-room", owner.id).await;
+    join_with_role(&su, ws, ch, owner.id, "owner").await;
+    join_with_role(&su, ws, ch, alice.id, "member").await;
+    join_with_role(&su, ws, ch, bob.id, "member").await;
+    join_with_role(&su, ws, ch, carol.id, "member").await;
+    join_with_role(&su, ws, ch, agent, "member").await;
+
+    let alice_jwt = login(&http, &base, ws, &alice).await;
+    let (item_id, _) = create_item(&http, &base, ws, &alice_jwt, ch, "Relock Race Item").await;
+
+    // Seed one agent_run row so `create_pending_approval_in_tx` FK is valid if a card were sent.
+    let run_id = Uuid::new_v4();
+    let trigger_msg = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO message (id, workspace_id, channel_id, seq, hlc_ts, author_member_id, type, body) \
+         VALUES ($1, $2, $3, 1, 1700000000001, $4, 'text', 'trigger')",
+    )
+    .bind(trigger_msg)
+    .bind(ws)
+    .bind(ch)
+    .bind(alice.id)
+    .execute(&su)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE channel_seq SET last_seq = 1 WHERE workspace_id = $1 AND channel_id = $2")
+        .bind(ws)
+        .bind(ch)
+        .execute(&su)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO agent_run (id, workspace_id, channel_id, agent_member_id, trigger_message_id, status) \
+         VALUES ($1, $2, $3, $4, $5, 'running')",
+    )
+    .bind(run_id)
+    .bind(ws)
+    .bind(ch)
+    .bind(agent)
+    .bind(trigger_msg)
+    .execute(&su)
+    .await
+    .unwrap();
+
+    // --- Negative control: A -> B concurrent reassignment while B is departing uncommitted ---
+    // 1. tx_reassign updates work_item.assignee_member_id = bob (holding `work_item FOR UPDATE`).
+    let (reassign_ready_tx, reassign_ready_rx) = tokio::sync::oneshot::channel::<()>();
+    let (reassign_commit_tx, reassign_commit_rx) = tokio::sync::oneshot::channel::<()>();
+    let pool_reassign = app_pool.clone();
+    let bob_id = bob.id;
+    let reassign_task = tokio::spawn(async move {
+        with_tenant_tx(&pool_reassign, ws, move |conn| {
+            Box::pin(async move {
+                sqlx::query(
+                    "UPDATE work_item SET assignee_member_id = $3, updated_at = now() \
+                      WHERE workspace_id = $1 AND id = $2",
+                )
+                .bind(ws)
+                .bind(item_id)
+                .bind(bob_id)
+                .execute(&mut *conn)
+                .await?;
+                let _ = reassign_ready_tx.send(());
+                let _ = reassign_commit_rx.await;
+                Ok(())
+            })
+        })
+        .await
+    });
+    reassign_ready_rx.await.expect("reassign holding work_item");
+
+    // 2. tx_bob_depart terminates bob's workspace membership (holding `member(bob)` X-lock)
+    //    and waits uncommitted.
+    let (bob_ready_tx, bob_ready_rx) = tokio::sync::oneshot::channel::<()>();
+    let (bob_commit_tx, bob_commit_rx) = tokio::sync::oneshot::channel::<()>();
+    let pool_bob = app_pool.clone();
+    let bob_depart_task = tokio::spawn(async move {
+        with_tenant_tx(&pool_bob, ws, move |conn| {
+            Box::pin(async move {
+                momo_settings::terminate_workspace_membership_in_tx(conn, ws, bob_id).await?;
+                let _ = bob_ready_tx.send(());
+                let _ = bob_commit_rx.await;
+                Ok(())
+            })
+        })
+        .await
+    });
+    bob_ready_rx
+        .await
+        .expect("bob departure holding member(bob)");
+
+    // 3. tx_submit peeks `alice`, locks `member(alice) FOR SHARE`, then blocks on `work_item FOR UPDATE`.
+    let pool_submit = app_pool.clone();
+    let submit_task = tokio::spawn(async move {
+        with_tenant_tx(&pool_submit, ws, move |conn| {
+            Box::pin(async move {
+                submit_work_item_question_in_tx(
+                    conn,
+                    ws,
+                    NewWorkItemQuestion {
+                        work_item_id: item_id,
+                        run_id,
+                        requested_by: agent,
+                        question_text: "Which branch should I deploy?".to_string(),
+                        extra_payload: json!({}),
+                        response_ttl_seconds: DEFAULT_QUESTION_RESPONSE_TTL_SECONDS,
+                        idempotency_key: "relock-race-neg-1".to_string(),
+                    },
+                )
+                .await
+            })
+        })
+        .await
+    });
+
+    tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+    assert!(
+        !submit_task.is_finished(),
+        "submit must be waiting on work_item FOR UPDATE held by tx_reassign"
+    );
+
+    // 4. Commit tx_reassign (assignee is now bob!). tx_submit wakes up, sees `bob != alice`,
+    //    rolls back its savepoint, and MUST block on `member(bob) FOR SHARE` held by tx_bob_depart.
+    reassign_commit_tx.send(()).expect("commit reassign A->B");
+    tokio::time::timeout(std::time::Duration::from_secs(10), reassign_task)
+        .await
+        .expect("reassign finishes")
+        .expect("reassign join")
+        .expect("reassign ok");
+
+    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    assert!(
+        !submit_task.is_finished(),
+        "submit_work_item_question_in_tx must roll back its savepoint and re-lock member(bob) FOR SHARE instead of reading bob unlocked"
+    );
+
+    // 5. Commit bob's departure; tx_submit now acquires member(bob), re-locks work_item, sees bob
+    //    is departed, and MUST refuse (`AssigneeIneligible`) with 0 approvals sent.
+    bob_commit_tx.send(()).expect("commit bob departure");
+    tokio::time::timeout(std::time::Duration::from_secs(10), bob_depart_task)
+        .await
+        .expect("bob depart finishes")
+        .expect("bob depart join")
+        .expect("bob depart ok");
+
+    let submit_outcome = tokio::time::timeout(std::time::Duration::from_secs(10), submit_task)
+        .await
+        .expect("submit finishes")
+        .expect("submit join")
+        .expect("submit db ok");
+    assert_eq!(
+        submit_outcome,
+        Err(WorkItemQuestionRejected::AssigneeIneligible),
+        "question must never be dispatched to a departing reassigned member"
+    );
+    let sent_approvals: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM approval WHERE workspace_id = $1 AND run_id = $2")
+            .bind(ws)
+            .bind(run_id)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    assert_eq!(sent_approvals, 0);
+
+    // --- Positive control: reassignment to active Carol converges and dispatches 1 question to Carol ---
+    let (pos_ready_tx, pos_ready_rx) = tokio::sync::oneshot::channel::<()>();
+    let (pos_commit_tx, pos_commit_rx) = tokio::sync::oneshot::channel::<()>();
+    let pool_pos_reassign = app_pool.clone();
+    let carol_id = carol.id;
+    let pos_reassign = tokio::spawn(async move {
+        with_tenant_tx(&pool_pos_reassign, ws, move |conn| {
+            Box::pin(async move {
+                sqlx::query(
+                    "UPDATE work_item SET assignee_member_id = $3, updated_at = now() \
+                      WHERE workspace_id = $1 AND id = $2",
+                )
+                .bind(ws)
+                .bind(item_id)
+                .bind(carol_id)
+                .execute(&mut *conn)
+                .await?;
+                let _ = pos_ready_tx.send(());
+                let _ = pos_commit_rx.await;
+                Ok(())
+            })
+        })
+        .await
+    });
+    pos_ready_rx.await.expect("positive reassign ready");
+
+    let pool_pos_submit = app_pool.clone();
+    let pos_submit = tokio::spawn(async move {
+        with_tenant_tx(&pool_pos_submit, ws, move |conn| {
+            Box::pin(async move {
+                submit_work_item_question_in_tx(
+                    conn,
+                    ws,
+                    NewWorkItemQuestion {
+                        work_item_id: item_id,
+                        run_id,
+                        requested_by: agent,
+                        question_text: "Ready for release?".to_string(),
+                        extra_payload: json!({}),
+                        response_ttl_seconds: DEFAULT_QUESTION_RESPONSE_TTL_SECONDS,
+                        idempotency_key: "relock-race-pos-1".to_string(),
+                    },
+                )
+                .await
+            })
+        })
+        .await
+    });
+
+    tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+    pos_commit_tx.send(()).expect("commit reassign -> carol");
+    pos_reassign.await.unwrap().unwrap();
+
+    let pos_outcome = tokio::time::timeout(std::time::Duration::from_secs(10), pos_submit)
+        .await
+        .expect("pos submit finishes")
+        .expect("pos submit join")
+        .expect("pos submit db ok")
+        .expect("pos submit succeeds");
+    match pos_outcome {
+        WorkItemQuestionSubmission::Sent(sent) => {
+            assert_eq!(sent.recipient_member_id, carol.id);
+        }
+        other => panic!("expected Sent(carol), got {other:?}"),
+    }
+}
+
+/// #6564 Acceptance #5: the workspace's dedicated non-login system author (`member.kind = 'agent'`,
+/// no `agent` or `workspace_membership` row) must NEVER appear on the admin agent usage list
+/// (`GET /v1/workspaces/{ws}/usage/agents`, `GET /v1/workspaces/{ws}/usage/summary`) or workspace
+/// member roster (`GET /v1/workspaces/{ws}/members`), while a real workspace agent DOES appear
+/// (positive control).
+#[tokio::test]
+#[ignore = "requires isolated Postgres with migrations + bootstrap_roles.sql"]
+async fn system_author_is_excluded_from_admin_agent_usage_and_workspace_roster() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app_pool = momo_app_pool().await;
+    let base = spawn_server(app_pool.clone(), true).await;
+    let http = reqwest::Client::new();
+
+    let ws = seed_workspace(&su, "system-author-hide").await;
+    let owner = seed_human(&su, ws, "owner", "Admin Viewer").await;
+    let assignee = seed_human(&su, ws, "member", "Departing Assignee").await;
+    let plain = seed_human(&su, ws, "member", "Plain Teammate").await;
+    let real_agent = seed_agent(&su, ws, owner.id).await;
+
+    // Trigger a real no-admin fallback notice so `ensure_handoff_system_author_in_tx` creates the
+    // workspace's dedicated system author `member(kind = 'agent', status = 'active')` row.
+    let ch = seed_channel(&su, ws, "private", "no-admin-sys-check", assignee.id).await;
+    join_with_role(&su, ws, ch, assignee.id, "member").await;
+    join_with_role(&su, ws, ch, plain.id, "member").await;
+
+    let owner_jwt = login(&http, &base, ws, &owner).await;
+    let assignee_jwt = login(&http, &base, ws, &assignee).await;
+    create_item(&http, &base, ws, &assignee_jwt, ch, "Trigger System Author").await;
+
+    let (st, _) = call(
+        &http,
+        Method::DELETE,
+        &format!("{base}/v1/workspaces/{ws}/members/me"),
+        &assignee_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let system_author = handoff_system_author_member_id(ws);
+    let sys_id_str = system_author.to_string();
+    let sys_id_lower = sys_id_str.to_lowercase();
+    let real_agent_str = real_agent.to_string();
+    let real_agent_lower = real_agent_str.to_lowercase();
+
+    // Confirm the system author row genuinely exists in `member` with `kind = 'agent'`.
+    let sys_exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS ( \
+           SELECT 1 FROM member \
+            WHERE workspace_id = $1 AND id = $2 AND kind = 'agent' AND status = 'active' \
+              AND deleted_at IS NULL)",
+    )
+    .bind(ws)
+    .bind(system_author)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert!(
+        sys_exists,
+        "test precondition: system author member(kind='agent') row must exist"
+    );
+
+    // 1. Admin agent usage list: `GET /v1/workspaces/{ws}/usage/agents`
+    let (st, usage_agents) = call(
+        &http,
+        Method::GET,
+        &format!("{base}/v1/workspaces/{ws}/usage/agents"),
+        &owner_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "usage/agents failed: {usage_agents}");
+    let usage_agent_ids: Vec<String> = usage_agents["agents"]
+        .as_array()
+        .expect("usage.agents array")
+        .iter()
+        .filter_map(|row| row["agentMemberId"].as_str().map(str::to_lowercase))
+        .collect();
+    assert!(
+        usage_agent_ids.contains(&real_agent_lower),
+        "positive control: real agent must appear on admin usage/agents list: {usage_agent_ids:?}"
+    );
+    assert!(
+        !usage_agent_ids.contains(&sys_id_lower),
+        "negative control: system author must NEVER appear on admin usage/agents list: {usage_agent_ids:?}"
+    );
+
+    // 2. Admin usage summary: `GET /v1/workspaces/{ws}/usage/summary`
+    let (st, usage_summary) = call(
+        &http,
+        Method::GET,
+        &format!("{base}/v1/workspaces/{ws}/usage/summary"),
+        &owner_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "usage/summary failed: {usage_summary}");
+    let summary_agent_ids: Vec<String> = usage_summary["byAgent"]
+        .as_array()
+        .expect("usage.summary byAgent array")
+        .iter()
+        .filter_map(|row| row["agentMemberId"].as_str().map(str::to_lowercase))
+        .collect();
+    assert!(
+        !summary_agent_ids.contains(&sys_id_lower),
+        "negative control: system author must NEVER appear on usage/summary byAgent: {summary_agent_ids:?}"
+    );
+
+    // 3. Workspace roster (all / kind=agent / include=suspended)
+    for query in ["", "?kind=agent", "?include=suspended"] {
+        let (st, roster) = call(
+            &http,
+            Method::GET,
+            &format!("{base}/v1/workspaces/{ws}/members{query}"),
+            &owner_jwt,
+            None,
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "roster{query} failed: {roster}");
+        let member_ids: Vec<String> = roster["members"]
+            .as_array()
+            .expect("roster members array")
+            .iter()
+            .filter_map(|row| row["id"].as_str().map(str::to_lowercase))
+            .collect();
+        assert!(
+            member_ids.contains(&real_agent_lower),
+            "positive control: real agent must appear on roster{query}: {member_ids:?}"
+        );
+        assert!(
+            !member_ids.contains(&sys_id_lower),
+            "negative control: system author must NEVER appear on roster{query}: {member_ids:?}"
+        );
+        assert_eq!(
+            roster["agentCount"].as_u64(),
+            Some(1),
+            "roster{query} agentCount must count only real agents (not the system author)"
+        );
+    }
+}
+
+/// Poll `pg_stat_activity` + `pg_blocking_pids` (no fixed sleep) until at least one backend
+/// (recursively blocked behind `holder_pid`) is parked waiting on a lock, or until `task` ends
+/// early / the 10 s deadline elapses. Follows the #6585 lock-waiter observation precedent.
+async fn wait_for_blocked_queries<T>(
+    su: &PgPool,
+    holder_pid: i32,
+    task: &tokio::task::JoinHandle<T>,
+) -> (Vec<String>, bool) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        if task.is_finished() {
+            return (Vec::new(), true);
+        }
+        let queries: Vec<String> = sqlx::query_scalar(
+            "WITH RECURSIVE blocked(pid, query) AS ( \
+               SELECT a.pid, COALESCE(a.query, '') \
+                 FROM pg_stat_activity a \
+                WHERE a.datname = current_database() \
+                  AND a.wait_event_type = 'Lock' \
+                  AND a.pid <> $1 \
+                  AND $1 = ANY(pg_blocking_pids(a.pid)) \
+               UNION \
+               SELECT a.pid, COALESCE(a.query, '') \
+                 FROM pg_stat_activity a \
+                 JOIN blocked b ON b.pid = ANY(pg_blocking_pids(a.pid)) \
+                WHERE a.datname = current_database() \
+                  AND a.wait_event_type = 'Lock' \
+                  AND a.pid <> $1 \
+             ) \
+             SELECT query FROM blocked",
+        )
+        .bind(holder_pid)
+        .fetch_all(su)
+        .await
+        .expect("read pg_stat_activity lock waiters");
+        if !queries.is_empty() {
+            return (queries, false);
+        }
+        if std::time::Instant::now() >= deadline {
+            return (queries, false);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
+/// #6564 H1 regression: a channel send holding `channel_seq` (before `INSERT INTO message`) must
+/// never deadlock with a sole manager's channel leave (Part 1) or workspace role demotion (Part 2)
+/// that posts the no-admin fallback notice in the same transaction.
+///
+/// Why reverting the lock fix turns this test RED:
+/// - Part 1 (`leave_channel_in_tx`): reverting `FOR UPDATE OF ms FOR NO KEY UPDATE OF c` back to
+///   `FOR UPDATE OF ms, c` makes the leave tx hold `channel FOR UPDATE` while waiting on
+///   `channel_seq` (held by the send tx). When the send tx resumes `INSERT INTO message`, the FK
+///   check (`message.channel_id -> channel(id)`) requests `channel FOR KEY SHARE`, which conflicts
+///   with `FOR UPDATE` and forms a 2-tx cycle. Postgres aborts one side with `40P01`
+///   (`deadlock_detected`): either the send tx fails with `40P01` or the leave HTTP route returns
+///   `409` with 0 fallback notices.
+/// - Part 2 (`load_target` / `active_workspace_role_for_update`): reverting `FOR NO KEY UPDATE OF m`
+///   back to `FOR UPDATE OF wm, m` forms the same `40P01` cycle on `member(id)` via the
+///   `message.author_member_id -> member(id)` FK `FOR KEY SHARE` check when the demoted manager
+///   sends a message into the same home channel concurrently.
+#[tokio::test]
+#[ignore = "requires isolated Postgres with migrations + bootstrap_roles.sql"]
+async fn sole_manager_channel_leave_and_concurrent_send_never_deadlock() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app_pool = momo_app_pool().await;
+    let base = spawn_server(app_pool.clone(), true).await;
+    let http = reqwest::Client::new();
+
+    let ws = seed_workspace(&su, "leave-send-overlap").await;
+    let expected_system_author = handoff_system_author_member_id(ws);
+
+    // --- Part 1: sole channel manager leaves while another member sends in the same channel ---
+    let mgr = seed_human(&su, ws, "member", "Sole Leave Mgr").await;
+    let assignee = seed_human(&su, ws, "member", "Departing Assignee").await;
+    let sender = seed_human(&su, ws, "member", "Concurrent Sender").await;
+    let ch = seed_channel(&su, ws, "private", "leave-send-room", mgr.id).await;
+    join_with_role(&su, ws, ch, mgr.id, "admin").await;
+    join_with_role(&su, ws, ch, assignee.id, "member").await;
+    join_with_role(&su, ws, ch, sender.id, "member").await;
+
+    let mgr_jwt = login(&http, &base, ws, &mgr).await;
+    let assignee_jwt = login(&http, &base, ws, &assignee).await;
+    let (item_id, _) = create_item(&http, &base, ws, &assignee_jwt, ch, "Overlap Item 1").await;
+
+    // Assignee leaves workspace -> pending handoff notifies `mgr` (0 fallback notices yet).
+    let (st, _) = call(
+        &http,
+        Method::DELETE,
+        &format!("{base}/v1/workspaces/{ws}/members/me"),
+        &assignee_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    // Transaction A (send): acquire `channel_seq FOR NO KEY UPDATE` (same lock mode as
+    // `UPDATE channel_seq` in `send_message_in_tx`) and pause before `INSERT INTO message`.
+    let (seq_ready_tx, seq_ready_rx) = tokio::sync::oneshot::channel::<i32>();
+    let (proceed_tx, proceed_rx) = tokio::sync::oneshot::channel::<()>();
+    let send_pool = app_pool.clone();
+    let sender_id = sender.id;
+    let send_task = tokio::spawn(async move {
+        with_tenant_tx(&send_pool, ws, move |conn| {
+            Box::pin(async move {
+                let backend_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+                    .fetch_one(&mut *conn)
+                    .await?;
+                let locked_ch: Uuid = sqlx::query_scalar(
+                    "SELECT channel_id FROM channel_seq \
+                      WHERE workspace_id = $1 AND channel_id = $2 \
+                      FOR NO KEY UPDATE",
+                )
+                .bind(ws)
+                .bind(ch)
+                .fetch_one(&mut *conn)
+                .await?;
+                assert_eq!(locked_ch, ch);
+                let _ = seq_ready_tx.send(backend_pid);
+                let _ = proceed_rx.await;
+                let sent = momo_messaging::send_message_in_tx(
+                    conn,
+                    ws,
+                    momo_messaging::NewMessage::text(ch, sender_id, "normal channel message"),
+                )
+                .await?;
+                Ok((sent.message.id, sent.message.seq))
+            })
+        })
+        .await
+    });
+
+    let send_pid = tokio::time::timeout(std::time::Duration::from_secs(10), seq_ready_rx)
+        .await
+        .expect("send tx acquired channel_seq in time")
+        .expect("send tx reported backend pid");
+
+    // Request B (HTTP channel leave): locks `ms` + `channel FOR NO KEY UPDATE`, marks left, and
+    // blocks on `channel_seq` inside `ensure_no_admin_notices_after_manager_loss_in_tx`.
+    let leave_http = http.clone();
+    let leave_url = format!("{base}/v1/workspaces/{ws}/channels/{ch}/members/me");
+    let leave_jwt = mgr_jwt.clone();
+    let leave_task = tokio::spawn(async move {
+        call(&leave_http, Method::DELETE, &leave_url, &leave_jwt, None).await
+    });
+
+    // Observe the leave backend genuinely parked behind `send_pid` in `pg_stat_activity`.
+    let (waiter_queries, finished_early) =
+        wait_for_blocked_queries(&su, send_pid, &leave_task).await;
+
+    // Always resume Transaction A before asserting so a failing test never leaks an open lock.
+    let _ = proceed_tx.send(());
+
+    let (send_res, (leave_status, leave_body)) =
+        tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            let s = send_task.await.expect("join send task");
+            let l = leave_task.await.expect("join leave task");
+            (s, l)
+        })
+        .await
+        .expect("channel leave + concurrent send must both finish without deadlock or timeout");
+
+    assert!(
+        !finished_early,
+        "channel leave finished before send released channel_seq (did not overlap on notice send): status={leave_status}, body={leave_body}"
+    );
+    assert!(
+        !waiter_queries.is_empty() && waiter_queries.iter().any(|q| q.contains("channel_seq")),
+        "expected channel leave to be observed waiting on channel_seq behind send_pid={send_pid}, saw {waiter_queries:?}"
+    );
+    let (sent_msg_id, sent_seq) =
+        send_res.expect("normal channel send must succeed without 40P01 deadlock");
+    assert_eq!(
+        leave_status,
+        StatusCode::OK,
+        "sole manager channel leave must succeed without 409/500 deadlock: {leave_body}"
+    );
+    assert_eq!(leave_body["archived"], json!(false));
+
+    let notices: Vec<(Uuid, i64, Uuid, String)> = sqlx::query_as(
+        "SELECT id, seq, author_member_id, COALESCE(body, '') \
+           FROM message \
+          WHERE workspace_id = $1 AND channel_id = $2 AND type = 'system' \
+            AND props->>'kind' = $3",
+    )
+    .bind(ws)
+    .bind(ch)
+    .bind(HANDOFF_NOTICE_PROPS_KIND)
+    .fetch_all(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        notices.len(),
+        1,
+        "expected exactly 1 no-admin fallback notice after concurrent channel leave"
+    );
+    assert_eq!(notices[0].2, expected_system_author);
+    assert_eq!(notices[0].3, HANDOFF_NO_ADMIN_CHANNEL_NOTICE);
+    assert_eq!(
+        notices[0].1,
+        sent_seq + 1,
+        "fallback notice seq must immediately follow the committed normal message"
+    );
+
+    let sent_exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM message WHERE workspace_id = $1 AND id = $2)",
+    )
+    .bind(ws)
+    .bind(sent_msg_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert!(
+        sent_exists,
+        "concurrently sent user message must be persisted"
+    );
+
+    let fb_msg_id: Option<Uuid> = sqlx::query_scalar(
+        "SELECT fallback_message_id FROM work_item_handoff \
+          WHERE workspace_id = $1 AND work_item_id = $2 AND status = 'pending'",
+    )
+    .bind(ws)
+    .bind(item_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(fb_msg_id, Some(notices[0].0));
+
+    // --- Part 2: workspace role demotion while the demoted manager sends in the home channel ---
+    let ws_owner = seed_human(&su, ws, "owner", "Outside Owner").await;
+    let ws_mgr = seed_human(&su, ws, "admin", "Demoted Mgr").await;
+    let assignee2 = seed_human(&su, ws, "member", "Departing Assignee 2").await;
+    let plain2 = seed_human(&su, ws, "member", "Plain Member 2").await;
+    let ch2 = seed_channel(&su, ws, "private", "demote-send-room", ws_mgr.id).await;
+    join_with_role(&su, ws, ch2, ws_mgr.id, "member").await;
+    join_with_role(&su, ws, ch2, assignee2.id, "member").await;
+    join_with_role(&su, ws, ch2, plain2.id, "member").await;
+
+    let owner_jwt = login(&http, &base, ws, &ws_owner).await;
+    let assignee2_jwt = login(&http, &base, ws, &assignee2).await;
+    create_item(&http, &base, ws, &assignee2_jwt, ch2, "Overlap Item 2").await;
+
+    let (st, _) = call(
+        &http,
+        Method::DELETE,
+        &format!("{base}/v1/workspaces/{ws}/members/me"),
+        &assignee2_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (seq2_ready_tx, seq2_ready_rx) = tokio::sync::oneshot::channel::<i32>();
+    let (proceed2_tx, proceed2_rx) = tokio::sync::oneshot::channel::<()>();
+    let send2_pool = app_pool.clone();
+    let demoted_mgr_id = ws_mgr.id;
+    let send2_task = tokio::spawn(async move {
+        with_tenant_tx(&send2_pool, ws, move |conn| {
+            Box::pin(async move {
+                let backend_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+                    .fetch_one(&mut *conn)
+                    .await?;
+                let locked_ch: Uuid = sqlx::query_scalar(
+                    "SELECT channel_id FROM channel_seq \
+                      WHERE workspace_id = $1 AND channel_id = $2 \
+                      FOR NO KEY UPDATE",
+                )
+                .bind(ws)
+                .bind(ch2)
+                .fetch_one(&mut *conn)
+                .await?;
+                assert_eq!(locked_ch, ch2);
+                let _ = seq2_ready_tx.send(backend_pid);
+                let _ = proceed2_rx.await;
+                let sent = momo_messaging::send_message_in_tx(
+                    conn,
+                    ws,
+                    momo_messaging::NewMessage::text(
+                        ch2,
+                        demoted_mgr_id,
+                        "message from manager being demoted",
+                    ),
+                )
+                .await?;
+                Ok((sent.message.id, sent.message.seq))
+            })
+        })
+        .await
+    });
+
+    let send2_pid = tokio::time::timeout(std::time::Duration::from_secs(10), seq2_ready_rx)
+        .await
+        .expect("send2 tx acquired channel_seq in time")
+        .expect("send2 tx reported backend pid");
+
+    let demote_http = http.clone();
+    let demote_url = format!("{base}/v1/workspaces/{ws}/members/{}/role", ws_mgr.id);
+    let demote_jwt = owner_jwt.clone();
+    let demote_task = tokio::spawn(async move {
+        call(
+            &demote_http,
+            Method::PATCH,
+            &demote_url,
+            &demote_jwt,
+            Some(&json!({ "role": "member" })),
+        )
+        .await
+    });
+
+    let (waiter2_queries, finished2_early) =
+        wait_for_blocked_queries(&su, send2_pid, &demote_task).await;
+
+    let _ = proceed2_tx.send(());
+
+    let (send2_res, (demote_status, demote_body)) =
+        tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            let s = send2_task.await.expect("join send2 task");
+            let d = demote_task.await.expect("join demote task");
+            (s, d)
+        })
+        .await
+        .expect("workspace role demotion + concurrent manager send must finish without deadlock");
+
+    assert!(
+        !finished2_early,
+        "workspace role demotion finished before send2 released channel_seq: status={demote_status}, body={demote_body}"
+    );
+    assert!(
+        !waiter2_queries.is_empty() && waiter2_queries.iter().any(|q| q.contains("channel_seq")),
+        "expected workspace demotion to wait on channel_seq behind send2_pid={send2_pid}, saw {waiter2_queries:?}"
+    );
+    let (_, sent2_seq) =
+        send2_res.expect("demoted manager's concurrent send must succeed without 40P01 deadlock");
+    assert_eq!(
+        demote_status,
+        StatusCode::OK,
+        "workspace role demotion must succeed without 409/500 deadlock: {demote_body}"
+    );
+
+    let notices2: Vec<(Uuid, i64, Uuid)> = sqlx::query_as(
+        "SELECT id, seq, author_member_id \
+           FROM message \
+          WHERE workspace_id = $1 AND channel_id = $2 AND type = 'system' \
+            AND props->>'kind' = $3",
+    )
+    .bind(ws)
+    .bind(ch2)
+    .bind(HANDOFF_NOTICE_PROPS_KIND)
+    .fetch_all(&su)
+    .await
+    .unwrap();
+    assert_eq!(notices2.len(), 1);
+    assert_eq!(notices2[0].1, sent2_seq + 1);
+    assert_eq!(notices2[0].2, expected_system_author);
+}
+
+/// Poll `pg_stat_activity` + `pg_blocking_pids` (no fixed sleep) until at least `min_count`
+/// backends (recursively blocked behind `holder_pid`) are waiting on locks, or until either
+/// watched task finishes early / the 10 s deadline elapses.
+async fn wait_for_blocked_count<T, U>(
+    su: &PgPool,
+    holder_pid: i32,
+    min_count: usize,
+    task_a: &tokio::task::JoinHandle<T>,
+    task_b: &tokio::task::JoinHandle<U>,
+) -> (Vec<String>, bool) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        if task_a.is_finished() || task_b.is_finished() {
+            return (Vec::new(), true);
+        }
+        let queries: Vec<String> = sqlx::query_scalar(
+            "WITH RECURSIVE blocked(pid, query) AS ( \
+               SELECT a.pid, COALESCE(a.query, '') \
+                 FROM pg_stat_activity a \
+                WHERE a.datname = current_database() \
+                  AND a.wait_event_type = 'Lock' \
+                  AND a.pid <> $1 \
+                  AND $1 = ANY(pg_blocking_pids(a.pid)) \
+               UNION \
+               SELECT a.pid, COALESCE(a.query, '') \
+                 FROM pg_stat_activity a \
+                 JOIN blocked b ON b.pid = ANY(pg_blocking_pids(a.pid)) \
+                WHERE a.datname = current_database() \
+                  AND a.wait_event_type = 'Lock' \
+                  AND a.pid <> $1 \
+             ) \
+             SELECT query FROM blocked",
+        )
+        .bind(holder_pid)
+        .fetch_all(su)
+        .await
+        .expect("read pg_stat_activity lock waiters");
+        if queries.len() >= min_count {
+            return (queries, false);
+        }
+        if std::time::Instant::now() >= deadline {
+            return (queries, false);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
+async fn count_active_channel_managers(su: &PgPool, ws: Uuid, ch: Uuid) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) \
+           FROM member m \
+           JOIN workspace_membership wm \
+             ON wm.workspace_id = m.workspace_id AND wm.member_id = m.id \
+           JOIN membership ms \
+             ON ms.workspace_id = m.workspace_id \
+            AND ms.channel_id = $2 \
+            AND ms.member_id = m.id \
+            AND ms.left_at IS NULL \
+          WHERE m.workspace_id = $1 \
+            AND m.kind = 'human' \
+            AND m.status = 'active' \
+            AND m.deleted_at IS NULL \
+            AND wm.role <> 'guest' \
+            AND (wm.role IN ('owner', 'admin') OR ms.role IN ('owner', 'admin'))",
+    )
+    .bind(ws)
+    .bind(ch)
+    .fetch_one(su)
+    .await
+    .expect("count active channel managers")
+}
+
+/// #6564 regression: a sole channel manager's channel leave (holding `channel` before locking
+/// candidate `member` rows in `ensure_no_admin_notices_after_manager_loss_in_tx`) must serialize
+/// cleanly with concurrent channel archive (Part 1) and channel unarchive (Part 2) without
+/// deadlocking (`40P01`), preserving exact archive state, notice count, and remaining manager
+/// count.
+#[tokio::test]
+#[ignore = "requires isolated Postgres with migrations + bootstrap_roles.sql"]
+async fn channel_leave_and_concurrent_archive_or_unarchive_never_deadlock() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app_pool = momo_app_pool().await;
+    let base = spawn_server_with_archive(app_pool.clone(), true, true).await;
+    let http = reqwest::Client::new();
+
+    let ws = seed_workspace(&su, "leave-archive-overlap").await;
+    let expected_system_author = handoff_system_author_member_id(ws);
+
+    // Workspace admin outside the channel: authorized to archive/unarchive public channels and
+    // included in the candidate `member FOR SHARE` lock set during channel leave, while not
+    // counting as an in-channel handoff manager.
+    let archiver = seed_human(&su, ws, "admin", "Workspace Archiver").await;
+    let archiver_jwt = login(&http, &base, ws, &archiver).await;
+
+    // --- Part 1: sole channel manager leaves while workspace admin archives the same channel ---
+    let leaver = seed_human(&su, ws, "member", "Sole Channel Mgr 1").await;
+    let bystander = seed_human(&su, ws, "member", "Room Bystander 1").await;
+    let assignee = seed_human(&su, ws, "member", "Departing Assignee 1").await;
+    let ch = seed_channel(&su, ws, "public", "leave-archive-room", leaver.id).await;
+    join_with_role(&su, ws, ch, leaver.id, "admin").await;
+    join_with_role(&su, ws, ch, bystander.id, "member").await;
+    join_with_role(&su, ws, ch, assignee.id, "member").await;
+
+    let leaver_jwt = login(&http, &base, ws, &leaver).await;
+    let assignee_jwt = login(&http, &base, ws, &assignee).await;
+    let (item_id, _) = create_item(&http, &base, ws, &assignee_jwt, ch, "Archive Overlap 1").await;
+
+    // Assignee leaves workspace -> pending handoff notifies `leaver` (1 active manager, 0 notices).
+    let (st, _) = call(
+        &http,
+        Method::DELETE,
+        &format!("{base}/v1/workspaces/{ws}/members/me"),
+        &assignee_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(count_active_channel_managers(&su, ws, ch).await, 1);
+
+    // Barrier tx holds `bystander`'s active `membership` row (`FOR UPDATE`) so `leave_channel`
+    // acquires `L0` + `channel FOR NO KEY UPDATE` and parks right before locking candidate
+    // `member` rows (which include `archiver`).
+    let (barrier_ready_tx, barrier_ready_rx) = tokio::sync::oneshot::channel::<i32>();
+    let (proceed_tx, proceed_rx) = tokio::sync::oneshot::channel::<()>();
+    let barrier_pool = app_pool.clone();
+    let bystander_id = bystander.id;
+    let barrier_task = tokio::spawn(async move {
+        with_tenant_tx(&barrier_pool, ws, move |conn| {
+            Box::pin(async move {
+                let backend_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+                    .fetch_one(&mut *conn)
+                    .await?;
+                let locked_ms: Uuid = sqlx::query_scalar(
+                    "SELECT id FROM membership \
+                      WHERE workspace_id = $1 AND channel_id = $2 \
+                        AND member_id = $3 AND left_at IS NULL \
+                      FOR UPDATE",
+                )
+                .bind(ws)
+                .bind(ch)
+                .bind(bystander_id)
+                .fetch_one(&mut *conn)
+                .await?;
+                assert_ne!(locked_ms, Uuid::nil());
+                let _ = barrier_ready_tx.send(backend_pid);
+                let _ = proceed_rx.await;
+                Ok(())
+            })
+        })
+        .await
+    });
+
+    let barrier_pid = tokio::time::timeout(std::time::Duration::from_secs(10), barrier_ready_rx)
+        .await
+        .expect("barrier tx acquired membership row in time")
+        .expect("barrier tx reported backend pid");
+
+    let leave_http = http.clone();
+    let leave_url = format!("{base}/v1/workspaces/{ws}/channels/{ch}/members/me");
+    let leave_token = leaver_jwt.clone();
+    let leave_task = tokio::spawn(async move {
+        call_with_retry_after(&leave_http, Method::DELETE, &leave_url, &leave_token, None).await
+    });
+
+    // Observe `leave_task` genuinely parked behind `barrier_pid` inside recipient pre-locking.
+    let (leave_waiters, leave_finished_early) =
+        wait_for_blocked_queries(&su, barrier_pid, &leave_task).await;
+
+    // Launch `POST /archive` while `leave_task` holds `channel FOR NO KEY UPDATE` and waits.
+    let archive_http = http.clone();
+    let archive_url = format!("{base}/v1/workspaces/{ws}/channels/{ch}/archive");
+    let archive_token = archiver_jwt.clone();
+    let archive_task = tokio::spawn(async move {
+        call_with_retry_after(
+            &archive_http,
+            Method::POST,
+            &archive_url,
+            &archive_token,
+            None,
+        )
+        .await
+    });
+
+    // Observe both `leave_task` and `archive_task` queued behind `barrier_pid` (transitively).
+    let (both_waiters, both_finished_early) =
+        wait_for_blocked_count(&su, barrier_pid, 2, &leave_task, &archive_task).await;
+
+    // Always release the barrier before assertions so a failure never leaks an open lock.
+    let _ = proceed_tx.send(());
+
+    let (
+        barrier_res,
+        (leave_status, leave_retry_after, leave_body),
+        (archive_status, archive_retry_after, archive_body),
+    ) = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        let b = barrier_task.await.expect("join barrier task");
+        let l = leave_task.await.expect("join leave task");
+        let a = archive_task.await.expect("join archive task");
+        (b, l, a)
+    })
+    .await
+    .expect("channel leave + concurrent archive must both finish without deadlock or timeout");
+
+    barrier_res.expect("barrier tx commits cleanly");
+    assert!(
+        !leave_finished_early,
+        "channel leave finished before barrier released membership lock: status={leave_status}, body={leave_body}"
+    );
+    assert!(
+        leave_waiters
+            .iter()
+            .any(|q| q.contains("membership") && q.contains("FOR SHARE")),
+        "expected channel leave to wait on membership FOR SHARE behind barrier_pid={barrier_pid}, saw {leave_waiters:?}"
+    );
+    assert!(
+        !both_finished_early && both_waiters.len() >= 2,
+        "expected both channel leave and archive to overlap behind barrier_pid={barrier_pid}, finished_early={both_finished_early}, waiters={both_waiters:?}"
+    );
+    assert_eq!(
+        leave_status,
+        StatusCode::OK,
+        "channel leave must succeed without lock/deadlock conflict (retry_after={leave_retry_after:?}): {leave_body}"
+    );
+    assert_eq!(leave_body["archived"], json!(false));
+    assert_eq!(
+        archive_status,
+        StatusCode::OK,
+        "concurrent channel archive must succeed without lock/deadlock conflict (retry_after={archive_retry_after:?}): {archive_body}"
+    );
+    assert!(
+        archive_body["channel"]["archivedAtMs"].is_i64(),
+        "archive response must report archivedAtMs: {archive_body}"
+    );
+    assert!(
+        both_waiters
+            .iter()
+            .any(|q| q.contains("pg_advisory_xact_lock")),
+        "expected archive to serialize behind leave on workspace membership lock, saw {both_waiters:?}"
+    );
+
+    let archived_now: bool = sqlx::query_scalar(
+        "SELECT archived_at IS NOT NULL FROM channel WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(ws)
+    .bind(ch)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert!(archived_now, "channel must be archived after both commit");
+    assert_eq!(
+        count_active_channel_managers(&su, ws, ch).await,
+        0,
+        "leaving sole channel manager must leave 0 active in-channel managers"
+    );
+
+    let notices: Vec<(Uuid, Uuid, String)> = sqlx::query_as(
+        "SELECT id, author_member_id, COALESCE(body, '') \
+           FROM message \
+          WHERE workspace_id = $1 AND channel_id = $2 AND type = 'system' \
+            AND props->>'kind' = $3",
+    )
+    .bind(ws)
+    .bind(ch)
+    .bind(HANDOFF_NOTICE_PROPS_KIND)
+    .fetch_all(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        notices.len(),
+        1,
+        "expected exactly 1 no-admin fallback notice before archive committed"
+    );
+    assert_eq!(notices[0].1, expected_system_author);
+    assert_eq!(notices[0].2, HANDOFF_NO_ADMIN_CHANNEL_NOTICE);
+
+    let fb_msg_id: Option<Uuid> = sqlx::query_scalar(
+        "SELECT fallback_message_id FROM work_item_handoff \
+          WHERE workspace_id = $1 AND work_item_id = $2 AND status = 'pending'",
+    )
+    .bind(ws)
+    .bind(item_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(fb_msg_id, Some(notices[0].0));
+
+    // --- Part 2: sole channel manager leaves while workspace admin calls unarchive on live room ---
+    let leaver2 = seed_human(&su, ws, "member", "Sole Channel Mgr 2").await;
+    let bystander2 = seed_human(&su, ws, "member", "Room Bystander 2").await;
+    let assignee2 = seed_human(&su, ws, "member", "Departing Assignee 2").await;
+    let ch2 = seed_channel(&su, ws, "public", "leave-unarchive-room", leaver2.id).await;
+    join_with_role(&su, ws, ch2, leaver2.id, "admin").await;
+    join_with_role(&su, ws, ch2, bystander2.id, "member").await;
+    join_with_role(&su, ws, ch2, assignee2.id, "member").await;
+
+    let leaver2_jwt = login(&http, &base, ws, &leaver2).await;
+    let assignee2_jwt = login(&http, &base, ws, &assignee2).await;
+    let (item2_id, _) =
+        create_item(&http, &base, ws, &assignee2_jwt, ch2, "Unarchive Overlap 2").await;
+
+    let (st, _) = call(
+        &http,
+        Method::DELETE,
+        &format!("{base}/v1/workspaces/{ws}/members/me"),
+        &assignee2_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(count_active_channel_managers(&su, ws, ch2).await, 1);
+
+    let (barrier2_ready_tx, barrier2_ready_rx) = tokio::sync::oneshot::channel::<i32>();
+    let (proceed2_tx, proceed2_rx) = tokio::sync::oneshot::channel::<()>();
+    let barrier2_pool = app_pool.clone();
+    let bystander2_id = bystander2.id;
+    let barrier2_task = tokio::spawn(async move {
+        with_tenant_tx(&barrier2_pool, ws, move |conn| {
+            Box::pin(async move {
+                let backend_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+                    .fetch_one(&mut *conn)
+                    .await?;
+                let locked_ms: Uuid = sqlx::query_scalar(
+                    "SELECT id FROM membership \
+                      WHERE workspace_id = $1 AND channel_id = $2 \
+                        AND member_id = $3 AND left_at IS NULL \
+                      FOR UPDATE",
+                )
+                .bind(ws)
+                .bind(ch2)
+                .bind(bystander2_id)
+                .fetch_one(&mut *conn)
+                .await?;
+                assert_ne!(locked_ms, Uuid::nil());
+                let _ = barrier2_ready_tx.send(backend_pid);
+                let _ = proceed2_rx.await;
+                Ok(())
+            })
+        })
+        .await
+    });
+
+    let barrier2_pid = tokio::time::timeout(std::time::Duration::from_secs(10), barrier2_ready_rx)
+        .await
+        .expect("barrier2 tx acquired membership row in time")
+        .expect("barrier2 tx reported backend pid");
+
+    let leave2_http = http.clone();
+    let leave2_url = format!("{base}/v1/workspaces/{ws}/channels/{ch2}/members/me");
+    let leave2_token = leaver2_jwt.clone();
+    let leave2_task = tokio::spawn(async move {
+        call_with_retry_after(
+            &leave2_http,
+            Method::DELETE,
+            &leave2_url,
+            &leave2_token,
+            None,
+        )
+        .await
+    });
+
+    let (leave2_waiters, leave2_finished_early) =
+        wait_for_blocked_queries(&su, barrier2_pid, &leave2_task).await;
+
+    let unarchive2_http = http.clone();
+    let unarchive2_url = format!("{base}/v1/workspaces/{ws}/channels/{ch2}/unarchive");
+    let unarchive2_token = archiver_jwt.clone();
+    let unarchive2_task = tokio::spawn(async move {
+        call_with_retry_after(
+            &unarchive2_http,
+            Method::POST,
+            &unarchive2_url,
+            &unarchive2_token,
+            None,
+        )
+        .await
+    });
+
+    let (both2_waiters, both2_finished_early) =
+        wait_for_blocked_count(&su, barrier2_pid, 2, &leave2_task, &unarchive2_task).await;
+
+    let _ = proceed2_tx.send(());
+
+    let (
+        barrier2_res,
+        (leave2_status, leave2_retry_after, leave2_body),
+        (unarchive2_status, unarchive2_retry_after, unarchive2_body),
+    ) = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        let b = barrier2_task.await.expect("join barrier2 task");
+        let l = leave2_task.await.expect("join leave2 task");
+        let u = unarchive2_task.await.expect("join unarchive2 task");
+        (b, l, u)
+    })
+    .await
+    .expect("channel leave + concurrent unarchive must both finish without deadlock or timeout");
+
+    barrier2_res.expect("barrier2 tx commits cleanly");
+    assert!(
+        !leave2_finished_early,
+        "channel leave2 finished before barrier2 released membership lock: status={leave2_status}, body={leave2_body}"
+    );
+    assert!(
+        leave2_waiters
+            .iter()
+            .any(|q| q.contains("membership") && q.contains("FOR SHARE")),
+        "expected channel leave2 to wait on membership FOR SHARE behind barrier2_pid={barrier2_pid}, saw {leave2_waiters:?}"
+    );
+    assert!(
+        !both2_finished_early && both2_waiters.len() >= 2,
+        "expected both channel leave2 and unarchive2 to overlap behind barrier2_pid={barrier2_pid}, finished_early={both2_finished_early}, waiters={both2_waiters:?}"
+    );
+    assert_eq!(
+        leave2_status,
+        StatusCode::OK,
+        "channel leave2 must succeed without lock/deadlock conflict (retry_after={leave2_retry_after:?}): {leave2_body}"
+    );
+    assert_eq!(leave2_body["archived"], json!(false));
+    assert_eq!(
+        unarchive2_status,
+        StatusCode::CONFLICT,
+        "unarchive on live channel must return domain 409 channel_not_archived (not 500): {unarchive2_body}"
+    );
+    assert_eq!(
+        unarchive2_body["error"]["code"],
+        json!("channel_not_archived"),
+        "expected domain channel_not_archived rather than lock conflict: {unarchive2_body}"
+    );
+    assert!(
+        unarchive2_retry_after.is_none(),
+        "domain channel_not_archived refusal must not carry Retry-After: {unarchive2_retry_after:?}"
+    );
+    assert!(
+        both2_waiters
+            .iter()
+            .any(|q| q.contains("pg_advisory_xact_lock")),
+        "expected unarchive2 to serialize behind leave2 on workspace membership lock, saw {both2_waiters:?}"
+    );
+
+    let ch2_archived: bool = sqlx::query_scalar(
+        "SELECT archived_at IS NOT NULL FROM channel WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(ws)
+    .bind(ch2)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert!(!ch2_archived, "live channel must remain unarchived");
+    assert_eq!(
+        count_active_channel_managers(&su, ws, ch2).await,
+        0,
+        "leaving sole channel manager must leave 0 active in-channel managers in ch2"
+    );
+
+    let notices2: Vec<(Uuid, Uuid, String)> = sqlx::query_as(
+        "SELECT id, author_member_id, COALESCE(body, '') \
+           FROM message \
+          WHERE workspace_id = $1 AND channel_id = $2 AND type = 'system' \
+            AND props->>'kind' = $3",
+    )
+    .bind(ws)
+    .bind(ch2)
+    .bind(HANDOFF_NOTICE_PROPS_KIND)
+    .fetch_all(&su)
+    .await
+    .unwrap();
+    assert_eq!(notices2.len(), 1);
+    assert_eq!(notices2[0].1, expected_system_author);
+    assert_eq!(notices2[0].2, HANDOFF_NO_ADMIN_CHANNEL_NOTICE);
+
+    let fb2_msg_id: Option<Uuid> = sqlx::query_scalar(
+        "SELECT fallback_message_id FROM work_item_handoff \
+          WHERE workspace_id = $1 AND work_item_id = $2 AND status = 'pending'",
+    )
+    .bind(ws)
+    .bind(item2_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(fb2_msg_id, Some(notices2[0].0));
+
+    // --- Part 3: unarchiving the archived channel from Part 1 succeeds cleanly ---
+    let (restore_status, restore_retry_after, restore_body) = call_with_retry_after(
+        &http,
+        Method::POST,
+        &format!("{base}/v1/workspaces/{ws}/channels/{ch}/unarchive"),
+        &archiver_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(
+        restore_status,
+        StatusCode::OK,
+        "unarchiving archived channel must succeed (retry_after={restore_retry_after:?}): {restore_body}"
+    );
+    assert!(
+        restore_body["channel"]["archivedAtMs"].is_null(),
+        "restored channel must clear archivedAtMs: {restore_body}"
+    );
+    let restored_archived: bool = sqlx::query_scalar(
+        "SELECT archived_at IS NOT NULL FROM channel WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(ws)
+    .bind(ch)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert!(!restored_archived, "channel must be live after unarchive");
+    assert_eq!(count_active_channel_managers(&su, ws, ch).await, 0);
 }
