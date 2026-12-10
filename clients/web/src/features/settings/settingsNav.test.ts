@@ -40,7 +40,7 @@ describe("settingsNav (#3578 S1 · #4141 · #4663 · #4937: 14행, 세 그룹)",
       "기기",
       "워크스페이스",
       "멤버와 초대",
-      "기억",
+      "기억 열기",
       "사용량",
       "실행 호스트",
       "업데이트",
@@ -49,6 +49,7 @@ describe("settingsNav (#3578 S1 · #4141 · #4663 · #4937: 14행, 세 그룹)",
       "AI",
     ]);
     expect(settingsSectionLabel(SETTINGS_SECTIONS.find((item) => item.id === "releaseNotes")!, english)).toBe("What's new");
+    expect(settingsSectionLabel(SETTINGS_SECTIONS.find((item) => item.id === "memory")!, english)).toBe("Open Memory");
   });
 
   it("명령줄·AI 도구 행은 설정 안의 페이지이고 어느 빌드에서나 도착한다 (#4663)", () => {
@@ -65,7 +66,7 @@ describe("settingsNav (#3578 S1 · #4141 · #4663 · #4937: 14행, 세 그룹)",
     expect(reachableSettingsSections().map((item) => item.id)).toContain("devTools");
   });
 
-  it("모든 행은 범위 칩을 갖고, 링크 행(AI 허브)만 칩이 없다", () => {
+  it("모든 행은 범위 칩을 갖고, 링크 행(기억 열기 · AI 허브)만 칩이 없다", () => {
     for (const item of SETTINGS_SECTIONS) {
       if (item.link) {
         expect(item.scope, item.id).toBeUndefined();
@@ -74,7 +75,7 @@ describe("settingsNav (#3578 S1 · #4141 · #4663 · #4937: 14행, 세 그룹)",
         expect(SCOPE_LABELS[item.scope!], item.id).toBeTruthy();
       }
     }
-    expect(SETTINGS_SECTIONS.filter((item) => item.link).map((item) => item.id)).toEqual(["aiHub"]);
+    expect(SETTINGS_SECTIONS.filter((item) => item.link).map((item) => item.id)).toEqual(["memory", "aiHub"]);
   });
 
   it("눈에서 뺀 범위는 프로필과 업데이트 소식뿐이고, 그 값(범위)은 그대로 있다(#4109 · #4937)", () => {
@@ -111,6 +112,9 @@ describe("settingsNav (#3578 S1 · #4141 · #4663 · #4937: 14행, 세 그룹)",
     expect(resolveSettingsSection("events")).toEqual({ kind: "ai-hub", path: "/ai/external/outgoing" });
     // 옛 「AI 연결」(`ai`)은 허브 AI 계정 구획으로 간다(#4141).
     expect(resolveSettingsSection("ai")).toEqual({ kind: "ai-hub", path: "/ai/accounts" });
+    // 옛 「설정 › 기억」(`memory`)은 기억 화면 하위 화면(`/memory/settings`)으로 간다(#6679).
+    expect(resolveSettingsSection("memory")).toEqual({ kind: "memory-settings", path: "/memory/settings" });
+    expect(resolveSettingsSection("memory-settings")).toEqual({ kind: "memory-settings", path: "/memory/settings" });
     // 허브로 가는 링크 행은 가는 곳이지 `?section=` 값이 아니다.
     expect(resolveSettingsSection("aiHub")).toEqual({ kind: "unknown" });
   });
@@ -122,7 +126,7 @@ describe("settingsNav (#3578 S1 · #4141 · #4663 · #4937: 14행, 세 그룹)",
   });
 
   it("도착 가능 판정은 별칭과 옮겨 간 이름을 참으로, 모르는 이름을 거짓으로 답한다", () => {
-    for (const id of ["profile", "account", "link-previews", "terminal", "agents", "ai"]) {
+    for (const id of ["profile", "account", "link-previews", "terminal", "agents", "ai", "memory"]) {
       expect(isReachableSettingsSection(id), id).toBe(true);
     }
     expect(isReachableSettingsSection("invites")).toBe(false);

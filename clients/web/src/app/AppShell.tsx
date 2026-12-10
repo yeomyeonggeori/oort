@@ -18,6 +18,7 @@ import {
 } from "@/app/shellNav";
 import { restoreDialogOpenerFocus } from "@/design/ui/dialog";
 import { restoreSettingsOpener } from "@/features/settings/settingsFocus";
+import { MEMORY_SETTINGS_PATH } from "@/features/memory/memorySettingsNavigation";
 import { AI_CONNECT_REENTRY_PATH } from "@/features/welcome/aiConnectReentry";
 import { useInertRefWhile } from "@/app/inert";
 import { useAppearance } from "@/design/theme";
@@ -243,6 +244,8 @@ export function AppShell({
   }, [routePath]);
   // 설정 전면은 이전 라우트를 언마운트하므로, 떠난 뒤에야 이전 포커스 자리
   // (같은 testid의 새 노드)로 되돌린다 (#1867 M-4).
+  // 단, 설정 목차의 「기억 열기」로 기억 설정 하위 화면(`/memory/settings`)에 들어갈 때는
+  // 기억 설정 첫 조절 초점을 뺏지 않고 opener도 보존한다 (#6679).
   useEffect(() => {
     if (isSettingsSurface) {
       wasSettingsSurface.current = true;
@@ -250,8 +253,9 @@ export function AppShell({
     }
     if (!wasSettingsSurface.current) return;
     wasSettingsSurface.current = false;
+    if (routePath === MEMORY_SETTINGS_PATH) return;
     restoreSettingsOpener();
-  }, [isSettingsSurface]);
+  }, [isSettingsSurface, routePath]);
   // 창이 넓어져 사이드바가 다시 열로 서면 서랍이라는 상태 자체가 사라진다.
   useEffect(() => {
     if (!isMobile) setDrawerOpen(false);

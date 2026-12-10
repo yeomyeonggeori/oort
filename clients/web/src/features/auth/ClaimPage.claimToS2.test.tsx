@@ -299,13 +299,17 @@ async function skipTeamAiStage() {
   });
   click("onboarding-team-ai-skip");
   await waitForUi(() => {
-    expect(document.querySelector('[data-testid="first-agent-stage"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="onboarding-flow"]')).not.toBeNull();
   });
   expect(document.querySelector('[data-testid="app-shell"]')).toBeNull();
-  await waitForUi(() => {
-    expect(document.querySelector('[data-testid="first-agent-continue"]')).not.toBeNull();
-  });
-  click("first-agent-continue");
+  // 틀의 주 단추로 끝까지 넘긴다(#6816): 환영 → 내 컴퓨터의 에이전트 → 끝 → 「oort 시작하기」.
+  for (const step of ["welcome", "local-agent", "done"]) {
+    await waitForUi(() => {
+      expect(document.querySelector('[data-testid="onboarding-flow"]')?.getAttribute("data-step")).toBe(step);
+    });
+    expect(document.querySelector('[data-testid="app-shell"]')).toBeNull();
+    click("onboarding-flow-next");
+  }
 }
 
 async function submitS1() {

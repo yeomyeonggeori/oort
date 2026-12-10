@@ -2,10 +2,74 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "aiHub.agents.tagline": [
+    {
+      "type": 0,
+      "value": "用 @ 呼叫的 AI 成員。點選一列即可開啟該代理的個人資料與紀錄。"
+    }
+  ],
+  "aiHub.attention.summaryUnsetDetail": [
+    {
+      "type": 0,
+      "value": "不會產生頻道摘要和團隊記憶的新摘要。"
+    }
+  ],
+  "aiHub.attention.summaryUnsetTitle": [
+    {
+      "type": 0,
+      "value": "尚未選擇用於摘要的 AI。"
+    }
+  ],
+  "aiHub.attention.title": [
+    {
+      "type": 0,
+      "value": "待處理"
+    }
+  ],
+  "aiHub.attention.toolLoginDetail": [
+    {
+      "type": 0,
+      "value": "在「我的工具」中重新登入即可。僅自己使用。"
+    }
+  ],
+  "aiHub.attention.toolLoginExpired": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " 已登出。"
+    }
+  ],
   "aiHub.cohosted.promptLaterNote": [
     {
       "type": 0,
       "value": "若要稍後連線，可在 AI 畫面的「概覽」或「模型與金鑰」中連線。"
+    }
+  ],
+  "aiHub.external.codeHostSummary": [
+    {
+      "type": 0,
+      "value": "執行「我的工作」的 Mac 與伺服器在設定裡。"
+    }
+  ],
+  "aiHub.external.codeHostTitle": [
+    {
+      "type": 0,
+      "value": "程式碼執行主機"
+    }
+  ],
+  "aiHub.external.collapse": [
+    {
+      "type": 0,
+      "value": "收合"
+    }
+  ],
+  "aiHub.external.listLabel": [
+    {
+      "type": 0,
+      "value": "其他連線"
     }
   ],
   "aiHub.hero.agentBrainPair": [
@@ -2597,6 +2661,74 @@ export const catalog: MessageCatalog = {
       "value": "已喚醒"
     }
   ],
+  "downloads.action.retryDownload": [
+    {
+      "type": 0,
+      "value": "重新下載"
+    }
+  ],
+  "downloads.announcement.missing": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 已被刪除"
+    }
+  ],
+  "downloads.card.downloaded": [
+    {
+      "type": 0,
+      "value": "已下載"
+    }
+  ],
+  "downloads.card.savedLocation": [
+    {
+      "type": 0,
+      "value": "已儲存到下載資料夾"
+    }
+  ],
+  "downloads.card.savedLocationNamed": [
+    {
+      "type": 0,
+      "value": "下載 · "
+    },
+    {
+      "type": 1,
+      "value": "fileName"
+    }
+  ],
+  "expressions.approval.adminsDecide": [
+    {
+      "type": 0,
+      "value": "擁有者和管理員可以決定。"
+    }
+  ],
+  "expressions.approval.approveRetry": [
+    {
+      "type": 0,
+      "value": "無法登記。請稍後再試。"
+    }
+  ],
+  "expressions.approval.decisionForbidden": [
+    {
+      "type": 0,
+      "value": "你沒有決定此請求的權限。"
+    }
+  ],
+  "expressions.approval.declineRetry": [
+    {
+      "type": 0,
+      "value": "無法拒絕。請稍後再試。"
+    }
+  ],
+  "expressions.approval.guestsCannotDecide": [
+    {
+      "type": 0,
+      "value": "訪客無法決定此請求。"
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -3125,6 +3257,18 @@ export const catalog: MessageCatalog = {
       "value": "請在你的 Mac 上查看登入狀態。"
     }
   ],
+  "myTools.defaults.detail": [
+    {
+      "type": 0,
+      "value": "用語音修改應用程式設定、我的 Mac 終端機、在手機上開始的工作，都在「模型與金鑰」的「僅限我」分組裡。"
+    }
+  ],
+  "myTools.defaults.title": [
+    {
+      "type": 0,
+      "value": "我的三項預設設定"
+    }
+  ],
   "myTools.disconnect.failedLogout": [
     {
       "type": 0,
@@ -3339,6 +3483,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "正在檢查登入狀態。"
+    }
+  ],
+  "myTools.onlyMe.band": [
+    {
+      "type": 0,
+      "value": "這裡的內容只有你自己使用。團隊代理不會使用你的訂閱。"
     }
   ],
   "myTools.overview.toolChip": [
@@ -3969,10 +4119,110 @@ export const catalog: MessageCatalog = {
       "value": "取得桌面應用程式"
     }
   ],
+  "myTools.web.loginBand": [
+    {
+      "type": 0,
+      "value": "請在桌面應用程式中登入。為避免登入資訊進入瀏覽器，只透過 Mac 上安裝的官方工具登入。"
+    }
+  ],
   "myTools.web.openApp": [
     {
       "type": 0,
       "value": "已安裝：開啟 oort 應用程式"
+    }
+  ],
+  "onboarding.flow.back": [
+    {
+      "type": 0,
+      "value": "返回"
+    }
+  ],
+  "onboarding.flow.connectedChip": [
+    {
+      "type": 0,
+      "value": "已連接 · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "onboarding.flow.continue": [
+    {
+      "type": 0,
+      "value": "繼續"
+    }
+  ],
+  "onboarding.flow.doneDetail": [
+    {
+      "type": 0,
+      "value": "幾個值得記住的快速鍵。"
+    }
+  ],
+  "onboarding.flow.doneTitle": [
+    {
+      "type": 0,
+      "value": "一切就緒"
+    }
+  ],
+  "onboarding.flow.shortcutSearch": [
+    {
+      "type": 0,
+      "value": "搜尋與跳轉"
+    }
+  ],
+  "onboarding.flow.shortcutSidebar": [
+    {
+      "type": 0,
+      "value": "收合或展開側邊欄"
+    }
+  ],
+  "onboarding.flow.shortcutTerminal": [
+    {
+      "type": 0,
+      "value": "開啟終端機"
+    }
+  ],
+  "onboarding.flow.skip": [
+    {
+      "type": 0,
+      "value": "暫時略過"
+    }
+  ],
+  "onboarding.flow.start": [
+    {
+      "type": 0,
+      "value": "開始使用 oort"
+    }
+  ],
+  "onboarding.flow.welcomeAccess": [
+    {
+      "type": 0,
+      "value": "連結與權限"
+    }
+  ],
+  "onboarding.flow.welcomeAgent": [
+    {
+      "type": 0,
+      "value": "連接智慧代理"
+    }
+  ],
+  "onboarding.flow.welcomeDetail": [
+    {
+      "type": 0,
+      "value": "選擇外觀、允許權限，並連接本機上的智慧代理。大約一分鐘就能完成。"
+    }
+  ],
+  "onboarding.flow.welcomeLook": [
+    {
+      "type": 0,
+      "value": "選擇外觀"
+    }
+  ],
+  "onboarding.flow.welcomeTitle": [
+    {
+      "type": 0,
+      "value": "開始使用 oort"
     }
   ],
   "onboarding.localAgent.actionConnect": [
@@ -4185,6 +4435,60 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "這台電腦上的工具"
+    }
+  ],
+  "onboarding.phoneFinish.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "在 Mac 應用程式中連接後，也能在手機上呼叫。"
+    }
+  ],
+  "onboarding.phoneFinish.macAgentTitle": [
+    {
+      "type": 0,
+      "value": "請在 Mac 應用程式中連接代理"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOff": [
+    {
+      "type": 0,
+      "value": "可在 個人資料 › 通知 中開啟通知"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOn": [
+    {
+      "type": 0,
+      "value": "已允許通知"
+    }
+  ],
+  "onboarding.phoneFinish.start": [
+    {
+      "type": 0,
+      "value": "開始使用 oort"
+    }
+  ],
+  "onboarding.phoneFinish.title": [
+    {
+      "type": 0,
+      "value": "準備就緒"
+    }
+  ],
+  "onboarding.phoneHome.agentAnswersWhenMacOn": [
+    {
+      "type": 0,
+      "value": "Mac 開著時會回覆"
+    }
+  ],
+  "onboarding.phoneHome.macAgentClose": [
+    {
+      "type": 0,
+      "value": "關閉代理連接提示"
+    }
+  ],
+  "onboarding.phoneHome.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "在 Mac 應用程式中連接後會顯示在這裡。"
     }
   ],
   "scheduled.action.rowMenu": [
@@ -5162,6 +5466,54 @@ export const catalog: MessageCatalog = {
       "value": "可閱讀並在頻道中發言。"
     }
   ],
+  "settings.memory.backToMemory": [
+    {
+      "type": 0,
+      "value": "記憶"
+    }
+  ],
+  "settings.memory.backToMemoryAria": [
+    {
+      "type": 0,
+      "value": "返回記憶"
+    }
+  ],
+  "settings.memory.backToPrevious": [
+    {
+      "type": 0,
+      "value": "返回"
+    }
+  ],
+  "settings.memory.backToSettings": [
+    {
+      "type": 0,
+      "value": "設定"
+    }
+  ],
+  "settings.memory.backToSettingsAria": [
+    {
+      "type": 0,
+      "value": "返回設定"
+    }
+  ],
+  "settings.memory.entryButton": [
+    {
+      "type": 0,
+      "value": "設定"
+    }
+  ],
+  "settings.memory.openRow": [
+    {
+      "type": 0,
+      "value": "開啟記憶"
+    }
+  ],
+  "settings.memory.title": [
+    {
+      "type": 0,
+      "value": "記憶設定"
+    }
+  ],
   "settings.myTheme.adjusted": [
     {
       "type": 0,
@@ -5836,10 +6188,22 @@ export const catalog: MessageCatalog = {
       "value": "請先將此代理加入為該頻道的成員。"
     }
   ],
+  "timeline.approval.channelRosterUnread": [
+    {
+      "type": 0,
+      "value": "確認成員後即可選擇。"
+    }
+  ],
   "timeline.approval.channelsRefused": [
     {
       "type": 0,
       "value": "所選頻道中有目前無法連線的頻道。請重新檢查清單。"
+    }
+  ],
+  "timeline.approval.rosterUnread": [
+    {
+      "type": 0,
+      "value": "無法確認頻道成員。"
     }
   ],
   "timeline.approvalRole.agentEditor": [

@@ -203,12 +203,18 @@ export interface ApprovalChannelInput {
    * 모르는 것은 든 것이 아니라서 둘러보기에 보이는 공개 채널만 고를 수 있다.
    */
   agentIsMember?: boolean;
+  /**
+   * 명부 읽기가 실패해 받아 둔 명부가 없다(#5966, 시안 11 X5-다). 그 에이전트의 멤버십을 모르는 것은 `agentIsMember`가 없을 때와
+   * 같아 줄은 그대로 잠기지만(fail-closed), 잠긴 까닭은 「멤버로 먼저 추가」가 아니라 「확인하지 못함」이다 — 이미 든 채널에
+   * 「먼저 추가해 주세요」라고 말하면 틀린 안내가 된다.
+   */
+  rosterUnread?: boolean;
 }
 
 /** 서버가 승인을 거절하는 까닭을 화면이 사전 키로 말한다. 없으면 일반 줄이다. */
 export type ApprovalChannelDetailKey = Extract<
   MessageKey,
-  `timeline.approval.channelNeedsMember` | `timeline.approval.channelAgentIn`
+  `timeline.approval.channelNeedsMember` | `timeline.approval.channelAgentIn` | `timeline.approval.channelRosterUnread`
 >;
 
 export interface ApprovalChannelChoice {
@@ -245,7 +251,9 @@ export function isApprovableChannel(channel: ApprovalChannelInput): boolean {
 export function approvalChannelInputs(
   channels: readonly Channel[],
   labelOf: (channel: Channel) => string,
-  agentChannelIds: readonly string[] | null
+  agentChannelIds: readonly string[] | null,
+  /** 명부 읽기가 실패했고 받아 둔 명부가 없다(#5966). 받아 둔 명부가 있으면(다시 읽기만 실패) 거짓으로 넘긴다. */
+  rosterUnread = false
 ): ApprovalChannelInput[] {
   const serverKnowsBrowse = channels.some(
     (channel) => typeof channel.browseListed === "boolean"
@@ -260,6 +268,7 @@ export function approvalChannelInputs(
       : { archivedAtMs: channel.archivedAtMs }),
     ...(serverKnowsBrowse ? { browseListed: channel.browseListed === true } : {}),
     ...(member.has(channel.id.toLowerCase()) ? { agentIsMember: true } : {}),
+    ...(rosterUnread ? { rosterUnread: true } : {}),
   }));
 }
 
@@ -280,6 +289,7 @@ export function approvalChannelsRefusedKey(
 
 const NEEDS_MEMBER_DETAIL = koTimeline["timeline.approval.channelNeedsMember"];
 const AGENT_IN_DETAIL = koTimeline["timeline.approval.channelAgentIn"];
+const ROSTER_UNREAD_DETAIL = koTimeline["timeline.approval.channelRosterUnread"];
 
 /** 고를 수 있는 줄 가운데 에이전트가 이미 든 채널 — 「승인하면 멤버가 돼요」가 맞지 않다. */
 function isAgentIn(channel: ApprovalChannelInput): boolean {
@@ -302,7 +312,7 @@ function channelDetail(channel: ApprovalChannelInput): string {
   if (channel.archivedAtMs !== undefined) {
     return "보관된 채널이에요. 다시 열면 승인할 수 있어요.";
   }
-  if (!isApprovableChannel(channel)) return NEEDS_MEMBER_DETAIL;
+  if (!isApprovableChannel(channel)) return channel.rosterUnread === true ? ROSTER_UNREAD_DETAIL : NEEDS_MEMBER_DETAIL;
   if (isAgentIn(channel)) return AGENT_IN_DETAIL;
   return channel.kind === "private"
     ? "비공개 채널이에요. 승인하면 이 채널의 멤버가 돼요."
@@ -327,7 +337,9 @@ export function channelApprovalChoices(
       detail: channelDetail(channel),
       disabled: !isApprovableChannel(channel),
     };
-    if (needsMember(channel)) row.detailKey = "timeline.approval.channelNeedsMember";
+    if (needsMember(channel)) {
+      row.detailKey = channel.rosterUnread === true ? "timeline.approval.channelRosterUnread" : "timeline.approval.channelNeedsMember";
+    }
     else if (isAgentIn(channel)) row.detailKey = "timeline.approval.channelAgentIn";
     (row.disabled ? blocked : eligible).push(row);
   }

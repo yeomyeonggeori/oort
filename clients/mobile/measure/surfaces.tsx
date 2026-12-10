@@ -128,6 +128,8 @@ import {
   type PrimerKinds,
 } from '../src/features/onboarding/NotificationPrimer';
 import {noteConnectRoute} from '../src/features/onboarding/phoneFlow';
+import {PhoneFinish} from '../src/features/onboarding/PhoneFinish';
+import {MacAgentHomeCard} from '../src/features/home/myAgentSpot';
 import {measureMode} from './root';
 import {Shell} from '../src/shell/AppShell';
 import {SheetDragSurface} from './sheetDrag';
@@ -2394,6 +2396,10 @@ export function Surface({name}: {name: string}): React.JSX.Element {
   // N3 (#3595): 작업 상세의 「대화」 모드. 배송되는 말풍선·입력창을 고정 데이터로 세운다.
   if (name.startsWith('work-chat')) {
     return <WorkChatSurface which={name.slice('work-chat'.length).replace(/^-/, '')} />;
+  }
+  // #6785: 폰 끝 장(P3)과 첫 화면 카드(P4).
+  if (name.startsWith('phone-finish')) {
+    return <PhoneFinishSurface which={name.slice('phone-finish'.length).replace(/^-/, '')} />;
   }
   // #3925: 첫 실행 알림 단계(M3). 배송되는 화면에 상태별 값을 건넨다.
   if (name.startsWith('notify-primer')) {
@@ -8294,7 +8300,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
 //   NOTIFY-PRIMER-FAILED        쓰기 실패 문장(스위치는 되돌아와 있다)
 //   NOTIFY-PRIMER-LOAD-FAILED   읽기 실패 문장
 //   NOTIFY-PRIMER-ABSENT        이 경로를 모르는 서버: 작업 끝남 줄이 없다
-//   NOTIFY-PRIMER-DENIED        iOS 창을 거부한 뒤 안내
+//   (거부 뒤 안내 장은 없어졌다 — 그 말은 P3의 알림 한 줄이 한다. 아래 PHONE-FINISH-OFF, #6785)
 function NotifyPrimerSurface({which}: {which: string}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   // 앱에서는 연결 화면이 적어 두는 한 칸이다: QR 경로의 세 번째 점.
@@ -8311,16 +8317,39 @@ function NotifyPrimerSurface({which}: {which: string}): React.JSX.Element {
   };
   return (
     <View style={styles.fill}>
-      {which === 'denied' ? (
-        <NotificationPrimer mode="declined" onDone={() => {}} />
-      ) : (
-        <NotificationPrimer
-          mode="ask"
-          busy={false}
-          onContinue={() => {}}
-          kinds={kinds}
+      <NotificationPrimer
+        mode="ask"
+        busy={false}
+        onContinue={() => {}}
+        kinds={kinds}
+      />
+    </View>
+  );
+}
+
+// ---- #6785 폰 끝 장 P3 · 첫 화면 P4 카드 (ADR-0193 증보 2026-12-10 D27) -------------------
+//
+// 배송되는 `PhoneFinish` · `MacAgentHomeCard`에 상태를 건넨다. 게이트가 아니라 화면이다(알림 권한 값은 하네스가 심을 수 없다).
+//
+//   PHONE-FINISH            P3, 알림 허용됨. `LIGHT-` 접두사로 라이트
+//   PHONE-FINISH-OFF        P3, 알림을 켜지 않음(거부 · 나중에 · 이미 꺼 둠): 「알림은 프로필 › 알림에서 켜요」
+//   PHONE-FINISH-HOME-CARD  P4 첫 화면 목록 끝의 「에이전트 연결은 맥 앱에서」 카드(내 개인 에이전트 0개)
+function PhoneFinishSurface({which}: {which: string}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  if (which === 'home-card') {
+    return (
+      <View style={[styles.fill, styles.settingsBody]}>
+        <MacAgentHomeCard
+          spot={{kind: 'none'}}
+          workspaceId="measure-workspace"
+          memberId="measure-member"
         />
-      )}
+      </View>
+    );
+  }
+  return (
+    <View style={styles.fill}>
+      <PhoneFinish notificationsAllowed={which !== 'off'} onStart={() => {}} />
     </View>
   );
 }

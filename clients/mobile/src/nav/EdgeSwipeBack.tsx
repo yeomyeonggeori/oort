@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -94,7 +95,15 @@ import {useReduceMotionRef} from '../lib/useReduceMotion';
 //
 // 앱의 층은 지금까지 모두 움직임 없이 서고(들어올 때) 가장자리 밀기로만 미끄러져 나갔다. 설정 페이지가 그 규칙에
 // 예외를 처음 둔다(planner 결정): 첫 장은 모달 페이지처럼 **아래에서 올라오고**(`enter="rise"`), 그 위의 안쪽 장은
-// 스택처럼 **오른쪽에서 밀려 들어온다**(`enter="push"`). `enter` 를 안 준 층(나머지 전부)은 한 줄도 달라지지 않는다.
+// 스택처럼 **오른쪽에서 밀려 들어온다**(`enter="push"`). `enter` 를 안 준 층은 한 줄도 달라지지 않는다.
+// 대화 층과 스레드 층도 `push` 다(#6150, 시안 1 P4).
+//
+// 두 이음매가 그 둘을 위해 있다(#6150):
+//   - `enterStill` — 들어올 때만 움직이지 않는다(처음부터 자리에 선다). 나감은 `enter` 의 길 그대로다. 알림을 눌러 들어온
+//     대화·스레드가 쓴다: 알림은 앱 밖에서 오는 새 입구라 밀려 들어오지 않는다.
+//   - `enterKey` — 층은 그대로 마운트된 채 **내용만 바뀌는** 층(대화 층은 다른 대화를 열면 같은 판이 새 대화를 그린다)이
+//     「새로 들어왔다」를 알리는 값. 값이 바뀌면 들어옴을 한 번 더 돌린다(`enterStill` 이면 자리에 선다). 나가는 중이었으면
+//     그 나감을 거둔다 — 물러나는 180ms 사이에 연 새 대화를 나감의 타이머가 닫지 않게.
 //
 // 들어옴은 마운트 때 한 번이다. **나감**은 머리의 X·‹ 와 VoiceOver escape 가 `useLayerClose()` 로 부른다 —
 // 올라온 길의 반대로(올라온 층은 내려가고, 밀려 들어온 층은 오른쪽으로 물러난다). 안 그러면 들어올 때는 미끄러지고
@@ -115,7 +124,7 @@ interface Nesting {
 const NestingContext = createContext<Nesting | null>(null);
 
 /**
- * 층이 어떻게 들어오는가. 없으면 움직임 없이 선다(지금까지의 모든 층). `rise` 는 아래에서 올라오는 모달 페이지,
+ * 층이 어떻게 들어오는가. 없으면 움직임 없이 선다(`enter` 를 안 준 층). `rise` 는 아래에서 올라오는 모달 페이지,
  * `push` 는 오른쪽에서 밀려 들어오는 스택의 안쪽 장.
  */
 type LayerEnter = 'rise' | 'push';
@@ -142,6 +151,8 @@ export function EdgeSwipeBack({
   accessibilityViewIsModal,
   progressRef,
   enter,
+  enterStill = false,
+  enterKey,
   testID = 'edge-swipe-pane',
 }: {
   /** 제스처가 끝까지 갔을 때 부르는 것. 화면을 실제로 닫는 쪽의 몫이다. */
@@ -159,6 +170,10 @@ export function EdgeSwipeBack({
   progressRef?: EdgeSwipeProgressRef;
   /** 들어오는 움직임(위 「옵트인」). 안 주면 지금까지처럼 움직임 없이 선다. */
   enter?: LayerEnter;
+  /** 들어올 때만 움직이지 않는다 — 나감은 `enter` 의 길 그대로다(위 「두 이음매」). 알림 입구가 쓴다. */
+  enterStill?: boolean;
+  /** 내용이 새로 들어왔다는 값. 마운트 뒤에 바뀌면 들어옴을 다시 돌리고 나가던 중이면 거둔다(위 「두 이음매」). */
+  enterKey?: string;
   testID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
@@ -167,9 +182,11 @@ export function EdgeSwipeBack({
   // 들어오고 나가는 오프셋(`enter` 가 있을 때만 0 이 아니다): `rise` 는 세로, `push` 는 가로 한 축이다. 가장자리
   // 밀기의 `translateX` 와는 별개 값이라 둘이 서로를 덮지 않는다.
   const reduceMotion = useReduceMotionRef();
+  const enterStillRef = useRef(enterStill);
+  enterStillRef.current = enterStill;
   const enterOffset = useRef(
     new Animated.Value(
-      enter === undefined || reduceMotion.current
+      enter === undefined || enterStill || reduceMotion.current
         ? 0
         : enter === 'rise'
           ? height
@@ -242,7 +259,7 @@ export function EdgeSwipeBack({
   // ---- 들어옴: 마운트 때 한 번. 동작 줄이기면 처음부터 자리에 선다 ----------------------
   useEffect(() => {
     if (enter === undefined) return;
-    if (reduceMotion.current) {
+    if (reduceMotion.current || enterStillRef.current) {
       enterOffset.setValue(0);
       return;
     }
@@ -282,6 +299,31 @@ export function EdgeSwipeBack({
       });
     }, duration);
   }, [enter, enterOffset, reduceMotion]);
+
+  // ---- 내용이 새로 들어왔다(`enterKey`): 나가던 길을 거두고 들어옴을 한 번 더 ---------------------
+  // 그리기 전에(`useLayoutEffect`) 오프셋을 화면 밖으로 옮긴다 — 새 내용이 제자리에 한 프레임 보였다가 밖으로 튀지 않게.
+  // 나감의 타이머를 거두는 것이 먼저다: 물러나는 동안 연 새 대화를 그 타이머의 `onBack` 이 닫으면 안 된다.
+  const shownKey = useRef(enterKey);
+  useLayoutEffect(() => {
+    if (shownKey.current === enterKey) return;
+    shownKey.current = enterKey;
+    if (exitRef.current !== undefined) {
+      clearTimeout(exitRef.current);
+      exitRef.current = undefined;
+    }
+    closingRef.current = false;
+    if (enter !== 'push' || enterStillRef.current || reduceMotion.current) {
+      enterOffset.setValue(0);
+      return;
+    }
+    enterOffset.setValue(widthRef.current);
+    Animated.timing(enterOffset, {
+      toValue: 0,
+      duration: LAYER_PUSH_MS,
+      easing: EASE_OUT,
+      useNativeDriver: true,
+    }).start();
+  }, [enter, enterKey, enterOffset, reduceMotion]);
 
   // ===========================================================================
   // 놓은 뒤: 애니메이션은 **장식**이고, 네비게이션은 **사실**이다
