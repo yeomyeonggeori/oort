@@ -733,6 +733,7 @@
     "clients/mobile/src/shell/ShellChrome.tsx": {"ko": 0, "en": 0},
     "clients/web/src/app/RuntimeBadge.tsx": {"ko": 0, "en": 3},
     "clients/web/src/app/ShortcutHelpDialog.tsx": {"ko": 3, "en": 0},
+    "clients/web/src/app/SidebarDrawerToggle.tsx": {"ko": 0, "en": 0},
     "clients/web/src/design/Gallery.tsx": {"ko": 111, "en": 25},
     "clients/web/src/features/activity/ActivityRoute.tsx": {"ko": 0, "en": 0},
     "clients/web/src/features/agents/WakeAgentButton.tsx": {"ko": 0, "en": 0},

@@ -6,5 +6,6 @@
   "sidebar.now.queued": "排队中",
   "sidebar.now.claimed": "已接取",
   "sidebar.now.awaitingApproval": "需要批准",
-  "sidebar.now.stale": "连接已断开，更新已暂停。当前显示的是最后确认的状态。"
+  "sidebar.now.stale": "连接已断开，更新已暂停。当前显示的是最后确认的状态。",
+  "sidebar.action.openChannelList": "打开频道列表"
 }

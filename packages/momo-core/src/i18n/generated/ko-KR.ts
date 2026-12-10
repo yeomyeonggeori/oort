@@ -32028,6 +32028,12 @@ export const catalog: MessageCatalog = {
       "value": "채널 목록 닫기"
     }
   ],
+  "sidebar.action.openChannelList": [
+    {
+      "type": 0,
+      "value": "채널 목록 열기"
+    }
+  ],
   "sidebar.action.searchAndNavigate": [
     {
       "type": 0,

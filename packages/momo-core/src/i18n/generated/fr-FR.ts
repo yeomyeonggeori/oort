@@ -5190,6 +5190,12 @@ export const catalog: MessageCatalog = {
       "value": "Aucune"
     }
   ],
+  "sidebar.action.openChannelList": [
+    {
+      "type": 0,
+      "value": "Ouvrir la liste des canaux"
+    }
+  ],
   "sidebar.destinations.agents": [
     {
       "type": 0,
