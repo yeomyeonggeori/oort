@@ -23,15 +23,20 @@
 scripts/compose_janitor.sh --cleanup        # momo_*/momo240_* compose 스택 (활성 워크트리 보호)
 scripts/worktree_janitor.sh                 # dry-run 보고 → 판단 후
 scripts/worktree_janitor.sh --cleanup       # RECLAIM(랜딩+clean)만 제거. JUNK는 --include-junk-dirty
+scripts/worktree_janitor.sh --issue <번호> --cleanup   # 그 이슈(<종류>/<번호>-…)의 작업 폴더만 — 착륙 직후 회수
+scripts/worktree_janitor.sh --branches              # 작업 폴더 없는 로컬 브랜치도 표로. --cleanup과 함께일 때만 지움
+scripts/worktree_janitor.sh --remote-branches       # origin 브랜치도 표로(끝은 ls-remote로 새로 읽음). --cleanup과 함께일 때만 지움
 ```
 
-`worktree_janitor.sh` 분류:
-- **KEEP** — 주 워크트리·track/*·`deploy*`(env `WORKTREE_JANITOR_KEEP`로 확장).
-- **RECLAIM** — main/track/engine ancestor이거나 head 브랜치의 PR이 머지됨(squash 대응) + tree clean. 자동 제거 대상.
+`worktree_janitor.sh` 분류(작업 폴더 · 로컬 브랜치 · 원격 브랜치에 같은 차례로 적용):
+- **KEEP** — 주 워크트리·지금 서 있는 워크트리·`main`·`track/*`·`deploy*`(env `WORKTREE_JANITOR_KEEP`로 확장).
+- **RECLAIM** — 착륙 + tree clean. 착륙 = `origin/main`·`origin/track/engine`·`origin/track/uxui`의 조상(로컬 `main`·`track/*`는 보지 않음)이거나, 그 브랜치의 PR이 MERGED이고 PR 끝 커밋이 브랜치 끝과 같음(squash 대응). 머지된 PR의 끝이면 이슈가 열려 있어도 회수(조각 착륙).
 - **JUNK** — 랜딩됨 + dirty가 junk(node_modules/.DS_Store/target/dist/*.log)뿐.
-- **HOLD** — goal 이슈 OPEN, 실 미커밋 작업 보유, 판정 불가. **절대 자동 제거 안 함** — 사람이 삼거리 판정.
+- **HOLD** — 열린 PR · 머지된 PR 없이 goal 이슈 OPEN · 머지 뒤 커밋이 더 있음 · `--since`(기본 30일) 범위 밖 · 실 미커밋 작업 · `gh` 실패. **절대 자동 제거 안 함** — 사람이 삼거리 판정.
 
-제거는 항상 `git worktree remove`(브랜치 ref 보존) — raw `rm -rf` 금지.
+`gh`는 작업 폴더 · 브랜치 수와 상관없이 세 번 이하(열린 PR · 열린 이슈 · 범위 안의 머지된 PR). 받은 목록이 한도에 닿으면 판정하지 않고 실패한다 — 더 늦은 `--since`로 다시 돌린다.
+
+작업 폴더 제거는 항상 `git worktree remove`(브랜치 ref 보존) — raw `rm -rf` 금지. 브랜치는 `--branches`·`--remote-branches`를 `--cleanup`과 함께 줄 때만 지운다: 로컬은 판정한 끝과 같을 때만 지우는 `update-ref -d`, 원격은 판정에 쓴 `ls-remote` 끝 기준. `main`·`track/*`·keep 목록·열린 PR의 브랜치는 어떤 플래그로도 지우지 않는다.
 워크트리 디스크의 주범은 cargo `target/`(worktree당 6~20GB)이므로, **goal 랜딩 = 워크트리 회수**를 머지 루틴의 마지막 스텝으로 삼는다.
 
 ## 층 3 — 머신 안전망
