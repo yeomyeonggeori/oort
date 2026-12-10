@@ -25,8 +25,8 @@ function local(over: Partial<LocalWorkHostStatus> = {}): LocalWorkHostStatus {
     running: true,
     heartbeat: { lastOkAtMs: 1_000, failing: false },
     adapters: [{ key: "claude", executable: "/opt/bin/claude-agent-acp", found: true }],
-    workFolder: "/Users/sj/oort-work",
-    displayNameSuggestion: "sj-mac",
+    workFolder: "/Users/me/oort-work",
+    displayNameSuggestion: "work-mac",
     ...over,
   };
 }

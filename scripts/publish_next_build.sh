@@ -16,14 +16,14 @@
 # 이 스크립트는 update-next.json 하나만 커밋한다. index.html / TESTER_GUIDE.md 는
 # 손대지 않는다(사이트 문안은 사람이 반영).
 #
-# 성재 복붙 재발행 체크리스트(전제·dry-run·실발행·확인): docs/NEXT_CHANNEL.md §8.
+# owner 복붙 재발행 체크리스트(전제·dry-run·실발행·확인): docs/NEXT_CHANNEL.md §8.
 # 공개 dmg(oort v0.x Release 자산, next 채널 아님): docs/RELEASING.md §데스크탑 dmg.
 #
 # 버전 규칙 (제안, ADR-0133)
 #   0.1.0-next.N  = 오픈 베타(0.1.0)로 가는 프리릴리스 열차. semver 프리릴리스라
 #                   0.1.0 보다 항상 낮게 정렬되고, alpha 채널의 0.0.x 와도 겹치지
 #                   않는다. next 채널은 N 만 올린다.
-#   0.1.0         = 오픈 베타 전환 시 1회 (성재 2026-07-23 규칙: minor 상승은 그때만).
+#   0.1.0         = 오픈 베타 전환 시 1회 (owner 2026-07-23 규칙: minor 상승은 그때만).
 #
 # 신뢰 사슬
 #   minisign  개인키 ~/.momo-secrets/momo-updater.key (레포 밖, 0600), 공개키는

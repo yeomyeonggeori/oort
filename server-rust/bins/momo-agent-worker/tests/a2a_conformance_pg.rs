@@ -141,7 +141,7 @@ async fn settle_residual_worker_jobs(su: &PgPool) {
 // ---------------------------------------------------------------------------
 
 const AGENT_MODEL: &str = "hermes-agent";
-const HUMAN_DISPLAY: &str = "성재";
+const HUMAN_DISPLAY: &str = "멤버 A";
 /// The two agents the whole suite talks about. The handles are what
 /// `contains_mention` matches on, so they are the API of every scripted answer.
 const ALPHA: &str = "hermes";

@@ -383,7 +383,7 @@ mod tests {
             ],
             "the catalog is measured, not invented — re-measure before editing"
         );
-        // 성재's two complaints, as assertions.
+        // Regression assertions for the two previously unselectable catalog models.
         assert!(
             is_provider_catalog_model("gpt-5.6-luna"),
             "'루나 모델 피커에 luna가 없다' — the id the picker was missing"

@@ -6,5 +6,6 @@
   "sidebar.now.queued": "En cola",
   "sidebar.now.claimed": "Tomado",
   "sidebar.now.awaitingApproval": "Requiere aprobación",
-  "sidebar.now.stale": "Se perdió la conexión y se pausaron las actualizaciones. Se muestra el último estado conocido."
+  "sidebar.now.stale": "Se perdió la conexión y se pausaron las actualizaciones. Se muestra el último estado conocido.",
+  "sidebar.action.openChannelList": "Abrir lista de canales"
 }

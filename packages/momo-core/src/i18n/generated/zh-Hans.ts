@@ -629,6 +629,12 @@ export const catalog: MessageCatalog = {
       "value": " 个快捷键"
     }
   ],
+  "app.shortcutHelp.tooltip": [
+    {
+      "type": 0,
+      "value": "快捷键帮助 (?)"
+    }
+  ],
   "auth.field.optionalMarker": [
     {
       "type": 0,
@@ -1978,6 +1984,90 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "需要查看"
+    }
+  ],
+  "desktop.adeDrawer.close": [
+    {
+      "type": 0,
+      "value": "关闭任务列表"
+    }
+  ],
+  "desktop.agentWorkPanel.close": [
+    {
+      "type": 0,
+      "value": "关闭工作面板"
+    }
+  ],
+  "desktop.sessionList.groupByRepo": [
+    {
+      "type": 0,
+      "value": "分组方式: 仓库"
+    }
+  ],
+  "desktop.sessionList.groupByStatus": [
+    {
+      "type": 0,
+      "value": "分组方式: 状态"
+    }
+  ],
+  "desktop.sessionList.search": [
+    {
+      "type": 0,
+      "value": "搜索会话"
+    }
+  ],
+  "desktop.terminalDock.close": [
+    {
+      "type": 0,
+      "value": "关闭终端"
+    }
+  ],
+  "desktop.terminalDock.expand": [
+    {
+      "type": 0,
+      "value": "展开终端"
+    }
+  ],
+  "desktop.terminalDock.shortNotice": [
+    {
+      "type": 0,
+      "value": "窗口高度不足，已折叠终端"
+    }
+  ],
+  "desktop.terminalDock.timelineAtMin": [
+    {
+      "type": 0,
+      "value": "时间线已达到最小高度"
+    }
+  ],
+  "desktop.workConsole.expandDetail": [
+    {
+      "type": 0,
+      "value": "展开会话详情"
+    }
+  ],
+  "desktop.workConsole.showSessionList": [
+    {
+      "type": 0,
+      "value": "显示会话列表"
+    }
+  ],
+  "desktop.workPanel.close": [
+    {
+      "type": 0,
+      "value": "关闭工作会话"
+    }
+  ],
+  "desktop.workPanel.expandWide": [
+    {
+      "type": 0,
+      "value": "加宽面板"
+    }
+  ],
+  "desktop.workPanel.narrowPanel": [
+    {
+      "type": 0,
+      "value": "缩窄面板"
     }
   ],
   "directory.lifecycle.suspendHint": [
@@ -3896,6 +3986,12 @@ export const catalog: MessageCatalog = {
       "value": "定时发送"
     }
   ],
+  "settings.aiAside.close": [
+    {
+      "type": 0,
+      "value": "关闭详情面板"
+    }
+  ],
   "settings.appearance.jumpBackdrop": [
     {
       "type": 0,
@@ -4328,6 +4424,205 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "注意"
+    }
+  ],
+  "settings.font.defaultBadge": [
+    {
+      "type": 0,
+      "value": "默认"
+    }
+  ],
+  "settings.font.groupChineseSimplified": [
+    {
+      "type": 0,
+      "value": "简体中文字体"
+    }
+  ],
+  "settings.font.groupChineseTraditional": [
+    {
+      "type": 0,
+      "value": "繁体中文字体"
+    }
+  ],
+  "settings.font.groupInstalled": [
+    {
+      "type": 0,
+      "value": "此设备已安装的字体"
+    }
+  ],
+  "settings.font.groupInstalledMac": [
+    {
+      "type": 0,
+      "value": "此 Mac 已安装的字体"
+    }
+  ],
+  "settings.font.groupJapanese": [
+    {
+      "type": 0,
+      "value": "日文字体"
+    }
+  ],
+  "settings.font.groupKorean": [
+    {
+      "type": 0,
+      "value": "韩文字体"
+    }
+  ],
+  "settings.font.listDenied": [
+    {
+      "type": 0,
+      "value": "没有查看已安装字体列表的权限。请在浏览器的站点设置中允许。"
+    }
+  ],
+  "settings.font.listEmpty": [
+    {
+      "type": 0,
+      "value": "未找到可加载的已安装字体。"
+    }
+  ],
+  "settings.font.listError": [
+    {
+      "type": 0,
+      "value": "无法加载字体列表。请重试。"
+    }
+  ],
+  "settings.font.listIdleBrowser": [
+    {
+      "type": 0,
+      "value": "加载此设备已安装的字体并显示在上方列表中。浏览器可能会请求权限。"
+    }
+  ],
+  "settings.font.listLoading": [
+    {
+      "type": 0,
+      "value": "正在加载已安装的字体。"
+    }
+  ],
+  "settings.font.listReadyBrowser": [
+    {
+      "type": 0,
+      "value": "已加载 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 款已安装的字体。可从上方列表中选择。"
+    }
+  ],
+  "settings.font.listRetry": [
+    {
+      "type": 0,
+      "value": "重试"
+    }
+  ],
+  "settings.font.listUnsupported": [
+    {
+      "type": 0,
+      "value": "此浏览器无法读取已安装的字体列表，因此只能选择系统字体和列表中显示的字体。"
+    }
+  ],
+  "settings.font.missingMonoNotice": [
+    {
+      "type": 0,
+      "value": "此设备未安装“"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”，因此改用系统等宽字体显示。"
+    }
+  ],
+  "settings.font.missingNotice": [
+    {
+      "type": 0,
+      "value": "此设备未安装“"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”，因此改用系统字体显示。"
+    }
+  ],
+  "settings.font.notInstalled": [
+    {
+      "type": 0,
+      "value": "未安装"
+    }
+  ],
+  "settings.font.pickerBodyLabel": [
+    {
+      "type": 0,
+      "value": "正文字体列表"
+    }
+  ],
+  "settings.font.pickerCodeLabel": [
+    {
+      "type": 0,
+      "value": "代码字体列表"
+    }
+  ],
+  "settings.font.samplePreview": [
+    {
+      "type": 0,
+      "value": "汉字 Aa 123"
+    }
+  ],
+  "settings.font.searchClear": [
+    {
+      "type": 0,
+      "value": "清除搜索"
+    }
+  ],
+  "settings.font.searchEmpty": [
+    {
+      "type": 0,
+      "value": "没有匹配的字体。"
+    }
+  ],
+  "settings.font.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "搜索字体名称"
+    }
+  ],
+  "settings.font.searchResultsGroup": [
+    {
+      "type": 0,
+      "value": "找到的字体"
+    }
+  ],
+  "settings.font.systemDefault": [
+    {
+      "type": 0,
+      "value": "系统字体 (默认)"
+    }
+  ],
+  "settings.font.systemMonoDefault": [
+    {
+      "type": 0,
+      "value": "系统等宽字体 (默认)"
+    }
+  ],
+  "settings.font.systemMonoName": [
+    {
+      "type": 0,
+      "value": "系统等宽字体"
+    }
+  ],
+  "settings.font.systemName": [
+    {
+      "type": 0,
+      "value": "系统字体"
     }
   ],
   "settings.invite.roleDetailAdmin": [
@@ -4967,6 +5262,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "无"
+    }
+  ],
+  "sidebar.action.openChannelList": [
+    {
+      "type": 0,
+      "value": "打开频道列表"
     }
   ],
   "sidebar.destinations.agents": [

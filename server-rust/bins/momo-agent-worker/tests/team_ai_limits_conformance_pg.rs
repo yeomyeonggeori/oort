@@ -166,7 +166,7 @@ async fn seed(su: &PgPool, pool: &PgPool, switch_on: bool) -> Tenant {
         .await
         .expect("workspace");
     for (id, kind, display, role) in [
-        (t.owner_id, "human", "성재", "owner"),
+        (t.owner_id, "human", "멤버 A", "owner"),
         (t.member_id, "human", "민수", "member"),
         (t.other_agent_id, "agent", "그록봇", "member"),
     ] {

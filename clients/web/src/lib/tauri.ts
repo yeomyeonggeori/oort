@@ -247,6 +247,76 @@ export async function setAppTheme(scheme: "light" | "dark" | "system"): Promise<
   }
 }
 
+// ---- installed font families (#6603, #6703) ----------------------------------
+
+import type { FontLanguageGroup } from "@momo/core/design/fontGroups";
+
+export interface DesktopInstalledFont {
+  name: string;
+  localizedName?: string;
+  languages: FontLanguageGroup[];
+}
+
+export type DesktopInstalledFontsResult =
+  | { status: "ok"; families: string[]; fonts: DesktopInstalledFont[] }
+  | { status: "unsupported" }
+  | { status: "error" };
+
+/**
+ * Read installed font family names and supported CJK language markers on this
+ * Mac (`installed_fonts_list`, #6603, #6703). Takes zero arguments and returns
+ * sanitized family names, optional localized names, and closed language tags
+ * only (no file paths, no URLs, no bytes). Off macOS desktop this resolves
+ * immediately to `{ status: "unsupported" }` without requesting
+ * `@tauri-apps/api/core`.
+ */
+export async function listDesktopInstalledFonts(): Promise<DesktopInstalledFontsResult> {
+  if (!isMacDesktop()) return { status: "unsupported" };
+  try {
+    const raw = await invoke<unknown>("installed_fonts_list");
+    if (!Array.isArray(raw)) return { status: "error" };
+    const [{ normalizeFontName }, { normalizeFontKey, normalizeFontLanguageTags }] =
+      await Promise.all([
+        import("@momo/core/design/fontName"),
+        import("@momo/core/design/fontGroups"),
+      ]);
+    const byKey = new Map<string, DesktopInstalledFont>();
+    for (const item of raw) {
+      if (typeof item !== "object" || item === null) continue;
+      const record = item as { name?: unknown; localizedName?: unknown; languages?: unknown };
+      if (!Array.isArray(record.languages)) continue;
+      const name = normalizeFontName(record.name);
+      if (name === undefined || name.startsWith(".")) continue;
+      const key = normalizeFontKey(name);
+      const rawLocalized = normalizeFontName(record.localizedName);
+      const localizedName =
+        rawLocalized !== undefined &&
+        !rawLocalized.startsWith(".") &&
+        normalizeFontKey(rawLocalized) !== key
+          ? rawLocalized
+          : undefined;
+      const languages = normalizeFontLanguageTags(record.languages);
+      const existing = byKey.get(key);
+      if (existing) {
+        if (!existing.localizedName && localizedName) existing.localizedName = localizedName;
+        if (languages.length > 0) {
+          existing.languages = normalizeFontLanguageTags([...existing.languages, ...languages]);
+        }
+      } else {
+        byKey.set(key, localizedName ? { name, localizedName, languages } : { name, languages });
+      }
+    }
+    const fonts = [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name, "en"));
+    return {
+      status: "ok",
+      families: fonts.map((font) => font.name),
+      fonts,
+    };
+  } catch {
+    return { status: "error" };
+  }
+}
+
 // ---- deep links -------------------------------------------------------------
 
 /**

@@ -457,7 +457,7 @@ mod tests {
         serde_json::json!({
             "server_url": "https://oort.example.com",
             "workspace_id": Uuid::from_u128(1),
-            "display_name": "성재의 MacBook",
+            "display_name": "작업실 MacBook",
             "state_path": "/tmp/momo-workd/state.json",
             "working_directory": "/tmp",
             "tools": {

@@ -133,6 +133,11 @@ mod tray;
 // 네이티브 appearance(`app_theme_set`). macOS가 아니면 둘 다 `Ok(())`다. 데스크탑 표에만 있다.
 #[cfg(desktop)]
 mod window_vibrancy;
+// Installed font family names on this Mac (#6603, 시안 8 C9 ④): zero-argument
+// CoreText family-name list (no paths, no file bytes). Private module, granted
+// only by `capabilities/fonts.json` to the local `main` webview.
+#[cfg(desktop)]
+mod installed_fonts;
 // This Mac as a work host (ADR-0188 D2 · R1, #2778): the `momo-workd` sidecar,
 // its registration and its user-only control socket. Reachable only through
 // the five `work_host_*` commands, which only `capabilities/work-host.json`
@@ -232,6 +237,7 @@ pub fn run() {
             tray::tray_status_set,
             window_vibrancy::window_vibrancy_set,
             window_vibrancy::app_theme_set,
+            installed_fonts::installed_fonts_list,
             keychain::keychain_available,
             keychain::keychain_refresh_token_handle,
             keychain::keychain_store_refresh_token,

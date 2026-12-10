@@ -309,7 +309,7 @@ async fn issue_in_tx(
             // LIVE-1 wrote this arm verbatim from the PTY path and left one
             // consequence flagged for a decision: with no controller grade, an
             // `owner_only` session had no screen for **anybody, including its
-            // owner**. 성재 settled it in the LIVE-3 wave — `owner_only` means
+            // owner**. Settled in the LIVE-3 wave (owner) — `owner_only` means
             // 「소유자만 본다」, not 「아무도 못 본다」 — so the owner is exempt
             // from the observation clause here.
             //

@@ -493,7 +493,7 @@ mod tests {
 
             for secret in [
                 "hello world",
-                "김성재",
+                "멤버 A",
                 "Review before running",
                 "@intern",
                 "general",

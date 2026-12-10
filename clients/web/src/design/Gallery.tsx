@@ -32,6 +32,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cn } from "@/design/lib/cn";
 import { setTheme, useSystemScheme, useThemeChoice } from "@/design/theme";
 import { Button } from "@/design/ui/button";
+import { IconButton } from "@/design/ui/icon-button";
 import { Calendar, TimePicker } from "@/design/ui/calendar";
 import {
   SCHEDULED_MAX_LEAD_MS,
@@ -101,7 +102,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/design/ui/popover";
-import { ListboxSelect } from "@/design/ui/listbox-select";
+import { ListboxSelect, ListboxTrigger } from "@/design/ui/listbox-select";
 import { ConfirmDialog, ConfirmStage } from "@/design/ui/confirm-dialog";
 import { useMessages } from "@/i18n/useMessages";
 import { Select } from "@/design/ui/select";
@@ -168,8 +169,6 @@ const BUTTON_STATES = INTERACTION_STATES;
 const FIELD_STATES = ["rest", "focus", "disabled"] as const;
 const SIDEBAR_STATES = ["rest", "hover", "focus"] as const;
 const CHIP_STATES = ["rest", "hover", "focus", "disabled"] as const;
-/** DS2-1 새 프리미티브의 네 상태 (#2713 수용기준: 새 프리미티브 × 4상태). */
-const PRIMITIVE_STATES = ["rest", "hover", "focus", "disabled"] as const;
 
 /**
  * 단추 종류 넷(DS-05 #6074, components.md 「단추」 절). outline 은 secondary 의 옛 이름이라
@@ -202,7 +201,14 @@ const BUTTON_KINDS = [
   },
 ] as const;
 
-/** 크기 넷과 브라우저에서 재는 높이(px). 원형 `icon` 은 너비도 같다. */
+/** 아이콘 단추 크기 셋과 한 변(px) (DS-12 #6080, components.md 「아이콘 단추」 절). */
+const ICON_BUTTON_SIZES = [
+  { size: "sm", px: 28 },
+  { size: "md", px: 32 },
+  { size: "default", px: 34 },
+] as const;
+
+/** 단추 크기 넷과 브라우저에서 재는 높이(px). 원형 `icon` 은 너비도 같다. */
 const BUTTON_SIZES = [
   { size: "sm", px: 28 },
   { size: "default", px: 38 },
@@ -298,6 +304,63 @@ function ButtonSpecGallery() {
                   </Button>
                 )}
               </Export>
+            </figure>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/** 아이콘 단추 크기 3 × 상태 6 = 18칸 + 종류 4 · 열린 툴팁 (DS-12 #6080). */
+function IconButtonSpecGallery() {
+  const t = useFormatMessage();
+  return (
+    <div data-testid="icon-button-size-state-grid">
+      <div className="pt-6">
+        <h2 className="text-title font-medium text-ink">IconButton: 크기 × 상태</h2>
+      </div>
+      {ICON_BUTTON_SIZES.map(({ size, px }) => (
+        <StateRow key={size} title={`${size} · ${px}`} states={BUTTON_STATES}>
+          {(state) => (
+            <div className="flex items-center gap-2" data-icon-button-cell={`${size}|${state}`}>
+              <Export name="IconButton">
+                <IconButton
+                  size={size}
+                  variant="ghost"
+                  label={t(state === "busy" ? "common.state.checking" : "common.action.checkAgain")}
+                  {...buttonStateProps(state)}
+                >
+                  <Search aria-hidden="true" />
+                </IconButton>
+              </Export>
+              <IconButton
+                size={size}
+                variant="default"
+                label={t(state === "busy" ? "common.state.sending" : "common.action.save")}
+                {...buttonStateProps(state)}
+              >
+                <ArrowUp aria-hidden="true" />
+              </IconButton>
+            </div>
+          )}
+        </StateRow>
+      ))}
+      <section className="flex flex-col gap-3 border-b border-line py-6" data-testid="icon-button-variants">
+        <h2 className="text-title font-medium text-ink">IconButton: 종류 · 툴팁</h2>
+        <div className="flex flex-wrap items-start gap-4 pb-8">
+          {BUTTON_KINDS.map(({ variant, label }) => (
+            <figure key={variant} className="flex flex-col items-start gap-2" data-icon-button-variant={variant}>
+              <figcaption className="text-meta text-ink-muted">{variant}</figcaption>
+              <IconButton
+                variant={variant}
+                size="default"
+                label={t(label)}
+                tooltipSide="bottom"
+                tooltipDefaultOpen={variant === "ghost"}
+              >
+                {variant === "default" ? <ArrowUp aria-hidden="true" /> : <Search aria-hidden="true" />}
+              </IconButton>
             </figure>
           ))}
         </div>
@@ -1563,24 +1626,7 @@ function GalleryBody() {
         </p>
       </section>
 
-      <StateRow title="Button icon: 원형 아이콘 버튼" states={PRIMITIVE_STATES}>
-        {(state) => (
-          <div className="flex items-center gap-2">
-            <Button type="button" size="icon" aria-label="보내기" {...controlProps(state)}>
-              <ArrowUp aria-hidden="true" />
-            </Button>
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              aria-label="검색"
-              {...controlProps(state)}
-            >
-              <Search aria-hidden="true" />
-            </Button>
-          </div>
-        )}
-      </StateRow>
+      <IconButtonSpecGallery />
 
       <section className="flex flex-col gap-3 border-b border-line py-6">
         <h2 className="text-title font-medium text-ink">신호와 주 행동</h2>
@@ -1645,21 +1691,36 @@ function GalleryBody() {
         states={FIELD_STATES}
         note="앱이 목록을 그리는 선택 칸. 열린 목록은 Popover 판이다."
       >
-        {(state) => (
-          <Export name="ListboxSelect">
-            <ListboxSelect
-              aria-label="갤러리 목록 선택"
-              {...controlProps(state)}
-              value="hermes"
-              placeholder="고르세요"
-              onValueChange={() => undefined}
-              options={[
-                { value: "hermes", label: "hermes-agent" },
-                { value: "mini", label: "hermes-agent-mini", hint: "더 가벼워요" },
-              ]}
-            />
-          </Export>
-        )}
+        {(state) => {
+          const listLabel = "갤러리 목록 선택";
+          const primaryLabel = "hermes-agent";
+          return (
+            <div className="flex w-full min-w-0 flex-col gap-2">
+              <Export name="ListboxSelect">
+                <ListboxSelect
+                  aria-label={listLabel}
+                  {...controlProps(state)}
+                  value="hermes"
+                  placeholder="고르세요"
+                  onValueChange={() => undefined}
+                  options={[
+                    { value: "hermes", label: primaryLabel },
+                    { value: "mini", label: "hermes-agent-mini", hint: "더 가벼워요" },
+                  ]}
+                />
+              </Export>
+              <Export name="ListboxTrigger">
+                <ListboxTrigger
+                  aria-label={listLabel}
+                  {...controlProps(state)}
+                  open={false}
+                  hasValue
+                  displayText={primaryLabel}
+                />
+              </Export>
+            </div>
+          );
+        }}
       </StateRow>
 
       <ListboxSelectGallery />

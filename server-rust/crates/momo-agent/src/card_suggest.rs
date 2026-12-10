@@ -1029,14 +1029,14 @@ mod tests {
         assert!(!output.contains('`'), "{output}");
         assert!(output.contains("「Claude 구독 연결」"));
         assert_eq!(
-            suggestion_tool_output("곽성재", "내 AI 계정 연결", "ai.connect"),
-            "곽성재님에게 「내 AI 계정 연결」 카드를 보냈어요. 연결은 그 사람이 카드에서 직접 해요."
+            suggestion_tool_output("멤버 A", "내 AI 계정 연결", "ai.connect"),
+            "멤버 A님에게 「내 AI 계정 연결」 카드를 보냈어요. 연결은 그 사람이 카드에서 직접 해요."
         );
         // A settings card connects nothing — its sentence does not say so.
-        let opened = suggestion_tool_output("곽성재", "알림 설정 열기", "settings.open");
+        let opened = suggestion_tool_output("멤버 A", "알림 설정 열기", "settings.open");
         assert_eq!(
             opened,
-            "곽성재님에게 「알림 설정 열기」 카드를 보냈어요. 열지는 그 사람이 카드에서 직접 정해요."
+            "멤버 A님에게 「알림 설정 열기」 카드를 보냈어요. 열지는 그 사람이 카드에서 직접 정해요."
         );
         assert!(!opened.contains("연결"), "{opened}");
     }

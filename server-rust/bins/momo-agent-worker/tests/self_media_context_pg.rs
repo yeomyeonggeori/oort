@@ -165,7 +165,7 @@ async fn seed(su: &PgPool) -> Tenant {
         .await
         .expect("workspace");
     for (id, kind, display) in [
-        (t.human_id, "human", "성재"),
+        (t.human_id, "human", "멤버 A"),
         (t.agent_id, "agent", "hermes"),
     ] {
         sqlx::query(
@@ -286,7 +286,7 @@ async fn enqueue_mention(
                     "recent_messages": [{
                         "message_id": sent.message.id, "channel_id": channel_id,
                         "seq": sent.message.seq, "author_member_id": human,
-                        "author_kind": "human", "author_display": "성재",
+                        "author_kind": "human", "author_display": "멤버 A",
                         "type": "text", "body": body,
                     }],
                     "max_output_tokens": 256,

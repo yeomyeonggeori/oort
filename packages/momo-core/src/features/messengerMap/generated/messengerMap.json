@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "c9363d2b8e96737f15d2c7bc2c1c1509ce0efef0edc8b6da98116025c0677472",
+  "revision": "8076941b14f17fedeec4554fc0d9be17397e85734dec61beaaf6b42b6bf30a0c",
   "categories": [
     "commands",
     "settings",
@@ -62,7 +62,7 @@
     }
   ],
   "toc": {
-    "revision": "c9363d2b8e96737f15d2c7bc2c1c1509ce0efef0edc8b6da98116025c0677472",
+    "revision": "8076941b14f17fedeec4554fc0d9be17397e85734dec61beaaf6b42b6bf30a0c",
     "categories": [
       {
         "category": "commands",
@@ -82,7 +82,7 @@
     ]
   },
   "index": {
-    "revision": "c9363d2b8e96737f15d2c7bc2c1c1509ce0efef0edc8b6da98116025c0677472",
+    "revision": "8076941b14f17fedeec4554fc0d9be17397e85734dec61beaaf6b42b6bf30a0c",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -4483,7 +4483,7 @@
         "section": "appearance",
         "card": "font",
         "anchors": [
-          "font-mono-input"
+          "font-mono-picker"
         ],
         "shape": {
           "kind": "fontName",
@@ -4519,7 +4519,7 @@
         "section": "appearance",
         "card": "font",
         "anchors": [
-          "font-sans-input"
+          "font-sans-picker"
         ],
         "shape": {
           "kind": "fontName",

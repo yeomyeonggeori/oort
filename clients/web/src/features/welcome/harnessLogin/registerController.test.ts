@@ -107,9 +107,9 @@ describe("Claude: 등록 → 앱이 CLI 연결 → 끝", () => {
   it("이름을 고쳤으면 그 handle을 보낸다", async () => {
     const { d, calls } = deps();
     const c = createRegisterController("claude", "kim-claude", d);
-    c.setHandle("@SJ-Bot");
+    c.setHandle("@Team-Bot");
     await c.submit();
-    expect(calls.register.mock.calls[0]![0].handle).toBe("sj-bot");
+    expect(calls.register.mock.calls[0]![0].handle).toBe("team-bot");
   });
 
   it("셸이 연결하지 못하면 수동 단계로 가고, 값을 다른 길로 보내지 않는다", async () => {

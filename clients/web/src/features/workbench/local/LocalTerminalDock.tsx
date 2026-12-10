@@ -121,7 +121,7 @@ import {
   toggleDockFullscreen,
   useDockState,
 } from "./dockState";
-import { Tooltip } from "@/design/ui/tooltip";
+import { IconButton } from "@/design/ui/icon-button";
 
 // Reading this as: 로컬 터미널 도크(⌃`) for internal team users on Tauri desktop,
 // density 7/10, motion 0/10.
@@ -1264,7 +1264,7 @@ function useSyncSessions(sessions: LocalSessions) {
   return useSyncExternalStore(sessions.subscribe, sessions.getSnapshot, sessions.getSnapshot);
 }
 
-type DockIconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> & {
+type DockIconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children" | "aria-label" | "title"> & {
   label: string;
   keycap: string;
   aria: string;
@@ -1279,20 +1279,20 @@ const DockIconButton = forwardRef<HTMLButtonElement, DockIconButtonProps>(functi
   ref
 ) {
   return (
-    <Tooltip label={`${label} (${keycap})`} side="top">
-      <button
-        ref={ref}
-        type="button"
-        aria-label={label}
-        aria-keyshortcuts={aria}
-        aria-pressed={pressed}
-        data-testid={testId}
-        className="inline-flex size-control-sm shrink-0 items-center justify-center rounded-md text-ink-muted press hover:bg-surface-hover hover:text-ink focus-visible:focus-ring [&_svg]:size-4"
-        {...rest}
-      >
-        {children}
-      </button>
-    </Tooltip>
+    <IconButton
+      ref={ref}
+      size="sm"
+      label={label}
+      tooltip={`${label} (${keycap})`}
+      tooltipSide="top"
+      aria-keyshortcuts={aria}
+      aria-pressed={pressed}
+      data-testid={testId}
+      className="rounded-md text-ink-muted hover:text-ink"
+      {...rest}
+    >
+      {children}
+    </IconButton>
   );
 });
 

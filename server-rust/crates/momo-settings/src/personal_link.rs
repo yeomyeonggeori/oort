@@ -1,5 +1,5 @@
 //! Personal API keys — an owner-scoped BYOK (migration 117, ADR-0147 증보
-//! 2026-10-03, 성재 결재 2026-10-03).
+//! 2026-10-03, owner 결재 2026-10-03).
 //!
 //! The organisation (a workspace admin) issues one provider API key to one
 //! person. Only that person's own `owner_only` agent (`agent.uses_owner_key`)

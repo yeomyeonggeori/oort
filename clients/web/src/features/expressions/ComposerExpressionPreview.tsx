@@ -2,6 +2,7 @@ import type { KeyboardEvent } from "react";
 import { X } from "lucide-react";
 import { composerKeyIntent, isComposingEvent } from "@momo/core/features/chat/composerKeys";
 import type { Expression } from "@momo/core/features/expressions/types";
+import { IconButton } from "@/design/ui/icon-button";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { ExpressionImage } from "./ExpressionImage";
 
@@ -80,15 +81,15 @@ export function ComposerExpressionPreview({
         ) : (
           <ExpressionImage item={expression} size="large" />
         )}
-        <button
-          type="button"
-          aria-label={cancelLabel}
-          className="tap-target flex size-control-sm shrink-0 items-center justify-center rounded-full text-ink-muted press hover:bg-surface-hover hover:text-ink focus-visible:focus-ring"
+        <IconButton
+          size="sm"
+          label={cancelLabel}
+          className="tap-target text-ink-muted hover:text-ink"
           onClick={onCancel}
           data-testid={cancelTestId}
         >
           <X className="size-4" aria-hidden="true" />
-        </button>
+        </IconButton>
       </div>
     </div>
   );

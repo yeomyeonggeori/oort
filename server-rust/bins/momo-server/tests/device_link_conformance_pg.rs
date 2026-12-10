@@ -383,7 +383,7 @@ async fn redeem(
         .header("host", host)
         .json(&json!({
             "token": token,
-            "device": { "name": "Seongjae iPhone", "platform": "ios" },
+            "device": { "name": "Member A iPhone", "platform": "ios" },
         }));
     if let Some(proto) = forwarded_proto {
         request = request.header("x-forwarded-proto", proto);
