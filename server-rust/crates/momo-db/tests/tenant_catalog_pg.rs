@@ -307,6 +307,123 @@ async fn the_real_database_locks_down_agent_classification_backfill_function() {
     }
 }
 
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pgvector/pg18 DB"]
+async fn the_real_database_locks_down_agent_team_memory_grant_table() {
+    let _guard = lock().await;
+    let pool = pool().await;
+
+    let (rls_enabled, rls_forced): (bool, bool) = sqlx::query_as(
+        "SELECT c.relrowsecurity, c.relforcerowsecurity \
+           FROM pg_class c \
+           JOIN pg_namespace n ON n.oid = c.relnamespace \
+          WHERE n.nspname = 'public' AND c.relname = 'agent_team_memory_grant'",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("agent_team_memory_grant table must exist in public schema");
+    assert!(
+        rls_enabled && rls_forced,
+        "agent_team_memory_grant must have ENABLE and FORCE ROW LEVEL SECURITY"
+    );
+
+    let policies: Vec<String> = sqlx::query_scalar(
+        "SELECT polname::text FROM pg_policy \
+          WHERE polrelid = 'public.agent_team_memory_grant'::regclass \
+          ORDER BY polname",
+    )
+    .fetch_all(&pool)
+    .await
+    .expect("list policies on agent_team_memory_grant");
+    assert_eq!(
+        policies,
+        vec!["ws_isolation".to_string()],
+        "agent_team_memory_grant must carry exactly ws_isolation"
+    );
+
+    for priv_name in [
+        "SELECT",
+        "INSERT",
+        "UPDATE",
+        "DELETE",
+        "TRUNCATE",
+        "REFERENCES",
+        "TRIGGER",
+    ] {
+        let public_has: bool = sqlx::query_scalar(
+            "SELECT has_table_privilege('public', 'public.agent_team_memory_grant', $1)",
+        )
+        .bind(priv_name)
+        .fetch_one(&pool)
+        .await
+        .expect("check PUBLIC table privilege");
+        assert!(
+            !public_has,
+            "PUBLIC must not hold {priv_name} on agent_team_memory_grant (#6668)"
+        );
+    }
+
+    for role in [
+        "momo_app",
+        "momo_relay",
+        "momo_worker",
+        "momo_notifier",
+        "momo_platform_admin",
+        "momo_helper_read",
+        "momo_memory",
+    ] {
+        let role_exists: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)")
+                .bind(role)
+                .fetch_one(&pool)
+                .await
+                .expect("check role existence");
+        if !role_exists {
+            continue;
+        }
+        for priv_name in [
+            "SELECT",
+            "INSERT",
+            "UPDATE",
+            "DELETE",
+            "TRUNCATE",
+            "REFERENCES",
+            "TRIGGER",
+        ] {
+            let expected = role == APP_ROLE && matches!(priv_name, "SELECT" | "INSERT" | "UPDATE");
+            let has: bool = sqlx::query_scalar(
+                "SELECT has_table_privilege($1, 'public.agent_team_memory_grant', $2)",
+            )
+            .bind(role)
+            .bind(priv_name)
+            .fetch_one(&pool)
+            .await
+            .expect("check role table privilege");
+            assert_eq!(
+                has, expected,
+                "role {role} privilege {priv_name} on agent_team_memory_grant: expected {expected}, got {has}"
+            );
+        }
+    }
+
+    // Zero new BYPASSRLS roles: only the documented background/platform exceptions may hold BYPASSRLS.
+    let unexpected_bypassrls: Vec<String> = sqlx::query_scalar(
+        "SELECT rolname::text FROM pg_roles \
+          WHERE rolbypassrls \
+            AND NOT rolsuper \
+            AND rolname NOT IN ('momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin') \
+            AND rolname NOT LIKE 'pg\\_%' \
+          ORDER BY rolname",
+    )
+    .fetch_all(&pool)
+    .await
+    .expect("check BYPASSRLS roles");
+    assert!(
+        unexpected_bypassrls.is_empty(),
+        "zero new BYPASSRLS roles allowed (#6668): {unexpected_bypassrls:?}"
+    );
+}
+
 // ------------------------------------------------------- negative controls ---
 
 const GOOD_TABLE: &str =

@@ -8,6 +8,8 @@
 
 #[path = "unit_suite/agent_port_transport.rs"]
 mod agent_port_transport;
+#[path = "unit_suite/agent_team_memory_grant_gates.rs"]
+mod agent_team_memory_grant_gates;
 #[path = "unit_suite/ai_hub_read_contract.rs"]
 mod ai_hub_read_contract;
 #[path = "unit_suite/app_catalog_contract.rs"]

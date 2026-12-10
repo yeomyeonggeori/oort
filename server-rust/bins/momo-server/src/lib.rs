@@ -2384,6 +2384,23 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/expression-grants",
             get(routes::expression_grants::list),
         )
+        // #6668 (ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 · R56) — per-agent team memory
+        // read grants: admin eligible list, per-agent status read, admin grant/revoke, and owner
+        // opt-out/resume. Full person app session only; absent from agent/dev/work-host allow-lists.
+        .route(
+            "/v1/workspaces/{ws}/memory/agent-grants",
+            get(routes::agent_team_memory_grants::list),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/team-memory-grant",
+            get(routes::agent_team_memory_grants::get)
+                .put(routes::agent_team_memory_grants::grant)
+                .delete(routes::agent_team_memory_grants::revoke),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/team-memory-grant/owner-opt-out",
+            put(routes::agent_team_memory_grants::put_owner_opt_out),
+        )
         .route(
             "/v1/workspaces/{ws}/agents/{agent}/provider-pin",
             get(routes::agent_provider_pin::get).put(routes::agent_provider_pin::put),

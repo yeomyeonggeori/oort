@@ -15,6 +15,8 @@ pub mod agent_port_oauth;
 pub mod agent_port_tools;
 pub mod agent_provider_pin;
 pub mod agent_runs;
+/// ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 · R56 (#6668) — per-agent team memory grants.
+pub mod agent_team_memory_grants;
 pub mod agent_uploads;
 pub mod agents;
 pub mod app_notice;

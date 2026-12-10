@@ -930,12 +930,13 @@ mod tests {
     /// 211 (#6575 · ADR-0225 증보 2026-11-30 I1 · I3 후속): 채널 아이콘 CHECK를 종류 값과 종류별 키 집합까지 조임. 새 테넌트 표 없음.
     /// 212 is #6517's workspace-admin vault status read (ADR-0228 D5): a least-privilege definer role with column-level SELECT and one read function; no new tenant table.
     /// 213 (#6599 · ADR-0225 증보 후속 3): 채널 아이콘 CHECK에 닮은꼴 이모지 거절 · 태그 깃발 셋 한정 · 정규 UUID를 더함. 새 테넌트 표 없음.
+    /// 214 (#6668 · ADR-0196/0229): 에이전트별 팀 기억 허용 값 표(RLS FORCE, 관리자 허용 + 주인 끄기).)
     #[test]
-    fn discovers_contiguous_migrations_001_to_213() {
+    fn discovers_contiguous_migrations_001_to_214() {
         let dir = default_migrations_dir();
         let migrations = discover_migrations(&dir).expect("migrations directory readable");
 
-        let expected: Vec<i64> = (1..=213).collect();
+        let expected: Vec<i64> = (1..=214).collect();
         let found: Vec<i64> = migrations
             .iter()
             .map(|migration| migration.version)
@@ -943,7 +944,7 @@ mod tests {
         assert_eq!(
             found,
             expected,
-            "expected contiguous 001..=213 under {}",
+            "expected contiguous 001..=214 under {}",
             dir.display()
         );
         assert!(migrations.first().unwrap().name.starts_with("001_init"));
@@ -951,7 +952,7 @@ mod tests {
             .last()
             .unwrap()
             .name
-            .starts_with("213_channel_icon_check_lookalikes"));
+            .starts_with("214_agent_team_memory_grant"));
     }
 
     #[test]
