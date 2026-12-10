@@ -3028,17 +3028,23 @@ export const messageKeys = [
   "onboarding.phoneAiTeam.savedDate",
   "onboarding.phoneAiTeam.shortDate",
   "onboarding.phoneAiTeam.statusLabel",
+  "onboarding.phoneFinish.macAgentDetail",
+  "onboarding.phoneFinish.macAgentTitle",
+  "onboarding.phoneFinish.notificationsOff",
+  "onboarding.phoneFinish.notificationsOn",
+  "onboarding.phoneFinish.start",
+  "onboarding.phoneFinish.title",
+  "onboarding.phoneHome.agentAnswersWhenMacOn",
+  "onboarding.phoneHome.macAgentClose",
+  "onboarding.phoneHome.macAgentDetail",
   "onboarding.phoneNotifications.always",
   "onboarding.phoneNotifications.alwaysAccessibility",
   "onboarding.phoneNotifications.approval",
   "onboarding.phoneNotifications.approvalNote",
-  "onboarding.phoneNotifications.declinedDetail",
-  "onboarding.phoneNotifications.declinedLine",
   "onboarding.phoneNotifications.mentions",
   "onboarding.phoneNotifications.permissionDetail",
   "onboarding.phoneNotifications.permissionHint",
   "onboarding.phoneNotifications.question",
-  "onboarding.phoneNotifications.start",
   "onboarding.phoneNotificationSample.approvalBody",
   "onboarding.phoneNotificationSample.author",
   "onboarding.phoneNotificationSample.mentionBody",
@@ -9571,19 +9577,25 @@ export const argumentSpecs = {
   "onboarding.phoneAiTeam.statusLabel": {
     "status": "string"
   },
+  "onboarding.phoneFinish.macAgentDetail": {},
+  "onboarding.phoneFinish.macAgentTitle": {},
+  "onboarding.phoneFinish.notificationsOff": {},
+  "onboarding.phoneFinish.notificationsOn": {},
+  "onboarding.phoneFinish.start": {},
+  "onboarding.phoneFinish.title": {},
+  "onboarding.phoneHome.agentAnswersWhenMacOn": {},
+  "onboarding.phoneHome.macAgentClose": {},
+  "onboarding.phoneHome.macAgentDetail": {},
   "onboarding.phoneNotifications.always": {},
   "onboarding.phoneNotifications.alwaysAccessibility": {
     "label": "string"
   },
   "onboarding.phoneNotifications.approval": {},
   "onboarding.phoneNotifications.approvalNote": {},
-  "onboarding.phoneNotifications.declinedDetail": {},
-  "onboarding.phoneNotifications.declinedLine": {},
   "onboarding.phoneNotifications.mentions": {},
   "onboarding.phoneNotifications.permissionDetail": {},
   "onboarding.phoneNotifications.permissionHint": {},
   "onboarding.phoneNotifications.question": {},
-  "onboarding.phoneNotifications.start": {},
   "onboarding.phoneNotificationSample.approvalBody": {},
   "onboarding.phoneNotificationSample.author": {},
   "onboarding.phoneNotificationSample.mentionBody": {},
@@ -16111,17 +16123,23 @@ export interface MessageArgs {
   "onboarding.phoneAiTeam.savedDate": { date: string; mask: string };
   "onboarding.phoneAiTeam.shortDate": { day: string; month: string };
   "onboarding.phoneAiTeam.statusLabel": { status: string };
+  "onboarding.phoneFinish.macAgentDetail": Record<string, never>;
+  "onboarding.phoneFinish.macAgentTitle": Record<string, never>;
+  "onboarding.phoneFinish.notificationsOff": Record<string, never>;
+  "onboarding.phoneFinish.notificationsOn": Record<string, never>;
+  "onboarding.phoneFinish.start": Record<string, never>;
+  "onboarding.phoneFinish.title": Record<string, never>;
+  "onboarding.phoneHome.agentAnswersWhenMacOn": Record<string, never>;
+  "onboarding.phoneHome.macAgentClose": Record<string, never>;
+  "onboarding.phoneHome.macAgentDetail": Record<string, never>;
   "onboarding.phoneNotifications.always": Record<string, never>;
   "onboarding.phoneNotifications.alwaysAccessibility": { label: string };
   "onboarding.phoneNotifications.approval": Record<string, never>;
   "onboarding.phoneNotifications.approvalNote": Record<string, never>;
-  "onboarding.phoneNotifications.declinedDetail": Record<string, never>;
-  "onboarding.phoneNotifications.declinedLine": Record<string, never>;
   "onboarding.phoneNotifications.mentions": Record<string, never>;
   "onboarding.phoneNotifications.permissionDetail": Record<string, never>;
   "onboarding.phoneNotifications.permissionHint": Record<string, never>;
   "onboarding.phoneNotifications.question": Record<string, never>;
-  "onboarding.phoneNotifications.start": Record<string, never>;
   "onboarding.phoneNotificationSample.approvalBody": Record<string, never>;
   "onboarding.phoneNotificationSample.author": Record<string, never>;
   "onboarding.phoneNotificationSample.mentionBody": Record<string, never>;

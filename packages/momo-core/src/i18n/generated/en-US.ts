@@ -24162,6 +24162,60 @@ export const catalog: MessageCatalog = {
       "value": "status"
     }
   ],
+  "onboarding.phoneFinish.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "Once connected in the Mac app, you can call them from your phone too."
+    }
+  ],
+  "onboarding.phoneFinish.macAgentTitle": [
+    {
+      "type": 0,
+      "value": "Connect agents in the Mac app"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOff": [
+    {
+      "type": 0,
+      "value": "Turn on notifications in Profile › Notifications"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOn": [
+    {
+      "type": 0,
+      "value": "Notifications allowed"
+    }
+  ],
+  "onboarding.phoneFinish.start": [
+    {
+      "type": 0,
+      "value": "Start using oort"
+    }
+  ],
+  "onboarding.phoneFinish.title": [
+    {
+      "type": 0,
+      "value": "You're all set"
+    }
+  ],
+  "onboarding.phoneHome.agentAnswersWhenMacOn": [
+    {
+      "type": 0,
+      "value": "Replies while your Mac is on"
+    }
+  ],
+  "onboarding.phoneHome.macAgentClose": [
+    {
+      "type": 0,
+      "value": "Dismiss agent connection tip"
+    }
+  ],
+  "onboarding.phoneHome.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "Agents you connect in the Mac app show up here."
+    }
+  ],
   "onboarding.phoneNotifications.always": [
     {
       "type": 0,
@@ -24190,18 +24244,6 @@ export const catalog: MessageCatalog = {
       "value": "Respond from the Lock Screen"
     }
   ],
-  "onboarding.phoneNotifications.declinedDetail": [
-    {
-      "type": 0,
-      "value": "You can turn them on in Profile › Notifications."
-    }
-  ],
-  "onboarding.phoneNotifications.declinedLine": [
-    {
-      "type": 0,
-      "value": "Start without notifications."
-    }
-  ],
   "onboarding.phoneNotifications.mentions": [
     {
       "type": 0,
@@ -24224,12 +24266,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Which notifications would you like to receive?"
-    }
-  ],
-  "onboarding.phoneNotifications.start": [
-    {
-      "type": 0,
-      "value": "Get started"
     }
   ],
   "onboarding.phoneNotificationSample.approvalBody": [

@@ -21837,6 +21837,60 @@ export const catalog: MessageCatalog = {
       "value": "status"
     }
   ],
+  "onboarding.phoneFinish.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "맥 앱에서 연결하면 폰에서도 부를 수 있어요."
+    }
+  ],
+  "onboarding.phoneFinish.macAgentTitle": [
+    {
+      "type": 0,
+      "value": "에이전트 연결은 맥 앱에서"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOff": [
+    {
+      "type": 0,
+      "value": "알림은 프로필 › 알림에서 켜요"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOn": [
+    {
+      "type": 0,
+      "value": "알림 허용됨"
+    }
+  ],
+  "onboarding.phoneFinish.start": [
+    {
+      "type": 0,
+      "value": "oort 시작하기"
+    }
+  ],
+  "onboarding.phoneFinish.title": [
+    {
+      "type": 0,
+      "value": "준비됐어요"
+    }
+  ],
+  "onboarding.phoneHome.agentAnswersWhenMacOn": [
+    {
+      "type": 0,
+      "value": "맥이 켜져 있을 때 답해요"
+    }
+  ],
+  "onboarding.phoneHome.macAgentClose": [
+    {
+      "type": 0,
+      "value": "에이전트 연결 안내 닫기"
+    }
+  ],
+  "onboarding.phoneHome.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "맥 앱에서 연결하면 여기에 나타나요."
+    }
+  ],
   "onboarding.phoneNotifications.always": [
     {
       "type": 0,
@@ -21865,18 +21919,6 @@ export const catalog: MessageCatalog = {
       "value": "잠금 화면에서 바로"
     }
   ],
-  "onboarding.phoneNotifications.declinedDetail": [
-    {
-      "type": 0,
-      "value": "프로필 › 알림에서 켤 수 있어요."
-    }
-  ],
-  "onboarding.phoneNotifications.declinedLine": [
-    {
-      "type": 0,
-      "value": "알림 없이 시작해요."
-    }
-  ],
   "onboarding.phoneNotifications.mentions": [
     {
       "type": 0,
@@ -21899,12 +21941,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "어떤 알림을 받을까요?"
-    }
-  ],
-  "onboarding.phoneNotifications.start": [
-    {
-      "type": 0,
-      "value": "시작하기"
     }
   ],
   "onboarding.phoneNotificationSample.approvalBody": [

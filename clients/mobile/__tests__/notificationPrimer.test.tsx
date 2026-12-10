@@ -37,26 +37,27 @@ import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
 import {slopTo, TOUCH_TARGET} from '../src/design/tokens';
-import {KOMETTO_EXPRESSION_ASSETS} from '../src/features/onboarding/komettoExpressions';
 import {NotificationPrimerGate} from '../src/features/onboarding/NotificationPrimer';
 import {
   isNotifyPrimerHeld,
+  isPhoneOnboardingHeld,
   NOTIFY_ALWAYS_LABEL_KEY,
   NOTIFY_APPROVAL_NOTE_KEY,
   NOTIFY_APPROVE_BUTTON_KEY,
   NOTIFY_CONTINUE_LABEL_KEY,
-  NOTIFY_DECLINED_DETAIL_KEY,
-  NOTIFY_DECLINED_LABEL_KEY,
-  NOTIFY_DECLINED_LINE_KEY,
   NOTIFY_DETAIL_KEY,
   NOTIFY_LINE_KEY,
   NOTIFY_MENTION_LABEL_KEY,
   NOTIFY_REJECT_BUTTON_KEY,
   NOTIFY_SAMPLES as NOTIFY_SAMPLE_KEYS,
   noteConnectRoute,
+  PHONE_FINISH_NOTIFY_OFF_KEY,
+  PHONE_FINISH_START_KEY,
   resetConnectRoute,
   shouldAskNotifications,
 } from '../src/features/onboarding/phoneFlow';
+import {resetPhoneOnboardingMarksForTest} from '../src/features/onboarding/phoneOnboardingMarks';
+import {__setNonSecretStore} from '../src/storage/kv';
 import {PUSH_CATEGORY} from '../src/push/contract';
 import {pushCategoryActions} from '../src/push/categories';
 import PushProvider from '../src/push/PushProvider';
@@ -70,9 +71,8 @@ const NOTIFY_ALWAYS_LABEL = formatIsolatedKoreanMessage(NOTIFY_ALWAYS_LABEL_KEY)
 const NOTIFY_APPROVAL_NOTE = formatIsolatedKoreanMessage(NOTIFY_APPROVAL_NOTE_KEY);
 const NOTIFY_APPROVE_BUTTON = formatIsolatedKoreanMessage(NOTIFY_APPROVE_BUTTON_KEY);
 const NOTIFY_CONTINUE_LABEL = formatIsolatedKoreanMessage(NOTIFY_CONTINUE_LABEL_KEY);
-const NOTIFY_DECLINED_DETAIL = formatIsolatedKoreanMessage(NOTIFY_DECLINED_DETAIL_KEY);
-const NOTIFY_DECLINED_LABEL = formatIsolatedKoreanMessage(NOTIFY_DECLINED_LABEL_KEY);
-const NOTIFY_DECLINED_LINE = formatIsolatedKoreanMessage(NOTIFY_DECLINED_LINE_KEY);
+const PHONE_FINISH_NOTIFY_OFF = formatIsolatedKoreanMessage(PHONE_FINISH_NOTIFY_OFF_KEY);
+const PHONE_FINISH_START = formatIsolatedKoreanMessage(PHONE_FINISH_START_KEY);
 const NOTIFY_DETAIL = formatIsolatedKoreanMessage(NOTIFY_DETAIL_KEY);
 const NOTIFY_LINE = formatIsolatedKoreanMessage(NOTIFY_LINE_KEY);
 const NOTIFY_MENTION_LABEL = formatIsolatedKoreanMessage(NOTIFY_MENTION_LABEL_KEY);
@@ -195,7 +195,18 @@ function installFetch(): void {
 
 const patches = () => server.calls.filter(call => call.method === 'PATCH');
 
+function memoryStore() {
+  const map = new Map<string, string>();
+  return {
+    getString: (key: string) => map.get(key),
+    set: (key: string, value: string) => void map.set(key, String(value)),
+    remove: (key: string) => map.delete(key),
+  };
+}
+
 beforeEach(() => {
+  __setNonSecretStore(memoryStore());
+  resetPhoneOnboardingMarksForTest();
   __resetSessionStore();
   __resetServerBaseCache();
   resetConnectRoute();
@@ -594,72 +605,80 @@ describe('작업 끝남 스위치 → push-kinds (ADR-0204 D4)', () => {
   });
 });
 
-describe('거부 뒤 안내 (ADR-0204 D4)', () => {
+describe('거부 뒤 → P3 「준비됐어요」 (ADR-0204 D4 → ADR-0193 증보 2026-12-10 D27, #6785)', () => {
+  // 예전의 「거부 뒤 안내」 한 장(같은 자리에서 「프로필 › 알림에서 켤 수 있어요」 + [시작하기])은 없어졌다. 그 말은 다음 장
+  // P3의 알림 한 줄이 한다. 아래 단정은 예전 다섯 단정을 P3에서 다시 잰 것이다(같은 말 · 버튼 하나 · 붙든 자리 · 다시 묻지
+  // 않음 · 키 시트 붙들기). 새로 들어온 실행이어야 P3이 선다 — 연결 화면이 켜는 칸(`noteConnectRoute`)을 켠다.
   async function declineInThePrompt() {
+    noteConnectRoute('signIn');
     requestPermissions.mockResolvedValue(settings('denied', DENIED));
     await mountPrimer();
     await act(async () => {
       fireEvent.press(screen.getByTestId('notify-primer-continue'));
     });
-    await waitFor(() => expect(screen.getByTestId('notify-declined')).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId('phone-finish')).toBeTruthy());
   }
 
-  it('after 「허용 안 함」 the same screen says where to turn it on, with one button', async () => {
+  it('after 「허용 안 함」 P3 says where to turn it on — once, with one button — and the old note page is gone', async () => {
     await declineInThePrompt();
-    expect(screen.getByText(NOTIFY_DECLINED_LINE)).toBeTruthy();
-    expect(screen.getByTestId('kometto-guide-detail')).toHaveTextContent(
-      NOTIFY_DECLINED_DETAIL,
-    );
-    expect(NOTIFY_DECLINED_DETAIL).toContain('프로필 › 알림에서 켤 수 있어요');
-    // 종류 목록과 스위치는 걷혔다. 버튼은 하나이고 [시작하기]다.
+    expect(screen.queryByTestId('notify-declined')).toBeNull();
+    expect(screen.queryByTestId('notify-primer')).toBeNull();
+    expect(screen.getByTestId('phone-finish-notify-off')).toHaveTextContent(PHONE_FINISH_NOTIFY_OFF);
+    expect(PHONE_FINISH_NOTIFY_OFF).toBe('알림은 프로필 › 알림에서 켜요');
+    // 같은 말은 한 번뿐이다.
+    expect(screen.getAllByText(PHONE_FINISH_NOTIFY_OFF)).toHaveLength(1);
+    // 종류 목록과 스위치는 걷혔다. 버튼은 하나이고 「oort 시작하기」다.
     expect(screen.queryByTestId('notify-kind-approval')).toBeNull();
     expect(screen.queryByRole('switch')).toBeNull();
     const buttons = screen.getAllByRole('button');
     expect(buttons).toHaveLength(1);
-    expect(buttons[0]).toHaveTextContent(NOTIFY_DECLINED_LABEL);
+    expect(buttons[0]).toHaveTextContent(PHONE_FINISH_START);
     expect(screen.queryByTestId('notify-primer-continue')).toBeNull();
     // 창은 한 번만 떴다.
     expect(requestPermissions).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps 「시작하기」 in the same pinned place as 「계속」 was', async () => {
+  it('keeps 「oort 시작하기」 in the same pinned place as 「계속」 was', async () => {
     await declineInThePrompt();
     const scroll = screen.UNSAFE_getByType(ScrollView);
-    expect(within(scroll).queryByTestId('notify-declined-continue')).toBeNull();
-    expect(screen.getByTestId('notify-declined-continue')).toBeTruthy();
+    expect(within(scroll).queryByTestId('phone-finish-start')).toBeNull();
+    expect(screen.getByTestId('phone-finish-start')).toBeTruthy();
   });
 
-  it('the face turns sleepy (the 「skipped」 row of the D11 table)', async () => {
+  it('P3 draws the named objet slot, not Kometto (ADR-0193 증보 D22)', async () => {
     await declineInThePrompt();
-    expect(screen.getByTestId('kometto-face-current', HIDDEN).props.source).toBe(
-      KOMETTO_EXPRESSION_ASSETS.sleepy,
-    );
+    expect(screen.getByTestId('objet-flag', HIDDEN)).toBeTruthy();
+    expect(screen.queryByTestId('kometto-guide')).toBeNull();
+    expect(screen.queryByTestId('kometto-face-current', HIDDEN)).toBeNull();
   });
 
-  it('「시작하기」 closes it and the app is all there is', async () => {
+  it('「oort 시작하기」 closes it and the app is all there is', async () => {
     await declineInThePrompt();
-    fireEvent.press(screen.getByTestId('notify-declined-continue'));
-    await waitFor(() => expect(screen.queryByTestId('notify-declined')).toBeNull());
+    fireEvent.press(screen.getByTestId('phone-finish-start'));
+    await waitFor(() => expect(screen.queryByTestId('phone-finish')).toBeNull());
     expect(screen.queryByTestId('notify-primer')).toBeNull();
     // 거부했다고 다시 묻지 않는다.
     expect(requestPermissions).toHaveBeenCalledTimes(1);
   });
 
-  it('holds the key-link sheet from the moment 「계속」 is pressed until the note is closed', async () => {
+  it('holds the key-link sheet from the moment 「계속」 is pressed until P3 is closed', async () => {
+    noteConnectRoute('signIn');
     requestPermissions.mockResolvedValue(settings('denied', DENIED));
     await mountPrimer();
     expect(isNotifyPrimerHeld()).toBe(false);
     await act(async () => {
       fireEvent.press(screen.getByTestId('notify-primer-continue'));
     });
-    await waitFor(() => expect(screen.getByTestId('notify-declined')).toBeTruthy());
-    expect(isNotifyPrimerHeld()).toBe(true);
-    fireEvent.press(screen.getByTestId('notify-declined-continue'));
-    await waitFor(() => expect(isNotifyPrimerHeld()).toBe(false));
+    await waitFor(() => expect(screen.getByTestId('phone-finish')).toBeTruthy());
+    // M3의 칸은 답을 받으면 내려가고, P3의 칸이 이어서 붙든다.
+    expect(isPhoneOnboardingHeld()).toBe(true);
+    fireEvent.press(screen.getByTestId('phone-finish-start'));
+    await waitFor(() => expect(isPhoneOnboardingHeld()).toBe(false));
   });
 
   it('lets go of the key-link sheet when the app is signed out of the way', async () => {
-    requestPermissions.mockResolvedValue(settings('denied', DENIED));
+    // iOS 창이 떠 있는 동안(답이 아직 없다) 앱이 내려간다. 답을 받으면 M3의 칸은 스스로 내려가므로, 답이 오지 않는 창으로 잰다.
+    requestPermissions.mockImplementation(() => new Promise(() => {}));
     await mountPrimer();
     await act(async () => {
       fireEvent.press(screen.getByTestId('notify-primer-continue'));

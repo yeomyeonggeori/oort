@@ -5,16 +5,17 @@ import type {PlainMessageKey} from '@momo/core/i18n';
 // 폰은 새 단계를 만들지 않는다(§6). 같은 연결 경로의 겉만 나눈다.
 //
 //   M0 환영 ──[QR 찍기]──> M1 스캔 ─> M2 확인 번호 ─┐
-//      ├──[주소로 로그인]──> M-b 로그인 ─────────────┼─> M3 알림 미리 안내 ─> 앱
-//      └──[초대 링크로 참여]─> M-a 초대 ──────────────┘   (권한이 이미 정해졌으면 건너뜀)
+//      ├──[주소로 로그인]──> M-b 로그인 ─────────────┼─> M3 알림 미리 안내 ─> P3 준비됐어요 ─> 앱
+//      └──[초대 링크로 참여]─> M-a 초대 ──────────────┘   (M3은 권한이 이미 정해졌으면 건너뜀)
 //
 // 진행 점은 경로마다 한 줄이다(D10). 첫 화면(M0)에는 점이 없다. M3은 세션이 선
 // 뒤라 연결 화면이 이미 내려갔으므로, 어느 경로로 왔는지는 아래 한 칸이 들고
 // 간다. 앱을 다시 띄우면 비어 있고, 그때 M3은 점 없이 선다.
 //
-// M3은 ADR-0204 D4(#3925)로 「어떤 알림을 받을까요?」가 됐다. iOS 허용 창을 거부하면
-// 같은 자리에서 한 장 더 선다(거부 뒤 안내). 그 한 장이 서 있는 동안 키 연결 시트가
-// 겹쳐 서지 않게 하는 신호가 아래 `notifyPrimerHeld` 한 칸이다.
+// M3은 ADR-0204 D4(#3925)로 「어떤 알림을 받을까요?」가 됐다. 예전에는 iOS 허용 창을
+// 거부하면 같은 자리에서 「거부 뒤 안내」 한 장이 더 섰다. 그 말은 이제 P3(ADR-0193 증보
+// 2026-12-10 D27, #6785)의 알림 한 줄이 한다 — 같은 말을 두 번 하지 않는다. 그동안 키 연결
+// 시트가 겹쳐 서지 않게 하는 신호가 아래 `isPhoneOnboardingHeld`(M3 칸 + P3 칸)다.
 // =============================================================================
 
 import {
@@ -64,6 +65,9 @@ export function noteConnectRoute(route: PhoneRoute): void {
   connectedRoute = route;
   // QR로 시작했다가 주소 로그인으로 들어오면 풀린다 — 키는 QR 연결의 몫이다.
   keyEnrollmentArmed = route === 'qr';
+  // 새로 들어왔다: P3 「준비됐어요」가 이 실행에서 한 번 설 수 있다(D27). 메모리에만 두므로 앱을
+  // 다시 켜면 비어 있다 — 다시 켠 앱에는 P3이 서지 않는다.
+  setPhoneFinishArmed(true);
 }
 
 /** 셸이 QR 연결 직후 한 번 읽는다. 읽지 않고 들여다보기만 한다. */
@@ -86,6 +90,7 @@ export function resetConnectRoute(): void {
   connectedRoute = null;
   keyEnrollmentArmed = false;
   setNotifyPrimerHeld(false);
+  setPhoneFinishArmed(false);
 }
 
 // ---- M3이 아직 서 있는 동안 (ADR-0204 D4, #3925) -------------------------------
@@ -119,6 +124,47 @@ export function setNotifyPrimerHeld(next: boolean): void {
   notifyPrimerHeld = next;
   for (const listener of [...heldListeners]) listener();
 }
+
+// ---- P3 「준비됐어요」 (ADR-0193 증보 2026-12-10 D27, #6785) ------------------------
+//
+// 폰 흐름의 끝 장이다: P2 알림(물을 때만) → **P3** → 기기 키 시트(QR로 들어온 사람만). P3은 새로
+// 들어온 때 한 번 선다. 알림 장이 서지 않은 사람(권한이 이미 정해진 사람)에게도 선다.
+//
+// 「새로 들어왔다」는 연결 화면이 세션을 세우기 직전에 이 칸을 켜는 것으로 안다(`noteConnectRoute`).
+// 셸이 서기 **전에** 켜지므로, 기기 키 시트와 업데이트 소식 시트는 첫 렌더부터 이 칸을 보고 기다린다.
+// 효과로 늦게 켜면 시트(네이티브 `Modal`)가 한 렌더 먼저 섰다가 내려간다(위 M3 칸과 같은 까닭).
+//
+// 내리는 때는 둘이다: 사람이 「oort 시작하기」를 눌렀을 때, 그리고 이 계정이 이 폰에서 이미 P3을
+// 본 계정일 때(`phoneOnboardingMarks.ts`). 두 경우 모두 셸의 같은 게이트가 내린다.
+
+let phoneFinishArmed = false;
+
+function setPhoneFinishArmed(next: boolean): void {
+  if (phoneFinishArmed === next) return;
+  phoneFinishArmed = next;
+  for (const listener of [...heldListeners]) listener();
+}
+
+/** P3이 이 실행에서 아직 설 수 있는가(새로 들어왔고 아직 끝나지 않았다). */
+export function isPhoneFinishArmed(): boolean {
+  return phoneFinishArmed;
+}
+
+/** P3을 끝낸다. 「oort 시작하기」와, 이미 본 계정의 게이트가 부른다. 알림 장(P2)이 P3을 건너뛸 일은 없다. */
+export function settlePhoneFinish(): void {
+  setPhoneFinishArmed(false);
+}
+
+/**
+ * 첫 연결 흐름(알림 장 · P3)이 아직 화면을 쥐고 있는가. 기기 키 시트 · 업데이트 소식 시트가 읽는다:
+ * 둘 다 네이티브 `Modal`이라 이 흐름 위로 오르면 두 화면이 겹친다(D27 「두 화면이 동시에 서지 않는다」).
+ */
+export function isPhoneOnboardingHeld(): boolean {
+  return notifyPrimerHeld || phoneFinishArmed;
+}
+
+/** `useSyncExternalStore`용. 알림 장 칸과 P3 칸이 같은 듣는 이 목록을 쓴다. */
+export const subscribePhoneOnboardingHeld = subscribeNotifyPrimerHeld;
 
 // ---- M3을 보일지 (ADR-0193 D8, #2820) ---------------------------------------
 
@@ -199,13 +245,24 @@ export const NOTIFY_DETAIL_KEY =
 export const NOTIFY_CONTINUE_LABEL_KEY = 'auth.navigation.continue';
 
 /**
- * 거부 뒤 안내 (ADR-0204 D4 「거부하면 「프로필 › 알림에서 켤 수 있어요」」).
- * 코메토는 「건너뛰고 나중에 할 때」(D11 `skipped`)의 표정을 짓는다. 버튼은 이미 창을
- * 지난 뒤라 HIG의 제약 밖이고, 하나다.
+ * P3 「준비됐어요」 (ADR-0193 증보 2026-12-10 D27, #6785). 예전 「거부 뒤 안내」(ADR-0204 D4
+ * 「거부하면 「프로필 › 알림에서 켤 수 있어요」」)의 말은 알림 한 줄(`PHONE_FINISH_NOTIFY_OFF_KEY`)이
+ * 맡는다. 알림 한 줄은 **시스템에서 읽은 권한**으로 고른다(앞 장에서 무엇을 눌렀는지가 아니다).
+ *
+ * 「에이전트 연결은 맥 앱에서」는 P3 카드와 P4(첫 화면) 카드, 채널의 AI 계정 카드가 **같은 키**를
+ * 읽는다(`PHONE_MAC_AGENT_TITLE_KEY`) — 같은 사실을 세 곳에서 다른 말로 하지 않는다.
  */
-export const NOTIFY_DECLINED_LINE_KEY = 'onboarding.phoneNotifications.declinedLine';
-export const NOTIFY_DECLINED_DETAIL_KEY = 'onboarding.phoneNotifications.declinedDetail';
-export const NOTIFY_DECLINED_LABEL_KEY = 'onboarding.phoneNotifications.start';
+export const PHONE_FINISH_TITLE_KEY = 'onboarding.phoneFinish.title';
+export const PHONE_FINISH_NOTIFY_ON_KEY = 'onboarding.phoneFinish.notificationsOn';
+export const PHONE_FINISH_NOTIFY_OFF_KEY = 'onboarding.phoneFinish.notificationsOff';
+export const PHONE_FINISH_START_KEY = 'onboarding.phoneFinish.start';
+export const PHONE_MAC_AGENT_TITLE_KEY = 'onboarding.phoneFinish.macAgentTitle';
+export const PHONE_FINISH_MAC_AGENT_DETAIL_KEY = 'onboarding.phoneFinish.macAgentDetail';
+
+/** P4 첫 화면 (D27). 카드는 닫을 수 있고, 줄은 내 개인 에이전트 줄 아래에 선다. */
+export const PHONE_HOME_MAC_AGENT_DETAIL_KEY = 'onboarding.phoneHome.macAgentDetail';
+export const PHONE_HOME_MAC_AGENT_CLOSE_KEY = 'onboarding.phoneHome.macAgentClose';
+export const PHONE_HOME_AGENT_ANSWERS_KEY = 'onboarding.phoneHome.agentAnswersWhenMacOn';
 
 // ---- 종류 미리 보기 (ADR-0204 D4) ---------------------------------------------
 // 「항상 와요」는 종류별로 끌 수 없는 알림이다(승인 요청·멘션·DM). 끌 수 있는 것은 작업
