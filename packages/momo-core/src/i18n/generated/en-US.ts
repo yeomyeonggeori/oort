@@ -68,10 +68,74 @@ export const catalog: MessageCatalog = {
       "value": "Activity"
     }
   ],
+  "aiHub.agents.tagline": [
+    {
+      "type": 0,
+      "value": "AI members you call with @. Select a row to open that agent's profile and history."
+    }
+  ],
+  "aiHub.attention.summaryUnsetDetail": [
+    {
+      "type": 0,
+      "value": "Channel summaries and new team memory summaries are not being created."
+    }
+  ],
+  "aiHub.attention.summaryUnsetTitle": [
+    {
+      "type": 0,
+      "value": "No AI is chosen for summaries."
+    }
+  ],
+  "aiHub.attention.title": [
+    {
+      "type": 0,
+      "value": "Needs attention"
+    }
+  ],
+  "aiHub.attention.toolLoginDetail": [
+    {
+      "type": 0,
+      "value": "Sign in again in My tools. Only you use it."
+    }
+  ],
+  "aiHub.attention.toolLoginExpired": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " is signed out."
+    }
+  ],
   "aiHub.cohosted.promptLaterNote": [
     {
       "type": 0,
       "value": "You can connect later from Overview or Models and keys in AI."
+    }
+  ],
+  "aiHub.external.codeHostSummary": [
+    {
+      "type": 0,
+      "value": "The Macs and servers where My work runs live in Settings."
+    }
+  ],
+  "aiHub.external.codeHostTitle": [
+    {
+      "type": 0,
+      "value": "Code run hosts"
+    }
+  ],
+  "aiHub.external.collapse": [
+    {
+      "type": 0,
+      "value": "Collapse"
+    }
+  ],
+  "aiHub.external.listLabel": [
+    {
+      "type": 0,
+      "value": "Other connections"
     }
   ],
   "aiHub.hero.agentBrainPair": [
@@ -350,6 +414,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "What is remembered"
+    }
+  ],
+  "aiHub.modelsKeys.groupMineNote": [
+    {
+      "type": 0,
+      "value": "Saved on this device only"
+    }
+  ],
+  "aiHub.modelsKeys.keyMore": [
+    {
+      "type": 0,
+      "value": "More for this key"
+    }
+  ],
+  "aiHub.modelsKeys.readOnlyFoot": [
+    {
+      "type": 0,
+      "value": "Team rows are view-only. Only the operator can change them."
+    }
+  ],
+  "aiHub.modelsKeys.summaryRestingReason": [
+    {
+      "type": 0,
+      "value": "Channel summaries aren't made until an AI is chosen here. Team memory isn't adding new summaries either."
+    }
+  ],
+  "aiHub.modelsKeys.tableDescription": [
+    {
+      "type": 0,
+      "value": "The AI each feature tries first. Each row says what happens if you don't choose one."
+    }
+  ],
+  "aiHub.modelsKeys.tableTitle": [
+    {
+      "type": 0,
+      "value": "Which AI does what"
     }
   ],
   "aiHub.overview.agentsDescription": [
@@ -3996,13 +4096,13 @@ export const catalog: MessageCatalog = {
   "auth.deviceLink.qrInstruction": [
     {
       "type": 0,
-      "value": "Point the camera at the QR code on the desktop screen."
+      "value": "In the Mac app, open Settings › Devices › Link phone to create a QR code, then fit it inside the frame."
     }
   ],
   "auth.deviceLink.qrLabel": [
     {
       "type": 0,
-      "value": "Connect with QR"
+      "value": "Scan the Mac app QR code"
     }
   ],
   "auth.deviceLink.retryLabel": [
@@ -11947,6 +12047,12 @@ export const catalog: MessageCatalog = {
       "value": "Only confirm if you started this connection."
     }
   ],
+  "connect.phoneWelcome.backToEntryHint": [
+    {
+      "type": 0,
+      "value": "Returns to the address and invite link screen."
+    }
+  ],
   "connect.phoneWelcome.cameraDenied": [
     {
       "type": 0,
@@ -11956,25 +12062,49 @@ export const catalog: MessageCatalog = {
   "connect.phoneWelcome.cameraDeniedDetail": [
     {
       "type": 0,
-      "value": "You can sign in now with the server address."
+      "value": "You can enter right away with an address or invite link."
     }
   ],
   "connect.phoneWelcome.cameraHint": [
     {
       "type": 0,
-      "value": "Uses the camera to scan the QR code on your desktop."
+      "value": "Turns on the camera."
     }
   ],
-  "connect.phoneWelcome.detail": [
+  "connect.phoneWelcome.enterByAddressOrInvite": [
     {
       "type": 0,
-      "value": "Find it in desktop Settings › Devices › Link phone."
+      "value": "Enter with an address or invite link"
+    }
+  ],
+  "connect.phoneWelcome.entryClaimUnsupported": [
+    {
+      "type": 0,
+      "value": "Open claim links in the web or Mac app. Enter a workspace address or invite link here."
+    }
+  ],
+  "connect.phoneWelcome.entryDetail": [
+    {
+      "type": 0,
+      "value": "Enter a workspace address or an invite link."
+    }
+  ],
+  "connect.phoneWelcome.entryPlaceholder": [
+    {
+      "type": 0,
+      "value": "team.example.com or invite link"
+    }
+  ],
+  "connect.phoneWelcome.entryTitle": [
+    {
+      "type": 0,
+      "value": "Enter with an address"
     }
   ],
   "connect.phoneWelcome.line": [
     {
       "type": 0,
-      "value": "Scan the QR code on your desktop to connect."
+      "value": "Get started with oort"
     }
   ],
   "connect.phoneWelcome.linkFailed": [
@@ -11986,19 +12116,19 @@ export const catalog: MessageCatalog = {
   "connect.phoneWelcome.scan": [
     {
       "type": 0,
-      "value": "Scan QR code"
+      "value": "Sign in with QR"
+    }
+  ],
+  "connect.phoneWelcome.scannerClose": [
+    {
+      "type": 0,
+      "value": "Close scanner"
     }
   ],
   "connect.phoneWelcome.settingsHint": [
     {
       "type": 0,
       "value": "Opens oort’s page in iOS Settings."
-    }
-  ],
-  "connect.phoneWelcome.signInByAddress": [
-    {
-      "type": 0,
-      "value": "Sign in with an address"
     }
   ],
   "connect.rememberEmail.hint": [
@@ -14579,6 +14709,12 @@ export const catalog: MessageCatalog = {
       "value": "Download again"
     }
   ],
+  "downloads.action.retryDownload": [
+    {
+      "type": 0,
+      "value": "Retry download"
+    }
+  ],
   "downloads.action.reveal": [
     {
       "type": 0,
@@ -14603,6 +14739,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "downloads.announcement.missing": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " was deleted"
     }
   ],
   "downloads.button.done": [
@@ -14797,6 +14943,28 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Downloads"
+    }
+  ],
+  "downloads.card.downloaded": [
+    {
+      "type": 0,
+      "value": "Downloaded"
+    }
+  ],
+  "downloads.card.savedLocation": [
+    {
+      "type": 0,
+      "value": "Saved to Downloads"
+    }
+  ],
+  "downloads.card.savedLocationNamed": [
+    {
+      "type": 0,
+      "value": "Downloads · "
+    },
+    {
+      "type": 1,
+      "value": "fileName"
     }
   ],
   "downloads.error.folderFailed": [
@@ -15309,6 +15477,18 @@ export const catalog: MessageCatalog = {
       "value": "Import a picture or make one with AI"
     }
   ],
+  "expressions.approval.adminsDecide": [
+    {
+      "type": 0,
+      "value": "Owners and admins can decide this."
+    }
+  ],
+  "expressions.approval.approveRetry": [
+    {
+      "type": 0,
+      "value": "Could not register it. Try again in a moment."
+    }
+  ],
   "expressions.approval.composerOccupied": [
     {
       "type": 0,
@@ -15321,10 +15501,28 @@ export const catalog: MessageCatalog = {
       "value": "Could not submit the decision. Check your permissions and the new preview, then try again."
     }
   ],
+  "expressions.approval.decisionForbidden": [
+    {
+      "type": 0,
+      "value": "You don't have permission to decide this request."
+    }
+  ],
   "expressions.approval.decline": [
     {
       "type": 0,
       "value": "Decline"
+    }
+  ],
+  "expressions.approval.declineRetry": [
+    {
+      "type": 0,
+      "value": "Could not decline it. Try again in a moment."
+    }
+  ],
+  "expressions.approval.guestsCannotDecide": [
+    {
+      "type": 0,
+      "value": "Guests can't decide this request."
     }
   ],
   "expressions.approval.label": [
@@ -20854,6 +21052,303 @@ export const catalog: MessageCatalog = {
       "value": "Type at least 2 characters to start searching."
     }
   ],
+  "mobile.fileCard.announceDownloaded": [
+    {
+      "type": 0,
+      "value": "Downloaded "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "mobile.fileCard.announceFailed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "mobile.fileCard.ariaDownloading": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ", downloading"
+    }
+  ],
+  "mobile.fileCard.ariaFailed": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    },
+    {
+      "type": 0,
+      "value": ", retry"
+    }
+  ],
+  "mobile.fileCard.ariaIdle": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ", download"
+    }
+  ],
+  "mobile.fileCard.ariaReady": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ", downloaded, open"
+    }
+  ],
+  "mobile.fileCard.download": [
+    {
+      "type": 0,
+      "value": "Download"
+    }
+  ],
+  "mobile.fileCard.downloaded": [
+    {
+      "type": 0,
+      "value": "Downloaded"
+    }
+  ],
+  "mobile.fileCard.downloading": [
+    {
+      "type": 0,
+      "value": "Downloading"
+    }
+  ],
+  "mobile.fileCard.downloadingPercent": [
+    {
+      "type": 0,
+      "value": "Downloading "
+    },
+    {
+      "type": 2,
+      "value": "percent",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "mobile.fileCard.failAuth": [
+    {
+      "type": 0,
+      "value": "Session ended, couldn't download"
+    }
+  ],
+  "mobile.fileCard.failDownload": [
+    {
+      "type": 0,
+      "value": "Couldn't download the file"
+    }
+  ],
+  "mobile.fileCard.failNoApp": [
+    {
+      "type": 0,
+      "value": "No app can open this file"
+    }
+  ],
+  "mobile.fileCard.failOffline": [
+    {
+      "type": 0,
+      "value": "Couldn't download while offline"
+    }
+  ],
+  "mobile.fileCard.failOpen": [
+    {
+      "type": 0,
+      "value": "Couldn't open the file"
+    }
+  ],
+  "mobile.fileCard.failSaveFiles": [
+    {
+      "type": 0,
+      "value": "Couldn't save to Files"
+    }
+  ],
+  "mobile.fileCard.failSavePhotos": [
+    {
+      "type": 0,
+      "value": "Couldn't save to Photos"
+    }
+  ],
+  "mobile.fileCard.failShare": [
+    {
+      "type": 0,
+      "value": "Couldn't open the share sheet"
+    }
+  ],
+  "mobile.fileCard.failStorage": [
+    {
+      "type": 0,
+      "value": "Not enough storage space to download"
+    }
+  ],
+  "mobile.fileCard.failUnavailable": [
+    {
+      "type": 0,
+      "value": "File isn't available or you don't have access"
+    }
+  ],
+  "mobile.fileCard.open": [
+    {
+      "type": 0,
+      "value": "Open"
+    }
+  ],
+  "mobile.fileCard.opening": [
+    {
+      "type": 0,
+      "value": "Opening"
+    }
+  ],
+  "mobile.fileCard.openNamed": [
+    {
+      "type": 0,
+      "value": "Open "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "mobile.fileCard.openSettings": [
+    {
+      "type": 0,
+      "value": "Open Settings"
+    }
+  ],
+  "mobile.fileCard.photosDenied": [
+    {
+      "type": 0,
+      "value": "Photos access is off"
+    }
+  ],
+  "mobile.fileCard.retry": [
+    {
+      "type": 0,
+      "value": "Retry"
+    }
+  ],
+  "mobile.fileCard.retryNamed": [
+    {
+      "type": 0,
+      "value": "Retry "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "mobile.fileCard.saveToFilesNamed": [
+    {
+      "type": 0,
+      "value": "Save "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " to Files"
+    }
+  ],
+  "mobile.fileCard.saveToPhotosNamed": [
+    {
+      "type": 0,
+      "value": "Save "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " to Photos"
+    }
+  ],
+  "mobile.fileCard.share": [
+    {
+      "type": 0,
+      "value": "Share"
+    }
+  ],
+  "mobile.fileCard.shareNamed": [
+    {
+      "type": 0,
+      "value": "Share "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "mobile.fileCard.sharing": [
+    {
+      "type": 0,
+      "value": "Opening share sheet"
+    }
+  ],
   "mobile.huddleBand.alone": [
     {
       "type": 1,
@@ -21678,6 +22173,18 @@ export const catalog: MessageCatalog = {
       "value": "Check login status on your Mac."
     }
   ],
+  "myTools.defaults.detail": [
+    {
+      "type": 0,
+      "value": "Changing app settings by voice, your Mac terminal and work started on your phone are in the Just me group of Models and keys."
+    }
+  ],
+  "myTools.defaults.title": [
+    {
+      "type": 0,
+      "value": "My three defaults"
+    }
+  ],
   "myTools.disconnect.failedLogout": [
     {
       "type": 0,
@@ -21892,6 +22399,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Checking your sign-in."
+    }
+  ],
+  "myTools.onlyMe.band": [
+    {
+      "type": 0,
+      "value": "Everything here is just for you. Team agents never use your subscriptions."
     }
   ],
   "myTools.overview.toolChip": [
@@ -22516,6 +23029,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Get the desktop app"
+    }
+  ],
+  "myTools.web.loginBand": [
+    {
+      "type": 0,
+      "value": "Sign in from the desktop app. Sign-in only happens through the official tools installed on your Mac, so login details never reach the browser."
     }
   ],
   "myTools.web.openApp": [
@@ -38243,6 +38762,12 @@ export const catalog: MessageCatalog = {
       "value": "First add this agent to this channel as a member."
     }
   ],
+  "timeline.approval.channelRosterUnread": [
+    {
+      "type": 0,
+      "value": "You can choose this once the members are checked."
+    }
+  ],
   "timeline.approval.channelsRefused": [
     {
       "type": 0,
@@ -38289,6 +38814,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "This action requires approval."
+    }
+  ],
+  "timeline.approval.rosterUnread": [
+    {
+      "type": 0,
+      "value": "Couldn't check the channel members."
     }
   ],
   "timeline.approval.sending": [

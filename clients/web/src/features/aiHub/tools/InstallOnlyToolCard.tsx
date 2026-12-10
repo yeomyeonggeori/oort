@@ -11,7 +11,9 @@ import {
 } from "@momo/core/features/ai/localTools";
 import { Button } from "@/design/ui/button";
 import { Card } from "@/design/ui/card";
-import { AiLogo, AiPill } from "@/features/settings/aiAccountsParts";
+import { StatusChip } from "@/design/ui/status-chip";
+import { ToolMarkTile } from "./toolCardParts";
+import { AI_PILL_CHIP_TONE, aiPillChipIcon } from "./toolCardTone";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { openExternalUrl } from "@/lib/tauri";
 
@@ -50,7 +52,7 @@ export function InstallOnlyToolCard({
 
   return (
     <Card
-      className="flex min-w-0 flex-col gap-3 p-card"
+      className="flex min-w-0 flex-1 flex-col gap-admin-card-gap p-card"
       data-testid={`tool-card-${tool}`}
       data-install={view ?? "remote"}
       role="group"
@@ -58,7 +60,7 @@ export function InstallOnlyToolCard({
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
         <div className="flex min-w-0 flex-1 basis-full items-center gap-3 sm:basis-0">
-          <AiLogo mark={mark} />
+          <ToolMarkTile mark={mark} />
           <div className="flex min-w-0 flex-1 flex-col">
             <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               <span id={titleId} className="break-keep text-body font-semibold text-ink">
@@ -75,9 +77,13 @@ export function InstallOnlyToolCard({
         {view !== null && (
           <div className="ms-auto flex shrink-0 flex-wrap items-center gap-2">
             <span data-testid={`tool-card-${tool}-install-pill`} data-view={view}>
-              <AiPill tone={installOnlyToolTone(view)}>
+              <StatusChip
+                tone={AI_PILL_CHIP_TONE[installOnlyToolTone(view)]}
+                data-tone={installOnlyToolTone(view)}
+                icon={aiPillChipIcon(installOnlyToolTone(view))}
+              >
                 {formatMessage(INSTALL_ONLY_STATUS_KEYS[view])}
-              </AiPill>
+              </StatusChip>
             </span>
           </div>
         )}

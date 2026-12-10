@@ -222,7 +222,11 @@ describe('① 대화 속 영상 카드 — 문서 아이콘이 아니다', () =>
     expect(screen.queryByTestId('attachment-video-item')).toBeNull();
     expect(screen.queryByTestId('attachment-card-play')).toBeNull(); // 재생 표지 대신 내려받기 표지
     expect(screen.getByTestId('attachment-card-video-icon')).toBeTruthy(); // 그래도 영상이다 — 문서 아이콘이 아니다
+    // #6675: 일반 파일 카드는 먼저 내려받아 장면 ③(열기 · 공유 · 저장)으로 서고, 「공유」가 공유 시트를 연다.
     fireEvent.press(screen.getByTestId('attachment-item'));
+    const shareButton = await screen.findByTestId('attachment-card-share');
+    expect(share).not.toHaveBeenCalled();
+    fireEvent.press(shareButton);
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     expect(screen.queryByTestId('attachment-viewer')).toBeNull();
   });

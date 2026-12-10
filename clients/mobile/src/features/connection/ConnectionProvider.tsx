@@ -28,6 +28,11 @@ import {createConnectionStore} from './connectionStore';
 import {onAppBackground} from './appBackground';
 import {connectionEventOf} from './connectionEvents';
 import {recordDeviceOnline} from './deviceOnline';
+import {
+  rejudgeSendLine,
+  sendLineDeviceOnline,
+  sendLineSocketEvent,
+} from '../conversation/sendLine';
 
 // =============================================================================
 // 연결 상태 모델을 돌리는 폰 공급자 (#5222, #5201 S-D). 웹 `ConnectionProvider`(#5220)의 짝이다.
@@ -107,8 +112,11 @@ export function ConnectionProvider({
 
   // 소켓: 전송이 부른다. 공급자가 사라지면 아무것도 먹이지 않는 함수로 되돌린다.
   useEffect(() => {
-    const feed: SocketFeed = event =>
+    const feed: SocketFeed = event => {
       store.emit(at => connectionEventOf(event, at));
+      // 보내기 줄(#6805)도 같은 사건을 듣는다: 소켓이 다시 붙으면 기다리던 글을 곧바로 보낸다.
+      sendLineSocketEvent(event);
+    };
     feedRef.current = feed;
     return () => {
       if (feedRef.current === feed) feedRef.current = NO_FEED;
@@ -122,7 +130,10 @@ export function ConnectionProvider({
     if (!appStateForeground.isForeground()) store.setVisible(false);
     const stopBackground = onAppBackground(() => store.setVisible(false));
     const stopForeground = appStateForeground.subscribe(active => {
-      if (active) store.setVisible(true);
+      if (!active) return;
+      store.setVisible(true);
+      // 뒤에 있던 동안 보내기 줄의 시계는 멈춰 있었을 수 있다(#6805): 벽시계로 다시 잰다 — 5분 안이면 이어 보내고, 넘었으면 실패 줄이다.
+      rejudgeSendLine();
     });
     return () => {
       stopBackground();
@@ -132,11 +143,15 @@ export function ConnectionProvider({
 
   // 기기: NetInfo 는 구독 즉시 현재 상태를 한 번 보고한다. 모름(`null`)은 막지 않는 쪽이라 첫 보고 전의 기본이다.
   useEffect(() => {
+    let lastOnline: boolean | null = null;
     const unsubscribe = NetInfo.addEventListener(netState => {
       const online = isOnlineFromNetInfo(netState);
       // 화면 밖 코드(올리기 저장소 · 보내기 실패의 원인 판정)가 한 번 읽는 값도 여기서 옮겨 적는다.
       recordDeviceOnline(online);
       store.emit(at => deviceEvent(at, online));
+      // 보내기 줄(#6805): 꺼지면 요청을 내지 않고, 켜지면 기다리던 글을 곧바로 보낸다. 같은 사실이 되풀이된 보고는 알리지 않는다.
+      if (online !== lastOnline) sendLineDeviceOnline(online);
+      lastOnline = online;
     });
     return () => {
       unsubscribe();

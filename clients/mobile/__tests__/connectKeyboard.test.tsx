@@ -511,12 +511,14 @@ afterEach(() => {
 const TRAVEL_MS = 383;
 
 /**
- * M0 → M-b (#2819 OB2-13). The form is one tap behind the welcome screen; the
- * form itself (rows, KAV, the one scroll view) is the one these tables measured.
+ * P1a → 한 칸 입력 → M-b (#2819 · #6728). The form itself (rows, KAV, the one
+ * scroll view) is the one these tables measured.
  */
-function renderSignInForm(): void {
+function renderSignInForm(server = 'http://127.0.0.1:18586'): void {
   render(<ConnectScreen />);
   fireEvent.press(screen.getByTestId('welcome-address'));
+  fireEvent.changeText(screen.getByTestId('entry-input'), server);
+  fireEvent.press(screen.getByTestId('entry-continue'));
 }
 
 /**
@@ -682,6 +684,7 @@ describe('연결 화면 — 포커스한 칸과 주 버튼이 키보드 위에 �
 
   it('주소를 적는 동안 힌트가 서며 아래 행이 내려가도, 로그인 버튼은 키보드 위에 남는다', async () => {
     renderSignInForm();
+    fireEvent.changeText(screen.getByTestId('server-url-input'), '');
     const native = new KeyboardDouble(LARGE_EMPTY);
     await native.mount();
     await focus('server-url-input');

@@ -25,8 +25,23 @@ const KIND_HINT = { emoji: "expressions.kind.hintEmoji", sticker: "expressions.k
  */
 export type ExpressionDecisionNote = "link_failed" | "link_busy";
 
-export function ExpressionDraftCard({ draft, onReplace, onApprove, busy = false, pending = true, promptLabel }: {
+export function ExpressionDraftCard({ draft, onReplace, onApprove, busy = false, pending = true, promptLabel, decidable = true, failureSpokenAbove = false, siteOnlySource = false }: {
   draft: ExpressionDraft;
+  /**
+   * 「출처」 링크가 사이트 첫 화면만 가리킨다(#5966, 시안 11 X5-나). 에이전트가 낸 후보의 카드가 켠다: 서버가 이미 호스트만 싣지만
+   * 화면도 스스로 경로 · 쿼리를 `href`에 싣지 않는다. 사람이 자기 가져오기에 붙인 주소는 끈 채로 그대로다.
+   */
+  siteOnlySource?: boolean;
+  /**
+   * 보는 사람이 이 요청을 결정할 수 있는가(#5966, 시안 11 X5-나). 아니면 등록 · 가져오기 · 직접 올리기 단추가 서지 않는다 —
+   * 서버가 거절할 단추를 세우지 않는다. 까닭 한 줄은 카드(`ExpressionApprovalCard`)가 한 번 말한다.
+   */
+  decidable?: boolean;
+  /**
+   * 등록이 실패하면 그 까닭을 위(카드)가 이미 한 줄로 말한다(#5966). 켜면 이 줄은 자기 경고를 세우지 않는다: 한 실패에 경고가
+   * 둘 서지 않게. 끄면(혼자 쓰는 자리 — 직접 올리기 · 사진으로 만들기) 전처럼 이 줄이 말한다.
+   */
+  failureSpokenAbove?: boolean;
   /**
    * 출처 문장 앞의 말. 없으면 「에이전트가 쓴 설명」이다(ADR-0218 D5: 에이전트가 쓴 글은 그렇다고 표시한다).
    * 서버가 직접 쓴 고정 문장(사진 길, H9.7)만 자기 말을 넘겨 받는다: 문장 내용으로 가르지 않는다,
@@ -60,6 +75,7 @@ export function ExpressionDraftCard({ draft, onReplace, onApprove, busy = false,
   const [focusUpload, setFocusUpload] = useState(false);
   const card = expressionDraftCard(draft, now, pending);
   const linkChoice = expressionLinkChoice(draft, now);
+  const sourceHref = siteOnlySource ? card.sourceSiteLink : card.sourceLink;
   const base = expressionChoice(draft, now);
   const pin = base ? `${base.draftId}:${base.revision}:${base.sha256}` : null;
   const explicit = chosen !== null && chosen.pin === pin ? chosen.kind : null;
@@ -88,7 +104,7 @@ export function ExpressionDraftCard({ draft, onReplace, onApprove, busy = false,
     if (!choice || !pin || viewed !== pin || !rights || blocked || lock.current) return;
     lock.current = true; setWorking(true); setError(null);
     try { await onApprove(choice); }
-    catch { setError("expressions.draft.approveFailed"); }
+    catch { if (!failureSpokenAbove) setError("expressions.draft.approveFailed"); }
     finally { lock.current = false; setWorking(false); }
   }
   async function fetchLink() {
@@ -99,17 +115,17 @@ export function ExpressionDraftCard({ draft, onReplace, onApprove, busy = false,
       if (note === "link_busy") setLinkBusy(true);
       if (note === "link_failed") setFocusUpload(true);
     }
-    catch { setError("expressions.draft.approveFailed"); }
+    catch { if (!failureSpokenAbove) setError("expressions.draft.approveFailed"); }
     finally { lock.current = false; setFetching(false); }
   }
   return <section className="flex flex-col gap-2 border-t border-line py-3" aria-label={draft.displayName} data-testid="expression-draft" data-state={card.state} data-link-state={card.canFetch ? (fetching ? "fetching" : linkBusy ? "busy" : "awaiting") : undefined}>
     <p className="text-body font-semibold">{draft.displayName} <span className="font-mono text-meta text-ink-muted">:{draft.name}:</span></p>
     <p className="text-meta text-ink-muted">{draft.tags.join(" · ")}</p>
     <p className="text-body" role="status" id={lineId}>{card.canFetch && card.linkHost !== null ? formatMessage("expressions.draft.linkFrom", { host: card.linkHost }) : formatMessage(card.lineKey)}</p>
-    {card.sourceLink && !card.canFetch && <GithubExternalLink href={card.sourceLink} className="text-signal-text underline focus-visible:focus-ring">{formatMessage("expressions.draft.source", { host: new URL(card.sourceLink).hostname })}</GithubExternalLink>}
+    {sourceHref && !card.canFetch && <GithubExternalLink href={sourceHref} className="text-signal-text underline focus-visible:focus-ring">{formatMessage("expressions.draft.source", { host: new URL(sourceHref).hostname })}</GithubExternalLink>}
     {draft.origin.prompt && <p className="break-words text-meta text-ink-muted" data-testid="expression-draft-prompt">{promptLabel === undefined ? formatMessage("expressions.set.agentText", { prompt: draft.origin.prompt }) : `${promptLabel} ${draft.origin.prompt}`}</p>}
     {card.preview && <ExpressionImage key={`${draft.draftId}:${draft.revision}`} item={draft} size="large" onReady={() => setViewed(pin)} />}
-    {card.canApprove && <>
+    {card.canApprove && decidable && <>
       <div className="flex items-center gap-2">
         <span aria-hidden="true" className="text-meta">{formatMessage("expressions.kind.legend")}</span>
         <SegmentedControl legend={formatMessage("expressions.kind.legend")} className="min-w-0 flex-1" testId="expression-draft-kind" disabled={blocked} value={kind} onValueChange={(next) => { if (pin) setChosen({ pin, kind: next }); }}
@@ -121,7 +137,7 @@ export function ExpressionDraftCard({ draft, onReplace, onApprove, busy = false,
       <Button type="button" disabled={blocked || !rights || !pin || viewed !== pin} onClick={() => void approve()} className="self-end">{formatMessage(working ? "expressions.draft.approving" : "expressions.draft.approve")}</Button>
       {viewed !== pin && <p className="text-meta text-ink-muted">{formatMessage("expressions.draft.waiting")}</p>}
     </>}
-    {card.canFetch && <>
+    {card.canFetch && decidable && <>
       <label className="flex items-start gap-2 text-meta active:bg-surface-pressed"><input type="checkbox" checked={rights} onChange={(event) => setRights(event.target.checked)} className="mt-1 focus-visible:focus-ring" />{formatMessage("expressions.draft.rights")}</label>
       {/* While its own fetch runs the button stays focusable (aria-disabled) so focus and the spoken state stay put; the lock stops a second press. */}
       <Button type="button" className="self-end" data-testid="expression-draft-link-approve" aria-describedby={`${lineId} ${linkNoteId}`}
@@ -131,7 +147,7 @@ export function ExpressionDraftCard({ draft, onReplace, onApprove, busy = false,
       </Button>
       <p id={linkNoteId} className="text-meta text-ink-muted" aria-live="polite" data-testid="expression-draft-link-note">{formatMessage(linkBusy ? "expressions.draft.linkBusy" : "expressions.draft.linkHint")}</p>
     </>}
-    {card.canUpload && <>
+    {card.canUpload && decidable && <>
       <input ref={fileRef} type="file" accept={EXPRESSION_FILE_ACCEPT} className="sr-only" tabIndex={-1} aria-label={formatMessage("expressions.draft.replaceInput")} onChange={(event) => { const file = event.target.files?.item(0); event.target.value = ""; if (file) void upload(file); }} />
       <Button ref={uploadRef} type="button" variant="secondary" className="self-start" disabled={blocked} onClick={() => fileRef.current?.click()}>{formatMessage(working ? "expressions.draft.replacing" : card.uploadLabelKey)}</Button>
     </>}

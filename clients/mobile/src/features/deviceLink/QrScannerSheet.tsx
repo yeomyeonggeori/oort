@@ -15,13 +15,16 @@ import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {OutlineButton, ScreenHeader, Sentence} from '../../design/atoms';
 import {font, line, SAFE_GUTTER, space, type Palette} from '../../design/tokens';
 import {useStyles} from '../../design/theme';
+import {SCANNER_CLOSE_LABEL_KEY} from '../onboarding/phoneFlow';
 
 export function QrScannerSheet({
   onClose,
   onScan,
+  onAddressFallback,
 }: {
   onClose: () => void;
   onScan: (data: string) => void;
+  onAddressFallback?: () => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
@@ -44,9 +47,11 @@ export function QrScannerSheet({
         <ScreenHeader
           title={formatMessage(DEVICE_LINK_QR_KEY)}
           onBack={onClose}
-          backLabel="스캐너 닫기"
+          backLabel={formatMessage(SCANNER_CLOSE_LABEL_KEY)}
         />
-        <Sentence style={styles.instruction}>{formatMessage(DEVICE_LINK_QR_INSTRUCTION_KEY)}</Sentence>
+        <Sentence style={styles.instruction} testID="qr-scanner-instruction">
+          {formatMessage(DEVICE_LINK_QR_INSTRUCTION_KEY)}
+        </Sentence>
         {mountError ? (
           <View style={styles.errorBlock}>
             <Sentence style={styles.errorCopy} testID="qr-camera-error">
@@ -54,7 +59,7 @@ export function QrScannerSheet({
             </Sentence>
             <OutlineButton
               label={formatMessage(DEVICE_LINK_ADDRESS_FALLBACK_KEY)}
-              onPress={onClose}
+              onPress={onAddressFallback ?? onClose}
               testID="qr-camera-address-fallback"
             />
           </View>

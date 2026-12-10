@@ -75,6 +75,7 @@ import { useComposerBlockedLine } from "@/features/common/blockedLines";
 import { ScheduleDialog } from "@/features/scheduled/ScheduleDialog";
 import { ScheduledBanner } from "@/features/scheduled/ScheduledBanner";
 import { useComposerSchedule } from "@/features/scheduled/useComposerSchedule";
+import { grantBigEmojiPop } from "./bigEmojiPop";
 
 // =============================================================================
 // Writing a reply, from inside the thread (B11).
@@ -363,6 +364,8 @@ export function ThreadComposer({
             })
           );
           replyId = reply.id;
+          // 스레드에는 보내는 중인 줄이 없다: 내가 보낸 큰 이모지(R-9)는 서버가 돌려준 글이 처음 그려질 때 한 번 튄다.
+          grantBigEmojiPop(replyId);
         } catch (cause: unknown) {
           failedReplyRef.current = { channelId, rootId, messages: messages.slice(index), attachmentIds, suppressUnfurl };
           setError(formatMessage(replyFailureKey(cause)));

@@ -1,3 +1,4 @@
+import {stopSendLine} from '../src/features/conversation/sendLine';
 import type {Message, RosterMember} from '@momo/core/lib/api';
 import {sendMessage, sendThreadReply} from '@momo/core/lib/api';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
@@ -282,3 +283,6 @@ describe('useTimeline — 스레드 답글의 에코와 다시 보내기', () =>
     expect(view.result.current.state.messages.filter(m => m.rootId === ROOT_ID)).toHaveLength(1);
   });
 });
+
+// 보내기 줄은 세션에 하나라(#6805) 시험 사이에 거둔다: 앞 시험이 남긴 글이 다음 시험의 요청 수에 섞이지 않게.
+afterEach(() => stopSendLine());

@@ -375,7 +375,7 @@ function ReproposeButton({
     <div className={className}>
       <Button
         type="button"
-        variant="outline"
+        variant="secondary"
         size="sm"
         className="tap-target self-start"
         data-testid="approval-repropose"
@@ -957,7 +957,7 @@ function LoginHandoffBody({
               // 낱말은 언제나 참인 것(이 버튼은 세션을 연다)에 머물고, 조작
               // 어포던스는 소유자를 아는 쪽이 세운다.
               <Button
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 className="mt-2"
                 data-testid="handoff-open-session"
@@ -1552,7 +1552,7 @@ export function AgentCard({
 }) {
   const formatMessage = useFormatMessage();
   if (card.kind === "approval") {
-    if (card.action?.id === "expression.create") return <ExpressionApprovalCard card={resolveApprovalCard(formatMessage, card)} payload={expressionApprovalPayload(expressionProps)} result={expressionResultPayload(expressionProps)} />;
+    if (card.action?.id === "expression.create") return <ExpressionApprovalCard card={resolveApprovalCard(formatMessage, card)} payload={expressionApprovalPayload(expressionProps)} result={expressionResultPayload(expressionProps)} directory={directory} />;
     // ADR-0218 §12: 세트 제안의 두 카드(계획 L2.5, 세트 L5)도 같은 행동 승인 카드의 길이다. 새 경로는 없다.
     if (card.action?.id === EXPRESSION_SET_PLAN_ACTION_ID) return <ExpressionPlanCard card={resolveApprovalCard(formatMessage, card)} plan={expressionSetPlanFromProps(expressionProps)} />;
     if (card.action?.id === EXPRESSION_SET_ACTION_ID) return <ExpressionSetApprovalCard card={resolveApprovalCard(formatMessage, card)} set={expressionSetFromProps(expressionProps)} result={expressionSetResultFromProps(expressionProps)} />;

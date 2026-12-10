@@ -224,7 +224,7 @@ describe('파일 카드의 ↓ 와 재생 카드 (#5209 × #5208)', () => {
     expect(screen.getByTestId('attachment-item').props.accessibilityActions).toBeUndefined();
   });
 
-  it('WebM 은 보관함이 받지 못한다 — 파일 카드로 남고 ↓ 는 파일 앱 위치 고르기, 카드 탭은 공유 시트다', async () => {
+  it('WebM 은 보관함이 받지 못한다 — 파일 카드로 남고 받은 뒤 「파일에 저장」은 파일 앱, 「공유」는 공유 시트다', async () => {
     const sheet = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction' } as never);
     render(
       <AttachmentList
@@ -233,9 +233,11 @@ describe('파일 카드의 ↓ 와 재생 카드 (#5209 × #5208)', () => {
       />,
     );
     await act(async () => {});
-    const button = screen.getByTestId('attachment-card-save');
-    expect(button.props.accessibilityLabel).toBe('파일에 저장');
     expect(screen.queryByTestId('attachment-card-play')).toBeNull();
+    // #6675: 먼저 내려받은 뒤 장면 ③ 에서 「열기」 · 「공유」 · 「파일에 저장」이 선다.
+    fireEvent.press(screen.getByTestId('attachment-item'));
+    const button = await screen.findByTestId('attachment-card-save');
+    expect(button.props.accessibilityLabel).toBe('clip.webm 파일에 저장');
     fireEvent.press(button);
     await waitFor(() => expect(screen.getByTestId('attachment-save-status').props.children).toBe('파일에 저장했어요'));
     expect(fileSystem.__state.pickCalls).toBe(1);
@@ -244,8 +246,8 @@ describe('파일 카드의 ↓ 와 재생 카드 (#5209 × #5208)', () => {
     expect(mediaLibrary.requestPermissionsAsync).not.toHaveBeenCalled();
     expect(mediaLibrary.saveToLibraryAsync).not.toHaveBeenCalled();
     expect(sheet).not.toHaveBeenCalled();
-    // 카드 탭은 지금처럼 공유 시트다.
-    fireEvent.press(screen.getByTestId('attachment-item'));
+    // 「공유」는 공유 시트다(다시 받지 않는다).
+    fireEvent.press(screen.getByTestId('attachment-card-share'));
     await waitFor(() => expect(sheet).toHaveBeenCalledTimes(1));
   });
 });

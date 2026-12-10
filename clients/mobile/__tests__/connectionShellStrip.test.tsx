@@ -1,9 +1,10 @@
+import {stopSendLine} from '../src/features/conversation/sendLine';
 import NetInfo from '@react-native-community/netinfo';
 import type {Member} from '@momo/core/lib/api';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
 import React from 'react';
-import {AccessibilityInfo} from 'react-native';
+import {AccessibilityInfo, AppState} from 'react-native';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
@@ -202,13 +203,25 @@ describe('대화 화면 (진짜 AppShell): 보내지 못한 글 여럿', () => {
     fireEvent.press(screen.getByTestId('sidebar-row-channel:ch-general'));
     await waitFor(() => expect(screen.getByTestId('composer-input')).toBeTruthy());
 
-    // 서버에 닿지 못하는 동안 두 글을 보낸다.
+    // 서버에 닿지 못하는 동안 두 글을 보낸다. 한 대화에서는 앞 글이 끝나기 전에 뒤 글이 나가지 않는다(#6805 보내기 줄).
     sendMode = 'network';
     for (const text of ['첫째 글', '둘째 글']) {
       fireEvent.changeText(screen.getByTestId('composer-input'), text);
       fireEvent.press(screen.getByTestId('composer-send'));
-      await waitFor(() => expect(sent.map(row => row.body)).toContain(text));
     }
+    await waitFor(() => expect(sent.map(row => row.body)).toContain('첫째 글'));
+    expect(sent.map(row => row.body)).not.toContain('둘째 글');
+    expect(screen.queryByTestId('pending-failed-reason')).toBeNull();
+    // 줄은 5분 동안 스스로 다시 보내고, 그 뒤에야 실패 줄이 선다. 앱이 뒤에 6분 있다 돌아온 것으로 벽시계를 밀고 앞으로 돌아온 알림을 낸다
+    // (공급자가 벽시계로 다시 잰다 - 실제 타이머를 5분 기다리지 않는다).
+    const realNow = Date.now.bind(Date);
+    const clock = jest.spyOn(Date, 'now').mockImplementation(() => realNow() + 360_000);
+    const register = AppState.addEventListener as unknown as jest.Mock;
+    act(() => {
+      for (const call of register.mock.calls) {
+        if (call[0] === 'change') (call[1] as (next: string) => void)('active');
+      }
+    });
     await waitFor(() => expect(screen.getAllByTestId('pending-failed-reason')).toHaveLength(2));
     // 이유는 줄마다 한 문장: 서버에 닿지 못했다(상태 코드·서버 원문 없음). 단추는 하나.
     for (const reason of screen.getAllByTestId('pending-failed-reason')) {
@@ -216,19 +229,21 @@ describe('대화 화면 (진짜 AppShell): 보내지 못한 글 여럿', () => {
     }
     expect(screen.getAllByTestId('resend-all')).toHaveLength(1);
     expect(screen.getByTestId('resend-all').props.accessibilityLabel).toBe('2개 모두 다시 보내기');
-    // 글마다 멱등 키가 하나다(첫 실패 사이에 서버 응답 신호가 끼면 저절로 다시 보내므로 같은 키가 더 보일 수 있다 - 처음 나온 순서로 센다).
+    // 나간 글은 첫째 하나이고 열쇠도 하나다(줄이 다시 보내도 같은 열쇠다).
     const firstKeys = [...new Set(sent.map(row => row.clientMsgId))];
-    expect(firstKeys).toHaveLength(2);
+    expect(firstKeys).toHaveLength(1);
 
     // 서버가 돌아왔다. 한 번 눌러 둘 다 같은 키로 보낸다 - 새 키는 한 번도 나오지 않는다.
     sendMode = 'ok';
     sent.length = 0;
     fireEvent.press(screen.getByTestId('resend-all'));
     await waitFor(() => expect(new Set(sent.map(row => row.clientMsgId)).size).toBe(2));
-    expect([...new Set(sent.map(row => row.clientMsgId))].sort()).toEqual([...firstKeys].sort());
-    expect(new Set(sent.map(row => row.body))).toEqual(new Set(['첫째 글', '둘째 글']));
+    // 첫째는 처음 그 열쇠 그대로, 둘째는 처음 나가는 자기 열쇠 하나 - 글마다 열쇠 하나, 글마다 한 번.
+    expect(sent.map(row => row.body)).toEqual(['첫째 글', '둘째 글']);
+    expect(sent[0].clientMsgId).toBe(firstKeys[0]);
     await waitFor(() => expect(screen.queryByTestId('pending-failed-reason')).toBeNull());
     expect(screen.queryByTestId('resend-all')).toBeNull();
+    clock.mockRestore();
   });
 });
 
@@ -280,3 +295,6 @@ describe('에이전트 목록 (같은 공급자 아래 단독)', () => {
     }
   });
 });
+
+// 보내기 줄은 세션에 하나라(#6805) 시험 사이에 거둔다: 앞 시험이 남긴 글이 다음 시험의 요청 수에 섞이지 않게.
+afterEach(() => stopSendLine());

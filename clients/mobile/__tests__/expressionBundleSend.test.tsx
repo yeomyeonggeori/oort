@@ -1,8 +1,9 @@
+import {stopSendLine} from '../src/features/conversation/sendLine';
 import {act, cleanup, renderHook} from '@testing-library/react-native';
 import {FIXTURE_EXPRESSIONS} from '@momo/core/features/expressions/fixtures';
 import type {MessageAttachment} from '@momo/core/lib/api';
 import {sendMessage, sendThreadReply, type Message} from '@momo/core/lib/api';
-import {NetworkError} from '@momo/core/lib/http';
+import {ApiError} from '@momo/core/lib/api';
 
 import '../src/boot/polyfills';
 import {useTimeline} from '../src/features/conversation/useTimeline';
@@ -16,6 +17,10 @@ jest.mock('../src/features/conversation/failedSends', () => ({
   forgetFailedSend: jest.fn(),
   readFailedSends: jest.fn(() => []),
   rememberFailedSend: jest.fn(),
+  readStoredSend: jest.fn(() => null),
+  readStoredSends: jest.fn(() => []),
+  writeStoredSend: jest.fn(() => false),
+  removeStoredSend: jest.fn(),
 }));
 
 // =============================================================================
@@ -103,7 +108,7 @@ describe('보내기 한 번 = 표현 메시지 → 글 메시지', () => {
 
 describe('첫 메시지가 실패하면', () => {
   async function failHead(view: ReturnType<typeof hook>) {
-    send.mockRejectedValueOnce(new NetworkError('unreachable', 15_000));
+    send.mockRejectedValueOnce(new ApiError(422, 'rejected', 'invalid'));
     await act(async () => {
       await view.result.current.send('글도 보낼래요', undefined, undefined, undefined, {expression: THUMBS});
     });
@@ -153,7 +158,7 @@ describe('첫 메시지가 실패하면', () => {
     await failHead(view);
     const [, tail] = view.result.current.pending;
     send.mockReset();
-    send.mockRejectedValue(new NetworkError('unreachable', 15_000));
+    send.mockRejectedValue(new ApiError(422, 'rejected', 'invalid'));
     await act(async () => {
       await view.result.current.resend(tail.clientMsgId);
     });
@@ -216,7 +221,7 @@ describe('스레드 답글도 같은 묶음 - [표현, 글] 모두 같은 스레
 
   it('첫째가 실패하면 둘째는 요청 없이 실패한 행으로 남는다 - 다시 보내기는 둘째 행에서 눌러도 첫째부터 같은 id, 같은 스레드로 나간다', async () => {
     const view = hook();
-    reply.mockRejectedValueOnce(new NetworkError('unreachable', 15_000));
+    reply.mockRejectedValueOnce(new ApiError(422, 'rejected', 'invalid'));
     await act(async () => {
       await view.result.current.sendReply(ROOT, '글도 보낼래요', undefined, {expression: THUMBS});
     });
@@ -240,7 +245,7 @@ describe('스레드 답글도 같은 묶음 - [표현, 글] 모두 같은 스레
   it('둘째만 실패하면 첫째는 확정되어 빠지고 글 행만 남는다 - 다시 보내기는 글만, 같은 id 로 한 번 나가 그림이 두 번 가지 않는다', async () => {
     const view = hook();
     reply.mockImplementationOnce(async (_ws, _ch, _root, id) => replyMessage(String(id), 1));
-    reply.mockRejectedValueOnce(new NetworkError('unreachable', 15_000));
+    reply.mockRejectedValueOnce(new ApiError(422, 'rejected', 'invalid'));
     await act(async () => {
       await view.result.current.sendReply(ROOT, '글만 남아요', undefined, {expression: THUMBS});
     });
@@ -256,3 +261,6 @@ describe('스레드 답글도 같은 묶음 - [표현, 글] 모두 같은 스레
     expect(view.result.current.repliesPending(ROOT)).toEqual([]);
   });
 });
+
+// 보내기 줄은 세션에 하나라(#6805) 시험 사이에 거둔다: 앞 시험이 남긴 글이 다음 시험의 요청 수에 섞이지 않게.
+afterEach(() => stopSendLine());

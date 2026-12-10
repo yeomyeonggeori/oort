@@ -51,5 +51,5 @@ export function ObjetFrame({ name, size, label, art }: ObjetSlotProps & { art?: 
 /** 이름으로 부르는 오브제 자리. 그 이름의 그림이 없으면 같은 크기의 빈 자리로 선다. */
 export function ObjetSlot({ name, size, label }: ObjetSlotProps) {
   const Art = objetHasArt(name) ? OBJET_ART[name] : undefined;
-  return <ObjetFrame name={name} size={size} label={label} art={Art ? <Art /> : null} />;
+  return <ObjetFrame name={name} size={size} label={label} art={Art ? <Art size={size} /> : null} />;
 }

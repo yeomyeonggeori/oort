@@ -86,6 +86,10 @@ describe('언어 칩: 폰 (#4670)', () => {
     fireEvent.press(screen.getByTestId('welcome-address'));
     expect(screen.getByTestId('language-chip')).toBeTruthy();
     expect(screen.queryByTestId('connect-welcome')).toBeNull();
+    fireEvent.changeText(screen.getByTestId('entry-input'), 'team.example.com');
+    fireEvent.press(screen.getByTestId('entry-continue'));
+    expect(screen.getByTestId('language-chip')).toBeTruthy();
+    expect(screen.getByTestId('connect-form')).toBeTruthy();
   });
 
   it('칩에서 고르면 바로 바뀌고, 설정의 언어와 같은 값·같은 저장소다', async () => {
@@ -109,6 +113,8 @@ describe('언어 칩: 폰 (#4670)', () => {
     expect(chipShows(localeAutonyms['en-US'])).toBeTruthy();
     expect(chip().props.accessibilityLabel).toBe('Current language: English');
     fireEvent.press(screen.getByTestId('welcome-address'));
+    fireEvent.changeText(screen.getByTestId('entry-input'), 'team.example.com');
+    fireEvent.press(screen.getByTestId('entry-continue'));
     expect(screen.getByTestId('remember-email-row').props.accessibilityLabel).toBe('Remember my email');
 
     // 같은 컨트롤러 위의 설정 페이지가 같은 줄을 고른 것으로 말하고, 선택지는 시트와 같은 목록이다.
@@ -168,6 +174,9 @@ describe('언어 칩 다듬기 (#5101)', () => {
     expect(flat(chip()).flexDirection).toBe('row');
     expect(chip().props.accessibilityLabel).toBe('현재 언어: 한국어');
     fireEvent.press(screen.getByTestId('welcome-address'));
+    expect(within(chip()).getByTestId('language-chip-expand', {includeHiddenElements: true})).toBeTruthy();
+    fireEvent.changeText(screen.getByTestId('entry-input'), 'team.example.com');
+    fireEvent.press(screen.getByTestId('entry-continue'));
     expect(within(chip()).getByTestId('language-chip-expand', {includeHiddenElements: true})).toBeTruthy();
     screen.unmount();
 

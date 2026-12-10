@@ -1,3 +1,4 @@
+import {stopSendLine} from '../src/features/conversation/sendLine';
 import {act, cleanup, fireEvent, render, renderHook, screen} from '@testing-library/react-native';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import type {PendingMessage} from '@momo/core/features/timeline/model';
@@ -20,7 +21,8 @@ import {flat, member} from './testkit';
 //
 //   · 어디에 서나: 실패가 둘 이상일 때 첫 실패 줄 위에 한 번만(`resendAllOffer`, 순수).
 //   · 무엇을 하나: 실패한 글 전부를 보낸 순서대로, 각자 같은 멱등 키로 한 번씩, 앞의 글이 끝난 뒤 다음 글을
-//     (`useTimeline.resendAll`). 응답이 없는 실패에서는 멈추고, 서버가 거절한 글은 그 글만 실패로 남기고 이어 간다.
+//     (`useTimeline.resendAll` → 보내기 줄, #6805). 서버에 닿지 못하면 줄이 스스로 다시 보내고(실패 줄 없이, 뒤 글은 기다린다),
+//     서버가 거절한 글은 그 글만 실패로 남기고 이어 간다. 실패 셋은 거절로 만든다: 닿지 못한 글은 5분 뒤에야 실패 줄이다.
 // =============================================================================
 
 jest.mock('@momo/core/lib/api', () => ({
@@ -173,8 +175,16 @@ describe('useTimeline.resendAll — 같은 키로 한 번씩, 보낸 순서대�
 
   beforeEach(() => {
     send.mockReset();
-    send.mockRejectedValue(new NetworkError('unreachable', 15_000));
+    send.mockRejectedValue(new ApiError(422, 'rejected', 'invalid'));
   });
+  /** 줄이 이어 보내는 요청들(앞 글의 답 → 다음 글)이 끝나기를 기다린다. */
+  async function drain() {
+    for (let i = 0; i < 5; i += 1) {
+      await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 0));
+      });
+    }
+  }
 
   async function failThree(view: ReturnType<typeof hook>) {
     for (const body of ['첫째', '둘째', '셋째']) {
@@ -197,6 +207,7 @@ describe('useTimeline.resendAll — 같은 키로 한 번씩, 보낸 순서대�
     await act(async () => {
       await view.result.current.resendAll();
     });
+    await drain();
     // 보낸 순서(첫째 → 둘째 → 셋째)로, 각 글 한 번, 처음 보낸 키로.
     expect(keysOf()).toEqual(firstKeys);
     expect(send.mock.calls.map(call => call[3])).toEqual(['첫째', '둘째', '셋째']);
@@ -219,11 +230,12 @@ describe('useTimeline.resendAll — 같은 키로 한 번씩, 보낸 순서대�
     await act(async () => {
       await view.result.current.resendAll();
     });
+    await drain();
     expect(send).toHaveBeenCalledTimes(3);
     expect(peak).toBe(1);
   });
 
-  it('응답이 없는 실패(NetworkError)가 나면 거기서 멈춘다: 뒤의 글이 앞의 글을 앞지르지 않고, 닿지 않는 서버를 계속 두드리지 않는다', async () => {
+  it('응답이 없는 실패(NetworkError)가 나면 줄이 스스로 다시 보낸다(#6805): 뒤의 글이 앞의 글을 앞지르지 않고, 실패 줄로 돌아가지 않는다', async () => {
     const view = hook();
     await failThree(view);
     send.mockReset();
@@ -231,8 +243,10 @@ describe('useTimeline.resendAll — 같은 키로 한 번씩, 보낸 순서대�
     await act(async () => {
       await view.result.current.resendAll();
     });
+    await drain();
+    // 앞 글 하나만 나갔고(뒤 두 글은 그 뒤에 줄 서 있다), 셋 다 보내는 모양이다 - 5분이 지나기 전에는 실패 줄이 서지 않는다.
     expect(send).toHaveBeenCalledTimes(1);
-    expect(view.result.current.pending.map(p => p.status)).toEqual(['failed', 'failed', 'failed']);
+    expect(view.result.current.pending.map(p => p.status)).toEqual(['sending', 'sending', 'sending']);
   });
 
   it('서버가 거절한 글은 그 글만 실패로 남기고 뒤의 글은 이어서 보낸다', async () => {
@@ -246,6 +260,7 @@ describe('useTimeline.resendAll — 같은 키로 한 번씩, 보낸 순서대�
     await act(async () => {
       await view.result.current.resendAll();
     });
+    await drain();
     expect(send).toHaveBeenCalledTimes(3);
     expect(view.result.current.pending.map(p => [p.body, p.status])).toEqual([['둘째', 'failed']]);
   });
@@ -273,7 +288,7 @@ describe('useTimeline.resendAll — 같은 키로 한 번씩, 보낸 순서대�
   it('밀어서 보낸 답글의 실패 행도 대화 목록에 서므로(#4888) 단추가 센 수대로 함께 보낸다: 글은 글 길로, 답글은 같은 키·같은 뿌리로 답글 길로', async () => {
     const reply = jest.mocked(sendThreadReply);
     reply.mockReset();
-    reply.mockRejectedValue(new NetworkError('unreachable', 15_000));
+    reply.mockRejectedValue(new ApiError(422, 'rejected', 'invalid'));
     const view = hook();
     await act(async () => {
       await view.result.current.send('채널 글');
@@ -294,9 +309,13 @@ describe('useTimeline.resendAll — 같은 키로 한 번씩, 보낸 순서대�
     await act(async () => {
       await view.result.current.resendAll();
     });
+    await drain();
     // 센 수와 보낸 수가 같다: 글 하나는 글 길로, 답글 하나는 답글 길로, 둘 다 처음 키 그대로 한 번씩.
     expect(keysOf()).toEqual([channelKey]);
     expect(reply).toHaveBeenCalledTimes(1);
     expect(reply.mock.calls[0].slice(2, 4)).toEqual(['root-1', replyKey]);
   });
 });
+
+// 보내기 줄은 세션에 하나라(#6805) 시험 사이에 거둔다: 앞 시험이 남긴 글이 다음 시험의 요청 수에 섞이지 않게.
+afterEach(() => stopSendLine());

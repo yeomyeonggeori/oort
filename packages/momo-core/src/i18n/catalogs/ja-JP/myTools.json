@@ -143,5 +143,9 @@
   "myTools.installOnly.webNote": "インストール状態はデスクトップアプリで確認してください。",
   "myTools.installOnly.grokGuide": "公式ガイドを開く",
   "myTools.installOnly.geminiGuide": "APIキー公式ガイドを開く",
-  "myTools.installOnly.openFailed": "ブラウザーで公式ガイドを開けませんでした。"
+  "myTools.installOnly.openFailed": "ブラウザーで公式ガイドを開けませんでした。",
+  "myTools.onlyMe.band": "ここにあるものは自分だけが使います。チームのエージェントは自分のサブスクリプションを使いません。",
+  "myTools.web.loginBand": "ログインはデスクトップアプリで行います。ログイン情報がブラウザに渡らないよう、Macにインストールした公式ツールだけでログインします。",
+  "myTools.defaults.title": "自分の既定値3つ",
+  "myTools.defaults.detail": "話してアプリ設定を変える・Macのターミナル・スマホで始めた作業は「モデルとキー」の「自分だけ」グループにあります。"
 }

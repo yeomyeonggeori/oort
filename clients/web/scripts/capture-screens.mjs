@@ -6628,7 +6628,9 @@ async function captureMobile(browser, scheme) {
   await assertComposerVisible(page, `chat ${scheme}`);
   await shoot(page, "chat");
 
-  // TC-1 (#1758): 헤더 터미널을 실제로 눌러 도크가 컴포저 위에 앉는지 폰에서도 잰다.
+  // TC-1 (#1758 · #6680): ⋮ 메뉴의 「터미널」을 실제로 눌러 도크가 컴포저 위에 앉는지 폰에서도 잰다.
+  await sceneClick(page, page.getByTestId("channel-title-menu"));
+  await page.getByTestId("open-terminal-dock").waitFor({ state: "visible" });
   await sceneClick(page, page.getByTestId("open-terminal-dock"));
   await page.getByTestId("terminal-dock").waitFor({ state: "visible" });
   await page.getByTestId("terminal-dock-empty").waitFor({ state: "visible" });
@@ -9075,12 +9077,11 @@ async function captureTerminalDockScenes(browser, scheme) {
   ];
 
   async function openDock(page) {
-    const toggle = page.getByTestId("open-terminal-dock");
-    await sceneClick(page, toggle);
+    await sceneClick(page, page.getByTestId("channel-title-menu"));
+    const item = page.getByTestId("open-terminal-dock");
+    await item.waitFor({ state: "visible" });
+    await sceneClick(page, item);
     await page.getByTestId("terminal-dock").waitFor({ state: "visible" });
-    if ((await toggle.getAttribute("aria-pressed")) !== "true") {
-      throw new Error(`터미널 토글이 열린 동안 pressed가 아니다 ${scheme}`);
-    }
     if ((await page.getByTestId("terminal-dock-new").count()) !== 0) {
       throw new Error(`새 세션 버튼이 그렸다 ${scheme}: 웹에 create 경로가 없다`);
     }
@@ -9107,7 +9108,7 @@ async function captureTerminalDockScenes(browser, scheme) {
         email: "jihu@dawn.example",
         password: "capture-only-not-a-credential",
       });
-      await page.getByTestId("open-terminal-dock").waitFor({ state: "visible" });
+      await page.getByTestId("channel-title-menu").waitFor({ state: "visible" });
       await page.getByTestId("composer-input").waitFor({ state: "visible" });
     } else {
       await page.goto(ORIGIN, { waitUntil: "networkidle" });
@@ -9131,7 +9132,7 @@ async function captureTerminalDockScenes(browser, scheme) {
     await page.keyboard.press("Escape");
     await page.getByTestId("terminal-dock").waitFor({ state: "detached" });
     await page.waitForFunction(
-      `document.activeElement?.getAttribute("data-testid") === "open-terminal-dock"`
+      `document.activeElement?.getAttribute("data-testid") === "channel-title-menu"`
     );
     await openDock(page);
     await page.getByTestId("terminal-dock-empty").waitFor({ state: "visible" });
@@ -9203,7 +9204,7 @@ async function captureTerminalDockScenes(browser, scheme) {
       await sceneClick(page, page.getByTestId("terminal-dock-close"));
       await dock.waitFor({ state: "detached" });
       await page.waitForFunction(
-        `document.activeElement?.getAttribute("data-testid") === "open-terminal-dock"`
+        `document.activeElement?.getAttribute("data-testid") === "channel-title-menu"`
       );
       await openDock(page);
       await tabs.nth(1).waitFor({ state: "visible" });
