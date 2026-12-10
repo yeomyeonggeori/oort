@@ -134,6 +134,7 @@ pub async fn requeue_in_tx(
     backoff_seconds: i64,
     reason: &str,
 ) -> Result<(), sqlx::Error> {
+    let clamped = backoff_seconds.clamp(1, 3_600) as i32;
     sqlx::query(
         "UPDATE outbox \
             SET status='pending', \
@@ -142,7 +143,33 @@ pub async fn requeue_in_tx(
           WHERE id = $1",
     )
     .bind(id)
-    .bind(backoff_seconds as i32)
+    .bind(clamped)
+    .bind(reason)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Defer a claimed row before any HTTP attempt because its subscription is
+/// currently paced or cooling down from an earlier `429`/`X-RateLimit-*` signal.
+/// Rolls back the claim's `attempts` increment so pacing never burns retries.
+pub async fn defer_for_rate_limit_in_tx(
+    conn: &mut PgConnection,
+    id: i64,
+    delay_seconds: i64,
+    reason: &str,
+) -> Result<(), sqlx::Error> {
+    let clamped = delay_seconds.clamp(1, 3_600) as i32;
+    sqlx::query(
+        "UPDATE outbox \
+            SET status = 'pending', \
+                attempts = GREATEST(attempts - 1, 0), \
+                available_at = now() + ($2::int * interval '1 second'), \
+                last_error = $3 \
+          WHERE id = $1",
+    )
+    .bind(id)
+    .bind(clamped)
     .bind(reason)
     .execute(&mut *conn)
     .await?;

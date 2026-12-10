@@ -90,5 +90,6 @@ pub use stalled::{
     DEFAULT_WOKEN_EXPIRE_MINUTES, MAX_WOKEN_EXPIRE_MINUTES, MIN_WOKEN_EXPIRE_MINUTES,
 };
 pub use webhook::{
-    claim_webhook_delivery_batch, mark_done_in_tx, mark_failed_in_tx, requeue_in_tx,
+    claim_webhook_delivery_batch, defer_for_rate_limit_in_tx, mark_done_in_tx, mark_failed_in_tx,
+    requeue_in_tx,
 };

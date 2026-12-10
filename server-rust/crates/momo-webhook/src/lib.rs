@@ -46,11 +46,12 @@ pub mod subscriptions;
 pub use crypto::{
     canonical_signature_base, delivery_signature, deterministic_client_message_id,
     ingress_signature, masked_doorbell_secret, native_secret, open_doorbell_secret,
-    outbound_secret, random_reference, seal_doorbell_secret, sha256_hex, signatures_equal,
-    slack_dedupe_window_start, slack_token, token_hash, valid_delivery_id,
-    workspace_id_from_slack_token, DoorbellSealError, DOORBELL_SECRET_MAX_BYTES,
-    NATIVE_SECRET_PREFIX, OUTBOUND_SECRET_PREFIX, REPLAY_WINDOW_SECONDS,
-    SLACK_DEDUPE_WINDOW_SECONDS, SLACK_TOKEN_PREFIX,
+    open_subscription_url, outbound_secret, random_reference, seal_doorbell_secret,
+    seal_subscription_url, sha256_hex, signatures_equal, slack_dedupe_window_start, slack_token,
+    token_hash, valid_delivery_id, workspace_id_from_slack_token, DoorbellSealError,
+    SubscriptionUrlSealError, DOORBELL_SECRET_MAX_BYTES, NATIVE_SECRET_PREFIX,
+    OUTBOUND_SECRET_PREFIX, REPLAY_WINDOW_SECONDS, SLACK_DEDUPE_WINDOW_SECONDS, SLACK_TOKEN_PREFIX,
+    SUBSCRIPTION_URL_MAX_BYTES, SUBSCRIPTION_URL_SEALED_VERSION,
 };
 pub use doorbell::{
     claim_doorbell_batch, coalesce_action, coalesce_action_with_jobs, consume_for_fire_in_tx,
@@ -80,15 +81,20 @@ pub use installations::{
     DEFAULT_ROTATION_OVERLAP_SECONDS, LABEL_MAX_CHARS, MAX_ROTATION_OVERLAP_SECONDS, PLUGIN_ID,
 };
 pub use outbound::{
-    is_denied_address, parse_outbound_url, validated_resolved_addresses, validated_url,
-    HostResolver, OutboundUrl, OutboundUrlError, SystemHostResolver, MAX_URL_BYTES,
+    is_denied_address, masked_subscription_url, parse_outbound_url, validated_resolved_addresses,
+    validated_url, validated_url_for_format, HostResolver, OutboundUrl, OutboundUrlError,
+    SubscriptionUrlError, SystemHostResolver, DISCORD_WEBHOOK_HOST, MAX_URL_BYTES,
+    SLACK_WEBHOOK_HOST,
 };
 pub use payload::{
     parse_native, parse_slack_compatible, translate_slack_markup, PayloadError, RenderedMessage,
     MAXIMUM_BODY_BYTES, MAXIMUM_MESSAGE_CHARACTERS,
 };
 pub use subscriptions::{
-    create_subscription, delete_subscription, list_subscriptions, load_delivery_target,
-    record_delivery_audit, register_delivery_failure, reset_delivery_failures, update_subscription,
-    validated_kinds, DeliveryTarget, EventKind, RegisteredFailure, SubscriptionRow, EVENT_KINDS,
+    create_subscription, delete_subscription, disable_subscription_for_gone_endpoint,
+    list_subscriptions, load_delivery_target, load_subscription_format, record_delivery_audit,
+    register_delivery_failure, reset_delivery_failures, update_subscription, validated_kinds,
+    DeliveryTarget, EventKind, GoneDisableOutcome, RegisteredFailure, SubscriptionDestination,
+    SubscriptionFormat, SubscriptionRow, UpdateDestination, DISABLED_REASON_DESTINATION_GONE,
+    EVENT_KINDS, SUBSCRIPTION_FORMATS,
 };
