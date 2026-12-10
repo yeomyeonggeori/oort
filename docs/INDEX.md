@@ -98,6 +98,7 @@
 | [`docs/planning/ENGINE_HANDOFF.md`](planning/ENGINE_HANDOFF.md) | 엔진→UXUI 큐 |
 | [`docs/planning/HANDOFF_TEMPLATE.md`](planning/HANDOFF_TEMPLATE.md) | 핸드오프 패킷 템플릿 |
 | [`docs/architecture/overview.md`](architecture/overview.md) | 아키텍처 정본 |
+| [`docs/architecture/migration-history.md`](architecture/migration-history.md) | migration 이력 · 새 migration 규칙(첫 줄 요약 · 발행된 바닥 · 기준 ref 확인) |
 | [`docs/ux-bible/README.md`](ux-bible/README.md) | UX 원칙 P1~P15 |
 | [`docs/design-system/README.md`](design-system/README.md) | 디자인 시스템 「오르트 구름」 |
 
