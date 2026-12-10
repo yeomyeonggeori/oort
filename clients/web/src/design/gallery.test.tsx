@@ -450,6 +450,37 @@ describe("단추 종류 × 상태 (DS-05 #6074)", () => {
   });
 });
 
+describe("아이콘 단추 크기 × 상태 (DS-12 #6080)", () => {
+  it("크기 3 × 상태 6 = 18칸과 종류 4가 서고, 모든 단추에 aria-label이 있고 title은 0개다", () => {
+    const host = renderGallery();
+    const grid = host.querySelector('[data-testid="icon-button-size-state-grid"]');
+    const cells = [...(grid?.querySelectorAll("[data-icon-button-cell]") ?? [])];
+    const sizes = ["sm", "md", "default"];
+    const states = ["rest", "hover", "active", "focus", "disabled", "busy"];
+    const expected = sizes.flatMap((size) => states.map((state) => `${size}|${state}`));
+    expect(cells.map((cell) => cell.getAttribute("data-icon-button-cell")).sort()).toEqual(
+      [...expected].sort()
+    );
+    for (const cell of cells) {
+      const buttons = [...cell.querySelectorAll("button")];
+      expect(buttons.length).toBeGreaterThanOrEqual(1);
+      const expectBusy = cell.getAttribute("data-icon-button-cell")?.endsWith("|busy") ?? false;
+      for (const button of buttons) {
+        expect(button.getAttribute("aria-busy") === "true").toBe(expectBusy);
+        expect((button.getAttribute("aria-label") ?? "").trim().length).toBeGreaterThan(0);
+        expect(button.hasAttribute("title")).toBe(false);
+      }
+    }
+    const variants = [
+      ...(grid?.querySelectorAll("[data-icon-button-variant]") ?? []),
+    ].map((node) => node.getAttribute("data-icon-button-variant"));
+    expect(variants.sort()).toEqual(["default", "destructive", "ghost", "secondary"]);
+    expect(
+      grid?.querySelector('[data-testid="icon-button-variants"] [data-testid="tooltip"]')
+    ).not.toBeNull();
+  });
+});
+
 describe("production hover 변이", () => {
   it("@media (hover: hover) 가 hover 변이를 지키고 강제 미리보기 규칙은 없다", async () => {
     const css = await buildCss(["hover:bg-surface-hover", "touch-only"]);

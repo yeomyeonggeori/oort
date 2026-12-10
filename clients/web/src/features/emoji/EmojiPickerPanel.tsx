@@ -31,7 +31,7 @@ import {
 import { EMOJI_CATALOG_COPY } from "./copy";
 import { filterEmojis, isEmojiSearchQuery } from "./search";
 import { useEmojiSkinTone } from "./skinToneStore";
-import { Tooltip } from "@/design/ui/tooltip";
+import { IconButton } from "@/design/ui/icon-button";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 
@@ -370,31 +370,32 @@ export function EmojiPickerPanel({
           {EMOJI_CATEGORY_TABS.map((tab, index) => {
             const selected = category === tab.id;
             return (
-              <Tooltip key={tab.id} label={formatMessage(tab.labelKey)} side="bottom">
-                <button
-                  type="button"
-                  role="tab"
-                  id={`${tablistId}-${tab.id}`}
-                  aria-selected={selected}
-                  aria-controls={`${id}-panel`}
-                  tabIndex={tabFocus === index ? 0 : -1}
-                  aria-label={formatMessage(tab.labelKey)}
-                  data-testid={`emoji-cat-${tab.id}`}
-                  onClick={() => {
-                    onSkinOpenChange(false);
-                    setCategory(tab.id);
-                    setTabFocus(index);
-                  }}
-                  className={cn(
-                    "tap-target flex size-control shrink-0 items-center justify-center rounded-sm press focus-visible:focus-ring",
-                    selected
-                      ? "bg-accent-soft text-ink active:bg-surface-pressed"
-                      : "text-ink-muted hover:bg-surface-hover hover:text-ink"
-                  )}
-                >
-                  <tab.Icon className="size-4" aria-hidden="true" />
-                </button>
-              </Tooltip>
+              <IconButton
+                key={tab.id}
+                size="md"
+                variant="ghost"
+                role="tab"
+                id={`${tablistId}-${tab.id}`}
+                aria-selected={selected}
+                aria-controls={`${id}-panel`}
+                tabIndex={tabFocus === index ? 0 : -1}
+                label={formatMessage(tab.labelKey)}
+                tooltipSide="bottom"
+                data-testid={`emoji-cat-${tab.id}`}
+                onClick={() => {
+                  onSkinOpenChange(false);
+                  setCategory(tab.id);
+                  setTabFocus(index);
+                }}
+                className={cn(
+                  "tap-target rounded-sm",
+                  selected
+                    ? "bg-accent-soft text-ink hover:bg-accent-soft active:bg-surface-pressed"
+                    : "text-ink-muted hover:text-ink"
+                )}
+              >
+                <tab.Icon className="size-4" aria-hidden="true" />
+              </IconButton>
             );
           })}
         </div>

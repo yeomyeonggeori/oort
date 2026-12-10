@@ -184,6 +184,7 @@ const LIST_ITEM_ROLES = new Set([
  */
 const CANONICAL_PRIMITIVES = new Set([
   "Button",
+  "IconButton",
   "Command.Item",
   "DropdownMenuItem",
   "ContextMenuItem",
@@ -1001,6 +1002,12 @@ function buildFileIndex(file: string, sf: ts.SourceFile): FileIndex {
       for (const el of bindings.elements) {
         const imported = (el.propertyName ?? el.name).text;
         if (imported === "Button") pressTags.add(el.name.text);
+      }
+    }
+    if (/ui\/icon-button$/.test(spec) && bindings && ts.isNamedImports(bindings)) {
+      for (const el of bindings.elements) {
+        const imported = (el.propertyName ?? el.name).text;
+        if (imported === "IconButton") pressTags.add(el.name.text);
       }
     }
     if (
