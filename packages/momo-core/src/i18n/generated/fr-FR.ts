@@ -4650,6 +4650,234 @@ export const catalog: MessageCatalog = {
       "value": "Outils sur cet ordinateur"
     }
   ],
+  "onboarding.look.detail": [
+    {
+      "type": 0,
+      "value": "Choisissez un mode de couleur et un thème. Vous pourrez les changer à tout moment dans les Réglages."
+    }
+  ],
+  "onboarding.look.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger la liste des thèmes : seuls les thèmes intégrés sont affichés. Retrouvez les autres dans Réglages › Apparence."
+    }
+  ],
+  "onboarding.look.noticeAdjusted": [
+    {
+      "type": 0,
+      "value": "Ce thème n’existe qu’en version "
+    },
+    {
+      "type": 5,
+      "value": "mode",
+      "options": {
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "claire"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "sombre"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": ", le mode de couleur est donc passé à "
+    },
+    {
+      "type": 5,
+      "value": "mode",
+      "options": {
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Clair"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sombre"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "onboarding.look.noticeMovedMode": [
+    {
+      "type": 0,
+      "value": "Ce thème n’a pas de version "
+    },
+    {
+      "type": 5,
+      "value": "mode",
+      "options": {
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "claire"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "sombre"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": ", nous sommes donc passés à "
+    },
+    {
+      "type": 1,
+      "value": "theme"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "onboarding.look.noticeMovedPair": [
+    {
+      "type": 0,
+      "value": "Ce thème n’a qu’un seul niveau de luminosité, nous sommes donc passés à "
+    },
+    {
+      "type": 1,
+      "value": "theme"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "onboarding.look.reelLabel": [
+    {
+      "type": 0,
+      "value": "Choisir un thème"
+    }
+  ],
+  "onboarding.look.reelNext": [
+    {
+      "type": 0,
+      "value": "Voir les thèmes suivants"
+    }
+  ],
+  "onboarding.look.reelPrev": [
+    {
+      "type": 0,
+      "value": "Voir les thèmes précédents"
+    }
+  ],
+  "onboarding.look.schemeDark": [
+    {
+      "type": 0,
+      "value": "Sombre"
+    }
+  ],
+  "onboarding.look.schemeLegend": [
+    {
+      "type": 0,
+      "value": "Mode de couleur"
+    }
+  ],
+  "onboarding.look.schemeLight": [
+    {
+      "type": 0,
+      "value": "Clair"
+    }
+  ],
+  "onboarding.look.schemeSystem": [
+    {
+      "type": 0,
+      "value": "Automatique"
+    }
+  ],
+  "onboarding.look.themeCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " thème"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " thèmes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "onboarding.look.themeDawnsky": [
+    {
+      "type": 0,
+      "value": "Ciel d’aube"
+    }
+  ],
+  "onboarding.look.themeGraphite": [
+    {
+      "type": 0,
+      "value": "Graphite"
+    }
+  ],
+  "onboarding.look.themeLabel": [
+    {
+      "type": 0,
+      "value": "Thème"
+    }
+  ],
+  "onboarding.look.themeNoeul": [
+    {
+      "type": 0,
+      "value": "Bande du couchant"
+    }
+  ],
+  "onboarding.look.title": [
+    {
+      "type": 0,
+      "value": "Choisir une apparence"
+    }
+  ],
   "onboarding.phoneFinish.macAgentDetail": [
     {
       "type": 0,
