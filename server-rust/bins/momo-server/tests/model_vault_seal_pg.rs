@@ -1,0 +1,1417 @@
+//! #6665 (ADR-0228 D4 금1 ②-1) — Isolated PostgreSQL conformance suite for
+//! moving model key sealing on the 3 registration paths into `momo-agent-worker`.
+//!
+//! Run against an isolated PostgreSQL instance:
+//! ```text
+//! DATABASE_URL=postgres://momo:momo@127.0.0.1:<port>/momo \
+//!   cargo test --manifest-path server-rust/Cargo.toml -p momo-server \
+//!     --test model_vault_seal_pg -- --ignored --test-threads=1
+//! ```
+//!
+//! Covers:
+//! - Acceptance #2: All 3 paths (team primary, team fallback, personal assigned)
+//!   register through `momo-agent-worker`'s internal seal door (even when API
+//!   holds NO `PROVIDER_LINK_MASTER_KEY`) and the stored row is opened by
+//!   `momo-agent-worker` to complete one real agent turn per path.
+//! - Acceptance #3: When the worker seal door is unreachable, all 3 paths fail
+//!   closed (503 `model_vault_sealer_unavailable`) with 0 DB changes and 0
+//!   API-sealed rows (even when API still holds `PROVIDER_LINK_MASTER_KEY`).
+//! - Acceptance #4: Missing internal credential, wrong credential, expired
+//!   request, and other `installation_id` are all rejected with 0 seals; valid
+//!   credential succeeds.
+//! - Acceptance #5: Purpose ↔ scope mismatches (installation-scoped purpose with
+//!   `workspace_id` / `owner_member_id`, personal purpose missing
+//!   `owner_member_id` / `workspace_id`) are rejected with 0 seals.
+//! - Acceptance #6: Plaintext canary markers appear 0 times across HTTP
+//!   responses, logs, errors, `audit_log`, and all DB queue tables (`outbox`,
+//!   etc.); responses carry reference + masked state.
+//! - Acceptance #7: Sending the same registration twice leaves exactly 1
+//!   credential row (all 3 paths).
+//! - Acceptance #8: Switch OFF (default) writes pre-PR legacy format 1 rows
+//!   openable by `open_bearer`; switch ON writes v2 row-bound rows opened by
+//!   `momo-agent-worker`.
+
+mod common;
+
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tracing::field::{Field, Visit};
+use tracing::Subscriber;
+
+use common::{
+    login, serve_state, spawn_worker_seal_door, DEFAULT_REALTIME_URL, TEST_JWT_SECRET,
+    TEST_PASSWORD,
+};
+use momo_agent::{create_agent_run_in_tx, NewAgentRun, RunTrigger};
+use momo_agent_worker::config::ModelVaultSealServerConfig;
+use momo_agent_worker::provider::{ChatProvider, MockChatProvider};
+use momo_agent_worker::vault_seal_door::{build_vault_seal_router, VaultSealDoorState};
+use momo_agent_worker::{AgentWorker, DrainStats, WorkerConfig};
+use momo_db::sqlx;
+use momo_db::{with_tenant_tx, PgPool};
+use momo_messaging::{send_message_in_tx, NewMessage};
+use momo_outbox::{emit_outbox, OutboxKind};
+use momo_provider_probe::{
+    HttpModelVaultSealClient, ModelVaultSealClient, DEFAULT_VAULT_SEAL_TIMEOUT,
+};
+use momo_server::config::SettingsConfig;
+use momo_server::routes::provider_link::MODEL_VAULT_SEALER_UNAVAILABLE_CODE;
+use momo_server::AppState;
+use momo_settings::{
+    decrypt_chain_entry_for_vault, decrypt_link_for_vault, decrypt_personal_link_for_vault,
+    generate_seal_nonce, open_bearer, read_chain, read_link, read_owner_key_for_agent,
+    redacted_endpoint_label, sign_seal_request, upsert_agent_pin, LinkCredential,
+    ModelCredentialPurpose, ModelVaultConfig, ModelVaultSealRequest, PinKind, ProviderConfig,
+    ProviderMode, SealAuditContext, SealPayload, SealPlaintext, MODEL_ENVELOPE_FORMAT_LEGACY,
+    MODEL_ENVELOPE_FORMAT_V2, MODEL_VAULT_SEAL_PATH, VAULT_SEAL_EXP_HEADER,
+    VAULT_SEAL_INSTANCE_HEADER, VAULT_SEAL_NONCE_HEADER, VAULT_SEAL_SIG_HEADER,
+    VAULT_SEAL_TS_HEADER,
+};
+use momo_test_support::{
+    database_url, ensure_schema_and_roles, momo_app_pool, momo_worker_pool, superuser_pool,
+    test_lock,
+};
+use serde_json::{json, Value};
+use uuid::Uuid;
+
+const MASTER_KEY: &str = concat!("CANARY_MASTER_", "KEY_6665_", "NEVER_LEAK_EVER");
+const INTERNAL_AUTH_KEY: &str = concat!(
+    "a1b2c3d4e5f6",
+    "a1b2c3d4e5f6",
+    "a1b2c3d4e5f6",
+    "a1b2c3d4e5f6"
+);
+const WRONG_AUTH_KEY: &str = concat!(
+    "999988887777",
+    "666655554444",
+    "333322221111",
+    "0000abcdef01"
+);
+const INSTALLATION_ID: &str = "inst-seal-pg-6665";
+const OTHER_INSTALLATION_ID: &str = "inst-other-pg-6665";
+const MASTER_KEY_REF: &str = "pg-model-master-v1";
+
+struct Fixture {
+    workspace: Uuid,
+    owner: Uuid,
+    email: String,
+    channel: Uuid,
+    team_agent: Uuid,
+    pinned_agent: Uuid,
+    personal_agent: Uuid,
+}
+
+async fn clear_tables(su: &PgPool) {
+    sqlx::query(
+        "UPDATE outbox SET status = 'done', processed_at = now() \
+          WHERE kind = 'agent_job' AND status IN ('pending', 'processing')",
+    )
+    .execute(su)
+    .await
+    .expect("sweep residual agent_jobs");
+    for table in [
+        "agent_provider_pin",
+        "provider_default_ai",
+        "provider_link_chain",
+        "provider_link",
+        "personal_provider_link",
+    ] {
+        sqlx::query(&format!("DELETE FROM {table}"))
+            .execute(su)
+            .await
+            .expect("clear table");
+    }
+}
+
+async fn seed_fixture(su: &PgPool, tag: &str) -> Fixture {
+    let workspace = Uuid::new_v4();
+    sqlx::query("INSERT INTO workspace (id, slug, name) VALUES ($1, $2, $2)")
+        .bind(workspace)
+        .bind(format!("{tag}-{workspace}"))
+        .execute(su)
+        .await
+        .expect("workspace");
+
+    let owner = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO member (id, workspace_id, kind, display_name, handle) \
+         VALUES ($1, $2, 'human', $3, $3)",
+    )
+    .bind(owner)
+    .bind(workspace)
+    .bind(format!("op-{}", owner.simple()))
+    .execute(su)
+    .await
+    .expect("owner member");
+    sqlx::query(
+        "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+         VALUES ($1, $2, 'owner')",
+    )
+    .bind(workspace)
+    .bind(owner)
+    .execute(su)
+    .await
+    .expect("owner membership");
+    let email = format!("{owner}@seal6665.test");
+    sqlx::query(
+        "INSERT INTO human (member_id, workspace_id, email, email_verified, password_hash) \
+         VALUES ($1, $2, $3, true, momo_password_hash($4))",
+    )
+    .bind(owner)
+    .bind(workspace)
+    .bind(&email)
+    .bind(TEST_PASSWORD)
+    .execute(su)
+    .await
+    .expect("human");
+
+    let channel = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO channel (id, workspace_id, kind, name, created_by) \
+         VALUES ($1, $2, 'public', $3, $4)",
+    )
+    .bind(channel)
+    .bind(workspace)
+    .bind(format!("ch-{tag}"))
+    .bind(owner)
+    .execute(su)
+    .await
+    .expect("channel");
+    sqlx::query("INSERT INTO channel_seq (channel_id, workspace_id, last_seq) VALUES ($1, $2, 0)")
+        .bind(channel)
+        .bind(workspace)
+        .execute(su)
+        .await
+        .expect("channel_seq");
+
+    let team_agent = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO member (id, workspace_id, kind, display_name, handle) \
+         VALUES ($1, $2, 'agent', $3, $3)",
+    )
+    .bind(team_agent)
+    .bind(workspace)
+    .bind(format!("team-{}", team_agent.simple()))
+    .execute(su)
+    .await
+    .expect("team agent member");
+    sqlx::query(
+        "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+         VALUES ($1, $2, 'member')",
+    )
+    .bind(workspace)
+    .bind(team_agent)
+    .execute(su)
+    .await
+    .expect("team agent workspace_membership");
+    sqlx::query(
+        "INSERT INTO agent (member_id, workspace_id, model, model_source, base_url, \
+                            classification, classification_status, classification_source, \
+                            classified_at, max_concurrent_runs, max_run_steps) \
+         VALUES ($1, $2, 'team-model', 'agent', 'https://placeholder.invalid/v1', \
+                 'team', 'classified', 'team_registration', now(), 4, 50)",
+    )
+    .bind(team_agent)
+    .bind(workspace)
+    .execute(su)
+    .await
+    .expect("team agent");
+
+    let pinned_agent = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO member (id, workspace_id, kind, display_name, handle) \
+         VALUES ($1, $2, 'agent', $3, $3)",
+    )
+    .bind(pinned_agent)
+    .bind(workspace)
+    .bind(format!("pin-{}", pinned_agent.simple()))
+    .execute(su)
+    .await
+    .expect("pinned agent member");
+    sqlx::query(
+        "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+         VALUES ($1, $2, 'member')",
+    )
+    .bind(workspace)
+    .bind(pinned_agent)
+    .execute(su)
+    .await
+    .expect("pinned agent workspace_membership");
+    sqlx::query(
+        "INSERT INTO agent (member_id, workspace_id, model, model_source, base_url, \
+                            classification, classification_status, classification_source, \
+                            classified_at, max_concurrent_runs, max_run_steps) \
+         VALUES ($1, $2, 'fallback-model', 'agent', 'https://placeholder.invalid/v1', \
+                 'team', 'classified', 'team_registration', now(), 4, 50)",
+    )
+    .bind(pinned_agent)
+    .bind(workspace)
+    .execute(su)
+    .await
+    .expect("pinned agent");
+
+    // Personal owner_only agent satisfying CHECK `agent_owner_only_shape` and
+    // `agent_classification_shape_ck`.
+    let personal_agent = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO member (id, workspace_id, kind, display_name, handle) \
+         VALUES ($1, $2, 'agent', $3, $3)",
+    )
+    .bind(personal_agent)
+    .bind(workspace)
+    .bind(format!("pers-{}", personal_agent.simple()))
+    .execute(su)
+    .await
+    .expect("personal agent member");
+    sqlx::query(
+        "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+         VALUES ($1, $2, 'member')",
+    )
+    .bind(workspace)
+    .bind(personal_agent)
+    .execute(su)
+    .await
+    .expect("personal agent workspace_membership");
+    sqlx::query(
+        "INSERT INTO agent (member_id, workspace_id, model, model_source, base_url, \
+                            owner_human_id, invocation_scope, uses_owner_key, \
+                            classification, classification_status, classification_source, \
+                            classified_at, max_concurrent_runs, max_run_steps) \
+         VALUES ($1, $2, 'personal-model', 'agent', 'https://personal.invalid/v1', \
+                 $3, 'owner_only', true, 'personal', 'classified', 'legacy_assigned_key', \
+                 now(), 4, 50)",
+    )
+    .bind(personal_agent)
+    .bind(workspace)
+    .bind(owner)
+    .execute(su)
+    .await
+    .expect("owner_only personal agent");
+
+    for member in [owner, team_agent, pinned_agent, personal_agent] {
+        sqlx::query(
+            "INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3)",
+        )
+        .bind(workspace)
+        .bind(channel)
+        .bind(member)
+        .execute(su)
+        .await
+        .expect("membership");
+    }
+
+    Fixture {
+        workspace,
+        owner,
+        email,
+        channel,
+        team_agent,
+        pinned_agent,
+        personal_agent,
+    }
+}
+
+async fn enqueue_mention(pool: &PgPool, fx: &Fixture, agent_id: Uuid, model: &str) -> Uuid {
+    let (workspace_id, channel_id, human) = (fx.workspace, fx.channel, fx.owner);
+    let model = model.to_string();
+    with_tenant_tx(pool, workspace_id, move |conn| {
+        Box::pin(async move {
+            let sent = send_message_in_tx(
+                conn,
+                workspace_id,
+                NewMessage::text(channel_id, human, "답해 줘".to_string()),
+            )
+            .await?;
+            let created = create_agent_run_in_tx(
+                conn,
+                workspace_id,
+                NewAgentRun {
+                    channel_id,
+                    trigger: RunTrigger::Mention {
+                        message_id: sent.message.id,
+                        agent_member_id: agent_id,
+                    },
+                    parent_run_id: None,
+                    max_steps: 50,
+                    depth: 0,
+                    input: json!({
+                        "schema": "momo.agent_run.input.v0",
+                        "surface": "mention",
+                        "prompt": "답해 줘",
+                        "depth": 0,
+                    }),
+                },
+            )
+            .await?;
+            emit_outbox(
+                &mut *conn,
+                workspace_id,
+                OutboxKind::AgentJob,
+                "publish",
+                &json!({
+                    "run_id": created.id,
+                    "workspace_id": workspace_id,
+                    "channel_id": channel_id,
+                    "agent_member_id": agent_id,
+                    "author_member_id": human,
+                    "trigger_message_id": sent.message.id,
+                    "trigger_message_seq": sent.message.seq,
+                    "model": model,
+                    "model_source": "agent",
+                    "prompt": "답해 줘",
+                    "recent_messages": [{
+                        "message_id": sent.message.id,
+                        "channel_id": channel_id,
+                        "seq": sent.message.seq,
+                        "author_member_id": human,
+                        "author_kind": "human",
+                        "author_display": "operator",
+                        "type": "text",
+                        "body": "답해 줘",
+                    }],
+                    "max_output_tokens": 256,
+                    "depth": 0,
+                    "delivery": "worker",
+                    "created_from": "server.message_send.agent_mention.v0",
+                }),
+                Some(agent_id),
+            )
+            .await
+            .map_err(momo_db::DbError::from)?;
+            Ok(created.id)
+        })
+    })
+    .await
+    .expect("enqueue mention")
+}
+
+async fn drain_jobs(worker: &AgentWorker) -> DrainStats {
+    let mut total = DrainStats::default();
+    for _ in 0..8 {
+        let stats = worker.drain_once().await.expect("drain_once");
+        total.claimed += stats.claimed;
+        total.answered += stats.answered;
+        total.skipped += stats.skipped;
+        total.failed += stats.failed;
+        if stats.claimed == 0 {
+            break;
+        }
+    }
+    total
+}
+
+fn build_worker(
+    worker_pool: PgPool,
+    provider: Arc<MockChatProvider>,
+    model_vault: ModelVaultConfig,
+) -> AgentWorker {
+    let mut cfg = WorkerConfig::for_target(database_url())
+        .with_model_vault(model_vault)
+        .with_model_vault_seal(ModelVaultSealServerConfig {
+            host: "127.0.0.1".to_string(),
+            port: 0,
+            internal_auth_key: Some(INTERNAL_AUTH_KEY.to_string()),
+        });
+    cfg.claim_batch_size = 10;
+    cfg.provider_link_master_key = Some(MASTER_KEY.to_string());
+    cfg.provider = ProviderConfig {
+        mode: ProviderMode::ExternalHermes,
+        base_url: "https://env-unused-6665.example.com/v1".to_string(),
+        bearer: concat!("sk", "-", "env-unused-6665").to_string(),
+        allow_local_loopback: false,
+    };
+    AgentWorker::new(worker_pool, provider as Arc<dyn ChatProvider>, cfg)
+}
+
+async fn spawn_door_from_worker(worker: &AgentWorker) -> (String, VaultSealDoorState) {
+    let door_state = worker.vault_seal_door_state();
+    let router = build_vault_seal_router(door_state.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind seal door");
+    let addr = listener.local_addr().expect("door addr");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, router).await;
+    });
+    (format!("http://{addr}"), door_state)
+}
+
+async fn boot_api_with_sealer(
+    app_pool: PgPool,
+    operator_email: &str,
+    api_master_key: Option<&str>,
+    model_vault: ModelVaultConfig,
+    sealer: Option<Arc<dyn ModelVaultSealClient>>,
+) -> String {
+    let mut state = AppState::new(
+        app_pool,
+        TEST_JWT_SECRET.to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
+    )
+    .with_settings(SettingsConfig {
+        provider_link_master_key: api_master_key.map(str::to_string),
+        env_provider: ProviderConfig::default(),
+        platform_admin_emails: vec![operator_email.to_ascii_lowercase()],
+        environment: "local".to_string(),
+    })
+    .with_model_vault(model_vault);
+    if let Some(sealer) = sealer {
+        state = state.with_model_vault_sealer(sealer);
+    }
+    serve_state(state).await
+}
+
+#[derive(Default)]
+struct LogCapture(Arc<Mutex<String>>);
+
+struct LogBuf<'a>(&'a mut String);
+
+impl Visit for LogBuf<'_> {
+    fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+        use std::fmt::Write as _;
+        let _ = write!(self.0, "{}={:?} ", field.name(), value);
+    }
+}
+
+impl Subscriber for LogCapture {
+    fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+        true
+    }
+    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+    fn event(&self, event: &tracing::Event<'_>) {
+        let mut guard = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        event.record(&mut LogBuf(&mut guard));
+        guard.push('\n');
+    }
+    fn enter(&self, _: &tracing::span::Id) {}
+    fn exit(&self, _: &tracing::span::Id) {}
+}
+
+/// Scan every audit / queue / async-job table in Postgres for canary leaks.
+async fn assert_zero_canaries_in_db_audit_and_queues(su: &PgPool, canaries: &[&str]) {
+    let queue_tables = [
+        "audit_log",
+        "outbox",
+        "huddle_transcription_job",
+        "unfurl_job",
+        "push_dispatch_log",
+        "hosted_agent_inbox_event",
+        "hosted_agent_doorbell_ring",
+        "scheduled_message",
+        "agent_run",
+        "message",
+    ];
+    for table in queue_tables {
+        let rows: Vec<String> =
+            sqlx::query_scalar(&format!("SELECT row_to_json(t)::text FROM {table} AS t"))
+                .fetch_all(su)
+                .await
+                .unwrap_or_else(|e| panic!("scan table {table}: {e}"));
+        let joined = rows.join("\n");
+        for &canary in canaries {
+            assert!(
+                !joined.contains(canary),
+                "canary `{canary}` leaked into DB table `{table}`"
+            );
+        }
+    }
+}
+
+/// Acceptance #2, #6, #7, #8 (switch OFF default):
+/// - API holds NO `PROVIDER_LINK_MASTER_KEY` at all — proves zero API-side
+///   sealing and zero post-save decryption!
+/// - All 3 registration paths go through `momo-agent-worker`'s seal door,
+///   write pre-PR legacy format 1 rows, return masked state, leave exactly 1
+///   row on duplicate registration, leak 0 canaries across responses /
+///   `audit_log` / `outbox`, and each stored row is opened by `momo-agent-worker`
+///   to complete one real agent turn.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn three_paths_seal_via_worker_complete_real_turns_dedup_and_leak_zero_canaries() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app_pool = momo_app_pool().await;
+    let worker_pool = momo_worker_pool().await;
+    clear_tables(&su).await;
+    let fx = seed_fixture(&su, "seal-v1").await;
+
+    let vault_cfg = ModelVaultConfig {
+        new_envelope_write_enabled: false,
+        installation_id: Some(INSTALLATION_ID.to_string()),
+        master_key_ref: MASTER_KEY_REF.to_string(),
+        wrap_generation: 1,
+    };
+    let provider = Arc::new(MockChatProvider::echo());
+    let worker = build_worker(
+        worker_pool.clone(),
+        Arc::clone(&provider),
+        vault_cfg.clone(),
+    );
+    let (door_origin, door_state) = spawn_door_from_worker(&worker).await;
+    let client = Arc::new(
+        HttpModelVaultSealClient::new(
+            &door_origin,
+            INSTALLATION_ID,
+            INTERNAL_AUTH_KEY,
+            DEFAULT_VAULT_SEAL_TIMEOUT,
+        )
+        .expect("seal client"),
+    );
+
+    // API has `provider_link_master_key: None`! Registration & response building
+    // MUST succeed without API ever touching the master key.
+    let api_base = boot_api_with_sealer(
+        app_pool.clone(),
+        &fx.email,
+        None,
+        vault_cfg.clone(),
+        Some(client),
+    )
+    .await;
+    let http = reqwest::Client::new();
+    let token = login(&http, &api_base, fx.workspace, &fx.email).await;
+
+    const PRIMARY_SECRET: &str = concat!("sk", "-", "CANARY_PRIMARY_6665_1111");
+    const FALLBACK_SECRET: &str = concat!("sk", "-", "CANARY_FALLBACK_6665_2222");
+    const PERSONAL_SECRET: &str = concat!("sk", "-", "CANARY_PERSONAL_6665_3333");
+    const PRIMARY_URL: &str = "https://primary-6665.example.com/v1";
+    const FALLBACK_URL: &str = "https://fallback-6665.example.com/v1";
+    const PERSONAL_URL: &str = "https://personal-6665.example.com/v1";
+
+    let mut observed_responses = String::new();
+
+    // --- Path 1: Team primary (`PUT /v1/provider/link`) + duplicate registration ---
+    let put_primary_body = json!({
+        "baseUrl": PRIMARY_URL,
+        "bearer": PRIMARY_SECRET,
+        "format": "openai",
+    });
+    let r1 = http
+        .put(format!("{api_base}/v1/provider/link"))
+        .bearer_auth(&token)
+        .json(&put_primary_body)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r1.status().as_u16(), 200);
+    let r1_text = r1.text().await.unwrap();
+    let r1_json: Value = serde_json::from_str(&r1_text).unwrap();
+    assert_eq!(r1_json["configured"], json!(true));
+    assert_eq!(r1_json["bearerConfigured"], json!(true));
+    assert_eq!(r1_json["bearerLast4"], json!("1111"));
+    observed_responses.push_str(&r1_text);
+
+    // Send the same primary registration a second time -> still 1 row (Acceptance #7).
+    let r1_dup = http
+        .put(format!("{api_base}/v1/provider/link"))
+        .bearer_auth(&token)
+        .json(&put_primary_body)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r1_dup.status().as_u16(), 200);
+    observed_responses.push_str(&r1_dup.text().await.unwrap());
+    let primary_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM provider_link")
+        .fetch_one(&su)
+        .await
+        .unwrap();
+    assert_eq!(
+        primary_count, 1,
+        "duplicate primary registration must leave 1 row"
+    );
+
+    // --- Path 2: Team fallback (`PUT /v1/provider/link/chain`) + duplicate registration ---
+    let put_chain_body = json!({
+        "entries": [{
+            "position": 1,
+            "baseUrl": FALLBACK_URL,
+            "bearer": FALLBACK_SECRET,
+            "mode": "external-hermes",
+            "enabled": true,
+        }]
+    });
+    let r2 = http
+        .put(format!("{api_base}/v1/provider/link/chain"))
+        .bearer_auth(&token)
+        .json(&put_chain_body)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r2.status().as_u16(), 200);
+    let r2_text = r2.text().await.unwrap();
+    let r2_json: Value = serde_json::from_str(&r2_text).unwrap();
+    assert_eq!(r2_json["fallbackCount"], json!(1));
+    assert_eq!(r2_json["entries"][1]["bearerLast4"], json!("2222"));
+    observed_responses.push_str(&r2_text);
+
+    let r2_dup = http
+        .put(format!("{api_base}/v1/provider/link/chain"))
+        .bearer_auth(&token)
+        .json(&put_chain_body)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r2_dup.status().as_u16(), 200);
+    observed_responses.push_str(&r2_dup.text().await.unwrap());
+    let chain_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM provider_link_chain")
+        .fetch_one(&su)
+        .await
+        .unwrap();
+    assert_eq!(
+        chain_count, 1,
+        "duplicate chain registration must leave 1 row"
+    );
+
+    // --- Path 3: Personal assigned (`POST /v1/workspaces/{ws}/personal-keys`) + duplicate ---
+    let post_personal_body = json!({
+        "ownerMemberId": fx.owner,
+        "format": "openai",
+        "baseUrl": PERSONAL_URL,
+        "apiKey": PERSONAL_SECRET,
+        "label": "내 테스트 키",
+    });
+    let r3 = http
+        .post(format!(
+            "{api_base}/v1/workspaces/{}/personal-keys",
+            fx.workspace
+        ))
+        .bearer_auth(&token)
+        .json(&post_personal_body)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r3.status().as_u16(), 201);
+    let r3_text = r3.text().await.unwrap();
+    let r3_json: Value = serde_json::from_str(&r3_text).unwrap();
+    assert!(r3_json["id"].as_str().is_some_and(|s| !s.is_empty()));
+    assert_eq!(r3_json["status"], json!("active"));
+    observed_responses.push_str(&r3_text);
+
+    // Duplicate active personal key registration -> 409, row count remains 1 (Acceptance #7).
+    let r3_dup = http
+        .post(format!(
+            "{api_base}/v1/workspaces/{}/personal-keys",
+            fx.workspace
+        ))
+        .bearer_auth(&token)
+        .json(&post_personal_body)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r3_dup.status().as_u16(), 409);
+    let r3_dup_text = r3_dup.text().await.unwrap();
+    let r3_dup_json: Value = serde_json::from_str(&r3_dup_text).unwrap();
+    let dup_code = r3_dup_json["error"]["code"].as_str().unwrap_or("");
+    assert!(
+        dup_code == "personal_key_owner_has_active_key"
+            || dup_code == "personal_key_already_attached",
+        "unexpected duplicate error code: {r3_dup_text}"
+    );
+    observed_responses.push_str(&r3_dup_text);
+    let personal_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM personal_provider_link WHERE workspace_id = $1")
+            .bind(fx.workspace)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    assert_eq!(
+        personal_count, 1,
+        "duplicate personal registration must leave 1 row"
+    );
+
+    // Worker performed the sealing (not API).
+    assert!(door_state.seal_count() >= 5);
+
+    // --- Acceptance #8 (switch OFF default): pre-PR legacy format 1 in all 3 tables ---
+    for (table, expected_plain) in [
+        ("provider_link", PRIMARY_SECRET),
+        ("provider_link_chain", FALLBACK_SECRET),
+        ("personal_provider_link", PERSONAL_SECRET),
+    ] {
+        let (fmt, has_v2, ct): (i16, bool, Option<Vec<u8>>) = sqlx::query_as(&format!(
+            "SELECT envelope_format, sealed_envelope IS NOT NULL, bearer_ciphertext FROM {table} LIMIT 1"
+        ))
+        .fetch_one(&su)
+        .await
+        .unwrap();
+        assert_eq!(
+            fmt, MODEL_ENVELOPE_FORMAT_LEGACY,
+            "{table} must stay format 1 when switch OFF"
+        );
+        assert!(
+            !has_v2,
+            "{table} must leave sealed_envelope NULL when switch OFF"
+        );
+        let ct = ct.expect("legacy bearer_ciphertext present");
+        let opened = open_bearer(&ct, MASTER_KEY).expect("pre-PR open_bearer reads legacy row");
+        assert_eq!(
+            LinkCredential::parse(&opened).presentable_bearer(),
+            expected_plain,
+            "{table} legacy plaintext mismatch"
+        );
+    }
+
+    // --- Acceptance #2: Worker opens all 3 rows and executes 1 real turn per path ---
+    // Pin `pinned_agent` to chain position 1 (`FALLBACK_URL`).
+    {
+        let fallback_label = redacted_endpoint_label(FALLBACK_URL);
+        let mut conn = su.acquire().await.unwrap();
+        upsert_agent_pin(
+            &mut conn,
+            fx.workspace,
+            fx.pinned_agent,
+            PinKind::TeamLink,
+            Some(1),
+            Some(&fallback_label),
+            fx.owner,
+        )
+        .await
+        .expect("pin agent to fallback position 1");
+    }
+
+    // Turn 1: team primary
+    let run_primary = enqueue_mention(&su, &fx, fx.team_agent, "team-model").await;
+    assert_eq!(drain_jobs(&worker).await.answered, 1);
+
+    // Turn 2: team fallback (pinned to chain position 1)
+    let run_fallback = enqueue_mention(&su, &fx, fx.pinned_agent, "fallback-model").await;
+    assert_eq!(drain_jobs(&worker).await.answered, 1);
+
+    // Turn 3: personal assigned (`owner_only` + `uses_owner_key`)
+    let run_personal = enqueue_mention(&su, &fx, fx.personal_agent, "personal-model").await;
+    assert_eq!(drain_jobs(&worker).await.answered, 1);
+
+    for (label, run_id) in [
+        ("primary", run_primary),
+        ("fallback", run_fallback),
+        ("personal", run_personal),
+    ] {
+        let status: String = sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id = $1")
+            .bind(run_id)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+        assert_eq!(status, "succeeded", "{label} turn must succeed");
+    }
+
+    let calls = provider.calls();
+    assert_eq!(calls.len(), 3, "expected 3 real model calls (one per path)");
+    assert_eq!(calls[0].base_url, PRIMARY_URL);
+    assert_eq!(calls[0].bearer, PRIMARY_SECRET);
+    assert_eq!(calls[1].base_url, FALLBACK_URL);
+    assert_eq!(calls[1].bearer, FALLBACK_SECRET);
+    assert_eq!(calls[2].base_url, PERSONAL_URL);
+    assert_eq!(calls[2].bearer, PERSONAL_SECRET);
+
+    // --- Acceptance #6: Zero canary leaks across responses, audit_log, and ALL DB queue tables ---
+    let canaries = [
+        "CANARY_PRIMARY_6665",
+        "CANARY_FALLBACK_6665",
+        "CANARY_PERSONAL_6665",
+        MASTER_KEY,
+        INTERNAL_AUTH_KEY,
+    ];
+    for canary in canaries {
+        assert!(
+            !observed_responses.contains(canary),
+            "canary leaked in HTTP response: {canary}"
+        );
+    }
+    assert_zero_canaries_in_db_audit_and_queues(&su, &canaries).await;
+
+    clear_tables(&su).await;
+}
+
+/// Acceptance #3: When the worker seal door is unreachable, ALL 3 registration
+/// paths fail closed (503 `model_vault_sealer_unavailable`) with 0 DB changes
+/// and 0 API-sealed rows — even when API still holds `PROVIDER_LINK_MASTER_KEY`.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn unreachable_worker_fails_all_three_paths_with_zero_db_writes() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app_pool = momo_app_pool().await;
+    clear_tables(&su).await;
+    let fx = seed_fixture(&su, "seal-down").await;
+
+    // Bind then immediately drop a listener so the port is guaranteed unreachable.
+    let dead_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let dead_addr = dead_listener.local_addr().unwrap();
+    drop(dead_listener);
+
+    let vault_cfg = ModelVaultConfig {
+        new_envelope_write_enabled: false,
+        installation_id: Some(INSTALLATION_ID.to_string()),
+        master_key_ref: MASTER_KEY_REF.to_string(),
+        wrap_generation: 1,
+    };
+    let dead_client = Arc::new(
+        HttpModelVaultSealClient::new(
+            &format!("http://{dead_addr}"),
+            INSTALLATION_ID,
+            INTERNAL_AUTH_KEY,
+            Duration::from_secs(2),
+        )
+        .expect("dead client"),
+    );
+
+    // Give API `PROVIDER_LINK_MASTER_KEY` on purpose to prove API NEVER falls
+    // back to sealing locally when the worker is down.
+    let api_base = boot_api_with_sealer(
+        app_pool.clone(),
+        &fx.email,
+        Some(MASTER_KEY),
+        vault_cfg,
+        Some(dead_client),
+    )
+    .await;
+    let http = reqwest::Client::new();
+    let token = login(&http, &api_base, fx.workspace, &fx.email).await;
+
+    const CANARY_DOWN: &str = "sk-CANARY_DOWN_6665_9999";
+
+    let r1 = http
+        .put(format!("{api_base}/v1/provider/link"))
+        .bearer_auth(&token)
+        .json(&json!({
+            "baseUrl": "https://primary-down.example.com/v1",
+            "bearer": CANARY_DOWN,
+            "format": "openai",
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r1.status().as_u16(), 503);
+    let b1 = r1.text().await.unwrap();
+    let j1: Value = serde_json::from_str(&b1).unwrap();
+    assert_eq!(
+        j1["error"]["code"],
+        json!(MODEL_VAULT_SEALER_UNAVAILABLE_CODE)
+    );
+    assert!(!b1.contains(CANARY_DOWN));
+
+    let r2 = http
+        .put(format!("{api_base}/v1/provider/link/chain"))
+        .bearer_auth(&token)
+        .json(&json!({
+            "entries": [{
+                "position": 1,
+                "baseUrl": "https://fallback-down.example.com/v1",
+                "bearer": CANARY_DOWN,
+                "mode": "external-hermes",
+                "enabled": true,
+            }]
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r2.status().as_u16(), 503);
+    let b2 = r2.text().await.unwrap();
+    let j2: Value = serde_json::from_str(&b2).unwrap();
+    assert_eq!(
+        j2["error"]["code"],
+        json!(MODEL_VAULT_SEALER_UNAVAILABLE_CODE)
+    );
+    assert!(!b2.contains(CANARY_DOWN));
+
+    let r3 = http
+        .post(format!(
+            "{api_base}/v1/workspaces/{}/personal-keys",
+            fx.workspace
+        ))
+        .bearer_auth(&token)
+        .json(&json!({
+            "ownerMemberId": fx.owner,
+            "format": "openai",
+            "baseUrl": "https://personal-down.example.com/v1",
+            "apiKey": CANARY_DOWN,
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r3.status().as_u16(), 503);
+    let b3 = r3.text().await.unwrap();
+    let j3: Value = serde_json::from_str(&b3).unwrap();
+    assert_eq!(
+        j3["error"]["code"],
+        json!(MODEL_VAULT_SEALER_UNAVAILABLE_CODE)
+    );
+    assert!(!b3.contains(CANARY_DOWN));
+
+    for table in [
+        "provider_link",
+        "provider_link_chain",
+        "personal_provider_link",
+    ] {
+        let count: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table}"))
+            .fetch_one(&su)
+            .await
+            .unwrap();
+        assert_eq!(
+            count, 0,
+            "{table} must have 0 rows when worker is unreachable"
+        );
+    }
+
+    let audit_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM audit_log \
+          WHERE workspace_id = $1 \
+            AND action IN ('provider_link.updated', 'provider_link_chain.updated', 'personal_provider_link.issued')",
+    )
+    .bind(fx.workspace)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        audit_count, 0,
+        "0 credential audit rows when worker is unreachable"
+    );
+
+    clear_tables(&su).await;
+}
+
+/// Acceptance #4 & #5:
+/// - 4 auth negatives (missing auth, wrong key, expired request, other
+///   `installation_id`) rejected with 0 seals & 0 DB rows; positive valid auth
+///   succeeds.
+/// - Purpose ↔ scope mismatches rejected with 0 seals & 0 DB rows.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn worker_seal_door_enforces_four_auth_negatives_and_purpose_scope_rules() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let worker_pool = momo_worker_pool().await;
+    clear_tables(&su).await;
+    let fx = seed_fixture(&su, "seal-auth").await;
+
+    let vault_cfg = ModelVaultConfig {
+        new_envelope_write_enabled: false,
+        installation_id: Some(INSTALLATION_ID.to_string()),
+        master_key_ref: MASTER_KEY_REF.to_string(),
+        wrap_generation: 1,
+    };
+    let (door_origin, door_state) = spawn_worker_seal_door(
+        worker_pool.clone(),
+        Some(MASTER_KEY.to_string()),
+        vault_cfg,
+        Some(INTERNAL_AUTH_KEY.to_string()),
+    )
+    .await;
+    let url = format!("{door_origin}{MODEL_VAULT_SEAL_PATH}");
+    let http = reqwest::Client::new();
+    let now = chrono::Utc::now().timestamp();
+
+    let make_primary = |inst: &str, ws: Option<Uuid>, owner: Option<Uuid>| ModelVaultSealRequest {
+        installation_id: inst.to_string(),
+        purpose: ModelCredentialPurpose::InstanceTeamPrimary,
+        workspace_id: ws,
+        owner_member_id: owner,
+        audit: SealAuditContext {
+            audit_workspace_id: fx.workspace,
+            actor_member_id: fx.owner,
+            via_token_id: None,
+        },
+        payload: SealPayload::TeamPrimary {
+            credential_row_id: Uuid::new_v4(),
+            provider: "openai".to_string(),
+            allowed_destination: "https://auth-test-6665.example.com/v1".to_string(),
+            mode: "external-hermes".to_string(),
+            plaintext: SealPlaintext::new("sk-CANARY_AUTH_6665_5555"),
+        },
+    };
+
+    let good_body = serde_json::to_vec(&make_primary(INSTALLATION_ID, None, None)).unwrap();
+
+    // Negative 1: Missing internal auth headers -> 401, 0 seals.
+    let r1 = http
+        .post(&url)
+        .header("content-type", "application/json")
+        .body(good_body.clone())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r1.status().as_u16(), 401);
+    assert_eq!(door_state.seal_count(), 0);
+
+    // Negative 2: Wrong internal auth key -> 401, 0 seals.
+    let h_wrong = sign_seal_request(
+        WRONG_AUTH_KEY,
+        "POST",
+        MODEL_VAULT_SEAL_PATH,
+        now,
+        now + 30,
+        &generate_seal_nonce().unwrap(),
+        INSTALLATION_ID,
+        &good_body,
+    );
+    let r2 = http
+        .post(&url)
+        .header("content-type", "application/json")
+        .header(VAULT_SEAL_TS_HEADER, h_wrong.timestamp_secs.to_string())
+        .header(VAULT_SEAL_EXP_HEADER, h_wrong.expires_at_secs.to_string())
+        .header(VAULT_SEAL_NONCE_HEADER, &h_wrong.nonce)
+        .header(VAULT_SEAL_INSTANCE_HEADER, &h_wrong.installation_id)
+        .header(VAULT_SEAL_SIG_HEADER, &h_wrong.signature_hex)
+        .body(good_body.clone())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r2.status().as_u16(), 401);
+    assert_eq!(door_state.seal_count(), 0);
+
+    // Negative 3: Expired request -> 401, 0 seals.
+    let h_exp = sign_seal_request(
+        INTERNAL_AUTH_KEY,
+        "POST",
+        MODEL_VAULT_SEAL_PATH,
+        now - 90,
+        now - 10,
+        &generate_seal_nonce().unwrap(),
+        INSTALLATION_ID,
+        &good_body,
+    );
+    let r3 = http
+        .post(&url)
+        .header("content-type", "application/json")
+        .header(VAULT_SEAL_TS_HEADER, h_exp.timestamp_secs.to_string())
+        .header(VAULT_SEAL_EXP_HEADER, h_exp.expires_at_secs.to_string())
+        .header(VAULT_SEAL_NONCE_HEADER, &h_exp.nonce)
+        .header(VAULT_SEAL_INSTANCE_HEADER, &h_exp.installation_id)
+        .header(VAULT_SEAL_SIG_HEADER, &h_exp.signature_hex)
+        .body(good_body.clone())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r3.status().as_u16(), 401);
+    assert_eq!(door_state.seal_count(), 0);
+
+    // Negative 4: Other installation_id -> 403, 0 seals.
+    let other_body = serde_json::to_vec(&make_primary(OTHER_INSTALLATION_ID, None, None)).unwrap();
+    let h_other = sign_seal_request(
+        INTERNAL_AUTH_KEY,
+        "POST",
+        MODEL_VAULT_SEAL_PATH,
+        now,
+        now + 30,
+        &generate_seal_nonce().unwrap(),
+        OTHER_INSTALLATION_ID,
+        &other_body,
+    );
+    let r4 = http
+        .post(&url)
+        .header("content-type", "application/json")
+        .header(VAULT_SEAL_TS_HEADER, h_other.timestamp_secs.to_string())
+        .header(VAULT_SEAL_EXP_HEADER, h_other.expires_at_secs.to_string())
+        .header(VAULT_SEAL_NONCE_HEADER, &h_other.nonce)
+        .header(VAULT_SEAL_INSTANCE_HEADER, &h_other.installation_id)
+        .header(VAULT_SEAL_SIG_HEADER, &h_other.signature_hex)
+        .body(other_body)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r4.status().as_u16(), 403);
+    assert_eq!(door_state.seal_count(), 0);
+
+    // Acceptance #5: Purpose ↔ scope mismatches -> 400 `scope_purpose_mismatch`, 0 seals.
+    let bad_scopes = [
+        make_primary(INSTALLATION_ID, Some(fx.workspace), None),
+        make_primary(INSTALLATION_ID, None, Some(fx.owner)),
+        ModelVaultSealRequest {
+            installation_id: INSTALLATION_ID.to_string(),
+            purpose: ModelCredentialPurpose::LegacyPersonalAssigned,
+            workspace_id: Some(fx.workspace),
+            owner_member_id: None,
+            audit: SealAuditContext {
+                audit_workspace_id: fx.workspace,
+                actor_member_id: fx.owner,
+                via_token_id: None,
+            },
+            payload: SealPayload::PersonalAssigned {
+                credential_row_id: Uuid::new_v4(),
+                provider: "openai".to_string(),
+                allowed_destination: "https://personal-bad-scope.example.com/v1".to_string(),
+                label: None,
+                plaintext: SealPlaintext::new("sk-CANARY_AUTH_6665_5555"),
+            },
+        },
+        ModelVaultSealRequest {
+            installation_id: INSTALLATION_ID.to_string(),
+            purpose: ModelCredentialPurpose::LegacyPersonalAssigned,
+            workspace_id: None,
+            owner_member_id: Some(fx.owner),
+            audit: SealAuditContext {
+                audit_workspace_id: fx.workspace,
+                actor_member_id: fx.owner,
+                via_token_id: None,
+            },
+            payload: SealPayload::PersonalAssigned {
+                credential_row_id: Uuid::new_v4(),
+                provider: "openai".to_string(),
+                allowed_destination: "https://personal-bad-scope.example.com/v1".to_string(),
+                label: None,
+                plaintext: SealPlaintext::new("sk-CANARY_AUTH_6665_5555"),
+            },
+        },
+    ];
+    for bad in bad_scopes {
+        let body = serde_json::to_vec(&bad).unwrap();
+        let h = sign_seal_request(
+            INTERNAL_AUTH_KEY,
+            "POST",
+            MODEL_VAULT_SEAL_PATH,
+            now,
+            now + 30,
+            &generate_seal_nonce().unwrap(),
+            INSTALLATION_ID,
+            &body,
+        );
+        let res = http
+            .post(&url)
+            .header("content-type", "application/json")
+            .header(VAULT_SEAL_TS_HEADER, h.timestamp_secs.to_string())
+            .header(VAULT_SEAL_EXP_HEADER, h.expires_at_secs.to_string())
+            .header(VAULT_SEAL_NONCE_HEADER, &h.nonce)
+            .header(VAULT_SEAL_INSTANCE_HEADER, &h.installation_id)
+            .header(VAULT_SEAL_SIG_HEADER, &h.signature_hex)
+            .body(body)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res.status().as_u16(), 400);
+        let text = res.text().await.unwrap();
+        assert!(text.contains("scope_purpose_mismatch"), "{text}");
+        assert!(!text.contains("CANARY_AUTH_6665_5555"), "{text}");
+        assert_eq!(door_state.seal_count(), 0);
+    }
+
+    let rows_before: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM provider_link")
+        .fetch_one(&su)
+        .await
+        .unwrap();
+    assert_eq!(rows_before, 0);
+
+    // Positive control: valid auth + valid scope succeeds (1 seal, 1 row).
+    let client = HttpModelVaultSealClient::new(
+        &door_origin,
+        INSTALLATION_ID,
+        INTERNAL_AUTH_KEY,
+        DEFAULT_VAULT_SEAL_TIMEOUT,
+    )
+    .unwrap();
+    let ok = client
+        .seal(&make_primary(INSTALLATION_ID, None, None))
+        .await
+        .expect("valid auth + valid scope must succeed");
+    assert!(matches!(
+        ok,
+        momo_settings::ModelVaultSealResponse::TeamPrimary(_)
+    ));
+    assert_eq!(door_state.seal_count(), 1);
+    let rows_after: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM provider_link")
+        .fetch_one(&su)
+        .await
+        .unwrap();
+    assert_eq!(rows_after, 1);
+
+    clear_tables(&su).await;
+}
+
+/// Acceptance #8 (switch ON): When `MODEL_VAULT_NEW_ENVELOPE_WRITE_ENABLED` is
+/// ON on the worker, all 3 registration paths create row-bound format 2 rows
+/// (`bearer_ciphertext IS NULL`, `sealed_envelope IS NOT NULL`) that the worker
+/// reads back and uses for a real turn, with 0 canary leaks in logs/responses.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn switch_on_creates_v2_envelopes_for_all_three_paths_and_worker_opens_them() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app_pool = momo_app_pool().await;
+    let worker_pool = momo_worker_pool().await;
+    clear_tables(&su).await;
+    let fx = seed_fixture(&su, "seal-v2").await;
+
+    let vault_cfg = ModelVaultConfig {
+        new_envelope_write_enabled: true,
+        installation_id: Some(INSTALLATION_ID.to_string()),
+        master_key_ref: MASTER_KEY_REF.to_string(),
+        wrap_generation: 1,
+    };
+    let provider = Arc::new(MockChatProvider::echo());
+    let worker = build_worker(
+        worker_pool.clone(),
+        Arc::clone(&provider),
+        vault_cfg.clone(),
+    );
+    let (door_origin, _door_state) = spawn_door_from_worker(&worker).await;
+    let client = Arc::new(
+        HttpModelVaultSealClient::new(
+            &door_origin,
+            INSTALLATION_ID,
+            INTERNAL_AUTH_KEY,
+            DEFAULT_VAULT_SEAL_TIMEOUT,
+        )
+        .unwrap(),
+    );
+
+    let api_base = boot_api_with_sealer(
+        app_pool.clone(),
+        &fx.email,
+        None,
+        vault_cfg.clone(),
+        Some(client),
+    )
+    .await;
+    let http = reqwest::Client::new();
+    let token = login(&http, &api_base, fx.workspace, &fx.email).await;
+
+    const V2_PRIMARY: &str = concat!("sk", "-ant-", "CANARY_V2_PRIMARY_6665_4444");
+    const V2_FALLBACK: &str = concat!("sk", "-", "CANARY_V2_FALLBACK_6665_5555");
+    const V2_PERSONAL: &str = concat!("sk", "-", "CANARY_V2_PERSONAL_6665_6666");
+
+    // Capture tracing logs across the client/error path and verify 0 canary leaks.
+    let log_buf = Arc::new(Mutex::new(String::new()));
+    let subscriber = LogCapture(Arc::clone(&log_buf));
+    let _log_guard = tracing::subscriber::set_default(subscriber);
+
+    let r1 = http
+        .put(format!("{api_base}/v1/provider/link"))
+        .bearer_auth(&token)
+        .json(&json!({
+            "baseUrl": "https://api.anthropic.com/v1",
+            "bearer": V2_PRIMARY,
+            "format": "anthropic",
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r1.status().as_u16(), 200);
+    let t1 = r1.text().await.unwrap();
+    assert!(t1.contains("\"bearerLast4\":\"4444\""), "{t1}");
+    assert!(!t1.contains("CANARY_V2_PRIMARY_6665"));
+
+    let r2 = http
+        .put(format!("{api_base}/v1/provider/link/chain"))
+        .bearer_auth(&token)
+        .json(&json!({
+            "entries": [{
+                "position": 1,
+                "baseUrl": "https://api.x.ai/v1",
+                "bearer": V2_FALLBACK,
+                "mode": "external-hermes",
+                "enabled": true,
+            }]
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r2.status().as_u16(), 200);
+    let t2 = r2.text().await.unwrap();
+    assert!(t2.contains("\"bearerLast4\":\"5555\""), "{t2}");
+    assert!(!t2.contains("CANARY_V2_FALLBACK_6665"));
+
+    let r3 = http
+        .post(format!(
+            "{api_base}/v1/workspaces/{}/personal-keys",
+            fx.workspace
+        ))
+        .bearer_auth(&token)
+        .json(&json!({
+            "ownerMemberId": fx.owner,
+            "format": "openai",
+            "baseUrl": "https://api.openai.com/v1",
+            "apiKey": V2_PERSONAL,
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r3.status().as_u16(), 201);
+    let t3 = r3.text().await.unwrap();
+    assert!(!t3.contains("CANARY_V2_PERSONAL_6665"));
+
+    for table in [
+        "provider_link",
+        "provider_link_chain",
+        "personal_provider_link",
+    ] {
+        let (fmt, has_v2, legacy_null): (i16, bool, bool) = sqlx::query_as(&format!(
+            "SELECT envelope_format, sealed_envelope IS NOT NULL, bearer_ciphertext IS NULL \
+               FROM {table} LIMIT 1"
+        ))
+        .fetch_one(&su)
+        .await
+        .unwrap();
+        assert_eq!(
+            fmt, MODEL_ENVELOPE_FORMAT_V2,
+            "{table} must store format 2 when switch ON"
+        );
+        assert!(has_v2, "{table} must store sealed_envelope");
+        assert!(
+            legacy_null,
+            "{table} must leave legacy bearer_ciphertext NULL on v2 write"
+        );
+    }
+
+    // Worker opens all 3 v2 rows cleanly.
+    let reader = vault_cfg.reader(MASTER_KEY).unwrap();
+    let mut conn = worker_pool.acquire().await.unwrap();
+    let stored_link = read_link(&mut conn).await.unwrap().expect("v2 primary row");
+    assert_eq!(
+        decrypt_link_for_vault(&stored_link, &reader)
+            .unwrap()
+            .credential
+            .presentable_bearer(),
+        V2_PRIMARY
+    );
+    let stored_chain = read_chain(&mut conn).await.unwrap();
+    assert_eq!(
+        decrypt_chain_entry_for_vault(&stored_chain[0], &reader)
+            .unwrap()
+            .bearer,
+        V2_FALLBACK
+    );
+    let stored_personal = read_owner_key_for_agent(&mut conn, fx.workspace, fx.personal_agent)
+        .await
+        .unwrap()
+        .expect("v2 personal row");
+    assert_eq!(
+        decrypt_personal_link_for_vault(&stored_personal, fx.workspace, &reader)
+            .unwrap()
+            .credential
+            .presentable_bearer(),
+        V2_PERSONAL
+    );
+
+    // And worker completes a real turn using the v2 primary row.
+    let run_id = enqueue_mention(&su, &fx, fx.team_agent, "team-model").await;
+    assert_eq!(drain_jobs(&worker).await.answered, 1);
+    let status: String = sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id = $1")
+        .bind(run_id)
+        .fetch_one(&su)
+        .await
+        .unwrap();
+    assert_eq!(status, "succeeded");
+    assert_eq!(provider.calls()[0].bearer, V2_PRIMARY);
+
+    let logs = log_buf.lock().unwrap_or_else(|p| p.into_inner()).clone();
+    let v2_canaries = [
+        "CANARY_V2_PRIMARY_6665",
+        "CANARY_V2_FALLBACK_6665",
+        "CANARY_V2_PERSONAL_6665",
+        MASTER_KEY,
+        INTERNAL_AUTH_KEY,
+    ];
+    for canary in v2_canaries {
+        assert!(!logs.contains(canary), "canary leaked in logs: {canary}");
+    }
+    assert_zero_canaries_in_db_audit_and_queues(&su, &v2_canaries).await;
+
+    clear_tables(&su).await;
+}

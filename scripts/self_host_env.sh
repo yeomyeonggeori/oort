@@ -803,6 +803,21 @@ validate_instance_id() {
     fail "MOMO_INSTANCE_ID는 공백을 제외하고 1..256바이트여야 한다."
 }
 
+# ADR-0228 D4 금1 ②-1 (#6665) — api와 agent-worker만 공유하는 내부 모델 금고 봉인 인증 키.
+# momo_settings::parse_internal_auth_key와 같은 규칙(32..=256자, 공백·제어 문자 불가).
+validate_model_vault_internal_auth_key() {
+  local key="$1" len
+  validate_env_scalar MODEL_VAULT_INTERNAL_AUTH_KEY "$key"
+  if printf '%s' "$key" | LC_ALL=C grep -q '[[:cntrl:][:space:]]'; then
+    fail "MODEL_VAULT_INTERNAL_AUTH_KEY 값에는 공백이나 제어 문자를 넣을 수 없다."
+  fi
+  len="$(LC_ALL=C printf '%s' "$key" | wc -c | tr -d '[:space:]')"
+  [ "$len" -ge 32 ] && [ "$len" -le 256 ] ||
+    fail "MODEL_VAULT_INTERNAL_AUTH_KEY는 32..256자여야 한다."
+  printf '%s' "$key" | LC_ALL=C grep -Eq '^[A-Za-z0-9._~+/=-]+$' ||
+    fail "MODEL_VAULT_INTERNAL_AUTH_KEY는 허용된 ASCII 문자([A-Za-z0-9._~+/=-])만 써야 한다."
+}
+
 normalize_port() {
   local key="$1" raw="$2" port
   validate_env_scalar "$key" "$raw"
@@ -1213,6 +1228,51 @@ ensure_instance_id() {
     printf 'MOMO_INSTANCE_ID=%s\n' "$(quote_env_file_value "$value")"
   } >>"$ENV_FILE"
   printf '[self-host] 설치 식별자 백필: 1키 추가(MOMO_INSTANCE_ID).\n' >&2
+  printf '[self-host] 이미 떠 있는 스택이라면 api · agent-worker를 함께 재시작해야 반영된다: %s\n' \
+    "$(stack_restart_hint)" >&2
+}
+
+# ADR-0228 D4 금1 ②-1 (#6665) — api와 agent-worker가 공유하는 모델 금고 내부 인증 키 백필.
+# add-only: 이미 정해진 값은 절대 덮어쓰지 않고, 새로 만들 때 PROVIDER_LINK_MASTER_KEY와 다른 난수를 쓴다.
+ensure_model_vault_internal_auth_key() {
+  local count value existing master tries
+  count="$(env_key_count MODEL_VAULT_INTERNAL_AUTH_KEY)"
+  [ "$count" -le 1 ] ||
+    fail "${ENV_FILE}의 MODEL_VAULT_INTERNAL_AUTH_KEY 항목은 최대 한 번만 있어야 한다."
+  if [ "$count" -eq 1 ]; then
+    existing="$(env_value_once MODEL_VAULT_INTERNAL_AUTH_KEY)"
+    if [ -n "$existing" ]; then
+      validate_model_vault_internal_auth_key "$existing"
+    fi
+    return 0
+  fi
+  master=""
+  if [ "$(env_key_count PROVIDER_LINK_MASTER_KEY)" -eq 1 ]; then
+    master="$(env_value_once PROVIDER_LINK_MASTER_KEY)"
+  fi
+  if [ -n "${MODEL_VAULT_INTERNAL_AUTH_KEY:-}" ]; then
+    value="$MODEL_VAULT_INTERNAL_AUTH_KEY"
+    if [ -n "$master" ] && [ "$value" = "$master" ]; then
+      fail "MODEL_VAULT_INTERNAL_AUTH_KEY는 PROVIDER_LINK_MASTER_KEY와 같은 값을 쓸 수 없다."
+    fi
+  else
+    value="$(gen)"
+    tries=0
+    while [ -n "$master" ] && [ "$value" = "$master" ] && [ "$tries" -lt 8 ]; do
+      value="$(gen)"
+      tries=$((tries + 1))
+    done
+    if [ -n "$master" ] && [ "$value" = "$master" ]; then
+      fail "MODEL_VAULT_INTERNAL_AUTH_KEY를 PROVIDER_LINK_MASTER_KEY와 다른 값으로 생성하지 못했다."
+    fi
+  fi
+  validate_model_vault_internal_auth_key "$value"
+  {
+    printf '\n# --- 모델 금고 내부 인증 키 (#6665 / ADR-0228 D4, 기존 env에 추가) -----------\n'
+    printf '# api와 agent-worker만 공유하며 PROVIDER_LINK_MASTER_KEY와 반드시 다른 값이다.\n'
+    printf 'MODEL_VAULT_INTERNAL_AUTH_KEY=%s\n' "$(quote_env_file_value "$value")"
+  } >>"$ENV_FILE"
+  printf '[self-host] 모델 금고 내부 인증 키 백필: 1키 추가(MODEL_VAULT_INTERNAL_AUTH_KEY). 값은 출력하지 않는다.\n' >&2
   printf '[self-host] 이미 떠 있는 스택이라면 api · agent-worker를 함께 재시작해야 반영된다: %s\n' \
     "$(stack_restart_hint)" >&2
 }
@@ -2015,6 +2075,7 @@ platform_value_for() {
     CENT_PROXY_SECRET) printf '%s' "$CENT_PROXY_SECRET_VALUE" ;;
     PROVIDER_LINK_MASTER_KEY) printf '%s' "$PROVIDER_LINK_SECRET" ;;
     MOMO_INSTANCE_ID) printf '%s' "$INSTANCE_ID" ;;
+    MODEL_VAULT_INTERNAL_AUTH_KEY) printf '%s' "$MODEL_VAULT_INTERNAL_AUTH_SECRET" ;;
     GITHUB_APP_MASTER_KEY) printf '%s' "$GITHUB_APP_SECRET" ;;
     WEBHOOK_INGRESS_MASTER_KEY) printf '%s' "$WEBHOOK_INGRESS_SECRET" ;;
     OUTBOUND_WEBHOOK_MASTER_KEY) printf '%s' "$OUTBOUND_WEBHOOK_SECRET" ;;
@@ -2099,6 +2160,13 @@ emit_managed_platform_env() {
   # ADR-0146 / ADR-0228 D4 (#6552): shared installation id for api and agent-worker.
   INSTANCE_ID="${MOMO_INSTANCE_ID:-$(gen_instance_id)}"
   validate_instance_id "$INSTANCE_ID"
+  # ADR-0228 D4 금1 ②-1 (#6665): mutual auth secret for api → agent-worker seal door.
+  MODEL_VAULT_INTERNAL_AUTH_SECRET="$(platform_secret MODEL_VAULT_INTERNAL_AUTH_KEY)"
+  validate_model_vault_internal_auth_key "$MODEL_VAULT_INTERNAL_AUTH_SECRET"
+  if [ -n "${MODEL_VAULT_INTERNAL_AUTH_KEY:-}" ] && \
+     [ "$MODEL_VAULT_INTERNAL_AUTH_SECRET" = "$PROVIDER_LINK_SECRET" ]; then
+    fail "MODEL_VAULT_INTERNAL_AUTH_KEY는 PROVIDER_LINK_MASTER_KEY와 같은 값을 쓸 수 없다."
+  fi
   # ADR-0205 D1 (#3947): independent sealing key for the GitHub App credential.
   GITHUB_APP_SECRET="$(platform_secret GITHUB_APP_MASTER_KEY)"
   # ADR-0004 증보 4 D1 (#2066). Independent from JWT_HMAC and from each other on
@@ -2123,7 +2191,8 @@ emit_managed_platform_env() {
 
   for key in PROJECT IMAGE APP_PASSWORD RELAY_PASSWORD WORKER_PASSWORD \
              NOTIFIER_PASSWORD JWT_SECRET CENT_TOKEN_SECRET CENT_API_SECRET \
-             CENT_PROXY_SECRET_VALUE PROVIDER_LINK_SECRET INSTANCE_ID GITHUB_APP_SECRET \
+             CENT_PROXY_SECRET_VALUE PROVIDER_LINK_SECRET INSTANCE_ID \
+             MODEL_VAULT_INTERNAL_AUTH_SECRET GITHUB_APP_SECRET \
              WEBHOOK_INGRESS_SECRET OUTBOUND_WEBHOOK_SECRET OWNER_EMAIL SITE_HOST \
              CSP CENTRIFUGO_ORIGINS APP_DATABASE_URL RELAY_DB_URL NOTIFIER_DB_URL; do
     validate_env_scalar "$key" "$(eval "printf '%s' \"\${$key}\"")"
@@ -2606,6 +2675,7 @@ if [ -e "$ENV_FILE" ]; then
   ensure_webhook_master_keys
   ensure_github_app_master_key
   ensure_instance_id
+  ensure_model_vault_internal_auth_key
   if [ "$REQUESTED_ACTION" = "ensure-managed-keys" ]; then
     exit 0
   fi
@@ -2727,6 +2797,9 @@ PROVIDER_LINK_SECRET="$(gen)"
 # ADR-0146 / ADR-0228 D4 (#6552) — api와 agent-worker가 공유하는 설치 식별자.
 INSTANCE_ID="${MOMO_INSTANCE_ID:-$(gen_instance_id)}"
 validate_instance_id "$INSTANCE_ID"
+# ADR-0228 D4 금1 ②-1 (#6665) — api와 agent-worker가 공유하는 내부 모델 금고 봉인 인증 키.
+MODEL_VAULT_INTERNAL_AUTH_SECRET="$(gen)"
+validate_model_vault_internal_auth_key "$MODEL_VAULT_INTERNAL_AUTH_SECRET"
 # ADR-0205 D1 (#3947) — GitHub 앱 봉인 키, 새 설치는 처음부터 독립 난수.
 GITHUB_APP_SECRET="$(gen)"
 # ADR-0004 증보 4 D1 (#2066) — 새 설치는 처음부터 독립 난수 2개.
@@ -2753,7 +2826,7 @@ fi
 # Keep every interpolation used by the env-file sink on the same scalar guard.
 for key in MODE IMAGE PG_PASSWORD APP_PASSWORD RELAY_PASSWORD WORKER_PASSWORD \
            NOTIFIER_PASSWORD JWT_SECRET CENT_TOKEN_SECRET CENT_API_SECRET \
-           CENT_PROXY_SECRET_VALUE PROVIDER_LINK_SECRET INSTANCE_ID GITHUB_APP_SECRET WEB_PORT API_PORT \
+           CENT_PROXY_SECRET_VALUE PROVIDER_LINK_SECRET INSTANCE_ID MODEL_VAULT_INTERNAL_AUTH_SECRET GITHUB_APP_SECRET WEB_PORT API_PORT \
            CENT_PORT OWNER_EMAIL SELF_HOST_DESKTOP_CORS_ORIGINS \
            SELF_HOST_DESKTOP_CENTRIFUGO_ORIGINS CENTRIFUGO_ORIGINS \
            DRIVE_LOCAL_DIR DRIVE_VOLUME DRIVE_LOCAL_BASE PG_HOST PG_PORT; do
@@ -2803,6 +2876,9 @@ PROVIDER_LINK_MASTER_KEY=$PROVIDER_LINK_SECRET
 # ADR-0146 / ADR-0228 D4 (#6552) — api와 agent-worker가 같은 출처에서 읽는 설치 식별자.
 # 모델 금고 새 봉투 결합과 기기 키 서명에 쓰이므로 이미 사용 중인 값은 바꾸지 않는다.
 MOMO_INSTANCE_ID=$INSTANCE_ID
+# ADR-0228 D4 금1 ②-1 (#6665) — api와 agent-worker가 내부 모델 금고 봉인 문에서
+# 서로를 확인하는 전용 인증 키. PROVIDER_LINK_MASTER_KEY 및 다른 마스터키와 분리된다.
+MODEL_VAULT_INTERNAL_AUTH_KEY=$MODEL_VAULT_INTERNAL_AUTH_SECRET
 # ADR-0205 D1 (#3947) — GitHub 앱 개인키·webhook secret 을 DB 에 봉인하는 독립 키.
 # 비어 있으면 GitHub 알림 표면만 503 이다. 다른 마스터키와 같은 값은 기동 거부.
 GITHUB_APP_MASTER_KEY=$GITHUB_APP_SECRET
