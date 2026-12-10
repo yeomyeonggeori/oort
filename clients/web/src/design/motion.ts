@@ -51,6 +51,23 @@ export const PRESS_CLASS = "press";
 export const ENTER_CONVERSATION_CLASS = "enter-conversation";
 export const ENTER_CONVERSATION_ANIMATION_NAME = "motion-enter-conversation";
 
+/**
+ * 큰 이모지가 튄다(R-9, #6768). 방금(`BIG_EMOJI_RECENT_WINDOW_MS` 안) 도착한, 이모지만 보낸 글에서 한 번. 클래스는 `motion.css` 의
+ * @utility, 애니메이션 이름은 그 키프레임이다. 스프링은 반응 칩과 같은 값이고 표본은 `motion.css` 에 산다.
+ * 값 칸(#6738)이 트랙에 서면 `REACTION_MOTION.bigEmojiPop` · `BIG_EMOJI_POP_FROM` · `REACTION_SPRING` ·
+ * `REACTION_PAUSE_DELAY_MS` · `REACTION_RECENT_WINDOW_MS` 로 바꾸고 이 다섯 이름을 지운다.
+ */
+export const BIG_EMOJI_ARRIVE_CLASS = "motion-big-emoji-arrive";
+export const BIG_EMOJI_ARRIVE_ANIMATION_NAME = "motion-big-emoji-arrive";
+/** 튐이 출발하는 크기(70%). `@keyframes motion-big-emoji-arrive` 의 첫 표본이다. */
+export const BIG_EMOJI_ARRIVE_FROM = 0.7;
+/** 반응 스프링. 감쇠비 31 / (2·√900) ≈ 0.517 — 일부러 넘친다(70% → 100%에서 약 104.5%). */
+export const BIG_EMOJI_SPRING = { stiffness: 900, damping: 31, mass: 1 } as const;
+/** 늦춤 — 글 줄이 뜨기 시작하고 이모지가 튀기까지. 길이가 아니다(표면이 `--motion-delay` 로 내려 쓴다). */
+export const BIG_EMOJI_ARRIVE_DELAY_MS = 80;
+/** 「방금」의 창 — 도착한 지 이 안에 처음 그려진 글만 튄다. */
+export const BIG_EMOJI_RECENT_WINDOW_MS = 1000;
+
 /** #2817 / ADR-0193 D11. 첫 대화 킥오프 띠의 접힘(line-slide). Fill `both`라 접힌
  * 끝이 React가 노드를 걷을 때까지 남는다. keyframe은 tokens.css(온보딩 650ms 자리). */
 export const WELCOME_KICKOFF_EXIT_CLASS = "welcome-kickoff-exit";

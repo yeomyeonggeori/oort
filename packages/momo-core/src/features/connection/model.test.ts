@@ -229,6 +229,18 @@ describe("문턱의 정본", () => {
       REST_PROBE_FIRST_DELAY_MS: 2_000,
       REST_PROBE_MAX_DELAY_MS: 30_000,
       REST_PROBE_TIMEOUT_MS: 8_000,
+      // #6720: 스스로 다시 보내는 줄(`sendQueue.ts` · `sendQueueRunner.ts`)이 읽는다.
+      SEND_QUIET_MS: 10_000,
+      SEND_GIVE_UP_MS: 300_000,
+      SEND_RETRY_LADDER_MS: [500, 1_000, 2_000, 4_000, 8_000, 16_000, 30_000],
+      SEND_RETRY_JITTER: 0.2,
+      SEND_SERVER_ERROR_MAX: 3,
+      SEND_PULL_MIN_GAP_MS: 2_000,
+      SEND_PULL_GAP_FROM_ANY_ATTEMPT: false,
+      SEND_PULL_MAX_PER_SEND: 6,
+      SEND_OWNER_STALE_MS: 20_000,
+      SEND_OWNER_HEARTBEAT_MS: 5_000,
+      SEND_ONE_AT_A_TIME_PER_CHANNEL: true,
     });
   });
 });

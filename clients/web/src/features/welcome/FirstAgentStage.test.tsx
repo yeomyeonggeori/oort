@@ -237,6 +237,7 @@ function mountStage(options: {
   mode?: "onboarding" | "reentry";
   reentryFrom?: "agents" | "settings";
   onContinue?: () => void;
+  onSkip?: () => void;
 } = {}): { host: HTMLElement; onContinue: ReturnType<typeof vi.fn>; unmount: () => void } {
   const role = options.role ?? "owner";
   const onContinue = vi.fn(options.onContinue ?? (() => undefined));
@@ -256,6 +257,7 @@ function mountStage(options: {
           <HashRouter>
             <FirstAgentStage
               onContinue={onContinue}
+              onSkip={options.onSkip}
               mode={options.mode ?? "onboarding"}
               reentryFrom={options.reentryFrom ?? "agents"}
             />
@@ -985,5 +987,30 @@ describe("첫 실행 「내 컴퓨터의 에이전트」 (시안 12 L1 · #6616)
     ]);
     expect(new Set(emptyAria).size).toBe(emptyAria.length);
     empty.unmount();
+  });
+});
+
+describe("오프라인에서도 온보딩의 이 장은 그대로 진행된다 (#6725)", () => {
+  it("오프라인 안내가 서고, 「지금은 건너뛰기」는 흐름의 건너뛰기 손을 부르며 표지를 남긴다", async () => {
+    offlineSlot.current = true;
+    vi.mocked(fetchRoster).mockImplementation(async () => [makeMember("owner")]);
+    const onSkip = vi.fn();
+    const stage = mountStage({ role: "owner", mode: "onboarding", onSkip });
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-offline"]') !== null,
+      "offline note"
+    );
+    await waitFor(
+      () => document.querySelector('[data-testid="first-agent-skip"]') !== null,
+      "skip ready"
+    );
+    act(() => {
+      document.querySelector<HTMLButtonElement>('[data-testid="first-agent-skip"]')?.click();
+    });
+    expect(onSkip).toHaveBeenCalledTimes(1);
+    // 건너뛰기 손이 따로 오면 「계속」 손은 부르지 않는다.
+    expect(stage.onContinue).not.toHaveBeenCalled();
+    expect(readFirstAgentMarker(WS)).toBe("skipped");
+    stage.unmount();
   });
 });
