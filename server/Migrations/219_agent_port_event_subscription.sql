@@ -1,5 +1,6 @@
+-- 에이전트 사건 구독: 연결마다 구독 · 처음 확인 · 시도 장부 · 공간 스위치의 네 테넌트 표, RLS FORCE · 역할 잠금 · 해제 트리거 (#6767, ADR-0162 증보 12)
 -- =============================================================================
--- 216_agent_port_event_subscription.sql — ADR-0162 증보 12 · ADR-0171 #6744 증보 (#6767)
+-- 219_agent_port_event_subscription.sql — ADR-0162 증보 12 · ADR-0171 #6744 증보 (#6767)
 --
 -- Agent Port event subscription: one subscription per active OAuth connection,
 -- the attempt ledger for subscribe/verification caps (EV3), the pending first

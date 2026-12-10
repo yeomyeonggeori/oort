@@ -45,8 +45,9 @@ runtime은 전용 env/포트/Compose project와 폐기 가능한 DB를 사용한
 2. 관련 실패는 같은 이슈에서 수정하고 영향을 받는 검증을 다시 실행한다. UI는 B0·H0 및 해당 표면 증거가 필요하다(스택 PR은 승격 전 검증 줄 회차에서, [PIPELINE](planning/PIPELINE.md) §5).
 3. **현재 PR HEAD**의 PR CI gate·Policy integrity gate와 exact canonical base 출처를 [GITHUB_OPS](GITHUB_OPS.md)대로 검증한다. 정책 파일의 지정 owner exact-head audit/라벨 조건을 유지한다.
 4. 단일 integrator가 자기 track으로 순차 머지한다. 테스트한 HEAD·base/병합 결과와 실제 결과가 다르면 해당 차이를 검증한다.
-5. track→main은 TRACKS의 승인 범위에서 승격+양 트랙 sync로 수행한다. 다른 owner의 진행 중 PR을 임의로 인수하지 않는다.
-6. 검증·상태·다음 행동을 기록한다. 모든 로그를 여러 Markdown 파일에 복사하지 않는다.
+5. 착륙 직후 같은 차례에 이슈 닫기 → 작업 폴더·브랜치 회수를 한다([momo-cleanup](../.agents/skills/momo-cleanup/SKILL.md)).
+6. track→main은 TRACKS의 승인 범위에서 승격+양 트랙 sync로 수행한다. 다른 owner의 진행 중 PR을 임의로 인수하지 않는다.
+7. 검증·상태·다음 행동을 기록한다. 모든 로그를 여러 Markdown 파일에 복사하지 않는다.
 
 ## 8. 검증
 검증 등급·명령은 [개발 검증](runbooks/development-validation.md), local profile 이름은 [LOCAL_PR_GATE](LOCAL_PR_GATE.md)와 `scripts/local_gate.sh --help`가 정본이다. 폐기된 Swift/macOS profile로 현행 제품을 검증하지 않는다.

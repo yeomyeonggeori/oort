@@ -120,8 +120,10 @@ pub async fn post(State(state): State<AppState>, request: Request) -> Response {
     let mut body_cap = momo_mcp::MAX_BODY_BYTES;
     if declared_large_tool.is_some() {
         pre_admission = Some(match &authorization {
-            UniqueHeader::Missing => return auth_failure(AgentPortAuthError::MissingCredential),
-            UniqueHeader::Invalid => return auth_failure(AgentPortAuthError::InvalidToken),
+            UniqueHeader::Missing => {
+                return auth_failure(&state, AgentPortAuthError::MissingCredential)
+            }
+            UniqueHeader::Invalid => return auth_failure(&state, AgentPortAuthError::InvalidToken),
             UniqueHeader::One(value) => {
                 match authenticate_and_admit_agent_port_credential(
                     &state,
@@ -196,7 +198,7 @@ pub async fn post(State(state): State<AppState>, request: Request) -> Response {
                     Ok(AgentPortAdmission::RateLimited {
                         retry_after_seconds,
                     }) => return rate_limited(retry_after_seconds),
-                    Err(error) => return auth_failure(error),
+                    Err(error) => return auth_failure(&state, error),
                 }
             }
         });
@@ -315,9 +317,11 @@ pub async fn post(State(state): State<AppState>, request: Request) -> Response {
         // Authenticated above, before a large body was collected: not asked a second time.
         (Some(admission), _) => admission,
         (None, UniqueHeader::Missing) => {
-            return auth_failure(AgentPortAuthError::MissingCredential);
+            return auth_failure(&state, AgentPortAuthError::MissingCredential);
         }
-        (None, UniqueHeader::Invalid) => return auth_failure(AgentPortAuthError::InvalidToken),
+        (None, UniqueHeader::Invalid) => {
+            return auth_failure(&state, AgentPortAuthError::InvalidToken)
+        }
         (None, UniqueHeader::One(value)) => match authenticate_and_admit_agent_port_credential(
             &state,
             Some(value),
@@ -329,7 +333,7 @@ pub async fn post(State(state): State<AppState>, request: Request) -> Response {
         .await
         {
             Ok(admission) => admission,
-            Err(error) => return auth_failure(error),
+            Err(error) => return auth_failure(&state, error),
         },
     };
     let principal = match admission {
@@ -708,7 +712,14 @@ fn foundation_metadata(
     ))
 }
 
-fn auth_failure(error: AgentPortAuthError) -> Response {
+/// The Agent Port's refusal of a credential, with its RFC 6750 challenge.
+///
+/// ADR-0162 증보 11 OA2: while the hosted OAuth arm is open, the two 401s also name the
+/// protected-resource metadata (`resource_metadata="…"`, RFC 9728 §5.1) so a client that
+/// only speaks OAuth can find the authorization server. The address comes from operator
+/// configuration alone ([`crate::config::AgentPortOauthConfig::protected_resource_metadata_url`]);
+/// the 403 and every answer of a closed server keep their bytes.
+fn auth_failure(state: &AppState, error: AgentPortAuthError) -> Response {
     let (status, challenge) = match error {
         AgentPortAuthError::MissingCredential => (
             StatusCode::UNAUTHORIZED,
@@ -727,9 +738,22 @@ fn auth_failure(error: AgentPortAuthError) -> Response {
         }
     };
     let mut response = empty(status);
+    let pointed = (status == StatusCode::UNAUTHORIZED)
+        .then(|| {
+            state
+                .agent_port
+                .config
+                .oauth
+                .protected_resource_metadata_url()
+        })
+        .flatten()
+        .filter(|url| !url.contains(['"', '\\']))
+        .and_then(|url| {
+            HeaderValue::from_str(&format!("{challenge}, resource_metadata=\"{url}\"")).ok()
+        });
     response.headers_mut().insert(
         header::WWW_AUTHENTICATE,
-        HeaderValue::from_static(challenge),
+        pointed.unwrap_or_else(|| HeaderValue::from_static(challenge)),
     );
     response
 }

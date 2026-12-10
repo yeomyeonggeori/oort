@@ -8,9 +8,12 @@
 //!    `kind='webhook_delivery'` rows `FOR UPDATE SKIP LOCKED` and flips them to
 //!    `processing` in the same statement. Loss-free, and two senders can never
 //!    grab the same row.
-//! 2. **resolve** — read the subscription. Deleted or disabled ⇒ the row is
-//!    settled `done` and **nothing is sent**; a queued delivery must not
-//!    outlive the admin decision that stopped it.
+//! 2. **resolve & double-check** — read the subscription (deleted or disabled ⇒
+//!    settled `done` without sending), cross-check workspace & event scope, and
+//!    re-verify eligibility in Postgres (`momo_webhook::is_delivery_eligible`,
+//!    #6690). If the channel became private/archived or the message
+//!    gained a connector marker / was deleted while queued, settle `done` and
+//!    send nothing.
 //! 3. **send** — SSRF-guarded, address-pinned POST with an HMAC signature
 //!    (`delivery.rs`).
 //! 4. **audit** — `record_event_subscription_delivery` (#1204), *outside* the
@@ -59,7 +62,7 @@ use momo_outbox::{
     mark_failed_in_tx, reclaim_stuck_webhook_deliveries, requeue_in_tx, ClaimedWebhookDelivery,
     MAX_WEBHOOK_LEASE_SECONDS, NOTIFY_CHANNEL,
 };
-use momo_webhook::{DeliveryTarget, RegisteredFailure};
+use momo_webhook::{DeliveryEventScope, DeliveryScopeRejection, DeliveryTarget, RegisteredFailure};
 use serde::Deserialize;
 use tokio::sync::mpsc;
 use uuid::Uuid;
@@ -94,7 +97,8 @@ pub struct DrainStats {
     pub delivered: usize,
     pub requeued: usize,
     pub failed: usize,
-    /// Settled `done` without sending: the subscription was gone or off.
+    /// Settled `done` without sending: the subscription was gone/off, or the
+    /// channel/message is no longer eligible for workspace outbound delivery.
     pub skipped: usize,
 }
 
@@ -276,6 +280,91 @@ impl<T: WebhookTransport> WebhookSender<T> {
             .await;
             return Settlement::Skipped;
         }
+        if target.workspace_id != row.workspace_id {
+            tracing::warn!(
+                outbox_id = row.id,
+                subscription_id = %target.id,
+                "webhook delivery rejected: subscription workspace mismatch"
+            );
+            self.settle_alone(
+                row.id,
+                row.lease_owner,
+                Terminal::Failed("subscription workspace mismatch".to_string()),
+            )
+            .await;
+            return Settlement::Failed;
+        }
+
+        // #6690 send-time double-check (1/2): extract and cross-check event scope
+        // coordinates against the outbox row before touching the network.
+        let scope =
+            match momo_webhook::extract_delivery_event_scope(&payload.event, row.workspace_id) {
+                Ok(scope) => scope,
+                Err(DeliveryScopeRejection::ConnectorMarkedPayload) => {
+                    self.settle_alone(
+                        row.id,
+                        row.lease_owner,
+                        Terminal::Done("event not eligible for workspace subscription".to_string()),
+                    )
+                    .await;
+                    return Settlement::Skipped;
+                }
+                Err(DeliveryScopeRejection::InvalidScope(reason)) => {
+                    tracing::warn!(
+                        outbox_id = row.id,
+                        subscription_id = %target.id,
+                        reason,
+                        "webhook delivery rejected: invalid event scope"
+                    );
+                    self.settle_alone(
+                        row.id,
+                        row.lease_owner,
+                        Terminal::Failed(format!("invalid event scope: {reason}")),
+                    )
+                    .await;
+                    return Settlement::Failed;
+                }
+            };
+
+        // #6690 send-time double-check (2/2): re-query Postgres through the single
+        // canonical predicate so a channel that turned private/archived
+        // or a message that became connector-marked/deleted while queued is never sent.
+        match self.check_delivery_eligibility(&scope).await {
+            Ok(true) => {}
+            Ok(false) => {
+                self.settle_alone(
+                    row.id,
+                    row.lease_owner,
+                    Terminal::Done("event not eligible for workspace subscription".to_string()),
+                )
+                .await;
+                return Settlement::Skipped;
+            }
+            Err(error) => {
+                tracing::error!(
+                    outbox_id = row.id,
+                    subscription_id = %target.id,
+                    error = %error,
+                    "webhook eligibility check failed"
+                );
+                if row.attempts >= self.config.max_attempts {
+                    self.settle_alone(
+                        row.id,
+                        row.lease_owner,
+                        Terminal::Failed("max attempts: eligibility check failed".to_string()),
+                    )
+                    .await;
+                    return Settlement::Failed;
+                }
+                self.settle_alone(
+                    row.id,
+                    row.lease_owner,
+                    Terminal::Requeue("eligibility check failed".to_string()),
+                )
+                .await;
+                return Settlement::Requeued;
+            }
+        }
 
         // SHAPE only. The address policy belongs immediately before the socket
         // (`SafeWebhookTransport::checked_address`), because a name that
@@ -296,17 +385,8 @@ impl<T: WebhookTransport> WebhookSender<T> {
             return Settlement::Failed;
         };
 
-        let event_kind = payload
-            .event
-            .get("kind")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or("unknown")
-            .to_string();
-        let event_id = payload
-            .event
-            .get("id")
-            .and_then(serde_json::Value::as_str)
-            .and_then(|raw| Uuid::parse_str(raw).ok());
+        let event_kind = scope.event_kind.as_str().to_string();
+        let event_id = Some(scope.event_id);
         let body = match serde_json::to_vec(&payload.event) {
             Ok(body) => body,
             Err(error) => {
@@ -399,6 +479,14 @@ impl<T: WebhookTransport> WebhookSender<T> {
     ) -> Result<Option<DeliveryTarget>, momo_db::DbError> {
         let mut conn = self.pool.acquire().await.map_err(momo_db::DbError::from)?;
         momo_webhook::load_delivery_target(&mut conn, subscription_id).await
+    }
+
+    async fn check_delivery_eligibility(
+        &self,
+        scope: &DeliveryEventScope,
+    ) -> Result<bool, momo_db::DbError> {
+        let mut conn = self.pool.acquire().await.map_err(momo_db::DbError::from)?;
+        momo_webhook::is_delivery_eligible(&mut conn, scope).await
     }
 
     async fn record_audit(
@@ -775,6 +863,30 @@ mod tests {
         assert_eq!(
             reclaim_poll_interval(Duration::from_secs(120)),
             Duration::from_secs(30)
+        );
+    }
+
+    /// #6690: the sender's pre-egress double-check must run before `transport.deliver`
+    /// and preserve the `verify_webhook_rust.sh` audit red-proof anchor verbatim.
+    #[test]
+    fn sender_keeps_pre_egress_eligibility_double_check_and_audit_anchor() {
+        let source = include_str!("lib.rs");
+        let scope_pos = source
+            .find("momo_webhook::extract_delivery_event_scope(")
+            .expect("scope extraction must stay in process()");
+        let check_pos = source
+            .find("self.check_delivery_eligibility(&scope)")
+            .expect("DB eligibility double-check must stay in process()");
+        let deliver_pos = source
+            .find(".deliver(&url,")
+            .expect("transport.deliver call must exist");
+        assert!(
+            scope_pos < check_pos && check_pos < deliver_pos,
+            "scope extraction and DB eligibility double-check must precede transport.deliver"
+        );
+        assert!(
+            source.contains("        if let Some(status) = result.delivered_status() {"),
+            "verify_webhook_rust.sh red-proof audit anchor must stay intact"
         );
     }
 }

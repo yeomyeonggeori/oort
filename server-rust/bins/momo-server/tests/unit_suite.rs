@@ -10,6 +10,8 @@
 mod agent_port_events_gates;
 #[path = "unit_suite/agent_port_transport.rs"]
 mod agent_port_transport;
+#[path = "unit_suite/agent_read_origin_gates.rs"]
+mod agent_read_origin_gates;
 #[path = "unit_suite/ai_hub_read_contract.rs"]
 mod ai_hub_read_contract;
 #[path = "unit_suite/app_catalog_contract.rs"]
@@ -26,6 +28,8 @@ mod channel_archive_gates;
 mod channel_icon_contract;
 #[path = "unit_suite/channel_read_grant_gates.rs"]
 mod channel_read_grant_gates;
+#[path = "unit_suite/dev_access_policy_gates.rs"]
+mod dev_access_policy_gates;
 #[path = "unit_suite/dm_closure_gates.rs"]
 mod dm_closure_gates;
 #[path = "unit_suite/dm_leave_gates.rs"]

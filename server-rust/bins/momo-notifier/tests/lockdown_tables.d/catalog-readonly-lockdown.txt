@@ -1,0 +1,5 @@
+# catalog-readonly-lockdown (#4372): the migration-owned read-only catalogs; measured by
+# migration_owned_catalogs_are_read_only_for_every_runtime_role.
+plugin_registry
+schema_migrations
+work_cloud_host_transition

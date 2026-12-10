@@ -131,13 +131,50 @@ fn the_event_lockdown_is_identical_in_both_role_files_and_grants_two_roles_only(
     }
 }
 
+/// `scripts/verify_rls.sh` finds its tables in the catalog (#6811): every public table with a
+/// `workspace_id` column must be RLS FORCE unless `rls_force_exceptions.txt` names it. So the four
+/// event tables are measured when each carries `workspace_id` and none is excepted. RED: an event
+/// table without `workspace_id`, an exception line for one, or the gate losing its catalog scan.
 #[test]
-fn verify_rls_lists_the_four_event_tables() {
+fn verify_rls_measures_the_four_event_tables_from_the_catalog() {
     let verify_rls = read("scripts/verify_rls.sh");
+    assert!(
+        verify_rls.contains("a.attname = 'workspace_id'")
+            && verify_rls.contains("RAISE EXCEPTION 'RLS/FORCE missing on: %'"),
+        "scripts/verify_rls.sh must derive its FORCE check from the catalog's workspace_id tables"
+    );
+    let exceptions = read("infra/rust/sql/rls_force_exceptions.txt");
+    let excepted: Vec<&str> = exceptions
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .filter_map(|line| line.split_whitespace().next())
+        .collect();
+    let migrations = repo_root().join("server/Migrations");
+    let migration = std::fs::read_dir(&migrations)
+        .unwrap_or_else(|e| panic!("read {}: {e}", migrations.display()))
+        .map(|entry| entry.expect("migration entry").path())
+        .find(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.ends_with("_agent_port_event_subscription.sql"))
+        })
+        .expect("the agent_port_event_subscription migration");
+    let sql = std::fs::read_to_string(&migration).expect("read the event migration");
     for table in EVENT_TABLES {
         assert!(
-            verify_rls.contains(&format!("('{table}')")),
-            "scripts/verify_rls.sh must check RLS/FORCE on {table}"
+            !excepted.contains(&table),
+            "{table} must not be excepted from the FORCE check"
+        );
+        let open = format!("CREATE TABLE {table} (");
+        let start = sql
+            .find(&open)
+            .unwrap_or_else(|| panic!("{} missing {open}", migration.display()));
+        let body = &sql[start..start + sql[start..].find("\n);").expect("table body end")];
+        assert!(
+            body.lines()
+                .any(|line| line.trim_start().starts_with("workspace_id ")),
+            "{table} must carry a workspace_id column so verify_rls.sh measures it"
         );
     }
 }

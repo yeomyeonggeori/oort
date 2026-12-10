@@ -1,0 +1,3 @@
+# dev-access-policy-lockdown (#6695; ADR-0216 D3 · 증보 D16): momo_app alone holds SELECT/INSERT/UPDATE;
+# measured by the workspace_dev_access_policy drift scan in the same test.
+workspace_dev_access_policy

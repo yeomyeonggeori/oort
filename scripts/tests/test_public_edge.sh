@@ -2,6 +2,7 @@
 # SH-2 / #1926 — public edge template: site address + CSP connect-src env,
 # ACME fail-closed when unset, wildcard rejection, local deny order.
 # #2609 ⑥ — local-archive upload route parity on every edge Caddyfile.
+# #6793 ⑦ — the three OAuth discovery paths, exactly, on every edge Caddyfile.
 # bats is not in the toolchain; this file is the suite.
 set -euo pipefail
 
@@ -677,5 +678,194 @@ edge_sabotage infra/rust/Caddyfile strip-prefix "route body differs"
 edge_sabotage infra/rust/Caddyfile wrong-upstream "route body differs"
 sabotage_count=$((sabotage_count + 4))
 pass "sabotage (${sabotage_count} scratch copies): block removed on each edge, header_up dropped, nested in the SPA handle, PUT-only matcher, strip_prefix, wrong upstream → RED; committed edges untouched"
+
+# ---------------------------------------------------------------------------
+# ⑦ OAuth discovery documents (ADR-0162 증보 11 OA2, #6793).
+#
+# An OAuth-only MCP host reads three documents before it reaches /v1/oauth/*:
+# the Agent Port's protected-resource metadata at its path-ful and path-less
+# addresses and the authorization-server metadata (shared with oort login's
+# browser approval). Every edge must hand exactly those three paths to the api
+# the way it routes /v1/* — never a /.well-known/* prefix, so every other
+# well-known address keeps its old answer. ⑥ already holds the api path set
+# equal across edges; this holds what the set says about /.well-known.
+# ---------------------------------------------------------------------------
+cat >"$EDGE_DIR/oauth_wellknown.py" <<'PY'
+"""Verdict over rendered `caddy adapt` JSON; argv[1] = TSV of <label>\t<json>."""
+import json
+import sys
+
+
+
+def path_only(route):
+    """The one path of a route matched by path alone, else None (as edge_parity.py)."""
+    match = route.get("match")
+    if not isinstance(match, list) or len(match) != 1:
+        return None
+    only = match[0]
+    if not isinstance(only, dict) or set(only) != {"path"} or len(only["path"]) != 1:
+        return None
+    return only["path"][0]
+
+
+def body(route):
+    return {key: value for key, value in route.items() if key != "match"}
+
+
+def route_lists(node):
+    if isinstance(node, dict):
+        if isinstance(node.get("routes"), list):
+            yield node["routes"]
+        for value in node.values():
+            yield from route_lists(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from route_lists(value)
+
+
+WANT = {
+    "/.well-known/oauth-protected-resource",
+    "/.well-known/oauth-protected-resource/v1/mcp/agent-port",
+    "/.well-known/oauth-authorization-server",
+}
+API = "/v1/*"
+problems = []
+for raw in open(sys.argv[1], encoding="utf-8"):
+    label, path = raw.rstrip("\n").split("\t", 1)
+    doc = json.load(open(path, encoding="utf-8"))
+    tables = [routes for routes in route_lists(doc) if any(path_only(r) == API for r in routes)]
+    if len(tables) != 1:
+        problems.append("%s: expected one site handle table" % label)
+        continue
+    routes = tables[0]
+    api = next(r for r in routes if path_only(r) == API)
+    routed = {path_only(r) for r in routes if path_only(r) and body(r) == body(api)}
+    missing = sorted(WANT - routed)
+    if missing:
+        problems.append("%s: OAuth discovery path not routed like %s: %s" % (label, API, " ".join(missing)))
+    mentioned = set()
+    for table in route_lists(doc):
+        for route in table:
+            for match in route.get("match") or []:
+                if isinstance(match, dict):
+                    mentioned.update(p for p in match.get("path") or [] if p.startswith("/.well-known"))
+    extra = sorted(mentioned - WANT)
+    if extra:
+        problems.append("%s: a well-known matcher beyond the three exact paths: %s" % (label, " ".join(extra)))
+    if not problems:
+        print("[oauth-wellknown] %s: exactly the three OAuth discovery paths → api" % label)
+for problem in problems:
+    print("[oauth-wellknown] RED %s" % problem)
+if problems:
+    raise SystemExit(1)
+PY
+
+python3 "$EDGE_DIR/oauth_wellknown.py" "$EDGE_MANIFEST" || \
+  fail "OAuth discovery routes RED on the committed edges (see [oauth-wellknown] lines)"
+pass "every tracked edge Caddyfile (${edge_count}) routes exactly the three OAuth discovery paths like /v1/* and no other /.well-known path"
+
+oauth_sabotage() {
+  # usage: oauth_sabotage <mode> <phrase the RED must name>; on infra/rust/Caddyfile
+  local mode="$1" want="$2" variant out ec
+  variant="$EDGE_DIR/oauth-${mode}.Caddyfile"
+  python3 - "$mode" "$ROOT/infra/rust/Caddyfile" "$variant" <<'PY'
+import sys
+from pathlib import Path
+mode, src, dst = sys.argv[1:4]
+text = Path(src).read_text(encoding="utf-8")
+opener = "\thandle /.well-known/oauth-protected-resource {\n"
+if text.count(opener) != 1:
+    raise SystemExit("sabotage anchor: the path-less OAuth handle is not in %s once" % src)
+if mode == "widened":
+    out = text.replace(opener, "\thandle /.well-known/* {\n", 1)
+elif mode == "removed":
+    out = text.replace(opener + "\t\treverse_proxy api:8080\n\t}\n", "", 1)
+else:
+    raise SystemExit("unknown sabotage mode %s" % mode)
+if out == text:
+    raise SystemExit("sabotage %s changed nothing" % mode)
+Path(dst).write_text(out, encoding="utf-8")
+PY
+  edge_adapt "$variant" "$EDGE_DIR/oauth-${mode}.json" || {
+    cat "$EDGE_DIR/oauth-${mode}.json.err" >&2
+    fail "OAuth sabotage ${mode}: caddy adapt of the scratch copy failed"
+  }
+  awk -F'\t' -v json="$EDGE_DIR/oauth-${mode}.json" \
+    'BEGIN { OFS = "\t" } $1 == "infra/rust/Caddyfile" { $2 = json } { print }' \
+    "$EDGE_MANIFEST" >"$EDGE_DIR/oauth-${mode}.tsv"
+  set +e
+  out="$(python3 "$EDGE_DIR/oauth_wellknown.py" "$EDGE_DIR/oauth-${mode}.tsv" 2>&1)"
+  ec=$?
+  set -e
+  [ "$ec" -ne 0 ] || fail "OAuth sabotage ${mode} still PASSED — the check is not load-bearing"
+  printf '%s\n' "$out" | grep -F "RED" | grep -Fq "$want" || {
+    printf '%s\n' "$out" >&2
+    fail "OAuth sabotage ${mode} went RED without naming '${want}'"
+  }
+  printf '[test-public-edge] OAuth sabotage %-8s → %s\n' "$mode" "$(printf '%s\n' "$out" | grep -F RED | head -1)"
+}
+oauth_sabotage widened "beyond the three exact paths"
+oauth_sabotage removed "not routed like"
+pass "OAuth sabotage (2 scratch copies): a /.well-known/* prefix and a missing path-less route → RED; committed edges untouched"
+
+# Live, through the loopback edge: the three paths reach the api (a stub that answers 404 the way a
+# server with its OAuth switches off does, and names itself), and a neighbouring well-known path
+# does not (the SPA catch-all answers it). The real server's 404 itself is pinned in the Rust suite
+# (agent_port_oauth_conformance_pg every_oauth_surface_is_absent_while_the_flag_is_off).
+OAUTH_NET="oort-edge-oauth-$$"
+OAUTH_STUB="oort-edge-oauth-stub-$$"
+OAUTH_EDGE="oort-edge-oauth-edge-$$"
+cleanup_oauth_edge() {
+  docker rm -f -v "$OAUTH_EDGE" "$OAUTH_STUB" >/dev/null 2>&1 || true
+  docker network rm "$OAUTH_NET" >/dev/null 2>&1 || true
+}
+trap 'cleanup_oauth_edge; rm_tmp_root' EXIT INT TERM
+docker network create --label "com.momo.gate-run=${LOCAL_GATE_RUN_ID:-manual-$$}" "$OAUTH_NET" >/dev/null
+docker run -d --name "$OAUTH_STUB" --network "$OAUTH_NET" --network-alias api \
+  --label "com.momo.gate-run=${LOCAL_GATE_RUN_ID:-manual-$$}" \
+  -e 'STUB_CADDYFILE=:8080 {
+	respond "api-stub {http.request.uri}" 404
+}' \
+  "$CADDY_IMAGE" \
+  sh -c 'printf "%s\n" "$STUB_CADDYFILE" >/tmp/Caddyfile && exec caddy run --config /tmp/Caddyfile --adapter caddyfile' \
+  >/dev/null
+docker create --name "$OAUTH_EDGE" --network "$OAUTH_NET" -p "127.0.0.1::80" \
+  --label "com.momo.gate-run=${LOCAL_GATE_RUN_ID:-manual-$$}" \
+  "$CADDY_IMAGE" caddy run --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
+docker cp "$CADDYFILE_LOCAL" "${OAUTH_EDGE}:/etc/caddy/Caddyfile" >/dev/null
+OAUTH_WEB="$TMP_ROOT/oauth-web"
+mkdir -p "$OAUTH_WEB"
+printf '<!doctype html><title>spa</title>\n' >"$OAUTH_WEB/index.html"
+docker cp "$OAUTH_WEB/." "${OAUTH_EDGE}:/srv/web" >/dev/null
+docker start "$OAUTH_EDGE" >/dev/null
+OAUTH_PORT="$(docker port "$OAUTH_EDGE" 80/tcp 2>/dev/null | head -1 || true)"
+OAUTH_PORT="${OAUTH_PORT##*:}"
+[[ "$OAUTH_PORT" =~ ^[0-9]+$ ]] || fail "OAuth probe edge host port unreadable: ${OAUTH_PORT:-none}"
+oauth_get() {
+  # usage: oauth_get <path> → "<body> <http code>"
+  curl -sS -m 5 -w ' %{http_code}' "http://127.0.0.1:${OAUTH_PORT}$1" 2>/dev/null || true
+}
+deadline=$(( $(date -u +%s) + 30 ))
+until [ "$(oauth_get /.well-known/oauth-authorization-server)" = "api-stub /.well-known/oauth-authorization-server 404" ]; do
+  [ "$(date -u +%s)" -lt "$deadline" ] || break
+  sleep 1
+done
+for path in /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/v1/mcp/agent-port \
+  /.well-known/oauth-authorization-server; do
+  got="$(oauth_get "$path")"
+  printf '[test-public-edge] Caddyfile.local GET %s → %s\n' "$path" "$got"
+  [ "$got" = "api-stub ${path} 404" ] || fail "Caddyfile.local GET ${path}: '${got}' (want the api's 404 with the path unchanged, never the web app)"
+done
+for path in /.well-known/oauth-protected-resource/v1/mcp/me /.well-known/openid-configuration; do
+  got="$(oauth_get "$path")"
+  printf '[test-public-edge] Caddyfile.local GET %s → %s\n' "$path" "$got"
+  case "$got" in
+    *"<title>spa</title>"*" 200") ;;
+    *) fail "Caddyfile.local GET ${path}: '${got}' (want the SPA document — only the three exact paths reach the api)" ;;
+  esac
+done
+cleanup_oauth_edge
+trap rm_tmp_root EXIT INT TERM
+pass "Caddyfile.local live: the three OAuth discovery paths reach the api unchanged (its 404, not the web app); neighbouring well-known paths stay on the SPA"
 
 printf '[test-public-edge] PASS complete\n'
