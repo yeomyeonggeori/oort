@@ -934,12 +934,13 @@ mod tests {
     /// 215 (#6646 · ADR-0229 D1-5 · D3): 에이전트 채널 읽기 허락과 그 이관 기록의 두 테넌트 표, RLS FORCE · 역할 잠금 · 이관 함수.
     /// 216 (#6690): 밖으로 보내는 알림의 전달 줄은 공개 채널의 이벤트에만(판정 함수 · 트리거 교체, 새 표 · 새 열 없음).
     /// 217 (워크스페이스의 사람용 연결 정책(누가 만들 수 있나 · 관리자 상한) — 테넌트 표, RLS FORCE (#6695))
+    /// 218 (#6817 · ADR-0216 증보 D13 · D15 · D16 · D29): 사람용 연결의 범위 · 도구 CHECK 넓히기, 「게스트의 연결 허용」 열, 스위치 기본값 members. 새 테넌트 표 없음.
     #[test]
-    fn discovers_contiguous_migrations_001_to_217() {
+    fn discovers_contiguous_migrations_001_to_218() {
         let dir = default_migrations_dir();
         let migrations = discover_migrations(&dir).expect("migrations directory readable");
 
-        let expected: Vec<i64> = (1..=217).collect();
+        let expected: Vec<i64> = (1..=218).collect();
         let found: Vec<i64> = migrations
             .iter()
             .map(|migration| migration.version)
@@ -947,7 +948,7 @@ mod tests {
         assert_eq!(
             found,
             expected,
-            "expected contiguous 001..=217 under {}",
+            "expected contiguous 001..=218 under {}",
             dir.display()
         );
         assert!(migrations.first().unwrap().name.starts_with("001_init"));
@@ -955,7 +956,7 @@ mod tests {
             .last()
             .unwrap()
             .name
-            .starts_with("217_workspace_dev_access_policy"));
+            .starts_with("218_dev_access_scopes_and_guests"));
     }
 
     #[test]

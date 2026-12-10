@@ -17,7 +17,7 @@
 //! | `a_request_the_router_has_not_matched_is_refused_not_guessed_at` | R3(c): with the matched template stripped, an on-table path is refused (fail closed); the control passes with it | the door admits by the raw path when it has no template |
 //! | `decide_refuses_a_developer_credential_on_the_approval_decision_route` / `…_run_decision_route` | decide(), layer two, each route alone: a person carrying the developer marker gets the 403 receipt `dev_cannot_decide`; the same person without it reaches the database (500 here); a non-person gets another 403 receipt | `decide()` stops reading the marker, or either route stops passing it |
 //! | `the_table_closes_the_approval_decision_route_to_a_developer_token` / `…_run_decision_route_…` | decide(), layer one, each route alone, on the real router and before any lookup | a decision route enters the table |
-//! | `every_scope_the_server_already_knows_stays_out_of_the_dev_namespace` | R4: `DEV_SCOPES` is the ADR's five names; no scope the server names in code (constants, tool catalog, agent route table) equals one or squats `dev:` | a dev scope is renamed to an existing one, or an existing scope takes `dev:` |
+//! | `every_scope_the_server_already_knows_stays_out_of_the_dev_namespace` | R4 · 증보 D15: `DEV_SCOPES` is the ADR's ten names (no work scope yet); no scope the server names in code (constants, tool catalog, agent route table) equals one or squats `dev:` | a dev scope is renamed to an existing one, or an existing scope takes `dev:` |
 //! | `the_contract_files_and_the_mounted_router_differ_only_by_the_drift_listed_here` | R3(b): `openapi.yaml` against the mounted routes (the allow-list and the operator spec are listed as drift groups, not read), both directions, exact | a route is mounted without a contract entry, a contract entry loses its route, or a listed drift line goes stale |
 //! | `a_token_is_stored_as_the_hash_of_its_whole_envelope` | R2(i): `token_hash` = SHA-256 of the whole envelope (computed with `sha2`), not of the secret alone; the same secret under another prefix matches no row and is refused | the hash input loses the prefix |
 //! | `the_data_door_takes_card_and_access_only_and_the_refresh_door_takes_refresh_only` | R2(ii): at the server and, calling the domain functions directly, in the SQL | the `dev_form` filter of the lookup or of the rotation is dropped |
@@ -64,7 +64,7 @@ use momo_auth::dev_token::{
     issue_dev_card_in_tx, issue_dev_login_in_tx, required_dev_scope, resolve_dev_token_in_tx,
     rotate_dev_refresh_in_tx, DevForm, DevResolution, DevRotation, DevTool, IssuedDevCard,
     IssuedDevLogin, NewDevCard, NewDevLogin, DEV_READ_ONLY_SCOPES, DEV_REFRESH_PREFIX,
-    DEV_ROUTE_TABLE, DEV_SCOPES, DEV_SCOPE_SEARCH_RESERVED, DEV_TOKEN_PREFIX, FIXED_POLICY,
+    DEV_ROUTE_TABLE, DEV_SCOPES, DEV_TOKEN_PREFIX, FIXED_POLICY,
 };
 use momo_auth::{Principal, PrincipalKind, AGENT_BEARER_PREFIX};
 use momo_db::sqlx;
@@ -1318,7 +1318,8 @@ fn named_scopes() -> BTreeSet<String> {
     scopes
 }
 
-/// R4: `DEV_SCOPES` is exactly the ADR's five names, and no scope the server already knows — a
+/// R4 · 증보 D15: `DEV_SCOPES` is exactly the ADR's ten names (the work scopes come with the work
+/// screen, 증보 R35), and no scope the server already knows — a
 /// named constant in momo-auth or momo-mcp, a scope an Agent Port tool requires, a scope the
 /// agent route table demands of any mounted route — equals one of them or squats `dev:`.
 #[tokio::test]
@@ -1331,6 +1332,11 @@ async fn every_scope_the_server_already_knows_stays_out_of_the_dev_namespace() {
         "dev:messages:read",
         "dev:messages:write",
         "dev:inbox:read",
+        "dev:search",
+        "dev:reactions:write",
+        "dev:dms:open",
+        "dev:read-state:write",
+        "dev:members:read",
     ]);
     assert_eq!(
         DEV_SCOPES.iter().copied().collect::<BTreeSet<_>>(),
@@ -1338,11 +1344,12 @@ async fn every_scope_the_server_already_knows_stays_out_of_the_dev_namespace() {
         "DEV_SCOPES is exactly the ADR's vocabulary"
     );
     assert_eq!(DEV_SCOPES.len(), adr_scopes.len(), "no duplicate");
-    assert_eq!(DEV_SCOPE_SEARCH_RESERVED, "dev:search");
-    assert!(
-        !DEV_SCOPES.contains(&DEV_SCOPE_SEARCH_RESERVED),
-        "`dev:search` is a reserved name, never issued"
-    );
+    for work in ["dev:work:read", "dev:work:write"] {
+        assert!(
+            !DEV_SCOPES.contains(&work),
+            "{work} arrives with the work screen (증보 R35)"
+        );
+    }
     // the 「읽기만」 preset reads and never writes
     assert!(DEV_READ_ONLY_SCOPES
         .iter()
@@ -1372,7 +1379,7 @@ async fn every_scope_the_server_already_knows_stays_out_of_the_dev_namespace() {
     );
     existing.extend(asked_by_routes);
 
-    for dev in DEV_SCOPES.iter().chain([&DEV_SCOPE_SEARCH_RESERVED]) {
+    for dev in DEV_SCOPES.iter() {
         assert!(
             !existing.contains(*dev),
             "{dev} collides with a scope the server already knows"
@@ -3389,8 +3396,8 @@ async fn the_database_keeps_dev_scopes_on_dev_rows_and_dev_columns_off_every_oth
         ),
         ("no dev:identity", vec!["dev:channels:read"]),
         (
-            "the reserved dev:search",
-            vec!["dev:identity", "dev:search"],
+            "a work scope (it arrives with the work screen, 증보 R35)",
+            vec!["dev:identity", "dev:work:read"],
         ),
         ("a made-up dev scope", vec!["dev:identity", "dev:admin"]),
         ("an empty list", vec![]),

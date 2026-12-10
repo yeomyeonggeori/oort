@@ -43,6 +43,20 @@ use apps_pg::{
 use momo_auth::{
     issue_dev_card_in_tx, DevTool, NewDevCard, DEV_FIXED_POLICY, DEV_READ_ONLY_SCOPES, DEV_SCOPES,
 };
+
+/// Every scope a channel-restricted connection may carry: `DEV_SCOPES` but the two a channel
+/// restriction cannot narrow (「새 DM 열기」 · 「멤버 보기」, ADR-0216 증보 D22 · D28).
+const RESTRICTABLE_SCOPES: [&str; 8] = [
+    "dev:identity",
+    "dev:channels:read",
+    "dev:messages:read",
+    "dev:messages:write",
+    "dev:inbox:read",
+    "dev:search",
+    "dev:reactions:write",
+    "dev:read-state:write",
+];
+
 use momo_db::sqlx;
 use momo_db::{with_tenant_tx, DbError, PgPool};
 use momo_server::config::{DevAccessConfig, RateLimitConfig};
@@ -1074,7 +1088,9 @@ async fn a_restricted_token_reaches_the_same_channels_through_every_tool_as_thro
     s.plant_unread(s.a, "ALPHA", 10).await;
     s.plant_unread(s.b, "BRAVO", 5).await;
     s.w.pending_approval(s.b, bot, "NOTE-IN-B").await;
-    let token = s.w.card(s.holder.id, &DEV_SCOPES, Some(&[s.a])).await;
+    let token =
+        s.w.card(s.holder.id, &RESTRICTABLE_SCOPES, Some(&[s.a]))
+            .await;
     let unrestricted = s.full_card().await;
     let nowhere = Uuid::new_v4();
 
@@ -1822,7 +1838,16 @@ async fn the_door_judges_revocation_and_the_role_policy_on_every_mcp_call() {
     assert_eq!(revoked, unknown, "a revoked card is an unknown string");
     assert_eq!(s.w.call(&token, "oort_me_whoami", json!({})).await, unknown);
 
-    // a live card, then the holder is demoted to a member (the shipped switch admits owner and admin)
+    // a live card, then the holder is demoted to a member under `admins` (owner and admin only;
+    // nothing stored admits a member, ADR-0216 증보 D13)
+    sqlx::query(
+        "INSERT INTO workspace_dev_access_policy (workspace_id, policy) VALUES ($1, 'admins') \
+         ON CONFLICT (workspace_id) DO UPDATE SET policy = EXCLUDED.policy",
+    )
+    .bind(s.w.ws)
+    .execute(&s.w.su)
+    .await
+    .expect("store the switch");
     let live = s.w.card(s.holder.id, &DEV_SCOPES, None).await;
     s.w.list(&live, Era::Legacy).await.expect(200);
     sqlx::query(

@@ -70,18 +70,31 @@ pub struct ToolAnnotations {
 }
 
 impl ToolAnnotations {
-    /// The annotations of a tool whose only requirement is `scope`: **read-only
-    /// unless the scope is the one that writes** (`dev:messages:write`). A pure
-    /// function of the scope, and `const` so a catalog entry cannot carry any other
-    /// value — the scope and the annotation come from one place (ADR-0216 D5).
-    ///
-    /// A write here is an append that lands once per client message id (the send's
-    /// own idempotence), not a destructive update, and nothing leaves the workspace.
+    /// The annotations of a tool whose only requirement is `scope`: that scope's row of
+    /// the human scope table ([`crate::human::HUMAN_SCOPE_TABLE`], ADR-0216 증보 D18 6). A
+    /// pure function of the scope, and `const` so a catalog entry cannot carry any other
+    /// value — the scope and the annotation come from one place (ADR-0216 D5). Nothing
+    /// leaves the workspace (`openWorldHint` is false). A scope outside the table gets the
+    /// most cautious hints (writes, not idempotent, irreversible).
     pub const fn for_scope(scope: &str) -> ToolAnnotations {
+        let table = &crate::human::HUMAN_SCOPE_TABLE;
+        let mut index = 0;
+        while index < table.len() {
+            let row = &table[index];
+            if const_str_eq(scope, row.scope) {
+                return ToolAnnotations {
+                    read_only: row.read_only,
+                    destructive: row.destructive,
+                    idempotent: row.idempotent,
+                    open_world: false,
+                };
+            }
+            index += 1;
+        }
         ToolAnnotations {
-            read_only: !const_str_eq(scope, crate::human::SCOPE_MESSAGES_WRITE),
-            destructive: false,
-            idempotent: true,
+            read_only: false,
+            destructive: true,
+            idempotent: false,
             open_world: false,
         }
     }

@@ -79,13 +79,19 @@ const REDIRECTS: [&str; 5] = [
 ];
 const REDIRECT: &str = REDIRECTS[0];
 
-/// `DEV_SCOPES` in the order of the contract: the order every list in an answer or a row is in.
-const SCOPE_ORDER: [&str; 5] = [
+/// `DEV_SCOPES` in the order of the contract: the order every list in an answer or a row is in
+/// (ADR-0216 증보 D15 added the last five).
+const SCOPE_ORDER: [&str; 10] = [
     "dev:identity",
     "dev:channels:read",
     "dev:messages:read",
     "dev:messages:write",
     "dev:inbox:read",
+    "dev:search",
+    "dev:reactions:write",
+    "dev:dms:open",
+    "dev:read-state:write",
+    "dev:members:read",
 ];
 const ALL_SCOPES: &str =
     "dev:identity dev:channels:read dev:messages:read dev:messages:write dev:inbox:read";
@@ -1080,6 +1086,20 @@ impl World {
             .fetch_one(&self.su)
             .await
             .expect("database clock")
+    }
+
+    /// Store the workspace's switch directly: the tests about a role the switch refuses run under
+    /// `admins`, because nothing stored now admits every human role (ADR-0216 증보 D13).
+    async fn set_policy(&self, policy: &str) {
+        sqlx::query(
+            "INSERT INTO workspace_dev_access_policy (workspace_id, policy) VALUES ($1, $2) \
+             ON CONFLICT (workspace_id) DO UPDATE SET policy = EXCLUDED.policy",
+        )
+        .bind(self.workspace)
+        .bind(policy)
+        .execute(&self.su)
+        .await
+        .expect("store the switch");
     }
 
     async fn set_role(&self, member: Uuid, role: &str) {
@@ -2138,7 +2158,8 @@ async fn an_approval_answers_a_loopback_redirect_and_the_ledger_keeps_only_a_dig
     assert_eq!(row.client_id, CLIENT_ID);
     assert_eq!(row.redirect_uri, REDIRECTS[3]);
     assert_eq!(row.resource, DEV_RESOURCE);
-    assert_eq!(row.requested, canonical(&SCOPE_ORDER));
+    // `ALL_SCOPES` (what this request asks for) is the first five of the contract's order.
+    assert_eq!(row.requested, canonical(&SCOPE_ORDER[..5]));
     assert_eq!(
         row.approved,
         canonical(&READ_ONLY),
@@ -2505,28 +2526,74 @@ async fn the_issued_scopes_are_the_request_intersected_with_the_choice_and_the_t
         "a read-only login sending a message",
     );
 
-    // (b) The person ticks send (and not `messages:read`, though it was requested): the token carries
-    // exactly that, `dev:identity` in front, and it can send.
+    // (b) The person ticks send and the three read scopes it needs (and not `dev:members:read`, though
+    // it was requested): the token carries exactly that, `dev:identity` in front, and it can send.
     let granted = w
         .grant(
             &owner,
-            "dev:channels:read dev:messages:read dev:messages:write",
-            Some(&["dev:messages:write", "dev:channels:read"]),
+            "dev:channels:read dev:messages:read dev:messages:write dev:inbox:read dev:members:read",
+            Some(&[
+                "dev:messages:write",
+                "dev:inbox:read",
+                "dev:channels:read",
+                "dev:messages:read",
+            ]),
         )
         .await;
     let row = w.ledger().await.pop().expect("the approval's row");
     assert_eq!(
         row.approved,
-        canonical(&["dev:identity", "dev:channels:read", "dev:messages:write"]),
+        canonical(&[
+            "dev:identity",
+            "dev:channels:read",
+            "dev:messages:read",
+            "dev:messages:write",
+            "dev:inbox:read"
+        ]),
         "the choice, in the contract's order, with `dev:identity` added"
     );
     let tokens = Tokens::from_reply(&w.exchange(&granted).await);
     assert_eq!(
         tokens.scope,
-        "dev:identity dev:channels:read dev:messages:write"
+        "dev:identity dev:channels:read dev:messages:read dev:messages:write dev:inbox:read"
     );
     let sent = w.post_message(&tokens.access, channel).await;
     expect_status(&sent, 201, "a login that was allowed to send");
+
+    // (b2) ADR-0216 증보 D15 · R25: send without every read scope it needs is a 400
+    // `dev_scope_combination` at approval, before any password attempt, and stores nothing.
+    let pkce = Pkce::fresh();
+    let request = w
+        .start(&Authz::standard(&pkce).set(
+            "scope",
+            "dev:channels:read dev:messages:read dev:messages:write dev:inbox:read",
+        ))
+        .await;
+    let rows_before = w.ledger_count().await;
+    for approved in [
+        vec!["dev:messages:write", "dev:channels:read"],
+        vec![
+            "dev:messages:write",
+            "dev:channels:read",
+            "dev:messages:read",
+        ],
+        vec!["dev:messages:write"],
+    ] {
+        let reply = w
+            .approve_as(&owner, &request, PASSWORD, Some(approved.as_slice()))
+            .await;
+        expect_code(
+            &reply,
+            400,
+            "dev_scope_combination",
+            &format!("approving {approved:?}"),
+        );
+    }
+    assert_eq!(
+        w.ledger_count().await,
+        rows_before,
+        "a refused combination stored a row"
+    );
 
     // (c) A choice outside the request is a 400 and stores nothing — and the same request is still
     // there to be approved properly afterwards.
@@ -2949,6 +3016,8 @@ async fn a_role_outside_the_switch_is_refused_before_the_password_is_compared() 
     let admin = w.person("admin", "박서연").await;
     let member = w.person("member", "달무리-멤버").await;
     let guest = w.person("guest", "달무리-게스트").await;
+    // The switch at `admins`: a member and a guest are outside it (증보 D13: the default admits both).
+    w.set_policy("admins").await;
     let pkce = Pkce::fresh();
     let request = w.start(&Authz::standard(&pkce)).await;
 
@@ -3816,6 +3885,8 @@ async fn the_exchange_judges_the_member_again(event: Event) {
     let w = World::boot().await;
     let owner = w.person("owner", "이도현").await;
     let member = w.person("admin", "박서연").await;
+    // A demotion to member leaves the switch only under `admins` (증보 D13: the default admits it).
+    w.set_policy("admins").await;
     let granted = w.grant_all(&member).await;
     let control = w.grant_all(&owner).await; // an unrelated waiting code
     w.keep_code_alive(&granted.code).await;
@@ -5042,7 +5113,7 @@ async fn the_server_metadata_follows_the_arms_that_are_open() {
     assert_eq!(
         scopes_supported(&document),
         names(&SCOPE_ORDER),
-        "exactly the five dev scopes — a dev-only server advertises no hosted scope"
+        "exactly the ten dev scopes — a dev-only server advertises no hosted scope"
     );
     assert_eq!(
         document["code_challenge_methods_supported"],
@@ -5603,4 +5674,4 @@ async fn the_ledger_is_row_level_secured_and_invisible_from_another_workspace() 
         .await
         .expect("control: the same write inside the bound tenant");
     assert_eq!(w.ledger_count().await, 2);
-}
+}undefined
