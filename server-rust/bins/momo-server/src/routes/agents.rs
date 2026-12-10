@@ -127,7 +127,7 @@ fn profile_dto(profile: &AgentProfile) -> AgentProfileDto {
 /// workspace administrators stopping, lifting, or retrying a personal agent
 /// receive only identity and pause state — zero owner-only fields.
 fn pause_profile_dto(profile: &AgentProfile, can_read_full_profile: bool) -> AgentPauseProfileDto {
-    if true || can_read_full_profile {
+    if can_read_full_profile {
         AgentPauseProfileDto::Full(Box::new(profile_dto(profile)))
     } else {
         AgentPauseProfileDto::Redacted(RedactedAgentPauseProfileDto {
