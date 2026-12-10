@@ -91,6 +91,8 @@ pub mod embed;
 pub mod extract;
 /// #4820 C2b 2부 — the hosted expression door: a photo turn of the co-hosted Hermes is answered without streaming and its one answer becomes a card.
 mod hosted_door;
+/// #6773 — the sleeping default identity's 「정해진 말」 (welcome and call paths).
+mod kometto;
 pub mod oauth;
 pub mod partial;
 pub mod payload;
@@ -584,7 +586,14 @@ pub struct AgentWorker {
     embed: embed::EmbedService,
     /// Woken when this process stores a memory item, so the embedding loop does not wait a poll.
     items_stored: tokio::sync::Notify,
+    /// #6773 — the clock the scripted line's ten-minute window is measured on: `None` in production
+    /// (the database clock, the one `message.created_at` is written on); a conformance test injects
+    /// its own ([`AgentWorker::with_scripted_clock`]).
+    scripted_clock: Option<ScriptedClock>,
 }
+
+/// #6773 — a clock, as a seam (see [`AgentWorker::with_scripted_clock`]).
+pub type ScriptedClock = Arc<dyn Fn() -> chrono::DateTime<chrono::Utc> + Send + Sync>;
 
 impl AgentWorker {
     /// Build a worker with its own pool. The connection string must be the
@@ -669,7 +678,15 @@ impl AgentWorker {
             consolidate: consolidate::ConsolidateState::new(),
             embed: embed::EmbedService::from_config(&config_memory),
             items_stored: tokio::sync::Notify::new(),
+            scripted_clock: None,
         }
+    }
+
+    /// #6773 — measure the scripted line's window on `clock` instead of the wall clock
+    /// (conformance tests that check 「within ten minutes 0, after ten minutes 1」 without waiting).
+    pub fn with_scripted_clock(mut self, clock: ScriptedClock) -> Self {
+        self.scripted_clock = Some(clock);
+        self
     }
 
     /// Override the `provider_link` cache poll TTL and decision max lifetime
@@ -971,7 +988,10 @@ impl AgentWorker {
         // be presented to an endpoint. The caller is told why in the #2871
         // shape instead.
         if !owner_key_turn && !pinned && !self.provider_is_configured(&transport) {
-            return self.settle_provider_required(&job, &payload, run_id).await;
+            let line = kometto::sleeping_line_for_source(transport.endpoint.source);
+            return self
+                .settle_provider_required(&job, &payload, run_id, line)
+                .await;
         }
 
         // #3041 — the operator's 「기본 AI」 row, for a turn whose agent chose no
@@ -3226,6 +3246,28 @@ impl AgentWorker {
                 if !created.created {
                     return Ok(created.id);
                 }
+                // #6773: the sleeping default identity greets from the closed list (A1 · A2) —
+                // its own text, the mark on, no reaction; every other agent keeps the line below.
+                if momo_workspace_actions::kometto_scripted::is_default_identity_in_tx(
+                    conn,
+                    workspace_id,
+                    agent_member_id,
+                )
+                .await?
+                {
+                    kometto::commit_scripted_welcome_in_tx(
+                        conn,
+                        kometto::ScriptedWelcome {
+                            workspace_id,
+                            channel_id,
+                            agent_member_id,
+                            member_id,
+                            run_id: created.id,
+                        },
+                    )
+                    .await?;
+                    return Ok(created.id);
+                }
                 mark_run_started_in_tx(conn, created.id).await?;
                 // ADR-0200 증보 8 L3 (#6067): a start is a take — the eye, in this tx.
                 momo_messaging::status_reaction::on_run_taken_in_tx(conn, workspace_id, created.id)
@@ -3425,18 +3467,23 @@ impl AgentWorker {
     /// transaction: run close, line, audit and rail frame commit together
     /// through the single message path. No model is called and nothing is
     /// retried — only an operator adding a key changes the answer.
+    ///
+    /// #6773 — the sleeping default identity says `sleeping` (A3 no AI · A4 unreachable) from the
+    /// closed list instead, as its own text line (`settle_refused_turn_as`).
     async fn settle_provider_required(
         &self,
         job: &ClaimedAgentJob,
         payload: &AgentJobPayload,
         run_id: Uuid,
+        sleeping: momo_workspace_actions::kometto_scripted::ScriptedLine,
     ) -> Settlement {
-        self.settle_refused_turn(
+        self.settle_refused_turn_as(
             job,
             payload,
             run_id,
             HostedSkipReason::ProviderRequired,
             json!({"code": PROVIDER_REQUIRED, "reason": "no team key"}),
+            Some(sleeping),
         )
         .await
     }
@@ -3528,6 +3575,24 @@ impl AgentWorker {
         reason: HostedSkipReason,
         error: Value,
     ) -> Settlement {
+        self.settle_refused_turn_as(job, payload, run_id, reason, error, None)
+            .await
+    }
+
+    /// [`Self::settle_refused_turn`], with the closed-list line a **sleeping default identity**
+    /// says instead of the system line (#6773). `sleeping` is only a candidate: the transaction asks
+    /// `is_default_identity_in_tx`, and every other agent keeps the line below unchanged.
+    async fn settle_refused_turn_as(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+        run_id: Uuid,
+        reason: HostedSkipReason,
+        error: Value,
+        sleeping: Option<momo_workspace_actions::kometto_scripted::ScriptedLine>,
+    ) -> Settlement {
+        let author_member_id = payload.author_member_id;
+        let now = self.scripted_clock.as_ref().map(|clock| clock());
         let code = error
             .get("code")
             .and_then(Value::as_str)
@@ -3548,6 +3613,31 @@ impl AgentWorker {
                 };
                 if snapshot.status == RunStatus::Cancelled {
                     return Ok(false);
+                }
+                if let Some(line) = sleeping {
+                    if momo_workspace_actions::kometto_scripted::is_default_identity_in_tx(
+                        conn,
+                        workspace_id,
+                        agent_member_id,
+                    )
+                    .await?
+                    {
+                        kometto::settle_scripted_turn_in_tx(
+                            conn,
+                            &snapshot,
+                            kometto::ScriptedTurn {
+                                workspace_id,
+                                run_id,
+                                line,
+                                author_member_id,
+                                trigger_message_id,
+                                error,
+                                now,
+                            },
+                        )
+                        .await?;
+                        return Ok(true);
+                    }
                 }
                 // #4646 (ADR-0148 증보, ADR-0186 증보 v6 R-c): this line stands in for an answer,
                 // so it stands where the answer would have — under the request's thread, or
@@ -3892,12 +3982,14 @@ impl AgentWorker {
                 .settle_retryable(job, &format!("default ai audit failed: {error}"), &endpoint)
                 .await;
         }
-        self.settle_refused_turn(
+        // #6773: for the sleeping default identity this is A4 — an attached AI it cannot reach.
+        self.settle_refused_turn_as(
             job,
             payload,
             run_id,
             HostedSkipReason::DefaultAiUnresolved,
             json!({"code": DEFAULT_AI_UNRESOLVED, "reason": "default ai link changed"}),
+            Some(momo_workspace_actions::kometto_scripted::ScriptedLine::AiUnreachable),
         )
         .await
     }
@@ -4107,12 +4199,14 @@ impl AgentWorker {
                 .settle_retryable(job, &format!("agent pin audit failed: {error}"), &endpoint)
                 .await;
         }
-        self.settle_refused_turn(
+        // #6773: for the sleeping default identity this is A4 — an attached AI it cannot reach.
+        self.settle_refused_turn_as(
             job,
             payload,
             run_id,
             HostedSkipReason::PinnedLinkUnresolved,
             json!({"code": PINNED_LINK_UNRESOLVED, "reason": "pinned link unavailable"}),
+            Some(momo_workspace_actions::kometto_scripted::ScriptedLine::AiUnreachable),
         )
         .await
     }
