@@ -646,6 +646,14 @@ pub struct RateLimitConfig {
     /// DB-backed cap on distinct non-archived DM rooms in which this creator currently has a
     /// pending `dm_agent_admission` request.
     pub group_dm_max_pending_admission_rooms: u32,
+    /// `RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER` (default 30 per window). 0 disables.
+    /// `GET …/search/messages` (#6677, ADR-0208 D10 증보 후속 ②): trigram message search across
+    /// the caller's channels. Mounted as a `route_layer` inside `auth::require_principal` so a
+    /// refused request never parses query/cursor or touches Postgres. Matches the 30/60s contract
+    /// already stated in `docs/api/openapi.yaml` and Swift `SearchRoutes.swift`; all devices and
+    /// credential kinds of a member share one `member_id` bucket (in-process sliding window:
+    /// resets on restart and scales with replica count).
+    pub message_search_per_member_limit: u32,
 }
 
 impl Default for RateLimitConfig {
@@ -682,6 +690,7 @@ impl Default for RateLimitConfig {
             group_dm_create_pair_per_day_limit: momo_messaging::GROUP_DM_DEFAULT_MAX_PAIR_PER_DAY,
             group_dm_max_pending_admission_rooms:
                 momo_messaging::GROUP_DM_DEFAULT_MAX_PENDING_ADMISSION_ROOMS,
+            message_search_per_member_limit: 30,
         }
     }
 }
@@ -816,6 +825,9 @@ impl RateLimitConfig {
             .and_then(|value| value.trim().parse::<u32>().ok())
             .filter(|limit| *limit > 0)
             .unwrap_or(defaults.group_dm_max_pending_admission_rooms),
+            message_search_per_member_limit: lookup("RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER")
+                .and_then(|value| value.trim().parse::<u32>().ok())
+                .unwrap_or(defaults.message_search_per_member_limit),
         }
     }
 }
@@ -4979,6 +4991,10 @@ mod tests {
             (30, 30, 20, 60, 5, 3),
             "a group DM rate-limit default changed: update ADR-0221 D2 (#5390), docs/api/openapi.yaml and infra/.env.example with it"
         );
+        assert_eq!(
+            defaults.message_search_per_member_limit, 30,
+            "a default changed: update docs/api/openapi.yaml (#6677) and infra/.env.example with it"
+        );
         for (name, limit) in [
             (
                 "message send, human",
@@ -5006,6 +5022,7 @@ mod tests {
             ("huddle start", defaults.huddle_start_per_member_limit),
             ("group dm create", defaults.group_dm_create_per_member_limit),
             ("group dm rename", defaults.group_dm_rename_per_member_limit),
+            ("message search", defaults.message_search_per_member_limit),
         ] {
             assert!(
                 limit > 0,
@@ -5236,7 +5253,25 @@ mod tests {
             },
             "the group DM pending admission rooms cap name moves its own field and nothing else"
         );
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER", " 25 ")),
+            RateLimitConfig {
+                message_search_per_member_limit: 25,
+                ..defaults
+            },
+            "the message search name moves its own field and nothing else"
+        );
         // 0 is the operator's off switch for member-write budgets; group DM abuse caps have no off switch.
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER", "0"))
+                .message_search_per_member_limit,
+            0
+        );
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER", "many")),
+            defaults,
+            "an unparseable message search value keeps the default"
+        );
         assert_eq!(
             RateLimitConfig::from_lookup(lookup("RATE_LIMIT_HUDDLE_START_PER_MEMBER", "0"))
                 .huddle_start_per_member_limit,
