@@ -1102,7 +1102,7 @@ mod tests {
         );
         assert!(
             allowed.contains(&"gpt-5.6-luna".to_string()),
-            "the model 성재 could not pick: {allowed:?}"
+            "previously unselectable catalog model missing from allowed list: {allowed:?}"
         );
         assert!(allowed.contains(&"gpt-5.6-terra".to_string()));
         assert_eq!(

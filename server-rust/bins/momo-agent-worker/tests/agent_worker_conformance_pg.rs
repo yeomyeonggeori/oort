@@ -202,7 +202,7 @@ async fn settle_residual_worker_jobs(su: &PgPool) {
 // ---------------------------------------------------------------------------
 
 const AGENT_MODEL: &str = "hermes-agent";
-const HUMAN_DISPLAY: &str = "성재";
+const HUMAN_DISPLAY: &str = "멤버 A";
 
 struct Tenant {
     workspace_id: Uuid,
@@ -621,7 +621,7 @@ async fn b51_1_a_turn_answers_in_the_channel_and_bills_the_run() {
     let (message_id, seq, body, props) = messages.into_iter().next().unwrap();
     assert!(seq > 0, "the reply carries a channel_seq-assigned seq");
     assert_eq!(
-        body, "mock: [성재] @hermes 오늘 일정 알려줘",
+        body, "mock: [멤버 A] @hermes 오늘 일정 알려줘",
         "the provider saw the attributed history window, not a bare prompt"
     );
     assert_eq!(props["run_id"], json!(run_id));
@@ -1571,7 +1571,7 @@ async fn a_streaming_turn_grows_one_message_and_the_commit_finishes_it() {
     let (message_id, seq, body, props) = messages.into_iter().next().unwrap();
     assert!(seq > 0, "the answer is recoverable by cursor");
     assert_eq!(
-        body, "mock: [성재] @hermes 길게 대답해줘",
+        body, "mock: [멤버 A] @hermes 길게 대답해줘",
         "the body that stands is the answer the provider finally returned"
     );
 
@@ -2010,7 +2010,7 @@ async fn a_retried_streamed_turn_announces_its_answer_once_at_the_close_that_end
     let (retried_id, _, body, _) = messages.into_iter().next().unwrap();
     assert_eq!(retried_id, message_id);
     assert_eq!(
-        body, "mock: [성재] @hermes 두 번 시도해 줘",
+        body, "mock: [멤버 A] @hermes 두 번 시도해 줘",
         "the finished answer stands"
     );
     let finished = stream_props(&su, message_id).await;
@@ -2308,7 +2308,7 @@ async fn a_retry_that_answers_in_one_piece_finishes_the_message_it_froze_and_ann
     let messages = agent_messages(&su, &tenant, tenant.agent_id).await;
     assert_eq!(messages.len(), 1, "still the turn's one message");
     assert_eq!(
-        messages[0].2, "mock: [성재] @hermes 한 번에 답해 줘",
+        messages[0].2, "mock: [멤버 A] @hermes 한 번에 답해 줘",
         "the finished answer replaced the half answer"
     );
     let finished = stream_props(&su, message_id).await;

@@ -1,4 +1,4 @@
-//! Personal cloud box — lifecycle API (#3500, ADR-0197 M1, 성재 결재 2026-10-03).
+//! Personal cloud box — lifecycle API (#3500, ADR-0197 M1, owner 결재 2026-10-03).
 //!
 //! ```text
 //! POST /v1/workspaces/{ws}/cloud-boxes                    create my box        (owner = caller)

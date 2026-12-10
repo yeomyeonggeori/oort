@@ -388,7 +388,7 @@ async fn e1_2_a_read_mention_stays_and_is_marked_read() {
 
     let item = item_for(&su, m.message.id, alice)
         .await
-        .expect("the item survives the cursor passing it (성재 요구 2)");
+        .expect("the item survives the cursor passing it (owner 요구 2)");
     assert!(
         item.read,
         "read_at is filled by the cursor, the row is kept"

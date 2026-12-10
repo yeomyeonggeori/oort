@@ -1354,7 +1354,7 @@ async fn live1_4_revocation_reaches_a_live_stream() {
     // But the OWNER still gets in, and that is LIVE-3's other decision.
     //
     // LIVE-1 asserted a 403 here and flagged it: with no controller grade, an
-    // `owner_only` session had no screen for anybody, its owner included. 성재
+    // `owner_only` session had no screen for anybody, its owner included. Owner
     // settled it — `owner_only` means 「소유자만 본다」, not 「아무도 못 본다」 —
     // so the owner's observer grant is exempt from the observation clause while
     // the teammate's is still cut above.

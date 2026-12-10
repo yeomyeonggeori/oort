@@ -1101,7 +1101,7 @@ mod tests {
     fn scope(owner: Uuid) -> OwnerOnlyScope {
         OwnerOnlyScope {
             owner_member_id: owner,
-            owner_display_name: "성재".into(),
+            owner_display_name: "멤버 A".into(),
             harness: SubscriptionHarness::ClaudeCode,
             recently_seen: true,
             reconnectable: false,
@@ -1280,7 +1280,7 @@ mod tests {
         let s = scope(Uuid::from_u128(1));
         assert_eq!(
             subscription_notice_body(SubscriptionNoticeKind::NonOwner, &s),
-            "성재의 개인 에이전트예요. 팀이 함께 부르는 에이전트는 AI 화면에서 만들 수 있어요."
+            "멤버 A의 개인 에이전트예요. 팀이 함께 부르는 에이전트는 AI 화면에서 만들 수 있어요."
         );
         assert_eq!(
             subscription_notice_body(SubscriptionNoticeKind::OfflineNotQueued, &s),
@@ -1435,23 +1435,23 @@ mod tests {
         assert!(!valid_device_id("has space in it"));
         assert!(!valid_device_id("emoji-\u{1F600}-aaaaaaaa"));
         assert!(!valid_device_id(&"a".repeat(65)));
-        assert_eq!(device_slug("성재의 MacBook Pro 14\""), "macbookpro14");
+        assert_eq!(device_slug("작업실 MacBook Pro 14\""), "macbookpro14");
         assert_eq!(device_slug("맥북"), "");
     }
 
     #[test]
     fn default_names_follow_the_owner_decision_and_stay_inside_the_handle_limit() {
         let names =
-            default_name_candidates("성재", "seongjae", SubscriptionHarness::ClaudeCode, None, 3);
-        assert_eq!(names[0], ("성재-claude".into(), "seongjae-claude".into()));
+            default_name_candidates("운영자", "owner", SubscriptionHarness::ClaudeCode, None, 3);
+        assert_eq!(names[0], ("운영자-claude".into(), "owner-claude".into()));
         assert_eq!(
             names[1],
-            ("성재-claude-2".into(), "seongjae-claude-2".into())
+            ("운영자-claude-2".into(), "owner-claude-2".into())
         );
-        assert_eq!(names[2].1, "seongjae-claude-3");
+        assert_eq!(names[2].1, "owner-claude-3");
         let codex = default_name_candidates(
-            "성재",
-            "seongjae",
+            "운영자",
+            "owner",
             SubscriptionHarness::Codex,
             Some("macbookpro"),
             2,
@@ -1459,8 +1459,8 @@ mod tests {
         assert_eq!(
             codex[0],
             (
-                "성재-codex-macbookpro".into(),
-                "seongjae-codex-macbookpro".into()
+                "운영자-codex-macbookpro".into(),
+                "owner-codex-macbookpro".into()
             )
         );
         let long = default_name_candidates(

@@ -1039,7 +1039,7 @@ async fn a_new_work_spawn_passes_the_hosts_verifier() {
     )
     .bind(agent)
     .bind(workspace)
-    .bind(format!("kwak-claude-{}", agent.simple()))
+    .bind(format!("owner-claude-{}", agent.simple()))
     .execute(&su)
     .await
     .unwrap();
@@ -1066,7 +1066,7 @@ async fn a_new_work_spawn_passes_the_hosts_verifier() {
         let (status, body) = w
             .post(
                 &format!("/v1/workspaces/{workspace}/channels/{}/messages", w.channel),
-                json!({ "clientMsgId": Uuid::new_v4(), "body": "@kwak-claude 빌드 봐 줘" }),
+                json!({ "clientMsgId": Uuid::new_v4(), "body": "@owner-claude 빌드 봐 줘" }),
             )
             .await;
         assert_eq!(status, 201, "{body}");

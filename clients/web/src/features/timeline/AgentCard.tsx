@@ -287,9 +287,8 @@ const RESUME_OFFER_COPY_KEY = "timeline.card.resumeOffer" as const;
 /**
  * 카드의 한 줄을 **격에 맞는 옷으로** 그린다 (design-review M-3).
  *
- * 리뷰: *"세 문장이 전부 같은 옷을 입는다. (…) 카드에서 가장 값어치 있는 문장인
- * 영수증이 가장 조용한 차림으로 나온다."* 웹도 같았다 — 영수증·재개 안내·원장
- * 없음 고지가 전부 `text-meta text-ink-muted` 한 벌이었다.
+ * 영수증·재개 안내·원장 없음 고지가 모두 `text-meta text-ink-muted` 한 벌이면
+ * 가장 중요한 영수증이 가장 조용한 차림으로 묻히므로, 성격에 따라 톤을 분리한다.
  *
  * 격은 코어가 정하고(`APPROVAL_NOTE_TONE_ORDER`) 이 함수가 옷을 입힌다. **어느
  * 옷인지는 이 파일이 아니라 `approvalNoteTone.ts`가 답한다** (#1429): 그 표가

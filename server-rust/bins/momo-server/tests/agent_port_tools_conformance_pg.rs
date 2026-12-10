@@ -3908,7 +3908,7 @@ async fn an_approved_workspace_action_mints_the_invite_and_shows_the_link_once()
             .expect("the ref names the invite"),
     )
     .expect("invite id is a uuid");
-    // 성재 결재 3 (V3-5): the approver is NOT handed the link. It goes to the agent
+    // owner 결재 3 (V3-5): the approver is NOT handed the link. It goes to the agent
     // that asked, through the one-time claim below.
     assert!(
         approved["result"].get("secretOnce").is_none(),
@@ -4922,7 +4922,7 @@ async fn a_members_dm_waits_for_the_owner_and_opens_per_dm() {
     let client = reqwest::Client::new();
     sqlx::query("UPDATE member SET display_name=$2 WHERE id=$1")
         .bind(fixture.human)
-        .bind("[성재](https://evil.example)")
+        .bind("[멤버 A](https://evil.example)")
         .execute(&su)
         .await
         .expect("rename owner");
@@ -4967,7 +4967,7 @@ async fn a_members_dm_waits_for_the_owner_and_opens_per_dm() {
         fixture.hosted_agent,
         member,
         "hosted_dm_owner_approval_required",
-        "［성재］(https：//evil.example)님에게 이 대화를 승인해 달라고 부탁해 주세요.",
+        "［멤버 A］(https：//evil.example)님에게 이 대화를 승인해 달라고 부탁해 주세요.",
     );
     assert!(
         notices[0]["props"].get("notice_action").is_none(),
