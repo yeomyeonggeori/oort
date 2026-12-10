@@ -509,8 +509,18 @@ pub const DEFAULT_IDENTITY_HANDLE: &str = "kometto";
 /// default identity. The roster's `defaultIdentity` reads it together with
 /// [`SETTINGS_MEMBER_KEY`].
 pub const SETTINGS_DEFAULT_IDENTITY_KEY: &str = "team_ai_default_identity_member_id";
+/// `workspace.settings` key holding the last verdict on whether the team AI key opens
+/// (`momo_settings::team_key_opens`), as a JSON boolean. **Server-written only** (not in the settings
+/// PATCH allow-list) and only on a workspace that has a default identity
+/// ([`record_team_key_opens_in_tx`]). The roster's `asleep` reads this value — it never opens the
+/// instance key row on a reader's request. The seat writes the first value; the wake-up sweep keeps
+/// it current. Absent or not a boolean = undecided, and the roster then says nothing about sleep.
+pub const SETTINGS_KEY_OPENS_KEY: &str = "team_ai_key_opens";
 /// Audit action: the default identity was seated (one row per workspace).
 pub const AUDIT_DEFAULT_IDENTITY_SEATED: &str = "team_ai.default_identity.seated";
+/// Audit action: seating failed on a database error and was rolled back to its savepoint; the
+/// workspace (or the first owner's account) was created without a default identity.
+pub const AUDIT_DEFAULT_IDENTITY_SEAT_FAILED: &str = "team_ai.default_identity.seat_failed";
 /// Audit action: the handle [`DEFAULT_IDENTITY_HANDLE`] already belonged to a member, so nothing
 /// was seated and the holder kept it.
 pub const AUDIT_DEFAULT_IDENTITY_HANDLE_TAKEN: &str = "team_ai.default_identity.handle_taken";
@@ -529,6 +539,10 @@ pub enum SeatOutcome {
     /// The owner the member would be attributed to is not an active, non-guest person. Nothing
     /// written.
     OwnerNotEligible,
+    /// Seating hit a database error. Only [`seat_default_identity_guarded_in_tx`] returns this: the
+    /// seat's own writes were rolled back to its savepoint and one audit row says so; the caller's
+    /// transaction goes on.
+    Failed,
 }
 
 /// The member recorded as the default identity, when there is one.
@@ -545,6 +559,102 @@ pub fn default_identity_member_id(settings: &Value) -> Option<Uuid> {
 pub fn is_default_identity(settings: &Value, member_id: Uuid) -> bool {
     default_identity_member_id(settings) == Some(member_id)
         && TeamAiWorkspace::from_settings(settings).member_id == Some(member_id)
+}
+
+/// The roster's `asleep` for the default identity: the recorded verdict, inverted. `None` when no
+/// verdict is recorded or the stored value is not a JSON boolean — the roster then carries no
+/// `asleep` key.
+pub fn default_identity_asleep(settings: &Value) -> Option<bool> {
+    settings
+        .get(SETTINGS_KEY_OPENS_KEY)
+        .and_then(Value::as_bool)
+        .map(|opens| !opens)
+}
+
+/// Record the verdict on whether the team AI key opens (`opens`, already decided by the caller —
+/// this function never reads the key row). Writes only on a workspace that has a default identity,
+/// and only when the value changes; returns whether it wrote. Runs in the caller's tenant
+/// transaction. The seat's caller writes the first value; the wake-up sweep calls this again.
+pub async fn record_team_key_opens_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    opens: bool,
+) -> Result<bool, DbError> {
+    let written = sqlx::query(
+        "UPDATE workspace \
+            SET settings = settings || jsonb_build_object($2::text, $3::boolean) \
+          WHERE id = $1 \
+            AND settings ? $4 \
+            AND settings -> $2::text IS DISTINCT FROM to_jsonb($3::boolean)",
+    )
+    .bind(workspace_id)
+    .bind(SETTINGS_KEY_OPENS_KEY)
+    .bind(opens)
+    .bind(SETTINGS_DEFAULT_IDENTITY_KEY)
+    .execute(&mut *conn)
+    .await?;
+    Ok(written.rows_affected() > 0)
+}
+
+/// [`seat_default_identity_in_tx`] inside its own savepoint (ADR-0201 증보 #6774 P22): a database
+/// error while seating rolls back the seat's writes only, writes one
+/// [`AUDIT_DEFAULT_IDENTITY_SEAT_FAILED`] row and returns [`SeatOutcome::Failed`], so the first
+/// owner's account (or the operator's new workspace) is still created — without a default identity.
+/// An error from the savepoint statements or the audit row itself is returned: then the
+/// connection is unusable and the caller's transaction fails as it would have anyway.
+pub async fn seat_default_identity_guarded_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    owner_member_id: Uuid,
+) -> Result<SeatOutcome, DbError> {
+    sqlx::query("SAVEPOINT default_identity_seat")
+        .execute(&mut *conn)
+        .await?;
+    match seat_default_identity_in_tx(conn, workspace_id, owner_member_id).await {
+        Ok(outcome) => {
+            sqlx::query("RELEASE SAVEPOINT default_identity_seat")
+                .execute(&mut *conn)
+                .await?;
+            Ok(outcome)
+        }
+        Err(error) => {
+            sqlx::query("ROLLBACK TO SAVEPOINT default_identity_seat")
+                .execute(&mut *conn)
+                .await?;
+            sqlx::query("RELEASE SAVEPOINT default_identity_seat")
+                .execute(&mut *conn)
+                .await?;
+            let sqlstate = seat_error_sqlstate(&error);
+            audit::write_audit(
+                conn,
+                &audit::AuditEntry::new(workspace_id, AUDIT_DEFAULT_IDENTITY_SEAT_FAILED)
+                    .by(owner_member_id)
+                    .via_token(None)
+                    .with_schema(
+                        DEFAULT_IDENTITY_AUDIT_SCHEMA,
+                        json!({
+                            "handle": DEFAULT_IDENTITY_HANDLE,
+                            "reason": "database_error",
+                            "sqlstate": sqlstate,
+                        }),
+                    ),
+            )
+            .await?;
+            Ok(SeatOutcome::Failed)
+        }
+    }
+}
+
+/// The five-character SQLSTATE of a seat error, when Postgres gave one — a closed vocabulary, so it
+/// may go into the audit row; the error text never does.
+fn seat_error_sqlstate(error: &DbError) -> Option<String> {
+    let DbError::Sqlx(sqlx::Error::Database(database)) = error else {
+        return None;
+    };
+    database
+        .code()
+        .map(|code| code.into_owned())
+        .filter(|code| code.len() == 5 && code.chars().all(|c| c.is_ascii_alphanumeric()))
 }
 
 /// Has this workspace's team AI already been decided — a member exists, the switch was set either
@@ -590,9 +700,14 @@ pub async fn seat_default_identity_in_tx(
         return Ok(SeatOutcome::AlreadyPresent);
     }
     // A person (or any member) who holds the handle keeps it: the default identity never takes a
-    // name away from somebody.
+    // name away from somebody. Compared case-folded: the join rule only makes lowercase handles,
+    // but rows written by other paths (an older seed, the bootstrap SQL) are not held to it, and
+    // `Kometto` beside `kometto` would be two look-alike names (mentions match handles
+    // case-insensitively).
     let holder: Option<(Uuid, String)> = sqlx::query_as(
-        "SELECT id, kind::text FROM member WHERE workspace_id = $1 AND handle = $2 LIMIT 1",
+        "SELECT id, kind::text FROM member \
+          WHERE workspace_id = $1 AND lower(handle) = $2 \
+          ORDER BY created_at, id LIMIT 1",
     )
     .bind(workspace_id)
     .bind(DEFAULT_IDENTITY_HANDLE)
@@ -3495,6 +3610,40 @@ mod default_identity_tests {
             SETTINGS_DEFAULT_IDENTITY_KEY,
         ] {
             assert!(team_ai_already_decided(&json!({ key: false })), "{key}");
+        }
+    }
+
+    #[test]
+    fn asleep_reads_only_a_recorded_boolean() {
+        assert_eq!(
+            default_identity_asleep(&json!({})),
+            None,
+            "nothing recorded"
+        );
+        assert_eq!(
+            default_identity_asleep(&json!({ SETTINGS_KEY_OPENS_KEY: false })),
+            Some(true)
+        );
+        assert_eq!(
+            default_identity_asleep(&json!({ SETTINGS_KEY_OPENS_KEY: true })),
+            Some(false)
+        );
+        for not_a_bool in [json!("true"), json!(1), json!(null), json!({})] {
+            assert_eq!(
+                default_identity_asleep(&json!({ SETTINGS_KEY_OPENS_KEY: not_a_bool.clone() })),
+                None,
+                "{not_a_bool}"
+            );
+        }
+    }
+
+    /// The handle rule makes lowercase handles only, so `Kometto` cannot be joined with — the seat
+    /// still folds case for rows other paths wrote (`seat_default_identity_in_tx`).
+    #[test]
+    fn the_handle_rule_is_lowercase_only() {
+        assert!(momo_settings::is_valid_handle(DEFAULT_IDENTITY_HANDLE));
+        for upper in ["Kometto", "KOMETTO", "kometTo"] {
+            assert!(!momo_settings::is_valid_handle(upper), "{upper}");
         }
     }
 

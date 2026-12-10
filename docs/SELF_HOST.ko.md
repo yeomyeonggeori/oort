@@ -236,6 +236,15 @@ digest 모드 claim은 `--published-image … --claim` 그다음
 `--compose up -d --pull missing --wait`(빌드 오버레이 없음). claim 뒤
 첫 하루 GUI는 [`SELF_HOST_FIRST_DAY.md`](SELF_HOST_FIRST_DAY.md).
 
+**claim 때 앉는 팀 AI (`MOMO_DEFAULT_IDENTITY_SEAT`).** 첫 주인이 계정을
+받을 때 — 그리고 운영자가 워크스페이스를 더 만들 때 — api가 그 워크스페이스의
+기본 채널에 팀 AI 멤버 하나(코메토, 핸들 `kometto`)를 앉힌다. 비우거나 빈 값,
+정확히 `true`면 켬이고, 그 밖의 값(예: `MOMO_DEFAULT_IDENTITY_SEAT=false`)은
+끔이다. api가 시작할 때 한 번 읽는다. 이미 있는 워크스페이스는 어느 쪽이든
+바뀌지 않는다. 비밀번호 길(`MOMO_INITIAL_OWNER_PASSWORD`)로는 앉지 않는다.
+api와 agent-worker에는 같은 `HERMES_API_KEY` · `PROVIDER_LINK_MASTER_KEY`를
+둔다: api는 앉힐 때 팀 키가 풀리는지를 적어 두고, 워커는 같은 규칙으로 답한다.
+
 ## 4. 로그인
 
 브라우저에서 2단계가 인쇄한 주소 — 기본 **`http://localhost:8088`** — 를 연다.

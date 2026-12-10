@@ -90,23 +90,26 @@
 //!
 //! A workspace born after #6772 seats its team AI as the default identity (코메토). Its row — and
 //! no other — carries `defaultIdentity: true`, read from the two server-written settings keys in
-//! the roster's own transaction, and `asleep`: whether the team AI key fails to open, judged by
-//! `momo_settings::team_key_opens`, the verdict the worker's welcome gate also reaches. Every member
-//! reads them (the screen draws the sleeping face for everyone), so they ride the roster rather
-//! than the operator-only settings bag.
+//! the roster's own transaction, and `asleep`: the **recorded** verdict on whether the team AI key
+//! opens (server-written key `team_ai_key_opens`, `momo_workspace_actions::team_ai::
+//! default_identity_asleep`), read from the same settings snapshot. Every member reads them (the
+//! screen draws the sleeping face for everyone), so they ride the roster rather than the
+//! operator-only settings bag.
 //!
-//! **The boundary this widens:** deciding `asleep` reads the instance-global `provider_link` row
-//! under `app.provider_link_admin` on a member's request, as the photo route's key read does.
-//! Only a boolean leaves; nothing opened is returned, logged or kept, and no provider is called.
-//! A roster without a default identity (every workspace born before #6772) makes no such read.
-//! When the read fails, the row carries no `asleep` key.
+//! **No key row is opened on a reader's request** (security review r1 of #6772, ADR-0201 증보
+//! #6774 KM16 ①). The verdict is decided where a workspace's default identity is seated —
+//! [`record_seat_time_key_verdict`], once, after the seating transaction commits — and later by the
+//! worker's wake-up sweep, which writes the same key. The roster only reads a JSON boolean from
+//! `workspace.settings`; when it is absent or not a boolean the row carries no `asleep` key. Every
+//! viewer (member, guest, agent token) gets the same value: it says no more than the default
+//! identity's own static line already says to whoever calls it.
 
 use std::collections::HashSet;
 
 use axum::extract::{Path, Query, State};
 use axum::{Extension, Json};
 use momo_auth::{Principal, PrincipalKind};
-use momo_db::{sqlx, with_provider_link_admin_tx};
+use momo_db::{sqlx, with_provider_link_admin_readonly_tx, with_tenant_tx};
 use momo_ephemeral::OnlineRead;
 use momo_messaging::{
     active_workspace_role, clamp_roster_limit, list_workspace_roster_with_status,
@@ -307,9 +310,9 @@ fn apply_agent_roster_facts(
 }
 
 /// #6772: mark the default identity's row — and only it — with `defaultIdentity: true` and, when
-/// the server could decide it, `asleep`. `default_identity` is the member both server-written
-/// settings keys name (`momo_workspace_actions::team_ai::is_default_identity`); `asleep` is
-/// [`read_team_key_asleep`]'s answer.
+/// a verdict is recorded, `asleep`. `default_identity` is the member both server-written settings
+/// keys name (`momo_workspace_actions::team_ai::is_default_identity`); `asleep` is the recorded
+/// verdict (`momo_workspace_actions::team_ai::default_identity_asleep`).
 fn apply_default_identity(
     dto: &mut RosterMemberDto,
     member: &RosterMember,
@@ -323,38 +326,76 @@ fn apply_default_identity(
     dto.asleep = asleep;
 }
 
-/// #6772: is the team AI key closed right now, as the worker would judge a turn? Reads the
-/// `provider_link` singleton in its own short transaction (the GUC-gated read the photo route
-/// already makes from a member's request) and asks [`momo_settings::team_key_opens`] with this
-/// process's master key, vault configuration and env trio. Only a boolean leaves this function;
-/// nothing is decrypted into the response, logged or kept. A failed read is `None` — the roster
-/// then says nothing about sleep. No model or provider is called.
-async fn read_team_key_asleep(state: &AppState, workspace_id: Uuid) -> Option<bool> {
-    let stored = with_provider_link_admin_tx(&state.pool, workspace_id, |conn| {
-        Box::pin(async move { momo_settings::read_link(conn).await })
-    })
-    .await;
-    match stored {
-        Ok(stored) => Some(!momo_settings::team_key_opens(
-            stored.as_ref(),
-            state.settings.provider_link_master_key.as_deref(),
-            state.model_vault.as_ref(),
-            &state.settings.env_provider,
-        )),
-        Err(error) => {
-            tracing::warn!(error = %error, "roster: team key read failed; no `asleep` value");
-            None
+/// #6772: is this seat outcome a seat? Logs a failed seat (the audit row is already written, with
+/// its SQLSTATE; the log carries no error text).
+pub(crate) fn seat_outcome_is_seated(
+    outcome: momo_workspace_actions::team_ai::SeatOutcome,
+    workspace_id: Uuid,
+) -> bool {
+    use momo_workspace_actions::team_ai::SeatOutcome;
+    match outcome {
+        SeatOutcome::Seated { .. } => true,
+        SeatOutcome::Failed => {
+            tracing::warn!(
+                %workspace_id,
+                "default identity: seating failed and was rolled back to its savepoint"
+            );
+            false
+        }
+        SeatOutcome::AlreadyPresent | SeatOutcome::HandleTaken | SeatOutcome::OwnerNotEligible => {
+            false
         }
     }
 }
 
+/// #6772: record the first verdict on whether the team AI key opens, for a workspace whose default
+/// identity was **just seated** — the caller runs this after the seating transaction committed and
+/// only when the seat returned `Seated`, so it happens once per workspace, never on a read.
+///
+/// Reads the `provider_link` singleton in a short **read-only** transaction and asks
+/// [`momo_settings::team_key_opens`] with this process's master key, vault configuration and env
+/// trio (the same branches as the worker's turn gate), then writes the boolean through
+/// `momo_workspace_actions::team_ai::record_team_key_opens_in_tx` in a plain tenant transaction.
+/// Only the boolean is kept; nothing opened is returned or logged, and no provider is called. Any
+/// failure leaves the value absent (the roster then says nothing about sleep) and does not fail
+/// the request that seated.
+pub(crate) async fn record_seat_time_key_verdict(state: &AppState, workspace_id: Uuid) {
+    let stored = with_provider_link_admin_readonly_tx(&state.pool, workspace_id, |conn| {
+        Box::pin(async move { momo_settings::read_link(conn).await })
+    })
+    .await;
+    let opens = match stored {
+        Ok(stored) => momo_settings::team_key_opens(
+            stored.as_ref(),
+            state.settings.provider_link_master_key.as_deref(),
+            state.model_vault.as_ref(),
+            &state.settings.env_provider,
+        ),
+        Err(error) => {
+            tracing::warn!(error = %error, "default identity: team key read failed; no verdict recorded");
+            return;
+        }
+    };
+    let written = with_tenant_tx(&state.pool, workspace_id, move |conn| {
+        Box::pin(async move {
+            momo_workspace_actions::team_ai::record_team_key_opens_in_tx(conn, workspace_id, opens)
+                .await
+        })
+    })
+    .await;
+    if let Err(error) = written {
+        tracing::warn!(error = %error, "default identity: verdict write failed; no verdict recorded");
+    }
+}
+
 /// What the roster's tenant transaction reads: the rows, their agent facts, whether the viewer is
-/// a guest, and the default identity (#6772).
+/// a guest, and the default identity with its recorded `asleep` (#6772).
 type RosterRead = (
     Vec<RosterMember>,
     Vec<momo_agent::AgentReadFacts>,
     bool,
     Option<Uuid>,
+    Option<bool>,
 );
 
 pub async fn roster(
@@ -415,11 +456,16 @@ pub async fn roster(
                     .copied()
                     .find(|id| momo_workspace_actions::team_ai::is_default_identity(settings, *id))
             });
+            // The recorded verdict only (see the module docs): no key row is read here.
+            let asleep = default_identity
+                .and(settings.as_ref())
+                .and_then(momo_workspace_actions::team_ai::default_identity_asleep);
             Ok(Ok((
                 members,
                 facts,
                 role == WorkspaceRole::Guest,
                 default_identity,
+                asleep,
             )))
         })
     });
@@ -431,13 +477,8 @@ pub async fn roster(
     let outcome: DbRejectable<RosterRead> = outcome;
 
     let claude_enabled = state.agent_port.config.claude_subscription_agents_enabled;
-    let (members, facts, viewer_is_guest, default_identity) = settle_db("roster.list", outcome)?;
-    // Only a roster that lists the default identity pays for the key read; every workspace born
-    // before #6772 has none, so its roster costs exactly what it did.
-    let asleep = match default_identity {
-        Some(_) => read_team_key_asleep(&state, workspace_id).await,
-        None => None,
-    };
+    let (members, facts, viewer_is_guest, default_identity, asleep) =
+        settle_db("roster.list", outcome)?;
     // Active rows only (#5814): a suspended row in an owner/admin view is listed,
     // not counted, so the counts mean the same thing for every viewer.
     let human_count = members
@@ -913,5 +954,42 @@ mod tests {
         assert_eq!(member_wire["executionPlace"], "local_machine");
         assert_eq!(member_wire["authLocation"], "local_device");
         assert_eq!(member_wire["hostOnline"], true);
+    }
+
+    /// #6772 security review r1: the roster opens no key row on a reader's request. The only
+    /// key-row read in this file is the seat-time verdict, and it uses the read-only door.
+    #[test]
+    fn the_roster_read_opens_no_key_row() {
+        let source = include_str!("roster.rs");
+        let read_write_door = concat!("with_provider_link", "_admin_tx(");
+        let gucs = concat!("app.provider_link", "_admin");
+        for (number, line) in source.lines().enumerate() {
+            let code = line.trim_start();
+            if code.starts_with("//") {
+                continue;
+            }
+            assert!(
+                !code.contains(read_write_door),
+                "line {}: {line}",
+                number + 1
+            );
+            assert!(!code.contains(gucs), "line {}: {line}", number + 1);
+        }
+        let handler = source
+            .split("pub async fn roster(")
+            .nth(1)
+            .and_then(|rest| rest.split("#[cfg(test)]").next())
+            .expect("the roster handler");
+        for forbidden in [
+            concat!("with_provider_link", "_admin_readonly_tx"),
+            concat!("record_seat_time", "_key_verdict"),
+            concat!("team_key", "_opens"),
+            concat!("read", "_link"),
+        ] {
+            assert!(
+                !handler.contains(forbidden),
+                "the roster handler calls {forbidden}"
+            );
+        }
     }
 }

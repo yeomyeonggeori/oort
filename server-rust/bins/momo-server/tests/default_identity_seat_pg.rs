@@ -14,10 +14,13 @@
 //! | `the_switch_off_and_on_…` | `enable_in_tx` creating a new member instead of reusing the stored one |
 //! | `an_instance_that_declines_…` | the `default_identity_seat_enabled` gate in either route |
 //! | `old_workspaces_are_left_as_they_were` | the `team_ai_already_decided` guard (an old helper workspace gains a second team AI) |
-//! | `asleep_agrees_with_the_worker_…` | `team_key_opens` drifting from the worker's gate |
+//! | `asleep_agrees_with_the_worker_…` | `team_key_opens` drifting from the worker's gate; the seat-time verdict write in `claim.rs` |
+//! | `the_roster_reads_the_recorded_verdict_…` | the roster deciding `asleep` from the live key row again (a member, a guest and an agent token all read the stored value); `record_team_key_opens_in_tx` writing on a workspace without a default identity |
+//! | `a_failed_seat_rolls_back_the_seat_alone_…` | `?` on the seat instead of the savepoint guard (the claim / the create fails); dropping the `ROLLBACK TO SAVEPOINT` (the transaction is aborted and the claim fails) |
+//! | `a_creator_holding_the_handle_…` (`Kometto`) | comparing the handle without folding case |
 //!
-//! The roster's `asleep` read calls no provider by construction (a `provider_link` read and a pure
-//! function); nothing here counts it.
+//! The roster's `asleep` is a read of `workspace.settings` (the verdict recorded when the default
+//! identity was seated); it opens no key row and calls no provider.
 //!
 //! `#[ignore]` — needs a real Postgres:
 //!
@@ -43,9 +46,10 @@ use momo_test_support::{
     superuser_pool, test_lock,
 };
 use momo_workspace_actions::team_ai::{
-    seat_default_identity_in_tx, SeatOutcome, AUDIT_DEFAULT_IDENTITY_HANDLE_TAKEN,
-    AUDIT_DEFAULT_IDENTITY_SEATED, DEFAULT_IDENTITY_DISPLAY_NAME, DEFAULT_IDENTITY_HANDLE,
-    SETTINGS_DEFAULT_IDENTITY_KEY, TEAM_AI_DISPLAY_NAME, TEAM_AI_HANDLE,
+    record_team_key_opens_in_tx, seat_default_identity_in_tx, SeatOutcome,
+    AUDIT_DEFAULT_IDENTITY_HANDLE_TAKEN, AUDIT_DEFAULT_IDENTITY_SEATED,
+    AUDIT_DEFAULT_IDENTITY_SEAT_FAILED, DEFAULT_IDENTITY_DISPLAY_NAME, DEFAULT_IDENTITY_HANDLE,
+    SETTINGS_DEFAULT_IDENTITY_KEY, SETTINGS_KEY_OPENS_KEY, TEAM_AI_DISPLAY_NAME, TEAM_AI_HANDLE,
 };
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -503,6 +507,8 @@ async fn claim_path_seats_one_kometto_in_the_default_channel_and_queues_one_welc
         stored[SETTINGS_DEFAULT_IDENTITY_KEY],
         json!(kometto.id.to_string())
     );
+    // The first verdict, recorded after the claim committed: no key on this server.
+    assert_eq!(stored[SETTINGS_KEY_OPENS_KEY], json!(false), "{stored}");
 
     // The same seat again (a retry): nothing changes, and it is not mistaken for a collision.
     assert_eq!(
@@ -646,6 +652,11 @@ async fn operator_path_seats_kometto_and_adds_the_first_welcome() {
         1,
         "the trigger this path lacked"
     );
+    // The first verdict, recorded after the create committed: no key on this server.
+    assert_eq!(
+        settings(&su, workspace).await[SETTINGS_KEY_OPENS_KEY],
+        json!(false)
+    );
     assert_eq!(
         audits(&su, workspace, AUDIT_DEFAULT_IDENTITY_SEATED).await,
         1
@@ -674,65 +685,73 @@ async fn operator_path_seats_kometto_and_adds_the_first_welcome() {
 async fn a_creator_holding_the_handle_keeps_it_and_nothing_is_seated() {
     let _guard = test_lock().await;
     ensure_schema_and_roles();
-    let su = superuser_pool().await;
-    clean_instance(&su).await;
-    let (home, _operator, operator_email) =
-        seed_existing(&su, "seat-taken", DEFAULT_IDENTITY_HANDLE).await;
-    let base = start(
-        momo_app_pool().await,
-        Server {
-            seat: true,
-            operator_email: Some(operator_email.clone()),
-            env_key: false,
-            master_key: false,
-        },
-    )
-    .await;
-    let http = reqwest::Client::new();
-    let token = common::login(&http, &base, home, &operator_email).await;
-    let response = operator_create(
-        &http,
-        &base,
-        &token,
-        &format!("seat-taken-{}", Uuid::new_v4().simple()),
-    )
-    .await;
-    assert_eq!(
-        response.status().as_u16(),
-        201,
-        "the workspace is still made"
-    );
-    let created: Value = response.json().await.expect("create body");
-    let workspace = Uuid::parse_str(created["workspaceId"].as_str().expect("id")).expect("uuid");
+    // `Kometto` and `KOMETTO` are written straight into the table (the join rule would refuse
+    // them): the seat folds case, so a look-alike handle is a collision too.
+    for holder_handle in [DEFAULT_IDENTITY_HANDLE, "Kometto", "KOMETTO"] {
+        let su = superuser_pool().await;
+        clean_instance(&su).await;
+        let (home, _operator, operator_email) =
+            seed_existing(&su, "seat-taken", holder_handle).await;
+        let base = start(
+            momo_app_pool().await,
+            Server {
+                seat: true,
+                operator_email: Some(operator_email.clone()),
+                env_key: false,
+                master_key: false,
+            },
+        )
+        .await;
+        let http = reqwest::Client::new();
+        let token = common::login(&http, &base, home, &operator_email).await;
+        let response = operator_create(
+            &http,
+            &base,
+            &token,
+            &format!("seat-taken-{}", Uuid::new_v4().simple()),
+        )
+        .await;
+        assert_eq!(
+            response.status().as_u16(),
+            201,
+            "{holder_handle}: the workspace is still made"
+        );
+        let created: Value = response.json().await.expect("create body");
+        let workspace =
+            Uuid::parse_str(created["workspaceId"].as_str().expect("id")).expect("uuid");
 
-    assert!(agents(&su, workspace).await.is_empty(), "nobody is seated");
-    let owner_handle: String = sqlx::query_scalar(
-        "SELECT m.handle FROM member m JOIN workspace_membership wm \
-             ON wm.member_id = m.id AND wm.workspace_id = m.workspace_id \
-          WHERE m.workspace_id = $1 AND wm.role = 'owner'",
-    )
-    .bind(workspace)
-    .fetch_one(&su)
-    .await
-    .expect("owner handle");
-    assert_eq!(
-        owner_handle, DEFAULT_IDENTITY_HANDLE,
-        "the person keeps the handle"
-    );
-    assert_eq!(
-        audits(&su, workspace, AUDIT_DEFAULT_IDENTITY_HANDLE_TAKEN).await,
-        1
-    );
-    assert_eq!(
-        audits(&su, workspace, AUDIT_DEFAULT_IDENTITY_SEATED).await,
-        0
-    );
-    let stored = settings(&su, workspace).await;
-    assert!(
-        stored.get(SETTINGS_DEFAULT_IDENTITY_KEY).is_none(),
-        "{stored}"
-    );
-    assert!(stored.get("team_ai_fast_path").is_none(), "{stored}");
+        assert!(
+            agents(&su, workspace).await.is_empty(),
+            "{holder_handle}: nobody is seated"
+        );
+        let owner_handle: String = sqlx::query_scalar(
+            "SELECT m.handle FROM member m JOIN workspace_membership wm \
+                 ON wm.member_id = m.id AND wm.workspace_id = m.workspace_id \
+              WHERE m.workspace_id = $1 AND wm.role = 'owner'",
+        )
+        .bind(workspace)
+        .fetch_one(&su)
+        .await
+        .expect("owner handle");
+        assert_eq!(owner_handle, holder_handle, "the person keeps the handle");
+        assert_eq!(
+            audits(&su, workspace, AUDIT_DEFAULT_IDENTITY_HANDLE_TAKEN).await,
+            1,
+            "{holder_handle}"
+        );
+        assert_eq!(
+            audits(&su, workspace, AUDIT_DEFAULT_IDENTITY_SEATED).await,
+            0,
+            "{holder_handle}"
+        );
+        let stored = settings(&su, workspace).await;
+        assert!(
+            stored.get(SETTINGS_DEFAULT_IDENTITY_KEY).is_none(),
+            "{stored}"
+        );
+        assert!(stored.get("team_ai_fast_path").is_none(), "{stored}");
+        assert!(stored.get(SETTINGS_KEY_OPENS_KEY).is_none(), "{stored}");
+    }
 }
 
 #[tokio::test]
@@ -1026,4 +1045,380 @@ async fn asleep_agrees_with_the_workers_static_line_verdict() {
         // The stored key is instance-global: take it away before the next round (and test).
         clean_instance(&su).await;
     }
+}
+
+async fn default_channel(su: &PgPool, workspace: Uuid) -> Uuid {
+    sqlx::query_scalar("SELECT id FROM channel WHERE workspace_id = $1 AND is_default")
+        .bind(workspace)
+        .fetch_one(su)
+        .await
+        .expect("the default channel")
+}
+
+async fn join_channel(su: &PgPool, workspace: Uuid, channel: Uuid, member: Uuid) {
+    sqlx::query(
+        "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+         VALUES ($1, $2, $3, 'member') ON CONFLICT DO NOTHING",
+    )
+    .bind(workspace)
+    .bind(channel)
+    .bind(member)
+    .execute(su)
+    .await
+    .expect("join the channel");
+}
+
+/// An agent bearer for `agent` (the shape `roster_suspended_admin_view_pg` uses).
+async fn agent_bearer(su: &PgPool, workspace: Uuid, agent: Uuid) -> String {
+    let bearer = momo_auth::mint_agent_bearer(workspace).expect("mint agent bearer");
+    sqlx::query(
+        "INSERT INTO token (workspace_id, kind, actor_member_id, token_hash, scopes, label) \
+         VALUES ($1, 'agent_bearer', $2, digest($3::text, 'sha256'), \
+                 ARRAY['agent:runs:callback'], 'seat-6772')",
+    )
+    .bind(workspace)
+    .bind(agent)
+    .bind(&bearer)
+    .execute(su)
+    .await
+    .expect("seed agent bearer");
+    bearer
+}
+
+async fn set_recorded_verdict(su: &PgPool, workspace: Uuid, value: Option<Value>) {
+    let statement = match value {
+        Some(_) => "UPDATE workspace SET settings = settings || jsonb_build_object($2::text, $3::jsonb) WHERE id = $1",
+        None => "UPDATE workspace SET settings = settings - $2::text WHERE id = $1",
+    };
+    sqlx::query(statement)
+        .bind(workspace)
+        .bind(SETTINGS_KEY_OPENS_KEY)
+        .bind(value.unwrap_or(Value::Null))
+        .execute(su)
+        .await
+        .expect("set the recorded verdict");
+}
+
+/// The security review r1 of #6772: the roster reads the **recorded** verdict and never opens the
+/// key row on a reader's request. After the seat records `false` (no key on this server), the
+/// recorded value is flipped by hand while the real key stays absent: the owner, a member and a
+/// guest who shares the default channel all read the flipped value (the default identity's own
+/// agent bearer is refused before the roster query). A roster that judged the live key again would
+/// still say `asleep: true` and turn this red.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn the_roster_reads_the_recorded_verdict_for_every_viewer() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    clean_instance(&su).await;
+    let app_pool = momo_app_pool().await;
+    let born = seed_claim_pending(&su, "seat-recorded", "recorded-owner").await;
+    let (_member, member_email) =
+        seed_person(&su, born.workspace, "recorded-member", "member").await;
+    let (guest, guest_email) = seed_person(&su, born.workspace, "recorded-guest", "guest").await;
+    let base = start(
+        app_pool.clone(),
+        Server {
+            seat: true,
+            operator_email: None,
+            env_key: false,
+            master_key: false,
+        },
+    )
+    .await;
+    let http = reqwest::Client::new();
+    let claimed = claim(&http, &base, &born.token).await;
+    let owner_token = claimed["accessToken"]
+        .as_str()
+        .expect("access token")
+        .to_string();
+    let kometto = agents(&su, born.workspace).await[0].id;
+    let channel = default_channel(&su, born.workspace).await;
+    join_channel(&su, born.workspace, channel, guest).await;
+    let member_token = common::login(&http, &base, born.workspace, &member_email).await;
+    let guest_token = common::login(&http, &base, born.workspace, &guest_email).await;
+    // The default identity's own agent bearer: refused before the roster query (the agent door's
+    // allow-list), so no agent request reaches the read at all.
+    let agent_token = agent_bearer(&su, born.workspace, kometto).await;
+    let agent_read = http
+        .get(format!("{base}/v1/workspaces/{}/roster", born.workspace))
+        .bearer_auth(&agent_token)
+        .send()
+        .await
+        .expect("roster as an agent");
+    assert_eq!(
+        agent_read.status().as_u16(),
+        403,
+        "the agent door does not reach the roster"
+    );
+    let viewers = [
+        ("owner", owner_token.as_str()),
+        ("member", member_token.as_str()),
+        ("guest", guest_token.as_str()),
+    ];
+    let read_asleep = |viewer: &'static str, token: String| {
+        let http = http.clone();
+        let base = base.clone();
+        async move {
+            let response = http
+                .get(format!("{base}/v1/workspaces/{}/roster", born.workspace))
+                .bearer_auth(&token)
+                .send()
+                .await
+                .expect("roster");
+            let status = response.status().as_u16();
+            let body: Value = response.json().await.unwrap_or(Value::Null);
+            assert_eq!(status, 200, "{viewer}: roster read {body}");
+            let members = body["members"].as_array().expect("members").clone();
+            let kometto_row = row(&members, kometto).clone();
+            assert_eq!(
+                kometto_row["defaultIdentity"],
+                json!(true),
+                "the viewer sees the default identity's row: {kometto_row}"
+            );
+            kometto_row.get("asleep").cloned()
+        }
+    };
+
+    // The seat recorded the first verdict: no key on this server.
+    assert_eq!(
+        settings(&su, born.workspace).await[SETTINGS_KEY_OPENS_KEY],
+        json!(false)
+    );
+    for (viewer, token) in viewers {
+        assert_eq!(
+            read_asleep(viewer, token.to_string()).await,
+            Some(json!(true)),
+            "{viewer}: recorded false"
+        );
+    }
+
+    // The recorded value moves; the real key does not (still none). Every viewer follows the record.
+    set_recorded_verdict(&su, born.workspace, Some(json!(true))).await;
+    for (viewer, token) in viewers {
+        assert_eq!(
+            read_asleep(viewer, token.to_string()).await,
+            Some(json!(false)),
+            "{viewer}: the roster reads the record, not the key row"
+        );
+    }
+    // Not a boolean, or no record: no `asleep` at all.
+    for value in [Some(json!("true")), Some(json!(1)), None] {
+        set_recorded_verdict(&su, born.workspace, value.clone()).await;
+        for (viewer, token) in viewers {
+            assert_eq!(
+                read_asleep(viewer, token.to_string()).await,
+                None,
+                "{viewer}: {value:?} is no verdict"
+            );
+        }
+    }
+
+    // The writer: writes on the default identity's workspace, only when the value changes.
+    let ws = born.workspace;
+    let write = |pool: PgPool, workspace: Uuid, opens: bool| async move {
+        with_tenant_tx(&pool, workspace, move |conn| {
+            Box::pin(async move { record_team_key_opens_in_tx(conn, workspace, opens).await })
+        })
+        .await
+        .expect("record the verdict")
+    };
+    assert!(
+        write(app_pool.clone(), ws, true).await,
+        "absent -> true is a write"
+    );
+    assert!(
+        !write(app_pool.clone(), ws, true).await,
+        "the same value is not rewritten"
+    );
+    assert!(
+        write(app_pool.clone(), ws, false).await,
+        "true -> false is a write"
+    );
+    assert_eq!(
+        settings(&su, ws).await[SETTINGS_KEY_OPENS_KEY],
+        json!(false)
+    );
+    // A workspace without a default identity (every workspace born before #6772) gains nothing.
+    let (old, _old_owner, _old_email) = seed_existing(&su, "seat-recorded-old", "old-owner").await;
+    assert!(
+        !write(app_pool.clone(), old, false).await,
+        "no default identity, no write"
+    );
+    assert_eq!(settings(&su, old).await, json!({}));
+
+    // Server-written: a settings PATCH naming the key is refused and changes nothing.
+    let before = settings(&su, ws).await;
+    let refused = http
+        .patch(format!("{base}/v1/workspaces/{ws}/settings"))
+        .bearer_auth(&owner_token)
+        .json(&json!({ SETTINGS_KEY_OPENS_KEY: true }))
+        .send()
+        .await
+        .expect("patch settings");
+    assert_eq!(refused.status().as_u16(), 400, "not a writable key");
+    assert_eq!(settings(&su, ws).await, before, "settings untouched");
+}
+
+const SEAT_FAILURE_SLUG_PREFIX: &str = "seat-fail-";
+
+/// Make the seat fail late — after the member, its profile and the settings keys are written —
+/// for workspaces whose slug starts with [`SEAT_FAILURE_SLUG_PREFIX`] only, so a leaked trigger
+/// is inert for every other test.
+async fn install_seat_failure(su: &PgPool) {
+    remove_seat_failure(su).await;
+    sqlx::query(&format!(
+        "CREATE FUNCTION test_seat_failure() RETURNS trigger LANGUAGE plpgsql \
+           SECURITY DEFINER SET search_path = pg_catalog, public AS $f$ \
+         BEGIN \
+           IF EXISTS (SELECT 1 FROM public.workspace w \
+                       WHERE w.id = NEW.workspace_id AND w.slug LIKE '{SEAT_FAILURE_SLUG_PREFIX}%') THEN \
+             RAISE EXCEPTION 'seat failure for a test' USING ERRCODE = 'P0001'; \
+           END IF; \
+           RETURN NEW; \
+         END $f$"
+    ))
+    .execute(su)
+    .await
+    .expect("create the failure function");
+    sqlx::query(
+        "CREATE TRIGGER test_seat_failure_trg BEFORE INSERT ON member_handle_alias \
+         FOR EACH ROW EXECUTE FUNCTION test_seat_failure()",
+    )
+    .execute(su)
+    .await
+    .expect("create the failure trigger");
+}
+
+async fn remove_seat_failure(su: &PgPool) {
+    sqlx::query("DROP TRIGGER IF EXISTS test_seat_failure_trg ON member_handle_alias")
+        .execute(su)
+        .await
+        .expect("drop the failure trigger");
+    sqlx::query("DROP FUNCTION IF EXISTS test_seat_failure()")
+        .execute(su)
+        .await
+        .expect("drop the failure function");
+}
+
+async fn aliases(su: &PgPool, workspace: Uuid) -> i64 {
+    sqlx::query_scalar("SELECT count(*)::bigint FROM member_handle_alias WHERE workspace_id = $1")
+        .bind(workspace)
+        .fetch_one(su)
+        .await
+        .expect("count aliases")
+}
+
+/// ADR-0201 증보 #6774 P22: a database error while seating rolls back the seat alone. The first
+/// owner still gets the account (the claim answers 200 and the token works) and the operator's new
+/// workspace is still created; neither has a team AI, a `team_ai_*` setting or an alias, and one
+/// failure audit row says why.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_failed_seat_rolls_back_the_seat_alone_and_the_account_is_still_made() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    clean_instance(&su).await;
+    let (home, _operator, operator_email) =
+        seed_existing(&su, "seat-failure-home", "failure-operator").await;
+    let born = seed_claim_pending(&su, "seat-fail-claim", "failure-owner").await;
+    let base = start(
+        momo_app_pool().await,
+        Server {
+            seat: true,
+            operator_email: Some(operator_email.clone()),
+            env_key: false,
+            master_key: false,
+        },
+    )
+    .await;
+    let http = reqwest::Client::new();
+    let operator_token = common::login(&http, &base, home, &operator_email).await;
+    let slug = format!("{SEAT_FAILURE_SLUG_PREFIX}op-{}", Uuid::new_v4().simple());
+
+    // Both requests under the failure, then the trigger goes, then the verdicts — so a red run
+    // leaves nothing behind in the database.
+    install_seat_failure(&su).await;
+    let claim_response = http
+        .post(format!("{base}/v1/claim"))
+        .json(&json!({ "token": born.token, "password": CLAIM_PASSWORD }))
+        .send()
+        .await
+        .expect("claim");
+    let claim_status = claim_response.status().as_u16();
+    let claimed: Value = claim_response.json().await.unwrap_or(Value::Null);
+    let create_response = operator_create(&http, &base, &operator_token, &slug).await;
+    let create_status = create_response.status().as_u16();
+    let created: Value = create_response.json().await.unwrap_or(Value::Null);
+    remove_seat_failure(&su).await;
+
+    // The claim path: the account is made, the seat is not.
+    assert_eq!(claim_status, 200, "the claim succeeds: {claimed}");
+    let owner_token = claimed["accessToken"]
+        .as_str()
+        .expect("access token")
+        .to_string();
+    roster(&http, &base, &owner_token, born.workspace).await;
+    assert!(
+        agents(&su, born.workspace).await.is_empty(),
+        "the seat was rolled back"
+    );
+    assert_eq!(
+        settings(&su, born.workspace).await,
+        json!({}),
+        "no team_ai_* setting"
+    );
+    assert_eq!(aliases(&su, born.workspace).await, 0);
+    assert_eq!(
+        audits(&su, born.workspace, "owner.claim").await,
+        1,
+        "the claim committed"
+    );
+    assert_eq!(
+        audits(&su, born.workspace, AUDIT_DEFAULT_IDENTITY_SEAT_FAILED).await,
+        1
+    );
+    assert_eq!(
+        audits(&su, born.workspace, AUDIT_DEFAULT_IDENTITY_SEATED).await,
+        0
+    );
+    let password_set: bool =
+        sqlx::query_scalar("SELECT password_hash IS NOT NULL FROM human WHERE member_id = $1")
+            .bind(born.owner)
+            .fetch_one(&su)
+            .await
+            .expect("owner password");
+    assert!(password_set, "the first owner has an account");
+
+    // The operator path: the workspace is made, the seat is not.
+    assert_eq!(
+        create_status, 201,
+        "the workspace is still created: {created}"
+    );
+    let workspace = Uuid::parse_str(created["workspaceId"].as_str().expect("id")).expect("uuid");
+    assert!(agents(&su, workspace).await.is_empty());
+    assert_eq!(settings(&su, workspace).await, json!({}));
+    assert_eq!(aliases(&su, workspace).await, 0);
+    assert_eq!(audits(&su, workspace, "workspace.created").await, 1);
+    assert_eq!(
+        audits(&su, workspace, AUDIT_DEFAULT_IDENTITY_SEAT_FAILED).await,
+        1
+    );
+    let detail: Value =
+        sqlx::query_scalar("SELECT detail FROM audit_log WHERE workspace_id = $1 AND action = $2")
+            .bind(workspace)
+            .bind(AUDIT_DEFAULT_IDENTITY_SEAT_FAILED)
+            .fetch_one(&su)
+            .await
+            .expect("failure audit detail");
+    assert!(
+        !detail.to_string().contains("seat failure for a test"),
+        "no error text in the audit row: {detail}"
+    );
+    // Without a seated speaker the welcome finds nobody to speak: no job, as before #6772 (the
+    // same as a taken handle).
+    assert_eq!(welcome_jobs(&su, workspace).await, 0);
+    assert_eq!(welcome_jobs(&su, born.workspace).await, 0);
 }

@@ -1,17 +1,19 @@
-//! Does the team AI key open? — one verdict for the api's roster read and the worker's turn gate
-//! (#6772).
+//! Does the team AI key open? — one verdict for the api's seat-time record and the worker's turn
+//! gate (#6772).
 //!
 //! The worker decides a turn in three steps: open the stored `provider_link` singleton, resolve it
 //! against the env trio (`resolve_link`), and ask whether the resolved transport is configured. A
 //! turn that is not configured calls no model; a welcome posts its static line instead. The roster
-//! now reports the same fact to every member (the default identity's `asleep` value), so the
-//! screen and the worker must not disagree about it. This module is that decision **without the
+//! reports the same fact to every member (the default identity's `asleep` value) from the verdict
+//! the server **recorded** with this function (`team_ai_key_opens`, written when the default
+//! identity is seated and kept current afterwards) — the roster read itself opens no key row — so
+//! the screen and the worker must not disagree about it. This module is that decision **without the
 //! worker's cache and without any I/O**: the caller reads the singleton (or knows there is none)
 //! and hands it in with the master key, the vault configuration and the env trio its own process
 //! runs with.
 //!
 //! What it does not decide is a read that failed. The worker closes a turn on a cold read error;
-//! the roster then carries no `asleep` key. Both refuse to claim that the key opens, and neither
+//! a failed seat-time read records nothing, and the roster then carries no `asleep` key. Both refuse to claim that the key opens, and neither
 //! is this function's call.
 //!
 //! Nothing here returns, logs or keeps a secret: the answer is one boolean.

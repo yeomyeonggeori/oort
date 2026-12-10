@@ -241,7 +241,7 @@ pub async fn create(
     // One transaction provisions the whole tenant. It opens under the operator's
     // home workspace so the identity snapshot passes RLS, then rebinds
     // `app.workspace_id` to the NEW workspace for every seed INSERT.
-    let outcome: DbRejectable<momo_settings::CreatedWorkspace> =
+    let outcome: DbRejectable<(momo_settings::CreatedWorkspace, bool)> =
         agent_tenant_tx(&state.pool, operator_workspace, move |conn| {
             Box::pin(async move {
                 let created = match create_workspace_in_tx(
@@ -290,14 +290,21 @@ pub async fn create(
                 .await?;
                 // #6772: seat the default identity in the new tenant (the GUC is already rebound),
                 // then queue the new owner's first welcome — this path had no trigger for it. Off
-                // (`MOMO_DEFAULT_IDENTITY_SEAT`), the workspace is born exactly as before.
+                // (`MOMO_DEFAULT_IDENTITY_SEAT`), the workspace is born exactly as before. A
+                // database error inside the seat is rolled back to its savepoint (one audit row)
+                // and the workspace is still created; the welcome is then asked for as it is when
+                // the handle was taken, and finds no team AI to speak (no job).
+                let mut seated = false;
                 if default_identity_seat_enabled {
-                    momo_workspace_actions::team_ai::seat_default_identity_in_tx(
-                        conn,
+                    seated = crate::routes::roster::seat_outcome_is_seated(
+                        momo_workspace_actions::team_ai::seat_default_identity_guarded_in_tx(
+                            conn,
+                            created.workspace_id,
+                            created.owner_member_id,
+                        )
+                        .await?,
                         created.workspace_id,
-                        created.owner_member_id,
-                    )
-                    .await?;
+                    );
                     crate::routes::welcome::enqueue_welcome_kickoff_in_tx(
                         conn,
                         created.workspace_id,
@@ -310,12 +317,16 @@ pub async fn create(
                     )
                     .await?;
                 }
-                Ok(Ok(created))
+                Ok(Ok((created, seated)))
             })
         })
         .await;
 
-    let created = settle_db("workspaces.create", outcome)?;
+    let (created, seated) = settle_db("workspaces.create", outcome)?;
+    // #6772: the first verdict the roster's `asleep` reads — once, after the commit.
+    if seated {
+        crate::routes::roster::record_seat_time_key_verdict(&state, created.workspace_id).await;
+    }
     Ok((
         StatusCode::CREATED,
         Json(CreateWorkspaceResponse {

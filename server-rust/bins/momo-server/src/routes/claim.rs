@@ -32,7 +32,11 @@
 //! An owner-bootstrap claim is the moment the instance's first workspace gets its first person, so
 //! the same transaction seats the default identity (`seat_default_identity_in_tx`) before the
 //! first-welcome job resolves its speaker. A reset claim seats nothing. Lock order stays
-//! membership lock → … → the workspace row → the team AI alias lock.
+//! membership lock → … → the workspace row → the team AI alias lock. The seat runs in its own
+//! savepoint (`seat_default_identity_guarded_in_tx`): a database error while seating rolls back the
+//! seat alone and leaves one audit row, and the first owner still gets the account. After the
+//! commit, a claim that seated records the first team-key verdict the roster's `asleep` reads
+//! (`roster::record_seat_time_key_verdict`).
 //!
 //! ## One transaction, under the workspace's membership lock (#4636)
 //!
@@ -97,6 +101,9 @@ enum Claimed {
         outcome: ClaimOutcome,
         access: IssuedToken,
         refresh: IssuedToken,
+        /// #6772: this claim seated the default identity (its first key verdict is recorded
+        /// after the commit).
+        seated: bool,
     },
 }
 
@@ -211,17 +218,23 @@ pub async fn claim(
                         .with_schema(schema, serde_json::json!({})),
                 )
                 .await?;
+                let mut seated = false;
                 if outcome.claim_kind == momo_auth::CLAIM_KIND_OWNER_BOOTSTRAP {
                     // #6772: the workspace's first owner has an account now — seat the default
                     // identity before the welcome resolves its speaker, so the first welcome is
-                    // its. Idempotent, and a no-op for a workspace whose team AI was decided.
+                    // its. Idempotent, and a no-op for a workspace whose team AI was decided. A
+                    // database error inside the seat is rolled back to its savepoint (one audit
+                    // row) and the claim goes on.
                     if default_identity_seat_enabled {
-                        momo_workspace_actions::team_ai::seat_default_identity_in_tx(
-                            conn,
+                        seated = crate::routes::roster::seat_outcome_is_seated(
+                            momo_workspace_actions::team_ai::seat_default_identity_guarded_in_tx(
+                                conn,
+                                workspace_id,
+                                outcome.member_id,
+                            )
+                            .await?,
                             workspace_id,
-                            outcome.member_id,
-                        )
-                        .await?;
+                        );
                     }
                     crate::routes::welcome::enqueue_welcome_kickoff_in_tx(
                         conn,
@@ -249,6 +262,7 @@ pub async fn claim(
                     outcome,
                     access,
                     refresh,
+                    seated,
                 })
             })
         }
@@ -256,14 +270,20 @@ pub async fn claim(
     .await
     .map_err(|error| db_error("claim.consume", error))?;
 
-    let (outcome, access, refresh) = match claimed {
+    let (outcome, access, refresh, seated) = match claimed {
         Claimed::Refused(mutation) => return Err(mutation_error(mutation)),
         Claimed::Issued {
             outcome,
             access,
             refresh,
-        } => (outcome, access, refresh),
+            seated,
+        } => (outcome, access, refresh, seated),
     };
+    // #6772: the first verdict the roster's `asleep` reads — once, for the claim that seated, after
+    // the commit. A failure leaves it unrecorded and does not fail the claim.
+    if seated {
+        crate::routes::roster::record_seat_time_key_verdict(&state, workspace_id).await;
+    }
 
     Ok(Json(ClaimResponse {
         login: LoginResponse {

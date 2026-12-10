@@ -22051,7 +22051,10 @@ components:
           description: >
             #6772. On the default-identity row only. `true` while the team AI key does not open
             (the same verdict that makes the worker post its static welcome line), `false` once it
-            does. Absent when the server could not decide; a client then says nothing about sleep.
+            does. The server's **recorded** verdict — written when the default identity is seated
+            and kept current by the server afterwards — not a key check made on this read, so it
+            can trail a key change. Every viewer that can read the row gets the same value. Absent
+            when no verdict is recorded; a client then says nothing about sleep.
         brain:
           type: string
           enum: [subscription, team_key, external, instance_default, personal_key]
