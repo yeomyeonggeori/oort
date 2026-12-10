@@ -5688,7 +5688,7 @@ paths:
     post:
       tags: [agents]
       operationId: createHostedAgentConnection
-      summary: Create a dedicated paused hosted-agent identity and one-time pairing challenge.
+      summary: Create a dedicated paused hosted-agent identity and one-time pairing challenge, or (OAuth switch on) a waiting oauth connection with no secret.
       security: [{bearerAuth: []}]
       parameters: [{$ref: "#/components/parameters/WorkspaceId"}]
       requestBody:
@@ -5696,14 +5696,23 @@ paths:
         content: {application/json: {schema: {$ref: "#/components/schemas/CreateHostedAgentConnectionRequest"}}}
       responses:
         "201":
-          description: Dedicated identity and pairing challenge created atomically.
+          description: >
+            Dedicated identity created atomically with either a one-time pairing
+            challenge (authMode static_bearer) or a waiting oauth connection that
+            carries no credential and expires at authorizationExpiresAtMs
+            (authMode oauth, ADR-0162 증보 11 OA1).
           headers:
             Cache-Control: {required: true, schema: {type: string, enum: [no-store]}}
             Pragma: {required: true, schema: {type: string, enum: [no-cache]}}
-          content: {application/json: {schema: {$ref: "#/components/schemas/CreateHostedAgentConnectionResponse"}}}
-        "400": {description: "Invalid closed input or scope/classification mismatch (`personal` with workspace scope returns `personal_classification_requires_owner_only`; `team` with `owner_only` scope returns `owner_only_requires_personal_classification`)", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/CreateHostedAgentConnectionResponse"
+                  - $ref: "#/components/schemas/CreateHostedOauthAgentConnectionResponse"
+        "400": {description: "Invalid closed input or scope/classification mismatch (`personal` with workspace scope returns `personal_classification_requires_owner_only`; `team` with `owner_only` scope returns `owner_only_requires_personal_classification`; authMode oauth with `owner_only` returns `oauth_requires_workspace_scope`). authMode oauth on a server whose OAuth switch is off is refused exactly like any other value but static_bearer.", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {description: Human workspace owner/admin required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "403": {description: "Human workspace owner/admin required. Checked before any body validation, so a caller who is not an admin gets this same answer for every body, whatever this server's switches.", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "409": {description: Handle already exists, or invocationScope owner_only while subscription agents are disabled on this server (ADR-0193 D6), content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
     get:
       tags: [agents]
@@ -5750,7 +5759,7 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {description: Human workspace owner/admin required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "404": {description: Hosted connection not found, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
-        "409": {description: Active connection cannot regenerate, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "409": {description: "Active connection cannot regenerate; an oauth connection has no pairing challenge (`hosted_oauth_no_pairing`)", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
   /v1/workspaces/{workspaceId}/hosted-agent-connections/{connectionId}/confirm:
     post:
@@ -24309,13 +24318,21 @@ components:
         id: {type: string, format: uuid}
         agentMemberId: {type: string, format: uuid}
         status: {type: string, enum: [pairing_pending, detected, active, expired, cleanup_pending, disconnected]}
-        authMode: {type: string, enum: [static_bearer]}
+        authMode: {type: string, enum: [static_bearer, oauth]}
         audience: {type: string, enum: [/v1/mcp/agent-port]}
         approvedChannelIds: {type: array, uniqueItems: true, items: {type: string, format: uuid}}
         approvedScopes: {type: array, uniqueItems: true, items: {$ref: "#/components/schemas/HostedAgentScope"}}
         activeCredentialId: {type: string, format: uuid}
         createdAtMs: {type: integer, format: int64}
         updatedAtMs: {type: integer, format: int64}
+        authorizationExpiresAtMs:
+          type: integer
+          format: int64
+          description: >
+            ADR-0162 amendment 11 OA1. The consent deadline of a waiting OAuth
+            connection; present only when authMode is oauth and status is
+            pairing_pending (create, list and get). Past it the connection is
+            expired. Absent on every other row, static pending rows included.
         doorbellUrl: {type: string, format: uri, description: Present only when a doorbell is registered and MOMO_DOORBELL_ENABLED=true.}
         doorbellSecretMasked: {type: string, description: Non-secret display tail. Never the Bearer.}
         doorbellLastFiredAtMs: {type: integer, format: int64}
@@ -24641,7 +24658,15 @@ components:
       properties:
         displayName: {type: string, minLength: 1}
         handle: {type: string, minLength: 1}
-        authMode: {type: string, enum: [static_bearer], default: static_bearer}
+        authMode:
+          type: string
+          enum: [static_bearer, oauth]
+          default: static_bearer
+          description: >
+            ADR-0162 증보 11 OA1. oauth is accepted only while the server's OAuth
+            switch is on (HostedAgentConnectionList.oauthAvailable); it creates a
+            waiting connection with no pairing challenge, for the team
+            (workspace) scope only. The mode is final: no API changes it.
         invocationScope:
           type: string
           enum: [workspace, owner_only]
@@ -24667,6 +24692,18 @@ components:
         connection: {$ref: "#/components/schemas/HostedAgentConnection"}
         pairingCredential: {type: string, readOnly: true, minLength: 1, description: One-time pairing bearer; only SHA-256 is persisted.}
         pairingExpiresAtMs: {type: integer, format: int64}
+
+    CreateHostedOauthAgentConnectionResponse:
+      type: object
+      additionalProperties: false
+      required: [connection, authorizationExpiresAtMs]
+      description: >
+        ADR-0162 증보 11 OA1 — a waiting oauth connection. It carries no
+        credential: the resource owner's consent and the client's code exchange
+        complete it.
+      properties:
+        connection: {$ref: "#/components/schemas/HostedAgentConnection"}
+        authorizationExpiresAtMs: {type: integer, format: int64, description: Consent deadline; past it the connection is expired.}
 
     HostedAgentConnectionResponse:
       type: object
@@ -24791,6 +24828,12 @@ components:
       required: [connections]
       properties:
         connections: {type: array, maxItems: 100, items: {$ref: "#/components/schemas/HostedAgentConnection"}}
+        oauthAvailable:
+          type: boolean
+          enum: [true]
+          description: >
+            ADR-0162 증보 11 OA1 · P2. Present (true) only while this server's
+            OAuth arm is open; omitted while it is closed.
 
     ConfirmHostedAgentConnectionRequest:
       type: object
