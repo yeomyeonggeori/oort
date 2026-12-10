@@ -29,7 +29,7 @@ import { isComposingEvent } from "@momo/core/features/chat/composerKeys";
 import { overlayOwnsEscape } from "@/design/ui/escapeLayer";
 import { PANEL_MOTION } from "@/design/motion";
 import { cn } from "@/design/lib/cn";
-import { Tooltip } from "@/design/ui/tooltip";
+import { IconButton } from "@/design/ui/icon-button";
 import { channelHeaderControlClass } from "@/features/chat/channelHeaderControl";
 import { useDocumentForeground } from "@/features/chat/useChannelViewingBeat";
 import { THREAD_REPLIES_LEAD_CLASS } from "./spacing";
@@ -447,17 +447,16 @@ function ThreadPanelFrame({
           {showFollow && (
             <ThreadFollowButton view={follow.view} copy={follow.copy} onToggle={follow.toggle} />
           )}
-          <Tooltip label={closeLabel} side="bottom">
-            <button
-              type="button"
-              onClick={closePanel}
-              aria-label={closeLabel}
-              data-testid="thread-close"
-              className={channelHeaderControlClass()}
-            >
-              <X className="size-4" />
-            </button>
-          </Tooltip>
+          <IconButton
+            size="default"
+            onClick={closePanel}
+            label={closeLabel}
+            tooltipSide="bottom"
+            data-testid="thread-close"
+            className={channelHeaderControlClass()}
+          >
+            <X className="size-4" aria-hidden="true" />
+          </IconButton>
         </div>
       </header>
       {showFollow && follow.view.failed && (

@@ -149,6 +149,7 @@
   "settings.appearance.threadLayoutFocus": "重ねて表示",
   "settings.invite.roleDetailMember": "チャンネルの閲覧と投稿ができます。",
   "settings.invite.roleDetailAdmin": "招待とワークスペース設定を管理します。",
+  "settings.aiAside.close": "詳細パネルを閉じる",
   "settings.font.systemDefault": "システムフォント (デフォルト)",
   "settings.font.systemMonoDefault": "システム等幅フォント (デフォルト)",
   "settings.font.systemName": "システムフォント",

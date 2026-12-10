@@ -633,6 +633,12 @@ export const catalog: MessageCatalog = {
       "value": "件"
     }
   ],
+  "app.shortcutHelp.tooltip": [
+    {
+      "type": 0,
+      "value": "ショートカットヘルプ (?)"
+    }
+  ],
   "auth.field.optionalMarker": [
     {
       "type": 0,
@@ -1974,6 +1980,90 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "確認が必要"
+    }
+  ],
+  "desktop.adeDrawer.close": [
+    {
+      "type": 0,
+      "value": "作業一覧を閉じる"
+    }
+  ],
+  "desktop.agentWorkPanel.close": [
+    {
+      "type": 0,
+      "value": "作業パネルを閉じる"
+    }
+  ],
+  "desktop.sessionList.groupByRepo": [
+    {
+      "type": 0,
+      "value": "グループ化: リポジトリ"
+    }
+  ],
+  "desktop.sessionList.groupByStatus": [
+    {
+      "type": 0,
+      "value": "グループ化: ステータス"
+    }
+  ],
+  "desktop.sessionList.search": [
+    {
+      "type": 0,
+      "value": "セッションを検索"
+    }
+  ],
+  "desktop.terminalDock.close": [
+    {
+      "type": 0,
+      "value": "ターミナルを閉じる"
+    }
+  ],
+  "desktop.terminalDock.expand": [
+    {
+      "type": 0,
+      "value": "ターミナルを拡大"
+    }
+  ],
+  "desktop.terminalDock.shortNotice": [
+    {
+      "type": 0,
+      "value": "ウィンドウの高さが足りないためターミナルを折りたたみました"
+    }
+  ],
+  "desktop.terminalDock.timelineAtMin": [
+    {
+      "type": 0,
+      "value": "タイムラインはすでに最小の高さです"
+    }
+  ],
+  "desktop.workConsole.expandDetail": [
+    {
+      "type": 0,
+      "value": "セッション詳細を広く表示"
+    }
+  ],
+  "desktop.workConsole.showSessionList": [
+    {
+      "type": 0,
+      "value": "セッション一覧を表示"
+    }
+  ],
+  "desktop.workPanel.close": [
+    {
+      "type": 0,
+      "value": "作業セッションを閉じる"
+    }
+  ],
+  "desktop.workPanel.expandWide": [
+    {
+      "type": 0,
+      "value": "パネルを広く表示"
+    }
+  ],
+  "desktop.workPanel.narrowPanel": [
+    {
+      "type": 0,
+      "value": "パネルを狭く表示"
     }
   ],
   "directory.lifecycle.suspendHint": [
@@ -3874,6 +3964,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "送信予約"
+    }
+  ],
+  "settings.aiAside.close": [
+    {
+      "type": 0,
+      "value": "詳細パネルを閉じる"
     }
   ],
   "settings.appearance.jumpBackdrop": [
