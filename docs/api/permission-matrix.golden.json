@@ -3,15 +3,15 @@
   "source": {
     "adr": "docs/adr/0229-who-can-do-what.md",
     "section": "D2",
-    "rowCount": 78,
+    "rowCount": 86,
     "roleCount": 7,
-    "cellCount": 546
+    "cellCount": 602
   },
   "messengerMapContract": {
     "description": "ADR-0230 D1(도구와 권한 표) · D2 1 소비 계약. 메신저 지도 생성기와 권한 시험이 이 단일 정본 파일을 함께 읽는다.",
     "includePredicate": "rows[i].status == 'verified' (status == 'unverified' 줄은 지도 목차·검색·본문에서 제외)",
     "rowSchema": {
-      "rowId": "rows[i].id (R01..R78)",
+      "rowId": "rows[i].id (R01..R86)",
       "role": "roles[*].key 및 rows[i].roles의 일곱 고정 역할 키 (workspace_admin, channel_admin, member, guest, owner, self_agent, operator)",
       "conditions": "rows[i].conditions (◐ 줄은 1개 이상의 비어있지 않은 조건 목록)",
       "expectation": "rows[i].roles[roleKey] (○ 허용 | ◐ 조건부 허용 | × 거절) + rows[i].action + rows[i].adrActionAndCondition"
@@ -66,11 +66,11 @@
     }
   ],
   "summary": {
-    "totalRows": 78,
+    "totalRows": 86,
     "roleCount": 7,
-    "totalCells": 546,
+    "totalCells": 602,
     "verifiedRows": 8,
-    "unverifiedRows": 70
+    "unverifiedRows": 78
   },
   "rows": [
     {
@@ -1826,6 +1826,187 @@
       "status": "unverified",
       "ledger": {
         "ownerSlot": "키 차례·금고 권한"
+      }
+    },
+    {
+      "id": "R79",
+      "section": "웹훅·구독·신호·설치 상태 (ADR-0233·0234·0235, 0115 증보)",
+      "action": "채널로 들어오는 주소 만들기 · 목록 · 멈추기 · 다시 만들기 · 폐기 · 받기 기록",
+      "adrActionAndCondition": "채널로 들어오는 주소 만들기 · 목록 · 멈추기 · 다시 만들기 · 폐기 · 받기 기록 (보관되지 않은 공개 채널, 또는 그 비공개 채널 안의 공간 관리자. DM · 그룹 DM · 기밀 채널은 누구도 못 함)",
+      "conditions": [
+        "대상 채널이 보관되지 않은 공개 채널이거나 해당 비공개 채널의 활성 멤버인 공간 관리자여야 함(비공개 채널 밖 관리자는 404 존재 숨김)",
+        "대상 채널이 DM · 그룹 DM · 기밀 채널이 아니어야 함"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "IN2 · IN3 · 신호 주소"
+      }
+    },
+    {
+      "id": "R80",
+      "section": "웹훅·구독·신호·설치 상태 (ADR-0233·0234·0235, 0115 증보)",
+      "action": "주소의 담당 에이전트 · 자동 단계 · 저장소 허용 목록 · 거절 경로 · 상한 정하기, 워크스페이스의 자동 실행 끄기",
+      "adrActionAndCondition": "주소의 담당 에이전트 · 자동 단계 · 저장소 허용 목록 · 거절 경로 · 상한 정하기(비공개 채널 주소는 그 채널 안의 공간 관리자, DM · 그룹 DM · 기밀 채널 불가, 담당 에이전트는 채널 멤버 · 승인 채널 · 실행 자리 확인 충족), 워크스페이스의 자동 실행 끄기(공간 관리자 전원)",
+      "conditions": [
+        "비공개 채널 주소의 설정 · 변경은 해당 비공개 채널의 활성 멤버인 공간 관리자여야 함(채널 밖 관리자는 404 존재 숨김)",
+        "주소 대상 채널이 보관되지 않은 공개 · 비공개 채널이어야 하며 DM · 그룹 DM · 기밀 채널은 거절",
+        "담당 에이전트가 그 채널의 활성 멤버(바깥 연결이면 승인 채널)이고 실행 자리 확인을 충족해야 함",
+        "워크스페이스 전체 자동 실행 끄기는 공간 관리자 전원에게 허용"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "IN2 · SG2 · 신호 주소 설정"
+      }
+    },
+    {
+      "id": "R81",
+      "section": "웹훅·구독·신호·설치 상태 (ADR-0233·0234·0235, 0115 증보)",
+      "action": "주소의 담당 사람으로 지정되는 것을 수락",
+      "adrActionAndCondition": "주소의 담당 사람으로 지정되는 것을 수락 (신호 채널의 활성 비게스트 본인, 관리자 대리 수락 불가)",
+      "conditions": [
+        "해당 주소의 담당 사람으로 지정된 활성 비게스트 본인이어야 함(관리자 대리 수락 불가)",
+        "신호 채널의 활성 멤버여야 함"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "IN2 · 담당 사람 수락"
+      }
+    },
+    {
+      "id": "R82",
+      "section": "웹훅·구독·신호·설치 상태 (ADR-0233·0234·0235, 0115 증보)",
+      "action": "밖으로 보내는 알림 — 워크스페이스 구독 만들기 · 고치기 · 지우기 · 시험 · 다시 보내기",
+      "adrActionAndCondition": "밖으로 보내는 알림 — 워크스페이스 구독 만들기 · 고치기 · 지우기 · 시험 · 다시 보내기",
+      "conditions": [],
+      "roles": {
+        "workspace_admin": "○",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "W2 · W5 · 워크스페이스 구독"
+      }
+    },
+    {
+      "id": "R83",
+      "section": "웹훅·구독·신호·설치 상태 (ADR-0233·0234·0235, 0115 증보)",
+      "action": "밖으로 보내는 알림 — 채널 구독",
+      "adrActionAndCondition": "밖으로 보내는 알림 — 채널 구독 (공개 채널, 또는 그 비공개 채널 안에 있는 공간 관리자. DM · 그룹 DM · 기밀 채널은 누구도 못 함)",
+      "conditions": [
+        "대상 채널이 공개 채널이거나 해당 비공개 채널의 활성 멤버인 공간 관리자여야 함(비공개 채널 구독은 단일 채널로 한정, 채널 밖 관리자는 목록 · 수정 · 삭제 · 기록 · 재전송 404/가림)",
+        "대상 채널이 DM · 그룹 DM · 기밀 채널이 아니어야 함"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "W3 · 채널 구독"
+      }
+    },
+    {
+      "id": "R84",
+      "section": "웹훅·구독·신호·설치 상태 (ADR-0233·0234·0235, 0115 증보)",
+      "action": "신호 일감 받기 · 신호와 그 스레드 읽기 · 그 스레드에 보고",
+      "adrActionAndCondition": "신호 일감 받기(주소의 활성 담당 에이전트, 그 채널 멤버 · 바깥 연결이면 승인 채널, 실행 자리 확인, 채널 미보관) · 신호와 그 스레드 읽기 · 그 스레드에 보고(+ 유효한 신호 임대)",
+      "conditions": [
+        "받기: 주소의 활성 담당 에이전트 본인이며 신호 채널의 활성 멤버(바깥 연결이면 승인 채널)이고 실행 자리 확인 충족 · 채널 미보관",
+        "읽기 · 보고: 위 받기 조건과 함께 해당 신호 일감의 유효한 임대를 보유해야 함"
+      ],
+      "roles": {
+        "workspace_admin": "×",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "◐",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "SG2 · 신호 실행"
+      }
+    },
+    {
+      "id": "R85",
+      "section": "웹훅·구독·신호·설치 상태 (ADR-0233·0234·0235, 0115 증보)",
+      "action": "신호에서 업무 열기 · 허용 목록 안 저장소 읽기 · 새 가지와 PR 열기",
+      "adrActionAndCondition": "신호에서 업무 열기(담당 에이전트 · 유효한 임대 · 자동 단계 >= 분류와 업무 열기까지 · 상한 · 끄는 스위치) · 허용 목록 안 저장소 읽기(+ 저장소 허용 목록) · 새 가지와 PR 열기(+ 자동 단계 = PR까지 · 거절 경로 · GitHub 앱 쓰기 권한 승인 · 규칙 묶음/가지 보호 확인)",
+      "conditions": [
+        "공통(업무 열기 · 저장소 읽기 · PR 열기): 해당 주소의 활성 담당 에이전트이며 유효한 신호 임대 보유 · 자동 단계 >= 분류와 업무 열기까지 · 상한 · 끄는 스위치 충족",
+        "저장소 읽기: 위 공통 조건과 함께 대상 저장소가 주소의 저장소 허용 목록 안에 있어야 함",
+        "새 가지와 PR 열기: 위 저장소 읽기 조건과 함께 자동 단계 = PR까지 · 거절 경로 미접촉 · 설치된 GitHub 앱 쓰기 권한 승인(ADR-0205 A5) · 기본 가지 규칙 묶음/보호 확인(ADR-0205 A6) 충족"
+      ],
+      "roles": {
+        "workspace_admin": "×",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "◐",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "SG3 · GH1 · GH2 · 신호 자동 PR"
+      }
+    },
+    {
+      "id": "R86",
+      "section": "웹훅·구독·신호·설치 상태 (ADR-0233·0234·0235, 0115 증보)",
+      "action": "설치 상태 자세히 보기 · 지표 · 경보 주소 정하기",
+      "adrActionAndCondition": "설치 상태 자세히 보기 · 지표 · 경보 주소 정하기",
+      "conditions": [],
+      "roles": {
+        "workspace_admin": "×",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "×",
+        "operator": "○"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "S1 · S2 · S3 · 설치 상태"
       }
     }
   ]

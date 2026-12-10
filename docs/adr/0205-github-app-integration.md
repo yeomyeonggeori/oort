@@ -6,7 +6,8 @@
 - 기안: Opus 5.5 planner (플러그인 v2 조사 묶음)
 - 반영: D-0 (#3935) — 초안 번호 0204를 0205로 올리고, D6 권한 묶음 결재(2026-10-16 저녁)를 반영했다. 코드·인프라 변경 없음.
 - 번호 확인 [V, 2026-10-16]: 초안은 0204로 썼으나 0204는 폰 알림 v2([ADR-0204](0204-phone-notifications-v2.md), #3922·PR #3934, `origin/track/engine` `987630c6f`)가 먼저 가져갔다. 그래서 **0205로 올렸다**. `origin/main`·`origin/track/engine`·`origin/track/uxui`의 `docs/adr/`에 0205는 없고, 열린 PR 중 `docs/adr/0205`를 만드는 것도 없다(D-0 #3935 착수 때와 PR 올리기 직전에 확인). 같은 묶음의 다른 문서는 기존 ADR 증보(0113 증보 2·0188 §8.9·0203 증보)라 번호를 쓰지 않는다.
-- 관계: ADR-0113(D1-B 기각 **불변**, 증보 2), ADR-0115(signed ingress — 수신 모드 이탈 기록), ADR-0004 증보 1·4(운영자 자격증명 암호화 보관·마스터키 규율), ADR-0147(api 봉인·worker 복호화 나눔), ADR-0171(봉인·write-only 모양), ADR-0192 D7 Q9(A5 — 역방향 줄), ADR-0203 D6-2(Hermes에 oort 비밀값 금지), ADR-0201(도우미 경계), ADR-0100
+- 관계: ADR-0113(D1-B 기각 **불변**, 증보 2), ADR-0115(signed ingress — 수신 모드 이탈 기록), ADR-0004 증보 1·4(운영자 자격증명 암호화 보관·마스터키 규율), ADR-0147(api 봉인·worker 복호화 나눔), ADR-0171(봉인·write-only 모양), ADR-0192 D7 Q9(A5 — 역방향 줄), ADR-0203 D6-2(Hermes에 oort 비밀값 금지), ADR-0201(도우미 경계), ADR-0100, [ADR-0235](0235-signals-inbound-triage-auto-pr.md)(신호 자동 PR — 토큰이 서버에 남는 길), ADR-0212(`#4239`, 번호 예약 — 요청자 승인으로 토큰을 빌려주는 길 B2와 이 증보의 권한을 함께 씀)
+- 증보 2026-12-10 (`#6709`, **Proposed** — owner 2026-12-10 결정 반영, 독립 설계(보안) 검수 · Accepted 뒤 구현 머지): 신호 흐름의 자동 PR을 위해 매니페스트에 `contents: write` · `pull_requests: write`를 더하고 `momo-agent-worker`의 단일 GitHub 게이트 모듈(닫힌 4종 작업)에서만 개인 키를 연다. 본문 D1 · D6 · D8 · D9 · 기각한 대안 · 귀결 · 수용 기준 7·12의 변경 표는 파일 끝 「증보 2026-12-10 (#6709)」 절. 본문은 고치지 않았다.
 - 역방향: 2026-10-24 — 앱 카탈로그에서 GitHub는 타일 하나로 보이고, 상세의 「채널 알림 · 팀 전체 · oort 서버가 받아요」 구획이 이 ADR의 표면이에요([ADR-0113](0113-connector-credential-plugin-boundary.md) 증보 3 F4). 표시만 합쳐요. 인스턴스 App 자격증명·권한 다섯 줄·수신 경로는 바뀌지 않아요.
 - 역방향: 2026-11-09 [ADR-0222](0222-work-ledger-and-orchestrator-view.md) D11(#5592)은 「배포됨」을 v1에서 에이전트 보고로만 보인다. 이 ADR D6의 권한 다섯 줄이 배포 사건을 받지 않기 때문이고, D6은 바꾸지 않는다. GitHub에서 배포를 확인하는 길은 v1 뒤에 따로 정한다. 본문 결정은 바꾸지 않았다.
 - 표기: [V] 직접 확인(저장소 코드·문서, 또는 2026-10-16 받은 docs.github.com 원문) · [추정] · [확인 필요](닫는 슬라이스를 함께 적는다) · `runtime-unverified`. 이 문서는 설계이고 코드·인프라를 바꾸지 않았다.
@@ -184,3 +185,109 @@
 
 ### 남은 owner 확인
 없음. D6 권한 묶음 확인은 위 결재로 닫혔고, E-GH1(#3947)은 이 ADR이 머지되면 바로 시작할 수 있다.
+
+---
+
+## 증보 2026-12-10 (#6709): 신호 자동 PR을 위한 쓰기 권한 둘과 worker 전용 「가지 · PR 문」
+
+- Status: **Proposed** (2026-12-10 기안, 이슈 `#6709` · 묶음 `v0.1.48`). owner의 2026-12-10 결정을 반영했다. 독립 설계(보안) 검수(Blocker 0 · High 0)와 **Accepted** 뒤에 구현 칸(`GH1` · `GH2`)을 머지한다([ADR-0100](0100-decision-governance.md)).
+- 관계: [ADR-0235](0235-signals-inbound-triage-auto-pr.md)(신호 — 토큰이 서버를 떠나지 않는 「가지 · PR 문」 D8 · 남는 위험 · 수용 기준), **ADR-0212(`#4239`, 번호 예약)**(요청한 사람이 카드에서 승인해 1시간 저장소 한정 토큰을 바깥 에이전트에게 빌려주는 길 B2 — 그 길은 ADR-0212에 남고, 이 증보의 같은 쓰기 권한을 함께 쓴다).
+- 코드 기준 `[V]`: `track/engine` `486d6394f` (`server-rust/crates/momo-settings/src/github_app.rs:59-65` — 읽기 5줄 고정).
+
+### 맥락
+
+owner는 2026-12-10 결정에서 신호 흐름의 PR을 **oort GitHub 앱에 쓰기 권한을 더해** 올리고, 바깥 호스트가 담당일 때도 코드는 서버의 문으로만 다루기로 정했다([ADR-0235](0235-signals-inbound-triage-auto-pr.md)). 본문 D1 · D6 · D8 · D9 · 기각한 대안 · 귀결 · 수용 기준 7·12가 「쓰기 0 · 개인 키 복호 0 · 바깥 연결 0 · 행동은 예약만」으로 고정되어 있으므로, 뒤집는 문장과 지키는 장치를 이 증보로 정확히 남긴다.
+
+### 결정
+
+#### 1. 더하는 쓰기 권한과 받지 않는 권한
+
+- **최종 매니페스트 권한(정확히 5줄 — 읽기 셋 + 쓰기 둘)**:
+  - 읽기(유지): `metadata: read`, `issues: read`, `checks: read`
+  - 쓰기(상향 — 기존 읽기에서 쓰기로 올림):
+    - `contents: write` — 새 가지 만들기 · 파일 커밋. `[공식 원문 2026-12-10]` 머지(`PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge`, `POST /repos/{owner}/{repo}/merges`), ref 쓰기/삭제(`POST`/`PATCH`/`DELETE /git/refs`), `POST /repos/{owner}/{repo}/dispatches`(`repository_dispatch`), 릴리스, HTTP Git push도 같은 권한 안에 든다(`docs.github.com/en/rest/authentication/permissions-required-for-github-apps`).
+    - `pull_requests: write` — PR 만들기. `[공식 원문 2026-12-10]` PR 글 고치기 · 닫기 외에 리뷰 제출(승인 포함) · 기각(`POST /pulls/{pull_number}/reviews`, `PUT …/dismissals`), 리뷰어 변경, PR 가지 갱신도 같은 권한 안에 든다(PR 작성자는 자기 PR을 승인할 수 없다 — `…/approving-a-pull-request-with-required-reviews`).
+- **받지 않는 권한(금지 목록)**: `workflows`, `administration`, `secrets`, `actions`, `issues: write`, `deployments`, `statuses`, `environments` 등 위 5줄 밖의 모든 권한.
+
+#### 2. 본문에서 뒤집는 문장 (정확한 줄 대조)
+
+| 본문 자리 | 기존 문장 | 증보 뒤 계약 |
+|---|---|---|
+| D6 (`:100`) | 「쓰기 권한은 하나도 없다」 · 매니페스트는 읽기 다섯 줄이 전부 | 매니페스트 `default_permissions`는 정확히 **읽기 셋(`metadata` · `issues` · `checks`) + 쓰기 둘(`contents` · `pull_requests`)** 다섯 줄이다 |
+| 수용 기준 12 (`:178`) | 「쓰기 권한을 하나 넣으면 시험이 실패한다」 | `default_permissions`가 정확히 위 다섯 줄(읽기 셋 + 쓰기 둘)인지 검사하고, 그 밖의 쓰기 권한이나 `workflows` · `administration` · `secrets` · `actions` · `issues: write` · `deployments`가 들어가면 시험이 실패한다 |
+| D1 (`:52`) · 수용 기준 7 (`:173`) | 「1단계는 PEM을 한 번도 열지 않는다 · 복호 호출 지점 0」 | **api 바이너리에서는 여전히 0**이다(Hermes 역시 `GITHUB_APP_MASTER_KEY` 0 불변). **`momo-agent-worker` 단일 바이너리 안의 단일 좁은 GitHub 게이트 모듈**에서만 닫힌 4종 작업(① 저장소 읽기 `contents: read`, ② 가지 · PR 문 `contents: write` + `pull_requests: write`, ③ 규칙 묶음 조회 `metadata: read`, ④ 설치 권한 확인 App JWT)을 위해 PEM을 연다. 그 밖의 호출 지점 0을 정적 가드로 지킨다. 현행 `infra/rust/README.md:322`의 `api` 전용 env 규칙은 `GH1`에서 `momo-agent-worker`(compose · Railway 포함)까지 넓히고 Hermes 0은 유지한다 |
+| D8 (`:115-116`) | 1단계 바깥 연결은 등록 때 한 번뿐 | **`momo-agent-worker`** 에서 `api.github.com` 고정 호스트로 `momo-egress`를 거쳐 위 닫힌 4종 작업과 설치 토큰 발급 · 폐기(`DELETE /installation/token`)를 수행한다. **`api`의 PEM 복호 0과 바깥 GitHub HTTP 0은 그대로 유지**하며, Agent Port(`api`)의 저장소 읽기 · 가지/PR 문 호출과 관리자 허용 목록 등록 시 규칙 묶음 확인(A6) · 설치 권한 확인은 DB 실행 행 + 리스 경유로 `momo-agent-worker`에 위임한다([ADR-0211](0211-personal-app-token-vault.md) D4 · D6 선례) |
+| D9 (`:121`) · 기각한 대안 (`:138`) | 설치 토큰으로 하는 「행동」은 예약만 · 쓰기 권한 포함은 기각(누가 시켰는지 흐려짐) | **신호 흐름의 PR 열기에 한해** 연다([ADR-0235](0235-signals-inbound-triage-auto-pr.md) D8). 「누가 시켰나」는 신호 id 하나로 이어지는 감사 줄(받음 → 실행 → PR)과 PR 본문 맨 위의 서버 표식 · 신호 원문 링크 · 담당 사람으로 답한다. 이슈 · 댓글 · 리뷰 · 머지 쓰기는 여전히 닫힌다 |
+| 귀결 (`:144`) | DB와 마스터 키가 함께 새면 코드를 **읽을** 수 있다 | 함께 새면 설치된 저장소에 **쓸** 수도 있다(기본 가지 쓰기 · 머지 · 다른 가지 · 태그 · 릴리스 · `repository_dispatch` · 타인 PR 리뷰 승인 호출 포함). 기본 가지에는 가지 보호가 마지막 막이며, 그 밖의 쓰기 표면은 [ADR-0235](0235-signals-inbound-triage-auto-pr.md) 「남는 위험」에 적는다 |
+
+#### 3. 「PR까지만」을 지키는 장치
+
+앱 권한(`contents: write` · `pull_requests: write`)만으로는 머지 · 기본 가지 쓰기 · 타인 PR 승인을 막을 수 없으므로 아래 세 층으로 묶는다.
+
+1. **단일 게이트 모듈 · 토큰 서버 체류 · 정적 가드**: `momo-agent-worker` 안의 단일 GitHub 게이트 모듈에서만 닫힌 4종 작업에 PEM을 연다. 설치 토큰이 필요한 작업 ①~③은 호출마다 **저장소 1개 · 그 작업에 필요한 최소 권한**(`{contents: read}` · `{contents: write, pull_requests: write}` · `{metadata: read}`)으로 좁혀 발급(`POST /app/installations/{id}/access_tokens`)해 쓰고, 호출 직후 `DELETE /installation/token`으로 즉시 폐기(best-effort)한다(`[공식 원문 2026-12-10]`). 작업 ④(설치 권한 확인 `GET /app/installations/{installation_id}`)는 App JWT만 쓰고 설치 토큰을 발급하지 않는다. 2026-04-27부터 적용 중인 가변 길이 설치 토큰(`ghs_APPID_JWT`)을 고려해 토큰 가리기 · 검사에서 40자 고정 길이를 가정하지 않는다(`[공식 원문 2026-12-10]`). 토큰은 저장하지 않고 응답 · 로그 · 감사 · 에이전트 답 어디에도 0이다. worker 바이너리에 머지(`pulls/.../merge`, `merges`) · 기본 가지 ref 갱신 · 자기가 만들지 않은 가지의 갱신과 삭제(`DELETE /git/refs`) · 태그 쓰기/삭제 · PR 리뷰 제출/승인/기각(`reviews`, `dismissals`) · 가지 보호/설정 · 비밀 · 워크플로 · `POST /dispatches` · 릴리스 호출 지점이 **0**임을 정적 가드로 지킨다.
+2. **저장소 쪽 가지 보호 · 규칙 묶음**: 허용 목록에 넣는 저장소는 기본 가지에 「PR 필수 + 필수 승인 1 이상 + 앱을 우회 목록에 넣지 않기」를 조건으로 한다(`[공식 원문 2026-12-10]` 규칙 묶음에서 승인 수가 0이면 PR 열기만으로 통과하므로 승인 수 1 이상이 필수다). 규칙 묶음(`GET /repos/{owner}/{repo}/rules/branches/{branch}`)은 `momo-agent-worker` 게이트 모듈(작업 ③, `metadata: read`)로 확인한다(관리자 허용 목록 등록 시 `api`가 DB 작업으로 위임). 단 `bypass_actors`는 규칙 묶음 쓰기 권한이 필요하므로 앱 우회 제외 여부와 옛 가지 보호 규칙(우회 허용 목록은 조직 소유 저장소 전용, `administration: read` 미요청)은 관리자 확인란 다짐과 설정 안내로 보완한다.
+3. **경로 차단**: 서버의 거절 경로가 `.github/**` 전체(및 관리자가 더한 경로)를 전량 거절한다. `workflows` 권한을 받지 않으므로 `.github/workflows` 보호를 덧붙이되, 앱 설치 토큰에 대한 GitHub의 거절 동작은 GH1 실측 전까지 독립 방어 겹으로 과신하지 않는다(`[부분 확인 2026-12-10]`).
+
+#### 4. 설치한 계정의 다시 승인과 매니페스트 1회성 (`[공식 원문 2026-12-10]`)
+
+- 권한을 더하면 앱이 설치된 계정 소유자가 새 권한을 승인해야 적용되며, 승인 전에는 옛 읽기 권한으로 유지된다(GitHub이 조직 소유자/개인에게 메일 발송; `installation` 웹훅 `new_permissions_accepted`와 `GET /app/installations/{installation_id}`의 `permissions` 칸으로 확인).
+- 따라서 **알림(읽기) 길은 재승인과 무관하게 그대로 돌고**, PR 문은 쓰기 권한이 승인된 설치에서만 열린다. 미승인 설치의 화면에는 「쓰기 권한을 아직 승인하지 않았어요」와 승인 안내를 보여 준다.
+- 매니페스트는 앱 등록 때 1회만 쓰이므로(`…/registering-a-github-app-from-a-manifest`), 이미 등록된 셀프호스트 인스턴스의 앱은 코드의 매니페스트를 바꿔도 권한이 자동으로 올라가지 않는다. 기존 설치는 ① 앱 등록 소유자가 GitHub 앱 설정(「Permissions & events」)에서 `contents` · `pull_requests`를 쓰기로 올리고 ② 설치 계정 소유자가 승인하는 2단계 절차를 화면에서 안내한다.
+
+### 하지 않는 것
+
+- `workflows` · `administration` · `secrets` · `actions` · `issues: write` · `deployments` 권한 요청.
+- 이슈 · 댓글 · 머지 · 기본 가지 ref 갱신 · 자기가 만들지 않은 가지 갱신/삭제 · 태그 쓰기/삭제 · PR 리뷰 제출/승인/기각 · 가지 보호/설정 · 비밀 · 워크플로 · `repository_dispatch` · 릴리스 호출 구현.
+- 사람 OAuth 토큰 보관(ADR-0113 D1-B 기각 불변).
+- 설치 토큰을 바깥 에이전트나 실행 자리에 빌려주기(요청자 승인 토큰 대여는 ADR-0212 `#4239` 몫).
+- api 바이너리에서의 PEM 복호화 및 Hermes 서비스로의 `GITHUB_APP_MASTER_KEY` 전달.
+
+### 불변식
+
+1. 매니페스트 `default_permissions`는 정확히 읽기 셋(`metadata` · `issues` · `checks`) + 쓰기 둘(`contents` · `pull_requests`) 다섯 줄뿐이다.
+2. api 바이너리의 PEM 복호 호출 지점은 0이고(Hermes 역시 `GITHUB_APP_MASTER_KEY` 0), `momo-agent-worker`에서도 단일 GitHub 게이트 모듈(닫힌 4종 작업: 저장소 읽기 · 가지/PR 문 · 규칙 묶음 조회 · 설치 권한 확인) 밖의 복호 호출 지점은 0이다.
+3. 머지(`pulls/.../merge`, `merges`) · 기본 가지 ref 갱신 · 자기가 만들지 않은 가지 갱신/삭제(`DELETE /git/refs`) · 태그 쓰기/삭제 · PR 리뷰 제출/승인/기각(`reviews`, `dismissals`) · 가지 보호/설정 · 비밀 · 워크플로 · `POST /dispatches`(`repository_dispatch`) · 릴리스 호출 지점은 0이다.
+4. 설치 토큰은 호출마다 단일 저장소 · 최소 권한으로 좁혀 발급되고 호출 직후 폐기되며, DB · 응답 · 로그 · 감사 · 에이전트 답 어디에도 0이다(가변 길이 `ghs_APPID_JWT` 포함).
+5. 쓰기 권한을 승인하지 않은 설치에서는 PR 문 호출이 거절되고, 기존 읽기 알림 경로는 영향 없이 계속 동작한다.
+
+### 되돌리기
+
+- 코드의 매니페스트를 읽기 5줄로 되돌리면 새로 등록하는 앱부터 쓰기 권한이 빠진다.
+- 이미 등록된 앱은 **앱 등록 소유자가 GitHub 앱 설정에서 `contents` · `pull_requests`를 읽기로 내리면, 기존 설치에서도 즉시 효력이 발생해** 쓰기 권한이 회수된다(`[공식 원문 2026-12-10]` `…/modifying-a-github-app-registration`).
+- worker의 저장소 읽기 문 · 가지/PR 문은 [ADR-0235](0235-signals-inbound-triage-auto-pr.md)의 설치 스위치로 즉시 닫을 수 있다.
+
+### 수용 기준 (되돌리면 빨개지는 것)
+
+| # | 항목 | 되돌리면 빨개지는 것 |
+|---|---|---|
+| A1 | 매니페스트 권한 정확 대조 | `GITHUB_DEFAULT_PERMISSIONS`가 정확히 읽기 셋(`metadata` · `issues` · `checks`) + 쓰기 둘(`contents` · `pull_requests`) 5줄이다. 권한을 하나 더 넣거나(`workflows` · `administration` · `secrets` · `actions` · `issues: write` · `deployments`) 빼면 시험 빨강. |
+| A2 | PEM 복호 지점 · 위임 정적 가드 | `api` 바이너리 복호 호출 지점 0(Agent Port · 허용 목록 검증 모두 DB 작업 위임), Hermes env에 `GITHUB_APP_MASTER_KEY` 0, `momo-agent-worker`에서 단일 GitHub 게이트 모듈(닫힌 4종 작업) 밖의 복호 호출 지점 0. 허용 밖 위치에 복호 호출을 하나 넣으면 빨강. |
+| A3 | 금지 GitHub 끝점 호출 지점 0 | 머지(`pulls/.../merge`, `merges`) · 기본 가지 ref 갱신 · 자기가 만들지 않은 가지 갱신/삭제(`DELETE /git/refs`) · 태그 쓰기/삭제 · PR 리뷰 제출/승인/기각(`reviews`, `dismissals`) · 가지 보호/설정 · 비밀 · 워크플로 · `POST /dispatches` · 릴리스 호출 지점 0 정적 가드. 하나라도 넣으면 빨강. |
+| A4 | 단일 저장소 · 최소 권한 토큰과 즉시 폐기 | ① 저장소 읽기는 `repositories: [1개]` · `permissions: {contents: read}`, ② PR 문은 `repositories: [1개]` · `permissions: {contents: write, pull_requests: write}`, ③ 규칙 묶음 조회는 `repositories: [1개]` · `permissions: {metadata: read}`만 보내고 직후 `DELETE /installation/token`을 부른다. ④ 설치 권한 확인은 App JWT만 쓰고 설치 토큰 발급 0. 좁히기나 폐기를 빼면 빨강. 응답 · 로그 · 감사에 고정·가변 길이(`ghs_APPID_JWT`) 토큰 바이트 마커 0. |
+| A5 | 미승인 설치 분리 | 쓰기 권한 미승인 설치에서 PR 문 호출은 닫힌 코드로 거절(GitHub 쓰기 호출 0)되고, 같은 설치의 서명된 웹훅 알림 수신은 그대로 성공한다. 승인 판정을 빼면 빨강. |
+| A6 | 규칙 묶음 보호 확인 | `momo-agent-worker` 게이트 모듈(작업 ③)의 규칙 묶음 조회(`GET …/rules/branches/{branch}`)에서 PR 필수 또는 필수 승인 1 이상이 없으면 허용 목록 등록/실행을 거절한다(옛 가지 보호만 있는 저장소는 명시적 관리자 확인 플래그 없이 거절). 조건을 빼면 빨강. |
+
+### owner 결정 (2026-12-10)
+
+| # | 주제 | owner 결정 |
+|---|---|---|
+| O1 | PR 자격 | 신호 흐름의 PR은 oort GitHub 앱에 쓰기 권한을 더해 올린다. |
+| O2 | 바깥 호스트의 코드 접근 | 바깥 호스트가 담당일 때도 코드는 서버의 문으로만 다룬다(토큰 대여 안 함). |
+
+### planner가 정한 것 (세부 규칙)
+
+| # | 항목 | 세부 규칙 |
+|---|---|---|
+| P1 | 최소 권한 집합 | `contents: write` · `pull_requests: write` 둘만 추가, `workflows` · `administration` · `secrets` · `actions` · `issues: write` · `deployments` 제외. |
+| P2 | 복호 · 위임 · 호출 경계 | `api` 복호 · egress 0 및 Hermes `GITHUB_APP_MASTER_KEY` 0 유지, `momo-agent-worker` 단일 GitHub 게이트 모듈(닫힌 4종 작업) 전용 복호 + DB 작업 위임(`infra/rust/README.md` · compose · Railway 갱신 포함), 호출마다 단일 저장소 좁힌 토큰 + 즉시 `DELETE /installation/token`, 금지 끝점 호출 지점 0 정적 가드. |
+| P3 | 가지 보호 검증 | 규칙 묶음은 `metadata: read`로 서버가 PR 필수 · 승인 1 이상 확인, 우회 목록 · 옛 가지 보호는 관리자 확인란 다짐. |
+| P4 | 재승인 · 기존 앱 안내 | 미승인 설치 알림 유지 + PR 문 거절, 기존 등록 앱의 2단계 권한 상향 및 즉시 하향 절차 안내. |
+
+### 미확인
+
+- 앱 설치 토큰이 `workflows` 권한 없이 `.github/workflows` 파일을 수정하려 할 때 API · ref · Git push 세 길의 실제 거절 동작(GH1 실측 `M1`).
+- `GET …/rulesets/{id}`의 `bypass_actors` · `current_user_can_bypass`와 `GET …/branches/{branch}`의 `protection` 칸이 관리 권한 없는 설치 토큰에 어떻게 내려오는지(GH1 실측 `M2`).
+- `pull_requests: write`를 가진 앱 토큰이 타인 PR 승인 시 필수 승인 수에 세어지는지와 자기 PR 승인 거절 적용 여부(GH1 실측 `M3`).
+- 관리 권한 없는 앱 토큰으로 보호된 기본 가지에 직접 쓰기 · 승인 없는 PR 머지를 호출할 때의 실제 거절 동작 및 앱 토큰 PR의 워크플로 자동 실행(GH2 실측 `M4` · `M5`).
+- 비공개 저장소에서 규칙 묶음(ruleset) 사용을 위한 GitHub 요금제 조건(`F20`).
+- 모든 GitHub 호출은 공식 문서 원문 확인 기준이며 실제 호출은 `runtime-unverified`다.
