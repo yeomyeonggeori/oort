@@ -55,6 +55,7 @@ use momo_db::audit::{self, AuditEntry};
 use momo_db::{with_tenant_tx, DbError};
 use momo_messaging::{send_thread_notice_in_tx, MessageType, NewMessage};
 use momo_outbox::ClaimedAgentJob;
+use momo_workspace_actions::kometto_persona::{self, Persona};
 use momo_workspace_actions::team_ai::{
     self, FallbackReason, ProposalContext, ProposalRefusal, TeamAiWorkspace, ViaAi, WebSearch,
 };
@@ -99,6 +100,10 @@ struct Gathered {
     /// the operator opened the delegation on this process, the `hermes` bundle is on and a human asked
     /// ([`HermesGather::wanted`]). `None` is a closed door that was not even looked at.
     hermes: Option<HermesGather>,
+    /// ADR-0201 증보 2026-12-10 KM12 (#6794): the fixed persona this team AI carries — the default
+    /// identity's, or [`Persona::Off`] (nothing added) for every other team AI. Read once, in this
+    /// transaction, and given to every prompt this job builds (first call, after-read rebuild, task step).
+    persona: Persona,
 }
 
 /// What the delegation door reads from the database (ADR-0201 증보 v4 P2, #5369), in the request's first
@@ -338,6 +343,10 @@ impl AgentWorker {
                 if !state.is_team_ai(agent) {
                     return Ok(None);
                 }
+                let persona = Persona::for_turn(
+                    kometto_persona::is_default_identity_in_tx(conn, workspace_id, agent).await?,
+                    &state.roles,
+                );
                 let requester = momo_agent::card_suggest::suggestion_requester_in_tx(
                     conn,
                     workspace_id,
@@ -439,6 +448,7 @@ impl AgentWorker {
                     task,
                     run_status,
                     hermes,
+                    persona,
                 }))
             })
         })
@@ -627,7 +637,7 @@ impl AgentWorker {
             None => HermesPrompt::Off,
         };
         let mut messages = vec![
-            ChatMessage::system(team_ai::system_prompt_full(
+            ChatMessage::system(team_ai::system_prompt_as(
                 &gathered.roster,
                 web,
                 &roles.advertised_action_ids(false),
@@ -636,6 +646,7 @@ impl AgentWorker {
                 task_prompt,
                 roles.is_on(momo_agent::team_ai_roles::FILES),
                 &hermes_prompt(false),
+                gathered.persona,
             )),
             ChatMessage::user(team_ai::user_turn(&gathered.trigger_text)),
         ];
@@ -680,7 +691,7 @@ impl AgentWorker {
             let tainted = read_used || trace.web_searches > 0;
             let offered = roles.advertised_action_ids(tainted);
             if tainted && !prompt_after_read {
-                messages[0] = ChatMessage::system(team_ai::system_prompt_full(
+                messages[0] = ChatMessage::system(team_ai::system_prompt_as(
                     &gathered.roster,
                     web,
                     &offered,
@@ -689,6 +700,7 @@ impl AgentWorker {
                     task_prompt,
                     roles.is_on(momo_agent::team_ai_roles::FILES),
                     &hermes_prompt(true),
+                    gathered.persona,
                 ));
                 prompt_after_read = true;
             }

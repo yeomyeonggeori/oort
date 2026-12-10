@@ -25,6 +25,7 @@
 //! | `an_install_request_becomes_a_card_that_installs_nothing_until_decided` | take `plugin.install` out of `ACTIONS`/`TEAM_AI_ACTION_IDS`, read the registry as the wrong role (42501), drop the egress row, or skip the `nothing to change` / requester-role refusals |
 //! | `an_answer_to_a_request_made_in_a_thread_lands_in_that_thread` | write the team AI's answer with `root_id: None` (it leaves the thread the person is watching), or on the spine that skips the thread rollup (the root's 「답글 N개」 and `thread.updated` stop moving) |
 //! | `the_helper_raises_the_new_settings_cards_from_the_worker_role` | read `mem_settings` in the memory resolver (42501 as `momo_worker`) or drop an id from `TEAM_AI_ACTION_IDS` |
+//! | `the_default_identity_carries_the_fixed_persona_and_the_old_helper_does_not` | (#6794) build the persona for every team AI (drop the `is_default_identity_in_tx` gate in the worker's gather), judge it by one key only, pass `Persona::Off` to the first call, or gate the correction line on anything but the `memory` bundle |
 //! | `a_picture_request_is_read_through_the_apis_private_address_and_the_model_never_sees_the_token` | (#4934) read the attachment from the worker's own archive again (`self.drive`) instead of `attachment_reader()`, or put the minted address into anything the model reads |
 
 use std::sync::{Arc, Mutex};
@@ -1679,4 +1680,114 @@ async fn a_picture_request_is_read_through_the_apis_private_address_and_the_mode
             assert!(!row.contains(&drive_file), "{table} holds the Drive id");
         }
     }
+}
+
+/// ADR-0201 증보 2026-12-10 KM12 (#6794): the fixed persona rides the system prompt of the **default
+/// identity** only — two server-written settings keys naming the same member (KM-V1). A helper switched
+/// on the old way gets no persona line; keys naming another member give none either; with the persona the
+/// system prompt is the old one plus exactly one block; the `memory` bundle adds or drops only the
+/// correction line; the tools offered do not move. Measures the prompt the provider received, not what a
+/// model says.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn the_default_identity_carries_the_fixed_persona_and_the_old_helper_does_not() {
+    use momo_workspace_actions::kometto_persona::{
+        Persona, CORRECTION_LINE, HIDDEN_LINES, HIDDEN_RULE, PERSONA_LINES,
+        SETTINGS_DEFAULT_IDENTITY_KEY,
+    };
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let pool = momo_worker_pool().await;
+    reset_instance(&su).await;
+    let t = seed(&su, &pool, true).await;
+    seed_link(&su, t.owner_id).await;
+
+    async fn one_turn(pool: &PgPool, t: &Tenant, text: &str) -> (String, String) {
+        let provider = Arc::new(MockChatProvider::echo());
+        let w = worker_with(provider.clone(), |_| {}).await;
+        enqueue(pool, t, t.owner_id, "human", text, None).await;
+        drain(&w).await;
+        let calls = provider.calls();
+        assert!(!calls.is_empty(), "the model was asked");
+        (
+            calls[0].messages[0].content.clone(),
+            format!("{:?}", calls[0].momo_tools),
+        )
+    }
+    let set_key = |member: Uuid| {
+        let su = su.clone();
+        let ws = t.workspace_id;
+        async move {
+            sqlx::query(
+                "UPDATE workspace SET settings = settings || jsonb_build_object($2::text, $3::text) \
+                  WHERE id = $1",
+            )
+            .bind(ws)
+            .bind(SETTINGS_DEFAULT_IDENTITY_KEY)
+            .bind(member.to_string())
+            .execute(&su)
+            .await
+            .expect("server-written key");
+        }
+    };
+    let no_persona = |system: &str| {
+        for line in PERSONA_LINES {
+            assert!(!system.contains(line), "{system}");
+        }
+        assert!(!system.contains(HIDDEN_RULE) && !system.contains(CORRECTION_LINE));
+    };
+
+    // 1. The helper switched on the old way: no persona.
+    let (old, old_tools) = one_turn(&pool, &t, "안녕").await;
+    no_persona(&old);
+
+    // 2. The key names another member (not the team AI): still none.
+    set_key(t.other_agent_id).await;
+    let (split, split_tools) = one_turn(&pool, &t, "안녕").await;
+    assert_eq!(split, old, "a key naming someone else changes nothing");
+    assert_eq!(split_tools, old_tools);
+
+    // 3. Both keys name the team AI: the persona, once, before the data block — old prompt + one block.
+    set_key(t.agent_id).await;
+    let (on, on_tools) = one_turn(&pool, &t, "안녕").await;
+    let block = Persona::Kometto { memory_on: true }.block();
+    assert_eq!(on.matches(&block).count(), 1, "{on}");
+    assert_eq!(on.replacen(&block, "", 1), old, "only the block is added");
+    assert!(on.find(&block).unwrap() < on.find("[데이터 — ").unwrap());
+    for line in PERSONA_LINES {
+        assert!(on.contains(line), "{line}");
+    }
+    for (_, line) in HIDDEN_LINES {
+        assert!(on.contains(line), "{line}");
+    }
+    assert_eq!(
+        on.matches(CORRECTION_LINE).count(),
+        1,
+        "memory is on by default"
+    );
+    assert_eq!(
+        on_tools, old_tools,
+        "the persona offers no tool and no card"
+    );
+
+    // 4. The `memory` bundle off: the correction line leaves, nothing else does.
+    sqlx::query(
+        "UPDATE workspace SET settings = settings || '{\"team_ai_roles\": {\"memory\": false}}'::jsonb \
+          WHERE id = $1",
+    )
+    .bind(t.workspace_id)
+    .execute(&su)
+    .await
+    .unwrap();
+    let (memory_off, memory_off_tools) = one_turn(&pool, &t, "안녕").await;
+    assert_eq!(
+        memory_off.matches(CORRECTION_LINE).count(),
+        0,
+        "{memory_off}"
+    );
+    assert_eq!(
+        memory_off,
+        on.replacen(&format!("- {CORRECTION_LINE}\n"), "", 1)
+    );
+    assert_eq!(memory_off_tools, old_tools, "the card list is what it was");
 }
