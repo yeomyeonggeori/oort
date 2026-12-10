@@ -13676,6 +13676,18 @@ export const catalog: MessageCatalog = {
       "value": "사진이나 링크로 가져오거나 AI와 만들 수 있어요"
     }
   ],
+  "expressions.approval.adminsDecide": [
+    {
+      "type": 0,
+      "value": "소유자와 관리자가 결정할 수 있어요."
+    }
+  ],
+  "expressions.approval.approveRetry": [
+    {
+      "type": 0,
+      "value": "등록하지 못했어요. 잠시 뒤에 다시 시도해 주세요."
+    }
+  ],
   "expressions.approval.composerOccupied": [
     {
       "type": 0,
@@ -13688,10 +13700,28 @@ export const catalog: MessageCatalog = {
       "value": "결정하지 못했어요. 권한과 새 미리보기를 확인하고 다시 시도해 주세요."
     }
   ],
+  "expressions.approval.decisionForbidden": [
+    {
+      "type": 0,
+      "value": "이 요청을 결정할 권한이 없어요."
+    }
+  ],
   "expressions.approval.decline": [
     {
       "type": 0,
       "value": "거부하기"
+    }
+  ],
+  "expressions.approval.declineRetry": [
+    {
+      "type": 0,
+      "value": "거부하지 못했어요. 잠시 뒤에 다시 시도해 주세요."
+    }
+  ],
+  "expressions.approval.guestsCannotDecide": [
+    {
+      "type": 0,
+      "value": "게스트는 이 요청을 결정할 수 없어요."
     }
   ],
   "expressions.approval.label": [
@@ -35738,6 +35768,12 @@ export const catalog: MessageCatalog = {
       "value": "먼저 이 채널에 에이전트를 멤버로 추가해 주세요."
     }
   ],
+  "timeline.approval.channelRosterUnread": [
+    {
+      "type": 0,
+      "value": "멤버를 확인한 뒤에 고를 수 있어요."
+    }
+  ],
   "timeline.approval.channelsRefused": [
     {
       "type": 0,
@@ -35784,6 +35820,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이 작업은 승인이 필요해요."
+    }
+  ],
+  "timeline.approval.rosterUnread": [
+    {
+      "type": 0,
+      "value": "채널 멤버를 확인하지 못했어요."
     }
   ],
   "timeline.approval.sending": [

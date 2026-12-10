@@ -242,7 +242,11 @@ function ConsentBody({
   const workspaceId = session.member.workspaceId;
   const offline = useBrowserOffline();
   const { groups } = useChannels(workspaceId);
-  const { directory, isPending: rosterPending } = useDirectory(workspaceId);
+  const rosterQuery = useDirectory(workspaceId);
+  const { directory, isPending: rosterPending } = rosterQuery;
+  // 명부 읽기가 실패했고 받아 둔 명부가 없다(#5966): 줄은 잠긴 채 「확인하지 못함」을 말하고 다시 읽는 단추가 선다.
+  const rosterUnread = rosterQuery.isError && rosterQuery.data === undefined;
+  const onRetryRoster = () => void rosterQuery.refetch();
   const client = useQueryClient();
   const formatMessage = useFormatMessage();
   const workspace = useQuery(hostedWorkspaceQuery(workspaceId));
@@ -340,9 +344,10 @@ function ConsentBody({
         [...groups.channels, ...groups.dms],
         (channel) =>
           channel.kind === "dm" ? (channel.name ?? "1:1 대화") : `#${channel.name ?? "채널"}`,
-        agentChannelIds
+        agentChannelIds,
+        rosterUnread
       ),
-    [groups.channels, groups.dms, agentChannelIds]
+    [groups.channels, groups.dms, agentChannelIds, rosterUnread]
   );
 
   function finishDecision(redirectTo: string) {
@@ -598,6 +603,16 @@ function ConsentBody({
           <Skeleton ready={false} rows={3} className="p-0" />
         </div>
       ) : channelItems.length > 0 && (
+        <>
+        {rosterUnread && (
+        <InlineBanner
+          tone="neutral"
+          message={formatMessage("timeline.approval.rosterUnread")}
+          actionLabel={formatMessage("common.action.retry")}
+          onAction={onRetryRoster}
+          testId="oauth-channels-roster-unread"
+        />
+        )}
         <ChoiceList
           name="oauth-channels"
           legend={OAUTH_CONSENT_CHANNELS_LEGEND}
@@ -609,6 +624,7 @@ function ConsentBody({
           disabled={busy}
           testId="oauth-channels"
         />
+        </>
       )}
 
       <div className="flex min-w-0 flex-col gap-2 rounded-md border border-line bg-surface-hover p-3">

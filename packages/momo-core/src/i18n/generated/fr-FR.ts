@@ -2849,6 +2849,36 @@ export const catalog: MessageCatalog = {
       "value": "fileName"
     }
   ],
+  "expressions.approval.adminsDecide": [
+    {
+      "type": 0,
+      "value": "Les propriétaires et les administrateurs peuvent en décider."
+    }
+  ],
+  "expressions.approval.approveRetry": [
+    {
+      "type": 0,
+      "value": "Impossible de l’enregistrer. Réessayez dans un instant."
+    }
+  ],
+  "expressions.approval.decisionForbidden": [
+    {
+      "type": 0,
+      "value": "Vous n’avez pas l’autorisation de trancher cette demande."
+    }
+  ],
+  "expressions.approval.declineRetry": [
+    {
+      "type": 0,
+      "value": "Impossible de refuser. Réessayez dans un instant."
+    }
+  ],
+  "expressions.approval.guestsCannotDecide": [
+    {
+      "type": 0,
+      "value": "Les invités ne peuvent pas trancher cette demande."
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -6165,10 +6195,22 @@ export const catalog: MessageCatalog = {
       "value": "Ajoutez d'abord cet agent comme membre de ce canal."
     }
   ],
+  "timeline.approval.channelRosterUnread": [
+    {
+      "type": 0,
+      "value": "Vous pourrez le choisir une fois les membres vérifiés."
+    }
+  ],
   "timeline.approval.channelsRefused": [
     {
       "type": 0,
       "value": "Certains des canaux choisis ne peuvent pas être connectés pour le moment. Vérifiez à nouveau la liste."
+    }
+  ],
+  "timeline.approval.rosterUnread": [
+    {
+      "type": 0,
+      "value": "Impossible de vérifier les membres du canal."
     }
   ],
   "timeline.approvalRole.agentEditor": [

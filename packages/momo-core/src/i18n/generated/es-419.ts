@@ -2857,6 +2857,36 @@ export const catalog: MessageCatalog = {
       "value": "fileName"
     }
   ],
+  "expressions.approval.adminsDecide": [
+    {
+      "type": 0,
+      "value": "Los propietarios y administradores pueden decidirlo."
+    }
+  ],
+  "expressions.approval.approveRetry": [
+    {
+      "type": 0,
+      "value": "No se pudo registrar. Inténtalo de nuevo en un momento."
+    }
+  ],
+  "expressions.approval.decisionForbidden": [
+    {
+      "type": 0,
+      "value": "No tienes permiso para decidir esta solicitud."
+    }
+  ],
+  "expressions.approval.declineRetry": [
+    {
+      "type": 0,
+      "value": "No se pudo rechazar. Inténtalo de nuevo en un momento."
+    }
+  ],
+  "expressions.approval.guestsCannotDecide": [
+    {
+      "type": 0,
+      "value": "Los invitados no pueden decidir esta solicitud."
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -6189,10 +6219,22 @@ export const catalog: MessageCatalog = {
       "value": "Primero agrega este agente como miembro de este canal."
     }
   ],
+  "timeline.approval.channelRosterUnread": [
+    {
+      "type": 0,
+      "value": "Podrás elegirlo cuando se comprueben los miembros."
+    }
+  ],
   "timeline.approval.channelsRefused": [
     {
       "type": 0,
       "value": "Algunos de los canales que elegiste no se pueden conectar ahora. Revisa la lista de nuevo."
+    }
+  ],
+  "timeline.approval.rosterUnread": [
+    {
+      "type": 0,
+      "value": "No se pudieron comprobar los miembros del canal."
     }
   ],
   "timeline.approvalRole.agentEditor": [
