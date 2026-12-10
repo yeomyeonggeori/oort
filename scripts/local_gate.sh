@@ -1360,13 +1360,15 @@ docs_pr_step_rule() {
       ;;
     "platform template contract — Railway (#2297 · ADR-0184 D5)")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="infra/railway/* | infra/hermes/* | infra/centrifugo.json | infra/rust/Caddyfile | infra/rust/docker-compose.rust.yml | scripts/self_host_env.sh | scripts/verify_public_edge_centrifugo_contract.sh | scripts/verify_public_edge_centrifugo_boundary.sh | scripts/tests/test_railway_template.sh | scripts/tests/check_railway_catalog.py | scripts/tests/check_railway_release_pins.py | scripts/tests/test_hermes_image_guard_docker.sh | scripts/tests/fixtures/hermes_image_guard_*.py | docs/SELF_HOST.md | docs/adr/0203-cohosted-agent-detection.md | releases/latest.json"
+      DOCS_STEP_RULE="infra/railway/* | infra/hermes/* | infra/centrifugo.json | infra/rust/Caddyfile | infra/rust/Caddyfile.host-network | infra/rust/docker-compose.rust.yml | infra/rust/docker-compose.host-network.yml | scripts/self_host_env.sh | scripts/verify_public_edge_centrifugo_contract.sh | scripts/verify_public_edge_centrifugo_boundary.sh | scripts/tests/test_railway_template.sh | scripts/tests/check_railway_catalog.py | scripts/tests/check_railway_release_pins.py | scripts/tests/test_hermes_image_guard_docker.sh | scripts/tests/fixtures/hermes_image_guard_*.py | docs/SELF_HOST.md | docs/adr/0203-cohosted-agent-detection.md | releases/latest.json"
       DOCS_STEP_PATTERNS=(
         "infra/railway/*"
         "infra/hermes/*"
         "infra/centrifugo.json"
         "infra/rust/Caddyfile"
+        "infra/rust/Caddyfile.host-network"
         "infra/rust/docker-compose.rust.yml"
+        "infra/rust/docker-compose.host-network.yml"
         "scripts/self_host_env.sh"
         "scripts/verify_public_edge_centrifugo_contract.sh"
         "scripts/verify_public_edge_centrifugo_boundary.sh"

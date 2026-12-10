@@ -1063,6 +1063,7 @@ fn card_marker() -> DevCredential {
         token_id: Uuid::new_v4(),
         form: DevForm::Card,
         scopes: DEV_SCOPES.iter().map(|scope| scope.to_string()).collect(),
+        capped_scopes: Vec::new(),
         channel_ids: None,
     }
 }
@@ -3111,6 +3112,7 @@ async fn a_developer_token_cannot_issue_list_or_revoke_developer_tokens() {
     let rows_before = rows(&w).await;
 
     let issue_body = json!({"name": "no", "tool": "cli", "currentPassword": "not-checked-here"});
+    let patch_policy_body = json!({"policy": "members"});
     for (method, path, body) in [
         (
             "POST",
@@ -3134,6 +3136,11 @@ async fn a_developer_token_cannot_issue_list_or_revoke_developer_tokens() {
             None,
         ),
         ("GET", ws_path(ws, "/dev-access"), None),
+        (
+            "PATCH",
+            ws_path(ws, "/dev-access"),
+            Some(&patch_policy_body),
+        ),
     ] {
         let answer = w.http.send(method, &path, bearer, body).await;
         assert!(
