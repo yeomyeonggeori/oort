@@ -2,10 +2,74 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "aiHub.agents.tagline": [
+    {
+      "type": 0,
+      "value": "Les membres IA que vous appelez avec @. Sélectionnez une ligne pour ouvrir le profil et l'historique de cet agent."
+    }
+  ],
+  "aiHub.attention.summaryUnsetDetail": [
+    {
+      "type": 0,
+      "value": "Les résumés de canal et les nouveaux résumés de la mémoire d'équipe ne sont pas créés."
+    }
+  ],
+  "aiHub.attention.summaryUnsetTitle": [
+    {
+      "type": 0,
+      "value": "Aucune AI n'est choisie pour les résumés."
+    }
+  ],
+  "aiHub.attention.title": [
+    {
+      "type": 0,
+      "value": "À vérifier"
+    }
+  ],
+  "aiHub.attention.toolLoginDetail": [
+    {
+      "type": 0,
+      "value": "Reconnectez-vous dans Mes outils. Vous seul l'utilisez."
+    }
+  ],
+  "aiHub.attention.toolLoginExpired": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " est déconnecté."
+    }
+  ],
   "aiHub.cohosted.promptLaterNote": [
     {
       "type": 0,
       "value": "Vous pourrez le connecter plus tard depuis Aperçu ou Modèles et clés dans AI."
+    }
+  ],
+  "aiHub.external.codeHostSummary": [
+    {
+      "type": 0,
+      "value": "Les Mac et serveurs où tourne Mon travail se trouvent dans les réglages."
+    }
+  ],
+  "aiHub.external.codeHostTitle": [
+    {
+      "type": 0,
+      "value": "Hôtes d'exécution de code"
+    }
+  ],
+  "aiHub.external.collapse": [
+    {
+      "type": 0,
+      "value": "Replier"
+    }
+  ],
+  "aiHub.external.listLabel": [
+    {
+      "type": 0,
+      "value": "Autres connexions"
     }
   ],
   "aiHub.hero.agentBrainPair": [
@@ -2815,6 +2879,36 @@ export const catalog: MessageCatalog = {
       "value": "fileName"
     }
   ],
+  "expressions.approval.adminsDecide": [
+    {
+      "type": 0,
+      "value": "Les propriétaires et les administrateurs peuvent en décider."
+    }
+  ],
+  "expressions.approval.approveRetry": [
+    {
+      "type": 0,
+      "value": "Impossible de l’enregistrer. Réessayez dans un instant."
+    }
+  ],
+  "expressions.approval.decisionForbidden": [
+    {
+      "type": 0,
+      "value": "Vous n’avez pas l’autorisation de trancher cette demande."
+    }
+  ],
+  "expressions.approval.declineRetry": [
+    {
+      "type": 0,
+      "value": "Impossible de refuser. Réessayez dans un instant."
+    }
+  ],
+  "expressions.approval.guestsCannotDecide": [
+    {
+      "type": 0,
+      "value": "Les invités ne peuvent pas trancher cette demande."
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -3380,6 +3474,18 @@ export const catalog: MessageCatalog = {
       "value": "Vérifiez l'état de connexion sur votre Mac."
     }
   ],
+  "myTools.defaults.detail": [
+    {
+      "type": 0,
+      "value": "Modifier les réglages de l'app à la voix, le terminal de votre Mac et le travail lancé sur le téléphone se trouvent dans le groupe Moi seul de Modèles et clés."
+    }
+  ],
+  "myTools.defaults.title": [
+    {
+      "type": 0,
+      "value": "Mes trois réglages par défaut"
+    }
+  ],
   "myTools.disconnect.failedLogout": [
     {
       "type": 0,
@@ -3594,6 +3700,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Vérification de votre connexion."
+    }
+  ],
+  "myTools.onlyMe.band": [
+    {
+      "type": 0,
+      "value": "Tout ce qui est ici est réservé à vous. Les agents d'équipe n'utilisent jamais vos abonnements."
     }
   ],
   "myTools.overview.toolChip": [
@@ -4224,10 +4336,110 @@ export const catalog: MessageCatalog = {
       "value": "Télécharger l'application de bureau"
     }
   ],
+  "myTools.web.loginBand": [
+    {
+      "type": 0,
+      "value": "Connectez-vous depuis l'app de bureau. La connexion passe uniquement par les outils officiels installés sur votre Mac, pour que vos identifiants n'arrivent jamais dans le navigateur."
+    }
+  ],
   "myTools.web.openApp": [
     {
       "type": 0,
       "value": "Déjà installée : ouvrir l'application oort"
+    }
+  ],
+  "onboarding.flow.back": [
+    {
+      "type": 0,
+      "value": "Retour"
+    }
+  ],
+  "onboarding.flow.connectedChip": [
+    {
+      "type": 0,
+      "value": "Connecté · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "onboarding.flow.continue": [
+    {
+      "type": 0,
+      "value": "Continuer"
+    }
+  ],
+  "onboarding.flow.doneDetail": [
+    {
+      "type": 0,
+      "value": "Quelques raccourcis utiles à connaître."
+    }
+  ],
+  "onboarding.flow.doneTitle": [
+    {
+      "type": 0,
+      "value": "Tout est prêt"
+    }
+  ],
+  "onboarding.flow.shortcutSearch": [
+    {
+      "type": 0,
+      "value": "Rechercher et naviguer"
+    }
+  ],
+  "onboarding.flow.shortcutSidebar": [
+    {
+      "type": 0,
+      "value": "Replier ou déplier la barre latérale"
+    }
+  ],
+  "onboarding.flow.shortcutTerminal": [
+    {
+      "type": 0,
+      "value": "Ouvrir le terminal"
+    }
+  ],
+  "onboarding.flow.skip": [
+    {
+      "type": 0,
+      "value": "Passer pour l’instant"
+    }
+  ],
+  "onboarding.flow.start": [
+    {
+      "type": 0,
+      "value": "Commencer avec oort"
+    }
+  ],
+  "onboarding.flow.welcomeAccess": [
+    {
+      "type": 0,
+      "value": "Connexions et autorisations"
+    }
+  ],
+  "onboarding.flow.welcomeAgent": [
+    {
+      "type": 0,
+      "value": "Connecter un agent"
+    }
+  ],
+  "onboarding.flow.welcomeDetail": [
+    {
+      "type": 0,
+      "value": "Choisissez une apparence, accordez les autorisations et connectez l’agent de votre ordinateur. Cela prend environ une minute."
+    }
+  ],
+  "onboarding.flow.welcomeLook": [
+    {
+      "type": 0,
+      "value": "Choisir une apparence"
+    }
+  ],
+  "onboarding.flow.welcomeTitle": [
+    {
+      "type": 0,
+      "value": "Bien démarrer avec oort"
     }
   ],
   "onboarding.localAgent.actionConnect": [
@@ -4436,6 +4648,60 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Outils sur cet ordinateur"
+    }
+  ],
+  "onboarding.phoneFinish.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "Une fois connectés dans l’app Mac, vous pouvez aussi les appeler depuis votre téléphone."
+    }
+  ],
+  "onboarding.phoneFinish.macAgentTitle": [
+    {
+      "type": 0,
+      "value": "Connectez les agents dans l’app Mac"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOff": [
+    {
+      "type": 0,
+      "value": "Activez les notifications dans Profil › Notifications"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOn": [
+    {
+      "type": 0,
+      "value": "Notifications autorisées"
+    }
+  ],
+  "onboarding.phoneFinish.start": [
+    {
+      "type": 0,
+      "value": "Commencer avec oort"
+    }
+  ],
+  "onboarding.phoneFinish.title": [
+    {
+      "type": 0,
+      "value": "Tout est prêt"
+    }
+  ],
+  "onboarding.phoneHome.agentAnswersWhenMacOn": [
+    {
+      "type": 0,
+      "value": "Répond quand votre Mac est allumé"
+    }
+  ],
+  "onboarding.phoneHome.macAgentClose": [
+    {
+      "type": 0,
+      "value": "Fermer l’aide sur la connexion des agents"
+    }
+  ],
+  "onboarding.phoneHome.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "Les agents connectés dans l’app Mac apparaissent ici."
     }
   ],
   "scheduled.action.rowMenu": [
@@ -6179,10 +6445,22 @@ export const catalog: MessageCatalog = {
       "value": "Ajoutez d'abord cet agent comme membre de ce canal."
     }
   ],
+  "timeline.approval.channelRosterUnread": [
+    {
+      "type": 0,
+      "value": "Vous pourrez le choisir une fois les membres vérifiés."
+    }
+  ],
   "timeline.approval.channelsRefused": [
     {
       "type": 0,
       "value": "Certains des canaux choisis ne peuvent pas être connectés pour le moment. Vérifiez à nouveau la liste."
+    }
+  ],
+  "timeline.approval.rosterUnread": [
+    {
+      "type": 0,
+      "value": "Impossible de vérifier les membres du canal."
     }
   ],
   "timeline.approvalRole.agentEditor": [

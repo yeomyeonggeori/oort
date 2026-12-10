@@ -12,9 +12,9 @@ import {usePushPrompt} from '../../push/PushProvider';
 import {useSession} from '../../session/useSession';
 import {
   consumeQrKeyEnrollment,
-  isNotifyPrimerHeld,
+  isPhoneOnboardingHeld,
   qrKeyEnrollmentArmed,
-  subscribeNotifyPrimerHeld,
+  subscribePhoneOnboardingHeld,
 } from '../onboarding/phoneFlow';
 import type {DeviceKeyView} from '../../deviceKey/enrollment';
 import {DEVICE_KEY_TITLE_KEY} from './copy';
@@ -30,7 +30,7 @@ import {useDeviceKey, type DeviceKeyState} from './useDeviceKey';
 //
 //   1. 키를 만들고(Face ID 창은 뜨지 않는다 — 만들 때가 아니라 서명할 때 묻는다)
 //      서버에 등록한다. 등록된 키는 「지시 불가」(unendorsed)로 시작한다.
-//   2. 알림 미리 안내(M3)가 끝난 뒤 이 시트를 한 번 띄워 결과와 지문을 보인다 —
+//   2. 알림 미리 안내(M3)와 끝 장 P3 「준비됐어요」(ADR-0193 증보 2026-12-10 D27)가 끝난 뒤 이 시트를 한 번 띄워 결과와 지문을 보인다 —
 //      맥의 승인 창에 같은 지문이 떠 있는 동안 사람이 맞춰 볼 수 있게.
 //
 // 주소 로그인·초대 참여에는 서지 않는다(키는 QR 연결의 몫이다). 그 길로 들어온
@@ -70,12 +70,12 @@ export function DeviceKeyLinkGate(): React.JSX.Element | null {
   const formatMessage = useFormatMessage();
   const {workspaceId} = useSession();
   const {gate} = usePushPrompt();
-  // M3이 거부 뒤 안내까지 서 있는 동안 붙든다(ADR-0204 D4, #3925). 게이트만 보면 거부
-  // 직후 M3 위로 이 시트가 오른다 — 네이티브 `Modal`이라 무엇이 떠 있든 그 위에 선다.
-  const primerHeld = useSyncExternalStore(
-    subscribeNotifyPrimerHeld,
-    isNotifyPrimerHeld,
-    isNotifyPrimerHeld,
+  // 첫 연결 흐름(M3 · P3)이 서 있는 동안 붙든다(ADR-0204 D4 #3925, ADR-0193 증보 2026-12-10 D27 #6785). 게이트만 보면
+  // M3이 답을 받은 직후나 P3 위로 이 시트가 오른다 — 네이티브 `Modal`이라 무엇이 떠 있든 그 위에 선다.
+  const onboardingHeld = useSyncExternalStore(
+    subscribePhoneOnboardingHeld,
+    isPhoneOnboardingHeld,
+    isPhoneOnboardingHeld,
   );
   // 들여다보기만 하고, 소비는 효과에서 한다 — 초기화 함수는 두 번 불릴 수 있다.
   const [armed] = useState(qrKeyEnrollmentArmed);
@@ -94,7 +94,9 @@ export function DeviceKeyLinkGate(): React.JSX.Element | null {
   if (!open) return null;
   // M3(알림 미리 안내)가 먼저다 — 두 화면이 겹치면 어느 쪽이 무엇을 묻는지
   // 모른다.
-  if (gate === 'ask' || gate === 'checking' || primerHeld) return null;
+  if (gate === 'ask' || gate === 'checking') return null;
+  // P3 「준비됐어요」도 먼저다: P3이 닫힌 뒤에 선다(D27 「두 화면이 동시에 서지 않는다」).
+  if (onboardingHeld) return null;
   // 알림이 새 입구로 들어와도 이 시트는 걷히지 않는다(`keepOnEntry`, #5058). 이 문은 QR 연결 직후 **한 번** 앱이 세운 것이다:
   // `open` 은 지역 상태라 한 번 닫히면 다시 열 문이 없고(`armed` 는 첫 렌더에서 한 번만 읽는다), `poll: open` 이 멈춰 맥의 승인을
   // 기다리던 일도 함께 끝난다. 사람이 연 시트는 걷혀도 연 문이 남아 있지만 이 시트에는 그 문이 없다. 값은 알림의 메시지가 시트

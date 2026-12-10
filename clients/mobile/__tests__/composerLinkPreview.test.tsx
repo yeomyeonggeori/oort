@@ -1,3 +1,4 @@
+import {stopSendLine} from '../src/features/conversation/sendLine';
 import {ApiError} from '@momo/core/lib/api';
 import * as api from '@momo/core/lib/api';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
@@ -312,3 +313,6 @@ describe('폰 입력창의 링크 미리보기 (#5016) — 스레드', () => {
     expect(onSend.mock.calls[0]).toEqual([A]);
   });
 });
+
+// 보내기 줄은 세션에 하나라(#6805) 시험 사이에 거둔다: 앞 시험이 남긴 글이 다음 시험의 요청 수에 섞이지 않게.
+afterEach(() => stopSendLine());

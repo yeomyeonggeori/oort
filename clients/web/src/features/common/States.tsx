@@ -442,7 +442,7 @@ export function InlineBanner({
         // 또는 dismiss) 어떤 폼의 제출도 아니다.
         <Button
           type="button"
-          variant="outline"
+          variant="secondary"
           size="sm"
           className={actionClass}
           aria-label={actionAriaLabel}

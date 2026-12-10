@@ -11,8 +11,9 @@ import {useFormatMessage} from '../../i18n/useFormatMessage';
 //   - 창 앞의 버튼은 [계속] 하나다. 스위치는 버튼이 아니라 `switch` 역할이고, 미리
 //     보기의 [승인][거부]은 그림이다(눌리지 않고 보조기술에서도 숨긴다).
 //   - 거절은 iOS 창의 「허용 안 함」이 받고, 거절돼도 앱은 온전히 쓴다(심사 지침 4.5.4).
-//     거부하면 같은 자리에서 한 장 더 서서 「프로필 › 알림에서 켤 수 있어요」를 말하고,
-//     [시작하기] 하나로 내려간다.
+//     예전에는 거부하면 같은 자리에서 「거부 뒤 안내」 한 장이 더 섰다. 이제 그 말은 다음 장
+//     P3 「준비됐어요」(ADR-0193 증보 2026-12-10 D27, #6785)의 알림 한 줄이 한다 — 같은 말을
+//     두 번 하지 않는다(`PhoneFinish.tsx`).
 //   - 이미 정해진 권한(허용·거부·provisional)이면 서지 않는다: `PushProvider`의 `gate`가
 //     `ask`일 때만 선다(`shouldAskNotifications`).
 //
@@ -29,7 +30,13 @@ import {useFormatMessage} from '../../i18n/useFormatMessage';
 // 보인다. VoiceOver는 `accessibilityViewIsModal`로 이 화면에 갇힌다.
 // =============================================================================
 
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -39,7 +46,6 @@ import {
   Text,
   View,
 } from 'react-native';
-import {expressionForState} from '@momo/core/features/onboarding/guide';
 import {
   NOTIFICATION_PAUSE_LOAD_FAILED,
   NOTIFICATION_PAUSE_SAVE_FAILED,
@@ -54,21 +60,21 @@ import {usePushPrompt} from '../../push/PushProvider';
 import {useSession} from '../../session/useSession';
 import {usePushKinds} from '../profile/selfStatus';
 import {KomettoGuide, OnboardingCanvas} from './KomettoGuide';
+import {PhoneFinish} from './PhoneFinish';
+import {markPhoneFinishSeen, phoneFinishSeen} from './phoneOnboardingMarks';
 import {
   OnboardingPhoneScreen,
   OnboardingTopBar,
   PHONE_OB,
 } from './OnboardingControls';
 import {
+  isPhoneFinishArmed,
   lastConnectRoute,
   NOTIFY_ALWAYS_LABEL_KEY,
   NOTIFY_APPROVAL_LABEL_KEY,
   NOTIFY_APPROVAL_NOTE_KEY,
   NOTIFY_APPROVE_BUTTON_KEY,
   NOTIFY_CONTINUE_LABEL_KEY,
-  NOTIFY_DECLINED_DETAIL_KEY,
-  NOTIFY_DECLINED_LABEL_KEY,
-  NOTIFY_DECLINED_LINE_KEY,
   NOTIFY_DETAIL_KEY,
   NOTIFY_LINE_KEY,
   NOTIFY_MENTION_LABEL_KEY,
@@ -77,6 +83,8 @@ import {
   NOTIFY_SAMPLES,
   phoneOnboardingDots,
   setNotifyPrimerHeld,
+  settlePhoneFinish,
+  subscribePhoneOnboardingHeld,
   type NotifySample,
 } from './phoneFlow';
 
@@ -120,18 +128,15 @@ export type PrimerKinds = Pick<
   | 'setWorkComplete'
 >;
 
-type NotificationPrimerProps =
-  | {
-      mode: 'ask';
-      onContinue: () => void;
-      busy: boolean;
-      kinds: PrimerKinds;
-    }
-  | {mode: 'declined'; onDone: () => void};
+type NotificationPrimerProps = {
+  mode: 'ask';
+  onContinue: () => void;
+  busy: boolean;
+  kinds: PrimerKinds;
+};
 
 /**
- * M3 한 장. 두 모드가 **같은 요소**를 쓴다: 거부하면 코메토의 표정과 말만 바뀌고(문장이
- * 바뀌면 VoiceOver에 한 번 알려지고, 얼굴은 크로스페이드한다) 종류 목록은 걷힌다.
+ * M3 한 장. 거부 뒤 안내는 따로 서지 않는다 — 다음 장 P3의 알림 한 줄이 같은 말을 한다(#6785).
  */
 export function NotificationPrimer(
   view: NotificationPrimerProps,
@@ -139,63 +144,41 @@ export function NotificationPrimer(
   const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const dots = phoneOnboardingDots(lastConnectRoute(), 'notify');
-  const ask = view.mode === 'ask';
   return (
     <OnboardingPhoneScreen
-      testID={ask ? 'notify-primer' : 'notify-declined'}
+      testID="notify-primer"
       top={<OnboardingTopBar dots={dots} />}
       mainStyle={styles.main}
       // [계속]은 내용과 함께 스크롤하지 않는다: 가장 짧은 폰과 큰 글씨에서도 첫 화면에 온전히 보인다.
       pinBottom
       bottom={
-        view.mode === 'ask' ? (
-          <PrimaryButton
-            label={formatMessage(NOTIFY_CONTINUE_LABEL_KEY)}
-            busy={view.busy}
-            onPress={view.onContinue}
-            accessibilityHint={formatMessage('onboarding.phoneNotifications.permissionHint')}
-            testID="notify-primer-continue"
-          />
-        ) : (
-          <PrimaryButton
-            label={formatMessage(NOTIFY_DECLINED_LABEL_KEY)}
-            onPress={view.onDone}
-            testID="notify-declined-continue"
-          />
-        )
+        <PrimaryButton
+          label={formatMessage(NOTIFY_CONTINUE_LABEL_KEY)}
+          busy={view.busy}
+          onPress={view.onContinue}
+          accessibilityHint={formatMessage('onboarding.phoneNotifications.permissionHint')}
+          testID="notify-primer-continue"
+        />
       }
     >
-      {view.mode === 'ask' ? (
-        <KomettoGuide expression="happy" line={formatMessage(NOTIFY_LINE_KEY)} header />
-      ) : (
-        <KomettoGuide
-          expression={expressionForState('skipped')}
-          line={formatMessage(NOTIFY_DECLINED_LINE_KEY)}
-          detail={formatMessage(NOTIFY_DECLINED_DETAIL_KEY)}
-          header
+      <KomettoGuide expression="happy" line={formatMessage(NOTIFY_LINE_KEY)} header />
+      <View style={styles.kinds}>
+        <AlwaysKind
+          kind="approval"
+          label={formatMessage(NOTIFY_APPROVAL_LABEL_KEY)}
+          note={formatMessage(NOTIFY_APPROVAL_NOTE_KEY)}
+          withActions
         />
-      )}
-      {view.mode === 'ask' ? (
-        <>
-          <View style={styles.kinds}>
-            <AlwaysKind
-              kind="approval"
-              label={formatMessage(NOTIFY_APPROVAL_LABEL_KEY)}
-              note={formatMessage(NOTIFY_APPROVAL_NOTE_KEY)}
-              withActions
-            />
-            {view.kinds.absent ? null : <WorkKind kinds={view.kinds} />}
-            <AlwaysKind kind="mention" label={formatMessage(NOTIFY_MENTION_LABEL_KEY)} />
-          </View>
-          <Text
-            style={styles.hint}
-            lineBreakStrategyIOS="hangul-word"
-            testID="notify-primer-detail"
-          >
-            {formatMessage(NOTIFY_DETAIL_KEY)}
-          </Text>
-        </>
-      ) : null}
+        {view.kinds.absent ? null : <WorkKind kinds={view.kinds} />}
+        <AlwaysKind kind="mention" label={formatMessage(NOTIFY_MENTION_LABEL_KEY)} />
+      </View>
+      <Text
+        style={styles.hint}
+        lineBreakStrategyIOS="hangul-word"
+        testID="notify-primer-detail"
+      >
+        {formatMessage(NOTIFY_DETAIL_KEY)}
+      </Text>
     </OnboardingPhoneScreen>
   );
 }
@@ -379,21 +362,15 @@ function NoticeSample({
  * 앱 시작에 `push-kinds` 요청이 하나도 더해지지 않는다.
  */
 function ConnectedPrimer({
-  declined,
   busy,
   onContinue,
-  onDone,
 }: {
-  declined: boolean;
   busy: boolean;
   onContinue: () => void;
-  onDone: () => void;
 }): React.JSX.Element {
   const {workspaceId} = useSession();
   const kinds = usePushKinds(workspaceId);
-  return declined ? (
-    <NotificationPrimer mode="declined" onDone={onDone} />
-  ) : (
+  return (
     <NotificationPrimer
       mode="ask"
       busy={busy}
@@ -404,23 +381,34 @@ function ConnectedPrimer({
 }
 
 /**
- * 셸 위에 M3을 덮을지 정한다. `ask`면 M3, 방금 연결했는데 아직 권한을 읽는 중이면
- * 빈 바닥(셸이 한 틈 보였다가 M3로 바뀌는 깜박임을 막는다), 그 밖에는 아무것도 없다.
+ * 셸 위에 첫 연결 흐름의 장을 덮는다: M3(P2 알림) → P3 「준비됐어요」. 한 게이트가 차례를 쥔다.
  *
- * ## 거부 뒤 안내
+ *   - `ask`면 M3.
+ *   - 방금 연결했는데 아직 권한을 읽는 중이면 빈 바닥(셸이 한 틈 보였다가 M3·P3로 바뀌는 깜박임을 막는다).
+ *   - 새로 들어온 실행(`isPhoneFinishArmed`)이고 이 계정이 이 폰에서 아직 P3을 보지 않았으면 P3. 알림 장이 서지 않은
+ *     사람(권한이 이미 정해진 사람)에게도 선다. 앱을 다시 켠 실행에는 칸이 꺼져 있어 서지 않는다.
+ *   - 그 밖에는 아무것도 없다.
  *
- * 이 화면의 [계속]을 눌렀는데 게이트가 `settled`가 됐으면 거부(또는 창이 뜨지 못함)다.
- * `PushProvider.ask`는 답을 돌려주지 않고 게이트만 바꾸므로 **여기서** 「내가 물었다」를
- * 들고 있다 — 프로필 시트의 「알림 켜기」가 부른 `ask`는 이 화면을 세우지 않는다.
+ * P3의 알림 한 줄은 **게이트 값(시스템에서 읽은 권한)** 으로만 고른다. 이 화면에서 누가 무엇을 눌렀는지(`asked`)는
+ * 그 줄에 들어가지 않는다: 허용한 사람은 `granted`, 거부했거나 창이 뜨지 못했거나 이미 꺼 둔 사람은 그 밖이다.
+ *
+ * 기기 키 시트(QR로 들어온 사람만)는 P3이 닫힌 뒤에 선다(D27, planner 결정 13). 시트는 `isPhoneOnboardingHeld`를
+ * 읽고, 그 칸은 연결 화면이 셸보다 먼저 켜 두므로 두 화면이 한 프레임도 함께 서지 않는다.
  */
 export function NotificationPrimerGate(): React.JSX.Element | null {
   const {gate, ask} = usePushPrompt();
+  const {member} = useSession();
   const [asking, setAsking] = useState(false);
   const [asked, setAsked] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
+  const finishArmed = useSyncExternalStore(
+    subscribePhoneOnboardingHeld,
+    isPhoneFinishArmed,
+    isPhoneFinishArmed,
+  );
+  const finishSeen = phoneFinishSeen(member.id);
 
-  const declined = asked && gate === 'settled' && !dismissed;
-  const finished = asked && (gate === 'granted' || dismissed);
+  // M3이 답을 받았다(허용 · 거부 · 창이 뜨지 못함). 그때 M3의 칸을 내린다 — P3이 설 실행이면 P3 칸이 이어서 붙든다.
+  const answered = asked && gate !== 'ask' && gate !== 'checking';
 
   const onContinue = useCallback(() => {
     setAsking(true);
@@ -429,22 +417,28 @@ export function NotificationPrimerGate(): React.JSX.Element | null {
     setNotifyPrimerHeld(true);
     void ask().finally(() => setAsking(false));
   }, [ask]);
-  const onDone = useCallback(() => setDismissed(true), []);
+
+  // 「oort 시작하기」: 이 계정은 이 폰에서 P3을 봤다. 같은 이벤트에서 칸을 내려 P3과 기기 키 시트가 한 렌더에 바뀐다.
+  const onStart = useCallback(() => {
+    markPhoneFinishSeen(member.id);
+    settlePhoneFinish();
+  }, [member.id]);
 
   useEffect(() => {
-    if (finished) setNotifyPrimerHeld(false);
-  }, [finished]);
+    if (answered) setNotifyPrimerHeld(false);
+  }, [answered]);
   useEffect(() => () => setNotifyPrimerHeld(false), []);
+  // 이미 본 계정이면 P3은 서지 않는다 — 칸을 내려 기기 키 시트가 기다리지 않게 한다.
+  useLayoutEffect(() => {
+    if (finishArmed && finishSeen) settlePhoneFinish();
+  }, [finishArmed, finishSeen]);
 
-  if (gate === 'ask' || declined) {
+  // 알림 장(P2)이 선다. 「나중에」 같은 다른 출구가 생기면 이 한 줄에 그 조건을 더한다.
+  const primerUp = gate === 'ask';
+  if (primerUp) {
     return (
       <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>
-        <ConnectedPrimer
-          declined={declined}
-          busy={asking}
-          onContinue={onContinue}
-          onDone={onDone}
-        />
+        <ConnectedPrimer busy={asking} onContinue={onContinue} />
       </View>
     );
   }
@@ -456,6 +450,15 @@ export function NotificationPrimerGate(): React.JSX.Element | null {
         testID="notify-primer-checking"
       >
         <OnboardingCanvas />
+      </View>
+    );
+  }
+  const finishDue = finishArmed && !finishSeen;
+  if (finishDue) {
+    return (
+      // 화면 낭독은 P3에 갇힌다(뒤 셸을 읽지 않는다).
+      <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>
+        <PhoneFinish notificationsAllowed={gate === 'granted'} onStart={onStart} />
       </View>
     );
   }

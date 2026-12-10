@@ -120,7 +120,7 @@ export function ChannelTopicDialog({
         <div className="flex justify-end">
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             size="sm"
             onClick={() => onOpenChange(false)}
             data-testid="channel-topic-close"
@@ -730,7 +730,7 @@ function ChannelMemberPanelBody({
         {!showEmpty && (
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             size="sm"
             onClick={onAddMember}
             aria-label={formatMessage("channels.memberAdd.title")}
@@ -741,7 +741,7 @@ function ChannelMemberPanelBody({
         )}
         <Button
           type="button"
-          variant="outline"
+          variant="secondary"
           size="sm"
           onClick={onClose}
           data-testid="channel-member-close"
@@ -931,6 +931,7 @@ export function ChannelMemberPanel({
   offline,
   onRetry,
   onAddMember,
+  grouped = true,
 }: {
   channelId: string;
   channelName: string;
@@ -939,6 +940,7 @@ export function ChannelMemberPanel({
   offline: boolean;
   onRetry: () => void;
   onAddMember: () => void;
+  grouped?: boolean;
 }) {
   const formatMessage = useFormatMessage();
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -982,7 +984,7 @@ export function ChannelMemberPanel({
           data-testid="channel-member-count"
           data-roster-status={status}
           className={cn(
-            channelHeaderControlClass({ wide: true }),
+            channelHeaderControlClass({ wide: true, grouped }),
             "channel-head-count-button"
           )}
         >

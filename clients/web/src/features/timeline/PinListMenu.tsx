@@ -1,15 +1,10 @@
+import { useRef, type KeyboardEvent, type RefObject } from "react";
 import { missingMemberLabelKey } from "@momo/core/features/workspace/directory";
-import { Pin } from "lucide-react";
 import { cn } from "@/design/lib/cn";
-import { channelHeaderControlClass } from "@/features/chat/channelHeaderControl";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/design/ui/dropdown-menu";
-import { Tooltip } from "@/design/ui/tooltip";
+import { Button } from "@/design/ui/button";
+import { type DialogFocusTarget } from "@/design/ui/dialog";
+import { menuRowClass } from "@/design/ui/dropdown-menu";
+import { Popover, PopoverAnchor, PopoverContent } from "@/design/ui/popover";
 import { InlineBanner, Skeleton } from "@/features/common/States";
 import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -70,12 +65,22 @@ import {
 const EXCERPT_MAX_CHARS = 60;
 
 export function PinListMenu({
+  open,
+  onOpenChange,
+  anchorRef,
+  opener,
   pins,
   status,
   directory,
   onJump,
   onRetry,
 }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** ⋮ 단추에 붙어 열리는 기준점(#6680). */
+  anchorRef: RefObject<HTMLElement | null>;
+  /** Esc · 항목 선택으로 닫힐 때 초점이 돌아갈 단추(⋮). */
+  opener?: DialogFocusTarget | null;
   pins: PinMap;
   /** 이슈 #1146 M2 — 빈 지도가 무엇을 뜻하는지 아는 유일한 값. */
   status: PinListStatus;
@@ -86,82 +91,80 @@ export function PinListMenu({
   onRetry: () => void;
 }) {
   const formatMessage = useFormatMessage();
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  // 닫힐 때 ⋮ 단추로 초점을 돌려줄지 허용 목록으로 판정한다(#6680):
+  // Esc와 항목 선택(점프)만 ⋮로 돌려주고, 바깥 클릭 · ⋮ 다시 누르기 · 채널 이동 같은
+  // 프로그래밍 닫힘에서는 초점을 빼앗지 않는다.
+  const returnFocusOnClose = useRef(false);
   const entries = pinList(pins);
   // **셀 자격이 있을 때만** 센다 (#1146 M2): 목록을 못 불러온 채로 「고정 3개」라고
-  // 적으면, 목록 안에서 고친 거짓말이 버튼으로 옮겨 갈 뿐이다.
+  // 적으면, 목록 안에서 고친 거짓말이 이름표로 옮겨 갈 뿐이다.
   const headerRef = pinListHeaderLabel(entries.length, status);
   const label = formatMessage(headerRef.key, headerRef.values as never);
   // 메뉴가 열리는 순간의 시각. `Timeline`의 날짜 구분선이 쓰는 것과 같은 값이고
   // 같은 이유다 — 이 표면은 고르면 닫히므로 째깍이는 시계를 살 이유가 없다.
   const nowMs = Date.now();
+
+  const onListKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const items = Array.from(
+      event.currentTarget.querySelectorAll<HTMLElement>("[data-pin-action]")
+    );
+    if (items.length === 0) return;
+    const current = items.indexOf(document.activeElement as HTMLElement);
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      items[(current + 1 + items.length) % items.length]?.focus();
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      items[(current <= 0 ? items.length : current) - 1]?.focus();
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      items[0]?.focus();
+    } else if (event.key === "End") {
+      event.preventDefault();
+      items[items.length - 1]?.focus();
+    }
+  };
+
   return (
-    <DropdownMenu modal={false}>
-      {/* 툴팁은 트리거 **바깥**이다(`MessageActions`와 같다): 안에 두면 래퍼가 Radix 트리거가 된다. 방향은 아래다 —
-          본문 판이 `overflow: clip`이라 위로는 잘린다(#4591). */}
-      <Tooltip label={label} side="bottom">
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            // 이름과 툴팁이 같은 문자열이다: 하나를 듣고 하나를 보는 사람에게
-            // 이름이 둘이면 컨트롤도 둘이다 (작업 세션 토글과 같은 규칙).
-            // 네이티브 `title`은 두지 않는다: 툴팁이 이미 떠서 같은 말이 두 번 뜬다.
-            aria-label={label}
-            data-testid="open-pin-list"
-            data-pin-count={entries.length}
-            className={cn(
-              channelHeaderControlClass({
-                wide: status === "ready" && entries.length > 0,
-              }),
-              "channel-head-count-button"
-            )}
-          >
-            <Pin className="size-4" aria-hidden="true" />
-            {/* 0개일 때 숫자를 그리지 않는다: 「고정 0개」는 아무것도 알리지 않으면서
-                헤더의 폭만 가져간다. 버튼 자체는 남는다 — 처음 고정하는 사람이
-                어디서 목록을 여는지 배울 자리가 필요하다. */}
-            {status === "ready" && entries.length > 0 && (
-              <span className="text-meta" data-numeric>
-                {entries.length}
-              </span>
-            )}
-          </button>
-        </DropdownMenuTrigger>
-      </Tooltip>
-      <DropdownMenuContent
+    <Popover open={open} onOpenChange={onOpenChange} modal={false}>
+      <PopoverAnchor virtualRef={anchorRef} />
+      <PopoverContent
+        ref={contentRef}
         align="end"
+        opener={opener}
         aria-label={label}
         data-testid="pin-list"
         data-pin-status={status}
         // 채널마다 상한이 100이므로 목록은 스스로 스크롤한다. 화면을 넘기는
-        // 메뉴는 마지막 항목에 닿을 수 없다.
-        className="max-h-pane w-pane overflow-y-auto"
+        // 목록은 마지막 항목에 닿을 수 없다.
+        className="max-h-pane w-pane popover-fit overflow-y-auto rounded-lg p-1"
+        onOpenAutoFocus={(event) => {
+          returnFocusOnClose.current = false;
+          const first = contentRef.current?.querySelector<HTMLElement>("[data-pin-action]");
+          if (first) {
+            event.preventDefault();
+            first.focus();
+          }
+        }}
+        onEscapeKeyDown={() => {
+          returnFocusOnClose.current = true;
+        }}
+        onCloseAutoFocus={(event) => {
+          if (!returnFocusOnClose.current) {
+            event.preventDefault();
+            return;
+          }
+          returnFocusOnClose.current = false;
+        }}
+        onKeyDown={onListKeyDown}
       >
         {/* 실패는 목록 **위에** 선다. 가진 항목이 있어도 지우지 않는 이유는,
             프레임으로 들어온 그 항목들이 실제로 고정돼 있기 때문이다 — 목록이
             반쪽이라는 사실과 그 반쪽은 둘 다 참이다.
 
-            두 문장을 공백으로 잇는 것은 빈 문장과 같은 규칙이다: 코어가 쪼개 두는
-            이유는 폰의 `ErrorState` 가 둘을 따로 받기 때문이고, 웹은 한 줄로 읽는다.
-
-            **「다시 시도」가 배너 밖에 있는 것은 키보드 때문이다.** Radix 메뉴는
-            항목들로만 로빙 포커스를 돌리고 Tab 은 메뉴를 닫으므로, 배너 안의
-            `<button>` 은 마우스로만 닿는 컨트롤이 된다. 그래서 항목으로 세우고
-            `preventDefault` 로 **닫히지 않게** 한다 — 다시 읽은 결과를 보려면 이
-            표면이 열려 있어야 한다.
-
-            ## 줄은 어디에 속하는가 (이슈 #1149 M3)
-
-            1차는 배너의 `separator` 를 「항목이 있을 때」로 켰다. 그러면 그 줄은
-            문장과 **자기 버튼 사이**에 떨어진다 — `InlineBanner` 의 아래 테두리는
-            액자가 아니라 「이 배너와 그 아래 내용을 가르는 칸막이」라고 그 원자가
-            스스로 적어 두었는데(MOMO-628 R1 M2), 「다시 시도」는 아래 내용이 아니라
-            **이 배너의 행동**이다. 키보드 때문에 상자 밖으로 나갔을 뿐이라는 것이
-            바로 위 문단의 내용이고, 그 사정이 화면에서 두 조각으로 보이면 안 된다.
-
-            그래서 배너는 칸막이를 갖지 않고(`separator={false}` — 가를 것이 자기
-            버튼뿐이다), 칸막이는 **실패 블록 전체와 목록 사이**에 한 번 선다. 메뉴가
-            자기 어휘로 가진 `DropdownMenuSeparator` 를 쓰는 것은 이 자리가 메뉴 안의
-            구분이기 때문이다 — 항목 사이를 가르는 줄은 이 메뉴가 이미 아는 모양이다. */}
+            배너는 칸막이를 갖지 않고(`separator={false}` — 가를 것이 자기
+            버튼뿐이다), 칸막이는 **실패 블록 전체와 목록 사이**에 한 번 선다(#1149 M3). */}
         {status === "failed" && (
           <>
             <InlineBanner
@@ -169,17 +172,25 @@ export function PinListMenu({
               separator={false}
               testId="pin-list-failed"
             />
-            <DropdownMenuItem
-              data-testid="pin-list-retry"
-              onSelect={(event) => {
-                event.preventDefault();
-                onRetry();
-              }}
-            >
-              {formatMessage("timeline.pinList.retry")}
-            </DropdownMenuItem>
+            <div className="px-2 pb-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="tap-target"
+                data-testid="pin-list-retry"
+                data-pin-action=""
+                onClick={onRetry}
+              >
+                {formatMessage("timeline.pinList.retry")}
+              </Button>
+            </div>
             {entries.length > 0 && (
-              <DropdownMenuSeparator data-testid="pin-list-divider" />
+              <div
+                role="separator"
+                data-testid="pin-list-divider"
+                className="my-1 h-px bg-line"
+              />
             )}
           </>
         )}
@@ -209,14 +220,23 @@ export function PinListMenu({
               author?.displayName ?? formatMessage(missingMemberLabelKey(directory));
             const excerpt = pinExcerpt(formatMessage, entry.body, EXCERPT_MAX_CHARS);
             return (
-              <DropdownMenuItem
+              <button
                 key={entry.messageId}
+                type="button"
                 data-testid="pin-list-item"
                 data-message-id={entry.messageId}
+                data-pin-action=""
                 // 항목 하나가 두 줄이다 — 누구의 어떤 말인지 한 줄에 넣으면 발췌가
                 // 열 글자로 줄어 어느 메시지인지 알아볼 수 없다.
-                layout="stack"
-                onSelect={() => onJump(entry.messageId, entry.seq)}
+                className={cn(
+                  menuRowClass({ layout: "stack" }),
+                  "w-full text-left hover:bg-surface-hover"
+                )}
+                onClick={() => {
+                  returnFocusOnClose.current = true;
+                  onOpenChange(false);
+                  onJump(entry.messageId, entry.seq);
+                }}
               >
                 <span className="flex w-full items-baseline gap-2 text-meta text-ink-muted">
                   <span className="min-w-0 truncate">{name}</span>
@@ -241,18 +261,7 @@ export function PinListMenu({
                     )}
                   </span>
                 </span>
-                {/* 이 줄이 **누구의 말인가** (이슈 #1149 M4).
-
-                    코어는 `PinExcerpt.empty` 로 「이 글자는 저자의 것이 아니다」를
-                    이미 쥐여 주는데 1차의 웹은 그 깃발을 읽지 않았다. 그래서 본문
-                    없는 메시지의 카드가 「내용 없는 메시지」를 **저자가 그렇게 쓴 것과
-                    똑같은 결**로 세웠다 — 앱의 해명이 남의 말로 읽히는 자리다. 폰은
-                    같은 카드에서 `※` 를 달고 흐린 색으로 세운다.
-
-                    표시도 색도 폰의 것을 그대로 든다(`appNote` 는 이제 코어에 있다).
-                    주(註) 기호 하나로 축이 서므로 크기는 건드리지 않는다: 이 줄이
-                    `text-meta` 로 내려가면 위의 이름 줄과 같은 급이 되어 카드의
-                    위계가 사라진다. */}
+                {/* 이 줄이 **누구의 말인가** (이슈 #1149 M4). */}
                 <span
                   className={cn(
                     "w-full truncate text-body",
@@ -263,12 +272,6 @@ export function PinListMenu({
                 >
                   {excerpt.empty ? (
                     <>
-                      {/* 표시는 **눈으로 훑을 때** 「본문이 아님」을 주는 것이지 소리
-                          내어 읽을 것이 아니다 — 폰이 낭독 라벨에서 `※` 를 빼는 것과
-                          같은 규율(`appVoice` 머리말). 폰은 라벨이 따로라 거기서 빼고,
-                          웹의 메뉴 항목은 라벨이 곧 글자라 빼는 자리가 이 노드다.
-                          사이 공백까지 `appNote` 가 짓는다: 간격을 손으로 적으면 두
-                          표면에서 같은 낱말이 다른 모양으로 선다. */}
                       <span aria-hidden="true">{appNote("")}</span>
                       {excerpt.text}
                     </>
@@ -276,11 +279,11 @@ export function PinListMenu({
                     excerpt.text
                   )}
                 </span>
-              </DropdownMenuItem>
+              </button>
             );
           })
         )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </PopoverContent>
+    </Popover>
   );
 }

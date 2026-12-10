@@ -1355,7 +1355,7 @@ function MemberProfilePanel({
             actions={
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 onClick={() => void query.refetch()}
               >

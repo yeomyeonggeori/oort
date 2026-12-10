@@ -2,10 +2,74 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "aiHub.agents.tagline": [
+    {
+      "type": 0,
+      "value": "用 @ 呼叫的 AI 成员。点击一行即可打开该智能体的资料和记录。"
+    }
+  ],
+  "aiHub.attention.summaryUnsetDetail": [
+    {
+      "type": 0,
+      "value": "不会生成频道摘要和团队记忆的新摘要。"
+    }
+  ],
+  "aiHub.attention.summaryUnsetTitle": [
+    {
+      "type": 0,
+      "value": "尚未选择用于摘要的 AI。"
+    }
+  ],
+  "aiHub.attention.title": [
+    {
+      "type": 0,
+      "value": "待处理"
+    }
+  ],
+  "aiHub.attention.toolLoginDetail": [
+    {
+      "type": 0,
+      "value": "在「我的工具」中重新登录即可。仅自己使用。"
+    }
+  ],
+  "aiHub.attention.toolLoginExpired": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " 已退出登录。"
+    }
+  ],
   "aiHub.cohosted.promptLaterNote": [
     {
       "type": 0,
       "value": "如需稍后连接，可在 AI 页面的「概览」或「模型与密钥」中连接。"
+    }
+  ],
+  "aiHub.external.codeHostSummary": [
+    {
+      "type": 0,
+      "value": "运行「我的工作」的 Mac 和服务器在设置里。"
+    }
+  ],
+  "aiHub.external.codeHostTitle": [
+    {
+      "type": 0,
+      "value": "代码运行主机"
+    }
+  ],
+  "aiHub.external.collapse": [
+    {
+      "type": 0,
+      "value": "收起"
+    }
+  ],
+  "aiHub.external.listLabel": [
+    {
+      "type": 0,
+      "value": "其他连接"
     }
   ],
   "aiHub.hero.agentBrainPair": [
@@ -2635,6 +2699,36 @@ export const catalog: MessageCatalog = {
       "value": "fileName"
     }
   ],
+  "expressions.approval.adminsDecide": [
+    {
+      "type": 0,
+      "value": "所有者和管理员可以决定。"
+    }
+  ],
+  "expressions.approval.approveRetry": [
+    {
+      "type": 0,
+      "value": "无法登记。请稍后再试。"
+    }
+  ],
+  "expressions.approval.decisionForbidden": [
+    {
+      "type": 0,
+      "value": "你没有决定此请求的权限。"
+    }
+  ],
+  "expressions.approval.declineRetry": [
+    {
+      "type": 0,
+      "value": "无法拒绝。请稍后再试。"
+    }
+  ],
+  "expressions.approval.guestsCannotDecide": [
+    {
+      "type": 0,
+      "value": "访客无法决定此请求。"
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -3163,6 +3257,18 @@ export const catalog: MessageCatalog = {
       "value": "请在你的 Mac 上查看登录状态。"
     }
   ],
+  "myTools.defaults.detail": [
+    {
+      "type": 0,
+      "value": "用语音修改应用设置、我的 Mac 终端、在手机上开始的工作，都在「模型与密钥」的「仅我」分组里。"
+    }
+  ],
+  "myTools.defaults.title": [
+    {
+      "type": 0,
+      "value": "我的三项默认设置"
+    }
+  ],
   "myTools.disconnect.failedLogout": [
     {
       "type": 0,
@@ -3377,6 +3483,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "正在检查登录状态。"
+    }
+  ],
+  "myTools.onlyMe.band": [
+    {
+      "type": 0,
+      "value": "这里的内容只有你自己使用。团队智能体不会使用你的订阅。"
     }
   ],
   "myTools.overview.toolChip": [
@@ -4007,10 +4119,110 @@ export const catalog: MessageCatalog = {
       "value": "获取桌面应用"
     }
   ],
+  "myTools.web.loginBand": [
+    {
+      "type": 0,
+      "value": "请在桌面应用中登录。为避免登录信息进入浏览器，只通过 Mac 上安装的官方工具登录。"
+    }
+  ],
   "myTools.web.openApp": [
     {
       "type": 0,
       "value": "已安装：打开 oort 应用"
+    }
+  ],
+  "onboarding.flow.back": [
+    {
+      "type": 0,
+      "value": "返回"
+    }
+  ],
+  "onboarding.flow.connectedChip": [
+    {
+      "type": 0,
+      "value": "已连接 · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "onboarding.flow.continue": [
+    {
+      "type": 0,
+      "value": "继续"
+    }
+  ],
+  "onboarding.flow.doneDetail": [
+    {
+      "type": 0,
+      "value": "几个值得记住的快捷键。"
+    }
+  ],
+  "onboarding.flow.doneTitle": [
+    {
+      "type": 0,
+      "value": "一切就绪"
+    }
+  ],
+  "onboarding.flow.shortcutSearch": [
+    {
+      "type": 0,
+      "value": "搜索与跳转"
+    }
+  ],
+  "onboarding.flow.shortcutSidebar": [
+    {
+      "type": 0,
+      "value": "折叠或展开侧边栏"
+    }
+  ],
+  "onboarding.flow.shortcutTerminal": [
+    {
+      "type": 0,
+      "value": "打开终端"
+    }
+  ],
+  "onboarding.flow.skip": [
+    {
+      "type": 0,
+      "value": "暂时跳过"
+    }
+  ],
+  "onboarding.flow.start": [
+    {
+      "type": 0,
+      "value": "开始使用 oort"
+    }
+  ],
+  "onboarding.flow.welcomeAccess": [
+    {
+      "type": 0,
+      "value": "连接与权限"
+    }
+  ],
+  "onboarding.flow.welcomeAgent": [
+    {
+      "type": 0,
+      "value": "连接智能体"
+    }
+  ],
+  "onboarding.flow.welcomeDetail": [
+    {
+      "type": 0,
+      "value": "选择外观、允许权限，并连接本机上的智能体。大约一分钟即可完成。"
+    }
+  ],
+  "onboarding.flow.welcomeLook": [
+    {
+      "type": 0,
+      "value": "选择外观"
+    }
+  ],
+  "onboarding.flow.welcomeTitle": [
+    {
+      "type": 0,
+      "value": "开始使用 oort"
     }
   ],
   "onboarding.localAgent.actionConnect": [
@@ -4223,6 +4435,60 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "本机上的工具"
+    }
+  ],
+  "onboarding.phoneFinish.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "在 Mac 应用中连接后，也可以在手机上调用。"
+    }
+  ],
+  "onboarding.phoneFinish.macAgentTitle": [
+    {
+      "type": 0,
+      "value": "请在 Mac 应用中连接智能体"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOff": [
+    {
+      "type": 0,
+      "value": "可在 个人资料 › 通知 中开启通知"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOn": [
+    {
+      "type": 0,
+      "value": "已允许通知"
+    }
+  ],
+  "onboarding.phoneFinish.start": [
+    {
+      "type": 0,
+      "value": "开始使用 oort"
+    }
+  ],
+  "onboarding.phoneFinish.title": [
+    {
+      "type": 0,
+      "value": "准备就绪"
+    }
+  ],
+  "onboarding.phoneHome.agentAnswersWhenMacOn": [
+    {
+      "type": 0,
+      "value": "Mac 开着时会回复"
+    }
+  ],
+  "onboarding.phoneHome.macAgentClose": [
+    {
+      "type": 0,
+      "value": "关闭智能体连接提示"
+    }
+  ],
+  "onboarding.phoneHome.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "在 Mac 应用中连接后会显示在这里。"
     }
   ],
   "scheduled.action.rowMenu": [
@@ -5922,10 +6188,22 @@ export const catalog: MessageCatalog = {
       "value": "请先将此智能体添加为该频道的成员。"
     }
   ],
+  "timeline.approval.channelRosterUnread": [
+    {
+      "type": 0,
+      "value": "确认成员后即可选择。"
+    }
+  ],
   "timeline.approval.channelsRefused": [
     {
       "type": 0,
       "value": "所选频道中有当前无法连接的频道。请重新检查列表。"
+    }
+  ],
+  "timeline.approval.rosterUnread": [
+    {
+      "type": 0,
+      "value": "无法确认频道成员。"
     }
   ],
   "timeline.approvalRole.agentEditor": [

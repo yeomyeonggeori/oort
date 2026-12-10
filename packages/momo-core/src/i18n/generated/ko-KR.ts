@@ -68,10 +68,74 @@ export const catalog: MessageCatalog = {
       "value": "활동"
     }
   ],
+  "aiHub.agents.tagline": [
+    {
+      "type": 0,
+      "value": "@로 부르는 AI 멤버예요. 줄을 누르면 그 에이전트의 프로필과 이력이 열려요."
+    }
+  ],
+  "aiHub.attention.summaryUnsetDetail": [
+    {
+      "type": 0,
+      "value": "채널 요약과 팀 기억의 새 요약을 만들지 않아요."
+    }
+  ],
+  "aiHub.attention.summaryUnsetTitle": [
+    {
+      "type": 0,
+      "value": "요약에 쓸 AI가 비어 있어요."
+    }
+  ],
+  "aiHub.attention.title": [
+    {
+      "type": 0,
+      "value": "챙길 것"
+    }
+  ],
+  "aiHub.attention.toolLoginDetail": [
+    {
+      "type": 0,
+      "value": "내 도구에서 다시 로그인하면 돼요. 나만 써요."
+    }
+  ],
+  "aiHub.attention.toolLoginExpired": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " 로그인이 풀렸어요."
+    }
+  ],
   "aiHub.cohosted.promptLaterNote": [
     {
       "type": 0,
       "value": "나중에 하려면 AI 화면의 개요나 「모델과 키」에서 연결할 수 있어요."
+    }
+  ],
+  "aiHub.external.codeHostSummary": [
+    {
+      "type": 0,
+      "value": "「내 작업」이 도는 맥 · 서버라 설정에 있어요."
+    }
+  ],
+  "aiHub.external.codeHostTitle": [
+    {
+      "type": 0,
+      "value": "코드 실행 호스트"
+    }
+  ],
+  "aiHub.external.collapse": [
+    {
+      "type": 0,
+      "value": "접기"
+    }
+  ],
+  "aiHub.external.listLabel": [
+    {
+      "type": 0,
+      "value": "그 밖의 연결"
     }
   ],
   "aiHub.hero.agentBrainPair": [
@@ -13642,6 +13706,18 @@ export const catalog: MessageCatalog = {
       "value": "사진이나 링크로 가져오거나 AI와 만들 수 있어요"
     }
   ],
+  "expressions.approval.adminsDecide": [
+    {
+      "type": 0,
+      "value": "소유자와 관리자가 결정할 수 있어요."
+    }
+  ],
+  "expressions.approval.approveRetry": [
+    {
+      "type": 0,
+      "value": "등록하지 못했어요. 잠시 뒤에 다시 시도해 주세요."
+    }
+  ],
   "expressions.approval.composerOccupied": [
     {
       "type": 0,
@@ -13654,10 +13730,28 @@ export const catalog: MessageCatalog = {
       "value": "결정하지 못했어요. 권한과 새 미리보기를 확인하고 다시 시도해 주세요."
     }
   ],
+  "expressions.approval.decisionForbidden": [
+    {
+      "type": 0,
+      "value": "이 요청을 결정할 권한이 없어요."
+    }
+  ],
   "expressions.approval.decline": [
     {
       "type": 0,
       "value": "거부하기"
+    }
+  ],
+  "expressions.approval.declineRetry": [
+    {
+      "type": 0,
+      "value": "거부하지 못했어요. 잠시 뒤에 다시 시도해 주세요."
+    }
+  ],
+  "expressions.approval.guestsCannotDecide": [
+    {
+      "type": 0,
+      "value": "게스트는 이 요청을 결정할 수 없어요."
     }
   ],
   "expressions.approval.label": [
@@ -19778,6 +19872,18 @@ export const catalog: MessageCatalog = {
       "value": "로그인 상태는 내 맥에서 확인해요."
     }
   ],
+  "myTools.defaults.detail": [
+    {
+      "type": 0,
+      "value": "말로 앱 설정 바꾸기 · 내 맥 터미널 · 폰에서 시작한 작업은 「모델과 키」의 「나만」 묶음에 있어요."
+    }
+  ],
+  "myTools.defaults.title": [
+    {
+      "type": 0,
+      "value": "내 기본값 셋"
+    }
+  ],
   "myTools.disconnect.failedLogout": [
     {
       "type": 0,
@@ -19992,6 +20098,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "로그인을 확인하고 있어요."
+    }
+  ],
+  "myTools.onlyMe.band": [
+    {
+      "type": 0,
+      "value": "여기 있는 것은 나만 써요. 팀 에이전트는 내 구독을 쓰지 않아요."
     }
   ],
   "myTools.overview.toolChip": [
@@ -20616,6 +20728,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "데스크탑 앱 받기"
+    }
+  ],
+  "myTools.web.loginBand": [
+    {
+      "type": 0,
+      "value": "로그인은 데스크탑 앱에서 해요. 로그인 정보가 브라우저로 오지 않도록, 내 맥에 설치한 공식 도구로만 로그인해요."
     }
   ],
   "myTools.web.openApp": [
@@ -21480,6 +21598,100 @@ export const catalog: MessageCatalog = {
       "value": "에이전트"
     }
   ],
+  "onboarding.flow.back": [
+    {
+      "type": 0,
+      "value": "이전"
+    }
+  ],
+  "onboarding.flow.connectedChip": [
+    {
+      "type": 0,
+      "value": "연결됨 · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "onboarding.flow.continue": [
+    {
+      "type": 0,
+      "value": "계속"
+    }
+  ],
+  "onboarding.flow.doneDetail": [
+    {
+      "type": 0,
+      "value": "알아 두면 좋은 단축키예요."
+    }
+  ],
+  "onboarding.flow.doneTitle": [
+    {
+      "type": 0,
+      "value": "준비됐어요"
+    }
+  ],
+  "onboarding.flow.shortcutSearch": [
+    {
+      "type": 0,
+      "value": "검색과 이동"
+    }
+  ],
+  "onboarding.flow.shortcutSidebar": [
+    {
+      "type": 0,
+      "value": "사이드바 접기 · 펼치기"
+    }
+  ],
+  "onboarding.flow.shortcutTerminal": [
+    {
+      "type": 0,
+      "value": "터미널 열기"
+    }
+  ],
+  "onboarding.flow.skip": [
+    {
+      "type": 0,
+      "value": "지금은 건너뛰기"
+    }
+  ],
+  "onboarding.flow.start": [
+    {
+      "type": 0,
+      "value": "oort 시작하기"
+    }
+  ],
+  "onboarding.flow.welcomeAccess": [
+    {
+      "type": 0,
+      "value": "연동과 권한"
+    }
+  ],
+  "onboarding.flow.welcomeAgent": [
+    {
+      "type": 0,
+      "value": "에이전트 연결"
+    }
+  ],
+  "onboarding.flow.welcomeDetail": [
+    {
+      "type": 0,
+      "value": "모양을 고르고, 권한을 허용하고, 내 컴퓨터의 에이전트를 연결해요. 1분이면 끝나요."
+    }
+  ],
+  "onboarding.flow.welcomeLook": [
+    {
+      "type": 0,
+      "value": "모양 고르기"
+    }
+  ],
+  "onboarding.flow.welcomeTitle": [
+    {
+      "type": 0,
+      "value": "oort 시작하기"
+    }
+  ],
   "onboarding.guide.expressionFlustered": [
     {
       "type": 0,
@@ -22314,6 +22526,60 @@ export const catalog: MessageCatalog = {
       "value": "status"
     }
   ],
+  "onboarding.phoneFinish.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "맥 앱에서 연결하면 폰에서도 부를 수 있어요."
+    }
+  ],
+  "onboarding.phoneFinish.macAgentTitle": [
+    {
+      "type": 0,
+      "value": "에이전트 연결은 맥 앱에서"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOff": [
+    {
+      "type": 0,
+      "value": "알림은 프로필 › 알림에서 켜요"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOn": [
+    {
+      "type": 0,
+      "value": "알림 허용됨"
+    }
+  ],
+  "onboarding.phoneFinish.start": [
+    {
+      "type": 0,
+      "value": "oort 시작하기"
+    }
+  ],
+  "onboarding.phoneFinish.title": [
+    {
+      "type": 0,
+      "value": "준비됐어요"
+    }
+  ],
+  "onboarding.phoneHome.agentAnswersWhenMacOn": [
+    {
+      "type": 0,
+      "value": "맥이 켜져 있을 때 답해요"
+    }
+  ],
+  "onboarding.phoneHome.macAgentClose": [
+    {
+      "type": 0,
+      "value": "에이전트 연결 안내 닫기"
+    }
+  ],
+  "onboarding.phoneHome.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "맥 앱에서 연결하면 여기에 나타나요."
+    }
+  ],
   "onboarding.phoneNotifications.always": [
     {
       "type": 0,
@@ -22342,18 +22608,6 @@ export const catalog: MessageCatalog = {
       "value": "잠금 화면에서 바로"
     }
   ],
-  "onboarding.phoneNotifications.declinedDetail": [
-    {
-      "type": 0,
-      "value": "프로필 › 알림에서 켤 수 있어요."
-    }
-  ],
-  "onboarding.phoneNotifications.declinedLine": [
-    {
-      "type": 0,
-      "value": "알림 없이 시작해요."
-    }
-  ],
   "onboarding.phoneNotifications.mentions": [
     {
       "type": 0,
@@ -22376,12 +22630,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "어떤 알림을 받을까요?"
-    }
-  ],
-  "onboarding.phoneNotifications.start": [
-    {
-      "type": 0,
-      "value": "시작하기"
     }
   ],
   "onboarding.phoneNotificationSample.approvalBody": [
@@ -35752,6 +36000,12 @@ export const catalog: MessageCatalog = {
       "value": "먼저 이 채널에 에이전트를 멤버로 추가해 주세요."
     }
   ],
+  "timeline.approval.channelRosterUnread": [
+    {
+      "type": 0,
+      "value": "멤버를 확인한 뒤에 고를 수 있어요."
+    }
+  ],
   "timeline.approval.channelsRefused": [
     {
       "type": 0,
@@ -35798,6 +36052,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이 작업은 승인이 필요해요."
+    }
+  ],
+  "timeline.approval.rosterUnread": [
+    {
+      "type": 0,
+      "value": "채널 멤버를 확인하지 못했어요."
     }
   ],
   "timeline.approval.sending": [

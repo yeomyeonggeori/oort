@@ -256,7 +256,10 @@ function HostedWizardBody({
   const { workspaceId, session } = useSession();
   const client = useQueryClient();
   const offline = useOffline();
-  const { directory, isPending: rosterPending } = useDirectory(workspaceId);
+  const rosterQuery = useDirectory(workspaceId);
+  const { directory, isPending: rosterPending } = rosterQuery;
+  // 명부 읽기가 실패했고 받아 둔 명부가 없다(#5966): 줄은 잠긴 채 「확인하지 못함」을 말하고 다시 읽는 단추가 선다.
+  const rosterUnread = rosterQuery.isError && rosterQuery.data === undefined;
   const { groups } = useChannels(workspaceId);
   const formatMessage = useFormatMessage();
 
@@ -506,9 +509,10 @@ function HostedWizardBody({
           const name = channelLabel(formatMessage, channel, directory, session.member.id);
           return channel.kind === "dm" ? name : `#${name}`;
         },
-        agentChannelIds
+        agentChannelIds,
+        rosterUnread
       ),
-    [formatMessage, groups.channels, groups.dms, directory, session.member.id, agentChannelIds]
+    [formatMessage, groups.channels, groups.dms, directory, session.member.id, agentChannelIds, rosterUnread]
   );
 
   const confirm = useMutation({
@@ -708,6 +712,8 @@ function HostedWizardBody({
             agentHandle={agentHandle}
             channels={channelInputs}
             channelsReady={!rosterPending}
+            rosterUnread={rosterUnread}
+            onRetryRoster={() => void rosterQuery.refetch()}
             channelSelection={channelSelection}
             setChannelSelection={setChannelSelection}
             scopeSelection={scopeSelection}
@@ -1482,6 +1488,8 @@ function ApprovalStep({
   agentHandle,
   channels,
   channelsReady,
+  rosterUnread,
+  onRetryRoster,
   channelSelection,
   setChannelSelection,
   scopeSelection,
@@ -1494,6 +1502,9 @@ function ApprovalStep({
   channels: readonly ApprovalChannelInput[];
   /** 명부가 한 번 정해졌다 — 그 전에는 에이전트의 멤버십을 몰라 줄이 풀렸다 잠겼다 한다. */
   channelsReady: boolean;
+  /** 명부 읽기가 실패했고 받아 둔 명부가 없다(#5966). 목록 위에 그 사실과 「다시 시도」가 선다. */
+  rosterUnread: boolean;
+  onRetryRoster: () => void;
   channelSelection: string[];
   setChannelSelection: (next: string[]) => void;
   scopeSelection: string[];
@@ -1550,6 +1561,16 @@ function ApprovalStep({
           testId="hosted-approval-no-channels"
         />
       ) : (
+        <>
+        {rosterUnread && (
+        <InlineBanner
+          tone="neutral"
+          message={formatMessage("timeline.approval.rosterUnread")}
+          actionLabel={formatMessage("common.action.retry")}
+          onAction={onRetryRoster}
+          testId="hosted-channels-roster-unread"
+        />
+        )}
         <ChoiceList
           name="hosted-channels"
           legend="닿을 채널"
@@ -1561,6 +1582,7 @@ function ApprovalStep({
           disabled={disabled}
           testId="hosted-channels"
         />
+        </>
       )}
       <ChoiceList
         name="hosted-scopes"

@@ -453,7 +453,7 @@ export function ProfileCard({
             <div className="flex items-center justify-end gap-2">
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 onClick={() => setConfirmLogout(false)}
                 data-testid="profile-logout-cancel"

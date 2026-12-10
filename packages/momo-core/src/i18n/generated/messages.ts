@@ -11,7 +11,17 @@ export const messageKeys = [
   "activity.empty.mineHeadline",
   "activity.header.description",
   "activity.header.title",
+  "aiHub.agents.tagline",
+  "aiHub.attention.summaryUnsetDetail",
+  "aiHub.attention.summaryUnsetTitle",
+  "aiHub.attention.title",
+  "aiHub.attention.toolLoginDetail",
+  "aiHub.attention.toolLoginExpired",
   "aiHub.cohosted.promptLaterNote",
+  "aiHub.external.codeHostSummary",
+  "aiHub.external.codeHostTitle",
+  "aiHub.external.collapse",
+  "aiHub.external.listLabel",
   "aiHub.hero.agentBrainPair",
   "aiHub.hero.answeringTitle",
   "aiHub.hero.brainExternal",
@@ -1874,9 +1884,14 @@ export const messageKeys = [
   "expressions.add.offlineHint",
   "expressions.add.trigger",
   "expressions.add.triggerHint",
+  "expressions.approval.adminsDecide",
+  "expressions.approval.approveRetry",
   "expressions.approval.composerOccupied",
   "expressions.approval.decisionFailed",
+  "expressions.approval.decisionForbidden",
   "expressions.approval.decline",
+  "expressions.approval.declineRetry",
+  "expressions.approval.guestsCannotDecide",
   "expressions.approval.label",
   "expressions.approval.libraryUnavailable",
   "expressions.approval.pickOne",
@@ -2707,6 +2722,8 @@ export const messageKeys = [
   "myTools.card.registerHost",
   "myTools.card.retry",
   "myTools.card.webLoginNote",
+  "myTools.defaults.detail",
+  "myTools.defaults.title",
   "myTools.disconnect.failedLogout",
   "myTools.disconnect.failedSpawn",
   "myTools.disconnect.failedStillLoggedIn",
@@ -2743,6 +2760,7 @@ export const messageKeys = [
   "myTools.installOnly.openFailed",
   "myTools.installOnly.webNote",
   "myTools.login.checking",
+  "myTools.onlyMe.band",
   "myTools.overview.toolChip",
   "myTools.personal.aliasHint",
   "myTools.personal.aliasInvalid",
@@ -2836,6 +2854,7 @@ export const messageKeys = [
   "myTools.tool.grokMark",
   "myTools.tool.grokName",
   "myTools.web.getApp",
+  "myTools.web.loginBand",
   "myTools.web.openApp",
   "notifications.action.messagePlaceholder",
   "notifications.action.reply",
@@ -2965,6 +2984,21 @@ export const messageKeys = [
   "onboarding.firstAgent.runHarness",
   "onboarding.firstAgent.runOnAgent",
   "onboarding.firstAgent.unnamedAgent",
+  "onboarding.flow.back",
+  "onboarding.flow.connectedChip",
+  "onboarding.flow.continue",
+  "onboarding.flow.doneDetail",
+  "onboarding.flow.doneTitle",
+  "onboarding.flow.shortcutSearch",
+  "onboarding.flow.shortcutSidebar",
+  "onboarding.flow.shortcutTerminal",
+  "onboarding.flow.skip",
+  "onboarding.flow.start",
+  "onboarding.flow.welcomeAccess",
+  "onboarding.flow.welcomeAgent",
+  "onboarding.flow.welcomeDetail",
+  "onboarding.flow.welcomeLook",
+  "onboarding.flow.welcomeTitle",
   "onboarding.guide.expressionFlustered",
   "onboarding.guide.expressionHappy",
   "onboarding.guide.expressionIdle",
@@ -3088,17 +3122,23 @@ export const messageKeys = [
   "onboarding.phoneAiTeam.savedDate",
   "onboarding.phoneAiTeam.shortDate",
   "onboarding.phoneAiTeam.statusLabel",
+  "onboarding.phoneFinish.macAgentDetail",
+  "onboarding.phoneFinish.macAgentTitle",
+  "onboarding.phoneFinish.notificationsOff",
+  "onboarding.phoneFinish.notificationsOn",
+  "onboarding.phoneFinish.start",
+  "onboarding.phoneFinish.title",
+  "onboarding.phoneHome.agentAnswersWhenMacOn",
+  "onboarding.phoneHome.macAgentClose",
+  "onboarding.phoneHome.macAgentDetail",
   "onboarding.phoneNotifications.always",
   "onboarding.phoneNotifications.alwaysAccessibility",
   "onboarding.phoneNotifications.approval",
   "onboarding.phoneNotifications.approvalNote",
-  "onboarding.phoneNotifications.declinedDetail",
-  "onboarding.phoneNotifications.declinedLine",
   "onboarding.phoneNotifications.mentions",
   "onboarding.phoneNotifications.permissionDetail",
   "onboarding.phoneNotifications.permissionHint",
   "onboarding.phoneNotifications.question",
-  "onboarding.phoneNotifications.start",
   "onboarding.phoneNotificationSample.approvalBody",
   "onboarding.phoneNotificationSample.author",
   "onboarding.phoneNotificationSample.mentionBody",
@@ -4804,6 +4844,7 @@ export const messageKeys = [
   "timeline.approval.approve",
   "timeline.approval.channelAgentIn",
   "timeline.approval.channelNeedsMember",
+  "timeline.approval.channelRosterUnread",
   "timeline.approval.channelsRefused",
   "timeline.approval.failed",
   "timeline.approval.inviteLink",
@@ -4812,6 +4853,7 @@ export const messageKeys = [
   "timeline.approval.reproposeBusy",
   "timeline.approval.reproposeSeeded",
   "timeline.approval.required",
+  "timeline.approval.rosterUnread",
   "timeline.approval.sending",
   "timeline.approvalDecision.decidedElsewhere",
   "timeline.approvalDecision.expiredFirst",
@@ -5562,7 +5604,19 @@ export const argumentSpecs = {
   "activity.empty.mineHeadline": {},
   "activity.header.description": {},
   "activity.header.title": {},
+  "aiHub.agents.tagline": {},
+  "aiHub.attention.summaryUnsetDetail": {},
+  "aiHub.attention.summaryUnsetTitle": {},
+  "aiHub.attention.title": {},
+  "aiHub.attention.toolLoginDetail": {},
+  "aiHub.attention.toolLoginExpired": {
+    "tool": "string"
+  },
   "aiHub.cohosted.promptLaterNote": {},
+  "aiHub.external.codeHostSummary": {},
+  "aiHub.external.codeHostTitle": {},
+  "aiHub.external.collapse": {},
+  "aiHub.external.listLabel": {},
   "aiHub.hero.agentBrainPair": {
     "brain": "string",
     "name": "string"
@@ -8111,9 +8165,14 @@ export const argumentSpecs = {
   "expressions.add.offlineHint": {},
   "expressions.add.trigger": {},
   "expressions.add.triggerHint": {},
+  "expressions.approval.adminsDecide": {},
+  "expressions.approval.approveRetry": {},
   "expressions.approval.composerOccupied": {},
   "expressions.approval.decisionFailed": {},
+  "expressions.approval.decisionForbidden": {},
   "expressions.approval.decline": {},
+  "expressions.approval.declineRetry": {},
+  "expressions.approval.guestsCannotDecide": {},
   "expressions.approval.label": {},
   "expressions.approval.libraryUnavailable": {},
   "expressions.approval.pickOne": {},
@@ -9278,6 +9337,8 @@ export const argumentSpecs = {
   "myTools.card.registerHost": {},
   "myTools.card.retry": {},
   "myTools.card.webLoginNote": {},
+  "myTools.defaults.detail": {},
+  "myTools.defaults.title": {},
   "myTools.disconnect.failedLogout": {},
   "myTools.disconnect.failedSpawn": {},
   "myTools.disconnect.failedStillLoggedIn": {},
@@ -9314,6 +9375,7 @@ export const argumentSpecs = {
   "myTools.installOnly.openFailed": {},
   "myTools.installOnly.webNote": {},
   "myTools.login.checking": {},
+  "myTools.onlyMe.band": {},
   "myTools.overview.toolChip": {
     "status": "string",
     "tool": "string"
@@ -9428,6 +9490,7 @@ export const argumentSpecs = {
   "myTools.tool.grokMark": {},
   "myTools.tool.grokName": {},
   "myTools.web.getApp": {},
+  "myTools.web.loginBand": {},
   "myTools.web.openApp": {},
   "notifications.action.messagePlaceholder": {},
   "notifications.action.reply": {},
@@ -9580,6 +9643,23 @@ export const argumentSpecs = {
   },
   "onboarding.firstAgent.runOnAgent": {},
   "onboarding.firstAgent.unnamedAgent": {},
+  "onboarding.flow.back": {},
+  "onboarding.flow.connectedChip": {
+    "handle": "string"
+  },
+  "onboarding.flow.continue": {},
+  "onboarding.flow.doneDetail": {},
+  "onboarding.flow.doneTitle": {},
+  "onboarding.flow.shortcutSearch": {},
+  "onboarding.flow.shortcutSidebar": {},
+  "onboarding.flow.shortcutTerminal": {},
+  "onboarding.flow.skip": {},
+  "onboarding.flow.start": {},
+  "onboarding.flow.welcomeAccess": {},
+  "onboarding.flow.welcomeAgent": {},
+  "onboarding.flow.welcomeDetail": {},
+  "onboarding.flow.welcomeLook": {},
+  "onboarding.flow.welcomeTitle": {},
   "onboarding.guide.expressionFlustered": {},
   "onboarding.guide.expressionHappy": {},
   "onboarding.guide.expressionIdle": {},
@@ -9737,19 +9817,25 @@ export const argumentSpecs = {
   "onboarding.phoneAiTeam.statusLabel": {
     "status": "string"
   },
+  "onboarding.phoneFinish.macAgentDetail": {},
+  "onboarding.phoneFinish.macAgentTitle": {},
+  "onboarding.phoneFinish.notificationsOff": {},
+  "onboarding.phoneFinish.notificationsOn": {},
+  "onboarding.phoneFinish.start": {},
+  "onboarding.phoneFinish.title": {},
+  "onboarding.phoneHome.agentAnswersWhenMacOn": {},
+  "onboarding.phoneHome.macAgentClose": {},
+  "onboarding.phoneHome.macAgentDetail": {},
   "onboarding.phoneNotifications.always": {},
   "onboarding.phoneNotifications.alwaysAccessibility": {
     "label": "string"
   },
   "onboarding.phoneNotifications.approval": {},
   "onboarding.phoneNotifications.approvalNote": {},
-  "onboarding.phoneNotifications.declinedDetail": {},
-  "onboarding.phoneNotifications.declinedLine": {},
   "onboarding.phoneNotifications.mentions": {},
   "onboarding.phoneNotifications.permissionDetail": {},
   "onboarding.phoneNotifications.permissionHint": {},
   "onboarding.phoneNotifications.question": {},
-  "onboarding.phoneNotifications.start": {},
   "onboarding.phoneNotificationSample.approvalBody": {},
   "onboarding.phoneNotificationSample.author": {},
   "onboarding.phoneNotificationSample.mentionBody": {},
@@ -12075,6 +12161,7 @@ export const argumentSpecs = {
   "timeline.approval.approve": {},
   "timeline.approval.channelAgentIn": {},
   "timeline.approval.channelNeedsMember": {},
+  "timeline.approval.channelRosterUnread": {},
   "timeline.approval.channelsRefused": {},
   "timeline.approval.failed": {},
   "timeline.approval.inviteLink": {},
@@ -12083,6 +12170,7 @@ export const argumentSpecs = {
   "timeline.approval.reproposeBusy": {},
   "timeline.approval.reproposeSeeded": {},
   "timeline.approval.required": {},
+  "timeline.approval.rosterUnread": {},
   "timeline.approval.sending": {},
   "timeline.approvalDecision.decidedElsewhere": {},
   "timeline.approvalDecision.expiredFirst": {},
@@ -13269,7 +13357,17 @@ export interface MessageArgs {
   "activity.empty.mineHeadline": Record<string, never>;
   "activity.header.description": Record<string, never>;
   "activity.header.title": Record<string, never>;
+  "aiHub.agents.tagline": Record<string, never>;
+  "aiHub.attention.summaryUnsetDetail": Record<string, never>;
+  "aiHub.attention.summaryUnsetTitle": Record<string, never>;
+  "aiHub.attention.title": Record<string, never>;
+  "aiHub.attention.toolLoginDetail": Record<string, never>;
+  "aiHub.attention.toolLoginExpired": { tool: string };
   "aiHub.cohosted.promptLaterNote": Record<string, never>;
+  "aiHub.external.codeHostSummary": Record<string, never>;
+  "aiHub.external.codeHostTitle": Record<string, never>;
+  "aiHub.external.collapse": Record<string, never>;
+  "aiHub.external.listLabel": Record<string, never>;
   "aiHub.hero.agentBrainPair": { brain: string; name: string };
   "aiHub.hero.answeringTitle": Record<string, never>;
   "aiHub.hero.brainExternal": Record<string, never>;
@@ -15132,9 +15230,14 @@ export interface MessageArgs {
   "expressions.add.offlineHint": Record<string, never>;
   "expressions.add.trigger": Record<string, never>;
   "expressions.add.triggerHint": Record<string, never>;
+  "expressions.approval.adminsDecide": Record<string, never>;
+  "expressions.approval.approveRetry": Record<string, never>;
   "expressions.approval.composerOccupied": Record<string, never>;
   "expressions.approval.decisionFailed": Record<string, never>;
+  "expressions.approval.decisionForbidden": Record<string, never>;
   "expressions.approval.decline": Record<string, never>;
+  "expressions.approval.declineRetry": Record<string, never>;
+  "expressions.approval.guestsCannotDecide": Record<string, never>;
   "expressions.approval.label": Record<string, never>;
   "expressions.approval.libraryUnavailable": Record<string, never>;
   "expressions.approval.pickOne": Record<string, never>;
@@ -15965,6 +16068,8 @@ export interface MessageArgs {
   "myTools.card.registerHost": Record<string, never>;
   "myTools.card.retry": Record<string, never>;
   "myTools.card.webLoginNote": Record<string, never>;
+  "myTools.defaults.detail": Record<string, never>;
+  "myTools.defaults.title": Record<string, never>;
   "myTools.disconnect.failedLogout": Record<string, never>;
   "myTools.disconnect.failedSpawn": Record<string, never>;
   "myTools.disconnect.failedStillLoggedIn": Record<string, never>;
@@ -16001,6 +16106,7 @@ export interface MessageArgs {
   "myTools.installOnly.openFailed": Record<string, never>;
   "myTools.installOnly.webNote": Record<string, never>;
   "myTools.login.checking": Record<string, never>;
+  "myTools.onlyMe.band": Record<string, never>;
   "myTools.overview.toolChip": { status: string; tool: string };
   "myTools.personal.aliasHint": Record<string, never>;
   "myTools.personal.aliasInvalid": Record<string, never>;
@@ -16094,6 +16200,7 @@ export interface MessageArgs {
   "myTools.tool.grokMark": Record<string, never>;
   "myTools.tool.grokName": Record<string, never>;
   "myTools.web.getApp": Record<string, never>;
+  "myTools.web.loginBand": Record<string, never>;
   "myTools.web.openApp": Record<string, never>;
   "notifications.action.messagePlaceholder": Record<string, never>;
   "notifications.action.reply": Record<string, never>;
@@ -16223,6 +16330,21 @@ export interface MessageArgs {
   "onboarding.firstAgent.runHarness": { name: string };
   "onboarding.firstAgent.runOnAgent": Record<string, never>;
   "onboarding.firstAgent.unnamedAgent": Record<string, never>;
+  "onboarding.flow.back": Record<string, never>;
+  "onboarding.flow.connectedChip": { handle: string };
+  "onboarding.flow.continue": Record<string, never>;
+  "onboarding.flow.doneDetail": Record<string, never>;
+  "onboarding.flow.doneTitle": Record<string, never>;
+  "onboarding.flow.shortcutSearch": Record<string, never>;
+  "onboarding.flow.shortcutSidebar": Record<string, never>;
+  "onboarding.flow.shortcutTerminal": Record<string, never>;
+  "onboarding.flow.skip": Record<string, never>;
+  "onboarding.flow.start": Record<string, never>;
+  "onboarding.flow.welcomeAccess": Record<string, never>;
+  "onboarding.flow.welcomeAgent": Record<string, never>;
+  "onboarding.flow.welcomeDetail": Record<string, never>;
+  "onboarding.flow.welcomeLook": Record<string, never>;
+  "onboarding.flow.welcomeTitle": Record<string, never>;
   "onboarding.guide.expressionFlustered": Record<string, never>;
   "onboarding.guide.expressionHappy": Record<string, never>;
   "onboarding.guide.expressionIdle": Record<string, never>;
@@ -16346,17 +16468,23 @@ export interface MessageArgs {
   "onboarding.phoneAiTeam.savedDate": { date: string; mask: string };
   "onboarding.phoneAiTeam.shortDate": { day: string; month: string };
   "onboarding.phoneAiTeam.statusLabel": { status: string };
+  "onboarding.phoneFinish.macAgentDetail": Record<string, never>;
+  "onboarding.phoneFinish.macAgentTitle": Record<string, never>;
+  "onboarding.phoneFinish.notificationsOff": Record<string, never>;
+  "onboarding.phoneFinish.notificationsOn": Record<string, never>;
+  "onboarding.phoneFinish.start": Record<string, never>;
+  "onboarding.phoneFinish.title": Record<string, never>;
+  "onboarding.phoneHome.agentAnswersWhenMacOn": Record<string, never>;
+  "onboarding.phoneHome.macAgentClose": Record<string, never>;
+  "onboarding.phoneHome.macAgentDetail": Record<string, never>;
   "onboarding.phoneNotifications.always": Record<string, never>;
   "onboarding.phoneNotifications.alwaysAccessibility": { label: string };
   "onboarding.phoneNotifications.approval": Record<string, never>;
   "onboarding.phoneNotifications.approvalNote": Record<string, never>;
-  "onboarding.phoneNotifications.declinedDetail": Record<string, never>;
-  "onboarding.phoneNotifications.declinedLine": Record<string, never>;
   "onboarding.phoneNotifications.mentions": Record<string, never>;
   "onboarding.phoneNotifications.permissionDetail": Record<string, never>;
   "onboarding.phoneNotifications.permissionHint": Record<string, never>;
   "onboarding.phoneNotifications.question": Record<string, never>;
-  "onboarding.phoneNotifications.start": Record<string, never>;
   "onboarding.phoneNotificationSample.approvalBody": Record<string, never>;
   "onboarding.phoneNotificationSample.author": Record<string, never>;
   "onboarding.phoneNotificationSample.mentionBody": Record<string, never>;
@@ -18062,6 +18190,7 @@ export interface MessageArgs {
   "timeline.approval.approve": Record<string, never>;
   "timeline.approval.channelAgentIn": Record<string, never>;
   "timeline.approval.channelNeedsMember": Record<string, never>;
+  "timeline.approval.channelRosterUnread": Record<string, never>;
   "timeline.approval.channelsRefused": Record<string, never>;
   "timeline.approval.failed": Record<string, never>;
   "timeline.approval.inviteLink": Record<string, never>;
@@ -18070,6 +18199,7 @@ export interface MessageArgs {
   "timeline.approval.reproposeBusy": Record<string, never>;
   "timeline.approval.reproposeSeeded": Record<string, never>;
   "timeline.approval.required": Record<string, never>;
+  "timeline.approval.rosterUnread": Record<string, never>;
   "timeline.approval.sending": Record<string, never>;
   "timeline.approvalDecision.decidedElsewhere": Record<string, never>;
   "timeline.approvalDecision.expiredFirst": Record<string, never>;

@@ -579,7 +579,7 @@ export function Shell({
       {/* 「설정」 — 홈 머리의 내 얼굴이 여는 전체 화면(#4457). 층 중 가장 아래라 다른 층보다 먼저
           그린다(트리 순서가 쌓임 순서다): 설정 위에 얹히는 길이 생겨도 그 층이 위에 선다. 닫힐 때는
           언마운트한다 — 안쪽 장·스크롤은 다시 열 때 처음부터다. 모달 페이지처럼 아래에서 올라오고(`enter="rise"`,
-          동작 줄이기면 즉시) 머리의 X 는 내려가며 닫는다(`useLayerClose`) — 나머지 층은 움직임 없이 선다. */}
+          동작 줄이기면 즉시) 머리의 X 는 내려가며 닫는다(`useLayerClose`) — 대화 층(아래, #6150)과 이 층 말고는 움직임 없이 선다. */}
       {nav.settings ? (
         <EdgeSwipeBack
           accessibilityViewIsModal={settingsOnTop}
@@ -791,12 +791,21 @@ export function Shell({
           제자리에 남아 아무것도 드러나지 않는다.
 
           탭 전환에는 걸지 않는다 — 탭은 push 가 아니라 나란한 곳이고, 그 사이를
-          스와이프로 잇는 것은 이 피드백이 요청한 것이 아니다. */}
+          스와이프로 잇는 것은 이 피드백이 요청한 것이 아니다.
+
+          ## 오른쪽에서 밀려 들어오고, ‹ 는 오른쪽으로 물러난다 (#6150, 시안 1 P4)
+          채널 · DM 모두 같다(`enter="push"`, 240ms · 180ms, 동작 줄이기면 0). 알림을 눌러 들어온 대화는 밀려 들어오지 않고 처음부터
+          자리에 선다(`enterStill`) — 앱 밖에서 오는 새 입구다. 판은 다른 대화를 열어도 마운트된 채 새 대화를 그리므로, 대화가 바뀌면
+          (`enterKey` = 채널 id) 들어옴을 다시 돌린다: 대화 안에서 다른 DM 으로 건너가면 새 대화가 밀려 들어온다.
+          뒤로는 지금처럼 한 겹이다 — 앞 대화로 돌아가는 쌓임은 없다. */}
       {nav.conversation ? (
         <EdgeSwipeBack
           accessibilityViewIsModal={layerUnderConversation}
           style={styles.overlay}
           onBack={onBack}
+          enter="push"
+          enterStill={nav.conversation.notification !== undefined}
+          enterKey={nav.conversation.channelId}
           testID="conversation-pane">
           <TopBandSurfaceScope surfaceId="layer:conversation">
             <ConversationScreen

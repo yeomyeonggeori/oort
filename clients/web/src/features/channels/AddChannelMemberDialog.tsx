@@ -353,7 +353,7 @@ function AddChannelMemberPanel({
           query: query.trim(),
         })}
         actions={
-          <Button variant="outline" size="sm" onClick={() => setQuery("")}>
+          <Button variant="secondary" size="sm" onClick={() => setQuery("")}>
             {formatMessage("channels.memberAdd.clearSearch")}
           </Button>
         }
@@ -446,7 +446,7 @@ function AddChannelMemberPanel({
       <div className="flex items-center justify-end gap-2 border-t border-line p-4">
         <Button
           type="button"
-          variant="outline"
+          variant="secondary"
           size="sm"
           disabled={anyPending}
           onClick={() => onOpenChange(false)}

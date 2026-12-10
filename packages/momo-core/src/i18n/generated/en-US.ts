@@ -68,10 +68,74 @@ export const catalog: MessageCatalog = {
       "value": "Activity"
     }
   ],
+  "aiHub.agents.tagline": [
+    {
+      "type": 0,
+      "value": "AI members you call with @. Select a row to open that agent's profile and history."
+    }
+  ],
+  "aiHub.attention.summaryUnsetDetail": [
+    {
+      "type": 0,
+      "value": "Channel summaries and new team memory summaries are not being created."
+    }
+  ],
+  "aiHub.attention.summaryUnsetTitle": [
+    {
+      "type": 0,
+      "value": "No AI is chosen for summaries."
+    }
+  ],
+  "aiHub.attention.title": [
+    {
+      "type": 0,
+      "value": "Needs attention"
+    }
+  ],
+  "aiHub.attention.toolLoginDetail": [
+    {
+      "type": 0,
+      "value": "Sign in again in My tools. Only you use it."
+    }
+  ],
+  "aiHub.attention.toolLoginExpired": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " is signed out."
+    }
+  ],
   "aiHub.cohosted.promptLaterNote": [
     {
       "type": 0,
       "value": "You can connect later from Overview or Models and keys in AI."
+    }
+  ],
+  "aiHub.external.codeHostSummary": [
+    {
+      "type": 0,
+      "value": "The Macs and servers where My work runs live in Settings."
+    }
+  ],
+  "aiHub.external.codeHostTitle": [
+    {
+      "type": 0,
+      "value": "Code run hosts"
+    }
+  ],
+  "aiHub.external.collapse": [
+    {
+      "type": 0,
+      "value": "Collapse"
+    }
+  ],
+  "aiHub.external.listLabel": [
+    {
+      "type": 0,
+      "value": "Other connections"
     }
   ],
   "aiHub.hero.agentBrainPair": [
@@ -15413,6 +15477,18 @@ export const catalog: MessageCatalog = {
       "value": "Import a picture or make one with AI"
     }
   ],
+  "expressions.approval.adminsDecide": [
+    {
+      "type": 0,
+      "value": "Owners and admins can decide this."
+    }
+  ],
+  "expressions.approval.approveRetry": [
+    {
+      "type": 0,
+      "value": "Could not register it. Try again in a moment."
+    }
+  ],
   "expressions.approval.composerOccupied": [
     {
       "type": 0,
@@ -15425,10 +15501,28 @@ export const catalog: MessageCatalog = {
       "value": "Could not submit the decision. Check your permissions and the new preview, then try again."
     }
   ],
+  "expressions.approval.decisionForbidden": [
+    {
+      "type": 0,
+      "value": "You don't have permission to decide this request."
+    }
+  ],
   "expressions.approval.decline": [
     {
       "type": 0,
       "value": "Decline"
+    }
+  ],
+  "expressions.approval.declineRetry": [
+    {
+      "type": 0,
+      "value": "Could not decline it. Try again in a moment."
+    }
+  ],
+  "expressions.approval.guestsCannotDecide": [
+    {
+      "type": 0,
+      "value": "Guests can't decide this request."
     }
   ],
   "expressions.approval.label": [
@@ -22079,6 +22173,18 @@ export const catalog: MessageCatalog = {
       "value": "Check login status on your Mac."
     }
   ],
+  "myTools.defaults.detail": [
+    {
+      "type": 0,
+      "value": "Changing app settings by voice, your Mac terminal and work started on your phone are in the Just me group of Models and keys."
+    }
+  ],
+  "myTools.defaults.title": [
+    {
+      "type": 0,
+      "value": "My three defaults"
+    }
+  ],
   "myTools.disconnect.failedLogout": [
     {
       "type": 0,
@@ -22293,6 +22399,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Checking your sign-in."
+    }
+  ],
+  "myTools.onlyMe.band": [
+    {
+      "type": 0,
+      "value": "Everything here is just for you. Team agents never use your subscriptions."
     }
   ],
   "myTools.overview.toolChip": [
@@ -22917,6 +23029,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Get the desktop app"
+    }
+  ],
+  "myTools.web.loginBand": [
+    {
+      "type": 0,
+      "value": "Sign in from the desktop app. Sign-in only happens through the official tools installed on your Mac, so login details never reach the browser."
     }
   ],
   "myTools.web.openApp": [
@@ -23821,6 +23939,100 @@ export const catalog: MessageCatalog = {
       "value": "An agent"
     }
   ],
+  "onboarding.flow.back": [
+    {
+      "type": 0,
+      "value": "Back"
+    }
+  ],
+  "onboarding.flow.connectedChip": [
+    {
+      "type": 0,
+      "value": "Connected · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "onboarding.flow.continue": [
+    {
+      "type": 0,
+      "value": "Continue"
+    }
+  ],
+  "onboarding.flow.doneDetail": [
+    {
+      "type": 0,
+      "value": "A few shortcuts worth knowing."
+    }
+  ],
+  "onboarding.flow.doneTitle": [
+    {
+      "type": 0,
+      "value": "You're all set"
+    }
+  ],
+  "onboarding.flow.shortcutSearch": [
+    {
+      "type": 0,
+      "value": "Search and jump"
+    }
+  ],
+  "onboarding.flow.shortcutSidebar": [
+    {
+      "type": 0,
+      "value": "Collapse or expand the sidebar"
+    }
+  ],
+  "onboarding.flow.shortcutTerminal": [
+    {
+      "type": 0,
+      "value": "Open the terminal"
+    }
+  ],
+  "onboarding.flow.skip": [
+    {
+      "type": 0,
+      "value": "Skip for now"
+    }
+  ],
+  "onboarding.flow.start": [
+    {
+      "type": 0,
+      "value": "Start using oort"
+    }
+  ],
+  "onboarding.flow.welcomeAccess": [
+    {
+      "type": 0,
+      "value": "Connections and permissions"
+    }
+  ],
+  "onboarding.flow.welcomeAgent": [
+    {
+      "type": 0,
+      "value": "Connect an agent"
+    }
+  ],
+  "onboarding.flow.welcomeDetail": [
+    {
+      "type": 0,
+      "value": "Pick a look, allow permissions, and connect the agent on your computer. It takes about a minute."
+    }
+  ],
+  "onboarding.flow.welcomeLook": [
+    {
+      "type": 0,
+      "value": "Pick a look"
+    }
+  ],
+  "onboarding.flow.welcomeTitle": [
+    {
+      "type": 0,
+      "value": "Get started with oort"
+    }
+  ],
   "onboarding.guide.expressionFlustered": [
     {
       "type": 0,
@@ -24647,6 +24859,60 @@ export const catalog: MessageCatalog = {
       "value": "status"
     }
   ],
+  "onboarding.phoneFinish.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "Once connected in the Mac app, you can call them from your phone too."
+    }
+  ],
+  "onboarding.phoneFinish.macAgentTitle": [
+    {
+      "type": 0,
+      "value": "Connect agents in the Mac app"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOff": [
+    {
+      "type": 0,
+      "value": "Turn on notifications in Profile › Notifications"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOn": [
+    {
+      "type": 0,
+      "value": "Notifications allowed"
+    }
+  ],
+  "onboarding.phoneFinish.start": [
+    {
+      "type": 0,
+      "value": "Start using oort"
+    }
+  ],
+  "onboarding.phoneFinish.title": [
+    {
+      "type": 0,
+      "value": "You're all set"
+    }
+  ],
+  "onboarding.phoneHome.agentAnswersWhenMacOn": [
+    {
+      "type": 0,
+      "value": "Replies while your Mac is on"
+    }
+  ],
+  "onboarding.phoneHome.macAgentClose": [
+    {
+      "type": 0,
+      "value": "Dismiss agent connection tip"
+    }
+  ],
+  "onboarding.phoneHome.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "Agents you connect in the Mac app show up here."
+    }
+  ],
   "onboarding.phoneNotifications.always": [
     {
       "type": 0,
@@ -24675,18 +24941,6 @@ export const catalog: MessageCatalog = {
       "value": "Respond from the Lock Screen"
     }
   ],
-  "onboarding.phoneNotifications.declinedDetail": [
-    {
-      "type": 0,
-      "value": "You can turn them on in Profile › Notifications."
-    }
-  ],
-  "onboarding.phoneNotifications.declinedLine": [
-    {
-      "type": 0,
-      "value": "Start without notifications."
-    }
-  ],
   "onboarding.phoneNotifications.mentions": [
     {
       "type": 0,
@@ -24709,12 +24963,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Which notifications would you like to receive?"
-    }
-  ],
-  "onboarding.phoneNotifications.start": [
-    {
-      "type": 0,
-      "value": "Get started"
     }
   ],
   "onboarding.phoneNotificationSample.approvalBody": [
@@ -38692,6 +38940,12 @@ export const catalog: MessageCatalog = {
       "value": "First add this agent to this channel as a member."
     }
   ],
+  "timeline.approval.channelRosterUnread": [
+    {
+      "type": 0,
+      "value": "You can choose this once the members are checked."
+    }
+  ],
   "timeline.approval.channelsRefused": [
     {
       "type": 0,
@@ -38738,6 +38992,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "This action requires approval."
+    }
+  ],
+  "timeline.approval.rosterUnread": [
+    {
+      "type": 0,
+      "value": "Couldn't check the channel members."
     }
   ],
   "timeline.approval.sending": [
