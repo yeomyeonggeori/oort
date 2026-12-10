@@ -58,7 +58,7 @@ import {
   type WorkConsoleLocation,
 } from "./model";
 import { BlockedReason } from "@/features/common/BlockedReason";
-import { Tooltip } from "@/design/ui/tooltip";
+import { IconButton } from "@/design/ui/icon-button";
 
 // =============================================================================
 // 작업 콘솔 (#1289).
@@ -541,24 +541,29 @@ export function WorkConsoleRoute() {
                     {selectedLocation?.host?.displayName ?? "실행하는 컴퓨터 정보 없음"}
                   </span>
                 </span>
-                <Tooltip label={detailWide ? "세션 목록 보이기" : "상세 넓게 보기"} side="bottom" className="pane-wide-toggle">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setWideSessionId(detailWide ? null : selected.id)
-                    }
-                    aria-pressed={detailWide}
-                    aria-label="세션 상세 넓게 보기"
-                    aria-controls="work-console-session-list"
-                    data-testid="work-console-detail-wide"
-                    className="pane-wide-toggle flex size-control-sm shrink-0 items-center justify-center rounded-md text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring"
-                  >
-                    {/* 아이콘은 하나다(#3280): 상태는 aria-pressed와 툴팁이 말한다. 좌측 사이드바
-                        접기 단추(제목줄)와 같은 28px 계열이고, 의미가 「접기」가 아니라 「확대」라
-                        모양만 좌측 패널 아이콘 한 개로 고정한다. */}
-                    <PanelLeft className="size-4" />
-                  </button>
-                </Tooltip>
+                <IconButton
+                  size="sm"
+                  variant="ghost"
+                  onClick={() =>
+                    setWideSessionId(detailWide ? null : selected.id)
+                  }
+                  aria-pressed={detailWide}
+                  label={formatMessage(
+                    detailWide
+                      ? "desktop.workConsole.showSessionList"
+                      : "desktop.workConsole.expandDetail"
+                  )}
+                  tooltipSide="bottom"
+                  tooltipClassName="pane-wide-toggle"
+                  aria-controls="work-console-session-list"
+                  data-testid="work-console-detail-wide"
+                  className="pane-wide-toggle rounded-md text-ink-muted"
+                >
+                  {/* 아이콘은 하나다(#3280): 낭독 이름과 풍선 이름이 같은 사전 키에서 와서 눌린 상태에 따라
+                      함께 바뀐다. 좌측 사이드바 접기 단추(제목줄)와 같은 28px 계열이고, 의미가 「접기」가
+                      아니라 「확대」라 모양만 좌측 패널 아이콘 한 개로 고정한다. */}
+                  <PanelLeft className="size-4" aria-hidden="true" />
+                </IconButton>
               </div>
               <WorkSessionDetail
                 session={selected}

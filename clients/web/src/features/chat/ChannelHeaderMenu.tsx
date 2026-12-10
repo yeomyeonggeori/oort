@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObjec
 import { Check, EllipsisVertical, Pin, SquareTerminal } from "lucide-react";
 import { type Channel, type MembershipRole } from "@momo/core/lib/api";
 import { normalizeChannelTopic } from "@momo/core/features/channels/model";
-import { pinList, pinListHeaderLabel, type PinListStatus, type PinMap } from "@momo/core/features/timeline/pins";
+import { pinList, type PinListStatus, type PinMap } from "@momo/core/features/timeline/pins";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/design/ui/dropdown-menu";
 import { type DialogFocusTarget } from "@/design/ui/dialog";
+import { IconButton } from "@/design/ui/icon-button";
 import { Tooltip } from "@/design/ui/tooltip";
 import { ChannelTopicDialog } from "@/features/channels/ChannelContextControls";
 import { RenameChannelDialog } from "@/features/channels/RenameChannelDialog";
@@ -184,10 +185,10 @@ export function ChannelHeaderMenu({
 
   const pinCount = pins ? pinList(pins.pins).length : 0;
   const showPinCount = pins !== undefined && pins.status === "ready" && pinCount > 0;
-  const pinLabelRef = pins ? pinListHeaderLabel(pinCount, pins.status) : null;
-  const pinMenuLabel = pinLabelRef
-    ? formatMessage(pinLabelRef.key, pinLabelRef.values as never)
-    : undefined;
+  // 낭독 이름은 보이는 글자로 시작한다(보이는 이름 = 낭독 이름): 「고정한 메시지」, 수가 서면 그 수를 뒤에 붙인다.
+  // 읽지 못했거나(loading · failed) 0개이면 수를 말하지 않는다 — 읽지 못한 것을 세지 않는다.
+  const pinsText = formatMessage("timeline.pins.listNone");
+  const pinMenuLabel = showPinCount ? `${pinsText} ${pinCount}` : pinsText;
   const hasTopTools = pins !== undefined || terminal !== undefined;
   const hasChannelActions = actions.items("header").length > 0;
 
@@ -212,15 +213,16 @@ export function ChannelHeaderMenu({
             오른쪽 끝을 맞춘다(`align="end"`): 가운데 정렬이면 판의 오른쪽 여백 18을 넘어 잘린다. */}
         <Tooltip label={menuLabel} side="bottom" align="end">
           <DropdownMenuTrigger asChild>
-            <button
+            <IconButton
               ref={setTriggerNode}
-              type="button"
+              size="default"
+              label={menuLabel}
+              tooltip={false}
               data-testid="channel-title-menu"
-              aria-label={menuLabel}
               className={channelHeaderControlClass()}
             >
               <EllipsisVertical className="size-4" aria-hidden="true" />
-            </button>
+            </IconButton>
           </DropdownMenuTrigger>
         </Tooltip>
         <DropdownMenuContent
@@ -260,7 +262,7 @@ export function ChannelHeaderMenu({
               }}
             >
               <Pin className="size-4 shrink-0" aria-hidden="true" />
-              <span>{formatMessage("timeline.pins.listNone")}</span>
+              <span>{pinsText}</span>
               {showPinCount && (
                 <span
                   className="ml-auto shrink-0 pl-4 text-meta text-ink-muted"

@@ -16,6 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "@/design/ui/dropdown-menu";
 import { Button } from "@/design/ui/button";
+import { IconButton } from "@/design/ui/icon-button";
 import { Input } from "@/design/ui/input";
 import {
   SECTION_CREATE_TITLE_KEY,
@@ -303,16 +304,17 @@ export function SidebarSectionMenu({
     <DropdownMenu onOpenChange={onOpenChange}>
       <Tooltip label={formatMessage("sidebar.section.menuLabel", { title })} side="bottom">
         <DropdownMenuTrigger asChild>
-          <button
+          <IconButton
             ref={trigger}
-            type="button"
-            aria-label={formatMessage("sidebar.section.menuLabel", { title })}
+            size="sm"
+            label={formatMessage("sidebar.section.menuLabel", { title })}
+            tooltip={false}
             data-section-action=""
             data-testid={`section-menu-${sectionId}`}
-            className="tap-target flex size-control-sm items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring"
+            className="tap-target rounded-sm text-ink-muted"
           >
             <MoreHorizontal className="size-4" aria-hidden="true" />
-          </button>
+          </IconButton>
         </DropdownMenuTrigger>
       </Tooltip>
       <DropdownMenuContent align="end" data-testid={`section-menu-${sectionId}-content`}>

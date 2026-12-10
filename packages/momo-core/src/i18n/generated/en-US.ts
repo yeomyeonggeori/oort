@@ -784,6 +784,12 @@ export const catalog: MessageCatalog = {
       "value": "Search shortcuts"
     }
   ],
+  "app.shortcutHelp.tooltip": [
+    {
+      "type": 0,
+      "value": "Keyboard shortcuts (?)"
+    }
+  ],
   "attachments.action.attach": [
     {
       "type": 0,
@@ -12499,6 +12505,18 @@ export const catalog: MessageCatalog = {
       "value": "Couldn't upload because the server isn't responding"
     }
   ],
+  "desktop.adeDrawer.close": [
+    {
+      "type": 0,
+      "value": "Close task list"
+    }
+  ],
+  "desktop.agentWorkPanel.close": [
+    {
+      "type": 0,
+      "value": "Close work panel"
+    }
+  ],
   "desktop.menu.close": [
     {
       "type": 0,
@@ -12653,6 +12671,48 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Waiting for you"
+    }
+  ],
+  "desktop.sessionList.groupByRepo": [
+    {
+      "type": 0,
+      "value": "Group by: Repository"
+    }
+  ],
+  "desktop.sessionList.groupByStatus": [
+    {
+      "type": 0,
+      "value": "Group by: Status"
+    }
+  ],
+  "desktop.sessionList.search": [
+    {
+      "type": 0,
+      "value": "Search sessions"
+    }
+  ],
+  "desktop.terminalDock.close": [
+    {
+      "type": 0,
+      "value": "Close terminal"
+    }
+  ],
+  "desktop.terminalDock.expand": [
+    {
+      "type": 0,
+      "value": "Expand terminal"
+    }
+  ],
+  "desktop.terminalDock.shortNotice": [
+    {
+      "type": 0,
+      "value": "Terminal folded because the window is too short"
+    }
+  ],
+  "desktop.terminalDock.timelineAtMin": [
+    {
+      "type": 0,
+      "value": "Timeline is already at minimum height"
     }
   ],
   "desktop.tray.closeNotice": [
@@ -12848,6 +12908,18 @@ export const catalog: MessageCatalog = {
       "value": "Working"
     }
   ],
+  "desktop.workConsole.expandDetail": [
+    {
+      "type": 0,
+      "value": "Expand session details"
+    }
+  ],
+  "desktop.workConsole.showSessionList": [
+    {
+      "type": 0,
+      "value": "Show session list"
+    }
+  ],
   "desktop.workJobs.approvalHintInList": [
     {
       "type": 0,
@@ -12956,6 +13028,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Table"
+    }
+  ],
+  "desktop.workPanel.close": [
+    {
+      "type": 0,
+      "value": "Close work sessions"
+    }
+  ],
+  "desktop.workPanel.expandWide": [
+    {
+      "type": 0,
+      "value": "Widen panel"
+    }
+  ],
+  "desktop.workPanel.narrowPanel": [
+    {
+      "type": 0,
+      "value": "Narrow panel"
     }
   ],
   "desktop.workPermission.allowInApp": [
@@ -31613,6 +31703,12 @@ export const catalog: MessageCatalog = {
       "value": "line"
     }
   ],
+  "settings.aiAside.close": [
+    {
+      "type": 0,
+      "value": "Close detail panel"
+    }
+  ],
   "settings.aiLimits.ceilingDelegations": [
     {
       "type": 0,
@@ -32886,6 +32982,205 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Window hidden"
+    }
+  ],
+  "settings.font.defaultBadge": [
+    {
+      "type": 0,
+      "value": "Default"
+    }
+  ],
+  "settings.font.groupChineseSimplified": [
+    {
+      "type": 0,
+      "value": "Simplified Chinese fonts"
+    }
+  ],
+  "settings.font.groupChineseTraditional": [
+    {
+      "type": 0,
+      "value": "Traditional Chinese fonts"
+    }
+  ],
+  "settings.font.groupInstalled": [
+    {
+      "type": 0,
+      "value": "Installed on this device"
+    }
+  ],
+  "settings.font.groupInstalledMac": [
+    {
+      "type": 0,
+      "value": "Installed on this Mac"
+    }
+  ],
+  "settings.font.groupJapanese": [
+    {
+      "type": 0,
+      "value": "Japanese fonts"
+    }
+  ],
+  "settings.font.groupKorean": [
+    {
+      "type": 0,
+      "value": "Korean fonts"
+    }
+  ],
+  "settings.font.listDenied": [
+    {
+      "type": 0,
+      "value": "Permission to view installed fonts was denied. Allow access in your browser's site settings."
+    }
+  ],
+  "settings.font.listEmpty": [
+    {
+      "type": 0,
+      "value": "No installed fonts were found."
+    }
+  ],
+  "settings.font.listError": [
+    {
+      "type": 0,
+      "value": "Couldn't load the font list. Try again."
+    }
+  ],
+  "settings.font.listIdleBrowser": [
+    {
+      "type": 0,
+      "value": "Load fonts installed on this device to show them in the list above. Your browser may ask for permission."
+    }
+  ],
+  "settings.font.listLoading": [
+    {
+      "type": 0,
+      "value": "Loading installed fonts."
+    }
+  ],
+  "settings.font.listReadyBrowser": [
+    {
+      "type": 0,
+      "value": "Loaded "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " installed fonts. Pick one from the list above."
+    }
+  ],
+  "settings.font.listRetry": [
+    {
+      "type": 0,
+      "value": "Try again"
+    }
+  ],
+  "settings.font.listUnsupported": [
+    {
+      "type": 0,
+      "value": "This browser can't read installed fonts, so only the system font and fonts shown in the list are available."
+    }
+  ],
+  "settings.font.missingMonoNotice": [
+    {
+      "type": 0,
+      "value": "\""
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\" isn't installed on this device, so the system monospace font is shown instead."
+    }
+  ],
+  "settings.font.missingNotice": [
+    {
+      "type": 0,
+      "value": "\""
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\" isn't installed on this device, so the system font is shown instead."
+    }
+  ],
+  "settings.font.notInstalled": [
+    {
+      "type": 0,
+      "value": "Not installed"
+    }
+  ],
+  "settings.font.pickerBodyLabel": [
+    {
+      "type": 0,
+      "value": "Body font list"
+    }
+  ],
+  "settings.font.pickerCodeLabel": [
+    {
+      "type": 0,
+      "value": "Code font list"
+    }
+  ],
+  "settings.font.samplePreview": [
+    {
+      "type": 0,
+      "value": "Aa Bb 123"
+    }
+  ],
+  "settings.font.searchClear": [
+    {
+      "type": 0,
+      "value": "Clear search"
+    }
+  ],
+  "settings.font.searchEmpty": [
+    {
+      "type": 0,
+      "value": "No matching fonts."
+    }
+  ],
+  "settings.font.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "Search font names"
+    }
+  ],
+  "settings.font.searchResultsGroup": [
+    {
+      "type": 0,
+      "value": "Matching fonts"
+    }
+  ],
+  "settings.font.systemDefault": [
+    {
+      "type": 0,
+      "value": "System font (default)"
+    }
+  ],
+  "settings.font.systemMonoDefault": [
+    {
+      "type": 0,
+      "value": "System monospace font (default)"
+    }
+  ],
+  "settings.font.systemMonoName": [
+    {
+      "type": 0,
+      "value": "System monospace font"
+    }
+  ],
+  "settings.font.systemName": [
+    {
+      "type": 0,
+      "value": "System font"
     }
   ],
   "settings.invite.guestInvitesPaused": [
@@ -34742,6 +35037,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Close channel list"
+    }
+  ],
+  "sidebar.action.openChannelList": [
+    {
+      "type": 0,
+      "value": "Open channel list"
     }
   ],
   "sidebar.action.searchAndNavigate": [

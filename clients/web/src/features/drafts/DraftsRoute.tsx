@@ -40,6 +40,7 @@ import { BlockedReason } from "@/features/common/BlockedReason";
 import { LoadFailureNote } from "@/features/common/LoadFailureBox";
 import { loadCauseOf } from "@/features/common/loadFailure";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
+import { IconButton } from "@/design/ui/icon-button";
 import { Tooltip } from "@/design/ui/tooltip";
 
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -56,7 +57,7 @@ const DRAFT_ROW_HINT_ID = "drafts-row-hint";
 const overflowBowlClass =
   "absolute right-2 top-2 layer-content-float rounded-md border border-line-strong bg-surface-raised p-px shadow-lg";
 const overflowTriggerClass =
-  "tap-target flex size-control items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover hover:text-ink focus-visible:focus-ring data-[state=open]:bg-surface-hover data-[state=open]:text-ink";
+  "tap-target rounded-sm text-ink-muted hover:text-ink data-[state=open]:bg-surface-hover data-[state=open]:text-ink";
 
 function KindIcon({ kind }: { kind: DraftKind }) {
   const className = "size-4 text-ink-muted";
@@ -168,14 +169,15 @@ export function DraftRow({
           <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen} modal={false}>
             <Tooltip label={menuLabel} side="bottom">
               <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  aria-label={menuLabel}
+                <IconButton
+                  label={menuLabel}
+                  tooltip={false}
+                  size="md"
                   data-testid="draft-row-menu"
                   className={overflowTriggerClass}
                 >
                   <MoreHorizontal className="size-4" aria-hidden="true" />
-                </button>
+                </IconButton>
               </DropdownMenuTrigger>
             </Tooltip>
             <DropdownMenuContent

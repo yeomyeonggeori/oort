@@ -118,7 +118,7 @@ import {
   ChannelMemberPanel,
   type ChannelMemberListStatus,
 } from "@/features/channels/ChannelContextControls";
-import { Tooltip } from "@/design/ui/tooltip";
+import { IconButton } from "@/design/ui/icon-button";
 import {
   CHANNEL_HEADER_GROUP_CLASS,
   channelHeaderControlClass,
@@ -1328,19 +1328,18 @@ export function ChatShell() {
   const renderControlsEnd = (huddle: HuddleController | null) => {
     const search =
       stressCount === 0 && channelId !== null ? (
-        // 머리 단추의 툴팁은 디자인 시스템 `Tooltip`이다(#4591). 낭독 이름 = 풍선 도움말 이름.
-        // 네이티브 `title`은 두지 않는다: 툴팁이 이미 떠서 같은 말이 두 번 뜬다.
-        <Tooltip label={searchLabel} side="bottom">
-          <button
-            type="button"
-            onClick={() => navigate(searchRoutePath("", channelId))}
-            aria-label={searchLabel}
-            data-testid="channel-search"
-            className={channelHeaderControlClass({ grouped: true })}
-          >
-            <Search className="size-4" aria-hidden="true" />
-          </button>
-        </Tooltip>
+        // 머리 단추의 툴팁은 디자인 시스템 `Tooltip`이다(#4591). 낭독 이름 = 풍선 도움말 이름(공용 `IconButton`의 `label` 한 길).
+        // 네이티브 `title`은 두지 않는다: 툴팁이 이미 떠서 같은 말이 두 번 뜬다. 그릇 안이라 32px(`md`)이다.
+        <IconButton
+          size="md"
+          label={searchLabel}
+          tooltipSide="bottom"
+          onClick={() => navigate(searchRoutePath("", channelId))}
+          data-testid="channel-search"
+          className={channelHeaderControlClass({ grouped: true })}
+        >
+          <Search className="size-4" aria-hidden="true" />
+        </IconButton>
       ) : reserveSearch ? (
         <HeaderGroupIconSlot testId="channel-search-slot" />
       ) : null;

@@ -20,7 +20,8 @@ import { useSession } from "@/app/session";
 import { useSurfaceProvided } from "@/features/capabilities/useSurfaceProvided";
 import { WORK_CONSOLE_VIEW_PATH } from "@momo/core/features/workbench/workTab";
 import { BlockedReason } from "@/features/common/BlockedReason";
-import { Tooltip } from "@/design/ui/tooltip";
+import { IconButton } from "@/design/ui/icon-button";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 function readPx(name: string): number {
   const raw = getComputedStyle(document.documentElement).getPropertyValue(name);
@@ -89,6 +90,7 @@ export function TerminalDock({
   channelId: string | null;
   onClose: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   const { workspaceId } = useSession();
   const navigate = useNavigate();
   // 「작업 콘솔 보기」는 `/work` 로 간다. 그 라우트는 `workConsole` 판정 뒤에만
@@ -238,9 +240,11 @@ export function TerminalDock({
 
   const shownExpanded = canExpand && expanded;
   const expandTitle = !canExpand
-    ? short
-      ? "창이 낮아 터미널을 접었습니다"
-      : "타임라인이 이미 최소입니다"
+    ? formatMessage(
+        short
+          ? "desktop.terminalDock.shortNotice"
+          : "desktop.terminalDock.timelineAtMin"
+      )
     : undefined;
 
   return (
@@ -310,31 +314,31 @@ export function TerminalDock({
             터미널
           </p>
         )}
-        <Tooltip label={expandTitle} side="top">
-          <button
-            type="button"
-            disabled={!canExpand}
-            onClick={() => {
-              if (!canExpand) return;
-              setExpanded((current) => !current);
-            }}
-            aria-pressed={shownExpanded}
-            aria-label="터미널 크게 보기"
-            data-testid="terminal-dock-expand"
-            className="tap-target flex size-control-sm shrink-0 items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring disabled:pointer-events-none disabled:opacity-50"
-          >
-            <ChevronsUpDown aria-hidden="true" className="size-4" />
-          </button>
-        </Tooltip>
-        <button
-          type="button"
+        <IconButton
+          size="sm"
+          disabled={!canExpand}
+          onClick={() => {
+            if (!canExpand) return;
+            setExpanded((current) => !current);
+          }}
+          aria-pressed={shownExpanded}
+          label={formatMessage("desktop.terminalDock.expand")}
+          tooltip={expandTitle}
+          tooltipSide="top"
+          data-testid="terminal-dock-expand"
+          className="tap-target rounded-sm text-ink-muted"
+        >
+          <ChevronsUpDown aria-hidden="true" className="size-4" />
+        </IconButton>
+        <IconButton
+          size="sm"
           onClick={onClose}
-          aria-label="터미널 닫기"
+          label={formatMessage("desktop.terminalDock.close")}
           data-testid="terminal-dock-close"
-          className="tap-target flex size-control-sm shrink-0 items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring"
+          className="tap-target rounded-sm text-ink-muted"
         >
           <X aria-hidden="true" className="size-4" />
-        </button>
+        </IconButton>
       </div>
 
       <div

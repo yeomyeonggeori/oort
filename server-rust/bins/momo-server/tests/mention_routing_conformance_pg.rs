@@ -60,7 +60,7 @@ use uuid::Uuid;
 const TEST_JWT_SECRET: &str = "b52-mention-conformance-secret";
 const TEST_PASSWORD: &str = "b52-conformance-password";
 const AGENT_MODEL: &str = "hermes-agent";
-const HUMAN_DISPLAY: &str = "성재";
+const HUMAN_DISPLAY: &str = "멤버 A";
 
 fn database_url() -> String {
     std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")

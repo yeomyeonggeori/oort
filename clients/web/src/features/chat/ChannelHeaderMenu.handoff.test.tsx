@@ -348,7 +348,8 @@ describe("ChannelHeaderMenu · 고정한 메시지 · 터미널 · 그룹 DM (#6
     const row = document.querySelector<HTMLElement>('[data-testid="open-pin-list"]');
     expect(row).not.toBeNull();
     expect(row?.getAttribute("data-pin-count")).toBe("2");
-    expect(row?.getAttribute("aria-label")).toBe("고정 2개");
+    // 낭독 이름은 보이는 글자로 시작한다(보이는 「고정한 메시지」 + 수).
+    expect(row?.getAttribute("aria-label")).toBe("고정한 메시지 2");
     expect(row?.querySelector("[data-numeric]")?.textContent).toBe("2");
 
     click("open-pin-list");
@@ -582,7 +583,7 @@ describe("ChannelHeaderMenu · 고정한 메시지 · 터미널 · 그룹 DM (#6
     const termRow = document.querySelector<HTMLElement>('[data-testid="open-terminal-dock"]');
     expect(pinRow?.textContent).toContain("Pinned messages");
     expect(pinRow?.textContent).not.toMatch(/[가-힣]/);
-    expect(pinRow?.getAttribute("aria-label")).toBe("2 pinned messages");
+    expect(pinRow?.getAttribute("aria-label")).toBe("Pinned messages 2");
     expect(termRow?.textContent).toContain("Terminal");
     expect(termRow?.textContent).not.toMatch(/[가-힣]/);
     expect(termRow?.getAttribute("aria-label")).toBe("Terminal");

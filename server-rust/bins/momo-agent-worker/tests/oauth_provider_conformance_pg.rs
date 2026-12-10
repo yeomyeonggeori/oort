@@ -177,7 +177,7 @@ async fn clear_provider_link(worker_pool: &PgPool) {
 // ---------------------------------------------------------------------------
 
 const AGENT_MODEL: &str = "hermes-agent";
-const HUMAN_DISPLAY: &str = "성재";
+const HUMAN_DISPLAY: &str = "멤버 A";
 const MASTER_KEY: &str = "b54-conformance-master-key";
 
 struct Tenant {
@@ -789,8 +789,8 @@ async fn b54_1_a_live_access_token_answers_without_touching_the_token_endpoint()
     let mut credential = OpenAiOAuthCredential::from_refresh_token("rt-seeded");
     credential.access_token = Some("at-live".to_string());
     credential.expires_at_ms = Some(now_ms() + 3_600_000);
-    credential.account_id = Some("acct-seongjae".to_string());
-    credential.account_label = Some("성재 개인 ChatGPT 구독".to_string());
+    credential.account_id = Some("acct-member-a".to_string());
+    credential.account_label = Some("멤버 A 개인 ChatGPT 구독".to_string());
     credential.token_endpoint = Some(provider.token_endpoint());
     seed_oauth_link(&worker_pool, &tenant, &provider.chat_base_url(), credential).await;
 
@@ -816,7 +816,7 @@ async fn b54_1_a_live_access_token_answers_without_touching_the_token_endpoint()
         );
         assert_eq!(
             state.chat_calls[0].1.as_deref(),
-            Some("acct-seongjae"),
+            Some("acct-member-a"),
             "chatgpt-account-id names which subscription pays for the turn"
         );
     }

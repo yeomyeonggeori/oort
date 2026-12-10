@@ -26,6 +26,12 @@ const KO_CHAT = JSON.parse(
     "utf8"
   )
 ) as Record<string, string>;
+const KO_DESKTOP = JSON.parse(
+  readFileSync(
+    new URL("../../../../../packages/momo-core/src/i18n/catalogs/ko-KR/desktop.json", import.meta.url),
+    "utf8"
+  )
+) as Record<string, string>;
 const OBSERVER = readFileSync(
   new URL("./ObserverTerminal.tsx", import.meta.url),
   "utf8"
@@ -61,7 +67,8 @@ describe("TC-1 terminal dock is observation-only UI on the existing session mode
     expect(DOCK).toMatch(/data-scroll-x=""/);
     expect(DOCK_CODE).toMatch(/terminal-dock/);
     expect(DOCK_CODE).not.toMatch(/h-pane/);
-    expect(DOCK).toMatch(/aria-label="터미널 크게 보기"/);
+    expect(DOCK).toMatch(/label=\{formatMessage\("desktop\.terminalDock\.expand"\)\}/);
+    expect(KO_DESKTOP["desktop.terminalDock.expand"]).toBe("터미널 크게 보기");
     expect(DOCK).toMatch(/headingLevel=\{2\}/);
     expect(DOCK_CODE).toMatch(/disabled=\{!canExpand\}/);
     expect(DOCK_CODE).toMatch(/shownExpanded/);

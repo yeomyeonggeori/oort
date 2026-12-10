@@ -63,7 +63,7 @@ function local(): LocalWorkHostStatus {
     running: false,
     heartbeat: null,
     adapters: [{ key: "claude", executable: "claude-agent-acp", found: true }],
-    workFolder: "/Users/sj/oort-work",
+    workFolder: "/Users/me/oort-work",
     displayNameSuggestion: "지후의 MacBook Pro",
   };
 }

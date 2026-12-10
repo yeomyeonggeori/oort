@@ -43,7 +43,7 @@ const WORKD: &str = env!("CARGO_BIN_EXE_momo-workd");
 const JWT_SECRET: &str = "hostreg-3120-conformance-secret";
 const PASSWORD: &str = "hostreg-3120-password";
 const INSTANCE_ID: &str = "inst_3120_hostreg";
-const LABEL: &str = "성재의 맥";
+const LABEL: &str = "작업실 맥";
 
 fn database_url() -> String {
     std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")

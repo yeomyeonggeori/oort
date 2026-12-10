@@ -72,7 +72,7 @@ const PALETTE_BANNER = [
   "Changes not staged: \u001b[31mmodified: tokens.css\u001b[0m  \u001b[32mnew file: terminalTheme.ts\u001b[0m",
   "",
   "\u001b[38;2;215;119;87m✻\u001b[0m \u001b[1mClaude Code\u001b[0m \u001b[2mv2.1.280\u001b[0m",
-  "\u001b[2m  Opus 5.5 (1M context) · /Users/kwakseongjae\u001b[0m",
+  "\u001b[2m  Opus 5.5 (1M context) · /Users/demo\u001b[0m",
   "\u001b[2m" + "─".repeat(48) + "\u001b[0m",
   "\u001b[1m❯\u001b[0m 터미널 색을 어둡게로 바꿔 줘",
   "\u001b[2m" + "─".repeat(48) + "\u001b[0m",

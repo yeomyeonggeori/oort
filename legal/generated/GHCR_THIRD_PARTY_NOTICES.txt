@@ -9,7 +9,7 @@
 # inside each image; GPL/LGPL there are copyleft, not permissive.
 #
 # cargo.lock.sha256: 59881dbb42bf6bd198172994b7de2c5bf1102c92870a570984f30f9cafeabd91
-# web.package-lock.sha256: 5dbaecbe54e0644b1ac71d8717834d7465308f3b0ffc985e6dd23ab0037f2540
+# web.package-lock.sha256: 1fcf981901fafa27522e0ed27aac192b995cbf0c22a68cd5380b1b73424bfa26
 # clarify.sha256: 06d582a72150cf2c0d3604f47640a3eee3cc9e84ad06d41e48adcd413f1affad
 # cargo.packages: 431
 # npm.packages: 476
@@ -849,7 +849,7 @@ npm	playwright-core	1.61.1	Apache-2.0	copyright notice that is included in or at
 npm	postcss	8.5.31	MIT	Copyright 2013 Andrey Sitnik <andrey@sitnik.es>; COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER	package-tree	5be1f3465bba68a626777f984878814aaf35e7ef8e9fd314d469bcf887050fb8
 npm	prelude-ls	1.2.1	MIT	Copyright (c) George Zahariev	package-tree	b9eb082c39fe245e38793699074c394c43a722c51fce031c3c165cb92a31035c
 npm	pretty-format	27.5.1	MIT	Copyright (c) Facebook, Inc. and its affiliates.	package-tree	52412d7bc7ce4157ea628bbaacb8829e0a9cb3c58f57f99176126bc8cf2bfc85
-npm	protobufjs	7.6.5	BSD-3-Clause	Copyright (c) 2016, Daniel Wirtz All rights reserved.	package-tree	49d6a1c9a623784c61c6cb70f773f3457faceb1914a13c8560a9823b7631950c
+npm	protobufjs	7.6.6	BSD-3-Clause	Copyright (c) 2016, Daniel Wirtz All rights reserved.	package-tree	49d6a1c9a623784c61c6cb70f773f3457faceb1914a13c8560a9823b7631950c
 npm	punycode	2.3.1	MIT	Copyright Mathias Bynens <https://mathiasbynens.be/>	package-tree	483acb265f182907d1caf6cff9c16c96f31325ed23792832cc5d8b12d5f88c8a
 npm	react	18.3.1	MIT	Copyright (c) Facebook, Inc. and its affiliates.	package-tree	52412d7bc7ce4157ea628bbaacb8829e0a9cb3c58f57f99176126bc8cf2bfc85
 npm	react-dom	18.3.1	MIT	Copyright (c) Facebook, Inc. and its affiliates.	package-tree	52412d7bc7ce4157ea628bbaacb8829e0a9cb3c58f57f99176126bc8cf2bfc85

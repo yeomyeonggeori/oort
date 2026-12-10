@@ -172,7 +172,7 @@ async fn harness() -> Harness {
         .expect("workspace");
     sqlx::query(
         "INSERT INTO member (id, workspace_id, kind, display_name, handle) \
-         VALUES ($1, $2, 'human', '성재', $3)",
+         VALUES ($1, $2, 'human', '멤버 A', $3)",
     )
     .bind(owner)
     .bind(workspace)

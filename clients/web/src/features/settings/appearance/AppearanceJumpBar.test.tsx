@@ -234,10 +234,10 @@ describe("AppearanceJumpBar — 포인터와 자판 도착 · 처음·마지막 
 
   it("묶음 안 컨트롤에 초점이 들어가면 건너뛰기 줄의 현재 위치 표시가 그 묶음을 따른다", () => {
     const page = mountKorean();
-    const fontInput = page.querySelector<HTMLInputElement>('[data-testid="font-sans-input"]');
-    expect(fontInput).not.toBeNull();
+    const fontPicker = page.querySelector<HTMLButtonElement>('[data-testid="font-sans-picker"]');
+    expect(fontPicker).not.toBeNull();
     act(() => {
-      fontInput!.focus();
+      fontPicker!.focus();
     });
     expect(buttonOf(page, "font").getAttribute("aria-current")).toBe("location");
     expect(buttonOf(page, "thisSetting").getAttribute("aria-current")).toBeNull();

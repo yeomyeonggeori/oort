@@ -478,19 +478,28 @@ describe("#5206 · #6680 ⋮는 혼자 한 줄에 서지 않는다: 한 그릇�
 // 지연을 재는 짝은 `channelHeaderControls.tooltip.test.tsx`다.
 // =============================================================================
 
-/** `<Tooltip`부터 짝이 되는 `</Tooltip>`까지(중첩 없음). 짝이 없으면 터진다. */
-function tooltipBlocks(code: string): Array<{ start: number; end: number; text: string }> {
-  const blocks: Array<{ start: number; end: number; text: string }> = [];
-  let from = 0;
-  for (;;) {
-    const start = code.indexOf("<Tooltip", from);
-    if (start < 0) return blocks;
-    const close = code.indexOf("</Tooltip>", start);
-    if (close < 0) throw new Error("`<Tooltip>`의 짝(`</Tooltip>`)이 없다");
-    const end = close + "</Tooltip>".length;
-    blocks.push({ start, end, text: code.slice(start, end) });
-    from = end;
+/** `<Tooltip>...</Tooltip>`과 자체 툴팁을 품은 `<IconButton>...</IconButton>` 블록(중첩 없음). */
+function tooltipBlocks(code: string): Array<{ start: number; end: number; text: string; kind: "Tooltip" | "IconButton" }> {
+  const blocks: Array<{ start: number; end: number; text: string; kind: "Tooltip" | "IconButton" }> = [];
+  for (const kind of ["Tooltip", "IconButton"] as const) {
+    const openTag = `<${kind}`;
+    const closeTag = `</${kind}>`;
+    let from = 0;
+    for (;;) {
+      const start = code.indexOf(openTag, from);
+      if (start < 0) break;
+      const close = code.indexOf(closeTag, start);
+      if (close < 0) throw new Error(`\`${openTag}>\`의 짝(\`${closeTag}\`)이 없다`);
+      const end = close + closeTag.length;
+      const text = code.slice(start, end);
+      // `tooltip={false}`인 IconButton은 바깥 `<Tooltip>`이 책임을 지므로 자체 툴팁 블록에서 제외한다.
+      if (kind === "Tooltip" || !/\btooltip=\{false\}/.test(text)) {
+        blocks.push({ start, end, text, kind });
+      }
+      from = end;
+    }
   }
+  return blocks;
 }
 
 /** `needle`이 나오는 모든 위치. */
@@ -542,7 +551,7 @@ describe("#4591 every header control wears the design-system tooltip", () => {
         // `title` 을 같이 두면 운영체제 툴팁과 디자인 시스템 툴팁이 둘 다 뜬다.
         expect(block.text).not.toMatch(/\btitle=/);
         // 판이 `overflow: clip`이고 머리 위 여백(13)이 툴팁 높이보다 낮아 위로는 잘린다.
-        expect(block.text).toMatch(/side="bottom"/);
+        expect(block.text).toMatch(block.kind === "IconButton" ? /tooltipSide="bottom"/ : /side="bottom"/);
       }
     });
   }

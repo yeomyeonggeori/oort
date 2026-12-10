@@ -1,6 +1,7 @@
 import { Download } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/design/lib/cn";
+import { IconButton } from "@/design/ui/icon-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/design/ui/popover";
 import { Tooltip } from "@/design/ui/tooltip";
 import { IS_TAURI } from "@/lib/env";
@@ -110,14 +111,15 @@ function DownloadControl({ store }: { store: DownloadsStore }) {
             방향은 아래, 이 단추는 창의 오른쪽 끝이라 알약의 오른쪽 끝을 단추에 맞춘다(`align="end"`). 네이티브 `title`은 없다. */}
         <Tooltip label={label} side="bottom" align="end">
           <PopoverTrigger asChild>
-            <button
-              type="button"
-              aria-label={label}
+            <IconButton
+              size="sm"
+              label={label}
+              tooltip={false}
               data-testid="download-button"
               data-activity={view.activity}
               data-badge={view.badge}
               className={cn(
-                "relative flex size-control-sm shrink-0 items-center justify-center rounded-md press hover:bg-surface-hover focus-visible:focus-ring",
+                "relative rounded-md",
                 view.activity === "progress" ? "text-ink" : "text-ink-muted",
                 open && "bg-surface-hover"
               )}
@@ -139,7 +141,7 @@ function DownloadControl({ store }: { store: DownloadsStore }) {
                   className="download-dot"
                 />
               )}
-            </button>
+            </IconButton>
           </PopoverTrigger>
         </Tooltip>
         {/* 대화상자의 이름은 패널 제목과 같다(design-review M5): 안쪽 section 이름만으로는 대화상자 자체가 이름 없는 그룹으로 읽혔다. */}

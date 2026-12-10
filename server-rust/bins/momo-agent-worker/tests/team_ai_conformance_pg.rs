@@ -175,7 +175,7 @@ async fn seed(su: &PgPool, pool: &PgPool, switch_on: bool) -> Tenant {
         .await
         .expect("workspace");
     for (id, kind, display, role) in [
-        (t.owner_id, "human", "성재", "owner"),
+        (t.owner_id, "human", "멤버 A", "owner"),
         (t.member_id, "human", "민수", "member"),
         (t.other_agent_id, "agent", "그록봇", "member"),
     ] {
@@ -1292,7 +1292,7 @@ async fn the_prompt_names_no_private_channel_and_a_guest_gets_no_member_list() {
         "the reply goes to a public channel: no private names"
     );
     assert!(
-        system.contains("성재") || system.contains("민수"),
+        system.contains("멤버 A") || system.contains("민수"),
         "anti-vacuity: a member requester sees the roster"
     );
 
@@ -1310,7 +1310,7 @@ async fn the_prompt_names_no_private_channel_and_a_guest_gets_no_member_list() {
     drain(&w2).await;
     let system = provider2.calls()[0].messages[0].content.clone();
     assert!(
-        !system.contains("성재") && !system.contains("그록봇"),
+        !system.contains("멤버 A") && !system.contains("그록봇"),
         "a guest is shown no member list: {system}"
     );
 }
